@@ -46,6 +46,9 @@ export type Surroundings = {
 export class Keeper {
 	// Whether Google's counts have been had.
 	counted = false;
+	// Whether the next look has been asked for: without it nothing would ever
+	// open a shut server again.
+	comesBack = false;
 	private lastCounted = Date.now();
 	private failed = false;
 	private its: Surroundings;
@@ -124,6 +127,8 @@ export class Keeper {
 				reads: all("reads"),
 				writes: all("writes"),
 				sentBytes: all("sentBytes"),
+				putBytes: all("putBytes"),
+				goneBytes: all("goneBytes"),
 			});
 			this.counted = true;
 			this.lastCounted = now;
@@ -140,6 +145,7 @@ export class Keeper {
 		const now = Date.now();
 		this.failed = false;
 		await this.attempt("next check", () => this.its.checkAt(nextCheck(now)));
+		this.comesBack = !this.failed;
 		const resting = await this.attempt("resting", () => this.resting());
 		const spending = await this.spending(now);
 		if (!spending) {

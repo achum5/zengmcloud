@@ -235,8 +235,9 @@ const answerTo = async (
 			return { status: 401 };
 		}
 		if (!code) {
-			await watch.look();
-			return { status: 200 };
+			// (Google's timer asks again until the next look is sure to come.)
+			const { comesBack } = await watch.look();
+			return { status: comesBack ? 200 : 503 };
 		}
 		await watch.ready;
 		if (watch.shutTill !== undefined) {
@@ -255,7 +256,8 @@ const answerTo = async (
 			return { status: 403 };
 		}
 		// (The setup waits for it to know what it costs.)
-		return { status: 200, body: { counted: await watch.look() } };
+		const { counted } = await watch.look();
+		return { status: 200, body: { counted } };
 	}
 	if (what === "start" && code) {
 		if (!isOwner(key, ownerKey)) {

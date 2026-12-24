@@ -25,6 +25,8 @@ export type Use = {
 	writes: number;
 	deletes: number;
 	sentBytes: number;
+	putBytes: number;
+	goneBytes: number;
 	heldBytes: number;
 	// The full copies'.
 	fileBytes: number;
@@ -82,6 +84,7 @@ export const spendingOf = (
 
 	let left = holds;
 	let sent = 0;
+	let held = 0;
 	let databaseToday = 0;
 	let day: number | undefined;
 	let used = { reads: 0, writes: 0, deletes: 0 };
@@ -101,9 +104,14 @@ export const spendingOf = (
 		}
 		const sentBefore = Math.max(0, sent - FREE_SENT);
 		sent += use.sentBytes;
+		// (Google counts what is held only now and then: till then, all that was
+		// put there and not taken away again.)
+		held = Math.max(0, held + use.putBytes - use.goneBytes);
 		database +=
 			(Math.max(0, sent - FREE_SENT) - sentBefore) * PRICE.sentBytes +
-			Math.max(0, use.heldBytes - FREE_HELD) * PRICE.heldBytes * hours;
+			Math.max(0, Math.max(use.heldBytes, held) - FREE_HELD) *
+				PRICE.heldBytes *
+				hours;
 		const cost =
 			database +
 			use.seconds * PRICE.seconds +

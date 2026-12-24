@@ -21,9 +21,9 @@ export type GuardData = {
 	// on. [1]: till when the server is shut, 0 when it isn't.
 	shared: BigInt64Array;
 };
-// A look at the costs asked for: its number comes back once it's done, and
-// whether Google's counts could be had.
-export type Looked = { asked: number; counted: boolean };
+// A look at the costs asked for: its number comes back once it's done, whether
+// Google's counts could be had, and whether the next look has been asked for.
+export type Looked = { asked: number; counted: boolean; comesBack: boolean };
 
 const LOOK_EVERY_MS = 5 * 60_000;
 const LOOK_AT_MOST_EVERY_MS = 60_000;
@@ -151,7 +151,7 @@ const look = () => {
 				log("no look", { why: (error as Error).message });
 			})
 			.then(() => {
-				lastLook = keeper.counted ? Date.now() : -Infinity;
+				lastLook = keeper.counted && keeper.comesBack ? Date.now() : -Infinity;
 				looking = undefined;
 				if (Atomics.load(shared, 1) > 0n && busySince() > 0) {
 					bringDown("It went on when it was shut.");
@@ -171,6 +171,7 @@ parentPort!.on("message", async (asked: number) => {
 	parentPort!.postMessage({
 		asked,
 		counted: keeper?.counted ?? false,
+		comesBack: keeper?.comesBack ?? true,
 	} satisfies Looked);
 });
 void look();

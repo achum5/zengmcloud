@@ -37,10 +37,10 @@ export class Watch {
 		});
 	}
 
-	// Has the costs looked at. Whether they could be.
-	async look() {
+	// Has the costs looked at.
+	look() {
 		this.asked += 1;
-		return (await this.ask(this.asked)).counted;
+		return this.ask(this.asked);
 	}
 
 	// Till when the server is shut.

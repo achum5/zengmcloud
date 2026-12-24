@@ -16,13 +16,13 @@ cleanUp() {
 	sleep 20
 	said "$SINCE" 'jsonPayload.message="spending" OR jsonPayload.message="shut" OR jsonPayload.message="open" OR jsonPayload.message="failed" OR jsonPayload.message="no counts" OR jsonPayload.message="no look" OR jsonPayload.message="brought down" OR jsonPayload.message="up" OR severity>=WARNING' |
 		jq -r '.[] | .timestamp[11:23] + " " + ((.jsonPayload // {text: (.textPayload // .protoPayload.status.message // "")}) | del(.code) | tojson)' || true
-	echo "== What went to devices, as Google counts it"
+	echo "== What was read, as Google counts it"
 	ask -G "https://monitoring.googleapis.com/v3/projects/$PROJECT/timeSeries" \
-		--data-urlencode 'filter=metric.type="serviceruntime.googleapis.com/api/response_sizes" AND resource.type="consumed_api" AND resource.labels.service="firestore.googleapis.com"' \
+		--data-urlencode 'filter=metric.type="datastore.googleapis.com/entity/read_sizes"' \
 		--data-urlencode "interval.startTime=$SINCE" --data-urlencode "interval.endTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 		--data-urlencode "aggregation.alignmentPeriod=3600s" --data-urlencode "aggregation.perSeriesAligner=ALIGN_DELTA" \
-		--data-urlencode "aggregation.crossSeriesReducer=REDUCE_SUM" --data-urlencode "aggregation.groupByFields=resource.labels.method" |
-		jq -r '.timeSeries[]? | .resource.labels.method + " " + ([.points[].value.distributionValue | ((.count // "0") | tonumber) * (.mean // 0)] | add | round | tostring)' || true
+		--data-urlencode "aggregation.crossSeriesReducer=REDUCE_SUM" --data-urlencode "aggregation.groupByFields=metric.labels.type" |
+		jq -r '.timeSeries[]? | .metric.labels.type + " " + ([.points[].value.distributionValue | ((.count // "0") | tonumber) * (.mean // 0)] | add | round | tostring)' || true
 	echo "== It all goes"
 	curl -s -o /dev/null -X POST -d "{\"key\": \"$COMMISSIONER\"}" "$WAKE_URL/end/$ROOM" || true
 	gcloud run services delete "$SERVICE" --region="$REGION" || true

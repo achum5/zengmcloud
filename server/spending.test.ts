@@ -20,6 +20,8 @@ const hour = (i: number, used: Partial<Use> = {}): Use => ({
 	writes: 0,
 	deletes: 0,
 	sentBytes: 0,
+	putBytes: 0,
+	goneBytes: 0,
 	heldBytes: 0,
 	fileBytes: 0,
 	...used,
@@ -91,6 +93,22 @@ test("the database counts too, past what is free each day", () => {
 	assert.closeTo(spend([hour(0, { sentBytes: 15 * 2 ** 30 })]).left, 0.4, 1e-9);
 });
 
+test("what somebody fills the database with counts right away", () => {
+	const GB = 2 ** 30;
+	const { left, database } = spend(
+		Array.from({ length: 24 }, (_, i) =>
+			hour(i, i === 0 ? { putBytes: 101 * GB } : {}),
+		),
+	);
+	assert.closeTo(left, 1 - (24 * 100 * 0.15) / 730 + (24 * 4) / 744, 0.01);
+	assert(database);
+	// Not what is taken away again, as a league's own is.
+	const kept = Array.from({ length: 24 * 31 }, (_, i) =>
+		hour(i, { putBytes: GB / 10, goneBytes: GB / 10 }),
+	);
+	assert.closeTo(spend(kept).left, 1, 1e-9);
+});
+
 test("where Google charges more, it lasts less", () => {
 	const used = [hour(0, { seconds: 3600 })];
 	assert.isBelow(
@@ -121,7 +139,7 @@ test("Google's counts, hour by hour", async () => {
 				],
 			};
 		}
-		if (path.includes("response_sizes")) {
+		if (path.includes("read_sizes")) {
 			return {
 				timeSeries: [
 					{
@@ -142,7 +160,7 @@ test("Google's counts, hour by hour", async () => {
 			.map(({ seconds, sentBytes, reads }) => [seconds, sentBytes, reads]),
 		[
 			[7, 0, 0],
-			[0, 1000, 0],
+			[0, 1400, 0],
 			[12.5, 0, 42],
 		],
 	);

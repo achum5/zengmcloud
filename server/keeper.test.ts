@@ -55,6 +55,8 @@ class Project implements Surroundings {
 			writes: 0,
 			deletes: 0,
 			sentBytes: 0,
+			putBytes: 0,
+			goneBytes: 0,
 			heldBytes: 0,
 			fileBytes: 0,
 		};
@@ -78,6 +80,7 @@ class Project implements Surroundings {
 		this.woken.push(code);
 	}
 	async checkAt(at: number) {
+		this.does("check");
 		this.checks.add(at);
 	}
 	async idle() {
@@ -187,6 +190,18 @@ test("one step that fails leaves out none of the others, and is done later", asy
 	await project.server().look();
 	assert.isUndefined(project.restingTill);
 	assert.deepEqual(project.woken, ["one", "two"]);
+});
+
+test("it knows when nothing would have it looked at again", async () => {
+	project.used = { seconds: TOO_MUCH };
+	project.broken = new Set(["check", "tell one"]);
+	const server = project.server();
+	await server.look();
+	assert.isFalse(project.door);
+	assert.isFalse(server.comesBack);
+	project.broken.delete("check");
+	await server.look();
+	assert(server.comesBack);
 });
 
 test("with Google's counts gone for an hour, it's shut till they are back", async () => {
