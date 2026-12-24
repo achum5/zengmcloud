@@ -448,9 +448,12 @@ const outOfRod = (
 	sf /= sn;
 	ss /= sn;
 	su /= sn;
-	const ff = ss * r.au - su * r.as;
-	const fs = su * r.af - sf * r.au;
-	const fu = sf * r.as - ss * r.af;
+	// (In front of him is the other way round from a line going down his leg than
+	// from one going up his trunk.)
+	const way = r.leg ? -1 : 1;
+	const ff = (ss * r.au - su * r.as) * way;
+	const fs = (su * r.af - sf * r.au) * way;
+	const fu = (sf * r.as - ss * r.af) * way;
 	const left = df * sf + ds * ss + du * su;
 	const ahead = df * ff + ds * fs + du * fu;
 	const wide = (round[i - 3]! * (1 - w) + round[i + 1]! * w) * r.kw + off;
@@ -777,11 +780,12 @@ export const armClear = (
 };
 
 // THE BALL HE HAS, AND HIS HANDS ON IT, OUT OF HIM: how far they all go (the
-// one way, the ball in his hands as it was) - his head and his trunk alone:
-// a ball is let rest on his legs. `arms`: those on it, and how much each is.
-// (A ball gives him this much, feet; and goes out in front of him sooner
-// than to a side.)
+// one way, the ball in his hands as it was): his head, his trunk, and the ball
+// out of his legs - his hands on it go with it. `arms`: those on it, and how
+// much each is. (A ball gives him this much, feet - his shorts more, a ball let
+// rest on his legs - and goes out in front of him sooner than to a side.)
 const BALL_OFF = 0.36;
+const BALL_LEG = 0.32;
 const BALL_FRONT = 1.2;
 const HELD: readonly number[] = [4, 5, 6, 7];
 export const heldClear = (
@@ -790,12 +794,13 @@ export const heldClear = (
 	arms: readonly (readonly [arm: Limb, side: 1 | -1, on: number])[],
 ): V3 | undefined => {
 	const soft = SOFT * S.k;
-	const trunk = S.rods[0]!;
 	const by = v(0, 0, 0);
 	const out = (
 		p: V3,
 		offHead: number,
 		offTrunk: number,
+		// (Under none: not kept off them.)
+		offLeg: number,
 		side: number,
 		front: number,
 		on: number,
@@ -818,22 +823,29 @@ export const heldClear = (
 			by.u += OUT.u * on;
 			most = Math.max(Math.abs(OUT.f), Math.abs(OUT.s), Math.abs(OUT.u));
 		}
-		if (
-			outOfRod(
-				trunk,
-				p.f + by.f,
-				p.s + by.s,
-				p.u + by.u,
-				offTrunk,
-				side,
-				front,
-				soft,
-			)
-		) {
-			by.f += OUT.f * on;
-			by.s += OUT.s * on;
-			by.u += OUT.u * on;
-			most = Math.max(most, Math.abs(OUT.f), Math.abs(OUT.s), Math.abs(OUT.u));
+		for (let i = 0; i < (offLeg < 0 ? 1 : 5); i++) {
+			if (
+				outOfRod(
+					S.rods[i]!,
+					p.f + by.f,
+					p.s + by.s,
+					p.u + by.u,
+					i === 0 ? offTrunk : offLeg,
+					side,
+					front,
+					soft,
+				)
+			) {
+				by.f += OUT.f * on;
+				by.s += OUT.s * on;
+				by.u += OUT.u * on;
+				most = Math.max(
+					most,
+					Math.abs(OUT.f),
+					Math.abs(OUT.s),
+					Math.abs(OUT.u),
+				);
+			}
 		}
 		return most * on;
 	};
@@ -842,7 +854,7 @@ export const heldClear = (
 	}
 	let moved = false;
 	for (let go = 0; go < GOES; go++) {
-		let most = out(ball, BALL_OFF, BALL_OFF, 0, BALL_FRONT, 1);
+		let most = out(ball, BALL_OFF, BALL_OFF, BALL_LEG, 0, BALL_FRONT, 1);
 		for (const [arm, side, on] of arms) {
 			const tip = arm.tip ?? arm.end;
 			for (const i of HELD) {
@@ -859,6 +871,7 @@ export const heldClear = (
 						p,
 						offHead * S.k,
 						offTrunk * S.k,
+						-1,
 						side * OWN_SIDE,
 						BALL_FRONT,
 						on,

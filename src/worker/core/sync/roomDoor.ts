@@ -1,6 +1,7 @@
 import {
 	Bytes,
 	collection,
+	deleteField,
 	doc,
 	getCountFromServer,
 	getDocFromServer,
@@ -12,6 +13,7 @@ import {
 	serverTimestamp,
 	setDoc,
 	Timestamp,
+	updateDoc,
 	where,
 	writeBatch,
 	type DocumentData,
@@ -24,6 +26,7 @@ import type {
 	OnlineGms,
 } from "../../../common/onlineLeague.ts";
 import { ensureAnonymousAuth } from "./auth.ts";
+import type { DiscordHook, DiscordRoom } from "./discord.ts";
 import { getFirebaseApp } from "./firebaseApp.ts";
 import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
 
@@ -41,6 +44,7 @@ const GMS = "gms";
 const COPY = "copy";
 const COPY_WANTED = "copyWanted";
 const COPY_TURN = "copyTurn";
+const DISCORD = "discord";
 
 const pieceId = (generation: string, i: number) => `copy_${generation}_${i}`;
 
@@ -97,6 +101,33 @@ const gmsOf = (data: DocumentData | undefined): OnlineGms => {
 	}
 	return out;
 };
+
+// `lost`: Discord stopped knowing a link.
+export type RoomDiscord = DiscordRoom & { lost: boolean };
+
+const hookOf = (data: DocumentData | undefined): DiscordHook | undefined => {
+	const id = text(data?.id);
+	const token = text(data?.token);
+	const thread = text(data?.thread);
+	return id && token ? { id, token, ...(thread ? { thread } : {}) } : undefined;
+};
+
+// A forum post being made by a device is marked with when its time for that is
+// up, till the post's own ID (a number) takes the mark's place.
+const MAKING = "until ";
+const MAKING_MS = 60_000;
+
+const discordOf = (data: DocumentData | undefined): RoomDiscord => ({
+	forum: hookOf(data?.forum),
+	channel: hookOf(data?.channel),
+	threads: Object.fromEntries(
+		Object.entries(data?.threads ?? {}).filter(
+			(entry): entry is [string, string] =>
+				text(entry[1]) !== undefined && !text(entry[1])!.startsWith(MAKING),
+		),
+	),
+	lost: data?.lost === true,
+});
 
 export class TeamTakenError extends Error {
 	readonly by: string;
@@ -203,6 +234,89 @@ export const openRoom = async (
 				},
 				() => {},
 			);
+		},
+
+		// Where the league's news goes in Discord.
+		onDiscord(changed: (discord: RoomDiscord) => void) {
+			return onSnapshot(
+				control(DISCORD),
+				(snap) => {
+					changed(discordOf(snap.data()));
+				},
+				() => {},
+			);
+		},
+		// A new forum has none of the last one's posts.
+		async putDiscordForum(forum: DiscordHook, threads: Record<string, string>) {
+			await runTransaction(db(), async (transaction) => {
+				const { channel } =
+					(await transaction.get(control(DISCORD))).data() ?? {};
+				transaction.set(control(DISCORD), {
+					holderId: uid,
+					forum,
+					threads,
+					channel: channel ?? null,
+					lost: false,
+				});
+			});
+		},
+		async putDiscordChannel(channel: DiscordHook) {
+			await setDoc(
+				control(DISCORD),
+				{ holderId: uid, channel, lost: false },
+				{ merge: true },
+			);
+		},
+		async dropDiscord() {
+			await setDoc(control(DISCORD), { holderId: uid });
+		},
+		async loseDiscord(hook: DiscordHook) {
+			await runTransaction(db(), async (transaction) => {
+				const data = (await transaction.get(control(DISCORD))).data();
+				const { forum, channel } = discordOf(data);
+				if (forum?.token === hook.token) {
+					transaction.update(control(DISCORD), {
+						holderId: uid,
+						forum: null,
+						threads: {},
+						lost: true,
+					});
+				} else if (channel?.token === hook.token) {
+					transaction.update(control(DISCORD), {
+						holderId: uid,
+						channel: null,
+						lost: true,
+					});
+				}
+			});
+		},
+		// The forum post for a place: there, being made, or this device's to make.
+		async claimDiscordThread(place: string) {
+			return await runTransaction(db(), async (transaction) => {
+				const there = text(
+					(await transaction.get(control(DISCORD))).data()?.threads?.[place],
+				);
+				if (there !== undefined && !there.startsWith(MAKING)) {
+					return { id: there };
+				}
+				if (
+					there !== undefined &&
+					Number(there.slice(MAKING.length)) > Date.now()
+				) {
+					return "busy" as const;
+				}
+				transaction.update(control(DISCORD), {
+					holderId: uid,
+					[`threads.${place}`]: `${MAKING}${Date.now() + MAKING_MS}`,
+				});
+				return "mine" as const;
+			});
+		},
+		async putDiscordThread(place: string, id: string | undefined) {
+			await updateDoc(control(DISCORD), {
+				holderId: uid,
+				[`threads.${place}`]: id ?? deleteField(),
+			});
 		},
 
 		// "I'm in the game", and when each team's GM last was.

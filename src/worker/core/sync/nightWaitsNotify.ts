@@ -25,13 +25,19 @@ export const notifyNightWaits = async (key: string) => {
 		if (targetTids.length === 0) {
 			continue;
 		}
+		const title = `${teams[awayTid]?.abbrev} @ ${teams[homeTid]?.abbrev}`;
 		try {
 			await engine.publishNotification({
-				title: `${teams[awayTid]?.abbrev} @ ${teams[homeTid]?.abbrev}`,
+				title,
 				body: "The league is waiting for your game.",
 				targetTids,
 				path: "daily_schedule",
 				onceId: `nightWaits-${g.get("season")}-${gid}`,
+				post: {
+					title,
+					body: "The league is waiting for this game.",
+					asks: targetTids,
+				},
 			});
 			syncDebugLog("nightWaits:notified", { gid, targetTids });
 		} catch (error) {

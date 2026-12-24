@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2111,
+		date: "2026-12-24",
+		text: "On phones, the line under whatever you tap is back, and it's now under every link: player and team names with a face or logo beside them, game cards, scores and headlines too.",
+	},
+	{
+		n: 2110,
+		date: "2026-12-24",
+		text: "Multiplayer leagues can post their news in your own Discord server. Make a forum channel there, copy its webhook, and paste it on the league's Multiplayer page. The game posts scores, trades, signings, injuries and draft picks, keeps the standings and the playoff bracket up to date, and makes a post for every team and player with news. Follow the ones you like, and Discord notifies you. Also, when two GMs play each other, both get the score notification now.",
+	},
+	{
+		n: 2109,
+		date: "2026-12-24",
+		text: "3D games on phones hitch less when Key Plays or a live game cuts to the next play. More of that play is worked out before the cut.",
+	},
+	{
+		n: 2108,
+		date: "2026-12-24",
+		text: "3D games on phones skip fewer frames: the game no longer stops the picture every few seconds to check how fast the phone's graphics chip is.",
+	},
+	{
+		n: 2107,
+		date: "2026-12-24",
+		text: "Fixed a problem that kept part of some 3D games from being built, after a player who had been on the bench came back in.",
+	},
+	{
+		n: 2106,
+		date: "2026-12-24",
+		text: "Trade offers sort by Your Δ and Other Δ in the right order again: ++++ comes above +++. Offers showing the same symbols are listed by team name, so the order doesn't give away which one is bigger.",
+	},
+	{
+		n: 2105,
+		date: "2026-12-24",
+		text: "3D games: players' legs go around each other. A leg swinging past another player's no longer passes through it, and two players' shoes come down next to each other instead of in the same spot. A player holding the ball down low keeps it out in front of his leg, too, instead of inside it.",
+	},
+	{
+		n: 2104,
+		date: "2026-12-24",
+		text: "The Nightly Recap story has a whole new look. It opens on the night's biggest game with every score under it, each game has its score, 3D highlights, story, quarters and box score on one page, and the night's top 10 players close it. Swipe either way to move through it, or tap a score to jump to that game.",
+	},
+	{
 		n: 2103,
 		date: "2026-12-24",
 		text: "3D ball handlers have more room. Teammates come to the man with the ball one at a time and set up where NBA teams do, instead of crowding round him, and big men get off their screens quicker.",

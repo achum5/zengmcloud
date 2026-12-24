@@ -15,6 +15,7 @@ import {
 	holdLiveSimNotifications,
 	isLiveSimNotificationHoldActive,
 } from "./liveSimNotificationHold.ts";
+import { hasDiscord } from "./discordRoom.ts";
 import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
 import { idb } from "../../db/index.ts";
 import { g, local, lock, sim } from "../../util/index.ts";
@@ -202,6 +203,7 @@ export const afterAction = async (
 						authorName: engine.localName,
 						memberSchools: () => engine.readMemberSchools(),
 						told: toldHere(),
+						discord: hasDiscord(),
 					});
 					if (holdForLiveSim) {
 						holdLiveSimNotifications(built);

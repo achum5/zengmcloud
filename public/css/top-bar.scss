@@ -193,6 +193,9 @@ $tbd-lost: #b4252f;
 .tbd-abbrev {
 	min-width: 0;
 	overflow: hidden;
+	// (Room for the line under it when it's tapped, no taller.)
+	padding-bottom: 3px;
+	margin-bottom: -3px;
 }
 
 .tbd-pts {

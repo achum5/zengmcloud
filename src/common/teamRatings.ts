@@ -156,23 +156,32 @@ export const TEAM_OVR_DELTA_BAND = 5;
 // one rather than saturating early.
 export const MAX_TEAM_OVR_DELTA_SYMBOLS = 5;
 
-// "+++" for +11 to +15, "--" for -6 to -10, "0" for no change.
-export const teamOvrDeltaSymbols = (diff: number): string => {
+// Which band a change is in, signed: 3 for +11 to +15, -2 for -6 to -10, 0 for
+// no change. This is everything a hidden-ratings screen may know about the
+// change, so anything that orders or filters by it uses this, never the change
+// itself.
+export const teamOvrDeltaBand = (diff: number): number => {
 	if (!Number.isFinite(diff)) {
-		return "0";
+		return 0;
 	}
 	// team.ovr is already rounded, so this only ever matters for an imported
 	// league or a God Mode edit - and rounding first is what keeps a half-point
 	// from being promoted to a full band.
 	const rounded = Math.round(diff);
 	if (rounded === 0) {
-		return "0";
+		return 0;
 	}
 	const bands = Math.min(
 		MAX_TEAM_OVR_DELTA_SYMBOLS,
 		Math.ceil(Math.abs(rounded) / TEAM_OVR_DELTA_BAND),
 	);
-	return (rounded > 0 ? "+" : "-").repeat(bands);
+	return rounded > 0 ? bands : -bands;
+};
+
+// "+++" for +11 to +15, "--" for -6 to -10, "0" for no change.
+export const teamOvrDeltaSymbols = (diff: number): string => {
+	const band = teamOvrDeltaBand(diff);
+	return band === 0 ? "0" : (band > 0 ? "+" : "-").repeat(Math.abs(band));
 };
 
 // What a run of signs stands for, for the tooltip. Naming the band is not a
