@@ -6,6 +6,7 @@ export const routeInfos = {
 	"/multiplayer": "multiplayer",
 	// (Where the one-line setup of multiplayer_setup.py ends.)
 	"/multiplayer_setup": "multiplayer",
+	"/multiplayer_help": "multiplayerHelp",
 	"/join": "joinLeague",
 	"/achievements": "achievements",
 	"/account": "account",

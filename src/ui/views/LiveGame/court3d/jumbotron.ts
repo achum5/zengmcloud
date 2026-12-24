@@ -863,6 +863,35 @@ const paintTeamPanel = (
 	g.addColorStop(1, shade(c.main, -0.25));
 	ctx.fillStyle = g;
 	ctx.fillRect(0, 0, w, h);
+	if (h > w * 1.5) {
+		// (A tall one, as Gersten Pavilion's: its logo over its score.)
+		const logo = teams.logos[i];
+		if (logo) {
+			drawLogo(ctx, logo, w / 2, h * 0.3, w * 0.84);
+		} else {
+			fitText(
+				ctx,
+				(team?.abbrev ?? (i === 0 ? "AWAY" : "HOME")).toUpperCase(),
+				w / 2,
+				h * 0.3,
+				h * 0.24,
+				w * 0.84,
+				"#ffffff",
+				{ face },
+			);
+		}
+		fitText(
+			ctx,
+			pts === undefined ? "" : String(pts),
+			w / 2,
+			h * 0.74,
+			h * 0.36,
+			w * 0.84,
+			inkOn(c.main),
+			{ face: digitsFace(face) },
+		);
+		return;
+	}
 	const top = h * 0.34;
 	ctx.fillStyle = shade(c.main, -0.45);
 	ctx.fillRect(0, 0, w, top);

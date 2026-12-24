@@ -7,8 +7,8 @@
 // facesjs ever redraws something, re-derive with tools/faceFromPhoto/renderSheets.mjs.
 export const FACE_CROPS: Record<string, [number, number, number, number]> = {
 	head: [0, 40, 400, 420],
-	hair: [0, 10, 400, 470],
-	hairBg: [0, 10, 400, 470],
+	hair: [0, 20, 400, 400],
+	hairBg: [0, 20, 400, 400],
 	ear: [0, 60, 400, 380],
 	eye: [95, 240, 210, 95],
 	eyebrow: [95, 212, 210, 85],

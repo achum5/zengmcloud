@@ -10,7 +10,7 @@
 #   few wound round the tie. A rope is two cards round its middle, each
 #   half of it round (seen from anywhere), card after card along it, so
 #   its picture is not stretched.
-# - cornrows (and cornrows-curved, each row an S): rows of braids straight back over his head, from his
+# - cornrows: rows of braids straight back over his head, from his
 #   hairline to his nape, round and raised off his scalp, close together;
 #   between them a narrow part, his skin (hairCards.ts CARD_FILES `bare`).
 #
@@ -207,7 +207,7 @@ if CUT == 'dreads':
         return dict(rows=rows, across=across, cards=cards)
     lods(build)
 
-elif CUT in ('cornrows', 'cornrows-curved'):
+elif CUT == 'cornrows':
     # Rows of braids straight back from his hairline to his nape, as real
     # cornrows are (Iverson's, say): so many of them ear to ear over his
     # head, each braid near four times as wide as the part between it and
@@ -228,8 +228,6 @@ elif CUT in ('cornrows', 'cornrows-curved'):
     # and so high, of its width: a braid is round.)
     FILL = (0.97, 1.02, 1.1)
     HIGH = 0.36
-    # (Curved: every row an S on its way back over him, all of them together.)
-    CURVE = math.radians(13.0) if CUT == 'cornrows-curved' else 0.0
     def row_path(phi):
         pts = []
         t = math.tan(phi)
@@ -238,9 +236,6 @@ elif CUT in ('cornrows', 'cornrows-curved'):
         for a in np.linspace(1.95, -2.7, 480):
             k = 1 - 0.3 * sm(-0.6, -2.3, a)
             d = unit(np.array([t * k, -math.cos(a), math.sin(a)]))
-            if CURVE:
-                w = CURVE * math.sin((a + 0.2) * 2.4) * float(sm(-2.1, -1.2, a)) * (1 - 0.55 * abs(phi) / PHIS[-1])
-                d = np.array([d[0] * math.cos(w) - d[1] * math.sin(w), d[0] * math.sin(w) + d[1] * math.cos(w), d[2]])
             d = np.array([d[0] * math.cos(f) - sg * d[1] * math.sin(f),
                           sg * d[0] * math.sin(f) + d[1] * math.cos(f), d[2]])
             pts.append(skull(d))

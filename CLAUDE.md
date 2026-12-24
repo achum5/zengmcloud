@@ -60,6 +60,11 @@
   charge of simming ("You're in charge of simming", "Alex is in charge of
   simming", "Sim here"). Do not use driving metaphors or "sim authority" in
   user-facing copy.
+- The multiplayer screens (`/multiplayer`, its setup, `/join`, a league's
+  Multiplayer page, `/multiplayer_help`) are the exception to minimal text:
+  they say what to do next and what just happened, in plain sentences the way
+  Dumb Matter explains Dropbox, accounts and multi team mode ("Here you can…",
+  "**Success!** …"). Don't trim them back (the owner, 2026-12-24).
 
 ## Phone and desktop
 

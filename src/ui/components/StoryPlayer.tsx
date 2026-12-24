@@ -216,15 +216,41 @@ export const StoryPlayer = ({
 
 	return createPortal(
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- The keys (arrows, space, Esc) are listened for on the document
-		<div className="sr-backdrop" onClick={onClose}>
+		<div
+			className="sr-backdrop"
+			onClick={(event) => {
+				// (Only round the story. A click in it is not stopped on its way
+				// here: its links are followed by the router, listening on the
+				// document (router/index.ts) - unheard there, the browser loaded
+				// the whole game again.)
+				if (event.target === event.currentTarget) {
+					onClose();
+				}
+			}}
+		>
 			{/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- As above */}
 			<div
 				className={className ? `sr-story ${className}` : "sr-story"}
 				data-bs-theme={dark ? "dark" : undefined}
 				onClick={(event) => {
-					event.stopPropagation();
 					// (A link or a button is not a turn of the page.)
 					const target = event.target as HTMLElement;
+					const link = target.closest<HTMLAnchorElement>(
+						'a[href]:not([role="button"])',
+					);
+					if (link) {
+						// (Followed: the story closes behind it, as it may be open
+						// over that very page. In a new tab, it stays.)
+						if (
+							!link.target.startsWith("_") &&
+							!event.metaKey &&
+							!event.ctrlKey &&
+							!event.shiftKey
+						) {
+							onClose();
+						}
+						return;
+					}
 					if (target.closest("a, button") || hasOwnTouch(target)) {
 						return;
 					}

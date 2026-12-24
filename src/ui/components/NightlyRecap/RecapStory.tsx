@@ -714,16 +714,13 @@ const FullRecap = ({ onClick }: { onClick: () => void }) => (
 	</button>
 );
 
-// A game's slide's way out: to its box score. (The story closed behind it:
-// it may have been opened over that very page.)
+// A game's slide's way out: to its box score.
 const BoxScoreLink = ({
 	game,
 	season,
-	onClick,
 }: {
 	game: RecapNightGame;
 	season: number;
-	onClick: () => void;
 }) => {
 	const [home] = game.teams;
 	return (
@@ -732,7 +729,6 @@ const BoxScoreLink = ({
 			href={boxUrl(home.abbrev, home.tid, season, game.gid)}
 			title="Box score"
 			aria-label="Box score"
-			onClick={onClick}
 		>
 			<svg viewBox="0 0 16 16" aria-hidden>
 				<path
@@ -780,7 +776,7 @@ const buildSlides = (
 					</span>
 				</>
 			),
-			actions: <BoxScoreLink game={game} season={season} onClick={onClose} />,
+			actions: <BoxScoreLink game={game} season={season} />,
 			body: (
 				<GameSlide
 					game={game}
