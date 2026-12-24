@@ -196,12 +196,7 @@ export const joinLeague = async (
 	return { lid: await layDown(room, { code, userTid: tid }, conditions) };
 };
 
-// The open league, downloaded again as a league of its own, with what this
-// device keeps for itself in it. (The old one goes once the new one is here.)
-export const getLeagueAgain = async (
-	link: Link,
-	conditions: Conditions,
-): Promise<number> => {
+const getAgain = async (link: Link, conditions: Conditions) => {
 	await idb.cache.flush();
 	const lid = g.get("lid");
 	const row = await idb.meta.get("leagues", lid);
@@ -215,4 +210,23 @@ export const getLeagueAgain = async (
 		},
 		conditions,
 	);
+};
+
+// The open league, downloaded again as a league of its own, with what this
+// device keeps for itself in it. (The old one goes once the new one is here.
+// Two tabs that ask get the same one.)
+const gettingAgain = new Map<number, Promise<number>>();
+export const getLeagueAgain = async (
+	link: Link,
+	conditions: Conditions,
+): Promise<number> => {
+	const lid = g.get("lid");
+	const getting = gettingAgain.get(lid) ?? getAgain(link, conditions);
+	gettingAgain.set(lid, getting);
+	try {
+		return await getting;
+	} catch (error) {
+		gettingAgain.delete(lid);
+		throw error;
+	}
 };

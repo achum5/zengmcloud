@@ -104,16 +104,17 @@ const MakeOnline = ({ lid }: { lid: number }) => {
 	);
 };
 
-const Invite = ({ link }: { link: string }) => {
+const Invite = ({ link, ownHome }: { link: string; ownHome: boolean }) => {
 	const { mpRoom } = useLocal(["mpRoom"]);
 	const there = mpRoom?.copy !== undefined;
+	const [asked, setAsked] = useState(ownHome);
 	const missing = mpRoom !== undefined && !there;
 
 	useEffect(() => {
-		if (missing) {
+		if (missing && asked) {
 			void toWorker("main", "readyForLink", undefined);
 		}
-	}, [missing]);
+	}, [missing, asked]);
 
 	return (
 		<div className="mb-4">
@@ -136,6 +137,16 @@ const Invite = ({ link }: { link: string }) => {
 						</button>
 					) : null}
 				</>
+			) : !asked ? (
+				<button
+					type="button"
+					className="btn btn-secondary"
+					onClick={() => {
+						setAsked(true);
+					}}
+				>
+					Make a link
+				</button>
 			) : (
 				<ProgressLine
 					text="Putting the league online. Keep the game open."
@@ -292,7 +303,7 @@ const GetAgain = ({ lid }: { lid: number }) => {
 			});
 			setStoredSync(now, { ...stored, pendingJoin: true });
 			clearStoredSync(lid);
-			await realtimeUpdate([], `/l/${now}`);
+			await realtimeUpdate([], `/l/${now}`, { otherLeague: true });
 			await toWorker("main", "removeLeague", lid);
 		} catch (error) {
 			setFailed(true);
@@ -366,6 +377,7 @@ const OnlineLeague = () => {
 						code: stored.code,
 						config: ownHome ? stored.firebaseConfig : undefined,
 					})}
+					ownHome={ownHome}
 				/>
 				<Gms mine={stored.isHost} />
 				<YourName />

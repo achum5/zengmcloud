@@ -9,7 +9,7 @@ import {
 import { league } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
-import { g, lock, sim, toUI } from "../../util/index.ts";
+import { g, helpers, lock, sim, toUI } from "../../util/index.ts";
 import { afterAction } from "./afterAction.ts";
 import { checkApplyGuard } from "./applyGuard.ts";
 import { resolveSyncLocalName } from "./connect.ts";
@@ -312,8 +312,12 @@ const keepTeam = async (keep: Keeping, room: Room) => {
 	}
 	const name = await resolveSyncLocalName();
 	const mine = there?.uid === room.uid;
+	// (One team each: looking in on a league mate's doesn't make it this GM's.)
+	const hasTeam = Object.values(keep.gms).some(
+		({ name, uid }) => uid === room.uid && name !== "",
+	);
 	if (
-		(there === undefined && g.get("userTids").includes(tid)) ||
+		(there === undefined && !hasTeam && g.get("userTids").includes(tid)) ||
 		(mine && there.name !== name)
 	) {
 		await room.takeTeam(tid, name);
@@ -345,9 +349,32 @@ export const whoIsHere = async () => {
 	}
 };
 
+// Away for longer than the league's changes are kept, this device can't follow
+// them any more: it takes the league's copy again, on the Multiplayer page.
+const seeIfTooFarBehind = async (keep: Keeping, room: Room) => {
+	if (keep.tooFarBehind) {
+		return;
+	}
+	if (!getSyncEngine()?.isCaughtUp()) {
+		keep.copy = await room.readCopy();
+	}
+	const next = (await readAppliedVersion()) + 1;
+	if (!isCurrent(keep) || !keep.copy || next >= keep.copy.since) {
+		return;
+	}
+	keep.tooFarBehind = true;
+	syncDebugLog("room-keeper:too-far-behind", { next, since: keep.copy.since });
+	show(keep);
+	void toUI("realtimeUpdate", [[], helpers.leagueUrl(["multiplayer"])]);
+};
+
 const tick = async (keep: Keeping) => {
 	const room = keep.room;
 	if (!room || !isCurrent(keep)) {
+		return;
+	}
+	await seeIfTooFarBehind(keep, room);
+	if (keep.tooFarBehind) {
 		return;
 	}
 	const engine = getSyncEngine()!;
@@ -401,6 +428,7 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 	const lid = g.get("lid");
 	if (keeping?.lid === lid && keeping.code === code) {
 		show(keeping);
+		void tickSafely(keeping);
 		return;
 	}
 	stopKeepingRoom();
@@ -431,9 +459,6 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		}
 		keep.room = room;
 		keep.copy = await room.readCopy();
-		keep.tooFarBehind =
-			keep.copy !== undefined &&
-			(await readAppliedVersion()) + 1 < keep.copy.since;
 		show(keep);
 		keep.stops.push(
 			room.onGms((gms) => {

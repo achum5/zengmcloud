@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2091,
+		date: "2026-12-23",
+		text: "Multiplayer is part of the game now. When you start a league, you choose single player or multiplayer. A new multiplayer league is kept in your own Google account: it's free, needs no card, and you set it up once by pasting one line. Then you send your friends a link. They open it, tap a team, and they're in, with no files or codes. You can also make a single player league multiplayer from its new Multiplayer page, which shows who runs each team and who's in the game. Leagues that are online already stay as they are.",
+	},
+	{
 		n: 2090,
 		date: "2026-12-23",
 		text: "3D fast breaks spread out. When a team wins the ball and runs, each player now takes his own lane up the floor, with teammates on both sides the way NBA teams run it, instead of bunching up in the middle. The player who grabbed the rebound gets out and runs too.",

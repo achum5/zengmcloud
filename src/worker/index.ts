@@ -117,6 +117,8 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"joinLeague",
 	"lookInLeague",
 	"readyForLink",
+	// (The old one of a league downloaded again, deleted from inside the new.)
+	"removeLeague",
 	"takeTeam",
 	"whoIsHere",
 	"getSyncActivity",
