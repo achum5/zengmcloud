@@ -1184,7 +1184,7 @@ describe("on through the catch", () => {
 		delayed.moves[0]!.t0 = 450;
 		delayed.start.y = delayed.moves[0]!.from.y = 22;
 		const early = structuredClone(delayed);
-		const patient = structuredClone(delayed);
+		const beforeRotation = structuredClone(delayed);
 		assert.strictEqual(throughJumpers(new Map([[1, early]]), ball), 1);
 		const atCut = spotAt(early, 400);
 		const rotation = track([
@@ -1204,14 +1204,17 @@ describe("on through the catch", () => {
 		assert.isAbove(minGap(delayed), 1.5);
 		assert.deepEqual(delayed.moves.slice(1), early.moves.slice(1));
 		// A slightly wider rotation leaves time to go after the defender.
-		rotation.start.x = rotation.moves[0]!.from.x = rotation.moves[0]!.to.x = atCut.x - 1.1;
-		assert.isBelow(minGap(early), 1.5);
-		assert.strictEqual(throughJumpers(new Map([[1, patient], [2, rotation]]), ball), 1);
-		assert.isAbove(minGap(patient), 1.5);
-		const firstStep = patient.moves[0]!;
-		const peak = runShape(Math.hypot(4, 2), (firstStep.t1 - firstStep.t0) / 1000, 0, firstStep.v1).vc;
-		assert.isAtMost(peak, 18);
-		assert.deepEqual(patient.moves.slice(1), early.moves.slice(1));
+		for (const offset of [1.1, 0.8]) {
+			const patient = structuredClone(beforeRotation);
+			rotation.start.x = rotation.moves[0]!.from.x = rotation.moves[0]!.to.x = atCut.x - offset;
+			assert.isBelow(minGap(early), 1.5);
+			assert.strictEqual(throughJumpers(new Map([[1, patient], [2, rotation]]), ball), 1);
+			assert.isAbove(minGap(patient), 1.5);
+			const firstStep = patient.moves[0]!;
+			const peak = runShape(Math.hypot(4, 2), (firstStep.t1 - firstStep.t0) / 1000, 0, firstStep.v1).vc;
+			assert.isAtMost(peak, 18);
+			assert.deepEqual(patient.moves.slice(1), early.moves.slice(1));
+		}
 		assert.strictEqual(throughJumpers(new Map([[1, open]]), ball), 1);
 		const cross = spotAt(open, 1050).x + 1.9;
 		const help = track([

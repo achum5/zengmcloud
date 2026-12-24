@@ -3918,9 +3918,9 @@ const laterDriveLaunch = (
 	let hi = limit;
 	if (clear) {
 		// Different defenders can cover both ends of the launch window.
-		// Probe backwards by the time to run one clearance radius, then
-		// refine the first clear interval. Each probe checks the full path.
-		const step = 1000 * CLOSE_NEAR / TOP_RUN;
+		// Probe at the time two runners closing at the speed cap need to
+		// cover one clearance radius. Refine and verify the full path.
+		const step = 1000 * CLOSE_NEAR / (2 * TOP_RUN);
 		lo = Math.max(start, hi - step);
 		while (!fits(lo)) {
 			if (lo === start) {
