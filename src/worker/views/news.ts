@@ -4,11 +4,13 @@ import { g } from "../util/index.ts";
 import type { EventBBGM, LogEventType } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
+import { PHASE } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import type { FaceConfig } from "facesjs";
 import type { NewsFilter } from "../../common/newsFilters.ts";
 import type { NewsKind } from "../util/leagueNews.ts";
 import { newsFeed, type NewsStory } from "../util/newsFeed.ts";
+import { pickHeadlines, topNews } from "../util/topNews.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { formatEventText } from "../util/formatEventText.ts";
 import { feedAboutLeagueEvents } from "../util/socialFeed.ts";
@@ -60,7 +62,7 @@ export const schoolTeams = async () => {
 
 // The page's one row of filters: each the kinds of story it has.
 const KINDS: Record<Exclude<NewsFilter, "all">, NewsKind[]> = {
-	games: ["game", "streak", "return", "playoffs"],
+	games: ["game", "player", "streak", "return", "playoffs"],
 	moves: ["trade", "signing"],
 	rumors: ["rumor"],
 	injuries: ["injury", "return"],
@@ -348,9 +350,8 @@ export const newsPage = async (
 	};
 };
 
-// The dashboard's: the feed's newest few, the biggest of each day.
+// The dashboard's: the league's headlines, its games' among them.
 const NUM_LATEST = 8;
-const LATEST_A_DAY = 5;
 export const latestHeadlines = async ({
 	college,
 	userTid,
@@ -358,34 +359,28 @@ export const latestHeadlines = async ({
 	college: boolean;
 	userTid: number | undefined;
 }) => {
-	const out: (NewsItem & { season: number; date?: string })[] = [];
-	const now = g.get("season");
-	for (const season of [now, now - 1]) {
-		const { days } = await newsFeed({
-			season,
-			college,
-			userTid,
-			nights: 2,
-			...(season === now
-				? { gate: await getLiveGate(), liveShown: await getLiveShown() }
-				: {}),
-		});
-		for (const { date, stories } of days) {
-			for (const story of stories.slice(0, LATEST_A_DAY)) {
-				if (out.length < NUM_LATEST) {
-					out.push({ ...toItem(story), season, date });
-				}
-			}
-		}
-		// (Last season's only until this one has a night of its own.)
-		if (
-			out.length >= NUM_LATEST ||
-			days.some((day) => day.phase === undefined)
-		) {
-			break;
-		}
+	const season = g.get("season");
+	const phase = g.get("phase");
+	const common = { college, games: true, most: NUM_LATEST, userTid };
+	const out = await topNews({
+		...common,
+		season,
+		gate: await getLiveGate(),
+		liveShown: await getLiveShown(),
+		upToDate: true,
+	});
+	// (Last season's only until this one has news enough of its own.)
+	if (
+		phase === PHASE.PRESEASON ||
+		(phase === PHASE.REGULAR_SEASON && !out.some((x) => x.game))
+	) {
+		out.push(
+			...(await topNews({ ...common, season: season - 1, upToDate: false })),
+		);
 	}
-	return out;
+	return pickHeadlines(out, NUM_LATEST).map(
+		({ weight, ...story }): NewsItem & { season: number } => story,
+	);
 };
 
 export default defineView({

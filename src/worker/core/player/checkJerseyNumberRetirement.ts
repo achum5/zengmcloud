@@ -231,7 +231,7 @@ export const retireJerseyNumber = async ({
 
 	await idb.cache.teams.put(t);
 
-	logEvent({
+	await logEvent({
 		type: "retiredJersey",
 		text:
 			text ??

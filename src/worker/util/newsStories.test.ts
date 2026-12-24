@@ -10,7 +10,6 @@ import {
 	pollNews,
 	settledIn,
 	settledNews,
-	streakNews,
 	type AwardFact,
 } from "./newsStories.ts";
 
@@ -18,6 +17,7 @@ const man = (pid: number, value = 60) => ({
 	pid,
 	name: `Man ${pid}`,
 	value,
+	fame: Math.max(0, value - 45),
 	tid: pid % 30,
 });
 const award = (pid: number, text: string, value?: number): AwardFact => ({
@@ -45,19 +45,6 @@ describe("worker/util/newsStories", () => {
 		assert.deepStrictEqual(headAndRest("Tim Hardaway Jr. Day is today."), {
 			headline: "Tim Hardaway Jr. Day is today",
 		});
-	});
-
-	test("a streak is told at round numbers only", () => {
-		const told = (won: boolean) =>
-			Array.from({ length: 21 }, (_, n) => n).filter(
-				(n) => streakNews(kings, won, n, "20-4") !== undefined,
-			);
-		assert.deepStrictEqual(told(true), [7, 10, 15, 20]);
-		assert.deepStrictEqual(told(false), [8, 12, 15, 20]);
-		assert.strictEqual(
-			streakNews(kings, true, 10, "20-4")!.headline,
-			"Kings win 10th straight",
-		);
 	});
 
 	test("a night's clinches are one story", () => {

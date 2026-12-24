@@ -2647,6 +2647,26 @@ const keepIn = <K, V>(m: Map<K, V>, k: K, v: V, most: number) => {
 		m.delete(m.keys().next().value!);
 	}
 };
+// WORKED OUT ONCE FOR A PIECE OF THE GAME, as it goes in one picture of it: a
+// pass caught, a ball picked up, by who does it there. The pieces themselves -
+// a flight of the ball, an act - are in every picture of the game further on,
+// the same ones; so what is worked out off a picture is kept with that picture
+// (`on`: it, or a man's track in it), and goes with it. (Kept by the piece,
+// with the picture it was for said beside it, each kept that picture for as
+// long as the game was on: a live game, a new one every few seconds as the
+// rest of it is built, had ten of them and everything about everybody in them
+// after two minutes - half of all the court had in memory.)
+const keptOf = <K extends object, V>() => {
+	const all = new WeakMap<object, WeakMap<K, V>>();
+	return (on: object): WeakMap<K, V> => {
+		let kept = all.get(on);
+		if (!kept) {
+			kept = new WeakMap();
+			all.set(on, kept);
+		}
+		return kept;
+	};
+};
 // (How much of it there is for a game, all its men: see the tempo tests.)
 export const keptFor = (tl: CourtTimeline): number => {
 	let n = 0;
@@ -6271,7 +6291,7 @@ type TakingOut = {
 	way: number;
 	by: number;
 };
-const takenOut = new WeakMap<BallSeg, { of: Track; out?: TakingOut }>();
+const takenOut = keptOf<BallSeg, { out?: TakingOut }>();
 const takingOut = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -6282,12 +6302,13 @@ const takingOut = (
 	if (seg?.kind !== "hold" || seg.pid !== tr.pid || seg.style !== "hold") {
 		return undefined;
 	}
-	const known = takenOut.get(seg);
-	if (known?.of === tr) {
+	const kept = takenOut(tr);
+	const known = kept.get(seg);
+	if (known) {
 		return known.out;
 	}
 	const out = takesItOut(tl, tr, bi);
-	takenOut.set(seg, { of: tr, ...(out ? { out } : {}) });
+	kept.set(seg, out ? { out } : {});
 	return out;
 };
 const takesItOut = (
@@ -16555,10 +16576,7 @@ const roomed = (
 // him at a dead ball.
 // (No further back than this has he still got to do with one, ms.)
 const TAKING_FOR = 900;
-const catches = new WeakMap<
-	BallSeg,
-	{ of: CourtTimeline; then: BallSeg; c: Catch | undefined }
->();
+const catches = keptOf<BallSeg, { then: BallSeg; c: Catch | undefined }>();
 const catchBy = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -16574,12 +16592,13 @@ const catchBy = (
 	) {
 		return undefined;
 	}
-	const kept = catches.get(seg);
-	if (kept && kept.of === tl && kept.then === then) {
+	const all = catches(tl);
+	const kept = all.get(seg);
+	if (kept?.then === then) {
 		return kept.c;
 	}
 	const c = catchNow(tl, tr, k);
-	catches.set(seg, { of: tl, then, c });
+	all.set(seg, { then, c });
 	return c;
 };
 // What he does with the ball he has from the k'th of its segments on, and when
@@ -16720,10 +16739,7 @@ const UNDER_IT = 4;
 const UNDER_MOST = 900;
 // (None of it goes on longer than this, held up over his head: ms.)
 const TAKES_FOR = 1600;
-const takes = new WeakMap<
-	BallSeg,
-	{ of: CourtTimeline; act: Act; c: Take | undefined }
->();
+const takes = keptOf<BallSeg, { act: Act; c: Take | undefined }>();
 const takeBy = (tl: CourtTimeline, tr: Track, k: number): Take | undefined => {
 	const seg = tl.ball[k];
 	if (seg?.kind !== "hold" || seg.pid !== tr.pid) {
@@ -16734,12 +16750,13 @@ const takeBy = (tl: CourtTimeline, tr: Track, k: number): Take | undefined => {
 	if (!from) {
 		return undefined;
 	}
-	const kept = takes.get(seg);
-	if (kept && kept.of === tl && kept.act === act) {
+	const all = takes(tl);
+	const kept = all.get(seg);
+	if (kept?.act === act) {
 		return kept.c;
 	}
 	const c = takeNow(tl, tr, k, act, from);
-	takes.set(seg, { of: tl, act, c });
+	all.set(seg, { act, c });
 	return c;
 };
 const takeNow = (
@@ -16887,10 +16904,7 @@ const takingAt = (
 // he is off running at this pace, feet a second.)
 const FOLLOWS_FOR = 3600;
 const RUNS_OFF = 8;
-const follows = new WeakMap<
-	BallSeg,
-	{ of: CourtTimeline; act: Act; f: Follow }
->();
+const follows = keptOf<BallSeg, { act: Act; f: Follow }>();
 const followOf = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -16920,12 +16934,13 @@ const followOf = (
 			return undefined;
 		}
 		const left = act.mirror === true || act.oneHand === "L";
-		const kept = follows.get(s);
-		if (kept && kept.of === tl && kept.act === act) {
+		const all = follows(tl);
+		const kept = all.get(s);
+		if (kept?.act === act) {
 			return { f: kept.f, left };
 		}
 		const f = (shot ? followNow : thrownNow)(tl, tr, k, act);
-		follows.set(s, { of: tl, act, f });
+		all.set(s, { act, f });
 		return { f, left };
 	}
 	return undefined;
@@ -17440,16 +17455,19 @@ const ROOM_SIDE = 0.9;
 const ROOM_BESIDE = 0.8;
 export const ROOM_STEP = 80;
 // (Each man's steps kept - him as he is at them bare, and the curves through
-// them: as far round as anything worked out from them reads them, and a few
-// over, those of the next cut worked out in between them (see THE FRONT).
+// them: as far round as anything worked out from them reads them, and those of
+// the next cut worked out in between them (see THE FRONT) - its first a second
+// and a half before it, the game at up to twice its pace till then. Kept only
+// thirty, a third of what a cut was worked out ahead for was gone again by the
+// cut: all of it in the one frame.)
 // Kept only eight, the next a frame wanted pushed out the one after it, and
 // so on round - every step worked out two and three times over, and the
 // steps worked out ahead between frames gone before the frame got to them.)
-const STEPS_KEPT = 30;
+const STEPS_KEPT = 64;
 // (And those the frames read again as they get there, a second and more after
 // they were worked out: his room and his arms - a few numbers each -, who is
 // leant on whom and off whom, and him at the step.)
-const FRONT_KEPT = 60;
+const FRONT_KEPT = 84;
 // (In front, to his left, to his right.)
 type Rooms = readonly [number, number, number];
 const roomOf = (along: number, side: number): number =>
@@ -18207,7 +18225,7 @@ const FRONT_BACK = 7;
 // (Where a man has the ball, where he is about to: this far on from it.)
 const FRONT_CATCH = 8;
 const fronts = new WeakMap<CourtTimeline, Map<number, true>>();
-const FRONTS_KEPT = 64;
+const FRONTS_KEPT = 96;
 // (So many men in a piece: about as long as any of the rest take.)
 const FRONT_MEN = 3;
 export const frontAhead = (tl: CourtTimeline, h: number): (() => void)[] => {
@@ -23018,7 +23036,7 @@ const KEEP_DOWN = [0, 0.25, 0.5, 0.75];
 const NO_KEEP: readonly [number, number, number] = [0, 0, 0];
 // (Each man's steps kept this many - two seconds' worth: the ball is asked
 // for at the top of his bounce, where it left his hands, as well as now.)
-const KEEP_KEPT = 24;
+const KEEP_KEPT = 64;
 const keepRaw = (
 	tl: CourtTimeline,
 	tr: Track,

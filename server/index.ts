@@ -2,10 +2,12 @@
 // GMs' devices after a move and by Cloud Tasks at the times the server itself
 // asked for (host.ts). The rest are for whoever has the key they go with:
 // /start/<room> has a league just put online run here from then on, /end/<room>
-// is the end of one, and /key only says whether a key is this server's.
+// is the end of one, /leagues tells the server's owner what is on it and what it
+// costs, and /key only says whether a key is this server's.
 
 import { setDataElsewhere } from "./shims.ts";
 import "../src/worker/index.ts";
+import type { OwnersServer, ServerBill } from "../src/common/leagueServer.ts";
 import { createServer, type IncomingMessage } from "node:http";
 import { Builds, dataFile } from "./builds.ts";
 import { mayWake } from "./callers.ts";
@@ -17,6 +19,8 @@ import { isCommissioner, isOwner } from "./key.ts";
 import { putRules } from "./putRules.ts";
 import type { Seat } from "./seats.ts";
 import { cost, google, local, ownerKey, service, site } from "./settings.ts";
+import { billOf, monthStart } from "./spending.ts";
+import { readUsage } from "./usage.ts";
 import { Watch } from "./watch.ts";
 
 declare const __ROOM_RULES: string;
@@ -135,7 +139,7 @@ const end = (code: string, key: string) =>
 		const { room } = open(code);
 		try {
 			const { host } = await room.read();
-			if (!isCommissioner(key, host.commissioner)) {
+			if (!isCommissioner(key, host.commissioner) && !isOwner(key, ownerKey)) {
 				return false;
 			}
 			await room.end();
@@ -145,6 +149,31 @@ const end = (code: string, key: string) =>
 			up = undefined;
 		}
 	});
+
+const bill = async (): Promise<ServerBill | undefined> => {
+	if (cost) {
+		try {
+			const now = Date.now();
+			return billOf(await readUsage(google.project, monthStart(now), now), {
+				limit: cost.limit,
+				place: google.queue.location,
+			});
+		} catch (error) {
+			log("no bill", { why: (error as Error).message });
+		}
+	}
+};
+
+// (Each league there is has a copy of its own.)
+const leagues = async () => {
+	const codes = new Set(
+		(await files.list("rooms/")).map((name) => name.split("/")[1]!),
+	);
+	const found = await Promise.all(
+		[...codes].map((code) => new GoogleRoom(google, code).glance()),
+	);
+	return found.filter((league) => league !== undefined);
+};
 
 const start = (code: string, ...whose: Parameters<LeagueHost["begin"]>) =>
 	inTurn(code, async () => {
@@ -258,6 +287,16 @@ const answerTo = async (
 		// (The setup waits for it to know what it costs.)
 		const { counted } = await watch.look();
 		return { status: 200, body: { counted } };
+	}
+	if (what === "leagues" && !code) {
+		if (!isOwner(key, ownerKey)) {
+			return { status: 403 };
+		}
+		const body: OwnersServer = {
+			leagues: await leagues(),
+			bill: await bill(),
+		};
+		return { status: 200, body };
 	}
 	if (what === "start" && code) {
 		if (!isOwner(key, ownerKey)) {

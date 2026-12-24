@@ -3,7 +3,7 @@ import type {
 	RecapGame,
 	RecapPlayer,
 } from "../util/getDayGamesForRecap.ts";
-import type { EventBBGM, GamesOut, LiveShown } from "../../common/types.ts";
+import type { GamesOut, LiveShown } from "../../common/types.ts";
 import { gameHeadline, namedIn } from "../util/recapDay.ts";
 import { careerHighOf } from "../util/recapPeople.ts";
 import { rngFromSeed } from "../util/recapText.ts";
@@ -15,18 +15,11 @@ import { awardRacesNow } from "../core/awards/awardRacePulses.ts";
 import { formatEventText } from "../util/formatEventText.ts";
 import { pickRecapPlays } from "../../common/recapLength.ts";
 import type { RecapPlay, RecapPlayKind } from "../../common/recapReel.ts";
-import { gamesOutText } from "../../common/gamesOut.ts";
 import helpers from "../util/helpers.ts";
-import { daysBetween, eventAges, type NewsNight } from "../util/eventAges.ts";
-import { clubNameOf, dealOf, personOf, signingOf } from "../util/newsFacts.ts";
-import {
-	leagueNews,
-	NEWS_DAYS,
-	timeOut,
-	type HubNews,
-	type NewsDeal,
-	type NewsSigning,
-} from "../util/leagueNews.ts";
+import { eventAges, type NewsNight } from "../util/eventAges.ts";
+import type { HubNews } from "../util/leagueNews.ts";
+import type { LiveGate } from "../util/liveGameGate.ts";
+import { topNews } from "../util/topNews.ts";
 
 // THE LEAGUE HUB ON THE DAILY SCHEDULE: a night's best stat lines, who got
 // hurt and where the standings stood - all read off the same recap data the
@@ -662,158 +655,13 @@ const seasonNights = async (
 	return out;
 };
 
-// THE NEWS of the days up to a night: its deals and signings, who's hurt,
-// races and conferences with a new leader, long streaks (leagueNews.ts words
-// and ranks them).
-const NUM_NEWS = 10;
-const lastNameOf = (name: string) => name.slice(name.indexOf(" ") + 1);
+// The headlines on the page, at most (topNews.ts).
+const NUM_NEWS = 12;
 
-const newsOf = async ({
-	season,
-	now,
-	through,
-	isToday,
-	events,
-	ages,
-	nights,
-	injuries,
-	ladders,
-	kept,
-	standings,
-}: {
-	season: number;
-	// The night the news is as of, and the last one the standings and races
-	// take in.
-	now: NewsNight;
-	through: number;
-	isToday: boolean;
-	// The season's log, each line's age, and its games.
-	events: EventBBGM[];
-	ages: ReadonlyMap<number, number>;
-	nights: SeasonNights;
-	injuries: HubInjury[];
-	ladders: HubFront["ladders"];
-	// The races as they stood after each night before this one.
-	kept: { races: Record<string, number[]> }[];
-	standings?: RecapDayStandings;
-}): Promise<HubNews[]> => {
-	const nameOf = (tid: number) => clubNameOf(tid, season);
-
-	const deals: NewsDeal[] = [];
-	const signings: NewsSigning[] = [];
-	const numTeams = g.get("numTeams");
-	// When each man was last hurt.
-	const hurtAge = new Map<number, number | undefined>();
-	for (const e of events) {
-		if (e.type === "injured") {
-			for (const pid of e.pids ?? []) {
-				hurtAge.set(pid, ages.get(e.eid));
-			}
-		}
-		if (e.type !== "trade" && e.type !== "freeAgent" && e.type !== "reSigned") {
-			continue;
-		}
-		if ((e.tids ?? []).some((tid) => tid >= numTeams)) {
-			continue;
-		}
-		// (With no calendar a line's day is only about right: tonight's page
-		// only, never a move made since on an old night's.)
-		const age = now.date !== undefined || isToday ? ages.get(e.eid) : undefined;
-		if (age === undefined || age < 0 || age > NEWS_DAYS) {
-			continue;
-		}
-		if (e.type === "trade") {
-			const deal = await dealOf(e, age);
-			if (deal) {
-				deals.push(deal);
-			}
-		} else {
-			const signing = await signingOf(e, age);
-			if (signing) {
-				signings.push(signing);
-			}
-		}
-	}
-
-	const hurt: Parameters<typeof leagueNews>[0]["injuries"] = [];
-	for (const x of injuries) {
-		const p = await personOf(x.pid);
-		if (p) {
-			const games = x.gamesOut?.n ?? x.gamesRemaining;
-			hurt.push({
-				...p,
-				tid: x.tid,
-				team: await nameOf(x.tid),
-				type: x.type,
-				out:
-					x.daysRemaining === undefined
-						? gamesOutText({ n: games })
-						: timeOut(x.daysRemaining),
-				games,
-				tonight: x.tonight === true,
-				age: x.tonight ? 0 : hurtAge.get(x.pid),
-			});
-		}
-	}
-
-	// The last night of games, and each team's.
-	let lastNight: NewsNight | undefined;
-	const lastOf = new Map<number, NewsNight>();
-	for (const night of nights.values()) {
-		if (night.day > through) {
-			continue;
-		}
-		if (!lastNight || night.day > lastNight.day) {
-			lastNight = night;
-		}
-		for (const tid of night.tids) {
-			if (night.day > (lastOf.get(tid)?.day ?? -Infinity)) {
-				lastOf.set(tid, night);
-			}
-		}
-	}
-	const ageOf = (night: NewsNight | undefined) =>
-		night ? daysBetween(night, now) : undefined;
-
-	const races: Parameters<typeof leagueNews>[0]["races"] = [];
-	const before = kept.at(-1);
-	for (const l of ladders) {
-		const row = l.rows[0];
-		const was = before?.races[l.key]?.[0];
-		if (row && was !== undefined && was !== row.pid) {
-			const from = await personOf(was);
-			races.push({
-				name: SHORT_RACE[l.key] ?? l.name,
-				leader: { pid: row.pid, name: row.name, tid: row.tid },
-				...(from ? { from: lastNameOf(from.name) } : {}),
-				age: ageOf(lastNight),
-			});
-		}
-	}
-
-	return leagueNews({
-		deals,
-		signings,
-		injuries: hurt,
-		races,
-		confs: (standings?.confs ?? []).map((c) => ({
-			name: c.name.replace(/ Conference$/, ""),
-			age: ageOf(lastNight),
-			teams: c.teams
-				.filter((t) => t.tid !== undefined)
-				.map((t) => ({
-					...t,
-					tid: t.tid!,
-					team: t.name,
-					age: ageOf(lastOf.get(t.tid!)),
-				})),
-		})),
-	}).slice(0, NUM_NEWS);
-};
 export const SHORT_RACE: Record<string, string> = {
 	mvp: "MVP",
-	dpoy: "Defensive Player",
-	roy: "Rookie",
+	dpoy: "Defensive Player of the Year",
+	roy: "Rookie of the Year",
 };
 
 // The round a playoff night was in, its series counted from the games played
@@ -869,17 +717,14 @@ export const buildFront = async ({
 	standings,
 	watchPids,
 	through = day,
-	hidden,
+	gate,
 	liveShown,
 	isToday,
-	injuries,
 	playoffTids,
 }: {
 	games: RecapGame[];
 	// The night the league is on.
 	isToday: boolean;
-	// Who's hurt, as the hub lists them (buildHub).
-	injuries: HubInjury[];
 	// A playoff night's teams.
 	playoffTids?: ReadonlySet<number>;
 	// The last night the season's races take in: the night before, tonight's
@@ -887,7 +732,7 @@ export const buildFront = async ({
 	through?: number;
 	// Games still being played live on this screen, and everything without
 	// them (see liveGameGate.ts, liveGameShown.ts).
-	hidden?: ReadonlySet<number>;
+	gate?: LiveGate;
 	liveShown?: LiveShown;
 	// Watch List only: each story's man is the game's best flagged player.
 	watchPids?: Set<number>;
@@ -906,16 +751,15 @@ export const buildFront = async ({
 	collegeGames?: CollegeGames;
 }): Promise<HubFront> => {
 	const stories = storiesOf(games, { collegeGames, watchPids });
+	const hidden = gate?.hidden;
 
 	// The races, with each man's move since a week before.
 	const ladders: HubFront["ladders"] = [];
-	let keptBefore: { races: Record<string, number[]> }[] = [];
 	if (!college) {
 		// (Through tonight: see core/awards/awardRacePulses.ts.)
 		const kept = (g.get("awardRacePulses") ?? [])
 			.filter((p) => p.season === season && p.day <= through)
 			.sort((a, b) => a.day - b.day);
-		keptBefore = kept.filter((p) => p.day < through) as typeof keptBefore;
 		// (A week before, or the oldest kept before tonight.)
 		const weekAgo =
 			kept.filter((p) => p.day <= through - 7).at(-1) ??
@@ -997,21 +841,15 @@ export const buildFront = async ({
 		? undefined
 		: await raceOf(season, through, standings, hidden);
 
-	const news = college
-		? []
-		: await newsOf({
-				season,
-				now,
-				through,
-				isToday,
-				events,
-				ages,
-				nights,
-				injuries,
-				ladders,
-				kept: keptBefore,
-				standings,
-			});
+	const news = await topNews({
+		college,
+		gate,
+		liveShown,
+		most: NUM_NEWS,
+		now,
+		season,
+		upToDate: isToday,
+	});
 	const series =
 		playoffTids && !college
 			? await seriesOf(season, through, playoffTids, hidden)

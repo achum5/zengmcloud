@@ -48,6 +48,14 @@ describe("hideLiveResults", () => {
 		assert.strictEqual(live.teams[0].playoffs!.lost, 0);
 	});
 
+	test("a game playing out live keeps the line it had to come", () => {
+		const out = hideLiveResults(
+			[{ ...game(2, [101, 99]), spread: -4.5 }],
+			new Set([2]),
+		);
+		assert.strictEqual(out[0]!.spread, -4.5);
+	});
+
 	test("nothing hidden, nothing changed", () => {
 		const games = [game(1, [100, 90]), game(2)];
 		assert.strictEqual(hideLiveResults(games, new Set()), games);

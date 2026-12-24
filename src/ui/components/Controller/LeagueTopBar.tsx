@@ -214,13 +214,7 @@ export const LeagueTopBar = memo(() => {
 			>
 				<div className="d-flex flex-shrink-0 ps-1" ref={contentRef}>
 					{games2.map((game) => (
-						<ScoreBox
-							key={game.gid}
-							className="me-2"
-							game={game}
-							live={game.teams[0].pts === undefined}
-							small
-						/>
+						<ScoreBox key={game.gid} className="me-2" game={game} small />
 					))}
 					{games2.length > 0 ? (
 						<DayButtons college={collegeSide} height={56} />

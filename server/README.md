@@ -24,7 +24,7 @@ leagues on it.
 **A league starts** when the device it was made on has put its copy in the room
 and calls `POST /start/{room}` with the server's key and the commissioners'
 (`src/worker/core/sync/serverStart.ts`). From then on nobody's device sims it,
-nor may one before. It ends with `POST /end/{room}`, for a commissioner only.
+nor may one before. It ends with `POST /end/{room}`, for a commissioner or the server's owner only.
 Leagues from before this are as they were: a league mate's device sims those.
 
 **Whatever changes the league is asked for.** No device writes it. A button's
@@ -86,6 +86,11 @@ Should all of that fail, the setup has given Google a limit of its own for the
 server ($7, `add_limit`): over it, Google stops the server till the next month.
 Google has no such limit for the database. What nothing here stops at once is a
 flood of it by somebody with the league's link, between two of those looks.
+
+**What its owner sees** of it, on the game's Multiplayer Server page, comes from
+`POST /leagues` with the server's key: the leagues on it, and what this month
+comes to so far, from the same counts and prices as the limit but with Google's
+free part taken off (`billOf`). The key also ends any of them.
 
 **Saves** (`saves.ts`). The league as it was when it came, every day it changed
 (for a month), and at the end of every season (for good), in Cloud Storage,

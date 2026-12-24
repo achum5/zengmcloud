@@ -1310,6 +1310,15 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
+				active: (pageID) => pageID === "multiplayerSetup",
+				league: true,
+				nonLeague: true,
+				commandPalette: true,
+				path: "/multiplayer_setup",
+				text: "Multiplayer Server",
+			},
+			{
+				type: "link",
 				league: true,
 				nonLeague: true,
 				commandPalette: true,

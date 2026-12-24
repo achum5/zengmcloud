@@ -624,6 +624,66 @@ export const clockReelAt = (
 	return { seg, t: a.t + (now - a.at) * rate, rate };
 };
 
+// WHAT IS ON NEXT, once what is on at `now` is over: the moment of the game it
+// is then, and when - on a further picture of the game (`on`: its list), if it
+// is gone on into there. (Only as far as it was staged, what is on goes on
+// where it was, on that one.)
+export const clockReelNext = (
+	list: readonly ClockSegment[],
+	now: number,
+	on = list,
+): { seg: ClockSegment; t: number; at: number } | undefined => {
+	const k = lastAt(list, (x) => x.startsAt, now);
+	const seg = list[k];
+	const up = !!seg && (now < seg.endsAt || !!seg.over);
+	if (up && seg.over) {
+		return undefined;
+	}
+	const at = up ? Math.min(seg.endsAt, list[k + 1]?.startsAt ?? Infinity) : now;
+	const there = clockReelAt(on, at);
+	if (there) {
+		return { seg: there.seg, t: there.t, at };
+	}
+	const next = on.find((x) => x.startsAt > at);
+	return next && { seg: next, t: next.t0, at: next.startsAt };
+};
+
+// WHAT IS ON NEXT, AND ON WHICH PICTURE OF THE GAME: the one there is (`list`),
+// as long as it has all of that just as the next part of the game has
+// (`further`), before the two part ways (`upTo`) - or, not so, that one
+// (`onward`). (A part comes in every play or two as the rest of the game is
+// built. Gone on into at the next cut each time, that was a new picture of the
+// game with nothing about anybody in it worked out yet, and what had been worked
+// out for the next play thrown away with the old - for the very same play.)
+export const clockReelOn = (
+	list: readonly ClockSegment[],
+	now: number,
+	further: readonly ClockSegment[] | undefined,
+	upTo: number,
+): { next: ReturnType<typeof clockReelNext>; onward: boolean } => {
+	const next = clockReelNext(list, now);
+	if (!further) {
+		return { next, onward: false };
+	}
+	const there = clockReelNext(list, now, further);
+	const stays =
+		!!next && next.at === there?.at && wholeOn(next.seg, further, upTo);
+	return stays ? { next, onward: false } : { next: there, onward: true };
+};
+export const wholeOn = (
+	seg: ClockSegment,
+	further: readonly ClockSegment[],
+	upTo: number,
+): boolean =>
+	seg.t1 <= upTo &&
+	further.some(
+		(x) =>
+			x.startsAt === seg.startsAt &&
+			x.endsAt === seg.endsAt &&
+			x.t0 === seg.t0 &&
+			x.t1 === seg.t1,
+	);
+
 // THE PICTURE'S CLOCK, frame by frame, on the league's (in place of show.ts
 // stepShow, which runs it on from the frame before): where the reel is at
 // `room` (the room's time as of this frame), wherever it was before. The

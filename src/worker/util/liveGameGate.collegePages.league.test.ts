@@ -9,6 +9,7 @@ import {
 	collegeGidsTonight,
 	playOwnCollegeGame,
 } from "../core/collegeLevel/season.ts";
+import { schoolBarGames } from "../core/collegeLevel/topBar.ts";
 import { game, phase } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
@@ -103,9 +104,19 @@ test("every college page reads as before a game while it is live", async () => {
 
 	// (Watched live: its user's own game, before the rest of the night.)
 	const before = await readPages(pages);
+	const onBar = async () =>
+		(await schoolBarGames(sidOfTid(tid))).find((x) => x.gid === gid);
+	const toCome = await onBar();
 	assert.isNotEmpty((before.sportsbook as any).board.championship);
 	assert.isDefined(await playOwnCollegeGame(gid, true, async () => true));
 	assert.isDefined((await idb.cache.collegeGamesByKey())[gid]);
+	// The scores bar: still to come till it's over, its line as it was.
+	const shown = await onBar();
+	assert.isDefined(shown);
+	assert.isUndefined(shown!.teams[0].pts);
+	assert.isUndefined(shown!.teams[1].pts);
+	assert.isDefined(shown!.spread);
+	assert.strictEqual(shown!.spread, toCome!.spread);
 	// (Its players' advanced stats are worked out again against tonight's
 	// league, a hair from what they were after their last game.)
 	assert.deepEqual(
@@ -123,6 +134,7 @@ test("every college page reads as before a game while it is live", async () => {
 	// And once it's over, it's there.
 	setLiveClockProvider(undefined);
 	local.liveSimGid = undefined;
+	assert.isDefined((await onBar())!.teams[0].pts);
 	const over = pageLeaks(before, await readPages(pages), { tolerance: 0.1 });
 	for (const name of ["dailySchedule", "roster", "standings", "teamStats"]) {
 		assert.isTrue(

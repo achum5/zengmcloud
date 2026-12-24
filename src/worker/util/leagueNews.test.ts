@@ -1,45 +1,22 @@
 import { assert, describe, test } from "vitest";
+import { tells } from "../../common/newsTold.ts";
 import {
-	leagueNews,
+	dealNews,
+	injuryNews,
+	raceNews,
+	signingNews,
 	timeOut,
-	type NewsDeal,
-	type NewsInjury,
+	type HubNews,
+	type NewsPerson,
 } from "./leagueNews.ts";
+import { fameScaleOf, onceA } from "./newsFame.ts";
+import { pickHeadlines } from "./topNews.ts";
 
-const none = { deals: [], signings: [], injuries: [], races: [], confs: [] };
-
-const deal = (eid: number, extra: Partial<NewsDeal> = {}): NewsDeal => ({
-	eid,
-	age: 0,
-	sides: [
-		{
-			tid: 1,
-			team: "Riots",
-			players: [{ pid: 1, name: "Jack Connor", value: 60 }],
-			picks: 0,
-		},
-		{
-			tid: 2,
-			team: "Lowriders",
-			players: [{ pid: 2, name: "Tyler Johnson", value: 50 }],
-			picks: 1,
-		},
-	],
-	...extra,
-});
-
-type Hurt = NewsInjury & { age: number | undefined };
-const hurt = (pid: number, extra: Partial<Hurt> = {}): Hurt => ({
+const person = (pid: number, extra: Partial<NewsPerson> = {}): NewsPerson => ({
 	pid,
 	name: `Man ${pid}`,
-	tid: pid,
-	team: `Team ${pid}`,
 	value: 60,
-	type: "Sore Knee",
-	out: "a week",
-	games: 4,
-	tonight: false,
-	age: 0,
+	fame: 20,
 	...extra,
 });
 
@@ -57,7 +34,23 @@ describe("worker/util/leagueNews", () => {
 	});
 
 	test("a trade is told by the side that got its best man", () => {
-		const [news] = leagueNews({ ...none, deals: [deal(7)] });
+		const news = dealNews({
+			eid: 7,
+			sides: [
+				{
+					tid: 1,
+					team: "Riots",
+					players: [person(1, { name: "Jack Connor", fame: 30 })],
+					picks: 0,
+				},
+				{
+					tid: 2,
+					team: "Lowriders",
+					players: [person(2, { name: "Tyler Johnson", fame: 8 })],
+					picks: 1,
+				},
+			],
+		});
 		assert.strictEqual(
 			news!.headline,
 			"Riots get Jack Connor from Lowriders for Tyler Johnson",
@@ -66,86 +59,112 @@ describe("worker/util/leagueNews", () => {
 		assert.deepStrictEqual(news!.link, { type: "trade", eid: 7 });
 	});
 
-	test("a bigger name and a fresher deal rank higher", () => {
-		const big = deal(1);
-		big.sides[0].players[0]!.value = 75;
-		const news = leagueNews({
-			...none,
-			deals: [deal(3, { age: 2 }), deal(2), big],
-		});
-		assert.deepStrictEqual(
-			news.map((x) => x.key),
-			["trade1", "trade2", "trade3"],
-		);
-	});
-
-	test("a game or two out is no news, and no kind fills the list", () => {
+	test("a signing says who he was", () => {
+		const signing = { eid: 1, tid: 1, team: "Riots", extension: false };
 		assert.strictEqual(
-			leagueNews({ ...none, injuries: [hurt(1, { games: 2 })] }).length,
-			0,
+			signingNews({ ...signing, man: person(1, { once: "former MVP" }) })
+				.headline,
+			"Riots sign former MVP Man 1",
 		);
-		const news = leagueNews({
-			...none,
-			injuries: [1, 2, 3, 4, 5].map((pid) => hurt(pid)),
-			races: [{ name: "MVP", leader: { pid: 9, name: "A B", tid: 9 }, age: 0 }],
-		});
-		assert.strictEqual(news.filter((x) => x.kind === "injury").length, 3);
-		assert.strictEqual(news.filter((x) => x.kind === "race").length, 1);
+		assert.strictEqual(
+			signingNews({ ...signing, man: person(1) }).headline,
+			"Riots sign Man 1",
+		);
 	});
 
-	test("first place is news once it changes hands", () => {
-		const team = { tid: 1, team: "Riots", won: 9, lost: 3, rank: 1, age: 0 };
-		const of = (rankBefore: number) =>
-			leagueNews({
-				...none,
-				confs: [{ name: "East", age: 0, teams: [{ ...team, rankBefore }] }],
-			}).map((x) => x.headline);
-		assert.deepStrictEqual(of(1), []);
-		assert.deepStrictEqual(of(2), ["Riots move into first in the East"]);
-	});
-
-	test("every kind of news ages, and is gone after a few days", () => {
-		const at = (age: number | undefined) =>
-			leagueNews({
-				deals: age === undefined ? [] : [deal(1, { age })],
-				signings: [],
-				injuries: [hurt(5, { age })],
-				races: [{ name: "MVP", leader: { pid: 9, name: "A B", tid: 9 }, age }],
-				confs: [
-					{
-						name: "East",
-						age,
-						teams: [
-							{
-								tid: 1,
-								team: "Riots",
-								won: 9,
-								lost: 3,
-								rank: 1,
-								rankBefore: 2,
-								age,
-							},
-							{
-								tid: 2,
-								team: "Lowriders",
-								won: 8,
-								lost: 4,
-								rank: 2,
-								streak: { won: true, count: 7 },
-								age,
-							},
-						],
-					},
-				],
+	test("a game or two out is no news, and longer is more", () => {
+		const hurt = (games: number) =>
+			injuryNews({
+				...person(1),
+				tid: 1,
+				team: "Riots",
+				type: "Sore Knee",
+				out: "a while",
+				games,
 			});
-		const fresh = new Map(at(0).map((x) => [x.key, x.weight]));
-		assert.strictEqual(fresh.size, 5);
-		const older = at(2);
-		assert.strictEqual(older.length, 5);
-		for (const x of older) {
-			assert.isBelow(x.weight, fresh.get(x.key)!);
+		assert.isUndefined(hurt(2));
+		assert.isBelow(hurt(3)!.weight, hurt(30)!.weight);
+	});
+
+	test("a race is told by its favorite, and weighs what he's sure of", () => {
+		const race = {
+			name: "MVP",
+			leader: { pid: 9, name: "A B", tid: 9 },
+			sure: 0.3,
+			main: true,
+		};
+		assert.strictEqual(raceNews(race).headline, "A B emerges as MVP favorite");
+		assert.strictEqual(
+			raceNews({ ...race, from: "C D" }).headline,
+			"A B passes C D as MVP favorite",
+		);
+		assert.isBelow(
+			raceNews(race).weight,
+			raceNews({ ...race, sure: 0.6 }).weight,
+		);
+	});
+
+	test("what a game's own headline told", () => {
+		assert.isTrue(tells("Riots win ninth straight", { topic: "streak" }));
+		assert.isFalse(tells("Riots rout Lowriders", { topic: "streak" }));
+		assert.isFalse(tells("Riots win ninth straight", {}));
+	});
+});
+
+describe("worker/util/newsFame", () => {
+	const league = (best: number) =>
+		Array.from({ length: 450 }, (_, i) => best - i * 0.1);
+
+	test("it's his place in the league, whatever its ratings", () => {
+		for (const best of [75, 95, 55]) {
+			const scale = fameScaleOf(league(best), 30);
+			assert.closeTo(scale(best), 54, 1e-9);
+			assert.closeTo(scale(best - 2.9), 27, 1e-9);
+			assert.strictEqual(scale(best - 40), 0);
+			assert.isAbove(scale(best - 5), scale(best - 12));
 		}
-		assert.deepStrictEqual(at(4), []);
-		assert.deepStrictEqual(at(undefined), []);
+	});
+
+	test("what he won is told once his name isn't enough", () => {
+		const p = {
+			awards: [{ season: 2020, type: "All-Star" }],
+		} as Parameters<typeof onceA>[0];
+		assert.strictEqual(onceA(p, 5, 2026)?.once, "former All-Star");
+		assert.isUndefined(onceA(p, 40, 2026));
+		assert.isUndefined(onceA(p, 5, 2020));
+	});
+});
+
+describe("worker/util/topNews pickHeadlines", () => {
+	const story = (n: number, extra: Partial<HubNews> = {}): HubNews => ({
+		key: `${n}`,
+		kind: "trade",
+		headline: `Story ${n}`,
+		weight: 40,
+		tids: [n],
+		link: { type: "standings" },
+		...extra,
+	});
+
+	test("no kind, team or man takes up the list", () => {
+		const trades = [1, 2, 3, 4, 5].map((n) => story(n));
+		assert.strictEqual(pickHeadlines(trades, 9).length, 3);
+		const man = { pid: 1, name: "A B", tid: 1 };
+		assert.deepStrictEqual(
+			pickHeadlines(
+				[
+					story(1, { man, weight: 50 }),
+					story(2, { man, kind: "injury" }),
+					story(3, { kind: "race", tids: [1], weight: 45 }),
+					story(4, { kind: "draft", weight: 42 }),
+				],
+				9,
+			).map((x) => x.key),
+			["1", "4", "3"],
+		);
+	});
+
+	test("a quiet stretch has fewer, not lesser ones", () => {
+		assert.deepStrictEqual(pickHeadlines([story(1, { weight: 12 })], 9), []);
 	});
 });

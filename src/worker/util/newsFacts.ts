@@ -3,19 +3,23 @@ import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
 import helpers from "./helpers.ts";
 import { idb } from "../db/index.ts";
 import type { EventBBGM } from "../../common/types.ts";
-import type { NewsDeal, NewsDealSide, NewsSigning } from "./leagueNews.ts";
+import type {
+	NewsDeal,
+	NewsDealSide,
+	NewsPerson,
+	NewsSigning,
+} from "./leagueNews.ts";
+import { onceA, type FameScale } from "./newsFame.ts";
 
 // What the league's news (leagueNews.ts, newsStories.ts) is told from, read
-// off its events and players: for the Daily Schedule's headlines and the News
-// Feed.
-
-export type NewsPerson = { pid: number; name: string; value: number };
+// off its events and players.
 
 // How good he is, which is how big his news is: as he is now, or as he was
 // that season.
 export const personOf = async (
 	pid: number,
-	season = g.get("season"),
+	season: number,
+	scale: FameScale,
 ): Promise<NewsPerson | undefined> => {
 	const p = await idb.merged.players.get(pid);
 	if (!p) {
@@ -25,10 +29,15 @@ export const personOf = async (
 		season === g.get("season")
 			? undefined
 			: p.ratings.findLast((row) => row.season === season)?.ovr;
+	const value = then ?? p.valueFuzz;
+	const fame = scale(value);
+	const past = onceA(p, fame, season);
 	return {
 		pid,
 		name: `${p.firstName} ${p.lastName}`.trim(),
-		value: then ?? p.valueFuzz,
+		value,
+		fame: fame + (past?.fame ?? 0),
+		...(past ? { once: past.once } : {}),
 	};
 };
 
@@ -37,7 +46,7 @@ export const clubNameOf = async (tid: number, season: number) =>
 
 export const dealOf = async (
 	e: Extract<EventBBGM, { type: "trade" }>,
-	age = 0,
+	scale: FameScale,
 ): Promise<NewsDeal | undefined> => {
 	const { teams } = e;
 	if (!teams) {
@@ -48,8 +57,10 @@ export const dealOf = async (
 		let picks = 0;
 		for (const asset of teams[i].assets) {
 			if ("pid" in asset) {
-				const p = await personOf(asset.pid, e.season);
-				players.push(p ?? { pid: asset.pid, name: asset.name, value: 0 });
+				const p = await personOf(asset.pid, e.season, scale);
+				players.push(
+					p ?? { pid: asset.pid, name: asset.name, value: 0, fame: 0 },
+				);
 			} else {
 				picks += 1;
 			}
@@ -59,7 +70,6 @@ export const dealOf = async (
 	};
 	return {
 		eid: e.eid,
-		age,
 		...(e.date ? { date: e.date } : {}),
 		sides: [await side(0), await side(1)],
 	};
@@ -67,13 +77,12 @@ export const dealOf = async (
 
 export const signingOf = async (
 	e: Extract<EventBBGM, { type: "freeAgent" | "reSigned" }>,
-	age = 0,
+	scale: FameScale,
 ): Promise<NewsSigning | undefined> => {
-	const man = await personOf(e.pids[0], e.season);
+	const man = await personOf(e.pids[0], e.season, scale);
 	return man && !e.college
 		? {
 				eid: e.eid,
-				age,
 				...(e.date ? { date: e.date } : {}),
 				tid: e.tids[0],
 				team: await clubNameOf(e.tids[0], e.season),

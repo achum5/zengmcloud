@@ -634,6 +634,7 @@ const writeGameStats = async (
 			gid: results.gid,
 			overtimes: results.overtimes,
 			numPeriods: g.get("numPeriods"),
+			spread: gameStats.spread,
 			teams: [
 				{
 					ovr: results.team[0].ovr,

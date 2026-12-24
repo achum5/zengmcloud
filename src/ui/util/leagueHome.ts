@@ -1,6 +1,10 @@
 import type { FirebaseConfig } from "../../common/firebaseConfig.ts";
 import { configFrom } from "../../common/leagueInvite.ts";
-import { isOwnServer, type OwnServer } from "../../common/leagueServer.ts";
+import {
+	isOwnServer,
+	type OwnersServer,
+	type OwnServer,
+} from "../../common/leagueServer.ts";
 import { isValidFirebaseConfig } from "../../common/syncInvite.ts";
 import { safeLocalStorage } from "./safeLocalStorage.ts";
 
@@ -34,6 +38,28 @@ export const forgetLeagueHome = () => {
 // server takes leagues on for.
 export const nameOfHome = ({ config, server }: LeagueHome) =>
 	`${config.projectId}-${server.key}`;
+
+const askAsOwner = async (
+	{ server: { url, key } }: LeagueHome,
+	what: string,
+) => {
+	const response = await fetch(`${url}/${what}`, {
+		method: "POST",
+		body: JSON.stringify({ key }),
+	});
+	if (!response.ok) {
+		throw new Error(`The server said ${response.status}`);
+	}
+	return response;
+};
+
+// What is on it, and what it costs.
+export const askOwnServer = async (home: LeagueHome): Promise<OwnersServer> =>
+	(await askAsOwner(home, "leagues")).json();
+
+export const endOnOwnServer = async (home: LeagueHome, code: string) => {
+	await askAsOwner(home, `end/${code}`);
+};
 
 // (With a project as the setup names them: all of it is there.)
 export const isWholeName = (text: string) =>

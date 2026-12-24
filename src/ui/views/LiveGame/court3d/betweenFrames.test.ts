@@ -327,6 +327,81 @@ describe("betweenFrames", () => {
 		assert.deepEqual(went, [0, 0, 1, 1, 2, 2, 3, 3]);
 	});
 
+	// (Frames with nothing left of them after the game's own: what went in each
+	// of the pieces asked for as it began.)
+	const frames = async (n: number, begins: (frame: number) => void) => {
+		let clock = 0;
+		vi.spyOn(performance, "now").mockImplementation(() => clock);
+		let waiting: ((t: number) => void)[] = [];
+		vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => {
+			waiting.push(cb);
+			return 0;
+		});
+		for (let frame = 0; frame < n; frame++) {
+			const at = 20_000 + (frame * 1000) / 60;
+			clock = at;
+			begins(frame);
+			screenFrame(at);
+			frameDrawn(at, 1000 / 60);
+			clock += 17;
+			const now = waiting;
+			waiting = [];
+			for (const cb of now) {
+				cb(at);
+			}
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		}
+	};
+
+	test("what is wanted soonest first, not first asked for: a step due in two frames behind a cut's pieces due in ten", async () => {
+		const went: string[][] = Array.from({ length: 10 }, () => []);
+		let on = 0;
+		const cuts = betweenFrames();
+		const steps = betweenFrames();
+		await frames(10, (frame) => {
+			on = frame;
+			if (frame === 0) {
+				for (let k = 0; k < 30; k++) {
+					cuts(() => went[on]!.push("cut"), undefined, 10);
+				}
+				for (let k = 0; k < 2; k++) {
+					steps(() => went[on]!.push("step"), undefined, 2);
+				}
+			}
+		});
+		assert.deepEqual(
+			went.map((x) => x.filter((y) => y === "step").length),
+			[2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+		);
+		// (No frame with many more of them than the rest.)
+		assert.strictEqual(went.flat().length, 32);
+		assert.isTrue(went.every((x) => x.length >= 2 && x.length <= 4));
+	});
+
+	test("the turns there are counted again as they go by: the cut nearer than it was, and far off again", async () => {
+		const went = Array.from({ length: 8 }, () => 0);
+		let on = 0;
+		let left = 20;
+		const cuts = betweenFrames();
+		await frames(8, (frame) => {
+			on = frame;
+			if (frame === 0) {
+				for (let k = 0; k < 40; k++) {
+					cuts(
+						() => {
+							went[on]! += 1;
+						},
+						undefined,
+						() => left,
+					);
+				}
+			}
+			// (Two a frame of twenty; then only three frames there are of it.)
+			left = frame < 4 ? 20 - frame : 3 - (frame - 4);
+		});
+		assert.deepEqual(went, [2, 2, 2, 2, 11, 11, 10, 0]);
+	});
+
 	test("a piece that fails stops nothing waiting behind it", async () => {
 		vi.stubGlobal("requestAnimationFrame", undefined);
 		const said = vi.spyOn(console, "error").mockImplementation(() => {});
