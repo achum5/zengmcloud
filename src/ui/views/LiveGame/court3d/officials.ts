@@ -1067,15 +1067,7 @@ const mix = (
 		HERE[j] = m + da * wa + dc * wc;
 	}
 };
-// (Only where he is, or only the way he faces, if that is all that is asked:
-// `first` and `last` of those.)
-const refHere = (
-	tl: CourtTimeline,
-	r: Ref,
-	t: number,
-	first = 0,
-	last = EACH,
-): void => {
+const refPathOf = (tl: CourtTimeline): RefPath => {
 	let track = refPaths.get(tl);
 	if (!track) {
 		track = {
@@ -1086,6 +1078,18 @@ const refHere = (
 		};
 		refPaths.set(tl, track);
 	}
+	return track;
+};
+// (Only where he is, or only the way he faces, if that is all that is asked:
+// `first` and `last` of those.)
+const refHere = (
+	tl: CourtTimeline,
+	r: Ref,
+	t: number,
+	first = 0,
+	last = EACH,
+): void => {
+	const track = refPathOf(tl);
 	// Through his steps on a curve: half way between each two of them at the
 	// half steps, and round the step between, so his speed and the way he
 	// goes change as he goes rather than all at once at each step.
@@ -1380,29 +1384,103 @@ const habitAt = (
 
 // (From this pace his hands are a runner's.)
 const RUNS = 9;
-const walkers = new WeakMap<CourtTimeline, Walker[]>();
-const walkersOf = (tl: CourtTimeline, refs: CrewMember[]): Walker[] => {
-	let list = walkers.get(tl);
-	if (!list || list.some((w, i) => w.pid !== refs[i]?.pid)) {
-		list = refs.map((m, i) => {
-			const r = i as Ref;
-			return walkerOf({
-				pid: m.pid,
-				inches: inchesTall(m),
-				spot: (t, out) => {
-					refHere(tl, r, t, 0, 2);
-					out.x = HERE[0]!;
-					out.y = HERE[1]!;
-				},
-				yaw: (t) => {
-					refHere(tl, r, t, 2, 3);
-					return HERE[2]!;
-				},
-			});
+type Walks = { of: Walker[]; at?: number };
+const walkers = new WeakMap<CourtTimeline, Walks>();
+// (And as they are at a moment about to be cut to - see officialsAhead -, on
+// steps of their own till it is.)
+const walkersNext = new WeakMap<CourtTimeline, Walks & { at: number }>();
+const walksOf = (tl: CourtTimeline, refs: CrewMember[]): Walker[] =>
+	refs.map((m, i) => {
+		const r = i as Ref;
+		return walkerOf({
+			pid: m.pid,
+			inches: inchesTall(m),
+			spot: (t, out) => {
+				refHere(tl, r, t, 0, 2);
+				out.x = HERE[0]!;
+				out.y = HERE[1]!;
+			},
+			yaw: (t) => {
+				refHere(tl, r, t, 2, 3);
+				return HERE[2]!;
+			},
 		});
+	});
+// (Cut to, not gone on to: past the moment, and not from just before it.)
+const NEXT_MS = 1000;
+const walkersOf = (
+	tl: CourtTimeline,
+	refs: CrewMember[],
+	t: number,
+): Walker[] => {
+	const same = (x: Walks) =>
+		x.of.length === refs.length && x.of.every((w, i) => w.pid === refs[i]!.pid);
+	let list = walkers.get(tl);
+	const next = walkersNext.get(tl);
+	if (next && t >= next.at && t - next.at < NEXT_MS) {
+		walkersNext.delete(tl);
+		const was = list?.at;
+		if (
+			same(next) &&
+			(was === undefined || next.at - was > NEXT_MS || was > t)
+		) {
+			list = next;
+			walkers.set(tl, list);
+		}
+	}
+	if (!list || !same(list)) {
+		list = { of: walksOf(tl, refs) };
 		walkers.set(tl, list);
 	}
-	return list;
+	list.at = t;
+	return list.of;
+};
+// THE OFFICIALS AT A MOMENT ABOUT TO BE CUT TO (see scene.ts cutAhead), a little
+// at a time: where they have been the last ten seconds to be there, a share of it
+// each, then each one's steps. (All of it in the frame cut to was a third as
+// much again as the ten men in it, and none of it worked out ahead: 30 to 60 ms
+// on Alex's iPhone, 12-24.)
+const WARM_SHARES = 5;
+export const officialsAhead = (
+	tl: CourtTimeline,
+	t: number,
+	crew: CrewMember[],
+): (() => void)[] => {
+	const refs = crew.filter((m) => m.role === "ref");
+	if (refs.length === 0) {
+		return [];
+	}
+	const next: Walks & { at: number } = { of: walksOf(tl, refs), at: t };
+	return [
+		() => {
+			planFor(tl, t, t + STEP * 2);
+		},
+		...Array.from({ length: WARM_SHARES }, (_, i) => () => {
+			const track = refPathOf(tl);
+			const to = Math.min(track.n - 1, Math.floor(t / STEP) + 2);
+			const from = Math.max(0, to - WARM);
+			if (
+				track.out[to] === undefined &&
+				!track.runs.some((q) => q.k >= from && q.k <= to)
+			) {
+				track.runs.push(refRunFrom(track, from));
+			}
+			refAt(
+				tl,
+				track,
+				Math.max(
+					from,
+					Math.round(to - (WARM * (WARM_SHARES - 1 - i)) / WARM_SHARES),
+				),
+			);
+		}),
+		...next.of.map((w, i) => () => {
+			walkingAt(tl, w, t);
+			if (i === next.of.length - 1) {
+				walkersNext.set(tl, next);
+			}
+		}),
+	];
 };
 const inchesTall = (m: CrewMember): number => bodyOf(m.hgt, m.weight).H * 12;
 
@@ -1429,7 +1507,7 @@ export const refStates = (
 		type === "jumpBall" ? nextFx(tl, beat!.preStart, "toss") : undefined;
 	const d = plan.dead[lastIndex(plan.dead, t, (x) => x.t0)];
 	const dead = d !== undefined && t < d.t1;
-	const who = walkersOf(tl, refs);
+	const who = walkersOf(tl, refs, t);
 	return refs.map((m, i) => {
 		const r = i as Ref;
 		const walk = walkingAt(tl, who[i]!, t);

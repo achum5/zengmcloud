@@ -128,7 +128,7 @@ import { huddleTake } from "./huddleTakes.ts";
 import { arenaTake } from "./arenaTakes.ts";
 import { refTake } from "./refTakes.ts";
 import { reviewAt, wordAt } from "./reviews.ts";
-import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
+import { bonesFor, handsOffBodies, handsOffOver } from "./handsOff.ts";
 import { SECOND_ROW_BOX } from "./farFloor.ts";
 import {
 	COUNTER_TOP,
@@ -153,9 +153,13 @@ import {
 	benchLook,
 	BALL_R,
 	ballFaceAt,
-	apartAhead,
 	bodyPoint,
-	cutStepsAhead,
+	brakeFrom,
+	fastAt,
+	frontAhead,
+	shownFast,
+	frontsOver,
+	nextStepAhead,
 	facingAt,
 	poseOf,
 	ROOM_STEP,
@@ -163,7 +167,7 @@ import {
 	ballIndexAt,
 	evalBall,
 	evalPlayer,
-	evalQuick,
+	quickMoment,
 	onFeetAt,
 	handWorld,
 	fromCut,
@@ -212,7 +216,8 @@ import { namedAt } from "./tagged.ts";
 import { warmupLook } from "./warmup.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
-import { officialsAt } from "./officials.ts";
+import type { CrewMember } from "./crew.ts";
+import { officialsAhead, officialsAt } from "./officials.ts";
 import type { Replay } from "./playback.ts";
 import { flightAt, runAt } from "./sound/crowd.ts";
 import {
@@ -572,6 +577,67 @@ export const ballAlone = (
 			}));
 };
 
+// All that the frames from one moment to another read of the steps round them,
+// none of it worked out yet, a little at a time: everybody at each first (see
+// evaluate.ts THE FRONT) - the most of it -, how far each man's hands are drawn
+// back off the men near him (see handsOff.ts), then the curves through those.
+const stepsOver = (
+	tl: CourtTimeline,
+	pids: readonly number[],
+	from: number,
+	to: number,
+	bodyFor: (pid: number) => Body,
+): (() => void)[] => {
+	const out = [
+		...frontsOver(from, to).flatMap((h) => frontAhead(tl, h)),
+		...handsOffOver(tl, pids, from, to, bodyFor),
+	];
+	for (let g = stepOf(from); g <= to; g += ROOM_STEP) {
+		out.push(...nextStepAhead(tl, pids, g - ROOM_STEP));
+	}
+	return out;
+};
+// OUT OF A STRETCH RUN THROUGH QUICK, the same way: through it nobody is eased
+// off anybody (see evaluate.ts evalQuick), so as the picture brakes into the
+// play that comes next all of that is wanted at once, and of a step of the game
+// or more each frame till it is down to real speed. Worked out through the
+// stretch instead, for the whole of the braking. (`in`: how long till then, ms
+// as it is watched. None: not in one, or it is all watched that quick.)
+export const quickAhead = (
+	tl: CourtTimeline,
+	t: number,
+	base: number,
+	roster: { pid: number }[],
+	bodyFor: (pid: number) => Body,
+): { from: number; in: number; pieces: () => (() => void)[] } | undefined => {
+	const f = shownFast(tl).findLast((x) => x[0] <= t);
+	if (!f || t >= f[1] || base >= FF_ALL) {
+		return undefined;
+	}
+	const from = f[1] - brakeFrom(FF_ALL / base);
+	if (from <= t) {
+		return undefined;
+	}
+	const step = (from - t) / QUICK_BITS;
+	let left = 0;
+	for (let i = 0; i < QUICK_BITS; i++) {
+		left += step / (base * fastAt(tl, t + (i + 0.5) * step));
+	}
+	return {
+		from,
+		in: left,
+		pieces: () =>
+			stepsOver(
+				tl,
+				roster.filter((p) => shownAt(tl, p.pid, from)).map((p) => p.pid),
+				from,
+				f[1],
+				bodyFor,
+			),
+	};
+};
+const QUICK_BITS = 40;
+
 // A CUT WORKED OUT AHEAD, A MAN AT A TIME. Just cut to (the next of the
 // key plays - see fromCut), nothing about anybody there is worked out yet:
 // each man's arms off the men round him over the steps either side, his
@@ -585,41 +651,30 @@ export const cutAhead = (
 	t: number,
 	roster: { pid: number }[],
 	bodyFor: (pid: number) => Body,
+	crew: CrewMember[] = [],
 ): (() => void)[] => {
-	const on = roster.filter((p) => shownAt(tl, p.pid, t));
+	const on = roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid);
 	return [
-		// (Each man's steps either side first - the most of it, a little at a
-		// time - then each man at `t` from them.)
-		...on.flatMap((p) => cutStepsAhead(tl, p.pid, t)),
-		...on.map((p) => () => {
-			fromCut(() => inOnePicture(() => evalPlayer(tl, p.pid, t)));
+		// (Its own step's, and the next one's.)
+		...stepsOver(tl, on, t, t + ROOM_STEP, bodyFor),
+		// (Those who work it: see officials.ts.)
+		...officialsAhead(tl, t, crew),
+		...on.map((pid) => () => {
+			inOnePicture(() => evalPlayer(tl, pid, t));
 		}),
-		// (How far each man's hands are drawn back off the men near him, the
-		// steps either side - see handsOff.ts - each of them leant off whoever he
-		// would be in, from the steps before those on.)
-		...[-7, -6, -5, -4].flatMap((k) =>
-			apartAhead(tl, stepOf(t) + k * ROOM_STEP).map((piece) => () => {
-				fromCut(piece);
-			}),
-		),
-		...[-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].flatMap((k) =>
-			handsOffAhead(tl, stepOf(t) + k * ROOM_STEP, bodyFor).map(
-				(piece) => () => {
-					fromCut(piece);
-				},
-			),
-		),
 		() => {
-			fromCut(() =>
-				inOnePicture(() => {
-					evalBall(tl, t, bodyFor);
-					ballFaceAt(tl, t);
-					warmBall(tl, t, bodyFor);
-				}),
-			);
+			inOnePicture(() => {
+				evalBall(tl, t, bodyFor);
+				ballFaceAt(tl, t);
+				warmBall(tl, t, bodyFor);
+			});
 		},
-	];
+	].map((piece) => () => {
+		fromCut(piece);
+	});
 };
+// (Run through quick, each man only as he is himself: see evaluate.ts
+// evalQuick.)
 const momentNow = (
 	tl: CourtTimeline,
 	t: number,
@@ -627,15 +682,19 @@ const momentNow = (
 	bodyFor: (pid: number) => Body,
 	look?: { rate: number; wall: number },
 ): Moment => {
-	const players: PlayerState[] = [];
-	// (Run through quick, each man but the one with the ball only as he is
-	// himself: see evaluate.ts evalQuick.)
 	const quick = look !== undefined && ranQuick(look.rate);
-	const has = quick ? tl.ball[ballIndexAt(tl, t)] : undefined;
-	const hisBall = has?.kind === "hold" ? has.pid : undefined;
-	const evalMan = quick
-		? (pid: number) => (pid === hisBall ? evalPlayer : evalQuick)(tl, pid, t)
-		: (pid: number) => evalPlayer(tl, pid, t);
+	const worked = () => momentOf(tl, t, roster, bodyFor, look, quick);
+	return quick ? quickMoment(t, worked) : worked();
+};
+const momentOf = (
+	tl: CourtTimeline,
+	t: number,
+	roster: { pid: number }[],
+	bodyFor: (pid: number) => Body,
+	look: { rate: number; wall: number } | undefined,
+	quick: boolean,
+): Moment => {
+	const players: PlayerState[] = [];
 	for (const p of roster) {
 		// (The men on the bench are drawn there from elsewhere - see
 		// benchStates.)
@@ -647,7 +706,7 @@ const momentNow = (
 			tl.line && t >= tl.line.t0 ? lineManOf(tl.line, p.pid) : undefined;
 		const st =
 			(lm && lineState(tl.line!, lm, t, (at) => evalPlayer(tl, p.pid, at))) ||
-			evalMan(p.pid);
+			evalPlayer(tl, p.pid, t);
 		if (st.shown) {
 			players.push(
 				withBody(
