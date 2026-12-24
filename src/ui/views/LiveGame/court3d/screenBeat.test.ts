@@ -1,4 +1,4 @@
-import { assert, describe, test } from "vitest";
+import { assert, describe, expect, test } from "vitest";
 import {
 	adjustCard,
 	cardBeat,
@@ -10,7 +10,9 @@ import {
 	askBeat,
 	beatFrame,
 	makeScreenBeat,
+	makeScreenTurns,
 	restNow,
+	turnsOn,
 	USUAL_BEAT_MS,
 } from "./screenBeat.ts";
 
@@ -127,5 +129,33 @@ describe("the screen's own beat", () => {
 		}
 		assert.strictEqual(rests, 3);
 		assert.strictEqual(b.ms, USUAL_BEAT_MS);
+	});
+});
+
+describe("the screen's turns, counted", () => {
+	const count = (at: number[]) => {
+		const t = makeScreenTurns();
+		return at.map((x) => turnsOn(t, x, 1000 / 60));
+	};
+	test("one after another, told to the ms: one each", () => {
+		const at = Array.from({ length: 600 }, (_, i) =>
+			Math.round((i * 1000) / 60),
+		);
+		expect(count(at).every((n) => n === 1)).toBe(true);
+	});
+	test("one begun late, the next on its time: none lost between them", () => {
+		expect(count([0, 16.7, 33.3, 61, 66.7, 83.3])).toEqual([1, 1, 1, 1, 1, 1]);
+	});
+	test("one never given: two on", () => {
+		expect(count([0, 16.7, 50, 66.7])).toEqual([1, 1, 2, 1]);
+	});
+	test("so late it reads as the next one: made good by that", () => {
+		expect(count([0, 16.7, 49, 50.5, 66.7]).reduce((a, n) => a + n)).toBe(5);
+	});
+	test("a screen a little quicker or slower than reckoned: as many as it gives", () => {
+		for (const beat of [16.6, 16.75]) {
+			const at = Array.from({ length: 1200 }, (_, i) => i * beat);
+			expect(count(at).reduce((a, n) => a + n)).toBe(1200);
+		}
 	});
 });

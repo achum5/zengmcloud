@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { CALL_NAMES, LISTS, MAKES, MATRICES } from "./cardWire.ts";
+import {
+	CALL_NAMES,
+	type CardTold,
+	LISTS,
+	MAKES,
+	MATRICES,
+} from "./cardWire.ts";
 import { makeFarCard } from "./farCard.ts";
 import { makeNearCard, type NearCard, wordsOn } from "./nearCard.ts";
 
@@ -42,6 +48,12 @@ const makeCard = () => {
 		getProgramParameter: () => true,
 		getSyncParameter: () => 0x9119,
 		isContextLost: () => false,
+		checkFramebufferStatus: () => 0x8cd5,
+		FRAMEBUFFER_COMPLETE: 0x8cd5,
+		FRAMEBUFFER: 0x8d40,
+		READ_FRAMEBUFFER: 0x8ca8,
+		DRAW_FRAMEBUFFER: 0x8ca9,
+		SCISSOR_TEST: 0x0c11,
 		getUniformBlockIndex: () => 3,
 		getUniformLocation: (p: unknown, name: string) => ({ p, name }),
 	};
@@ -113,9 +125,20 @@ beforeEach(() => {
 afterEach(() => {
 	says.mockReset();
 });
-const over = (unseen = false) => {
-	const { words, n, big } = far.card.take();
+// (What came of the frame kept for its turn, and what is bound put back - see
+// nearCard.ts: left out of what is told.)
+const tell = ({ words, n, big }: CardTold, unseen = false) => {
 	near.tell({ words: wordsOn(words), n, big }, unseen);
+	if (!unseen) {
+		const end = there.said.findLastIndex((s) => s[0] === "blitFramebuffer") - 2;
+		there.said.splice(end);
+		if (there.said.at(-1)?.[0] === "disable") {
+			there.said.pop();
+		}
+	}
+};
+const over = (unseen = false) => {
+	tell(far.card.take(), unseen);
 };
 
 test("what is told the far card is told the near one, word for word", () => {
@@ -150,7 +173,7 @@ test("a picture's rows: only as many of its numbers as it takes", () => {
 	gl.texSubImage2D(0x0de1, 0, 0, 0, 4, 3, 0x1908, 0x1406, rows);
 	const { words, n, big } = far.card.take();
 	expect(n).toBeLessThan(4 * 4 * 3 + 20);
-	near.tell({ words: wordsOn(words), n, big }, false);
+	tell({ words, n, big });
 	const list = there.said.at(-1)!.at(-1) as unknown[];
 	expect(list[0]).toBe("Float32Array");
 	expect(list.slice(1, 4 * 4 * 3 + 1)).toEqual([...rows.subarray(0, 48)]);
@@ -166,7 +189,7 @@ test("a long list goes beside the rest, and comes the same", () => {
 	expect(f.n).toBeLessThan(100);
 	// (Its own by then: the court goes on writing in the one it has.)
 	long.fill(0);
-	near.tell({ words: wordsOn(f.words), n: f.n, big: f.big }, false);
+	tell(f);
 	const list = there.said.at(-1)![2] as unknown[];
 	expect(list.length).toBe(100_001);
 	expect(list[1001]).toBe(500);
@@ -181,6 +204,8 @@ test("a frame never seen: sent and drawn to keep, nothing on the canvas", () => 
 	gl.clear(0x4000);
 	gl.drawArrays(4, 0, 6);
 	over(true);
+	const own = there.said[2]![2];
+	expect(own).toMatchObject({ what: "createFramebuffer" });
 	expect(there.said.map((s) => s[0])).toEqual([
 		"bindFramebuffer",
 		"drawArrays",
@@ -262,4 +287,72 @@ test("a picture of three numbers a pixel: sent as three, each row in whole fours
 		0, 1, 2, 4, 5, 6, 8, 9, 10, 0, 0, 0, 12, 13, 14, 16, 17, 18, 20, 21, 22, 0,
 		0, 0,
 	]);
+});
+
+test("the court's canvas: drawn on a picture kept for its turn, copied on the canvas when that comes", () => {
+	const gl = context;
+	const small = gl.createFramebuffer();
+	gl.enable(0x0c11);
+	gl.bindFramebuffer(0x8d40, small);
+	gl.drawArrays(4, 0, 3);
+	gl.bindFramebuffer(0x8d40, null);
+	gl.drawArrays(4, 0, 6);
+	near.tell(
+		(({ words, n, big }) => ({ words: wordsOn(words), n, big }))(
+			far.card.take(),
+		),
+		false,
+	);
+	const into = () => {
+		const at: unknown[] = [];
+		let now: unknown;
+		for (const [name, a, b] of there.said) {
+			if (name === "bindFramebuffer" && a !== 0x8ca8) {
+				now = b;
+			} else if (/^(draw|blit)/.test(name)) {
+				at.push(now);
+			}
+		}
+		return at;
+	};
+	const [first, second, third] = into();
+	// (Nothing on the canvas itself yet: neither what was drawn on it nor what
+	// came of it.)
+	expect(first).toMatchObject({ what: "createFramebuffer" });
+	expect(second).toMatchObject({ what: "createFramebuffer" });
+	expect(third).toMatchObject({ what: "createFramebuffer" });
+	expect(new Set([first, second, third]).size).toBe(3);
+	there.said.length = 0;
+	near.show();
+	expect(into()).toEqual([null]);
+	// (Whole, whatever part of it the court draws in - and what it had bound,
+	// bound again.)
+	expect(there.said[0]).toEqual(["disable", 0x0c11]);
+	expect(there.said.at(-1)).toEqual(["enable", 0x0c11]);
+	expect(there.said.at(-2)).toEqual(["bindFramebuffer", 0x8ca9, second]);
+});
+
+test("a picture it is drawn into let go of while it is bound: back on the canvas", () => {
+	const gl = context;
+	const small = gl.createFramebuffer();
+	gl.bindFramebuffer(0x8d40, small);
+	gl.deleteFramebuffer(small);
+	gl.drawArrays(4, 0, 3);
+	over();
+	const i = there.said.findIndex((s) => s[0] === "drawArrays");
+	expect(there.said[i - 1]![0]).toBe("bindFramebuffer");
+	expect(there.said[i - 1]![2]).toMatchObject({ what: "createFramebuffer" });
+	expect(there.said[i - 1]![2]).not.toBe(there.said[0]![2]);
+});
+
+test("the canvas made another size: with the frame drawn that size, not before", () => {
+	const gl = context;
+	(far.canvas as { width: number }).width = 640;
+	(far.canvas as { height: number }).height = 360;
+	gl.viewport(0, 0, 640, 360);
+	const [w] = [there.canvas.width];
+	over();
+	expect(there.canvas.width).toBe(w);
+	near.show();
+	expect([there.canvas.width, there.canvas.height]).toEqual([640, 360]);
 });

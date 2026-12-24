@@ -1,6 +1,7 @@
 import { gl2Of } from "../canvases.ts";
 import { drawIds } from "../gpu/manyDraws.ts";
 import { keepTrackOf, freeCard } from "../gpu/cardFree.ts";
+import { logFailed } from "../runLog.ts";
 import {
 	CALL_NAMES,
 	CALLS,
@@ -25,6 +26,16 @@ import {
 // thread of its own (see farCard.ts): a frame's worth when that frame is due,
 // one call after another, nothing worked out and nothing made for the
 // browser to clear up after.
+//
+// DRAWN BEFORE ITS TURN, THE CARD'S PART TOO. A frame told the card as its
+// turn came had what was left of that turn to be drawn in: 8 ms of drawing on
+// an iPhone's, the browser's own share, and a few to spare - so whatever took
+// a little longer, a new man's shirt to take in, a clock painted, came up a
+// turn late, though a dozen frames after it were worked out and waiting. So
+// what the court draws on its canvas goes on a picture of this end's own
+// (the same as a canvas has behind it: so many looks at each pixel, how far off
+// each is), while the frame before is up - and its turn come, that is copied
+// on the canvas (`show`): next to nothing for the card to do in time.
 
 type Fn = (...a: any[]) => any;
 
@@ -87,6 +98,11 @@ export type NearCard = {
 	// next told right after it - what it was sent and what it drew to keep,
 	// but nothing drawn on the canvas.)
 	tell: (frame: Told, unseen: boolean) => void;
+	// The last of them told, on the canvas.
+	show: () => void;
+	// The pictures it was sent with the last of them (bytes), and how many had
+	// their smaller copies made.
+	sent: { bytes: number; mips: number };
 	// What it has to say back since (see CardSays) - asked after each frame.
 	ask: () => void;
 	drop: () => void;
@@ -96,18 +112,129 @@ const COMPLETION = 0x91b1;
 const FLIP = 0x9240;
 const PREMULTIPLY = 0x9241;
 const READ_FRAMEBUFFER = 0x8ca8;
+const DRAW_FRAMEBUFFER = 0x8ca9;
 const PIXEL_PACK = 0x88eb;
+const SCISSOR_TEST = 0x0c11;
+// (So many looks at a pixel: a canvas's own.)
+const LOOKS = 4;
 
 export const makeNearCard = (
 	canvas: HTMLCanvasElement,
 	forced: boolean,
 	says: (m: CardSays) => void,
 ): NearCard | undefined => {
-	const gl = gl2Of(canvas, cardHow(forced));
+	// (The canvas only ever copied onto.)
+	const gl = gl2Of(canvas, {
+		...cardHow(forced),
+		antialias: false,
+		depth: false,
+		stencil: false,
+	});
 	if (!gl) {
 		return undefined;
 	}
 	keepTrackOf(gl);
+	// What the court takes for its canvas, and it as it came out.
+	const drawn = {
+		fb: gl.createFramebuffer(),
+		color: gl.createRenderbuffer(),
+		depth: gl.createRenderbuffer(),
+	};
+	const asSeen = {
+		fb: gl.createFramebuffer(),
+		color: gl.createRenderbuffer(),
+	};
+	let width = canvas.width;
+	let height = canvas.height;
+	let resized = false;
+	// (Bound now, as the court left it - put back after anything done here in
+	// between.)
+	let into: WebGLFramebuffer | null = drawn.fb;
+	let from: WebGLFramebuffer | null = drawn.fb;
+	let points: WebGLRenderbuffer | null = null;
+	let cut = false;
+	const looks = Math.min(LOOKS, Number(gl.getParameter(gl.MAX_SAMPLES)));
+	const sized = () => {
+		resized = false;
+		gl.bindRenderbuffer(gl.RENDERBUFFER, drawn.color);
+		gl.renderbufferStorageMultisample(
+			gl.RENDERBUFFER,
+			looks,
+			gl.RGBA8,
+			width,
+			height,
+		);
+		gl.bindRenderbuffer(gl.RENDERBUFFER, drawn.depth);
+		gl.renderbufferStorageMultisample(
+			gl.RENDERBUFFER,
+			looks,
+			gl.DEPTH24_STENCIL8,
+			width,
+			height,
+		);
+		gl.bindRenderbuffer(gl.RENDERBUFFER, asSeen.color);
+		gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, width, height);
+		gl.bindRenderbuffer(gl.RENDERBUFFER, points);
+	};
+	sized();
+	gl.bindFramebuffer(gl.FRAMEBUFFER, asSeen.fb);
+	gl.framebufferRenderbuffer(
+		gl.FRAMEBUFFER,
+		gl.COLOR_ATTACHMENT0,
+		gl.RENDERBUFFER,
+		asSeen.color,
+	);
+	gl.bindFramebuffer(gl.FRAMEBUFFER, drawn.fb);
+	gl.framebufferRenderbuffer(
+		gl.FRAMEBUFFER,
+		gl.COLOR_ATTACHMENT0,
+		gl.RENDERBUFFER,
+		drawn.color,
+	);
+	gl.framebufferRenderbuffer(
+		gl.FRAMEBUFFER,
+		gl.DEPTH_STENCIL_ATTACHMENT,
+		gl.RENDERBUFFER,
+		drawn.depth,
+	);
+	if (
+		gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE &&
+		!gl.isContextLost()
+	) {
+		logFailed("the court's picture before its turn", "not to be drawn on");
+		return undefined;
+	}
+	// One of them onto another, whole.
+	const copy = (
+		a: WebGLFramebuffer | null,
+		b: WebGLFramebuffer | null,
+		done?: () => void,
+	) => {
+		if (cut) {
+			gl.disable(gl.SCISSOR_TEST);
+		}
+		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a);
+		gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b);
+		gl.blitFramebuffer(
+			0,
+			0,
+			width,
+			height,
+			0,
+			0,
+			width,
+			height,
+			gl.COLOR_BUFFER_BIT,
+			gl.NEAREST,
+		);
+		done?.();
+		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+		gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into);
+		if (cut) {
+			gl.enable(gl.SCISSOR_TEST);
+		}
+	};
+	const GONE = [gl.COLOR_ATTACHMENT0, gl.DEPTH_STENCIL_ATTACHMENT];
 	const here = cardHere(gl);
 	const own = gl as unknown as Record<string, Fn>;
 	const multi = gl.getExtension("WEBGL_multi_draw") as Record<
@@ -121,6 +248,7 @@ export const makeNearCard = (
 	const places: (WebGLUniformLocation | null)[] = [null];
 	const making = new Set<number>();
 	const reads: { id: number; sync: WebGLSync; buf: any; bytes: number }[] = [];
+	const sent = { bytes: 0, mips: 0 };
 	let intoCanvas = true;
 	let timed = false;
 
@@ -142,6 +270,9 @@ export const makeNearCard = (
 			a: Array.from({ length: sig.length }, () => 0) as any[],
 			draws: /^(draw|clear)/.test(name),
 			into: name === "bindFramebuffer",
+			points: name === "bindRenderbuffer",
+			mips: name === "generateMipmap",
+			cuts: name === "enable" ? 1 : name === "disable" ? 2 : 0,
 			blit: name === "blitFramebuffer",
 			gone: name.startsWith("delete"),
 		};
@@ -198,12 +329,17 @@ export const makeNearCard = (
 		if (gl.isContextLost()) {
 			return;
 		}
+		sent.bytes = 0;
+		sent.mips = 0;
 		({ i: I, f: F, kinds } = frame.words);
 		({ big } = frame);
 		const { n } = frame;
 		let i = 0;
 		while (i < n) {
 			const op = I[i]!;
+			if (resized && op !== OWN.size) {
+				sized();
+			}
 			if (op < LISTS_FROM) {
 				const c = plain[op]!;
 				const { k, kinds: of, a } = c;
@@ -220,15 +356,40 @@ export const makeNearCard = (
 									: places[I[at]!];
 				}
 				i += k + 1;
-				if (c.into && a[0] !== READ_FRAMEBUFFER) {
-					intoCanvas = a[1] === null;
+				if (c.into) {
+					if (a[0] !== READ_FRAMEBUFFER) {
+						intoCanvas = a[1] === null;
+						into = a[1] ?? drawn.fb;
+					}
+					if (a[0] !== DRAW_FRAMEBUFFER) {
+						from = a[1] ?? drawn.fb;
+					}
+					a[1] ??= drawn.fb;
+				} else if (c.mips) {
+					sent.mips += 1;
+				} else if (c.points) {
+					points = a[1];
+				} else if (c.cuts && a[0] === SCISSOR_TEST) {
+					cut = c.cuts === 1;
 				}
 				if (unseen && intoCanvas && (c.draws || c.blit)) {
 					continue;
 				}
 				c.f.apply(gl, a);
 				if (c.gone) {
-					things[I[i - k]!] = undefined;
+					const id = I[i - k]!;
+					const gone = things[id];
+					things[id] = undefined;
+					// (Bound as it went: nothing is now - the canvas, to the court.)
+					if (gone && (gone === into || gone === from)) {
+						intoCanvas ||= gone === into;
+						into = gone === into ? drawn.fb : into;
+						from = gone === from ? drawn.fb : from;
+						gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+						gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into);
+					} else if (gone && gone === points) {
+						points = null;
+					}
 				}
 				continue;
 			}
@@ -270,16 +431,45 @@ export const makeNearCard = (
 				i += 2;
 				continue;
 			}
-			i = ownCall(op, i, unseen);
+			const next = ownCall(op, i, unseen);
+			if (
+				op >= OWN.texImage2D &&
+				op <= OWN.texSubImage3D &&
+				list?.BYTES_PER_ELEMENT === 1
+			) {
+				sent.bytes += many;
+			}
+			i = next;
 		}
 		big = [];
 		list = null;
-		if (timed) {
-			timed = false;
-			const from = performance.now();
-			gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, ONE);
-			says({ timed: performance.now() - from });
+		if (unseen) {
+			return;
 		}
+		// (As it came out, kept for its turn - and the rest let go of: each
+		// frame is drawn from nothing.)
+		copy(drawn.fb, asSeen.fb, () => {
+			gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, GONE);
+			if (timed) {
+				timed = false;
+				const began = performance.now();
+				gl.bindFramebuffer(gl.READ_FRAMEBUFFER, asSeen.fb);
+				gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, ONE);
+				says({ timed: performance.now() - began });
+			}
+		});
+		// (On its way to the card now, not with the next one's turn.)
+		gl.flush();
+	};
+	const show = () => {
+		if (gl.isContextLost()) {
+			return;
+		}
+		if (canvas.width !== width || canvas.height !== height) {
+			canvas.width = width;
+			canvas.height = height;
+		}
+		copy(asSeen.fb, null);
 	};
 
 	// The rest, each with arguments of its own (see farCard.ts): where the next
@@ -458,8 +648,9 @@ export const makeNearCard = (
 				return i + 8;
 			}
 			case OWN.size:
-				canvas.width = a(1);
-				canvas.height = a(2);
+				width = Math.max(1, a(1));
+				height = Math.max(1, a(2));
+				resized = true;
 				return i + 3;
 			case OWN.timed:
 				timed = true;
@@ -514,6 +705,8 @@ export const makeNearCard = (
 	return {
 		here,
 		tell,
+		show,
+		sent,
 		ask,
 		drop: () => {
 			canvas.removeEventListener("webglcontextlost", onLost);
