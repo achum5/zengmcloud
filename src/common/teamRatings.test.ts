@@ -4,6 +4,7 @@ import {
 	hideTeamOvr,
 	powerRankingIsJustTeamOvr,
 	teamOvrDeltaBandLabel,
+	teamOvrDeltaBand,
 	teamOvrDeltaSymbols,
 	showTeamOvr,
 	teamOvrDisplay,
@@ -282,6 +283,18 @@ describe("teamOvrDeltaSymbols", () => {
 		];
 		for (const [diff, expected] of cases) {
 			assert.strictEqual(teamOvrDeltaSymbols(diff), expected, `+${diff}`);
+		}
+	});
+
+	// What the trade tables sort by: the order of the symbols, and no more.
+	test("the band orders exactly like the symbols", () => {
+		for (let diff = -30; diff <= 30; diff++) {
+			const symbols = teamOvrDeltaSymbols(diff);
+			const signed =
+				symbols === "0"
+					? 0
+					: symbols.length * (symbols.startsWith("+") ? 1 : -1);
+			assert.strictEqual(teamOvrDeltaBand(diff), signed, String(diff));
 		}
 	});
 
