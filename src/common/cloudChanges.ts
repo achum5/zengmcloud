@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2103,
+		date: "2026-12-24",
+		text: "3D games: players' legs go around each other. A leg swinging past another player's no longer passes through it, and two players' shoes come down next to each other instead of in the same spot. A player holding the ball down low keeps it out in front of his leg, too, instead of inside it.",
+	},
+	{
 		n: 2102,
 		date: "2026-12-24",
 		text: "On phones, 3D comes up sooner when you move to another live game, by a tap or by Auto switch. The next game keeps what was already built of it, and the building goes to the game you just opened first.",

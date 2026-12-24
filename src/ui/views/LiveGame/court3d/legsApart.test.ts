@@ -46,13 +46,15 @@ test("a leg swinging through another's goes round it, and the foot that is down 
 	expect(swung.at[2].x).toBeGreaterThan(0.25);
 });
 
-test("a leg moved is as long as it was, thigh and shin", () => {
+test("a leg moved is as long as it was, thigh and shin, its foot as it was", () => {
 	const v = (f: number, s: number, u: number) => ({ f, s, u });
 	const was = {
 		root: v(0, 0.3, 3.3),
 		mid: v(0.5, 0.35, 1.8),
 		end: v(-0.1, 0.3, 0.35),
 		tip: v(0.6, 0.3, 0.1),
+		toes: 0.2,
+		sole: 1,
 	};
 	const long = (a: typeof was.root, b: typeof was.root) =>
 		Math.hypot(a.f - b.f, a.s - b.s, a.u - b.u);
@@ -63,6 +65,8 @@ test("a leg moved is as long as it was, thigh and shin", () => {
 	] as const) {
 		const l = legWith(was, ...by);
 		expect(l.root).toEqual(was.root);
+		// (His foot as flat on the floor as it was.)
+		expect([l.toes, l.sole]).toEqual([0.2, 1]);
 		expect(long(l.root, l.mid)).toBeCloseTo(long(was.root, was.mid), 6);
 		expect(long(l.mid, l.end)).toBeCloseTo(long(was.mid, was.end), 6);
 	}

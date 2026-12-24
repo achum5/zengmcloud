@@ -198,24 +198,24 @@ export const legWith = (
 	const n = out / Math.sqrt(1 + round * round);
 	const v3 = (f: number, s: number, u: number): V3 => ({ f, s, u });
 	const e = v3(root.f + ef, root.s + es, root.u + eu);
-	return {
-		root,
+	// (His foot as it was: as flat on the floor, its toes bent as much.)
+	const moved: Limb = {
+		...l,
 		mid: v3(
 			root.f + xf * along + (bf + rf * round) * n,
 			root.s + xs * along + (bs + rs * round) * n,
 			root.u + xu * along + (bu + ru * round) * n,
 		),
 		end: e,
-		...(tip
-			? {
-					tip: v3(
-						tip.f + e.f - end.f,
-						tip.s + e.s - end.s,
-						tip.u + e.u - end.u,
-					),
-				}
-			: {}),
 	};
+	if (tip) {
+		moved.tip = v3(
+			tip.f + e.f - end.f,
+			tip.s + e.s - end.s,
+			tip.u + e.u - end.u,
+		);
+	}
+	return moved;
 };
 // (On to where it has gone so far, all but what its knee does not give.)
 export const legMoved = (leg: LegHere): void => {
