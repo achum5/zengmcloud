@@ -19,9 +19,9 @@ permissions:
 env:
   PROJECT: "bbgm-trial-qcz0rffg"
   NUMBER: "650062767098"
-  # run (days by itself, robot GMs), cold (waking up after a sleep) or demo (a
-  # league to open in the game).
-  TRY: demo
+  # run (days by itself, robot GMs), soak (how that league has got on since),
+  # cold (waking up after a sleep) or demo (a league to open in the game).
+  TRY: soak
   USED_SINCE: "2026-12-24T00:45:00Z"
 
 jobs:
