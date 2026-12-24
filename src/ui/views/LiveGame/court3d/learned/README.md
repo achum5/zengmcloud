@@ -387,7 +387,7 @@ games, 19 held out. `settings.mateW` 0 turns the rule off.
 **One at a time round him** (`oneNear.ts`). And with another mate already by the
 man with it, a mate ends each 0.4 s no nearer him than NBA mates did with one as
 near him (`oneFloor`), whatever else he is at but a screen. Before it nobody knew
-of the other: two were within 12 ft of him 12% of the time, NBA 3.5.
+of the other: two were within 12 ft of him 12% of the time, NBA 3.5, now 9.
 `settings.oneW` 0 turns it off.
 
 **Room where it is going** (`clearOut.ts`). They made it before the catch, not

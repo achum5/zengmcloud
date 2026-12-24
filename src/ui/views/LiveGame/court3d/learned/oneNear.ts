@@ -17,7 +17,7 @@ import { between } from "./offRoom.ts";
 // held 10.0, 20.3, 30.5 ... 90.8 in 100.
 //
 // Two within 12 ft, 24 whole games, with this, set-ups taken as they stood
-// (setUps.ts) and mates more careful in behind the help: XXX.
+// (setUps.ts) and mates more careful in behind the help: 11.8 -> 8.7%.
 //
 // (How hard a mate is kept to it: as mateRoom.ts MATE_W.)
 export const ONE_W = 16;
@@ -26,6 +26,8 @@ export const ONE_W = 16;
 export const ONE_RIM = [8, 40];
 export const ONE_FAR = 22;
 export const ONE_BY = 14;
+// (And bites all the way from this much nearer than that.)
+export const ONE_EASE = 4;
 
 // ONE_MOVE[pace][a][d][q]: how much farther from him 0.4 s on, ft - pace the
 // man with it is still, moving or coming in (helpPace), a how far off him the

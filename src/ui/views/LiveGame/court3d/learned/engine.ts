@@ -363,7 +363,14 @@ import {
 	OFF_LEAN,
 } from "./offLook.ts";
 import { OFF_ROOM_FAR, OFF_ROOM_W, offRoom } from "./offRoom.ts";
-import { ONE_BY, ONE_FAR, ONE_RIM, ONE_W, oneFloor } from "./oneNear.ts";
+import {
+	ONE_BY,
+	ONE_EASE,
+	ONE_FAR,
+	ONE_RIM,
+	ONE_W,
+	oneFloor,
+} from "./oneNear.ts";
 import {
 	ACT_TRIES,
 	actRoom,
@@ -10027,12 +10034,14 @@ export const playLearned = (
 				if (d0 >= fl + cfg.vmax * 0.4) {
 					return;
 				}
+				// (Eased in as the other one comes: all at once it jerked him.)
+				const near = Math.min(1, (ONE_BY - by) / ONE_EASE);
 				if (mateOn) {
-					cA = Math.max(cA, fl);
+					cA += near * Math.max(0, fl - cA);
 				} else if (cH === 0) {
 					mateOn = true;
 					cH = AHEAD;
-					cW = onW;
+					cW = onW * near;
 					cX = px;
 					cY = py;
 					cA = fl;
