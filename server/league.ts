@@ -48,6 +48,7 @@ import {
 } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import { setServerFence } from "../src/worker/core/sync/simDayFence.ts";
 import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
+import { layLeague, readOwn } from "../src/worker/core/sync/leagueCopy.ts";
 import type {
 	DraftReadyEntry,
 	FaBoardEntry,
@@ -264,6 +265,30 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 		await tx.done;
 	}
 	old.close();
+	await openUp(version);
+	return version;
+};
+
+// The copy the devices keep in the room for each other (leagueCopy.ts), in
+// place of the one that is open, with what that has of its own.
+export const openDevicesCopy = async ({
+	version,
+	pieces,
+	room,
+}: {
+	version: number;
+	pieces: AsyncIterator<Uint8Array>;
+	room: string;
+}) => {
+	const own = await readOwn(idb.league);
+	const userTid = g.get("userTid");
+	await emptyDatabase();
+	await layLeague({ lid: SERVER_LID, pieces, version, room, userTid, own });
+	await openUp(version);
+};
+
+// The database is there: the league in it, at this version.
+const openUp = async (version: number) => {
 	const db: any = await connectLeague(SERVER_LID);
 	const tx = db.transaction("gameAttributes", "readwrite");
 	void tx.store.put({ key: APPLIED_VERSION_KEY, value: version });
@@ -279,7 +304,6 @@ export const openCopy = async (packed: Uint8Array): Promise<number> => {
 	changeTracker.reset();
 	captured = [];
 	simmed = [];
-	return version;
 };
 
 export const applyVersion = async (

@@ -438,6 +438,24 @@ export class GoogleRoom implements Room {
 		return copy;
 	}
 
+	async devicesCopy() {
+		const [copy] = await this.docs(["control/copy"]);
+		if (!copy) {
+			return undefined;
+		}
+		const { version, generation, pieces } = copy.data;
+		const read = async function* (room: GoogleRoom) {
+			for (let i = 0; i < pieces; i++) {
+				const [piece] = await room.docs([`control/copy_${generation}_${i}`]);
+				if (!piece) {
+					throw new Error("Part of the devices' copy is missing");
+				}
+				yield Buffer.from(piece.data.data, "base64");
+			}
+		};
+		return { version: version as number, pieces: read(this), room: this.code };
+	}
+
 	async saveCopy(version: number, packed: Uint8Array) {
 		// (Its own name every time: two servers never write the same one.)
 		const path = `rooms/${this.code}/${version}-${crypto.randomUUID().slice(0, 8)}.gz`;

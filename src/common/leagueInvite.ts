@@ -12,8 +12,15 @@ import { generateRoomCode } from "./roomCode.ts";
 // browser keeps to itself: opening it tells nobody which league it is, the
 // game's own site included. What it says about the project is what every web
 // page using one says out loud (firebaseConfig.ts); the code is the key.
+//
+// A league with a server of its own (leagueServer.ts) has a second one, for its
+// commissioners: the same with their key at the end.
 
-export type LeagueInvite = { code: string; config?: FirebaseConfig };
+export type LeagueInvite = {
+	code: string;
+	config?: FirebaseConfig;
+	commissionerKey?: string;
+};
 
 const SEPARATOR = "~";
 
@@ -51,14 +58,20 @@ export const unpackConfig = (packed: string): FirebaseConfig | undefined => {
 
 export const inviteLink = (
 	origin: string,
-	{ code, config }: LeagueInvite,
+	{ code, config, commissionerKey }: LeagueInvite,
 ): string => {
 	const hash =
 		config === undefined
 			? encodeURIComponent(code)
 			: isPlain(config)
-				? [encodeURIComponent(code), packConfig(config)].join(SEPARATOR)
-				: encodeSyncInvite(code, config);
+				? [
+						encodeURIComponent(code),
+						packConfig(config),
+						...(commissionerKey === undefined
+							? []
+							: [encodeURIComponent(commissionerKey)]),
+					].join(SEPARATOR)
+				: encodeSyncInvite(code, config, commissionerKey);
 	return `${origin}/join#${hash}`;
 };
 
@@ -82,23 +95,25 @@ export const readInvite = (text: string): LeagueInvite | undefined => {
 	if (packed.includes("/")) {
 		return;
 	}
+	const parts = packed.split(SEPARATOR);
 	let code: string;
-	const separator = packed.indexOf(SEPARATOR);
+	let commissionerKey: string | undefined;
 	try {
-		code = decodeURIComponent(
-			separator === -1 ? packed : packed.slice(0, separator),
-		);
+		code = decodeURIComponent(parts[0]!);
+		commissionerKey = parts[4] && decodeURIComponent(parts[4]);
 	} catch {
 		return;
 	}
-	if (code === "") {
+	if (code === "" || parts.length > 5) {
 		return;
 	}
-	if (separator === -1) {
+	if (parts.length === 1) {
 		return { code };
 	}
-	const config = unpackConfig(packed.slice(separator + 1));
-	return config && { code, config };
+	const config = unpackConfig(parts.slice(1, 4).join(SEPARATOR));
+	return (
+		config && { code, config, ...(commissionerKey ? { commissionerKey } : {}) }
+	);
 };
 
 // Nobody types a league's code any more, and whoever has it is in: too long

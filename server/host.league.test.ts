@@ -36,6 +36,7 @@ import {
 	setTradeDeadlineGateActive,
 } from "../src/worker/core/sync/tradeDeadlineGate.ts";
 import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
+import { packLeague } from "../src/worker/core/sync/leagueCopy.ts";
 import type { FaBoardEntry } from "../src/worker/core/sync/types.ts";
 import { hashOfKey } from "./key.ts";
 import {
@@ -123,8 +124,22 @@ class MemoryRoom implements Room {
 			orders: [...this.orders.values()].filter(({ answer }) => !answer),
 		};
 	}
+	// The devices' copy, and the first version they have kept.
+	atDoor: { version: number; pieces: Uint8Array[] } | undefined;
+	since = 1;
+	async devicesCopy() {
+		return (
+			this.atDoor && {
+				version: this.atDoor.version,
+				pieces: (async function* (pieces) {
+					yield* pieces;
+				})(this.atDoor.pieces),
+				room: "room",
+			}
+		);
+	}
 	async fetchVersion(version: number) {
-		return this.versions[version - 1];
+		return version < this.since ? undefined : this.versions[version - 1];
 	}
 	async save(save: Save) {
 		const trouble = this.trouble?.(save);
@@ -310,6 +325,33 @@ test("days go by on their own, and every copy is the same league", async () => {
 		await applyVersion(v, action, serialized);
 	}
 	assert.deepEqual(await sharedRows(), mate);
+});
+
+test("the devices let changes go that the server hasn't seen", async () => {
+	const room = new MemoryRoom();
+	await runTill(room, START + 2 * 60 * 60_000);
+	await followed(room);
+	room.atDoor = {
+		version: room.versions.length,
+		pieces: await packLeague(idb.league),
+	};
+	// (Its own copy is still the first.)
+	room.host.copy = { version: 0, path: "first" };
+	await runTill(room, START + 3 * 60 * 60_000);
+	assert(room.versions.length > room.atDoor.version);
+
+	room.since = room.atDoor.version + 1;
+	room.host.copy = { version: 0, path: "first" };
+	const mine = room.send(0, "release", rosterMove(0));
+	await server(room).wake();
+	assert.isUndefined(room.why(mine));
+	const { version, path } = room.host.copy;
+	assert.equal(version, room.versions.length);
+
+	const mate = await followed(room);
+	await openCopy(room.copies.get(path)!);
+	assert.deepEqual(await sharedRows(), mate);
+	assert.equal(g.get("userTid"), 0);
 });
 
 test("a copy from an older version of the game is upgraded as a device's is", async () => {

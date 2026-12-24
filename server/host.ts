@@ -49,6 +49,7 @@ import {
 	askTheRoom,
 	noteSaved,
 	openCopy,
+	openDevicesCopy,
 	packCopy,
 	play,
 	restStatus,
@@ -116,6 +117,11 @@ export interface Room {
 	fetchCopy(path: string): Promise<Uint8Array>;
 	saveCopy(version: number, packed: Uint8Array): Promise<string>;
 	dropCopy(path: string): Promise<void>;
+	// The copy the devices keep in the room for each other, if there is one.
+	devicesCopy(): Promise<
+		| { version: number; pieces: AsyncIterator<Uint8Array>; room: string }
+		| undefined
+	>;
 	// The teams' ready-ups, for what the league does once all of them are.
 	readyUps(): Promise<Record<string, DraftReadyEntry | null>>;
 	// The free agents each team is after, for the next day of free agency.
@@ -248,13 +254,28 @@ export class LeagueHost {
 			const version: number = this.at + 1;
 			const delta = await this.room.fetchVersion(version);
 			if (!delta) {
-				throw new Error(`Version ${version} can't be read`);
+				await this.openDevicesCopy(version);
+				continue;
 			}
 			await applyVersion(version, delta.action, delta.serialized);
 			this.at = version;
 			this.unsavedVersions += 1;
 			this.unsavedBytes += delta.serialized.length;
 		}
+	}
+
+	// The devices let go of the changes that are in their own copy of the league
+	// (roomKeeper.ts). A server nobody has woken for that long goes on from it,
+	// as a device away for that long does.
+	private async openDevicesCopy(version: number) {
+		const copy = await this.room.devicesCopy();
+		if (!copy || copy.version < version) {
+			throw new Error(`Version ${version} can't be read`);
+		}
+		this.throwAway();
+		await openDevicesCopy(copy);
+		this.at = copy.version;
+		this.unsavedVersions = COPY_EVERY_VERSIONS;
 	}
 
 	// (A copy with changes the room hasn't got is never played on.)
