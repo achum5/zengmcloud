@@ -54,7 +54,9 @@
 //     line or over it, played again, and judged on the middle of up to three
 //     games (see middle.ts). Fails (exit 1) over the line. (--camera, a run too: watched from that gear >
 //     Camera spot, not the one a new device has. --whole: as a phone whose
-//     page went that way plays it for a day, all of it built first.)
+//     page went that way plays it for a day, all of it built first. --thread
+//     on | off: its frames worked out on a thread of their own, or not - see
+//     court3d/courtHost.ts.)
 
 /* global document, window, Worker, SharedWorker, WorkerOptions */
 import {
@@ -595,11 +597,15 @@ const run = async (
 	// (The base's own build loaded again for a newer one, if it is.)
 	await sleep(5000);
 	await page.evaluate(
-		({ spot, whole }) => {
+		({ spot, whole, thread }) => {
 			localStorage.setItem("court3dMeter", "1");
 			localStorage.removeItem("court3dLog");
 			localStorage.removeItem("court3dLogNow");
-			localStorage.removeItem("court3dThread");
+			if (thread) {
+				localStorage.setItem("court3dThreadAs", thread);
+			} else {
+				localStorage.removeItem("court3dThreadAs");
+			}
 			if (spot) {
 				// (As picked: see cameraSetting.ts savedOf.)
 				localStorage.setItem("court3dCamera", JSON.stringify({ v: 2, spot }));
@@ -610,7 +616,11 @@ const run = async (
 				localStorage.setItem("court3dNoRoomBeside", String(Date.now()));
 			}
 		},
-		{ spot: opt("camera", ""), whole: args.includes("--whole") },
+		{
+			spot: opt("camera", ""),
+			whole: args.includes("--whole"),
+			thread: opt("thread", ""),
+		},
 	);
 	const samples: Sample[] = [];
 	let sampling = true;

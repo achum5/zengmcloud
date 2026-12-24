@@ -34,11 +34,16 @@
 
 import { depthAt, outFrom, type Torso, torsoShape } from "./bodyShape.ts";
 import { type ArmHere, armsApart } from "./armsApart.ts";
-import { type LegHere, legMoved, legsApart, legWith } from "./legsApart.ts";
+import {
+	type LegHere,
+	legMoved,
+	legsApart,
+	legsOwn,
+	legWith,
+} from "./legsApart.ts";
 import { armMoved } from "./contact.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
-	apartAhead,
 	armsDrawn,
 	BALL_R,
 	bodyPoint,
@@ -60,6 +65,7 @@ import {
 	stepOf,
 	withBody,
 } from "./evaluate.ts";
+import { DAPS, dapsOn } from "./embrace.ts";
 import { type Feel, handBetween, handOnHim, overHim, rodsOf } from "./feel.ts";
 import type { Pt3 } from "./geometry.ts";
 import {
@@ -71,6 +77,7 @@ import {
 	solidInto,
 } from "./ownBody.ts";
 import {
+	type AnimName,
 	type Body,
 	bowed,
 	type Limb,
@@ -668,19 +675,23 @@ const torsosFor = (
 		return T;
 	};
 };
+// (Two of them with hold of each other are let be, their arms where that has
+// them - but the hands of two men dapping each other up are kept off like
+// anybody's, as much as they are not on each other: see embrace.ts.)
+const letBe = (anim: AnimName) => EMBRACES.has(anim) && !DAPS.has(anim);
 // (The men near him to keep his hands off - none, if he is not to.)
 const nearOf = (
 	p: PlayerState,
 	players: readonly PlayerState[],
 	torsoAt: (q: PlayerState) => Torso,
 ): Torso[] | undefined => {
-	if (EMBRACES.has(p.anim) || offRim(p) <= 0) {
+	if (letBe(p.anim) || offRim(p) <= 0) {
 		return undefined;
 	}
 	const near = players.filter(
 		(q) =>
 			q !== p &&
-			!EMBRACES.has(q.anim) &&
+			!(p.from && letBe(p.from.anim) && letBe(q.anim)) &&
 			Math.hypot(q.x - p.x, q.y - p.y) < NEAR,
 	);
 	return near.length > 0 ? near.map(torsoAt) : undefined;
@@ -844,7 +855,7 @@ const backsAmong = (
 
 // (Each man's steps kept - as far round a frame as it reads them, and a
 // few over: see evaluate.ts STEPS_KEPT.)
-const STEPS_KEPT = 24;
+const STEPS_KEPT = 30;
 const keepIn = <K, V>(m: Map<K, V>, k: K, v: V, most: number) => {
 	m.set(k, v);
 	if (m.size > most) {
@@ -1137,10 +1148,12 @@ const clearAtStep = (
 	}
 	return by;
 };
-// A STEP WORKED OUT AHEAD (see evaluate.ts nextStepAhead): each man with
-// somebody near him at step `h` as the step has him, a piece each, then the
-// step from them - done between frames (see courtFrames.ts stepSoon,
-// scene.ts cutAhead), the frame that gets there finds it there already.
+// A STEP WORKED OUT AHEAD, from everybody as the front has them (see evaluate.ts
+// THE FRONT): each man with somebody near him at step `h` as the step has him,
+// a few of them a piece, then the step from them - done between frames (see
+// courtFrames.ts stepSoon, scene.ts cutAhead), the frame that gets there finds
+// it there already.
+const MEN_EACH = 3;
 export const handsOffAhead = (
 	tl: CourtTimeline,
 	h: number,
@@ -1151,12 +1164,16 @@ export const handsOffAhead = (
 	}
 	const spots = standingAt(tl, h);
 	return [
-		// (Each man at the step leans off whoever he would be in, up to the second
-		// step after it - see evaluate.ts apartNow.)
-		...apartAhead(tl, h + 2 * ROOM_STEP),
-		...spots.map((p) => () => {
-			inOnePicture(() => evalStep(tl, p.pid, h));
-		}),
+		...Array.from(
+			{ length: Math.ceil(spots.length / MEN_EACH) },
+			(_, i) => () => {
+				inOnePicture(() => {
+					for (const p of spots.slice(i * MEN_EACH, (i + 1) * MEN_EACH)) {
+						evalStep(tl, p.pid, h);
+					}
+				});
+			},
+		),
 		() => {
 			inOnePicture(() => backsAtStep(tl, h, bodyFor));
 		},
@@ -1279,7 +1296,11 @@ const curveOf = (
 };
 // WHAT THE FRAMES OF THE NEXT STEP READ, for these men, a frame at `t` having
 // all of its own: the last of the steps they read worked out (see
-// handsOffAhead), then each man's means for them.
+// handsOffAhead) - and the one after it, so a frame come late has that much in
+// hand - then each man's means for them.
+const HANDS_ON = 7;
+// (And the first of them, back from the step a frame is in.)
+const HANDS_BACK = 5;
 export const handsOffNext = (
 	tl: CourtTimeline,
 	pids: readonly number[],
@@ -1288,16 +1309,56 @@ export const handsOffNext = (
 ): (() => void)[] => {
 	const g = stepOf(t) + ROOM_STEP;
 	return [
-		...handsOffAhead(tl, g + 6 * ROOM_STEP, bodyFor),
+		...handsOffAhead(tl, g + HANDS_ON * ROOM_STEP, bodyFor),
 		() => {
-			inOnePicture(() => {
-				for (const pid of pids) {
-					curveOf(tl, pid, g, bodyFor);
-				}
-			});
+			meansAhead(tl, pids, g, bodyFor);
 		},
 	];
 };
+const meansAhead = (
+	tl: CourtTimeline,
+	pids: readonly number[],
+	g: number,
+	bodyFor: (pid: number) => Body,
+) => {
+	inOnePicture(() => {
+		for (const pid of pids) {
+			curveOf(tl, pid, g, bodyFor);
+		}
+	});
+};
+// All of what the frames from one moment to another read, none of it worked
+// out yet.
+export const handsOffOver = (
+	tl: CourtTimeline,
+	pids: readonly number[],
+	from: number,
+	to: number,
+	bodyFor: (pid: number) => Body,
+): (() => void)[] => {
+	const out: (() => void)[] = [];
+	const g0 = stepOf(from);
+	const g1 = stepOf(to);
+	for (let h = g0 - HANDS_BACK * ROOM_STEP; h < g1 + HANDS_ON * ROOM_STEP;) {
+		out.push(...handsOffAhead(tl, h, bodyFor));
+		h += ROOM_STEP;
+	}
+	for (let g = g0; g <= g1; g += ROOM_STEP) {
+		out.push(() => {
+			meansAhead(tl, pids, g, bodyFor);
+		});
+	}
+	return out;
+};
+
+// (How much two hands are gripped, the one in the other.)
+const gripped = (
+	a: { p: PlayerState; hand: "R" | "L" },
+	b: { p: PlayerState; hand: "R" | "L" },
+) =>
+	a.hand === "R" && b.hand === "R" && DAPS.has(a.p.anim) && DAPS.has(b.p.anim)
+		? Math.min(a.p.hold?.R?.w ?? 0, b.p.hold?.R?.w ?? 0)
+		: 0;
 
 // For a moment: each man's hands kept off the rest (`handsOff` on his
 // state, in his own frame). `ball`: where it is, the floor's frame. On a
@@ -1317,6 +1378,7 @@ export const handsOffBodies = (
 	const u = on ? (on.t - g) / ROOM_STEP : 0;
 	const q = HANDS_OFF_STEP;
 	if (on) {
+		dapsOn(players, bodyFor);
 		handsOnThem(players, bodyFor, bonesOf, torsoAt, on.tl, on.t);
 	}
 	const here: (ArmHere & { p: PlayerState; hand: "R" | "L" })[] = [];
@@ -1325,7 +1387,7 @@ export const handsOffBodies = (
 			p.easedOff = true;
 		}
 		const rim = offRim(p);
-		if (EMBRACES.has(p.anim) || rim <= 0) {
+		if (letBe(p.anim) || rim <= 0) {
 			continue;
 		}
 		const m = on ? curveOf(on.tl, p.pid, g, bodyFor) : null;
@@ -1416,7 +1478,7 @@ export const handsOffBodies = (
 		for (let j = i + 1; j < here.length; j++) {
 			const b = here[j]!;
 			if (b.p !== a.p) {
-				armsApart(a, b);
+				armsApart(a, b, 1 - gripped(a, b));
 			}
 		}
 	}
@@ -1492,6 +1554,15 @@ const legsOffBodies = (
 		}
 		return l;
 	};
+	// (His own two first, and then the others' round them.)
+	for (const p of players) {
+		const two = legsOf(p);
+		for (let go = 0; go < 2 && legsOwn(two); go++) {
+			for (const leg of two) {
+				legMoved(leg);
+			}
+		}
+	}
 	const near: [[LegHere, LegHere], [LegHere, LegHere], number, number][] = [];
 	for (const [i, p] of players.entries()) {
 		for (let j = i + 1; j < players.length; j++) {

@@ -21,6 +21,7 @@ import { local, localActions } from "../../util/local.ts";
 import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
 import { SendLogButton } from "../../components/SendLogButton.tsx";
 import { hasLog, logText } from "../LiveGame/court3d/runLog.ts";
+import { aheadTrial } from "../LiveGame/court3d/far/trial.ts";
 import { twoGames } from "../LiveGame/court3d/severalGames.ts";
 import { coarseHere } from "../LiveGame/court3d/here.ts";
 import {
@@ -53,10 +54,11 @@ const Court3DLog = () => {
 	);
 };
 
-// What of the 3D is on trial, on this phone: two games at once (see
-// severalGames.ts) - by the log it is judged by, and on or off as it is
+// What of the 3D is on trial, on this phone: its frames worked out ahead of
+// the screen (see far/trial.ts), two games at once (see severalGames.ts) - by the log it is judged by, and on or off as it is
 // tapped.
 const COURT_3D_TRIALS = [
+	{ id: "aheadFrames", label: "Steadier 3D (Test)", trial: aheadTrial },
 	{ id: "twoGames", label: "Two 3D Games at Once (Test)", trial: twoGames },
 ] as const;
 const Court3DTrial = ({

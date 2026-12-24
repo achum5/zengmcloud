@@ -1,3 +1,4 @@
+import { farOf } from "../far/farCard.ts";
 import { countOf } from "./glCount.ts";
 import { readyToDraw } from "./toldOnce.ts";
 
@@ -38,7 +39,8 @@ export const drawIds = (gl: WebGL2RenderingContext): boolean => {
 	let is = known.get(gl);
 	if (is === undefined) {
 		try {
-			is = asked(gl);
+			// (The card on the page's thread, not this one: asked there.)
+			is = farOf(gl)?.drawIds ?? asked(gl);
 		} catch {
 			is = false;
 		}

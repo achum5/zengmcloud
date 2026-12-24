@@ -128,7 +128,13 @@ import { huddleTake } from "./huddleTakes.ts";
 import { arenaTake } from "./arenaTakes.ts";
 import { refTake } from "./refTakes.ts";
 import { reviewAt, wordAt } from "./reviews.ts";
-import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
+import { ballOffBodies } from "./ballApart.ts";
+import {
+	bonesFor,
+	handsKeptOff,
+	handsOffBodies,
+	handsOffOver,
+} from "./handsOff.ts";
 import { SECOND_ROW_BOX } from "./farFloor.ts";
 import {
 	COUNTER_TOP,
@@ -153,17 +159,22 @@ import {
 	benchLook,
 	BALL_R,
 	ballFaceAt,
-	apartAhead,
 	bodyPoint,
-	cutStepsAhead,
+	brakeFrom,
+	fastAt,
+	frontAhead,
+	shownFast,
+	frontsOver,
+	nextStepAhead,
 	facingAt,
 	poseOf,
 	ROOM_STEP,
 	stepOf,
 	ballIndexAt,
 	evalBall,
+	floorSpotOf,
 	evalPlayer,
-	evalQuick,
+	quickMoment,
 	onFeetAt,
 	handWorld,
 	fromCut,
@@ -201,6 +212,7 @@ import {
 	RIM_Z,
 	SEAT_GAP,
 	seatSpot,
+	STAND_BOX,
 	standSpot,
 	type Pt,
 	type Pt3,
@@ -212,7 +224,8 @@ import { namedAt } from "./tagged.ts";
 import { warmupLook } from "./warmup.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
-import { officialsAt } from "./officials.ts";
+import type { CrewMember } from "./crew.ts";
+import { officialsAhead, officialsAt } from "./officials.ts";
 import type { Replay } from "./playback.ts";
 import { flightAt, runAt } from "./sound/crowd.ts";
 import {
@@ -572,6 +585,69 @@ export const ballAlone = (
 			}));
 };
 
+// All that the frames from one moment to another read of the steps round them,
+// none of it worked out yet, a little at a time: everybody at each first (see
+// evaluate.ts THE FRONT) - the most of it -, how far each man's hands are drawn
+// back off the men near him (see handsOff.ts), then the curves through those.
+const stepsOver = (
+	tl: CourtTimeline,
+	pids: readonly number[],
+	from: number,
+	to: number,
+	bodyFor: (pid: number) => Body,
+): (() => void)[] => {
+	const out = [
+		...frontsOver(from, to).flatMap((h) => frontAhead(tl, h)),
+		...handsOffOver(tl, pids, from, to, bodyFor),
+	];
+	for (let g = stepOf(from); g <= to; g += ROOM_STEP) {
+		out.push(...nextStepAhead(tl, pids, g - ROOM_STEP));
+	}
+	return out;
+};
+// OUT OF A STRETCH RUN THROUGH QUICK, the same way: through it nobody is eased
+// off anybody (see evaluate.ts evalQuick), so as the picture brakes into the
+// play that comes next all of that is wanted at once, and of a step of the game
+// or more each frame till it is down to real speed. Worked out through the
+// stretch instead. (`in`: how long till then, ms as it is watched. None: not in
+// one, or it is all watched that quick.)
+export const quickAhead = (
+	tl: CourtTimeline,
+	t: number,
+	base: number,
+	roster: { pid: number }[],
+	bodyFor: (pid: number) => Body,
+): { from: number; in: number; pieces: () => (() => void)[] } | undefined => {
+	const f = shownFast(tl).findLast((x) => x[0] <= t);
+	if (!f || t >= f[1] || base >= FF_ALL) {
+		return undefined;
+	}
+	const from = f[1] - brakeFrom(FF_ALL / base);
+	if (from <= t) {
+		return undefined;
+	}
+	const step = (from - t) / QUICK_BITS;
+	let left = 0;
+	for (let i = 0; i < QUICK_BITS; i++) {
+		left += step / (base * fastAt(tl, t + (i + 0.5) * step));
+	}
+	return {
+		from,
+		in: left,
+		pieces: () =>
+			stepsOver(
+				tl,
+				roster.filter((p) => shownAt(tl, p.pid, from)).map((p) => p.pid),
+				from,
+				Math.min(f[1], from + QUICK_ON),
+				bodyFor,
+			),
+	};
+};
+const QUICK_BITS = 40;
+// (From there on its steps are worked out ahead as any others are.)
+const QUICK_ON = 400;
+
 // A CUT WORKED OUT AHEAD, A MAN AT A TIME. Just cut to (the next of the
 // key plays - see fromCut), nothing about anybody there is worked out yet:
 // each man's arms off the men round him over the steps either side, his
@@ -585,41 +661,30 @@ export const cutAhead = (
 	t: number,
 	roster: { pid: number }[],
 	bodyFor: (pid: number) => Body,
+	crew: CrewMember[] = [],
 ): (() => void)[] => {
-	const on = roster.filter((p) => shownAt(tl, p.pid, t));
+	const on = roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid);
 	return [
-		// (Each man's steps either side first - the most of it, a little at a
-		// time - then each man at `t` from them.)
-		...on.flatMap((p) => cutStepsAhead(tl, p.pid, t)),
-		...on.map((p) => () => {
-			fromCut(() => inOnePicture(() => evalPlayer(tl, p.pid, t)));
+		// (Its own step's, and the next one's.)
+		...stepsOver(tl, on, t, t + ROOM_STEP, bodyFor),
+		// (Those who work it: see officials.ts.)
+		...officialsAhead(tl, t, crew),
+		...on.map((pid) => () => {
+			inOnePicture(() => evalPlayer(tl, pid, t));
 		}),
-		// (How far each man's hands are drawn back off the men near him, the
-		// steps either side - see handsOff.ts - each of them leant off whoever he
-		// would be in, from the steps before those on.)
-		...[-7, -6, -5, -4].flatMap((k) =>
-			apartAhead(tl, stepOf(t) + k * ROOM_STEP).map((piece) => () => {
-				fromCut(piece);
-			}),
-		),
-		...[-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].flatMap((k) =>
-			handsOffAhead(tl, stepOf(t) + k * ROOM_STEP, bodyFor).map(
-				(piece) => () => {
-					fromCut(piece);
-				},
-			),
-		),
 		() => {
-			fromCut(() =>
-				inOnePicture(() => {
-					evalBall(tl, t, bodyFor);
-					ballFaceAt(tl, t);
-					warmBall(tl, t, bodyFor);
-				}),
-			);
+			inOnePicture(() => {
+				evalBall(tl, t, bodyFor);
+				ballFaceAt(tl, t);
+				warmBall(tl, t, bodyFor);
+			});
 		},
-	];
+	].map((piece) => () => {
+		fromCut(piece);
+	});
 };
+// (Run through quick, each man only as he is himself: see evaluate.ts
+// evalQuick.)
 const momentNow = (
 	tl: CourtTimeline,
 	t: number,
@@ -627,15 +692,60 @@ const momentNow = (
 	bodyFor: (pid: number) => Body,
 	look?: { rate: number; wall: number },
 ): Moment => {
-	const players: PlayerState[] = [];
-	// (Run through quick, each man but the one with the ball only as he is
-	// himself: see evaluate.ts evalQuick.)
 	const quick = look !== undefined && ranQuick(look.rate);
-	const has = quick ? tl.ball[ballIndexAt(tl, t)] : undefined;
-	const hisBall = has?.kind === "hold" ? has.pid : undefined;
-	const evalMan = quick
-		? (pid: number) => (pid === hisBall ? evalPlayer : evalQuick)(tl, pid, t)
-		: (pid: number) => evalPlayer(tl, pid, t);
+	const worked = () => momentOf(tl, t, roster, bodyFor, look, quick);
+	return quick ? quickMoment(t, worked) : worked();
+};
+// The ball in the air, or loose: how it goes (ft/s), and how long since it was in a
+// man's hands or till it is, whichever is less (ms).
+const WAY_MS = 8;
+const ballFreeAt = (
+	tl: CourtTimeline,
+	t: number,
+	bodyFor: (pid: number) => Body,
+): { v: Pt3; free: number } | undefined => {
+	const i = ballIndexAt(tl, t);
+	const seg = tl.ball[i];
+	if (!seg || seg.kind === "hold" || seg.kind === "rest") {
+		return undefined;
+	}
+	const next = tl.ball[i + 1];
+	const t1 = Math.min(next?.t0 ?? Infinity, "t1" in seg ? seg.t1 : Infinity);
+	let free = Infinity;
+	if (tl.ball[i - 1]?.kind === "hold") {
+		free = t - seg.t0;
+	}
+	if (next?.kind === "hold") {
+		free = Math.min(free, next.t0 - t);
+	}
+	const a = Math.max(seg.t0, t - WAY_MS);
+	const b = Math.min(t1 - 0.01, t + WAY_MS);
+	if (b - a < 1) {
+		return undefined;
+	}
+	const p = evalBall(tl, a, bodyFor);
+	const q = evalBall(tl, b, bodyFor);
+	const s = 1000 / (b - a);
+	return {
+		v: { x: (q.x - p.x) * s, y: (q.y - p.y) * s, z: (q.z - p.z) * s },
+		free,
+	};
+};
+const goingAt = (tl: CourtTimeline, pid: number, t: number) => {
+	const tr = tl.tracks.get(pid);
+	const p = tr && floorSpotOf(tr, t - 50);
+	const q = tr && floorSpotOf(tr, t + 50);
+	return p && q ? { x: (q.x - p.x) * 10, y: (q.y - p.y) * 10 } : { x: 0, y: 0 };
+};
+const momentOf = (
+	tl: CourtTimeline,
+	t: number,
+	roster: { pid: number }[],
+	bodyFor: (pid: number) => Body,
+	look: { rate: number; wall: number } | undefined,
+	quick: boolean,
+): Moment => {
+	const players: PlayerState[] = [];
 	for (const p of roster) {
 		// (The men on the bench are drawn there from elsewhere - see
 		// benchStates.)
@@ -647,7 +757,7 @@ const momentNow = (
 			tl.line && t >= tl.line.t0 ? lineManOf(tl.line, p.pid) : undefined;
 		const st =
 			(lm && lineState(tl.line!, lm, t, (at) => evalPlayer(tl, p.pid, at))) ||
-			evalMan(p.pid);
+			evalPlayer(tl, p.pid, t);
 		if (st.shown) {
 			players.push(
 				withBody(
@@ -704,6 +814,21 @@ const momentNow = (
 		ball,
 		quick ? undefined : { tl, t },
 	);
+	// (Nor the ball in anybody, in nobody's hands.)
+	if (ball.holder === undefined && !quick) {
+		const way = ballFreeAt(tl, t, bodyFor);
+		if (way && way.free > 0) {
+			ballOffBodies(
+				ball,
+				way.v,
+				way.free,
+				players,
+				(pid) => goingAt(tl, pid, t),
+				bodyFor,
+				(st) => handsKeptOff(bonesOf(st), st),
+			);
+		}
+	}
 	return { t, players, ball };
 };
 // A hand of his on another man's body - a hand check, an arm bar, boxing
@@ -896,6 +1021,9 @@ export type ArenaPaint = {
 	// on the baskets built in Blender (see arena.ts paintBasketPrint).
 	stanchion?: PicCanvas;
 	basketPrint?: PicCanvas;
+	// What each basket's pads are colored (the left's, the right's), where it
+	// isn't the home team's first color.
+	basketPads?: readonly [string, string];
 	// Which of the building's sponsors its boards have, and when (see
 	// arenaAds.ts AdPlan) - none for a place of its own.
 	adPlan?: Pick<AdPlan, "turns" | "each">;
@@ -923,6 +1051,8 @@ export type ArenaPaint = {
 	// seats' color.
 	bowl?: {
 		data: Bowl;
+		// Its baskets hang from the ceiling (see bowlData.ts).
+		hung?: boolean;
 		crowd: SeatedCrowd;
 		// Those in the near side's front rows, solid (see nearRows.ts).
 		front?: Person[];
@@ -3173,8 +3303,11 @@ export const propsLookOf = (f: Frame, screen: BoardScreen): PropsLook => {
 			big: recentFx(tl, t, ["dunk"], 1100, side)?.big,
 			t,
 		});
+	const [pad, padRight] = f.arena.basketPads ?? [f.padColor];
 	return {
-		pad: f.padColor,
+		pad,
+		...(padRight ? { padRight } : {}),
+		...(f.arena.bowl?.hung ? { without: STAND_BOX } : {}),
 		print: f.arena.basketPrint,
 		screen: stanchionScreen(f, screen),
 		rings: [ringAt(0), ringAt(1)],

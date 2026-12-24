@@ -86,7 +86,7 @@ if (self.name === COURT_DRAWS) {
 		} else if (m.t === "probe") {
 			// (After the carriers' tests' answers: see carry.ts.)
 			void Promise.all(carries).then(() => {
-				post({ t: "probed", probed: probeHere() });
+				post({ t: "probed", probed: probeHere(m.ahead) });
 			});
 		} else if (m.t === "make") {
 			tellHere(m.here);

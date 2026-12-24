@@ -377,7 +377,7 @@ import {
 	toFooting,
 	weightShared,
 } from "./moves/footing.ts";
-import { footAhead, slideStep, strideOwn } from "./moves/slides.ts";
+import { footAhead, footStrays, slideStep, strideOwn } from "./moves/slides.ts";
 import { acrossOf, heelOver, leftBehind, toesUp } from "./moves/swing.ts";
 import {
 	type Stroll,
@@ -11589,6 +11589,9 @@ export const evalPlayer = (
 	if (roughly) {
 		return plainNow(tl, pid, t, true);
 	}
+	if (t === quickNow) {
+		return evalQuick(tl, pid, t);
+	}
 	const st = hipsCarried(tl, pid, t, evalPlain(tl, pid, t));
 	if (!st.shown || !onHim(st)) {
 		return st;
@@ -11614,6 +11617,19 @@ export const evalQuick = (
 	pid: number,
 	t: number,
 ): PlayerState => hipsCarried(tl, pid, t, plainNow(tl, pid, t, true));
+// (A moment of it worked out: every man so, him with the ball too, and the ball
+// in his hands where he has it so. Only at the moment itself: what is kept of
+// any other - where a pass is caught - is as it is at any speed.)
+let quickNow: number | undefined;
+export const quickMoment = <T>(t: number, f: () => T): T => {
+	const was = quickNow;
+	quickNow = t;
+	try {
+		return f();
+	} finally {
+		quickNow = was;
+	}
+};
 // (In his hands, on his dribble, or his hands closing on it up off that -
 // kept off his man all through that, not over to that side of him in a frame
 // once he has it.)
@@ -11684,7 +11700,7 @@ const nearStep = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
 	let st = kept.get(h);
 	if (!st) {
 		st = nearNow(tl, tr, h);
-		keepIn(kept, h, st, STEPS_KEPT);
+		keepIn(kept, h, st, FRONT_KEPT);
 	}
 	return st;
 };
@@ -15089,6 +15105,7 @@ const stepsIn = (
 			onBall: (at) => guardsBall(tl, tr, at),
 			ahead: (at) => footAhead(tr.pid, at),
 			uneven: (at) => strideOwn(tr.pid, at),
+			strays: (at) => footStrays(tr.pid, at),
 			stroll: (at) => strollAt(tl, tr, at),
 			// (Set with the ball in his hands: his pivot foot.)
 			held: pivotHolds(
@@ -17373,18 +17390,17 @@ const ROOM_FAR = 7.6;
 const ROOM_SIDE = 0.9;
 const ROOM_BESIDE = 0.8;
 export const ROOM_STEP = 80;
-// (Each man's steps kept - his room, his arms off the men round him, him
-// as he is at them bare, and the curves through them: as far round a frame
-// as anything worked out for it reads them, and a few over. A frame reads
-// the steps two back and three on (see stepMeans); the ball kept off the
-// men on him reads a step more either side (see keepAt), and four on again
-// between frames (see nextStepAhead), each of those him as drawn - his arms
-// off the men round him two back and three on, each of those them bare,
-// their room two back and three on: seven steps back, ten on. Kept only
-// eight, the next a frame wanted pushed out the one after it, and so on
-// round - every step worked out two and three times over, and the steps
-// worked out ahead between frames gone before the frame got to them.)
+// (Each man's steps kept - him as he is at them bare, and the curves through
+// them: as far round as anything worked out from them reads them, and a few
+// over, those of the next cut worked out in between them (see THE FRONT).
+// Kept only eight, the next a frame wanted pushed out the one after it, and
+// so on round - every step worked out two and three times over, and the
+// steps worked out ahead between frames gone before the frame got to them.)
 const STEPS_KEPT = 30;
+// (And those the frames read again as they get there, a second and more after
+// they were worked out: his room and his arms - a few numbers each -, who is
+// leant on whom and off whom, and him at the step.)
+const FRONT_KEPT = 60;
 // (In front, to his left, to his right.)
 type Rooms = readonly [number, number, number];
 const roomOf = (along: number, side: number): number =>
@@ -17530,20 +17546,16 @@ const roomNow = (tl: CourtTimeline, tr: Track, t: number): Rooms => {
 	return [ahead, left, right];
 };
 const roomSteps = new WeakMap<Track, Map<number, Rooms>>();
-// (And those worked out ahead of a cut - see cutStepsAhead - kept apart:
-// the frames before it go on through steps of their own meanwhile, and
-// those would push them out of the steps kept.)
-const roomsAhead = new WeakMap<Track, Map<number, Rooms>>();
 const roomStep = (
 	tl: CourtTimeline,
 	tr: Track,
 	steps: Map<number, Rooms>,
 	g: number,
 ): Rooms => {
-	let r = steps.get(g) ?? roomsAhead.get(tr)?.get(g);
+	let r = steps.get(g);
 	if (r === undefined) {
 		r = roomNow(tl, tr, g);
-		keepIn(steps, g, r, STEPS_KEPT);
+		keepIn(steps, g, r, FRONT_KEPT);
 	}
 	return r;
 };
@@ -18048,17 +18060,16 @@ const tuckNow = (
 	];
 };
 const tuckSteps = new WeakMap<Track, Map<number, readonly [number, number]>>();
-const tucksAhead = new WeakMap<Track, Map<number, readonly [number, number]>>();
 const tuckStep = (
 	tl: CourtTimeline,
 	tr: Track,
 	steps: Map<number, readonly [number, number]>,
 	g: number,
 ): readonly [number, number] => {
-	let r = steps.get(g) ?? tucksAhead.get(tr)?.get(g);
+	let r = steps.get(g);
 	if (r === undefined) {
 		r = tuckNow(tl, tr, g);
-		keepIn(steps, g, r, STEPS_KEPT);
+		keepIn(steps, g, r, FRONT_KEPT);
 	}
 	return r;
 };
@@ -18115,65 +18126,151 @@ const perTrack = <V>(
 	}
 	return m;
 };
-// (Two cuts' worth kept: the next one's, and the one before it - still to
-// come, or just come, as the next is worked out.)
-const keepAhead = <V>(
-	all: WeakMap<Track, Map<number, V>>,
-	tr: Track,
-	h: number,
-	v: V,
-) => {
-	keepIn(perTrack(all, tr), h, v, 12);
-};
-// A CUT'S STEPS WORKED OUT AHEAD (see scene.ts cutAhead): the steps
-// either side of `t` a man's arms and his room off the men round him are
-// eased through (see stepMeans), each a piece of its own - as the frame cut
-// to there would work them out (see fromCut), and kept for it.
-export const cutStepsAhead = (
-	tl: CourtTimeline,
-	pid: number,
-	t: number,
-): (() => void)[] => {
-	const tr = tl.tracks.get(pid);
-	if (!tr) {
-		return [];
-	}
-	const g = Math.floor(t / ROOM_STEP) * ROOM_STEP;
+export const stepOf = (t: number): number =>
+	Math.floor(t / ROOM_STEP) * ROOM_STEP;
+
+// THE FRONT. Everybody at a step is worked out from the others at the steps
+// round it, and they from those round theirs: a man's room from where the rest
+// have their heads three steps on, how he leans off a man from the two of
+// them a step on, the ball kept off the men on whoever has it from all of that
+// three on again. So what a frame reads of the one step it is in goes a second
+// and more on, and further for a man the ball is on its way to: where he
+// catches it is worked out as it is thrown.
+//
+// Each step worked out as it was first asked for, that came all at once. Of
+// the men without the ball a frame reads eight steps on, of the man with it
+// fourteen: the frame a man caught it had six steps of everybody to work out,
+// the frame a long pass was thrown a dozen - 20 to 30 ms on a computer, a tenth
+// of a second and more on a phone, the picture stopped at every other catch
+// (Alex's iPhone, 12-24). And a frame come late for it was on into the next
+// step, with that to do as well.
+//
+// So everybody is worked out along one front, as far on as anything reads,
+// whoever has the ball: a step's worth a step, in the time between frames
+// (see courtFrames.ts stepSoon) - and before a pass a little further every
+// step, there by the time it is thrown (see frontsFor). It is the same work, all of
+// it wanted in the end; only never more than a step of it at once. `h`: the
+// step everybody is worked out at, as the rest see them. What that is worked
+// out from goes on four steps past it, what is worked out from it stops short.
+const FRONT_ON = 15;
+// (The first step of it anything at a moment cut to reads.)
+const FRONT_BACK = 7;
+// (Where a man has the ball, where he is about to: this far on from it.)
+const FRONT_CATCH = 8;
+const fronts = new WeakMap<CourtTimeline, Map<number, true>>();
+const FRONTS_KEPT = 64;
+// (So many men in a piece: about as long as any of the rest take.)
+const FRONT_MEN = 3;
+export const frontAhead = (tl: CourtTimeline, h: number): (() => void)[] => {
+	const men = (at: number) =>
+		standingAt(tl, at).map(({ pid }) => tl.tracks.get(pid)!);
 	const out: (() => void)[] = [];
-	for (let k = -2; k <= 3; k++) {
-		const h = g + k * ROOM_STEP;
-		out.push(() => {
-			fromCut(() =>
-				inOneFrame(() => {
-					keepAhead(
-						tucksAhead,
-						tr,
-						h,
-						tuckStep(tl, tr, perTrack(tuckSteps, tr), h),
-					);
-					keepAhead(
-						roomsAhead,
-						tr,
-						h,
-						roomStep(tl, tr, perTrack(roomSteps, tr), h),
-					);
-					keepStep(tl, tr, h);
-				}),
-			);
-		});
+	const some = (at: number, f: (tr: Track) => void) => {
+		const on = men(at);
+		for (let i = 0; i < on.length; i += FRONT_MEN) {
+			out.push(() => {
+				for (const tr of on.slice(i, i + FRONT_MEN)) {
+					f(tr);
+				}
+			});
+		}
+	};
+	some(h + 4 * ROOM_STEP, (tr) => {
+		openAtStep(tl, tr, h + 4 * ROOM_STEP);
+	});
+	out.push(() => {
+		for (const tr of men(h + ROOM_STEP)) {
+			bareAtStep(tl, tr, h + ROOM_STEP);
+		}
+		pressStep(tl, h + ROOM_STEP);
+	});
+	some(h, (tr) => {
+		nearStep(tl, tr, h);
+	});
+	out.push(
+		() => {
+			apartStep(tl, h - ROOM_STEP);
+		},
+		// (And the ball off the men on whoever has it then.)
+		() => {
+			const at = h - 4 * ROOM_STEP;
+			const seg = tl.ball[ballIndexAt(tl, at)];
+			const tr = seg?.kind === "hold" ? tl.tracks.get(seg.pid) : undefined;
+			if (tr) {
+				keepStep(tl, tr, at);
+			}
+			let done = fronts.get(tl);
+			if (!done) {
+				done = new Map();
+				fronts.set(tl, done);
+			}
+			keepIn(done, h, true, FRONTS_KEPT);
+		},
+	);
+	return out.map((piece) => () => {
+		inOnePicture(piece);
+	});
+};
+// The steps of it the moments from one to another read, nothing of it worked
+// out yet (cut to, say).
+export const frontsOver = (from: number, to: number): number[] => {
+	const out: number[] = [];
+	const last = stepOf(to) + FRONT_ON * ROOM_STEP;
+	for (let h = stepOf(from) - FRONT_BACK * ROOM_STEP; h <= last;) {
+		out.push(h);
+		h += ROOM_STEP;
 	}
 	return out;
 };
-
-// THE NEXT STEP'S WORKED OUT AHEAD: going on into the next step (see
-// stepMeans), each man's arms and room off the men round him want one more
-// worked out, two steps on - every man's in the same frame, most of what
-// that frame costs over the one before (twice as much, every third frame
-// of a game at 1.75x). Each of these works out one man's, kept for the frame
-// that gets there, so done between frames (see Court3D's stepSoon) that
-// frame finds it there already. (The step `t` is in, and the next.)
-export const stepOf = (t: number): number =>
-	Math.floor(t / ROOM_STEP) * ROOM_STEP;
+// The steps of it to work out over the step `t` is in, for the frames of the
+// next to find there - those not worked out yet: up to FRONT_ON past the next
+// one, and its share of those a pass on its way wants.
+// (A pass is looked out for this long before it is wanted.)
+const FRONT_PASS = 1500;
+export const frontsFor = (tl: CourtTimeline, t: number): number[] => {
+	const g = stepOf(t) + ROOM_STEP;
+	const done = fronts.get(tl);
+	const out: number[] = [];
+	const upTo = (from: number, to: number, most: number) => {
+		for (let h = from; h <= to && most > 0; h += ROOM_STEP) {
+			if (!done?.has(h)) {
+				out.push(h);
+				most -= 1;
+			}
+		}
+	};
+	const base = g + FRONT_ON * ROOM_STEP;
+	upTo(g + FRONT_CATCH * ROOM_STEP, base, Infinity);
+	let share = 0;
+	let far = base;
+	for (let i = ballIndexAt(tl, t) + 1; i < tl.ball.length; i++) {
+		const seg = tl.ball[i]!;
+		const by = tl.ball[i - 1]!;
+		// (Asked about first as it leaves his hands - or a while before, a
+		// pass: see warmBall.)
+		const at = by.kind === "fly" ? by.t0 - WARM_MS : by.t0;
+		if (at - t > FRONT_PASS) {
+			break;
+		}
+		if (seg.kind !== "hold" || by.kind === "hold") {
+			continue;
+		}
+		const to = stepOf(seg.t0) + FRONT_CATCH * ROOM_STEP;
+		if (to > base) {
+			let n = 0;
+			for (let h = base + ROOM_STEP; h <= to; h += ROOM_STEP) {
+				n += done?.has(h) ? 0 : 1;
+			}
+			share = Math.max(share, n / Math.max(1, (at - g) / ROOM_STEP));
+			far = Math.max(far, to);
+		}
+	}
+	upTo(base + ROOM_STEP, far, Math.ceil(share));
+	return out;
+};
+// WHAT THE FRAMES OF THE NEXT STEP READ of these men, from the front: whom each
+// has a hand on, then the curves through his own steps - his arms, his room
+// off the men round him, the ball kept off them.
 export const nextStepAhead = (
 	tl: CourtTimeline,
 	pids: readonly number[],
@@ -18181,27 +18278,23 @@ export const nextStepAhead = (
 ): (() => void)[] => {
 	const g = stepOf(t) + ROOM_STEP;
 	return [
-		// (Everybody's at once: whom each is up against, whom he has a hand on.)
 		() => {
 			inOnePicture(() => {
-				pressStep(tl, g + 3 * ROOM_STEP);
 				feelStep(tl, g + (2 + FEEL_SPAN) * ROOM_STEP);
 			});
 		},
-		...pids.flatMap((pid) => {
-			const tr = tl.tracks.get(pid);
-			return tr
-				? [
-						() => {
-							inOnePicture(() => {
-								tuckAt(tl, tr, g);
-								roomAt(tl, tr, g);
-								keepAt(tl, pid, g);
-							});
-						},
-					]
-				: [];
-		}),
+		() => {
+			inOnePicture(() => {
+				for (const pid of pids) {
+					const tr = tl.tracks.get(pid);
+					if (tr) {
+						tuckAt(tl, tr, g);
+						roomAt(tl, tr, g);
+						keepAt(tl, pid, g);
+					}
+				}
+			});
+		},
 	];
 };
 
@@ -20842,7 +20935,7 @@ const pressStep = (
 	let r = steps.get(h);
 	if (!r) {
 		r = pressNow(tl, h);
-		keepIn(steps, h, r, STEPS_KEPT);
+		keepIn(steps, h, r, FRONT_KEPT);
 	}
 	return r;
 };
@@ -21506,7 +21599,7 @@ const apartStep = (
 	let r = steps.get(h);
 	if (!r) {
 		r = apartNow(tl, h);
-		keepIn(steps, h, r, STEPS_KEPT);
+		keepIn(steps, h, r, FRONT_KEPT);
 	}
 	return r;
 };
@@ -21560,17 +21653,6 @@ const apartAt = (
 		curveThrough(m[4]!, m[5]!, m[6]!, m[7]!, u),
 	];
 };
-// (What a step of it wants worked out ahead, a man at a time: see handsOff.ts
-// handsOffAhead, scene.ts cutAhead. As each is at `h`, then who leans off whom
-// the step before it.)
-export const apartAhead = (tl: CourtTimeline, h: number): (() => void)[] => [
-	...standingAt(tl, h).map(({ pid }) => () => {
-		inOnePicture(() => nearStep(tl, tl.tracks.get(pid)!, h));
-	}),
-	() => {
-		inOnePicture(() => apartStep(tl, h - ROOM_STEP));
-	},
-];
 const leantOff = (st: PlayerState, [x, y]: Apart): PlayerState => {
 	const c = Math.cos(st.yaw);
 	const s = Math.sin(st.yaw);
@@ -23602,6 +23684,8 @@ export type BallState = {
 	// Loose off the rim: how it has turned, spinning as it really does off
 	// the iron, the glass and the floor (see spunBall) - in place of roll.
 	turn?: Quat;
+	// Moved this far off its own way, out of a man (see ballApart.ts).
+	off?: Pt3;
 };
 
 // Turns a second of backspin on a ball thrown or shot.
@@ -25006,7 +25090,7 @@ const flyEnds = (
 // its way (see passedBy) a few moments of its flight a frame, in the frames
 // before it is thrown - not all of it in the one frame it leaves his
 // hands. (For the picture, as it plays: see momentAt.)
-const WARM_MS = 600;
+const WARM_MS = 450;
 const WARM_STEPS = 2;
 export const warmBall = (
 	tl: CourtTimeline,

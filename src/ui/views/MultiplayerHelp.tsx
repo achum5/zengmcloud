@@ -132,7 +132,29 @@ const MultiplayerHelp = () => {
 			</Question>
 
 			<Question title="Do I get notifications on my phone?">
-				<p>Not in these leagues yet, sorry!</p>
+				<p>
+					Not from the game itself in these leagues, sorry! But if you and your
+					friends are on Discord, you can get them from there.
+				</p>
+			</Question>
+
+			<Question title="Can the game post in our Discord server?">
+				<p>
+					Yes. In your league, go to Tools &gt; Multiplayer and click "Set up
+					Discord". It's free and takes about a minute.
+				</p>
+				<p>
+					Your server gets a forum with a post for all of the league's results,
+					a post with the standings, and a post for every team and player.
+					Follow the ones you like, and Discord notifies you when there's
+					something new. Follow your own team, and you also hear when the league
+					is waiting on you.
+				</p>
+				<p>
+					The posts come from the game on your own devices, so they go out while
+					somebody in the league has it open. It only goes one way: you can't
+					make moves from Discord.
+				</p>
 			</Question>
 		</div>
 	);

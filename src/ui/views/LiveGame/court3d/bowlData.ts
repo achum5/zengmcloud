@@ -1015,6 +1015,8 @@ export const COLLEGE_BOWLS: Record<
 	{
 		v: number;
 		tier: number;
+		// Its baskets hang from the ceiling, nothing of them on the floor.
+		hung?: true;
 		// (What its materials are, where not as the others' - see ARENA_BOWLS.)
 		colors?: ArenaBowl["colors"];
 		board?: BoardStyle | BuildingBoard;
@@ -1256,6 +1258,35 @@ export const COLLEGE_BOWLS: Record<
 			wood: "#c2a06a",
 			woodLight: "#d2ab74",
 			tanEdge: "#b99a62",
+		},
+	},
+	// Levien Gymnasium's (Alex's photos, arenas/college/9-gym-levien): a low
+	// white-ceilinged gym across the floor's length, 21 rows of benches up either
+	// side, nothing but wall behind the baskets, which hang from the ceiling; two
+	// screens on one end's wall, an old scoreboard of bulbs on the other's. (Its
+	// benches and painted walls in greys: a school's own colors, SchoolArena
+	// paint.)
+	levien: {
+		v: 1,
+		tier: 9,
+		board: "gym",
+		hung: true,
+		colors: {
+			boxFront: "#4a4f59",
+			leather: "#7d828c",
+			tread: "#4d4e53",
+			slab: "#8d8f93",
+			riserL: "#54565b",
+			concreteL: "#8d8f92",
+			plaster: "#d9d5cd",
+			cream: "#c9bfa9",
+			pilaster: "#4b4f56",
+			panel: "#cfdbe6",
+			ceiling: "#dcd4c4",
+			steel: "#a9a8a4",
+			suiteWall: "#1b2438",
+			woodLight: "#d9bd92",
+			gold: "#7d828c",
 		},
 	},
 };

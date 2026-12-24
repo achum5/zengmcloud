@@ -137,7 +137,7 @@ const BENT = 0.55;
 
 // (The man's body, in the frame of the one with a hand on him: `c`, `s`, the
 // way that one faces.)
-const asHeHasIt = (T: Torso, at: Pt3, c: number, s: number): Torso => {
+export const asHeHasIt = (T: Torso, at: Pt3, c: number, s: number): Torso => {
 	const p = (q: Pt3): Pt3 => {
 		const x = q.x - at.x;
 		const y = q.y - at.y;

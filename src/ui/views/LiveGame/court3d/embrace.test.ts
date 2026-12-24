@@ -2,11 +2,15 @@ import { assert, describe, test } from "vitest";
 import { outFrom, torsoShape } from "./bodyShape.ts";
 import { holdOn } from "./embrace.ts";
 import { bodyPoint, type PlayerState, poseOf } from "./evaluate.ts";
+import type { Pt3 } from "./geometry.ts";
 import {
 	type AnimName,
 	type Body,
 	bodyOf,
 	EMBRACE,
+	HUG_APART,
+	HUG_SIDE,
+	poseAt,
 	skeleton,
 } from "./poses.ts";
 
@@ -322,6 +326,105 @@ describe("a man looked after", () => {
 				}
 			}
 			was = now;
+		}
+	});
+});
+
+describe("two men dapping each other up", () => {
+	// (As far apart as the director has them: see DAP_APART.)
+	const dapped = (
+		a: number,
+		b: number,
+		anim: "dap" | "dapPat" | "dapHug",
+		phase: number,
+	) => {
+		const arm = skeleton(bodyOf(), poseAt("dap", 0.5)).armR.end;
+		const hug = anim === "dapHug";
+		return holdOn(
+			[
+				at(a, 0, 0, 0, anim, phase),
+				at(
+					b,
+					hug ? HUG_APART : 2 * arm.f,
+					hug ? HUG_SIDE : -2 * arm.s,
+					Math.PI,
+					anim,
+					phase,
+				),
+			],
+			bodyFor,
+		) as [PlayerState, PlayerState];
+	};
+	const MEN = [
+		[1, 3],
+		[4, 3],
+		[3, 4],
+	] as const;
+	test("a dap: hand in hand between them, in nobody's face", () => {
+		for (const [a, b] of MEN) {
+			for (const anim of ["dap", "dapPat"] as const) {
+				const two = dapped(a, b, anim, 0.5);
+				const [P, Q] = two.map((st) => {
+					const { end, tip } = bones(st).armR;
+					const [p, q] = [end, tip ?? end].map((v) => bodyPoint(st, v));
+					return {
+						x: (p!.x + q!.x) / 2,
+						y: (p!.y + q!.y) / 2,
+						z: (p!.z + q!.z) / 2,
+					};
+				}) as [Pt3, Pt3];
+				assert.isBelow(Math.hypot(P.x - Q.x, P.y - Q.y, P.z - Q.z), 0.3);
+				for (const st of two) {
+					const h = bodyPoint(st, bones(st).head);
+					const { headR } = bodyFor(st.pid);
+					assert.isBelow(P.z, h.z - 1.5 * headR);
+				}
+			}
+		}
+	});
+	test("pulled into a hug: his arm round the other's back, not through him", () => {
+		for (const [a, b] of MEN) {
+			for (const phase of [0.35, 0.5, 0.7]) {
+				const [p, q] = dapped(a, b, "dapHug", phase);
+				for (const [me, him] of [
+					[p, q],
+					[q, p],
+				] as const) {
+					const off = handsOn(me, him)[1]!;
+					assert.isAbove(off, 0.8, `${phase}`);
+					assert.isBelow(off, 1.9, `${phase}`);
+				}
+			}
+		}
+	});
+	test("dapped up and let go of smoothly", () => {
+		for (const [a, b] of MEN) {
+			for (const [anim, ms] of [
+				["dap", 800],
+				["dapPat", 800],
+				["dapHug", 1700],
+			] as const) {
+				let was: ReturnType<typeof bones>[] | undefined;
+				for (let t = 0; t <= ms; t += 1000 / 60) {
+					const now = dapped(a, b, anim, t / ms).map(bones);
+					for (const [i, k] of now.entries()) {
+						for (const arm of ["armR", "armL"] as const) {
+							for (const at of ["mid", "end"] as const) {
+								const w = was?.[i]?.[arm][at];
+								const e = k[arm][at];
+								if (w) {
+									assert.isBelow(
+										Math.hypot(e.f - w.f, e.s - w.s, e.u - w.u),
+										0.4,
+										`${anim} ${a} ${b} ${i} ${arm} ${at} at ${t}`,
+									);
+								}
+							}
+						}
+					}
+					was = now;
+				}
+			}
 		}
 	});
 });

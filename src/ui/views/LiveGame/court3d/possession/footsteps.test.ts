@@ -94,6 +94,62 @@ describe("3D possession sim: where his feet come down", () => {
 		}
 	});
 
+	// (How far apart across his way his feet land one after the other, his own
+	// side out, and how long each takes.)
+	const landed = (
+		pace: number,
+		off = 0,
+		more: Partial<StepIn> = {},
+	): { out: number[]; long: number[]; took: number[] } => {
+		const at = pathOf({ x: 5, y: 25 }, 6000, () => [pace, 0]);
+		const steps = footsteps({ ...inOf(at, 6000, () => off), ...more }).filter(
+			(s) => s.t0 > 1000 && s.t0 < 5000,
+		);
+		const of = (what: (a: FootStep, b: FootStep) => number) =>
+			steps.slice(1).map((b, i) => what(steps[i]!, b));
+		return {
+			out: of((a, b) => (b.y - a.y) * (b.foot === 0 ? 1 : -1)),
+			long: of((a, b) => b.x - a.x),
+			took: of((a, b) => b.t0 - a.t0),
+		};
+	};
+	const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+
+	test("the faster he runs, the nearer one line his feet land", () => {
+		const jog = mean(landed(8).out);
+		const run = mean(landed(14).out);
+		assert.isAbove(jog, 0.25);
+		assert.isBelow(jog, 0.6);
+		assert.isAbove(run, 0.05);
+		assert.isBelow(run, 0.3);
+	});
+
+	test("no two steps alike: some a little longer, some over the line", () => {
+		const odd = {
+			uneven: (t: number) => 1 + 0.15 * Math.sin(t / 97),
+			strays: (t: number) => 1.6 * Math.sin(Math.round(t / 100) ** 2),
+		};
+		const plain = landed(14);
+		const own = landed(14, 0, odd);
+		const range = (l: number[]) => Math.max(...l) - Math.min(...l);
+		assert.isBelow(range(plain.took), 12);
+		assert.isAbove(range(own.took), 20);
+		assert.isBelow(range(own.took), 90);
+		// (Over the line now and then, by inches.)
+		assert.isBelow(Math.min(...own.out), 0);
+		assert.isAbove(Math.min(...own.out), -0.6);
+		// (And on the middle as near it as ever.)
+		assert.closeTo(mean(own.out), mean(plain.out), 0.2);
+	});
+
+	test("no limp: walked with his body turned off his way, one step as long as the next", () => {
+		for (const off of [-0.65, 0.65]) {
+			const { long } = landed(4, off);
+			const half = (r: number) => mean(long.filter((_, i) => i % 2 === r));
+			assert.isBelow(Math.abs(half(0) - half(1)), 0.6, `turned ${off}`);
+		}
+	});
+
 	test("already running as it starts: in stride from the first moment", () => {
 		const at = pathOf({ x: 0, y: 25 }, 3000, () => [15, 0]);
 		const steps = run(at, 3000, () => 0);
@@ -447,7 +503,7 @@ describe("3D possession sim: where his feet come down", () => {
 		}
 	});
 
-	test("walking round a sharp turn: no foot comes down turned in across the other, nor across it under his hips", () => {
+	test("walking round a sharp turn: no foot comes down turned in across the other, and only one well ahead of it comes down past it - by inches", () => {
 		// Walking 4.5 ft/s, his going swung from one side of the way he faces
 		// to the other (or he facing round with it, half as far) over a
 		// moment - either way round, at the start of a stride or partway in.
@@ -495,7 +551,15 @@ describe("3D possession sim: where his feet come down", () => {
 							const out =
 								((s.x - o.x) * right.x + (s.y - o.y) * right.y) *
 								(s.foot === 0 ? 1 : -1);
-							assert.isAtLeast(out, 0.29, `${what} at ${s.t0}`);
+							// (Walked on over it, as men do a step in thirty: ahead of it,
+							// never beside it.)
+							const on =
+								(s.x - o.x) * Math.cos(mid) + (s.y - o.y) * Math.sin(mid);
+							assert.isAtLeast(
+								out,
+								on > 1 ? -0.4 : 0.05,
+								`${what} at ${s.t0}, ${on} ahead`,
+							);
 						}
 					}
 				}

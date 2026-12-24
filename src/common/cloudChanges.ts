@@ -18,7 +18,62 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2119,
 		date: "2026-12-24",
-		text: "In 3D games teammates crowd the player with the ball about half as often as before, close to what NBA teams do. They come up the floor and set up the way real NBA fives do, are in their places when a throw-in, rebound or steal gets going, and the player with the ball waits for the screen that's coming to him.",
+		text: "In 3D games teammates crowd the player with the ball about half as often as before, much nearer to what NBA teams do. They come up the floor and set up the way real NBA fives do, are in their places when a throw-in, rebound or steal gets going, and the player with the ball waits for the screen that's coming to him.",
+	},
+	{
+		n: 2118,
+		date: "2026-12-24",
+		text: "After a 3D game, players slapping hands and hugging really have hold of each other: their hands meet between them, however tall each one is, and an arm goes round the other man's back. Before, a hand went into a shorter man's face and an arm went right through his chest.",
+	},
+	{
+		n: 2117,
+		date: "2026-12-24",
+		text: "Phones have a new test switch in Global Settings, under Games: Steadier 3D (Test). With it on, every frame of a 3D game is worked out a fifth of a second before it's shown, so a slow moment is over before you'd see it and the picture holds 60 frames a second better. It starts with the next game you open, and it's off unless you turn it on.",
+	},
+	{
+		n: 2116,
+		date: "2026-12-24",
+		text: "In 3D games a loose ball, a pass or a rebound no longer goes through anybody's legs or body: it goes by them. A player's own two legs no longer pass through each other as they cross. And after the final horn the ball goes to the nearest referee, not to one still on his way over.",
+	},
+	{
+		n: 2115,
+		date: "2026-12-24",
+		text: "3D players step like real NBA players. Running, their feet land close to one line under them and sometimes cross it, and their knees come through under them instead of swinging out to the side. No two steps take quite the same time, and a player whose body is turned off the way he's going limps along less.",
+	},
+	{
+		n: 2114,
+		date: "2026-12-24",
+		text: "College games in 3D have another new building: Columbia's Levien Gymnasium, a white hall under a low ceiling, bleachers on both sides, two wide screens on one end wall, an old style scoreboard on the other, and baskets that hang from the ceiling. With the Team Info file (press Apply Team Info again), Columbia plays in it with its own lion, words and pictures of the city on the walls. About half of the other schools whose arenas hold fewer than about 4,000 play in a plain version of it.",
+	},
+	{
+		n: 2113,
+		date: "2026-12-24",
+		text: "In 3D games nobody goes through the people and things around the floor: referees keep clear of the photographers, the players and each other, players go around the scorer's table and the basket stands, and nobody runs off into the seats after a rebound anymore. After a timeout, a referee is there to hand the ball in.",
+	},
+	{
+		n: 2112,
+		date: "2026-12-24",
+		text: "3D games on phones freeze less when the camera cuts, when a pass is about to be caught, and as play slows back down after a dead stretch: the players, the officials and the ball are worked out a little at a time beforehand.",
+	},
+	{
+		n: 2111,
+		date: "2026-12-24",
+		text: "On phones, the line under whatever you tap is back, and it's now under every link: player and team names with a face or logo beside them, game cards, scores and headlines too.",
+	},
+	{
+		n: 2110,
+		date: "2026-12-24",
+		text: "Multiplayer leagues can post their news in your own Discord server. Make a forum channel there, copy its webhook, and paste it on the league's Multiplayer page. The game posts scores, trades, signings, injuries and draft picks, keeps the standings and the playoff bracket up to date, and makes a post for every team and player with news. Follow the ones you like, and Discord notifies you. Also, when two GMs play each other, both get the score notification now.",
+	},
+	{
+		n: 2109,
+		date: "2026-12-24",
+		text: "3D games on phones hitch less when Key Plays or a live game cuts to the next play. More of that play is worked out before the cut.",
+	},
+	{
+		n: 2108,
+		date: "2026-12-24",
+		text: "3D games on phones skip fewer frames: the game no longer stops the picture every few seconds to check how fast the phone's graphics chip is.",
 	},
 	{
 		n: 2107,

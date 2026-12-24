@@ -257,11 +257,16 @@ export const sizeCarried = (it: unknown): number =>
 
 // A WORKER'S OWN WORD on what it holds (see serveStaging, serveHeads):
 // each kind it counts, and the staged parts it has sized and sent.
-export type WorkerHeld = Partial<Record<HeldKind, number>>;
+// (And its card's pictures and points: a court's.)
+export type WorkerHeld = Partial<Record<HeldKind | "card", number>>;
 export const workerReport = (): WorkerHeld => {
 	const out: WorkerHeld = {};
 	for (const [k, v] of Object.entries(heldNow())) {
 		out[k as HeldKind] = v.bytes;
+	}
+	const card = cardHeld();
+	if (card) {
+		out.card = card.pics + card.points;
 	}
 	return out;
 };
@@ -298,9 +303,30 @@ export const workerDown = (w: object) => {
 		sayWorkers();
 	}
 };
+// THE OTHER SIDE OF THE WALL. A court on a thread of its own shares a tab
+// with its page: the builders are the page's, what they and the page hold is
+// room the court has not - and what goes by either (see detail.ts, faces.ts:
+// the step a phone is drawn at, whether a head is made now) has to go by all
+// of it, there as it does on the page. So the page says what is up and held
+// there, and the court what it holds here (see far/besides.ts).
+export type Elsewhere = {
+	builders: number;
+	// (A game about to be built there: see buildWaits.)
+	waits: boolean;
+	// What is held there of what pageRoom counts, bytes.
+	bytes: number;
+};
+let elsewhere: Elsewhere | undefined;
+export const tellElsewhere = (e: Elsewhere | undefined) => {
+	const was = buildingNow();
+	elsewhere = e;
+	if (buildingNow() !== was) {
+		sayWorkers();
+	}
+};
 // (How many are up now for this.)
 export const workersUpAs = (role: WorkerRole): number => {
-	let n = 0;
+	let n = role === "builder" ? (elsewhere?.builders ?? 0) : 0;
 	for (const up of workersUp.values()) {
 		n += up.role === role ? 1 : 0;
 	}
@@ -315,8 +341,11 @@ const buildsWaiting = new Set<object>();
 export const buildWaits = (): (() => void) => {
 	const k = {};
 	buildsWaiting.add(k);
+	sayWorkers();
 	return () => {
-		buildsWaiting.delete(k);
+		if (buildsWaiting.delete(k)) {
+			sayWorkers();
+		}
 	};
 };
 // (For a test: none waiting - whatever other tests left waiting.)
@@ -325,7 +354,7 @@ export const buildsWaitingClear = () => {
 };
 // (A game being built here now, or about to be.)
 export const buildingNow = (): boolean =>
-	workersUpAs("builder") > 0 || buildsWaiting.size > 0;
+	workersUpAs("builder") > 0 || buildsWaiting.size > 0 || !!elsewhere?.waits;
 
 // THE CARD'S OWN COUNT (see gpu/glCount.ts), when the meter keeps one:
 // its pictures and points, bytes.
@@ -361,21 +390,25 @@ export const pageRoom = (): number => {
 	if (!coarseHere()) {
 		return Infinity;
 	}
+	let budget = 0;
+	for (const v of Object.values(PHONE_PAGE_MB)) {
+		budget += v;
+	}
+	return budget * 2 ** 20 - countedHere() - (elsewhere?.bytes ?? 0);
+};
+// (What is counted here of that budget, bytes.)
+export const countedHere = (): number => {
 	const h = heldNow();
 	const of = (k: HeldKind) => h[k]?.bytes ?? 0;
 	const card = cardHeld();
-	const counted =
+	return (
 		(card ? card.pics + card.points : 0) +
 		of("buffers") +
 		of("canvases") +
 		of("pictures") +
 		of("heads") +
-		of("staged");
-	let budget = 0;
-	for (const v of Object.values(PHONE_PAGE_MB)) {
-		budget += v;
-	}
-	return budget * 2 ** 20 - counted;
+		of("staged")
+	);
 };
 
 const MB = 2 ** 20;

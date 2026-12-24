@@ -13,6 +13,11 @@ import {
 	onBlack,
 } from "./boardArt.ts";
 import { paintStrip } from "./boardScreens.ts";
+import {
+	digitBoardClockBox,
+	paintDigitBoard,
+	paintDigitBoardClock,
+} from "./digitBoard.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import { rgbOf, shade } from "./figure.ts";
@@ -1559,6 +1564,35 @@ export const boardPicture = (
 						}
 					: {}),
 			};
+		case "digits": {
+			// (A small gym's scoreboard, its digits bulbs: Levien's.)
+			const at = j.teams.host ?? j.teams.home;
+			const says = {
+				name: [at?.region, j.teams.host ? "" : at?.name]
+					.filter(Boolean)
+					.join(" ")
+					.toUpperCase(),
+				teams: ([j.teams.home, j.teams.away] as const).map((x, i) =>
+					(x?.region ?? (i === 0 ? "HOME" : "GUEST")).toUpperCase(),
+				) as [string, string],
+				main: home.main,
+				trim: home.trim,
+				face: home.face,
+			};
+			return {
+				key: `digits|${liveKey(live)}`,
+				paint: (ctx, w, h) => paintDigitBoard(ctx, w, h, says, live),
+				...(live
+					? {
+							clock: {
+								still: `digits|${live.score?.join("-") ?? ""}|${live.period}`,
+								box: digitBoardClockBox,
+								paint: (ctx, w, h) => paintDigitBoardClock(ctx, w, h, live),
+							},
+						}
+					: {}),
+			};
+		}
 		case "cornerBar":
 			return {
 				key: "cornerBar",
