@@ -1,0 +1,6 @@
+# The setup for online leagues in one line short enough to type, for phones:
+# Google's terminal won't be pasted into there (LeagueHomeSetup.tsx).
+#
+#     curl https://bbgmcloud.vercel.app/m|bash
+site=https://bbgmcloud.vercel.app
+python3 <(curl -fsSL $site/multiplayer_setup.py) $site

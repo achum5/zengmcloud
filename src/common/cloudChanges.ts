@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2097,
+		date: "2026-12-24",
+		text: "Multiplayer explains itself now. The Multiplayer page walks you through it in three steps: set up online storage, create a league, and invite your friends. It says why each step is there and tells you when it worked. Setting it up from a phone works, too: you type one short line instead of pasting a long one. If you already set it up on another device, you can connect this one with a link. The join page and each league's Multiplayer page tell you what to do next, and there's a new page about how it all works.",
+	},
+	{
 		n: 2096,
 		date: "2026-12-24",
 		text: "Online leagues: the All-Star teams, the dunk contest and the three-point contest are now picked once, by whoever is in charge of simming, so everybody in the league sees the same ones.",
