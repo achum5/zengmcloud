@@ -103,11 +103,13 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // floor, two big screens on one end's wall and an old scoreboard of bulbs on the
 // other's (its build_gym); Kirby Sports Center's a small box of four leaning in
 // at their feet, the score along the foot of each, a mark on its black corners
-// and under it, two old ones on an end's wall (its build_cant); Allen Fieldhouse's
-// four over a painted case of digits, the team's name in letters standing on top,
-// four more in under it, a wide one on the walls across two of the upper corners
-// (its build_marquee). The four-sided one again, at a college's sizes: a big building's, Rupp Arena's, Cameron
-// Indoor's (its CUBES).
+// and under it, two old ones on an end's wall (its build_cant); Allen
+// Fieldhouse's four over a painted case of digits, the team's name in letters
+// standing on top, four more in under it, a wide one on the walls across two of the upper corners (its build_marquee);
+// Assembly Hall's two long ones and two short held apart on bare trusses, a
+// panel per team beside each picture, the name standing on it (its
+// build_trestle). The four-sided one again, at a college's sizes: a big
+// building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -150,6 +152,7 @@ export const BUILDING_BOARDS = [
 	"gym",
 	"cant",
 	"marquee",
+	"trestle",
 	"campus",
 	"campusLarge",
 	"campusSmall",
@@ -373,6 +376,7 @@ const FILES: Record<BoardFile, number> = {
 	campusLarge: 1,
 	campusSmall: 1,
 	marquee: 2,
+	trestle: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

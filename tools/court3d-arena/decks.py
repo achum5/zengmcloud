@@ -83,7 +83,7 @@
 #     starts, the way on in under it); wall (its front's and ends'
 #     material, foot: their bottom, lip: how far over the first row; jut:
 #     (material, lip) where a row further back runs on past the ones in front
-#     of it; ends [(from D, material, how far over the row)]); on: the floor
+#     of it; ends [(from D, material or None, how far over the row)]); on: the floor
 #     its rows and aisles go on up to, a deck's right behind it;
 #     ways [ways in]; pens [wheelchair rows].
 #   ways: a way in cut into a deck: at (st), w, rows (from, to), side: which
@@ -782,11 +782,12 @@ def build(k, spec):
             def slant(r):
                 # Row r's two ends, each (u at its front, u at its back) -
                 # square where the edge steps in or out by more than a row's
-                # worth there.
+                # worth there ("slant": more rows' worth, for a stand cut off
+                # along a wall that is nearly in line with its rows).
                 out = []
                 for i in (0, 1):
                     u0, u1 = ends(D[r] + 1e-3)[i], ends(D[r + 1] - 1e-3)[i]
-                    if edge is None or abs(u1 - u0) > feet_to_u(u0, d_(D[r]), 2.2 * rd):
+                    if edge is None or abs(u1 - u0) > feet_to_u(u0, d_(D[r]), dk.get("slant", 2.2) * rd):
                         u0 = u1 = ends((D[r] + D[r + 1]) / 2)[i]
                     out.append((u0, u1))
                 return out
@@ -903,7 +904,8 @@ def build(k, spec):
                 # Its two ends: a wall down each, over the row by `lip2`.
                 if edge and dk.get("ends"):
                     ew, eh = [(m, h) for De, m, h in dk["ends"] if De <= Dm][-1]
-                    for u0, u1 in slant(r):
+                    # (No material: a wall of the building's own is there.)
+                    for u0, u1 in slant(r) if ew else ():
                         # (None where this row stops short of it.)
                         side = [i for run in rr for i, e in ((1, run[0]), (-1, run[-1])) for j in (-1, 0, 1) if abs(e + j * L - (u0 + u1) / 2) < max(0.1, abs(u1 - u0))]
                         if not side:
