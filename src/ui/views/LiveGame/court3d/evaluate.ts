@@ -250,6 +250,7 @@ import {
 	SLIDE_OFF,
 	SLIDE_UNDER,
 } from "./possession/footsteps.ts";
+import { stepsApart } from "./possession/stepsApart.ts";
 import {
 	LEG_KEPT,
 	legInto,
@@ -538,9 +539,9 @@ export type PlayerState = {
 	// not snap to it. And just after he let it go - a shot, a pass - how
 	// much they are still where it was: they come off it, not snap away.
 	grip?: number;
-	// (Picked up - off his dribble, off the floor - his arms as they were on
-	// it then: where his hands close on it from - see gripped.)
-	gripArms?: GripArms;
+	// (Picked up - off his dribble, off the floor - when: his hands close on it
+	// from where his arms were then - see gripped.)
+	gripFrom?: GripFrom;
 	// How far through a bounce of his dribble (0 the ball in his hand at the
 	// top), when he is dribbling: his hand rides it - this one.
 	dribble?: number;
@@ -610,6 +611,12 @@ export type PlayerState = {
 	handsOff?: {
 		R?: [number, number, number, number, number, number];
 		L?: [number, number, number, number, number, number];
+	};
+	// (And a leg of his that would be in another man's: how far its knee and its
+	// ankle go, two each, in his own frame - see handsOff.ts legsOffBodies.)
+	legsOff?: {
+		R?: [number, number, number, number];
+		L?: [number, number, number, number];
 	};
 	// (His arms eased out of the men, and of himself, through the steps either
 	// side: he is on a timeline - see handsOff.ts.)
@@ -7157,7 +7164,7 @@ type Doing = {
 	reach?: number;
 	holding: boolean;
 	grip?: number;
-	gripArms?: GripArms;
+	gripFrom?: GripFrom;
 	dribble?: number;
 	dribbleHand?: Hand;
 	dribbleFrom?: Hand;
@@ -8809,18 +8816,30 @@ type GripArms = Pick<
 // then is how the moves before it had him, which ease from the ones before
 // them - and a pick-up there would ask after the one before it, and so on
 // back.)
+// (And only for a man whose hands are drawn closing on it: how he was then is
+// him and every man near him over the steps either side of that moment, all
+// of it in one frame - and what works out where men are over the steps to come
+// asks after a man at every one of them, his hands never looked at. A tenth of
+// a second and more of the page at a cut, or as a pass was about to be thrown:
+// Alex's iPhone, 12-24. So a moment of him says when, and his arms are found
+// as his hands are.)
+type GripFrom = { pid: number; t: number };
+const gripsOf = new WeakMap<GripFrom, { tl: CourtTimeline; cut: boolean }>();
+const gripFromAt = (tl: CourtTimeline, pid: number, t: number): GripFrom => {
+	const from = { pid, t };
+	gripsOf.set(from, { tl, cut: cutTo });
+	return from;
+};
 const gripArmsKept = new WeakMap<CourtTimeline, Map<string, GripArms>>();
 let gripArmsIn = false;
-const gripArmsAt = (
-	tl: CourtTimeline,
-	pid: number,
-	t: number,
-): GripArms | undefined => {
+const gripArmsOf = (from: GripFrom): GripArms | undefined => {
+	const { tl, cut } = gripsOf.get(from)!;
 	let kept = gripArmsKept.get(tl);
 	if (!kept) {
 		kept = new Map();
 		gripArmsKept.set(tl, kept);
 	}
+	const { pid, t } = from;
 	const key = `${pid}:${t}`;
 	const had = kept.get(key);
 	if (had || gripArmsIn) {
@@ -8828,7 +8847,8 @@ const gripArmsAt = (
 	}
 	gripArmsIn = true;
 	try {
-		const q = poseOf(evalPlayer(tl, pid, t));
+		const then = () => inOnePicture(() => evalPlayer(tl, pid, t));
+		const q = poseOf(cut ? fromCut(then) : then());
 		const arms: GripArms = {
 			shN: q.shN,
 			elN: q.elN,
@@ -9208,12 +9228,12 @@ const doingNow = (
 	const easy = live ? calmAt(tl, tr, t, here) * (1 - ready) : bouncing ? 1 : 0;
 	// Since it came into his hands - or went out of them.
 	let grip: number | undefined;
-	let gripArms: GripArms | undefined;
+	let gripFrom: GripFrom | undefined;
 	if (has?.style === "hold") {
 		const g = closedOn(tl, pid, bi, t);
 		grip = g < 1 ? g : undefined;
 		if (grip !== undefined) {
-			gripArms = gripArmsAt(tl, pid, heldSince(tl, pid, bi).since - BEFORE);
+			gripFrom = gripFromAt(tl, pid, heldSince(tl, pid, bi).since - BEFORE);
 		}
 	} else if (
 		seg?.kind === "fly" &&
@@ -9291,8 +9311,8 @@ const doingNow = (
 	if (grip !== undefined) {
 		d.grip = grip;
 	}
-	if (gripArms) {
-		d.gripArms = gripArms;
+	if (gripFrom) {
+		d.gripFrom = gripFrom;
 	}
 	d.dribble = beat?.ph;
 	d.dribbleHand = beat?.hand;
@@ -22149,16 +22169,14 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const q1: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	const q2 = st.taking ? { ...q1, taken: st.taking.w } : q1;
 	const q = gone ? { ...q2, carried: carriedBy(q2, st, gone.by) } : q2;
-	// (How far below him the floor is - see poses.ts footLies.)
-	const up = st.z === 0 ? {} : { up: st.z };
 	if (!st.feet) {
-		return headKept(st.z === 0 ? q : { ...q, ...up }, st.room, st.roomSide);
+		return headKept(st.z === 0 ? q : { ...q, up: st.z }, st.room, st.roomSide);
 	}
 	// (His planned feet, in his own frame - see reachFeet.)
 	const feetAt = st.feet.map((p): FootAt => {
 		// (Off the floor itself, wherever he is up off it.)
 		const v = toBody(st, { x: p.x, y: p.y, z: 0 });
-		return {
+		const at: FootAt = {
 			f: v.f,
 			s: v.s,
 			lift: p.lift + v.u,
@@ -22166,22 +22184,34 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			roll: p.roll,
 			w: p.w,
 			down: p.down,
-			...(p.air ? { air: true } : {}),
-			...(p.swing === undefined ? {} : { swing: p.swing }),
-			...(p.on === undefined ? {} : { on: p.on }),
-			...(p.walks ? { walks: p.walks } : {}),
-			...((p.down || p.air) && p.stance !== undefined
-				? {
-						leave: smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM)),
-						deep: p.deep,
-					}
-				: {}),
-			...(p.land ? { land: bodySpot(st, p.land) } : {}),
-			...(p.lifted ? { lifted: bodySpot(st, p.lifted) } : {}),
-			...(p.landed && p.keep
-				? { landed: bodySpot(st, p.landed), keep: p.keep }
-				: {}),
 		};
+		if (p.air) {
+			at.air = true;
+		}
+		if (p.swing !== undefined) {
+			at.swing = p.swing;
+		}
+		if (p.on !== undefined) {
+			at.on = p.on;
+		}
+		if (p.walks) {
+			at.walks = p.walks;
+		}
+		if ((p.down || p.air) && p.stance !== undefined) {
+			at.leave = smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM));
+			at.deep = p.deep;
+		}
+		if (p.land) {
+			at.land = bodySpot(st, p.land);
+		}
+		if (p.lifted) {
+			at.lifted = bodySpot(st, p.lifted);
+		}
+		if (p.landed && p.keep) {
+			at.landed = bodySpot(st, p.landed);
+			at.keep = p.keep;
+		}
+		return at;
 	}) as [FootAt, FootAt];
 	const h0 = hipsOver(
 		q,
@@ -22192,16 +22222,15 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		st.goes && st.goes.w > 0
 			? { ...h0, legs: h0.legs + (st.goes.q.legs - h0.legs) * st.goes.w }
 			: h0;
-	return headKept(
-		{
-			...h,
-			...up,
-			feetAt,
-			...(st.ride ? { hips: st.ride } : {}),
-		},
-		st.room,
-		st.roomSide,
-	);
+	const out: Posed = { ...h, feetAt };
+	// (How far below him the floor is - see poses.ts footLies.)
+	if (st.z !== 0) {
+		out.up = st.z;
+	}
+	if (st.ride) {
+		out.hips = st.ride;
+	}
+	return headKept(out, st.room, st.roomSide);
 };
 
 // HIS HIPS OVER HIS FEET. Stepping on his own feet, his hips and legs turn
@@ -23069,11 +23098,8 @@ export const gripped = (
 	if (g === undefined || g >= 1) {
 		return held;
 	}
-	const free = onRim(
-		skeleton(body, st.gripArms ? { ...q, ...st.gripArms } : q),
-		st,
-		body,
-	);
+	const from = st.gripFrom && gripArmsOf(st.gripFrom);
+	const free = onRim(skeleton(body, from ? { ...q, ...from } : q), st, body);
 	// (Off his dribble, kept off the men on him as it was on it.)
 	return {
 		...held,
@@ -24592,14 +24618,48 @@ function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
 		footPlans.delete(tr);
 		const plan = footPlanOf(tl, tr);
 		if (plan) {
-			const a: number[] = [];
 			for (let k = 0; k < plan.spans.length; k++) {
 				const span = plan.spans[k]!;
 				for (let t = span.t0 + PLAN_ON; t < span.t1; t += PLAN_ON) {
 					inOneFrame(() => stepsIn(tl, tr, plan, k, t));
 					yield;
 				}
-				const [R, L] = inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
+				inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
+				yield;
+			}
+		}
+		// (Done with him: kept till every man was, they were half of what a
+		// builder's heap grew by here - at the top of what it holds.)
+		// (But for his steps: the others find room beside them.)
+		forgetSteps(tr);
+		if (plan) {
+			plan.plans = plan.plans.map((p) => p && leanOf(p.feet));
+			footPlans.set(tr, plan);
+		}
+		stagingBeat();
+	}
+	// (All of them planned: none of them on another's foot - see stepsApart.ts.)
+	yield* stepsApart(
+		men.flatMap((tr) => {
+			const plan = footPlans.get(tr);
+			return plan
+				? plan.spans.map(({ t1 }, k) => ({
+						who: tr.pid,
+						his: {
+							height: stepInchesOf(tl.gaits!.get(tr.pid)!.inches) / 12,
+							steps: plan.plans[k]!.feet.flat(),
+							till: t1,
+						},
+					}))
+				: [];
+		}),
+	);
+	for (const tr of men) {
+		const plan = footPlans.get(tr);
+		if (plan) {
+			const a: number[] = [];
+			for (const [k, span] of plan.spans.entries()) {
+				const [R, L] = plan.plans[k]!.feet;
 				a.push(span.t0, span.t1, R.length, L.length, 0);
 				const rounds = a.length - 1;
 				const both = [...R, ...L];
@@ -24612,22 +24672,11 @@ function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
 						a[rounds]! += 1;
 					}
 				});
-				yield;
 			}
 			steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
+			footPlans.delete(tr);
 		}
-		// (Done with him: kept till every man was, they were half of what a
-		// builder's heap grew by here - at the top of what it holds.)
-		// (But for his steps: the others find room beside them.)
-		forgetSteps(tr);
-		if (plan) {
-			plan.plans = plan.plans.map((p) => p && leanOf(p.feet));
-			footPlans.set(tr, plan);
-		}
-		stagingBeat();
-	}
-	for (const tr of men) {
-		footPlans.delete(tr);
+		yield;
 	}
 	tl.keptSteps = [steps];
 	facesMemo.delete(tl);
