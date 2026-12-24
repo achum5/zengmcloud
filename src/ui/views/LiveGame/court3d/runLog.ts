@@ -1,6 +1,6 @@
-// THE 3D GAME'S LOG ("Copy log", under the frame rate meter - see
-// gpu/setting.ts): what each run of the 3D game did on this device, as text
-// to paste - how long it took to come up (each part of the game staged, the
+// THE 3D GAME'S LOG ("Send log", under the frame rate meter - see
+// gpu/setting.ts): what each run of the 3D game did on this device, as text -
+// how long it took to come up (each part of the game staged, the
 // pregame show, the first frame of the game), the frame rate every few
 // seconds, the slow frames and what took them, the card's test (see
 // gpu/bench.ts). The last few runs, kept in this browser.
@@ -165,6 +165,9 @@ const save = () => {
 	saving = setTimeout(keep, at - t);
 };
 
+const buildHere = () =>
+	(globalThis as { window?: { bbgmVersion?: string } }).window?.bbgmVersion ??
+	"?";
 const secs = (ms: number) =>
 	`${ms < 0 ? "-" : "+"}${(Math.abs(ms) / 1000).toFixed(1)}s`;
 
@@ -174,7 +177,8 @@ export const logRun = (head: string) => {
 	const t0 = performance.now();
 	const run: Run = {
 		at: Date.now(),
-		head,
+		// (Its own build: a run kept from before an update is among them.)
+		head: `${head} · build ${buildHere()}`,
 		lines: pending
 			.filter((p) => p.t > t0 - BEFORE_MS)
 			.map((p) => `${secs(p.t - t0)} ${p.text}`),
@@ -239,136 +243,43 @@ export const logLineNow = (text: string) => {
 // When the run now began (performance.now()), if one has.
 export const runAt = (): number | undefined => now?.t0;
 
-// ALL OF IT, to paste, in parts no longer than PART_CHARS each (a phone
-// won't send much more in one message) - or in `count` parts as near the
-// same length as whole lines let them be: the device atop each, then each
-// run kept, the latest first - so the first part has the game just shown.
-export const PART_CHARS = 24_000;
-export const logParts = (count?: number): string[] => {
+// ALL OF IT, to send (see ui/util/sendLog.ts): the device, then each run kept,
+// the latest first. (No longer than there is room for in one document of
+// Firestore's, a megabyte: the oldest runs left out.)
+const MOST_CHARS = 700_000;
+export const hasLog = () => pending.length > 0 || loaded().length > 0;
+export const logText = (): string => {
 	const nav = navigator as Navigator & { deviceMemory?: number };
 	const scr = typeof screen === "undefined" ? undefined : screen;
-	const head = [
-		`3D log · ${new Date().toISOString()}`,
-		`build ${(window as { bbgmVersion?: string }).bbgmVersion ?? "?"}`,
-		nav.userAgent,
-		`screen ${scr ? `${scr.width}x${scr.height}` : "?"} @${window.devicePixelRatio}x · window ${window.innerWidth}x${window.innerHeight}`,
-		`cores ${nav.hardwareConcurrency ?? "?"}${nav.deviceMemory ? ` · ${nav.deviceMemory} GB` : ""}`,
+	const blocks = [
+		[
+			`3D log · ${new Date().toISOString()}`,
+			`build ${buildHere()}`,
+			nav.userAgent,
+			`screen ${scr ? `${scr.width}x${scr.height}` : "?"} @${window.devicePixelRatio}x · window ${window.innerWidth}x${window.innerHeight}`,
+			`cores ${nav.hardwareConcurrency ?? "?"}${nav.deviceMemory ? ` · ${nav.deviceMemory} GB` : ""}`,
+		].join("\n"),
 	];
-	const blocks: string[][] = [];
 	if (pending.length > 0) {
 		const t = performance.now();
-		blocks.push([
-			"== (no run yet)",
-			...pending.map((p) => `${secs(p.t - t)} ${p.text}`),
-		]);
+		blocks.push(
+			[
+				"== (no run yet)",
+				...pending.map((p) => `${secs(p.t - t)} ${p.text}`),
+			].join("\n"),
+		);
 	}
-	for (const r of [...loaded()].reverse()) {
-		blocks.push([`== ${new Date(r.at).toISOString()} ${r.head}`, ...r.lines]);
-	}
-	return count === undefined
-		? splitParts(head, blocks, PART_CHARS)
-		: splitEven(head, blocks, count);
-};
-const withHead = (head: string[], parts: string[][]) =>
-	parts.map((lines, i) =>
-		[
-			...head,
-			...(parts.length > 1 ? [`part ${i + 1} of ${parts.length}`] : []),
-			"",
-			...lines,
-		]
-			.join("\n")
-			.trimEnd(),
-	);
-// In `count` parts (1 at least), each about as long, cut at a line.
-export const splitEven = (
-	head: string[],
-	blocks: string[][],
-	count: number,
-): string[] => {
-	const n = Math.max(1, Math.floor(count));
-	const lines = blocks.flatMap((b) => [...b, ""]);
-	const total = lines.reduce((sum, l) => sum + l.length + 1, 0);
-	const parts: string[][] = Array.from({ length: n }, () => []);
 	let size = 0;
-	let k = 0;
-	for (const line of lines) {
-		// (On to the next part once this one has its share - a line left
-		// for each part still to come, if the lines run short.)
-		if (k < n - 1 && parts[k]!.length > 0 && size >= (total * (k + 1)) / n) {
-			k += 1;
+	for (const r of loaded().toReversed()) {
+		const block = [
+			`== ${new Date(r.at).toISOString()} ${r.head}`,
+			...r.lines,
+		].join("\n");
+		size += block.length;
+		if (size > MOST_CHARS) {
+			break;
 		}
-		parts[k]!.push(line);
-		size += line.length + 1;
+		blocks.push(block);
 	}
-	return withHead(head, parts);
-};
-// The head atop each part, the blocks after it in order, a blank line
-// between; a block too long for a part of its own cut at a line.
-export const splitParts = (
-	head: string[],
-	blocks: string[][],
-	most: number,
-): string[] => {
-	const parts: string[][] = [];
-	let part: string[] = [];
-	let size = 0;
-	const room = Math.max(1000, most - head.join("\n").length - 40);
-	const flush = () => {
-		if (part.length > 0) {
-			parts.push(part);
-		}
-		part = [];
-		size = 0;
-	};
-	for (const block of blocks) {
-		const len = block.join("\n").length + 2;
-		if (size > 0 && size + len > room) {
-			flush();
-		}
-		for (const line of block) {
-			if (size > 0 && size + line.length + 1 > room) {
-				flush();
-			}
-			part.push(line);
-			size += line.length + 1;
-		}
-		part.push("");
-		size += 1;
-	}
-	flush();
-	if (parts.length === 0) {
-		parts.push([]);
-	}
-	return withHead(head, parts);
-};
-
-// Onto the clipboard - or, where the browser won't, picked out to copy by
-// hand. Whether it went.
-export const copyLog = async (part = 0, count?: number): Promise<boolean> => {
-	const text = logParts(count)[part];
-	if (text === undefined) {
-		return false;
-	}
-	try {
-		await navigator.clipboard.writeText(text);
-		return true;
-	} catch {
-		const area = document.createElement("textarea");
-		area.value = text;
-		area.setAttribute("readonly", "");
-		area.style.position = "fixed";
-		area.style.top = "0";
-		area.style.opacity = "0";
-		document.body.append(area);
-		area.select();
-		let ok = false;
-		try {
-			ok = document.execCommand("copy");
-		} catch {
-			ok = false;
-		}
-		area.remove();
-		return ok;
-	}
+	return blocks.join("\n\n");
 };

@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2084,
+		n: 2086,
 		date: "2026-12-23",
 		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2085,
+		date: "2026-12-23",
+		text: "Opening a league while another one is open in a second tab works again. The second tab moves over to the league you just opened. Before, it could go back to its own league and push the new one out with an error.",
+	},
+	{
+		n: 2084,
+		date: "2026-12-23",
+		text: "Sending a 3D log takes one tap now. Send log (Settings, under 3D Log, or below the frame rate on the 3D court) sends the whole log and copies a short code, so the code is all you paste. Only somebody with the code can open the log.",
 	},
 	{
 		n: 2083,
