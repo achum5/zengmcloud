@@ -455,6 +455,10 @@ const standsOf = (x: number, fx: number) =>
 // in four, and the upper deck a third.
 const SCATTER = { up: 0.4, luck: 1 };
 
+// A place to stand, no seat in it (a stage the students stand on: see bowl.py
+// KINDS): whoever is there is on his feet all game.
+const STOOD = 9;
+
 export const seatCrowd = (
 	bowl: Bowl,
 	looks: FanLook[],
@@ -517,7 +521,10 @@ export const seatCrowd = (
 		seat[j * 4 + 1] = Math.round(Math.min(1, want / WANT_MAX) * KEEP);
 		seat[j * 4 + 2] = rise >= 1 ? KEEP : Math.floor(rise * (KEEP - 1));
 		seat[j * 4 + 3] =
-			stands | (claps ? 4 : 0) | (look.roadFan || look.neutralFan ? 8 : 0);
+			stands |
+			(claps ? 4 : 0) |
+			(look.roadFan || look.neutralFan ? 8 : 0) |
+			(bowl.seatLight[j * 4 + 3] === STOOD ? 16 : 0);
 	}
 	const wants = new Uint16Array(n);
 	for (let j = 0; j < n; j++) {

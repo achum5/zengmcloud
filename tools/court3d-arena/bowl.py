@@ -673,6 +673,25 @@ TIMBER = SPEC.get("TIMBER")
 # ...] - all from center court, as `cases`.
 GRID = SPEC.get("GRID")
 
+# (HIP, ROOF "hip" - the Dean Dome's: a hipped roof of eight planes down from a
+# diamond of white fabric over center court to an eight-sided wall. `sky`: the
+# diamond's corners, how far out along the court and across it, how high its
+# edges are and its crown; `eave`: the wall's corners in a quarter (a side's end,
+# an end's) and how high the deck comes down to there. From each of the
+# diamond's corners two great trusses run out to the wall's: `foot`: how high
+# their lower chords are at the diamond, at the wall, how far along they land (a
+# share of the way, on a post from `post` up); `web`: how far apart their
+# panels. Along the diamond's edges a truss each, `lamps` floodlights under it.
+# `joists`: how many lighter ones down each corner's plane, how deep; `cluster`:
+# how far along each great truss its four lamps are. `duct`: a round one along
+# the wall ((x, y) of its corners in a quarter, its middle's height, how thick,
+# its outlets how far apart). `frame`: a light steel grid hung over part of the
+# floor (x from, to, y from, to, z, how far apart its bars); `cases` as
+# TIMBER's; `arrays`: speakers in a row, hung [(x, y, their top, the way they
+# face, how many boxes), ...]; `heart`: columns of them back to back, (x, y,
+# foot, top, how wide). All from the middle of the floor.)
+HIP = SPEC.get("HIP") if SPEC.get("ROOF") == "hip" else None
+
 
 def wheel_z(x, y, part="deck"):
     return float(np.interp(math.hypot(x - CX, y - CY), *zip(*WHEEL[part])))
@@ -3264,6 +3283,163 @@ def build_grid():
     print("grid: lamps", len(PENDANTS))
 
 
+def hip_z(x, y):
+    # How high the deck is over (x, y); over the diamond, its fabric.
+    px, py = abs(x - CX), abs(y - CY)
+    (sx, sy, zs, crown), ((ax, ay), (bx, by), ze) = HIP["sky"], HIP["eave"]
+    m = px / sx + py / sy
+    if m <= 1.0:
+        return zs + (crown - zs) * (1 - m * m)
+    # (Over a side's plane, an end's; or between its two trusses, a corner's:
+    # how far down it, the line across it there the one through the point.)
+    side, end = (py - sy) / (ay - sy), (px - sx) / (bx - sx)
+    if side > 0 and px <= ax * side:
+        return zs + (ze - zs) * min(1.0, side)
+    if end > 0 and py <= by * end:
+        return zs + (ze - zs) * min(1.0, end)
+    lo, hi = 0.0, 1.0
+    for _ in range(24):
+        t = (lo + hi) / 2
+        (x0, y0), (x1, y1) = (ax * t, sy + (ay - sy) * t), (sx + (bx - sx) * t, by * t)
+        lo, hi = (t, hi) if (px - x0) * (y0 - y1) + (py - y0) * (x1 - x0) > 0 else (lo, t)
+    return zs + (ze - zs) * lo
+
+
+def build_hip():
+    T, W = HIP, "steel"
+    (sx, sy, zs, crown), ((ax, ay), (bx, by), ze) = T["sky"], T["eave"]
+    CL = SPEC.get("ROOF_MAT", "ceiling")
+    turned = [(1, 1), (-1, 1), (-1, -1), (1, -1)]
+    at = lambda q, x, y, z: (CX + q[0] * x, CY + q[1] * y, z)
+    down = (0, 0, -1)
+    mix = lambda p, q, t: tuple(a + (b - a) * t for a, b in zip(p, q))
+    # The fabric, in rings from its edges to its crown.
+    rings = [1.0, 0.8, 0.6, 0.4, 0.2, 0.0]
+    n = 4
+    for q in turned:
+        for m0, m1 in zip(rings, rings[1:]):
+            for i in range(n):
+                p = [at(q, sx * m * (1 - f), sy * m * f, zs + (crown - zs) * (1 - m * m)) for m, f in ((m0, i / n), (m0, (i + 1) / n), (m1, (i + 1) / n), (m1, i / n))]
+                face("suiteCeil", p if m1 else p[:3], down)
+    # The deck: a corner's plane between its two great trusses, half a side's
+    # and half an end's either side of it.
+    NT, NS = 6, 5
+    ts = [i / NT for i in range(NT + 1)]
+    D0, D1, E0, E1 = (0.0, sy, zs), (sx, 0.0, zs), (ax, ay, ze), (bx, by, ze)
+    on = lambda s, t: mix(mix(D0, D1, s), mix(E0, E1, s), t)
+    for q in turned:
+        for t0, t1 in zip(ts, ts[1:]):
+            for i in range(NS):
+                p = [at(q, *on(s, t)) for s, t in ((i / NS, t0), ((i + 1) / NS, t0), ((i + 1) / NS, t1), (i / NS, t1))]
+                # (Not flat, these: in two.)
+                face(CL, p[:3], down)
+                face(CL, [p[0], *p[2:]], down)
+            for a, b in ((D0, E0), (D1, E1)):
+                p, r = mix(a, b, t0), mix(a, b, t1)
+                o = (lambda v: (0.0, v[1], v[2])) if a is D0 else (lambda v: (v[0], 0.0, v[2]))
+                f = [at(q, *v) for v in (o(p), p, r, o(r))]
+                face(CL, f if t0 else f[1:], down)
+
+    def truss(a, b, top, depth, panel, chord, web, posts=True):
+        # From a to b (x, y): its upper chord at top(share of the way), its
+        # lower one depth(share) down.
+        ln = math.dist(a, b)
+        k = max(2, int(round(ln / panel)))
+        p = lambda i, d: (*mix(a, b, i / k), top(i / k) - d * depth(i / k))
+        for d in (0.0, 1.0):
+            beam(W, p(0, d), p(k, d), chord[d > 0], chord[d > 0] * 0.9, step=24.0)
+        for i in range(k):
+            beam(W, p(i, i % 2), p(i + 1, (i + 1) % 2), web, web)
+            if posts and i:
+                beam(W, p(i, 0.0), p(i, 1.0), web, web)
+
+    # The great trusses, each on a post where it lands.
+    f0, f1, land = T["foot"]
+    for q in turned:
+        for a, b in ((D0, E0), (D1, E1)):
+            p, r = at(q, *a), mix(at(q, *a), at(q, *b), land)
+            top = lambda t: zs + (ze - zs) * land * t - 1.0
+            truss(p[:2], r[:2], top, lambda t: top(t) - f0 - (f1 - f0) * t, T["web"], (1.0, 2.2), 0.7)
+            beam(W, (*r[:2], T["post"]), (*r[:2], f1), 1.6, 1.6)
+            # Its lamps, along its side toward the floor.
+            v = Vector((r[0] - p[0], r[1] - p[1], f1 - f0))
+            c = Vector((*p[:2], f0)) + v * (T["cluster"] / land)
+            v.normalize()
+            for i in range(4):
+                floodlight(c + v * (2.2 * (i - 1.5)) - Vector((0, 0, 1.6)))
+    # Along the diamond's edges, its floodlights in a row under each.
+    for k, q in enumerate(turned):
+        a, b = at(q, sx, 0.0, 0.0)[:2], at(q, 0.0, sy, 0.0)[:2]
+        truss(a, b, lambda t: zs - 0.6, lambda t: zs - 0.6 - f0, 9.5, (1.3, 1.5), 0.6)
+        for i in range(T["lamps"]):
+            x, y = mix(a, b, (i + 0.7) / (T["lamps"] + 0.4))
+            floodlight(Vector((x, y, f0 - 1.6)))
+            LIGHTS.append((x, y, f0 - 2.2))
+    # The joists down the corners' planes; the purlins across the others'.
+    nj, deep = T["joists"]
+    for q in turned:
+        for i in range(1, nj + 1):
+            a, b = at(q, *on(i / (nj + 1), 0.0)), at(q, *on(i / (nj + 1), 0.97))
+            truss(a[:2], b[:2], lambda t: zs + (ze - zs) * 0.97 * t - 0.5, lambda t: deep, T["web"], (0.5, 0.7), 0.4, posts=False)
+    for t in (0.3, 0.5, 0.7, 0.88):
+        for s in (-1, 1):
+            z = zs + (ze - zs) * t - 0.8
+            x, y = ax * t, sy + (ay - sy) * t
+            beam(W, (CX - x, CY + s * y, z), (CX + x, CY + s * y, z), 0.7, 1.3, step=24.0)
+            x, y = sx + (bx - sx) * t, by * t
+            beam(W, (CX + s * x, CY - y, z), (CX + s * x, CY + y, z), 0.7, 1.3, step=24.0)
+    # The duct along the wall, its dark outlets toward the floor.
+    corners, z, r, every = T["duct"]
+    ring = [(CX + u * x, CY + v * y) for u, v, o in ((1, 1, 1), (-1, 1, -1), (-1, -1, 1), (1, -1, -1)) for x, y in (corners[::-1] if o > 0 else corners)]
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        k = 0.42 * r / math.dist(a, b)
+        pipe("column", (*mix(a, b, -k), z), (*mix(b, a, -k), z), r, 8, step=24.0)
+        v = Vector((b[0] - a[0], b[1] - a[1], 0)).normalized()
+        o = Vector((-v.y, v.x, 0))
+        if o.dot(Vector((CX - a[0], CY - a[1], 0))) < 0:
+            o = -o
+        n = int(math.dist(a, b) / every)
+        for i in range(n):
+            c = Vector((*mix(a, b, (i + 0.5) / n), z)) + o * (r + 0.06)
+            face("black", [c + v * (0.75 * math.cos(j * math.pi / 4)) + Vector((0, 0, 0.75 * math.sin(j * math.pi / 4))) for j in range(8)], o)
+    # What hangs over the floor: the steel grid, the speakers.
+    if T.get("frame"):
+        x0, x1, y0, y1, z, every = T["frame"]
+        nx, ny = (int(round((b - a) / every)) for a, b in ((x0, x1), (y0, y1)))
+        X, Y = (lambda i: CX + x0 + (x1 - x0) * i / nx), (lambda j: CY + y0 + (y1 - y0) * j / ny)
+        for h in (0.0, 3.0):
+            for i in range(nx + 1):
+                beam(W, (X(i), Y(0), z + h), (X(i), Y(ny), z + h), 0.3, 0.3)
+            for j in range(ny + 1):
+                beam(W, (X(0), Y(j), z + h), (X(nx), Y(j), z + h), 0.3, 0.3)
+        for i in range(nx + 1):
+            for j in range(ny):
+                beam(W, (X(i), Y(j), z + 3.0 * (j % 2)), (X(i), Y(j + 1), z + 3.0 * ((j + 1) % 2)), 0.2, 0.2)
+        for i in (0, nx // 2, nx):
+            for j in (0, ny):
+                pipe(W, (X(i), Y(j), z + 3.0), (X(i), Y(j), hip_z(X(i), Y(j)) - 1.0), 0.06, 4)
+    hang_cases(T.get("cases", ()), "column", hip_z)
+    for x, y, z, way_, boxes in T.get("arrays", ()):
+        t = math.radians(way_)
+        speaker(CX + x, CY + y, z, math.cos(t), math.sin(t), boxes=boxes, w=4.2, h=1.35, d=2.6, hang=hip_z(CX + x, CY + y) - 2.0, mat="column", curl=-32.0)
+    if T.get("heart"):
+        x, y, z0, z1, w = T["heart"]
+        for k in range(4):
+            t = math.pi * k / 2
+            speaker(CX + x + math.cos(t) * w * 0.32, CY + y + math.sin(t) * w * 0.32, z1, math.cos(t), math.sin(t), boxes=9, w=w * 0.3, h=(z1 - z0) / 9.0, d=1.8, hang=z1 + 1.2, mat="column", curl=-52.0)
+        box("column", (CX + x, CY + y, z1 + 0.9), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (w / 2, w / 2, 0.45))
+        for u, v in turned:
+            box("column", (CX + x + u * w * 0.33, CY + y + v * w * 0.33, z1 + 2.3), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (1.0, 1.0, 1.1))
+            pipe(W, (CX + x + u * w * 0.2, CY + y + v * w * 0.2, z1 + 1.3), (CX + x + u * w * 0.2, CY + y + v * w * 0.2, hip_z(CX + x, CY + y) - 1.0), 0.06, 4)
+    print("hip: court lamps", len(LIGHTS))
+
+
+def floodlight(c):
+    # One hung there, its lit face down.
+    box("black", (c.x, c.y, c.z + 0.35), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0.8, 0.8, 0.35))
+    face("fixture", [(c.x + 0.65 * i, c.y + 0.65 * j, c.z - 0.03) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+
+
 if DOME:
     _edge = run_at(DEDGE)
     NCAB = DM["cables"]
@@ -3426,6 +3602,10 @@ elif ROOF == "grid":
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     build_grid()
     hang_banners(lambda x, y: GRID["foot"])
+elif HIP:
+    TRUSS_X, CW_LEGS, LIGHTS = [], [], []
+    build_hip()
+    hang_banners(hip_z)
 elif ROOF == "frames":
     # The deck: the ceiling's boards (ROOF_MAT), in squares.
     RG = 20.0
@@ -4458,7 +4638,7 @@ if SPEC.get("DARK_X") or SPEC.get("BENCH_END"):
             SEATS[i] = (x, y, z, fx, fy, "dark")
         elif _be and abs(fx) > 0.99 and fx * _be < 0 and Y0 + RC <= y <= Y1 - RC:
             SEATS[i] = (x, y, z, fx, fy, "bench")
-print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank", "third", "fourth", "fifth")})
+print("seats", len(SEATS), {k: sum(1 for st in SEATS if st[5] == k) for k in ("lower", "bal", "upper", "dark", "bench", "plank", "third", "fourth", "fifth", "stood")})
 
 # THE SEAT, modeled (an arena's plastic seat, as the real refs have it):
 # its shell's back leant back, its back behind it and its top; the pan, its front rolled down; at its right the standard down
@@ -4496,8 +4676,8 @@ EXPORT_SEATS = [st for st in SEATS if st[1] <= Y1 + 0.5] + [st for st in SEATS i
 NEAR_SEATS = len(SEATS) - sum(1 for st in SEATS if st[1] <= Y1 + 0.5)
 S = acc("seatm" if EXPORT else "seat")
 for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
-    if kind == "plank":
-        continue  # (a place on a bleacher's bench, built with it: no chair)
+    if kind in ("plank", "stood"):
+        continue  # (a place on a bleacher's bench, built with it, or one to stand: no chair)
     # (fx, fy): the way he faces, toward the floor; (rx, ry) along the row.
     rx, ry = -fy, fx
     # (In the pictures: the black ones black, a bench the pan alone end to
@@ -4511,7 +4691,7 @@ for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
 
-FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94, "third": 0.94, "fourth": 0.94, "fifth": 0.94}
+FILL = {"lower": 0.94, "bal": 0.7, "upper": 0.88, "dark": 0.94, "bench": 0.97, "plank": 0.94, "third": 0.94, "fourth": 0.94, "fifth": 0.94, "stood": 0.94}
 FANS = []
 if EXPORT:
     FILL = {k: 0.0 for k in FILL}
@@ -4656,6 +4836,9 @@ if PENDANTS:
     LIGHTS = []
 # (In clusters: as much light in all as the even ones give.)
 LAMP_SHARE = even / len(LIGHTS) if SPEC.get("LAMP_GROUPS") else 1.0
+if HIP:
+    # (As much in all from the diamond's lamps as from a catwalk's.)
+    LAMP_SHARE = HIP.get("court", 1.0) * 52 / len(LIGHTS)
 if ROOF == "closed":
     # (As much in all from its slots as a catwalk's lamps give, twice as near.)
     LAMP_SHARE = CL.get("court", 0.3) * 52 / max(1, len(LIGHTS))
@@ -4701,7 +4884,7 @@ for (cx, cy, sx, sy) in [
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
-    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else (hip_z(cx, cy) - 14) if HIP else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 for x, y, z, w, d in GRID.get("lit", ()) if GRID else ():
     for s_ in (-1, 1):
         add_area("houseUp", (CX + x, CY + s_ * y, z), (w, d), 160000 * HOUSE)
@@ -4827,7 +5010,7 @@ GAME_MATS = [
     "louvre", "glowWhite",
 ]
 SEE_THROUGH = {"glass", "rail"}
-KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6, "fourth": 7, "fifth": 8}
+KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5, "third": 6, "fourth": 7, "fifth": 8, "stood": 9}
 
 
 # FACE_FIX=1: every face of the shell turned to the side it is seen from
@@ -5757,7 +5940,7 @@ def export_bowl(path):
     # in an odd spot swings it.
     nF = len(SEAT_FACES)
     # (A place on a bleacher's bench has no chair: only the chairs count.)
-    chairs = [i for i, st in enumerate(seats) if st[5] != "plank"]
+    chairs = [i for i, st in enumerate(seats) if st[5] not in ("plank", "stood")]
     sl = light_of(OBJ["seatm"]).reshape(len(chairs), nF, 4, 3)[:, :, ::-1, :].mean(axis=3)
     seat_shade = np.clip(sl / np.maximum(pl[chairs].mean(axis=1), 1e-6)[:, None, None], 0, 2.5).mean(axis=0)
     print("seat shade", np.round(seat_shade, 2).tolist())

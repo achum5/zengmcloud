@@ -124,7 +124,8 @@
 #     [(rows, from, to), ...] none there, mid [(back, half), ...] (with
 #     within) nothing of it so far each way from its middle at each distance
 #     back: two stands with a floor between them; panel (a low front before each
-#     row, or the first panelRows), kind (None: no seats, only the steps),
+#     row, or the first panelRows), kind (None: no seats, only the steps;
+#     "stood": places to stand, no seats),
 #     seatW (as a deck's), stepMat (with within: its aisles' floors),
 #     mats (its floors', its fronts'), rail (ft, material, so
 #     far back if not all the way: down each side), foot (what its steps
@@ -839,8 +840,9 @@ def build(k, spec):
             kept = []
             for a, own in zip(aisles, owns):
                 a = _Line(a, own.get("rows", (0, rows)), own.get("w", AW))
-                # (The same one twice; not one that goes on over a way in.)
-                if not any(near(a[0][1], b[0][1]) < 0.3 and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
+                # (The same one twice, at both its ends; not one that goes on over
+                # a way in, nor two that part on a bend.)
+                if not any(all(near(a[i][1], b[i][1]) < 0.3 for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
                     kept.append(a)
             aisles = kept
 
