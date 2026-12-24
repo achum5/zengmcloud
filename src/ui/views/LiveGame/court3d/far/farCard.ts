@@ -76,6 +76,8 @@ const LINK_STATUS = 0x8b82;
 const NOWHERE = 0xffffffff;
 const FLIP = 0x9240;
 const PREMULTIPLY = 0x9241;
+const ALIGNMENT = 0x0cf5;
+const upToWhole = (x: number, whole: number) => Math.ceil(x / whole) * whole;
 const RGB = 0x1907;
 const RGBA = 0x1908;
 const UNSIGNED_BYTE = 0x1401;
@@ -551,23 +553,42 @@ export const makeFarCard = (
 			? (exactly(src as ImageBitmap) ?? got)
 			: got;
 	};
-	const full = (inside: number) => (inside === RGB ? RGBA : inside);
-	// A picture sent: its pixels as numbers, w x h - all four of each, but for
-	// one of a single number.
+	// A picture sent: its pixels as numbers, w x h - of the kind asked for, as
+	// what the card keeps them in was made to take no other.
 	const picture = (
 		src: object,
 		fmt: number,
 		type: number,
-		to: (w: number, h: number, fmt: number) => void,
+		to: (w: number, h: number) => void,
 	) => {
 		if (type !== UNSIGNED_BYTE || (fmt !== RGBA && fmt !== RGB)) {
 			logFailed("a picture sent the card", `of a kind not known: ${fmt}`);
 			return;
 		}
 		const { data: px, width: w, height: h } = pixelsOf(src);
-		const out = new Uint8Array(w * h * 4);
 		const flip = !!store.get(FLIP);
-		const by = !!store.get(PREMULTIPLY) && fmt === RGBA && !solid(px);
+		if (fmt === RGB) {
+			// (Three of each, a row as long as the card is told to take them:
+			// whole fours, unless told otherwise.)
+			const row = upToWhole(w * 3, store.get(ALIGNMENT) ?? 4);
+			const out = new Uint8Array(row * h);
+			for (let y = 0; y < h; y++) {
+				let from = (flip ? h - 1 - y : y) * w * 4;
+				let at = y * row;
+				for (let x = 0; x < w; x++) {
+					out[at] = px[from]!;
+					out[at + 1] = px[from + 1]!;
+					out[at + 2] = px[from + 2]!;
+					from += 4;
+					at += 3;
+				}
+			}
+			to(w, h);
+			numbers(out);
+			return;
+		}
+		const out = new Uint8Array(w * h * 4);
+		const by = !!store.get(PREMULTIPLY) && !solid(px);
 		for (let y = 0; y < h; y++) {
 			const from = (flip ? h - 1 - y : y) * w * 4;
 			const at = y * w * 4;
@@ -589,12 +610,7 @@ export const makeFarCard = (
 				out.set(px.subarray(from, from + w * 4), at);
 			}
 		}
-		if (fmt === RGB) {
-			for (let i = 3; i < out.length; i += 4) {
-				out[i] = 255;
-			}
-		}
-		to(w, h, RGBA);
+		to(w, h);
 		numbers(out);
 	};
 	// (Told with it: 1, its numbers as they are - nothing done to them as they
@@ -650,10 +666,10 @@ export const makeFarCard = (
 				number,
 				object,
 			];
-			picture(src, fmt, type, (w, h, as) => {
+			picture(src, fmt, type, (w, h) => {
 				texel(
 					OWN.texImage2D,
-					[target, level, full(inside), w, h, 0, as, type],
+					[target, level, inside, w, h, 0, fmt, type],
 					true,
 				);
 			});
@@ -670,10 +686,10 @@ export const makeFarCard = (
 			return;
 		}
 		const [target, level, inside, , , border, fmt, type] = a as number[];
-		picture(src as object, fmt!, type!, (w, h, as) => {
+		picture(src as object, fmt!, type!, (w, h) => {
 			texel(
 				OWN.texImage2D,
-				[target!, level!, full(inside!), w, h, border!, as, type!],
+				[target!, level!, inside!, w, h, border!, fmt!, type!],
 				true,
 			);
 		});
@@ -693,8 +709,12 @@ export const makeFarCard = (
 		const [target, level, x, y] = a as number[];
 		const fmt = a[short ? 4 : 6] as number;
 		const type = a[short ? 5 : 7] as number;
-		picture(src as object, fmt, type, (w, h, as) => {
-			texel(OWN.texSubImage2D, [target!, level!, x!, y!, w, h, as, type], true);
+		picture(src as object, fmt, type, (w, h) => {
+			texel(
+				OWN.texSubImage2D,
+				[target!, level!, x!, y!, w, h, fmt, type],
+				true,
+			);
 		});
 	};
 	gl.texImage3D = (...a: any[]) => {
@@ -717,7 +737,7 @@ export const makeFarCard = (
 			return;
 		}
 		const flat = a as number[];
-		picture(src as object, RGBA, UNSIGNED_BYTE, (w, h) => {
+		picture(src as object, flat[8]!, flat[9]!, (w, h) => {
 			texel(
 				OWN.texSubImage3D,
 				[
@@ -729,8 +749,8 @@ export const makeFarCard = (
 					w,
 					h,
 					1,
-					RGBA,
-					UNSIGNED_BYTE,
+					flat[8]!,
+					flat[9]!,
 				],
 				true,
 			);

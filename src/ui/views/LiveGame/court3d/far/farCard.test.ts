@@ -233,3 +233,33 @@ test("the card lost: known here", () => {
 	far.card.hear({ lost: true });
 	expect(context.isContextLost()).toBe(true);
 });
+
+test("a picture of three numbers a pixel: sent as three, each row in whole fours", () => {
+	const gl = context;
+	gl.bindTexture(0x8c1a, gl.createTexture());
+	gl.texStorage3D(0x8c1a, 1, 0x8051, 3, 2, 1);
+	gl.texSubImage3D(0x8c1a, 0, 0, 0, 0, 3, 2, 1, 0x1907, 0x1401, {
+		data: Uint8ClampedArray.from({ length: 24 }, (_, i) => i),
+		width: 3,
+		height: 2,
+	});
+	over();
+	const last = there.said.at(-1)!;
+	expect(last.slice(0, 11)).toEqual([
+		"texSubImage3D",
+		0x8c1a,
+		0,
+		0,
+		0,
+		0,
+		3,
+		2,
+		1,
+		0x1907,
+		0x1401,
+	]);
+	expect((last[11] as unknown[]).slice(1, 25)).toEqual([
+		0, 1, 2, 4, 5, 6, 8, 9, 10, 0, 0, 0, 12, 13, 14, 16, 17, 18, 20, 21, 22, 0,
+		0, 0,
+	]);
+});
