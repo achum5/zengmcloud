@@ -2407,15 +2407,14 @@ export const headsDeepDraw = (
 			kept || seenPx(head.r) > CAST_R * CAST_ASK
 				? nearOf(h, deep, kept).deep
 				: undefined;
+		const big = seenPx(head.r) > (kept ? CLOSE_R : CAST_R);
 		// (Who the picture is of drawn with it on a phone from as far off as on a
-		// computer: it is on the card for him whatever.)
-		if (
-			near &&
-			seenPx(head.r) > (kept ? CLOSE_R : CAST_R) &&
-			hairIn(gl, h, near)
-		) {
+		// computer: it is on the card for him whatever. And his hair's picture
+		// asked for before the picture cuts to him, not once it has: his cast
+		// was drawn till it came in, soft, filling the picture.)
+		if (near && (big || kept) && hairIn(gl, h, near) && big) {
 			heads.push({ ...head, deep: near });
-		} else if (head.cap) {
+		} else if (capOf(head)) {
 			const c = castCapOf(gl, h, deep.cast);
 			small.push({ cast: c.under, head });
 			caps.push({ head, crown: c.crown, peak: c.peak });

@@ -80,7 +80,7 @@ const GRID = 32;
 const LODS = 3;
 // (The middle of his skull it is made round, faces.js units down from the
 // middle of his face.)
-const MID_Y = -50;
+export const MASS_Y = -50;
 const MID = { x: 200, y: 300 };
 // (How far its edge comes in onto his skull, round, at most; how far under
 // his skull it is where none grows - out of sight; how far off it where
@@ -665,7 +665,7 @@ export const scalpOf = (
 		return (zHi[r]! + zLo[r]!) / 2;
 	};
 	const kWD = wide > 0 && deepThere > 0 ? wide / deepThere : 0.85;
-	const C = [0, MID_Y, zMid(MID_Y)] as const;
+	const C = [0, MASS_Y, zMid(MASS_Y)] as const;
 
 	// (Every way out from the middle of it, and who is beside whom.)
 	const N = GRID;

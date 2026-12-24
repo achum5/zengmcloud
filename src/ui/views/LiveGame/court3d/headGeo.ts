@@ -3864,11 +3864,14 @@ const field = (
 			faceOf[k] = inside * bare * smooth((Y - HOLLOW.from) / HOLLOW.over);
 		}
 	}
+	// (None of it on a head only ever cast: no light so fine on it - see
+	// HeadTone `castOnly`.)
+	const flat = !!tone.castOnly && !!face;
 	// (How steep his face's own shape is at each of the field's pixels,
 	// across and down - carried between them, so it turns smoothly.)
 	const zfx = new Float32Array(n);
 	const zfy = new Float32Array(n);
-	for (let y = 0; y < h; y++) {
+	for (let y = 0; y < h && !flat; y++) {
 		for (let x = 0; x < w; x++) {
 			const i = y * w + x;
 			const x0 = x > 0 ? i - 1 : i;
@@ -3879,10 +3882,10 @@ const field = (
 			zfy[i] = (zf[y1]! - zf[y0]!) / (((y1 - y0) / w) * px || 1);
 		}
 	}
-	const bump = new Uint8Array(fine * 3);
+	const bump = new Uint8Array(flat ? 0 : fine * 3);
 	const solid = new Float32Array(fine);
 	const facing = (v: number) => Math.round(128 + 127 * v);
-	for (let y = 0; y < ph; y++) {
+	for (let y = 0; y < ph && !flat; y++) {
 		const Y = L.y0 + (y + 0.5) * fpx;
 		for (let x = 0; x < fw; x++) {
 			const k = y * fw + x;
@@ -5490,7 +5493,7 @@ export const headMeshes = (
 			);
 		}
 	}
-	const beard = F.beard && beardBuild(F.beard, F, meshes);
+	const beard = F.beard && beardBuild(F.beard, F, meshes, one);
 	const face = F.zface ?? F.zf;
 	const brows =
 		F.brows &&
@@ -5519,7 +5522,7 @@ export const headMeshes = (
 		reach = Math.max(reach, cards.reach);
 	}
 	const mass =
-		F.grow && F.sil && !cards
+		F.grow && F.sil && !cards && !one
 			? massBuild(
 					{ ...F, grow: F.grow, sil: F.sil },
 					meshes[0]!,

@@ -86,8 +86,8 @@ export const serveCourt = (
 		workerBroke.set(n, failed);
 		post({ t: "worker", n, name: "heads", port: line.port2 }, [line.port2]);
 		return {
-			post: (ask, transfer) => {
-				line.port1.postMessage(ask, transfer);
+			post: (ask) => {
+				line.port1.postMessage(ask);
 			},
 			end: () => {
 				workerBroke.delete(n);

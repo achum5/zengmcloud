@@ -1,8 +1,15 @@
 import { generate } from "facesjs";
 import { describe, expect, test } from "vitest";
-import { SMALL_TILE, TILE } from "./faceLayers.ts";
+import {
+	CAST_TILE,
+	headPlan,
+	SMALL_TILE,
+	TILE,
+	type HeadAsk,
+} from "./faceLayers.ts";
+import { CAST, castHead } from "./headCast.ts";
 import { makeHead } from "./headMake.ts";
-import { buildHeadDeep, planHead } from "./headWorker.ts";
+import { buildHead } from "./headWorker.ts";
 
 // A head drawn as an oval of skin, as faces.js would have it: the picture
 // of all of him, and of his head by itself.
@@ -29,38 +36,48 @@ const TONE = {
 	long: false,
 } as const;
 
+const ASK: Omit<HeadAsk, "face"> = {
+	colors: ["#ce1141", "#000000", "#ffffff"],
+	capOn: false,
+	bare: false,
+	grow: true,
+	beards: true,
+	drawn: true,
+	sculpt: false,
+};
+
 describe("a head made off the page", () => {
 	test("with no worker to be had: made here", async () => {
-		const deep = await buildHeadDeep(oval(), TONE);
+		const deep = await buildHead({ ...ASK, face: generate() });
 		expect(deep?.meshes.length).toBeGreaterThan(0);
 		expect(deep!.meshes[0]!.points.length).toBeGreaterThan(0);
 		expect(deep?.pic.w).toBeGreaterThan(0);
 	});
-	test("one made only to be cast: the cast it has made small, nothing else of it", async () => {
-		const small = await makeHead(oval(SMALL_TILE), { ...TONE, small: true });
-		const light = await makeHead(oval(SMALL_TILE), {
+	test("one made only to be cast: its cast, nothing else of it - the shape and the colors of a finer one's", async () => {
+		const light = (await makeHead(oval(CAST_TILE), {
 			...TONE,
 			small: true,
 			castOnly: true,
-		});
-		expect(small!.meshes.length).toBeGreaterThan(0);
-		expect(small!.cast).toBeDefined();
-		expect(light!.cast).toEqual(small!.cast);
-		expect(light!.meshes).toEqual([]);
-		expect(light!.pic.data.length).toBe(0);
+		}))!;
+		expect(light.meshes).toEqual([]);
+		expect(light.pic.data.length).toBe(0);
+		const small = castHead(
+			(await makeHead(oval(SMALL_TILE), { ...TONE, small: true }))!,
+		)!;
+		const { points, pic } = light.cast!;
+		for (let i = 0; i < points.length; i += 4) {
+			for (const k of [0, 1, 2]) {
+				const off = (points[i + k]! - small.points[i + k]!) / CAST.unit;
+				// (Of a head some 400 tall.)
+				expect(Math.abs(off)).toBeLessThan(12);
+			}
+		}
+		const off = pic.reduce((s, v, i) => s + Math.abs(v - small.pic[i]!), 0);
+		expect(off / pic.length).toBeLessThan(3);
 	});
 	test("his face's drawings written without the page, one a layer", async () => {
 		const face = generate();
-		const { tiles, tone } = await planHead({
-			face,
-			colors: ["#ce1141", "#000000", "#ffffff"],
-			capOn: false,
-			bare: false,
-			grow: true,
-			beards: true,
-			drawn: true,
-			sculpt: false,
-		});
+		const { tiles, tone } = await headPlan({ ...ASK, face });
 		expect(tiles.length).toBe(13);
 		// (All of him, and his head.)
 		expect(tiles[0]).toContain("<svg");
@@ -77,18 +94,7 @@ describe("a head made off the page", () => {
 		face.hairBg = { ...face.hairBg, id: "shaggy" };
 		face.accessories = { ...face.accessories, id: "none" };
 		const behind = async (grow: boolean) =>
-			(
-				await planHead({
-					face,
-					colors: ["#ce1141", "#000000", "#ffffff"],
-					capOn: false,
-					bare: false,
-					grow,
-					beards: true,
-					drawn: true,
-					sculpt: false,
-				})
-			).tiles[4]!;
+			(await headPlan({ ...ASK, face, grow })).tiles[4]!;
 		expect(await behind(false)).toContain("<path");
 		expect(await behind(true)).not.toContain("<path");
 	});

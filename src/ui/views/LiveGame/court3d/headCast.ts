@@ -5,15 +5,23 @@ import {
 	type HeadBeard,
 } from "./beard3d.ts";
 import {
-	CARD_FILES,
-	CARD_POINT,
-	cardsAtlas,
-	cardsCombed,
-	cardsThin,
-	scalpAt,
-	scalpUnder,
-	type HairCards,
-} from "./hairCards.ts";
+	CAST,
+	CAST_POINTS,
+	clamp01,
+	FINE,
+	INK,
+	look,
+	looksThere,
+	type Paint,
+	reader,
+	roundAt,
+	S,
+	type Seen,
+	sm,
+	some,
+	spread,
+} from "./castLook.ts";
+import { cutLook, type CutCast } from "./hairCasts.ts";
 import {
 	HEAD_POINT,
 	PART3D,
@@ -22,6 +30,7 @@ import {
 	PIC_LIP,
 	PIC_SKIN,
 	type HeadDeep,
+	type HeadField,
 } from "./headGeo.ts";
 import { WEAR_POINT, type WearMesh } from "./headWear.ts";
 import { scalpShadeAt, stubbleAt } from "./stubble.ts";
@@ -40,25 +49,12 @@ import { scalpShadeAt, stubbleAt } from "./stubble.ts";
 // head's points in the same order so that all of them are drawn at once (see
 // gpu/headCasts.ts). Who comes close is drawn with his head as made.
 
-// (His skin's points: so many round him and down him - the round's last its
-// first again - and his picture's pixels.)
-export const CAST = {
-	across: 40,
-	down: 24,
-	pic: { w: 64, h: 48 },
-	// (Each point's place, whole numbers of so many to a faces.js unit.)
-	unit: 48,
-} as const;
-export const CAST_POINTS = (CAST.across + 1) * (CAST.down + 1);
-// (How round his face - the front of him - has more of the points and the
-// picture than his back: so much of an even share at the back's cost.)
-const FRONT = 0.55;
-// (Looked at so many times as finely as the picture is, each way.)
-const FINE = 2;
 // (Where a cast's point is is of the furthest out round it more than the
 // rest - a mean of them to their twelfth power: his hair's outline its
 // locks', not the gaps' between them.)
 const OUT_POWER = 12;
+
+export { CAST, CAST_POINTS };
 
 export type HeadCast = {
 	// Each point: where it is (CAST.unit), which way it faces (an
@@ -70,258 +66,6 @@ export type HeadCast = {
 	// (How far it reaches from the middle of his face - faces.js units.)
 	reach: number;
 };
-
-// THE LOCKS OF HAIR ON HIS CARDS, SMALL: each picture of them (see
-// hairCards.ts cardsAtlas) at the size a cast needs - how lit a lock is
-// there, how much of it is hair (tools/hair/small.py).
-export type Locks = { w: number; h: number; px: Uint8Array };
-export const LOCKS_URL = "/img/hair/cards/small.bin?v=1";
-export const parseLocks = (b: ArrayBuffer): Map<string, Locks> => {
-	const v = new DataView(b);
-	const out = new Map<string, Locks>();
-	if (v.getUint32(0, true) !== 0x4b434f4c) {
-		return out;
-	}
-	const n = v.getUint32(4, true);
-	let at = 8 + n * 12;
-	for (let i = 0; i < n; i++) {
-		const o = 8 + i * 12;
-		let name = "";
-		for (let k = 0; k < 8 && v.getUint8(o + k) !== 0; k++) {
-			name += String.fromCodePoint(v.getUint8(o + k));
-		}
-		const w = v.getUint16(o + 8, true);
-		const h = v.getUint16(o + 10, true);
-		out.set(name, { w, h, px: new Uint8Array(b, at, w * h * 2) });
-		at += w * h * 2;
-	}
-	return out;
-};
-let locks: Promise<Map<string, Locks>> | undefined;
-export const loadLocks = (): Promise<Map<string, Locks>> => {
-	locks ??= fetch(LOCKS_URL)
-		.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error())))
-		.then(parseLocks)
-		.catch(() => {
-			locks = undefined;
-			return new Map<string, Locks>();
-		});
-	return locks;
-};
-
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const sm = (a: number, b: number, x: number) => {
-	const t = clamp01((x - a) / (b - a));
-	return t * t * (3 - 2 * t);
-};
-
-// THE WAYS ROUND: across the picture (0 - 1: his back, his left, his front
-// at a half, his right, his back again) and down it (his crown to under his
-// jaw).
-const roundAt = (u: number) => {
-	const s = u * 2 - 1;
-	return Math.PI * (FRONT * s + (1 - FRONT) * s * s * s);
-};
-// (And back: where across the picture so far round is - looked up.)
-const BACK_N = 1024;
-const backOf = (() => {
-	const t = new Float32Array(BACK_N + 1);
-	let u = 0;
-	for (let i = 0; i <= BACK_N; i++) {
-		const a = (i / BACK_N) * 2 * Math.PI - Math.PI;
-		for (let k = 0; k < 30; k++) {
-			const s = u * 2 - 1;
-			const f = roundAt(u) - a;
-			const d = 2 * Math.PI * (FRONT + 3 * (1 - FRONT) * s * s);
-			const step = f / d;
-			u = clamp01(u - step);
-			if (Math.abs(step) < 1e-6) {
-				break;
-			}
-		}
-		t[i] = u;
-	}
-	return t;
-})();
-const acrossOf = (a: number) =>
-	backOf[Math.round((a / (2 * Math.PI) + 0.5) * BACK_N)]!;
-
-const S = { w: CAST.pic.w * FINE, h: CAST.pic.h * FINE };
-// (Each look's way out from the middle of him.)
-const WAYS = (() => {
-	const d = new Float32Array(S.w * S.h * 3);
-	for (let j = 0; j < S.h; j++) {
-		const f = (Math.PI * (j + 0.5)) / S.h;
-		for (let i = 0; i < S.w; i++) {
-			const a = roundAt((i + 0.5) / S.w);
-			const o = (j * S.w + i) * 3;
-			d[o] = Math.sin(f) * Math.sin(a);
-			d[o + 1] = -Math.cos(f);
-			d[o + 2] = Math.sin(f) * Math.cos(a);
-		}
-	}
-	return d;
-})();
-
-// WHAT IS PAINTED at a look at one of his faces: its corners' shares there
-// (b0, b1, b2) - its color into `ink` (RGB 0 - 255, how much is skin, which
-// way it faces), false where there is nothing of it.
-type Ink = Float32Array;
-type Paint = (
-	a: number,
-	b: number,
-	c: number,
-	ba: number,
-	bb: number,
-	bc: number,
-	ink: Ink,
-	look: number,
-) => boolean;
-
-type Seen = {
-	r: Float32Array;
-	// (RGB, skin; the way it faces.)
-	ink: Float32Array;
-};
-const INK = 7;
-
-// Every one of these faces, looked at from the middle of him (C): the
-// furthest out of all of them kept at each look.
-const look = (
-	seen: Seen,
-	C: readonly [number, number, number],
-	xyz: Float32Array,
-	idx: ArrayLike<number>,
-	paint: Paint,
-) => {
-	const n = xyz.length / 3;
-	const across = new Float32Array(n);
-	const down = new Float32Array(n);
-	for (let i = 0; i < n; i++) {
-		const x = xyz[i * 3]! - C[0];
-		const y = xyz[i * 3 + 1]! - C[1];
-		const z = xyz[i * 3 + 2]! - C[2];
-		across[i] = acrossOf(Math.atan2(x, z)) * S.w;
-		down[i] = (Math.atan2(Math.hypot(x, z), -y) / Math.PI) * S.h;
-	}
-	const ink = new Float32Array(INK);
-	for (let t = 0; t + 2 < idx.length; t += 3) {
-		const a = idx[t]!;
-		const b = idx[t + 1]!;
-		const c = idx[t + 2]!;
-		let ua = across[a]!;
-		let ub = across[b]!;
-		let uc = across[c]!;
-		// (Over his back, where the picture's ends meet.)
-		const half = S.w / 2;
-		if (Math.max(ua, ub, uc) - Math.min(ua, ub, uc) > half) {
-			ua += ua < half ? S.w : 0;
-			ub += ub < half ? S.w : 0;
-			uc += uc < half ? S.w : 0;
-		}
-		let u0 = Math.floor(Math.min(ua, ub, uc) - 1);
-		let u1 = Math.ceil(Math.max(ua, ub, uc) + 1);
-		const v0 = Math.max(
-			0,
-			Math.floor(Math.min(down[a]!, down[b]!, down[c]!) - 1),
-		);
-		const v1 = Math.min(
-			S.h - 1,
-			Math.ceil(Math.max(down[a]!, down[b]!, down[c]!) + 1),
-		);
-		// (Over his crown, or under him: all the way round.)
-		if (u1 - u0 > half || v0 < 2 || v1 > S.h - 3) {
-			u0 = 0;
-			u1 = S.w - 1;
-		}
-		const ax = xyz[a * 3]! - C[0];
-		const ay = xyz[a * 3 + 1]! - C[1];
-		const az = xyz[a * 3 + 2]! - C[2];
-		const e1x = xyz[b * 3]! - C[0] - ax;
-		const e1y = xyz[b * 3 + 1]! - C[1] - ay;
-		const e1z = xyz[b * 3 + 2]! - C[2] - az;
-		const e2x = xyz[c * 3]! - C[0] - ax;
-		const e2y = xyz[c * 3 + 1]! - C[1] - ay;
-		const e2z = xyz[c * 3 + 2]! - C[2] - az;
-		// (Where the way out d meets it: Moller and Trumbore's, from the
-		// middle of him - what of it is the same every way worked out once.)
-		const qx = -ay * e1z + az * e1y;
-		const qy = -az * e1x + ax * e1z;
-		const qz = -ax * e1y + ay * e1x;
-		const far = e2x * qx + e2y * qy + e2z * qz;
-		// (The furthest of it out: nothing of it seen past what is further.)
-		const top = Math.sqrt(
-			Math.max(
-				ax * ax + ay * ay + az * az,
-				(ax + e1x) ** 2 + (ay + e1y) ** 2 + (az + e1z) ** 2,
-				(ax + e2x) ** 2 + (ay + e2y) ** 2 + (az + e2z) ** 2,
-			),
-		);
-		for (let j = v0; j <= v1; j++) {
-			for (let i0 = u0; i0 <= u1; i0++) {
-				const i = i0 < 0 ? i0 + S.w : i0 >= S.w ? i0 - S.w : i0;
-				const o = j * S.w + i;
-				if (seen.r[o]! >= top) {
-					continue;
-				}
-				const dx = WAYS[o * 3]!;
-				const dy = WAYS[o * 3 + 1]!;
-				const dz = WAYS[o * 3 + 2]!;
-				const px = dy * e2z - dz * e2y;
-				const py = dz * e2x - dx * e2z;
-				const pz = dx * e2y - dy * e2x;
-				const det = e1x * px + e1y * py + e1z * pz;
-				if (Math.abs(det) < 1e-9) {
-					continue;
-				}
-				const inv = 1 / det;
-				const bb = -(ax * px + ay * py + az * pz) * inv;
-				if (bb < 0 || bb > 1) {
-					continue;
-				}
-				const bc = (dx * qx + dy * qy + dz * qz) * inv;
-				if (bc < 0 || bb + bc > 1) {
-					continue;
-				}
-				const r = far * inv;
-				if (r <= seen.r[o]!) {
-					continue;
-				}
-				if (paint(a, b, c, 1 - bb - bc, bb, bc, ink, o)) {
-					seen.r[o] = r;
-					for (let k = 0; k < INK; k++) {
-						seen.ink[o * INK + k] = ink[k]!;
-					}
-				}
-			}
-		}
-	}
-};
-
-// (A picture read between its pixels, at uv: into `out`.)
-const reader = (w: number, h: number, data: ArrayLike<number>, per: number) => {
-	return (u: number, v: number, out: Float32Array) => {
-		const x = Math.max(0, Math.min(w - 1, u * w - 0.5));
-		const y = Math.max(0, Math.min(h - 1, v * h - 0.5));
-		const i = Math.min(w - 2, Math.floor(x));
-		const j = Math.min(h - 2, Math.floor(y));
-		const fx = x - i;
-		const fy = y - j;
-		const o = (j * w + i) * per;
-		for (let k = 0; k < per; k++) {
-			out[k] =
-				(data[o + k]! * (1 - fx) + data[o + per + k]! * fx) * (1 - fy) +
-				(data[o + w * per + k]! * (1 - fx) +
-					data[o + w * per + per + k]! * fx) *
-					fy;
-		}
-	};
-};
-// (Of so many looks beside each other, those that see something so thin or
-// so sparse - a fade, the edge of a beard: as many of them as there is of
-// it.)
-const SOME = [0.125, 0.625, 0.875, 0.375];
-const some = (o: number) => SOME[(((o / S.w) | 0) & 1) * 2 + ((o % S.w) & 1)]!;
 
 // (See gpu/heads3d.ts FRAG, whose colors these are - before the light.)
 const FACE_SIDE = [0.35, 0.75] as const;
@@ -343,12 +87,6 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 	] as const;
 	const t = new Float32Array(4);
 	const t2 = new Float32Array(4);
-	const hair = deep.grown?.color;
-	const roots = hair
-		? scalpUnder(deep.cards?.id, [hair[0] / 255, hair[1] / 255, hair[2] / 255])
-		: 0;
-	const bare = deep.cards ? (CARD_FILES[deep.cards.id]?.bare ?? 0) : 0;
-	const scalp = deep.cards?.src?.scalp;
 	return (a, b, c, ba, bb, bc, ink) => {
 		const at = (k: number) =>
 			P[a * HEAD_POINT + k]! * ba +
@@ -449,32 +187,11 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 					? 1
 					: 0;
 		}
-		let grows = 0;
-		if (t[3]! > MAT_HAIR && hair && scalp) {
-			// (Under his cards his scalp, dark with the roots of them.)
-			grows = sm(
-				0.03,
-				0.6,
-				scalpAt(
-					scalp,
-					at(0) - scalp.C[0]!,
-					at(1) - scalp.C[1]!,
-					at(2) - scalp.C[2]!,
-				)[1],
-			);
-			for (let k = 0; k < 3; k++) {
-				const under = hair[k]! * roots;
-				t[k] =
-					t[k]! + (under + (skin[k]! * 0.88 - under) * bare - t[k]!) * grows;
-			}
-			isSkin = grows * (1 - bare) > 0.5 ? 0 : isSkin;
-		}
 		// (His stubble: see stubble.ts.)
 		if (deep.stubble?.scalp && onHead) {
 			const shade =
 				1 -
 				scalpShadeAt(deep.stubble, at(0), at(1), at(2)) *
-					(1 - grows) *
 					(1 - deep.stubble.scalp.left);
 			for (let k = 0; k < 3; k++) {
 				t[k] = t[k]! * shade;
@@ -482,9 +199,7 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 		}
 		if (deep.stubble && bearded > 0) {
 			const covered =
-				bearded *
-				stubbleAt(deep.stubble, at(0), at(1), at(2), at(4)) *
-				(1 - grows);
+				bearded * stubbleAt(deep.stubble, at(0), at(1), at(2), at(4));
 			for (let k = 0; k < 3; k++) {
 				t[k] = t[k]! * (1 - covered * (1 - deep.stubble.left[k]!));
 			}
@@ -495,83 +210,6 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 		ink[3] = isSkin;
 		return true;
 	};
-};
-
-// His hair's cards (see gpu/hairCards.ts FRAG).
-const cardsLook = (
-	seen: Seen,
-	C: readonly [number, number, number],
-	cards: HairCards,
-	grown: NonNullable<HeadDeep["grown"]>,
-	all: Map<string, Locks>,
-) => {
-	const L = cards.lods[0]!;
-	const n = L.points.byteLength / CARD_POINT;
-	const f = new Float32Array(
-		L.points.buffer,
-		L.points.byteOffset,
-		L.points.byteLength / 4,
-	);
-	const u32 = new Uint32Array(f.buffer, f.byteOffset, f.length);
-	const i16 = new Int16Array(f.buffer, f.byteOffset, f.length * 2);
-	const per = CARD_POINT / 4;
-	const xyz = new Float32Array(n * 3);
-	const out = new Float32Array(n * 3);
-	const ten = (v: number) => (((v & 0x3ff) << 22) >> 22) / 511;
-	for (let i = 0; i < n; i++) {
-		xyz.set(f.subarray(i * per, i * per + 3), i * 3);
-		const w = u32[i * per + 5]!;
-		out[i * 3] = ten(w);
-		out[i * 3 + 1] = ten(w >>> 10);
-		out[i * 3 + 2] = ten(w >>> 20);
-	}
-	const atlas = cardsAtlas(cards.id);
-	const pic = all.get(atlas.name);
-	const read = pic && reader(pic.w, pic.h, pic.px, 2);
-	const shift = atlas.both && grown.coil > 0.5 ? 0.5 : 0;
-	const thin = cardsThin(cards.id);
-	const combed = cardsCombed(cards.id);
-	const [hr, hg, hb] = grown.color;
-	const fair = sm(0.25, 0.7, (hr * 0.3 + hg * 0.59 + hb * 0.11) / 255);
-	const t = new Float32Array(2);
-	look(seen, C, xyz, L.idx, (a, b, c, ba, bb, bc, ink, o) => {
-		const at = (k: number) =>
-			(i16[a * per * 2 + 12 + k]! * ba +
-				i16[b * per * 2 + 12 + k]! * bb +
-				i16[c * per * 2 + 12 + k]! * bc) /
-			32767;
-		const long = at(2) * 2;
-		const dens = at(3) * 2;
-		if (read) {
-			read(at(0) + shift, at(1), t);
-		} else {
-			t[0] = 100;
-			t[1] = 200;
-		}
-		const most =
-			(thin ? sm(0.06, 0.95, dens) : 1) * (combed ? sm(0.04, 0.35, dens) : 1);
-		if (sm(0.12, 0.7, t[1]! / 255) * most <= some(o)) {
-			return false;
-		}
-		const deep =
-			long > 1.15
-				? 0.55 + 0.2 * fair + (0.45 - 0.2 * fair) * sm(1.2, 1.9, long)
-				: 0.7 + 0.15 * fair + (0.3 - 0.15 * fair) * sm(0.1, 1, long);
-		const own = Math.min(1.6, (t[0]! / 255) * 2.5);
-		const one = Math.min(own, 1);
-		const ao = deep * (0.45 + 0.55 * one);
-		const k =
-			(0.4 + 0.4 * one) * (1 + Math.max(own - 1, 0) * 0.6) * (0.25 + 0.75 * ao);
-		ink[0] = hr * k;
-		ink[1] = hg * k;
-		ink[2] = hb * k;
-		ink[3] = 0;
-		for (let q = 0; q < 3; q++) {
-			ink[4 + q] =
-				out[a * 3 + q]! * ba + out[b * 3 + q]! * bb + out[c * 3 + q]! * bc;
-		}
-		return true;
-	});
 };
 
 // His beard, or his brows (see gpu/beard3d.ts): at his skin, and as far out
@@ -671,7 +309,7 @@ const wearLook = (
 		},
 	);
 };
-const xyzOf = (P: Float32Array, per: number) => {
+export const xyzOf = (P: Float32Array, per: number) => {
 	const n = P.length / per;
 	const out = new Float32Array(n * 3);
 	for (let i = 0; i < n; i++) {
@@ -771,16 +409,8 @@ const hairOver = (seen: Seen, outs: Float32Array) => {
 	}
 };
 
-export const castHead = (
-	deep: HeadDeep,
-	all: Map<string, Locks>,
-): HeadCast | undefined => {
-	const m = deep.meshes[0];
-	if (!m || m.points.length === 0) {
-		return;
-	}
-	const P = m.points;
-	// (The middle of him.)
+// (The middle of him.)
+export const middleOf = (P: Float32Array) => {
 	let y0 = Infinity;
 	let y1 = -Infinity;
 	let z0 = Infinity;
@@ -791,14 +421,77 @@ export const castHead = (
 		z0 = Math.min(z0, P[i + 2]!);
 		z1 = Math.max(z1, P[i + 2]!);
 	}
-	const C = [0, (y0 + y1) / 2, (z0 + z1) / 2] as const;
-	const n = S.w * S.h;
-	const seen: Seen = { r: new Float32Array(n), ink: new Float32Array(n * INK) };
-	const { ears } = m;
-	// (The furthest out of him first: what is under it is never painted.)
-	if (deep.cards && deep.grown) {
-		cardsLook(seen, C, deep.cards, deep.grown, all);
+	return [0, (y0 + y1) / 2, (z0 + z1) / 2] as const;
+};
+// (Nothing seen there - under him, where his neck is, or right over him,
+// between two of his faces: as beside it, up him or down.)
+export const filledIn = ({ r, ink, on }: Seen) => {
+	const as = (o: number, near: number) => {
+		if (r[o]! > 0 || r[near]! <= 0) {
+			return;
+		}
+		r[o] = r[near]!;
+		ink.copyWithin(o * INK, near * INK, near * INK + INK);
+		if (on) {
+			on.by[o] = on.by[near]!;
+			on.at.copyWithin(o * 2, near * 2, near * 2 + 2);
+		}
+	};
+	for (let o = S.w; o < r.length; o++) {
+		as(o, o - S.w);
 	}
+	for (let o = r.length - S.w - 1; o >= 0; o--) {
+		as(o, o + S.w);
+	}
+};
+
+export const castHead = (
+	deep: HeadDeep,
+	// (His hair, ready made - see hairCasts.ts - and what of him it grows on.)
+	hair?: { cut: CutCast; field: HeadField },
+): HeadCast | undefined => {
+	const m = deep.meshes[0];
+	if (!m || m.points.length === 0) {
+		return;
+	}
+	const P = m.points;
+	const { ears } = m;
+	const C = middleOf(P);
+	const n = S.w * S.h;
+	const seen: Seen = {
+		r: new Float32Array(n),
+		ink: new Float32Array(n * INK),
+		on: { by: new Int32Array(n).fill(-1), at: new Float32Array(n * 2) },
+	};
+	const { by, at } = seen.on!;
+	look(seen, C, xyzOf(P, HEAD_POINT), m.idx, undefined);
+	spread(seen);
+	filledIn(seen);
+	// (His skin alone, how far out and which way it faces: what his hair
+	// stands off.)
+	const skin = hair && seen.r.slice();
+	const faces = hair && new Float32Array(n);
+	if (faces) {
+		for (let o = 0; o < n; o++) {
+			const t = by[o]!;
+			if (t >= 0) {
+				const b = at[o * 2]!;
+				const c = at[o * 2 + 1]!;
+				faces[o] =
+					P[m.idx[t]! * HEAD_POINT + 5]! * (1 - b - c) +
+					P[m.idx[t + 1]! * HEAD_POINT + 5]! * b +
+					P[m.idx[t + 2]! * HEAD_POINT + 5]! * c;
+			}
+		}
+	}
+	look(
+		seen,
+		C,
+		xyzOf(ears.points, HEAD_POINT),
+		ears.idx,
+		undefined,
+		m.idx.length,
+	);
 	for (const b of [deep.beard, deep.brows]) {
 		if (b) {
 			beardLook(seen, C, b);
@@ -807,46 +500,56 @@ export const castHead = (
 	if (deep.wear) {
 		wearLook(seen, C, deep.wear.lods[0]!);
 	}
-	look(seen, C, xyzOf(P, HEAD_POINT), m.idx, headPaint(deep, P));
-	look(
-		seen,
-		C,
-		xyzOf(ears.points, HEAD_POINT),
-		ears.idx,
-		headPaint(deep, ears.points),
-	);
-	// (Nothing seen there - under him, where his neck is: as beside it.)
-	for (let pass = 0; pass < S.h; pass++) {
-		let left = 0;
-		const was = seen.r.slice();
-		for (let j = 0; j < S.h; j++) {
-			for (let i = 0; i < S.w; i++) {
-				const o = j * S.w + i;
-				if (was[o]! > 0) {
-					continue;
+	spread(seen);
+	const on =
+		hair && cutLook(seen, C, skin!, faces!, hair.cut, hair.field, ears.points);
+	// (And painted, now all of him has been looked at: his skin where it is the
+	// last of him, dark with his hair's roots, and his hair over it.)
+	const onHead = headPaint(deep, P);
+	const onEar = headPaint(deep, ears.points);
+	const ink = new Float32Array(INK);
+	for (let o = 0; o < n; o++) {
+		const t = by[o]!;
+		const much = on ? on.much[o]! : 0;
+		if (t >= 0 && much < 1 && looksThere(o)) {
+			const b = at[o * 2]!;
+			const c = at[o * 2 + 1]!;
+			const e = t - m.idx.length;
+			const I = e < 0 ? m.idx : ears.idx;
+			const f = e < 0 ? t : e;
+			(e < 0 ? onHead : onEar)(
+				I[f]!,
+				I[f + 1]!,
+				I[f + 2]!,
+				1 - b - c,
+				b,
+				c,
+				ink,
+				o,
+			);
+			const roots = on && e < 0 ? on.scalp[o]! : 0;
+			if (roots > 0) {
+				for (let k = 0; k < 3; k++) {
+					ink[k] = ink[k]! + (on!.under[k]! - ink[k]!) * roots;
 				}
-				const near = [
-					j * S.w + ((i + 1) % S.w),
-					j * S.w + ((i + S.w - 1) % S.w),
-					Math.max(0, j - 1) * S.w + i,
-					Math.min(S.h - 1, j + 1) * S.w + i,
-				].find((q) => was[q]! > 0);
-				if (near === undefined) {
-					left += 1;
-					continue;
-				}
-				seen.r[o] = was[near]!;
-				seen.ink.copyWithin(o * INK, near * INK, near * INK + INK);
+				ink[3] = ink[3]! * (1 - roots);
+			}
+			seen.ink.set(ink, o * INK);
+		}
+		if (much > 0) {
+			for (let k = 0; k < INK; k++) {
+				const was = seen.ink[o * INK + k]!;
+				seen.ink[o * INK + k] = was + (on!.ink[o * INK + k]! - was) * much;
 			}
 		}
-		if (left === 0) {
-			break;
-		}
 	}
+	spread(seen);
 	// (His skin's points: each as far out as he is round about it.)
 	const powered = new Float64Array(n);
 	for (let o = 0; o < n; o++) {
-		powered[o] = seen.r[o]! ** OUT_POWER;
+		const two = seen.r[o]! ** 2;
+		const four = two * two;
+		powered[o] = four * four * four;
 	}
 	const points = new Int16Array(CAST_POINTS * 4);
 	const outs = new Float32Array(CAST_POINTS);
@@ -930,26 +633,3 @@ export const castOf = (deep: HeadDeep): HeadDeep => ({
 	...(deep.beardTop && { beardTop: deep.beardTop }),
 	...(deep.cast && { cast: deep.cast }),
 });
-// AND THE HEAVY OF IT LET GO OF THERE AND THEN (once it is kept on the
-// device: see headStore.ts): some half a MB a head, a few heads a second on a
-// phone, not held till its browser next clears up.
-export const letGoWhole = (deep: HeadDeep) => {
-	const all: ArrayBufferView[] = [deep.pic.data, deep.bump.data];
-	for (const { points, idx, ears } of deep.meshes) {
-		all.push(points, idx, ears.points, ears.idx);
-	}
-	for (const hair of [deep.cards, deep.beard, deep.brows]) {
-		for (const { points, idx } of hair?.lods ?? []) {
-			all.push(points, idx);
-		}
-	}
-	for (const { points, idx } of deep.wear?.lods ?? []) {
-		all.push(points, idx);
-	}
-	for (const { buffer } of all) {
-		// (Where the browser can: Safari from 17.4.)
-		if (buffer instanceof ArrayBuffer && "transfer" in buffer) {
-			buffer.transfer(0);
-		}
-	}
-};

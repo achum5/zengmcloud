@@ -43,10 +43,12 @@ import { nearRowsInView, rowsLight } from "../nearRows.ts";
 import { onFloor, WHOLE_QUAD } from "./onFloor.ts";
 import { shareAt, takenAt } from "../bowlFans.ts";
 import {
+	deepNow,
 	drawHeadAt,
 	drawnMiddle,
 	headKey,
 	headOf,
+	headWithDepth,
 	type Look,
 } from "../figure.ts";
 import { boardAlt, boardPicture } from "../jumbotron.ts";
@@ -1197,7 +1199,7 @@ export const prepGpu = (
 			})),
 		];
 		for (const { look } of f.crewAll?.values() ?? []) {
-			const head = look.head?.deep ?? look.head?.made;
+			const head = look.head?.deep;
 			if (head) {
 				deeps.add(head);
 			}
@@ -1218,15 +1220,10 @@ export const prepGpu = (
 		let fresh = 0;
 		let behind = 0;
 		for (const one of all) {
-			const deep = one.look.head?.deep;
-			// (And a head made, not drawn yet - the rest of his set still to
-			// come in, see faces.ts HeadSet: on the card ahead all the same.)
-			const ahead = deep ?? one.look.head?.made;
-			if (ahead) {
-				deeps.add(ahead);
-				// (What draws them asked for with the first of them made, if not
-				// under black: his drawing till it is there - see heads3d.ts
-				// deepDrawable.)
+			const deep = deepNow(one.look);
+			if (deep) {
+				deeps.add(deep);
+				// (What draws them asked for with the first of them.)
 				if (sc.on.deep === undefined && LOOK.head3d) {
 					sc.on.deep = headsOnto(gl) ?? null;
 				}
@@ -1577,7 +1574,7 @@ export const prepGpu = (
 	const hd = headsPut(
 		sc,
 		f,
-		LOOK.head3d ? men.filter((man) => !deepHere(sc, man)) : men,
+		men.filter(({ look }) => !headWithDepth(look)),
 		extras,
 		cut === "sheet"
 			? "none"
@@ -2303,8 +2300,8 @@ export const prepGpu = (
 			// Their heads with depth, those that have one (see heads3d.ts).
 			if (LOOK.head3d && cut !== "heads") {
 				const heads = men.flatMap((man): HeadDrawn[] => {
-					const deep = man.look.head?.deep;
-					return deep && deepHere(sc, man) && man.row >= 0
+					const deep = deepHere(sc, man);
+					return deep && man.row >= 0
 						? [
 								{
 									deep,
@@ -3500,13 +3497,12 @@ const headsPut = (
 	}
 	return { cells, redrawn };
 };
-// (His head drawn with depth here: posed with one - see men.ts readyMan -
-// and not on another card only - see heads3d.ts onCardIn. Otherwise his
-// head's drawing.)
-const deepHere = (sc: Scene, man: ManReady) => {
-	const deep = man.look.head?.deep;
-	return man.headR > 0 && !!deep && deepDrawable(sc.on.deep, deep);
-};
+// (His head with depth as it is drawn here: his own - or, that on another card
+// only (see heads3d.ts onCardIn), what stood in for it.)
+const deepHere = (sc: Scene, { headR, look: { head } }: ManReady) =>
+	headR > 0
+		? [head?.deep, head?.plain].find((d) => d && deepDrawable(sc.on.deep, d))
+		: undefined;
 const headsKept = (sc: Scene, hd: HeadsPut) => {
 	const { gl } = sc;
 	// (Squares of the heads' texture handed out anew: cleared first, of

@@ -383,6 +383,8 @@ const layersSvg = (
 	undrawn: ReadonlySet<string>,
 	// (A drawn head - see gpu/setting.ts HEADS.)
 	drawn: boolean,
+	// (His hair grown out of his head, not drawn on it.)
+	grown: boolean,
 ): string[] => {
 	const base = overridesOf(face, colors, capOn);
 	if (drawn && face.head) {
@@ -493,7 +495,8 @@ const layersSvg = (
 		only("hair"),
 		only("hairBg"),
 		BANDS.has(face.accessories?.id) ? only("accessories") : "",
-		only("eyeLine", "smileLine", "miscLine"),
+		// (A drawn head's: his skin's relief - see faceParts.ts.)
+		drawn ? "" : only("eyeLine", "smileLine", "miscLine"),
 		none("eye")
 			? ""
 			: alone("eye", { id: lookId("eye", face.eye.id, eyeOpen, EYE_OPEN) }),
@@ -516,7 +519,7 @@ const layersSvg = (
 					id: lookId("facialHair", face.facialHair.id, beardOwn, BEARD),
 				}),
 		hairLines("hair"),
-		hairLines("hairBg"),
+		grown ? "" : hairLines("hairBg"),
 	];
 };
 // (Which part of his mouth a pixel of its picture is - see mouthParts:
@@ -550,48 +553,18 @@ const tileAt = (scale: number) => ({
 });
 export const TILE = tileAt(DEEP.scale);
 export const SMALL_TILE = tileAt(DEEP.scale / 2);
-// (A drawing at its picture's size.)
-export const tileSized = (svg: string, tile: typeof TILE) =>
-	svg
-		.replace('width="400"', `width="${tile.w}"`)
-		.replace('height="600"', `height="${tile.h}"`);
-// ALL OF A SMALL HEAD'S DRAWINGS ON ONE SHEET, side by side: one drawing for
-// the page to load and one picture to read back, a third of the work of a
-// dozen of each - and one turn between the game's frames in place of a
-// dozen (see faces.ts). As each is alone: what it names its own (its
-// filters, its clips), what it blends with nothing but itself.
-export const tileSheet = (svgs: readonly string[], tile: typeof TILE) => {
-	const cells = svgs.map((svg, i) =>
-		tileSized(svg, tile)
-			.replaceAll(/\bid="([^"]+)"/g, `id="t${i}-$1"`)
-			.replaceAll(/url\(#([^)]+)\)/g, `url(#t${i}-$1)`)
-			.replaceAll(/href="#([^"]+)"/g, `href="#t${i}-$1"`)
-			.replace("<svg", `<svg x="${i * tile.w}"`),
-	);
-	return {
-		svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${svgs.length * tile.w}" height="${tile.h}">${cells.map((cell) => `<g style="isolation:isolate">${cell}</g>`).join("")}</svg>`,
-		w: svgs.length * tile.w,
-		h: tile.h,
-	};
-};
-// (And its pixels - RGBA - each drawing's its own again.)
-export const sheetTiles = (
-	all: Uint8ClampedArray,
-	n: number,
-	tile: typeof TILE,
-) => {
-	const row = tile.w * 4;
-	return Array.from({ length: n }, (_, i) => {
-		const px = new Uint8ClampedArray(row * tile.h);
-		for (let y = 0; y < tile.h; y++) {
-			const from = (y * n + i) * row;
-			px.set(all.subarray(from, from + row), y * row);
-		}
-		return px;
-	});
-};
-// (And from their pixels, each apart - RGBA, TILE in size; none for a
-// drawing with nothing in it.)
+// (Of a head only ever cast - see headGeo.ts HeadTone `castOnly`: a cast's
+// picture is half as fine again over his face.)
+export const CAST_TILE = tileAt(DEEP.scale / 2.5);
+export const tileFor = ({
+	small,
+	castOnly,
+}: {
+	small?: boolean;
+	castOnly?: boolean;
+}) => (castOnly ? CAST_TILE : small ? SMALL_TILE : TILE);
+// (Its layers from its drawings' pixels - RGBA, each the size of its tile; none
+// for a drawing with nothing in it.)
 export const layersFrom = (
 	tiles: readonly (Uint8ClampedArray | undefined)[],
 	tile = TILE,
@@ -956,6 +929,8 @@ export type HeadAsk = {
 	sculpt: boolean;
 	// Made small, for a phone's game (see headGeo.ts HEAD_SMALL).
 	small?: boolean;
+	// And only ever cast (see headGeo.ts HeadTone `castOnly`).
+	castOnly?: boolean;
 };
 // What it is made of: his face's drawings for its pictures (see layersFrom)
 // and the rest of what makes it (see headGeo.ts HeadTone).
@@ -970,6 +945,7 @@ export const headPlan = async ({
 	drawn: drawnHead,
 	sculpt,
 	small,
+	castOnly,
 }: HeadAsk): Promise<HeadPlan> => {
 	const face = withoutRetired(given);
 	// (What he wears on his head not drawn on it: a headband, goggles, a
@@ -1054,7 +1030,7 @@ export const headPlan = async ({
 					}),
 				}
 			: drawn;
-	const tiles = layersSvg(shaped, colors, capOn, undrawn, drawnHead);
+	const tiles = layersSvg(shaped, colors, capOn, undrawn, drawnHead, growing);
 	const grown = growing
 		? grownOf(
 				drawn.hair?.id,
@@ -1087,6 +1063,7 @@ export const headPlan = async ({
 			sculpt: sculpt && !drawnHead,
 			drawn: drawnHead,
 			...(small && { small }),
+			...(castOnly && { castOnly }),
 			...(drawnHead && {
 				iris: irisOf(
 					skin,

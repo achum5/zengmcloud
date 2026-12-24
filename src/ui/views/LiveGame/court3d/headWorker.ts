@@ -9,30 +9,19 @@ import {
 	type WorkerHeld,
 } from "./held.ts";
 import { logLine } from "./runLog.ts";
-import type { HeadDeep, HeadTone } from "./headGeo.ts";
-import { headPlan, type HeadAsk, type HeadPlan } from "./faceLayers.ts";
-import { makeHead, type Tiles } from "./headMake.ts";
+import type { HeadDeep } from "./headGeo.ts";
+import type { HeadAsk } from "./faceLayers.ts";
+import { headOf } from "./headMake.ts";
 
-// HIS HEAD WITH DEPTH MADE OFF THE PAGE'S THREAD: his face's drawings
-// written (see faceLayers.ts headPlan - faces.js's drawing, without the
-// page: see faceSvg.ts), and from their pictures, his shape and its meshes
-// (see headGeo.ts). Only the pictures are the page's work (an SVG is made
-// a picture only there - see faces.ts); the rest is most of it, and none
-// of it is - a tenth of a second a head on a laptop, several times that on
-// a phone, a few dozen heads as a game comes on. So it is done in a worker
-// of its own (src/heads), a head at a time; and here, on the page, only
-// where that worker cannot be had (its script would not load, no workers
-// at all - a test).
+// HIS HEAD WITH DEPTH MADE OFF THE PAGE'S THREAD, all of it (see headMake.ts):
+// a tenth of a second a whole head on a laptop, several times that on a
+// phone, a few dozen heads as a game comes on. So it is done in a worker of
+// its own (src/heads), a head at a time; and here, on the page, only where
+// that worker cannot be had (its script would not load, no workers at all -
+// a test).
 
-type Ask =
-	| { n: number; plan: HeadAsk }
-	| { n: number; tiles: Tiles; tone: HeadTone };
-type Told =
-	| { ready: true }
-	| { n: number; plan: HeadPlan }
-	| { n: number; deep?: HeadDeep }
-	// (His face would not draw.)
-	| { n: number; failed: true };
+type Ask = { n: number; ask: HeadAsk };
+type Told = { ready: true } | { n: number; deep?: HeadDeep };
 
 // The buffers under the arrays in it, each once (to be handed over, not
 // copied).
@@ -69,24 +58,14 @@ export const serveHeads = (end: HeadsEnd = self as unknown as HeadsEnd) => {
 			serveHeads(e.data.port as unknown as HeadsEnd);
 			return;
 		}
-		const ask = e.data;
-		if ("plan" in ask) {
-			let plan: HeadPlan | undefined;
-			try {
-				plan = await headPlan(ask.plan);
-			} catch {
-				plan = undefined;
-			}
-			post(plan ? { n: ask.n, plan } : { n: ask.n, failed: true });
-			return;
-		}
+		const { n, ask } = e.data;
 		let deep: HeadDeep | undefined;
 		try {
-			deep = await makeHead(ask.tiles, ask.tone);
+			deep = await headOf(ask);
 		} catch {
 			deep = undefined;
 		}
-		post({ n: ask.n, deep }, deep ? [...buffersIn(deep)] : []);
+		post({ n, deep }, deep ? [...buffersIn(deep)] : []);
 	};
 	post({ ready: true });
 };
@@ -94,14 +73,15 @@ export const serveHeads = (end: HeadsEnd = self as unknown as HeadsEnd) => {
 // THE PAGE'S SIDE.
 // (Let go of after so long with nothing to make: a phone's memory - its
 // 25 to 60 MB counted with the page's, the game's first minute the page's
-// fullest. The crew's heads, asked one at a time, come well inside it.)
+// fullest. A phone's whole heads, a rest after each - see faces.ts
+// HEAD_GAP_MS - come well inside it. And once whoever asks says there are no
+// more - see headsDone - only so long as it takes the next set to be asked
+// for: the game's builder starts up as its first heads are in.)
 const IDLE_MS = 3_000;
+const DONE_MS = 400;
 type Waiting = {
 	ask: Ask;
-	// (Done here, on the page, if it cannot be done there.)
-	here: () => Promise<unknown>;
-	resolve: (told: unknown) => void;
-	reject: (e: unknown) => void;
+	resolve: (deep: HeadDeep | undefined) => void;
 };
 // THE LINE TO THE WORKER: one the page starts (see src/heads), or - the
 // court on a thread of its own - a channel to one the page starts for it
@@ -109,7 +89,7 @@ type Waiting = {
 // on - in Safari on Alex's iPhone, 12-14, the court there made no head at
 // all).
 type HeadsLine = {
-	post: (ask: Ask, transfer: ArrayBuffer[]) => void;
+	post: (ask: Ask) => void;
 	end: () => void;
 };
 type LineMaker = (hear: (told: Told) => void, failed: () => void) => HeadsLine;
@@ -125,8 +105,8 @@ const workerLine: LineMaker = (hear, failed) => {
 		hear(e.data);
 	};
 	return {
-		post: (ask, transfer) => {
-			w.postMessage(ask, transfer);
+		post: (ask) => {
+			w.postMessage(ask);
 		},
 		end: () => {
 			workerDown(w);
@@ -156,14 +136,7 @@ let idle: ReturnType<typeof setTimeout> | undefined;
 
 const send = (w: Waiting) => {
 	out.set(w.ask.n, w);
-	worker!.post(
-		w.ask,
-		"tiles" in w.ask
-			? w.ask.tiles.flatMap((t) =>
-					t?.buffer instanceof ArrayBuffer ? [t.buffer] : [],
-				)
-			: [],
-	);
+	worker!.post(w.ask);
 };
 const letGo = () => {
 	clearTimeout(readyTimer);
@@ -172,7 +145,7 @@ const letGo = () => {
 	worker = undefined;
 	ready = false;
 };
-const restIdle = () => {
+const restIdle = (ms = IDLE_MS) => {
 	if (idle !== undefined) {
 		clearTimeout(idle);
 	}
@@ -183,30 +156,27 @@ const restIdle = () => {
 					if (out.size === 0 && queued.length === 0) {
 						letGo();
 					}
-				}, IDLE_MS)
+				}, ms)
 			: undefined;
 };
-const hereFor = (w: Waiting) => {
-	w.here().then(w.resolve, w.reject);
+export const headsDone = () => {
+	restIdle(DONE_MS);
 };
-// (It would not load, or fell over: what was waiting on it done here -
-// those it was handed lost with it: a plan done again here, a head left
-// flat.)
+const hereFor = ({ ask, resolve }: Waiting) => {
+	headOf(ask.ask).then(resolve, () => {
+		resolve(undefined);
+	});
+};
+// (It would not load, or fell over: what was waiting on it done here.)
 const fail = () => {
 	broken = true;
 	letGo();
-	for (const w of queued) {
+	const waiting = [...out.values(), ...queued];
+	out.clear();
+	queued = [];
+	for (const w of waiting) {
 		hereFor(w);
 	}
-	queued = [];
-	for (const w of out.values()) {
-		if ("plan" in w.ask) {
-			hereFor(w);
-		} else {
-			w.resolve({});
-		}
-	}
-	out.clear();
 };
 const spawn = () => {
 	const startedAt = performance.now();
@@ -226,11 +196,7 @@ const spawn = () => {
 		} else {
 			const w = out.get(told.n);
 			out.delete(told.n);
-			if ("failed" in told) {
-				w?.reject(new Error("his face would not draw"));
-			} else {
-				w?.resolve(told);
-			}
+			w?.resolve(told.deep);
 		}
 		restIdle();
 	};
@@ -254,14 +220,12 @@ const spawn = () => {
 		}
 	}, READY_MS);
 };
-const asked = <T>(ask: Ask, here: () => Promise<unknown>): Promise<T> =>
-	new Promise((resolve, reject) => {
-		const w: Waiting = {
-			ask,
-			here,
-			resolve: resolve as (told: unknown) => void,
-			reject,
-		};
+
+// His head, from his face and all else that makes it (see faceLayers.ts
+// HeadAsk) - none if it could not be made.
+export const buildHead = (ask: HeadAsk): Promise<HeadDeep | undefined> =>
+	new Promise<HeadDeep | undefined>((resolve) => {
+		const w: Waiting = { ask: { n: next++, ask }, resolve };
 		if (!broken && !worker) {
 			spawn();
 		}
@@ -273,28 +237,12 @@ const asked = <T>(ask: Ask, here: () => Promise<unknown>): Promise<T> =>
 			queued.push(w);
 		}
 		restIdle();
-	});
-
-// His face's drawings and the rest of what makes his head (see headPlan).
-export const planHead = (plan: HeadAsk): Promise<HeadPlan> =>
-	asked<{ plan: HeadPlan }>({ n: next++, plan }, async () => ({
-		plan: await headPlan(plan),
-	})).then((told) => told.plan);
-
-// His head, from his drawings' pictures (handed over: not his to use after)
-// and the rest of it.
-export const buildHeadDeep = (
-	tiles: Tiles,
-	tone: HeadTone,
-): Promise<HeadDeep | undefined> =>
-	asked<{ deep?: HeadDeep }>({ n: next++, tiles, tone }, async () => ({
-		deep: await makeHead(tiles, tone).catch(() => undefined),
-	})).then((told) => {
+	}).then((deep) => {
 		// (Counted while the page holds it - till it is on the card, as a
 		// rule, and its page copy let go of: see held.ts, gpu/heads3d.ts
 		// letGoOfPage.)
-		if (told.deep) {
-			holdSize("heads", told.deep, sizeOf(told.deep), told.deep);
+		if (deep) {
+			holdSize("heads", deep, sizeOf(deep), deep);
 		}
-		return told.deep;
+		return deep;
 	});

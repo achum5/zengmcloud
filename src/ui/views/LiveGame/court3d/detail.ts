@@ -28,8 +28,8 @@ import { logLine } from "./runLog.ts";
 // lettering from its small copy only, the pictures round the game coarser
 // still. (Its heads as every step's - see faces.ts HeadSet: a phone's
 // heads with depth made a step at a time and kept on the device, a game's
-// all drawn one way; none made while a game is built beside the page - see
-// headsHeldNow.) Out of it as from any step: once nothing has been built and the
+// all drawn one way; whole ones not made while a game is built beside the page -
+// see headsHeldNow.) Out of it as from any step: once nothing has been built and the
 // browser not short for a while (Alex, 2026-12-17: "cut and drastically
 // simplify all of the big costers like heads, but only if the phone needs
 // the room"). The page and a builder together did not fit on an iPhone
@@ -383,10 +383,12 @@ export const leanNow = (): boolean => {
 	);
 };
 
-// WHETHER HEADS WITH DEPTH STILL TO BE MADE WAIT NOW (see faces.ts deepNext),
-// on a phone: a game being built beside the page (a builder up or about to be:
-// a few hundred MB of the tab while it works). Those kept on the device already
-// wait for nothing (see faces.ts castFor). Not the lean step itself: a phone
+// WHETHER WHOLE HEADS STILL TO BE MADE WAIT NOW (see faces.ts deepNext), on a
+// phone: a game being built beside the page (a builder up or about to be: a few
+// hundred MB of the tab while it works). Not the casts everyone is drawn as
+// (some 20 KB, a fortieth of a second's making or so), nor those kept on the
+// device already (see faces.ts castFor), nor the one man the picture is about to
+// be in close on. Not the lean step itself: a phone
 // begins every game at it, and a game's heads waited for there were never made
 // on a phone that stayed at it - every head drawn flat all game (Alex,
 // 2026-12-21). Nor a clip: they waited there while a head was a few MB of the

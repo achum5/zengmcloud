@@ -58,6 +58,7 @@ describe("heads kept on the device", () => {
 		const now = (await b.headPlace(ask(1)))!;
 		assert.notEqual(now.id, old.id);
 		assert.isUndefined(await b.storedHead(now));
+		b.TRIM.after = 0;
 		b.storeHead(now, head(2), 100);
 		await settle();
 		const ids = await new Promise<unknown[]>((resolve) => {
@@ -132,33 +133,6 @@ describe("heads kept on the device", () => {
 		assert.isTrue(await s.castKept(places[0]!));
 		assert.isFalse(await s.castKept(places[2]!));
 		db.close();
-	});
-
-	test("a head made small: its cast read back by itself, without the rest of it", async () => {
-		served("make heads, one way");
-		const s = await fresh();
-		const at = (await s.headPlace(ask(1)))!;
-		const cast = {
-			points: new Int16Array([1, 2, 3, 4]),
-			pic: new Uint8Array([5, 6, 7, 8]),
-			reach: 9,
-		};
-		s.storeHead(at, { ...head(1), reach: 3, first: 2, cast }, 100);
-		await settle();
-		const back = await s.storedCast(at);
-		assert.deepEqual(back!.cast, cast);
-		assert.strictEqual(back!.pic.data.length, 0);
-		assert.strictEqual(back!.reach, 9);
-		// (And all of it, for once he is close.)
-		const whole = await s.storedHead(at);
-		assert.strictEqual(whole!.pic.data.length, 8);
-		assert.deepEqual(whole!.cast, cast);
-		// (None of a head made whole.)
-		const other = (await s.headPlace(ask(2)))!;
-		s.storeHead(other, head(2), 100);
-		await settle();
-		assert.isUndefined(await s.storedCast(other));
-		at.db.close();
 	});
 
 	test("heads kept before there were casts: still there", async () => {

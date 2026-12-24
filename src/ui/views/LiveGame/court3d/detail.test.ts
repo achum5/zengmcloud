@@ -12,6 +12,7 @@ import {
 	detailFromBottom,
 	detailNow,
 	detailTest,
+	headsComingBy,
 	leanNow,
 	PHONE_STEPS,
 } from "./detail.ts";
@@ -33,6 +34,8 @@ import { makeCardRes, seenPx, sizeCard } from "./resolution.ts";
 describe("3D: step of detail", () => {
 	beforeEach(() => {
 		buildsWaitingClear();
+		// (Nor heads another file's tests left being made.)
+		headsComingBy(() => 0);
 	});
 	afterEach(() => {
 		memoryTest.reset();

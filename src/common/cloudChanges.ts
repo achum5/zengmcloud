@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2120,
+		n: 2121,
 		date: "2026-12-24",
 		text: "Steadier 3D (Test) works as it should on iPhones: it was drawing the computer's version of a 3D game on the phone, about three times the picture, and fell far behind. Now it draws the phone's.",
+	},
+	{
+		n: 2120,
+		date: "2026-12-24",
+		text: "Every player, coach and referee in a 3D game now has his own 3D head within seconds, and the flat drawn faces are gone from 3D games. Until now a phone kept drawn faces on everybody for most of the first minute of a new game. Games also start smoother on phones, and players' 3D heads come in much sooner on computers.",
 	},
 	{
 		n: 2119,

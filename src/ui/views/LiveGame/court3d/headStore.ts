@@ -1,20 +1,16 @@
 import type { HeadDeep } from "./headGeo.ts";
-import { castOf } from "./headCast.ts";
 import type { HeadAsk } from "./faceLayers.ts";
 import { workerScript } from "./here.ts";
 
 // HEADS WITH DEPTH KEPT ON THIS DEVICE, made once. Making one is the heavy
-// part of a head: a dozen of his face's drawings painted on the page, then
-// his shape built from them in a worker (see faces.ts, headWorker.ts) - a
-// few tenths of a second each on a laptop, a second or more on a phone, and
-// on a phone the pictures painted for it all in the page's memory at once
-// with the game's. And it is the same head every time: the same man, the
-// same face, the same colors - his own team's every game, the officials
-// from a pool of forty, each building's own crew. So each head is kept as
-// the worker made it, in the browser's own database, and read back the
-// next time it is asked for (see faces.ts): no drawing painted, no worker,
-// his head in at once (Alex, 2026-12-21: on a phone, every head drawn the
-// same way, with depth - "cache the hair and whatever else is heavy").
+// part of a head (see headWorker.ts): a couple of tenths of a second a whole
+// one on a laptop, more on a phone. And it is the same head every time: the
+// same man, the same face, the same colors - his own team's every game, the
+// officials from a pool of forty, each building's own crew. So each head is
+// kept as the worker made it, in the browser's own database, and read back
+// the next time it is asked for (see faces.ts): no worker, his head in at once
+// (Alex, 2026-12-21: on a phone, every head drawn the same way, with depth -
+// "cache the hair and whatever else is heavy").
 //
 // Kept by everything it is made from (see faces.ts HeadAsk) and by what
 // makes it: the heads worker's code for it (see headsMade) - a build that makes
@@ -27,10 +23,6 @@ const ROWS = "rows";
 // (Each head's cast by itself - see headCast.ts: read without the rest.)
 const CASTS = "casts";
 export const HEADS_KEPT_MB = 300;
-// (What the page itself does to make a head - its drawings painted at
-// their sizes, see faces.ts tilePixels: bumped with any change to it.)
-const PAGE_MAKES = 1;
-
 type Row = { id: string; bytes: number; at: number };
 
 // (cyrb53: a key's long text hashed into its name.)
@@ -69,7 +61,7 @@ export const headsMade = (): Promise<string | undefined> => {
 			}
 			const text = (await r.text()).replace(/\/\/# sourceMappingURL=.*$/gm, "");
 			return text.length > 0
-				? `${PAGE_MAKES}.${MADE_BY.exec(text)?.[1] ?? hash(text)}`
+				? (MADE_BY.exec(text)?.[1] ?? hash(text))
 				: undefined;
 		} catch {
 			return undefined;
@@ -242,6 +234,11 @@ export const castKept = async (at: HeadPlace): Promise<boolean> => {
 // then, so called before anything on the page has touched it. (Not kept, too
 // big for what the browser lets it have, say: made again next time.)
 let trimmed = false;
+// (What is kept gone through once a game's heads are in, not after each: a row
+// for every head there is, some thousands on a device a season old, seventy
+// times over in a game's first seconds.)
+export const TRIM = { after: 3000 };
+let trimming: ReturnType<typeof setTimeout> | undefined;
 const store = (
 	at: HeadPlace,
 	{ head, cast }: { head?: HeadDeep; cast?: HeadDeep },
@@ -258,7 +255,10 @@ const store = (
 		const row: Row = { id: at.id, bytes, at: Date.now() };
 		tx.objectStore(ROWS).put(row);
 		tx.oncomplete = () => {
-			void trim(at);
+			clearTimeout(trimming);
+			trimming = setTimeout(() => {
+				void trim(at);
+			}, TRIM.after);
 		};
 	} catch (error) {
 		console.error("3D: a head not kept", error);
@@ -266,10 +266,9 @@ const store = (
 };
 
 export const storeHead = (at: HeadPlace, deep: HeadDeep, bytes: number) => {
-	store(at, { head: deep, cast: deep.cast && castOf(deep) }, bytes);
+	store(at, { head: deep }, bytes);
 };
-// (Its cast alone: the head it is of never wanted here - see faces.ts
-// HeadsHow "whole".)
+// (Its cast alone: see faceLayers.ts HeadAsk `castOnly`.)
 export const storeCast = (at: HeadPlace, cast: HeadDeep, bytes: number) => {
 	store(at, { cast }, bytes);
 };

@@ -6,8 +6,10 @@ import {
 	headSet,
 	hairStyle,
 	profileOf,
+	standIn,
 	type HeadSprite,
 } from "./faces.ts";
+import { deepNow, type Look } from "./figure.ts";
 
 describe("3D faces", () => {
 	// Seen from the side or from behind, his hair is drawn the way it sits on
@@ -103,140 +105,78 @@ describe("3D faces", () => {
 		assert.isBelow(small.full!, big.full!);
 		assert.strictEqual(big.ear, 1.3);
 	});
-	// A set's heads drawn one way: none with depth till all of them are in,
-	// then all at once - and once shown, each asked for after on as it
-	// comes in.
-	test("a set of heads is drawn with depth all at once, once the last is in", async () => {
+	// Each head on him as soon as it is made, what stood in for it till then -
+	// and what waits on all of them told once the last is in.
+	const sprite = (): HeadSprite => ({ img: {} as never, cx: 0, cy: 0, h: 1 });
+	const deep = () => ({ meshes: [] }) as unknown as HeadDeep;
+	const turn = () => new Promise((r) => setTimeout(r, 0));
+	test("his own cast drawn as soon as it is made, till his whole head is in - and not asked for past that", async () => {
+		const face = {
+			body: { color: "#bb876f" },
+			hair: { id: "short", color: "#272421" },
+		} as FaceConfig;
+		const his = sprite();
+		const cast = deep();
+		const whole = deep();
+		let done!: (d: HeadDeep | undefined) => void;
+		let over!: AbortSignal;
+		await standIn(his, face, new Promise((r) => (done = r)), async (signal) => {
+			over = signal;
+			return cast;
+		});
+		await turn();
+		assert.strictEqual(deepNow({ head: his } as Look), cast);
+		// (No other head of his once he is close: the whole one is on its way.)
+		assert.isUndefined(await cast.close!());
+		assert.isFalse(over.aborted);
+		done(whole);
+		await turn();
+		assert.isTrue(over.aborted);
+		// (The whole one there first: the cast nowhere.)
+		const late = sprite();
+		late.deep = whole;
+		await standIn(late, face, Promise.resolve(whole), async () => deep());
+		await turn();
+		assert.strictEqual(deepNow({ head: late } as Look), whole);
+	});
+	test("a set of heads: each on as it comes in, all of them told of once", async () => {
 		let shown = 0;
 		const set = headSet("test", () => {
 			shown += 1;
 		});
-		const sprite = (): HeadSprite => ({ img: {} as never, cx: 0, cy: 0, h: 1 });
-		const deep = () => ({ meshes: [] }) as unknown as HeadDeep;
 		const [a, b, c] = [sprite(), sprite(), sprite()];
+		c.plain = deep();
 		let doneB!: (d: HeadDeep | undefined) => void;
-		const da = deep();
-		const db = deep();
-		set.hold(a, Promise.resolve(da));
-		set.hold(b, new Promise((r) => (doneB = r)));
-		// (One that would not build: drawn as he was.)
-		set.hold(c, Promise.resolve(undefined));
-		set.asked();
-		await new Promise((r) => setTimeout(r, 0));
-		assert.isUndefined(a.deep);
-		assert.strictEqual(a.made, da);
-		assert.isFalse(set.shown);
-		doneB(db);
-		await new Promise((r) => setTimeout(r, 0));
-		assert.isTrue(set.shown);
-		assert.strictEqual(shown, 1);
-		assert.strictEqual(a.deep, da);
-		assert.isUndefined(a.made);
-		assert.strictEqual(b.deep, db);
-		assert.isUndefined(c.deep);
-		// After: on as it comes in.
-		const d = sprite();
-		const dd = deep();
-		set.hold(d, Promise.resolve(dd));
-		await new Promise((r) => setTimeout(r, 0));
-		assert.strictEqual(d.deep, dd);
-		assert.strictEqual(shown, 1);
-	});
-
-	// Not shown before all of it is asked for, even with every head in.
-	test("a set is not drawn with depth before all of it is asked for", async () => {
-		const set = headSet("test");
-		const a: HeadSprite = { img: {} as never, cx: 0, cy: 0, h: 1 };
-		const da = { meshes: [] } as unknown as HeadDeep;
-		set.hold(a, Promise.resolve(da));
-		await new Promise((r) => setTimeout(r, 0));
-		assert.isFalse(set.shown);
-		assert.isUndefined(a.deep);
-		set.asked();
-		assert.isTrue(set.shown);
-		assert.strictEqual(a.deep, da);
-	});
-
-	// A head made small (its cast any card's to draw): the page's picture of
-	// him let go of once it is on - a head made whole's kept.
-	test("a head made small put on: his flat picture let go of", async () => {
-		const set = headSet("test");
-		const sprite = (): HeadSprite => ({
-			img: { width: 9, height: 12 } as never,
-			cx: 0,
-			cy: 0,
-			h: 1,
-		});
-		const [a, b] = [sprite(), sprite()];
-		const small = {
-			meshes: [],
-			close: async () => undefined,
-		} as unknown as HeadDeep;
-		set.hold(a, Promise.resolve(small));
-		set.hold(b, Promise.resolve({ meshes: [] } as unknown as HeadDeep));
-		await new Promise((r) => setTimeout(r, 0));
-		assert.strictEqual(a.img.width, 9);
-		set.asked();
-		assert.strictEqual(a.deep, small);
-		assert.strictEqual(a.img.width, 0);
-		assert.strictEqual(a.img.height, 0);
-		assert.strictEqual(b.img.width, 9);
-	});
-
-	// His cast on the device already: nothing of him drawn flat, not even while
-	// the rest of them come in - and shown as they are in, no cut waited for.
-	test("a set all kept: no picture of a flat head painted", async () => {
-		let painted = 0;
-		let waited = 0;
-		const set = headSet("test", undefined, false, () => {
-			waited += 1;
-		});
-		const sprite = (): HeadSprite => ({
-			img: { width: 0, height: 0 } as never,
-			cx: 0,
-			cy: 0,
-			h: 1,
-			again: () => {
-				painted += 1;
-			},
-		});
-		const [a, b] = [sprite(), sprite()];
-		const deep = () => ({ meshes: [] }) as unknown as HeadDeep;
-		set.hold(a, Promise.resolve(deep()));
-		set.hold(b, Promise.resolve(deep()));
-		await new Promise((r) => setTimeout(r, 0));
-		set.asked();
-		await new Promise((r) => setTimeout(r, 0));
-		assert.isTrue(set.shown);
-		assert.isDefined(a.deep);
-		assert.isDefined(b.deep);
-		assert.strictEqual(painted, 0);
-		assert.strictEqual(waited, 0);
-	});
-
-	// All in: put on when it is told to be (a game's next cut), those come in
-	// meanwhile with them.
-	test("a set all in is put on at its own time", async () => {
-		let show: (() => void) | undefined;
-		const set = headSet("test", undefined, false, (go) => {
-			show = go;
-		});
-		const sprite = (): HeadSprite => ({ img: {} as never, cx: 0, cy: 0, h: 1 });
-		const deep = () => ({ meshes: [] }) as unknown as HeadDeep;
-		const [a, b] = [sprite(), sprite()];
 		const [da, db] = [deep(), deep()];
 		set.hold(a, Promise.resolve(da));
+		set.hold(b, new Promise((r) => (doneB = r)));
+		// (One that would not build: what stood in for it still does.)
+		set.hold(c, Promise.resolve(undefined));
 		set.asked();
-		await new Promise((r) => setTimeout(r, 0));
-		assert.isFunction(show);
-		assert.isFalse(set.shown);
-		assert.isUndefined(a.deep);
-		set.hold(b, Promise.resolve(db));
-		await new Promise((r) => setTimeout(r, 0));
-		assert.isUndefined(b.deep);
-		show!();
-		assert.isTrue(set.shown);
+		await turn();
 		assert.strictEqual(a.deep, da);
+		assert.isFalse(set.shown);
+		doneB(db);
+		await turn();
+		assert.isTrue(set.shown);
+		assert.strictEqual(shown, 1);
 		assert.strictEqual(b.deep, db);
+		assert.isUndefined(c.deep);
+		assert.strictEqual(deepNow({ head: c } as Look), c.plain);
+		assert.strictEqual(deepNow({ head: b } as Look), db);
+		// After: the same.
+		const d = sprite();
+		set.hold(d, Promise.resolve(da));
+		await turn();
+		assert.strictEqual(d.deep, da);
+		assert.strictEqual(shown, 1);
+	});
+	test("a set is not all in before all of it is asked for", async () => {
+		const set = headSet("test");
+		set.hold(sprite(), Promise.resolve(deep()));
+		await turn();
+		assert.isFalse(set.shown);
+		set.asked();
+		assert.isTrue(set.shown);
 	});
 });

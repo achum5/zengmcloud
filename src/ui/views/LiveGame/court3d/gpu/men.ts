@@ -12,6 +12,7 @@ import type { FaceTex } from "../faces.ts";
 import {
 	bowOf,
 	headRadius,
+	deepNow,
 	headWithDepth,
 	type Look,
 	underJaw,
@@ -3311,7 +3312,7 @@ export const readyMan = (
 	// (His face has one only where they are wanted: see look.ts `head3d`.)
 	r.headR = 0;
 	// (In a cap, only if his head with depth has it on - see capGeo.ts.)
-	const deep = look.head?.deep;
+	const deep = deepNow(look);
 	if (deep && headWithDepth(look)) {
 		headPose(kept.bones.neck, body.headR, r.head, deep.size);
 		r.headR = body.headR * b.k * (deep.size?.k ?? 1);
@@ -3345,7 +3346,7 @@ export const headTurned = (
 	next?: ManNumbers,
 ): boolean => {
 	const { look, body, b, rig } = r;
-	const deep = look.head?.deep;
+	const deep = deepNow(look);
 	const tilt = r.face?.up ?? 0;
 	if (
 		!deep ||
