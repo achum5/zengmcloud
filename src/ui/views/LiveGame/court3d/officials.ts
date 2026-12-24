@@ -83,7 +83,7 @@ import {
 	TELLS,
 	TELLS_TO,
 } from "./reviews.ts";
-import { type Walker, walkerOf, walkingAt } from "./walker.ts";
+import { stepsFrom, type Walker, walkerOf, walkingAt } from "./walker.ts";
 
 // THE THREE OFFICIALS. What each is doing is worked out ahead (see
 // officialsPlan.ts): here is where he stands for it, how he gets there, and
@@ -1436,11 +1436,11 @@ const walkersOf = (
 	return list.of;
 };
 // THE OFFICIALS AT A MOMENT ABOUT TO BE CUT TO (see scene.ts cutAhead), a little
-// at a time: where they have been the last ten seconds to be there, a share of it
+// at a time: where they have been the last ten seconds or so to be there, a share of it
 // each, then each one's steps. (All of it in the frame cut to was a third as
 // much again as the ten men in it, and none of it worked out ahead: 30 to 60 ms
 // on Alex's iPhone, 12-24.)
-const WARM_SHARES = 5;
+const WARM_SHARES = 6;
 export const officialsAhead = (
 	tl: CourtTimeline,
 	t: number,
@@ -1458,7 +1458,9 @@ export const officialsAhead = (
 		...Array.from({ length: WARM_SHARES }, (_, i) => () => {
 			const track = refPathOf(tl);
 			const to = Math.min(track.n - 1, Math.floor(t / STEP) + 2);
-			const from = Math.max(0, to - WARM);
+			// (From as far back as his first step there would have it from.)
+			const first = Math.floor(stepsFrom(tl, t) / STEP - 0.5);
+			const from = clamp(first - WARM, 0, to);
 			if (
 				track.out[to] === undefined &&
 				!track.runs.some((q) => q.k >= from && q.k <= to)
@@ -1468,10 +1470,7 @@ export const officialsAhead = (
 			refAt(
 				tl,
 				track,
-				Math.max(
-					from,
-					Math.round(to - (WARM * (WARM_SHARES - 1 - i)) / WARM_SHARES),
-				),
+				Math.round(from + ((to - from) * (i + 1)) / WARM_SHARES),
 			);
 		}),
 		...next.of.map((w, i) => () => {
