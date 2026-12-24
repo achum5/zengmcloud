@@ -41,7 +41,12 @@ import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { holdReloads } from "../../util/freshReload.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { local, useLocal } from "../../util/local.ts";
+import {
+	useLiveBroadcast,
+	useLiveBroadcastAt,
+} from "../../hooks/useLiveBroadcast.ts";
 import { liveGameOver } from "../../util/liveGameOver.ts";
+import { usePictureOver } from "../../util/pictureOver.ts";
 import { showLive } from "../../util/showLive.ts";
 import { PortraitSeason } from "../../util/portraitJerseys.ts";
 import { finishOf } from "../../util/liveGameWording.basketball.ts";
@@ -1640,10 +1645,10 @@ export const LiveGame = (
 	// the simmer's cursor (no own timer) and the page is locked; on the broadcaster
 	// we additionally heartbeat our cursor to the room. In single-player both are
 	// false and nothing below changes.
-	const { gamecastLayout, mpLiveBroadcast, refreshedLook, userTid } = useLocal([
+	const mpLiveBroadcast = useLiveBroadcast();
+	const { gamecastLayout, refreshedLook, userTid } = useLocal([
 		"gamecastLayout",
 		"refreshedLook",
-		"mpLiveBroadcast",
 		// Which team this device manages, so the box scores below can lead with
 		// it - see liveBoxScoreLayout.ts.
 		"userTid",
@@ -1695,8 +1700,8 @@ export const LiveGame = (
 		__SPORT === "basketball" &&
 		(isFollower || followEnded) &&
 		onClockRef.current;
-	// (Going from game to game, a phone never builds one it may be gone from
-	// before it's up: on the 2D court till it's there to be read back.)
+	// (Several of them up at once on a phone: on the 2D court till all are
+	// there to be read back.)
 	const flatTillBuilt = !useBuiltAhead(
 		!!allLive,
 		props.events,
@@ -1720,6 +1725,10 @@ export const LiveGame = (
 		[onClock, court3dLost, flatTillBuilt, props.initialBoxScore],
 	);
 	const [clockUp, setClockUp] = useState(false);
+	// Where it has got to there - which is nothing to this page while its own
+	// 3D court plays it by the league's clock (useLiveBroadcast.ts).
+	const followAt = useLiveBroadcastAt(isFollower && !(clock && clockUp));
+	const covered = usePictureOver();
 	// (And one with the time for all of it: at the speed it is to go at, not
 	// this device's own.)
 	const clockRate =
@@ -1827,15 +1836,15 @@ export const LiveGame = (
 	// what it staged - sent nothing of it, so is stepped.)
 	const sync3d =
 		(__SPORT === "basketball" ||
-			(__SPORT === "football" && mpLiveBroadcast?.sync?.fp !== undefined)) &&
+			(__SPORT === "football" && followAt.sync?.fp !== undefined)) &&
 		isFollower &&
 		court3d &&
 		mpLiveBroadcast?.gid === props.initialBoxScore?.gid
-			? mpLiveBroadcast?.sync
+			? followAt.sync
 			: undefined;
-	const followCursor = mpLiveBroadcast?.cursor ?? 0;
+	const followCursor = followAt.cursor;
 	const followPaused = !!mpLiveBroadcast?.paused;
-	const followRecv = mpLiveBroadcast?.recvAt;
+	const followRecv = followAt.recvAt;
 	// The game the 3D court found it can't play along with (the other court
 	// staged it differently - see Court3D's onLost): stepped line by line.
 	const [alongLostGid, setAlongLostGid] = useState<number | undefined>();
@@ -1880,7 +1889,7 @@ export const LiveGame = (
 	// WATCHED BY THE LEAGUE'S CLOCK, the game stands on this screen where its
 	// picture has it: in the header's live scores too (see liveShown.ts).
 	const clockTime = useRef<{ q: string; clock: string } | undefined>(undefined);
-	const clockShown = !!clock && clockUp;
+	const clockShown = !!clock && clockUp && !covered;
 	const tellLiveShown = useCallback(() => {
 		const { teams } = boxScore.current;
 		if (shownGid !== undefined) {
@@ -2427,7 +2436,7 @@ export const LiveGame = (
 	// playback forward to the same position (fast-forwarding through any gap, e.g.
 	// when we first join mid-game). Pure catch-up - it never runs ahead of the
 	// simmer, so we always show exactly what they've shown.
-	const followerCursor = isFollower ? (mpLiveBroadcast?.cursor ?? 0) : 0;
+	const followerCursor = followAt.cursor;
 	useEffect(() => {
 		// (Playing along, the court asks for its own lines.)
 		if (!isFollower || playAlong || !started || !events.current) {
@@ -3447,6 +3456,8 @@ export const LiveGame = (
 									rate={clock.speed}
 									follower={false}
 									clock={clock}
+									held={covered}
+									quiet={covered}
 									onLive={onClockUp}
 									onTime={onClockTime}
 									onReady={onCourt3DReady}
@@ -3964,7 +3975,7 @@ const useRemountKey = (initialBoxScore: any) => {
 	// matches the broadcast gid) - remounting with the previous game's props
 	// replays the old game, and LiveGame's own recovery effect keeps refreshing
 	// the view until the payload lands.
-	const { mpLiveBroadcast } = useLocal(["mpLiveBroadcast"]);
+	const mpLiveBroadcast = useLiveBroadcast();
 	const remountKey = useRef(0);
 	const lastFollowedStartedAt = useRef<number | undefined>(undefined);
 	const lastGid = useRef<number | undefined>(undefined);
@@ -4022,20 +4033,16 @@ const LiveGameWrapper = (props: View<"liveGame">) => {
 };
 
 // The picture on today's page, on whichever live game it has gone to
-// (AllLive.tsx).
-export const LivePicture = ({
-	all,
-	game,
-}: {
-	all: AllLive;
-	game: View<"liveGame">;
-}) => {
-	const remountKey = useRemountKey(game.initialBoxScore);
-	return (
-		<PortraitSeason.Provider value={game.initialBoxScore?.season}>
-			<LiveGame key={remountKey} {...game} allLive={all} />
-		</PortraitSeason.Provider>
-	);
-};
+// (AllLive.tsx). (Drawn again for itself, not with the page round it.)
+export const LivePicture = memo(
+	({ all, game }: { all: AllLive; game: View<"liveGame"> }) => {
+		const remountKey = useRemountKey(game.initialBoxScore);
+		return (
+			<PortraitSeason.Provider value={game.initialBoxScore?.season}>
+				<LiveGame key={remountKey} {...game} allLive={all} />
+			</PortraitSeason.Provider>
+		);
+	},
+);
 
 export default LiveGameWrapper;

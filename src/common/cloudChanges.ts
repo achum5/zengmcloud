@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2078,
+		date: "2026-12-23",
+		text: "3D players holding the ball keep their balance. A player on his pivot foot used to lean way over to one side with nothing under him and never fall. Now his weight has to be held up by where his feet are as he pivots, jabs and pump fakes, and his free foot comes down a real stance away from his pivot foot.",
+	},
+	{
+		n: 2077,
+		date: "2026-12-23",
+		text: "3D defenders get back calmly. They read where their man and the ball are headed and ease into their spots like NBA players, instead of running past them, stopping dead and coming back out.",
+	},
+	{
+		n: 2076,
+		date: "2026-12-23",
+		text: "Live 3D games on phones: a game you join on today's page comes up in 3D as soon as the part being played is ready, instead of waiting for the whole rest of the game. And it plays smoother: the scores, stories and recaps on the page aren't redrawn several times a second behind the picture any more.",
+	},
+	{
+		n: 2075,
+		date: "2026-12-23",
+		text: "Sportsbook: open a live game and it plays in 3D right there, above your bet slip, while its lines move. On a phone, tap Watch live and it stays at the top as you scroll through the props.",
+	},
+	{
 		n: 2074,
 		date: "2026-12-23",
 		text: "Online leagues: a player can't end up in two moves at once any more. If two of you sign the same free agent, or trade for the same player, in the same moment, the first one gets him. The other move is undone completely, never half of it, and that GM is told who has him now.",
