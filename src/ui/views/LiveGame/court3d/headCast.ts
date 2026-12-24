@@ -633,26 +633,3 @@ export const castOf = (deep: HeadDeep): HeadDeep => ({
 	...(deep.beardTop && { beardTop: deep.beardTop }),
 	...(deep.cast && { cast: deep.cast }),
 });
-// AND THE HEAVY OF IT LET GO OF THERE AND THEN (once it is kept on the
-// device: see headStore.ts): some half a MB a head, a few heads a second on a
-// phone, not held till its browser next clears up.
-export const letGoWhole = (deep: HeadDeep) => {
-	const all: ArrayBufferView[] = [deep.pic.data, deep.bump.data];
-	for (const { points, idx, ears } of deep.meshes) {
-		all.push(points, idx, ears.points, ears.idx);
-	}
-	for (const hair of [deep.cards, deep.beard, deep.brows]) {
-		for (const { points, idx } of hair?.lods ?? []) {
-			all.push(points, idx);
-		}
-	}
-	for (const { points, idx } of deep.wear?.lods ?? []) {
-		all.push(points, idx);
-	}
-	for (const { buffer } of all) {
-		// (Where the browser can: Safari from 17.4.)
-		if (buffer instanceof ArrayBuffer && "transfer" in buffer) {
-			buffer.transfer(0);
-		}
-	}
-};

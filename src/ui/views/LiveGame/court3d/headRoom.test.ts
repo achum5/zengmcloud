@@ -27,6 +27,8 @@ vi.mock("./headStore.ts", () => ({
 	storeCast: () => undefined,
 }));
 
+// (Not those another file's tests loaded, its store and all.)
+vi.resetModules();
 const { loadHeadDeep } = await import("./faces.ts");
 const { holdSize, letGoHeld } = await import("./held.ts");
 

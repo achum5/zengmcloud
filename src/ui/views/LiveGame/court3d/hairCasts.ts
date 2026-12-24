@@ -99,6 +99,10 @@ export const loadCuts = () => {
 	return cuts;
 };
 
+// (His hairline drawn over so much of how thick it grows, either side of
+// where it starts.)
+const SOFT = 0.15;
+
 // HIS HAIR SEEN, all round him: laid over what is seen of him so far - `skin`
 // and `faces` his skin's alone, how far out and how much it faces ahead.
 // (How much of it is at each look, its color and the way it faces; how much
@@ -183,56 +187,79 @@ export const cutLook = (
 	const much = new Float32Array(n);
 	const scalp = new Float32Array(n);
 	const ink = new Float32Array(n * INK);
+	// (The point of his skin at a pixel of it, and the way out there.)
+	const at = new Float32Array(6);
+	const pointAt = (o: number) => {
+		const e = o + S.w + 1;
+		const r = (skin[o]! + skin[e]!) / 2;
+		for (let k = 0; k < 3; k++) {
+			at[k + 3] = (WAYS[o * 3 + k]! + WAYS[e * 3 + k]!) / 2;
+			at[k] = C[k]! + at[k + 3]! * r;
+		}
+	};
+	const inFile = (i: number, j: number) => j * w + (grown.flip ? w - 1 - i : i);
+	// HOW MUCH GROWS AT EACH PIXEL (as hairMass.ts scalpOf has it).
+	const grows = new Float32Array(w * h);
 	for (let j = 0; j < h; j++) {
 		for (let i = 0; i < w; i++) {
-			const q = j * w + (grown.flip ? w - 1 - i : i);
-			const cell = px[w * h * 2 + q]!;
-			if (cell === 0) {
-				continue;
-			}
-			const hangs = (cell & CUT_HANGS) > 0;
-			// (The point of his skin there.)
-			const o = j * FINE * S.w + i * FINE;
-			const r = (skin[o]! + skin[o + S.w + 1]!) / 2;
-			const wx = (WAYS[o * 3]! + WAYS[(o + S.w + 1) * 3]!) / 2;
-			const wy = (WAYS[o * 3 + 1]! + WAYS[(o + S.w + 1) * 3 + 1]!) / 2;
-			const wz = (WAYS[o * 3 + 2]! + WAYS[(o + S.w + 1) * 3 + 2]!) / 2;
-			const x = C[0] + wx * r;
-			const y = C[1] + wy * r;
-			const z = C[2] + wz * r;
-			// HOW MUCH GROWS THERE (as hairMass.ts scalpOf has it).
-			let d = 1;
-			if (!hangs && !(over && !thin)) {
+			const cell = px[w * h * 2 + inFile(i, j)]!;
+			let d = cell === 0 ? 0 : 1;
+			if (cell !== 0 && (cell & CUT_HANGS) === 0 && (thin || !over)) {
+				const o = j * FINE * S.w + i * FINE;
+				pointAt(o);
+				const x = at[0]!;
+				const y = at[1]!;
+				const z = at[2]!;
 				d = grownSide(x, y, z, grown, ear);
 				const ahead = (faces[o]! + faces[o + S.w + 1]!) / 2;
-				if (
-					!grown.thin &&
-					ahead > FACE_FRONT[0] &&
-					z >= bil(zm, x, y, 0)
-				) {
+				if (!grown.thin && ahead > FACE_FRONT[0] && z >= bil(zm, x, y, 0)) {
 					d = grownFront(drawnAt(x, y), d, ahead, grown.crown);
 				}
 				if (lift) {
 					d = sm(lift[0], lift[1], d);
 				}
 			}
-			if (!hangs) {
-				const s = sm(0.03, 0.6, d);
-				scalp[o] = s;
-				scalp[o + 1] = s;
-				scalp[o + S.w] = s;
-				scalp[o + S.w + 1] = s;
-			}
-			if (d < edge && !over) {
+			grows[j * w + i] = d;
+		}
+	}
+	// (And between them, at each of a pixel's looks: a hairline is a line, not
+	// the edges of pixels.)
+	const looks = new Float32Array(FINE * FINE);
+	for (let j = 0; j < h; j++) {
+		for (let i = 0; i < w; i++) {
+			const q = inFile(i, j);
+			const cell = px[w * h * 2 + q]!;
+			if (cell === 0) {
 				continue;
 			}
-			const here =
-				((cell & (CUT_HANGS - 1)) / 4) *
-				(thin ? sm(0.06, 0.95, d) : 1) *
-				(combed ? sm(0.04, 0.35, d) : 1);
-			if (here === 0) {
+			const hangs = (cell & CUT_HANGS) > 0;
+			const o = j * FINE * S.w + i * FINE;
+			const d = grows[j * w + i]!;
+			let most = 0;
+			for (let e = 0; e < FINE * FINE; e++) {
+				const i1 = (i + (e & 1 ? 1 : w - 1)) % w;
+				const j1 = Math.max(0, Math.min(h - 1, j + (e >> 1 ? 1 : -1)));
+				looks[e] = hangs
+					? 1
+					: (d * 9 +
+							(grows[j * w + i1]! + grows[j1 * w + i]!) * 3 +
+							grows[j1 * w + i1]!) /
+						16;
+				most = Math.max(most, looks[e]!);
+				if (!hangs) {
+					scalp[o + (e & 1) + (e >> 1) * S.w] = sm(0.03, 0.6, looks[e]!);
+				}
+			}
+			if (most < edge - SOFT && !over) {
 				continue;
 			}
+			pointAt(o);
+			const x = at[0]!;
+			const y = at[1]!;
+			const z = at[2]!;
+			const wx = at[3]!;
+			const wy = at[4]!;
+			const wz = at[5]!;
 			// HOW FAR OUT IT STANDS (as hairCards.ts cardsLod lays it).
 			let up =
 				px[q]! *
@@ -265,7 +292,12 @@ export const cutLook = (
 			for (let e = 0; e < FINE * FINE; e++) {
 				const s = o + (e & 1) + (e >> 1) * S.w;
 				const to = skin[s]! + up;
-				if (to <= seen.r[s]!) {
+				const here =
+					((cell & (CUT_HANGS - 1)) / 4) *
+					(over ? 1 : sm(edge - SOFT, edge + SOFT, looks[e]!)) *
+					(thin ? sm(0.06, 0.95, looks[e]!) : 1) *
+					(combed ? sm(0.04, 0.35, looks[e]!) : 1);
+				if (here === 0 || to <= seen.r[s]!) {
 					continue;
 				}
 				much[s] = here;

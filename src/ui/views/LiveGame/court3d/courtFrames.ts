@@ -473,10 +473,6 @@ const WARM_WAIT_MS = 250;
 // still to make, the game's staging begun that very moment beside them, and
 // the page let go of by the phone a second later.
 const SETTLED_ON_TIME = 3;
-// (The players' heads with depth, all in, wait no longer than this for a cut
-// to be put on at - see courtLooks.ts headsTurn. A game on the league's
-// clock has none, in fifteen seconds or in a minute.)
-const HEADS_TURN_MOST_MS = 3000;
 
 // The picture's place in the frame of the court's clock (see playback.ts
 // PlayClock) and the camera's: all of it the court's own, kept from frame
@@ -969,7 +965,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let settledAt: number | undefined;
 	let settledOnTime = 0;
 	// (Since when the players' heads with depth have waited for a cut.)
-	let headsDueAt: number | undefined;
 	// (The stage a title is presented on last drawn, and whether any of it
 	// was made ready yet.)
 	let stageFor: unknown;
@@ -2382,17 +2377,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		const black =
 			o >= 0.999 || flash >= 0.999 || s.wipe.hold === now || unready;
-		// (The players' heads with depth, all in: put on while nothing of the
-		// men is seen, or none of them is at play - or once no cut has come
-		// this long.)
-		if (lk.headsTurn) {
-			headsDueAt ??= now;
-			if (black || warm || staging || now - headsDueAt > HEADS_TURN_MOST_MS) {
-				lk.headsTurn();
-				lk.headsTurn = undefined;
-				headsDueAt = undefined;
-			}
-		}
 		const frame: Frame = {
 			ctx,
 			scratch,

@@ -58,7 +58,7 @@ export const S = { w: CAST.pic.w * FINE, h: CAST.pic.h * FINE };
 // his jaw, nothing drawn on them as fine as that, one look to a pixel of his
 // picture, the first of its four - that far round from straight ahead, from
 // so far down the picture to so far.)
-const AT_FACE = { round: 1.1, from: 0.2, to: 0.86 };
+const AT_FACE = { round: 1.9, from: 0.2, to: 0.86 };
 const FOR_ALL = 1;
 const NOT = 2;
 const WHICH = (() => {
@@ -248,7 +248,12 @@ export const look = (
 };
 
 // (A picture read between its pixels, at uv: into `out`.)
-export const reader = (w: number, h: number, data: ArrayLike<number>, per: number) => {
+export const reader = (
+	w: number,
+	h: number,
+	data: ArrayLike<number>,
+	per: number,
+) => {
 	return (u: number, v: number, out: Float32Array) => {
 		const x = Math.max(0, Math.min(w - 1, u * w - 0.5));
 		const y = Math.max(0, Math.min(h - 1, v * h - 0.5));
@@ -291,4 +296,3 @@ export const spread = ({ r, ink, on }: Seen) => {
 		}
 	}
 };
-

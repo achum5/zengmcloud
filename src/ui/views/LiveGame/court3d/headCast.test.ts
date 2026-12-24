@@ -1,13 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-	CAST,
-	CAST_POINTS,
-	castHead,
-	castOf,
-	letGoWhole,
-	parseLocks,
-	wayIn,
-} from "./headCast.ts";
+import { CAST, CAST_POINTS, castHead, castOf, wayIn } from "./headCast.ts";
 import { layersFrom, SMALL_TILE } from "./faceLayers.ts";
 import {
 	HEAD_POINT,
@@ -16,7 +8,8 @@ import {
 	headMeshes,
 	type HeadDeep,
 } from "./headGeo.ts";
-import { CARD_FILES, cardsAtlas } from "./hairCards.ts";
+import { CARD_FILES } from "./hairCards.ts";
+import { CUT_PIC, parseCuts } from "./hairCasts.ts";
 
 const SKIN = [200, 150, 110] as const;
 // A head drawn as an oval of skin (see headWorker.test.ts), made small.
@@ -45,7 +38,7 @@ const small = (): HeadDeep => {
 
 describe("a head seen small, cast from his own", () => {
 	const deep = small();
-	const cast = castHead(deep, new Map())!;
+	const cast = castHead(deep)!;
 	const at = (i: number) =>
 		[0, 1, 2].map((k) => cast.points[i * 4 + k]! / CAST.unit);
 	test("as big as he is, every way", () => {
@@ -87,16 +80,6 @@ describe("a head seen small, cast from his own", () => {
 		expect(light.pic.data.length + light.bump.data.length).toBe(0);
 		expect(light.reach).toBeGreaterThanOrEqual(deep.reach);
 	});
-	test("the heavy of it let go of, all of what is kept still there", () => {
-		const whole = small();
-		const made = castHead(whole, new Map())!;
-		const light = castOf({ ...whole, cast: made });
-		letGoWhole(whole);
-		expect(whole.pic.data.length).toBe(0);
-		expect(whole.meshes[0]!.points.length).toBe(0);
-		expect(light.cast!.points.length).toBe(CAST_POINTS * 4);
-		expect(light.cast!.pic.some((v) => v > 0)).toBe(true);
-	});
 	test("which way it faces, in one number and back", () => {
 		for (const [x, y, z] of [
 			[0, 0, 1],
@@ -122,18 +105,22 @@ describe("a head seen small, cast from his own", () => {
 	});
 });
 
-test("every picture of locks his hair's cards have, small too (see tools/hair/small.py)", async () => {
+test("every cut his hair is laid in cards for, seen small too (see tools/hair/castCuts.ts)", async () => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);
-	const b: Uint8Array = fs.readFileSync("public/img/hair/cards/small.bin");
-	const locks = parseLocks(
+	const b: Uint8Array = fs.readFileSync("public/img/hair/casts.bin");
+	const cuts = parseCuts(
 		b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer,
 	);
-	const names = Object.keys(CARD_FILES).map((id) => cardsAtlas(id).name);
-	for (const name of new Set(names)) {
-		const pic = locks.get(name);
-		expect(pic, name).toBeDefined();
-		expect(pic!.px.length).toBe(pic!.w * pic!.h * 2);
+	// (A buzz cut faded all over is only a shade on his scalp.)
+	expect([...cuts.keys()]).toEqual(
+		Object.keys(CARD_FILES).filter((id) => !/^short-fade/.test(id)),
+	);
+	const { w, h } = CUT_PIC;
+	for (const { id, px } of cuts.values()) {
 		// (Some of it hair.)
-		expect(pic!.px.some((v, i) => i % 2 === 1 && v > 128)).toBe(true);
+		expect(
+			px.subarray(w * h * 2).some((v) => (v & 7) === 4),
+			id,
+		).toBe(true);
 	}
 });

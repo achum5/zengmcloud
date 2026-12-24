@@ -2415,7 +2415,7 @@ export const headsDeepDraw = (
 			hairIn(gl, h, near)
 		) {
 			heads.push({ ...head, deep: near });
-		} else if (head.cap) {
+		} else if (capOf(head)) {
 			const c = castCapOf(gl, h, deep.cast);
 			small.push({ cast: c.under, head });
 			caps.push({ head, crown: c.crown, peak: c.peak });

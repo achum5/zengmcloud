@@ -3,10 +3,10 @@ import { type PicPen } from "./canvases.ts";
 // the team's main color, the panels at its sides in its second, the button
 // on top and the piping along the peak in its third.
 //
-// Facing the camera it is his faces.js face's own cap (the game's own art:
-// faces.js draws his hair under it), with the team's logo on the front of
-// it (see capHead.ts); side on and from behind it is drawn here, over his
-// head as figure.ts has drawn it, to match.
+// (Of a head drawn flat: see capGeo.ts for one with depth.) Facing the camera
+// it is his faces.js face's own cap (the game's own art: faces.js draws his
+// hair under it - see capHead.ts); side on and from behind it is drawn here,
+// over his head as figure.ts has drawn it, to match.
 
 import { cutTo } from "./cut.ts";
 

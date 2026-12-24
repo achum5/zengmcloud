@@ -1,8 +1,9 @@
-import { type PicCanvas, pen2d } from "./canvases.ts";
+import type { PicCanvas } from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
 import { underHat, withoutRetired } from "facesjs";
 import type { Cap } from "./cap.ts";
-import { loadHead, loadHeadDeep, type HeadSprite } from "./faces.ts";
+import { faceSprite, loadHeadDeep, standIn, type HeadSprite } from "./faces.ts";
+import type { HeadDeep } from "./headGeo.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
 
 // His hair under a cap, as faces.js cuts it there: a head of it that would
@@ -22,83 +23,46 @@ const bytesOf = (hex: string) => {
 	return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
-// HIS FACE WITH THE CAP ON, for the court to stamp on his shoulders (see
-// faces.ts): drawn by faces.js in the cap's colors, and the team's logo
-// (`crest`, if it has been read) laid on the front of the crown.
-//
-// faces.js draws in a 400 x 600 box, the crown's front about here in it.
-const FRONT = { x: 200, y: 146, w: 86, h: 62 };
+// HIS HEAD WITH THE CAP ON, for the court to put on his shoulders (see
+// faces.ts): his head with depth, his hair cut short for it, the cap on it a
+// shape of its own in the cap's colors (see capGeo.ts), the team's logo
+// (`crest`, if it has been read) on the front of its crown - and on what stands
+// in for his head till it is made. (Its picture, for what has no graphics card
+// to draw him with depth: faces.js's own drawing of a cap in its colors.)
 export const cappedHead = async (
-	face: FaceConfig | undefined,
+	given: FaceConfig | undefined,
 	cap: Cap,
 	crest: PicCanvas | undefined,
 ): Promise<{ sprite?: HeadSprite; skin?: string }> => {
-	if (!face) {
+	if (!given) {
 		return {};
 	}
-	const capped = structuredClone(face);
-	capped.accessories = { id: "hat3" };
+	const face = withoutRetired(given);
 	// (faces.js puts its second color on the crown, its first on the panels.)
-	// (His head as drawn, the cap on it: not yet with depth - the crest is
-	// painted on the drawing.)
-	const head = await loadHead(
-		capped,
-		[cap.panel, cap.crown, cap.trim],
-		true,
-		false,
-		false,
-	);
-	const sprite = head.sprite;
-	// His head with depth under it, the cap on it a shape of its own (see
-	// capGeo.ts) - once they are on (see gpu/look.ts `head3d`).
-	if (sprite && GL_LOOK.head3d) {
+	const colors: [string, string, string] = [cap.panel, cap.crown, cap.trim];
+	const capped: FaceConfig = { ...face, accessories: { id: "hat3" } };
+	const sprite = await faceSprite(capped, colors, true, GL_LOOK.head3d);
+	if (GL_LOOK.head3d) {
 		const under: FaceConfig = {
 			...face,
-			hair: {
-				...face.hair,
-				id: hairUnderCap(withoutRetired(face).hair?.id) ?? "short",
-			},
+			hair: { ...face.hair, id: hairUnderCap(face.hair?.id) ?? "short" },
 			accessories: { id: "none" },
 		};
+		const hat: HeadDeep["cap"] = {
+			crown: bytesOf(cap.crown),
+			panel: bytesOf(cap.panel),
+			trim: bytesOf(cap.trim),
+			crest,
+		};
+		const plain = await standIn(under);
+		sprite.plain = plain && { ...plain, cap: hat };
 		// (His hair under it as painted, not grown - see hairGrown.ts.)
-		void loadHeadDeep(
-			under,
-			[cap.panel, cap.crown, cap.trim],
-			false,
-			false,
-			false,
-		).then(
-			(deep) => {
-				if (deep) {
-					deep.cap = {
-						crown: bytesOf(cap.crown),
-						panel: bytesOf(cap.panel),
-						trim: bytesOf(cap.trim),
-						crest,
-					};
-					sprite.deep = deep;
-				}
-			},
-			() => undefined,
-		);
+		void loadHeadDeep(under, colors, false, false, false).then((deep) => {
+			if (deep) {
+				deep.cap = hat;
+				sprite.deep = deep;
+			}
+		});
 	}
-	if (sprite && crest) {
-		const g = pen2d(sprite.img);
-		if (g) {
-			// The sprite is the faces.js box cropped and scaled: from where the
-			// middle of his face is in each.
-			const k = sprite.h / 400;
-			const fit = Math.min(FRONT.w / crest.width, FRONT.h / crest.height) * k;
-			const w = crest.width * fit;
-			const h = crest.height * fit;
-			g.drawImage(
-				crest,
-				sprite.cx + (FRONT.x - 200) * k - w / 2,
-				sprite.cy + (FRONT.y - 300) * k - h / 2,
-				w,
-				h,
-			);
-		}
-	}
-	return head;
+	return { sprite };
 };

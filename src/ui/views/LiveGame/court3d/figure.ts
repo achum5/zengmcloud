@@ -358,11 +358,14 @@ export const shade = (c: string, f: number): string => {
 	return out;
 };
 
-// HIS HEAD WITH DEPTH (see gpu/heads3d.ts) - one made for him, in his cap
-// if he wears one - or drawn flat over him, faces.js's drawing (see
-// drawHeadAt).
+// HIS HEAD WITH DEPTH AS IT IS NOW: his own, or what stands in for it till it is
+// made (see faces.ts loadHead).
+export const deepNow = ({ head }: Look): HeadDeep | undefined =>
+	head?.deep ?? head?.plain;
+// WHETHER HE IS DRAWN WITH IT (see gpu/heads3d.ts) - in his cap if he wears
+// one - or flat over him (see drawHeadAt).
 export const headWithDepth = (look: Look): boolean => {
-	const deep = look.head?.deep;
+	const deep = deepNow(look);
 	return (
 		GL_LOOK.head3d && !!deep && (!look.cap || !!deep.cap) && !look.silhouette
 	);
@@ -386,9 +389,9 @@ export const drawnMiddle = (body: Body, head: V3): V3 => {
 		: { f: head.f, s: head.s, u: head.u + grow * CHIN_UNDER };
 };
 
-// His head's picture, to draw from - or none, let go of with his head with
-// depth on (see faces.ts putOn): wanted all the same (a card lost, say, and
-// what draws him not made on the next one yet), painted again.
+// His head's picture, to draw from - or none, never painted for a man with his
+// head with depth (see faces.ts loadHead): wanted all the same (no card to draw
+// him with it), painted now.
 const pictured = (sprite: HeadSprite | undefined): HeadSprite | undefined => {
 	if (sprite?.img.width === 0) {
 		sprite.again?.(sprite);

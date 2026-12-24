@@ -470,9 +470,6 @@ export type CourtLooks = {
 	// headsFirst): some of them still to come in.
 	readonly headsWait: boolean;
 	headsIn: number;
-	// The players' heads with depth all in, to be put on at the game's next
-	// cut (see faces.ts HeadSet, courtFrames.ts): what puts them on.
-	headsTurn: (() => void) | undefined;
 	// Nothing drawn till the players' body is here (see meshBody.ts).
 	meshWait: boolean;
 	// How the game looks, for the game (see courtGame.ts CourtLook).
@@ -551,32 +548,17 @@ export const makeCourtLooks = ({
 	// THE SCENE'S LIFE: goes when it does - and the heads it asked for and
 	// that are not begun go with it (see faces.ts DeepJob).
 	let life = new AbortController();
-	// ITS HEADS DRAWN ONE WAY (see faces.ts HeadSet): the players', the
-	// officials' and the coaches' with depth all at once, once the last of
-	// them is in - asked for once every player's face is in and his head
-	// asked for, and the officials' and coaches' (see the crew's, below:
+	// ITS HEADS AS A SET (see faces.ts HeadSet): the players', the officials'
+	// and the coaches' - asked for once every player's face is in and his
+	// head asked for, and the officials' and coaches' (see the crew's, below:
 	// how many of them still to be asked for). The rest of the crew a set
 	// of their own, each time the crew is.
-	// (Put on at the game's next cut: every man on the floor changed at once
-	// in the middle of a play was seen. A scene's own there and then: it is
-	// shown once they are on.)
 	let headsIn: (() => void) | undefined;
-	const menSet: HeadSet = headSet(
-		"the players, officials and coaches",
-		() => {
-			touch();
-			headsIn?.();
-			scene.current?.onHeads?.();
-		},
-		false,
-		(show) => {
-			if (scene.current) {
-				show();
-			} else {
-				l.headsTurn = show;
-			}
-		},
-	);
+	const menSet: HeadSet = headSet("the players, officials and coaches", () => {
+		touch();
+		headsIn?.();
+		scene.current?.onHeads?.();
+	});
 	// (The players' heads asked for, not come back yet.)
 	let headsDue = 0;
 	let officialsLeft = Infinity;
@@ -729,14 +711,13 @@ export const makeCourtLooks = ({
 		heads: new Map(),
 		faces: new Map(),
 		get headsDue() {
-			return headsDue + menSet.painting;
+			return headsDue;
 		},
 		facesDue: 0,
 		get headsWait() {
 			return !!scene.current?.headsFirst && !menSet.shown;
 		},
 		headsIn: 0,
-		headsTurn: undefined,
 		meshWait: mesh === "loading",
 		look: { current: undefined as never },
 		turn: () => {
@@ -1895,13 +1876,10 @@ export const makeCourtLooks = ({
 			// (And the people at the back of a scene of its own - see crew.ts
 			// CrewMember `extra`.)
 			const back = headSet("the people at the back", () => touch(), true);
-			// (The two on the air, looked at well before the rest of them are
-			// in, theirs on as soon as both are.)
-			const onAir = headSet("the two on the air", () => touch());
 			const onTheAir = (m: CrewMember) =>
 				(ON_AIR as readonly number[]).includes(m.pid);
 			const setOf = (m: CrewMember) =>
-				withMen(m) ? menSet : onTheAir(m) ? onAir : m.extra ? back : rest;
+				withMen(m) ? menSet : m.extra ? back : rest;
 			officialsLeft = wanted.filter(withMen).length;
 			menAsked();
 			const colorsOf = (m: CrewMember) =>
@@ -1946,7 +1924,6 @@ export const makeCourtLooks = ({
 					await new Promise((resolve) => setTimeout(resolve, 0));
 				}
 				if (alive) {
-					onAir.asked();
 					rest.asked();
 					back.asked();
 					crewVersion += 1;

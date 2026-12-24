@@ -8,7 +8,6 @@
 // (hairCards.ts) change; then CASTS_URL's v in hairCasts.ts.)
 import fs from "node:fs";
 import { gzipSync } from "node:zlib";
-import type { FaceConfig } from "facesjs";
 import {
 	headPlan,
 	layersFrom,
@@ -58,52 +57,12 @@ import {
 	headField,
 	headMeshes,
 } from "../../src/ui/views/LiveGame/court3d/headGeo.ts";
+import { FACE, PUBLIC, read } from "../heads/usual.ts";
+import { loadMan } from "../../src/ui/views/LiveGame/court3d/manHead.ts";
+import { svgPainter } from "../../src/ui/views/LiveGame/court3d/svgPaint.ts";
 import { parseLocks } from "./locks.ts";
 
-const PUBLIC = `${import.meta.dirname}/../../public`;
-const read = (file: string) => {
-	const b = fs.readFileSync(file);
-	return b.buffer.slice(
-		b.byteOffset,
-		b.byteOffset + b.byteLength,
-	) as ArrayBuffer;
-};
-// (The game's own loading, off the disk.)
-globalThis.fetch = (async (url: string) => {
-	const file = [PUBLIC, `${PUBLIC}/basketball`]
-		.map((d) => d + url.split("?")[0])
-		.find((f) => fs.existsSync(f));
-	return file
-		? new Response(read(file))
-		: new Response(undefined, { status: 404 });
-}) as typeof fetch;
-const { loadMan } =
-	await import("../../src/ui/views/LiveGame/court3d/manHead.ts");
-const { svgPainter } =
-	await import("../../src/ui/views/LiveGame/court3d/svgPaint.ts");
 const locks = parseLocks(read(`${import.meta.dirname}/small.bin`));
-
-// A USUAL HEAD: a plain face of faces.js's, neither lean nor full.
-const FACE = {
-	fatness: 0.45,
-	teamColors: ["#89bfd3", "#7a1319", "#07364f"],
-	hairBg: { id: "none" },
-	body: { id: "body", color: "#c68642", size: 1 },
-	jersey: { id: "jersey" },
-	ear: { id: "ear1", size: 1 },
-	head: { id: "head1", shave: "rgba(0,0,0,0)" },
-	eyeLine: { id: "none" },
-	smileLine: { id: "none", size: 1 },
-	miscLine: { id: "none" },
-	facialHair: { id: "none" },
-	eye: { id: "eye1", angle: 0, size: 1 },
-	eyebrow: { id: "eyebrow1", angle: 0, size: 1 },
-	hair: { id: "short", color: "#272421", flip: false },
-	mouth: { id: "straight", flip: false, size: 1 },
-	nose: { id: "nose1", flip: false, size: 1 },
-	glasses: { id: "none" },
-	accessories: { id: "none" },
-} as unknown as FaceConfig;
 
 const kitOf = (id: string): CardsKit | undefined => {
 	const { hang } = CARD_FILES[id]!;
@@ -225,24 +184,29 @@ for (const id of Object.keys(CARD_FILES)) {
 	const at = reader(pic.w, pic.h, pic.px, 2);
 	const t = new Float32Array(2);
 	const t2 = new Float32Array(2);
-	look(seen, C, xyzOf(f, per), cards.idx, (a, b, c, ba, bb, bc, ink, o) => {
-		const get = (k: number) =>
-			(i16[a * per * 2 + 12 + k]! * ba +
-				i16[b * per * 2 + 12 + k]! * bb +
-				i16[c * per * 2 + 12 + k]! * bc) /
-			32767;
-		const long = get(2) * 2;
-		at(get(0), get(1), t);
-		at(get(0) + (atlas.both ? 0.5 : 0), get(1), t2);
-		if (sm(0.12, 0.7, Math.max(t[1]!, t2[1]!) / 255) <= some(o)) {
-			return false;
-		}
-		ink[0] = litAt(t[0]! / 255, long, 0);
-		ink[1] = litAt(t[0]! / 255, long, 1);
-		ink[2] = litAt(t2[0]! / 255, long, 0);
-		ink[3] = long > HANGING ? 1 : 0;
-		return true;
-	},
+	look(
+		seen,
+		C,
+		xyzOf(f, per),
+		cards.idx,
+		(a, b, c, ba, bb, bc, ink, o) => {
+			const get = (k: number) =>
+				(i16[a * per * 2 + 12 + k]! * ba +
+					i16[b * per * 2 + 12 + k]! * bb +
+					i16[c * per * 2 + 12 + k]! * bc) /
+				32767;
+			const long = get(2) * 2;
+			at(get(0), get(1), t);
+			at(get(0) + (atlas.both ? 0.5 : 0), get(1), t2);
+			if (sm(0.12, 0.7, Math.max(t[1]!, t2[1]!) / 255) <= some(o)) {
+				return false;
+			}
+			ink[0] = litAt(t[0]! / 255, long, 0);
+			ink[1] = litAt(t[0]! / 255, long, 1);
+			ink[2] = litAt(t2[0]! / 255, long, 0);
+			ink[3] = long > HANGING ? 1 : 0;
+			return true;
+		},
 		0,
 		true,
 	);

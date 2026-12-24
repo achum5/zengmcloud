@@ -1,4 +1,11 @@
-import { type Affine, type El, NUM, parse, times, transformOf } from "./faceSvg.ts";
+import {
+	type Affine,
+	type El,
+	NUM,
+	parse,
+	times,
+	transformOf,
+} from "./faceSvg.ts";
 
 // A FACE'S DRAWING MADE A PICTURE WITHOUT A PAGE. Only the page can load an
 // SVG as an image: each man's drawings some 9 ms of it on a computer, more on
@@ -83,7 +90,8 @@ const makeLines = () => {
 	};
 };
 
-const PATH = /([AaCcHhLlMmQqSsTtVvZz])|([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)/gi;
+const PATH =
+	/([AaCcHhLlMmQqSsTtVvZz])|([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)/gi;
 const TAKES: Record<string, number> = {
 	a: 7,
 	c: 6,
@@ -290,7 +298,8 @@ const linesOf = (d: string) => {
 	}
 	return got;
 };
-const num = (el: El, k: string) => Number.parseFloat(el.attrs.get(k) ?? "0") || 0;
+const num = (el: El, k: string) =>
+	Number.parseFloat(el.attrs.get(k) ?? "0") || 0;
 const shapeLines = (el: El): Lines | undefined => {
 	if (el.tag === "path") {
 		return linesOf(el.attrs.get("d") ?? "");
@@ -348,15 +357,25 @@ const readColor = (s: string): Color | undefined => {
 	}
 	return NAMED[s.toLowerCase()];
 };
+// (A color written some other way - by its name, say, in a face somebody made
+// by hand: as the browser reads it - or not one at all: black, as it draws it.)
+const asCanvas = (s: string): string => {
+	const pen =
+		typeof OffscreenCanvas === "undefined"
+			? null
+			: new OffscreenCanvas(1, 1).getContext("2d");
+	if (!pen) {
+		return "";
+	}
+	pen.fillStyle = s;
+	return String(pen.fillStyle);
+};
 const unknown = (what: string) =>
 	new Error(`a drawing with something not known in it: ${what}`);
 const colorOf = (s: string): Color => {
 	let c = colors.get(s);
 	if (!c) {
-		c = readColor(s);
-		if (!c) {
-			throw unknown(s);
-		}
+		c = readColor(s) ?? readColor(asCanvas(s)) ?? NAMED.black!;
 		colors.set(s, c);
 	}
 	return c;
@@ -412,7 +431,8 @@ const penOf = (pen: Pen, a: Map<string, string>): Pen => {
 		join: a.get("stroke-linejoin") ?? pen.join,
 		cap: a.get("stroke-linecap") ?? pen.cap,
 		miter: f("stroke-miterlimit", pen.miter),
-		evenOdd: (a.get("fill-rule") ?? (pen.evenOdd ? "evenodd" : "")) === "evenodd",
+		evenOdd:
+			(a.get("fill-rule") ?? (pen.evenOdd ? "evenodd" : "")) === "evenodd",
 		fillMuch: f("fill-opacity", pen.fillMuch),
 		strokeMuch: f("stroke-opacity", pen.strokeMuch),
 	};
@@ -799,7 +819,11 @@ export const svgPainter = (w: number, h: number) => {
 				}
 				px[o + 3] = al + px[o + 3]! * left;
 			}
-			edge.fill(0, y * wide + Math.max(0, ex0), y * wide + Math.min(wide, ex1 + 1));
+			edge.fill(
+				0,
+				y * wide + Math.max(0, ex0),
+				y * wide + Math.min(wide, ex1 + 1),
+			);
 		}
 		s.x0 = Math.min(s.x0, x0);
 		s.x1 = Math.max(s.x1, x1);
@@ -834,12 +858,13 @@ export const svgPainter = (w: number, h: number) => {
 				s.px[from + i * step] = sum / d;
 				const out = i - back;
 				const into = i + d - back;
-				sum +=
-					(into < n ? row[into]! : 0) - (out >= 0 ? row[out]! : 0);
+				sum += (into < n ? row[into]! : 0) - (out >= 0 ? row[out]! : 0);
 			}
 		};
 		for (let k = 0; k < 4; k++) {
-			for (const back of d % 2 === 1 ? [lead, lead, lead] : [lead, lead - 1, lead]) {
+			for (const back of d % 2 === 1
+				? [lead, lead, lead]
+				: [lead, lead - 1, lead]) {
 				for (let y = y0; y < y1; y++) {
 					pass((y * w + x0) * 4 + k, x1 - x0, 4, back);
 				}
@@ -910,7 +935,10 @@ export const svgPainter = (w: number, h: number) => {
 		return id ? all.get(id) : undefined;
 	};
 	const runOf = (g: El, m: Affine): Run => {
-		if (g.tag !== "linearGradient" || g.attrs.get("gradientUnits") !== "userSpaceOnUse") {
+		if (
+			g.tag !== "linearGradient" ||
+			g.attrs.get("gradientUnits") !== "userSpaceOnUse"
+		) {
 			throw unknown(g.tag);
 		}
 		const n = times(m, transformOf(g.attrs.get("gradientTransform")));
@@ -1002,8 +1030,7 @@ export const svgPainter = (w: number, h: number) => {
 		}
 		const dash = a.get("stroke-dasharray");
 		const filled = own.fill !== "none" && own.fillMuch > 0;
-		const lined =
-			own.stroke !== "none" && own.strokeMuch > 0 && own.wide > 0;
+		const lined = own.stroke !== "none" && own.strokeMuch > 0 && own.wide > 0;
 		if (lined && dash && dash !== "none") {
 			throw unknown("dashes");
 		}
@@ -1044,7 +1071,11 @@ export const svgPainter = (w: number, h: number) => {
 			if (how.length !== 1 || how[0]!.tag !== "feGaussianBlur") {
 				throw unknown(how[0]?.tag ?? "a filter of nothing");
 			}
-			blur(s, num(how[0]!, "stdDeviation") * Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])));
+			blur(
+				s,
+				num(how[0]!, "stdDeviation") *
+					Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])),
+			);
 		}
 		let light: Sheet | undefined;
 		if (mask) {

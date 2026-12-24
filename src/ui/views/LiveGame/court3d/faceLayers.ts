@@ -555,7 +555,7 @@ export const TILE = tileAt(DEEP.scale);
 export const SMALL_TILE = tileAt(DEEP.scale / 2);
 // (Of a head only ever cast - see headGeo.ts HeadTone `castOnly`: a cast's
 // picture is half as fine again over his face.)
-export const CAST_TILE = tileAt(DEEP.scale / 4);
+export const CAST_TILE = tileAt(DEEP.scale / 2.5);
 export const tileFor = ({
 	small,
 	castOnly,
@@ -563,48 +563,8 @@ export const tileFor = ({
 	small?: boolean;
 	castOnly?: boolean;
 }) => (castOnly ? CAST_TILE : small ? SMALL_TILE : TILE);
-// (A drawing at its picture's size.)
-export const tileSized = (svg: string, tile: typeof TILE) =>
-	svg
-		.replace('width="400"', `width="${tile.w}"`)
-		.replace('height="600"', `height="${tile.h}"`);
-// ALL OF A SMALL HEAD'S DRAWINGS ON ONE SHEET, side by side: one drawing for
-// the page to load and one picture to read back, a third of the work of a
-// dozen of each - and one turn between the game's frames in place of a
-// dozen (see faces.ts). As each is alone: what it names its own (its
-// filters, its clips), what it blends with nothing but itself.
-export const tileSheet = (svgs: readonly string[], tile: typeof TILE) => {
-	const cells = svgs.map((svg, i) =>
-		tileSized(svg, tile)
-			.replaceAll(/\bid="([^"]+)"/g, `id="t${i}-$1"`)
-			.replaceAll(/url\(#([^)]+)\)/g, `url(#t${i}-$1)`)
-			.replaceAll(/href="#([^"]+)"/g, `href="#t${i}-$1"`)
-			.replace("<svg", `<svg x="${i * tile.w}"`),
-	);
-	return {
-		svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${svgs.length * tile.w}" height="${tile.h}">${cells.map((cell) => `<g style="isolation:isolate">${cell}</g>`).join("")}</svg>`,
-		w: svgs.length * tile.w,
-		h: tile.h,
-	};
-};
-// (And its pixels - RGBA - each drawing's its own again.)
-export const sheetTiles = (
-	all: Uint8ClampedArray,
-	n: number,
-	tile: typeof TILE,
-) => {
-	const row = tile.w * 4;
-	return Array.from({ length: n }, (_, i) => {
-		const px = new Uint8ClampedArray(row * tile.h);
-		for (let y = 0; y < tile.h; y++) {
-			const from = (y * n + i) * row;
-			px.set(all.subarray(from, from + row), y * row);
-		}
-		return px;
-	});
-};
-// (And from their pixels, each apart - RGBA, TILE in size; none for a
-// drawing with nothing in it.)
+// (Its layers from its drawings' pixels - RGBA, each the size of its tile; none
+// for a drawing with nothing in it.)
 export const layersFrom = (
 	tiles: readonly (Uint8ClampedArray | undefined)[],
 	tile = TILE,
@@ -1070,14 +1030,7 @@ export const headPlan = async ({
 					}),
 				}
 			: drawn;
-	const tiles = layersSvg(
-		shaped,
-		colors,
-		capOn,
-		undrawn,
-		drawnHead,
-		growing,
-	);
+	const tiles = layersSvg(shaped, colors, capOn, undrawn, drawnHead, growing);
 	const grown = growing
 		? grownOf(
 				drawn.hair?.id,
