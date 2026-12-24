@@ -855,7 +855,7 @@ const backsAmong = (
 
 // (Each man's steps kept - as far round a frame as it reads them, and a
 // few over: see evaluate.ts STEPS_KEPT.)
-const STEPS_KEPT = 30;
+const STEPS_KEPT = 64;
 const keepIn = <K, V>(m: Map<K, V>, k: K, v: V, most: number) => {
 	m.set(k, v);
 	if (m.size > most) {

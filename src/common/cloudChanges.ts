@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2139,
+		date: "2026-12-24",
+		text: "Live 3D games are smoother on phones: the next play is made ready bit by bit before the picture cuts to it, instead of all at once as it does. And a live game no longer keeps old copies of itself in the phone's memory while the rest of it is being built.",
+	},
+	{
 		n: 2138,
 		date: "2026-12-24",
 		text: "Headlines are rebuilt, on the Daily Schedule, the Dashboard and the News Feed. No more award race leaders off a game or two: a race is news once enough of the season backs it up, and the same goes for first place. There are new kinds: debuts, surprise starts, streaks, career milestones, and playoff series won. Small injuries and minor signings stay out, and quiet days show fewer headlines. College has headlines too: the Top 25, tournament winners and March upsets.",
