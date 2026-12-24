@@ -7,6 +7,7 @@ import {
 	KEY_PLAY_DEFAULTS,
 	LAST_SHOT_S,
 	keyOutAt,
+	reelOver,
 	parseKeyPlays,
 	planKeyPlays,
 	segmentAt,
@@ -437,8 +438,10 @@ describe("3D key plays", () => {
 			}
 		}
 		assert.isAbove(held, 60);
-		// Nothing of the reel in yet: held black from the start, not played on
-		// through what it leaves out.
+		// Nothing of the reel in yet (a game come to partway): held where it is,
+		// not played on through what it leaves out - the picture up, and the
+		// court told to go on into the next part as it comes in (see
+		// courtFrames.ts reelDone).
 		const first = staged[0]!;
 		const s0: PlayClock = {
 			...s,
@@ -474,8 +477,32 @@ describe("3D key plays", () => {
 				now,
 			);
 			assert.strictEqual(s0.t, 0, `${Math.round(now)} ms`);
-			assert.strictEqual(s0.keyHold, now);
+			assert.strictEqual(s0.keyHold, -Infinity);
+			assert.isTrue(reelOver([], s0.t));
 		}
+		// (In: straight on to the first of it.)
+		const next = plans[q1]!.at(-1)!;
+		const s1 = { ...s0 };
+		stepPlay(
+			s1,
+			{
+				cursor: tl.upTo!,
+				paused: false,
+				rate: 1,
+				follower: false,
+				along: false,
+				keyPlan: [next],
+				keyMore: true,
+				eventsLength: tl.upTo!,
+				onReady: () => {},
+			},
+			makeFollow(),
+			tl,
+			false,
+			5000,
+			5000,
+		);
+		assert.strictEqual(s1.t, next.t0);
 	}, 240_000);
 
 	// A shot got up in the last seconds of a period - any period, overtime

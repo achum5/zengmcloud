@@ -100,6 +100,7 @@ import {
 	meshRig,
 	type RigKept,
 	rigKept,
+	sheetAhead,
 	sheetPixels,
 	sheetUploaded,
 	TYPICAL_BODY,
@@ -1491,6 +1492,8 @@ export type MenGl = {
 	tableRoom: number;
 	blank: WebGLTexture;
 	sheets: ByMaker<object, SheetOnCard>;
+	// (Laid out ahead, to go on it a sheet a frame: see lettersAhead.)
+	lettered: PicCanvas[];
 	// (Those with all of them on the card, and frames counted for when they
 	// were last wanted so: see SHEET_COARSE.)
 	fineSheets: Set<SheetOnCard>;
@@ -2695,6 +2698,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		tableRoom: 0,
 		blank,
 		sheets: new ByMaker(),
+		lettered: [],
 		fineSheets: new Set(),
 		sheetFrame: 0,
 		arts: new ByMaker(),
@@ -3651,6 +3655,10 @@ export const menRows = (
 	for (let i = 0; i < n; i++) {
 		picturesSent(gl, g, men[i]!);
 	}
+	const next = g.lettered.shift();
+	if (next) {
+		sheetOn(gl, g, next);
+	}
 	// (None kept whole at all at a step that reads none whole: the lean
 	// step - see detail.ts.)
 	sheetsLetGo(gl, g, detailNow().lettering === 0);
@@ -4103,6 +4111,20 @@ const sheetOn = (
 	// again - see sculpt.ts sheetPixels.)
 	sheetUploaded(sheet);
 	return on;
+};
+// HIS LETTERING READY BEFORE HE IS IN THE PICTURE: his name and number laid
+// out, and on the card with the next frame or so. The first time he is drawn,
+// that was in the frame itself, some 20 ms of a phone's thread a man - and a
+// cut to where both teams' other units are on, ten of them at once, the
+// picture stopped for a quarter of a second (Alex's iPhone, 12-24). (Said back:
+// whether there was anything of it to do.)
+export const lettersAhead = (g: MenGl, look: Look, body: Body): boolean => {
+	const sheet = sheetAhead(look, body);
+	if (!sheet || g.sheets.has(sheet) || g.lettered.includes(sheet)) {
+		return false;
+	}
+	g.lettered.push(sheet);
+	return true;
 };
 // (The picture drawMan binds: all of it, if he is read finer than the
 // coarse part has.)

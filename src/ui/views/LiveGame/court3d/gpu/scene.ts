@@ -218,6 +218,7 @@ import {
 	numbersBetween,
 	numbersOf,
 	menCamera,
+	lettersAhead,
 	menFineLetGo,
 	marksOn,
 	menOnto,
@@ -816,6 +817,10 @@ export const fineLetGo = (sc: GpuScene): [number, number, number] => [
 	sc.on.deep ? headsFineLetGo(sc.gl, sc.on.deep) : 0,
 	sc.on.deep ? headsCloseLetGo(sc.gl, sc.on.deep) : 0,
 ];
+// (A man's name and number ready before he is in the picture: see men.ts
+// lettersAhead.)
+export const letteredAhead = (sc: GpuScene, look: Look, body: Body): boolean =>
+	!!sc.on.men && lettersAhead(sc.on.men, look, body);
 // Whether these heads have all their close-up parts on the card, for a
 // picture of them taken once (see heads3d.ts headsCloseReady) - those
 // still to come asked for.
