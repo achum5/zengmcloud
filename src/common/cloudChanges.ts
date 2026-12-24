@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2086,
+		date: "2026-12-23",
+		text: "3D fast breaks spread out. When a team wins the ball and runs, each player now takes his own lane up the floor, with teammates on both sides the way NBA teams run it, instead of bunching up in the middle. The player who grabbed the rebound gets out and runs too.",
+	},
+	{
 		n: 2085,
 		date: "2026-12-23",
 		text: "Opening a league while another one is open in a second tab works again. The second tab moves over to the league you just opened. Before, it could go back to its own league and push the new one out with an error.",
