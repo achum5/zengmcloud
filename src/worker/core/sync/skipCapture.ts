@@ -42,6 +42,8 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// open league.
 	"getLeagueAgain",
 	"joinLeague",
+	"joinServerLeague",
+	"askOfPeople",
 	"lookInLeague",
 	"readyForLink",
 	// (The old one of a league downloaded again, deleted from inside the new.)

@@ -27,6 +27,10 @@ export const isAtLeast = (level: Level | undefined, least: Level) =>
 export type TeamPart = { tid: number; assistant?: true };
 export type Part = { level?: Level; team?: TeamPart };
 
+// This device's person, as the device keeps it. (No `id`: a viewer. `said`:
+// what the server has heard about them from here.)
+export type PartHere = Part & { id?: string; said?: string };
+
 export type OnlinePerson = Part & {
 	id: string;
 	name: string;

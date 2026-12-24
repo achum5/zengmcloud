@@ -8,6 +8,7 @@ import { idb } from "../../db/index.ts";
 import { g, helpers, logEvent } from "../../util/index.ts";
 import { getOffers } from "../trade/offers.ts";
 import { simmedByServer } from "./leagueServer.ts";
+import { onlyWatches, partHere } from "./partHere.ts";
 
 let looking: Promise<unknown> = Promise.resolve();
 
@@ -15,7 +16,12 @@ const look = async () => {
 	const lid = g.get("lid");
 	const tid = g.get("userTid");
 	const newest = g.get("tradeOffers").at(-1);
-	if (!simmedByServer() || lid === undefined || !newest) {
+	if (
+		!simmedByServer() ||
+		lid === undefined ||
+		!newest ||
+		(onlyWatches() && !partHere()?.team)
+	) {
 		return;
 	}
 	const row = await idb.meta.get("leagues", lid);

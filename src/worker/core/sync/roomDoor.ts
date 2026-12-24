@@ -3,11 +3,14 @@ import {
 	collection,
 	deleteField,
 	doc,
+	documentId,
 	getCountFromServer,
 	getDocFromServer,
 	getDocsFromServer,
 	getFirestore,
+	limit,
 	onSnapshot,
+	orderBy,
 	query,
 	runTransaction,
 	serverTimestamp,
@@ -18,13 +21,16 @@ import {
 	writeBatch,
 	type DocumentData,
 } from "firebase/firestore";
-import type {
-	LeagueAtDoor,
-	OnlineAbout,
-	OnlineCopy,
-	OnlineGm,
-	OnlineGms,
-	OnlineSaves,
+import type { OnlinePeople } from "../../../common/leaguePeople.ts";
+import {
+	VIEWER_DAY_MS,
+	type LeagueAtDoor,
+	type OnlineAbout,
+	type OnlineCopy,
+	type OnlineGm,
+	type OnlineGms,
+	type OnlineSaves,
+	type OnlineViewers,
 } from "../../../common/onlineLeague.ts";
 import { serverIn } from "../../../common/leagueServer.ts";
 import { ensureAnonymousAuth } from "./auth.ts";
@@ -53,6 +59,10 @@ const DISCORD = "discord";
 const SAVES = "saves";
 
 const pieceId = (generation: string, i: number) => `copy_${generation}_${i}`;
+
+// (The most Firestore finds by name at once.)
+const NAMES_AT_ONCE = 30;
+const VIEWERS_NAMED = 30;
 
 // At most this many deleted in one go (500 is Firestore's own limit).
 const DELETES_AT_ONCE = 200;
@@ -107,16 +117,31 @@ const savesOf = (data: DocumentData | undefined): OnlineSaves => {
 const gmsOf = (data: DocumentData | undefined): OnlineGms => {
 	const out: OnlineGms = {};
 	for (const [tid, gm] of Object.entries(data?.teams ?? {})) {
-		const { name, uid, seat, own } = gm as OnlineGm;
+		const { name, uid, own } = gm as OnlineGm;
 		out[Number(tid)] = {
 			name: text(name) ?? "",
 			...(text(uid) ? { uid } : {}),
-			...(text(seat) ? { seat } : {}),
 			...(own ? { own } : {}),
 		};
 	}
 	return out;
 };
+
+// Who is who, in a league whose server says so.
+const peopleOf = (data: DocumentData | undefined): OnlinePeople | undefined =>
+	Array.isArray(data?.people)
+		? {
+				teams: gmsOf(data),
+				people: data.people,
+				passwords: data.passwords ?? [],
+				uids: data.uids ?? [],
+			}
+		: undefined;
+
+const chunksOf = <T>(all: T[], size: number) =>
+	Array.from({ length: Math.ceil(all.length / size) }, (_, i) =>
+		all.slice(i * size, (i + 1) * size),
+	);
 
 // `lost`: Discord stopped knowing a link.
 export type RoomDiscord = DiscordRoom & { lost: boolean };
@@ -250,25 +275,25 @@ export const openRoom = async (
 				});
 			});
 		},
-		// The same, where the league's server gives them out: for whoever has this
-		// key from here on. (Why not, if it doesn't.)
-		async askForTeam(url: string, tid: number, name: string, key: string) {
-			const answer = await sendToServer({
+		// The league's server, asked who somebody at the door is.
+		async askServer(
+			url: string,
+			key: string,
+			name: "hello" | "password",
+			param: unknown,
+		) {
+			return sendToServer({
 				send: (id) =>
-					putOrder(db(), code, id, {
-						tid,
-						name: "takeTeam",
-						param: { tid, name },
-						key,
-						uid,
-					}),
-				subscribeOrderAnswer: (id, answered) =>
-					onAnswer(db(), code, id, answered),
-				fetchOrderAnswer: (id) => readAnswer(db(), code, id),
+					putOrder(db(), code, id, { tid: -1, name, param, key, uid }),
+				subscribeOrderAnswer: (sent, answered) =>
+					onAnswer(db(), code, sent, answered),
+				fetchOrderAnswer: (sent) => readAnswer(db(), code, sent),
 				wake: (at) => callServer(getFirebaseApp(config), code, at),
 				url: () => url,
 			});
-			return answer.ok ? undefined : answer.why;
+		},
+		async readPeople() {
+			return peopleOf(await read(GMS));
 		},
 		async freeTeam(tid: number) {
 			await runTransaction(db(), async (transaction) => {
@@ -281,11 +306,11 @@ export const openRoom = async (
 				});
 			});
 		},
-		onGms(changed: (gms: OnlineGms) => void) {
+		onGms(changed: (gms: OnlineGms, people: OnlinePeople | undefined) => void) {
 			return onSnapshot(
 				control(GMS),
 				(snap) => {
-					changed(gmsOf(snap.data()));
+					changed(gmsOf(snap.data()), peopleOf(snap.data()));
 				},
 				() => {},
 			);
@@ -370,6 +395,65 @@ export const openRoom = async (
 				{ tid, name, seenAt: serverTimestamp() },
 				{ merge: true },
 			);
+		},
+		// The same in a league with a server, where whoever gives out its teams
+		// finds a newcomer by the ID of their device.
+		async sayWhoIsHere(id: string, name: string, isViewer: boolean) {
+			await setDoc(
+				doc(db(), "leagues", code, "members", uid),
+				{
+					id,
+					name,
+					seenAt: isViewer ? deleteField() : serverTimestamp(),
+					viewerAt: isViewer ? serverTimestamp() : deleteField(),
+				},
+				{ merge: true },
+			);
+		},
+		async readPeopleSeen({ people }: OnlinePeople) {
+			const whose = new Map(
+				people.flatMap(({ id, uids }) => uids.map((uid) => [uid, id])),
+			);
+			const seen: Record<string, number> = {};
+			await Promise.all(
+				chunksOf([...whose.keys()], NAMES_AT_ONCE).map(async (uids) => {
+					const members = await getDocsFromServer(
+						query(
+							collection(db(), "leagues", code, "members"),
+							where(documentId(), "in", uids),
+						),
+					);
+					for (const member of members.docs) {
+						const { seenAt } = member.data();
+						const id = whose.get(member.id)!;
+						if (seenAt instanceof Timestamp) {
+							seen[id] = Math.max(seen[id] ?? 0, seenAt.toMillis());
+						}
+					}
+				}),
+			);
+			return seen;
+		},
+		async readViewers(): Promise<OnlineViewers> {
+			const viewers = query(
+				collection(db(), "leagues", code, "members"),
+				where(
+					"viewerAt",
+					">",
+					Timestamp.fromMillis(Date.now() - VIEWER_DAY_MS),
+				),
+				orderBy("viewerAt", "desc"),
+			);
+			const { docs } = await getDocsFromServer(
+				query(viewers, limit(VIEWERS_NAMED)),
+			);
+			return {
+				names: docs.map((member) => text(member.data().name) ?? ""),
+				count:
+					docs.length < VIEWERS_NAMED
+						? docs.length
+						: (await getCountFromServer(viewers)).data().count,
+			};
 		},
 		async readSeen() {
 			const members = await getDocsFromServer(

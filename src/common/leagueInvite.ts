@@ -13,15 +13,14 @@ import { generateRoomCode } from "./roomCode.ts";
 // game's own site included. What it says about the project is what every web
 // page using one says out loud (firebaseConfig.ts); the code is the key.
 //
-// In a league with a server of its own (leagueServer.ts) there are keys, which
-// go at the end: a commissioner's, for whoever is to be one, and a GM's, for
-// their team on their other devices.
+// A link from before there were roles (leaguePeople.ts) can have keys at its
+// end: the commissioner's, and that of a GM's own device.
 
 export type LeagueInvite = {
 	code: string;
 	config?: FirebaseConfig;
 	commissionerKey?: string;
-	teamKey?: string;
+	deviceKey?: string;
 };
 
 const SEPARATOR = "~";
@@ -60,21 +59,14 @@ export const unpackConfig = (packed: string): FirebaseConfig | undefined => {
 
 export const inviteLink = (
 	origin: string,
-	{ code, config, commissionerKey, teamKey }: LeagueInvite,
+	{ code, config }: LeagueInvite,
 ): string => {
-	const keys = teamKey ? [commissionerKey ?? "", teamKey] : [commissionerKey];
 	const hash =
 		config === undefined
 			? encodeURIComponent(code)
 			: isPlain(config)
-				? [
-						encodeURIComponent(code),
-						packConfig(config),
-						...keys
-							.filter((key) => key !== undefined)
-							.map((key) => encodeURIComponent(key)),
-					].join(SEPARATOR)
-				: encodeSyncInvite(code, config, commissionerKey, teamKey);
+				? [encodeURIComponent(code), packConfig(config)].join(SEPARATOR)
+				: encodeSyncInvite(code, config);
 	return `${origin}/join#${hash}`;
 };
 
@@ -101,11 +93,11 @@ export const readInvite = (text: string): LeagueInvite | undefined => {
 	const parts = packed.split(SEPARATOR);
 	let code: string;
 	let commissionerKey: string | undefined;
-	let teamKey: string | undefined;
+	let deviceKey: string | undefined;
 	try {
 		code = decodeURIComponent(parts[0]!);
 		commissionerKey = parts[4] && decodeURIComponent(parts[4]);
-		teamKey = parts[5] && decodeURIComponent(parts[5]);
+		deviceKey = parts[5] && decodeURIComponent(parts[5]);
 	} catch {
 		return;
 	}
@@ -121,12 +113,12 @@ export const readInvite = (text: string): LeagueInvite | undefined => {
 			code,
 			config,
 			...(commissionerKey ? { commissionerKey } : {}),
-			...(teamKey ? { teamKey } : {}),
+			...(deviceKey ? { deviceKey } : {}),
 		}
 	);
 };
 
-// What makes whoever has it a commissioner, or the GM of a team.
+// What a league's server knows a device by.
 export const newKey = () =>
 	[...crypto.getRandomValues(new Uint8Array(32))]
 		.map((byte) => byte.toString(16).padStart(2, "0"))

@@ -13,6 +13,7 @@ import {
 import { BUILT_IN_ABBREVS } from "../../common/collegeLogo.ts";
 import { collegeKeyOf } from "../core/collegeLevel/bbgmColleges.ts";
 import { getSyncEngine } from "../core/sync/engineHolder.ts";
+import { partHere } from "../core/sync/partHere.ts";
 import g from "./g.ts";
 import { toUI } from "./toUI.ts";
 
@@ -152,7 +153,8 @@ export const coarseRules = (): CoarseRules => ({
 				cloudOnly: g.get("hideRatingsOnesDigitUserTeamCloudOnly"),
 				connected: getSyncEngine() !== undefined,
 				userTeamToo: g.get("hideRatingsOnesDigitUserTeamToo"),
-				spectator: g.get("spectator"),
+				// (An assistant GM's team is their own to look at.)
+				spectator: g.get("spectator") && !partHere()?.team,
 				userTid: g.get("userTid"),
 				userSid: g.get("userSid"),
 			})

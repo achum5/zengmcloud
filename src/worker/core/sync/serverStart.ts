@@ -5,12 +5,12 @@ import { resolveSyncLocalName } from "./connect.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import { type AnySyncEngine, getSyncEngine } from "./engineHolder.ts";
 import { hashOf } from "./keyHash.ts";
-import { leagueServer, type ServerKeys } from "./leagueServer.ts";
+import { leagueServer } from "./leagueServer.ts";
 import { readyForLink } from "./roomKeeper.ts";
 
 // A LEAGUE JUST PUT ONLINE GETS ITS SERVER: its owner's (server/), which from
-// then on plays it, for whoever has the commissioner's key. It starts from the
-// copy this device puts in the room for whoever joins. Asked for again after
+// then on plays it. Whoever puts it online is its commissioner, by the key of
+// this device. It starts from the copy this device puts in the room for whoever joins. Asked for again after
 // any trouble, a reload included, till the server says it's in charge; asked
 // twice, it's the same as once.
 
@@ -24,7 +24,7 @@ let startingFor: AnySyncEngine | undefined;
 export const startOnServer = async (
 	{ url, key }: OwnServer,
 	code: string,
-	{ commissioner, team }: Required<ServerKeys>,
+	deviceKey: string,
 ) => {
 	const engine = getSyncEngine();
 	if (!engine || engine === startingFor) {
@@ -38,15 +38,16 @@ export const startOnServer = async (
 		let why;
 		try {
 			if (await readyForLink()) {
+				const hash = await hashOf(deviceKey);
 				const response = await fetch(`${url}/start/${code}`, {
 					method: "POST",
 					body: JSON.stringify({
 						key,
-						commissioner: await hashOf(commissioner),
+						commissioner: hash,
 						tid: g.get("userTid"),
 						seat: {
 							name: await resolveSyncLocalName(),
-							key: await hashOf(team),
+							key: hash,
 							uid: engine.clientId,
 						},
 						before: (await idb.meta.get("leagues", g.get("lid")))

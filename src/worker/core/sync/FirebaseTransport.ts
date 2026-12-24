@@ -77,6 +77,7 @@ import type { LiveGameChatMessage } from "../../../common/liveGameChat.ts";
 import {
 	serverIn,
 	type OrderAnswer,
+	type SentOrder,
 	type ServerOrder,
 } from "../../../common/leagueServer.ts";
 import { callServer, onAnswer, putOrder, readAnswer } from "./orderDocs.ts";
@@ -1524,20 +1525,24 @@ export class FirebaseTransport implements SyncTransport {
 	}
 
 	async sendOrder(id: string, order: ServerOrder) {
-		await putOrder(this.db, this.code, id, order);
+		const sent = await putOrder(this.db, this.code, id, order);
 		this.markContact();
+		return sent;
 	}
 
-	subscribeOrderAnswer(id: string, answered: (answer: OrderAnswer) => void) {
+	subscribeOrderAnswer(
+		sent: SentOrder,
+		answered: (answer: OrderAnswer) => void,
+	) {
 		return this.tracked(() =>
-			onAnswer(this.db, this.code, id, answered, () => {
+			onAnswer(this.db, this.code, sent, answered, () => {
 				this.markContact();
 			}),
 		);
 	}
 
-	async fetchOrderAnswer(id: string) {
-		const answer = await readAnswer(this.db, this.code, id);
+	async fetchOrderAnswer(sent: SentOrder) {
+		const answer = await readAnswer(this.db, this.code, sent);
 		this.markContact();
 		return answer;
 	}

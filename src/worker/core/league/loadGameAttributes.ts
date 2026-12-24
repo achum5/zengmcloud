@@ -10,6 +10,7 @@ import type { GameAttributesLeague } from "../../../common/types.ts";
 import { gameAttributeHasHistory } from "../../../common/gameAttributeHasHistory.ts";
 import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
 import { schoolInfoCacheOf } from "../../../common/college.ts";
+import { loadPartHere } from "../sync/partHere.ts";
 
 export const ALWAYS_WRAP = [
 	"confs",
@@ -128,6 +129,7 @@ const loadGameAttributes = async () => {
 		g.setWithoutSavingToDB("draftType", "nba2019");
 	}
 
+	await loadPartHere();
 	await gameAttributesToUI(g as any);
 };
 

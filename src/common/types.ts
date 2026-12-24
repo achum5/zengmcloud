@@ -1,4 +1,5 @@
 import type { MpRoom } from "./onlineLeague.ts";
+import type { PartHere } from "./leaguePeople.ts";
 import type {
 	CollegeConf,
 	CollegePostseason,
@@ -2070,6 +2071,9 @@ export type League = {
 	// The league has a server of its own (or is getting one), which plays it:
 	// this device never does.
 	syncServer?: boolean;
+	// Who this device's person is in such a league, as its server last said, and
+	// what the server last heard of them from here (worker/core/sync/partHere.ts).
+	syncPart?: PartHere;
 	// The last sim of the league's own server that ended early and was told of
 	// here (worker/core/sync/leagueServer.ts).
 	syncServerStopped?: number;
@@ -2731,6 +2735,9 @@ export type LocalStateUI = {
 	// (mpSyncIsHost with it: what is pressed here, the server does).
 	mpSyncServer: boolean;
 	mpCommissioner: boolean;
+	// Who its person is there, once that is known, and whether they only watch.
+	mpPart: PartHere | undefined;
+	mpOnlyWatches: boolean;
 	// Display name of whoever currently is in charge of simming (undefined = nobody yet).
 	mpSyncHostName: string | undefined;
 	// True only when this device is connected and has recently proven the cloud

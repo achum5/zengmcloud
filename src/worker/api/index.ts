@@ -211,6 +211,7 @@ import { applySyncRepair } from "../core/sync/applyRepair.ts";
 import {
 	getLeagueAgain,
 	joinLeague,
+	joinServerLeague,
 	lookInLeague,
 	openDeviceSave,
 } from "../core/sync/joinLeague.ts";
@@ -220,6 +221,7 @@ import {
 	keepRoom,
 	letGoOfTeam,
 	readyForLink,
+	sayNameInRoom,
 	stopKeepingRoom,
 	takeTeam,
 	whoIsHere,
@@ -471,6 +473,7 @@ import type { GenOrderResult } from "../core/draft/genOrder.ts";
 import { allowCrossingNextSimStop } from "../core/sync/tradeDeadlineGate.ts";
 import {
 	askServerForAutoPlay,
+	askServerOfPeople,
 	askServerToRewind,
 	endLeagueOnServer,
 	simmedByServer,
@@ -2027,6 +2030,16 @@ const dunkSimNext = async (
 
 	await toUI("realtimeUpdate", [["allStarDunk"]]);
 };
+
+// Who is who in a league with a server of its own, asked and changed by
+// whoever may (server/people.ts).
+const askOfPeople = ({
+	name,
+	param,
+}: {
+	name: Parameters<typeof askServerOfPeople>[0];
+	param?: unknown;
+}) => askServerOfPeople(name, param);
 
 // Another team for this device's GM, from its league's server.
 const askForTeam = async (tid: number, conditions: Conditions) => {
@@ -8545,11 +8558,8 @@ const connectOnlineLeague = async (
 		const code = options.code.trim();
 		void (async () => {
 			await keepRoom(code, firebaseConfig);
-			if (server && keys?.commissioner && keys.team) {
-				await startOnServer(server, code, {
-					commissioner: keys.commissioner,
-					team: keys.team,
-				});
+			if (server && keys?.device) {
+				await startOnServer(server, code, keys.device);
 			}
 		})();
 	}
@@ -8563,14 +8573,21 @@ const disconnectOnlineLeague = () => {
 const getSyncTeams = async () => {
 	const userTids = g.get("userTids");
 	const allTeams = await idb.cache.teams.getAll();
-	const teams = userTids
-		.map((tid) => allTeams.find((t) => t.tid === tid))
-		.filter((t) => t !== undefined)
-		.map((t) => ({ tid: t.tid, region: t.region, name: t.name }));
+	// (In a league with a server, whoever may look at another may at any.)
+	const teams = (
+		simmedByServer()
+			? orderBy(
+					allTeams.filter((t) => !t.disabled && !isSchoolTid(t.tid)),
+					["region", "name"],
+				)
+			: userTids
+					.map((tid) => allTeams.find((t) => t.tid === tid))
+					.filter((t) => t !== undefined)
+	).map((t) => ({ tid: t.tid, region: t.region, name: t.name }));
 	return {
 		teams,
 		userTid: g.get("userTid"),
-		multiTeamMode: userTids.length > 1,
+		multiTeamMode: teams.length > 1,
 	};
 };
 
@@ -9276,6 +9293,7 @@ const setSyncDeviceName = async (name: string) => {
 	}
 	// Applies immediately to a live room, and is picked up at connect otherwise.
 	await refreshSyncLocalName();
+	sayNameInRoom();
 	return { ok: true };
 };
 
@@ -9604,6 +9622,7 @@ const api = {
 		getSyncTeams,
 		lookInLeague,
 		joinLeague: whileWorkerBusy(joinLeague),
+		joinServerLeague: whileWorkerBusy(joinServerLeague),
 		getLeagueAgain: whileWorkerBusy(getLeagueAgain),
 		getDeviceSaves: (lid: number) => deviceSaves.of(lid),
 		openDeviceSave: whileWorkerBusy(openDeviceSave),
@@ -9611,6 +9630,7 @@ const api = {
 		readyForLink,
 		letGoOfTeam,
 		takeTeam,
+		askOfPeople,
 		connectDiscord,
 		disconnectDiscord,
 		whoIsHere,

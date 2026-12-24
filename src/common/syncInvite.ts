@@ -7,7 +7,7 @@
 // the host's Firebase web config (which is public by design - see
 // firebaseConfig.ts) into a single opaque token.
 //
-// (With the keys of a league that has a server of its own: leagueInvite.ts.)
+// (An old one can have keys in it as well: leagueInvite.ts.)
 //
 // A plain room code (no prefix) is returned unchanged with no config, so it
 // keeps using the default project exactly as before.
@@ -60,8 +60,6 @@ export const looksLikeSyncInvite = (input: string): boolean =>
 export const encodeSyncInvite = (
 	code: string,
 	config: FirebaseConfig,
-	commissionerKey?: string,
-	teamKey?: string,
 ): string => {
 	const trimmed = code.trim();
 	if (!trimmed) {
@@ -76,8 +74,6 @@ export const encodeSyncInvite = (
 			JSON.stringify({
 				c: trimmed,
 				f: config,
-				k: commissionerKey,
-				t: teamKey,
 			}),
 		)
 	);
@@ -93,7 +89,7 @@ export const decodeSyncInvite = (
 	code: string;
 	config?: FirebaseConfig;
 	commissionerKey?: string;
-	teamKey?: string;
+	deviceKey?: string;
 } => {
 	const trimmed = input.trim();
 	if (!trimmed.startsWith(INVITE_PREFIX)) {
@@ -122,6 +118,6 @@ export const decodeSyncInvite = (
 		...(typeof obj.k === "string" && obj.k !== ""
 			? { commissionerKey: obj.k }
 			: {}),
-		...(typeof obj.t === "string" && obj.t !== "" ? { teamKey: obj.t } : {}),
+		...(typeof obj.t === "string" && obj.t !== "" ? { deviceKey: obj.t } : {}),
 	};
 };

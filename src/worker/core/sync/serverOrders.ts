@@ -4,6 +4,7 @@
 import {
 	ORDER_GOOD_FOR_MS,
 	type OrderAnswer,
+	type SentOrder,
 } from "../../../common/leagueServer.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import type { SyncTransport } from "./types.ts";
@@ -17,7 +18,7 @@ const LONGEST_PAUSE_MS = 8000;
 export type OrderLine = Required<
 	Pick<SyncTransport, "subscribeOrderAnswer" | "fetchOrderAnswer">
 > & {
-	send: (id: string) => Promise<void>;
+	send: (id: string) => Promise<SentOrder>;
 	wake: (url: string) => Promise<boolean>;
 	// Where it's called, while there is one to call.
 	url: () => string | undefined;
@@ -56,17 +57,20 @@ export const wakeServer = async (
 };
 
 export const sendToServer = async (line: OrderLine): Promise<OrderAnswer> => {
-	const id = crypto.randomUUID();
+	let sent: SentOrder;
 	try {
-		await line.send(id);
+		sent = await line.send(crypto.randomUUID());
 	} catch (error) {
 		syncDebugLog("server:ask-failed", { error: String(error) });
 		return {
 			ok: false,
+			lost: true,
 			why:
 				error instanceof NotSent
 					? error.message
-					: "Couldn't reach the league's server. Check your connection and try again in a moment.",
+					: (error as { code?: unknown }).code === "permission-denied"
+						? "The league's server didn't take that. Try again in a minute."
+						: "Couldn't reach the league's server. Check your connection and try again in a moment.",
 		};
 	}
 
@@ -75,10 +79,10 @@ export const sendToServer = async (line: OrderLine): Promise<OrderAnswer> => {
 	void promise.then(() => {
 		answered = true;
 	});
-	const unsubscribe = line.subscribeOrderAnswer(id, resolve);
+	const unsubscribe = line.subscribeOrderAnswer(sent, resolve);
 	// (A listener can stop without a word.)
 	const looking = setInterval(() => {
-		line.fetchOrderAnswer(id).then(
+		line.fetchOrderAnswer(sent).then(
 			(answer) => {
 				if (answer) {
 					resolve(answer);
@@ -91,6 +95,7 @@ export const sendToServer = async (line: OrderLine): Promise<OrderAnswer> => {
 	const givingUp = setTimeout(() => {
 		resolve({
 			ok: false,
+			lost: true,
 			why: "The league's server isn't answering. Try again in a few minutes.",
 		});
 	}, ORDER_GOOD_FOR_MS + LOOK_FOR_ANSWER_MS);
