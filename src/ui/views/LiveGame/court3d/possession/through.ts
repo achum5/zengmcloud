@@ -3308,8 +3308,10 @@ export const throughJumpers = (
 			moves.splice(a, 1, reception, staged);
 		}
 		if (drib) {
+			// Retiming can reach across earlier bounces in the same possession.
+			const start = dribbleStart(ball, b);
 			const blocked = moves.some(m => {
-				if (m.t0 >= off || m.t1 <= ball[b]!.t0) {
+				if (m.t0 >= off || m.t1 <= start) {
 					return false;
 				}
 				const old = originals.get(m);

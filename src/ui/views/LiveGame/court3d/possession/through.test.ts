@@ -734,11 +734,29 @@ describe("on through the catch", () => {
 						{ ...run(750, 1000, 36.5, 35), anim: "dribble", v0: entry, v1: entry },
 					);
 					tight.start = { ...tight.moves[0]!.from };
+					const guarded = structuredClone(tight);
 					const oneSided = structuredClone(tight);
 					delete oneSided.moves[3]!.v0;
 					throughJumpers(new Map([[5, oneSided]]), sequence);
 					throughJumpers(new Map([[5, tight]]), sequence);
 					assert.deepEqual(oneSided.moves, tight.moves);
+					const x = 35.45;
+					const defender = track([{ ...run(350, 950, x, x), steady: true,
+						v0: 16, v1: 16, from: { x, y: 15.2 }, to: { x, y: 24.8 } }]);
+					defender.team = 1;
+					defender.pid = 2;
+					const clearance = (player: Track) => Math.min(...Array.from({ length: 601 }, (_, i) =>
+						Math.hypot(spotAt(player, 350 + i).x - x, spotAt(defender, 350 + i).y - 20),
+					));
+					assert.isAbove(clearance(guarded), 1.5);
+					assert.isBelow(clearance(tight), 1.5);
+					const guardedTracks = new Map([[5, guarded], [2, defender]]);
+					const guardedBefore = structuredClone(guarded.moves);
+					assert.strictEqual(throughJumpers(guardedTracks, sequence), 0);
+					const split = structuredClone(sequence);
+					split.splice(1, 0, { kind: "hold", t0: 1100, pid: 5, style: "dribble" });
+					assert.strictEqual(throughJumpers(guardedTracks, split), 0);
+					assert.deepEqual(guarded.moves, guardedBefore);
 					let clock = 300;
 					for (const step of tight.moves.slice(0, 4)) {
 						assert.strictEqual(step.t0, clock);
