@@ -1,4 +1,5 @@
 import { rewriteStaleLid } from "./rewriteStaleLid.ts";
+import { local } from "../util/local.ts";
 
 interface Params {
 	[key: string]: string | undefined;
@@ -218,7 +219,11 @@ class Router {
 		// stale links - BBGM never cross-links between leagues from inside one -
 		// so rewrite Y → X. Legit league switching happens from the non-league
 		// dashboard, where there's no current lid, so this leaves it alone.
-		path = rewriteStaleLid(path);
+		path = rewriteStaleLid(
+			path,
+			window.location.pathname,
+			local.getState().lid,
+		);
 
 		const context: Context = {
 			params: {},
