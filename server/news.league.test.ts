@@ -391,6 +391,10 @@ test("much of it at once is one notification", () => {
 		asOne([notice("A", "one"), notice("B", ""), notice("A", "two")]),
 		{ title: "A · B", body: "one\ntwo", path: undefined },
 	);
+	assert.deepEqual(
+		asOne(["A", "B", "C", "D"].map((title) => notice(title, "more"))),
+		{ title: "D", body: "C\nB\nA", path: undefined },
+	);
 	const long = asOne([notice("A", "🏀".repeat(3000)), notice("B", "b")]);
 	assert(Buffer.byteLength(JSON.stringify(long)) <= 3800);
 	assert.equal(longText(24 * HOUR), "24 hours");

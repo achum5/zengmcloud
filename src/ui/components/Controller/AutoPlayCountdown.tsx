@@ -228,6 +228,7 @@ const AutoPlayCountdown = () => {
 	if (!active || nextRunAt === undefined) {
 		return null;
 	}
+	const hours = Math.floor((nextRunAt - now) / 3_600_000);
 	const text = autoPlayCountdownText({
 		nextRunAt,
 		clock,
@@ -247,7 +248,15 @@ const AutoPlayCountdown = () => {
 				href={helpers.leagueUrl(["auto_play_schedule"])}
 				title="Auto Play Scheduler"
 			>
-				{text.endsWith(" ET") ? (
+				{goesOn && hours > 0 ? (
+					<>
+						{hours}h
+						{/* (A ready button beside it leaves a phone no more room.) */}
+						<span className="d-none d-sm-inline pe-none">
+							{` ${Math.floor(((nextRunAt - now) % 3_600_000) / 60_000)}m`}
+						</span>
+					</>
+				) : text.endsWith(" ET") ? (
 					<>
 						{text.slice(0, -3)}
 						{/* (No target of its own: it comes and goes, and a finger held

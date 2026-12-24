@@ -1175,7 +1175,7 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				active: (pageID) => pageID === "autoPlaySchedule",
 				league: true,
 				commandPalette: true,
-				runsLeague: true,
+				runsLeague: "mod",
 				path: ["auto_play_schedule"],
 				text: "Auto Play Scheduler",
 			},

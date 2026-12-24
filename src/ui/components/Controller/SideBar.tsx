@@ -26,7 +26,7 @@ import {
 import { useCollegeTeamTid } from "./LevelSwitch.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { stayOrLeaveOpen } from "../../util/stayOrLeaveOpen.ts";
-import { useRunsLeague } from "../../util/whoMay.ts";
+import { useMayOpen } from "../../util/whoMay.ts";
 
 const MenuGroup = ({
 	children,
@@ -95,7 +95,7 @@ const MenuItem = ({
 	root: boolean;
 }) => {
 	const collegeSideTid = useCollegeTeamTid();
-	const runsLeague = useRunsLeague();
+	const mayOpen = useMayOpen();
 	const menuItem = forCollegeSide(
 		forSchool(menuItemIn, collegeTeamTid),
 		collegeSideTid,
@@ -148,7 +148,7 @@ const MenuItem = ({
 			return null;
 		}
 
-		if (menuItem.runsLeague && !runsLeague) {
+		if (!mayOpen(menuItem)) {
 			return null;
 		}
 

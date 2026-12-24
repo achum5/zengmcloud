@@ -25,8 +25,8 @@ const Settings = ({ initialSettings }: View<"settings">) => {
 			initialSettings={initialSettings}
 			realTeamInfoApply={runsLeague}
 			saveDisabled={!runsLeague && !isMod}
-			mayChange={isMod ? isModSetting : undefined}
-			hideGodModeToggle={isMod}
+			mayChange={runsLeague ? undefined : isMod ? isModSetting : () => false}
+			hideGodModeToggle={!runsLeague}
 			onUpdateExtra={() => {
 				setDirty(true);
 			}}

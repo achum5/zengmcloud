@@ -156,6 +156,8 @@ const inRoom = [
 	"control/faBoard",
 	"changes/new",
 	"notifications/new",
+	"private/discord",
+	`private/phone_${bobs.uid}`,
 ];
 for (const path of inRoom) {
 	await attempt(`write ${path}`, async () => {
@@ -185,6 +187,14 @@ await attempt("write the league's own document", async () => {
 });
 await attempt("delete it", async () => {
 	await stranger.firestore(league, { method: "DELETE" });
+	return undefined;
+});
+await attempt("read where the league's news goes in Discord", async () => {
+	await stranger.firestore(`${league}/private/discord`);
+	return undefined;
+});
+await attempt("list where everybody's notifications go", async () => {
+	await stranger.firestore(`${league}/private?pageSize=300`);
 	return undefined;
 });
 await attempt("list what others have asked for, and their keys", async () => {
@@ -299,11 +309,47 @@ await askAs(nobody, "put Bob out", "give", { to: person("Bob"), team: null });
 await askAs(nobody, "make a password", "makePassword", { level: "mod" });
 await askAs(nobody, "make one for a device", "makePassword", { device: true });
 await askAs(nobody, "sign Bob out", "signOut");
-await askAs(nobody, "auto play", "autoPlay", {
+const autoPlay = {
 	enabled: true,
-	rules: [],
+	rules: [
+		{
+			id: "x",
+			enabled: true,
+			mode: "every",
+			amount: "day",
+			numDays: 1,
+			everyMinutes: 1,
+			days: [],
+			times: [],
+			start: "00:00",
+			end: "23:59",
+		},
+	],
+	limits: { step: 0.001, faDay: 0.001, pick: 0.001 },
 	timeZone: "UTC",
+};
+const webhook = "https://discord.com/api/webhooks/123456789012345678/abc";
+const phone = (endpoint: string) => ({
+	endpoint,
+	p256dh: Buffer.alloc(65, 4).toString("base64url"),
+	auth: Buffer.alloc(16, 1).toString("base64url"),
 });
+await askAs(nobody, "auto play", "autoPlay", autoPlay);
+await askAs(nobody, "more time for everybody", "moreTime");
+await askAs(
+	nobody,
+	"the league's news to their own Discord",
+	"discord",
+	webhook,
+);
+await askAs(nobody, "none to anybody's", "discord", null);
+await askAs(nobody, "say Bob is away", "away", true);
+await askAs(
+	nobody,
+	"have notifications",
+	"phone",
+	phone("https://fcm.googleapis.com/fcm/send/x"),
+);
 await askAs(nobody, "come with the key from an old link", "hello", {
 	name: "Me",
 	commissioner: newKey(),
@@ -482,6 +528,22 @@ await attempt("go by Bob's name", async () => {
 const back = { to: before.host.saved?.id };
 await askAs(nobody, "the league rewound with only its link", "rewind", back);
 await askAs(cheat, "the league rewound by a GM", "rewind", back);
+await askAs(cheat, "auto play set by a GM", "autoPlay", autoPlay);
+await askAs(cheat, "more time from a GM", "moreTime");
+await askAs(cheat, "the league's Discord from a GM", "discord", webhook);
+for (const endpoint of [
+	"http://169.254.169.254/computeMetadata/v1/",
+	"https://metadata.google.internal/x",
+	"https://fcm.googleapis.com.example.com/x",
+	"https://user@example.com/fcm.googleapis.com",
+]) {
+	await askAs(
+		cheat,
+		`have the server send to ${endpoint}`,
+		"phone",
+		phone(endpoint),
+	);
+}
 
 console.log("-- An assistant, who only sees what the GM sees");
 await ask("release their own team's player", release, assistant, BOBS);
@@ -515,11 +577,7 @@ await ask(
 	{ name: "updateGameAttributes", param: { salaryCap: 1 } },
 	mod,
 );
-await askAs(mod, "auto play", "autoPlay", {
-	enabled: true,
-	rules: [],
-	timeZone: "UTC",
-});
+await askAs(mod, "the league's Discord", "discord", webhook);
 await askAs(mod, "a rewind", "rewind", back);
 for (const [who, to] of [
 	["the commissioner", bossPerson],

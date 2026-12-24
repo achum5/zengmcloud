@@ -197,6 +197,19 @@ describe.skipIf(!HOST)("the rules of a room with a server", () => {
 		assert.isFalse(await remove(GM, at));
 	});
 
+	test("nobody but the server gets at what it keeps to itself", async () => {
+		const at = await room(PEOPLE);
+		for (const path of ["private/discord", "private/phone_gm"]) {
+			await put(OWNER, `${at}/${path}`, { json: "{}" });
+			for (const token of [GM, VIEWER]) {
+				assert.isFalse(await mayRead(token, `${at}/${path}`), path);
+				assert.isFalse(await put(token, `${at}/${path}`, { json: "" }), path);
+				assert.isFalse(await remove(token, `${at}/${path}`), path);
+			}
+		}
+		assert.isFalse(await mayRead(GM, `${at}/private`));
+	});
+
 	test("a GM asks for anything, once each, and nobody else sees it", async () => {
 		const at = await room(PEOPLE);
 		const path = `${at}/orders/one`;

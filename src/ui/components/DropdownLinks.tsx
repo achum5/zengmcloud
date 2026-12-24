@@ -13,7 +13,7 @@ import type {
 	MenuItemText,
 } from "../../common/types.ts";
 import { stayOrLeaveOpen } from "../util/stayOrLeaveOpen.ts";
-import { useRunsLeague } from "../util/whoMay.ts";
+import { useMayOpen } from "../util/whoMay.ts";
 
 type TopMenuToggleProps = {
 	long: string;
@@ -158,7 +158,7 @@ const MenuItem = ({
 		"collegeLeagueName",
 	]);
 	const collegeSideTid = useCollegeTeamTid();
-	const runsLeague = useRunsLeague();
+	const mayOpen = useMayOpen();
 	const menuItem = forCollegeSide(
 		forSchool(menuItemIn, collegeTeamTid),
 		collegeSideTid,
@@ -201,7 +201,7 @@ const MenuItem = ({
 			return null;
 		}
 
-		if (menuItem.runsLeague && !runsLeague) {
+		if (!mayOpen(menuItem)) {
 			return null;
 		}
 

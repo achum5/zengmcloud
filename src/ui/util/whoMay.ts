@@ -1,5 +1,7 @@
+import { useCallback } from "react";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { isAtLeast } from "../../common/leaguePeople.ts";
+import type { MenuItemLink } from "../../common/types.ts";
 import { useLocal } from "./local.ts";
 
 // WHAT THIS DEVICE'S PERSON MAY DO in the open league (common/leaguePeople.ts).
@@ -19,6 +21,18 @@ export const useRunsLeague = () => {
 export const useKeepsLeagueMoving = () => {
 	const { mpPart } = useLocal(["mpPart"]);
 	return useRunsLeague() || isAtLeast(mpPart?.level, "mod");
+};
+
+// The menu items that have something for them to do.
+export const useMayOpen = () => {
+	const runsLeague = useRunsLeague();
+	const keepsLeagueMoving = useKeepsLeagueMoving();
+	return useCallback(
+		(menuItem: Pick<MenuItemLink, "runsLeague">) =>
+			menuItem.runsLeague === undefined ||
+			(menuItem.runsLeague === "mod" ? keepsLeagueMoving : runsLeague),
+		[keepsLeagueMoving, runsLeague],
+	);
 };
 
 // A team's own, as its GM or coach. (No team: the league's.)

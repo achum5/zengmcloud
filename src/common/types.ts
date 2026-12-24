@@ -2232,9 +2232,10 @@ export type MenuItemLink = {
 	socialFeed?: true;
 	// Hidden unless the league runs rotation plans, for the same reason.
 	rotationPlans?: true;
-	// Hidden from whoever doesn't run a league with a server of its own
-	// (ui/util/whoMay.ts): nothing on its page is theirs to do.
-	runsLeague?: true;
+	// Hidden from whoever doesn't run a league with a server of its own (or,
+	// "mod", keep it moving, see ui/util/whoMay.ts): nothing on its page is
+	// theirs to do.
+	runsLeague?: true | "mod";
 	// Hidden until Stay or Leave is open (the college offseason's first
 	// step, from the pros' draft lottery: Alex, 2026-12-08).
 	stayOrLeave?: true;

@@ -94,6 +94,7 @@ export const nextLate = (late: readonly Notice[] = []) =>
 export type Phone = { push?: PhonePush; inGame: boolean };
 
 const MOST_TOGETHER = 8;
+const IN_FULL = 3;
 const LONGEST_TITLE = 80;
 const LONGEST_BODY = 1500;
 const clip = (text: string, most: number) =>
@@ -103,16 +104,19 @@ const clip = (text: string, most: number) =>
 export const asOne = (news: readonly Notice[]): Push => {
 	const latest = news.slice(-MOST_TOGETHER);
 	const last = latest.at(-1)!;
+	const titles = [...new Set(latest.map(({ title }) => title))];
 	const tags = new Set(latest.map(({ tag }) => tag));
+	// (Of a week at once, only the headlines, the newest first.)
+	const [title, body] =
+		latest.length > IN_FULL
+			? [titles.at(-1)!, titles.slice(0, -1).toReversed()]
+			: [
+					titles.join(" · "),
+					latest.flatMap(({ body }) => (body ? [body] : [])),
+				];
 	const push: Push = {
-		title: clip(
-			[...new Set(latest.map(({ title }) => title))].join(" · "),
-			latest.length === 1 ? LONGEST_BODY : LONGEST_TITLE,
-		),
-		body: clip(
-			latest.flatMap(({ body }) => body || []).join("\n"),
-			LONGEST_BODY,
-		),
+		title: clip(title, latest.length === 1 ? LONGEST_BODY : LONGEST_TITLE),
+		body: clip(body.join("\n"), LONGEST_BODY),
 		path: last.path,
 		...(tags.size === 1 && last.tag ? { tag: last.tag } : {}),
 	};
