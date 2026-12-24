@@ -87,11 +87,29 @@ server ($7, `add_limit`): over it, Google stops the server till the next month.
 Google has no such limit for the database. What nothing here stops at once is a
 flood of it by somebody with the league's link, between two of those looks.
 
+**Saves** (`saves.ts`). The league as it was when it came, every day it changed
+(for a month), and at the end of every season (for good), in Cloud Storage,
+where no device gets. `control/saves` has the list of them, and of rewinds, for
+everybody to read. Nothing anybody can ask for deletes one: a league that has
+ended leaves its own there for four weeks, and put online again it has them
+back. A normal league's take a few hundred MB after years, of the 5 GB that are
+free.
+
+**A rewind** takes the league back to one, for a commissioner. The league as it
+is is saved first. Then what differs is the league's next versions, like
+anything else that happens to it, so devices follow it as they follow a sim, and
+another rewind, to the save from just before, undoes it. Every device is told
+who did it. GMs' teams and keys and the auto play stay as they are.
+
+Each device keeps a few saves of its own as well
+(`src/worker/core/sync/deviceSaves.ts`), for its GM to open as a league of their
+own whatever becomes of this one.
+
 - `host.ts`: what a wake-up does. Everything about the room goes through its
   `Room`: `google.ts` on Google, one in memory in the tests.
 - `league.ts`: the copy in memory. `calls.ts`: does what an order asks for.
   `moves.ts`: which of them a GM may make. `seats.ts`: whose team is whose.
-  `commissioner.ts`: long sims. `autoPlay.ts`: what is due, and when the next
+  `commissioner.ts`: long sims. `saves.ts`: saves. `autoPlay.ts`: what is due, and when the next
   thing is.
 - `builds.ts`: the game's updates. Each deploy of the site has this server's
   newest build beside it (`tools/build/buildServer.ts`). After a wake-up a

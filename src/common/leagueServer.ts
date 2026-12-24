@@ -10,6 +10,7 @@
 // shows everything the device in charge of simming would, and its orders have
 // the key from that invite.
 
+import type { OnlineRewind } from "./onlineLeague.ts";
 import type { ScheduleRule } from "./scheduleTime.ts";
 import type { TradeTeams } from "./types.ts";
 
@@ -32,6 +33,8 @@ export type LeagueServer = {
 	// Shut till then, so that it can't cost its owner more than it may
 	// (server/keeper.ts).
 	resting?: number;
+	// The last time a commissioner took the league back to one of its saves.
+	rewound?: Pick<OnlineRewind, "at" | "by" | "to">;
 };
 
 // (A device sends who it is to that address: anybody else's word for it is
@@ -47,6 +50,7 @@ export const serverIn = (
 				stopped: value.stopped ?? undefined,
 				waiting: value.waiting === true,
 				resting: value.resting ?? undefined,
+				rewound: value.rewound ?? undefined,
 			}
 		: undefined;
 
@@ -65,7 +69,7 @@ export const ORDER_GOOD_FOR_MS = 2 * 60_000;
 export type ServerOrder = {
 	tid: number;
 	// "call" (ServerCall), "takeTeam" and "freeTeam" (whose team is whose:
-	// server/seats.ts), or "autoPlay".
+	// server/seats.ts), "autoPlay", or "rewind" (server/saves.ts).
 	name: string;
 	param: unknown;
 	// The team's, or a commissioner's.
@@ -97,6 +101,9 @@ export type ServerCall = {
 	// The device's Global Settings that the call goes by (settingsOf).
 	settings?: Record<string, unknown>;
 };
+
+// What the versions a rewind comes as are called.
+export const REWIND_ACTION = "server.rewind";
 
 // Auto play, as its page sets it.
 export type CommissionerAutoPlay = {

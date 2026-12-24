@@ -15,6 +15,7 @@ import {
 	syncDebugEnabled,
 } from "../util/syncDebugStore.ts";
 import { ActionButton } from "./ActionButton.tsx";
+import { DeviceSaves } from "./LeagueSaves.tsx";
 import { ProgressBarText } from "./ProgressBarText.tsx";
 
 type Status = "disconnected" | "connecting" | "connected";
@@ -50,6 +51,7 @@ const prettyAction = (action: string): string => {
 		"main.reSign": "Re-signed a player",
 		"main.draftUser": "Draft pick",
 		"main.setNote": "Edited a note",
+		"server.rewind": "Rewound the league",
 		"main.fileTeamSeasonRecaps": "Filed team recaps",
 		"main.filePlayerSeasonRecaps": "Filed player recaps",
 	};
@@ -455,6 +457,8 @@ export const MultiplayerAdvanced = () => {
 					</div>
 				</div>
 			)}
+
+			<DeviceSaves />
 
 			<div className="d-flex flex-wrap gap-2 mb-3">
 				{connected ? (

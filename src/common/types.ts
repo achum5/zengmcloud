@@ -2073,6 +2073,11 @@ export type League = {
 	// The last sim of the league's own server that ended early and was told of
 	// here (worker/core/sync/leagueServer.ts).
 	syncServerStopped?: number;
+	// The last time a commissioner rewound the league that was told of here.
+	syncServerRewound?: number;
+	// The room it was in when its server let go of it, for its saves to come
+	// along if it goes online again.
+	syncServerBefore?: string;
 	// The last trade another GM offered that was told of here (offersNews.ts).
 	syncOffersSeen?: number;
 	// The room-binding fingerprint: a stable id shared by the room registry doc

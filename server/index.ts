@@ -105,6 +105,9 @@ const wakeOnce = async (
 		return report;
 	} catch (error) {
 		up = undefined;
+		if (error instanceof NoLeague) {
+			await room.forgetEnded();
+		}
 		throw error;
 	}
 };
@@ -210,6 +213,7 @@ const readBody = async (request: IncomingMessage): Promise<any> => {
 };
 
 const HASH = /^[\da-f]{64}$/;
+const CODE = /^[\w-]{1,100}$/;
 // Whoever starts it, as the GM of a team in it.
 const isSeat = (seat: any): seat is Seat =>
 	typeof seat?.name === "string" &&
@@ -245,7 +249,7 @@ const answerTo = async (
 		);
 		return { status: 200, body, woke: true };
 	}
-	const { key, commissioner, tid, seat } = await readBody(request);
+	const { key, commissioner, tid, seat, before } = await readBody(request);
 	if (what === "key" && !code) {
 		if (!isOwner(key, ownerKey)) {
 			return { status: 403 };
@@ -264,11 +268,12 @@ const answerTo = async (
 		if (
 			!HASH.test(commissioner) ||
 			!Number.isInteger(tid) ||
-			!(seat === undefined || isSeat(seat))
+			!(seat === undefined || isSeat(seat)) ||
+			!(before === undefined || CODE.test(before))
 		) {
 			return { status: 400 };
 		}
-		const why = await start(code, commissioner, tid, seat);
+		const why = await start(code, commissioner, tid, seat, before);
 		if (why !== undefined) {
 			return { status: 409, body: { why } };
 		}

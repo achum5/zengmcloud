@@ -368,6 +368,23 @@ await attempt("the GM of another team put out", async () =>
 	),
 );
 
+for (const [what, who, key] of [
+	["the league rewound with only its link", stranger, undefined],
+	["the league rewound by a GM", cheat, cheatsKey],
+] as const) {
+	await attempt(what, async () =>
+		answerTo(
+			who,
+			await who.order(code, {
+				tid: CHEATS,
+				name: "rewind",
+				param: { to: before.host.saved?.id, team: othersKey },
+				key,
+			}),
+		),
+	);
+}
+
 // An offer to another GM isn't refused, and moves nobody till they say yes.
 const offer = await answerTo(
 	cheat,

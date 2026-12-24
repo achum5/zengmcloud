@@ -7,16 +7,11 @@ import { COLLEGE_PHASE_TEXT } from "../../common/college.ts";
 import g from "./g.ts";
 import local from "./local.ts";
 import { toUI, toUIWithoutWaiting } from "./toUI.ts";
-import type { Conditions } from "../../common/types.ts";
+import type { Conditions, Phase } from "../../common/types.ts";
 import { league } from "../core/index.ts";
 import { getPhaseShown } from "./liveGameGate.ts";
 
-// Calculate phase text in worker rather than UI, because here we can easily cache it in the meta database
-//
-// The phase shown, which isn't the real one while a game whose tip-off moved it
-// on is still being played live (see util/liveGameGate.ts).
-async function updatePhase(conditions?: Conditions) {
-	const phase = await getPhaseShown();
+export const phaseTextOf = (phase: Phase) => {
 	let text: string = PHASE_TEXT[phase];
 
 	if (
@@ -32,7 +27,15 @@ async function updatePhase(conditions?: Conditions) {
 		text = COLLEGE_PHASE_TEXT[phase] ?? text;
 	}
 
-	const phaseText = `${g.get("season")} ${text}`;
+	return `${g.get("season")} ${text}`;
+};
+
+// Calculate phase text in worker rather than UI, because here we can easily cache it in the meta database
+//
+// The phase shown, which isn't the real one while a game whose tip-off moved it
+// on is still being played live (see util/liveGameGate.ts).
+async function updatePhase(conditions?: Conditions) {
+	const phaseText = phaseTextOf(await getPhaseShown());
 
 	if (phaseText !== local.phaseText) {
 		local.phaseText = phaseText;

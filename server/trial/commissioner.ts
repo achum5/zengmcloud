@@ -4,6 +4,7 @@
 
 import "../shims.ts";
 import "../../src/worker/index.ts";
+import type { OnlineSaves } from "../../src/common/onlineLeague.ts";
 import { newRule } from "../../src/common/scheduleTime.ts";
 import { asOwner, device, documents } from "./google.ts";
 
@@ -87,4 +88,27 @@ await autoPlay(true);
 await sleep(75_000);
 await autoPlay(false);
 console.log(`Auto play took it to version ${await version()}`);
+
+const saves = async (): Promise<OnlineSaves> =>
+	JSON.parse((await read("control/saves")).json.stringValue);
+const rewind = async (what: string, to: string, key?: string) =>
+	answerTo(
+		what,
+		await phone.order(code, { tid: 0, name: "rewind", param: { to }, key }),
+	);
+const first = (await saves()).saves[0]!;
+await rewind("a stranger's rewind", first.id, "somebody else's key");
+await rewind("rewind", first.id, process.env.COMMISSIONER);
+await rewind(
+	"the rewind undone",
+	(await saves()).rewinds.at(-1)!.undo,
+	process.env.COMMISSIONER,
+);
+const { saves: kept, rewinds } = await saves();
+console.log(
+	JSON.stringify({
+		saves: kept.map(({ text, kept }) => `${text}${kept ? "" : " (a month)"}`),
+		rewinds: rewinds.map(({ by, to }) => `${by}: ${to.text}`),
+	}),
+);
 process.exit(0);

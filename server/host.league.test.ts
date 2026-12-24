@@ -1,54 +1,22 @@
 import { gunzipSync, gzipSync } from "node:zlib";
-import { afterAll, assert, beforeAll, beforeEach, test, vi } from "vitest";
+import { assert, test, vi } from "vitest";
 import {
 	LEAGUE_DATABASE_VERSION,
 	PHASE,
 	PLAYER,
 } from "../src/common/constants.ts";
-import type { OnlineAbout, OnlineGms } from "../src/common/onlineLeague.ts";
 import { isAllStarGame } from "../src/common/specialGames.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
-import { createArenaLeague } from "../src/test/arena/runLeague.ts";
-import {
-	game,
-	league,
-	phase,
-	player,
-	season,
-} from "../src/worker/core/index.ts";
+import { game, league, player, season } from "../src/worker/core/index.ts";
 import { g } from "../src/worker/util/index.ts";
-import { changeTracker } from "../src/worker/db/changeTracker.ts";
-import { connectMeta, idb } from "../src/worker/db/index.ts";
-import { setAfterActionHook } from "../src/worker/core/sync/afterActionHook.ts";
-import {
-	setClockGamesSimmedHook,
-	setLiveHoldHook,
-} from "../src/worker/core/sync/liveBroadcastHook.ts";
+import { idb } from "../src/worker/db/index.ts";
 import { seatOf } from "../src/worker/core/sync/keyHash.ts";
-import { clearRoomAutoPlay } from "../src/worker/core/sync/roomAutoPlayClock.ts";
 import { serializeChangeset } from "../src/worker/core/sync/serialize.ts";
 import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
-import {
-	setRoomAgreedToStopCheck,
-	setRoomReadyRefresher,
-	setTradeDeadlineGateActive,
-} from "../src/worker/core/sync/tradeDeadlineGate.ts";
-import { setFaBoardsAsker } from "../src/worker/core/sync/faBoard.ts";
 import { packLeague } from "../src/worker/core/sync/leagueCopy.ts";
-import type {
-	DraftReadyEntry,
-	FaBoardEntry,
-} from "../src/worker/core/sync/types.ts";
 import { hashOfKey } from "./key.ts";
-import {
-	LeagueHost,
-	NoLeague,
-	type HostState,
-	type Room,
-	type Save,
-	type Tell,
-} from "./host.ts";
+import { LeagueHost } from "./host.ts";
 import {
 	applyVersion,
 	DEVICES_COPY,
@@ -56,335 +24,34 @@ import {
 	packCopy,
 	play,
 	sharedRows,
-	takeOverHooks,
-	type DevicesCopy,
 } from "./league.ts";
-import type { OrderAnswer } from "../src/common/leagueServer.ts";
-import type { Order } from "./calls.ts";
-import type { Seats } from "./seats.ts";
+import {
+	allReady,
+	allSeats,
+	conditions,
+	differing,
+	eachTeamOnceADay,
+	first,
+	followed,
+	lastTold,
+	MemoryRoom,
+	quietRoom,
+	roomJustMade,
+	rosterMove,
+	rosters,
+	runTill,
+	runUntilDone,
+	server,
+	setUp,
+	START,
+	teamKey,
+} from "./testRoom.ts";
 
 // THE SERVER AND ITS ROOM, over a night on the real clock: woken when it asked
 // to be and in between, brought down at the worst moments, with moves coming
 // in. Whatever happens to it, each move and each game is in the league once.
 
-// (Any day will do. 7 PM in New York.)
-const START = Date.parse("2026-12-26T00:00:00Z");
-const realRandom = Math.random;
-const conditions = {} as any;
-
-let first: Uint8Array;
-let rosters: Map<number, number[]>;
-
-const teamKey = (tid: number) => hashOfKey(`team ${tid}`);
-// Every team has its GM.
-const allSeats = (): Seats =>
-	Object.fromEntries(
-		Array.from({ length: 30 }, (_, tid) => [
-			tid,
-			{ name: `GM ${tid}`, key: hashOfKey(teamKey(tid)), uid: `gm${tid}` },
-		]),
-	);
-
-class MemoryRoom implements Room {
-	versions: { action: string; serialized: string }[] = [];
-	copies = new Map([["first", first]]);
-	// What the devices have been told, each time it was news.
-	told: Tell[] = [];
-	host: HostState = {
-		n: 0,
-		autoPlay: {
-			enabled: true,
-			rules: [{ ...newRule(), mode: "clock", everyMinutes: 60 }],
-			timeZone: "America/New_York",
-		},
-		copy: { version: 0, path: "first" },
-		commissioner: hashOfKey("the key"),
-		seats: allSeats(),
-	};
-	orders = new Map<string, Order & { answer?: OrderAnswer }>();
-	wakeUps: number[] = [];
-	simDay: SimDayClaimDoc | undefined;
-	// What goes wrong, a save at a time.
-	trouble: ((save: Save) => "before" | "after" | undefined) | undefined;
-	private readAt = 0;
-	private simDayRead: SimDayClaimDoc | undefined;
-
-	send(order: Omit<Order, "id" | "at" | "tid">, at = Date.now()) {
-		const id = `order${this.orders.size}`;
-		this.orders.set(id, { id, tid: 0, at, ...order });
-		return id;
-	}
-	private param(label: string, param: unknown, more: object) {
-		const [type, name] = label.split(".");
-		return serializeChangeset({ type, name, param, tid: 0, ...more });
-	}
-	// What a GM does, as their device sends it.
-	move(tid: number, label: string, param?: unknown, at?: number, more = {}) {
-		return this.send(
-			{
-				name: "call",
-				param: this.param(label, param, { tid, ...more }),
-				key: teamKey(tid),
-			},
-			at,
-		);
-	}
-	// And a commissioner.
-	ask(name: string, param: unknown) {
-		return this.send({ name, param, key: "the key" });
-	}
-	call(type: string, name: string, param?: unknown, more = {}) {
-		return this.ask("call", this.param(`${type}.${name}`, param, more));
-	}
-	answer(id: string) {
-		return this.orders.get(id)!.answer!;
-	}
-	why(id: string) {
-		const answer = this.answer(id);
-		return answer.ok ? undefined : answer.why;
-	}
-	async read() {
-		if (!this.begun) {
-			throw new NoLeague();
-		}
-		this.readAt = this.host.n;
-		this.simDayRead = this.simDay;
-		return {
-			simDay: this.simDay,
-			version: this.versions.length,
-			host: structuredClone(this.host),
-			orders: [...this.orders.values()].filter(({ answer }) => !answer),
-		};
-	}
-	// The devices' copy, and the first version they have kept.
-	atDoor: Omit<DevicesCopy, "format" | "database"> | undefined;
-	since = 1;
-	async devicesCopy() {
-		return (
-			this.atDoor && {
-				version: this.atDoor.version,
-				pieces: (async function* (pieces) {
-					yield* pieces;
-				})(this.atDoor.pieces),
-				room: "room",
-			}
-		);
-	}
-	async putDevicesCopy({ version, pieces }: DevicesCopy) {
-		if (this.atDoor && this.atDoor.version > version) {
-			return false;
-		}
-		this.atDoor = { version, pieces };
-		return true;
-	}
-	cleared: number[] = [];
-	async clearGames(now: number) {
-		this.cleared.push(now);
-	}
-	abouts: OnlineAbout[] = [];
-	async putAbout(about: OnlineAbout) {
-		this.abouts.push(about);
-	}
-	begun = true;
-	shownGms: OnlineGms | undefined;
-	async begin(host: HostState, gms: OnlineGms) {
-		if (this.begun) {
-			return false;
-		}
-		this.begun = true;
-		this.host = structuredClone(host);
-		this.shownGms = gms;
-		return true;
-	}
-	async fetchVersion(version: number) {
-		return version < this.since ? undefined : this.versions[version - 1];
-	}
-	async save(save: Save) {
-		const trouble = this.trouble?.(save);
-		if (trouble === "before") {
-			throw new Error("The server went down");
-		}
-		if (this.host.n !== this.readAt || save.from !== this.versions.length) {
-			return false;
-		}
-		if (save.simDay) {
-			if (this.simDay !== this.simDayRead) {
-				return false;
-			}
-			this.simDay = this.simDayRead = save.simDay;
-		}
-		this.readAt += 1;
-		this.host = structuredClone({ ...save.host, n: this.readAt });
-		for (const serialized of save.payloads) {
-			this.versions.push({ action: save.action, serialized });
-		}
-		for (const { id, answer } of save.answers) {
-			this.orders.get(id)!.answer = answer;
-		}
-		if (save.tell) {
-			this.told.push(structuredClone(save.tell));
-		}
-		this.seen = save.gms ?? this.seen;
-		Object.assign(this.ready, save.boards?.ready);
-		Object.assign(this.boards, save.boards?.wanted);
-		if (trouble === "after") {
-			throw new Error("The server went down");
-		}
-		return true;
-	}
-	async fetchCopy(path: string) {
-		return this.copies.get(path)!;
-	}
-	private saved = 0;
-	async saveCopy(version: number, packed: Uint8Array) {
-		this.saved += 1;
-		const path = `copy${version}-${this.saved}`;
-		this.copies.set(path, packed);
-		return path;
-	}
-	async dropCopy(path: string) {
-		this.copies.delete(path);
-	}
-	async wakeAt(at: number) {
-		this.wakeUps.push(at);
-	}
-	// Whose team is whose, as the devices are told.
-	seen: OnlineGms = {};
-	async gms() {
-		return this.seen;
-	}
-	ready: Record<string, DraftReadyEntry | null> = {};
-	async readyUps() {
-		return this.ready;
-	}
-	boards: Record<string, FaBoardEntry | null> = {};
-	async faBoards() {
-		return this.boards;
-	}
-}
-
-const server = (room: Room) =>
-	new LeagueHost(room, undefined, async (ms) => {
-		vi.setSystemTime(Date.now() + ms);
-	});
-
-// Woken whenever it asked to be, up to a time - by a new server each time.
-const runTill = async (room: MemoryRoom, till: number) => {
-	let failed = 0;
-	for (;;) {
-		try {
-			await server(room).wake();
-		} catch (error) {
-			assert.match((error as Error).message, /went down/);
-			failed += 1;
-			assert(failed < 50);
-			continue;
-		}
-		const next = room.wakeUps.filter((at) => at > Date.now());
-		if (next.length === 0 || Math.min(...next) > till) {
-			return failed;
-		}
-		vi.setSystemTime(Math.min(...next));
-	}
-};
-
-// Woken till there is nothing left to do for a commissioner.
-const runUntilDone = async (room: MemoryRoom) => {
-	let failed = 0;
-	for (;;) {
-		try {
-			await server(room).wake();
-			if (!room.host.sim) {
-				return { failed };
-			}
-		} catch (error) {
-			assert.match((error as Error).message, /went down/);
-			failed += 1;
-		}
-	}
-};
-
-// The league as a league mate has it: every version on the first copy.
-const followed = async (room: MemoryRoom) => {
-	await openCopy(room.copies.get("first")!);
-	for (const [i, { action, serialized }] of room.versions.entries()) {
-		await applyVersion(i + 1, action, serialized);
-	}
-	// (What the game goes by is what the last of them left.)
-	for (const key of ["season", "phase", "dayCloseDue"] as const) {
-		const row = await idb.league.get("gameAttributes", key);
-		assert.deepEqual(g.get(key), row?.value as any);
-	}
-	return sharedRows();
-};
-
-// How many records a league mate has otherwise.
-const differing = async (room: MemoryRoom, mine: Map<string, string>) => {
-	const theirs = await followed(room);
-	return [...new Set([...mine.keys(), ...theirs.keys()])].filter(
-		(key) => mine.get(key) !== theirs.get(key),
-	).length;
-};
-
-const eachTeamOnceADay = async () => {
-	const seen = new Set<string>();
-	const games = await idb.cache.games.getAll();
-	for (const { day, season, teams } of games) {
-		for (const { tid } of teams) {
-			const key = `${season} ${day} ${tid}`;
-			assert(!seen.has(key), `${key} twice`);
-			seen.add(key);
-		}
-	}
-	return games.length;
-};
-
-beforeAll(async () => {
-	await import(/* @vite-ignore */ "fake-indexeddb/auto" as string);
-	Math.random = makeSeededRandom(47);
-	(idb as any).league = undefined;
-	(idb as any).meta = await connectMeta();
-	takeOverHooks();
-	await createArenaLeague(1);
-	await league.setGameAttributes({ nbaCalendar: true, simStopDays: "" } as any);
-	await phase.newPhase(PHASE.REGULAR_SEASON, conditions);
-	await league.setGameAttributes({
-		userTids: Array.from({ length: 30 }, (_, i) => i),
-		spectator: false,
-	});
-	rosters = new Map();
-	for (const t of await idb.cache.teams.getAll()) {
-		t.simAtTip = true;
-		await idb.cache.teams.put(t);
-		const players = await idb.cache.players.indexGetAll("playersByTid", t.tid);
-		players.sort((a, b) => a.value - b.value);
-		rosters.set(
-			t.tid,
-			players.map(({ pid }) => pid),
-		);
-	}
-	first = await packCopy(0);
-}, 600_000);
-
-beforeEach(() => {
-	vi.useFakeTimers({ toFake: ["Date"], now: START });
-});
-
-afterAll(() => {
-	Math.random = realRandom;
-	vi.useRealTimers();
-	idb.cache.stopAutoFlush();
-	setAfterActionHook(async () => false);
-	setClockGamesSimmedHook(async () => {});
-	setLiveHoldHook(undefined);
-	setTradeDeadlineGateActive(false);
-	setRoomAgreedToStopCheck(undefined);
-	setRoomReadyRefresher(undefined, undefined);
-	setFaBoardsAsker(undefined);
-	clearRoomAutoPlay();
-	changeTracker.disable();
-	changeTracker.reset();
-});
+setUp();
 
 test("days go by on their own, and every copy is the same league", async () => {
 	const room = new MemoryRoom();
@@ -638,28 +305,6 @@ test("a sim that keeps failing is left a while, and tried again", async () => {
 
 // ---- A commissioner (commissioner.ts) --------------------------------------
 
-// The room with auto play off, and what's left of its league's schedule cut to
-// so many days.
-const quietRoom = async (days?: number, change?: () => Promise<void>) => {
-	const room = new MemoryRoom();
-	delete room.host.autoPlay;
-	if (days !== undefined || change) {
-		await openCopy(first);
-		const schedule = await season.getSchedule();
-		const last = schedule[0]!.day + (days ?? 1000);
-		for (const { gid, day } of schedule) {
-			if (day >= last) {
-				await idb.cache.schedule.delete(gid);
-			}
-		}
-		await change?.();
-		room.copies.set("first", await packCopy(0));
-	}
-	return room;
-};
-const rosterMove = (tid: number) => ({ pids: [rosters.get(tid)![0]] });
-const lastTold = (room: MemoryRoom) => room.told.at(-1)!.server;
-
 test("a commissioner's week is saved a day at a time, GMs' moves in between", async () => {
 	const room = await quietRoom();
 	await openCopy(first);
@@ -805,20 +450,6 @@ test("a stop every team has readied up for is auto play's to cross", async () =>
 		["server.sim"],
 	);
 }, 60_000);
-
-// Every team's ready-up, through a step of the part of the season it is in.
-const allReady = (untilPick: number): Record<string, DraftReadyEntry> =>
-	Object.fromEntries(
-		Array.from({ length: 30 }, (_, tid) => [
-			`gm${tid}`,
-			{
-				tid,
-				untilPick,
-				draftKey: `${g.get("season")}-${g.get("phase")}`,
-				name: "",
-			},
-		]),
-	);
 
 test("with no auto play, the server goes on once every team has readied up", async () => {
 	let day = 0;
@@ -1045,20 +676,6 @@ test("a device that went away with its game doesn't stop the day for long", asyn
 }, 60_000);
 
 // ---- A league put online (LeagueHost.begin) --------------------------------
-
-// The room as the device that made the league leaves it: its copy, and maybe
-// more it has done since.
-const roomJustMade = async (since: () => Promise<void> = async () => {}) => {
-	await openCopy(first);
-	const room = new MemoryRoom();
-	room.begun = false;
-	room.atDoor = { version: 0, pieces: await packLeague(idb.league) };
-	const { payloads } = await play(since);
-	for (const serialized of payloads) {
-		room.versions.push({ action: "main.releasePlayer", serialized });
-	}
-	return room;
-};
 
 test("a league starts on the server from the copy its device made, once", async () => {
 	const room = await roomJustMade(async () => {

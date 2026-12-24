@@ -17,6 +17,8 @@ import {
 	type ServerCall,
 	type ServerOrder,
 } from "../../../common/leagueServer.ts";
+import { saveName } from "../../../common/onlineLeague.ts";
+import { escapeXml } from "../../../common/uniform.ts";
 import type { Conditions, TradeTeams } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
@@ -53,8 +55,9 @@ import type { SyncTransport } from "./types.ts";
 
 // (A document in the room holds 1 MiB.)
 const LONGEST_ASK = 900_000;
-// What stopped a sim is still worth saying this long after.
+// What stopped a sim is still worth saying this long after, and a rewind.
 const STOPPED_IS_NEWS_MS = 24 * 60 * 60_000;
+const REWOUND_IS_NEWS_MS = 30 * STOPPED_IS_NEWS_MS;
 
 // What this device may ask for: its GM's team by the one, anything by the
 // other.
@@ -157,19 +160,24 @@ const say = async ({ text, type, persistent }: Said, conditions?: Conditions) =>
 const atHome = (text: string) =>
 	text.replaceAll(`/l/${SERVER_LID}/`, `/l/${g.get("lid")}/`);
 
-// A sim nobody was looking at ended early: each commissioner's device says so
-// once.
-const sayStopped = async (stopped: NonNullable<LeagueServer["stopped"]>) => {
-	if (stopped.at < Date.now() - STOPPED_IS_NEWS_MS) {
+// News of the server's, said once on each device it's for - and not on one
+// that has only had the league since.
+const sayOnce = async (
+	key: "syncServerStopped" | "syncServerRewound",
+	{ at, ...said }: Said & { at: number },
+	isNewsForMs: number,
+) => {
+	if (at < Date.now() - isNewsForMs) {
 		return;
 	}
 	const row = await idb.meta.get("leagues", g.get("lid")!);
-	if (!row || (row.syncServerStopped ?? 0) >= stopped.at) {
+	const since = Math.max(row?.[key] ?? 0, row?.created?.getTime() ?? 0);
+	if (!row || since >= at) {
 		return;
 	}
-	row.syncServerStopped = stopped.at;
+	row[key] = at;
 	await idb.meta.put("leagues", row);
-	await say({ ...stopped, persistent: true });
+	await say({ ...said, persistent: true });
 };
 
 // (Told of every change of who is in charge of simming.)
@@ -190,13 +198,29 @@ export const leagueServerChanged = async () => {
 		await updateStatus();
 	}
 	await showDoing();
-	const stopped = server?.stopped;
+	const { stopped, rewound } = server ?? {};
+	// (A sim nobody was looking at ended early.)
 	if (stopped && isCommissioner()) {
-		await sayStopped(stopped);
+		await sayOnce("syncServerStopped", stopped, STOPPED_IS_NEWS_MS);
+	}
+	if (rewound) {
+		await sayOnce(
+			"syncServerRewound",
+			{
+				at: rewound.at,
+				type: "info",
+				text: `${escapeXml(rewound.by)} rewound the league to ${saveName(rewound.to)}.`,
+			},
+			REWOUND_IS_NEWS_MS,
+		);
 	}
 	const resting = whyResting();
 	if (resting !== undefined && isCommissioner()) {
-		await sayStopped({ type: "error", text: resting, at: restingTill! });
+		await sayOnce(
+			"syncServerStopped",
+			{ type: "error", text: resting, at: restingTill! },
+			STOPPED_IS_NEWS_MS,
+		);
 	}
 };
 
@@ -383,7 +407,7 @@ export const askServerToCall = async (
 	return { value };
 };
 
-const askAboutTeam = async (...order: Parameters<typeof ask>) => {
+const askAndFollow = async (...order: Parameters<typeof ask>) => {
 	const answer = await ask(...order);
 	if (!answer.ok) {
 		throw new Error(answer.why);
@@ -394,13 +418,17 @@ const askAboutTeam = async (...order: Parameters<typeof ask>) => {
 // A team for this device's GM, by its key: one with nobody, in place of the one
 // they have.
 export const askServerForTeam = (tid: number, name: string) =>
-	askAboutTeam("takeTeam", () => ({ tid, name }), {
+	askAndFollow("takeTeam", () => ({ tid, name }), {
 		key: keys.team,
 		uid: transport?.clientId,
 	});
 
 export const askServerToFreeTeam = (tid: number) =>
-	askAboutTeam("freeTeam", () => ({ tid }));
+	askAndFollow("freeTeam", () => ({ tid }));
+
+// The league back to one of its saves. (The team's key says who asks.)
+export const askServerToRewind = (to: string) =>
+	askAndFollow("rewind", () => ({ to, team: keys.team }));
 
 // The league's end, from its commissioner: everything of it in the room goes,
 // which only its server may see to.

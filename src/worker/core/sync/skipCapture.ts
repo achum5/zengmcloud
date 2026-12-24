@@ -34,6 +34,9 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"deleteSyncRoom",
 	"disconnectSharedLeague",
 	"endLeagueOnServer",
+	"rewindLeague",
+	"getDeviceSaves",
+	"openDeviceSave",
 	// An online league looked at from its link, downloaded (as a league of its
 	// own, not the open one), and its team taken: none of it is a change to the
 	// open league.
