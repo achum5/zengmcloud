@@ -50,8 +50,9 @@
 //     THE LINE every build is held to before it goes live (see PLAIN_LINES,
 //     .github/workflows/deploy.yml): the league set up if there is none, a
 //     game watched as every phone plays it, its 3D up at the plain step
-//     once the first of it is built, the rest built beside it. Fails (exit
-//     1) over the line. (--camera, a run too: watched from that gear >
+//     once the first of it is built, the rest built beside it. Near the
+//     line or over it, played again, and judged on the middle of up to three
+//     games (see middle.ts). Fails (exit 1) over the line. (--camera, a run too: watched from that gear >
 //     Camera spot, not the one a new device has. --whole: as a phone whose
 //     page went that way plays it for a day, all of it built first.)
 
@@ -71,6 +72,7 @@ import {
 	PHONE_PAGE_MB,
 	PHONE_TAB_MB,
 } from "../../src/ui/views/LiveGame/court3d/phoneBudget.ts";
+import { GAMES_MOST, middleOf, wantsAnother } from "./middle.ts";
 
 // THE BUDGET (MB): each holder's share of a phone's tab, the one table the
 // 3D holds itself to in the game (src/.../court3d/phoneBudget.ts) - the
@@ -141,7 +143,15 @@ const heard = (line: string) => {
 		});
 	}
 };
+let hearing = false;
 const hearGcs = () => {
+	// (Another game in the same go - see gate: its own clean-ups only.)
+	gcs.length = 0;
+	opened.clear();
+	if (hearing) {
+		return;
+	}
+	hearing = true;
 	process.env.DEBUG = "pw:browser";
 	const write = process.stderr.write.bind(process.stderr);
 	let rest = "";
@@ -556,10 +566,11 @@ const cleanUp = async (page: Page) => {
 	await impl?.delegate?._session?.send("Heap.gc");
 };
 
-const run = async (): Promise<string> => {
+const run = async (
+	outFile = opt("out", path.join(DIR, "run.json")),
+): Promise<string> => {
 	const gameSecs = Number(opt("game", "240"));
 	const clips = Number(opt("clips", "6"));
-	const outFile = opt("out", path.join(DIR, "run.json"));
 	if (!existsSync(BASE)) {
 		throw new Error(`no league at ${BASE}: run "budget.ts setup" first`);
 	}
@@ -1134,9 +1145,38 @@ const gate = async () => {
 	if (!args.includes("--clips")) {
 		args.push("--clips", "0");
 	}
-	const file = await run();
-	report(file);
-	return reportPlain(file);
+	// (Played again, up to GAMES_MOST games in the same league, till they agree:
+	// one game of a build is some 35 MB from its next - see middle.ts.)
+	const out = opt("out", path.join(DIR, "run.json"));
+	const games: PlainRow[][] = [];
+	do {
+		const n = games.length + 1;
+		if (n > 1) {
+			say(`\nnear the line: game ${n} of ${GAMES_MOST} at most`);
+		}
+		const file = await run(
+			n === 1 ? out : out.replace(/(\.json)?$/, `-${n}$1`),
+		);
+		report(file);
+		reportPlain(file);
+		const { rows, plainSecs } = judgePlain(file);
+		// (Its 3D never up: held back for that, however many games it takes.)
+		if (plainSecs <= 0) {
+			return false;
+		}
+		games.push(rows);
+	} while (wantsAnother(games));
+	if (games.length === 1) {
+		return true;
+	}
+	const middle = middleOf(games);
+	say(`\nTHE LINE, on the middle of ${games.length} games`);
+	for (const x of middle) {
+		say(
+			`${x.holder.padEnd(14)}${String(x.most).padStart(9)}${String(x.line).padStart(8)}  of ${x.each.join(", ")}${x.most > x.line ? "  OVER" : ""}`,
+		);
+	}
+	return middle.every((x) => x.most <= x.line);
 };
 
 mkdirSync(DIR, { recursive: true });

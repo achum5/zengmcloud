@@ -5,9 +5,9 @@ import { updateRecordForGameResult } from "../../common/updateRecordForGameResul
 import { idb } from "../db/index.ts";
 import { g, helpers } from "./index.ts";
 import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
-import { notability } from "./getAutoRecap.ts";
+import { getAutoRecap, notability } from "./getAutoRecap.ts";
 import { gameHeadline } from "./recapDay.ts";
-import { rngFromSeed } from "./recapText.ts";
+import { beginRecapBatch, endRecapBatch, rngFromSeed } from "./recapText.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { getLiveGate } from "./liveGameGate.ts";
 import {
@@ -92,6 +92,9 @@ export type RecapNightGame = {
 	// Its headline in the night's written recap, without the score - the
 	// Daily Schedule's story of it.
 	headline?: string;
+	// Its written recap, the Daily Schedule's (getAutoRecap.ts), or the note
+	// written over it.
+	note?: string;
 	// What its box score's banner has besides (the story's card): the
 	// pregame spread (home's side, positive when home was favored) and the
 	// over/under, the national network it was on, its periods, its crowd.
@@ -293,6 +296,7 @@ export const nightlyRecap = async ({
 	// (And each game's headline, as the Daily Schedule's stories have it: see
 	// dailyScheduleHub.ts's buildFront.)
 	const headlines = new Map<number, string>();
+	const notes = new Map<number, string>();
 	try {
 		let recapGames;
 		if (college) {
@@ -304,6 +308,9 @@ export const nightlyRecap = async ({
 			for (const [gid, head] of Object.entries(got.heads)) {
 				headlines.set(Number(gid), head);
 			}
+			for (const [gid, note] of Object.entries(got.notes)) {
+				notes.set(Number(gid), note);
+			}
 		} else {
 			recapGames = await recapGamesForDay({ season, day, heldBack });
 			for (const game of recapGames) {
@@ -314,6 +321,15 @@ export const nightlyRecap = async ({
 							.bareDisplay,
 					);
 				}
+			}
+			// (One night, one pool of phrasing: as getAutoRecapsForDay has them.)
+			beginRecapBatch();
+			try {
+				for (const game of recapGames) {
+					notes.set(game.gid, getAutoRecap(game, { wire: true }));
+				}
+			} finally {
+				endRecapBatch();
 			}
 		}
 		for (const game of recapGames) {
@@ -408,6 +424,9 @@ export const nightlyRecap = async ({
 			playoffs: game.playoffs === true && !college,
 			...(best ? { mvp: (best.p as any).pid } : {}),
 			...(headlines.has(gid) ? { headline: headlines.get(gid) } : {}),
+			...(game.note || notes.has(gid)
+				? { note: game.note || notes.get(gid) }
+				: {}),
 			...(await lineOf(game)),
 			...(national.has(gid) ? { national: national.get(gid) } : {}),
 			numPeriods: game.numPeriods ?? g.get("numPeriods"),

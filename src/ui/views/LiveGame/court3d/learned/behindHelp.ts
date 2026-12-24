@@ -271,7 +271,9 @@ export const IN_CAP = 11;
 // were stopped by it: 35 of 100 drives with a mate in or coming as the ball
 // was let go, 40 like this, NBA 45, on the same 2,102 NBA trips. With none
 // asked they ran in on top of the driver: 17 of 100 within 4 ft of him then,
-// 6 like this, NBA 4.)
+// 6 like this, NBA 4. Since those going in are on a whole way in, round the
+// driver - cutRuns.ts - the rest have a draw of their own, this at the least:
+// engine.ts inShare.)
 export const IN_LOW = 0.3;
 // prettier-ignore
 export const IN_ROOM: number[][][] = [

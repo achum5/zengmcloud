@@ -250,6 +250,7 @@ import {
 	SLIDE_OFF,
 	SLIDE_UNDER,
 } from "./possession/footsteps.ts";
+import { stepsApart } from "./possession/stepsApart.ts";
 import {
 	LEG_KEPT,
 	legInto,
@@ -610,6 +611,12 @@ export type PlayerState = {
 	handsOff?: {
 		R?: [number, number, number, number, number, number];
 		L?: [number, number, number, number, number, number];
+	};
+	// (And a leg of his that would be in another man's: how far its knee and its
+	// ankle go, two each, in his own frame - see handsOff.ts legsOffBodies.)
+	legsOff?: {
+		R?: [number, number, number, number];
+		L?: [number, number, number, number];
 	};
 	// (His arms eased out of the men, and of himself, through the steps either
 	// side: he is on a timeline - see handsOff.ts.)
@@ -22162,16 +22169,14 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const q1: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	const q2 = st.taking ? { ...q1, taken: st.taking.w } : q1;
 	const q = gone ? { ...q2, carried: carriedBy(q2, st, gone.by) } : q2;
-	// (How far below him the floor is - see poses.ts footLies.)
-	const up = st.z === 0 ? {} : { up: st.z };
 	if (!st.feet) {
-		return headKept(st.z === 0 ? q : { ...q, ...up }, st.room, st.roomSide);
+		return headKept(st.z === 0 ? q : { ...q, up: st.z }, st.room, st.roomSide);
 	}
 	// (His planned feet, in his own frame - see reachFeet.)
 	const feetAt = st.feet.map((p): FootAt => {
 		// (Off the floor itself, wherever he is up off it.)
 		const v = toBody(st, { x: p.x, y: p.y, z: 0 });
-		return {
+		const at: FootAt = {
 			f: v.f,
 			s: v.s,
 			lift: p.lift + v.u,
@@ -22179,22 +22184,34 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			roll: p.roll,
 			w: p.w,
 			down: p.down,
-			...(p.air ? { air: true } : {}),
-			...(p.swing === undefined ? {} : { swing: p.swing }),
-			...(p.on === undefined ? {} : { on: p.on }),
-			...(p.walks ? { walks: p.walks } : {}),
-			...((p.down || p.air) && p.stance !== undefined
-				? {
-						leave: smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM)),
-						deep: p.deep,
-					}
-				: {}),
-			...(p.land ? { land: bodySpot(st, p.land) } : {}),
-			...(p.lifted ? { lifted: bodySpot(st, p.lifted) } : {}),
-			...(p.landed && p.keep
-				? { landed: bodySpot(st, p.landed), keep: p.keep }
-				: {}),
 		};
+		if (p.air) {
+			at.air = true;
+		}
+		if (p.swing !== undefined) {
+			at.swing = p.swing;
+		}
+		if (p.on !== undefined) {
+			at.on = p.on;
+		}
+		if (p.walks) {
+			at.walks = p.walks;
+		}
+		if ((p.down || p.air) && p.stance !== undefined) {
+			at.leave = smooth01((p.stance - LEAVE_FROM) / (1 - LEAVE_FROM));
+			at.deep = p.deep;
+		}
+		if (p.land) {
+			at.land = bodySpot(st, p.land);
+		}
+		if (p.lifted) {
+			at.lifted = bodySpot(st, p.lifted);
+		}
+		if (p.landed && p.keep) {
+			at.landed = bodySpot(st, p.landed);
+			at.keep = p.keep;
+		}
+		return at;
 	}) as [FootAt, FootAt];
 	const h0 = hipsOver(
 		q,
@@ -22205,16 +22222,15 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		st.goes && st.goes.w > 0
 			? { ...h0, legs: h0.legs + (st.goes.q.legs - h0.legs) * st.goes.w }
 			: h0;
-	return headKept(
-		{
-			...h,
-			...up,
-			feetAt,
-			...(st.ride ? { hips: st.ride } : {}),
-		},
-		st.room,
-		st.roomSide,
-	);
+	const out: Posed = { ...h, feetAt };
+	// (How far below him the floor is - see poses.ts footLies.)
+	if (st.z !== 0) {
+		out.up = st.z;
+	}
+	if (st.ride) {
+		out.hips = st.ride;
+	}
+	return headKept(out, st.room, st.roomSide);
 };
 
 // HIS HIPS OVER HIS FEET. Stepping on his own feet, his hips and legs turn
@@ -24602,14 +24618,48 @@ function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
 		footPlans.delete(tr);
 		const plan = footPlanOf(tl, tr);
 		if (plan) {
-			const a: number[] = [];
 			for (let k = 0; k < plan.spans.length; k++) {
 				const span = plan.spans[k]!;
 				for (let t = span.t0 + PLAN_ON; t < span.t1; t += PLAN_ON) {
 					inOneFrame(() => stepsIn(tl, tr, plan, k, t));
 					yield;
 				}
-				const [R, L] = inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
+				inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
+				yield;
+			}
+		}
+		// (Done with him: kept till every man was, they were half of what a
+		// builder's heap grew by here - at the top of what it holds.)
+		// (But for his steps: the others find room beside them.)
+		forgetSteps(tr);
+		if (plan) {
+			plan.plans = plan.plans.map((p) => p && leanOf(p.feet));
+			footPlans.set(tr, plan);
+		}
+		stagingBeat();
+	}
+	// (All of them planned: none of them on another's foot - see stepsApart.ts.)
+	yield* stepsApart(
+		men.flatMap((tr) => {
+			const plan = footPlans.get(tr);
+			return plan
+				? plan.spans.map(({ t1 }, k) => ({
+						who: tr.pid,
+						his: {
+							height: stepInchesOf(tl.gaits!.get(tr.pid)!.inches) / 12,
+							steps: plan.plans[k]!.feet.flat(),
+							till: t1,
+						},
+					}))
+				: [];
+		}),
+	);
+	for (const tr of men) {
+		const plan = footPlans.get(tr);
+		if (plan) {
+			const a: number[] = [];
+			for (const [k, span] of plan.spans.entries()) {
+				const [R, L] = plan.plans[k]!.feet;
 				a.push(span.t0, span.t1, R.length, L.length, 0);
 				const rounds = a.length - 1;
 				const both = [...R, ...L];
@@ -24622,22 +24672,11 @@ function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
 						a[rounds]! += 1;
 					}
 				});
-				yield;
 			}
 			steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
+			footPlans.delete(tr);
 		}
-		// (Done with him: kept till every man was, they were half of what a
-		// builder's heap grew by here - at the top of what it holds.)
-		// (But for his steps: the others find room beside them.)
-		forgetSteps(tr);
-		if (plan) {
-			plan.plans = plan.plans.map((p) => p && leanOf(p.feet));
-			footPlans.set(tr, plan);
-		}
-		stagingBeat();
-	}
-	for (const tr of men) {
-		footPlans.delete(tr);
+		yield;
 	}
 	tl.keptSteps = [steps];
 	facesMemo.delete(tl);

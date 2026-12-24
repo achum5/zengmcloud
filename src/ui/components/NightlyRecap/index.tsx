@@ -899,7 +899,12 @@ const NightlyRecap = ({
 				</VideoPop>
 			) : null}
 			{cover ? (
-				<StoryCover night={night} button={button} onOpen={() => setStory({})} />
+				<StoryCover
+					night={night}
+					season={season}
+					button={button}
+					onOpen={() => setStory({})}
+				/>
 			) : null}
 		</>
 	);
