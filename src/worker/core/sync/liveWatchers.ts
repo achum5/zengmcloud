@@ -1,6 +1,7 @@
 import { roomNow } from "../../../common/roomClock.ts";
 import { g, toUI } from "../../util/index.ts";
 import { syncDebugLog } from "./debugLog.ts";
+import { onlyWatches, partHere } from "./partHere.ts";
 import type { LiveWatchEntry, SyncTransport } from "./types.ts";
 
 // WHO IS WATCHING WHICH LIVE GAME. Each page says which live games it has on
@@ -120,6 +121,10 @@ const push = (by: Record<number, number[]>) => {
 };
 
 const ownWatch = (now: number): typeof published => {
+	// (It shows whose team is watching.)
+	if (onlyWatches() && !partHere()?.team) {
+		return undefined;
+	}
 	const gids = new Set<number>();
 	for (const [hostID, page] of pages) {
 		if (now - page.at >= PAGE_STALE_MS) {

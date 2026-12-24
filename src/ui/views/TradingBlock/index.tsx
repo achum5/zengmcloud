@@ -172,6 +172,7 @@ const TradingBlock = ({
 		salaryCap,
 		salaryCapType,
 		searchProgress,
+		mpPart,
 		spectator,
 		teamInfoCache,
 		tradesAfterDeadline,
@@ -185,6 +186,7 @@ const TradingBlock = ({
 		"salaryCap",
 		"salaryCapType",
 		"searchProgress",
+		"mpPart",
 		"spectator",
 		"teamInfoCache",
 		"tradesAfterDeadline",
@@ -315,7 +317,8 @@ const TradingBlock = ({
 		gameOver,
 		otherTeamsWantToHire,
 		phase,
-		spectator,
+		// (An assistant GM has all of it to see.)
+		spectator: spectator && !mpPart?.team,
 		tradesAfterDeadline,
 	});
 	if (tradeBlockedReason) {

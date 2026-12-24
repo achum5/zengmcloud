@@ -18,19 +18,25 @@ const GmOffers = ({
 	layout: "table" | "list";
 	offers: View<"tradeProposals">["gmOffers"];
 	title: string;
-}) =>
-	offers.length > 0 ? (
+}) => {
+	const { mpOnlyWatches } = useLocal(["mpOnlyWatches"]);
+	return offers.length > 0 ? (
 		<>
 			<h2>{title}</h2>
 			<TradeSummaryOffers
 				layout={layout}
 				offers={offers}
-				onRemove={({ hash }) => {
-					void toWorker("main", "dropTradeOffer", hash);
-				}}
+				onRemove={
+					mpOnlyWatches
+						? undefined
+						: ({ hash }) => {
+								void toWorker("main", "dropTradeOffer", hash);
+							}
+				}
 			/>
 		</>
 	) : null;
+};
 
 const TradeProposals = ({
 	ai: { offers, seed },
@@ -41,6 +47,7 @@ const TradeProposals = ({
 		gameOver,
 		otherTeamsWantToHire,
 		phase,
+		mpPart,
 		spectator,
 		tradesAfterDeadline,
 	} = useLocal([
@@ -48,6 +55,7 @@ const TradeProposals = ({
 		"gameOver",
 		"otherTeamsWantToHire",
 		"phase",
+		"mpPart",
 		"spectator",
 		"tradesAfterDeadline",
 	]);
@@ -72,7 +80,8 @@ const TradeProposals = ({
 		gameOver,
 		otherTeamsWantToHire,
 		phase,
-		spectator,
+		// (An assistant GM has all of it to see.)
+		spectator: spectator && !mpPart?.team,
 		tradesAfterDeadline,
 	});
 	if (tradeBlockedReason) {

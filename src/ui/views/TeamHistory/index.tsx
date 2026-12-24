@@ -11,6 +11,7 @@ import { Championships } from "./Championships.tsx";
 import useLocalStorageState from "use-local-storage-state";
 import clsx from "clsx";
 import { useTeamBanners } from "../../components/TeamBanners.tsx";
+import { useRunsTeam } from "../../util/whoMay.ts";
 import { schoolTid } from "../../../common/college.ts";
 
 const TeamHistory = ({
@@ -44,11 +45,13 @@ const TeamHistory = ({
 	const local = useLocal(["godMode", "schoolSid", "season", "userTid"]);
 	const { godMode, season } = local;
 	// (A school's page: the user's own school, and its coach.)
-	const userTid = school
-		? local.schoolSid === undefined
+	const runsTeam = useRunsTeam(tid);
+	const userTid =
+		!runsTeam || (school && local.schoolSid === undefined)
 			? -1
-			: schoolTid(local.schoolSid)
-		: local.userTid;
+			: school
+				? schoolTid(local.schoolSid!)
+				: local.userTid;
 	const gmWord = school ? "coach" : "GM";
 
 	const [userOnlyState, setUserOnlyState] = useLocalStorageState(

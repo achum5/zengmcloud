@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { toWorker } from "../util/toWorker.ts";
+import { useRunsTeam } from "../util/whoMay.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
@@ -377,6 +378,7 @@ const EditTeamStadium = ({
 	helmet: savedHelmet,
 	pictures: picturesSaved,
 }: View<"editTeamStadium">) => {
+	const runsTeam = useRunsTeam(tid);
 	useTitleBar({
 		title: "Customize Stadium & Uniform",
 		customMenu: undefined,
@@ -1161,7 +1163,7 @@ const EditTeamStadium = ({
 						type="button"
 						className="btn btn-primary"
 						onClick={save}
-						disabled={saving}
+						disabled={saving || !runsTeam}
 					>
 						Save stadium
 					</button>

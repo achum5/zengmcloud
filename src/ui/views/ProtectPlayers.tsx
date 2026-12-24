@@ -159,7 +159,8 @@ const ProtectPlayers = ({
 
 	useTitleBar({ title: "Protect Players" });
 
-	const { spectator, userTid, userTids } = useLocal([
+	const { mpOnlyWatches, spectator, userTid, userTids } = useLocal([
+		"mpOnlyWatches",
 		"spectator",
 		"userTid",
 		"userTids",
@@ -281,7 +282,11 @@ const ProtectPlayers = ({
 						{upcomingFreeAgentsText}
 					</>
 				) : spectator ? (
-					<p>The AI will handle protecting players in spectator mode.</p>
+					<p>
+						{mpOnlyWatches
+							? "Only a team's GM can protect players."
+							: "The AI will handle protecting players in spectator mode."}
+					</p>
 				) : (
 					<PlayerList
 						updateProtectedPids={updateProtectedPids}

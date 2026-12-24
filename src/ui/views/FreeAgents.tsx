@@ -207,6 +207,7 @@ const FaBoardPanel = ({
 	canAfford,
 	onMove,
 	onRemove,
+	readOnly,
 }: {
 	board: number[];
 	faBoard: FaBoardProps;
@@ -214,6 +215,7 @@ const FaBoardPanel = ({
 	canAfford: (p: any) => boolean;
 	onMove: (pid: number, dir: -1 | 1) => void;
 	onRemove: (pid: number) => void;
+	readOnly: boolean;
 }) => {
 	const playerByPid = new Map(players.map((p) => [p.pid, p]));
 	const results = faBoard.results;
@@ -223,10 +225,12 @@ const FaBoardPanel = ({
 			<div className="col-md-6 mb-3 mb-md-0">
 				<h3>Board</h3>
 				{board.length === 0 ? (
-					<p className="text-body-secondary mb-0">
-						Rank up to {faBoard.numSlots} free agents. Boards resolve when
-						everyone readies up for the next day.
-					</p>
+					readOnly ? null : (
+						<p className="text-body-secondary mb-0">
+							Rank up to {faBoard.numSlots} free agents. Boards resolve when
+							everyone readies up for the next day.
+						</p>
+					)
 				) : (
 					<ul className="list-unstyled mb-0">
 						{board.map((pid, i) => {
@@ -1014,6 +1018,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 		minContract,
 		phase,
 		salaryCapType,
+		mpOnlyWatches,
 		spectator,
 	} = useLocal([
 		"challengeNoRatings",
@@ -1021,6 +1026,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 		"minContract",
 		"phase",
 		"salaryCapType",
+		"mpOnlyWatches",
 		"spectator",
 	]);
 
@@ -1575,6 +1581,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 					faBoard={faBoard}
 					players={players}
 					canAfford={canAffordBoard}
+					readOnly={spectator}
 					onMove={(pid, dir) => {
 						const i = board.indexOf(pid);
 						const j = i + dir;
@@ -1599,7 +1606,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 				</p>
 			) : null}
 
-			{recruiting ? null : spectator ? (
+			{recruiting || mpOnlyWatches ? null : spectator ? (
 				<div>
 					<div className="alert alert-danger d-inline-block">
 						The AI will handle signing free agents in spectator mode.

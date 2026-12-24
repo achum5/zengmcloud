@@ -4330,7 +4330,10 @@ const leavePart = async () => {
 			userTids: [...userTids, userTid].sort((a, b) => a - b),
 		});
 	}
-	await gameAttributesToUI({ spectator: g.getRaw("spectator") } as any);
+	await gameAttributesToUI({
+		godMode: g.get("godMode"),
+		spectator: g.getRaw("spectator"),
+	} as any);
 	void toUI("updateLocal", [{ mpPart: undefined, mpOnlyWatches: false }]);
 };
 

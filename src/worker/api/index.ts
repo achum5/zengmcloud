@@ -478,6 +478,7 @@ import {
 	endLeagueOnServer,
 	simmedByServer,
 } from "../core/sync/leagueServer.ts";
+import type { PeopleAsk } from "../../common/leaguePeople.ts";
 import type { CommissionerAutoPlay } from "../../common/leagueServer.ts";
 import {
 	latestAppearanceSeason,
@@ -2033,13 +2034,8 @@ const dunkSimNext = async (
 
 // Who is who in a league with a server of its own, asked and changed by
 // whoever may (server/people.ts).
-const askOfPeople = ({
-	name,
-	param,
-}: {
-	name: Parameters<typeof askServerOfPeople>[0];
-	param?: unknown;
-}) => askServerOfPeople(name, param);
+const askOfPeople = ({ name, param }: { name: PeopleAsk; param?: unknown }) =>
+	askServerOfPeople(name, param);
 
 // Another team for this device's GM, from its league's server.
 const askForTeam = async (tid: number, conditions: Conditions) => {

@@ -23,6 +23,9 @@ export const isCoCommissionerHere = () =>
 export const onlyWatches = () =>
 	part !== undefined && !isGm(part) && !isCoCommissionerHere();
 
+// Somebody with no part at all.
+export const isViewerHere = () => part !== undefined && part.id === undefined;
+
 const set = (now: PartHere | undefined) => {
 	part = now;
 	setOnlyWatches(onlyWatches());

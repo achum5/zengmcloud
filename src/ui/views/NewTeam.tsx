@@ -131,6 +131,9 @@ const NewTeam = ({
 		college,
 		gameOver,
 		godMode,
+		mpCommissioner,
+		mpOnlyWatches,
+		mpSyncServer,
 		phase,
 		season,
 		userTid,
@@ -141,6 +144,9 @@ const NewTeam = ({
 		"college",
 		"gameOver",
 		"godMode",
+		"mpCommissioner",
+		"mpOnlyWatches",
+		"mpSyncServer",
 		"phase",
 		"season",
 		"userTid",
@@ -256,6 +262,15 @@ const NewTeam = ({
 	}
 
 	useTitleBar({ title, hideNewWindow: true });
+
+	if (!schools && mpSyncServer && !mpCommissioner) {
+		return (
+			<p>
+				Teams are given out on the{" "}
+				<a href={helpers.leagueUrl(["multiplayer"])}>Multiplayer page</a>.
+			</p>
+		);
+	}
 
 	if (
 		!schools &&
@@ -470,7 +485,7 @@ const NewTeam = ({
 				>
 					{submitText}
 				</button>
-				{schools ? (
+				{schools && !mpOnlyWatches ? (
 					<button
 						type="button"
 						className="btn btn-secondary ms-2 text-nowrap"

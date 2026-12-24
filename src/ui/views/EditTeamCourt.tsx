@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { toWorker } from "../util/toWorker.ts";
+import { useRunsTeam } from "../util/whoMay.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
@@ -543,6 +544,7 @@ const EditTeamCourt = ({
 	pictures: picturesSaved,
 	preview,
 }: View<"editTeamCourt">) => {
+	const runsTeam = useRunsTeam(tid);
 	useTitleBar({
 		title: `Customize Court`,
 		customMenu: undefined,
@@ -1443,7 +1445,7 @@ const EditTeamCourt = ({
 							type="button"
 							className="btn btn-primary"
 							onClick={save}
-							disabled={saving}
+							disabled={saving || !runsTeam}
 						>
 							Save court
 						</button>

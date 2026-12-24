@@ -4,6 +4,7 @@ import type { View } from "../../../common/types.ts";
 import SettingsForm from "./SettingsForm.tsx";
 import { showNotification } from "../../util/showNotification.ts";
 import { toWorker } from "../../util/toWorker.ts";
+import { useRunsLeague } from "../../util/whoMay.ts";
 import { useBlocker } from "../../hooks/useBlocker.ts";
 import type { Settings as SettingsValues } from "../../../worker/views/settings.ts";
 import { changedSettings } from "./changedSettings.ts";
@@ -12,6 +13,7 @@ const Settings = ({ initialSettings }: View<"settings">) => {
 	useTitleBar({ title: "League Settings" });
 
 	const { setDirty } = useBlocker();
+	const runsLeague = useRunsLeague();
 
 	// What the form opened with, the baseline a save is measured against.
 	const [opened, setOpened] = useState(initialSettings);
@@ -20,6 +22,7 @@ const Settings = ({ initialSettings }: View<"settings">) => {
 		<SettingsForm
 			initialSettings={initialSettings}
 			realTeamInfoApply
+			saveDisabled={!runsLeague}
 			onUpdateExtra={() => {
 				setDirty(true);
 			}}

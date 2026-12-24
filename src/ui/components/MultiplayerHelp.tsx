@@ -25,7 +25,7 @@ const CloudShellLink = () => (
 const JoinPicture = () => (
 	<HelpPicture
 		name="join"
-		alt="The Join League page, with a team, a name and the Join League button"
+		alt="The Join League page, with a name, a password and the Join League button"
 	/>
 );
 
@@ -150,8 +150,13 @@ export const ServerHelp = () => (
 			</li>
 			<li className="mb-2">
 				Send that link to your friends. They don't need a server or a credit
-				card. They open the link, pick a team, and join:
+				card. They open the link, enter their name, and join:
 				<JoinPicture />
+			</li>
+			<li className="mb-2">
+				Give everybody a team. Until then, they can only watch. In your league,
+				open the Tools menu, click "Multiplayer", and click "Add" next to a
+				team.
 			</li>
 			<li>
 				Play. You're the commissioner, so you decide when the league sims, with
@@ -173,69 +178,199 @@ export const ServerHelp = () => (
 	</HelpPopover>
 );
 
-export const LeagueLinkHelp = ({ hasServer }: { hasServer: boolean }) => (
-	<HelpPopover className="ms-1" maxWidth={MAX_WIDTH} title="League link">
-		<p className="mb-1">To get your friends in your league:</p>
-		<ol className="ps-3">
-			<li className="mb-2">
-				Click "Copy" and send them the link. It's the same link for everybody.
-			</li>
-			<li className="mb-2">
-				They open it, pick a team, and enter their name:
-				<JoinPicture />
-			</li>
-			<li>
-				They click "Join League". The league downloads, and they show up in the
-				table on this page.
-			</li>
-		</ol>
-		<p>
-			The link keeps working, so people can join at any time. Anyone who has it
-			can take a team that nobody runs, so only give it to people you want in
-			your league.
-		</p>
-		{hasServer ? null : (
+export const LeagueLinkHelp = ({ hasServer }: { hasServer: boolean }) =>
+	hasServer ? (
+		<HelpPopover className="ms-1" maxWidth={MAX_WIDTH} title="League link">
+			<p className="mb-1">To get your friends in your league:</p>
+			<ol className="ps-3">
+				<li className="mb-2">
+					Click "Copy" and send them the link. It's the same link for everybody.
+				</li>
+				<li className="mb-2">
+					They open it, enter their name, and click "Join League":
+					<JoinPicture />
+				</li>
+				<li>
+					They're a viewer now. They see everything in the league, but can't do
+					anything in it. Give them a team under "Teams" on this page.
+				</li>
+			</ol>
+			<p>
+				You can post this link anywhere. Nobody gets a team or a role from it,
+				so there can be as many viewers as you like.
+			</p>
+		</HelpPopover>
+	) : (
+		<HelpPopover className="ms-1" maxWidth={MAX_WIDTH} title="League link">
+			<p className="mb-1">To get your friends in your league:</p>
+			<ol className="ps-3">
+				<li className="mb-2">
+					Click "Copy" and send them the link. It's the same link for everybody.
+				</li>
+				<li className="mb-2">
+					They open it, pick a team, and enter their name.
+				</li>
+				<li>
+					They click "Join League". The league downloads, and they show up in
+					the table on this page.
+				</li>
+			</ol>
+			<p>
+				The link keeps working, so people can join at any time. Anyone who has
+				it can take a team that nobody runs, so only give it to people you want
+				in your league.
+			</p>
 			<p>
 				It also works for your own other devices. Open it there and pick the
 				team you already have.
 			</p>
-		)}
-	</HelpPopover>
-);
+		</HelpPopover>
+	);
 
-export const YourLinkHelp = () => (
-	<HelpPopover className="ms-1" title="Your link">
-		<p className="mb-1">To play on another device, like your phone:</p>
-		<ol className="ps-3">
-			<li>Click "Copy" and send the link to yourself.</li>
-			<li>Open it on the other device.</li>
-			<li>Click "Join League". Your team is already picked.</li>
-		</ol>
+export const RolesHelp = () => (
+	<HelpPopover className="ms-1" maxWidth={MAX_WIDTH} title="Roles">
 		<p>
-			Keep this link somewhere safe. If you lose your device or clear your
-			browser's data, it's how you get your team back. Without it, a
-			commissioner has to remove you, and then you can pick your team again.
-		</p>
-		<p>Don't give it to anyone else. Your friends need the league link.</p>
-	</HelpPopover>
-);
-
-export const CommissionerLinkHelp = () => (
-	<HelpPopover className="ms-1" title="Commissioner link">
-		<p>
-			You're a commissioner because you made this league or opened this link.
-			Only commissioners can:
+			A role is what somebody may do for the league. It has nothing to do with
+			having a team: you can have both, or only one of them.
 		</p>
 		<ul className="ps-3">
-			<li>Sim, with the Play menu or the Auto Play Scheduler</li>
-			<li>Remove GMs</li>
-			<li>Change league settings and use God Mode</li>
-			<li>Delete the league's cloud data, which ends it for everybody</li>
+			<li className="mb-2">
+				<b>Commissioner</b>: can do everything. There is one, and nobody can
+				remove them. They can make somebody else the commissioner.
+			</li>
+			<li className="mb-2">
+				<b>Co-commissioner</b>: can do everything the commissioner can, except
+				change the roles and teams of the commissioner and the other
+				co-commissioners, or delete the league.
+			</li>
+			<li className="mb-2">
+				<b>Mod</b>: can sim, and can give teams to people and take them away.
+				They can't rewind, change league settings, or use God Mode.
+			</li>
+			<li>Everybody else only runs their own team, if they have one.</li>
 		</ul>
 		<p>
-			To make somebody else a commissioner, send them this link. If they're
-			already in the league, they keep their team. You can't undo it, so only
-			give it to people you trust.
+			To change somebody's role, click their name. You can only do that for
+			people below you. It works right away, on all of their devices.
+		</p>
+	</HelpPopover>
+);
+
+export const TeamsHelp = () => (
+	<HelpPopover className="ms-1" maxWidth={MAX_WIDTH} title="Teams">
+		<ul className="ps-3">
+			<li className="mb-2">
+				<b>GM</b>: runs the team. A team has one GM. Teams without a GM are run
+				by the AI.
+			</li>
+			<li className="mb-2">
+				<b>Assistant GM</b>: sees what the GM sees, but can't make any moves. A
+				team can have several.
+			</li>
+			<li>
+				<b>Viewer</b>: anybody in the league with no team and no role. They see
+				the league, and can't do anything in it.
+			</li>
+		</ul>
+		<p className="mb-1">
+			The commissioner, co-commissioners and mods can give somebody a team:
+		</p>
+		<ol className="ps-3">
+			<li className="mb-2">Click "Add" next to the team.</li>
+			<li className="mb-2">
+				If they're a viewer in the league already, ask them for their ID, enter
+				it, and click "Add".
+			</li>
+			<li>
+				Or click "Create password" and send it to them. They enter it when they
+				join, or later on this page.
+			</li>
+		</ol>
+		<p>
+			To change or remove somebody, click their name. A GM who is removed is a
+			viewer again right away.
+		</p>
+	</HelpPopover>
+);
+
+export const TheirIdHelp = () => (
+	<HelpPopover className="ms-1" title="Their ID">
+		<p>
+			Anybody can join with any name. If Bob tells you that he's joining,
+			somebody else can join as Bob too. But no two people have the same ID, and
+			it's only shown on their own device.
+		</p>
+		<p>
+			So ask Bob for his ID where you know that it's really him, like in a
+			direct message. He sees it when he opens the league, on the Multiplayer
+			page. It's 5 letters and numbers.
+		</p>
+	</HelpPopover>
+);
+
+export const YourIdHelp = () => (
+	<HelpPopover className="ms-1" title="Your ID">
+		<p>
+			Anybody can join with your name, but nobody else has your ID. That's how
+			the commissioner knows which one is you.
+		</p>
+		<p>
+			Send it to the commissioner or a mod yourself. Once they give you a team,
+			you see it here right away. It isn't a secret: nobody can do anything with
+			it but give you a team or a role.
+		</p>
+	</HelpPopover>
+);
+
+export const PasswordHelp = () => (
+	<HelpPopover className="ms-1" title="Password">
+		<p>
+			The commissioner or a mod can send you a password instead, like K7MQ-2XPA.
+			Enter it here and you have the team or role that it's for.
+		</p>
+		<p>A password works once and for 7 days. After that, ask for a new one.</p>
+		<p>
+			If you're the commissioner and lost your device, enter your server's name
+			here. It starts with "bbgm-". If you forgot it, run the setup command
+			again and it shows you the same one.
+		</p>
+	</HelpPopover>
+);
+
+export const JoinPasswordHelp = () => (
+	<HelpPopover className="ms-1" title="Password">
+		<p>
+			You only need one to have a team or a role right away. The commissioner or
+			a mod sends it to you, and it works once.
+		</p>
+		<p>
+			Without a password, you're a viewer. You see everything in the league, and
+			the commissioner can still give you a team later.
+		</p>
+		<p>
+			Already in this league on another device? There, open the Tools menu,
+			click "Multiplayer", and create a password under "Your other devices".
+			Then enter it here.
+		</p>
+	</HelpPopover>
+);
+
+export const OtherDevicesHelp = () => (
+	<HelpPopover className="ms-1" title="Your other devices">
+		<p className="mb-1">To play on another device, like your phone:</p>
+		<ol className="ps-3">
+			<li>Click "Create password".</li>
+			<li>Open the league link on the other device.</li>
+			<li>Enter your name and the password, and click "Join League".</li>
+		</ol>
+		<p>
+			You have the same team and role there. The password works once and for an
+			hour. Don't give it to anyone else.
+		</p>
+		<p>
+			If you lost a device, click "Sign out other devices". If you lost your
+			only one, open the league link on your new device and ask the commissioner
+			or a mod for your team again.
 		</p>
 	</HelpPopover>
 );
@@ -298,7 +433,7 @@ export const JoinLinkHelp = () => (
 				Paste it here and click "Join". Or just open the link, that does the
 				same thing.
 			</li>
-			<li>Pick your team, enter your name, and click "Join League".</li>
+			<li>Enter your name and click "Join League".</li>
 		</ol>
 		<p>
 			You don't need an account or a credit card. The league is then in your
@@ -307,17 +442,14 @@ export const JoinLinkHelp = () => (
 	</HelpPopover>
 );
 
-export const JoinTeamHelp = ({ hasServer }: { hasServer: boolean }) => (
+export const JoinTeamHelp = () => (
 	<HelpPopover className="ms-1" title="Pick your team">
 		<p>
 			You run this team, and the other teams are run by your friends or the AI.
-			{hasServer ? " Teams that already have a GM aren't listed." : null}
 		</p>
 		<p>
-			Already in this league on another device? {hasServer ? "Don't" : "Then"}{" "}
-			{hasServer
-				? 'pick a team here. On that device, open the Tools menu, click "Multiplayer", and copy "Your link". Then open that link on this device.'
-				: 'pick the team you already have, under "Taken".'}
+			Already in this league on another device? Then pick the team you already
+			have, under "Taken".
 		</p>
 	</HelpPopover>
 );

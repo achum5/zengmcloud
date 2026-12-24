@@ -457,7 +457,10 @@ const setPart = async (now: PartHere) => {
 	const { said: heard, ...partBefore } = before ?? {};
 	if (!before || JSON.stringify(part) !== JSON.stringify(partBefore)) {
 		refreshSyncUIState();
-		await gameAttributesToUI({ spectator: g.getRaw("spectator") } as any);
+		await gameAttributesToUI({
+			godMode: g.get("godMode"),
+			spectator: g.getRaw("spectator"),
+		} as any);
 		await updatePlayMenu();
 		if (before) {
 			sayPart(part, partBefore);

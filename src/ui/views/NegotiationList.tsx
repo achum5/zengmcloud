@@ -146,14 +146,23 @@ const NegotiationList = (props: View<"negotiationList">) => {
 		sumContracts,
 	} = props;
 	const college = props.college ? props : undefined;
-	const { challengeNoRatings, minContract, salaryCapType, spectator, season } =
-		useLocal([
-			"challengeNoRatings",
-			"minContract",
-			"salaryCapType",
-			"spectator",
-			"season",
-		]);
+	const {
+		challengeNoRatings,
+		minContract,
+		mpOnlyWatches,
+		mpPart,
+		salaryCapType,
+		spectator,
+		season,
+	} = useLocal([
+		"challengeNoRatings",
+		"minContract",
+		"mpOnlyWatches",
+		"mpPart",
+		"salaryCapType",
+		"spectator",
+		"season",
+	]);
 
 	const rookiesNeedSigning =
 		!college && (salaryCapType === "hard" || !draftPickAutoContract);
@@ -170,8 +179,12 @@ const NegotiationList = (props: View<"negotiationList">) => {
 	const [collegePid, setCollegePid] = useState<number | undefined>();
 
 	// (Spectating the pros: the school you coach is still yours.)
-	if (spectator && !college) {
-		return <p>The AI will handle re-signing players in spectator mode.</p>;
+	if (spectator && !college && !mpPart?.team) {
+		return mpOnlyWatches ? (
+			<p>Only a team's GM can re-sign players.</p>
+		) : (
+			<p>The AI will handle re-signing players in spectator mode.</p>
+		);
 	}
 
 	if (college && !college.school) {

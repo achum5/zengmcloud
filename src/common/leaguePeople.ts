@@ -62,6 +62,14 @@ export const gmOf = <T extends Part>(people: readonly T[], tid: number) =>
 	people.find(({ team }) => team?.tid === tid && !team.assistant);
 export const isGm = ({ team }: Part) => team !== undefined && !team.assistant;
 
+// What there is to ask of the server about them, besides who this device's is.
+export type PeopleAsk =
+	| "password"
+	| "give"
+	| "makePassword"
+	| "dropPassword"
+	| "signOut";
+
 type Someone = Part & { id: string };
 
 // Everybody may change the people below them. (Undefined: a viewer.)

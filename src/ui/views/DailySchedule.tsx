@@ -204,6 +204,7 @@ const Night = ({
 		collegeWatchOnly,
 		gameSimInProgress,
 		mpSyncActive,
+		mpOnlyWatches,
 		mpSyncIsHost,
 		phase,
 		season: currentSeason,
@@ -214,6 +215,7 @@ const Night = ({
 		"collegeWatchOnly",
 		"gameSimInProgress",
 		"mpSyncActive",
+		"mpOnlyWatches",
 		"mpSyncIsHost",
 		"phase",
 		"season",
@@ -316,7 +318,7 @@ const Night = ({
 		game: (typeof upcoming)[number],
 	): UpcomingCardActions | undefined => {
 		const own = isSchoolGame(game);
-		if (simAuthorityLocked && !own) {
+		if (simAuthorityLocked && (!own || mpOnlyWatches)) {
 			return undefined;
 		}
 		const decision = simAuthorityLocked ? ownGameSim(true) : undefined;

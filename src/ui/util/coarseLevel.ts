@@ -31,6 +31,7 @@ const RULES_KEYS = [
 	"hideRatingsOnesDigitLevel",
 	"hideRatingsOnesDigitUserTeamCloudOnly",
 	"hideRatingsOnesDigitUserTeamToo",
+	"mpPart",
 	"mpSyncActive",
 	"mpSyncReconnecting",
 	"spectator",
@@ -52,7 +53,8 @@ const rulesFrom = (
 		cloudOnly: s.hideRatingsOnesDigitUserTeamCloudOnly,
 		connected: s.mpSyncActive && !s.mpSyncReconnecting,
 		userTeamToo: s.hideRatingsOnesDigitUserTeamToo,
-		spectator: s.spectator,
+		// (An assistant GM sees what the GM does.)
+		spectator: s.spectator && !s.mpPart?.team,
 		userTid: s.userTid,
 		userSid: s.userSid,
 	}),

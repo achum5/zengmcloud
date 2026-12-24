@@ -291,6 +291,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		godMode,
 		gold,
 		sidebarOpen,
+		mpOnlyWatches,
 		spectator,
 		userSid,
 		playMenuOptions: proPlayMenuOptions,
@@ -301,6 +302,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		"godMode",
 		"gold",
 		"sidebarOpen",
+		"mpOnlyWatches",
 		"spectator",
 		"userSid",
 		"playMenuOptions",
@@ -365,7 +367,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 						<PlayMenu
 							lid={lid}
 							// (No pro team but a school coached: not a spectator.)
-							spectator={spectator && userSid === undefined}
+							spectator={spectator && !mpOnlyWatches && userSid === undefined}
 							options={playMenuOptions}
 						/>
 					</Nav>

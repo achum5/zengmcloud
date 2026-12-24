@@ -1012,7 +1012,7 @@ const updateCoachJob = async (
 const processInputs = (params: RouteParams<"leagueDashboard">) => {
 	const team = params.team;
 	const sid = shownSchoolSid();
-	const collegeOnly = g.get("collegeLevel") && g.get("spectator");
+	const collegeOnly = g.get("collegeLevel") && g.getRaw("spectator");
 	// (/dashboard/pro: the pro side's, a college-only league's too.)
 	if (team === "college" || (collegeOnly && team === undefined)) {
 		if (!g.get("collegeLevel")) {

@@ -13,6 +13,7 @@ import {
 	type OnlinePeople,
 	type OnlinePerson,
 	type Part,
+	type PeopleAsk,
 	type TeamPart,
 } from "../../common/leaguePeople.ts";
 import {
@@ -45,8 +46,7 @@ import { TeamLogoInline } from "./TeamLogoInline.tsx";
 // everybody in it to see, and for whoever may to change. The server has the
 // last word (server/people.ts): nothing is shown as done until it is.
 
-type Asked = Parameters<typeof toWorker<"main", "askOfPeople">>[2];
-const ask = (name: Asked["name"], param?: unknown) =>
+const ask = (name: PeopleAsk, param?: unknown) =>
 	toWorker("main", "askOfPeople", { name, param });
 
 const useAsk = () => {

@@ -11,6 +11,7 @@ import { refreshPlayerFace, usePlayerFace } from "../util/playerFaces.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { toWorker } from "../util/toWorker.ts";
+import { useRunsTeam } from "../util/whoMay.ts";
 import {
 	ColorPick,
 	GEAR_POSES,
@@ -146,6 +147,7 @@ const EditTeamGear = ({
 	players,
 	season,
 }: View<"editTeamGear">) => {
+	const runsTeam = useRunsTeam(tid);
 	useTitleBar({
 		title: "Team Gear",
 		customMenu: undefined,
@@ -311,7 +313,7 @@ const EditTeamGear = ({
 				<button
 					type="button"
 					className="btn btn-primary"
-					disabled={saving}
+					disabled={saving || !runsTeam}
 					onClick={save}
 				>
 					Save

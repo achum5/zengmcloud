@@ -121,6 +121,21 @@ export const newOnlineLeague = ({
 	server,
 });
 
+// This device's key for a league it isn't in yet: the same one each time it's
+// tried, as a password is used up by the first.
+const JOINING = "syncJoining";
+export const keyToJoinWith = (code: string): string => {
+	try {
+		const joining = JSON.parse(safeLocalStorage.getItem(JOINING)!);
+		if (joining.code === code && typeof joining.key === "string") {
+			return joining.key;
+		}
+	} catch {}
+	const key = newKey();
+	safeLocalStorage.setItem(JOINING, JSON.stringify({ code, key }));
+	return key;
+};
+
 export const clearStoredSync = (lid: number) => {
 	safeLocalStorage.removeItem(key(lid));
 	changed();

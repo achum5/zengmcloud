@@ -17,6 +17,7 @@ import {
 	type Said,
 	type ServerCall,
 } from "../../../common/leagueServer.ts";
+import type { PeopleAsk } from "../../../common/leaguePeople.ts";
 import { saveName } from "../../../common/onlineLeague.ts";
 import { escapeXml } from "../../../common/uniform.ts";
 import type { Conditions, TradeTeams } from "../../../common/types.ts";
@@ -416,10 +417,8 @@ const askAndFollow = async (...order: Parameters<typeof ask>) => {
 
 // Who is who, as somebody who may changes it, and passwords for it
 // (server/people.ts says what each takes).
-export const askServerOfPeople = (
-	name: "password" | "give" | "makePassword" | "dropPassword" | "signOut",
-	param?: unknown,
-) => askAndFollow(name, () => param);
+export const askServerOfPeople = (name: PeopleAsk, param?: unknown) =>
+	askAndFollow(name, () => param);
 
 // Says who this device's person is, and what they go by. False: nobody the
 // server knows.

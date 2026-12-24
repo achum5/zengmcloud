@@ -301,6 +301,7 @@ const AutoPlaySchedule = () => {
 
 	const {
 		lid,
+		mpCommissioner,
 		mpSyncActive,
 		mpSyncIsHost,
 		mpSyncServer,
@@ -309,6 +310,7 @@ const AutoPlaySchedule = () => {
 		teamInfoCache,
 	} = useLocal([
 		"lid",
+		"mpCommissioner",
 		"mpSyncActive",
 		"mpSyncIsHost",
 		"mpSyncServer",
@@ -319,7 +321,8 @@ const AutoPlaySchedule = () => {
 
 	// Auto play advances the shared league, so only the device in charge of
 	// simming can run it.
-	const eligible = !!mpSyncActive && !!mpSyncIsHost;
+	const setsIt = mpSyncServer ? mpCommissioner : mpSyncIsHost;
+	const eligible = mpSyncActive && setsIt;
 
 	const [settings, setSettings] = useState<AutoPlaySettings>(
 		autoPlayScheduler.settings,
@@ -346,8 +349,8 @@ const AutoPlaySchedule = () => {
 	// Somebody else is in charge of simming: this device shows the room's
 	// schedule, whatever its own saved rules say - read only, but for a
 	// commissioner of a league with a server of its own (serverAutoPlay.ts).
-	const readOnly = mpSyncActive && !mpSyncIsHost;
-	const onServer = mpSyncServer && mpSyncIsHost;
+	const readOnly = mpSyncActive && !setsIt;
+	const onServer = mpSyncServer && setsIt;
 	const following = readOnly || onServer;
 	const { setting } = useServerAutoPlay();
 	const on = following

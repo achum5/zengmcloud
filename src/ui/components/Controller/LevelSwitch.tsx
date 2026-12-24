@@ -162,12 +162,14 @@ const saveSide = (lid: number, side: Side) => {
 // level, or on a page of neither, the side you were last on (a college-only
 // league starts on the college side). Undefined with no college level.
 export const useLevelSide = (): Side | undefined => {
-	const { collegeLevel, lid, schoolInfoCache, spectator } = useLocal([
-		"collegeLevel",
-		"lid",
-		"schoolInfoCache",
-		"spectator",
-	]);
+	const { collegeLevel, lid, mpOnlyWatches, schoolInfoCache, spectator } =
+		useLocal([
+			"collegeLevel",
+			"lid",
+			"schoolInfoCache",
+			"mpOnlyWatches",
+			"spectator",
+		]);
 	const { idLoaded, data } = useViewData();
 	const stored = useSides((state) =>
 		lid === undefined ? undefined : state.sides[lid],
@@ -177,7 +179,9 @@ export const useLevelSide = (): Side | undefined => {
 	}
 	const tid = typeof data.tid === "number" ? data.tid : undefined;
 	return (
-		pageSide(idLoaded, data, tid) ?? stored ?? (spectator ? "college" : "pro")
+		pageSide(idLoaded, data, tid) ??
+		stored ??
+		(spectator && !mpOnlyWatches ? "college" : "pro")
 	);
 };
 

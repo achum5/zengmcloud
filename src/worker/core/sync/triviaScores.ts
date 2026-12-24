@@ -1,5 +1,6 @@
 import { g } from "../../util/index.ts";
 import { getSyncEngine } from "./engineHolder.ts";
+import { isViewerHere } from "./partHere.ts";
 import type { SyncTransport, TriviaScoreEntry } from "./types.ts";
 
 // The room's trivia scoreboard: every finished grid and roster quiz, from every
@@ -39,7 +40,7 @@ export const publishTriviaScores = async (
 	entries: Omit<TriviaScoreEntry, "byName" | "byTid">[],
 ): Promise<boolean> => {
 	const engine = getSyncEngine();
-	if (!engine || !currentTransport?.publishTriviaScores) {
+	if (!engine || !currentTransport?.publishTriviaScores || isViewerHere()) {
 		return false;
 	}
 	const stamped = entries.slice(0, PER_DEVICE_LIMIT).map((entry) => ({

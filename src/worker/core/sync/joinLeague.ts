@@ -245,14 +245,13 @@ export const joinServerLeague = async (
 ): Promise<{ lid: number; viewer: boolean } | { why: string }> => {
 	const room = await openRoom({ code, config });
 	const server = await room.server();
+	let why: string | undefined;
 	if (server && password) {
 		const answer = await room.askServer(server.url, deviceKey, "password", {
 			password,
 			name,
 		});
-		if (!answer.ok) {
-			return { why: answer.why };
-		}
+		why = answer.ok ? undefined : answer.why;
 	} else if (server && (knownKey || commissionerKey)) {
 		await room.askServer(server.url, deviceKey, "hello", {
 			name,
@@ -261,6 +260,10 @@ export const joinServerLeague = async (
 	}
 	const people = await room.readPeople();
 	const me = people?.people.find(({ uids }) => uids.includes(room.uid));
+	// (Used already, by this same device: the download after it was cut off.)
+	if (why !== undefined && !me) {
+		return { why };
+	}
 	const syncPart: PartHere = me
 		? { id: me.id, level: me.level, team: me.team }
 		: {};
