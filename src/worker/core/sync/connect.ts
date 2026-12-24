@@ -1127,7 +1127,10 @@ const roomLiveCheck = createRoomLiveCheck(
 		syncDebugLog("live:room-game-given-up", { gid: game.gid });
 	},
 );
-const roomGameLive = roomLiveCheck.isLive;
+// (Nor is one from before the league was rewound: it isn't in it any more.)
+const roomGameLive: typeof roomLiveCheck.isLive = (game, ...when) =>
+	game.startedAt > (leagueServer()?.rewound?.at ?? 0) &&
+	roomLiveCheck.isLive(game, ...when);
 
 // Show/clear the header pill. Its whole job is "a game is being simmed live,
 // click to watch" - so it is only up for a broadcast this device is NOT inside:
