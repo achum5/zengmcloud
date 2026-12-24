@@ -4,7 +4,13 @@ import { LEAGUE_DATABASE_VERSION, PHASE } from "../src/common/constants.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
 import { newRule } from "../src/common/scheduleTime.ts";
 import { createArenaLeague } from "../src/test/arena/runLeague.ts";
-import { league, phase, player, season } from "../src/worker/core/index.ts";
+import {
+	game,
+	league,
+	phase,
+	player,
+	season,
+} from "../src/worker/core/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import { changeTracker } from "../src/worker/db/changeTracker.ts";
 import { connectMeta, idb } from "../src/worker/db/index.ts";
@@ -18,6 +24,7 @@ import {
 	compressSerialized,
 	serializeChangeset,
 } from "../src/worker/core/sync/serialize.ts";
+import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import {
 	setRoomAgreedToStopCheck,
 	setRoomReadyRefresher,
@@ -35,6 +42,7 @@ import {
 	applyVersion,
 	openCopy,
 	packCopy,
+	play,
 	sharedRows,
 	takeOverHooks,
 } from "./league.ts";
@@ -70,9 +78,11 @@ class MemoryRoom implements Room {
 	};
 	orders = new Map<string, Order & { answer?: OrderAnswer }>();
 	wakeUps: number[] = [];
+	simDay: SimDayClaimDoc | undefined;
 	// What goes wrong, a save at a time.
 	trouble: ((save: Save) => "before" | "after" | undefined) | undefined;
 	private readAt = 0;
+	private simDayRead: SimDayClaimDoc | undefined;
 
 	send(tid: number, name: string, param: unknown, at = Date.now()) {
 		const id = `order${this.orders.size}`;
@@ -98,7 +108,9 @@ class MemoryRoom implements Room {
 	}
 	async read() {
 		this.readAt = this.host.n;
+		this.simDayRead = this.simDay;
 		return {
+			simDay: this.simDay,
 			version: this.versions.length,
 			host: structuredClone(this.host),
 			orders: [...this.orders.values()].filter(({ answer }) => !answer),
@@ -114,6 +126,12 @@ class MemoryRoom implements Room {
 		}
 		if (this.host.n !== this.readAt || save.from !== this.versions.length) {
 			return false;
+		}
+		if (save.simDay) {
+			if (this.simDay !== this.simDayRead) {
+				return false;
+			}
+			this.simDay = this.simDayRead = save.simDay;
 		}
 		this.readAt += 1;
 		this.host = structuredClone({ ...save.host, n: this.readAt });
@@ -688,4 +706,84 @@ test("auto play through the season goes a step at a time", async () => {
 	assert.deepEqual(lastTold(room), {});
 	const mine = await sharedRows();
 	assert.equal(await differing(room, mine), 0);
+}, 60_000);
+
+test("a game a GM's device is playing isn't played by the server", async () => {
+	const room = await quietRoom();
+	const now = await followed(room);
+	const schedule = await season.getSchedule(true);
+	const { day, gid } = schedule[0]!;
+	const games = schedule.length;
+	const claim: SimDayClaimDoc = {
+		holderId: "a device",
+		stageKey: `sim:${g.get("season")}`,
+		day,
+		maxDay: day,
+		gids: [gid],
+		at: START,
+	};
+
+	// Its result, as the device has it a few seconds later.
+	const theirs = await play(() => game.play(1, conditions, gid));
+	assert.equal(theirs.payloads.length, 1);
+	assert.notDeepEqual(await sharedRows(), now);
+
+	// It claims the game just as the server saves the day with it.
+	const press = await room.call("playMenu", "day");
+	let saves = 0;
+	room.trouble = ({ simDay }) => {
+		if (simDay) {
+			saves += 1;
+			if (saves === 1) {
+				assert.sameMembers(
+					simDay.completedGids!.filter((gid) => gid >= 0),
+					schedule.map(({ gid }) => gid),
+				);
+				room.simDay = claim;
+			}
+		}
+		return undefined;
+	};
+	let waited = 0;
+	const host = new LeagueHost(room, undefined, async (ms) => {
+		vi.setSystemTime(Date.now() + ms);
+		waited += 1;
+		if (waited === 3) {
+			room.versions.push({
+				action: "playMenu.simGame",
+				serialized: theirs.payloads[0]!,
+			});
+			room.simDay = { ...claim, completed: true, completedGids: [gid] };
+		}
+	});
+	await host.wake();
+	assert.equal(waited, 3);
+	assert.equal(saves, 2);
+	assert.equal(room.answer(press).ok, true);
+	assert.deepEqual(
+		room.versions.map(({ action }) => action),
+		["playMenu.simGame", "playMenu.day"],
+	);
+	assert.isAtLeast(room.simDay!.completedGids!.length, games);
+	assert.equal(await eachTeamOnceADay(), games);
+	const mine = await sharedRows();
+	assert.equal(await differing(room, mine), 0);
+}, 60_000);
+
+test("a device that went away with its game doesn't stop the day for long", async () => {
+	const room = await quietRoom();
+	await openCopy(first);
+	const [{ day, gid }] = (await season.getSchedule(true)) as any;
+	room.simDay = {
+		holderId: "a device",
+		stageKey: `sim:${g.get("season")}`,
+		day,
+		gids: [gid],
+		at: START,
+	};
+	const press = await room.call("playMenu", "day");
+	await server(room).wake();
+	assert.equal(room.answer(press).ok, true);
+	assert.isAtMost(Date.now(), START + 100_000);
+	await eachTeamOnceADay();
 }, 60_000);

@@ -8,7 +8,7 @@
 import { gunzip, gzip } from "node:zlib";
 import { promisify } from "node:util";
 import { openDB } from "@dumbmatter/idb";
-import { SERVER_LID } from "../src/common/leagueServer.ts";
+import { SERVER_ID, SERVER_LID } from "../src/common/leagueServer.ts";
 import { roomNow } from "../src/common/roomClock.ts";
 import {
 	LEAGUE_DATABASE_VERSION,
@@ -42,6 +42,11 @@ import {
 	setRoomReadyRefresher,
 	setTradeDeadlineGateActive,
 } from "../src/worker/core/sync/tradeDeadlineGate.ts";
+import {
+	claimForServer,
+	type SimDayClaimDoc,
+} from "../src/worker/core/sync/simDayClaimPolicy.ts";
+import { setServerFence } from "../src/worker/core/sync/simDayFence.ts";
 import type { DraftReadyEntry } from "../src/worker/core/sync/types.ts";
 import {
 	compressSerialized,
@@ -64,6 +69,10 @@ import { g, helpers, local, sim } from "../src/worker/util/index.ts";
 
 let captured: SyncChange[] = [];
 let simmed: ClockGameSimmed[] = [];
+// Which of the day's games have been simmed, or are being on a GM's device
+// right now, by the room.
+let simDay: SimDayClaimDoc | undefined;
+let beingPlayed = false;
 
 // (The game's own sync layer, imported with its worker, has set these to a
 // device's. Here everything a play writes is gathered up in play, below.)
@@ -87,6 +96,19 @@ export const takeOverHooks = () => {
 	// out, and no live games to keep moving on one.
 	env.onServer = true;
 	setClockGamesListener(undefined);
+	setServerFence((ask) => {
+		const claimed = claimForServer(simDay, {
+			...ask,
+			holderId: SERVER_ID,
+			now: Date.now(),
+		});
+		if (!claimed) {
+			beingPlayed = true;
+			return false;
+		}
+		simDay = claimed;
+		return true;
+	});
 	// Stops the league has set wait for every team to be ready.
 	setTradeDeadlineGateActive(true);
 };
@@ -297,11 +319,21 @@ export type Played = {
 	// when each is over.
 	games: { gid: number; packed: string; until: number }[];
 	rest?: Rest;
+	// Which of the day's games have been simmed by now, if any just were.
+	simDay?: SimDayClaimDoc;
+	// It couldn't go on: a GM's device is playing one of the day's games.
+	beingPlayed?: boolean;
 };
 
-export const play = async (action: () => Promise<void>): Promise<Played> => {
+export const play = async (
+	action: () => Promise<void>,
+	// By the room.
+	before?: SimDayClaimDoc,
+): Promise<Played> => {
 	captured = [];
 	simmed = [];
+	simDay = before;
+	beingPlayed = false;
 	let daysLeft: number | undefined;
 	const phase = g.get("phase");
 	sim.playOneDayAtATime((days) => {
@@ -354,7 +386,14 @@ export const play = async (action: () => Promise<void>): Promise<Played> => {
 	}
 	captured = [];
 	simmed = [];
-	return { payloads, records, games, ...(rest ? { rest } : {}) };
+	return {
+		payloads,
+		records,
+		games,
+		...(rest ? { rest } : {}),
+		...(simDay !== before ? { simDay } : {}),
+		beingPlayed,
+	};
 };
 
 // Runs something as whoever it is for: some of the game goes by whose device

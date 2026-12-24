@@ -72,6 +72,50 @@ export type SimDayClaimDoc = {
 // time to flush.
 export const SIM_DAY_LEGACY_COMPLETED_GRACE_MS = 10 * 60_000;
 
+// A LEAGUE'S SERVER asks for nothing: what it sims goes into the room whole or
+// not at all, over the league exactly as it was, with this document marked in
+// the same save. It only keeps off the games a device has claimed and hasn't
+// got into the room yet.
+export const claimForServer = (
+	existing: SimDayClaimDoc | undefined,
+	ask: {
+		stageKey: string;
+		day: number;
+		gids: number[];
+		now: number;
+		leaseMs: number;
+		holderId: string;
+	},
+): SimDayClaimDoc | undefined => {
+	const same =
+		existing?.stageKey === ask.stageKey && existing.day === ask.day
+			? existing
+			: undefined;
+	const completed = new Set(
+		same?.completedGids ?? (same?.completed ? same.gids : []),
+	);
+	if (
+		same &&
+		ask.now - same.at < ask.leaseMs &&
+		ask.gids.some((gid) => same.gids.includes(gid) && !completed.has(gid))
+	) {
+		return undefined;
+	}
+	return {
+		holderId: ask.holderId,
+		at: ask.now,
+		// (A device's claim on another of the day's games stays its own, from when
+		// it was made.)
+		...same,
+		stageKey: ask.stageKey,
+		day: ask.day,
+		maxDay: ask.day,
+		gids: [...new Set([...(same?.gids ?? []), ...ask.gids])],
+		completed: true,
+		completedGids: [...completed, ...ask.gids.filter((g) => !completed.has(g))],
+	};
+};
+
 export type SimDayClaimDecision =
 	| {
 			grant: true;

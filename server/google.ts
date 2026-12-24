@@ -75,7 +75,7 @@ export class GoogleRoom implements Room {
 	private google: Google;
 	private code: string;
 	private storage: Storage;
-	private stamps: { state?: string; host?: string } = {};
+	private stamps: { state?: string; host?: string; simDay?: string } = {};
 	private n = 0;
 	// What this server has done with the database, for working out its cost.
 	readonly used = { reads: 0, writes: 0, deletes: 0, bytes: 0 };
@@ -173,8 +173,8 @@ export class GoogleRoom implements Room {
 	}
 
 	async read(): Promise<RoomNow> {
-		const [[state, host], pending] = await Promise.all([
-			this.docs(["control/v2state", "control/host"]),
+		const [[state, host, simDay], pending] = await Promise.all([
+			this.docs(["control/v2state", "control/host", "control/simDay"]),
 			this.firestore(`${this.league}:runQuery`, {
 				structuredQuery: {
 					from: [{ collectionId: "orders" }],
@@ -187,7 +187,11 @@ export class GoogleRoom implements Room {
 		if (!host) {
 			throw new Error(`No server runs the room ${this.code}`);
 		}
-		this.stamps = { state: state?.updateTime, host: host.updateTime };
+		this.stamps = {
+			state: state?.updateTime,
+			host: host.updateTime,
+			simDay: simDay?.updateTime,
+		};
 		const orders = pending.flatMap(({ document }) => {
 			if (!document) {
 				return [];
@@ -208,7 +212,12 @@ export class GoogleRoom implements Room {
 		orders.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
 		const saved: HostState = JSON.parse(host.data.json);
 		this.n = saved.n;
-		return { version: state?.data.version ?? 0, host: saved, orders };
+		return {
+			version: state?.data.version ?? 0,
+			host: saved,
+			orders,
+			simDay: simDay?.data,
+		};
 	}
 
 	async fetchVersion(version: number) {
@@ -272,6 +281,7 @@ export class GoogleRoom implements Room {
 		host,
 		tell,
 		games,
+		simDay,
 	}: Save): Promise<boolean> {
 		const at = Date.now();
 		const chunks: Write[] = [];
@@ -329,6 +339,12 @@ export class GoogleRoom implements Room {
 				{ on: this.stamps.host },
 			),
 		);
+		const simDayAt = simDay ? last.length : -1;
+		if (simDay) {
+			last.push(
+				this.set("control/simDay", simDay, { on: this.stamps.simDay ?? null }),
+			);
+		}
 		if (tell) {
 			last.push(this.authority(tell));
 		}
@@ -401,6 +417,7 @@ export class GoogleRoom implements Room {
 		this.stamps = {
 			state: payloads.length > 0 ? stamps[0] : this.stamps.state,
 			host: stamps[payloads.length > 0 ? 1 : 0]!,
+			simDay: simDay ? stamps[simDayAt] : this.stamps.simDay,
 		};
 		return true;
 	}

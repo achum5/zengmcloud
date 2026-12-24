@@ -18,6 +18,7 @@ import {
 	type Said,
 } from "../src/common/leagueServer.ts";
 import type { SyncedAutoPlay } from "../src/common/types.ts";
+import type { SimDayClaimDoc } from "../src/worker/core/sync/simDayClaimPolicy.ts";
 import type { DraftReadyEntry } from "../src/worker/core/sync/types.ts";
 import { heldUp, look, whyHeld, type RoomAutoPlay } from "./autoPlay.ts";
 import {
@@ -71,6 +72,9 @@ export type RoomNow = {
 	host: HostState;
 	// The moves with no answer yet, first sent first.
 	orders: Order[];
+	// Which of the day's games have been simmed, or claimed by a device that is
+	// playing one.
+	simDay?: SimDayClaimDoc;
 };
 
 export type Save = {
@@ -83,6 +87,8 @@ export type Save = {
 	// For the devices, when it's news.
 	tell?: Tell;
 	games: Played["games"];
+	// Only over what the room said of it when it was read.
+	simDay?: SimDayClaimDoc;
 };
 
 export type Tell = {
@@ -132,6 +138,8 @@ const GIVE_UP_AFTER = 3;
 const TRY_AGAIN_MS = 10 * 60_000;
 // When what is due can't be simmed - a GM's roster is over - it's tried again.
 const HELD_MS = 60_000;
+// A game a GM's device is playing is in the room in a few seconds.
+const BEING_PLAYED_MS = 3000;
 // A long sim goes on in a wake-up of its own after this long (Google ends one
 // at 30 minutes), and one asked for as it starts sees to it if this one goes
 // down.
@@ -163,6 +171,7 @@ export type WakeReport = {
 type Now = {
 	version: number;
 	host: HostState;
+	simDay?: SimDayClaimDoc;
 	shown?: SyncedAutoPlay;
 	// What is next waits for something a GM does.
 	waiting?: boolean;
@@ -248,6 +257,7 @@ export class LeagueHost {
 			payloads = [],
 			games = [],
 			answers = [],
+			simDay,
 		}: Partial<Omit<Save, "from" | "host" | "tell">> = {},
 	) {
 		const { version: from, host } = now;
@@ -263,6 +273,7 @@ export class LeagueHost {
 				answers,
 				host,
 				games,
+				simDay,
 				...(news ? { tell } : {}),
 			});
 		} catch (error) {
@@ -300,14 +311,28 @@ export class LeagueHost {
 	private async savePlayed(
 		now: Now,
 		action: string,
-		{ payloads, games }: Pick<Played, "payloads" | "games">,
+		{ payloads, games, simDay }: Pick<Played, "payloads" | "games" | "simDay">,
 		answers: Save["answers"] = [],
 	) {
 		delete now.host.trying;
-		if (!(await this.save(now, { action, payloads, games, answers }))) {
+		if (!(await this.save(now, { action, payloads, games, simDay, answers }))) {
 			return false;
 		}
 		this.settled = true;
+		return true;
+	}
+
+	// Whether a GM's device is playing one of the day's games: nothing of what
+	// was tried is kept then, and it's tried again once that game is in.
+	private async waitsForTheirs({ beingPlayed, records }: Played) {
+		if (!beingPlayed) {
+			return false;
+		}
+		if (records > 0) {
+			this.throwAway();
+		}
+		this.settled = true;
+		await this.waitTill(Date.now() + BEING_PLAYED_MS);
 		return true;
 	}
 
@@ -357,6 +382,7 @@ export class LeagueHost {
 			const now: Now = {
 				version: room.version,
 				host,
+				simDay: room.simDay,
 				shown: looked?.shown,
 				waiting: looked?.waiting,
 			};
@@ -414,7 +440,10 @@ export class LeagueHost {
 				}
 				const late = Date.now() - due.at;
 				setAutoPlay(due.after.shown);
-				const played = await play(due.run);
+				const played = await play(due.run, room.simDay);
+				if (await this.waitsForTheirs(played)) {
+					continue;
+				}
 				if (played.payloads.length === 0) {
 					// (Again soon, and at once when a GM makes a move.)
 					held = {
@@ -593,7 +622,10 @@ export class LeagueHost {
 		const answer = async (
 			answer: OrderAnswer,
 			action = "server",
-			played: Pick<Played, "payloads" | "games"> = { payloads: [], games: [] },
+			played: Pick<Played, "payloads" | "games" | "simDay"> = {
+				payloads: [],
+				games: [],
+			},
 		) => {
 			if (!(await this.savePlayed(now, action, played, [{ id, answer }]))) {
 				return false;
@@ -624,7 +656,13 @@ export class LeagueHost {
 			if (name === "autoPlay") {
 				const before = host.autoPlay;
 				host.autoPlay = setSchedule(before, param);
-				const played = await play(() => endHeldDay(before, host.autoPlay!));
+				const played = await play(
+					() => endHeldDay(before, host.autoPlay!),
+					now.simDay,
+				);
+				if (await this.waitsForTheirs(played)) {
+					return true;
+				}
 				// (What it comes to is worked out next turn, and told then.)
 				return await answer({ ok: true }, "server.autoPlay", played);
 			}
@@ -641,7 +679,10 @@ export class LeagueHost {
 			let value: unknown;
 			const played = await play(async () => {
 				value = await runCall(call, asked);
-			});
+			}, now.simDay);
+			if (await this.waitsForTheirs(played)) {
+				return true;
+			}
 			delete host.stopped;
 			if (played.rest) {
 				host.sim = { rest: played.rest, tid: call.tid, sid: call.sid };
@@ -701,7 +742,10 @@ export class LeagueHost {
 			end({ type: "error", text: "The sim keeps failing." });
 			return this.savePlayed(now, "server", { payloads: [], games: [] });
 		}
-		const played = await play(run);
+		const played = await play(run, now.simDay);
+		if (await this.waitsForTheirs(played)) {
+			return true;
+		}
 		if (played.rest && played.payloads.length > 0) {
 			host.sim = { ...sim, rest: played.rest };
 		} else {
