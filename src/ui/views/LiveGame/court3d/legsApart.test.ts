@@ -102,9 +102,12 @@ test("a man's own leg swinging across his other goes round it, and one with room
 	const stood = leg(0, 0, 0);
 	const swung = leg(0.12, 0.08, 1, 0.05);
 	const knees = gap(swung, stood, 1);
-	expect(legsOwn([swung, stood])).toBe(true);
-	for (const l of [swung, stood]) {
-		legMoved(l);
+	// (Twice, as it is drawn: a knee over a foot that is down goes only so far.)
+	for (let go = 0; go < 2; go++) {
+		expect(legsOwn([swung, stood])).toBe(true);
+		for (const l of [swung, stood]) {
+			legMoved(l);
+		}
 	}
 	expect(gap(swung, stood, 1)).toBeGreaterThan(knees + 0.1);
 	// (The foot that is down stays down.)
