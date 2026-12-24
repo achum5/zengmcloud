@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2133,
+		date: "2026-12-24",
+		text: "In 3D games, players dribbling the ball up the floor no longer look like they're galloping. Their chest used to rock and their hips dip with every bounce. Now their body goes with their own steps, the way NBA ball handlers run.",
+	},
+	{
 		n: 2132,
 		date: "2026-12-24",
 		text: "A multiplayer league's server now stops itself before it could cost much. If it locks up, it restarts. If it has used too much, it stops for some hours, the league sees when it's back, and it carries on from where it was. Google has a limit of its own for it as well now. Already set yours up? Run the setup command again to turn this on.",
