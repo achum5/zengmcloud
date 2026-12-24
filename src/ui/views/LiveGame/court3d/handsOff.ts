@@ -32,7 +32,8 @@
 // the ball has its own way off the men (see keepBall.ts). Nor a hand on the rim, nor two men meant
 // to be up against each other (dapping up, hugging: see EMBRACES).
 
-import { outFrom, type Torso, torsoShape } from "./bodyShape.ts";
+import { depthAt, outFrom, type Torso, torsoShape } from "./bodyShape.ts";
+import { type ArmHere, armsApart } from "./armsApart.ts";
 import { armMoved } from "./contact.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
@@ -58,7 +59,7 @@ import {
 	stepOf,
 	withBody,
 } from "./evaluate.ts";
-import { handBetween, handOnHim } from "./feel.ts";
+import { type Feel, handBetween, handOnHim, overHim, rodsOf } from "./feel.ts";
 import type { Pt3 } from "./geometry.ts";
 import {
 	armClear,
@@ -246,16 +247,21 @@ const levelOut = (
 		const sy = T.sa[1] + (T.sb[1] - T.sa[1]) * u;
 		const sn = Math.hypot(sx, sy) || 1;
 		const w = (T.wa + (T.wb - T.wa) * u) * sn;
-		const d = T.d * sn;
 		const s0 = (ox * sx + oy * sy) / w;
-		const f0 = (ox * sy - oy * sx) / d;
-		const c = s0 * s0 + f0 * f0 - left;
-		if (c < 0) {
-			const s1 = (dx * sx + dy * sy) / w;
-			const f1 = (dx * sy - dy * sx) / d;
-			const a = s1 * s1 + f1 * f1 || 1e-9;
-			const b = s0 * s1 + f0 * f1;
-			most = Math.max(most, (-b + Math.sqrt(b * b - a * c)) / a);
+		const s1 = (dx * sx + dy * sy) / w;
+		const f0 = (ox * sy - oy * sx) / sn;
+		const f1 = (dx * sy - dy * sx) / sn;
+		if (s0 * s0 + (f0 / depthAt(T, u, f0)) ** 2 < left) {
+			// (Out in front of him or behind him, whichever that comes out at.)
+			const to = (ahead: number) => {
+				const d = depthAt(T, u, ahead);
+				const a = s1 * s1 + (f1 / d) ** 2 || 1e-9;
+				const b = s0 * s1 + (f0 * f1) / (d * d);
+				const c = s0 * s0 + (f0 / d) ** 2 - left;
+				return (-b + Math.sqrt(Math.max(0, b * b - a * c))) / a;
+			};
+			const k = to(f1);
+			most = Math.max(most, (f0 + f1 * k) * f1 >= 0 ? k : to(-f1));
 		}
 	}
 	return most;
@@ -269,7 +275,8 @@ const offSpine = (T: Torso, x: number, y: number, z: number) => {
 	const ox = x - T.a.x - (T.b.x - T.a.x) * u;
 	const oy = y - T.a.y - (T.b.y - T.a.y) * u;
 	const [sx, sy] = T.sb;
-	return [(ox * sx + oy * sy) / T.wb, (ox * sy - oy * sx) / T.d] as const;
+	const ahead = ox * sy - oy * sx;
+	return [(ox * sx + oy * sy) / T.wb, ahead / depthAt(T, u, ahead)] as const;
 };
 // HIS OWN BODY AS WELL. Pushed in from a man right beside him there is no
 // room for his arm at his side: it goes across in front of him - or behind
@@ -738,6 +745,7 @@ const handsOnThem = (
 					f.up,
 					f.round,
 					1,
+					overAt(tl, p.pid, f, side, t, bodyFor),
 				);
 				if (on) {
 					const by = f[k] * on.w;
@@ -1153,6 +1161,90 @@ export const handsOffAhead = (
 		},
 	];
 };
+// OVER HIS ARM. A hand on a man lies on top of whatever arm of his is there (see
+// feel.ts overHim) - and the man's arm comes and goes, swings by under it as he
+// runs: so how far over it goes is worked out every step, the two of them as
+// they are at the step, the most of it and those either side, the mean of that
+// and those either side, and eased between: his hand is up off the man before
+// his arm gets there, and comes down on him after it.
+const overs = new WeakMap<CourtTimeline, Map<number, Map<string, number>>>();
+const overAtStep = (
+	tl: CourtTimeline,
+	pid: number,
+	f: Feel,
+	side: 1 | -1,
+	h: number,
+	bodyFor: (pid: number) => Body,
+): number => {
+	let steps = overs.get(tl);
+	if (!steps) {
+		steps = new Map();
+		overs.set(tl, steps);
+	}
+	let step = steps.get(h);
+	if (!step) {
+		step = new Map();
+		keepIn(steps, h, step, STEPS_KEPT);
+	}
+	const key = `${pid} ${f.pid} ${side}`;
+	let over = step.get(key);
+	if (over === undefined) {
+		over = 0;
+		const all = backsAtStep(tl, h, bodyFor);
+		const me = all.get(pid);
+		const him = all.get(f.pid);
+		if (me && him) {
+			const body = bodyFor(f.pid);
+			over = Math.min(
+				OVER_MOST,
+				overHim(
+					bodyPoint(me.p, me.arms[side === 1 ? 1 : 0].root),
+					me.p.yaw,
+					side,
+					torsoOf(him.p, body, him.sk),
+					bodyFor(pid),
+					f.up,
+					f.round,
+					rodsOf(
+						him.arms.map((l) => [
+							bodyPoint(him.p, l.root),
+							bodyPoint(him.p, l.mid),
+							bodyPoint(him.p, l.end),
+						]),
+						body.H / TALL,
+					),
+				),
+			);
+		}
+		step.set(key, over);
+	}
+	return over;
+};
+// (No further off him than this, feet: past that, it is not on him at all.)
+const OVER_MOST = 0.6;
+// (The man those arms were made for.)
+const TALL = 7.06;
+const overAt = (
+	tl: CourtTimeline,
+	pid: number,
+	f: Feel,
+	side: 1 | -1,
+	t: number,
+	bodyFor: (pid: number) => Body,
+): number => {
+	const g = stepOf(t);
+	const at = [-3, -2, -1, 0, 1, 2, 3, 4].map((k) =>
+		overAtStep(tl, pid, f, side, g + k * ROOM_STEP, bodyFor),
+	);
+	const most = [1, 2, 3, 4, 5, 6].map((k) =>
+		Math.max(at[k - 1]!, at[k]!, at[k + 1]!),
+	);
+	const mean = (k: number) => (most[k - 1]! + most[k]! + most[k + 1]!) / 3;
+	return Math.max(
+		0,
+		curveThrough(mean(1), mean(2), mean(3), mean(4), (t - g) / ROOM_STEP),
+	);
+};
 // (Each man's means for a step - see stepMeans: kept, worked out once a
 // step; none, nobody near him all through it.)
 const backCurves = new WeakMap<
@@ -1226,6 +1318,7 @@ export const handsOffBodies = (
 	if (on) {
 		handsOnThem(players, bodyFor, bonesOf, torsoAt, on.tl, on.t);
 	}
+	const here: (ArmHere & { p: PlayerState; hand: "R" | "L" })[] = [];
 	for (const p of players) {
 		if (on) {
 			p.easedOff = true;
@@ -1292,12 +1385,57 @@ export const handsOffBodies = (
 			const v = by.map((x, k) =>
 				Math.round((x + (more ? more[k]! * (k < 3 ? ew : mw) : 0)) / q),
 			) as Mutable<ArmOff>;
-			if (v.some((x) => x !== 0)) {
+			const moved = v.some((x) => x !== 0);
+			if (moved) {
 				off[hand] = v;
+			}
+			if (them) {
+				const l = moved ? armWith(arm, v, 0, q) : arm;
+				here.push({
+					p,
+					hand,
+					at: [
+						bodyPoint(p, l.root),
+						bodyPoint(p, l.mid),
+						bodyPoint(p, l.end),
+						bodyPoint(p, l.tip ?? l.end),
+					],
+					size: body.H / TALL,
+					free: w,
+					by: [...NONE],
+				});
 			}
 		}
 		if (off.R || off.L) {
 			p.handsOff = off;
+		}
+	}
+	// (Then their arms off each other's - see armsApart.ts.)
+	for (const [i, a] of here.entries()) {
+		for (let j = i + 1; j < here.length; j++) {
+			const b = here[j]!;
+			if (b.p !== a.p) {
+				armsApart(a, b);
+			}
+		}
+	}
+	for (const { p, hand, by } of here) {
+		const c = Math.cos(p.yaw);
+		const s = Math.sin(p.yaw);
+		const mine = [
+			by[0]! * c + by[1]! * s,
+			by[0]! * s - by[1]! * c,
+			by[2]!,
+			by[3]! * c + by[4]! * s,
+			by[3]! * s - by[4]! * c,
+			by[5]!,
+		].map((x) => Math.round(x / q));
+		if (mine.some((x) => x !== 0)) {
+			const had = p.handsOff?.[hand] ?? NONE;
+			p.handsOff = {
+				...p.handsOff,
+				[hand]: had.map((x, k) => x + mine[k]!),
+			};
 		}
 	}
 };
@@ -1316,6 +1454,18 @@ export const handsKeptOff = (sk: Skeleton, st: PlayerState): Skeleton => {
 		...(o.L ? { armL: armWith(sk.armL, o.L, 0, q) } : {}),
 	};
 };
+
+// (Him, solid, as he is drawn: worked out again if somebody else has been
+// since.)
+export const himAsDrawn = (
+	sk: Skeleton,
+	st: PlayerState,
+	body: Body,
+	q: Pose,
+): Solid =>
+	(HIM.sk as Skeleton | undefined)?.pelvis === sk.pelvis && HIM.b === body
+		? HIM
+		: solidInto(HIM, body, sk, neckLook(st), bowed(q, sk));
 
 // HIS ARMS AS THE PICTURE HAS THEM, NONE OF THEM IN HIM (see ownBody.ts): the
 // last thing done to them, whatever they were on their way to or kept off -

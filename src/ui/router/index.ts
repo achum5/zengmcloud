@@ -218,12 +218,16 @@ class Router {
 		// league X, an in-app link to a DIFFERENT league Y is always one of these
 		// stale links - BBGM never cross-links between leagues from inside one -
 		// so rewrite Y → X. Legit league switching happens from the non-league
-		// dashboard, where there's no current lid, so this leaves it alone.
-		path = rewriteStaleLid(
-			path,
-			window.location.pathname,
-			local.getState().lid,
-		);
+		// dashboard, where there's no current lid, so this leaves it alone. (An
+		// online league that was downloaded again is a new league, opened from
+		// inside its old one: that says so.)
+		if (!state.otherLeague) {
+			path = rewriteStaleLid(
+				path,
+				window.location.pathname,
+				local.getState().lid,
+			);
+		}
 
 		const context: Context = {
 			params: {},

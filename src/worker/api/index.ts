@@ -165,7 +165,6 @@ import {
 	checkSyncReady,
 	connectSharedLeague,
 	deleteSyncRoom,
-	preflightFirebaseConfig,
 	endLiveBroadcast,
 	disconnectSharedLeague,
 	getConnectedLid,
@@ -209,6 +208,19 @@ import {
 	updateLiveBroadcast,
 } from "../core/sync/index.ts";
 import { applySyncRepair } from "../core/sync/applyRepair.ts";
+import {
+	getLeagueAgain,
+	joinLeague,
+	lookInLeague,
+} from "../core/sync/joinLeague.ts";
+import {
+	keepRoom,
+	letGoOfTeam,
+	readyForLink,
+	stopKeepingRoom,
+	takeTeam,
+	whoIsHere,
+} from "../core/sync/roomKeeper.ts";
 import { resetSingleGameSims } from "../core/sync/afterActionHook.ts";
 import { releaseLiveSimNotifications } from "../core/sync/liveSimNotificationHold.ts";
 import { liveSimBlocksDaySim } from "../core/sync/liveSimDayCollision.ts";
@@ -8469,9 +8481,25 @@ const setScheduleFromEditor = async ({
 	await initUILocalGames();
 };
 
-// For the Multiplayer Sync team picker: the teams under multi-team-mode control
+// For the Multiplayer page's team picker: the teams under multi-team-mode control
 // (from userTids), which one this device is currently acting as, and whether
 // multi-team mode is even set up yet.
+// (Connected, this device also keeps up what the room holds besides the
+// league's changes, roomKeeper.ts.)
+const connectOnlineLeague = async (
+	options: Parameters<typeof connectSharedLeague>[0],
+) => {
+	const session = await connectSharedLeague(options);
+	if (session.connected) {
+		void keepRoom(options.code.trim(), options.firebaseConfig);
+	}
+	return session;
+};
+const disconnectOnlineLeague = () => {
+	stopKeepingRoom();
+	return disconnectSharedLeague();
+};
+
 const getSyncTeams = async () => {
 	const userTids = g.get("userTids");
 	const allTeams = await idb.cache.teams.getAll();
@@ -9362,13 +9390,13 @@ const api = {
 		clearPlayerSeasonRecaps,
 		clearTrade,
 		clearWatchList,
-		connectSharedLeague,
+		connectSharedLeague: connectOnlineLeague,
 		createLeague: whileWorkerBusy(createLeague),
 		createTrade,
 		deleteOldData: whileWorkerBusy(deleteOldData),
 		deleteScheduledEvent,
 		deleteScheduledEvents,
-		disconnectSharedLeague,
+		disconnectSharedLeague: disconnectOnlineLeague,
 		discardUnsavedProgress,
 		draftLottery,
 		draftSetReady,
@@ -9498,10 +9526,16 @@ const api = {
 		getSyncDebugSnapshot,
 		getSyncStatus,
 		getSyncTeams,
+		lookInLeague,
+		joinLeague: whileWorkerBusy(joinLeague),
+		getLeagueAgain: whileWorkerBusy(getLeagueAgain),
+		readyForLink,
+		letGoOfTeam,
+		takeTeam,
+		whoIsHere,
 		getSyncDeviceName,
 		setSyncDeviceName,
 		deleteSyncRoom,
-		preflightFirebaseConfig,
 		lotteryRevealUpdate,
 		publishAutoPlayState,
 		resyncSharedLeague,
