@@ -16,15 +16,12 @@ permissions:
   contents: read
   id-token: write
 
-concurrency:
-  group: server-trial
-  cancel-in-progress: false
-
 env:
   PROJECT: "bbgm-trial-qcz0rffg"
   NUMBER: "650062767098"
-  # run (days by itself, robot GMs) or cold (waking up after a sleep).
-  TRY: cold
+  # run (days by itself, robot GMs), cold (waking up after a sleep) or demo (a
+  # league to open in the game).
+  TRY: demo
   USED_SINCE: "2026-12-24T00:45:00Z"
 
 jobs:

@@ -10,9 +10,6 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source server/trial/shared.sh
 
-IMAGE=$(gcloud run services describe $SERVICE --region=$REGION --format="value(spec.template.spec.containers[0].image)")
-RUNNER="league-server@$PROJECT.iam.gserviceaccount.com"
-urlOf() { echo "https://$1-$NUMBER.$REGION.run.app"; }
 WHO=(timer timer-boost move move-boost)
 declare -A ROOMS
 
@@ -21,10 +18,7 @@ node build/trial/league.mjs /tmp/league.gz 40 | quiet
 for NAME in "${WHO[@]}"; do
 	BOOST=--no-cpu-boost
 	[[ $NAME == *-boost ]] && BOOST=--cpu-boost
-	gcloud run deploy "cold-$NAME" --image="$IMAGE" --region=$REGION --service-account="$RUNNER" \
-		--allow-unauthenticated --min-instances=0 --max-instances=1 --concurrency=80 \
-		--cpu=1 --memory=2Gi --timeout=1800 $BOOST --quiet \
-		--set-env-vars="GOOGLE_CLOUD_PROJECT=$PROJECT,COPIES_BUCKET=$BUCKET,QUEUE_LOCATION=$REGION,QUEUE_NAME=wakes,WAKE_URL=$(urlOf "cold-$NAME"),SERVICE_ACCOUNT=$RUNNER" 2>&1 | tail -1 &
+	putServer "cold-$NAME" $BOOST &
 done
 wait
 for NAME in "${WHO[@]}"; do

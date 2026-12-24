@@ -26,3 +26,14 @@ said() {
 		--order=asc --limit=400 --format=json
 }
 
+# One more copy of the server, for one league: putServer NAME [ANYTHING ELSE]
+urlOf() { echo "https://$1-$NUMBER.$REGION.run.app"; }
+putServer() {
+	local NAME=$1 RUNNER="league-server@$PROJECT.iam.gserviceaccount.com"
+	shift
+	gcloud run deploy "$NAME" --region=$REGION --service-account="$RUNNER" \
+		--image="$(gcloud run services describe league-server --region=$REGION --format="value(spec.template.spec.containers[0].image)")" \
+		--allow-unauthenticated --min-instances=0 --max-instances=1 --concurrency=80 \
+		--cpu=1 --memory=2Gi --timeout=1800 --quiet "$@" \
+		--set-env-vars="GOOGLE_CLOUD_PROJECT=$PROJECT,COPIES_BUCKET=$BUCKET,QUEUE_LOCATION=$REGION,QUEUE_NAME=wakes,WAKE_URL=$(urlOf "$NAME"),SERVICE_ACCOUNT=$RUNNER" 2>&1 | tail -1
+}

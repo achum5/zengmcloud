@@ -6,7 +6,17 @@ import { build } from "rolldown";
 import { jsonUrlsDefine } from "../../tools/lib/jsonUrls.ts";
 import { sportFunctions } from "../../tools/lib/rolldownPlugins/sportFunctions.ts";
 
-const PROGRAMS = ["league", "room", "robots", "check"];
+const PROGRAMS = ["league", "room", "robots", "check", "file"];
+
+// (The game's export asks its worker for things. There is no page here, and
+// what it asks for has been seen to.)
+const noPage = {
+	name: "no-page",
+	load: (id: string) =>
+		id.endsWith("/src/ui/util/toWorker.ts")
+			? "export const toWorker = async () => undefined;"
+			: undefined,
+};
 
 const there = new Set(await readdir("server/trial"));
 await Promise.all(
@@ -21,7 +31,7 @@ await Promise.all(
 					...jsonUrlsDefine(),
 				},
 			},
-			plugins: [sportFunctions("production", "basketball")],
+			plugins: [noPage, sportFunctions("production", "basketball")],
 			output: {
 				file: `build/trial/${name}.mjs`,
 				format: "esm",
