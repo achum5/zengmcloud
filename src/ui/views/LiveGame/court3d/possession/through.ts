@@ -3101,21 +3101,25 @@ export const throughJumpers = (
 				}
 				if (!driveStrideClear(tracks, tr, stride)) {
 					// Keep the measured braking samples fixed. Only the run
-					// into them can start earlier from an idle dribble.
-					if (reception || stride.v0 || stride.steady || stride.face !== undefined ||
+					// into them and its connected lead can shift earlier.
+					if (reception || stride.steady || stride.face !== undefined ||
 						stride.anim !== "dribble" || stride.v1 === undefined) {
 						continue;
 					}
 					const index = stride.from === A.from ? approachIndex : entryIndex;
-					const first = driveStart(tr, index, stride, dribbleStart(ball, b));
+					const start = dribbleStart(ball, b);
+					const lead = stride.v0 ? driveLead(tr, index, stride, start) : undefined;
+					const first = lead?.earliest ?? driveStart(tr, index, stride, start);
 					if (first >= stride.t0) {
 						continue;
 					}
-					const launch = laterDriveLaunch(len(stride), 0, stride.v1, stride.t1,
-						first, stride.t0, t0 => driveStrideClear(tracks, tr, { ...stride, t0 }));
+					const launch = laterDriveLaunch(len(stride), stride.v0 ?? 0, stride.v1, stride.t1,
+						first, stride.t0, t0 => driveStrideClear(tracks, tr, { ...stride, t0 }) &&
+							(!lead || lead.fit(t0, 1)?.clear(tracks) === true));
 					if (launch === undefined) {
 						continue;
 					}
+					lead?.fit(launch, 1)?.apply();
 					pullUp = preview => moving(preview, launch);
 				} else {
 					pullUp = moving;

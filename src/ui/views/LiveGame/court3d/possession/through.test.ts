@@ -1174,6 +1174,30 @@ describe("on through the catch", () => {
 		assert.strictEqual(guarded.moves[0]!.v1, 5.7);
 		assert.strictEqual(guarded.moves[0]!.t1, free.moves[0]!.t1);
 		assert.deepEqual(guarded.moves.slice(1), free.moves.slice(1));
+		const rolling = track([
+			{ ...run(0, 700, 36, 32), anim: "dribble", v1: 5.7 },
+			{ ...run(700, 1750, 32, 22), anim: "dribble", v0: 5.7 },
+			stand(1750, 4000, 22),
+		], structuredClone(shooter.acts));
+		const open = structuredClone(rolling);
+		assert.strictEqual(throughJumpers(new Map([[1, open]]), ball), 1);
+		const cross = spotAt(open, 1050).x + 1.9;
+		const help = track([
+			{ ...run(450, 1650, cross, cross), steady: true, v0: 10, v1: 10,
+				from: { x: cross, y: 14 }, to: { x: cross, y: 26 } },
+		]);
+		help.pid = 2;
+		help.team = 1;
+		assert.strictEqual(throughJumpers(new Map([[1, rolling], [2, help]]), ball), 1);
+		assert.isBelow(rolling.moves[1]!.t0, open.moves[1]!.t0);
+		assert.strictEqual(rolling.moves[0]!.t1, rolling.moves[1]!.t0);
+		assert.strictEqual(rolling.moves[0]!.v1, rolling.moves[1]!.v0);
+		assert.deepEqual(rolling.moves.slice(2), open.moves.slice(2));
+		const clearance = (player: Track) => Math.min(...Array.from({ length: 1201 }, (_, i) =>
+			Math.hypot(spotAt(player, 450 + i).x - cross, spotAt(help, 450 + i).y - 20),
+		));
+		assert.isBelow(clearance(open), 1.5);
+		assert.isAbove(clearance(rolling), 1.5);
 		for (let t = 100; t <= 1300; t++) {
 			const at = spotAt(defender, t);
 			assert.isAbove(Math.hypot(spotAt(shooter, t).x - x, at.y - 20), 1.5);
