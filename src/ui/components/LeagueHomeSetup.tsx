@@ -1,19 +1,24 @@
+import clsx from "clsx";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { GAME_NAME } from "../../common/constants.ts";
 import type { FirebaseConfig } from "../../common/firebaseConfig.ts";
 import {
 	consoleUrls,
 	parseFirebaseConfig,
 } from "../../common/parseFirebaseConfig.ts";
-import { unpackConfig } from "../../common/leagueInvite.ts";
 import { copyToClipboard } from "../util/copyToClipboard.ts";
 import {
 	checkLeagueHome,
+	findLeagueHome,
 	getHomeSettingUp,
+	getHomeWay,
 	getLeagueHome,
 	isHomeReady,
 	setHomeSettingUp,
+	setHomeWay,
 	setLeagueHome,
 	type HomeCheck,
+	type HomeWay,
 } from "../util/leagueHome.ts";
 import { showNotification } from "../util/showNotification.ts";
 
@@ -21,14 +26,20 @@ import { showNotification } from "../util/showNotification.ts";
 // is asked whether it is.
 const CHECK_EVERY_MS = 5_000;
 
-const GoogleLink = ({ href }: { href: string }) => (
+const GoogleLink = ({
+	href,
+	children = "Open Google",
+}: {
+	href: string;
+	children?: ReactNode;
+}) => (
 	<a
 		className="btn btn-primary"
 		href={href}
 		target="_blank"
 		rel="noopener noreferrer"
 	>
-		Open Google
+		{children}
 	</a>
 );
 
@@ -92,18 +103,103 @@ const placeNearby = () => {
 				: "nam5";
 };
 
+// Google's terminal won't be pasted into on a phone, nor copied out of: there,
+// the line is one to type, and so is what it ends with.
+const isTyped = () => window.matchMedia("(pointer: coarse)").matches;
+
+// Storage that is set up already, by its name or by the link its setup ended
+// with.
+const MyStorage = ({
+	onReady,
+}: {
+	onReady: (config: FirebaseConfig) => void;
+}) => {
+	const [text, setText] = useState("");
+	const [looking, setLooking] = useState(false);
+	const [problem, setProblem] = useState<string | undefined>();
+
+	const find = async (typed: string) => {
+		setLooking(true);
+		setProblem(undefined);
+		try {
+			const config = await findLeagueHome(typed);
+			if (config) {
+				setLeagueHome(config);
+				onReady(config);
+				return;
+			}
+			setProblem(
+				"There's no online storage with that name. Check it letter by letter, or paste the link from when you set it up.",
+			);
+		} catch {
+			setProblem("Couldn't reach Google. Try again.");
+		}
+		setLooking(false);
+	};
+
+	return (
+		<form
+			onSubmit={(event) => {
+				event.preventDefault();
+				void find(text);
+			}}
+		>
+			<div className="input-group mt-2">
+				<input
+					type="text"
+					className={clsx("form-control", { "is-invalid": problem })}
+					aria-label="The name of your online storage, or its link"
+					placeholder="bbgm-..."
+					autoCapitalize="off"
+					autoComplete="off"
+					autoCorrect="off"
+					spellCheck={false}
+					value={text}
+					onChange={(event) => {
+						setText(event.target.value);
+						setProblem(undefined);
+						if (event.target.value.includes("~")) {
+							void find(event.target.value);
+						}
+					}}
+				/>
+				<button
+					type="submit"
+					className="btn btn-primary"
+					disabled={looking || text.trim() === ""}
+				>
+					Connect
+				</button>
+				{problem ? <div className="invalid-feedback">{problem}</div> : null}
+			</div>
+		</form>
+	);
+};
+
+// What Google's page looks like, for somebody who has never seen one like it.
+const Terminal = ({ children }: { children: ReactNode }) => (
+	<pre
+		className="bg-black text-white rounded p-2 mt-2 mb-0"
+		style={{ fontSize: "0.8em", whiteSpace: "pre-wrap" }}
+	>
+		{children}
+	</pre>
+);
+
 // The setup done by one line in the terminal Google gives everybody, in the
-// browser (public/multiplayer_setup.py). It ends with a link back to the game,
-// and opening that is all it takes, here or in another tab.
+// browser (public/multiplayer_setup.py). It ends with the storage's name, and a
+// link back to the game: opening that is all it takes, here or in another tab.
 const OneLine = ({
 	onReady,
 }: {
 	onReady: (config: FirebaseConfig) => void;
 }) => {
 	const site = location.origin;
-	const line = `python3 <(curl -fsSL ${site}/multiplayer_setup.py) ${site} ${placeNearby()}`;
+	const [typed] = useState(isTyped);
+	const line = typed
+		? `curl ${site}/m|bash`
+		: `python3 <(curl -fsSL ${site}/multiplayer_setup.py) ${site} ${placeNearby()}`;
 	const [copied, setCopied] = useState(false);
-	const [text, setText] = useState("");
 
 	useEffect(() => {
 		const otherTab = () => {
@@ -119,62 +215,77 @@ const OneLine = ({
 	}, [onReady]);
 
 	return (
-		<ol className="list-group">
-			<li className="list-group-item py-3">
-				<div className="fw-bold mb-2">1. Copy this line</div>
-				<div className="input-group">
-					<input
-						type="text"
-						className="form-control font-monospace"
-						aria-label="The line to copy"
-						readOnly
-						value={line}
-						onFocus={(event) => {
-							event.currentTarget.select();
-						}}
-					/>
-					<button
-						type="button"
-						className="btn btn-primary"
-						onClick={async () => {
-							setCopied(await copyToClipboard(line));
-						}}
-					>
-						{copied ? "Copied" : "Copy"}
-					</button>
-				</div>
-			</li>
-			<li className="list-group-item py-3">
-				<div className="fw-bold mb-2">
-					2. Open Google, paste it at the bottom and press Enter
-				</div>
-				<GoogleLink href="https://shell.cloud.google.com/?hl=en&show=terminal" />
-				<div className="mt-2">
-					Sign in with any Google account, and say yes if it asks to authorize.
-					It takes about a minute.
-				</div>
-			</li>
-			<li className="list-group-item py-3">
-				<div className="fw-bold mb-2">3. Click the link it ends with</div>
-				<input
-					type="text"
-					className="form-control"
-					aria-label="The link it ends with"
-					placeholder="Or paste it here"
-					value={text}
-					onChange={(event) => {
-						setText(event.target.value);
-						const config = unpackConfig(
-							event.target.value.trim().split("#").at(-1)!,
-						);
-						if (config) {
-							setLeagueHome(config);
-							onReady(config);
+		<>
+			<p>
+				This part looks more technical than it is. You{" "}
+				{typed ? "type" : "paste"} one line on a page of Google's, and it does
+				everything for you.
+			</p>
+			<ol className="ps-3">
+				{typed ? (
+					<li className="mb-4">
+						This is the line you're going to type. Google's page doesn't let you
+						paste on a phone, so it's a short one.
+						<div className="mt-2 text-nowrap overflow-auto">
+							<code className="fs-6">{line}</code>
+						</div>
+					</li>
+				) : (
+					<li className="mb-4">
+						Copy this line.
+						<div className="input-group mt-2">
+							<input
+								type="text"
+								className="form-control font-monospace"
+								aria-label="The line to copy"
+								readOnly
+								value={line}
+								onFocus={(event) => {
+									event.currentTarget.select();
+								}}
+							/>
+							<button
+								type="button"
+								className="btn btn-primary"
+								onClick={async () => {
+									setCopied(await copyToClipboard(line));
+								}}
+							>
+								{copied ? "Copied!" : "Copy"}
+							</button>
+						</div>
+					</li>
+				)}
+				<li className="mb-4">
+					Open Google Cloud Shell and sign in with any Google account. The first
+					time, it asks you to agree to its terms.
+					<div className="my-2">
+						<GoogleLink href="https://shell.cloud.google.com/?hl=en&show=terminal">
+							Open Google Cloud Shell
+						</GoogleLink>
+					</div>
+					After a moment you'll see a black screen that ends like this:
+					<Terminal>you@cloudshell:~$</Terminal>
+				</li>
+				<li className="mb-4">
+					{typed ? "Type" : "Paste"} the line there and press{" "}
+					{typed ? "return" : "Enter"}. If Google asks you to authorize it,
+					click Authorize. It takes about a minute. When it's finished, it tells
+					you the name of your online storage:
+					<Terminal>
+						{
+							"All done. Your online storage is ready. Its name is:\n\n    bbgm-a1b2c3d4e5"
 						}
-					}}
-				/>
-			</li>
-		</ol>
+					</Terminal>
+				</li>
+				<li>
+					{typed
+						? "Come back here and type that name."
+						: "Come back here and type that name, or click the link below it."}
+					<MyStorage onReady={onReady} />
+				</li>
+			</ol>
+		</>
 	);
 };
 
@@ -403,25 +514,91 @@ export const LeagueHomeSetup = ({
 }: {
 	onReady: (config: FirebaseConfig) => void;
 }) => {
-	const [byHand, setByHand] = useState(getHomeSettingUp() !== undefined);
+	const [way, setWayHere] = useState(getHomeWay);
+	const setWay = (to: HomeWay) => {
+		setHomeWay(to);
+		setWayHere(to);
+	};
+	const goTo = (to: HomeWay, text: string) => (
+		<button
+			type="button"
+			className="btn btn-link p-0 d-block text-start mt-2"
+			onClick={() => {
+				setWay(to);
+			}}
+		>
+			{text}
+		</button>
+	);
+
+	if (way === "ask") {
+		return (
+			<>
+				<p>
+					{GAME_NAME} stores your leagues in your browser, not on a server.
+					That's why it's free. But when friends play together, there has to be
+					a copy online that everybody can reach, and that goes in your own
+					Google account.
+				</p>
+				<p>
+					It's free, you don't need a credit card, and you only have to do this
+					once. Your friends don't have to do it at all.
+				</p>
+				<div className="d-flex flex-wrap gap-2">
+					<button
+						type="button"
+						className="btn btn-primary"
+						onClick={() => {
+							setWay("line");
+						}}
+					>
+						Set up online storage
+					</button>
+					<button
+						type="button"
+						className="btn btn-secondary"
+						onClick={() => {
+							setWay("elsewhere");
+						}}
+					>
+						I already did, on another device
+					</button>
+				</div>
+			</>
+		);
+	}
+
+	if (way === "elsewhere") {
+		return (
+			<>
+				<p>
+					Then you don't have to do it again. This device just doesn't know
+					about it yet.
+				</p>
+				<p>
+					On the other device, go to Multiplayer and click "Start leagues from
+					another device too". Send yourself the link you see there and open it
+					here, or type the name of your online storage:
+				</p>
+				<MyStorage onReady={onReady} />
+				{goTo("ask", "Go back")}
+			</>
+		);
+	}
 
 	return (
 		<>
-			<p>
-				Your online leagues are kept in your own Google account. It's free,
-				needs no card, and you only do this once. Friends don't need any of it,
-				just your link.
-			</p>
-			{byHand ? <ByHand onReady={onReady} /> : <OneLine onReady={onReady} />}
-			<button
-				type="button"
-				className="btn btn-link p-0 mt-2 d-block"
-				onClick={() => {
-					setByHand(!byHand);
-				}}
-			>
-				{byHand ? "Use the one-line setup" : "Set it up by hand"}
-			</button>
+			{way === "hand" ? (
+				<ByHand onReady={onReady} />
+			) : (
+				<OneLine onReady={onReady} />
+			)}
+			<div className="mt-3">
+				{way === "hand"
+					? goTo("line", "Do it with one line instead")
+					: goTo("hand", "Not working? Set it up by hand instead")}
+				{goTo("elsewhere", "I already did this on another device")}
+			</div>
 		</>
 	);
 };

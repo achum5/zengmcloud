@@ -57,9 +57,11 @@ import { orderBy } from "../../../common/utils.ts";
 import { analyticsEventLocal } from "../../../common/analyticsEventLocal.ts";
 import { choice } from "../../../common/random.ts";
 import { newLeagueCode } from "../../../common/leagueInvite.ts";
-import { LeagueHomeSetup } from "../../components/LeagueHomeSetup.tsx";
 import { getLeagueHome } from "../../util/leagueHome.ts";
-import { takeNextLeagueOnline } from "../../util/nextLeagueOnline.ts";
+import {
+	setNextLeagueOnline,
+	takeNextLeagueOnline,
+} from "../../util/nextLeagueOnline.ts";
 import { realContinents } from "../../../common/geographicCoordinates.ts";
 import type {
 	NewLeagueSettings,
@@ -871,7 +873,7 @@ const NewLeague = (props: View<"newLeague">) => {
 	const [online, setOnline] = useState(
 		() => props.lid === undefined && takeNextLeagueOnline(),
 	);
-	const [home, setHome] = useState(getLeagueHome);
+	const [home] = useState(getLeagueHome);
 	const notSetUp = online && !home;
 	const [gmName, setGmName] = useState("");
 	useEffect(() => {
@@ -1633,12 +1635,30 @@ const NewLeague = (props: View<"newLeague">) => {
 							</button>
 						))}
 					</div>
-					{online && !home ? (
-						<div className="mb-4">
-							<LeagueHomeSetup onReady={setHome} />
-						</div>
+					{notSetUp ? (
+						<>
+							<p>
+								<b className="text-danger">Not set up yet!</b> Before you can
+								create a multiplayer league, you need a place online to store
+								it. It's free, and you only have to set it up once.
+							</p>
+							<a
+								href="/multiplayer"
+								className="btn btn-lg btn-primary"
+								onClick={() => {
+									setNextLeagueOnline(true);
+								}}
+							>
+								Set it up
+							</a>
+						</>
+					) : online ? (
+						<p>
+							Create your league like any other. After that, you'll get a link
+							to send to your friends.
+						</p>
 					) : null}
-					<div className="row">
+					<div className={notSetUp ? "d-none" : "row"}>
 						<div className="col-sm-6">
 							<div className="mb-3">
 								<label className="form-label" htmlFor="new-league-name">
@@ -1675,6 +1695,9 @@ const NewLeague = (props: View<"newLeague">) => {
 											setGmName(event.target.value);
 										}}
 									/>
+									<div className="text-body-secondary mt-1">
+										This is how your friends will see you in the league.
+									</div>
 								</div>
 							) : null}
 

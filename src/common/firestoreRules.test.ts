@@ -173,6 +173,15 @@ describe("firestore.rules", () => {
 		assert.ok(grants.includes("stampedByMe()"));
 	});
 
+	// What finds a project from its name alone. The setup writes it as the
+	// project's owner, so no rule may let anybody else.
+	test("the page a project is found by is read only", () => {
+		assert.strictEqual(
+			ownGrantsOf("/game/app").replace("{", "").trim(),
+			"allow get: if true;",
+		);
+	});
+
 	// A device's push token is its own.
 	test("a device can only write its own member entry", () => {
 		assert.ok(
