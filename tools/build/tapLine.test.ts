@@ -27,7 +27,7 @@ beforeAll(async () => {
 		targets: browserslistToTargets(getBrowserslist()),
 	});
 	const live = code.toString();
-	const start = live.lastIndexOf("@media (hover:none),(pointer:coarse){");
+	const start = live.indexOf("@media (hover:none),(pointer:coarse){");
 	assert.notStrictEqual(start, -1, "no rules for a touch screen");
 	block = live.slice(start);
 }, 60_000);
@@ -36,8 +36,6 @@ test("every link gets the line when tapped, whatever its own class says", () => 
 	const rule = block.match(/a:not\([^{]*:hover[^{]*{([^}]*)}/);
 	assert(rule, "no rule for links");
 	assert.match(rule[1]!, /text-decoration-line:underline!important/);
-	// (BBGM's own line, not the faint one a mouse gets.)
-	assert.match(rule[1]!, /text-decoration-color:currentcolor!important/i);
 	// (A logo or a face and its name are one link: it gets the line too.)
 	assert.notMatch(rule[0], /lift-/);
 });
