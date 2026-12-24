@@ -81,10 +81,14 @@ patiently gcloud services enable --project="$PROJECT" --quiet \
 	serviceusage.googleapis.com storage.googleapis.com sts.googleapis.com
 
 if [ -z "$(gcloud billing budgets list --billing-account="$BILLED_TO" --billing-project="$PROJECT" --filter="displayName='BBGM room trial'" --format="value(name)" 2>/dev/null)" ]; then
-	gcloud billing budgets create --billing-account="$BILLED_TO" --billing-project="$PROJECT" --quiet \
-		--display-name="BBGM room trial" --budget-amount=5 --filter-projects="projects/$NUMBER" \
-		--threshold-rule=percent=0.2 --threshold-rule=percent=1.0 >/dev/null ||
-		echo "(No spending email could be set up. Everything else goes on.)"
+	# (A project just made takes a while to let its owner in.)
+	for TRY in 1 2 3 4 5 6; do
+		gcloud billing budgets create --billing-account="$BILLED_TO" --billing-project="$PROJECT" --quiet \
+			--display-name="BBGM room trial" --budget-amount=5 --filter-projects="projects/$NUMBER" \
+			--threshold-rule=percent=0.2 --threshold-rule=percent=1.0 >/dev/null 2>&1 && break
+		[ "$TRY" = 6 ] && echo "(No spending email could be set up. Run this again in a few minutes for it.)"
+		sleep 15
+	done
 fi
 
 say "Letting $REPOSITORY's trial workflow run this project, and only this one"

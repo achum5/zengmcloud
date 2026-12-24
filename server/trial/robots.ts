@@ -112,6 +112,7 @@ const pickMove = async (tid: number): Promise<[string, unknown]> => {
 
 const sent: string[] = [];
 const wakes: number[] = [];
+let wokenAgain = 0;
 let wakesFailed = 0;
 const gm = async (tid: number) => {
 	const phone = await device();
@@ -122,8 +123,9 @@ const gm = async (tid: number) => {
 		sent.push(await phone.order(code, tid, name, param));
 		waiting.push(
 			phone.wake(code).then(
-				({ ms }) => {
+				({ ms, tries }) => {
 					wakes.push(ms);
+					wokenAgain += tries - 1;
 				},
 				() => {
 					wakesFailed += 1;
@@ -178,6 +180,7 @@ console.log(
 		unanswered: answers.filter(({ ok }) => ok === undefined).length,
 		answeredInMs: spread(answers.map(({ ms }) => ms)),
 		wakeMs: spread(wakes),
+		wokenAgain,
 		wakesFailed,
 	}),
 );

@@ -118,10 +118,27 @@ export const device = async () => {
 		// How long the answer to the wake-up took, and what the server says it did.
 		wake: async (code: string) => {
 			const started = performance.now();
-			const report = await send(`${google.wakeUrl}/wake/${code}`, token, {
-				method: "POST",
-			});
-			return { ms: Math.round(performance.now() - started), report };
+			// (A call that doesn't get through is made again: nothing else would
+			// tell the server before its next tip.)
+			for (let tries = 1; ; tries++) {
+				try {
+					const report = await send(`${google.wakeUrl}/wake/${code}`, token, {
+						method: "POST",
+					});
+					return {
+						ms: Math.round(performance.now() - started),
+						report,
+						tries,
+					};
+				} catch (error) {
+					if (tries >= 8) {
+						throw error;
+					}
+					await new Promise((resolve) => {
+						setTimeout(resolve, 500 * 2 ** (tries - 1));
+					});
+				}
+			}
 		},
 	};
 };

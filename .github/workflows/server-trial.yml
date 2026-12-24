@@ -1,6 +1,7 @@
 # Tries a league's own server (server/) on Google: puts it on a project made
 # for that and nothing else (server/trial/setup.sh), and runs made-up leagues
-# on it (server/trial/run.sh). No real league and no real league's database.
+# on it (server/trial/run.sh or cold.sh). No real league, and no real league's
+# database.
 #
 # There is no key: Google takes GitHub's word for which repository and which
 # workflow this is, and lets it run that one project.
@@ -22,6 +23,9 @@ concurrency:
 env:
   PROJECT: "bbgm-trial-qcz0rffg"
   NUMBER: "650062767098"
+  # run (days by itself, robot GMs) or cold (waking up after a sleep).
+  TRY: cold
+  USED_SINCE: "2026-12-24T00:45:00Z"
 
 jobs:
   trial:
@@ -60,4 +64,7 @@ jobs:
         run: bash server/trial/deploy.sh
       - name: Run made-up leagues on it
         if: env.PROJECT != ''
-        run: bash server/trial/run.sh
+        run: bash "server/trial/$TRY.sh"
+      - name: What it has used
+        if: env.PROJECT != ''
+        run: bash server/trial/usage.sh "$USED_SINCE"
