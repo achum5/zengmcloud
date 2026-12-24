@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2086,
+		n: 2087,
 		date: "2026-12-23",
 		text: "Players in 3D games now play by the rules: no more taking the ball back over half court, stepping out of bounds with it, double dribbles, standing in the lane too long or throwing the ball in from on the court. When somebody does break a rule, it's in the play-by-play.",
+	},
+	{
+		n: 2086,
+		date: "2026-12-23",
+		text: "The older 3D college arenas are cleaned up: Kentucky's, Wisconsin's, Purdue's, LSU's, New Mexico State's, Illinois State's, Saint Louis's and Duke's. The black steps, walls and patches in the stands are gone, the steps are the concrete color they are on TV, and the arenas load a little faster on phones.",
 	},
 	{
 		n: 2085,
