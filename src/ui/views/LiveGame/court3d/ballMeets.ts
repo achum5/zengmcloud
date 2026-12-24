@@ -1,5 +1,5 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
-import { floorSpotOf, runSpotOf } from "./evaluate.ts";
+import { BALL_R, floorSpotOf, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { passReach } from "./learned/passAir.ts";
 
@@ -87,6 +87,27 @@ const loose = (s: BallSeg | undefined): boolean =>
 		s.kind === "rest" ||
 		(s.kind === "fly" && !("pid" in s.from) && !("pid" in s.to)));
 
+// Piece i a mate's pass coming up to him off the floor: thrown, not loose, for
+// all that it does not begin in a man's hands.
+export const offTheFloor = (
+	ball: readonly BallSeg[],
+	i: number,
+	team: (pid: number) => number | undefined,
+): boolean => {
+	const s = ball[i]!;
+	const down = ball[i - 1];
+	return (
+		s.kind === "fly" &&
+		"pid" in s.to &&
+		down?.kind === "fly" &&
+		"pid" in down.from &&
+		!("pid" in down.to) &&
+		down.to.z <= BALL_R + 0.01 &&
+		down.t1 === s.t0 &&
+		team(down.from.pid) === team(s.to.pid)
+	);
+};
+
 export const ballMeetsHands = (tl: CourtTimeline, from = -Infinity): number => {
 	const ball = tl.ball;
 	let changed = 0;
@@ -110,7 +131,10 @@ export const ballMeetsHands = (tl: CourtTimeline, from = -Infinity): number => {
 						return p ? where(p, s.t0) : undefined;
 					})()
 				: s.from;
-		const most = "pid" in s.from ? THROWN_MOST : LOOSE_MOST;
+		const most =
+			"pid" in s.from || offTheFloor(ball, i, (pid) => man(pid)?.team)
+				? THROWN_MOST
+				: LOOSE_MOST;
 		// (As far as it has to go: thrown by a man, out in front of the one
 		// and taken out in front of the other - as its time in the air was
 		// worked out, see passAir.ts.)

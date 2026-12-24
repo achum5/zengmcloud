@@ -667,3 +667,17 @@ export const MOP_Y = 16.2;
 // clock and its rim alone. The props are cut so that no piece is part in it
 // (tools/court3d-arena/propsPieces.mjs).
 export const STAND_BOX = [-13, 15, -1, 3.93, 35, 12.95] as const;
+// And the clock over the board, cut apart like it - not there where a
+// building's own hangs elsewhere (see HungClock).
+export const CLOCK_BOX = [2, 23, 12.95, 5, 27, 19] as const;
+// A SHOT CLOCK BESIDE ITS BASKET'S MAST, in a building where the baskets hang
+// (see bowlData.ts): how far off the middle of the board it is, to the right as
+// a shooter sees it; its middle's height; half its face; how far that is from
+// the baseline. (Its case is the building's own: tools/court3d-arena/arenas.py.)
+export type HungClock = {
+	off: number;
+	z: number;
+	halfW: number;
+	halfH: number;
+	d: number;
+};

@@ -29,7 +29,7 @@
 // as it was made - it stays in the file, for the next time it is cut.
 //
 // What only some buildings have (farFloor.ts SECOND_ROW_BOX; of the baskets,
-// what they stand on: geometry.ts STAND_BOX) is cut apart from the rest first: no
+// what they stand on and their clock: geometry.ts STAND_BOX, CLOCK_BOX) is cut apart from the rest first: no
 // piece, and no lot, is part in it.
 //
 // A piece is whole things (what touches, kept together), so two pieces next
@@ -48,7 +48,7 @@ const { ALBEDO, PROP_MATERIALS } = await import(
 		),
 	).href
 );
-const { STAND_BOX } = await import(
+const { CLOCK_BOX, STAND_BOX } = await import(
 	pathToFileURL(
 		path.join(
 			import.meta.dirname,
@@ -151,7 +151,7 @@ const shortened = (faces, xyzOf, add) => {
 
 for (const file of files) {
 	const basket = path.basename(file) === "props.bin";
-	const apart = basket ? STAND_BOX : SECOND_ROW_BOX;
+	const apart = basket ? [STAND_BOX, CLOCK_BOX] : [SECOND_ROW_BOX];
 	const piece = basket ? BASKET_PIECE : PIECE;
 	const b = fs.readFileSync(file);
 	const buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -276,11 +276,13 @@ for (const file of files) {
 	};
 	const cutApart = (list, out) => {
 		const inIt = ({ lo, hi }) =>
-			lo.every((v, c) => v > apart[c]) && hi.every((v, c) => v < apart[c + 3]);
-		for (const part of [
-			list.filter((t) => !inIt(t)),
-			list.filter((t) => inIt(t)),
-		]) {
+			apart.findIndex(
+				(box) =>
+					lo.every((v, c) => v > box[c]) && hi.every((v, c) => v < box[c + 3]),
+			);
+		for (const part of [-1, ...apart.keys()].map((k) =>
+			list.filter((t) => inIt(t) === k),
+		)) {
 			if (part.length > 0) {
 				cut(part, out);
 			}
