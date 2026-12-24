@@ -44,6 +44,7 @@ import {
 import playMenu from "../src/worker/api/playMenu.ts";
 import { team } from "../src/worker/core/index.ts";
 import { g } from "../src/worker/util/index.ts";
+import { draftTimed } from "./draftClock.ts";
 import {
 	clockOf,
 	goesOnAt,
@@ -123,7 +124,7 @@ const nextFire = (
 };
 
 const shownAs = (
-	{ enabled, rules, limits, paused, held }: RoomAutoPlay,
+	{ enabled, rules, limits, timeZone, paused, held }: RoomAutoPlay,
 	more: Pick<SyncedAutoPlay, "nextRunAt"> &
 		Partial<Pick<SyncedAutoPlay, "clock" | "waitsFor" | "step">> = {
 		nextRunAt: undefined,
@@ -136,6 +137,7 @@ const shownAs = (
 		// (Off or not: they are what its page shows to start again.)
 		scheduleRules: rules,
 		limits: readLimits(limits),
+		timeZone,
 		...(why === undefined ? {} : { paused: why }),
 		...more,
 	};
@@ -170,15 +172,27 @@ const lookAtStep = (
 	step: StepInFront,
 	now: number,
 ): Look => {
-	const limits = readLimits(autoPlay.limits);
-	const clock = clockOf(before, step.key, now);
-	const at = goesOnAt(step, clock, limits);
+	const known = clockOf(before, step.key, now);
+	const { clock, at, opens }: NonNullable<ReturnType<typeof draftTimed>> =
+		draftTimed(step, known, now, autoPlay.timeZone) ?? {
+			clock: known,
+			at: goesOnAt(step, known, readLimits(autoPlay.limits)),
+		};
 	const planned = { ...autoPlay, step: clock };
 	const look: Look = {
 		autoPlay: planned,
 		shown: shownAs(planned, {
 			nextRunAt: at,
-			...(at === undefined ? {} : { step: { key: step.key, till: at } }),
+			...(at === undefined
+				? {}
+				: {
+						step: {
+							key: step.key,
+							till: at,
+							...(step.starts ? { starts: step.starts } : {}),
+							...(opens === undefined ? {} : { opens }),
+						},
+					}),
 		}),
 		waiting: true,
 	};

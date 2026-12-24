@@ -1248,12 +1248,12 @@ export const refreshAfterApply = async ({
 	// receiving device. A phase change also moves the status (e.g. into/out of
 	// free agency), so recompute in either case - and a league mate's draft
 	// pick, which is what turns it to "Draft in progress...". updateStatus()
-	// with no argument derives the right text from the just-updated g.
-	if (
-		touchedStatus ||
-		touchedPhase ||
-		(touchedStores.has("players") && g.get("phase") === PHASE.DRAFT)
-	) {
+	// with no argument derives the right text from the just-updated g. (Paused or
+	// not is a game attribute.)
+	const touchedDraft =
+		(touchedStores.has("players") || touchedGameAttributes) &&
+		(g.get("phase") === PHASE.DRAFT || g.get("phase") === PHASE.FANTASY_DRAFT);
+	if (touchedStatus || touchedPhase || touchedDraft) {
 		try {
 			await updateStatus();
 		} catch (error) {

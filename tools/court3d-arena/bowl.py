@@ -524,6 +524,16 @@ SUITES = 0 if DECKS else SPEC.get("SUITES", 2)
 SL1 = suite_level(ZW)
 SL2 = suite_level(SL1["zc"] + 4.2)
 SLS = [SL1, SL2][:SUITES]
+# (LEVELS - a real building's box levels where they really are, one close over
+# the other: each level's `za` its front row's floor, `zb2` its second row's
+# and the rooms', `zc` its ceiling; the first one's `zb` and `front`, its
+# front wall's foot and top. The ribbon board over a level is the parapet of
+# what's over it: the next level's front row right behind it, the upper deck
+# behind the last - ZU.)
+LEVELS = SPEC.get("LEVELS")
+if LEVELS:
+    SLS = [{"zb": lv["za"] - 1.0, "dg": DB + 6.5, **lv} for lv in LEVELS]
+    SL1, SL2 = SLS[0], SLS[-1]
 CROSS = 0.0 if UF else SPEC.get("CROSS", 4.6)
 ZU = SLS[-1]["zc"] + 4.2 if SLS else ZW + CROSS
 # (ZU - a real building's upper deck's walkway, so high.)
@@ -1601,7 +1611,7 @@ def suites(sl, ribbon_mat):
     # The balcony's front, its two rows of seats, the glass of the rooms.
     # (BOXES: the first level's front a solid wall, the boxes' panels.)
     if BOXES and sl is SL1:
-        band("boxFront", ALL, DB, zb, DB, za + 2.6)
+        band("boxFront", ALL, DB, zb, DB, sl.get("front", za + 2.6))
     elif SPEC.get("BOX_PANELS") and sl is SL1:
         # (BOX_PANELS - the Kohl Center's: the boxes along the top of the
         # lower bowl fronted in white panels, a row of the school's color
@@ -1612,7 +1622,7 @@ def suites(sl, ribbon_mat):
         for sft in np.arange(1.4, _run[-1] - 1.0, 3.6):
             strip("trim", _run, sft, sft + 2.4, DB - 0.06, za + 0.4, DB - 0.06, za + 1.6)
         band("rail", ALL, DB + 0.25, za + 2.4, DB + 0.25, za + 3.4)
-    else:
+    elif not LEVELS:
         band("fascia", ALL, DB, zb, DB, za + 1.3)
         band("rail", ALL, DB, za + 1.3, DB, za + 3.6)
     band("tread", ALL, DB, za, DB + 3.0, za)
@@ -1633,7 +1643,13 @@ def suites(sl, ribbon_mat):
     # (BOXES: the second level's slab is the Balcony's front - in green.)
     trim = "green" if BOXES and sl is SL2 else "fascia"
     band(trim, ALL, DB, zc, DB, zc + 0.4)
-    band(trim, ALL, DB, zc + 3.8, DB, zc + 4.2)
+    if LEVELS:
+        # (The parapet's cap, and its back down to the floor behind it.)
+        band(trim, ALL, DB, zc + 3.8, DB, zc + 3.95)
+        band(trim, ALL, DB, zc + 3.95, DB + 0.4, zc + 3.95)
+        band("fascia", ALL, DB + 0.4, zc + 3.95, DB + 0.4, ZU if sl is SL2 else SL2["za"])
+    else:
+        band(trim, ALL, DB, zc + 3.8, DB, zc + 4.2)
     rooms(dg, zb2, zc, sl is SL2, cols=BOXES)
     # Seats for both balcony rows (fans placed with the rest).
     return [(DB + 3.0, za, "balA"), (dg, zb2, "balB")]
@@ -1682,7 +1698,7 @@ def rooms(dg, zb2, zc, upper, depth=SUITE_DEPTH, cols=False, span=None, count=No
         strip("counterTop", back, b0 + 1.0, b1 - 1.0, db, zb2 + 3.2, db - 2.0, zb2 + 3.2)
         # The TV over it.
         bm = (b0 + b1) / 2
-        strip("tv", back, bm - 1.9, bm + 1.9, db - 0.06, zb2 + 7.0, db - 0.06, zb2 + 4.9)
+        strip("tv", back, bm - 1.9, bm + 1.9, db - 0.06, min(zb2 + 7.0, zc - 0.4), db - 0.06, min(zb2 + 4.9, zc - 2.5))
         # Its lights: two rows of downlights.
         half = SRNG.random() < 0.12
         lit = 0
@@ -2080,7 +2096,10 @@ for run in UPPER:
         band("wood", run, DBU + 0.9, ztop, DBU + 0.9, ZU)
         band("tread", run, DBU + 0.9, ZU, UD[0], ZU)
         continue
-    if not UF:
+    if LEVELS:
+        # (The ribbon board its parapet; a rail on that.)
+        band("rail", run, DBU + 0.2, SLS[-1]["zc"] + 3.95, DBU + 0.2, ZU + 4.2)
+    elif not UF:
         band("green" if BOXES else SPEC.get("FRONT_MAT", "fascia"), run, DBU, ZU, DBU, ZU + 1.6)
         band("rail", run, DBU, ZU + 1.6, DBU, ZU + 4.2)
     band("tread", run, DBU, ZU, UD[0], ZU)
@@ -4393,7 +4412,9 @@ ATW = CELL["CW"] * CELL["COLS"]
 ATH = CELL["CH"] * math.ceil(CELL["n"] / CELL["COLS"])
 CELL_W = CELL["CW"] / CELL["P"]
 CELL_H = CELL["CH"] / CELL["P"]
-SEAT_W = 1.75
+# (SEAT_W: how wide a building's own are, armrests and wheelchair places counted
+# in, so that as many fit as it holds.)
+SEAT_W = SPEC.get("SEAT_W", 1.75)
 SEATS = []  # (x, y, z of the seat pan, facing (nx, ny))
 
 

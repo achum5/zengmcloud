@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2154,
+		date: "2026-12-24",
+		text: "Kansas plays its 3D home games in Allen Fieldhouse, built from photos of the real one: the steep bench stands on all four sides, the blue steel under the pitched roof, the scoreboard over the court, and BEWARE OF THE PHOG and PAY HEED on the walls. A plain version is home to other schools its size, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2153,
+		date: "2026-12-24",
+		text: "3D arenas are true to size. The big boards over the court in Boston, Detroit and Washington, in arenas without a board of their own, and in college hang at the height and size of the real ones, Boston's decks and suites came down to where they really are, and Charlotte's stands are no longer a quarter too big.",
+	},
+	{
+		n: 2152,
+		date: "2026-12-24",
+		text: "Draft night in online leagues with their own server. The lottery and the draft start at a set time (8 PM unless a commissioner or mod changes it), everybody watches the lottery drawn together, and each pick has a clock. Rank prospects on your own draft board and it picks for you if you can't be there. Commissioners and mods set it all in League Settings, Draft, and can pause, give more time, pick for a team or take back the last pick on the Draft page.",
+	},
+	{
 		n: 2151,
 		date: "2026-12-24",
 		text: "Watching a 3D game from a seat: 16 college arenas now have their real sections where they are in life (Kentucky, Wisconsin, Purdue, LSU, Saint Louis, Duke, Baylor, New Mexico State, Illinois State, Richmond, Pacific, Eastern Washington, St. Bonaventure, George Washington, Loyola Marymount and Columbia), and Kentucky, Wisconsin, Purdue, LSU, Saint Louis, Duke, Baylor and George Washington their real rows too.",

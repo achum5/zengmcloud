@@ -16,6 +16,7 @@ const PROGRAMS = [
 	"robots",
 	"commissioner",
 	"offseason",
+	"draft",
 	"check",
 	"attack",
 ];

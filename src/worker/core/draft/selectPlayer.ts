@@ -3,6 +3,7 @@ import { player, league, team } from "../index.ts";
 import getRookieSalaries from "./getRookieSalaries.ts";
 import { getRookieSalary } from "./getRookieSalary.ts";
 import { idb } from "../../db/index.ts";
+import { env } from "../../util/env.ts";
 import { g, helpers, local, logEvent } from "../../util/index.ts";
 import type {
 	DraftPick,
@@ -53,9 +54,14 @@ export const selectPlayer = async (dp: DraftPick, pid: number) => {
 
 	// Everything a pick in the real draft changes, so God Mode can take it back.
 	// (Fantasy and expansion drafts rebuild the whole league around themselves,
-	// so a single pick from one can't be undone on its own.)
+	// so a single pick from one can't be undone on its own - but for a fantasy
+	// draft's last, on a league's own server: revertLastPick.)
 	let revert: TransactionRevert | undefined;
-	if (!fantasyOrExpansionDraft && !g.get("college")) {
+	if (
+		(!fantasyOrExpansionDraft ||
+			(env.onServer && g.get("phase") === PHASE.FANTASY_DRAFT)) &&
+		!g.get("college")
+	) {
 		revert = {
 			phase: g.get("phase"),
 			before: {
@@ -122,6 +128,9 @@ export const selectPlayer = async (dp: DraftPick, pid: number) => {
 					type: "unknown",
 				}),
 			);
+			if (revert) {
+				revert.contract = getContractSummary(p);
+			}
 		}
 	} else {
 		if (!g.get("draftPickAutoContract")) {

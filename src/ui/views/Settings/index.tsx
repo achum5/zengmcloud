@@ -17,6 +17,8 @@ const Settings = ({ initialSettings }: View<"settings">) => {
 	const runsLeague = useRunsLeague();
 	const isMod = useKeepsLeagueMoving() && !runsLeague;
 
+	const mayChange = runsLeague ? undefined : isMod ? isModSetting : () => false;
+
 	// What the form opened with, the baseline a save is measured against.
 	const [opened, setOpened] = useState(initialSettings);
 
@@ -25,7 +27,7 @@ const Settings = ({ initialSettings }: View<"settings">) => {
 			initialSettings={initialSettings}
 			realTeamInfoApply={runsLeague}
 			saveDisabled={!runsLeague && !isMod}
-			mayChange={runsLeague ? undefined : isMod ? isModSetting : () => false}
+			mayChange={mayChange}
 			hideGodModeToggle={!runsLeague}
 			onUpdateExtra={() => {
 				setDirty(true);
@@ -34,7 +36,7 @@ const Settings = ({ initialSettings }: View<"settings">) => {
 				const saved = await toWorker(
 					"main",
 					"updateGameAttributesGodMode",
-					changedSettings(opened, settings) as SettingsValues,
+					changedSettings(opened, settings, mayChange) as SettingsValues,
 				);
 
 				// In a shared league the multiplayer guard can refuse this before it

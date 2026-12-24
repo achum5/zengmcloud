@@ -11,6 +11,7 @@
 import { isGm } from "../src/common/leaguePeople.ts";
 import type { PhonePush } from "../src/common/leagueServer.ts";
 import { PHASE } from "../src/common/constants.ts";
+import { parseDraftTime } from "../src/common/draftTimes.ts";
 import { isSchoolTid } from "../src/common/college.ts";
 import { waitedForTids } from "../src/worker/core/sync/absentGms.ts";
 import {
@@ -27,6 +28,7 @@ import {
 	readyTeamTids,
 	stepInFront,
 } from "../src/worker/core/sync/draftReady.ts";
+import { draftStartsBy } from "../src/worker/core/sync/draftNight.ts";
 import { leagueBoards } from "../src/worker/core/sync/leaguePosts.ts";
 import type { SyncNotification } from "../src/worker/core/sync/notifications.ts";
 import type { DraftReadyEntry } from "../src/worker/core/sync/types.ts";
@@ -380,7 +382,6 @@ const PAGES: Record<number, string> = {
 };
 const BEGUN: Record<number, string> = {
 	[PHASE.PRESEASON]: "The preseason has begun",
-	[PHASE.DRAFT_LOTTERY]: "The draft lottery is next",
 	[PHASE.DRAFT]: "The draft has begun",
 	[PHASE.FANTASY_DRAFT]: "The fantasy draft has begun",
 	[PHASE.RESIGN_PLAYERS]: "Time to re-sign your players",
@@ -401,6 +402,31 @@ const namesOf = (tids: readonly number[]) => {
 };
 
 type Text = { title: string; body: string };
+
+// The lottery or the draft, for when it starts by itself: by its own clock on
+// a phone, and by each reader's in Discord.
+const startOf = (starts: "lottery" | "draft") =>
+	starts === "lottery"
+		? { what: "The draft lottery", ends: "" }
+		: {
+				what:
+					g.get("phase") === PHASE.FANTASY_DRAFT
+						? "The fantasy draft"
+						: "The draft",
+				ends: " Your draft board picks for you if you can't make it.",
+			};
+const momentText = (at: number, timeZone: string) =>
+	new Intl.DateTimeFormat("en-US", {
+		timeZone,
+		weekday: "long",
+		month: "long",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+		timeZoneName: "short",
+	}).format(at);
+const START_LEAD_MS = HOUR_MS;
+
 type Waits = {
 	key: string;
 	// (A stage of many steps begins once.)
@@ -422,18 +448,25 @@ type Waits = {
 
 const whatWaits = async (
 	readyUps: () => Promise<Record<string, DraftReadyEntry | null>>,
-	pickLimit: number | undefined,
+	timed: boolean,
 ): Promise<Waits | undefined> => {
 	const phase = g.get("phase");
 	const step = await stepInFront();
 	if (step) {
-		const { key, stageKey: stage, onClockTid, waitingTo } = step;
-		if (phase === PHASE.AFTER_DRAFT) {
+		const { key, stageKey: stage, onClockTid, waitingTo, starts } = step;
+		if (phase === PHASE.AFTER_DRAFT || step.held) {
 			return;
 		}
 		const path = PAGES[phase] ?? "trade";
 		if (onClockTid !== undefined) {
 			const todo = "make your pick";
+			const times = timed ? g.get("draftPickTime") : [];
+			const time = times.every((time) => time === times[0]) ? times[0] : null;
+			const inTheEnd = {
+				board: "Your draft board picks for you after that.",
+				cpu: "The game picks for you after that.",
+				skip: "Your pick is skipped after that, and you can make it later.",
+			}[g.get("draftTimeOut")];
 			return {
 				key,
 				stage,
@@ -442,10 +475,10 @@ const whatWaits = async (
 					title: BEGUN[phase]!,
 					body: "You'll be told when you're on the clock.",
 				},
-				whole: pickLimit ? ` Each pick has ${longText(pickLimit)}.` : "",
+				whole: time ? ` Each pick has ${longText(time * MINUTE_MS)}.` : "",
 				reminds: (left) => ({
 					title: `${left} left to ${todo}`,
-					body: "The game picks for you after that.",
+					body: inTheEnd,
 					post: `${left} left to make the pick`,
 				}),
 				todo,
@@ -457,13 +490,15 @@ const whatWaits = async (
 			phase === PHASE.FREE_AGENCY && g.get("daysLeft") < FREE_AGENCY_DAYS;
 		return {
 			key,
-			stage,
+			stage: starts ? `${stage}:${starts}` : stage,
 			tids: waitedForTids(),
 			...(isOneOfMany
 				? {}
 				: {
 						begins: {
-							title: BEGUN[phase] ?? "The league is waiting",
+							title: starts
+								? `${startOf(starts).what} is next`
+								: (BEGUN[phase] ?? "The league is waiting"),
 							body: `Ready up to ${waitingTo}.`,
 						},
 						reminds: (left) => ({
@@ -521,6 +556,81 @@ const newsOfGames = async (tids: readonly number[], whole: string) => {
 	});
 };
 
+// The lottery or the draft that nobody readies up for: when it is, and again
+// shortly before.
+const newsOfStart = async (
+	told: StepTold,
+	{ autoPlay, shown }: Partial<Pick<Look, "autoPlay" | "shown">>,
+): Promise<{ told: StepTold; news: Notice[]; next?: number } | undefined> => {
+	const step = await stepInFront();
+	const by = draftStartsBy();
+	if (!step?.starts || by === "ready") {
+		return;
+	}
+	const at = shown?.step?.key === step.key ? shown.step.till : undefined;
+	if (by === "time" && at === undefined) {
+		return { told, news: [] };
+	}
+	const now = Date.now();
+	const { what, ends } = startOf(step.starts);
+	// (Told again when it's moved.)
+	const key = `${step.key}:${at ?? by}`;
+	const say = (title: string, body: string, post: string): Notice => ({
+		title,
+		body,
+		targetTids: waitedForTids(),
+		path: PAGES[g.get("phase")]!,
+		tag: `step:${step.key}`,
+		till: at ?? null,
+		post: { title, body: post },
+	});
+	if (told.began !== key) {
+		const zone = parseDraftTime(
+			g.get("draftStartTime"),
+			autoPlay?.timeZone ?? "UTC",
+		)?.timeZone;
+		return {
+			told: { ...told, began: key },
+			news: [
+				at === undefined
+					? say(
+							`${what} is next`,
+							"It starts when a commissioner or mod starts it.",
+							"It starts when a commissioner or mod starts it.",
+						)
+					: say(
+							`${what} is next`,
+							`It starts ${momentText(at, zone ?? "UTC")}.${ends}`,
+							`It starts <t:${Math.round(at / 1000)}:F>.`,
+						),
+			],
+		};
+	}
+	// (Not when that was told only just before.)
+	const since = autoPlay?.step?.since ?? now;
+	if (
+		at === undefined ||
+		told.late === key ||
+		at - since < 2 * START_LEAD_MS ||
+		at <= now
+	) {
+		return { told, news: [] };
+	}
+	const next = at - START_LEAD_MS;
+	return now < next
+		? { told, news: [], next }
+		: {
+				told: { ...told, late: key },
+				news: [
+					say(
+						`${what} starts in ${longText(at - now)}`,
+						ends.trim(),
+						`It starts <t:${Math.round(at / 1000)}:R>.`,
+					),
+				],
+			};
+};
+
 // Whether there's news in what the league waits for just now, and when there
 // may be next.
 export const newsOfStep = async (
@@ -528,8 +638,11 @@ export const newsOfStep = async (
 	{ autoPlay, shown }: Partial<Pick<Look, "autoPlay" | "shown">>,
 	readyUps: () => Promise<Record<string, DraftReadyEntry | null>>,
 ): Promise<{ told: StepTold; news: Notice[]; next?: number }> => {
-	const pick = shown?.enabled ? shown.limits?.pick : undefined;
-	const waits = await whatWaits(readyUps, (pick ?? 0) * MINUTE_MS);
+	const starting = await newsOfStart(told, { autoPlay, shown });
+	if (starting) {
+		return starting;
+	}
+	const waits = await whatWaits(readyUps, shown?.enabled === true);
 	if (!waits) {
 		return { told, news: [] };
 	}
@@ -563,12 +676,13 @@ export const newsOfStep = async (
 			body: `${begins.body}${whole}`,
 			targetTids: waitedForTids(),
 			// (Its own news says so there: "Advanced to ...")
-			post: BEGUN[g.get("phase")]
-				? false
-				: {
-						title: begins.title,
-						body: `Everybody has to ready up to ${todo}.`,
-					},
+			post:
+				BEGUN[g.get("phase")] && g.get("phase") !== PHASE.FANTASY_DRAFT
+					? false
+					: {
+							title: begins.title,
+							body: `Everybody has to ready up to ${todo}.`,
+						},
 		});
 	}
 

@@ -206,6 +206,9 @@ export type LotteryRevealMeta = {
 	// Distinguishes one reveal from the next (the broadcaster's clock, ms).
 	startedAt: number;
 	expiresAt: number;
+	// Held by the league's own server, which shows a pick this often (ms) from
+	// startedAt on, by the room's clock, and says nothing more of it.
+	every?: number;
 };
 
 // The subset of LotteryRevealMeta a single write sets (merged onto the doc;
@@ -305,6 +308,9 @@ export type FaBoardEntry = {
 	at: number; // client clock, newest-entry-per-team tiebreak
 	name?: string;
 };
+
+// A team's draft board (see draftBoard.ts).
+export type DraftBoardEntry = Omit<FaBoardEntry, "season">;
 
 export interface SyncSubscriber {
 	// Handle one entry from the shared log. Returns whether it was applied.
@@ -715,6 +721,14 @@ export interface SyncTransport {
 	publishFaBoard?(entry: FaBoardEntry | null): Promise<void>;
 	subscribeFaBoard?(
 		onChange: (boards: Record<string, FaBoardEntry | null> | undefined) => void,
+	): () => void;
+
+	// Every GM's draft board, in a league with a server of its own, which writes
+	// them down (see draftBoard.ts).
+	subscribeDraftBoard?(
+		onChange: (
+			boards: Record<string, DraftBoardEntry | null> | undefined,
+		) => void,
 	): () => void;
 
 	// Shared trivia scoreboard (see triviaScores.ts). Same per-client merge

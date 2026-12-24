@@ -7,6 +7,7 @@ import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { last } from "../../common/utils.ts";
 import { defineView } from "../util/defineView.ts";
 import { player } from "../core/index.ts";
+import { draftBoardView } from "../core/sync/draftBoard.ts";
 import {
 	lastPickNow,
 	listedCollegeProspects,
@@ -332,6 +333,7 @@ export default defineView({
 
 			return {
 				collegeLevel,
+				draftBoard: fantasyDraft ? undefined : await draftBoardView(),
 				draftYears,
 				fantasyDraft,
 				players: classPlayers,

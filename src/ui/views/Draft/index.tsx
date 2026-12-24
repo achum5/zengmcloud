@@ -19,7 +19,14 @@ import type { DataTableRow } from "../../components/DataTable/index.tsx";
 import { arrayMove } from "@dnd-kit/sortable";
 import { groupByUnique } from "../../../common/utils.ts";
 import { StickyDraftInfo } from "./StickyDraftInfo.tsx";
+import {
+	DraftBoard,
+	DraftBoardButton,
+	useDraftBoard,
+} from "../../components/DraftBoard.tsx";
+import { useKeepsLeagueMoving } from "../../util/whoMay.ts";
 import { DraftWalkButton } from "../../components/DraftWalkButton.tsx";
+import { DraftNight } from "./DraftNight.tsx";
 import { DraftRoom } from "./DraftRoom.tsx";
 import { wrappedDraftAbbrev } from "../../components/DraftAbbrev.tsx";
 import { confirm } from "../../util/confirm.tsx";
@@ -40,9 +47,11 @@ const isRemainingPick = (p: DraftedRow): p is RemainingPick => p.pid < 0;
 
 const Draft = ({
 	challengeNoDraftPicks,
+	draftBoard,
 	drafted,
 	expansionDraftFilteredTeamsMessage,
 	fantasyDraft,
+	night,
 	stats,
 	teamsByTid,
 	undrafted,
@@ -60,6 +69,7 @@ const Draft = ({
 		userTid,
 		userTids,
 		mpSyncActive,
+		draftTrades,
 	} = useLocal([
 		"challengeNoRatings",
 		"draftType",
@@ -72,10 +82,15 @@ const Draft = ({
 		"userTid",
 		"userTids",
 		"mpSyncActive",
+		"draftTrades",
 	]);
+	const runsDraft = useKeepsLeagueMoving();
+	const shownBoard = useDraftBoard(draftBoard);
 	const expansionDraft = phase === PHASE.EXPANSION_DRAFT;
 
 	const [drafting, setDrafting] = useState(false);
+	// The pick being made for a team by whoever runs the draft.
+	const [pickFor, setPickFor] = useState<number>();
 
 	const [editDraftOrder, setEditDraftOrder] = useState(false);
 	const [sortedDpids, setSortedDpids] = useState<number[] | undefined>(
@@ -118,6 +133,7 @@ const Draft = ({
 							// Need to manually update round/pick for instant feedback rather than waiting for the server to update, because otherwise all this sortedDpids stuff is useless because the sort of the DataTable overrides it
 							round: dpToTakeOrderFrom.round,
 							pick: dpToTakeOrderFrom.pick,
+							skipped: dpToTakeOrderFrom.skipped,
 						},
 					},
 				];
@@ -126,6 +142,17 @@ const Draft = ({
 	} else {
 		draftedSorted = drafted;
 	}
+
+	const remainingPicks = draftedSorted.filter(isRemainingPick);
+	const nextPick = remainingPicks[0];
+	const pickingFor =
+		pickFor === undefined
+			? undefined
+			: remainingPicks.find(
+					({ draft }) =>
+						draft.dpid === pickFor &&
+						(draft.skipped || draft === nextPick!.draft),
+				);
 
 	// A draft pick cannot be taken back, and these buttons sit two per row in a
 	// long list of them - on a phone the wrong one is a thumb's width away. So
@@ -136,8 +163,11 @@ const Draft = ({
 			const ratings = challengeNoRatings
 				? ""
 				: `, ${p.ratings.ovr} ovr / ${p.ratings.pot} pot`;
+			const forTeam = pickingFor
+				? ` for the ${teamInfoCache[pickingFor.draft.tid]?.region} ${teamInfoCache[pickingFor.draft.tid]?.name}`
+				: "";
 			const proceed = await confirm(
-				`Draft ${p.firstName} ${p.lastName} (${p.ratings.pos}, ${p.age}${ratings})?`,
+				`Draft ${p.firstName} ${p.lastName} (${p.ratings.pos}, ${p.age}${ratings})${forTeam}?`,
 				{
 					okText: simToNextUserPick ? "Draft and sim" : "Draft",
 				},
@@ -148,7 +178,15 @@ const Draft = ({
 		}
 
 		setDrafting(true);
-		await toWorker("main", "draftUser", pid);
+		if (pickingFor) {
+			setPickFor(undefined);
+			await toWorker("main", "draftPickFor", {
+				dpid: pickingFor.draft.dpid,
+				pid,
+			});
+		} else {
+			await toWorker("main", "draftUser", pid);
+		}
 		setDrafting(false);
 
 		if (simToNextUserPick) {
@@ -163,15 +201,20 @@ const Draft = ({
 				? "Expansion Draft"
 				: "Draft",
 	});
-	const remainingPicks = draftedSorted.filter(isRemainingPick);
-	const nextPick = remainingPicks[0];
 	// In a synced league each person drafts only for the team THEIR device
 	// manages, not any user team (multi-team mode's default). The worker enforces
 	// this too; here it drives the Draft buttons and pick highlighting.
 	const myTids = mpSyncActive ? [userTid] : userTids;
-	const myTurn = !!(nextPick && myTids.includes(nextPick.draft.tid));
+	const myTurn =
+		pickingFor !== undefined ||
+		(night?.held === undefined &&
+			remainingPicks.some(
+				(p) =>
+					(p === nextPick || p.draft.skipped) && myTids.includes(p.draft.tid),
+			));
 
-	const canEditDraftOrder = godMode && remainingPicks.length > 0;
+	const mayEditDraftOrder = godMode || (night !== undefined && runsDraft);
+	const canEditDraftOrder = mayEditDraftOrder && remainingPicks.length > 0;
 
 	const sortableRows = editDraftOrder && canEditDraftOrder;
 
@@ -212,7 +255,7 @@ const Draft = ({
 			p.age,
 			!challengeNoRatings ? p.ratings.ovr : null,
 			!challengeNoRatings ? p.ratings.pot : null,
-			spectator
+			spectator && !pickingFor
 				? null
 				: {
 						value: (
@@ -232,6 +275,9 @@ const Draft = ({
 									Draft
 								</button>
 								{/* Synced: the room's ready-up moves the draft on, not this page. */}
+								{draftBoard ? (
+									<DraftBoardButton pid={p.pid} {...shownBoard} />
+								) : null}
 								{mpSyncActive ? null : (
 									<button
 										className="btn btn-xs btn-light-bordered"
@@ -393,7 +439,28 @@ const Draft = ({
 										Sim to pick
 									</button>
 								)}
-								{!fantasyDraft && !expansionDraft && !spectator ? (
+								{p.draft.skipped ? (
+									<span className="text-warning me-2">Skipped</span>
+								) : null}
+								{p.draft.skipped && night && runsDraft ? (
+									<button
+										className="btn btn-xs btn-light-bordered me-2"
+										disabled={drafting}
+										onClick={() =>
+											setPickFor(
+												pickFor === p.draft.dpid ? undefined : p.draft.dpid,
+											)
+										}
+									>
+										{pickFor === p.draft.dpid
+											? "Cancel"
+											: `Pick for ${teamInfoCache[p.draft.tid]?.abbrev}`}
+									</button>
+								) : null}
+								{!fantasyDraft &&
+								!expansionDraft &&
+								!spectator &&
+								(!night || draftTrades) ? (
 									userTid === p.draft.tid ? (
 										<button
 											className={clsx(
@@ -523,11 +590,14 @@ const Draft = ({
 				</div>,
 			);
 		}
-		if (godMode) {
+		if (mayEditDraftOrder) {
 			messages.push(
 				<div className="mb-3">
 					<button
-						className="btn btn-god-mode"
+						className={clsx(
+							"btn",
+							night ? "btn-light-bordered btn-sm" : "btn-god-mode",
+						)}
 						onClick={() => {
 							setEditDraftOrder((value) => !value);
 						}}
@@ -565,6 +635,19 @@ const Draft = ({
 			<StickyDraftInfo
 				challengeNoRatings={challengeNoRatings}
 				drafted={draftedSorted}
+				night={
+					night && nextPick ? (
+						<DraftNight
+							night={night}
+							anyMade={draftedSorted.some(isDraftedPlayer)}
+							onClockAbbrev={teamInfoCache[nextPick.draft.tid]?.abbrev}
+							picking={pickingFor !== undefined}
+							setPicking={(picking) => {
+								setPickFor(picking ? nextPick.draft.dpid : undefined);
+							}}
+						/>
+					) : undefined
+				}
 				season={season}
 				spectator={spectator}
 				userNextPickYear={userNextPickYear}
@@ -601,6 +684,13 @@ const Draft = ({
 					</a>
 				</div>
 			) : null}
+
+			<DraftBoard
+				{...shownBoard}
+				challengeNoRatings={challengeNoRatings}
+				season={season}
+				rankable={undrafted.map((p) => ({ ...p, draftYear: p.draft.year }))}
+			/>
 
 			<div className={wrapperClasses}>
 				<div

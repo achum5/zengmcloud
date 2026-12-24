@@ -23,7 +23,8 @@ const getOrder = async () => {
 		"draftPicksBySeason",
 		season,
 	);
-	return orderBy(draftPicks, ["round", "pick"]);
+	// (Those that were skipped are up again once the rest are made.)
+	return orderBy(draftPicks, [(dp) => (dp.skipped ? 1 : 0), "round", "pick"]);
 };
 
 export default getOrder;

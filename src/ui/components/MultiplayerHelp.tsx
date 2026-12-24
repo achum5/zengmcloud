@@ -426,16 +426,6 @@ export const FreeAgencyDayHelp = () => (
 	</HelpPopover>
 );
 
-export const PickLimitHelp = () => (
-	<HelpPopover className="ms-1" title="Time per draft pick">
-		<p>
-			When a GM's time is up, the game picks from their draft board, and without
-			one like it does for teams without a GM.
-		</p>
-		<p>Leave it empty to always wait for their pick.</p>
-	</HelpPopover>
-);
-
 export const AwayHelp = () => (
 	<HelpPopover className="ms-1" title="Away">
 		<p>
