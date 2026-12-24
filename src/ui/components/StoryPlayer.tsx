@@ -1,6 +1,9 @@
 import {
+	createContext,
 	useCallback,
+	useContext,
 	useEffect,
+	useRef,
 	useState,
 	type CSSProperties,
 	type ReactNode,
@@ -12,8 +15,9 @@ import { PicLogo, Picture, teamVars } from "./LeagueHub/FrontPage.tsx";
 
 // A STORY: slides tapped through one at a time over the page, like a phone's
 // stories - the bars across the top, a tap on the left third back, anywhere
-// else on (a 3D play's picture too, but not its controls: `sr-own`), the
-// arrow keys and space too, Esc or the cross to close. Full screen on a
+// else on (a 3D play's picture too, but not its controls: `sr-own`), a swipe
+// either way, the arrow keys and space, the arrows beside it on a computer,
+// Esc or the cross to close. Full screen on a
 // phone, a tall card on a desktop (public/css/season-review.scss). Each slide
 // is laid out like one of the game's own pages - a heading, the theme's
 // colors, plain tables - with team colors where a man's face or a team's logo
@@ -23,9 +27,55 @@ import { PicLogo, Picture, teamVars } from "./LeagueHub/FrontPage.tsx";
 export type StorySlide = {
 	key: string;
 	body: ReactNode;
+	// Its own name over it, not the story's.
+	title?: ReactNode;
 	// Its own buttons, by the cross.
 	actions?: ReactNode;
 };
+
+// To a slide by its key, from inside another.
+const StoryTurn = createContext<(key: string) => void>(() => {});
+export const useStoryTurn = () => useContext(StoryTurn);
+
+// How far across a finger goes, at least, for a swipe - and how much of it
+// across, not up or down - and how near the edge of the screen it is the
+// phone's own (Safari's back).
+const SWIPE_PX = 45;
+const SWIPE_ACROSS = 1.6;
+const SCREEN_EDGE_PX = 22;
+
+// A part of a slide with controls of its own - a 3D play, `sr-own` - its
+// controls' box, their menus, or the play gone full size. (The picture itself
+// is the slide's like the rest of it: a 3D play fills most of a phone's
+// slide, and the story would be stuck on it.)
+const hasOwnTouch = (target: HTMLElement) =>
+	target.closest(".sr-own") !== null &&
+	target.closest(".gamecast-controls, .gamecast-court-big, .dropdown-menu") !==
+		null;
+
+const Arrow = ({ back, onClick }: { back?: boolean; onClick: () => void }) => (
+	<button
+		type="button"
+		className={back ? "sr-arrow sr-arrow-back" : "sr-arrow sr-arrow-next"}
+		title={back ? "Previous" : "Next"}
+		aria-label={back ? "Previous" : "Next"}
+		onClick={(event) => {
+			event.stopPropagation();
+			onClick();
+		}}
+	>
+		<svg viewBox="0 0 16 16" aria-hidden>
+			<path
+				d={back ? "M10.5 2.5 5 8l5.5 5.5" : "M5.5 2.5 11 8l-5.5 5.5"}
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="2"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			/>
+		</svg>
+	</button>
+);
 
 // His whole face (never cut) on his team's color, its logo faint behind, as
 // the league hub has them: big on a slide of his own, small in a table's row.
@@ -123,6 +173,18 @@ export const StoryPlayer = ({
 		[count, index, onClose],
 	);
 
+	const turnTo = useCallback(
+		(key: string) => {
+			const to = slides.findIndex((s) => s.key === key);
+			if (to >= 0) {
+				setIndex(to);
+			}
+		},
+		[slides],
+	);
+
+	const touch = useRef<{ x: number; y: number } | undefined>(undefined);
+
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
@@ -161,24 +223,43 @@ export const StoryPlayer = ({
 				data-bs-theme={dark ? "dark" : undefined}
 				onClick={(event) => {
 					event.stopPropagation();
-					// (A link or a button is not a turn of the page, nor in a part
-					// of the slide with controls of its own - a 3D play, `sr-own` -
-					// its controls' box, their menus, or the play gone full size.
-					// The picture itself is the slide's like the rest of it: a 3D
-					// play fills most of a phone's slide, and the story would be
-					// stuck on it.)
+					// (A link or a button is not a turn of the page.)
 					const target = event.target as HTMLElement;
-					if (
-						target.closest("a, button") ||
-						(target.closest(".sr-own") &&
-							target.closest(
-								".gamecast-controls, .gamecast-court-big, .dropdown-menu",
-							))
-					) {
+					if (target.closest("a, button") || hasOwnTouch(target)) {
 						return;
 					}
 					const box = event.currentTarget.getBoundingClientRect();
 					go(event.clientX - box.left < box.width * 0.3 ? -1 : 1);
+				}}
+				onTouchStart={(event) => {
+					const finger = event.touches[0];
+					touch.current =
+						finger &&
+						event.touches.length === 1 &&
+						finger.clientX > SCREEN_EDGE_PX &&
+						finger.clientX < window.innerWidth - SCREEN_EDGE_PX &&
+						!hasOwnTouch(event.target as HTMLElement)
+							? { x: finger.clientX, y: finger.clientY }
+							: undefined;
+				}}
+				onTouchEnd={(event) => {
+					const from = touch.current;
+					touch.current = undefined;
+					const finger = event.changedTouches[0];
+					if (!from || !finger) {
+						return;
+					}
+					const dx = finger.clientX - from.x;
+					const dy = finger.clientY - from.y;
+					if (
+						Math.abs(dx) >= SWIPE_PX &&
+						Math.abs(dx) >= SWIPE_ACROSS * Math.abs(dy)
+					) {
+						go(dx < 0 ? 1 : -1);
+					}
+				}}
+				onTouchCancel={() => {
+					touch.current = undefined;
 				}}
 			>
 				<div className="sr-bars">
@@ -190,7 +271,7 @@ export const StoryPlayer = ({
 					))}
 				</div>
 				<div className="sr-head">
-					<div className="sr-head-title">{title}</div>
+					<div className="sr-head-title">{slide?.title ?? title}</div>
 					{slide?.actions}
 					<button
 						type="button"
@@ -205,10 +286,16 @@ export const StoryPlayer = ({
 					) : count === 0 ? (
 						<div className="sr-center text-body-secondary">{empty}</div>
 					) : (
-						slide?.body
+						<StoryTurn value={turnTo}>{slide?.body}</StoryTurn>
 					)}
 				</div>
 			</div>
+			{count > 0 ? (
+				<>
+					{index > 0 ? <Arrow back onClick={() => go(-1)} /> : null}
+					{index < count - 1 ? <Arrow onClick={() => go(1)} /> : null}
+				</>
+			) : null}
 		</div>,
 		document.body,
 	);

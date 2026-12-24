@@ -1,14 +1,7 @@
 import clsx from "clsx";
-import {
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-	type CSSProperties,
-	type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { roundHalf } from "../../../common/getGameSpread.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 import { getPeriodName } from "../../../common/getPeriodName.ts";
 import { playsIn } from "../../../common/recapLength.ts";
 import { helpers } from "../../util/helpers.ts";
@@ -21,14 +14,19 @@ import {
 } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
 import { PictureSpace } from "../pictureControls.tsx";
 import { bannerColors } from "../TeamBanner.tsx";
-import { colorwayVars, RankTag, Side } from "../LeagueHub/GameCard.tsx";
+import { RankTag } from "../LeagueHub/GameCard.tsx";
 import { spreadLine } from "../LeagueHub/spreadLine.ts";
 import { recordOf, type UpcomingCardGame } from "../LeagueHub/UpcomingCard.tsx";
 import { useHubTeam } from "../LeagueHub/hubTeams.ts";
-import { boxUrl, useColorsOf } from "../LeagueHub/FrontPage.tsx";
+import { boxUrl, PicLogo, Picture, teamVars } from "../LeagueHub/FrontPage.tsx";
 import { formatTip } from "../../../common/tipTimes.ts";
 import { NationalTag } from "../NationalTag.tsx";
-import { StoryFace, StoryPlayer, type StorySlide } from "../StoryPlayer.tsx";
+import {
+	StoryFace,
+	StoryPlayer,
+	useStoryTurn,
+	type StorySlide,
+} from "../StoryPlayer.tsx";
 import type {
 	RecapCardTeam,
 	RecapLeader,
@@ -45,10 +43,9 @@ import {
 } from "./feeds.ts";
 
 // THE NIGHTLY RECAP AS A STORY (StoryPlayer.tsx), tapped through: the night,
-// then each game, the biggest first - its final, its headline in the night's
-// written recap, about half a minute of its highlights on the 3D court, each
-// side's best line
-// - then the night's top performers.
+// then each game, the biggest first - about half a minute of its highlights
+// on the 3D court, its headline in the night's written recap, its score by
+// period, each side's best men - then the night's top performers.
 
 // The 3D court set up only once its slide has been up this long: not for
 // each slide tapped straight past.
@@ -56,8 +53,8 @@ const SETTLE_MS = 450;
 // A game's highlights on its slide: about half a minute of its best plays
 // (Alex 12-21), cut from its reel as the recap cuts them.
 const STORY_PLAYS = playsIn(30);
-// How many of the night's best lines its last slide shows.
-const TOP_SHOWN = 5;
+// How many of the night's best lines it ends on.
+const TOP_SHOWN = 9;
 
 const winnerOf = (game: RecapNightGame) => {
 	const [home, away] = game.teams;
@@ -146,7 +143,16 @@ const useAhead = (feeds: Feeds, next: RecapNightGame | undefined) => {
 	}, [feeds, next, gender]);
 };
 
-const Play = ({ feeds, game }: { feeds: Feeds; game: RecapNightGame }) => {
+const Play = ({
+	feeds,
+	game,
+	none,
+}: {
+	feeds: Feeds;
+	game: RecapNightGame;
+	// In its place when there are none.
+	none: ReactNode;
+}) => {
 	const play = usePlay(feeds, game);
 	const [settled, setSettled] = useState(false);
 	useEffect(() => {
@@ -160,7 +166,7 @@ const Play = ({ feeds, game }: { feeds: Feeds; game: RecapNightGame }) => {
 	const [showable, setShowable] = useState(false);
 	const [failed, setFailed] = useState(false);
 	if (play === null || failed) {
-		return null;
+		return none;
 	}
 	// (Its controls its own, as a 3D play on a story slide's are: `sr-own`.)
 	return (
@@ -191,129 +197,108 @@ const finalText = (overtimes: number) =>
 			? "Final/OT"
 			: `Final/${overtimes}OT`;
 
-// A side's words on a final's card: the hub's (its city, its name, its
-// score and record) on the slide of its game, its abbreviation and score on
-// the cover's row.
-const Words = ({
-	t,
-	side,
-	lost,
-	row,
-	playoffs,
+// HOW EVERY SLIDE IS LAID OUT: its picture, then its words - on a phone the
+// picture edge to edge across the top and the words under it, scrolled when
+// there are more of them than fit (the picture stays put); on a computer
+// side by side, `lead` under the picture and the rest beside them. The
+// night, a game, its best men: each the same, so the eye never has to look
+// for its place again.
+const Slide = ({
+	view,
+	lead,
+	children,
+	tall = false,
 }: {
-	t: RecapCardTeam;
-	side: "away" | "home";
-	lost: boolean;
-	row: boolean;
-	playoffs: boolean;
+	view: ReactNode;
+	lead?: ReactNode;
+	children: ReactNode;
+	// A picture that takes its whole side on a computer (a man's), not only
+	// its own height (the court's).
+	tall?: boolean;
 }) => (
-	<div
-		className={clsx(
-			"lh-gc-team",
-			side === "home" ? "lh-gc-team-home" : "lh-gc-team-away",
-			{ lost },
-		)}
-	>
-		{row ? (
-			<div className="lh-gc-scoreline rs-row-line">
-				<div className="rs-row-abbrev">
-					<RankTag rank={t.rank} seed={t.seed} />
-					{t.abbrev}
-				</div>
-				<div className="lh-gc-score">{t.pts}</div>
-			</div>
-		) : (
-			<>
-				<div className="lh-gc-region">
-					<RankTag rank={t.rank} seed={t.seed} />
-					{t.region}
-				</div>
-				<div
-					className={clsx("lh-gc-name", {
-						"lh-gc-name-long": t.name.length >= 8,
-						"lh-gc-name-xlong": t.name.length >= 11,
-					})}
-				>
-					{t.name}
-				</div>
-				<div className="lh-gc-scoreline">
-					<div className="lh-gc-score">{t.pts}</div>
-					{t.after ? (
-						<div className="lh-gc-record">
-							{playoffs ? `Series ${t.after}` : t.after}
-						</div>
-					) : null}
-				</div>
-			</>
-		)}
+	<div className="rs-split">
+		<div className={clsx("rs-view", { "rs-view-tall": tall })}>{view}</div>
+		<div className="rs-scroll">
+			{lead ? <div className="rs-under">{lead}</div> : null}
+			<div className="rs-side">{children}</div>
+		</div>
 	</div>
 );
 
-// A final as the Daily Schedule's game cards have it (GameCard.tsx): each
-// half in its team's colors, meeting on a slant, how it ended on a dark tab
-// over the seam - a slim row of it on the cover. (Not a link: a tap on it
-// turns the page.)
-const FinalCard = ({
-	game,
-	row = false,
+// A MAN AS A SLIDE'S PICTURE: his whole face standing at the right on his
+// team's color, its logo faint behind, the words beside him.
+const Man = ({
+	p,
+	t,
+	season,
+	children,
 }: {
-	game: RecapNightGame;
-	row?: boolean;
-}) => {
+	p: RecapLeader | undefined;
+	t: RecapCardTeam;
+	season: number;
+	children: ReactNode;
+}) => (
+	<div className="rs-man" style={teamVars(t.colors)}>
+		<PicLogo url={t.imgURL} />
+		{p ? (
+			<div className="rs-man-pic">
+				<Picture pid={p.pid} season={season} tid={t.tid} />
+			</div>
+		) : null}
+		<div className="rs-man-words">{children}</div>
+	</div>
+);
+
+// The man a game is remembered by: the one on the side that won it that its
+// headline names, or that side's best.
+const manOf = (game: RecapNightGame) => {
+	const t = winnerOf(game);
+	const named = t.leaders.find((p) =>
+		game.headline?.includes(p.name.slice(p.name.indexOf(" ") + 1)),
+	);
+	return { t, p: named ?? t.leaders[0] };
+};
+
+// A side's name by itself: a school goes by its own ("Duke"), a pro team by
+// its team's ("Knicks").
+const sideName = (game: RecapNightGame, t: RecapCardTeam) =>
+	isCollegeGid(game.gid) ? t.region : t.name;
+
+const Logo = ({ url }: { url: string | undefined }) => (
+	<span className="rs-logo">{url ? <img src={url} alt="" /> : null}</span>
+);
+
+// A final in a list of them: a side a line, the winner's bright.
+const FinalTile = ({ game }: { game: RecapNightGame }) => {
 	const [home, away] = game.teams;
 	const winner = winnerOf(game);
-	const line =
-		game.spread === undefined
-			? undefined
-			: spreadLine(roundHalf(game.spread), home.abbrev, away.abbrev);
 	return (
-		<div
-			className={clsx("lh-gc-card", row ? "rs-card-row" : "rs-card")}
-			style={colorwayVars(away.colors, home.colors)}
-		>
-			<Side t={away} side="away" colors={away.colors} logo={away.imgURL} />
-			<Words
-				t={away}
-				side="away"
-				lost={winner !== away}
-				row={row}
-				playoffs={game.playoffs}
-			/>
-			<div className="lh-gc-mid">
-				{!row && game.national ? (
-					<div className="lh-gc-net">
-						<NationalTag tag={game.national} />
-					</div>
-				) : null}
-				<div className="lh-gc-final">
-					{row
-						? game.overtimes > 0
-							? finalText(game.overtimes).slice(6)
-							: "F"
-						: finalText(game.overtimes)}
-				</div>
-				{!row && line ? (
-					<div className="lh-gc-line" title="Pregame spread">
-						{line}
-					</div>
-				) : null}
-			</div>
-			<Words
-				t={home}
-				side="home"
-				lost={winner !== home}
-				row={row}
-				playoffs={game.playoffs}
-			/>
-			<Side t={home} side="home" colors={home.colors} logo={home.imgURL} />
-		</div>
+		<span className="rs-tile">
+			{[away, home].map((t) => (
+				<span
+					key={t.tid}
+					className={clsx("rs-tile-side", { "rs-lost": t !== winner })}
+				>
+					<Logo url={t.imgURL} />
+					<span className="rs-tile-name">
+						<RankTag rank={t.rank} seed={t.seed} />
+						{t.abbrev}
+					</span>
+					<span className="rs-tile-pts">{t.pts}</span>
+				</span>
+			))}
+			{game.overtimes > 0 ? (
+				<span className="rs-tile-tag">
+					{finalText(game.overtimes).slice(6)}
+				</span>
+			) : null}
+		</span>
 	);
 };
 
-// THE REST OF THE BOX SCORE'S BANNER, under the game's card: the score by
-// period, how it went against the card's line and the total ("Spread WAS
-// covered", "O/U 224.5 Over"), and who was there.
-const Board = ({ game }: { game: RecapNightGame }) => {
+// THE SCOREBOARD: a side a line - its logo, its name and record, its points
+// a period, its score. (Away over home, as every scoreboard has them.)
+const Scoreboard = ({ game }: { game: RecapNightGame }) => {
 	const [home, away] = game.teams;
 	const regulation = game.numPeriods;
 	const n = Math.max(home.ptsQtrs.length, away.ptsQtrs.length, regulation);
@@ -324,132 +309,88 @@ const Board = ({ game }: { game: RecapNightGame }) => {
 				? "OT"
 				: `${i - regulation + 1}OT`,
 	);
-	const bets: [string, string][] = [];
-	if (game.spread !== undefined) {
-		const spread = roundHalf(game.spread);
-		const diff = home.pts - away.pts - spread;
-		bets.push([
-			"Spread",
-			diff === 0 ? "Push" : `${(diff > 0 ? home : away).abbrev} covered`,
-		]);
-	}
-	if (game.total !== undefined) {
-		const sum = home.pts + away.pts;
-		bets.push([
-			`O/U ${game.total}`,
-			sum === game.total ? "Push" : sum > game.total ? "Over" : "Under",
-		]);
-	}
-	if (game.att !== undefined) {
-		bets.push(["Att.", helpers.numberWithCommas(game.att)]);
-	}
 	const winner = winnerOf(game);
 	return (
-		<div className="rs-board">
-			<table className="rs-line">
-				<thead>
-					<tr>
-						<th />
-						{labels.map((l) => (
-							<th key={l}>{l}</th>
+		<table className={clsx("rs-score", { "rs-score-long": n > 4 })}>
+			<thead>
+				<tr>
+					<th>
+						{finalText(game.overtimes)}
+						{game.national ? <NationalTag tag={game.national} /> : null}
+					</th>
+					{labels.map((l) => (
+						<th key={l}>{l}</th>
+					))}
+					<th />
+				</tr>
+			</thead>
+			<tbody>
+				{[away, home].map((t) => (
+					<tr key={t.tid} className={t === winner ? undefined : "rs-lost"}>
+						<th>
+							<span className="rs-score-team">
+								<Logo url={t.imgURL} />
+								<span className="rs-score-words">
+									<span className="rs-score-name">
+										<RankTag rank={t.rank} seed={t.seed} />
+										{n > 5 ? t.abbrev : sideName(game, t)}
+									</span>
+									{t.after ? (
+										<span className="rs-score-record">
+											{game.playoffs ? `Series ${t.after}` : t.after}
+										</span>
+									) : null}
+								</span>
+							</span>
+						</th>
+						{labels.map((l, i) => (
+							<td key={l}>{t.ptsQtrs[i] ?? "-"}</td>
 						))}
-						<th>T</th>
+						<td className="rs-score-pts">{t.pts}</td>
 					</tr>
-				</thead>
-				<tbody>
-					{[away, home].map((t) => (
-						<tr key={t.tid} className={t === winner ? undefined : "rs-lost"}>
-							<th>{t.abbrev}</th>
-							{labels.map((l, i) => (
-								<td key={l}>{t.ptsQtrs[i] ?? "-"}</td>
-							))}
-							<td className="rs-line-total">{t.pts}</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
-			{bets.length > 0 ? (
-				<div className="rs-bets">
-					{bets.map(([k, v]) => (
-						<div key={k}>
-							<span>{k}</span> <span className="rs-bet-result">{v}</span>
-						</div>
-					))}
-				</div>
-			) : null}
-		</div>
+				))}
+			</tbody>
+		</table>
 	);
 };
 
-// A man's line on his team's colors, as its banner has them: his whole
-// face, his name (the first small over the last), his team, and his
-// points, rebounds and assists - in a list, his place in it first.
-const LeaderBar = ({
-	p,
-	t,
-	season,
-	place,
-}: {
-	p: RecapLeader;
-	t: RecapCardTeam;
-	season: number;
-	place?: number;
-}) => {
-	const { bg, fg, accent } = bannerColors(t.colors);
-	const space = p.name.indexOf(" ");
-	const first = space > 0 ? p.name.slice(0, space) : "";
-	const last = space > 0 ? p.name.slice(space + 1) : p.name;
-	return (
-		<div
-			className="rs-lead"
-			style={
-				{
-					"--rs-bg": bg,
-					"--rs-fg": fg,
-					"--tb-accent": accent,
-				} as CSSProperties
-			}
-		>
-			<div className="tb-stripes rs-lead-stripes" aria-hidden>
-				<span />
-				<span />
-				<span />
-			</div>
-			{place !== undefined ? (
-				<div className="rs-lead-place">{place}</div>
-			) : null}
-			<StoryFace
-				pid={p.pid}
-				season={season}
-				size="md"
-				team={{ imgURL: t.imgURL, colors: t.colors }}
-			/>
-			<div className="rs-lead-who">
-				<a href={helpers.leagueUrl(["player", p.pid])}>
-					{first ? <div className="rs-lead-first">{first}</div> : null}
-					<div className="rs-lead-last">{last}</div>
-				</a>
-				<div className="rs-lead-team">
-					{t.rank !== undefined ? `${t.rank} ` : ""}
-					{t.abbrev}
-				</div>
-			</div>
-			<div className="rs-lead-stats">
-				{(
-					[
-						[p.pts, "PTS"],
-						[p.trb, "REB"],
-						[p.ast, "AST"],
-					] as const
-				).map(([n, label]) => (
-					<div key={label} className="rs-lead-stat">
-						<div className="rs-lead-num">{n}</div>
-						<div className="rs-lead-label">{label}</div>
-					</div>
-				))}
-			</div>
+// How it went against the line and the total, and who was there ("NYK -1.5
+// covered", "Under 219.5").
+const Facts = ({ game }: { game: RecapNightGame }) => {
+	const [home, away] = game.teams;
+	const facts: string[] = [];
+	if (game.occasion) {
+		facts.push(game.occasion);
+	}
+	if (game.spread !== undefined && roundHalf(game.spread) !== 0) {
+		const spread = roundHalf(game.spread);
+		const diff = home.pts - away.pts - spread;
+		const line = spreadLine(spread, home.abbrev, away.abbrev);
+		const homeCovered = diff > 0;
+		facts.push(
+			diff === 0
+				? `${line} push`
+				: `${line} ${homeCovered === spread > 0 ? "covered" : "didn't cover"}`,
+		);
+	}
+	if (game.total !== undefined) {
+		const sum = home.pts + away.pts;
+		facts.push(
+			sum === game.total
+				? `O/U ${game.total} push`
+				: `${sum > game.total ? "Over" : "Under"} ${game.total}`,
+		);
+	}
+	if (game.att !== undefined) {
+		facts.push(`Att. ${helpers.numberWithCommas(game.att)}`);
+	}
+	return facts.length > 0 ? (
+		<div className="rs-facts">
+			{facts.map((fact) => (
+				<span key={fact}>{fact}</span>
+			))}
 		</div>
-	);
+	) : null;
 };
 
 // A man's name in a box score's room: "M. Sanders".
@@ -459,7 +400,8 @@ const shortName = (name: string) => {
 };
 
 // A box's columns, after the man's name.
-const BOX_COLS: [string, (p: RecapLeader) => ReactNode][] = [
+type BoxCol = [string, (p: RecapLeader) => ReactNode];
+const BOX_COLS: BoxCol[] = [
 	["PTS", (p) => p.pts],
 	["REB", (p) => p.trb],
 	["AST", (p) => p.ast],
@@ -469,125 +411,63 @@ const BOX_COLS: [string, (p: RecapLeader) => ReactNode][] = [
 	["3P", (p) => `${p.tp}-${p.tpa}`],
 ];
 
-// HOW MANY OF EACH SIDE'S LINES FIT under the game's highlights: the
-// picture is never cut or shrunk for them (Alex 12-21: its score bug cut
-// off), the boxes take what room is left - whole rows, the best first.
-// Short of two a side under their own heads (a phone's browser, its bars
-// up), the sides share one table, each man by his team's logo.
-const MAX_ROWS = 5;
-const useRowsThatFit = (
-	ref: { current: HTMLDivElement | null },
-	sides: number,
-) => {
-	const [fit, setFit] = useState({ rows: MAX_ROWS, shared: false });
-	useLayoutEffect(() => {
-		const box = ref.current;
-		if (!box || sides === 0) {
-			return;
-		}
-		const measure = () => {
-			const table = box.querySelector("table");
-			const head = table?.querySelector("thead");
-			const row = table?.querySelector("tbody tr");
-			if (!head || !row) {
-				return;
-			}
-			const headH = head.getBoundingClientRect().height;
-			const rowH = row.getBoundingClientRect().height;
-			const gap = Number.parseFloat(getComputedStyle(box).rowGap) || 0;
-			const fits = (heads: number) => {
-				const room =
-					box.clientHeight - heads * headH - Math.max(0, heads - 1) * gap;
-				const n = Math.floor((room + 0.5) / (sides * rowH));
-				return Math.max(0, Math.min(MAX_ROWS, n));
-			};
-			const apart = fits(sides);
-			setFit(
-				apart >= 2
-					? { rows: apart, shared: false }
-					: { rows: fits(1), shared: true },
-			);
-		};
-		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(box);
-		return () => {
-			observer.disconnect();
-		};
-	}, [ref, sides]);
-	return fit;
-};
-
-const BoxHead = ({ children }: { children?: ReactNode }) => (
-	<tr>
-		<th className="rs-box-team">{children}</th>
-		{BOX_COLS.map(([label]) => (
-			<th key={label}>{label}</th>
-		))}
-	</tr>
+const PlayerLink = ({ p, short }: { p: RecapLeader; short?: boolean }) => (
+	<a href={helpers.leagueUrl(["player", p.pid])}>
+		{short ? shortName(p.name) : p.name}
+	</a>
 );
 
-const BoxRow = ({ p, t }: { p: RecapLeader; t?: RecapCardTeam }) => (
-	<tr>
-		<td className="rs-box-name">
-			{t?.imgURL ? <img src={t.imgURL} alt="" /> : null}
-			<a href={helpers.leagueUrl(["player", p.pid])}>{shortName(p.name)}</a>
-		</td>
-		{BOX_COLS.map(([label, value]) => (
-			<td key={label}>{value(p)}</td>
-		))}
-	</tr>
-);
-
-const TeamBox = ({ t, rows }: { t: RecapCardTeam; rows: number }) => {
-	const { bg, fg } = bannerColors(t.colors);
-	return (
-		<table className="rs-box">
-			<thead style={{ background: bg, color: fg }}>
-				<BoxHead>
-					{t.imgURL ? <img src={t.imgURL} alt="" /> : null}
-					{t.rank !== undefined ? `${t.rank} ` : ""}
-					{t.abbrev}
-				</BoxHead>
-			</thead>
-			<tbody>
-				{t.leaders.slice(0, rows).map((p) => (
-					<BoxRow key={p.pid} p={p} />
-				))}
-			</tbody>
-		</table>
-	);
-};
-
-// Both sides in one table. (No room for even one man a side: kept to be
-// measured, not seen.)
-const SharedBox = ({
+// THE GAME'S BOX: each side's best man on its color, his face on it, then
+// the rest of its best under him - one set of columns down the whole of it.
+const Box = ({
 	sides,
-	rows,
+	game,
+	season,
 }: {
 	sides: RecapCardTeam[];
-	rows: number;
+	game: RecapNightGame;
+	season: number;
 }) => (
-	<table className={clsx("rs-box rs-box-shared", { invisible: rows === 0 })}>
+	<table className="rs-box">
 		<thead>
-			<BoxHead />
+			<tr>
+				<th />
+				{BOX_COLS.map(([label]) => (
+					<th key={label}>{label}</th>
+				))}
+			</tr>
 		</thead>
-		<tbody>
-			{sides.flatMap((t) =>
-				t.leaders
-					.slice(0, Math.max(1, rows))
-					.map((p) => <BoxRow key={p.pid} p={p} t={t} />),
-			)}
-		</tbody>
+		{sides.map((t) => (
+			<tbody key={t.tid}>
+				{t.leaders.map((p, i) => (
+					<tr
+						key={p.pid}
+						className={i === 0 ? "rs-box-star" : undefined}
+						style={i === 0 ? teamVars(t.colors) : undefined}
+					>
+						<td>
+							{i === 0 ? (
+								<>
+									<span className="rs-box-pic">
+										<Picture pid={p.pid} season={season} tid={t.tid} />
+									</span>
+									<span className="rs-box-star-name">
+										<PlayerLink p={p} />
+									</span>
+									<span className="rs-box-star-team">{t.abbrev}</span>
+								</>
+							) : (
+								<PlayerLink p={p} short />
+							)}
+						</td>
+						{BOX_COLS.map(([label, value]) => (
+							<td key={label}>{value(p)}</td>
+						))}
+					</tr>
+				))}
+			</tbody>
+		))}
 	</table>
-);
-
-// A slide's heading: what it is small over it, big.
-const Head = ({ kicker, title }: { kicker: ReactNode; title: ReactNode }) => (
-	<>
-		<div className="rs-kicker">{kicker}</div>
-		<h2 className="rs-title">{title}</h2>
-	</>
 );
 
 const GameSlide = ({
@@ -603,28 +483,55 @@ const GameSlide = ({
 }) => {
 	useAhead(feeds, next);
 	const [home, away] = game.teams;
-	const boxesRef = useRef<HTMLDivElement | null>(null);
 	const sides = [away, home].filter((t) => t.leaders.length > 0);
-	const { rows, shared } = useRowsThatFit(boxesRef, sides.length);
+	const man = manOf(game);
 	return (
-		<>
-			<FinalCard game={game} />
-			<Board game={game} />
-			{game.occasion ? (
-				<div className="rs-occasion">{game.occasion}</div>
-			) : null}
-			{game.headline ? <h2 className="rs-headline">{game.headline}</h2> : null}
-			<Play key={game.gid} feeds={feeds} game={game} />
-			<div className="rs-boxes" ref={boxesRef}>
-				{shared ? (
-					<SharedBox sides={sides} rows={rows} />
-				) : (
-					sides.map((t) => <TeamBox key={t.tid} t={t} rows={rows} />)
-				)}
-			</div>
-		</>
+		<Slide
+			view={
+				<Play
+					key={game.gid}
+					feeds={feeds}
+					game={game}
+					// (No plays to show: its best man instead.)
+					none={
+						<Man {...man} season={season}>
+							{man.p ? <ManLine p={man.p} /> : null}
+						</Man>
+					}
+				/>
+			}
+			lead={
+				<>
+					{game.headline ? (
+						<h2 className="rs-headline">{game.headline}</h2>
+					) : null}
+					<Scoreboard game={game} />
+					<Facts game={game} />
+				</>
+			}
+		>
+			<Box sides={sides} game={game} season={season} />
+		</Slide>
 	);
 };
+
+// A man's name and his line, beside him.
+const ManLine = ({ p }: { p: RecapLeader }) => (
+	<>
+		<div className="rs-man-name">
+			<PlayerLink p={p} />
+		</div>
+		<div className="rs-man-pts">
+			{p.pts} <span>PTS</span>
+		</div>
+		<div className="rs-man-line">
+			{p.trb} REB, {p.ast} AST
+		</div>
+		<div className="rs-man-line">
+			{p.fg}-{p.fga} FG, {p.tp}-{p.tpa} 3P
+		</div>
+	</>
+);
 
 // "9 games" - "4 of 9 games" while it's still being played.
 const gamesText = ({ games, left = 0 }: RecapNight) => {
@@ -632,9 +539,21 @@ const gamesText = ({ games, left = 0 }: RecapNight) => {
 	return `${left > 0 ? `${games.length} of ` : ""}${n} ${n === 1 ? "game" : "games"}`;
 };
 
-// The night and every final of it. (The court's code fetched and readied
-// while the cover is up, and the first game's play staged.)
-const Cover = ({ night, feeds }: { night: RecapNight; feeds: Feeds }) => {
+// The night: its biggest game's best man, and every final of it, a tap from
+// its slide - with their headlines while there's room for them. (The
+// court's code fetched and readied while the cover is up, and the first
+// game's play staged.)
+const WITH_HEADLINES = 5;
+const Cover = ({
+	night,
+	feeds,
+	season,
+}: {
+	night: RecapNight;
+	feeds: Feeds;
+	season: number;
+}) => {
+	const turnTo = useStoryTurn();
 	useAhead(feeds, night.games[0]);
 	useEffect(() => {
 		let up = true;
@@ -643,72 +562,139 @@ const Cover = ({ night, feeds }: { night: RecapNight; feeds: Feeds }) => {
 			up = false;
 		};
 	}, []);
-	const n = night.games.length;
+	const [first] = night.games;
+	const few = night.games.length <= WITH_HEADLINES;
 	return (
-		<>
-			<Head kicker="Nightly Recap" title={night.when} />
-			<div className="rs-sub">{gamesText(night)}</div>
-			<div className={clsx("rs-finals", { "rs-finals-many": n > 7 })}>
+		<Slide
+			tall
+			view={
+				<Man {...manOf(first!)} season={season}>
+					<h2 className="rs-title">{night.when}</h2>
+					{/* (Else it's in the list, by its final.) */}
+					{!few && first!.headline ? (
+						<div className="rs-man-head">{first!.headline}</div>
+					) : null}
+				</Man>
+			}
+		>
+			<div className={clsx("rs-finals", { "rs-finals-few": few })}>
 				{night.games.map((game) => (
-					<FinalCard key={game.gid} game={game} row />
+					<button
+						key={game.gid}
+						type="button"
+						className="rs-final"
+						onClick={() => turnTo(`game${game.gid}`)}
+					>
+						<FinalTile game={game} />
+						{few && game.headline ? (
+							<span className="rs-final-head">{game.headline}</span>
+						) : null}
+					</button>
 				))}
 			</div>
-			<div className="rs-hint">Tap to start</div>
-		</>
+		</Slide>
 	);
 };
 
-// A game still to come, on the same slim row: each side's record where its
-// score would be, when it tips over the seam.
-const ToComeRow = ({ game }: { game: UpcomingCardGame }) => {
-	const teamOf = useHubTeam();
-	const colorsOf = useColorsOf();
-	const [home, away] = game.teams;
-	const words = (t: typeof home, side: "away" | "home") => (
-		<div
-			className={clsx(
-				"lh-gc-team",
-				side === "home" ? "lh-gc-team-home" : "lh-gc-team-away",
-			)}
-		>
-			<div className="lh-gc-scoreline rs-row-line">
-				<div className="rs-row-abbrev">
-					<RankTag rank={t.rank} seed={t.seed} />
-					{teamOf(t.tid)?.abbrev}
-				</div>
-				<div className="rs-row-record">{recordOf(t)}</div>
-			</div>
-		</div>
-	);
-	const line = spreadLine(
-		game.spread,
-		teamOf(home.tid)?.abbrev ?? "",
-		teamOf(away.tid)?.abbrev ?? "",
-	);
+// The night's best lines: the best of them all, then the rest.
+const TOP_COLS = BOX_COLS.slice(0, 5);
+// A name longer than there's room for whole beside them.
+const LONG_NAME = 15;
+const Top = ({
+	lines,
+	season,
+}: {
+	lines: { p: RecapLeader; t: RecapCardTeam; game: RecapNightGame }[];
+	season: number;
+}) => {
+	const [first, ...rest] = lines;
 	return (
-		<div
-			className="lh-gc-card rs-card-row"
-			style={colorwayVars(colorsOf(away.tid), colorsOf(home.tid))}
+		<Slide
+			tall
+			view={
+				<Man p={first!.p} t={first!.t} season={season}>
+					<ManLine p={first!.p} />
+				</Man>
+			}
 		>
-			<Side
-				t={away}
-				side="away"
-				colors={colorsOf(away.tid)}
-				logo={teamOf(away.tid)?.imgURL}
-			/>
-			{words(away, "away")}
-			<div className="lh-gc-mid">
-				<div className="lh-gc-final">
-					{game.tip !== undefined ? formatTip(game.tip) : (line ?? "at")}
-				</div>
+			<table className="rs-box rs-top">
+				<thead>
+					<tr>
+						<th />
+						{TOP_COLS.map(([label]) => (
+							<th key={label}>{label}</th>
+						))}
+					</tr>
+				</thead>
+				<tbody>
+					{rest.map(({ p, t, game }) => {
+						const other = game.teams.find((o) => o !== t)!;
+						return (
+							<tr key={p.pid}>
+								<td>
+									<StoryFace
+										pid={p.pid}
+										season={season}
+										team={{ imgURL: t.imgURL, colors: t.colors }}
+									/>
+									<span className="rs-top-who">
+										<PlayerLink p={p} short={p.name.length > LONG_NAME} />
+										<span className="rs-top-game">
+											{t.abbrev} {t.pts}, {other.abbrev} {other.pts}
+										</span>
+									</span>
+								</td>
+								{TOP_COLS.map(([label, value]) => (
+									<td key={label}>{value(p)}</td>
+								))}
+							</tr>
+						);
+					})}
+				</tbody>
+			</table>
+		</Slide>
+	);
+};
+
+// The night's games still to come: as its finals, each side's record where
+// its score would be, when it tips.
+const ToCome = ({ games }: { games: UpcomingCardGame[] }) => {
+	const teamOf = useHubTeam();
+	return (
+		<div className="rs-page">
+			<h2 className="rs-title">Still to come</h2>
+			<div className="rs-finals rs-to-come">
+				{games.map((game) => {
+					const [home, away] = game.teams;
+					const line = spreadLine(
+						game.spread,
+						teamOf(home.tid)?.abbrev ?? "",
+						teamOf(away.tid)?.abbrev ?? "",
+					);
+					return (
+						<div key={game.gid} className="rs-final">
+							<span className="rs-tile">
+								{[away, home].map((t) => (
+									<span key={t.tid} className="rs-tile-side">
+										<Logo url={teamOf(t.tid)?.imgURL} />
+										<span className="rs-tile-name">
+											<RankTag rank={t.rank} seed={t.seed} />
+											{teamOf(t.tid)?.abbrev}
+										</span>
+										<span className="rs-tile-record">{recordOf(t)}</span>
+									</span>
+								))}
+							</span>
+							<span className="rs-tip">
+								{game.tip !== undefined ? (
+									<span>{formatTip(game.tip)}</span>
+								) : null}
+								{line ? <span className="rs-tip-line">{line}</span> : null}
+							</span>
+						</div>
+					);
+				})}
 			</div>
-			{words(home, "home")}
-			<Side
-				t={home}
-				side="home"
-				colors={colorsOf(home.tid)}
-				logo={teamOf(home.tid)?.imgURL}
-			/>
 		</div>
 	);
 };
@@ -774,13 +760,26 @@ const buildSlides = (
 	const slides: StorySlide[] = [
 		{
 			key: "cover",
-			body: <Cover night={night} feeds={feeds} />,
+			title: (
+				<>
+					Nightly Recap <span className="rs-count">{gamesText(night)}</span>
+				</>
+			),
+			body: <Cover night={night} feeds={feeds} season={season} />,
 			actions: full,
 		},
 	];
 	night.games.forEach((game, i) => {
 		slides.push({
 			key: `game${game.gid}`,
+			title: (
+				<>
+					{night.when}{" "}
+					<span className="rs-count">
+						{i + 1} of {night.games.length}
+					</span>
+				</>
+			),
 			actions: <BoxScoreLink game={game} season={season} onClick={onClose} />,
 			body: (
 				<GameSlide
@@ -795,70 +794,27 @@ const buildSlides = (
 
 	const lines = night.games
 		.flatMap((game) =>
-			game.teams.flatMap((t) => t.leaders.map((p) => ({ p, t }))),
+			game.teams.flatMap((t) => t.leaders.map((p) => ({ p, t, game }))),
 		)
 		.sort((a, b) => b.p.gs - a.p.gs)
 		.slice(0, TOP_SHOWN);
 	if (lines.length > 0) {
 		slides.push({
 			key: "top",
+			title: "Top performers",
 			actions: full,
-			body: (
-				<>
-					<Head kicker={night.when} title="Top performers" />
-					<div className="rs-leads">
-						{lines.map(({ p, t }, i) => (
-							<LeaderBar
-								key={p.pid}
-								p={p}
-								t={t}
-								season={season}
-								place={i + 1}
-							/>
-						))}
-					</div>
-				</>
-			),
+			body: <Top lines={lines} season={season} />,
 		});
 	}
 
 	if (toCome.length > 0) {
 		slides.push({
 			key: "toCome",
+			title: night.when,
 			actions: full,
-			body: (
-				<>
-					<Head kicker={night.when} title="Still to come" />
-					<div
-						className={clsx("rs-finals", {
-							"rs-finals-many": toCome.length > 7,
-						})}
-					>
-						{toCome.map((game) => (
-							<ToComeRow key={game.gid} game={game} />
-						))}
-					</div>
-				</>
-			),
+			body: <ToCome games={toCome} />,
 		});
 	}
-
-	slides.push({
-		key: "end",
-		actions: full,
-		body: (
-			<div className="sr-center">
-				<Head kicker="Nightly Recap" title={night.when} />
-				<button
-					type="button"
-					className="btn btn-light sr-done"
-					onClick={onClose}
-				>
-					Done
-				</button>
-			</div>
-		),
-	});
 	return slides;
 };
 
@@ -890,17 +846,18 @@ const Stack = ({ night }: { night: RecapNight }) => (
 );
 
 // THE NIGHTLY RECAP'S PLACE ON A PAGE, the story its way in (Alex 12-21:
-// the story the default, the video a tap from it): the night on the story's
-// dark - the stories' mark, panels stacked one behind another in its first
-// games' winners' colors, the night, and its first finals as the story's
-// cover has them. The whole of it opens the story.
+// the story the default, the video a tap from it): the story's own cover,
+// small - its biggest game's best man on his team's color, the night by the
+// stories' mark, and its first finals. The whole of it opens the story.
 const COVER_GAMES = 4;
 export const StoryCover = ({
 	night,
+	season,
 	button = false,
 	onOpen,
 }: {
 	night: RecapNight;
+	season: number;
 	// Just a button, in a page's bar: as much of it as there's room for, down
 	// to the stories' mark (.rs-button).
 	button?: boolean;
@@ -948,17 +905,17 @@ export const StoryCover = ({
 				aria-label={`Nightly Recap, ${night.when}`}
 				onClick={onOpen}
 			/>
-			<div className="rs-cover-head">
+			<Man {...manOf(night.games[0]!)} season={season}>
 				{stack}
-				<div className="rs-cover-words">
-					<div className="rs-kicker">Nightly Recap</div>
-					<div className="rs-cover-when">{night.when}</div>
-				</div>
+				<div className="rs-man-line">Nightly Recap</div>
+				<div className="rs-title">{night.when}</div>
 				{go}
-			</div>
-			<div className="rs-cover-finals">
+			</Man>
+			<div className="rs-finals">
 				{night.games.slice(0, COVER_GAMES).map((game) => (
-					<FinalCard key={game.gid} game={game} row />
+					<div key={game.gid} className="rs-final">
+						<FinalTile game={game} />
+					</div>
 				))}
 			</div>
 			{more > 0 ? <div className="rs-cover-more">+{more} more</div> : null}
@@ -1030,7 +987,7 @@ const RecapStory = ({
 
 	return (
 		<StoryPlayer
-			title={night?.when ? `Nightly Recap · ${night.when}` : "Nightly Recap"}
+			title="Nightly Recap"
 			slides={slides}
 			loading={night === null}
 			startAt={startGid === undefined ? undefined : `game${startGid}`}
