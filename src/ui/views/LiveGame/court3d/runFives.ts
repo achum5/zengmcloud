@@ -16,6 +16,12 @@
 // ball is won is 6 ft farther up it by the end than one standing there, and 5
 // ft/s across it 6 ft farther over. Matched by where they stood, the five were
 // 3 ft short of where NBA ones got to, the first of them most.)
+//
+// OFF A BASKET the same, 120 of 3,300 such trips in the 81 games: from as it is
+// through till the ball is brought to 38 ft, the man who takes it out second,
+// him again at the end - he comes up behind the rest, a second more of it 7 ft
+// of the floor to him and 3 to them. (Ours ran in to the script's spots by the
+// shortest way, 5 ft closer together all the way up it.)
 import { COURT_H } from "./geometry.ts";
 
 // prettier-ignore
@@ -220,12 +226,136 @@ const RUNS = [
 	"82 90 17 95 26 93 26 85 18 73 42 43 23 15 5 27 32 25 12 20 47",
 	"85 94 14 90 28 85 24 85 25 67 45 42 17 39 42 12 49 14 2 3 28",
 	"87 94 15 93 21 92 32 93 22 87 36 43 21 7 33 17 3 20 32 24 24",
-].map((s) => {
+];
+// prettier-ignore
+const MADE = [
+	"38 49 15 110 21 103 35 104 18 99 28 13 19 92 17 53 38 27 18 84 27",
+	"42 92 32 87 24 62 14 52 27 81 27 43 23 58 44 29 3 20 35 55 20",
+	"42 81 8 96 26 88 31 89 21 85 19 36 3 72 28 51 22 37 46 58 9",
+	"45 70 10 92 26 111 24 85 23 53 42 34 3 75 23 61 9 36 20 30 47",
+	"46 89 24 97 24 95 29 73 20 77 39 42 8 58 23 44 37 29 20 22 48",
+	"47 90 24 100 24 46 11 80 16 90 28 44 17 72 32 19 1 23 44 40 24",
+	"49 85 24 82 27 75 4 83 28 81 19 42 15 59 26 30 5 31 46 35 2",
+	"50 86 23 96 21 102 29 78 14 108 33 39 8 54 22 46 39 15 3 19 36",
+	"50 97 22 94 23 70 25 90 15 87 38 40 10 55 31 33 25 17 9 18 47",
+	"51 80 19 89 22 79 14 84 30 62 33 52 7 73 21 25 3 47 43 13 22",
+	"51 77 16 81 20 78 22 89 26 91 27 55 7 68 26 27 5 32 45 36 46",
+	"52 87 36 108 26 67 26 85 39 90 21 43 25 56 36 18 4 27 47 33 24",
+	"53 86 23 111 26 58 41 92 19 89 26 39 5 56 36 14 47 21 30 59 18",
+	"53 74 10 96 27 76 37 93 19 89 26 37 6 66 27 10 34 38 32 22 12",
+	"54 80 27 97 25 95 25 69 14 85 38 42 11 53 26 31 22 8 3 18 48",
+	"55 95 13 95 26 106 20 93 19 98 29 36 3 56 37 45 18 24 10 42 46",
+	"55 96 21 86 29 89 25 82 30 85 25 36 5 53 22 35 46 28 11 19 26",
+	"56 95 18 98 25 78 29 73 10 88 30 41 12 57 25 21 36 18 1 15 41",
+	"57 82 30 95 27 77 22 80 21 80 30 38 4 60 26 12 2 39 37 22 32",
+	"57 114 18 96 24 76 15 89 31 74 23 39 11 55 33 27 13 38 39 27 43",
+	"58 90 33 94 24 95 34 79 18 76 38 41 14 58 16 68 31 26 17 21 25",
+	"58 84 14 80 22 81 31 72 31 96 24 38 5 57 25 50 24 34 47 22 27",
+	"58 88 14 89 23 79 25 81 30 66 18 48 7 54 25 25 42 15 22 30 4",
+	"59 86 13 114 22 101 22 86 29 86 23 40 7 50 26 25 16 13 48 21 23",
+	"60 90 13 93 25 56 28 59 10 95 28 37 4 71 34 32 21 25 9 31 46",
+	"61 86 28 94 24 84 17 96 22 55 23 40 9 47 27 19 3 29 21 12 42",
+	"61 82 26 100 27 27 35 37 44 99 22 42 14 50 27 13 17 12 44 26 34",
+	"61 102 21 92 22 68 21 62 6 90 28 37 6 58 36 21 21 13 9 38 25",
+	"62 87 16 90 24 84 20 93 29 67 31 44 17 42 24 26 4 24 42 9 46",
+	"62 86 23 94 27 88 34 76 14 50 31 43 22 38 29 21 47 31 11 6 1",
+	"63 83 45 97 26 103 26 82 39 90 21 43 17 49 28 27 23 19 38 7 30",
+	"63 86 18 96 28 88 40 85 29 79 31 37 4 48 16 42 46 47 33 14 39",
+	"64 86 14 90 26 73 17 92 23 59 39 42 13 50 36 13 15 28 29 8 48",
+	"64 98 24 95 24 95 28 68 8 86 17 42 14 53 23 26 31 22 3 43 40",
+	"64 68 28 85 12 69 38 89 22 84 30 39 8 92 14 65 43 15 44 82 21",
+	"65 93 21 100 28 84 34 102 24 68 8 42 16 61 25 16 43 17 30 24 3",
+	"65 84 15 106 26 24 17 17 26 98 31 38 5 63 27 9 15 7 48 38 34",
+	"66 78 13 82 24 83 30 79 31 93 24 41 10 29 8 42 25 12 16 23 40",
+	"66 86 17 84 25 52 41 81 21 92 30 46 8 56 24 24 46 30 5 43 34",
+	"67 79 24 96 28 44 41 87 20 85 26 47 13 43 29 18 38 15 4 23 32",
+	"67 86 19 95 27 92 24 88 33 89 20 39 6 41 29 39 43 17 5 23 18",
+	"67 87 26 101 20 89 26 76 29 53 11 42 16 36 16 24 33 26 48 16 4",
+	"68 94 25 92 28 92 37 87 26 91 30 40 10 41 32 23 46 12 16 10 2",
+	"69 79 16 83 23 75 28 90 26 89 27 41 12 48 26 34 35 18 48 13 1",
+	"69 79 26 86 25 79 20 78 20 87 26 40 8 41 26 10 2 22 33 21 45",
+	"69 87 24 96 27 73 36 82 20 69 36 40 8 46 26 12 46 19 2 28 36",
+	"69 86 21 87 29 83 13 81 35 67 17 44 13 46 31 11 3 38 42 30 4",
+	"70 100 24 90 25 83 21 99 31 70 30 41 9 30 18 14 33 22 20 5 49",
+	"70 78 8 85 25 98 22 90 25 70 41 41 11 40 35 27 13 30 21 10 48",
+	"71 88 25 95 29 81 19 74 5 81 26 40 8 36 43 13 3 33 23 17 17",
+	"71 78 11 86 26 72 24 53 33 81 31 38 6 40 24 10 34 30 29 4 34",
+	"71 83 13 102 26 80 31 90 0 87 29 43 20 45 30 25 20 5 16 7 38",
+	"72 75 26 92 26 73 2 98 18 89 34 38 4 28 9 12 13 37 25 19 48",
+	"72 90 25 90 25 116 20 72 14 100 26 44 23 32 24 23 29 10 1 25 43",
+	"72 88 14 94 25 64 38 82 17 80 11 40 10 48 29 5 48 10 19 18 5",
+	"73 96 25 90 24 82 20 90 23 83 23 44 25 23 34 23 19 15 1 12 47",
+	"73 82 22 84 24 87 35 82 19 46 34 43 18 28 11 21 29 17 35 10 48",
+	"73 87 15 96 24 80 32 91 28 91 33 43 25 31 27 9 5 14 33 23 48",
+	"74 89 21 101 22 99 14 90 18 68 38 40 8 44 22 25 39 25 7 13 46",
+	"75 81 13 96 24 78 30 87 28 79 32 43 12 44 39 10 47 43 25 9 4",
+	"76 74 26 90 29 15 27 80 38 77 21 43 16 28 42 5 2 42 32 23 20",
+	"76 94 23 86 28 57 34 79 28 81 27 39 7 37 25 19 46 14 3 33 22",
+	"76 75 29 97 20 89 26 64 40 92 18 44 21 44 19 35 37 27 48 14 1",
+	"76 96 23 81 18 90 26 70 32 80 19 42 10 51 27 18 17 8 47 29 7",
+	"77 83 21 92 26 67 41 88 17 65 27 41 9 28 43 29 26 4 3 21 43",
+	"77 79 30 82 23 79 30 88 24 72 24 48 15 39 16 21 40 50 29 29 6",
+	"78 92 21 98 24 72 18 94 28 98 22 41 8 27 33 8 3 42 32 20 19",
+	"78 57 21 101 27 81 23 89 20 66 12 45 13 36 32 19 33 19 6 29 21",
+	"79 75 17 94 24 106 26 98 19 106 27 39 11 51 28 32 37 20 2 26 47",
+	"79 86 12 109 25 82 31 80 36 96 22 43 19 36 35 31 25 13 44 25 7",
+	"80 90 27 89 25 77 6 91 24 61 26 39 6 41 29 17 9 29 14 7 48",
+	"80 91 24 99 24 80 40 92 17 67 14 45 24 31 47 20 29 28 24 13 2",
+	"81 93 29 95 26 90 23 80 5 92 20 42 16 34 41 27 9 43 32 26 30",
+	"81 88 15 91 27 69 34 92 24 78 15 44 24 36 29 6 48 18 15 12 2",
+	"81 75 19 74 28 83 23 75 25 86 21 44 24 34 33 11 2 7 44 16 17",
+	"82 91 20 93 25 78 30 90 24 91 25 44 23 31 35 18 19 20 5 14 46",
+	"82 94 17 88 27 90 29 91 34 87 0 40 11 39 30 9 32 20 33 5 38",
+	"83 80 13 96 27 96 24 43 24 80 9 41 13 32 23 12 42 9 32 5 2",
+	"83 87 17 97 23 84 27 51 37 79 26 36 5 11 26 30 19 14 50 10 2",
+	"83 98 31 83 28 79 16 77 35 86 26 41 9 38 31 6 5 17 44 40 26",
+	"84 103 21 87 27 93 25 76 28 79 19 35 3 33 31 40 19 14 48 15 21",
+	"84 53 48 91 22 86 28 68 12 83 32 44 24 34 24 30 28 16 3 6 49",
+	"84 82 28 107 24 87 28 75 32 89 23 44 18 39 29 25 20 6 49 4 1",
+	"85 80 31 80 21 45 10 83 26 80 31 43 24 30 30 6 16 11 39 29 18",
+	"85 80 14 80 29 58 21 85 34 75 23 37 3 34 26 14 10 19 34 14 19",
+	"86 95 31 84 31 86 24 50 40 97 23 43 25 25 21 12 18 10 48 6 1",
+	"87 87 33 90 26 41 12 79 26 83 25 41 12 27 47 14 9 33 29 39 37",
+	"87 100 19 85 20 85 29 62 -2 85 29 44 25 36 17 22 49 26 4 24 31",
+	"88 78 20 90 31 78 34 79 44 90 21 45 23 50 25 13 16 9 47 23 12",
+	"88 90 26 82 22 72 28 55 20 89 25 41 13 43 29 20 22 6 3 10 47",
+	"89 95 24 97 24 97 36 93 30 76 12 40 8 35 23 13 39 8 31 6 1",
+	"89 90 24 96 25 75 29 102 23 75 28 38 6 19 13 8 38 30 41 14 20",
+	"90 91 19 90 28 95 30 92 24 89 22 43 20 27 20 9 48 26 31 18 2",
+	"90 87 24 84 21 50 30 80 26 86 29 43 23 26 35 10 49 22 4 33 27",
+	"91 95 32 68 6 88 25 87 27 84 27 42 19 46 36 7 2 25 18 6 48",
+	"92 75 11 89 27 70 36 72 25 88 25 38 6 53 26 10 33 10 47 30 26",
+	"92 85 7 90 29 84 29 104 25 71 31 37 4 44 20 38 36 42 38 3 50",
+	"93 91 14 77 24 94 23 72 21 83 28 44 18 20 37 20 7 8 19 19 41",
+	"93 86 29 94 26 88 10 75 18 90 31 43 15 35 34 15 1 13 46 45 30",
+	"94 91 19 87 26 71 40 93 26 61 42 38 8 17 27 7 47 31 39 10 2",
+	"95 84 28 101 23 47 39 69 21 90 18 44 25 22 39 13 32 17 15 6 15",
+	"95 84 29 97 26 54 41 51 16 76 26 43 14 27 25 3 33 6 2 11 47",
+	"96 96 28 99 25 74 33 90 30 78 36 43 13 32 40 3 48 12 16 10 2",
+	"97 80 17 83 26 83 26 42 40 90 29 45 23 35 35 21 12 6 38 6 21",
+	"97 85 32 108 24 81 7 122 15 106 26 39 7 21 34 10 3 23 21 29 38",
+	"98 83 29 87 20 91 34 83 4 91 21 38 5 27 43 20 33 23 30 6 41",
+	"98 77 24 87 25 51 37 77 23 74 9 43 25 23 31 1 28 20 17 25 5",
+	"100 67 41 97 27 88 15 91 26 103 21 41 11 40 22 6 2 26 34 25 45",
+	"100 89 16 100 26 63 14 67 45 92 21 41 10 22 21 23 1 9 47 24 25",
+	"101 84 23 93 27 71 17 70 41 60 19 40 9 28 22 7 2 40 40 10 38",
+	"101 85 18 101 26 75 14 84 23 91 20 44 19 19 35 15 37 25 14 11 13",
+	"102 64 14 100 27 93 21 99 30 81 19 43 20 21 35 34 22 9 48 16 6",
+	"104 89 16 88 25 103 24 89 27 116 44 44 25 26 18 4 7 18 3 23 46",
+	"106 92 17 95 26 88 26 82 34 85 27 40 9 33 14 26 45 13 4 5 48",
+	"106 83 14 89 26 85 19 77 34 79 10 43 19 30 22 18 34 7 24 14 12",
+	"109 93 16 79 20 86 30 72 27 91 25 40 13 19 11 28 30 30 36 6 48",
+	"111 85 23 93 22 94 28 93 24 56 45 44 24 26 14 17 31 3 1 9 47",
+	"113 88 36 104 24 91 25 88 30 67 22 43 24 23 34 11 49 2 15 19 23",
+	"114 86 35 100 27 81 25 73 15 79 24 44 25 27 18 12 46 6 2 21 31",
+	"118 91 24 91 26 90 24 84 33 90 26 41 10 21 23 25 39 13 47 23 21",
+];
+const read = (s: string) => {
 	const n = s.split(" ").map(Number);
 	const five = (from: number) =>
 		[0, 2, 4, 6, 8].map((k) => [n[from + k]!, n[from + k + 1]!] as const);
 	return { s: n[0]! / 10, from: five(1), to: five(11) };
-});
+};
 
 // Every way round the four others may take the four places.
 const ROUND: number[][] = [];
@@ -246,35 +376,72 @@ const NEARER = 8;
 const SECOND = 20;
 // (Where he is headed: where he is, and this many seconds of how he is going up
 // it and across it - as much as each says of where he is at the end.)
-const UP = 2;
-const OVER = 1.3;
 // (And farther up it than the man whose place it is, for each foot he is
-// headed farther up it, and for each second longer it takes.)
+// headed farther up it, and for each second longer it takes: the second of
+// them, and the rest.)
 // (In from the baseline, and no farther back than this, ft.)
 const LEAST = 1.5;
 const MOST = 86;
-const TOLD = 0.3;
-const LONGER = 6;
+// (Off a basket, the whole floor ahead of them, a man seldom goes over to the
+// other side of it: so many feet farther to a place there for each foot he
+// would go over the middle from, or to, whichever is less. NBA men 5 ft or more
+// off the middle as it goes through: over by the time it is up there 24%. In
+// whole games ours were 42% without this, 26% with it.)
+const MADE_CROSS = 1.5;
+const KINDS = {
+	live: {
+		runs: RUNS.map(read),
+		round: ROUND,
+		up: 2,
+		over: 1.3,
+		cross: 0,
+		told: 0.3,
+		longer: [6, 6],
+	},
+	made: {
+		runs: MADE.map(read),
+		round: ROUND.filter((r) => r[1] === 1),
+		up: 2.7,
+		over: 0.7,
+		cross: MADE_CROSS,
+		told: 0.25,
+		longer: [6.8, 3.2],
+	},
+} as const;
 
 // (`up`, `over`: how he is going, ft/s - up the floor, and across it.)
 type Man = { depth: number; across: number; up: number; over: number };
 type Spot = { depth: number; across: number };
 
+// How far over the middle of the floor from one side to the other, the less of
+// the two (feet): 0 on the same side.
+const overMiddle = (from: number, to: number): number => {
+	const a = from - COURT_H / 2;
+	const b = to - COURT_H / 2;
+	return a * b < 0 ? Math.min(Math.abs(a), Math.abs(b)) : 0;
+};
+
 // Where the five, at `men` as it is won - the man who is to bring it up first -
 // are as the ball gets to 38 ft, `s` seconds on. `draw(k)`: 0 to 1, the trip's
 // own for each.
 export const pickRun = (
+	how: keyof typeof KINDS,
 	men: Man[],
 	draw: (k: number) => number,
 	s?: number,
 ): Spot[] => {
+	const kind = KINDS[how];
 	const headed = men.map((m) => ({
-		depth: m.depth - UP * m.up,
-		across: m.across + OVER * m.over,
+		depth: m.depth - kind.up * m.up,
+		across: m.across + kind.over * m.over,
 	}));
-	let best: { run: (typeof RUNS)[number]; round: number[]; flip: boolean };
+	let best: {
+		run: ReturnType<typeof read>;
+		round: number[];
+		flip: boolean;
+	};
 	let most = -Infinity;
-	for (const [k, run] of RUNS.entries()) {
+	for (const [k, run] of kind.runs.entries()) {
 		const u = Math.min(1 - 1e-6, Math.max(1e-6, draw(k)));
 		const own =
 			-Math.log(-Math.log(u)) -
@@ -283,12 +450,16 @@ export const pickRun = (
 			// (How far each man would have to be moved to be headed for each
 			// place.)
 			const off = headed.map((m) =>
-				run.from.map(([depth, across]) =>
-					Math.hypot(
-						m.depth - depth,
-						m.across - (flip ? COURT_H - across : across),
-					),
-				),
+				run.from.map(([depth, across], q) => {
+					const from = flip ? COURT_H - across : across;
+					const over = overMiddle(
+						m.across,
+						flip ? COURT_H - run.to[q]![1] : run.to[q]![1],
+					);
+					return (
+						Math.hypot(m.depth - depth, m.across - from) + kind.cross * over
+					);
+				}),
 			);
 			// (Not one that would be no likelier with each in the place nearest
 			// him.)
@@ -300,7 +471,7 @@ export const pickRun = (
 			if (own - least / NEARER <= most) {
 				continue;
 			}
-			for (const round of ROUND) {
+			for (const round of kind.round) {
 				let feet = 0;
 				for (let j = 0; j < 5; j++) {
 					feet += off[j]![round[j]!]!;
@@ -316,8 +487,8 @@ export const pickRun = (
 	return round.map((q, j) => {
 		const [depth, across] = run.to[q]!;
 		const more =
-			TOLD * (headed[j]!.depth - run.from[q]![0]) -
-			(s === undefined ? 0 : LONGER * (s - run.s));
+			kind.told * (headed[j]!.depth - run.from[q]![0]) -
+			(s === undefined ? 0 : kind.longer[j === 1 ? 0 : 1] * (s - run.s));
 		return {
 			// (The man with it: where it is, by then.)
 			depth: j === 0 ? depth : Math.max(LEAST, Math.min(MOST, depth + more)),

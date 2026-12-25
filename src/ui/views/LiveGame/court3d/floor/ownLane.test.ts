@@ -189,5 +189,54 @@ describe("up his own lane", () => {
 				expect(at(t).y).toBeCloseTo(planned(t).y, 1);
 			}
 		});
+
+		// (Off a basket: the whole floor to go, the floor playing it seconds on.)
+		const early = (next: number, ball = Infinity, push?: number) =>
+			laneOn(
+				planned,
+				0,
+				{ x: -3, y: MID - 5 },
+				{ x: 0, y: 0 },
+				RIM,
+				{
+					ahead: 1,
+					u: 0.5,
+					ball,
+					next,
+					passes: [],
+					place: { P: place.P, t: 6500 },
+					early: 0.65,
+					push,
+				},
+				[],
+			);
+
+		test("off a basket, out in his lane well before he is up there", () => {
+			const { at } = early(8000);
+			expect(at(4600).y).toBeLessThan(MID - 13);
+			for (let t = 50; t < 8000; t += 50) {
+				expect(pace(at, t)).toBeGreaterThan(-0.5);
+				expect(pace(at, t)).toBeLessThan(20);
+			}
+		});
+
+		test("still in it when the floor plays seconds after he is up there", () => {
+			const { at } = early(9500);
+			for (let t = 6500; t <= 9500; t += 250) {
+				expect(at(t).y).toBeLessThan(MID - 13);
+			}
+		});
+
+		test("off with a push: going at that half a second on, and no lurch", () => {
+			const { at } = early(8000, Infinity, 7);
+			expect(pace(at, 550)).toBeGreaterThan(6);
+			expect(pace(at, 550)).toBeLessThan(10);
+			expect(at(500).x).toBeGreaterThan(early(8000).at(500).x + 0.5);
+			for (let t = 100; t < 6500; t += 50) {
+				expect(Math.abs(pace(at, t + 100) - pace(at, t)) / 0.1).toBeLessThan(
+					22,
+				);
+			}
+		});
 	});
 });

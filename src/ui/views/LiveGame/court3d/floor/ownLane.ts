@@ -111,10 +111,17 @@ const LANE_CLEAR = 9;
 // ours were 3 ft behind.)
 const PLACE_ON = { least: -9.4, foot: 0.22, pace: 1.2 };
 const PLACE_MOST = 16;
+// (Off up it with a push - `push` - he is at that pace in this long, s.)
+const PUSH_OVER = 0.5;
 const PLACE_LEFT = 11;
 const PLACE_RUN = 17;
 const PLACE_OVER = 2600;
 const PLACE_PAST = 1500;
+// (With the whole floor to go up, off a basket: no more than this on the way,
+// and on there longer. The floor played it 1 to 4 s after a third of the time,
+// and they had gone clear across it to the director's spots by then.)
+const EARLY_RUN = 13;
+const EARLY_PAST = 4000;
 const PLACE_BACK = 170;
 const PLACE_BY = 5;
 const PLACE_NEAR = 0.5;
@@ -217,6 +224,10 @@ export const laneOn = (
 		passes: LanePass[];
 		// (Where he is to be as the ball comes, and when that is.)
 		place?: { P: Pt; t: number };
+		// (Out in it by this much of the way there, not by half court.)
+		early?: number;
+		// (Off up it with a push, ft/s: he is going at that in PUSH_OVER.)
+		push?: number;
 	},
 	laned: Lane[],
 ): { at: (t: number) => Pt; till: number } => {
@@ -227,10 +238,12 @@ export const laneOn = (
 	const dir = rimX < COURT_W / 2 ? 1 : -1;
 	const far = Math.max(
 		LANE_OUT,
-		Math.min(
-			out(P) - half,
-			who.place ? Math.abs(who.place.P.x - P.x) : Infinity,
-		),
+		who.place && who.early !== undefined
+			? who.early * Math.abs(who.place.P.x - P.x)
+			: Math.min(
+					out(P) - half,
+					who.place ? Math.abs(who.place.P.x - P.x) : Infinity,
+				),
 	);
 	const side = P.y < mid ? -1 : 1;
 	// (Up it as the director has him, from where he really is and how he is
@@ -252,7 +265,10 @@ export const laneOn = (
 	const comes = place ? Math.max(0.3, (place.t - from) / 1000) : 0;
 	// (Never back to it: level with where he is, if it is behind him.)
 	const go = place
-		? Math.min(PLACE_RUN * comes, Math.max(0, (place.P.x - P.x) * dir))
+		? Math.min(
+				(who.early === undefined ? PLACE_RUN : EARLY_RUN) * comes,
+				Math.max(0, (place.P.x - P.x) * dir),
+			)
 		: 0;
 	const pace = go / Math.max(1, comes);
 	const left = place ? Math.abs((dir > 0 ? COURT_W : 0) - P.x - dir * go) : 0;
@@ -264,14 +280,32 @@ export const laneOn = (
 			PLACE_ON.least + PLACE_ON.foot * left + PLACE_ON.pace * pace,
 		),
 	);
-	const v1 = Math.max(0, Math.min((3 * go) / Math.max(1, comes), V.x * dir));
+	const going = Math.max(0, V.x * dir);
+	const pushed = Math.max(0, (who.push ?? 0) - going);
+	const v1 = Math.min((3 * go) / Math.max(1, comes), going + pushed);
+	// (What he is behind it by, coming to that.)
+	const comingTo = (s: number): number => {
+		const u = Math.min(1, s / PUSH_OVER);
+		return pushed * PUSH_OVER * (u - (u * u) / 2) * (1 - ease(s / comes));
+	};
 	const past = (s: number) =>
 		P.x + dir * (go + (on * s) / (1 + (s * PLACE_LEFT) / (left + 1)));
 	// (On past it at his own pace till the floor plays, if that is soon; then
 	// over to where the director has him, no quicker than he can run it.)
 	const off = place
-		? Math.max(place.t, Math.min(who.next, place.t + PLACE_PAST))
+		? Math.max(
+				place.t,
+				Math.min(
+					who.next,
+					place.t + (who.early === undefined ? PLACE_PAST : EARLY_PAST),
+				),
+			)
 		: who.next;
+	// (Not back toward it while he can see it coming: see LANE_PAST.)
+	const turns = Math.max(
+		off,
+		Math.min(off + LANE_PAST, who.ball - LANE_READY - PLACE_OVER),
+	);
 	const over = place
 		? Math.max(
 				STEP,
@@ -280,11 +314,12 @@ export const laneOn = (
 						PLACE_OVER,
 						...[0, PLACE_OVER].map(
 							(ms) =>
-								Math.abs(at(off + ms).x - past((off + ms - place.t) / 1000)) *
-								PLACE_BACK,
+								Math.abs(
+									at(turns + ms).x - past((turns + ms - place.t) / 1000),
+								) * PLACE_BACK,
 						),
 					),
-					who.ball - LANE_READY - off,
+					who.ball - LANE_READY - turns,
 				),
 			)
 		: 0;
@@ -298,11 +333,12 @@ export const laneOn = (
 					P.x +
 					dir *
 						(go * ease(u) +
-							comes * (v1 * u * (1 - u) * (1 - u) - on * u * u * (1 - u)))
+							comes * (v1 * u * (1 - u) * (1 - u) - on * u * u * (1 - u)) -
+							comingTo(Math.max(0, s)))
 				);
 			}
 			const by = past(s - comes);
-			return by + (x - by) * ease(Math.max(0, Math.min(1, (t - off) / over)));
+			return by + (x - by) * ease(Math.max(0, Math.min(1, (t - turns) / over)));
 		}
 		const u = (t - from) / make;
 		return u >= 1

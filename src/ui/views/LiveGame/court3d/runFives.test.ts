@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { pickRun } from "./runFives.ts";
 import { hash01 } from "./stepper.ts";
 
@@ -11,7 +11,7 @@ const men = [
 ];
 const runs = (from = men, s?: number) =>
 	Array.from({ length: 300 }, (_, n) =>
-		pickRun(from, (k) => hash01(k * 67 + 3, n), s),
+		pickRun("live", from, (k) => hash01(k * 67 + 3, n), s),
 	);
 
 test("the ball at 38 ft, the mates where NBA ones were by then", () => {
@@ -87,4 +87,46 @@ test("the mirror of the same five goes to the mirror of the same places", () => 
 	expect(
 		runs(flipped).map((r) => r.map((p) => ({ ...p, across: 50 - p.across }))),
 	).toEqual(all);
+});
+
+describe("off a basket", () => {
+	// (The man it is thrown in to, the one throwing it, three more: the whole
+	// floor ahead of them.)
+	const five = [
+		{ depth: 78, across: 27, up: 1, over: 0 },
+		{ depth: 91, across: 22, up: 0, over: 0 },
+		{ depth: 82, across: 12, up: 3, over: 0 },
+		{ depth: 74, across: 38, up: 3, over: 0 },
+		{ depth: 68, across: 8, up: 4, over: 0 },
+	];
+	const all = Array.from({ length: 300 }, (_, n) =>
+		pickRun("made", five, (k) => hash01(k * 67 + 3, n), 6.5),
+	);
+
+	test("the man who threw it in is the last of them up there, more often than not", () => {
+		const last = all.filter((r) =>
+			r.every((p, j) => j === 1 || p.depth <= r[1]!.depth),
+		);
+		expect(last.length / all.length).toBeGreaterThan(0.5);
+	});
+
+	test("few go over to the other side of the floor", () => {
+		let over = 0;
+		for (const r of all) {
+			for (const j of [2, 3, 4]) {
+				over += (r[j]!.across - 25) * (five[j]!.across - 25) < 0 ? 1 : 0;
+			}
+		}
+		// (NBA men 5 ft or more off the middle: 24%.)
+		expect(over / (3 * all.length)).toBeLessThan(0.35);
+	});
+
+	test("spread the width of it", () => {
+		const wide = all.map((r) => {
+			const ys = r.map((p) => p.across);
+			return Math.max(...ys) - Math.min(...ys);
+		});
+		// (NBA: 35 to 38 ft by then.)
+		expect(wide.reduce((a, b) => a + b, 0) / wide.length).toBeGreaterThan(32);
+	});
 });

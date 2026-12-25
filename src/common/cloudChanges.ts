@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2193,
+		n: 2195,
 		date: "2026-12-25",
 		text: "Offensive rebounds are played the way the NBA plays them: half the time the man who gets it goes straight back up, tipping it in or gathering it for a putback, and other times it is kicked out for a quick three. Before, the team nearly always started a new set. Scoring stays at the same level, big men don't get extra out of it, and 3D games show the tips and putbacks.",
+	},
+	{
+		n: 2194,
+		date: "2026-12-25",
+		text: "In 3D games, a team that has just been scored on gets up the floor the way NBA teams do: the man nearest the ball takes it out of the net and throws it in a little sooner, still without rushing, while his teammates are already running wide up the floor instead of all coming through the middle.",
+	},
+	{
+		n: 2193,
+		date: "2026-12-25",
+		text: "Six college arenas in 3D are their real size now, measured against photos: Kentucky, Wisconsin, Purdue, LSU, New Mexico State and Duke. Their stands were too big and too steep and their roofs far too high. New Mexico State has its real scoreboard, and the seats to watch from still have their real sections and rows.",
 	},
 	{
 		n: 2192,

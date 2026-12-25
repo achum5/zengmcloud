@@ -57,6 +57,16 @@ describe("3D ball at the rim", () => {
 		assert.isTrue(through(p.pts, 0));
 	});
 
+	test("held harder the faster it comes: out of the net nearly the same from any height", () => {
+		const outAt = (z: number) =>
+			-playShot(0, { x: rimX(0), y: 25, z: RIM_Z + 1 }, { x: 0, y: 0, z }).end.v
+				.z;
+		// (A three from way up against a layup dropped over the rim: 14 ft/s
+		// apart going in.)
+		assert.isBelow(outAt(-20) - outAt(-6), 3);
+		assert.isAbove(outAt(-20), outAt(-6));
+	});
+
 	test("short, it comes back off the front of the rim", () => {
 		const p = playShot(
 			0,
