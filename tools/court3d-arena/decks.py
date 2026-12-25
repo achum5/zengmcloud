@@ -24,6 +24,8 @@
 # is on.
 #   ("P", 104.8, 53.0), on flats: a point on the plan, so many feet along the
 # court and across it from the middle of the floor, whichever quarter's.
+# (("P", x, y, None) in late and short: that side of it goes out along the
+# plan's bend, not square to the rows.)
 #   A station that isn't in the same place in every quarter: {"fl": station,
 # ..., "else": station}.
 #   ("F", 12): along a corner's middle flat, 12 ft from its middle toward the
@@ -700,7 +702,7 @@ def build(k, spec):
             # keeps its sides square to the rows, not out along the fan.)
             where_ = {}
             for g in (*dk.get("gaps", ()), *(g for g, _ in (*dk.get("short", ()), *dk.get("late", ())))):
-                Dg = next((st[2] for st in g if isinstance(st, tuple) and len(st) > 2), None)
+                Dg = next((st[-1] if st[0] == "P" else st[2] for st in g if isinstance(st, tuple) and len(st) > 2), None)
                 if FLATS and Dg is not None and g[0] != "at":
                     where_.update({(round((a + b) / 2, 6), round((b - a) / 2, 6)): Dg for a, b in spans(g)})
 
@@ -722,8 +724,11 @@ def build(k, spec):
             # (One at a side's or an end's middle is in two quarters; one may
             # stand over another, in the rows above it.)
             uniq = []
+            # (On flats how near in feet: round a bend two far apart are a
+            # quarter of a unit of u from each other.)
+            twin = lambda w, v: math.dist(P(w[0], d_(D[w[2]["rows"][1]]), 0), P(v[0], d_(D[w[2]["rows"][1]]), 0)) < 2.0 if FLATS else near(w[0], v[0]) < 0.5  # noqa: E731
             for w in ways:
-                if not any(near(w[0], v[0]) < 0.5 and w[2]["rows"][0] < v[2]["rows"][1] and v[2]["rows"][0] < w[2]["rows"][1] for v in uniq) and not any(near(w[0], c) < h for c, h in always):
+                if not any(twin(w, v) and w[2]["rows"][0] < v[2]["rows"][1] and v[2]["rows"][0] < w[2]["rows"][1] for v in uniq) and not any(near(w[0], c) < h for c, h in always):
                     if not (edge or dk["span"][0] == "from") or any(s0 - 1 <= w[0] + j * L <= s1 + 1 for j in (-1, 0, 1)):
                         uniq.append(w)
             ways = uniq
@@ -851,8 +856,10 @@ def build(k, spec):
             for a, own in zip(aisles, owns):
                 a = _Line(a, own.get("rows", (0, rows)), own.get("w", AW))
                 # (The same one twice, at both its ends; not one that goes on over
-                # a way in, nor two that part on a bend.)
-                if not any(all(near(a[i][1], b[i][1]) < 0.3 for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
+                # a way in, nor two that part on a bend.
+                # On flats in feet: all a bend is may be a quarter of a unit of u.)
+                apart = lambda i, a=a: lambda b: math.dist(P(a[i][1], d_(a[i][0]), 0), P(b[i][1], d_(b[i][0]), 0)) if FLATS else near(a[i][1], b[i][1])  # noqa: E731
+                if not any(all(apart(i)(b) < 0.3 for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
                     kept.append(a)
             aisles = kept
 
@@ -1493,8 +1500,8 @@ def build(k, spec):
                     D, z = (D0 + D1) / 2, (z0 + z1) / 2 - 0.08
                     u, i = run[0], 0
                     while (u := u + feet_to_u(u, d_(D), st["spots"] / (1 if i else 2))) < run[-1]:
-                        h, i = feet_to_u(u, d_(D), 0.35), i + 1
-                        band("suiteLight", [u - h, u + h], d_(D - 0.35), z, d_(D + 0.35), z)
+                        (c, h), i = about(u, d_(D), 0.35), i + 1
+                        band("suiteLight", [c - h, c + h], d_(D - 0.35), z, d_(D + 0.35), z)
                 if st.get("ends"):
                     for e in (run[0], run[-1]):
                         side_poly(st["ends"], e, [(d_(D), z) for D, z in st.get("endPts", st["pts"])])

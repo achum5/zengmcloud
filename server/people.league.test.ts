@@ -184,6 +184,55 @@ test("a GM makes their moves, an assistant and a viewer none", async () => {
 	assert.equal(room.why(late), "You don't have a team in this league.");
 }, 120_000);
 
+test("a team's board is for the devices it has now, and no others", async () => {
+	const { room, host, boss } = await start();
+	const mine = { uid: "gm1", key: teamKey(1) };
+	// (A room from before the server kept count of them.)
+	assert.deepEqual(room.readers, { 1: ["gm1"], 2: ["gm2"], 3: ["gm3"] });
+	room.readers = {};
+	delete room.host.readers;
+	makesMove(room, 2, { uid: "gm2", key: teamKey(2) });
+	await host.wake();
+	assert.deepEqual(room.readers, { 1: ["gm1"], 2: ["gm2"], 3: ["gm3"] });
+
+	// Another device of theirs, and an assistant.
+	const { value } = await asks(room, host, mine, "makePassword", {
+		device: true,
+	});
+	const tablet = phone("tablet");
+	const { password } = value;
+	assert.isUndefined(
+		(await asks(room, host, tablet, "password", { password })).why,
+	);
+	assert.deepEqual(room.readers[1], ["tablet", "gm1"]);
+	const ann = joins(room, "ann", "Ann");
+	await asks(room, host, boss, "give", {
+		to: { id: ann.shows },
+		team: { tid: 1, assistant: true },
+	});
+	assert.deepEqual(room.readers[1], ["tablet", "gm1", "ann"]);
+
+	// Signed out, taken off the team, and somebody else in their place.
+	await asks(room, host, mine, "signOut");
+	assert.deepEqual(room.readers[1], ["gm1", "ann"]);
+	await asks(room, host, boss, "give", {
+		to: { person: called(room, "Ann")!.id },
+		team: null,
+	});
+	assert.deepEqual(room.readers[1], ["gm1"]);
+	const bob = joins(room, "bob", "Bob");
+	await asks(room, host, boss, "give", {
+		to: { id: bob.shows },
+		team: { tid: 1 },
+	});
+	assert.deepEqual(room.readers, { 1: ["bob"], 2: ["gm2"], 3: ["gm3"] });
+	await asks(room, host, boss, "give", {
+		to: { person: called(room, "Bob")!.id },
+		team: null,
+	});
+	assert.deepEqual(room.readers[1], []);
+}, 120_000);
+
 test("everybody changes only those below them", async () => {
 	const { room, host, boss } = await start([1, 2, 3, 4]);
 	const give = (from: Device, name: string, part: unknown) =>

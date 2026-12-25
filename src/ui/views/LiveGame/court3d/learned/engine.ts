@@ -222,9 +222,12 @@ import {
 	RUN_OFF,
 } from "../rules.ts";
 import {
+	NEXT_BACK,
+	NEXT_BACK_MOST,
 	NEXT_BAND,
 	NEXT_KEEP,
-	NEXT_PACE,
+	NEXT_SD,
+	NEXT_SD_PACE,
 	NEXT_TO,
 	NEXT_PUT,
 	NEXT_SHOOTS,
@@ -232,7 +235,7 @@ import {
 	NEXT_AIR,
 	NEXT_W,
 	nextAt,
-	nextBy,
+	nextOn,
 	nextKind,
 	nextPlace,
 } from "./nextOff.ts";
@@ -255,6 +258,7 @@ import {
 	goOnWho,
 	offFloor,
 } from "./goOn.ts";
+import { STEADY_ON, STEADY_W } from "./steady.ts";
 import { legsOf, spared } from "../legs.ts";
 import type { CourtRatings, RatingKey } from "../ratings.ts";
 import { depthTilt, readTilt } from "./depth.ts";
@@ -1996,6 +2000,8 @@ type Scoring = {
 	accelVar2: number;
 	goR: number;
 	goW: number;
+	seW: number;
+	seOn: number;
 	cH: number;
 	cX: number;
 	cY: number;
@@ -2218,6 +2224,12 @@ const scoreGoOn = (m: Scoring): void => {
 	const n = m.AHEAD;
 	const { ux, uy, goR, goW, gVar2 } = m;
 	m.sums.band(n, HIS_FRAME, n * ux, n * uy, -Infinity, goR, goW, gVar2);
+};
+// (And the farther from there the less, a defender: steady.ts.)
+const scoreSteady = (m: Scoring): void => {
+	const n = m.AHEAD;
+	const on = n * m.seOn;
+	m.sums.band(n, HIS_FRAME, on * m.ux, on * m.uy, -Infinity, 0, m.seW, m.gVar2);
 };
 const scoreCushion = (m: Scoring): void => {
 	m.sums.band(m.cH, m, m.cX, m.cY, m.cA, m.cB, m.cW, m.gVar2);
@@ -2749,6 +2761,9 @@ const scoreMoves = (m: Scoring): void => {
 	}
 	if (m.goW > 0) {
 		scoreGoOn(m);
+	}
+	if (m.seW > 0) {
+		scoreSteady(m);
 	}
 	if (m.cH > 0) {
 		scoreCushion(m);
@@ -10990,6 +11005,9 @@ export const playLearned = (
 					: legsW *
 						legs[i]! *
 						spared(Math.hypot(x0 - gball[t * 3]!, y0 - gball[t * 3 + 1]!));
+			// (How he is going: his last tenth.)
+			const tx = gen[(t * 10 + i) * 2]! - gen[((t - 1) * 10 + i) * 2]!;
+			const ty = gen[(t * 10 + i) * 2 + 1]! - gen[((t - 1) * 10 + i) * 2 + 1]!;
 			// OFF THE MAN IT GOES TO NEXT (nextOff.ts): in the 3 s before the
 			// throw his man leaves him as NBA men did - till he goes back at
 			// him for it (recover.ts), above.
@@ -11019,7 +11037,6 @@ export const playLearned = (
 						nextU[i] =
 							NEXT_KEEP * nextU[i]! +
 							Math.sqrt(1 - NEXT_KEEP * NEXT_KEEP) * nextRng.normal();
-						const u = normalCdf(nextU[i]!);
 						const shoots =
 							toLast ||
 							(nxJ === shooter && !!plan && rel - plan.c <= NEXT_SHOOTS);
@@ -11034,30 +11051,27 @@ export const playLearned = (
 						nxOn = true;
 						nxX = wayAt(nxJ, t + AHEAD, 0);
 						nxY = wayAt(nxJ, t + AHEAD, 1);
-						nxA = Math.max(0, d0 + nextBy(kd, to, d0, u - NEXT_BAND));
-						nxB = Math.max(nxA, d0 + nextBy(kd, to, d0, u + NEXT_BAND));
-						// (And at his own place among them by then, however many steps
-						// it took: out to it from nearer, in from farther.)
-						const at = normalCdf(outU[i]!);
-						const pA = nextAt(kd, to, at - NEXT_BAND);
-						const pB = nextAt(kd, to, at + NEXT_BAND);
-						if (nxB < pA) {
-							nxA = nxB = Math.max(
-								nxB,
-								Math.min(pA, d0 + nextBy(kd, to, d0, NEXT_PACE)),
-							);
-						} else if (nxA > pB) {
-							nxA = nxB = Math.max(
-								0,
-								Math.min(
-									nxA,
-									Math.max(pB, d0 + nextBy(kd, to, d0, 1 - NEXT_PACE)),
-								),
-							);
-						} else {
-							nxA = Math.max(nxA, pA);
-							nxB = Math.min(nxB, pB);
-						}
+						const nowX = x0 - nxX;
+						const nowY = y0 - nxY;
+						const onX = nowX + tx * AHEAD;
+						const onY = nowY + ty * AHEAD;
+						const sd =
+							NEXT_SD + NEXT_SD_PACE * 10 * Math.sqrt(tx * tx + ty * ty);
+						// (And, however many steps it takes, to his own place among
+						// them by then: out to it from nearer, in from farther.)
+						const back = NEXT_BACK * (nextAt(kd, to, normalCdf(outU[i]!)) - d0);
+						const by =
+							Math.max(-NEXT_BACK_MOST, Math.min(NEXT_BACK_MOST, back)) +
+							sd * nextU[i]!;
+						const at =
+							nextOn(
+								kd,
+								to,
+								Math.sqrt(onX * onX + onY * onY),
+								Math.sqrt(nowX * nowX + nowY * nowY),
+							) + by;
+						nxA = Math.max(0, at - NEXT_BAND * sd);
+						nxB = Math.max(nxA, at + NEXT_BAND * sd);
 					}
 				}
 			});
@@ -11227,9 +11241,6 @@ export const playLearned = (
 			let usOn = false;
 			let usA = 0;
 			let usB = 0;
-			// (His last tenth.)
-			const tx = gen[(t * 10 + i) * 2]! - gen[((t - 1) * 10 + i) * 2]!;
-			const ty = gen[(t * 10 + i) * 2 + 1]! - gen[((t - 1) * 10 + i) * 2 + 1]!;
 			let usKey = 0;
 			// (At a screen of his own.)
 			let atScr = false;
@@ -12357,6 +12368,14 @@ export const playLearned = (
 					}
 				}
 			});
+			// A DEFENDER SETTLES (steady.ts): he goes on much as he is going, the
+			// harder the change the less likely. (Not with a pass coming by him, nor
+			// on his run out at a shooter: that is an NBA man's own, starts and
+			// stops and all.)
+			const seOf = ob >= 0 && i === S.MU[t * 10 + ob] ? 1 : 0;
+			const seW =
+				off[i] || ballBy || onRun ? 0 : (cfg.steadyW ?? STEADY_W)[seOf]!;
+			const seOn = (cfg.steadyOn ?? STEADY_ON)[seOf]!;
 			scoreMoves({
 				sums,
 				K,
@@ -12371,6 +12390,8 @@ export const playLearned = (
 				accelVar2,
 				goR,
 				goW,
+				seW,
+				seOn,
 				cH,
 				cX,
 				cY,

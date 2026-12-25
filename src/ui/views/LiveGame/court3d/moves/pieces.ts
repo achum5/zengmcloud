@@ -7,8 +7,8 @@
 // stood and ran with their arms hung where the middle of all men's hang.
 //
 // So this keeps the rest as men did it: stretches of a hundred and some of
-// them (piecesFilm.ts, two to eight seconds each), how his trunk, his arms and
-// the height of his hips went against what bearing.ts says of a man on his
+// them (piecesFilm.ts, two to eight seconds each), how his trunk, his arms,
+// the turn of his hips and the height of them went against what bearing.ts says of a man on his
 // path and his feet - all of him together, as it went, never one joint of one
 // and one of another. A man in the game does as one of them did for a couple
 // of seconds, one who was going as he is: his pace, his way, turning as he
@@ -26,6 +26,7 @@ const PARTS = [
 	"twist",
 	"tilt",
 	"hipTilt",
+	"legs",
 	"shN",
 	"elN",
 	"abN",
@@ -61,7 +62,7 @@ const OTHER = PARTS.map((k) => {
 	return i < 0 ? PARTS.indexOf(k) : i;
 });
 const SIGN = PARTS.map((k) =>
-	k === "twist" || k === "tilt" || k === "hipTilt" ? -1 : 1,
+	k === "twist" || k === "tilt" || k === "hipTilt" || k === "legs" ? -1 : 1,
 );
 
 // Every one of them is a look at him this long after the one before (ms).

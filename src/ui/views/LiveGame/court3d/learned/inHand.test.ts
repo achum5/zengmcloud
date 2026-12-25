@@ -99,7 +99,7 @@ test("in the engine he is held to his feet till he puts it down", () => {
 	let still = 0;
 	let with1 = 0;
 	for (const [q, c] of cases.entries()) {
-		for (let seed = 1; seed <= 10; seed++) {
+		for (let seed = 1; seed <= 30; seed++) {
 			const { frames } = playLearned(N, c.start, c.result, q * 31 + seed);
 			let f = 0;
 			while (f < frames.length) {
@@ -132,7 +132,7 @@ test("in the engine he is held to his feet till he puts it down", () => {
 			}
 		}
 	}
-	expect(with1).toBeGreaterThan(60);
+	expect(with1).toBeGreaterThan(180);
 	expect(still / with1).toBeGreaterThan(0.3);
 	expect(still / with1).toBeLessThan(0.65);
 }, 240_000);

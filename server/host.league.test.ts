@@ -396,6 +396,41 @@ test("only with the key, only what the main device could do, and only in time", 
 	assert.equal(room.versions.length, played);
 });
 
+test("a schedule nobody could go by is no schedule", async () => {
+	const room = await quietRoom(20);
+	const rule = newRule();
+	const autoPlay = { enabled: true, rules: [rule], timeZone: "UTC" };
+	room.host.autoPlay = structuredClone(autoPlay);
+	const { days: _, ...old } = rule;
+	const odd = [
+		null,
+		"every day",
+		{ ...rule, days: null },
+		{ ...rule, days: [9] },
+		{ ...rule, mode: "at", times: null },
+		{ ...rule, mode: "at", times: [7] },
+		{ ...rule, mode: "never" },
+		{ ...rule, start: 9 },
+		{ ...rule, everyMinutes: "30" },
+		{ ...rule, amount: "years" },
+		{ ...rule, label: { a: 1 } },
+	].map((odd) => room.ask("autoPlay", { ...autoPlay, rules: [rule, odd] }));
+	await server(room).wake();
+	for (const id of odd) {
+		assert.equal(room.why(id), "Not a schedule");
+	}
+	assert.deepEqual(room.host.autoPlay!.rules, [rule]);
+
+	// (One from before there was a choice of days.)
+	const fine = room.ask("autoPlay", {
+		...autoPlay,
+		rules: [{ ...old, more: "than it knows" }],
+	});
+	await server(room).wake();
+	assert.isUndefined(room.why(fine));
+	assert.deepEqual(room.host.autoPlay!.rules, [rule]);
+}, 60_000);
+
 test("a sim that can't go on says why", async () => {
 	const free = async () => {
 		const players = await idb.cache.players.indexGetAll("playersByTid", -1);
