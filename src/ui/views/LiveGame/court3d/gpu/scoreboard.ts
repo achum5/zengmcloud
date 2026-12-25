@@ -395,6 +395,7 @@ const FILES: Record<BoardFile, number> = {
 	trestle: 1,
 	swell: 1,
 	taper: 1,
+	billow: 1,
 	frame: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
