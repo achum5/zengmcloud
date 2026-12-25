@@ -13994,6 +13994,12 @@ _JMA_CLUB, _JMA_BOX, _JMA_SHUT = ("P", 145.0, 195.3), ("P", 177.0, 157.1), ("P",
 _JMA_B = ("P", 177.0, 0.0)
 
 
+def _jma_c(t, D):
+    # On a corner's flat: so far along it toward the end, so far out from the
+    # field's middle.
+    return D * 0.766 - t * 0.643, D * 0.643 + t * 0.766
+
+
 def _jma_open(a, near=False):
     # Round the open end, from one long side to the other, and round the other
     # (`near`: a is past the long sides' middles, across the field).
@@ -14013,7 +14019,7 @@ def _jma_decks():
     }
     up = {
         "plan": _JMA_300, "front": 0.0, "rows": 28, "rd": 2.35, "z0": 39.5, "rise": (1.5, 0.0), "kind": "lower", "wall": None,
-        "aisles": [S(0.0), S(54.0), S(106.0), E(0.0), E(54.0), E(108.0), E(160.0), ("F", 0.0), ("F", 47.0), ("F", -47.0)],
+        "aisles": [S(0.0), S(54.0), S(106.0), E(0.0), E(54.0), E(108.0), E(160.0), *({"line": [_jma_c(t, D) for D in (240.0, 312.0)]} for t in (17.0, 67.0, 117.0))],
         "handrails": "loops",
     }
     vom = {"w": 6.6, "rows": (0, 5), "side": 0, "stairs": (-1, 1), "stairW": 3.4, "h0": 2.6, "h1": 2.6, "accent": "tread", "wayMat": "tread"}
@@ -14021,8 +14027,8 @@ def _jma_decks():
     lo, ln = _jma_open(E(0.0))
     mo, mn = _jma_open(_JMA_CLUB)
     uo, un = _jma_open(_JMA_SHUT, True)
-    ends_ = [(("side", ("P", 111.3, 248.8)), 23), (("corner", ("P", 178.2, 169.0), ("P", 111.3, 248.8)), 23)]
-    ways = [S(0.0), S(54.0), S(106.0), E(0.0), E(54.0), E(108.0), E(160.0), ("F", 0.0)]
+    ends_ = [(("side", ("P", 136.4, 303.0)), 23), (("corner", ("P", 178.2, 169.0), ("P", 111.3, 248.8)), 23)]
+    ways = [S(0.0), S(54.0), S(106.0), E(0.0), E(54.0), E(108.0), E(160.0), ("P", *_jma_c(67.0, 251.0))]
     zz = {"front": 110.5, "rows": 2, "rd": 2.5, "z0": 19.9, "rise": (0.69, 0.0), "kind": "lower", "wall": "slab", "foot": 17.3, "aisles": [], "handrails": False, "gaps": [("at", E(y, 112.0), 4.5) for y in (54.0, 108.0)]}
     return [
         {
@@ -14071,7 +14077,8 @@ def _jma_strips():
         {"span": ("end", ("P", 246.5, 171.9)), "plan": _JMA_WALL, "mat": "trim", "pts": [(-0.6, 80.0), (0.0, 80.4), (0.0, 98.4)], "step": n},
         {"span": ring, "plan": _JMA_WALL, "mat": "plaster", "pts": [(-0.1, 91.5), (-1.6, 92.5), (-1.6, 97.6), (0.0, 98.4)], "step": n},
         # Behind the end's last rows and the long sides', to those walls.
-        {"span": ("side", ("P", 111.3, 248.8)), "plan": _JMA_300, "mat": "slab", "pts": [(54.05, 72.4), (55.0, 72.4)], "step": n},
+        {"span": ("side", ("P", 136.4, 303.0)), "plan": _JMA_300, "mat": "slab", "pts": [(54.05, 72.4), (55.0, 72.4)], "step": n},
+        {"span": ("corner", ("P", 178.2, 169.0), ("P", 111.3, 248.8)), "plan": _JMA_300, "mat": "slab", "pts": [(54.05, 72.4), (82.0, 72.4)], "step": n},
     ]
     for sp in club:
         out += [
@@ -14102,6 +14109,22 @@ def _jma_panels():
         for qy in (-1, 1):
             for m, pts in (("trim", [(-26.8, 80.0), (22.0, 73.0), (7.0, 92.0), (-26.8, 92.0)]), ("boxFront", [(22.0, 73.0), (124.0, 73.0), (142.0, 92.0), (7.0, 92.0)]), ("plaster", [(124.0, 73.0), (144.0, 73.0), (144.0, 92.0), (142.0, 92.0)])):
                 out.append({"mat": m, "pts": [at(qx, qy, t, z, 299.3) for t, z in pts], "out": (-qx * c, -qy * s, 0)})
+            # The long sides' last rows' end, over the corner's.
+            x, y = (lambda v, qx=qx: 47.0 + qx * v), 25.0 + _JMA_MID + qy * 169.15
+            out.append({"mat": "trim", "pts": [(x(232.0), y, 72.3), (x(246.6), y, 72.3), (x(246.6), y, 84.6), (x(232.0), y, 76.0)], "out": (0, qy, 0)})
+            # What blows the air in, out from under the roof's edge.
+            for t in (9.0, 53.5, 98.0):
+                f = lambda t, z, d, qx=qx, qy=qy: at(qx, qy, t, z, 299.3 - d)
+                o = (-qx * c, -qy * s, 0)
+                a, b = t - 4.3, t + 4.3
+                out += [
+                    {"mat": "black", "pts": [f(a + 0.3, 89.9, 6.05), f(b - 0.3, 89.9, 6.05), f(b - 0.3, 92.0, 6.05), f(a + 0.3, 92.0, 6.05)], "out": o},
+                    {"mat": "column", "pts": [f(a, 89.6, 6.0), f(b, 89.6, 6.0), f(b, 92.3, 6.0), f(a, 92.3, 6.0)], "out": o},
+                    {"mat": "column", "pts": [f(a + 2.4, 86.0, 0.0), f(b - 2.4, 86.0, 0.0), f(b, 89.6, 6.0), f(a, 89.6, 6.0)], "out": (*o[:2], -1)},
+                ]
+                for e, k in ((a, 2.4), (b, -2.4)):
+                    n = 1 if k < 0 else -1
+                    out.append({"mat": "column", "pts": [f(e, 92.3, 0.0), f(e + k, 86.0, 0.0), f(e, 89.6, 6.0), f(e, 92.3, 6.0)], "out": (-qx * s * n, qy * c * n, 0)})
     # The temporary stand's sides and back: navy sheets.
     y0, y1, y2 = 77.5, 104.9, 153.4
     for e in (-1, 1):
@@ -14139,6 +14162,8 @@ def _jma_boxes():
         # the baskets.
         B("boxFront", (-8.0, 102.0), (-17.3, -17.0), (0.0, 3.3)),
         *(B("boxFront", x, (a, b), (0.0, 3.3)) for x in ((-29.3, -29.0), (120.0, 120.3)) for a, b in ((-7.5, 20.5), (29.5, 57.5))),
+        # The box behind the stand across the field, its score on top.
+        B("boxFront", (29.0, 65.0), (153.4, 165.0), (0.0, 17.0)),
         # The walk between the temporary stand's two parts; the hospitality
         # platform before the shut end, its sheet behind.
         B("concreteL", (-35.6, 129.6), (98.6, 104.9), (2.4, 3.0)),
@@ -14147,7 +14172,7 @@ def _jma_boxes():
     ]
 
 
-def _syracuse():
+def _syracuse(own):
     lamps = 5
     return {
         "MIDDLE_Y": _JMA_MID,
@@ -14168,7 +14193,7 @@ def _syracuse():
         "TRIM": "#d9480f",
         "BOX_FRONT": "#0e1b4d",
         "PLASTER": "#a3a4a8",
-        "CEIL": "#4a4a4e",
+        "CEIL": "#6a696b",
         "STEEL": "#6a6766",
         "COLUMN": "#8d8986",
         "HOUSE": 0.3,
@@ -14205,7 +14230,7 @@ def _syracuse():
                 for sp in (("from", "fl", _JMA_BOX, "fl", _JMA_CLUB), ("from", "fr", _JMA_CLUB, "fr", _JMA_BOX), ("from", "nr", _JMA_BOX, "nr", _JMA_CLUB), ("from", "nl", _JMA_CLUB, "nl", _JMA_BOX))
             ],
             "strips": _jma_strips(),
-            "panels": _jma_panels(),
+            "panels": _jma_panels() + (own_art("SYR") if own else []),
             "boxes": _jma_boxes(),
             "blocks": _jma_blocks(),
         },
@@ -14213,5 +14238,5 @@ def _syracuse():
 
 
 _JMA_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "SEAT_THIRD": NEUTRAL_SEAT, "BOX_FRONT": "#2b2f37", "TRIM": "#4b525a"}
-ARENAS["wireless"] = {**_syracuse(), **_JMA_GREY}
-ARENAS["school-SYR"] = _syracuse()
+ARENAS["wireless"] = {**_syracuse(False), **_JMA_GREY}
+ARENAS["school-SYR"] = _syracuse(True)

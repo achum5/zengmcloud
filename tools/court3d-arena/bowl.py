@@ -3704,7 +3704,9 @@ def build_crown():
     for i in range(2 * C):
         for j in range(2 * C):
             u0, u1, v0, v1 = i / (2 * C), (i + 1) / (2 * C), j / (2 * C), (j + 1) / (2 * C)
-            face("suiteCeil", [sail(u0, v0), sail(u1, v0), sail(u1, v1), sail(u0, v1)], down)
+            # (In flat halves: a bent one is looked at from beside itself.)
+            face("suiteCeil", [sail(u0, v0), sail(u1, v0), sail(u1, v1)], down)
+            face("suiteCeil", [sail(u0, v0), sail(u1, v1), sail(u0, v1)], down)
     for i in range(1, C):
         for f in (lambda t, c=i / C: (c, t), lambda t, c=i / C: (t, c)):
             pts = [(*plan(*f(k / C)), crown_sail(*f(k / C)) - 1.0) for k in range(C + 1)]

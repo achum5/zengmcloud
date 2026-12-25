@@ -121,11 +121,12 @@ describe("where a building's rows meet the scorer's table", () => {
 					}
 				}
 				// (No bare floor there: the crowd a few steps back at the most - or,
-				// up on a wall of its own past a way round, as in one of them.)
+				// up on a wall of its own past a way round, as in one of them, or on
+				// risers of their own past one, as in the Wireless Dome.)
 				assert.isAbove(
 					first,
 					(b.secondRow ? SECOND_ROW_BACK : TABLE_SEAT_Y) -
-						(key === "college3-dome" ? 9 : 6.5),
+						(key === "wireless" ? 15 : key === "college3-dome" ? 9 : 6.5),
 					key,
 				);
 			}

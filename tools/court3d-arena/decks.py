@@ -478,7 +478,7 @@ def build(k, spec):
     # (Round an oval its bends are as many as it needs.)
     STEP = 18.0 if FLATS else 60.0 if OVAL else 9.0
 
-    PLAN_BENDS = [()]
+    PLAN_BENDS, PLAN_BENDS_AT = [()], [None]
 
     def us_of(ua, ub, step=STEP):
         pts = {ua, ub} | {c for c in (*BENDS, *PLAN_BENDS[0]) if ua + 1e-6 < c < ub - 1e-6}
@@ -593,13 +593,30 @@ def build(k, spec):
                     seen[u, d] = min((c + off - nx * x - ny * y) / w for nx, ny, c in sides if (w := nx * dx + ny * dy) > 0.05) - d
                 return seen[u, d]
 
-            bends = sorted({on_plan(q, *p)[0] % L + j * L for q in QUARTERS for p in pts[1:-1] for j in (-1, 0, 1, 2)})
+            bent = {}
+
+            def bends(*Ds):
+                # Where its line bends, that far out: its corners' own way out
+                # isn't the path's, so each row has its bends elsewhere.
+                us = set()
+                for D in Ds:
+                    D = round(D, 4)
+                    if D not in bent:
+                        at_ = []
+                        for (ax, ay, a), (bx, by, b) in zip(sides, sides[1:]):
+                            a, b, w = a + D - D0, b + D - D0, ax * by - ay * bx
+                            at_.append(((a * by - b * ay) / w, (ax * b - bx * a) / w))
+                        bent[D] = {on_plan(q, *p)[0] % L for q in QUARTERS for p in at_}
+                    us |= bent[D]
+                return sorted({u + j * L for u in us for j in (-1, 0, 1, 2)})
+
             PLANS[key] = more, lambda x, y: D0 + out(x, y), bends
-        PLAN[0], PLAN_D[0], PLAN_BENDS[0] = PLANS[key]
+        PLAN[0], PLAN_D[0], PLAN_BENDS_AT[0] = PLANS[key]
+        PLAN_BENDS[0] = PLAN_BENDS_AT[0](*(part["D"] if isinstance(part.get("D"), tuple) else [p[0] for p in part["pts"]] if "pts" in part else [part.get("front", D0)]))
         PLAN_AT[0] = D0
         k["BOW"][0] = PLAN[0]
         fn(part)
-        PLAN[0], PLAN_D[0], PLAN_BENDS[0], k["BOW"][0] = None, None, (), None
+        PLAN[0], PLAN_D[0], PLAN_BENDS[0], PLAN_BENDS_AT[0], k["BOW"][0] = None, None, (), None, None
 
     def bowed(part, fn):
         # fn on a part, further out at its stations as its "bow" says.
@@ -849,7 +866,13 @@ def build(k, spec):
                 a = _Line(a, own.get("rows", (0, rows)), own.get("w", AW))
                 # (The same one twice, at both its ends; not one that goes on over
                 # a way in, nor two that part on a bend.)
-                if not any(all(near(a[i][1], b[i][1]) < 0.3 for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
+                # (For a line of its own, in feet: its rows on past a sharp bend of
+                # the path's are all at one u of it.)
+                if PLAN[0]:
+                    same = lambda i, a=a: (lambda b: math.dist(*(P(c[i][1], d_(c[i][0]), 0)[:2] for c in (a, b))) < 0.6)
+                else:
+                    same = lambda i, a=a: (lambda b: near(a[i][1], b[i][1]) < 0.3)
+                if not any(all(same(i)(b) for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
                     kept.append(a)
             aisles = kept
 
@@ -857,6 +880,8 @@ def build(k, spec):
             mix = dk.get("mix")
             prev = []
             for r in range(rows):
+                if PLAN[0]:
+                    PLAN_BENDS[0] = PLAN_BENDS_AT[0](D[r], D[r + 1])
                 rr = row_runs(r)
                 z = Z[r]
                 Dm = (D[r] + D[r + 1]) / 2

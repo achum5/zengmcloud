@@ -191,6 +191,7 @@ describe("the boards over center court built in Blender", () => {
 		"cant",
 		"marquee",
 		"swell",
+		"stadium",
 		"taper",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
@@ -231,7 +232,11 @@ describe("the boards over center court built in Blender", () => {
 			}
 			// (Levien Gymnasium's and Hammel Court's are on their two end walls,
 			// over the doors.)
-			assert.isAbove(low, ["gym", "bulbs"].includes(style) ? 9 : 20);
+			// (The Wireless Dome's lowest stands on the back of a stand.)
+			assert.isAbove(
+				low,
+				["gym", "bulbs"].includes(style) ? 9 : style === "stadium" ? 15 : 20,
+			);
 			// (A small building's, nothing but screens on its walls: not as tall.)
 			assert.isAbove(
 				z1,
