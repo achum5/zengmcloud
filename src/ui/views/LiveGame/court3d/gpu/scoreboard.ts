@@ -110,7 +110,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // the team's name in letters standing on top, four more in under it, a wide one on
 // the walls across two of the upper corners (its build_marquee); Assembly Hall's
 // two long ones and two short held apart on bare trusses, a panel per team beside
-// each picture, the name standing on it (its build_trestle); Pauley Pavilion's four
+// each picture, the name standing on it (its build_trestle); the Breslin Center's
+// four bowed out, sharp corners between them, a lit line over and under (its
+// build_swell); Pauley Pavilion's four
 // leaning out over their feet, the panels between them narrower down, under a
 // crown with the building's name on it, over a ring and a drum, a long one low
 // on the wall across each of the floor's corners (its build_taper). The
@@ -161,7 +163,9 @@ export const BUILDING_BOARDS = [
 	"cant",
 	"marquee",
 	"trestle",
+	"swell",
 	"taper",
+	"frame",
 	"campus",
 	"campusLarge",
 	"campusSmall",
@@ -388,7 +392,9 @@ const FILES: Record<BoardFile, number> = {
 	campusSmall: 2,
 	marquee: 3,
 	trestle: 1,
+	swell: 1,
 	taper: 1,
+	frame: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {
