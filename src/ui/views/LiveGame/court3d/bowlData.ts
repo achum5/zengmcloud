@@ -3,6 +3,7 @@ import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import { type Camera, MAIN_RIG } from "./camera.ts";
 import { farFloor } from "./farFloor.ts";
+import type { OwnFloor } from "./floorAround.ts";
 import { COURT_H, COURT_W, type HungClock } from "./geometry.ts";
 import {
 	type DownLight,
@@ -1082,6 +1083,8 @@ export const COLLEGE_BOWLS: Record<
 		board?: BoardStyle | BuildingBoard;
 		// Its seats' shells, where they aren't the color of what is sat on.
 		seatShell?: string;
+		// Its own floor, from the court's edge out to the stands.
+		floor?: OwnFloor;
 	}
 > = {
 	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats
@@ -1621,6 +1624,31 @@ export const COLLEGE_BOWLS: Record<
 			ceiling: "#c9c9c7",
 			slats: "#9b9c9d",
 			steel: "#8f9092",
+		},
+	},
+	// Thompson-Boling Arena's (its cameras solved off ten photos from its seats,
+	// arenas/college/1-mega-thompson-boling): eight flats, thirty rows and
+	// twenty-four over a ribbon board all round, two floors of suites along the
+	// far side in place of the upper ones, white trusses both ways; four
+	// screens swelling out in their middles over a ring, one on a pier in each
+	// upper corner. (Its low walls in greys: a school's own, SchoolArena trim.)
+	boling: {
+		v: 1,
+		tier: 1,
+		board: "billow",
+		seatShell: "#17181b",
+		floor: { side: 4.4, end: 12.3, color: "#17181b" },
+		colors: {
+			tread: "#3a3a3c",
+			concreteL: "#8a8983",
+			slab: "#5a5a5c",
+			plaster: "#c9c2b0",
+			suiteWall: "#cdbf9f",
+			suiteFloor: "#5b5148",
+			cream: "#d9cdb0",
+			column: "#75757a",
+			steel: "#c9c4b2",
+			ceiling: "#1d1e22",
 		},
 	},
 	// McCarthey Athletic Center's (photos, arenas/college/7-small-mccarthey):
