@@ -11,6 +11,7 @@ import { groupByUnique, orderBy } from "../../common/utils.ts";
 import { player, team } from "../core/index.ts";
 import {
 	faBoardActive,
+	faBoardKnown,
 	faBoardShown,
 	faResultsShown,
 	getMyFaBoard,
@@ -539,6 +540,7 @@ export default defineView({
 				}
 
 				faBoard = {
+					known: faBoardKnown(),
 					numSlots: g.get("userTids").length,
 					pids,
 					// (Without any team's board - a day recorded before boards

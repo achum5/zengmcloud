@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2164,
+		n: 2165,
 		date: "2026-12-24",
 		text: "3D defenders play more like NBA ones: they stay between their man and the basket, keep their feet calm instead of darting about, and leave fewer open lanes. Players now pump fake in set plays too, so a game has about as many fakes as an NBA one, and a defender up close sometimes jumps at it.",
+	},
+	{
+		n: 2164,
+		date: "2026-12-24",
+		text: "Your free agent board stays where it is when you reload the Free Agents page in an online league. It could look empty until you opened the page again, and ranking somebody then replaced it.",
 	},
 	{
 		n: 2163,
