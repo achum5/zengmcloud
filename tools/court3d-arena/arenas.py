@@ -16548,13 +16548,13 @@ def _fin_panels():
         far, near = sy < 0, sy > 0
         yb = 129.0 if far else _FIN_NEAR
         a, b = (sx * p, sy * (W - p)), (sx * (W - yb), sy * yb)
-        wall("plaster", a, b, w, roof, 6)
+        wall("suiteAccent", a, b, w, roof, 6)
         f = lambda t, d=0.2: (a[0] + (b[0] - a[0]) * t - sx * d, a[1] + (b[1] - a[1]) * t - sy * d)  # noqa: E731, B023
         wall("trim", f(0.17), f(0.45 if far else 0.62), w, (w + 0.1, 25.5))
         wall("leather", f(0.12, 0.3), f(0.45 if far else 0.62, 0.3), (w, 25.3), (w + 1.7, 27.4))
         if sx < 0:
             c, d = (-(W - p), sy * p), (-125.5, sy * (W - 125.5))
-            wall("plaster", c, d, w, roof, 6)
+            wall("suiteAccent", c, d, w, roof, 6)
             g = lambda t, k=0.2: (c[0] + (d[0] - c[0]) * t + k, c[1] + (d[1] - c[1]) * t - sy * k)  # noqa: E731, B023
             wall("trim", g(0.17), g(0.5), w, (w + 0.1, 25.5))
             wall("leather", g(0.12, 0.3), g(0.5, 0.3), (w, 25.3), (w + 1.7, 27.4))
@@ -16562,16 +16562,16 @@ def _fin_panels():
             # The students' end goes on past the hall's own walls: the pale wall
             # under the timber as far as its first post, dark ones beyond.
             c, d, e = (W - p, sy * p), (W - B, sy * B), (X, sy * B)
-            wall("plaster", c, d, w, roof, 2)
-            wall("plaster", d, e, w, roof, 3)
+            wall("suiteAccent", c, d, w, roof, 2)
+            wall("suiteAccent", d, e, w, roof, 3)
             wall("boxFront", (98.0, sy * (B - 0.25)), (e[0], sy * (B - 0.25)), 21.3, 30.2, 2)
-            wall("plaster", e, (K, sy * 21.0), 30.0, roof, 2)
+            wall("suiteAccent", e, (K, sy * 21.0), 30.0, roof, 2)
             # (The ceiling out there, as high as the timber beside it.)
             for (x0, y0), (x1, y1), (x2, y2), (x3, y3) in (((90.6, 51.4), (e[0], B), (e[0], 6.0), (114.0, 28.0)), ((e[0], B), (K, 21.0), (K, 0.0), (e[0], 6.0))):
                 add("ceiling", [(x, sy * y, _fin_roof(x, y) - 0.02) for x, y in ((x0, y0), (x1, y1), (x2, y2), (x3, y3))], down)
         # What the timber stands on.
-        add("plaster", [(sx * (p - 4.6), sy * (p + 0.6), 17.4), (sx * (p + 0.6), sy * (p - 4.6), 17.4), (sx * (p + 0.6), sy * (p - 4.6), w), (sx * (p - 4.6), sy * (p + 0.6), w)], (-sx, -sy, 0))
-        add("plaster", [(sx * (p - 4.6), sy * (p + 0.6), 17.4), (sx * (p + 0.6), sy * (p - 4.6), 17.4), (sx * (p + 1.0), sy * (p + 1.0), 17.4)], up)
+        add("suiteAccent", [(sx * (p - 4.6), sy * (p + 0.6), 17.4), (sx * (p + 0.6), sy * (p - 4.6), 17.4), (sx * (p + 0.6), sy * (p - 4.6), w), (sx * (p - 4.6), sy * (p + 0.6), w)], (-sx, -sy, 0))
+        add("suiteAccent", [(sx * (p - 4.6), sy * (p + 0.6), 17.4), (sx * (p + 0.6), sy * (p - 4.6), 17.4), (sx * (p + 1.0), sy * (p + 1.0), 17.4)], up)
         # The walk across the corner: floor, front, glass, rail.
         c0, c1 = ((50.4, 66.6), (66.6, 50.9)) if sx < 0 else ((50.4, 66.6), (93.0, 47.8))
         back = (72.0, 71.0) if sx < 0 else (92.6, 50.2)
@@ -16583,10 +16583,10 @@ def _fin_panels():
         k = 2.2
         wall("cream" if sx > 0 else "black", (sx * (c0[0] + n[0] * k), sy * (c0[1] + n[1] * k)), (sx * (c1[0] + n[0] * k), sy * (c1[1] + n[1] * k)), 0.0, w - 1.3, 2)
         add("cream", [(sx * c0[0], sy * c0[1], w - 1.3), (sx * c1[0], sy * c1[1], w - 1.3), (sx * (c1[0] + n[0] * k), sy * (c1[1] + n[1] * k), w - 1.3), (sx * (c0[0] + n[0] * k), sy * (c0[1] + n[1] * k), w - 1.3)], down)
-    wall("plaster", (-11.6, -129.0), (11.6, -129.0), 44.0, roof, 2)
-    wall("plaster", (-(W - _FIN_NEAR), _FIN_NEAR), (W - _FIN_NEAR, _FIN_NEAR), 28.0, roof, 6)
-    wall("plaster", (-125.5, -15.1), (-125.5, 15.1), 40.0, roof, 2)
-    wall("plaster", (K, -21.0), (K, 21.0), 38.0, roof, 4)
+    wall("suiteAccent", (-11.6, -129.0), (11.6, -129.0), 44.0, roof, 2)
+    wall("suiteAccent", (-(W - _FIN_NEAR), _FIN_NEAR), (W - _FIN_NEAR, _FIN_NEAR), 28.0, roof, 6)
+    wall("suiteAccent", (-125.5, -15.1), (-125.5, 15.1), 40.0, roof, 2)
+    wall("suiteAccent", (K, -21.0), (K, 21.0), 38.0, roof, 4)
     # (The walk past the upper stands, each side of them, to the walls.)
     for sx, sy, _ in _FIN_Q:
         if sx < 0:
@@ -16614,7 +16614,7 @@ def _fin_panels():
         add("slab", [a, b, c], up)
         add("slab", [b, d, c], up)
         add("slab", [a, c, (130.0, g * B, 34.8)], up)
-        wall("plaster", (130.0, g * 43.1), (130.0, g * B), w, 34.8)
+        wall("suiteAccent", (130.0, g * 43.1), (130.0, g * B), w, 34.8)
     add("slab", [(143.5, -28.0, 41.0), (143.5, 28.0, 41.0), (K, 21.0, 41.0), (K, -21.0, 41.0)], up)
     # The ways out under the students' walk: a door between two dark sides.
     for g in (-1, 1):
@@ -16671,26 +16671,40 @@ def _fin_cables():
     for g in (-1, 1):
         for y in (21.5, 37.0):
             for dy, dz in ((-0.7, 0.6), (0.7, 0.6), (0.0, -0.6)):
-                ln("column", 0.1, (-52.0, g * y + dy, 37.4 + dz), (52.0, g * y + dy, 37.4 + dz))
+                ln("steel", 0.1, *((x, g * y + dy, 37.4 + dz) for x in range(-52, 53, 13)))
             for i in range(26):
                 x = -52.0 + 4.0 * i
-                ln("column", 0.05, (x, g * y - 0.7, 38.0), (x + 2.0, g * y, 36.8), (x + 4.0, g * y - 0.7, 38.0))
-                ln("column", 0.05, (x, g * y + 0.7, 38.0), (x + 2.0, g * y, 36.8), (x + 4.0, g * y + 0.7, 38.0))
+                ln("steel", 0.05, (x, g * y - 0.7, 38.0), (x + 2.0, g * y, 36.8), (x + 4.0, g * y - 0.7, 38.0))
+                ln("steel", 0.05, (x, g * y + 0.7, 38.0), (x + 2.0, g * y, 36.8), (x + 4.0, g * y + 0.7, 38.0))
             for x in (-50.0, -26.0, 0.0, 26.0, 50.0):
                 ln("steel", 0.04, (x, g * y, 38.0), (x, g * y, _fin_roof(x, y) - 1.0))
     # The steel under the crown the board hangs from.
     top, foot, h = 66.0, 54.5, 4.8
     c = [(-h, -h), (h, -h), (h, h), (-h, h)]
     for (ax, ay), (bx, by) in zip(c, c[1:] + c[:1]):
-        ln("column", 0.32, (ax, ay, top), (ax, ay, foot))
-        ln("column", 0.28, (ax, ay, foot), (bx, by, foot))
-        ln("column", 0.2, (ax, ay, top), (bx, by, foot))
-        ln("column", 0.2, (bx, by, top), (ax, ay, foot))
-    ln("column", 0.2, (-h, -h, foot), (h, h, foot))
-    ln("column", 0.2, (h, -h, foot), (-h, h, foot))
+        ln("suiteCeil", 0.32, (ax, ay, top), (ax, ay, foot))
+        ln("suiteCeil", 0.28, (ax, ay, foot), (bx, by, foot))
+        ln("suiteCeil", 0.2, (ax, ay, top), (bx, by, foot))
+        ln("suiteCeil", 0.2, (bx, by, top), (ax, ay, foot))
+    ln("suiteCeil", 0.2, (-h, -h, foot), (h, h, foot))
+    ln("suiteCeil", 0.2, (h, -h, foot), (-h, h, foot))
     # The posts under the timber at the students' end, leaning out.
     for g in (-1, 1):
-        ln("column", 0.6, (89.2, g * 52.8, _FIN_WALK), (95.3, g * 46.7, 35.6))
+        ln("steel", 0.6, *((89.2 + 6.1 * t, g * (52.8 - 6.1 * t), _FIN_WALK + (35.6 - _FIN_WALK) * t) for t in (0.0, 0.33, 0.67, 1.0)))
+    return out
+
+
+def _fin_washes():
+    # Even over all of it: from under the light trusses over the floor, from
+    # close under the ceiling over the stands.
+    out = []
+    for x in range(-120, 121, 30):
+        for y in range(-120, 121, 30):
+            r = _fin_roof(x, y)
+            if r < 32.0 or (abs(x) + abs(y) > _FIN_WALL and not (x > 0 and abs(y) < _FIN_BOX[0])):
+                continue
+            z = 33.0 if abs(x) < 50 and abs(y) < 35 else r - 9.0
+            out.append(((47.0 + x, 25.0 + y, z), (47.0 + x, 25.0 + y, z + 20.0), (28.0, 28.0), 1250.0 if abs(x) + abs(y) < 90 else 1900.0))
     return out
 
 
@@ -16721,12 +16735,13 @@ def _finneran(own):
         "PANEL": "#b4b1aa",
         "SUITE_WALL": "#595d60",
         "COLUMN": "#cfcdc6",
-        "PILASTER": "#cfcdc6",
-        "WOOD": "#6a3a1c",
-        "WOOD_LIGHT": "#cda470",
+        # (What is up under the roof, in its own light: the walls' tops, the
+        # timber; the steel and the ducts in "suiteCeil".)
+        "SUITE_ACCENT": "#c9c4ba",
+        "COUNTER": "#6a3a1c",
+        "WOOD_LIGHT": "#dcc49c",
         "CEIL": "#c3b8a2",
-        "SLATS": "#8d8269",
-        "STEEL": "#9b9a96",
+        "STEEL": "#cfcdc6",
         "FLOOR_RING": "woodLight",
         "HOUSE": 0.6,
         "ROOF": "closed",
@@ -16736,16 +16751,17 @@ def _finneran(own):
         "CLOSED": {
             "peaks": {
                 "pier": _FIN_PIER, "crown": _FIN_PEAK[0], "tip": _FIN_PEAK[1], "beam": (2.4, 4.7), "edge": (1.6, 3.4),
-                "girders": (7, 0.8, 1.7), "cross": (1.3, 2.4), "ribs": (20, 1.5, 0.5), "strips": {"every": 0.098, "w": 0.45, "drop": 1.35},
+                "girders": (7, 0.8, 1.7), "cross": (1.3, 2.4), "ribs": (20, 1.5, 0.5), "mats": {"girder": "suiteCeil", "rib": "ceiling", "timber": "counter"}, "strips": {"every": 0.098, "w": 0.45, "drop": 1.35},
             },
             "lamps": [(x, y, 35.8) for y in (21.5, 37.0) for x in (8.0, 24.0, 40.0)],
             "lit": [(0.0, 52.0, 44.0, 70.0, 20.0, 0.32), (56.0, 0.0, 44.0, 20.0, 60.0, 0.32), (0.0, 88.0, 52.0, 50.0, 24.0, 0.3), (96.0, 0.0, 52.0, 24.0, 50.0, 0.3), (0.0, 0.0, 50.0, 60.0, 40.0, 0.3)],
+            "ductMat": "suiteCeil",
             "ducts": [(2.15, 41.0, [(62.0, 0.0), (62.0, 4.1), (4.0, 63.9), (-4.0, 63.9), (-62.0, 4.1), (-62.0, -4.1), (-4.0, -63.9), (4.0, -63.9), (62.0, -4.1), (62.0, 0.0)])],
             "houseUp": 0.0,
         },
         "LAMP_COLOR": (1.0, 0.985, 0.95),
-        # (Up at the ceiling, as its own long lamps have it lit.)
-"WASHES": [((47.0 + x, 25.0 + y, z), (47.0 + x, 25.0 + y, z + 20.0), size, 3000.0 if not x and not y else 8000.0) for x, y, z, size in ((0.0, 0.0, 47.0, (64.0, 64.0)), (92.0, 0.0, 47.0, (44.0, 44.0)), (-92.0, 0.0, 47.0, (44.0, 44.0)), (0.0, 92.0, 47.0, (44.0, 44.0)), (0.0, -92.0, 47.0, (44.0, 44.0)))],
+        # (Up at the ceiling all over, as its own long lamps have it lit.)
+        "WASHES": _fin_washes(),
         "BANNERS_BACK": 3.3,
         "BANNERS_Z": 35.0,
         "BANNERS_FAR": 88.0,

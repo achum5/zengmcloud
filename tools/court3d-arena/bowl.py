@@ -888,8 +888,8 @@ MATS = {
     "suiteFloor": mat_diffuse("suiteFloor", hexrgb("#6a5847")),
     "suiteCeil": mat_diffuse("suiteCeil", hexrgb("#d8d0c4")),
     "suiteLight": mat_emit("suiteLight", (1.0, 0.72, 0.45, 1), float(os.environ.get("SUITE_POWER", "2.0"))),
-    "suiteAccent": mat_diffuse("suiteAccent", hexrgb("#7a2b25")),
-    "counter": mat_diffuse("counter", hexrgb("#3b2a20")),
+    "suiteAccent": mat_diffuse("suiteAccent", hexrgb(SPEC.get("SUITE_ACCENT", "#7a2b25"))),
+    "counter": mat_diffuse("counter", hexrgb(SPEC.get("COUNTER", "#3b2a20"))),
     "counterTop": mat_diffuse("counterTop", hexrgb("#cfc8bb")),
     "tv": mat_emit("tv", (0.45, 0.58, 0.8, 1), float(os.environ.get("TV", "0.4"))),
     "mullion": mat_diffuse("mullion", hexrgb("#1a1b1f")),
@@ -3872,6 +3872,7 @@ elif ROOF == "closed":
     # "mat" where they aren't the ceiling's own;
     # "downs": round lamps let into it (the Levien Gymnasium's), {"at": [((x, y),
     # ...), ...] in groups, each where it is on the plan, "r": how big round};
+    # "ductMat": what the "ducts" are of ("pilaster").
     # "ducts": round ones [(radius, z, [(x, y), ...]), ...] from the middle of
     # the floor; "pendants": lamps hung from it, (z, [(x, y), ...]), alike in
     # every quarter.
@@ -3891,7 +3892,8 @@ elif ROOF == "closed":
     # the one along each wall; "girders": (how many a piece, w, deep), from one
     # beam across, "cross": (w, deep) of the one across them in the middle;
     # "ribs": (how many, w, deep) in the ceiling between those; "strips": long
-    # lamps under it, {"every": a share of the piece, "w", "drop"}.}
+    # lamps under it, {"every": a share of the piece, "w", "drop"};
+    # "mats": what the "girder"s, the "rib"s and the "timber" are of.}
     #   "lit": the house lights' own places, [(x, y, z, w, d, share), ...] from
     # the middle of the floor, alike both ways.
     # A lamp's third number: how high it is, where that isn't just under it.
@@ -3982,6 +3984,7 @@ elif ROOF == "closed":
         px, py, pz = p["pier"]
         piers = [(-px, -py), (px, -py), (px, py), (-px, py)]
         n = p["girders"][0] + 1
+        mats = {"girder": "column", "rib": "slats", "timber": "wood", **p.get("mats", {})}
 
         def at_(i, m, t, down=0.0):
             (ax, ay), (bx, by) = piers[i], piers[(i + 1) % 4]
@@ -4019,10 +4022,10 @@ elif ROOF == "closed":
                 for o in (-w, w):
                     a, b = at_(i, 0.0, t, rd_), at_(i, 1.0, t, rd_)
                     e = at_(i, 0.0, t + o)
-                    twisted("slats", [at_(i, 0.0, t + o), at_(i, 1.0, t + o), b, a], (e[0] - a[0], e[1] - a[1], -rw / rd_))
+                    twisted(mats["rib"], [at_(i, 0.0, t + o), at_(i, 1.0, t + o), b, a], (e[0] - a[0], e[1] - a[1], -rw / rd_))
             for j in range(1, n):
-                bar("column", at_(i, j / n, 0.0), at_(i, j / n, 1.0), gw, gd)
-            bar("column", at_(i, 0.0, 0.5), at_(i, 1.0, 0.5), cw, cd_)
+                bar(mats["girder"], at_(i, j / n, 0.0), at_(i, j / n, 1.0), gw, gd)
+            bar(mats["girder"], at_(i, 0.0, 0.5), at_(i, 1.0, 0.5), cw, cd_)
             for j in range(n):
                 # (Staggered: each bay's half a step on from the one before.)
                 t = st["every"] * (0.45 if j % 2 == 0 else 0.95)
@@ -4032,9 +4035,9 @@ elif ROOF == "closed":
                     bar("glowWhite", a, b, st["w"], 0.3, "b")
                     t += st["every"]
             # The timber: from the crown, along both walls.
-            bar("wood", at_(i, 0.0, 0.0), at_(i, 1.0, 0.0), *p["beam"])
+            bar(mats["timber"], at_(i, 0.0, 0.0), at_(i, 1.0, 0.0), *p["beam"])
             for a, b in ((at_(i, 1.0, 0.0), at_(i, 1.0, 1.0)), (at_(i, 0.0, 1.0), at_(i, 1.0, 1.0))):
-                bar("wood", a, b, *p["edge"])
+                bar(mats["timber"], a, b, *p["edge"])
 
     if PK_:
         four_peaks(PK_)
@@ -4102,7 +4105,7 @@ elif ROOF == "closed":
             # (On a little past each bend, or it gapes there.)
             t = 0.42 * r / math.dist(a, b)
             ends_ = ((p[0] + (p[0] - q[0]) * (t if p not in (pts[0], pts[-1]) else 0.0), p[1] + (p[1] - q[1]) * (t if p not in (pts[0], pts[-1]) else 0.0)) for p, q in ((a, b), (b, a)))
-            pipe("pilaster", *((CX + x, CY + y, z) for x, y in ends_), r, 10, step=24.0)
+            pipe(CL.get("ductMat", "pilaster"), *((CX + x, CY + y, z) for x, y in ends_), r, 10, step=24.0)
     if CL.get("pendants"):
         z, at = CL["pendants"]
         PENDANTS += sorted({(CX + sx * x, CY + sy * y, z) for x, y in at for sx in (-1, 1) for sy in (-1, 1)})
