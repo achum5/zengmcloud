@@ -6,6 +6,7 @@ import {
 	atlasFine,
 	BOARD_MATERIALS,
 	BOARD_STYLES,
+	BUILDING_BOARDS,
 	type BoardData,
 	type BoardFile,
 	type BoardStyle,
@@ -82,6 +83,64 @@ const NAMES = new Set([
 	"drum",
 	"wheel",
 ]);
+
+// How much of each region's screens (sq ft) reads right, and backwards: how
+// its picture goes round against the way its face is turned.
+const readings = (b: BoardData) => {
+	const out = new Map<string, { right: number; backwards: number }>();
+	const [aw, ah] = b.atlas;
+	for (let i = 0; i < b.index.length; i += 3) {
+		const [p, q, r] = [0, 1, 2].map((k) => {
+			const v = b.index[i + k]!;
+			return {
+				x: [0, 1, 2].map((n) => b.pos[v * 4 + n]! * b.unit),
+				u: (b.uv[v * 2]! / 65535) * aw,
+				v: (b.uv[v * 2 + 1]! / 65535) * ah,
+			};
+		}) as [
+			{ x: number[]; u: number; v: number },
+			{ x: number[]; u: number; v: number },
+			{ x: number[]; u: number; v: number },
+		];
+		const turn = (q.u - p.u) * (r.v - p.v) - (q.v - p.v) * (r.u - p.u);
+		const u = (p.u + q.u + r.u) / 3;
+		const v = (p.v + q.v + r.v) / 3;
+		const on = Object.entries(b.regions).find(
+			([, g]) => u > g.x && u < g.x + g.w && v > g.y && v < g.y + g.h,
+		);
+		if (!on || Math.abs(turn) < 16) {
+			continue;
+		}
+		const [d, e] = [q, r].map((o) => o.x.map((n, k) => n - p.x[k]!)) as [
+			number[],
+			number[],
+		];
+		const area =
+			Math.hypot(
+				d[1]! * e[2]! - d[2]! * e[1]!,
+				d[2]! * e[0]! - d[0]! * e[2]!,
+				d[0]! * e[1]! - d[1]! * e[0]!,
+			) / 2;
+		const sum = out.get(on[0]) ?? { right: 0, backwards: 0 };
+		sum[turn > 0 ? "right" : "backwards"] += area;
+		out.set(on[0], sum);
+	}
+	return out;
+};
+
+describe("what the boards show", () => {
+	for (const style of [...BOARD_STYLES, ...BUILDING_BOARDS]) {
+		test(`${style}: none of it backwards, from below neither`, async () => {
+			for (const [name, sum] of readings(await load(style))) {
+				// (A ball's leather has nothing to read; a sliver of Miami's ring
+				// is folded under.)
+				if (name !== "ball") {
+					assert.isBelow(sum.backwards, 0.05 * sum.right, name);
+				}
+			}
+		});
+	}
+});
 
 describe("the boards over center court built in Blender", () => {
 	// (Cleveland's, Charlotte's, New York's, Los Angeles's, San Francisco's,

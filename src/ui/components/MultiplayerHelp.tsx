@@ -555,3 +555,36 @@ export const DiscordHelp = () => (
 		</p>
 	</HelpPopover>
 );
+
+export const DraftAlertsHelp = () => (
+	<HelpPopover className="ms-1" title="Draft alerts">
+		<p>
+			Draft alerts go to your phone, if you turned on notifications, and to your
+			team's post in the league's Discord.
+		</p>
+		<p>Every GM picks their own.</p>
+	</HelpPopover>
+);
+
+export const DiscordIdHelp = () => (
+	<HelpPopover
+		className="ms-1"
+		maxWidth={MAX_WIDTH}
+		title="Your Discord user ID"
+	>
+		<p className="mb-1">
+			This is a long number, not your username. In Discord:
+		</p>
+		<ol className="ps-3">
+			<li className="mb-2">
+				In your settings, go to Advanced and turn on Developer Mode.
+			</li>
+			<li className="mb-2">
+				Open your own profile, or right click your name on a computer, and
+				choose "Copy User ID".
+			</li>
+			<li>Paste it here.</li>
+		</ol>
+		<p>Everybody in the league's Discord can see your ID there already.</p>
+	</HelpPopover>
+);

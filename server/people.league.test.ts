@@ -158,6 +158,11 @@ test("a GM makes their moves, an assistant and a viewer none", async () => {
 	await host.wake();
 	assert.equal(room.why(assistants), "Only the team's GM can do that.");
 	assert.isUndefined(room.why(theirs));
+	const what = { picksAway: [3] };
+	assert.isDefined((await asks(room, host, ann, "alerts", what)).why);
+	const gm1 = { uid: "gm1", key: teamKey(1) };
+	assert.isUndefined((await asks(room, host, gm1, "alerts", what)).why);
+	assert.deepEqual(room.shown!.teams[1]!.alerts, what);
 	for (const label of ["playMenu.day", "playMenu.stop"]) {
 		const id = room.move(1, label);
 		await host.wake();
