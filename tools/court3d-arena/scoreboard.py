@@ -5477,7 +5477,9 @@ def slab(name, pts_list, mat):
 
 
 X0, X1, Y0, Y1 = -13.0, COURT_W + 13.0, -12.0, 62.0
-slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], hexmat("floorMat", "#9a7452"))
+# (What the floor gives back up: maple - and, "swell", whose pale rim lies
+# right over it, that with the dark paint and people round it.)
+slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], hexmat("floorMat", {"swell": "#968c7e"}.get(STYLE, "#9a7452")))
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)

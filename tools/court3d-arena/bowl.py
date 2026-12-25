@@ -704,7 +704,9 @@ TIMBER = SPEC.get("TIMBER")
 # deck (ROOF_MAT), {"at": [(x, y), ...] their middles from center court, "size",
 # "z", "mat"}. `floods`: the court's own lights in rows out over the stands,
 # {"at": [(x, y, z, how many, how far apart along the court), ...] a quarter of
-# them, "power": how much of a catwalk's light they give in all}.
+# them, "power": how much of a catwalk's light they give in all}. `glow`: (z, w,
+# d, how much): light from under it on all of the roof's steel, a sheet of it
+# that high (a white one, seen on a game night as light as the floor).
 GRID = SPEC.get("GRID")
 
 # (HIP, ROOF "hip" - the Dean Dome's: a hipped roof of eight planes down from a
@@ -3386,7 +3388,9 @@ def build_grid():
     bd = T.get("boards")
     for x, y in bd["at"] if bd else ():
         (w, d), x, y, z = bd["size"], CX + x, CY + y, bd["z"]
-        # (Cut off at the walls.)
+        # (None whose middle is past the walls.)
+        if not inside(x, y):
+            continue
         face(bd["mat"], [(x + a * w / 2, y + b * d / 2, z) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
     for x, y, z, n, gap in T["floods"]["at"] if T.get("floods") else ():
         # (Each a box tipped in at the court, a yoke up to the walk over it.)
@@ -5104,6 +5108,10 @@ for (cx, cy, sx, sy) in [
 for x, y, z, w, d in GRID.get("lit", ()) if GRID else ():
     for s_ in (-1, 1):
         add_area("houseUp", (CX + x, CY + s_ * y, z), (w, d), 160000 * HOUSE)
+if GRID and GRID.get("glow"):
+    # (What the floor and the haze give the roof's steel, from under it.)
+    z, w, d, _much = GRID["glow"]
+    add_area("glow", (CX, CY, z), (w, d), _much * w * d, aim=(CX, CY, z + 1.0))
 # (Under a dome, the light trusses' lamps out over the stands.)
 TRUSS_LAMP = float(os.environ.get("TRUSS_LAMP", "9000"))
 for i, (x, y, z, aim) in enumerate(RIB_LAMPS):

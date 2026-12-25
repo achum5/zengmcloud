@@ -13440,7 +13440,7 @@ def _bre_decks():
             "cuts": [{"q": "fr", "rows": (0, 8), "a": a, "b": b}, {"q": "nr", "rows": (0, 8), "a": b, "b": a}],
         },
         {
-            **_BRE_LOWER, "span": ("ring",), "seatW": 1.62, "mats": ("tread", "riserL", "concreteL"), "wall": "fascia", "handrails": "loops",
+            **_BRE_LOWER, "span": ("ring",), "seatW": 1.62, "mats": ("tread", "riserL", "concreteL"), "wall": "fascia", "foot": 6.8, "handrails": "loops",
             "aisles": [S(14.5), *(_bre_miter(i, 34.7, 75.2) for i in range(4)), E(0.0)], "aisleW": 3.7,
         },
         {
@@ -13451,18 +13451,52 @@ def _bre_decks():
     ]
 
 
-def _bre_s(i, D):
-    # How far along flat i its bend toward the end's (2) or the side's (3) is.
-    x, y = _bre_bend(2, D)
+def _bre_s(i, D, j=2):
+    # How far along flat i bend j (one of its two) is.
+    x, y = _bre_bend(j, D)
     a = math.radians(_BRE_FACE[i])
     return x * math.cos(a) - y * math.sin(a)
 
 
+def _bre_steps(j, Ds, zs, half, mat):
+    # Steps up along bend j, a half of each on either flat, square to it: each's
+    # front and top, their sides (in all four quarters).
+    out = []
+    line = lambda D: (_bre_pt(j, _bre_s(j, D, j) - half, D), _bre_bend(j, D), _bre_pt(j + 1, _bre_s(j + 1, D, j) + half, D))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            at = lambda q, z: (47.0 + sx * q[0], 25.0 + sy * q[1], z)
+            put = lambda pts, o: out.append({"mat": mat, "pts": pts, "out": o})
+            mx, my = _bre_bend(j, Ds[0])
+            n = math.hypot(mx, my)
+            inw = (-sx * mx / n, -sy * my / n, 0)
+            for k in range(1, len(zs)):
+                a, b = line(Ds[k - 1]), line(Ds[k]) if k < len(Ds) else None
+                for i in (0, 1):
+                    put([at(a[i], zs[k - 1]), at(a[i + 1], zs[k - 1]), at(a[i + 1], zs[k]), at(a[i], zs[k])], inw)
+                    if b:
+                        put([at(a[i], zs[k]), at(a[i + 1], zs[k]), at(b[i + 1], zs[k]), at(b[i], zs[k])], (0, 0, 1))
+            for i, w in ((0, 1), (2, -1)):
+                # (The parapet's cut ends.)
+                a, b = line(_BRE_BACK)[i], line(_BRE_BACK + 0.8)[i]
+                c = line(_BRE_BACK)
+                o = (sx * w * (c[2][0] - c[0][0]), sy * w * (c[2][1] - c[0][1]), 0)
+                if mat != "black":
+                    put([at(a, 28.9), at(b, 28.9), at(b, 33.6), at(a, 33.6)], o)
+                    c = [(Ds[0], zs[1]), (Ds[1], zs[2]), (_BRE_BACK, zs[2])]
+                else:
+                    c = list(zip(Ds, zs[1:]))
+                for k in range(1, len(c)):
+                    a, b = line(c[k - 1][0])[i], line(c[k][0])[i]
+                    put([at(a, zs[0]), at(b, zs[0]), at(b, c[k - 1][1]), at(a, c[k - 1][1])], tuple(-v for v in o))
+    return out
+
+
 def _bre_strips():
     n = 40.0
-    heads = [S(14.5), *(("P", *_bre_bend(i, 75.6)) for i in range(4)), E(0.0)]
     feet = [S(14.5), *(("P", *_bre_bend(i, 34.4)) for i in range(4)), E(0.0)]
     at = lambda sts, ft: [("at", st, ft) for st in sts]
+    heads = at([S(14.5), E(0.0)], 1.9) + [("corner", _bre_p(i, _bre_s(i, _BRE_BACK, i) - 1.9, _BRE_BACK), _bre_p(i + 1, _bre_s(i + 1, _BRE_BACK, i) + 1.9, _BRE_BACK)) for i in range(4)]
     out = [
         # Behind the benches on the floor, up to the wall.
         {"span": ("ring",), "mat": "leather", "pts": [(32.3, 6.83), (34.7, 6.83)], "step": n, "gaps": [("corner", _bre_p(2, _bre_s(2, 33.5) - 3.6, 33.5), _bre_p(3, _bre_s(3, 33.5) + 3.6, 33.5), "fr", "nr")]},
@@ -13470,10 +13504,10 @@ def _bre_strips():
         {"span": ("ring",), "mat": "concreteL", "pts": [(34.75, 10.3), (34.2, 10.3), (34.2, 11.0), (34.75, 11.0)], "step": n},
         *({"span": ("ring",), "mat": "concreteL", "pts": [(34.3, 11.01), (34.5, 11.01)], "step": n, "gaps": at(feet, 2.0), "rail": h, "railMat": "cream"} for h in (1.8, 0.9)),
         # The parapet behind the last row, a walk behind it.
-        {"span": ("ring",), "mat": "concreteL", "pts": [(_BRE_BACK, 28.9), (_BRE_BACK, 33.6), (_BRE_BACK + 0.8, 33.6), (_BRE_BACK + 0.8, _BRE_HALL)], "step": n, "gaps": at(heads, 2.0)},
+        {"span": ("ring",), "mat": "concreteL", "pts": [(_BRE_BACK, 28.9), (_BRE_BACK, 33.6), (_BRE_BACK + 0.8, 33.6), (_BRE_BACK + 0.8, _BRE_HALL)], "step": n, "gaps": heads},
         {"span": ("ring",), "mat": "slab", "pts": [(_BRE_BACK + 0.8, _BRE_HALL), (93.0, _BRE_HALL)], "step": n},
         {"span": ("ring",), "mat": "plaster", "pts": [(93.0, _BRE_HALL), (93.0, 40.6)], "step": 24.0},
-        {"span": ("ring",), "mat": "ceiling", "pts": [(69.6, 38.6), (93.0, 40.6)], "step": 24.0, "n": 2},
+        {"span": ("ring",), "mat": "concreteL", "pts": [(69.6, 38.6), (93.0, 40.6)], "step": 24.0, "n": 2},
         # The ribbon board, the walk behind it, glass along its front.
         {"span": ("ring",), "mat": "ribbon", "pts": [(_BRE_D, 38.6), (_BRE_D, 42.25)]},
         {"span": ("ring",), "mat": "black", "pts": [(_BRE_D, 38.6), (69.6, 38.6)], "step": n},
@@ -13492,17 +13526,19 @@ def _bre_strips():
     return out
 
 
+# (How far out each of a flight's steps starts, how high they are.)
+_BRE_UP = ((74.2, 75.1, 76.0), (28.96, 30.21, 31.46, _BRE_HALL))
+_BRE_DOWN = ((32.5, 33.0, 33.5, 34.0, 34.6), (6.83, 7.8, 8.75, 9.7, 10.65, 11.6))
+
+
 def _bre_posts():
-    heads = [S(14.5), *(("P", *_bre_bend(i, 76.8)) for i in range(4)), E(0.0)]
-    feet = [S(14.5), *(("P", *_bre_bend(i, 33.5)) for i in (1, 3))]
     out = []
     # The steps on up through the parapet; the black ones from the benches on
-    # the floor to the lower bowl's.
-    for k in range(3):
-        z = 28.96 + (_BRE_HALL - 28.96) * (k + 1) / 3
-        out.append({"at": heads, "D": 75.5 + 0.9 * k, "z": (28.9, z), "half": (1.8, 0.46), "mat": "concreteL"})
-    for k in range(4):
-        out.append({"at": feet, "D": 32.75 + 0.5 * k, "z": (6.83, 7.8 + 0.95 * k), "half": (1.7, 0.27), "mat": "black"})
+    # the floor to the lower bowl's (those along a bend: _bre_panels).
+    for k, (a, b) in enumerate(zip(_BRE_UP[0], (*_BRE_UP[0][1:], 76.4))):
+        out.append({"at": [S(14.5), E(0.0)], "D": (a + b) / 2, "z": (28.9, _BRE_UP[1][k + 1] - 0.01), "half": (1.9, (b - a) / 2), "mat": "concreteL"})
+    for k, (a, b) in enumerate(zip(_BRE_DOWN[0], _BRE_DOWN[0][1:])):
+        out.append({"at": [S(14.5)], "D": (a + b) / 2, "z": (6.83, _BRE_DOWN[1][k + 1]), "half": (1.7, (b - a) / 2), "mat": "black"})
     # The back wall's columns, one at the head of each aisle.
     out.append({"at": [_bre_p(i, s, _BRE_TOP) for i, s in _BRE_HEADS], "D": _BRE_TOP - 0.5, "z": (72.4, _BRE_ROOF), "half": (1.0, 0.55), "mat": "pilaster"})
     out.append({"at": [("P", *_bre_bend(3, _BRE_TOP))], "D": _BRE_TOP - 0.5, "z": (72.4, _BRE_ROOF), "half": (1.0, 0.55), "mat": "pilaster"})
@@ -13532,6 +13568,10 @@ def _bre_panels():
         for k in (0, 1):
             put("boxFront", [a[k], a[k + 1], b[k + 1], b[k]], (0, 0, 1))
             put("boxFront", [a[k], a[k + 1], b[k + 1], b[k]], (0, 0, -1))
+    for i in range(4):
+        out += _bre_steps(i, *_BRE_UP, 1.9, "concreteL")
+    for i in (1, 3):
+        out += _bre_steps(i, *_BRE_DOWN, 1.7, "black")
     # The curtain rolled up round the whole bowl, in swags.
     ring = _bre_ring(70.6, 13.0)
     for (xa, ya), (xb, yb) in zip(ring, ring[1:] + ring[:1]):
@@ -13590,12 +13630,10 @@ def _breslin(own):
         "PILASTER": "#8c745a",
         "CREAM": "#d9dadb",
         "STEEL": "#b9bbbd",
-        "PANEL": "#c9ccd0",
-        "SEAT_DARK": "#1b1c1e",
-        "CEIL": "#4c4a47",
-        "BOX_FRONT": "#1a5743",
+        "CEIL": "#c9ccd0",
+        "BOX_FRONT": "#164235",
         "TRIM": "#18453b",
-        "FLOOR_RING": "slab",
+        "FLOOR_RING": "boxFront",
         "HOUSE": 0.3,
         "ROOF": "grid",
         "ROOF_MAT": "roof",
@@ -13605,9 +13643,10 @@ def _breslin(own):
             "mid": (x0 - 47.0, 0.0), "x": (g, 3 * g, 5 * g, 7 * g), "y": (g, 3 * g, 5 * g), "out": (178.0, 152.0), "foot": 69.0, "top": 81.0,
             "plan": [(round(x, 3), round(y, 3)) for x, y in ends], "slope": ((5 * g, 3 * g), (126.0, 122.0), 79.4),
             "chord": (1.1, 1.5), "web": (0.55, 0.55), "webMat": "steel", "beams": _bre_beams(),
-            "boards": {"at": [(x0 - 47.0 + 29.3 * i, 29.3 * (j + 0.5)) for i in range(-5, 6) for j in range(-5, 5)], "size": (26.6, 25.2), "z": 82.6, "mat": "panel"},
+            "boards": {"at": [(x0 - 47.0 + 29.3 * i, 29.3 * (j + 0.5)) for i in range(-5, 6) for j in range(-5, 5)], "size": (26.6, 25.2), "z": 82.6, "mat": "ceiling"},
             "lampZ": 60.0, "lamps": (), "floods": {"at": [(x, 58.6, 71.5, 4, 2.1) for x in (7.3, 22.0, 36.6, 51.3)], "power": 1.0},
             "lit": [],
+            "glow": (56.0, 200.0, 150.0, 4.0),
         },
         # (Six long ones round the floor's edges, hung since 2024; two light
         # trusses along it, one across its left end.)
@@ -13631,8 +13670,6 @@ def _breslin(own):
             "slants": _bre_slants(),
             "panels": _bre_panels(),
             "boxes": _bre_boxes(),
-            # (Two rows of chairs along the near sideline.)
-            "blocks": [{"at": (47.0, 55.4), "face": 270.0, "w": 84.0, "rows": 2, "pitch": 3.1, "z0": 0.0, "rise": 0.0, "kind": "dark", "seatW": 1.9, "aisles": (0.0,), "aisleW": 3.0}],
             "lamps": [{"at": [S(29.5), S(0.0), *(_bre_p(i, s, 85.0) for i, s in ((1, 24.0), (1, 45.0), (2, 0.0), (2, 24.0), (3, 6.0))), E(20.0)], "D": 85.0, "z": 39.2, "lit": 0.8}],
         },
     }

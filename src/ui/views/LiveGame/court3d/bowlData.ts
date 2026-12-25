@@ -1488,7 +1488,19 @@ export const COLLEGE_BOWLS: Record<
 		v: 1,
 		tier: 3,
 		board: "swell",
-		colors: {},
+		colors: {
+			boxFront: "#4a4f59",
+			leather: "#45474b",
+			tread: "#5f5f5d",
+			slab: "#5d5e61",
+			riserL: "#525251",
+			concreteL: "#7a7975",
+			plaster: "#7a6752",
+			cream: "#d9dadb",
+			pilaster: "#8c745a",
+			ceiling: "#c9ccd0",
+			steel: "#b9bbbd",
+		},
 	},
 };
 export const collegeBowlKey = (
