@@ -122,29 +122,3 @@ export const lookWhen = (
 		out[c - lo] = Math.max(1e-9, by(c + 0.5) - by(c - 0.5));
 	}
 };
-
-// WHO THE SCREEN IS FOR. The action planner is right on NBA states (a screen
-// off the ball in 15 of 100, half of them for the man who has it next, as the
-// real men there), but our ten stand a little looser, and on them it asked
-// for one for the next catcher 3.0 times in 100 plans where NBA men that long
-// from the pass ran 5.3, and for one while the shooter works alone, in his
-// last 3 s, 1.7 where they ran 0.9. What each kind is weighed by (added to
-// its log odds) so ours come out as theirs: for the man who has it next, set
-// by him, neither, and with no pass to come - the ball to move (or the shot
-// to go up) sooner than LEAN_SOON tenths on, and later. (81 games, 40,393
-// plans; ours 879 stretches of 4 games, on top of offWays.ts: all but the
-// first come out within 0.3 of theirs called.)
-//
-// For the man who has it next it is what is played that counts, not what is
-// called. Many of ours come to nothing (he has it before he is by the
-// screener, one of the two is late, the ball moves on before it starts), and
-// called as often as theirs, 20 in 100 trips had one for him where NBA ones
-// had 29 - every other kind was as many (8 whole games against 21). So those
-// are called more than theirs were, till as many are played.
-export const OFF_LEAN = {
-	next: [2.4, 3.4],
-	screener: 0.95,
-	other: 0.33,
-	kept: [-0.49, 0.23],
-};
-export const LEAN_SOON = { next: 20, kept: 30 };

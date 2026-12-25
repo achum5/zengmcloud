@@ -496,3 +496,65 @@ test("the lottery and the draft: when they are, and again an hour before", async
 	await wakeTill(host, Date.now() + 10 * HOUR);
 	assert.deepEqual(pushed, []);
 }, 60_000);
+
+test("a GM hears that their pick is close, as they want to, and is mentioned in Discord", async () => {
+	const room = await roomAt(atLottery);
+	phonesOn(room);
+	room.ask("discord", "https://discord.com/api/webhooks/123/secret-part");
+	const discordId = "123456789012345678";
+	const wrong = asGm(room, 0, "alerts", { picksAway: "all" });
+	const right = GMS.map((tid) =>
+		asGm(
+			room,
+			tid,
+			"alerts",
+			tid === 0 ? { picksAway: [5, 1, 77], discordId } : { picksAway: [] },
+		),
+	);
+	const host = server(room);
+	await host.wake();
+	assert(!room.answer(wrong)!.ok);
+	assert(right.every((id) => room.answer(id)!.ok));
+	assert.deepEqual(room.shown!.teams[0]!.alerts, {
+		picksAway: [5, 1],
+		discordId,
+	});
+
+	await wakeTill(host, START + 25 * HOUR + 1000);
+	for (;;) {
+		const { nextAt } = await host.wake();
+		if (
+			g.get("phase") === PHASE.DRAFT &&
+			(await draft.getOrder())[0]!.tid === 0
+		) {
+			break;
+		}
+		vi.setSystemTime(nextAt!);
+	}
+	await host.newsTold();
+	// (So many are in front of it as the draft starts.)
+	const { pick } = (await draft.getOrder())[0]!;
+	const near = toldTo(0)
+		.flatMap((title) => title.split(" · "))
+		.filter((title) => /away|clock/.test(title));
+	assert.deepEqual(near, [
+		...(pick > 2 ? [`You're ${Math.min(pick - 1, 5)} picks away`] : []),
+		...(pick > 1 ? ["You're 1 pick away"] : []),
+		`You're on the clock at ${pick}`,
+	]);
+	assert(!GMS.slice(1).some((tid) => /away/.test(toldTo(tid).join())));
+	const theirs = posted.filter(
+		({ place, content }) =>
+			place === room.discordRoom!.threads.t0 &&
+			/away|clock/.test(content ?? ""),
+	);
+	assert.equal(theirs.length, near.length, JSON.stringify(theirs));
+	for (const { content } of theirs) {
+		assert(content!.endsWith(`<@${discordId}>`), content);
+	}
+	// (Everybody reads who is on the clock, and nobody is mentioned there.)
+	const inResults = posted.filter(
+		({ place }) => place === room.discordRoom!.threads.results,
+	);
+	assert(!JSON.stringify(inResults).includes(discordId));
+}, 60_000);

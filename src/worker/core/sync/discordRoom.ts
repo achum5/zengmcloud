@@ -1,11 +1,13 @@
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { syncDebugLog } from "./debugLog.ts";
+import { alertsOf } from "./gmAlerts.ts";
 import {
 	createDiscordPoster,
 	type DiscordHook,
 	type DiscordRoom,
 } from "./discord.ts";
+import { isTurnPast } from "./newsNotices.ts";
 import { leagueBoards } from "./leaguePosts.ts";
 import type { Room } from "./roomDoor.ts";
 
@@ -46,8 +48,14 @@ const poster = createDiscordPoster({
 	league: () => g.get("lid"),
 	room: () => here()?.discord,
 	teams: async () =>
-		new Map((await idb.cache.teams.getAll()).map((t) => [t.tid, t])),
+		new Map(
+			(await idb.cache.teams.getAll()).map((t) => [
+				t.tid,
+				{ ...t, discordId: alertsOf(t.tid).discordId },
+			]),
+		),
 	boards: leagueBoards,
+	isPast: isTurnPast,
 	claimThread: async (place) => {
 		const at = here();
 		const claim = (await at?.room.claimDiscordThread(place)) ?? "busy";

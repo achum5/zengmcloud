@@ -262,6 +262,16 @@ const elbowOut = (
 
 // Where the middle of a hand of his goes on a man (`p`), which way is square off
 // the man there (`n`), which way his fingers lie (`v`): see handOnHim.
+const UP_MOST = 0.94;
+const UP_SOFT = 0.12;
+const noMore = (x: number, most: number, soft: number) => {
+	const over = x - most;
+	return over <= -soft
+		? x
+		: over >= soft
+			? most
+			: most - (soft - over) ** 2 / (4 * soft);
+};
 const spotOnHim = (
 	root: Pt3,
 	yaw: number,
@@ -297,7 +307,8 @@ const spotOnHim = (
 	const gap = near.d - out(near.x / near.d, near.y / near.d, up);
 	// (No further down than the arm gets that far out, and well short of it near
 	// the end of it: straight along its reach the hand shot up him as he went.)
-	const under = (l: number) => l * Math.max(0, 1 - (Math.max(0, gap) / l) ** 2);
+	// (Eased into: from the end of its reach down onto him, not dropped there.)
+	const under = (l: number) => l * smooth01(1.35 * (1 - Math.max(0, gap) / l));
 	// (Close to him, no lower than his own elbow: his forearm goes up to his
 	// hand, or it hangs down off a wrist bent double.)
 	const low =
@@ -326,15 +337,22 @@ const spotOnHim = (
 	dx /= dn;
 	dy /= dn;
 	const r = out(dx, dy, u);
-	// (On him as he leans, not as he would be standing up straight.)
+	// (On him as he leans, not as he would be standing up straight - and on the
+	// side of him, never over the edge onto the top of his shoulders: a hand by
+	// that edge turned over from the one to the other and back.)
+	const ax = T1.x - T0.x;
+	const ay = T1.y - T0.y;
+	const az = T1.z - T0.z;
+	const lift = ((dx * ax + dy * ay) * r) / (ax * ax + ay * ay + az * az);
+	const at = noMore(u, UP_MOST - lift, UP_SOFT);
 	const {
 		at: { x: px, y: py, z: pz },
 		off: n,
 	} = onTorso(
 		T,
-		T0.x + (T1.x - T0.x) * u + dx * r,
-		T0.y + (T1.y - T0.y) * u + dy * r,
-		T0.z + (T1.z - T0.z) * u,
+		T0.x + ax * at + dx * r,
+		T0.y + ay * at + dy * r,
+		T0.z + az * at,
 		ON,
 	);
 	// His fingers laid along him: on the way his forearm comes, and round him,
@@ -406,12 +424,18 @@ export const overHim = (
 	return over;
 };
 
+// (How far round behind him his hand goes on a man, degrees from the way he
+// faces: out on its own side, and across him.)
+const HAND_OUT = [150, 179] as const;
+const HAND_ACROSS = [90, 130] as const;
 // A hand of his on a man's body as the two of them are drawn. `root`: his
 // shoulder (the floor's frame), `yaw`: the way he faces; `side`: 1 his left
 // arm, -1 his right; `T`: the man's body; `up`: how far up it (0 his hips, 1
 // his chest), `round`: how far round from the nearest of it (its slope, on
 // past in front of him positive); `w`: how much of the arm; `over`: that much
-// further off him (see overHim). None, out of reach.
+// further off him (see overHim); `eased`: his shoulder and the way he faces for
+// where on the man it goes, and how much of it he reaches him with, worked out
+// step by step (see handsOff.ts byAt). None, out of reach.
 export const handOnHim = (
 	root: Pt3,
 	yaw: number,
@@ -423,6 +447,7 @@ export const handOnHim = (
 	round: number,
 	w: number,
 	over = 0,
+	eased?: { root: Pt3; yaw: number; w: number },
 ): HandOn | undefined => {
 	const long = (body.upper + body.fore) * LONG;
 	const c = Math.cos(yaw);
@@ -431,16 +456,37 @@ export const handOnHim = (
 		p: { x: px, y: py, z: pz },
 		n,
 		v: { x: vx, y: vy, z: vz },
-	} = spotOnHim(root, yaw, side, T, body, up, round);
+	} = spotOnHim(
+		eased?.root ?? root,
+		eased?.yaw ?? yaw,
+		side,
+		T,
+		body,
+		up,
+		round,
+	);
 	const hand = palmAt(body);
 	const wx = px + n.x * over - vx * hand;
 	const wy = py + n.y * over - vy * hand;
 	const wz = pz + n.z * over - vz * hand;
 	const far = Math.hypot(wx - root.x, wy - root.y, wz - root.z);
+	// (Round behind his shoulder an arm does not go: nor does a hand stay on a man
+	// he has turned away from.)
+	const lx = wx - root.x;
+	const ly = wy - root.y;
+	const behind =
+		(Math.atan2(side * (lx * s - ly * c), lx * c + ly * s) * 180) / Math.PI;
 	const much =
 		w *
-		(1 - smooth01((far / long - 1) / SHORT_BY)) *
-		smooth01((far / long - IN[0]) / (IN[1] - IN[0]));
+		(eased?.w ??
+			(1 -
+				smooth01(
+					behind >= 0
+						? (behind - HAND_OUT[0]) / (HAND_OUT[1] - HAND_OUT[0])
+						: (-behind - HAND_ACROSS[0]) / (HAND_ACROSS[1] - HAND_ACROSS[0]),
+				)) *
+				(1 - smooth01((far / long - 1) / SHORT_BY)) *
+				smooth01((far / long - IN[0]) / (IN[1] - IN[0])));
 	if (much < 0.01) {
 		return undefined;
 	}
