@@ -10480,11 +10480,23 @@ class Director {
 		};
 		// (Under the basket, though, he has it as it comes down: on with it
 		// before it goes through - he saw it going in. See outOfNet.)
+		// (Not before it has left the shooter's hands: a dunk is not in till it
+		// is, and nobody goes in under him for it.)
+		const shot = this.ball.findLast(
+			(q) => q.kind === "fly" && "pid" in q.from && !("pid" in q.to),
+		);
 		const netAt = (pid: number) =>
 			made && resultOf(made.type)?.kind === "make"
 				? Math.max(
 						this.free.get(pid) ?? 0,
-						readyAt(pid, made.actionStart + NET_READ, t),
+						readyAt(
+							pid,
+							Math.max(
+								made.actionStart + NET_READ,
+								Math.min(shot?.t0 ?? -Infinity, made.actionStart),
+							),
+							t,
+						),
 					)
 				: readyAt(pid, scored + 150, t);
 		// The man who can have it soonest: near it, and nothing else to do.
