@@ -96,7 +96,6 @@ import {
 	GLASS_ON,
 	type GlassSide,
 	glassDraws,
-	glassFrom,
 	glassRow,
 	glassWay,
 } from "../glass.ts";
@@ -1688,6 +1687,67 @@ const OWN_BACK = 4;
 const FLY_ACC = 30;
 const EVERY = 0.05;
 const STEP = EVERY * 1000;
+// ALONG HIS WAY LIKE A BODY. A shot up, he looks on ahead along his way and
+// eases into every start, turn and stop of it before he is there, his push
+// built up and let go from what it was, never put on all at once. Sprung
+// along after the spot he was to be at this moment, every man off the ball
+// was off at the same instant: .2 s after a shot left the hand 36% of the
+// defense was pushing over 12 ft/s2, all three away from the ball at once 17%
+// of the time (NBA 4.4 and .6%: SportVU 2015-16, 27 games, 3,249 shots).
+// FOLLOW_W: how quick he answers it (a second): the push itself is what
+// changes, critically damped. At 3.5 he was as sudden as before, at 2 he was
+// late to the glass.
+// FOLLOW_AHEAD: how much each spot ahead counts, an EVERY apart - what that
+// answer puts between him and a way, taken back out, so that he is on it and
+// not behind it.
+const FOLLOW_W = 2.6;
+// (With something of his to do there this soon, EVERYs, he goes by the clock
+// instead. And how hard he goes about it is by how fast that has him going,
+// from here to where his way is this many on.)
+const FOLLOW_MEET = 20;
+const FOLLOW_ASKS = 20;
+const FOLLOW_AHEAD: number[] = (() => {
+	const w = FOLLOW_W;
+	const out: number[] = [];
+	let p = 0;
+	let v = 0;
+	let a = 1;
+	const h = EVERY / 10;
+	for (let i = 0; i * EVERY < 9 / w; i++) {
+		let sum = 0;
+		for (let n = 0; n < 10; n++) {
+			a += (-w * w * w * p - 2 * w * w * v - 2 * w * a) * h;
+			v += a * h;
+			p += v * h;
+			sum += p;
+		}
+		out.push(sum);
+	}
+	const all = out.reduce((q, x) => q + x, 0);
+	return out.map((x) => x / all);
+})();
+const follow = (path: Pt[], j: number, P: Pt, V: Pt, A: Pt, dt: number): Pt => {
+	const w = FOLLOW_W;
+	const last = path.length - 1;
+	let x = 0;
+	let y = 0;
+	for (let i = 0; i < FOLLOW_AHEAD.length; i++) {
+		const q = path[Math.min(last, j + i)]!;
+		x += FOLLOW_AHEAD[i]! * q.x;
+		y += FOLLOW_AHEAD[i]! * q.y;
+	}
+	const w2 = 2 * w * w;
+	const w3 = w * w * w;
+	const k = 1 + 2 * w * dt;
+	const a = {
+		x: (A.x + (w3 * (x - P.x) - w2 * V.x) * dt) / k,
+		y: (A.y + (w3 * (y - P.y) - w2 * V.y) * dt) / k,
+	};
+	const al = Math.hypot(a.x, a.y);
+	return al > CHASE_ACC
+		? { x: (a.x * CHASE_ACC) / al, y: (a.y * CHASE_ACC) / al }
+		: a;
+};
 // (Laid down as runs no straighter than he went, feet: the floor's men
 // curve, the way real men do - see toMoves.)
 const CURVED = 0.03;
@@ -3944,10 +4004,12 @@ export type Turn = {
 	back?: ReadonlyMap<number, number>;
 };
 // (The ball this far from the rim it is brought to, ft, on the way there no
-// less than so long, ms, and by so long after the floor plays: see placeOf.)
+// less than so long, ms, and by so long after the floor plays: see placeOf.
+// And from there on he makes up no more than this, ft/s, to what is his next.)
 const COMES_AT = 38;
 const COMES_LEAST = 800;
 const COMES_PAST = 1500;
+const PLACE_MAKES_UP = 14;
 // (He is there with it no quicker than this, ft/s, from a stand.)
 const COMES_RUN = 14.5;
 // (How long it is before he has seen the ball is theirs, ms.)
@@ -4486,6 +4548,8 @@ export const spliceFloor = (
 		// Where the man on him has him going (see glassOf): as spotAt, but off
 		// to what the director has him do next no quicker than he runs there.
 		manAt: (t: number) => Pt;
+		// (His way on the glass alone, a STEP apart, on past when he leaves it.)
+		along?: Pt[];
 		movedBy: (t: number) => number;
 		end: number;
 		// (And, if he can't be eased onto it by then, no later than this.)
@@ -4637,14 +4701,13 @@ export const spliceFloor = (
 		if (side === 1 && man) {
 			return pairWay(man, rim, p, v, R, A2, u, w, reb, legs?.(pid, "loose"));
 		}
-		const from = glassFrom(p, v, rim);
 		const row = glassRow(side, shotFar);
 		return glassWay(
 			row,
 			p,
 			v,
 			rim,
-			glassDraws(row, from, u, w, reb),
+			glassDraws(row, p, v, rim, u, w, reb, R, A2),
 			R,
 			A2,
 			legs?.(pid, "loose"),
@@ -5978,6 +6041,16 @@ export const spliceFloor = (
 				v,
 				spotAt,
 				manAt: manAt ?? spotAt,
+				along:
+					glassWayOf && glassed.has(pid) && holdTill !== undefined
+						? Array.from(
+								{
+									length:
+										Math.ceil((holdTill - R) / STEP) + FOLLOW_AHEAD.length,
+								},
+								(_, i) => glassWayOf(R + i * STEP),
+							)
+						: undefined,
 				movedBy,
 				end,
 				latest,
@@ -6021,6 +6094,26 @@ export const spliceFloor = (
 			// first of them sets off: see ../runFives.ts.)
 			let places: { t: number; at: Map<Chaser, Pt> } | undefined;
 			let asked = false;
+			// (No farther behind than he can still make up by when the play next
+			// has something for him: an NBA five has a man still back under the
+			// other rim then one time in thirty - never the one the ball is on its
+			// way to in the corner three seconds later.)
+			const inTimeFrom = (c: Chaser, t: number, P: Pt): Pt => {
+				const m = c.meets.find((q) => R + q * STEP > t);
+				if (m === undefined) {
+					return P;
+				}
+				const due = R + m * STEP;
+				const S = c.spotAt(due);
+				const d = Math.hypot(P.x - S.x, P.y - S.y);
+				const may = (PLACE_MAKES_UP * (due - t)) / 1000;
+				return d <= may
+					? P
+					: {
+							x: S.x + ((P.x - S.x) * may) / d,
+							y: S.y + ((P.y - S.y) * may) / d,
+						};
+			};
 			const placeOf = (c: Chaser, k: number) => {
 				if (!asked && plays) {
 					asked = true;
@@ -6058,10 +6151,10 @@ export const spliceFloor = (
 							at: new Map(
 								five.map((o, i) => [
 									o,
-									{
+									inTimeFrom(o, t, {
 										x: Math.abs(base - run[i]!.depth),
 										y: run[i]!.across,
-									},
+									}),
 								]),
 							),
 						};
@@ -6551,7 +6644,39 @@ export const spliceFloor = (
 										? flyWays.get(c.tr.pid)
 										: undefined) ??
 									(glassed.has(c.tr.pid) ? c.spotAt : undefined));
-					if (own) {
+					const glassy =
+						own !== undefined && own === c.spotAt && glassed.has(c.tr.pid);
+					const eased =
+						t > c.air &&
+						(glassy ||
+							(!own &&
+								t > c.react &&
+								across === undefined &&
+								first - j > FOLLOW_MEET));
+					if (eased) {
+						const way = glassy ? c.along! : c.path;
+						// (As hard as the pace asks that has him where it goes a second
+						// on, the way a body goes about it.)
+						const q = way[Math.min(way.length - 1, j + FOLLOW_ASKS)]!;
+						const asks =
+							Math.hypot(q.x - c.p.x, q.y - c.p.y) / (FOLLOW_ASKS * dt);
+						pushing.x = c.p.x;
+						pushing.y = c.p.y;
+						pushing.vx = c.v.x;
+						pushing.vy = c.v.y;
+						pushing.ax = c.push.x;
+						pushing.ay = c.push.y;
+						a = pushOf(
+							pushing,
+							follow(way, j, c.p, c.v, c.push, dt),
+							c.body,
+							effortFor(asks, c.body),
+							dt,
+						);
+						if (glassy) {
+							a = shortOfLine(c.path, j, c.p, c.v, a);
+						}
+					} else if (own) {
 						const q = own(t - STEP);
 						const q1 = own(t);
 						a = {
