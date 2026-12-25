@@ -1976,6 +1976,35 @@ const CEILING_FALLS = 6;
 export const overCeiling = (z: number, ceiling: number) =>
 	z > ceiling - CEILING_FALLS;
 
+// ITS FILES FETCHED AHEAD, nothing of them kept here: while a game is built
+// before there is a court on the page, say (see Court3D's useBuiltFirst). A few
+// MB, the one thing in a game's 3D that is another game's - on a poor
+// connection as long as all the rest of its start - and the court, once it
+// asks, has them from this device: its own store of them (see public/sw.js),
+// or the browser's.
+const aheadOf = new Set<string>();
+export const fetchBowlAhead = (key: string) => {
+	if (typeof fetch === "undefined" || loadingKey === key || aheadOf.has(key)) {
+		return;
+	}
+	aheadOf.add(key);
+	const { bin, light } = urlsOf(key);
+	void Promise.all(
+		[bin, light].map(async (url) => {
+			const reader = (await fetch(url)).body?.getReader();
+			while (reader && !(await reader.read()).done) {
+				// (Let go of as it comes.)
+			}
+		}),
+	)
+		.catch(() => {
+			// (The court asks again.)
+		})
+		.then(() => {
+			aheadOf.delete(key);
+		});
+};
+
 // One building kept at a time (each is a few MB): the one last asked for.
 let loadingKey: string | undefined;
 let loading: Promise<Bowl | undefined> | undefined;

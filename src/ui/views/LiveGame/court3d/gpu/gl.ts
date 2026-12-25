@@ -8,6 +8,8 @@ export type Prog = {
 	u: (name: string) => WebGLUniformLocation | null;
 };
 
+export type ProgSoon = (now?: boolean) => Prog | null | undefined;
+
 export const compile = (
 	gl: WebGL2RenderingContext,
 	vert: string,
@@ -85,13 +87,14 @@ export const stillMaking = (gl: WebGL2RenderingContext) => {
 // what comes in after the first frames (a phone stalls a frame for each
 // one made at once - see props.ts): asked after, undefined while it is
 // still being made (where the card can say so - otherwise the first time
-// asked waits for it, as compile does), null if it can't be.
+// asked waits for it, as compile does; and so does one asked for `now`),
+// null if it can't be.
 export const compileSoon = (
 	gl: WebGL2RenderingContext,
 	vert: string,
 	frag: string,
 	locs?: readonly string[],
-): (() => Prog | null | undefined) => {
+): ProgSoon => {
 	const ext = gl.getExtension("KHR_parallel_shader_compile") as Parallel;
 	const p = gl.createProgram();
 	const shaders: WebGLShader[] = [];
@@ -121,11 +124,11 @@ export const compileSoon = (
 		now.add(p);
 	}
 	let made: Prog | null | undefined;
-	return () => {
+	return (now) => {
 		if (made !== undefined) {
 			return made;
 		}
-		if (ext && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) {
+		if (!now && ext && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) {
 			return undefined;
 		}
 		if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {

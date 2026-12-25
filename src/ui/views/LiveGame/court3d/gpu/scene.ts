@@ -34,6 +34,7 @@ import {
 } from "../bowlData.ts";
 import { nearInSight } from "../bowlChunks.ts";
 import {
+	bowlAhead,
 	bowlComing,
 	bowlOffCard,
 	nearRowsOn,
@@ -1887,6 +1888,11 @@ export const prepGpu = (
 			cut !== "bowl" &&
 			paintBowlOn(gl, cam, f.arena.bowl!.data, look, W, H);
 		if (look !== undefined && cut !== "bowl" && (!bowl || bowlComing(gl))) {
+			wants("bowl");
+		}
+		// (Its file still on its way: what draws it made meanwhile.)
+		if (!f.venue && f.arena.bowlSoon && cut !== "bowl") {
+			bowlAhead(gl);
 			wants("bowl");
 		}
 		const among = !!bowl && cam.seat !== undefined;

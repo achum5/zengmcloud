@@ -525,6 +525,8 @@ export const makeCourtLooks = ({
 	let fans: CrowdFace[] | undefined;
 	let bannerLogos = new Map<string, PicCanvas>();
 	let bowlData: Bowl | undefined;
+	// (Which building couldn't be had, if this one can't.)
+	let bowlNone: string | undefined;
 	let gymData: RoomData | undefined;
 	let gymLogo: { url: string; pic: PicCanvas | undefined } | undefined;
 	let mesh: "loading" | "ok" | "failed" = meshReady() ? "ok" : "loading";
@@ -1234,8 +1236,9 @@ export const makeCourtLooks = ({
 		const chairCrest = chairCrestOf([gid, crests[1], host], () =>
 			paintChairCrest(host ? undefined : home, crests[1]),
 		);
+		const bowlSoon = gpuHere() && !indoors && !bowlData && bowlNone !== bowlKey;
 		l.paint = paintedOf(
-			[paint, signs, rafters, banners, jumbotron, bowl, chairCrest],
+			[paint, signs, rafters, banners, jumbotron, bowl, bowlSoon, chairCrest],
 			() => ({
 				...paint,
 				...signs,
@@ -1243,6 +1246,7 @@ export const makeCourtLooks = ({
 				banners,
 				jumbotron,
 				bowl,
+				bowlSoon,
 				chairCrest,
 			}),
 		);
@@ -1740,9 +1744,19 @@ export const makeCourtLooks = ({
 				return;
 			}
 			let alive = true;
+			const from = performance.now();
 			void loadBowl(bk).then((b) => {
-				if (alive && b && b !== bowlData) {
+				logLine(
+					b
+						? `the building in after ${((performance.now() - from) / 1000).toFixed(1)} s`
+						: "the building not to be had",
+				);
+				if (alive && b !== bowlData) {
 					bowlData = b;
+					touch();
+				}
+				if (alive && !b) {
+					bowlNone = bk;
 					touch();
 				}
 			});

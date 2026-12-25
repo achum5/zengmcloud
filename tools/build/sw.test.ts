@@ -44,6 +44,8 @@ let live: Build;
 let online: boolean;
 let windows: number;
 let stored: Map<string, Response>;
+// (The 3D game's files' own store.)
+let kept: Map<string, Response>;
 let beforeFetch: ((path: string) => unknown) | undefined;
 
 const urlOf = (request: Input) =>
@@ -69,13 +71,33 @@ const siteFetch = async (input: Input, init?: Init) => {
 	return new Response(body, { headers: { "content-type": type } });
 };
 
-const cache = {
-	match: async (request: Input) => stored.get(urlOf(request))?.clone(),
+const cacheOf = (store: () => Map<string, Response>) => ({
+	match: async (request: Input) => store().get(urlOf(request))?.clone(),
 	put: async (request: Input, response: Response) => {
-		stored.set(urlOf(request), response);
+		store().set(urlOf(request), response);
 	},
-	keys: async () => [...stored.keys()].map((url) => new Request(url)),
-	delete: async (request: Input) => stored.delete(urlOf(request)),
+	keys: async () => [...store().keys()].map((url) => new Request(url)),
+	delete: async (request: Input) => store().delete(urlOf(request)),
+});
+const cache = cacheOf(() => stored);
+const keptCache = cacheOf(() => kept);
+
+// (What the build writes in for them: see buildSw.ts gameFiles.)
+const hashOf = (text: string) =>
+	createHash("sha256")
+		.update(text)
+		.digest()
+		.subarray(0, 9)
+		.toString("base64url");
+const gameFilesIn = (build: Build) => {
+	const files: Record<string, Record<string, string>> = {};
+	for (const [path, text] of Object.entries(build)) {
+		const [, folder, name] = /^\/(img\/arena)\/(.+)$/.exec(path) ?? [];
+		if (folder && name) {
+			(files[folder] ??= {})[name] = hashOf(text);
+		}
+	}
+	return files;
 };
 
 type Registration = {
@@ -88,11 +110,13 @@ type Registration = {
 const start = (build: Build, registration: Registration) => {
 	const listeners: Record<string, ((event: any) => void)[]> = {};
 	let skipped = false;
-	const manifest = Object.entries(build).map(([path, text]) => ({
-		url: path,
-		revision: path.startsWith("/gen/") ? null : sri(text),
-		integrity: sri(text),
-	}));
+	const manifest = Object.entries(build)
+		.filter(([path]) => !path.startsWith("/img/arena/"))
+		.map(([path, text]) => ({
+			url: path,
+			revision: path.startsWith("/gen/") ? null : sri(text),
+			integrity: sri(text),
+		}));
 	const self: any = {
 		Request: SwRequest,
 		FetchEvent,
@@ -103,7 +127,10 @@ const start = (build: Build, registration: Registration) => {
 		setTimeout,
 		console,
 		fetch: siteFetch,
-		caches: { open: async () => cache, match: cache.match },
+		caches: {
+			open: async (name: string) => (name === "game-files" ? keptCache : cache),
+			match: cache.match,
+		},
 		location: new URL(`${ORIGIN}/sw.js`),
 		registration,
 		clients: {
@@ -119,7 +146,9 @@ const start = (build: Build, registration: Registration) => {
 	};
 	self.self = self;
 	vm.runInNewContext(
-		code.replace("self.__WB_MANIFEST", JSON.stringify(manifest)),
+		code
+			.replace("self.__WB_MANIFEST", JSON.stringify(manifest))
+			.replace("self.__GAME_FILES", JSON.stringify(gameFilesIn(build))),
 		self,
 	);
 
@@ -187,6 +216,7 @@ describe("the offline copy (public/sw.js)", () => {
 		online = true;
 		windows = 1;
 		stored = new Map();
+		kept = new Map();
 		beforeFetch = undefined;
 		registration = {
 			scope: `${ORIGIN}/`,
@@ -316,4 +346,86 @@ describe("the offline copy (public/sw.js)", () => {
 			expect(await (await b.open("/")).text()).toBe(page("B"));
 		},
 	);
+
+	// The 3D game's own files: saved once used, under what is in them.
+	const ARENA = "/img/arena/bowl.bin";
+	const withArena = (version: string, arena: string): Build => ({
+		...makeBuild(version),
+		[ARENA]: arena,
+	});
+	const playing = async (build: Build) => {
+		live = build;
+		const sw = start(build, registration);
+		await sw.install();
+		await sw.activate();
+		return sw;
+	};
+	const asksOf = () => {
+		const asked: string[] = [];
+		beforeFetch = (path) => asked.push(path);
+		return asked;
+	};
+
+	test("a 3D game's file is asked of the site once, there offline and in the next version", async () => {
+		const a = await playing(withArena("A", "stands"));
+		expect(kept.size).toBe(0);
+		const asked = asksOf();
+		expect(await (await a.get(`${ARENA}?v=1`))!.text()).toBe("stands");
+		expect(asked).toEqual([ARENA]);
+		online = false;
+		expect(await (await a.get(`${ARENA}?v=1`))!.text()).toBe("stands");
+
+		online = true;
+		const b = await playing(withArena("B", "stands"));
+		online = false;
+		expect(await (await b.get(`${ARENA}?v=1`))!.text()).toBe("stands");
+	});
+
+	test("a 3D game's file built again is never the old one, its address the same", async () => {
+		const a = await playing(withArena("A", "stands"));
+		await a.get(`${ARENA}?v=1`);
+		const b = await playing(withArena("B", "new stands"));
+		expect(kept.size).toBe(0);
+		expect(await (await b.get(`${ARENA}?v=1`))!.text()).toBe("new stands");
+		online = false;
+		expect(await (await b.get(`${ARENA}?v=1`))!.text()).toBe("new stands");
+		expect(kept.size).toBe(1);
+	});
+
+	test("a 3D game's file from another version than the page's is not kept", async () => {
+		const a = await playing(withArena("A", "stands"));
+		live = withArena("B", "new stands");
+		expect(await (await a.get(ARENA))!.text()).toBe("new stands");
+		live = makeBuild("B");
+		expect(await (await a.get(ARENA))!.text()).toBe(page("B"));
+		expect(kept.size).toBe(0);
+	});
+
+	test("a 3D game's file asked for twice at once is one download", async () => {
+		const a = await playing(withArena("A", "stands"));
+		const asked = asksOf();
+		const got = await Promise.all([a.get(ARENA), a.get(ARENA), a.get(ARENA)]);
+		expect(await Promise.all(got.map((r) => r!.text()))).toEqual([
+			"stands",
+			"stands",
+			"stands",
+		]);
+		expect(asked).toEqual([ARENA]);
+	});
+
+	test("no more of them kept than there is room for, the first saved gone first", async () => {
+		// (150 MB at the most.)
+		const big = (k: number) => String(k).repeat(40 * 1024 * 1024);
+		const names = [1, 2, 3, 4].map((k) => `/img/arena/bowl-${k}.bin`);
+		const a = await playing({
+			...makeBuild("A"),
+			...Object.fromEntries(names.map((name, i) => [name, big(i + 1)])),
+		});
+		for (const name of names) {
+			await a.get(name);
+		}
+		expect([...kept.keys()].map((url) => new URL(url).pathname)).toEqual(
+			names.slice(1),
+		);
+	});
 });

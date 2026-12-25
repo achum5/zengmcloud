@@ -17,6 +17,41 @@ const addIntegrity: ManifestTransform = async (entries) => ({
 	warnings: [],
 });
 
+// The files a 3D game fetches as it goes, each with the hash of what is in it:
+// saved on the device once used (see THE 3D GAME'S OWN FILES in public/sw.js,
+// which works the hash out the same way), not up front with the rest.
+export const GAME_FOLDERS = [
+	"img/arena",
+	"img/ball",
+	"img/cities",
+	"img/hair",
+	"img/heads",
+	"img/moves",
+	"img/possessions",
+];
+export const gameFiles = async (dir: string) => {
+	const files: Record<string, Record<string, string>> = {};
+	for (const top of GAME_FOLDERS) {
+		const entries = await fs
+			.readdir(path.join(dir, top), { recursive: true, withFileTypes: true })
+			// (A sport without a 3D game has none of them.)
+			.catch(() => []);
+		for (const entry of entries.filter((e) => e.isFile())) {
+			const file = path.join(entry.parentPath, entry.name);
+			const folder = path
+				.relative(dir, entry.parentPath)
+				.split(path.sep)
+				.join("/");
+			(files[folder] ??= {})[entry.name] = createHash("sha256")
+				.update(await fs.readFile(file))
+				.digest()
+				.subarray(0, 9)
+				.toString("base64url");
+		}
+	}
+	return files;
+};
+
 // NOTE: This should be run *AFTER* all assets are built
 export const buildSw = async () => {
 	const { count, size, warnings } = await injectManifest({
@@ -44,6 +79,13 @@ export const buildSw = async () => {
 
 	warnings.forEach(console.warn);
 	console.log(`${count} files will be precached, totaling ${size} bytes.`);
+
+	const files = await gameFiles("build");
+	const sw = await fs.readFile("build/sw.js", "utf8");
+	await fs.writeFile(
+		"build/sw.js",
+		sw.replace("self.__GAME_FILES", () => JSON.stringify(files)),
+	);
 
 	await build({
 		input: "build/sw.js",

@@ -104,7 +104,7 @@ import {
 	joinBuildLine,
 	watchPageGone,
 } from "./buildFirst.ts";
-import { courtInputOf } from "./prestage.ts";
+import { buildingAhead, courtInputOf } from "./prestage.ts";
 import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
@@ -2021,6 +2021,8 @@ const useBuiltFirst = (
 			};
 		}
 		setSt({ gid, at: 0 });
+		// (The line idle meanwhile, but for this.)
+		buildingAhead(p.boxScore);
 		const theCourtUp = courtUp(gid);
 		const somethingUp = nothingUpYet();
 		const up = () => {

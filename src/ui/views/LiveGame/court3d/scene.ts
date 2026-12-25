@@ -1063,7 +1063,8 @@ export type ArenaPaint = {
 	chairCrest?: PicCanvas;
 	// The bowl built in Blender, drawn on the graphics card in place of the
 	// stands' pictures (see bowlGl.ts) - and the crowd in its seats, the
-	// seats' color.
+	// seats' color. (`bowlSoon`: there is one, its file still on its way.)
+	bowlSoon?: boolean;
 	bowl?: {
 		data: Bowl;
 		// Its baskets hang from the ceiling (see bowlData.ts).
