@@ -3,7 +3,14 @@ import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
 import { bodyOf } from "../possession/body.ts";
 import { defenderOf, type Seen, threatOf } from "../possession/defense.ts";
 import { STEP_S } from "../possession/movement.ts";
-import { type Backer, backStep, helpBack, type Trip } from "./gettingBack.ts";
+import {
+	type Backer,
+	backStep,
+	helpBack,
+	type Trade,
+	tradeMen,
+	type Trip,
+} from "./gettingBack.ts";
 
 // The five who had it at the left end, theirs now and off to the right one.
 const rim = { x: COURT_W - 5.25, y: COURT_H / 2 };
@@ -32,6 +39,7 @@ const run = (
 		later: (pid, k, n) => theirs[pid - 11]?.at(k + n),
 		holder: () => 13,
 		to: () => undefined,
+		hands: (k) => ({ held: k * STEP_S, air: 0 }),
 		ball: (k) => ({
 			x: theirs[2]!.at(Math.max(0, k)).x,
 			y: ballY,
@@ -57,7 +65,17 @@ const run = (
 			const mates: Seen[] = five
 				.filter((o) => o !== m)
 				.map((o) => ({ ...o.p, vx: o.v.x, vy: o.v.y }));
-			const q = backStep(m.b, trip, k, m.p, m.v, mates, mates, help)!;
+			const q = backStep(
+				m.b,
+				trip,
+				k,
+				m.p,
+				m.v,
+				mates,
+				mates,
+				help,
+				five.map((o) => o.b),
+			)!;
 			m.p = { x: q.x, y: q.y };
 			m.v = { x: q.vx, y: q.vy };
 		}
@@ -184,6 +202,7 @@ describe("3D floor: getting back from where the play left them", () => {
 			later: (pid, k, n) => (pid === 11 ? D(k + n) : far.at()),
 			holder: () => 11,
 			to: () => undefined,
+			hands: () => ({ held: 1, air: 0 }),
 			ball: D,
 		};
 		const back = (pid: number, man: number, p: Pt) => ({
@@ -201,5 +220,65 @@ describe("3D floor: getting back from where the play left them", () => {
 		// (His own man beaten, behind him; the other off a man in the corner.)
 		const five = [back(1, 11, { x: 60, y: 27 }), back(2, 12, { x: 80, y: 17 })];
 		assert.equal(helpBack(five, trip, 10, undefined).helper, 2);
+	});
+
+	test("whoever is there takes the man with the ball, and the man left takes his", () => {
+		// (The ball up the middle, its man still behind it; the man on the wing
+		// has nobody near his own.)
+		const their = [
+			{ x: 60, y: 25 },
+			{ x: 40, y: 8 },
+			{ x: 70, y: 45 },
+			{ x: 72, y: 5 },
+			{ x: 85, y: 20 },
+		];
+		const ours = [
+			{ x: 42, y: 14 },
+			{ x: 68, y: 24 },
+			{ x: 76, y: 40 },
+			{ x: 78, y: 9 },
+			{ x: 87, y: 22 },
+		];
+		const theirs = their.map((p) => ({ at: () => p }));
+		const trip: Trip = {
+			won: 0,
+			till: Infinity,
+			rim,
+			theirs,
+			manAt: (pid) => theirs[pid - 11],
+			later: (pid) => their[pid - 11],
+			holder: () => 11,
+			to: () => undefined,
+			hands: () => ({ held: 1, air: 0 }),
+			ball: () => their[0],
+		};
+		const five = ours.map((p, i) => ({
+			b: {
+				pid: i + 1,
+				me: defenderOf(i + 1, undefined, bodyOf(undefined)),
+				man: 11 + i,
+				threat: threatOf(undefined),
+				from: 0,
+				due: [],
+				how: new Map(),
+			} as Backer,
+			o: { at: [p] },
+		}));
+		let was: Trade | undefined;
+		for (let k = 1; k <= 3; k++) {
+			was = tradeMen(five, trip, k, was);
+		}
+		// (Not on a moment's look.)
+		assert.deepEqual(
+			five.map((m) => m.b.man),
+			[11, 12, 13, 14, 15],
+		);
+		for (let k = 4; k <= 12; k++) {
+			was = tradeMen(five, trip, k, was);
+		}
+		assert.deepEqual(
+			five.map((m) => m.b.man),
+			[12, 11, 13, 14, 15],
+		);
 	});
 });

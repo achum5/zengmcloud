@@ -159,6 +159,8 @@ import {
 	type Backer,
 	backStep,
 	helpBack,
+	type Trade,
+	tradeMen,
 	type OnFloor,
 	type Trip,
 } from "./gettingBack.ts";
@@ -223,6 +225,9 @@ const LEARNED_LEAD = 24_000;
 // (And from the end of the break on, however soon the shot: up quick out of
 // it, the half court before it is the engine's too, not the director's.)
 const LEARNED_LEAST = 1000;
+// (So short a play, ms, it may well not be got to: one in two under 1.5 s, one
+// in ten to 2.5.)
+const SHORT_PLAY = 2500;
 // (The learned engine's frames, ms apart.)
 const FRAME_MS = 100;
 const FRONT = 38;
@@ -4284,6 +4289,9 @@ export const spliceFloor = (
 	after?: {
 		turn: Turn;
 		next: number;
+		// (The five getting back go on till here: past `next`, where what the
+		// floor plays then is so short that it may not get to play it.)
+		back: number;
 		// (Theirs still, the ball, as it does.)
 		plays: boolean;
 		// (The shot it plays up to then: whose, when, and from where.)
@@ -5500,7 +5508,7 @@ export const spliceFloor = (
 			won: (first.t0 - R) / STEP,
 			// (Nor on into what the floor plays next: that has him from there.)
 			till:
-				(Math.min(over?.t ?? Infinity, lost?.t0 ?? Infinity, after.next) - R) /
+				(Math.min(over?.t ?? Infinity, lost?.t0 ?? Infinity, after.back) - R) /
 				STEP,
 			quick: after.turn.quick,
 			rim: { x: rimX(other(win.team)), y: COURT_H / 2 },
@@ -5529,6 +5537,27 @@ export const spliceFloor = (
 			to: (k) => {
 				const s = segAt(k);
 				return s.kind === "fly" && "pid" in s.to ? s.to.pid : undefined;
+			},
+			hands: (k) => {
+				const t = R + k * STEP;
+				const s = segAt(k);
+				if (s.kind === "fly") {
+					return { held: 0, air: Math.max(0, s.t1 - t) / 1000 };
+				}
+				let from = t;
+				for (let i = lastT0(tl.ball, t); i >= 0; i--) {
+					const b = tl.ball[i]!;
+					if (b.kind !== "hold" || s.kind !== "hold" || b.pid !== s.pid) {
+						break;
+					}
+					from = b.t0;
+				}
+				return { held: (t - from) / 1000, air: 0 };
+			},
+			shot: after.shot && {
+				by: after.shot.by,
+				k: (after.shot.t - R) / STEP,
+				at: after.shot.at,
 			},
 			ball: (k) => {
 				const s = segAt(k);
@@ -6202,7 +6231,7 @@ export const spliceFloor = (
 				leadTill + 500,
 				// (Getting back, till the floor next plays: let go before it, all
 				// five were off after where the director has them at one moment.)
-				back && after && after.next < Infinity ? after.next : -Infinity,
+				back && after && after.back < Infinity ? after.back : -Infinity,
 				// (And going up it off a basket, the same: a second and more longer
 				// than off a board.)
 				basket && plays && tr.team !== win.team
@@ -6667,6 +6696,7 @@ export const spliceFloor = (
 			const five = all.flatMap(([, c]) =>
 				c.back ? [{ b: c.back, o: c }] : [],
 			);
+			const backs = five.map(({ b }) => b);
 			// (Where everybody is as one of the five decides, written over each
 			// time; and, for each of the five, which of them are his teammates and
 			// which anybody else at all.)
@@ -6683,6 +6713,7 @@ export const spliceFloor = (
 				]),
 			);
 			let help: ReturnType<typeof helpBack> = {};
+			let trade: Trade | undefined;
 			let ballAt = Math.max(0, lastT0(tl.ball, R));
 			let theirsFrom: Side | undefined;
 			for (
@@ -6692,6 +6723,15 @@ export const spliceFloor = (
 			) {
 				const k = Math.round((t - R) / STEP);
 				if (trip && k > trip.won) {
+					const had = five.map(({ b }) => b.man);
+					trade = tradeMen(five, trip, k, trade);
+					// (And the man he has now is his in what the floor plays next.)
+					if (five.some(({ b }, i) => b.man !== had[i])) {
+						after!.turn.men = new Map([
+							...after!.turn.men,
+							...five.map(({ b }): [number, number] => [b.pid, b.man]),
+						]);
+					}
 					help = helpBack(five, trip, k, help.helper);
 				}
 				// (Who has been in the lane, and for how long: see outInTime.)
@@ -6864,6 +6904,7 @@ export const spliceFloor = (
 							near.mates,
 							near.all,
 							help,
+							backs,
 						);
 						if (n) {
 							c.push = { x: n.ax, y: n.ay };
@@ -8630,6 +8671,10 @@ export const withFloor = (
 			? {
 					turn,
 					next: next ?? Infinity,
+					back:
+						then && then.release - then.ta < SHORT_PLAY
+							? then.release
+							: (next ?? Infinity),
 					plays: then !== undefined && then.team !== w.team,
 					...(then
 						? { shot: { by: then.shooter, t: then.release, at: then.at } }

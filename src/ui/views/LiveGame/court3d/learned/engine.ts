@@ -9450,6 +9450,23 @@ export const playLearned = (
 				}
 			};
 			ballNear();
+			// (One of theirs whose every step is his own, learned from NBA men in
+			// his place - see EACH HIS OWN STEP, below: with the ball as far out as
+			// they learned it, and the man on it as near him.)
+			let byOwn = false;
+			apart(() => {
+				const u = holder >= 0 ? holder : flight ? flight.to : -1;
+				if (off[i] || u < 0 || t < 6) {
+					return;
+				}
+				const onIt = i === S.MU[t * 10 + u];
+				const r = rimFrom(t, u);
+				byOwn =
+					(onIt ? guardW : helpStepW) > 0 &&
+					r >= 4 &&
+					r <= GUARD_OUT &&
+					!(onIt && manApart(t, i, u) > GUARD_NEAR);
+			});
 			// THE CLOSEOUT (closeouts.ts): the man on the shooter, from 1.7 s
 			// before the shot, as far from him cH tenths on as NBA men in his
 			// place were (that far off, coming that fast; his own draw among
@@ -9475,7 +9492,9 @@ export const playLearned = (
 					closeW > 0 &&
 					!off[i] &&
 					toRel >= 1 &&
-					((i === S.MU[t * 10 + shooter] && toRel <= CLOSE_TAB[0]!.length) ||
+					((!byOwn &&
+						i === S.MU[t * 10 + shooter] &&
+						toRel <= CLOSE_TAB[0]!.length) ||
 						(i === onShooter && toRel <= ON_FROM))
 				) {
 					cH = Math.min(AHEAD, toRel);
@@ -9878,6 +9897,7 @@ export const playLearned = (
 				if (
 					cH === 0 &&
 					obW > 0 &&
+					!byOwn &&
 					!off[i] &&
 					ob >= 0 &&
 					i === S.MU[t * 10 + ob]
