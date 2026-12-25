@@ -99,7 +99,11 @@
 #       corners' walls - see build_marquee; taper: another's,
 #       four screens leaning out over their feet, panels between them narrower
 #       and narrower down, a round ring and a drum under them, a long one low on
-#       the wall across each of the floor's corners - see build_taper; sails:
+#       the wall across each of the floor's corners - see build_taper; billow: another's,
+#       four screens swelling out in their middles, one narrow one upright
+#       across each corner between them, a ring under them all, one more in it
+#       along each side for the seats down on the floor, one on each of the
+#       upper corners' piers - see build_billow; sails:
 #       another's, four bowed screens each by itself, leaning out, two more
 #       face down under the long ones, a long one over each corner's stands -
 #       see build_sails; trunk:
@@ -270,6 +274,8 @@ if STYLE == "marquee":
     PX.update(main=30, bar=42, lower=26, name=34, belly=12)
 if STYLE == "taper":
     PX.update(main=33, bar=44, lower=24, name=40, belly=16)
+if STYLE == "billow":
+    PX.update(main=28, bar=38, lower=22, name=30, belly=16)
 if STYLE == "trunk":
     PX.update(main=22, bar=26, name=22, belly=8)
 if STYLE == "sails":
@@ -4669,6 +4675,152 @@ def build_taper():
     return None, TAPER["drum"][1]
 
 
+# Thompson-Boling Arena's own (STYLE=billow), of 2025: four screens 24.5 ft wide
+# and 15 tall, their middles out from their edges, leaning out over their feet;
+# across each corner between them a narrow one, flush with them, narrower down;
+# a ring in under all of it, 103 ft round; in the ring along each side a
+# screen tipped down at the floor on the other side, 20 ft x 6; one 18 x 11 ft
+# on the pier behind each upper corner. (Off stills and one picture whose camera
+# was solved, within a foot.) A cluster of speakers over it, as photos from the
+# seats have them.
+BILLOW = {
+    # (How far out the screens' edges are and how high, foot and top.)
+    "foot": (14.4, 32.0),
+    "head": (15.8, 47.0),
+    "half": 12.25,
+    "bow": 0.95,
+    "bar": 0.18,
+    "seam": 0.12,
+    "ring": (13.55, 4.2, 27.7, 31.0),
+    # (Its foot and its top, how far from the middle; half as long.)
+    "under": ((11.6, 27.3), (8.4, 32.3), 10.0),
+    "corner": (176.6, 18.0, 74.2, 85.2),
+    "up": 97.0,
+}
+
+
+def build_billow():
+    (d0, z0), (d1, z1), half, up = BILLOW["foot"], BILLOW["head"], BILLOW["half"], BILLOW["up"]
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    q, seam = math.sqrt(0.5), BILLOW["seam"]
+
+    def at(o, u, d, z):
+        # So far to the right of a way's middle as read from in front of it, out.
+        return (CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z)
+
+    def on(o, u, t, more=0.0):
+        out = BILLOW["bow"] * (1 - (u / half) ** 2) if abs(u) < half else 0.0
+        return at(o, u, d0 + (d1 - d0) * t + out + more, z0 + (z1 - z0) * t)
+
+    def lit(pts, reg, out, uvs=((0, 1), (1, 1), (1, 0), (0, 0))):
+        SIDES.append((face(pts, "screen", out, uvs=list(uvs)), reg))
+
+    tall, split = math.hypot(d1 - d0, z1 - z0), BILLOW["bar"]
+    region("mainLong", 2 * half, tall * (1 - split), "main")
+    region("barLong", 2 * half, tall * split, "bar")
+    wide = (d1 - half) / q - 2 * seam
+    region("crestTall", wide, tall, "main", px=22)
+    n = 8
+    us = [-half + 2 * half * j / n for j in range(n + 1)]
+    for i, o in enumerate(ways):
+        nxt = ways[(i + 1) % 4]
+        for a, b in zip(us, us[1:]):
+            lean = -(d1 - d0) / (z1 - z0)
+            tip = -2 * BILLOW["bow"] * (a + b) / 2 / half**2
+            out = (o[0] - tip * o[1], o[1] + tip * o[0], lean)
+            u0, u1 = (a + half) / (2 * half), (b + half) / (2 * half)
+            for t0, t1, reg in ((0.0, split, "barLong"), (split, 1.0, "mainLong")):
+                lit([on(o, a, t0), on(o, b, t0), on(o, b, t1), on(o, a, t1)], reg, out, ((u0, 1), (u1, 1), (u1, 0), (u0, 0)))
+        # The corner's: from this one's right edge to the next one's left, a
+        # dark seam either side of it.
+        diag = ((o[0] + nxt[0]) * q, (o[1] + nxt[1]) * q)
+        mix = lambda a, b, t: tuple(x + (y - x) * t for x, y in zip(a, b))
+        rows = 4
+        for j in range(rows):
+            t0, t1 = j / rows, (j + 1) / rows
+            ends = []
+            for t in (t0, t1):
+                a, b = on(o, half, t), on(nxt, -half, t)
+                ln = math.dist(a, b)
+                ends.append((a, mix(a, b, seam / ln), mix(b, a, seam / ln), b, (ln - 2 * seam) / wide / 2))
+            (a0, p0, r0, b0, w0), (a1, p1, r1, b1, w1) = ends
+            lit([p0, r0, r1, p1], "crestTall", (*diag, -0.1), ((0.5 - w0, 1 - t0), (0.5 + w0, 1 - t0), (0.5 + w1, 1 - t1), (0.5 - w1, 1 - t1)))
+            face([a0, p0, p1, a1], "bezel", (*diag, -0.1))
+            face([r0, b0, b1, r1], "bezel", (*diag, -0.1))
+    # Its foot and its top: dark plates, in from the screens' edges.
+    edge = lambda t: [on(o, u, t) for o in ways for u in us]
+    for t, m, up_ in ((0.0, "housing", -1), (1.0, "deck", 1)):
+        ring = edge(t)
+        mid = [(CX + (x - CX) * 0.84, CY + (y - CY) * 0.84, z) for x, y, z in ring]
+        k = len(ring)
+        for i in range(k):
+            j = (i + 1) % k
+            face([ring[i], ring[j], mid[j], mid[i]], "bezel" if up_ < 0 else m, (0, 0, up_))
+        deep = 1.6 if up_ < 0 else 0.0
+        if deep:
+            for i in range(k):
+                j = (i + 1) % k
+                a, b = mid[i], mid[j]
+                ox, oy = outward(a, b)
+                face([a, b, (b[0], b[1], b[2] + deep), (a[0], a[1], a[2] + deep)], "housing", (-ox, -oy, 0))
+        face([(x, y, z + deep) for x, y, z in mid], m if up_ > 0 else "grille", (0, 0, up_))
+    # The ring: two pictures round it, their middles to the two sides; its
+    # inside black, open through the middle.
+    d, r, a, b = BILLOW["ring"]
+    ring = round_foot(2 * d, 2 * d, r, 5)
+    ring = [p for i, p in enumerate(ring) if math.dist(p, ring[i - 1]) > 0.1]
+    n = len(ring)
+    rs = ["lower"] * n
+    first = min(range(n), key=lambda i: abs(math.atan2(ring[i][1] - CY, ring[i][0] - CX) - math.pi))
+    screens_of(ring, rs, b - a - 0.12, "lower", 2, first)
+    level(ring, ring, a, b, rs, lip=0.06, repeat=2, offset=first, cap_top=False, cap_bottom=False)
+    back = inset(ring, 0.9)
+    for i in range(n):
+        j = (i + 1) % n
+        ox, oy = outward(ring[i], ring[j])
+        face([(*back[i], a), (*back[j], a), (*back[j], b), (*back[i], b)], "housing", (-ox, -oy, 0))
+        face([(*ring[i], a), (*ring[j], a), (*back[j], a), (*back[i], a)], "bezel", (0, 0, -1))
+        face([(*ring[i], b), (*ring[j], b), (*back[j], b), (*back[i], b)], "bezel", (0, 0, 1))
+    # What it hangs by, under the screens' plate.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x, y in ((d - 0.6, 8.0), (8.0, d - 0.6), (d - 0.6, 2.6), (2.6, d - 0.6)):
+                rod((CX + sx * x, CY + sy * y, b), (CX + sx * x * 0.98, CY + sy * y * 0.98, z0 + 0.4), 0.12, "housing", 4)
+    # The two in it, back to back over the middle, each at the other side's
+    # floor.
+    (da, za), (db, zb), w = BILLOW["under"]
+    region("sideWrap", 2 * w, math.hypot(db - da, zb - za), "main", px=16)
+    for s in (-1, 1):
+        o = (0, -s)
+        n_ = (0, -s * (zb - za), -(da - db))
+        # (Read from the middle: its left is the other end's right.)
+        pts = [at(o, u, -d_, z) for u, d_, z in ((-w, da, za), (w, da, za), (w, db, zb), (-w, db, zb))]
+        lit(pts, "sideWrap", n_)
+        rim = [at(o, u, -d_, z) for u, d_, z in ((-w - 0.25, da + 0.25, za - 0.05), (w + 0.25, da + 0.25, za - 0.05), (w + 0.25, db + 0.2, zb + 0.2), (-w - 0.25, db + 0.2, zb + 0.2))]
+        face(rim, "bezel", (0, s, 0.6))
+    # What it all hangs by, the speakers over it.
+    truss(box_foot(20, 20), z1 + 0.1, 1.8, "housing")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod((CX + sx * 7.0, CY + sy * 7.0, z1 + 1.9), (CX + sx * 7.0, CY + sy * 7.0, up), 0.08, "cable", 4)
+            for x, y, top, boxes, size in ((7.6, 14.2, 71.2, 1, 3.8), (15.0, 7.5, 71.8, 1, 3.8), (14.6, 14.8, 74.4, 2, 4.4)):
+                speaker(CX + sx * x, CY + sy * y, top, boxes=boxes, w=size, h=2.9, d=3.0, up=up, curl=(26.0, 6.0))
+    for z in (63.0, 66.4):
+        box((CX - 2.2, CY - 2.2, z), (CX + 2.2, CY + 2.2, z + 3.2), "cabinet")
+    for s in (-1, 1):
+        rod((CX + s * 1.6, CY, 69.6), (CX + s * 1.6, CY, up), 0.06, "cable", 4)
+    # On the upper corners' piers. (No case: from behind they are not drawn,
+    # nor are the near side's stands under the TV camera.)
+    far, w, a, b = BILLOW["corner"]
+    region("mainEnd", w, b - a, "main", px=18)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            nx, ny = -sx * q, -sy * q
+            # (Its middle on the pier's, 33 ft along the corner's flat.)
+            c = (CX + sx * (far + 33.0) * q, CY + sy * (far - 33.0) * q)
+            (x0, y0), (x1, y1) = [(c[0] + ny * j * w / 2, c[1] - nx * j * w / 2) for j in (-1, 1)]
+            lit([(x0, y0, a), (x1, y1, a), (x1, y1, b), (x0, y0, b)], "mainEnd", (nx, ny, 0))
+    return None, a
 # The McCarthey Center's own (STYLE=frame), of 2017 (Daktronics), off two photos
 # from the floor under it and three from the seats, their cameras solved (see
 # arenas.py _mccarthey): upright screens, 21 x 12.5 ft on the sides and 12.5
@@ -6077,7 +6229,7 @@ def build_hoopla():
     return None, HOOPLA["rim"]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "tub": build_tub, "frame": build_frame, "swell": build_swell, "hoopla": build_hoopla, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -6337,6 +6489,11 @@ CAMS = {
     # The taper's: from two seats photos of it were taken in; from the floor.
     "taper": ((45.1, -108.8, 47.7), (47, 25, 41), 17),
     "taperSide": ((-73.8, 113.5, 29.7), (47, 25, 41), 14),
+    # The billow's: as three pictures of it were taken; one on a corner's pier.
+    "billow": ((250.0, 21.0, 20.0), (47, 25, 37), 14),
+    "billowSide": ((-60.0, 120.0, 22.0), (47, 25, 37), 20),
+    "billowLow": ((62, 62, 6), (47, 25, 36), 50),
+    "billowWall": ((60, 40, 30), (171, -99, 79), 20),
     "taperLow": ((62, 62, 6), (47, 25, 39), 50),
     "marqueeLow": ((75, 62, 6), (47, 25, 37), 40),
     "marqueeWall": ((100, 80, 40), (178, 129, 52), 30),

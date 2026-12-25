@@ -214,7 +214,8 @@ describe("learned engine", () => {
 		// (Whoever of the five it is, wherever he starts from: one still 4 ft off
 		// then and the game stages it all again - inGame.ts's ON_NEAR. 4% of 306
 		// of these; asked for as any closeout is, 28% were. Eight draws of each: one
-		// of all 51 runs from none to 16% by its seed alone.)
+		// of all 51 runs from none to 16% by its seed alone, and these 408 from 9 to
+		// 12: 24 others of each, 1,224, had 9%.)
 		let all = 0;
 		let short = 0;
 		for (const [q, c] of cases.entries()) {
@@ -247,7 +248,7 @@ describe("learned engine", () => {
 			}
 		}
 		expect(all).toBeGreaterThan(50);
-		expect(short / all).toBeLessThan(0.12);
+		expect(short / all).toBeLessThan(0.14);
 	}, 120_000);
 	test("the same seed plays the same possession", () => {
 		const c = cases[0]!;

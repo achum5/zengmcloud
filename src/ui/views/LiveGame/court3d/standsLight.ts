@@ -94,6 +94,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: Pauley Pavilion, 195 pictures of 49 home games, 2022 to 2026: the
 	// fuller houses, as Levien.)
 	pauley: [0.092, 0.054],
+	// (Thompson-Boling: 354 pictures of 71 home games, 2023 to 2026. The darkest
+	// college house there is, as Brooklyn's.)
+	boling: [0.018, 0.0075],
 	// (College: Gampel Pavilion, 92 plays of its home games, 2024 to 2026.)
 	gampel: [0.063, 0.023],
 	// (College: McCarthey, 254 pictures of 71 home games, 2023 to 2026, sold out
@@ -343,6 +346,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	mckale: [0.077, 0.99],
 	breslin: [0.094, 1.05],
 	pauley: [0.097, 1.07],
+	boling: [0.045, 1.09],
 	gampel: [0.076, 1.08],
 	mccarthey: [0.078, 1.05],
 	finneran: [0.069, 1.1],

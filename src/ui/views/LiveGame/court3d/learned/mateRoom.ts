@@ -23,10 +23,18 @@
 
 // (How hard he is kept to it: over his way to his key, oneWay.ts.)
 export const MATE_W = 16;
+// (His draw this many spreads of a bell curve up from where it falls. He has a
+// place to be laid, a catch and the way round the rim to mind as well, and each
+// of those takes a little of the floor off: at his plain draw one was within 10
+// ft of the man with it 31.1% of the time, 30.2 at this, NBA mates 29.1, and no
+// fewer screens set.)
+export const MATE_UP = 0.6;
 // (By how far the man with it is from the rim: from the first, ft, to the
 // next, and so on to the last. Nearer in, the mover's own mates are as near
-// him as NBA ones.)
-export const MATE_RIM = [8, 15, 22, 30];
+// him as NBA ones. With him 30-40 ft out NBA mates went as they do with him at
+// 22-30, to 0.2 ft, on their way up the floor too: 40,000 looks of 21 games.
+// Asked nothing there, ours stood within 10 ft of him twice as often.)
+export const MATE_RIM = [8, 15, 22, 40];
 // (No floor past this, ft, by rim class: farther off him than it the mover's
 // mates are as spread as NBA ones.)
 export const MATE_CAP = [18, 16, 14];
