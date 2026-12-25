@@ -16950,10 +16950,14 @@ def _fin_cables():
         for y in (21.5, 37.0):
             for dy, dz in ((-0.7, 0.6), (0.7, 0.6), (0.0, -0.6)):
                 ln("steel", 0.1, *((x, g * y + dy, 37.4 + dz) for x in range(-52, 53, 13)))
-            for i in range(26):
-                x = -52.0 + 4.0 * i
-                ln("steel", 0.05, (x, g * y - 0.7, 38.0), (x + 2.0, g * y, 36.8), (x + 4.0, g * y - 0.7, 38.0))
-                ln("steel", 0.05, (x, g * y + 0.7, 38.0), (x + 2.0, g * y, 36.8), (x + 4.0, g * y + 0.7, 38.0))
+            for i in range(52):
+                # (Each clear of the long ones: an end inside one has no light.)
+                x0, x1 = -52.0 + 2.0 * i, -50.0 + 2.0 * i
+                for o in (-1, 1):
+                    a, b = (x0, g * y + 0.7 * o, 38.0), (x1, g * y, 36.8)
+                    if i % 2:
+                        a, b = (x1, *a[1:]), (x0, *b[1:])
+                    ln("steel", 0.05, *(tuple(p + (q - p) * t for p, q in zip(a, b)) for t in (0.09, 0.91)))
             for x in (-50.0, -26.0, 0.0, 26.0, 50.0):
                 ln("steel", 0.04, (x, g * y, 38.0), (x, g * y, _fin_roof(x, y) - 1.0))
     # The steel under the crown the board hangs from.
