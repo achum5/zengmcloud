@@ -13918,7 +13918,7 @@ def _breslin(own):
         "CEIL": "#c9ccd0",
         "BOX_FRONT": "#164235",
         "TRIM": "#18453b",
-        "FLOOR_RING": "boxFront",
+        "FLOOR_RING": "apron",
         "HOUSE": 0.3,
         "ROOF": "grid",
         "ROOF_MAT": "roof",
