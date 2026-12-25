@@ -116,7 +116,9 @@
 #       another's, two long screens and two square ones in a plain steel frame,
 #       a ring let down under them on its own, a long one and a board of digits
 #       over it on each end's wall, a little one over each of the corners' ways
-#       out - see build_frame; or clocks:
+#       out - see build_frame; hoopla: another's, one ring low over center court,
+#       a dark band over it, a screen over each corner of the floor - see
+#       build_hoopla; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -282,6 +284,9 @@ if STYLE == "swell":
     PX.update(main=21, bar=26, belly=20)
 if STYLE == "frame":
     PX.update(main=36, bar=44, lower=30, name=30, belly=16)
+if STYLE == "hoopla":
+    # (Low and near.)
+    PX.update(main=36, bar=44, belly=20)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -6012,7 +6017,67 @@ def build_sails():
     return None, SAILS["under"][1][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard}
+# The Finneran Pavilion's own (STYLE=hoopla), off four photos of 2018 to 2024
+# (their cameras solved, see arenas.py _finneran): one ring of screens low over
+# center court, a mark on its dark belly, a plain band over it that the
+# program's banners hang from; and a screen over each corner of the floor's
+# stands, a dark header on it, let down from the roof's timber. (Its banners:
+# the league's own, see bowl.py.)
+HOOPLA = {
+    # How far out, its foot and its top; the pale rim under it.
+    "ring": (13.85, 29.75, 34.0),
+    "rim": 29.4,
+    "band": (8.1, 48.7, 50.5),
+    "steel": 54.5,
+    # The middle of a corner's from the floor's; how wide, its foot, its top,
+    # its header's top.
+    "corner": ((54.25, 48.4), 15.75, 19.5, 28.45, 29.8),
+    "up": 38.6,
+}
+
+
+def build_hoopla():
+    n = 40
+    r, z0, z1 = HOOPLA["ring"]
+    foot = oval_foot(2 * r, 2 * r, n)
+    sk = ["barRound"] * n
+    screens_of(foot, sk, z1 - z0 - 0.16, "bar", 4, -n // 8)
+    level(foot, foot, z0, z1, sk, lip=0.08, cap_bottom=False, repeat=4, offset=-n // 8)
+    rim = oval_foot(2 * r - 0.1, 2 * r - 0.1, n)
+    level(rim, rim, HOOPLA["rim"], z0, [None] * n, cap_top=False, belly="belly", other="plate")
+    # The band over it, on the steel under the crown; each on its own cables.
+    rb, b0, b1 = HOOPLA["band"]
+    for q, o in ((oval_foot(2 * rb, 2 * rb, 24), 1), (oval_foot(2 * rb - 0.8, 2 * rb - 0.8, 24), -1)):
+        for i in range(24):
+            a, b = q[i], q[(i + 1) % 24]
+            face([(*a, b0), (*b, b0), (*b, b1), (*a, b1)], "trim", (o * ((a[0] + b[0]) / 2 - CX), o * ((a[1] + b[1]) / 2 - CY), 0))
+    for z, o in ((b0, -1), (b1, 1)):
+        a, b = oval_foot(2 * rb, 2 * rb, 24), oval_foot(2 * rb - 0.8, 2 * rb - 0.8, 24)
+        for i in range(24):
+            face([(*a[i], z), (*a[(i + 1) % 24], z), (*b[(i + 1) % 24], z), (*b[i], z)], "trim", (0, 0, o))
+    for k in range(4):
+        t = math.pi / 4 + math.pi / 2 * k
+        at = lambda d, z: (CX + d * math.cos(t), CY + d * math.sin(t), z)  # noqa: E731, B023
+        rod(at(r - 1.5, z1), at(6.8, HOOPLA["steel"]), 0.07, "cable", 4)
+        rod(at(rb - 0.4, b1), at(6.8, HOOPLA["steel"]), 0.06, "cable", 4)
+    # Over the corners.
+    (x, y), w, z0, z1, zh = HOOPLA["corner"]
+    region("mainLong", w - 0.4, z1 - z0 - 0.4, "main")
+    q = math.sqrt(0.5)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            nx, ny = -sx * q, -sy * q
+            c = (CX + sx * x, CY + sy * y)
+            ends = [(c[0] + ny * j * w / 2, c[1] - nx * j * w / 2) for j in (-1, 1)]
+            panel([(*p, z0) for p in ends], [(*p, z1) for p in ends], "mainLong", (nx, ny), lip=0.2, thick=1.1, behind="plate")
+            oriented_box((c[0] - nx * 0.55, c[1] - ny * 0.55, (z1 + zh) / 2), (nx, ny, 0), (-ny, nx, 0), (0, 0, 1), 0.56, w / 2, (zh - z1) / 2, ("trim", "trim"))
+            for j in (-0.32, 0.32):
+                e = (c[0] - nx * 0.55 - ny * j * w, c[1] - ny * 0.55 + nx * j * w)
+                rod((*e, zh), (*e, HOOPLA["up"]), 0.07, "cable", 4)
+    return None, HOOPLA["rim"]
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "tub": build_tub, "frame": build_frame, "swell": build_swell, "hoopla": build_hoopla, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -6101,7 +6166,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "frame") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "frame", "hoopla") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -6282,6 +6347,9 @@ CAMS = {
     # The swell's: from the floor by its corner, from a seat upstairs.
     "swellLow": ((103, -2, 5), (45, 27, 33), 60),
     "swell": ((130, 85, 60), (47, 25, 35), 32),
+    # The hoopla's: from the floor, from where a photo of it was taken.
+    "hooplaLow": ((62, 62, 6), (47, 25, 38), 50),
+    "hoopla": ((-9.7, 85.1, 16.4), (47, 25, 30), 60),
     "bulgeWide": ((47, 25, 60), (200, -20, 88), 90),
     # The cushion's: from the floor seats, from where a photo of it was taken.
     "cushion": ((60, 64, 6), (47, 25, 48), 72),

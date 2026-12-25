@@ -99,6 +99,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: McCarthey, 254 pictures of 71 home games, 2023 to 2026, sold out
 	// every one: the middle of them.)
 	mccarthey: [0.059, 0.047],
+	// (College: the Finneran Pavilion, 77 pictures of 5 home games of 2025 and
+	// 2026.)
+	finneran: [0.043, 0.0123],
 	// (College: Bud Walton Arena, 51 pictures of 11 home games of 2025: the
 	// house dark, the first rows in what spills off the floor.)
 	budWalton: [0.045, 0.018],
@@ -342,6 +345,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	pauley: [0.097, 1.07],
 	gampel: [0.076, 1.08],
 	mccarthey: [0.078, 1.05],
+	finneran: [0.069, 1.1],
 	budWalton: [0.064, 1.1],
 	riverfront: [0.081, 1.07],
 };

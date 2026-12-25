@@ -89,7 +89,8 @@
 #     starts, the way on in under it); wall (its front's and ends'
 #     material, foot: their bottom, lip: how far over the first row; jut:
 #     (material, lip) where a row further back runs on past the ones in front
-#     of it; ends [(from D, material or None, how far over the row)]); on: the floor
+#     of it; ends [(from D, material - a pair: its left
+#     end's and its right one's - or None, how far over the row)]); on: the floor
 #     its rows and aisles go on up to, a deck's right behind it;
 #     ways [ways in]; pens [wheelchair rows].
 #   ways: a way in cut into a deck: at (st), w, rows (from, to), side: which
@@ -108,7 +109,8 @@
 #     inside and out, if not the deck's; face (on flats): the way it runs back,
 #     in degrees from a side's, where the flat it is on is a short one); low (on
 #     flats): the side, +1 or -1 as side has it, whose wall goes no higher than
-#     the rows beside it; wash: (color, power)
+#     the rows beside it; cap (on flats): (material, ft) along the top of its
+#     walls and so far down their insides; wash: (color, power)
 #     of a light at its head, down over the walls of it.
 #   pens: a row for wheelchairs between two ways: from, to (st), rows, wall;
 #     z: up on a platform instead, its floor so high, its chairs along the
@@ -931,12 +933,13 @@ def build(k, spec):
                         if not side:
                             continue
                         zt = z + eh + (dk["rise"][0] if "rise" in dk else Z[r + 1] - z)
-                        acc(ew).poly([P(u0, d_(D[r]), foot), P(u1, d_(D[r + 1]), foot), P(u1, d_(D[r + 1]), zt), P(u0, d_(D[r]), z + eh)])
+                        ew_ = ew if isinstance(ew, str) else ew[P(u0, d_(D[r]), 0)[0] > 47.0]
+                        acc(ew_).poly([P(u0, d_(D[r]), foot), P(u1, d_(D[r + 1]), foot), P(u1, d_(D[r + 1]), zt), P(u0, d_(D[r]), z + eh)])
                         # (Its other side, over the row, and its top: one face
                         # seen from both sides is lit for one of them only.)
                         v0, v1 = u0 + side[0] * feet_to_u(u0, d_(D[r]), 0.3), u1 + side[0] * feet_to_u(u1, d_(D[r + 1]), 0.3)
-                        acc(ew).poly([P(v0, d_(D[r]), z), P(v1, d_(D[r + 1]), z), P(v1, d_(D[r + 1]), zt), P(v0, d_(D[r]), z + eh)])
-                        acc(ew).poly([P(u0, d_(D[r]), z + eh), P(u1, d_(D[r + 1]), zt), P(v1, d_(D[r + 1]), zt), P(v0, d_(D[r]), z + eh)])
+                        acc(ew_).poly([P(v0, d_(D[r]), z), P(v1, d_(D[r + 1]), z), P(v1, d_(D[r + 1]), zt), P(v0, d_(D[r]), z + eh)])
+                        acc(ew_).poly([P(u0, d_(D[r]), z + eh), P(u1, d_(D[r + 1]), zt), P(v1, d_(D[r + 1]), zt), P(v0, d_(D[r]), z + eh)])
                 # The steps up beside each way in.
                 sh = []
                 for wy in ways:
@@ -1233,7 +1236,10 @@ def build(k, spec):
             # (low: this side's wall no higher than the rows beside it.)
             h0, h1 = (Z[r0] + 0.05, Z[r1 - 1] + 0.05) if sd == low else over
             fc(accent if s in (0, sd) else out, (e, D0, zf), (e, D1, zf), (e, D1, h1), (e, D0, h0))
-            fc(out, (e, D0, h0), (e, D1, h1), (t, D1, h1), (t, D0, h0))
+            cap, hc = w.get("cap", (out, 0.0))
+            fc(cap, (e, D0, h0), (e, D1, h1), (t, D1, h1), (t, D0, h0))
+            if hc:
+                fc(cap, *((e * 0.99, De, h) for De, h in ((D0, h0 - hc), (D1, h1 - hc), (D1, h1), (D0, h0))))
             fc(out, (e, D0, zf), (t, D0, zf), (t, D0, h0), (e, D0, h0))
             fc(out, (t, D0, zf), (t, D1, Z[r1 - 1]), (t, D1, h1), (t, D0, h0))
             if w.get("square") and w.get("rail"):
