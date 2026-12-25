@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2184,
+		n: 2186,
 		date: "2026-12-24",
 		text: "In 3D games, defenses getting back after a basket, a rebound or a steal spread out across the floor as wide as NBA ones do. Before, all five ran back in a narrow pack down the middle.",
+	},
+	{
+		n: 2185,
+		date: "2026-12-25",
+		text: "Another new 3D college arena: Louisville plays in the KFC Yum! Center, built from photos of the real one: a steep lower bowl and an upper deck right round, two floors of suites along the sides, a terrace of seats over one end and boxes over the other, two ribbon boards, the zigzag wall behind the top rows, and four big curved screens over center court with one more over each corner. With the Team Info file (press Apply Team Info again), Louisville plays in it in its own red. Some of the other schools whose arenas hold 18,000 or more play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2184,
+		date: "2026-12-25",
+		text: "3D defenders settle down in the half court: they ease from spot to spot instead of starting and stopping hard over and over, and the man on the next player to get the ball stays with him instead of jumping off him.",
 	},
 	{
 		n: 2183,

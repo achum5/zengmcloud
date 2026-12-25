@@ -102,6 +102,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: Bud Walton Arena, 51 pictures of 11 home games of 2025: the
 	// house dark, the first rows in what spills off the floor.)
 	budWalton: [0.045, 0.018],
+	// (College: Louisville's, 236 pictures of 21 home games.)
+	riverfront: [0.109, 0.052],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -341,6 +343,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	gampel: [0.076, 1.08],
 	mccarthey: [0.078, 1.05],
 	budWalton: [0.064, 1.1],
+	riverfront: [0.081, 1.07],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;
