@@ -23,8 +23,10 @@ const DART = 10;
 const DARTS_MOST = 33;
 
 let tl: CourtTimeline;
+let lines: any[];
 beforeAll(async () => {
 	const { events, players } = await simRealGame(22);
+	lines = events;
 	tl = compileCourt({ events, players, gid: 1 });
 }, 120_000);
 
@@ -64,7 +66,8 @@ describe("3D court, a real game", () => {
 				const vx = ((q.x - p.x) * 1000) / STEP;
 				const vy = ((q.y - p.y) * 1000) / STEP;
 				const v = Math.hypot(vx, vy);
-				if (v > 30) {
+				// (The quickest anybody runs flat out here is a little over 30.)
+				if (v > 32) {
 					jumps.push(`${tr.pid} ${(v / 10).toFixed(1)} ft at ${t}`);
 				}
 				const was = pace.get(tr.pid);
@@ -133,6 +136,59 @@ describe("3D court, a real game", () => {
 		}
 		assert.isAbove(posted, 0);
 		assert.deepEqual(bad, []);
+	}, 900_000);
+
+	// His own side's miss put straight back up: about a second in his hands
+	// (NBA 1.1 at the median), or tipped, hardly in them at all - and up with
+	// it from in close.
+	test("an own board put straight back up goes up at once, from in close", () => {
+		const waits: number[] = [];
+		const tips: number[] = [];
+		const from: number[] = [];
+		for (const [k, b] of tl.beats.entries()) {
+			const e = lines[b.i];
+			if (e?.type !== "fgaPutBack") {
+				continue;
+			}
+			const last = (tl.beats[k + 1]?.actionStart ?? b.end) + 100;
+			const n = tl.ball.findLastIndex(
+				(s) =>
+					s.kind === "fly" &&
+					"pid" in s.from &&
+					s.from.pid === e.pid &&
+					s.t0 >= b.actionStart - 1500 &&
+					s.t0 <= last,
+			);
+			// (Back to where it came into his hands.)
+			let j = n - 1;
+			while (j > 0 && tl.ball[j]!.kind === "hold") {
+				j -= 1;
+			}
+			const off = tl.ball[n];
+			const held = tl.ball[j];
+			if (!off || !held) {
+				continue;
+			}
+			(e.tip ? tips : waits).push(off.t0 - held.t1);
+			const at = evalPlayer(tl, e.pid, off.t0);
+			from.push(
+				Math.min(
+					...([0, 1] as const).map((side) =>
+						Math.hypot(at.x - rimX(side), at.y - COURT_H / 2),
+					),
+				),
+			);
+		}
+		const middle = (x: number[]) =>
+			x.toSorted((a, b) => a - b)[Math.floor(x.length / 2)]!;
+		const read = JSON.stringify({ waits, tips, from });
+		assert.isAbove(waits.length + tips.length, 4, read);
+		assert.isBelow(middle(waits), 1400, read);
+		assert.isTrue(
+			tips.some((ms) => ms < 150),
+			read,
+		);
+		assert.isBelow(middle(from), 4.5, read);
 	}, 900_000);
 
 	// Stood waiting on a pass he shoots straight off, his feet are already

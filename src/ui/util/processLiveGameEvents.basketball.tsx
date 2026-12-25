@@ -89,7 +89,9 @@ const getText = (
 			)} lobs up the inbound pass`,
 		];
 	} else if (event.type === "fgaPutBack") {
-		texts = [`${getName(event.pid)} puts the offensive rebound back up`];
+		texts = [
+			`${getName(event.pid)} ${event.tip ? "tips" : "puts"} the offensive rebound back up`,
+		];
 	} else if (event.type === "fgaAtRim") {
 		texts = [`${getName(event.pid)} elevates for a shot at the rim`];
 	} else if (event.type === "fgaLowPost") {
@@ -127,17 +129,19 @@ const getText = (
 		];
 	} else if (event.type === "fgPutBack") {
 		const he = getPronoun("He");
-		texts = [
-			`${he} slams it home!${formatLiveGameStat(playersByPid[event.pid], "pts")}`,
-			`${he} lays it in!${formatLiveGameStat(playersByPid[event.pid], "pts")}`,
-		];
+		const stat = formatLiveGameStat(playersByPid[event.pid], "pts");
+		texts = event.tip
+			? [`${he} tips it in!${stat}`]
+			: [`${he} slams it home!${stat}`, `${he} lays it in!${stat}`];
 	} else if (event.type === "fgPutBackAndOne") {
 		const he = getPronoun("He");
-
-		texts = [
-			`${he} slams it home, and a foul!${formatLiveGameStat(playersByPid[event.pid], "pts")}`,
-			`${he} lays it in, and a foul!${formatLiveGameStat(playersByPid[event.pid], "pts")}`,
-		];
+		const stat = formatLiveGameStat(playersByPid[event.pid], "pts");
+		texts = event.tip
+			? [`${he} tips it in, and a foul!${stat}`]
+			: [
+					`${he} slams it home, and a foul!${stat}`,
+					`${he} lays it in, and a foul!${stat}`,
+				];
 	} else if (event.type === "fgAtRim") {
 		const he = getPronoun("He");
 
@@ -187,6 +191,8 @@ const getText = (
 	} else if (event.type === "missTipIn") {
 		const he = getPronoun("He");
 		texts = [`${he} blows the layup`, `${he} blows the dunk`, "No good"];
+	} else if (event.type === "missPutBack" && event.tip) {
+		texts = ["No good", "The tip rolls out"];
 	} else if (event.type === "missAtRim" || event.type === "missPutBack") {
 		texts = [
 			`${getPronoun("He")} missed the layup`,

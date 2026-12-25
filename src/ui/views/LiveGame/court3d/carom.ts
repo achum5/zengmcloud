@@ -38,6 +38,13 @@ const FAR = [
 // From in close (291), wherever he is.
 const CLOSE = 10;
 const FAR_CLOSE = [0.2, 0.4, 0.9, 1.6, 2.1, 2.5, 2.9, 3.3, 3.9, 4.9, 7];
+// For a man of theirs who goes straight back up with it (see BackUp): it
+// drops close, or he does not - tipped (60 of the 21 games'), or caught and
+// put back (79); the ones he plays on with, twice as far out.
+const FAR_UP = {
+	tip: [0.9, 1, 1.05, 1.1, 1.2, 1.4, 1.5, 1.7, 1.9, 2.6, 3.3],
+	gather: [0.9, 1.2, 1.5, 2, 2.5, 3, 3.5, 4.3, 5.1, 7, 10],
+};
 // How long after it first touches the rim or the glass (s): the same
 // however far it goes.
 const DOWN = [0.36, 0.56, 0.65, 0.71, 0.76, 0.81, 0.86, 0.92, 0.98, 1.09, 1.35];
@@ -51,6 +58,10 @@ const at = (row: readonly number[], u: number): number => {
 	const f = Math.max(0, Math.min(1, (u - a) / (SHARES[k]! - a)));
 	return row[k - 1]! + (row[k]! - row[k - 1]!) * f;
 };
+
+// What the man who gets it does with it, his own side's miss: tips it back
+// up, or gathers it and goes back up.
+export type BackUp = keyof typeof FAR_UP;
 
 export type Carom = {
 	// From the rim's middle (ft).
@@ -66,8 +77,12 @@ export const caromDrawn = (
 	his: number,
 	u: number,
 	v: number,
+	up?: BackUp,
 ): Carom => {
 	const down = at(DOWN, v);
+	if (up) {
+		return { far: at(FAR_UP[up], u), down };
+	}
 	if (shot < CLOSE) {
 		return { far: at(FAR_CLOSE, u), down };
 	}
@@ -87,12 +102,14 @@ export const caromFrom = (
 	release: number,
 	shot: number,
 	his: number,
+	up?: BackUp,
 ): Carom =>
 	caromDrawn(
 		shot,
 		his,
 		hash01(shooter * 17 + 5, Math.round(release)),
 		hash01(shooter * 23 + 11, Math.round(release)),
+		up,
 	);
 
 // Where one played out at the rim (its middle `rim`) really drops.

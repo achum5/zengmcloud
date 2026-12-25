@@ -44,7 +44,13 @@ import {
 	touchHeard,
 	turnsOf,
 } from "./physics.ts";
-import { type Carom, caromFrom, caromOf, farCost } from "./carom.ts";
+import {
+	type BackUp,
+	type Carom,
+	caromFrom,
+	caromOf,
+	farCost,
+} from "./carom.ts";
 import {
 	type Fought,
 	LEG_LEAST,
@@ -178,6 +184,13 @@ const PACE_MOST = 11;
 const PACE_HARD = 9;
 const PACE_HARD_COST = 0.6;
 const LEAVE_COST = 1;
+// (One who goes straight back up with it comes in harder: NBA ones 10 ft from
+// the rim a second before it gets there, 2.5 as they take it - this much
+// more.)
+const UP_HARDER = 3;
+const UP_LEAVE_COST = 0.3;
+// (And past men of theirs nearer it than he was, no costlier than this.)
+export const UP_PAST = 1;
 // Not on a man of theirs as it gets to the rim, on the way he goes off (see
 // leaveFor): as costly as this.
 const BOX_COST = 0.4;
@@ -186,6 +199,7 @@ const BOX_COST = 0.4;
 // 25 ft out, he laid it up from out there half a second on, the ball in the
 // rim at 100-150 ft/s: one putback in five let go over 6 ft from it.)
 const BACK_UP_COST = 0.5;
+const TIP_UP_COST = 1.5;
 // Not off the floor: his spot this far in from the lines at least (ft).
 const IN_FROM = 1;
 
@@ -228,9 +242,10 @@ export type BoardAsk = {
 	// Where the director had him come down with it (he is eased back onto
 	// the director's way from there).
 	was: Pt;
-	// Put straight back up by him: where he goes up with it, and how far off
-	// that he may be as he comes down with it and still be there for it (ft).
-	up?: { at: Pt; far: number };
+	// Put straight back up by him, tipped or gathered first: where he goes up
+	// with it, and how far off that he may be as he comes down with it and
+	// still be there for it (ft).
+	up?: { how: BackUp; at: Pt; far: number };
 	others: BoardMan[];
 	// Who shot it.
 	shooter: number;
@@ -362,6 +377,7 @@ const LEAVE_BOX = 3;
 // (Up to an even run over its first quarter: this times the ft over the
 // seconds of it squared.)
 const EVEN_ACC = 1 / (0.25 * (1 - 0.25));
+const harder = ({ up }: BoardAsk) => (up ? UP_HARDER : 0);
 type Leave = { go: number; way: number; P: Pt; v: Pt; pace: number };
 const NOT_GOING: Pt = { x: 0, y: 0 };
 const leaveFor = (
@@ -428,7 +444,7 @@ export const LEAVE_LEAST = 300;
 const backUpCost = ({ up }: BoardAsk, spot: Pt): number =>
 	up
 		? Math.max(0, Math.hypot(spot.x - up.at.x, spot.y - up.at.y) - up.far) *
-			BACK_UP_COST
+			(up.how === "tip" ? TIP_UP_COST : BACK_UP_COST)
 		: 0;
 
 const inside = (p: Pt, k: number) =>
@@ -520,6 +536,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		R,
 		far,
 		Math.hypot(his.x - rim.x, his.y - rim.y),
+		ask.up?.how,
 	);
 	let best: BoardPick | undefined;
 	const tries: FoundShot[] = [];
@@ -633,16 +650,17 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		// His run to it: as late as he can go, off which of his ways.
 		const on = boxing(A);
 		const { go, way, P, v, pace } = leaveFor(ask, () => spot, A, on, !!hop);
-		if (pace > PACE_MOST) {
+		if (pace > PACE_MOST + harder(ask)) {
 			continue;
 		}
 		let score =
 			cost +
 			farCost(caromOf(play, rim), drawn) +
-			Math.max(0, pace - PACE_EASY) / PACE_COST +
-			Math.max(0, pace - PACE_HARD) * PACE_HARD_COST;
+			Math.max(0, pace - PACE_EASY - harder(ask)) / PACE_COST +
+			Math.max(0, pace - PACE_HARD - harder(ask)) * PACE_HARD_COST;
 		// (Off his man for it before it is there.)
-		score += (Math.max(0, A - go) / 1000) * LEAVE_COST;
+		score +=
+			(Math.max(0, A - go) / 1000) * (ask.up ? UP_LEAVE_COST : LEAVE_COST);
 		if (on && !on[way]) {
 			score += BOX_COST;
 		}
@@ -660,7 +678,10 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		}
 		// (A man of theirs nearer it as it comes off: he has to go round
 		// him - up over him, a little nearer.)
-		score += Math.max(0, meAtRim - them - 1) / 2;
+		score += Math.min(
+			ask.up ? UP_PAST : Infinity,
+			Math.max(0, meAtRim - them - 1) / 2,
+		);
 		// (One of theirs stood on the spot as he goes up.)
 		score += Math.max(0, 3 - onIt) * 0.4;
 		// (Nor a man of his own there before him.)

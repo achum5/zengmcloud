@@ -30,6 +30,16 @@ import getWinner from "../../../common/getWinner.ts";
 import { formatClock } from "../../../common/formatClock.ts";
 import PlayByPlayLogger from "./PlayByPlayLogger.ts";
 import { choice, truncGauss, uniform } from "../../../common/random.ts";
+import {
+	foundInTime,
+	kickOutThree,
+	OWN_MISS,
+	secondChance,
+	shotsOffTheGlass,
+	threwItHimself,
+	type MissedFrom,
+	type SecondChance,
+} from "./secondChance.ts";
 import { getSituation, lateShot, type Situation } from "./situation.ts";
 import type { BallGot, GameSoFar } from "../../../common/liveFacts.ts";
 
@@ -66,16 +76,29 @@ const BREAKS = {
 	},
 };
 const BREAK_SOONEST = 1.2; // [seconds]
-const SET_MEAN = 8.6; // [seconds]
+const SET_MEAN = 8.7; // [seconds]
 // (Teams that hold for the last shot and work the clock late have a possession
 // fewer now and then, so the rest are a touch quicker: as many points a game.)
-const SMART_SET_MEAN = 8; // [seconds]
+const SMART_SET_MEAN = 8.4; // [seconds]
 const BRING_UP_MEAN = 4; // [seconds]
 const FRONTCOURT_MEAN = 6.25; // [seconds] - possessions that start there
 const AFTER_TIMEOUT_MEAN = 9.6; // [seconds] - the same, after a timeout
 // (No set is over in under 2 seconds, so they last this much longer than their
 // mean, near enough.)
 const SET_OVER = 0.6; // [seconds]
+
+// Straight back up with an own board (secondChance.ts): a tip, or gathered.
+const BACK_UP = {
+	tip: { make: 0.52, missAndFoul: 0.062, andOne: 0.035, blocked: 0.27 },
+	gather: { make: 0.57, missAndFoul: 0.42, andOne: 0.11, blocked: 1.5 },
+};
+
+// When the ball is lost, and when the defense fouls (no shot in it), as parts of
+// the time the shot would have taken. The NBA's, 2022-24: 8.2 s in off a
+// defensive rebound and 15.2 off a basket (shots 9.5 and 16.5), fouls 6.1 and
+// 12.6; after an own board 1.7 s in (shots 4.8).
+const LOST_AT = [0.7, 1.1] as const;
+const FOULED_AT = { set: [0.3, 1.05], again: [0, 0.8] } as const;
 
 const TIP_IN_ONLY_LIMIT = 0.2; // [seconds] - only tip-ins from an inbound with less than this much time
 
@@ -91,6 +114,14 @@ type ShotType =
 	| "threePointer"
 	| "tipIn"
 	| "putBack";
+const missedFrom = (type: ShotType): MissedFrom =>
+	type === "threePointer"
+		? "three"
+		: type === "midRange"
+			? "mid"
+			: type === "lowPost"
+				? "post"
+				: "rim";
 type Stat =
 	| "ast"
 	| "ba"
@@ -146,6 +177,9 @@ export type CollegeSimTuning = {
 	// Times how fast men on the floor tire (college starters play more of a
 	// 40-minute game than the pro rate gives them).
 	fatigueScale: number;
+	// Added to how well a man finishes at the rim when settling whether he goes
+	// back up with an own board.
+	atRimShift: number;
 };
 
 type PlayerGameSim = {
@@ -191,6 +225,15 @@ type TeamGameSim = {
 // above anybody it does not, while leaving the named men to sort among
 // themselves the way they would have anyway.
 const ROTATION_PLAN_BONUS = 1000;
+
+// A shot settled as the ball is won: a fast break (no `dt`: the ball won live
+// but not run back), or an own board played on. Whoever set it up, if known.
+type Quick = {
+	shooter: PlayerGameSim;
+	type: "threePointer" | "midRange" | "atRim" | "lowPost";
+	dt: number | undefined;
+	passer?: PlayerGameSim;
+};
 
 type PossessionOutcome =
 	| "tov"
@@ -379,8 +422,13 @@ class GameSim extends GameSimBase {
 	prevPossessionOutcome: PossessionOutcome | undefined;
 	possessionLength = 0;
 	lastOrbPlayer: PlayerGameSim | undefined;
+	lastOrbFrom: MissedFrom | undefined;
 
 	ratingArrayCache: number[];
+
+	// What each man on the floor gets off his own team's misses, as parts of
+	// the team's shots (shotsOffTheGlass), for the lineup out there.
+	offTheGlass: [number[], number[]] = [[], []];
 
 	// Added to a player's three-point composite when deciding whether he
 	// shoots a three (not whether it goes in). College games
@@ -1744,6 +1792,16 @@ class GameSim extends GameSimBase {
 	 * This should be called after this.updatePlayersOnCourt as it only produces different output when the players on the court change.
 	 */
 	updateSynergy() {
+		for (const t of teamNums) {
+			this.offTheGlass[t] = shotsOffTheGlass(
+				this.ratingArray("rebounding", t, 5, []),
+				this.playersOnCourt[t].map(
+					(p) =>
+						p.compositeRating.shootingAtRim + (this.college?.atRimShift ?? 0),
+				),
+			);
+		}
+
 		// The maths moved to synergy.ts unchanged, so the front office can ask
 		// what a lineup is worth off exactly the code that will grade it on game
 		// night. See the header there.
@@ -1963,16 +2021,14 @@ class GameSim extends GameSimBase {
 
 		const tipInFromOutOfBounds =
 			this.t <= TIP_IN_ONLY_LIMIT && this.sideOutOfBounds();
-		const lateGamePutBack =
-			this.prevPossessionOutcome === "orb" && this.t < 1.5;
+		const again = this.afterOwnBoard();
+		if (again?.up) {
+			return this.doShot(this.lastOrbPlayer!, clockFactor, true, false, again);
+		}
 
 		// With not much time on the clock at the end of a quarter, possession might end with the clock running out
 		if (this.t <= 6 && !tipInFromOutOfBounds) {
-			// When lateGamePutBack is true, more likely to get a shot up
-			if (
-				this.t <= 0.1 ||
-				Math.random() > (this.t / 8) ** (1 / (lateGamePutBack ? 12 : 6))
-			) {
+			if (this.t <= 0.1 || Math.random() > (this.t / 8) ** (1 / 6)) {
 				const period = this.team[this.o].stat.ptsQtrs.length;
 				const pointDifferential =
 					this.team[this.o].stat.pts - this.team[this.d].stat.pts;
@@ -2078,7 +2134,8 @@ class GameSim extends GameSimBase {
 					read,
 					clockFactor,
 					possessionStartsInFrontcourt,
-					!tipInFromOutOfBounds && !lateGamePutBack,
+					!tipInFromOutOfBounds,
+					again,
 				)
 			: undefined;
 
@@ -2095,7 +2152,7 @@ class GameSim extends GameSimBase {
 				} else if (this.t < 8 || clockFactor === "intentionalFoul") {
 					dt = uniform(0.1, Math.min(this.t, 5));
 				} else {
-					dt = uniform(1, 8);
+					dt = this.partOfTrip(LOST_AT, plan?.quick, clockFactor, false);
 				}
 				this.advanceClockSeconds(dt);
 				return this.doTov();
@@ -2107,7 +2164,12 @@ class GameSim extends GameSimBase {
 			}
 		}
 
-		const shooter = plan?.shooter ?? this.pickPlayer("usage", this.o, 1.25);
+		const quick = plan ? plan.quick : again && this.playedOn(again);
+		const shooter = plan?.shooter ?? quick?.shooter ?? this.pickShooter();
+
+		// Run back at them before they are set?
+		const run =
+			quick ?? (plan ? undefined : this.fastBreak(shooter, clockFactor));
 
 		// Non-shooting foul?
 		if (
@@ -2136,9 +2198,11 @@ class GameSim extends GameSimBase {
 				if (this.t < 2) {
 					dt = uniform(0, this.t);
 				} else {
-					dt = uniform(
-						1,
-						Math.min(this.t, this.shotClock - this.possessionLength),
+					dt = this.partOfTrip(
+						again ? FOULED_AT.again : FOULED_AT.set,
+						run,
+						clockFactor,
+						possessionStartsInFrontcourt,
 					);
 				}
 			}
@@ -2167,15 +2231,11 @@ class GameSim extends GameSimBase {
 			return "nonShootingFoul";
 		}
 
-		// Run back at them before they are set?
-		const fastBreak = plan
-			? plan.fastBreak
-			: this.fastBreak(shooter, clockFactor);
 		const shotAt =
 			plan?.seconds === undefined ? undefined : this.t - plan.seconds;
 
 		// Time to advance ball to frontcourt
-		if (!possessionStartsInFrontcourt && !fastBreak?.dt) {
+		if (!possessionStartsInFrontcourt && !run?.dt) {
 			const upperLimitMin =
 				clockFactor === "catchUp" ? 1 : clockFactor === "maintainLead" ? 4 : 2;
 			const min = Math.max(Math.min(this.t - 0.3, upperLimitMin), 0);
@@ -2195,9 +2255,98 @@ class GameSim extends GameSimBase {
 			clockFactor,
 			possessionStartsInFrontcourt,
 			tipInFromOutOfBounds,
-			lateGamePutBack,
-			fastBreak,
+			run,
 			shotAt,
+		);
+	}
+
+	// Seconds a set lasts on average, once the ball is over half court
+	setMean(clockFactor: ClockFactor, possessionStartsInFrontcourt: boolean) {
+		return clockFactor === "catchUp"
+			? 5
+			: clockFactor === "maintainLead"
+				? 12
+				: possessionStartsInFrontcourt
+					? FRONTCOURT_MEAN
+					: this.situation
+						? SMART_SET_MEAN
+						: SET_MEAN;
+	}
+
+	// Something ends the trip before the shot (a turnover, a foul): how many
+	// seconds in. A part of what the shot would have taken - quick on a break,
+	// late in a set.
+	partOfTrip(
+		[from, to]: readonly [number, number],
+		run: Quick | undefined,
+		clockFactor: ClockFactor,
+		possessionStartsInFrontcourt: boolean,
+	) {
+		const latest = Math.min(
+			this.t - 0.1,
+			this.shotClock - this.possessionLength,
+		);
+		const quick = (run ?? this.fastBreak(this.pickShooter(), clockFactor))?.dt;
+		const shot =
+			quick ??
+			(possessionStartsInFrontcourt ? 0 : uniform(2, 6)) +
+				truncGauss(
+					this.setMean(clockFactor, possessionStartsInFrontcourt),
+					5,
+					2,
+				);
+		return Math.min(latest, Math.max(0.3, shot * uniform(from, to)));
+	}
+
+	// An own board, just now: straight back up with it, or played on, and how
+	// many seconds till the shot (see secondChance.ts)
+	afterOwnBoard(): SecondChance | undefined {
+		if (
+			this.prevPossessionOutcome !== "orb" ||
+			!this.lastOrbPlayer ||
+			!this.playersOnCourt[this.o].includes(this.lastOrbPlayer) ||
+			this.t <= 0.1
+		) {
+			return;
+		}
+		return secondChance(
+			this.lastOrbPlayer.compositeRating.shootingAtRim +
+				(this.college?.atRimShift ?? 0),
+			this.t,
+			Math.min(this.shotClock, this.t - 0.1),
+			this.lastOrbFrom,
+		);
+	}
+
+	// An own board played on: who shoots, what, and off whose pass.
+	playedOn({ dt }: SecondChance): Quick {
+		const threes = kickOutThree(dt);
+		if (this.numPlayersOnCourt > 1 && Math.random() < threwItHimself(dt)) {
+			const passer = this.lastOrbPlayer!;
+			const shooter = this.pickShooter(0, passer);
+			return { shooter, passer, type: this.pickShotType(shooter, threes), dt };
+		}
+		const shooter = this.pickShooter();
+		const passer =
+			this.numPlayersOnCourt > 1 && Math.random() < foundInTime(dt)
+				? this.pickPlayer("passing", this.o, 10, shooter)
+				: undefined;
+		return { shooter, passer, type: this.pickShotType(shooter, threes), dt };
+	}
+
+	// Who a shot from a set is for: his usage is his part of all the shots his
+	// team takes, those he gets off its misses among them.
+	pickShooter(stars = 0, exempt?: PlayerGameSim) {
+		return this.pickPlayer(
+			"usage",
+			this.o,
+			1.25 + stars,
+			exempt,
+			(ratio, i, total) =>
+				Math.max(
+					0.3 * ratio,
+					ratio - (this.offTheGlass[this.o][i] ?? 0) * total,
+				),
 		);
 	}
 
@@ -2208,13 +2357,13 @@ class GameSim extends GameSimBase {
 		clockFactor: ClockFactor,
 		possessionStartsInFrontcourt: boolean,
 		timed: boolean,
-	) {
-		const shooter = this.pickPlayer(
-			"usage",
-			this.o,
-			1.25 + (read.last ? read.situation.stars(this.t, read.lead) : 0),
-		);
-		const fastBreak = this.fastBreak(shooter, clockFactor);
+		again: SecondChance | undefined,
+	): { shooter: PlayerGameSim; seconds?: number; quick?: Quick } {
+		const quick = again && this.playedOn(again);
+		const shooter =
+			quick?.shooter ??
+			this.pickShooter(read.last ? read.situation.stars(this.t, read.lead) : 0);
+		const run = quick ?? this.fastBreak(shooter, clockFactor);
 
 		const mean =
 			SET_OVER +
@@ -2232,11 +2381,11 @@ class GameSim extends GameSimBase {
 					latest: Math.min(this.shotClock - 1, this.t - 0.1),
 					mean,
 					sd: 5,
-					fastBreak: fastBreak?.dt,
+					fastBreak: run?.dt,
 				})
 			: undefined;
-		if (seconds === undefined || seconds === fastBreak?.dt) {
-			return { shooter, fastBreak };
+		if (seconds === undefined || seconds === run?.dt) {
+			return { shooter, quick: run };
 		}
 
 		return { shooter, seconds };
@@ -2244,7 +2393,7 @@ class GameSim extends GameSimBase {
 
 	// The ball won live, with time to run: the shot he is going for, and - on a
 	// fast break - how long from the ball won to it (see BREAKS).
-	fastBreak(p: PlayerGameSim, clockFactor: ClockFactor) {
+	fastBreak(p: PlayerGameSim, clockFactor: ClockFactor): Quick | undefined {
 		const won = this.prevPossessionOutcome;
 		if (
 			(won !== "drb" && won !== "stl") ||
@@ -2257,6 +2406,7 @@ class GameSim extends GameSimBase {
 		const type = this.pickShotType(p);
 		const { share, mean, sd } = BREAKS[won];
 		return {
+			shooter: p,
 			type,
 			dt:
 				Math.random() < share[type]
@@ -2359,8 +2509,9 @@ class GameSim extends GameSimBase {
 		);
 	}
 
-	// The shot he goes for, with time to pick one.
-	pickShotType(p: PlayerGameSim) {
+	// The shot he goes for, with time to pick one. A three can be likelier than
+	// usual (its odds times `threes`): thrown out to him off an own board.
+	pickShotType(p: PlayerGameSim, threes = 1) {
 		const shootingThreePointerScaled = scaleHighThree(
 			p.compositeRating.shootingThreePointer,
 		);
@@ -2388,6 +2539,9 @@ class GameSim extends GameSimBase {
 			const need = read.situation.three(this.t, read.lead);
 			probThree = (probThree * need) / (1 - probThree + probThree * need);
 		}
+		if (threes !== 1 && probThree < 1) {
+			probThree = (probThree * threes) / (1 - probThree + probThree * threes);
+		}
 		if (Math.random() < probThree) {
 			return "threePointer" as const;
 		}
@@ -2413,19 +2567,17 @@ class GameSim extends GameSimBase {
 
 	getShotInfo({
 		currentFatigue,
-		lateGamePutBack,
 		p,
 		passer,
 		tipInFromOutOfBounds,
-		putBack,
+		up,
 		goingFor,
 	}: {
 		currentFatigue: number;
-		lateGamePutBack: boolean;
 		p: PlayerGameSim;
 		passer: PlayerGameSim | undefined;
 		tipInFromOutOfBounds: boolean;
-		putBack: boolean;
+		up: SecondChance["up"];
 		goingFor: ReturnType<GameSim["pickShotType"]> | undefined;
 	}) {
 		const shootingThreePointerScaled = scaleHighThree(
@@ -2469,18 +2621,17 @@ class GameSim extends GameSimBase {
 			probMissAndFoul = 0.02;
 			probMake = 0.1 + p.compositeRating.shootingAtRim * 0.1;
 			probAndOne = 0.01;
-		} else if (putBack) {
+		} else if (up) {
+			// In a crowd, and a tip has little on it: fewer go in than of his
+			// other shots at the rim (NBA 54% of tips, 61% gathered, 2022-24)
 			type = "putBack";
 			fgaLogType = "fgaPutBack";
-			probMissAndFoul = 0.37;
-			probMake = p.compositeRating.shootingAtRim * 0.41 + 0.54;
-			probAndOne = 0.25;
-
-			if (lateGamePutBack) {
-				probMissAndFoul *= 0.75;
-				probMake *= 0.75;
-				probAndOne *= 0.75;
-			}
+			const way = BACK_UP[up];
+			probMissAndFoul = way.missAndFoul;
+			probMake =
+				(p.compositeRating.shootingAtRim * 0.3 + way.make) *
+				g.get("twoPointAccuracyFactor");
+			probAndOne = way.andOne;
 		} else if (picked === "threePointer") {
 			// Three pointer
 			fgaLogType = g.get("threePointers") ? "fgaTp" : "fgaTpFake";
@@ -2522,7 +2673,7 @@ class GameSim extends GameSimBase {
 		}
 
 		let blocked;
-		if (this.probBlk() > Math.random()) {
+		if (this.probBlk() * (up ? BACK_UP[up].blocked : 1) > Math.random()) {
 			blocked = true;
 		} else {
 			blocked = false;
@@ -2546,11 +2697,11 @@ class GameSim extends GameSimBase {
 						(this.team[this.o].synergy.off - this.team[this.d].synergy.def)) *
 				currentFatigue;
 
-			if (!tipInFromOutOfBounds) {
+			if (!tipInFromOutOfBounds && !up) {
 				// Adjust probMake for end of quarter situations, where shot quality will be lower without much time
 				if (rushed) {
 					probMake *= Math.sqrt(this.possessionLength / 8);
-				} else if (read && !putBack) {
+				} else if (read) {
 					probMake *= lateShot(this.t, picked === "threePointer");
 				}
 
@@ -2577,25 +2728,22 @@ class GameSim extends GameSimBase {
 		clockFactor: ClockFactor,
 		possessionStartsInFrontcourt: boolean,
 		tipInFromOutOfBounds: boolean,
-		lateGamePutBack: boolean,
-		fastBreak?: ReturnType<GameSim["fastBreak"]>,
+		quick?: Quick | Extract<SecondChance, { up: string }>,
 		shotAt?: number,
 	) {
-		const putBack = lateGamePutBack; // Eventually use this in more situations
-
-		// If it's a putback, override shooter selection with whoever got the last offensive rebound
-		if (putBack && this.lastOrbPlayer !== undefined) {
-			p = this.lastOrbPlayer;
-		}
+		// Straight back up with an own board?
+		const up = quick && "up" in quick ? quick.up : undefined;
+		const run = quick && "shooter" in quick ? quick : undefined;
 
 		const currentFatigue = this.fatigue(p.energy);
 
 		// Is this an "assisted" attempt (i.e. an assist will be recorded if it's made)
-		let passer: PlayerGameSim | undefined;
+		let passer = run?.passer;
 		if (
+			passer === undefined &&
 			(tipInFromOutOfBounds ||
 				(this.t > 1 && this.probAst() > Math.random())) &&
-			!putBack &&
+			!up &&
 			this.numPlayersOnCourt > 1
 		) {
 			passer = this.pickPlayer("passing", this.o, 10, p);
@@ -2616,12 +2764,10 @@ class GameSim extends GameSimBase {
 		let dt;
 		if (tipInFromOutOfBounds) {
 			dt = 0;
-		} else if (fastBreak?.dt !== undefined) {
-			dt = fastBreak.dt;
+		} else if (quick?.dt !== undefined) {
+			dt = quick.dt;
 		} else if (shotAt !== undefined) {
 			dt = this.t - shotAt;
-		} else if (putBack) {
-			dt = uniform(Math.min(this.t, 0.1), Math.min(this.t, 1));
 		} else if (this.t <= 0.3) {
 			dt = uniform(0, upperLimit);
 		} else if (this.t < 1) {
@@ -2634,31 +2780,19 @@ class GameSim extends GameSimBase {
 			// Due to being near the end of the quarter, upperLimit and lowerLimit are close
 			dt = uniform(lowerLimit, upperLimit);
 		} else {
-			const mean =
-				clockFactor === "catchUp"
-					? 5
-					: clockFactor === "maintainLead"
-						? 12
-						: possessionStartsInFrontcourt
-							? FRONTCOURT_MEAN
-							: this.situation
-								? SMART_SET_MEAN
-								: SET_MEAN;
-
-			dt = truncGauss(mean, 5, lowerLimit, upperLimit);
+			dt = truncGauss(
+				this.setMean(clockFactor, possessionStartsInFrontcourt),
+				5,
+				lowerLimit,
+				upperLimit,
+			);
 		}
 		this.advanceClockSeconds(dt);
 
 		// Turnovers for possessions that start in the frontcourt only (other turnovers are already handled above for the entire possession, although I guess it'd be better to do it here)
-		if (possessionStartsInFrontcourt) {
+		if (possessionStartsInFrontcourt && !up) {
 			if (Math.random() < this.probTov()) {
-				let pTurnover;
-				if (tipInFromOutOfBounds) {
-					pTurnover = passer;
-				} else if (putBack) {
-					pTurnover = p;
-				}
-				return this.doTov(pTurnover);
+				return this.doTov(tipInFromOutOfBounds ? passer : undefined);
 			}
 
 			// Offense loses ball out of bounds, but retains possession
@@ -2677,12 +2811,11 @@ class GameSim extends GameSimBase {
 			type,
 		} = this.getShotInfo({
 			currentFatigue,
-			lateGamePutBack,
 			p,
 			passer,
 			tipInFromOutOfBounds,
-			putBack,
-			goingFor: fastBreak?.type,
+			up,
+			goingFor: run?.type,
 		});
 
 		const baseLogInformation = {
@@ -2690,15 +2823,21 @@ class GameSim extends GameSimBase {
 			pid: p.id,
 			clock: this.t,
 		};
+		const tipped = up === "tip" ? { tip: true as const } : undefined;
 		if (
 			fgaLogType === "fgaLowPost" ||
 			fgaLogType === "fgaMidRange" ||
-			fgaLogType === "fgaAtRim" ||
-			fgaLogType === "fgaPutBack"
+			fgaLogType === "fgaAtRim"
 		) {
 			this.playByPlay.logEvent({
 				...baseLogInformation,
 				type: fgaLogType,
+			});
+		} else if (fgaLogType === "fgaPutBack") {
+			this.playByPlay.logEvent({
+				...baseLogInformation,
+				type: fgaLogType,
+				...tipped,
 			});
 		} else if (fgaLogType === "fgaTp" || fgaLogType === "fgaTpFake") {
 			this.playByPlay.logEvent({
@@ -2747,7 +2886,7 @@ class GameSim extends GameSimBase {
 				this.isClockRunning = false;
 			}
 			advanceClock();
-			return this.doFg(p, passer, type, andOne);
+			return this.doFg(p, passer, type, andOne, tipped);
 		}
 
 		// Miss, but fouled
@@ -2800,9 +2939,10 @@ class GameSim extends GameSimBase {
 			t: this.o,
 			pid: p.id,
 			clock: this.t,
+			...tipped,
 		});
 
-		return this.doReb();
+		return this.doReb(p, missedFrom(type));
 	}
 
 	/**
@@ -2862,7 +3002,7 @@ class GameSim extends GameSimBase {
 			pid: p2.id,
 			clock: this.t,
 		});
-		return this.doReb();
+		return this.doReb(p, missedFrom(type));
 	}
 
 	/**
@@ -2880,6 +3020,7 @@ class GameSim extends GameSimBase {
 		passer: PlayerGameSim | undefined,
 		type: ShotType,
 		andOne: boolean = false,
+		tipped?: { tip: true },
 	) {
 		const pid = p.id;
 		this.recordStat(this.o, p, "fga");
@@ -2947,6 +3088,7 @@ class GameSim extends GameSimBase {
 			this.playByPlay.logEvent({
 				...baseLogInformation,
 				type: fgMakeLogType,
+				...tipped,
 			});
 		} else if (
 			fgMakeLogType === "fgAtRimAndOne" ||
@@ -2991,7 +3133,7 @@ class GameSim extends GameSimBase {
 	 */
 	probAst() {
 		return (
-			((0.6 * (2 + this.team[this.o].compositeRating.passing)) /
+			((0.632 * (2 + this.team[this.o].compositeRating.passing)) /
 				(2 + this.team[this.d].compositeRating.defense)) *
 			g.get("assistFactor")
 		);
@@ -3281,7 +3423,7 @@ class GameSim extends GameSimBase {
 			this.isClockRunning = false;
 		} else {
 			this.isClockRunning = true;
-			outcome = this.doReb(true);
+			outcome = this.doReb(p, "ft");
 		}
 
 		return outcome;
@@ -3359,7 +3501,7 @@ class GameSim extends GameSimBase {
 		}
 	}
 
-	doReb(afterFt?: boolean) {
+	doReb(shooter: PlayerGameSim, from: MissedFrom) {
 		let p;
 
 		if (this.t === 0) {
@@ -3379,7 +3521,7 @@ class GameSim extends GameSimBase {
 		let probDrb =
 			(0.75 * (2 + this.team[this.d].compositeRating.rebounding)) /
 			(g.get("orbFactor") * (2 + this.team[this.o].compositeRating.rebounding));
-		const read = afterFt ? undefined : this.readSituation();
+		const read = from === "ft" ? undefined : this.readSituation();
 		if (read?.last) {
 			probDrb = 1 - (1 - probDrb) * read.situation.crash(this.t, read.lead);
 		}
@@ -3396,7 +3538,17 @@ class GameSim extends GameSimBase {
 			return "drb" as const;
 		}
 
-		this.lastOrbPlayer = this.pickPlayer("rebounding", this.o, 5);
+		this.lastOrbPlayer = this.pickPlayer(
+			"rebounding",
+			this.o,
+			5,
+			undefined,
+			(ratio, i) =>
+				this.playersOnCourt[this.o][i] === shooter
+					? ratio * OWN_MISS[from]
+					: ratio,
+		);
+		this.lastOrbFrom = from;
 		p = this.lastOrbPlayer;
 		this.recordStat(this.o, p, "orb");
 		this.playByPlay.logEvent({
@@ -3466,9 +3618,21 @@ class GameSim extends GameSimBase {
 		t: TeamNum,
 		power: number,
 		exempt?: PlayerGameSim,
+		// (his part, who, all of theirs) -> what he counts for this time
+		counts?: (ratio: number, i: number, total: number) => number,
 	) {
 		const ratios = this.ratingArray(rating, t, power, this.ratingArrayCache);
 		const playersOnCourt = this.playersOnCourt[t];
+
+		if (counts) {
+			let total = 0;
+			for (const ratio of ratios) {
+				total += ratio;
+			}
+			for (const [i, ratio] of ratios.entries()) {
+				ratios[i] = counts(ratio, i, total);
+			}
+		}
 
 		if (exempt !== undefined) {
 			const index = playersOnCourt.indexOf(exempt);

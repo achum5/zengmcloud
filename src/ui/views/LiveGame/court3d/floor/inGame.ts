@@ -85,6 +85,7 @@ import {
 	STEP_MS as CUT_STEP_MS,
 	toMoves,
 } from "../stepper.ts";
+import type { BackUp } from "../carom.ts";
 import { goesOffOne, letGoBy, meetsLob } from "../dunkUp.ts";
 import {
 	BOX_FROM,
@@ -1882,15 +1883,16 @@ const animOf = (floor: string, v: number, off: boolean): AnimName => {
 // faster than this on top of how he was going (ft/s), nor up within this
 // of another man (ft) - his man, within this of him as it begins, with
 // him.)
-const CREEP_FROM = 15;
-const CREEP_TO = 10;
-const CREEP_MOST = 12;
-const CREEP_MS = 1600;
+const CREEP = { from: 15, to: 10, most: 12, ms: 1600, pace: 8 };
 const CREEP_LEAST = 600;
 const CREEP_AFTER = 300;
-const CREEP_PACE = 8;
+// (One who goes straight back up with it was in there already: 10 ft from the
+// rim at the median a second before it got there, 5 as it did - NBA tracking,
+// 139 of them, 21 games.)
+const CREEP_UP = { from: 9, to: 7, most: 18, ms: 2400, pace: 9 };
 const CREEP_APART = 3;
 const CREEP_HIS = 8;
+const CREEP_ROUND = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1];
 // And the man of theirs who gets it, off his man on the same spot: the
 // defensive rebounder stood a fifth nearer the rim at the release than the
 // others with a man as far out (NBA tracking, 1,058 defensive boards off
@@ -1926,7 +1928,8 @@ const creepIn = (
 	const rim = { x: rimX(win.team), y: COURT_H / 2 };
 	const P = { x: inWin[last]!.p[k]![1], y: inWin[last]!.p[k]![2] };
 	const dR = Math.hypot(P.x - rim.x, P.y - rim.y);
-	if (!theirs && dR <= CREEP_FROM) {
+	const creep = !theirs && backUpOf(tl, trR, bb.top) ? CREEP_UP : CREEP;
+	if (!theirs && dR <= creep.from) {
 		return;
 	}
 	// (Whose man he is on, as it goes up: the nearest of them, and not the
@@ -1948,7 +1951,7 @@ const creepIn = (
 		}
 	}
 	// (From when: a beat after he last had it, or last set a screen.)
-	let t0 = Math.max(times[0]!, R - CREEP_MS);
+	let t0 = Math.max(times[0]!, R - creep.ms);
 	for (let j = 0; j <= last; j++) {
 		const f = inWin[j]!;
 		if (f.b[3] === bb.r || f.p[k]![4] === "screen") {
@@ -1998,9 +2001,22 @@ const creepIn = (
 						1,
 						Math.max(0, (manOut - SAG_MAN[0]) / (SAG_MAN[1] - SAG_MAN[0])),
 					))
-		: Math.min(CREEP_MOST, dR - CREEP_TO, (CREEP_PACE * span) / 1000);
-	const u = { x: (rim.x - P.x) / dR, y: (rim.y - P.y) / dR };
-	// (As far in as keeps him off every other man the whole way - a third
+		: Math.min(creep.most, dR - creep.to, (creep.pace * span) / 1000);
+	// (Straight in, or round to one side of the lane or the other.)
+	let u = { x: 0, y: 0 };
+	const toward = (S: number, round: number) => {
+		const c = Math.cos(round);
+		const s = Math.sin(round);
+		const x = (P.x - rim.x) / dR;
+		const y = (P.y - rim.y) / dR;
+		const r = dR - S;
+		const to = {
+			x: rim.x + (x * c - y * s) * r - P.x,
+			y: rim.y + (x * s + y * c) * r - P.y,
+		};
+		u = { x: to.x / S, y: to.y / S };
+	};
+	// (As far in as keeps him off every other man the whole way - a fifth
 	// less each try.)
 	const moved = (j: number, by: number) =>
 		j < j0 ? 0 : by * ease(Math.min(1, (times[j]! - t0) / span));
@@ -2038,8 +2054,15 @@ const creepIn = (
 		return true;
 	};
 	let by = S;
-	while (by >= least && !clear(by)) {
-		by *= 2 / 3;
+	const ways = theirs ? [0] : CREEP_ROUND;
+	for (; by >= least; by *= 0.8) {
+		const way = ways.find((round) => {
+			toward(by, round);
+			return clear(by);
+		});
+		if (way !== undefined) {
+			break;
+		}
 	}
 	if (by < least) {
 		return;
@@ -3915,7 +3938,7 @@ const backUpOf = (
 	tl: CourtTimeline,
 	tr: Track,
 	top: number,
-): { t: number; at: Pt } | undefined => {
+): { t: number; at: Pt; how: BackUp; act?: Act } | undefined => {
 	const next = tl.ball.find(
 		(s) => s.t0 > top && !(s.kind === "hold" && s.pid === tr.pid),
 	);
@@ -3937,12 +3960,21 @@ const backUpOf = (
 		(a) => (a.jump || a.rim) && a.t0 > top && a.t0 <= next.t0 && a.t1 > next.t0,
 	);
 	const t = Math.min(next.t0, (act && airOf(act)?.[0]) ?? next.t0);
-	return { t, at: runSpotOf(tr, t) };
+	// (Tipped: gone again off the jump he went up for it with.)
+	const tip = act
+		? undefined
+		: tr.acts.find((a) => a.anim === "rebound" && a.t0 < top && a.t1 > next.t0);
+	return {
+		t,
+		at: runSpotOf(tr, t),
+		...(tip ? { how: "tip", act: tip } : { how: "gather" }),
+	};
 };
 // (How far off that he may come down with it: a step as he comes down and
 // one as he goes up, and at this pace in between, down this long after he
 // has it - ft, ft/s, ms.)
 const BACK_UP_STEPS = 2.5;
+const TIP_STEP = 0.5;
 const BACK_UP_PACE = 9;
 const BACK_UP_DOWN = 350;
 const BACK_UP_LEAST = 250;
@@ -4894,7 +4926,7 @@ export const spliceFloor = (
 						go = Math.max(go, a.t0 + a.jump[1] * (a.t1 - a.t0));
 					}
 				}
-				const up = backUpOf(tl, trR, bb.top);
+				const again = backUpOf(tl, trR, bb.top);
 				const pick = pickBoard({
 					side: win.team,
 					R,
@@ -4911,13 +4943,14 @@ export const spliceFloor = (
 					go,
 					...(bb.r !== win.shooter ? { ways: waysR() } : {}),
 					was: runSpotOf(trR, bb.top),
-					...(up
+					...(again
 						? {
 								up: {
-									at: up.at,
+									how: again.how,
+									at: again.at,
 									far:
-										BACK_UP_STEPS +
-										(Math.max(0, up.t - bb.top - BACK_UP_DOWN) / 1000) *
+										(again.how === "tip" ? TIP_STEP : BACK_UP_STEPS) +
+										(Math.max(0, again.t - bb.top - BACK_UP_DOWN) / 1000) *
 											BACK_UP_PACE,
 								},
 							}
@@ -4935,9 +4968,11 @@ export const spliceFloor = (
 					// Up for it as high as it is, from where he is - or, off the
 					// floor, a hand down to it on the hop, or his hands up to it.
 					const by = pick.upAt ?? bb.top;
-					const was = trR.acts.find(
-						(a) => a.anim === "board" && a.t0 < bb.top && a.t1 > bb.top,
-					);
+					const was =
+						again?.act ??
+						trR.acts.find(
+							(a) => a.anim === "board" && a.t0 < bb.top && a.t1 > bb.top,
+						);
 					trR.acts = trR.acts.filter(
 						(a) =>
 							!(
