@@ -127,10 +127,13 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // wide over each end (the score, a panel per team and the picture side by side),
 // the team's name in letters on top (its build_billboard); the Finneran
 // Pavilion's one low ring, a mark under it, and a screen over each corner of the
-// floor's stands (its build_hoopla). Before there were screens: the Boston
-// Garden's funnel of digits between two painted signs, 1970 to 1995 (its
-// build_funnel), and the four panels of dials it had till then, a clock with the
-// time of day standing on each (its build_dials). The four-sided one again, at a college's
+// floor's stands (its build_hoopla); the State Farm Center's four leaning out
+// under a square ring with its name in letters on top, over a round one, a
+// long one over either side's upper seats (its build_visor). Before there were
+// screens: the Boston Garden's funnel of digits between two painted signs, 1970
+// to 1995 (its build_funnel), and the four panels of dials it had till then, a
+// clock with the time of day standing on each (its build_dials). The four-sided
+// one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
 	"corners",
@@ -181,6 +184,7 @@ export const BUILDING_BOARDS = [
 	"swell",
 	"stadium",
 	"hoopla",
+	"visor",
 	"sails",
 	"taper",
 	"billow",
@@ -425,6 +429,7 @@ const FILES: Record<BoardFile, number> = {
 	swell: 1,
 	stadium: 1,
 	hoopla: 1,
+	visor: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,

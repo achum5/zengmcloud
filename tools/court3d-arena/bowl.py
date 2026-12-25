@@ -305,8 +305,11 @@ def corner_us():
         if OVAL:
             # (As round as a row far back looks round: each piece of the end
             # 7.5 degrees, of a side 5.5.)
-            n = 8 if i % 2 == 0 else 18
-            out += [SEG_U[i] + s[1] * k / n for k in range(1, n)]
+            # ("pieces": its own, a side's and an end's; "half": its bends
+            # half a piece on, so a flat piece is at each one's middle.)
+            n = OVAL.get("pieces", (8, 18))[i % 2]
+            h = 0.5 if OVAL.get("half") else 0.0
+            out += [SEG_U[i] + s[1] * (k - h) / n for k in range(1, n + 1 if h else n)]
             continue
         if s[0] == "arc":
             if OCTAGON:
@@ -2549,7 +2552,28 @@ for i in range(len(ring)):
 # FLOOR_RING (the Maravich Center's: its stands further back than the
 # game's own floor goes - arena.ts FLOOR_EDGE): the floor from the game's
 # floor's edge out to the foot of the stands, dark, for the game.
-if SPEC.get("FLOOR_RING"):
+# (Or a dict, where the stands' foot is no one line round - the State Farm
+# Center's: `mat` its material, `r` the circle round the middle of the floor it
+# goes out to, under them all; `under`: feet in under the game's floor's edge,
+# past how round that is at its corners.)
+_ring = SPEC.get("FLOOR_RING")
+if isinstance(_ring, dict):
+    FR = acc(_ring["mat"])
+    _hx, _hy = COURT_W / 2 + 13.0 - _ring["under"], 37.0 - _ring["under"]
+    # (Its bends at the rectangle's corners too, or it cuts them off.)
+    _ts = sorted({math.radians(7.5 * k) for k in range(48)} | {a % (2 * math.pi) for a in (math.atan2(sy * _hy, sx * _hx) for sx in (1, -1) for sy in (1, -1))})
+
+    def _fr(t, k):
+        # That way round from the middle, `k` of the way from the rectangle out.
+        c, s = math.cos(t), math.sin(t)
+        r = min(_hx / max(abs(c), 1e-6), _hy / max(abs(s), 1e-6))
+        r += (_ring["r"] - r) * k
+        return (COURT_W / 2 + r * c, 25.0 + r * s, 0.0)
+
+    for a, b in zip(_ts, _ts[1:] + [_ts[0] + 2 * math.pi]):
+        for k in (0.0, 0.5):
+            FR.poly([_fr(a, k), _fr(a, k + 0.5), _fr(b, k + 0.5), _fr(b, k)])
+elif _ring:
     _fe = (-13.0, -12.0, COURT_W + 13.0, 62.0)
     # (FLOOR_RING: its material, where it isn't the dark one.)
     FR = acc(SPEC["FLOOR_RING"] if isinstance(SPEC["FLOOR_RING"], str) else "tread")
@@ -4159,6 +4183,14 @@ elif ROOF == "closed":
     # the last), "turn": where one of the foot's corners is, in degrees round
     # from the right end's way, "seam": how wide the joint along each edge
     # is, "puff": how far each triangle's middle hangs in under its corners}.
+    #   Or one of folded plates (the State Farm Center's in Champaign): "dome"
+    # with a "line" in place of r, z and rise, its section from its foot in
+    # [(feet from the middle, z), ...], a ring of plates between each two and
+    # the last one closed flat; "folds": how many round; from the foot of each
+    # ("turn": where the first is) a flat rib runs up along the line, "rib":
+    # [(feet from the middle, half as wide), ...]; halfway between two the
+    # plates meet in a crease so far over the line, "crease": [(feet from the
+    # middle, up), ...].
     #   And one of four peaks (the Finneran Pavilion's): "peaks", a square roof
     # turned 45 degrees to the floor, in four pieces of twisted plane that meet
     # over center court. {"pier": (x, y, z), the low corners, on the diagonals;
@@ -4183,6 +4215,8 @@ elif ROOF == "closed":
             m, t = min(1.0, (a + b) / 2), min(1.0, (a - b) / 2)
             return PK_["crown"] * (1 - m) * (1 - t) + PK_["pier"][2] * (m * (1 - t) + t * (1 - m)) + PK_["tip"] * m * t
 
+    elif DM_ and "line" in DM_:
+        closed_at = lambda x, y: float(np.interp(-math.hypot(x, y), [-r for r, _ in DM_["line"]], [z for _, z in DM_["line"]]))
     elif DM_:
         _ball = (DM_["r"] ** 2 + DM_["rise"] ** 2) / (2 * DM_["rise"])
         closed_at = lambda x, y: DM_["z"] + DM_["rise"] - _ball + math.sqrt(max(0.0, _ball**2 - min(x * x + y * y, DM_["r"] ** 2)))
@@ -4252,6 +4286,29 @@ elif ROOF == "closed":
             low = up_ * -0.1
             face("slats", [tuple(Vector(p) + side * o + low) for p, o in ((a, -1), (b, -1), (b, 1), (a, 1))], (0, 0, -1))
 
+    def folded_dome(d):
+        n = d["folds"]
+        turn, step = math.radians(d["turn"]), 2 * math.pi / n
+        inward = lambda pts, r, i: float(np.interp(-r, [-p[0] for p in pts], [p[i] for p in pts]))
+        rings = []
+        for r, z in d["line"]:
+            # (Each fold's three corners there: its rib's two sides, the crease
+            # on the way to the next.)
+            half, up = min(inward(d["rib"], r, 1) / r, step * 0.38), inward(d["crease"], r, 1)
+            at = lambda a, h, r=r: (CX + r * math.cos(a), CY + r * math.sin(a), h)
+            rings.append([at(turn + step * i + a, h) for i in range(n) for a, h in ((-half, z), (half, z), (step / 2, z + up))])
+        for out, inn in zip(rings, rings[1:]):
+            m = len(out)
+            for i in range(m):
+                j = (i + 1) % m
+                # (In two, cut alike on either side of a fold: no four of its
+                # corners are in one plane.)
+                cut_ = ((out[i], out[j], inn[j]), (out[i], inn[j], inn[i])) if i % 3 == 1 else ((out[i], out[j], inn[i]), (out[j], inn[j], inn[i]))
+                for tri in cut_:
+                    face("ceiling", list(tri), (0, 0, -1))
+        z = min(p[2] for p in rings[-1])
+        face("ceiling", [(x, y, z) for x, y, _ in rings[-1]], (0, 0, -1))
+
     def four_peaks(p):
         # (Each piece between two piers, a and b, the crown and the wall's
         # corner; m along the crown's beam to a, t along the one to b: a line
@@ -4317,7 +4374,7 @@ elif ROOF == "closed":
     if PK_:
         four_peaks(PK_)
     if DM_:
-        triangle_dome(DM_)
+        (folded_dome if "line" in DM_ else triangle_dome)(DM_)
     _slots = CL.get("slots", ())
     _ys = {0.0, _ty} | {y for y, _ in CL.get("across", ()) if y < _ty} | {s["y"] + o * s["w"] / 2 for s in _slots for o in (-1, 1)}
     for a, b in zip(sorted(_ys), sorted(_ys)[1:]):

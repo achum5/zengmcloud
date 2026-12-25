@@ -124,8 +124,10 @@ describe("where a building's rows meet the scorer's table", () => {
 				// up on a wall of its own past a way round, as in one of them, or on
 				// risers of their own past one, as in the Wireless Dome. Thompson-
 				// Boling's front wall stands 41.4 ft from the middle of the floor,
-				// measured off its photos: a way for people along the foot of it.
-				// Boston Garden's is its rink's boards, 17.5 ft from the sideline.)
+				// measured off its photos: a way for people along the foot of it. In
+				// the State Farm Center the students' risers begin 23 ft off the
+				// line, that far behind the table on its photos too. Boston Garden's
+				// is its rink's boards, 17.5 ft from the sideline.)
 				assert.isAbove(
 					first,
 					(b.secondRow ? SECOND_ROW_BACK : TABLE_SEAT_Y) -
@@ -133,6 +135,7 @@ describe("where a building's rows meet the scorer's table", () => {
 							wireless: 15,
 							"college3-dome": 9,
 							boling: 7,
+							prairie: 12,
 							bostonGarden: 7.5,
 							bostonGarden47: 7.5,
 						}[key] ?? 6.5),
