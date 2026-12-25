@@ -382,9 +382,6 @@ export type Settings = {
 	// (How much a defender off the ball goes with his man - withHim.ts:
 	// WITH_OUT and WITH_SIDE if unsaid.)
 	withHim?: number[][];
-	// (How hard the man on the one a pass goes to next is kept to leaving
-	// him before it as NBA men did - nextOff.ts; NEXT_W if unsaid, 0 off.)
-	nextW?: number;
 	// (A man on offense asked for what he can do, no more - engine askedOf: 0
 	// off. And how hard one to catch it is held to NBA men's way there -
 	// oneWay.ts toCatch: TO_CATCH_W if unsaid.)

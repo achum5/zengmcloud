@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2207,
+		n: 2208,
 		date: "2026-12-25",
 		text: "In 3D games set in the past, the Celtics play in the old Boston Garden from 1947 to 1995: its two steep balconies, the scoreboard with clock hands of the 50s and 60s and the lightbulb one that came after, and no screens or suites. New leagues with real players also show every arena's real name from their first season on.",
+	},
+	{
+		n: 2207,
+		date: "2026-12-25",
+		text: "In 3D games, defenses leave the way to the rim open much less often: when somebody gets by his man, a teammate slides over into the lane the way NBA defenders do. Defenders getting back also spread out to their own men sooner instead of bunching up in the middle.",
 	},
 	{
 		n: 2206,

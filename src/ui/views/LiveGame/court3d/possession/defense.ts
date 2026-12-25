@@ -54,6 +54,11 @@ export type Threat = {
 
 // (Nothing to go by: the man in the middle.)
 const MID = 0.5;
+// (But as shooters the middle one on the floor is this: of BBGM's players on
+// it in eight games, from three and from two alike. Told .5 and .6, nearly all
+// of them were poor shooters to their men, who stood a third farther off them
+// than NBA defenders do: the five 2 ft too far in across the floor.)
+const SHOOTS = 0.29;
 
 // His reaction (ms): this for the sharpest, that for the slowest - with a
 // hair of his own either way.
@@ -102,8 +107,8 @@ export const defenderOf = (
 };
 
 export const threatOf = (r: CourtRatings | undefined): Threat => ({
-	three: levelOf(r, ["tp"]) ?? MID,
-	shot: levelOf(r, ["fg"]) ?? MID,
+	three: levelOf(r, ["tp"]) ?? SHOOTS,
+	shot: levelOf(r, ["fg"]) ?? SHOOTS,
 	drive: levelOf(r, ["spd", "drb"]) ?? MID,
 });
 
@@ -173,19 +178,20 @@ const rangeThreat = (threat: Threat, out: number): number =>
 
 export const cushionOf = (out: number, threat: Threat, d: Defender): number =>
 	along(CUSHION, out) *
-	(1 - 2 * CUSHION_SHOOTER * (rangeThreat(threat, out) - MID)) *
+	(1 - 2 * CUSHION_SHOOTER * (rangeThreat(threat, out) - SHOOTS)) *
 	(1 + 2 * CUSHION_DRIVER * (threat.drive - MID)) *
 	(1 - 2 * CUSHION_QUICK * (d.quick - MID));
 
 // OFF THE BALL: how far from his man toward the rim (a share of the way)
 // and over toward the ball's side (feet), by how far his man is from the
-// ball (feet) - the medians of real NBA tracking.
+// ball (feet) - the medians of real NBA tracking (81 games, 270,000 of them, the
+// ball from 60 ft out till 2 s past 38).
 const SAG: readonly (readonly [number, number])[] = [
-	[11, 0.23],
-	[20, 0.32],
-	[30, 0.4],
-	[40, 0.45],
-	[52, 0.54],
+	[11, 0.22],
+	[20, 0.28],
+	[33, 0.38],
+	[40, 0.44],
+	[52, 0.53],
 ];
 // The ball still on its way up, though, nothing is coming at the rim to be
 // helped on, and they stand up nearer their men: so much less of the way a
@@ -209,12 +215,9 @@ const SHADE: readonly (readonly [number, number])[] = [
 	[30, 1.59],
 	[40, 1.94],
 ];
-// Off a man who can't shoot, this much more of the way (a great shooter,
-// this much less): a share of the middle man's.
-const SAG_SHOOTER = 0.4;
-// (The middle one of the men out there with him, who shoot better than the
-// middle of all of them.)
-const SAG_MID = MID + 0.1;
+// Off a man who can't shoot, more of the way, and off a great shooter less: so
+// much a half of the whole way from the one to the other.
+const SAG_SHOOTER = 0.3;
 // Never nearer the rim than this (feet), sunk in off his man.
 const SAG_RIM = 4;
 
@@ -300,7 +303,7 @@ const guardNear = (
 		(up > 0
 			? Math.max(Math.min(share, SAG_LEAST), share - SAG_FOOT * up)
 			: share + SAG_IN * Math.min(SAG_IN_MOST, -up)) *
-			(1 - 2 * SAG_SHOOTER * (rangeThreat(threat, out) - SAG_MID)) *
+			(1 - 2 * SAG_SHOOTER * (rangeThreat(threat, out) - SHOOTS)) *
 			out,
 	);
 	// (Over to the ball's side of the line from his man to the rim.)
@@ -676,6 +679,8 @@ const SIDE_BY: readonly (readonly [number, number])[] = [
 	[1, 2],
 	[2, 3.2],
 	[3, 3.8],
+	[5, 3],
+	[7, 2.2],
 ];
 // (And of that, how much so far out from the rim, ft: men back in the lane
 // stand closer to it, 2.9 ft at 4, 3.4 at 11, than men out past the arc, 4.5
@@ -710,9 +715,20 @@ const sideBy = (g: Guarding, since: number, spot: Pt): number =>
 // ran 2 to 3 ft on past it, stood, and came back out to it - 4.5 stops a
 // minute, and the five of them at the same moment.)
 export const SOON_MS = 1000;
-// (Of how far he is off his line in, how much he still is by then - NBA men's
-// 0.82, 0.61, 0.41 and 0.26 of it, a second apart.)
-const SOON_LANE = 0.67;
+// (Of how far he is off his line in, how much of it he makes for, so long, s,
+// after the ball changed hands. Making for that a second on, and for the next
+// all the while, he is 0.82, 0.60, 0.40, 0.25 and 0.15 of it off a second apart,
+// as NBA men are. Two thirds of it all the way, he was still out in the lane he
+// had come from as the ball got there, his man on the other side: 5.5 ft off
+// where NBA men stand to theirs, who were 3.5.)
+const SOON_LANE: readonly (readonly [number, number])[] = [
+	[0, 0.8],
+	[1, 0.69],
+	[2, 0.6],
+	[3, 0.53],
+	[4, 0.47],
+	[6, 0.3],
+];
 // (And how much of the room he wants from the other four he has to aim for:
 // with a second to make it in, not a third of one, more of it off a ball won
 // live, the five coming back closer together. Each on his own side of his spot,
@@ -943,7 +959,9 @@ const placeSoon = (
 		};
 	}
 	if (g.mates) {
-		const L = offLane(m, S, g.rim) * SOON_LANE * up + sideBy(g, since + s, S);
+		const L =
+			offLane(m, S, g.rim) * along(SOON_LANE, since) * up +
+			sideBy(g, since + s, S);
 		const R =
 			g.quick === undefined
 				? roomFrom(m, g.mates, ROOM_WALK * SOON_ROOM.walk)
