@@ -444,7 +444,14 @@ import {
 	upFloorPace,
 } from "./upFloor.ts";
 import { COUNT, goneIn, OVER_HALF, toLeaveLane } from "./rules.ts";
-import { laneAtHalf, sideInCatch, throwInCatch } from "./bringLane.ts";
+import {
+	laneAtHalf,
+	lanePaced,
+	sideInCatch,
+	throwInCatch,
+	topOff,
+} from "./bringLane.ts";
+import { bringWay } from "./bringWay.ts";
 import { takeOutTimes, takesOutAt } from "./takeOut.ts";
 import {
 	OUTLET_CATCH_PACE,
@@ -2544,6 +2551,8 @@ const UP_LANE_OUT = 0.75;
 const UP_LANE_PAST = 9;
 // (And through a place of his on the way - see comingSpot - this far (ft) on.)
 const VIA_AHEAD = 8;
+// (And on up the way he comes it, this far (ft) past there.)
+const VIA_ON = 5;
 // (Thrown in up front, the others in their places in the half court this long
 // (ms) after it is caught.)
 const THROWN_IN_SET = 2000;
@@ -4793,8 +4802,6 @@ class Director {
 		// (Whose part each is: the man who brings it up first.)
 		men: number[];
 		spots: SetUp;
-		// (Where the ball came over half court into it: setUps.ts.)
-		came: number | undefined;
 		// (The set-up's own five as the ball came up to COMING ft; and where each
 		// of ours is as it does: see comingSpot.)
 		comes: SetUp | undefined;
@@ -11433,11 +11440,7 @@ class Director {
 					).map((s) => clampPt(spot(team, s.depth, s.across)))
 				: undefined;
 		const from = men.map((pid, j) => runs?.[j] ?? this.posOf(pid));
-		const {
-			spots: phase,
-			came,
-			comes: coming,
-		} = same
+		const { spots: phase, comes: coming } = same
 			? was
 			: men.length === 5
 				? pickSetUp(
@@ -11452,7 +11455,6 @@ class Director {
 					)
 				: {
 						spots: MOTION_OFFENSE_SPOTS[0]!,
-						came: undefined,
 						comes: undefined,
 					};
 		let best: { flip: boolean; order: number[]; cost: number } | undefined;
@@ -11463,8 +11465,9 @@ class Director {
 			for (const order of SPOT_ORDERS) {
 				let cost = 0;
 				from.forEach((P, j) => {
-					if (j === 0 && lane !== undefined && came !== undefined) {
-						cost += 3 * Math.abs(lane - (flip ? COURT_H - came : came));
+					const ball = coming?.[0]!.across;
+					if (j === 0 && lane !== undefined && ball !== undefined) {
+						cost += 3 * Math.abs(lane - (flip ? COURT_H - ball : ball));
 						return;
 					}
 					const s = phase[order[j]!] ?? phase[j]!;
@@ -11488,9 +11491,21 @@ class Director {
 			const at = new Map<number, Pt>();
 			men.forEach((pid, j) => {
 				const c = coming?.[best.order[j]!];
+				// (The man bringing it: on up the lane he brings it over half court
+				// in - see laneUp - not over to where theirs had it. Sent there, he
+				// came up the middle half the time whatever lane he had drawn.)
+				const his =
+					j === 0
+						? (lane ?? (same ? was.coming?.get(pid)?.y : undefined))
+						: undefined;
 				const P =
 					runs?.[j] ??
-					(c && spot(team, c.depth, best.flip ? COURT_H - c.across : c.across));
+					(c &&
+						spot(
+							team,
+							c.depth,
+							his ?? (best.flip ? COURT_H - c.across : c.across),
+						));
 				if (P) {
 					at.set(pid, P);
 				}
@@ -11501,7 +11516,6 @@ class Director {
 				order: best.order,
 				men,
 				spots: phase,
-				came,
 				comes: coming,
 				coming: at,
 				drawn,
@@ -12767,15 +12781,23 @@ class Director {
 
 	// THE LANE HE BRINGS IT UP IN (see bringLane.ts): where across the floor
 	// he takes it over half court, got at P in their own end - drawn once a
-	// trip, his own draw - or undefined, not to be brought up from there.
+	// trip, his own draw - or undefined, over it already.
 	private laneUp(pid: number, P: Pt): number | undefined {
 		const dir = attackDir(this.teamOf(pid));
 		const up = dir === 1 ? P.x : COURT_W - P.x;
 		if (up > COURT_W / 2 - UP_LANE_SHORT) {
-			return undefined;
+			// (Nearly over it already: on up it where he is.)
+			return up < COURT_W / 2 ? P.y : undefined;
 		}
 		const u = hash01(pid * 59 + 23, Math.round(this.T));
-		return COURT_H / 2 + laneAtHalf(up, P.y - COURT_H / 2, u);
+		const off = laneAtHalf(up, P.y - COURT_H / 2, u);
+		// (The nearer the middle, the more time he has to get it there.)
+		const pace = this.tripPace(
+			pid,
+			this.gotAt(pid, this.T),
+			this.outOn(this.teamOf(pid), this.T),
+		);
+		return COURT_H / 2 + (pace === undefined ? off : lanePaced(off, pace));
 	}
 
 	// Where across the floor the ball comes up, brought from P to `to`, for
@@ -12812,6 +12834,40 @@ class Director {
 			: Math.max(0, (this.simTill - t) / 1000);
 	}
 
+	// Since when he has had it, at t.
+	private gotAt(pid: number, t: number): number {
+		let got = t;
+		for (let k = this.ball.length - 1; k >= 0; k--) {
+			const s = this.ball[k]!;
+			if (s.kind !== "hold" || s.pid !== pid) {
+				break;
+			}
+			got = Math.min(got, s.t0);
+		}
+		return got;
+	}
+
+	// The pace, all told, the trip has time for as he gets it (upFloor.ts): the
+	// trip's own, whenever it is asked.
+	private tripPace(
+		pid: number,
+		got: number,
+		out: { by: number; u: number } | undefined,
+	): number | undefined {
+		const left = this.tripLeft(got);
+		return left === undefined
+			? undefined
+			: upFloorPace(
+					left,
+					out?.u ??
+						hash01(
+							pid * 31 + 7,
+							Math.round(this.simTill ?? 1000 * this.simGap!),
+						),
+					out === undefined ? "set" : out.by === pid ? "kept" : "out",
+				);
+	}
+
 	// The pace he brings it up at from t (upFloor.ts), all told: over half court
 	// when NBA men who came by it as he did, with as long left, were - from
 	// where and when he got it, so what he has stood with it since is made up on
@@ -12821,26 +12877,15 @@ class Director {
 		t: number,
 		out: { by: number; u: number } | undefined,
 	): number | undefined {
-		let got = t;
-		for (let k = this.ball.length - 1; k >= 0; k--) {
-			const s = this.ball[k]!;
-			if (s.kind !== "hold" || s.pid !== pid) {
-				break;
-			}
-			got = Math.min(got, s.t0);
-		}
-		const left = this.tripLeft(got);
-		if (left === undefined) {
+		const got = this.gotAt(pid, t);
+		const trip = this.tripPace(pid, got, out);
+		if (trip === undefined) {
 			return undefined;
 		}
 		const toHalf = (P: Pt) => (COURT_W / 2 - P.x) * attackDir(this.teamOf(pid));
 		const yet = toHalf(this.posOf(pid));
 		const own = Math.max(
-			upFloorPace(
-				left,
-				out?.u ?? hash01(pid * 31 + 7, Math.round(got)),
-				out === undefined ? "set" : out.by === pid ? "kept" : "out",
-			),
+			trip,
 			overBy(yet, (t - this.theirsSince(pid, got)) / 1000),
 		);
 		if (yet < UP_LEAST) {
@@ -12908,14 +12953,28 @@ class Director {
 		);
 		let P = this.posOf(pid);
 		const own = this.ownPace(pid, t, out);
-		// (Through where he has it as they come up to him: see comingSpot.)
+		// (Through where he has it as they come up to him: see comingSpot. And
+		// not in a straight line, there or on from it: see bringWay.ts.)
 		const through = via !== undefined && (via.x - P.x) * dir > VIA_AHEAD;
+		const rim = rimX(team);
+		const goes = through
+			? bringWay(
+					via.y,
+					(rim - via.x) * dir,
+					own ?? UP_PACE[0],
+					hash01(pid * 71 + 17, Math.round(t0)),
+				)
+			: undefined;
+		const onIt = (x: number) => clampPt({ x, y: goes!((rim - x) * dir) });
 		const way = through
 			? [
 					...((COURT_W / 2 - P.x) * dir > UP_LANE_SHORT
-						? [clampPt({ x: (P.x + via.x) / 2, y: via.y })]
+						? [onIt((P.x + via.x) / 2)]
 						: []),
 					via,
+					...((to.x - via.x) * dir > VIA_ON + UP_LANE_LEAST
+						? [onIt(via.x + dir * VIA_ON)]
+						: []),
 					to,
 				]
 			: this.wayUp(pid, P, to, share);
@@ -12962,7 +13021,7 @@ class Director {
 			const v0 = this.carried(pid, way[0]!, t, top);
 			let up = yet;
 			if (there < 0) {
-				there = Math.max(0, way.length - (through ? 3 : 2));
+				there = Math.max(0, through ? way.indexOf(via) - 1 : way.length - 2);
 				let Q = P;
 				for (const W of way.slice(0, there + 1)) {
 					over += dist(Q, W);
@@ -12983,8 +13042,11 @@ class Director {
 				by === undefined
 					? Math.min(
 							pace,
-							overPace(own, hash01(pid * 37 + 19, Math.round(t))) /
-								this.quick(pid),
+							overPace(
+								own,
+								hash01(pid * 37 + 19, Math.round(t)),
+								Math.abs(way[there]!.y - COURT_H / 2),
+							) / this.quick(pid),
 						)
 					: pace;
 			way.forEach((W, i) => {
@@ -14016,6 +14078,29 @@ class Director {
 		);
 	}
 
+	// THE TOP, ON THE SIDE HE CAME UP. A set that starts with the ball up top
+	// starts there with it out in front of the rim, dead in the middle: brought
+	// up a side he bent in to it as the play began, whichever side it was. NBA
+	// men stay out on theirs (16 ft off the middle a second after they get to
+	// 28 ft from the rim, the quick ones). So the top of this one is as far out,
+	// and off the middle with him (bringLane.ts topOff).
+	private topOffMiddle(run: Running, lane: number, others: Pt[]) {
+		const out = spotXY("top")[1];
+		const rim = rimPt(run.team);
+		const p = this.spotFor(run.team, run.mirror, "top");
+		const dir = attackDir(run.team);
+		const off = topOff(
+			lane,
+			out,
+			others.map((q) => [q.y - rim.y, (rim.x - q.x) * dir]),
+		);
+		const q = {
+			x: rim.x - dir * Math.sqrt(out * out - off * off),
+			y: rim.y + off,
+		};
+		run.jitter.set("top", { x: q.x - p.x, y: q.y - p.y });
+	}
+
 	private at(run: Running, name: string): Pt {
 		if (run.shotAt?.name === name && name !== "rim") {
 			return { ...run.shotAt.pt };
@@ -14990,6 +15075,14 @@ class Director {
 		) {
 			const B = this.posOf(brings);
 			const lane = this.laneUp(brings, B);
+			if (lane !== undefined && brings === bh && f.at[f.ball] === "top") {
+				this.topOffMiddle(
+					run,
+					lane - COURT_H / 2,
+					spotOf.filter((_, r) => r !== f.ball),
+				);
+				spotOf[f.ball] = this.at(run, "top");
+			}
 			this.fitSpots(team, lane, brings);
 			const via = this.comingSpot(team, brings);
 			if (via) {

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { laneAtHalf, sideInCatch, throwInCatch } from "./bringLane.ts";
+import {
+	laneAtHalf,
+	lanePaced,
+	sideInCatch,
+	throwInCatch,
+	topOff,
+} from "./bringLane.ts";
 
 const DRAWS = Array.from({ length: 99 }, (_, i) => (i + 1) / 100);
 const median = (list: number[]) =>
@@ -17,6 +23,37 @@ describe("the way up the floor with it", () => {
 	test("got it in the middle, he does not stay there", () => {
 		const off = DRAWS.map((u) => Math.abs(laneAtHalf(14, 1, u)));
 		expect(median(off)).toBeGreaterThan(6);
+	});
+
+	test("up a side, the play starts from that side, clear of the rest", () => {
+		const wings = [
+			[-21.8, 13.2],
+			[21.8, 13.2],
+		] as const;
+		expect(topOff(2, 25.5, [...wings])).toBeCloseTo(2);
+		expect(topOff(16, 25.5, [...wings])).toBeGreaterThan(9);
+		expect(topOff(-16, 25.5, [...wings])).toBeLessThan(-9);
+		// (A mate at the slot on his side: he starts it nearer the middle.)
+		const slot = topOff(16, 25.5, [...wings, [13, 22]]);
+		expect(slot).toBeGreaterThanOrEqual(0);
+		expect(slot).toBeLessThan(4);
+	});
+
+	test("walking it up, up the middle; on the run, up a side", () => {
+		// (As far off the middle as NBA men at any pace were.)
+		const any = DRAWS.map((u) => laneAtHalf(20, 9, u));
+		const middle = (pace: number) =>
+			any.filter((off) => Math.abs(lanePaced(off, pace)) < 8).length;
+		expect(middle(6)).toBeGreaterThan(50);
+		expect(middle(13)).toBeLessThan(30);
+		for (const pace of [3, 7, 12, 25]) {
+			for (const off of [-24, -9, 0, 4, 24]) {
+				const to = lanePaced(off, pace);
+				expect(Math.abs(to)).toBeLessThan(24.5);
+				expect(to * off).toBeGreaterThanOrEqual(0);
+			}
+			expect(lanePaced(12, pace)).toBeGreaterThan(lanePaced(6, pace));
+		}
 	});
 
 	test("in bounds, wherever and however it falls", () => {

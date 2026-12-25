@@ -22,6 +22,7 @@
 // him again at the end - he comes up behind the rest, a second more of it 7 ft
 // of the floor to him and 3 to them. (Ours ran in to the script's spots by the
 // shortest way, 5 ft closer together all the way up it.)
+import { laneOdds } from "./bringLane.ts";
 import { COURT_H } from "./geometry.ts";
 
 // prettier-ignore
@@ -438,12 +439,14 @@ const overMiddle = (from: number, to: number): number => {
 
 // Where the five, at `men` as it is won - the man who is to bring it up first -
 // are as the ball gets to 38 ft, `s` seconds on. `draw(k)`: 0 to 1, the trip's
-// own for each.
+// own for each. `pace`: how fast (ft/s) he comes up with it, all told, that
+// says where across it he does (bringLane.ts).
 export const pickRun = (
 	how: keyof typeof KINDS,
 	men: Man[],
 	draw: (k: number) => number,
 	s?: number,
+	pace?: number,
 ): Spot[] => {
 	const kind = KINDS[how];
 	const headed = men.map((m) => ({
@@ -461,7 +464,8 @@ export const pickRun = (
 		const own =
 			kind.wide * run.wide -
 			Math.log(-Math.log(u)) -
-			(s === undefined ? 0 : (SECOND * Math.abs(run.s - s)) / NEARER);
+			(s === undefined ? 0 : (SECOND * Math.abs(run.s - s)) / NEARER) +
+			(pace === undefined ? 0 : laneOdds(run.to[0]![1] - COURT_H / 2, pace));
 		for (const flip of [false, true]) {
 			// (How far each man would have to be moved to be headed for each
 			// place.)
