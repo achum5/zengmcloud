@@ -1,4 +1,5 @@
 import type { Act, BallSeg, CourtTimeline } from "./director.ts";
+import { rateOf } from "./dribbleClock.ts";
 import { floorSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { LOB_WIND } from "./learned/lobs.ts";
@@ -41,6 +42,23 @@ const throwOf = (tl: CourtTimeline, s: BallSeg | undefined): Act | undefined =>
 				)
 		: undefined;
 
+// (His dribble begun later, whatever he does out of it still comes at the top of
+// a bounce: as many of them as there were, each that much quicker.)
+const onBeat = (s: BallSeg, next: BallSeg | undefined, t0: number) => {
+	if (
+		s.kind !== "hold" ||
+		s.style !== "dribble" ||
+		next?.kind !== "hold" ||
+		next.pid !== s.pid
+	) {
+		return {};
+	}
+	const n = ((next.t0 - s.t0) / 1000) * rateOf(s);
+	const whole = Math.round(n);
+	return whole >= 1 && Math.abs(n - whole) < 0.01 && next.t0 > t0
+		? { rate: (whole * 1000) / (next.t0 - t0) }
+		: {};
+};
 // What the ball does from its `j`th stretch on, that one put off by `by`: each
 // one after it only as much later as the one before makes it, that one as short
 // as it can be, till one is on time again. Nothing if none is. (In his hands
@@ -80,6 +98,7 @@ const putOff = (
 			out.push({
 				...s,
 				t0,
+				...onBeat(s, ball[k + 1], t0),
 				...(s.set === undefined ? {} : { set: s.set + d }),
 			});
 		} else if (s.kind === "fly" || s.kind === "bounce") {

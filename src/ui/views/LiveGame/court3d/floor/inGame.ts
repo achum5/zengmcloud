@@ -1504,7 +1504,8 @@ const passAt = (
 };
 // How much sooner than the director has it (ms, at the most) the pass the i'th
 // of the ball's pieces begins can be let go: once it has been in both his hands
-// AIR_AFTER, and he is done with what he was at before it.
+// AIR_AFTER - or up over his head with it, OVER_UP - and he is done with what he
+// was at before it.
 const soonerLet = (tl: CourtTimeline, i: number): number => {
 	const s = tl.ball[i];
 	const held = tl.ball[i - 1];
@@ -1519,7 +1520,8 @@ const soonerLet = (tl: CourtTimeline, i: number): number => {
 	}
 	const acts = tl.tracks.get(held.pid)?.acts ?? [];
 	const thrown = acts.findLast((a) => a.t0 < s.t0 && a.anim.startsWith("pass"));
-	let least = held.t0 + AIR_AFTER - s.t0;
+	let least =
+		held.t0 + (thrown?.anim === "passOverhead" ? OVER_UP : AIR_AFTER) - s.t0;
 	for (const a of acts) {
 		if (thrown && a !== thrown && a.t0 <= thrown.t0 && a.anim !== "hold") {
 			least = Math.max(least, a.t1 - thrown.t0);

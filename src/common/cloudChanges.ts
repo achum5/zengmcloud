@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2197,
+		date: "2026-12-25",
+		text: "In 3D games, a team that gets a defensive rebound comes up the floor the way NBA teams do: the others are off as the ball is pulled down, running wide instead of up the middle in a bunch, the first pass is caught on the run, and the ball gets over half court a little sooner.",
+	},
+	{
 		n: 2196,
 		date: "2026-12-25",
 		text: "In 3D games, the arenas of Kansas, UCLA, Michigan State, San Antonio and the Clippers have the aisles and ways in that were missing from their stands. When you pick a seat at Kansas, every part of the stands has its real section name.",

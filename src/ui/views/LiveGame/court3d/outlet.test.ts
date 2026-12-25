@@ -11,7 +11,7 @@ const body = bodyOf();
 describe("3D outlets", () => {
 	test(
 		"a defensive rebound by a man who isn't a ball handler is given up to one, but for the trips NBA men would bring up themselves",
-		{ timeout: 300_000 },
+		{ timeout: 900_000 },
 		() => {
 			// Who brings a trip up that ends in a shot is drawn from the odds NBA
 			// men had of it (see upWith.ts) - the man who won the ball often
@@ -25,10 +25,10 @@ describe("3D outlets", () => {
 			let boards = 0;
 			let carried = 0;
 			let race = 0;
-			// (Six games: one game's few boards swing the share by seed - on
-			// master 3 of 76 over the first three, 12 of 172 over the next
-			// six, six of them in one game.)
-			for (const seed of ["b1", "b2", "b3", "b4", "b5", "b6"]) {
+			// (Twelve games: one game's few boards swing the share by seed - 3 of
+			// 76 over three games, 12 of 172 over the next six, six of them in
+			// one game - and six games hold only some 45 of them.)
+			for (const seed of Array.from({ length: 12 }, (_, i) => `b${i + 1}`)) {
 				const { tl, events, players } = compile(seed, 160);
 				const byPid = new Map(players.map((p) => [p.pid, p]));
 				const teamOf = (pid: number) => byPid.get(pid)?.team;
@@ -112,7 +112,7 @@ describe("3D outlets", () => {
 					}
 				}
 			}
-			assert.isAtLeast(boards, 35);
+			assert.isAtLeast(boards, 70);
 			assert.isBelow(carried / boards, 0.34);
 			assert.closeTo(
 				carried / boards,
@@ -120,7 +120,7 @@ describe("3D outlets", () => {
 				0.12,
 				`${carried} of ${boards}, by the odds ${race.toFixed(1)}`,
 			);
-			assert.isAtLeast(shots, 70);
+			assert.isAtLeast(shots, 140);
 			assert.closeTo(
 				own / shots,
 				odds / shots,
