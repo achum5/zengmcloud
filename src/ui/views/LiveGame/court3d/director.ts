@@ -366,6 +366,7 @@ import { stagedEarly, stagingBeat } from "./stagingTick.ts";
 import { passHands } from "./passHands.ts";
 import { keepBodiesSolid } from "./solid.ts";
 import { ballMeetsHands, offTheFloor } from "./ballMeets.ts";
+import { knockedOff, type OffHim } from "./knockedOff.ts";
 import {
 	inSecondHalf,
 	joinsLive,
@@ -900,6 +901,9 @@ export type BallSeg = (
 			// Handed over at a dead ball (to the man who takes it out, say):
 			// not the inbound, nor a pass in play.
 			dead?: true;
+			// Whom it goes off as it gets there, until he is where he ends up
+			// (see knockedOff.ts).
+			off?: OffHim;
 	  }
 	| {
 			kind: "bounce";
@@ -2814,6 +2818,10 @@ const V_CUT_MEET = 1.4;
 // Caught and away on the dribble: both hands on it this long first (ms),
 // not out of the air straight down onto the floor.
 const GATHER_MS = 180;
+// (And off his own knee or foot as he dribbles it, this near him at the most,
+// feet; off his chest.)
+const OFF_LEG = 0.9;
+const OFF_CHEST = 0.1;
 const pokeHand = (mirrored: boolean): V3 => {
 	const q = poseAt("poke", POKE_HIT);
 	const sk = skeleton(bodyOf(), mirrored ? mirrorPose(q) : q);
@@ -9528,8 +9536,17 @@ class Director {
 		from: BallEnd,
 		to: BallEnd,
 		dead = false,
+		off?: OffHim,
 	) {
-		this.pushBall({ kind: "fly", t0, t1, from, to, ...(dead ? { dead } : {}) });
+		this.pushBall({
+			kind: "fly",
+			t0,
+			t1,
+			from,
+			to,
+			...(dead ? { dead } : {}),
+			...(off ? { off } : {}),
+		});
 		if ("pid" in to) {
 			this.holder = to.pid;
 		} else {
@@ -11311,9 +11328,12 @@ class Director {
 				? pickRun(
 						men.map((pid) => {
 							const P = this.posAt(pid, out.won);
+							const was = this.posAt(pid, out.won - 200);
 							return {
 								depth: dir > 0 ? COURT_W - P.x : P.x,
 								across: P.y,
+								up: ((P.x - was.x) * dir) / 0.2,
+								over: (P.y - was.y) / 0.2,
 							};
 						}),
 						(k) => hash01(k * 67 + men[0]!, Math.round(out.won)),
@@ -23926,7 +23946,7 @@ class Director {
 					o = off(this.posAt(back, o.hit));
 				}
 				const { P, at, hit } = o;
-				this.fly(t, hit, start, at);
+				this.fly(t, hit, start, at, false, { pid: back, on: OFF_CHEST });
 				// Hands up to it as it comes back at him - and off them.
 				this.act(back, "catch", hit - 200, hit + 160, {
 					face: from.x >= P.x ? 1 : -1,
@@ -24082,7 +24102,7 @@ class Director {
 			const tf = start + 380;
 			const F = this.posAt(h, tf);
 			const at = { x: F.x + dir * 0.7, y: F.y + 0.5, z: 0.9 };
-			this.fly(tf - 110, tf, { pid: h }, at);
+			this.fly(tf - 110, tf, { pid: h }, at, false, { pid: h, on: OFF_LEG });
 			return this.knockOut(tf, at, unitVec(F, this.nearestOut(F)));
 		}
 		// (Knocked out sooner than he can go anywhere with it or look for
@@ -24145,7 +24165,10 @@ class Director {
 				look: { x: M.x - side.x * 5, y: M.y - side.y * 5 },
 			});
 			const I3 = { ...I, z: REACH_AT.u };
-			this.fly(release, tI, { pid: h }, I3);
+			this.fly(release, tI, { pid: h }, I3, false, {
+				pid: m,
+				hand: { f: REACH_AT.f, s: REACH_AT.s },
+			});
 			// (Off line enough to see it was touched.)
 			const a = (this.rng() < 0.5 ? -1 : 1) * this.rand(0.3, 0.75);
 			return this.knockOut(tI, I3, {
@@ -24240,7 +24263,10 @@ class Director {
 			y: M.y + v.f * Math.sin(th) - v.s * Math.cos(th),
 			z: Math.max(1.2, v.u),
 		};
-		this.fly(hit - 100, hit, { pid: h }, at);
+		this.fly(hit - 100, hit, { pid: h }, at, false, {
+			pid: m,
+			hand: { f: v.f, s: v.s },
+		});
 		// Squirting away to his side and back - the side of him it was on,
 		// clear of him and his hands (he faces the rim with it).
 		const f = unitVec(P, rimPt(offense));
@@ -29563,7 +29589,7 @@ class Director {
 					y: R.y + back.y * CATCH_AT.f,
 					z: CATCH_AT.u,
 				};
-				this.fly(tI, tR, I3, R3);
+				this.fly(tI, tR, I3, R3, false, { pid: receiver, on: CATCH_AT.f });
 				const c0 = tR - CATCH_MS * CATCH_HIT;
 				this.act(receiver, "catch", c0, c0 + CATCH_MS, { look: I });
 				// (Plainly off his hands: turned by them, not on through on the
@@ -29847,7 +29873,10 @@ class Director {
 				y: S.y + away.y * 0.6,
 				z: 1.4,
 			};
-			this.fly(tS, tS + 90, { pid: victim }, knee);
+			this.fly(tS, tS + 90, { pid: victim }, knee, false, {
+				pid: victim,
+				on: OFF_LEG,
+			});
 			const tOut = this.knockOut(tS + 90, knee, unitVec(S, this.nearestOut(S)));
 			const out = this.ballAt;
 			this.effect("whistle", tOut + 150, {
@@ -43992,6 +44021,8 @@ const bodiesOf = (
 			// whoever - see solid.ts - with the ball where it ends up: who has
 			// it, who it is coming to, stays put.)
 			keepBodiesSolid(tl, from);
+			// (And a ball knocked loose turning at whoever it goes off, there.)
+			knockedOff(tl, from);
 			meetAtJoins(tl);
 			tl.joins = undefined;
 			noCarry(tl, from);

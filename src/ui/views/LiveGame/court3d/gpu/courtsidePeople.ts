@@ -31,6 +31,7 @@ import {
 	MODE_SHOES,
 	N_OUT,
 	pictureOf,
+	stillKept,
 	type Pictures,
 	pictures,
 	picturesFor,
@@ -722,9 +723,36 @@ type Own = {
 	// (How many steps coarser than the finest they were last drawn: see
 	// MOST_FACES.)
 	coarser: number;
-	// (Which of them were drawn as pictures.)
-	pictured?: Uint8Array;
+	// Each of them as last worked out (see TURNS).
+	kept?: Kept;
 };
+type Kept = {
+	// (Where he is: see PLACED. In sight in the frame, and placed in it or
+	// still there: the how manyeth it was - and which this is.)
+	placed: Float64Array;
+	inSight: Int32Array;
+	there: Int32Array;
+	frame: number;
+	// (Whether it is his turn, and whether he was drawn as a picture: which
+	// two, his and his head's, and whose place each was.)
+	turn: Uint8Array;
+	pictured: Uint8Array;
+	slots: Int16Array;
+	slotKeys: Int32Array;
+	// (The camera then.)
+	eye: Float32Array;
+};
+const keptFor = (n: number): Kept => ({
+	placed: new Float64Array(n * PLACED),
+	inSight: new Int32Array(n),
+	there: new Int32Array(n),
+	frame: 1,
+	turn: new Uint8Array(n),
+	pictured: new Uint8Array(n),
+	slots: new Int16Array(n * 2).fill(-1),
+	slotKeys: new Int32Array(n * 2),
+	eye: new Float32Array(3),
+});
 const ownOf = (gl: WebGL2RenderingContext, p: PeopleGl): Own => {
 	const had = p.own.get(gl);
 	if (had) {
@@ -994,6 +1022,7 @@ const keys = new Int32Array(MOST * 2);
 // peopleDraw.)
 const MOST_ASKED = MOST * 2;
 const seen = new Int32Array(MOST_ASKED);
+const toDo = new Int32Array(MOST_ASKED);
 const away = new Float32Array(MOST_ASKED);
 // (Those with no more than their heads in sight.)
 const headOnly = new Uint8Array(MOST);
@@ -1047,7 +1076,7 @@ const colorsFor = (
 		return;
 	}
 	p.colorsOf = people;
-	p.pictured = new Uint8Array(people.length);
+	p.kept = keptFor(people.length);
 	const n = COLORS.length;
 	const c = new Uint8Array(Math.max(1, people.length) * n * 4);
 	for (const [i, { who }] of people.entries()) {
@@ -1114,7 +1143,8 @@ const PLACED = 18;
 // (His waist this far under his neck, feet, as he was made.)
 const WAIST = 1.75;
 const HEAD_BENT = 0.8;
-const placed = new Float64Array(MOST * PLACED);
+// (Of those being drawn, each at so many times his number: see Kept.)
+let placed: Float64Array = new Float64Array(0);
 const placeOne = (
 	p: PeopleGl,
 	{ at, face, who, cell }: Person,
@@ -1248,44 +1278,34 @@ const PICTURED_STAYS = 0.88;
 // Those nearer than that no more than so many steps coarser than the finest
 // (see fits), before the farthest of them are pictures too.
 const COARSEST_NEAR = 4;
+// ON A PHONE, THOSE WHO ARE PICTURES take turns, so many frames each: sat there
+// or clapping, breathing and shifting about a little, nobody that small goes
+// a quarter of a px in the time - two hundred of them worked out sixty times a
+// second were a sixth of the page's work on a frame, 2026-12-25. Up out of his
+// seat or down in it, somebody falling in among them, the camera somewhere
+// else (feet): every frame, as those up close.
+const TURNS = 3;
+const EYE_JUMP = 2;
 const SAT_POSES = FRAMES.indexOf("rise1");
 const keptBody = new Int16Array(MOST);
 const keptHead = new Int16Array(MOST);
 const notHisBody = (s: number) => keptBody[s]! >= 0 || headOnly[s] === 1;
 
-// The way up he is, and the way to the eye from the middle of him (`up` feet
-// up him): in the building's terms. Left in these.
-const upNow = new Float64Array(3);
-const outNow = new Float64Array(3);
-const middleNow = new Float64Array(3);
-const upAndOut = (at: number, turn: number, up: number) => {
-	const x = placed[turn]!;
-	const y = placed[turn + 1]!;
-	const z = placed[turn + 2]!;
-	const w = placed[turn + 3]!;
-	upNow[0] = 2 * (x * z + w * y);
-	upNow[1] = 2 * (y * z - w * x);
-	upNow[2] = 1 - 2 * (x * x + y * y);
-	let l = 0;
-	for (let c = 0; c < 3; c++) {
-		middleNow[c] = placed[at + c]! + upNow[c]! * up;
-		outNow[c] = eye[c]! - middleNow[c]!;
-		l += outNow[c]! ** 2;
-	}
-	l = 1 / (Math.sqrt(l) || 1);
-	for (let c = 0; c < 3; c++) {
-		outNow[c]! *= l;
-	}
-};
-// Which way round he is seen (see wayOf): the way to the eye, in his own
-// terms - those of him as he was made, if he is the other way round.
+// Which way round he is seen (see wayOf): the way to the eye from the middle
+// of him (`up` feet up him), in his own terms - those of him as he was made,
+// if he is the other way round.
 const seenFrom = (at: number, turn: number, up: number, mirror: boolean) => {
-	upAndOut(at, turn, up);
 	const x = -placed[turn]!;
 	const y = -placed[turn + 1]!;
 	const z = -placed[turn + 2]!;
 	const w = placed[turn + 3]!;
-	const [ox, oy, oz] = outNow as unknown as [number, number, number];
+	let ox = eye[0]! - placed[at]! - 2 * (x * z - w * y) * up;
+	let oy = eye[1]! - placed[at + 1]! - 2 * (y * z + w * x) * up;
+	let oz = eye[2]! - placed[at + 2]! - (1 - 2 * (x * x + y * y)) * up;
+	const l = 1 / (Math.sqrt(ox * ox + oy * oy + oz * oz) || 1);
+	ox *= l;
+	oy *= l;
+	oz *= l;
 	const tx = 2 * (y * oz - z * oy);
 	const ty = 2 * (z * ox - x * oz);
 	const tz = 2 * (x * oy - y * ox);
@@ -1294,44 +1314,6 @@ const seenFrom = (at: number, turn: number, up: number, mirror: boolean) => {
 		ox + w * tx + y * tz - z * ty,
 		mirror ? -side : side,
 		oz + w * tz + x * ty - y * tx,
-	);
-};
-const standIn = (
-	p: Pictures,
-	slot: number,
-	m: Float32Array,
-	// (Where he is in `placed`; where of him this is, how it is turned.)
-	here: number,
-	at: number,
-	turn: number,
-	up: number,
-	size: number,
-	nearer: number,
-	mode: number,
-	who: number,
-	light: number,
-) => {
-	upAndOut(at, turn, up);
-	pictures.add(
-		p,
-		slot,
-		m,
-		middleNow[0]!,
-		middleNow[1]!,
-		middleNow[2]!,
-		upNow[0]!,
-		upNow[1]!,
-		upNow[2]!,
-		outNow[0]!,
-		outNow[1]!,
-		outNow[2]!,
-		size,
-		placed[here]!,
-		placed[here + 1]!,
-		nearer,
-		mode,
-		who,
-		light,
 	);
 };
 
@@ -1428,15 +1410,49 @@ export const peopleDraw = (
 	if (asked === 0) {
 		return;
 	}
-	const d = peopleDo(
+	const own = ownOf(gl, p);
+	colorsFor(gl, own, people);
+	const d = doingOf(people);
+	// Whose turn it is (see TURNS).
+	const kept = own.kept!;
+	placed = kept.placed;
+	const last = kept.frame;
+	const now = last + 1;
+	kept.frame = now;
+	const all =
+		!coarseHere() ||
+		what.down !== undefined ||
+		Math.hypot(
+			eye[0]! - kept.eye[0]!,
+			eye[1]! - kept.eye[1]!,
+			eye[2]! - kept.eye[2]!,
+		) > EYE_JUMP;
+	kept.eye.set(eye);
+	let turns = 0;
+	for (let k = 0; k < asked; k++) {
+		const i = seen[k]!;
+		const turn =
+			all ||
+			(now + i) % TURNS === 0 ||
+			kept.pictured[i] === 0 ||
+			kept.inSight[i] !== last ||
+			(d.from[i] !== d.to[i] && d.hz[i] === 0);
+		kept.inSight[i] = now;
+		kept.turn[i] = turn ? 1 : 0;
+		if (turn) {
+			toDo[turns] = i;
+			turns += 1;
+		}
+	}
+	peopleDo(
 		people,
-		doingOf(people),
+		d,
 		what.now,
 		what.lag,
 		what.hands,
 		what.look,
-		asked,
-		seen,
+		turns,
+		toDo,
 		what.down,
 	);
 	// Who is, as far up as he comes in what he is doing: those sat along the
@@ -1472,10 +1488,13 @@ export const peopleDraw = (
 	}
 	// Where each is, how he is turned, and his head.
 	for (let s = 0; s < n; s++) {
-		placeOne(p, people[seen[s]!]!, d, seen[s]!, s * PLACED);
+		const i = seen[s]!;
+		if (kept.turn[i] || kept.there[i] !== last) {
+			kept.turn[i] = 1;
+			placeOne(p, people[i]!, d, i, i * PLACED);
+		}
+		kept.there[i] = now;
 	}
-	const own = ownOf(gl, p);
-	colorsFor(gl, own, people);
 	// Those too small to look any different: a picture of each.
 	const most = coarseHere()
 		? rows > 0
@@ -1488,6 +1507,20 @@ export const peopleDraw = (
 	keptBody.fill(-1, 0, n);
 	keptHead.fill(-1, 0, n);
 	const foot = pxOf(m, view.h);
+	// (The one he had, on a frame that is not his turn - if it is his yet.)
+	const stillHis = (i: number, head: 0 | 1): number => {
+		const slot = kept.turn[i] ? -1 : kept.slots[i * 2 + head]!;
+		return slot >= 0 && stillKept(shot!, slot, kept.slotKeys[i * 2 + head]!)
+			? slot
+			: -1;
+	};
+	const nowHis = (i: number, head: 0 | 1, slot: number) => {
+		kept.slots[i * 2 + head] = slot;
+		if (slot >= 0) {
+			kept.slotKeys[i * 2 + head] = shot!.keys[slot]!;
+		}
+		return slot;
+	};
 	const pictured = (feet: number) => {
 		if (!shot || !shown || people.length > 4096) {
 			return;
@@ -1496,18 +1529,21 @@ export const peopleDraw = (
 			const i = seen[s]!;
 			// (Nobody bent over: there is no picture of him so.)
 			const as =
-				away[s]! > feet * (own.pictured![i] ? PICTURED_STAYS : 1) &&
-				placed[s * PLACED + BENT] === 0;
-			own.pictured![i] = as ? 1 : 0;
+				away[s]! > feet * (kept.pictured[i] ? PICTURED_STAYS : 1) &&
+				placed[i * PLACED + BENT] === 0;
+			kept.pictured[i] = as ? 1 : 0;
 			if (!as) {
 				keptBody[s] = -1;
 				keptHead[s] = -1;
 				continue;
 			}
 			const { who, row } = people[i]!;
-			const o = s * PLACED;
+			const o = i * PLACED;
 			if (keptBody[s]! < 0 && !headOnly[s]) {
-				keptBody[s] = pictureOf(
+				keptBody[s] = stillHis(i, 0);
+			}
+			if (keptBody[s]! < 0 && !headOnly[s]) {
+				const slot = pictureOf(
 					shot,
 					who.body,
 					placed[o + PART]! < 0.5 ? placed[o + FROM]! : placed[o + TO]!,
@@ -1515,9 +1551,13 @@ export const peopleDraw = (
 					row === undefined,
 					foot / away[s]!,
 				);
+				keptBody[s] = nowHis(i, 0, slot);
 			}
 			if (keptHead[s]! < 0) {
-				keptHead[s] = pictureOf(
+				keptHead[s] = stillHis(i, 1);
+			}
+			if (keptHead[s]! < 0) {
+				const slot = pictureOf(
 					shot,
 					N_BODIES + who.head,
 					0,
@@ -1525,6 +1565,7 @@ export const peopleDraw = (
 					true,
 					foot / away[s]!,
 				);
+				keptHead[s] = nowHis(i, 1, slot);
 			}
 		}
 	};
@@ -1548,7 +1589,7 @@ export const peopleDraw = (
 			const model = k & 1 ? N_BODIES + who.head : who.body;
 			// (One bent out of somebody's way, no coarser for how many there
 			// are: he is who is being looked at, and there is no picture.)
-			const bent = placed[(k >> 1) * PLACED + BENT] !== 0;
+			const bent = placed[seen[k >> 1]! * PLACED + BENT] !== 0;
 			const off = away[k >> 1]!;
 			const l = levelOf(
 				p,
@@ -1612,7 +1653,7 @@ export const peopleDraw = (
 		const { who, row, at, face } = people[i]!;
 		const light = down * (row === undefined ? 1 : (lit?.[row] ?? 1));
 		const size = who.mirror ? -who.size : who.size;
-		const o = s * PLACED;
+		const o = i * PLACED;
 		const from = placed[o + FROM]!;
 		// (Nearer the camera than his middle: his knees and his feet out in
 		// front of him, over the seat he is in; from behind, all but in it.)
@@ -1627,14 +1668,13 @@ export const peopleDraw = (
 				0.4 * Math.sqrt(Math.max(1 - ahead * ahead, 0));
 		}
 		if (keptBody[s]! >= 0) {
-			standIn(
+			pictures.add(
 				shot!,
 				keptBody[s]!,
-				m,
-				o,
+				placed,
 				o,
 				o + TURNED,
-				MIDDLE * who.size,
+				o,
 				size,
 				nearer,
 				OWN.has(BODIES[who.body]!) ? MODE_OWN : MODE_SHOES,
@@ -1662,14 +1702,13 @@ export const peopleDraw = (
 		}
 		const { tall } = p.base.models[who.body]!;
 		if (keptHead[s]! >= 0) {
-			standIn(
+			pictures.add(
 				shot!,
 				keptHead[s]!,
-				m,
-				o,
+				placed,
 				o + HEAD_AT,
 				o + HEAD_TURNED,
-				0,
+				o,
 				size * tall,
 				nearer + 0.1,
 				MODE_HEAD,
@@ -1775,7 +1814,7 @@ export const peopleDraw = (
 		}
 	}
 	if (shot && shown) {
-		pictures.draw(gl, shot, shown, m);
+		pictures.draw(gl, shot, shown, m, eye);
 	}
 	gl.bindVertexArray(null);
 	gl.activeTexture(gl.TEXTURE0);

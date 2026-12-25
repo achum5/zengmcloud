@@ -341,6 +341,45 @@ describe("his head after his eyes", () => {
 		// (Just come into sight: his head already where it goes.)
 		expect(frame(undefined, 5000, up).tilt).toBeCloseTo(k2.tilt, 2);
 	});
+	test("worked out every other frame, his head goes on every one, and as it would have", () => {
+		const st = man("easy");
+		const run = (every: number) => {
+			let k: ReturnType<typeof faceFrame> | undefined;
+			const tilts: number[] = [];
+			const blinks: number[] = [];
+			for (let i = 0; i < 180; i++) {
+				const t = 1000 + (i * 1000) / 60;
+				k = faceFrame(
+					k,
+					deep,
+					stillTimeline(),
+					st,
+					t,
+					0,
+					undefined,
+					{ x: 46, y: 25, z: 6 + 5 * Math.abs(Math.sin(t / 300)) },
+					[st],
+					[40, 25, 0, 0],
+					upright(),
+					i % every === 0,
+				);
+				tilts.push(k.tilt);
+				blinks.push(k.face[12]!);
+			}
+			return { tilts, blinks };
+		};
+		const all = run(1);
+		const half = run(2);
+		for (const [i, tilt] of all.tilts.entries()) {
+			expect(Math.abs(half.tilts[i]! - tilt)).toBeLessThan(0.02);
+			if (i > 1) {
+				expect(half.tilts[i]).not.toBe(half.tilts[i - 1]);
+			}
+			if (i % 2 === 0) {
+				expect(Math.abs(half.blinks[i]! - all.blinks[i]!)).toBeLessThan(0.05);
+			}
+		}
+	});
 	test("the ball off to his left: his eyes across that way, no further than they go", () => {
 		const st = man("easy");
 		const k = faceFrame(
