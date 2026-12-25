@@ -13345,3 +13345,449 @@ def _dean(own):
 _DEA_GREY = {"SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56", "BOX_FRONT": "#2b2f37", "COLUMN": "#9aa0a8", "STEEL": "#878c94"}
 ARENAS["deanDome"] = {**_dean(False), **_DEA_GREY}
 ARENAS["school-CHH"] = _dean(True)
+
+
+# MCKALE CENTER, Tucson (1973, its lower bowl, seats and boards of 2014-15),
+# Arizona's - and, in grey, one of the buildings a school with 12,500 seats or
+# more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-24) off nine photos
+# from its own seats and one from up in the roof, their cameras solved from the
+# court's lines and held against each other: within a foot or two.
+# Pictures: arenas/college/3-large-mckale. The scorer's table is on the far side,
+# the students behind the left basket.
+#   One bowl of thirty-two rows round the floor, its corners parts of a circle:
+# nine pulled out over the floor on dark steel, seven more, a walk, sixteen up to
+# the concourse - open to the bowl, white walls, stairs up along them. At each
+# corner a way in from the walk between two flights of steps; at the left ones one
+# more under it, out to the floor. Over the concourse a shallow upper level of
+# nine rows, red, hung in under a low pale ceiling: along each side's middle a
+# block of eleven further in, a ribbon board along its front; eight pale pillars.
+# From the ceiling's edge a black one on in to an oval, the roof's dark trusses
+# open inside it. A screen hung over each end.
+_MCK = {"x": 47.0, "y": 13.5, "r": 11.5}  # a corner's circle: its middle, its radius at D 0
+
+
+def _mck_at(x, y):
+    # The station and how far out, of a point on the plan (from the middle of
+    # the floor, whichever quarter's).
+    if x <= _MCK["x"]:
+        return S(round(x, 3)), y - 25.0
+    if y <= _MCK["y"]:
+        return E(round(y, 3)), x - _MCK["x"] - _MCK["r"]
+    return C(round(math.degrees(math.atan2(y - _MCK["y"], x - _MCK["x"])), 3)), math.hypot(x - _MCK["x"], y - _MCK["y"]) - _MCK["r"]
+
+
+def _mck_xy(st, D):
+    # And back.
+    k, v = st[:2]
+    r = _MCK["r"] + D
+    if k == "S" and v <= _MCK["x"]:
+        return v, 25.0 + D
+    if k == "E" and v <= _MCK["y"]:
+        return _MCK["x"] + r, v
+    a = math.asin((v - _MCK["y"]) / r) if k == "E" else math.acos((v - _MCK["x"]) / r) if k == "S" else math.radians(v)
+    return _MCK["x"] + r * math.cos(a), _MCK["y"] + r * math.sin(a)
+
+
+def _mck_st(st, D):
+    # A side's or an end's station so far out, round the corner if it's past it.
+    return _mck_at(*_mck_xy(st, D))[0]
+
+
+def _mck_line(a, b, D0, D1, step=5.0):
+    # An aisle straight from one point of the plan to another: where it crosses
+    # each distance out.
+    out = []
+    n = max(1, int(math.ceil((D1 - D0) / step)))
+    for i in range(n + 1):
+        D = D0 + (D1 - D0) * i / n
+        lo, hi = -1.0, 2.0
+        for _ in range(40):
+            m = (lo + hi) / 2
+            lo, hi = (m, hi) if _mck_at(a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m)[1] < D else (lo, m)
+        out.append((round(D, 3), _mck_at(a[0] + (b[0] - a[0]) * lo, a[1] + (b[1] - a[1]) * lo)[0]))
+    return out
+
+
+_MCK_1 = {"first": 0, "front": 9.8, "rows": 9, "rd": 2.77, "z0": 1.07, "rise": (0.82, 0.0)}
+_MCK_2 = {"first": 9, "front": 35.9, "rows": 7, "rd": 2.67, "z0": 8.4, "rise": (0.9, 0.028)}
+_MCK_3 = {"first": 16, "front": 59.35, "rows": 16, "rd": 2.65, "z0": 15.9, "rise": (1.0, 0.0)}
+_MCK_WALK = 15.3
+_MCK_HALL = 31.05  # the concourse's floor
+_MCK_UP = 38.0  # the upper level's walk
+_MCK_SOFFIT = 55.9
+_MCK_U = {"front": 115.8, "rows": 9, "rd": 2.65, "z0": 40.2, "rise": (1.08, 0.0)}
+_MCK_M = {"front": 100.5, "rows": 11, "rd": 2.65, "z0": _MCK_UP, "rise": (1.08, 0.0)}
+_MCK_WAY = 43.0  # the left corners' ways out to the floor: which way they run
+_MCK_WAYS = (("fl", 42.0), ("nl", 42.0), ("fr", 44.0), ("nr", 44.0))  # the ways in from the walk
+_MCK_EDGE = 78.3  # where the upper level's rows start, by the sides' pillars
+_MCK_MID = 54.5  # how far the sides' middle blocks go
+_MCK_WALL = 144.6
+_MCK_POST = 37.4  # how far from an end's middle its two pillars are
+_MCK_ROOM = (0.9, 12.1)  # the room up in the right end's seats: from where to where round its near corner
+
+
+# (The students' seats, red ones let into the blue: a block A. Each a piece of
+# it, by feet from the end's middle and rows up.)
+_MCK_A = [
+    [(0.0, 26.0), (18.0, 26.0), (18.0, 27.0), (0.0, 27.0)],
+    [(16.4, 18.6), (18.3, 18.6), (18.3, 26.8), (16.4, 26.8)],
+    [(16.4, 18.6), (24.4, 14.8), (26.6, 15.4), (18.3, 19.0)],
+    [(24.0, 14.0), (32.4, 14.0), (32.4, 15.0), (24.0, 15.0)],
+    [(30.5, 9.0), (32.4, 9.0), (32.4, 15.0), (30.5, 15.0)],
+    [(12.4, 8.0), (32.4, 8.0), (32.4, 9.0), (12.4, 9.0)],
+    [(12.4, 10.0), (22.5, 10.0), (22.5, 12.0), (12.4, 12.0)],
+    [(0.0, 24.0), (9.5, 16.0), (9.5, 25.0), (0.0, 25.0)],
+    [(0.0, 11.0), (6.0, 11.0), (6.0, 16.0), (0.0, 20.2)],
+]
+
+
+def _mck_end(dk):
+    return round(dk["front"] + dk["rows"] * dk["rd"], 3)
+
+
+def _mck_row(r):
+    # How far out the bowl's rows are, counted from the floor up.
+    dk = next(d for d in (_MCK_3, _MCK_2, _MCK_1) if r >= d["first"])
+    return dk["front"] + (r - dk["first"]) * dk["rd"]
+
+
+def _mck_paint(dk):
+    # Those pieces over a deck's rows: along each way out where it goes into the
+    # piece and out of it again.
+    out = []
+    ways = [E(v) for v in (0.0, *(0.5 + 1.0 * i for i in range(13)), 13.49)] + [C(0.6 * i) for i in range(1, 52)]
+    for piece in _MCK_A:
+        pts = []
+        for st in ways:
+            hit = []
+            for (y0, d0), (y1, d1) in zip(piece, piece[1:] + piece[:1]):
+                f = lambda t: y0 + (y1 - y0) * t - _mck_xy(st, _mck_row(d0 + (d1 - d0) * t))[1]
+                a, b = f(0.0), f(1.0)
+                if a * b > 0 or a == b:
+                    continue
+                lo, hi = 0.0, 1.0
+                for _ in range(30):
+                    m = (lo + hi) / 2
+                    lo, hi = (m, hi) if f(m) * a > 0 else (lo, m)
+                hit.append(d0 + (d1 - d0) * lo)
+            pts.append((st, *((min(hit) - dk["first"], max(hit) - dk["first"]) if len(hit) > 1 else (0.0, 0.0))))
+        if any(hi > 0 and lo < dk["rows"] and hi > lo for _, lo, hi in pts):
+            pts = [(st, max(0.0, lo), max(0.0, hi)) for st, lo, hi in pts]
+            # (None past the piece's own two ends.)
+            pts.append((C(31.5), 0.0, 0.0))
+            out.append(("third", [(q, *p) for q in ("fl", "nl") for p in pts]))
+    return out
+
+
+def _mck_aisles(D0, D1, low=False):
+    # The bowl's aisles from so far out to so far: straight ones along the sides
+    # and the ends, one that turns a little from them past each.
+    side = ((58.0, 32.0), (66.0, 49.0)) if low else ((67.5, 51.0), (81.5, 112.0))
+    return [S(14.9), S(45.1), E(10.5), _mck_line((81.8, 28.6), (140.0, 46.3), D0, D1), _mck_line(*side, D0, D1)]
+
+
+def _mck_bowl():
+    seats = {"span": ("ring",), "kind": "lower", "seatW": 1.72, "aisleW": 3.7}
+    out_ = {"at": [C(_MCK_WAY)], "only": ("fl", "nl"), "w": 7.5, "square": True, "foot": 0.03, "accent": "cream", "wayMat": "cream", "stairs": (), "h0": 0.9, "hb": 1.1, "rail": 2.7, "exit": False}
+    d1, d2, d3 = ({**d, **seats} for d in (_MCK_1, _MCK_2, _MCK_3))
+    return [
+        {
+            **d1, "mats": ("fascia", "black", "steel"), "stepMats": [(0, "alum", "black")], "wall": "boxFront", "handrails": False, "on": 8.4,
+            "aisles": [*_mck_aisles(d1["front"], _mck_end(d1), True), {"at": C(50.0), "only": ("fr",)}, {"at": C(47.0), "only": ("nr",)}],
+            "paint": _mck_paint(d1),
+            "ways": [{**out_, "rows": (0, 9), "through": True}],
+            # The players' way out, cut into the right end's first four rows.
+            "late": [(("from", "fr", E(8.4), "nr", E(2.0)), 4)],
+        },
+        {
+            **d2, "mats": ("tread", "riserL", "concreteL"), "wall": "slab", "foot": 7.0, "handrails": "loops", "railMat": "black", "on": _MCK_WALK,
+            "aisles": [
+                *_mck_aisles(d2["front"], _mck_end(d2)),
+                {"at": C(50.0), "only": ("fr",)}, {"at": [(35.9, C(42.4)), (54.6, C(43.6))], "only": ("nr",)}, {"at": [(35.9, C(58.0)), (54.6, C(55.5))], "only": ("nr",)},
+                {"at": C(_MCK_WAY), "only": ("fl", "nl"), "rows": (1, 7)},
+            ],
+            "paint": _mck_paint(d2),
+            "ways": [{**out_, "rows": (0, 1), "door": 7.6, "sign": 1.8, "lip": 1.45, "signMat": "fascia", "lit": "glowWhite", "exit": True, "endMat": "concourse", "deep": 12.0}],
+        },
+        {
+            **d3, "mats": ("tread", "riserL", "concreteL"), "wall": "slab", "foot": _MCK_WALK, "handrails": "loops", "railMat": "black", "on": _MCK_HALL,
+            "aisles": [*_mck_aisles(d3["front"], _mck_end(d3)), *({"at": C(v), "only": (q,), "rows": r, "w": w} for q, v in _MCK_WAYS for r, w in (((9, 10), 14.4), ((10, 16), 4.6)))],
+            "paint": _mck_paint(d3),
+            "ways": [{"at": [C(v)], "only": (q,), "w": 7.7, "rows": (0, 9), "square": True, "foot": _MCK_WALK, "door": 8.6, "sign": 2.6, "lip": 1.75, "signMat": "fascia", "lit": "glowWhite", "accent": "cream", "wayMat": "cream", "endMat": "concourse", "stairs": (-1, 1), "stairW": 3.5, "h0": 0.6, "hb": 1.0, "rail": 2.8, "exit": False, "deep": 13.0} for q, v in _MCK_WAYS],
+        },
+    ]
+
+
+def _mck_upper():
+    base = {"kind": "third", "seatW": 1.6, "aisleW": 3.7, "mats": ("tread", "riserL", "concreteL"), "wall": "trim", "handrails": False}
+    # (Its aisles, all of them read off two photos or more: behind the left
+    # basket alike both ways from its middle, not behind the right one, where a
+    # pale room stands in the seats on the near side.)
+    left, right, near, far = ("fl", "nl"), ("fr", "nr"), ("nr",), ("fr",)
+    by_post = {"rows": (0, 2), "w": 7.5}
+    aisles = [
+        *({"at": C(v), "only": left} for v in (23.0, 37.0, 46.4, 55.0, 64.0)),
+        *({"at": C(v), "only": right} for v in (23.1, 36.8, 50.5, 62.7)),
+        {"at": C(76.0), "only": far},
+        {"at": C(13.0)},
+        {"at": _mck_line((162.8, 23.6), (192.0, 23.6), 110.5, 139.7), "only": left},
+        {"at": _mck_line((162.8, 22.6), (192.0, 22.6), 110.5, 139.7), "only": far},
+        {"at": E(13.4), "only": near},
+        # (Where a pillar stands in its first two rows.)
+        {"at": _mck_line((174.4, _MCK_POST), (180.0, _MCK_POST), 115.8, 121.1), "only": (*left, *far), **by_post},
+    ]
+    two = {"on": _MCK_U["z0"], "rows": 2, "rd": 2.65, "front": 110.5, "z0": _MCK_UP + 0.04, "rise": (1.08, 0.0)}
+    m = lambda D: _mck_st(S(_MCK_MID), D)
+    a, b = _MCK_ROOM
+    ends = [("from", "fr", C(_MCK_EDGE), "nr", C(a)), ("from", "nr", C(b), "nr", C(_MCK_EDGE)), ("from", "nl", C(_MCK_EDGE), "fl", C(_MCK_EDGE))]
+    return [
+        *({**_MCK_U, **base, "span": sp, "foot": _MCK_UP, "aisles": aisles} for sp in ends),
+        # (Two rows more before them behind each basket and over the left
+        # corners by the sides.)
+        *({**two, **base, "span": sp, "foot": _MCK_UP, "aisles": aisles[-4:-1]} for sp in (("from", "fr", C(12.1), "nr", C(6.3)), ("from", "nl", C(12.1), "fl", C(12.1)))),
+        *({**two, **base, "span": sp, "foot": _MCK_UP, "aisles": []} for sp in (("corner", C(68.6), C(76.0), "fl", "nl"),)),
+        # The sides' middle blocks.
+        {
+            **_MCK_M, **base, "span": ("side", m(100.5)), "edge": [(100.5, m(100.5)), (129.7, m(129.7))], "foot": _MCK_UP - 0.6,
+            "aisles": [S(18.5), _mck_line((52.4, 125.5), (52.4, 154.7), 100.5, 129.7)],
+        },
+    ]
+
+
+def _mck_stairs():
+    # The stairs up from the concourse along its front, each a dark wall along
+    # it, its own slope on top, a red rail: (quarters, where its top is round
+    # them, where its foot is, the way it goes down, how far out). (Not alike in
+    # every quarter: off the photos from both ends' corners.)
+    left, right = ("fl", "nl"), ("fr", "nr")
+    runs = [(("fl", "nl", "fr"), 5.6, 1), (("nr",), 1.0, 1), (QUARTERS_, 23.3, -1), (left, 56.1, -1), (left, 78.8, 1), (right, 54.3, 1), (right, 74.8, -1), (right, 80.8, 1)]
+    D = 104.7
+    return [(qs, t, t + s * math.degrees(8.6 / (_MCK["r"] + D)), s, D) for qs, t, s in runs]
+
+
+def _mck_round(t, D):
+    # A station t degrees round a corner, or so far short of it along the end.
+    return C(t) if t >= 0 else E(_MCK["y"] + math.radians(t) * (_MCK["r"] + D))
+
+
+def _mck_lands():
+    # Their landings: 4.4 ft on from the top of each.
+    out = []
+    for qs, ta, _, s, D in _mck_stairs():
+        a, b = sorted((ta, ta - s * math.degrees(4.4 / (_MCK["r"] + D))))
+        out.append(("corner", _mck_round(a, D), _mck_round(b, D), *qs))
+    return out
+
+
+def _mck_panels():
+    out = []
+    n = 6
+    for qs, ta, tb, s, D in _mck_stairs():
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                if ("n" if sy > 0 else "f") + ("r" if sx > 0 else "l") not in qs:
+                    continue
+
+                def P3(t, d, z):
+                    x, y = _mck_xy(_mck_round(t, D), d)
+                    return 47.0 + sx * x, 25.0 + sy * y, z
+
+                for i in range(n):
+                    # (Its steps, two real ones to each.)
+                    t0, t1 = (tb + (ta - tb) * j / n for j in (i, i + 1))
+                    z = _MCK_HALL + (_MCK_UP - _MCK_HALL) * (i + 1) / n
+                    zb = z - (_MCK_UP - _MCK_HALL) / n
+                    a, b = P3(t0, D + 2.0, 0.0), P3(t1, D + 2.0, 0.0)
+                    out.append({"mat": "concreteL", "pts": [P3(t0, D, z), P3(t1, D, z), P3(t1, 109.8, z), P3(t0, 109.8, z)], "out": (0, 0, 1)})
+                    out.append({"mat": "riserL", "pts": [P3(t0, D, zb), P3(t0, 109.8, zb), P3(t0, 109.8, z), P3(t0, D, z)], "out": (a[0] - b[0], a[1] - b[1], 0)})
+                # The landing at its head.
+                t2 = ta - s * math.degrees(4.4 / (_MCK["r"] + D))
+                out.append({"mat": "slab", "pts": [P3(ta, D, _MCK_UP), P3(t2, D, _MCK_UP), P3(t2, 109.8, _MCK_UP), P3(ta, 109.8, _MCK_UP)], "out": (0, 0, 1)})
+    # The black ceiling from the pale one's edge in to the oval.
+    def ring(hx, hy, r, a):
+        # (Where the way out at a crosses a rectangle with round corners.)
+        c, s = math.cos(a), math.sin(a)
+        lo, hi = 0.0, 400.0
+        for _ in range(40):
+            m = (lo + hi) / 2
+            x, y = abs(m * c), abs(m * s)
+            ex, ey = max(0.0, x - hx + r), max(0.0, y - hy + r)
+            inside = x <= hx and y <= hy and (not (ex and ey) or math.hypot(ex, ey) <= r)
+            lo, hi = (m, hi) if inside else (lo, m)
+        return 47.0 + lo * c, 25.0 + lo * s
+
+    N = 64
+    for i in range(N):
+        a, b = 2 * math.pi * i / N, 2 * math.pi * (i + 1) / N
+        p, q = ring(118.0, 75.0, 45.0, a), ring(118.0, 75.0, 45.0, b)
+        r, t = ring(162.0, 128.5, 114.9, b), ring(162.0, 128.5, 114.9, a)
+        m = [((p[j] + t[j]) / 2, (q[j] + r[j]) / 2) for j in (0, 1)]
+        u, v = (m[0][0], m[1][0]), (m[0][1], m[1][1])
+        z = _MCK_SOFFIT + 0.15
+        out.append({"mat": "black", "pts": [(*p, z), (*q, z), (*v, z), (*u, z)], "out": (0, 0, -1)})
+        out.append({"mat": "black", "pts": [(*u, z), (*v, z), (*r, z), (*t, z)], "out": (0, 0, -1)})
+        out.append({"mat": "black", "pts": [(*p, z), (*q, z), (*q, z + 5.0), (*p, z + 5.0)], "out": (47.0 - p[0], 25.0 - p[1], 0)})
+    return out
+
+
+def _mck_strips():
+    d3 = _mck_end(_MCK_3)
+    m = lambda D: _mck_st(S(_MCK_MID), D)
+    ends = [("from", "fr", C(_MCK_EDGE), "nr", C(_MCK_EDGE)), ("from", "nl", C(_MCK_EDGE), "fl", C(_MCK_EDGE))]
+    D = round(_mck_row(17), 3)
+    ways = [("at", (*S(v), D), 2.0) for v in (14.9, 45.1)] + [("at", (*E(10.5), D), 2.0), ("at", (*_mck_line((67.5, 51.0), (81.5, 112.0), D, D + 1)[0][1], D), 2.0), ("at", (*_mck_line((81.8, 28.6), (140.0, 46.3), D, D + 1)[0][1], D), 2.0)]
+    back = [("at", (*S(v), d3 + 0.2), 2.0) for v in (14.9, 45.1)] + [("at", (*E(10.5), d3 + 0.2), 2.0), ("at", (*_mck_line((67.5, 51.0), (81.5, 112.0), d3, d3 + 1)[0][1], d3 + 0.2), 2.0), ("at", (*_mck_line((81.8, 28.6), (140.0, 46.3), d3, d3 + 1)[0][1], d3 + 0.2), 2.0)]
+    # (Each corner's own way: so many feet to either side of its middle.)
+    by = lambda D_, ft: [("corner", C(v - math.degrees(ft / (_MCK["r"] + D_))), C(v + math.degrees(ft / (_MCK["r"] + D_))), q) for q, v in _MCK_WAYS]
+    ways, back = ways + by(D, 7.8), back + by(d3, 2.4)
+    z18 = _MCK_3["z0"] + _MCK_3["rise"][0]
+    land = _mck_lands()
+    # The dark walls under the upper level: from one stair to the next behind
+    # each basket (a lit way out in the middle of the left one's) and across
+    # the left corners.
+    w = math.degrees(4.4 / (_MCK["r"] + 104.7))
+    dark = [("from", "fr", C(5.6 - w), "nr", _mck_round(1.0 - w, 104.7)), ("from", "nl", C(5.6 - w), "nl", E(6.3)), ("from", "fl", E(6.3), "fl", C(5.6 - w)), ("corner", C(56.1 + w), C(78.8 - w), "fl", "nl")]
+    return [
+        # The walk; the rail behind its own row of seats.
+        {"span": ("ring",), "mat": "slab", "pts": [(_mck_end(_MCK_2), _MCK_WALK), (_MCK_3["front"], _MCK_WALK)]},
+        {"span": ("ring",), "mat": "black", "pts": [(D, z18), (D, z18 + 0.12)], "gaps": ways, "rail": 2.9, "railMat": "black"},
+        # The concourse: its rail over the last row, its floor, its white wall
+        # and ceiling.
+        {"span": ("ring",), "mat": "slab", "pts": [(d3, _MCK_HALL), (109.4, _MCK_HALL), (125.0, _MCK_HALL)]},
+        {"span": ("ring",), "mat": "black", "pts": [(d3 + 0.2, _MCK_HALL), (d3 + 0.2, _MCK_HALL + 0.12)], "gaps": back, "rail": 3.0, "railMat": "black"},
+        {"span": ("ring",), "mat": "cream", "pts": [(125.0, _MCK_HALL), (125.0, 37.4)]},
+        *({"span": sp, "mat": "suiteCeil", "pts": [(109.4, 37.4), (125.0, 37.4)], "spots": 14.0} for sp in ends),
+        *({"span": sp, "mat": "suiteCeil", "pts": [(100.2, 37.4), (112.0, 37.4), (125.0, 37.4)], "spots": 14.0} for sp in (("side", m(100.2)),)),
+        {"span": ("corner", C(_MCK_EDGE), m(112.0)), "mat": "suiteCeil", "pts": [(109.4, 37.4), (125.0, 37.4)]},
+        {"span": ("corner", _mck_st(S(58.0), 100.0), m(100.2)), "mat": "suiteCeil", "pts": [(100.1, 37.42), (109.5, 37.42)]},
+        # What is lit along it: glass doors under the sides' blocks, shops and
+        # ways out at the corners.
+        *({"span": sp, "mat": "concourse", "pts": [(124.7, _MCK_HALL + 0.3), (124.7, _MCK_HALL + 5.4)]} for sp in (("side", S(12.0)), ("corner", S(20.0), S(42.0)), ("corner", C(27.0), C(33.0)), ("corner", C(60.5), C(67.5)), ("corner", C(12.0), C(17.0)))),
+        # The upper level's front, its walk, its rail - none where a stair
+        # comes up.
+        *({"span": sp, "mat": "trim", "pts": [(109.4, 37.4), (109.4, _MCK_UP + 0.9), (109.8, _MCK_UP + 0.9), (109.8, _MCK_UP)], "gaps": land} for sp in (*ends, ("corner", C(_MCK_EDGE), m(109.4)))),
+        *({"span": sp, "mat": "trim", "pts": [(109.6, _MCK_UP + 0.9), (109.6, _MCK_UP + 1.0)], "gaps": land, "rail": 2.3, "railMat": "trim"} for sp in (*ends, ("corner", C(_MCK_EDGE), m(109.4)))),
+        *({"span": sp, "mat": "slab", "pts": [(109.8, _MCK_UP), (115.8, _MCK_UP)]} for sp in ends),
+        {"span": ("corner", C(_MCK_EDGE), m(109.8)), "mat": "slab", "pts": [(109.8, _MCK_UP), (118.0, _MCK_UP)]},
+        *({"span": sp, "mat": "boxFront", "pts": [(104.7, _MCK_HALL), (104.7, 37.35), (109.4, 37.35)]} for sp in dark),
+        {"span": ("end", E(12.0), "left"), "mat": "concourse", "pts": [(124.7, _MCK_HALL + 0.3), (124.7, _MCK_HALL + 5.4)]},
+        # The room in the right end's seats: its front, a window up in it.
+        *({"span": ("corner", C(_MCK_ROOM[0]), C(_MCK_ROOM[1]), "nr"), "mat": mat, "pts": [(116.2, a), (116.2, b)]} for mat, a, b in (("cream", _MCK_UP, 50.8), ("cream", 54.2, _MCK_SOFFIT))),
+        *({"span": ("corner", C(a), C(b), "nr"), "mat": mat, "pts": [(116.2, 50.8), (116.2, 54.2)]} for mat, a, b in (("cream", _MCK_ROOM[0], 5.0), ("fascia", 5.0, 8.7), ("cream", 8.7, _MCK_ROOM[1]))),
+        # Behind its last row, a red band up to the ceiling.
+        *({"span": sp, "mat": "slab", "pts": [(139.65, 48.84), (_MCK_WALL, 48.84)]} for sp in ends),
+        *({"span": sp, "mat": "trim", "pts": [(_MCK_WALL, 48.84), (_MCK_WALL, _MCK_SOFFIT)]} for sp in ends),
+        # The sides' blocks': the board along the front, black ones past its
+        # ends, a rail over them; the pale wall behind.
+        {"span": ("side", _mck_st(S(48.8), 100.0)), "mat": "ribbon", "pts": [(100.0, 37.45), (100.0, 40.7)]},
+        {"span": ("corner", _mck_st(S(48.8), 100.0), _mck_st(S(58.0), 100.0)), "mat": "fascia", "pts": [(100.0, 37.45), (100.0, 40.7)]},
+        {"span": ("side", m(100.2)), "mat": "black", "pts": [(100.0, 40.7), (100.4, 40.7), (100.4, _MCK_UP)]},
+        {"span": ("side", m(100.2)), "mat": "slab", "pts": [(129.65, 48.8), (131.2, 48.8)]},
+        {"span": ("side", m(131.2)), "mat": "cream", "pts": [(131.2, 48.8), (131.2, _MCK_SOFFIT)]},
+        # Beside them, back to the pillars: a pale wall, its door.
+        {"span": ("corner", C(_MCK_EDGE), m(118.0)), "mat": "cream", "pts": [(118.0, _MCK_UP), (118.0, _MCK_SOFFIT)]},
+        {"span": ("corner", C(81.6), C(83.4)), "mat": "black", "pts": [(117.85, _MCK_UP), (117.85, _MCK_UP + 7.0)]},
+        # The stairs' walls under their landings.
+        *({"span": sp, "mat": "boxFront", "pts": [(104.7, _MCK_HALL), (104.7, _MCK_UP + 0.5)], "rail": 2.9, "railMat": "trim"} for sp in land),
+        *({"span": sp, "mat": "slab", "pts": [(109.85, 37.4), (109.85, _MCK_UP)]} for sp in land),
+        # The pale ceiling, its little lamps.
+        {"span": ("ring",), "mat": "suiteCeil", "pts": [(103.0, _MCK_SOFFIT), (117.0, _MCK_SOFFIT), (131.0, _MCK_SOFFIT), (_MCK_WALL, _MCK_SOFFIT)], "spots": 15.0},
+    ]
+
+
+def _mck_slants():
+    # (The wall along each stair, its top the stair's own slope.)
+    return [
+        {"only": qs, "mat": "boxFront", "from": (C(tb), D), "to": (C(ta), D), "z": ((_MCK_HALL, _MCK_HALL + 0.6), (_MCK_HALL, _MCK_UP + 0.5)), "thick": 0.4, "rail": 2.9, "railMat": "trim"}
+        for qs, ta, tb, _, D in _mck_stairs()
+    ]
+
+
+def _mck_lamps():
+    # (What the little lamps let into the upper level's ceiling, and the
+    # concourse's, throw on the seats and the walk under them.)
+    side, turn = [S(v) for v in (8.0, 25.0, 42.0, 57.0)], [C(v) for v in (70.0, 60.0, 50.0, 40.0, 30.0, 20.0)]
+    end = [E(v) for v in (8.0, 25.0, 40.0)]
+    up, ends = _MCK_SOFFIT - 0.4, ((113.0, 2.8), (129.0, 1.5))
+    return [
+        *({"at": side, "D": D, "z": up, "lit": lit} for D, lit in ((104.5, 2.8), (120.0, 1.5))),
+        *({"at": [*turn, C(8.0), *end], "only": ("fl", "nl", "fr"), "D": D, "z": up, "lit": lit} for D, lit in ends),
+        *({"at": [*turn, *end[:2]], "only": ("nr",), "D": D, "z": up, "lit": lit} for D, lit in ends),
+        {"at": [*side, *turn, *end], "D": 113.0, "z": 37.0, "lit": 1.2},
+    ]
+
+
+def _mckale():
+    u = _MCK_U
+    z = lambda D: u["z0"] + u["rise"][0] * (D - u["front"]) / u["rd"]
+    notch = [(_mck_row(i), _MCK_1["z0"] + _MCK_1["rise"][0] * i) for i in range(4)]
+    # (Each of its walls a piece a row: no hollow outlines.)
+    steps = [[(D, 0.03), (D, h + 0.05), (D + _MCK_1["rd"], h + 0.05), (D + _MCK_1["rd"], 0.03)] for D, h in notch]
+    top = _MCK_SOFFIT + 0.5  # (Walls, up through the ceiling.)
+    side = [
+        [(100.4, _MCK_UP - 0.6), (118.0, 45.9), (118.0, _MCK_UP - 0.6)],
+        [(118.0, _MCK_UP - 0.6), (118.0, top), (131.7, top), (131.7, _MCK_UP - 0.6)],
+    ]
+    return {
+        "SIDE_BACK": 9.8,
+        "END_BACK": 21.3,
+        "RC": 21.3,
+        "WALL": "plain",
+        "SEAT": "#1b2a55",
+        "SEAT_DARK": "#17181a",
+        "SEAT_THIRD": "#b01226",
+        "TRIM": "#9c1428",
+        "BOX_FRONT": "#1a2748",
+        "TREAD": "#5a5751",
+        "SLAB": "#7a766e",
+        "CREAM": "#cfc6b2",
+        "STEEL": "#2b2c30",
+        "WOOD_LIGHT": "#c9a26a",
+        "HOUSE": 0.3,
+        "ROOF_Z": 70.0,
+        "TRUSS_AT": [30.0 * k for k in range(-4, 5)],
+        "TRUSS_DEEP": 9.8,
+        "TRUSS_GRID": True,
+        "TRUSS_GRID_AT": [-66.0, -33.0, -16.0, 16.0, 33.0, 66.0],
+        "CATWALK": (-52.0, 146.0, -8.0, 58.0),
+        "CATWALK_Z": 57.4,
+        "CATWALK_SIDES": True,
+        "CATWALK_TRUSS": True,
+        "LAMP_GROUPS": {"side": [(v, 3, 4.5) for v in (-72.0, -48.0, -24.0, 0.0, 24.0, 48.0, 72.0)], "end": []},
+        "HOUSE_OUT": (112.0, 70.0),
+        "SPEAKERS": [(47.0 + sx * 36.5, 25.0 + sy * 20.0, sx * 0.6, sy * 0.8, 56.4, 9) for sx in (-1, 1) for sy in (-1, 1)],
+        "SPEAKER": {"w": 3.4, "h": 1.0, "d": 1.8, "curl": 34.0},
+        "FLOOR_RING": "woodLight",
+        "BANNERS_BACK": 34.0,
+        "BANNERS_Z": 56.0,
+        "BANNERS_NEAR": True,
+        "DECKS": {
+            "at": {"ribbon": 100.0, "ribbons": [(37.45, 40.7), (37.45, 40.7)], "upper": (109.4, _MCK_UP), "top": (_MCK_WALL, z(_MCK_WALL))},
+            "bends": True,
+            "aisleW": 3.7,
+            "railMat": "black",
+            "stepLights": False,
+            "decks": [*_mck_bowl(), *_mck_upper()],
+            "strips": _mck_strips(),
+            "slants": _mck_slants(),
+            "panels": _mck_panels(),
+            "lamps": _mck_lamps(),
+            "posts": [
+                {"at": [C(79.6)], "D": 110.6, "z": (_MCK_HALL, _MCK_SOFFIT), "half": (3.85, 2.6), "mat": "cream"},
+                {"at": [_mck_st(E(_MCK_POST), 118.4)], "D": 118.4, "z": (_MCK_UP, _MCK_SOFFIT), "half": (3.7, 2.6), "mat": "cream"},
+                {"at": [_mck_st(E(19.3), 118.4)], "only": ("nr",), "D": 118.4, "z": (_MCK_UP, _MCK_SOFFIT), "half": (4.2, 2.6), "mat": "cream"},
+            ],
+            "walls": [
+                *({"at": E(v), "only": (q,), "pts": p, "mat": "boxFront", "thick": 0.4} for q, v in (("fr", 8.4), ("nr", 2.0)) for p in steps),
+                *({"at": _mck_st(S(_MCK_MID), 116.0), "pts": p, "mat": "cream", "thick": 0.5} for p in side),
+                *({"at": C(v), "only": ("nr",), "pts": [(116.2, _MCK_UP), (_MCK_WALL, _MCK_UP), (_MCK_WALL, top), (116.2, top)], "mat": "cream", "thick": 0.5} for v in _MCK_ROOM),
+                {"at": C(_MCK_EDGE), "pts": [(115.7, _MCK_UP - 0.6), (_MCK_WALL, _MCK_UP - 0.6), (_MCK_WALL, top), (115.7, top)], "mat": "cream", "thick": 0.5},
+            ],
+        },
+    }
+
+
+# (Grey: any school's of its size. Its own blue and red: Team Info's.)
+_MCK_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_THIRD": "#5d626b", "TRIM": "#4a4e56", "BOX_FRONT": "#2b2f37"}
+ARENAS["mckale"] = {**_mckale(), **_MCK_GREY}
+ARENAS["school-TUC"] = _mckale()
