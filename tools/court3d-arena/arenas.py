@@ -14688,7 +14688,7 @@ def _boling():
             # (Both ways every 31.5 ft, one across the court over its middle; the
             # floodlights in groups along the outer edge of the sides' catwalks.)
             "x": tuple(31.5 * i for i in range(7)), "y": tuple(31.5 * (i + 0.5) for i in range(5)), "out": (216.0, 174.0), "foot": _BOL_FOOT + 0.6, "top": _BOL_ROOF - 1.6, "chord": (0.9, 1.0), "web": (0.5, 0.5), "webMat": "steel", "purlins": (21.0, 0.4, 0.8), "lamps": [],
-            "floods": {"at": [(4.0 + 8.6 * i, 76.6) for i in range(9)], "z": 97.7, "size": (4.2, 1.7), "court": 1.0},
+            "banks": {"at": [(4.0 + 8.6 * i, 76.6) for i in range(9)], "z": 97.7, "size": (4.2, 1.7), "court": 1.0},
         },
         # (What the white floor throws up at the trusses.)
         "WASHES": [((47.0 + x, 25.0 + y, 90.0), (47.0 + x, 25.0 + y, 105.0), (60.0, 60.0), 7000.0) for x in (-75.0, 0.0, 75.0) for y in (-45.0, 45.0)],

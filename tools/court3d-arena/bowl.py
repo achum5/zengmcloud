@@ -684,7 +684,7 @@ TIMBER = SPEC.get("TIMBER")
 # ...]; `lampsAt`: lamps, each where it is; `arrays`: speakers in a row down a
 # curve, [(x, y, its top, its foot, how far in its foot swings, how wide),
 # ...] - all from center court, as `cases`.
-#   `floods`: floodlights in place of `lamps`, each tipped at the court and lit
+#   `banks`: long floodlights in place of `lamps`, each tipped at the court and lit
 # as a catwalk's are: {"at": [(x, y), ...], a quarter of them, "z", "size": (how
 # wide, how high), "court": how much light they give the court, 1 a catwalk's}
 # (Thompson-Boling's).
@@ -3447,7 +3447,7 @@ def build_grid():
     for x, y in T["lamps"]:
         PENDANTS.extend((MX + sx * x, MY + sy * y, T["lampZ"]) for sx in ((1, -1) if x else (1,)) for sy in ((1, -1) if y else (1,)))
     PENDANTS.extend((CX + x, CY + y, T["lampZ"]) for x, y in T.get("lampsAt", ()))
-    fl = T.get("floods")
+    fl = T.get("banks")
     for x, y in fl["at"] if fl else ():
         w, h = fl["size"]
         for sx in (1, -1) if x else (1,):
@@ -5078,8 +5078,8 @@ if GRID and GRID.get("floods"):
 if HIP:
     # (As much in all from the diamond's lamps as from a catwalk's.)
     LAMP_SHARE = HIP.get("court", 1.0) * 52 / len(LIGHTS)
-if ROOF == "grid" and GRID.get("floods"):
-    LAMP_SHARE = GRID["floods"]["court"] * 52 / len(LIGHTS)
+if ROOF == "grid" and GRID.get("banks"):
+    LAMP_SHARE = GRID["banks"]["court"] * 52 / len(LIGHTS)
 if ROOF == "closed":
     # (As much in all from its slots as a catwalk's lamps give, twice as near.)
     LAMP_SHARE = CL.get("court", 0.3) * 52 / max(1, len(LIGHTS))
