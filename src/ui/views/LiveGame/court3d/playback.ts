@@ -6,13 +6,7 @@ import { chaseShown, chaseSpan } from "./lens.ts";
 import { tightAt } from "./coverage.ts";
 import { inBreak } from "./reviews.ts";
 import { WARMUP_MS } from "./pregame.ts";
-import {
-	attacks,
-	other,
-	type Side,
-	switchedAt,
-	withBaskets,
-} from "./geometry.ts";
+import { attacks, other, type Side, withEndsAt } from "./geometry.ts";
 import {
 	onCursor as onShowCursor,
 	stepShow,
@@ -121,7 +115,7 @@ export const replayOf = (tl: CourtTimeline, f: Fx): Replay => {
 	const blocker = f.team;
 	const rim =
 		block && blocker !== undefined
-			? withBaskets(switchedAt(tl, f.t), () => attacks(other(blocker)))
+			? withEndsAt(tl, f.t, () => attacks(other(blocker)))
 			: f.rim;
 	return {
 		at: from,

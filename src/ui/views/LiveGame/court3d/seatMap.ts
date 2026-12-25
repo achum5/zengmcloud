@@ -2,7 +2,7 @@ import { courtsideSeats, type CourtsideSeat } from "./arena.ts";
 import type { Bowl } from "./bowlData.ts";
 import type { SeatPlace } from "./cameraSetting.ts";
 import { SEAT } from "./courtsidePeople.ts";
-import { COURT_H, COURT_W } from "./geometry.ts";
+import { COURT_H, COURT_W, withEnds } from "./geometry.ts";
 import type { RealRow, RealRows } from "./seatRows.ts";
 import type { SectionPlace } from "./seatSections.ts";
 
@@ -46,22 +46,25 @@ export const seatIn = ({ seats, count }: SeatRow, i: number) =>
 export const placeIn = ({ seats, count }: SeatRow, seat: number) =>
 	Math.floor(((seats.indexOf(seat) + 0.5) / seats.length) * count);
 
-export type Seats = Pick<Bowl, "seats" | "seat" | "unit">;
+export type Seats = Pick<Bowl, "seats" | "seat" | "unit" | "homeLeft">;
 
 // THE CHAIRS ON THE FLOOR, the same in every building (see arena.ts
 // courtsideSeats): numbered on after the building's own seats. Not the
 // staff's, nor the reporter's.
 const CHAIR_ROWS = { endRows: 2, cornerRows: 2, nearRows: 2 };
-let chairs: CourtsideSeat[] | undefined;
-const chairsHere = () =>
-	(chairs ??= courtsideSeats(CHAIR_ROWS).seats.filter(
-		(s) => s.staff === undefined && !s.reporter,
-	));
+const chairs = new Map<boolean, CourtsideSeat[]>();
+// (The reporter's is by the home team's bench: see geometry.ts.)
+const chairsHere = ({ homeLeft = false }: Seats) =>
+	chairs.getOrInsertComputed(homeLeft, () =>
+		withEnds(homeLeft, false, () => courtsideSeats(CHAIR_ROWS)).seats.filter(
+			(s) => s.staff === undefined && !s.reporter,
+		),
+	);
 const houses = new WeakMap<object, Seats>();
 export const houseSeats = (bowl: Seats): Seats => {
 	let house = houses.get(bowl);
 	if (!house) {
-		const more = chairsHere();
+		const more = chairsHere(bowl);
 		const seat = new Int16Array((bowl.seats + more.length) * 4);
 		seat.set(bowl.seat.subarray(0, bowl.seats * 4));
 		for (const [i, { at, face }] of more.entries()) {
@@ -82,8 +85,9 @@ export const houseSeats = (bowl: Seats): Seats => {
 };
 // By where they are: round the court from left of the scorer's table.
 const chairSections = (bowl: Seats): SeatSection[] => {
-	const sides = groupBy(chairsHere().keys(), (i) => {
-		const { end, near, at } = chairsHere()[i]!;
+	const here = chairsHere(bowl);
+	const sides = groupBy(here.keys(), (i) => {
+		const { end, near, at } = here[i]!;
 		return end === 1
 			? 3
 			: near
@@ -97,7 +101,7 @@ const chairSections = (bowl: Seats): SeatSection[] => {
 	return [...sides]
 		.toSorted(([a], [b]) => a - b)
 		.map(([side, all]) => {
-			const of = all.map((i) => ({ i, ...chairsHere()[i]!.at }));
+			const of = all.map((i) => ({ i, ...here[i]!.at }));
 			// (As in the stands: seat 1 to the left, looking out at the court.)
 			const along = (p: (typeof of)[number]) =>
 				side === 3 ? p.y : side === 5 ? -p.y : side === 4 ? -p.x : p.x;

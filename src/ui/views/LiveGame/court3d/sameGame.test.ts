@@ -8,7 +8,7 @@ import {
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { evalPlayer } from "./evaluate.ts";
-import { switchedAt, withBaskets } from "./geometry.ts";
+import { withEndsAt } from "./geometry.ts";
 import {
 	mergeCourt,
 	partsOf,
@@ -271,12 +271,8 @@ describe("3D: the same game staged on every device", () => {
 				for (const pid of alone.tracks.keys()) {
 					// (Shown with the baskets as they are then - see
 					// geometry.ts.)
-					const a = withBaskets(switchedAt(alone, t), () =>
-						evalPlayer(alone, pid, t),
-					);
-					const b = withBaskets(switchedAt(into, t), () =>
-						evalPlayer(into, pid, t),
-					);
+					const a = withEndsAt(alone, t, () => evalPlayer(alone, pid, t));
+					const b = withEndsAt(into, t, () => evalPlayer(into, pid, t));
 					if (a.shown) {
 						far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
 						round = Math.max(
@@ -791,7 +787,7 @@ describe("3D: the same game staged on every device", () => {
 			};
 			const frame = (t: number, cut: boolean) => {
 				h = 0x811c9dc5;
-				const m = withBaskets(switchedAt(tl, t), () =>
+				const m = withEndsAt(tl, t, () =>
 					momentAt(tl, t, roster, () => body, undefined, cut),
 				);
 				walk(m.players, 0);

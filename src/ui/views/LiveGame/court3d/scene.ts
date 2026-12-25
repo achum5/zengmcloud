@@ -224,6 +224,7 @@ import {
 	type Pt,
 	type Pt3,
 	type Side,
+	benchEnd,
 } from "./geometry.ts";
 import { type NameTag, nameTag } from "./nameTag.ts";
 import { tipView } from "./tipOff.ts";
@@ -2695,7 +2696,7 @@ const drawDroppedTops = (
 			continue;
 		}
 		const at = ci.path.at(-1)!;
-		const side = ci.team === 0 ? -1 : 1;
+		const side = benchEnd(ci.team) === 0 ? -1 : 1;
 		const cx = at.x + side * 1.1;
 		const cy = at.y - 0.5;
 		const r = 0.75;
@@ -3261,6 +3262,13 @@ export const dressFloor = (
 	}
 };
 
+// (Two teams' colors, by the end each one's bench is at: what is built round
+// the benches stands at an end, whoever's it is that night.)
+const turnedRound = new WeakMap<[string, string], [string, string]>();
+const byEnd = (teams: [string, string]): [string, string] =>
+	benchEnd(0) === 0
+		? teams
+		: turnedRound.getOrInsertComputed(teams, ([road, home]) => [home, road]);
 // How the scorer's table built in Blender looks tonight (see gpu/props.ts):
 // its counter's top, its own top's picture, its face's.
 const STILL_RING = { shake: 0, rock: 0, bend: 0 };
@@ -3284,7 +3292,7 @@ export const tableLookOf = (
 				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
 				rings: [STILL_RING, STILL_RING],
 				out: false,
-				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
+				...(f.arena.benchColors ? { teams: byEnd(f.arena.benchColors) } : {}),
 				carried: chairsOut(f),
 				light: downOf(f),
 				...(secondRowOf(f) ? {} : { without: NO_SECOND_ROW }),
@@ -3310,7 +3318,7 @@ export const courtsideLookOf = (f: Frame): PropsLook | undefined => {
 				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
 				rings: [STILL_RING, STILL_RING],
 				out: false,
-				teams: c.staffChairs,
+				teams: byEnd(c.staffChairs),
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
 				tape: photoTape(photoFloorOf(f)),
@@ -3337,7 +3345,7 @@ export const extrasLookOf = (f: Frame): PropsLook | undefined => {
 				screen: undefined,
 				rings: [STILL_RING, STILL_RING],
 				out: false,
-				teams: f.arena.benchColors,
+				teams: byEnd(f.arena.benchColors),
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
 				light: downOf(f),
@@ -4058,7 +4066,14 @@ export const drawFrame = (f: Frame) => {
 			items.push({
 				depth: depthOf(cam, { x: p.x, y: p.y, z: 3 }) + nudge,
 				draw: () => {
-					drawChair(ctx, cam, at, CHAIR_SEAT, f.warmups[at.team], part);
+					drawChair(
+						ctx,
+						cam,
+						at,
+						CHAIR_SEAT,
+						f.warmups[benchEnd(at.team)],
+						part,
+					);
 				},
 			});
 		}

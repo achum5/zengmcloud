@@ -1,7 +1,7 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { compileStaged } from "./director.ts";
 import { evalPlayer, floorSpotOf, poseOf, whereIs } from "./evaluate.ts";
-import { switchedAt, withBaskets } from "./geometry.ts";
+import { withEndsAt } from "./geometry.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import {
@@ -66,10 +66,10 @@ describe("3D: a game's pieces going on into each other", () => {
 
 	const body = bodyOf();
 	const seen = (tl: Staged, pid: number, t: number) =>
-		withBaskets(switchedAt(tl, t), () => evalPlayer(tl, pid, t));
+		withEndsAt(tl, t, () => evalPlayer(tl, pid, t));
 	// His hips, head and feet over the floor, and which way he faces.
 	const partsAt = (tl: Staged, pid: number, t: number) =>
-		withBaskets(switchedAt(tl, t), () => {
+		withEndsAt(tl, t, () => {
 			const st = evalPlayer(tl, pid, t);
 			if (!st.shown) {
 				return undefined;

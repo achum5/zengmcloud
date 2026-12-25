@@ -1,5 +1,5 @@
 import type { Blend, PlayerState } from "./evaluate.ts";
-import { COURT_W, type Pt, type Side, other } from "./geometry.ts";
+import { COURT_W, type Pt, type Side, other, benchEnd } from "./geometry.ts";
 
 // THE HANDSHAKE LINE after a college game. The horn, the celebrating done,
 // both teams - every man dressed, off the bench too, then the coaches -
@@ -91,12 +91,12 @@ export type HandshakeLine = {
 };
 
 const MID = COURT_W / 2;
-const dirOf = (team: Side): 1 | -1 => (team === 0 ? 1 : -1);
+const dirOf = (team: Side): 1 | -1 => (benchEnd(team) === 0 ? 1 : -1);
 export const fileY = (team: Side): number =>
-	LINE_Y + (team === 0 ? -LINE_APART / 2 : LINE_APART / 2);
+	LINE_Y + (benchEnd(team) === 0 ? -LINE_APART / 2 : LINE_APART / 2);
 // (The left team's way off at the right end; the right team's at the left.)
 const offAt = (team: Side, p: Pt): Pt =>
-	team === 1 ? p : { x: COURT_W - p.x, y: p.y };
+	benchEnd(team) === 1 ? p : { x: COURT_W - p.x, y: p.y };
 
 // The way off the floor after a game that has no line (see mingle.ts), each
 // team round its own end of the benches: the corner, and out.

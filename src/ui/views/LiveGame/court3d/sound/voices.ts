@@ -3,11 +3,10 @@ import { floorSpotOf } from "../evaluate.ts";
 import {
 	BENCH_Y,
 	benchX,
-	endX,
+	rimX,
 	type Pt,
 	type Side,
-	switchedAt,
-	withBaskets,
+	withEndsAt,
 } from "../geometry.ts";
 import { ANIMS, type AnimName } from "../poses.ts";
 import type { Signal } from "../signals.ts";
@@ -130,7 +129,10 @@ const BENCH_AFTER = [120, 380] as const;
 const HIMSELF_AFTER = [260, 700] as const;
 
 type Said = Cue & { who: number };
-export const voiceCues = (tl: CourtTimeline): Cue[] => {
+// (The benches where this building has them: see geometry.ts.)
+export const voiceCues = (tl: CourtTimeline): Cue[] =>
+	withEndsAt(tl, 0, () => cuesOf(tl));
+const cuesOf = (tl: CourtTimeline): Cue[] => {
 	if (tl.warmup) {
 		return [];
 	}
@@ -259,7 +261,7 @@ export const voiceCues = (tl: CourtTimeline): Cue[] => {
 			say("shout", f.t0 - 80, 0.6 + 0.4 * hash01(f.t0, 41), bench, -21 - them);
 			say("shout", f.t0 + 110, 0.5 + 0.4 * hash01(f.t0, 42), bench, -23 - them);
 		} else if (hash01(f.t0, 43) < BOX_OUT) {
-			const x = withBaskets(switchedAt(tl, f.t0), () => endX(f.team));
+			const x = withEndsAt(tl, f.t0, () => rimX(f.team));
 			say(
 				"shout",
 				f.t0 + between(f.t0, 44, [150, 500]),

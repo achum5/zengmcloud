@@ -28,26 +28,50 @@ export const other = (t: Side): Side => (t === 0 ? 1 : 0);
 // baskets switched (see the director's playsHere), and the picture of a
 // moment on from it drawn so (see switchedAt): what is worked out from
 // which end a team attacks goes by `attacks`, the end it is.
+//
+// WHICH BENCH IS THE HOME TEAM'S goes by the building (see bowlData.ts's
+// homeBench): the Celtics sit at the left one as seen on TV, the Bulls at the
+// right. Where they sit at the left (`homeLeft`), the baskets go with the
+// benches: the visitors attack the right rim, the end theirs is at, in the
+// first half.
 let switched = false;
+let homeLeft = false;
 export const basketsSwitched = (): boolean => switched;
-// What f works out, with the baskets switched (or not) while it does.
-export const withBaskets = <T>(on: boolean, f: () => T): T => {
+// What a game staged so far says of its ends: when its second half begins, if
+// it has got there, and whether the home team's bench is the left one.
+export type Ends = { switchedFrom?: number; homeLeft?: boolean };
+// What f works out, the home team's bench the left one or not, in the second
+// half or not.
+export const withEnds = <T>(left: boolean, second: boolean, f: () => T): T => {
 	const was = switched;
-	switched = on;
+	const wasLeft = homeLeft;
+	switched = second !== left;
+	homeLeft = left;
 	try {
 		return f();
 	} finally {
 		switched = was;
+		homeLeft = wasLeft;
 	}
 };
-// (For a staging switching them part way through itself: see playsHere.)
-export const setBaskets = (on: boolean) => {
-	switched = on;
-};
-// Whether the baskets are switched at t in a game staged so far: from the
-// first part of it in the second half on.
-export const switchedAt = (tl: { switchedFrom?: number }, t: number): boolean =>
-	tl.switchedFrom !== undefined && t >= tl.switchedFrom;
+// Whether each team attacks the other basket than the one named for it (the
+// visitors the left, the home team the right) at t, in a game staged so far.
+export const switchedAt = (tl: Ends, t: number): boolean =>
+	(tl.switchedFrom !== undefined && t >= tl.switchedFrom) !==
+	(tl.homeLeft === true);
+// What f works out of a game at t: its benches and baskets as they are then.
+export const withEndsAt = <T>(tl: Ends, t: number, f: () => T): T =>
+	withEnds(
+		tl.homeLeft === true,
+		tl.switchedFrom !== undefined && t >= tl.switchedFrom,
+		f,
+	);
+// (And of one part of it still being staged, all of it in the one half.)
+export const withEndsOf = <T>(tl: Ends, f: () => T): T =>
+	withEnds(tl.homeLeft === true, tl.switchedFrom !== undefined, f);
+// The end a display team's bench is at (0 the left, 1 the right) - and, the
+// other way round, the team whose bench is at an end.
+export const benchEnd = (t: Side): Side => (homeLeft ? other(t) : t);
 // The end a display team attacks (0 the left, 1 the right), and that end's
 // rim.
 export const attacks = (t: Side): Side => (switched ? other(t) : t);
@@ -66,13 +90,13 @@ export const attackDir = (t: Side): 1 | -1 => (attacks(t) === 1 ? 1 : -1);
 // dribbling with his back to the play till that ran out. So nothing kept by
 // the moment goes by `attacks`. (Only while a part is still being laid out,
 // not told yet when they switched, does it go by them as they are set.)
-export const rimXAt = (
-	tl: { switchedFrom?: number },
-	t: Side,
-	at: number,
-): number =>
+export const rimXAt = (tl: Ends, t: Side, at: number): number =>
 	endX(
-		(tl.switchedFrom === undefined ? switched : switchedAt(tl, at))
+		(
+			tl.switchedFrom === undefined && !tl.homeLeft
+				? switched
+				: switchedAt(tl, at)
+		)
 			? other(t)
 			: t,
 	);
@@ -138,7 +162,7 @@ export const BENCH_LEN = BENCH_SEATS * SEAT_GAP + 0.6;
 export const BENCH_END = 26.4;
 export const BENCH_Y = -8.6;
 export const benchStart = (t: Side): number =>
-	t === 0 ? BENCH_END - BENCH_LEN : COURT_W - BENCH_END;
+	benchEnd(t) === 0 ? BENCH_END - BENCH_LEN : COURT_W - BENCH_END;
 export const seatSpot = (t: Side, i: number): Pt => ({
 	x: benchStart(t) + 0.78 + Math.min(i, BENCH_SEATS - 1) * SEAT_GAP,
 	y: BENCH_Y + 0.9,
@@ -152,7 +176,8 @@ export const standSpot = (seat: Pt): Pt => ({
 	y: seat.y + CHAIR_STEP,
 });
 // The middle of its coaching box: where the coach paces, and his huddle.
-export const benchX = (t: Side): number => (t === 0 ? 18 : COURT_W - 18);
+export const benchX = (t: Side): number =>
+	benchEnd(t) === 0 ? 18 : COURT_W - 18;
 
 // THE SEATS BESIDE THE TABLE, between it and each bench, facing the floor:
 // the front row's (the floor under the middle of each), from its left end -
@@ -173,14 +198,15 @@ export const besideSeats = (side: Side): Pt[] => {
 };
 // The broadcast's sideline reporter works from the one of them next to the
 // home bench: nobody else sits in it.
-export const REPORTER_SEAT: Pt = besideSeats(1).at(-1)!;
+export const reporterSeat = (): Pt =>
+	homeLeft ? besideSeats(0)[0]! : besideSeats(1).at(-1)!;
 
 // Checking in: down on a knee in front of the scorer's table, on his own
 // team's half of it, the next man along beside him - got to from his chair
 // round the end of the table.
 export const CHECK_IN_Y = -3.9;
 export const checkInSpot = (t: Side, k: number): Pt => ({
-	x: COURT_W / 2 + (t === 0 ? -1 : 1) * (4.5 + Math.min(k, 3) * 2.3),
+	x: COURT_W / 2 + (benchEnd(t) === 0 ? -1 : 1) * (4.5 + Math.min(k, 3) * 2.3),
 	y: CHECK_IN_Y,
 });
 // The point `u` of the way along a path (0 to 1), at an even pace.
@@ -212,7 +238,10 @@ export const benchLaneY = (): number => BENCH_Y + 0.9 + BENCH_LANE;
 // place.)
 export const CHECK_IN_FRONT = 1.6;
 export const checkInPath = (seat: Pt, t: Side, k: number): Pt[] => {
-	const corner = { x: t === 0 ? TABLE_X0 - 0.8 : TABLE_X1 + 0.8, y: -4.4 };
+	const corner = {
+		x: benchEnd(t) === 0 ? TABLE_X0 - 0.8 : TABLE_X1 + 0.8,
+		y: -4.4,
+	};
 	const spot = checkInSpot(t, k);
 	const front = CHECK_IN_Y + CHECK_IN_FRONT;
 	return [
@@ -240,16 +269,17 @@ export const benchWay = (
 	const front = { x: seat.x, y: Math.max(seat.y, lane) };
 	const way: Pt[] = [];
 	if (spot.y > lane && lane > seat.y) {
-		const corner = t === 0 ? TABLE_X0 - 0.8 : TABLE_X1 + 0.8;
+		const left = benchEnd(t) === 0;
+		const corner = left ? TABLE_X0 - 0.8 : TABLE_X1 + 0.8;
 		const u = (spot.y - lane) / (spot.y - seat.y);
 		const x = spot.x + (seat.x - spot.x) * u;
 		const cross = {
-			x: t === 0 ? Math.min(x, corner) : Math.max(x, corner),
+			x: left ? Math.min(x, corner) : Math.max(x, corner),
 			y: lane,
 		};
 		// (Past the table, where his line would be: in front of the men down
 		// there - see checkInPath - or nearer.)
-		const past = t === 0 ? spot.x > corner : spot.x < corner;
+		const past = left ? spot.x > corner : spot.x < corner;
 		const v = (corner - cross.x) / (spot.x - cross.x);
 		if (past && lane + (spot.y - lane) * v < CHECK_IN_Y + CHECK_IN_FRONT) {
 			way.push({ x: corner, y: Math.min(0, spot.y) });
@@ -315,7 +345,7 @@ export const behindChair = (c: Chair): Pt => ({
 export const huddleFlanks = (t: Side): [Pt, Pt] => {
 	const cx = benchX(t);
 	// (The one nearer the table first.)
-	const s = t === 0 ? 1 : -1;
+	const s = benchEnd(t) === 0 ? 1 : -1;
 	return [
 		{ x: cx + s * 7.8, y: 4 },
 		{ x: cx - s * 7.8, y: 4 },
@@ -325,7 +355,7 @@ export const huddleFlanks = (t: Side): [Pt, Pt] => {
 // row, out of the way of the five as they go: see the director's outOfHuddle.)
 export const huddleExits = (t: Side): [Pt, Pt] => {
 	const cx = benchX(t);
-	const s = t === 0 ? 1 : -1;
+	const s = benchEnd(t) === 0 ? 1 : -1;
 	return [
 		{ x: cx + s * 9.1, y: -0.7 },
 		{ x: cx - s * 9.1, y: -0.7 },

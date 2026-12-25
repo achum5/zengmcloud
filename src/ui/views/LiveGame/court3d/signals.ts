@@ -1,6 +1,6 @@
 import type { BallSeg, CourtTimeline, Gesture, Track } from "./director.ts";
 import { floorSpotTo, liveSeg } from "./evaluate.ts";
-import { COURT_H, rimX, switchedAt, withBaskets } from "./geometry.ts";
+import { COURT_H, rimX, withEndsAt } from "./geometry.ts";
 import type { RatingKey } from "./ratings.ts";
 import { hash01 } from "./stepper.ts";
 
@@ -678,7 +678,7 @@ export const talkThroughout = (
 		const n = Math.floor((p.t1 - p.t0) / STEP) + 1;
 		roomFor(n);
 		const { team } = p;
-		const rim = withBaskets(switchedAt(tl, mid), () => rimX(team));
+		const rim = withEndsAt(tl, mid, () => rimX(team));
 		// (One man all the way through, then the next: his runs read in order.)
 		for (const [m, w] of men.entries()) {
 			const x = xs[m]!;

@@ -1,5 +1,5 @@
 import { keepingAll } from "./beatGrid.ts";
-import { withBaskets } from "./geometry.ts";
+import { withEndsOf } from "./geometry.ts";
 import type { KeptSteps, Track } from "./director.ts";
 import {
 	forgetTurns,
@@ -94,9 +94,7 @@ const asStaged = <T>(tl: Staged, f: () => T): T =>
 	// it was staged - see geometry.ts.)
 	// (Everything worked out for its men by the beat kept while it is: see
 	// beatGrid.ts.)
-	withBaskets(tl.switchedFrom !== undefined, () =>
-		sameEverywhere(() => keepingAll(f)),
-	);
+	withEndsOf(tl, () => sameEverywhere(() => keepingAll(f)));
 const told = (tl: Staged): Starts => {
 	// (Not what those sums left kept on him - which way he glanced back at a
 	// moment of it, say: the page works him out in its own - see withSpots.)

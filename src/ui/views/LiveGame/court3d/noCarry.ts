@@ -7,14 +7,7 @@ import {
 	rateOf,
 } from "./dribbleClock.ts";
 import { airIn, floorSpotOf, runSpotOf, stepInchesOf } from "./evaluate.ts";
-import {
-	COURT_H,
-	COURT_W,
-	type Pt,
-	rimX,
-	switchedAt,
-	withBaskets,
-} from "./geometry.ts";
+import { COURT_H, COURT_W, type Pt, rimX, withEndsAt } from "./geometry.ts";
 import { isLefty } from "./lefty.ts";
 import { liveBall } from "./liveBall.ts";
 import type { Hand } from "./poses.ts";
@@ -205,7 +198,7 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 		const cadence: StepIn["cadence"] = (mode, v) =>
 			stepsPerSecond(stepKindOf(mode), v, legs, own?.sig);
 		const rim = {
-			x: withBaskets(switchedAt(tl, s.t0), () => rimX(tr.team)),
+			x: withEndsAt(tl, s.t0, () => rimX(tr.team)),
 			y: COURT_H / 2,
 		};
 		// (Up off the floor for it - a rebound, a pass he goes up for: no steps

@@ -43,7 +43,8 @@ import {
 	attacks,
 	basketsSwitched,
 	depthOf,
-	withBaskets,
+	withEnds,
+	withEndsOf,
 	BENCH_SEATS,
 	behindChair,
 	CHAIR_STEP,
@@ -95,6 +96,7 @@ import {
 	type Pt,
 	type Pt3,
 	type Side,
+	benchEnd,
 } from "./geometry.ts";
 import { mobPlaces, mobRows, mobSpot } from "./mob.ts";
 import {
@@ -1124,6 +1126,9 @@ export type CourtTimeline = {
 	// From when on the baskets are switched - the start of the game's first
 	// part in the second half (see geometry.ts, parts.ts's inSecondHalf).
 	switchedFrom?: number;
+	// The home team's bench is the left one, in the building it is played in
+	// (see geometry.ts).
+	homeLeft?: true;
 	// The stretches between the end of a period and the start of the next,
 	// where there is nothing - gone straight past (see show.ts, and parts.ts's
 	// EACH PERIOD BEGINS AFRESH).
@@ -5101,7 +5106,7 @@ class Director {
 				? this.seatOf(p.pid)
 				: called >= 0
 					? tunnelSpot(p.team, called)
-					: { x: COURT_W / 2 + (p.team === 1 ? -9 : 9), y: 9 + slot * 8 };
+					: { x: COURT_W / 2 + -9 * attackDir(p.team), y: 9 + slot * 8 };
 			this.tracks.set(
 				p.pid,
 				trackOf({
@@ -9944,7 +9949,7 @@ class Director {
 		} else {
 			this.chair.set(pid, k);
 		}
-		const far = seatSpot(team, team === 0 ? 0 : BENCH_SEATS - 1);
+		const far = seatSpot(team, benchEnd(team) === 0 ? 0 : BENCH_SEATS - 1);
 		this.seat.set(
 			pid,
 			k === undefined
@@ -10742,7 +10747,7 @@ class Director {
 		);
 		const spots = ([0, 1] as const).flatMap((t) => {
 			const at = LOOK_STOOD.map(([out, up]) => ({
-				x: benchX(t) + (t === 0 ? out : -out),
+				x: benchX(t) + (benchEnd(t) === 0 ? out : -out),
 				y: up,
 			}));
 			return this.nearestEach(this.slots(t), at).map(([pid, P]) => ({
@@ -26739,7 +26744,7 @@ class Director {
 				// trainerState) - and see to him a moment.)
 				const side = this.teamOf(pid);
 				const bench = {
-					x: benchX(side) + (side === 0 ? -1 : 1) * 9,
+					x: benchX(side) + (benchEnd(side) === 0 ? -1 : 1) * 9,
 					y: -3.4,
 				};
 				// (On his feet, long enough for the nearest of his mates to get
@@ -30218,7 +30223,7 @@ class Director {
 		const order = this.introOrder[team];
 		const spot = rowSpot(team, k);
 		// Toward the middle of the floor, along the line.
-		const inward = team === 0 ? 1 : -1;
+		const inward = benchEnd(team) === 0 ? 1 : -1;
 		const cameras = { x: spot.x, y: COURT_H + 40 };
 		// Those already out clap him in.
 		for (let j = 0; j < k - 1; j++) {
@@ -30923,11 +30928,11 @@ class Director {
 			const places = [
 				{
 					x: c.x + side(t) * TIP_BACK,
-					y: c.y + (t === 0 ? 2.5 : -2.5),
+					y: c.y + (attacks(t) === 0 ? 2.5 : -2.5),
 				},
 				...nearestPlaces(
 					rest.slice(1).map((pid) => this.posAt(pid, T)),
-					TIP_SLOTS[t].map((a) => ({
+					TIP_SLOTS[attacks(t)].map((a) => ({
 						x: c.x + Math.cos((a * Math.PI) / 180) * TIP_RING,
 						y: c.y + Math.sin((a * Math.PI) / 180) * TIP_RING,
 					})),
@@ -31739,7 +31744,7 @@ class Director {
 			const aside = this.go(
 				star,
 				{
-					x: through.at.x + (him.team === 0 ? 2 : -2),
+					x: through.at.x + (benchEnd(him.team) === 0 ? 2 : -2),
 					y: through.at.y + LINE_ASIDE,
 				},
 				through.t,
@@ -43496,6 +43501,9 @@ export type CourtInput = {
 	// The season it is played in (the year it ends): what the officials may
 	// look at again (see reviews.ts).
 	season?: number;
+	// The home team's bench the left one, in the building it is played in (see
+	// geometry.ts).
+	homeLeft?: true;
 	// Each team at the one end all game, the baskets never switched at
 	// halftime - as the whole game staged in one piece has it (tests: the
 	// parts put together against it).
@@ -43659,6 +43667,7 @@ type Going = {
 	next: number;
 	// The baskets switched (see geometry.ts), and from when.
 	switchedFrom: number | undefined;
+	homeLeft: true | undefined;
 	// (Where the piece before that line changes over to the one it starts,
 	// if it does with the ball in play: worked out by the piece before - see
 	// goOnInto - not again by the one it starts.)
@@ -43733,6 +43742,7 @@ const takenUpGoing = (
 		d,
 		next: h.next,
 		switchedFrom: h.switchedFrom,
+		homeLeft: input.homeLeft,
 		join: h.join,
 		into: undefined,
 	};
@@ -43746,6 +43756,7 @@ const goingKey = (input: CourtInput): string =>
 		input.stakes ?? null,
 		input.step ?? null,
 		input.possession ?? null,
+		input.homeLeft ?? null,
 		input.oneEnd ?? null,
 		input.era ?? null,
 		input.season ?? null,
@@ -43843,7 +43854,14 @@ const linesThrough = (
 			h.next > (kept ? was!.next : first) &&
 			h.key === keyHash(key);
 		const up = handed
-			? takenUpGoing(input, key, h, newDirector(input))
+			? takenUpGoing(
+					input,
+					key,
+					h,
+					withEnds(input.homeLeft === true, h.switchedFrom !== undefined, () =>
+						newDirector(input),
+					),
+				)
 			: undefined;
 		if (up) {
 			g = up;
@@ -43879,7 +43897,7 @@ const linesThrough = (
 		part && part.from > 0 && joinsLive(events, part.from - 1)
 			? Math.min(to, throughLine(events, { from: 0, to: part.from - 1 }))
 			: undefined;
-	withBaskets(g.switchedFrom !== undefined, () => {
+	withEndsOf(g, () => {
 		for (let i = g.next; i <= to; i++) {
 			if (part && i > first && (i === part.from || starts!.has(i))) {
 				// THE START OF A PIECE: what the director put down before it cut
@@ -43919,18 +43937,23 @@ const begunAt = (
 		k = periodFrom(events, k - 1);
 	}
 	const switchedFrom = half === undefined ? undefined : periodAt(events, half);
-	const d = withBaskets(switchedFrom !== undefined, () => {
-		const d = newDirector(first > 0 ? { ...input, intro: undefined } : input);
-		if (first > 0) {
-			d.beginsPeriod(first - 1, periodAt(events, first));
-		}
-		return d;
-	});
+	const d = withEnds(
+		input.homeLeft === true,
+		switchedFrom !== undefined,
+		() => {
+			const d = newDirector(first > 0 ? { ...input, intro: undefined } : input);
+			if (first > 0) {
+				d.beginsPeriod(first - 1, periodAt(events, first));
+			}
+			return d;
+		},
+	);
 	return {
 		key: key ?? "",
 		d,
 		next: first,
 		switchedFrom,
+		homeLeft: input.homeLeft,
 		join: undefined,
 		into: undefined,
 	};
@@ -44038,9 +44061,7 @@ const goneOnFrom = (
 	const through = throughLine(input.events, part);
 	const on =
 		through > part.to
-			? withBaskets(g.switchedFrom !== undefined, () =>
-					goOnInto(g, input.events, part, through),
-				)
+			? withEndsOf(g, () => goOnInto(g, input.events, part, through))
 			: undefined;
 	const back = g.d.savePoint();
 	for (const put of on?.undo ?? []) {
@@ -44069,7 +44090,7 @@ const laidHere = <R>(
 		how,
 	} = linesThrough(input, part);
 	const d = g.d;
-	return withBaskets(g.switchedFrom !== undefined, () => {
+	return withEndsOf(g, () => {
 		const goesOn = goesOnFrom(input.events, part, last);
 		const { handOn, over, back } = goneOnFrom(g, input, part, goesOn);
 		// (See KEPT OF HIS RUNS.)
@@ -44099,6 +44120,9 @@ const laidHere = <R>(
 		if (g.switchedFrom !== undefined) {
 			tl.switchedFrom = g.switchedFrom;
 		}
+		if (g.homeLeft) {
+			tl.homeLeft = true;
+		}
 		// (Played out by another builder, maybe: see KEPT OF HIS RUNS.)
 		forgetRuns(tl.tracks.values());
 		const own = takeOff({
@@ -44127,7 +44151,7 @@ const playedOut = (
 	{ events, players, gid, step, possession, floor, era }: CourtInput,
 	laid: Laid,
 ): Laid =>
-	withBaskets(laid.tl.switchedFrom !== undefined, () => {
+	withEndsOf(laid.tl, () => {
 		const { tl, from, laneSets, turns, learned } = laid;
 		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
@@ -44195,7 +44219,7 @@ const bodiesOf = (
 	{ tl, from, upTo, goneOn, handOn }: Laid,
 	players: CourtInput["players"],
 ): Staged =>
-	withBaskets(tl.switchedFrom !== undefined, () =>
+	withEndsOf(tl, () =>
 		staging(players, () => {
 			// (Nobody inside anybody, nor where a pass goes by, staged by
 			// whoever - see solid.ts - with the ball where it ends up: who has

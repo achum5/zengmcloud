@@ -83,7 +83,7 @@ import {
 	endRowSeats,
 	NEAR_ROW,
 	nearRowSeats,
-	REPORTER_SEAT,
+	reporterSeat,
 	STANCHION_BACK,
 	TABLE_D,
 	TABLE_H,
@@ -94,6 +94,7 @@ import {
 	type Pt3,
 	type Side,
 	type HungClock,
+	benchEnd,
 } from "./geometry.ts";
 export { TABLE_D, TABLE_H, TABLE_X0, TABLE_X1, TABLE_Y };
 
@@ -1647,7 +1648,7 @@ export const courtsideSeats = (cs: {
 				seats.push({
 					at: { x, y, z: r * CS_STEP },
 					face: { x: 0, y: 1 },
-					...(r === 0 && side === 1 && x === REPORTER_SEAT.x
+					...(r === 0 && x === reporterSeat().x
 						? { reporter: true as const }
 						: {}),
 				});
@@ -1676,7 +1677,7 @@ export const courtsideSeats = (cs: {
 					z: STAFF_Z,
 				},
 				face: { x: 0, y: 1 },
-				staff: t,
+				staff: benchEnd(t),
 			});
 		}
 	}
