@@ -17,6 +17,7 @@ import {
 	benchX,
 	type Chair,
 	huddleCoach,
+	benchEnd,
 	huddleFace,
 	huddleFlanks,
 	huddleSecondRow,
@@ -1366,11 +1367,11 @@ export const chairsOf = (
 	for (const m of ring.men.values()) {
 		const c = chairOf(m, t);
 		if (c) {
-			out.push({ ...c, team: h.team, from: m.carries!.home });
+			out.push({ ...c, team: benchEnd(h.team), from: m.carries!.home });
 		}
 	}
 	if (t >= h.t0 && t < h.t1) {
-		out.push(...ring.rest.map((c) => ({ ...c, z: 0, team: h.team })));
+		out.push(...ring.rest.map((c) => ({ ...c, z: 0, team: benchEnd(h.team) })));
 	}
 	// (The same ones handed back for as long as none of them moves: they go
 	// to the card once.)

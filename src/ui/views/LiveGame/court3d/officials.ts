@@ -50,6 +50,7 @@ import {
 	type Side,
 	spot,
 	TOSS,
+	benchEnd,
 } from "./geometry.ts";
 import { loopPhase } from "./loopTime.ts";
 import {
@@ -391,10 +392,10 @@ const overBreak = (tl: CourtTimeline, s: Shift, r: Ref, t: number): Goal => {
 	const k = r === s.lead ? 0 : 1;
 	const h = tl.huddles?.find((x) => t < x.t1 && t > x.t0 - 4000);
 	if (h && h.t1 - t < CALL_OUT) {
-		const f = huddleFace(k);
+		const f = huddleFace(benchEnd(k));
 		return {
 			at: { x: f.x, y: f.y + CALL_OFF },
-			face: { x: benchX(k), y: 2 },
+			face: { x: benchX(benchEnd(k)), y: 2 },
 			pace: 6,
 		};
 	}

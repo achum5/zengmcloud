@@ -34,7 +34,7 @@ import {
 	CHECK_IN_FRONT,
 	CHECK_IN_Y,
 	pathAt as alongPath,
-	REPORTER_SEAT,
+	reporterSeat,
 	COURT_H,
 	COURT_W,
 	huddleCoach,
@@ -49,6 +49,7 @@ import {
 	type Pt,
 	type Pt3,
 	type Side,
+	benchEnd,
 } from "./geometry.ts";
 import { loopPhase } from "./loopTime.ts";
 import { callAt, coachSpot } from "./intro.ts";
@@ -598,7 +599,7 @@ export const crewFor = (
 			pid: REPORTER_PID,
 			role: "staff",
 			team: 0,
-			spot: REPORTER_SEAT,
+			spot: reporterSeat(),
 			...somebody(seed, r, 0.75),
 			dress: inCloth(
 				dress(suit, suit, {
@@ -1050,7 +1051,7 @@ const trainerState = (
 		return undefined;
 	}
 	const from = {
-		x: benchX(m.team) + (m.team === 0 ? -1 : 1) * 9,
+		x: benchX(m.team) + (benchEnd(m.team) === 0 ? -1 : 1) * 9,
 		y: -3.4,
 	};
 	const L = dist(h.at, from) || 1;
@@ -1501,7 +1502,7 @@ const errandsOf = (tl: CourtTimeline, m: Coach, ball: Pt): Errand[] => {
 			is: to,
 		});
 	};
-	const toMiddle = m.team === 0 ? 1 : -1;
+	const toMiddle = benchEnd(m.team) === 0 ? 1 : -1;
 	const asks = (tl.reviews ?? []).map((r) => ({ t: r.call, r, w: undefined }));
 	const words = (tl.words ?? []).map((w) => ({ t: w.call, r: undefined, w }));
 	const by = quiet.map((q) => ({ t: q.t0, r: undefined, w: undefined, q }));
@@ -1798,7 +1799,7 @@ const COACH_PACE = 4.2;
 // there, when they are both and it is over.
 const coachMeet = (tl: CourtTimeline, m: Coach, ball: Pt, t0: number) => {
 	const team = m.team;
-	const u = team === 0 ? 1 : -1;
+	const u = benchEnd(team) === 0 ? 1 : -1;
 	const where = (side: Side) => {
 		const st = coachState(tl, t0 - 1, { ...m, team: side }, ball);
 		return { x: st.x, y: st.y };
@@ -1857,7 +1858,7 @@ const coachAfter = (
 	};
 	const gone = done + coachWalk(at, off);
 	const base = { pid: m.pid, team, shown: true, z: 0 };
-	const facing = team === 0 ? 0 : Math.PI;
+	const facing = benchEnd(team) === 0 ? 0 : Math.PI;
 	// (Turned the way he goes as he sets off, and to what he is there for as he
 	// gets there: about, over twice as long as a quarter of the way round.)
 	const walking = (
@@ -2187,7 +2188,7 @@ const flashOf = (
 const assistantPid = (team: Side, j: number): number =>
 	-101 - team * ASSISTANTS - j;
 const assistantChair = (team: Side, j: number): number =>
-	team === 0 ? BENCH_SEATS - 1 - j : j;
+	benchEnd(team) === 0 ? BENCH_SEATS - 1 - j : j;
 const assistantOf = (m: CrewMember): number =>
 	-101 - m.pid - m.team * ASSISTANTS;
 // Whose side one of them is on, heart and soul - a head coach, his

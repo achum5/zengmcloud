@@ -352,7 +352,8 @@ export type PropsLook = {
 	without?: readonly Box[];
 };
 // One of them carried out: where its middle is, how high off the floor, the
-// way it faces, whose it is (its number in PropsLook.teams) - and which of
+// way it faces, which bench's it is (its number in PropsLook.teams: the end
+// that bench is at) - and which of
 // those that stand there it is, by where that stands: gone from there for as
 // long as it is out.
 export type StoodOut = {

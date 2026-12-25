@@ -125,9 +125,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // corners narrower down between them, six hangs of speakers round it (its
 // build_trunk); Gampel Pavilion's none over the floor, a wall of screen 120 ft
 // wide over each end (the score, a panel per team and the picture side by side),
-// the team's name in letters on top (its build_billboard). The four-sided one
-// again, at a college's sizes: a big building's, Rupp Arena's, Cameron Indoor's
-// (its CUBES).
+// the team's name in letters on top (its build_billboard); the Finneran
+// Pavilion's one low ring, a mark under it, and a screen over each corner of the
+// floor's stands (its build_hoopla). The four-sided one again, at a college's
+// sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -176,6 +177,7 @@ export const BUILDING_BOARDS = [
 	"tub",
 	"swell",
 	"stadium",
+	"hoopla",
 	"sails",
 	"taper",
 	"billow",
@@ -413,6 +415,7 @@ const FILES: Record<BoardFile, number> = {
 	tub: 1,
 	swell: 1,
 	stadium: 1,
+	hoopla: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,

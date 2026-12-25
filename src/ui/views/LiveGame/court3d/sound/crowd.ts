@@ -2,7 +2,7 @@ import type { Call, CourtTimeline } from "../director.ts";
 import { endSpotAt, floorSpotOf, seatsAt, tensionAt } from "../evaluate.ts";
 import { lastT0 } from "../dribbleClock.ts";
 import { hash01 } from "./mix.ts";
-import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
+import { rimPt, type Side, withEndsAt } from "../geometry.ts";
 import { inBreak } from "../reviews.ts";
 import { TITLE_AT } from "../titleTimes.ts";
 import { downsOf, intoSeatsHard } from "./contact.ts";
@@ -49,7 +49,7 @@ const rushesOf = (tl: CourtTimeline, flights: Flight[]): [number, number][] => {
 		const over = Math.min(tl.poss[k + 1]?.[0] ?? tl.end, t0 + RUSH_TILL);
 		let was: number | undefined;
 		for (let t = t0 + RUSH_FROM - RUSH_EVERY; t < over; t += RUSH_EVERY) {
-			const rim = withBaskets(switchedAt(tl, t), () => rimPt(HOME));
+			const rim = withEndsAt(tl, t, () => rimPt(HOME));
 			const ball = withBallAt(tl, t);
 			if (!ball) {
 				was = undefined;
@@ -191,7 +191,7 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 				(c) => c.team === team && c.t >= a.t0 && c.t <= b.t1 + MADE_WITHIN,
 			);
 		const from = endSpotAt(tl, a.from, a.t0);
-		const rim = withBaskets(switchedAt(tl, a.t0), () => rimPt(team));
+		const rim = withEndsAt(tl, a.t0, () => rimPt(team));
 		const three =
 			!!from && Math.hypot(from.x - rim.x, from.y - rim.y) >= THREE_FROM;
 		const touched = clanks.filter((t) => t >= a.t1 && t <= b.t1);

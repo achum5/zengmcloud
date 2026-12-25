@@ -506,8 +506,8 @@ describe("the real buildings", () => {
 		);
 		assert.strictEqual(collegeBowlKey(3000), "gersten");
 		assert.sameMembers(
-			[0, 1, 2].map((sid) => collegeBowlKey(6150, sid)),
-			["spanos", "reese", "mccarthey"],
+			[0, 1, 2, 3].map((sid) => collegeBowlKey(6150, sid)),
+			["spanos", "reese", "mccarthey", "finneran"],
 		);
 		assert.sameMembers(
 			[0, 1].map((sid) => collegeBowlKey(4000, sid)),

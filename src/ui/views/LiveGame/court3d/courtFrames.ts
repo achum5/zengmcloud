@@ -132,7 +132,7 @@ import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 import { type Came, runAhead, type Screen } from "./far/aheadOfScreen.ts";
 import { AS_BLACK } from "./far/cardWire.ts";
 import { handsOffNext } from "./handsOff.ts";
-import { COURT_W, type Side, switchedAt, withBaskets } from "./geometry.ts";
+import { COURT_W, type Side, withEnds, withEndsAt } from "./geometry.ts";
 import { darkAndPace, dipOf, holdReady, runFrames } from "./broadcastFrames.ts";
 import { spawnCourtWorker, stridesAhead, stridesIn } from "./stageCourt.ts";
 import { goesOn, type Staged, stagedSpan } from "./parts.ts";
@@ -1194,6 +1194,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			say({ k: "fps", text });
 		}
 	};
+	// (Worked out between frames as in one: the benches and baskets as they are
+	// at that moment of the game - see geometry.ts.)
+	const endsAt =
+		(tl: CourtTimeline, t: number, piece: () => void) => (): void => {
+			withEndsAt(tl, t, piece);
+		};
 	const lookOf = (pid: number) => lk.looks.get(pid)!;
 	const bodyOfPid = (pid: number) => lk.bodies.get(pid) ?? bodyOf();
 	// THE NEXT STEP WORKED OUT AHEAD (see evaluate.ts THE FRONT, nextStepAhead):
@@ -1237,7 +1243,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			within: number,
 			still: () => boolean,
 		) => {
-			for (const piece of pieces) {
+			for (const one of pieces) {
+				const piece = endsAt(tl, t, one);
 				stepTurns(cold ? () => fromCut(piece) : piece, still, within);
 			}
 		};
@@ -1287,7 +1294,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const still = () => quickFor === wanted;
 		// (The first of them the most work by far, with nothing there before
 		// them: one a frame. Then the rest.)
-		const pieces = on.pieces();
+		const pieces = on.pieces().map((piece) => endsAt(tl, on.from, piece));
 		const alone = Math.min(QUICK_ALONE, pieces.length, within >> 1);
 		const rest = () => {
 			for (const piece of pieces.slice(alone)) {
@@ -1405,7 +1412,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// (Not once it is cut to, or another is wanted instead.)
 			cutTurns(
 				() => {
-					piece();
+					withEndsAt(tl, to.t, piece);
 					wanted.left -= 1;
 				},
 				() => cutFor === wanted,
@@ -1481,7 +1488,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		)) {
 			// (Not once it is gone on into, or the game is elsewhere.)
 			cutTurns(
-				piece,
+				endsAt(more, since, piece),
 				() => game.nextTl === more,
 				() => seamIn,
 			);
@@ -1577,10 +1584,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// new since the frame before - as the page's component was drawn
 		// again before it: see courtLooks.ts and courtGame.ts.)
 		lk.turn();
-		game.turn();
+		// (The warm-ups staged there with it: the benches as this building has
+		// them.)
+		withEnds(lk.homeLeft, false, () => {
+			game.turn();
+		});
 		const tl = game.live.timeline;
 		const s = play.current;
-		withBaskets(!!tl && switchedAt(tl, s.replay ? s.replay.at : s.t), () =>
+		withEndsAt(tl ?? lk, s.replay ? s.replay.at : s.t, () =>
 			tickHere(now, draw, still, early),
 		);
 	};
