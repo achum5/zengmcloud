@@ -168,6 +168,7 @@ export const BUILDING_BOARDS = [
 	"tub",
 	"swell",
 	"taper",
+	"frame",
 	"campus",
 	"campusLarge",
 	"campusSmall",
@@ -397,6 +398,7 @@ const FILES: Record<BoardFile, number> = {
 	tub: 1,
 	swell: 1,
 	taper: 1,
+	frame: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {
