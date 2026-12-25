@@ -677,14 +677,27 @@ const SIDE_BY: readonly (readonly [number, number])[] = [
 	[2, 3.2],
 	[3, 3.8],
 ];
+// (And of that, how much so far out from the rim, ft: men back in the lane
+// stand closer to it, 2.9 ft at 4, 3.4 at 11, than men out past the arc, 5.2
+// at 34.)
+const SIDE_OUT: readonly (readonly [number, number])[] = [
+	[4, 0.7],
+	[11, 0.85],
+	[24, 1.05],
+	[34, 1.3],
+];
 // The draw: a bell round 0, a standard deviation of 1 and never past 3 of them.
 // (By when the ball changed hands, ms: another one each trip.)
 export const ownSide = (pid: number, changed: number): number => {
 	const t = Math.round(changed);
 	return 2 * (own01(pid, t) + own01(pid, t + 1) + own01(pid, t + 2)) - 3;
 };
-const sideBy = (g: Guarding, since: number): number =>
-	g.side ? g.side * along(SIDE_BY, since) : 0;
+const sideBy = (g: Guarding, since: number, spot: Pt): number =>
+	g.side
+		? g.side *
+			along(SIDE_BY, since) *
+			along(SIDE_OUT, Math.hypot(spot.x - g.rim.x, spot.y - g.rim.y))
+		: 0;
 
 // THE GLIDE IN. Getting back, he does not chase the spot he would guard from
 // this moment: he makes for the one he will want SOON_MS from now, his man and
@@ -886,7 +899,7 @@ const placeNow = (
 	const clear = g.gettingBack ? near : own;
 	if (g.mates && clear > 0 && !g.help) {
 		const L = laneFrom(m, spot, g.rim, Math.max(8, Math.hypot(m.vx, m.vy)));
-		spot = { x: spot.x, y: spot.y + (L + sideBy(g, since)) * own };
+		spot = { x: spot.x, y: spot.y + (L + sideBy(g, since, spot)) * own };
 		const R = roomFrom(m, g.mates, g.quick === undefined ? ROOM_WALK : 1);
 		spot = inside({ x: spot.x + R.x * clear, y: spot.y + R.y * clear });
 	}
@@ -930,7 +943,7 @@ const placeSoon = (
 		};
 	}
 	if (g.mates) {
-		const L = offLane(m, S, g.rim) * SOON_LANE * up + sideBy(g, since + s);
+		const L = offLane(m, S, g.rim) * SOON_LANE * up + sideBy(g, since + s, S);
 		const R =
 			g.quick === undefined
 				? roomFrom(m, g.mates, ROOM_WALK * SOON_ROOM.walk)

@@ -300,31 +300,35 @@ describe("3D possession sim: getting back", () => {
 		assert.isTrue(same > 8 && same < 32);
 		// (And comes back that far over to it, as far as NBA men were: the ball
 		// just theirs, hardly yet.)
-		const over = (side: number, since: number) =>
+		const over = (side: number, since: number, x = 50) =>
 			decide(
-				{ ...stood({ x: 50, y: 25 }), vx: -12, vy: 0 },
+				{ ...stood({ x, y: 25 }), vx: -12, vy: 0 },
 				{
-					man: { x: 60, y: 25, vx: -12, vy: 0 },
+					man: { x: x + 10, y: 25, vx: -12, vy: 0 },
 					on: false,
-					ball: { x: 62, y: 25 },
+					ball: { x: x + 12, y: 25 },
 					rim,
 					threat: mid,
 					since,
 					side,
 					mates: [],
 					soon: {
-						man: { x: 48, y: 25 },
-						ball: { x: 50, y: 25 },
+						man: { x: x - 2, y: 25 },
+						ball: { x, y: 25 },
 						on: false,
 						ms: 1000,
 					},
 				},
 				d,
 			).goal.to.y - 25;
-		assert.closeTo(over(1, 3), 3.8, 0.2);
-		assert.closeTo(over(-1, 3), -3.8, 0.2);
-		assert.isBelow(over(1, 0), 2.2);
+		assert.isAbove(over(1, 3), 3.4);
+		assert.isBelow(over(1, 3), 4.4);
+		assert.closeTo(over(-1, 3), -over(1, 3), 0.2);
+		assert.isBelow(over(1, 0), 2.7);
 		assert.closeTo(over(0, 3), 0, 0.1);
+		// (Not so far from the rim, he keeps closer to it.)
+		assert.isBelow(over(1, 3, 24), over(1, 3) - 0.4);
+		assert.isAbove(over(1, 3, 24), 2.4);
 	});
 
 	test("the ball on its way is where it has got to, not where he last saw it", () => {
