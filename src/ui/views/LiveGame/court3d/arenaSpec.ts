@@ -1,7 +1,7 @@
 import { makeCourtRng } from "../courtRng.ts";
 import type { ArenaTeam } from "./arena.ts";
 import { lightness, rgbOf, shade } from "./figure.ts";
-import { isHomeOf } from "./bowlData.ts";
+import { collegeBuilding, isHomeOf } from "./bowlData.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 import { JUMBO_STYLES, type JumboStyle } from "./jumbotron.ts";
 
@@ -591,6 +591,8 @@ export const arenaSpecFor = (
 	// A neutral floor's (see neutralSite.ts): grey seats, black chairs on
 	// the floor and few in either team's colors there, no dance team - the
 	// tournament's name on the baskets.
+	const seatShell = building && collegeBuilding(building)?.seatShell;
+	const shell = seatShell ? { seatShell } : {};
 	if (home?.neutral) {
 		spec.courtside.chair = SCHOOL_NEUTRAL.chair;
 		spec.courtside.homeShare = 0.12;
@@ -599,6 +601,7 @@ export const arenaSpecFor = (
 			seat: SCHOOL_NEUTRAL.seat,
 			seatDark: SCHOOL_NEUTRAL.seatDark,
 			trim: SCHOOL_NEUTRAL.trim,
+			...shell,
 		};
 		spec.entertainment = { dancers: 0, danceShare: 0 };
 		return spec;
@@ -614,6 +617,7 @@ export const arenaSpecFor = (
 			...(own?.bench ? { bench: own.bench } : {}),
 			// (Its own building's: the file's, or the school's color.)
 			trim: own ? own.trim : SCHOOL_NEUTRAL.trim,
+			...shell,
 		};
 	}
 	return spec;
