@@ -114,6 +114,28 @@ const NAMES = new Set([
 	"matrixScore",
 	"matrixTime",
 	"matrixGate",
+	// (The Forum's: its bowed face of bulbs, the signs round it, the long boards
+	// at the ends; its last one's eight sides.)
+	"archFace",
+	"archOverA",
+	"archOverB",
+	"archUnderA",
+	"archUnderB",
+	"archScore",
+	"archPane",
+	"archAmber",
+	"archSign",
+	"octFace",
+	"octOver",
+	"octUnder",
+	"octSays",
+	"octCorner",
+	"octWedge",
+	"gateRed",
+	"gateWhite",
+	"gatePeak",
+	"gateFlat",
+	"octShaft",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how
@@ -232,6 +254,7 @@ describe("the boards over center court built in Blender", () => {
 		"stadium",
 		"hoopla",
 		"visor",
+		"prow",
 		"sails",
 		"taper",
 		"billow",

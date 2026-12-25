@@ -11,13 +11,15 @@ import type { FromShows, ToShows } from "./screenWire.ts";
 // came - the play-by-play drawn again, its memory cleared -, and that frame
 // missed the screen by a few ms, with a dozen more in hand behind it. Here
 // there is nothing for a turn to wait for: the canvas is this thread's, the
-// frames come straight from the court's, and its memory is next to nothing to
-// clear.
+// frames come straight from the court's, its memory is next to nothing to
+// clear, and a turn the page is late with is begun without it (see
+// screenTurns.ts).
 export const serveScreen = () => {
 	let say = (m: FromShows) => {
 		self.postMessage(m);
 	};
 	let onScreen: OnScreen | undefined;
+	let turns: ReturnType<typeof heardTurns> | undefined;
 	const broke = (why: string) => {
 		say({ t: "broke", why });
 	};
@@ -43,12 +45,9 @@ export const serveScreen = () => {
 		// (The page's clock on this one's.)
 		const toPage = performance.timeOrigin - origin;
 		const clock = () => performance.now() + toPage;
-		const turns = heardTurns(clock);
+		turns = heardTurns(clock);
 		line.onmessage = (e: MessageEvent<ToShows>) => {
-			const m = e.data;
-			if (m.t === "turns") {
-				turns.hear(m.m);
-			} else if (m.t === "stop") {
+			if (e.data.t === "stop") {
 				onScreen?.stop();
 				onScreen = undefined;
 				frames.close();
@@ -82,7 +81,9 @@ export const serveScreen = () => {
 	};
 	self.onmessage = (e: MessageEvent<ToShows>) => {
 		const m = e.data;
-		if (m.t === "probe") {
+		if (m.t === "turn") {
+			turns?.hear(m.m);
+		} else if (m.t === "probe") {
 			say({ t: "probed", probed: probeHere("shows") });
 		} else if (m.t === "show" && !onScreen) {
 			show(m);

@@ -219,8 +219,9 @@ export const makeOnScreen = (
 				: t.late > 0
 					? ` (at the most ${Math.round(t.lateMost)} ms)`
 					: "";
+			const came = turns.told?.();
 			logLine(
-				`on the screen: ${t.seen} frames, ${t.lost} lost (${t.lostLate} not worked out in time, ${t.lost - t.lostLate} ${where} or the card), the longest ${Math.round(t.longest)} ms; ${t.black} more under black, ${t.late} turns begun late${late}, ${t.skipped} skipped, ${t.unready} not drawn before their turn; in hand ${(t.inHand / t.seen).toFixed(1)}, at the least ${t.least}; ${where} ${(t.work / t.seen).toFixed(1)} ms a frame, at the most ${Math.round(t.most)}; ${Math.round(t.bytes / t.seen / 1024)} KB a frame, pictures and lists ${(t.big / 1e6).toFixed(1)} MB`,
+				`on the screen: ${t.seen} frames, ${t.lost} lost (${t.lostLate} not worked out in time, ${t.lost - t.lostLate} ${where} or the card), the longest ${Math.round(t.longest)} ms; ${t.black} more under black, ${t.late} turns begun late${late}, ${t.skipped} skipped, ${t.unready} not drawn before their turn; in hand ${(t.inHand / t.seen).toFixed(1)}, at the least ${t.least}; ${where} ${(t.work / t.seen).toFixed(1)} ms a frame, at the most ${Math.round(t.most)}; ${Math.round(t.bytes / t.seen / 1024)} KB a frame, pictures and lists ${(t.big / 1e6).toFixed(1)} MB${came ? `; its turns ${came}` : ""}`,
 			);
 		}
 		Object.assign(tally, {

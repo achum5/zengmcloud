@@ -217,14 +217,14 @@ const onThread = (
 		} satisfies ToShows,
 		[off, frames, line.port2],
 	);
-	// WHEN THE SCREEN'S TURNS ARE, seen here - and, where the frame rate is
-	// looked at, how many of them the page came late to: none of those is seen
-	// in the picture any more.
+	// THE SCREEN'S TURNS, seen here, its word given of each - and, where the
+	// frame rate is looked at, how many of them the page came late to: those are
+	// begun without it.
 	const looks = meterHere() ? makeWhyLate() : undefined;
 	let toldAt = performance.now();
 	const unwatch = watchTurns(
 		(m) => {
-			say({ t: "turns", m });
+			w.postMessage({ t: "turn", m } satisfies ToShows);
 		},
 		looks &&
 			((now, on, late, every) => {
