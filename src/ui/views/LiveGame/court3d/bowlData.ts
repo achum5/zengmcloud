@@ -1166,7 +1166,7 @@ export const COLLEGE_BOWLS: Record<
 		colors: {
 			tread: "#5a5751",
 			riserL: "#77746e",
-			concreteL: "#96928a",
+			concreteL: "#57544e",
 			slab: "#7a766e",
 			cream: "#cfc6b2",
 			steel: "#2b2c30",

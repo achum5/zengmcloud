@@ -13701,7 +13701,7 @@ _MCK_HALL = 31.05  # the concourse's floor
 _MCK_UP = 38.0  # the upper level's walk
 _MCK_SOFFIT = 55.9
 _MCK_U = {"front": 115.8, "rows": 9, "rd": 2.65, "z0": 40.2, "rise": (1.08, 0.0)}
-_MCK_M = {"front": 100.5, "rows": 11, "rd": 2.65, "z0": _MCK_UP, "rise": (1.08, 0.0)}
+_MCK_M = {"front": 101.1, "rows": 11, "rd": 2.65, "z0": _MCK_UP, "rise": (1.08, 0.0)}
 _MCK_WAY = 43.0  # the left corners' ways out to the floor: which way they run
 _MCK_WAYS = (("fl", 42.0), ("nl", 42.0), ("fr", 44.0), ("nr", 44.0))  # the ways in from the walk
 _MCK_EDGE = 78.3  # where the upper level's rows start, by the sides' pillars
@@ -13777,7 +13777,7 @@ def _mck_bowl():
     d1, d2, d3 = ({**d, **seats} for d in (_MCK_1, _MCK_2, _MCK_3))
     return [
         {
-            **d1, "mats": ("fascia", "black", "steel"), "stepMats": [(0, "alum", "black")], "wall": "boxFront", "handrails": False, "on": 8.4,
+            **d1, "mats": ("fascia", "black", "steel"), "stepMats": [(0, "steel", "black")], "wall": "boxFront", "handrails": False, "on": 8.4,
             "aisles": [*_mck_aisles(d1["front"], _mck_end(d1), True), {"at": C(50.0), "only": ("fr",)}, {"at": C(47.0), "only": ("nr",)}],
             "paint": _mck_paint(d1),
             "ways": [{**out_, "rows": (0, 9), "through": True}],
@@ -13833,8 +13833,8 @@ def _mck_upper():
         *({**two, **base, "span": sp, "foot": _MCK_UP, "aisles": []} for sp in (("corner", C(68.6), C(76.0), "fl", "nl"),)),
         # The sides' middle blocks.
         {
-            **_MCK_M, **base, "span": ("side", m(100.5)), "edge": [(100.5, m(100.5)), (129.7, m(129.7))], "foot": _MCK_UP - 0.6,
-            "aisles": [S(18.5), _mck_line((52.4, 125.5), (52.4, 154.7), 100.5, 129.7)],
+            **_MCK_M, **base, "span": ("side", m(101.1)), "edge": [(101.1, m(101.1)), (130.3, m(130.3))], "foot": _MCK_UP - 0.6,
+            "aisles": [S(18.5), _mck_line((52.4, 126.1), (52.4, 155.3), 101.1, 130.3)],
         },
     ]
 
@@ -13942,9 +13942,9 @@ def _mck_strips():
         {"span": ("ring",), "mat": "black", "pts": [(d3 + 0.2, _MCK_HALL), (d3 + 0.2, _MCK_HALL + 0.12)], "gaps": back, "rail": 3.0, "railMat": "black"},
         {"span": ("ring",), "mat": "cream", "pts": [(125.0, _MCK_HALL), (125.0, 37.4)]},
         *({"span": sp, "mat": "suiteCeil", "pts": [(109.4, 37.4), (125.0, 37.4)], "spots": 14.0} for sp in ends),
-        *({"span": sp, "mat": "suiteCeil", "pts": [(100.2, 37.4), (112.0, 37.4), (125.0, 37.4)], "spots": 14.0} for sp in (("side", m(100.2)),)),
+        *({"span": sp, "mat": "suiteCeil", "pts": [(99.9, 37.4), (112.0, 37.4), (125.0, 37.4)], "spots": 14.0} for sp in (("side", m(99.9)),)),
         {"span": ("corner", C(_MCK_EDGE), m(112.0)), "mat": "suiteCeil", "pts": [(109.4, 37.4), (125.0, 37.4)]},
-        {"span": ("corner", _mck_st(S(58.0), 100.0), m(100.2)), "mat": "suiteCeil", "pts": [(100.1, 37.42), (109.5, 37.42)]},
+        {"span": ("corner", _mck_st(S(58.0), 99.7), m(99.9)), "mat": "suiteCeil", "pts": [(99.8, 37.42), (109.5, 37.42)]},
         # What is lit along it: glass doors under the sides' blocks, shops and
         # ways out at the corners.
         *({"span": sp, "mat": "concourse", "pts": [(124.7, _MCK_HALL + 0.3), (124.7, _MCK_HALL + 5.4)]} for sp in (("side", S(12.0)), ("corner", S(20.0), S(42.0)), ("corner", C(27.0), C(33.0)), ("corner", C(60.5), C(67.5)), ("corner", C(12.0), C(17.0)))),
@@ -13964,10 +13964,13 @@ def _mck_strips():
         *({"span": sp, "mat": "trim", "pts": [(_MCK_WALL, 48.84), (_MCK_WALL, _MCK_SOFFIT)]} for sp in ends),
         # The sides' blocks': the board along the front, black ones past its
         # ends, a rail over them; the pale wall behind.
-        {"span": ("side", _mck_st(S(48.8), 100.0)), "mat": "ribbon", "pts": [(100.0, 37.45), (100.0, 40.7)]},
-        {"span": ("corner", _mck_st(S(48.8), 100.0), _mck_st(S(58.0), 100.0)), "mat": "fascia", "pts": [(100.0, 37.45), (100.0, 40.7)]},
-        {"span": ("side", m(100.2)), "mat": "black", "pts": [(100.0, 40.7), (100.4, 40.7), (100.4, _MCK_UP)]},
-        {"span": ("side", m(100.2)), "mat": "slab", "pts": [(129.65, 48.8), (131.2, 48.8)]},
+        # (The first row's knees are two feet and more out in front of their
+        # seats: the board is past them.)
+        {"span": ("side", _mck_st(S(48.8), 99.7)), "mat": "ribbon", "pts": [(99.7, 37.45), (99.7, 40.7)]},
+        {"span": ("corner", _mck_st(S(48.8), 99.7), _mck_st(S(58.0), 99.7)), "mat": "fascia", "pts": [(99.7, 37.45), (99.7, 40.7)]},
+        {"span": ("side", m(99.9)), "mat": "black", "pts": [(99.7, 40.7), (100.0, 40.7), (100.0, _MCK_UP)]},
+        {"span": ("side", m(101.1)), "mat": "slab", "pts": [(100.0, _MCK_UP), (101.1, _MCK_UP)]},
+        {"span": ("side", m(101.1)), "mat": "slab", "pts": [(130.25, 48.8), (131.2, 48.8)]},
         {"span": ("side", m(131.2)), "mat": "cream", "pts": [(131.2, 48.8), (131.2, _MCK_SOFFIT)]},
         # Beside them, back to the pillars: a pale wall, its door.
         {"span": ("corner", C(_MCK_EDGE), m(118.0)), "mat": "cream", "pts": [(118.0, _MCK_UP), (118.0, _MCK_SOFFIT)]},
@@ -14010,7 +14013,7 @@ def _mckale():
     steps = [[(D, 0.03), (D, h + 0.05), (D + _MCK_1["rd"], h + 0.05), (D + _MCK_1["rd"], 0.03)] for D, h in notch]
     top = _MCK_SOFFIT + 0.5  # (Walls, up through the ceiling.)
     side = [
-        [(100.4, _MCK_UP - 0.6), (118.0, 45.9), (118.0, _MCK_UP - 0.6)],
+        [(100.0, _MCK_UP - 0.6), (118.0, 45.9), (118.0, _MCK_UP - 0.6)],
         [(118.0, _MCK_UP - 0.6), (118.0, top), (131.7, top), (131.7, _MCK_UP - 0.6)],
     ]
     return {
@@ -14024,6 +14027,7 @@ def _mckale():
         "TRIM": "#9c1428",
         "BOX_FRONT": "#1a2748",
         "TREAD": "#5a5751",
+        "STEPS": "#57544e",
         "SLAB": "#7a766e",
         "CREAM": "#cfc6b2",
         "STEEL": "#2b2c30",
@@ -14047,7 +14051,7 @@ def _mckale():
         "BANNERS_Z": 56.0,
         "BANNERS_NEAR": True,
         "DECKS": {
-            "at": {"ribbon": 100.0, "ribbons": [(37.45, 40.7), (37.45, 40.7)], "upper": (109.4, _MCK_UP), "top": (_MCK_WALL, z(_MCK_WALL))},
+            "at": {"ribbon": 99.7, "ribbons": [(37.45, 40.7), (37.45, 40.7)], "upper": (109.4, _MCK_UP), "top": (_MCK_WALL, z(_MCK_WALL))},
             "bends": True,
             "aisleW": 3.7,
             "railMat": "black",
