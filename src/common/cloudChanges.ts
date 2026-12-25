@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2216,
+		date: "2026-12-25",
+		text: "In 3D games, players no longer get flung across the floor. A few seconds into a trip up the floor, a player who was far from where he had to be could get there at up to twice a real sprint. Now he sets off in time. Players also stop running up the floor once their team has thrown the ball away, and a late man waits until he is out of bounds before he throws the ball in.",
+	},
+	{
 		n: 2215,
 		date: "2026-12-25",
 		text: "The Lakers' old Forum in Inglewood is in 3D games, for the seasons they really played there, 1968 to 1999. It's built to its real size from photos: the round hall under its hanging roof, gold seats on one side and orange ones on the other. Three scoreboards hang there over the years, as in life, the last one with a picture and all ten players' points and fouls, and it becomes the Great Western Forum in 1989. You can pick a seat by its real section.",

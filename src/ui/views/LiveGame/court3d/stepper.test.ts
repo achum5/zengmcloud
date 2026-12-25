@@ -84,7 +84,7 @@ describe("3D: a man stepped", () => {
 				hand: undefined,
 				since: at - from,
 			};
-			meetAtJoins({ tracks: new Map([[1, tr]]) } as any, { to });
+			meetAtJoins({ tracks: new Map([[1, tr]]), ball: [] } as any, { to });
 			let top = 0;
 			let was = floorSpotOf(tr, at - from - 100)!;
 			for (let t = at - from; t <= at; t += 100) {

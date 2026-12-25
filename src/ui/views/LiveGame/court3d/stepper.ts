@@ -1087,10 +1087,35 @@ export const meetAtJoins = (tl: Stepped, joins = tl.joins): void => {
 			const tr = tl.tracks.get(pid);
 			const has = tr && floorSpotOf(tr, J!.t);
 			if (has) {
-				meetAt(tr, J!, want, has, J === from);
+				meetAt(tl, tr, J!, want, has, J === from);
 			}
 		}
 	}
+};
+// When, by `by`, he last threw the ball, or it came to him: there for that
+// first, wherever he is off to after it. (Sent on his way before, a man
+// throwing it in was still on the floor as he did.)
+const doneWithIt = (ball: Stepped["ball"], pid: number, by: number): number => {
+	for (let i = ball.length - 1; i >= 0; i--) {
+		const s = ball[i]!;
+		if (s.t0 > by) {
+			continue;
+		}
+		if (s.kind === "fly") {
+			if ("pid" in s.to && s.to.pid === pid && s.t1 <= by) {
+				return s.t1;
+			}
+			if ("pid" in s.from && s.from.pid === pid) {
+				return s.t0;
+			}
+		} else if (s.kind === "hold" && s.pid === pid) {
+			const was = ball[i - 1];
+			if (!(was?.kind === "hold" && was.pid === pid)) {
+				return s.t0;
+			}
+		}
+	}
+	return -Infinity;
 };
 // How long before a join at `at` he sets off for where it has him, `dx`, `dy`
 // off where he would be: `short` ms, or as much longer as JOIN_PACE asks.
@@ -1142,6 +1167,7 @@ const sepEnd = (s: Sep) => s.t0 + (s.dx.length - 1) * SEP_MS;
 // (`after`: the part after's, from `at` on - else the one before's, up to
 // it.)
 const meetAt = (
+	{ ball }: Stepped,
 	tr: Track,
 	{ t: at, since }: Join,
 	want: JoinSpot,
@@ -1161,7 +1187,14 @@ const meetAt = (
 	const ramp =
 		after || short < JOIN_OVER_MOST
 			? short
-			: soonEnough(tr, at, since, dx, dy, short);
+			: soonEnough(
+					tr,
+					at,
+					Math.max(since, doneWithIt(ball, tr.pid, at - short)),
+					dx,
+					dy,
+					short,
+				);
 	const nudges = tr.nudges ?? [];
 	const seps = tr.sep ?? [];
 	const nudged = nudges.filter((n) => n.t0 < at && n.t1 > at);
