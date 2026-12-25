@@ -62,6 +62,11 @@ export const worksOn = (x: number, y: number): number => {
 // tenths). Stood by the line, that is a step at two and a half; in front of the
 // rim, off at a second and a half.
 export const COUNT = 26;
+// (And the shot up just short of three seconds, he may stay for it: the count ends with it.
+// Let off only if it was up by COUNT, men left the rim as the shot they were
+// there for came: mates there 1.2 s before a jumper were there still for 43 of
+// 100, NBA 62.)
+export const COUNT_AT_SHOT = 29;
 // (Where one part of a game takes over from another in the middle of it, nobody
 // can say how long whoever is in there has been: half of that, for both.)
 export const IN_ALREADY = COUNT / 2;

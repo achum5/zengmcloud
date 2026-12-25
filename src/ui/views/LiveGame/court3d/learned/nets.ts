@@ -304,7 +304,7 @@ export type Settings = {
 	// behindHelp.ts; IN_W if unsaid, 0 off.)
 	behindW?: number;
 	// (0: what he does as the ball is driven goes by chance alone, not by
-	// where he is on his way to: behindHelp.ts toldIn.)
+	// where he is on his way to: behindHelp.ts told.)
 	toldW?: number;
 	// (Mates who go in on a whole NBA way in - cutRuns.ts; 0 off.)
 	cutRuns?: number;
@@ -373,6 +373,9 @@ export type Settings = {
 	depthW?: number;
 	depthTilt?: number[][];
 	depthLow?: number[];
+	// (How much of its lean in as the shot is about to go up - readTilt - 1 if
+	// unsaid, 0 none.)
+	readW?: number;
 	// (How much a defender off the ball goes with his man - withHim.ts:
 	// WITH_OUT and WITH_SIDE if unsaid.)
 	withHim?: number[][];
