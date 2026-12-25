@@ -23,6 +23,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// measure it by.)
 	bostonGarden47: [0.15, 0.08],
 	bostonGarden: [0.15, 0.08],
+	chicagoStadium: [0.1, 0.03],
 	cleveland: [0.042, 0.016],
 	charlotte: [0.053, 0.013],
 	newyork: [0.129, 0.023],

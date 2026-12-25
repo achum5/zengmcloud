@@ -1017,9 +1017,11 @@ export const makeCourtLooks = ({
 			: facesOnBoards(host ?? home, [
 					...ads,
 					...plan.plates,
-					...[plan.arm, plan.pad, ...Object.values(plan.painted ?? {})].filter(
-						(ad) => ad !== undefined,
-					),
+					...[
+						plan.arm,
+						plan.pad,
+						...Object.values(plan.painted ?? {}).flat(),
+					].filter((ad) => ad !== undefined),
 				])
 					// (An old building's scoreboard's own.)
 					.concat(old ? OLD_FACES : [])

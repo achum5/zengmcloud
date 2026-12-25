@@ -26,16 +26,7 @@ import {
 	paintDigitBoardClock,
 	paintScoreCase,
 } from "./digitBoard.ts";
-import {
-	dialClockBox,
-	lampClockBox,
-	paintDialClock,
-	paintDialFace,
-	paintDialWatch,
-	paintLampClock,
-	paintLampFace,
-	timeOfNight,
-} from "./oldBoards.ts";
+import { oldBoardPicture } from "./oldBoards.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import { rgbOf, shade } from "./figure.ts";
@@ -60,7 +51,13 @@ export type JumboLive = {
 	score?: [number, number];
 	clock: string;
 	period: string;
+	// (For the boards that have them, in the same order: the road side first.)
+	fouls?: [number, number];
+	bonus?: [boolean, boolean];
+	men?: [BoardMan[], BoardMan[]];
 };
+// A man on the floor, as a board has him: his number, his fouls, his points.
+export type BoardMan = { no: string; pf: number; pts: number };
 
 type Pt2 = { x: number; y: number };
 
@@ -561,7 +558,7 @@ export const fitText = (
 };
 
 // A logo fitted into a box, centered.
-const drawLogo = (
+export const drawLogo = (
 	ctx: PicPen,
 	logo: PicCanvas,
 	cx: number,
@@ -1829,6 +1826,10 @@ export const boardPicture = (
 ): BoardPic => {
 	const home = colorsOf(j.teams.host ?? j.teams.home, "#8c1d40");
 	const logo = j.teams.host ? undefined : j.teams.logos[1];
+	const old = oldBoardPicture(name, j.teams, logo, alt, live);
+	if (old) {
+		return old;
+	}
 	switch (name) {
 		case "mainLong":
 		case "mainEnd":
@@ -1922,53 +1923,6 @@ export const boardPicture = (
 							},
 						}
 					: {}),
-			};
-		}
-		case "lampFace":
-		case "dialFace": {
-			// (An old building's, of digits or of dials.)
-			const lamps = name === "lampFace";
-			return {
-				key: `${name}|${liveKey(live)}`,
-				paint: (ctx, w, h) =>
-					lamps
-						? paintLampFace(ctx, w, h, live)
-						: paintDialFace(ctx, w, h, live),
-				...(live
-					? {
-							clock: {
-								still: `${name}|${live.score?.join("-") ?? ""}|${live.period}`,
-								box: lamps ? lampClockBox : dialClockBox,
-								paint: (ctx, w, h) =>
-									lamps
-										? paintLampClock(ctx, w, h, live)
-										: paintDialClock(ctx, w, h, live),
-							},
-						}
-					: {}),
-			};
-		}
-		case "dialWatch": {
-			const minutes = timeOfNight(live);
-			return {
-				key: `dialWatch|${minutes}`,
-				paint: (ctx, w, h) =>
-					paintDialWatch(ctx, w, h, j.teams.painted?.watch, minutes),
-			};
-		}
-		case "signOver":
-		case "signUnder": {
-			const ad = j.teams.painted?.[name === "signOver" ? "over" : "under"];
-			return {
-				key: `${name}|${ad?.text ?? ""}|${!!ad?.picture}`,
-				paint: (ctx, w, h) => {
-					if (ad) {
-						paintAd(ctx, 0, 0, w, h, ad);
-					} else {
-						ctx.fillStyle = "#111215";
-						ctx.fillRect(0, 0, w, h);
-					}
-				},
 			};
 		}
 		case "scoreCorner":

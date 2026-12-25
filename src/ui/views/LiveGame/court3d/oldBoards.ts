@@ -1,8 +1,16 @@
 import type { BoardFace } from "./boardArt.ts";
-import type { ArenaAd } from "./arenaAds.ts";
-import type { PicPen } from "./canvases.ts";
+import { type ArenaAd, paintAd } from "./arenaAds.ts";
+import { makeCanvas, pen2d, type PicCanvas, type PicPen } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
-import { fitText, type JumboLive, type PicBox } from "./jumbotron.ts";
+import {
+	arenaSign,
+	drawLogo,
+	fitText,
+	type BoardPic,
+	type JumboLive,
+	type JumboTeams,
+	type PicBox,
+} from "./jumbotron.ts";
 import { drawBulbs, gameCells } from "./led.ts";
 
 // THE BOARDS OF THE OLD BUILDINGS, before there were screens: painted metal,
@@ -117,6 +125,13 @@ const PANEL = "#17181b";
 const SLOT = "#0c0d0f";
 const PALE = "#d9d5c6";
 const HAND = "#141414";
+// What each building's is painted: its panel, its dials. (Chicago Stadium's in
+// color, 1968: dark red, its dials lit amber from behind.)
+type DialPaint = { panel: string; dial: string };
+const DIAL_PAINT = {
+	dial: { panel: PANEL, dial: PALE },
+	timer: { panel: "#3a1517", dial: "#e0a95c" },
+} satisfies Record<string, DialPaint>;
 const ROUND_MINUTES = 20;
 const DIAL = { x: 0.5, y: 0.565, r: 0.163 };
 const SIDE_DIALS = [0.165, 0.835] as const;
@@ -196,14 +211,15 @@ export const paintDialClock = (
 	w: number,
 	h: number,
 	live: JumboLive | undefined,
+	own: DialPaint = DIAL_PAINT.dial,
 ) => {
 	const [x0, y0, size] = dialClockBox(w, h);
 	const [x, y, r] = [x0 + size / 2, y0 + size / 2, DIAL.r * w];
 	cutPaint(ctx, { x: x0, y: y0, w: size, h: size }, (ctx) => {
-		ctx.fillStyle = PANEL;
+		ctx.fillStyle = own.panel;
 		ctx.fillRect(x0, y0, size, size);
 		disc(ctx, x, y, r, WHITE);
-		disc(ctx, x, y, r * 0.95, PALE);
+		disc(ctx, x, y, r * 0.95, own.dial);
 		ticks(ctx, x, y, r * 0.98, 60, 3);
 		for (const [i, n] of ["0", "5", "10", "15"].entries()) {
 			const a = (i * Math.PI) / 2;
@@ -235,11 +251,12 @@ export const paintDialFace = (
 	w: number,
 	h: number,
 	live: JumboLive | undefined,
+	own: DialPaint = DIAL_PAINT.dial,
 ) => {
 	const edge = 0.013 * w;
 	ctx.fillStyle = WHITE;
 	ctx.fillRect(0, 0, w, h);
-	ctx.fillStyle = PANEL;
+	ctx.fillStyle = own.panel;
 	ctx.fillRect(edge, edge, w - 2 * edge, h - 2 * edge);
 	const says = (
 		word: string,
@@ -268,7 +285,7 @@ export const paintDialFace = (
 		says("PLAYER", x + 0.105, 0.345, 0.062, 0.1);
 		// (The penalty's: nobody is in the box.)
 		const [dx, dy, r] = [x * w, 0.565 * h, 0.105 * w];
-		disc(ctx, dx, dy, r, PALE);
+		disc(ctx, dx, dy, r, own.dial);
 		ctx.strokeStyle = HAND;
 		ctx.lineWidth = r * 0.03;
 		ctx.beginPath();
@@ -298,7 +315,7 @@ export const paintDialFace = (
 			}
 		}
 		ctx.fill();
-		says("SCORE", ax - s * 0.006, 0.826, 0.07, 0.09, PANEL);
+		says("SCORE", ax - s * 0.006, 0.826, 0.07, 0.09, own.panel);
 		says(team, ax, 0.915, 0.09, 0.125);
 		const digits = String(live?.score?.[i] ?? "").padStart(3, " ");
 		const x0 = x + (i === 0 ? 0.02 : -0.02 - 3 * 0.048);
@@ -308,7 +325,7 @@ export const paintDialFace = (
 		}
 	}
 	says("TIME - OUT", 0.5, 0.925, 0.075, 0.2);
-	paintDialClock(ctx, w, h, live);
+	paintDialClock(ctx, w, h, live, own);
 };
 
 // THE TIME OF DAY over it, a watchmaker's name round the clock. An evening's
@@ -384,4 +401,631 @@ export const paintDialWatch = (
 	hand(ctx, x, y, r * 0.36, r * 0.04, minutes / (12 * 60));
 	hand(ctx, x, y, r * 0.54, r * 0.03, (minutes % 60) / 60);
 	disc(ctx, x, y, r * 0.05, HAND);
+};
+
+// ---- of lamps on a red face ----------------------------------------------------
+
+// Chicago Stadium's of 1975 to about 1984, off game film of 1975 and 1982 (and
+// a drawing of it): a red face narrowing down, white strips with bulbs up its
+// edges, the scores either side of the period, a pale strip by each for the
+// bonus, PENALTY down the middle, the fouls either side of theirs - and the clock
+// on a black box of its own under it. (Shares of its width and height; its foot's
+// half width of the whole's.)
+const RED = "#741711";
+const UNLIT = "#3d0d0a";
+const STRIP = "#e6e3d8";
+const KEY_FOOT = 5.9 / 16;
+const KEY_TEAMS = [0.183, 0.81] as const;
+const KEY_BONUS = [0.344, 0.665] as const;
+const KEY_FOULS = [0.235, 0.745] as const;
+const KEY_ROWS = [0.355, 0.47, 0.575, 0.69, 0.795];
+
+// Letters one under another.
+const down = (
+	ctx: PicPen,
+	text: string,
+	x: number,
+	y0: number,
+	y1: number,
+	tall: number,
+	wide: number,
+	color: string,
+) => {
+	const signs = [...text];
+	for (const [i, c] of signs.entries()) {
+		fitText(
+			ctx,
+			c,
+			x,
+			y0 + ((i + 0.5) / signs.length) * (y1 - y0),
+			tall,
+			wide,
+			color,
+			{ face: "grotesque" },
+		);
+	}
+};
+const lamps = (
+	ctx: PicPen,
+	value: number | string | undefined,
+	x: number,
+	y: number,
+	tall: number,
+	color = BULB,
+) => {
+	drawBulbs(ctx, String(value ?? ""), x, y, tall, color);
+};
+export const paintKeyFace = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	live: JumboLive | undefined,
+) => {
+	ctx.fillStyle = RED;
+	ctx.fillRect(0, 0, w, h);
+	const strip = 0.03 * w;
+	const foot = (0.5 - KEY_FOOT) * w;
+	for (const side of [-1, 1]) {
+		const x = (from: number) => w / 2 + side * (w / 2 - from);
+		ctx.fillStyle = STRIP;
+		ctx.beginPath();
+		ctx.moveTo(x(0), 0);
+		ctx.lineTo(x(strip), 0);
+		ctx.lineTo(x(foot + strip), h);
+		ctx.lineTo(x(foot), h);
+		ctx.fill();
+		for (let i = 0; i < 10; i++) {
+			const k = (i + 0.6) / 10;
+			disc(ctx, x(foot * k + strip / 2), k * h, strip * 0.24, "#2a2522");
+		}
+	}
+	for (const [i, x] of KEY_TEAMS.entries()) {
+		fitText(
+			ctx,
+			i === 0 ? "VISITOR" : "HOME",
+			x * w,
+			0.07 * h,
+			0.082 * h,
+			0.2 * w,
+			WHITE,
+			{
+				face: "grotesque",
+			},
+		);
+		lamps(ctx, live?.score?.[i as 0 | 1], x * w, 0.13 * h, 0.125 * h);
+	}
+	// (PERIOD over its digit on a bow.)
+	const word = [..."PERIOD"];
+	for (const [i, c] of word.entries()) {
+		const a = ((i - (word.length - 1) / 2) / word.length) * 1.25;
+		const r = 0.15 * w;
+		ctx.save();
+		ctx.translate(0.5 * w + Math.sin(a) * r, 0.055 * h + (1 - Math.cos(a)) * r);
+		ctx.rotate(a);
+		fitText(ctx, c, 0, 0, 0.07 * h, 0.027 * w, WHITE, { face: "grotesque" });
+		ctx.restore();
+	}
+	lamps(ctx, /\d/.exec(live?.period ?? "")?.[0], 0.5 * w, 0.135 * h, 0.125 * h);
+	for (const [i, x] of KEY_BONUS.entries()) {
+		ctx.fillStyle = live?.bonus?.[i as 0 | 1] ? "#fff6d8" : "#a9a69c";
+		ctx.fillRect((x - 0.026) * w, 0.03 * h, 0.052 * w, 0.24 * h);
+		down(
+			ctx,
+			"BONUS",
+			x * w,
+			0.035 * h,
+			0.265 * h,
+			0.05 * h,
+			0.04 * w,
+			"#2f5a3a",
+		);
+	}
+	ctx.fillStyle = STRIP;
+	ctx.fillRect(0.47 * w, 0.305 * h, 0.06 * w, 0.535 * h);
+	down(
+		ctx,
+		"PENALTY",
+		0.5 * w,
+		0.315 * h,
+		0.83 * h,
+		0.062 * h,
+		0.045 * w,
+		"#46433d",
+	);
+	// (Nobody in the box: its lamps out.)
+	for (const y of KEY_ROWS) {
+		for (const x of [0.2, 0.34, 0.63, 0.77]) {
+			const small = x === 0.2 || x === 0.63;
+			lamps(ctx, small ? "88" : "8:88", x * w, y * h, 0.075 * h, UNLIT);
+		}
+	}
+	ctx.fillStyle = STRIP;
+	ctx.fillRect(0.375 * w, 0.885 * h, 0.25 * w, 0.075 * h);
+	fitText(
+		ctx,
+		"TEAM FOULS",
+		0.5 * w,
+		0.923 * h,
+		0.062 * h,
+		0.225 * w,
+		"#46433d",
+		{
+			face: "grotesque",
+		},
+	);
+	for (const [i, x] of KEY_FOULS.entries()) {
+		lamps(ctx, live?.fouls?.[i as 0 | 1], x * w, 0.885 * h, 0.075 * h);
+	}
+};
+const KEY_CLOCK = { x: 0.16, y: 0.29, w: 0.68, h: 0.6 };
+const keyClockBox = (w: number, h: number): PicBox => [
+	Math.round(KEY_CLOCK.x * w),
+	Math.round(KEY_CLOCK.y * h),
+	Math.round(KEY_CLOCK.w * w),
+	Math.round(KEY_CLOCK.h * h),
+];
+const paintKeyClockLamps = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	live: JumboLive | undefined,
+) => {
+	const [x, y, bw, bh] = keyClockBox(w, h);
+	cutPaint(ctx, { x, y, w: bw, h: bh }, (ctx) => {
+		ctx.fillStyle = BLACK;
+		ctx.fillRect(x, y, bw, bh);
+		const { text } = gameCells(live?.clock ?? "");
+		lamps(ctx, text.trim(), x + bw / 2, y, bh, "#ffd98a");
+	});
+};
+export const paintKeyClock = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	live: JumboLive | undefined,
+) => {
+	ctx.fillStyle = BLACK;
+	ctx.fillRect(0, 0, w, h);
+	ctx.fillStyle = STRIP;
+	ctx.fillRect(0.31 * w, 0.03 * h, 0.38 * w, 0.21 * h);
+	fitText(ctx, "TIME OUTS", 0.5 * w, 0.135 * h, 0.17 * h, 0.33 * w, "#46433d", {
+		face: "grotesque",
+	});
+	for (const side of [-1, 1]) {
+		for (let i = 0; i < 4; i++) {
+			disc(
+				ctx,
+				(0.5 + side * (0.24 + i * 0.05)) * w,
+				0.135 * h,
+				0.04 * h,
+				UNLIT,
+			);
+		}
+	}
+	paintKeyClockLamps(ctx, w, h, live);
+};
+// The three panels over it, each in a white frame: the team's own mark, a
+// sponsor's sign, and the hockey team's (plain red here: whose, a league of its
+// own would say).
+export const paintKeyOver = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	logo: PicCanvas | undefined,
+	over: ArenaAd | undefined,
+) => {
+	ctx.fillStyle = BLACK;
+	ctx.fillRect(0, 0, w, h);
+	const line = 0.018 * w;
+	for (const [i, [x0, x1]] of (
+		[
+			[0, 0.186],
+			[0.189, 0.811],
+			[0.814, 1],
+		] as const
+	).entries()) {
+		ctx.fillStyle = WHITE;
+		ctx.fillRect(x0 * w, 0, (x1 - x0) * w, h);
+		const box = [
+			x0 * w + line,
+			line,
+			(x1 - x0) * w - 2 * line,
+			h - 2 * line,
+		] as const;
+		if (i === 1 && over) {
+			paintAd(ctx, ...box, over);
+			continue;
+		}
+		ctx.fillStyle = RED;
+		ctx.fillRect(...box);
+		if (i === 0 && logo) {
+			drawLogo(
+				ctx,
+				logo,
+				box[0] + box[2] / 2,
+				h / 2,
+				Math.min(box[2], box[3]) * 0.9,
+			);
+		}
+	}
+};
+
+// ---- of colored lamps ----------------------------------------------------------
+
+// Its last, to 1994 (photos of the late 1980s): each side's name, score and five
+// men down one edge of the face, the clock between them, and under it a sheet of
+// red, white and yellow lamps that shows a picture or says something. (Shares of
+// its width and height.)
+const WARM = "#ffdca6";
+const ROW_RED = "#ff5638";
+const SMALL = "#c9d84a";
+const SHEET = { x: 0.248, y: 0.2, w: 0.504, h: 0.775 };
+const COLUMNS = [0.118, 0.882] as const;
+// (The home side on the left, there.)
+const SIDES = [1, 0] as const;
+const DOT = 11;
+const MATRIX_CLOCK = { x: 0.47, y: 0.035, w: 0.16, h: 0.12 };
+const matrixClockBox = (w: number, h: number): PicBox => [
+	Math.round(MATRIX_CLOCK.x * w),
+	Math.round(MATRIX_CLOCK.y * h),
+	Math.round(MATRIX_CLOCK.w * w),
+	Math.round(MATRIX_CLOCK.h * h),
+];
+const paintMatrixClock = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	live: JumboLive | undefined,
+) => {
+	const [x, y, bw, bh] = matrixClockBox(w, h);
+	cutPaint(ctx, { x, y, w: bw, h: bh }, (ctx) => {
+		ctx.fillStyle = BLACK;
+		ctx.fillRect(x, y, bw, bh);
+		const { text } = gameCells(live?.clock ?? "");
+		lamps(ctx, text.trim(), x + bw / 2, y + bh * 0.06, bh * 0.88, WARM);
+	});
+};
+// A picture on a sheet of lamps: painted a pixel to a lamp, then as big as it is
+// with the dark between them.
+const onLamps = (
+	ctx: PicPen,
+	[x, y, w, h]: PicBox,
+	paint: (g: PicPen, cols: number, rows: number) => void,
+) => {
+	const [cols, rows] = [Math.floor(w / DOT), Math.floor(h / DOT)];
+	const small = makeCanvas(cols, rows);
+	const g = pen2d(small);
+	if (!g) {
+		return;
+	}
+	g.fillStyle = BLACK;
+	g.fillRect(0, 0, cols, rows);
+	paint(g, cols, rows);
+	ctx.save();
+	ctx.imageSmoothingEnabled = false;
+	ctx.drawImage(small, x, y, cols * DOT, rows * DOT);
+	ctx.restore();
+	ctx.fillStyle = "#08090ccc";
+	for (let i = 0; i <= cols; i++) {
+		ctx.fillRect(x + i * DOT - 1.5, y, 3, rows * DOT);
+	}
+	for (let i = 0; i <= rows; i++) {
+		ctx.fillRect(x, y + i * DOT - 1.5, cols * DOT, 3);
+	}
+};
+// What it says between pictures: WELCOME TO THE and the building's name, a word
+// or two to a line.
+const welcome = (name: string): string[] => {
+	const lines = ["WELCOME", "TO THE"];
+	for (const word of name.replace(/^THE /, "").split(/\s+/)) {
+		const last = lines.at(-1)!;
+		if (lines.length > 2 && `${last} ${word}`.length <= 9) {
+			lines[lines.length - 1] = `${last} ${word}`;
+		} else {
+			lines.push(word);
+		}
+	}
+	return lines.slice(0, 5);
+};
+export const paintMatrixFace = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	teams: Pick<JumboTeams, "home" | "away" | "host" | "logos">,
+	logo: PicCanvas | undefined,
+	live: JumboLive | undefined,
+) => {
+	ctx.fillStyle = BLACK;
+	ctx.fillRect(0, 0, w, h);
+	const says = (
+		text: string,
+		x: number,
+		y: number,
+		tall: number,
+		wide: number,
+		color: string,
+	) =>
+		fitText(ctx, text, x * w, y * h, tall * h, wide * w, color, {
+			face: "condensed",
+		});
+	for (const [i, x] of COLUMNS.entries()) {
+		const k = SIDES[i]!;
+		const team = i === 0 ? teams.home : teams.away;
+		says(
+			(
+				team?.name ??
+				team?.region ??
+				(i === 0 ? "HOME" : "GUEST")
+			).toUpperCase(),
+			x,
+			0.075,
+			0.115,
+			0.2,
+			WARM,
+		);
+		lamps(ctx, live?.score?.[k], x * w, 0.15 * h, 0.105 * h, WARM);
+		if (live?.bonus?.[k]) {
+			down(
+				ctx,
+				"BONUS",
+				(x + (i === 0 ? -0.095 : 0.095)) * w,
+				0.14 * h,
+				0.27 * h,
+				0.034 * h,
+				0.02 * w,
+				ROW_RED,
+			);
+		}
+		const cells = [-0.068, 0.002, 0.066] as const;
+		for (const [n, word] of ["PLR", "F", "PTS"].entries()) {
+			says(word, x + cells[n]!, 0.345, 0.095, 0.075, WARM);
+		}
+		for (const [n, man] of (live?.men?.[k] ?? []).entries()) {
+			const y = (0.4 + n * 0.0845) * h;
+			for (const [c, value] of [man.no, man.pf, man.pts].entries()) {
+				lamps(ctx, value, (x + cells[c]!) * w, y, 0.066 * h, ROW_RED);
+			}
+		}
+		const s = i === 0 ? -1 : 1;
+		lamps(
+			ctx,
+			live?.fouls?.[k],
+			(x + s * 0.07) * w,
+			0.865 * h,
+			0.085 * h,
+			WARM,
+		);
+		says("TEAM FOULS", x - s * 0.022, 0.9, 0.05, 0.115, SMALL);
+	}
+	// (A lit pane by the clock: whose, not known.)
+	ctx.fillStyle = "#b9cbe0";
+	ctx.fillRect(0.262 * w, 0.045 * h, 0.185 * w, 0.105 * h);
+	says("PERIOD", 0.672, 0.085, 0.05, 0.06, SMALL);
+	lamps(
+		ctx,
+		/\d/.exec(live?.period ?? "")?.[0],
+		0.73 * w,
+		0.04 * h,
+		0.105 * h,
+		WARM,
+	);
+	const sheet: PicBox = [SHEET.x * w, SHEET.y * h, SHEET.w * w, SHEET.h * h];
+	onLamps(ctx, sheet, (g, cols, rows) => {
+		if (logo) {
+			drawLogo(g, logo, cols / 2, rows / 2, Math.min(rows, cols) * 0.96);
+			return;
+		}
+		const lines = welcome(arenaSign(teams.host ?? teams.home));
+		for (const [i, line] of lines.entries()) {
+			fitText(
+				g,
+				line,
+				cols / 2,
+				((i + 0.5) / lines.length) * rows,
+				(rows / lines.length) * 1.05,
+				cols * 0.96,
+				"#ffb9a4",
+				{ face: "grotesque" },
+			);
+		}
+	});
+	paintMatrixClock(ctx, w, h, live);
+};
+// The little ones along a balcony at one end: the two sides' names and scores
+// round the period; the clock.
+export const paintMatrixScore = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	teams: Pick<JumboTeams, "home" | "away">,
+	live: JumboLive | undefined,
+) => {
+	ctx.fillStyle = BLACK;
+	ctx.fillRect(0, 0, w, h);
+	for (const [i, x] of [0.23, 0.77].entries()) {
+		const team = i === 0 ? teams.home : teams.away;
+		fitText(
+			ctx,
+			(
+				team?.name ??
+				team?.region ??
+				(i === 0 ? "HOME" : "GUEST")
+			).toUpperCase(),
+			x * w,
+			0.23 * h,
+			0.36 * h,
+			0.42 * w,
+			WARM,
+			{ face: "condensed" },
+		);
+		lamps(ctx, live?.score?.[SIDES[i]!], x * w, 0.48 * h, 0.4 * h, WARM);
+	}
+	lamps(
+		ctx,
+		/\d/.exec(live?.period ?? "")?.[0],
+		0.5 * w,
+		0.5 * h,
+		0.36 * h,
+		ROW_RED,
+	);
+};
+
+// ---- which of them a region is ---------------------------------------------------
+
+const CLOCKED = {
+	lampFace: [paintLampFace, lampClockBox, paintLampClock],
+	dialFace: [paintDialFace, dialClockBox, paintDialClock],
+	timerFace: [
+		(ctx, w, h, live) => paintDialFace(ctx, w, h, live, DIAL_PAINT.timer),
+		dialClockBox,
+		(ctx, w, h, live) => paintDialClock(ctx, w, h, live, DIAL_PAINT.timer),
+	],
+	keyClock: [paintKeyClock, keyClockBox, paintKeyClockLamps],
+} satisfies Record<
+	string,
+	[LivePaint, (w: number, h: number) => PicBox, LivePaint]
+>;
+type LivePaint = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	live: JumboLive | undefined,
+) => void;
+
+const signPic = (name: string, ad: ArenaAd | undefined): BoardPic => ({
+	key: `${name}|${ad?.text ?? ""}|${!!ad?.picture}`,
+	paint: (ctx, w, h) => {
+		if (ad) {
+			paintAd(ctx, 0, 0, w, h, ad);
+		} else {
+			ctx.fillStyle = "#111215";
+			ctx.fillRect(0, 0, w, h);
+		}
+	},
+});
+
+// What a region of an old building's board shows now (see jumbotron.ts
+// boardPicture), or nothing: not one of theirs. `alt`: the break's turn for the
+// other thing a sheet of lamps shows.
+export const oldBoardPicture = (
+	name: string,
+	teams: JumboTeams,
+	logo: PicCanvas | undefined,
+	alt: boolean,
+	live: JumboLive | undefined,
+): BoardPic | undefined => {
+	const { painted } = teams;
+	const scores = `${live?.score?.join("-") ?? ""}|${live?.period}`;
+	const fouls = `${live?.fouls?.join("-") ?? ""}|${live?.bonus?.join() ?? ""}`;
+	switch (name) {
+		case "lampFace":
+		case "dialFace":
+		case "timerFace":
+		case "keyClock": {
+			const [paint, box, clock] = CLOCKED[name];
+			return {
+				key: `${name}|${live ? `${scores}|${live.clock}` : ""}`,
+				paint: (ctx, w, h) => paint(ctx, w, h, live),
+				...(live
+					? {
+							clock: {
+								still: `${name}|${name === "keyClock" ? "" : scores}`,
+								box,
+								paint: (ctx, w, h) => clock(ctx, w, h, live),
+							},
+						}
+					: {}),
+			};
+		}
+		case "keyFace":
+			return {
+				key: `${name}|${scores}|${fouls}`,
+				paint: (ctx, w, h) => paintKeyFace(ctx, w, h, live),
+			};
+		case "keyOver":
+			return {
+				key: `${name}|${!!logo}|${painted?.overs[0]?.text ?? ""}|${!!painted?.overs[0]?.picture}`,
+				paint: (ctx, w, h) => paintKeyOver(ctx, w, h, logo, painted?.overs[0]),
+			};
+		case "matrixFace": {
+			const shown = alt ? undefined : logo;
+			const men = live?.men
+				?.flat()
+				.map((m) => `${m.no}.${m.pf}.${m.pts}`)
+				.join();
+			const still = `${name}|${scores}|${fouls}|${men ?? ""}|${!!shown}`;
+			return {
+				key: `${still}|${live?.clock ?? ""}`,
+				paint: (ctx, w, h) => paintMatrixFace(ctx, w, h, teams, shown, live),
+				...(live
+					? {
+							clock: {
+								still,
+								box: matrixClockBox,
+								paint: (ctx, w, h) => paintMatrixClock(ctx, w, h, live),
+							},
+						}
+					: {}),
+			};
+		}
+		case "matrixScore":
+			return {
+				key: `${name}|${scores}`,
+				paint: (ctx, w, h) => paintMatrixScore(ctx, w, h, teams, live),
+			};
+		case "matrixTime": {
+			const { text } = gameCells(live?.clock ?? "");
+			return {
+				key: `${name}|${text}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = BLACK;
+					ctx.fillRect(0, 0, w, h);
+					lamps(ctx, text.trim(), w / 2, 0.22 * h, 0.56 * h, WARM);
+				},
+			};
+		}
+		// (Lit from behind, white: whose they were no picture of them says.)
+		case "matrixPane":
+			return {
+				key: name,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#dfe6ef";
+					ctx.fillRect(0, 0, w, h);
+				},
+			};
+		// (The sign on the gate at that end, letters on gold; plain with none.)
+		case "matrixGate": {
+			const ad = painted?.overs[2];
+			return ad
+				? signPic(name, ad)
+				: {
+						key: name,
+						paint: (ctx, w, h) => {
+							ctx.fillStyle = "#b58a2a";
+							ctx.fillRect(0, 0, w, h);
+						},
+					};
+		}
+		case "dialWatch":
+		case "timerWatch": {
+			const minutes = timeOfNight(live);
+			return {
+				key: `${name}|${minutes}`,
+				paint: (ctx, w, h) =>
+					paintDialWatch(ctx, w, h, painted?.watch, minutes),
+			};
+		}
+		case "signOver":
+		case "matrixOverA":
+			return signPic(name, painted?.overs[0]);
+		case "matrixOverB":
+			return signPic(name, painted?.overs[1]);
+		case "signUnder":
+		case "matrixUnderA":
+			return signPic(name, painted?.unders[0]);
+		case "matrixUnderB":
+			return signPic(name, painted?.unders[1]);
+		default:
+			return undefined;
+	}
 };

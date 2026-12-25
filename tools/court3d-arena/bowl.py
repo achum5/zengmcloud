@@ -733,7 +733,28 @@ TIMBER = SPEC.get("TIMBER")
 # them, "power": how much of a catwalk's light they give in all}. `glow`: (z, w,
 # d, how much): light from under it on all of the roof's steel, a sheet of it
 # that high (a white one, seen on a game night as light as the floor).
+#   `arc`: an arched roof (Chicago Stadium's): [(how far across the court from
+# the middle, how high the lower chords' middles are there, the upper ones'),
+# ...] - the trusses all across the court (`y` empty), bent at every one of
+# `panels` places along them, the deck and its purlins along with them, ROOF_Z
+# as high as it is over the middle.
 GRID = SPEC.get("GRID")
+
+
+def grid_low(x, y):
+    # How high GRID's lower chords are over a point: level, or an arch's.
+    if not GRID.get("arc"):
+        return GRID["foot"]
+    return float(np.interp(abs(y - CY), [q[0] for q in GRID["arc"]], [q[1] for q in GRID["arc"]]))
+
+
+def grid_deck(y):
+    # And how high its deck is.
+    arc = GRID.get("arc")
+    if not arc:
+        return ZROOF
+    return ZROOF - arc[0][2] + float(np.interp(abs(y - CY), [q[0] for q in arc], [q[2] for q in arc]))
+
 
 # (HIP, ROOF "hip" - the Dean Dome's: a hipped roof of eight planes down from a
 # diamond of white fabric over center court to an eight-sided wall. `sky`: the
@@ -3472,12 +3493,13 @@ def build_grid():
         for y0, y1 in zip(gy, gy[1:]):
             if plan and not any(inside(x, y) for x in (x0, x1) for y in (y0, y1)):
                 continue
-            face(SPEC.get("ROOF_MAT", "ceiling"), [(x0, y0, ZROOF), (x1, y0, ZROOF), (x1, y1, ZROOF), (x0, y1, ZROOF)], (0, 0, -1))
+            z0, z1 = grid_deck(y0), grid_deck(y1)
+            face(SPEC.get("ROOF_MAT", "ceiling"), [(x0, y0, z0), (x1, y0, z0), (x1, y1, z1), (x0, y1, z1)], (0, 0, -1))
     every, pw, ph, *long = T.get("purlins", (1e3, 0.0, 0.0))
     n = int(2 * hy / every)
     for i in range(1, n):
         y = MY - hy + 2 * hy * i / n
-        beam("steel", (max(MX - hx, CX - out_x(y)), y, ZROOF - ph / 2), (min(MX + hx, CX + out_x(y)), y, ZROOF - ph / 2), pw, ph, step=long[0] if long else 31.0)
+        beam("steel", (max(MX - hx, CX - out_x(y)), y, grid_deck(y) - ph / 2), (min(MX + hx, CX + out_x(y)), y, grid_deck(y) - ph / 2), pw, ph, step=long[0] if long else 31.0)
     # The trusses. (A web is cut off level at the chords' faces: with its ends
     # inside them, where it is dark, all of it was.)
     def web(a, b, w=ww, h=wh):
@@ -3495,6 +3517,22 @@ def build_grid():
             k = (i + 1) % 4
             face(W, [lo[i], lo[k], hi[k], hi[i]], c[i] + c[k])
 
+    if T.get("arc"):
+        # (Arches side by side: both chords in straight pieces from post to
+        # post, a diagonal up toward the middle in each.)
+        high = lambda y: float(np.interp(abs(y), [q[0] for q in T["arc"]], [q[2] for q in T["arc"]]))
+        stops = np.linspace(-hy, hy, T["panels"] + 1)
+        for v in xs:
+            at_ = lambda s, z: (MX + v, MY + s, z)  # noqa: B023
+            fz = [grid_low(0.0, MY + s) for s in stops]
+            for i, (a, b) in enumerate(zip(stops, stops[1:])):
+                beam("steel", at_(a, fz[i]), at_(b, fz[i + 1]), cw, ch)
+                beam("steel", at_(a, high(a)), at_(b, high(b)), cw, ch)
+                lo, hi, z = (a, b, fz[i]) if (a + b) / 2 < 0 else (b, a, fz[i + 1])
+                web(at_(lo, z), at_(hi, high(hi)))
+                if i:
+                    web(at_(a, fz[i]), at_(a, high(a)))
+        xs, ys = [], []
     for rows_, crossing, end, at_ in ((ys, xs, hx, lambda v, s, z: (MX + s, MY + v, z)), (xs, ys, hy, lambda v, s, z: (MX + v, MY + s, z))):
         for v in rows_:
             # (Along the court over the ones across it, a hair, or the two
@@ -3613,7 +3651,7 @@ def build_grid():
                 face("black", [(CX + x + s * w / 2, yy, zz) for yy, zz in ((y0, z0), (y1, z1), (y2, z2), (y3, z3))], (s, 0, 0))
         for s in (-1, 1):
             pipe("steel", (CX + x + s * w * 0.4, y + CY + way, zt), (CX + x + s * w * 0.4, y + CY + way, ZROOF), 0.06, 4)
-    flat = lambda x, y: ZROOF
+    flat = lambda x, y: grid_deck(y)
     hang_cases(T.get("cases", ()), "black", flat)
     for x, y in T["lamps"]:
         PENDANTS.extend((MX + sx * x, MY + sy * y, T["lampZ"]) for sx in ((1, -1) if x else (1,)) for sy in ((1, -1) if y else (1,)))
@@ -4088,9 +4126,9 @@ elif ROOF == "grid":
     # (Its speakers: hung from its lower chords.)
     for x, y, fx, fy, top, n in SPEC.get("SPEAKERS") or ():
         ln = math.hypot(fx, fy)
-        speaker(x, y, top, fx / ln, fy / ln, boxes=n, hang=GRID["foot"], **SPEC.get("SPEAKER", {}))
-    light_trusses(lambda x, y: GRID["foot"])
-    hang_banners(lambda x, y: GRID["foot"])
+        speaker(x, y, top, fx / ln, fy / ln, boxes=n, hang=grid_low(x, y), **SPEC.get("SPEAKER", {}))
+    light_trusses(grid_low)
+    hang_banners(grid_low)
 elif HIP:
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     build_hip()
@@ -5796,8 +5834,10 @@ if DECKS:
 if ROOF_GABLE:
     SEEN_FROM = [(x, y, min(z, ZROOF - ROOF_GABLE * abs(y - CY) - 6.0)) for x, y, z in SEEN_FROM]
 
-# (Flat walls at its ends: none from behind them.)
+# (Flat walls at its ends: none from behind them. Nor from over an arched
+# roof, out where it comes down.)
 if GRID:
+    SEEN_FROM = [(x, y, min(z, grid_deck(y) - 6.0)) for x, y, z in SEEN_FROM]
     SEEN_FROM = [p for p in SEEN_FROM if abs(p[0] - CX - GRID.get("mid", (0, 0))[0]) < GRID["out"][0] - 1.0]
 
 # (Nor from over one of four peaks, low at its sides.)

@@ -93,22 +93,90 @@ export const buildFouls = (
 	return marks;
 };
 
-// The fouls at timeline time t.
-export const foulsAt = (marks: FoulMark[], t: number): TeamFouls => {
+// THE MEN ON THE FLOOR, for the scoreboards with their numbers up: each side's
+// five (home first, as they came on), the fouls and points of each so far - as the
+// box score counts them, up as the line they come with is.
+export type ManLine = { pid: number; pf: number; pts: number };
+export type MenMark = { t: number; men: [ManLine[], ManLine[]] };
+
+export const buildMen = (
+	tl: Pick<CourtTimeline, "beats">,
+	events: RawEvent[],
+): MenMark[] => {
+	const marks: MenMark[] = [];
+	const five: [number[], number[]] = [[], []];
+	const line = new Map<number, ManLine>();
+	const of = (pid: number): ManLine => line.get(pid) ?? { pid, pf: 0, pts: 0 };
+	let k = 0;
+	for (const [i, e] of events.entries()) {
+		if (e.t !== 0 && e.t !== 1) {
+			continue;
+		}
+		const side: 0 | 1 = e.t;
+		if (e.type === "stat" && typeof e.pid === "number") {
+			if (e.s === "gs") {
+				five[side].push(e.pid);
+			} else if (e.s === "pts" || e.s === "pf") {
+				const was = of(e.pid);
+				line.set(e.pid, { ...was, [e.s]: was[e.s as "pts"] + (e.amt ?? 1) });
+			} else {
+				continue;
+			}
+		} else if (e.type === "sub" && Array.isArray(e.pids)) {
+			const off: number[] = Array.isArray(e.pidsOff) ? e.pidsOff : [];
+			five[side] = [
+				...five[side].filter((pid) => !off.includes(pid)),
+				...e.pids,
+			];
+		} else {
+			continue;
+		}
+		while (k < tl.beats.length && tl.beats[k]!.i < i) {
+			k += 1;
+		}
+		const beat = tl.beats[k];
+		// (A game shown from the middle - a play on its own - never had its fives
+		// named; one staged only so far goes no further.)
+		if (!beat || five[0].length !== 5 || five[1].length !== 5) {
+			continue;
+		}
+		const mark: MenMark = {
+			t: e.s === "gs" ? 0 : beat.actionStart,
+			men: [five[0].map(of), five[1].map(of)],
+		};
+		if (marks.at(-1)?.t === mark.t) {
+			marks.pop();
+		}
+		marks.push(mark);
+	}
+	return marks;
+};
+
+// The last of them by timeline time t.
+const markAt = <T extends { t: number }>(
+	marks: readonly T[],
+	t: number,
+): T | undefined => {
 	let lo = 0;
 	let hi = marks.length - 1;
-	let found = -1;
+	let found: T | undefined;
 	while (lo <= hi) {
 		const mid = (lo + hi) >> 1;
 		if (marks[mid]!.t <= t) {
-			found = mid;
+			found = marks[mid];
 			lo = mid + 1;
 		} else {
 			hi = mid - 1;
 		}
 	}
-	return found >= 0 ? marks[found]! : NONE;
+	return found;
 };
+export const menAt = (marks: readonly MenMark[], t: number) =>
+	markAt(marks, t)?.men;
+
+// The fouls at timeline time t.
+export const foulsAt = (marks: FoulMark[], t: number): TeamFouls =>
+	markAt(marks, t) ?? NONE;
 
 // THE FINAL HORN: from it on, the bug says the game is over - FINAL, or
 // FINAL/OT after overtime - where the clock was, not the last period and a

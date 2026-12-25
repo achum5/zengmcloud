@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2210,
+		n: 2211,
 		date: "2026-12-25",
 		text: "In 3D games, teammates go in at the rim behind a drive about twice as often, close to how often they do in the NBA. As a player beats his man, the one who screened for him rolls in after him, or somebody away from the ball cuts in for the pass or the rebound. Before, the other four mostly stood and watched him go.",
+	},
+	{
+		n: 2210,
+		date: "2026-12-25",
+		text: "In 3D games set in the past, the Bulls play in the old Chicago Stadium from 1968 to 1994, and the Stags did before them: red seats and a red floor, two balconies right round, lamps on long wires under the arched roof. Its scoreboard changes with the years: clock hands first, lightbulbs from 1976, and from 1986 the big one with colored lamps that has every man on the floor's number, fouls and points.",
 	},
 	{
 		n: 2209,
