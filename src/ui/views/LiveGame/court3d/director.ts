@@ -2498,6 +2498,9 @@ const MADE_BACK_MS = 350;
 // (see offTheHop).
 const NET_CATCH_MS = 90;
 const NET_NEAR = 2;
+// His hands up for it well before it is there, and still as it comes into them:
+// so long a catch (ms), not a pass's quick one.
+const NET_HANDS_MS = 440;
 const NET_SET_MS = 120;
 const NET_STEP = 2.5;
 const NET_STEP_MS = 320;
@@ -9285,7 +9288,7 @@ class Director {
 		const R = this.posOf(pid);
 		const go = Math.max(start, this.free.get(pid) ?? 0);
 		for (const [anim, hands, hit] of [
-			["catch", CATCH_AT, CATCH_MS * CATCH_HIT],
+			["catch", CATCH_AT, NET_HANDS_MS * CATCH_HIT],
 			["snatch", SNATCH_AT, 200],
 		] as const) {
 			// Where it is as it drops to his hands: down the play at the rim,
@@ -9370,7 +9373,7 @@ class Director {
 			this.ball.length = n - 2;
 			this.fly(t0, tc, B, { pid });
 			const t1 = tc - hit;
-			this.act(pid, anim, t1, t1 + (anim === "catch" ? CATCH_MS : 550), {
+			this.act(pid, anim, t1, t1 + (anim === "catch" ? NET_HANDS_MS : 550), {
 				look: { x: P.x, y: P.y },
 			});
 			this.hold(pid, tc, "hold");

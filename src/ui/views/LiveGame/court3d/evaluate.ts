@@ -16935,6 +16935,15 @@ const catchNow = (
 	if (by === tr.pid || (by !== undefined && !from)) {
 		return undefined;
 	}
+	// (Dropped to him out of the net, it is nobody's pass: his hands are under it
+	// where it comes down.)
+	if (
+		"z" in first.from &&
+		first.from.z < RIM_Z - 1 &&
+		tl.ball[j - 1]?.kind === "path"
+	) {
+		return undefined;
+	}
 	const { next, within } = thenDoes(tl, tr, k + 1, caught);
 	const face = yawAt(tl, tr, caught);
 	const fx = Math.cos(face);
