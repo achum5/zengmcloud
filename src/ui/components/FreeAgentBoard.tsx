@@ -20,7 +20,7 @@ import { wrappedPlayerNameLabels } from "./PlayerNameLabels.tsx";
 // of them to sign.
 
 type Board = NonNullable<View<"freeAgents">["offerBoard"]>;
-type Wants = Board["wants"];
+type Wants = NonNullable<Board["wants"]>;
 type Ranked = Omit<Board["players"][number], "injury" | "contract"> & {
 	injury?: Board["players"][number]["injury"];
 };
@@ -34,11 +34,14 @@ const control = (value: ReactNode) => ({
 
 const NOBODY: Wants = { pids: [], offers: {} };
 
+// (Undefined: the room hasn't said what's on it yet, and what's sent takes its
+// place.)
 export const useFreeAgentBoard = (wants: Wants | undefined) => {
 	const [shown, change] = useSentLater(wants ?? NOBODY, (next: Wants) =>
 		toWorker("main", "faBoardSet", next),
 	);
 	return {
+		known: wants !== undefined,
 		wants: shown,
 		change,
 		toggle: (pid: number) => {
@@ -57,15 +60,20 @@ type Shown = ReturnType<typeof useFreeAgentBoard>;
 
 export const FreeAgentBoardButton = ({
 	pid,
+	known,
 	wants: { pids },
 	toggle,
 	className = "btn btn-xs",
-}: Pick<Shown, "wants" | "toggle"> & { pid: number; className?: string }) => {
+}: Pick<Shown, "known" | "wants" | "toggle"> & {
+	pid: number;
+	className?: string;
+}) => {
 	const i = pids.indexOf(pid);
 	return (
 		<button
 			type="button"
 			className={`${className} ${i >= 0 ? "btn-secondary" : "btn-light-bordered"}`}
+			disabled={!known}
 			title={i >= 0 ? "Take off your board" : "Add to your board"}
 			onClick={() => {
 				toggle(pid);
@@ -167,7 +175,7 @@ export const FreeAgentBoard = ({
 	season,
 	toggle,
 	wants,
-}: Shown & {
+}: Omit<Shown, "known"> & {
 	board: Board;
 	// (In thousands.)
 	canAfford: (amount: number) => boolean;

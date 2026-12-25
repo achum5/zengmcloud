@@ -24,6 +24,8 @@
 # is on.
 #   ("P", 104.8, 53.0), on flats: a point on the plan, so many feet along the
 # court and across it from the middle of the floor, whichever quarter's.
+# (("P", x, y, None) in late and short: that side of it goes out along the
+# plan's bend, not square to the rows.)
 #   A station that isn't in the same place in every quarter: {"fl": station,
 # ..., "else": station}.
 #   ("F", 12): along a corner's middle flat, 12 ft from its middle toward the
@@ -97,7 +99,9 @@
 #     stand over the rows beside it, at its mouth and at its back (hb: at its
 #     back, on flats); rail: how high one
 #     up along the top of each of them is (round a corner's or a side's, not on
-#     flats); foot: its
+#     flats); square: round a corner too its walls run straight back, as wide at
+#     its mouth as at its back (McKale Center's), through: it goes on through
+#     these rows into the way behind them, no head to it here; foot: its
 #     floor, where that is lower than the deck's first row; exit: False, no
 #     lit exit sign over it (its own board is there; signMat, endMat: its sign's
 #     material, that of the wall at its far end; accent, wayMat: its walls',
@@ -698,7 +702,7 @@ def build(k, spec):
             # keeps its sides square to the rows, not out along the fan.)
             where_ = {}
             for g in (*dk.get("gaps", ()), *(g for g, _ in (*dk.get("short", ()), *dk.get("late", ())))):
-                Dg = next((st[2] for st in g if isinstance(st, tuple) and len(st) > 2), None)
+                Dg = next((st[-1] if st[0] == "P" else st[2] for st in g if isinstance(st, tuple) and len(st) > 2), None)
                 if FLATS and Dg is not None and g[0] != "at":
                     where_.update({(round((a + b) / 2, 6), round((b - a) / 2, 6)): Dg for a, b in spans(g)})
 
@@ -745,6 +749,8 @@ def build(k, spec):
             def way_at(w, De):
                 # (Its middle and half its width, so far out.)
                 u, hu, wy, _ = w
+                if wy.get("square"):
+                    return about(u, d_(De), wy["w"] / 2 + 0.25)
                 if not FLATS:
                     return u, hu
                 u = sq(u, (D[wy["rows"][0]] + D[wy["rows"][1]]) / 2, De)
@@ -1142,7 +1148,7 @@ def build(k, spec):
         zf = w["foot"] if "foot" in w else Z[r0 - 1] if r0 else dk["z0"]
         deep = w.get("deep", 9.0)
         d0, d1, d2 = d_(D[r0]), d_(D[r1]), d_(D[r1] + deep)
-        if FLATS:
+        if FLATS or w.get("square"):
             return flat_way(dk, u, w, q, D, Z, zf, deep)
         us = us_of(u - hu, u + hu) if spec.get("bends") else [u - hu, u + hu]
         ztop = Z[r1] + w.get("lip", 0.4)
@@ -1213,9 +1219,12 @@ def build(k, spec):
         accent = w.get("accent", dk.get("accent", "gold"))
         out = w.get("wayMat", dk.get("wayMat", "slab"))
         s = w.get("side", 0) * sense(q)
+        if w.get("through"):
+            D2 = D1
         fc("tunnelFloor", (-hw, D0, zf), (hw, D0, zf), (hw, D2, zf), (-hw, D2, zf))
-        fc("suiteCeil", (-hw, D1, zc), (hw, D1, zc), (hw, D2, zc), (-hw, D2, zc))
-        fc(w.get("endMat", dk.get("endMat", "concourse")), (-hw, D2, zf), (hw, D2, zf), (hw, D2, zc), (-hw, D2, zc))
+        if D2 > D1:
+            fc("suiteCeil", (-hw, D1, zc), (hw, D1, zc), (hw, D2, zc), (-hw, D2, zc))
+            fc(w.get("endMat", dk.get("endMat", "concourse")), (-hw, D2, zf), (hw, D2, zf), (hw, D2, zc), (-hw, D2, zc))
         h0, h1 = Z[r0] + w.get("h0", 2.6), Z[r1] + w.get("hb", 2.8)
         low = w.get("low", 0) * sense(q)
         over = h0, h1
@@ -1227,7 +1236,17 @@ def build(k, spec):
             fc(out, (e, D0, h0), (e, D1, h1), (t, D1, h1), (t, D0, h0))
             fc(out, (e, D0, zf), (t, D0, zf), (t, D0, h0), (e, D0, h0))
             fc(out, (t, D0, zf), (t, D1, Z[r1 - 1]), (t, D1, h1), (t, D0, h0))
-            fc("tunnelWall", (e, D1, zf), (e, D2, zf), (e, D2, zc), (e, D1, zc))
+            if w.get("square") and w.get("rail"):
+                m = (e + t) / 2
+                foot = [pt(m, D0 + (D1 - D0) * f, h0 + (h1 - h0) * f) for f in (0.02, 0.5, 0.98)]
+                for x, y, z in foot:
+                    pipe(RAILS, (x, y, z), (x, y, z + w["rail"]), 0.08, 4)
+                for f in (0.5, 1.0):
+                    pipe(RAILS, *((x, y, z + w["rail"] * f) for x, y, z in (foot[0], foot[-1])), 0.08, 4)
+            if not w.get("through"):
+                fc("tunnelWall", (e, D1, zf), (e, D2, zf), (e, D2, zc), (e, D1, zc))
+        if w.get("through"):
+            return
         sign = min(w.get("sign", 2.2), ztop - zc)
         if ztop - sign > zc + 0.05:
             fc(accent, (-hw, D1, zc), (hw, D1, zc), (hw, D1, ztop - sign), (-hw, D1, ztop - sign))
@@ -1235,7 +1254,13 @@ def build(k, spec):
         if w.get("lit"):
             fc(w["lit"], (-hw + 0.2, D1 - 0.1, ztop - sign + 0.2), (hw - 0.2, D1 - 0.1, ztop - sign + 0.2), (hw - 0.2, D1 - 0.1, ztop - 0.2), (-hw + 0.2, D1 - 0.1, ztop - 0.2))
         fc("black", (-hw, D1, ztop), (hw, D1, ztop), (hw, D1 + 0.4, ztop), (-hw, D1 + 0.4, ztop))
-        for zz in (1.5, 3.0):
+        proud = w.get("square") and ztop - Z[r1] > 0.6
+        if proud:
+            # (Its sign stands up past the row behind it: its back.)
+            fc("black", (hw, D1 + 0.4, Z[r1]), (-hw, D1 + 0.4, Z[r1]), (-hw, D1 + 0.4, ztop), (hw, D1 + 0.4, ztop))
+            for a in (-hw, hw):
+                fc("black", (a, D1, Z[r1]), (a, D1 + 0.4, Z[r1]), (a, D1 + 0.4, ztop), (a, D1, ztop))
+        for zz in () if proud else (1.5, 3.0):
             pipe(RAILS, pt(-hw, D1 + 0.3, Z[r1] + zz), pt(hw, D1 + 0.3, Z[r1] + zz), 0.07, 4)
         if w.get("exit", True):
             exits.append((*pt(0, D1 - 0.12, zc + 0.75), -nx, -ny))

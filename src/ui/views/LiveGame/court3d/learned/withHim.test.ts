@@ -45,8 +45,8 @@ test("the way his man is off and he is not, less the farther apart they are", ()
 test("up on his man inside, he stays on him", () => {
 	// (Of the men inside with their own man within 2.5 ft, off the ball: how
 	// many still have him there 0.4 s on.)
-	const stay = (withHim?: number[][]) => {
-		const nets = { ...N, settings: { ...N.settings, withHim } };
+	const stay = (more: Partial<Nets["settings"]>) => {
+		const nets = { ...N, settings: { ...N.settings, ...more } };
 		let on = 0;
 		let n = 0;
 		for (const [q, c] of cases.entries()) {
@@ -80,8 +80,10 @@ test("up on his man inside, he stays on him", () => {
 		return on / n;
 	};
 	const none = WITH_GAP.map(() => 0);
-	const now = stay();
-	const without = stay([none, none]);
+	// (By the moves alone: his own next step, helpStep.ts, has its own say.)
+	const moves = { guardW: 0, helpStepW: 0 };
+	const now = stay(moves);
+	const without = stay({ ...moves, withHim: [none, none] });
 	// (0.68 and 0.55; NBA 0.71. 0.70 and 0.67 with men stood in the lane as
 	// long as they liked, the easiest to stay on: see rules.ts THREE SECONDS.)
 	expect(now).toBeGreaterThan(0.65);
