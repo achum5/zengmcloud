@@ -35,7 +35,7 @@ import { courtTexture } from "./courtTexture.ts";
 import { useCourtArt } from "../courtArt/useCourtArt.ts";
 import { useWideFloor } from "../useWideFloor.ts";
 import { glReady } from "./sprite.ts";
-import { neutralHost, siteOf } from "./neutralSite.ts";
+import { homeLeftOf, neutralHost, siteOf } from "./neutralSite.ts";
 import { crowdFaces } from "./crowdFaces.ts";
 import { houseFill } from "./houseNight.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
@@ -889,10 +889,12 @@ const CourtHere = ({
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid, clipWaits]);
+	// (Which bench is the home team's, in the building it is in.)
+	const ends = homeLeftOf(home, boxScore);
 	const { timeline: latestTl } = useStaged<Staged>(
 		events,
 		roster,
-		`${gid}|${gender}|${introKind}|${JSON.stringify(stakes ?? null)}|${JSON.stringify(switches ?? null)}|${playedIn}`,
+		`${gid}|${gender}|${introKind}|${JSON.stringify(stakes ?? null)}|${JSON.stringify(switches ?? null)}|${playedIn}|${ends.homeLeft === true}`,
 		(w) =>
 			stageCourt(
 				{
@@ -903,6 +905,7 @@ const CourtHere = ({
 					intro: introKind,
 					stakes,
 					season: playedIn,
+					...ends,
 					...switches,
 				},
 				w,

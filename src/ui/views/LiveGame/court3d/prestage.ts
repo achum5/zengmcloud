@@ -7,6 +7,7 @@ import {
 } from "./courtInput.ts";
 import { type ClipLines, dropStagedCourt, stageCourt } from "./stageCourt.ts";
 import { switchesOf } from "./switches.ts";
+import { homeLeftOf } from "./neutralSite.ts";
 import type { CourtInput } from "./director.ts";
 import { headsAhead } from "./headsAhead.ts";
 
@@ -47,6 +48,7 @@ export const courtInputOf = (
 			nationalTitle: boxScore?.nationalTitle,
 		}),
 		season: seasonOf(boxScore),
+		...homeLeftOf(raw[0], boxScore),
 		// (Staged the way the device that simmed it stages a game, as the
 		// court does - see switches.ts.)
 		...switchesOf(boxScore),

@@ -37,7 +37,7 @@ import {
 	styledBanners,
 } from "./bannerStyle.ts";
 import {
-	arenaBowlKey,
+	homeBenchLeft,
 	type Bowl,
 	bowlLoaded,
 	buildingBoard,
@@ -94,7 +94,7 @@ import {
 } from "./meshBody.ts";
 import {
 	type NeutralHost,
-	neutralBowlKey,
+	gameBowlKey,
 	neutralHost,
 	siteOf,
 } from "./neutralSite.ts";
@@ -119,7 +119,7 @@ import {
 	practiceGymOf,
 } from "./teamDay/gymGame.ts";
 import type { RoomData } from "./teamDay/room.ts";
-import type { Side } from "./geometry.ts";
+import { type Side, withEnds } from "./geometry.ts";
 import type { ChampsTeam } from "./champs.ts";
 import { COMMISSIONER, commissioner } from "./draftStage.ts";
 import { paintTitleWall } from "./titleWall.ts";
@@ -461,6 +461,9 @@ export type CourtLooks = {
 	champs: [ChampsTeam, ChampsTeam];
 	trophyShape: TrophyShape;
 	titleWall?: (side: Side) => PicCanvas | undefined;
+	// The home team's bench the left one, in the building it is in (see
+	// geometry.ts).
+	homeLeft: boolean;
 	// The players' heads and faces; heads still being made, faces still to
 	// come in, and heads come in, all told (see courtFrames.ts warming).
 	heads: Map<number, Head>;
@@ -734,6 +737,7 @@ export const makeCourtLooks = ({
 			return !!scene.current?.headsFirst && !menSet.shown;
 		},
 		headsIn: 0,
+		homeLeft: false,
 		meshWait: mesh === "loading",
 		look: { current: undefined as never },
 		turn: () => {
@@ -923,6 +927,15 @@ export const makeCourtLooks = ({
 		);
 		gymOn = !!gymVenue;
 		bare = noArenaIn(sc?.venue);
+		// The bowl built in Blender, by its key (see below):
+		// (The home team's own building, if it is one of the real ones built
+		// - see bowlData.ts ARENA_BOWLS - or a school's, by its seats that
+		// night.)
+		bowlKey = gameBowlKey(home, season, of.arena);
+		// (Which bench is the home team's there: as the game is staged - see
+		// neutralSite.ts homeLeftOf. A scene's own stands as it was laid out.)
+		const left = !sc && !practiceGym && homeBenchLeft(bowlKey);
+		l.homeLeft = left;
 		indoors = gymOn || !!sc?.venue?.room;
 		const host = hostOf(
 			[
@@ -972,8 +985,12 @@ export const makeCourtLooks = ({
 			att: of.att,
 			playoffs: of.playoffs,
 		};
-		const paint = paintOf([gid, fans, bare], () =>
-			bare ? buildingNone() : paintBuilding(away, home, night, gid, fans, host),
+		const paint = paintOf([gid, fans, bare, left], () =>
+			bare
+				? buildingNone()
+				: withEnds(left, false, () =>
+						paintBuilding(away, home, night, gid, fans, host),
+					),
 		);
 		// The building's sponsors (see adsFor), and what is on its boards.
 		const plan = adsOf([gid, adPictures], () =>
@@ -1082,23 +1099,6 @@ export const makeCourtLooks = ({
 				),
 			);
 		});
-		// The bowl built in Blender, by its key (see below):
-		// (The home team's own building, if it is one of the real ones built
-		// - see bowlData.ts ARENA_BOWLS - or a school's, by its seats that
-		// night.)
-		bowlKey = site
-			? neutralBowlKey(site)
-			: arenaBowlKey(
-					home,
-					season,
-					typeof home?.tid === "number" && isSchoolTid(home.tid)
-						? {
-								seats: of.arena?.capacity,
-								sid: schoolSid,
-								own: of.arena?.own,
-							}
-						: undefined,
-				);
 		const itsFloor = collegeBuilding(bowlKey)?.floor;
 		if (itsFloor !== ownFloor) {
 			ownFloor = itsFloor;
@@ -1412,16 +1412,18 @@ export const makeCourtLooks = ({
 		// scene's own people - see authored.ts.)
 		// (A title that can be won tonight: whoever hands the trophy over there
 		// too, his head ready - see titleStage.ts.)
-		const crew = crewOf([gid, season, gymOn, of.title], () => [
-			...crewFor(
-				gid ?? 0,
-				away,
-				// (In its gym, the first squad's coach the team's own: him as he
-				// is at its games.)
-				gym ? { ...home, name: gym.name ?? home?.name } : home,
-				host ? arenaSpecFor(host) : undefined,
-				season,
-				gid !== undefined && isCollegeGid(gid),
+		const crew = crewOf([gid, season, gymOn, of.title, left], () => [
+			...withEnds(left, false, () =>
+				crewFor(
+					gid ?? 0,
+					away,
+					// (In its gym, the first squad's coach the team's own: him as he
+					// is at its games.)
+					gym ? { ...home, name: gym.name ?? home?.name } : home,
+					host ? arenaSpecFor(host) : undefined,
+					season,
+					gid !== undefined && isCollegeGid(gid),
+				),
 			).filter((m) => !gymOn || inGym(m)),
 			...(sc?.cast ?? []),
 			...(of.title ? [commissioner()] : []),

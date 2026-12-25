@@ -910,8 +910,8 @@ MATS = {
     "suiteFloor": mat_diffuse("suiteFloor", hexrgb("#6a5847")),
     "suiteCeil": mat_diffuse("suiteCeil", hexrgb("#d8d0c4")),
     "suiteLight": mat_emit("suiteLight", (1.0, 0.72, 0.45, 1), float(os.environ.get("SUITE_POWER", "2.0"))),
-    "suiteAccent": mat_diffuse("suiteAccent", hexrgb("#7a2b25")),
-    "counter": mat_diffuse("counter", hexrgb("#3b2a20")),
+    "suiteAccent": mat_diffuse("suiteAccent", hexrgb(SPEC.get("SUITE_ACCENT", "#7a2b25"))),
+    "counter": mat_diffuse("counter", hexrgb(SPEC.get("COUNTER", "#3b2a20"))),
     "counterTop": mat_diffuse("counterTop", hexrgb("#cfc8bb")),
     "tv": mat_emit("tv", (0.45, 0.58, 0.8, 1), float(os.environ.get("TV", "0.4"))),
     "mullion": mat_diffuse("mullion", hexrgb("#1a1b1f")),
@@ -4020,6 +4020,7 @@ elif ROOF == "closed":
     # "mat" where they aren't the ceiling's own;
     # "downs": round lamps let into it (the Levien Gymnasium's), {"at": [((x, y),
     # ...), ...] in groups, each where it is on the plan, "r": how big round};
+    # "ductMat": what the "ducts" are of ("pilaster").
     # "ducts": round ones [(radius, z, [(x, y), ...]), ...] from the middle of
     # the floor; "pendants": lamps hung from it, (z, [(x, y), ...]), alike in
     # every quarter.
@@ -4031,11 +4032,31 @@ elif ROOF == "closed":
     # the last), "turn": where one of the foot's corners is, in degrees round
     # from the right end's way, "seam": how wide the joint along each edge
     # is, "puff": how far each triangle's middle hangs in under its corners}.
+    #   And one of four peaks (the Finneran Pavilion's): "peaks", a square roof
+    # turned 45 degrees to the floor, in four pieces of twisted plane that meet
+    # over center court. {"pier": (x, y, z), the low corners, on the diagonals;
+    # "crown": how high over center court, "tip": over the stands' outer corners;
+    # "beam": (w, deep) of the timber from the crown down to each pier, "edge": of
+    # the one along each wall; "girders": (how many a piece, w, deep), from one
+    # beam across, "cross": (w, deep) of the one across them in the middle;
+    # "ribs": (how many, w, deep) in the ceiling between those; "strips": long
+    # lamps under it, {"every": a share of the piece, "w", "drop"};
+    # "mats": what the "girder"s, the "rib"s and the "timber" are of.}
+    #   "lit": the house lights' own places, [(x, y, z, w, d, share), ...] from
+    # the middle of the floor, alike both ways.
     # A lamp's third number: how high it is, where that isn't just under it.
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     CL = SPEC["CLOSED"]
     DM_ = CL.get("dome")
-    if DM_:
+    PK_ = CL.get("peaks")
+    if PK_:
+
+        def closed_at(x, y):
+            a, b = sorted((abs(x) / PK_["pier"][0], abs(y) / PK_["pier"][1]), reverse=True)
+            m, t = min(1.0, (a + b) / 2), min(1.0, (a - b) / 2)
+            return PK_["crown"] * (1 - m) * (1 - t) + PK_["pier"][2] * (m * (1 - t) + t * (1 - m)) + PK_["tip"] * m * t
+
+    elif DM_:
         _ball = (DM_["r"] ** 2 + DM_["rise"] ** 2) / (2 * DM_["rise"])
         closed_at = lambda x, y: DM_["z"] + DM_["rise"] - _ball + math.sqrt(max(0.0, _ball**2 - min(x * x + y * y, DM_["r"] ** 2)))
     else:
@@ -4104,6 +4125,70 @@ elif ROOF == "closed":
             low = up_ * -0.1
             face("slats", [tuple(Vector(p) + side * o + low) for p, o in ((a, -1), (b, -1), (b, 1), (a, 1))], (0, 0, -1))
 
+    def four_peaks(p):
+        # (Each piece between two piers, a and b, the crown and the wall's
+        # corner; m along the crown's beam to a, t along the one to b: a line
+        # across it either way is straight.)
+        px, py, pz = p["pier"]
+        piers = [(-px, -py), (px, -py), (px, py), (-px, py)]
+        n = p["girders"][0] + 1
+        mats = {"girder": "column", "rib": "slats", "timber": "wood", **p.get("mats", {})}
+
+        def at_(i, m, t, down=0.0):
+            (ax, ay), (bx, by) = piers[i], piers[(i + 1) % 4]
+            z = p["crown"] * (1 - m) * (1 - t) + pz * (m * (1 - t) + t * (1 - m)) + p["tip"] * m * t
+            return (CX + ax * m + bx * t, CY + ay * m + by * t, z - down)
+
+        def bar(mat, a, b, w, deep, faces="lrb"):
+            # A straight one, hung from a to b (their tops), its sides upright.
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            ln = math.hypot(dx, dy)
+            ox, oy = -dy / ln * w / 2, dx / ln * w / 2
+            q = lambda e, o, d: (e[0] + ox * o, e[1] + oy * o, e[2] - d)
+            for o in ((1,) if "l" in faces else ()) + ((-1,) if "r" in faces else ()):
+                face(mat, [q(a, o, 0.0), q(b, o, 0.0), q(b, o, deep), q(a, o, deep)], (ox * o, oy * o, 0))
+            if "b" in faces:
+                face(mat, [q(a, -1, deep), q(b, -1, deep), q(b, 1, deep), q(a, 1, deep)], (0, 0, -1))
+
+        def twisted(mat, q, out):
+            # (In two: no one flat face goes through all four, and what lies
+            # a little off its own face is seen by nobody.)
+            face(mat, [q[0], q[1], q[2]], out)
+            face(mat, [q[0], q[2], q[3]], out)
+
+        _, gw, gd = p["girders"]
+        rn, rw, rd_ = p["ribs"]
+        cw, cd_ = p["cross"]
+        st = p["strips"]
+        for i in range(4):
+            for j in range(n):
+                for k in range(6):
+                    twisted("ceiling", [at_(i, m, t) for m, t in ((j / n, k / 6), ((j + 1) / n, k / 6), ((j + 1) / n, (k + 1) / 6), (j / n, (k + 1) / 6))], (0, 0, -1))
+            for r in range(rn):
+                t = (r + 0.5) / rn
+                w = rw / 2 / math.dist(at_(i, 0, 0)[:2], at_(i, 0, 1)[:2])
+                for o in (-w, w):
+                    a, b = at_(i, 0.0, t, rd_), at_(i, 1.0, t, rd_)
+                    e = at_(i, 0.0, t + o)
+                    twisted(mats["rib"], [at_(i, 0.0, t + o), at_(i, 1.0, t + o), b, a], (e[0] - a[0], e[1] - a[1], -rw / rd_))
+            for j in range(1, n):
+                bar(mats["girder"], at_(i, j / n, 0.0), at_(i, j / n, 1.0), gw, gd)
+            bar(mats["girder"], at_(i, 0.0, 0.5), at_(i, 1.0, 0.5), cw, cd_)
+            for j in range(n):
+                # (Staggered: each bay's half a step on from the one before.)
+                t = st["every"] * (0.45 if j % 2 == 0 else 0.95)
+                while t < 0.99:
+                    a, b = at_(i, (j + 0.18) / n, t, st["drop"]), at_(i, (j + 0.92) / n, t, st["drop"])
+                    bar("steel", a, b, st["w"], 0.3, "lr")
+                    bar("glowWhite", a, b, st["w"], 0.3, "b")
+                    t += st["every"]
+            # The timber: from the crown, along both walls.
+            bar(mats["timber"], at_(i, 0.0, 0.0), at_(i, 1.0, 0.0), *p["beam"])
+            for a, b in ((at_(i, 1.0, 0.0), at_(i, 1.0, 1.0)), (at_(i, 0.0, 1.0), at_(i, 1.0, 1.0))):
+                bar(mats["timber"], a, b, *p["edge"])
+
+    if PK_:
+        four_peaks(PK_)
     if DM_:
         triangle_dome(DM_)
     _slots = CL.get("slots", ())
@@ -4168,7 +4253,7 @@ elif ROOF == "closed":
             # (On a little past each bend, or it gapes there.)
             t = 0.42 * r / math.dist(a, b)
             ends_ = ((p[0] + (p[0] - q[0]) * (t if p not in (pts[0], pts[-1]) else 0.0), p[1] + (p[1] - q[1]) * (t if p not in (pts[0], pts[-1]) else 0.0)) for p, q in ((a, b), (b, a)))
-            pipe("pilaster", *((CX + x, CY + y, z) for x, y in ends_), r, 10, step=24.0)
+            pipe(CL.get("ductMat", "pilaster"), *((CX + x, CY + y, z) for x, y in ends_), r, 10, step=24.0)
     if CL.get("pendants"):
         z, at = CL["pendants"]
         PENDANTS += sorted({(CX + sx * x, CY + sy * y, z) for x, y in at for sx in (-1, 1) for sy in (-1, 1)})
@@ -4188,9 +4273,10 @@ elif ROOF == "closed":
     else:
         BAN_Y = Y0 - BANNERS_BACK
         BATTEN_Z = CZ + 10.0
-        pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.12, 6, step=12)
-        for x in range(-72, 73, 24):
-            pipe("steel", (CX + x, BAN_Y, BATTEN_Z), (CX + x, BAN_Y, closed_z(BAN_Y - CY)), 0.05, 4)
+        _bw = BANNERS_FAR / 2 if PK_ else 72.0
+        pipe("steel", (CX - _bw - 4, BAN_Y, BATTEN_Z), (CX + _bw + 4, BAN_Y, BATTEN_Z), 0.12, 6, step=12)
+        for x in np.linspace(-_bw, _bw, 2 * int(_bw // 24) + 1):
+            pipe("steel", (CX + x, BAN_Y, BATTEN_Z), (CX + x, BAN_Y, closed_at(x, BAN_Y - CY)), 0.05, 4)
 elif not SHELL:
     # The deck, in squares (its light baked at each corner: brighter over the
     # court than out over the stands).
@@ -5318,7 +5404,14 @@ for (cx, cy, sx, sy) in [
     (X0 - 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
     (X1 + 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
 ]:
+    if ROOF == "closed" and CL.get("lit"):
+        break
     add_area("house", (cx, cy, CZ + 10), (sx, sy), 260000 * HOUSE)
+if ROOF == "closed":
+    for x, y, z, w, d, share in CL.get("lit", ()):
+        for sx in (-1, 1) if x else (1,):
+            for sy in (-1, 1) if y else (1,):
+                add_area("house", (CX + sx * x, CY + sy * y, z), (w, d), 260000 * HOUSE * share)
 HOUSE_OUT = SPEC.get("HOUSE_OUT", (100.0, 78.0))
 for (cx, cy, sx, sy) in [
     ((X0 + X1) / 2, Y0 - 95, X1 - X0 + 150, 40),
@@ -5333,6 +5426,8 @@ for (cx, cy, sx, sy) in [
         across = abs(cy - CY) > 1
         add_area("houseUp", (cx, cy, ZROOF - ROOF_GABLE * abs(cy - CY) - 8), (2 * HOUSE_OUT[0], 30) if across else (30, 2 * HOUSE_OUT[1] - 40), 160000 * HOUSE)
         continue
+    if ROOF == "closed" and CL.get("lit"):
+        break
     if ROOF == "closed":
         # (A low ceiling's: over the top rows, right under it.)
         cx, cy = CX + (cx - CX) * 0.68, CY + (cy - CY) * 0.68
@@ -5515,6 +5610,10 @@ if ROOF_GABLE:
 # (Flat walls at its ends: none from behind them.)
 if GRID:
     SEEN_FROM = [p for p in SEEN_FROM if abs(p[0] - CX - GRID.get("mid", (0, 0))[0]) < GRID["out"][0] - 1.0]
+
+# (Nor from over one of four peaks, low at its sides.)
+if ROOF == "closed" and CL.get("peaks"):
+    SEEN_FROM = [(x, y, min(z, closed_at(x - CX, y - CY) - 6.0)) for x, y, z in SEEN_FROM]
 
 # (WALLED, where a hall's two end walls stand, right across it: none from behind
 # them, nor from over its ceiling.)
@@ -5804,7 +5903,9 @@ def face_the_floor(objs, seats=()):
                     front, back = covers
             elif big and min(looks) >= BACK_LOOKS and f.calc_area() * min(looks) / sum(looks) >= BACK_WORTH * (len(f.verts) - 2):
                 both.append(f)
-            if back > front:
+            # (A twisted roof's ceiling is right as it was laid: its ribs lie
+            # so close under it that few looks at it count.)
+            if back > front and not (ROOF == "closed" and CL.get("peaks") and o.name.split(".")[0] == "ceiling" and n.z < 0):
                 turn.append(f)
         if turn:
             bmesh.ops.reverse_faces(bm, faces=turn)
