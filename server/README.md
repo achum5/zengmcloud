@@ -120,6 +120,11 @@ meanwhile. A fantasy draft goes by the same ones.
   all of the others.
 - The lottery is held here, and `control/lotteryReveal` has every device draw it
   pick by pick at the same moment. News of it waits for the end of that.
+- A GM is told that their pick is close, as many picks away as they set on the
+  Multiplayer page (`src/common/gmAlerts.ts`, kept with the person), and that
+  they are on the clock: on their phones, in their team's post in Discord, and
+  there by name if they gave their Discord user ID. What the draft has gone past
+  by the time it's sent isn't.
 - Whoever runs the draft can pause it, give more time, pick for a team and take
   the last pick back, which pauses it.
 

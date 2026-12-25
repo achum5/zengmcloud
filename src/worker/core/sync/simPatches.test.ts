@@ -360,6 +360,8 @@ describe("a sim's players over the wire", () => {
 	test("a patch for a record this device doesn't have stops the apply", async () => {
 		resetG();
 		const p0 = genPlayer();
+		// (Nobody has this one, whatever league another file left open here.)
+		p0.pid = 1_000_000;
 		await resetCache({ players: [] });
 		let failed = false;
 		try {

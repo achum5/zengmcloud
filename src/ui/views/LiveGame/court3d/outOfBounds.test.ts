@@ -177,14 +177,18 @@ describe("3D out of bounds", () => {
 						continue;
 					}
 					checked += 1;
+					// (Called the other way at first now and then, and put right by a
+					// look at it: whose ball it ends up - see reviews.ts.)
+					const ball =
+						tl.reviews?.find((r) => Math.abs(r.call - f.t) < 1)?.team ?? f.team;
 					const touch = lastTouch(tl, f.t, pids);
 					const beat = tl.beats.find((b) => b.preStart <= f.t && f.t <= b.end);
 					const what = `${seed} @${Math.round(f.t)} ${beat?.type}`;
 					if (touch.pid === undefined) {
 						wrong.push(`${what}: ${touch.why}`);
 					} else if (
-						teamOf.get(touch.pid) === f.team &&
-						!touch.also?.some((pid) => teamOf.get(pid) !== f.team)
+						teamOf.get(touch.pid) === ball &&
+						!touch.also?.some((pid) => teamOf.get(pid) !== ball)
 					) {
 						wrong.push(
 							`${what}: last off ${touch.pid} (${touch.why} ${Math.round(f.t - touch.t)}ms before), but it's their ball`,

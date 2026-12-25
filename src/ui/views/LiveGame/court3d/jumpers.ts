@@ -498,7 +498,9 @@ export const releaseKeys = (
 	const going = setTo + (r.release - setTo) * 0.5;
 	const snapAt = r.release + 0.05;
 	const held = Math.max(snapAt + 0.04, r.holdTo);
-	const lift = b.dipAt + (r.setAt - b.dipAt) * 0.45;
+	// (As far through the time up as it is through the way up: the ball comes up
+	// at one speed, not whipped up to his chest and then slowed to the set.)
+	const lift = b.dipAt + (r.setAt - b.dipAt) * 0.6;
 	const keys: [number, JumperKey][] = [
 		[
 			0,
