@@ -59,7 +59,10 @@
 #     row's tread), rise (first, more each; rises [(from row, rise), ...] in
 #     its place where it steps up in more than one pitch); edge [(D, st), ...] where its
 #     ends are at each distance out (its span's own st left out) - a corner's
-#     has two, its span's first and its second: [(D, st, st), ...]; aisles
+#     has two, its span's first and its second: [(D, st, st), ...]; or
+#     {"lines": [its first end's, its second's]}, each a line on the plan,
+#     [(x, y), ...] as "P" (or {quarter: line}), that its ends keep to row by
+#     row; aisles
 #     [st, or [(D, st), ...] for one that isn't square to the rows; {"at":
 #     one of those, "only": quarters}; {"line": [(x, y), (x, y)]}: straight
 #     from one point on the plan to another, as "P"; its own rows (from, to),
@@ -86,7 +89,9 @@
 #     but from that row back; cuts [{q, rows (from, to), a, b:
 #     [(D, st), ...]}] no rows between two lines, a the first along the path
 #     (a corner's way out to the floor; open: how high the wall behind it
-#     starts, the way on in under it); wall (its front's and ends'
+#     starts, the way on in under it; or {q: (first quarter, second), rows,
+#     lines: (line, line)}: from one line on the plan in the one quarter on
+#     along the path to another in the other); wall (its front's and ends'
 #     material, foot: their bottom, lip: how far over the first row; jut:
 #     (material, lip) where a row further back runs on past the ones in front
 #     of it; ends [(from D, material - a pair: its left
@@ -356,6 +361,15 @@ def build(k, spec):
             else:
                 b = m
         return on_plan(q, x0 + (x1 - x0) * a, y0 + (y1 - y0) * a)[0]
+
+    def on_path_of(q, pts, D):
+        # The same for a line with bends in it (its points further and further
+        # out), or one of its own in each quarter.
+        pts = pts[q] if isinstance(pts, dict) else pts
+        for pair in zip(pts, pts[1:]):
+            if on_plan(q, *pair[1])[1] >= D:
+                break
+        return on_line(q, pair, D)
 
     def at(q, st, D=None):
         if isinstance(st, dict):
@@ -703,8 +717,10 @@ def build(k, spec):
             if edge:
                 qa, qb = SIDES.get(region, (region, region))
                 ea, eb = [], []
-                for De, *st in edge:
-                    a, b = at(qa, st[0]), at(qb, st[-1])
+                lines_ = isinstance(edge, dict)
+                for De, *st in [(De,) for De in sorted({*D, *(De + e for De in D for e in (-1e-3, 1e-3))})] if lines_ else edge:
+                    a, b = (on_path_of(q, edge["lines"][i], De) for q, i in ((qa, 0), (qb, -1))) if lines_ else (at(qa, st[0]), at(qb, st[-1]))
+                    st = edge["lines"] if lines_ else st
                     a, b = between(b, a) if len(st) > 1 and ((b - a) % L) > L / 2 else between(a, b)
                     # (Each on the same turn of the path as the span.)
                     j = round((s0 - a) / L)
@@ -790,6 +806,13 @@ def build(k, spec):
 
             cuts_ = []  # (rows, u at each D of its one side, of its other)
             for c in dk.get("cuts", ()):
+                if "lines" in c:
+                    # (Between two lines on the plan, in two quarters.)
+                    qs, ls = c["q"], c["lines"]
+                    if all(q in quads({}, region) for q in qs):
+                        g = [lambda De, q=q, ln=ln: on_path_of(q, ln, De) for q, ln in zip(qs, ls)]
+                        cuts_.append((c["rows"], *g, c.get("open")))
+                    continue
                 if c["q"] in quads({}, region):
                     f = lambda pts, De, q=c["q"]: _on(pts, De, lambda st: at(q, st, None))
                     cuts_.append((c["rows"], lambda De, c=c, f=f: f(c["a"], De), lambda De, c=c, f=f: f(c["b"], De), c.get("open")))
@@ -1957,12 +1980,14 @@ def build(k, spec):
         if pn["mat"] == "ribbon":
             # (A ribbon board off the rings: the picture along it by the feet
             # as on theirs, its middle in the middle, the right way round for
-            # whoever it faces. Its foot's two corners first, then its top's.)
+            # whoever it faces. Its foot's two corners first, then its top's.
+            # along: one piece of a long one, its middle so many feet to the
+            # right of the picture's.)
             q = list(pn["pts"])
             if (q[1][0] - q[0][0]) * pn["out"][1] - (q[1][1] - q[0][1]) * pn["out"][0] < 0:
                 q = [q[1], q[0], q[3], q[2]]
             h = math.dist(q[0], q[1]) / 2 / k["RIBBON_ROUND"]
-            m = k["RIBBON_MID"] / k["RIBBON_ROUND"]
+            m = (k["RIBBON_MID"] + pn.get("along", 0.0)) / k["RIBBON_ROUND"]
             acc("ribbon").poly(q[::-1], [(m - h, 1), (m + h, 1), (m + h, 0), (m - h, 0)])
             continue
         face(pn["mat"], pn["pts"], pn.get("out", (0, 0, -1)))

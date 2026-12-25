@@ -129,7 +129,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // Pavilion's one low ring, a mark under it, and a screen over each corner of the
 // floor's stands (its build_hoopla); the State Farm Center's four leaning out
 // under a square ring with its name in letters on top, over a round one, a
-// long one over either side's upper seats (its build_visor). Before there were
+// long one over either side's upper seats (its build_visor); the Fertitta
+// Center's none over the floor, a long low one on the wall over each end, off to
+// one side of it (its build_letterbox). Before there were
 // screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials). The four-sided
@@ -189,6 +191,7 @@ export const BUILDING_BOARDS = [
 	"taper",
 	"billow",
 	"billboard",
+	"letterbox",
 	"frame",
 	"trunk",
 	"campus",
@@ -434,6 +437,7 @@ const FILES: Record<BoardFile, number> = {
 	taper: 1,
 	billow: 1,
 	billboard: 1,
+	letterbox: 1,
 	frame: 1,
 	trunk: 1,
 	funnel: 1,
