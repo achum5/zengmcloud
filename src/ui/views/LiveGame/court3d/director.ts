@@ -365,7 +365,7 @@ import { TITLE_AT, type TitleStage } from "./titleTimes.ts";
 import { stagedEarly, stagingBeat } from "./stagingTick.ts";
 import { passHands } from "./passHands.ts";
 import { keepBodiesSolid } from "./solid.ts";
-import { ballMeetsHands } from "./ballMeets.ts";
+import { ballMeetsHands, offTheFloor } from "./ballMeets.ts";
 import {
 	inSecondHalf,
 	joinsLive,
@@ -40509,7 +40509,9 @@ class Director {
 				continue;
 			}
 			const tr = this.track(s.to.pid);
-			if (!tr) {
+			// (Not a mate's pass coming up to him off the floor: that is no loose
+			// ball, and it gets there when it was thrown to.)
+			if (!tr || offTheFloor(ball, i, (pid) => this.track(pid)?.team)) {
 				continue;
 			}
 			const P = this.posAt(tr.pid, s.t1, false, true);
