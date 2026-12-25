@@ -10,14 +10,18 @@ import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
 import {
 	postCatch,
+	postComes,
 	postDone,
 	postHelp,
 	postHold,
 	postOdds,
+	postPlace,
 	postsOn,
 	postWay,
+	postWorked,
 } from "./postUp.ts";
 import type { RatingKey } from "../ratings.ts";
+import { toLeaveLane } from "../rules.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let N: Nets;
@@ -53,6 +57,10 @@ test("big men who play inside post up, on smaller men most; nobody off a floater
 	expect(postOdds("post", "floater", 8, 12, big)).toBe(0);
 	expect(postOdds("mid", "shoot", 18, 12, big)).toBe(0);
 	expect(postOdds("post", "hook", 8, 4, big)).toBe(0);
+	// (One in ten of them NBA ones, let go right at the rim.)
+	expect(postOdds("post", "hook", 8, 12, 0.5)).toBeGreaterThan(
+		5 * postOdds("rim", "layup", 3, 12, 0.5),
+	);
 	expect(postOdds("post", "hook", 8, 12, guard)).toBeLessThan(0.05);
 });
 
@@ -64,7 +72,7 @@ test("he is thrown it out by the block, as long before his shot as there is time
 		expect(r).toBeGreaterThan(5);
 		expect(r).toBeLessThan(18);
 		const held = postHold(rng, 4)!;
-		expect(held).toBeGreaterThan(1.1);
+		expect(held).toBeGreaterThan(2.2);
 		expect(held).toBeLessThanOrEqual(4.001);
 	}
 	expect(postHold(rng, 1.3)).toBeUndefined();
@@ -81,6 +89,64 @@ test("he is thrown it out by the block, as long before his shot as there is time
 	expect(postHelp(0.3, 5)).toBeLessThan(postHelp(0.3, 12));
 });
 
+test("there in good time, and in to his shot from where he caught it, no longer in the lane than he may be", () => {
+	// (Far off it: he sets off, no harder than a man can. By it with time left:
+	// left to himself.)
+	const from = { x: 30, y: 40 };
+	const to = { x: 14, y: 38 };
+	const still = { x: 0, y: 0 };
+	const goes = postComes(from, still, to, 2, 0.4)!;
+	expect(goes.x).toBeLessThan(from.x);
+	expect(Math.hypot(goes.x - from.x, goes.y - from.y)).toBeLessThan(1.5);
+	expect(postComes({ x: 15, y: 38 }, still, to, 3, 0.4)).toBeUndefined();
+	// Backing him in: from his catch, out of the pace he had, to his shot.
+	const work = {
+		t: 100,
+		at: [14, 38] as [number, number],
+		v: [-6, 0] as [number, number],
+		to: [9.5, 29] as const,
+		rel: 140,
+	};
+	expect(postPlace(work, 100)).toEqual({ x: 14, y: 38 });
+	const end = postPlace(work, 140);
+	expect(end.x).toBeCloseTo(9.5);
+	expect(end.y).toBeCloseTo(29);
+	let inside = 0;
+	let last = Infinity;
+	for (let f = 100; f <= 140; f++) {
+		const at = postPlace(work, f);
+		inside += toLeaveLane(at.x, at.y) > 0 ? 1 : 0;
+		const off = Math.hypot(at.x - 9.5, at.y - 29);
+		// (Never backed away from it.)
+		expect(off).toBeLessThan(last + 0.01);
+		last = off;
+	}
+	expect(inside).toBeLessThan(28);
+});
+
+test("one he backed his man down in, and ones he did not", () => {
+	const row = (
+		n: number,
+		at: (u: number) => [number, number],
+	): [number, number][] => Array.from({ length: n + 1 }, (_, k) => at(k / n));
+	const off = (him: [number, number][], ft: number) =>
+		him.map(([x, y]): [number, number] => {
+			const r = Math.hypot(x, y);
+			return [x - (x * ft) / r, y - (y * ft) / r];
+		});
+	const backs = row(30, (u) => [3, 13 - 5 * u]);
+	expect(postWorked(backs, [off(backs, 2.2)])).toBe(true);
+	// (His man nowhere near, no time for it, run out past the arc, or straight
+	// down the lane from there.)
+	expect(postWorked(backs, [off(backs, 7)])).toBe(false);
+	const quick = row(13, (u) => [3, 11 - 3 * u]);
+	expect(postWorked(quick, [off(quick, 2.2)])).toBe(false);
+	const out = row(30, (u) => [3, 13 + 14 * Math.sin(Math.PI * u) - 5 * u]);
+	expect(postWorked(out, [off(out, 2.2)])).toBe(false);
+	const drive = row(20, (u) => [3, 17 - 14 * u]);
+	expect(postWorked(drive, [off(drive, 2.2)])).toBe(false);
+});
+
 test("played as one, his mates leave him his side of the floor", () => {
 	const cases = (
 		fx as unknown as { start: LearnedStart; result: LearnedResult }[]
@@ -89,6 +155,7 @@ test("played as one, his mates leave him his side of the floor", () => {
 			holder !== r.shooter && (r.go ?? r.t) >= 7,
 	);
 	let posts = 0;
+	let posted = 0;
 	const near = [0, 0];
 	const looks = [0, 0];
 	for (const c of cases) {
@@ -114,6 +181,7 @@ test("played as one, his mates leave him his side of the floor", () => {
 					continue;
 				}
 				posts += post ? 1 : 0;
+				posted += g.posted ? 1 : 0;
 				let a = last;
 				while (a > 0 && g.frames[a - 1]!.holder === s) {
 					a--;
@@ -140,6 +208,8 @@ test("played as one, his mates leave him his side of the floor", () => {
 		}
 	}
 	expect(posts).toBeGreaterThan(cases.length);
+	// (The first draw, from all kinds of starts.)
+	expect(posted / posts).toBeGreaterThan(0.3);
 	// (NBA 9 in 100; these starts 30 and more before they were one.)
 	expect(near[1]! / looks[1]!).toBeLessThan(0.2);
 	expect(near[1]! / looks[1]!).toBeLessThan((0.75 * near[0]!) / looks[0]!);

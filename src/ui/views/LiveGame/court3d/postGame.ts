@@ -262,13 +262,21 @@ const oneTo = (
 // him over the first half of it, and the nearest help was 10 ft off; of ours, 45,
 // and 7 - drives and catches in a crowd, most of them. So `odds` of it go by how
 // much likelier theirs were to have the nearest mate, the second and the nearest
-// help that far off (feet, no further than ROOM.far counted) than ours.
-const ROOM = { by: [0.196, 0.146, 0.281], far: [24, 28, 14], less: 11.1 };
-export const roomed = (one: number, off: number[]): number => {
+// help that far off (feet, no further than ROOM.far counted) than ours. (Who
+// passes out of there in the end was at it far likelier than who shoots it: a
+// shot of a post-up is called one, a pass never, and NBA men passed out of 1.4
+// a game.)
+const ROOM = {
+	by: [0.196, 0.146, 0.281],
+	far: [24, 28, 14],
+	less: 11.1,
+	out: 7,
+};
+export const roomed = (one: number, off: number[], out = false): number => {
 	if (one <= 0) {
 		return 0;
 	}
-	let l = -ROOM.less;
+	let l = out ? -ROOM.out : -ROOM.less;
 	for (const [k, by] of ROOM.by.entries()) {
 		l += by * Math.min(ROOM.far[k]!, off[k] ?? ROOM.far[k]!);
 	}
@@ -415,7 +423,7 @@ const posted = (
 	if (
 		!forIt &&
 		hash01(pid * 31 + man.pid, beat) >
-			roomed(oneTo(level, pid, man.pid, q.act?.anim ?? ""), room)
+			roomed(oneTo(level, pid, man.pid, q.act?.anim ?? ""), room, !q.shot)
 	) {
 		return undefined;
 	}

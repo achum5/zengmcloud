@@ -21,13 +21,16 @@
 // rim for 1.2 s or more, 299 of them ending in his own shot, 3.7 a game.
 
 import type { RatingKey } from "../ratings.ts";
+import { toLeaveLane } from "../rules.ts";
 import { pow } from "../sameMath.ts";
 import type { Kind } from "./engine.ts";
 
 type Rng = { next: () => number };
 
-// (How long he has it, s: the quantiles, 0, 10%, .. 100%.)
-const POST_HOLD = [1.2, 2.1, 2.5, 3, 3.4, 3.8, 4.1, 4.5, 4.9, 5.6, 9.5];
+// (How long he has it, s: the quantiles, 0, 10%, .. 100%, of those long enough
+// to back a man down in - one in eight had it no more than 2.3, turned and shot
+// it over him.)
+const POST_HOLD = [2.3, 2.6, 2.9, 3.2, 3.6, 3.9, 4.2, 4.5, 5, 5.7, 9.5];
 // (How far from the rim he catches it, ft, and round it from straight out in
 // front, degrees: the same.)
 const POST_R = [5.5, 8.8, 10.8, 11.6, 12.7, 13.5, 14.2, 15, 15.8, 16.2, 17.5];
@@ -91,13 +94,48 @@ export const postFeed = (d: number): number =>
 // and so much nearer the rim than there (`deeper`, ft): he backs his man in
 // from it, or turns and shoots over him about where he is, never out. (A
 // fadeaway from 13 ft was thrown him at 9: nothing to back down, and none of
-// it shown - see postGame.ts.)
+// it shown - see postGame.ts. The 12, not NBA's 5: where he is by the time he
+// has it is farther off again than where it was to be.)
 const POST_DEEPER = 1;
 export const postWay = (d: number, held: number, deeper: number): number =>
-	(-Math.log(5) *
+	(-Math.log(12) *
 		(Math.max(0, d - POST_WAY[0]! - POST_WAY[1]! * held) +
 			2 * Math.max(0, deeper - POST_DEEPER))) /
 	(POST_PAST[0]! + POST_PAST[1]! * held);
+
+// THERE IN TIME FOR IT. NBA men were 3.8 ft off where they caught it a second
+// before, 7.5 two: down there, set on the man, before it was thrown. So he goes
+// for it so far ahead, no quicker than so, ft/s, easing up to it, and changing
+// how he goes no harder than so, ft/s2.
+const COMES = { pace: 3.7, set: 0.3, top: 17, stop: 10, push: 13 };
+export const postFar = (due: number): number =>
+	COMES.top * Math.max(0, due - 0.8);
+// Where he is to be h s on, going so far in that as he is, `due` s before he is
+// to have it at `to` - undefined: in good time still.
+export const postComes = (
+	at: { x: number; y: number },
+	goes: { x: number; y: number },
+	to: { x: number; y: number },
+	due: number,
+	h: number,
+): { x: number; y: number } | undefined => {
+	const dx = to.x - at.x;
+	const dy = to.y - at.y;
+	const d = Math.max(1e-6, Math.hypot(dx, dy));
+	const by = COMES.pace * Math.max(0, due - h - COMES.set);
+	if (d < by) {
+		return undefined;
+	}
+	const go = Math.min(
+		d - by,
+		Math.min(COMES.top, Math.sqrt(2 * COMES.stop * d)) * h,
+	);
+	const x = (dx * go) / d - goes.x;
+	const y = (dy * go) / d - goes.y;
+	const most = (COMES.push * h * h) / 2;
+	const k = most / Math.max(most, Math.hypot(x, y));
+	return { x: at.x + goes.x + x * k, y: at.y + goes.y + y * k };
+};
 
 // HOW MUCH HE IS ONE TO, against that man: he plays inside, bigger or
 // stronger than the one on him - more so the smaller that man is.
@@ -123,6 +161,148 @@ export const postsOn = (
 // him first, a dribble at a time, and a third of it in his last move.
 const POST_DONE = [0, 0.13, 0.18, 0.22, 0.28, 0.33, 0.44, 0.54, 0.68, 0.85, 1];
 export const postDone = (u: number): number => along(POST_DONE, u);
+// (He is on that way from his catch on, whole, as a man at anything else he
+// has made up his mind to is: pulls up out of the pace he caught it at, no
+// harder than this, ft/s2, and works in from there. Only told every 0.4 s
+// about where he was to be, among all else that moved him - his next step on
+// the dribble, a man coming by him, his usual way to such a shot - he let his
+// man stand him up, or was run out to the arc and in again: of 30 post-ups
+// called in eight whole games 16 had no backing down in them at all.)
+const POST_BRAKE = 15;
+export type PostWork = {
+	// (From tenth t, there and going so, ft and ft/s; there by tenth `rel`.)
+	t: number;
+	at: [number, number];
+	v: [number, number];
+	to: readonly [number, number];
+	rel: number;
+};
+// (THREE SECONDS: no longer in the lane than this, s, on his way - down to the
+// edge of it, and in from there when it is time. How far along his way it
+// begins: 1, never.)
+const POST_IN_LANE = 2.4;
+const laneFrom = (
+	a: readonly [number, number],
+	b: readonly [number, number],
+): number => {
+	for (let k = 0; k <= 20; k++) {
+		const u = k / 20;
+		if (toLeaveLane(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u) > 0) {
+			return Math.max(0, u - 0.05);
+		}
+	}
+	return 1;
+};
+// (How much of his way he has gone, s into so long at it, that much of it out
+// of the lane.)
+const wayDone = (s: number, all: number, out: number): number => {
+	const u = s / Math.max(0.1, all);
+	const edge = 1 - POST_IN_LANE / Math.max(0.1, all);
+	if (out <= 0 || out >= 1 || edge <= 0 || postDone(edge) <= out) {
+		return postDone(u);
+	}
+	const e = postDone(edge);
+	return u < edge
+		? (postDone(u) * out) / e
+		: out + ((postDone(u) - e) * (1 - out)) / (1 - e);
+};
+export const postPlace = (w: PostWork, f: number): { x: number; y: number } => {
+	const all = Math.max(0.1, (w.rel - w.t) / 10);
+	const stop = Math.min(all / 2, Math.hypot(w.v[0], w.v[1]) / POST_BRAKE);
+	const s = Math.min(all, Math.max(0, (f - w.t) / 10));
+	const b = Math.min(s, stop);
+	const on = stop > 0 ? b - (b * b) / (2 * stop) : 0;
+	const x = w.at[0] + (w.v[0] * stop) / 2;
+	const y = w.at[1] + (w.v[1] * stop) / 2;
+	const k = wayDone(s - b, all - stop, laneFrom([x, y], w.to));
+	return {
+		x: w.at[0] + w.v[0] * on + (w.to[0] - x) * k,
+		y: w.at[1] + w.v[1] * on + (w.to[1] - y) * k,
+	};
+};
+
+// HIS MAN: so far off him, middle to middle, ft, between him and the rim (the
+// quantiles over 360 NBA back-downs).
+const POST_MAN = [1.2, 1.5, 1.7, 1.9, 2.1, 2.25, 2.4, 2.6, 2.9, 3.3, 3.8];
+export const postMan = (u: number): number => along(POST_MAN, u);
+
+// WHETHER HE BACKED HIM DOWN, as the play came out: a time he had it in there,
+// facing nobody but his own man, and slow enough to set himself, with the time
+// from then on for a dribble into him or more, his turn and his shot - and no
+// farther to go in it than a man works another back in so long (postGame.ts,
+// which shows it, asks the same). A play called as one that was not is played
+// again (inGame.ts): the pass got there late, or he was run off his place.
+const WORKS = {
+	// (Going up so long before it is out of his hand, tenths, no farther out
+	// than so, ft; in from no farther than so, no nearer; no quicker, ft/s; his
+	// man no farther off.)
+	up: 8,
+	out: 15,
+	far: 17,
+	near: 4.5,
+	pace: 9,
+	man: 5.5,
+	// (His turn, s; so long at it before, s; how fast back, ft/s; and so far in
+	// the turn, ft.)
+	turn: 0.65,
+	least: 0.4,
+	back: 2.1,
+	into: 2.8,
+};
+export const postWorked = (
+	// (His and the five on the other side's places from his catch on, ft from
+	// the rim, a tenth apart.)
+	him: [number, number][],
+	theirs: [number, number][][],
+): boolean => {
+	const up = him.length - 1 - WORKS.up;
+	if (up < 14) {
+		return false;
+	}
+	const [ux, uy] = him[up]!;
+	if (Math.hypot(ux, uy) > WORKS.out) {
+		return false;
+	}
+	const from = Math.max(1, up - 42);
+	let man = theirs[0]!;
+	let least = Infinity;
+	for (const row of theirs) {
+		let d = 0;
+		for (let t = from; t <= up; t++) {
+			d += Math.hypot(row[t]![0] - him[t]![0], row[t]![1] - him[t]![1]);
+		}
+		if (d < least) {
+			least = d;
+			man = row;
+		}
+	}
+	let far = Math.hypot(ux, uy);
+	for (let t = up; t >= from; t--) {
+		const [x, y] = him[t]!;
+		const r = Math.hypot(x, y);
+		far = Math.max(far, r);
+		if (far > WORKS.far) {
+			return false;
+		}
+		const vx = (x - him[t - 1]![0]) * 10;
+		const vy = (y - him[t - 1]![1]) * 10;
+		const pace = Math.hypot(vx, vy);
+		const set = pace / 17;
+		const time = (up - t) / 10 - WORKS.turn - Math.max(set, 0.3);
+		if (
+			time >= WORKS.least &&
+			r >= WORKS.near &&
+			r >= Math.hypot(ux, uy) - 1 &&
+			pace <= WORKS.pace &&
+			Math.hypot(man[t]![0] - x, man[t]![1] - y) <= WORKS.man &&
+			Math.hypot(x + (vx * set) / 2 - ux, y + (vy * set) / 2 - uy) <=
+				WORKS.back * time + WORKS.into
+		) {
+			return true;
+		}
+	}
+	return false;
+};
 
 // THE FLOOR ROUND HIM. In at 4 to 8 ft with it, at work on his man, NBA men
 // had their mates as far off, moving off as much, as one standing with it 8 to
@@ -172,9 +352,9 @@ export const postFloor = (tab: number[][], x: number, y: number): number => {
 // there is time to get it to him down there, and how much he is one to. Four
 // in five of NBA ones were let go 4 to 14 ft out.
 const POST_ODDS: Record<Kind, number> = {
-	rim: 0.5,
-	post: 1.2,
-	mid: 1.2,
+	rim: 0.1,
+	post: 3.3,
+	mid: 3.3,
 	three: 0,
 };
 const POST_HOW: [RegExp, number][] = [
