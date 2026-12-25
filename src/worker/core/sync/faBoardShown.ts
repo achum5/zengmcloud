@@ -5,15 +5,21 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { getContractDemand } from "../contract/index.ts";
 import { isServed } from "./draftNight.ts";
-import { faBoardActive, getMyFaBoard } from "./faBoard.ts";
+import { faBoardActive, faBoardKnown, getMyFaBoard } from "./faBoard.ts";
 import { mostLeft } from "./faSettle.ts";
 import type { FaWants } from "./types.ts";
 
 // This device's own team's board as the pages show it, in a league with a server
 // of its own, while there are free agents to be had: whoever on it still is one.
-export const faBoardShown = async (): Promise<FaWants | undefined> => {
+// (No `wants`: the room hasn't said what's on it.)
+export const faBoardShown = async (): Promise<
+	{ wants?: FaWants } | undefined
+> => {
 	if (!isServed() || !faBoardActive()) {
 		return;
+	}
+	if (!faBoardKnown()) {
+		return {};
 	}
 	const mine = getMyFaBoard();
 	const pids: number[] = [];
@@ -27,7 +33,7 @@ export const faBoardShown = async (): Promise<FaWants | undefined> => {
 			}
 		}
 	}
-	return { pids, offers, most: mine && (await mostLeft(mine)) };
+	return { wants: { pids, offers, most: mine && (await mostLeft(mine)) } };
 };
 
 // What each asks for before his mood is in it, by pid.

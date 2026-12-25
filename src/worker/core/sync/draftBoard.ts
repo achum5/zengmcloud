@@ -57,21 +57,21 @@ export const draftBoards = async () => {
 };
 
 // This device's own team's board, to show, or undefined where there is none to
-// make: with somebody else's team, or only watching.
-export const getMyDraftBoard = (): number[] | undefined => {
+// make: with nobody's team, only watching. (`known`: ownBoards.ts.)
+export const getMyDraftBoard = () => {
 	const boards = isServed() ? ownBoards() : undefined;
-	return boards && (boards.draft?.pids ?? []);
+	return boards && { known: boards.known, pids: boards.draft?.pids ?? [] };
 };
 
 // It as the pages show it: whoever on it can still be drafted.
 export const draftBoardView = async () => {
-	const pids = getMyDraftBoard();
-	if (!pids || g.get("draftType") === "freeAgents") {
+	const mine = getMyDraftBoard();
+	if (!mine || g.get("draftType") === "freeAgents") {
 		return;
 	}
 	const season = g.get("season");
 	const there: Player[] = [];
-	for (const pid of pids) {
+	for (const pid of mine.pids) {
 		const p = await idb.cache.players.get(pid);
 		if (
 			p &&
@@ -99,6 +99,7 @@ export const draftBoardView = async () => {
 		}),
 	);
 	return {
+		known: mine.known,
 		players: players.map((p, i) => ({ ...p, draftYear: up[i]!.draft.year })),
 		others: there.filter((p) => !isUp(p)).map(({ pid }) => pid),
 	};

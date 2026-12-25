@@ -8,6 +8,7 @@ import { last, minBy } from "../../common/utils.ts";
 import { getDraftTeamsByTid } from "./draftHistory.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { defineView } from "../util/defineView.ts";
+import { lastPickPid } from "../core/player/revertTransaction.ts";
 import { draftBoardView } from "../core/sync/draftBoard.ts";
 import { draftHeld, isServed } from "../core/sync/draftNight.ts";
 import { stepInFront } from "../core/sync/draftReady.ts";
@@ -369,11 +370,13 @@ export default defineView({
 			const teamsByTid = await getDraftTeamsByTid(g.get("season"));
 
 			// In a league with a server of its own: whether it stands still, which
-			// step of auto play's the pick is, and this team's board.
+			// step of auto play's the pick is, whose pick was the last, and this
+			// team's board.
 			const night = isServed()
 				? {
 						held: await draftHeld(),
 						stepKey: (await stepInFront())?.key,
+						lastPid: await lastPickPid(),
 					}
 				: undefined;
 
