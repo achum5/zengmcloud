@@ -1787,6 +1787,7 @@ TVS = []  # (x, y, z, the way it faces): see the concourse's TVs
 # wide, door_h high.)
 END_TOPS = SPEC.get("END_TOPS", {})
 CW = SPEC.get("CROSS_DOORS")
+END_SIDES = []  # (u, d, z): the wall's end there, its top
 END_SUITE_SEATS = []  # (d, z, the run): one row of seats along it
 ZEND_PIC = None
 if not SLS and CW:
@@ -1873,6 +1874,9 @@ if not SLS and CW:
             strip("concrete", _run, s0, s0 + w - 1.5, dp - 0.06, z0 + 1.5, dp - 0.06, z1 - 1.5)
         band("fascia", run, dp, z1, dp, z1 + 1.0)
         band("black", run, dp, z1 + 1.0, dp + 30, ZROOF)
+        # (Round behind it at each end, past the end of the upper deck.)
+        for e in (run[0] + feet_to_u(run[0], dp, 0.05), run[-1] - feet_to_u(run[-1], dp, 0.05)):
+            END_SIDES.append((e, dp, z1 + 1.0))
 if DECKS:
     pass  # (All of it in decks.py.)
 elif not SLS and PA:
@@ -2518,6 +2522,9 @@ C.poly(
 # ---- The roof: its deck on trusses across the building, purlins between
 # them, the catwalk ring of court lights hung from them, speakers round it,
 # the banners' pipe, the EXIT signs ----
+for e, d, z in END_SIDES:
+    side_poly("panel", e, [(d, ZU), (DTOP + 2, ZU), (DTOP + 2, z), (d, z)])
+    side_poly("black", e, [(d, z), (DTOP + 2, z), (DTOP + 2, ZROOF), (d + 30, ZROOF)])
 BX0, BX1 = X0 - DTOP - 30, X1 + DTOP + 30
 BY0, BY1 = Y0 - DTOP - 30, Y1 + DTOP + 30
 
@@ -2992,7 +2999,7 @@ RIB_LAMPS = []  # (x, y, z, aim): the trusses' lights, at the stands
 
 
 def build_ribdome():
-    global LIGHTS, CW_LEGS, CZ
+    global LIGHTS, CW_LEGS
     D_ = RIBDOME
     T = [1.0, 0.93, 0.86, 0.78, 0.7, 0.61, 0.52, 0.43, 0.34, 0.25, 0.17, 0.1]
 
@@ -3016,7 +3023,6 @@ def build_ribdome():
             beam("tanEdge", (a[0], a[1], a[2] - 0.8), (b[0], b[1], b[2] - 0.8), 1.0, 1.6)
     # The ring of court lights: a box beam round, a lamp every so far
     # under it, hung on rods from the dome.
-    CZ = 98.0
     RZ = D_.get("ring_z", CZ)
     R = D_["ring"]
     n = D_.get("lamps", 44)
@@ -3547,6 +3553,8 @@ elif RIBDOME:
     BAN_Y = Y0 - DBU - 18
     BATTEN_Z = min(rib_z(x, BAN_Y) for x in (COURT_W / 2 - 76, COURT_W / 2 + 76)) - 2.5
     ROOF_ANCHOR = BATTEN_Z + 15.8
+    if BATTEN_Z < CZ + 10:
+        BANNERS_Z = BATTEN_Z
     for x in np.arange(COURT_W / 2 - 72, COURT_W / 2 + 76, 24.0):
         pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, rib_z(x, BAN_Y)), 0.05, 4)
     pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
@@ -4926,7 +4934,12 @@ for (cx, cy, sx, sy) in [
     (X0 - 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
     (X1 + 32, (Y0 + Y1) / 2, 40, Y1 - Y0 + 40),
 ]:
-    add_area("house", (cx, cy, CZ + 10), (sx, sy), 260000 * HOUSE)
+    z = CZ + 10
+    if RIBDOME:
+        # (Never up over a low dome: under it at their corners.)
+        z = min(z, rib_z(abs(cx - CX) + sx / 2 + CX, abs(cy - CY) + sy / 2 + CY) - 3)
+        print("house lights at", round(z, 1))
+    add_area("house", (cx, cy, z), (sx, sy), 260000 * HOUSE)
 HOUSE_OUT = SPEC.get("HOUSE_OUT", (100.0, 78.0))
 for (cx, cy, sx, sy) in [
     ((X0 + X1) / 2, Y0 - 95, X1 - X0 + 150, 40),

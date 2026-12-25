@@ -161,6 +161,12 @@ for _tier, _spec in {
             "aisles": (-91.0, -55.0, -18.0, 18.0, 55.0, 91.0),
             "screen": (58.0, 111.0, 26.0, 20.0, 62.0),
         },
+        # (Its roof from the same photos: the trusses' feet 83 ft up over the
+        # floor, out to 111 ft off the middle across it and 125 along it, and
+        # up from there over each side's last rows.)
+        "ROOF_Z": 109.0,
+        "TRUSS_BELLY": {"x": 125.0, "y": 80.0, "z": 83.0, "edge": 93.0, "r": 150.0},
+        "CATWALK_Z": 83.0,
         # The front of the stands square at the corners (the seating
         # chart: each side's sections run on past the baseline to the ends'
         # floor seats, a walkway between), the screens only along the sides
@@ -246,7 +252,16 @@ for _tier, _spec in {
         "VOMS": False,
         "TOP": "soffit",
         "SOFFIT": {"over": 3, "high": 10.0},
-        "ROOF_GAP": 26.0,
+        # (Its roof from the same photos: the back walls end 74 ft up, the
+        # shallow steel under the deck right over them; a row of lamps along
+        # each side 60 ft up, 45 ft off the middle.)
+        "ROOF_Z": 82.0,
+        "TRUSS_DEEP": 3.0,
+        "TRUSS_RUN": (-137.0, 231.0),
+        "CATWALK": (-70.0, 164.0, -20.0, 70.0),
+        "CATWALK_SIDES": True,
+        "CATWALK_Z": 60.0,
+        "BANNERS_Z": 76.0,
         "COLUMN_MAT": "fascia",
         "SEAT": NEUTRAL_SEAT,
         # (The chart's sections: the lower bowl's 106-110 along each side,
@@ -315,6 +330,14 @@ for _tier, _spec in {
         "END_TOPS": {"left": "suites", "right": "pictures"},
         "PICTURES": {"high": 11.0, "every": 5.5},
         "TOP_MAT": "panel",
+        # (Its roof from the same photo: flat trusses across the floor every
+        # 30 ft, one over center court, their feet 57 ft up, no catwalk - the
+        # lamps clamped under them.)
+        "ROOF_Z": 71.0,
+        "TRUSS_AT": tuple(range(-150, 151, 30)),
+        "CATWALK_Z": 54.5,
+        "CATWALK_TRUSS": True,
+        "BANNERS_Z": 56.0,
         # (The chart's sections: the lower bowl's five along each side
         # (107-111), three across each end (101-103), two round each corner
         # (104-105) from bend to bend; the 200s' along each side (206-212),
@@ -384,8 +407,9 @@ MACKEY = {
         "far": {"first": 13.0, "rows": 4, "pitch": 3.0, "rise": 0.0, "aisles": (30.0, 64.0)},
         "near": {"first": 13.0, "rows": 5, "pitch": 3.0, "rise": 0.6},
     },
-    "RAMP": {"angle": 0.0, "w": 11.0, "wall": 3.5},
+    "RAMP": {"angle": 180.0, "w": 11.0, "wall": 3.5},
     "END_SCREENS": [(1.0, 9.0, 0.6, 5.8), (49.0, 9.0, 0.6, 5.8)],
+    "CATWALK_Z": 60.0,
     "RIBDOME": {"walk": 4.0, "wall": 9.0, "rise": 33.0, "ring": 45.0, "ring_z": 67.0, "truss": 64.0, "boards": (45.0, 135.0, 225.0, 315.0)},
     "CEIL": "#5d564c",
     "TAN_EDGE": "#7d7466",

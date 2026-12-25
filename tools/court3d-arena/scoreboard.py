@@ -721,12 +721,14 @@ def truss(foot, z, h=2.2, mat="steel"):
 # far; the skirt's foot, the big screens', the score's, its top, the crown's;
 # the speakers' boxes. "cube" an NBA building's; "campus" a big college one's
 # (Mackey's screens 13 x 19 ft, UD Arena's 13.5 x 20); "campusLarge" Rupp's
-# (25 x 15, 34 wide, 45 off the floor); "campusSmall" Cameron Indoor's (11.5
-# high, 59 round), under its low roof.
+# (25 x 15, 34 wide, 45 off the floor); "campusMid" the Pan American Center's
+# (18 x 11.5, 22 wide, its foot 31 up in a game photo); "campusSmall" Cameron
+# Indoor's (11.5 high, 59 round), under its low roof.
 CUBES = {
     "cube": (33.0, 26.5, 3.7, 36.2, 39.4, 57.4, 61.8, 63.6, 6),
     "campus": (28.0, 28.0, 3.8, 39.2, 42.0, 55.6, 58.8, 60.6, 6),
     "campusLarge": (34.0, 34.0, 4.4, 45.0, 48.2, 63.4, 67.5, 69.3, 6),
+    "campusMid": (21.3, 21.3, 1.7, 31.0, 34.3, 46.1, 49.4, 50.9, 4),
     "campusSmall": (16.0, 16.0, 1.6, 31.0, 33.6, 45.2, 47.8, 49.0, 3),
 }
 

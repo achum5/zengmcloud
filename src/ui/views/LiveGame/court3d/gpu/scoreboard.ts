@@ -158,6 +158,7 @@ export const BUILDING_BOARDS = [
 	"trestle",
 	"campus",
 	"campusLarge",
+	"campusMid",
 	"campusSmall",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
@@ -377,6 +378,7 @@ const FILES: Record<BoardFile, number> = {
 	cushion: 1,
 	campus: 1,
 	campusLarge: 1,
+	campusMid: 1,
 	campusSmall: 1,
 	marquee: 2,
 	trestle: 1,

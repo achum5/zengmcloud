@@ -1086,7 +1086,7 @@ export const COLLEGE_BOWLS: Record<
 	// (its seats' color is the game's, arenaSpec.ts); the four-sided board
 	// over center court.
 	college1: {
-		v: 3,
+		v: 4,
 		tier: 1,
 		// (Its steps and rows grey, as on TV and in the photos - and those of
 		// the others below that have their own.)
@@ -1096,7 +1096,7 @@ export const COLLEGE_BOWLS: Record<
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
 	college2: {
-		v: 5,
+		v: 6,
 		tier: 2,
 		colors: { tread: "#7d766d", riser: "#5f5a54", concrete: "#7d766d" },
 		board: "campus",
@@ -1128,13 +1128,13 @@ export const COLLEGE_BOWLS: Record<
 	// Mackey Arena's (Alex's seat views, arenas/college/3-large-mackey):
 	// round, under a ribbed dome; benches in the lower bowl, chairs on one
 	// side of it and on the floor, the four-sided board over center court.
-	college3: { v: 3, tier: 3, board: "campus" },
+	college3: { v: 4, tier: 3, board: "campus" },
 	// The Maravich Center's (Alex's seat views, arenas/college/3-large-
 	// maravich): round, under a concrete dome, a round light ceiling hung
 	// under it; the board with long screens along the sides over center
 	// court.
 	"college3-dome": {
-		v: 3,
+		v: 4,
 		tier: 3,
 		colors: { tread: "#5c5c60", riser: "#47474b", concrete: "#66666a" },
 		board: "wide",
@@ -1143,17 +1143,17 @@ export const COLLEGE_BOWLS: Record<
 	// its corners cut across, the floor's pulled-out stands; the four-sided
 	// board over center court.
 	college4: {
-		v: 4,
+		v: 5,
 		tier: 4,
 		colors: { tread: "#928f8a", riser: "#716e6a", concrete: "#928f8a" },
-		board: "campus",
+		board: "campusMid",
 	},
 	college5: { v: 3, tier: 5, board: "campus" },
 	// Cameron Indoor's (Alex's seat views, arenas/college/5-mid-cameron): a
 	// gym, its bleachers on the floor; grey seats. (Its twin's own copy, in
 	// its blue, is in the custom college file - bbgmhistoric college/arenas.)
 	cameron: {
-		v: 2,
+		v: 3,
 		tier: 5,
 		// (Its steps upstairs tan, as its walls.)
 		colors: { tread: "#a3957f", riser: "#857864", concrete: "#a3957f" },
