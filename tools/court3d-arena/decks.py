@@ -130,7 +130,7 @@
 #     back: two stands with a floor between them; panel (a low front before each
 #     row, or the first panelRows), kind (None: no seats, only the steps;
 #     "stood": places to stand, no seats),
-#     seatW (as a deck's), stepMat (with within or bent: its aisles' floors),
+#     seatW (as a deck's), stepMat (its aisles' floors),
 #     mats (its floors', its fronts'), rail (ft, material, so
 #     far back if not all the way: down each side), foot (what its steps
 #     stand on, if not the floor).
@@ -1589,8 +1589,8 @@ def build(k, spec):
             z = z0 + r * rise
             pieces = k["runs_x"](-w / 2, w / 2, cuts, 12.0)
             if z - foot > 0.02:
-                for a0, a1, _ in pieces:
-                    face(top, [q3(a0, b0, z), q3(a1, b0, z), q3(a1, b1, z), q3(a0, b1, z)], (0, 0, 1))
+                for a0, a1, gap in pieces:
+                    face(bl.get("stepMat", top) if gap else top, [q3(a0, b0, z), q3(a1, b0, z), q3(a1, b1, z), q3(a0, b1, z)], (0, 0, 1))
                     face(front, [q3(a0, b0, z - rise if r else foot), q3(a1, b0, z - rise if r else foot), q3(a1, b0, z), q3(a0, b0, z)], (fx, fy, 0))
                 for a0, s in ((-w / 2, -1), (w / 2, 1)):
                     face(front, [q3(a0, b0, foot), q3(a0, b1, foot), q3(a0, b1, z), q3(a0, b0, z)], (ax * s, ay * s, 0))

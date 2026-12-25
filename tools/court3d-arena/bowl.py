@@ -3193,6 +3193,29 @@ def hang_banners(up_at):
                     pipe("steel", (x, by, far_z), (x, by, up_at(x, by)), 0.06, 4)
 
 
+def light_trusses(up_at):
+    # (LIGHT_TRUSS: [((x, y), (x, y), z), ...] box trusses hung low over the
+    # floor's corners, a row of moving lights under each - the Kia Center's. A
+    # fourth entry, False: none under it.)
+    for a, b, z, *lit in SPEC.get("LIGHT_TRUSS", ()):
+        ln = math.hypot(b[0] - a[0], b[1] - a[1])
+        dx, dy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
+        at_ = lambda t, s_, h: (a[0] + dx * t - dy * s_, a[1] + dy * t + dx * s_, z + h)
+        for s_ in (-1.1, 1.1):
+            for h in (0.0, 2.2):
+                beam("alum", at_(0, s_, h), at_(ln, s_, h), 0.2, 0.2, step=10)
+        n = int(round(ln / 3.2))
+        for i in range(n):
+            t0, t1 = ln * i / n, ln * (i + 1) / n
+            for s_ in (-1.1, 1.1):
+                beam("alum", at_(t0, s_, 2.2 * (i % 2)), at_(t1, s_, 2.2 * ((i + 1) % 2)), 0.12, 0.12)
+        for i in range(int(ln / 4.2) if lit != [False] else 0):
+            t = 2.4 + 4.2 * i
+            box("black", at_(t, 0.0, -1.5), ((dx, dy, 0), (-dy, dx, 0), (0, 0, 1)), (0.45, 0.45, 1.3))
+        for t in (ln * 0.2, ln * 0.8):
+            pipe("steel", at_(t, 0.0, 2.2), (*at_(t, 0.0, 0.0)[:2], up_at(*at_(t, 0.0, 0.0)[:2])), 0.06, 4)
+
+
 def hang_lamps(top, mat):
     # The PENDANTS: each a dome (of mat) on a stem down from `top` there.
     for x, y, z in PENDANTS:
@@ -3802,6 +3825,7 @@ elif ROOF == "timber":
 elif ROOF == "grid":
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     build_grid()
+    light_trusses(lambda x, y: GRID["foot"])
     hang_banners(lambda x, y: GRID["foot"])
 elif HIP:
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
@@ -4511,25 +4535,7 @@ elif not SHELL:
         (-22.0, 25.0, -1, 0), (COURT_W + 22.0, 25.0, 1, 0),
     ]:
         speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy)
-    # (LIGHT_TRUSS: [((x, y), (x, y), z), ...] box trusses hung low over the
-    # floor's corners, a row of moving lights under each - the Kia Center's.)
-    for a, b, z in SPEC.get("LIGHT_TRUSS", ()):
-        ln = math.hypot(b[0] - a[0], b[1] - a[1])
-        dx, dy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
-        at_ = lambda t, s_, h: (a[0] + dx * t - dy * s_, a[1] + dy * t + dx * s_, z + h)
-        for s_ in (-1.1, 1.1):
-            for h in (0.0, 2.2):
-                beam("alum", at_(0, s_, h), at_(ln, s_, h), 0.2, 0.2, step=10)
-        n = int(round(ln / 3.2))
-        for i in range(n):
-            t0, t1 = ln * i / n, ln * (i + 1) / n
-            for s_ in (-1.1, 1.1):
-                beam("alum", at_(t0, s_, 2.2 * (i % 2)), at_(t1, s_, 2.2 * ((i + 1) % 2)), 0.12, 0.12)
-        for i in range(int(ln / 4.2)):
-            t = 2.4 + 4.2 * i
-            box("black", at_(t, 0.0, -1.5), ((dx, dy, 0), (-dy, dx, 0), (0, 0, 1)), (0.45, 0.45, 1.3))
-        for t in (ln * 0.2, ln * 0.8):
-            pipe("steel", at_(t, 0.0, 2.2), (*at_(t, 0.0, 0.0)[:2], HANG(*at_(t, 0.0, 0.0)[:2])), 0.06, 4)
+    light_trusses(HANG)
     hang_banners(HANG)
 
 
@@ -4936,7 +4942,7 @@ for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
         for k, pts in enumerate(SEAT_FACES):
             if kind in ("bench", "bench2"):
                 pts = [(a * 1.19, b, min(c, 0.04)) for a, b, c in pts]
-            acc({"dark": "seatDark", "bench": "seatBench" if "BENCH" in SPEC else "seat", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
+            acc({"dark": "seatDark", "bench": "seatBench" if "BENCH" in SPEC else "seat", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third", "bench", "bench2") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
         continue
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])

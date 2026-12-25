@@ -76,6 +76,12 @@ const NAMES = new Set([
 	"scoreCorner",
 	"title",
 	"wayScreen",
+	// (Pauley Pavilion's: the strips up its screens' sides, the panels between
+	// them, the name round the drum under it and the sheet under that.)
+	"edge",
+	"wing",
+	"drum",
+	"wheel",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how
@@ -188,6 +194,7 @@ describe("the boards over center court built in Blender", () => {
 		"campusLarge",
 		"campusMid",
 		"campusSmall",
+		"taper",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
