@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2173,
+		date: "2026-12-25",
+		text: "Gonzaga's 3D home games are now in the McCarthey Athletic Center, built to its real sizes: the upper seats on the two sides only, the white steel over the floor, the scoreboard, and the wide screens behind the baskets. Other schools with about 6,000 seats can play in a plain version of it.",
+	},
+	{
 		n: 2172,
 		date: "2026-12-25",
 		text: "In 3D games, offenses come up the floor after a rebound or steal more like NBA teams do: players far from the basket take off sooner, get farther up the court and spread wider by the time the ball arrives.",
