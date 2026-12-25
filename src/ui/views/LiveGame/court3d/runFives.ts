@@ -382,11 +382,12 @@ const SECOND = 20;
 // (In from the baseline, and no farther back than this, ft.)
 const LEAST = 1.5;
 const MOST = 86;
-// (Off a basket, the whole floor ahead of them, a man seldom goes over to the
-// other side of it: so many feet farther to a place there for each foot he
-// would go over the middle from, or to, whichever is less. NBA men 5 ft or more
-// off the middle as it goes through: over by the time it is up there 24%. In
-// whole games ours were 42% without this, 26% with it.)
+// (A man seldom goes over to the other side of the floor: so many feet farther
+// to a place there for each foot he would go over the middle from, or to,
+// whichever is less. NBA men 5 ft or more off the middle as it goes through a
+// basket, the whole floor ahead of them: over by the time it is up there 24%. In
+// whole games ours were 42% without this, 26% with it. Off a board 18%.)
+const LIVE_CROSS = 0.6;
 const MADE_CROSS = 1.5;
 const KINDS = {
 	live: {
@@ -394,7 +395,7 @@ const KINDS = {
 		round: ROUND,
 		up: 2,
 		over: 1.3,
-		cross: 0,
+		cross: LIVE_CROSS,
 		told: 0.3,
 		longer: [6, 6],
 	},

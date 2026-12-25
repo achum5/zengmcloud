@@ -77,6 +77,25 @@ test("as far up it as NBA men by then, farther the longer it takes", () => {
 	expect(off[0]!).toBeLessThan(first! - 1);
 });
 
+test("few off a live ball go over to the other side of the floor", () => {
+	// (Off the glass: near the ball, the ball toward the middle.)
+	const five = [
+		{ depth: 85, across: 20, up: 2, over: 0 },
+		{ depth: 82, across: 33, up: 4, over: 1 },
+		{ depth: 72, across: 11, up: 5, over: -1 },
+		{ depth: 86, across: 32, up: 1, over: 1 },
+		{ depth: 78, across: 14, up: 0, over: 0 },
+	];
+	const all = runs(five, 4);
+	const over = all
+		.flatMap((r) =>
+			r.slice(1).map((p, j) => (p.across - 25) * (five[j + 1]!.across - 25)),
+		)
+		.filter((d) => d < 0).length;
+	// (NBA men off a defensive board: 18%.)
+	expect(over / (4 * all.length)).toBeLessThan(0.3);
+});
+
 test("the mirror of the same five goes to the mirror of the same places", () => {
 	const flipped = men.map((m) => ({
 		...m,

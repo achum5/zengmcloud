@@ -66,7 +66,7 @@ describe("up his own lane", () => {
 
 	test("one the ball gets to him in, in the time it is in the air", () => {
 		const other = { x: 12, y: MID - 14 };
-		const passes = [{ t: 1500, other, ms: 700 }];
+		const passes = [{ t: 1500, other, ms: 700, sooner: 0 }];
 		for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) {
 			const { at } = wayFrom({ x: 10, y: MID + 6 }, { next: 4500, u, passes });
 			const q = at(1500);
@@ -75,6 +75,37 @@ describe("up his own lane", () => {
 			const free = wayFrom({ x: 10, y: MID + 6 }, { next: 4500, u }).at(1500);
 			expect(q.y).toBeLessThanOrEqual(free.y + 1e-9);
 		}
+	});
+
+	test("up to a place out wide, out to it at once; to one inside, only as he gets there", () => {
+		const across = (from: number, to: number) => {
+			const { at } = laneOn(
+				planned,
+				0,
+				{ x: 10, y: MID + from },
+				{ x: 10, y: 0 },
+				RIM,
+				{
+					ahead: 0,
+					u: 0.5,
+					ball: 8000,
+					next: Infinity,
+					passes: [],
+					place: { P: { x: 38, y: MID + to }, t: 4000 },
+				},
+				[],
+			);
+			// (How much of the way across, a third of the way up.)
+			for (let t = 0; t < 6000; t += 50) {
+				const q = at(t);
+				if (q.x >= 10 + 28 / 3) {
+					return (q.y - MID - from) / (to - from);
+				}
+			}
+			return Number.NaN;
+		};
+		expect(across(6, 20)).toBeGreaterThan(0.5);
+		expect(across(20, 8)).toBeLessThan(0.3);
 	});
 
 	test("the two sides of the floor shared out", () => {

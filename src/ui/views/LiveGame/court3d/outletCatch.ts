@@ -11,8 +11,9 @@
 //   the man's side of him 2.98 + 0.848 of how far out he was (median 11.6) -
 //   each with the scatter about that line, from the 10th to the 90th
 //   percentile (OUTLET_UP_RES, OUTLET_SIDE_RES).
-// - When it is let go, after he has it: 0.46 s at the 10th percentile, 1.1
-//   at the median, 2.2 at the 90th (OUTLET_REL).
+// - When it is let go, after he has it (81 games, 1,993 boards that were no
+//   baskets): 0.15 s at the 10th percentile, 0.68 at the median, 1.85 at the
+//   90th (OUTLET_REL).
 // - How it is caught: on the move, 9.6 ft/s up the floor at the median
 //   (OUTLET_CATCH_PACE).
 // Ours, before: the catcher ran to 9 ft up and 8 out of the rebounder and
@@ -31,12 +32,14 @@ const OUTLET_SIDE = [2.98, 0.848] as const;
 const OUTLET_UP_RES = [-8.5, -6.0, -4.3, -2.6, -1.1, 0.7, 2.8, 7.0, 10.9];
 const OUTLET_SIDE_RES = [-11.3, -4.8, -2.0, -0.2, 1.5, 2.6, 4.2, 5.7, 7.9];
 // Let go this long after he has it (s), 10th to 90th percentile in tenths.
-const OUTLET_REL = [0.46, 0.6, 0.78, 0.9, 1.1, 1.3, 1.5, 1.8, 2.2];
+const OUTLET_REL = [0.15, 0.35, 0.45, 0.55, 0.68, 0.85, 1.05, 1.35, 1.85];
 // The catcher's pace up the floor as it comes into his hands (ft/s).
 export const OUTLET_CATCH_PACE = 9.6;
 // (Never a hand-off: at least this far (feet) from the man with it - the
 // fits are of outlets of 4 ft and more.)
 const OUTLET_LEAST = 6;
+// (His way there looked along in so many steps.)
+const ON_WAY_STEPS = 12;
 
 // The value at `u` (0 to 1) of a table of the 10th to 90th percentiles.
 const tenths = (table: readonly number[], u: number): number => {
@@ -70,6 +73,50 @@ export const outletMeet = (
 	return { up, out, side };
 };
 
+// The farthest on his way from `R` to `meet` he can be thrown it - he is there
+// as it is, as `inTime` has it - clear of the man with it (at `h`); nowhere that
+// is both, the first spot on it that is clear.
+export const outletOnWay = (
+	h: Pt,
+	R: Pt,
+	meet: Pt,
+	inTime: (q: Pt) => boolean,
+): Pt => {
+	let clear: Pt | undefined;
+	for (let i = ON_WAY_STEPS; i >= 0; i--) {
+		const u = i / ON_WAY_STEPS;
+		const q = { x: R.x + (meet.x - R.x) * u, y: R.y + (meet.y - R.y) * u };
+		if (Math.hypot(q.x - h.x, q.y - h.y) < OUTLET_LEAST) {
+			continue;
+		}
+		clear = q;
+		if (inTime(q)) {
+			return q;
+		}
+	}
+	return clear ?? meet;
+};
+
 // How long after he has it the rebounder lets it go (ms), at his draw `u`.
 export const outletRelease = (u: number): number =>
 	tenths(OUTLET_REL, u) * 1000;
+
+// Whether he puts it on the floor first and brings it up himself till he
+// throws it, `wait` ms after he has it, at his draw `u`: of NBA men who threw
+// it then, so many had (81 games, 1,993 boards thrown out of in the backcourt).
+const OUTLET_DRIBBLES = [0.07, 0.1, 0.36, 0.65] as const;
+const OUTLET_WAITS = [400, 750, 1250, 1900] as const;
+export const outletDribbled = (wait: number, u: number): boolean => {
+	let i = 0;
+	while (i < OUTLET_WAITS.length - 2 && wait > OUTLET_WAITS[i + 1]!) {
+		i += 1;
+	}
+	const f = Math.min(
+		1,
+		Math.max(
+			0,
+			(wait - OUTLET_WAITS[i]!) / (OUTLET_WAITS[i + 1]! - OUTLET_WAITS[i]!),
+		),
+	);
+	return u < OUTLET_DRIBBLES[i]! * (1 - f) + OUTLET_DRIBBLES[i + 1]! * f;
+};

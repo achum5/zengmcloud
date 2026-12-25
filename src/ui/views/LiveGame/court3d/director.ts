@@ -445,7 +445,13 @@ import {
 import { COUNT, goneIn, OVER_HALF, toLeaveLane } from "./rules.ts";
 import { laneAtHalf, sideInCatch, throwInCatch } from "./bringLane.ts";
 import { takeOutTimes, takesOutAt } from "./takeOut.ts";
-import { OUTLET_CATCH_PACE, outletMeet, outletRelease } from "./outletCatch.ts";
+import {
+	OUTLET_CATCH_PACE,
+	outletDribbled,
+	outletMeet,
+	outletOnWay,
+	outletRelease,
+} from "./outletCatch.ts";
 import {
 	OVER_ROOM,
 	OVER_ENDS,
@@ -12267,7 +12273,7 @@ class Director {
 			} else if (past < OUTLET_SHY_HALF) {
 				meet.x = COURT_W / 2 + dir * OUTLET_SHY_HALF;
 			}
-			const flight = passMs(dist(h, meet));
+			let flight = passMs(dist(h, meet));
 			// (The throw started that long before it leaves his hands.)
 			const want = Math.max(
 				still,
@@ -12277,14 +12283,14 @@ class Director {
 			);
 			const start = Math.max(t, this.free.get(to) ?? 0);
 			const onto = OUTLET_CATCH_PACE;
-			const L = dist(R, meet);
+			let L = dist(R, meet);
 			// (As go has it: the quicker man quicker there.)
 			const own = (v: number) => (v >= QUICK_FROM ? v * this.quick(to) : v);
-			const durAt = (v: number, at: number) =>
+			const durAt = (v: number, at: number, feet = L) =>
 				Math.max(
 					240,
 					runMs(
-						L,
+						feet,
 						own(v),
 						this.carried(to, meet, at, own(v)),
 						1,
@@ -12294,6 +12300,22 @@ class Director {
 			const k = this.paceK;
 			this.paceK = 1;
 			let arrive = want + RELEASE_MS + flight;
+			if (start + durAt(speed, start) > arrive) {
+				// Not there by then: thrown all the same, to as far on his way
+				// there as he has got (see outletOnWay) - a third of ours were
+				// held on to till he was, half a second longer than NBA men do.
+				meet = outletOnWay(
+					h,
+					R,
+					meet,
+					(q) =>
+						start + durAt(speed, start, dist(R, q)) <=
+						want + RELEASE_MS + passMs(dist(h, q)),
+				);
+				L = dist(R, meet);
+				flight = passMs(dist(h, meet));
+				arrive = want + RELEASE_MS + flight;
+			}
 			if (start + durAt(speed, start) >= arrive) {
 				// Can't be there that soon: as soon as he can, the ball let go
 				// to meet him.
@@ -12323,7 +12345,15 @@ class Director {
 			}
 			this.paceK = k;
 		}
-		const look = Math.min(pass, still + 800);
+		// (With a while till it goes, brought up on his dribble till it does, as
+		// often as NBA men bring it: see outletDribbled.)
+		const puts =
+			pass - still > 500 &&
+			outletDribbled(
+				pass + RELEASE_MS - had,
+				hash01(from * 37 + 11, Math.round(had)),
+			);
+		const look = Math.min(pass, still + (puts ? 100 : 800));
 		const seg = this.ball.findLast((s) => s.t0 <= still);
 		const onDribble =
 			seg?.kind === "hold" && seg.pid === from && seg.style !== "hold";

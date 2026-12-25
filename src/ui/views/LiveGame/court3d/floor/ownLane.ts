@@ -82,6 +82,18 @@ const LANE = [
 ] as const;
 // (How much more of the way out to it is early: 0, none.)
 const LANE_BOW = 1;
+// UP TO A PLACE OF HIS OWN off a live ball on his side of the floor, how much of
+// the way across to it he has come by how much of the way up (ACROSS_AT): out to
+// it, most of it at once; in to it, only as he gets there. 11,366 NBA men from
+// the board till the ball was at 38 ft, 65 in 100 of them going out and 16 in.
+// (Ours went both the one way, LANE_BOW: out late, and in from the sideline at
+// once.)
+const ACROSS_AT = [0, 0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 1];
+const ACROSS_OUT = [0, 0.2, 0.4, 0.54, 0.66, 0.75, 0.83, 0.89, 0.94, 0.97, 1];
+const ACROSS_IN = [0, 0, 0.01, 0.06, 0.12, 0.19, 0.28, 0.38, 0.51, 0.66, 1];
+// (Going after it he is this long (ms) behind it all the way across: so it goes
+// across that much sooner than he is to.)
+const ACROSS_SOON = 400;
 // (Out in it over this far (ft) at the least, set off however near half court.)
 const LANE_OUT = 18;
 // The lanes he picks from, so many of even odds for a man set off so. One that
@@ -168,9 +180,9 @@ const near = (d: number, far: number) => {
 // A man gone up his lane: where he is on the way, and where across it (y) his lane is.
 export type Lane = { at: (t: number) => Pt; y: number };
 
-// A pass with him at one end of it: when, where the other end is, and how long
-// it is in the air (ms).
-export type LanePass = { t: number; other: Pt; ms: number };
+// A pass with him at one end of it: when, where the other end is, how long it is
+// in the air (ms), and how much sooner than that it could be let go (`sooner`).
+export type LanePass = { t: number; other: Pt; ms: number; sooner: number };
 
 // Where across the floor (feet off the middle, on the side he is on) an NBA
 // man `off` it as he sets off, going across it `v` ft/s (out: more than
@@ -345,23 +357,43 @@ export const laneOn = (
 			? x
 			: x + e0 * (1 - ease(u)) + ((v0 * make) / 1000) * u * (1 - u) * (1 - u);
 	};
+	const soon = place && who.early === undefined ? ACROSS_SOON : 0;
 	const inLane = (lane: number, x: number): number => {
+		if (place && who.early === undefined && (lane - mid) * (P.y - mid) > 0) {
+			return (
+				P.y +
+				(lane - P.y) *
+					readAt(
+						(lane - P.y) * side > 0 ? ACROSS_OUT : ACROSS_IN,
+						(i) => ACROSS_AT[i]!,
+						((x - P.x) * dir) / Math.max(LANE_OUT, go),
+					)
+			);
+		}
 		const f = Math.max(0, Math.min(1, ((x - P.x) * dir) / far));
 		return P.y + (lane - P.y) * f * (1 + LANE_BOW * (1 - f));
 	};
-	const played = who.next < Infinity;
+	// (Up a lane of his own then, or to a place of his own - what is next his from
+	// there the floor's or not.)
+	const played = who.next < Infinity || place !== undefined;
+	const seeTo = who.next < Infinity ? who.next : off;
 	// (Nothing to play from there: the lane that has him where the director has
 	// him by then - in at the rim, as he gets that near it. How far up it.)
 	let deep = Infinity;
 	let lane = P.y;
 	if (played) {
-		const ways: { x: number; gone: Pt[] }[] = [];
+		const ways: { x: number; y: (lane: number) => number; gone: Pt[] }[] = [];
 		for (
 			let t = from + LANE_SEE;
-			t <= who.next && laned.length > 0;
+			t <= seeTo && laned.length > 0;
 			t += LANE_SEE
 		) {
-			ways.push({ x: upAt(t), gone: laned.map((l) => l.at(t)) });
+			const ahead = upAt(t + soon);
+			ways.push({
+				x: upAt(t),
+				y: (y) => inLane(y, ahead),
+				gone: laned.map((l) => l.at(t)),
+			});
 		}
 		const picks: { y: number; odds: number }[] = [];
 		let all = 0;
@@ -381,7 +413,7 @@ export const laneOn = (
 				let clear = Infinity;
 				for (const w of ways) {
 					const o = w.gone[k]!;
-					clear = Math.min(clear, Math.hypot(o.x - w.x, o.y - inLane(y, w.x)));
+					clear = Math.min(clear, Math.hypot(o.x - w.x, o.y - w.y(y)));
 				}
 				odds *=
 					(place ? 1 : 1 - LANE_SHARE * near(Math.abs(y - l.y), LANE_ROOM)) *
@@ -389,7 +421,10 @@ export const laneOn = (
 			}
 			for (const b of who.passes) {
 				const x = upAt(b.t);
-				const far = Math.hypot(b.other.x - x, b.other.y - inLane(y, x));
+				const far = Math.hypot(
+					b.other.x - x,
+					b.other.y - inLane(y, upAt(b.t + soon)),
+				);
 				const pace = (far / Math.max(1, b.ms)) * 1000;
 				if (pace > LANE_PASS) {
 					const slow = (LANE_PASS / pace) * (LANE_PASS / pace);
@@ -418,10 +453,10 @@ export const laneOn = (
 			}
 		}
 	}
-	const own = (t: number): Pt => {
-		const x = upAt(t);
-		return { x, y: inLane(lane, x) };
-	};
+	const own = (t: number): Pt => ({
+		x: upAt(t),
+		y: inLane(lane, upAt(t + soon)),
+	});
 	laned.push({ at: own, y: lane });
 	if (played) {
 		// (On up his lane a while past it: he sees that far ahead, and one off
@@ -440,8 +475,7 @@ export const laneOn = (
 				if (t < from || t >= ends + back) {
 					return q;
 				}
-				const x = upAt(t);
-				const y = inLane(lane, x);
+				const { x, y } = own(t);
 				const w = ease(Math.max(0, (t - ends) / back));
 				return { x: x + (q.x - x) * w, y: y + (q.y - y) * w };
 			},
