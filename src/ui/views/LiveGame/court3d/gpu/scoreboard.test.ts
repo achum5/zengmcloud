@@ -75,6 +75,11 @@ const NAMES = new Set([
 	"scoreCorner",
 	"title",
 	"wayScreen",
+	// (Gampel Pavilion's walls of screen, the letters over them.)
+	"wallHome",
+	"wallAway",
+	"scoreTower",
+	"teamSign",
 ]);
 
 describe("the boards over center court built in Blender", () => {
@@ -84,6 +89,7 @@ describe("the boards over center court built in Blender", () => {
 	// see bowlData.ts buildingBoard - with them.)
 	for (const style of [
 		...BOARD_STYLES,
+		"billboard",
 		"lean",
 		"comb",
 		"drum",
@@ -331,6 +337,39 @@ describe("a building's own boards", () => {
 			ends.add(x < 47);
 		}
 		assert.strictEqual(ends.size, 2);
+	});
+
+	test("Gampel Pavilion's: a wall of screen over each end's top row, the score at its near end, the road team's panel to the home one's right", async () => {
+		const b = await load("billboard");
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		const at: Record<string, number[]> = {};
+		for (let k = 0; k < b.points; k++) {
+			if (b.mat[k * 4] !== screen) {
+				continue;
+			}
+			const [x, y, z] = [0, 1, 2].map((i) => b.pos[k * 4 + i]! * b.unit);
+			assert.closeTo(Math.abs(x! - 47), 140, 0.1);
+			assert.isTrue(z! >= 43 && z! <= 63, `z ${z}`);
+			const u = (b.uv[k * 2]! / 65535) * b.atlas[0];
+			const v = (b.uv[k * 2 + 1]! / 65535) * b.atlas[1];
+			for (const [name, r] of Object.entries(b.regions)) {
+				if (u >= r.x && u <= r.x + r.w && v >= r.y && v <= r.y + r.h) {
+					(at[`${name}|${x! < 47}`] ??= []).push(y!);
+				}
+			}
+		}
+		const mid = (key: string) =>
+			at[key]!.reduce((sum, y) => sum + y, 0) / at[key]!.length;
+		for (const left of [true, false]) {
+			assert.closeTo(mid(`scoreTower|${left}`), 79, 0.2);
+			assert.closeTo(mid(`mainLong|${left}`), 25, 0.2);
+			// (Facing it, the far side is on the right at the left end.)
+			const way = left ? 1 : -1;
+			assert.isAbove(
+				way * (mid(`wallHome|${left}`) - mid(`wallAway|${left}`)),
+				60,
+			);
+		}
 	});
 });
 

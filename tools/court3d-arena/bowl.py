@@ -3575,10 +3575,25 @@ elif ROOF == "closed":
     # "ducts": round ones [(radius, z, [(x, y), ...]), ...] from the middle of
     # the floor; "pendants": lamps hung from it, (z, [(x, y), ...]), alike in
     # every quarter.
+    #   And one under a dome of triangles (Gampel Pavilion's) in place of
+    # "across" and "to": "dome", a piece of a ball, {"r": how far out its foot is,
+    # "z": how high, "rise": the crown over that, "rows": how many rings of
+    # triangles, "round": how many round each ring from where they are all as
+    # many (six times as many rings in from the crown each has six more than
+    # the last), "turn": where one of the foot's corners is, in degrees round
+    # from the right end's way, "seam": how wide the joint along each edge
+    # is, "puff": how far each triangle's middle hangs in under its corners}.
+    # A lamp's third number: how high it is, where that isn't just under it.
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     CL = SPEC["CLOSED"]
-    closed_z = lambda y: float(np.interp(abs(y), *zip(*CL["across"])))
-    _tx, _ty = CL["to"]
+    DM_ = CL.get("dome")
+    if DM_:
+        _ball = (DM_["r"] ** 2 + DM_["rise"] ** 2) / (2 * DM_["rise"])
+        closed_at = lambda x, y: DM_["z"] + DM_["rise"] - _ball + math.sqrt(max(0.0, _ball**2 - min(x * x + y * y, DM_["r"] ** 2)))
+    else:
+        closed_at = lambda x, y: float(np.interp(abs(y), *zip(*CL["across"])))
+    closed_z = lambda y: closed_at(0.0, y)
+    _tx, _ty = CL.get("to", (0.0, 0.0))
 
     def floodlight(x, y, z):
         # A round one, tipped in at the court.
@@ -3589,15 +3604,69 @@ elif ROOF == "closed":
         face("fixture", [tuple(at + ax * (0.85 * math.cos(t)) + uy * (0.85 * math.sin(t))) for t in np.linspace(0, 2 * math.pi, 9)[:-1]], tuple(aim))
         LIGHTS.append((at.x, at.y, at.z - 0.4))
 
+    def triangle_dome(d):
+        # (Each ring's corners: six more to a ring from the crown out until
+        # they are "round" of them, from there on as many, every other ring
+        # half a step on.)
+        n, most = d["rows"], d["round"]
+        grow = most // 6
+        tip, turn = math.asin(d["r"] / _ball), math.radians(d["turn"])
+        mid = d["z"] + d["rise"] - _ball
+        rings = [[(CX, CY, d["z"] + d["rise"])]]
+        for k in range(1, n + 1):
+            t, m = tip * k / n, 6 * min(k, grow)
+            half = 0.5 * ((n - k) % 2) if k > grow else 0.5 * ((n - grow) % 2)
+            rings.append([(CX + _ball * math.sin(t) * math.cos(a), CY - _ball * math.sin(t) * math.sin(a), mid + _ball * math.cos(t)) for a in (turn + 2 * math.pi * (i + half) / m for i in range(m))])
+        joints = []
+
+        def panel(*tri):
+            if not d.get("puff"):
+                return face("ceiling", list(tri), (0, 0, -1))
+            m = Vector([sum(p[i] for p in tri) / 3 for i in range(3)])
+            m = tuple(m - (m - Vector((CX, CY, mid))).normalized() * d["puff"])
+            for a, b in zip(tri, tri[1:] + tri[:1]):
+                face("ceiling", [a, b, m], (0, 0, -1))
+
+        for k in range(1, n + 1):
+            out, inn = rings[k], rings[k - 1]
+            m, w = len(out), len(inn)
+            for i in range(m):
+                a, b = out[i], out[(i + 1) % m]
+                if k <= grow:
+                    s6, j = divmod(i, k)
+                    c = inn[(s6 * (k - 1) + j) % w]
+                    panel(a, b, c)
+                    if j:
+                        panel(a, c, inn[(s6 * (k - 1) + j - 1) % w])
+                        joints.append((a, inn[(s6 * (k - 1) + j - 1) % w]))
+                    joints += [(a, b), (a, c)]
+                else:
+                    # (Where this ring is the one half a step on, the corner
+                    # over an edge is the next one's; else the same one's.)
+                    o = 1 if (n - k) % 2 else 0
+                    c, e = inn[(i + o) % w], inn[(i + o - 1) % w]
+                    panel(a, b, c)
+                    panel(a, c, e)
+                    joints += [(a, b), (a, c), (a, e)]
+        # The joint along each edge: a strip just under it.
+        for a, b in joints if d.get("seam") else ():
+            m = Vector([(p + q) / 2 for p, q in zip(a, b)])
+            up_ = (m - Vector((CX, CY, mid))).normalized()
+            side = (Vector(b) - Vector(a)).cross(up_).normalized() * (d["seam"] / 2)
+            low = up_ * -0.1
+            face("slats", [tuple(Vector(p) + side * o + low) for p, o in ((a, -1), (b, -1), (b, 1), (a, 1))], (0, 0, -1))
+
+    if DM_:
+        triangle_dome(DM_)
     _slots = CL.get("slots", ())
-    _ys = {0.0, _ty} | {y for y, _ in CL["across"] if y < _ty} | {s["y"] + o * s["w"] / 2 for s in _slots for o in (-1, 1)}
+    _ys = {0.0, _ty} | {y for y, _ in CL.get("across", ()) if y < _ty} | {s["y"] + o * s["w"] / 2 for s in _slots for o in (-1, 1)}
     for a, b in zip(sorted(_ys), sorted(_ys)[1:]):
         n = math.ceil((b - a) / 18.0)
         _ys |= {a + (b - a) * i / n for i in range(n)}
     _ys = sorted(_ys)
     _xs = sorted({*np.linspace(-_tx, _tx, int(math.ceil(2 * _tx / 18.0)) + 1), *(o * s["long"] for s in _slots for o in (-1, 1))})
     # (Beside a step each piece is as high as its own side of it.)
-    _steps = [(a[0], a[1], b[1]) for a, b in zip(CL["across"], CL["across"][1:]) if a[0] == b[0]]
+    _steps = [(a[0], a[1], b[1]) for a, b in zip(CL.get("across", ()), CL.get("across", ())[1:]) if a[0] == b[0]]
     _in = 1e-6 if _steps else 0.0
     for ya, yb in zip(_ys, _ys[1:]):
         za, zb = closed_z(ya + _in), closed_z(yb - _in)
@@ -3621,9 +3690,12 @@ elif ROOF == "closed":
                 face("black", q(y1, closed_z(y1)) + q(y1, top)[::-1], (0, -sd, 0))
             for x in s["lamps"]:
                 floodlight(x, sd * s["y"], closed_z(s["y"]) + 0.35)
-    for x, y in CL.get("lamps", ()):
+    for x, y, *own in CL.get("lamps", ()):
         for sx in (-1, 1) if x else (1,):
             for sy in (-1, 1) if y else (1,):
+                if own:
+                    floodlight(sx * x, sy * y, own[0])
+                    continue
                 pipe("steel", (CX + sx * x, CY + sy * y, closed_z(y) - 1.5), (CX + sx * x, CY + sy * y, closed_z(y)), 0.35, 6)
                 floodlight(sx * x, sy * y, closed_z(y) - 1.55)
     for x, y in CL.get("wells", ()):
@@ -3651,7 +3723,7 @@ elif ROOF == "closed":
     if CL.get("pendants"):
         z, at = CL["pendants"]
         PENDANTS += sorted({(CX + sx * x, CY + sy * y, z) for x, y in at for sx in (-1, 1) for sy in (-1, 1)})
-        hang_lamps(lambda x, y: closed_z(y - CY), "steel")
+        hang_lamps(lambda x, y: closed_at(x - CX, y - CY), "steel")
     if CL.get("downs"):
         # (Each group of them one light, straight down.)
         dn = CL["downs"]
@@ -3663,7 +3735,7 @@ elif ROOF == "closed":
             PENDANTS.append((x, y, closed_z(y - CY) - 0.3))
     # The banners' pipe, under the ceiling (or before its end walls).
     if BANNERS_END:
-        hang_banners(lambda x, y: closed_z(y - CY))
+        hang_banners(lambda x, y: closed_at(x - CX, y - CY))
     else:
         BAN_Y = Y0 - BANNERS_BACK
         BATTEN_Z = CZ + 10.0
@@ -4826,7 +4898,7 @@ for (cx, cy, sx, sy) in [
     if ROOF == "closed":
         # (A low ceiling's: over the top rows, right under it.)
         cx, cy = CX + (cx - CX) * 0.68, CY + (cy - CY) * 0.68
-        add_area("houseUp", (cx, cy, closed_z(cy - CY) - 1.0), (sx * 0.7, sy * 0.7), 160000 * HOUSE * CL.get("houseUp", 0.2))
+        add_area("houseUp", (cx, cy, closed_at(cx - CX, cy - CY) - 1.0), (sx * 0.7, sy * 0.7), 160000 * HOUSE * CL.get("houseUp", 0.2))
         continue
     if GRID:
         break  # (Its own: GRID "lit".)

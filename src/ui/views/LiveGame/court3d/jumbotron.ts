@@ -934,6 +934,139 @@ const paintTeamPanel = (
 	);
 };
 
+// A TEAM'S WALL of screen beside the picture (Gampel Pavilion's), as tall as it:
+// its color, its name in outline over and over, its logo across them.
+const paintTeamWall = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	i: 0 | 1,
+	teams: JumboTeams,
+	face: Letters["face"],
+) => {
+	const team = i === 0 ? teams.away : teams.home;
+	const c = colorsOf(team, i === 0 ? "#1d3461" : "#8c1d40");
+	const g = ctx.createLinearGradient(0, 0, 0, h);
+	g.addColorStop(0, shade(c.main, 0.14));
+	g.addColorStop(1, shade(c.main, -0.2));
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, w, h);
+	const name = (team?.region ?? team?.abbrev ?? (i === 0 ? "AWAY" : "HOME"))
+		.trim()
+		.toUpperCase();
+	const faint = shade(c.main, luminance(c.main) < 0.5 ? 0.16 : -0.14);
+	const logo = teams.logos[i];
+	for (let k = 0; k < 4; k++) {
+		fitText(ctx, name, w / 2, h * (0.125 + 0.25 * k), h * 0.3, w * 0.94, faint, {
+			face,
+		});
+	}
+	if (logo) {
+		drawLogo(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.92);
+	} else {
+		fitText(ctx, name, w / 2, h / 2, h * 0.5, w * 0.9, inkOn(c.main), {
+			face,
+		});
+	}
+};
+
+// THE SCORE STOOD ON END (Gampel Pavilion's, at the side of each wall of
+// screens): the home team's over the road one's, each logo toward the middle,
+// the period and the clock between them.
+export const paintScoreTower = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	teams: JumboTeams,
+	live: JumboLive | undefined,
+) => {
+	const home = colorsOf(teams.home, "#8c1d40");
+	const away = colorsOf(teams.away, "#1d3461");
+	const { face } = colorsOf(teams.host ?? teams.home, "#8c1d40");
+	ctx.fillStyle = "#050608";
+	ctx.fillRect(0, 0, w, h);
+	const [, y0, , mid] = scoreTowerClockBox(w, h);
+	const pad = Math.max(1, Math.round(w * 0.04));
+	([1, 0] as const).forEach((i) => {
+		const c = i === 1 ? home : away;
+		const [top, foot] = i === 1 ? [pad, y0] : [y0 + mid, h - pad];
+		const tall = foot - top;
+		const g = ctx.createLinearGradient(0, top, 0, foot);
+		g.addColorStop(0, shade(c.main, 0.14));
+		g.addColorStop(1, shade(c.main, -0.22));
+		ctx.fillStyle = g;
+		ctx.fillRect(pad, top, w - 2 * pad, tall);
+		// (Its score in a dark box at the far end from the clock.)
+		const box = tall * 0.54;
+		const by = i === 1 ? top + pad : foot - pad - box;
+		ctx.fillStyle = "#000000";
+		ctx.fillRect(3 * pad, by, w - 6 * pad, box);
+		const pts = live?.score?.[i];
+		fitText(
+			ctx,
+			pts === undefined ? "" : String(pts),
+			w / 2,
+			by + box / 2,
+			box * 1.05,
+			w * 0.68,
+			"#ffffff",
+			{ face: digitsFace(face) },
+		);
+		const room = tall - box - 2 * pad;
+		const y = i === 1 ? foot - pad / 2 - room / 2 : top + pad / 2 + room / 2;
+		const logo = teams.logos[i];
+		if (logo) {
+			drawLogo(ctx, logo, w / 2, y, room * 0.94);
+		} else {
+			const team = i === 1 ? teams.home : teams.away;
+			fitText(
+				ctx,
+				(team?.abbrev ?? (i === 1 ? "HOME" : "AWAY")).toUpperCase(),
+				w / 2,
+				y,
+				room * 0.9,
+				w * 0.8,
+				inkOn(c.main),
+				{ face },
+			);
+		}
+	});
+	paintScoreTowerClock(ctx, w, h, live, face);
+};
+export const scoreTowerClockBox = (w: number, h: number): PicBox => {
+	const tall = Math.round(h * 0.17);
+	return [0, Math.round((h - tall) / 2), Math.round(w), tall];
+};
+export const paintScoreTowerClock = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	live: JumboLive | undefined,
+	face: BoardFace,
+) => {
+	const [x, y, bw, bh] = scoreTowerClockBox(w, h);
+	cutPaint(ctx, { x, y, w: bw, h: bh }, (ctx) => {
+		ctx.fillStyle = "#101217";
+		ctx.fillRect(x, y, bw, bh);
+		const clock = live?.clock ?? "";
+		const period = live?.period ?? "";
+		const word = !/\d/.test(clock) || /^(END|FINAL|HALF)/.test(clock);
+		const letters = { face: digitsFace(face) };
+		if (period && !word) {
+			fitText(ctx, period, w / 2, y + bh * 0.24, bh * 0.4, bw * 0.8, "#ffc531", {
+				...letters,
+			});
+			fitText(ctx, clock, w / 2, y + bh * 0.66, bh * 0.72, bw * 0.9, "#ffffff", {
+				...letters,
+			});
+		} else {
+			fitText(ctx, clock, w / 2, y + bh / 2, bh * 0.66, bw * 0.9, "#ffc531", {
+				...letters,
+			});
+		}
+	});
+};
+
 // THE BIG SCREENS. Over a break, the score - each team's logo over its
 // score, the clock between - or the home team's logo on its colors; on the
 // building's cues (see boardAt) what the other boards shout; and its
@@ -1715,6 +1848,47 @@ export const boardPicture = (
 				key: `${name}|${pts ?? ""}|${!!j.teams.logos[i]}`,
 				paint: (ctx, w, h) =>
 					paintTeamPanel(ctx, w, h, i, j.teams, pts, home.face),
+			};
+		}
+		case "wallHome":
+		case "wallAway": {
+			const i = name === "wallHome" ? 1 : 0;
+			return {
+				key: `${name}|${!!j.teams.logos[i]}`,
+				paint: (ctx, w, h) => paintTeamWall(ctx, w, h, i, j.teams, home.face),
+			};
+		}
+		case "scoreTower":
+			return {
+				key: `scoreTower|${liveKey(live)}|${j.teams.logos.map((x) => !!x).join()}`,
+				paint: (ctx, w, h) => paintScoreTower(ctx, w, h, j.teams, live),
+				...(live
+					? {
+							clock: {
+								still: `scoreTower|${live.score?.join("-") ?? ""}|${j.teams.logos.map((x) => !!x).join()}`,
+								box: scoreTowerClockBox,
+								paint: (ctx, w, h) =>
+									paintScoreTowerClock(ctx, w, h, live, home.face),
+							},
+						}
+					: {}),
+			};
+		case "teamSign": {
+			// White letters standing over the screens: the home team's name (the
+			// building's, on a neutral floor).
+			const at = j.teams.host ?? j.teams.home;
+			const says = j.teams.host
+				? arenaSign(at)
+				: `${at?.region ?? ""} ${at?.name ?? ""}`.trim().toUpperCase();
+			return {
+				key: `teamSign|${says}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#000";
+					ctx.fillRect(0, 0, w, h);
+					fitText(ctx, says, w / 2, h / 2, h * 1.32, w * 0.98, "#f4f6f8", {
+						face: home.face,
+					});
+				},
 			};
 		}
 		case "field":
