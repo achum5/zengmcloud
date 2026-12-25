@@ -3119,18 +3119,19 @@ export const throughJumpers = (
 					const lead = stride.v0 ? driveLead(tr, index, stride, start) : undefined;
 					const first = lead?.earliest ?? driveStart(tr, index, stride, start);
 					const distance = len(stride);
-					const clear = (t0: number) => driveStrideClear(tracks, tr, { ...stride, t0 });
+					const clear = (t0: number) => driveStrideClear(tracks, tr, { ...stride, t0 }) &&
+						(!lead || lead.fitClear(t0, tracks) !== undefined);
 					let launch = first < stride.t0
 						? findDriveLaunch(distance, stride.v0 ?? 0, stride.v1, stride.t1,
-							first, stride.t0, t => clear(t) && (!lead || lead.fitClear(t, tracks) !== undefined))
+							first, stride.t0, clear)
 						: undefined;
-					// From rest, let help pass if we cannot beat it. Check the
-					// stationary interval too and keep both braking samples fixed.
-					if (launch === undefined && !stride.v0 && !pinned(tr.acts, c, stride.t0, stride.t1)) {
+					// Let help pass by stretching the incoming dribble to the new
+					// cut. Only a handler starting from rest can wait in place.
+					if (launch === undefined && (lead || !stride.v0) && !pinned(tr.acts, c, stride.t0, stride.t1)) {
 						const latest = Math.min(pickup, stride.t1 - 1000 * distance / TOP_RUN);
 						if (latest > stride.t0) {
-							launch = findDriveLaunch(distance, 0, stride.v1, stride.t1,
-								latest, stride.t0, t => clear(t) && driveStrideClear(tracks, tr, {
+							launch = findDriveLaunch(distance, stride.v0 ?? 0, stride.v1, stride.t1,
+								latest, stride.t0, lead ? clear : t => clear(t) && driveStrideClear(tracks, tr, {
 									...stride, t1: t, to: stride.from, v1: 0, anim: "stand",
 								}));
 						}
