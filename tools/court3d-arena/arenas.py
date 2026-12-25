@@ -13118,6 +13118,235 @@ ARENAS["kirby"] = {**_kirby(False), **_KIR_GREY}
 ARENAS["school-EAS"] = _kirby(True)
 
 
+# THE DEAN E. SMITH CENTER, Chapel Hill (1986), North Carolina's - and, in grey,
+# what a school with eighteen thousand seats and more plays in (bowlData.ts
+# COLLEGE_BOWLS). Measured (2026-12-24) off seven seat views, their cameras
+# solved from the court's corners, and two game photos solved the same way (the
+# photos win: heights there are 4% over the seat views'); its boards the size
+# their maker gives. Pictures: arenas/college/1-mega-dean-dome.
+#   An eight-sided bowl, every row keeping its eight sides from the floor to the
+# roof. The lower one's first twelve rows are pulled out over the floor, on
+# wood, up to nineteen more on concrete behind them, the last four in under the
+# balcony (at seven sections a wall stands there instead); at the left end they
+# stop short of a stage of low steps, a way out to the floor through each corner
+# there. Over a ribbon board all the way round four rows in short blocks, a
+# walk, a wall with a door to each section and twenty-one rows up to a blue
+# wall. The roof: bowl.py's HIP. No board over center court: one over each corner.
+_DEA_BEND = (0.3699, 0.46)  # (how much longer a side, an end, for each foot further out)
+
+
+def _dea_v(D):
+    # The bowl's two bends in a quarter, so far out: from the middle of the floor.
+    return (72.0 + (D - 77.0) * _DEA_BEND[0], 25.0 + D), (47.0 + D, 57.5 + (D - 77.0) * _DEA_BEND[1])
+
+
+_DEA_RING, _DEA_FRONT, _DEA_RD, _DEA_RC = 11.0, 14.5, 2.75, 5.0
+_DEA_FACETS = list(_dea_v(_DEA_RING))
+_DEA_B = [_facet_c(_DEA_FACETS, _DEA_RC, i) for i in range(2)]
+_DEA_0, _DEA_1 = C(_DEA_B[0]), C(_DEA_B[1])
+_dea_d = lambda r: _DEA_FRONT + _DEA_RD * r  # noqa: E731
+_DEA_OUT = 12  # the rows pulled out over the floor
+_DEA_RISE = (0.8, 0.955)  # theirs, and the ones' behind them
+_dea_z = lambda r: 0.55 + _DEA_RISE[0] * r if r < _DEA_OUT else 10.55 + _DEA_RISE[1] * (r - _DEA_OUT)  # noqa: E731
+_DEA_SHORT, _DEA_TOP = 27, 31  # rows in all: in front of a wall, in under the balcony
+_DEA_LATE = 5  # the first of them at the left end and its corners
+_DEA_UP = {"front": 97.0, "rows": 21, "rd": 2.5, "z0": 45.0, "rise": (1.45, 0.0)}
+_DEA_BACK = 97.0 + 21 * 2.5
+_DEA_STAGE = 14.4
+_DEA_WALK = 41.5
+_DEA_LEDGE = 84.0
+# The doors of the upper sections, and the aisles between them.
+_DEA_DOORS = [S(12.6, 95.0), S(37.8, 95.0), S(63.0, 95.0), F(0.0, 95.0), F(27.5, 95.0), F(-27.5, 95.0), E(0.0, 95.0), E(25.7, 95.0), E(51.4, 95.0)]
+_DEA_AISLES = [S(0.0), S(25.2), S(50.4), S(76.2), F(13.75), F(-13.75), E(12.9), E(38.6), E(64.3)]
+_DEA_LEFT = ("from", "nl", S(52.6, 29.0), "fl", S(52.6, 29.0))
+
+
+def _dea_low(first, last):
+    """The lower bowl's rows first to last: the ones pulled out, the ones behind."""
+    out = first < _DEA_OUT
+    rows = lambda a, b: (max(a, first) - first, min(b, last) - first)
+    way = lambda st, a=0, **own: {"at": st, "rows": rows(a, _DEA_TOP), **own}
+    dk = {
+        "span": ("ring",),
+        "front": _dea_d(first),
+        "rows": last - first,
+        "rd": _DEA_RD,
+        "z0": _dea_z(first),
+        "rise": (_DEA_RISE[0 if out else 1], 0.0),
+        "kind": "lower",
+        "seatW": 1.65,
+        "mats": ("woodDark", "black", "woodDark") if out else ("slab", "riserL", "concreteL"),
+        "wall": "woodDark" if out else None,
+        "accent": "riserL",
+        "wayMat": "riserL",
+        "handrails": not out,
+        "aisles": [
+            way(S(0.0)),
+            way(S(25.2)),
+            way(S(50.4)),
+            way(_DEA_0, 7),
+            way(F(13.9), _DEA_LATE + 1),
+            way(F(-13.9), _DEA_LATE + 1),
+            way(_DEA_1, 7),
+            way(E(37.3)),
+            way(E(12.9)),
+        ],
+    }
+    if out:
+        return {
+            **dk,
+            "on": _dea_z(_DEA_OUT),
+            "late": [(_DEA_LEFT, _DEA_LATE)],
+            "ways": [{"at": [F(0.0, 40.0)], "w": 8.0, "rows": (_DEA_LATE, _DEA_OUT), "only": ("fl", "nl"), "foot": 0.05, "door": 9.2, "sign": 2.5, "signMat": "panel", "endMat": "black", "lip": 2.6, "h0": 1.0, "h1": 2.0, "stairs": (), "exit": False}],
+        }
+    return {
+        **dk,
+        "stepFace": "gold",
+        "pens": [
+            {"from": S(23.0), "to": S(0.0), "rows": rows(_DEA_SHORT, _DEA_TOP), "only": ("nl", "nr"), "wall": "black", "lip": 0.4},
+            {"from": S(48.0), "to": S(27.6), "rows": rows(_DEA_SHORT, _DEA_TOP), "only": ("fl",), "wall": "black", "lip": 0.4},
+            {"from": E(35.2), "to": E(15.0), "rows": rows(_DEA_SHORT, _DEA_TOP), "wall": "black", "lip": 0.4},
+        ],
+    }
+
+
+def _dea_decks():
+    near = lambda st, ft: (st[0], st[1] + ft, 85.0)
+    short = {"front": 79.0, "rows": 4, "rd": 2.75, "z0": 36.5, "rise": (1.6, 0.0)}
+    seats = {"span": ("ring",), "seatW": 1.65, "mats": ("slab", "riserL", "concreteL"), "stepFace": "gold", "accent": "slab", "wayMat": "slab"}
+    door = {"w": 5.6, "door": 6.6, "foot": _DEA_WALK, "sign": 0.7, "signMat": "slab", "lip": 0.3, "h0": 0.9, "h1": 0.9, "stairs": (-1, 1), "stairW": 3.0, "exit": False}
+    return [
+        _dea_low(0, _DEA_OUT),
+        _dea_low(_DEA_OUT, _DEA_TOP),
+        {
+            **seats, **short, "kind": "bal", "wall": "slab", "foot": 35.6, "lip": 1.0, "handrails": False, "on": _DEA_WALK,
+            "aisles": [{"at": near(st, ft), "w": 3.0} for st in _DEA_DOORS for ft in ((0.0,) if abs(st[1]) > 26.0 and st[1] != 37.8 else (-4.8, 4.8))],
+        },
+        {
+            **seats, **_DEA_UP, "kind": "upper", "wall": "slab", "foot": _DEA_WALK, "lip": 0.6, "rail": 1.6,
+            "aisles": [*_DEA_AISLES, {"at": _DEA_0, "rows": (3, 21)}, {"at": _DEA_1, "rows": (3, 21)}],
+            "ways": [{"at": _DEA_DOORS, "rows": (0, 3), **door}],
+            # (A section with its seats out, bare steps.)
+            "kinds": [(("corner", F(14.0, 110.0), _DEA_0, "fl"), 0, 11, "none")],
+        },
+    ]
+
+
+def _dea_strips():
+    ring = ("ring",)
+    back = _dea_d(_DEA_TOP)
+    press = ("side", S(18.5, 77.0), "near")
+    left = ("end", E(37.0, 29.0), "left")
+    out = [
+        # The floor under the benches and the chairs along the sides, dark.
+        {"span": ("side", S(47.0), "far"), "mat": "fascia", "pts": [(9.0, 0.3), (_DEA_FRONT + 0.1, 0.3)]},
+        # The floor on in to the first row, at the left end to the ways out.
+        {"span": ("from", "fr", S(47.0), "nr", S(47.0)), "mat": "woodLight", "pts": [(_DEA_RING, 0.06), (_DEA_FRONT + 0.1, 0.06)]},
+        {"span": ("side", S(47.0), "near"), "mat": "woodLight", "pts": [(_DEA_RING, 0.06), (_DEA_FRONT + 0.1, 0.06)]},
+        {"span": _DEA_LEFT, "mat": "woodLight", "pts": [(_DEA_RING, 0.06), (_dea_d(_DEA_LATE), 0.06)]},
+        # Behind the last row a wall, the balcony's underside down to the ribbon.
+        {"span": ring, "mat": "fascia", "pts": [(back, _dea_z(_DEA_TOP - 1)), (back, 37.5), (79.0, 32.2), (76.9, 31.9), (76.9, 32.3)]},
+        # The ribbon board; the front over it.
+        {"span": ring, "mat": "ribbon", "pts": [(76.6, 32.3), (76.6, 35.3)], "gaps": [press]},
+        {"span": ring, "mat": "slab", "pts": [(76.6, 35.3), (76.6, 35.6), (79.1, 35.6)]},
+        # The press's box over the near side's middle, out from it.
+        {"span": press, "mat": "fascia", "pts": [(76.9, 31.6), (70.0, 31.6), (70.0, 35.5), (76.6, 35.5)], "ends": "fascia"},
+        # The walk, the top rows' back wall, the ledge over it.
+        {"span": ring, "mat": "slab", "pts": [(90.0, _DEA_WALK), (97.0, _DEA_WALK)]},
+        {"span": ring, "mat": "boxFront", "pts": [(_DEA_BACK, 74.0), (_DEA_BACK, _DEA_LEDGE)]},
+        {"span": ring, "mat": "cream", "pts": [(_DEA_BACK, _DEA_LEDGE), (138.0, _DEA_LEDGE)]},
+        {"span": ring, "mat": "column", "pts": [(138.0, _DEA_LEDGE), (138.0, _DEA_LEDGE + 0.9)]},
+        {"span": ring, "mat": "black", "pts": [(138.0, _DEA_LEDGE + 0.9), (_DEA_BACK, _DEA_LEDGE + 0.9), (_DEA_BACK, 98.0)]},
+        # The rail along the left end's first row, its corners'.
+        {"span": _DEA_LEFT, "mat": "slab", "pts": [(_dea_d(_DEA_LATE) - 0.3, _dea_z(_DEA_LATE)), (_dea_d(_DEA_LATE), _dea_z(_DEA_LATE))], "rail": 2.6, "gaps": [("at", F(0.0, 29.0), 4.6, "fl", "nl")]},
+    ]
+    # (A section with its seats out: broad steps in their place.)
+    f, rd, z0, up = _DEA_UP["front"], _DEA_UP["rd"], _DEA_UP["z0"], _DEA_UP["rise"][0]
+    for i in range(1, 6):
+        D, z = f + 2 * i * rd, z0 + 2 * i * up
+        out.append({"span": ("corner", F(16.2, D), ("C", _DEA_B[0], D, -2.6), "fl"), "mat": "panel", "pts": [(D - 0.1, z - 0.3), (D - 0.1, z + 0.5), (D + 1.4, z + 0.5)]})
+    return out
+
+
+def _dea_steps():
+    # The steps up beside the stage to the left end's first row.
+    n, x1, z = 8, -_dea_d(_DEA_LATE), _dea_z(_DEA_LATE)
+    return [
+        {"mat": "alum", "x": (x1 - 1.0, x1 + 10.0 * (n - i) / n), "y": (25.0 + s * 36.4 - 2.3, 25.0 + s * 36.4 + 2.3), "z": (z * i / n, z * (i + 1) / n)}
+        for s in (-1, 1)
+        for i in range(n)
+    ]
+
+
+def _dean(own):
+    return {
+        "SIDE_BACK": _DEA_RING,
+        "END_BACK": _DEA_RING,
+        "RC": _DEA_RC,
+        "FACETS": _DEA_FACETS,
+        "WALL": "plain",
+        "SEAT": "#7bafd4",
+        "TRIM": "#5b93bd",
+        "BOX_FRONT": "#1d3557",
+        "COLUMN": "#8fb4d2",
+        "STEEL": "#7d9ab4",
+        "SLAB": "#77736b",
+        "RISER_L": "#5c5a55",
+        "STEPS": "#8b877e",
+        "GOLD": "#8c7c48",
+        "WOOD_DARK": "#4c3b2c",
+        "WOOD_LIGHT": "#c69a5e",
+        "PANEL": "#d9dce0",
+        "CREAM": "#b9ae98",
+        "CEIL": "#8d8270",
+        "FLOOR_RING": "woodLight",
+        "ROOF": "hip",
+        "ROOF_Z": 131.0,
+        "CATWALK_Z": 104.0,
+        "ROOF_WASH": 0.0,
+        "HIP": {
+            "sky": (67.0, 72.0, 115.5, 131.0),
+            "eave": (*_dea_v(_DEA_BACK), 97.5),
+            "foot": (108.0, 92.5, 0.87),
+            "post": _DEA_LEDGE + 0.9,
+            "web": 12.0,
+            "lamps": 14,
+            "cluster": 0.36,
+            "joists": (7, 5.5),
+            "duct": (_dea_v(140.4), 88.7, 1.6, 9.3),
+            "frame": (-112.0, -5.0, -40.0, 40.0, 92.0, 13.4),
+            "arrays": [(-38.0, -19.5, 63.0, 270.0, 8), (-38.0, 19.5, 63.0, 90.0, 8)],
+            "heart": (-38.5, 0.0, 49.5, 61.0, 8.4),
+        },
+        "BANNERS_BACK": 118.0,
+        "BANNERS_Z": 99.0,
+        "DECKS": {
+            "at": {"ribbon": 76.6, "ribbons": [(32.3, 35.3), (32.3, 35.3)], "upper": (97.0, _DEA_WALK), "top": (_DEA_BACK, 74.0)},
+            "bends": True,
+            "aisleW": 3.8,
+            "stepLights": False,
+            "decks": _dea_decks(),
+            "strips": _dea_strips(),
+            "boxes": _dea_steps(),
+            # The stage at the left end: five low steps up to the wall, the
+            # students stood on them.
+            "blocks": [{"at": (-_DEA_STAGE, 25.0), "face": 0.0, "w": 62.0, "rows": 5, "pitch": (_dea_d(_DEA_LATE) - _DEA_STAGE) / 5, "z0": 0.7, "rise": 0.7, "kind": "stood", "seatW": 1.7, "mats": ("alum", "alum")}],
+            "posts": [
+                # A column at each aisle along the back wall, each section's
+                # number lit between them.
+                {"at": [*_DEA_AISLES, _DEA_0, _DEA_1], "D": 148.8, "z": (74.0, _DEA_LEDGE), "half": (0.8, 0.5), "mat": "column"},
+                {"at": [(st[0], st[1], 149.0) for st in _DEA_DOORS], "D": 149.2, "z": (80.6, 82.2), "half": (1.7, 0.15), "mat": "tv"},
+            ],
+        },
+    }
+
+
+# (Grey: any school's of its size. Its blue: Team Info's.)
+_DEA_GREY = {"SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56", "BOX_FRONT": "#2b2f37", "COLUMN": "#9aa0a8", "STEEL": "#878c94"}
+ARENAS["deanDome"] = {**_dean(False), **_DEA_GREY}
+ARENAS["school-CHH"] = _dean(True)
+
+
 # THE BRESLIN CENTER, East Lansing (1989), Michigan State's - and, in grey,
 # what a school with some fifteen thousand seats plays in (bowlData.ts
 # COLLEGE_BOWLS). Measured (2026-12-24) off fifty of 2014's seat views, their

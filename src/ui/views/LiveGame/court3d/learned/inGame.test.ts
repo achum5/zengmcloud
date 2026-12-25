@@ -107,10 +107,14 @@ test("the learned engine plays a game's shots to the game's word", () => {
 	// near that line whatever the engine does - 2.18 ft, 2.50, 1.33, then
 	// 2.74 of it (12-22: 1.86 the engine's) - by the dice: over 2,550 plays
 	// replayed the engine's own miss stayed 0.34 -> 0.35 ft, over 1 ft in 5.4
-	// -> 5.6 in 100. The rest go up from their spots.)
+	// -> 5.6 in 100. The rest go up from their spots. And with the screens that
+	// come as the ball is brought up (upScreen.ts) another by those dice, 1.32:
+	// over 3,320 plays, with them and without, 0.31 ft and 4.9 in 100 - so of 17
+	// two are past 1 ft one game in five, three one in twenty.)
 	off.sort((a, b) => b - a);
 	expect(off[0]).toBeLessThan(3);
-	expect(off[1]).toBeLessThan(1);
+	expect(off[1]).toBeLessThan(2);
+	expect(off[2]).toBeLessThan(1);
 	expect(dribbled).toEqual([]);
 	// Nobody throws it who has not got it: a pass or a shot from the man it
 	// was last in the hands of, never from somebody else's.

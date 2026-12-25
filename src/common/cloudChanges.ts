@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2163,
+		date: "2026-12-24",
+		text: "North Carolina plays in the Dean Dome in 3D: the eight-sided blue bowl under its peaked roof, a 100-foot board over each corner instead of one over the court, and the students standing on the risers behind the basket. Pick your seat by its real section and row. Other schools with arenas that big can play in a plain copy of it.",
+	},
+	{
+		n: 2162,
+		date: "2026-12-24",
+		text: "In 3D games, a big man is more often already on his way to set a screen as the ball comes over half court, about as often as in the NBA. Whoever throws the ball in now runs up the floor instead of jogging behind, and the ball handler slows as he crosses half court to look the defense over.",
+	},
+	{
 		n: 2161,
 		date: "2026-12-24",
 		text: "3D players no longer all lurch at the same instant when a shot goes up or a rebound comes down. Each one carries on the way he was already moving and eases into boxing out, crashing the glass or getting back, about as hard as NBA players do. A trailing player is also no longer left too far behind to reach his own shot, and bounce passes no longer slow down after they hit the floor.",
