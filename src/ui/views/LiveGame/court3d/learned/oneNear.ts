@@ -46,6 +46,13 @@ export const ONE_LET = 12;
 // (And bites all the way from this much nearer than that.)
 export const ONE_EASE = 4;
 
+// (The mate laid nearest the rim for a shot, no farther from it than this, ft,
+// is the one of them to go in: let in to there past another wherever the ball
+// is, at the pace NBA ones went, ft/s, and the others make room for him as for a
+// man on his way in - ONE_GIVES.)
+export const FIRST_IN = 8;
+export const FIRST_REACH = 3.5;
+
 // ONE_MOVE[pace][a][d][q]: how much farther from him 0.4 s on, ft - pace the
 // man with it is still, moving or coming in (helpPace), a how far off him the
 // nearest other mate is (ONE_NEAR, ft), d how far he is now (ONE_AT, ft), q

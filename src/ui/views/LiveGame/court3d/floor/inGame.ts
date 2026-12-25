@@ -1770,6 +1770,11 @@ const FOLLOW_W = 2.6;
 // from here to where his way is this many on.)
 const FOLLOW_MEET = 20;
 const FOLLOW_ASKS = 20;
+// (How long before it leaves the hand he reads it and is off, STEPs. Off only
+// as it did, all of them took up their way at once, harder than NBA men - who
+// push no more in that half second than in any other - and half a foot behind
+// it as the ball got there.)
+const READS_IT = 6;
 const FOLLOW_AHEAD: number[] = (() => {
 	const w = FOLLOW_W;
 	const out: number[] = [];
@@ -6597,6 +6602,61 @@ export const spliceFloor = (
 			// (Where a man pulling up is, as pushOf reads him: written afresh
 			// each time, never kept.)
 			const pushing: Mover = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, yaw: 0 };
+			// (Off to the glass as he reads it, see READS_IT: on his way over the
+			// last of the floor's frames already.)
+			for (const [pid, c] of all) {
+				const k = pids.indexOf(pid);
+				const t0 = R - READS_IT * STEP;
+				if (
+					!c.along ||
+					pid === win.shooter ||
+					flyWays.has(pid) ||
+					t0 < times[0]!
+				) {
+					continue;
+				}
+				const from = frameAt(t0);
+				let has = false;
+				for (let j = from; j < inWin.length; j++) {
+					has ||= inWin[j]!.b[3] === pid || inWin[j]!.p[k]![4] === "screen";
+				}
+				if (has) {
+					continue;
+				}
+				// (What it puts on top of how he goes: his own way there, off going
+				// on as he was.)
+				const way: Pt[] = [];
+				for (let i = 0; i < READS_IT; i++) {
+					way.push({ x: 0, y: 0 });
+				}
+				for (const [i, q] of c.along.entries()) {
+					way.push({
+						x: q.x - c.p.x - c.v.x * i * dt,
+						y: q.y - c.p.y - c.v.y * i * dt,
+					});
+				}
+				let p: Pt = { x: 0, y: 0 };
+				let v = p;
+				let push = p;
+				const by = [p];
+				for (let i = 0; i < READS_IT; i++) {
+					push = follow(way, i, p, v, push, dt);
+					v = { x: v.x + push.x * dt, y: v.y + push.y * dt };
+					p = { x: p.x + v.x * dt, y: p.y + v.y * dt };
+					by.push(p);
+				}
+				for (let j = from; j < inWin.length; j++) {
+					const u = Math.max(0, Math.min(READS_IT, (times[j]! - t0) / STEP));
+					const i = Math.min(READS_IT - 1, Math.floor(u));
+					const row = inWin[j]!.p[k]!;
+					row[1] += by[i]!.x + (by[i + 1]!.x - by[i]!.x) * (u - i);
+					row[2] += by[i]!.y + (by[i + 1]!.y - by[i]!.y) * (u - i);
+				}
+				c.p = { x: c.p.x + p.x, y: c.p.y + p.y };
+				c.v = { x: c.v.x + v.x, y: c.v.y + v.y };
+				c.push = { x: c.push.x + push.x, y: c.push.y + push.y };
+				c.at[0] = c.p;
+			}
 			for (const [pid, c] of trip ? all : []) {
 				const o: OnFloor = { at: (k) => whereAt(c, k) };
 				onFloor.set(pid, o);
