@@ -26,9 +26,10 @@ type Shown = ReturnType<typeof useDraftBoard>;
 
 export const DraftBoardButton = ({
 	pid,
+	board,
 	pids,
 	change,
-}: Pick<Shown, "pids" | "change"> & { pid: number }) => {
+}: Shown & { pid: number }) => {
 	const i = pids.indexOf(pid);
 	return i >= 0 ? (
 		<button
@@ -44,6 +45,7 @@ export const DraftBoardButton = ({
 			type="button"
 			className="btn btn-xs btn-light-bordered"
 			title="Add to your board"
+			disabled={!board?.known}
 			onClick={() => change([...pids, pid])}
 		>
 			Board

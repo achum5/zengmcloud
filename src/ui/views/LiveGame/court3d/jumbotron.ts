@@ -1832,6 +1832,40 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "nick": {
+			// The sign over a short side: the home team's name in lit letters (the
+			// building's, on a neutral floor).
+			const at = j.teams.host ?? j.teams.home;
+			const says = (
+				j.teams.host ? arenaSign(at) : (at?.name ?? at?.region ?? "")
+			).toUpperCase();
+			return {
+				key: `nick|${says}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#000";
+					ctx.fillRect(0, 0, w, h);
+					fitText(ctx, says, w / 2, h / 2, h * 1.3, w * 0.96, "#f4f6f8", {
+						face: home.face,
+					});
+				},
+			};
+		}
+		case "prow":
+			// A black corner between two screens, narrower down (what is seen of it
+			// at its foot is the middle): a block of the home team's color beside
+			// the signs, its logo under that.
+			return {
+				key: `prow|${!!logo}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#08090b";
+					ctx.fillRect(0, 0, w, h);
+					ctx.fillStyle = shade(home.main, -0.35);
+					ctx.fillRect(0, 0, w, h * 0.15);
+					if (logo) {
+						drawLogo(ctx, logo, w / 2, h * 0.265, w * 0.62);
+					}
+				},
+			};
 		case "wheel": {
 			// The round sheet under it, printed: the home team's town in letters
 			// round a disc, twice, a star between.

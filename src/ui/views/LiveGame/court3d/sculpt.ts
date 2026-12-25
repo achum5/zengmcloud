@@ -176,6 +176,44 @@ export const MESH_FACED = MESH_KINDS.map(
 		name.startsWith("shoe") ||
 		name.startsWith("hand"),
 );
+// (Which part of him each kind of face is a mass of, and which side of him: see
+// meshRig.)
+type MeshPart =
+	| "upper"
+	| "fore"
+	| "thigh"
+	| "hand"
+	| "shin"
+	| "shorts"
+	| "shoe"
+	| "neck"
+	| "skin"
+	| "torso";
+const meshPart = (name: string): MeshPart => {
+	for (const part of ["upper", "fore", "thigh", "hand", "shin"] as const) {
+		if (name.startsWith(part)) {
+			return part;
+		}
+	}
+	if (name === "shortsR" || name === "shortsL") {
+		return "shorts";
+	}
+	if (name.startsWith("foot") || name.startsWith("shoe")) {
+		return "shoe";
+	}
+	// (His neck painted as his torso is: the collar of his jersey round it
+	// where it comes, not where the mesh's parts meet. His own skin, under his
+	// jersey: only ever seen where the jersey is not - at his neck, through his
+	// armholes.)
+	if (name === "head" || (!MESH_PAINTED && name === "torso")) {
+		return "skin";
+	}
+	return !MESH_PAINTED && name === "neck" ? "neck" : "torso";
+};
+const MESH_OF = MESH_KINDS.map((name) => ({
+	side: name.endsWith("L") ? (1 as const) : (0 as const),
+	of: meshPart(name),
+}));
 // (His own hands, and his forearms, among the mesh's kinds of face: see
 // handInk.)
 const HAND_R_KIND = MESH_KINDS.indexOf("handR");
@@ -2344,25 +2382,34 @@ export const turnShare = (t: number): number => {
 // The turn undone, a matrix about his hips for each of these steps up his
 // torso (for painting what he wears where it was made to sit).
 export const TURN_STEPS = 16;
-// (Each column: where his hips and a step along f, s or u go, less his
-// hips - in UNTWIST, nothing made on the way.)
-const UNTWIST = newTurn();
-const UNTWISTED = v3(0, 0, 0);
-export const untwistTable = (q: Pose, pel: V3): Float64Array => {
+// (Each column: where a step along f, s or u goes, less where his hips do: as
+// turnSums and turnInto have it, all of it the same up his torso but how much of
+// his turn is in it.)
+export const untwistTable = (q: Pose): Float64Array => {
 	const out = new Float64Array((TURN_STEPS + 1) * 9);
+	const rad = Math.PI / 180;
+	const df = Math.sin(q.lean * rad);
+	const du = Math.cos(q.lean * rad);
 	for (let i = 0; i <= TURN_STEPS; i++) {
-		const turns = turnSums(q, 0, turnShare(i / TURN_STEPS), true, UNTWIST);
-		for (let c = 0; c < 3; c++) {
-			const pf = pel.f + (c === 0 ? 1 : 0);
-			const ps = pel.s + (c === 1 ? 1 : 0);
-			const pu = pel.u + (c === 2 ? 1 : 0);
-			const r = turns
-				? turnInto(pel, UNTWIST, true, pf, ps, pu, UNTWISTED)
-				: undefined;
-			out[i * 9 + c] = (r ? r.f : pf) - pel.f;
-			out[i * 9 + 3 + c] = (r ? r.s : ps) - pel.s;
-			out[i * 9 + 6 + c] = (r ? r.u : pu) - pel.u;
-		}
+		const w = turnShare(i / TURN_STEPS) * rad;
+		const ct = Math.cos(q.twist * w);
+		const st = -Math.sin(q.twist * w);
+		const over = (q.tilt + q.sideBend) * w;
+		const cl = Math.cos(over);
+		const sl = -Math.sin(over);
+		// (A step along f; along s and along u, tipped back first.)
+		const of = df * (1 - ct);
+		const ou = du * (1 - ct);
+		const o = i * 9;
+		out[o] = ct + df * of;
+		out[o + 3] = du * st;
+		out[o + 6] = du * of;
+		out[o + 1] = -du * cl * st - df * sl * ou;
+		out[o + 4] = cl * ct + df * sl * st;
+		out[o + 7] = -sl * ct + df * cl * st - du * sl * ou;
+		out[o + 2] = -du * sl * st + df * cl * ou;
+		out[o + 5] = sl * ct - df * cl * st;
+		out[o + 8] = cl * ct + df * sl * st + du * cl * ou;
 	}
 	return out;
 };
@@ -4254,28 +4301,31 @@ export const build = (
 		add(top, addV(top, toward, 0.1), [[0, 0.12]], CAM_LENS, G_CAMERA);
 	}
 
-	// (See joinBody: his torso into his shorts at his hips.)
+	// (See joinBody: his torso into his shorts at his hips. No masses of him,
+	// nothing to join.)
 	const { joins, join } = joinsFor(P);
-	joinBody(
-		join,
-		{
-			torso: G_TORSO,
-			neck: G_NECK,
-			arm: G_ARM,
-			leg: G_SHORTS,
-			hand: G_HAND,
-			finger: G_FINGER,
-			shoulder: 3,
-			hip: 2.6,
-			neckReach: 0.9,
-			wrists: false,
-		},
-		sk,
-		body,
-		up,
-		knuckleAt,
-		thumbAt,
-	);
+	if (masses.length > 0) {
+		joinBody(
+			join,
+			{
+				torso: G_TORSO,
+				neck: G_NECK,
+				arm: G_ARM,
+				leg: G_SHORTS,
+				hand: G_HAND,
+				finger: G_FINGER,
+				shoulder: 3,
+				hip: 2.6,
+				neckReach: 0.9,
+				wrists: false,
+			},
+			sk,
+			body,
+			up,
+			knuckleAt,
+			thumbAt,
+		);
+	}
 
 	// The camera's frame, in his.
 	const frame = frameOf(cam, st.yaw);
@@ -4339,7 +4389,7 @@ export const build = (
 		pn,
 		hd,
 		fingers,
-		...(turned ? { untwist: untwistTable(q, pel) } : {}),
+		...(turned ? { untwist: untwistTable(q) } : {}),
 		head: {
 			x: headC.x,
 			y: headC.y - body.headR * headC.k * FACE_LIFT,
@@ -5152,58 +5202,61 @@ export const meshRig = (
 	const mk = kept.mk;
 	const mkShorts = kept.mkShorts;
 	for (let i = 0; i < MESH_KINDS.length; i++) {
-		const name = MESH_KINDS[i]!;
+		const { side, of } = MESH_OF[i]!;
 		const m = mk[i]!;
-		const side = name.endsWith("L") ? 1 : 0;
 		const leg = side ? sk.legL : sk.legR;
 		const arm = side ? sk.armL : sk.armR;
-		const tip = leg.tip ?? leg.end;
-		if (name.startsWith("upper")) {
-			rigMass(m, UPPER, G_ARM + side, side, arm.root, arm.mid);
-		} else if (name.startsWith("fore")) {
-			rigMass(m, FORE, G_ARM + side, side, arm.mid, arm.end);
-		} else if (name.startsWith("thigh")) {
-			rigMass(m, THIGH, G_LEG + side, side, leg.root, leg.mid);
-		} else if (name.startsWith("hand")) {
-			rigMass(m, NECK, G_HAND + side, side, arm.end, arm.tip ?? arm.end);
-		} else if (name.startsWith("shin")) {
-			rigMass(m, SHIN, G_LEG + side, side, leg.mid, leg.end);
-		} else if (name === "shortsR" || name === "shortsL") {
-			rigMass(
-				m,
-				SHORTS,
-				G_SHORTS + side,
-				side,
-				lerpInto(i * 4, leg.root, leg.mid, 0.16),
-				lerpInto(i * 4 + 1, leg.root, leg.mid, MESH_HEM + hem - HEM_TODAY),
-			);
-		} else if (name.startsWith("foot") || name.startsWith("shoe")) {
-			rigMass(
-				m,
-				SHOE,
-				G_SHOE + side,
-				side,
-				lerpInto(i * 4, leg.end, tip, -0.32),
-				lerpInto(i * 4 + 1, leg.end, tip, 1.02),
-			);
-		} else if (
-			// (His neck painted as his torso is: the collar of his jersey round
-			// it where it comes, not where the mesh's parts meet.)
-			// (His own skin, under his jersey: only ever seen where the jersey
-			// is not - at his neck, through his armholes.)
-			name === "head" ||
-			(!MESH_PAINTED && (name === "neck" || name === "torso"))
-		) {
-			rigMass(
-				m,
-				NECK,
-				name === "neck" ? G_NECK : G_TORSO,
-				0,
-				sk.chest,
-				sk.head,
-			);
-		} else {
-			rigMass(m, TORSO, G_TORSO, 0, sk.pelvis, sk.chest);
+		switch (of) {
+			case "upper":
+				rigMass(m, UPPER, G_ARM + side, side, arm.root, arm.mid);
+				break;
+			case "fore":
+				rigMass(m, FORE, G_ARM + side, side, arm.mid, arm.end);
+				break;
+			case "thigh":
+				rigMass(m, THIGH, G_LEG + side, side, leg.root, leg.mid);
+				break;
+			case "hand":
+				rigMass(m, NECK, G_HAND + side, side, arm.end, arm.tip ?? arm.end);
+				break;
+			case "shin":
+				rigMass(m, SHIN, G_LEG + side, side, leg.mid, leg.end);
+				break;
+			case "shorts":
+				rigMass(
+					m,
+					SHORTS,
+					G_SHORTS + side,
+					side,
+					lerpInto(i * 4, leg.root, leg.mid, 0.16),
+					lerpInto(i * 4 + 1, leg.root, leg.mid, MESH_HEM + hem - HEM_TODAY),
+				);
+				break;
+			case "shoe": {
+				const tip = leg.tip ?? leg.end;
+				rigMass(
+					m,
+					SHOE,
+					G_SHOE + side,
+					side,
+					lerpInto(i * 4, leg.end, tip, -0.32),
+					lerpInto(i * 4 + 1, leg.end, tip, 1.02),
+				);
+				break;
+			}
+			case "neck":
+			case "skin":
+				rigMass(
+					m,
+					NECK,
+					of === "neck" ? G_NECK : G_TORSO,
+					0,
+					sk.chest,
+					sk.head,
+				);
+				break;
+			default:
+				rigMass(m, TORSO, G_TORSO, 0, sk.pelvis, sk.chest);
 		}
 		// (His shorts, painted down his thighs to their hem.)
 		rigMass(
