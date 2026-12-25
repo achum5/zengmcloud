@@ -13684,8 +13684,9 @@ def _gam_far(side):
     front, rd = 61.0, b["rd"]
     aisles = _GAM_FAR_AISLES if far else _GAM_NEAR_AISLES
     st = lambda x, D=61.0: ("S", x, D)
-    turn, last = ("P", *_gam_side(61.0)), ("P", *_gam_end(61.0))
-    past = ("P", 113.5, 40.0)
+    # (None: out along the bend's line, not square to the rows.)
+    turn, last = ("P", *_gam_side(61.0), None), ("P", *_gam_end(61.0))
+    past = ("P", 113.5, 40.0, None)
     late = [(("from", q0, past, q0, turn), first), (("from", q1, turn, q1, past), first)]
     for i, a in enumerate(aisles):
         x0, x1 = (a - 2.3, a + _GAM_STAIR) if i < 2 else (a - _GAM_STAIR, a + 2.3)
