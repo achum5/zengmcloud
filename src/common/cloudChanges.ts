@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2170,
+		n: 2171,
 		date: "2026-12-25",
 		text: "3D games are lighter on phones: about a twelfth less work for every picture, with the same look. The people round the floor, the benches and the players' faces cost much less than they did.",
+	},
+	{
+		n: 2170,
+		date: "2026-12-25",
+		text: "Michigan State plays in the Breslin Center in 3D: green chairs right round under white roof steel, the students on grey benches down on the floor, and the four bowed screens over center court at their real size. Pick your seat by its real section and row. Other schools with arenas that big can play in a plain copy of it.",
 	},
 	{
 		n: 2169,
