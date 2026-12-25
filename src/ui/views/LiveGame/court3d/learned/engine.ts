@@ -643,9 +643,10 @@ const FORM_OUT = {
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
 // a pass on its way can still turn into one, NBA teams 21. With the screens
-// off the ball planned beside them, not in turn with them - scrOff - they are
-// 5 more per 100 of our plays at 13, 72 for 67.)
-const ACT_ODDS = [0, 7, -1.2, 0, 0, 0, 0, -1];
+// off the ball planned beside them, not in turn with them - scrOff - and the
+// first of a trip by upScreen.ts, 5 is 64 per 100 trips in whole games, NBA
+// teams 68; at 13 two mates were by the ball a fifth more of the time.)
+const ACT_ODDS = [0, 5, -1.2, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
