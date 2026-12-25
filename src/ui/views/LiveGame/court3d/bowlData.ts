@@ -1776,6 +1776,37 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#b9babb",
 		},
 	},
+	// The Finneran Pavilion's (photos, arenas/college/7-small-finneran): a square
+	// hall turned a quarter of a right angle to the floor under four twisted
+	// planes of roof on timber beams, chairs and benches up into its corners, a
+	// walk with a pale rail right round, steps to stand on behind one basket; one
+	// low ring of screens, one more over each corner. (Its seats, bands and
+	// fronts in greys: a school's own colors, SchoolArena paint.)
+	finneran: {
+		v: 1,
+		tier: 7,
+		board: "hoopla",
+		colors: {
+			boxFront: "#2b2f37",
+			leather: "#8a919c",
+			tread: "#8d8f92",
+			treadL: "#8f8f8c",
+			riser: "#6d6f72",
+			riserL: "#85888b",
+			slab: "#a3a29d",
+			concreteL: "#3a3b3d",
+			plaster: "#c9c4ba",
+			cream: "#b9b2a6",
+			panel: "#b4b1aa",
+			suiteWall: "#595d60",
+			column: "#cfcdc6",
+			suiteAccent: "#c9c4ba",
+			counter: "#6a3a1c",
+			woodLight: "#dcc49c",
+			ceiling: "#c3b8a2",
+			steel: "#cfcdc6",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

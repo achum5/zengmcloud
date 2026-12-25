@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2191,
+		date: "2026-12-25",
+		text: "Villanova plays in the Finneran Pavilion in 3D: a pale roof of four peaks on big timber beams, blue seats rising in steps up into its corners, the students behind one basket, one round scoreboard low over center court and a screen over each corner. Pick your seat by its real section and row. Any school with an arena that size can get the building too, in plain gray.",
+	},
+	{
 		n: 2190,
 		date: "2026-12-25",
 		text: "Syracuse plays in the JMA Wireless Dome in 3D: a football dome with the court at one end, 30,000 seats open round it, the other half of the building shut, and the huge board over the middle of the football field at its real size. Pick your seat by its real section and row.",
