@@ -37,6 +37,7 @@ import {
 	type Other,
 	type Seen,
 	seenOf,
+	ownSide,
 	SOON_MS,
 	type Threat,
 } from "./defense.ts";
@@ -1239,7 +1240,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			ballT?: number;
 			// (Where he was as the ball last changed hands, and when that was:
 			// see Guarding.set.)
-			set?: { t: number; out: number; ahead: number };
+			set?: { t: number; out: number; ahead: number; side: number };
 			// (On his way back down the floor, not in his place yet.)
 			back?: boolean;
 		};
@@ -1570,7 +1571,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				}
 				if (first < Infinity && atInto(pid, c, aheadOf)) {
 					const out = Math.hypot(aheadOf.x - rim.x, aheadOf.y - rim.y);
-					w.set = { t: c, out, ahead: first - out };
+					w.set = { t: c, out, ahead: first - out, side: ownSide(pid, c) };
 				}
 			}
 			const ballOut = ball ? Math.hypot(ball.x - rim.x, ball.y - rim.y) : 0;
@@ -1619,6 +1620,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 					pushed,
 					quick: guard?.quick,
 					set: w.set,
+					side: w.set?.side,
 					since: sinceChange(see) + (t - see) / 1000,
 					mates: matesNow(pid, t),
 				},

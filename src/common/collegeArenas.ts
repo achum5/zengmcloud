@@ -33,7 +33,7 @@ const SEATS: Record<string, number> = {
 	PIT: 12508,
 	DAL: 7000,
 	PAL: 7233,
-	SYR: 35446,
+	SYR: 30286,
 	CVL: 14593,
 	BLA: 10052,
 	WIN: 14407,

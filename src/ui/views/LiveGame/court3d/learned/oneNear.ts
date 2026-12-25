@@ -31,8 +31,14 @@ export const ONE_BY = 20;
 // (His draw this many spreads of a bell curve up from where it falls. It is a
 // floor under one man, asked while he, the other one and the man with it are
 // each on their own way: at his plain draw two were still within 12 ft 5.7% of
-// the time, 4.7 at this, no fewer at more.)
-export const ONE_UP = 1.5;
+// the time, 4.7 at 1.5. More since mates go on in to the places they are laid for
+// a shot: with the ball 8 ft from the rim and farther two were near him 5.6% of
+// the time at 1.5, 4.8 at this, as many of them by the rim as it went up.)
+export const ONE_UP = 3;
+// (And one laid by the rim for a shot is let in to there past another only once
+// the ball is this near it, ft: NBA men had two mates by them 14% of the time
+// within 8 ft of it, 4 farther out.)
+export const ONE_LET = 12;
 // (And bites all the way from this much nearer than that.)
 export const ONE_EASE = 4;
 

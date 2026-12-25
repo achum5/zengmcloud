@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2190,
+		date: "2026-12-25",
+		text: "Syracuse plays in the JMA Wireless Dome in 3D: a football dome with the court at one end, 30,000 seats open round it, the other half of the building shut, and the huge board over the middle of the football field at its real size. Pick your seat by its real section and row.",
+	},
+	{
+		n: 2189,
+		date: "2026-12-24",
+		text: "In 3D games, defenses getting back after a basket, a rebound or a steal spread out across the floor as wide as NBA ones do. Before, all five ran back in a narrow pack down the middle.",
+	},
+	{
+		n: 2188,
+		date: "2026-12-25",
+		text: "More 3D players get to the rim as a shot goes up: defenders turn in for the rebound right with the shot, and teammates run on to the basket with a man driving to it, as NBA players do.",
+	},
+	{
 		n: 2187,
 		date: "2026-12-25",
 		text: "3D offenses give the man with the ball as much room as NBA teams do: teammates stay spread early in a possession, and a screener stays out of the way until it is time to set the screen.",

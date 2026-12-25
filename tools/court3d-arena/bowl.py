@@ -61,10 +61,16 @@ END_BACK = ENDS["back"] if ENDS else SPEC.get("END_BACK", 13.0)
 # the sideline, the floor seats between - see SIDES. The Maravich Center's
 # too, with none.)
 _SB = SPEC.get("SIDE_BACK", 12.0)
-X0, X1, Y0, Y1 = -END_BACK, COURT_W + END_BACK, -_SB, 50.0 + _SB
+# (NEAR_Y - the JMA Wireless Dome's, whose near side is a stand of its own
+# across the field: where the near side's stands start, if not as far back as
+# the far side's - what is past there is what a camera up in them looks over.)
+X0, X1, Y0, Y1 = -END_BACK, COURT_W + END_BACK, -_SB, SPEC.get("NEAR_Y", 50.0 + _SB)
 RC = SPEC.get("RC", 8.0)
 # The middle of the floor: what a round building's aisles are laid round.
-CX, CY = COURT_W / 2, 25.0
+# (MIDDLE_Y - the JMA Wireless Dome's: a football stadium with the court at
+# one end of the field, the building's own middle so far toward the near side
+# of the court's. Its path, its decks and its roof are laid round that.)
+CX, CY = COURT_W / 2, 25.0 + SPEC.get("MIDDLE_Y", 0.0)
 # (OCTAGON - the Pan American Center's: each corner of the stands cut
 # straight across at 45 degrees, so far along each side from where they
 # would meet (ft), not round - each row behind, out to the back of the
@@ -731,6 +737,22 @@ GRID = SPEC.get("GRID")
 # face, how many boxes), ...]; `heart`: columns of them back to back, (x, y,
 # foot, top, how wide). All from the middle of the floor.)
 HIP = SPEC.get("HIP") if SPEC.get("ROOF") == "hip" else None
+
+# (CROWN, ROOF "crown" - the JMA Wireless Dome's: a low dome on arches that run
+# side by side across each corner of an eight-sided wall, the way the wall
+# there does. The innermost four meet at a point over the middle of each side
+# and each end, white fabric between them up to the crown; dark ribbed deck on
+# light trusses from there down to the wall. All from the building's own
+# middle. `tips`: how far out along the court, across it, those points are,
+# how high; `top`: how high the fabric is in the middle; `arches`: across a
+# corner, from the innermost out, each its two feet in a quarter (over the
+# end's wall, over the side's), how high they are, how far it rises between
+# them; the last one the wall's own top. `cells`: how many squares of fabric
+# along each side of it, a truss between each two; `ribs`: how many light
+# trusses between two arches; `rows`: rows of lamps on box trusses, [((x, y),
+# (x, y), z, how many, in both halves of the building), ...]; `arrays` as HIP's,
+# in every quarter; `court`: as HIP's.)
+CROWN = SPEC.get("CROWN") if SPEC.get("ROOF") == "crown" else None
 
 
 def wheel_z(x, y, part="deck"):
@@ -3623,6 +3645,128 @@ def build_hip():
     print("hip: court lamps", len(LIGHTS))
 
 
+def crown_z(x, y):
+    # How high the deck is over (x, y), or the fabric.
+    px, py = abs(x - CX), abs(y - CY)
+    (tx, ty, z0), top = CROWN["tips"], CROWN["top"]
+    u = px / tx + py / ty
+    if u <= 1.0:
+        return crown_sail((1 - px / tx + py / ty) / 2, (1 - px / tx - py / ty) / 2, True)
+    # (Between two arches: how far across from the one to the other.)
+    n = (ty / math.hypot(tx, ty), tx / math.hypot(tx, ty))
+    d = px * n[0] + py * n[1]
+    last = None
+    for (ax, ay), (bx, by), z, rise in CROWN["arches"]:
+        da = ax * n[0] + ay * n[1]
+        t = min(1.0, max(0.0, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+        za = z + 4 * rise * t * (1 - t)
+        if last and d <= da:
+            return last[1] + (za - last[1]) * max(0.0, d - last[0]) / (da - last[0])
+        last = (da, za)
+    return last[1]
+
+
+def crown_sail(u, v, flat=False):
+    # The fabric's height, u and v (0-1) along its sides from the point over
+    # the left end: up from the arches at its edges to its middle.
+    (_, _, z0), top, rise = CROWN["tips"], CROWN["top"], CROWN["arches"][0][3]
+    f, g = 4 * u * (1 - u), 4 * v * (1 - v)
+    return z0 + rise * (f + g) + (top - z0 - 2 * rise) * f * g
+
+
+def build_crown():
+    T, W = CROWN, "steel"
+    CL = SPEC.get("ROOF_MAT", "ceiling")
+    (tx, ty, z0), arches = T["tips"], T["arches"]
+    turned = [(1, 1), (-1, 1), (-1, -1), (1, -1)]
+    down = (0, 0, -1)
+
+    def on(q, i, t, dz=0.0):
+        (ax, ay), (bx, by), z, rise = arches[i]
+        return (CX + q[0] * (ax + (bx - ax) * t), CY + q[1] * (ay + (by - ay) * t), z + 4 * rise * t * (1 - t) + dz)
+
+    mix = lambda p, r, t: tuple(a + (b - a) * t for a, b in zip(p, r))
+    NT, last = 10, len(arches) - 1
+    for q in turned:
+        for i in range(last):
+            for k in range(NT):
+                p, r = [on(q, i, k / NT), on(q, i, (k + 1) / NT)], [on(q, i + 1, k / NT), on(q, i + 1, (k + 1) / NT)]
+                m = [mix(a, b, 0.5) for a, b in zip(p, r)]
+                for a, b in ((p, m), (m, r)):
+                    face(CL, [a[0], a[1], b[1]], down)
+                    face(CL, [a[0], b[1], b[0]], down)
+            # The light trusses from the one arch down to the next.
+            n = T["ribs"]
+            for k in range(1, n):
+                a, b = on(q, i, k / n, -0.9), on(q, i + 1, k / n, -0.9)
+                beam(W, a, b, 0.45, 0.6)
+                if k % 3 == 0:
+                    beam(W, mix(a, b, 0.04)[:2] + (mix(a, b, 0.04)[2] - 2.6,), mix(a, b, 0.96)[:2] + (mix(a, b, 0.96)[2] - 2.6,), 0.7, 0.7)
+            # The arch itself, a big round tube.
+            pts = [on(q, i, k / 12, -1.6) for k in range(13)]
+            for a, b in zip(pts, pts[1:]):
+                pipe("column", a, b, 1.25, 6)
+        # Behind its foot at each end: down from the fabric's point to the wall.
+        for k, (foot, tip) in enumerate((((arches[1][0]), (tx, 0.0)), ((arches[1][1]), (0.0, ty)))):
+            w = (foot[0], 0.0) if k == 0 else (0.0, foot[1])
+            z1 = arches[1][2]
+            face(CL, [(CX + q[0] * x, CY + q[1] * y, z) for x, y, z in ((*tip, z0), (*foot, z1), (*w, z1))], down)
+
+    # The fabric: its squares, each a little fuller in its middle; the trusses
+    # between them, a white tube bowed across each.
+    C = T["cells"]
+    plan = lambda u, v: (CX + tx * (u + v - 1), CY + ty * (u - v))
+    full = lambda u, v: 2.6 * abs(math.sin(math.pi * u * C) * math.sin(math.pi * v * C))
+    sail = lambda u, v, dz=0.0: (*plan(u, v), crown_sail(u, v) + full(u, v) + dz)
+    for i in range(2 * C):
+        for j in range(2 * C):
+            u0, u1, v0, v1 = i / (2 * C), (i + 1) / (2 * C), j / (2 * C), (j + 1) / (2 * C)
+            # (In flat halves: a bent one is looked at from beside itself.)
+            face("suiteCeil", [sail(u0, v0), sail(u1, v0), sail(u1, v1)], down)
+            face("suiteCeil", [sail(u0, v0), sail(u1, v1), sail(u0, v1)], down)
+    for i in range(1, C):
+        for f in (lambda t, c=i / C: (c, t), lambda t, c=i / C: (t, c)):
+            pts = [(*plan(*f(k / C)), crown_sail(*f(k / C)) - 1.0) for k in range(C + 1)]
+            for a, b in zip(pts, pts[1:]):
+                beam("fascia", a, b, 0.5, 1.5)
+    for i in range(C):
+        for j in range(1, C):
+            for f in (lambda t: ((i + t) / C, j / C), lambda t: (j / C, (i + t) / C)):
+                pts = [(*plan(*f(t)), crown_sail(*f(t)) - 0.9 + 4.0 * t * (1 - t)) for t in (0.0, 0.33, 0.67, 1.0)]
+                for a, b in zip(pts, pts[1:]):
+                    pipe("column", a, b, 0.35, 4)
+    # Its cables under it, and the white masts that stand on them.
+    low = lambda i, j: (*plan(i / C, j / C), crown_sail(i / C, j / C) - 16.0 * (0.35 if 1 in (i, j) or C - 1 in (i, j) else 1.0))
+    for i in range(1, C):
+        for j in range(1, C):
+            x, y, z = low(i, j)
+            pipe("column", (x, y, z), (x, y, crown_sail(i / C, j / C) - 1.0), 0.35, 4)
+        for f in (lambda k, i=i: low(i, k), lambda k, i=i: low(k, i)):
+            pts = [f(k) for k in range(1, C)]
+            for a, b in zip(pts, pts[1:]):
+                beam("black", a, b, 0.14, 0.14)
+
+    # The rows of lamps, each on its box truss hung from the roof.
+    for (x0, y0), (x1, y1), z, n in T["rows"]:
+        for sx, sy in turned if y0 and x0 else ((1, 1), (-1, 1)) if x0 else ((1, 1), (1, -1)):
+            a, b = (CX + sx * x0, CY + sy * y0, z), (CX + sx * x1, CY + sy * y1, z)
+            for h in (0.6, 2.6):
+                beam("alum", (a[0], a[1], z + h), (b[0], b[1], z + h), 0.35, 0.35, step=30.0)
+            for i in range(n):
+                p = mix(a, b, (i + 0.5) / n)
+                floodlight(Vector(p))
+                LIGHTS.append((p[0], p[1], z - 0.6))
+            m = max(2, int(math.dist(a, b) / 24.0))
+            for i in range(m + 1):
+                p = mix(a, b, i / m)
+                pipe(W, (p[0], p[1], z + 2.6), (p[0], p[1], crown_z(p[0], p[1]) - 0.5), 0.07, 3)
+    for x, y, z, way_, boxes in T.get("arrays", ()):
+        for q in turned:
+            t = math.radians(way_)
+            speaker(CX + q[0] * x, CY + q[1] * y, z, q[0] * math.cos(t), q[1] * math.sin(t), boxes=boxes, w=4.2, h=1.35, d=2.6, hang=crown_z(CX + x, CY + y) - 2.0, mat="column", curl=-32.0)
+    print("crown: lamps", len(LIGHTS))
+
+
 def floodlight(c):
     # One hung there, its lit face down.
     box("black", (c.x, c.y, c.z + 0.35), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0.8, 0.8, 0.35))
@@ -3800,6 +3944,10 @@ elif HIP:
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     build_hip()
     hang_banners(hip_z)
+elif CROWN:
+    TRUSS_X, CW_LEGS, LIGHTS = [], [], []
+    build_crown()
+    hang_banners(crown_z)
 elif ROOF == "frames":
     # The deck: the ceiling's boards (ROOF_MAT), in squares.
     RG = 20.0
@@ -5233,9 +5381,9 @@ if STRIP_LAMPS:
 LAMP_SHARE = even / len(LIGHTS) if SPEC.get("LAMP_GROUPS") else 1.0
 if GRID and GRID.get("floods"):
     LAMP_SHARE = GRID["floods"].get("power", 1.0) * 52 / len(LIGHTS)
-if HIP:
+if HIP or CROWN:
     # (As much in all from the diamond's lamps as from a catwalk's.)
-    LAMP_SHARE = HIP.get("court", 1.0) * 52 / len(LIGHTS)
+    LAMP_SHARE = (HIP or CROWN).get("court", 1.0) * 52 / len(LIGHTS)
 if ROOF == "grid" and GRID.get("banks"):
     LAMP_SHARE = GRID["banks"]["court"] * 52 / len(LIGHTS)
 if ROOF == "closed":
@@ -5292,7 +5440,7 @@ for (cx, cy, sx, sy) in [
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
-    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else (hip_z(cx, cy) - 14) if HIP else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else (hip_z(cx, cy) - 14) if HIP else (crown_z(cx, cy) - 14) if CROWN else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 for x, y, z, w, d in GRID.get("lit", ()) if GRID else ():
     for s_ in (-1, 1):
         add_area("houseUp", (CX + x, CY + s_ * y, z), (w, d), 160000 * HOUSE)

@@ -127,6 +127,7 @@ import {
 	backOf,
 	defenderOf,
 	type Seen,
+	ownSide,
 	threatOf,
 } from "../possession/defense.ts";
 import {
@@ -5344,6 +5345,7 @@ export const spliceFloor = (
 			threat: threatOf(after.ratings(man)),
 			from: Math.max(0, Math.ceil((from - R) / STEP)),
 			due: due.sort((a, b) => a.k - b.k),
+			side: ownSide(tr.pid, after.turn.t),
 			how: new Map(),
 		};
 	};

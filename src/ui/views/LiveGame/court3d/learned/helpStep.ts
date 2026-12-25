@@ -65,6 +65,14 @@ export const HELP_OFF = 3;
 export const HELP_STRAY = 0.3;
 export const HELP_OWN = 0.6;
 
+// (And only till so long before a shot goes up, tenths. These steps were
+// learned with the ball in somebody's hands and end with it; NBA men off the
+// ball are by then on their way in to the glass - 2.1 ft/s toward the rim 0.3 s
+// after a jumper, 2.4 at 0.6 s. Taken right up to the shot, ours were pulled up
+// as it left the hand, 0.4 and 0.3 ft/s; let go here, 1.5 and 1.8, and 1.7 of
+// them within 8 ft of the rim as it gets there, not 1.4. NBA: 2.2.)
+export const HELP_TILL = 8;
+
 // Whether he is off it.
 export const goneBy = (toRim: Way, on: Way): boolean => {
 	const r = Math.max(0.5, Math.hypot(toRim[0], toRim[1]));

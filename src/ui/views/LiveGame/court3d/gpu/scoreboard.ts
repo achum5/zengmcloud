@@ -114,7 +114,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // four leaning in at their feet between two round rings, the name along the sill
 // under each, a long low one over each end (its build_tub); the Breslin Center's
 // four bowed out, sharp corners between them, a lit line over and under (its
-// build_swell); Pauley Pavilion's four
+// build_swell); the JMA Wireless Dome's four 62 ft wide over the middle of its
+// football field, a ring round their inside, one on each end's wall, one across a
+// corner and the score on the back of the stand across the field (its
+// build_stadium); Pauley Pavilion's four
 // leaning out over their feet, the panels between them narrower down, under a
 // crown with the building's name on it, over a ring and a drum, a long one low
 // on the wall across each of the floor's corners (its build_taper); Bud Walton
@@ -173,6 +176,7 @@ export const BUILDING_BOARDS = [
 	"trestle",
 	"tub",
 	"swell",
+	"stadium",
 	"hoopla",
 	"sails",
 	"taper",
@@ -408,6 +412,7 @@ const FILES: Record<BoardFile, number> = {
 	trestle: 1,
 	tub: 1,
 	swell: 1,
+	stadium: 1,
 	hoopla: 1,
 	sails: 1,
 	taper: 1,

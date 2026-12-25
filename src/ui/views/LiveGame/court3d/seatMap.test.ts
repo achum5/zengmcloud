@@ -225,7 +225,12 @@ describe("a building's sections, rows and seats", () => {
 		for (const key of REAL) {
 			for (const { name, x, y, z } of sectionPlaces(key) ?? []) {
 				assert.isAbove(name.length, 0, key);
-				assert.isBelow(Math.hypot(x - 47, y - 25), 300, `${key} ${name}`);
+				// (A football dome's far end is a field away.)
+				assert.isBelow(
+					Math.hypot(x - 47, y - 25),
+					key === "wireless" ? 420 : 300,
+					`${key} ${name}`,
+				);
 				assert.isTrue(z > 0 && z < 160, `${key} ${name}`);
 			}
 		}

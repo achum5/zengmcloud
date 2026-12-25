@@ -192,8 +192,7 @@ import {
 	inHelp,
 	inRoom,
 	inRow,
-	toldIn,
-	toldRound,
+	told,
 } from "./behindHelp.ts";
 import {
 	ROUND_BAND,
@@ -209,6 +208,7 @@ import {
 	WELL_WITHIN,
 	breaks,
 	COUNT,
+	COUNT_AT_SHOT,
 	goneIn,
 	mayBeIn,
 	MOST_IN,
@@ -262,7 +262,7 @@ import {
 import { STEADY_ON, STEADY_W } from "./steady.ts";
 import { legsOf, spared } from "../legs.ts";
 import type { CourtRatings, RatingKey } from "../ratings.ts";
-import { depthTilt } from "./depth.ts";
+import { depthTilt, readTilt } from "./depth.ts";
 import {
 	PLACE_BAND,
 	PLACE_KEEP,
@@ -283,6 +283,7 @@ import {
 	goneBy,
 	MINE_SOON,
 	HELP_STRAY,
+	HELP_TILL,
 	helpStep,
 	type Helping,
 } from "./helpStep.ts";
@@ -407,6 +408,7 @@ import {
 	ONE_BY,
 	ONE_EASE,
 	ONE_FAR,
+	ONE_LET,
 	ONE_UP,
 	ONE_RIM,
 	ONE_W,
@@ -8221,7 +8223,7 @@ export const playLearned = (
 			}
 		}
 		const since = inSince[i]!;
-		if (since + COUNT >= rel) {
+		if (since + COUNT_AT_SHOT >= rel) {
 			return;
 		}
 		const may = mayBeIn(since + COUNT - t - AHEAD);
@@ -9949,6 +9951,25 @@ export const playLearned = (
 			const helped = inNow[i]! >= 0 && inHelp(inNow[i]!) < IN_HELP.length;
 			const planned = WPA[i]! <= t && t < WPD[i]!;
 			let wayOff = false;
+			// (THE PLACE HE IS LAID FOR THE SHOT, once the man who takes it has it:
+			// laid with the room from him, and from each other, that NBA mates had
+			// as it went up. So none of the room asked for him from here on holds
+			// him farther off than that is, as a man with a catch to get to is let
+			// get there: at the rate of MATE_REACH. Not let, he was kept off the
+			// driver from by the rim: .63 mates laid within 8 ft of it for a shot
+			// there, .19 of them there, NBA .56.)
+			const toShot =
+				off[i] && !plan && holder === shooter && i !== holder && keysAt === rel
+					? (rel * 10 + i) * 2
+					: -1;
+			const letIn = (room: number, x: number, y: number): number =>
+				toShot < 0
+					? room
+					: Math.min(
+							room,
+							Math.hypot(S.KXY[toShot]! - x, S.KXY[toShot + 1]! - y) +
+								(MATE_REACH * Math.max(0, rel - t - AHEAD)) / 10,
+						);
 			// IN AT THE RIM, ALL OF IT (cutRuns.ts): as likely to set off as NBA
 			// mates placed and going as he is, his man where he is; and once he
 			// has, on the way one of them went, till he is through with it -
@@ -10162,7 +10183,7 @@ export const playLearned = (
 			const comesUp = rimFrom(t, i) >= UP_FROM;
 			// (Where he would be 0.4 s on, on the smoothest way to his key, and how
 			// long he has to get there: what he does as the ball is driven goes
-			// with it - toldIn.)
+			// with it - told.)
 			const keyT =
 				oneWay && keyW > 0 && (cfg.toldW ?? 1) > 0 && S.TE[t]! > 0
 					? Math.max(0.5, S.TE[t]! / 10)
@@ -10234,7 +10255,7 @@ export const playLearned = (
 						Math.sqrt(1 - IN_KEEP * IN_KEEP) * ringRng.normal();
 					const u = normalCdf(
 						keyT > 0
-							? toldRound(
+							? told(
 									ringU[i]!,
 									keyOn(0) * ux +
 										keyOn(1) * uy -
@@ -10295,7 +10316,7 @@ export const playLearned = (
 					const ey = (cY - y0) / Math.max(r, 0.1);
 					const u = normalCdf(
 						keyT > 0
-							? toldIn(
+							? told(
 									behindU[i]!,
 									-keyOn(0) * ex - keyOn(1) * ey - inBy(row, r, v, 0.5),
 									keyT,
@@ -10330,7 +10351,7 @@ export const playLearned = (
 									IN_STEER * (r - (cA + cB) / 2) +
 									IN_OFF *
 										(keyT > 0
-											? toldRound(
+											? told(
 													ringU[i]!,
 													keyOn(0) * ux +
 														keyOn(1) * uy -
@@ -10352,13 +10373,17 @@ export const playLearned = (
 					hfOn = true;
 					hfX = wayAt(holder, t + AHEAD, 0);
 					hfY = wayAt(holder, t + AHEAD, 1);
-					hfR = Math.min(
-						IN_CAP,
-						Math.max(
-							0,
-							d + inRoom(row, rimFrom(t, i), d, inShare(i)),
-							roomInPost(t, i, d),
+					hfR = letIn(
+						Math.min(
+							IN_CAP,
+							Math.max(
+								0,
+								d + inRoom(row, rimFrom(t, i), d, inShare(i)),
+								roomInPost(t, i, d),
+							),
 						),
+						hfX,
+						hfY,
 					);
 				}
 			});
@@ -10458,6 +10483,7 @@ export const playLearned = (
 									(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
 							);
 						}
+						fl = letIn(fl, cX, cY);
 						// (Nor sent round the rim from him: roundRim.ts.)
 						if (rdOn) {
 							fl = Math.min(fl, Math.hypot(rdToX - cX, rdToY - cY));
@@ -10528,6 +10554,9 @@ export const playLearned = (
 						Math.hypot(goal[0] - px, goal[1] - py) +
 							(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
 					);
+				}
+				if (hr < ONE_LET) {
+					fl = letIn(fl, px, py);
 				}
 				if (d0 >= fl + cfg.vmax * 0.4) {
 					return;
@@ -10708,6 +10737,7 @@ export const playLearned = (
 									(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
 							);
 						}
+						fl = letIn(fl, jx, jy);
 						const inside = fl - Math.hypot(gx - jx, gy - jy);
 						if (inside > most) {
 							most = inside;
@@ -10976,16 +11006,18 @@ export const playLearned = (
 						const rK = Math.hypot(x0 - RIM_X, y0 - RIM_Y);
 						const h2 = (Math.max(0, t - 2) * 10 + holder) * 2;
 						const tilt =
+							(own === shooter ? 0 : (cfg.readW ?? 1) * readTilt(rel - t, rB)) +
 							(cfg.depthW ?? 1) *
-							depthTilt(
-								(Math.hypot(gen[h2]! - RIM_X, gen[h2 + 1]! - RIM_Y) - rB) / 0.2,
-								rB,
-								rK,
-								Math.hypot(px, py),
-								manApart(t, own, holder),
-								cfg.depthTilt,
-								cfg.depthLow,
-							);
+								depthTilt(
+									(Math.hypot(gen[h2]! - RIM_X, gen[h2 + 1]! - RIM_Y) - rB) /
+										0.2,
+									rB,
+									rK,
+									Math.hypot(px, py),
+									manApart(t, own, holder),
+									cfg.depthTilt,
+									cfg.depthLow,
+								);
 						if (tilt !== 0 && rK > 1) {
 							// (Toward the rim from where he stands, in his own frame.)
 							const ux = ((RIM_X - x0) / rK) * tilt;
@@ -12077,6 +12109,7 @@ export const playLearned = (
 					w <= 0 ||
 					nxOn ||
 					onRun ||
+					t + (onIt ? STEP_ON : HELP_TILL) > rel ||
 					(onIt && flOn) ||
 					r < 4 ||
 					r > GUARD_OUT ||
