@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2198,
+		date: "2026-12-25",
+		text: "The kind of shot a player takes in close now matches the NBA's: hooks are down from about 15 a game to 5, dunks from about 18 to 10, and fadeaways and floaters come as often as the league's. It goes by who he is: big men go to the hook, guards float it, and some players use one far more than others. The play-by-play and 3D games go by the same shot, so when it says dunk, you see a dunk.",
+	},
+	{
 		n: 2197,
 		date: "2026-12-25",
 		text: "In 3D games, a team that gets a defensive rebound comes up the floor the way NBA teams do: the others are off as the ball is pulled down, running wide instead of up the middle in a bunch, the first pass is caught on the run, and the ball gets over half court a little sooner.",

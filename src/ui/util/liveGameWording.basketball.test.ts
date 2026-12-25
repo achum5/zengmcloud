@@ -116,6 +116,27 @@ describe("live game wording", () => {
 		}
 	});
 
+	test("a shot said to be a dunk, or not to be one, reads so", () => {
+		for (const type of [
+			"fgAtRim",
+			"fgAtRimAndOne",
+			"fgPutBack",
+			"blkAtRim",
+			"missAtRim",
+		]) {
+			for (let n = 0; n < 60; n++) {
+				const dunk = { ...sampleEvent(type, n), dunk: true };
+				const slam = finishOf(dunk, 7, "male")!;
+				assert.include(["dunk", "poster"], slam, type);
+				assert.match(textOf(7, dunk), SAYS[slam]);
+				const laid = { ...dunk, dunk: false };
+				const other = finishOf(laid, 7, "male")!;
+				assert.notInclude(["dunk", "poster"], other, type);
+				assert.match(textOf(7, laid), SAYS[other]);
+			}
+		}
+	});
+
 	test("the odds are the same as before", () => {
 		const share = (
 			type: string,

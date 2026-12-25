@@ -1,3 +1,4 @@
+import type { TwoKind } from "../../../../common/shotKinds.ts";
 import { playTypeOdds } from "./nbaRates.ts";
 import { PLAYBOOK, SPOTS, type PlaySource } from "./playbook.ts";
 
@@ -546,6 +547,31 @@ export type ShotCall = {
 	// game's own spot for it - see common/shotSpots.ts): how far (feet) a
 	// set's spot of that name is from it, run each way round.
 	spot?: (name: string, mirror: 1 | -1) => number;
+	// What shot it is, where the game says (see common/shotKinds.ts).
+	what?: TwoKind;
+};
+
+// How well a set's shot goes with the one it is said to be, 1 at the best: a
+// hook or a fadeaway comes off a post-up before anything else, a floater or a
+// layup off the way in, a jumper off neither.
+const goesWith = (o: PlayOption, what: TwoKind | undefined): number => {
+	if (what === undefined || (o.zone !== "post" && o.zone !== "mid")) {
+		return 1;
+	}
+	const up = o.playType === "Postup";
+	const away = o.kind === "fadeaway";
+	switch (what) {
+		case "hook":
+			return up ? (away ? 0.6 : 1) : o.kind === "hook" ? 0.6 : 0.1;
+		case "fade":
+			return away ? 1 : up ? 0.8 : o.kind === "floater" ? 0.05 : 0.25;
+		case "floater":
+			return up || away ? 0.03 : o.kind === "floater" ? 1 : 0.4;
+		case "layup":
+			return up ? 0.2 : away ? 0.03 : 1;
+		default:
+			return up || away ? 0.15 : 1;
+	}
 };
 
 // A shooter's play types, for how much of a creator he is: off the ball
@@ -591,6 +617,7 @@ type ShotCand = {
 	w: number;
 	mirror: 1 | -1 | undefined;
 	near: number;
+	with: number;
 };
 export const callShot = (
 	rng: () => number,
@@ -692,8 +719,10 @@ export const callShot = (
 					mirror = d1 < d2 ? 1 : -1;
 				}
 			}
-			const w = catW * play.use * o.weight * fitWeight(castAt[key]!) * near;
-			cands.push({ play, pick: o, perm, w, mirror, near });
+			const goes = goesWith(o, call.what);
+			const w =
+				catW * play.use * o.weight * fitWeight(castAt[key]!) * near * goes;
+			cands.push({ play, pick: o, perm, w, mirror, near, with: goes });
 		}
 	}
 	if (call.cats.break !== undefined || cands.length === 0) {
@@ -713,14 +742,15 @@ export const callShot = (
 	const rank = five.find((c) => c.pid === call.shooter)?.rank ?? 4;
 	// (Each way of scoring there is among them, and how near the spot the
 	// nearest set that scores it that way.)
-	const types: { pick: string; near: number; w: number }[] = [];
+	const types: { pick: string; near: number; with: number; w: number }[] = [];
 	for (const c of cands) {
 		const k = c.pick.playType;
 		const had = types.find((x) => x.pick === k);
 		if (had) {
 			had.near = Math.max(had.near, c.near);
+			had.with = Math.max(had.with, c.with);
 		} else {
-			types.push({ pick: k, near: c.near, w: 0 });
+			types.push({ pick: k, near: c.near, with: c.with, w: 0 });
 		}
 	}
 	for (const x of types) {
@@ -731,6 +761,7 @@ export const callShot = (
 				: playTypeOdds(k, call.zone, assisted, rank) *
 					(k === "Isolation" ? (call.iso ?? 1) : 1) *
 					creatorTilt(k, call.make) *
+					x.with *
 					// (A way of scoring it with no set's shot near the spot, a
 					// poor one.)
 					(call.spot ? x.near : 1);

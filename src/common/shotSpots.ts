@@ -14,6 +14,11 @@
 // the right one (home), x = 94 - depth, y = 50 - across. Putbacks, tip-ins
 // and last-second heaves get none: the court places those from the rebound
 // and the clock (the chart puts them where they would be - see chartShots).
+//
+// And what shot it is, the same way (see shotKinds.ts): `kind` on each
+// fgaLowPost and fgaMidRange line, and on the line that says how one at the
+// rim came out - or a putback, not a tip - `dunk`, whether it was one: the
+// words for it and the 3D court both go by it.
 
 import { isCollegeGid } from "./college.ts";
 import { COLLEGE_MARKS, cornerLength, PRO_MARKS } from "./courtMarks.ts";
@@ -24,6 +29,7 @@ import {
 	type HowMade,
 	type Shooters,
 } from "./shooterSpots.ts";
+import { isDunk, shotKind } from "./shotKinds.ts";
 import type { FrozenRatings } from "./types.ts";
 
 export type ShotSpotPair = [depth: number, across: number];
@@ -168,6 +174,7 @@ export const pickShotSpots = (
 		return;
 	}
 	const rng = streamOf(Math.imul(gid + 1, 2654435761) ^ 0x5bd1e995);
+	const kinds = streamOf(Math.imul(gid + 1, 2654435761) ^ 0x3c6ef372);
 	const college = isCollegeGid(gid);
 	const shooters = shootersOf(
 		events.flatMap((e) =>
@@ -184,7 +191,8 @@ export const pickShotSpots = (
 			continue;
 		}
 		const zone = SPOT_ZONE[e.type];
-		if (zone === undefined || isHeave(e) || spotOf(e)) {
+		const again = e.type === "fgaPutBack" && !e.tip;
+		if ((zone === undefined && !again) || isHeave(e) || spotOf(e)) {
 			continue;
 		}
 		const result = events[resultAt(events, i)];
@@ -193,7 +201,36 @@ export const pickShotSpots = (
 			: typeof result.pidAst === "number"
 				? "assisted"
 				: "own";
+		if (zone === undefined) {
+			sayDunk(result, isDunk("putBack", 0, e.pid, how, shooters, kinds));
+			continue;
+		}
 		e.spot = drawSpot(zone, rng, college, e.pid, how, shooters);
+		if (zone === "three") {
+			continue;
+		}
+		const x = e.spot[0] - RIM_DEPTH;
+		const y = Math.abs(e.spot[1] - COURT_H / 2);
+		const from = {
+			out: Math.hypot(x, y),
+			round: Math.min(90, (Math.atan2(y, x) * 180) / Math.PI),
+		};
+		if (zone === "atRim") {
+			sayDunk(result, isDunk(zone, from.round, e.pid, how, shooters, kinds));
+		} else {
+			e.kind = shotKind(zone, from, e.pid, how, shooters, kinds);
+		}
+	}
+};
+// On the line that says how it came out, where that has words for it (not a
+// whistle on it).
+const sayDunk = (result: any, dunk: boolean): void => {
+	if (
+		typeof result?.type === "string" &&
+		/^(fg|miss|blk)(AtRim|PutBack)/.test(result.type) &&
+		result.dunk === undefined
+	) {
+		result.dunk = dunk;
 	}
 };
 

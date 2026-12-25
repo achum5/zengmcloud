@@ -104,7 +104,7 @@ const THREE_BY_RATING: Record<
 		deep: -0.04,
 	},
 };
-const RATINGS = Object.keys(THREE_BY_RATING);
+export const RATINGS = Object.keys(THREE_BY_RATING);
 
 // A zone's places: parts of it by how far round from straight out (degrees,
 // either side), each part's odds (logs), what how it came, the era and his
@@ -219,10 +219,10 @@ export const streamOf = (seed: number) => {
 
 const clamp = (v: number, lo: number, hi: number) =>
 	Math.min(hi, Math.max(lo, v));
-const chance = (z: number) => 1 / (1 + Math.exp(-z));
+export const chance = (z: number) => 1 / (1 + Math.exp(-z));
 
 // A man's own numbers, spread as a bell curve is, from his id.
-const bellOf = (pid: number, which: number) => {
+export const bellOf = (pid: number, which: number) => {
 	const next = streamOf(Math.imul(pid * 8 + which + 1, 2654435761));
 	return () =>
 		Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());

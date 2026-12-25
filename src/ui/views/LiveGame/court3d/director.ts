@@ -362,6 +362,7 @@ import {
 	finishOf,
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
+import type { TwoKind } from "../../../../common/shotKinds.ts";
 import { pickRun } from "./runFives.ts";
 import { COMING, pickSetUp, type SetUp, SPOT_ORDERS } from "./setUps.ts";
 import { TITLE_AT, type TitleStage } from "./titleTimes.ts";
@@ -4534,6 +4535,9 @@ type ShotStyle =
 	| "hook"
 	| "floater";
 
+// (A layup off a post-up: a drop step this often, else the step through.)
+const DROP_STEP = 0.55;
+
 type PostMove = "hook" | "fade" | "dropStep" | "upUnder";
 
 type Phase =
@@ -4565,6 +4569,9 @@ type ShotPlan = {
 	backUp?: BackUp;
 	// This one is a tip (see stageTip).
 	tip?: true;
+	// What shot it is, off the rim and inside the arc: the game's own word for
+	// it (see common/shotKinds.ts). Not said in a game from before it was.
+	what?: TwoKind;
 	// The board theirs and, straight after it, the ball taken off them or
 	// the whistle on purpose to stop the clock (see hunterAfter): the man
 	// of ours who does it, and to whom.
@@ -8163,6 +8170,9 @@ class Director {
 		read?: Coverage,
 		// The shot clock all but gone: he has to make something (LATE).
 		late = false,
+		// Said to be a jumper he rises straight up into (see ShotPlan.what):
+		// no step back into it, nor turned or fading away from him.
+		straight = false,
 	): ShotStyle | "turnaround" {
 		const h = this.level(pid, "drb") ?? 0.5;
 		const s = this.level(pid, "drb", zone === "three" ? "tp" : "fg") ?? 0.5;
@@ -8201,8 +8211,14 @@ class Director {
 						],
 						["plain", Math.max(0.15, 0.45 - 0.2 * h) * go(3)],
 					];
-		let x = r * odds.reduce((a, [, w]) => a + w, 0);
-		for (const [style, w] of odds) {
+		const ways = straight
+			? odds.filter(
+					([style]) =>
+						style !== "stepBack" && style !== "fade" && style !== "turnaround",
+				)
+			: odds;
+		let x = r * ways.reduce((a, [, w]) => a + w, 0);
+		for (const [style, w] of ways) {
 			x -= w;
 			if (x <= 0) {
 				return style;
@@ -14293,6 +14309,7 @@ class Director {
 					five,
 					iso: this.isoFor(shooter, clock),
 					make: this.level(shooter, "drb", "oiq", "pss"),
+					...(plan.what === undefined ? {} : { what: plan.what }),
 					...(at
 						? {
 								spot: (name: string, m: 1 | -1) =>
@@ -19351,13 +19368,18 @@ class Director {
 			});
 		}
 		t = Math.max(t, this.hold(shooter, t, "hold"));
-		if (o.kind === "floater") {
+		const said = this.asSaid(run, shooter, t, dir, plan.what, staged);
+		if (said) {
+			return said;
+		}
+		const { what } = plan;
+		if (what === undefined && o.kind === "floater") {
 			// Off the drive, still going: up on one foot and floated over the
 			// big - not a stop, his back to the rim and a post move. Or hooked
 			// in over him (see laneFinish).
 			return { t, style: this.laneFinish(shooter, t) };
 		}
-		if (o.zone === "post" && o.playType === "Postup") {
+		if (what === undefined && o.zone === "post" && o.playType === "Postup") {
 			// Fed in the post: he backs his man down and goes to work - mostly
 			// with the move the set is run for.
 			if (dist(this.posOf(shooter), rim) > 5.5) {
@@ -19412,9 +19434,10 @@ class Director {
 		}
 		if (
 			(o.zone === "three" || o.zone === "mid") &&
-			o.kind !== "fadeaway" &&
-			o.kind !== "hook" &&
-			o.kind !== "step_back" &&
+			(what !== undefined ||
+				(o.kind !== "fadeaway" &&
+					o.kind !== "hook" &&
+					o.kind !== "step_back")) &&
 			!staged &&
 			this.rated.has(shooter) &&
 			this.holder === shooter &&
@@ -19429,6 +19452,7 @@ class Director {
 					? sc.coverage
 					: undefined,
 				run.gap !== undefined && run.gap >= LATE_GAP,
+				what !== undefined,
 			);
 			if (own === "fade") {
 				// (Into his man a dribble first, and up and away from him.)
@@ -19467,12 +19491,85 @@ class Director {
 		return {
 			t,
 			style:
-				o.kind === "fadeaway"
-					? "fade"
-					: o.kind === "hook"
-						? this.laneFinish(shooter, t)
-						: "plain",
+				what !== undefined
+					? "plain"
+					: o.kind === "fadeaway"
+						? "fade"
+						: o.kind === "hook"
+							? this.laneFinish(shooter, t)
+							: "plain",
 		};
+	}
+
+	// THE SHOT IT IS SAID TO BE (see ShotPlan.what), off the set run for it:
+	// fed in the post he backs his man down into it first; got to it any other
+	// way, he goes into it as he has it. Nothing of a jumper - his own way of
+	// getting that off is his - nor in a game that doesn't say.
+	private asSaid(
+		run: Running,
+		shooter: number,
+		t: number,
+		dir: 1 | -1,
+		what: TwoKind | undefined,
+		staged: boolean,
+	): { t: number; style: ShotStyle; move?: PostMove } | undefined {
+		const o = run.option!;
+		if (what === undefined || (o.zone !== "post" && o.zone !== "mid")) {
+			return undefined;
+		}
+		const S = this.posOf(shooter);
+		const rim = rimPt(run.team);
+		const posting = o.zone === "post" && o.playType === "Postup";
+		if (posting && what !== "floater") {
+			const deep = dist(run.shotAt?.pt ?? S, rim) <= POST_IN_REACH;
+			if (dist(S, rim) > 5.5 && (what !== "layup" || deep)) {
+				t = this.backDown(shooter, t, dir);
+			}
+			if (what === "hook" || what === "fade") {
+				return { t, style: "post", move: what };
+			}
+			// (Round his man or under him, from in close: a drop step, a step
+			// through. From farther out, he drives it.)
+			return what === "layup" && deep
+				? {
+						t,
+						style: "post",
+						move:
+							hash01(shooter * 17 + 3, Math.round(t)) < DROP_STEP
+								? "dropStep"
+								: "upUnder",
+					}
+				: { t, style: "plain" };
+		}
+		switch (what) {
+			case "floater":
+			case "hook":
+				return { t, style: what };
+			case "layup":
+				return { t, style: "plain" };
+			case "fade":
+				// (With it in his hands a while, into his man a dribble first, and
+				// up and away from him. Caught to shoot, straight up into it.)
+				return {
+					t:
+						staged || o.kind === "catch_and_shoot"
+							? t
+							: this.intoHim(shooter, t, dir),
+					style: "fade",
+				};
+			case "stepBack":
+				if (
+					!this.track(shooter)?.acts.some(
+						(a) => a.anim === "stepBack" && a.t1 > t - 200,
+					)
+				) {
+					t = this.driveTo(shooter, S, t, dir, "stepBack");
+					t = Math.max(t, this.hold(shooter, t, "hold"));
+				}
+				return { t, style: "plain" };
+			case "jumper":
+				return undefined;
+		}
 	}
 
 	// THE CUT, TIMED TO THE BALL. A man cutting to the rim for the pass is
@@ -20058,7 +20155,12 @@ class Director {
 		}
 		const dir = attackDir(team);
 		const rim = rimPt(team);
-		let close = zone === "atRim" || zone === "tipIn" || zone === "putBack";
+		const { what } = plan;
+		let close =
+			zone === "atRim" ||
+			zone === "tipIn" ||
+			zone === "putBack" ||
+			what === "layup";
 		const putback = zone === "putBack" || zone === "tipIn";
 		// A putback goes back up on his side of the rim - from between it and
 		// where he got the ball - not across the lane through everybody.
@@ -20213,7 +20315,12 @@ class Director {
 					// An entry pass to the post: he seals his man first, a hand up
 					// for it, and it comes in to him as he has him sealed - then
 					// he backs him down.
-					const entry = zone === "lowPost" && this.rng() < 0.9 && !bare;
+					// (For a shot he works for there.)
+					const entry =
+						zone === "lowPost" &&
+						this.rng() < 0.9 &&
+						!bare &&
+						(what === undefined || what === "hook" || what === "fade");
 					// Fed from up the floor - not handed it from a step away by a
 					// man down in the lane with him (see entryFrom).
 					const H = this.posOf(handler);
@@ -20348,6 +20455,7 @@ class Director {
 									r,
 									undefined,
 									gap !== undefined && gap >= LATE_GAP,
+									what !== undefined,
 								)
 							: undefined;
 					// (A move to get by him at the rim: the better his handle,
@@ -20360,7 +20468,7 @@ class Director {
 							: own
 						: quickIn || bare
 							? "plain"
-							: zone === "atRim"
+							: zone === "atRim" || what === "layup"
 								? r < cross
 									? "crossover"
 									: r < euro && plan.finish === "layup"
@@ -20383,6 +20491,17 @@ class Director {
 													? "crossover"
 													: "plain"
 											: "plain";
+					// (Said to be something else, that: the move into it.)
+					if (what === "stepBack" || what === "fade") {
+						style = what;
+					} else if (what === "jumper" && own === undefined) {
+						style = "plain";
+					} else if (what === "floater" || what === "hook") {
+						style =
+							what === "hook" && zone === "lowPost" && !quickIn && !bare
+								? "post"
+								: "plain";
+					}
 					// (A great shooter, now and then, from way out.)
 					if (P === undefined && zone === "three") {
 						const deep = this.deepThree(shooter, t);
@@ -20404,10 +20523,19 @@ class Director {
 				}
 			}
 		}
+		// (However he got to it, the shot it is said to be: see asSaid.)
+		if (what === "floater" || what === "hook" || what === "fade") {
+			if (style === "post") {
+				called = what === "floater" ? undefined : what;
+			}
+			style = style === "post" && what !== "floater" ? "post" : what;
+		} else if (what !== undefined && (style !== "post" || !called)) {
+			style = style === "euro" ? style : "plain";
+		}
 		// In the lane with nothing called for him there - run out ahead for it
 		// on a break, or hit cutting in - he goes up his own way
 		// from in there, a floater or a hook, not a jumper (see laneFinish).
-		if (zone === "lowPost" && style === "plain") {
+		if (what === undefined && zone === "lowPost" && style === "plain") {
 			style = this.laneFinish(shooter, t);
 		}
 		const dunkFinish =
@@ -20440,7 +20568,7 @@ class Director {
 		) {
 			t = Math.max(t, this.hold(shooter, t, "hold"));
 			const S = this.posOf(shooter);
-			if (dist(S, P) <= STEP_BACK_MOST) {
+			if (dist(S, P) <= STEP_BACK_MOST && style !== "floater") {
 				const hop = t;
 				t = this.go(shooter, P, t + 40, 9, "back", dir, {
 					effort: this.spring(shooter),
@@ -20487,7 +20615,7 @@ class Director {
 		if (style === "post") {
 			const r = this.rng();
 			postMove = called
-				? r < 0.7
+				? what !== undefined || r < 0.7
 					? called
 					: r < 0.86
 						? "dropStep"
@@ -26419,6 +26547,9 @@ class Director {
 			}
 			if (e.tip === true) {
 				plan.tip = true;
+			}
+			if (typeof e.kind === "string") {
+				plan.what = e.kind as TwoKind;
 			}
 			const res = this.peek(i, 1)[0];
 			if (res) {

@@ -238,6 +238,9 @@ export type ShotWindow = {
 	kind: Kind;
 	made: boolean;
 	ast?: number;
+	// A shot only a man with his dribble going can take, his own to get: a
+	// step-back.
+	offDribble?: true;
 	// When the director has it let go, and from where.
 	release: number;
 	at: Pt;
@@ -546,8 +549,16 @@ export const shotWindows = (
 	const game = gameSoFar(tl, events);
 	for (let bi = 0; bi < beats.length; bi++) {
 		const b = beats[bi]!;
-		const kind = KIND[b.type];
 		const e = events[b.i];
+		// (Out of the lane to a layup: his last strides take him to the rim. And
+		// a floater is let go on the way in, from past the lane too - no
+		// pull-up.)
+		const kind =
+			e?.kind === "layup"
+				? "rim"
+				: e?.kind === "floater"
+					? "post"
+					: KIND[b.type];
 		if (!kind || !e || typeof e.pid !== "number") {
 			continue;
 		}
@@ -647,6 +658,7 @@ export const shotWindows = (
 			kind,
 			made: /^(fg|tp)/.test(res.type),
 			...(typeof res.pidAst === "number" ? { ast: res.pidAst } : {}),
+			...(e.kind === "stepBack" ? { offDribble: true as const } : {}),
 			...(typeof e.shotClock === "number" ? { scShot: e.shotClock } : {}),
 			...(typeof e.clock === "number"
 				? { left: e.clock, ...game(b.i, team) }

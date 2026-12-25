@@ -198,6 +198,7 @@ const getText = (
 			`${getPronoun("He")} missed the layup`,
 			"The layup attempt rolls out",
 			"No good",
+			`${getPronoun("He")} blows the dunk`,
 		];
 	} else if (
 		event.type === "missLowPost" ||

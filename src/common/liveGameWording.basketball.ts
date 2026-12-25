@@ -23,8 +23,9 @@ type Gender = "female" | "male";
 
 type Wording = {
 	finishes: readonly Finish[];
-	// Relative odds of each wording (equal when undefined).
-	weights?: (gender: Gender) => readonly number[] | undefined;
+	// Relative odds of each wording (equal when undefined) - of a man's shot
+	// said to be a dunk or not (see shotKinds.ts), only the ones that say so.
+	weights?: (gender: Gender, dunk?: boolean) => readonly number[] | undefined;
 };
 
 const TIP_IN: Wording = {
@@ -33,7 +34,8 @@ const TIP_IN: Wording = {
 };
 const PUT_BACK: Wording = {
 	finishes: ["dunk", "layup"],
-	weights: (gender) => (gender === "male" ? [1, 1] : [0, 1]),
+	weights: (gender, dunk) =>
+		gender === "female" || dunk === false ? [0, 1] : dunk ? [1, 0] : [1, 1],
 };
 // An own board tipped back up, never in his hands.
 const TIPPED_BACK: Wording = { finishes: ["tip"] };
@@ -43,19 +45,28 @@ const MISSED_TIPPED_BACK: Wording = {
 };
 const AT_RIM: Wording = {
 	finishes: ["poster", "dunk", "layup"],
-	weights: (gender) => (gender === "male" ? [1, 2, 2] : [1, 10, 1000]),
+	weights: (gender, dunk) =>
+		gender === "female"
+			? [1, 10, 1000]
+			: dunk === undefined
+				? [1, 2, 2]
+				: dunk
+					? [1, 2, 0]
+					: [0, 0, 1],
 };
 const BLOCKED_AT_RIM: Wording = {
 	finishes: ["layup", "dunk"],
-	weights: (gender) => (gender === "female" ? [1, 0] : undefined),
+	weights: (gender, dunk) =>
+		gender === "female" || dunk === false ? [1, 0] : dunk ? [0, 1] : undefined,
 };
 const MISSED_TIP_IN: Wording = {
 	finishes: ["layup", "dunk", "plain"],
 	weights: (gender) => (gender === "female" ? [1, 0, 1] : undefined),
 };
 const MISSED_AT_RIM: Wording = {
-	finishes: ["layup", "rollOut", "plain"],
-	weights: () => [1, 1, 3],
+	finishes: ["layup", "rollOut", "plain", "dunk"],
+	weights: (gender, dunk) =>
+		dunk && gender === "male" ? [0, 0, 0, 1] : [1, 1, 3, 0],
 };
 const MISSED_JUMPER: Wording = {
 	finishes: ["rimOut", "plain", "brick"],
@@ -139,7 +150,8 @@ export const wordingIndex = (
 	if (!wording) {
 		return 0;
 	}
-	const weights = wording.weights?.(gender) ?? wording.finishes.map(() => 1);
+	const weights =
+		wording.weights?.(gender, event.dunk) ?? wording.finishes.map(() => 1);
 	let total = 0;
 	for (const w of weights) {
 		total += Math.max(0, w);

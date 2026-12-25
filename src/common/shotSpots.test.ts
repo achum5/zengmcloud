@@ -50,6 +50,23 @@ describe("shot spots picked at sim time", () => {
 		}
 	});
 
+	test("what shot it is: on a two off the rim, and whether one at it was a dunk", () => {
+		const ev: any[] = game();
+		pickShotSpots(ev, 12);
+		expect(ev[1].kind).toBeUndefined();
+		expect(ev[4].kind).toBeUndefined();
+		expect(["floater", "hook", "fade", "stepBack", "jumper"]).toContain(
+			ev[9].kind,
+		);
+		expect(typeof ev[2].dunk).toBe("boolean");
+		expect(typeof ev[8].dunk).toBe("boolean");
+		expect(ev[5].dunk).toBeUndefined();
+		expect(ev[10].dunk).toBeUndefined();
+		const again: any[] = game();
+		pickShotSpots(again, 12);
+		expect(again).toEqual(ev);
+	});
+
 	test("the same game draws the same spots, and none drawn twice", () => {
 		const a: any[] = game();
 		const b: any[] = game();

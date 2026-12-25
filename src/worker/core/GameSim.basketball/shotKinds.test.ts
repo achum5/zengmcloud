@@ -1,0 +1,64 @@
+import { describe, expect, test } from "vitest";
+import { pickShotSpots } from "../../../common/shotSpots.ts";
+import { simRealGame } from "./realGameForTests.ts";
+
+// What the game's twos are (see common/shotKinds.ts) against the NBA's,
+// 2023-24, all 1,230 games by the league's play-by-play: attempts a game,
+// both teams.
+const NBA = {
+	hook: 5.3,
+	floater: 14.8,
+	fade: 9,
+	stepBack: 3.2,
+	dunk: 10.6,
+};
+const GAMES = 60;
+
+describe("the shots a game has, by what they are", () => {
+	test("as many hooks, floaters, fadeaways and dunks as an NBA game, by the men who take them", async () => {
+		const n: Record<string, number> = {};
+		const by = { big: { shots: 0, hook: 0 }, small: { shots: 0, hook: 0 } };
+		for (let seed = 0; seed < GAMES; seed++) {
+			const { events, players } = await simRealGame(7000 + seed);
+			const keys = Object.keys(players[0]!.ratings!);
+			const of = Object.fromEntries(
+				players.map((p) => [
+					p.pid,
+					keys.map((k) => (p.ratings as Record<string, number>)[k]!),
+				]),
+			);
+			const list: any[] = events.filter(
+				(e: any) => e.type !== "stat" && e.type !== "sub",
+			);
+			pickShotSpots(list, seed, { ratings: { keys, of }, era: 1 });
+			for (const [i, e] of list.entries()) {
+				const next = list[i + 1];
+				if (!next || String(next.type).startsWith("pf")) {
+					continue;
+				}
+				if (e.kind !== undefined) {
+					expect(["fgaLowPost", "fgaMidRange"]).toContain(e.type);
+					n[e.kind] = (n[e.kind] ?? 0) + 1;
+					const tall = of[e.pid]![keys.indexOf("hgt")]!;
+					const size = tall >= 58 ? "big" : tall < 45 ? "small" : undefined;
+					if (size) {
+						by[size].shots += 1;
+						by[size].hook += e.kind === "hook" ? 1 : 0;
+					}
+				}
+				if (e.dunk) {
+					expect(e.type).toMatch(/^(fg|miss|blk)(AtRim|PutBack)/);
+					n.dunk = (n.dunk ?? 0) + 1;
+				}
+			}
+		}
+		for (const [kind, most] of Object.entries(NBA)) {
+			const ours = (n[kind] ?? 0) / GAMES;
+			expect(ours, kind).toBeGreaterThan(most * 0.8);
+			expect(ours, kind).toBeLessThan(most * 1.25);
+		}
+		// (NBA: 12% of the tallest men's twos, 1% of the smallest's.)
+		expect(by.big.hook / by.big.shots).toBeGreaterThan(0.08);
+		expect(by.small.hook / by.small.shots).toBeLessThan(0.04);
+	}, 60_000);
+});

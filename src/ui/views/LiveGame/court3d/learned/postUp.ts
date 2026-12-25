@@ -166,8 +166,8 @@ export const postFloor = (tab: number[][], x: number, y: number): number => {
 // in five of NBA ones were let go 4 to 14 ft out.
 const POST_ODDS: Record<Kind, number> = {
 	rim: 0.5,
-	post: 1.1,
-	mid: 1.1,
+	post: 1.2,
+	mid: 1.2,
 	three: 0,
 };
 const POST_HOW: [RegExp, number][] = [
