@@ -124,6 +124,16 @@ const generate = (tm: any): Team => {
 		t.jerseySkins = tm.jerseySkins;
 	}
 
+	// (Its home building's name and signs and its banners' style, from Team
+	// Info: put on before this in a new real players league.)
+	if (tm.venue !== undefined) {
+		t.venue = tm.venue;
+	}
+
+	if (tm.banners !== undefined) {
+		t.banners = tm.banners;
+	}
+
 	// (Team Gear, see common/playerGear.ts: only what a team can wear.)
 	const gear = cleanTeamGear(tm.gear);
 	if (gear) {

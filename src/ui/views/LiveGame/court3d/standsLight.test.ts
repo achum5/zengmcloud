@@ -5,6 +5,8 @@ import {
 	BOWL_MATERIALS,
 	COLLEGE_BOWLS,
 	parseBowl,
+	builtAs,
+	isOldBuilding,
 } from "./bowlData.ts";
 import { LIT_MOST } from "./gpu/courtsidePeople.ts";
 import {
@@ -45,8 +47,11 @@ const litAt = (key: string, from: number, to: number) => {
 describe("how light the stands are", () => {
 	test("every real building's is measured off its own broadcasts", () => {
 		for (const key of Object.keys(ARENA_BOWLS)) {
-			assert.isDefined(STANDS_ON_TV[key], key);
-			assert.isDefined(FLOOR_ON_TV[key], key);
+			assert.isDefined(STANDS_ON_TV[builtAs(key)], key);
+			// (Of an old building's floor there is no picture good enough.)
+			if (!isOldBuilding(key)) {
+				assert.isDefined(FLOOR_ON_TV[key], key);
+			}
 		}
 	});
 

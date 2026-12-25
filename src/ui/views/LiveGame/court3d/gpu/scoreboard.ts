@@ -127,7 +127,13 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // wide over each end (the score, a panel per team and the picture side by side),
 // the team's name in letters on top (its build_billboard); the Finneran
 // Pavilion's one low ring, a mark under it, and a screen over each corner of the
-// floor's stands (its build_hoopla). The four-sided one again, at a college's
+// floor's stands (its build_hoopla); the State Farm Center's four leaning out
+// under a square ring with its name in letters on top, over a round one, a
+// long one over either side's upper seats (its build_visor). Before there were
+// screens: the Boston Garden's funnel of digits between two painted signs, 1970
+// to 1995 (its build_funnel), and the four panels of dials it had till then, a
+// clock with the time of day standing on each (its build_dials). The four-sided
+// one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
 	"corners",
@@ -178,6 +184,7 @@ export const BUILDING_BOARDS = [
 	"swell",
 	"stadium",
 	"hoopla",
+	"visor",
 	"sails",
 	"taper",
 	"billow",
@@ -188,6 +195,8 @@ export const BUILDING_BOARDS = [
 	"campusLarge",
 	"campusMid",
 	"campusSmall",
+	"funnel",
+	"dials",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -213,6 +222,8 @@ export const BOARD_MATERIALS = [
 	"back",
 	"truss",
 	"letters",
+	// (A picture painted on it, not lit up: see oldBoards.ts.)
+	"paint",
 ] as const;
 type BoardMaterial = (typeof BOARD_MATERIALS)[number];
 const ALBEDO: Record<BoardMaterial, string> = {
@@ -230,9 +241,11 @@ const ALBEDO: Record<BoardMaterial, string> = {
 	back: "#5c6066",
 	truss: "#e4e3dd",
 	letters: "#000000",
+	paint: "#000000",
 };
 const SCREEN = BOARD_MATERIALS.indexOf("screen");
 const LETTERS = BOARD_MATERIALS.indexOf("letters");
+const PAINT = BOARD_MATERIALS.indexOf("paint");
 const N = BOARD_MATERIALS.length;
 
 export type BoardRegion = {
@@ -416,12 +429,15 @@ const FILES: Record<BoardFile, number> = {
 	swell: 1,
 	stadium: 1,
 	hoopla: 1,
+	visor: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,
 	billboard: 1,
 	frame: 1,
 	trunk: 1,
+	funnel: 1,
+	dials: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {
@@ -494,6 +510,8 @@ const TONE_LO = -12.47393;
 const TONE_HI = 4.026069;
 // The housing's sheen at a glancing look (linear light).
 const SHEEN = [0.022, 0.023, 0.026];
+// How bright what is painted on a board is, up where the lights are.
+const PAINT_LIT = 0.62;
 // The screens' black: lit a little by the building, never quite black.
 const BLACK = [0.004, 0.0045, 0.0055];
 
@@ -541,6 +559,13 @@ vec3 tone(vec3 c) {
 ${SCREEN_GLSL}
 void main() {
 	vec3 c;
+	if (vMat == ${PAINT}) {
+		if (dot(vN, uEye - vW) < 0.0) {
+			discard;
+		}
+		o = vec4(screenLit(texture(uAtlas, vUv).rgb * ${PAINT_LIT}), 1.0);
+		return;
+	}
 	if (vMat == ${SCREEN} || vMat == ${LETTERS}) {
 		// (Nothing from behind: one on a wall of the near side's stands, when
 		// those aren't drawn.)

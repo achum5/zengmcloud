@@ -236,21 +236,10 @@ import {
 	RUN_OFF,
 } from "../rules.ts";
 import {
-	NEXT_BACK,
-	NEXT_BACK_MOST,
-	NEXT_BAND,
-	NEXT_KEEP,
-	NEXT_SD,
-	NEXT_SD_PACE,
-	NEXT_TO,
-	NEXT_PUT,
-	NEXT_SHOOTS,
-	NEXT_USUAL,
 	NEXT_AIR,
-	NEXT_W,
-	nextAt,
-	nextOn,
-	nextKind,
+	NEXT_SHOOTS,
+	NEXT_TO,
+	NEXT_USUAL,
 	nextPlace,
 } from "./nextOff.ts";
 import {
@@ -2084,12 +2073,6 @@ type Scoring = {
 	dpX: number;
 	dpY: number;
 	legs: number;
-	nxOn: boolean;
-	nxX: number;
-	nxY: number;
-	nxA: number;
-	nxB: number;
-	nxW: number;
 	gVar2: number;
 	x0: number;
 	y0: number;
@@ -2341,10 +2324,6 @@ const scoreLegs = (m: Scoring): void => {
 	// (And as hard as a man like him goes when the play does not need him: so
 	// much for each foot it takes him, or against it. See ../legs.ts.)
 	m.sums.legs(m.legs);
-};
-const scoreNext = (m: Scoring): void => {
-	// (And as far off the man it goes to next as NBA men left theirs.)
-	m.sums.band(m.AHEAD, m, m.nxX, m.nxY, m.nxA, m.nxB, m.nxW, m.gVar2);
 };
 const scoreLine = (m: Scoring): void => {
 	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, lX, lY, lA, lB, lnW } = m;
@@ -2874,9 +2853,6 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.legs !== 0) {
 		scoreLegs(m);
 	}
-	if (m.nxOn) {
-		scoreNext(m);
-	}
 	if (m.lineOn) {
 		scoreLine(m);
 	}
@@ -3057,9 +3033,6 @@ export const playLearned = (
 	const goU = Array.from({ length: 10 }, () => goRng.normal());
 	const outRng = rngOf((seed ^ 0x4cf5ad43) >>> 0);
 	const outU = Array.from({ length: 10 }, () => outRng.normal());
-	// (And each one's for leaving the man it goes to next: nextOff.ts.)
-	const nextRng = rngOf((seed ^ 0x71c9a2e5) >>> 0);
-	const nextU = Array.from({ length: 10 }, () => nextRng.normal());
 	// (How far one man is from another, and from the rim, then, ft.)
 	const manApart = (t: number, a: number, b: number) =>
 		Math.hypot(
@@ -11378,73 +11351,6 @@ export const playLearned = (
 			// (How he is going: his last tenth.)
 			const tx = gen[(t * 10 + i) * 2]! - gen[((t - 1) * 10 + i) * 2]!;
 			const ty = gen[(t * 10 + i) * 2 + 1]! - gen[((t - 1) * 10 + i) * 2 + 1]!;
-			// OFF THE MAN IT GOES TO NEXT (nextOff.ts): in the 3 s before the
-			// throw his man leaves him as NBA men did - till he goes back at
-			// him for it (recover.ts), above.
-			const nxW = cfg.nextW ?? NEXT_W;
-			let nxOn = false;
-			let nxX = 0;
-			let nxY = 0;
-			let nxA = 0;
-			let nxB = 0;
-			const nxJ = toLast
-				? shooter
-				: holder >= 0 && plan && plan.j !== holder
-					? plan.j
-					: -1;
-			apart(() => {
-				if (
-					nxW > 0 &&
-					!off[i] &&
-					!shotOn &&
-					!rotating &&
-					nxJ >= 0 &&
-					i === S.MU[t * 10 + nxJ]! &&
-					i !== S.MU[t * 10 + holder]
-				) {
-					const to = toLast ? shotDue - t : throwTo(nxJ, t);
-					if (to <= NEXT_TO.at(-1)!) {
-						nextU[i] =
-							NEXT_KEEP * nextU[i]! +
-							Math.sqrt(1 - NEXT_KEEP * NEXT_KEEP) * nextRng.normal();
-						const shoots =
-							toLast ||
-							(nxJ === shooter && !!plan && rel - plan.c <= NEXT_SHOOTS);
-						const cx = shoots ? S.spot[0]! : plan!.lx;
-						const cy = shoots ? S.spot[1]! : plan!.ly;
-						const kd = nextKind(
-							shoots,
-							Math.hypot(cx - RIM_X, cy - RIM_Y),
-							cornerThree(cx, cy, RIM_X, RIM_Y),
-						);
-						const d0 = manApart(t, i, nxJ);
-						nxOn = true;
-						nxX = wayAt(nxJ, t + AHEAD, 0);
-						nxY = wayAt(nxJ, t + AHEAD, 1);
-						const nowX = x0 - nxX;
-						const nowY = y0 - nxY;
-						const onX = nowX + tx * AHEAD;
-						const onY = nowY + ty * AHEAD;
-						const sd =
-							NEXT_SD + NEXT_SD_PACE * 10 * Math.sqrt(tx * tx + ty * ty);
-						// (And, however many steps it takes, to his own place among
-						// them by then: out to it from nearer, in from farther.)
-						const back = NEXT_BACK * (nextAt(kd, to, normalCdf(outU[i]!)) - d0);
-						const by =
-							Math.max(-NEXT_BACK_MOST, Math.min(NEXT_BACK_MOST, back)) +
-							sd * nextU[i]!;
-						const at =
-							nextOn(
-								kd,
-								to,
-								Math.sqrt(onX * onX + onY * onY),
-								Math.sqrt(nowX * nowX + nowY * nowY),
-							) + by;
-						nxA = Math.max(0, at - NEXT_BAND * sd);
-						nxB = Math.max(nxA, at + NEXT_BAND * sd);
-					}
-				}
-			});
 			// THE DRIVE AND THE KICK (driveLate.ts): the man with it who is
 			// to pass it, his move done, as far in from his catch as his own
 			// share of NBA passers of his kind were that long before the
@@ -12498,7 +12404,6 @@ export const playLearned = (
 				const r = rimFrom(t, u);
 				if (
 					w <= 0 ||
-					nxOn ||
 					onRun ||
 					t + (onIt ? STEP_ON : HELP_TILL) > rel ||
 					(onIt && flOn) ||
@@ -12920,12 +12825,6 @@ export const playLearned = (
 				dpX,
 				dpY,
 				legs: gLegs,
-				nxOn,
-				nxX,
-				nxY,
-				nxA,
-				nxB,
-				nxW,
 				gVar2,
 				x0,
 				y0,
@@ -13087,13 +12986,10 @@ export const playLearned = (
 			keepRules(t, i, x0, y0, c, s);
 			const k = sums.pick(rng.next());
 			// (The move he knows nearest where he is to be `putN` tenths on, put
-			// right to it: his next step, the run he is on out at a shooter, or
-			// as far off the man it goes to next as he is to be.)
+			// right to it: his next step, or the run he is on out at a shooter.)
 			let putN = 0;
 			let toX = 0;
 			let toY = 0;
-			let toA = 0;
-			let toB = 0;
 			let most = 0;
 			if (stW > 0) {
 				putN = STEP_ON;
@@ -13115,13 +13011,6 @@ export const playLearned = (
 				toX = cX;
 				toY = cY;
 				most = CUT_PUT;
-			} else if (nxOn) {
-				putN = AHEAD;
-				toX = nxX;
-				toY = nxY;
-				toA = nxA;
-				toB = nxB;
-				most = NEXT_PUT;
 			}
 			let putX = 0;
 			let putY = 0;
@@ -13131,8 +13020,7 @@ export const playLearned = (
 				const ex = toX - (x0 + mx * c - my * s);
 				const ey = toY - (y0 + mx * s + my * c);
 				const e = Math.max(1e-6, Math.hypot(ex, ey));
-				const by = e - Math.max(toA, Math.min(toB, e));
-				const share = Math.max(-most, Math.min(most, by)) / e;
+				const share = Math.min(most, e) / e;
 				putX = ex * share;
 				putY = ey * share;
 			}

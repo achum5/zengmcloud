@@ -82,6 +82,57 @@ export const drawLed = (
 // The game clock as the clock shows it - 5:57 in four cells round its
 // colon, 45.3 in three round a point - and nothing (just the unlit
 // segments) for anything else (FINAL, HALF).
+// The same digits of round bulbs, four across and seven down: the boards of the
+// 1960s to the 1980s. (An unlit one is all but black: not drawn.)
+export const drawBulbs = (
+	ctx: PicPen,
+	text: string,
+	cx: number,
+	top: number,
+	h: number,
+	color: string,
+) => {
+	const step = h / 7;
+	const wide = (c: string) => (c === ":" || c === "." ? 2.2 : 5.4) * step;
+	let x = cx - ([...text].reduce((a, c) => a + wide(c), 0) - 1.4 * step) / 2;
+	ctx.fillStyle = color;
+	const bulb = (col: number, row: number) => {
+		ctx.beginPath();
+		ctx.arc(
+			x + (col + 0.5) * step,
+			top + (row + 0.5) * step,
+			step * 0.44,
+			0,
+			2 * Math.PI,
+		);
+		ctx.fill();
+	};
+	for (const c of text) {
+		if (c === ":" || c === ".") {
+			for (const row of c === ":" ? [2, 4] : [6]) {
+				bulb(0, row);
+			}
+		}
+		const lit = SEGMENTS[c] ?? "";
+		for (let row = 0; row < 7; row++) {
+			for (let col = 0; col < 4; col++) {
+				if (
+					(row === 0 && lit.includes("a")) ||
+					(row === 3 && lit.includes("g")) ||
+					(row === 6 && lit.includes("d")) ||
+					(col === 3 && row <= 3 && lit.includes("b")) ||
+					(col === 3 && row >= 3 && lit.includes("c")) ||
+					(col === 0 && row >= 3 && lit.includes("e")) ||
+					(col === 0 && row <= 3 && lit.includes("f"))
+				) {
+					bulb(col, row);
+				}
+			}
+		}
+		x += wide(c);
+	}
+};
+
 export const gameCells = (clock: string): { text: string; cells: string } => {
 	const mm = /^(\d{1,2}):(\d\d)$/.exec(clock);
 	if (mm) {

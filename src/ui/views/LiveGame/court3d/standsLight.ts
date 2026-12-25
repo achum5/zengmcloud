@@ -19,6 +19,10 @@ import type { Bowl, BowlMaterial } from "./bowlData.ts";
 // again, or its lamps moved, comes out the same.
 export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	garden: [0.101, 0.06],
+	// (Off one still of the 1995 playoffs, and as light before: nothing to
+	// measure it by.)
+	bostonGarden47: [0.15, 0.08],
+	bostonGarden: [0.15, 0.08],
 	cleveland: [0.042, 0.016],
 	charlotte: [0.053, 0.013],
 	newyork: [0.129, 0.023],
@@ -111,6 +115,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	budWalton: [0.045, 0.018],
 	// (College: Louisville's, 236 pictures of 21 home games.)
 	riverfront: [0.109, 0.052],
+	// (College: the State Farm Center, 122 pictures of 18 home games, 2024 to
+	// 2026.)
+	prairie: [0.061, 0.023],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -354,6 +361,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	finneran: [0.069, 1.1],
 	budWalton: [0.064, 1.1],
 	riverfront: [0.081, 1.07],
+	prairie: [0.079, 1.1],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

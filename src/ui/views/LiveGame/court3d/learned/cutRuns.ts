@@ -75,7 +75,7 @@ const ON_TERMS = terms(ON_BY);
 // only if he got there. Asked as often, half of ours did: one in four had a
 // screen to set or to run off just then and was not asked, and one in four of
 // those who went was thrown the ball or run into on his way.)
-const MORE = 0.9;
+const MORE = 1.2;
 const MORE_FT = [12, 20] as const;
 
 // How likely he is to be on his way within CUT_EACH tenths; `first`, as the

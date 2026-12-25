@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2209,
+		date: "2026-12-25",
+		text: "In 3D games, teammates go in at the rim behind a drive about twice as often, close to how often they do in the NBA. As a player beats his man, the one who screened for him rolls in after him, or somebody away from the ball cuts in for the pass or the rebound. Before, the other four mostly stood and watched him go.",
+	},
+	{
+		n: 2208,
+		date: "2026-12-25",
+		text: "In 3D games set in the past, the Celtics play in the old Boston Garden from 1947 to 1995: its two steep balconies, the scoreboard with clock hands of the 50s and 60s and the lightbulb one that came after, and no screens or suites. New leagues with real players also show every arena's real name from their first season on.",
+	},
+	{
+		n: 2207,
+		date: "2026-12-25",
+		text: "In 3D games, defenses leave the way to the rim open much less often: when somebody gets by his man, a teammate slides over into the lane the way NBA defenders do. Defenders getting back also spread out to their own men sooner instead of bunching up in the middle.",
+	},
+	{
 		n: 2206,
 		date: "2026-12-25",
-		text: "In 3D games, teammates go in at the rim behind a drive about as often as in the NBA now. As a player beats his man, the one who screened for him rolls in after him, or somebody away from the ball cuts in for the pass or the rebound. Before, the other four mostly stood and watched him go.",
+		text: "Illinois plays its 3D home games in the State Farm Center, built from photos of the real one: a round hall under a folded concrete dome with a lamp at the foot of every rib, the students in front of the Orange Krush wall, suites with a ribbon board over them, rows of boxes behind one basket, the big scoreboard and a long board hung high over each side. Pick your seat by its real section. With the Team Info file (press Apply Team Info again), it is in Illinois's own colors. Some of the other schools whose arenas hold 15,000 or more play in the building too, in plain gray.",
 	},
 	{
 		n: 2205,

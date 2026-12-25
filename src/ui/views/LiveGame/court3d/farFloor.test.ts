@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { COURT_W } from "../courtSpots.ts";
-import { ARENA_BOWLS, COLLEGE_BOWLS, parseBowl } from "./bowlData.ts";
+import { ARENA_BOWLS, builtAs, COLLEGE_BOWLS, parseBowl } from "./bowlData.ts";
 import { farFloor, SECOND_ROW_BACK } from "./farFloor.ts";
 import {
 	BENCH_LEN,
@@ -92,7 +92,7 @@ describe("where a building's rows meet the scorer's table", () => {
 		test(`every building: none sat in the game's own seats, the crowd right behind (${part + 1} of 4)`, async () => {
 			const keys = [
 				"",
-				...Object.keys(ARENA_BOWLS),
+				...new Set(Object.keys(ARENA_BOWLS).map(builtAs)),
 				...Object.keys(COLLEGE_BOWLS),
 			].filter((_, i) => i % 4 === part);
 			for (const key of keys) {
@@ -124,11 +124,21 @@ describe("where a building's rows meet the scorer's table", () => {
 				// up on a wall of its own past a way round, as in one of them, or on
 				// risers of their own past one, as in the Wireless Dome. Thompson-
 				// Boling's front wall stands 41.4 ft from the middle of the floor,
-				// measured off its photos: a way for people along the foot of it.)
+				// measured off its photos: a way for people along the foot of it. In
+				// the State Farm Center the students' risers begin 23 ft off the
+				// line, that far behind the table on its photos too. Boston Garden's
+				// is its rink's boards, 17.5 ft from the sideline.)
 				assert.isAbove(
 					first,
 					(b.secondRow ? SECOND_ROW_BACK : TABLE_SEAT_Y) -
-						({ wireless: 15, "college3-dome": 9, boling: 7 }[key] ?? 6.5),
+						({
+							wireless: 15,
+							"college3-dome": 9,
+							boling: 7,
+							prairie: 12,
+							bostonGarden: 7.5,
+							bostonGarden47: 7.5,
+						}[key] ?? 6.5),
 					key,
 				);
 			}

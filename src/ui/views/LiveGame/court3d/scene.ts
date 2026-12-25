@@ -221,6 +221,9 @@ import {
 	STAND_BOX,
 	type HungClock,
 	standSpot,
+	TABLE_X0,
+	TABLE_X1,
+	TABLE_Y,
 	type Pt,
 	type Pt3,
 	type Side,
@@ -267,6 +270,12 @@ import { sweepRuns } from "./runs.ts";
 
 // (What is left out of the props, by the building: see gpu/props.ts.)
 const NO_SECOND_ROW = [SECOND_ROW_BOX];
+// What is on the scorer's table and on the counter behind it: monitors,
+// laptops, consoles (see tools/court3d-arena/extras.py).
+const TABLE_THINGS = [
+	[TABLE_X0 - 0.2, TABLE_Y - 2.6, 2.55, TABLE_X1 + 0.2, TABLE_Y + 0.2, 6],
+	[TABLE_X0 - 0.2, TABLE_Y - 6, 3.85, TABLE_X1 + 0.2, TABLE_Y - 3.9, 7],
+] as const;
 const NO_STANDS = [STAND_BOX];
 const NO_CLOCKS = [STAND_BOX, CLOCK_BOX];
 
@@ -1070,6 +1079,8 @@ export type ArenaPaint = {
 		// Its baskets hang from the ceiling (see bowlData.ts).
 		hung?: boolean;
 		clock?: HungClock;
+		// From before there were screens (see bowlData.ts).
+		old?: boolean;
 		crowd: SeatedCrowd;
 		// Those in the near side's front rows, solid (see nearRows.ts).
 		front?: Person[];
@@ -3100,7 +3111,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		now: f.now ?? t,
 		wall: arena.boards.wall(screen),
 		ribbon: arena.boards.ribbon(screen),
-		...(arena.jumbotron && f.score
+		...(arena.jumbotron && f.score && !arena.bowl.old
 			? {
 					score: {
 						pic: () =>
@@ -3350,7 +3361,10 @@ export const extrasLookOf = (f: Frame): PropsLook | undefined => {
 				cooler: c.cooler,
 				near: COURTSIDE_NEAR,
 				light: downOf(f),
-				...(secondRowOf(f) ? {} : { without: NO_SECOND_ROW }),
+				without: [
+					...(secondRowOf(f) ? [] : NO_SECOND_ROW),
+					...(f.arena.bowl?.old ? TABLE_THINGS : []),
+				],
 			}
 		: undefined;
 };

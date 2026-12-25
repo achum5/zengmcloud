@@ -35,6 +35,9 @@ export type BoardsOf = {
 	// The sponsors with a plate at an end of the scorer's table: the left,
 	// the right.
 	plates?: ArenaAd[];
+	// A building from before there were screens: its boards painted signs, up
+	// for the whole game (see bowlData.ts ArenaBowl.painted).
+	old?: boolean;
 };
 
 // The faces its boards are lettered in: to be in before they are painted.
@@ -158,6 +161,58 @@ export const paintStrip = (
 			along(w, gap, named, from);
 		}
 	}
+};
+
+// AN OLD BUILDING'S BOARDS, painted: along a balcony the signs of its sponsors
+// one beside the next, a dark gap between, as dark as the front they are on is
+// (a strip of screen gives off its own light: see screenLight.ts).
+const SIGN_LONG = 8;
+const SIGN_DARK = "rgba(0, 0, 0, 0.25)";
+export const paintSigns = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	{ ads = [] }: BoardsOf,
+) => {
+	ctx.fillStyle = "#191a1d";
+	ctx.fillRect(0, 0, w, h);
+	const n = Math.max(1, Math.round(w / (h * SIGN_LONG)));
+	const each = w / n;
+	const edge = h * 0.06;
+	for (let i = 0; i < n && ads.length > 0; i++) {
+		paintAd(
+			ctx,
+			i * each + edge,
+			edge,
+			each - 2 * edge,
+			h - 2 * edge,
+			ads[i % ads.length]!,
+		);
+	}
+	ctx.fillStyle = SIGN_DARK;
+	ctx.fillRect(0, 0, w, h);
+};
+// Its scorer's table: a black cloth front edged in the team's color, its logo
+// and its name on it.
+export const paintClothFront = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	{ home, logo }: BoardsOf,
+) => {
+	const color = home?.colors?.[0] || "#8c1d40";
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, w, h);
+	const edge = h * 0.1;
+	ctx.fillStyle = "#101114";
+	ctx.fillRect(edge, edge, w - 2 * edge, h - 2 * edge);
+	const l: Letters = { face: houseFace(home) };
+	const name = `${home?.region ?? ""} ${home?.name ?? ""}`.trim().toUpperCase();
+	const mark = logo && picturePiece(ctx, logo, h / 2, h * 0.68);
+	const words = wordsPiece(ctx, name, h / 2, h * 0.3, l, "#e9e6dc");
+	along(w, h * 3, mark ? sideBySide(h * 0.5, [mark, words]) : words);
+	ctx.fillStyle = SIGN_DARK;
+	ctx.fillRect(0, 0, w, h);
 };
 
 // THE RIBBON: laid out either side of the score along the middle of it, and

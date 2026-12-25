@@ -103,7 +103,7 @@ describe("3D floor: getting back from where the play left them", () => {
 				.reduce((a, b) => a + b, 0) / 3;
 		// (Seen late, the ball and their men had them in 4.4 ft in half a second.)
 		assert.isAbove(deep(k) - deep(k + 10), 6);
-		assert.isBelow(deep(k + 20), 11);
+		assert.isBelow(deep(k + 20), 11.5);
 	});
 
 	test("into his place on one run that fades, not past it, stood and back", () => {

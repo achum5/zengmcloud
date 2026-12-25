@@ -412,6 +412,39 @@ export const TONE_URL = "/img/arena/bowl-tone.png?v=1";
 // its share of the brightest, as the points'), sharper than the points'.
 export const LIGHT_URL = "/img/arena/bowl-light.webp?v=3";
 
+// The Boston Garden's paint, as it changed: grey walls and white fronts in its
+// first pictures (arenas.py _BGN_PAINT), cream ones with the red seats, gold at
+// the end.
+const GARDEN = {
+	tread: "#55524c",
+	slab: "#5c564d",
+	plaster: "#e4e2da",
+	column: "#b9b4a6",
+	steel: "#aeb0ad",
+	ceiling: "#33312c",
+	woodLight: "#7d5c3a",
+};
+// (The court laid on a plywood floor that runs on out to the rink's boards.)
+const GARDEN_FLOOR = { side: 4.5, end: 6.5, color: "#c39a66" };
+const GARDEN_47 = {
+	...GARDEN,
+	cream: "#d6d3ca",
+	brick: "#5d5c59",
+	concreteL: "#6a675f",
+};
+const GARDEN_70 = {
+	...GARDEN,
+	cream: "#cdc5ae",
+	brick: "#8d877a",
+	concreteL: "#716c62",
+};
+const GARDEN_84 = {
+	...GARDEN,
+	cream: "#c9a34a",
+	brick: "#a88a45",
+	concreteL: "#6f685c",
+};
+
 // THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
 // arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
 // bowl-<key>-light.webp - for the team that plays there, from the season it
@@ -433,6 +466,16 @@ type ArenaBowl = {
 	// Which bench is the home team's, as seen on TV (this season's games'
 	// film: the one the same colors sit at whoever visits).
 	homeBench: HomeBench;
+	// Where the court ends and the building's own floor goes on, where that is
+	// another color (see floorAround.ts).
+	floor?: OwnFloor;
+	// The same building as another here, in other years: that one's files,
+	// painted as it was then.
+	file?: string;
+	// From before there were screens: every board in it a painted sign, up all
+	// game long; no computers on the scorer's table; none of the sponsors that
+	// came later.
+	old?: true;
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
@@ -440,6 +483,43 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		v: 7,
 		homeBench: "left",
 		homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }],
+	},
+	// Boston Garden (from the league's first season to 1994-95; torn down since),
+	// off its photos of the 1950s, 1964, 1971 and 1995. As it was until 1969:
+	// clocks and dials over center court, one row fewer along its balconies.
+	// (Nothing but black and white pictures of it: how light each thing is is
+	// theirs, the seats' brown a guess.)
+	bostonGarden47: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "BOS", region: "Boston", from: 1947, to: 1969 }],
+		colors: GARDEN_47,
+		floor: GARDEN_FLOOR,
+		board: "dials",
+	},
+	// From 1969-70: a row hung out in front of the balcony all along each side,
+	// signs along it, a board of digits.
+	bostonGarden: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "BOS", region: "Boston", from: 1970, to: 1983 }],
+		colors: GARDEN_70,
+		floor: GARDEN_FLOOR,
+		board: "funnel",
+	},
+	// And as it ended, its lower seats and walls gold. (When they were painted
+	// isn't known: between 1975's pictures and 1995's.)
+	bostonGarden84: {
+		v: 1,
+		file: "bostonGarden",
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "BOS", region: "Boston", from: 1984, to: 1995 }],
+		colors: GARDEN_84,
+		floor: GARDEN_FLOOR,
+		board: "funnel",
 	},
 	// Cleveland's, as rebuilt for 2019-20.
 	cleveland: {
@@ -1808,6 +1888,33 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#cfcdc6",
 		},
 	},
+	// The State Farm Center's (photos and TV, arenas/college/2-big-state-farm-center):
+	// round, under one shell of 48 folds of concrete that comes down behind the
+	// last row; a deep round stand on the camera's side, a low one over the
+	// students' on the other, round ends; suites along the far side alone, boxes
+	// over one end; four screens under a square ring, a long one over either
+	// side's upper seats. (Its seats, walls and bands in greys: a school's own
+	// colors, SchoolArena paint.)
+	prairie: {
+		v: 1,
+		tier: 2,
+		board: "visor",
+		homeBench: "left",
+		floor: { side: 5, end: 13, color: "#9a9ba0" },
+		colors: {
+			boxFront: "#2b2f37",
+			tread: "#6c6b69",
+			concreteL: "#9a9894",
+			slab: "#8d8983",
+			panel: "#a9a7a6",
+			column: "#bdb09b",
+			cream: "#e6e4e2",
+			counter: "#5a3422",
+			suiteWall: "#8f8578",
+			ceiling: "#a89e97",
+			steel: "#cbbfa6",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
@@ -1855,6 +1962,17 @@ export const ownBowlKey = (own: SchoolArena): string | undefined => {
 	const key = `${own.building}|${files?.bin ?? `paint:${JSON.stringify(paint)}`}`;
 	OWN_FILES.set(key, { files, paint });
 	return key;
+};
+// The floor a building has round the court, where it is its own.
+export const buildingFloor = (key: string): OwnFloor | undefined =>
+	ARENA_BOWLS[key]?.floor ?? collegeBuilding(key)?.floor;
+// Whether a building is from before there were screens (see ArenaBowl.old).
+export const isOldBuilding = (key: string): boolean => !!ARENA_BOWLS[key]?.old;
+// Whose files a building is drawn from: its own - or, the same one in other
+// years, that one's (and a school's own copy, the building's).
+export const builtAs = (key: string): string => {
+	const building = key.split("|")[0]!;
+	return ARENA_BOWLS[building]?.file ?? building;
 };
 // The board a building has of its own, whoever plays there.
 export const buildingBoard = (
@@ -1934,7 +2052,7 @@ const urlsOf = (asked: string | undefined) => {
 	if (own) {
 		return own;
 	}
-	const key = asked?.split("|")[0];
+	const key = asked && builtAs(asked);
 	const college = key ? COLLEGE_BOWLS[key] : undefined;
 	const a = key
 		? (ARENA_BOWLS[key] ?? (college ? { v: college.v, homes: [] } : undefined))
@@ -2016,7 +2134,7 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 	const fetchBowl = (from: string | undefined) => {
 		const { bin, light } = urlsOf(from);
 		// (A school's own copy: in the building's own light.)
-		const building = from?.split("|")[0] ?? "";
+		const building = from ? builtAs(from) : "";
 		return fetch(bin)
 			.then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("none"))))
 			.then((buf) => {

@@ -161,7 +161,9 @@ describe("learned engine", () => {
 		// shooter waited only while its way opened - engine.ts CATCH_LANE,
 		// LANE_WAIT - 8.6% and 28.8%.)
 		expect(near.length).toBeGreaterThan(160);
-		expect(share(1)).toBeLessThan(0.07);
+		// (6.7% over 5,100 passes before mates went in behind drives as often as
+		// NBA mates, 6.8 since; the 2,500 here run .5 either way.)
+		expect(share(1)).toBeLessThan(0.08);
 		expect(share(2)).toBeLessThan(0.25);
 	}, 480_000);
 	test("held for the last shot: one man keeps it out top, and then they play", () => {

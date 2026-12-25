@@ -5,6 +5,7 @@ import { FLOOR_EDGE, RIBBON_SCORE_FT } from "./arena.ts";
 import {
 	ARENA_BOWLS,
 	arenaBowlKey,
+	builtAs,
 	COLLEGE_BOWLS,
 	buildingColors,
 	ceilingOver,
@@ -366,7 +367,9 @@ describe("the real buildings", () => {
 		const bos = { abbrev: "BOS", region: "Boston" };
 		assert.strictEqual(arenaBowlKey(bos, 2026), "garden");
 		assert.strictEqual(arenaBowlKey(bos, 1996), "garden");
-		assert.strictEqual(arenaBowlKey(bos, 1990), "garden");
+		assert.strictEqual(arenaBowlKey(bos, 1995), "bostonGarden84");
+		assert.strictEqual(arenaBowlKey(bos, 1983), "bostonGarden");
+		assert.strictEqual(arenaBowlKey(bos, 1969), "bostonGarden47");
 		assert.strictEqual(
 			arenaBowlKey({ abbrev: "BOS", region: "Elsewhere" }, 2026),
 			DEFAULT_ARENA,
@@ -481,7 +484,7 @@ describe("the real buildings", () => {
 
 	test("each built, its light baked, its seats in it", async () => {
 		const fs = await import(/* @vite-ignore */ "node:fs" as string);
-		for (const key of Object.keys(ARENA_BOWLS)) {
+		for (const key of new Set(Object.keys(ARENA_BOWLS).map(builtAs))) {
 			assert.isTrue(fs.existsSync(`public/img/arena/bowl-${key}-light.webp`));
 			const bowl = await load(`bowl-${key}.bin`);
 			assert.isDefined(bowl.lm);
