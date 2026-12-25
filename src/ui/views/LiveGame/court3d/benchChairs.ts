@@ -1,4 +1,4 @@
-import { BENCH_SEATS, type Side } from "./geometry.ts";
+import { BENCH_SEATS, type Side, benchEnd } from "./geometry.ts";
 
 // WHICH CHAIR ON HIS BENCH EACH MAN SITS IN. Each has his own, in roster
 // order, and sits in it all game - when the bench has chairs enough: a
@@ -30,7 +30,7 @@ export const chairRange = (
 	team: Side,
 	kept: number,
 ): readonly [number, number] =>
-	team === 0 ? [0, BENCH_SEATS - kept] : [kept, BENCH_SEATS];
+	benchEnd(team) === 0 ? [0, BENCH_SEATS - kept] : [kept, BENCH_SEATS];
 
 // Each man's own chair: his place in his team's roster order (some past
 // the end of the bench, on a long roster).

@@ -1,4 +1,4 @@
-import { benchX, type Pt, type Side } from "./geometry.ts";
+import { benchX, type Pt, type Side, benchEnd } from "./geometry.ts";
 
 // THE STARTING LINEUPS, before the opening tip of a whole game, in the
 // pregame show (see pregameShow.ts; never a highlight reel): the lights go
@@ -70,12 +70,12 @@ export const callOrder = <T extends { pos?: string }>(starters: T[]): T[] =>
 export const TUNNEL_Y = -3.4;
 export const TUNNEL_GAP = 2.9;
 export const tunnelSpot = (t: Side, j: number): Pt => ({
-	x: benchX(t) + (t === 0 ? -1 : 1) * (2 - j) * TUNNEL_GAP,
+	x: benchX(t) + (benchEnd(t) === 0 ? -1 : 1) * (2 - j) * TUNNEL_GAP,
 	y: TUNNEL_Y,
 });
 // The coach, out of their way at the end of the line, toward his own end.
 export const coachSpot = (t: Side): Pt => ({
-	x: benchX(t) + (t === 0 ? -1 : 1) * (2 * TUNNEL_GAP + 3.2),
+	x: benchX(t) + (benchEnd(t) === 0 ? -1 : 1) * (2 * TUNNEL_GAP + 3.2),
 	y: TUNNEL_Y + 0.6,
 });
 
@@ -85,7 +85,7 @@ export const coachSpot = (t: Side): Pt => ({
 export const ROW_Y = 13;
 export const ROW_GAP = 4.2;
 export const rowSpot = (t: Side, k: number): Pt => ({
-	x: t === 0 ? 26.4 + k * ROW_GAP : 67.6 - k * ROW_GAP,
+	x: benchEnd(t) === 0 ? 26.4 + k * ROW_GAP : 67.6 - k * ROW_GAP,
 	y: ROW_Y,
 });
 

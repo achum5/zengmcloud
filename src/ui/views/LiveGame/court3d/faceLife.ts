@@ -2,7 +2,7 @@ import type { Acting } from "./acting.ts";
 import type { CourtTimeline } from "./director.ts";
 import { type BallState, type PlayerState, tellsAt } from "./evaluate.ts";
 import { yellOf } from "./figure.ts";
-import { type Pt3, rimPt, switchedAt, withBaskets } from "./geometry.ts";
+import { type Pt3, rimPt, withEndsAt } from "./geometry.ts";
 import {
 	addBoth,
 	addFace,
@@ -614,7 +614,7 @@ export const eyesOn = (
 	}
 	const mine = ball?.holder === st.pid || st.holding === true;
 	if (FOCUSED.has(st.anim) && tl) {
-		return withBaskets(switchedAt(tl, t), () => rimPt(st.team));
+		return withEndsAt(tl, t, () => rimPt(st.team));
 	}
 	if (tl) {
 		const to = passTo(tl, st.pid, t);

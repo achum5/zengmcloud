@@ -243,6 +243,8 @@ export type Bowl = {
 	// and where its lightmap is.
 	key?: string;
 	light?: string;
+	// (The home team's bench the left one there: see homeBenchLeft.)
+	homeLeft?: boolean;
 };
 
 // Where each part of the file is, and what is said of it at its start.
@@ -417,6 +419,8 @@ export const LIGHT_URL = "/img/arena/bowl-light.webp?v=3";
 // is built (see ownArena: `from` is always the season it really opened).
 // Every other home team plays in the first one built (DEFAULT_ARENA) until
 // its own is; the made-up one is what's left if it won't load.
+// Which bench: the left one or the right, as seen on TV.
+type HomeBench = "left" | "right";
 type ArenaBowl = {
 	v: number;
 	// (to: the last season there, of a team that has moved out.)
@@ -426,13 +430,21 @@ type ArenaBowl = {
 	colors?: Partial<Record<BowlMaterial, string>>;
 	// The board over its court, where it has its own.
 	board?: BuildingBoard;
+	// Which bench is the home team's, as seen on TV (this season's games'
+	// film: the one the same colors sit at whoever visits).
+	homeBench: HomeBench;
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
-	garden: { v: 7, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
+	garden: {
+		v: 7,
+		homeBench: "left",
+		homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }],
+	},
 	// Cleveland's, as rebuilt for 2019-20.
 	cleveland: {
 		v: 3,
+		homeBench: "left",
 		homes: [{ abbrev: "CLE", region: "Cleveland", from: 2020 }],
 		colors: {
 			plaster: "#8d8169",
@@ -452,6 +464,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Charlotte's, as its bowl was rebuilt for 2025-26.
 	charlotte: {
 		v: 4,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "CHA", region: "Charlotte", from: 2026 },
 			// (The Hornets of 1989-2002, by the game's name and Team Info's.)
@@ -472,6 +485,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Madison Square Garden, as rebuilt for 2013-14.
 	newyork: {
 		v: 3,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "NYK", region: "New York", from: 2014 },
 			{ abbrev: "NYC", region: "New York", from: 2014 },
@@ -494,6 +508,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// center board 2024's) - the Clippers' too, until they built their own.
 	losangeles: {
 		v: 3,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "LAL", region: "Los Angeles", from: 2000 },
 			{ abbrev: "LA", region: "Los Angeles", from: 2000 },
@@ -515,6 +530,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Chase Center (opened for 2019-20).
 	goldenstate: {
 		v: 2,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "GSW", region: "Golden State", from: 2020 },
 			{ abbrev: "GS", region: "Golden State", from: 2020 },
@@ -538,6 +554,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// boards are 2024's).
 	miami: {
 		v: 2,
+		homeBench: "right",
 		homes: [{ abbrev: "MIA", region: "Miami", from: 2000 }],
 		colors: {
 			plaster: "#8f887c",
@@ -554,6 +571,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Fargo Center for most of its years).
 	philadelphia: {
 		v: 2,
+		homeBench: "left",
 		homes: [{ abbrev: "PHI", region: "Philadelphia", from: 1997 }],
 		colors: {
 			plaster: "#77757a",
@@ -570,6 +588,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// top level 2025's).
 	chicago: {
 		v: 2,
+		homeBench: "right",
 		homes: [{ abbrev: "CHI", region: "Chicago", from: 1995 }],
 		colors: {
 			plaster: "#9c8a73",
@@ -586,6 +605,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	dallas: {
 		v: 2,
+		homeBench: "left",
 		homes: [{ abbrev: "DAL", region: "Dallas", from: 2002 }],
 		colors: {
 			plaster: "#b3b1ab",
@@ -604,6 +624,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// 2013's).
 	denver: {
 		v: 2,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "DEN", region: "Denver", from: 2000 },
 			{ abbrev: "DNN", region: "Denver", from: 2000 },
@@ -624,6 +645,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// rebuilt in 2020.
 	phoenix: {
 		v: 2,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "PHX", region: "Phoenix", from: 1993 },
 			{ abbrev: "PHO", region: "Phoenix", from: 1993 },
@@ -643,6 +665,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	sanantonio: {
 		v: 2,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "SAS", region: "San Antonio", from: 2003 },
 			// (The random players teams' own.)
@@ -667,6 +690,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// center board is 2015's).
 	toronto: {
 		v: 2,
+		homeBench: "left",
 		homes: [{ abbrev: "TOR", region: "Toronto", from: 1999 }],
 		colors: {
 			plaster: "#2b2c31",
@@ -685,6 +709,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Fiserv Forum (opened for 2018-19).
 	milwaukee: {
 		v: 2,
+		homeBench: "right",
 		homes: [{ abbrev: "MIL", region: "Milwaukee", from: 2019 }],
 		colors: {
 			plaster: "#6f6b66",
@@ -700,6 +725,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	oklahomacity: {
 		v: 2,
+		homeBench: "right",
 		homes: [
 			{ abbrev: "OKC", region: "Oklahoma City", from: 2003 },
 			// (New Orleans's two seasons here.)
@@ -726,6 +752,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Toyota Center (opened in October 2003; its center board is 2024's).
 	houston: {
 		v: 2,
+		homeBench: "left",
 		homes: [{ abbrev: "HOU", region: "Houston", from: 2004 }],
 		colors: {
 			plaster: "#3a3c41",
@@ -744,6 +771,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	minnesota: {
 		v: 2,
+		homeBench: "right",
 		homes: [
 			{ abbrev: "MIN", region: "Minnesota", from: 1991 },
 			// (The random players teams'.)
@@ -768,6 +796,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Little Caesars Arena (opened for 2017-18).
 	detroit: {
 		v: 1,
+		homeBench: "left",
 		homes: [{ abbrev: "DET", region: "Detroit", from: 2018 }],
 		colors: {
 			plaster: "#b9b3ae",
@@ -793,6 +822,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Gainbridge Fieldhouse (Conseco, then Bankers Life; opened for 1999-2000).
 	indiana: {
 		v: 2,
+		homeBench: "left",
 		homes: [{ abbrev: "IND", region: "Indiana", from: 2000 }],
 		colors: {
 			plaster: "#7d7972",
@@ -815,6 +845,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	atlanta: {
 		v: 2,
+		homeBench: "left",
 		homes: [{ abbrev: "ATL", region: "Atlanta", from: 2000 }],
 		colors: {
 			plaster: "#77746f",
@@ -839,6 +870,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Kia Center (Amway Center till 2023; opened for 2010-11).
 	orlando: {
 		v: 1,
+		homeBench: "right",
 		homes: [{ abbrev: "ORL", region: "Orlando", from: 2011 }],
 		colors: {
 			plaster: "#858482",
@@ -864,6 +896,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	memphis: {
 		v: 1,
+		homeBench: "right",
 		homes: [{ abbrev: "MEM", region: "Memphis", from: 2005 }],
 		colors: {
 			plaster: "#8f8b83",
@@ -889,6 +922,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Barclays Center (opened for 2012-13).
 	brooklyn: {
 		v: 1,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "BKN", region: "Brooklyn", from: 2013 },
 			// (The Team Info file's.)
@@ -917,6 +951,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// 2026-27, halfway through being made over.
 	washington: {
 		v: 1,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "WAS", region: "Washington", from: 1998 },
 			// (The Team Info file's, up to the season before.)
@@ -946,6 +981,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// team's from 2002-03).
 	neworleans: {
 		v: 1,
+		homeBench: "left",
 		homes: [
 			{ abbrev: "NOP", region: "New Orleans", from: 2003 },
 			// (The game's own; the Hornets' years there.)
@@ -974,6 +1010,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// for 2025-26 and 2026-27.
 	utah: {
 		v: 1,
+		homeBench: "left",
 		homes: [{ abbrev: "UTA", region: "Utah", from: 1992 }],
 		colors: {
 			plaster: "#2f2e2f",
@@ -996,6 +1033,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// since 2016.
 	sacramento: {
 		v: 1,
+		homeBench: "right",
 		homes: [{ abbrev: "SAC", region: "Sacramento", from: 2017 }],
 		colors: {
 			tread: "#6c6c6b",
@@ -1018,6 +1056,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	clippers: {
 		v: 1,
+		homeBench: "left",
 		// (Their own since the 2024-25 season; the Lakers' building before.)
 		homes: [{ abbrev: "LAC", region: "Los Angeles", from: 2025 }],
 		colors: {
@@ -1037,6 +1076,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Moda Center (the Rose Garden till 2013; opened in 1995).
 	portland: {
 		v: 1,
+		homeBench: "left",
 		homes: [{ abbrev: "POR", region: "Portland", from: 1996 }],
 		colors: {
 			tread: "#5f5b55",
@@ -1073,6 +1113,8 @@ export const COLLEGE_BOWLS: Record<
 	string,
 	{
 		v: number;
+		// (See ARENA_BOWLS.)
+		homeBench: HomeBench;
 		tier: number;
 		// Only a school's with at least so many seats (a football dome).
 		from?: number;
@@ -1094,6 +1136,7 @@ export const COLLEGE_BOWLS: Record<
 	// over center court.
 	college1: {
 		v: 3,
+		homeBench: "right",
 		tier: 1,
 		// (Its steps and rows grey, as on TV and in the photos - and those of
 		// the others below that have their own.)
@@ -1109,6 +1152,7 @@ export const COLLEGE_BOWLS: Record<
 	// school that hasn't a crowd like it.
 	wireless: {
 		v: 1,
+		homeBench: "left",
 		tier: 1,
 		from: 25000,
 		board: "stadium",
@@ -1129,6 +1173,7 @@ export const COLLEGE_BOWLS: Record<
 	// a long one out over each corner. (Its own blue: SchoolArena paint.)
 	deanDome: {
 		v: 1,
+		homeBench: "left",
 		tier: 1,
 		board: "quarters",
 		colors: {
@@ -1154,6 +1199,7 @@ export const COLLEGE_BOWLS: Record<
 	// school's own colors, SchoolArena paint.)
 	budWalton: {
 		v: 1,
+		homeBench: "right",
 		tier: 1,
 		board: "trunk",
 		colors: {
@@ -1171,6 +1217,7 @@ export const COLLEGE_BOWLS: Record<
 	// four-sided board over center court.
 	college2: {
 		v: 5,
+		homeBench: "right",
 		tier: 2,
 		colors: { tread: "#7d766d", riser: "#5f5a54", concrete: "#7d766d" },
 		board: "campus",
@@ -1181,6 +1228,7 @@ export const COLLEGE_BOWLS: Record<
 	// hung between them; four screens on bare trusses over center court.
 	assembly: {
 		v: 1,
+		homeBench: "right",
 		tier: 2,
 		board: "trestle",
 		colors: {
@@ -1202,13 +1250,14 @@ export const COLLEGE_BOWLS: Record<
 	// Mackey Arena's (Alex's seat views, arenas/college/3-large-mackey):
 	// round, under a ribbed dome; benches in the lower bowl, chairs on one
 	// side of it and on the floor, the four-sided board over center court.
-	college3: { v: 3, tier: 3, board: "campus" },
+	college3: { v: 3, homeBench: "left", tier: 3, board: "campus" },
 	// The McKale Center's (photos from its own seats, arenas/college/3-large-
 	// mckale): one bowl of 32 rows round the floor, a shallow upper level hung in
 	// over its concourse under a low pale ceiling; four leaning screens between
 	// two round rings, a long board over each end.
 	mckale: {
 		v: 1,
+		homeBench: "right",
 		tier: 3,
 		board: "tub",
 		colors: {
@@ -1227,6 +1276,7 @@ export const COLLEGE_BOWLS: Record<
 	// court.
 	"college3-dome": {
 		v: 3,
+		homeBench: "right",
 		tier: 3,
 		colors: { tread: "#5c5c60", riser: "#47474b", concrete: "#66666a" },
 		board: "wide",
@@ -1236,16 +1286,18 @@ export const COLLEGE_BOWLS: Record<
 	// board over center court.
 	college4: {
 		v: 4,
+		homeBench: "left",
 		tier: 4,
 		colors: { tread: "#928f8a", riser: "#716e6a", concrete: "#928f8a" },
 		board: "campus",
 	},
-	college5: { v: 3, tier: 5, board: "campus" },
+	college5: { v: 3, homeBench: "left", tier: 5, board: "campus" },
 	// Cameron Indoor's (Alex's seat views, arenas/college/5-mid-cameron): a
 	// gym, its bleachers on the floor; grey seats. (Its twin's own copy, in
 	// its blue, is in the custom college file - bbgmhistoric college/arenas.)
 	cameron: {
 		v: 2,
+		homeBench: "left",
 		tier: 5,
 		// (Its steps upstairs tan, as its walls.)
 		colors: { tread: "#a3957f", riser: "#857864", concrete: "#a3957f" },
@@ -1255,6 +1307,7 @@ export const COLLEGE_BOWLS: Record<
 	// four boards over the corners, none over center court.
 	chaifetz: {
 		v: 3,
+		homeBench: "left",
 		tier: 4,
 		colors: { tread: "#6a6c70", riser: "#505257", concrete: "#74767a" },
 		board: "corners",
@@ -1264,6 +1317,7 @@ export const COLLEGE_BOWLS: Record<
 	// center court.
 	redbird: {
 		v: 3,
+		homeBench: "left",
 		tier: 5,
 		colors: { tread: "#77757a", riser: "#5c5a5e", concrete: "#77757a" },
 		board: "campus",
@@ -1273,6 +1327,7 @@ export const COLLEGE_BOWLS: Record<
 	// low drum over center court.
 	robins: {
 		v: 1,
+		homeBench: "left",
 		tier: 6,
 		board: "disc",
 		colors: {
@@ -1293,6 +1348,7 @@ export const COLLEGE_BOWLS: Record<
 	// board over center court, a peaked one hung before each end wall.
 	foster: {
 		v: 1,
+		homeBench: "left",
 		tier: 6,
 		colors: {
 			slab: "#a19f9a",
@@ -1317,6 +1373,7 @@ export const COLLEGE_BOWLS: Record<
 	// its corners' doors, none over center court.
 	spanos: {
 		v: 1,
+		homeBench: "left",
 		tier: 7,
 		board: "lodge",
 		colors: {
@@ -1340,6 +1397,7 @@ export const COLLEGE_BOWLS: Record<
 	// boards flat on the end walls, none over center court.
 	reese: {
 		v: 1,
+		homeBench: "right",
 		tier: 7,
 		board: "wall",
 		colors: {
@@ -1362,6 +1420,7 @@ export const COLLEGE_BOWLS: Record<
 	// back over center court, a board of the score on each end wall.
 	reilly: {
 		v: 1,
+		homeBench: "right",
 		tier: 8,
 		board: "fold",
 		colors: {
@@ -1388,6 +1447,7 @@ export const COLLEGE_BOWLS: Record<
 	// center court.
 	smith: {
 		v: 1,
+		homeBench: "right",
 		tier: 8,
 		board: "hood",
 		colors: {
@@ -1413,6 +1473,7 @@ export const COLLEGE_BOWLS: Record<
 	// school's own colors, SchoolArena paint.)
 	gersten: {
 		v: 1,
+		homeBench: "left",
 		tier: 9,
 		board: "slab",
 		colors: {
@@ -1444,6 +1505,7 @@ export const COLLEGE_BOWLS: Record<
 	// paint.)
 	levien: {
 		v: 1,
+		homeBench: "right",
 		tier: 9,
 		board: "gym",
 		hung: true,
@@ -1471,6 +1533,7 @@ export const COLLEGE_BOWLS: Record<
 	// screens, a scoreboard of bulbs on each end's wall. (In greys, as Levien's.)
 	hammel: {
 		v: 1,
+		homeBench: "left",
 		tier: 10,
 		board: "bulbs",
 		hung: true,
@@ -1502,6 +1565,7 @@ export const COLLEGE_BOWLS: Record<
 	// SchoolArena paint.)
 	kirby: {
 		v: 1,
+		homeBench: "right",
 		tier: 10,
 		board: "cant",
 		colors: {
@@ -1531,6 +1595,7 @@ export const COLLEGE_BOWLS: Record<
 	// school's own colors, SchoolArena paint.)
 	allen: {
 		v: 1,
+		homeBench: "left",
 		tier: 2,
 		board: "marquee",
 		colors: {
@@ -1555,6 +1620,7 @@ export const COLLEGE_BOWLS: Record<
 	// corner's stands.
 	riverfront: {
 		v: 1,
+		homeBench: "right",
 		tier: 1,
 		board: "sails",
 		seatShell: "#17181b",
@@ -1583,6 +1649,7 @@ export const COLLEGE_BOWLS: Record<
 	// screens over center court.
 	breslin: {
 		v: 1,
+		homeBench: "left",
 		tier: 3,
 		board: "swell",
 		colors: {
@@ -1609,6 +1676,7 @@ export const COLLEGE_BOWLS: Record<
 	// school's own colors, SchoolArena paint.)
 	pauley: {
 		v: 1,
+		homeBench: "right",
 		tier: 3,
 		board: "taper",
 		seatShell: "#17181b",
@@ -1633,6 +1701,7 @@ export const COLLEGE_BOWLS: Record<
 	// colors, SchoolArena paint.)
 	gampel: {
 		v: 1,
+		homeBench: "left",
 		tier: 5,
 		board: "billboard",
 		colors: {
@@ -1659,6 +1728,7 @@ export const COLLEGE_BOWLS: Record<
 	// upper corner. (Its low walls in greys: a school's own, SchoolArena trim.)
 	boling: {
 		v: 1,
+		homeBench: "left",
 		tier: 1,
 		board: "billow",
 		seatShell: "#17181b",
@@ -1684,6 +1754,7 @@ export const COLLEGE_BOWLS: Record<
 	// and a board of digits over each basket. (In greys, as the others.)
 	mccarthey: {
 		v: 1,
+		homeBench: "left",
 		tier: 7,
 		board: "frame",
 		colors: {
@@ -1764,6 +1835,12 @@ export const buildingColors = (key: string): ArenaBowl["colors"] => {
 	const paint = OWN_FILES.get(key)?.paint;
 	return paint ? { ...colors, ...paint } : colors;
 };
+// Whether the home team's bench is the left one there (see geometry.ts) - or,
+// not a building of the game's (a team without one of its own), in the one
+// it plays in instead.
+export const homeBenchLeft = (key: string): boolean =>
+	(ARENA_BOWLS[key] ?? collegeBuilding(key) ?? ARENA_BOWLS[DEFAULT_ARENA]!)
+		.homeBench === "left";
 // The college building a key is (a school's own copy of one, that one).
 export const collegeBuilding = (key: string) =>
 	COLLEGE_BOWLS[key.split("|")[0]!];
@@ -1888,6 +1965,7 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 					house: houseLight(b, STANDS_ON_TV[building]),
 					down: downLight(FLOOR_ON_TV[building]),
 					key,
+					homeLeft: homeBenchLeft(key ?? DEFAULT_ARENA),
 					light,
 				};
 			});
@@ -1918,7 +1996,7 @@ export const loadBowl = (key?: string): Promise<Bowl | undefined> => {
 // megabytes.
 export const loadBowlSeats = async (
 	key?: string,
-): Promise<Pick<Bowl, "seats" | "seat" | "unit">> => {
+): Promise<Pick<Bowl, "seats" | "seat" | "unit" | "homeLeft">> => {
 	const here = bowlLoaded(key);
 	if (here) {
 		return here;
@@ -1933,7 +2011,11 @@ export const loadBowlSeats = async (
 	const file = own?.startsWith("paint:") ? undefined : own;
 	const buf = await (file ? from(file).catch(game) : game());
 	const parts = bowlParts(buf);
-	return { unit: parts.unit, ...seatsIn(buf, parts) };
+	return {
+		unit: parts.unit,
+		...seatsIn(buf, parts),
+		homeLeft: homeBenchLeft(key ?? DEFAULT_ARENA),
+	};
 };
 export const bowlLoaded = (key?: string): Bowl | undefined =>
 	loaded && loaded.key === key ? loaded : undefined;

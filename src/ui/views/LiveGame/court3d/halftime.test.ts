@@ -7,7 +7,7 @@ import {
 	endX,
 	type Side,
 	switchedAt,
-	withBaskets,
+	withEndsAt,
 } from "./geometry.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { inSecondHalf, mergeCourt, partsOf, type Staged } from "./parts.ts";
@@ -135,7 +135,7 @@ describe("3D: the baskets switched at halftime", () => {
 		let near = 0;
 		let far = 0;
 		for (const s of shots) {
-			withBaskets(switchedAt(all!, s.t), () => {
+			withEndsAt(all!, s.t, () => {
 				for (const tr of all!.tracks.values()) {
 					const st = evalPlayer(all!, tr.pid, s.t);
 					if (!st.shown || st.y < 0 || st.y > COURT_H) {
@@ -164,7 +164,7 @@ describe("3D: the baskets switched at halftime", () => {
 			const until = alone.ball[k + 1]?.t0 ?? s.t0;
 			for (let t = s.t0; t < until; t += 200) {
 				const ahead = evalPlayer(alone, s.pid, t).yaw;
-				const then = withBaskets(switchedAt(shown, t), () =>
+				const then = withEndsAt(shown, t, () =>
 					evalPlayer(shown, s.pid, t),
 				).yaw;
 				asked++;

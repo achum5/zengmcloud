@@ -6,7 +6,7 @@
 
 import type { CourtTimeline } from "./director.ts";
 import { forgetTurns, whereIs } from "./evaluate.ts";
-import { COURT_H, COURT_W, rimX, switchedAt, withBaskets } from "./geometry.ts";
+import { COURT_H, COURT_W, rimX, switchedAt, withEndsAt } from "./geometry.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import type { Staged } from "./parts.ts";
 import { sameEverywhere } from "./sameMath.ts";
@@ -49,7 +49,7 @@ export const shotSpots = (tl: CourtTimeline): ShotSpot[] => {
 		// the other way.
 		const to = s.to as { x: number; y: number };
 		const turned = switchedAt(tl, s.t0);
-		const rx = withBaskets(turned, () => rimX(tr.team));
+		const rx = withEndsAt(tl, s.t0, () => rimX(tr.team));
 		if (Math.abs(to.x - rx) > 4 || Math.abs(to.y - COURT_H / 2) > 4) {
 			continue;
 		}

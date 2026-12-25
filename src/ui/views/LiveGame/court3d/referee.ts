@@ -18,8 +18,7 @@ import {
 	type Pt,
 	rimX,
 	type Side,
-	switchedAt,
-	withBaskets,
+	withEndsAt,
 } from "./geometry.ts";
 import { liveBall } from "./liveBall.ts";
 import { type Body, bodyOf, MESH_BUILD, skeleton } from "./poses.ts";
@@ -185,7 +184,7 @@ class Eyes {
 		return this.tl.tracks.get(pid)!.team;
 	}
 	withEnds<T>(t: number, f: () => T): T {
-		return withBaskets(switchedAt(this.tl, t), f);
+		return withEndsAt(this.tl, t, f);
 	}
 }
 

@@ -3,11 +3,14 @@ import type {
 	CourtStyle,
 	GameSite,
 } from "../../../../common/types.ts";
+import { isSchoolTid, sidOfTid } from "../../../../common/college.ts";
 import {
 	ARENA_BOWLS,
+	arenaBowlKey,
 	COLLEGE_BOWLS,
 	collegeBowlKey,
 	DEFAULT_ARENA,
+	homeBenchLeft,
 } from "./bowlData.ts";
 
 // A NEUTRAL FLOOR'S BUILDING (see GameSite: a college tournament's, an
@@ -96,3 +99,39 @@ export const neutralBowlKey = (site: GameSite): string => {
 	}
 	return collegeBowlKey(site.seats, k);
 };
+
+// THE BUILDING A GAME IS PLAYED IN (its key: see bowlData.ts): a neutral
+// floor's, or the home team's own - a school's, by its seats that night.
+export const gameBowlKey = (
+	home: { tid?: number; abbrev?: string; region?: string } | undefined,
+	season: number | undefined,
+	arena: ArenaLooks | undefined,
+): string => {
+	const site = siteOf(arena);
+	return site
+		? neutralBowlKey(site)
+		: arenaBowlKey(
+				home,
+				season,
+				typeof home?.tid === "number" && isSchoolTid(home.tid)
+					? {
+							seats: arena?.capacity,
+							sid: sidOfTid(home.tid),
+							own: arena?.own,
+						}
+					: undefined,
+			);
+};
+// Whether its home team's bench is the left one (see geometry.ts), for the
+// game to be staged so. (A scrimmage in the team's own gym is in no arena:
+// as ever.)
+export const homeLeftOf = (
+	home: Parameters<typeof gameBowlKey>[0],
+	boxScore:
+		| { season?: number; arena?: ArenaLooks; practiceGym?: unknown }
+		| undefined,
+): { homeLeft?: true } =>
+	!boxScore?.practiceGym &&
+	homeBenchLeft(gameBowlKey(home, boxScore?.season, boxScore?.arena))
+		? { homeLeft: true }
+		: {};

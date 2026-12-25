@@ -783,6 +783,7 @@ const keyOf = (input: CourtInput) =>
 		input.players,
 		input.events.length,
 		input.events.at(-1) ?? null,
+		...(input.homeLeft ? ["homeLeft"] : []),
 		...(input.oneEnd ? ["oneEnd"] : []),
 		...(input.era === undefined ? [] : [`era${input.era}`]),
 		...(input.season === undefined ? [] : [`season${input.season}`]),
