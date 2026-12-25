@@ -1530,6 +1530,35 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#77797c",
 		},
 	},
+	// McCarthey Athletic Center's (photos, arenas/college/7-small-mccarthey):
+	// eight flats of chairs, a second deck on the sides alone under a low white
+	// roof, great white pipe trusses and round columns before it, an open
+	// concourse round the ends with a dark band across the building over it;
+	// four screens in a steel frame over a ring let down on its own, a long one
+	// and a board of digits over each basket. (In greys, as the others.)
+	mccarthey: {
+		v: 1,
+		tier: 7,
+		board: "frame",
+		colors: {
+			boxFront: "#2b2f36",
+			cream: "#a8977d",
+			plaster: "#d8cdb2",
+			pilaster: "#5d4130",
+			brick: "#5b5e64",
+			panel: "#cfcdc8",
+			column: "#d6d6d2",
+			tread: "#55575b",
+			slab: "#7a766e",
+			riserL: "#a0a3a7",
+			concreteL: "#8b867c",
+			woodLight: "#d3ae7c",
+			woodDark: "#3a2418",
+			suiteWall: "#b08a62",
+			ceiling: "#a9abac",
+			steel: "#b9babb",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
