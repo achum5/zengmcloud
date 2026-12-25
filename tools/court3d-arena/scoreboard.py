@@ -103,8 +103,7 @@
 #       four screens swelling out in their middles, one narrow one upright
 #       across each corner between them, a ring under them all, one more in it
 #       along each side for the seats down on the floor, one on each of the
-#       upper corners' piers - see build_billow; trestle:
-#       the wall across each of the floor's corners - see build_taper; trunk:
+#       upper corners' piers - see build_billow; trunk:
 #       another's, four leaning out under a head of lit letters, black corners
 #       narrower down between them - see build_trunk; trestle:
 #       another's, two long

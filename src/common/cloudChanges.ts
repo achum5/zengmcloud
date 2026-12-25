@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2180,
+		date: "2026-12-25",
+		text: "Tennessee plays its 3D home games in Thompson-Boling Arena, built from photos of the real one: eight sides of dark seats rising to the pale roof trusses, the ribbon board all the way round, two floors of suites on one side, orange cloths over the corners, the new scoreboard with its curved screens and a board in each upper corner. With the Team Info file (press Apply Team Info again), it is in Tennessee's own colors. Some of the other schools whose arenas hold 18,000 or more play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
 		n: 2179,
 		date: "2026-12-25",
 		text: "College games in 3D have another new building: Arizona's McKale Center, one big bowl of navy seats round the floor, a ring of red ones up under a low lit ceiling, and four leaning screens between two round rings over center court. With the Team Info file (press Apply Team Info again), Arizona plays in it in its own navy and red. You can watch from its real sections and rows, and other schools its size play in a plain grey copy.",
