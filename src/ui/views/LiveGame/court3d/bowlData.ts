@@ -1074,6 +1074,8 @@ export const COLLEGE_BOWLS: Record<
 	{
 		v: number;
 		tier: number;
+		// Only a school's with at least so many seats (a football dome).
+		from?: number;
 		// Its baskets hang from the ceiling, nothing of them on the floor.
 		hung?: true;
 		// (Their shot clocks beside them, where not over the board.)
@@ -1097,6 +1099,29 @@ export const COLLEGE_BOWLS: Record<
 		// the others below that have their own.)
 		colors: { tread: "#8a867f", riser: "#6b6863", concrete: "#8a867f" },
 		board: "campusLarge",
+	},
+	// The JMA Wireless Dome's (seat views, photos and maps, arenas/college/1-mega-
+	// jma-dome): a football dome, the court across one end of its field: two decks
+	// and a smaller one between on three sides, a stand of its own put up across
+	// the field, the far half shut, a tent of white cloth 165 ft up on steel
+	// arches; its big four-sided board over the middle of the field, not the
+	// court. (Its navy and orange in greys: SchoolArena paint.) Too big for any
+	// school that hasn't a crowd like it.
+	wireless: {
+		v: 1,
+		tier: 1,
+		from: 25000,
+		board: "stadium",
+		colors: {
+			boxFront: "#2b2f37",
+			tread: "#6d6a66",
+			concreteL: "#8f8c86",
+			slab: "#8c8a87",
+			plaster: "#a3a4a8",
+			column: "#8d8986",
+			ceiling: "#6a696b",
+			steel: "#6a6766",
+		},
 	},
 	// The Dean Dome's (Alex's photos and chart, arenas/college/1-mega-dean-dome):
 	// eight-sided, two decks right round under a hipped steel roof with a window
@@ -1685,7 +1710,13 @@ export const collegeBowlKey = (
 	seats: number | undefined,
 	sid?: number,
 ): string => {
-	const entries = Object.entries(COLLEGE_BOWLS);
+	const entries = Object.entries(COLLEGE_BOWLS).filter(
+		([, b]) => (seats ?? 0) >= (b.from ?? 0),
+	);
+	const domes = entries.filter(([, b]) => b.from !== undefined);
+	if (domes.length > 0) {
+		return domes[(sid ?? 0) % domes.length]![0];
+	}
 	const tier = collegeArenaTier(seats);
 	// (A size not built yet, one built on each side of it: the bigger.)
 	const off = (b: { tier: number }) =>
