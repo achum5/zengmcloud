@@ -76,7 +76,15 @@ describe("3D: a game said to a court on a thread of its own", () => {
 			};
 			void stageCourt(input, { more }).then(more);
 		});
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		// (Each part's strides come after it, in their own time.)
+		await vi.waitFor(
+			() =>
+				assert.lengthOf(
+					said.filter((m) => m.t === "strides"),
+					parts.length,
+				),
+			{ timeout: 20_000 },
+		);
 
 		const crossed = said.flatMap((m) => (m.t === "parts" ? m.parts : []));
 		assert.strictEqual(crossed.length, parts.length);

@@ -16,9 +16,34 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2180,
+		n: 2185,
 		date: "2026-12-25",
 		text: "Tennessee plays its 3D home games in Thompson-Boling Arena, built from photos of the real one: eight sides of dark seats rising to the pale roof trusses, the ribbon board all the way round, two floors of suites on one side, orange cloths over the corners, the new scoreboard with its curved screens and a board in each upper corner. With the Team Info file (press Apply Team Info again), it is in Tennessee's own colors. Some of the other schools whose arenas hold 18,000 or more play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2184,
+		date: "2026-12-25",
+		text: "3D defenders settle down in the half court: they ease from spot to spot instead of starting and stopping hard over and over, and the man on the next player to get the ball stays with him instead of jumping off him.",
+	},
+	{
+		n: 2183,
+		date: "2026-12-25",
+		text: "3D players look less stiff as they walk, jog and run: their hips swing round with each step against their chests, as NBA players' do.",
+	},
+	{
+		n: 2182,
+		date: "2026-12-25",
+		text: "UConn plays in Gampel Pavilion in 3D: the round hall under its white dome of triangles, navy seats down low with benches over them, and no board over center court but a 120-foot wall of screen above each basket with UCONN HUSKIES in lights on top. Pick your seat by its real section and row. Any school with an arena that size can get the building too, in plain gray.",
+	},
+	{
+		n: 2181,
+		date: "2026-12-25",
+		text: "3D games run a little lighter again, phones above all: the players, their hands and the nets take less work for every picture, and look exactly the same.",
+	},
+	{
+		n: 2180,
+		date: "2026-12-25",
+		text: "Fixes for online leagues that run on their own server: your free agent and draft boards show up on all your devices right away and can't be wiped by tapping Board before they load, your board stays put in a fantasy draft, only the people who run a team now can see its board, Take back and More time only count for the pick you were looking at, and a new GM isn't marked ready because the last one was.",
 	},
 	{
 		n: 2179,

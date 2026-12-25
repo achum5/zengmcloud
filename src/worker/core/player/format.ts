@@ -669,9 +669,11 @@ const processRatings = (
 	const rowIsCoarse = (rowSeason: number | undefined) =>
 		facts !== undefined && seasonShownCoarse(true, facts, rowSeason, rules);
 
+	// (In a fantasy draft everybody but the prospects is undrafted.)
 	if (
 		showDraftProspectRookieRatings &&
 		p.tid === PLAYER.UNDRAFTED &&
+		g.get("phase") !== PHASE.FANTASY_DRAFT &&
 		season !== undefined
 	) {
 		season = p.draft.year;
