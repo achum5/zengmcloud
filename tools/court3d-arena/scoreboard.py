@@ -99,7 +99,10 @@
 #       corners' walls - see build_marquee; taper: another's,
 #       four screens leaning out over their feet, panels between them narrower
 #       and narrower down, a round ring and a drum under them, a long one low on
-#       the wall across each of the floor's corners - see build_taper; trestle:
+#       the wall across each of the floor's corners - see build_taper; sails:
+#       another's, four bowed screens each by itself, leaning out, two more
+#       face down under the long ones, a long one over each corner's stands -
+#       see build_sails; trestle:
 #       another's, two long
 #       ones and two short held apart on bare pale trusses, the name standing
 #       on it - see build_trestle; or clocks:
@@ -254,6 +257,8 @@ if STYLE == "marquee":
     PX.update(main=30, bar=42, lower=26, name=34, belly=12)
 if STYLE == "taper":
     PX.update(main=33, bar=44, lower=24, name=40, belly=16)
+if STYLE == "sails":
+    PX.update(main=17, bar=20, lower=16)
 if STYLE == "trestle":
     PX.update(main=22, bar=22, lower=22, name=26)
 if STYLE == "hood":
@@ -5486,7 +5491,91 @@ def build_trestle():
     return None, T["long"][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle}
+# Louisville's own (STYLE=sails), of 2021 (its maker's figures: two screens 42.5
+# x 21.8 ft along the court, two 25.1 x 21.8 across it, two more under them; four
+# 55 x 9 ft up over the corners' stands), measured off two photos of it, their
+# cameras solved from the building round it (2026-12-24): four screens each by
+# itself, the long ones bowed out like sails, every one leaning out toward its
+# top, black behind; under the long ones two more face down across the floor,
+# each to the other side's rows.
+SAILS = {
+    # How long along its curve, how far that bows out, where its ends are (from
+    # the middle, at the foot), how far out over its foot its top is.
+    "Long": (43.4, 4.25, 8.6, 3.7),
+    "End": (25.9, 1.0, 25.3, 2.2),
+    "z": (39.6, 62.4),
+    # The score's strip along the foot of each: how much of its height.
+    "bar": 0.15,
+    # Half as long, its foot and its top (out from the middle, up).
+    "under": (16.2, (10.7, 38.4), (6.1, 45.4)),
+    "case": (17.0, 4.6, 46.0, 60.6),
+    "up": 104.0,
+    # The corners' (on the plan from center court, how wide, foot, top).
+    "corner": ((121.6, 67.3), 55.0, 81.8, 90.8),
+}
+
+
+def build_sails():
+    z0, z1 = SAILS["z"]
+    for i, o in enumerate(((0, 1), (1, 0), (0, -1), (-1, 0))):
+        name = "End" if i % 2 else "Long"
+        long, bow, d0, lean = SAILS[name]
+        # Half the circle's piece it is: r (1 - cos a) = bow, 2 r a = long.
+        a, b = 1e-4, 1.5
+        for _ in range(60):
+            m = (a + b) / 2
+            a, b = (m, b) if long / 2 / m * (1 - math.cos(m)) < bow else (a, m)
+        r = long / 2 / a
+        n = 4 if i % 2 else 10
+
+        def line(t):
+            # Left to right as read from in front of it.
+            out = []
+            for k in range(n + 1):
+                v = a * (2 * k / n - 1)
+                u, d = r * math.sin(v), d0 + r * (math.cos(v) - math.cos(a)) + lean * t
+                out.append((CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z0 + (z1 - z0) * t))
+            return out
+
+        cut = SAILS["bar"]
+        panel(line(0.0), line(cut), "bar" + name, o, lip=0.16, thick=1.3, behind="grille")
+        panel(line(cut), line(1.0), "main" + name, o, lip=0.16, thick=1.3, behind="grille")
+    # The one under each long one, facing in and down.
+    hw, (y0, a), (y1, b) = SAILS["under"]
+    for sy in (-1, 1):
+        ends = (-hw, hw) if sy < 0 else (hw, -hw)
+        row = lambda y, z: [(CX + u, CY + sy * y, z) for u in ends]
+        panel(row(y0, a), row(y1, b), "lower", (0, -sy), lip=0.2, thick=0.7, behind="grille")
+        for u in (-0.6 * hw, 0.6 * hw):
+            rod((CX + u, CY + sy * (y1 + 0.6), b), (CX + u, CY + sy * (y1 + 0.6), b + 3.0), 0.14, "housing", 4)
+    # What it all hangs on: a black case, its louvers, a truss on top.
+    x, y, a, b = SAILS["case"]
+    box((CX - x, CY - y, a), (CX + x, CY + y, b), "housing")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for z in (44.5, 52.0, 59.5):
+                rod((CX + sx * x, CY + sy * y * 0.9, z), (CX + sx * (SAILS["End"][2] - 0.6), CY + sy * y * 1.3, z), 0.2, "housing", 4)
+    truss(box_foot(2 * x + 2, 2 * y + 4), b + 0.2, 2.4, "housing")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod((CX + sx * (x - 0.6), CY + sy * (y + 0.4), b + 2.6), (CX + sx * (x - 0.6), CY + sy * (y + 0.4), SAILS["up"]), 0.08, "cable", 4)
+    # Up over the corners' stands: one's near left and its far right the score,
+    # the other two what the ribbon shows.
+    (x, y), w, a, b = SAILS["corner"]
+    n = math.hypot(math.sqrt(0.75), 0.5)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            nx, ny = -sx * math.sqrt(0.75) / n, -sy * 0.5 / n
+            c = (CX + sx * x, CY + sy * y)
+            ends = [(c[0] + ny * j * w / 2, c[1] - nx * j * w / 2) for j in (-1, 1)]
+            panel([(*p, a) for p in ends], [(*p, b) for p in ends], "barRound" if sx != sy else "doorWide", (nx, ny), lip=0.25, thick=0.8)
+            for p in (0.2, 0.8):
+                q = [ends[0][k] + (ends[1][k] - ends[0][k]) * p for k in (0, 1)]
+                rod((q[0] - nx * 0.4, q[1] - ny * 0.4, b), (q[0] - nx * 0.4, q[1] - ny * 0.4, SAILS["up"]), 0.07, "cable", 4)
+    return None, SAILS["under"][1][1]
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "sails": build_sails}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -5727,6 +5816,12 @@ CAMS = {
     "hood": ((13.8, 84.0, 17.6), (47, 25, 30), 40),
     # The marquee's: where two photos of it were taken; one on a corner's wall.
     "marquee": ((191.6, 116.2, 45.2), (47, 25, 37), 14),
+    # The sails': where two photos of them were taken, from the floor, from the
+    # near stands at one of the corners'.
+    "sails": ((131.0, 63.7, 5.5), (48.8, 46.2, 37.6), 66.6),
+    "sailsB": ((130.3, 65.4, 3.9), (60.7, 28.9, 47.7), 61.3),
+    "sailsSide": ((47, 165, 76), (47, 25, 50), 34),
+    "sailsCorner": ((47, 25, 40), (168.6, 92.3, 86.3), 40),
     # The taper's: from two seats photos of it were taken in; from the floor.
     "taper": ((45.1, -108.8, 47.7), (47, 25, 41), 17),
     "taperSide": ((-73.8, 113.5, 29.7), (47, 25, 41), 14),
