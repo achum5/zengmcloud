@@ -371,6 +371,7 @@ const FILES: Record<BoardFile, number> = {
 	hood: 1,
 	slab: 1,
 	gym: 1,
+	bulbs: 1,
 	cant: 1,
 	clocks: 1,
 	hoop: 1,

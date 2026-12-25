@@ -1470,7 +1470,7 @@ export const COLLEGE_BOWLS: Record<
 		seatShell: "#17181b",
 		colors: {
 			boxFront: "#2f343d",
-			cream: "#8d8f93",
+			cream: "#67686b",
 			tread: "#3b3b3e",
 			concreteL: "#8b8a86",
 			slab: "#6b6a6b",

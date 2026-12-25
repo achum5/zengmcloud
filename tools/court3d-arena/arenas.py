@@ -12809,7 +12809,7 @@ _PAU_B = {"front": 89.0, "rows": 11, "rd": 2.84, "z0": 34.5, "rise": (1.5, 0.0)}
 _PAU_WALK = 29.7
 _PAU_TOP = 51.0
 _PAU_SOFFIT = 53.9
-_PAU_WASH = 40.0  # (a foot of it)
+_PAU_WASH = 12.0  # (a foot of it)
 _PAU_WAY = {"stairs": (), "exit": True, "sign": 0.4, "signMat": "boxFront", "accent": "boxFront", "wayMat": "slab", "endMat": "boxFront", "foot": _PAU_WALK, "door": 8.6, "h0": 2.0, "h1": 2.0, "hb": 0.3, "deep": 3.0}
 
 
@@ -13011,14 +13011,14 @@ def _pauley():
         "STEPS": "#8b8a86",
         "SLAB": "#6b6a6b",
         "BOX_FRONT": "#1c3f9e",
-        "CREAM": "#c9982f",
-        "TRIM": "#46677f",
+        "CREAM": "#c99b45",
+        "TRIM": "#585e63",
         "WOOD_LIGHT": "#c79a62",
         "WOOD_DARK": "#4a3022",
         "PLASTER": "#d5d6d8",
         "CEIL": "#77787b",
         "STEEL": "#77797c",
-        "HOUSE": 0.3,
+        "HOUSE": 0.05,
         "ROOF": "grid",
         "ROOF_Z": 79.6,
         "CATWALK_Z": 51.5,
