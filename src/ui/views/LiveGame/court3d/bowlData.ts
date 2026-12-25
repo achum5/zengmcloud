@@ -1455,6 +1455,17 @@ export const COLLEGE_BOWLS: Record<
 			concreteL: "#77777a",
 		},
 	},
+	// The Breslin Center's (photos, seat views and plans, arenas/college/3-large-
+	// breslin): sixteen flats all the way round, benches pulled out on the floor
+	// under fifteen rows of chairs, a ribbon of screens, nineteen steep rows over
+	// it, a curtain rolled up in swags under a white steel roof; four bowed
+	// screens over center court.
+	breslin: {
+		v: 1,
+		tier: 3,
+		board: "swell",
+		colors: {},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
