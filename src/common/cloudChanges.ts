@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2213,
+		date: "2026-12-25",
+		text: "In 3D games, players hand the ball off about as often as NBA teams do: a teammate runs over, takes it out of the hands of the man who has it, and goes. Players also stand holding the ball for five seconds or more less often.",
+	},
+	{
 		n: 2212,
 		date: "2026-12-25",
 		text: "In 3D games, more players go to the rim when a shot goes up. Defenders drop toward the basket as they see the shot coming, instead of standing still until the ball is gone, and the teammate meant to go in for the rebound gets a clear way there. Big men catch their own team's misses closer to the basket, too.",

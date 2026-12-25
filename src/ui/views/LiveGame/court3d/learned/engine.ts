@@ -691,7 +691,7 @@ const FORM_OUT = {
 // those called are set. And handoffs are called by the
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
-// a pass on its way can still turn into one, NBA teams 21; and at -1 now that
+// a pass on its way can still turn into one, NBA teams 21; and -1.6 now that
 // it is asked till it goes and they no longer run past each other with it. With the screens
 // off the ball planned beside them, not in turn with them - scrOff - and the
 // first of a trip by upScreen.ts, 5 is 64 per 100 trips in whole games, NBA
@@ -699,7 +699,7 @@ const FORM_OUT = {
 // that he is asked to come no faster than he can - askedOf - and a few more of
 // them are not set: 72 of the NBA's own trips' starts to 68 at 5, NBA 70. 10 with
 // both sides of the floor kept - balance.ts - which costs a few: 67 at 7, 70 now.)
-const ACT_ODDS = [0, 10, -1, 0, 0, 0, 0, -1];
+const ACT_ODDS = [0, 10, -1.6, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
