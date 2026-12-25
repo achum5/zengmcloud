@@ -17170,3 +17170,267 @@ def _finneran(own):
 _FIN_GREY = {"SEAT": NEUTRAL_SEAT, "BENCH": "#33363d", "TRIM": "#3b4049", "BOX_FRONT": "#2b2f37", "LEATHER": "#8a919c"}
 ARENAS["finneran"] = {**_finneran(False), **_FIN_GREY}
 ARENAS["school-MLN"] = _finneran(True)
+
+
+# BOSTON GARDEN (1928-1995): the Celtics' home from 1946 to 1995 (bowlData.ts
+# ARENA_BOWLS `homes`, from and to), the first of the league's old buildings.
+# Measured (2026-12-25) off five photos whose cameras were solved together
+# (arenas/boston-garden/measure): the empty hall set for football from its
+# end (about 1930), a graduation (1950s), the hall from its side (1951), the
+# rink from an end's balcony (1971), the empty hall set for basketball (1995).
+# The court's lines and the 191 by 83 ft rink are the ruler.
+#   Built for boxing and hockey: everything close and steep. Four rows between
+# the rink's boards and a low wall, eight behind that, a walk, seven more
+# under a balcony of ten, a second balcony over that along the sides, the
+# ends' balcony one tall stand; each corner climbs from the sides' level to
+# the ends' in steps, a wall across the rows at each. Posts through the seats.
+# No suites, no ribbon boards. What it was painted at which time: bowlData.ts
+# `looks`.
+_BGN_BACK = 12.0
+_BGN_WALL = 30.6  # the old low wall's front: 55.6 ft from the middle of the floor
+_BGN_BENDS = [(64.0, 55.6), (78.0, 53.2), (89.0, 48.0), (98.0, 39.5), (105.0, 27.0), (109.2, 11.0)]
+_BGN_BALCONY = {"D": 47.2, "at": [(0.0, 72.2), (80.0, 72.2), (100.5, 71.0), (113.0, 68.3), (126.0, 61.0), (137.0, 49.0), (144.5, 34.0), (147.8, 17.0), (148.6, 0.0)]}
+
+
+def _bgn_in(pts, ft):
+    # A quarter of the floor's outline (its bends, a side's to an end's), so
+    # far in from where it was measured.
+    lines = []
+    for (ax, ay), (bx, by) in zip([(0.0, pts[0][1]), *pts], [*pts, (pts[-1][0], 0.0)]):
+        ln = math.hypot(bx - ax, by - ay)
+        nx, ny = (ay - by) / ln, (bx - ax) / ln
+        lines.append((nx, ny, nx * ax + ny * ay - ft))
+    out = []
+    for (ax, ay, a), (bx, by, b) in zip(lines, lines[1:]):
+        w = ax * by - ay * bx
+        out.append((round((a * by - b * ay) / w, 3), round((ax * b - bx * a) / w, 3)))
+    return out
+
+
+_BGN_FACETS = _bgn_in(_BGN_BENDS, _BGN_WALL - _BGN_BACK)
+_bgn_p = lambda x, y: ("P", x, y)  # noqa: E731
+# The walls across the corners' rows, front and back; the steps up at each.
+_BGN_CROSS = [((62.0, 55.6), (62.0, 74.4)), ((72.6, 54.6), (75.0, 74.4)), ((82.8, 51.4), (89.4, 70.4)), ((92.4, 45.6), (104.0, 62.0))]
+_BGN_STEP = 1.2
+_BGN_LOW = {"front": _BGN_WALL, "rows": 8, "rd": 2.34, "rise": (1.13, 0.0)}
+_BGN_WALK_D = (49.32, 53.6)
+_BGN_Z0 = 4.0  # the first row's floor, along the sides
+_BGN_WALK = 13.2
+_BGN_UNDER = {"front": 53.6, "rd": 2.4, "rise": (1.12, 0.0)}
+_BGN_UP = {"front": 47.6, "rd": 2.42, "rise": (1.78, 0.0)}
+_BGN_UP_Z = 24.9  # the balcony's first row, along the sides
+_BGN_UP_STEP = 2.35
+_BGN_UP_CROSS = [((80.0, 72.2), (82.5, 101.0)), ((100.5, 71.0), (111.0, 100.0)), ((113.0, 68.3), (134.0, 98.0))]
+_BGN_TOP = {"front": 69.2, "rows": 7, "rd": 2.5, "rise": (2.15, 0.0), "z0": 48.0}
+_BGN_BACK_D = 87.6  # the sides' back wall
+_BGN_ROOF, _BGN_FOOT = 84.0, 66.0
+
+
+def _bgn_cross(i, D0, D1, walls):
+    # A wall across the rows as a deck's edge: where it is so far out.
+    (ax, ay), (bx, by) = walls[i]
+    return [(D0, _bgn_p(ax, ay)), (D1, _bgn_p(bx, by))]
+
+
+def _bgn_corner(part, i, walls, D0, D1, off):
+    # Of a deck in steps: its piece of the corner between two of the walls (or
+    # from the last one round the end to the other side's), an aisle along the
+    # first of them. off: its aisle's middle, ft past the wall.
+    n = len(walls)
+    a = _bgn_cross(i, D0, D1, walls)
+    if i == n - 1:
+        span = ("end", a[0][1])
+        edge = [(D, st) for D, st in a]
+    else:
+        b = _bgn_cross(i + 1, D0, D1, walls)
+        span = ("corner", a[0][1], b[0][1])
+        edge = [(D, p, q) for (D, p), (_, q) in zip(a, b)]
+    return {**part, "span": span, "edge": edge}
+
+
+def _bgn_beside(i, ft, walls):
+    # The line an aisle runs along, beside a wall across the rows.
+    (ax, ay), (bx, by) = walls[i]
+    ln = math.hypot(bx - ax, by - ay)
+    nx, ny = (by - ay) / ln, (ax - bx) / ln
+    return {"line": [(round(ax + nx * ft, 3), round(ay + ny * ft, 3)), (round(bx + nx * ft, 3), round(by + ny * ft, 3))]}
+
+
+def _bgn_decks():
+    seats = {"seatW": 1.5, "wall": None, "mats": ("slab", "riser", "concreteL"), "aisleW": 3.2, "handrails": False}
+    low = {**_BGN_LOW, **seats, "kind": "lower"}
+    up = {**_BGN_UP, **seats, "kind": "upper", "aisleW": 3.0}
+    under = {**_BGN_UNDER, **seats, "kind": "lower"}
+    D0, D1 = _BGN_WALL, _BGN_WALK_D[0]
+    out = [
+        # Between the boards and the low wall: four rows, a walk behind them.
+        *(
+            {
+                **seats, "span": ("corner", S(4.2), _bgn_p(101.0, 40.0)), "front": 17.6, "rows": 4, "rd": 2.4, "z0": 1.0, "rise": (0.55, 0.0), "kind": "lower",
+                "aisles": [S(23.6), S(47.7), _bgn_p(72.0, 45.0), _bgn_p(86.0, 37.0)],
+            },
+        ),
+        # Behind the baskets they go on up over the end's wall.
+        {**seats, "span": ("end", E(27.4, 17.6)), "front": 17.6, "rows": 6, "rd": 2.17, "z0": 1.6, "rise": (1.2, 0.0), "kind": "lower", "aisles": [E(12.0)], "foot": 0.0, "ends": [(0.0, "cream", 0.5)], "on": _BGN_Z0 + 4 * _BGN_STEP},
+        # The stand behind the wall, along the sides...
+        {
+            **low, "z0": _BGN_Z0, "span": ("side", S(62.0)), "aisles": [S(23.6), S(47.7), {"at": S(0.0), "rows": (4, 8)}, {"at": S(5.2), "rows": (0, 4)}],
+            "ways": [{"at": [S(0.0)], "w": 6.8, "rows": (0, 4), "foot": 0.0, "door": 7.2, "stairs": (), "accent": "brick", "wayMat": "cream", "endMat": "tunnelWall", "h0": 0.9, "h1": 0.9, "exit": False}],
+        },
+    ]
+    # ...up the corners in steps, and round the ends.
+    for i in range(4):
+        aisles = [_bgn_beside(i, 2.0, _BGN_CROSS)]
+        if i == 3:
+            aisles += [_bgn_p(109.2, 12.5), _bgn_p(102.2, 32.0)]
+        out.append({**_bgn_corner(low, i, _BGN_CROSS, D0, D1, 2.0), "z0": round(_BGN_Z0 + _BGN_STEP * (i + 1), 2), "foot": _BGN_Z0, "aisles": aisles, "ends": [(0.0, {"side": "brick"}, 1.5)]})
+    # Under the balcony, behind the walk.
+    out.append({**under, "rows": 7, "z0": _BGN_WALK + 0.5, "span": ("side", S(86.0)), "rail": 3.0, "railMat": "rail", "aisles": [S(4.6), S(23.6), S(47.7), S(68.0)], "gaps": [("at", S(0.0), 3.2)], "ends": [(0.0, "tunnelWall", 1.2)]})
+    out.append({**under, "rows": 8, "z0": _BGN_WALK + 4 * _BGN_STEP + 0.5, "span": ("end", _bgn_p(116.0, 68.0)), "rail": 3.0, "railMat": "rail", "aisles": [_bgn_p(130.0, 14.0), _bgn_p(124.0, 38.0), _bgn_p(112.0, 58.0)], "ends": [(0.0, "tunnelWall", 1.2)]})
+    # The balcony: ten rows along the sides, fifteen behind the corners and
+    # round the ends.
+    plan = {"plan": _BGN_BALCONY}
+    U0 = _BGN_UP["front"]
+    out.append({**up, **plan, "rows": 9, "z0": _BGN_UP_Z, "span": ("side", S(80.0, U0)), "rail": 2.6, "railMat": "rail", "aisles": [S(9.2), S(29.2), S(48.8), S(67.8)]})
+    for i in range(3):
+        rows = (12, 14, 15)[i]
+        aisles = [_bgn_beside(i, 1.8, _BGN_UP_CROSS)]
+        if i == 2:
+            aisles += [_bgn_p(148.6, 13.0), _bgn_p(142.6, 38.0), _bgn_p(129.5, 57.2)]
+        else:
+            aisles += [(_bgn_p(91.0, 71.6), _bgn_p(107.0, 69.6))[i]]
+        out.append({**_bgn_corner(up, i, _BGN_UP_CROSS, U0, U0 + 29.0, 1.8), **plan, "rows": rows, "z0": round(_BGN_UP_Z + _BGN_UP_STEP * (i + 1), 2), "foot": _BGN_UP_Z - 1.2, "rail": 2.6, "railMat": "rail", "aisles": aisles, "ends": [(0.0, {"side": "brick"}, 1.4)]})
+    # The second balcony, along the sides alone.
+    out.append({**_BGN_TOP, **seats, "kind": "third", "span": ("side", S(96.0)), "rail": 2.6, "railMat": "rail", "aisles": [S(9.2), S(29.2), S(48.8), S(67.8), S(86.0)], "ends": [(0.0, "cream", 2.8)]})
+    return out
+
+
+def _bgn_strips():
+    n = 24.0
+    low = _BGN_WALL
+    out = []
+    put = lambda span, mat, pts, **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": n, **kw})
+    # The rink's boards, all round but for the gates and behind the baskets,
+    # a cap along them.
+    for span in (("corner", S(4.0), _bgn_p(95.2, 27.0)),):
+        put(span, "plaster", [(16.5, 0.0), (16.5, 3.5)])
+        put(span, "trim", [(16.4, 3.5), (16.4, 3.72), (16.95, 3.72), (16.95, 3.3)])
+        put(span, "cream", [(16.95, 3.3), (16.95, 0.0)][::-1])
+    put(("corner", S(4.0), _bgn_p(101.0, 40.0)), "slab", [(16.95, 1.0), (17.6, 1.0)])
+    put(("corner", S(4.0), _bgn_p(101.0, 40.0)), "slab", [(27.2, 2.65), (low, 2.65)])
+    # The low wall: dark along the sides; round the corners and the ends white
+    # over dark, higher at each step.
+    put(("side", S(62.0)), "brick", [(low, 2.0), (low, _BGN_Z0 + 1.0)], rail=1.6, railMat="rail")
+    put(("side", S(62.0)), "brick", [(low, _BGN_Z0 + 1.0), (low + 0.5, _BGN_Z0 + 1.0), (low + 0.5, _BGN_Z0)])
+    for i in range(4):
+        top = _BGN_Z0 + _BGN_STEP * (i + 1) + 1.0
+        a = _bgn_p(*_BGN_CROSS[i][0])
+        span = ("end", a) if i == 3 else ("corner", a, _bgn_p(*_BGN_CROSS[i + 1][0]))
+        put(span, "cream", [(low, _BGN_Z0 + 0.6), (low, top)], rail=1.6, railMat="rail")
+        put(span, "cream", [(low, top), (low + 0.5, top), (low + 0.5, top - 1.0)])
+    put(("corner", _bgn_p(62.0, 55.6), _bgn_p(97.5, 40.0)), "brick", [(low, 2.0), (low, _BGN_Z0 + 0.6)])
+    put(("end", _bgn_p(105.2, 27.4)), "brick", [(low, 0.0), (low, _BGN_Z0 + 0.6)])
+    # The walk behind it, a wall up to it behind the last row.
+    d0, d1 = _BGN_WALK_D
+    spans = [(("side", S(62.0)), 0)]
+    for i in range(4):
+        a = _bgn_p(*_BGN_CROSS[i][1])
+        spans.append((("end", a) if i == 3 else ("corner", a, _bgn_p(*_BGN_CROSS[i + 1][1])), i + 1))
+    for span, i in spans:
+        z = _BGN_Z0 + _BGN_STEP * i + 7 * 1.13
+        put(span, "cream", [(d0, z), (d0, z + 3.0), (d0 + 0.4, z + 3.0), (d0 + 0.4, _BGN_WALK + _BGN_STEP * i)])
+        put(span, "slab", [(d0 + 0.4, _BGN_WALK + _BGN_STEP * i), (d1, _BGN_WALK + _BGN_STEP * i)])
+    # Behind the rows under the balcony: a dark wall; the balcony's underside.
+    put(("side", S(100.0)), "tunnelWall", [(70.4, _BGN_WALK), (70.4, 38.0)])
+    put(("end", _bgn_p(116.0, 68.0)), "tunnelWall", [(72.8, _BGN_WALK + 4.0), (72.8, 32.6)])
+    # Between the two, behind the walk's corners: dark ways out.
+    for i, (p, q) in enumerate(((S(86.0), _bgn_p(89.4, 70.4)), (_bgn_p(89.4, 70.4), _bgn_p(104.0, 62.0)), (_bgn_p(104.0, 62.0), _bgn_p(116.0, 68.0)))):
+        z = _BGN_WALK + _BGN_STEP * (i + 2)
+        put(("corner", p, q), "slab", [(d1, z), (62.0, z)])
+        put(("corner", p, q), "tunnelWall", [(62.0, z), (62.0, 29.6 + 0.9 * i)])
+    # The balcony's front, higher at each step, and its underside.
+    plan = {"plan": _BGN_BALCONY}
+    bal = [(("side", S(80.0, 47.2)), 0)]
+    for i in range(3):
+        a = _bgn_p(*_BGN_UP_CROSS[i][0])
+        bal.append((("end", a) if i == 2 else ("corner", a, _bgn_p(*_BGN_UP_CROSS[i + 1][0])), i + 1))
+    for span, i in bal:
+        z = 24.0 + _BGN_UP_STEP * i
+        out.append({"span": span, **plan, "mat": "cream", "pts": [(47.2, z), (47.2, z + 2.4), (47.6, z + 2.4), (47.6, z + 0.9)], "step": n})
+        out.append({"span": span, **plan, "mat": "fascia", "pts": [(80.0 if i else 70.4, z + (20.0 if i else 13.8)), (51.0, z + 0.4), (47.2, z)], "step": n, "ends": "cream"})
+    # The second balcony's front and underside; the wall behind it, up to the
+    # roof.
+    t = _BGN_TOP
+    s2 = ("side", S(96.0))
+    put(s2, "cream", [(68.8, 46.9), (68.8, 49.7), (69.2, 49.7), (69.2, 48.0)])
+    put(s2, "fascia", [(_BGN_BACK_D, 57.0), (72.0, 47.2), (68.8, 46.9)], ends="cream")
+    for (span, i), rows in zip(bal, (9, 12, 14, 15)):
+        z = _BGN_UP_Z + _BGN_UP_STEP * i + (rows - 1) * 1.78
+        out.append({"span": span, **plan, "mat": "slab", "pts": [(47.6 + rows * 2.42, z), (_BGN_BACK_D, z)], "step": n})
+        out.append({"span": span, **plan, "mat": "fascia", "pts": [(_BGN_BACK_D, z), (_BGN_BACK_D, _BGN_ROOF)], "step": n})
+    return out
+
+
+def _bgn_posts():
+    # Through the seats, from under the balcony up to the roof's trusses.
+    return [{"at": [S(x) for x in (40.0, 80.0)], "D": 67.6, "z": (_BGN_WALK, _BGN_FOOT), "half": (0.8, 0.6), "mat": "column"}]
+
+
+def _bgn_blocks():
+    # On the floor: red folding chairs behind the baskets, in rows that climb,
+    # and two rows along the boards.
+    end = {"rows": 10, "pitch": 2.95, "z0": 1.0, "rise": 0.38, "kind": "third", "seatW": 1.62, "w": 54.0, "aisles": (-11.0, 11.0), "aisleW": 3.4, "mats": ("black", "black"), "stepMat": "black"}
+    return [{**end, "at": (47.0 + s * 65.0, 25.0), "face": 180.0 if s > 0 else 0.0} for s in (-1, 1)]
+
+
+def _bostonGarden():
+    return {
+        "SIDE_BACK": _BGN_BACK,
+        "END_BACK": round(_BGN_BENDS[-1][0] - (_BGN_WALL - _BGN_BACK) - 47.0, 3),
+        "RC": 0.3,
+        "FACETS": _BGN_FACETS,
+        "SEAT_W": 1.5,
+        "WALL": "plain",
+        "SEAT": "#c79a3c",
+        "SEAT_UPPER": "#7c1f26",
+        "SEAT_THIRD": "#7c1f26",
+        "TREAD": "#55524c",
+        "SLAB": "#5c564d",
+        "STEPS": "#a89d86",
+        "CREAM": "#c9a34a",
+        "BRICK": "#a88a45",
+        "PLASTER": "#e4e2da",
+        "TRIM": "#a02530",
+        "COLUMN": "#b9b4a6",
+        "STEEL": "#aeb0ad",
+        "CEIL": "#33312c",
+        "HOUSE": 0.12,
+        "ROOF": "grid",
+        "ROOF_Z": _BGN_ROOF,
+        "CATWALK_Z": 62.0,
+        "GRID": {
+            # (Across the hall, one over each pair of posts; the court's lamps in a
+            # big rectangle under them.)
+            "x": tuple(40.0 * i for i in range(4)), "y": (22.0, 67.6), "out": (196.0, 25.0 + _BGN_BACK_D), "foot": _BGN_FOOT + 0.6, "top": _BGN_ROOF - 1.6, "chord": (1.2, 1.2), "web": (0.6, 0.6), "webMat": "steel", "purlins": (10.0, 0.4, 0.8),
+            "lamps": [(8.0 + 11.0 * i, 42.0) for i in range(8)] + [(88.0, 8.0), (88.0, 22.0), (88.0, 36.0)], "lampZ": 63.5,
+        },
+        "SPEAKERS": [],
+        "FLOOR_RING": "woodLight",
+        "BANNERS_BACK": 0.0,
+        "BANNERS_Z": 65.0,
+        "BANNERS_NEAR": True,
+        "DECKS": {
+            "at": {"ribbon": 46.0, "ribbons": [(24.0, 24.0), (24.0, 24.0)], "upper": (47.6, _BGN_UP_Z), "top": (83.0, 58.0)},
+            "bends": True,
+            "aisleW": 3.2,
+            "railMat": "rail",
+            "stepLights": False,
+            "decks": _bgn_decks(),
+            "strips": _bgn_strips(),
+            "posts": _bgn_posts(),
+            "blocks": _bgn_blocks(),
+        },
+    }
+
+
+ARENAS["bostonGarden"] = _bostonGarden()

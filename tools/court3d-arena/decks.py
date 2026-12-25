@@ -90,7 +90,8 @@
 #     material, foot: their bottom, lip: how far over the first row; jut:
 #     (material, lip) where a row further back runs on past the ones in front
 #     of it; ends [(from D, material - a pair: its left
-#     end's and its right one's - or None, how far over the row)]); on: the floor
+#     end's and its right one's; {"side": material}, only the one toward the
+#     side's middle, "end" the other - or None, how far over the row)]); on: the floor
 #     its rows and aisles go on up to, a deck's right behind it;
 #     ways [ways in]; pens [wheelchair rows].
 #   ways: a way in cut into a deck: at (st), w, rows (from, to), side: which
@@ -948,13 +949,21 @@ def build(k, spec):
                                 band(wall, sorted((u0, m)), d_(D[r]), foot, d_(D[r]), z + lip)
                 # Its two ends: a wall down each, over the row by `lip2`.
                 if edge and dk.get("ends"):
-                    ew, eh = [(m, h) for De, m, h in dk["ends"] if De <= Dm][-1]
+                    _, ew, eh = ends_at(dk, Dm)
                     # (No material: a wall of the building's own is there.)
                     for u0, u1 in slant(r) if ew else ():
+                        ew = ends_at(dk, Dm)[1]
                         # (None where this row stops short of it.)
                         side = [i for run in rr for i, e in ((1, run[0]), (-1, run[-1])) for j in (-1, 0, 1) if abs(e + j * L - (u0 + u1) / 2) < max(0.1, abs(u1 - u0))]
                         if not side:
                             continue
+                        if isinstance(ew, dict):
+                            # (Only its end toward the side's middle, or the end's.)
+                            x_, y_, _ = P(u0, d_(D[r]), 0)
+                            on = 1 if (x_ > k["COURT_W"] / 2) == (y_ < CY) else -1
+                            ew = ew.get("side" if side[0] == on else "end")
+                            if not ew:
+                                continue
                         zt = z + eh + (dk["rise"][0] if "rise" in dk else Z[r + 1] - z)
                         ew_ = ew if isinstance(ew, str) else ew[P(u0, d_(D[r]), 0)[0] > 47.0]
                         acc(ew_).poly([P(u0, d_(D[r]), foot), P(u1, d_(D[r + 1]), foot), P(u1, d_(D[r + 1]), zt), P(u0, d_(D[r]), z + eh)])
@@ -1052,6 +1061,9 @@ def build(k, spec):
                 way(dk, u, hu, w, q, D, Z)
             for u, hu, p in pens:
                 pen(u, hu, p, D, Z)
+
+    def ends_at(dk, Dm):
+        return [e for e in dk["ends"] if e[0] <= Dm][-1]
 
     def sense(q):
         # +1 where a station's value (S up, C down, E down: away from the
