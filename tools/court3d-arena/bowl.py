@@ -3847,7 +3847,8 @@ elif ROOF == "closed":
     # [{"y", "w", "long" (half of it), "up", "lamps": [feet from the middle,
     # ...]}] - the court's light theirs; "wells": lamps let into it one by
     # one [(x, y), ...], alike in every quarter; "lamps": round floodlights
-    # just under it that light the court, as wells. Two heights at the same
+    # just under it that light the court, as wells ("lampZ": how high, where they
+    # hang down among its trusses). Two heights at the same
     # distance across: a step, an upright face of "step" between them.
     #   And a hall's whose ceiling is its bare concrete (the Smith Center's):
     # "stems": the ribs across the building under it, {"every", "w", "deep"},
@@ -3978,8 +3979,9 @@ elif ROOF == "closed":
                 if own:
                     floodlight(sx * x, sy * y, own[0])
                     continue
-                pipe("steel", (CX + sx * x, CY + sy * y, closed_z(y) - 1.5), (CX + sx * x, CY + sy * y, closed_z(y)), 0.35, 6)
-                floodlight(sx * x, sy * y, closed_z(y) - 1.55)
+                z = CL.get("lampZ", closed_z(y) - 1.5)
+                pipe("steel", (CX + sx * x, CY + sy * y, z), (CX + sx * x, CY + sy * y, closed_z(y)), 0.35 if closed_z(y) - z < 2.0 else 0.12, 6)
+                floodlight(sx * x, sy * y, z - 0.05)
     for x, y in CL.get("wells", ()):
         for sx in (-1, 1):
             for sy in (-1, 1):

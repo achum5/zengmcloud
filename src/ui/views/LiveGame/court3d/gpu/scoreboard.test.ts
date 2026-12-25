@@ -87,6 +87,9 @@ const NAMES = new Set([
 	"wallAway",
 	"scoreTower",
 	"teamSign",
+	// (Bud Walton Arena's: the team's name over its short sides, the corners.)
+	"nick",
+	"prow",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how
@@ -198,6 +201,8 @@ describe("the boards over center court built in Blender", () => {
 		"marquee",
 		"swell",
 		"taper",
+		"frame",
+		"trunk",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
