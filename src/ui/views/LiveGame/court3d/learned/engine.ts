@@ -248,6 +248,7 @@ import {
 	GO_ON_DUE,
 	GO_ON_HARD,
 	GO_ON_KEEP,
+	GO_ON_MOST_OFF,
 	GO_ON_MORE,
 	GO_ON_ROUND,
 	GO_ON_STOP,
@@ -258,6 +259,9 @@ import {
 	goOnGround,
 	goOnWho,
 	offFloor,
+	screenGives,
+	SETS_FROM,
+	USES_FROM,
 } from "./goOn.ts";
 import { STEADY_ON, STEADY_W } from "./steady.ts";
 import { legsOf, spared } from "../legs.ts";
@@ -484,6 +488,8 @@ import {
 	PLACE_ON,
 	RUN_FROM,
 	smoothOn,
+	TO_CATCH_W,
+	toCatch,
 } from "./oneWay.ts";
 import {
 	type AtScreen,
@@ -678,8 +684,10 @@ const FORM_OUT = {
 // a pass on its way can still turn into one, NBA teams 21. With the screens
 // off the ball planned beside them, not in turn with them - scrOff - and the
 // first of a trip by upScreen.ts, 5 is 64 per 100 trips in whole games, NBA
-// teams 68; at 13 two mates were by the ball a fifth more of the time.)
-const ACT_ODDS = [0, 5, -1.2, 0, 0, 0, 0, -1];
+// teams 68; at 13 two mates were by the ball a fifth more of the time. 7 now
+// that he is asked to come no faster than he can - askedOf - and a few more of
+// them are not set: 72 of the NBA's own trips' starts to 68 at 5, NBA 70.)
+const ACT_ODDS = [0, 7, -1.2, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
@@ -939,8 +947,11 @@ const SCREEN_SPOT = { in: 1.3, across: 0.9, r: 1.5 };
 // ft/s, and only `more` ft farther than he is going: he doesn't lurch at him.)
 const SCREEN_INTO = { last: 8, on: 4, near: 1.5, step: 3.4, more: 0.8 };
 // (He sets out for one once the slowest NBA screeners would have: their
-// middle and this many spreads, 4 in 5 of them.)
-const COME_FIRST_Z = 0.8;
+// middle and this many spreads, all but 1 in 200 of them. From when 4 in 5
+// would have, .8, he came late, now that he goes no faster than he can.)
+const COME_FIRST_Z = 2.6;
+// (The last of the way to his shot, tenths: he is not held to going on easily.)
+const SHOT_ITS_OWN = 20;
 // (Off a set screen: tenths after the man it is for went by, once this many
 // ft past - see screenGone.)
 const SCR_GONE = 2;
@@ -2010,6 +2021,7 @@ type Scoring = {
 	accelVar2: number;
 	goR: number;
 	goW: number;
+	canR: number;
 	seW: number;
 	seOn: number;
 	cH: number;
@@ -2235,14 +2247,43 @@ const scoreGoOn = (m: Scoring): void => {
 	const { ux, uy, goR, goW, gVar2 } = m;
 	m.sums.band(n, HIS_FRAME, n * ux, n * uy, -Infinity, goR, goW, gVar2);
 };
-// (And the farther from there the less, a defender: steady.ts.)
+// (And the farther from there the less: steady.ts.)
 const scoreSteady = (m: Scoring): void => {
 	const n = m.AHEAD;
 	const on = n * m.seOn;
 	m.sums.band(n, HIS_FRAME, on * m.ux, on * m.uy, -Infinity, 0, m.seW, m.gVar2);
 };
+// (AS HE CAN DO IT: a man on offense is asked to be no farther from where going
+// on as he is has him than his draw of goOn.ts allows. Asked for more - a place
+// he should have been at by now, a way he should be on - he was kept from it by
+// scoreGoOn alone, and what asked it was as strong or many times stronger: so
+// he lurched, over 12 ft/s/s 11.6% of the time off the ball where NBA mates did
+// 7.0, over 17 3.8% to 1.4. Now the most of it he can do is all of it, and the
+// rest is asked again as he next looks. With no more than this 8.5 and 2.2.
+// (KEEPING OFF somebody is not put off so - no nearer than `a`: put off, he was
+// up on the man with the ball, two of them within 12 ft of it 5.4% of the time
+// and not 3.7, NBA 3.3.))
+const askedOf = (
+	m: Scoring,
+	n: number,
+	x: number,
+	y: number,
+	a: number,
+	b: number,
+	w: number,
+): void => {
+	if (m.canR < Infinity) {
+		const far = Math.hypot(
+			m.x0 + n * (m.ux * m.c - m.uy * m.s) - x,
+			m.y0 + n * (m.ux * m.s + m.uy * m.c) - y,
+		);
+		const r = (m.canR * n * n) / (m.AHEAD * m.AHEAD);
+		b = Math.max(b, far - r);
+	}
+	m.sums.band(n, m, x, y, a, b, w, m.gVar2);
+};
 const scoreCushion = (m: Scoring): void => {
-	m.sums.band(m.cH, m, m.cX, m.cY, m.cA, m.cB, m.cW, m.gVar2);
+	askedOf(m, m.cH, m.cX, m.cY, m.cA, m.cB, m.cW);
 };
 const scoreHelpOff = (m: Scoring): void => {
 	// (And no nearer the man with it than his share of NBA help.)
@@ -2478,7 +2519,7 @@ const scoreStep = (m: Scoring): void => {
 const scoreOffScreen = (m: Scoring): void => {
 	// (Coming to his place beside the screener, as near it by then as
 	// his draw.)
-	m.sums.band(m.ofD, m, m.ofX, m.ofY, -Infinity, m.ofR, m.ofW, m.gVar2);
+	askedOf(m, m.ofD, m.ofX, m.ofY, -Infinity, m.ofR, m.ofW);
 };
 // (As far as he is held to where he is, and out of the men and the ball's
 // way.)
@@ -2575,7 +2616,7 @@ const scoreScreenDue = (m: Scoring): void => {
 };
 // (Or as near its spot by then as his draw among NBA men coming to one.)
 const scoreScreenWalk = (m: Scoring): void => {
-	m.sums.band(m.sdi, m, m.sgx, m.sgy, m.wkA, m.wkB, m.wkW, m.gVar2);
+	askedOf(m, m.sdi, m.sgx, m.sgy, m.wkA, m.wkB, m.wkW);
 };
 const scorePace = (m: Scoring): void => {
 	const { K, l, C4, gVar2, paceN, paceBy, paceW } = m;
@@ -2602,7 +2643,7 @@ const scoreDueSpot = (m: Scoring): void => {
 	// (On his way there by then, at the pace it asks: a place he is
 	// due at, as a catch is - not left to a sprint at the end.)
 	const by = m.wpPace * m.wpLeft + m.wpAbout;
-	m.sums.band(m.wpN, m, m.wpX, m.wpY, -Infinity, by, m.wpW, m.gVar2);
+	askedOf(m, m.wpN, m.wpX, m.wpY, -Infinity, by, m.wpW);
 };
 const scoreBrake = (m: Scoring): void => {
 	const {
@@ -2781,7 +2822,7 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.rdOn) {
 		// (Off a spot so far off round that way that how far it is is how far he
 		// goes: roundRim.ts.)
-		m.sums.band(m.AHEAD, m, m.rdX, m.rdY, m.rdA, m.rdB, m.rdW, m.gVar2);
+		askedOf(m, m.AHEAD, m.rdX, m.rdY, m.rdA, m.rdB, m.rdW);
 	}
 	if (m.hfOn) {
 		scoreHelpOff(m);
@@ -2848,7 +2889,7 @@ const scoreMoves = (m: Scoring): void => {
 		scoreDueSpot(m);
 	}
 	if (m.kpN > 0) {
-		m.sums.band(m.kpN, m, m.kpX, m.kpY, -Infinity, 0, m.kpW, m.gVar2);
+		askedOf(m, m.kpN, m.kpX, m.kpY, -Infinity, 0, m.kpW);
 	}
 	if (goal && m.brake) {
 		scoreBrake(m);
@@ -3074,6 +3115,7 @@ export const playLearned = (
 	const oneWay = (cfg.oneWay ?? 1) !== 0;
 	// (And how hard he is kept to his way to his key.)
 	const keyW = cfg.keyW ?? KEY_W;
+	const toCatchW = cfg.toCatchW ?? TO_CATCH_W;
 	// (And the man with it for how far in he may go before his throw:
 	// driveLate.ts.)
 	const lateRng = rngOf((seed ^ 0x85ebca6b) >>> 0);
@@ -8801,6 +8843,7 @@ export const playLearned = (
 			let sSet = false;
 			let sStill = 0;
 			let sOff = cfg.screenAt;
+			let sTo = 0;
 			let wkOn = false;
 			let wkA = 0;
 			let wkB = 0;
@@ -8837,6 +8880,7 @@ export const playLearned = (
 								const by = (v: number) => offCome(sc.at - t, d, v);
 								wkA = d - by(Math.min(1, u + b));
 								wkB = Math.max(0.5, d - by(Math.max(0, u - b)));
+								sTo = sc.at - t;
 								wkOn = true;
 							}
 							break;
@@ -8899,6 +8943,7 @@ export const playLearned = (
 										);
 									}
 								}
+								sTo = sc.at - t;
 								wkOn = true;
 							}
 						}
@@ -12308,6 +12353,13 @@ export const playLearned = (
 					) {
 						kpN = 0;
 					}
+				} else if (toCatchW > 0 && plan && goal && i === plan.j && t < plan.c) {
+					// (To his catch as NBA men went to theirs: toCatch, oneWay.ts.)
+					kpN = Math.min(AHEAD, plan.c - t);
+					const [a, b, miss] = toCatch((plan.c - t) / 10);
+					kpX = x0 + (goal[0] - x0) * a + tx * AHEAD * b;
+					kpY = y0 + (goal[1] - y0) * a + ty * AHEAD * b;
+					kpW = toCatchW / (miss * miss);
 				}
 			});
 			// (What the scoring below divides by - the same for every move:
@@ -12361,6 +12413,17 @@ export const playLearned = (
 					: has
 						? GO_ON_BALL_W
 						: (cfg.goOnW ?? GO_ON_W);
+			// (In a screen, farther: screenGives.)
+			const gives =
+				off[i] && !has
+					? Math.max(
+							wkOn ? screenGives(-sTo, SETS_FROM) : 1,
+							setFrom[i]! >= 0 && setFrom[i]! <= t
+								? screenGives(t - setFrom[i]!, SETS_FROM)
+								: 1,
+							run?.sc.spot ? screenGives(t - run.at, USES_FROM) : 1,
+						)
+					: 1;
 			let goR = 0;
 			apart(() => {
 				if (goW > 0) {
@@ -12377,7 +12440,9 @@ export const playLearned = (
 									(goal !== undefined &&
 										dueAt - t <= (has ? GO_ON_BALL_DUE : GO_ON_DUE))
 							: shotOn || i === beatM || (on && holder < 0),
+						off[i] && !has ? GO_ON_MOST_OFF : undefined,
 					);
+					goR *= gives;
 					if (stW > 0) {
 						goR = Math.max(
 							goR,
@@ -12432,13 +12497,23 @@ export const playLearned = (
 					}
 				}
 			});
-			// A DEFENDER SETTLES (steady.ts): he goes on much as he is going, the
+			// A MAN SETTLES (steady.ts): he goes on much as he is going, the
 			// harder the change the less likely. (Not with a pass coming by him, nor
 			// on his run out at a shooter: that is an NBA man's own, starts and
-			// stops and all.)
-			const seOf = ob >= 0 && i === S.MU[t * 10 + ob] ? 1 : 0;
+			// stops and all. In a screen, by what it gives. And the shooter's last way
+			// to his shot is the shot's: held then, twice as many plays missed its
+			// spot and had to be played over.)
+			const seOf = off[i]
+				? has
+					? 3
+					: 2
+				: ob >= 0 && i === S.MU[t * 10 + ob]
+					? 1
+					: 0;
 			const seW =
-				off[i] || ballBy || onRun ? 0 : (cfg.steadyW ?? STEADY_W)[seOf]!;
+				ballBy || onRun || (i === shooter && rel - t < SHOT_ITS_OWN)
+					? 0
+					: ((cfg.steadyW ?? STEADY_W)[seOf] ?? 0) / (gives * gives);
 			const seOn = (cfg.steadyOn ?? STEADY_ON)[seOf]!;
 			scoreMoves({
 				sums,
@@ -12454,6 +12529,7 @@ export const playLearned = (
 				accelVar2,
 				goR,
 				goW,
+				canR: off[i] && goW > 0 && cfg.asCan !== 0 ? goR : Infinity,
 				seW,
 				seOn,
 				cH,

@@ -382,9 +382,14 @@ export type Settings = {
 	// (How hard the man on the one a pass goes to next is kept to leaving
 	// him before it as NBA men did - nextOff.ts; NEXT_W if unsaid, 0 off.)
 	nextW?: number;
-	// (How hard a defender is held to going on much as he is, and how much of
-	// it, off the ball and on it - steady.ts: STEADY_W and STEADY_ON if unsaid,
-	// 0 off.)
+	// (A man on offense asked for what he can do, no more - engine askedOf: 0
+	// off. And how hard one to catch it is held to NBA men's way there -
+	// oneWay.ts toCatch: TO_CATCH_W if unsaid.)
+	asCan?: number;
+	toCatchW?: number;
+	// (How hard a man is held to going on much as he is, and how much of it: off
+	// the ball, on it, a mate, with it - steady.ts: STEADY_W and STEADY_ON if
+	// unsaid, 0 off.)
 	steadyW?: number[];
 	steadyOn?: number[];
 	// (How hard the man on the one a pass goes to next is kept to going back

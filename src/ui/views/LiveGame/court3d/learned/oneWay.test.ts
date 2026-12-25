@@ -20,6 +20,7 @@ import {
 	LINE_IN,
 	leftOf,
 	smoothOn,
+	toCatch,
 } from "./oneWay.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
@@ -136,6 +137,25 @@ test("the sooner he is due the closer he is held to his way, with less to make u
 	expect(keyHold(1.2)).toBeGreaterThan(keyHold(3));
 	expect(keyMost(0.5)).toBeLessThan(1);
 	expect(keyMost(1)).toBeLessThan(keyMost(2));
+});
+
+test("he eases in to his catch: there on time, not at a run", () => {
+	// (20 ft off with 2 s left, going 6 ft/s.)
+	let left = 20;
+	let pace = 6;
+	let most = 0;
+	for (let T = 2; T > 0.05; T -= 0.4) {
+		const [a, b] = toCatch(T);
+		const go = left * a + pace * 0.4 * b;
+		pace = go / 0.4;
+		left -= go;
+		most = Math.max(most, pace);
+	}
+	expect(Math.abs(left)).toBeLessThan(0.5);
+	expect(pace).toBeLessThan(most);
+	// (With long left he goes on as he is.)
+	expect(toCatch(3)[1]).toBeGreaterThan(0.85);
+	expect(toCatch(9)).toEqual(toCatch(3));
 });
 
 test("mates off the ball keep inside the lines", () => {
