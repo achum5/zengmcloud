@@ -69,13 +69,20 @@ describe("how fast the ball comes up the floor", () => {
 	});
 	test("he slows over half court, but the one running it keeps going", () => {
 		for (const pace of [6, 8, 10]) {
-			expect(overPace(pace, 0.5)).toBeLessThan(pace);
+			expect(overPace(pace, 0.5, 3)).toBeLessThan(0.8 * pace);
+			// (And the nearer the middle he has it, the more so.)
+			expect(overPace(pace, 0.5, 18)).toBeGreaterThan(
+				1.2 * overPace(pace, 0.5, 3),
+			);
 		}
-		expect(overPace(18, 0.5)).toBeGreaterThan(16);
-		for (const u of [0, 0.3, 0.7, 1]) {
-			for (let pace = 4; pace < 21; pace++) {
-				expect(overPace(pace + 1, u)).toBeGreaterThanOrEqual(overPace(pace, u));
-				expect(overPace(pace, u)).toBeGreaterThan(2);
+		for (const wide of [0, 3, 8, 15, 24]) {
+			expect(overPace(18, 0.5, wide)).toBeGreaterThan(16);
+			for (const u of [0, 0.3, 0.7, 1]) {
+				for (let pace = 4; pace < 21; pace++) {
+					const on = overPace(pace, u, wide);
+					expect(overPace(pace + 1, u, wide)).toBeGreaterThanOrEqual(on);
+					expect(on).toBeGreaterThan(2);
+				}
 			}
 		}
 	});

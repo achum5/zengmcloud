@@ -4281,6 +4281,8 @@ export const spliceFloor = (
 		next: number;
 		// (Theirs still, the ball, as it does.)
 		plays: boolean;
+		// (The shot it plays up to then: whose, when, and from where.)
+		shot?: { by: number; t: number; at: Pt };
 		ratings: (pid: number) => CourtRatings | undefined;
 	},
 ): void => {
@@ -6443,17 +6445,31 @@ export const spliceFloor = (
 			// (No farther behind than he can still make up by when the play next
 			// has something for him: an NBA five has a man still back under the
 			// other rim then one time in thirty - never the one the ball is on its
-			// way to in the corner three seconds later.)
-			const inTimeFrom = (c: Chaser, t: number, P: Pt): Pt => {
+			// way to in the corner three seconds later. Once the floor plays, that
+			// is only the shot it plays up to: the rest of what the director had
+			// for him it does its own way, from wherever he is. Held to that too,
+			// the man bringing it up came in to the middle to be near a pass of his
+			// that was never thrown, one trip in four.)
+			const nextOf = (
+				c: Chaser,
+				t: number,
+			): (Pt & { t: number }) | undefined => {
 				const m = c.meets.find((q) => R + q * STEP > t);
-				if (m === undefined) {
+				const due = m === undefined ? Infinity : R + m * STEP;
+				if (plays && due >= after!.next) {
+					const { shot } = after!;
+					return shot?.by === c.tr.pid ? { ...shot.at, t: shot.t } : undefined;
+				}
+				return m === undefined ? undefined : { ...c.spotAt(due), t: due };
+			};
+			const inTimeFrom = (c: Chaser, t: number, P: Pt): Pt => {
+				const S = nextOf(c, t);
+				if (!S) {
 					return P;
 				}
-				const due = R + m * STEP;
-				const S = c.spotAt(due);
 				const d = Math.hypot(P.x - S.x, P.y - S.y);
 				const may =
-					((plays || basket ? PLACE_MAKES_UP : PLACE_BACK) * (due - t)) / 1000;
+					((plays || basket ? PLACE_MAKES_UP : PLACE_BACK) * (S.t - t)) / 1000;
 				return d <= may
 					? P
 					: {
@@ -6522,6 +6538,11 @@ export const spliceFloor = (
 					...(inb ? [inb] : []),
 					...ours.filter((o) => o !== b && o !== inb),
 				];
+				// (How fast he comes with it, from where he has it.)
+				const had = b.gets !== undefined && b.gets > from ? b.gets : from;
+				const pace =
+					(far(had > from ? b.spotAt(had) : whereAt(b, k - 1)) - COMES_AT) /
+					Math.max(0.5, (t - had) / 1000);
 				const run = pickRun(
 					basket ? "made" : "live",
 					five.map((o) => {
@@ -6540,6 +6561,7 @@ export const spliceFloor = (
 					}),
 					(i) => hash01(i * 67 + b.tr.pid, Math.round(R)),
 					(t + (basket ? 0 : LANE_BEHIND) - won) / 1000,
+					pace,
 				);
 				return {
 					t,
@@ -6683,6 +6705,14 @@ export const spliceFloor = (
 												(whereAt(o, k - 1).x - c.p.x) * away > 0,
 										).length,
 								u: hash01(c.tr.pid * 67 + 13, Math.round(R)),
+								...(c.brings
+									? {
+											brings: {
+												way: hash01(c.tr.pid * 71 + 17, Math.round(R)),
+												pace: hash01(c.tr.pid * 37 + 19, Math.round(R)),
+											},
+										}
+									: {}),
 								ball: plays ? Infinity : place ? ballOf(c) : c.ball,
 								next,
 								passes,
@@ -8541,6 +8571,9 @@ export const withFloor = (
 					turn,
 					next: next ?? Infinity,
 					plays: then !== undefined && then.team !== w.team,
+					...(then
+						? { shot: { by: then.shooter, t: then.release, at: then.at } }
+						: {}),
 					ratings: (pid: number) => rated.get(pid),
 				}
 			: undefined;

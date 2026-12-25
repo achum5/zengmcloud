@@ -22,7 +22,9 @@
 // (81 SportVU games of 2015-16, 20,531 men and 5,362 with the ball, off a
 // board or a steal. Tools: /mnt/project-files/threads/fast-break-lanes/.)
 import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
+import { BRING_FROM, bringWay } from "../bringWay.ts";
 import { readAt } from "../runOut.ts";
+import { overPace } from "../upFloor.ts";
 
 const LANE_LEAD = 1.3;
 const LANE_LEAD_BALL = 1.8;
@@ -169,6 +171,8 @@ const LANE_PAST = 700;
 // (The director's way looked along so far on, so often, ms.)
 const LANE_LOOK = 7000;
 const STEP = 50;
+// (The rim, from the baseline, ft.)
+const RIM_IN = 5.25;
 
 const ease = (u: number) => u * u * (3 - 2 * u);
 // (1 at nothing to 0 at `far` and on.)
@@ -228,6 +232,9 @@ export const laneOn = (
 		ahead: number | "ball";
 		// (Which of his lanes, 0 to 1 by their odds.)
 		u: number;
+		// (With the ball, which way up it - ../bringWay.ts - and how fast he goes
+		// on over half court with it - ../upFloor.ts - each 0 to 1.)
+		brings?: { way: number; pace: number };
 		// (When the ball is next his over half court - or he has to be where
 		// the director has him - and when the floor next plays, from wherever
 		// they all are; or, if it never does, when he is at his place.)
@@ -245,7 +252,7 @@ export const laneOn = (
 ): { at: (t: number) => Pt; till: number } => {
 	const mid = COURT_H / 2;
 	const out = (q: Pt) => Math.abs(COURT_W - rimX - q.x);
-	const half = COURT_W / 2 - 5.25;
+	const half = COURT_W / 2 - RIM_IN;
 	const p0 = at(from);
 	const dir = rimX < COURT_W / 2 ? 1 : -1;
 	const far = Math.max(
@@ -289,7 +296,9 @@ export const laneOn = (
 		Math.min(
 			PLACE_MOST,
 			2.5 * pace,
-			PLACE_ON.least + PLACE_ON.foot * left + PLACE_ON.pace * pace,
+			place && who.brings
+				? overPace(pace, who.brings.pace, Math.abs(place.P.y - mid))
+				: PLACE_ON.least + PLACE_ON.foot * left + PLACE_ON.pace * pace,
 		),
 	);
 	const going = Math.max(0, V.x * dir);
@@ -453,10 +462,24 @@ export const laneOn = (
 			}
 		}
 	}
-	const own = (t: number): Pt => ({
-		x: upAt(t),
-		y: inLane(lane, upAt(t + soon)),
-	});
+	// (Bringing it, not dead straight up it: the way one of theirs did, through
+	// his place - see ../bringWay.ts.)
+	const depthOf = (x: number) => (dir > 0 ? COURT_W - x : x) - RIM_IN;
+	const way =
+		place && who.brings
+			? bringWay(lane, depthOf(place.P.x), on, who.brings.way)
+			: undefined;
+	// (Into it from here.)
+	const into = Math.max(LANE_OUT, depthOf(P.x) - BRING_FROM);
+	const own = (t: number): Pt => {
+		const x = upAt(t + soon);
+		let y = inLane(lane, x);
+		if (way) {
+			const f = Math.max(0, Math.min(1, ((x - P.x) * dir) / into));
+			y += (way(depthOf(x)) - lane) * ease(f);
+		}
+		return { x: upAt(t), y };
+	};
 	laned.push({ at: own, y: lane });
 	if (played) {
 		// (On up his lane a while past it: he sees that far ahead, and one off
