@@ -2019,6 +2019,36 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#17181b",
 		},
 	},
+	// The Crisler Center's (photos and TV, arenas/college/3-large-crisler): two
+	// rings of flats, a walk between them under a wall of light wood, a ribbon
+	// board over each way in off it; its floor's own rows rolled out before a low
+	// wall along both sides; a way out through the middle of the right end; pale
+	// concrete with the sections' numbers painted on it round the top, open steel
+	// over all of it; an eight-sided board. (Its seats and bands in grey: a
+	// school's own colors, SchoolArena paint.)
+	crisler: {
+		v: 1,
+		tier: 3,
+		board: "turret",
+		homeBench: "left",
+		floor: { side: 17, end: 11, color: "#42465a" },
+		colors: {
+			boxFront: "#33353a",
+			tread: "#75747a",
+			riserL: "#6a696c",
+			concreteL: "#868587",
+			slab: "#8f8d8b",
+			concrete: "#5a5957",
+			panel: "#a9a8a4",
+			wood: "#94643f",
+			woodDark: "#5c3d26",
+			steel: "#4a4b4e",
+			plaster: "#42465a",
+			treadL: "#6c6d72",
+			tunnelWall: "#17181b",
+			tunnelFloor: "#42465a",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
