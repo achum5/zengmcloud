@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2189,
+		n: 2190,
 		date: "2026-12-25",
 		text: "Syracuse plays in the JMA Wireless Dome in 3D: a football dome with the court at one end, 30,000 seats open round it, the other half of the building shut, and the huge board over the middle of the football field at its real size. Pick your seat by its real section and row.",
+	},
+	{
+		n: 2189,
+		date: "2026-12-24",
+		text: "In 3D games, defenses getting back after a basket, a rebound or a steal spread out across the floor as wide as NBA ones do. Before, all five ran back in a narrow pack down the middle.",
 	},
 	{
 		n: 2188,

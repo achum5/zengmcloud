@@ -576,6 +576,9 @@ export type Guarding = {
 	// On his way back, his place in the half court not taken up yet: clear of
 	// those four all the way to it.
 	gettingBack?: boolean;
+	// Which side of his place he comes back on this trip, and how far among NBA
+	// men (see ownSide). Not given: right down the middle of them.
+	side?: number;
 };
 
 // ROOM BETWEEN THEM, GETTING BACK. Each of the five heads for his own man, and
@@ -657,6 +660,45 @@ export const laneFrom = (m: Pt, spot: Pt, rim: Pt, pace: number): number => {
 	return off * sameExp(LANE_KEPT * T);
 };
 
+// AND HIS OWN SIDE OF IT. Where he and his man and the ball are has him at one
+// spot across the floor - the middle of where NBA defenders were, not where
+// each of them was: this trip a man comes back on the ball's side of his man,
+// the next he cheats over the other way or stays out wide with him. Sent to
+// the middle of them every time, our five were 18 to 20 ft from the first to
+// the last of them across the floor 3 s after the ball changed hands, where the
+// NBA's were 21.5 to 22.5: averages stand closer together than men do. So he
+// has his own draw of it for the trip, as he has for how deep (see backOf).
+// SIDE_BY: how far off that spot they still were either way (standard
+// deviation, ft), so long (s) after the ball changed hands - what is left once
+// where he had been then is taken out (81 SportVU games, 8,762 trips).
+const SIDE_BY: readonly (readonly [number, number])[] = [
+	[0, 0],
+	[1, 2],
+	[2, 3.2],
+	[3, 3.8],
+];
+// (And of that, how much so far out from the rim, ft: men back in the lane
+// stand closer to it, 2.9 ft at 4, 3.4 at 11, than men out past the arc, 4.5
+// at 34.)
+const SIDE_OUT: readonly (readonly [number, number])[] = [
+	[4, 0.7],
+	[11, 0.85],
+	[24, 1],
+	[34, 1.15],
+];
+// The draw: a bell round 0, a standard deviation of 1 and never past 3 of them.
+// (By when the ball changed hands, ms: another one each trip.)
+export const ownSide = (pid: number, changed: number): number => {
+	const t = Math.round(changed);
+	return 2 * (own01(pid, t) + own01(pid, t + 1) + own01(pid, t + 2)) - 3;
+};
+const sideBy = (g: Guarding, since: number, spot: Pt): number =>
+	g.side
+		? g.side *
+			along(SIDE_BY, since) *
+			along(SIDE_OUT, Math.hypot(spot.x - g.rim.x, spot.y - g.rim.y))
+		: 0;
+
 // THE GLIDE IN. Getting back, he does not chase the spot he would guard from
 // this moment: he makes for the one he will want SOON_MS from now, his man and
 // the ball come on that much farther, at the pace that has him there by then.
@@ -669,12 +711,14 @@ export const laneFrom = (m: Pt, spot: Pt, rim: Pt, pace: number): number => {
 // minute, and the five of them at the same moment.)
 export const SOON_MS = 1000;
 // (Of how far he is off his line in, how much he still is by then - NBA men's
-// 0.82, 0.61, 0.41 and 0.26 of it, a second apart - and how much of the room he
-// wants from the other four he has to aim for: with a second to make it in,
-// not a third of one, just as much let two of the five in within 5 ft of each
-// other 36% of the time 4 s after a change of ball - NBA 23, twice as much 24.)
+// 0.82, 0.61, 0.41 and 0.26 of it, a second apart.)
 const SOON_LANE = 0.67;
-const SOON_ROOM = 2;
+// (And how much of the room he wants from the other four he has to aim for:
+// with a second to make it in, not a third of one, more of it off a ball won
+// live, the five coming back closer together. Each on his own side of his spot,
+// two of the five are within 5 ft of each other 19% of the time from 1 to 6 s
+// after one, in whole games, NBA 20; after a basket 28%, NBA 28.)
+const SOON_ROOM = { live: 1.6, walk: 1 };
 
 // Before he hands over to the plan (ms), he makes for where it has him:
 // this long at the least, and as long again as getting there at half his
@@ -855,7 +899,7 @@ const placeNow = (
 	const clear = g.gettingBack ? near : own;
 	if (g.mates && clear > 0 && !g.help) {
 		const L = laneFrom(m, spot, g.rim, Math.max(8, Math.hypot(m.vx, m.vy)));
-		spot = { x: spot.x, y: spot.y + L * own };
+		spot = { x: spot.x, y: spot.y + (L + sideBy(g, since, spot)) * own };
 		const R = roomFrom(m, g.mates, g.quick === undefined ? ROOM_WALK : 1);
 		spot = inside({ x: spot.x + R.x * clear, y: spot.y + R.y * clear });
 	}
@@ -899,9 +943,12 @@ const placeSoon = (
 		};
 	}
 	if (g.mates) {
-		const L = offLane(m, S, g.rim) * SOON_LANE * up;
-		const R = roomFrom(m, g.mates, g.quick === undefined ? ROOM_WALK : 1);
-		S = inside({ x: S.x + R.x * SOON_ROOM, y: S.y + L + R.y * SOON_ROOM });
+		const L = offLane(m, S, g.rim) * SOON_LANE * up + sideBy(g, since + s, S);
+		const R =
+			g.quick === undefined
+				? roomFrom(m, g.mates, ROOM_WALK * SOON_ROOM.walk)
+				: roomFrom(m, g.mates, SOON_ROOM.live);
+		S = inside({ x: S.x + R.x, y: S.y + L + R.y });
 	}
 	return S;
 };
