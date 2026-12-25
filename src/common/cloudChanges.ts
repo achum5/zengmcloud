@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2164,
+		date: "2026-12-24",
+		text: "3D defenders play more like NBA ones: they stay between their man and the basket, keep their feet calm instead of darting about, and leave fewer open lanes. Players now pump fake in set plays too, so a game has about as many fakes as an NBA one, and a defender up close sometimes jumps at it.",
+	},
+	{
 		n: 2163,
 		date: "2026-12-24",
 		text: "North Carolina plays in the Dean Dome in 3D: the eight-sided blue bowl under its peaked roof, a 100-foot board over each corner instead of one over the court, and the students standing on the risers behind the basket. Pick your seat by its real section. Other schools with arenas that big can play in a plain copy of it.",

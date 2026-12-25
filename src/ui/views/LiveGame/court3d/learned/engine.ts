@@ -875,6 +875,10 @@ const laneFt = (r: number, most: number): number => {
 // 0. (Engine frames, 4 games, with the flight read: within 2 ft 18% ->
 // 10% at gap 4, sig 0.3.)
 const BALL_ROOM = { gap: 4, sig: 0.3, ends: 2.5 };
+// (Gone by his own next step - guardStep.ts, helpStep.ts - which knows nothing
+// of its way: this far off it, ft, and so much out of that step at the most.)
+const BALL_CLEAR = 2.5;
+const BALL_ASIDE = 1.2;
 // (A pass's way looked along this many times a tenth.)
 const FLIGHT_SUB = 4;
 // (How tightly a screen he is to set is kept to, ft.)
@@ -11715,6 +11719,40 @@ export const playLearned = (
 					STEP_TURN *
 					Math.hypot(stX - x0 - STEP_ON * tx, stY - y0 - STEP_ON * ty);
 			});
+			// (With the ball in the air, not into its way: as far off what is left
+			// of it, to where it is caught, as BALL_ROOM keeps the moves - and no
+			// farther out of his step for it than he can go.)
+			const offItsWay = (x: number, y: number): [number, number] => {
+				const fl = flight;
+				if (!fl || BR.gap <= 0 || i === fl.from || i === fl.to) {
+					return [x, y];
+				}
+				const cx = wayAt(fl.to, fl.c, 0);
+				const cy = wayAt(fl.to, fl.c, 1);
+				const gone = Math.max(0, (t - fl.go) / (fl.c - fl.go));
+				const hx = wayBetween(fl.from, fl.go, 0);
+				const hy = wayBetween(fl.from, fl.go, 1);
+				const bx = hx + (cx - hx) * gone;
+				const by = hy + (cy - hy) * gone;
+				const long = Math.hypot(cx - bx, cy - by);
+				if (long <= 2 * BR.ends) {
+					return [x, y];
+				}
+				const ux = (cx - bx) / long;
+				const uy = (cy - by) / long;
+				const along = (x - bx) * ux + (y - by) * uy;
+				if (along < BR.ends || along > long - BR.ends) {
+					return [x, y];
+				}
+				const aside = (y - by) * ux - (x - bx) * uy;
+				// (To the side of it he is on.)
+				const side = (y0 - by) * ux - (x0 - bx) * uy >= 0 ? 1 : -1;
+				const more = Math.min(
+					BALL_ASIDE,
+					Math.max(0, BALL_CLEAR - aside * side),
+				);
+				return [x - uy * side * more, y + ux * side * more];
+			};
 			// THEIRS, EACH HIS OWN STEP among NBA men in his place: the man on the
 			// ball, or on the one it is in the air to (guardStep.ts), and the rest off
 			// it (helpStep.ts).
@@ -11858,8 +11896,10 @@ export const playLearned = (
 					);
 				}
 				stW = w;
-				stX = x0 + (v[0] * STEP_ON) / 10;
-				stY = y0 + (v[1] * STEP_ON) / 10;
+				[stX, stY] = offItsWay(
+					x0 + (v[0] * STEP_ON) / 10,
+					y0 + (v[1] * STEP_ON) / 10,
+				);
 				stTurn =
 					STEP_TURN *
 					Math.hypot(stX - x0 - STEP_ON * tx, stY - y0 - STEP_ON * ty);
