@@ -1,6 +1,5 @@
 import type { PicCanvas } from "../canvases.ts";
-import { pen2d, workCanvas } from "../canvases.ts";
-import { gl2Of } from "../glOf.ts";
+import { gl2Of, pen2d, workCanvas } from "../canvases.ts";
 import { logFailed } from "../runLog.ts";
 import {
 	BIG_BYTES,
@@ -23,7 +22,6 @@ import {
 	type Numbers,
 	OWN,
 } from "./cardWire.ts";
-import { isFar } from "./farOf.ts";
 import {
 	keepWhole,
 	makeFollowed,
@@ -105,6 +103,11 @@ const WHAT_IS_BOUND: Record<number, number> = {
 // still be written in again: numbers.)
 const ROOM = 1 << 16;
 const ROOM_MOST = 1 << 18;
+
+const far = new WeakMap<object, FarCard>();
+// The far card this is, if it is one (told of what the court's thread can't
+// ask it - see gpu/scene.ts, the card timed; gpu/manyDraws.ts).
+export const farOf = (gl: object): FarCard | undefined => far.get(gl);
 
 export type FarCard = {
 	// What was asked since the last of these.
@@ -1034,7 +1037,7 @@ export const makeFarCard = (
 			}
 		},
 	};
-	isFar(context, card);
+	far.set(context, card);
 	return { canvas, card };
 };
 

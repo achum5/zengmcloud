@@ -1,11 +1,6 @@
 import { pen2d, svgForCourt } from "./canvases.ts";
 import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
-import {
-	noScreenThread,
-	openScreen,
-	screenThreadHere,
-	type Showing,
-} from "./far/screenHost.ts";
+import { makeOnScreen, type OnScreen } from "./far/onScreen.ts";
 import { aheadTrial } from "./far/trial.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import { coarseHere, pageHere, workerScript } from "./here.ts";
@@ -36,8 +31,8 @@ import { glForced } from "./sculptGl.ts";
 // any of them up.
 //
 // Any other court: on a phone that asks for it (see far/trial.ts), its frames
-// worked out there AHEAD OF THE SCREEN, the card on another thread again, with
-// nothing to do but show them (see far/farCard.ts, far/screenHost.ts).
+// worked out there AHEAD OF THE SCREEN, the card left on the page (see
+// far/farCard.ts).
 //
 // (By hand, for a test: localStorage court3dThreadAs "on": so, on any device
 // whose worker finds it can; "force": even where it finds it can't; "own": its
@@ -195,21 +190,10 @@ export const courtThreadHere = (beside = false): Promise<boolean> => {
 		}
 		w.postMessage({
 			t: "probe",
-			as: cardThere(beside) ? "draws" : "ahead",
+			ahead: !cardThere(beside),
 		} satisfies ToThread);
 	});
-	if (cardThere(beside)) {
-		return probed;
-	}
-	// (Who is to show its frames, asked meanwhile.)
-	const shows = screenThreadHere();
-	return probed.then(async (ok) => {
-		await shows;
-		if (!ok) {
-			noScreenThread();
-		}
-		return ok;
-	});
+	return broken ? Promise.resolve(false) : probed;
 };
 
 // THIS BROWSER'S SETTINGS, for the court there (see threadStore.ts): all
@@ -237,8 +221,7 @@ const settingsHere = (): Record<string, string> => {
 
 // THE COURT THERE, as the page has it: the page's end of the wall to it
 // (what the page says to it, what it says), its frames on these canvases, and the way to
-// put it down. `broke`: it can't go on there (the page's court instead - or,
-// `again`, there once more: only what showed its frames gave up).
+// put it down. `broke`: it can't go on there (the page's court instead).
 export type CourtThread = {
 	page: End<PageSays, CourtSays>;
 	draw: (
@@ -257,7 +240,7 @@ export const openCourtThread = ({
 	beside: boolean;
 	paused: boolean;
 	skips: number;
-	broke: (why: string, again?: boolean) => void;
+	broke: (why: string) => void;
 }): CourtThread => {
 	const w = spare ?? spawn();
 	spare = undefined;
@@ -279,8 +262,6 @@ export const openCourtThread = ({
 	// (76 said, 45 heard; no drawing's pixels, no floor), while all of it
 	// came by a channel's port.
 	const line = new MessageChannel();
-	// (And one between it and whoever shows its frames.)
-	const frames = new MessageChannel();
 	const send = (m: ToThread) => {
 		if (!gone) {
 			count(m);
@@ -329,14 +310,20 @@ export const openCourtThread = ({
 	// The workers started for it (see threadWire.ts), till put down.
 	const workers = new Map<number, Worker>();
 	let hears: ((m: CourtSays) => void) | undefined;
-	// Its frames worked out ahead, put on the screen (see far/screenHost.ts).
-	let showing: Showing | undefined;
+	// Its frames worked out ahead, put on the screen here (see
+	// far/onScreen.ts).
+	let onScreen: OnScreen | undefined;
 	const endWorker = (n: number) => {
 		const started = workers.get(n);
 		if (started) {
 			workerDown(started);
 			started.terminate();
 			workers.delete(n);
+		}
+	};
+	const hearAll = (says: CourtSays[]) => {
+		for (const said of says) {
+			hears?.(said);
 		}
 	};
 	w.onmessage = (e: MessageEvent<FromThread>) => {
@@ -363,9 +350,10 @@ export const openCourtThread = ({
 						return;
 					}
 				}
-				for (const said of m.says) {
-					hears?.(said);
-				}
+				(onScreen?.says ?? hearAll)(m.says);
+				return;
+			case "frame":
+				onScreen?.frame(m.f, m.says);
 				return;
 			case "beside":
 				besideIt.hear(m.m);
@@ -448,9 +436,8 @@ export const openCourtThread = ({
 			paused,
 			skips,
 			line: line.port2,
-			frames: frames.port2,
 		},
-		[line.port2, frames.port2],
+		[line.port2],
 	);
 	const besideIt = pageBeside(
 		(m) => {
@@ -469,17 +456,23 @@ export const openCourtThread = ({
 		},
 		draw: (canvas, gpuCanvas, place) => {
 			if (!cardThere(beside)) {
-				showing = openScreen(gpuCanvas, {
-					frames: frames.port1,
-					forced: glForced(),
-					here: (card) => {
-						send({ t: "ahead", card, place });
-					},
+				onScreen = makeOnScreen(gpuCanvas, glForced(), {
 					hear: (said) => {
 						hears?.(said);
 					},
+					card: (m) => {
+						send({ t: "card", m });
+					},
+					screen: (m) => {
+						send({ t: "screen", m });
+					},
 					broke,
 				});
+				if (onScreen) {
+					send({ t: "ahead", card: onScreen.here, place });
+				} else {
+					broke("no card");
+				}
 				return;
 			}
 			const c = canvas.transferControlToOffscreen();
@@ -492,7 +485,7 @@ export const openCourtThread = ({
 			own({ t: "stop" });
 			gone = true;
 			besideIt.stop();
-			showing?.stop();
+			onScreen?.stop();
 			w.onmessage = null;
 			w.onerror = null;
 			// (A moment for it to let go of the card, then put down - all it

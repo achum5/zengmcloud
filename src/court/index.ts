@@ -1,12 +1,10 @@
 // THE 3D COURT'S OWN WORKER: staging a game off the page, or making the
 // players' new pictures for it (see stage.ts) - or, named so (see
 // court3d/threadProbe.ts), the court itself drawing the game on a thread of
-// its own (see court3d/courtThread.ts), or its frames shown as their turn comes
-// (see court3d/far/screenThread.ts). Each loads only what it is to do.
+// its own (see court3d/courtThread.ts). Each loads only what it is to do.
 import "../common/polyfills.ts";
 import {
 	COURT_DRAWS,
-	COURT_SHOWS,
 	probeHere,
 } from "../ui/views/LiveGame/court3d/threadProbe.ts";
 import { carriedRight } from "../ui/views/LiveGame/court3d/carry.ts";
@@ -88,7 +86,7 @@ if (self.name === COURT_DRAWS) {
 		} else if (m.t === "probe") {
 			// (After the carriers' tests' answers: see carry.ts.)
 			void Promise.all(carries).then(() => {
-				post({ t: "probed", probed: probeHere(m.as) });
+				post({ t: "probed", probed: probeHere(m.ahead) });
 			});
 		} else if (m.t === "make") {
 			tellHere(m.here);
@@ -116,13 +114,7 @@ if (self.name === COURT_DRAWS) {
 		}
 	};
 } else {
-	const serving =
-		self.name === COURT_SHOWS
-			? import("../ui/views/LiveGame/court3d/far/screenThread.ts").then(
-					({ serveScreen }) => serveScreen,
-				)
-			: import("./stage.ts").then(({ serve }) => serve);
-	void serving.then((serve) => {
+	void import("./stage.ts").then(({ serve }) => {
 		serve();
 		const hear = self.onmessage!;
 		for (const e of early) {

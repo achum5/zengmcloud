@@ -3,7 +3,6 @@ import { uncarried } from "./carry.ts";
 import { makeCourt } from "./court.ts";
 import { makeScreen } from "./far/aheadOfScreen.ts";
 import { type FarCard, makeFarCard } from "./far/farCard.ts";
-import type { FromScreen, ToScreen } from "./far/screenWire.ts";
 import { headsLineBy } from "./headWorker.ts";
 import { courtBeside } from "./far/besides.ts";
 import { coarseHere, tellHere } from "./here.ts";
@@ -196,10 +195,8 @@ export const serveCourt = (
 							framed = [];
 							if (at === undefined || gap === undefined) {
 								if (says.length > 0) {
-									make.frames.postMessage({
-										t: "says",
-										says,
-									} satisfies ToScreen);
+									out.says.push(...says);
+									out.soon();
 								}
 								return;
 							}
@@ -215,10 +212,7 @@ export const serveCourt = (
 									over.push(x.buffer as ArrayBuffer);
 								}
 							}
-							make.frames.postMessage(
-								{ t: "frame", f, says } satisfies ToScreen,
-								over,
-							);
+							post({ t: "frame", f, says }, over);
 						},
 					},
 				});
@@ -226,6 +220,12 @@ export const serveCourt = (
 			}
 			case "beside":
 				beside.hear(m.m);
+				return;
+			case "screen":
+				screen.hear(m.m, fromPage);
+				return;
+			case "card":
+				far?.hear(m.m);
 				return;
 			case "draw":
 				for (const after of TOLD_AFTER) {
@@ -300,7 +300,6 @@ export const serveCourt = (
 				svgBy(undefined);
 				headsLineBy(undefined);
 				make.line.close();
-				make.frames.close();
 				return;
 			case "probe":
 			case "make":
@@ -311,18 +310,6 @@ export const serveCourt = (
 	make.line.onmessage = (e: MessageEvent<ToThread>) => {
 		lineOf.set(e.data.t, (lineOf.get(e.data.t) ?? 0) + 1);
 		hear(e.data);
-	};
-	// (And from whoever shows its frames: of each frame, and of the card.)
-	make.frames.onmessage = (e: MessageEvent<FromScreen>) => {
-		const m = e.data;
-		if (stopped) {
-			return;
-		}
-		if (m.t === "screen") {
-			screen.hear(m.m, fromPage);
-		} else {
-			far?.hear(m.m);
-		}
 	};
 	return (m) => {
 		heardOf.set(m.t, (heardOf.get(m.t) ?? 0) + 1);

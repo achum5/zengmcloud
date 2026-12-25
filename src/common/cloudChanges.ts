@@ -19,6 +19,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2202,
 		date: "2026-12-25",
 		text: "On phones with Steadier 3D (Test) on, the small stutters in 3D games should be gone: each finished frame now goes to the screen on its own instead of through the page, which was a moment late about once a second while it updated the play-by-play.",
+		quiet: true,
 	},
 	{
 		n: 2201,
