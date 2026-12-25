@@ -190,12 +190,14 @@ export const venueName = ({
 	state,
 	sign,
 	board,
+	ads,
 }: VenueName): VenueName => ({
 	name,
 	...(city ? { city } : {}),
 	...(state ? { state } : {}),
 	...(sign ? { sign } : {}),
 	...(board ? { board } : {}),
+	...(ads?.length ? { ads } : {}),
 });
 
 // The home team's building for a game in `season` (see ArenaLooks): its

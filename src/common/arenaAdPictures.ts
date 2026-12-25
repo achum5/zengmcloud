@@ -9,6 +9,8 @@ export const ARENA_AD_SPOTS: ArenaAdSpot[] = [
 	"plate",
 	"arm",
 	"pad",
+	"boardTop",
+	"boardFoot",
 ];
 export const ARENA_ADS_MOST = 40;
 

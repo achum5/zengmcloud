@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2206,
+		date: "2026-12-25",
+		text: "In 3D games set in the past, the Celtics play in the old Boston Garden from 1947 to 1995: its two steep balconies, the scoreboard with clock hands of the 50s and 60s and the lightbulb one that came after, and no screens or suites. New leagues with real players also show every arena's real name from their first season on.",
+	},
+	{
 		n: 2205,
 		date: "2026-12-25",
 		text: "3D games on a slow connection start with the arena around the court instead of in the dark, and no longer stop for a second or two as it comes in. Your device now keeps the arenas and the other 3D files after the first game that uses them, so later games start a lot sooner.",

@@ -188,6 +188,9 @@ MATS = [
     # (A sign of letters standing on their own: a screen, seen through
     # wherever its picture is dark.)
     ("letters", "#000000", 0.25),
+    # (A painted sign: its picture is paint, no lamps in it - the boards of the
+    # old buildings.)
+    ("paint", "#000000", 0.6),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 SCREEN = MAT["screen"]
@@ -352,7 +355,7 @@ def B(p):
 def face(pts, mat, out, uvs=None):
     """A face through the game's points pts, turned to face `out` (the game's
     frame: which way is outward), into the screens' mesh or the housing's."""
-    target = screens if mat in ("screen", "letters") else housing
+    target = screens if mat in ("screen", "letters", "paint") else housing
     vs = [target.verts.new(B(p)) for p in pts]
     f = target.faces.new(vs)
     f.material_index = MAT[mat]
@@ -6346,9 +6349,94 @@ def build_hoopla():
     return None, HOOPLA["rim"]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla}
+# THE OLD BUILDINGS' BOARDS, from before there were screens. Boston Garden's of
+# 1970 to 1995 (STYLE=funnel), off the empty hall's photo of 1995 and a game's
+# of 1972 (their cameras solved, see arenas.py _bostonGarden): four faces of
+# digits in lamps, wide at the top and narrow at the foot, a sponsor's sign over
+# each, a small one under it, on one stem up to the roof.
+FUNNEL = {
+    # (Half as wide and how high: the faces' feet and tops, the signs over them
+    # and under them.)
+    "foot": (4.45, 31.9),
+    "head": (7.4, 42.7),
+    "over": (7.6, 42.7, 45.6),
+    "under": (4.05, 29.6, 31.75),
+    "stem": 0.55,
+    "up": 66.0,
+}
+
+
+def build_funnel():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    # (Left to right as each is looked at.)
+    line = lambda o, d, z, w: [(CX + o[0] * d + o[1] * w * k, CY + o[1] * d - o[0] * w * k, z) for k in (-1, 1)]  # noqa: E731
+    (a, z0), (b, z1) = FUNNEL["foot"], FUNNEL["head"]
+    region("lampFace", 2 * b, math.hypot(z1 - z0, b - a), "main", px=26)
+    u = a / b / 2
+    level(box_foot(2 * a - 0.1, 2 * a - 0.1), box_foot(2 * b - 0.1, 2 * b - 0.1), z0, z1, [None] * 4)
+    for o in ways:
+        SIDES.append((face([*line(o, a, z0, a), *line(o, b, z1, b)[::-1]], "screen", (*o, -0.3), uvs=[(0.5 - u, 1), (0.5 + u, 1), (1, 0), (0, 0)]), "lampFace"))
+    for reg, px in (("over", 26), ("under", 34)):
+        h, lo, hi = FUNNEL[reg]
+        name = f"sign{reg.title()}"
+        region(name, 2 * h, hi - lo, "name", px=px)
+        level(box_foot(2 * h - 0.1, 2 * h - 0.1), box_foot(2 * h - 0.1, 2 * h - 0.1), lo, hi, [None] * 4, top="deck")
+        for o in ways:
+            SIDES.append((face([*line(o, h, lo, h), *line(o, h, hi, h)[::-1]], "paint", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), name))
+    top = FUNNEL["over"][2]
+    rod((CX, CY, top), (CX, CY, FUNNEL["up"]), FUNNEL["stem"], "steel", 10)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod((CX + sx * 6.4, CY + sy * 6.4, top), (CX + sx * 6.4, CY + sy * 6.4, FUNNEL["up"]), 0.07, "cable", 4)
+    return box_foot(2 * a, 2 * a), FUNNEL["under"][1]
+
+
+# Its first one, until 1969 (STYLE=dials), off the hall's photos of 1951 and 1964
+# and one of a game under it (its camera solved with the board, 2026-12-25): four
+# flat painted panels round a square, dials for the time and the penalties, slots
+# the numbers were hung in - and a clock with the time of day standing up over
+# the middle of each.
+DIALS = {
+    "half": 6.0,
+    "z": (54.6, 61.4),
+    # (The clocks: how high their middles are, their radius, how far out.)
+    "watch": (62.35, 2.45, 0.18),
+    "up": 66.0,
+}
+
+
+def build_dials():
+    h = DIALS["half"]
+    z0, z1 = DIALS["z"]
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    line = lambda o, d, z, w: [(CX + o[0] * d + o[1] * w * k, CY + o[1] * d - o[0] * w * k, z) for k in (-1, 1)]  # noqa: E731
+    region("dialFace", 2 * h, z1 - z0, "main", px=44)
+    level(box_foot(2 * h - 0.1, 2 * h - 0.1), box_foot(2 * h - 0.1, 2 * h - 0.1), z0, z1, [None] * 4, top="deck")
+    zc, r, off = DIALS["watch"]
+    region("dialWatch", 2 * r, 2 * r, "main", px=44)
+    ring = [(math.cos(math.pi * k / 14), math.sin(math.pi * k / 14)) for k in range(28)]
+    for o in ways:
+        SIDES.append((face([*line(o, h, z0, h), *line(o, h, z1, h)[::-1]], "paint", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "dialFace"))
+        at = lambda d, x, z: (CX + o[0] * d + o[1] * x, CY + o[1] * d - o[0] * x, z)  # noqa: E731, B023
+        SIDES.append((face([at(h + off, r * x, zc + r * y) for x, y in ring], "paint", (*o, 0), uvs=[((1 + x) / 2, (1 - y) / 2) for x, y in ring]), "dialWatch"))
+        face([at(h - 0.2, r * x, zc + r * y) for x, y in ring], "housing", (-o[0], -o[1], 0))
+        for k in range(28):
+            (xa, ya), (xb, yb) = ring[k], ring[(k + 1) % 28]
+            face([at(d, r * x, zc + r * y) for d, x, y in ((h + off, xa, ya), (h + off, xb, yb), (h - 0.2, xb, yb), (h - 0.2, xa, ya))], "plate", (o[1] * (xa + xb), -o[0] * (xa + xb), ya + yb))
+        # (The scrolls either side of it, down onto the panel.)
+        for s in (-1, 1):
+            pts = [(2.35, 62.6), (2.75, 62.45), (2.8, 61.9), (3.2, 61.95), (3.3, 61.42)]
+            for (xa, za), (xb, zb) in zip(pts, pts[1:]):
+                rod(at(h - 0.05, s * xa, za), at(h - 0.05, s * xb, zb), 0.06, "plate", 4)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod((CX + sx * 4.6, CY + sy * 4.6, z1), (CX + sx * 4.6, CY + sy * 4.6, DIALS["up"]), 0.06, "cable", 4)
+    return box_foot(2 * h, 2 * h), z0
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "funnel": build_funnel, "dials": build_dials}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the

@@ -38,6 +38,7 @@ import {
 	realJerseySkinsSchema,
 	realScoreBugSchema,
 } from "./realTeamLooks.ts";
+import { arenaAdsProblem } from "./arenaAdPictures.ts";
 import type { IsExact } from "conditional-type-checks";
 import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
@@ -919,6 +920,9 @@ export type VenueName = {
 	state?: string;
 	sign?: string;
 	board?: { bin: string; light: string };
+	// What the signs in it said in those years (an old one's, painted: see
+	// arenaAds.ts AdPlan.painted).
+	ads?: NonNullable<CourtStyle["arenaAds"]>;
 };
 
 // A NEUTRAL FLOOR: where a game neither team is at home for is played (the
@@ -4799,14 +4803,16 @@ export type CourtImageSlot =
 // (and the board over center court) - and the places that are one
 // sponsor's all night: the ends of the table (the first of them the left
 // end, the next the right), the arm of each basket by the glass, the
-// baskets' pads.
+// baskets' pads, and the signs over and under an old building's scoreboard.
 export type ArenaAdSpot =
 	| "table"
 	| "basket"
 	| "ribbon"
 	| "plate"
 	| "arm"
-	| "pad";
+	| "pad"
+	| "boardTop"
+	| "boardFoot";
 export type ArenaAdStyle = {
 	text?: string;
 	sub?: string;
@@ -6018,6 +6024,16 @@ export const individualRealTeamInfoSchema = z.object({
 				.exactOptional(),
 			city: z.string().exactOptional(),
 			state: z.string().exactOptional(),
+			// (One this version can't put up is left out: the rest still count.)
+			ads: z
+				.array(z.unknown())
+				.transform(
+					(ads) =>
+						ads.filter(
+							(ad) => arenaAdsProblem([ad]) === undefined,
+						) as NonNullable<CourtStyle["arenaAds"]>,
+				)
+				.exactOptional(),
 		})
 		.exactOptional(),
 });

@@ -407,6 +407,37 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		stands: { seat: "#17181b", signShare: 0.03, tunnelEvery: 2 },
 		jumbotron: { style: "cube", board: "garden" },
 	},
+	// Boston Garden's: wooden ones till 1969 (see bowlData.ts: a guess), red all
+	// over after it, its lower ones gold in the end.
+	"BOS|Boston|bostonGarden47": {
+		stands: {
+			seat: "#402e21",
+			trim: "#8d8b85",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "garden" },
+	},
+	"BOS|Boston|bostonGarden": {
+		stands: {
+			seat: "#7c1f26",
+			trim: "#a02530",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "garden" },
+	},
+	"BOS|Boston|bostonGarden84": {
+		stands: {
+			seat: "#c79a3c",
+			seatUpper: "#7c1f26",
+			seatThird: "#7c1f26",
+			trim: "#a02530",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "garden" },
+	},
 	// Cleveland's (as rebuilt in 2019): wine seats in black shells, black
 	// chairs on the floor and in the suites, its walls' wine (its board is the
 	// building's own: see bowlData.ts).

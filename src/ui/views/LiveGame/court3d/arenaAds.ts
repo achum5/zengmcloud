@@ -51,6 +51,8 @@ export type ArenaAd = {
 	italic?: boolean;
 	// The brand's own lettering (its name as it writes it: `text`).
 	face?: BoardFace;
+	// What it sells is of the last few decades: none in an old building.
+	modern?: true;
 	// The team's own picture for it, once loaded: drawn in place of the
 	// name and mark, fitted to the board.
 	picture?: PicSource;
@@ -103,6 +105,7 @@ const SPONSORS: ArenaAd[] = [
 		text: "VELOCADE",
 		face: "wide",
 		sub: "FITNESS",
+		modern: true,
 		bg: "#0c0d10",
 		bg2: "#1b1e24",
 		fg: "#c8ff2e",
@@ -114,6 +117,7 @@ const SPONSORS: ArenaAd[] = [
 		text: "pixelpop",
 		face: "round",
 		sub: "GAMES",
+		modern: true,
 		bg: "#5a138f",
 		bg2: "#d12a8c",
 		fg: "#ffffff",
@@ -124,6 +128,7 @@ const SPONSORS: ArenaAd[] = [
 		text: "FROSTBYTE",
 		face: "condensed",
 		sub: "SPORTS DRINK",
+		modern: true,
 		bg: "#0d4fa3",
 		bg2: "#3aa6f2",
 		fg: "#ffffff",
@@ -145,6 +150,7 @@ const SPONSORS: ArenaAd[] = [
 		text: "glimmerbox",
 		face: "round",
 		sub: "STREAMING",
+		modern: true,
 		bg: "#08080a",
 		bg2: "#24180a",
 		fg: "#f4c24a",
@@ -176,6 +182,7 @@ const SPONSORS: ArenaAd[] = [
 		text: "QUIKRUN",
 		face: "condensed",
 		sub: "DELIVERY",
+		modern: true,
 		bg: "#e0560f",
 		bg2: "#f78a1d",
 		fg: "#ffffff",
@@ -217,6 +224,7 @@ const SPONSORS: ArenaAd[] = [
 		text: "SunHarbor",
 		face: "grotesque",
 		sub: "SOLAR",
+		modern: true,
 		bg: "#f2a20c",
 		bg2: "#ffd23c",
 		fg: "#1b1b1b",
@@ -237,6 +245,7 @@ const SPONSORS: ArenaAd[] = [
 		text: "wavelink",
 		face: "round",
 		sub: "WIRELESS",
+		modern: true,
 		bg: "#6b0fb3",
 		bg2: "#2e3bd6",
 		fg: "#ffffff",
@@ -257,6 +266,7 @@ const SPONSORS: ArenaAd[] = [
 		text: "TOPSPIN",
 		face: "condensed",
 		sub: "SPORTSBOOK",
+		modern: true,
 		bg: "#07120b",
 		bg2: "#0e3b1d",
 		fg: "#3dff7a",
@@ -316,10 +326,12 @@ export const adsFor = (
 	colors: [string, string, string] | undefined,
 	own: ArenaAdStyle[] | undefined,
 	pictures?: (url: string) => ArenaAd["picture"],
+	// (An old building's: see bowlData.ts ArenaBowl.painted.)
+	old = false,
 ): ArenaAd[] => {
 	const out = adsOwn(colors, own, pictures);
 	const r = makeCourtRng(`ads|${key}`);
-	const pool = SPONSORS.slice();
+	const pool = SPONSORS.filter((ad) => !old || !ad.modern);
 	while (out.length < ADS_SHOWN && pool.length > 0) {
 		out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]!);
 	}
@@ -346,6 +358,9 @@ export type AdPlan = {
 	plates: ArenaAd[];
 	arm?: ArenaAd;
 	pad?: ArenaAd;
+	// A building from before there were screens: the signs painted on its
+	// scoreboard, over it and under it, and the watchmaker's round its clock.
+	painted?: { over: ArenaAd; under?: ArenaAd; watch: ArenaAd };
 };
 const TURNING: AdBoard[] = ["table", "basket", "ribbon"];
 export const adPlanFor = (
@@ -353,6 +368,7 @@ export const adPlanFor = (
 	colors: [string, string, string] | undefined,
 	own: ArenaAdStyle[] | undefined,
 	pictures?: (url: string) => ArenaAd["picture"],
+	old = false,
 ): AdPlan => {
 	const shown = (own ?? []).filter((a) => !!a.text?.trim() || !!a.imageURL);
 	const on = (a: ArenaAdStyle, spot: ArenaAdSpot) =>
@@ -364,7 +380,7 @@ export const adPlanFor = (
 			pictures,
 		);
 	const turning = shown.filter((a) => TURNING.some((spot) => on(a, spot)));
-	const ads = adsFor(key, colors, turning, pictures);
+	const ads = adsFor(key, colors, turning, pictures, old);
 	const turns = {} as Record<AdBoard, (number | "name")[]>;
 	for (const spot of TURNING) {
 		// (Its own sponsors - and with too few of them to go round, the
@@ -384,6 +400,8 @@ export const adPlanFor = (
 	}
 	const [arm] = at("arm");
 	const [pad] = at("pad");
+	const [over] = at("boardTop");
+	const [under] = at("boardFoot");
 	return {
 		ads,
 		turns,
@@ -395,6 +413,16 @@ export const adPlanFor = (
 		plates: at("plate").slice(0, 2),
 		...(arm ? { arm } : {}),
 		...(pad ? { pad } : {}),
+		...(old
+			? {
+					painted: {
+						over: over ?? ads[0]!,
+						// (None where the team's own say what is over it.)
+						under: under ?? (over ? undefined : ads[1]),
+						watch: over ?? SPONSORS.find((ad) => ad.sub === "WATCHES")!,
+					},
+				}
+			: {}),
 	};
 };
 // What a board shows on a turn of the clock (see AdPlan).

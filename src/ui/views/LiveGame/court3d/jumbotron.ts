@@ -1,6 +1,6 @@
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
-import { adOf, type ArenaAd, paintAd } from "./arenaAds.ts";
+import { adOf, type AdPlan, type ArenaAd, paintAd } from "./arenaAds.ts";
 import {
 	type BoardFace,
 	digitsFace,
@@ -26,6 +26,16 @@ import {
 	paintDigitBoardClock,
 	paintScoreCase,
 } from "./digitBoard.ts";
+import {
+	dialClockBox,
+	lampClockBox,
+	paintDialClock,
+	paintDialFace,
+	paintDialWatch,
+	paintLampClock,
+	paintLampFace,
+	timeOfNight,
+} from "./oldBoards.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import { rgbOf, shade } from "./figure.ts";
@@ -664,6 +674,9 @@ export type JumboTeams = {
 	ads: ArenaAd[];
 	// The building's name as its own signs have it, once loaded.
 	sign?: PicCanvas;
+	// The sponsors painted on an old one, over it and under it (see arenaAds.ts
+	// AdPlan).
+	painted?: AdPlan["painted"];
 };
 
 // THE SCORE ROUND THE RING: each side's name in its colors with its logo,
@@ -1822,6 +1835,53 @@ export const boardPicture = (
 							},
 						}
 					: {}),
+			};
+		}
+		case "lampFace":
+		case "dialFace": {
+			// (An old building's, of digits or of dials.)
+			const lamps = name === "lampFace";
+			return {
+				key: `${name}|${liveKey(live)}`,
+				paint: (ctx, w, h) =>
+					lamps
+						? paintLampFace(ctx, w, h, live)
+						: paintDialFace(ctx, w, h, live),
+				...(live
+					? {
+							clock: {
+								still: `${name}|${live.score?.join("-") ?? ""}|${live.period}`,
+								box: lamps ? lampClockBox : dialClockBox,
+								paint: (ctx, w, h) =>
+									lamps
+										? paintLampClock(ctx, w, h, live)
+										: paintDialClock(ctx, w, h, live),
+							},
+						}
+					: {}),
+			};
+		}
+		case "dialWatch": {
+			const minutes = timeOfNight(live);
+			return {
+				key: `dialWatch|${minutes}`,
+				paint: (ctx, w, h) =>
+					paintDialWatch(ctx, w, h, j.teams.painted?.watch, minutes),
+			};
+		}
+		case "signOver":
+		case "signUnder": {
+			const ad = j.teams.painted?.[name === "signOver" ? "over" : "under"];
+			return {
+				key: `${name}|${ad?.text ?? ""}|${!!ad?.picture}`,
+				paint: (ctx, w, h) => {
+					if (ad) {
+						paintAd(ctx, 0, 0, w, h, ad);
+					} else {
+						ctx.fillStyle = "#111215";
+						ctx.fillRect(0, 0, w, h);
+					}
+				},
 			};
 		}
 		case "scoreCorner":

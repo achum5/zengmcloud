@@ -52,6 +52,17 @@ describe("team.generate import round-trip", () => {
 		);
 	});
 
+	test("preserves its building's name and signs, and its banners' style", () => {
+		const venue = {
+			name: "Old Garden",
+			ads: [{ text: "Bank", on: ["boardTop" as const] }],
+		};
+		const banners = { font: "x" };
+		const t = generate({ ...baseTeam, venue, banners } as any);
+		assert.deepStrictEqual(t.venue, venue);
+		assert.deepStrictEqual(t.banners as any, banners);
+	});
+
 	test("preserves court customization", () => {
 		const court = { midcourtLogo: "abc", sidelineColor: "#123456" };
 		const t = generate({ ...baseTeam, court } as any);

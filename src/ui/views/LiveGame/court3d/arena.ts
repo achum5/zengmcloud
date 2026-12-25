@@ -32,7 +32,13 @@ import {
 	lettersWide,
 	luminance,
 } from "./boardArt.ts";
-import { type BoardsOf, paintRibbon, paintStrip } from "./boardScreens.ts";
+import {
+	type BoardsOf,
+	paintClothFront,
+	paintRibbon,
+	paintSigns,
+	paintStrip,
+} from "./boardScreens.ts";
 import { type Person, type Who, whoOf } from "./courtsidePeople.ts";
 import { FAN_SHOES, fanHair } from "./fanPictures.ts";
 import { cutPaint } from "./cut.ts";
@@ -2454,13 +2460,36 @@ const whenShown = (
 };
 // (How long a plate at the end of the table is, of the board's height.)
 const PLATE_WIDE = 1.5;
-export const paintBoards = (of: BoardsOf): Record<BoardSet, BoardPictures> => {
+export const paintBoards = (
+	of: BoardsOf,
+): Record<Exclude<BoardSet, "basket">, BoardPictures> &
+	Partial<Record<"basket", BoardPictures>> => {
 	const strip = (plane: Plane, screen: BoardScreen, into: PicCanvas) => {
 		into.width = plane.w;
 		into.height = plane.h;
 		const ctx = pen2d(into)!;
 		paintStrip(ctx, plane.w, plane.h, screen, of);
 	};
+	if (of.old) {
+		// (Painted: the same whatever there is to cheer.)
+		const always = (
+			plane: { w: number; h: number },
+			paint: typeof paintSigns,
+		): BoardPictures => {
+			const shown = whenShown((_, into) => {
+				into.width = plane.w;
+				into.height = plane.h;
+				paint(pen2d(into)!, plane.w, plane.h, of);
+			}, true);
+			return () => shown("name");
+		};
+		return {
+			end: always(END_WALL[0], paintSigns),
+			table: always(TABLE_FRONT, paintClothFront),
+			wall: always(LED_WALL, paintSigns),
+			ribbon: always(RIBBON, paintSigns),
+		};
+	}
 	return {
 		end: whenShown((screen, into) => {
 			strip(END_WALL[0], screen, into);

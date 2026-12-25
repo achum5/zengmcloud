@@ -90,6 +90,13 @@ const NAMES = new Set([
 	// (Bud Walton Arena's: the team's name over its short sides, the corners.)
 	"nick",
 	"prow",
+	// (The Boston Garden's old two: digits between two signs; dials, the time
+	// of day over them.)
+	"lampFace",
+	"signOver",
+	"signUnder",
+	"dialFace",
+	"dialWatch",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

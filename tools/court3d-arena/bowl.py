@@ -2553,7 +2553,8 @@ if SPEC.get("FLOOR_RING"):
     _fe = (-13.0, -12.0, COURT_W + 13.0, 62.0)
     # (FLOOR_RING: its material, where it isn't the dark one.)
     FR = acc(SPEC["FLOOR_RING"] if isinstance(SPEC["FLOOR_RING"], str) else "tread")
-    _ps = [P(u, 0, 0.0) for u in samples(0, L, 2.0)]
+    # (FLOOR_OUT: so many feet on past that front, under a hall's own rows.)
+    _ps = [P(u, SPEC.get("FLOOR_OUT", 0.0), 0.0) for u in samples(0, L, 2.0)]
     _q = lambda p: (min(max(p[0], _fe[0]), _fe[2]), min(max(p[1], _fe[1]), _fe[3]), 0.0)
     i = 0
     while i < len(_ps) - 1:

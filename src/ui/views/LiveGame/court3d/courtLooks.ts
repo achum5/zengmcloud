@@ -1,3 +1,4 @@
+import { OLD_FACES } from "./oldBoards.ts";
 import { detailNow, onDetailChange } from "./detail.ts";
 import {
 	isCollegeGid,
@@ -38,9 +39,11 @@ import {
 } from "./bannerStyle.ts";
 import {
 	homeBenchLeft,
+	isOldBuilding,
 	type Bowl,
 	bowlLoaded,
 	buildingBoard,
+	buildingFloor,
 	collegeBuilding,
 	loadBowl,
 } from "./bowlData.ts";
@@ -969,7 +972,10 @@ export const makeCourtLooks = ({
 		// The team's own pictures for its arena ads, once loaded (see adsFor).
 		const ownAds: CourtStyle["arenaAds"] = host
 			? undefined
-			: (of.boardAds ?? home?.court?.arenaAds);
+			: [
+					...(of.arena?.named?.ads ?? []),
+					...(of.boardAds ?? home?.court?.arenaAds ?? []),
+				];
 		adURLs = (ownAds ?? [])
 			.map((a) => a.imageURL)
 			.filter((u): u is string => !!u)
@@ -995,12 +1001,14 @@ export const makeCourtLooks = ({
 					),
 		);
 		// The building's sponsors (see adsFor), and what is on its boards.
-		const plan = adsOf([gid, adPictures], () =>
+		const old = !host && isOldBuilding(bowlKey);
+		const plan = adsOf([gid, adPictures, old], () =>
 			adPlanFor(
 				host ? `site|${host.region}` : (home?.abbrev ?? home?.name ?? ""),
 				(host ?? home)?.colors,
 				ownAds,
 				(url) => adPictures.get(url),
+				old,
 			),
 		);
 		const { ads } = plan;
@@ -1009,8 +1017,13 @@ export const makeCourtLooks = ({
 			: facesOnBoards(host ?? home, [
 					...ads,
 					...plan.plates,
-					...[plan.arm, plan.pad].filter((ad) => ad !== undefined),
-				]).join(" ");
+					...[plan.arm, plan.pad, ...Object.values(plan.painted ?? {})].filter(
+						(ad) => ad !== undefined,
+					),
+				])
+					// (An old building's scoreboard's own.)
+					.concat(old ? OLD_FACES : [])
+					.join(" ");
 		const signs = signsOf(
 			[gid, ads, crests[1], facesIn, bare],
 			(): SignsPaint => {
@@ -1046,6 +1059,7 @@ export const makeCourtLooks = ({
 							home: b,
 							ads,
 							plates: plan.plates,
+							old,
 							...(crests[1] && !host ? { logo: crests[1] } : {}),
 						}),
 					),
@@ -1101,7 +1115,7 @@ export const makeCourtLooks = ({
 				),
 			);
 		});
-		const itsFloor = collegeBuilding(bowlKey)?.floor;
+		const itsFloor = buildingFloor(bowlKey);
 		if (itsFloor !== ownFloor) {
 			ownFloor = itsFloor;
 			layAround();
@@ -1146,6 +1160,7 @@ export const makeCourtLooks = ({
 					logos: crests,
 					ads,
 					...(signPicture ? { sign: signPicture } : {}),
+					...(plan.painted ? { painted: plan.painted } : {}),
 				},
 				board,
 				own,
@@ -1215,6 +1230,7 @@ export const makeCourtLooks = ({
 				data: bowlData,
 				hung: !!collegeBuilding(bowlKey)?.hung,
 				clock: collegeBuilding(bowlKey)?.clock,
+				old,
 				crowd,
 				front: nearRowPeople(bowlData, looks, crowd, seed),
 				round: roundSeat(bowlData, looks, crowd, seed),

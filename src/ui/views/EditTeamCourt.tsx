@@ -99,6 +99,8 @@ const AD_SPOT_NAMES: Record<ArenaAdSpot, string> = {
 	plate: "End of the table",
 	arm: "Basket arm",
 	pad: "Basket pads",
+	boardTop: "Old scoreboard, top",
+	boardFoot: "Old scoreboard, foot",
 };
 
 // The court's versions, as the editor shows them (see CourtVersion).

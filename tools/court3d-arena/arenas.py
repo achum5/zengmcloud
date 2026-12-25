@@ -17330,6 +17330,8 @@ def _bgn_strips(hung):
         put(span, "trim", [(16.4, 3.5), (16.4, 3.72), (16.95, 3.72), (16.95, 3.3)])
         put(span, "cream", [(16.95, 3.3), (16.95, 0.0)][::-1])
     put(("corner", S(4.0), _bgn_p(101.0, 40.0)), "slab", [(16.95, 1.0), (17.6, 1.0)])
+    # The floor goes on to the low wall behind the baskets.
+    put(("end", _bgn_p(95.2, 27.0)), "woodLight", [(16.5, 0.0), (low, 0.0)])
     put(("corner", S(4.0), _bgn_p(101.0, 40.0)), "slab", [(27.2, 2.65), (low, 2.65)])
     # The low wall: dark along the sides; round the corners and the ends white
     # over dark, higher at each step.
@@ -17373,12 +17375,12 @@ def _bgn_strips(hung):
         out.append({"span": span, **plan, "mat": "cream", "pts": [(47.2, z), (47.2, z + 2.4), (47.6, z + 2.4), (47.6, z + 0.9)], "step": n})
         out.append({"span": span, **plan, "mat": "fascia", "pts": [(80.0 if i else 70.4, z + (20.0 if i else 13.8)), (51.0, z + 0.4), (47.2, z)], "step": n, "ends": "cream"})
     if hung:
-        # That row's front, sponsors' signs all along it, and its underside.
+        # That row's front, sponsors' signs all along it, its underside and back.
         z = _BGN_HUNG_Z
         side = {"span": ("side", S(77.0, 47.2)), **plan, "step": n}
         out.append({**side, "mat": "ribbon", "pts": [(44.1, z - 0.5), (44.1, z + 1.5)]})
         out.append({**side, "mat": "fascia", "pts": [(44.1, z + 1.5), (44.1, z + 1.7), (44.5, z + 1.7), (44.5, z)]})
-        out.append({**side, "mat": "fascia", "pts": [(47.4, z - 0.7), (44.1, z - 0.7), (44.1, z - 0.5)], "ends": "fascia"})
+        out.append({**side, "mat": "fascia", "pts": [(47.4, 24.1), (47.4, z - 0.7), (44.1, z - 0.7), (44.1, z - 0.5)], "ends": "fascia"})
     # The second balcony's front and underside; the wall behind it, up to the
     # roof.
     t = _BGN_TOP
@@ -17404,6 +17406,14 @@ def _bgn_blocks():
     return [{**end, "at": (47.0 + s * 65.0, 25.0), "face": 180.0 if s > 0 else 0.0} for s in (-1, 1)]
 
 
+# What it is painted (the game's own of the same: bowlData.ts GARDEN_47,
+# GARDEN_84).
+_BGN_PAINT = {
+    False: {"SEAT": "#402e21", "SEAT_UPPER": "#402e21", "SEAT_THIRD": "#402e21", "CREAM": "#d6d3ca", "BRICK": "#5d5c59", "TRIM": "#8d8b85", "STEPS": "#6a675f"},
+    True: {"SEAT": "#c79a3c", "SEAT_UPPER": "#7c1f26", "SEAT_THIRD": "#7c1f26", "CREAM": "#c9a34a", "BRICK": "#a88a45", "TRIM": "#a02530", "STEPS": "#6f685c"},
+}
+
+
 def _bostonGarden(hung):
     return {
         "SIDE_BACK": _BGN_BACK,
@@ -17412,16 +17422,11 @@ def _bostonGarden(hung):
         "FACETS": _BGN_FACETS,
         "SEAT_W": 1.5,
         "WALL": "plain",
-        "SEAT": "#c79a3c",
-        "SEAT_UPPER": "#7c1f26",
-        "SEAT_THIRD": "#7c1f26",
+        **_BGN_PAINT[hung],
+        "WOOD_LIGHT": "#7d5c3a",
         "TREAD": "#55524c",
         "SLAB": "#5c564d",
-        "STEPS": "#a89d86",
-        "CREAM": "#c9a34a",
-        "BRICK": "#a88a45",
         "PLASTER": "#e4e2da",
-        "TRIM": "#a02530",
         "COLUMN": "#b9b4a6",
         "STEEL": "#aeb0ad",
         "CEIL": "#33312c",
@@ -17437,6 +17442,7 @@ def _bostonGarden(hung):
         },
         "SPEAKERS": [],
         "FLOOR_RING": "woodLight",
+        "FLOOR_OUT": 4.5,
         "BANNERS_BACK": 0.0,
         "BANNERS_Z": 65.0,
         "BANNERS_NEAR": True,

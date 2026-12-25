@@ -19,6 +19,10 @@ import type { Bowl, BowlMaterial } from "./bowlData.ts";
 // again, or its lamps moved, comes out the same.
 export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	garden: [0.101, 0.06],
+	// (Off one still of the 1995 playoffs, and as light before: nothing to
+	// measure it by.)
+	bostonGarden47: [0.15, 0.08],
+	bostonGarden: [0.15, 0.08],
 	cleveland: [0.042, 0.016],
 	charlotte: [0.053, 0.013],
 	newyork: [0.129, 0.023],
