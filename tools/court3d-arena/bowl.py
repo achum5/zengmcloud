@@ -5298,7 +5298,6 @@ if GRID and GRID.get("floods"):
 if HIP or CROWN:
     # (As much in all from the diamond's lamps as from a catwalk's.)
     LAMP_SHARE = (HIP or CROWN).get("court", 1.0) * 52 / len(LIGHTS)
-    LAMP_SHARE = HIP.get("court", 1.0) * 52 / len(LIGHTS)
 if ROOF == "grid" and GRID.get("banks"):
     LAMP_SHARE = GRID["banks"]["court"] * 52 / len(LIGHTS)
 if ROOF == "closed":

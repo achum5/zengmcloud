@@ -874,18 +874,13 @@ def build(k, spec):
             for a, own in zip(aisles, owns):
                 a = _Line(a, own.get("rows", (0, rows)), own.get("w", AW))
                 # (The same one twice, at both its ends; not one that goes on over
-                # a way in, nor two that part on a bend.)
-                # (For a line of its own, in feet: its rows on past a sharp bend of
-                # the path's are all at one u of it.)
-                if PLAN[0]:
-                    same = lambda i, a=a: (lambda b: math.dist(*(P(c[i][1], d_(c[i][0]), 0)[:2] for c in (a, b))) < 0.6)
-                else:
-                    same = lambda i, a=a: (lambda b: near(a[i][1], b[i][1]) < 0.3)
-                if not any(all(same(i)(b) for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
                 # a way in, nor two that part on a bend.
-                # On flats in feet: all a bend is may be a quarter of a unit of u.)
-                apart = lambda i, a=a: lambda b: math.dist(P(a[i][1], d_(a[i][0]), 0), P(b[i][1], d_(b[i][0]), 0)) if FLATS else near(a[i][1], b[i][1])  # noqa: E731
-                if not any(all(apart(i)(b) < 0.3 for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
+                # On flats and lines of their own in feet: all a bend is may be a
+                # quarter of a unit of u, and a line's rows on past a sharp bend of
+                # the path's are all at one u of it.)
+                feet, least = FLATS or PLAN[0], 0.6 if PLAN[0] else 0.3
+                apart = lambda i, a=a, feet=feet: lambda b: math.dist(P(a[i][1], d_(a[i][0]), 0), P(b[i][1], d_(b[i][0]), 0)) if feet else near(a[i][1], b[i][1])  # noqa: E731
+                if not any(all(apart(i)(b) < least for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
                     kept.append(a)
             aisles = kept
 
