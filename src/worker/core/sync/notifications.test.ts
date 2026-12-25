@@ -12,6 +12,8 @@ import {
 	type SyncNotification,
 } from "./notifications.ts";
 import { channelPost } from "./discord.ts";
+import { setGmsToAlert } from "./gmAlerts.ts";
+import { isTurnPast } from "./newsNotices.ts";
 import type { Changeset } from "./changeset.ts";
 
 const opts = { isHost: true, authorName: "Alex" };
@@ -1270,6 +1272,120 @@ describe("buildNotifications", () => {
 			assert.ok(clock, JSON.stringify(notifs));
 			assert.deepStrictEqual(clock!.targetTids, [0]);
 			assert.ok(clock!.body.includes("1st pick"), clock!.body);
+		});
+
+		test("a pick that comes close is told to its GM, as often as they want", async () => {
+			g.setWithoutSavingToDB("phase", PHASE.DRAFT);
+			g.setWithoutSavingToDB("userTids", [0, 1, 2]);
+			setGmsToAlert({
+				1: { name: "Bob", alerts: { picksAway: [5], discordId: "123" } },
+				2: { name: "Cat", alerts: { picksAway: [] } },
+			});
+			const tids = [3, 3, 3, 3, 2, 0, 1, 0];
+			const after = async (made: number, once: number, phase?: number) => {
+				await resetCache({
+					teams: ["Lakers", "Celtics", "Heat", "Hawks"].map((name, tid) => ({
+						tid,
+						region: `Place ${tid}`,
+						name,
+						abbrev: name,
+					})),
+					draftPicks: tids
+						.map((tid, i) => remainingPick(i, tid, i + 1))
+						.slice(made),
+				});
+				const events = Array.from({ length: once }, (_, i) => ({
+					...draftEvent,
+					id: i,
+					value: { type: "draft", pids: [900 + i] },
+				}));
+				const notifs = await buildNotifications(
+					"main.draftUser",
+					{
+						changes: [...events, ...(phase ? [phasePut(phase)] : [])] as any,
+					},
+					{ ...opts, discord: true },
+				);
+				return notifs.filter(({ title }) => title.endsWith("away"));
+			};
+			const said = (notifs: SyncNotification[]) =>
+				notifs.map(({ title, targetTids }) => [title, targetTids![0]]);
+
+			// Five picks in front of one, and none is close for the other.
+			assert.deepEqual(said(await after(0, 0, PHASE.DRAFT)), []);
+			assert.deepEqual(said(await after(1, 1)), [["You're 5 picks away", 1]]);
+			const [near, ...rest] = await after(2, 1);
+			assert.deepEqual(rest, []);
+			assert.deepInclude(near, {
+				title: "You're 3 picks away",
+				body: "Pick 6, after the Hawks and the Heat.",
+				targetTids: [0],
+			});
+			assert.deepInclude(near!.post, {
+				title: "Place 0 is 3 picks away",
+				feed: false,
+				teams: [0],
+			});
+			// Several at once: as it is now, once.
+			assert.deepEqual(said(await after(5, 5)), [["You're 1 pick away", 1]]);
+			const [two] = await after(4, 4);
+			assert.strictEqual(two!.title, "You're 1 pick away");
+			assert.deepEqual(two!.targetTids, [0]);
+			// (Theirs to be mentioned for in a channel too.)
+			const five = (await after(4, 4)).find(({ targetTids }) =>
+				targetTids!.includes(1),
+			);
+			assert.deepEqual((five!.post as any).asks, [1]);
+			assert.notEqual(two!.onceId, near!.onceId);
+
+			// By the time it's sent, there can be newer news of it: here four are
+			// made, and the first is one away.
+			const past = (tid: number, overall: number, away: number) =>
+				isTurnPast({ tid, overall, away });
+			assert.isTrue(await past(0, 6, 3));
+			assert.isFalse(await past(0, 6, 1));
+			// (Nothing newer is told to somebody who wants it at five only.)
+			assert.isFalse(await past(1, 7, 5));
+			assert.isTrue(await past(3, 4, 0), "made");
+			setGmsToAlert({});
+		});
+
+		test("Discord hears who's on the clock from whoever's device it is", async () => {
+			g.setWithoutSavingToDB("phase", PHASE.DRAFT);
+			g.setWithoutSavingToDB("userTids", [0, 1]);
+			g.setWithoutSavingToDB("userTid", 1);
+			await resetCache({
+				teams: [
+					{ tid: 0, region: "LA", name: "Lakers", abbrev: "LAL" },
+					{ tid: 1, region: "Boston", name: "Celtics", abbrev: "BOS" },
+				],
+				draftPicks: [remainingPick(10, 1, 3)],
+			});
+			const ids = async (userTid: number) => {
+				g.setWithoutSavingToDB("userTid", userTid);
+				const notifs = await buildNotifications(
+					"main.draftUser",
+					{ changes: [draftEvent] },
+					{ ...opts, discord: true },
+				);
+				return notifs
+					.filter(({ title }) => title.includes("on the clock"))
+					.map(({ targetTids, onceId, post }) => [
+						targetTids,
+						onceId,
+						post !== false && post !== undefined,
+					]);
+			};
+			const id = `phaseReady-clock-2026-${PHASE.DRAFT}-3-1`;
+			// (Their own device doesn't keep another from telling their phone.)
+			assert.deepEqual(await ids(1), [
+				[[1], undefined, false],
+				[[], `${id}-discord`, true],
+			]);
+			assert.deepEqual(await ids(0), [
+				[[1], id, false],
+				[[], `${id}-discord`, true],
+			]);
 		});
 	});
 

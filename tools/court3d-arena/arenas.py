@@ -13632,6 +13632,340 @@ ARENAS["deanDome"] = {**_dean(False), **_DEA_GREY}
 ARENAS["school-CHH"] = _dean(True)
 
 
+# THE BRESLIN CENTER, East Lansing (1989), Michigan State's - and, in grey,
+# what a school with some fifteen thousand seats plays in (bowlData.ts
+# COLLEGE_BOWLS). Measured (2026-12-24) off fifty of 2014's seat views, their
+# cameras solved together from the court's own lines and the building's (within
+# a foot or so), and off five photos of 2025 for what has been hung since. The
+# roof's upper chords and deck are the one guess: about right, not measured.
+# Pictures: arenas/college/3-large-breslin.
+#   A bowl of sixteen flats, every row and wall the same line further out: black
+# steps of grey benches pulled out on the floor all round; fifteen rows of green
+# chairs over a dark wall, a rail along its top, two ways in through it at the
+# right end's corners; an open concourse behind them, glass along the sides'
+# middles; a ribbon board right round, a walk behind it; nineteen steep rows,
+# the last six of them benches, a pale way in beside nearly every aisle. A black
+# curtain rolled up all round over the upper rows. The roof white steel both
+# ways, pale panels under a dark deck; a lower frame of it over the right end.
+
+# (The line the ribbon runs on, a quarter of it from a side's middle to an
+# end's, from the middle of the floor; which way each of its flats faces, 0 a
+# side's way out, and how far off it is.)
+_BRE_LINE = [(49.5, 94.4), (82.8, 85.5), (107.3, 58.9), (119.4, 32.4)]
+_BRE_FACE = [0.0, 15.0, 47.2, 65.4, 90.0]
+_BRE_OUT = [94.4, *(x * math.sin(math.radians(a)) + y * math.cos(math.radians(a)) for a, (x, y) in zip(_BRE_FACE[1:4], _BRE_LINE[1:])), 119.4]
+_BRE_D = 69.4  # (its D: past a side's line)
+
+
+def _bre_bend(i, D):
+    # Where flats i and i + 1 meet, D out: feet from the middle of the floor.
+    (a, h), (b, k) = ((math.radians(_BRE_FACE[j]), _BRE_OUT[j] + D - _BRE_D) for j in (i, i + 1))
+    det = math.sin(a) * math.cos(b) - math.cos(a) * math.sin(b)
+    return ((h * math.cos(b) - k * math.cos(a)) / det, (k * math.sin(a) - h * math.sin(b)) / det)
+
+
+def _bre_pt(i, s, D):
+    # A point on flat i, s ft along it toward the end's from the foot of the
+    # line square to it through the middle of the floor.
+    a, h = math.radians(_BRE_FACE[i]), _BRE_OUT[i] + D - _BRE_D
+    return (h * math.sin(a) + s * math.cos(a), h * math.cos(a) - s * math.sin(a))
+
+
+def _bre_p(i, s, D):
+    return ("P", *(round(v, 3) for v in _bre_pt(i, s, D)))
+
+
+def _bre_ring(D, ft):
+    # The whole line, D out, cut into pieces about so long: [(x, y), ...].
+    q = [_bre_bend(i, D) for i in range(4)]
+    v = [(x, -y) for x, y in q] + [(x, y) for x, y in q[::-1]]
+    v += [(-x, y) for x, y in q] + [(-x, -y) for x, y in q[::-1]]
+    out = []
+    for (xa, ya), (xb, yb) in zip(v, v[1:] + v[:1]):
+        n = max(1, round(math.hypot(xb - xa, yb - ya) / ft))
+        out += [(xa + (xb - xa) * k / n, ya + (yb - ya) * k / n) for k in range(n)]
+    return [(47.0 + x, 25.0 + y) for x, y in out]
+
+
+_BRE_FLOOR = {"front": 14.7, "rows": 8, "rd": 2.2, "z0": 1.3, "rise": (0.79, 0.0)}
+_BRE_LOWER = {"front": 34.7, "rows": 15, "rd": 2.7, "z0": 11.6, "rise": (1.24, 0.0)}
+_BRE_UPPER = {"front": 72.8, "rows": 19, "rd": 2.6, "z0": 41.1, "rise": (1.74, 0.0)}
+_BRE_BACK = 75.2  # (the lower rows')
+_BRE_HALL = 32.7  # (the concourse's floor)
+_BRE_TOP = 122.2
+_BRE_ROOF = 84.0
+
+
+def _bre_miter(i, Da, Db):
+    # An aisle along a bend.
+    return {"line": [tuple(round(v, 3) for v in _bre_bend(i, D)) for D in (Da, Db)]}
+
+
+def _bre_flat(i, sa, sb, Da=74.0, Db=121.0):
+    # One across flat i.
+    return {"line": [tuple(round(v, 3) for v in _bre_pt(i, s, D)) for s, D in ((sa, Da), (sb, Db))]}
+
+
+# (The upper aisles, and the ways in beside them: which flat, how far along.)
+_BRE_AISLES = [S(14.3), S(43.6), _bre_flat(1, 34.7, 34.7), _bre_flat(1, 56.0, 59.0), _bre_flat(2, 4.2, 0.7), _bre_flat(2, 26.4, 27.8), _bre_flat(3, 4.4, 4.9), _bre_miter(3, 74.0, 121.0), E(11.5)]
+_BRE_WAYS = [(0, 19.9), (1, 26.2), (1, 41.0), (2, -12.2), (2, 11.8), (3, -7.4), (3, 11.4), (4, -23.6)]
+_BRE_HEADS = [(0, 14.3), (0, 43.6), (1, 34.7), (1, 59.0), (2, 0.7), (2, 27.8), (3, 4.9), (4, -11.5)]
+# (The rails along the walk's front before them: from, to.)
+_BRE_RAILS = [(0, 17.2), (1, 24.0), (1, 38.0), (2, -14.6), (2, 8.4), (3, -9.0), (3, 8.4), (4, -26.6)]
+
+
+def _bre_decks():
+    way = {"w": 5.6, "rows": (0, 5), "door": 4.0, "sign": 0.5, "signMat": "concreteL", "accent": "concreteL", "wayMat": "concreteL", "endMat": "tunnelWall", "stairs": (), "exit": False, "h0": 2.6, "hb": 1.6, "lip": 1.5}
+    # (No rows over the two ways out to the floor at the right end.)
+    a, b = ([(D, _bre_p(2, _bre_s(2, D) - w, D)) for D, w in ((14.7, 3.4), (34.7, 3.6))] if k else [(D, _bre_p(3, _bre_s(3, D) + w, D)) for D, w in ((14.7, 3.4), (34.7, 3.6))] for k in (1, 0))
+    return [
+        {
+            **_BRE_FLOOR, "span": ("ring",), "kind": "bench", "seatW": 1.5, "mats": ("leather", "black", "leather"), "wall": "black", "handrails": False, "rail": 3.4, "railMat": "black",
+            "aisles": [S(14.5), _bre_miter(1, 14.7, 32.3), _bre_miter(3, 14.7, 32.3)], "aisleW": 3.4,
+            "cuts": [{"q": "fr", "rows": (0, 8), "a": a, "b": b}, {"q": "nr", "rows": (0, 8), "a": b, "b": a}],
+        },
+        {
+            **_BRE_LOWER, "span": ("ring",), "seatW": 1.62, "mats": ("tread", "riserL", "concreteL"), "wall": "fascia", "foot": 6.8, "handrails": "loops",
+            "aisles": [S(14.5), *(_bre_miter(i, 34.7, 75.2) for i in range(4)), E(0.0)], "aisleW": 3.7,
+        },
+        {
+            **_BRE_UPPER, "span": ("ring",), "kind": "upper", "seatW": 1.62, "mats": ("tread", "riserL", "concreteL"), "wall": "concreteL", "foot": 41.0,
+            "aisles": _BRE_AISLES, "aisleW": 3.6, "kinds": [(("ring",), 13, 19, "bench")],
+            "ways": [{**way, "at": [_bre_p(i, s, 79.3) for i, s in _BRE_WAYS]}, {**way, "at": [E(5.0)], "only": ("nl", "nr")}],
+        },
+    ]
+
+
+def _bre_s(i, D, j=2):
+    # How far along flat i bend j (one of its two) is.
+    x, y = _bre_bend(j, D)
+    a = math.radians(_BRE_FACE[i])
+    return x * math.cos(a) - y * math.sin(a)
+
+
+def _bre_steps(j, Ds, zs, half, mat):
+    # Steps up along bend j, a half of each on either flat, square to it: each's
+    # front and top, their sides (in all four quarters).
+    out = []
+    line = lambda D: (_bre_pt(j, _bre_s(j, D, j) - half, D), _bre_bend(j, D), _bre_pt(j + 1, _bre_s(j + 1, D, j) + half, D))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            at = lambda q, z: (47.0 + sx * q[0], 25.0 + sy * q[1], z)
+            put = lambda pts, o: out.append({"mat": mat, "pts": pts, "out": o})
+            mx, my = _bre_bend(j, Ds[0])
+            n = math.hypot(mx, my)
+            inw = (-sx * mx / n, -sy * my / n, 0)
+            for k in range(1, len(zs)):
+                a, b = line(Ds[k - 1]), line(Ds[k]) if k < len(Ds) else None
+                for i in (0, 1):
+                    put([at(a[i], zs[k - 1]), at(a[i + 1], zs[k - 1]), at(a[i + 1], zs[k]), at(a[i], zs[k])], inw)
+                    if b:
+                        put([at(a[i], zs[k]), at(a[i + 1], zs[k]), at(b[i + 1], zs[k]), at(b[i], zs[k])], (0, 0, 1))
+            for i, w in ((0, 1), (2, -1)):
+                # (The parapet's cut ends.)
+                a, b = line(_BRE_BACK)[i], line(_BRE_BACK + 0.8)[i]
+                c = line(_BRE_BACK)
+                o = (sx * w * (c[2][0] - c[0][0]), sy * w * (c[2][1] - c[0][1]), 0)
+                if mat != "black":
+                    put([at(a, 28.9), at(b, 28.9), at(b, 33.6), at(a, 33.6)], o)
+                    c = [(Ds[0], zs[1]), (Ds[1], zs[2]), (_BRE_BACK, zs[2])]
+                else:
+                    c = list(zip(Ds, zs[1:]))
+                for k in range(1, len(c)):
+                    a, b = line(c[k - 1][0])[i], line(c[k][0])[i]
+                    put([at(a, zs[0]), at(b, zs[0]), at(b, c[k - 1][1]), at(a, c[k - 1][1])], tuple(-v for v in o))
+    return out
+
+
+def _bre_strips():
+    n = 40.0
+    feet = [S(14.5), *(("P", *_bre_bend(i, 34.4)) for i in range(4)), E(0.0)]
+    at = lambda sts, ft: [("at", st, ft) for st in sts]
+    heads = at([S(14.5), E(0.0)], 1.9) + [("corner", _bre_p(i, _bre_s(i, _BRE_BACK, i) - 1.9, _BRE_BACK), _bre_p(i + 1, _bre_s(i + 1, _BRE_BACK, i) + 1.9, _BRE_BACK)) for i in range(4)]
+    out = [
+        # Behind the benches on the floor, up to the wall.
+        {"span": ("ring",), "mat": "leather", "pts": [(32.3, 6.83), (34.7, 6.83)], "step": n, "gaps": [("corner", _bre_p(2, _bre_s(2, 33.5) - 3.6, 33.5), _bre_p(3, _bre_s(3, 33.5) + 3.6, 33.5), "fr", "nr")]},
+        # The curb along the wall's top, its rail.
+        {"span": ("ring",), "mat": "concreteL", "pts": [(34.75, 10.3), (34.2, 10.3), (34.2, 11.0), (34.75, 11.0)], "step": n},
+        *({"span": ("ring",), "mat": "concreteL", "pts": [(34.3, 11.01), (34.5, 11.01)], "step": n, "gaps": at(feet, 2.0), "rail": h, "railMat": "cream"} for h in (1.8, 0.9)),
+        # The parapet behind the last row, a walk behind it.
+        {"span": ("ring",), "mat": "concreteL", "pts": [(_BRE_BACK, 28.9), (_BRE_BACK, 33.6), (_BRE_BACK + 0.8, 33.6), (_BRE_BACK + 0.8, _BRE_HALL)], "step": n, "gaps": heads},
+        {"span": ("ring",), "mat": "slab", "pts": [(_BRE_BACK + 0.8, _BRE_HALL), (93.0, _BRE_HALL)], "step": n},
+        {"span": ("ring",), "mat": "plaster", "pts": [(93.0, _BRE_HALL), (93.0, 40.6)], "step": 24.0},
+        {"span": ("ring",), "mat": "concreteL", "pts": [(69.6, 38.6), (93.0, 40.6)], "step": 24.0, "n": 2},
+        # The ribbon board, the walk behind it, glass along its front.
+        {"span": ("ring",), "mat": "ribbon", "pts": [(_BRE_D, 38.6), (_BRE_D, 42.25)]},
+        {"span": ("ring",), "mat": "black", "pts": [(_BRE_D, 38.6), (69.6, 38.6)], "step": n},
+        {"span": ("ring",), "mat": "concreteL", "pts": [(_BRE_D, 42.25), (69.9, 42.25), (69.9, 41.1)], "step": n},
+        {"span": ("ring",), "mat": "slab", "pts": [(69.9, 41.1), (72.8, 41.1)], "step": n},
+        # Behind the last row.
+        {"span": ("ring",), "mat": "plaster", "pts": [(_BRE_TOP, 72.4), (_BRE_TOP, _BRE_ROOF)], "step": 20.0},
+    ]
+    # The rails along the walk's front, before the aisles and the ways in.
+    for i, s in _BRE_RAILS:
+        out += [{"span": ("at", _bre_p(i, s, 69.6), 7.4), "mat": "concreteL", "pts": [(69.5, 42.26), (69.8, 42.26)], "rail": h, "railMat": "cream"} for h in (3.2, 1.6)]
+    out += [{"span": ("at", E(0.0), 15.5), "mat": "concreteL", "pts": [(69.5, 42.26), (69.8, 42.26)], "rail": h, "railMat": "cream"} for h in (3.2, 1.6)]
+    # The glass behind the sides' middles.
+    out += [{"span": ("side", S(42.0)), "mat": "concreteL", "pts": [(77.8, _BRE_HALL), (77.8, 34.85)], "step": n, "gaps": [("at", S(14.5), 3.2)]}]
+    out += [{"span": ("side", S(42.0)), "mat": "mullion", "pts": [(77.8, 34.85), (77.8, 39.3)], "step": n, "gaps": [("at", S(14.5), 3.2), ("at", S(0.0), 0.01)]}]
+    return out
+
+
+# (How far out each of a flight's steps starts, how high they are.)
+_BRE_UP = ((74.2, 75.1, 76.0), (28.96, 30.21, 31.46, _BRE_HALL))
+_BRE_DOWN = ((32.5, 33.0, 33.5, 34.0, 34.6), (6.83, 7.8, 8.75, 9.7, 10.65, 11.6))
+
+
+def _bre_posts():
+    out = []
+    # The steps on up through the parapet; the black ones from the benches on
+    # the floor to the lower bowl's (those along a bend: _bre_panels).
+    for k, (a, b) in enumerate(zip(_BRE_UP[0], (*_BRE_UP[0][1:], 76.4))):
+        out.append({"at": [S(14.5), E(0.0)], "D": (a + b) / 2, "z": (28.9, _BRE_UP[1][k + 1] - 0.01), "half": (1.9, (b - a) / 2), "mat": "concreteL"})
+    for k, (a, b) in enumerate(zip(_BRE_DOWN[0], _BRE_DOWN[0][1:])):
+        out.append({"at": [S(14.5)], "D": (a + b) / 2, "z": (6.83, _BRE_DOWN[1][k + 1]), "half": (1.7, (b - a) / 2), "mat": "black"})
+    # The back wall's columns, one at the head of each aisle.
+    out.append({"at": [_bre_p(i, s, _BRE_TOP) for i, s in _BRE_HEADS], "D": _BRE_TOP - 0.5, "z": (72.4, _BRE_ROOF), "half": (1.0, 0.55), "mat": "pilaster"})
+    out.append({"at": [("P", *_bre_bend(3, _BRE_TOP))], "D": _BRE_TOP - 0.5, "z": (72.4, _BRE_ROOF), "half": (1.0, 0.55), "mat": "pilaster"})
+    return out
+
+
+def _bre_slants():
+    # The dark sides of the ways out to the floor, the roof of canvas over each.
+    out = []
+    for i, k in ((2, -1), (3, 1)):
+        a, b = (_bre_p(i, _bre_s(i, D) + k * w, D) for D, w in ((14.7, 3.4), (34.7, 3.6)))
+        out.append({"mat": "black", "thick": 0.3, "from": (a, 14.7), "to": (b, 34.6), "z": ((0.0, 4.6), (0.0, 9.9)), "only": ("fr", "nr")})
+    return out
+
+
+def _bre_panels():
+    out = []
+    put = lambda mat, pts, o: out.append({"mat": mat, "pts": pts, "out": o})
+    for s in (-1, 1):
+        # The way out under the wall, and the canvas over it.
+        at = lambda D, w, z: [(47.0 + x, 25.0 + s * y, z) for x, y in (_bre_pt(2, _bre_s(2, D) - w, D), _bre_bend(2, D), _bre_pt(3, _bre_s(3, D) + w, D))]
+        inw = (-0.83, -0.55 * s, 0)
+        lo, hi = at(34.6, 3.5, 0.0), at(34.6, 3.5, 9.6)
+        for k in (0, 1):
+            put("black", [lo[k], lo[k + 1], hi[k + 1], hi[k]], inw)
+        a, b = at(15.2, 3.6, 7.4), at(34.3, 3.8, 9.9)
+        for k in (0, 1):
+            put("boxFront", [a[k], a[k + 1], b[k + 1], b[k]], (0, 0, 1))
+            put("boxFront", [a[k], a[k + 1], b[k + 1], b[k]], (0, 0, -1))
+    for i in range(4):
+        out += _bre_steps(i, *_BRE_UP, 1.9, "concreteL")
+    for i in (1, 3):
+        out += _bre_steps(i, *_BRE_DOWN, 1.7, "black")
+    # The curtain rolled up round the whole bowl, in swags.
+    ring = _bre_ring(70.6, 13.0)
+    for (xa, ya), (xb, yb) in zip(ring, ring[1:] + ring[:1]):
+        N = 6
+        top = [(xa, ya, 73.8), (xb, yb, 73.8)]
+        foot = [(xa + (xb - xa) * i / N, ya + (yb - ya) * i / N, 70.2 - 1.75 * (1 - (2 * i / N - 1) ** 2)) for i in range(N, -1, -1)]
+        o = (47.0 - (xa + xb) / 2, 25.0 - (ya + yb) / 2, 0)
+        put("black", [*top, *foot], o)
+        put("black", [*top, *foot], tuple(-v for v in o))
+    return out
+
+
+def _bre_beams():
+    # The roof's steel that isn't its two ways of trusses: a level beam between
+    # each two of them, the low frame over the right end.
+    g, x0, y0 = 14.65, 43.25, 25.0
+    out = []
+    xs, ys = [x0 + g * k for k in range(-5, 6)], [y0 + g * k for k in range(-3, 4)]
+    out += [((x, ys[0], 69.0), (x, ys[-1], 69.0), 0.8, 1.2) for x in xs[1::2]]
+    out += [((xs[0], y, 69.06), (xs[-1], y, 69.06), 0.8, 1.2) for y in ys[1::2]]
+    z, white = 61.0, "cream"
+    X, Y = [57.9, 87.2, 116.5], [-18.95, 10.35, 39.65, 68.95]
+    out += [((x, Y[0], z), (x, Y[-1], z), 1.0, 1.3, white) for x in X] + [((X[0], y, z + 0.06), (X[-1], y, z + 0.06), 1.0, 1.3, white) for y in Y]
+    out += [((X[0], Y[0] + 29.3 * k / 3, z + 0.4), (X[-1], Y[0] + 29.3 * k / 3, z + 0.4), 0.6, 0.9, white) for k in range(1, 9) if k % 3]
+    for i, x in enumerate(X):
+        for j, y in enumerate(Y):
+            out.append(((x, y, z + 0.7), (x, y, 68.4), 0.5, 0.5, white))
+            for dx, dy in ((29.3, 0.0), (0.0, 29.3)):
+                if (dx and i < 2 and j in (0, 3)) or (dy and j < 3 and i in (0, 2)):
+                    out += [((x, y, 68.4), (x + dx / 3, y + dy / 3, z + 0.7), 0.35, 0.35, white), ((x + dx, y + dy, 68.4), (x + dx * 2 / 3, y + dy * 2 / 3, z + 0.7), 0.35, 0.35, white)]
+    return out
+
+
+def _bre_boxes():
+    # The one column of low speakers by the board.
+    return [{"mat": "black", "x": (59.6, 63.8), "y": (-6.8, -3.2), "z": (53.2, 65.2)}]
+
+
+def _breslin(own):
+    x0, y0, g = 43.25, 25.0, 14.65
+    ends = [_bre_bend(i, _BRE_TOP) for i in range(4)]
+    return {
+        "SIDE_BACK": 14.4,
+        "END_BACK": 17.4,
+        "RC": 0.3,
+        "FACETS": [tuple(round(v, 3) for v in _bre_bend(i, 14.4)) for i in range(4)],
+        "WALL": "plain",
+        "SEAT": "#123f30",
+        "BENCH": "#85888a",
+        "TREAD": "#5f5f5d",
+        "RISER_L": "#525251",
+        "STEPS": "#7a7975",
+        "LEATHER": "#45474b",
+        "SLAB": "#5d5e61",
+        "PLASTER": "#7a6752",
+        "PILASTER": "#8c745a",
+        "CREAM": "#d9dadb",
+        "STEEL": "#b9bbbd",
+        "CEIL": "#c9ccd0",
+        "BOX_FRONT": "#164235",
+        "TRIM": "#18453b",
+        "FLOOR_RING": "apron",
+        "HOUSE": 0.3,
+        "ROOF": "grid",
+        "ROOF_MAT": "roof",
+        "ROOF_Z": _BRE_ROOF,
+        "CATWALK_Z": 57.0,
+        "GRID": {
+            "mid": (x0 - 47.0, 0.0), "x": (g, 3 * g, 5 * g, 7 * g), "y": (g, 3 * g, 5 * g), "out": (178.0, 152.0), "foot": 69.0, "top": 81.0,
+            "plan": [(round(x, 3), round(y, 3)) for x, y in ends], "slope": ((5 * g, 3 * g), (126.0, 122.0), 79.4),
+            "chord": (1.1, 1.5), "web": (0.55, 0.55), "webMat": "steel", "beams": _bre_beams(),
+            "boards": {"at": [(x0 - 47.0 + 29.3 * i, 29.3 * (j + 0.5)) for i in range(-5, 6) for j in range(-5, 5)], "size": (26.6, 25.2), "z": 82.6, "mat": "ceiling"},
+            "lampZ": 60.0, "lamps": (), "floods": {"at": [(x, 58.6, 71.5, 4, 2.1) for x in (7.3, 22.0, 36.6, 51.3)], "power": 1.0},
+            "lit": [],
+            "glow": (56.0, 200.0, 150.0, 4.0),
+        },
+        # (Six long ones round the floor's edges, hung since 2024; two light
+        # trusses along it, one across its left end.)
+        "SPEAKERS": [(47.0 + x, 25.0 + s * 46.5, x / 60.0, s, 60.0, 12) for x in (-46.0, 0.0, 46.0) for s in (-1, 1)],
+        "SPEAKER": {"w": 3.2, "h": 0.88, "d": 1.6, "curl": 80.0},
+        "LIGHT_TRUSS": [((-18.6, y, ), (111.4, y), 58.2, 0) for y in (55.5, -5.5)] + [((-18.6, 12.6), (-18.6, 71.7), 53.8, 0)],
+        "BANNERS_END": -45.0,
+        "BANNERS_END_Z": 72.0,
+        "BANNERS_LONG": 98.0,
+        "BANNERS_BACK": 61.6,
+        "BANNERS_Z": 71.0,
+        "DECKS": {
+            "at": {"ribbon": _BRE_D, "ribbons": [(38.6, 42.25)], "upper": (72.8, 41.1), "top": (_BRE_TOP, 72.4)},
+            "bends": True,
+            "aisleW": 3.6,
+            "railMat": "cream",
+            "stepLights": False,
+            "decks": _bre_decks(),
+            "strips": _bre_strips(),
+            "posts": _bre_posts(),
+            "slants": _bre_slants(),
+            "panels": _bre_panels(),
+            "boxes": _bre_boxes(),
+            "lamps": [{"at": [S(29.5), S(0.0), *(_bre_p(i, s, 85.0) for i, s in ((1, 24.0), (1, 45.0), (2, 0.0), (2, 24.0), (3, 6.0))), E(20.0)], "D": 85.0, "z": 39.2, "lit": 0.8}],
+        },
+    }
+
+
+# (Grey: any school's of its size.)
+_BRE_GREY = {"SEAT": NEUTRAL_SEAT, "BOX_FRONT": "#4a4f59", "TRIM": "#3b4049"}
+ARENAS["breslin"] = {**_breslin(False), **_BRE_GREY}
+ARENAS["school-ELA"] = _breslin(True)
+
+
 # HARRY A. GAMPEL PAVILION, Storrs (1990), Connecticut's - and, in grey, what a
 # school with some ten thousand seats plays in (bowlData.ts COLLEGE_BOWLS).
 # Measured (2026-12-25) off eight seat views of one afternoon, their cameras

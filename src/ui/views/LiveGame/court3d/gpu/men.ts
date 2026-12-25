@@ -1486,6 +1486,8 @@ export type MenGl = {
 	ownAt: Record<string, { at: number; step: number }>;
 	ownSize: number;
 	ownStep: number;
+	// (Whose is in each block, as last made ready: see ownPut.)
+	ownHas: OwnHas[];
 	// The masses (see massTable) of each man with hands to draw, a layer
 	// each - and how many it has room for (see tablesFor).
 	tables: WebGLTexture | undefined;
@@ -2694,6 +2696,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		ownAt: lay.at,
 		ownSize: lay.size,
 		ownStep: lay.step,
+		ownHas: [],
 		tables: undefined,
 		tableRoom: 0,
 		blank,
@@ -3164,6 +3167,8 @@ export type ManReady = {
 	// went with it when he was last made ready (radians).
 	face?: FaceKept;
 	tilt: number;
+	// How many times he has been made ready.
+	made: number;
 };
 export const readyMan = (
 	cam: Camera,
@@ -3235,7 +3240,9 @@ export const readyMan = (
 		heat: 0,
 		rig: kept,
 		tilt: 0,
+		made: 0,
 	};
+	r.made += 1;
 	r.st = st;
 	r.tilt = tilt;
 	r.body = body;
@@ -3473,6 +3480,18 @@ export const numbersOf = (
 	...(r.masses > 0 ? { table: kept(r.table, into?.table) } : {}),
 	box: r.box,
 });
+// (How far the piece of him that got the furthest went from the one to the
+// other, ft.)
+export const wentFrom = (a: ManNumbers, b: ManNumbers): number => {
+	let most = 0;
+	for (let t = 8; t < B * BONE * 4; t += BONE * 4) {
+		const x = b.bones[t]! - a.bones[t]!;
+		const y = b.bones[t + 1]! - a.bones[t + 1]!;
+		const z = b.bones[t + 2]! - a.bones[t + 2]!;
+		most = Math.max(most, x * x + y * y + z * z);
+	}
+	return Math.sqrt(most);
+};
 const mix = (
 	to: Float32Array,
 	a: Float32Array,
@@ -3809,8 +3828,36 @@ const ownRowPut = (
 		g.ownF[at + 3] = g.full ? 0 : swellOf(man.castLod);
 	}
 };
-// His block of what is his alone of his paint (see OWN_PAINT): the `k`th.
+// His block of what is his alone of his paint (see OWN_PAINT): the `k`th. As it
+// was, if he is who was in it and has not been made ready again since - on a
+// phone, every other frame.
+type OwnHas = {
+	man?: ManReady;
+	made: number;
+	face: unknown;
+	coarse: boolean;
+};
 const ownPut = (g: MenGl, k: number, man: ManReady) => {
+	const { look } = man;
+	const tex = look.faceTex ?? look.head?.tex;
+	// (His lettering read from the coarse part of his sheet on the card, if
+	// that is all that is wanted of it - see SHEET_COARSE.)
+	const lod = man.params[SHEET_LOD_AT]!;
+	const coarse =
+		!!man.sheet && !(sheetWhole(lod) && g.sheets.look(man.sheet)?.fine);
+	const has = (g.ownHas[k] ??= { made: 0, face: undefined, coarse: false });
+	if (
+		has.man === man &&
+		has.made === man.made &&
+		has.face === tex &&
+		has.coarse === coarse
+	) {
+		return;
+	}
+	has.man = man;
+	has.made = man.made;
+	has.face = tex;
+	has.coarse = coarse;
 	const f = g.ownF;
 	const base = k * g.ownStep;
 	const put = (name: string, src: ArrayLike<number>, w = 4) => {
@@ -3828,10 +3875,7 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 		}
 	};
 	put("uP", man.params);
-	// (His lettering read from the coarse part of his sheet on the card, if
-	// that is all that is wanted of it - see SHEET_COARSE.)
-	const lod = man.params[SHEET_LOD_AT]!;
-	if (man.sheet && !(sheetWhole(lod) && g.sheets.look(man.sheet)?.fine)) {
+	if (coarse) {
 		const o = g.ownAt.uP;
 		if (o) {
 			const e = Math.floor(SHEET_LOD_AT / 4);
@@ -3843,8 +3887,7 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	}
 	put("uT", man.twists, 3);
 	put("uMK", man.mk);
-	const { look } = man;
-	const face = meshFaceOf(look, (look.faceTex ?? look.head?.tex) !== undefined);
+	const face = meshFaceOf(look, tex !== undefined);
 	put("uTex0", face.tex0);
 	put("uTex1", face.tex1);
 	put("uHair", face.hair);
