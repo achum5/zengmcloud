@@ -361,7 +361,7 @@ const RuleForm = ({
 	);
 };
 
-const MoreTime = () => {
+const MoreTime = ({ stepKey }: { stepKey: string }) => {
 	const [asking, setAsking] = useState(false);
 	return (
 		<button
@@ -372,7 +372,7 @@ const MoreTime = () => {
 			onClick={async () => {
 				setAsking(true);
 				try {
-					await toWorker("main", "giveMoreTime", undefined);
+					await toWorker("main", "giveMoreTime", stepKey);
 				} catch (error) {
 					showNotification({ type: "error", text: error.message });
 				}
@@ -624,7 +624,7 @@ const AutoPlaySchedule = () => {
 					</button>
 				)}
 				<div>{status}</div>
-				{step && onServer ? <MoreTime /> : null}
+				{step && onServer ? <MoreTime stepKey={step.key} /> : null}
 			</div>
 
 			{__SPORT === "basketball" && (!readOnly || realClock) ? (
