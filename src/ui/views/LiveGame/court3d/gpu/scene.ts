@@ -217,6 +217,7 @@ import {
 	type ManReady,
 	numbersBetween,
 	numbersOf,
+	wentFrom,
 	menCamera,
 	lettersAhead,
 	menFineLetGo,
@@ -1285,6 +1286,9 @@ export const prepGpu = (
 					players,
 					r.here,
 					r.head,
+					!f.way ||
+						r.headR > FACE_NEAR_PX ||
+						(sc.frame + Math.abs(one.st.pid)) % FACE_EVERY === 0,
 				);
 			}
 			men.push(r);
@@ -2682,6 +2686,8 @@ type Readied = {
 	part?: number;
 	// (In so many of those he is there: see onWay.)
 	span: number;
+	// (Made ready every so many: see SLOW_SMALL_PX.)
+	every: number;
 	frame: number;
 	seen: number;
 	x: number;
@@ -2703,6 +2709,22 @@ type Readied = {
 // 2026-12-23 he was made twice as often, gone there in half the time and
 // then held still for the other half, thirty times a second.)
 const SLOW_EVERY = 4;
+// (And half as often as that those no taller on the picture than this, px, where
+// they are shown on their way between: a bench across the floor, the
+// photographers along a baseline. A man sat there breathing is a third of a px
+// off what he would have been, and they were a third of all the bodies made
+// ready on a phone, 2026-12-25. One who claps, leans over or lifts an arm - who
+// got further than SLOW_CALM_PX from the last time to this - is not one of
+// them till he is done.)
+const SLOW_SMALL_PX = 150;
+const SLOW_CALM_PX = 2;
+// (What is on his face, and where his eyes are, on a phone: every other frame,
+// half of them on the one and half on the other - unless his head is more than
+// so many px round on the picture. A face eight px round goes from one look to
+// the next over a tenth of a second and more, and every one of them worked out
+// sixty times a second was a twentieth of the page's work, 2026-12-25.)
+const FACE_EVERY = 2;
+const FACE_NEAR_PX = 40;
 const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"sit",
 	// (Each bench man's own way of sitting watching, talking to the next
@@ -2809,7 +2831,7 @@ const readied = (
 	ready: Map<number, Readied>,
 	cam: Camera,
 	one: { st: PlayerState; body: Body; look: Look },
-	every: number,
+	often: number,
 	// (The game's time: see readyMan.)
 	t: number | undefined,
 	lamps: Lamps | undefined,
@@ -2822,6 +2844,7 @@ const readied = (
 	const k = ready.get(st.pid);
 	const view = !!k && k.viewW === cam.viewW && k.viewH === cam.viewH;
 	const turn = way ? way.n : sc.frame;
+	const every = way && k && often === SLOW_EVERY ? k.every : often;
 	// (One made ready only every so often: his turn - and whether he is as he
 	// was, sat or stood there, and can wait for it.)
 	const hisTurn = (turn + Math.abs(st.pid)) % every === 0;
@@ -2886,6 +2909,16 @@ const readied = (
 	const r = readyMan(cam, st, body, look, k?.r, t, lamps);
 	sc.menCount.made += 1;
 	r.shift = [0, 0];
+	const next = way ? numbersOf(r, short ? k!.next : k?.was?.n) : undefined;
+	const then =
+		often === SLOW_EVERY &&
+		same &&
+		!short &&
+		waits &&
+		r.b.k * body.H <= SLOW_SMALL_PX &&
+		wentFrom(k!.next!, next!) * r.b.k <= SLOW_CALM_PX
+			? 2 * SLOW_EVERY
+			: often;
 	const now: Readied = {
 		r,
 		st,
@@ -2899,12 +2932,14 @@ const readied = (
 		at: placeOf(cam, st, body),
 		viewW: cam.viewW,
 		viewH: cam.viewH,
-		span: hisTurn && waits ? every : 1,
+		// (Till his next turn.)
+		span: hisTurn && waits ? then - ((turn + Math.abs(st.pid)) % then) : 1,
+		every: then,
 		// (As he was at the last: on his way from there - if he was in the
 		// picture then, and the same to look at.)
 		...(way
 			? {
-					next: numbersOf(r, short ? k!.next : k?.was?.n),
+					next,
 					...(same
 						? { was: short ?? { n: k.next!, st: k.posed, at: k.at } }
 						: {}),

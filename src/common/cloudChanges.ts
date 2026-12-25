@@ -16,9 +16,39 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2173,
+		date: "2026-12-25",
+		text: "College games in 3D have another new building: Arizona's McKale Center, one big bowl of navy seats round the floor, a ring of red ones up under a low lit ceiling, and four leaning screens between two round rings over center court. With the Team Info file (press Apply Team Info again), Arizona plays in it in its own navy and red. You can watch from its real sections and rows, and other schools its size play in a plain grey copy.",
+	},
+	{
+		n: 2172,
+		date: "2026-12-25",
+		text: "In 3D games, offenses come up the floor after a rebound or steal more like NBA teams do: players far from the basket take off sooner, get farther up the court and spread wider by the time the ball arrives.",
+	},
+	{
+		n: 2171,
+		date: "2026-12-25",
+		text: "3D games are lighter on phones: about a twelfth less work for every picture, with the same look. The people round the floor, the benches and the players' faces cost much less than they did.",
+	},
+	{
+		n: 2170,
+		date: "2026-12-25",
+		text: "Michigan State plays in the Breslin Center in 3D: green chairs right round under white roof steel, the students on grey benches down on the floor, and the four bowed screens over center court at their real size. Pick your seat by its real section and row. Other schools with arenas that big can play in a plain copy of it.",
+	},
+	{
+		n: 2169,
+		date: "2026-12-25",
+		text: "3D players move more smoothly. Their hands, elbows and knees jump from one spot to another in an instant about half as often as they take off, land, contest a shot, get round a screen, go up for a rebound or step into a pass.",
+	},
+	{
+		n: 2168,
+		date: "2026-12-24",
+		text: "Draft alerts in online leagues: you're told when your pick is 3, 2 and 1 picks away, on your phone and in your team's post in the league's Discord, besides when you're on the clock. Pick your own on the Multiplayer page (10, 5, 3, 2 or 1 picks away), and add your Discord user ID there to be mentioned by name whenever it's your turn.",
+	},
+	{
 		n: 2167,
 		date: "2026-12-24",
-		text: "College games in 3D have another new building: Arizona's McKale Center, one big bowl of navy seats round the floor, a ring of red ones up under a low lit ceiling, and four leaning screens between two round rings over center court. With the Team Info file (press Apply Team Info again), Arizona plays in it in its own navy and red. You can watch from its real sections and rows, and other schools its size play in a plain grey copy.",
+		text: "In 3D arenas, the logo on the underside of the board over center court reads the right way round from the floor and the seats: on nineteen kinds of board it was backwards. The name under Miami's ball and the little logo screens over the ways in at Kansas are right side up too.",
 	},
 	{
 		n: 2166,

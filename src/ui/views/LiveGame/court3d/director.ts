@@ -11311,9 +11311,12 @@ class Director {
 				? pickRun(
 						men.map((pid) => {
 							const P = this.posAt(pid, out.won);
+							const was = this.posAt(pid, out.won - 200);
 							return {
 								depth: dir > 0 ? COURT_W - P.x : P.x,
 								across: P.y,
+								up: ((P.x - was.x) * dir) / 0.2,
+								over: (P.y - was.y) / 0.2,
 							};
 						}),
 						(k) => hash01(k * 67 + men[0]!, Math.round(out.won)),

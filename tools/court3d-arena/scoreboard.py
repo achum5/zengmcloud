@@ -260,6 +260,8 @@ if STYLE == "trestle":
     PX.update(main=22, bar=22, lower=22, name=26)
 if STYLE == "tub":
     PX.update(main=22, bar=26, lower=26, name=32)
+if STYLE == "swell":
+    PX.update(main=21, bar=26, belly=20)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -1528,7 +1530,8 @@ def build_wedge():
     region("belly", 17.0, 2 * a - 0.8, "belly")
     for sx in (-1, 1):
         q = [(CX + sx * (4.2 if u else 21.2), CY + v * (a - 0.4), zf - 0.12) for u, v in ((0, -1), (1, -1), (1, 1), (0, 1))]
-        SIDES.append((face(q, "screen", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "belly"))
+        # (Both the same way up: read from the near side.)
+        SIDES.append((face(q, "screen", (0, 0, -1), uvs=[(u if sx < 0 else 1 - u, v) for u, v in ((0, 1), (1, 1), (1, 0), (0, 0))]), "belly"))
     for x in (-1.6, 1.6):
         for y in (-5.0, -1.7, 1.7, 5.0):
             box((CX + x - 0.5, CY + y - 0.5, zf - 0.5), (CX + x + 0.5, CY + y + 0.5, zf - 0.05), "cabinet")
@@ -5588,7 +5591,94 @@ def build_tub():
     return None, T["low"][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "tub": build_tub}
+# The Breslin Center's own (STYLE=swell), of 2023 (SNA Displays: two screens
+# 31.5 x 14.2 ft along the court, two 20.5 x 14.2 ft over its ends), off a photo
+# of 2025 whose camera is solved: four bowed out, edge to edge at sharp corners,
+# a pale band with a line of light along their tops and their feet; open on top,
+# dark inside; underneath a pale rim, in from it a way up a line of light round a
+# dark ground with the team's mark on it. (The score a strip along each screen's
+# top, as they run it.)
+SWELL = {
+    # (Half as long as a side is, how far out its corners, how much further its
+    # middle.)
+    "long": (15.35, 10.0, 3.4),
+    "end": (10.0, 15.35, 2.0),
+    "z": (27.5, 28.6, 40.1, 42.8, 44.0),  # (the foot band's, the picture's, the score's, the head band's, its top)
+    "rim": (2.7, 1.3),  # (how wide, how far up in from it)
+    "hang": 69.0,
+}
+
+
+def build_swell():
+    N = 10
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+
+    def ring(out=0.0):
+        # (Its line, so far out: left to right from in front of each side.)
+        pts = []
+        for o in ways:
+            w, d, bow = SWELL["end" if o[0] else "long"]
+            for i in range(N):
+                t = -1 + 2 * i / N
+                k = d + bow * (1 - t * t)
+                pts.append((CX + o[0] * k + o[1] * w * t, CY + o[1] * k - o[0] * w * t))
+        return inset(pts, -out) if out else pts
+
+    za, z0, zs, z1, zb = SWELL["z"]
+    line, n = ring(), 4 * N
+    reg = lambda k: [k + ("End" if i // N % 2 else "Long") for i in range(n)]
+    for kind, lo, hi in (("main", z0, zs), ("bar", zs, z1)):
+        screens_of(line, reg(kind), hi - lo - 0.08, kind)
+        level(line, line, lo, hi, reg(kind), lip=0.04, cap_top=False, cap_bottom=False)
+    # Its two bands: pale, stood out a little, a line of light along each.
+    lip, slot = ring(0.35), ring(0.3)
+    region("cornerBar", 6.0, 0.6, "bar")
+    for lo, hi in ((za, z0), (z1, zb)):
+        m, h = (lo + hi) / 2, 0.13
+        for i in range(n):
+            j = (i + 1) % n
+            o = (*outward(line[i], line[j]), 0)
+            q = lambda f, a, b: [(*f[i], a), (*f[j], a), (*f[j], b), (*f[i], b)]
+            face(q(lip, lo, m - h), "truss", o)
+            u = (i % N / N, (i % N + 1) / N)
+            SIDES.append((face(q(slot, m - h, m + h), "screen", o, uvs=[(u[0], 1), (u[1], 1), (u[1], 0), (u[0], 0)]), "cornerBar"))
+            face(q(lip, m + h, hi), "truss", o)
+            for z, up in ((lo, -1), (hi, 1)):
+                face([(*line[i], z), (*line[j], z), (*lip[j], z), (*lip[i], z)], "truss", (0, 0, up))
+    # Underneath: the rim, up in from it, the ground with the mark.
+    wide, up = SWELL["rim"]
+    under, zc = ring(-wide), za + up
+    region("crest", 2 * max(x - CX for x, _ in under), 2 * max(y - CY for _, y in under), "belly")
+    for i in range(n):
+        j = (i + 1) % n
+        o = outward(line[i], line[j])
+        face([(*line[i], za), (*line[j], za), (*under[j], za), (*under[i], za)], "plate", (0, 0, -1))
+        side = lambda lo, hi: [(*under[i], lo), (*under[j], lo), (*under[j], hi), (*under[i], hi)]
+        SIDES.append((face(side(za + 0.02, za + 0.3), "screen", (-o[0], -o[1], 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "cornerBar"))
+        face(side(za + 0.3, zc), "housing", (-o[0], -o[1], 0))
+    x1, y1 = max(x for x, _ in under), max(y for _, y in under)
+    x0, y0 = 2 * CX - x1, 2 * CY - y1
+    SIDES.append((face([(*p, zc) for p in under], "screen", (0, 0, -1), uvs=[((x - x0) / (x1 - x0), (y1 - y) / (y1 - y0)) for x, y in under]), "crest"))
+    # Inside: its screens' dark backs, a floor low down in it with a case on it,
+    # what it hangs by.
+    back, zf = ring(-1.0), z0 + 3.0
+    for i in range(n):
+        j = (i + 1) % n
+        o = outward(line[i], line[j])
+        face([(*line[i], zb), (*line[j], zb), (*back[j], zb), (*back[i], zb)], "truss", (0, 0, 1))
+        face([(*back[i], zf), (*back[j], zf), (*back[j], zb), (*back[i], zb)], "grille", (-o[0], -o[1], 0))
+    face([(*p, zf) for p in back], "deck", (0, 0, 1))
+    box((CX - 3.2, CY - 2.0, zf), (CX + 3.2, CY + 2.0, zf + 5.5), "cabinet")
+    truss(box_foot(9, 6), zb + 3.0, 1.6, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 2.9, CY + sy * 1.4
+            rod((x, y, zb + 4.6), (x, y, SWELL["hang"]), 0.09, "cable", 4)
+            rod((x, y, zb + 3.0), (CX + sx * 11.5, CY + sy * 8.5, zf + 1.0), 0.07, "cable", 4)
+    return line, za
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "tub": build_tub, "swell": build_swell}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -5597,6 +5687,13 @@ print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.i
 # picture's top).
 for f, reg in SIDES:
     r = REGIONS[reg]
+    # (Never backwards: read from the side it faces, right round as it is
+    # there - one under a board from below, its top toward the near side. A
+    # ball's leather has nothing to read.)
+    at = [loop[S_UV].uv.copy() for loop in f.loops]
+    if reg != "ball" and sum(a.x * b.y - b.x * a.y for a, b in zip(at, at[1:] + at[:1])) < 0:
+        for loop in f.loops:
+            loop[S_UV].uv.y = 1 - loop[S_UV].uv.y
     for loop in f.loops:
         u, v1 = loop[S_UV].uv
         v = 1 - v1
@@ -5664,7 +5761,9 @@ def slab(name, pts_list, mat):
 
 
 X0, X1, Y0, Y1 = -13.0, COURT_W + 13.0, -12.0, 62.0
-slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], hexmat("floorMat", "#9a7452"))
+# (What the floor gives back up: maple - and, "swell", whose pale rim lies
+# right over it, that with the dark paint and people round it.)
+slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], hexmat("floorMat", {"swell": "#968c7e"}.get(STYLE, "#9a7452")))
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
@@ -5832,6 +5931,9 @@ CAMS = {
     # The bulge's: from a seat upstairs, from the floor.
     "bulge": ((118, 95, 45), (47, 25, 54), 42),
     "bulgeLow": ((47, 66, 6), (47, 25, 50), 70),
+    # The swell's: from the floor by its corner, from a seat upstairs.
+    "swellLow": ((103, -2, 5), (45, 27, 33), 60),
+    "swell": ((130, 85, 60), (47, 25, 35), 32),
     "bulgeWide": ((47, 25, 60), (200, -20, 88), 90),
     # The cushion's: from the floor seats, from where a photo of it was taken.
     "cushion": ((60, 64, 6), (47, 25, 48), 72),

@@ -98,6 +98,7 @@ import {
 	setNobodyWaitsFor,
 	withGameDeciding,
 } from "../src/worker/core/sync/absentGms.ts";
+import { setGmsToAlert } from "../src/worker/core/sync/gmAlerts.ts";
 import { awayTids, decisionsFor, noteMissed, type Missed } from "./steps.ts";
 import {
 	LeagueDiscord,
@@ -106,6 +107,7 @@ import {
 	nextLate,
 	sendToPhones,
 	splitNews,
+	stillNews,
 	withLate,
 	type Notice,
 	type Phone,
@@ -704,12 +706,13 @@ export class LeagueHost {
 	// Told to the phones, and on its way to Discord. (What that finds out about
 	// them goes in with the next save.)
 	private async tellNews(host: HostState) {
-		const { news } = this;
+		const all = this.news;
 		this.news = [];
-		if (news.length === 0 || !host.people) {
+		if (all.length === 0 || !host.people) {
 			return;
 		}
 		try {
+			const news = await stillNews(all);
 			const { later, gone, sent } = await sendToPhones(host.people, news, {
 				phones: (uids) => this.room.phones(uids),
 				ownerKey: this.ownerKey,
@@ -1441,6 +1444,7 @@ export class LeagueHost {
 
 	private waitForGms({ people }: HostState) {
 		setNobodyWaitsFor(people ? awayTids(people) : []);
+		setGmsToAlert(people ? shownPeople(people).teams : {});
 	}
 
 	// Who is who once the league has gone on without them.

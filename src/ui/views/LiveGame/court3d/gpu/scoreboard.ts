@@ -112,7 +112,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // two long ones and two short held apart on bare trusses, a panel per team beside
 // each picture, the name standing on it (its build_trestle); McKale Center's
 // four leaning in at their feet between two round rings, the name along the sill
-// under each, a long low one over each end (its build_tub). Pauley Pavilion's four
+// under each, a long low one over each end (its build_tub); the Breslin Center's
+// four bowed out, sharp corners between them, a lit line over and under (its
+// build_swell); Pauley Pavilion's four
 // leaning out over their feet, the panels between them narrower down, under a
 // crown with the building's name on it, over a ring and a drum, a long one low
 // on the wall across each of the floor's corners (its build_taper). The
@@ -164,6 +166,7 @@ export const BUILDING_BOARDS = [
 	"marquee",
 	"trestle",
 	"tub",
+	"swell",
 	"taper",
 	"campus",
 	"campusLarge",
@@ -338,23 +341,23 @@ export const parseBoard = (buf: ArrayBuffer): BoardData => {
 // its v when scoreboard.py's export is run again: the browser keeps the old
 // one otherwise).
 const FILES: Record<BoardFile, number> = {
-	cube: 2,
-	tower: 2,
-	halo: 2,
-	ring: 2,
-	wide: 2,
+	cube: 3,
+	tower: 3,
+	halo: 3,
+	ring: 3,
+	wide: 3,
 	corners: 1,
 	lean: 2,
-	comb: 2,
+	comb: 3,
 	garden: 2,
 	drum: 1,
-	round: 1,
+	round: 2,
 	bay: 1,
-	rings: 1,
+	rings: 2,
 	bow: 1,
 	loop: 1,
 	skirt: 1,
-	wedge: 1,
+	wedge: 2,
 	belt: 1,
 	quad: 1,
 	tilt: 1,
@@ -362,8 +365,8 @@ const FILES: Record<BoardFile, number> = {
 	wrap: 1,
 	sweep: 1,
 	vault: 1,
-	crown: 1,
-	brow: 1,
+	crown: 2,
+	brow: 2,
 	lantern: 1,
 	egg: 1,
 	bulge: 1,
@@ -371,27 +374,28 @@ const FILES: Record<BoardFile, number> = {
 	gable: 1,
 	quarters: 1,
 	lodge: 1,
-	disc: 1,
+	disc: 2,
 	fold: 1,
 	wall: 1,
-	hood: 1,
+	hood: 2,
 	slab: 1,
 	gym: 1,
 	bulbs: 1,
-	cant: 1,
+	cant: 2,
 	clocks: 1,
 	hoop: 1,
-	barrel: 1,
+	barrel: 2,
 	block: 2,
 	oval: 1,
 	tiers: 2,
 	cushion: 1,
-	campus: 1,
-	campusLarge: 1,
-	campusSmall: 1,
-	marquee: 2,
+	campus: 2,
+	campusLarge: 2,
+	campusSmall: 2,
+	marquee: 3,
 	trestle: 1,
 	tub: 1,
+	swell: 1,
 	taper: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };

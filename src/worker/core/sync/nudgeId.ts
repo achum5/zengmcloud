@@ -8,7 +8,7 @@ export const stageKeyNow = (): string => `${g.get("season")}-${g.get("phase")}`;
 // league's trade mark is in it - so the holdout hears about it even when the
 // same team was nudged for the same step before.
 export const nudgeId = (
-	kind: "holdout" | "clock",
+	kind: "holdout" | "clock" | "away",
 	stageKey: string,
 	step: number,
 	tid: number,

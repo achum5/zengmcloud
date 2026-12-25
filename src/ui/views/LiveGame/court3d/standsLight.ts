@@ -88,6 +88,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	assembly: [0.085, 0.069],
 	// (College: McKale Center, 140 plays of 31 home games, 2024 to 2026.)
 	mckale: [0.055, 0.025],
+	// (College: the Breslin Center, 124 pictures of 40 home games, 2025 and
+	// 2026: the men's, its grey benches full.)
+	breslin: [0.092, 0.051],
 	// (College: Pauley Pavilion, 195 pictures of 49 home games, 2022 to 2026: the
 	// fuller houses, as Levien.)
 	pauley: [0.092, 0.054],
@@ -325,6 +328,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	allen: [0.068, 1.08],
 	assembly: [0.085, 0.96],
 	mckale: [0.077, 0.99],
+	breslin: [0.094, 1.05],
 	pauley: [0.097, 1.07],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
