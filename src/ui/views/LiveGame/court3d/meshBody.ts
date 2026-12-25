@@ -2195,6 +2195,7 @@ const shoulderOf = (
 export type BonesKept = {
 	posed: Posed[];
 	bone: Record<string, Posed>;
+	limbs: Record<"legR" | "legL" | "armR" | "armL", LimbBones>;
 	// (His neck and his skull, as posed; how thick his neck is, 1 as made.)
 	neck: Neck;
 	girth: number;
@@ -2211,6 +2212,67 @@ export type BonesKept = {
 	n: V3;
 	to: V3;
 };
+// (A limb's pieces, his own - as posed, and at rest - and how long each is at
+// rest: found by name once, when he is made. `p3`: a leg's foot, its toes `p4`;
+// an arm has its hand, and the pieces that turn with it.)
+type LimbBones = {
+	s: "R" | "L";
+	p1: Posed;
+	p2: Posed;
+	p3?: Posed;
+	p4?: Posed;
+	r1: F3;
+	r2: F3;
+	// (Its foot's, or its hand's.)
+	r3: F3;
+	long1: number;
+	long2: number;
+	long3: number;
+	hand?: Posed;
+	upperTurn?: Posed;
+	foreTurn?: Posed;
+	shoulder?: Posed;
+	collar?: Posed;
+	collarRest?: F3;
+};
+const legBones = (bone: Record<string, Posed>, s: "R" | "L"): LimbBones => ({
+	s,
+	p1: bone[`thigh${s}`]!,
+	p2: bone[`shin${s}`]!,
+	p3: bone[`foot${s}`]!,
+	p4: bone[`toes${s}`]!,
+	r1: REST[`thigh${s}`]!,
+	r2: REST[`shin${s}`]!,
+	r3: REST[`foot${s}`]!,
+	long1: BONE_REST[`thigh${s}`]!,
+	long2: BONE_REST[`shin${s}`]!,
+	long3: BONE_REST[`foot${s}`]!,
+	hand: undefined,
+	upperTurn: undefined,
+	foreTurn: undefined,
+	shoulder: undefined,
+	collar: undefined,
+	collarRest: undefined,
+});
+const armBones = (bone: Record<string, Posed>, s: "R" | "L"): LimbBones => ({
+	s,
+	p1: bone[`upper${s}`]!,
+	p2: bone[`fore${s}`]!,
+	p3: undefined,
+	p4: undefined,
+	r1: REST[`upper${s}`]!,
+	r2: REST[`fore${s}`]!,
+	r3: REST[`hand${s}`]!,
+	long1: BONE_REST[`upper${s}`]!,
+	long2: BONE_REST[`fore${s}`]!,
+	long3: 0,
+	hand: bone[`hand${s}`]!,
+	upperTurn: bone[`upperTurn${s}`]!,
+	foreTurn: bone[`foreTurn${s}`]!,
+	shoulder: bone[`shoulder${s}`]!,
+	collar: bone[`collar${s}`]!,
+	collarRest: REST[`collar${s}`]!,
+});
 // (His body's pieces: the frame of each.)
 const BODY_BONES: readonly string[] = [...BODY_META.bones, ...JOINTED];
 export const bonesKept = (): BonesKept => {
@@ -2221,6 +2283,12 @@ export const bonesKept = (): BonesKept => {
 	return {
 		posed: MESH_BONES.map((name) => bone[name] ?? bone.chest!),
 		bone,
+		limbs: {
+			legR: legBones(bone, "R"),
+			legL: legBones(bone, "L"),
+			armR: armBones(bone, "R"),
+			armL: armBones(bone, "L"),
+		},
 		neck: newNeck(),
 		girth: 1,
 		trunk: newTrunk(),
@@ -2365,21 +2433,17 @@ export const poseBones = (
 	turnNeck(kept, sk, H, body.headR, look, bow, tilt, jaw);
 	const limb = (
 		l: Limb,
-		s: "R" | "L",
-		names: [string, string, string | undefined],
+		its: LimbBones,
 		parent: F3,
 		parentRest: F3,
-		rads: [number, number, number],
+		rad1: number,
+		rad2: number,
 	) => {
-		const [n1, n2, n3] = names;
-		const r1 = REST[n1 + s]!;
-		const r2 = REST[n2 + s]!;
-		const p1 = fr[n1 + s]!;
-		const p2 = fr[n2 + s]!;
+		const { s, p1, p2, r1, r2, r3, p3 } = its;
 		const f1 = swungFrom(p1.fr, parentRest, parent, r1, l.root, l.mid);
 		// (His arm turned as a man's is raised: see ARM_VIA.)
 		let on = f1;
-		if (!n3) {
+		if (!p3) {
 			on = swungFrom(
 				kept.swung,
 				parentRest,
@@ -2395,20 +2459,18 @@ export const poseBones = (
 			);
 		}
 		const f2 = swungFrom(p2.fr, r1, on, r2, l.mid, l.end);
-		p1.ax = apart(l.mid, l.root) / (BONE_REST[n1 + s]! * H);
-		p2.ax = apart(l.end, l.mid) / (BONE_REST[n2 + s]! * H);
+		p1.ax = apart(l.mid, l.root) / (its.long1 * H);
+		p2.ax = apart(l.end, l.mid) / (its.long2 * H);
 		const upperRad =
-			rads[0] * (n3 ? 1 : swell(SWELLS.arm, (1 - dot(f1.a, f2.a)) / 1.4));
+			rad1 * (p3 ? 1 : swell(SWELLS.arm, (1 - dot(f1.a, f2.a)) / 1.4));
 		p1.rad = upperRad;
-		p2.rad = rads[1];
-		if (n3) {
-			const r3 = REST[n3 + s]!;
+		p2.rad = rad2;
+		if (p3) {
 			// (His foot as long as a man's: only pointed the way the
 			// skeleton's is - its sole level, side to side, on the floor.)
-			const p3 = fr[n3 + s]!;
 			const foot = swungFrom(p3.fr, r2, f2, r3, l.end, l.tip ?? l.end);
 			p3.ax = 1;
-			p3.rad = rads[2];
+			p3.rad = 1;
 			p2.rad *= swell(SWELLS.calf, dot(f2.a, foot.a) / 0.8);
 			const toesUp = l.toes ?? 0;
 			if (toesUp) {
@@ -2417,9 +2479,9 @@ export const poseBones = (
 			}
 			levelled(foot, s === "L" ? 1 : -1, l.sole ?? 0);
 			// (And his toes, up off the way his foot goes as they lie.)
-			const p4 = fr["toes" + s]!;
+			const p4 = its.p4!;
 			const toes = p4.fr;
-			const far = BALL * BONE_REST[n3 + s]! * H;
+			const far = BALL * its.long3 * H;
 			setV(
 				toes.h,
 				foot.h.f + foot.a.f * far,
@@ -2428,14 +2490,14 @@ export const poseBones = (
 			);
 			rolledInto(toes, foot, toesUp);
 			p4.ax = 1;
-			p4.rad = rads[2];
+			p4.rad = 1;
 		} else {
 			// His hand, the way the court's hand would be: pointed and turned
 			// as it is.
 			const i = s === "R" ? 0 : 1;
-			const ph = fr["hand" + s]!;
+			const ph = its.hand!;
 			const hf = ph.fr;
-			const handRest = REST[`hand${s}`]!;
+			const handRest = r3;
 			if (hands) {
 				// (As unit(hd, f2.a) and unit(ortho(pn, a), f2.f) have them.)
 				const hd = hands.hd[i];
@@ -2469,7 +2531,7 @@ export const poseBones = (
 					free +
 					hinge * (more - 2 * Math.PI * Math.round(more / (2 * Math.PI)));
 			}
-			const pu = fr["upperTurn" + s]!;
+			const pu = its.upperTurn!;
 			copyV(pu.fr.h, f1.h);
 			turnedInto(pu.fr, on, turn);
 			pu.ax = p1.ax;
@@ -2482,14 +2544,14 @@ export const poseBones = (
 				}
 				swungFrom(hf, r2, f2, handRest, l.end, tip);
 			}
-			const pt = fr["foreTurn" + s]!;
+			const pt = its.foreTurn!;
 			copyV(pt.fr.h, f2.h);
 			turnedInto(pt.fr, f2, hands ? turnOf(f2, r2, hf, handRest) : 0);
 			pt.ax = p2.ax;
-			pt.rad = rads[1];
+			pt.rad = rad2;
 			// His shoulder: half with his chest, half with his arm - as it
 			// hangs, till it is raised (see shoulderOf).
-			const sh = fr["shoulder" + s]!;
+			const sh = its.shoulder!;
 			shoulderOf(
 				sh.fr,
 				kept,
@@ -2510,8 +2572,8 @@ export const poseBones = (
 			sh.ax = (1 + p1.ax) / 2;
 			sh.rad = (chestG + upperRad) / 2;
 			// His collarbone: off his breastbone, to where his shoulder is.
-			const co = fr["collar" + s]!;
-			const cr = REST["collar" + s]!;
+			const co = its.collar!;
+			const cr = its.collarRest!;
 			const C = sk.chest;
 			const down = COLLAR_DOWN * H;
 			const off = cr.h.s * H * chestG;
@@ -2534,30 +2596,27 @@ export const poseBones = (
 	const calfG = Math.pow(limbG(body.calfR, typical.calfR), LOWER_BUILD);
 	const upperG = limbG(body.upperR, typical.upperR) * (1 + 0.1 * build);
 	const foreG = Math.pow(limbG(body.foreR, typical.foreR), LOWER_BUILD);
-	limb(sk.legR, "R", ["thigh", "shin", "foot"], pelvis, REST.pelvis!, [
-		thighG,
-		calfG,
-		1,
-	]);
-	limb(sk.legL, "L", ["thigh", "shin", "foot"], pelvis, REST.pelvis!, [
-		thighG,
-		calfG,
-		1,
-	]);
+	const { legR, legL, armR, armL } = kept.limbs;
+	limb(sk.legR, legR, pelvis, REST.pelvis!, thighG, calfG);
+	limb(sk.legL, legL, pelvis, REST.pelvis!, thighG, calfG);
 	const { upper, fore } = body;
 	const [R, L] = kept.arms;
-	const armR = armOnBlade(sk.armR, trunk, sk.chest, -1, H, upper, fore, R);
-	const armL = armOnBlade(sk.armL, trunk, sk.chest, 1, H, upper, fore, L);
-	limb(armR, "R", ["upper", "fore", undefined], chest, REST.chest!, [
+	limb(
+		armOnBlade(sk.armR, trunk, sk.chest, -1, H, upper, fore, R),
+		armR,
+		chest,
+		REST.chest!,
 		upperG,
 		foreG,
-		foreG,
-	]);
-	limb(armL, "L", ["upper", "fore", undefined], chest, REST.chest!, [
+	);
+	limb(
+		armOnBlade(sk.armL, trunk, sk.chest, 1, H, upper, fore, L),
+		armL,
+		chest,
+		REST.chest!,
 		upperG,
 		foreG,
-		foreG,
-	]);
+	);
 	const posed = kept.posed;
 	// His fingers and thumb, on his hands.
 	for (const side of [0, 1] as const) {

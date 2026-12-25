@@ -11,56 +11,97 @@ import type { OwnBoards, SyncTransport } from "./types.ts";
 const AGAIN_AFTER_MS = 10_000;
 
 let transport: SyncTransport | undefined;
-let listening:
-	| { tid: number; stop?: () => void; boards?: OwnBoards; deadAt?: number }
-	| undefined;
+type Listening = {
+	tid: number;
+	// Whether it's this device's person's own team.
+	isTheirs: boolean;
+	stop?: () => void;
+	// (Undefined until the room has said what they are: not the same as none.)
+	boards?: OwnBoards;
+	deadAt?: number;
+	again?: ReturnType<typeof setTimeout>;
+};
+let listening: Listening | undefined;
+
+const refresh = () => {
+	void toUI("realtimeUpdate", [["playerMovement"]]);
+};
 
 export const setupOwnBoards = (theTransport: SyncTransport) => {
 	teardownOwnBoards();
 	transport = theTransport;
 	// (A page from before there was a room had none to show.)
-	void toUI("realtimeUpdate", [["playerMovement"]]);
+	refresh();
+};
+
+const stopListening = () => {
+	clearTimeout(listening?.again);
+	listening?.stop?.();
+	listening = undefined;
 };
 
 export const teardownOwnBoards = () => {
-	listening?.stop?.();
-	listening = undefined;
+	stopListening();
 	transport = undefined;
 };
 
+const listenTo = ({ tid, isTheirs }: Pick<Listening, "tid" | "isTheirs">) => {
+	stopListening();
+	const now: Listening = { tid, isTheirs };
+	listening = now;
+	now.stop = transport!.subscribeOwnBoards!(
+		tid,
+		({ fa, draft }) => {
+			if (listening !== now) {
+				return;
+			}
+			const boards = { fa, draft };
+			// (That there are none is news too, the first time.)
+			const isNews = !isEqual(boards, now.boards);
+			now.boards = boards;
+			if (isNews) {
+				refresh();
+			}
+		},
+		() => {
+			if (listening !== now) {
+				return;
+			}
+			// Somebody else's team, or the server hasn't heard whose it is yet: it
+			// will have in a moment, if it's theirs.
+			const before = now.boards;
+			now.deadAt = Date.now();
+			now.boards = undefined;
+			if (before) {
+				refresh();
+			}
+			if (isTheirs) {
+				now.again = setTimeout(() => {
+					listenTo(now);
+				}, AGAIN_AFTER_MS);
+			}
+		},
+	);
+};
+
 // Undefined where there are none to make: with nobody's team, only watching.
-export const ownBoards = (): OwnBoards | undefined => {
-	if (!transport?.subscribeOwnBoards || (onlyWatches() && !partHere()?.team)) {
+// `known`: whether the room has said what they are. Till then there are none to
+// show, nor to change: what's sent takes the place of what it has.
+export const ownBoards = (): (OwnBoards & { known: boolean }) | undefined => {
+	const team = partHere()?.team;
+	if (!transport?.subscribeOwnBoards || (onlyWatches() && !team)) {
 		return;
 	}
 	const tid = g.get("userTid");
+	const isTheirs = team?.tid === tid;
 	if (
 		listening?.tid !== tid ||
+		listening.isTheirs !== isTheirs ||
 		(listening.deadAt !== undefined &&
 			Date.now() - listening.deadAt > AGAIN_AFTER_MS)
 	) {
-		listening?.stop?.();
-		const now: NonNullable<typeof listening> = { tid };
-		listening = now;
-		now.stop = transport.subscribeOwnBoards(
-			tid,
-			({ fa, draft }) => {
-				if (listening !== now) {
-					return;
-				}
-				const boards = { fa, draft };
-				const isNews = !isEqual(boards, now.boards ?? {});
-				now.boards = boards;
-				if (isNews) {
-					void toUI("realtimeUpdate", [["playerMovement"]]);
-				}
-			},
-			() => {
-				// (Somebody else's team now, or the server hasn't heard whose it is.)
-				now.deadAt = Date.now();
-				now.boards = undefined;
-			},
-		);
+		listenTo({ tid, isTheirs });
 	}
-	return listening.boards ?? {};
+	const boards = listening?.boards;
+	return { ...boards, known: boards !== undefined };
 };

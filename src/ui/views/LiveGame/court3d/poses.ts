@@ -383,21 +383,97 @@ export const mirror = (q: Pose): Pose => {
 	return out;
 };
 
-// (Its keys gone through in place, not made into a list each time: on a
-// phone the page's own time goes on clearing away what each frame made.
-// A pose is a plain object - nothing of its own to go through but its
-// angles, in the same order.)
+// (Each angle named, not gone through by name: a few hundred of these are made
+// for every frame of ten men, and looked up one by one by a name only known as
+// it runs, they were most of what a man's pose cost.)
 export const lerpPose = (a: Pose, b: Pose, f: number): Pose => {
-	const out = { ...a };
 	// (None of the way: as he is - only his arms easing over, say.)
 	if (f === 0) {
-		return out;
+		return { ...a };
 	}
-	for (const k in a) {
-		const key = k as keyof Pose;
-		out[key] = a[key] + (b[key] - a[key]) * f;
-	}
-	return out;
+	return {
+		...a,
+		hipN: a.hipN + (b.hipN - a.hipN) * f,
+		kneeN: a.kneeN + (b.kneeN - a.kneeN) * f,
+		hipF: a.hipF + (b.hipF - a.hipF) * f,
+		kneeF: a.kneeF + (b.kneeF - a.kneeF) * f,
+		shN: a.shN + (b.shN - a.shN) * f,
+		elN: a.elN + (b.elN - a.elN) * f,
+		shF: a.shF + (b.shF - a.shF) * f,
+		elF: a.elF + (b.elF - a.elF) * f,
+		lean: a.lean + (b.lean - a.lean) * f,
+		abN: a.abN + (b.abN - a.abN) * f,
+		abF: a.abF + (b.abF - a.abF) * f,
+		wide: a.wide + (b.wide - a.wide) * f,
+		wideN: a.wideN + (b.wideN - a.wideN) * f,
+		wideF: a.wideF + (b.wideF - a.wideF) * f,
+		wrN: a.wrN + (b.wrN - a.wrN) * f,
+		wrF: a.wrF + (b.wrF - a.wrF) * f,
+		flare: a.flare + (b.flare - a.flare) * f,
+		elbowN: a.elbowN + (b.elbowN - a.elbowN) * f,
+		elbowF: a.elbowF + (b.elbowF - a.elbowF) * f,
+		plant: a.plant + (b.plant - a.plant) * f,
+		tuck: a.tuck + (b.tuck - a.tuck) * f,
+		free: a.free + (b.free - a.free) * f,
+		toe: a.toe + (b.toe - a.toe) * f,
+		toeN: a.toeN + (b.toeN - a.toeN) * f,
+		toeF: a.toeF + (b.toeF - a.toeF) * f,
+		curlN: a.curlN + (b.curlN - a.curlN) * f,
+		curlF: a.curlF + (b.curlF - a.curlF) * f,
+		raiseN: a.raiseN + (b.raiseN - a.raiseN) * f,
+		raiseF: a.raiseF + (b.raiseF - a.raiseF) * f,
+		legs: a.legs + (b.legs - a.legs) * f,
+		spinN: a.spinN + (b.spinN - a.spinN) * f,
+		spinF: a.spinF + (b.spinF - a.spinF) * f,
+		footN: a.footN + (b.footN - a.footN) * f,
+		footF: a.footF + (b.footF - a.footF) * f,
+		twist: a.twist + (b.twist - a.twist) * f,
+		tilt: a.tilt + (b.tilt - a.tilt) * f,
+		hipTilt: a.hipTilt + (b.hipTilt - a.hipTilt) * f,
+		sideBend: a.sideBend + (b.sideBend - a.sideBend) * f,
+		lines: a.lines + (b.lines - a.lines) * f,
+		pitch: a.pitch + (b.pitch - a.pitch) * f,
+		roll: a.roll + (b.roll - a.roll) * f,
+		layF: a.layF + (b.layF - a.layF) * f,
+		layS: a.layS + (b.layS - a.layS) * f,
+		layU: a.layU + (b.layU - a.layU) * f,
+		onHipN: a.onHipN + (b.onHipN - a.onHipN) * f,
+		onHipF: a.onHipF + (b.onHipF - a.onHipF) * f,
+		foldN: a.foldN + (b.foldN - a.foldN) * f,
+		foldF: a.foldF + (b.foldF - a.foldF) * f,
+		teeN: a.teeN + (b.teeN - a.teeN) * f,
+		teeF: a.teeF + (b.teeF - a.teeF) * f,
+		onHeadN: a.onHeadN + (b.onHeadN - a.onHeadN) * f,
+		onHeadF: a.onHeadF + (b.onHeadF - a.onHeadF) * f,
+		onKneeN: a.onKneeN + (b.onKneeN - a.onKneeN) * f,
+		onKneeF: a.onKneeF + (b.onKneeF - a.onKneeF) * f,
+		flexN: a.flexN + (b.flexN - a.flexN) * f,
+		flexF: a.flexF + (b.flexF - a.flexF) * f,
+		hugN: a.hugN + (b.hugN - a.hugN) * f,
+		hugF: a.hugF + (b.hugF - a.hugF) * f,
+		hugIn: a.hugIn + (b.hugIn - a.hugIn) * f,
+		hugPat: a.hugPat + (b.hugPat - a.hugPat) * f,
+		shake: a.shake + (b.shake - a.shake) * f,
+		nod: a.nod + (b.nod - a.nod) * f,
+		faceN: a.faceN + (b.faceN - a.faceN) * f,
+		faceF: a.faceF + (b.faceF - a.faceF) * f,
+		faceHi: a.faceHi + (b.faceHi - a.faceHi) * f,
+		drinkN: a.drinkN + (b.drinkN - a.drinkN) * f,
+		drinkF: a.drinkF + (b.drinkF - a.drinkF) * f,
+		heartN: a.heartN + (b.heartN - a.heartN) * f,
+		heartF: a.heartF + (b.heartF - a.heartF) * f,
+		clasp: a.clasp + (b.clasp - a.clasp) * f,
+		claspOut: a.claspOut + (b.claspOut - a.claspOut) * f,
+		claspUp: a.claspUp + (b.claspUp - a.claspUp) * f,
+		claspApart: a.claspApart + (b.claspApart - a.claspApart) * f,
+		claspGrip: a.claspGrip + (b.claspGrip - a.claspGrip) * f,
+		camera: a.camera + (b.camera - a.camera) * f,
+		cameraLap: a.cameraLap + (b.cameraLap - a.cameraLap) * f,
+		inHands: a.inHands + (b.inHands - a.inHands) * f,
+		hung: a.hung + (b.hung - a.hung) * f,
+		grin: a.grin + (b.grin - a.grin) * f,
+		yell: a.yell + (b.yell - a.yell) * f,
+	};
 };
 
 export const keyedPose = (keys: [number, Pose][], u: number): Pose => {
@@ -424,7 +500,7 @@ export const keyedSmooth = (keys: [number, Pose][], u: number): Pose => {
 			}
 			const h = u1 - u0;
 			const t = (u - u0) / h;
-			const m = slopesOf(keys);
+			const { slopes: m, moves } = curveOf(keys);
 			const m0 = m[i - 1]!;
 			const m1 = m[i]!;
 			const a = (2 * t - 3) * t * t + 1;
@@ -432,8 +508,7 @@ export const keyedSmooth = (keys: [number, Pose][], u: number): Pose => {
 			const c = (3 - 2 * t) * t * t;
 			const d = (t - 1) * t * t * h;
 			const out = { ...p0 };
-			for (const n in p0) {
-				const k = n as keyof Pose;
+			for (const k of moves[i - 1]!) {
 				out[k] = a * p0[k] + b * m0[k] + c * p1[k] + d * m1[k];
 			}
 			return out;
@@ -446,12 +521,31 @@ export const keyedSmooth = (keys: [number, Pose][], u: number): Pose => {
 // out weighted to the shorter (Fritsch-Carlson, as PCHIP has it - the
 // ends from the two ways next to them, no faster than three times the
 // one).
-const slopes = new WeakMap<[number, Pose][], Pose[]>();
-const slopesOf = (keys: [number, Pose][]): Pose[] => {
-	const had = slopes.get(keys);
-	if (had) {
-		return had;
+// (And which of his angles move at all from each to the next: a move has most of
+// a body's eighty where they were, and those are as they are.)
+type Curve = { slopes: Pose[]; moves: (keyof Pose)[][] };
+const movesOver = (p0: Pose, p1: Pose, m0: Pose, m1: Pose): (keyof Pose)[] =>
+	(Object.keys(p0) as (keyof Pose)[]).filter(
+		(k) => p0[k] !== p1[k] || m0[k] !== 0 || m1[k] !== 0,
+	);
+const curves = new WeakMap<[number, Pose][], Curve>();
+const curveOf = (keys: [number, Pose][]): Curve => {
+	let c = curves.get(keys);
+	if (!c) {
+		const slopes = slopesOf(keys);
+		c = {
+			slopes,
+			moves: slopes
+				.slice(1)
+				.map((m1, i) =>
+					movesOver(keys[i]![1], keys[i + 1]![1], slopes[i]!, m1),
+				),
+		};
+		curves.set(keys, c);
 	}
+	return c;
+};
+const slopesOf = (keys: [number, Pose][]): Pose[] => {
 	const n = keys.length;
 	const first = keys[0]![1];
 	const out = keys.map(() => ({ ...first }));
@@ -487,7 +581,6 @@ const slopesOf = (keys: [number, Pose][]): Pose[] => {
 		out[n - 1]![k] =
 			n < 2 ? 0 : end(h[n - 2]!, h[n - 3] ?? 0, d[n - 2]!, d[n - 3] ?? 0);
 	}
-	slopes.set(keys, out);
 	return out;
 };
 
@@ -16388,7 +16481,7 @@ export const poseNow = (anim: AnimName, phase: number): Pose => {
 // angle at each frame going the way the frames either side have it (or
 // still, at the far end of a swing - never on past a frame), so a sway or
 // a bounce flows rather than ticking from one frame to the next.
-const loopCurves = new WeakMap<object, { frames: Pose[]; slopes: Pose[] }>();
+const loopCurves = new WeakMap<object, Curve & { frames: Pose[] }>();
 const loopSmooth = (
 	a: { n: number; pose: (i: number) => Pose },
 	phase: number,
@@ -16415,7 +16508,10 @@ const loopSmooth = (
 			}
 			return m;
 		});
-		c = { frames, slopes };
+		const moves = frames.map((f, i) =>
+			movesOver(f, frames[(i + 1) % n]!, slopes[i]!, slopes[(i + 1) % n]!),
+		);
+		c = { frames, slopes, moves };
 		loopCurves.set(a, c);
 	}
 	const p = (((phase % 1) + 1) % 1) * n;
@@ -16430,8 +16526,7 @@ const loopSmooth = (
 	const h01 = (3 - 2 * t) * t * t;
 	const h11 = (t - 1) * t * t;
 	const out = { ...p0 };
-	for (const n in p0) {
-		const k = n as keyof Pose;
+	for (const k of c.moves[i]!) {
 		out[k] = h00 * p0[k] + h10 * m0[k] + h01 * p1[k] + h11 * m1[k];
 	}
 	return out;

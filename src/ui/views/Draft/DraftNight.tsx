@@ -108,7 +108,7 @@ export const DraftNight = ({
 									: "Give this pick its time once more"
 							}
 							onClick={() =>
-								ask(() => toWorker("main", "giveMoreTime", undefined))
+								ask(() => toWorker("main", "giveMoreTime", night.stepKey))
 							}
 						>
 							More time
@@ -136,7 +136,9 @@ export const DraftNight = ({
 										okText: "Take back",
 									})
 								) {
-									await ask(() => toWorker("main", "draftTakeBack", undefined));
+									await ask(() =>
+										toWorker("main", "draftTakeBack", night.lastPid),
+									);
 								}
 							}}
 						>
