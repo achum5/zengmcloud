@@ -1080,6 +1080,8 @@ export const COLLEGE_BOWLS: Record<
 		// (What its materials are, where not as the others' - see ARENA_BOWLS.)
 		colors?: ArenaBowl["colors"];
 		board?: BoardStyle | BuildingBoard;
+		// Its seats' shells, where they aren't the color of what is sat on.
+		seatShell?: string;
 	}
 > = {
 	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats
@@ -1092,6 +1094,30 @@ export const COLLEGE_BOWLS: Record<
 		// the others below that have their own.)
 		colors: { tread: "#8a867f", riser: "#6b6863", concrete: "#8a867f" },
 		board: "campusLarge",
+	},
+	// The Dean Dome's (Alex's photos and chart, arenas/college/1-mega-dean-dome):
+	// eight-sided, two decks right round under a hipped steel roof with a window
+	// in its top; its left end pulled in over a stage; no board over center court,
+	// a long one out over each corner. (Its own blue: SchoolArena paint.)
+	deanDome: {
+		v: 1,
+		tier: 1,
+		board: "quarters",
+		colors: {
+			slab: "#77736b",
+			riserL: "#5c5a55",
+			concreteL: "#8b877e",
+			gold: "#8c7c48",
+			woodDark: "#4c3b2c",
+			woodLight: "#c69a5e",
+			panel: "#d9dce0",
+			cream: "#b9ae98",
+			ceiling: "#8d8270",
+			boxFront: "#2b2f37",
+			column: "#9aa0a8",
+			steel: "#878c94",
+			alum: "#7b7e84",
+		},
 	},
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
@@ -1453,6 +1479,30 @@ export const COLLEGE_BOWLS: Record<
 			ceiling: "#34383f",
 			steel: "#565b64",
 			concreteL: "#77777a",
+		},
+	},
+	// Pauley Pavilion's (photos and plans, arenas/college/3-large-pauley): eight
+	// flats, two decks with a wide open walk between them, padded seats in black
+	// shells, a gold ceiling's edge with a ribbon board right round it under dark
+	// trusses; four screens leaning out over a ring, a long one low on the wall
+	// at each of the floor's corners. (Its walls' fronts and the gold in greys: a
+	// school's own colors, SchoolArena paint.)
+	pauley: {
+		v: 1,
+		tier: 3,
+		board: "taper",
+		seatShell: "#17181b",
+		colors: {
+			boxFront: "#2f343d",
+			cream: "#67686b",
+			tread: "#3b3b3e",
+			concreteL: "#8b8a86",
+			slab: "#6b6a6b",
+			woodLight: "#c79a62",
+			woodDark: "#4a3022",
+			plaster: "#d5d6d8",
+			ceiling: "#77787b",
+			steel: "#77797c",
 		},
 	},
 };

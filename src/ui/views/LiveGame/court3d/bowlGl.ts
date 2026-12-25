@@ -465,7 +465,8 @@ void main() {
 // back, wide enough to meet the next one's), 6 one of its third (the gold
 // among Miami's red ones), 7 and 8 its fourth and fifth (New Orleans's pale
 // ones among its blue), 9 a plank as 4's in the seats' own color (Allen
-// Fieldhouse's, blue over red).
+// Fieldhouse's, blue over red), 10 none at all, a place to stand (5 too: its
+// plank is in the shell).
 const SEAT_VERT = `#version 300 es
 in vec3 aLocal;
 in float aShade;
@@ -498,7 +499,7 @@ void main() {
 	}
 	vec3 p = aSeat.xyz * uUnit + vec3(r * l.x + f * l.y, l.z);
 	// (5: a place on a bleacher's bench, built with it - no chair.)
-	gl_Position = kind == 5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
+	gl_Position = kind == 5 || kind == 10 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
 	vLight = seenLight(aSeatL.rgb * aSeatL.rgb * houseAt(aSeat.z * uUnit), gl_Position.w) * aShade * ${SEAT_LIGHT.toFixed(2)} * rowLight(p);
 	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : kind == 6 ? uSeatThird : kind == 7 ? uSeatFourth : kind == 8 ? uSeatFifth : kind == 2 ? uSeatUpper : uSeat;
@@ -580,11 +581,14 @@ int fanPose(vec4 seat, vec4 fan, out float mirror, out float lift, out vec3 sits
 	} else if (arms == 2 || arms == 4) {
 		wave = fract(uNow * pace / ${FAN_NOW_AND_THEN_S.toFixed(3)} + when) < mix(0.2, 0.4, more);
 	}
-	if (st.x * 65535.0 > fan.z) {
-		if (arms == 1 && byteOf(h2, 1) > 0.55) {
+	// (Who stands where there is no seat - 16, see bowlFans.ts seatCrowd - is up
+	// with the rest of them and, till they are, up and still.)
+	bool roused = st.x * 65535.0 > fan.z;
+	if (roused || (flags & 16) != 0) {
+		if (roused && arms == 1 && byteOf(h2, 1) > 0.55) {
 			lift = ${FAN_JUMP_FT.toFixed(2)} * max(0.0, sin(6.2832 * (uNow * pace * 1.6 + more)));
 		}
-		return wave ? 2 : arms == 4 || arms == -1 ? 4 : 1;
+		return !roused ? 4 : wave ? 2 : arms == 4 || arms == -1 ? 4 : 1;
 	}
 	if ((flags & 4) != 0) {
 		int hands = int(round(st.z));

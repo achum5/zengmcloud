@@ -12773,6 +12773,291 @@ ARENAS["assembly"] = {**_assembly(), "SEAT": NEUTRAL_SEAT, "TRIM": "#3b4049"}
 ARENAS["school-BLO"] = _assembly()
 
 
+# PAULEY PAVILION, Los Angeles (1965, all but rebuilt in 2012), UCLA's - and, in
+# grey, one of the three buildings a school with 12,500 seats or more plays in
+# (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-24) off eight photos from its
+# seats, their cameras solved from the court's own lines and held against each
+# other: within a foot or so. Pictures: arenas/college/3-large-pauley. North is
+# the far side, west (the students and the band) the left end.
+#   One bowl of eight flats: stands pulled out to the floor along the sides and
+# behind the baskets, the corners open between them down to the floor; behind
+# them fifteen rows all round over a low wall, chairs with black backs, the
+# first six rows blue, the rest and the deck over them black; a walk with a
+# parapet over it, doors out through that; eleven rows more. Over the last ones
+# a low yellow ceiling, its edge a yellow band with a ribbon board all round;
+# from there up dark, a flat roof on grey trusses both ways. A board on the wall
+# across each corner, over a way out.
+def _pau_x(D, back=0.0):
+    # Where a side's flat turns into the corner's, along the court, D out.
+    return 82.63 + 0.41421 * D - back
+
+
+def _pau_y(D, back=0.0):
+    # And an end's, across it.
+    return 31.1 + 0.41421 * D - back
+
+
+def _pau_c(t, D):
+    # A point on a corner's flat, t ft along it from its middle toward the end.
+    n, m = D + 76.1, 36.4 + t
+    return ("P", round((n + m) / math.sqrt(2), 3), round((n - m) / math.sqrt(2), 3))
+
+
+_PAU_END = 29.5  # an end's rows, so much further past the baseline
+_PAU_A = {"front": 38.1, "rows": 15, "rd": 2.8, "z0": 10.6, "rise": (1.21, 0.016)}
+_PAU_B = {"front": 89.0, "rows": 11, "rd": 2.84, "z0": 34.5, "rise": (1.5, 0.0)}
+_PAU_WALK = 29.7
+_PAU_TOP = 51.0
+_PAU_SOFFIT = 53.9
+_PAU_WASH = 12.0  # (a foot of it)
+_PAU_WAY = {"stairs": (), "exit": True, "sign": 0.4, "signMat": "boxFront", "accent": "boxFront", "wayMat": "slab", "endMat": "boxFront", "foot": _PAU_WALK, "door": 8.6, "h0": 2.0, "h1": 2.0, "hb": 0.3, "deep": 3.0}
+
+
+def _pau_decks():
+    # The stands pulled out along the sides: the far one a walk nearer.
+    low = {"kind": "lower", "mats": ("tread", "riser", "concreteL"), "wall": "riser", "ends": [(0.0, "riser", 0.0)], "handrails": "loops", "aisles": [S(19.4), S(55.2), S(66.9)], "aisleW": 3.4, "on": 10.6, "z0": 1.0, "rise": (0.955, 0.0)}
+    at_bend = [(38.0, S(_pau_x(38.0, 2.3))), (90.0, S(_pau_x(90.0, 2.3)))], [(38.0, E(_pau_y(38.0, 2.3))), (90.0, E(_pau_y(90.0, 2.3)))]
+    over = [(80.0, S(_pau_x(80.0, 2.3))), (125.0, S(_pau_x(125.0, 2.3)))], [(80.0, E(_pau_y(80.0, 2.3))), (125.0, E(_pau_y(125.0, 2.3)))]
+    # (Rows 14 and 15 give way to a platform: along the near side but for its
+    # middle, behind the baskets, round the right end's near half.)
+    flat = [
+        ("from", "nr", S(80.8), "nr", S(57.2)), ("from", "nr", S(53.2), "nr", S(21.4)), ("from", "nl", S(21.4), "nl", S(53.2)), ("from", "nl", S(57.2), "nl", S(80.8)),
+        ("end", E(30.4)),
+    ]
+    decks = [
+        {**low, "span": ("side", S(68.7), "far"), "front": 12.0, "rows": 9, "rd": 2.88},
+        {**low, "span": ("side", S(68.7), "near"), "front": 20.0, "rows": 7, "rd": 2.56, "z0": 1.3, "rise": (0.93, 0.0), "kinds": [(("side", S(68.7), "near"), 6, 7, "third")]},
+        {
+            **_PAU_A, "span": ("ring",), "kind": "lower", "mats": ("tread", "riser", "concreteL"), "wall": "slab", "lip": 0.35, "cap": "alum",
+            "handrails": "loops", "aisleW": 3.6, "on": _PAU_WALK,
+            "aisles": [S(19.4), S(55.2), S(82.8), E(0.0), E(32.4), *at_bend, {"at": _pau_c(0.0, 60.0), "rows": (6, 15)}],
+            "kinds": [(("ring",), 6, 15, "dark")],
+            "short": [(g, 13) for g in flat],
+        },
+        {
+            **_PAU_B, "span": ("ring",), "kind": "dark", "mats": ("tread", "riser", "concreteL"), "wall": "slab", "foot": _PAU_WALK, "lip": 2.0, "cap": "slab", "jut": ("boxFront", 0.3),
+            "handrails": False, "aisleW": 3.6, "on": _PAU_TOP,
+            "aisles": [S(22.2), S(56.5), S(96.0), E(52.3), *over, _pau_c(-13.7, 105.0), _pau_c(13.7, 105.0)],
+            "late": [(("from", q, S(98.0, 95.0), q, S(_pau_x(95.0, 4.2), 95.0)) if q in ("fr", "nl") else ("from", q, S(_pau_x(95.0, 4.2), 95.0), q, S(98.0, 95.0)), 4) for q in ("fl", "fr", "nl", "nr")]
+            + [(("corner", _pau_c(-11.8, 95.0), _pau_c(11.8, 95.0)), 4)],
+            "ways": [{**_PAU_WAY, "at": [S(43.8)], "w": 11.4, "rows": (0, 4)}, {**_PAU_WAY, "at": [E(36.8)], "w": 15.4, "rows": (0, 4)}],
+        },
+    ]
+    return decks
+
+
+def _pau_strips():
+    n = 40.0
+    out = [
+        # The walk between the two, and behind the last row.
+        {"span": ("ring",), "mat": "slab", "pts": [(80.1, _PAU_WALK), (89.0, _PAU_WALK)], "step": n},
+        {"span": ("ring",), "mat": "slab", "pts": [(120.24, _PAU_TOP), (122.0, _PAU_TOP)], "step": n},
+        # The yellow over it: the wall, the ceiling, its edge; the ribbon board.
+        {"span": ("ring",), "mat": "cream", "pts": [(122.0, _PAU_TOP), (122.0, 58.0), (85.4, _PAU_SOFFIT), (85.4, 61.6)], "step": n, "n": 1},
+        {"span": ("ring",), "mat": "black", "pts": [(85.4, _PAU_SOFFIT), (84.7, 54.2), (84.7, 54.6)], "step": n},
+        {"span": ("ring",), "mat": "ribbon", "pts": [(84.7, 54.6), (84.7, 57.7)]},
+        {"span": ("ring",), "mat": "black", "pts": [(84.7, 57.7), (85.4, 57.9)], "step": n},
+        # And on up: dark, back to the building's own walls.
+        {"span": ("ring",), "mat": "fascia", "pts": [(85.4, 61.6), (120.0, 61.6), (120.0, 79.4)], "step": n},
+        # The boards on the walls across the corners.
+        {"span": ("corner", _pau_c(-10.7, 37.4), _pau_c(10.7, 37.4)), "mat": "black", "pts": [(37.4, 8.6), (37.4, 12.3)]},
+        {"span": ("corner", _pau_c(-10.9, 37.4), _pau_c(10.9, 37.4)), "mat": "black", "pts": [(37.9, 8.55), (37.45, 8.55), (37.45, 12.35), (37.9, 12.35), (37.9, 8.55)], "ends": "black"},
+    ]
+    return out
+
+
+def _pau_platforms():
+    # The platforms in the last two rows' place, a rail along each.
+    out = []
+    for a, b, q in ((57.3, 80.7, "nl"), (21.5, 53.1, "nl"), (57.3, 80.7, "nr"), (21.5, 53.1, "nr")):
+        g = ("from", q, S(a), q, S(b)) if q == "nl" else ("from", q, S(b), q, S(a))
+        out += [{"span": g, "mat": "slab", "pts": [(75.0, 25.4), (75.0, _PAU_WALK), (80.1, _PAU_WALK)], "step": 40.0, "ends": "slab", "endPts": [(75.0, 25.4), (75.0, _PAU_WALK), (80.1, _PAU_WALK), (80.1, 27.0)]}]
+        out += [{"span": g, "mat": "slab", "pts": [(75.0, _PAU_WALK), (75.25, _PAU_WALK)], "rail": 2.8, "step": 8.0}]
+    for a, b in ((-30.3, -1.9), (1.9, 30.3)):
+        for e in ("l", "r"):
+            q0, q1 = (("f" if a < 0 else "n") + e, ("f" if b < 0 else "n") + e)
+            g = ("from", q0, E(abs(a)), q1, E(abs(b))) if e == "r" else ("from", q1, E(abs(b)), q0, E(abs(a)))
+            out += [{"span": g, "mat": "slab", "pts": [(75.0, 25.4), (75.0, _PAU_WALK), (80.1, _PAU_WALK)], "step": 40.0, "ends": "slab", "endPts": [(75.0, 25.4), (75.0, _PAU_WALK), (80.1, _PAU_WALK), (80.1, 27.0)]}]
+            out += [{"span": g, "mat": "slab", "pts": [(75.0, _PAU_WALK), (75.25, _PAU_WALK)], "rail": 2.8, "step": 8.0}]
+    return out
+
+
+def _pau_openings():
+    # The parapet where the rows over it start higher: its wall and the floor
+    # behind it, the way out through it.
+    out, walls = [], []
+    side = lambda q, a, b: ("from", q, a, q, b) if q in ("fr", "nl") else ("from", q, b, q, a)
+    # (An opening's side: up to its ceiling, and the wall's end over that.)
+    jambs = [(89.0, _PAU_WALK), (100.36, _PAU_WALK), (100.36, 34.6), (89.0, 34.6)], [(89.0, 34.6), (89.6, 34.6), (89.6, 36.5), (89.0, 36.5)]
+    for q in ("fl", "fr", "nl", "nr"):
+        x0, x1 = 98.0, _pau_x(95.0, 4.2)
+        for a, b in ((x0, 104.9), (112.0, x1)):
+            out += [{"span": side(q, S(a, 95.0), S(b, 95.0)), "mat": "slab", "pts": [(89.0, _PAU_WALK), (89.0, 36.5), (89.6, 36.5), (89.6, 34.6), (100.36, 34.6)], "step": 40.0}]
+        out += [{"span": side(q, S(104.9, 95.0), S(112.0, 95.0)), "mat": "slab", "pts": [(89.0, _PAU_WALK), (100.36, _PAU_WALK)], "step": 40.0}]
+        walls += [{"at": S(x), "only": (q,), "mat": "boxFront", "pts": pts} for x in (104.9, 112.0) for pts in jambs]
+        walls += [{"at": S(x), "only": (q,), "mat": "slab", "pts": [(89.0, 34.5), (100.36, 34.5), (100.36, 40.5), (89.0, 36.5)]} for x in (x0, x1)]
+    for a, b in ((-11.8, -4.9), (4.9, 11.8)):
+        out += [{"span": ("corner", _pau_c(a, 95.0), _pau_c(b, 95.0)), "mat": "slab", "pts": [(89.0, _PAU_WALK), (89.0, 36.5), (89.6, 36.5), (89.6, 34.6), (100.36, 34.6)], "step": 40.0}]
+    out += [{"span": ("corner", _pau_c(-4.9, 95.0), _pau_c(4.9, 95.0)), "mat": "slab", "pts": [(89.0, _PAU_WALK), (100.36, _PAU_WALK)], "step": 40.0}]
+    walls += [{"at": _pau_c(t, 95.0), "mat": "boxFront", "pts": pts} for t in (-4.9, 4.9) for pts in jambs]
+    return out, walls
+
+
+def _pau_panels():
+    P3 = lambda x, y, z: (47.0 + x, 25.0 + y, z)
+    out = []
+    flat = lambda m, x0, x1, y0, y1, z: out.append({"mat": m, "pts": [P3(x0, y0, z), P3(x1, y0, z), P3(x1, y1, z), P3(x0, y1, z)], "out": (0, 0, 1)})
+    # The floor out to the stands: wood, carpet over it along the near side and
+    # across each end, on out at the corners.
+    flat("woodLight", -72.7, 72.7, 37.0, 45.2, 0.02)
+    flat("trim", -98.0, 98.0, 35.8, 43.7, 0.05)
+    for e in (-1, 1):
+        x0, x1 = sorted((e * 64.3, e * 72.7))
+        flat("trim", x0, x1, -46.0, 35.8, 0.05)
+        for s in (-1, 1):
+            # (A corner's: from its stands' two ends out to the wall.)
+            q = [(66.0, 34.4), (114.0, 34.4), (114.0, 46.6), (98.4, 62.6), (68.7, 62.6), (66.0, 40.0)]
+            out.append({"mat": "woodLight", "pts": [P3(e * x, s * y, 0.03) for x, y in q], "out": (0, 0, 1)})
+            # The way out under its board: dark, brown doors in it.
+            pt = lambda t, z, o=0.12: P3(e * (114.2 - o + 36.4 + t) / math.sqrt(2), s * (114.2 - o - 36.4 - t) / math.sqrt(2), z)
+            for a, b, z1, m, o in ((-6.4, 6.4, 8.3, "black", 0.12), (-3.2, -0.1, 7.6, "woodDark", 0.2), (0.1, 3.2, 7.6, "woodDark", 0.2)):
+                out.append({"mat": m, "pts": [pt(a, 0.03, o), pt(b, 0.03, o), pt(b, z1, o), pt(a, z1, o)], "out": (-e, -s, 0)})
+            # (A plain door in the wall beside it.)
+            y = s * (25.0 + 38.1 - 0.12)
+            out.append({"mat": "woodDark", "pts": [P3(e * 82.0, y, 0.03), P3(e * 88.4, y, 0.03), P3(e * 88.4, y, 7.6), P3(e * 82.0, y, 7.6)], "out": (0, -s, 0)})
+    return out
+
+
+def _pau_rails():
+    # White pickets down the ends of the stands on the floor.
+    out = []
+    ln = lambda a, b, r=0.09: out.append({"mat": "plaster", "line": [(47.0 + a[0], 25.0 + a[1], a[2]), (47.0 + b[0], 25.0 + b[1], b[2])], "r": r})
+
+    def run(at, n, z0, rise, pitch, h=3.7, per=3):
+        for r in range(n):
+            z, a, b = z0 + rise * r, pitch * r, pitch * (r + 1) - 0.12
+            ln(at(a, z + h), at(b, z + h))
+            ln(at(a, z + 0.35), at(b, z + 0.35))
+            for i in range(per + 1):
+                d = a + (b - a) * i / per
+                ln(at(d, z if i in (0, per) else z + 0.35), at(d, z + h), 0.08 if i in (0, per) else 0.05)
+
+    for e in (-1, 1):
+        run(lambda d, z, e=e: (e * 68.9, -(37.0 + d), z), 9, 1.0, 0.955, 2.88)
+        run(lambda d, z, e=e: (e * 68.9, 45.0 + d, z), 7, 1.3, 0.93, 2.56)
+        for s in (-1, 1):
+            if e > 0:
+                run(lambda d, z, s=s: (72.7 + d, s * 34.5, z), 14, 0.35, 0.64, 2.93)
+            else:
+                run(lambda d, z, s=s: (-(79.5 + d), s * 34.5, z), 12, 0.35, 0.7, 2.9)
+    return out
+
+
+def _pau_blocks():
+    end = {"aisles": (0.0, -32.5, 32.5), "aisleW": 3.6, "w": 68.8, "stepMat": "concreteL", "z0": 0.35}
+    row = {"kind": "third", "seatW": 1.75, "rows": 2, "pitch": 3.0, "z0": 0.02, "rise": 0.0}
+    return [
+        # Behind the baskets: chairs at the right end, the students' and the
+        # band's blue benches at the left.
+        {**end, "at": (47.0 + 72.7, 25.0), "face": 180.0, "rows": 14, "pitch": 2.93, "rise": 0.64, "kind": "lower", "mats": ("tread", "riser")},
+        {**end, "at": (47.0 - 79.5, 25.0), "face": 0.0, "rows": 12, "pitch": 2.9, "rise": 0.7, "kind": "bench", "seatW": 1.5, "mats": ("concreteL", "riser")},
+        # Black folding chairs on the floor, along the walk on the near side. (The
+        # two rows behind each basket: the game's own.)
+        {**row, "at": (47.0, 25.0 + 41.4), "face": 270.0, "w": 137.0, "rows": 1, "aisles": (-55.2, -19.4, 19.4, 55.2), "aisleW": 3.4},
+    ]
+
+
+def _pau_boxes():
+    B = lambda mat, x, y, z: {"mat": mat, "x": tuple(sorted((47.0 + x[0], 47.0 + x[1]))), "y": tuple(sorted((25.0 + y[0], 25.0 + y[1]))), "z": z}
+    out = []
+    for e in (-1, 1):
+        for y in (-32.5, 0.0, 32.5):
+            # (Up from the stands on the floor behind the baskets to the rows
+            # behind them.)
+            out.append(B("concreteL", (e * 113.0, e * 114.6), (y - 1.8, y + 1.8), (7.0, 9.7)))
+    return out
+
+
+def _pau_washes():
+    # The yellow band's own light, from over its foot all round.
+    out = []
+    at = lambda f, w: out.append(((*f(78.0), 64.5), (*f(85.4), 59.8), (w, 1.0), _PAU_WASH * w))
+    for e in (-1, 1):
+        for x in (-100.0, -60.0, -20.0, 20.0, 60.0, 100.0):
+            at(lambda D: (47.0 + x, 25.0 + e * (25.0 + D)), 38.0)
+        for y in (-43.0, 0.0, 43.0):
+            at(lambda D: (47.0 + e * (47.0 + _PAU_END + D), 25.0 + y), 40.0)
+        for g in (-1, 1):
+            for t in (-18.0, 18.0):
+                at(lambda D: (47.0 + e * _pau_c(t, D)[1], 25.0 + g * _pau_c(t, D)[2]), 34.0)
+    return out
+
+
+def _pauley():
+    opens, walls = _pau_openings()
+    return {
+        "SIDE_BACK": 12.0,
+        "END_BACK": 12.0 + _PAU_END,
+        "RC": 0.3,
+        "FACETS": [(87.6, 37.0), (88.5, 36.07)],
+        "SEAT_W": 1.78,
+        "WALL": "plain",
+        "SEAT": "#1d59c4",
+        "SEAT_SHELL": "#17181b",
+        "SEAT_DARK": "#1a1b21",
+        "SEAT_THIRD": "#17181a",
+        "BENCH": "#2a6fc9",
+        "TREAD": "#3b3b3e",
+        "STEPS": "#8b8a86",
+        "SLAB": "#6b6a6b",
+        "BOX_FRONT": "#1c3f9e",
+        "CREAM": "#c99b45",
+        "TRIM": "#585e63",
+        "WOOD_LIGHT": "#c79a62",
+        "WOOD_DARK": "#4a3022",
+        "PLASTER": "#d5d6d8",
+        "CEIL": "#77787b",
+        "STEEL": "#77797c",
+        "HOUSE": 0.05,
+        "ROOF": "grid",
+        "ROOF_Z": 79.6,
+        "CATWALK_Z": 51.5,
+        "GRID": {
+            "x": (0.0, 34.6, 69.2, 103.8, 138.4, 173.0), "y": (17.3, 51.9, 86.5, 121.1), "out": (196.0, 145.0), "foot": 62.3, "top": 77.4, "chord": (1.2, 1.4), "web": (0.7, 0.7), "webMat": "steel", "purlins": (8.65, 0.5, 1.0), "lampZ": 60.6,
+            "lamps": [(6.0, 49.6), (20.0, 49.6), (36.0, 49.6), (50.0, 49.6), (62.0, 17.3)],
+        },
+        "LIGHT_TRUSS": [((47.0 + x, 25.0 - w), (47.0 + x, 25.0 + w), 60.0, False) for x, w in ((-69.2, 53.0), (-18.0, 47.0), (18.0, 47.0), (69.2, 53.0))],
+        "ROOF_WASH": 0.12,
+        "WASHES": _pau_washes(),
+        "SPEAKERS": [],
+        "FLOOR_RING": "woodLight",
+        "BANNERS_BACK": 26.0,
+        "BANNERS_Z": 61.5,
+        "BANNERS_NEAR": True,
+        "DECKS": {
+            "at": {"ribbon": 84.7, "ribbons": [(54.6, 57.7)], "upper": (89.0, 34.5), "top": (120.24, _PAU_TOP)},
+            "bends": True,
+            "aisleW": 3.6,
+            "railMat": "alum",
+            "stepLights": False,
+            "decks": _pau_decks(),
+            "strips": [*_pau_strips(), *_pau_platforms(), *opens],
+            "walls": walls,
+            "panels": _pau_panels(),
+            "boxes": _pau_boxes(),
+            "cables": _pau_rails(),
+            "blocks": _pau_blocks(),
+        },
+    }
+
+
+# (Grey: any school's of its size. Its own blues and yellow, its words: Team
+# Info's.)
+_PAU_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "BENCH": "#4d525b", "BOX_FRONT": "#2f343d", "CREAM": "#8d8f93", "TRIM": "#4b525a"}
+ARENAS["pauley"] = {**_pauley(), **_PAU_GREY}
+ARENAS["school-WWD"] = _pauley()
+
+
 # KIRBY SPORTS CENTER, Easton (1973), Lafayette's - and, in grey, what a school
 # with some two to three thousand seats plays in (bowlData.ts COLLEGE_BOWLS).
 # Measured (2026-12-24) off fifteen photos and TV pictures of 2009 to 2025, their
@@ -13116,3 +13401,232 @@ def _kirby(own):
 _KIR_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#33363d", "LEATHER": "#6b7079", "TRIM": "#3b4049", "BOX_FRONT": "#4a4f59"}
 ARENAS["kirby"] = {**_kirby(False), **_KIR_GREY}
 ARENAS["school-EAS"] = _kirby(True)
+
+
+# THE DEAN E. SMITH CENTER, Chapel Hill (1986), North Carolina's - and, in grey,
+# what a school with eighteen thousand seats and more plays in (bowlData.ts
+# COLLEGE_BOWLS). Measured (2026-12-24) off seven seat views, their cameras
+# solved from the court's corners, and two game photos solved the same way (the
+# photos win: heights there are 4% over the seat views'); its boards the size
+# their maker gives. Pictures: arenas/college/1-mega-dean-dome.
+#   An eight-sided bowl, every row keeping its eight sides from the floor to the
+# roof. The lower one's first twelve rows are pulled out over the floor, on
+# wood, up to nineteen more on concrete behind them, the last four in under the
+# balcony (at seven sections a wall stands there instead); at the left end they
+# stop short of a stage of low steps, a way out to the floor through each corner
+# there. Over a ribbon board all the way round four rows in short blocks, a
+# walk, a wall with a door to each section and twenty-one rows up to a blue
+# wall. The roof: bowl.py's HIP. No board over center court: one over each corner.
+_DEA_BEND = (0.3699, 0.46)  # (how much longer a side, an end, for each foot further out)
+
+
+def _dea_v(D):
+    # The bowl's two bends in a quarter, so far out: from the middle of the floor.
+    return (72.0 + (D - 77.0) * _DEA_BEND[0], 25.0 + D), (47.0 + D, 57.5 + (D - 77.0) * _DEA_BEND[1])
+
+
+_DEA_RING, _DEA_FRONT, _DEA_RD, _DEA_RC = 11.0, 14.5, 2.75, 5.0
+_DEA_FACETS = list(_dea_v(_DEA_RING))
+_DEA_B = [_facet_c(_DEA_FACETS, _DEA_RC, i) for i in range(2)]
+_DEA_0, _DEA_1 = C(_DEA_B[0]), C(_DEA_B[1])
+_dea_d = lambda r: _DEA_FRONT + _DEA_RD * r  # noqa: E731
+_DEA_OUT = 12  # the rows pulled out over the floor
+_DEA_RISE = (0.8, 0.955)  # theirs, and the ones' behind them
+_dea_z = lambda r: 0.55 + _DEA_RISE[0] * r if r < _DEA_OUT else 10.55 + _DEA_RISE[1] * (r - _DEA_OUT)  # noqa: E731
+_DEA_SHORT, _DEA_TOP = 27, 31  # rows in all: in front of a wall, in under the balcony
+_DEA_LATE = 5  # the first of them at the left end and its corners
+_DEA_UP = {"front": 97.0, "rows": 21, "rd": 2.5, "z0": 45.0, "rise": (1.45, 0.0)}
+_DEA_BACK = 97.0 + 21 * 2.5
+_DEA_STAGE = 14.4
+_DEA_WALK = 41.5
+_DEA_LEDGE = 84.0
+# The doors of the upper sections, and the aisles between them.
+_DEA_DOORS = [S(12.6, 95.0), S(37.8, 95.0), S(63.0, 95.0), F(0.0, 95.0), F(27.5, 95.0), F(-27.5, 95.0), E(0.0, 95.0), E(25.7, 95.0), E(51.4, 95.0)]
+_DEA_AISLES = [S(0.0), S(25.2), S(50.4), S(76.2), F(13.75), F(-13.75), E(12.9), E(38.6), E(64.3)]
+_DEA_LEFT = ("from", "nl", S(52.6, 29.0), "fl", S(52.6, 29.0))
+
+
+def _dea_low(first, last):
+    """The lower bowl's rows first to last: the ones pulled out, the ones behind."""
+    out = first < _DEA_OUT
+    rows = lambda a, b: (max(a, first) - first, min(b, last) - first)
+    way = lambda st, a=0, **own: {"at": st, "rows": rows(a, _DEA_TOP), **own}
+    dk = {
+        "span": ("ring",),
+        "front": _dea_d(first),
+        "rows": last - first,
+        "rd": _DEA_RD,
+        "z0": _dea_z(first),
+        "rise": (_DEA_RISE[0 if out else 1], 0.0),
+        "kind": "lower",
+        "seatW": 1.65,
+        "mats": ("woodDark", "black", "woodDark") if out else ("slab", "riserL", "concreteL"),
+        "wall": "woodDark" if out else None,
+        "accent": "riserL",
+        "wayMat": "riserL",
+        "handrails": not out,
+        "aisles": [
+            way(S(0.0)),
+            way(S(25.2)),
+            way(S(50.4)),
+            way(_DEA_0, 7),
+            way(F(13.9), _DEA_LATE + 1),
+            way(F(-13.9), _DEA_LATE + 1),
+            way(_DEA_1, 7),
+            way(E(37.3)),
+            way(E(12.9)),
+        ],
+    }
+    if out:
+        return {
+            **dk,
+            "on": _dea_z(_DEA_OUT),
+            "late": [(_DEA_LEFT, _DEA_LATE)],
+            "ways": [{"at": [F(0.0, 40.0)], "w": 8.0, "rows": (_DEA_LATE, _DEA_OUT), "only": ("fl", "nl"), "foot": 0.05, "door": 9.2, "sign": 2.5, "signMat": "panel", "endMat": "black", "lip": 2.6, "h0": 1.0, "h1": 2.0, "stairs": (), "exit": False}],
+        }
+    return {
+        **dk,
+        "stepFace": "gold",
+        "pens": [
+            {"from": S(23.0), "to": S(0.0), "rows": rows(_DEA_SHORT, _DEA_TOP), "only": ("nl", "nr"), "wall": "black", "lip": 0.4},
+            {"from": S(48.0), "to": S(27.6), "rows": rows(_DEA_SHORT, _DEA_TOP), "only": ("fl",), "wall": "black", "lip": 0.4},
+            {"from": E(35.2), "to": E(15.0), "rows": rows(_DEA_SHORT, _DEA_TOP), "wall": "black", "lip": 0.4},
+        ],
+    }
+
+
+def _dea_decks():
+    near = lambda st, ft: (st[0], st[1] + ft, 85.0)
+    short = {"front": 79.0, "rows": 4, "rd": 2.75, "z0": 36.5, "rise": (1.6, 0.0)}
+    seats = {"span": ("ring",), "seatW": 1.65, "mats": ("slab", "riserL", "concreteL"), "stepFace": "gold", "accent": "slab", "wayMat": "slab"}
+    door = {"w": 5.6, "door": 6.6, "foot": _DEA_WALK, "sign": 0.7, "signMat": "slab", "lip": 0.3, "h0": 0.9, "h1": 0.9, "stairs": (-1, 1), "stairW": 3.0, "exit": False}
+    return [
+        _dea_low(0, _DEA_OUT),
+        _dea_low(_DEA_OUT, _DEA_TOP),
+        {
+            **seats, **short, "kind": "bal", "wall": "slab", "foot": 35.6, "lip": 1.0, "handrails": False, "on": _DEA_WALK,
+            "aisles": [{"at": near(st, ft), "w": 3.0} for st in _DEA_DOORS for ft in ((0.0,) if abs(st[1]) > 26.0 and st[1] != 37.8 else (-4.8, 4.8))],
+        },
+        {
+            **seats, **_DEA_UP, "kind": "upper", "wall": "slab", "foot": _DEA_WALK, "lip": 0.6, "rail": 1.6,
+            "aisles": [*_DEA_AISLES, {"at": _DEA_0, "rows": (3, 21)}, {"at": _DEA_1, "rows": (3, 21)}],
+            "ways": [{"at": _DEA_DOORS, "rows": (0, 3), **door}],
+            # (A section with its seats out, bare steps.)
+            "kinds": [(("corner", F(14.0, 110.0), _DEA_0, "fl"), 0, 11, "none")],
+        },
+    ]
+
+
+def _dea_strips():
+    ring = ("ring",)
+    back = _dea_d(_DEA_TOP)
+    press = ("side", S(18.5, 77.0), "near")
+    left = ("end", E(37.0, 29.0), "left")
+    out = [
+        # The floor under the benches and the chairs along the sides, dark.
+        {"span": ("side", S(47.0), "far"), "mat": "fascia", "pts": [(9.0, 0.3), (_DEA_FRONT + 0.1, 0.3)]},
+        # The floor on in to the first row, at the left end to the ways out.
+        {"span": ("from", "fr", S(47.0), "nr", S(47.0)), "mat": "woodLight", "pts": [(_DEA_RING, 0.06), (_DEA_FRONT + 0.1, 0.06)]},
+        {"span": ("side", S(47.0), "near"), "mat": "woodLight", "pts": [(_DEA_RING, 0.06), (_DEA_FRONT + 0.1, 0.06)]},
+        {"span": _DEA_LEFT, "mat": "woodLight", "pts": [(_DEA_RING, 0.06), (_dea_d(_DEA_LATE), 0.06)]},
+        # Behind the last row a wall, the balcony's underside down to the ribbon.
+        {"span": ring, "mat": "fascia", "pts": [(back, _dea_z(_DEA_TOP - 1)), (back, 37.5), (79.0, 32.2), (76.9, 31.9), (76.9, 32.3)]},
+        # The ribbon board; the front over it.
+        {"span": ring, "mat": "ribbon", "pts": [(76.6, 32.3), (76.6, 35.3)], "gaps": [press]},
+        {"span": ring, "mat": "slab", "pts": [(76.6, 35.3), (76.6, 35.6), (79.1, 35.6)]},
+        # The press's box over the near side's middle, out from it.
+        {"span": press, "mat": "fascia", "pts": [(76.9, 31.6), (70.0, 31.6), (70.0, 35.5), (76.6, 35.5)], "ends": "fascia"},
+        # The walk, the top rows' back wall, the ledge over it.
+        {"span": ring, "mat": "slab", "pts": [(90.0, _DEA_WALK), (97.0, _DEA_WALK)]},
+        {"span": ring, "mat": "boxFront", "pts": [(_DEA_BACK, 74.0), (_DEA_BACK, _DEA_LEDGE)]},
+        {"span": ring, "mat": "cream", "pts": [(_DEA_BACK, _DEA_LEDGE), (138.0, _DEA_LEDGE)]},
+        {"span": ring, "mat": "column", "pts": [(138.0, _DEA_LEDGE), (138.0, _DEA_LEDGE + 0.9)]},
+        {"span": ring, "mat": "black", "pts": [(138.0, _DEA_LEDGE + 0.9), (_DEA_BACK, _DEA_LEDGE + 0.9), (_DEA_BACK, 98.0)]},
+        # The rail along the left end's first row, its corners'.
+        {"span": _DEA_LEFT, "mat": "slab", "pts": [(_dea_d(_DEA_LATE) - 0.3, _dea_z(_DEA_LATE)), (_dea_d(_DEA_LATE), _dea_z(_DEA_LATE))], "rail": 2.6, "gaps": [("at", F(0.0, 29.0), 4.6, "fl", "nl")]},
+    ]
+    # (A section with its seats out: broad steps in their place.)
+    f, rd, z0, up = _DEA_UP["front"], _DEA_UP["rd"], _DEA_UP["z0"], _DEA_UP["rise"][0]
+    for i in range(1, 6):
+        D, z = f + 2 * i * rd, z0 + 2 * i * up
+        out.append({"span": ("corner", F(16.2, D), ("C", _DEA_B[0], D, -2.6), "fl"), "mat": "panel", "pts": [(D - 0.1, z - 0.3), (D - 0.1, z + 0.5), (D + 1.4, z + 0.5)]})
+    return out
+
+
+def _dea_steps():
+    # The steps up beside the stage to the left end's first row.
+    n, x1, z = 8, -_dea_d(_DEA_LATE), _dea_z(_DEA_LATE)
+    return [
+        {"mat": "alum", "x": (x1 - 1.0, x1 + 10.0 * (n - i) / n), "y": (25.0 + s * 36.4 - 2.3, 25.0 + s * 36.4 + 2.3), "z": (z * i / n, z * (i + 1) / n)}
+        for s in (-1, 1)
+        for i in range(n)
+    ]
+
+
+def _dean(own):
+    return {
+        "SIDE_BACK": _DEA_RING,
+        "END_BACK": _DEA_RING,
+        "RC": _DEA_RC,
+        "FACETS": _DEA_FACETS,
+        "WALL": "plain",
+        "SEAT": "#7bafd4",
+        "TRIM": "#5b93bd",
+        "BOX_FRONT": "#1d3557",
+        "COLUMN": "#8fb4d2",
+        "STEEL": "#7d9ab4",
+        "SLAB": "#77736b",
+        "RISER_L": "#5c5a55",
+        "STEPS": "#8b877e",
+        "GOLD": "#8c7c48",
+        "WOOD_DARK": "#4c3b2c",
+        "WOOD_LIGHT": "#c69a5e",
+        "PANEL": "#d9dce0",
+        "CREAM": "#b9ae98",
+        "CEIL": "#8d8270",
+        "FLOOR_RING": "woodLight",
+        "ROOF": "hip",
+        "ROOF_Z": 131.0,
+        "CATWALK_Z": 104.0,
+        "ROOF_WASH": 0.0,
+        "HIP": {
+            "sky": (67.0, 72.0, 115.5, 131.0),
+            "eave": (*_dea_v(_DEA_BACK), 97.5),
+            "foot": (108.0, 92.5, 0.87),
+            "post": _DEA_LEDGE + 0.9,
+            "web": 12.0,
+            "lamps": 14,
+            "cluster": 0.36,
+            "joists": (7, 5.5),
+            "duct": (_dea_v(140.4), 88.7, 1.6, 9.3),
+            "frame": (-112.0, -5.0, -40.0, 40.0, 92.0, 13.4),
+            "arrays": [(-38.0, -19.5, 63.0, 270.0, 8), (-38.0, 19.5, 63.0, 90.0, 8)],
+            "heart": (-38.5, 0.0, 49.5, 61.0, 8.4),
+        },
+        "BANNERS_BACK": 118.0,
+        "BANNERS_Z": 99.0,
+        "DECKS": {
+            "at": {"ribbon": 76.6, "ribbons": [(32.3, 35.3), (32.3, 35.3)], "upper": (97.0, _DEA_WALK), "top": (_DEA_BACK, 74.0)},
+            "bends": True,
+            "aisleW": 3.8,
+            "stepLights": False,
+            "decks": _dea_decks(),
+            "strips": _dea_strips(),
+            "boxes": _dea_steps(),
+            # The stage at the left end: five low steps up to the wall, the
+            # students stood on them.
+            "blocks": [{"at": (-_DEA_STAGE, 25.0), "face": 0.0, "w": 62.0, "rows": 5, "pitch": (_dea_d(_DEA_LATE) - _DEA_STAGE) / 5, "z0": 0.7, "rise": 0.7, "kind": "stood", "seatW": 1.7, "mats": ("alum", "alum")}],
+            "posts": [
+                # A column at each aisle along the back wall, each section's
+                # number lit between them.
+                {"at": [*_DEA_AISLES, _DEA_0, _DEA_1], "D": 148.8, "z": (74.0, _DEA_LEDGE), "half": (0.8, 0.5), "mat": "column"},
+                {"at": [(st[0], st[1], 149.0) for st in _DEA_DOORS], "D": 149.2, "z": (80.6, 82.2), "half": (1.7, 0.15), "mat": "tv"},
+            ],
+        },
+    }
+
+
+# (Grey: any school's of its size. Its blue: Team Info's.)
+_DEA_GREY = {"SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56", "BOX_FRONT": "#2b2f37", "COLUMN": "#9aa0a8", "STEEL": "#878c94"}
+ARENAS["deanDome"] = {**_dean(False), **_DEA_GREY}
+ARENAS["school-CHH"] = _dean(True)
