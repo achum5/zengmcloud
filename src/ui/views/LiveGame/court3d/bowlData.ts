@@ -1808,6 +1808,33 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#cfcdc6",
 		},
 	},
+	// The State Farm Center's (photos and TV, arenas/college/2-big-state-farm-center):
+	// round, under one shell of 48 folds of concrete that comes down behind the
+	// last row; a deep round stand on the camera's side, a low one over the
+	// students' on the other, round ends; suites along the far side alone, boxes
+	// over one end; four screens under a square ring, a long one over either
+	// side's upper seats. (Its seats, walls and bands in greys: a school's own
+	// colors, SchoolArena paint.)
+	prairie: {
+		v: 1,
+		tier: 2,
+		board: "visor",
+		homeBench: "left",
+		floor: { side: 5, end: 13, color: "#9a9ba0" },
+		colors: {
+			boxFront: "#2b2f37",
+			tread: "#6c6b69",
+			concreteL: "#9a9894",
+			slab: "#8d8983",
+			panel: "#a9a7a6",
+			column: "#bdb09b",
+			cream: "#e6e4e2",
+			counter: "#5a3422",
+			suiteWall: "#8f8578",
+			ceiling: "#a89e97",
+			steel: "#cbbfa6",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
