@@ -13985,11 +13985,19 @@ def _gam_panels():
     for sx in (-1, 1):
         for a, b in pairs(cuts(-_gam_end(xt - 52.5)[1] - 4.0, _gam_end(xt - 52.5)[1] + 4.0, 12.0)):
             flat_("treadL", [(sx * xt, a), (sx * xt, b), (sx * math.sqrt(152.6**2 - b * b), b), (sx * math.sqrt(152.6**2 - a * a), a)], zt)
-    # The floor out to the stands.
+    # The floor from the game's own out to the stands: a strip along each of
+    # them, and the ways out at the corners. (In pieces no bigger than this, so
+    # that each is looked at by itself: most of one great sheet is under seats.)
     for sx in (-1, 1):
-        flat_("tunnelFloor", [(sx * 59.0, -90.0), (sx * 122.0, -90.0), (sx * 122.0, 90.0), (sx * 59.0, 90.0)], -0.02)
+        for a, b in pairs(cuts(-36.0, 36.0, 12.0)):
+            flat_("tunnelFloor", [(sx * 59.0, a), (sx * 68.0, a), (sx * 68.0, b), (sx * 59.0, b)], -0.02)
+        for sy in (-1, 1):
+            for a, b in pairs(cuts(50.0, 104.0, 9.0)):
+                for c0, c1 in pairs(cuts(36.0, 90.0, 9.0)):
+                    flat_("tunnelFloor", [(sx * a, sy * c0), (sx * b, sy * c0), (sx * b, sy * c1), (sx * a, sy * c1)], -0.02)
     for sy in (-1, 1):
-        flat_("tunnelFloor", [(-59.0, sy * 34.0), (59.0, sy * 34.0), (59.0, sy * 90.0), (-59.0, sy * 90.0)], -0.02)
+        for a, b in pairs(cuts(-50.0, 50.0, 12.0)):
+            flat_("tunnelFloor", [(a, sy * 36.0), (b, sy * 36.0), (b, sy * 42.0), (a, sy * 42.0)], -0.02)
     return out
 
 
