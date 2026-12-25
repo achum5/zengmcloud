@@ -15221,7 +15221,9 @@ def _jma_panels():
                 out.append({"mat": m, "pts": [at(qx, qy, t, z, 299.3) for t, z in pts], "out": (-qx * c, -qy * s, 0)})
             # The long sides' last rows' end, over the corner's.
             x, y = (lambda v, qx=qx: 47.0 + qx * v), 25.0 + _JMA_MID + qy * 169.15
-            out.append({"mat": "trim", "pts": [(x(232.0), y, 72.3), (x(246.6), y, 72.3), (x(246.6), y, 84.6), (x(232.0), y, 76.0)], "out": (0, qy, 0)})
+            # (Both its faces: it stands up over them, seen from the open half too.)
+            pts = [(x(232.0), y, 72.3), (x(246.6), y, 72.3), (x(246.6), y, 84.6), (x(232.0), y, 76.0)]
+            out += [{"mat": "trim", "pts": pts, "out": (0, o, 0)} for o in ((qy, -qy) if qy > 0 else (qy,))]
             # What blows the air in, out from under the roof's edge.
             for t in (9.0, 53.5, 98.0):
                 f = lambda t, z, d, qx=qx, qy=qy: at(qx, qy, t, z, 299.3 - d)
