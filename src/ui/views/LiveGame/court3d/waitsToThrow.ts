@@ -18,7 +18,7 @@ import { isPassed, liveBall } from "./liveBall.ts";
 const OUT_BY = 1.9;
 const OUT_STRIDE = 0.07;
 const SET_BEFORE = 150;
-const MOST = 900;
+const MOST = 1500;
 const LOOK = 25;
 // (The man it is for has it in his hands this long at least before he is off
 // with it.)
@@ -152,10 +152,11 @@ export const waitsToThrow = (tl: CourtTimeline, from = -Infinity): number => {
 				break;
 			}
 		}
-		if (by === 0) {
-			continue;
+		// (Not all of that to spare: as much of it as there is.)
+		let put: BallSeg[] | undefined;
+		while (by > 0 && !(put = putOff(tl, ball, j, by, tl.end))) {
+			by -= LOOK;
 		}
-		const put = putOff(tl, ball, j, by, tl.end);
 		if (!put) {
 			continue;
 		}

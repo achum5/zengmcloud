@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2216,
+		n: 2217,
 		date: "2026-12-25",
 		text: "In 3D games, players hand the ball off about as often as NBA teams do: a teammate runs over, takes it out of the hands of the man who has it, and goes. Players also stand holding the ball for five seconds or more less often.",
+	},
+	{
+		n: 2216,
+		date: "2026-12-25",
+		text: "In 3D games, players no longer get flung across the floor. A few seconds into a trip up the floor, a player who was far from where he had to be could get there at up to twice a real sprint. Now he sets off in time. Players also stop running up the floor once their team has thrown the ball away, and a late man waits until he is out of bounds before he throws the ball in.",
 	},
 	{
 		n: 2215,

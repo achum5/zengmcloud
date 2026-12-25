@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import { evalPlayer, fastAt, floorSpotOf } from "./evaluate.ts";
 import { rimX } from "./geometry.ts";
 import { compileCourt } from "./director.ts";
-import { follow, toMoves, wantFrom } from "./stepper.ts";
+import { follow, meetAtJoins, toMoves, wantFrom } from "./stepper.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
 describe("3D: a man stepped", () => {
@@ -52,6 +52,49 @@ describe("3D: a man stepped", () => {
 		};
 		toMoves(s, () => undefined, pinned, true);
 		assert.isBelow(asked, 3 * s.length);
+	});
+
+	// (A part's play has him under the other rim as the next takes over, forty
+	// feet and more from where he is: he was there over the last two and a half
+	// seconds, at 34 to 48 ft/s - 2026-12-25.)
+	test("a man far from where the next part takes him over sets off in time", () => {
+		const at = 20_000;
+		for (const [far, from] of [
+			[45, 8000],
+			[25, 8000],
+			[25, 4000],
+		] as const) {
+			const spot = { x: 50, y: 25 };
+			const tr: any = {
+				pid: 1,
+				team: 0,
+				moves: [
+					{ t0: 0, t1: 1, from: spot, to: spot, anim: "walk", v0: 0, v1: 0 },
+				],
+				acts: [],
+				arms: [],
+				faces: [],
+				looks: [],
+				shown: [[0, true]],
+			};
+			const want = { x: 50 - far, y: 25, vx: 0, vy: 0 };
+			const to = {
+				t: at,
+				at: new Map([[1, want]]),
+				hand: undefined,
+				since: at - from,
+			};
+			meetAtJoins({ tracks: new Map([[1, tr]]), ball: [] } as any, { to });
+			let top = 0;
+			let was = floorSpotOf(tr, at - from - 100)!;
+			for (let t = at - from; t <= at; t += 100) {
+				const q = floorSpotOf(tr, t)!;
+				top = Math.max(top, Math.hypot(q.x - was.x, q.y - was.y) * 10);
+				was = q;
+			}
+			assert.isBelow(Math.hypot(was.x - want.x, was.y - want.y), 0.05);
+			assert.isBelow(top, 15, `${far} ft in ${from} ms`);
+		}
 	});
 });
 
