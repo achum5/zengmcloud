@@ -17607,6 +17607,9 @@ export type FootAt = {
 	w: number;
 	down: boolean;
 	air?: boolean;
+	// (Off the floor already as he left it, going on with him: how far below him
+	// the floor is, under 0.)
+	along?: number;
 	// (Swinging through from one step to the next: how far through, 0 to 1 -
 	// and where it comes down and where it came up from, each from under
 	// him as he is then, in his own frame, and how much his leg goes there,
@@ -17707,6 +17710,16 @@ const LIFT_ROLL_OUT = 0.3;
 // (A foot is behind him, all of it, this far back of his hip, feet - and his
 // leg his feet's to reach with, not his move's, from this much of the way.)
 const ROLL_BEHIND = 0.4;
+// (Up over its toes just as far as gets his leg to it, to this near (feet):
+// a look or two short of that, his foot was as far up as it goes instead, his
+// ankle thrown up behind him in a frame and dropped again in the next.)
+const REACHED = 0.002;
+// (No further up than this many degrees a foot it is short. Pointing off the
+// other way, as he backs off it, or out to the side, going up over its toes
+// gets his leg next to no nearer: an inch short was all the way up onto them in
+// one frame. What that leaves, the foot gives, drawn along after him - see
+// softReach.)
+const ROLL_PER = 200;
 const ROLL_FROM = 0.8;
 const LAND_ROLL_IN = 0.3;
 // (And let down toward a foot coming down before it lands, over the last
@@ -17839,8 +17852,8 @@ const turnedOn = (
 // knee, nearly straight, doesn't flick a few inches in a frame as the foot
 // goes a hair nearer or further, or stop dead straight and then snap bent.
 // (Further than that, the foot is drawn in along the leg after him.)
-const REACH_SOFT = 0.98;
-const REACH_MOST = 0.995;
+const REACH_SOFT = 0.94;
+const REACH_MOST = 0.993;
 const ROLL_TO = 0.99;
 const softReach = (d: number, whole: number): number => {
 	const from = whole * REACH_SOFT;
@@ -18057,12 +18070,12 @@ const reachFeet = (
 		}
 		// (Just as far up as it takes to reach it: closed in on from either
 		// side, by how far off it is at each.)
-		let hi = ROLL_REACH;
+		let hi = Math.min(ROLL_REACH, deg0 + d0 * ROLL_PER);
 		let d1 = past(at(hi));
 		if (d1 < 0) {
 			let lo = deg0;
 			let was = 0;
-			for (let n = 0; n < 4; n++) {
+			for (let n = 0; n < 12; n++) {
 				const mid = lo + ((hi - lo) * d0) / (d0 - d1);
 				const d = past(at(mid));
 				if (d > 0) {
@@ -18074,7 +18087,8 @@ const reachFeet = (
 					d1 = d;
 					d0 = was < 0 ? d0 / 2 : d0;
 				}
-				if (d === 0) {
+				if (Math.abs(d) < REACHED) {
+					hi = mid;
 					break;
 				}
 				was = d;
@@ -18083,12 +18097,30 @@ const reachFeet = (
 		const deg = deg0 + (hi - deg0) * k;
 		return [at(deg), deg];
 	};
+	// (How far gone from the floor he is, a foot up in the air with him.)
+	const upOff = (p: FootAt) => ease(Math.max(0, -p.lift) / SINK_AIR);
 	const at = feet.map((p, i) => {
 		const o = legs[i]!.end;
 		const w = Math.min(1, Math.max(0, p.w));
 		const spot = (deg: number) => place(o, w, p.f, p.s, p.lift, p.yaw, deg);
 		if (!p.down) {
 			const deg0 = rolls[i]!;
+			// (Up off it into his jump: still as far up over its toes as it was
+			// on the floor to reach it, easing off that as he goes up - and up
+			// onto them as he comes down to one he will be up on.)
+			const up = p.air && p.along === undefined ? upOff(p) : 1;
+			if (up < 1) {
+				const [, reach] = rolledUp(
+					legs[i]!.root,
+					w,
+					(deg) => place(o, w, p.f, p.s, 0, p.yaw, deg),
+					deg0,
+					p.leave,
+				);
+				const deg = deg0 + (reach - deg0) * (1 - up);
+				rolls[i] = deg;
+				return spot(deg);
+			}
 			if (
 				p.air ||
 				p.swing === undefined ||
@@ -18207,11 +18239,13 @@ const reachFeet = (
 			further(need, 1);
 			return;
 		}
+		if (p.along !== undefined) {
+			return;
+		}
 		if (p.air) {
 			// (Down as he was for it on the floor - no more than he was, for a
 			// foot he was leaving - eased out of as he goes up.)
-			const up = Math.max(0, -p.lift);
-			const k = 1 - ease(up / SINK_AIR);
+			const k = 1 - upOff(p);
 			if (k > 0) {
 				const o = l.end;
 				const w = Math.min(1, Math.max(0, p.w));
@@ -18385,7 +18419,8 @@ const reachFeet = (
 		// held up level with his heels all the way up till his feet are all
 		// his jump's, then dropped in a frame.)
 		const floor =
-			Math.max(b.ankleR, b.ankleH * 0.45) + (p.air ? Math.min(0, p.lift) : 0);
+			Math.max(b.ankleR, b.ankleH * 0.45) +
+			(p.air ? Math.min(0, p.along ?? p.lift) : 0);
 		const t = l.tip;
 		if (!p.down && t.u < floor && E.u > floor) {
 			const vf = t.f - E.f;
@@ -18437,7 +18472,7 @@ const acrossLimb = (root: V3, end: V3, mid: V3): V3 | undefined => {
 // the other, which draws a bent leg up to a third short partway (a man's
 // own stride eased onto a captured one's). (A hand or a foot only one of
 // them has: off the end where it was.)
-const mixLimb = (a: Limb, b: Limb, w: number): Limb => {
+const mixLimb = (a: Limb, b: Limb, w: number, side: 1 | -1): Limb => {
 	const one = a.tip ? a : b.tip ? b : undefined;
 	const filled = (l: Limb): Limb =>
 		l.tip || !one
@@ -18450,7 +18485,7 @@ const mixLimb = (a: Limb, b: Limb, w: number): Limb => {
 						l.end.u + one.tip!.u - one.end.u,
 					),
 				};
-	const c = mixArm(filled(a), filled(b), w);
+	const c = mixArm(filled(a), filled(b), w, side);
 	// (A fresh limb, as ever: what comes of it may be moved on.)
 	return {
 		root: { ...c.root },
@@ -18565,11 +18600,11 @@ const movedSkeleton = (
 			...sk,
 			armR:
 				both || hand === "R"
-					? mixLimb(sk.armR, put(on.armR, -1, q.faceN), w)
+					? mixLimb(sk.armR, put(on.armR, -1, q.faceN), w, -1)
 					: sk.armR,
 			armL:
 				both || hand === "L"
-					? mixLimb(sk.armL, put(on.armL, 1, q.faceF), w)
+					? mixLimb(sk.armL, put(on.armL, 1, q.faceF), w, 1)
 					: sk.armL,
 		};
 	}
@@ -18580,10 +18615,10 @@ const movedSkeleton = (
 		pelvis: mixV(own.pelvis, sk.pelvis, m.w),
 		chest: mixV(own.chest, sk.chest, m.w),
 		head: mixV(own.head, sk.head, m.w),
-		legR: mixLimb(own.legR, sk.legR, m.w),
-		legL: mixLimb(own.legL, sk.legL, m.w),
-		armR: mixLimb(own.armR, sk.armR, m.w),
-		armL: mixLimb(own.armL, sk.armL, m.w),
+		legR: mixLimb(own.legR, sk.legR, m.w, -1),
+		legL: mixLimb(own.legL, sk.legL, m.w, 1),
+		armR: mixLimb(own.armR, sk.armR, m.w, -1),
+		armL: mixLimb(own.armL, sk.armL, m.w, 1),
 		lines: (own.lines ?? 0) * (1 - m.w),
 	};
 };
@@ -20391,7 +20426,17 @@ const elbowRound = (l: Limb, side: number) => {
 	const x = from.f * pf + from.s * ps + from.u * pu;
 	return { at: Math.atan2(y, x), bend: Math.hypot(x, y) };
 };
-export const mixArm = (a: Limb, b: Limb, w: number): Limb => {
+// (As near each other as this, his elbow goes over by the shortest way.)
+const ELBOWS_NEAR = Math.PI / 2;
+// (`side`: which arm it is, 1 his left - told, wherever it can be: with his
+// shoulders turned right round on his hips, his right one is over to his left,
+// and an arm taken for the other had its elbow thrown to the other side.)
+export const mixArm = (
+	a: Limb,
+	b: Limb,
+	w: number,
+	side = a.root.s < 0 ? -1 : 1,
+): Limb => {
 	if (w <= 0) {
 		return a;
 	}
@@ -20413,9 +20458,12 @@ export const mixArm = (a: Limb, b: Limb, w: number): Limb => {
 	// (Straight from the one to the other can be in through his shoulder - a
 	// hand up onto his head - his whole arm whipped round as it went by it.
 	// So as near it as that, round in front of him instead.)
-	const near = (L1 + L2) * 0.42;
+	// (No further round than either has it: from a hand that near him already it
+	// starts there.)
 	const pa = sub(a.end, a.root);
-	const go = sub(sub(b.end, b.root), pa);
+	const pb = sub(b.end, b.root);
+	const near = Math.min((L1 + L2) * 0.42, len(pa), len(pb));
+	const go = sub(pb, pa);
 	const gg = go.f * go.f + go.s * go.s + go.u * go.u;
 	const by =
 		gg < 1e-6
@@ -20428,7 +20476,7 @@ export const mixArm = (a: Limb, b: Limb, w: number): Limb => {
 	if (past < near && by > 0 && by < 1) {
 		const bow =
 			(near - past) * (w < by ? hump(w / by) : hump((1 - w) / (1 - by)));
-		end = v3(end.f + bow * 0.85, end.s + bow * 0.53 * Math.sign(root.s), end.u);
+		end = v3(end.f + bow * 0.85, end.s + bow * 0.53 * side, end.u);
 	}
 	let toEnd = sub(end, root);
 	let d = len(toEnd);
@@ -20463,15 +20511,20 @@ export const mixArm = (a: Limb, b: Limb, w: number): Limb => {
 	// two: where they point nearly opposite ways - a hand coming down off
 	// his head - that is at the line itself, and his elbow jumped across it
 	// in one frame. Nor the shorter way round, which can be in through him.)
-	const side = Math.sign(root.s);
 	const ra = elbowRound(a, side);
 	const rb = elbowRound(b, side);
 	// (The straighter one's say in it the less: an arm out straight bends no
 	// way.)
 	const wa = ra.bend * (1 - w);
 	const wb = rb.bend * w;
-	const turn =
-		wa + wb < 1e-9 ? ra.at : ra.at + ((rb.at - ra.at) * wb) / (wa + wb);
+	// (Either side of straight in and up in front of him, and next to each
+	// other there, just over it from the one to the other: not all the way round
+	// his arm and back.)
+	let way = rb.at - ra.at;
+	if (Math.abs(way) > 2 * Math.PI - ELBOWS_NEAR) {
+		way -= Math.sign(way) * 2 * Math.PI;
+	}
+	const turn = wa + wb < 1e-9 ? ra.at : ra.at + (way * wb) / (wa + wb);
 	const { from, cross } = elbowFrame(k, side);
 	const c = Math.cos(turn);
 	const s = Math.sin(turn);
@@ -20530,7 +20583,12 @@ const shapedArm = (
 	if (flex > 0) {
 		const sh = shoulderOf(b, chest, side);
 		const at = v3(sh.f + FLEX.f, sh.s + side * FLEX.s, sh.u + FLEX.u);
-		out = mixArm(out, flared(armTo(b, chest, at, 20, side), 90, side), flex);
+		out = mixArm(
+			out,
+			flared(armTo(b, chest, at, 20, side), 90, side),
+			flex,
+			side,
+		);
 	}
 	if (knee > 0) {
 		// (Out off the top of his thigh as far as his trousers are.)
@@ -20543,7 +20601,12 @@ const shapedArm = (
 			leg.mid.s,
 			leg.mid.u + ON_KNEE.u + (tf / tl) * up,
 		);
-		out = mixArm(out, flared(armTo(b, chest, at, 10, side), 20, side), knee);
+		out = mixArm(
+			out,
+			flared(armTo(b, chest, at, 10, side), 20, side),
+			knee,
+			side,
+		);
 	}
 	if (hip > 0) {
 		const at = v3(
@@ -20551,10 +20614,15 @@ const shapedArm = (
 			side * (b.hipW + ON_HIP.s),
 			pelvis.u + ON_HIP.u,
 		);
-		out = mixArm(out, flared(armTo(b, chest, at, -30, side), 80, side), hip);
+		out = mixArm(
+			out,
+			flared(armTo(b, chest, at, -30, side), 80, side),
+			hip,
+			side,
+		);
 	}
 	if (fold > 0) {
-		out = mixArm(out, foldedArm(b, chest, pelvis, side, lap), fold);
+		out = mixArm(out, foldedArm(b, chest, pelvis, side, lap), fold, side);
 	}
 	if (tee > 0) {
 		// The T: his right hand the bar of it, flat across in front of his
@@ -20569,6 +20637,7 @@ const shapedArm = (
 			out,
 			flared(armTo(b, chest, at, bar ? -70 : 0, side), bar ? 88 : 12, side),
 			tee,
+			side,
 		);
 	}
 	if (head > 0) {
@@ -20580,7 +20649,12 @@ const shapedArm = (
 			side * b.headR * ON_HEAD.s,
 			top,
 		);
-		out = mixArm(out, flared(armTo(b, chest, at, 60, side), 105, side), head);
+		out = mixArm(
+			out,
+			flared(armTo(b, chest, at, 60, side), 105, side),
+			head,
+			side,
+		);
 	}
 	return out;
 };
@@ -20679,6 +20753,7 @@ const gestured = (
 			out,
 			flared(armTo(b, chest, at, 60, side), 105, side),
 			top * going,
+			side,
 		);
 	}
 	if (q.clasp > 0) {
@@ -20711,6 +20786,7 @@ const gestured = (
 				side,
 			),
 			q.clasp,
+			side,
 		);
 	}
 	if (q.inHands > 0) {
@@ -20742,6 +20818,7 @@ const gestured = (
 				side,
 			),
 			q.inHands,
+			side,
 		);
 	}
 	if (q.hung > 0) {
@@ -20759,6 +20836,7 @@ const gestured = (
 			out,
 			handAt(b, chest, wrist, fingers, HUNG_FLARE, side),
 			q.hung,
+			side,
 		);
 	}
 	if (q.camera > 0) {
@@ -20782,6 +20860,7 @@ const gestured = (
 				side,
 			),
 			q.camera,
+			side,
 		);
 	}
 	if (q.cameraLap > 0) {
@@ -20799,6 +20878,7 @@ const gestured = (
 				side,
 			),
 			q.cameraLap,
+			side,
 		);
 	}
 	if (heart > 0) {
@@ -20814,11 +20894,12 @@ const gestured = (
 			out,
 			handAt(b, chest, at, v3(0.1, own ? 0.15 : 1, 0.45), own ? 25 : 10, side),
 			heart,
+			side,
 		);
 	}
 	if (face > 0) {
 		const { wrist, fingers } = atFace(b, q, chest, head, side);
-		out = mixArm(out, handAt(b, chest, wrist, fingers, 18, side), face);
+		out = mixArm(out, handAt(b, chest, wrist, fingers, 18, side), face, side);
 	}
 	const drink = side < 0 ? q.drinkN : q.drinkF;
 	if (drink > 0) {
@@ -20835,6 +20916,7 @@ const gestured = (
 			out,
 			handAt(b, chest, at, v3(-0.2, -side, 0.35), 25, side),
 			drink,
+			side,
 		);
 	}
 	return out;
@@ -20958,12 +21040,12 @@ const laidWith = (l: Limb, on: HandOn): V3 => {
 	const s = Math.sin(to) * Math.hypot(x, y);
 	return v3(tF * c + oF * s, tS * c + oS * s, tU * c + oU * s);
 };
-const armHeldOn = (b: Body, arm: Limb, on0: HandOn): Limb => {
+const armHeldOn = (b: Body, arm: Limb, on0: HandOn, side: 1 | -1): Limb => {
 	const l0 = armOn(b, arm, on0);
 	const fingers = laidWith(l0, on0);
 	const on = fingers === on0.fingers ? on0 : { ...on0, fingers };
 	const there = fingers === on0.fingers ? l0 : armOn(b, arm, on);
-	const l = mixArm(arm, there, on.w);
+	const l = mixArm(arm, there, on.w, side);
 	if (on.lay === undefined || !arm.tip || !l.tip) {
 		return l;
 	}
@@ -20994,8 +21076,8 @@ const armHeldOn = (b: Body, arm: Limb, on0: HandOn): Limb => {
 };
 const holding = (b: Body, sk: Skeleton, on: HoldOn): Skeleton => ({
 	...sk,
-	...(on.R ? { armR: armHeldOn(b, sk.armR, on.R) } : {}),
-	...(on.L ? { armL: armHeldOn(b, sk.armL, on.L) } : {}),
+	...(on.R ? { armR: armHeldOn(b, sk.armR, on.R, -1) } : {}),
+	...(on.L ? { armL: armHeldOn(b, sk.armL, on.L, 1) } : {}),
 });
 // (The wrist of a hand on his head: so far over the back of his head and
 // out to its side, and up - head radii, from his chest's middle and the top
@@ -21948,6 +22030,7 @@ export const carryAt = (
 				q.flare,
 			),
 			over,
+			sgn,
 		);
 	return {
 		sk: {

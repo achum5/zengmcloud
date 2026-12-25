@@ -72,6 +72,7 @@ export type PeopleAsk =
 	| "dropPassword"
 	| "signOut"
 	| "away"
+	| "alerts"
 	| "phone";
 
 type Someone = Part & { id: string };

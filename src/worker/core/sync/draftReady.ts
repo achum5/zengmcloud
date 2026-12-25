@@ -69,7 +69,8 @@ import {
 	stepClaimQuiet,
 	type ReadyPosition,
 } from "./stepClaim.ts";
-import { onTheClockText, teamPlace } from "./newsNotices.ts";
+import { onTheClockNews, teamPlace } from "./newsNotices.ts";
+import { hasDiscord } from "./discordRoom.ts";
 import { nudgeId, stageKeyNow } from "./nudgeId.ts";
 import { stillSyncOwner, syncRunId } from "./instanceOwner.ts";
 import { runIsGone } from "./runAlive.ts";
@@ -1098,12 +1099,12 @@ const maybeNotifyOnTheClock = async (
 	lastOnClockNotifKey = key;
 
 	try {
-		const sent = await engine.publishNotification({
-			...(await onTheClockText(stage.nextStep, tid)),
-			targetTids: [tid],
-			path: "draft",
-			onceId: key,
+		const news = await onTheClockNews(stage.nextStep, tid, {
+			discord: hasDiscord(),
 		});
+		const [sent] = await Promise.all(
+			news.map((one) => engine.publishNotification(one)),
+		);
 		syncDebugLog(
 			sent === false
 				? "phaseReady:on-clock-sent-elsewhere"
