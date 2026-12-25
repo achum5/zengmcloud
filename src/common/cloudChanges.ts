@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2176,
+		n: 2178,
 		date: "2026-12-25",
 		text: "Syracuse plays in the JMA Wireless Dome in 3D: a football dome with the court at one end, 30,000 seats open round it, the other half of the building shut, and the huge board over the middle of the football field at its real size. Pick your seat by its real section and row.",
+	},
+	{
+		n: 2177,
+		date: "2026-12-25",
+		text: "3D defenders play more like NBA ones: they stay between their man and the basket, keep their feet calm instead of darting about, and leave fewer open lanes. Players now pump fake in set plays too, so a game has about as many fakes as an NBA one, and a defender up close sometimes jumps at it.",
+	},
+	{
+		n: 2176,
+		date: "2026-12-25",
+		text: "Another new 3D college arena: Arkansas plays in Bud Walton Arena, built from photos of the real one: one steep bowl of eight sides on two decks, red seats, the ribbon board all the way round, the big steel roof trusses in the open, and four leaning screens over center court with tall black speakers curving up out of the top. With the Team Info file (press Apply Team Info again), Arkansas plays in it in its own colors. Some of the other schools whose arenas hold 18,000 or more play in a plain grey version, and you can watch from its real sections and rows.",
 	},
 	{
 		n: 2175,

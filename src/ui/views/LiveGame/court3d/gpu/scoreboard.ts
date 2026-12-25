@@ -118,8 +118,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // build_stadium); Pauley Pavilion's four
 // leaning out over their feet, the panels between them narrower down, under a
 // crown with the building's name on it, over a ring and a drum, a long one low
-// on the wall across each of the floor's corners (its build_taper). The
-// four-sided one again, at a college's sizes: a big building's, Rupp Arena's, Cameron Indoor's
+// on the wall across each of the floor's corners (its build_taper); Bud Walton
+// Arena's four leaning out the same way under a head of lit letters, black
+// corners narrower down between them, six hangs of speakers round it (its
+// build_trunk). The four-sided one again, at a college's sizes: a big building's, Rupp Arena's, Cameron Indoor's
 // (its CUBES).
 export const BUILDING_BOARDS = [
 	"corners",
@@ -170,6 +172,7 @@ export const BUILDING_BOARDS = [
 	"stadium",
 	"taper",
 	"frame",
+	"trunk",
 	"campus",
 	"campusLarge",
 	"campusSmall",
@@ -400,6 +403,7 @@ const FILES: Record<BoardFile, number> = {
 	stadium: 1,
 	taper: 1,
 	frame: 1,
+	trunk: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

@@ -1144,6 +1144,26 @@ export const COLLEGE_BOWLS: Record<
 			alum: "#7b7e84",
 		},
 	},
+	// Bud Walton Arena's (seat views, plans and TV, arenas/college/1-mega-bud-walton):
+	// eight sides, one steep lower deck over rows pulled out on the floor, suites
+	// and a ribbon board right round, a balcony under white trusses; four screens
+	// leaning out over center court, black corners between them. (In greys: a
+	// school's own colors, SchoolArena paint.)
+	budWalton: {
+		v: 1,
+		tier: 1,
+		board: "trunk",
+		colors: {
+			slab: "#8a8987",
+			riserL: "#5f5d5b",
+			concreteL: "#8f8d89",
+			panel: "#47525c",
+			ceiling: "#4b4845",
+			boxFront: "#2b2f37",
+			column: "#80848a",
+			steel: "#b3ada2",
+		},
+	},
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
 	college2: {

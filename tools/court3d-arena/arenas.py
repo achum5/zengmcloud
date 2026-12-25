@@ -14340,6 +14340,292 @@ ARENAS["mccarthey"] = {**_mccarthey(False), **_MCC_GREY}
 ARENAS["school-SPO"] = _mccarthey(True)
 
 
+# BUD WALTON ARENA, Fayetteville (1993), Arkansas's - and, in grey, what a
+# school with eighteen thousand seats and more plays in (bowlData.ts
+# COLLEGE_BOWLS). Measured (2026-12-24) off eight seat views of the empty
+# building, their cameras solved together from the court's lines and the ribbon
+# board, and a game photo solved the same way (rows, ledges, the ways in to a
+# few inches). Pictures: arenas/college/1-mega-bud-walton.
+#   Eight sides, one ring for all of it. Thirteen rows pulled out over the floor
+# (eleven along the near side, chairs on the floor in front; the students'
+# benches there and round the corner, the band's bare steps in it), twenty-two
+# on concrete behind them - two more at the ends - then suites, a ribbon board
+# all the way round, and a steep upper deck of fifteen rows, eleven at the ends
+# under a window. White trusses both ways across, an eight-sided one round
+# them, a square of catwalk hung in the middle.
+_BUD_RING, _BUD_RC = 11.0, 5.0
+
+
+def _bud_v(D):
+    # The bowl's two bends in a quarter, so far out: from the middle of the floor.
+    return (82.05 + 0.391 * (D - 92.3), 25.0 + D), (47.0 + D, 63.93 + 0.438 * (D - 92.3))
+
+
+_BUD_FACETS = list(_bud_v(_BUD_RING))
+_BUD_B = [_facet_c(_BUD_FACETS, _BUD_RC, i) for i in range(2)]
+_BUD_0, _BUD_1 = C(_BUD_B[0]), C(_BUD_B[1])
+_BUD_OUT = {"front": 15.1, "rows": 13, "rd": 2.47, "z0": 0.15, "rise": 0.69}  # pulled out over the floor
+_BUD_NEAR = {"front": 20.04, "rows": 11, "rd": 2.47, "z0": 0.25, "rise": 0.82}  # and along the near side
+_BUD_LOW = {"front": 47.2, "rows": 22, "rd": 2.73, "z0": 10.45}  # behind them
+_BUD_UP = {"front": 94.8, "rows": 15, "rd": 2.7, "z0": 41.0, "rise": 1.5}
+_bud_low = lambda r: (47.2 + 2.73 * r, 10.45 + 0.92 * min(r, 11) + 1.01 * max(0, r - 11))  # noqa: E731
+_bud_up = lambda r: (94.8 + 2.7 * r, 41.0 + 1.5 * r)  # noqa: E731
+_BUD_WALK = _bud_up(2)[1]  # the walk along the front of the upper deck's third row
+_BUD_BACK, _BUD_END = _bud_up(15)[0], _bud_up(11)[0]
+_BUD_ROOF = 92.0
+# (Where the students and the near side's rows start and end, along the path.)
+_BUD_SOUTH = ("from", "nr", _BUD_1, "nl", _BUD_0)
+_BUD_REST = ("from", "nl", _BUD_0, "nr", _BUD_1)
+# (Beside a bend: an aisle that keeps to it, on the corner's flat or the end's.)
+_BUD_AT_0 = [(D, ("C", _BUD_B[0], D, -ft)) for D, ft in ((15.0, 1.8), (47.0, 1.9), (108.0, 2.5), (136.0, 2.6))]
+_BUD_AT_1 = [(D, ("C", _BUD_B[1], D, -ft)) for D, ft in ((15.0, 1.8), (47.0, 1.8), (113.0, 2.2), (136.0, 2.4))]
+# The upper deck's sections with a way in: from one of their aisles to the
+# other, the way itself, the two short stairs down to the front rows.
+_BUD_WAYS = [
+    (S(-14.2, 99.5), S(14.2, 99.5), [S(0.0, 99.5)], [S(10.2, 99.5)]),
+    (S(69.7, 99.5), S(42.0, 99.5), [S(59.8, 99.5)], [S(46.2, 99.5), S(66.2, 99.5)]),
+    (F(12.5, 99.5), _BUD_0, [F(25.5, 99.5)], [F(16.5, 99.5), F(33.0, 99.5)]),
+    (_BUD_1, F(-14.0, 99.5), [F(-28.0, 99.5)], [F(-18.5, 99.5), F(-37.0, 99.5)]),
+    (E(14.2, 99.5), E(42.0, 99.5), [E(28.1, 99.5)], [E(18.2, 99.5), E(38.0, 99.5)]),
+]
+
+
+# The press's: half a corner, from its tenth row up, four wide tiers of tables.
+_BUD_PRESS = {"span": ("from", "nr", _BUD_1, "nr", F(-2.1, 90.0)), "from": 10, "tiers": 4}
+
+
+def _bud_press():
+    (D0, z0), (D1, z1), n = _bud_low(_BUD_PRESS["from"]), _bud_low(22), _BUD_PRESS["tiers"]
+    return [(D0 + (D1 - D0) * i / n, z0 + (z1 - z0) * i / n) for i in range(n + 1)]
+
+
+def _bud_decks():
+    grey = {"mats": ("slab", "riserL", "concreteL"), "accent": "trim", "wayMat": "trim"}
+    seat = {"seatW": 1.65, **grey}
+    sides = [S(14.2), S(42.0), {"at": _BUD_AT_0}]
+    ends = [{"at": _BUD_AT_1}, E(14.3)]
+    tunnel = {"at": [E(0.5)], "only": ("fr",), "w": 12.8, "exit": False, "stairs": ()}
+    out, near, low, up = _BUD_OUT, _BUD_NEAR, _BUD_LOW, _BUD_UP
+    press = _bud_press()
+    rd = up["rd"]
+    return [
+        {
+            **seat, "span": _BUD_REST, "front": out["front"], "rows": out["rows"], "rd": out["rd"], "z0": out["z0"], "rise": (out["rise"], 0.0), "kind": "lower",
+            "wall": None, "on": low["z0"], "handrails": "loops", "aisles": [*sides, *ends, {"at": F(0.0), "rows": (3, 13)}],
+            "gaps": [("at", E(0.5), 6.5, "right")],
+            "kinds": [(("from", "nr", E(0.0), "nr", _BUD_1), 0, 12, "bench2")],
+        },
+        {
+            **seat, "span": _BUD_SOUTH, "front": near["front"], "rows": near["rows"], "rd": near["rd"], "z0": near["z0"], "rise": (near["rise"], 0.0), "kind": "lower",
+            "wall": None, "on": low["z0"], "handrails": "loops", "aisles": [*sides, {"at": F(0.0), "rows": (4, 11)}],
+            "ways": [{"at": [S(1.0)], "only": ("nl",), "w": 4.9, "rows": (0, 11), "foot": 0.05, "door": 7.1, "lip": 0.0, "sign": 1.6, "signMat": "trim", "endMat": "tunnelWall", "h0": 2.6, "hb": 2.4, "exit": False, "stairs": ()}],
+            "kinds": [(("from", "nr", S(47.0), "nr", S(0.0)), 0, 10, "bench2"), (("corner", _BUD_0, _BUD_1, "nr"), 0, 10, "stood")],
+        },
+        {
+            **seat, "span": ("ring",), "front": low["front"], "rows": low["rows"], "rd": low["rd"], "z0": low["z0"], "rises": [(0, 0.92), (11, 1.01)], "kind": "lower",
+            "wall": "black", "foot": 0.0, "lip": 0.0, "handrails": True, "aisles": [*sides, *ends, {"at": F(0.0), "rows": (4, 22)}, {"at": E(41.9), "rows": (16, 22)}],
+            "short": [(_BUD_PRESS["span"], _BUD_PRESS["from"])],
+            "ways": [{**tunnel, "rows": (0, 4), "foot": 0.05, "door": 14.0, "lip": 3.4, "sign": 3.2, "signMat": "slab", "accent": "slab", "endMat": "tunnelWall", "h0": 2.6, "hb": 3.4, "deep": 20.0}],
+        },
+        {
+            **grey, "seatW": 2.1, "span": _BUD_PRESS["span"], "front": press[0][0], "rows": _BUD_PRESS["tiers"], "rd": press[1][0] - press[0][0], "z0": press[0][1], "rise": (press[1][1] - press[0][1], 0.0),
+            "kind": "dark", "wall": None, "handrails": False, "aisles": [],
+        },
+        {
+            # The ends' last two rows.
+            **seat, "span": ("end", _BUD_1), "front": _bud_low(22)[0], "rows": 2, "rd": low["rd"], "z0": _bud_low(22)[1], "rise": (1.01, 0.0), "kind": "lower",
+            "wall": None, "handrails": False, "aisles": [*ends, E(41.9)],
+        },
+        {
+            # The upper deck's first two rows, under the walk's front.
+            **seat, "span": ("ring",), "front": up["front"], "rows": 2, "rd": rd, "z0": up["z0"], "rise": (up["rise"], 0.0), "kind": "upper", "wall": None, "handrails": False, "on": _BUD_WALK,
+            "aisles": [{"at": (*st[:2], 97.0), "w": 3.4} for *_, down in _BUD_WAYS for st in down],
+        },
+        {
+            **seat, "span": ("ring",), "front": _bud_up(2)[0], "rows": 13, "rd": rd, "z0": _BUD_WALK, "rise": (up["rise"], 0.0), "kind": "upper", "wall": None, "handrails": False,
+            "short": [(("end", _BUD_1), 9)],
+            "late": [
+                *((("side", S(14.2, 99.5), w), 1) for w in ("far", "near")),
+                *((("corner", a, b), 1) for a, b, *_ in _BUD_WAYS[1:4]),
+                *((("from", q, a, q, b), 1) for q in ("fr", "nr", "nl", "fl") for a, b in (((E(42.0, 99.5), E(14.2, 99.5)) if q in ("fr", "nl") else (E(14.2, 99.5), E(42.0, 99.5))),)),
+            ],
+            "aisles": [S(14.2), S(42.0), S(69.7, 99.5), {"at": _BUD_AT_0}, F(12.5, 99.5), F(-14.0, 99.5), {"at": _BUD_AT_1}, E(42.0), E(14.2)],
+            "ways": [{"at": [(*st[:2], 104.0) for *_, ways, _ in _BUD_WAYS for st in ways], "w": 6.2, "rows": (1, 3), "foot": _BUD_WALK, "door": 7.0, "lip": 0.3, "sign": 1.3, "signMat": "slab", "accent": "slab", "wayMat": "slab", "h0": 0.8, "hb": 1.0, "stairs": ()}],
+        },
+    ]
+
+
+def _bud_strips():
+    ring = ("ring",)
+    heads = [("at", (*s, 108.0), 2.7) for s in (S(14.2), S(42.0), F(0.0))] + [("at", ("C", _BUD_B[0], 108.0, -2.5), 2.7)]
+    zl, ze = _bud_low(22)[1], _bud_low(24)[1]
+    Dl, De = _bud_low(22)[0], _bud_low(24)[0]
+    sides, ends = ("corner", _BUD_0, _BUD_1), ("end", _BUD_1)
+    rounds = [(("side", _BUD_0), Dl, zl), (sides, Dl, zl)]
+    walk = [("at", E(0.5), 6.5, "right")]
+    f = _BUD_UP["front"]
+    n = 30.0
+    return [
+        # The ledge over the rows pulled out: a pale edge, dark under it, a rail.
+        {"span": ring, "mat": "slab", "pts": [(47.0, 9.5), (47.0, 10.45), (47.25, 10.45)], "rail": 2.7, "step": n, "gaps": [*(("at", (*s, 47.0), 2.4) for s in (S(14.2), S(42.0), E(14.3), F(0.0))), ("at", ("C", _BUD_B[0], 47.0, -1.9), 2.4), ("at", ("C", _BUD_B[1], 47.0, -1.8), 2.4), *walk]},
+        # Behind the last rows of the sides and corners a low wall, the suites'
+        # floor behind it.
+        *({"span": sp, "mat": "slab", "pts": [(D, z - 1.0), (D, 35.5), (D + 0.8, 35.5), (D + 0.8, 33.1)], "gaps": heads, "step": n} for sp, D, z in rounds),
+        {"span": ends, "mat": "slab", "pts": [(De, ze - 1.0), (De, 34.2), (De + 0.6, 34.2), (De + 0.6, 33.3)], "gaps": [("at", (*E(ft), 112.0), 2.7) for ft in (14.3, 41.9)], "step": n},
+        # Where an aisle comes out at the top: the walk behind, lit.
+        *(
+            {"span": ("at", (st[0], st[1], D, *st[3:]), 2.7), "mat": m, "pts": p, "step": n}
+            for st, D, z, lit in [*((s, Dl, zl + 1.0, lit) for s, lit in ((S(14.2), 1), (S(42.0), 0), (F(0.0), 0), (("C", _BUD_B[0], 108.0, -2.5), 0))), *((s, De, ze + 1.0, lit) for s, lit in ((E(14.3), 1), (E(41.9), 0), (("C", _BUD_B[1], 113.0, -2.2), 0)))]
+            for m, p in (("slab", [(D, z), (D + 9.0, z)]), ("tunnelLight" if lit else "tunnelWall", [(D + 9.0, z), (D + 9.0, 40.0)]))
+        ),
+        # The press's tables: black to the floor of the tier in front.
+        *({"span": _BUD_PRESS["span"], "mat": "black", "pts": [(D - 0.05, z - (0.95 if i == 0 else 3.1)), (D - 0.05, z + 2.5), (D + 2.0, z + 2.5), (D + 2.0, z + 2.3)], "step": n} for i, (D, z) in enumerate(_bud_press()[:-1])),
+        # The upper deck's underside, the ribbon board along its front.
+        {"span": ring, "mat": "plaster", "pts": [(122.0, 40.4), (107.0, 40.4), (93.4, 39.2), (92.4, 39.2), (92.4, 39.4)], "step": n},
+        {"span": ring, "mat": "ribbon", "pts": [(92.4, 39.4), (92.4, 42.9)]},
+        {"span": ring, "mat": "slab", "pts": [(92.4, 42.9), (92.9, 42.9), (92.9, _BUD_UP["z0"]), (f + 0.1, _BUD_UP["z0"])], "step": n},
+        # Along the front of each walk a pale curb with a rail, from one of the
+        # section's aisles to the other, open at its two short stairs.
+        *_bud_curbs(),
+        # Behind the last rows: the walls up to the roof.
+        {"span": ("side", _BUD_0), "mat": "fascia", "pts": [(_BUD_BACK, 61.0), (_BUD_BACK, 64.6)], "step": n},
+        {"span": ("side", _BUD_0), "mat": "panel", "pts": [(_BUD_BACK, 64.6), (_BUD_BACK, 71.0)], "step": n},
+        {"span": ("side", _BUD_0), "mat": "fascia", "pts": [(_BUD_BACK, 71.0), (_BUD_BACK, _BUD_ROOF)], "step": n},
+        {"span": sides, "mat": "fascia", "pts": [(_BUD_BACK, 61.0), (_BUD_BACK, 72.0), (_BUD_BACK, _BUD_ROOF)], "step": n},
+        {"span": ends, "mat": "fascia", "pts": [(_BUD_END, _bud_up(10)[1]), (_BUD_END, _BUD_ROOF)], "step": n},
+    ]
+
+
+def _bud_curbs():
+    out, z, D = [], _BUD_WALK, _bud_up(2)[0]
+    at = lambda st: (*st[:2], 99.5)  # noqa: E731
+
+    def edge(st, way):
+        # Where an aisle beside a section ends, on the way in's side. (The one at
+        # the bend to a side keeps to the corner, the other to the end.)
+        if st[0] == "C":
+            return (*at(st), -4.6) if st == _BUD_0[:2] else at(st)
+        return (st[0], st[1] + math.copysign(2.05, way[1] - st[1]), 99.5)
+
+    for a, b, ways, down in _BUD_WAYS:
+        mid = a[0] == b[0] == "S" and a[1] == -b[1]
+        curb = ("side", edge(b, ways[0])) if mid else ("corner", edge(a, ways[0]), edge(b, ways[0]))
+        walk = ("side", b) if mid else ("corner", at(a), at(b))
+        out += [
+            {"span": curb, "mat": "slab", "pts": [(D - 0.5, z - 1.5), (D - 0.5, z + 1.45), (D, z + 1.45), (D, z)], "gaps": [("at", at(st), 1.9) for st in down], "rail": 1.2, "step": 30.0},
+            {"span": walk, "mat": "slab", "pts": [(D, z + 0.03), (D + 2.7, z + 0.03)], "step": 30.0},
+            # (The first row behind the walk, but where the way in comes out.)
+            {"span": walk, "mat": "riserL", "pts": [(D + 2.69, z), (D + 2.69, z + 1.5)], "gaps": [("at", (*st[:2], 103.0), 3.3) for st in ways], "step": 30.0},
+        ]
+    return out
+
+
+def _bud_slants():
+    # The walls of the way in through the rows pulled out behind the right basket.
+    z = _BUD_OUT["z0"] + _BUD_OUT["rise"] * 13
+    return [{"mat": "trim", "thick": 0.4, "from": (E(ft, 47.0), 15.1), "to": (E(ft, 47.0), 47.0), "z": ((0.0, 2.9), (0.0, z + 2.4)), "only": (q,)} for q, ft in (("fr", 6.0), ("nr", 7.0))]
+
+
+def _bud_panels():
+    # The window over each end's middle, a low wide gable of glass.
+    out = []
+    x, z0, z1 = 47.0 + _BUD_END - 0.15, _bud_up(10)[1] + 2.6, 70.0
+    for e in (-1, 1):
+        X = 47.0 + e * x
+        top = [(-29.0, z0), (-15.0, z1 - 1.0), (0.0, z1), (15.0, z1 - 1.0), (29.0, z0)]
+        for (a, za), (b, zb) in zip(top, top[1:]):
+            q = [(X, 25.0 + a, z0), (X, 25.0 + b, z0), (X, 25.0 + b, zb), (X, 25.0 + a, za)]
+            out.append({"mat": "panel", "pts": [p for i, p in enumerate(q) if i < 2 or p[2] > z0 + 0.01], "out": (-e, 0, 0)})
+    return out
+
+
+def _bud_steel():
+    # The eight-sided truss round the others, its feet over the front of the
+    # upper deck; the window's bars.
+    V = [(90.5, 114.0), (127.0, 77.0)]
+    ring = [(u * x, v * y) for u, v, o in ((1, 1, 1), (-1, 1, -1), (-1, -1, 1), (1, -1, -1)) for x, y in (V[::-1] if o > 0 else V)]
+    z0, z1, out = 62.8, _BUD_ROOF - 2.6, []
+    P3 = lambda p, z: (47.0 + p[0], 25.0 + p[1], z)
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        ln = math.dist(a, b)
+        n = 2 * max(1, round(ln / 41.0))
+        at = lambda i, a=a, b=b, n=n: tuple(p + (q - p) * i / n for p, q in zip(a, b))
+        out += [{"mat": "steel", "line": [P3(at(i), z) for i in range(0, n + 1, 2)], "r": 1.0} for z in (z0, z1)]
+        for i in range(n):
+            out.append({"mat": "steel", "line": [P3(at(i), z0), P3(at(i), z1)], "r": 0.5})
+            out.append({"mat": "steel", "line": [P3(at(i), (z0, z1)[i % 2]), P3(at(i + 1), (z1, z0)[i % 2])], "r": 0.5})
+    x = 47.0 + _BUD_END - 0.6
+    for e in (-1, 1):
+        for y in range(-24, 25, 6):
+            out.append({"mat": "steel", "line": [(47.0 + e * x, 25.0 + y, 58.6), (47.0 + e * x, 25.0 + y, 58.6 + min(11.0, 0.72 * (29 - abs(y))))], "r": 0.12})
+    return out
+
+
+def _bud_walton(own):
+    return {
+        "SIDE_BACK": _BUD_RING,
+        "END_BACK": _BUD_RING,
+        "RC": _BUD_RC,
+        "FACETS": _BUD_FACETS,
+        "WALL": "plain",
+        "SEAT": "#861226",
+        "BENCH": "#8d1c2c",
+        "TRIM": "#8c1d2c",
+        "BOX_FRONT": "#2a2023",
+        "COLUMN": "#85807b",
+        "STEEL": "#b3ada2",
+        "SLAB": "#7d7b78",
+        "RISER_L": "#5f5d5b",
+        "STEPS": "#8f8d89",
+        "PANEL": "#47525c",
+        "CEIL": "#4b4845",
+        "FLOOR_RING": "slab",
+        "ROOF_Z": _BUD_ROOF,
+        "TRUSS_AT": [-94.0, -47.0, 0.0, 47.0, 94.0],
+        "TRUSS_DEEP": 19.8,
+        "TRUSS_PANEL": 23.0,
+        "TRUSS_GRID": True,
+        "TRUSS_GRID_AT": [-69.5, 69.5],
+        "CATWALK": (-43.3, 137.3, -46.3, 96.3),
+        "CATWALK_Z": 61.2,
+        "CATWALK_STEP": 12,
+        "SPEAKERS": [],
+        "BANNERS_BACK": 38.0,
+        "BANNERS_Z": 60.5,
+        "DECKS": {
+            "at": {"ribbon": 92.4, "ribbons": [(39.4, 42.9), (39.4, 42.9)], "upper": (_BUD_UP["front"], _BUD_UP["z0"]), "top": (_BUD_BACK, 62.0)},
+            "bends": True,
+            "aisleW": 4.0,
+            "railMat": "trim",
+            "decks": _bud_decks(),
+            "strips": _bud_strips(),
+            "slants": _bud_slants(),
+            "panels": _bud_panels(),
+            "cables": _bud_steel(),
+            "rooms": [
+                {"span": sp, "D": (D, 122.0), "z": (33.1, 40.4), "every": 19.0, "rows": 1, "mats": ("suiteWall", "suiteWall", "column"), "lights": 3, "lit": 1.0, "gaps": gaps}
+                for sp, D, gaps in (
+                    (("side", _BUD_0), 108.2, [("at", (*s, 108.0), 3.4) for s in (S(14.2), S(42.0))]),
+                    (("corner", _BUD_0, _BUD_1), 108.2, [("at", F(0.0, 108.0), 3.4), ("at", ("C", _BUD_B[0], 108.0, -2.5), 3.4)]),
+                    (("end", _BUD_1), 113.4, [("at", (*E(ft), 113.0), 3.4) for ft in (14.3, 41.9)]),
+                )
+            ],
+            # The chairs on the floor along the near side, a way through to the
+            # way in.
+            "blocks": [
+                {"at": (x, 60.2), "face": 90.0, "w": w, "rows": 1, "pitch": 3.0, "z0": 0.05, "rise": 0.0, "kind": "dark", "seatW": 2.05, "mats": ("slab", "slab")}
+                for x, w in ((21.0, 42.0), (71.5, 43.0))
+            ],
+        },
+    }
+
+
+# (Grey: any school's of its size. Its red: Team Info's.)
+_BUD_GREY = {"SEAT": NEUTRAL_SEAT, "BENCH": "#4d5159", "TRIM": "#4a4e56", "BOX_FRONT": "#2b2f37", "COLUMN": "#80848a"}
+ARENAS["budWalton"] = {**_bud_walton(False), **_BUD_GREY}
+ARENAS["school-FAY"] = _bud_walton(True)
+
+
 # ---- THE JMA WIRELESS DOME (Syracuse; college, one of a kind) ----
 # A football dome with the court laid over the field's west end: off some 330
 # views from its seats, each placed on the plan by the court in it, their feet
