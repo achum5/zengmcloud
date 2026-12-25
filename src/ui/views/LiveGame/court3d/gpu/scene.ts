@@ -1,7 +1,7 @@
 import { detailNow, detailTop } from "../detail.ts";
 import { butFor } from "../nearRowPeople.ts";
 import { cardHow } from "../far/cardWire.ts";
-import { farOf } from "../far/farCard.ts";
+import { farOf } from "../far/farOf.ts";
 import { coarseHere } from "../here.ts";
 import {
 	type Fetched,

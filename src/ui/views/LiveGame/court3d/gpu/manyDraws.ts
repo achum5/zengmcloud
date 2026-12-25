@@ -1,4 +1,4 @@
-import { farOf } from "../far/farCard.ts";
+import { farOf } from "../far/farOf.ts";
 import { countOf } from "./glCount.ts";
 import { readyToDraw } from "./toldOnce.ts";
 

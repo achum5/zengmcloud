@@ -90,6 +90,7 @@ import {
 	focusSplit,
 	focusVenue,
 } from "./gpu/focus.ts";
+import { drawVeil } from "./gpu/veil.ts";
 import {
 	type Band,
 	bandDrop,
@@ -2592,6 +2593,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			k: "over",
 			dip: o,
 			flash,
+			veiled: cardOnly,
 			sting,
 			side: s.wipeSide,
 			replay: !!replay,
@@ -2892,6 +2894,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				try {
 					const copied = showOn(card, canvas, pc.size, fw, fh);
 					drawnOn = !!go?.();
+					// (Off the page: its black and its white in the picture - see
+					// gpu/veil.ts.)
+					if (cardOnly && drawnOn) {
+						drawVeil(card.gl, fw, fh, o, flash);
+					}
 					if (copied && drawnOn) {
 						gameShown(card, ctx, fw, fh);
 					}

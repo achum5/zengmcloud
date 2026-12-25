@@ -272,7 +272,7 @@ export const workerReport = (): WorkerHeld => {
 };
 
 // THE WORKERS UP NOW, by what each is for, and each one's last word.
-export type WorkerRole = "builder" | "heads" | "court";
+export type WorkerRole = "builder" | "heads" | "court" | "shows";
 type Up = { role: WorkerRole; said?: WorkerHeld };
 const workersUp = new Map<object, Up>();
 // (Told as one goes up or down.)
@@ -452,8 +452,9 @@ export const heldText = (): { text: string; total: number } => {
 		builder: "builders",
 		heads: "heads worker",
 		court: "court thread",
+		shows: "its frames' thread",
 	};
-	for (const role of ["builder", "heads", "court"] as const) {
+	for (const role of ["builder", "heads", "court", "shows"] as const) {
 		const r = roles.get(role);
 		add(names[role], r?.bytes ?? 0, ` (${r?.n ?? 0} up, their own counts)`);
 	}
