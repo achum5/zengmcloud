@@ -9,22 +9,26 @@
 
 // The court's worker drawing (its name: see src/court) - not staging.
 export const COURT_DRAWS = "court draws";
+// And one only showing its frames, worked out ahead of the screen on another
+// (see far/screenThread.ts).
+export const COURT_SHOWS = "court shows";
 
 // Whether it can, or why not.
 export type Probed = { ok: true } | { ok: false; why: string };
 
-// (`ahead`: the card left on the page - see far/farCard.ts -, its frames
-// worked out ahead of the screen: neither of them needed here.)
-export const probeHere = (ahead = false): Probed => {
+// (`ahead`: its card elsewhere - see far/farCard.ts -, its frames worked out
+// ahead of the screen: neither of them needed here. `shows`: those shown here -
+// see far/screenThread.ts -, the screen's turns heard from the page.)
+export const probeHere = (as: "draws" | "ahead" | "shows"): Probed => {
 	if (typeof OffscreenCanvas === "undefined") {
 		return { ok: false, why: "no OffscreenCanvas" };
 	}
-	if (ahead) {
+	if (as === "ahead") {
 		return new OffscreenCanvas(1, 1).getContext("2d")
 			? { ok: true }
 			: { ok: false, why: "no pictures painted off the page" };
 	}
-	if (typeof requestAnimationFrame !== "function") {
+	if (as === "draws" && typeof requestAnimationFrame !== "function") {
 		return { ok: false, why: "no animation frames off the page" };
 	}
 	try {

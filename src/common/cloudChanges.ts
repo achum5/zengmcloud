@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2201,
+		date: "2026-12-25",
+		text: "On phones with Steadier 3D (Test) on, the small stutters in 3D games should be gone: each finished frame now goes to the screen on its own instead of through the page, which was a moment late about once a second while it updated the play-by-play.",
+	},
+	{
 		n: 2200,
 		date: "2026-12-25",
 		text: "In 3D games, the offense keeps both sides of the floor filled the way NBA teams do instead of drifting to one side, comes up wider after a rebound, and runs more screens away from the ball, with the man coming off one timing his run to it and fewer players crowding the ball.",

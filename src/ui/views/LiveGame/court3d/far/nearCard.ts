@@ -1,4 +1,5 @@
-import { gl2Of } from "../canvases.ts";
+import type { PicCanvas } from "../canvases.ts";
+import { gl2Of } from "../glOf.ts";
 import { drawIds } from "../gpu/manyDraws.ts";
 import { keepTrackOf, freeCard } from "../gpu/cardFree.ts";
 import { logFailed } from "../runLog.ts";
@@ -31,10 +32,11 @@ import {
 	viewsOf,
 } from "./follow.ts";
 
-// THE CARD ITSELF, on the page, told what the court wrote down for it on a
-// thread of its own (see farCard.ts): a frame's worth when that frame is due,
-// one call after another, nothing worked out and nothing made for the
-// browser to clear up after.
+// THE CARD ITSELF, on the thread that shows its frames (one with nothing else
+// to do - see screenThread.ts -, or the page), told what the court wrote down
+// for it on its own (see farCard.ts): a frame's worth when that frame is due,
+// one call after another, nothing worked out and nothing made for the browser
+// to clear up after.
 //
 // DRAWN BEFORE ITS TURN, THE CARD'S PART TOO. A frame told the card as its
 // turn came had what was left of that turn to be drawn in: 8 ms of drawing on
@@ -129,7 +131,7 @@ const SCISSOR_TEST = 0x0c11;
 const LOOKS = 4;
 
 export const makeNearCard = (
-	canvas: HTMLCanvasElement,
+	canvas: PicCanvas,
 	forced: boolean,
 	says: (m: CardSays) => void,
 ): NearCard | undefined => {
