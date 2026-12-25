@@ -57,6 +57,25 @@ export const DEPTH_TILT_LOW = [-1, -2.6, -2.6];
 export const DEPTH_NEAR = 6;
 export const DEPTH_RIM = 4;
 
+// THE SHOT SEEN COMING. An NBA defender off the ball is on his way in before it
+// goes up: from 1.2 s before a jumper till it was let go he sank 0.9 ft, ours
+// 0.2, off only as they saw it in the air. They were at his depth 3 s before,
+// and 1.1 ft farther out than NBA men in their places at the release: .72 of
+// them within 8 ft of the rim (.64 on a three), NBA .96 (.82). So that much for
+// each foot nearer it, from DEPTH_READ_FROM tenths before the release on, all
+// of it DEPTH_READ_IN tenths later; less with the ball already in by the rim,
+// where he is up on it. Not the shooter's own man. (Fitted as above.)
+export const DEPTH_READ_FROM = 18;
+export const DEPTH_READ_IN = 8;
+export const DEPTH_READ = 3;
+export const DEPTH_READ_LOW = 2;
+export const DEPTH_READ_RIM = 10;
+export const readTilt = (toRel: number, rb: number): number =>
+	toRel > DEPTH_READ_FROM
+		? 0
+		: -(rb < DEPTH_READ_RIM ? DEPTH_READ_LOW : DEPTH_READ) *
+			Math.min(1, (DEPTH_READ_FROM - toRel + 1) / DEPTH_READ_IN);
+
 // How much each foot nearer the rim counts against a move (less than 0: for
 // it): the man with it coming in at vin ft/s, rb ft from the rim, the defender
 // rk ft from it and his man rp, the two men mb apart. 0 where he is let be.

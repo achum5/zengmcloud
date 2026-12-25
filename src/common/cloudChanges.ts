@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2188,
+		n: 2189,
 		date: "2026-12-24",
 		text: "In 3D games, defenses getting back after a basket, a rebound or a steal spread out across the floor as wide as NBA ones do. Before, all five ran back in a narrow pack down the middle.",
+	},
+	{
+		n: 2188,
+		date: "2026-12-25",
+		text: "More 3D players get to the rim as a shot goes up: defenders turn in for the rebound right with the shot, and teammates run on to the basket with a man driving to it, as NBA players do.",
 	},
 	{
 		n: 2187,
