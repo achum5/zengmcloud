@@ -119,6 +119,11 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: the State Farm Center, 122 pictures of 18 home games, 2024 to
 	// 2026.)
 	prairie: [0.061, 0.023],
+	// (College: the Fertitta Center, 136 pictures of 32 home games, 2024 to
+	// 2026: a dark house. Over the first rows a little more than measured, 0.013:
+	// what is there to see is the club's black chairs, half of them empty, and
+	// its tables' dark fronts.)
+	fertitta: [0.04, 0.02],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -363,6 +368,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	budWalton: [0.064, 1.1],
 	riverfront: [0.081, 1.07],
 	prairie: [0.079, 1.1],
+	fertitta: [0.06, 1.1],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

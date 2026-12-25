@@ -86,6 +86,7 @@ const NAMES = new Set([
 	"wallHome",
 	"wallAway",
 	"scoreTower",
+	"scorePanel",
 	"teamSign",
 	// (Bud Walton Arena's: the team's name over its short sides, the corners.)
 	"nick",
@@ -181,6 +182,7 @@ describe("the boards over center court built in Blender", () => {
 	for (const style of [
 		...BOARD_STYLES,
 		"billboard",
+		"letterbox",
 		"lean",
 		"comb",
 		"drum",
@@ -287,7 +289,9 @@ describe("the boards over center court built in Blender", () => {
 						? 8
 						: ["lodge", "wall", "gym"].includes(style)
 							? 10
-							: 15),
+							: style === "letterbox"
+								? 13
+								: 15),
 			);
 		});
 
@@ -480,6 +484,36 @@ describe("a building's own boards", () => {
 			);
 			assert.isAbove(wide, 95);
 			assert.isBelow(wide, 102);
+		}
+	});
+
+	test("the Fertitta Center's: a long screen over each end, the one end's the other's turned round, the score at its left from in front", async () => {
+		const b = await load("letterbox");
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		const at: Record<string, number[]> = {};
+		for (let k = 0; k < b.points; k++) {
+			if (b.mat[k * 4] !== screen) {
+				continue;
+			}
+			const [x, y, z] = [0, 1, 2].map((i) => b.pos[k * 4 + i]! * b.unit);
+			assert.closeTo(Math.abs(x! - 47), 135.3, 0.1);
+			assert.isTrue(z! >= 24 && z! <= 37.5, `z ${z}`);
+			const u = (b.uv[k * 2]! / 65535) * b.atlas[0];
+			const v = (b.uv[k * 2 + 1]! / 65535) * b.atlas[1];
+			for (const [name, r] of Object.entries(b.regions)) {
+				if (u >= r.x && u <= r.x + r.w && v >= r.y && v <= r.y + r.h) {
+					(at[`${name}|${x! < 47}`] ??= []).push(y!);
+				}
+			}
+		}
+		const mid = (key: string) =>
+			at[key]!.reduce((sum, y) => sum + y, 0) / at[key]!.length;
+		for (const left of [true, false]) {
+			// (Facing it, the near side is on the left at the left end.)
+			const way = left ? 1 : -1;
+			assert.closeTo(way * (mid(`scorePanel|${left}`) - 25), 33.7, 0.2);
+			assert.closeTo(way * (mid(`mainLong|${left}`) - 25), 12.3, 0.2);
+			assert.closeTo(way * (mid(`wallHome|${left}`) - 25), -8.15, 0.2);
 		}
 	});
 

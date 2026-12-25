@@ -18279,3 +18279,545 @@ def _ill(own):
 _ILL_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_THIRD": NEUTRAL_SEAT, "SEAT_FOURTH": NEUTRAL_SEAT, "BOX_FRONT": "#2b2f37", "TRIM": "#4b525a"}
 ARENAS["prairie"] = {**_ill(False), **_ILL_GREY}
 ARENAS["school-CHA"] = _ill(True)
+
+
+# THE FERTITTA CENTER, Houston (1969, rebuilt inside 2018), the University of
+# Houston's - and, in grey, one of the buildings a school with seven thousand
+# seats or more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-25) off
+# five photos from its seats, their cameras solved together from the court's
+# lines and twenty corners of the building they share: within half a foot or
+# so. Pictures: arenas/college/6-mid-fertitta. The TV cameras look at the far
+# side, the benches', the home team's left.
+#   Rows cut into the ground under one flat white ceiling, a long oval opened in
+# it over the floor: a ribbon board right round the oval's inside, bare steel
+# in the dark over it. The stands are of flats: three at each end, one across
+# each corner. The near side's rows go straight up from a wall behind the floor
+# seats. The far side is in two: grey club chairs, two rows of tables behind
+# them and a lounge, and over that a balcony between two raked concrete walls,
+# a box in the middle of it. Over each end's rows a long screen on a black
+# wall, a suite beside it - the one end the other turned round.
+#   Points are feet from the middle of the floor: along the court (less than 0
+# the left end's), across it (less than 0 the far side's). A deck's D: the far
+# side's rows are 25 less than that far across, the corners' 44 less than
+# theirs out along the diagonal.
+_HOU_FLOOR = 26.7  # the walk round the top
+_HOU_CEIL = 38.0
+_HOU_RING = (100.0, 80.0, 35.6, 38.1)  # the oval: half its length, half its width, the board's foot and head
+_HOU_PLAN = {"D": 29.5, "at": [(0.0, 54.5), (49.5, 54.5), (104.0, 0.0)]}  # the corners' rows, on past the ends'
+_HOU_BALC = {"D": 50.3, "at": [(0.0, 75.3), (63.5, 75.3), (138.8, 0.0)]}
+_HOU_SIDE = {"D": 29.5, "at": [(0.0, 54.5), (90.0, 54.5), (144.5, 0.0)]}  # what keeps straight along a side
+_HOU_FAR_END = [(66.4, 31.9), (136.3, 84.2)]  # the far corners' stands on one side, the ends' on the other
+_HOU_NEAR_END = [(65.5, 33.4), (142.5, 82.4)]  # the wall between the ends' and the near corners'
+_HOU_TALL = [(63.0, 75.5), (129.0, 91.0)]  # the wall between the balcony and the far corners
+_HOU_OUT = [(0.0, 107.6), (93.4, 107.6), (131.0, 95.0), (142.0, 87.6), (156.0, 60.5), (156.0, 0.0), (155.0, 54.0), (143.0, 82.0), (82.6, 124.0), (0.0, 124.0)]
+# (Where the ends' last ten rows start, beside the screen's black wall and beside
+# the suite.)
+_HOU_BY_SCREEN = [(118.0, 37.1), (156.0, 58.0)]
+_HOU_BY_SUITE = [(118.0, 30.2), (156.0, 55.0)]
+_HOU_SCREEN = {"fr": _HOU_BY_SCREEN, "nl": _HOU_BY_SCREEN, "nr": _HOU_BY_SUITE, "fl": _HOU_BY_SUITE}
+
+_hou_p = lambda x, y, z: (47.0 + x, 25.0 + y, z)
+
+
+def _hou_off(line, d):
+    # A line moved over by d feet, to its left as it goes.
+    (x0, y0), (x1, y1) = line
+    n = math.hypot(x1 - x0, y1 - y0)
+    return [(x - (y1 - y0) / n * d, y + (x1 - x0) / n * d) for x, y in line]
+
+
+def _hou_wall(mat, line, foot, top, thick=0.8, cap=None, side=1.0, faces="lr", s=(1.0, 1.0)):
+    # A wall along a line of the plan [(x, y), ...], thick to its left (side -1:
+    # its right); its foot and its top: one height, or one at each point. s: its
+    # quarter, the signs of x and y.
+    n = len(line)
+    zs = lambda v: v if isinstance(v, (list, tuple)) else [v] * n
+    foot, top = zs(foot), zs(top)
+    back = []
+    for i in range(n):
+        ns = []
+        for a, b in ((line[max(0, i - 1)], line[max(1, i)]), (line[min(n - 2, i)], line[min(n - 1, i + 1)])):
+            ln = math.hypot(b[0] - a[0], b[1] - a[1])
+            ns.append((-(b[1] - a[1]) / ln * side, (b[0] - a[0]) / ln * side))
+        mx, my = ns[0][0] + ns[1][0], ns[0][1] + ns[1][1]
+        k = 2.0 * thick / (mx * mx + my * my)
+        back.append((line[i][0] + mx * k, line[i][1] + my * k))
+    P3 = lambda p, z: _hou_p(p[0] * s[0], p[1] * s[1], z)  # noqa: E731
+    out = []
+    for i in range(n - 1):
+        a, b, c, d = line[i], line[i + 1], back[i + 1], back[i]
+        nx, ny = (a[0] - d[0] + b[0] - c[0]) * s[0], (a[1] - d[1] + b[1] - c[1]) * s[1]
+        if "l" in faces:
+            out.append({"mat": mat, "pts": [P3(a, foot[i]), P3(b, foot[i + 1]), P3(b, top[i + 1]), P3(a, top[i])], "out": (nx, ny, 0)})
+        if "r" in faces:
+            out.append({"mat": mat, "pts": [P3(d, foot[i]), P3(c, foot[i + 1]), P3(c, top[i + 1]), P3(d, top[i])], "out": (-nx, -ny, 0)})
+        if min(top[i], top[i + 1]) < _HOU_CEIL - 0.1:
+            out.append({"mat": cap or mat, "pts": [P3(a, top[i]), P3(b, top[i + 1]), P3(c, top[i + 1]), P3(d, top[i])], "out": (0, 0, 1)})
+    if "e" not in faces:
+        for i, j in ((0, 1), (n - 1, n - 2)):
+            ox, oy = (line[i][0] - line[j][0]) * s[0], (line[i][1] - line[j][1]) * s[1]
+            out.append({"mat": mat, "pts": [P3(line[i], foot[i]), P3(back[i], foot[i]), P3(back[i], top[i]), P3(line[i], top[i])], "out": (ox, oy, 0)})
+    return out
+
+
+def _hou_flat(mat, pts, z, s=(1.0, 1.0), up=1):
+    return {"mat": mat, "pts": [_hou_p(x * s[0], y * s[1], z) for x, y in pts], "out": (0, 0, up)}
+
+
+def _hou_decks():
+    steps = {"mats": ("tread", "riserL", "concreteL"), "handrails": "loops", "seatW": 1.75}
+    ends = []
+    for e, f, n in (("left", "fl", "nl"), ("right", "fr", "nr")):
+        side = {f: _hou_off(_HOU_FAR_END, 2.0), n: _hou_off(_HOU_NEAR_END, -0.2)}
+        in_ = {q: _hou_off(_HOU_SCREEN[q], 2.6) for q in (f, n)}
+        cut = (f, n) if e == "right" else (n, f)
+        ends.append(
+            {
+                "front": 29.5, "rows": 32, "rd": 2.8, "z0": 1.2, "rise": (0.68, 0.0086), "kind": "lower", "wall": "slab", "foot": 0.0, "on": _HOU_FLOOR, "slant": 5.0, "ends": [(0.0, "slab", 0.0)], **steps,
+                "span": ("end", ("P", 66.4, 31.9), e),
+                "edge": {"lines": [side, side]},
+                "cuts": [{"q": cut, "rows": (22, 32), "lines": [_HOU_SCREEN[q] for q in cut]}],
+                "aisles": [
+                    {"line": _HOU_FAR_END, "only": (f,)},
+                    {"line": _hou_off(_HOU_NEAR_END, -2.4), "only": (n,)},
+                    *({"line": in_[q], "only": (q,), "rows": (20, 32)} for q in (f, n)),
+                    *([{"line": [(73.5, 8.0), (135.1, 15.0)], "only": (q,), "rows": (0, 22)} for q in (f, n)] if e == "left" else []),
+                ],
+                # (The way in from under the building: open, its walls up with the
+                # rows, steps along both sides, the last rows over its head.)
+                "ways": [
+                    {
+                        "at": [("E", 0.0)], "only": ("fr",), "w": 15.7, "rows": (0, 18), "foot": 0.0, "door": 13.6, "side": 0, "stairs": (-1, 1), "stairW": 3.8, "accent": "black", "wayMat": "black", "endMat": "tunnelWall",
+                        "signMat": "black", "sign": 3.6, "exit": False, "square": True, "h0": 1.0, "hb": 1.0, "lip": 1.6, "rail": 2.6, "deep": 26.0,
+                    }
+                ] if e == "right" else [],
+                # (Tables and loose chairs on the far left one's last steps.)
+                "kinds": [(("corner", ("P", 128.0, 42.0), ("P", 136.0, 84.0), "fl"), 24, 32, "dark")] if e == "left" else [],
+            }
+        )
+    corner = {"rd": 2.87, "rise": (0.86, 0.0), "kind": "lower", "wall": "slab", "foot": 0.0, "plan": _HOU_PLAN, "slant": 6.0, "on": _HOU_FLOOR, **steps}
+    side = [(64.7, 40.6), (70.1, 75.0), (72.0, 77.8), (129.0, 91.2)]
+    corners = [
+        {**corner, "front": 29.5, "rows": 28, "z0": 3.3, "lip": 2.7, "jut": ("riserL", 0.0), "span": ("corner", ("P", 64.7, 40.6), ("P", 66.4, 31.9), "fl"), "edge": {"lines": [side, _hou_off(_HOU_FAR_END, 2.0)]}, "ends": [(0.0, {"side": "slab"}, 2.6), (59.0, {"end": "slab"}, 0.0)], "aisles": [{"line": _hou_off([(72.0, 77.8), (129.0, 91.2)], -2.2), "rows": (11, 28), "w": 3.4}]},
+        {**corner, "front": 20.95, "rows": 31, "z0": 0.72, "span": ("corner", ("P", 60.5, 37.0), ("P", 62.0, 28.4), "fr"), "edge": {"lines": [[(60.5, 37.0), (69.0, 75.5), (71.5, 77.6), (129.0, 91.2)], _hou_off(_HOU_FAR_END, 2.0)]}, "ends": [(0.0, {"side": "slab"}, 2.6), (59.0, {"end": "slab"}, 0.0)], "aisles": [{"line": _hou_off([(72.0, 77.8), (129.0, 91.2)], -2.2), "rows": (14, 31), "w": 3.4}]},
+    ]
+    wall = _hou_off(_HOU_NEAR_END, 0.8)
+    near = {
+        "front": 29.5, "rows": 23, "rd": 2.8, "z0": 4.3, "rise": (0.973, 0.0), "kind": "lower", "wall": "slab", "foot": 0.0, "lip": 2.7, "jut": ("riserL", 0.0), "plan": _HOU_PLAN, "slant": 6.0, "on": _HOU_FLOOR, **steps,
+        "span": ("side", ("P", 65.5, 38.5), "near"), "edge": {"lines": [wall, wall]},
+        "aisles": [("S", 14.0, 60.0), ("S", 42.6, 60.0), {"line": [(51.8, 54.4), (81.6, 117.6)]}, {"line": [(90.6, 80.7), (106.3, 97.1)], "rows": (15, 23)}],
+        "short": [(("side", ("S", 12.2, 90.0), "near"), 21)],
+    }
+    chairs = {"kind": "dark", "plan": _HOU_SIDE, "wall": None, "aisles": [], "handrails": False}
+    # The floor's own rows before that wall, on low risers.
+    floor = {**chairs, "front": 19.0, "rows": 4, "rd": 2.62, "z0": 0.5, "rise": (0.5, 0.0), "wall": "black", "foot": 0.0, "mats": ("riser", "black", "riser"), "seatW": 1.75, "span": ("side", ("S", 50.0, 20.0), "near"), "edge": {"lines": [[(50.0, 40.0), (50.0, 60.0)]] * 2}, "aisles": [{"at": {"nl": ("S", 22.7, 20.0), "else": ("S", 18.4, 20.0)}, "w": 3.6}]}
+    club = {
+        "front": 15.5, "rows": 8, "rd": 2.97, "z0": 0.3, "rise": (0.4, 0.047), "plan": _HOU_SIDE, "kind": "dark", "wall": "slab", "foot": 0.0, **steps, "seatW": 1.9,
+        "span": ("side", ("P", 57.0, 40.5), "far"), "edge": {"lines": [[(57.0, 40.5), (60.6, 64.3)]] * 2}, "aisles": [("S", 17.0, 30.0), ("S", 48.8, 30.0)],
+    }
+    # (The tables' chairs: armchairs along the outer ones' back row.)
+    loge = {**chairs, "rows": 1, "rd": 2.6, "rise": (0.0, 0.0), "mats": ("tread", "riserL", "concreteL"), "seatW": 2.3}
+    at = lambda D, z, w: [{**loge, "front": D, "z0": z, "seatW": w, "span": sp} for sp in (("side", ("S", 14.0, D), "far"), ("corner", ("S", 20.2, D), ("S", 45.6, D), "fl", "fr"), ("corner", ("S", 52.0, D), ("S", 59.0, D), "fl", "fr"))]
+    tables = [*at(41.6, 5.02, 2.5), *at(47.5, 8.12, 2.5)[:1], *at(47.9, 8.12, 2.9)[1:], {**loge, "front": 53.0, "z0": 8.12, "span": ("side", ("S", 14.0, 53.0), "far")}]
+    balcony = {
+        "front": 50.3, "rows": 10, "rd": 2.9, "z0": 18.3, "rise": (0.93, 0.0), "kind": "lower", "wall": "black", "foot": 16.9, "lip": 1.3, "plan": _HOU_BALC, "slant": 6.0, "on": _HOU_FLOOR, **steps,
+        "span": ("side", ("P", 63.0, 75.5), "far"), "edge": {"lines": [_hou_off(_HOU_TALL, 1.0)] * 2},
+        "gaps": [("side", ("S", 18.6, 60.0), "far")], "short": [(("side", ("S", 29.6, 74.0), "far"), 6)],
+        "aisles": [{"at": ("S", 20.6, 60.0), "rows": (0, 6), "w": 3.0}, {"line": [(65.0, 79.0), (76.0, 107.0)]}],
+    }
+    # The box in the middle of it: two deep steps, their chairs behind a counter.
+    box = {**loge, "kind": "lower", "seatW": 1.9, "rd": 3.0, "span": ("side", ("S", 14.6, 60.0), "far"), "mats": ("trim", "trim", "trim")}
+    boxes = [{**box, "front": 51.2, "z0": 18.77}, {**box, "front": 59.9, "z0": 21.07, "span": ("side", ("S", 12.6, 62.0), "far")}]
+    return [*ends, *corners, near, floor, club, *tables, balcony, *boxes]
+
+
+def _hou_oval(n=76, more=0.0):
+    a, b, _, _ = _HOU_RING
+    return [((a + more) * math.sin(2 * math.pi * i / n), -(b + more) * math.cos(2 * math.pi * i / n)) for i in range(n + 1)]
+
+
+def _hou_out_at(x, y):
+    # The outer walls that way from the middle.
+    best = 1e9
+    for k in (0, 5):
+        if (k == 0) != (y < 0):
+            continue
+        q = _HOU_OUT[:6] if k == 0 else _HOU_OUT[5:]
+        for (ax, ay), (bx, by) in zip(q, q[1:]):
+            dx, dy = abs(x), abs(y)
+            ex, ey = bx - ax, by - ay
+            w = dx * ey - dy * ex
+            if abs(w) < 1e-9:
+                continue
+            t, u = (ax * ey - ay * ex) / w, (ax * dy - ay * dx) / w
+            if t > 0 and -1e-6 <= u <= 1 + 1e-6:
+                best = min(best, t)
+    return x * best, y * best
+
+
+def _hou_ceiling():
+    # The ribbon board round the oval, its red back; the ceiling from it out to
+    # the walls, small lamps in it.
+    a, b, z0, z1 = _HOU_RING
+    out = []
+    on, rim = _hou_oval(), _hou_oval(more=1.6)
+    s = 0.0
+    mids = []
+    for p, q in zip(on, on[1:]):
+        d = math.dist(p, q)
+        mids.append(s + d / 2)
+        s += d
+    for i, (p, q, u, v) in enumerate(zip(on, on[1:], rim, rim[1:])):
+        mx, my = p[0] + q[0], p[1] + q[1]
+        al = mids[i] if mids[i] < s / 2 else mids[i] - s
+        out += [
+            {"mat": "ribbon", "along": al, "pts": [_hou_p(*p, z0), _hou_p(*q, z0), _hou_p(*q, z1), _hou_p(*p, z1)], "out": (-mx, -my, 0)},
+            {"mat": "trim", "pts": [_hou_p(*u, z0), _hou_p(*v, z0), _hou_p(*v, _HOU_CEIL), _hou_p(*u, _HOU_CEIL)], "out": (mx, my, 0)},
+            {"mat": "trim", "pts": [_hou_p(*p, z0), _hou_p(*q, z0), _hou_p(*v, z0), _hou_p(*u, z0)], "out": (0, 0, -1)},
+            {"mat": "black", "pts": [_hou_p(*p, z1), _hou_p(*q, z1), _hou_p(*v, z1), _hou_p(*u, z1)], "out": (0, 0, 1)},
+        ]
+    # (Out to the walls: a spoke at each of their corners too.)
+    corners = [(x * sx, -y) for x, y in _HOU_OUT[1:5] for sx in (-1, 1)] + [(x * sx, y) for x, y in _HOU_OUT[6:9] for sx in (-1, 1)]
+    ways = sorted({round(math.atan2(x, -y), 6) for x, y in [*rim[:-1], *corners]})
+    spokes = []
+    for t in ways:
+        x, y = math.sin(t), -math.cos(t)
+        r = 1.0 / math.hypot(x / (a + 1.6), y / (b + 1.6))
+        spokes.append(((x * r, y * r), _hou_out_at(x, y)))
+    for (p, u), (q, v) in zip(spokes, spokes[1:] + spokes[:1]):
+        m, n = ((p[0] + u[0]) / 2, (p[1] + u[1]) / 2), ((q[0] + v[0]) / 2, (q[1] + v[1]) / 2)
+        out += [_hou_flat("cream", [p, q, n, m], _HOU_CEIL, up=-1), _hou_flat("cream", [m, n, v, u], _HOU_CEIL, up=-1)]
+    # (The lamps: rings of them, each row's between the last one's.)
+    for k, (more, every) in enumerate(((7.0, 15.0), (15.0, 15.0), (24.0, 16.0), (33.0, 17.0), (42.0, 18.0))):
+        n = int(2 * math.pi * math.sqrt(((a + more) ** 2 + (b + more) ** 2) / 2) / every)
+        for i in range(n):
+            t = 2 * math.pi * (i + 0.5 * (k % 2)) / n
+            x, y = (a + more) * math.sin(t), -(b + more) * math.cos(t)
+            ox, oy = _hou_out_at(x, y)
+            if math.hypot(ox, oy) < math.hypot(x, y) + 3.0 or (abs(x) > 128 and abs(y) < 46):
+                continue
+            out.append(_hou_flat("glowWhite", [(x - 0.35, y - 0.35), (x + 0.35, y - 0.35), (x + 0.35, y + 0.35), (x - 0.35, y + 0.35)], _HOU_CEIL - 0.06, up=-1))
+    return out
+
+
+def _hou_panels():
+    out = _hou_ceiling()
+    F, C = _HOU_FLOOR, _HOU_CEIL
+    both = ((-1.0, -1.0), (1.0, -1.0))
+    for s in both:
+        # ---- The far side's: the low walls beside the club, the way out beyond
+        # them, the tall ones up to the ceiling beside the balcony.
+        out += _hou_wall("slab", [(57.6, 39.6), (63.3, 74.6)], 0.0, [4.5, 13.1], 0.9, side=-1.0, s=s)
+        out += _hou_wall("slab", [*_HOU_TALL[:1], (96.0, 83.25), (110.0, 86.54), _HOU_TALL[1]], [0.0, 14.0, 18.0, 24.0], [19.3, 32.4, C, C], 1.0, s=s)
+        out.append({"mat": "column", "pts": [_hou_p(s[0] * x, -y, z) for x, y, z in ((64.9, 75.7, 0.0), (68.4, 76.5, 0.0), (68.4, 76.5, 7.2), (64.9, 75.7, 7.2))], "out": (-s[0] * 0.23, 0.97, 0)})
+        # The stair beside the balcony's box: its side, raked, up to the walk.
+        out += _hou_wall("slab", [(29.0, 91.6), (29.0, 104.4)], 23.0, [29.9, 33.0], 0.6, side=-1.0, s=s)
+        for i in range(3):
+            y = 92.7 + 1.1 * i
+            z = 23.88 + 0.94 * (i + 1)
+            out += [_hou_flat("concreteL", [(18.6, y), (29.0, y), (29.0, y + 1.1 if i < 2 else 104.4), (18.6, y + 1.1 if i < 2 else 104.4)], min(z, F), s), {"mat": "riserL", "pts": [_hou_p(s[0] * x, -y, h) for x, h in ((18.6, z - 0.94), (29.0, z - 0.94), (29.0, min(z, F)), (18.6, min(z, F)))], "out": (0, 1, 0)}]
+        # ---- The walk behind the last rows.
+        out += [
+            _hou_flat("slab", [(29.0, 104.3), (75.5, 104.3), (75.5, 107.6), (29.0, 107.6)], F, s),
+            _hou_flat("slab", [(75.5, 104.3), (96.8, 83.2), (131.0, 95.0), (93.4, 107.6), (75.5, 107.6)], F, s),
+            _hou_flat("slab", [(126.0, 91.6), (134.7, 82.9), (140.8, 87.4), (142.0, 87.6), (131.0, 95.0)], F, s),
+            _hou_flat("slab", [(140.8, 87.4), (151.2, 58.6), (156.0, 60.5), (142.0, 87.6)], F, s),
+        ]
+    for s in ((-1.0, 1.0), (1.0, 1.0)):
+        wall = _HOU_NEAR_END
+        on = lambda x: wall[0][1] + (x - wall[0][0]) * (wall[1][1] - wall[0][1]) / (wall[1][0] - wall[0][0])  # noqa: E731
+        out += _hou_wall("slab", [(65.5, on(65.5)), (124.0, on(124.0)), (142.5, on(142.5))], [0.0, 16.0, 20.0], [7.6, 29.5, 29.5], 0.9, s=s)
+        out += [
+            _hou_flat("slab", [(0.0, 118.8), (76.2, 118.8), (82.6, 124.0), (0.0, 124.0)], F, s),
+            _hou_flat("slab", [(76.2, 118.8), (123.9, 71.1), (142.5, 82.4), (143.0, 82.0), (82.6, 124.0)], F, s),
+            _hou_flat("slab", [(0.0, 113.3), (12.2, 113.3), (12.2, 118.8), (0.0, 118.8)], F, s),
+            _hou_flat("slab", [(142.0, 84.0), (151.6, 56.0), (155.6, 53.6), (143.4, 82.4)], F, s),
+        ]
+    # ---- The outer walls, white; the far one open to the doors in its middle.
+    for sx in (-1.0, 1.0):
+        out += _hou_wall("panel", [*_HOU_OUT[1:5], (156.0, 50.0)], F, C, 0.5, side=1.0, faces="le", s=(sx, -1.0))
+        out += _hou_wall("panel", [*_HOU_OUT[6:9], (32.0, 124.0)], F, C, 0.5, side=-1.0, faces="le", s=(sx, 1.0))
+        out += _hou_wall("panel", [(29.0, 107.6), (93.4, 107.6)], F, C, 0.5, faces="le", s=(sx, -1.0))
+        # (In at the middle: to the doors, dark glass.)
+        x1 = 26.0 if sx < 0 else 20.4
+        out += _hou_wall("panel", [(29.0, 107.6), (29.0, 113.0), (x1, 113.0), (x1, 122.0)], F, C, 0.5, side=-1.0, faces="le", s=(sx, -1.0))
+        out.append(_hou_flat("slab", [(18.6, 104.3), (29.0, 104.3), (29.0, 113.0), (18.6, 113.0)], F, (sx, -1.0)))
+    out += [
+        _hou_flat("slab", [(-18.6, 91.0), (18.6, 91.0), (18.6, 113.0), (20.4, 113.0), (20.4, 122.0), (-26.0, 122.0), (-26.0, 113.0), (-18.6, 113.0)], F, (1.0, -1.0)),
+        {"mat": "panel", "pts": [_hou_p(x, -122.0, z) for x, z in ((-26.0, F), (20.4, F), (20.4, C), (-26.0, C))], "out": (0, 1, 0)},
+        # (A red counter's front, out before the left of them.)
+        {"mat": "trim", "pts": [_hou_p(x, -109.4, z) for x, z in ((-28.8, 34.2), (-15.4, 34.2), (-15.4, 36.4), (-28.8, 36.4))], "out": (0, 1, 0)},
+        *({"mat": "trim", "pts": [_hou_p(x, -109.4, z) for x, z in ((x0, F), (x0 + 1.2, F), (x0 + 1.2, 34.2), (x0, 34.2))], "out": (0, 1, 0)} for x0 in (-28.8, -16.6)),
+    ]
+    for i in range(9):
+        x = -25.6 + 5.05 * i
+        out.append({"mat": "mullion", "pts": [_hou_p(x + u, -121.9, z) for u, z in ((0.2, F), (4.8, F), (4.8, F + 7.6), (0.2, F + 7.6))], "out": (0, 1, 0)})
+    # (The doors by the near right corner.)
+    (ax, ay), (bx, by) = _HOU_OUT[8], _HOU_OUT[7]
+    on = lambda t, d: (ax + (bx - ax) * t + (by - ay) * d / 73.6, ay + (by - ay) * t - (bx - ax) * d / 73.6)  # noqa: E731
+    for i in range(4):
+        a, b = on(0.24 + 0.06 * i, 0.1), on(0.295 + 0.06 * i, 0.1)
+        out.append({"mat": "mullion", "pts": [_hou_p(*a, F), _hou_p(*b, F), _hou_p(*b, F + 7.6), _hou_p(*a, F + 7.6)], "out": (-0.57, -0.82, 0)})
+    for sx in (-1.0, 1.0):
+        a, b = on(0.02, 0.06), on(0.98, 0.06)
+        out.append({"mat": "black", "pts": [_hou_p(sx * a[0], a[1], 36.6), _hou_p(sx * b[0], b[1], 36.6), _hou_p(sx * b[0], b[1], C), _hou_p(sx * a[0], a[1], C)], "out": (-sx * 0.57, -0.82, 0)})
+    # (The cameras' place behind the near side's middle: a room of its own, red
+    # at its sides.)
+    for sx in (-1.0, 1.0):
+        out.append({"mat": "trim", "pts": [_hou_p(sx * 32.0, y, z) for y, z in ((124.0, F), (138.0, F), (138.0, C), (124.0, C))], "out": (-sx, 0, 0)})
+    out += [
+        _hou_flat("slab", [(-32.0, 124.0), (32.0, 124.0), (32.0, 138.0), (-32.0, 138.0)], F),
+        _hou_flat("cream", [(-32.0, 124.0), (32.0, 124.0), (32.0, 138.0), (-32.0, 138.0)], C, up=-1),
+        {"mat": "panel", "pts": [_hou_p(x, 138.0, z) for x, z in ((-32.0, F), (32.0, F), (32.0, C), (-32.0, C))], "out": (0, -1, 0)},
+    ]
+    # ---- The balcony's box: a red room open to the floor, its sides raked, the
+    # wall behind it up over the walk; a white counter before each row.
+    for s in both:
+        out += _hou_wall("trim", [(17.6, 75.6), (17.6, 90.5)], 16.9, [20.6, 25.2], 0.7, "counterTop", side=-1.0, s=s)
+        out += [
+            {"mat": "trim", "pts": [_hou_p(s[0] * x, -84.6, z) for x, z in ((14.0, 21.0), (17.6, 21.0), (17.6, 23.6), (14.0, 23.6))], "out": (0, 1, 0)},
+            _hou_flat("counterTop", [(13.6, 84.6), (17.6, 84.6), (17.6, 86.4), (13.6, 86.4)], 23.65, s),
+        ]
+    m = (1.0, -1.0)
+    out += [
+        # (In pieces: the light on its middle and its ends are not alike.)
+        *({"mat": "trim", "pts": [_hou_p(x, -90.5, z) for x, z in ((a, z0), (a + 4.4, z0), (a + 4.4, z1), (a, z1))], "out": (0, 1, 0)} for a in (-17.6 + 4.4 * i for i in range(8)) for z0, z1 in ((18.3, 24.0), (24.0, 28.3))),
+        {"mat": "trim", "pts": [_hou_p(x, -91.4, z) for x, z in ((-17.6, F), (17.6, F), (17.6, 28.3), (-17.6, 28.3))], "out": (0, -1, 0)},
+        _hou_flat("trim", [(-17.6, 90.5), (17.6, 90.5), (17.6, 91.4), (-17.6, 91.4)], 28.3, m),
+        _hou_flat("trim", [(-17.6, 75.3), (17.6, 75.3), (17.6, 82.8), (-17.6, 82.8)], 18.75, m),
+        _hou_flat("trim", [(-17.6, 82.8), (17.6, 82.8), (17.6, 90.5), (-17.6, 90.5)], 21.05, m),
+        {"mat": "trim", "pts": [_hou_p(x, -82.8, z) for x, z in ((-17.6, 18.3), (17.6, 18.3), (17.6, 21.9), (-17.6, 21.9))], "out": (0, 1, 0)},
+        {"mat": "trim", "pts": [_hou_p(x, -83.2, z) for x, z in ((-17.6, 21.0), (17.6, 21.0), (17.6, 21.9), (-17.6, 21.9))], "out": (0, -1, 0)},
+        _hou_flat("counterTop", [(-17.6, 82.4), (17.6, 82.4), (17.6, 84.2), (-17.6, 84.2)], 21.95, m),
+    ]
+    # ---- The balcony's front: its board, a red line under it; the lounge under
+    # it: its floor and ceiling, its walls, red at both ends.
+    x0, y0 = 62.0, 74.9
+    out += [
+        {"mat": "ribbon", "pts": [_hou_p(x, -y0, z) for x, z in ((-x0, 17.0), (x0, 17.0), (x0, 19.6), (-x0, 19.6))], "out": (0, 1, 0)},
+        {"mat": "trim", "pts": [_hou_p(x, -y0, z) for x, z in ((-x0 - 0.7, 16.4), (x0 + 0.7, 16.4), (x0 + 0.7, 17.0), (-x0 - 0.7, 17.0))], "out": (0, 1, 0)},
+        _hou_flat("trim", [(-x0 - 0.7, y0), (x0 + 0.7, y0), (x0 + 0.7, y0 + 0.7), (-x0 - 0.7, y0 + 0.7)], 19.6, m),
+        _hou_flat("cream", [(-63.0, y0), (63.0, y0), (68.0, 105.0), (-68.0, 105.0)], 16.4, m, -1),
+        _hou_flat("concrete", [(-60.4, 70.5), (60.4, 70.5), (66.0, 105.0), (-66.0, 105.0)], 8.1, m),
+        {"mat": "panel", "pts": [_hou_p(x, -105.0, z) for x, z in ((-68.0, 8.1), (68.0, 8.1), (68.0, 16.4), (-68.0, 16.4))], "out": (0, 1, 0)},
+    ]
+    for sx in (-1.0, 1.0):
+        out.append({"mat": "trim", "pts": [_hou_p(sx * x, -y, z) for x, y, z in ((63.3, 75.6, 8.1), (66.0, 104.9, 8.1), (66.0, 104.9, 16.4), (63.3, 75.6, 16.4))], "out": (-sx, 0, 0)})
+        # (Its floor's end over the way out beside the club.)
+        out.append({"mat": "slab", "pts": [_hou_p(sx * x, -y, z) for x, y, z in ((60.7, 70.5, 0.0), (61.6, 76.0, 0.0), (61.6, 76.0, 8.1), (60.7, 70.5, 8.1))], "out": (sx, 0, 0)})
+    # ---- Over each end: the black wall the screen is on, the suite beside it;
+    # the one end's the other's turned round.
+    for t in (1.0, -1.0):
+        q = lambda x, y, z, t=t: _hou_p(x * t, y * t, z)  # noqa: E731
+        w = lambda mat, a, b, z0, z1, o, t=t: out.append({"mat": mat, "pts": [q(*a, z0), q(*b, z0), q(*b, z1), q(*a, z1)], "out": (o[0] * t, o[1] * t, 0)})  # noqa: E731, B023
+        f = lambda mat, pts, z, up=1: out.append({"mat": mat, "pts": [q(x, y, z) for x, y in pts], "out": (0, 0, up)})  # noqa: E731, B023
+        zl = 18.15
+        black = [(136.4, 17.5), (136.4, -47.2), (156.0, -58.0)]
+        w("black", black[0], black[1], zl, C, (-1, 0))
+        w("black", black[1], black[2], zl, C, (0.48, -0.88))
+        f("black", [(135.1, 17.5), (135.1, -20.9), (127.2, -42.2), (136.4, -47.2), (136.4, 17.5)], zl)
+        w("black", (135.15, 17.5), (135.15, -20.9), 17.2, zl, (-1, 0))
+        w("black", (135.15, -20.9), (127.25, -42.2), 17.2, zl, (-0.94, 0.34))
+        # The suite: a white wall, chairs behind it, its back red.
+        a, b = (134.5, 17.5), (130.0, 38.0)
+        n = (0.977, 0.214)
+        back = lambda p, d, n=n: (p[0] + n[0] * d, p[1] + n[1] * d)  # noqa: E731
+        w("panel", a, b, 17.2, 27.2, (-n[0], -n[1]))
+        w("slab", back(a, 0.5), back(b, 0.5), 24.0, 27.2, n)
+        f("panel", [a, b, back(b, 0.5), back(a, 0.5)], 27.2)
+        f("black", [a, b, back(b, 17.0), back(a, 17.0)], 24.0)
+        w("black", back(a, 0.6), back(b, 0.6), 34.6, C, (-n[0], -n[1]))
+        f("black", [back(a, 0.6), back(b, 0.6), back(b, 17.0), back(a, 17.0)], 34.6, -1)
+        w("trim", back(a, 17.0), back(b, 17.0), 24.0, 34.6, (-n[0], -n[1]))
+        w("black", a, back(a, 17.0), 24.0, C, (-0.2, 1))
+        w("panel", back(b, -0.02), back(b, 17.0), 24.0, 34.6, (0.2, -1))
+        # (And the wall on back from it to the walk.)
+        w("panel", b, (156.0, 55.0), 17.2, C, (-0.55, 0.84))
+    return out
+
+
+def _hou_rounds():
+    # The round vents in the ceiling.
+    out = []
+    a, b, _, _ = _HOU_RING
+    for more, n, o in ((11.0, 26, 0.5), (29.0, 30, 0.0)):
+        for i in range(n):
+            t = 2 * math.pi * (i + o) / n
+            x, y = (a + more) * math.sin(t), -(b + more) * math.cos(t)
+            ox, oy = _hou_out_at(x, y)
+            if math.hypot(ox, oy) < math.hypot(x, y) + 5.0 or (abs(x) > 126 and abs(y) < 50):
+                continue
+            out.append({"at": (47.0 + x, 25.0 + y), "r": 2.7, "z": (_HOU_CEIL - 0.4, _HOU_CEIL - 0.02), "mat": "alum", "n": 10, "foot": True})
+    return out
+
+
+def _hou_blocks():
+    # The suites' chairs, two rows; the floor's before the near corners' walls.
+    out = [
+        {"at": _hou_p(sx * 55.6, 38.8, 0)[:2], "face": 225.0 if sx > 0 else 315.0, "w": 17.0, "rows": 3, "pitch": 2.62, "z0": 0.5, "rise": 0.5, "kind": "dark", "aisles": [], "seatW": 1.75, "mats": ("riser", "black")}
+        for sx in (1.0, -1.0)
+    ]
+    for t in (1.0, -1.0):
+        x, y, _ = _hou_p(133.4 * t, 28.1 * t, 0)
+        out.append({"at": (x, y), "face": 180.0 + 12.4 if t > 0 else 12.4, "w": 18.5, "rows": 2, "pitch": 4.2, "z0": 24.4, "rise": 0.9, "kind": "dark", "aisles": [], "seatW": 2.3, "mats": ("black", "black")})
+    return out
+
+
+def _hou_boxes():
+    box = lambda mat, x, y, z: {"mat": mat, "x": tuple(sorted(47.0 + v for v in x)), "y": tuple(sorted(25.0 - v for v in y)), "z": z}  # noqa: E731
+    out = []
+    # The tables behind the club: a dark front, a white top; the second row's
+    # higher, a third behind it in the middle.
+    for x0, x1 in ((-15.0, 15.0), (18.95, 46.85), (50.75, 59.6), (-46.85, -18.95), (-59.6, -50.75)):
+        out += [
+            box("boxFront", (x0, x1), (64.5, 65.0), (3.6, 7.5)),
+            box("counterTop", (x0, x1), (64.4, 66.5), (7.5, 7.62)),
+            box("tread", (x0, x1), (65.0, 70.5), (4.8, 5.0)),
+            box("boxFront", (x0, x1), (70.3, 70.8), (5.0, 10.65)),
+            box("counterTop", (x0, x1), (70.2, 72.3), (10.65, 10.77)),
+        ]
+        # (Their sides by the steps.)
+        for x, o in ((x0, 1), (x1, -1)):
+            out += [box("boxFront", (x, x + 0.3 * o), (65.0, 70.3), (3.6, 7.5)), box("boxFront", (x, x + 0.3 * o), (70.8, 74.4), (5.0, 10.65))]
+    out += [box("boxFront", (-14.0, 14.0), (75.8, 76.2), (8.1, 11.0)), box("counterTop", (-14.0, 14.0), (75.6, 77.4), (11.0, 11.12))]
+    # (The steps between them, up from the club's to the lounge.)
+    for x in (-48.8, -17.0, 17.0, 48.8):
+        for i in range(6):
+            out.append(box("concreteL", (x - 1.95, x + 1.95), (64.3 + 1.05 * i, 64.3 + 1.05 * (i + 1) if i < 5 else 70.6), (0.0, 4.2 + 0.65 * (i + 1))))
+    # The speakers over the middle: black, hung in a round truss.
+    out += [box("black", (-3.4, 3.4), (-3.4, 3.4), (41.5, 50.0))]
+    return out
+
+
+def _hou_cables():
+    out = []
+    pipe = lambda mat, r, *line, n=4: out.append({"mat": mat, "line": [_hou_p(*p) for p in line], "r": r, "n": n})  # noqa: E731
+    # Two deep trusses across the building on the diagonal, forty feet up.
+    for k in (50.0, -36.0):
+        # (Points on it: so many feet along it from where it is nearest the middle.)
+        at = lambda t, z, k=k: (k / 2 + t * 0.7071, -k / 2 + t * 0.7071, z)  # noqa: E731
+        ln = 112.0 if k > 40 else 118.0
+        for z, r in ((40.4, 0.8), (55.0, 0.7)):
+            pipe("steel", r, at(-ln, z), at(ln, z))
+        n = 14
+        for i in range(n):
+            a, b = -ln + 2 * ln * i / n, -ln + 2 * ln * (i + 1) / n
+            lo, hi = ((a, b) if i % 2 else (b, a))
+            pipe("steel", 0.45, at(lo, 40.6), at(hi, 54.8))
+            if i:
+                pipe("steel", 0.35, at(a, 40.6), at(a, 54.8))
+        # (The lighter ones across, from the one to the other.)
+    for t in (-64.0, -32.0, 0.0, 32.0, 64.0):
+        a, b = ((k / 2 + t * 0.7071, -k / 2 + t * 0.7071) for k in (50.0, -36.0))
+        for z in (45.0, 54.0):
+            pipe("steel", 0.3, (*a, z), (*b, z))
+        for i in range(6):
+            f, g = i / 6, (i + 1) / 6
+            m = lambda f, z: (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, z)  # noqa: E731, B023
+            pipe("steel", 0.16, m(f, 45.0 if i % 2 else 54.0), m(g, 54.0 if i % 2 else 45.0), n=3)
+    # The walk round the floor the lamps hang from.
+    for y in (-46.0, 46.0):
+        for dy, z in ((-1.6, 44.2), (1.6, 44.2), (0.0, 47.0)):
+            pipe("black", 0.16, (-56.0, y + dy, z), (72.0, y + dy, z))
+        for i in range(16):
+            x = -56.0 + 8.0 * i
+            pipe("black", 0.09, (x, y - 1.6, 44.2), (x + 4.0, y, 47.0), (x + 8.0, y + 1.6, 44.2), n=3)
+    for x in (-56.0, 72.0):
+        for dx in (-1.6, 1.6):
+            pipe("black", 0.16, (x + dx, -46.0, 44.2), (x + dx, 46.0, 44.2))
+    # The speakers' round truss, their cases hung in it.
+    ring = lambda r, z, n=16: [(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), z) for i in range(n + 1)]  # noqa: E731
+    for r, z in ((8.0, 39.7), (8.0, 42.3), (6.4, 42.3)):
+        pipe("black", 0.16, *ring(r, z))
+    for i in range(16):
+        a, b = 2 * math.pi * i / 16, 2 * math.pi * (i + 1) / 16
+        pipe("black", 0.09, (8 * math.cos(a), 8 * math.sin(a), 39.7), (8 * math.cos(b), 8 * math.sin(b), 42.3), n=3)
+    for i in range(8):
+        a = 2 * math.pi * (i + 0.5) / 8
+        p = lambda r, z: (r * math.cos(a), r * math.sin(a), z)  # noqa: E731, B023
+        pipe("riser", 1.7, p(7.6, 39.4), p(5.2, 32.8))
+    # The rail along the foot of the walls beside the balcony, over the steps.
+    for sx in (-1.0, 1.0):
+        at = lambda x, z, sx=sx: (sx * x, -(75.5 + 0.2348 * (x - 63.0) - 0.5), z)  # noqa: E731
+        pipe("black", 0.09, at(74.0, 13.0), at(109.0, 22.0), at(127.0, 26.6))
+    # Along the walk behind the last rows: black, close-barred.
+    rails = [[(sx * 12.4, 118.5), (sx * 75.8, 118.5)] for sx in (-1.0, 1.0)] + [[(-12.0, 113.5), (12.0, 113.5)]]
+    rails += [[(sx * 78.6, 116.2), (sx * 121.4, 73.4)] for sx in (-1.0, 1.0)] + [[(sx * 140.6, -86.6), (sx * 150.2, -60.6)] for sx in (-1.0, 1.0)]
+    for a, b in rails:
+        n = round(math.dist(a, b) / 6.0)
+        m = lambda f, z, a=a, b=b: (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, 26.7 + z)  # noqa: E731
+        for h in (0.4, 1.3, 2.2, 3.2):
+            pipe("black", 0.07, m(0.0, h), m(1.0, h), n=3)
+        for i in range(n + 1):
+            pipe("black", 0.08, m(i / n, 0.0), m(i / n, 3.2), n=3)
+    return out
+
+
+def _hou(own):
+    # own: Houston's name on its walls.
+    return {
+        "SIDE_BACK": 15.0,
+        "END_BACK": 26.5,
+        "NEAR_Y": 79.5,
+        "RC": 6.0,
+        "FACETS": [(43.5, 40.0), (49.3, 34.2), (58.1, 10.0)],  # (as far in as the first row of any: rows nearer than that fold over at the bends)
+        "SEAT_W": 1.75,
+        "WALL": "plain",
+        "SEAT": "#96141f",
+        "SEAT_UPPER": "#96141f",
+        "SEAT_DARK": "#26282c",
+        "TREAD": "#77736c",
+        "RISER_L": "#6c6861",
+        "STEPS": "#a39c8e",
+        "SLAB": "#a19d97",
+        "TRIM": "#a5111f",
+        "BOX_FRONT": "#33353a",
+        "PANEL": "#dad7d2",
+        "CREAM": "#d3d1ce",
+        "COLUMN": "#8f9094",
+        "CEIL": "#0c0d10",
+        "STEEL": "#565a61",
+        "TUNNEL_WALL": "#17181b",
+        "FLOOR_RING": {"mat": "alum", "r": 84.0, "under": 6.0},
+        "ROOF": "closed",
+        "ROOF_Z": 62.0,
+        "CATWALK_Z": 43.0,
+        "SPEAKERS": [],
+        "CLOSED": {
+            "across": [(0.0, 62.0), (120.0, 62.0)],
+            "to": (150.0, 120.0),
+            "houseUp": 0.0,
+            "lamps": [(x, 46.0, 43.4) for x in (6.0, 18.0, 30.0, 42.0, 54.0)],
+            "lit": [(0.0, 100.0, 37.4, 150.0, 20.0, 0.10), (113.0, 62.0, 37.4, 34.0, 34.0, 0.07), (118.0, 0.0, 37.4, 16.0, 60.0, 0.06), (0.0, 0.0, 57.0, 120.0, 70.0, 0.70)],
+        },
+        # (What the lamps throw back up at the ceiling; along the balcony's
+        # wall, and down on the box.)
+        "WASHES": [
+            *((_hou_p(118.0 * math.sin(math.pi * i / 6), -97.0 * math.cos(math.pi * i / 6), 28.5), _hou_p(118.0 * math.sin(math.pi * i / 6), -97.0 * math.cos(math.pi * i / 6), 38.0), (44.0, 26.0), 2600.0) for i in range(12)),
+            (_hou_p(0.0, -72.0, 36.0), _hou_p(0.0, -90.5, 25.0), (34.0, 2.0), 3600.0),
+        ],
+        "BANNERS_BACK": 8.0,
+        "BANNERS_Z": 55.0,
+        "BANNERS_FAR": 120.0,
+        "DECKS": {
+            "at": {"ribbon": 50.3, "ribbons": [(17.0, 19.6), (35.6, 38.1)], "upper": (50.3, 18.3), "top": (119.0, 26.7)},
+            "aisleW": 3.9,
+            "railMat": "black",
+            "stepLights": False,
+            "bends": True,
+            "decks": _hou_decks(),
+            "columns": [{"at": [("S", a, 60.0)], "only": (q,), "D": 60.0, "z": (8.1, 16.4), "r": 1.25, "mat": "column", "seams": 0} for q, a in (("fl", 42.0), ("fl", 14.3), ("fr", 21.7), ("fr", 47.2))],
+            "lamps": [{"at": [("S", 8.0, 66.0), ("S", 24.0, 66.0), ("S", 40.0, 66.0), ("S", 55.0, 66.0)], "only": ("fl", "fr"), "D": 66.0, "z": 16.0, "lit": 3.0}],
+            "panels": _hou_panels() + (own_art("HOU") if own else []),
+            "blocks": _hou_blocks(),
+            "rounds": _hou_rounds(),
+            "boxes": _hou_boxes(),
+            "cables": _hou_cables(),
+        },
+    }
+
+
+# (Grey: any school's of its size.)
+_HOU_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "TRIM": "#4b525a"}
+ARENAS["fertitta"] = {**_hou(False), **_HOU_GREY}
+ARENAS["school-HOU"] = _hou(True)

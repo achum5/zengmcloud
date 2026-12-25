@@ -1971,6 +1971,31 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#cbbfa6",
 		},
 	},
+	// The Fertitta Center's (photos and TV, arenas/college/6-mid-fertitta): rows
+	// cut into the ground under a flat white ceiling with a long oval opened in
+	// it, a ribbon board right round that; club chairs and tables on the far side
+	// under a balcony, the near side straight up; a long low screen on the wall
+	// over each end. (Its walls' red in grey: a school's own colors, SchoolArena
+	// paint.)
+	fertitta: {
+		v: 1,
+		tier: 6,
+		board: "letterbox",
+		homeBench: "left",
+		colors: {
+			boxFront: "#33353a",
+			tread: "#77736c",
+			riserL: "#6c6861",
+			concreteL: "#a39c8e",
+			slab: "#a19d97",
+			panel: "#dad7d2",
+			cream: "#d3d1ce",
+			column: "#8f9094",
+			ceiling: "#0c0d10",
+			steel: "#565a61",
+			tunnelWall: "#17181b",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

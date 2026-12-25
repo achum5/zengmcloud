@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2209,
+		n: 2210,
 		date: "2026-12-25",
 		text: "In 3D games set in the past, the Bulls play in the old Chicago Stadium from 1968 to 1994, and the Stags did before them: red seats and a red floor, two balconies right round, lamps on long wires under the arched roof. Its scoreboard changes with the years: clock hands first, lightbulbs from 1976, and from 1986 the big one with colored lamps that has every man on the floor's number, fouls and points.",
+	},
+	{
+		n: 2209,
+		date: "2026-12-25",
+		text: "Houston plays its 3D home games in the Fertitta Center, built from photos of the real one: the ribbon board all the way round over the floor, a long screen over each basket instead of a scoreboard in the middle, the balcony with the Houston Cougars box in it, the club seats and tables, and The Cage and Whose House on the wall behind the students. Pick your seat by its real section. With the Team Info file (press Apply Team Info again), it is in Houston's own red with its real signs. Some of the other schools its size play in one like it, in grey.",
 	},
 	{
 		n: 2208,

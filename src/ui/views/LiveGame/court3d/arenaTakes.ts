@@ -114,6 +114,8 @@ const NET_HIT = 3;
 const LOWER = 3;
 // An end with no seats: none further back behind its basket than this.
 const NO_SEATS = -8;
+// How far behind the front of the near side's stands a phone's is.
+const PAST_FRONT = 1;
 // The widest lens: how wide a slice across, by how far off it is.
 const WIDEST = 1.75;
 const seatAt = (bowl: Bowl, i: number): [number, number, number] => [
@@ -475,10 +477,19 @@ export const arenaTake = (
 			: undefined) ?? takes[its]!;
 	// (The near side's own seats are not in the picture for a phone's.)
 	const { by, up } = bowl && !plain ? placeIn(bowl, take, s) : { by: 0, up: 0 };
+	// (And not drawn only from behind the front of them: further back, in a
+	// building where they begin further from the floor.)
+	const back =
+		bowl && plain
+			? Math.max(
+					0,
+					bowl.anchors.y1 + PAST_FRONT - Math.min(take.from[1], take.to[1]),
+				)
+			: 0;
 	const at = (i: 0 | 1 | 2) => take.from[i] + (take.to[i] - take.from[i]) * u;
 	const [a, b] = take.aim;
 	const aim = (i: 0 | 1 | 2) => a[i] + (b[i] - a[i]) * u;
-	const eye = { x: flipped(at(0) + by, s), y: at(1), z: at(2) + up };
+	const eye = { x: flipped(at(0) + by, s), y: at(1) + back, z: at(2) + up };
 	const look = {
 		x: flipped(aim(0), s),
 		y: aim(1),
