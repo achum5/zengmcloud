@@ -30,12 +30,15 @@ import {
 	GLASS_IN,
 	GLASS_NEAREST,
 	glassMoments,
+	goingOn,
+	type Kept,
+	keptFrom,
 	onFloor,
+	rebScore,
 	roundOf,
 	scoreOf,
 	smoothWay,
 } from "./glass.ts";
-import { normalCdf } from "./learned/closeouts.ts";
 
 type Pt = { x: number; y: number };
 
@@ -333,14 +336,49 @@ export const PAIR_DL: number[][][][] = [
 		[[-148,-91,-58,-36,-18,-2,16,36,60,122],[-175,-100,-58,-32,-11,11,33,61,98,175],[-208,-113,-66,-33,-6,22,47,81,128,215],[-266,-132,-75,-34,1,35,67,113,165,259],[-342,-171,-90,-30,11,50,92,139,196,289],[-401,-203,-95,-21,27,68,111,163,218,297],[-428,-222,-93,-13,38,78,121,167,227,310]],
 	],
 ];
-// PAIR_DR0[b][q], PAIR_DL0[b][q]: the same as it goes up - and how much his
-// place among them then goes with his place at each of the moments.
-// prettier-ignore
-export const PAIR_DR0: number[][] = [[1,4,7,9,13,16,20,26,37,58],[-29,-26,-24,-21,-19,-16,-13,-10,-6,-1],[-59,-56,-53,-50,-46,-43,-41,-38,-35,-32],[-98,-94,-91,-87,-83,-79,-75,-71,-67,-62],[-183,-158,-146,-138,-131,-124,-118,-113,-107,-103]];
-// prettier-ignore
-export const PAIR_DL0: number[][] = [[-84,-48,-30,-21,-14,-9,-2,5,15,34],[-78,-39,-25,-17,-12,-6,-1,4,13,30],[-96,-49,-31,-20,-12,-5,1,8,18,38],[-103,-60,-41,-29,-20,-11,-2,8,19,45],[-158,-93,-65,-47,-33,-20,-7,8,29,72]];
-const PAIR_RHO = [0.48, 0.32, 0.27, 0.24, 0.22, 0.21, 0.21];
-const PAIR_RHOL = [0.82, 0.56, 0.43, 0.33, 0.25, 0.19, 0.16];
+// HIS PLACE AMONG THEM at each of the moments, going on as he is (see glass.ts
+// GLASS_KEPT), in and to the side. Known only by where he stood as it went up,
+// ours were as likely as not sent the other way from how they were going: 53 of
+// 100 off at over 12 ft/s2 at once as it left the hand, the NBA's men from the
+// same places 4.
+// (By how far off him he was, PAIR_OFF ft: up against him, he is onto him
+// wherever he was going; sunk off him into the lane, he goes on in there, and
+// is as far off him when it gets there.)
+const PAIR_OFF = [3, 6, 10] as const;
+const PAIR_ON: readonly Kept[] = [
+	[
+		[-0.08, -0.14, -0.12, -0.08, -0.08, -0.04, -0.04],
+		[0.68, 0.36, 0.3, 0.27, 0.26, 0.23, 0.26],
+		[0.34, 0.69, 0.76, 0.78, 0.81, 0.84, 0.86],
+	],
+	[
+		[-0.13, -0.24, -0.26, -0.25, -0.26, -0.23, -0.22],
+		[0.82, 0.56, 0.49, 0.45, 0.45, 0.49, 0.5],
+		[0.31, 0.66, 0.74, 0.79, 0.83, 0.86, 0.88],
+	],
+	[
+		[-0.19, -0.48, -0.53, -0.54, -0.51, -0.42, -0.31],
+		[0.92, 0.79, 0.73, 0.71, 0.7, 0.71, 0.72],
+		[0.22, 0.57, 0.68, 0.76, 0.82, 0.86, 0.87],
+	],
+];
+const PAIR_ONL: readonly Kept[] = [
+	[
+		[0, -0.02, -0.03, -0.03, -0.01, 0.03, 0.05],
+		[0.82, 0.53, 0.45, 0.4, 0.35, 0.29, 0.25],
+		[0.33, 0.65, 0.73, 0.78, 0.81, 0.84, 0.82],
+	],
+	[
+		[-0.01, -0.09, -0.12, -0.14, -0.13, -0.09, -0.08],
+		[0.9, 0.68, 0.59, 0.53, 0.47, 0.39, 0.36],
+		[0.27, 0.61, 0.71, 0.78, 0.83, 0.85, 0.89],
+	],
+	[
+		[-0.02, -0.08, -0.12, -0.14, -0.13, -0.11, -0.08],
+		[0.97, 0.86, 0.78, 0.7, 0.61, 0.5, 0.45],
+		[0.2, 0.55, 0.69, 0.78, 0.85, 0.9, 0.92],
+	],
+];
 // (A better rebounder's draw nearer the rim, by his rebounding 0-1, as
 // ratings.ts levelOf has it, from the middle one: NBA defenders in 2016.)
 const PAIR_REB = [-0.17, 0.414] as const;
@@ -357,6 +395,14 @@ const rowsAt = (
 	const g = Math.min(last - 1, Math.floor(x));
 	const a = atDraw(rows[g]![k]!, u);
 	return a + (atDraw(rows[g + 1]![k]!, u) - a) * (x - g);
+};
+// (And back: the draw that has him at v.)
+const rowsOf = (rows: number[][][], rO: number, k: number, v: number) => {
+	const last = rows.length - 1;
+	const x = Math.min(last, Math.max(0, rO / PAIR_G));
+	const g = Math.min(last - 1, Math.floor(x));
+	const a = drawOf(rows[g]![k]!, v);
+	return a + (drawOf(rows[g + 1]![k]!, v) - a) * (x - g);
 };
 // (Between the table's bands, at x - by their middles.)
 const bandsAt = (
@@ -428,17 +474,12 @@ export const pairWay = (
 	const M0 = man(R);
 	const r0 = Math.hypot(M0.x - H.x, M0.y - H.y);
 	const was = pairFrom(P, M0, H);
+	const off = Math.hypot(P.x - M0.x, P.y - M0.y);
 	const near = -was.dr;
 	const band = (at: (b: number) => number) => bandsAt(PAIR_IN, near, at);
 	const [k0, mid] = PAIR_REB;
-	const own = scoreOf(
-		Math.min(1, Math.max(0, reb === undefined ? u : u + k0 * (reb - mid))),
-	);
+	const own = rebScore(u, reb, k0, mid);
 	const ownW = scoreOf(w);
-	const in0 = scoreOf(band((b) => drawOf(PAIR_DR0[b]!, was.dr * 10)));
-	const side0 = scoreOf(band((b) => drawOf(PAIR_DL0[b]!, was.dl * 10)));
-	const drawn = (rho: number, a: number, b: number) =>
-		normalCdf(rho * a + Math.sqrt(1 - rho * rho) * b);
 	const { ts, ks } = glassMoments(R, A);
 	return smoothWay(
 		ts,
@@ -448,8 +489,15 @@ export const pairWay = (
 			}
 			const M = man(ts[j]!);
 			const rO = Math.hypot(M.x - H.x, M.y - H.y);
-			const uk = drawn(PAIR_RHO[k]!, in0, own);
-			const wk = drawn(PAIR_RHOL[k]!, side0, ownW);
+			const C = pairFrom(goingOn(P, V, ts[j]! - R), M, H);
+			const inOn = band((b) =>
+				bandsAt(PAIR_MOVED, rO - r0, (m) =>
+					rowsOf(PAIR_DR[b]![m]!, rO, k, C.dr * 10),
+				),
+			);
+			const sideOn = band((b) => rowsOf(PAIR_DL[b]!, rO, k, C.dl * 10));
+			const uk = keptFrom(PAIR_ON, PAIR_OFF, off, k, inOn, own);
+			const wk = keptFrom(PAIR_ONL, PAIR_OFF, off, k, sideOn, ownW);
 			const S = pairSpot(
 				M,
 				H,
