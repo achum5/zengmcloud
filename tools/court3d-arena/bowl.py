@@ -690,6 +690,10 @@ TIMBER = SPEC.get("TIMBER")
 # ...]; `lampsAt`: lamps, each where it is; `arrays`: speakers in a row down a
 # curve, [(x, y, its top, its foot, how far in its foot swings, how wide),
 # ...] - all from center court, as `cases`.
+#   `banks`: long floodlights in place of `lamps`, each tipped at the court and lit
+# as a catwalk's are: {"at": [(x, y), ...], a quarter of them, "z", "size": (how
+# wide, how high), "court": how much light they give the court, 1 a catwalk's}
+# (Thompson-Boling's).
 #   `short`: the lower chords end so
 # far short of the upper ones' ends, a last bar up to them (steel joists, on
 # the walls by their upper chords). `strips`: long flat lamps along the court,
@@ -3465,6 +3469,19 @@ def build_grid():
     for x, y in T["lamps"]:
         PENDANTS.extend((MX + sx * x, MY + sy * y, T["lampZ"]) for sx in ((1, -1) if x else (1,)) for sy in ((1, -1) if y else (1,)))
     PENDANTS.extend((CX + x, CY + y, T["lampZ"]) for x, y in T.get("lampsAt", ()))
+    fl = T.get("banks")
+    for x, y in fl["at"] if fl else ():
+        w, h = fl["size"]
+        for sx in (1, -1) if x else (1,):
+            for sy in (1, -1) if y else (1,):
+                p = Vector((CX + sx * x, CY + sy * y, fl["z"]))
+                aim = Vector((-sx * x * 0.4, -sy * y, -fl["z"])).normalized()
+                ax = aim.cross(Vector((0, 0, 1))).normalized()
+                up = ax.cross(aim)
+                box("black", p, (ax, up, aim), (w / 2, h / 2, 0.35))
+                face("fixture", [p + aim * 0.38 + ax * (a * w * 0.46) + up * (b * h * 0.44) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], aim)
+                q = p + aim * 0.6
+                LIGHTS.append((q.x, q.y, q.z))
     st = T.get("strips")
     for x, y in st["at"] if st else ():
         (w, d, h), x, y, z = st["size"], CX + x, CY + y, st["z"]
@@ -3474,7 +3491,7 @@ def build_grid():
             pipe("steel", (x + s * w * 0.42, y, z + h), (x + s * w * 0.42, y, foot - ch / 2), 0.03, 3)
         STRIP_LAMPS.append((x, y, z - 0.05, w, d))
     hang_lamps(flat, "steel")
-    print("grid: lamps", len(PENDANTS))
+    print("grid: lamps", len(PENDANTS), "floodlights", len(LIGHTS) if fl else 0)
 
 
 def hip_z(x, y):
@@ -5281,6 +5298,9 @@ if GRID and GRID.get("floods"):
 if HIP or CROWN:
     # (As much in all from the diamond's lamps as from a catwalk's.)
     LAMP_SHARE = (HIP or CROWN).get("court", 1.0) * 52 / len(LIGHTS)
+    LAMP_SHARE = HIP.get("court", 1.0) * 52 / len(LIGHTS)
+if ROOF == "grid" and GRID.get("banks"):
+    LAMP_SHARE = GRID["banks"]["court"] * 52 / len(LIGHTS)
 if ROOF == "closed":
     # (As much in all from its slots as a catwalk's lamps give, twice as near.)
     LAMP_SHARE = CL.get("court", 0.3) * 52 / max(1, len(LIGHTS))

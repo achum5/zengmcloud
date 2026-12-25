@@ -6,9 +6,12 @@ import {
 	DEPTH_IN,
 	DEPTH_LOW,
 	DEPTH_NEAR,
+	DEPTH_READ_FROM,
+	DEPTH_READ_IN,
 	DEPTH_RIM,
 	DEPTH_TILT,
 	depthTilt,
+	readTilt,
 } from "./depth.ts";
 import {
 	type LearnedResult,
@@ -55,6 +58,18 @@ test("against sinking, for it on a drive, and let be at the rim and by the ball"
 	expect(depthTilt(0, 18, DEPTH_LOW - 1, 22, 20)).toBeLessThan(
 		depthTilt(0, 18, far, 22, 20),
 	);
+});
+
+test("the shot seen coming: in toward the rim, more and more, from a second or two before", () => {
+	expect(readTilt(DEPTH_READ_FROM + 1, 24)).toBe(0);
+	const soon = readTilt(DEPTH_READ_FROM - 2, 24);
+	expect(soon).toBeLessThan(0);
+	const up = readTilt(0, 24);
+	expect(up).toBeLessThan(soon);
+	expect(readTilt(DEPTH_READ_FROM - DEPTH_READ_IN, 24)).toBe(up);
+	// (The ball by the rim already: less.)
+	expect(readTilt(0, 4)).toBeGreaterThan(up);
+	expect(readTilt(0, 4)).toBeLessThan(0);
 });
 
 test("with the ball out past the arc they stand up at their men, not back at the rim", () => {

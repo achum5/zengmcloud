@@ -195,6 +195,18 @@ export const cleanSide = (cells: RGB[], px = AROUND_PX): RGB[] => {
 
 const smooth01 = (t: number) => t * t * (3 - 2 * t);
 
+// WHERE THE COURT ENDS AND THE BUILDING'S OWN FLOOR BEGINS (a black floor under
+// the chairs, Thompson-Boling's): so many feet past the sidelines, past the
+// baselines, and its color from there out to the stands. (None: the court's
+// own edge is carried all the way out.)
+export type OwnFloor = { side: number; end: number; color: string };
+const COURT = { w: 94, h: 50 };
+export const onOwnFloor = (x: number, y: number, own: OwnFloor) =>
+	x < -own.end ||
+	x > COURT.w + own.end ||
+	y < -own.side ||
+	y > COURT.h + own.side;
+
 // The floor round the picture `pic` (feet), over all of `rect`, `px` pixels
 // a foot, into `out` (RGBA): each point past one side of the picture that
 // side's color across from it; past a corner, from the one side's color at
@@ -206,7 +218,13 @@ export const paintAround = (
 	pic: { x: number; y: number; w: number; h: number },
 	sides: Sides,
 	px = AROUND_PX,
+	own?: OwnFloor,
 ) => {
+	const dark =
+		own &&
+		([1, 3, 5].map((i) =>
+			Number.parseInt(own.color.slice(i, i + 2), 16),
+		) as RGB);
 	const W = Math.round((rect.x1 - rect.x0) * px);
 	const H = Math.round((rect.y1 - rect.y0) * px);
 	const [far, near, left, right] = sides;
@@ -223,7 +241,9 @@ export const paintAround = (
 			const ox = x < px0 ? px0 - x : x > px1 ? x - px1 : 0;
 			const oy = y < py0 ? py0 - y : y > py1 ? y - py1 : 0;
 			let c: RGB;
-			if (ox > 0 && oy > 0) {
+			if (dark && onOwnFloor(x, y, own)) {
+				c = dark;
+			} else if (ox > 0 && oy > 0) {
 				// Round a corner: from the end's color (straight out past the
 				// end) to the side's (straight out past the side).
 				const end = x < px0 ? left : right;
@@ -283,6 +303,7 @@ export const floorAround = (
 	rect: FloorRect,
 	apron: string,
 	pic?: CourtPicture,
+	own?: OwnFloor,
 ): FloorAround | undefined => {
 	const W = Math.round((rect.x1 - rect.x0) * AROUND_PX);
 	const H = Math.round((rect.y1 - rect.y0) * AROUND_PX);
@@ -294,16 +315,38 @@ export const floorAround = (
 		return undefined;
 	}
 	if (!pic) {
-		g.fillStyle = apron;
+		g.fillStyle = own?.color ?? apron;
 		g.fillRect(0, 0, W, H);
-		return { canvas, rect, ends: apron, strips: [] };
+		if (!own) {
+			return { canvas, rect, ends: apron, strips: [] };
+		}
+		// (The apron's color on it as far as the court goes.)
+		const court = {
+			x0: -own.end,
+			y0: -own.side,
+			x1: COURT.w + own.end,
+			y1: COURT.h + own.side,
+		};
+		g.fillStyle = apron;
+		g.fillRect(
+			(court.x0 - rect.x0) * AROUND_PX,
+			(court.y0 - rect.y0) * AROUND_PX,
+			(court.x1 - court.x0) * AROUND_PX,
+			(court.y1 - court.y0) * AROUND_PX,
+		);
+		return {
+			canvas,
+			rect,
+			ends: apron,
+			strips: ringStrips(canvas, rect, AROUND_PX, court),
+		};
 	}
 	const sides = readSides(pic);
 	if (!sides) {
 		return undefined;
 	}
 	const img = g.createImageData(W, H);
-	paintAround(img.data, rect, pic, sides);
+	paintAround(img.data, rect, pic, sides, AROUND_PX, own);
 	g.putImageData(img, 0, 0);
 	return {
 		canvas,
