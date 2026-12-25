@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2164,
+		n: 2165,
 		date: "2026-12-24",
 		text: "Another new 3D college arena: UCLA plays in Pauley Pavilion, built from photos of the real one: a bowl of eight sides round the floor, blue seats low and black ones over them, the yellow band and ribbon board all the way round, the tapered four-sided screens over center court, and a long screen low on the wall in each corner. With the Team Info file (press Apply Team Info again), UCLA plays in it in its own colors. Some of the other schools whose arenas hold about 12,500 to 15,000 play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2164,
+		date: "2026-12-24",
+		text: "Your free agent board stays where it is when you reload the Free Agents page in an online league. It could look empty until you opened the page again, and ranking somebody then replaced it.",
 	},
 	{
 		n: 2163,
