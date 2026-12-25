@@ -532,6 +532,8 @@ import {
 	HAND_LATE,
 	HAND_REACH,
 	HAND_MAN_LEAD,
+	HAND_THERE,
+	HAND_TURN,
 	HAND_TO_BAND,
 	HAND_USE_BAND,
 	HAND_NEAR,
@@ -687,14 +689,15 @@ const FORM_OUT = {
 // those called are set. And handoffs are called by the
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
-// a pass on its way can still turn into one, NBA teams 21. With the screens
+// a pass on its way can still turn into one, NBA teams 21; and at -1 now that
+// it is asked till it goes and they no longer run past each other with it. With the screens
 // off the ball planned beside them, not in turn with them - scrOff - and the
 // first of a trip by upScreen.ts, 5 is 64 per 100 trips in whole games, NBA
 // teams 68; at 13 two mates were by the ball a fifth more of the time. 7 now
 // that he is asked to come no faster than he can - askedOf - and a few more of
 // them are not set: 72 of the NBA's own trips' starts to 68 at 5, NBA 70. 10 with
 // both sides of the floor kept - balance.ts - which costs a few: 67 at 7, 70 now.)
-const ACT_ODDS = [0, 10, -1.2, 0, 0, 0, 0, -1];
+const ACT_ODDS = [0, 10, -1, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
@@ -1056,16 +1059,14 @@ const OWN_SLACK = 10;
 // 0.30 times on trips of 6-9 s, 0.52 on 9-13; ours 0.08 and 0.13, and a man
 // who caught it by the rim stood with it till the shooter's time came. Now a
 // pass to him may be one of those (weight EARLY_W, fitted to how often a
-// trip), and the pass for his shot counts LAST_W times its share in the
-// second it can come in (OWN_SLACK): that he has it last just then is
-// already known for him, and not for the ways through another man or an
-// earlier touch, which have yet to come to it. Off a pass the box score
-// credits, from the man credited only - weighed so for the others too, 83% of
-// those came from him, not 88%. (Learned plays' own frames, 8
-// games, 3 seeds: to the shooter 31% and 40%; early touches 0.36 and 0.55;
-// passes on trips of 6-9 and 9-13 s 2.1 and 3.1, NBA 2.0 and 3.0.)
+// trip). (Learned plays' own frames, 8 games, 3 seeds: early touches 0.36 and
+// 0.55; passes on trips of 6-9 and 9-13 s 2.1 and 3.1, NBA 2.0 and 3.0.) And
+// the pass for his shot counts as the planner has it, no more: it counted
+// three times that, and in trips that end in a miss the man with the ball gave
+// it straight to him 92 times in 100 with 3-5 s left (NBA 78) and 42 with 7-10
+// (NBA 31), so he stood with it - caught touches over 5 s were 7.8% on the
+// NBA's own 2,102 trips played on, 6.3% now, theirs 6.2%.
 const EARLY_W = 0.6;
-const LAST_W = 3;
 // A pass is in the air this long at the least (tenths): 0.2 s, and no
 // quicker than 48 ft a second (an NBA pass at its fastest) - as the floor's
 // splice draws it (see floor/inGame.ts AIR_LEAST, PASS_TOP).
@@ -3039,6 +3040,9 @@ export const playLearned = (
 			gen[(t * 10 + a) * 2]! - gen[(t * 10 + b) * 2]!,
 			gen[(t * 10 + a) * 2 + 1]! - gen[(t * 10 + b) * 2 + 1]!,
 		);
+	// (How fast they come together, ft/s; less than none, going apart.)
+	const comingBy = (t: number, a: number, b: number) =>
+		t < 2 ? 0 : (manApart(t - 2, a, b) - manApart(t, a, b)) * 5;
 	const rimFrom = (t: number, a: number) =>
 		Math.hypot(
 			gen[(t * 10 + a) * 2]! - RIM_X,
@@ -3091,7 +3095,7 @@ export const playLearned = (
 	const handURng = rngOf((seed ^ 0xcbbb9d5d) >>> 0);
 	const handUse = (cfg.handoffs ?? 1) !== 0 && cfg.handUse !== 0;
 	// (The pass last asked if it is one: the touch, and to whom.)
-	let handAsked = { at: -1, j: -1, late: -1 };
+	let handAsked = { at: -1, j: -1, u: 0 };
 	let handZ = { who: -1, t: -1, z: 0, to: 0 };
 	// (And with it off one: his place among them, till HAND_ON_TAU.)
 	let handOnZ = { at: -1, t: -1, z: 0 };
@@ -4289,10 +4293,6 @@ export const playLearned = (
 				lp[q] = lp[q]! + Math.log(odds / all);
 			}
 		}
-		// (The word on whose pass it was known too: from him alone.)
-		if (ks >= 0 && (ast < 0 || holder === ast)) {
-			lp[ks] = lp[ks]! + Math.log(cfg.lastPassW ?? LAST_W);
-		}
 		// (To the shooter: early, or for his shot - as likely as each.)
 		let isEarly = false;
 		if (earlyLp > -Infinity) {
@@ -5211,9 +5211,19 @@ export const playLearned = (
 	// get there after it no faster than men come for one.)
 	const handBy = (ft: number) =>
 		rel - Math.ceil((10 * Math.max(0, ft)) / HAND_PACE.to);
+	// (The fewest tenths till the two of them are at arm's length.)
+	const handNeed = (t: number) => {
+		const to = manApart(t, plan!.j, holder) - HAND_FT;
+		return to <= 0 ? 0 : HAND_TURN + Math.ceil((10 * to) / HAND_PACE.to);
+	};
 	// (Whether the pass to go to his next man is one: handUse.ts handCall. Not
 	// to the shooter, or by him, with his spot too far from here by then.)
+	// (One draw a pass, held against the odds as they are now: nearer each
+	// other as it comes due, the likelier it is one.)
 	const handAsk = (t: number): boolean => {
+		if (handAsked.at !== touchAt || handAsked.j !== plan!.j) {
+			handAsked = { at: touchAt, j: plan!.j, u: handURng.next() };
+		}
 		if (
 			(plan!.j === shooter || holder === shooter) &&
 			plan!.c >
@@ -5226,16 +5236,21 @@ export const playLearned = (
 		) {
 			return false;
 		}
+		// (Nor when he can't be there by the latest it can go.)
+		if (t + handNeed(t) > plan!.by) {
+			return false;
+		}
 		const odds =
 			handCall(
 				plan!.c - t,
 				manApart(t, plan!.j, holder),
+				comingBy(t, plan!.j, holder),
 				taller[holder]!,
 				taller[plan!.j]!,
 			) +
 			(sysO ? sysO[kindOfOption(5)]! : 0) +
 			(cfg.actOdds ?? ACT_ODDS)[2]!;
-		return handURng.next() < 1 / (1 + Math.exp(-odds));
+		return handAsked.u < 1 / (1 + Math.exp(-odds));
 	};
 	const byHand = (t: number) => {
 		const p = plan!;
@@ -5307,16 +5322,9 @@ export const playLearned = (
 		const hx = gen[(t * 10 + holder) * 2]! + back(gen, 20, t, 2 * holder) * f;
 		const hy =
 			gen[(t * 10 + holder) * 2 + 1]! + back(gen, 20, t, 2 * holder + 1) * f;
-		// (None called, but he is to get it an arm's length from the man who
-		// has it: then it is one, and he comes for it as for any.)
-		if (
-			handUse &&
-			!plan.hand &&
-			plan.c > t + 2 &&
-			Math.hypot(plan.lx - hx, plan.ly - hy) < HAND_FT &&
-			handAsked.late !== touchAt
-		) {
-			handAsked.late = touchAt;
+		// (None called yet, and it is about to go: asked still, a tenth at a
+		// time, and if it is one he comes for it as for any.)
+		if (handUse && !plan.hand && plan.c > t + 2 && plan.c - t <= HAND_SEE) {
 			if (handAsk(t)) {
 				byHand(t);
 				actions.push({
@@ -5366,6 +5374,21 @@ export const playLearned = (
 			holder < 0 ||
 			plan.c - t > HAND_SEE
 		) {
+			return;
+		}
+		// (There, or within reach and as near as he is going to be: he has it.)
+		const near = manApart(t, plan.j, holder);
+		const soon = Math.hypot(
+			wayAt(plan.j, t + 1, 0) - wayAt(holder, t + 1, 0),
+			wayAt(plan.j, t + 1, 1) - wayAt(holder, t + 1, 1),
+		);
+		if (near <= HAND_THERE || (near <= HAND_FT && soon >= near)) {
+			const c = t + airLeast(0);
+			if (c < plan.c) {
+				plan.c = c;
+				plan.lx = wayAt(plan.j, c, 0);
+				plan.ly = wayAt(plan.j, c, 1);
+			}
 			return;
 		}
 		// (Still out of his reach: not yet.)
@@ -5986,11 +6009,8 @@ export const playLearned = (
 		// (Nor to a man to post up: thrown to him down there.)
 		if (handUse && plan && plan.j !== holder && !came && !postNext()) {
 			const y5 = 4 + 3 * mates.indexOf(plan.j) + 1;
-			if (y5 > 4 && (handAsked.at !== touchAt || handAsked.j !== plan.j)) {
-				handAsked = { ...handAsked, at: touchAt, j: plan.j };
-				if (handAsk(t)) {
-					handY = y5;
-				}
+			if (y5 > 4 && !plan.hand && handAsk(t)) {
+				handY = y5;
 			}
 		}
 		for (let k = 0; k < 4; k++) {
