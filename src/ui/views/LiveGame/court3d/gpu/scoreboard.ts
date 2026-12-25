@@ -89,7 +89,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // and four more under them, one bent along the wall over each corner and a
 // long low one across each end (its build_bulge);
 // Foster Pavilion's none over the floor, a wide one with a gabled top before
-// each end wall (its build_gable); the Spanos Center's none over the floor either,
+// each end wall (its build_gable); the Dean Dome's none over the floor, a long
+// one out over each corner (its build_quarters); the Spanos Center's none over the floor either,
 // one on the wall over three of its corners' doors (its build_lodge);
 // the Robins Center's low drum with a round sheet under it, a big screen
 // between two signs over each corner (its build_disc); the Reilly Center's two
@@ -145,6 +146,7 @@ export const BUILDING_BOARDS = [
 	"bulge",
 	"waist",
 	"gable",
+	"quarters",
 	"lodge",
 	"disc",
 	"fold",
@@ -360,6 +362,7 @@ const FILES: Record<BoardFile, number> = {
 	bulge: 1,
 	waist: 1,
 	gable: 1,
+	quarters: 1,
 	lodge: 1,
 	disc: 1,
 	fold: 1,
@@ -367,6 +370,7 @@ const FILES: Record<BoardFile, number> = {
 	hood: 1,
 	slab: 1,
 	gym: 1,
+	bulbs: 1,
 	cant: 1,
 	clocks: 1,
 	hoop: 1,

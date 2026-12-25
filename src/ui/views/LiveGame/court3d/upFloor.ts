@@ -89,6 +89,31 @@ export const upFloorPace = (left: number, u: number, had: HadIt): number => {
 	return at(table[i]!) * (1 - s) + at(table[i + 1]!) * s;
 };
 
+// AND HE SLOWS OVER HALF COURT, into five men waiting on him: NBA men who came
+// up at 8 ft/s all told were going 9 with 46 ft to the rim, 7 with 38, and as
+// good as walked in from there; only the ones running it at them kept going.
+// 2,681 men who brought it up from 60 ft and more by themselves, 21 games. (Ours
+// came in as fast as they had come up, at 38 ft a half second and more before
+// the men with them.) How fast, 36 ft out, by the pace he came up at [ft/s]:
+// the shares above.
+const CAME_AT = [5, 6.8, 8.2, 9.7, 11.3, 13, 15.8, 20];
+const OVER = [
+	[2.7, 3.4, 4.8, 7.6, 10.6],
+	[3.0, 4.1, 5.7, 8.6, 11.7],
+	[3.5, 4.7, 6.9, 9.7, 12.5],
+	[4.2, 5.8, 8.7, 10.8, 13.3],
+	[5.5, 8.1, 10.8, 13.5, 16.0],
+	[7.4, 9.4, 12.1, 14.8, 17.6],
+	[10.6, 12.9, 15.8, 19.0, 21.4],
+	[16.2, 17.8, 19.7, 22.6, 24.7],
+];
+export const overPace = (pace: number, u: number): number => {
+	const [i, s] = among(CAME_AT, pace);
+	const [j, r] = among(SHARE, u);
+	const at = (row: readonly number[]) => row[j]! + (row[j + 1]! - row[j]!) * r;
+	return at(OVER[i]!) * (1 - s) + at(OVER[i + 1]!) * s;
+};
+
 // And he has 8 seconds, from when his team has it in play, to get it over half
 // court - it and both his feet (Rule 10 VIII): the least pace [ft/s] that does,
 // `yet` ft short of it and theirs for `had` s already.
@@ -96,3 +121,33 @@ const EIGHT = 7.2;
 const ALL_OVER = 3;
 export const overBy = (yet: number, had: number): number =>
 	yet <= 0 ? 0 : (yet + ALL_OVER) / Math.max(1, EIGHT - had);
+
+// THE MAN WHO THREW IT IN is the last one up the floor, and he knows it: he
+// runs. 1,490 throw-ins after baskets, 21 games: 6 ft up the floor
+// 1.1 s after he let it go, and from there on at 14 ft/s if the ball was 38 ft
+// from the rim 4 s after it left his hands, 11.5 if that took it 7 - so he was
+// over half court by then two times in three. Ours went at the pace of the four who
+// are off up it while the ball is still coming through the net, 11: 13 ft
+// short of half court then, and the half court - its screens with it - waited
+// on him.
+//
+// Up the floor [ft/s], once he is going, by how long the ball takes to get
+// there [s]: the shares above.
+const THREW_BY = [3, 3.75, 4.5, 5.25, 6, 7, 8.5];
+const THREW = [
+	[12.8, 13.8, 14.8, 15.6, 16.4],
+	[12.3, 13.2, 14.1, 14.9, 15.8],
+	[12.0, 12.8, 13.7, 14.6, 15.5],
+	[11.3, 12.3, 13.3, 14.4, 15.3],
+	[10.6, 11.6, 12.5, 13.5, 14.3],
+	[9.7, 10.5, 11.5, 12.5, 13.4],
+	[8.2, 9.1, 10.2, 11.1, 12.2],
+];
+export const threwPace = (by: number, u: number): number => {
+	const [i, s] = among(THREW_BY, by);
+	const [j, r] = among(SHARE, u);
+	const at = (row: readonly number[]) => row[j]! + (row[j + 1]! - row[j]!) * r;
+	return at(THREW[i]!) * (1 - s) + at(THREW[i + 1]!) * s;
+};
+// (And in off the line at this, on into his run.)
+export const THREW_IN = 10;

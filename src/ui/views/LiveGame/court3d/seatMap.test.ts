@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { ARENA_BOWLS, type Bowl } from "./bowlData.ts";
+import { ARENA_BOWLS, COLLEGE_BOWLS, type Bowl } from "./bowlData.ts";
 import { seatStand, standCamera } from "./cameraView.ts";
 import { parseCamera } from "./cameraSetting.ts";
 import {
@@ -15,6 +15,8 @@ import {
 import { parseRows, realRows } from "./seatRows.ts";
 import { sectionPlaces } from "./seatSections.ts";
 import { sitsUp } from "./sightLine.ts";
+
+const REAL = [...Object.keys(ARENA_BOWLS), ...Object.keys(COLLEGE_BOWLS)];
 
 // A little building: along each side of the court, two decks of three
 // sections, the seats 1.7 feet apart, facing it.
@@ -169,7 +171,7 @@ describe("a building's sections, rows and seats", () => {
 	});
 
 	test("every real building's rows are ones of its sections, each once, with seats in them", () => {
-		for (const key of Object.keys(ARENA_BOWLS)) {
+		for (const key of REAL) {
 			const real = realRows(key);
 			const names = new Set((sectionPlaces(key) ?? []).map((p) => p.name));
 			for (const [name, rows] of real?.sections ?? []) {
@@ -220,7 +222,7 @@ describe("a building's sections, rows and seats", () => {
 	});
 
 	test("every real building's names are for one place each, somewhere in it", () => {
-		for (const key of Object.keys(ARENA_BOWLS)) {
+		for (const key of REAL) {
 			for (const { name, x, y, z } of sectionPlaces(key) ?? []) {
 				assert.isAbove(name.length, 0, key);
 				assert.isBelow(Math.hypot(x - 47, y - 25), 300, `${key} ${name}`);

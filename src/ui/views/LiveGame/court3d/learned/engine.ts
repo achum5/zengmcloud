@@ -325,6 +325,13 @@ import {
 	passScreenShot,
 	passScreenWhen,
 } from "./passScreen.ts";
+import {
+	UP_SCREEN,
+	UP_SCR_OUT,
+	UP_SCR_TILL,
+	upScreenOdds,
+	upScreenWhen,
+} from "./upScreen.ts";
 import { SCREEN_OFF_SEE, screenRate } from "./screenOff.ts";
 import {
 	ROLL_BACK,
@@ -5594,6 +5601,69 @@ export const playLearned = (
 			S.KXY[(keysAt * 10 + s) * 2 + 1] = y + (hipY - y) * a;
 		}
 	};
+	// THE SCREEN THAT COMES AS HE BRINGS IT UP (upScreen.ts): as it begins with
+	// the ball coming up in his hands, who sets it if anyone does and when; it
+	// is the first action, as after a pass.
+	const screenComingUp = (t: number) => {
+		const upScr = cfg.upScreen ?? UP_SCREEN;
+		const r = rimFrom(t, holder);
+		if (
+			upScr <= 0 ||
+			!N.actions ||
+			!st.dribbles ||
+			st.board ||
+			t < 3 ||
+			r < UP_SCR_OUT[0] ||
+			r >= UP_SCR_OUT[1]
+		) {
+			return;
+		}
+		passAsked = true;
+		const f = t - 3;
+		const man = {
+			out: r,
+			going: (rimFrom(f, holder) - r) / 0.3,
+			left: rel - t,
+			shoots: holder === shooter,
+		};
+		const who: number[] = [];
+		const lg = [0];
+		for (let k = 0; k < 10; k++) {
+			if (
+				!off[k] ||
+				k === holder ||
+				// (On his way to his shot by then.)
+				(k === shooter && rel - t - UP_SCR_TILL <= USE_SHOT_LAST + SCR_ON.run)
+			) {
+				continue;
+			}
+			const ft = manApart(t, k, holder);
+			who.push(k);
+			lg.push(
+				Math.log(upScr) +
+					// (Its system: one more ball screen.)
+					(sysO ? sysO[4]! : 0) +
+					upScreenOdds(man, {
+						ft,
+						closing: (manApart(f, k, holder) - ft) / 0.3,
+						behind: rimFrom(t, k) - r,
+						taller: taller[k]!,
+					}),
+			);
+		}
+		const s = who[pickFrom(lg, passRng) - 1];
+		const u = passRng.next();
+		if (s === undefined) {
+			return;
+		}
+		const at = t + Math.max(1, upScreenWhen(manApart(t, s, holder), u));
+		// (And the ball in his hands till it is set and he is off it, with time
+		// left to get it to the man who shoots it.)
+		if (rel - at < SCR_ON.run + (holder === shooter ? 0 : PASS_SCR_SHOT)) {
+			return;
+		}
+		withPass = { s, u: holder, at };
+	};
 	const planAction = (
 		t: number,
 		ctx0: Float32Array,
@@ -5607,7 +5677,10 @@ export const playLearned = (
 			t === touchAt && withPass?.u === holder && mates.includes(withPass.s)
 				? withPass
 				: undefined;
-		const soonest = t === touchAt && passAsked ? PASS_SCR_TILL / 2 : 0;
+		const soonest =
+			t === touchAt && passAsked
+				? Math.ceil((t === t0 ? UP_SCR_TILL : PASS_SCR_TILL) / 2)
+				: 0;
 		if (t === touchAt) {
 			withPass = undefined;
 			passAsked = false;
@@ -7629,6 +7702,7 @@ export const playLearned = (
 	if (goT > t0) {
 		holdTill(t0);
 	} else {
+		screenComingUp(t0);
 		newPlan(t0);
 	}
 	const lags = cfg.lags;
