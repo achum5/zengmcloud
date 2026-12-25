@@ -413,6 +413,8 @@ import {
 import { OFF_ROOM_FAR, OFF_ROOM_W, offRoom } from "./offRoom.ts";
 import {
 	ONE_BY,
+	FIRST_IN,
+	FIRST_REACH,
 	ONE_EASE,
 	ONE_FAR,
 	ONE_GIVES,
@@ -8911,6 +8913,22 @@ export const playLearned = (
 		const due: number[] = [];
 		const ballOut = outSoon(t);
 		const coming = holder >= 0 && isComing(rimFrom(t, holder), ballOut);
+		// (The mate laid nearest the rim for the shot, by it: his to go in, and
+		// the others' to make room for him - FIRST_IN, oneNear.ts.)
+		let inFirst = -1;
+		if (!plan && holder === shooter && keysAt === rel) {
+			let least = FIRST_IN;
+			for (let m = 0; m < 10; m++) {
+				if (off[m] && m !== holder) {
+					const k = (rel * 10 + m) * 2;
+					const r = Math.hypot(S.KXY[k]! - RIM_X, S.KXY[k + 1]! - RIM_Y);
+					if (r < least) {
+						least = r;
+						inFirst = m;
+					}
+				}
+			}
+		}
 		for (let i = 0; i < 10; i++) {
 			inNow[i] = off[i] ? inRowOf(t, i) : -1;
 			if (inNow[i]! < 0 && !coming) {
@@ -10222,7 +10240,9 @@ export const playLearned = (
 					: Math.min(
 							room,
 							Math.hypot(S.KXY[toShot]! - x, S.KXY[toShot + 1]! - y) +
-								(MATE_REACH * Math.max(0, rel - t - AHEAD)) / 10,
+								((i === inFirst ? FIRST_REACH : MATE_REACH) *
+									Math.max(0, rel - t - AHEAD)) /
+									10,
 						);
 			// IN AT THE RIM, ALL OF IT (cutRuns.ts): as likely to set off as NBA
 			// mates placed and going as he is, his man where he is; and once he
@@ -10824,14 +10844,15 @@ export const playLearned = (
 							(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
 					);
 				}
-				if (hr < ONE_LET) {
+				if (hr < ONE_LET || i === inFirst) {
 					fl = letIn(fl, px, py);
 				}
 				if (d0 >= fl + cfg.vmax * 0.4) {
 					return;
 				}
 				// (And the more so by a man on his way in or off a screen: ONE_GIVES.)
-				const gives = !cutting && cutOn[one] ? ONE_GIVES : 1;
+				const gives =
+					!cutting && (cutOn[one] || one === inFirst) ? ONE_GIVES : 1;
 				// (Eased in as the other one comes: all at once it jerked him.)
 				const near = Math.min(1, (ONE_BY - by) / ONE_EASE);
 				if (mateOn) {

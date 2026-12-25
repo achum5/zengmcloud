@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2212,
+		date: "2026-12-25",
+		text: "In 3D games, more players go to the rim when a shot goes up. Defenders drop toward the basket as they see the shot coming, instead of standing still until the ball is gone, and the teammate meant to go in for the rebound gets a clear way there. Big men catch their own team's misses closer to the basket, too.",
+	},
+	{
 		n: 2211,
 		date: "2026-12-25",
 		text: "In 3D games, teammates go in at the rim behind a drive about twice as often, close to how often they do in the NBA. As a player beats his man, the one who screened for him rolls in after him, or somebody away from the ball cuts in for the pass or the rebound. Before, the other four mostly stood and watched him go.",
