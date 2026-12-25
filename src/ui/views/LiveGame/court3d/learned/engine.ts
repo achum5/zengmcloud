@@ -151,6 +151,7 @@ import {
 	MATE_CAP,
 	MATE_REACH,
 	MATE_RIM,
+	MATE_UP,
 	MATE_W,
 	mateClass,
 	roomFloor,
@@ -337,6 +338,7 @@ import {
 	WALK_W,
 	walkBy,
 } from "./screenCome.ts";
+import { screenTill } from "./screenTill.ts";
 import {
 	COVER_CALL,
 	COVER_FROM,
@@ -387,6 +389,7 @@ import {
 	actRoom,
 	CLEAR_FAR,
 	CLEAR_FIRST,
+	CLEAR_KEEP,
 	CLEAR_LAST,
 	CLEAR_RIM,
 	CLEAR_W,
@@ -645,8 +648,10 @@ const FORM_OUT = {
 // a pass on its way can still turn into one, NBA teams 21. With the screens
 // off the ball planned beside them, not in turn with them - scrOff - and the
 // first of a trip by upScreen.ts, 5 is 64 per 100 trips in whole games, NBA
-// teams 68; at 13 two mates were by the ball a fifth more of the time.)
-const ACT_ODDS = [0, 5, -1.2, 0, 0, 0, 0, -1];
+// teams 68; at 13 two mates were by the ball a fifth more of the time. 5.8
+// now that they come as the shot does, screenTill.ts, and a screener keeps his
+// room till he goes, waitFor: 68 of the plays of 8 games staged again.)
+const ACT_ODDS = [0, 5.8, -1.2, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
@@ -898,6 +903,13 @@ const SCR_ON = {
 // under it by standing still. So a planned screen is gone to there, within
 // `r` ft (the NBA spread round it), the defender's way as he goes.
 const SCREEN_SPOT = { in: 1.3, across: 0.9, r: 1.5 };
+// (The last `last` tenths he goes into that defender himself: on him within
+// `on` ft - of SCR_ON's 4.5 - no nearer than `near`, `step` ft a move, 8.5
+// ft/s.)
+const SCREEN_INTO = { last: 8, on: 4, near: 1.5, step: 3.4 };
+// (He sets out for one once the slowest NBA screeners would have: their
+// middle and this many spreads, 4 in 5 of them.)
+const COME_FIRST_Z = 0.8;
 // (Off a set screen: tenths after the man it is for went by, once this many
 // ft past - see screenGone.)
 const SCR_GONE = 2;
@@ -4573,6 +4585,8 @@ export const playLearned = (
 		withPass?: boolean;
 		// (How late among NBA ones it comes: screenCome.ts comeZ.)
 		z?: number;
+		// (Not on his way to it yet.)
+		stays?: boolean;
 	};
 	const screens: { t: number; s: number; u: number }[] = [];
 	let nScrP = 0;
@@ -5630,6 +5644,7 @@ export const playLearned = (
 			is.push(mate);
 			lg.push(
 				Math.log(passScr) +
+					screenTill(rel - p.c - 5) +
 					// (Its system: one more ball screen.)
 					(sysO ? sysO[4]! : 0) +
 					(p.to === shooter ? passScreenShot((rel - p.c) / 10) : 0) +
@@ -5734,6 +5749,7 @@ export const playLearned = (
 			who.push(k);
 			lg.push(
 				Math.log(upScr) +
+					screenTill(rel - t - 12) +
 					// (Its system: one more ball screen.)
 					(sysO ? sysO[4]! : 0) +
 					upScreenOdds(man, {
@@ -5921,10 +5937,16 @@ export const playLearned = (
 			}
 			let all = 0;
 			let after = 0;
+			const ball = actTy(y) === 1;
 			for (let b = of; b < hi && b < dt.length; b++) {
 				const p = Math.exp(dt[b]! - mx);
 				all += p;
-				after += b >= from && b < top[y]! ? p : 0;
+				after +=
+					b >= from && b < top[y]!
+						? ball
+							? p * Math.exp(screenTill(rel - t - 2 * b - 1))
+							: p
+						: 0;
 			}
 			return all > 0 ? after / all : 0;
 		};
@@ -5960,7 +5982,7 @@ export const playLearned = (
 				const [u, v] = actionMen(y, mates);
 				least = offSoonest(xy, u!, v!, S.MU[muAt + u!]!) / 2;
 			}
-			if (free <= t && top[y] === hi && least === 0) {
+			if (free <= t && top[y] === hi && least === 0 && ty !== 1) {
 				continue;
 			}
 			lo[y] = Math.max(least, Math.ceil((free - t) / 2));
@@ -5979,6 +6001,9 @@ export const playLearned = (
 			for (let b = 0; b < dl.length; b++) {
 				if (!came && (b < lo[y]! || b >= top[y]!)) {
 					dl[b] = -Infinity;
+				}
+				if (actTy(y) === 1) {
+					dl[b] = dl[b]! + screenTill(rel - t - 2 * b - 1);
 				}
 			}
 			const b = pickFrom(dl, rng);
@@ -6471,8 +6496,16 @@ export const playLearned = (
 		}
 		const was = sc.at;
 		const coming = comingTo(sc.s, sc.u, sc.g, t, sc.withPass);
-		sc.z = (sc.z ?? comeZ(coming, was - t)) * COME_KEEP;
-		let due = t + Math.max(1, Math.round(comeIn(coming, sc.z)));
+		// (He is where he would be anyway till it is time to go: with longer
+		// left than all but the slowest NBA screeners took from there, he is
+		// still one of the mates with room to give. He was drawn to the man
+		// with it from when it was planned, up to 4 s before.)
+		sc.stays = sc.stays !== false && was - t > comeIn(coming, COME_FIRST_Z);
+		let due = was;
+		if (!sc.stays) {
+			sc.z = (sc.z ?? comeZ(coming, was - t)) * COME_KEEP;
+			due = t + Math.max(1, Math.round(comeIn(coming, sc.z)));
+		}
 		// (And in time for it to be used before he is to throw it or shoot, if
 		// the screener can be there by then: not come up to him for nothing.)
 		const shoots = !(plan && plan.j !== holder) && holder === shooter;
@@ -8721,7 +8754,13 @@ export const playLearned = (
 			let sHy = 0;
 			apart(() => {
 				for (const sc of [scrNext, scrHeld, scrOff]) {
-					if (sc && sc.s === i && sc.g >= 0 && t < sc.end) {
+					if (
+						sc &&
+						sc.s === i &&
+						sc.g >= 0 &&
+						t < sc.end &&
+						!(sc.stays && t < sc.at)
+					) {
 						// (Getting there by when it starts, or holding it once
 						// it is set - and if it is due and not set yet, the man
 						// it is on not come to it, still going with him, not
@@ -8783,6 +8822,22 @@ export const playLearned = (
 								const ts = due ? AHEAD : sc.at - t;
 								wkA = d - walkBy(ts, d, Math.min(1, u + b));
 								wkB = Math.max(0.5, d - walkBy(ts, d, Math.max(0, u - b)));
+								// (INTO THE MAN: the last steps are to the defender
+								// himself, where he will be, till he is on him. The
+								// spot goes with the defender, and one still told how
+								// much nearer that spot stopped a foot short of him in
+								// 4 of 10, and the screen was never set.)
+								if (ts <= SCREEN_INTO.last) {
+									const gx = wayAt(sc.g, t + AHEAD, 0);
+									const gy = wayAt(sc.g, t + AHEAD, 1);
+									const dm = Math.hypot(gx - x0, gy - y0);
+									if (dm > SCREEN_INTO.on) {
+										sgx = gx;
+										sgy = gy;
+										wkA = SCREEN_INTO.near;
+										wkB = Math.max(SCREEN_INTO.on, dm - SCREEN_INTO.step);
+									}
+								}
 								wkOn = true;
 							}
 						}
@@ -8933,7 +8988,7 @@ export const playLearned = (
 				i !== plan.j &&
 				i !== holder &&
 				!(holder < 0 && i === lastPasser) &&
-				!(scrNext?.s === i && scrNext.u === flight?.to) &&
+				!(scrNext?.s === i && scrNext.u === flight?.to && !scrNext.stays) &&
 				!(setsNext(i, t) && scrOff!.u === flight?.to) &&
 				Math.hypot(x0 - plan.lx, y0 - plan.ly) <
 					catchKeepMax + reachAt[AHEAD - 1]!
@@ -9848,7 +9903,7 @@ export const playLearned = (
 				}
 			});
 			const scr =
-				(scrNext && scrNext.s === i) ||
+				(scrNext && scrNext.s === i && !scrNext.stays) ||
 				(scrHeld && scrHeld.s === i) ||
 				(scrOff && scrOff.s === i) ||
 				(setFrom[i]! >= 0 && setFrom[i]! <= t && t < setTo[i]!);
@@ -10354,7 +10409,7 @@ export const playLearned = (
 								),
 								mateClass(hr),
 								d0,
-								normalCdf(mateU[i]!),
+								normalCdf(mateU[i]! + MATE_UP),
 							),
 						);
 						// (No quicker about than NBA mates went: ROOM_TURN.)
@@ -10501,15 +10556,19 @@ export const playLearned = (
 				) {
 					return;
 				}
-				const keepU = cfg.closeKeep ?? CLOSE_KEEP;
 				clearU[i] =
-					keepU * clearU[i]! + Math.sqrt(1 - keepU * keepU) * clearRng.normal();
+					CLEAR_KEEP * clearU[i]! +
+					Math.sqrt(1 - CLEAR_KEEP * CLEAR_KEEP) * clearRng.normal();
 				const w = Math.max(0, t - 2) * 10 + i;
 				const wx = gen[w * 2]!;
 				const wy = gen[w * 2 + 1]!;
-				let fl = Math.min(
-					clearFloor(pr, soon, d0, normalCdf(clearU[i]!)),
-					d0 + roomTurn((d0 - Math.hypot(wx - px, wy - py)) / 0.2),
+				// (Farther round the rim than the man with it has him go
+				// (roundRim.ts), too: NBA mates did.)
+				let fl = clearFloor(
+					soon,
+					d0,
+					(d0 - Math.hypot(wx - px, wy - py)) / 0.2,
+					normalCdf(clearU[i]!),
 				);
 				if (goal) {
 					fl = Math.min(
@@ -10517,9 +10576,6 @@ export const playLearned = (
 						Math.hypot(goal[0] - px, goal[1] - py) +
 							(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
 					);
-				}
-				if (rdOn) {
-					fl = Math.min(fl, Math.hypot(rdToX - px, rdToY - py));
 				}
 				const gx = x0 + (x0 - wx) * (AHEAD / 2);
 				const gy = y0 + (y0 - wy) * (AHEAD / 2);
@@ -11419,7 +11475,12 @@ export const playLearned = (
 					if (
 						off[j] &&
 						j !== i &&
-						!(scrNext && scrNext.s === j && scrNext.u === i) &&
+						!(
+							scrNext &&
+							scrNext.s === j &&
+							scrNext.u === i &&
+							!scrNext.stays
+						) &&
 						!inScreen(j, t) &&
 						!(plan?.j === j && plan.c - t < 15)
 					) {

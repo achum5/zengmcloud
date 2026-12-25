@@ -21,8 +21,9 @@ import { between } from "./screenUse.ts";
 
 // (So many times those odds: a third of ours come to nothing on the way, the
 // screener too late or the man gone by him. At 2, 12.5 of our trips in 100 from
-// 30 ft out and farther have one within 2 s, NBA 12.3; at 1, 10.6.)
-export const UP_SCREEN = 2;
+// 30 ft out and farther have one within 2 s, NBA 12.3; at 1, 10.6.
+// 2.3 since a screener keeps his room till he goes, engine.ts waitFor.)
+export const UP_SCREEN = 2.3;
 // (Settled at the start: one set by this many tenths on.)
 export const UP_SCR_TILL = 20;
 // (How far from the rim the ball is, ft: where it was fitted.)
