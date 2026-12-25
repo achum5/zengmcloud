@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2192,
+		date: "2026-12-25",
+		text: "In 3D games, home teams sit at the bench they use in real life: Boston on the left as you see it on TV, Chicago on the right, the visitors on the other one. All 30 NBA arenas and every college arena built from a real one go by this season's games, and the baskets each half go with the benches.",
+	},
+	{
 		n: 2191,
 		date: "2026-12-25",
 		text: "Villanova plays in the Finneran Pavilion in 3D: a pale roof of four peaks on big timber beams, blue seats rising in steps up into its corners, the students behind one basket, one round scoreboard low over center court and a screen over each corner. Pick your seat by its real section and row. Any school with an arena that size can get the building too, in plain gray.",

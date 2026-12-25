@@ -1786,6 +1786,7 @@ export const COLLEGE_BOWLS: Record<
 		v: 1,
 		tier: 7,
 		board: "hoopla",
+		homeBench: "left",
 		colors: {
 			boxFront: "#2b2f37",
 			leather: "#8a919c",
