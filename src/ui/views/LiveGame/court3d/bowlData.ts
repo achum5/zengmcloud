@@ -1119,6 +1119,26 @@ export const COLLEGE_BOWLS: Record<
 			alum: "#7b7e84",
 		},
 	},
+	// Bud Walton Arena's (seat views, plans and TV, arenas/college/1-mega-bud-walton):
+	// eight sides, one steep lower deck over rows pulled out on the floor, suites
+	// and a ribbon board right round, a balcony under white trusses; four screens
+	// leaning out over center court, black corners between them. (In greys: a
+	// school's own colors, SchoolArena paint.)
+	budWalton: {
+		v: 1,
+		tier: 1,
+		board: "trunk",
+		colors: {
+			slab: "#8a8987",
+			riserL: "#5f5d5b",
+			concreteL: "#8f8d89",
+			panel: "#47525c",
+			ceiling: "#4b4845",
+			boxFront: "#2b2f37",
+			column: "#80848a",
+			steel: "#b3ada2",
+		},
+	},
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
 	college2: {
@@ -1557,6 +1577,35 @@ export const COLLEGE_BOWLS: Record<
 			plaster: "#d5d6d8",
 			ceiling: "#77787b",
 			steel: "#77797c",
+		},
+	},
+	// McCarthey Athletic Center's (photos, arenas/college/7-small-mccarthey):
+	// eight flats of chairs, a second deck on the sides alone under a low white
+	// roof, great white pipe trusses and round columns before it, an open
+	// concourse round the ends with a dark band across the building over it;
+	// four screens in a steel frame over a ring let down on its own, a long one
+	// and a board of digits over each basket. (In greys, as the others.)
+	mccarthey: {
+		v: 1,
+		tier: 7,
+		board: "frame",
+		colors: {
+			boxFront: "#2b2f36",
+			cream: "#a8977d",
+			plaster: "#d8cdb2",
+			pilaster: "#5d4130",
+			brick: "#5b5e64",
+			panel: "#cfcdc8",
+			column: "#d6d6d2",
+			tread: "#55575b",
+			slab: "#7a766e",
+			riserL: "#a0a3a7",
+			concreteL: "#8b867c",
+			woodLight: "#d3ae7c",
+			woodDark: "#3a2418",
+			suiteWall: "#b08a62",
+			ceiling: "#a9abac",
+			steel: "#b9babb",
 		},
 	},
 };

@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2176,
+		date: "2026-12-25",
+		text: "Another new 3D college arena: Arkansas plays in Bud Walton Arena, built from photos of the real one: one steep bowl of eight sides on two decks, red seats, the ribbon board all the way round, the big steel roof trusses in the open, and four leaning screens over center court with tall black speakers curving up out of the top. With the Team Info file (press Apply Team Info again), Arkansas plays in it in its own colors. Some of the other schools whose arenas hold 18,000 or more play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2175,
+		date: "2026-12-25",
+		text: "3D games that never finished loading since earlier tonight load again.",
+	},
+	{
+		n: 2174,
+		date: "2026-12-25",
+		text: "Gonzaga's 3D home games are now in the McCarthey Athletic Center, built to its real sizes: the upper seats on the two sides only, the white steel over the floor, the scoreboard, and the wide screens behind the baskets. Other schools with about 6,000 seats can play in a plain version of it.",
+	},
+	{
+		n: 2173,
+		date: "2026-12-24",
+		text: "In 3D games, a ball knocked out of bounds now always comes off the hand, knee or foot of the player who really touched it last. Now and then it used to change direction a few feet away from him, so it looked like the wrong team got the ball.",
+	},
+	{
 		n: 2172,
 		date: "2026-12-25",
 		text: "In 3D games, offenses come up the floor after a rebound or steal more like NBA teams do: players far from the basket take off sooner, get farther up the court and spread wider by the time the ball arrives.",
