@@ -184,11 +184,9 @@ export type Settings = {
 	// off.)
 	ownTouch?: number;
 	// (The shooter may have the ball sooner, play it on and have it back, as
-	// NBA ones did - ownTouch.ts playedOn; how likely, and how much the pass
-	// for his shot counts beside it: engine.ts EARLY_W, LAST_W if unsaid. 0
-	// and 1: off.)
+	// NBA ones did - ownTouch.ts playedOn; how likely: engine.ts EARLY_W if
+	// unsaid, 0 off.)
 	earlyTouch?: number;
-	lastPassW?: number;
 	// (A mate's catch weighed by the time and the way left to the shooter's
 	// own touch - ownTouch.ts ownWay; on if unsaid, 0 off.)
 	ownWay?: number;

@@ -91,6 +91,8 @@ const NAMES = new Set([
 	// (Bud Walton Arena's: the team's name over its short sides, the corners.)
 	"nick",
 	"prow",
+	// (The Crisler Center's: the painted posts between its screens.)
+	"post",
 	// (The Boston Garden's old two: digits between two signs; dials, the time
 	// of day over them.)
 	"lampFace",
@@ -268,6 +270,7 @@ describe("the boards over center court built in Blender", () => {
 		"hoopla",
 		"visor",
 		"prow",
+		"turret",
 		"sails",
 		"taper",
 		"billow",

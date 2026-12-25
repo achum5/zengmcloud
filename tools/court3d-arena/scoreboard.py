@@ -133,7 +133,9 @@
 #       and over a round one, a long one over either side's stands - see
 #       build_visor; prow: another's, four leaning screens, the building's name
 #       in lights over each, bare black steel across the corners, a square
-#       ring under them - see build_prow; or clocks:
+#       ring under them - see build_prow; turret: another's, eight upright ones
+#       round its top over a round ring, the name round under that, four
+#       leaning in over a small ring - see build_turret; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -320,6 +322,8 @@ if STYLE == "visor":
     PX.update(main=22, bar=26, lower=20, name=30, belly=12)
 if STYLE == "prow":
     PX.update(main=22, bar=26, lower=24, name=32, belly=16)
+if STYLE == "turret":
+    PX.update(main=24, bar=30, lower=22, name=36)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -6598,6 +6602,125 @@ def build_prow():
     return box_foot(2 * r, 2 * r), a
 
 
+# The Crisler Center's own (STYLE=turret), off four photos from its seats (their
+# cameras solved with the board in them, within a foot; the sizes by its maker's
+# own word where that is out): eight upright screens round its top, one a side and
+# a square one across each corner; a round ring in under them, the building's name
+# in letters on the dark band below that, all four ways; four screens leaning in
+# as they go down, the score a strip along the foot of each, a painted post with
+# the team's mark on it narrowing down between each two; a small ring at the foot.
+TURRET = {
+    # Half how wide a side is, how far out, foot and top.
+    "crown": (8.56, 13.26, 47.2, 53.7),
+    # The ring's radius, foot and top; how far in under it the band, its foot.
+    "ring": (13.07, 44.2, 46.6),
+    "band": (12.75, 42.1),
+    # How far round it the name goes, either way of a side's middle.
+    "word": 31.0,
+    # Half how wide each is, how far out its foot and its top are; their z; how
+    # much of it is the score's strip.
+    "main": (8.4, 9.2, 10.46, 30.0, 42.0),
+    "bar": 0.23,
+    "low": (7.09, 26.8, 29.3),
+    "up": 85.0,
+}
+
+
+def build_turret():
+    V = TURRET
+    half, d0, d1, z0, z1 = V["main"]
+
+    def at(o, u, d, z):
+        """u to the right as read from in front of the side facing o, d out."""
+        return (CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z)
+
+    def lit(pts, reg, out, uvs=((0, 1), (1, 1), (1, 0), (0, 0))):
+        SIDES.append((face(pts, "screen", out, uvs=list(uvs)), reg))
+
+    lean = lambda t: d0 + (d1 - d0) * t  # noqa: E731
+    up = lambda t: z0 + (z1 - z0) * t  # noqa: E731
+    q = math.sqrt(0.5)
+    # The posts' picture: as wide as they are at their tops.
+    wide = (d1 - half) / q
+    region("post", wide, math.hypot(z1 - z0, d1 - d0), "main", px=30)
+    for i, o in enumerate(WAYS):
+        for reg, a, b in (("barLong", 0.0, V["bar"]), ("mainLong", V["bar"], 1.0)):
+            line = lambda t: [at(o, u, lean(t), up(t)) for u in (-half, half)]  # noqa: E731, B023
+            panel(line(a), line(b), reg, o, lip=0.06, thick=0.9, behind="grille")
+        n = WAYS[(i + 1) % 4]
+        out = ((o[0] + n[0]) * q, (o[1] + n[1]) * q, -0.1)
+        edge = lambda t: (at(o, half, lean(t) - 0.12, up(t)), at(n, -half, lean(t) - 0.12, up(t)))  # noqa: E731, B023
+        # (In rows, or a picture on two triangles bends.)
+        rows = 5
+        for j in range(rows):
+            t0, t1 = j / rows, (j + 1) / rows
+            w0, w1 = ((lean(t) - half) / (d1 - half) / 2 for t in (t0, t1))
+            (a0, b0), (a1, b1) = edge(t0), edge(t1)
+            lit([a0, b0, b1, a1], "post", out, ((0.5 - w0, 1 - t0), (0.5 + w0, 1 - t0), (0.5 + w1, 1 - t1), (0.5 - w1, 1 - t1)))
+    foot = box_foot(2 * d0, 2 * d0, d0 - half)
+    face([(*p, z0) for p in foot], "housing", (0, 0, -1))
+    # The crown: the two teams side by side on each side of it.
+    w, d, a, b = V["crown"]
+    crown = box_foot(2 * d, 2 * d, d - w)
+    level(crown, crown, a, b, [None] * len(crown), top="deck", other="bezel")
+    region("teamHome", w - 0.16, b - a - 0.36, "main")
+    region("teamAway", w - 0.16, b - a - 0.36, "main")
+    region("scoreCorner", (d - w) / q - 0.3, b - a - 0.36, "main")
+    for i, o in enumerate(WAYS):
+        for reg, u0, u1 in (("teamHome", -w + 0.12, -0.04), ("teamAway", 0.04, w - 0.12)):
+            lit([at(o, u, d + 0.03, z) for u, z in ((u0, a + 0.18), (u1, a + 0.18), (u1, b - 0.18), (u0, b - 0.18))], reg, (*o, 0))
+        n = WAYS[(i + 1) % 4]
+        p0, p1 = at(o, w, d, 0), at(n, -w, d, 0)
+        k = 0.15 * q / (d - w)
+        nx, ny = (o[0] + n[0]) * q * 0.03, (o[1] + n[1]) * q * 0.03
+        mix = lambda t, z: (p0[0] + (p1[0] - p0[0]) * t + nx, p0[1] + (p1[1] - p0[1]) * t + ny, z)  # noqa: E731, B023
+        lit([mix(k, a + 0.18), mix(1 - k, a + 0.18), mix(1 - k, b - 0.18), mix(k, b - 0.18)], "scoreCorner", (o[0] + n[0], o[1] + n[1], 0))
+    # The ring in under it, its picture twice round; the dark band with the name.
+    r, a, b = V["ring"]
+    n = 40
+    round_ = lambda r, n=n: oval_foot(2 * r, 2 * r, n)  # noqa: E731
+    ring = round_(r)
+    neck = round_(r - 1.6)
+    # (Their middles to the two sides.)
+    screens_of(ring, ["lower"] * n, b - a - 0.24, "lower", repeat=2, offset=-n // 4)
+    level(ring, ring, a, b, ["lower"] * n, top="deck", lip=0.12, repeat=2, offset=-n // 4)
+    level(neck, neck, b, V["crown"][2], [None] * n, cap_top=False, cap_bottom=False, other="grille")
+    r1, z = V["band"]
+    band = round_(r1)
+    level(band, band, z, a, [None] * n, cap_top=False, bottom="housing")
+    # (Rails round it, over and under the letters.)
+    for zz in (z + 0.12, a - 0.1):
+        for i in range(n):
+            rod((*ring[i], zz), (*ring[(i + 1) % n], zz), 0.1, "steel", 3)
+    ang = math.radians(V["word"])
+    region("name", 2 * ang * (r1 + 0.12), a - z - 0.3, "name")
+    m = 10
+    for o in WAYS:
+        c = math.atan2(o[1], o[0])
+        pts = [(CX + (r1 + 0.12) * math.cos(t), CY + (r1 + 0.12) * math.sin(t)) for t in (c + ang - 2 * ang * j / m for j in range(m + 1))]
+        for j in range(m):
+            g, h = pts[j], pts[j + 1]
+            lit([(*g, z + 0.2), (*h, z + 0.2), (*h, a - 0.1), (*g, a - 0.1)], "name", (*o, 0), ((j / m, 1), ((j + 1) / m, 1), ((j + 1) / m, 0), (j / m, 0)))
+    # The small one under them, the same picture once round, its middle to the
+    # near side; and what holds it.
+    r, a, b = V["low"]
+    n = 32
+    low = round_(r, n)
+    low = low[n // 2 :] + low[: n // 2]
+    level(low, low, a, b, ["lower"] * n, top="deck", lip=0.12)
+    stem = round_(r - 1.4, n)
+    level(stem, stem, b, z0, [None] * n, cap_top=False, cap_bottom=False, other="grille")
+    # Its frame on top, the hoists and the cables.
+    zt = V["crown"][3]
+    truss(box_foot(20.0, 20.0, 4.0), zt + 0.2, 2.0, "housing")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 7.5, CY + sy * 7.5
+            box((x - 0.6, y - 0.6, zt), (x + 0.6, y + 0.6, zt + 2.6), "cabinet")
+            rod((x, y, zt + 2.6), (x, y, V["up"]), 0.08, "cable", 4)
+    return low, a
+
+
 # THE OLD BUILDINGS' BOARDS, from before there were screens. Boston Garden's of
 # 1970 to 1995 (STYLE=funnel), off the empty hall's photo of 1995 and a game's
 # of 1972 (their cameras solved, see arenas.py _bostonGarden): four faces of
@@ -7254,7 +7377,7 @@ def build_dials():
     return box_foot(2 * h, 2 * h), z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -7343,7 +7466,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -7544,6 +7667,7 @@ CAMS = {
     # over the far side.
     "visor": ((-63.0, 140.0, 55.0), (47, 25, 46), 18),
     "prow": ((-30.0, 100.0, 34.0), (47, 25, 50), 30),
+    "turret": ((-30.0, 100.0, 34.0), (47, 25, 41), 30),
     "visorLow": ((62, 62, 6), (47, 25, 45), 50),
     "visorSide": ((47, 40, 6), (47, -107, 73), 28),
     "bulgeWide": ((47, 25, 60), (200, -20, 88), 90),

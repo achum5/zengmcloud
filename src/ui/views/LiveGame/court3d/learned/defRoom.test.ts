@@ -35,12 +35,14 @@ test("out to 8 ft, the nearer the less likely", () => {
 	}
 });
 
+// (24 seeds: by 12 the share is .56 to .71 of the first fit's from one dozen
+// to the next, the same engine.)
 test("fewer of them on one spot than with the first fit", () => {
 	const near = (n: Nets) => {
 		let close = 0;
 		let all = 0;
 		for (const [c, { start, result }] of cases.entries()) {
-			for (let seed = 1; seed <= 12; seed++) {
+			for (let seed = 1; seed <= 24; seed++) {
 				const { frames } = playLearned(n, start, result, c * 100 + seed);
 				const d = start.men.flatMap((m, i) => (m.off ? [] : [i]));
 				// (From 0.6 s on: they start where they start.)
@@ -75,4 +77,4 @@ test("fewer of them on one spot than with the first fit", () => {
 	expect(alone).toBeLessThan(0.7 * near(first));
 	// (And by those no more of them on one spot than by this.)
 	expect(near(N)).toBeLessThan(1.3 * alone);
-}, 120_000);
+}, 240_000);

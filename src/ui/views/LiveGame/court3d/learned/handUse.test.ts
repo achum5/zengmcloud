@@ -36,9 +36,13 @@ test("his place among them and the ground it is are the same thing", () => {
 
 test("a big man hands it to a guard near him, not a guard to a big man far off", () => {
 	const p = (x: number) => 1 / (1 + Math.exp(-x));
-	expect(p(handCall(6, 7, 0, 3))).toBeGreaterThan(0.7);
-	expect(p(handCall(6, 22, 4, 1))).toBeLessThan(0.02);
-	expect(handCall(20, 15, 0, 3)).toBeGreaterThan(handCall(20, 15, 4, 3) + 1);
+	expect(p(handCall(4, 7, 9, 0, 3))).toBeGreaterThan(0.7);
+	expect(p(handCall(6, 22, 0, 4, 1))).toBeLessThan(0.02);
+	expect(handCall(20, 15, 0, 0, 3)).toBeGreaterThan(
+		handCall(20, 15, 0, 4, 3) + 1,
+	);
+	// (Coming together, not running away from each other.)
+	expect(handCall(5, 9, 8, 0, 3)).toBeGreaterThan(handCall(5, 9, -8, 0, 3) + 2);
 });
 
 test("the giver waits as long as he needs to get there", () => {
