@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2168,
+		date: "2026-12-24",
+		text: "Draft alerts in online leagues: you're told when your pick is 3, 2 and 1 picks away, on your phone and in your team's post in the league's Discord, besides when you're on the clock. Pick your own on the Multiplayer page (10, 5, 3, 2 or 1 picks away), and add your Discord user ID there to be mentioned by name whenever it's your turn.",
+	},
+	{
 		n: 2167,
 		date: "2026-12-24",
 		text: "In 3D arenas, the logo on the underside of the board over center court reads the right way round from the floor and the seats: on nineteen kinds of board it was backwards. The name under Miami's ball and the little logo screens over the ways in at Kansas are right side up too.",

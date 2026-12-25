@@ -1,6 +1,7 @@
 // What an online league says about itself to somebody who has only its link,
 // and to its own Multiplayer page.
 
+import type { GmAlerts } from "./gmAlerts.ts";
 import type { OnlinePeople } from "./leaguePeople.ts";
 import type { OwnAttributes } from "./leagueServer.ts";
 
@@ -26,6 +27,8 @@ export type OnlineGm = {
 	uid?: string;
 	// In a league with a server: the school they coach.
 	own?: OwnAttributes;
+	// (None: they never set any.)
+	alerts?: GmAlerts;
 };
 export type OnlineGms = Record<number, OnlineGm>;
 
@@ -120,6 +123,8 @@ export type MpRoom = {
 	tooFarBehind: boolean;
 	// Undefined: not read yet.
 	discord: OnlineDiscord | undefined;
+	// Whether its news goes to one, which everybody may know.
+	hasDiscord: boolean;
 	// In a league with a server: its saves, who is who in it and when each of
 	// them was last in the game, who has been watching, and the ID of this
 	// device.
