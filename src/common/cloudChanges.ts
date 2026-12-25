@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2213,
+		date: "2026-12-25",
+		text: "Texas plays its 3D home games in the Moody Center, built from photos of the real one: one big bowl of seats with a ribbon board all the way round, the suites under long pale panels that lean in to the roof, the open end with its tables and tall columns, and the scoreboard with four screens that lean out over the floor. Pick your seat by its real section. With the Team Info file (press Apply Team Info again), it is in Texas's burnt orange, with Hook 'Em, Horns on the walls and the lit Moody Center sign over the screens. Some of the other schools its size play in one like it, in grey.",
+	},
+	{
 		n: 2212,
 		date: "2026-12-25",
 		text: "In 3D games, more players go to the rim when a shot goes up. Defenders drop toward the basket as they see the shot coming, instead of standing still until the ball is gone, and the teammate meant to go in for the rebound gets a clear way there. Big men catch their own team's misses closer to the basket, too.",
