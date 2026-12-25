@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2193,
+		date: "2026-12-25",
+		text: "Six college arenas in 3D are their real size now, measured against photos: Kentucky, Wisconsin, Purdue, LSU, New Mexico State and Duke. Their stands were too big and too steep and their roofs far too high. New Mexico State has its real scoreboard, and the seats to watch from still have their real sections and rows.",
+	},
+	{
 		n: 2192,
 		date: "2026-12-25",
 		text: "In 3D games, home teams sit at the bench they use in real life: Boston on the left as you see it on TV, Chicago on the right, the visitors on the other one. All 30 NBA arenas and every college arena built from a real one go by this season's games, and the baskets each half go with the benches.",
