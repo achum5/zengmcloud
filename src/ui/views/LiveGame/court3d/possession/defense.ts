@@ -678,13 +678,13 @@ const SIDE_BY: readonly (readonly [number, number])[] = [
 	[3, 3.8],
 ];
 // (And of that, how much so far out from the rim, ft: men back in the lane
-// stand closer to it, 2.9 ft at 4, 3.4 at 11, than men out past the arc, 5.2
+// stand closer to it, 2.9 ft at 4, 3.4 at 11, than men out past the arc, 4.5
 // at 34.)
 const SIDE_OUT: readonly (readonly [number, number])[] = [
 	[4, 0.7],
 	[11, 0.85],
-	[24, 1.05],
-	[34, 1.3],
+	[24, 1],
+	[34, 1.15],
 ];
 // The draw: a bell round 0, a standard deviation of 1 and never past 3 of them.
 // (By when the ball changed hands, ms: another one each trip.)
