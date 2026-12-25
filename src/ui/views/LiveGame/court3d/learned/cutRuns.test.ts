@@ -321,8 +321,9 @@ test("mates keep going in behind drives", () => {
 	// drives give it 0.024 either way, so this is a floor for a change that
 	// takes the cuts away, not a measure: that is whole games, three lots of
 	// eight or more, since one lot by itself runs 0.35 to 0.41 of the same
-	// engine. Since mates keep both sides filled, 0.25 to 0.27 over 700.)
+	// engine. Since mates keep both sides filled, 0.25 to 0.27 over 700;
+	// 0.32 since they go by where the ball is headed.)
 	const { drives, share } = cutsBehind(160);
 	expect(drives).toBeGreaterThan(240);
-	expect(share).toBeGreaterThan(0.21);
+	expect(share).toBeGreaterThan(0.26);
 }, 480_000);

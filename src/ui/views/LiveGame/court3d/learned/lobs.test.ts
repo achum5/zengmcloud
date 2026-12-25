@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { compileCourt } from "../director.ts";
 import { evalBall, floorSpotOf } from "../evaluate.ts";
+import { shotWindows } from "../floor/inGame.ts";
 import { bodyOf, holdBall, LAYUPS, poseAt, skeleton } from "../poses.ts";
 import { withShotsAt } from "../../../../../common/shotSpots.ts";
 import { simRealGame } from "../../../../../worker/core/GameSim.basketball/realGameForTests.ts";
@@ -142,6 +143,8 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 			possession: true,
 			learned: true,
 		});
+		// (Blocked or fouled as it goes up: never a lob, see floor/inGame.ts.)
+		const stopped = shotWindows(tl, events, 24_000, true).filter((w) => w.cut);
 		const { ball } = tl;
 		for (let i = 1; i < ball.length; i++) {
 			// (A dunk let go of, not swatted.)
@@ -277,6 +280,7 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 			if (
 				!lob &&
 				its &&
+				!stopped.some((w) => Math.abs(w.release - R) < 1) &&
 				draw < odds - 0.03 &&
 				Math.hypot(P.x - G.x, P.y - G.y) <= 4
 			) {
