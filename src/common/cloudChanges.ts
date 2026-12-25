@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2173,
+		date: "2026-12-24",
+		text: "In 3D games, a ball knocked out of bounds now always comes off the hand, knee or foot of the player who really touched it last. Now and then it used to change direction a few feet away from him, so it looked like the wrong team got the ball.",
+	},
+	{
 		n: 2172,
 		date: "2026-12-25",
 		text: "In 3D games, offenses come up the floor after a rebound or steal more like NBA teams do: players far from the basket take off sooner, get farther up the court and spread wider by the time the ball arrives.",
