@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2209,
+		n: 2210,
 		date: "2026-12-25",
 		text: "In 3D games, teammates go in at the rim behind a drive about twice as often, close to how often they do in the NBA. As a player beats his man, the one who screened for him rolls in after him, or somebody away from the ball cuts in for the pass or the rebound. Before, the other four mostly stood and watched him go.",
+	},
+	{
+		n: 2209,
+		date: "2026-12-25",
+		text: "Houston plays its 3D home games in the Fertitta Center, built from photos of the real one: the ribbon board all the way round over the floor, a long screen over each basket instead of a scoreboard in the middle, the balcony with the Houston Cougars box in it, the club seats and tables, and The Cage and Whose House on the wall behind the students. Pick your seat by its real section. With the Team Info file (press Apply Team Info again), it is in Houston's own red with its real signs. Some of the other schools its size play in one like it, in grey.",
 	},
 	{
 		n: 2208,

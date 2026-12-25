@@ -1087,6 +1087,93 @@ export const paintScoreTower = (
 	});
 	paintScoreTowerClock(ctx, w, h, live, face);
 };
+// THE SCORE ON A PANEL (the Fertitta Center's, at the left of each end's long
+// screen): the two teams side by side, each its logo over its score, the clock
+// and the period in a dark bar under both.
+export const paintScorePanel = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	teams: JumboTeams,
+	live: JumboLive | undefined,
+) => {
+	const { face } = colorsOf(teams.host ?? teams.home, "#8c1d40");
+	ctx.fillStyle = "#050608";
+	ctx.fillRect(0, 0, w, h);
+	const pad = Math.max(1, Math.round(h * 0.022));
+	const [, foot] = scorePanelClockBox(w, h);
+	([1, 0] as const).forEach((i, k) => {
+		const team = i === 1 ? teams.home : teams.away;
+		const c = colorsOf(team, i === 1 ? "#8c1d40" : "#1d3461");
+		const wide = (w - 3 * pad) / 2;
+		const x = pad + k * (wide + pad);
+		const tall = foot - 2 * pad;
+		const g = ctx.createLinearGradient(0, pad, 0, pad + tall);
+		g.addColorStop(0, shade(c.main, 0.12));
+		g.addColorStop(1, shade(c.main, -0.24));
+		ctx.fillStyle = g;
+		ctx.fillRect(x, pad, wide, tall);
+		const logo = teams.logos[i];
+		const [mx, my] = [x + wide / 2, pad + tall * 0.29];
+		if (logo) {
+			drawLogo(ctx, logo, mx, my, Math.min(wide * 0.8, tall * 0.5));
+		} else {
+			fitText(
+				ctx,
+				(team?.abbrev ?? (i === 1 ? "HOME" : "AWAY")).toUpperCase(),
+				mx,
+				my,
+				tall * 0.4,
+				wide * 0.84,
+				inkOn(c.main),
+				{ face },
+			);
+		}
+		const pts = live?.score?.[i];
+		fitText(
+			ctx,
+			pts === undefined ? "" : String(pts),
+			mx,
+			pad + tall * 0.77,
+			tall * 0.44,
+			wide * 0.86,
+			inkOn(c.main),
+			{ face: digitsFace(face) },
+		);
+	});
+	paintScorePanelClock(ctx, w, h, live, face);
+};
+export const scorePanelClockBox = (w: number, h: number): PicBox => {
+	const tall = Math.round(h * 0.23);
+	return [0, Math.round(h - tall), Math.round(w), tall];
+};
+export const paintScorePanelClock = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	live: JumboLive | undefined,
+	face: BoardFace,
+) => {
+	const [x, y, bw, bh] = scorePanelClockBox(w, h);
+	cutPaint(ctx, { x, y, w: bw, h: bh }, (ctx) => {
+		ctx.fillStyle = "#101217";
+		ctx.fillRect(x, y, bw, bh);
+		const clock = live?.clock ?? "";
+		const period = live?.period ?? "";
+		const word = !/\d/.test(clock) || /^(END|FINAL|HALF)/.test(clock);
+		const letters = { face: digitsFace(face) };
+		const mid = y + bh * 0.48;
+		if (period && !word) {
+			const amber = "#ffc531";
+			fitText(ctx, clock, bw * 0.34, mid, bh * 0.8, bw * 0.56, amber, letters);
+			fitText(ctx, period, bw * 0.81, mid, bh * 0.66, bw * 0.3, "#ffffff", {
+				...letters,
+			});
+		} else {
+			fitText(ctx, clock, bw / 2, mid, bh * 0.72, bw * 0.9, "#ffc531", letters);
+		}
+	});
+};
 export const scoreTowerClockBox = (w: number, h: number): PicBox => {
 	const tall = Math.round(h * 0.17);
 	return [0, Math.round((h - tall) / 2), Math.round(w), tall];
@@ -1988,6 +2075,21 @@ export const boardPicture = (
 								box: scoreTowerClockBox,
 								paint: (ctx, w, h) =>
 									paintScoreTowerClock(ctx, w, h, live, home.face),
+							},
+						}
+					: {}),
+			};
+		case "scorePanel":
+			return {
+				key: `scorePanel|${liveKey(live)}|${j.teams.logos.map((x) => !!x).join()}`,
+				paint: (ctx, w, h) => paintScorePanel(ctx, w, h, j.teams, live),
+				...(live
+					? {
+							clock: {
+								still: `scorePanel|${live.score?.join("-") ?? ""}|${j.teams.logos.map((x) => !!x).join()}`,
+								box: scorePanelClockBox,
+								paint: (ctx, w, h) =>
+									paintScorePanelClock(ctx, w, h, live, home.face),
 							},
 						}
 					: {}),

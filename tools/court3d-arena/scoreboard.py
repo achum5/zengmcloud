@@ -118,7 +118,9 @@
 #       on it - see build_trestle; tub: another's, four leaning in at their feet
 #       on it - see build_trestle; billboard: another's, none over the floor, a
 #       wall of screen as wide as the stand under it over each end's top row, the
-#       team's name in letters on top - see build_billboard;
+#       team's name in letters on top - see build_billboard; letterbox: a
+#       college one's, none over the floor, a long low one on each end's black
+#       wall, off to one side of it - see build_letterbox;
 #       tub: another's, four leaning in at their feet
 #       between two round rings, the name along a gray sill under each, a long
 #       low one over each end - see build_tub; frame:
@@ -295,6 +297,8 @@ if STYLE == "sails":
     PX.update(main=17, bar=20, lower=16)
 if STYLE == "trestle":
     PX.update(main=22, bar=22, lower=22, name=26)
+if STYLE == "letterbox":
+    PX.update(main=30)
 if STYLE == "billboard":
     PX.update(main=26)
 if STYLE == "tub":
@@ -6023,6 +6027,48 @@ def build_billboard():
     return None, z0
 
 
+# The Fertitta Center's own (STYLE=letterbox), measured off photos from its seats
+# (2025): none over the floor, a screen 59.5 x 13.5 ft on the black wall over
+# each end's rows, off to the far side at the right one, to the near side at the
+# left - the one end the other turned round. As on game nights the score on its
+# left, the picture in its middle, a panel on its right (there its sponsors';
+# here the home team's).
+LETTERBOX = {
+    # How far from the middle of the floor their faces are, how far to the left
+    # of the basket (from in front) their middles; half how wide; foot and top.
+    "x": 135.3,
+    "off": 13.25,
+    "half": 29.75,
+    "z": (24.0, 37.5),
+    # Left to right from in front.
+    "row": (("scorePanel", 18.6), ("mainLong", 24.2), ("wallHome", 16.7)),
+}
+
+
+def build_letterbox():
+    B_ = LETTERBOX
+    z0, z1 = B_["z"]
+    h, lip = B_["half"], 0.12
+    for way in (1, -1):
+        x = CX - way * B_["x"]
+        at = lambda u: (x, CY + way * (B_["off"] - u))  # noqa: B023
+        u = -h
+        for reg, w in B_["row"]:
+            region(reg, w, z1 - z0 - 2 * lip, "main")
+            a, b = u, u + w
+            u = b
+            SIDES.append((face([(*at(a), z0 + lip), (*at(b), z0 + lip), (*at(b), z1 - lip), (*at(a), z1 - lip)], "screen", (way, 0, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), reg))
+        # Its thin edge, its sides back to the wall.
+        back = x - way * 1.05
+        for a, b in ((z0, z0 + lip), (z1 - lip, z1)):
+            face([(*at(-h), a), (*at(h), a), (*at(h), b), (*at(-h), b)], "bezel", (way, 0, 0))
+        for z, o in ((z0, -1), (z1, 1)):
+            face([(*at(-h), z), (*at(h), z), (back, at(h)[1], z), (back, at(-h)[1], z)], "housing", (0, 0, o))
+        for s in (-1, 1):
+            face([(*at(s * h), z0), (*at(s * h), z1), (back, at(s * h)[1], z1), (back, at(s * h)[1], z0)], "housing", (0, -way * s, 0))
+    return None, z0
+
+
 # McKale Center's own (STYLE=tub), off the four photos of its seat views whose
 # cameras are solved best (from the court's lines), 2026-12-24: four screens
 # leaning out as they go up, a narrow one across each corner; a ring under them
@@ -6543,7 +6589,7 @@ def build_dials():
     return box_foot(2 * h, 2 * h), z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "funnel": build_funnel, "dials": build_dials}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "letterbox": build_letterbox, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "funnel": build_funnel, "dials": build_dials}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -6632,7 +6678,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "frame", "stadium", "hoopla", "visor") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
