@@ -59,7 +59,7 @@ const says = (teams: JumboTeams, long: number): [string, string] => {
 // ---- of bulbs, under a bow -----------------------------------------------------
 
 // Off pictures of 1974 and 1987. (Shares of its width at its head, and of its
-// height at the middle of it.)
+// height at the middle of it. Its frame covers the last 0.045 of that.)
 const BULB_WHITE = "#fff3dc";
 const BULB_RED = "#ff3324";
 const PLATE = "#d6f1f0";
@@ -67,13 +67,14 @@ const LABEL = "#c2ecec";
 const DIM_GOLD = "#8a6d35";
 const ARCH_LONG = 23;
 const ARCH = {
-	lines: [0.125, 0.222],
-	names: { off: 0.3, y: 0.372, w: 0.2, h: 0.068 },
-	score: { y: 0.43, h: 0.108 },
-	clock: { y: 0.318, h: 0.132, half: 0.125 },
+	lines: [0.111, 0.203],
+	names: { off: 0.3, y: 0.345, w: 0.2, h: 0.068 },
+	score: { y: 0.394, h: 0.1 },
+	clock: { y: 0.305, h: 0.124, half: 0.125 },
 	groups: [-0.275, 0.285],
-	rows: [0.66, 0.775, 0.89],
-	low: { y: 0.93, w: 0.27, h: 0.07 },
+	rows: [0.632, 0.742, 0.856],
+	row: 0.07,
+	low: { y: 0.888, w: 0.27, h: 0.066 },
 };
 const archClockBox = (w: number, h: number): PicBox => [
 	Math.round((0.5 - ARCH.clock.half) * w),
@@ -157,7 +158,7 @@ export const paintArchFace = (
 				face: "condensed",
 			},
 		);
-	word(arenaSign(teams.host ?? teams.home), 0, 0.062, 0.052, 0.42, DIM_GOLD);
+	word(arenaSign(teams.host ?? teams.home), 0, 0.055, 0.052, 0.42, DIM_GOLD);
 	const lines = says(teams, ARCH_LONG);
 	const step = (0.86 * w) / (ARCH_LONG * DOT_WIDE - 1);
 	for (const [i, line] of lines.entries()) {
@@ -183,17 +184,17 @@ export const paintArchFace = (
 			BULB_RED,
 		);
 		const g = ARCH.groups[n]!;
-		word("PLAYER", g - 0.08, 0.61, 0.042, 0.095);
-		word("FOULS", g + 0.01, 0.61, 0.03, 0.055);
-		word("TEAM", g + 0.077, 0.594, 0.027, 0.055);
-		word("FOULS", g + 0.077, 0.627, 0.027, 0.055);
+		word("PLAYER", g - 0.08, 0.58, 0.042, 0.095);
+		word("FOULS", g + 0.01, 0.58, 0.03, 0.055);
+		word("TEAM", g + 0.077, 0.565, 0.027, 0.055);
+		word("FOULS", g + 0.077, 0.597, 0.027, 0.055);
 		for (const [row, top] of ARCH.rows.entries()) {
 			drawBulbs(
 				ctx,
 				":",
 				(0.5 + g + 0.018) * w,
 				top * h,
-				0.082 * h,
+				ARCH.row * h,
 				BULB_WHITE,
 			);
 			if (row === 2) {
@@ -202,21 +203,21 @@ export const paintArchFace = (
 					String(live?.fouls?.[k] ?? ""),
 					(0.5 + g + 0.066) * w,
 					top * h,
-					0.082 * h,
+					ARCH.row * h,
 					BULB_WHITE,
 				);
 			}
 		}
 	}
-	word("TIME OUT", 0, 0.5, 0.045, 0.17, "#b52a1f");
+	word("TIME OUT", 0, 0.47, 0.045, 0.17, "#b52a1f");
 	for (const s of [-1, 1]) {
-		arrow(ctx, (0.5 + s * 0.13) * w, 0.5 * h, 0.014 * w, s, "#4a1512");
+		arrow(ctx, (0.5 + s * 0.13) * w, 0.47 * h, 0.014 * w, s, "#4a1512");
 	}
-	const period = 0.645;
+	const period = 0.614;
 	drawBulbs(ctx, periodOf(live), 0.5 * w, period * h, 0.104 * h, BULB_RED);
-	word("PERIOD", 0, 0.8, 0.045, 0.12);
+	word("PERIOD", 0, 0.766, 0.045, 0.12);
 	if (mid) {
-		paintAd(ctx, 0.36 * w, 0.562 * h, 0.28 * w, 0.07 * h, mid);
+		paintAd(ctx, 0.36 * w, 0.53 * h, 0.28 * w, 0.066 * h, mid);
 	}
 	const { y, w: lw, h: lh } = ARCH.low;
 	if (low) {
