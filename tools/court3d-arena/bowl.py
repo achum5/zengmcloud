@@ -791,6 +791,26 @@ HIP = SPEC.get("HIP") if SPEC.get("ROOF") == "hip" else None
 # in every quarter; `court`: as HIP's.)
 CROWN = SPEC.get("CROWN") if SPEC.get("ROOF") == "crown" else None
 
+# (HUNG, ROOF "hung" - the Forum's in Inglewood: a round roof on cables, from its
+# rim down to a ring of steel over the middle of the floor. All of it in feet out
+# from there. `ring`: (its inside, its outside, its foot, its top); `n` cables,
+# each `cable` (how thick) round, a fin across the ring at each; `dip`: [(feet
+# out, how high), ...], how they hang; the deck on them, `deck` ft over them
+# (ROOF_MAT); a pale ceiling round its rim, `cove`: [(feet out, how high), ...]
+# from its edge out to the wall, small lamps in it in rings (`downlights`: [feet
+# out, ...], so many to a ring); down from there a curtain in folds, `curtain`:
+# (feet out, its top, how many folds, how deep), its foot by where it is: [(degrees from
+# an end's middle, how high), ...] in `hem`. `lamps`: [(feet out, how high their
+# mouths are, how many, turned so many degrees), ...] in rings, each hung from
+# the cables.)
+HUNG = SPEC.get("HUNG") if SPEC.get("ROOF") == "hung" else None
+
+
+def hung_z(x, y):
+    # How high its cables are over (x, y).
+    r = math.hypot(x - CX, y - CY)
+    return float(np.interp(r, *zip(*HUNG["dip"])))
+
 
 def wheel_z(x, y, part="deck"):
     return float(np.interp(math.hypot(x - CX, y - CY), *zip(*WHEEL[part])))
@@ -3954,6 +3974,65 @@ def build_crown():
     print("crown: lamps", len(LIGHTS))
 
 
+def build_hung():
+    H, CL = HUNG, SPEC.get("ROOF_MAT", "ceiling")
+    n, (ri, ro, rf, rt) = H["n"], H["ring"]
+    way = lambda i, m=n: (math.cos(2 * math.pi * i / m), math.sin(2 * math.pi * i / m))
+    at = lambda i, r, z, m=n: (CX + r * way(i, m)[0], CY + r * way(i, m)[1], z)
+    down = (0, 0, -1)
+    dip = [q for q in H["dip"] if q[0] >= ro - 0.01]
+    far = H["cove"][0][0]
+    line = [(ro, hung_z(CX + ro, CY)), *(q for q in dip if ro < q[0] < far), (far, hung_z(CX + far, CY))]
+    for i in range(n):
+        a, b = i, i + 1
+        # The deck, and the cable under it.
+        for (r0, z0), (r1, z1) in zip(line, line[1:]):
+            up = H["deck"]
+            face(CL, [at(a, r0, z0 + up), at(b, r0, z0 + up), at(b, r1, z1 + up), at(a, r1, z1 + up)], down)
+            pipe("steel", at(a, r0, z0), at(a, r1, z1), H["cable"], 4)
+        # The ring: its two rims, the plate over it, the fins across.
+        o = way(i + 0.5)
+        for r, s_ in ((ri, -1), (ro, 1)):
+            face("tanEdge", [at(a, r, rf), at(b, r, rf), at(b, r, rt), at(a, r, rt)], (o[0] * s_, o[1] * s_, 0))
+        face("tanEdge", [at(a, ri, rf), at(b, ri, rf), at(b, ri + 0.7, rf), at(a, ri + 0.7, rf)], down)
+        face("tanEdge", [at(a, ro - 0.7, rf), at(b, ro - 0.7, rf), at(b, ro, rf), at(a, ro, rf)], down)
+        face("woodDark", [at(a, ri, rt), at(b, ri, rt), at(b, ro, rt), at(a, ro, rt)], down)
+        beam("tanEdge", at(a, ri + 0.7, (rf + rt) / 2 + 0.15), at(a, ro + 1.1, (rf + rt) / 2 + 0.15), 0.35, (rt - rf) * 0.8)
+        # What is up through the middle of it: dark.
+        face("black", [at(a, ri, rt), at(b, ri, rt), at(b, ri, rt + 6.0), at(a, ri, rt + 6.0)], (-o[0], -o[1], 0))
+    face("black", [at(i, ri, rt + 6.0) for i in range(n)], down)
+    # The pale ceiling round the rim: its edge up to the deck, then out.
+    cove = H["cove"]
+    for i in range(n * 2):
+        a, b, o = i, i + 1, way(i + 0.5, n * 2)
+        p = lambda c, r, z: at(c, r, z, n * 2)
+        r, z = cove[0]
+        face("cream", [p(a, r, z), p(b, r, z), p(b, r, z + 1.2), p(a, r, z + 1.2)], (-o[0], -o[1], 0))
+        face("black", [p(a, r, z + 1.2), p(b, r, z + 1.2), p(b, r, line[-1][1] + H["deck"]), p(a, r, line[-1][1] + H["deck"])], (-o[0], -o[1], 0))
+        for (r0, z0), (r1, z1) in zip(cove, cove[1:]):
+            face("cream", [p(a, r0, z0), p(b, r0, z0), p(b, r1, z1), p(a, r1, z1)], down)
+    rings, k = H["downlights"]
+    for r in rings:
+        z = float(np.interp(r, *zip(*cove))) - 0.06
+        for i in range(k):
+            x, y, _ = at(i + 0.25, r, z, k)
+            face("suiteLight", [(x + 0.45 * u, y + 0.45 * v, z) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], down)
+    # The curtain, in folds.
+    r, top, folds, deep = H["curtain"]
+    m = folds * 2
+    hem = lambda i: float(np.interp(90.0 - abs(90.0 - (360.0 * i / m) % 180.0), *zip(*H["hem"])))
+    for i in range(m):
+        ra, rb = r + deep * (i % 2 - 0.5), r + deep * ((i + 1) % 2 - 0.5)
+        o = way(i + 0.5, m)
+        face("plaster", [at(i, ra, hem(i), m), at(i + 1, rb, hem(i + 1), m), at(i + 1, rb, top, m), at(i, ra, top, m)], (-o[0], -o[1], 0))
+    # Its lamps.
+    for r, z, k, turn in H["lamps"]:
+        for i in range(k):
+            a = 2 * math.pi * i / k + math.radians(turn)
+            PENDANTS.append((CX + r * math.cos(a), CY + r * math.sin(a), z))
+    hang_lamps(hung_z, "column")
+
+
 def floodlight(c):
     # One hung there, its lit face down.
     box("black", (c.x, c.y, c.z + 0.35), ((1, 0, 0), (0, 1, 0), (0, 0, 1)), (0.8, 0.8, 0.35))
@@ -4137,6 +4216,10 @@ elif CROWN:
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     build_crown()
     hang_banners(crown_z)
+elif HUNG:
+    TRUSS_X, CW_LEGS, LIGHTS = [], [], []
+    build_hung()
+    hang_banners(hung_z)
 elif ROOF == "frames":
     # The deck: the ceiling's boards (ROOF_MAT), in squares.
     RG = 20.0
@@ -5667,7 +5750,7 @@ for (cx, cy, sx, sy) in [
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
-    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else (hip_z(cx, cy) - 14) if HIP else (crown_z(cx, cy) - 14) if CROWN else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else (hip_z(cx, cy) - 14) if HIP else (crown_z(cx, cy) - 14) if CROWN else (hung_z(cx, cy) - 5) if HUNG else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 for x, y, z, w, d in GRID.get("lit", ()) if GRID else ():
     for s_ in (-1, 1):
         add_area("houseUp", (CX + x, CY + s_ * y, z), (w, d), 160000 * HOUSE)

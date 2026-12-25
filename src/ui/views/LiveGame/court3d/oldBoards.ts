@@ -1,3 +1,4 @@
+import { archBoardPicture } from "./archBoards.ts";
 import type { BoardFace } from "./boardArt.ts";
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
 import { makeCanvas, pen2d, type PicCanvas, type PicPen } from "./canvases.ts";
@@ -892,7 +893,7 @@ type LivePaint = (
 	live: JumboLive | undefined,
 ) => void;
 
-const signPic = (name: string, ad: ArenaAd | undefined): BoardPic => ({
+export const signPic = (name: string, ad: ArenaAd | undefined): BoardPic => ({
 	key: `${name}|${ad?.text ?? ""}|${!!ad?.picture}`,
 	paint: (ctx, w, h) => {
 		if (ad) {
@@ -1026,6 +1027,6 @@ export const oldBoardPicture = (
 		case "matrixUnderB":
 			return signPic(name, painted?.unders[1]);
 		default:
-			return undefined;
+			return archBoardPicture(name, teams, logo, alt, live);
 	}
 };
