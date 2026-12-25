@@ -56,6 +56,8 @@ type PlayByPlayEventInputScore =
 			pid: number;
 			clock: number;
 			pidFoul: number | undefined;
+			// Tipped back up, never in his hands
+			tip?: true;
 	  }
 	| {
 			type: "ft";
@@ -66,10 +68,16 @@ type PlayByPlayEventInputScore =
 
 type PlayByPlayEventInputNoScore =
 	| {
+			type: "fgaPutBack" | FgMissType;
+			t: TeamNum;
+			pid: number;
+			clock: number;
+			tip?: true;
+	  }
+	| {
 			type:
 				| BlockType
-				| FgaType
-				| FgMissType
+				| Exclude<FgaType, "fgaPutBack">
 				| "drb"
 				| "orb"
 				| "foulOut"
