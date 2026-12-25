@@ -99,7 +99,9 @@
 #       corners' walls - see build_marquee; taper: another's,
 #       four screens leaning out over their feet, panels between them narrower
 #       and narrower down, a round ring and a drum under them, a long one low on
-#       the wall across each of the floor's corners - see build_taper; trestle:
+#       the wall across each of the floor's corners - see build_taper; trunk:
+#       another's, four leaning out under a head of lit letters, black corners
+#       narrower down between them - see build_trunk; trestle:
 #       another's, two long
 #       ones and two short held apart on bare pale trusses, the name standing
 #       on it - see build_trestle; frame:
@@ -258,6 +260,8 @@ if STYLE == "marquee":
     PX.update(main=30, bar=42, lower=26, name=34, belly=12)
 if STYLE == "taper":
     PX.update(main=33, bar=44, lower=24, name=40, belly=16)
+if STYLE == "trunk":
+    PX.update(main=22, bar=26, name=22, belly=8)
 if STYLE == "trestle":
     PX.update(main=22, bar=22, lower=22, name=26)
 if STYLE == "swell":
@@ -4761,6 +4765,101 @@ def build_hood():
     return ring, r0
 
 
+# Bud Walton Arena's own (STYLE=trunk), of 2022 (Daktronics), off a dozen game
+# videos (the camera of the sharpest solved from its four pictures' corners; the
+# rest agree): four screens leaning out over their feet, the two along the court
+# 29 x 16.5 ft and the two across it 23 x 16.5, the score along the foot of each.
+# Over them, in the same slope, a head of lit letters: the building's name on
+# the long sides, the team's on the short ones. Black corners, all but nothing
+# at their feet and 4.5 ft wide at the top, a block of the team's color on them
+# beside the letters, its logo under that. A painted sheet underneath. Round it
+# six curved hangs of speakers: one over the middle of each screen, one more at
+# two of the corners.
+TRUNK = {
+    # (Half as wide as a picture; how far out its foot is.)
+    "long": (14.5, 11.8),
+    "end": (11.5, 15.85),
+    # (Its foot; how tall it is, up the slope, and how far that takes it out;
+    # the head's height, up the same slope; how far up the score goes.)
+    "z": 28.2,
+    "tall": 16.5,
+    "out": 2.0,
+    "head": 2.9,
+    "bar": 0.2,
+    # (Out from the middle; the way it faces.)
+    "speakers": [(0.0, 13.8, 0.0, 1.0), (0.0, -13.8, 0.0, -1.0), (18.0, 0.0, 1.0, 0.0), (-18.0, 0.0, -1.0, 0.0), (17.4, -13.4, 0.7, -0.7), (-17.4, 13.4, -0.7, 0.7)],
+    "up": 70.0,
+}
+
+
+def build_trunk():
+    z0, tall, head = TRUNK["z"], TRUNK["tall"], TRUNK["head"]
+    go, up = TRUNK["out"] / tall, math.sqrt(1 - (TRUNK["out"] / tall) ** 2)
+    ways = [((0, 1), "long", "Long"), ((1, 0), "end", "End"), ((0, -1), "long", "Long"), ((-1, 0), "end", "End")]
+
+    def at(way, u, t, more=0.0):
+        """u to the right of a way's middle as read from in front of it, t feet up its slope."""
+        o, k, _ = ways[way % 4]
+        d = TRUNK[k][1] + go * t + more
+        return (CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z0 + up * t)
+
+    def lit(way, a, b, t0, t1, reg, out, more=0.0):
+        SIDES.append((face([at(way, a, t0, more), at(way, b, t0, more), at(way, b, t1, more), at(way, a, t1, more)], "screen", out, uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), reg))
+
+    split, gap, top = tall * TRUNK["bar"], 0.05, tall + head
+    q = math.sqrt(0.5)
+    wide = math.dist(at(0, TRUNK["long"][0], top)[:2], at(1, -TRUNK["end"][0], top)[:2])
+    region("prow", wide, top, "main", px=20)
+    for i, (o, k, name) in enumerate(ways):
+        half = TRUNK[k][0]
+        out = (o[0], o[1], -go)
+        region("main" + name, 2 * half, tall - split - gap, "main")
+        region("bar" + name, 2 * half, split - gap, "bar")
+        sign = "name" if k == "long" else "nick"
+        region(sign, 2 * half, head - 0.3, "name")
+        face([at(i, u, t, -0.05) for u, t in ((-half, 0.0), (half, 0.0), (half, top), (-half, top))], "bezel", out)
+        lit(i, -half, half, gap, split - gap / 2, "bar" + name, out)
+        lit(i, -half, half, split + gap / 2, tall, "main" + name, out)
+        lit(i, -half, half, tall + 0.2, top - 0.1, sign, out)
+        # The corner to the next one's, its picture as wide as its top (its foot
+        # shows the middle of it).
+        nh = TRUNK[ways[(i + 1) % 4][1]][0]
+        nxt = ways[(i + 1) % 4][0]
+        diag = ((o[0] + nxt[0]) * q, (o[1] + nxt[1]) * q, -go)
+        # (In rows, or a picture on two triangles bends.)
+        n = 5
+        for j in range(n):
+            t0, t1 = top * j / n, top * (j + 1) / n
+            a0, b0, a1, b1 = at(i, half, t0), at(i + 1, -nh, t0), at(i, half, t1), at(i + 1, -nh, t1)
+            w0, w1 = (math.dist(a[:2], b[:2]) / wide / 2 for a, b in ((a0, b0), (a1, b1)))
+            quad = [a0, b0, b1, a1]
+            uvs = [(0.5 - w0, 1 - j / n), (0.5 + w0, 1 - j / n), (0.5 + w1, 1 - (j + 1) / n), (0.5 - w1, 1 - (j + 1) / n)]
+            SIDES.append((face(quad, "screen", diag, uvs=uvs), "prow"))
+    ring = lambda t, more: [at(i, s * TRUNK[ways[i][1]][0], t, more) for i in range(4) for s in (-1, 1)]
+    # Its top, a rail round that; the sheet under it, in its frame.
+    face(ring(top, 0.0), "deck", (0, 0, 1))
+    foot = [p[:2] for p in ring(0.0, 0.0)]
+    inner = inset(foot, 0.3)
+    m = len(foot)
+    for k in range(m):
+        a, b, c, d = foot[k], foot[(k + 1) % m], inner[(k + 1) % m], inner[k]
+        face([(*a, z0), (*b, z0), (*c, z0), (*d, z0)], "housing", (0, 0, -1))
+    xs, ys = [p[0] for p in inner], [p[1] for p in inner]
+    region("belly", max(xs) - min(xs), max(ys) - min(ys), "belly")
+    uvs = [((x - min(xs)) / (max(xs) - min(xs)), (y - min(ys)) / (max(ys) - min(ys))) for x, y in inner]
+    SIDES.append((face([(*p, z0) for p in inner], "screen", (0, 0, -1), uvs=uvs), "belly"))
+    zt = z0 + up * top
+    truss(box_foot(18.0, 13.0), zt + 0.3, 2.0, "housing")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 8.0, CY + sy * 5.5
+            box((x - 0.7, y - 0.6, zt + 2.3), (x + 0.7, y + 0.6, zt + 3.7), "cabinet")
+            rod((x, y, zt + 3.7), (x, y, TRUNK["up"]), 0.07, "cable", 4)
+    for x, y, fx, fy in TRUNK["speakers"]:
+        speaker(CX + x, CY + y, 66.0, boxes=13, w=4.4, h=1.35, d=2.2, up=TRUNK["up"], curl=(-0.5, -0.35), face_to=(fx, fy))
+    return None, z0
+
+
 # Cleveland's own (STYLE=lean), measured off the building's 3D seat views
 # (2026-12-22): four big screens, not a box - each a panel by itself in an
 # open frame, leaning in toward its foot, no two of them touching. The two
@@ -5663,7 +5762,7 @@ def build_swell():
     return line, za
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "frame": build_frame, "swell": build_swell}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "frame": build_frame, "swell": build_swell, "trunk": build_trunk}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -5911,6 +6010,9 @@ CAMS = {
     "frameFar": ((93.5, 75.0, 8.0), (47, 25, 40), 40),
     "frameWall": ((60, 40, 10), (-43, 25, 38), 50),
     "frameWay": ((70, 25, 8), (125, -4, 9), 60),
+    # The trunk's: where a video of it was taken; from the floor.
+    "trunk": ((161.2, 102.4, 32.6), (67.7, 28.5, 18.2), 58.5),
+    "trunkLow": ((66, 58, 6), (47, 25, 39), 60),
     # The taper's: from two seats photos of it were taken in; from the floor.
     "taper": ((45.1, -108.8, 47.7), (47, 25, 41), 17),
     "taperSide": ((-73.8, 113.5, 29.7), (47, 25, 41), 14),
