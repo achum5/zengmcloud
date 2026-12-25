@@ -136,6 +136,18 @@ import {
 	pushOf,
 } from "../possession/movement.ts";
 import { LOOSE } from "../possession/loop.ts";
+import {
+	BITE_JUMP,
+	BITE_LATE,
+	BITE_MS,
+	BITE_NEAR,
+	BITE_ODDS,
+	FAKE_MS,
+	FAKE_ROOM,
+	fakeOdds,
+	fakeWhen,
+	straightOn,
+} from "./pumpFakes.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { stage } from "./coach.ts";
 import { pickRun } from "../runFives.ts";
@@ -6174,7 +6186,10 @@ export const spliceFloor = (
 				// not get there at all.)
 				const till = Math.min(after!.next + COMES_PAST, won + COMES_LATEST);
 				const far = (q: Pt) => Math.hypot(q.x - to.x, q.y - to.y);
-				while (t < till && far(b.spotAt(t)) > COMES_AT) {
+				// (He may never get it there: the period over first, nothing for
+				// the floor to play after it.)
+				const latest = Math.min(till, won + COMES_LATEST);
+				while (t < latest && far(b.spotAt(t)) > COMES_AT) {
 					t += STEP;
 				}
 				// (No sooner than he can have it there, from when he is off with
@@ -6184,7 +6199,11 @@ export const spliceFloor = (
 					const feet = far(whereAt(b, k - 1)) - COMES_AT;
 					t = Math.max(t, go + (feet / COMES_RUN) * 1000);
 				}
+<<<<<<< Updated upstream
 				if (t >= till || t <= from + COMES_LEAST) {
+=======
+				if (t >= latest || t <= from + COMES_LEAST) {
+>>>>>>> Stashed changes
 					return;
 				}
 				const five = [b, ...ours.filter((o) => o !== b)];
@@ -7859,6 +7878,74 @@ export const spliceFloor = (
 					}
 					return s;
 				});
+			}
+		}
+	});
+	// He shows it, and his man goes for it (pumpFakes.ts).
+	apart(() => {
+		const free = (tr: Track, t0: number, t1: number) =>
+			!tr.acts.some((x) => x.t1 > t0 && x.t0 < t1);
+		for (const [i, s] of segs.entries()) {
+			if (s.kind !== "hold" || s.style !== "hold" || s.t0 >= R) {
+				continue;
+			}
+			const till = Math.min(segs[i + 1]?.t0 ?? R, R);
+			const tr = tl.tracks.get(s.pid);
+			const k = pids.indexOf(s.pid);
+			if (!tr || k < 0 || till - s.t0 < FAKE_ROOM) {
+				continue;
+			}
+			const u = (n: number) => hash01(s.pid * 71 + n, Math.round(s.t0));
+			const t0 = s.t0 + fakeWhen(till - s.t0, u(3));
+			const P = floorOf(k, t0);
+			const rim = { x: rimX(tr.team), y: COURT_H / 2 };
+			let near = Infinity;
+			let g = -1;
+			for (const [m, pid] of pids.entries()) {
+				if (tl.tracks.get(pid)?.team === tr.team) {
+					continue;
+				}
+				const Q = floorOf(m, t0);
+				const d = Math.hypot(Q.x - P.x, Q.y - P.y);
+				if (d < near) {
+					near = d;
+					g = m;
+				}
+			}
+			if (
+				g < 0 ||
+				u(7) >=
+					fakeOdds(
+						(till - s.t0) / 1000,
+						Math.hypot(P.x - rim.x, P.y - rim.y),
+						near,
+					) ||
+				!free(tr, t0, t0 + FAKE_MS)
+			) {
+				continue;
+			}
+			tr.acts.push({ t0, t1: t0 + FAKE_MS, anim: "shotFake", look: rim });
+			const man = tl.tracks.get(pids[g]!);
+			if (!man || near > BITE_NEAR) {
+				continue;
+			}
+			const b0 = t0 + BITE_LATE;
+			const b1 = b0 + BITE_MS;
+			if (
+				u(11) < BITE_ODDS &&
+				b1 < R &&
+				free(man, b0, b1) &&
+				straightOn(floorOf(g, b0), floorOf(g, (b0 + b1) / 2), floorOf(g, b1))
+			) {
+				man.acts.push({
+					t0: b0,
+					t1: b1,
+					anim: "contest",
+					look: P,
+					jump: BITE_JUMP,
+				});
+			} else if (!man.arms.some((x) => x.t1 > t0 + 90 && x.t0 < t0 + FAKE_MS)) {
+				man.arms.push({ kind: "hand", t0: t0 + 90, t1: t0 + FAKE_MS });
 			}
 		}
 	});

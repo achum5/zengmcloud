@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2177,
+		n: 2179,
 		date: "2026-12-25",
 		text: "College games in 3D have another new building: Arizona's McKale Center, one big bowl of navy seats round the floor, a ring of red ones up under a low lit ceiling, and four leaning screens between two round rings over center court. With the Team Info file (press Apply Team Info again), Arizona plays in it in its own navy and red. You can watch from its real sections and rows, and other schools its size play in a plain grey copy.",
+	},
+	{
+		n: 2178,
+		date: "2026-12-25",
+		text: "Fixed: some 3D games could get stuck while they were being built and never start, or stop partway. It began with tonight's fast break update.",
+	},
+	{
+		n: 2177,
+		date: "2026-12-25",
+		text: "3D defenders play more like NBA ones: they stay between their man and the basket, keep their feet calm instead of darting about, and leave fewer open lanes. Players now pump fake in set plays too, so a game has about as many fakes as an NBA one, and a defender up close sometimes jumps at it.",
 	},
 	{
 		n: 2176,
