@@ -125,6 +125,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// what is there to see is the club's black chairs, half of them empty, and
 	// its tables' dark fronts.)
 	fertitta: [0.04, 0.02],
+	// (College: the Moody Center, 127 pictures of 38 home games, 2023 to 2026.)
+	moody: [0.079, 0.038],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -370,6 +372,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	riverfront: [0.081, 1.07],
 	prairie: [0.079, 1.1],
 	fertitta: [0.06, 1.1],
+	moody: [0.076, 1.1],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

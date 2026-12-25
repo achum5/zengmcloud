@@ -2059,6 +2059,29 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#17181b",
 		},
 	},
+	// The Moody Center's (photos and TV, arenas/college/4-bowl-moody): one bowl of
+	// flats to a ribbon board all the way round, a floor of suites over that on
+	// three sides under long pale panels leaning in to the roof, the right end
+	// open: steps of tables, tall columns before black drapes, a round balcony
+	// over them; four leaning screens under the building's name in lights. (Its
+	// seats and bands in grey: a school's own colors, SchoolArena paint.)
+	moody: {
+		v: 1,
+		tier: 4,
+		board: "prow",
+		homeBench: "left",
+		colors: {
+			tread: "#6f6d70",
+			riserL: "#656367",
+			concreteL: "#9a979a",
+			slab: "#8d8a86",
+			panel: "#b9b7b8",
+			cream: "#f3efe6",
+			column: "#8f8c86",
+			steel: "#565a61",
+			tunnelWall: "#17181b",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
