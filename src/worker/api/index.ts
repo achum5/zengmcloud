@@ -1959,15 +1959,17 @@ const draftPause = async (pause: boolean) => {
 };
 
 // Whoever takes a pick back has something to put right: it's paused till they
-// say so.
-const draftTakeBack = async (_: unknown, conditions: Conditions) => {
+// say so. (`pid`: whose pick was the last on their screen.)
+const draftTakeBack = async (
+	pid: number | undefined,
+	conditions: Conditions,
+) => {
 	if (!isDrafting() || lock.get("drafting")) {
 		return;
 	}
-	const error = await revertLastPick();
+	const error = await revertLastPick(pid);
 	if (error !== undefined) {
 		logEvent({ type: "error", text: error, saveToDb: false }, conditions);
-		return;
 	}
 	await setDraftNow("paused");
 };
@@ -2238,7 +2240,9 @@ const evalOnWorker = async (code: string) => {
 // The college level's export (export_stats/college): its seasons, players
 // and games, as the pros'.
 type ExportStatsArg =
-	number | "all" | { season: number | "all"; level: "pro" | "college" };
+	| number
+	| "all"
+	| { season: number | "all"; level: "pro" | "college" };
 const exportStatsArg = (arg: ExportStatsArg) =>
 	typeof arg === "object"
 		? { season: arg.season, college: arg.level === "college" }
@@ -2825,7 +2829,8 @@ const getPlayerFaces = async (
 		}
 
 		let value:
-			{ colors: [string, string, string]; jersey?: string } | undefined;
+			| { colors: [string, string, string]; jersey?: string }
+			| undefined;
 		if (tid >= 0) {
 			const index = idb.league
 				.transaction("teamSeasons")
@@ -9332,8 +9337,8 @@ const setServerAutoPlay = async (
 	return why === undefined;
 };
 
-const giveMoreTime = async () => {
-	await askServerForMoreTime();
+const giveMoreTime = async (key: string | undefined) => {
+	await askServerForMoreTime(key);
 };
 
 // Register this device for phone push notifications. The FCM token is obtained

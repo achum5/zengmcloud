@@ -121,11 +121,15 @@ test("the man with the ball turns no harder than NBA men with it", () => {
 
 test("defenders and offense on the run are stopped far less often", () => {
 	// (Of the tenths at 6 ft/s or more, those where 0.4 s on he is going under
-	// 1 ft/s that way. Many tries at each: the offense is few such tenths.)
+	// 1 ft/s that way. Many tries at each: the offense is few such tenths.
+	// Without steady.ts, which has defenders go on as they are too.)
 	const stopped = (goOnW: number | undefined) => {
 		const count = [0, 0];
 		const all = [0, 0];
-		const nets = { ...N, settings: { ...N.settings, goOnW } };
+		const nets = {
+			...N,
+			settings: { ...N.settings, goOnW, steadyW: [0, 0] },
+		};
 		for (const [q, c] of cases.entries()) {
 			for (let seed = 1; seed <= 12; seed++) {
 				const { frames } = playLearned(nets, c.start, c.result, q * 37 + seed);

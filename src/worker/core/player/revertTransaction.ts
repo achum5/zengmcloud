@@ -807,13 +807,11 @@ const undoMove = async (
 	}
 };
 
-// The last pick of the draft that is on, a fantasy draft too, taken back by
-// whoever runs it in a league with a server of its own (sync/draftNight.ts):
-// its team is on the clock with it again.
-export const revertLastPick = async (): Promise<string | undefined> => {
+// The last pick of the draft that is on, a fantasy draft too.
+const lastPick = async () => {
 	const phase = g.get("phase");
 	const season = g.get("season");
-	const event = maxBy(
+	return maxBy(
 		(await idb.cache.events.getAll()).filter(
 			(event) =>
 				event.type === "draft" &&
@@ -822,6 +820,20 @@ export const revertLastPick = async (): Promise<string | undefined> => {
 		),
 		"eid",
 	);
+};
+export const lastPickPid = async () => (await lastPick())?.pids?.[0];
+
+// It taken back by whoever runs the draft in a league with a server of its own
+// (sync/draftNight.ts): its team is on the clock with it again. `pid`: only if
+// it's still his.
+export const revertLastPick = async (
+	pid: number | undefined,
+): Promise<string | undefined> => {
+	const phase = g.get("phase");
+	const event = await lastPick();
+	if (pid !== undefined && event?.pids?.[0] !== pid) {
+		return "That isn't the last pick any more.";
+	}
 	if (!event) {
 		return "There's no pick to take back.";
 	}

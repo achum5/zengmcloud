@@ -266,8 +266,8 @@ describe("learned engine", () => {
 			if (!S || Math.hypot(S[0] - 5.25, S[1] - 25) < 14) {
 				continue;
 			}
-			// (Over 12 of each, the mean is give or take .2 ft/s.)
-			for (let seed = 0; seed < 48; seed++) {
+			// (Over 48 of each, the mean is give or take .1 ft/s.)
+			for (let seed = 0; seed < 120; seed++) {
 				const g = playLearned(N, c.start, c.result, q * 37 + seed);
 				if (g.endHolder !== c.result.shooter) {
 					continue;

@@ -110,8 +110,7 @@ export class Boards {
 		return { ...(await this.room.readyUps()), ...this.ready };
 	}
 
-	async setReady(entry: DraftReadyEntry | null) {
-		const tid = g.get("userTid");
+	async setReady(entry: DraftReadyEntry | null, tid = g.get("userTid")) {
 		for (const key of readyEntriesOf(await this.readyUps(), tid)) {
 			this.ready[key] = null;
 		}
@@ -290,6 +289,16 @@ const playAsPeople = async (
 		heard,
 		heard.param,
 	);
+	// (Whoever takes a team over hasn't said they're ready.)
+	for (const { id, team } of people.list) {
+		if (
+			team &&
+			!team.assistant &&
+			gmOf(turn.people.list, team.tid)?.id !== id
+		) {
+			await turn.boards.setReady(null, team.tid);
+		}
+	}
 	turn.people = people;
 	return why === undefined
 		? {
@@ -325,6 +334,9 @@ const INSTEAD: Record<
 		return { ok: true };
 	},
 };
+
+// What a commissioner does as a GM too, and hears why it came to nothing.
+const FOR_ALL = new Set(["main.draftUser"]);
 
 // The device's own Global Settings, for as long as the call takes.
 const withSettings = async <T>(
@@ -412,7 +424,7 @@ const playCall = async (
 				let { param } = call;
 				const check = CHECKS[label];
 				const isFree = commissioner || (mod && isOneGame(call));
-				if (check && (!isFree || INSTEAD[label])) {
+				if (check && (!isFree || INSTEAD[label] || FOR_ALL.has(label))) {
 					need(label === "main.updateBudget" || allNumbers(param));
 					param = await check(param);
 				}
