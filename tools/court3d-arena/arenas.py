@@ -14235,7 +14235,7 @@ def _riv(own):
         "STEPS": "#a5a39c",
         "SLAB": "#8d8a83",
         "RISER_L": "#7d7a73",
-        "PLASTER": "#85827d",
+        "PLASTER": "#5c554e",
         "CREAM": "#a39d92",
         "TAN_EDGE": "#94806a",
         "SUITE_WALL": "#94683f",
@@ -14243,14 +14243,14 @@ def _riv(own):
         "TRIM": "#8e1b24",
         "STEEL": "#666461",
         "CEIL": "#3c3b3d",
-        "HOUSE": 0.22,
+        "HOUSE": 0.17,
         "ROOF_Z": 140.0,
         "CATWALK_Z": 112.0,
         "TRUSS_GRID": True,
         "TRUSS_GRID_AT": [-100.0, -50.0, 0.0, 50.0, 100.0],
         "TRUSS_PANEL": 24.0,
-        "ROOF_WASH": 0.7,
-        "FLOOR_RING": True,
+        "ROOF_WASH": 1.2,
+        "FLOOR_RING": "apron",
         "SPEAKERS": [],
         "BANNERS_BACK": 128.0,
         "BANNERS_Z": 107.0,
@@ -14272,6 +14272,6 @@ def _riv(own):
 
 
 # (Grey: any school's of its size. Its reds, its words: Team Info's.)
-_RIV_GREY = {"SEAT": NEUTRAL_SEAT, "COLUMN": "#3b3f47", "TRIM": "#3b3f47", "SUITE_WALL": "#b89a74", "TAN_EDGE": "#8f8a82"}
+_RIV_GREY = {"SEAT": NEUTRAL_SEAT, "COLUMN": "#3b3f47", "TRIM": "#3b3f47", "SUITE_WALL": "#8c6f4e", "TAN_EDGE": "#8f8a82"}
 ARENAS["riverfront"] = {**_riv(False), **_RIV_GREY}
 ARENAS["school-LOU"] = _riv(True)

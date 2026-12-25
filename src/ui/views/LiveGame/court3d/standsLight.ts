@@ -92,6 +92,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: Pauley Pavilion, 195 pictures of 49 home games, 2022 to 2026: the
 	// fuller houses, as Levien.)
 	pauley: [0.092, 0.054],
+	// (College: Louisville's, 236 pictures of 21 home games.)
+	riverfront: [0.109, 0.052],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -327,6 +329,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	assembly: [0.085, 0.96],
 	breslin: [0.094, 1.05],
 	pauley: [0.097, 1.07],
+	riverfront: [0.081, 1.07],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

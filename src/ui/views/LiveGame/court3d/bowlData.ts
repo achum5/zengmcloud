@@ -1481,6 +1481,35 @@ export const COLLEGE_BOWLS: Record<
 			concreteL: "#77777a",
 		},
 	},
+	// Louisville's (twenty-odd seat views whose cameras are solved, arenas/college/
+	// 1-mega-riverfront): twelve flats, thirty-one rows from the floor back, two
+	// floors of suites along the sides, a terrace over each end - one of rows, one
+	// of boxes in steps - and an upper deck right round, a zigzag wall behind its
+	// ends; two ribbon boards; four bowed screens leaning out, one more over each
+	// corner's stands.
+	riverfront: {
+		v: 1,
+		tier: 1,
+		board: "sails",
+		seatShell: "#17181b",
+		colors: {
+			tread: "#3b3b3e",
+			slab: "#8d8a83",
+			riserL: "#7d7a73",
+			concreteL: "#a5a39c",
+			plaster: "#5c554e",
+			roof: "#2f2e30",
+			apron: "#151517",
+			cream: "#a39d92",
+			tanEdge: "#8f8a82",
+			panel: "#33363a",
+			suiteWall: "#8c6f4e",
+			column: "#3b3f47",
+			trim: "#3b3f47",
+			ceiling: "#3c3b3d",
+			steel: "#666461",
+		},
+	},
 	// The Breslin Center's (photos, seat views and plans, arenas/college/3-large-
 	// breslin): sixteen flats all the way round, benches pulled out on the floor
 	// under fifteen rows of chairs, a ribbon of screens, nineteen steep rows over

@@ -5595,7 +5595,7 @@ SAILS = {
     # The score's strip along the foot of each: how much of its height.
     "bar": 0.15,
     # Half as long, its foot and its top (out from the middle, up).
-    "under": (16.2, (10.7, 38.4), (6.1, 45.4)),
+    "under": (16.2, (10.35, 38.4), (5.75, 45.4)),
     "case": (17.0, 4.6, 46.0, 60.6),
     "up": 104.0,
     # The corners' (on the plan from center court, how wide, foot, top).
@@ -5626,8 +5626,8 @@ def build_sails():
             return out
 
         cut = SAILS["bar"]
-        panel(line(0.0), line(cut), "bar" + name, o, lip=0.16, thick=1.3, behind="grille")
-        panel(line(cut), line(1.0), "main" + name, o, lip=0.16, thick=1.3, behind="grille")
+        panel(line(0.0), line(cut), "bar" + name, o, lip=0.16, thick=0.55 if name == "Long" else 1.3, behind="grille")
+        panel(line(cut), line(1.0), "main" + name, o, lip=0.16, thick=0.55 if name == "Long" else 1.3, behind="grille")
     # The one under each long one, facing in and down.
     hw, (y0, a), (y1, b) = SAILS["under"]
     for sy in (-1, 1):
