@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 const LATE_MS = 5000;
 
@@ -9,21 +9,15 @@ export const useSentLater = <T>(
 	send: (next: T) => Promise<unknown>,
 ) => {
 	const key = JSON.stringify(value);
-	const [shown, setShown] = useState<T>(value);
-	const known = useRef(key);
-	const sent = useRef<string | undefined>(undefined);
+	const [sent, setSent] = useState<{ key: string; value: T } | undefined>();
 	useEffect(() => {
-		known.current = key;
-		if (sent.current === undefined || sent.current === key) {
-			sent.current = undefined;
-			setShown(JSON.parse(key));
-		}
+		// (The room has it now.)
+		setSent((now) => (now?.key === key ? undefined : now));
 	}, [key]);
 
 	const change = async (next: T) => {
-		const mine = JSON.stringify(next);
-		sent.current = mine;
-		setShown(next);
+		const mine = { key: JSON.stringify(next), value: next };
+		setSent(mine);
 		try {
 			await send(next);
 			await new Promise((resolve) => {
@@ -31,12 +25,11 @@ export const useSentLater = <T>(
 			});
 		} finally {
 			// (Refused, or something in it is gone since.)
-			if (sent.current === mine) {
-				sent.current = undefined;
-				setShown(JSON.parse(known.current));
-			}
+			setSent((now) => (now === mine ? undefined : now));
 		}
 	};
 
-	return [shown, change] as const;
+	// What the room has is shown at once: a change made to anything older would
+	// take its place.
+	return [sent ? sent.value : value, change] as const;
 };

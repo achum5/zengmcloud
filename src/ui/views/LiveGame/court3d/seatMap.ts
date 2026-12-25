@@ -129,7 +129,7 @@ const BESIDE = 3;
 const IN_LINE = 0.95;
 const LEVEL_WITH = 0.3;
 // One behind another: so far back, so far up at most.
-const BEHIND = [1.7, 4.8] as const;
+const BEHIND = [1.4, 4.8] as const;
 const UP = [-0.25, 3.4] as const;
 const SQUARE = 1.15;
 // Two rows are the same section's if the most of the longer has the other

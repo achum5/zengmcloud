@@ -3,7 +3,7 @@
 // itself pulls in toWorker, which instantiates a real Worker).
 
 import { PHASE } from "./constants.ts";
-import type { Court3DSpeed } from "./court3dSpeeds.ts";
+import { parseCourt3DSpeed, type Court3DSpeed } from "./court3dSpeeds.ts";
 
 // "days" carries its own count in `numDays`, so a rule can sim any number of
 // league days rather than only the three Play Menu presets.
@@ -56,6 +56,62 @@ export const newRule = (): ScheduleRule => ({
 	amount: "day",
 	numDays: 3,
 });
+
+const MODES = ["at", "every", "clock"];
+const AMOUNTS = ["day", "week", "month", "days"];
+const isText = (value: unknown) => typeof value === "string";
+
+// A rule as another device sent it, with nothing in it but a rule's. (One from
+// before there was all of it goes by what's new.) Undefined: it's none.
+export const readRule = (value: any): ScheduleRule | undefined => {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) {
+		return;
+	}
+	const {
+		id,
+		enabled,
+		label,
+		days,
+		mode,
+		times,
+		start,
+		end,
+		everyMinutes,
+		season,
+		speed3d,
+		amount,
+		numDays,
+	} = { ...newRule(), ...value };
+	if (
+		![id, start, end].every(isText) ||
+		!(label === undefined || isText(label)) ||
+		!Array.isArray(days) ||
+		!days.every((day) => DAY_NAMES[day] !== undefined) ||
+		!MODES.includes(mode) ||
+		!Array.isArray(times) ||
+		!times.every(isText) ||
+		![everyMinutes, numDays].every(Number.isFinite) ||
+		!(season === undefined || season === "before" || season === "after") ||
+		!AMOUNTS.includes(amount)
+	) {
+		return;
+	}
+	return {
+		id,
+		enabled: enabled === true,
+		...(label === undefined ? {} : { label }),
+		days,
+		mode,
+		times,
+		start,
+		end,
+		everyMinutes,
+		...(season === undefined ? {} : { season }),
+		...(speed3d === undefined ? {} : { speed3d: parseCourt3DSpeed(speed3d) }),
+		amount,
+		numDays,
+	};
+};
 
 export const DAY_NAMES = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
