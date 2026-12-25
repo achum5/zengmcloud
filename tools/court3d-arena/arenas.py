@@ -15936,7 +15936,7 @@ def _riv(own):
         "SLAB": "#8d8a83",
         "RISER_L": "#7d7a73",
         "PLASTER": "#5c554e",
-        "CREAM": "#a39d92",
+        "CREAM": "#6b6157",
         "TAN_EDGE": "#94806a",
         "SUITE_WALL": "#94683f",
         "COLUMN": "#8e1b24",
