@@ -90,28 +90,56 @@ export const upFloorPace = (left: number, u: number, had: HadIt): number => {
 };
 
 // AND HE SLOWS OVER HALF COURT, into five men waiting on him: NBA men who came
-// up at 8 ft/s all told were going 9 with 46 ft to the rim, 7 with 38, and as
-// good as walked in from there; only the ones running it at them kept going.
-// 2,681 men who brought it up from 60 ft and more by themselves, 21 games. (Ours
-// came in as fast as they had come up, at 38 ft a half second and more before
-// the men with them.) How fast, 36 ft out, by the pace he came up at [ft/s]:
-// the shares above.
+// up at 8 ft/s all told were as good as walking it in from 38 ft; only the ones
+// running it at them kept going. The more so the nearer the middle he has it:
+// at that same 8 ft/s, 5.7 there as they get to 38 ft, 9.2 out by a sideline -
+// it is the man up the middle who holds up out top and looks them over, and
+// goes off to a side from there. (Ours came in at one pace wherever they had
+// it, and those in the middle were 4 ft too deep in it as the play began.)
+// 10,980 men who had it from 58 ft and more to 38, 81 games. How fast, there, by
+// the pace he came up at [ft/s] - the shares above - so far off the middle [ft].
 const CAME_AT = [5, 6.8, 8.2, 9.7, 11.3, 13, 15.8, 20];
+const OVER_WIDE = [3, 12, 20];
 const OVER = [
-	[2.7, 3.4, 4.8, 7.6, 10.6],
-	[3.0, 4.1, 5.7, 8.6, 11.7],
-	[3.5, 4.7, 6.9, 9.7, 12.5],
-	[4.2, 5.8, 8.7, 10.8, 13.3],
-	[5.5, 8.1, 10.8, 13.5, 16.0],
-	[7.4, 9.4, 12.1, 14.8, 17.6],
-	[10.6, 12.9, 15.8, 19.0, 21.4],
-	[16.2, 17.8, 19.7, 22.6, 24.7],
+	[
+		[2.2, 3.4, 4.1, 5.2, 6.7],
+		[2.6, 3.7, 5.0, 6.7, 8.8],
+		[3.0, 4.3, 5.7, 7.8, 10.4],
+		[3.6, 5.0, 6.9, 9.6, 12.1],
+		[4.8, 6.8, 9.6, 12.9, 16.6],
+		[7.1, 9.9, 13.4, 16.9, 20.2],
+		[11.9, 14.3, 17.4, 20.0, 22.0],
+		[16.4, 18.2, 19.7, 22.0, 23.0],
+	],
+	[
+		[2.2, 3.6, 5.2, 7.7, 9.9],
+		[3.1, 4.7, 6.9, 9.4, 11.8],
+		[3.9, 5.7, 8.1, 10.4, 12.5],
+		[5.2, 7.4, 9.5, 11.6, 13.8],
+		[6.9, 9.0, 11.2, 13.4, 16.0],
+		[9.1, 10.9, 13.0, 15.5, 17.9],
+		[11.8, 13.9, 15.9, 18.1, 20.2],
+		[15.6, 17.2, 19.1, 21.0, 22.4],
+	],
+	[
+		[3.5, 4.3, 6.8, 9.2, 11.2],
+		[4.4, 6.1, 8.3, 10.2, 12.0],
+		[5.2, 7.2, 9.2, 10.7, 12.8],
+		[6.8, 8.6, 10.3, 12.1, 14.2],
+		[8.3, 10.1, 11.7, 13.4, 15.5],
+		[10.0, 11.5, 13.1, 14.8, 16.7],
+		[12.2, 13.7, 15.4, 17.0, 18.8],
+		[15.1, 16.7, 18.5, 20.2, 21.7],
+	],
 ];
-export const overPace = (pace: number, u: number): number => {
+export const overPace = (pace: number, u: number, wide: number): number => {
 	const [i, s] = among(CAME_AT, pace);
 	const [j, r] = among(SHARE, u);
+	const [k, f] = among(OVER_WIDE, wide);
 	const at = (row: readonly number[]) => row[j]! + (row[j + 1]! - row[j]!) * r;
-	return at(OVER[i]!) * (1 - s) + at(OVER[i + 1]!) * s;
+	const of = (table: readonly (readonly number[])[]) =>
+		at(table[i]!) * (1 - s) + at(table[i + 1]!) * s;
+	return of(OVER[k]!) * (1 - f) + of(OVER[k + 1]!) * f;
 };
 
 // And he has 8 seconds, from when his team has it in play, to get it over half

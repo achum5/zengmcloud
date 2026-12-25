@@ -17,6 +17,11 @@
 //   where theirs are add next to nothing. (Fitted on 15 games and checked on
 //   the 6 held out - missed by 2.10 ft on average, by the middle of the floor
 //   to the sideline alone 3.55 - then on all 21.)
+// - AND HOW FAST (PACED): the slower he brings it, the nearer the middle he
+//   does. 81 games, 10,980 men who had it from 58 ft and more to 38: at 5 to 7
+//   ft/s all told two in three of them were within 8 ft of it, at 11 to 15 one
+//   in five. (Ours were in it as often however fast they came: the man with all
+//   day walked it up a sideline, and the one on the run up the middle.)
 // - THE THROW-IN (IN_UP, IN_WIDE): from behind the baseline in their own end,
 //   caught 13 ft up the floor and 9 off the middle at the median, the
 //   farther up the farther out - on the side he was on a couple of seconds
@@ -59,6 +64,21 @@ const LANE_HALF = [
 	],
 ] as const;
 
+// How far off the middle [ft] so many in ten of them were, however fast they
+// came, and by how fast [ft/s, all told].
+const PACED_ALL = [0, 1.5, 3.7, 6.7, 9.5, 11.9, 13.9, 15.7, 17.3, 19.1, 24];
+const PACED_AT = [5, 6.8, 8.2, 9.7, 11.3, 13, 15.8, 20] as const;
+const PACED = [
+	[0, 0.7, 1.3, 2.2, 3.3, 4.6, 6.7, 8.7, 11.8, 14.8, 21],
+	[0, 0.6, 1.3, 2.3, 3.6, 5.4, 7.7, 10.1, 12.8, 15.9, 22],
+	[0, 0.8, 2.1, 3.8, 6.3, 8.6, 11, 13.1, 15, 17.4, 23],
+	[0, 1.7, 4.3, 7.3, 9.8, 12.1, 13.8, 15.4, 17, 18.7, 23.5],
+	[0, 3.7, 7.6, 10.5, 12.5, 14.1, 15.5, 16.9, 18, 19.5, 24],
+	[0, 4.5, 8.6, 11.3, 13.2, 14.8, 16.2, 17.4, 18.5, 20, 24],
+	[0, 3.3, 7.4, 10.5, 12.8, 14.5, 16.1, 17.3, 18.6, 20, 24],
+	[0, 2.5, 6, 8.5, 11.3, 13.7, 14.9, 16.3, 17.8, 19.3, 24],
+] as const;
+
 const IN_AT = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95] as const;
 const IN_UP = [4.8, 6.4, 9.2, 13.3, 17.7, 22.3, 25.9] as const;
 // [caught as far up as the nearest 0, 25, 50, 75, 100 % of them][percentile]
@@ -97,6 +117,58 @@ export const laneAtHalf = (up: number, wide: number, u: number): number => {
 		readAt(LANE_HALF[i]![j]!, (k) => LANE_AT[k]!, r);
 	const row = (i: number) => of(i, b.i) * (1 - b.f) + of(i, b.i + 1) * b.f;
 	return side * (row(a.i) * (1 - a.f) + row(a.i + 1) * a.f);
+};
+
+// The lane `off` feet off the middle (either way) of a man who comes at any
+// pace, for one who comes at `pace` ft/s all told: as far out among those who
+// come as fast as he is.
+export const lanePaced = (off: number, pace: number): number => {
+	const { i, f } = between(PACED_AT, pace);
+	const of = (row: readonly number[]) =>
+		readAt(row, (k) => PACED_ALL[k]!, Math.abs(off));
+	const wide = of(PACED[i]!) * (1 - f) + of(PACED[i + 1]!) * f;
+	return off < 0 ? -wide : wide;
+};
+
+// How many of them were within MIDDLE ft of it, by PACED_AT, and all of them.
+// (The quick ones, 21, 18, 22 and 27 in 100: said so to runFives.ts, whose
+// fives have to fit the men as they are too, ours were 34. Said as here, as
+// theirs.)
+const MIDDLE = 8;
+const IN_IT = [0.66, 0.61, 0.47, 0.28, 0.12, 0.08, 0.09, 0.12] as const;
+const IN_IT_ALL = 0.32;
+// How much likelier `off` feet off the middle is for one who comes at `pace`
+// ft/s all told than for one at any, in log odds.
+export const laneOdds = (off: number, pace: number): number => {
+	const { i, f } = between(PACED_AT, pace);
+	const p = IN_IT[i]! * (1 - f) + IN_IT[i + 1]! * f;
+	return Math.abs(off) < MIDDLE
+		? Math.log(p / IN_IT_ALL)
+		: Math.log((1 - p) / (1 - IN_IT_ALL));
+};
+
+// How far off the middle a man who came up `lane` ft off it has the ball at the
+// top of a set, `out` ft from the rim: as far, by so much at most, and clear of
+// the others where they start it ([across, out from the rim] ft each).
+const TOP_MOST = 13;
+const TOP_CLEAR = 11;
+export const topOff = (
+	lane: number,
+	out: number,
+	others: (readonly [number, number])[],
+): number => {
+	const side = lane < 0 ? -1 : 1;
+	for (let off = Math.min(TOP_MOST, Math.abs(lane)); off > 1; off -= 1) {
+		const down = Math.sqrt(out * out - off * off);
+		if (
+			others.every(
+				([x, y]) => Math.hypot(x - side * off, y - down) >= TOP_CLEAR,
+			)
+		) {
+			return side * off;
+		}
+	}
+	return 0;
 };
 
 // Where a throw-in from behind their own baseline is caught, by two draws:
