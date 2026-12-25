@@ -265,6 +265,32 @@ describe("the crowd in its seats", () => {
 		}
 		assert.isAbove(lowSat / low, 0.4);
 	});
+
+	test("the students on the Dean Dome's stage, no seats on it, on their feet all game - nobody else", async () => {
+		const fs = await importNode("node:fs");
+		const buf: Uint8Array = fs.readFileSync(
+			"public/img/arena/bowl-deanDome.bin",
+		);
+		const b = parseBowl(
+			buf.buffer.slice(
+				buf.byteOffset,
+				buf.byteOffset + buf.byteLength,
+			) as ArrayBuffer,
+		);
+		const looks = fanLooks(HOME, AWAY, "fans-e", undefined, false);
+		const c = seatCrowd(b, looks, pool(looks.length), "fans-e", false);
+		let stage = 0;
+		for (let j = 0; j < b.seats; j++) {
+			const x = b.seat[j * 4]! * b.unit;
+			const z = b.seat[j * 4 + 2]! * b.unit;
+			const stood = (c.seat[j * 4 + 3]! & 16) !== 0;
+			if (stood) {
+				stage++;
+				assert.isTrue(x < -14 && x > -30 && z < 7, `${x}, ${z}`);
+			}
+		}
+		assert.isAbove(stage, 150);
+	});
 });
 
 describe("the people rendered in Blender", () => {

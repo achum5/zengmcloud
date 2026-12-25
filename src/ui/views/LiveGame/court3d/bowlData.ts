@@ -1093,6 +1093,30 @@ export const COLLEGE_BOWLS: Record<
 		colors: { tread: "#8a867f", riser: "#6b6863", concrete: "#8a867f" },
 		board: "campusLarge",
 	},
+	// The Dean Dome's (Alex's photos and chart, arenas/college/1-mega-dean-dome):
+	// eight-sided, two decks right round under a hipped steel roof with a window
+	// in its top; its left end pulled in over a stage; no board over center court,
+	// a long one out over each corner. (Its own blue: SchoolArena paint.)
+	deanDome: {
+		v: 1,
+		tier: 1,
+		board: "quarters",
+		colors: {
+			slab: "#77736b",
+			riserL: "#5c5a55",
+			concreteL: "#8b877e",
+			gold: "#8c7c48",
+			woodDark: "#4c3b2c",
+			woodLight: "#c69a5e",
+			panel: "#d9dce0",
+			cream: "#b9ae98",
+			ceiling: "#8d8270",
+			boxFront: "#2b2f37",
+			column: "#9aa0a8",
+			steel: "#878c94",
+			alum: "#7b7e84",
+		},
+	},
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
 	college2: {

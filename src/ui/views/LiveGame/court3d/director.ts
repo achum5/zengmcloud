@@ -365,7 +365,7 @@ import { TITLE_AT, type TitleStage } from "./titleTimes.ts";
 import { stagedEarly, stagingBeat } from "./stagingTick.ts";
 import { passHands } from "./passHands.ts";
 import { keepBodiesSolid } from "./solid.ts";
-import { ballMeetsHands } from "./ballMeets.ts";
+import { ballMeetsHands, offTheFloor } from "./ballMeets.ts";
 import {
 	inSecondHalf,
 	joinsLive,
@@ -431,7 +431,13 @@ import {
 	upPace,
 } from "./runOut.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
-import { overBy, upFloorPace } from "./upFloor.ts";
+import {
+	overBy,
+	overPace,
+	THREW_IN,
+	threwPace,
+	upFloorPace,
+} from "./upFloor.ts";
 import { COUNT, goneIn, OVER_HALF, toLeaveLane } from "./rules.ts";
 import { laneAtHalf, sideInCatch, throwInCatch } from "./bringLane.ts";
 import { takeOutTimes, takesOutAt } from "./takeOut.ts";
@@ -1460,6 +1466,11 @@ const COMES_PACE = 8;
 // (And all of his way up to there at this, ft/s.)
 const COMES_UP = 12;
 const COMES_IN = 2600;
+// (The man who threw it in runs up it as he does (threwPace) on the way up
+// that starts within this, ms.)
+const THREW_LAST = 3000;
+// (And steps in after it this long after it left his hands, ms.)
+const THREW_STEP = 60;
 // (Off a live ball each sets off as late as gets him there at this, ft/s, and
 // goes no slower than this.)
 const COMES_RUN = 15;
@@ -4836,6 +4847,9 @@ class Director {
 				off: Map<number, number>;
 		  }
 		| undefined = undefined;
+	// Who threw it in last from behind his own line, and when he let it go: up
+	// the floor after it at his own pace (see threwPace).
+	private threw: { pid: number; t: number } | undefined;
 	private postUps = 0;
 	// The man the ball just went in to off an inbound with no time for
 	// anything but his shot (see develop).
@@ -5807,7 +5821,12 @@ class Director {
 		};
 		for (const m of lanes) {
 			const from = this.posOf(m.pid);
-			const lag = this.turnLag(m.pid, t0, "oiq");
+			// (The man who threw it in is off up it already.)
+			const threw =
+				!out && this.threw?.pid === m.pid && t0 - this.threw.t < THREW_LAST
+					? this.threw.t
+					: undefined;
+			const lag = threw === undefined ? this.turnLag(m.pid, t0, "oiq") : 0;
 			// (The quicker the man, the sooner he is down the floor.)
 			const at = this.sooner(
 				m.pid,
@@ -5883,7 +5902,9 @@ class Director {
 			);
 			const start = out
 				? (out.off.get(m.pid) ?? t0)
-				: Math.max(t0 + m.j * 90, this.free.get(m.pid) ?? 0) + lag;
+				: threw === undefined
+					? Math.max(t0 + m.j * 90, this.free.get(m.pid) ?? 0) + lag
+					: this.freeAt(m.pid, threw);
 			if (m.fill !== undefined) {
 				if (out) {
 					ownWay(m.pid, [fillAt(m.fill, laneY)]);
@@ -5913,21 +5934,47 @@ class Director {
 							this.among(m.pid, "up", hash01(m.pid * 19 + 11, Math.round(t0))),
 						)
 					: SPRINT;
-			const pace = Math.max(
-				via ? COMES_LEAST : UP_LEAST_PACE,
-				paceFor(
-					dist(from, W) + dist(W, via ?? m.to),
-					Math.max(250, (via ? comes! : at) - start),
-					this.carried(m.pid, W, start, most),
-					most,
-				),
-			);
+			const pace =
+				threw === undefined
+					? Math.max(
+							via ? COMES_LEAST : UP_LEAST_PACE,
+							paceFor(
+								dist(from, W) + dist(W, via ?? m.to),
+								Math.max(250, (via ? comes! : at) - start),
+								this.carried(m.pid, W, start, most),
+								most,
+							),
+						)
+					: upPace(
+							from,
+							via ?? m.to,
+							threwPace(
+								((comes ?? at) - threw) / 1000,
+								// (Among men who threw it in, most of them big: not
+								// slower again for that.)
+								hash01(m.pid * 23 + 7, Math.round(threw)),
+							),
+						) / this.quick(m.pid);
 			const k = this.paceK;
 			this.paceK = 1;
 			const through = this.go(m.pid, W, start, pace, "run", undefined, {
 				onto: pace,
 			});
-			const there = this.go(m.pid, via ?? m.to, through, pace, "run");
+			const there = this.go(
+				m.pid,
+				via ?? m.to,
+				through,
+				pace,
+				"run",
+				undefined,
+				// (On through it: not pulled up there and off again. The last man
+				// up, who threw it in, still running.)
+				via
+					? {
+							onto: threw === undefined ? Math.min(pace, COMES_PACE) : pace,
+						}
+					: {},
+			);
 			this.paceK = k;
 			last = Math.max(last, there);
 			if (via) {
@@ -10553,8 +10600,13 @@ class Director {
 		const O = this.posOf(inb);
 		const I = inPlay({ x: O.x + dir * 3.5, y: O.y });
 		if (dist(O, inPlay(O)) > 0.3) {
-			this.go(inb, I, (thrown?.t0 ?? tIn) + 150, JOG, "run");
+			const off = (thrown?.t0 ?? tIn) + THREW_STEP;
+			this.free.set(inb, off);
+			this.go(inb, I, off, THREW_IN, "run", undefined, {
+				onto: THREW_IN,
+			});
 		}
+		this.threw = { pid: inb, t: thrown?.t0 ?? tIn };
 		if (!quick) {
 			this.hurry(t + 300, tIn);
 		}
@@ -12739,21 +12791,48 @@ class Director {
 			this.paceK = Math.max(1, k);
 		}
 		if (own !== undefined) {
-			// (The way over half court is so long, and is to take so long.)
+			// (The way to half court is so long, and is to take so long: all of
+			// it - not the first half of the way up, from a stop, and the rest at
+			// the pace that asked, there half a second sooner than NBA men.)
+			const yet = (COURT_W / 2 - P.x) * dir;
 			let over = 0;
 			let all = 0;
+			let there = -1;
 			{
 				let Q = P;
-				for (const [i, W] of way.entries()) {
-					all += dist(Q, W);
-					if (i < way.length - (through ? 2 : 1) || i === 0) {
-						over += dist(Q, W);
+				for (let i = 0; i < way.length; i++) {
+					const W = way[i]!;
+					const left = (COURT_W / 2 - Q.x) * dir;
+					const past = (W.x - COURT_W / 2) * dir;
+					if (yet > UP_LEAST && there < 0 && past >= 0) {
+						const at = {
+							x: COURT_W / 2,
+							y: Q.y + ((W.y - Q.y) * left) / Math.max(0.01, left + past),
+						};
+						over = all + dist(Q, at);
+						there = i;
+						if (past > 1 && W !== to) {
+							way.splice(i, 0, at);
+							all = over;
+							Q = at;
+							continue;
+						}
 					}
+					all += dist(Q, W);
 					Q = W;
 				}
 			}
 			const v0 = this.carried(pid, way[0]!, t, top);
-			const up = Math.abs((way.at(through ? -3 : -2) ?? to).x - P.x);
+			let up = yet;
+			if (there < 0) {
+				there = Math.max(0, way.length - (through ? 3 : 2));
+				let Q = P;
+				for (const W of way.slice(0, there + 1)) {
+					over += dist(Q, W);
+					Q = W;
+				}
+				up = Math.abs(way[there]!.x - P.x);
+			}
 			let ms = (up / own) * 1000;
 			if (by !== undefined) {
 				// (Sooner, if he would not be there by then.)
@@ -12762,8 +12841,18 @@ class Director {
 			const pace =
 				paceFor(over, Math.max(1, ms), v0, top, 1, way.length > 1) /
 				this.quick(pid);
+			// (And he slows over it, on in to them.)
+			const slows =
+				by === undefined
+					? Math.min(
+							pace,
+							overPace(own, hash01(pid * 37 + 19, Math.round(t))) /
+								this.quick(pid),
+						)
+					: pace;
 			way.forEach((W, i) => {
 				const last = i === way.length - 1;
+				const over = i > there;
 				t = this.go(
 					pid,
 					W,
@@ -12773,10 +12862,14 @@ class Director {
 								UP_IN_LEAST,
 								paceFor(dist(P, W), by - t, pace, top) / this.quick(pid),
 							)
-						: pace,
+						: over
+							? last
+								? Math.max(UP_IN_LEAST, slows)
+								: (pace + slows) / 2
+							: pace,
 					"dribble",
 					face,
-					{ lane: 0, onto: last ? 0 : pace },
+					{ lane: 0, onto: last ? 0 : over ? slows : pace },
 				);
 				if (W === via) {
 					this.viaAt = t;
@@ -40416,7 +40509,9 @@ class Director {
 				continue;
 			}
 			const tr = this.track(s.to.pid);
-			if (!tr) {
+			// (Not a mate's pass coming up to him off the floor: that is no loose
+			// ball, and it gets there when it was thrown to.)
+			if (!tr || offTheFloor(ball, i, (pid) => this.track(pid)?.team)) {
 				continue;
 			}
 			const P = this.posAt(tr.pid, s.t1, false, true);
