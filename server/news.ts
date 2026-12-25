@@ -18,6 +18,7 @@ import {
 	createDiscordPoster,
 	DiscordError,
 	askDiscord,
+	notOvertaken,
 	RESULTS,
 	tryDiscordLink,
 	type Board,
@@ -29,7 +30,9 @@ import {
 	stepInFront,
 } from "../src/worker/core/sync/draftReady.ts";
 import { draftStartsBy } from "../src/worker/core/sync/draftNight.ts";
+import { alertsOf } from "../src/worker/core/sync/gmAlerts.ts";
 import { leagueBoards } from "../src/worker/core/sync/leaguePosts.ts";
+import { isTurnPast } from "../src/worker/core/sync/newsNotices.ts";
 import type { SyncNotification } from "../src/worker/core/sync/notifications.ts";
 import type { DraftReadyEntry } from "../src/worker/core/sync/types.ts";
 import { getClockDay } from "../src/worker/core/game/clockDay.ts";
@@ -102,12 +105,25 @@ const LONGEST_BODY = 1500;
 const clip = (text: string, most: number) =>
 	text.length > most ? `${text.slice(0, most - 1)}…` : text;
 
+const tagOf = ({ tag, turn }: Notice) => (turn ? `turn:${turn.tid}` : tag);
+
+// What the league has gone on past since is no news.
+export const stillNews = async (news: readonly Notice[]) => {
+	const out: Notice[] = [];
+	for (const notice of news) {
+		if (!notice.turn || !(await isTurnPast(notice.turn))) {
+			out.push(notice);
+		}
+	}
+	return out;
+};
+
 // Whatever there is for one phone, as one.
 export const asOne = (news: readonly Notice[]): Push => {
-	const latest = news.slice(-MOST_TOGETHER);
+	const latest = notOvertaken(news, tagOf).slice(-MOST_TOGETHER);
 	const last = latest.at(-1)!;
 	const titles = [...new Set(latest.map(({ title }) => title))];
-	const tags = new Set(latest.map(({ tag }) => tag));
+	const tags = new Set(latest.map(tagOf));
 	// (Of a week at once, only the headlines, the newest first.)
 	const [title, body] =
 		latest.length > IN_FULL
@@ -120,7 +136,7 @@ export const asOne = (news: readonly Notice[]): Push => {
 		title: clip(title, latest.length === 1 ? LONGEST_BODY : LONGEST_TITLE),
 		body: clip(body.join("\n"), LONGEST_BODY),
 		path: last.path,
-		...(tags.size === 1 && last.tag ? { tag: last.tag } : {}),
+		...(tags.size === 1 && tagOf(last) ? { tag: tagOf(last) } : {}),
 	};
 	while (Buffer.byteLength(JSON.stringify(push)) > LONGEST_PUSH) {
 		push.title = clip(push.title, LONGEST_TITLE);
@@ -210,7 +226,9 @@ export const sendToPhones = async (
 				site,
 				forMs:
 					tills.length === its.length ? Math.min(...tills) - now : STALE_MS,
-				urgent: its.some(({ till }) => till !== undefined),
+				urgent: its.some(
+					({ till, turn }) => till !== undefined || turn !== undefined,
+				),
 			});
 			if (how === "gone") {
 				gone.push(uid);
@@ -302,6 +320,7 @@ export class LeagueDiscord {
 					imgURL: t.imgURL,
 					imgURLSmall: t.imgURLSmall,
 					colors: t.colors,
+					discordId: alertsOf(t.tid).discordId,
 				},
 			]),
 		);

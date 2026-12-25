@@ -7,6 +7,7 @@ import {
 	type OnlinePeople,
 	type PartHere,
 } from "../../../common/leaguePeople.ts";
+import type { GmAlerts } from "../../../common/gmAlerts.ts";
 import {
 	SEEN_EVERY_MS,
 	type MpRoom,
@@ -33,6 +34,7 @@ import {
 	updateStatus,
 } from "../../util/index.ts";
 import { setNobodyWaitsFor } from "./absentGms.ts";
+import { setGmsToAlert } from "./gmAlerts.ts";
 import { afterAction } from "./afterAction.ts";
 import { checkApplyGuard } from "./applyGuard.ts";
 import gameAttributesToUI from "../league/gameAttributesToUI.ts";
@@ -168,6 +170,9 @@ const show = (keep: Keeping) => {
 		copying: keep.copying,
 		tooFarBehind: keep.tooFarBehind,
 		discord: discordShown(keep),
+		hasDiscord: simmedByServer()
+			? leagueServer()?.discord !== undefined
+			: (keep.discord?.forum ?? keep.discord?.channel) !== undefined,
 		saves: keep.saves,
 		people: keep.people,
 		peopleSeen: keep.peopleSeen,
@@ -746,6 +751,7 @@ export const stopKeepingRoom = () => {
 	keeping = undefined;
 	setDiscordRoom(undefined);
 	setNobodyWaitsFor([]);
+	setGmsToAlert({});
 	clearInterval(keep.timer);
 	for (const stop of keep.stops) {
 		stop();
@@ -813,6 +819,7 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 					: before !== undefined;
 				keep.gms = gms;
 				keep.people = people;
+				setGmsToAlert(gms);
 				setNobodyWaitsFor(
 					(people?.people ?? []).flatMap((person) =>
 						person.away && isGm(person) ? person.team!.tid : [],
@@ -903,6 +910,23 @@ export const takeTeam = async (tid: number) => {
 		await room.takeTeam(tid, await resolveSyncLocalName());
 	}
 	await switchHere(tid);
+};
+
+// What this device's GM wants to be told.
+export const setGmAlerts = async (alerts: GmAlerts) => {
+	const room = keeping?.room;
+	if (!room) {
+		throw new Error("Not connected.");
+	}
+	if (simmedByServer()) {
+		await askServerOfPeople("alerts", alerts);
+	} else {
+		await room.putAlerts(
+			g.get("userTid"),
+			await resolveSyncLocalName(),
+			alerts,
+		);
+	}
 };
 
 // The league's news in the friends' own Discord from now on, by a link one of

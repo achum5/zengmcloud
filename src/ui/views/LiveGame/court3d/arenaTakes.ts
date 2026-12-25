@@ -103,8 +103,15 @@ const UNDER_ROOF = 18;
 // that does.
 const ROUND = 14;
 const HANGS = 13;
-// Nothing of the building stands before the camera this near.
+// Nothing of the building stands before the camera this near - of a net of
+// so many ways out across its picture and up it, all of it, in no more than so
+// many of them (a beam far off to one side).
 const CLEAR = 25;
+const NET = 9;
+const NET_HIGH = 0.56;
+const NET_HIT = 3;
+// (Low trusses it would be up between: so much further down, at a time.)
+const LOWER = 3;
 // An end with no seats: none further back behind its basket than this.
 const NO_SEATS = -8;
 // The widest lens: how wide a slice across, by how far off it is.
@@ -226,7 +233,7 @@ const lowestRound = (
 };
 
 // Whether something of the building stands close before a camera at `eye`
-// that looks at `look`: along any of so many ways out into its picture.
+// that looks at `look`: over too much of its picture (see NET).
 const inTheWay = (
 	bowl: Bowl,
 	eye: [number, number, number],
@@ -245,9 +252,11 @@ const inTheWay = (
 		flat / all,
 	];
 	const rays: [number, number, number][] = [];
-	for (const across of [-0.4, -0.2, 0, 0.2, 0.4]) {
-		for (const up of [-0.2, 0, 0.2]) {
-			const [a, b] = [across * wide, up * wide];
+	const slice = Math.min(wide, all * WIDEST);
+	for (let i = 0; i < NET; i++) {
+		for (let j = 0; j < NET; j++) {
+			const a = ((i + 0.5) / NET - 0.5) * slice;
+			const b = ((j + 0.5) / NET - 0.5) * slice * NET_HIGH;
 			const ray = [
 				fx + rx * a + ux * b,
 				fy + ry * a + uy * b,
@@ -257,6 +266,7 @@ const inTheWay = (
 			rays.push([ray[0] * k, ray[1] * k, ray[2] * k]);
 		}
 	}
+	const met = new Set<number>();
 	const v = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 	for (let i = 0; i < bowl.opaque; i += 3) {
 		let out = false;
@@ -292,7 +302,7 @@ const inTheWay = (
 		if (vol === 0) {
 			continue;
 		}
-		for (const [x, y, z] of rays) {
+		for (const [k, [x, y, z]] of rays.entries()) {
 			const ka =
 				x * (by * cz - bz * cy) +
 				y * (bz * cx - bx * cz) +
@@ -313,7 +323,8 @@ const inTheWay = (
 				kb * sum >= 0 &&
 				kc * sum >= 0 &&
 				vol / sum > 0 &&
-				vol / sum < 1
+				vol / sum < 1 &&
+				met.add(k).size > NET_HIT
 			) {
 				return true;
 			}
@@ -363,8 +374,22 @@ const placeIn = (
 		}
 		by = Math.max(0, last + IN_FRONT - from[0]);
 	}
+	const clear = (by: number, up: number) =>
+		// (As it opens, and as it is over: coming down, or going in, it may meet
+		// what it looked over or past.)
+		[from, to].every((at, i) => {
+			const a = take.aim[i]!;
+			return !inTheWay(
+				bowl,
+				[flipped(at[0] + by, s), at[1], at[2] + up],
+				[flipped(a[0], s), a[1], Math.min(a[2], lookTop)],
+				take.wide,
+			);
+		});
 	let out: { by: number; up: number } | undefined;
-	for (let k = 0; k < STEPS; k++, by += STEP) {
+	let nowhere: { by: number; up: number } | undefined;
+	const rooms: { by: number; up: number; least: number }[] = [];
+	for (let k = 0; k < STEPS && !out; k++, by += STEP) {
 		// (Up over the seats, down under what is over them: from its lower
 		// end up, to its higher one down.)
 		let least = -Infinity;
@@ -390,25 +415,32 @@ const placeIn = (
 			most = Math.min(most, lid - UNDER_BY - at[2]);
 		}
 		const here = { by, up: Math.max(least, Math.min(0, most)) };
-		const [a] = take.aim;
-		if (
-			least <= most &&
-			most >= -DOWN_BY &&
-			!inTheWay(
-				bowl,
-				[flipped(from[0] + by, s), from[1], from[2] + here.up],
-				[flipped(a[0], s), a[1], Math.min(a[2], lookTop)],
-				take.wide,
-			)
-		) {
-			out = here;
-			break;
+		if (least <= most) {
+			if (most >= -DOWN_BY && clear(by, here.up)) {
+				out = here;
+			}
+			rooms.push({ ...here, least });
 		}
 		// (Nowhere better: the first there is room at all.)
-		if (!out && (least <= most || k === STEPS - 1)) {
-			out = here;
+		if (least <= most || k === STEPS - 1) {
+			nowhere ??= here;
 		}
 	}
+	// (Up between trusses it doesn't see past, wherever it is: down from under
+	// them, over the seats still.)
+	for (const { by, up, least } of out ? [] : rooms) {
+		for (
+			let low = up - LOWER;
+			!out &&
+			low >= Math.max(least, up - DOWN_BY, LOWEST - Math.min(from[2], to[2]));
+			low -= LOWER
+		) {
+			if (clear(by, low)) {
+				out = { by, up: low };
+			}
+		}
+	}
+	out ??= nowhere;
 	out ??= { by: 0, up: 0 };
 	kept.set(key, out);
 	return out;

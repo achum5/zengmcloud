@@ -13,12 +13,12 @@ import getOrder from "../draft/getOrder.ts";
 import type { Game, GameAttributesLeague } from "../../../common/types.ts";
 import type { Changeset } from "./changeset.ts";
 import { championPosts, eventPosts } from "./leaguePosts.ts";
-import { nudgeId, stageKeyNow } from "./nudgeId.ts";
 import { draftHeld } from "./draftNight.ts";
 import {
 	injuryNotices,
 	milestoneNotices,
-	onTheClockText,
+	onTheClockNews,
+	picksAwayNews,
 	tradeNotices,
 	waitingFor,
 	weekNotices,
@@ -65,7 +65,13 @@ export type ChannelPost = {
 	// The teams whose GMs the league is waiting on: their news, and nobody
 	// else's.
 	asks?: number[];
+	turn?: DraftTurn;
 };
+
+// How far a team was from a pick of its own when the news of that was made (0:
+// on the clock). The next such news makes it old: the draft can go on while it
+// waits to be sent.
+export type DraftTurn = { tid: number; overall: number; away: number };
 
 // `onlyIfThere`: not worth starting on him for.
 export type PostPlayer = { pid: number; name: string; onlyIfThere?: boolean };
@@ -98,6 +104,7 @@ export type SyncNotification = {
 	// does anything with `false`): one item is one post, however many GMs are
 	// told of it.
 	post?: ChannelPost | false;
+	turn?: DraftTurn;
 };
 
 // A league mate's school on the college level: the one their device coaches,
@@ -1921,12 +1928,13 @@ const draftWentOn = (changeset: Changeset) =>
 	) || changesToValues(changeset, "draftPicks").some((dp) => dp.skipped);
 
 // If a user team is now on the clock in the draft, a targeted "you're up" ping
-// for that team. Evaluated AFTER the changeset applied, so getOrder() reflects
+// for that team, and one for each whose pick has come close. Evaluated AFTER the changeset applied, so getOrder() reflects
 // the post-pick state - the first remaining pick is whoever is up next. Only
 // called when this changeset made picks or started the draft, so a random
 // mid-draft change (a trade, a note) doesn't re-ping.
 const buildOnTheClockNotifications = async (
-	fromServer: boolean | undefined,
+	changeset: Changeset,
+	{ fromServer, discord }: NotificationOpts,
 ): Promise<SyncNotification[]> => {
 	const phase = g.get("phase");
 	if (phase !== PHASE.DRAFT && phase !== PHASE.FANTASY_DRAFT) {
@@ -1943,25 +1951,26 @@ const buildOnTheClockNotifications = async (
 		return [];
 	}
 	const next = order[0];
-	if (!next || !g.get("userTids").includes(next.tid)) {
+	if (!next) {
 		return [];
+	}
+	// (As it starts, everybody has come from nowhere near.)
+	const draftPicks = changesToValues(changeset, "draftPicks");
+	const made =
+		draftedPidsFromEvents(changeset).size +
+		draftPicks.filter((dp) => dp.skipped).length;
+	const isStart =
+		newPhaseFromChangeset(changeset) === phase ||
+		order.length === g.get("numDraftPicksCurrent");
+	const away = await picksAwayNews(order, isStart ? Infinity : made);
+	if (!g.get("userTids").includes(next.tid)) {
+		return away;
 	}
 
 	const overall = (next.round - 1) * g.get("numActiveTeams") + next.pick;
 	return [
-		{
-			...(await onTheClockText(overall, next.tid)),
-			targetTids: [next.tid],
-			path: phase === PHASE.FANTASY_DRAFT ? "fantasy_draft" : "draft",
-			// (The ready-up tells them too, draftReady.ts: whichever is first. It
-			// has to be another team's device that does, so one of their own leaves
-			// it free for those.)
-			...(next.tid === g.get("userTid") && !fromServer
-				? { post: false }
-				: {
-						onceId: nudgeId("clock", stageKeyNow(), overall, next.tid),
-					}),
-		},
+		...(await onTheClockNews(overall, next.tid, { fromServer, discord })),
+		...away,
 	];
 };
 
@@ -2154,7 +2163,7 @@ export const buildNotifications = async (
 		newPhase === PHASE.FANTASY_DRAFT ||
 		draftWentOn(changeset)
 	) {
-		clock.push(...(await buildOnTheClockNotifications(opts.fromServer)));
+		clock.push(...(await buildOnTheClockNotifications(changeset, opts)));
 	}
 
 	const { news, turn = [] } = await buildBaseNotifications(

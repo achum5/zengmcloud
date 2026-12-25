@@ -1501,6 +1501,31 @@ export const COLLEGE_BOWLS: Record<
 			concreteL: "#77777a",
 		},
 	},
+	// The Breslin Center's (photos, seat views and plans, arenas/college/3-large-
+	// breslin): sixteen flats all the way round, benches pulled out on the floor
+	// under fifteen rows of chairs, a ribbon of screens, nineteen steep rows over
+	// it, a curtain rolled up in swags under a white steel roof; four bowed
+	// screens over center court.
+	breslin: {
+		v: 1,
+		tier: 3,
+		board: "swell",
+		colors: {
+			// (Its floor on past the game's, in its brighter light.)
+			apron: "#161618",
+			boxFront: "#4a4f59",
+			leather: "#45474b",
+			tread: "#5f5f5d",
+			slab: "#5d5e61",
+			riserL: "#525251",
+			concreteL: "#7a7975",
+			plaster: "#7a6752",
+			cream: "#d9dadb",
+			pilaster: "#8c745a",
+			ceiling: "#c9ccd0",
+			steel: "#b9bbbd",
+		},
+	},
 	// Pauley Pavilion's (photos and plans, arenas/college/3-large-pauley): eight
 	// flats, two decks with a wide open walk between them, padded seats in black
 	// shells, a gold ceiling's edge with a ribbon board right round it under dark
@@ -1525,6 +1550,35 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#77797c",
 		},
 	},
+	// McCarthey Athletic Center's (photos, arenas/college/7-small-mccarthey):
+	// eight flats of chairs, a second deck on the sides alone under a low white
+	// roof, great white pipe trusses and round columns before it, an open
+	// concourse round the ends with a dark band across the building over it;
+	// four screens in a steel frame over a ring let down on its own, a long one
+	// and a board of digits over each basket. (In greys, as the others.)
+	mccarthey: {
+		v: 1,
+		tier: 7,
+		board: "frame",
+		colors: {
+			boxFront: "#2b2f36",
+			cream: "#a8977d",
+			plaster: "#d8cdb2",
+			pilaster: "#5d4130",
+			brick: "#5b5e64",
+			panel: "#cfcdc8",
+			column: "#d6d6d2",
+			tread: "#55575b",
+			slab: "#7a766e",
+			riserL: "#a0a3a7",
+			concreteL: "#8b867c",
+			woodLight: "#d3ae7c",
+			woodDark: "#3a2418",
+			suiteWall: "#b08a62",
+			ceiling: "#a9abac",
+			steel: "#b9babb",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
@@ -1544,21 +1598,27 @@ export const collegeBowlKey = (
 
 // A school's own building from School Info (see SchoolArena): the game's
 // building it is - under a key of its own when the file has its branded
-// copy, that copy's files kept by it - or undefined, a building the game
-// doesn't have.
+// copy or only its paint (the game's copy of the building, in its colors),
+// what the file has kept by it - or undefined, a building the game doesn't
+// have.
 const OWN_FILES = new Map<
 	string,
-	{ bin: string; light: string; paint?: SchoolArena["paint"] }
+	{
+		files?: { bin: string; light: string };
+		paint?: SchoolArena["paint"];
+	}
 >();
 export const ownBowlKey = (own: SchoolArena): string | undefined => {
 	if (!Object.hasOwn(COLLEGE_BOWLS, own.building)) {
 		return undefined;
 	}
-	if (!own.bin || !own.light) {
+	const { bin, light, paint } = own;
+	const files = bin && light ? { bin, light } : undefined;
+	if (!files && !paint) {
 		return own.building;
 	}
-	const key = `${own.building}|${own.bin}`;
-	OWN_FILES.set(key, { bin: own.bin, light: own.light, paint: own.paint });
+	const key = `${own.building}|${files?.bin ?? `paint:${JSON.stringify(paint)}`}`;
+	OWN_FILES.set(key, { files, paint });
 	return key;
 };
 // The board a building has of its own, whoever plays there.
@@ -1628,11 +1688,12 @@ export const arenaBowlKey = (
 	}
 	return (home && ownArena(ARENA_BOWLS, home, season)) ?? DEFAULT_ARENA;
 };
-const urlsOf = (key: string | undefined) => {
-	const own = key ? OWN_FILES.get(key) : undefined;
+const urlsOf = (asked: string | undefined) => {
+	const own = asked ? OWN_FILES.get(asked)?.files : undefined;
 	if (own) {
 		return own;
 	}
+	const key = asked?.split("|")[0];
 	const college = key ? COLLEGE_BOWLS[key] : undefined;
 	const a = key
 		? (ARENA_BOWLS[key] ?? (college ? { v: college.v, homes: [] } : undefined))
@@ -1737,7 +1798,8 @@ export const loadBowlSeats = async (
 	// (A school's own copy: that file, or the game's copy of it.)
 	const [building, own] = key?.split("|") ?? [];
 	const game = () => from(urlsOf(building).bin);
-	const buf = await (own ? from(own).catch(game) : game());
+	const file = own?.startsWith("paint:") ? undefined : own;
+	const buf = await (file ? from(file).catch(game) : game());
 	const parts = bowlParts(buf);
 	return { unit: parts.unit, ...seatsIn(buf, parts) };
 };
