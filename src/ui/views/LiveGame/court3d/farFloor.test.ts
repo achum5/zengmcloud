@@ -144,6 +144,10 @@ describe("where a building's rows meet the scorer's table", () => {
 							forum68: 9,
 							forum85: 9,
 							forum: 9,
+							spectrum68: 7.5,
+							spectrum73: 7.5,
+							spectrum83: 7.5,
+							spectrum: 7.5,
 						}[key] ?? 6.5),
 					key,
 				);

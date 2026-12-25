@@ -40,6 +40,7 @@ import {
 import {
 	homeBenchLeft,
 	isOldBuilding,
+	oldFronts,
 	type Bowl,
 	bowlLoaded,
 	buildingBoard,
@@ -1002,6 +1003,7 @@ export const makeCourtLooks = ({
 		);
 		// The building's sponsors (see adsFor), and what is on its boards.
 		const old = !host && isOldBuilding(bowlKey);
+		const fronts = old ? oldFronts(bowlKey) : undefined;
 		const plan = adsOf([gid, adPictures, old], () =>
 			adPlanFor(
 				host ? `site|${host.region}` : (home?.abbrev ?? home?.name ?? ""),
@@ -1027,7 +1029,7 @@ export const makeCourtLooks = ({
 					.concat(old ? OLD_FACES : [])
 					.join(" ");
 		const signs = signsOf(
-			[gid, ads, crests[1], facesIn, bare],
+			[gid, ads, crests[1], facesIn, bare, fronts],
 			(): SignsPaint => {
 				if (bare) {
 					return {
@@ -1062,6 +1064,8 @@ export const makeCourtLooks = ({
 							ads,
 							plates: plan.plates,
 							old,
+							fronts,
+							...(plan.painted ? { signs: plan.painted } : {}),
 							...(crests[1] && !host ? { logo: crests[1] } : {}),
 						}),
 					),
