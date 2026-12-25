@@ -306,7 +306,7 @@ coverage, and a man leaving the one it goes to next (`nextOff.ts`). A driver's
 last steps to a shot close in are learned the same way (`driveStep.ts`), and
 what a man in his way does to a dribbler's likeliest step is `roundHim.ts`.
 Whole games, before and after, nobody between the ball and the rim 6-15, 15-22
-and 22-30 ft out: 20/13/8% -> 13/7/6 (NBA 5.5/3.9/3.2). `settings.guardW`,
+and 22-30 ft out: 20/13/9% -> 14/10/7 (NBA 5.5/3.9/3.2). `settings.guardW`,
 `helpStepW`, `driveStepW` 0 turn them off. To learn them again: README in
 /mnt/project-files/threads/guard-jumpers/.
 
