@@ -5264,6 +5264,8 @@ if SPEC.get("WALLED"):
 
 # How many of the seats a face is looked at from.
 SEAT_EYES = 60
+NEAR_EYES = 60
+FEW_LOOKS = 8
 # From how big (square feet) a face is always looked at all over: its middle
 # alone, seen by a few, doesn't speak for it.
 ALL_OVER = 8.0
@@ -5420,6 +5422,7 @@ def pull_apart(faces):
 def face_the_floor(objs, seats=()):
     import bmesh
     from mathutils.bvhtree import BVHTree
+    from mathutils.kdtree import KDTree
 
     solid = [o for o in objs if o.name.split(".")[0] not in SEE_THROUGH]
     verts, polys = [], []
@@ -5434,6 +5437,13 @@ def face_the_floor(objs, seats=()):
     eyes += [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[:: max(1, len(seats) // SEAT_EYES)]]
     # (Many more of them, asked only about what none of these sees.)
     more = [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[3 :: max(1, len(seats) // (SEAT_EYES * 6))]]
+    # (And what none of those sees, the seats nearest to it: a ledge's back is
+    # only seen by the few rows right behind it.)
+    all_eyes = [Vector((st[0], -st[1], st[2] + 2.2)) for st in seats]
+    close_by = KDTree(max(1, len(all_eyes)))
+    for i, e in enumerate(all_eyes):
+        close_by.insert(e, i)
+    close_by.balance()
     flipped = total = unseen = backs = hidden = 0
     meshes, sheets = [], []
     for o in objs:
@@ -5492,9 +5502,16 @@ def face_the_floor(objs, seats=()):
                 if front and back:
                     front, back = sides
             total += 1
-            if not front and not back:
+            # (Seen by next to none of them, through some gap and maybe from the
+            # wrong side: those speak for it as little as nobody does.)
+            few = 0 < sum(looks) < FEW_LOOKS
+            if few:
+                front, back = looks
+            for looking in (more, [Vector(e) for e, _, _ in close_by.find_n(c, NEAR_EYES)] if all_eyes else []):
+                if (front or back) and not few:
+                    break
                 for p, shut in zip(pts, slits):
-                    for e in more:
+                    for e in looking:
                         d = e - p
                         dist = d.length
                         d.normalize()

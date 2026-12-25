@@ -1495,6 +1495,7 @@ export const COLLEGE_BOWLS: Record<
 			tread: "#97928a",
 			treadL: "#7f7b74",
 			slab: "#7f7b74",
+			tunnelFloor: "#b39a78",
 			riserL: "#77736c",
 			concreteL: "#938e85",
 			plaster: "#85817b",
