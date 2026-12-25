@@ -105,7 +105,11 @@
 #       on it - see build_trestle; stadium:
 #       another's, four 62 ft wide over the middle of a football field, a
 #       ring round their inside, more on the walls over the ends - see
-#       build_stadium; or clocks:
+#       build_stadium; frame:
+#       another's, two long screens and two square ones in a plain steel frame,
+#       a ring let down under them on its own, a long one and a board of digits
+#       over it on each end's wall, a little one over each of the corners' ways
+#       out - see build_frame; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -264,6 +268,8 @@ if STYLE == "trestle":
     PX.update(main=22, bar=22, lower=22, name=26)
 if STYLE == "swell":
     PX.update(main=21, bar=26, belly=20)
+if STYLE == "frame":
+    PX.update(main=36, bar=44, lower=30, name=30, belly=16)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -4646,6 +4652,88 @@ def build_taper():
     return None, TAPER["drum"][1]
 
 
+# The McCarthey Center's own (STYLE=frame), of 2017 (Daktronics), off two photos
+# from the floor under it and three from the seats, their cameras solved (see
+# arenas.py _mccarthey): upright screens, 21 x 12.5 ft on the sides and 12.5
+# square on the ends, in a dark steel frame, a name over each; a ring 3 ft tall
+# with round corners hung a foot under that, dark underneath, the mark on it. On
+# each end's wall one 36 x 9 ft and right over it a board of digits; on the ledge
+# over each of the floor's corners' ways out a little one.
+FRAME = {
+    # (Along the court and across it, how much its corners are cut; foot, where
+    # the screens start and end, top.)
+    "box": (22.8, 14.3, 0.7),
+    "z": (34.0, 47.7, 49.7),
+    # The ring: how long, wide, round, its foot, its top.
+    "ring": (21.4, 12.6, 2.6, 30.6, 33.6),
+    # The walls': how far from center court, half as wide, foot, top; the digits'.
+    "wall": (90.4, 18.0, 34.6, 43.6),
+    "digits": (6.6, 43.9, 48.0),
+    # The corners': two points on the plan from center court, foot, top.
+    "ways": ((76.0, 31.0), (80.4, 26.3), 8.1, 9.6),
+    "up": 74.0,
+}
+
+
+def build_frame():
+    w, d, c = FRAME["box"]
+    z0, z1, z2 = FRAME["z"]
+    foot = box_foot(w, d, c)
+    ms = skins_for(foot, "mainLong", "mainEnd", None)
+    screens_of(foot, ms, z1 - z0 - 2 * 0.6, "main")
+    level(foot, foot, z0, z1, ms, lip=0.6, cap_top=False, bottom="grille")
+    # The name over each of the four, on the frame's own steel.
+    ns = skins_for(foot, "name", "nameEnd", None)
+    region("name", w - 2 * c - 2 * RECESS, z2 - z1 - 0.3, "name")
+    region("nameEnd", d - 2 * c - 2 * RECESS, z2 - z1 - 0.3, "name")
+    level(foot, foot, z1, z2, ns, lip=0.15, cap_bottom=False)
+    # The ring under them, held by posts.
+    rw, rd, r, a, b = FRAME["ring"]
+    ring = round_foot(rw, rd, r, 4)
+    n = len(ring)
+    rs = ["lower"] * n
+    # (Four pictures round it, one to a side and the corner after it.)
+    first = next(i for i in range(n) if facing(ring, i) == "long")
+    screens_of(ring, rs, b - a - 0.12, "lower", 4, first)
+    level(ring, ring, a, b, rs, lip=0.06, repeat=4, offset=first, top="deck", belly="belly")
+    for sx in (-1, 0, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 8.4, CY + sy * 5.0
+            rod((x, y, b), (x, y, z0), 0.14, "steel", 5)
+    # On the walls behind the baskets.
+    x, half, a, b = FRAME["wall"]
+    half2, a2, b2 = FRAME["digits"]
+    # (Seen from afar: at fewer pixels a foot than a panel's own.)
+    region("wrap", 2 * half - 0.4, b - a - 0.4, "main", px=22)
+    region("scoreCase", 2 * half2 - 0.2, b2 - a2 - 0.2, "bar", px=36)
+    for s in (-1, 1):
+        px = CX + s * x
+        ln = lambda h, z: [(px, CY - s * h, z), (px, CY + s * h, z)]
+        panel(ln(half, a), ln(half, b), "wrap", (-s, 0), lip=0.2, thick=0.5)
+        panel(ln(half2, a2), ln(half2, b2), "scoreCase", (-s, 0), lip=0.1, thick=0.5)
+    # Over the corners' ways out. (No case: from behind they are not drawn, nor
+    # are the near side's stands under the TV camera.)
+    p, q, a, b = FRAME["ways"]
+    region("wayScreen", math.dist(p, q), b - a, "main", px=26)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            # (From its left to its right, from the floor.)
+            e = [(CX + sx * x, CY + sy * y) for x, y in ((q, p) if sx == sy else (p, q))]
+            nx, ny = outward(*e)
+            if (e[0][0] - CX) * nx + (e[0][1] - CY) * ny > 0:
+                nx, ny = -nx, -ny
+            e = [(x + nx * 0.2, y + ny * 0.2) for x, y in e]
+            SIDES.append((face([(*e[0], a), (*e[1], a), (*e[1], b), (*e[0], b)], "screen", (nx, ny, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "wayScreen"))
+    # What it hangs from.
+    truss(box_foot(18, 10), z2 + 0.1, 1.6, "housing")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 7.4, CY + sy * 3.4
+            box((x - 0.8, y - 0.6, z2 + 1.7), (x + 0.8, y + 0.6, z2 + 3.1), "cabinet")
+            rod((x, y, z2 + 3.1), (x, y, FRAME["up"]), 0.08, "cable", 4)
+    return ring, FRAME["ring"][3]
+
+
 def build_hood():
     (a, ca, z0), (b, cb, z1) = HOOD["foot"], HOOD["head"]
     lo, hi = box_foot(2 * a, 2 * a, ca), box_foot(2 * b, 2 * b, cb)
@@ -5690,7 +5778,7 @@ def build_swell():
     return line, za
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "swell": build_swell, "stadium": build_stadium}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "swell": build_swell, "stadium": build_stadium, "frame": build_frame}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -5779,7 +5867,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "stadium") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "stadium", "frame") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -5933,6 +6021,11 @@ CAMS = {
     "hood": ((13.8, 84.0, 17.6), (47, 25, 30), 40),
     # The marquee's: where two photos of it were taken; one on a corner's wall.
     "marquee": ((191.6, 116.2, 45.2), (47, 25, 37), 14),
+    # The frame's: from where two photos of it were taken; an end's wall.
+    "frame": ((20.0, 25.0, 6.0), (47, 25, 38), 28),
+    "frameFar": ((93.5, 75.0, 8.0), (47, 25, 40), 40),
+    "frameWall": ((60, 40, 10), (-43, 25, 38), 50),
+    "frameWay": ((70, 25, 8), (125, -4, 9), 60),
     # The taper's: from two seats photos of it were taken in; from the floor.
     "taper": ((45.1, -108.8, 47.7), (47, 25, 41), 17),
     "taperSide": ((-73.8, 113.5, 29.7), (47, 25, 41), 14),
