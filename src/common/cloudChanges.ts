@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2193,
+		date: "2026-12-25",
+		text: "In 3D games, a team that has just been scored on gets up the floor the way NBA teams do: the man nearest the ball takes it out of the net and throws it in a little sooner, still without rushing, while his teammates are already running wide up the floor instead of all coming through the middle.",
+	},
+	{
 		n: 2192,
 		date: "2026-12-25",
 		text: "In 3D games, home teams sit at the bench they use in real life: Boston on the left as you see it on TV, Chicago on the right, the visitors on the other one. All 30 NBA arenas and every college arena built from a real one go by this season's games, and the baskets each half go with the benches.",
