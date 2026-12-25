@@ -424,6 +424,9 @@ export type Settings = {
 	// (How many times as often as passScreen.ts has it a ball screen comes with
 	// a pass, settled as it is thrown - 1 if unsaid, 0 none.)
 	passScreen?: number;
+	// (And as often as upScreen.ts has it one comes as the ball is brought up,
+	// settled as the half court begins - UP_SCREEN if unsaid, 0 none.)
+	upScreen?: number;
 	// (Whether a planned ball screen is called off as the man it is for goes in
 	// - screenOff.ts: 1 if unsaid, 0 no.)
 	screenOff?: number;

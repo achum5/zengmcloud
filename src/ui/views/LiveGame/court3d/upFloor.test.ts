@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { type HadIt, overBy, upFloorPace } from "./upFloor.ts";
+import {
+	type HadIt,
+	overBy,
+	overPace,
+	threwPace,
+	upFloorPace,
+} from "./upFloor.ts";
 
 const HAD: HadIt[] = ["set", "kept", "out"];
 
@@ -60,5 +66,27 @@ describe("how fast the ball comes up the floor", () => {
 			}
 		}
 		expect(overBy(0, 7)).toBe(0);
+	});
+	test("he slows over half court, but the one running it keeps going", () => {
+		for (const pace of [6, 8, 10]) {
+			expect(overPace(pace, 0.5)).toBeLessThan(pace);
+		}
+		expect(overPace(18, 0.5)).toBeGreaterThan(16);
+		for (const u of [0, 0.3, 0.7, 1]) {
+			for (let pace = 4; pace < 21; pace++) {
+				expect(overPace(pace + 1, u)).toBeGreaterThanOrEqual(overPace(pace, u));
+				expect(overPace(pace, u)).toBeGreaterThan(2);
+			}
+		}
+	});
+	test("the man who threw it in runs, the more so the sooner the ball is up", () => {
+		expect(threwPace(4, 0.5)).toBeGreaterThan(13);
+		expect(threwPace(7, 0.5)).toBeLessThan(12.5);
+		for (const u of [0, 0.5, 1]) {
+			for (let by = 2; by < 10; by += 0.5) {
+				expect(threwPace(by + 0.5, u)).toBeLessThanOrEqual(threwPace(by, u));
+				expect(threwPace(by, u)).toBeLessThan(17);
+			}
+		}
 	});
 });
