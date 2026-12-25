@@ -17851,9 +17851,10 @@ const bentReach = (b: Body, knee = KNEE_LAND): number =>
 // past that over a foot down, he turns on the ball of it - his heel coming
 // round, his toes where they are on the floor - rather than his leg wrung
 // round over a foot left pointing the old way; and a foot up comes round
-// as it swings.
+// as it swings. (In as far as filmed men's do: his hips come round over the
+// foot he stands on with every step, and it is not dragged round with them.)
 export const FOOT_OUT_MOST = 32;
-export const FOOT_IN_MOST = 10;
+export const FOOT_IN_MOST = 20;
 const FOOT_SOFT = 10;
 // (Pointing on round past his side toward straight back behind him - left
 // planted as he turned right round, or coming round through the air as it

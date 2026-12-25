@@ -24,6 +24,8 @@
 # is on.
 #   ("P", 104.8, 53.0), on flats: a point on the plan, so many feet along the
 # court and across it from the middle of the floor, whichever quarter's.
+# (("P", x, y, None) in late and short: that side of it goes out along the
+# plan's bend, not square to the rows.)
 #   A station that isn't in the same place in every quarter: {"fl": station,
 # ..., "else": station}.
 #   ("F", 12): along a corner's middle flat, 12 ft from its middle toward the
@@ -718,7 +720,7 @@ def build(k, spec):
             # keeps its sides square to the rows, not out along the fan.)
             where_ = {}
             for g in (*dk.get("gaps", ()), *(g for g, _ in (*dk.get("short", ()), *dk.get("late", ())))):
-                Dg = next((st[2] for st in g if isinstance(st, tuple) and len(st) > 2), None)
+                Dg = next((st[-1] if st[0] == "P" else st[2] for st in g if isinstance(st, tuple) and len(st) > 2), None)
                 if FLATS and Dg is not None and g[0] != "at":
                     where_.update({(round((a + b) / 2, 6), round((b - a) / 2, 6)): Dg for a, b in spans(g)})
 

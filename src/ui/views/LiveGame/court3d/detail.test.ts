@@ -44,7 +44,8 @@ describe("3D: step of detail", () => {
 
 	test("a phone begins lean; a step up only quiet, calm, nothing staged", () => {
 		detailTest.phone(true);
-		const t0 = performance.now();
+		// (Whole milliseconds: a part of one rounds a hair short of CALM_MS.)
+		const t0 = Math.round(performance.now());
 		assert.strictEqual(detailAt().at, 0);
 		assert.deepEqual(detailNow(), PHONE_STEPS[0]);
 		// (Calm long enough at the lean step: the step above it.)
