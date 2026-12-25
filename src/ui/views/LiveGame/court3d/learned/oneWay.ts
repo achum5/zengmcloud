@@ -267,3 +267,44 @@ export const formMiss = (
 		return row[b]! + (row[b + 1]! - row[b]!) * w;
 	};
 };
+
+// TO THE CATCH. A man on his way to where he will catch it was told to be there
+// by then, and to be able to stop there: he ran on till the last, 7.8 ft/s 0.4 s
+// before it and 7.0 as he caught it, and then braked. NBA men are quickest 0.7 s
+// before (7.0) and ease all the way in (5.7). Whoever they were and whatever
+// for, they went there one way: with T s left, what they covered in the next
+// 0.4 s was a share of what was left to go and a share of what going on as they
+// were would have covered, give or take little. The same for the man with it on
+// his way to his shot, at the rim or for a three.
+//
+// [T, of what is left, of going on, give or take ft (each way across)]: 12,000
+// catches and 10,000 shots of 81 SportVU games.
+const TO_CATCH: [number, number, number, number][] = [
+	[0.4, 1, 0, 0.07],
+	[0.5, 0.69, 0.15, 0.09],
+	[0.6, 0.5, 0.27, 0.14],
+	[0.8, 0.3, 0.45, 0.2],
+	[1, 0.21, 0.56, 0.27],
+	[1.2, 0.155, 0.635, 0.31],
+	[1.5, 0.1, 0.73, 0.36],
+	[2, 0.053, 0.835, 0.43],
+	[2.5, 0.03, 0.89, 0.46],
+	[3, 0.02, 0.91, 0.45],
+];
+// (How hard he is kept to it. At 2 he still pushed over 12 ft/s/s 21.6% of his
+// last 0.4 s to it, NBA men 17.9; at 8, 18.8.)
+export const TO_CATCH_W = 6;
+export const toCatch = (T: number): [number, number, number] => {
+	let k = 1;
+	while (k < TO_CATCH.length - 1 && T > TO_CATCH[k]![0]) {
+		k++;
+	}
+	const p = TO_CATCH[k - 1]!;
+	const q = TO_CATCH[k]!;
+	const w = Math.min(1, Math.max(0, (T - p[0]) / (q[0] - p[0])));
+	return [
+		p[1] + (q[1] - p[1]) * w,
+		p[2] + (q[2] - p[2]) * w,
+		p[3] + (q[3] - p[3]) * w,
+	];
+};

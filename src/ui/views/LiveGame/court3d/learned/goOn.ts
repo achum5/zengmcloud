@@ -39,12 +39,19 @@
 // at 39 5 more and 3 fewer; at 65 the screens were fewer and nearer the ball.)
 export const GO_ON_W = 45;
 // His draw is from this share of NBA men up, by who he is (goOnWho): the
-// defense and the man with it are told the most; a mate off the ball less,
-// and he turned about as often as NBA mates with less off him.
-const GO_ON_FROM = [0.2, 0.2, 0.7, 0.2];
+// defense is told the most; a mate off the ball less, and he turned about as
+// often as NBA mates with less off him. The man with it has the whole of their
+// draw: held from 0.2 up (and by a screen as far as 0.9 of them, GO_ON_HARD),
+// once he had had it a second he pushed over 12 ft/s/s 17.8% of the time, NBA
+// men 14.9; so, 16.0.
+const GO_ON_FROM = [0.2, 0.2, 0.7, 0];
 // (Due somewhere within this many tenths: this share.)
 export const GO_ON_DUE = 20;
 export const GO_ON_MOST = 0.99;
+// (And a mate, for a catch. At the other's share as the defense is, one man in a hundred
+// each time, a man coming for a catch was at the hardest NBA men ever went
+// again and again: over 17 ft/s/s 7.5% of his last 0.4 s to it, NBA 4.3; 5.1.)
+export const GO_ON_MOST_OFF = 0.95;
 // THE MAN WITH THE BALL IS HELD TO IT HARDEST. He is told the most, most of it
 // far harder than the rest are (to a screen, off it, in at his shot), and at
 // GO_ON_W he turned as hard as they said: 2.9 ft off his way in 0.4 s one time
@@ -64,7 +71,7 @@ export const GO_ON_BALL_DUE = 8;
 // the 99th; so, 1.90 and 2.8, NBA men 1.89 and 2.7, and as quick into it.)
 export const GO_ON_MORE = 0.15;
 export const GO_ON_ROUND = 0.5;
-export const GO_ON_HARD = 0.9;
+export const GO_ON_HARD = 0.7;
 // And where he is due, at his shot or at a catch, he is kept where he can
 // still turn to it from the way he is going, at this at the hardest, ft/s/s,
 // and so hard. (Jumpers he was to stop for at 18, and the rest had no such
@@ -75,6 +82,27 @@ export const SHOT_TURN = 10;
 export const SHOT_TURN_W = 16;
 export const CATCH_TURN = 12;
 export const CATCH_TURN_W = 4;
+// (IN A SCREEN men change their way more than other mates going at their pace,
+// so many times as far, the one setting it and the one it is for alike: they
+// start for it, come off it, roll. 27 games, at .3, .5, .7 and .85 of each:
+// coming 1.3 1.3 1.2 1.15; the man it is for from 1.5 s before it, the screener
+// from 0.6, and both to 0.8 s after, 1.8 1.7 1.6 1.4; to 1.8 s after 1.4 1.35
+// 1.3 1.2. Held as the others were, 9 in 100 of the screens on the ball and 15
+// off it were gone, and off one NBA men pushed over 12 ft/s/s 25% of the time,
+// ours 15.)
+const IN_SCREEN = { coming: 1.2, on: 1.5, off: 1.3, over: 8, last: 18 };
+export const SETS_FROM = 6;
+export const USES_FROM = 15;
+// By how many tenths since it began (less than 0: till it does), and from how
+// many before it he is in it.
+export const screenGives = (since: number, from: number): number =>
+	since < -from
+		? IN_SCREEN.coming
+		: since <= IN_SCREEN.over
+			? IN_SCREEN.on
+			: since <= IN_SCREEN.last
+				? IN_SCREEN.off
+				: 1;
 // (How much of his draw he keeps from one decision to the next, 0.2 s on:
 // NBA men's went together 0.5 at 0.2 s, 0.2-0.3 at 0.4 s.)
 export const GO_ON_KEEP = 0.5;
@@ -148,9 +176,10 @@ export const goOnFar = (
 	v: number,
 	u: number,
 	due: boolean,
+	most = GO_ON_MOST,
 ): number => {
 	const from = GO_ON_FROM[who]!;
-	const share = due ? GO_ON_MOST : Math.min(GO_ON_MOST, from + (1 - from) * u);
+	const share = due ? most : Math.min(GO_ON_MOST, from + (1 - from) * u);
 	const tab = GO_ON_TAB[who]!;
 	const g = Math.min(tab.length - 1, Math.max(0, v / GO_ON_DV));
 	const g0 = Math.min(tab.length - 2, Math.floor(g));

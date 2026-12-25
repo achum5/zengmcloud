@@ -6,7 +6,15 @@ import {
 	playLearned,
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
-import { goOnFar, goOnGround, goOnWho, offFloor } from "./goOn.ts";
+import {
+	goOnFar,
+	goOnGround,
+	goOnWho,
+	offFloor,
+	screenGives,
+	SETS_FROM,
+	USES_FROM,
+} from "./goOn.ts";
 import { type Nets, parseNets } from "./nets.ts";
 import { OVER_HALF } from "../rules.ts";
 
@@ -34,7 +42,8 @@ test("how far off his way a man may be goes with his draw and his pace", () => {
 	for (const who of [0, 1, 2, 3]) {
 		for (const v of [0, 3, 9, 14, 30]) {
 			let was = 0;
-			for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+			// (The man with it has the whole of their draw, from none on.)
+			for (const u of [0.05, 0.25, 0.5, 0.75, 1]) {
 				const far = goOnFar(who, v, u, false);
 				expect(far).toBeGreaterThan(was);
 				was = far;
@@ -43,6 +52,19 @@ test("how far off his way a man may be goes with his draw and his pace", () => {
 			expect(goOnFar(who, v, 0, true)).toBeCloseTo(was);
 			expect(was).toBeLessThan(4);
 		}
+	}
+});
+
+test("in a screen he may change his way more, the most as it is set", () => {
+	for (const from of [SETS_FROM, USES_FROM]) {
+		const before = screenGives(-from - 5, from);
+		const on = screenGives(0, from);
+		const after = screenGives(12, from);
+		expect(before).toBeGreaterThan(1);
+		expect(on).toBeGreaterThan(before);
+		expect(after).toBeGreaterThan(1);
+		expect(after).toBeLessThan(on);
+		expect(screenGives(40, from)).toBe(1);
 	}
 });
 

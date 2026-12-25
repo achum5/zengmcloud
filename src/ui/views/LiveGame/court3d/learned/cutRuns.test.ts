@@ -290,12 +290,12 @@ const cutsBehind = (seeds: number) => {
 };
 
 test("mates keep going in behind drives", () => {
-	// (0.37 as this was written, 0.34 before it; the NBA is above both. 200
-	// drives give it 0.034 either way, so this is a floor for a change that
+	// (0.37 as this was written, 0.34 before it; the NBA is above both. 400
+	// drives give it 0.024 either way, so this is a floor for a change that
 	// takes the cuts away, not a measure: that is whole games, three lots of
 	// eight or more, since one lot by itself runs 0.35 to 0.41 of the same
 	// engine.)
-	const { drives, share } = cutsBehind(80);
-	expect(drives).toBeGreaterThan(120);
+	const { drives, share } = cutsBehind(160);
+	expect(drives).toBeGreaterThan(240);
 	expect(share).toBeGreaterThan(0.27);
 }, 480_000);

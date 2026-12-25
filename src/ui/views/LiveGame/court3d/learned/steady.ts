@@ -1,4 +1,4 @@
-// A DEFENDER SETTLES: he goes on much as he is going, a little easier, unless
+// A MAN SETTLES: he goes on much as he is going, a little easier, unless
 // something makes him change - and the harder the change, the less likely.
 //
 // The mover was fitted one decision at a time, on men going as NBA men went.
@@ -23,7 +23,12 @@
 // little over what NBA men covered off the ball and a little under on it: it
 // is what is asked, and the other pulls have their say too.
 
-// (Off the ball, and the man on the one with it: how hard, and how much of
-// going on.)
-export const STEADY_W = [8, 8];
-export const STEADY_ON = [0.85, 0.7];
+// THE OFFENSE TOO. Most of what had them start and stop too sharply was what
+// they were told (engine askedOf: as he can do it); this is what the mover does
+// by itself: a mate over 12 ft/s/s 8.0% of the time with it, 8.8 with a third of
+// it, NBA mates 7.0. Men in a screen less of it (goOn.ts screenGives).
+
+// (Off the ball, the man on the one with it, a mate, the man with it: how hard,
+// and how much of going on.)
+export const STEADY_W = [8, 8, 8, 8];
+export const STEADY_ON = [0.85, 0.7, 0.95, 0.85];

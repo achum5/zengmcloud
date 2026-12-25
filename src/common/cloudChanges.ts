@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2198,
+		date: "2026-12-25",
+		text: "In 3D games, players on offense move more smoothly in the half court: the men without the ball ease in and out of their runs the way NBA players do instead of starting and stopping sharply, and they slow into a catch. Players cutting off a screen still go hard.",
+	},
+	{
 		n: 2197,
 		date: "2026-12-25",
 		text: "In 3D games, a team that gets a defensive rebound comes up the floor the way NBA teams do: the others are off as the ball is pulled down, running wide instead of up the middle in a bunch, the first pass is caught on the run, and the ball gets over half court a little sooner.",
