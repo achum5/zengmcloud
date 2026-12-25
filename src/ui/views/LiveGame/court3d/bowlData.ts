@@ -462,6 +462,32 @@ const STADIUM = {
 	gold: "#d6a72a",
 };
 const STADIUM_FLOOR = { side: 5, end: 7, color: "#6c2e2d" };
+// The Forum's (see tools/court3d-arena/arenas.py): dark steps between its gold
+// and its orange seats, a grey curtain all round behind them.
+const FORUM = {
+	plaster: "#77726c",
+	cream: "#cfccc6",
+	column: "#6c6d72",
+	pilaster: "#8f8d8b",
+	slab: "#5a5552",
+	tread: "#3a3130",
+	boxFront: "#8a4a2b",
+	tunnelWall: "#26242a",
+	tanEdge: "#8d7c5a",
+	steel: "#b9bcc2",
+	ceiling: "#151517",
+	woodLight: "#552c24",
+	woodDark: "#3a3226",
+};
+const FORUM_FLOOR = { side: 6, end: 8, color: "#552c24" };
+// (By each of the short names a league may have the Lakers under.)
+const lakersFrom = (from: number, to: number) =>
+	["LAL", "LA", "LAE"].map((abbrev) => ({
+		abbrev,
+		region: "Los Angeles",
+		from,
+		to,
+	}));
 
 // THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
 // arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
@@ -601,6 +627,43 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			cream: "#cbbfa8",
 		},
 		board: "drum",
+	},
+	// The Forum in Inglewood (from the last day of 1967 to the spring of 1999; the
+	// Great Western Forum from December 1988; without basketball since), off its
+	// photos of 1974, 1986, 1987 and the 1990s, most of them of the 1990s. The
+	// building stayed as it was; the board over center court did not: a bowed face
+	// of bulbs, four signs hung over it by 1986 (when they were first there no
+	// picture says), one of eight sides with pictures from 1991-92 on.
+	// (Nothing in color of its seats before the 1980s: they are taken to have been
+	// gold and orange all along.)
+	forum68: {
+		v: 1,
+		file: "forum",
+		homeBench: "right",
+		old: true,
+		homes: lakersFrom(1968, 1984),
+		colors: FORUM,
+		floor: FORUM_FLOOR,
+		board: "arch",
+	},
+	forum85: {
+		v: 1,
+		file: "forum",
+		homeBench: "right",
+		old: true,
+		homes: lakersFrom(1985, 1991),
+		colors: FORUM,
+		floor: FORUM_FLOOR,
+		board: "archSigns",
+	},
+	forum: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: lakersFrom(1992, 1999),
+		colors: FORUM,
+		floor: FORUM_FLOOR,
+		board: "octagon",
 	},
 	// Crypto.com Arena (opened for 1999-2000; its ribbon boards are 2022's, its
 	// center board 2024's) - the Clippers' too, until they built their own.

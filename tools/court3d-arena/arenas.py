@@ -17773,6 +17773,290 @@ ARENAS["chicagoStadium"] = {
 }
 
 
+# THE FORUM, Inglewood (1967; the Great Western Forum from 1988): the Lakers'
+# home from the last day of 1967 to 1999 (bowlData.ts ARENA_BOWLS `homes`).
+# Measured (2026-12-25) off nine photos of games between 1986 and 1994 whose
+# cameras were solved from the court's lines (arenas/forum/measure), eight of
+# them together, the scoreboard and the roof's ring among what they share; the
+# rows from its seating chart, and the upper ones' numbers from the seats people
+# have rated. Right to about a foot, the last rows and the roof's rim to three.
+#   A round hall, 386 ft across inside, under a dark roof hung on forty cables
+# from its rim to a steel ring over the floor; a grey curtain in folds all round
+# it from the last rows up to a pale ceiling round the edge. Two levels, 36
+# sections each. The lower one follows the rink: 23 rows along the sides, its
+# first nine gone round the ends, where folding chairs stand on low steps on a
+# white floor; at each corner a gate under a lit sign. Behind it a walk, and a
+# concrete wall; the upper level starts on that and goes back as far as the
+# round wall lets it: 28 rows at the sides, ten at the ends. Every other section
+# of it has a way in at its front, in place of its first four rows. The seats:
+# gold on the far side from TV, orange on the near one, the line between them
+# through the middle of both ends.
+_FOR_BACK = 22.0  # the stands' front, past the sidelines
+_FOR_FT = 64.0  # from there on back to the lower level's last row's
+_FOR_OUT = [(32.0, 111.0), (66.0, 104.0), (98.0, 90.0), (126.0, 69.5), (146.0, 40.0), (155.0, 10.0)]
+_FOR_FACETS = _bgn_in(_FOR_OUT, _FOR_FT)
+_FOR_LOW = {"front": _FOR_BACK, "rows": 23, "rd": _FOR_FT / 23, "z0": 1.0, "rise": (0.75, 0.028)}
+_FOR_LATE = 9
+# The upper level's front.
+_FOR_UP_AT = [(0.0, 116.4), (36.0, 116.4), (66.0, 111.6), (92.0, 102.4), (115.0, 89.0), (134.0, 73.0), (149.0, 54.0), (159.5, 32.0), (165.0, 12.0), (165.0, 0.0)]
+_FOR_UPPER = {"D": 91.4, "at": _FOR_UP_AT}
+_FOR_UP = {"front": 94.4, "rows": 28, "rd": 2.63, "z0": 32.0, "rise": (1.36, 0.0)}
+_FOR_WALL_R = 193.0
+# How many rows each section has, from an end's middle round to a side's, ten
+# degrees each; those with a way in start at the fifth.
+_FOR_ROWS = (10, 11, 13, 15, 19, 22, 25, 23, 28, 28)
+_FOR_WAYS = (0, 2, 4, 6, 8)
+
+
+# The gates at its corners, under a lit sign or two (feet along and across from
+# the middle: a gate's middle, and where the first rows stop beside it). The
+# left end's are narrower and further round, a wedge of six rows on the floor
+# between each and the end's chairs.
+_FOR_GATES = {
+    "right": {"only": ("fr", "nr"), "at": (106.8, 34.0), "w": 17.6, "from": (101.9, 41.3)},
+    "left": {"only": ("fl", "nl"), "at": (98.1, 45.5), "w": 10.0, "from": (95.3, 49.6)},
+}
+
+
+def _for_ray(deg, on=0.0, r0=90.0, r1=215.0):
+    # A line on the plan straight out from the middle of the floor, so many
+    # degrees from an end's; or one beside it, `on` ft toward the side.
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return [(r * c - on * s, r * s + on * c) for r in (r0, r1)]
+
+
+def _for_at(deg, D, on=0.0):
+    # Where such a line crosses the upper level's row so far out, and the way
+    # out from the floor there.
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    best = None
+    for (x0, y0), (x1, y1) in zip(_FOR_UP_AT, _FOR_UP_AT[1:]):
+        ln = math.hypot(x1 - x0, y1 - y0)
+        nx, ny = (y0 - y1) / ln, (x1 - x0) / ln
+        if nx * c + ny * s > 0.05:
+            r = (nx * (x0 + on * s) + ny * (y0 - on * c) + D - _FOR_UPPER["D"]) / (nx * c + ny * s)
+            best = min(best, (r, nx, ny)) if best else (r, nx, ny)
+    r, nx, ny = best
+    return r * c - on * s, r * s + on * c, nx, ny
+
+
+# The white fronts of the hall's four air shafts, in the last rows of the
+# sections 20 degrees from the sides' middles: how wide, how high, from which
+# row on back.
+_FOR_SHAFT = {"deg": 70.0, "half": 5.7, "row": 20, "z": (57.0, 69.4)}
+
+
+def _for_section(k, rows):
+    # No rows (from, to) in the upper level's kth section from an end's middle.
+    # (Short of the aisles on both sides of it.)
+    a, b = _for_ray(10.0 * k + 5.0, -2.1), _for_ray(10.0 * k - 5.0, 2.1)
+    if k == 0:
+        return [{"q": q, "rows": rows, "lines": (a, a)} for q in (("fr", "nr"), ("nl", "fl"))]
+    if k == 9:
+        return [{"q": q, "rows": rows, "lines": (b, b)} for q in (("fl", "fr"), ("nr", "nl"))]
+    return [{"q": (q, q), "rows": rows, "lines": (a, b) if q in ("fr", "nl") else (b, a)} for q in ("fl", "fr", "nl", "nr")]
+
+
+def _for_decks():
+    seats = {"seatW": 1.68, "mats": ("tread", "slab", "tread"), "aisleW": 3.6, "handrails": False}
+    ring = ("ring",)
+    # Orange on the near side, from the middle of the one end to that of the other.
+    near = lambda kind: [(("from", "nr", E(0.0), "nl", E(0.0)), 0, 99, kind)]
+    low, up = _FOR_LOW, _FOR_UP
+    ln = lambda *p: {"line": [p[:2], p[2:]]}
+    cuts = [c for k, n in enumerate(_FOR_ROWS) if n < up["rows"] for c in _for_section(k, (n, up["rows"]))]
+    cuts += [c for k in _FOR_WAYS for c in _for_section(k, (0, 4))]
+    x, y, nx, ny = _for_at(_FOR_SHAFT["deg"], up["front"] + _FOR_SHAFT["row"] * up["rd"])
+    beside = lambda w: [(x - ny * w - 80 * nx, y + nx * w - 80 * ny), (x - ny * w + 20 * nx, y + nx * w + 20 * ny)]
+    a, b = beside(_FOR_SHAFT["half"]), beside(-_FOR_SHAFT["half"])
+    cuts += [{"q": (q, q), "rows": (_FOR_SHAFT["row"], 23), "lines": (a, b) if q in ("fr", "nl") else (b, a)} for q in ("fl", "fr", "nl", "nr")]
+    return [
+        {
+            **seats, **low, "kind": "lower", "span": ring, "wall": "boxFront", "foot": 0.0, "lip": 0.0, "rail": 0.0,
+            "kinds": near("third"),
+            "late": [(("end", ("P", *g["from"], None), side), _FOR_LATE) for side, g in _FOR_GATES.items()],
+            "aisles": [
+                {"at": S(0.0), "rows": (0, 13)}, {"at": S(0.0), "rows": (16, 23)},
+                ln(19.4, 47.0, 22.4, 111.0), ln(38.6, 45.3, 47.0, 108.4), ln(62.6, 59.7, 71.0, 102.0), ln(78.2, 49.5, 95.0, 91.5), ln(92.0, 45.0, 115.0, 77.0),
+                ln(108.0, 42.0, 133.0, 59.4), ln(115.0, 30.4, 148.6, 41.4), ln(117.6, 12.2, 153.4, 20.9), E(0.0),
+            ],
+            "ways": [
+                *(
+                    {
+                        "at": [_bgn_p(*g["at"])], "only": g["only"], "w": g["w"], "rows": (_FOR_LATE, _FOR_LATE + 1), "foot": 0.0, "door": 7.2, "stairs": (), "accent": "tunnelWall",
+                        "wayMat": "boxFront", "endMat": "tunnelWall", "signMat": "black", "h0": 0.2, "h1": 0.4, "hb": 0.4, "lip": 0.6, "exit": False,
+                    }
+                    for g in _FOR_GATES.values()
+                ),
+                {"at": [S(0.0)], "w": 7.4, "rows": (13, 16), "door": 7.4, "stairs": (), "accent": "tunnelWall", "wayMat": "tunnelWall", "endMat": "tunnelWall", "h0": 0.6, "h1": 0.6, "exit": False},
+            ],
+        },
+        {
+            **seats, **up, "plan": _FOR_UPPER, "kind": "upper", "span": ring, "wall": "pilaster", "foot": 31.0, "rail": 0.0,
+            "kinds": near("fourth"),
+            "aisles": [{"line": _for_ray(10.0 * k + 5.0)} for k in range(9)],
+            "cuts": cuts,
+        },
+    ]
+
+
+def _for_strips():
+    n = 24.0
+    out = []
+    put = lambda span, mat, pts, **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": n, **kw})
+    ring = ("ring",)
+    up = {"plan": _FOR_UPPER}
+    f = _FOR_UP["front"]
+    # The walk behind the lower level, a step up from its last row.
+    put(ring, "slab", [(86.0, 23.9), (86.0, 24.8), (102.0, 24.8)])
+    # The upper level's wall, its rail; the floor of the ways in.
+    put(ring, "pilaster", [(f - 0.4, 24.8), (f - 0.4, 33.6), (f, 33.6), (f, 32.0)], **up)
+    put(ring, "slab", [(f, 32.0), (f + 10.6, 32.0)], **up)
+    return out
+
+
+def _for_boxes():
+    out = []
+    put = lambda mat, x, y, z: out.append({"mat": mat, "x": tuple(sorted(47.0 + v for v in x)), "y": tuple(sorted(25.0 - v for v in y)), "z": z})
+    return out
+
+
+def _for_panels():
+    out = []
+    up, rd = _FOR_UP, _FOR_UP["rd"]
+
+    def put(mat, pts, way):
+        # Alike in every quarter (once, where it is on a line between two).
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                if (sy < 0 and max(abs(p[1]) for p in pts) < 8.0) or (sx < 0 and max(abs(p[0]) for p in pts) < 8.0):
+                    continue
+                out.append({"mat": mat, "pts": [(47.0 + sx * x, 25.0 - sy * y, z) for x, y, z in pts], "out": (sx * way[0], -sy * way[1], way[2])})
+
+    # The ways in at the upper level's front: a wide dark doorway each, in the
+    # wall under the rows it has none of; a wall down each side of where they
+    # would be.
+    for k in _FOR_WAYS:
+        x, y, nx, ny = _for_at(10.0 * k, up["front"] - 0.5)
+        put("tunnelWall", [(x - ny * w, y + nx * w, z) for w, z in ((-7.5, 24.8), (7.5, 24.8), (7.5, 32.3), (-7.5, 32.3))], (-nx, -ny, 0))
+        for sd in (-1, 1) if k else (1,):
+            at = lambda D, k=k, sd=sd: _for_at(10.0 * k + sd * 5.0, D, -sd * 2.1)[:2]
+            t = math.radians(10.0 * k + sd * 5.0)
+            for i in range(4):
+                p, q, z = at(up["front"] + i * rd), at(up["front"] + (i + 1) * rd), up["z0"] + i * up["rise"][0] + 0.5
+                put("pilaster", [(*p, up["z0"]), (*q, up["z0"]), (*q, z), (*p, z)], (sd * math.sin(t), -sd * math.cos(t), 0))
+    # The air shafts.
+    x, y, nx, ny = _for_at(_FOR_SHAFT["deg"], up["front"] + _FOR_SHAFT["row"] * rd)
+    h, (z0, z1) = _FOR_SHAFT["half"], _FOR_SHAFT["z"]
+    at = lambda w, d: (x - ny * w + nx * d, y + nx * w + ny * d)
+    put("cream", [(*at(-h, 0), z0), (*at(h, 0), z0), (*at(h, 0), z1), (*at(-h, 0), z1)], (-nx, -ny, 0))
+    for w in (-h, h):
+        put("cream", [(*at(w, 0), z0), (*at(w, 12.0), z0), (*at(w, 12.0), z1), (*at(w, 0), z1)], (-ny * w, nx * w, 0))
+    put("cream", [(*at(-h, 0), z1), (*at(h, 0), z1), (*at(h, 12.0), z1), (*at(-h, 12.0), z1)], (0, 0, 1))
+    # What hangs across the right end's gates, behind their signs: two orange
+    # sheets across the near one, an olive one drawn aside in the far one.
+    (x, y), nx, ny = _FOR_GATES["right"]["at"], 0.828, 0.561
+    for side, mat, a, b in ((-1, "boxFront", -5.3, 1.6), (-1, "boxFront", 3.5, 8.6), (1, "tanEdge", -5.4, -2.2)):
+        pts = [(47.0 + x - ny * w + nx * 2.4, 25.0 - side * (y + nx * w + ny * 2.4), z) for w, z in ((a, 0.0), (b, 0.0), (b, 7.2), (a, 7.2))]
+        out.append({"mat": mat, "pts": pts, "out": (-nx, side * ny, 0)})
+    # The white floor beside the ends' steps, on to the gates.
+    for s in (-1, 1):
+        for t in (-1, 1):
+            pts = [(57.0, 27.0), (115.0, 27.0), (110.0, 32.0), (99.0, 45.0), (86.0, 47.0), (57.0, 34.0)]
+            out.append({"mat": "cream", "pts": [(47.0 + s * x, 25.0 - t * y, 0.03) for x, y in pts], "out": (0, 0, 1)})
+    return out
+
+
+def _for_blocks():
+    # The folding chairs round the ends: five rows on the floor, thirteen up low
+    # steps, two white ways up through them; one half gold, one orange.
+    chair = {"seatW": 1.7, "pitch": 3.05, "aisles": (0.0,), "aisleW": 4.2, "stepMat": "cream", "mats": ("cream", "black"), "foot": 0.0}
+    out = []
+    for s in (-1, 1):
+        for side, kind in ((-1, "lower"), (1, "third")):
+            for x, rows, z0, rise in ((58.5, 5, 0.03, 0.0), (58.5 + 5 * 3.05, 13, 0.45, 0.45)):
+                b = {**chair, "kind": kind, "w": 26.8, "at": (47.0 + s * x, 25.0 + side * 13.4), "face": 180.0 if s > 0 else 0.0, "rows": rows, "z0": z0, "rise": rise}
+                if s < 0 and rows == 13:
+                    # (By the wedge their rows get shorter on the way up.)
+                    b["ends"] = [(back, *sorted((-side * 13.4, side * (13.4 - cut)))) for back, cut in ((0.0, 1.0), (21.0, 5.4), (39.7, 5.4))]
+                out.append(b)
+    # The wedges by the left end's gates: the widest row last.
+    for side, kind in ((-1, "lower"), (1, "third")):
+        t = math.radians(34.1)
+        fx, fy, back = math.cos(t), -side * math.sin(t), 6 * 2.9
+        out.append({
+            "kind": kind, "seatW": 1.62, "pitch": 2.9, "rows": 6, "z0": 0.35, "rise": 1.2, "mats": ("tread", "slab"), "foot": 0.0,
+            "at": (47.0 - 98.9 + fx * back, 25.0 + side * 40.0 + fy * back), "face": math.degrees(math.atan2(fy, fx)),
+            "ends": [(b, *sorted((side * 0.0, -side * w))) for b, w in ((0.0, 4.6), (back, 13.2))],
+        })
+    # Along the sides, white covers on them.
+    for t in (-1, 1):
+        out.append({"kind": "fifth", "seatW": 1.7, "z0": 0.0, "pitch": 2.9, "aisleW": 3.4, "rows": 1, "w": 92.0, "aisles": (-20.0, 0.0, 20.0), "at": (47.0, 25.0 + t * 43.4), "face": 270.0 if t > 0 else 90.0})
+    return out
+
+
+ARENAS["forum"] = {
+    "SIDE_BACK": _FOR_BACK,
+    "END_BACK": round(_FOR_OUT[-1][0] - _FOR_FT - 47.0, 3),
+    "RC": 0.3,
+    "FACETS": _FOR_FACETS,
+    "SEAT_W": 1.68,
+    "WALL": "plain",
+    "SEAT": "#c9b45c",
+    "SEAT_UPPER": "#c9b45c",
+    "SEAT_THIRD": "#c4682e",
+    "SEAT_FOURTH": "#c4682e",
+    "SEAT_FIFTH": "#d9d9de",
+    "TRIM": "#b9b2a4",
+    "CREAM": "#cfccc6",
+    "PILASTER": "#8f8d8b",
+    "PLASTER": "#77726c",
+    "BOX_FRONT": "#8a4a2b",
+    "TAN_EDGE": "#8d7c5a",
+    "COLUMN": "#6c6d72",
+    "WOOD_LIGHT": "#552c24",
+    "WOOD_DARK": "#3a3226",
+    "TREAD": "#3a3130",
+    "SLAB": "#5a5552",
+    "TUNNEL_WALL": "#26242a",
+    "STEEL": "#b9bcc2",
+    "CEIL": "#151517",
+    "HOUSE": 0.12,
+    "LAMP_POWER": 11000,
+    "ROOF": "hung",
+    "ROOF_Z": 60.0,
+    "CATWALK_Z": 56.0,
+    "HUNG": {
+        "n": 40, "ring": (11.4, 17.4, 54.4, 56.4), "cable": 0.16,
+        "dip": [(0.0, 55.6), (17.4, 55.6), (34.0, 56.2), (57.0, 57.6), (82.0, 60.0), (125.0, 67.6), (175.0, 80.0), (_FOR_WALL_R, 85.0)], "deck": 1.0,
+        "cove": [(175.0, 77.4), (_FOR_WALL_R + 0.8, 77.4)], "downlights": ((182.0, 186.5), 60),
+        "curtain": (_FOR_WALL_R, 77.6, 130, 1.4), "hem": [(0.0, 38.0), (30.0, 40.0), (50.0, 48.0), (90.0, 50.0)],
+        "lamps": [(34.0, 54.4, 16, 4.0), (57.0, 55.6, 28, 3.0), (82.0, 57.8, 28, 7.0)],
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "woodLight",
+    "FLOOR_OUT": 30.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 190.0,
+    "BANNERS_END_Z": 73.5,
+    "BANNERS_NEXT": 47.0 - 190.0,
+    "BANNERS_ROUND": 190.0,
+    "BANNERS_LONG": 110.0,
+    "DECKS": {
+        "at": {"ribbon": 88.0, "ribbons": [(33.0, 33.0), (33.0, 33.0)], "upper": (91.4, 32.0), "top": (168.0, 69.5)},
+        "bends": True,
+        "aisleW": 3.6,
+        "railMat": "rail",
+        "stepLights": False,
+        "decks": _for_decks(),
+        "strips": _for_strips(),
+        "boxes": _for_boxes(),
+        "panels": _for_panels(),
+        "blocks": _for_blocks(),
+    },
+}
+
+
 # THE STATE FARM CENTER, Champaign (1963, rebuilt inside 2016), Illinois's -
 # and, in grey, one of the buildings a school with fifteen thousand seats or
 # more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-25) off ten

@@ -409,6 +409,22 @@ const STADIUM_SPEC = {
 	},
 	jumbotron: { style: "cube", board: "garden" },
 } as const;
+// The Forum's: gold seats on the far side, orange ones on the near, white covers
+// on the chairs along the floor.
+const FORUM_SPEC = {
+	stands: {
+		seat: "#c9b45c",
+		seatUpper: "#c9b45c",
+		// (Orange, as deep as shows it next to the gold: see bowlGl.ts seatSeen.)
+		seatThird: "#863d00",
+		seatFourth: "#863d00",
+		seatFifth: "#d9d9de",
+		trim: "#8a4a2b",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "garden" },
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -424,6 +440,16 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"CHI|Chicago|chicagoStadium47": STADIUM_SPEC,
 	"CHI|Chicago|chicagoStadium76": STADIUM_SPEC,
 	"CHI|Chicago|chicagoStadium": STADIUM_SPEC,
+	// The Forum's.
+	"LAL|Los Angeles|forum68": FORUM_SPEC,
+	"LA|Los Angeles|forum68": FORUM_SPEC,
+	"LAE|Los Angeles|forum68": FORUM_SPEC,
+	"LAL|Los Angeles|forum85": FORUM_SPEC,
+	"LA|Los Angeles|forum85": FORUM_SPEC,
+	"LAE|Los Angeles|forum85": FORUM_SPEC,
+	"LAL|Los Angeles|forum": FORUM_SPEC,
+	"LA|Los Angeles|forum": FORUM_SPEC,
+	"LAE|Los Angeles|forum": FORUM_SPEC,
 	// Boston Garden's: wooden ones till 1969 (see bowlData.ts: a guess), red all
 	// over after it, its lower ones gold in the end.
 	"BOS|Boston|bostonGarden47": {

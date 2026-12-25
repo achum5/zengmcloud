@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2215,
+		n: 2216,
 		date: "2026-12-25",
 		text: "In 3D games, players hand the ball off about as often as NBA teams do: a teammate runs over, takes it out of the hands of the man who has it, and goes. Players also stand holding the ball for five seconds or more less often.",
+	},
+	{
+		n: 2215,
+		date: "2026-12-25",
+		text: "The Lakers' old Forum in Inglewood is in 3D games, for the seasons they really played there, 1968 to 1999. It's built to its real size from photos: the round hall under its hanging roof, gold seats on one side and orange ones on the other. Three scoreboards hang there over the years, as in life, the last one with a picture and all ten players' points and fouls, and it becomes the Great Western Forum in 1989. You can pick a seat by its real section.",
 	},
 	{
 		n: 2214,

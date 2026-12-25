@@ -199,6 +199,8 @@ MATS = [
     ("paint", "#000000", 0.6),
     # (A case painted red: Chicago Stadium's last board.)
     ("case", "#8e221c", 0.45),
+    # (And one painted violet: the Forum's, of 1991.)
+    ("violet", "#17153a", 0.45),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 SCREEN = MAT["screen"]
@@ -6785,6 +6787,261 @@ def build_matrix():
     return box_foot(2 * a, 2 * a), z0
 
 
+# The Forum's of 1967 to 1991 (STYLE=arch), off a picture of 1974, and the same
+# with a square of four signs hung over it (STYLE=archSigns), off five of 1986
+# and 1987 (three of their cameras solved together: 22.2 ft wide at its head,
+# 32.5 to 45.6 ft up): four faces of bulbs under a bowed head, narrower down,
+# in a grey rim, on one stem; a lit sign under each, first a short one, then
+# four right round with nothing between them but their braces.
+ARCH = {
+    "foot": (9.0, 32.5),
+    "head": (11.1, 44.2),
+    "bow": 1.4,
+    "rim": 0.55,
+    "short": (3.7, 29.0, 32.0),
+    "under": (8.2, 29.0, 32.0),
+    "over": (8.9, 47.8, 50.9),
+    "stem": 0.75,
+    "up": 66.0,
+}
+
+
+def bowed(k):
+    """How high over its corners its head is, k of the way out from the middle."""
+    return ARCH["bow"] * (1 - k * k)
+
+
+# One board right across in front of the curtain at each end, off seven pictures
+# of 1986 to the 1990s: six signs, four dark panes between them, the score in the
+# middle. (By how far they are from the middle, to the right as it is read.)
+LONG_BOARD = {"d": 184.0, "half": 55.5, "z": (54.7, 57.7), "pane": (55.05, 57.35)}
+LONG_PANES = ((-54.9, -45.6), (-35.5, -26.6), (-16.5, -7.0), (7.0, 16.5), (26.6, 35.5), (45.6, 54.9))
+
+
+def long_boards(shows):
+    d, h, (z0, z1), (p0, p1) = (LONG_BOARD[k] for k in ("d", "half", "z", "pane"))
+    region("archScore", 9.6, p1 - p0, "main", px=30)
+    for reg in shows:
+        region(reg, 9.2, p1 - p0, "name", px=30 if reg == "archSign" else 4)
+    for o in ((1, 0), (-1, 0)):
+        at = lambda u, z, k=0.0: (CX + o[0] * (d + k), CY + o[0] * u, z)  # noqa: E731, B023
+        way = (-o[0], 0, 0)
+        for reg, (a, b) in zip((*shows, "archScore"), (*LONG_PANES, (-4.8, 4.8))):
+            SIDES.append((face([at(a, p0), at(b, p0), at(b, p1), at(a, p1)], "screen", way, uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), reg))
+        k = 0.05
+        face([at(-h, z0, k), at(h, z0, k), at(h, z1, k), at(-h, z1, k)], "housing", way)
+        for z, w in ((z0, -1), (z1, 1)):
+            face([at(-h, z, k), at(h, z, k), at(h, z, 0.9), at(-h, z, 0.9)], "housing", (0, 0, w))
+        for u in (-h, h):
+            face([at(u, z0, k), at(u, z1, k), at(u, z1, 0.9), at(u, z0, 0.9)], "housing", (0, o[0] * u, 0))
+
+
+def build_arch():
+    A = ARCH
+    (a, z0), (b, z1) = A["foot"], A["head"]
+    top = z1 + A["bow"]
+    e, n = A["rim"], 10
+    half = lambda z: a + (b - a) * (z - z0) / (z1 - z0)  # noqa: E731
+    # (The face inside its rim; the picture as wide as its head and as high as the
+    # middle of it.)
+    region("archFace", 2 * b, top - z0, "main", px=44)
+    ks = [2 * i / n - 1 for i in range(n + 1)]
+    for o in WAYS:
+        at = lambda k, z, w=None: (CX + o[0] * half(z) + o[1] * (w or half(z)) * k, CY + o[1] * half(z) - o[0] * (w or half(z)) * k, z)  # noqa: E731, B023
+        inner = [(-1, z0 + e), (1, z0 + e), *((k, z1 + bowed(k) - 0.25) for k in reversed(ks))]
+        pts = [at(k, z, half(z) - 0.25) for k, z in inner]
+        uv = [((1 + k * (half(z) - 0.25) / b) / 2, (top - z) / (top - z0)) for k, z in inner]
+        SIDES.append((face(pts, "screen", (*o, -0.2), uvs=uv), "archFace"))
+        outer = [(-1, z0), (1, z0), *((k, z1 + bowed(k)) for k in reversed(ks))]
+        rim = [at(k, z) for k, z in outer]
+        for i in range(len(rim)):
+            j = (i + 1) % len(rim)
+            face([rim[i], rim[j], pts[j], pts[i]], "plate", (*o, 0))
+    # (Its top; its foot.)
+    peak = (CX, CY, top + 0.05)
+    for o in WAYS:
+        for k0, k1 in zip(ks, ks[1:]):
+            p, q = ((CX + o[0] * b + o[1] * b * k, CY + o[1] * b - o[0] * b * k, z1 + bowed(k)) for k in (k0, k1))
+            face([p, q, peak], "deck", (0, 0, 1))
+    face([(*p, z0) for p in box_foot(2 * a, 2 * a)], "housing", (0, 0, -1))
+    if STYLE == "arch":
+        h, lo, hi = A["short"]
+        region("archUnderA", 2 * h, hi - lo, "name", px=40)
+        for o in WAYS:
+            p, q = side_line(o, a - 1.2, lo, h)
+            c = ((p[0] + q[0]) / 2 - o[0] * 0.4, (p[1] + q[1]) / 2 - o[1] * 0.4)
+            hx, hy = abs(o[1]) * h + abs(o[0]) * 0.4, abs(o[0]) * h + abs(o[1]) * 0.4
+            box((c[0] - hx + 0.01, c[1] - hy + 0.01, lo), (c[0] + hx - 0.01, c[1] + hy - 0.01, z0), "cabinet")
+            SIDES.append((face([p, q, *side_line(o, a - 1.2, hi, h)[::-1]], "screen", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "archUnderA"))
+    else:
+        for row, px in (("under", 32), ("over", 26)):
+            h, lo, hi = A[row]
+            names = [f"arch{row.title()}{s}" for s in ("A", "B")]
+            for reg in names:
+                region(reg, 2 * h, hi - lo, "name", px=px)
+            for i, o in enumerate(WAYS):
+                SIDES.append((face([*side_line(o, h, lo, h), *side_line(o, h, hi, h)[::-1]], "screen", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), names[i % 2]))
+                w = h - 0.5
+                face([*side_line(o, w, lo, w), *side_line(o, w, hi, w)[::-1]], "cabinet", (-o[0], -o[1], 0))
+                for z, d in ((lo, -1), (hi, 1)):
+                    face([*side_line(o, h, z, h), *side_line(o, w, z, w)[::-1]], "plate" if row == "under" else "housing", (0, 0, d))
+            # (Its braces, corner to corner.)
+            for sx in (-1, 1):
+                rod((CX - sx * h, CY - h, lo + 0.3), (CX + sx * h, CY + h, lo + 0.3), 0.09, "steel", 5)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                x, y = CX + sx * (A["under"][0] - 0.3), CY + sy * (A["under"][0] - 0.3)
+                rod((x, y, A["under"][2]), (x, y, z0), 0.12, "steel", 5)
+                x, y = CX + sx * (A["over"][0] - 0.3), CY + sy * (A["over"][0] - 0.3)
+                rod((x, y, A["over"][2]), (x, y, A["up"]), 0.06, "cable", 4)
+        # (Which their light was no picture says: panes, plain; one amber.)
+        long_boards(("archPane", "archPane", "archAmber", "archPane", "archPane", "archPane"))
+        gate_signs()
+    # Its stem, up to a beam across.
+    r = A["stem"]
+    box((CX - r, CY - r, top - 0.4), (CX + r, CY + r, A["up"]), "plate")
+    box((CX - r, CY - 6.0, 55.6), (CX + r, CY + 6.0, 57.4), "plate")
+    return box_foot(2 * a, 2 * a), A["short" if STYLE == "arch" else "under"][1]
+
+
+# And its last, to 1999 (STYLE=octagon), off seven pictures of the 1990s, their
+# cameras solved together: eight sides of a violet case leaning in to the foot,
+# the big ones with the score, five men a side and a picture between them, a
+# sign over that and one under it, words in lamps on the slope on top; a sign and
+# a long wedge of color on the small ones.
+OCTAGON = {
+    # (How far out, half how wide its big sides are, how high.)
+    "foot": (10.15, 9.21, 28.41),
+    "head": (12.67, 10.28, 43.82),
+    "neck": (12.67, 10.28, 47.85),
+    "top": (11.2, 8.0, 50.05),
+    # (Half how wide, from and to how high.)
+    "face": (9.95, 31.3, 43.6),
+    "sign": (8.35, 44.5, 47.7),
+    "corner": (1.45, 44.3, 47.6),
+    "wedge": (31.6, 43.7),
+    "under": (7.1, 28.95, 31.1),
+    "says": (8.15, 0.06, 0.62),
+    "up": 66.0,
+}
+# On the fronts of the hall's four air shafts (arenas.py _FOR_SHAFT): how far
+# along and out from the middle, which way they look.
+SHAFT = {"at": (61.38, 168.65), "way": (0.158, 0.987), "half": 4.45, "z": (59.0, 67.0)}
+
+
+# Lit signs over the gates at the floor's corners, off the same pictures: each
+# (which end, which side - the far one less than none -, how far from the
+# middle of its gate its two ends are, toward the sideline more than none).
+# In 1986 one over each at the right end; after that two, and one at the left.
+GATES = {1: (106.6, 34.1), -1: (98.0, 45.4)}  # (arenas.py _FOR_GATES, on the wall over them)
+GATE_WAY = (0.828, 0.561)
+GATE_SIGNS = {
+    "archSigns": (("gateRed", 1, -1, 1.1, 7.3), ("gateWhite", 1, 1, -1.0, 5.4)),
+    "octagon": (
+        ("gateRed", 1, -1, 1.1, 7.3), ("gateFlat", 1, -1, -6.4, -0.5), ("gateWhite", 1, 1, -1.0, 5.4), ("gatePeak", 1, 1, -7.9, -1.7),
+        ("gateRed", -1, 1, -1.1, 5.0), ("gateWhite", -1, -1, -1.1, 5.0),
+    ),
+}
+
+
+def gate_signs():
+    z0, z1 = 7.35, 9.35
+    n = GATE_WAY
+    for reg in dict.fromkeys(g[0] for g in GATE_SIGNS[STYLE]):
+        region(reg, 6.2, z1 - z0, "name", px=26)
+    for reg, sx, sy, a, b in GATE_SIGNS[STYLE]:
+        x, y = GATES[sx]
+        way = (-sx * n[0], -sy * n[1])
+        # (Along the gate, toward the sideline; a foot of dark case behind it.)
+        at = lambda t, d: (CX + sx * (x - n[1] * t - n[0] * d), CY + sy * (y + n[0] * t - n[1] * d))  # noqa: B023, E731
+        ends = (at(a, 0.45), at(b, 0.45))
+        if (ends[1][0] - ends[0][0]) * way[1] - (ends[1][1] - ends[0][1]) * way[0] < 0:
+            ends = ends[::-1]
+        p, q = ends
+        SIDES.append((face([(*p, z0), (*q, z0), (*q, z1), (*p, z1)], "screen", (*way, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), reg))
+        u, v = ((e[0] - way[0] * 0.45, e[1] - way[1] * 0.45) for e in (p, q))
+        for z, up in ((z0, -1), (z1, 1)):
+            face([(*p, z), (*q, z), (*v, z), (*u, z)], "housing", (0, 0, up))
+        for e, f, s in ((p, u, -1), (q, v, 1)):
+            face([(*e, z0), (*e, z1), (*f, z1), (*f, z0)], "housing", ((q[0] - p[0]) * s, (q[1] - p[1]) * s, 0))
+
+
+def build_octagon():
+    O = OCTAGON  # noqa: E741
+    foot, head, neck, top = (O[k] for k in ("foot", "head", "neck", "top"))
+
+    def lvl(z, lo, hi):
+        t = (z - lo[2]) / (hi[2] - lo[2])
+        return lo[0] + (hi[0] - lo[0]) * t, lo[1] + (hi[1] - lo[1]) * t
+
+    def side(o, d, w, z, off=0.0):
+        return [(CX + o[0] * (d + off) + o[1] * w * k, CY + o[1] * (d + off) - o[0] * w * k, z) for k in (-1, 1)]
+
+    # The case.
+    for i, o in enumerate(WAYS):
+        n = WAYS[(i + 1) % 4]
+        for lo, hi in ((foot, head), (head, neck), (neck, top)):
+            face([*side(o, *lo), *side(o, *hi)[::-1]], "violet", (*o, hi[0] - lo[0] and -(hi[0] - lo[0]) * 0.1))
+            p, q, r, s = side(o, *lo)[1], side(n, *lo)[0], side(n, *hi)[0], side(o, *hi)[1]
+            face([p, q, r, s], "violet", (o[0] + n[0], o[1] + n[1], 0))
+    ring = lambda l: [p for o in WAYS for p in side(o, *l)]  # noqa: E731, E741
+    face(ring(foot), "deck", (0, 0, -1))
+    face(ring(top), "deck", (0, 0, 1))
+    # What it shows, a hair out from the case.
+    h, z0, z1 = O["face"]
+    region("octFace", 2 * h, z1 - z0, "main", px=46)
+    sh, s0, s1 = O["sign"]
+    region("octOver", 2 * sh, s1 - s0, "name", px=30)
+    uh, u0, u1 = O["under"]
+    region("octUnder", 2 * uh, u1 - u0, "name", px=34)
+    wh, k0, k1 = O["says"]
+    slope = lambda k: tuple(neck[i] + (top[i] - neck[i]) * k for i in (0, 2))  # noqa: E731
+    (d0, y0), (d1, y1) = slope(k0), slope(k1)
+    region("octSays", 2 * wh, math.hypot(d1 - d0, y1 - y0), "main", px=40)
+    ch, c0, c1 = O["corner"]
+    region("octCorner", 2 * ch, c1 - c0, "name", px=44)
+    w0, w1 = O["wedge"]
+    wide = math.hypot(head[0] - head[1], head[0] - head[1])
+    region("octWedge", wide, w1 - w0, "name", px=30)
+    off = 0.06
+    quad = [(0, 1), (1, 1), (1, 0), (0, 0)]
+    for i, o in enumerate(WAYS):
+        for reg, w, a, b in (("octFace", h, z0, z1), ("octUnder", uh, u0, u1)):
+            wa, wb = (min(w, lvl(z, foot, head)[1] - 0.2) for z in (a, b))
+            u = wa / w / 2
+            SIDES.append((face([*side(o, lvl(a, foot, head)[0], wa, a, off), *side(o, lvl(b, foot, head)[0], wb, b, off)[::-1]], "screen", (*o, -0.15), uvs=[(0.5 - u, 1), (0.5 + u, 1), (0.5 + wb / w / 2, 0), (0.5 - wb / w / 2, 0)]), reg))
+        SIDES.append((face([*side(o, neck[0], sh, s0, off), *side(o, neck[0], sh, s1, off)[::-1]], "screen", (*o, 0), uvs=quad), "octOver"))
+        SIDES.append((face([*side(o, d0, wh, y0, off), *side(o, d1, wh, y1, off)[::-1]], "screen", (*o, 0.6), uvs=quad), "octSays"))
+        # The corner on from it.
+        n = WAYS[(i + 1) % 4]
+        g = math.sqrt(0.5)
+        c = ((o[0] + n[0]) * g, (o[1] + n[1]) * g)
+
+        def corner(z, w, lo, hi):
+            d, f = lvl(z, lo, hi)
+            return side(c, (d + f) * g, w, z, off)  # noqa: B023
+
+        SIDES.append((face([*corner(c0, ch, head, neck), *corner(c1, ch, head, neck)[::-1]], "screen", (*c, 0), uvs=quad), "octCorner"))
+        a, b = (math.sqrt(2) * (lvl(z, foot, head)[0] - lvl(z, foot, head)[1]) / 2 - 0.12 for z in (w0, w1))
+        u = a / b / 2
+        SIDES.append((face([*corner(w0, a, foot, head), *corner(w1, b, foot, head)[::-1]], "screen", (*c, -0.15), uvs=[(0.5 - u, 1), (0.5 + u, 1), (1, 0), (0, 0)]), "octWedge"))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rod((CX + sx * 6.5, CY + sy * 6.5, top[2]), (CX + sx * 6.5, CY + sy * 6.5, O["up"]), 0.09, "cable", 4)
+    long_boards(("archPane", "archPane", "archPane", "archPane", "archSign", "archPane"))
+    # The building's sign on each of the shafts.
+    (x, y), (nx, ny), sh, (z0, z1) = (SHAFT[k] for k in ("at", "way", "half", "z"))
+    region("octShaft", 2 * sh, z1 - z0, "name", px=16)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            way = (-sx * nx, -sy * ny)
+            m = (CX + sx * x + way[0] * 0.15, CY + sy * y + way[1] * 0.15)
+            p, q = ((m[0] + way[1] * sh * k, m[1] - way[0] * sh * k) for k in (-1, 1))
+            SIDES.append((face([(*p, z0), (*q, z0), (*q, z1), (*p, z1)], "screen", (*way, 0), uvs=quad), "octShaft"))
+    gate_signs()
+    return ring(foot), foot[2]
+
+
 # The sports timer of the 1940s to 1960s: Boston Garden's until 1969 (STYLE=dials),
 # off the hall's photos of 1951 and 1964 and one of a game under it (its camera
 # solved with the board, 2026-12-25), and Chicago Stadium's until 1975 (STYLE=timer),
@@ -6829,9 +7086,9 @@ def build_dials():
     return box_foot(2 * h, 2 * h), z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "letterbox": build_letterbox}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "letterbox": build_letterbox}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -7086,6 +7343,12 @@ CAMS = {
     "sailsB": ((130.3, 65.4, 3.9), (60.7, 28.9, 47.7), 61.3),
     "sailsSide": ((47, 165, 76), (47, 25, 50), 34),
     "sailsCorner": ((47, 25, 40), (168.6, 92.3, 86.3), 40),
+    # The Forum's three: from where photos of them were taken, from the floor.
+    "arch": ((-109.0, 34.2, 31.9), (47, 25, 41), 24),
+    "archLow": ((75, 62, 6), (47, 25, 41), 44),
+    "octagon": ((51.9, 146.4, 33.8), (47, 25, 40), 18),
+    "octagonLow": ((-65.1, -25.2, 16.1), (47, 25, 40), 22),
+    "octagonEnd": ((47, 25, 40), (231, 25, 56), 40),
     # The taper's: from two seats photos of it were taken in; from the floor.
     "taper": ((45.1, -108.8, 47.7), (47, 25, 41), 17),
     "taperSide": ((-73.8, 113.5, 29.7), (47, 25, 41), 14),
