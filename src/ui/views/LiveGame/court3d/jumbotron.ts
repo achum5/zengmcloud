@@ -564,6 +564,38 @@ const drawLogo = (
 	ctx.drawImage(logo, cx - w / 2, cy - h / 2, w, h);
 };
 
+// And one as dark as what it is on: a line of light round it (the Breslin
+// Center's, a green helmet on black).
+const drawLogoLit = (
+	ctx: PicPen,
+	logo: PicCanvas,
+	cx: number,
+	cy: number,
+	box: number,
+) => {
+	const line = Math.max(1.5, box * 0.012);
+	const size = Math.ceil(box);
+	const white = makeCanvas();
+	white.width = size;
+	white.height = size;
+	const pen = pen2d(white);
+	if (pen) {
+		drawLogo(pen, logo, size / 2, size / 2, box);
+		pen.globalCompositeOperation = "source-in";
+		pen.fillStyle = "#eef1ef";
+		pen.fillRect(0, 0, size, size);
+		for (let i = 0; i < 16; i++) {
+			const a = (i / 16) * 2 * Math.PI;
+			ctx.drawImage(
+				white,
+				cx - size / 2 + Math.cos(a) * line,
+				cy - size / 2 + Math.sin(a) * line,
+			);
+		}
+	}
+	drawLogo(ctx, logo, cx, cy, box);
+};
+
 // Streaks across a screen in the team's colors, the motion graphics a
 // building's boards run behind the team's logo.
 const streaks = (
@@ -1963,7 +1995,8 @@ export const boardPicture = (
 					ctx.fillStyle = "#08090b";
 					ctx.fillRect(0, 0, w, h);
 					if (logo) {
-						drawLogo(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.82);
+						const draw = luminance(home.main) < 0.25 ? drawLogoLit : drawLogo;
+						draw(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.82);
 					} else {
 						const ink = luminance(home.main) < 0.16 ? home.accent : home.vivid;
 						fitText(
