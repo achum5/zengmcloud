@@ -236,6 +236,25 @@ describe("messages", () => {
 		}
 	});
 
+	test("a GM is mentioned where it's asked of them", () => {
+		const id = "123456789012345678";
+		const known = new Map([...teams, [1, { ...teams.get(1)!, discordId: id }]]);
+		const post = { title: "Miami is on the clock", asks: [0, 1] };
+		for (const [place, isTheirs] of [
+			["channel", true],
+			["t1", true],
+			["t0", false],
+			[RESULTS, false],
+		] as const) {
+			const [message] = discordMessages([post], known, place);
+			assert.strictEqual(message!.content!.endsWith(` <@${id}>`), isTheirs);
+			assert.deepEqual(
+				message!.allowed_mentions,
+				isTheirs ? { parse: [], users: [id] } : { parse: [] },
+			);
+		}
+	});
+
 	test("a name is only letters", () => {
 		const [message] = discordMessages(
 			[{ title: "*J_R* [Smith](x) <@1>", body: "@everyone" }],
@@ -355,13 +374,13 @@ describe("sending", () => {
 		discord.posts.set("1", { name: "Results", messages: [] });
 		const state = {
 			room: { forum: hook, channel: undefined, threads: made } as
-				| DiscordRoom
-				| undefined,
+				DiscordRoom | undefined,
 			league: 1,
 			claim: undefined as undefined | "busy",
 			board: "1-0",
 			lost: 0,
 			failed: [] as unknown[],
+			isPast: false,
 		};
 		const poster = createDiscordPoster({
 			league: () => state.league,
@@ -388,6 +407,7 @@ describe("sending", () => {
 			failed: (error) => {
 				state.failed.push(error);
 			},
+			isPast: async () => state.isPast,
 			ask: discord.ask,
 		});
 		const inPost = (name: string) =>
@@ -407,6 +427,30 @@ describe("sending", () => {
 		b!(false);
 		await aWhile();
 		assert.deepStrictEqual(inPost("Results"), ["a", "c"]);
+	});
+
+	test("what has been overtaken by the time it's sent isn't", async () => {
+		const { poster, state, inPost } = setup();
+		const tell = (title: string, tid: number, away: number) => {
+			poster.begin({
+				...news(title, { teams: [1], feed: false }),
+				turn: { tid, overall: 9, away },
+			})(true);
+		};
+		const said = () =>
+			inPost("Miami Cyclones")?.filter((title) => !/Follow/.test(title));
+		tell("3 away", 1, 3);
+		poster.begin(news("Trade", { teams: [1], feed: false }))(true);
+		tell("Theirs", 0, 3);
+		tell("On the clock", 1, 0);
+		await aWhile();
+		assert.deepStrictEqual(said(), ["Trade", "Theirs", "On the clock"]);
+
+		// (Another device has told the rest.)
+		state.isPast = true;
+		tell("1 away", 1, 1);
+		await aWhile();
+		assert.strictEqual(said()!.length, 3);
 	});
 
 	test("a team's post is started with what it's for, a player's with his news", async () => {

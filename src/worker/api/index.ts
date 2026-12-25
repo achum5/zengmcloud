@@ -226,6 +226,7 @@ import {
 	stopKeepingRoom,
 	takeTeam,
 	whoIsHere,
+	setGmAlerts,
 } from "../core/sync/roomKeeper.ts";
 import type { FaWants } from "../core/sync/types.ts";
 import { deviceSaves } from "../core/sync/deviceSaves.ts";
@@ -2237,9 +2238,7 @@ const evalOnWorker = async (code: string) => {
 // The college level's export (export_stats/college): its seasons, players
 // and games, as the pros'.
 type ExportStatsArg =
-	| number
-	| "all"
-	| { season: number | "all"; level: "pro" | "college" };
+	number | "all" | { season: number | "all"; level: "pro" | "college" };
 const exportStatsArg = (arg: ExportStatsArg) =>
 	typeof arg === "object"
 		? { season: arg.season, college: arg.level === "college" }
@@ -2826,8 +2825,7 @@ const getPlayerFaces = async (
 		}
 
 		let value:
-			| { colors: [string, string, string]; jersey?: string }
-			| undefined;
+			{ colors: [string, string, string]; jersey?: string } | undefined;
 		if (tid >= 0) {
 			const index = idb.league
 				.transaction("teamSeasons")
@@ -9730,6 +9728,7 @@ const api = {
 		askOfPeople,
 		connectDiscord,
 		disconnectDiscord,
+		setGmAlerts,
 		whoIsHere,
 		getSyncDeviceName,
 		setSyncDeviceName,

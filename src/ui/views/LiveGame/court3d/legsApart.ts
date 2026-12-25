@@ -23,6 +23,42 @@ const GIVE = 0.05;
 // (Past the middle of the other's this share of the two of them together, none
 // of it: all of it, up to the middle.)
 const THROUGH = 0.4;
+// A LEG GOES ASIDE AS THE OTHER COMES BY, not when the two touch: one still short
+// of the other, before or behind it, is on its way out of its way already - as far
+// short as it may be and no nearer counts for this much of it, and into that and
+// out of it eased over this share of the two of them together.
+const BEFORE = 0.7;
+const EASED = 0.35;
+// AND ONLY AS FAR AS A LEG CAN in the time the other takes to go by. A foot
+// swings through at twenty feet a second and more, past a shin in a frame or two:
+// thrown aside for that and back again, it was a knee jerked a hand's breadth out
+// in one frame, where nobody's legs could have gone. (Feet a second, each second.)
+const GIVES_WAY = 4000;
+// How far aside, that way, a piece of a leg goes for another: `on` of the way
+// off it already, `by` past it (before it, behind it, over it), the two `R`
+// thick between them, going by each other at `v` feet a second.
+const aside = (
+	R: number,
+	on: number,
+	by: number,
+	through: number,
+	v: number,
+) => {
+	const short = R - (by * by) / R - on;
+	const soft = R * EASED;
+	const far =
+		(short <= -soft
+			? 0
+			: short >= soft
+				? short
+				: ((short + soft) * (short + soft)) / (4 * soft)) *
+		smooth01(1 + on / (through * R));
+	if (v <= 0) {
+		return far;
+	}
+	const most = (GIVES_WAY / 2) * (R / v) * (R / v);
+	return far / Math.sqrt(1 + (far / most) * (far / most));
+};
 // (His hip gives nothing: a touch near it moves his knee as one this far down
 // his thigh would.)
 const NEAR_HIP = 0.45;
@@ -38,8 +74,10 @@ export type LegHere = {
 	was: LegAt;
 	at: LegAt;
 	size: number;
-	// How much of it is in the air (0 to 1).
+	// How much of it is in the air (0 to 1), and how quick its foot goes over the
+	// floor (feet a second).
 	free: number;
+	v?: readonly [number, number];
 	// How far his knee and his ankle go across the floor, worked out here
 	// (x, y, x, y).
 	by: [number, number, number, number];
@@ -59,6 +97,14 @@ const gives = (i: number, k: number, free: number) => {
 		: i === 1
 			? (1 - k) ** 2 * knee + k * free
 			: free;
+};
+
+// (How quick the one's foot goes by the other's.)
+const NONE = [0, 0] as const;
+const speedBy = (a: LegHere, b: LegHere) => {
+	const [ax, ay] = a.v ?? NONE;
+	const [bx, by] = b.v ?? NONE;
+	return Math.hypot(ax - bx, ay - by);
 };
 
 // (How far each leg of the two men goes, knee and ankle, for what of it is
@@ -105,25 +151,25 @@ export const legsApart = (
 			if (kx * kx + ky * ky > 9) {
 				continue;
 			}
+			const v = speedBy(A, B);
 			for (let i = 0; i < 3; i++) {
 				for (let j = 0; j < 3; j++) {
 					nearest(A.at[i]!, A.at[i + 1]!, B.at[j]!, B.at[j + 1]!);
-					const { s, t, x, y, d } = NEAR;
+					const { s, t, x, y, z } = NEAR;
 					const R =
 						(ROUND[i]! + (ROUND[i + 1]! - ROUND[i]!) * s) * A.size +
 						(ROUND[j]! + (ROUND[j + 1]! - ROUND[j]!) * t) * B.size -
 						GIVE;
-					if (d >= R) {
+					const on = x * dx + y * dy;
+					const off = Math.hypot((y * dx - x * dy) * BEFORE, z);
+					const by = aside(R, on, off, THROUGH, v);
+					if (by <= 0) {
 						continue;
 					}
-					// (How far that way it is to where they only touch.)
-					const on = x * dx + y * dy;
-					const out = Math.sqrt(R * R - d * d + on * on) - on;
-					const by = out * smooth01(1 + on / (THROUGH * R));
 					const ga = gives(i, s, A.free);
 					const gb = gives(j, t, B.free);
 					const all = ga + gb;
-					if (by <= 0 || all < 1e-6) {
+					if (all < 1e-6) {
 						continue;
 					}
 					any = true;
@@ -147,11 +193,11 @@ export const legsApart = (
 	return true;
 };
 
-// HIS OWN TWO LEGS, the same: one swung across the other, or crossed over it, goes
-// round it. There is no way from the one to the other here that is always theirs
-// (they cross, in front and behind), so it is the way they are off each other where
-// they are nearest - and right through each other, none of it. (Not his thighs:
-// those rub.)
+// HIS OWN TWO LEGS, the same: one swung by the other, or crossed over it, goes
+// round it on its own side, his right to his right as his hips are - and right
+// over on the other's, none of it. (Not whichever way they are off each other
+// where they are nearest: a leg coming through was pushed back, then aside, then
+// on, in three frames.) (Not his thighs: those rub.)
 const OWN = [0.2, 0.2, 0.13, 0.125] as const;
 const OWN_THROUGH = 0.5;
 const own = new Float64Array(8);
@@ -159,25 +205,31 @@ export const legsOwn = (two: readonly [LegHere, LegHere]): boolean => {
 	const [A, B] = two;
 	own.fill(0);
 	let all = 0;
+	const hx = A.at[0].x - B.at[0].x;
+	const hy = A.at[0].y - B.at[0].y;
+	const hips = Math.hypot(hx, hy) || 1e-6;
+	const dx = hx / hips;
+	const dy = hy / hips;
+	const v = speedBy(A, B);
 	for (let i = 0; i < 3; i++) {
 		for (let j = i === 0 ? 1 : 0; j < 3; j++) {
 			nearest(A.at[i]!, A.at[i + 1]!, B.at[j]!, B.at[j + 1]!);
-			const { s, t, x, y, z, d } = NEAR;
+			const { s, t, x, y, z } = NEAR;
 			const R =
 				(OWN[i]! + (OWN[i + 1]! - OWN[i]!) * s) * A.size +
 				(OWN[j]! + (OWN[j + 1]! - OWN[j]!) * t) * B.size;
-			const h = Math.hypot(x, y);
-			const ga = gives(i, s, A.free);
-			const gb = gives(j, t, B.free);
-			if (d >= R || h < 1e-6 || ga + gb < 1e-6) {
+			const off = Math.hypot((y * dx - x * dy) * BEFORE, z);
+			const by = aside(R, x * dx + y * dy, off, OWN_THROUGH, v);
+			if (by <= 0) {
 				continue;
 			}
-			// (Across the floor, to where they only touch.)
-			const by =
-				(Math.sqrt(R * R - z * z) - h) * smooth01(h / (OWN_THROUGH * R));
+			const ga = gives(i, s, A.free);
+			const gb = gives(j, t, B.free);
+			if (ga + gb < 1e-6) {
+				continue;
+			}
 			const a = (by * ga) / (ga + gb);
 			const b = (by * gb) / (ga + gb);
-			const w = by / h;
 			all += by;
 			for (const [k, v] of [
 				kneeFor(i, s, a, A.free),
@@ -185,8 +237,8 @@ export const legsOwn = (two: readonly [LegHere, LegHere]): boolean => {
 				-kneeFor(j, t, b, B.free),
 				-ankleFor(j, t, b, B.free),
 			].entries()) {
-				own[k * 2] = own[k * 2]! + x * w * v;
-				own[k * 2 + 1] = own[k * 2 + 1]! + y * w * v;
+				own[k * 2] = own[k * 2]! + dx * by * v;
+				own[k * 2 + 1] = own[k * 2 + 1]! + dy * by * v;
 			}
 		}
 	}

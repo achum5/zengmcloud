@@ -1,5 +1,9 @@
 import { GAME_NAME } from "../../../common/constants.ts";
-import type { ChannelPost, SyncNotification } from "./notifications.ts";
+import type {
+	ChannelPost,
+	DraftTurn,
+	SyncNotification,
+} from "./notifications.ts";
 
 // THE LEAGUE'S NEWS IN ITS OWN DISCORD. A channel's webhook is a link that
 // whatever is sent to appears in the channel: no bot, no account and nothing
@@ -86,8 +90,8 @@ export type DiscordMessage = {
 	avatar_url?: string;
 	content?: string;
 	embeds?: Embed[];
-	// Nobody is buzzed by a name that reads like a tag.
-	allowed_mentions: { parse: [] };
+	// Nobody is buzzed by a name that reads like a tag, only who is meant.
+	allowed_mentions: { parse: []; users?: string[] };
 	thread_name?: string;
 	flags?: number;
 };
@@ -98,6 +102,8 @@ export type PostTeam = {
 	imgURL?: string;
 	imgURLSmall?: string;
 	colors: [string, string, string];
+	// Its GM's, who wants to be mentioned.
+	discordId?: string;
 };
 
 // Discord's own limits.
@@ -136,9 +142,12 @@ const pictureOf = (team: PostTeam) => {
 		: undefined;
 };
 
-export const newMessage = (
-	message: Omit<DiscordMessage, "username" | "avatar_url" | "allowed_mentions">,
-): DiscordMessage => {
+export const newMessage = ({
+	users,
+	...message
+}: Omit<DiscordMessage, "username" | "avatar_url" | "allowed_mentions"> & {
+	users?: string[];
+}): DiscordMessage => {
 	const origin = globalThis.location?.origin ?? "";
 	return {
 		username: GAME_NAME,
@@ -146,11 +155,35 @@ export const newMessage = (
 			? { avatar_url: `${origin}/ico/icon192.png` }
 			: {}),
 		...message,
-		allowed_mentions: { parse: [] },
+		allowed_mentions: { parse: [], ...(users ? { users } : {}) },
 	};
 };
 
 const bold = (text: string) => `**${cut(plain(text), MAX_CONTENT - 100)}**`;
+
+// The GMs these ask something of, by name: each once, in their team's own post
+// or, where there are none, in the channel.
+const mentioning = (
+	content: string,
+	posts: readonly ChannelPost[],
+	teams: ReadonlyMap<number, PostTeam>,
+	place: string,
+) => {
+	const users = [
+		...new Set(
+			posts
+				.flatMap(({ asks }) => asks ?? [])
+				.filter((tid) => place === CHANNEL || place === teamPlaceId(tid))
+				.flatMap((tid) => teams.get(tid)?.discordId ?? []),
+		),
+	];
+	return users.length === 0
+		? { content }
+		: {
+				content: [content, ...users.map((id) => `<@${id}>`)].join(" "),
+				users,
+			};
+};
 
 // What a post has besides its title.
 const detailsOf = (
@@ -211,6 +244,19 @@ const together = (posts: readonly ChannelPost[]) => {
 	);
 };
 
+// What has been overtaken while it waited isn't sent: a team that was three
+// picks away and is on the clock by now is on the clock.
+export const notOvertaken = <T>(
+	all: readonly T[],
+	keyOf: (one: T) => string | undefined,
+) => {
+	const last = new Map(all.map((one) => [keyOf(one), one]));
+	return all.filter((one) => {
+		const key = keyOf(one);
+		return key === undefined || last.get(key) === one;
+	});
+};
+
 // News as the messages it goes to a place in. The title is the message itself,
 // which is what a phone shows of it, and the rest a card under it. A lot at
 // once is all in cards, as few messages as it fits in, and one buzz.
@@ -224,7 +270,7 @@ export const discordMessages = (
 		return posts.map((post) => {
 			const details = detailsOf(post, teams, place);
 			return newMessage({
-				content: bold(post.title),
+				...mentioning(bold(post.title), [post], teams, place),
 				...(details ? { embeds: [details] } : {}),
 			});
 		});
@@ -239,8 +285,11 @@ export const discordMessages = (
 				newMessage(
 					messages.length === 0
 						? {
-								content: bold(
-									`${posts[0]!.title} and ${posts.length - 1} more`,
+								...mentioning(
+									bold(`${posts[0]!.title} and ${posts.length - 1} more`),
+									posts,
+									teams,
+									place,
 								),
 								embeds,
 							}
@@ -275,12 +324,15 @@ export const channelPost = ({
 	body,
 	targetTids,
 	post,
+	turn,
 }: SyncNotification): ChannelPost | undefined =>
 	post === undefined
 		? targetTids === null
 			? { title, body }
 			: undefined
-		: post || undefined;
+		: post && turn
+			? { ...post, turn }
+			: post || undefined;
 
 // A table in letters of one width, kept up to date in a post of its own.
 export type Board = {
@@ -499,6 +551,7 @@ export const createDiscordPoster = ({
 	dropThread,
 	lost,
 	failed,
+	isPast,
 	ask = askDiscord,
 }: {
 	// Which league is open: news of one never goes to another's Discord.
@@ -516,6 +569,9 @@ export const createDiscordPoster = ({
 	// Discord doesn't know the link any more.
 	lost: (hook: DiscordHook) => void;
 	failed: (error: unknown) => void;
+	// Whether the draft has gone on past it (newsNotices.ts), as another device
+	// has told by now.
+	isPast?: (turn: DraftTurn) => Promise<boolean>;
 	ask?: typeof askDiscord;
 }) => {
 	type Item = { post: ChannelPost; league: number; at: number; sent: boolean };
@@ -537,7 +593,11 @@ export const createDiscordPoster = ({
 	const add = (place: string, posts: readonly ChannelPost[]) => {
 		outbox.set(
 			place,
-			together([...(outbox.get(place) ?? []), ...posts]).slice(-MOST_WAITING),
+			together(
+				notOvertaken([...(outbox.get(place) ?? []), ...posts], ({ turn }) =>
+					turn ? String(turn.tid) : undefined,
+				),
+			).slice(-MOST_WAITING),
 		);
 	};
 
@@ -651,7 +711,21 @@ export const createDiscordPoster = ({
 		return { id, started: true };
 	};
 
-	const deliver = async (place: string, posts: readonly ChannelPost[]) => {
+	const stillTrue = async (posts: readonly ChannelPost[]) => {
+		const out: ChannelPost[] = [];
+		for (const post of posts) {
+			if (!post.turn || !(await isPast?.(post.turn).catch(() => false))) {
+				out.push(post);
+			}
+		}
+		return out;
+	};
+
+	const deliver = async (place: string, all: readonly ChannelPost[]) => {
+		const posts = await stillTrue(all);
+		if (all.length > 0 && posts.length === 0) {
+			return;
+		}
 		const { forum, channel } = room() ?? {};
 		const messages = discordMessages(posts, await teams(), place);
 		if (place === CHANNEL) {

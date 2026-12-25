@@ -14,7 +14,7 @@ import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { atLevel, isCollegeGid } from "../../../common/college.ts";
 import { pickTimeOf, pickTimeText } from "../../../common/draftTimes.ts";
 import { isOffDay } from "../../../common/specialGames.ts";
-import type { Game, Player } from "../../../common/types.ts";
+import type { DraftPick, Game, Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { liveClockGame } from "../../util/clockGames.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -31,7 +31,14 @@ import {
 	type StandingsPlace,
 } from "../../util/standingsPlaces.ts";
 import { isServed } from "./draftNight.ts";
-import type { SyncNotification } from "./notifications.ts";
+import getOrder from "../draft/getOrder.ts";
+import { alertsOf } from "./gmAlerts.ts";
+import type {
+	ChannelPost,
+	DraftTurn,
+	SyncNotification,
+} from "./notifications.ts";
+import { nudgeId, stageKeyNow } from "./nudgeId.ts";
 import { getRoomAutoPlay } from "./roomAutoPlayClock.ts";
 
 export type NoticeTeam = {
@@ -602,11 +609,29 @@ export const tradeNotices = async (
 
 // ------------------------------------------------------------------ THE DRAFT
 
+const overallOf = ({ round, pick }: DraftPick) =>
+	(round - 1) * g.get("numActiveTeams") + pick;
+
+// Whether there is newer news of it by now, or none to tell: the pick is made,
+// skipped or traded.
+export const isTurnPast = async ({ tid, overall, away }: DraftTurn) => {
+	const order = await getOrder();
+	const now = order.findIndex(
+		(dp) => dp.tid === tid && overallOf(dp) === overall,
+	);
+	return (
+		now < 0 ||
+		order[now]!.skipped === true ||
+		(now < away &&
+			(now === 0 || alertsOf(tid).picksAway.some((n) => n >= now && n < away)))
+	);
+};
+
 // The team on the clock is told so, and who is left.
-export const onTheClockText = async (
+const onTheClockText = async (
 	overall: number,
 	tid: number,
-): Promise<Pick<SyncNotification, "title" | "body" | "post">> => {
+): Promise<{ title: string; body: string; post: ChannelPost }> => {
 	const fantasy = g.get("phase") === PHASE.FANTASY_DRAFT;
 	let left: Player[] = [];
 	try {
@@ -645,4 +670,97 @@ export const onTheClockText = async (
 			asks: [tid],
 		},
 	};
+};
+
+const draftPage = () =>
+	g.get("phase") === PHASE.FANTASY_DRAFT ? "fantasy_draft" : "draft";
+
+// A device of the GM's own can't tell their other phones and leave it at that:
+// it's another team's that does (draftReady.ts), so it doesn't take the turn to
+// from those. Discord hears it from whoever is first.
+export const onTheClockNews = async (
+	overall: number,
+	tid: number,
+	{ fromServer, discord }: { fromServer?: boolean; discord?: boolean },
+): Promise<SyncNotification[]> => {
+	const { post, ...text } = await onTheClockText(overall, tid);
+	const onceId = nudgeId("clock", stageKeyNow(), overall, tid);
+	const news = {
+		...text,
+		targetTids: [tid],
+		path: draftPage(),
+		turn: { tid, overall, away: 0 },
+	};
+	return fromServer
+		? [{ ...news, onceId, post }]
+		: [
+				{
+					...news,
+					post: false,
+					...(tid === g.get("userTid") ? {} : { onceId }),
+				},
+				...(discord
+					? [
+							{
+								title: post.title,
+								body: post.body ?? "",
+								targetTids: [],
+								onceId: `${onceId}-discord`,
+								turn: news.turn,
+								post,
+							},
+						]
+					: []),
+			];
+};
+
+// Named up to this many picks ahead.
+const NAMED_AHEAD = 3;
+
+// The GMs whose pick has come as close as they want to be told of, `made` picks
+// after the last time. (Several made at once can go past more than one of
+// those: it's told once, as it is now.)
+export const picksAwayNews = async (
+	order: readonly DraftPick[],
+	made: number,
+): Promise<SyncNotification[]> => {
+	const teams = await getTeams();
+	const news: SyncNotification[] = [];
+	for (const tid of g.get("userTids")) {
+		// (One that was skipped is theirs to make already.)
+		const away = order.findIndex((dp) => dp.tid === tid && !dp.skipped);
+		if (away <= 0) {
+			continue;
+		}
+		const { picksAway, discordId } = alertsOf(tid);
+		const passed = picksAway.filter((n) => n >= away && n < away + made);
+		if (passed.length === 0) {
+			continue;
+		}
+		const overall = overallOf(order[away]!);
+		const ahead = [...new Set(order.slice(0, away).map((dp) => dp.tid))].map(
+			(tid) => `the ${teams.find((t) => t.tid === tid)?.name}`,
+		);
+		const far = `${plural(away, "pick")} away`;
+		const body = `Pick ${overall}${ahead.length > NAMED_AHEAD ? "" : `, after ${joinList(ahead)}`}.`;
+		const { text, plural: many } = teamPlace(teams, tid);
+		news.push({
+			title: `You're ${far}`,
+			body,
+			targetTids: [tid],
+			path: draftPage(),
+			onceId: `${nudgeId("away", stageKeyNow(), overall, tid)}-${Math.min(...passed)}`,
+			turn: { tid, overall, away },
+			post: {
+				title: `${capitalize(text)} ${many ? "are" : "is"} ${far}`,
+				body,
+				color: tid,
+				// (In their own post. A channel that everybody reads gets it only for
+				// somebody to be mentioned.)
+				...(discordId === undefined ? { teams: [tid] } : { asks: [tid] }),
+				feed: false,
+			},
+		});
+	}
+	return news;
 };

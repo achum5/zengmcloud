@@ -32,7 +32,12 @@ export type ArmHere = {
 	free: number;
 	// How far his elbow and his wrist go: worked out here (x, y, z, x, y, z).
 	by: number[];
+	// How quick his hand goes (feet a second, the floor's frame).
+	v?: Pt3;
 };
+// (Two arms going by each other give no more than so far, over the square of
+// how quick that is: gone again before either could.)
+const GIVES_BY = 4;
 
 const smooth01 = (x: number) => {
 	const k = Math.max(0, Math.min(1, x));
@@ -151,6 +156,11 @@ export const armsApart = (a: ArmHere, b: ArmHere, much = 1): void => {
 	most *= much;
 	if (most <= 0) {
 		return;
+	}
+	if (a.v && b.v) {
+		const v2 =
+			(a.v.x - b.v.x) ** 2 + (a.v.y - b.v.y) ** 2 + (a.v.z - b.v.z) ** 2;
+		most /= Math.sqrt(1 + ((most * v2) / GIVES_BY) ** 2);
 	}
 	const ga = gives(I, S, a.free);
 	const gb = gives(J, T, b.free);

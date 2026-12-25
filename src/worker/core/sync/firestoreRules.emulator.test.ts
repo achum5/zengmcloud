@@ -84,6 +84,7 @@ const load = async () => ({
 	transport: await import("./FirebaseTransport.ts"),
 	deleteRoom: await import("./deleteRoom.ts"),
 	glance: await import("./glance.ts"),
+	roomDoor: await import("./roomDoor.ts"),
 });
 let m: Awaited<ReturnType<typeof load>>;
 
@@ -557,6 +558,26 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 				(await getDocFromServer(doc(a.db, "glance", glanceId))).exists(),
 			);
 		}, 120_000);
+
+		test("a GM's alerts are theirs for as long as the team is", async () => {
+			const code = roomCode();
+			const room = await m.roomDoor.openRoom(code, config);
+			const alerts = { picksAway: [5, 1], discordId: "123456789012345678" };
+			const gm = async () => (await room.look())?.gms[3];
+			await m.fs.setDoc(m.fs.doc(a.db, "leagues", code, "control", "v2state"), {
+				holderId: a.uid,
+				version: 0,
+			});
+			// (Before anybody has said whose team it is.)
+			await room.putAlerts(3, "Ann", alerts);
+			assert.deepEqual(await gm(), { name: "Ann", uid: a.uid, alerts });
+			await room.takeTeam(3, "Anna");
+			assert.deepEqual(await gm(), { name: "Anna", uid: a.uid, alerts });
+			await room.freeTeam(3);
+			assert.deepEqual(await gm(), { name: "" });
+			await room.takeTeam(3, "Anna");
+			assert.deepEqual(await gm(), { name: "Anna", uid: a.uid });
+		});
 
 		test("what the rules refuse", async () => {
 			const {
