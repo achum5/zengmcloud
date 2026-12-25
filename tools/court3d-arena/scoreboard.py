@@ -111,6 +111,11 @@
 #       narrower down between them - see build_trunk; trestle:
 #       another's, two long
 #       ones and two short held apart on bare pale trusses, the name standing
+#       on it - see build_trestle; stadium:
+#       another's, four 62 ft wide over the middle of a football field, a
+#       ring round their inside, more on the walls over the ends - see
+#       build_stadium; frame:
+#       on it - see build_trestle; tub: another's, four leaning in at their feet
 #       on it - see build_trestle; billboard: another's, none over the floor, a
 #       wall of screen as wide as the stand under it over each end's top row, the
 #       team's name in letters on top - see build_billboard;
@@ -272,6 +277,9 @@ if STYLE == "marquee":
     PX.update(main=30, bar=42, lower=26, name=34, belly=12)
 if STYLE == "taper":
     PX.update(main=33, bar=44, lower=24, name=40, belly=16)
+if STYLE == "stadium":
+    # (Far off and big: coarse.)
+    PX.update(main=18, bar=22, belly=16)
 if STYLE == "billow":
     PX.update(main=28, bar=38, lower=22, name=30, belly=16)
 if STYLE == "trunk":
@@ -5842,6 +5850,113 @@ def build_trestle():
     return None, T["long"][1]
 
 
+# The JMA Wireless Dome's own (STYLE=stadium), off its basketball seat views and
+# a 2022 photograph (see arenas.py _syracuse): over the middle of the football
+# field, not the court - for basketball let down to right behind the stand
+# across the field - four screens 62 ft wide, each bowed in a little,
+# a narrow one across each corner, open in the middle with a ring of screen
+# round its inside facing in. One flat on the wall over each end's top rows
+# between two signs, another out from the wall over the far right corner, and
+# on the back of the stand across the field a small one of the score. All from
+# the field's middle, so far past the court's.
+STADIUM = {
+    "middle": 130.0,
+    # Half how wide, how far out, how far its middle bows in; foot and top.
+    "main": (31.0, 37.0, 1.6, 38.0, 59.5),
+    # The ring inside: how far out, how far round its corners are; foot, top.
+    "ring": (29.6, 9.0, 39.4, 44.4),
+    "hang": 150.0,
+    # The ends': how far out, half how wide, foot and top; a sign beside it:
+    # how wide, its top.
+    "end": (299.0, 21.3, 77.5, 95.2, 10.2, 91.0),
+    # The corner's: how far out along the way its wall looks (40 degrees off
+    # the court's), from and to along that wall, foot and top; its signs.
+    "corner": (289.0, 52.5, 88.0, 79.3, 92.2, 7.0, 87.4),
+    # The one on the stand: how far from the court's middle, half how wide,
+    # foot and top; a sign beside it, foot and top.
+    "stand": (133.0, 15.6, 22.0, 29.0, 6.3, 22.0, 29.0),
+}
+
+
+def build_stadium():
+    S = STADIUM
+    my = CY + S["middle"]
+    half, d, bow, z0, z1 = S["main"]
+    n = 4
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    # (So far to the right of a way's middle as read from in front of it, out.)
+    at = lambda o, u, e, z: (CX + o[0] * e + o[1] * u, my + o[1] * e - o[0] * u, z)
+    for i, o in enumerate(ways):
+        ts = [2 * k / n - 1 for k in range(n + 1)]
+        line = lambda z, o=o, ts=ts: [at(o, half * t, d - bow * (1 - t * t), z) for t in ts]
+        panel(line(z0), line(z1), "mainLong", o, lip=0.4, thick=2.2)
+        nxt = ways[(i + 1) % 4]
+        # (From this one's right edge to the next one's left.)
+        diag = (o[0] + nxt[0], o[1] + nxt[1])
+        a, b = at(o, half + 0.05, d, 0), at(nxt, -half - 0.05, d, 0)
+        panel([(a[0], a[1], z0), (b[0], b[1], z0)], [(a[0], a[1], z1), (b[0], b[1], z1)], "cornerMain", diag, lip=0.4, thick=2.2)
+    # The ring inside, its corners cut: what the score's strip shows on each
+    # side, the corners plain.
+    r, c, r0, r1 = S["ring"]
+    region("barRound", 2 * (r - c), r1 - r0 - 0.3, "bar")
+    region("edge", 1, 1, "belly")
+    for i, o in enumerate(ways):
+        nxt = ways[(i + 1) % 4]
+        p, q = at(o, -(r - c), r, 0), at(o, r - c, r, 0)
+        w = at(nxt, -(r - c), r, 0)
+        for a, b, reg, out in ((q, p, "barRound", (-o[0], -o[1], 0)), (w, q, "edge", (-o[0] - nxt[0], -o[1] - nxt[1], 0))):
+            SIDES.append((face([(a[0], a[1], r0 + 0.15), (b[0], b[1], r0 + 0.15), (b[0], b[1], r1 - 0.15), (a[0], a[1], r1 - 0.15)], "screen", out, uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), reg))
+            face([(a[0], a[1], r0), (b[0], b[1], r0), (b[0], b[1], r1), (a[0], a[1], r1)], "housing", (-out[0], -out[1], 0))
+            face([(a[0], a[1], r0), (b[0], b[1], r0), (b[0] - out[0] * 1.2, b[1] - out[1] * 1.2, r0), (a[0] - out[0] * 1.2, a[1] - out[1] * 1.2, r0)], "housing", (0, 0, -1))
+    # Its frame, open: two trusses each way over its top, ribs down behind the
+    # screens, the cables up to the roof.
+    for s in (-1, 1):
+        for f in (lambda a, z, s=s: (CX + a, my + s * 14.0, z), lambda a, z, s=s: (CX + s * 14.0, my + a, z)):
+            for z in (z1 - 3.4, z1 - 0.4):
+                rod(f(-d + 2.4, z), f(d - 2.4, z), 0.3, "housing", 4)
+            m = 8
+            for k in range(m):
+                a, b = (-1 + 2 * k / m) * (d - 2.4), (-1 + 2 * (k + 1) / m) * (d - 2.4)
+                rod(f(a, z1 - 3.4 if k % 2 else z1 - 0.4), f(b, z1 - 0.4 if k % 2 else z1 - 3.4), 0.18, "housing", 4)
+        for t in (-1, 1):
+            rod((CX + s * 14.0, my + t * 14.0, z1), (CX + s * 14.0, my + t * 14.0, S["hang"]), 0.14, "cable", 4)
+            rod((CX + s * 26.0, my + t * 26.0, r1), (CX + s * 26.0, my + t * 26.0, z1 - 1.0), 0.22, "housing", 4)
+    for o in ways:
+        for u in (-24.0, -8.0, 8.0, 24.0):
+            rod(at(o, u, r + 0.6, r0 + 0.4), at(o, u, d - bow - 2.4, z1 - 1.0), 0.2, "housing", 4)
+    for sx in (-1, 1):
+        speaker(CX + sx * 3.0, my, z1 - 4.0, boxes=6, w=3.4, h=1.2, d=2.2, up=z1 - 0.4, curl=(0.4, 0.6), face_to=(sx, 0))
+
+    def sign(a, b, lo, hi, out):
+        panel([(*a, lo), (*b, lo)], [(*a, hi), (*b, hi)], "scoreCorner", out, lip=0.2, thick=0.8)
+
+    # The ends' walls' (left to right from in front).
+    e, hw, w0, w1, sw, s1 = S["end"]
+    for s in (-1, 1):
+        y = my + s * e
+        P = lambda u, y=y, s=s: (CX - s * u, y)
+        panel([(*P(-hw), w0), (*P(hw), w0)], [(*P(-hw), w1), (*P(hw), w1)], "mainEnd", (0, -s), lip=0.25, thick=1.0)
+        sign(P(-hw - 0.1 - sw), P(-hw - 0.1), w0, s1, (0, -s))
+        sign(P(hw + 0.1), P(hw + 0.1 + sw), w0, s1, (0, -s))
+    # The corner's.
+    e, t0, t1, w0, w1, sw, s1 = S["corner"]
+    cs, sn = math.cos(math.radians(40)), math.sin(math.radians(40))
+    P = lambda t: (CX + e * cs - t * sn, my - e * sn - t * cs)
+    out = (-cs, sn)
+    panel([(*P(t1), w0), (*P(t0), w0)], [(*P(t1), w1), (*P(t0), w1)], "doorWide", out, lip=0.25, thick=1.0)
+    sign(P(t1 + 0.1 + sw), P(t1 + 0.1), w0, s1, out)
+    sign(P(t0 - 0.1), P(t0 - 0.1 - sw), w0, s1, out)
+    # The stand's own, the score toward the court, on legs behind it.
+    e, hw, w0, w1, sw, s0, s1 = S["stand"]
+    region("scoreCase", 2 * hw - 0.4, w1 - w0 - 0.4, "bar", px=36)
+    y = CY + e
+    P = lambda u: (CX - u, y)
+    panel([(*P(-hw), w0), (*P(hw), w0)], [(*P(-hw), w1), (*P(hw), w1)], "scoreCase", (0, -1), lip=0.2, thick=1.0)
+    sign(P(-hw - 0.1 - sw), P(-hw - 0.1), s0, s1, (0, -1))
+    sign(P(hw + 0.1), P(hw + 0.1 + sw), s0, s1, (0, -1))
+    for u in (-20.0, -7.0, 7.0, 20.0):
+        rod((CX + u, y + 1.3, 17.0), (CX + u, y + 1.3, w1), 0.3, "housing", 4)
+    return None, z0
 # Gampel Pavilion's own (STYLE=billboard), off photos of 2024 to 2026 (their
 # cameras solved, see arenas.py _gampel): nothing over center court but the
 # speakers; over each end's top row a wall of screen 20 x 120 ft (the maker's own
@@ -6166,7 +6281,7 @@ def build_sails():
     return None, SAILS["under"][1][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -6255,7 +6370,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "frame") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "frame", "stadium") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60

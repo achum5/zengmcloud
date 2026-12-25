@@ -61,6 +61,8 @@ export type Backer = {
 	sure?: number;
 	m?: Mover;
 	mk?: number;
+	// Which side of his place he comes back on (see defense.ts's ownSide).
+	side?: number;
 	// (Where he was as it changed hands: see Guarding.set.)
 	set?: Guarding["set"];
 	// How he goes, a step each from `from`.
@@ -238,6 +240,7 @@ export const backStep = (
 			soon,
 			mates,
 			gettingBack: true,
+			side: b.side,
 		},
 		b.me,
 	);
