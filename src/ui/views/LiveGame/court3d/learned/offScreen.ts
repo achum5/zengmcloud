@@ -261,9 +261,14 @@ export const OFF_HOLD = [2, 3, 4, 5, 6, 7, 8, 10, 13, 20];
 // place, and to where the plan has him off it; between his draw less and
 // more this.)
 export const OFF_W = 40;
-export const OFF_TO_W = 4;
+export const OFF_TO_W = 8;
 export const OFF_WP_W = 10;
 export const OFF_BAND = 0.1;
+// (To his place as it starts, him and his man: not all at once, but harder over
+// this many tenths; and never told to be there sooner than this many on, for he
+// would jump at it.)
+export const OFF_IN_ON = 6;
+export const OFF_NEAR = 3;
 
 const qAt = (T: number[], u: number): number => {
 	if (u <= OFF_Q[0]!) {
@@ -342,9 +347,17 @@ export const offTo = (tau: number, u: number): number =>
 // The same screens, 60 SportVU games (8,804; the 21 the 3D game is measured
 // against held out).
 
-// (How hard each is kept to it.)
+// (How hard each is kept to it; and that defender from this near his man. At
+// 8 ft, one more than that off him was let be, and in 1 screen in 5 that was
+// called he never came within 4 ft of the man setting it: NBA ones 14 ft off
+// him 2 s before are there as it starts.)
 export const STAND_W = 40;
 export const MAN_W = 15;
+export const MAN_NEAR = 14;
+// (One called is one stood for him: his draw is among this share of them, the
+// slowest. The rest, a mate going by with his man on him, just happen, and
+// are as many on their own as NBA teams'.)
+export const STAND_SET = 0.6;
 // OFF_COME[ts][d][q]: COME_TS tenths before it starts, COME_FT ft off his
 // spot - ft nearer it by min(4, ts) tenths on.
 const COME_TS = [1, 2, 3, 4, 6, 8, 10, 13, 16, 20];
