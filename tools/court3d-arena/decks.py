@@ -698,7 +698,8 @@ def build(k, spec):
             # keeps its sides square to the rows, not out along the fan.)
             where_ = {}
             for g in (*dk.get("gaps", ()), *(g for g, _ in (*dk.get("short", ()), *dk.get("late", ())))):
-                Dg = next((st[2] for st in g if isinstance(st, tuple) and len(st) > 2), None)
+                # (A point on the plan says none: it is where it is.)
+                Dg = next((st[2] for st in g if isinstance(st, tuple) and len(st) > 2 and st[0] != "P"), None)
                 if FLATS and Dg is not None and g[0] != "at":
                     where_.update({(round((a + b) / 2, 6), round((b - a) / 2, 6)): Dg for a, b in spans(g)})
 

@@ -92,7 +92,7 @@ const SEATS: Record<string, number> = {
 	NSH: 14316,
 	// BE
 	IND: 9100,
-	STO: 10167,
+	STO: 10244,
 	OMA: 18320,
 	CHI: 10387,
 	WAS: 20308,

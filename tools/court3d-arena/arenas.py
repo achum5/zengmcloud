@@ -13992,6 +13992,8 @@ def _gam_panels():
         for a, b in pairs(cuts(-36.0, 36.0, 12.0)):
             flat_("tunnelFloor", [(sx * 59.0, a), (sx * 68.0, a), (sx * 68.0, b), (sx * 59.0, b)], -0.02)
         for sy in (-1, 1):
+            # (By the end stand's own corner.)
+            flat_("tunnelFloor", [(sx * 68.0, sy * 31.0), (sx * 77.0, sy * 31.0), (sx * 77.0, sy * 36.0), (sx * 68.0, sy * 36.0)], -0.02)
             for a, b in pairs(cuts(50.0, 104.0, 9.0)):
                 for c0, c1 in pairs(cuts(36.0, 90.0, 9.0)):
                     flat_("tunnelFloor", [(sx * a, sy * c0), (sx * b, sy * c0), (sx * b, sy * c1), (sx * a, sy * c1)], -0.02)
