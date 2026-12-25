@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2168,
+		n: 2169,
 		date: "2026-12-25",
 		text: "3D players move more smoothly. Their hands, elbows and knees jump from one spot to another in an instant about half as often as they take off, land, contest a shot, get round a screen, go up for a rebound or step into a pass.",
+	},
+	{
+		n: 2168,
+		date: "2026-12-24",
+		text: "Draft alerts in online leagues: you're told when your pick is 3, 2 and 1 picks away, on your phone and in your team's post in the league's Discord, besides when you're on the clock. Pick your own on the Multiplayer page (10, 5, 3, 2 or 1 picks away), and add your Discord user ID there to be mentioned by name whenever it's your turn.",
 	},
 	{
 		n: 2167,

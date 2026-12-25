@@ -21,6 +21,7 @@ import {
 	writeBatch,
 	type DocumentData,
 } from "firebase/firestore";
+import { readGmAlerts, type GmAlerts } from "../../../common/gmAlerts.ts";
 import type { OnlinePeople } from "../../../common/leaguePeople.ts";
 import {
 	VIEWER_DAY_MS,
@@ -117,11 +118,13 @@ const savesOf = (data: DocumentData | undefined): OnlineSaves => {
 const gmsOf = (data: DocumentData | undefined): OnlineGms => {
 	const out: OnlineGms = {};
 	for (const [tid, gm] of Object.entries(data?.teams ?? {})) {
-		const { name, uid, own } = gm as OnlineGm;
+		const { name, uid, own, alerts: theirs } = gm as OnlineGm;
+		const alerts = readGmAlerts(theirs);
 		out[Number(tid)] = {
 			name: text(name) ?? "",
 			...(text(uid) ? { uid } : {}),
 			...(own ? { own } : {}),
+			...(alerts ? { alerts } : {}),
 		};
 	}
 	return out;
@@ -267,7 +270,26 @@ export const openRoom = async (
 						delete teams[Number(other)];
 					}
 				}
-				teams[tid] = { name, uid };
+				// (Under another name they are still who set their alerts.)
+				teams[tid] = {
+					...(there?.uid === uid && there.alerts
+						? { alerts: there.alerts }
+						: {}),
+					name,
+					uid,
+				};
+				transaction.set(control(GMS), {
+					holderId: uid,
+					teams,
+					updatedAt: serverTimestamp(),
+				});
+			});
+		},
+		// By any device of the team's GM.
+		async putAlerts(tid: number, name: string, alerts: GmAlerts) {
+			await runTransaction(db(), async (transaction) => {
+				const teams = gmsOf((await transaction.get(control(GMS))).data());
+				teams[tid] = { ...(teams[tid] ?? { name, uid }), alerts };
 				transaction.set(control(GMS), {
 					holderId: uid,
 					teams,
