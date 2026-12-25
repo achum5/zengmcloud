@@ -64,9 +64,15 @@ test("fewer of them on one spot than with the first fit", () => {
 		}
 		return close / all;
 	};
+	// (By the moves alone: where each goes by his own next step - helpStep.ts,
+	// guardStep.ts - those know of each other, and this has little left to do.)
+	const moves = { ...N, settings: { ...N.settings, guardW: 0, helpStepW: 0 } };
 	const first = {
-		...N,
-		settings: { ...N.settings, defRoom: N.settings.pairRoom!.dd },
+		...moves,
+		settings: { ...moves.settings, defRoom: N.settings.pairRoom!.dd },
 	};
-	expect(near(N)).toBeLessThan(0.7 * near(first));
+	const alone = near(moves);
+	expect(alone).toBeLessThan(0.7 * near(first));
+	// (And by those no more of them on one spot than by this.)
+	expect(near(N)).toBeLessThan(1.3 * alone);
 }, 120_000);

@@ -41,6 +41,8 @@
 // 24 -> 19% (25), and out and straight back 1.8 -> 2.6 times in 10 minutes
 // (1.3).
 
+import { roundHim } from "./roundHim.ts";
+
 // (How hard he is kept to it, and to within so much of it, ft; so many tenths
 // on; and turned so far in those, how much farther he may have turned by the
 // end of the move, 0.4 s on: goOn.ts.)
@@ -73,6 +75,8 @@ export type HandlerStep = {
 	to?: [number, number];
 	// (He throws it from there, or shoots it: THROW_NEAR.)
 	throws?: boolean;
+	// (The nearest of theirs from him, across and in, ft: roundHim.ts.)
+	man?: [number, number];
 	// (Off a hold: so many tenths since he set off - inHand.ts. Unsaid, long.)
 	off?: number;
 };
@@ -423,8 +427,8 @@ export const likeliestStep = (
 		by9(0, way) * (by[0]! + by[1]! * tens) +
 		by9(1, way) * by[2]! +
 		by9(2, way) * by[3]!;
-	const across = across0 * kept + turned(CHANGE_ACROSS, 0) + toA;
-	const into =
+	let across = across0 * kept + turned(CHANGE_ACROSS, 0) + toA;
+	let into =
 		into0 * kept +
 		Math.max(0, into0) *
 			(row(IN_KEPT[l]!, rim) * (1 - lw) + row(IN_KEPT[l + 1]!, rim) * lw) +
@@ -432,6 +436,11 @@ export const likeliestStep = (
 		CHANGE_INTO[4]! * tens +
 		row(STEP_RIM, between(LEFT_FT, p.r)) +
 		toI;
+	if (p.man) {
+		const [a, b] = roundHim(across, into, p.man[0], p.man[1]);
+		across += a;
+		into += b;
+	}
 	const as = Math.hypot(across, into);
 	const change = changed(p, 0);
 	const by = Math.min(as, 12) / 10;
