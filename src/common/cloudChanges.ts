@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2168,
+		date: "2026-12-24",
+		text: "Another new 3D college arena: Arkansas plays in Bud Walton Arena, built from photos of the real one: one steep bowl of eight sides on two decks, red seats, the ribbon board all the way round, the big steel roof trusses in the open, and four leaning screens over center court with tall black speakers curving up out of the top. With the Team Info file (press Apply Team Info again), Arkansas plays in it in its own colors. Some of the other schools whose arenas hold 18,000 or more play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
 		n: 2167,
 		date: "2026-12-24",
 		text: "In 3D arenas, the logo on the underside of the board over center court reads the right way round from the floor and the seats: on nineteen kinds of board it was backwards. The name under Miami's ball and the little logo screens over the ways in at Kansas are right side up too.",
