@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2182,
+		n: 2183,
 		date: "2026-12-25",
 		text: "3D players look less stiff as they walk, jog and run: their hips swing round with each step against their chests, as NBA players' do.",
+	},
+	{
+		n: 2182,
+		date: "2026-12-25",
+		text: "UConn plays in Gampel Pavilion in 3D: the round hall under its white dome of triangles, navy seats down low with benches over them, and no board over center court but a 120-foot wall of screen above each basket with UCONN HUSKIES in lights on top. Pick your seat by its real section and row. Any school with an arena that size can get the building too, in plain gray.",
 	},
 	{
 		n: 2181,
