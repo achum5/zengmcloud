@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2171,
+		n: 2172,
 		date: "2026-12-25",
 		text: "In 3D games, offenses come up the floor after a rebound or steal more like NBA teams do: players far from the basket take off sooner, get farther up the court and spread wider by the time the ball arrives.",
+	},
+	{
+		n: 2171,
+		date: "2026-12-25",
+		text: "3D games are lighter on phones: about a twelfth less work for every picture, with the same look. The people round the floor, the benches and the players' faces cost much less than they did.",
 	},
 	{
 		n: 2170,

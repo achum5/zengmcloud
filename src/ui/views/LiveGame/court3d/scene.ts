@@ -2868,18 +2868,37 @@ export const confettiColors = (
 // gpu/confetti.ts): what went up, how long since. (Asked for before any of
 // it has: none of it out of the cannons yet - its programs made ready.)
 const CONFETTI_AHEAD_MS = 40_000;
+// (Which of all that goes off in a game are: two or three of hundreds, looked
+// for once each time there are more of them, not every frame.)
+const confettiKept = new WeakMap<object, { of: number; at: number[] }>();
+const confettiIn = (fx: CourtTimeline["fx"]): readonly number[] => {
+	let kept = confettiKept.get(fx);
+	if (!kept || kept.of !== fx.length) {
+		kept = {
+			of: fx.length,
+			at: fx.flatMap((x, i) => (x.kind === "confetti" ? [i] : [])),
+		};
+		confettiKept.set(fx, kept);
+	}
+	return kept.at;
+};
 export const confettiOf = (
 	f: Pick<Frame, "tl" | "moment" | "teamColors">,
 ): Confetti[] => {
 	const { t } = f.moment;
 	const out: Confetti[] = [];
+	const all = confettiIn(f.tl.fx);
+	if (all.length === 0) {
+		return out;
+	}
 	const from = f.tl.clips?.findLast((c) => c <= t) ?? -Infinity;
-	for (let i = f.tl.fx.length - 1; i >= 0; i--) {
+	for (let k = all.length - 1; k >= 0; k--) {
+		const i = all[k]!;
 		const fx = f.tl.fx[i]!;
 		if (fx.t < t - 30 * 60_000 || fx.t < from) {
 			break;
 		}
-		if (fx.kind !== "confetti" || fx.t > t + CONFETTI_AHEAD_MS) {
+		if (fx.t > t + CONFETTI_AHEAD_MS) {
 			continue;
 		}
 		const own =
