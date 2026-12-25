@@ -1514,7 +1514,7 @@ export const COLLEGE_BOWLS: Record<
 	boling: {
 		v: 1,
 		tier: 1,
-		board: "swell",
+		board: "billow",
 		seatShell: "#17181b",
 		colors: {
 			tread: "#3a3a3c",
