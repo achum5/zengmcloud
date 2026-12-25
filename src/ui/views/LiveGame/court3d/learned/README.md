@@ -292,6 +292,25 @@ he had been going, and a hard cut died in the brake), and the nearest move he
 knows is put right to it. Hard cuts across his man, 3 ft/s each way: 1.7 -> 5.3 a
 minute, NBA men 5.3. `settings.stepW` 0 turns it off.
 
+**The steps of a whole defense** (`guardStep.ts`, `helpStep.ts`, `driveStep.ts`,
+`stepNet.ts`, `roundHim.ts`; `guardFor` in `engine.ts`). With the ball within
+34 ft of the rim each defender's next 0.2 s is that of an NBA man standing as he
+does to the ball, the rim, his man and his mates: a small net, one for the man
+on the ball and one for the other four. They were not fitted a step at a time.
+All five were run on from their own steps for 3 s against 171,000 stretches of
+NBA offenses, and put right by where the real five were and by how far off the
+ball, off the way to the rim and off the shooter they were in all - so what
+they do adds up to an NBA defense and does not drift from one. Nothing else
+says where they are meanwhile, but a screen on the man on the ball, a
+coverage, a closeout (`closeRuns.ts`), a pass in the air they stay out of the
+way of, and a man leaving the one it goes to next (`nextOff.ts`). A driver's
+last steps to a shot close in are learned the same way (`driveStep.ts`), and
+what a man in his way does to a dribbler's likeliest step is `roundHim.ts`.
+Whole games, before and after, nobody between the ball and the rim 6-15, 15-22
+and 22-30 ft out: 20/13/9% -> 14/10/7 (NBA 5.5/3.9/3.2). `settings.guardW`,
+`helpStepW`, `driveStepW` 0 turn them off. To learn them again: README in
+/mnt/project-files/threads/guard-jumpers/.
+
 **The ball in his hands** (`inHand.ts`, `withIt` in `engine.ts`). A man who has
 caught it and not bounced it stands on his pivot foot with it; on his dribble he
 goes. The engine knows which he is at each tenth, and says so (`dribbles` in its

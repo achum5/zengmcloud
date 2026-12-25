@@ -400,11 +400,9 @@ export type Settings = {
 	// (Alone on the man with it - no other defender nearer him - he has his
 	// place among the NBA men who were: onBall.ts ON_BALL_AT_ON; 0 off.)
 	onBallOn?: number;
-	// (And how hard he is kept no further round the man with it than his own
-	// draw among NBA men on the ball - onBall.ts ON_BALL_ROUND_W if unsaid, 0
-	// off - and from what share on that draw is: ON_BALL_ROUND_FROM.)
+	// (A screen set on him, how hard he is kept where NBA men were round the man
+	// with it - onBall.ts ON_BALL_ROUND_W if unsaid, 0 off.)
 	onBallRoundW?: number;
-	onBallRoundFrom?: number;
 	// (The man on the ball a screen was set on, round him between his draw
 	// less and more this among NBA men: onBall.ts ON_BALL_SCR_BAND.)
 	onBallScrBand?: number;
@@ -421,6 +419,12 @@ export type Settings = {
 	// (With none, to his own next step among theirs - nextStep.ts STEP_W if unsaid, 0
 	// off.)
 	stepW?: number;
+	// (How hard the man on the ball is kept to his next step, the other four to
+	// theirs, and a driver to his in to a shot close in - guardStep.ts,
+	// helpStep.ts, driveStep.ts: as stepW if unsaid, 0 off.)
+	guardW?: number;
+	helpStepW?: number;
+	driveStepW?: number;
 	// (How many times as often as passScreen.ts has it a ball screen comes with
 	// a pass, settled as it is thrown - 1 if unsaid, 0 none.)
 	passScreen?: number;

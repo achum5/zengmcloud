@@ -61,8 +61,8 @@ test("with the ball out past the arc they stand up at their men, not back at the
 	// (How much nearer the rim than his place each man on one off the ball is,
 	// ft; NBA defenders a tenth of a foot the other way.)
 	// (36 seeds: 12 read .51 where 36 read .39.)
-	const deep = (depthW: number) => {
-		const nets = { ...N, settings: { ...N.settings, depthW } };
+	const deep = (more: Partial<Nets["settings"]>) => {
+		const nets = { ...N, settings: { ...N.settings, ...more } };
 		let sum = 0;
 		let n = 0;
 		for (const [q, c] of cases.entries()) {
@@ -102,13 +102,16 @@ test("with the ball out past the arc they stand up at their men, not back at the
 		}
 		return sum / n;
 	};
-	const before = deep(0);
-	const now = deep(1);
+	// (By the moves alone: his own next step, helpStep.ts, has its own say.)
+	const moves = { guardW: 0, helpStepW: 0 };
+	const before = deep({ ...moves, depthW: 0 });
+	const now = deep({ ...moves, depthW: 1 });
 	// (Less for it to do since the mates give the ball room - oneNear.ts: .24,
 	// and they end .2 ft out from their places, NBA .1; it was .46 and .45.)
 	// (.52 on these few plays since the man with it waits on his screens; in 8
 	// whole games, against NBA defenders with the same man and ball, .13 ft too
 	// deep before that and .04 with it.)
 	expect(before - now).toBeGreaterThan(0.15);
-	expect(Math.abs(now)).toBeLessThan(0.6);
+	// (As they play, by his own next step too: -.39; -.56 before that.)
+	expect(Math.abs(deep({}))).toBeLessThan(0.6);
 }, 300_000);

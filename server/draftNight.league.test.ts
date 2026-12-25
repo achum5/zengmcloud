@@ -7,6 +7,12 @@ import {
 	decompressSerialized,
 	deserializeChangeset,
 } from "../src/worker/core/sync/serialize.ts";
+import { draftBoardView } from "../src/worker/core/sync/draftBoard.ts";
+import {
+	setupOwnBoards,
+	teardownOwnBoards,
+} from "../src/worker/core/sync/ownBoards.ts";
+import type { SyncTransport } from "../src/worker/core/sync/types.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import { openCopy, packCopy, sharedRows } from "./league.ts";
@@ -297,6 +303,63 @@ test("a mod pauses it, picks for a team and takes a pick back", async () => {
 	await same(room);
 }, 60_000);
 
+test("two at its buttons at once do one thing, and to the pick they saw", async () => {
+	const room = await roomAt(atDraft, ALWAYS);
+	const dp = await onClock(room, 0);
+	const [p, q] = await undrafted();
+	const pickFor = async (pid: number) => {
+		mod(room, "draftPickFor", { dpid: (await next()).dpid, pid });
+		await server(room).wake();
+	};
+	await pickFor(p!.pid);
+	const after = await next();
+	const takeBack = () => mod(room, "draftTakeBack", p!.pid);
+	const said = (id: string) => {
+		const answer = room.answer(id);
+		return answer.ok ? answer.said?.map(({ text }) => text) : undefined;
+	};
+	const tooLate = ["That isn't the last pick any more."];
+	const [first, second] = [takeBack(), takeBack()];
+	await server(room).wake();
+	assert.isUndefined(said(first));
+	assert.deepEqual(said(second), tooLate);
+	assert.equal((await next()).dpid, dp.dpid);
+
+	// Somebody else has picked since: nothing is taken back, and it stands still.
+	await pickFor(p!.pid);
+	mod(room, "draftPause", false);
+	await pickFor(q!.pid);
+	const late = takeBack();
+	await server(room).wake();
+	assert.deepEqual(said(late), tooLate);
+	assert.equal((await pickedAt(dp))!.pid, p!.pid);
+	assert.equal((await pickedAt(after))!.pid, q!.pid);
+	assert.equal(g.get("draftNow"), "paused");
+	await same(room);
+
+	// More time for a pick that is in.
+	mod(room, "draftPause", false);
+	const theirs = await onClock(room, 1);
+	const { key, till } = step(room)!;
+	const more = (param: unknown) =>
+		room.send({ name: "moreTime", param, uid: "mod" });
+	const old = more("the one before");
+	await server(room).wake();
+	assert.equal(room.why(old), "It has gone on since.");
+	assert.equal(step(room)!.till, till);
+	const right = more(key);
+	await server(room).wake();
+	assert.isUndefined(room.why(right));
+	assert.closeTo(step(room)!.till, till + 2 * MINUTE, 2000);
+
+	// A commissioner's own pick, once it isn't theirs.
+	const [r] = await undrafted();
+	const notTheirs = room.call("main", "draftUser", r!.pid, { tid: 2 });
+	await server(room).wake();
+	assert.equal(room.why(notTheirs), "It isn't your pick.");
+	assert.equal((await next()).dpid, theirs.dpid);
+}, 60_000);
+
 test("or it starts when everybody is ready, or when one of them starts it", async () => {
 	const ready = await roomAt(atLottery, { draftStart: "ready" });
 	await server(ready).wake();
@@ -345,6 +408,36 @@ test("a fantasy draft goes by the same settings", async () => {
 	assert.equal((await idb.cache.players.get(p.pid))!.tid, 2);
 	assert.notEqual((await next()).dpid, mine.dpid);
 	await same(room);
+}, 60_000);
+
+test("a GM's board for a fantasy draft is there to see", async () => {
+	const room = await roomAt(atFantasy);
+	await server(room).wake();
+	const free = await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.UNDRAFTED,
+	);
+	const pids = free
+		.toSorted((a, b) => b.value - a.value)
+		.slice(0, 5)
+		.map(({ pid }) => pid);
+	const set = room.move(2, "main.draftBoardSet", pids);
+	await server(room).wake();
+	assert.isUndefined(room.why(set));
+	await league.setGameAttributes({ userTid: 2 });
+	setupOwnBoards({
+		subscribeOwnBoards: (tid: number, onChange: (boards: object) => void) => {
+			onChange({ draft: room.picks[`team${tid}`] });
+			return () => {};
+		},
+	} as unknown as SyncTransport);
+	const board = await draftBoardView();
+	teardownOwnBoards();
+	assert.isTrue(board!.known);
+	assert.deepEqual(
+		board!.players.map(({ pid }) => pid),
+		pids,
+	);
 }, 60_000);
 
 test("every setting of it is a mod's, and nothing that isn't one", async () => {

@@ -168,7 +168,8 @@ export const getMyFaBoard = (): FaBoardEntry | undefined => {
 
 // Whether the room has said what this team's board is. Till then there is none to
 // show, nor to change: what's sent takes the place of the one it has.
-export const faBoardKnown = () => latestBoards !== undefined;
+export const faBoardKnown = () =>
+	isServed() ? ownBoards()?.known !== false : latestBoards !== undefined;
 
 const shownPids = () =>
 	faBoardKnown() ? (getMyFaBoard()?.pids ?? []) : undefined;
