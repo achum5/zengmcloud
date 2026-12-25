@@ -54,7 +54,7 @@ import { planPicks, type RecapPick } from "./recapPlays.ts";
 import { eventsMatchRoster } from "./rosterMatch.ts";
 import { logLine } from "./runLog.ts";
 import type { Venue } from "./scene.ts";
-import { buildFouls } from "./scoreBug.ts";
+import { buildFouls, buildMen } from "./scoreBug.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 
 // THE GAME AS THE COURT HAS IT (step 4 of the phone overhaul, part 2a - see
@@ -187,6 +187,7 @@ export type CourtLive = {
 	pregame: Warmup | undefined;
 	clocks: ReturnType<typeof buildClocks> | undefined;
 	fouls: ReturnType<typeof buildFouls> | undefined;
+	men: ReturnType<typeof buildMen> | undefined;
 	homePad: string;
 	lineInk: CourtInk;
 	collegeLines: boolean;
@@ -418,6 +419,7 @@ export const makeCourtGame = ({
 	const fpOf = memoCell<string | undefined>();
 	const stagedOf = memoCell<{ from: number; to: number } | undefined>();
 	const foulsOf = memoCell<ReturnType<typeof buildFouls> | undefined>();
+	const menOf = memoCell<ReturnType<typeof buildMen> | undefined>();
 	const stopAtOf = memoCell<number | undefined>();
 	const onStaged: Deps = {};
 	const onShowGame: Deps = {};
@@ -445,6 +447,7 @@ export const makeCourtGame = ({
 			pregame: undefined,
 			clocks: undefined,
 			fouls: undefined,
+			men: undefined,
 			homePad: "",
 			lineInk: { all: "" },
 			collegeLines: false,
@@ -806,6 +809,10 @@ export const makeCourtGame = ({
 				? buildFouls(timeline, events, game.foulsUntilBonus, game.numPeriods)
 				: undefined,
 		);
+		// And who is on the floor, his fouls and points, for a scoreboard's.
+		const men = menOf([timeline, events], () =>
+			timeline && events ? buildMen(timeline, events) : undefined,
+		);
 		const stopAt = stopAtOf([until, timeline], () =>
 			until !== undefined && timeline ? clipStopAt(timeline, until) : undefined,
 		);
@@ -825,6 +832,7 @@ export const makeCourtGame = ({
 		p.pregame = pregame;
 		p.clocks = clocks;
 		p.fouls = fouls;
+		p.men = men;
 		p.numPeriods = numPeriods;
 		p.preview = game.preview;
 		p.authored = authored;

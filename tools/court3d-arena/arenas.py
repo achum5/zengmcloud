@@ -17465,6 +17465,314 @@ ARENAS["bostonGarden47"] = _bostonGarden(False)
 ARENAS["bostonGarden"] = _bostonGarden(True)
 
 
+# CHICAGO STADIUM (1929-1994): the Bulls' home from 1967 to 1994, the league's
+# Stags' from 1946 to 1950 (bowlData.ts ARENA_BOWLS `homes`). Measured
+# (2026-12-25) off nine photos whose cameras were solved together, the court's
+# lines their ruler (arenas/chicago-stadium/measure): the hall full in 1930,
+# empty in 1994, set for the Bulls about 1987; two more, of the roof and the
+# scoreboard, held against those. Right to about a foot, the last rows to two.
+#   Three rings of red seats, all the way round, on one long oval: the lower
+# stand from the rink's boards up to a white wall; the mezzanine behind that,
+# fifteen rows running in under two shallow balconies, one straight over the
+# other, white along their fronts. The hall round them is square: the
+# balconies' rows end at its walls, one across the ends' middles, eleven in
+# the corners, where the stairs come up in a V. Steel arches across. TV looks
+# from the side of the light bridge: the press box under the balcony is the
+# left end, the gate with a sign on it the right one.
+_CHI_WALL = 47.2  # the white wall's front: 72.2 ft from the middle of the floor
+_CHI_BACK = 15.0
+_CHI_OVAL = [(36.0, 72.2), (70.0, 66.8), (90.0, 58.5), (106.5, 46.8), (117.0, 29.0), (119.6, 12.0)]
+_CHI_FACETS = _bgn_in(_CHI_OVAL, _CHI_WALL - _CHI_BACK)
+_CHI_RINK = {"D": 16.2, "at": [(0.0, 41.2), (69.0, 41.2), (78.2, 39.4), (86.0, 34.2), (91.2, 26.4), (93.0, 17.2), (93.0, 0.0)]}
+# The balconies' line, the lower's front and the upper's.
+_CHI_BALC = {"D": 75.2, "at": [(0.0, 100.4), (40.0, 100.0), (62.0, 97.8), (79.0, 94.2), (91.0, 87.4), (100.5, 78.5), (111.0, 64.0), (121.0, 49.0), (127.5, 38.5), (131.0, 27.0), (131.6, 14.0), (131.6, 0.0)]}
+_CHI_LOW = {"front": 25.0, "rows": 9, "rd": 2.46, "z0": 3.1, "rise": (0.57, 0.0)}
+_CHI_MEZZ = {"front": 50.6, "rows": 15, "rd": 2.5, "z0": 10.4, "rise": (0.92, 0.0)}
+_CHI_ONE = {"front": 76.7, "rows": 6, "rd": 2.4, "z0": 31.0, "rise": (1.55, 0.0)}
+_CHI_TWO = {"front": 76.7, "rows": 11, "rd": 2.2, "z0": 42.2, "rise": (1.8, 0.0)}
+_CHI_END, _CHI_SIDE = 137.0, 118.0  # the hall's walls, from the middle of the floor
+_CHI_ARC = [(0.0, 84.0, 93.5), (28.0, 83.0, 92.8), (56.0, 79.8, 90.6), (76.0, 76.0, 88.2), (96.0, 70.0, 85.0), (_CHI_SIDE, 62.0, 80.5)]
+_CHI_K = _bgn_p(115.0, 57.0)  # the aisle beside the corners' tall rows
+_CHI_V = _bgn_p(89.6, 88.6)  # the foot of the corners' stairs
+# How many of a balcony's rows there are on past that aisle: [(from, to, rows)].
+_CHI_SHORT = [((127.4, 38.7), (115.0, 57.0), 5), ((130.0, 30.0), (127.4, 38.7), 3), ((131.4, 21.0), (130.0, 30.0), 2)]
+_chi_xy = lambda x, y: (47.0 + x, 25.0 - y)  # noqa: E731  (the far side's y is +)
+
+
+def _chi_decks():
+    seats = {"seatW": 1.5, "wall": None, "mats": ("slab", "riser", "counter"), "aisleW": 3.0, "handrails": False}
+    low = {**seats, "kind": "lower", "rail": 0.0}
+    upper = {**seats, "plan": _CHI_BALC, "wall": None, "rail": 1.6, "railMat": "rail", "mats": ("slab", "riser", "boxFront"), "aisleW": 3.4}
+    ring = ("ring",)
+    at = lambda *ps: [_bgn_p(*p) for p in ps]
+    balcony = [S(0.0), S(46.0), _CHI_K, _bgn_p(131.6, 17.0)]
+    # The V over the corners' stairs: no rows there from the third back, wider
+    # with every one.
+    stair = lambda r0, D0, D1: [
+        {"q": q, "rows": (r0, 99), "a": [(D0, _bgn_p(*a)), (D1, _bgn_p(*b))], "b": [(D0, _bgn_p(*c)), (D1, _bgn_p(*d))]}
+        for q in ("fl", "fr", "nl", "nr")
+        for (a, b), (c, d) in ([(((89.6, 88.6), (82.0, 94.0)), ((91.6, 87.0), (104.0, 78.0)))] if q in ("fr", "nl") else [(((91.6, 87.0), (104.0, 78.0)), ((89.6, 88.6), (82.0, 94.0)))])
+    ]
+    short = lambda side, corner: [
+        (("side", S(80.0, 75.2)), side), (("corner", _bgn_p(106.4, 70.4), _CHI_K), min(8, corner)), (("corner", _bgn_p(101.4, 77.3), _bgn_p(106.4, 70.4)), min(10, corner)), *((("corner", _bgn_p(*b), _bgn_p(*a)), min(n, corner)) for a, b, n in _CHI_SHORT), (("end", _bgn_p(131.4, 21.0)), 1),
+    ]
+    one, two = _CHI_ONE, _CHI_TWO
+    return [
+        # Two rows along the boards, then a walk; nine up to the wall.
+        {**low, "span": ("side", S(58.0)), "front": 17.2, "rows": 2, "rd": 2.5, "z0": 1.0, "rise": (0.55, 0.0), "aisles": [S(12.0), S(35.0), S(47.5)]},
+        {
+            **low, **_CHI_LOW, "span": ring, "wall": "riser", "foot": 0.0,
+            "aisles": [S(12.0), S(35.0), S(47.5), S(59.5), *at((88.0, 59.3), (104.0, 48.7))],
+            "ways": [
+                {"at": [S(23.5)], "w": 5.0, "rows": (4, 9), "foot": 0.6, "door": 7.0, "stairs": (), "accent": "trim", "wayMat": "tunnelWall", "endMat": "tunnelWall", "signMat": "gold", "h0": 0.3, "h1": 0.6, "exit": False},
+                {"at": at((73.5, 65.4), (116.6, 30.0)), "w": 7.0, "rows": (0, 9), "foot": 0.0, "door": 7.4, "stairs": (-1, 1), "accent": "trim", "wayMat": "tunnelWall", "endMat": "tunnelWall", "signMat": "trim", "h0": 0.3, "h1": 0.6},
+            ],
+        },
+        # The mezzanine, behind a walk along the wall.
+        {
+            **low, **_CHI_MEZZ, "kind": "upper", "span": ring,
+            "aisles": [S(20.0), S(66.0), *at((86.0, 60.2), (101.0, 50.7), (112.5, 37.0)), E(0.0), E(36.0)],
+            "ways": [{"at": [S(15.0), _bgn_p(81.0, 62.3)], "w": 5.0, "rows": (7, 11), "foot": 14.0, "door": 7.0, "stairs": (), "accent": "trim", "wayMat": "tunnelWall", "endMat": "tunnelWall", "h0": 0.6, "h1": 0.6, "exit": False}],
+            "short": [(("end", _bgn_p(114.0, 40.0)), 8), (("corner", _bgn_p(104.0, 48.5), _bgn_p(114.0, 40.0)), 12)],
+        },
+        # The two balconies.
+        {**upper, **one, "kind": "third", "span": ring, "aisles": [*balcony, {"at": _CHI_V, "rows": (0, 3)}], "short": short(6, 6), "cuts": stair(3, 83.9, 92.1)},
+        {**upper, **two, "kind": "third", "span": ring, "aisles": [*balcony, {"at": _CHI_V, "rows": (0, 3)}], "short": short(7, 11), "cuts": stair(3, 83.3, 101.1)},
+    ]
+
+
+def _chi_strips():
+    n = 24.0
+    out = []
+    put = lambda span, mat, pts, **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": n, **kw})
+    ring = ("ring",)
+    # The rink's boards.
+    for mat, pts in (("cream", [(16.0, 0.0), (16.0, 3.5)]), ("trim", [(15.9, 3.5), (15.9, 3.7), (16.6, 3.7), (16.6, 3.3)]), ("trim", [(16.6, 3.3), (16.6, 0.0)])):
+        out.append({"span": ring, "plan": _CHI_RINK, "mat": mat, "pts": pts, "step": n})
+    # The walk behind the first rows; the floor on to the stand's front.
+    side = ("side", S(60.0))
+    put(side, "slab", [(22.2, 1.6), (25.0, 1.6)])
+    # The white wall, a rail on it, the walk behind.
+    w, z = _CHI_WALL, 10.0
+    put(ring, "cream", [(w, _CHI_LOW["z0"] + 8 * 0.57), (w, 11.1), (w + 0.5, 11.1), (w + 0.5, z)], rail=1.6, railMat="rail")
+    put(ring, "slab", [(w + 0.5, z), (50.6, z)])
+    # Behind the mezzanine: a dark wall, nearer at the ends.
+    m = _CHI_MEZZ
+    far, near = m["front"] + 15 * m["rd"], m["front"] + 8 * m["rd"]
+    end = _bgn_p(114.0, 40.0)
+    out.append({"span": ring, "mat": "tunnelWall", "pts": [(far + 0.2, 20.0), (far + 0.2, 37.0)], "step": n, "gaps": [("end", end)]})
+    put(("end", end), "tunnelWall", [(near + 0.4, 15.0), (near + 0.4, 32.5)])
+    # The balconies: white fronts, pale undersides.
+    for b, back in ((_CHI_ONE, 35.0), (_CHI_TWO, 46.6)):
+        z = b["z0"] - 0.4
+        plan = {"span": ring, "plan": _CHI_BALC, "step": n}
+        out.append({**plan, "mat": "cream", "pts": [(75.2, z), (75.2, z + 1.5), (75.6, z + 1.5), (75.6, z + 0.4)]})
+        out.append({**plan, "mat": "slab", "pts": [(75.6, z + 0.4), (76.8, z + 0.4)]})
+        out.append({**plan, "mat": "suiteCeil", "pts": [(103.0 if b is _CHI_TWO else 91.0, back), (79.4, z), (75.2, z)]})
+        # What is behind the last row: its floor on to the walls.
+        top = lambda r, b=b: b["z0"] + (r - 1) * b["rise"][0]
+        d = lambda r, b=b: b["front"] + r * b["rd"]
+        side_rows, tall = (6, 6) if b is _CHI_ONE else (7, 11)
+        for span, r in ((("side", S(80.0, 75.2)), side_rows), *((("corner", _bgn_p(*q), _bgn_p(*p)), min(k, tall)) for p, q, k in _CHI_SHORT), (("end", _bgn_p(131.4, 21.0)), 1)):
+            out.append({**plan, "span": span, "mat": "slab", "pts": [(d(r), top(r)), (d(r) + (3.0 if r > 5 else 9.0), top(r))]})
+        if b is _CHI_ONE:
+            out.append({**plan, "span": ("corner", _bgn_p(80.0, 93.9), _CHI_K), "mat": "tunnelWall", "pts": [(d(6) + 0.3, top(3) - 2.0), (d(6) + 0.3, 47.0)]})
+        else:
+            # (A step and a dark wall behind the corners' eleven, and behind the stairs.)
+            out.append({**plan, "span": ("corner", _bgn_p(80.0, 93.9), _CHI_K), "mat": "tunnelWall", "pts": [(d(11) + 0.3, top(3)), (d(11) + 0.3, 90.0)]})
+    return out
+
+
+def _chi_walls():
+    # Across the rows, where what is behind them steps back.
+    m = _CHI_MEZZ
+    near, far = m["front"] + 8 * m["rd"] + 0.4, m["front"] + 15 * m["rd"] + 0.2
+    return [
+        {"at": _bgn_p(114.0, 40.0), "mat": "tunnelWall", "pts": [(near, 14.0), (far, 14.0), (far, 37.0), (near, 37.0)]},
+        # (Where the sides' walls end, by the corners' stairs.)
+        {"at": _bgn_p(80.0, 93.9), "plan": _CHI_BALC, "mat": "tunnelWall", "pts": [(89.5, 33.0), (95.0, 33.0), (95.0, 47.0), (89.5, 47.0)]},
+        {"at": _bgn_p(80.4, 93.8), "plan": _CHI_BALC, "mat": "tunnelWall", "pts": [(92.0, 47.0), (101.0, 47.0), (101.0, 84.0), (92.0, 84.0)]},
+    ]
+
+
+def _chi_panels():
+    # The hall's walls: red between grey pilasters and dark tall windows, plain
+    # and grey over that, up to the roof.
+    out = []
+    X, Y = _CHI_END, _CHI_SIDE
+
+    def flat(mat, side, a, b, z0, z1, off=0.0):
+        # On the walls of both sides ("side"), or both ends: from a to b along
+        # it (and mirrored), so far in front of it.
+        for s in (-1, 1):
+            for m in (-1, 1) if a >= 0 and (a, b) != (-b, b) else (1,):
+                p, q = m * a, m * b
+                if side:
+                    y = s * (Y - off)
+                    pts, way = [(*_chi_xy(p, y), z0), (*_chi_xy(q, y), z0), (*_chi_xy(q, y), z1), (*_chi_xy(p, y), z1)], (0, s, 0)
+                else:
+                    x = s * (X - off)
+                    pts, way = [(*_chi_xy(x, p), z0), (*_chi_xy(x, q), z0), (*_chi_xy(x, q), z1), (*_chi_xy(x, p), z1)], (-s, 0, 0)
+                out.append({"mat": mat, "pts": pts, "out": way})
+
+    # The sides: a lit room at the middle, one by each corner (below), between
+    # them red, pilasters, two windows.
+    for z0, z1, zp in ((38.0, 46.4, 38.0), (52.0, 64.5, 58.0)):
+        x = 0.0 if z0 < 50 else 18.8
+        while x < 57.0:
+            for mat, w in (("cream", 2.0), ("trim", 4.0), ("cream", 2.0), ("tunnelWall", 3.6)):
+                e = min(x + w, 57.0)
+                if e - x > 0.3:
+                    flat("tunnelWall" if mat == "cream" else mat, True, x, e, z0, zp)
+                    flat(mat, True, x, e, zp, z1)
+                x = e
+    flat("trim", True, 57.0, 96.0, 38.0, 46.4)
+    flat("trim", True, 80.0, 96.0, 50.0, 62.0)
+    flat("panel", True, 0.0, 18.8, 63.5, 82.5)
+    flat("panel", True, 18.8, 57.0, 64.5, 82.5)
+    flat("panel", True, 57.0, 96.0, 62.0, 82.5)
+    # The ends: at the lower balcony red doors and windows between white posts;
+    # over the upper one the tall windows, a grey wall each side of them.
+    x = 0.0
+    for mat, w in (("trim", 3.0), ("cream", 2.0), ("trim", 3.6), ("cream", 2.0), ("tunnelWall", 5.4), ("cream", 1.6), ("trim", 4.4), ("cream", 1.4), ("trim", 4.4)):
+        flat(mat, False, x, x + w, 30.5, 42.4)
+        x += w
+    flat("tunnelWall", False, x, 90.0, 30.5, 48.0)
+    x = 0.0
+    for mat, w in (("tunnelWall", 3.6), ("panel", 2.0), ("tunnelWall", 4.6), ("panel", 4.6), ("tunnelWall", 1.4), ("panel", 3.0), ("tunnelWall", 4.0), ("panel", 1.8), ("tunnelWall", 4.4)):
+        flat(mat, False, x, x + w, 41.0, 57.4)
+        x += w
+    flat("panel", False, x, 70.0, 41.0, 57.4)
+    flat("tunnelWall", False, 0.0, 70.0, 57.4, 94.0)
+    flat("tunnelWall", False, 70.0, 118.0, 52.0, 90.0)
+    return out
+
+
+def _chi_rooms():
+    # The lit rooms on top of the sides.
+    room = {"plan": _CHI_BALC, "D": (92.0, 101.0), "z": (54.6, 61.4), "every": 9.0, "rows": 0, "counter": False, "mats": ("plaster", "plaster", None), "floor": "slab", "ceil": "plaster", "lights": 2, "lit": 0.7, "lamps": 2}
+    return [{**room, "span": ("side", S(18.6, 92.0))}, {**room, "span": ("corner", S(57.0, 92.0), S(80.0, 92.0))}]
+
+
+def _chi_boxes():
+    out = []
+    put = lambda mat, x, y, z: out.append({"mat": mat, "x": tuple(sorted(47.0 + v for v in x)), "y": tuple(sorted(25.0 - v for v in y)), "z": z})
+    # The rooms' white tops, a pale ceiling reaching out over the corner ones'.
+    for s in (-1, 1):
+        put("cream", (-18.8, 18.8), (s * 116.8, s * 117.8), (61.2, 63.5))
+        for m in (-1, 1):
+            put("cream", (m * 57.0, m * 80.0), (s * 116.8, s * 117.8), (61.2, 63.8))
+    # The light bridge over the near side's middle.
+    put("black", (-26.0, 22.0), (-112.0, -104.0), (65.0, 65.6))
+    put("cream", (-26.0, 22.0), (-104.4, -104.0), (65.6, 66.6))
+    put("cream", (-26.0, 22.0), (-104.4, -104.0), (71.0, 72.0))
+    put("black", (-26.0, 22.0), (-112.0, -104.0), (72.0, 72.5))
+    for x in (-26.4, 22.0):
+        put("cream", (x, x + 0.4), (-112.0, -104.0), (65.0, 72.5))
+    # The platforms along the far side's fronts: the cameras', the clocks'.
+    for x0, x1, z in ((-22.0, 14.0, 40.2), (-2.0, 26.0, 29.0)):
+        put("tunnelWall", (x0, x1), (96.6, 100.2), (z, z + 0.25))
+        put("rail", (x0, x1), (96.6, 96.7), (z + 1.4, z + 1.6))
+        put("rail", (x0, x1), (96.6, 96.7), (z + 2.9, z + 3.1))
+        for i in range(int((x1 - x0) / 6) + 1):
+            x = x0 + i * 6.0
+            put("rail", (x, x + 0.12), (96.6, 96.75), (z, z + 3.1))
+    # The press box hung under the left end's balcony.
+    put("cream", (-131.6, -131.0), (-40.0, 40.0), (23.9, 26.5))
+    put("tunnelWall", (-139.0, -131.0), (-40.0, 40.0), (23.6, 23.9))
+    put("plaster", (-139.4, -139.0), (-40.0, 40.0), (23.9, 32.0))
+    for y in (-40.0, 39.6):
+        put("cream", (-139.0, -131.0), (y, y + 0.4), (23.9, 30.6))
+    # The gate behind the right end's walk, a sign's board across its top
+    # (whose sign: Team Info); under the balcony there two long lit panels.
+    for y in (-10.6, 10.2):
+        put("cream", (127.6, 128.0), (y, y + 0.4), (10.0, 23.5))
+    put("cream", (127.6, 128.0), (-10.6, 10.6), (22.6, 23.6))
+    for s in (-1, 1):
+        put("plaster", (139.0, 139.4), (s * 12.0, s * 39.0), (24.6, 28.2))
+        put("cream", (131.2, 131.8), (s * 10.0, s * 40.0), (29.2, 30.6))
+    return out
+
+
+def _chi_posts():
+    # Under the balconies' fronts at the ends, and between the two of them all
+    # round.
+    balc = {"plan": _CHI_BALC, "mat": "cream", "half": (0.55, 0.55)}
+    return [
+        {**balc, "at": [_bgn_p(127.0, 39.6)], "D": 76.6, "z": (13.0, 30.6)},
+        {**balc, "at": [S(12.0), S(35.0), S(58.0), _bgn_p(80.0, 93.9), _bgn_p(102.0, 76.5)], "D": 86.4, "z": (37.0, 44.0)},
+        {**balc, "at": [_bgn_p(127.0, 39.6)], "D": 77.6, "z": (31.0, 42.4)},
+    ]
+
+
+def _chi_blocks():
+    # On the floor: folding chairs behind the baskets, two rows along the boards.
+    floor = {"kind": "third", "seatW": 1.62, "z0": 0.0, "pitch": 3.0, "aisleW": 3.4}
+    return [
+        *({**floor, "rows": 6, "w": 56.0, "aisles": (0.0, -15.0, 15.0), "at": (47.0 + s * 59.0, 25.0), "face": 180.0 if s > 0 else 0.0} for s in (-1, 1)),
+        {**floor, "rows": 2, "w": 88.0, "aisles": (-22.0, 0.0, 22.0), "at": (47.0, 25.0 + 34.6), "face": 270.0},
+    ]
+
+
+ARENAS["chicagoStadium"] = {
+    "SIDE_BACK": _CHI_BACK,
+    "END_BACK": round(_CHI_OVAL[-1][0] - (_CHI_WALL - _CHI_BACK) - 47.0, 3),
+    "RC": 0.3,
+    "FACETS": _CHI_FACETS,
+    "SEAT_W": 1.5,
+    "WALL": "plain",
+    "SEAT": "#6e2023",
+    "SEAT_UPPER": "#641f22",
+    "SEAT_THIRD": "#6e2023",
+    "BENCH": "#6e2023",
+    "TRIM": "#6b2a29",
+    "CREAM": "#d9d6cd",
+    "PANEL": "#77777a",
+    "PLASTER": "#d8d2bd",
+    "COLUMN": "#c9c6bd",
+    "WOOD_LIGHT": "#6c2e2d",
+    "TREAD": "#5a2b29",
+    "SLAB": "#4d3b39",
+    "STEPS": "#8a7a70",
+    "GOLD": "#d6a72a",
+    "BOX_FRONT": "#a85c4d",
+    "COUNTER": "#3d3331",
+    "TUNNEL_WALL": "#26242a",
+    "STEEL": "#8d8f7c",
+    "CEIL": "#3b3a38",
+    "HOUSE": 0.12,
+    "ROOF": "grid",
+    "ROOF_Z": 94.2,
+    "CATWALK_Z": 62.0,
+    "GRID": {
+        "x": tuple(12.0 + 24.0 * i for i in range(6)), "y": (), "out": (_CHI_END, _CHI_SIDE), "arc": _CHI_ARC, "panels": 14, "foot": 84.0, "top": 93.5, "chord": (1.1, 1.0), "web": (0.45, 0.45), "webMat": "steel", "purlins": (15.0, 0.4, 0.8),
+        # (Bell lamps on long wires, in rows across.)
+        "lamps": [(x, y) for x in (0.0, 42.0, 84.0) for y in (17.0, 35.0, 60.0)] + [(21.0, 0.0), (63.0, 0.0), (63.0, 26.0)], "lampZ": 52.0,
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "woodLight",
+    "FLOOR_OUT": 7.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_Z": 64.0,
+    "BANNERS_NEAR": True,
+    "DECKS": {
+        "at": {"ribbon": 46.0, "ribbons": [(30.6, 30.6), (30.6, 30.6)], "upper": (75.6, 31.0), "top": (100.0, 62.0)},
+        "bends": True,
+        "aisleW": 3.0,
+        "railMat": "rail",
+        "stepLights": False,
+        "decks": _chi_decks(),
+        "strips": _chi_strips(),
+        "posts": _chi_posts(),
+        "rooms": _chi_rooms(),
+        "walls": _chi_walls(),
+        "boxes": _chi_boxes(),
+        "panels": _chi_panels(),
+        "blocks": _chi_blocks(),
+    },
+}
+
+
 # THE STATE FARM CENTER, Champaign (1963, rebuilt inside 2016), Illinois's -
 # and, in grey, one of the buildings a school with fifteen thousand seats or
 # more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-25) off ten

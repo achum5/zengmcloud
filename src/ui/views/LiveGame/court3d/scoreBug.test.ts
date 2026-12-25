@@ -11,10 +11,12 @@ import {
 import {
 	breakText,
 	buildFouls,
+	buildMen,
 	finalText,
 	foulsAt,
 	isBreak,
 	isFinal,
+	menAt,
 	periodText,
 	SHOT_LOW,
 	shotClockText,
@@ -32,6 +34,64 @@ const run = (events: any[], limits?: number[]) => {
 	}));
 	return buildFouls({ beats }, events, limits);
 };
+
+describe("the men on the floor, for a scoreboard", () => {
+	const at = (events: any[]) =>
+		buildMen(
+			{
+				beats: events.flatMap((e, i) =>
+					e.type === "stat"
+						? []
+						: [
+								{
+									i,
+									type: e.type,
+									preStart: i * 1000,
+									actionStart: i * 1000,
+									end: i * 1000 + 500,
+								},
+							],
+				),
+			},
+			events,
+		);
+	const starters = [0, 1].flatMap((t) =>
+		[1, 2, 3, 4, 5].map((n) => ({ type: "stat", s: "gs", t, pid: t * 10 + n })),
+	);
+
+	test("his points and fouls with the line they come with, a man for another as he comes in", () => {
+		const marks = at([
+			...starters, // 0 to 9
+			{ type: "jumpBall", t: 0, pid: 1 },
+			{ type: "stat", s: "pts", t: 1, pid: 12, amt: 3 },
+			{ type: "tpMake", t: 1, pid: 12 },
+			{ type: "stat", s: "pf", t: 0, pid: 2, amt: 1 },
+			{ type: "pfNonShooting", t: 0, pid: 2 },
+			{ type: "sub", t: 0, pids: [6], pidsOff: [2] },
+		]);
+		assert.deepStrictEqual(
+			menAt(marks, 0)?.[0].map((m) => m.pid),
+			[1, 2, 3, 4, 5],
+		);
+		assert.strictEqual(menAt(marks, 11_900)?.[1][1]!.pts, 0);
+		assert.strictEqual(menAt(marks, 12_000)?.[1][1]!.pts, 3);
+		assert.strictEqual(menAt(marks, 14_000)?.[0][1]!.pf, 1);
+		assert.deepStrictEqual(
+			menAt(marks, 15_000)?.[0].map((m) => m.pid),
+			[1, 3, 4, 5, 6],
+		);
+	});
+
+	test("none for a play shown on its own", () => {
+		assert.deepStrictEqual(
+			at([
+				{ type: "stat", s: "pts", t: 1, pid: 12, amt: 2 },
+				{ type: "fgMake", t: 1, pid: 12 },
+			]),
+			[],
+		);
+	});
+});
 
 describe("team fouls on the score bug", () => {
 	test("counted per team, starting over each period", () => {

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2209,
+		date: "2026-12-25",
+		text: "In 3D games set in the past, the Bulls play in the old Chicago Stadium from 1968 to 1994, and the Stags did before them: red seats and a red floor, two balconies right round, lamps on long wires under the arched roof. Its scoreboard changes with the years: clock hands first, lightbulbs from 1976, and from 1986 the big one with colored lamps that has every man on the floor's number, fouls and points.",
+	},
+	{
 		n: 2208,
 		date: "2026-12-25",
 		text: "In 3D games set in the past, the Celtics play in the old Boston Garden from 1947 to 1995: its two steep balconies, the scoreboard with clock hands of the 50s and 60s and the lightbulb one that came after, and no screens or suites. New leagues with real players also show every arena's real name from their first season on.",

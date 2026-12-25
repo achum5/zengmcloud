@@ -397,6 +397,18 @@ const DENVER: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "wide" },
 };
 
+// Chicago Stadium's: red seats all over, dark red where they are higher up.
+const STADIUM_SPEC = {
+	stands: {
+		seat: "#6e2023",
+		seatUpper: "#641f22",
+		seatThird: "#6e2023",
+		trim: "#6b2a29",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "garden" },
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -407,6 +419,11 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		stands: { seat: "#17181b", signShare: 0.03, tunnelEvery: 2 },
 		jumbotron: { style: "cube", board: "garden" },
 	},
+	// Chicago Stadium's, red all over.
+	"CHS|Chicago|chicagoStadium47": STADIUM_SPEC,
+	"CHI|Chicago|chicagoStadium47": STADIUM_SPEC,
+	"CHI|Chicago|chicagoStadium76": STADIUM_SPEC,
+	"CHI|Chicago|chicagoStadium": STADIUM_SPEC,
 	// Boston Garden's: wooden ones till 1969 (see bowlData.ts: a guess), red all
 	// over after it, its lower ones gold in the end.
 	"BOS|Boston|bostonGarden47": {

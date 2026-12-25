@@ -53,7 +53,7 @@ import {
 	headWithDepth,
 	type Look,
 } from "../figure.ts";
-import { boardAlt, boardPicture } from "../jumbotron.ts";
+import { boardAlt, type BoardMan, boardPicture } from "../jumbotron.ts";
 import { floorShade } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
@@ -711,6 +711,9 @@ export const gpuScene = (
 	return sc;
 };
 // (What was put on the card here for a game, let go of.)
+// (A pair home first, as a scoreboard has it: the road side first.)
+const homeLast = <T>([home, road]: readonly [T, T]): [T, T] => [road, home];
+
 const ownOff = (sc: Scene) => {
 	const { gl, sheet, soft, headAtlas } = sc;
 	for (const tex of [
@@ -1494,6 +1497,23 @@ export const prepGpu = (
 			...(f.score ? { score: f.score } : {}),
 			clock: f.clock ?? "",
 			period: f.period ?? "",
+			...(f.fouls
+				? {
+						fouls: homeLast(f.fouls.fouls),
+						bonus: homeLast(f.fouls.bonus),
+					}
+				: {}),
+			...(f.men && jb.board === "matrix"
+				? {
+						men: homeLast(f.men).map((five) =>
+							five.map(({ pid, pf, pts }) => ({
+								no: f.lookFor(pid)?.jerseyNumber ?? "",
+								pf,
+								pts,
+							})),
+						) as [BoardMan[], BoardMan[]],
+					}
+				: {}),
 		};
 		const alt = boardAlt(f.moment.t);
 		sc.boardSent += boardPaint(gl, board, {
