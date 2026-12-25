@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2169,
+		date: "2026-12-25",
+		text: "3D players move more smoothly. Their hands, elbows and knees jump from one spot to another in an instant about half as often as they take off, land, contest a shot, get round a screen, go up for a rebound or step into a pass.",
+	},
+	{
+		n: 2168,
+		date: "2026-12-24",
+		text: "Draft alerts in online leagues: you're told when your pick is 3, 2 and 1 picks away, on your phone and in your team's post in the league's Discord, besides when you're on the clock. Pick your own on the Multiplayer page (10, 5, 3, 2 or 1 picks away), and add your Discord user ID there to be mentioned by name whenever it's your turn.",
+	},
+	{
+		n: 2167,
+		date: "2026-12-24",
+		text: "In 3D arenas, the logo on the underside of the board over center court reads the right way round from the floor and the seats: on nineteen kinds of board it was backwards. The name under Miami's ball and the little logo screens over the ways in at Kansas are right side up too.",
+	},
+	{
 		n: 2166,
 		date: "2026-12-24",
 		text: "In 3D games, teammates away from the ball screen for each other more often, much closer to how often NBA teams do it. The screener plants himself in the defender's way more often, and those screens now happen while the man with the ball runs his own play, instead of everybody waiting their turn.",
