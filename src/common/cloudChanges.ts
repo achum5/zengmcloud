@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2180,
+		date: "2026-12-25",
+		text: "Fixes for online leagues that run on their own server: your free agent and draft boards show up on all your devices right away and can't be wiped by tapping Board before they load, your board stays put in a fantasy draft, only the people who run a team now can see its board, Take back and More time only count for the pick you were looking at, and a new GM isn't marked ready because the last one was.",
+	},
+	{
 		n: 2179,
 		date: "2026-12-25",
 		text: "College games in 3D have another new building: Arizona's McKale Center, one big bowl of navy seats round the floor, a ring of red ones up under a low lit ceiling, and four leaning screens between two round rings over center court. With the Team Info file (press Apply Team Info again), Arizona plays in it in its own navy and red. You can watch from its real sections and rows, and other schools its size play in a plain grey copy.",
