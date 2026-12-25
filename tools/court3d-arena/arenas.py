@@ -13630,3 +13630,254 @@ def _dean(own):
 _DEA_GREY = {"SEAT": NEUTRAL_SEAT, "TRIM": "#4a4e56", "BOX_FRONT": "#2b2f37", "COLUMN": "#9aa0a8", "STEEL": "#878c94"}
 ARENAS["deanDome"] = {**_dean(False), **_DEA_GREY}
 ARENAS["school-CHH"] = _dean(True)
+
+
+# ---- THE JMA WIRELESS DOME (Syracuse; college, one of a kind) ----
+# A football dome with the court laid over the field's west end: off some 330
+# views from its seats, each placed on the plan by the court in it, their feet
+# proven on a 2022 photograph's yard lines, its game telecasts and the school's
+# own maps (project files, arenas/college/1-mega-jma-dome). As it is for
+# basketball: the stands' west half and all round that end open, the rest of
+# the lower deck and the end across the field shut; chairs on the floor before
+# the open stands, a stand of its own across the field behind the TV cameras,
+# the field covered. The TV cameras look west: the far side is the west end
+# (sections 107 to 109), the left end the south side (101 to 103), the right
+# one the north (113 to 115).
+# Where things are, on the plan: from the field's middle (_JMA_MID past the
+# court's), along the court and across it. Eight flats, the corners' 40 degrees
+# off the sides'; the lower deck's front is the path, the 200 level, the
+# upper deck and the walls each a line of their own ("plan"), as their long
+# sides go back further than their ends.
+_JMA_MID = 130.0
+_JMA_LOW = [(87.5, 202.5), (107.5, 178.6)]
+_JMA_200 = {"D": 0.0, "at": [(0.0, 241.1), (106.5, 241.1), (177.0, 157.1), (177.0, 0.0)]}
+_JMA_300 = {"D": 0.0, "at": [(0.0, 248.8), (111.3, 248.8), (178.2, 169.0), (178.2, 0.0)]}
+_JMA_WALL = {"D": 0.0, "at": [(0.0, 303.0), (136.4, 303.0), (246.5, 171.9), (246.5, 0.0)]}
+# Where the 200 level's seats stop and the suites start; the middle of a corner
+# upstairs, where the open sections end across the field; the lower deck's open
+# half ends at each long side's middle.
+_JMA_CLUB, _JMA_BOX, _JMA_SHUT = ("P", 145.0, 195.3), ("P", 177.0, 157.1), ("P", 144.8, 208.9)
+_JMA_B = ("P", 177.0, 0.0)
+
+
+def _jma_open(a, near=False):
+    # Round the open end, from one long side to the other, and round the other
+    # (`near`: a is past the long sides' middles, across the field).
+    o, n = ("nl", "nr") if near else ("fl", "fr")
+    return ("from", o, a, n, a), ("from", "nr", a, "nl", a)
+
+
+def _jma_decks():
+    bend = lambda x, y, dx, dy, D1, D0=0.0, off=2.3: ([(D0, S(x - off)), (D1, S(x + dx * (D1 - D0) - off))], [(D0, E(y - off)), (D1, E(y + dy * (D1 - D0) - off))])  # noqa: E731
+    low = {
+        "front": 47.5, "rows": 20, "rd": 2.48, "z0": 3.6, "rise": (0.69, 0.0), "kind": "lower", "wall": "trim", "lip": 1.6, "cap": "trim", "foot": 0.0, "aisleW": 3.6,
+        "aisles": [S(26.7), S(78.5), E(0.0), E(54.0), E(108.0), E(161.5), *bend(87.5, 178.6, 0.466, 0.364, 97.1, 47.5)],
+        "handrails": "loops",
+    }
+    mid = {
+        "plan": _JMA_200, "front": 0.0, "rows": 13, "rd": 2.2, "z0": 22.5, "rise": (0.98, 0.0), "kind": "lower", "wall": None, "aisles": [S(26.7), S(79.5), *bend(106.5, 157.1, 0.466, 0.364, 28.6)], "handrails": "loops",
+    }
+    up = {
+        "plan": _JMA_300, "front": 0.0, "rows": 28, "rd": 2.35, "z0": 39.5, "rise": (1.5, 0.0), "kind": "lower", "wall": None,
+        "aisles": [S(0.0), S(54.0), S(106.0), E(0.0), E(54.0), E(108.0), E(160.0), ("F", 0.0), ("F", 47.0), ("F", -47.0)],
+        "handrails": "loops",
+    }
+    vom = {"w": 6.6, "rows": (0, 5), "side": 0, "stairs": (-1, 1), "stairW": 3.4, "h0": 2.6, "h1": 2.6, "accent": "tread", "wayMat": "tread"}
+    shut = {"mats": ("boxFront", "boxFront", "concreteL"), "kinds": [(("ring",), 0, 28, "none")], "handrails": False, "stepLights": False}
+    lo, ln = _jma_open(E(0.0))
+    mo, mn = _jma_open(_JMA_CLUB)
+    uo, un = _jma_open(_JMA_SHUT, True)
+    ends_ = [(("side", ("P", 111.3, 248.8)), 23), (("corner", ("P", 178.2, 169.0), ("P", 111.3, 248.8)), 23)]
+    ways = [S(0.0), S(54.0), S(106.0), E(0.0), E(54.0), E(108.0), E(160.0), ("F", 0.0)]
+    zz = {"front": 110.5, "rows": 2, "rd": 2.5, "z0": 19.9, "rise": (0.69, 0.0), "kind": "lower", "wall": "slab", "foot": 17.3, "aisles": [], "handrails": False, "gaps": [("at", E(y, 112.0), 4.5) for y in (54.0, 108.0)]}
+    return [
+        {
+            **low, "span": lo,
+            # (The two on the way in through the far side's rows, orange walls
+            # down to the floor; the corners' wide ones, down to it from outside.)
+            "ways": [
+                {"at": [S(55.5)], "only": ("fl", "fr"), "w": 6.6, "rows": (0, 7), "foot": 0.0, "side": 0, "stairs": (), "accent": "trim", "wayMat": "trim", "h0": 1.6, "h1": 2.6, "exit": False, "endMat": "black"},
+                {"at": [("F", -6.2)], "only": ("fl", "fr"), "w": 20.0, "rows": (0, 17), "foot": 0.0, "side": 0, "stairs": (), "accent": "trim", "wayMat": "trim", "h0": 1.6, "h1": 2.0, "exit": False, "endMat": "boxFront"},
+            ],
+            # The club's chairs: at the middle of the far side, along the left end.
+            "kinds": [(("side", S(26.7), "far"), 0, 12, "third"), (("end", E(54.0), "left"), 0, 9, "third")],
+        },
+        {**low, **shut, "span": ln},
+        {**mid, "span": mo},
+        {**mid, **shut, "span": mn},
+        {**up, "span": uo, "short": ends_, "ways": [{**vom, "at": ways}]},
+        {**up, **shut, "span": un, "short": ends_, "ways": [{**vom, "at": ways, "exit": False}]},
+        # Behind the long sides' walk, over the rail: two rows more.
+        {**zz, "span": ("from", "nl", E(0.0), "fl", E(163.0))},
+        {**zz, "span": ("from", "fr", E(163.0), "nr", E(0.0))},
+        # (Loose chairs along that walk's front.)
+        *({"span": sp, "front": 97.6, "rows": 1, "rd": 4.0, "z0": 17.32, "rise": (0.0, 0.0), "kind": "dark", "sit": 2.2, "wall": None, "aisles": [], "gaps": [("at", E(y, 99.0), 3.0) for y in (0.0, 54.0, 108.0)], "seatW": 2.6, "handrails": False} for sp in (("from", "nl", E(0.0), "fl", E(161.0)), ("from", "fr", E(161.0), "nr", E(0.0)))),
+    ]
+
+
+def _jma_strips():
+    n = 30.0
+    ring = ("ring",)
+    club = [("from", "fl", _JMA_CLUB, "fr", _JMA_CLUB), ("from", "nr", _JMA_CLUB, "nl", _JMA_CLUB)]
+    long_ = [("from", "nl", _JMA_CLUB, "fl", _JMA_CLUB), ("from", "fr", _JMA_CLUB, "nr", _JMA_CLUB)]
+    # (Its corners' piece, a club: a higher front.)
+    lounge = [("from", "fl", _JMA_BOX, "fl", _JMA_CLUB), ("from", "fr", _JMA_CLUB, "fr", _JMA_BOX), ("from", "nr", _JMA_BOX, "nr", _JMA_CLUB), ("from", "nl", _JMA_CLUB, "nl", _JMA_BOX)]
+    out = [
+        # The walk behind the lower deck, lit from behind under the 200 level;
+        # along the long sides, up to the navy wall under the suites.
+        {"span": ring, "mat": "slab", "pts": [(97.1, 17.25), (116.0, 17.25)], "step": n},
+        {"span": ring, "mat": "boxFront", "pts": [(116.0, 17.25), (116.0, 25.2)], "step": n},
+        # The upper ribbon board, right round; the deck's edge under and over it,
+        # its underside, the wall behind.
+        {"span": ring, "plan": _JMA_300, "mat": "ribbon", "pts": [(-0.4, 38.5), (-0.4, 41.5)]},
+        {"span": ring, "plan": _JMA_300, "mat": "black", "pts": [(26.0, 38.2), (-0.4, 38.2), (-0.4, 38.5)], "step": n},
+        {"span": ring, "plan": _JMA_300, "mat": "slab", "pts": [(-0.4, 41.5), (-0.4, 41.7), (0.0, 41.7), (0.0, 39.5)], "step": n},
+        # The walls behind the top rows: the long sides' in the school's color.
+        {"span": ("side", ("P", 136.4, 303.0)), "plan": _JMA_WALL, "mat": "plaster", "pts": [(-0.6, 72.0), (0.0, 72.6), (0.0, 98.4)], "step": n},
+        {"span": ("end", ("P", 246.5, 171.9)), "plan": _JMA_WALL, "mat": "trim", "pts": [(-0.6, 80.0), (0.0, 80.4), (0.0, 98.4)], "step": n},
+        {"span": ring, "plan": _JMA_WALL, "mat": "plaster", "pts": [(-0.1, 91.5), (-1.6, 92.5), (-1.6, 97.6), (0.0, 98.4)], "step": n},
+        # Behind the end's last rows and the long sides', to those walls.
+        {"span": ("side", ("P", 111.3, 248.8)), "plan": _JMA_300, "mat": "slab", "pts": [(54.05, 72.4), (55.0, 72.4)], "step": n},
+    ]
+    for sp in club:
+        out += [
+            {"span": sp, "plan": _JMA_200, "mat": "ribbon", "pts": [(-0.4, 22.3), (-0.4, 24.4)]},
+            {"span": sp, "plan": _JMA_200, "mat": "black", "pts": [(28.0, 22.0), (-0.4, 22.0), (-0.4, 22.3)], "step": n},
+            {"span": sp, "plan": _JMA_200, "mat": "slab", "pts": [(-0.4, 24.4), (-0.4, 24.6), (0.0, 24.6), (0.0, 22.5)], "step": n},
+            {"span": sp, "plan": _JMA_200, "mat": "slab", "pts": [(28.6, 34.3), (33.0, 34.3)], "step": n},
+            {"span": sp, "plan": _JMA_200, "mat": "trim", "pts": [(33.0, 34.3), (33.0, 38.4)], "step": n},
+        ]
+    for sp in long_:
+        # The suites' front, the names on it left out.
+        out += [
+            {"span": sp, "plan": _JMA_200, "mat": "trim", "pts": [(-0.3, 25.2), (-0.3, 28.5)], "step": n},
+            {"span": sp, "plan": _JMA_200, "mat": "black", "pts": [(1.0, 25.2), (-0.3, 25.2)], "step": n},
+            {"span": sp, "plan": _JMA_200, "mat": "slab", "pts": [(-0.3, 28.5), (0.0, 28.5)], "step": n},
+        ]
+    for sp in lounge:
+        out += [{"span": sp, "plan": _JMA_200, "mat": "trim", "pts": [(-0.7, 24.6), (-0.7, 31.2), (0.0, 31.2)], "step": n, "ends": "trim", "endPts": [(-0.7, 24.6), (-0.7, 31.2), (12.0, 31.2), (12.0, 24.6)]}]
+    return out
+
+
+def _jma_panels():
+    # On the corners' walls, the school's other color, cut off on the slant.
+    out = []
+    c, s = 0.766, 0.643
+    at = lambda qx, qy, t, z, D: (47.0 + qx * (D * c - t * s), 25.0 + _JMA_MID + qy * (D * s + t * c), z)
+    for qx in (-1, 1):
+        for qy in (-1, 1):
+            for m, pts in (("trim", [(-26.8, 80.0), (22.0, 73.0), (7.0, 92.0), (-26.8, 92.0)]), ("boxFront", [(22.0, 73.0), (124.0, 73.0), (142.0, 92.0), (7.0, 92.0)]), ("plaster", [(124.0, 73.0), (144.0, 73.0), (144.0, 92.0), (142.0, 92.0)])):
+                out.append({"mat": m, "pts": [at(qx, qy, t, z, 299.3) for t, z in pts], "out": (-qx * c, -qy * s, 0)})
+    # The temporary stand's sides and back: navy sheets.
+    y0, y1, y2 = 77.5, 104.9, 153.4
+    for e in (-1, 1):
+        x = 47.0 + e * 88.2
+        out.append({"mat": "boxFront", "pts": [(x, y1, 0.0), (x, y2, 0.0), (x, y2, 17.4), (x, y1, 4.3)], "out": (e, 0, 0)})
+        x = 47.0 + e * 82.6
+        out.append({"mat": "boxFront", "pts": [(x, y0, 0.0), (x, y1, 0.0), (x, y1, 3.0), (x, y0, 0.4)], "out": (e, 0, 0)})
+    out.append({"mat": "boxFront", "pts": [(47.0 - 88.2, y2, 0.0), (47.0 + 88.2, y2, 0.0), (47.0 + 88.2, y2, 17.4), (47.0 - 88.2, y2, 17.4)], "out": (0, 1, 0)})
+    return out
+
+
+def _jma_blocks():
+    steel = {"mats": ("concreteL", "slab"), "stepMat": "concreteL", "aisleW": 3.6}
+    side = {**steel, "w": 165.0, "kind": "dark", "seatW": 1.6}
+    end = {**steel, "w": 56.0, "kind": "dark", "seatW": 1.6, "rows": 8, "pitch": 2.88, "z0": 0.35, "rise": 0.42, "aisles": ()}
+    row = {"kind": "dark", "seatW": 1.75, "pitch": 3.0, "z0": 0.02, "rise": 0.0}
+    # Behind the near side's front rows, behind the baskets (the first two rows
+    # there, the game's own).
+    return [
+        # (The far side's, in three: the ways in between them.)
+        *({**side, "at": (47.0 + x, -24.4), "w": w, "face": 90.0, "rows": 8, "pitch": 2.88, "z0": 0.35, "rise": 0.42, "aisles": al} for x, w, al in ((-70.6, 23.6, ()), (0.0, 104.4, (-26.7, 26.7)), (70.6, 23.6, ()))),
+        {**end, "at": (47.0 - 84.4, 21.0), "face": 0.0},
+        {**end, "at": (47.0 + 84.4, 21.0), "face": 180.0},
+        # The stand across the field: chairs on risers, a walk, the seats.
+        {**side, "at": (47.0, 77.5), "face": 270.0, "rows": 8, "pitch": 2.64, "z0": 0.4, "rise": 0.31, "aisles": (-26.0, 26.0)},
+        {**side, "at": (47.0, 104.9), "face": 270.0, "w": 176.0, "kind": "lower", "seatW": 1.72, "rows": 20, "pitch": 2.42, "z0": 3.6, "rise": 0.69, "aisles": (-79.5, -26.0, 26.0, 79.5)},
+        *({**row, "at": (x, y), "face": f, "w": 27.0, "rows": n, "aisles": ()} for x, f, n in ((-19.0, 0.0, 3), (113.0, 180.0, 2)) for y in (6.5, 43.5)),
+    ]
+
+
+def _jma_boxes():
+    B = lambda mat, x, y, z: {"mat": mat, "x": x, "y": y, "z": z}
+    return [
+        # The low walls round the floor behind the benches and the chairs behind
+        # the baskets.
+        B("boxFront", (-8.0, 102.0), (-17.3, -17.0), (0.0, 3.3)),
+        *(B("boxFront", x, (a, b), (0.0, 3.3)) for x in ((-29.3, -29.0), (120.0, 120.3)) for a, b in ((-7.5, 20.5), (29.5, 57.5))),
+        # The walk between the temporary stand's two parts; the hospitality
+        # platform before the shut end, its sheet behind.
+        B("concreteL", (-35.6, 129.6), (98.6, 104.9), (2.4, 3.0)),
+        B("slab", (-53.0, 147.0), (313.0, 345.0), (0.0, 3.0)),
+        B("boxFront", (-53.0, 147.0), (345.0, 345.4), (0.0, 12.0)),
+    ]
+
+
+def _syracuse():
+    lamps = 5
+    return {
+        "MIDDLE_Y": _JMA_MID,
+        "SIDE_BACK": 47.5,
+        "NEAR_Y": 77.0,
+        "END_BACK": 60.5,
+        "RC": 0.3,
+        "FACETS": _JMA_LOW,
+        "SEAT_W": 1.72,
+        "WALL": "plain",
+        "SEAT": "#16264f",
+        "SEAT_DARK": "#141a33",
+        "SEAT_THIRD": "#d9531c",
+        "TREAD": "#6d6a66",
+        "STEPS": "#8f8c86",
+        "SLAB": "#8c8a87",
+        "PANEL": "#6f6e70",
+        "TRIM": "#d9480f",
+        "BOX_FRONT": "#0e1b4d",
+        "PLASTER": "#a3a4a8",
+        "CEIL": "#4a4a4e",
+        "STEEL": "#6a6766",
+        "COLUMN": "#8d8986",
+        "HOUSE": 0.3,
+        "ROOF": "crown",
+        "ROOF_Z": 165.0,
+        "ROOF_WASH": 0.0,
+        "CATWALK_Z": 101.5,
+        "CROWN": {
+            "tips": (207.0, 248.0, 118.0),
+            "top": 165.0,
+            "arches": [((207.0, 0.0), (0.0, 248.0), 118.0, 27.0), ((246.5, 34.5), (21.1, 303.0), 98.0, 35.0), ((246.5, 95.2), (72.1, 303.0), 98.0, 23.0), ((246.5, 171.9), (136.4, 303.0), 98.0, 0.0)],
+            "cells": 8,
+            "ribs": 24,
+            "rows": [((167.0, 0.0), (167.0, 170.0), 103.0, 9 * lamps), ((0.0, 278.0), (17.0, 278.0), 107.0, lamps), ((37.0, 262.0), (72.0, 262.0), 110.6, 2 * lamps), ((160.0, 178.0), (118.0, 236.0), 104.0, 3 * lamps)],
+            "arrays": [(93.0, 47.0, 126.0, 230.0, 9)],
+        },
+        "SPEAKERS": [],
+        "FLOOR_RING": "panel",
+        "BANNERS_BACK": 98.0,
+        "BANNERS_Z": 95.5,
+        "DECKS": {
+            "at": {"ribbon": 86.1, "ribbons": [(22.3, 24.4), (38.5, 41.5)], "upper": (93.8, 39.5), "top": (147.8, 72.5)},
+            "bends": True,
+            "aisleW": 3.6,
+            "railMat": "alum",
+            "stepLights": False,
+            "decks": _jma_decks(),
+            "rooms": [
+                {"span": sp, "plan": _JMA_200, "D": (0.0, 15.0), "z": (28.5, 38.2), "every": 10.2, "rows": 3, "step": 0.85, "mats": ("suiteCeil", "suiteCeil", None), "lights": 2, "lit": 0.5, "counter": False}
+                for sp in (("from", "nl", _JMA_BOX, "fl", _JMA_BOX), ("from", "fr", _JMA_BOX, "nr", _JMA_BOX))
+            ]
+            + [
+                {"span": sp, "plan": _JMA_200, "D": (0.0, 12.0), "z": (30.4, 38.2), "every": 24.0, "rows": 0, "mats": ("fascia", "boxFront", "mullion"), "lights": 2, "lit": 0.6}
+                for sp in (("from", "fl", _JMA_BOX, "fl", _JMA_CLUB), ("from", "fr", _JMA_CLUB, "fr", _JMA_BOX), ("from", "nr", _JMA_BOX, "nr", _JMA_CLUB), ("from", "nl", _JMA_CLUB, "nl", _JMA_BOX))
+            ],
+            "strips": _jma_strips(),
+            "panels": _jma_panels(),
+            "boxes": _jma_boxes(),
+            "blocks": _jma_blocks(),
+        },
+    }
+
+
+_JMA_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "SEAT_THIRD": NEUTRAL_SEAT, "BOX_FRONT": "#2b2f37", "TRIM": "#4b525a"}
+ARENAS["wireless"] = {**_syracuse(), **_JMA_GREY}
+ARENAS["school-SYR"] = _syracuse()

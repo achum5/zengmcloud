@@ -205,6 +205,7 @@ def build(k, spec):
     corner_us, SEG_U, cut = k["corner_us"], k["SEG_U"], k["cut"]
     CORNERS = k["CORNERS"]
     SB = k["Y0"] * -1.0
+    CY = k["CY"]
     AW = spec.get("aisleW", 3.6)
     # (Its rails: the roof's steel, unless another - railMat.)
     RAILS = spec.get("railMat", "steel")
@@ -312,7 +313,7 @@ def build(k, spec):
 
     def on_plan(q, x, y):
         # A point on the plan ("P"): the u through it, how far out it is.
-        u, D = under(k["COURT_W"] / 2 + (x if q[1] == "r" else -x), 25.0 + (y if q[0] == "n" else -y))
+        u, D = under(k["COURT_W"] / 2 + (x if q[1] == "r" else -x), CY + (y if q[0] == "n" else -y))
         return u, PLAN_D[0](abs(x), abs(y)) if PLAN[0] else D
 
     def outward(u, d):
@@ -411,7 +412,7 @@ def build(k, spec):
             x = k["COURT_W"] / 2 + (-v if left else v)
             return k["u_of_x_far"](x) if far else k["u_of_x_near"](x)
         if kind == "E":
-            y = 25.0 + (-v if far else v)
+            y = CY + (-v if far else v)
             return k["u_of_y_left"](y) if left else k["u_of_y_right"](y)
         c0, cl = CORNERS[CI[q]]
         # (Going into the corner off a side at fr and nl, off an end at the
@@ -585,8 +586,8 @@ def build(k, spec):
                         on, k["BOW"][0] = k["BOW"][0], None
                         (ax, ay, _), (bx, by, _) = P(u, 0.0, 0), P(u, 1.0, 0)
                         k["BOW"][0] = on
-                        sx, sy = 1 if ax >= cx else -1, 1 if ay >= 25.0 else -1
-                        rays[u] = sx * (ax - cx), sy * (ay - 25.0), sx * (bx - ax), sy * (by - ay)
+                        sx, sy = 1 if ax >= cx else -1, 1 if ay >= CY else -1
+                        rays[u] = sx * (ax - cx), sy * (ay - CY), sx * (bx - ax), sy * (by - ay)
                     x, y, dx, dy = rays[u]
                     off = d + SB - D0
                     seen[u, d] = min((c + off - nx * x - ny * y) / w for nx, ny, c in sides if (w := nx * dx + ny * dy) > 0.05) - d
