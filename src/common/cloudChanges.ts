@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2193,
+		date: "2026-12-25",
+		text: "Offensive rebounds are played the way the NBA plays them: half the time the man who gets it goes straight back up, tipping it in or gathering it for a putback, and other times it is kicked out for a quick three. Before, the team nearly always started a new set. Scoring stays at the same level, big men don't get extra out of it, and 3D games show the tips and putbacks.",
+	},
+	{
 		n: 2192,
 		date: "2026-12-25",
 		text: "In 3D games, home teams sit at the bench they use in real life: Boston on the left as you see it on TV, Chicago on the right, the visitors on the other one. All 30 NBA arenas and every college arena built from a real one go by this season's games, and the baskets each half go with the benches.",
