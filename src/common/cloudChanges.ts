@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2170,
+		date: "2026-12-25",
+		text: "3D games are lighter on phones: about a twelfth less work for every picture, with the same look. The people round the floor, the benches and the players' faces cost much less than they did.",
+	},
+	{
 		n: 2169,
 		date: "2026-12-25",
 		text: "3D players move more smoothly. Their hands, elbows and knees jump from one spot to another in an instant about half as often as they take off, land, contest a shot, get round a screen, go up for a rebound or step into a pass.",
