@@ -1,4 +1,5 @@
-import { gl2Of } from "../canvases.ts";
+import type { PicCanvas } from "../canvases.ts";
+import { gl2Of } from "../glOf.ts";
 import { drawIds } from "../gpu/manyDraws.ts";
 import { keepTrackOf, freeCard } from "../gpu/cardFree.ts";
 import { logFailed } from "../runLog.ts";
@@ -31,10 +32,11 @@ import {
 	viewsOf,
 } from "./follow.ts";
 
-// THE CARD ITSELF, on the page, told what the court wrote down for it on a
-// thread of its own (see farCard.ts): a frame's worth when that frame is due,
-// one call after another, nothing worked out and nothing made for the
-// browser to clear up after.
+// THE CARD ITSELF, on the thread that shows its frames (one with nothing else
+// to do - see screenThread.ts -, or the page), told what the court wrote down
+// for it on its own (see farCard.ts): a frame's worth when that frame is due,
+// one call after another, nothing worked out and nothing made for the browser
+// to clear up after.
 //
 // DRAWN BEFORE ITS TURN, THE CARD'S PART TOO. A frame told the card as its
 // turn came had what was left of that turn to be drawn in: 8 ms of drawing on
@@ -45,6 +47,17 @@ import {
 // (the same as a canvas has behind it: so many looks at each pixel, how far off
 // each is), while the frame before is up - and its turn come, that is copied
 // on the canvas (`show`): next to nothing for the card to do in time.
+//
+// WIPED BEFORE THE COPY, NOT AFTER IT. A browser that has taken a canvas's
+// picture owes the canvas a wipe, and does it with the next thing drawn - on a
+// picture of our own as well as on the canvas - or else as it comes to take it
+// again. A copy onto the canvas neither does it nor calls it off. So with a
+// frame drawn before the one ahead of it was taken, or the next drawn while its
+// copy waits to be, the wipe came down on the copy, and an empty canvas went to
+// the screen: black for a frame or for several, a few dozen times in the second
+// after each cut on Alex's iPhone (12-25: there Safari does all that a late
+// thread has due in one go, and takes the canvas after). Wiped here first, there
+// is nothing owed by the time the copy is on it. See nearCard.test.browser.ts.
 
 type Fn = (...a: any[]) => any;
 
@@ -129,7 +142,7 @@ const SCISSOR_TEST = 0x0c11;
 const LOOKS = 4;
 
 export const makeNearCard = (
-	canvas: HTMLCanvasElement,
+	canvas: PicCanvas,
 	forced: boolean,
 	says: (m: CardSays) => void,
 ): NearCard | undefined => {
@@ -225,6 +238,10 @@ export const makeNearCard = (
 		}
 		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a);
 		gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b);
+		if (b === null) {
+			// (See WIPED BEFORE THE COPY, above.)
+			gl.clear(gl.COLOR_BUFFER_BIT);
+		}
 		gl.blitFramebuffer(
 			0,
 			0,
