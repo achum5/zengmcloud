@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2179,
+		date: "2026-12-25",
+		text: "College games in 3D have another new building: Arizona's McKale Center, one big bowl of navy seats round the floor, a ring of red ones up under a low lit ceiling, and four leaning screens between two round rings over center court. With the Team Info file (press Apply Team Info again), Arizona plays in it in its own navy and red. You can watch from its real sections and rows, and other schools its size play in a plain grey copy.",
+	},
+	{
+		n: 2178,
+		date: "2026-12-25",
+		text: "Fixed: some 3D games could get stuck while they were being built and never start, or stop partway. It began with tonight's fast break update.",
+	},
+	{
+		n: 2177,
+		date: "2026-12-25",
+		text: "3D defenders play more like NBA ones: they stay between their man and the basket, keep their feet calm instead of darting about, and leave fewer open lanes. Players now pump fake in set plays too, so a game has about as many fakes as an NBA one, and a defender up close sometimes jumps at it.",
+	},
+	{
+		n: 2176,
+		date: "2026-12-25",
+		text: "Another new 3D college arena: Arkansas plays in Bud Walton Arena, built from photos of the real one: one steep bowl of eight sides on two decks, red seats, the ribbon board all the way round, the big steel roof trusses in the open, and four leaning screens over center court with tall black speakers curving up out of the top. With the Team Info file (press Apply Team Info again), Arkansas plays in it in its own colors. Some of the other schools whose arenas hold 18,000 or more play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2175,
+		date: "2026-12-25",
+		text: "3D games that never finished loading since earlier tonight load again.",
+	},
+	{
 		n: 2174,
 		date: "2026-12-25",
 		text: "Gonzaga's 3D home games are now in the McCarthey Athletic Center, built to its real sizes: the upper seats on the two sides only, the white steel over the floor, the scoreboard, and the wide screens behind the baskets. Other schools with about 6,000 seats can play in a plain version of it.",
