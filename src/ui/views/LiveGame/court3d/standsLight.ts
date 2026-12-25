@@ -86,6 +86,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	allen: [0.058, 0.025],
 	// (College: Assembly Hall, 70 plays of 30 home games, 2024 to 2026.)
 	assembly: [0.085, 0.069],
+	// (College: McKale Center, 140 plays of 31 home games, 2024 to 2026.)
+	mckale: [0.055, 0.025],
 	// (College: the Breslin Center, 124 pictures of 40 home games, 2025 and
 	// 2026: the men's, its grey benches full.)
 	wireless: [0.096, 0.037],
@@ -333,6 +335,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	allen: [0.068, 1.08],
 	assembly: [0.085, 0.96],
 	wireless: [0.113, 1.07],
+	mckale: [0.077, 0.99],
 	breslin: [0.094, 1.05],
 	pauley: [0.097, 1.07],
 	mccarthey: [0.078, 1.05],

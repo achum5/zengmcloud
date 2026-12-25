@@ -461,7 +461,7 @@ export class GoogleRoom implements Room {
 		reveal,
 		simDay,
 		people,
-		readers = {},
+		readers,
 		boards,
 		saves,
 	}: Save): Promise<boolean> {

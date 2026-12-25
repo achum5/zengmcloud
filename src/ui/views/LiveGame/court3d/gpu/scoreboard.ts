@@ -110,7 +110,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // the team's name in letters standing on top, four more in under it, a wide one on
 // the walls across two of the upper corners (its build_marquee); Assembly Hall's
 // two long ones and two short held apart on bare trusses, a panel per team beside
-// each picture, the name standing on it (its build_trestle); the Breslin Center's
+// each picture, the name standing on it (its build_trestle); McKale Center's
+// four leaning in at their feet between two round rings, the name along the sill
+// under each, a long low one over each end (its build_tub); the Breslin Center's
 // four bowed out, sharp corners between them, a lit line over and under (its
 // build_swell); the JMA Wireless Dome's four 62 ft wide over the middle of its
 // football field, a ring round their inside, one on each end's wall, one across a
@@ -168,6 +170,7 @@ export const BUILDING_BOARDS = [
 	"cant",
 	"marquee",
 	"trestle",
+	"tub",
 	"swell",
 	"stadium",
 	"taper",
@@ -399,6 +402,7 @@ const FILES: Record<BoardFile, number> = {
 	campusSmall: 2,
 	marquee: 3,
 	trestle: 1,
+	tub: 1,
 	swell: 1,
 	stadium: 1,
 	taper: 1,

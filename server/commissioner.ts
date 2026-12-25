@@ -1,6 +1,7 @@
 // WHAT A COMMISSIONER SETS GOING: a sim of many days, and auto play.
 
 import type { CommissionerAutoPlay } from "../src/common/leagueServer.ts";
+import { readRule } from "../src/common/scheduleTime.ts";
 import {
 	closeClockDay,
 	getClockDay,
@@ -31,13 +32,16 @@ const onClock = (autoPlay: RoomAutoPlay | undefined) =>
 // where it can (planClock).
 export const setSchedule = (
 	before: RoomAutoPlay | undefined,
-	{ enabled, rules, limits, timeZone }: CommissionerAutoPlay,
+	{ enabled, rules: asked, limits, timeZone }: CommissionerAutoPlay,
 ): RoomAutoPlay => {
+	const rules =
+		Array.isArray(asked) && asked.length <= 50
+			? asked.flatMap((rule) => readRule(rule) ?? [])
+			: [];
 	if (
 		typeof enabled !== "boolean" ||
-		!Array.isArray(rules) ||
 		rules.length === 0 ||
-		rules.length > 50
+		rules.length < asked.length
 	) {
 		throw new Error("Not a schedule");
 	}
@@ -58,13 +62,18 @@ export const setSchedule = (
 	return after;
 };
 
-// What the league waits for just now gets its time once more.
+// What the league waits for just now gets its time once more. (`key`: what it
+// was waiting for on the screen of whoever asks.)
 export const withMoreTime = (
 	autoPlay: RoomAutoPlay | undefined,
+	key: unknown,
 ): RoomAutoPlay => {
 	const { step } = autoPlay ?? {};
 	if (!autoPlay?.enabled || !step) {
 		throw new Error("Nothing is waiting for anybody right now.");
+	}
+	if (key !== undefined && key !== step.key) {
+		throw new Error("It has gone on since.");
 	}
 	return { ...autoPlay, step: { ...step, more: (step.more ?? 0) + 1 } };
 };

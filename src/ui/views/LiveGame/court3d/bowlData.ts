@@ -1200,6 +1200,24 @@ export const COLLEGE_BOWLS: Record<
 	// round, under a ribbed dome; benches in the lower bowl, chairs on one
 	// side of it and on the floor, the four-sided board over center court.
 	college3: { v: 3, tier: 3, board: "campus" },
+	// The McKale Center's (photos from its own seats, arenas/college/3-large-
+	// mckale): one bowl of 32 rows round the floor, a shallow upper level hung in
+	// over its concourse under a low pale ceiling; four leaning screens between
+	// two round rings, a long board over each end.
+	mckale: {
+		v: 1,
+		tier: 3,
+		board: "tub",
+		colors: {
+			tread: "#5a5751",
+			riserL: "#77746e",
+			concreteL: "#57544e",
+			slab: "#7a766e",
+			cream: "#cfc6b2",
+			steel: "#2b2c30",
+			woodLight: "#c9a26a",
+		},
+	},
 	// The Maravich Center's (Alex's seat views, arenas/college/3-large-
 	// maravich): round, under a concrete dome, a round light ceiling hung
 	// under it; the board with long screens along the sides over center

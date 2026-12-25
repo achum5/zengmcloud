@@ -491,11 +491,12 @@ export default defineView({
 			const boardActive = season === "current" && faBoardActive();
 			let faBoard;
 			// (In a league with a server of its own it's another board.)
-			const wants = season === "current" ? await faBoardShown() : undefined;
+			const shown = season === "current" ? await faBoardShown() : undefined;
 			let offerBoard;
-			if (wants) {
+			if (shown) {
+				const { wants } = shown;
 				const ranked: Player[] = [];
-				for (const pid of wants.pids) {
+				for (const pid of wants?.pids ?? []) {
 					const p = await idb.cache.players.get(pid);
 					if (p) {
 						ranked.push(p);

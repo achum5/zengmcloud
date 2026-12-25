@@ -584,7 +584,7 @@ const TopStuff = ({
 		player.college && player.college !== "" ? player.college : "None";
 
 	const negotiationModal = useNegotiationModal();
-	const freeAgentBoard = useFreeAgentBoard(faBoard);
+	const freeAgentBoard = useFreeAgentBoard(faBoard?.wants);
 
 	const { busy: drafting, run } = useAction();
 
