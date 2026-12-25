@@ -122,11 +122,13 @@ describe("where a building's rows meet the scorer's table", () => {
 				}
 				// (No bare floor there: the crowd a few steps back at the most - or,
 				// up on a wall of its own past a way round, as in one of them, or on
-				// risers of their own past one, as in the Wireless Dome.)
+				// risers of their own past one, as in the Wireless Dome. Thompson-
+				// Boling's front wall stands 41.4 ft from the middle of the floor,
+				// measured off its photos: a way for people along the foot of it.)
 				assert.isAbove(
 					first,
 					(b.secondRow ? SECOND_ROW_BACK : TABLE_SEAT_Y) -
-						(key === "wireless" ? 15 : key === "college3-dome" ? 9 : 6.5),
+						({ wireless: 15, "college3-dome": 9, boling: 7 }[key] ?? 6.5),
 					key,
 				);
 			}
