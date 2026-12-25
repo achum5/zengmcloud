@@ -54,24 +54,41 @@ export const IN_BAND = 0.05;
 // the corner or up out of the backcourt as the ball was driven went in, stood
 // or came out by chance, and never got there. NBA mates went on to where they
 // were at the next catch or shot: so much of their place among those going in
-// as fast from as far (IN_TOLD), and among those going round the rim
-// (ROUND_TOLD), went with where the smoothest way there had them 0.4 s on
-// (oneWay.ts), set against how far apart such ways were with so long to go
-// (IN_SPREAD, ROUND_SPREAD ft; 112,000 man-moments of 40 SportVU games).
-export const IN_TOLD = 0.45;
-export const ROUND_TOLD = 0.57;
-const IN_SPREAD = 1.3;
-const ROUND_SPREAD = 0.72;
+// as fast from as far, and among those going round the rim, went with where the
+// smoothest way there had them 0.4 s on (oneWay.ts), set against how far apart
+// such ways were with so long to go. (TOLD: T s to go, how much of it, how far
+// apart, ft. 7,000 to 35,000 man-moments each of 81 SportVU games, the man who
+// shoots with the ball; past 3 s by its curve.) At one share for all of them,
+// .45, men a second from a place by the rim still went in or not by chance: of
+// 4 laid there for a shot at it 2 to 3 never got there.
+const TOLD: readonly (readonly [T: number, much: number, apart: number])[] = [
+	[0.4, 1, 0.44],
+	[0.6, 0.97, 0.4],
+	[0.8, 0.92, 0.37],
+	[1, 0.87, 0.33],
+	[1.2, 0.82, 0.3],
+	[1.4, 0.77, 0.28],
+	[1.7, 0.7, 0.24],
+	[2, 0.65, 0.21],
+	[2.5, 0.57, 0.18],
+	[3, 0.51, 0.15],
+	[6, 0.33, 0.07],
+];
+const TOLD_AT = TOLD.map((row) => row[0]);
 const TOLD_MOST = 2.5;
 // His draw (a bell curve's), of his own (z) and of where he is going: `by` ft
 // farther on that way than the middle one of them, T s to go.
-export const toldIn = (z: number, by: number, T: number): number =>
-	told(z, by / (IN_SPREAD / (T * Math.sqrt(T))), IN_TOLD);
-export const toldRound = (z: number, by: number, T: number): number =>
-	told(z, by / (ROUND_SPREAD / T), ROUND_TOLD);
-const told = (z: number, key: number, much: number): number =>
-	much * Math.min(TOLD_MOST, Math.max(-TOLD_MOST, key)) +
-	Math.sqrt(1 - much * much) * z;
+export const told = (z: number, by: number, T: number): number => {
+	const [i, a] = between(TOLD_AT, T);
+	const [, m0, s0] = TOLD[i]!;
+	const [, m1, s1] = TOLD[Math.min(i + 1, TOLD.length - 1)]!;
+	const much = m0 + (m1 - m0) * a;
+	const key = by / (s0 + (s1 - s0) * a);
+	return (
+		much * Math.min(TOLD_MOST, Math.max(-TOLD_MOST, key)) +
+		Math.sqrt(1 - much * much) * z
+	);
+};
 // (How he is going already: a man on his way in goes on in - by this much
 // of his pace toward the spot, 0.4 s on, and what the table adds. By pace
 // alone, not known, men set off as often as theirs and pulled up short: 1 in

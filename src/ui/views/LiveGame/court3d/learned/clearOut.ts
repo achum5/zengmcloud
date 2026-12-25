@@ -1,84 +1,91 @@
 // ROOM WHERE IT IS GOING: as the ball is on its way to a man, his mates off it
-// clear the place he will catch it (see engine.ts). Each of them has his own
-// draw u (kept a while, as roomFloor's is: mateRoom.ts), and over the next
-// 0.4 s he is no nearer that place than the u-th share of NBA mates who stood
-// as far from it, that long before the catch, went.
+// clear the place he will catch it (see engine.ts). Each of them has a draw u,
+// and over the next 0.4 s he is no nearer that place than the u-th share of NBA
+// mates who stood as far from it, that long before the catch and going off it
+// as fast, went.
 //
 // The room mates give a man was all measured from the man with it (mateRoom.ts),
-// so nobody moved off for the pass until he had it. Of mates within 10 ft of
-// where a man was to catch it 6-17 ft from the rim, NBA ones 1 to 2 s before
-// went 0.7 ft farther off it every 0.4 s, 3.5 ft one time in ten; ours 0.2,
-// and 2.2. So 3 s before it 7.4% of NBA mates were within 10 ft of it (ours
-// 10-12) and by the catch 3.2 (ours 9-11): the big caught it on the block with
-// a mate or two still stood round him, and their men with them.
+// so nobody moved off for the pass until he had it. NBA mates within 10 ft of
+// where it would be caught 2 s on were 17.5 ft off it by then, nine in ten of
+// them gone. How fast a man is going off it already tells four fifths of how
+// far he goes: a floor that left it out, and held him to no quicker about than
+// most, had ours 14.6 ft off, three in four gone, and a mate in no play stood
+// by the catch 13.6 times in 100 trips (NBA 4.6).
 //
-// Fitted on 81 SportVU games of 2015-16 (set half court; 290,000 looks at a
-// mate before a catch). Not the man throwing it, nor one in a screen.
+// Fitted on 21 SportVU games of 2015-16 (134,000 looks at a mate before a
+// catch 6-40 ft from the rim, not the man throwing it, nor one with a screen
+// to set). In every fourth game held out 1.6, 9.8, 20.0, 30.6 ... 90.7% went
+// less than each tenth of it.
 
 // (How hard he is kept to it: as mateRoom.ts MATE_W.)
 export const CLEAR_W = 16;
-// (How far from the rim it is to be caught, ft: from the first to the next, to
-// the last. Nearer in, nothing asked.)
-export const CLEAR_RIM = [6, 18, 31];
-// (How long till the catch, tenths: the table's steps, and past the last of
-// them nothing.)
-const CLEAR_AT = [5, 10, 17, 26];
-export const CLEAR_FIRST = 4;
+// (How far from the rim it is to be caught, ft: from the first to the last.
+// Nearer in or farther out, nothing asked.)
+export const CLEAR_RIM = [6, 40];
+// (Till this long before the catch, tenths, from this long.)
+export const CLEAR_FIRST = 1;
 export const CLEAR_LAST = 32;
 // (Farther off than this, ft, nothing either.)
 export const CLEAR_FAR = 22;
+// (How much of his draw is left 0.4 s on.)
+export const CLEAR_KEEP = 0.39;
 
-// CLEAR_MOVE[r][t][d][q]: how much farther from it 0.4 s on, ft - r how far out
-// it is to be caught (CLEAR_RIM), t how soon (CLEAR_AT), d how far off it he is
-// now (2 ft each, 1 ft first), q every 10th percentile of NBA mates (2nd and
-// 98th at the ends).
-// prettier-ignore
-export const CLEAR_MOVE: number[][][][] = [
-	[
-		[[-1.4, -0.8, -0.6, -0.1, 0.1, 0.4, 0.7, 1.1, 1.5, 2.4, 4.4], [-1.5, -0.8, -0.5, -0.1, 0.1, 0.4, 0.7, 1, 1.4, 2.4, 4.4], [-2.1, -0.8, -0.4, -0.1, 0.2, 0.4, 0.7, 1.1, 1.5, 2.6, 4.5], [-2.7, -1, -0.4, -0.1, 0.2, 0.4, 0.8, 1.2, 1.8, 3, 4.6], [-3, -1.2, -0.4, -0.1, 0.2, 0.4, 0.8, 1.3, 1.8, 3, 4.6], [-3, -1.3, -0.6, -0.1, 0.1, 0.4, 0.8, 1.2, 1.8, 2.8, 4.6], [-3, -1.4, -0.6, -0.2, 0, 0.3, 0.6, 1.1, 1.6, 2.6, 4.3], [-3, -1.4, -0.7, -0.2, 0, 0.2, 0.5, 1, 1.5, 2.4, 3.9], [-3, -1.4, -0.7, -0.3, -0.1, 0.1, 0.4, 0.8, 1.3, 2.2, 3.8], [-2.9, -1.4, -0.8, -0.4, -0.2, 0, 0.3, 0.7, 1.2, 2, 3.8], [-2.9, -1.5, -0.9, -0.5, -0.2, 0, 0.2, 0.6, 1, 1.8, 3.5]],
-		[[-1.3, -0.2, 0.5, 0.9, 1.3, 1.8, 2.6, 3, 3.7, 4.7, 5.7], [-1.5, -0.2, 0.2, 0.6, 1, 1.4, 1.8, 2.4, 3.1, 4.4, 5.7], [-1.8, -0.4, 0, 0.4, 0.6, 1, 1.3, 1.8, 2.5, 3.9, 5.4], [-2, -0.6, -0.1, 0.1, 0.4, 0.7, 1.1, 1.5, 2.2, 3.5, 5], [-2.3, -0.8, -0.2, 0, 0.3, 0.6, 1, 1.4, 2.1, 3.3, 4.8], [-2.7, -1, -0.4, 0, 0.3, 0.6, 1, 1.4, 2, 3.2, 4.6], [-2.9, -1.2, -0.5, -0.1, 0.2, 0.5, 0.8, 1.3, 1.8, 2.8, 4.5], [-2.9, -1.3, -0.6, -0.2, 0, 0.3, 0.6, 1, 1.5, 2.4, 4.3], [-3.1, -1.4, -0.7, -0.3, 0, 0.1, 0.4, 0.8, 1.3, 2.2, 3.9], [-3.3, -1.5, -0.8, -0.4, -0.1, 0.1, 0.3, 0.7, 1.2, 2.1, 3.6], [-3.4, -1.5, -0.9, -0.5, -0.1, 0, 0.3, 0.6, 1.1, 1.9, 3.4]],
-		[[-0.9, 0, 1, 1.3, 1.7, 2, 2.4, 3, 3.4, 4.3, 5.2], [-2.4, -0.8, 0.2, 0.6, 1, 1.3, 1.8, 2.3, 2.8, 3.8, 5.1], [-3.5, -1.5, -0.3, 0.2, 0.6, 0.9, 1.4, 2, 2.7, 3.7, 5.2], [-4, -1.6, -0.4, 0, 0.4, 0.8, 1.3, 1.8, 2.6, 3.6, 5.1], [-4, -1.5, -0.5, 0, 0.3, 0.8, 1.2, 1.6, 2.3, 3.2, 5], [-3.8, -1.4, -0.5, -0.1, 0.2, 0.6, 0.9, 1.4, 1.9, 2.8, 4.7], [-3.4, -1.2, -0.5, -0.1, 0.2, 0.4, 0.7, 1.2, 1.8, 2.5, 4.5], [-3, -1.2, -0.6, -0.2, 0, 0.3, 0.6, 1.1, 1.6, 2.4, 4.2], [-3.1, -1.3, -0.7, -0.3, 0, 0.2, 0.5, 1, 1.5, 2.2, 4], [-3.2, -1.5, -0.8, -0.4, -0.1, 0.1, 0.4, 0.9, 1.3, 2, 3.8], [-3.2, -1.6, -0.9, -0.4, -0.2, 0.1, 0.3, 0.7, 1.1, 1.9, 3.7]],
-		[[-1, -0.1, 0.2, 0.6, 1, 1.3, 1.8, 2.1, 2.7, 3.6, 5.1], [-2.5, -1.3, -0.6, 0, 0.4, 0.8, 1.3, 1.9, 2.6, 3.5, 5], [-3.6, -2.2, -1.2, -0.5, 0, 0.5, 1, 1.7, 2.4, 3.3, 4.9], [-4.3, -2.6, -1.4, -0.6, -0.1, 0.4, 0.8, 1.5, 2.2, 3.2, 4.8], [-4.6, -2.6, -1.3, -0.5, 0, 0.4, 0.9, 1.5, 2.2, 3.1, 4.8], [-4.6, -2.4, -1.1, -0.4, 0, 0.4, 0.8, 1.4, 2.1, 3, 4.7], [-4.5, -2.1, -0.9, -0.4, 0, 0.2, 0.6, 1.1, 1.8, 2.8, 4.5], [-4.3, -2, -0.8, -0.3, 0, 0.2, 0.6, 1, 1.5, 2.4, 4.2], [-4, -1.9, -0.8, -0.3, 0, 0.2, 0.5, 1, 1.4, 2.2, 4], [-3.9, -1.8, -0.8, -0.3, 0, 0.2, 0.4, 0.8, 1.3, 2.1, 3.8], [-3.9, -1.7, -0.9, -0.4, -0.2, 0, 0.3, 0.6, 1, 1.9, 3.3]],
-	],
-	[
-		[[-1.1, -0.4, 0, 0.4, 0.9, 1.2, 1.7, 2.1, 3, 3.9, 5.9], [-1.3, -0.6, -0.1, 0.3, 0.7, 1, 1.5, 2, 2.8, 3.8, 5.7], [-1.7, -0.8, -0.2, 0.2, 0.5, 0.8, 1.2, 1.7, 2.4, 3.6, 5.4], [-2, -0.9, -0.3, 0.1, 0.4, 0.7, 1.1, 1.5, 2.2, 3.4, 5.2], [-2.2, -0.9, -0.3, 0, 0.4, 0.7, 1, 1.5, 2.2, 3.4, 5.2], [-2.3, -0.9, -0.4, -0.1, 0.2, 0.6, 1, 1.5, 2.3, 3.4, 5.1], [-2.4, -1, -0.4, -0.1, 0.2, 0.6, 1, 1.6, 2.3, 3.4, 5], [-2.6, -1.2, -0.5, -0.1, 0.1, 0.5, 0.9, 1.5, 2.2, 3.2, 4.8], [-2.9, -1.4, -0.6, -0.2, 0.1, 0.4, 0.8, 1.3, 1.9, 2.8, 4.6], [-3, -1.4, -0.8, -0.4, 0, 0.2, 0.6, 1.1, 1.6, 2.5, 4.4], [-3, -1.5, -0.8, -0.4, -0.1, 0.1, 0.4, 0.9, 1.5, 2.3, 4]],
-		[[0.2, 1.2, 1.6, 2.1, 2.6, 3.1, 3.4, 3.9, 4.4, 5.1, 6.3], [-1.2, 0.2, 0.8, 1.2, 1.6, 2, 2.4, 3, 3.7, 4.7, 5.9], [-1.9, -0.3, 0.2, 0.6, 1, 1.4, 1.8, 2.4, 3.2, 4.4, 5.8], [-2.2, -0.5, 0, 0.4, 0.7, 1.1, 1.6, 2.1, 2.9, 4.2, 5.6], [-2.4, -0.6, -0.1, 0.2, 0.6, 0.9, 1.4, 1.9, 2.7, 4, 5.4], [-2.6, -0.8, -0.2, 0.1, 0.4, 0.8, 1.2, 1.8, 2.6, 3.8, 5.3], [-2.6, -0.9, -0.4, 0, 0.3, 0.7, 1.1, 1.7, 2.4, 3.5, 5.1], [-2.6, -1.1, -0.5, -0.1, 0.2, 0.5, 1, 1.5, 2.1, 3.2, 4.9], [-2.7, -1.2, -0.6, -0.2, 0.1, 0.4, 0.8, 1.3, 1.9, 2.9, 4.6], [-2.9, -1.3, -0.7, -0.3, 0, 0.3, 0.6, 1.1, 1.8, 2.6, 4.2], [-3, -1.4, -0.7, -0.3, 0, 0.2, 0.5, 1, 1.6, 2.4, 3.9]],
-		[[-0.7, 0.1, 0.9, 1.5, 2, 2.4, 2.8, 3.3, 3.9, 4.6, 5.9], [-2.4, -1, -0.1, 0.5, 1, 1.5, 2, 2.6, 3.2, 4.2, 5.6], [-3.6, -1.8, -0.6, 0, 0.5, 1, 1.4, 2.1, 2.8, 3.9, 5.5], [-4.4, -2.1, -0.8, -0.2, 0.3, 0.8, 1.2, 1.9, 2.6, 3.7, 5.4], [-4.6, -1.9, -0.6, -0.1, 0.3, 0.7, 1.2, 1.8, 2.5, 3.6, 5.2], [-4.6, -1.7, -0.6, -0.1, 0.3, 0.7, 1.1, 1.7, 2.4, 3.4, 5.1], [-4.4, -1.6, -0.6, -0.1, 0.2, 0.6, 1, 1.6, 2.3, 3.3, 4.9], [-4, -1.5, -0.6, -0.2, 0.1, 0.5, 0.9, 1.4, 2.2, 3.1, 4.6], [-3.8, -1.5, -0.7, -0.2, 0, 0.4, 0.8, 1.2, 2, 2.8, 4.4], [-3.7, -1.6, -0.7, -0.2, 0, 0.4, 0.8, 1.2, 1.8, 2.7, 4.2], [-3.7, -1.5, -0.7, -0.3, 0, 0.3, 0.6, 1, 1.6, 2.5, 4]],
-		[[-1, -0.2, 0.2, 0.7, 1.1, 1.5, 2, 2.5, 3.2, 4.2, 5.5], [-2.3, -1.2, -0.6, 0, 0.4, 0.8, 1.3, 1.9, 2.7, 3.7, 5.2], [-3.6, -2.1, -1.1, -0.4, 0, 0.4, 0.9, 1.5, 2.3, 3.4, 5.1], [-4.4, -2.6, -1.4, -0.6, -0.1, 0.2, 0.8, 1.3, 2.1, 3.2, 5], [-4.9, -2.8, -1.5, -0.7, -0.2, 0.2, 0.7, 1.2, 2, 3.2, 4.9], [-5.1, -2.9, -1.5, -0.6, -0.1, 0.3, 0.7, 1.3, 2, 3.1, 4.8], [-5.2, -2.9, -1.4, -0.6, -0.1, 0.3, 0.8, 1.3, 2, 3.1, 4.7], [-5.3, -2.8, -1.3, -0.5, 0, 0.3, 0.8, 1.3, 2, 2.9, 4.5], [-5.3, -2.7, -1.2, -0.5, 0, 0.3, 0.8, 1.3, 1.9, 2.8, 4.4], [-5.2, -2.6, -1.2, -0.5, 0, 0.3, 0.7, 1.2, 1.8, 2.6, 4.3], [-5.2, -2.4, -1.1, -0.5, -0.1, 0.2, 0.6, 1, 1.6, 2.4, 4.1]],
-	],
+// CLEAR_START[t][d]: how much farther from it 0.4 s on, ft, stood still - t
+// how long till the catch (CLEAR_AT, tenths), d how far off it (CLEAR_OFF, ft).
+const CLEAR_AT = [4, 9, 16, 26];
+const CLEAR_OFF = [2, 5, 8, 11, 15, 20];
+const CLEAR_START = [
+	[3.57, 1.07, 0.41, 0.22, 0.15, -0.06],
+	[3.86, 1.44, 0.51, 0.34, 0.2, 0],
+	[3.38, 1.37, 0.79, 0.39, 0.19, 0.03],
+	[1.88, 0.53, 0.35, 0.25, 0.2, 0.04],
+];
+// ... and by how much more for each ft/s he goes off it already, and how far to
+// either side of that, every 10th percentile of NBA mates (2nd and 98th at the
+// ends), both by how far off it (CLEAR_NEAR, ft).
+const CLEAR_NEAR = [3, 8, 14];
+const CLEAR_GO = [0.18, 0.368, 0.349];
+const CLEAR_LEFT = [
+	[-2.9, -1.84, -1.23, -0.82, -0.47, -0.17, 0.2, 0.61, 1.11, 1.84, 3.18],
+	[-1.84, -1.02, -0.67, -0.45, -0.27, -0.09, 0.11, 0.36, 0.67, 1.17, 2.21],
+	[-1.22, -0.64, -0.39, -0.24, -0.13, -0.02, 0.09, 0.22, 0.39, 0.68, 1.33],
 ];
 
-// The nearest a mate d ft from where it is to be caught - r ft from the rim,
-// `soon` tenths on - may be to it 0.4 s on, at draw u (0..1), ft.
+// (The step of `at` that x is on, and how far along it: 0..1.)
+const between = (at: number[], x: number): [number, number] => {
+	let k = 0;
+	while (k < at.length - 2 && x >= at[k + 1]!) {
+		k++;
+	}
+	return [k, Math.min(1, Math.max(0, (x - at[k]!) / (at[k + 1]! - at[k]!)))];
+};
+
+// The nearest a mate d ft from where it is to be caught, `soon` tenths on, may
+// be to it 0.4 s on, going off it at `pace` ft/s, at draw u (0..1), ft.
 export const clearFloor = (
-	r: number,
 	soon: number,
 	d: number,
+	pace: number,
 	u: number,
 ): number => {
-	const tab = CLEAR_MOVE[r < CLEAR_RIM[1]! ? 0 : 1]!;
-	const last = CLEAR_AT.length - 1;
-	let b = 0;
-	while (b < last - 1 && soon >= CLEAR_AT[b + 1]!) {
-		b++;
-	}
-	const s = Math.min(
-		1,
-		Math.max(0, (soon - CLEAR_AT[b]!) / (CLEAR_AT[b + 1]! - CLEAR_AT[b]!)),
+	const [a, fa] = between(CLEAR_AT, soon);
+	const [b, fb] = between(CLEAR_OFF, d);
+	const [c, fc] = between(CLEAR_NEAR, d);
+	const start = (row: number[]) => row[b]! + (row[b + 1]! - row[b]!) * fb;
+	const q = Math.min(1, Math.max(0, u)) * (CLEAR_LEFT[0]!.length - 1);
+	const k = Math.min(CLEAR_LEFT[0]!.length - 2, Math.floor(q));
+	const left = (row: number[]) => row[k]! + (row[k + 1]! - row[k]!) * (q - k);
+	const near = start(CLEAR_START[a]!);
+	const lo = left(CLEAR_LEFT[c]!);
+	return Math.max(
+		0,
+		d +
+			near +
+			(start(CLEAR_START[a + 1]!) - near) * fa +
+			(CLEAR_GO[c]! + (CLEAR_GO[c + 1]! - CLEAR_GO[c]!) * fc) * pace +
+			lo +
+			(left(CLEAR_LEFT[c + 1]!) - lo) * fc,
 	);
-	const rows = tab[0]!.length - 1;
-	const x = Math.min(rows, Math.max(0, (d - 1) / 2));
-	const d0 = Math.min(rows - 1, Math.floor(x));
-	const top = tab[0]![0]!.length - 1;
-	const q = Math.min(top, Math.max(0, u * top));
-	const q0 = Math.min(top - 1, Math.floor(q));
-	const at = (row: number[]) => row[q0]! + (row[q0 + 1]! - row[q0]!) * (q - q0);
-	const by = (t: number[][]) => {
-		const near = at(t[d0]!);
-		return near + (at(t[d0 + 1]!) - near) * (x - d0);
-	};
-	const now = by(tab[b]!);
-	return Math.max(0, d + now + (by(tab[b + 1]!) - now) * s);
 };
 
 // WHERE THERE IS ROOM. And they threw it in to a man whose side was clear

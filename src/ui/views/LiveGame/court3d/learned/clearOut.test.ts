@@ -11,25 +11,27 @@ import {
 } from "./clearOut.ts";
 
 test("a mate stood on it moves off as it comes, one well off it needn't", () => {
-	for (const r of [8, 13, 22]) {
-		for (const soon of [6, 12, 20]) {
-			expect(clearFloor(r, soon, 4, 0.5)).toBeGreaterThan(4.3);
-			expect(clearFloor(r, soon, CLEAR_FAR, 0.3)).toBeLessThan(CLEAR_FAR);
-		}
+	for (const soon of [6, 12, 20]) {
+		expect(clearFloor(soon, 4, 0, 0.5)).toBeGreaterThan(4.3);
+		expect(clearFloor(soon, CLEAR_FAR, 0, 0.3)).toBeLessThan(CLEAR_FAR);
+		// (Going already, he goes on.)
+		expect(clearFloor(soon, 8, 10, 0.5)).toBeGreaterThan(
+			clearFloor(soon, 8, 0, 0.5) + 2.5,
+		);
 	}
 });
 
 test("the floor goes with his draw and how far off it he is, nowhere by a jump", () => {
-	for (const r of [10, 24]) {
+	for (const pace of [-6, 0, 9]) {
 		for (let soon = 4; soon <= CLEAR_LAST; soon += 4) {
 			for (let d = 2; d < CLEAR_FAR; d += 1.5) {
 				let was = -Infinity;
 				for (let u = 0.05; u < 1; u += 0.05) {
-					const at = clearFloor(r, soon, d, u);
+					const at = clearFloor(soon, d, pace, u);
 					expect(at).toBeGreaterThanOrEqual(was);
-					expect(Math.abs(clearFloor(r, soon, d + 0.1, u) - at)).toBeLessThan(
-						0.6,
-					);
+					expect(
+						Math.abs(clearFloor(soon, d + 0.1, pace, u) - at),
+					).toBeLessThan(0.6);
 					was = at;
 				}
 			}
