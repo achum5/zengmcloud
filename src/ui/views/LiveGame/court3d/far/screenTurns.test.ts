@@ -100,9 +100,9 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-test("gone by with a clock: each turn once, soon after it, and what is between them after that", () => {
+test("no word of any from the page: gone by with a clock, each turn once, soon after it, and what is between them after that", () => {
 	const turns = heardTurns(() => performance.now());
-	turns.hear({ at: 5, every: BEAT });
+	turns.hear({ at: 5, every: BEAT, said: 0 });
 	const got: { now: number; on: number; late: number; at: number }[] = [];
 	const between: number[] = [];
 	turns.run((now, on, late) => {
@@ -122,8 +122,9 @@ test("gone by with a clock: each turn once, soon after it, and what is between t
 		if (i > 0) {
 			expect(g.on).toBe(1);
 			expect(g.now - got[i - 1]!.now).toBeCloseTo(BEAT, 6);
-			expect(g.at - g.now).toBeGreaterThanOrEqual(0.5);
-			expect(g.at - g.now).toBeLessThanOrEqual(4);
+			expect(g.at - g.now).toBeGreaterThanOrEqual(3);
+			expect(g.at - g.now).toBeLessThanOrEqual(5.5);
+			expect(g.late).toBeCloseTo(g.at - g.now, 6);
 		}
 		// (On its own, well before the next.)
 		const after = between[i];
@@ -151,10 +152,15 @@ test("a turn come to late: what is between them once the canvas is taken, not in
 	// (Safari's way: all that is due by the time it comes round done in one go,
 	// and what a canvas has on it taken after.)
 	let now = 0;
-	let due: { at: number; f: () => void }[] = [];
+	let due: { at: number; f: () => void; id: number }[] = [];
+	let ids = 0;
 	vi.stubGlobal("setTimeout", (f: () => void, ms: number) => {
-		due.push({ at: now + Math.max(4, ms), f });
-		return due.length;
+		ids += 1;
+		due.push({ at: now + Math.max(4, ms), f, id: ids });
+		return ids;
+	});
+	vi.stubGlobal("clearTimeout", (id: number | undefined) => {
+		due = due.filter((d) => d.id !== id);
 	});
 	const turns = heardTurns(() => now);
 	const did: { what: string; go: number; at: number }[] = [];
@@ -194,6 +200,74 @@ test("a turn come to late: what is between them once the canvas is taken, not in
 	expect(did.length).toBeGreaterThan(ones.length * 1.9);
 });
 
+test("begun at the page's word, and without it when that is late: hardly any late", () => {
+	// (Alex's iPhone, 12-25: of 600 turns the page came to 5 late, and a timer
+	// on this thread to 25, 7 to 25 ms.)
+	let now = 0;
+	const r = numbers(9);
+	type Due = { at: number; f: () => void; id: number };
+	let due: Due[] = [];
+	let ids = 0;
+	const after = (at: number, f: () => void) => {
+		ids += 1;
+		due.push({ at, f, id: ids });
+		return ids;
+	};
+	vi.stubGlobal("setTimeout", (f: () => void, ms: number) =>
+		after(now + ms + (r() < 0.04 ? 7 + r() * 18 : r()), f),
+	);
+	vi.stubGlobal("clearTimeout", (id: number | undefined) => {
+		due = due.filter((d) => d.id !== id);
+	});
+	const play = (from: number, n: number, words: boolean) => {
+		now = from;
+		due = [];
+		const turns = heardTurns(() => now);
+		const got: { now: number; on: number; at: number }[] = [];
+		turns.run((t, on) => {
+			got.push({ now: t, on, at: now });
+		});
+		turns.hear({ at: from, every: BEAT, said: from });
+		turns.wanted(true);
+		for (let i = 1; i <= n; i++) {
+			const at = from + i * BEAT;
+			const said = at + (r() < 0.02 ? 5 + r() * 9 : r() * 0.8);
+			if (words) {
+				after(said + 0.3, () => {
+					turns.hear({ at, every: BEAT, said });
+				});
+			}
+		}
+		while (now < from + n * BEAT) {
+			due.sort((a, b) => a.at - b.at);
+			const d = due.shift()!;
+			now = Math.max(now, d.at);
+			d.f();
+		}
+		turns.stop();
+		for (const [i, g] of got.entries()) {
+			expect(apart(g.now, from, BEAT)).toBeLessThan(1e-6);
+			if (i > 0) {
+				expect(g.now - got[i - 1]!.now).toBeCloseTo(g.on * BEAT, 6);
+			}
+		}
+		expect(got.reduce((sum, g) => sum + g.on, 0)).toBeGreaterThan(n - 3);
+		return {
+			late: got.filter((g) => g.at - g.now > BEAT * 0.4).length,
+			told: turns.told!(),
+			n: got.length,
+		};
+	};
+	const alone = play(0, 6000, false);
+	expect(alone.late).toBeGreaterThan(150);
+	const both = play(200_000, 6000, true);
+	expect(both.late).toBeLessThan(15);
+	expect(both.n).toBeGreaterThan(5990);
+	const [, atWord, without] = /word (\d+), without it (\d+)/.exec(both.told)!;
+	expect(Number(atWord) + Number(without)).toBe(both.n);
+	expect(Number(without)).toBeLessThan(200);
+});
+
 test("the turns told again a little elsewhere: none twice, none left out", () => {
 	const turns = heardTurns(() => performance.now());
 	const got: number[] = [];
@@ -206,7 +280,7 @@ test("the turns told again a little elsewhere: none twice, none left out", () =>
 	const r = numbers(11);
 	for (let i = 0; i < 100; i++) {
 		vi.advanceTimersByTime(100);
-		turns.hear({ at: 1000 + (r() - 0.5) * 2, every: BEAT });
+		turns.hear({ at: 1000 + (r() - 0.5) * 2, every: BEAT, said: 0 });
 	}
 	expect(Math.abs(got.length - 600)).toBeLessThanOrEqual(2);
 	expect(Math.abs(ons - 600)).toBeLessThanOrEqual(2);
@@ -225,7 +299,7 @@ test("how often the screen asks, as the court is told it: 60 a second, or held t
 		[1000 / 120, BEAT],
 		[1000 / 30, 1000 / 30],
 	] as const) {
-		turns.hear({ at: 0, every });
+		turns.hear({ at: 0, every, said: 0 });
 		expect(turns.beat()).toBe(beat);
 	}
 	expect(turns.asked()).toBe(performance.now());

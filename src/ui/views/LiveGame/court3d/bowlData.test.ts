@@ -533,7 +533,7 @@ describe("the real buildings", () => {
 			assert.strictEqual(COLLEGE_BOWLS[key]!.tier, 4);
 			four.add(key);
 		}
-		assert.sameMembers([...four], ["college4", "chaifetz"]);
+		assert.sameMembers([...four], ["college4", "chaifetz", "moody"]);
 	});
 
 	test("a school's own building, from School Info: the game's, or its branded copy from the file", () => {

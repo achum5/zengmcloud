@@ -131,7 +131,9 @@
 #       a dark band over it, a screen over each corner of the floor - see
 #       build_hoopla; visor: another's, four leaning screens under a square ring
 #       and over a round one, a long one over either side's stands - see
-#       build_visor; or clocks:
+#       build_visor; prow: another's, four leaning screens, the building's name
+#       in lights over each, bare black steel across the corners, a square
+#       ring under them - see build_prow; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -314,6 +316,8 @@ if STYLE == "hoopla":
     PX.update(main=36, bar=44, belly=20)
 if STYLE == "visor":
     PX.update(main=22, bar=26, lower=20, name=30, belly=12)
+if STYLE == "prow":
+    PX.update(main=22, bar=26, lower=24, name=32, belly=16)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -6506,6 +6510,92 @@ def build_visor():
     return None, V["low"][1]
 
 
+# The Moody Center's own (STYLE=prow), off six photos from its seats (their
+# cameras solved with the board in them, see arenas.py _moo): four screens as wide
+# as tall leaning out as they go up, the score a strip along the foot of each;
+# nothing but black steel across the corners between them, wider up; the
+# building's name in lights on a black box over each; under them a square ring no
+# wider than their feet, two small screens in its belly.
+PROW = {
+    # Half how wide each is, how far out its foot and its top are; their z;
+    # how much of it is the score's strip.
+    "main": (13.6, 13.6, 17.5, 38.8, 58.7),
+    "bar": 0.17,
+    # Half how wide, foot and top.
+    "low": (13.6, 35.2, 38.4),
+    # Half how wide, how far out, foot and top.
+    "name": (12.8, 14.2, 59.8, 65.0),
+    # The two underneath: half how long, half how wide, how far off the middle.
+    "belly": (7.5, 2.5, 5.0),
+    "up": 88.0,
+}
+
+
+def build_prow():
+    V = PROW
+    half, d0, d1, z0, z1 = V["main"]
+
+    def at(o, u, d, z):
+        """u to the right as read from in front of the side facing o, d out."""
+        return (CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z)
+
+    lean = lambda t: d0 + (d1 - d0) * t  # noqa: E731
+    up = lambda t: z0 + (z1 - z0) * t  # noqa: E731
+    w, dn, n0, n1 = V["name"]
+    for i, o in enumerate(WAYS):
+        for reg, a, b in (("barLong", 0.0, V["bar"]), ("mainLong", V["bar"], 1.0)):
+            line = lambda t: [at(o, u, lean(t), up(t)) for u in (-half, half)]  # noqa: E731, B023
+            panel(line(a), line(b), reg, o, lip=0.06, thick=0.9, behind="grille")
+        # The steel across the corner on from it: a post up either edge, bars and
+        # a brace from the one to the other, the dark behind them.
+        n = WAYS[(i + 1) % 4]
+        q = math.sqrt(0.5)
+        out = ((o[0] + n[0]) * q, (o[1] + n[1]) * q, 0)
+        edge = lambda t, k: (at(o, half - 0.15, lean(t) - k, up(t)), at(n, -half + 0.15, lean(t) - k, up(t)))  # noqa: E731, B023
+        (a0, b0), (a1, b1) = edge(0.0, 1.6), edge(1.0, 1.6)
+        face([a0, b0, b1, a1], "grille", out)
+        for p0, p1 in zip(edge(0.0, 0.5), edge(1.0, 0.5)):
+            rod(p0, p1, 0.2, "bezel", 5)
+        for k in range(1, 6):
+            p, r = edge(k / 5, 0.6)
+            rod(p, r, 0.12, "trim", 4)
+            s = edge((k - 1) / 5, 0.6)[k % 2]
+            rod(s, (p, r)[(k + 1) % 2], 0.08, "trim", 4)
+        # The name over it, in a black box that goes back to the middle's frame.
+        region("name", 2 * w, n1 - n0 - 0.2, "name")
+        SIDES.append((face([at(o, u, dn, z) for u, z in ((-w, n0 + 0.1), (w, n0 + 0.1), (w, n1 - 0.1), (-w, n1 - 0.1))], "screen", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "name"))
+        c = at(o, 0.0, dn - 0.72, (n0 + n1) / 2)
+        oriented_box(c, (*o, 0), (o[1], -o[0], 0), (0, 0, 1), 0.7, w + 0.1, (n1 - n0) / 2, ("bezel", "housing"))
+        for u in (-w * 0.8, w * 0.8):
+            rod(at(o, u, dn - 1.4, n1 - 0.4), at(o, u * 0.7, 8.0, n1 + 2.4), 0.1, "trim", 4)
+    # Its inside: a dark floor over the heads, a frame on it, the cables.
+    ht = 2 * (d1 - 0.9)
+    foot = box_foot(ht, ht, d1 - half)
+    face([(*p, z1 - 0.1) for p in foot], "deck", (0, 0, 1))
+    truss(box_foot(20.0, 20.0, 4.0), n1 + 0.2, 2.4, "housing")
+    box((CX - 5.0, CY - 5.0, z1), (CX + 5.0, CY + 5.0, n1 + 0.4), "cabinet")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 7.5, CY + sy * 7.5
+            box((x - 0.6, y - 0.6, n1 + 0.2), (x + 0.6, y + 0.6, n1 + 2.8), "cabinet")
+            rod((x, y, n1 + 2.8), (x, y, V["up"]), 0.08, "cable", 4)
+    # The ring under them.
+    r, a, b = V["low"]
+    low = box_foot(2 * r, 2 * r)
+    screens_of(low, ["lower"] * 4, b - a - 0.24, "lower", repeat=4)
+    level(low, low, a, b, ["lower"] * 4, top="deck", lip=0.12, repeat=4)
+    lx, ly, off = V["belly"]
+    region("belly", 2 * lx, 2 * ly, "belly")
+    for s in (-1, 1):
+        # (Read from the side it is nearer.)
+        y = CY + s * off
+        p = lambda u, v, z: (CX + s * u * lx, y - s * v * ly, z)  # noqa: E731, B023
+        SIDES.append((face([p(-1, -1, a - 0.3), p(1, -1, a - 0.3), p(1, 1, a - 0.3), p(-1, 1, a - 0.3)], "screen", (0, 0, -1), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "belly"))
+        for u, v, o in (((-1, -1), (1, -1), (0, s, 0)), ((-1, 1), (1, 1), (0, -s, 0)), ((-1, -1), (-1, 1), (-s, 0, 0)), ((1, -1), (1, 1), (s, 0, 0))):
+            face([p(*u, a - 0.3), p(*v, a - 0.3), p(*v, a), p(*u, a)], "bezel", o)
+    return box_foot(2 * r, 2 * r), a
+
+
 # THE OLD BUILDINGS' BOARDS, from before there were screens. Boston Garden's of
 # 1970 to 1995 (STYLE=funnel), off the empty hall's photo of 1995 and a game's
 # of 1972 (their cameras solved, see arenas.py _bostonGarden): four faces of
@@ -6739,7 +6829,7 @@ def build_dials():
     return box_foot(2 * h, 2 * h), z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "letterbox": build_letterbox}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "letterbox": build_letterbox}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -6828,7 +6918,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -7020,6 +7110,7 @@ CAMS = {
     # The visor's: from where a photo of it was taken, from the floor; the one
     # over the far side.
     "visor": ((-63.0, 140.0, 55.0), (47, 25, 46), 18),
+    "prow": ((-30.0, 100.0, 34.0), (47, 25, 50), 30),
     "visorLow": ((62, 62, 6), (47, 25, 45), 50),
     "visorSide": ((47, 40, 6), (47, -107, 73), 28),
     "bulgeWide": ((47, 25, 60), (200, -20, 88), 90),

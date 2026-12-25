@@ -448,6 +448,46 @@ const placeIn = (
 	return out;
 };
 
+// How much further back a phone's look is, and how much higher, in this
+// building: behind the front of the near side's stands (not drawn only from
+// there), and over the rows rolled out before them, which are.
+const phonePlaced = new WeakMap<
+	Bowl,
+	Map<string, { by: number; up: number }>
+>();
+const phonePlaceIn = (
+	bowl: Bowl,
+	take: ArenaTake,
+	s: 1 | -1,
+): { by: number; up: number } => {
+	let kept = phonePlaced.get(bowl);
+	if (!kept) {
+		kept = new Map();
+		phonePlaced.set(bowl, kept);
+	}
+	const key = `${take.from.join()}|${s}`;
+	let out = kept.get(key);
+	if (!out) {
+		const ends = [take.from, take.to];
+		const by = Math.max(
+			0,
+			bowl.anchors.y1 + PAST_FRONT - Math.min(...ends.map((at) => at[1])),
+		);
+		let up = 0;
+		for (let i = 0; i < bowl.seats - bowl.near.seats; i++) {
+			const [x, y, z] = seatAt(bowl, i);
+			for (const at of ends) {
+				if (Math.hypot(flipped(x, s) - at[0], y - at[1] - by) < NEAR_BY) {
+					up = Math.max(up, z + OVER - at[2]);
+				}
+			}
+		}
+		out = { by, up };
+		kept.set(key, out);
+	}
+	return out;
+};
+
 const RIG: Rig = { back: 0, high: 0, slide: 0, upright: false };
 
 // `pick` (0 to 1): which take it is, and from which end; `u` (0 to 1): how far
@@ -477,19 +517,15 @@ export const arenaTake = (
 			: undefined) ?? takes[its]!;
 	// (The near side's own seats are not in the picture for a phone's.)
 	const { by, up } = bowl && !plain ? placeIn(bowl, take, s) : { by: 0, up: 0 };
-	// (And not drawn only from behind the front of them: further back, in a
-	// building where they begin further from the floor.)
-	const back =
-		bowl && plain
-			? Math.max(
-					0,
-					bowl.anchors.y1 + PAST_FRONT - Math.min(take.from[1], take.to[1]),
-				)
-			: 0;
+	const phone = bowl && plain ? phonePlaceIn(bowl, take, s) : { by: 0, up: 0 };
 	const at = (i: 0 | 1 | 2) => take.from[i] + (take.to[i] - take.from[i]) * u;
 	const [a, b] = take.aim;
 	const aim = (i: 0 | 1 | 2) => a[i] + (b[i] - a[i]) * u;
-	const eye = { x: flipped(at(0) + by, s), y: at(1) + back, z: at(2) + up };
+	const eye = {
+		x: flipped(at(0) + by, s),
+		y: at(1) + phone.by,
+		z: at(2) + up + phone.up,
+	};
 	const look = {
 		x: flipped(aim(0), s),
 		y: aim(1),

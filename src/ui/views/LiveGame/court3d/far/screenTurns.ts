@@ -21,9 +21,12 @@ import {
 //
 // ON A THREAD OF ITS OWN (see screenThread.ts) nothing holds them up - but what
 // a browser there takes for the screen's turns need not be them (Safari's: a
-// timer, 15 ms). The page still sees them come round, now and then late: so
-// it watches them, with nothing to draw in them, and says when they are
-// (watchTurns) - and there they are gone by with a clock (heardTurns).
+// timer, 15 ms). The page still sees them come round, now and then late: so it
+// watches them, with nothing to draw in them, and gives its word as each comes
+// (watchTurns). A turn is begun there at that word - and one the page is late
+// with, by the clock, from when the ones before it were (heardTurns). Neither
+// does alone: by the clock only, Alex's iPhone woke that thread late 25 to 40
+// times in ten seconds (12-25), in which the page itself was late 5 times.
 
 export type Turns = {
 	// How often they come (ms), as far as the court is to know, and when that
@@ -41,6 +44,8 @@ export type Turns = {
 	soon: (then: () => void) => void;
 	// (There is something to show again - or has been nothing a while.)
 	wanted: (on: boolean) => void;
+	// How they came, since last asked: for the log.
+	told?: () => string;
 	stop: () => void;
 };
 
@@ -155,40 +160,22 @@ export const makeTurnsAre = () => {
 	};
 };
 
-// THE PAGE'S SIDE: watches them, and says when they are - every so often, and
-// at once when they are not where they were last said to be. (`came`: each of
-// them, how late it is begun.)
-const SAID_EVERY_MS = 500;
-const MOVED_MS = 1;
+// THE PAGE'S SIDE: watches them, and gives its word as each comes: when it was,
+// and when that is said. (`came`: each of them, how late it is begun.)
+export type TurnCame = TurnsAre & { said: number };
 export const watchTurns = (
-	say: (m: TurnsAre) => void,
+	say: (m: TurnCame) => void,
 	came?: (now: number, on: number, late: number, every: number) => void,
 ): (() => void) => {
 	const are = makeTurnsAre();
 	const turns = makeScreenTurns();
-	let said: (TurnsAre & { now: number }) | undefined;
 	let raf = 0;
 	const go = (now: number) => {
 		raf = requestAnimationFrame(go);
-		const t = are(now);
-		const moved = said
-			? Math.abs(
-					t.at -
-						said.at -
-						Math.round((t.at - said.at) / said.every) * said.every,
-				)
-			: Infinity;
-		if (
-			!said ||
-			moved > MOVED_MS ||
-			t.every !== said.every ||
-			now - said.now > SAID_EVERY_MS
-		) {
-			said = { ...t, now };
-			say(t);
-		}
-		const on = turnsOn(turns, now, t.every);
-		came?.(now, on, turns.late, t.every);
+		const { at, every } = are(now);
+		say({ at, every, said: performance.now() });
+		const on = turnsOn(turns, now, every);
+		came?.(now, on, turns.late, every);
 	};
 	raf = requestAnimationFrame(go);
 	return () => {
@@ -196,42 +183,68 @@ export const watchTurns = (
 	};
 };
 
-// AND ON A THREAD OF ITS OWN, gone by with a clock: each taken this long after
-// it came round (ms) - past what the page may be out by either way, all the
-// rest of it left for the picture to get to the screen before the next.
-const AFTER_MS = 2;
+// AND ON A THREAD OF ITS OWN: each begun at the page's word of it - or, that
+// not come this long after the turn did (ms), without: the page is at something
+// else, and there is all the rest of the turn left for the picture to get to
+// the screen before the next.
+const WAIT_MS = 4;
 // (A timer rounds down to a whole ms, and so may the clock.)
 const NEARLY_MS = 1.5;
+// (What is to be done between this turn and the next: this long after it.)
+const BETWEEN_MS = 1;
 // (Further apart than this, frames that far apart are the most it asks for:
 // see screenBeat.ts.)
 const HELD_BEAT_MS = 25;
+// (A timer, or a word on its way, longer than this: told of in the log.)
+const LONG_MS = 5;
+const makeWaits = () => {
+	let n = 0;
+	let most = 0;
+	return {
+		add: (ms: number) => {
+			most = Math.max(most, ms);
+			n += ms > LONG_MS ? 1 : 0;
+		},
+		told: () => {
+			const text = `${n} over ${LONG_MS} ms, at the most ${Math.round(most)}`;
+			n = 0;
+			most = 0;
+			return text;
+		},
+	};
+};
+
 export const heardTurns = (
 	// (The page's clock, here.)
 	clock: () => number,
-): Turns & { hear: (m: TurnsAre) => void } => {
+): Turns & { hear: (m: TurnCame) => void } => {
 	const turns = makeScreenTurns();
 	let are: TurnsAre = { at: clock(), every: USUAL_BEAT_MS };
 	let heardAt = -Infinity;
 	let last = -Infinity;
 	let turn: ((now: number, on: number, late: number) => void) | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let dueAt = 0;
 	let wanted = false;
-	// WHAT IS TO BE DONE BETWEEN THIS TURN AND THE NEXT, a timer after each
-	// turn's, set with it: one set in the turn itself comes 4 ms after it (a
-	// timer set by a timer is held to that) - and a message, what the page
-	// goes by there, Safari takes by way of the page's own thread, whatever it
-	// is at. (A turn come to so late that this is due as well: Safari does both
-	// in one go, and takes the canvas to the screen only after - so then that is
-	// let through first.)
+	// (For the log: begun at the page's word and without; how long the words
+	// were on their way; how late the timers here come - and the one after a
+	// turn, that waits for the canvas to be taken as well.)
+	let atWord = 0;
+	let without = 0;
+	const words = makeWaits();
+	const timers = makeWaits();
+	const after = makeWaits();
+	// WHAT IS TO BE DONE BETWEEN THIS TURN AND THE NEXT, by a timer set in the
+	// turn: Safari takes the canvas to the screen before that comes. (Never by a
+	// message to itself, what the page goes by there: Safari takes that by way
+	// of the page's own thread, whatever it is at.)
 	let inTurn = false;
 	let then: (() => void) | undefined;
-	let betweenAt = Infinity;
-	let behind = false;
+	let betweenAt = 0;
 	const between = () => {
-		if (behind) {
-			behind = false;
-			setTimeout(between, 0);
-			return;
+		if (betweenAt > 0) {
+			after.add(clock() - betweenAt);
+			betweenAt = 0;
 		}
 		const f = then;
 		then = undefined;
@@ -241,41 +254,60 @@ export const heardTurns = (
 	// (The latest of them to have come by `t`.)
 	const by = (t: number) =>
 		are.at + Math.floor((t - are.at) / are.every) * are.every;
-	const next = () => {
-		if (timer !== undefined || !wanted || !turn) {
-			return;
+	// The turn that has come, if it is one not had yet.
+	const take = (now: number, at: number): boolean => {
+		if (!turn || at < last + are.every / 2) {
+			return false;
 		}
-		const now = clock();
-		let at = by(now + NEARLY_MS - AFTER_MS);
-		if (at < last + are.every / 2) {
-			at += are.every;
+		last = at;
+		const on = turnsOn(turns, at, beat());
+		inTurn = true;
+		turn(at, on, Math.max(0, now - at));
+		inTurn = false;
+		if (then) {
+			betweenAt = clock() + BETWEEN_MS;
+			setTimeout(between, BETWEEN_MS);
 		}
-		const ms = Math.max(0, Math.ceil(at + AFTER_MS - now));
-		timer = setTimeout(go, ms);
-		betweenAt = now + ms + 1;
-		setTimeout(between, ms + 1);
+		return true;
 	};
-	const go = () => {
+	// The next one, should there be no word of it.
+	const next = () => {
+		clearTimeout(timer);
 		timer = undefined;
 		if (!wanted || !turn) {
 			return;
 		}
 		const now = clock();
-		const at = by(now + NEARLY_MS - AFTER_MS);
-		if (at >= last + are.every / 2) {
-			last = at;
-			behind = now >= betweenAt;
-			const on = turnsOn(turns, at, beat());
-			inTurn = true;
-			turn(at, on, Math.max(0, now - at - AFTER_MS));
-			inTurn = false;
+		const at = Math.max(
+			by(now + NEARLY_MS - WAIT_MS),
+			by(last + are.every * 1.5),
+		);
+		dueAt = at + WAIT_MS;
+		timer = setTimeout(go, Math.max(0, Math.ceil(dueAt - now)));
+	};
+	const go = () => {
+		const now = clock();
+		timers.add(now - dueAt);
+		if (take(now, by(now + NEARLY_MS - WAIT_MS))) {
+			without += 1;
 		}
 		next();
 	};
 	return {
-		hear: (m) => {
-			are = m;
+		hear: ({ at, every, said }) => {
+			are = { at, every };
 			heardAt = clock();
+			words.add(heardAt - said);
+			// (One of a while ago, this thread held up and many of them waiting:
+			// not what tells of the turn there is now.)
+			if (
+				wanted &&
+				heardAt - said < every / 2 &&
+				take(heardAt, by(heardAt + NEARLY_MS))
+			) {
+				atWord += 1;
+				next();
+			}
 		},
 		beat,
 		// (The page has nothing of ours to draw in them: how far apart they come
@@ -293,8 +325,16 @@ export const heardTurns = (
 			}
 		},
 		wanted: (on) => {
-			wanted = on;
-			next();
+			if (on !== wanted) {
+				wanted = on;
+				next();
+			}
+		},
+		told: () => {
+			const text = `begun at the page's word ${atWord}, without it ${without} (a word on its way: ${words.told()}; its clock late: ${timers.told()}; the canvas taken after a turn: ${after.told()})`;
+			atWord = 0;
+			without = 0;
+			return text;
 		},
 		stop: () => {
 			turn = undefined;

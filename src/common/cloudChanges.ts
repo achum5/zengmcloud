@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2213,
+		n: 2215,
 		date: "2026-12-25",
 		text: "In 3D games, players hand the ball off about as often as NBA teams do: a teammate runs over, takes it out of the hands of the man who has it, and goes. Players also stand holding the ball for five seconds or more less often.",
+	},
+	{
+		n: 2214,
+		date: "2026-12-25",
+		text: "On phones with Steadier 3D (Test) on, there should be fewer of the small stutters still left in 3D games. The part that puts each frame on the screen kept its own time, and some phones woke it a moment late a couple of times a second. Now the screen itself wakes it for every frame.",
+	},
+	{
+		n: 2213,
+		date: "2026-12-25",
+		text: "Texas plays its 3D home games in the Moody Center, built from photos of the real one: one big bowl of seats with a ribbon board all the way round, the suites under long pale panels that lean in to the roof, the open end with its tables and tall columns, and the scoreboard with four screens that lean out over the floor. Pick your seat by its real section. With the Team Info file (press Apply Team Info again), it is in Texas's burnt orange, with Hook 'Em, Horns on the walls and the lit Moody Center sign over the screens. Some of the other schools its size play in one like it, in grey.",
 	},
 	{
 		n: 2212,
