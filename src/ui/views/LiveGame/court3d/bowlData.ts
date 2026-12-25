@@ -1503,6 +1503,8 @@ export const COLLEGE_BOWLS: Record<
 			plaster: "#d5d6d8",
 			ceiling: "#77787b",
 			steel: "#77797c",
+		},
+	},
 	// Gampel Pavilion's (photos, arenas/college/5-mid-gampel): a drum under a
 	// white dome of triangles, four stands cut off for a way out at each corner,
 	// a walkway round behind them and an octagon of benches and chairs over it;

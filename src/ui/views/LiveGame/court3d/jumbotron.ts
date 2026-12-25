@@ -957,9 +957,18 @@ const paintTeamWall = (
 	const faint = shade(c.main, luminance(c.main) < 0.5 ? 0.16 : -0.14);
 	const logo = teams.logos[i];
 	for (let k = 0; k < 4; k++) {
-		fitText(ctx, name, w / 2, h * (0.125 + 0.25 * k), h * 0.3, w * 0.94, faint, {
-			face,
-		});
+		fitText(
+			ctx,
+			name,
+			w / 2,
+			h * (0.125 + 0.25 * k),
+			h * 0.3,
+			w * 0.94,
+			faint,
+			{
+				face,
+			},
+		);
 	}
 	if (logo) {
 		drawLogo(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.92);
@@ -1053,12 +1062,30 @@ export const paintScoreTowerClock = (
 		const word = !/\d/.test(clock) || /^(END|FINAL|HALF)/.test(clock);
 		const letters = { face: digitsFace(face) };
 		if (period && !word) {
-			fitText(ctx, period, w / 2, y + bh * 0.24, bh * 0.4, bw * 0.8, "#ffc531", {
-				...letters,
-			});
-			fitText(ctx, clock, w / 2, y + bh * 0.66, bh * 0.72, bw * 0.9, "#ffffff", {
-				...letters,
-			});
+			fitText(
+				ctx,
+				period,
+				w / 2,
+				y + bh * 0.24,
+				bh * 0.4,
+				bw * 0.8,
+				"#ffc531",
+				{
+					...letters,
+				},
+			);
+			fitText(
+				ctx,
+				clock,
+				w / 2,
+				y + bh * 0.66,
+				bh * 0.72,
+				bw * 0.9,
+				"#ffffff",
+				{
+					...letters,
+				},
+			);
 		} else {
 			fitText(ctx, clock, w / 2, y + bh / 2, bh * 0.66, bw * 0.9, "#ffc531", {
 				...letters,
