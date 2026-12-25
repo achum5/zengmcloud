@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2167,
+		date: "2026-12-24",
+		text: "In 3D arenas, the logo on the underside of the board over center court reads the right way round from the floor and the seats: on nineteen kinds of board it was backwards. The name under Miami's ball and the little logo screens over the ways in at Kansas are right side up too.",
+	},
+	{
 		n: 2166,
 		date: "2026-12-24",
 		text: "In 3D games, teammates away from the ball screen for each other more often, much closer to how often NBA teams do it. The screener plants himself in the defender's way more often, and those screens now happen while the man with the ball runs his own play, instead of everybody waiting their turn.",
