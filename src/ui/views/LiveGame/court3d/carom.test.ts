@@ -31,6 +31,17 @@ describe("how a miss comes off", () => {
 		assert(caromDrawn(20, 8, 0.5, 0.2).down < caromDrawn(20, 8, 0.5, 0.8).down);
 	});
 
+	test("drops close for one who puts it straight back up", () => {
+		for (const u of [0.25, 0.5, 0.75]) {
+			const on = caromDrawn(20, 10, u, 0.5).far;
+			const gather = caromDrawn(20, 10, u, 0.5, "gather").far;
+			const tip = caromDrawn(20, 10, u, 0.5, "tip").far;
+			assert(tip < gather, `${u}: tipped ${tip}, gathered ${gather}`);
+			assert(gather < on, `${u}: gathered ${gather}, played on ${on}`);
+		}
+		assert(caromDrawn(20, 10, 0.95, 0.5, "tip").far < 3.4);
+	});
+
 	// Shots thrown with an NBA shooter's spread, nobody picking among them,
 	// drop as NBA misses do (SportVU 2015-16, from 10 ft and out: 4.7 ft from
 	// the rim at the median, a quarter past 7; 0.8 s after they get to it, a

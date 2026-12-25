@@ -56,9 +56,14 @@ const TYPES = [
 	"missMidRange",
 	"missTp",
 	"shootoutShot",
+	// (An own board tipped back up, never in his hands.)
+	"fgPutBack tip",
+	"fgPutBackAndOne tip",
+	"missPutBack tip",
 ];
 
-const sampleEvent = (type: string, n: number) => {
+const sampleEvent = (sample: string, n: number) => {
+	const [type, tip] = sample.split(" ") as [string, string?];
 	const blocked = type.startsWith("blk");
 	return {
 		type,
@@ -68,6 +73,7 @@ const sampleEvent = (type: string, n: number) => {
 		clock: 720 - n * 0.7,
 		period: 1 + (n % 4),
 		made: n % 2 === 0,
+		...(tip ? { tip: true } : undefined),
 	};
 };
 

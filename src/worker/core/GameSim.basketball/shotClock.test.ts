@@ -177,7 +177,10 @@ test("the court shows the sim's shot clock, and never 0 with the ball alive", ()
 		}
 		for (let t = a.t + 100; t < b.t; t += 250) {
 			const shown = shotClockAt(clocks, t);
-			if (shown !== undefined && shown <= 0) {
+			// (With the game clock running: after a whistle it stands where the
+			// whistle left it until the ball is in play again.)
+			const running = gameClockAt(clocks, t - 50)! > gameClockAt(clocks, t)!;
+			if (running && shown !== undefined && shown <= 0) {
 				zeroWhileAlive += 1;
 				break;
 			}

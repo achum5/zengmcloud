@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2196,
+		date: "2026-12-25",
+		text: "In 3D games, the arenas of Kansas, UCLA, Michigan State, San Antonio and the Clippers have the aisles and ways in that were missing from their stands. When you pick a seat at Kansas, every part of the stands has its real section name.",
+	},
+	{
+		n: 2195,
+		date: "2026-12-25",
+		text: "Offensive rebounds are played the way the NBA plays them: half the time the man who gets it goes straight back up, tipping it in or gathering it for a putback, and other times it is kicked out for a quick three. Before, the team nearly always started a new set. Scoring stays at the same level, big men don't get extra out of it, and 3D games show the tips and putbacks.",
+	},
+	{
 		n: 2194,
 		date: "2026-12-25",
 		text: "In 3D games, a team that has just been scored on gets up the floor the way NBA teams do: the man nearest the ball takes it out of the net and throws it in a little sooner, still without rushing, while his teammates are already running wide up the floor instead of all coming through the middle.",

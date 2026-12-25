@@ -664,7 +664,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "quad",
 	},
 	sanantonio: {
-		v: 2,
+		v: 3,
 		homeBench: "left",
 		homes: [
 			{ abbrev: "SAS", region: "San Antonio", from: 2003 },
@@ -1055,7 +1055,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "waist",
 	},
 	clippers: {
-		v: 1,
+		v: 2,
 		homeBench: "left",
 		// (Their own since the 2024-25 season; the Lakers' building before.)
 		homes: [{ abbrev: "LAC", region: "Los Angeles", from: 2025 }],
@@ -1594,7 +1594,7 @@ export const COLLEGE_BOWLS: Record<
 	// across two of the upper corners. (Its benches, steel and walls in greys: a
 	// school's own colors, SchoolArena paint.)
 	allen: {
-		v: 1,
+		v: 2,
 		homeBench: "left",
 		tier: 2,
 		board: "marquee",
@@ -1648,7 +1648,7 @@ export const COLLEGE_BOWLS: Record<
 	// it, a curtain rolled up in swags under a white steel roof; four bowed
 	// screens over center court.
 	breslin: {
-		v: 1,
+		v: 2,
 		homeBench: "left",
 		tier: 3,
 		board: "swell",
@@ -1675,7 +1675,7 @@ export const COLLEGE_BOWLS: Record<
 	// at each of the floor's corners. (Its walls' fronts and the gold in greys: a
 	// school's own colors, SchoolArena paint.)
 	pauley: {
-		v: 1,
+		v: 2,
 		homeBench: "right",
 		tier: 3,
 		board: "taper",

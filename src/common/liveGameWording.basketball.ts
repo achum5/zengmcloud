@@ -35,6 +35,12 @@ const PUT_BACK: Wording = {
 	finishes: ["dunk", "layup"],
 	weights: (gender) => (gender === "male" ? [1, 1] : [0, 1]),
 };
+// An own board tipped back up, never in his hands.
+const TIPPED_BACK: Wording = { finishes: ["tip"] };
+const MISSED_TIPPED_BACK: Wording = {
+	finishes: ["plain", "rollOut"],
+	weights: () => [2, 1],
+};
 const AT_RIM: Wording = {
 	finishes: ["poster", "dunk", "layup"],
 	weights: (gender) => (gender === "male" ? [1, 2, 2] : [1, 10, 1000]),
@@ -67,6 +73,7 @@ const SHOOTOUT_MISSED: Wording = {
 const wordingFor = (event: {
 	type: string;
 	made?: boolean;
+	tip?: boolean;
 }): Wording | undefined => {
 	switch (event.type) {
 		case "fgTipIn":
@@ -74,7 +81,7 @@ const wordingFor = (event: {
 			return TIP_IN;
 		case "fgPutBack":
 		case "fgPutBackAndOne":
-			return PUT_BACK;
+			return event.tip ? TIPPED_BACK : PUT_BACK;
 		case "fgAtRim":
 		case "fgAtRimAndOne":
 			return AT_RIM;
@@ -84,8 +91,9 @@ const wordingFor = (event: {
 			return BLOCKED_AT_RIM;
 		case "missTipIn":
 			return MISSED_TIP_IN;
-		case "missAtRim":
 		case "missPutBack":
+			return event.tip ? MISSED_TIPPED_BACK : MISSED_AT_RIM;
+		case "missAtRim":
 			return MISSED_AT_RIM;
 		case "missLowPost":
 		case "missMidRange":

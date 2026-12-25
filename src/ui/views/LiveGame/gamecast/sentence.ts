@@ -25,7 +25,7 @@ const shotKind = (attempt: Event | undefined, finish: string | undefined) => {
 		case "fgaAtRim":
 			return dunk ? "dunk" : "layup";
 		case "fgaPutBack":
-			return dunk ? "putback dunk" : "putback layup";
+			return attempt.tip ? "tip-in" : dunk ? "putback dunk" : "putback layup";
 		case "fgaTipIn":
 			return dunk ? "alley-oop dunk" : "tip-in";
 		default:
