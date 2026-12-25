@@ -75,7 +75,7 @@ import {
 	type Look,
 	shade,
 } from "./figure.ts";
-import { type FloorAround, floorAround } from "./floorAround.ts";
+import { type FloorAround, floorAround, type OwnFloor } from "./floorAround.ts";
 import { setBallSeason } from "./gameBall.ts";
 import { LOOK } from "./gpu/look.ts";
 import { boardFetch } from "./gpu/scoreboard.ts";
@@ -602,6 +602,21 @@ export const makeCourtLooks = ({
 	// boardArt.ts).
 	let boardFaces = "";
 	let bowlKey = "";
+	// The floor round the court out to the stands: a floor picture's own
+	// sides carried on out, or the apron's color, as far as the building's
+	// own floor (see floorAround.ts) - again once it is known which it is.
+	let floorSaid: FloorSaid | undefined;
+	let ownFloor: OwnFloor | undefined;
+	const layAround = () => {
+		l.around = floorSaid
+			? floorAround(
+					FLOOR_EDGE,
+					floorSaid.apron,
+					floorSaid.own ? floorSaid.pic : undefined,
+					ownFloor,
+				)
+			: undefined;
+	};
 	let real = false;
 	let roster: RosterPlayer[] = [];
 
@@ -803,15 +818,8 @@ export const makeCourtLooks = ({
 		},
 		hearFloor: (floor) => {
 			l.floor = floor?.pic;
-			// The floor round it out to the stands: a floor picture's own
-			// sides carried on out, or the apron's color (see floorAround.ts).
-			l.around = floor
-				? floorAround(
-						FLOOR_EDGE,
-						floor.apron,
-						floor.own ? floor.pic : undefined,
-					)
-				: undefined;
+			floorSaid = floor;
+			layAround();
 		},
 		answered: (n, a, failed) => {
 			const w = waiting.get(n);
@@ -1091,6 +1099,11 @@ export const makeCourtLooks = ({
 							}
 						: undefined,
 				);
+		const itsFloor = collegeBuilding(bowlKey)?.floor;
+		if (itsFloor !== ownFloor) {
+			ownFloor = itsFloor;
+			layAround();
+		}
 		// The board over center court, its screens painted as they come up -
 		// again once the logos are in. (Or, a building with its own boards,
 		// those - see bowlData.ts COLLEGE_BOWLS.)
