@@ -71,10 +71,15 @@ const boardY = (y: number) =>
 	Math.max(COURT_H / 2 - BOARD_HALF, Math.min(COURT_H / 2 + BOARD_HALF, y));
 const boardZ = (z: number) => Math.max(BOARD_LOW, Math.min(BOARD_HIGH, z));
 // The net hangs a foot and a half, narrowing to about a foot across, and
-// slows whatever goes down through it.
-const NET_DEPTH = 1.55;
+// slows whatever goes down through it: the faster it comes, the harder it is
+// held (NET_HOLD, a foot of it), so that a three from way up drops out of the
+// bottom hardly quicker than a layup. (NBA tracking, 2,100 baskets: at five feet
+// up, .3 s after it goes through, falling at 15 ft/s, on the floor at .55. Slowed
+// as a share of its pace and no more, a three was down there at .4.)
+export const NET_DEPTH = 1.55;
 const NET_LOW_R = RIM_R * 0.6;
 const NET_DRAG = 7;
+const NET_HOLD = 0.75;
 
 // Round the rim: the ball's middle within this far of the middle of the
 // hoop (feet), from a quarter of a foot under the iron to a foot over it.
@@ -415,7 +420,7 @@ const playOut = (
 			wz *= k2;
 			vx *= k2;
 			vy *= k2;
-			vz = vz < 0 ? vz * (1 - NET_DRAG * 0.6 * STEP) : vz * k2;
+			vz = vz < 0 ? vz * (1 + vz * NET_HOLD * STEP) : vz * k2;
 		}
 		// In, it drops on through the net to the floor - and how fast it is
 		// going as it gets there is how high it bounces.

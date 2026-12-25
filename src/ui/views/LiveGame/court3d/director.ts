@@ -228,6 +228,7 @@ import {
 	type ShotKind,
 	type ShotPlay,
 	type ShotWant,
+	NET_DEPTH,
 } from "./physics.ts";
 import {
 	ANIMS,
@@ -2496,14 +2497,30 @@ const MADE_BACK_MS = 350;
 // drops to his hands within this far of the rim's middle (ft), into them
 // over the last this long (ms); on the spot by this long before (ms). A step
 // or two to it, no farther than this (ft), takes up to this long (ms). He
-// is on with it this long after the line has it go through (ms) - and so
-// off the hop, if not out of the net (see offTheHop).
+// is on his way to it this long before the line has it go through (ms), once he
+// has done what he is doing: he sees it going in (NBA men 6.9 ft from the rim
+// a second before, 3.7 as it does) - and so off the hop, if not out of the net
+// (see offTheHop).
 const NET_CATCH_MS = 90;
 const NET_NEAR = 2;
+// His hands up for it well before it is there, and still as it comes into them:
+// so long a catch (ms), not a pass's quick one.
+const NET_HANDS_MS = 440;
 const NET_SET_MS = 120;
 const NET_STEP = 2.5;
 const NET_STEP_MS = 320;
-const NET_READ = 0;
+const NET_READ = -700;
+// How the net lets it go, swinging: on toward the baseline this fast, and this
+// much either way of that, up the floor and across it (feet a second). It comes
+// out any way, a little more toward the baseline than not (NBA tracking, 2,100
+// baskets, the ball in nobody's hands .5 s after it goes through: from 1.7 ft up
+// the floor to 2.9 toward the baseline, 1 in 10 either side of that). Rolling to
+// a stop, it goes on for this long at that (s). And no higher off the floor
+// than this.
+const NET_ON = 0.9;
+const NET_WIDE = [3.2, 3] as const;
+const NET_ROLLS = 1.8;
+const NET_BOUNCE = 5;
 // The point guard taking it in after a basket: up the floor this far
 // (feet), then back to the ball.
 const COME_BACK = 7;
@@ -2787,6 +2804,9 @@ const REACH_AT = sameEverywhere(() => {
 const CATCH_MS = 200;
 const CATCH_HIT = 0.45;
 const CATCH_AT = sameEverywhere(() => releaseAt("catch", CATCH_HIT));
+// (One off the floor, on the hop: taken so between these heights, feet.)
+const CATCH_LOW = CATCH_AT.u - 0.9;
+const CATCH_HIGH = CATCH_AT.u + 0.7;
 // Moves only for show, and the least of one (ms) worth putting on the
 // screen (see flashes).
 const FOR_SHOW = new Set<AnimName>([
@@ -9272,7 +9292,10 @@ class Director {
 		const m = pts.length / 3;
 		const R = this.posOf(pid);
 		const go = Math.max(start, this.free.get(pid) ?? 0);
-		for (const [anim, hands, hit] of [["snatch", SNATCH_AT, 200]] as const) {
+		for (const [anim, hands, hit] of [
+			["catch", CATCH_AT, NET_HANDS_MS * CATCH_HIT],
+			["snatch", SNATCH_AT, 200],
+		] as const) {
 			// Where it is as it drops to his hands: down the play at the rim,
 			// through the net - or on down out of the bottom of it, as it was
 			// falling. It goes on its way into them, no swerve: he has his
@@ -9355,7 +9378,7 @@ class Director {
 			this.ball.length = n - 2;
 			this.fly(t0, tc, B, { pid });
 			const t1 = tc - hit;
-			this.act(pid, anim, t1, t1 + 550, {
+			this.act(pid, anim, t1, t1 + (anim === "catch" ? NET_HANDS_MS : 550), {
 				look: { x: P.x, y: P.y },
 			});
 			this.hold(pid, tc, "hold");
@@ -9668,6 +9691,11 @@ class Director {
 
 	private rand(lo: number, hi: number) {
 		return lo + this.rng() * (hi - lo);
+	}
+
+	// A bell curve's: 0 in the middle, two in three within 1 either way.
+	private spread(): number {
+		return (this.rng() + this.rng() + this.rng() - 1.5) * 2;
 	}
 
 	// Draws of a man's own, from who he is and when (see hash01) - for one
@@ -10438,12 +10466,6 @@ class Director {
 		const b = this.ballPoint();
 		const last = this.ball.at(-1);
 		const still = last?.kind === "rest" ? last.t0 : t;
-		const nearest = (men: number[]) =>
-			men.sort((a, c) => dist(this.posOf(a), b) - dist(this.posOf(c), b))[0];
-		const inb =
-			nearest(off.filter((p) => p !== pg && p !== not)) ??
-			nearest(off.filter((p) => p !== pg)) ??
-			pg;
 		// When it went through: everybody is on with what comes next from a
 		// moment after that - once he is done with what he is doing (coming
 		// down from the shot, a bump with a teammate).
@@ -10461,16 +10483,39 @@ class Director {
 			}
 			return Math.min(from, most);
 		};
-		const on = readyAt(inb, scored + 150, t);
 		// (Under the basket, though, he has it as it comes down: on with it
-		// as it goes through - he saw it going in. See outOfNet.)
-		const onNet = readyAt(
-			inb,
-			made && resultOf(made.type)?.kind === "make"
-				? made.actionStart + NET_READ
-				: on,
-			t,
+		// before it goes through - he saw it going in. See outOfNet.)
+		// (Not before it has left the shooter's hands: a dunk is not in till it
+		// is, and nobody goes in under him for it.)
+		const shot = this.ball.findLast(
+			(q) => q.kind === "fly" && "pid" in q.from && !("pid" in q.to),
 		);
+		const netAt = (pid: number) =>
+			made && resultOf(made.type)?.kind === "make"
+				? Math.max(
+						this.free.get(pid) ?? 0,
+						readyAt(
+							pid,
+							Math.max(
+								made.actionStart + NET_READ,
+								Math.min(shot?.t0 ?? -Infinity, made.actionStart),
+							),
+							t,
+						),
+					)
+				: readyAt(pid, scored + 150, t);
+		// The man who can have it soonest: near it, and nothing else to do.
+		const hasItBy = new Map(
+			off.map((p) => [p, netAt(p) + (dist(this.posOf(p), b) / RUN) * 1000]),
+		);
+		const soonest = (men: number[]) =>
+			men.sort((a, c) => hasItBy.get(a)! - hasItBy.get(c)!)[0];
+		const inb =
+			soonest(off.filter((p) => p !== pg && p !== not)) ??
+			soonest(off.filter((p) => p !== pg)) ??
+			pg;
+		const on = readyAt(inb, scored + 150, t);
+		const onNet = netAt(inb);
 		const had =
 			this.outOfNet(inb, onNet, rimPt(other(team))) ??
 			this.offTheHop(inb, onNet);
@@ -11331,6 +11376,7 @@ class Director {
 			out &&
 			this.inBackcourt(team, this.posAt(men[0]!, out.won))
 				? pickRun(
+						"live",
 						men.map((pid) => {
 							const P = this.posAt(pid, out.won);
 							const was = this.posAt(pid, out.won - 200);
@@ -22091,13 +22137,38 @@ class Director {
 
 	// In: out of the net to the floor (the play at the rim from t0), up off
 	// it as hard as it came down (less what the hardwood takes), a smaller
-	// hop, and away to `settle`. Returns when it comes to rest.
-	private dropThrough(t0: number, play: ShotPlay, settle: Pt): number {
-		const pts = play.pts;
+	// hop, and away to `settle` - the net letting it go at `swing` (ft/s), if
+	// it is not dropped straight down. Returns when it comes to rest.
+	private dropThrough(
+		t0: number,
+		play: ShotPlay,
+		settle: Pt,
+		swing?: Pt,
+	): number {
+		let pts = play.pts;
 		const n = pts.length;
+		const path = this.ball.at(-1);
+		if (swing && path?.kind === "path" && path.pts === pts) {
+			let out = n;
+			while (out > 3 && pts[out - 4]! < RIM_Z - NET_DEPTH) {
+				out -= 3;
+			}
+			pts = pts.map((v, i) => {
+				const s = Math.max(0, (Math.floor(i / 3) - out / 3) * SAMPLE_MS) / 1000;
+				return i % 3 === 0
+					? v + swing.x * s
+					: i % 3 === 1
+						? v + swing.y * s
+						: v;
+			});
+			this.ball[this.ball.length - 1] = { ...path, pts };
+		}
 		const out = t0 + (n / 3 - 1) * SAMPLE_MS;
 		const down = 0.75 * play.end.v.z;
-		const h0 = Math.max(0.8, Math.min(3.4, (down * down) / (2 * GRAVITY)));
+		const h0 = Math.max(
+			0.8,
+			Math.min(NET_BOUNCE, (down * down) / (2 * GRAVITY)),
+		);
 		const end = out + this.bounceSpan(h0, 2, 1150);
 		this.bounce(
 			out,
@@ -24987,17 +25058,24 @@ class Director {
 			const s = ms / 1000;
 			const B = ballAt(s);
 			const inAir = s < hop;
-			if (inAir && (B.z < SNATCH_LOW || B.z > SNATCH_HIGH)) {
+			// (Up at his chest off a high hop, or down low: a hand to it, he
+			// reaches down.)
+			const high = !out && B.z >= CATCH_LOW;
+			if (
+				inAir &&
+				(B.z < SNATCH_LOW || B.z > (high ? CATCH_HIGH : SNATCH_HIGH))
+			) {
 				continue;
 			}
+			const reach = !inAir ? PICKUP_REACH : high ? CATCH_AT.f : SNATCH_OUT;
 			// (Got before it gets to the line: he is not off the floor for it.)
 			if (dist(inPlay(B), B) > 0.9) {
 				break;
 			}
 			const toward = unitVec(B, R);
 			const spot = inPlay({
-				x: B.x + toward.x * (inAir ? SNATCH_OUT : PICKUP_REACH),
-				y: B.y + toward.y * (inAir ? SNATCH_OUT : PICKUP_REACH),
+				x: B.x + toward.x * reach,
+				y: B.y + toward.y * reach,
 			});
 			const d = dist(R, spot);
 			const tc = land + ms;
@@ -25034,7 +25112,16 @@ class Director {
 				return out(B, tc);
 			}
 			if (inAir) {
-				this.act(r, "snatch", tc - 200, tc + 350, { look: { x: B.x, y: B.y } });
+				if (high) {
+					const c0 = tc - CATCH_MS * CATCH_HIT;
+					this.act(r, "catch", c0, c0 + CATCH_MS, {
+						look: { x: B.x, y: B.y },
+					});
+				} else {
+					this.act(r, "snatch", tc - 200, tc + 350, {
+						look: { x: B.x, y: B.y },
+					});
+				}
 				this.fly(land, tc, F, { pid: r });
 			} else {
 				this.act(r, "pickup", tc - 350, tc + 150, { look: { x: B.x, y: B.y } });
@@ -27198,19 +27285,21 @@ class Director {
 				});
 			}
 			const t0 = shot.dunk ? at + SLAM_IN_MS : at;
+			const swing = {
+				x: dir * (NET_ON + NET_WIDE[0] * this.spread()),
+				y: NET_WIDE[1] * this.spread(),
+			};
 			let settle = clampPt({
-				x: rim.x - dir * this.rand(1.5, 4),
-				y: 25 + this.rand(-3, 3),
+				x: rim.x + swing.x * NET_ROLLS,
+				y: 25 + swing.y * NET_ROLLS,
 			});
 			// Not at the feet of the man who put it in, coming down under it:
 			// out the other side of the rim from him.
 			const S = this.posOf(shot.pid);
 			if (dist(settle, S) < 3) {
 				const side = S.y >= 25 ? -1 : 1;
-				settle = clampPt({
-					x: settle.x,
-					y: 25 + side * Math.max(2.5, Math.abs(settle.y - 25)),
-				});
+				swing.y = side * Math.max(2.5 / NET_ROLLS, Math.abs(swing.y));
+				settle = clampPt({ x: settle.x, y: 25 + swing.y * NET_ROLLS });
 			}
 			// Out of the net and down to the floor, a bounce, and taken out
 			// (see inboundAfterMake). Slammed, it goes down through the net
@@ -27222,7 +27311,7 @@ class Director {
 				? playShot(team, top, slamV, undefined, 0)
 				: undefined;
 			if (play) {
-				this.dropThrough(play.t0, play.found.play, settle);
+				this.dropThrough(play.t0, play.found.play, settle, swing);
 			} else if (slam?.made) {
 				this.pushBall({
 					kind: "path",
@@ -27236,7 +27325,7 @@ class Director {
 					roll0: 0,
 					spin: 0,
 				});
-				this.dropThrough(t0, slam, settle);
+				this.dropThrough(t0, slam, settle, swing);
 			} else {
 				this.fly(t0, t0 + 140, top, under);
 				this.bounce(t0 + 140, t0 + 1350, under, settle, 1, 2.2);
@@ -43083,7 +43172,7 @@ const IN_QUICK = 3400;
 const IN_RUSH = 2500;
 // (Out there with it, he has pulled up and is round to the floor this long
 // (ms) after he gets there: not thrown in on the stride, over the line or not.)
-const OUT_SET = 300;
+const OUT_SET = 200;
 // (The sim's own: the most it runs off taking the ball out. Its full shot
 // clock is the game's - see Director.shotClockFull.)
 const IN_MOST = 6;
