@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2162,
+		n: 2165,
 		date: "2026-12-24",
 		text: "3D players move more smoothly. Their hands, elbows and knees jump from one spot to another in an instant about half as often as they take off, land, contest a shot, get round a screen, go up for a rebound or step into a pass.",
+	},
+	{
+		n: 2164,
+		date: "2026-12-24",
+		text: "Your free agent board stays where it is when you reload the Free Agents page in an online league. It could look empty until you opened the page again, and ranking somebody then replaced it.",
+	},
+	{
+		n: 2163,
+		date: "2026-12-24",
+		text: "North Carolina plays in the Dean Dome in 3D: the eight-sided blue bowl under its peaked roof, a 100-foot board over each corner instead of one over the court, and the students standing on the risers behind the basket. Pick your seat by its real section. Other schools with arenas that big can play in a plain copy of it.",
+	},
+	{
+		n: 2162,
+		date: "2026-12-24",
+		text: "In 3D games, a big man is more often already on his way to set a screen as the ball comes over half court, about as often as in the NBA. Whoever throws the ball in now runs up the floor instead of jogging behind, and the ball handler slows as he crosses half court to look the defense over.",
 	},
 	{
 		n: 2161,

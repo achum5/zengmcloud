@@ -114,6 +114,7 @@ describe("the boards over center court built in Blender", () => {
 		"bulge",
 		"waist",
 		"gable",
+		"quarters",
 		"lodge",
 		"disc",
 		"fold",
@@ -332,6 +333,41 @@ describe("a building's own boards", () => {
 		}
 		assert.strictEqual(ends.size, 2);
 	});
+
+	test("the Dean Dome's: a hundred feet wide over each corner, facing the floor, none over it, each team's own panel on it", async () => {
+		const b = await load("quarters");
+		assert.sameMembers(Object.keys(b.regions), [
+			"mainLong",
+			"teamHome",
+			"teamAway",
+			"field",
+		]);
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		const corners = new Map<string, [number, number][]>();
+		for (let k = 0; k < b.points; k++) {
+			if (b.mat[k * 4] !== screen) {
+				continue;
+			}
+			const [x, y, z] = [0, 1, 2].map((i) => b.pos[k * 4 + i]! * b.unit);
+			assert.isTrue(Math.abs(x! - 47) > 60 && Math.abs(y! - 25) > 50);
+			assert.isAbove(z!, 65);
+			assert.isBelow(z!, 95);
+			const nx = b.mat[k * 4 + 1]! / 127.5 - 1;
+			const ny = b.mat[k * 4 + 2]! / 127.5 - 1;
+			assert.isAbove(nx * (47 - x!) + ny * (25 - y!), 0);
+			const key = `${x! > 47} ${y! > 25}`;
+			corners.set(key, [...(corners.get(key) ?? []), [x!, y!]]);
+		}
+		assert.strictEqual(corners.size, 4);
+		for (const at of corners.values()) {
+			// (From one end to the other.)
+			const wide = Math.max(
+				...at.flatMap(([x, y]) => at.map(([u, v]) => Math.hypot(x - u, y - v))),
+			);
+			assert.isAbove(wide, 95);
+			assert.isBelow(wide, 102);
+		}
+	});
 });
 
 describe("the clocks on the backs of the stanchions", () => {
@@ -411,7 +447,13 @@ test("a ring round the floor isn't drawn between it and a camera over it", async
 	assert.isFalse(boardInTheWay(from(47, 160, 85, [47, -40, 90]), ring));
 	assert.isFalse(boardInTheWay(from(47, 160, 85), cube));
 	// (On the end walls, and over the corners: drawn from anywhere.)
-	for (const style of ["wall", "gable", "corners", "wrap"] as const) {
+	for (const style of [
+		"wall",
+		"gable",
+		"corners",
+		"quarters",
+		"wrap",
+	] as const) {
 		const board = await load(style);
 		assert.isFalse(boardInTheWay(from(-35, 100, 90), board), style);
 		assert.isFalse(boardInTheWay(from(47, 230, 90), board), style);

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 const LATE_MS = 5000;
 
-// Something of a GM's in a league with a server of its own, shown as it was just
-// changed: the server has it a moment later, and may refuse.
+// Something of a GM's that the room keeps, shown as it was just changed: the room
+// has it a moment later, and a league's own server may refuse.
 export const useSentLater = <T>(
 	value: T,
 	send: (next: T) => Promise<unknown>,

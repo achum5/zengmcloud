@@ -1079,7 +1079,13 @@ export class FirebaseTransport implements SyncTransport {
 		return this.tracked(() =>
 			onSnapshot(
 				doc(this.db, "leagues", this.code, "control", FA_BOARD_DOC_ID),
+				// (Else the server saying there are none, after no answer, goes unheard.)
+				{ includeMetadataChanges: true },
 				(snapshot) => {
+					// No answer from the server isn't no boards.
+					if (snapshot.metadata.fromCache && !snapshot.exists()) {
+						return;
+					}
 					this.markContact();
 					const data = snapshot.data();
 					onChange(
