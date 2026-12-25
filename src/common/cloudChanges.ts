@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2181,
+		date: "2026-12-25",
+		text: "3D games run a little lighter again, phones above all: the players, their hands and the nets take less work for every picture, and look exactly the same.",
+	},
+	{
 		n: 2180,
 		date: "2026-12-25",
 		text: "Fixes for online leagues that run on their own server: your free agent and draft boards show up on all your devices right away and can't be wiped by tapping Board before they load, your board stays put in a fantasy draft, only the people who run a team now can see its board, Take back and More time only count for the pick you were looking at, and a new GM isn't marked ready because the last one was.",
