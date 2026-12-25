@@ -724,14 +724,11 @@ def build(k, spec):
             # (One at a side's or an end's middle is in two quarters; one may
             # stand over another, in the rows above it.)
             uniq = []
-
-            def apart(w, v):
-                # (By a bend of flats the path all but stands still.)
-                p, q = (P(o[0], d_((D[o[2]["rows"][0]] + D[o[2]["rows"][1]]) / 2), 0)[:2] for o in (w, v))
-                return FLATS and math.dist(p, q) > 3.0
-
+            # (On flats how near in feet: round a bend two far apart are a
+            # quarter of a unit of u from each other.)
+            twin = lambda w, v: math.dist(P(w[0], d_(D[w[2]["rows"][1]]), 0), P(v[0], d_(D[w[2]["rows"][1]]), 0)) < 2.0 if FLATS else near(w[0], v[0]) < 0.5  # noqa: E731
             for w in ways:
-                if not any(near(w[0], v[0]) < 0.5 and not apart(w, v) and w[2]["rows"][0] < v[2]["rows"][1] and v[2]["rows"][0] < w[2]["rows"][1] for v in uniq) and not any(near(w[0], c) < h for c, h in always):
+                if not any(twin(w, v) and w[2]["rows"][0] < v[2]["rows"][1] and v[2]["rows"][0] < w[2]["rows"][1] for v in uniq) and not any(near(w[0], c) < h for c, h in always):
                     if not (edge or dk["span"][0] == "from") or any(s0 - 1 <= w[0] + j * L <= s1 + 1 for j in (-1, 0, 1)):
                         uniq.append(w)
             ways = uniq
@@ -859,11 +856,10 @@ def build(k, spec):
             for a, own in zip(aisles, owns):
                 a = _Line(a, own.get("rows", (0, rows)), own.get("w", AW))
                 # (The same one twice, at both its ends; not one that goes on over
-                # a way in, nor two that part on a bend.)
-                # (By a bend of flats the path all but stands still: there by how
-                # far apart they are on the plan.)
-                same = lambda b, i: near(a[i][1], b[i][1]) < 0.3 and not (FLATS and math.dist(P(a[i][1], d_(a[i][0]), 0)[:2], P(b[i][1], d_(b[i][0]), 0)[:2]) > 1.5)
-                if not any(all(same(b, i) for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
+                # a way in, nor two that part on a bend.
+                # On flats in feet: all a bend is may be a quarter of a unit of u.)
+                apart = lambda i, a=a: lambda b: math.dist(P(a[i][1], d_(a[i][0]), 0), P(b[i][1], d_(b[i][0]), 0)) if FLATS else near(a[i][1], b[i][1])  # noqa: E731
+                if not any(all(apart(i)(b) < 0.3 for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
                     kept.append(a)
             aisles = kept
 
@@ -1504,8 +1500,8 @@ def build(k, spec):
                     D, z = (D0 + D1) / 2, (z0 + z1) / 2 - 0.08
                     u, i = run[0], 0
                     while (u := u + feet_to_u(u, d_(D), st["spots"] / (1 if i else 2))) < run[-1]:
-                        h, i = feet_to_u(u, d_(D), 0.35), i + 1
-                        band("suiteLight", [u - h, u + h], d_(D - 0.35), z, d_(D + 0.35), z)
+                        (c, h), i = about(u, d_(D), 0.35), i + 1
+                        band("suiteLight", [c - h, c + h], d_(D - 0.35), z, d_(D + 0.35), z)
                 if st.get("ends"):
                     for e in (run[0], run[-1]):
                         side_poly(st["ends"], e, [(d_(D), z) for D, z in st.get("endPts", st["pts"])])

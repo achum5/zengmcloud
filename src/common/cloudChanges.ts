@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2185,
+		n: 2186,
 		date: "2026-12-25",
 		text: "Tennessee plays its 3D home games in Thompson-Boling Arena, built from photos of the real one: eight sides of dark seats rising to the pale roof trusses, the ribbon board all the way round, two floors of suites on one side, orange cloths over the corners, the new scoreboard with its curved screens and a board in each upper corner. With the Team Info file (press Apply Team Info again), it is in Tennessee's own colors. Some of the other schools whose arenas hold 18,000 or more play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2185,
+		date: "2026-12-25",
+		text: "Another new 3D college arena: Louisville plays in the KFC Yum! Center, built from photos of the real one: a steep lower bowl and an upper deck right round, two floors of suites along the sides, a terrace of seats over one end and boxes over the other, two ribbon boards, the zigzag wall behind the top rows, and four big curved screens over center court with one more over each corner. With the Team Info file (press Apply Team Info again), Louisville plays in it in its own red. Some of the other schools whose arenas hold 18,000 or more play in a plain grey version, and you can watch from its real sections and rows.",
 	},
 	{
 		n: 2184,
