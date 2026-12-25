@@ -18,22 +18,38 @@ import { normalCdf } from "./closeouts.ts";
 // And which passes are one. A mate standing by got most of ours: 12 ft off as
 // the giver caught it, NBA's 19, so there was no way to come. HAND_CALL[l][d]:
 // the ball to go on CALL_T[l] tenths from now to a man CALL_D[d] ft off now -
-// the log odds that it went hand to hand, and more by who gives it: a big man
-// hands it over, a guard comes for it (9,631 NBA passes, 18 in 100 did; on
-// 3,472 more, of the eighth it gives the best odds, 67 in 100, 62 did).
-const CALL_T = [2.5, 7.5, 12.5, 17.5, 25, 40];
-const CALL_D = [5, 9, 13, 17.5, 23, 31];
+// the log odds that it goes hand to hand - and HAND_CLOSE[l][v] more for the two
+// of them coming together at CALL_V[v] ft/s (or going apart): a big man
+// hands it over, a guard comes for it. Asked from the catch till it goes, not
+// at the catch alone: 5 ft from each other and each on his way elsewhere, it was
+// called and they were 13 ft apart by then, 3 in 10 of those called. (107,000
+// tenths of 60 SportVU games; on 21 others, of the eighth it gives the best odds,
+// 78 in 100, 81 did, and it tells them apart a quarter better than how far off
+// he is alone.)
+const CALL_T = [2.5, 5, 7.5, 12.5, 17.5, 25, 40];
+const CALL_D = [3, 6, 9, 13, 17.5, 23, 31];
+const CALL_V = [-14, -7, 0, 7, 14];
 const HAND_CALL: readonly (readonly number[])[] = [
-	[6.16, 0.52, -1.26, -3.79, -2.86, -2.8],
-	[1.28, 0.21, -0.62, -2.42, -6.08, -6.28],
-	[-0.81, -1.75, -1.47, -2.26, -2.29, -3.37],
-	[-1.29, -1.22, -1.67, -1.99, -2.44, -2.05],
-	[-1.88, -2.65, -2.47, -2.08, -2.48, -1.97],
-	[-1.91, -1.84, -1.62, -2.14, -1.62, -2.21],
+	[4.84, 2.29, -2.9, -6.6, -4.37, -2.76, -2.55],
+	[1.56, -0.12, -1.6, -5.6, -8.69, -10.23, -6.17],
+	[-0.27, -1.36, -1.44, -3.33, -5.25, -7.71, -9.86],
+	[-3.01, -1.7, -1.87, -1.98, -2.55, -2.79, -4.75],
+	[-2.41, -1.17, -1.45, -2.36, -2.54, -2.8, -3.11],
+	[-2.16, -2.12, -2.07, -2.18, -2.47, -2.18, -2.68],
+	[-1.34, -1.29, -1.44, -1.91, -1.88, -2, -2.21],
+];
+const HAND_CLOSE: readonly (readonly number[])[] = [
+	[-0.69, -1.07, 0, 0.83, 3.45],
+	[0.04, -1.64, 0, 2.14, 5.86],
+	[0.05, -1.43, 0, 2.16, 5.39],
+	[-1.03, -1.41, 0, 0.75, 2.84],
+	[-0.82, -0.67, 0, 0.89, 1],
+	[-0.94, 0.01, 0, 0.49, 0.2],
+	[-0.84, -0.31, 0, -0.15, -0.29],
 ];
 // (By how many of the five are taller: than the giver, than the man coming.)
-const CALL_GIVER = [0.83, 0.43, -0.26, -0.34, -0.66];
-const CALL_TAKER = [0.32, -0.64, -0.03, 0.2, 0.16];
+const CALL_GIVER = [0.71, 0.46, -0.22, -0.25, -0.7];
+const CALL_TAKER = [0.08, -0.54, -0.05, 0.35, 0.16];
 
 // (Tenths before it that he starts to be held to it.)
 export const HAND_USE_LEAD = 26;
@@ -362,18 +378,24 @@ export const handTo = (
 	return (1 - x) * at(k) + x * at(k + 1);
 };
 
-// (The log odds that the pass to go in `till` tenths to a man `dist` ft off is
-// a handoff; so many of the five taller than the giver, and than him.)
+// (The log odds that the pass to go in `till` tenths to a man `dist` ft off, the
+// two coming together at `closing` ft/s, is a handoff; so many of the five
+// taller than the giver, and than him.)
 export const handCall = (
 	till: number,
 	dist: number,
+	closing: number,
 	giver: number,
 	taker: number,
 ): number => {
 	const [a, u] = between(CALL_T, till);
 	const [b, v] = between(CALL_D, dist);
+	const [e, w] = between(CALL_V, closing);
 	const at = (i: number) =>
-		(1 - v) * HAND_CALL[i]![b]! + v * HAND_CALL[i]![b + 1]!;
+		(1 - v) * HAND_CALL[i]![b]! +
+		v * HAND_CALL[i]![b + 1]! +
+		(1 - w) * HAND_CLOSE[i]![e]! +
+		w * HAND_CLOSE[i]![e + 1]!;
 	return (
 		(1 - u) * at(a) + u * at(a + 1) + CALL_GIVER[giver]! + CALL_TAKER[taker]!
 	);
@@ -389,6 +411,12 @@ export const HAND_LATE = 10;
 // (And farther off than this nobody starts to hand it over, ft: 3 in 4 are
 // nearer 0.3 s before.)
 export const HAND_REACH = 7.3;
+// (And with him this near it is his at once, ft: of the NBA's, half were let go
+// within 0.2 s of when the two came that near, 9 in 10 within 0.4 s. Left to
+// the time planned, the two ran on past each other.)
+export const HAND_THERE = 4.5;
+// (And this long to turn for it, tenths, before he is on his way at its pace.)
+export const HAND_TURN = 2;
 // (The fewest tenths till he can have it, `dist` ft from where.)
 export const handDue = (dist: number): number => {
 	const k = DUE.findIndex((d) => dist <= d);

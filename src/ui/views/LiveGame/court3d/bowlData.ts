@@ -462,6 +462,32 @@ const STADIUM = {
 	gold: "#d6a72a",
 };
 const STADIUM_FLOOR = { side: 5, end: 7, color: "#6c2e2d" };
+// The Forum's (see tools/court3d-arena/arenas.py): dark steps between its gold
+// and its orange seats, a grey curtain all round behind them.
+const FORUM = {
+	plaster: "#77726c",
+	cream: "#cfccc6",
+	column: "#6c6d72",
+	pilaster: "#8f8d8b",
+	slab: "#5a5552",
+	tread: "#3a3130",
+	boxFront: "#8a4a2b",
+	tunnelWall: "#26242a",
+	tanEdge: "#8d7c5a",
+	steel: "#b9bcc2",
+	ceiling: "#151517",
+	woodLight: "#552c24",
+	woodDark: "#3a3226",
+};
+const FORUM_FLOOR = { side: 6, end: 8, color: "#552c24" };
+// (By each of the short names a league may have the Lakers under.)
+const lakersFrom = (from: number, to: number) =>
+	["LAL", "LA", "LAE"].map((abbrev) => ({
+		abbrev,
+		region: "Los Angeles",
+		from,
+		to,
+	}));
 
 // THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
 // arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
@@ -601,6 +627,43 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			cream: "#cbbfa8",
 		},
 		board: "drum",
+	},
+	// The Forum in Inglewood (from the last day of 1967 to the spring of 1999; the
+	// Great Western Forum from December 1988; without basketball since), off its
+	// photos of 1974, 1986, 1987 and the 1990s, most of them of the 1990s. The
+	// building stayed as it was; the board over center court did not: a bowed face
+	// of bulbs, four signs hung over it by 1986 (when they were first there no
+	// picture says), one of eight sides with pictures from 1991-92 on.
+	// (Nothing in color of its seats before the 1980s: they are taken to have been
+	// gold and orange all along.)
+	forum68: {
+		v: 1,
+		file: "forum",
+		homeBench: "right",
+		old: true,
+		homes: lakersFrom(1968, 1984),
+		colors: FORUM,
+		floor: FORUM_FLOOR,
+		board: "arch",
+	},
+	forum85: {
+		v: 1,
+		file: "forum",
+		homeBench: "right",
+		old: true,
+		homes: lakersFrom(1985, 1991),
+		colors: FORUM,
+		floor: FORUM_FLOOR,
+		board: "archSigns",
+	},
+	forum: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: lakersFrom(1992, 1999),
+		colors: FORUM,
+		floor: FORUM_FLOOR,
+		board: "octagon",
 	},
 	// Crypto.com Arena (opened for 1999-2000; its ribbon boards are 2022's, its
 	// center board 2024's) - the Clippers' too, until they built their own.
@@ -1994,6 +2057,59 @@ export const COLLEGE_BOWLS: Record<
 			ceiling: "#0c0d10",
 			steel: "#565a61",
 			tunnelWall: "#17181b",
+		},
+	},
+	// The Moody Center's (photos and TV, arenas/college/4-bowl-moody): one bowl of
+	// flats to a ribbon board all the way round, a floor of suites over that on
+	// three sides under long pale panels leaning in to the roof, the right end
+	// open: steps of tables, tall columns before black drapes, a round balcony
+	// over them; four leaning screens under the building's name in lights. (Its
+	// seats and bands in grey: a school's own colors, SchoolArena paint.)
+	moody: {
+		v: 1,
+		tier: 4,
+		board: "prow",
+		homeBench: "left",
+		colors: {
+			tread: "#6f6d70",
+			riserL: "#656367",
+			concreteL: "#9a979a",
+			slab: "#8d8a86",
+			panel: "#b9b7b8",
+			cream: "#f3efe6",
+			column: "#8f8c86",
+			steel: "#565a61",
+			tunnelWall: "#17181b",
+		},
+	},
+	// The Crisler Center's (photos and TV, arenas/college/3-large-crisler): two
+	// rings of flats, a walk between them under a wall of light wood, a ribbon
+	// board over each way in off it; its floor's own rows rolled out before a low
+	// wall along both sides; a way out through the middle of the right end; pale
+	// concrete with the sections' numbers painted on it round the top, open steel
+	// over all of it; an eight-sided board. (Its seats and bands in grey: a
+	// school's own colors, SchoolArena paint.)
+	crisler: {
+		v: 1,
+		tier: 3,
+		board: "turret",
+		homeBench: "left",
+		floor: { side: 17, end: 11, color: "#42465a" },
+		colors: {
+			boxFront: "#33353a",
+			tread: "#75747a",
+			riserL: "#6a696c",
+			concreteL: "#868587",
+			slab: "#8f8d8b",
+			concrete: "#5a5957",
+			panel: "#a9a8a4",
+			wood: "#94643f",
+			woodDark: "#5c3d26",
+			steel: "#4a4b4e",
+			plaster: "#42465a",
+			treadL: "#6c6d72",
+			tunnelWall: "#17181b",
+			tunnelFloor: "#42465a",
 		},
 	},
 };

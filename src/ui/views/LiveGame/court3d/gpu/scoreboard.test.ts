@@ -91,6 +91,8 @@ const NAMES = new Set([
 	// (Bud Walton Arena's: the team's name over its short sides, the corners.)
 	"nick",
 	"prow",
+	// (The Crisler Center's: the painted posts between its screens.)
+	"post",
 	// (The Boston Garden's old two: digits between two signs; dials, the time
 	// of day over them.)
 	"lampFace",
@@ -114,6 +116,28 @@ const NAMES = new Set([
 	"matrixScore",
 	"matrixTime",
 	"matrixGate",
+	// (The Forum's: its bowed face of bulbs, the signs round it, the long boards
+	// at the ends; its last one's eight sides.)
+	"archFace",
+	"archOverA",
+	"archOverB",
+	"archUnderA",
+	"archUnderB",
+	"archScore",
+	"archPane",
+	"archAmber",
+	"archSign",
+	"octFace",
+	"octOver",
+	"octUnder",
+	"octSays",
+	"octCorner",
+	"octWedge",
+	"gateRed",
+	"gateWhite",
+	"gatePeak",
+	"gateFlat",
+	"octShaft",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how
@@ -232,6 +256,8 @@ describe("the boards over center court built in Blender", () => {
 		"stadium",
 		"hoopla",
 		"visor",
+		"prow",
+		"turret",
 		"sails",
 		"taper",
 		"billow",

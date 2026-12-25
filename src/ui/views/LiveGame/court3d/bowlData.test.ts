@@ -379,6 +379,15 @@ describe("the real buildings", () => {
 			arenaBowlKey({ abbrev: "CHS", region: "Chicago" }, 1948),
 			"chicagoStadium47",
 		);
+		const lal = { abbrev: "LAL", region: "Los Angeles" };
+		assert.strictEqual(arenaBowlKey(lal, 2000), "losangeles");
+		assert.strictEqual(arenaBowlKey(lal, 1999), "forum");
+		assert.strictEqual(arenaBowlKey(lal, 1991), "forum85");
+		assert.strictEqual(arenaBowlKey(lal, 1984), "forum68");
+		assert.strictEqual(
+			arenaBowlKey({ abbrev: "LAC", region: "Los Angeles" }, 1995),
+			"losangeles",
+		);
 		assert.strictEqual(
 			arenaBowlKey({ abbrev: "BOS", region: "Elsewhere" }, 2026),
 			DEFAULT_ARENA,
@@ -393,7 +402,7 @@ describe("the real buildings", () => {
 		);
 		for (const [abbrev, season, key] of [
 			["LAL", 2026, "losangeles"],
-			["LAL", 1970, "losangeles"],
+			["LAL", 1970, "forum68"],
 			["LAC", 1985, "losangeles"],
 			["LAC", 2024, "losangeles"],
 			// (In a building of their own since.)
@@ -498,7 +507,12 @@ describe("the real buildings", () => {
 			const bowl = await load(`bowl-${key}.bin`);
 			assert.isDefined(bowl.lm);
 			assert.isAbove(bowl.seats, 10000);
-			assert.isAbove(bowl.anchors.roof, bowl.anchors.upperTop);
+			// (The Forum's hangs from its rim, lowest over the floor: under where its
+			// last rows sit.)
+			assert.isAbove(
+				bowl.anchors.roof,
+				key === "forum" ? 55 : bowl.anchors.upperTop,
+			);
 		}
 	});
 
@@ -533,7 +547,7 @@ describe("the real buildings", () => {
 			assert.strictEqual(COLLEGE_BOWLS[key]!.tier, 4);
 			four.add(key);
 		}
-		assert.sameMembers([...four], ["college4", "chaifetz"]);
+		assert.sameMembers([...four], ["college4", "chaifetz", "moody"]);
 	});
 
 	test("a school's own building, from School Info: the game's, or its branded copy from the file", () => {

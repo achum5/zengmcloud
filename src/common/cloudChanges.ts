@@ -16,6 +16,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2218,
+		date: "2026-12-25",
+		text: "Michigan plays its 3D home games in the Crisler Center: the two rings of navy seats, the walk between them under its wall of light wood, the students' rolled-out rows behind the benches, the tunnel with the maize M's and the eight-sided scoreboard with CRISLER ARENA in lights, all to their real sizes and with the real section and row numbers. Some other schools with 12,500 to 15,000 seats get the same building in gray.",
+	},
+	{
+		n: 2217,
+		date: "2026-12-25",
+		text: "In 3D games, players hand the ball off about as often as NBA teams do: a teammate runs over, takes it out of the hands of the man who has it, and goes. Players also stand holding the ball for five seconds or more less often.",
+	},
+	{
+		n: 2216,
+		date: "2026-12-25",
+		text: "In 3D games, players no longer get flung across the floor. A few seconds into a trip up the floor, a player who was far from where he had to be could get there at up to twice a real sprint. Now he sets off in time. Players also stop running up the floor once their team has thrown the ball away, and a late man waits until he is out of bounds before he throws the ball in.",
+	},
+	{
+		n: 2215,
+		date: "2026-12-25",
+		text: "The Lakers' old Forum in Inglewood is in 3D games, for the seasons they really played there, 1968 to 1999. It's built to its real size from photos: the round hall under its hanging roof, gold seats on one side and orange ones on the other. Three scoreboards hang there over the years, as in life, the last one with a picture and all ten players' points and fouls, and it becomes the Great Western Forum in 1989. You can pick a seat by its real section.",
+	},
+	{
+		n: 2214,
+		date: "2026-12-25",
+		text: "On phones with Steadier 3D (Test) on, there should be fewer of the small stutters still left in 3D games. The part that puts each frame on the screen kept its own time, and some phones woke it a moment late a couple of times a second. Now the screen itself wakes it for every frame.",
+	},
+	{
+		n: 2213,
+		date: "2026-12-25",
+		text: "Texas plays its 3D home games in the Moody Center, built from photos of the real one: one big bowl of seats with a ribbon board all the way round, the suites under long pale panels that lean in to the roof, the open end with its tables and tall columns, and the scoreboard with four screens that lean out over the floor. Pick your seat by its real section. With the Team Info file (press Apply Team Info again), it is in Texas's burnt orange, with Hook 'Em, Horns on the walls and the lit Moody Center sign over the screens. Some of the other schools its size play in one like it, in grey.",
+	},
+	{
 		n: 2212,
 		date: "2026-12-25",
 		text: "In 3D games, more players go to the rim when a shot goes up. Defenders drop toward the basket as they see the shot coming, instead of standing still until the ball is gone, and the teammate meant to go in for the rebound gets a clear way there. Big men catch their own team's misses closer to the basket, too.",
