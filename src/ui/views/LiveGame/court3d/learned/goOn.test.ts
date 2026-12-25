@@ -89,10 +89,11 @@ test("the man with the ball turns no harder than NBA men with it", () => {
 	// ft, and 1.89 by a screen; these plays' was 2.2 before he was held harder
 	// than the rest. 8 games staged again are at 1.89 by a screen - 1.66
 	// before he came to one as they do - and 1.97 over all, 2 inches harder
-	// than theirs; these few plays read a tenth of a foot over the games.)
+	// than theirs; these few plays read a tenth of a foot over the games.
+	// At 12 tries each the same engine read 2.02 to 2.12, by the draw.)
 	const off: number[] = [];
 	for (const [q, c] of cases.entries()) {
-		for (let seed = 1; seed <= 12; seed++) {
+		for (let seed = 1; seed <= 60; seed++) {
 			const { frames } = playLearned(N, c.start, c.result, q * 37 + seed);
 			for (let f = 1; f + 4 < frames.length; f++) {
 				const m = frames[f]!.holder;
@@ -120,11 +121,15 @@ test("the man with the ball turns no harder than NBA men with it", () => {
 
 test("defenders and offense on the run are stopped far less often", () => {
 	// (Of the tenths at 6 ft/s or more, those where 0.4 s on he is going under
-	// 1 ft/s that way. Many tries at each: the offense is few such tenths.)
+	// 1 ft/s that way. Many tries at each: the offense is few such tenths.
+	// Without steady.ts, which has defenders go on as they are too.)
 	const stopped = (goOnW: number | undefined) => {
 		const count = [0, 0];
 		const all = [0, 0];
-		const nets = { ...N, settings: { ...N.settings, goOnW } };
+		const nets = {
+			...N,
+			settings: { ...N.settings, goOnW, steadyW: [0, 0] },
+		};
 		for (const [q, c] of cases.entries()) {
 			for (let seed = 1; seed <= 12; seed++) {
 				const { frames } = playLearned(nets, c.start, c.result, q * 37 + seed);

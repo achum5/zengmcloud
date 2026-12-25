@@ -22419,6 +22419,9 @@ const turnedTwist = (st: PlayerState): number =>
 // away each time, every man every frame. Read only: never changed. Not
 // kept as the director stages a game, plainly: see plainly.)
 const poses = new WeakMap<PlayerState, Posed>();
+// (And of that, what his move has him do, before anything of how he holds
+// himself is on it: see ownPoseOf, samePose.)
+const movePoses = new WeakMap<PlayerState, Pose>();
 export const poseOf = (st: PlayerState): Posed => {
 	if (plain) {
 		return poseOfState(st);
@@ -22443,8 +22446,17 @@ export const holdOnto = (st: PlayerState, hold: HoldOn): void => {
 // worked out for that one his too.)
 export const samePose = (of: PlayerState, st: PlayerState): void => {
 	const q = poses.get(of);
-	if (q && st.from === of.from && turnedTwist(st) === turnedTwist(of)) {
+	if (!q || st.from !== of.from) {
+		return;
+	}
+	if (turnedTwist(st) === turnedTwist(of)) {
 		poses.set(st, borne(q, st, 0, 0));
+		return;
+	}
+	// (His shoulders round with his head: only that of it worked out again.)
+	const own = movePoses.get(of);
+	if (own) {
+		movePoses.set(st, own);
 	}
 };
 // (His pose with his shoulders round after his head so far, a breath in him,
@@ -22594,10 +22606,17 @@ const heldTo = (p: Pose, on: HoldOn | undefined): Posed =>
 const LEAVE_FROM = 0.4;
 const ownPoseOf = (st: PlayerState): Posed => {
 	const gone = st.carry ? { by: 0 } : undefined;
-	const p0 = heldTo(
-		absorbFinish(hanging(poseFor(st, gone), st.aloft ?? aloftAt(st.z)), st),
-		st.hold,
-	);
+	let own = gone || plain ? undefined : movePoses.get(st);
+	if (!own) {
+		own = absorbFinish(
+			hanging(poseFor(st, gone), st.aloft ?? aloftAt(st.z)),
+			st,
+		);
+		if (!gone && !plain) {
+			movePoses.set(st, own);
+		}
+	}
+	const p0 = heldTo(own, st.hold);
 	const p = borne(p0, st, turnedTwist(st), st.breath ?? 0);
 	const q1: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	const q2 = st.taking ? { ...q1, taken: st.taking.w } : q1;
@@ -22649,16 +22668,15 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		}
 		return at;
 	}) as [FootAt, FootAt];
-	const h0 = hipsOver(
-		q,
+	const out: Posed = { ...q, feetAt };
+	turnHips(
+		out,
 		feetAt,
 		st.ride ? (HIPS_RUN[st.anim] ?? 0) * clamp01(st.ride[1]) : 0,
 	);
-	const h =
-		st.goes && st.goes.w > 0
-			? { ...h0, legs: h0.legs + (st.goes.q.legs - h0.legs) * st.goes.w }
-			: h0;
-	const out: Posed = { ...h, feetAt };
+	if (st.goes && st.goes.w > 0) {
+		out.legs += (st.goes.q.legs - out.legs) * st.goes.w;
+	}
 	// (How far below him the floor is - see poses.ts footLies.)
 	if (st.z !== 0) {
 		out.up = st.z;
@@ -22698,12 +22716,22 @@ export const hipsOver = (
 	feet: readonly [FootAt, FootAt],
 	swingTurn = 0,
 ): Pose => {
+	const out = { ...q };
+	turnHips(out, feet, swingTurn);
+	return out;
+};
+// (The same, on a pose that is his already.)
+const turnHips = (
+	q: Pose,
+	feet: readonly [FootAt, FootAt],
+	swingTurn: number,
+): void => {
 	const [R, L] = feet;
 	// (As far as his legs go to his feet at all - not a foot swinging
 	// through as his stride's picture has it.)
 	const w = clamp01(Math.min(R.on ?? R.w, L.on ?? L.w));
 	if (w <= 0) {
-		return q;
+		return;
 	}
 	// (Each the way it points, less how far it turns out (his right foot's
 	// round to his right) - a foot swinging through counting for less the
@@ -22757,12 +22785,9 @@ export const hipsOver = (
 	const most =
 		a <= knee ? a : knee + LEGS_SOFT * (1 - Math.exp(-(a - knee) / LEGS_SOFT));
 	const turn = Math.sign(m) * (a <= 90 ? most : (most * (180 - a)) / 90);
-	return {
-		...q,
-		legs: q.legs + (turn - q.legs) * w,
-		spinN: q.spinN * (1 - w),
-		spinF: q.spinF * (1 - w),
-	};
+	q.legs += (turn - q.legs) * w;
+	q.spinN *= 1 - w;
+	q.spinF *= 1 - w;
 };
 
 // HIS LEGS UP IN THE AIR. A move that draws his heels up under him as he
@@ -22994,6 +23019,15 @@ const poseFor = (st: PlayerState, gone?: { by: number }): Pose => {
 	if (bank) {
 		p = banked(p, bank);
 	}
+	// (His own from here on, written over: not a new man for each of these.)
+	let his = false;
+	const own = () => {
+		if (!his) {
+			his = true;
+			p = { ...p };
+		}
+		return p;
+	};
 	if ((st.over || st.chest) && !plain) {
 		const [ahead, aside] = st.over ?? NOT_OVER;
 		const [on, by, k] = st.chest ?? NOT_OVER;
@@ -23004,21 +23038,16 @@ const poseFor = (st: PlayerState, gone?: { by: number }): Pose => {
 		// over his feet for it is taken off.)
 		const lean = p.lean - k * driveLean(drive);
 		const [tipOn, tipBy] = st.tip ?? NOT_OVER;
-		p = {
-			...p,
-			pitch: p.pitch + ahead,
-			roll: p.roll + aside + SWAY_HIPS * sway,
-			lean:
-				lean +
-				chestOut(lean + p.pitch + ahead, on) * (1 - borne) -
-				tipOn * borne,
-			tilt:
-				p.tilt +
-				by * (1 - borne) -
-				tipBy * borne +
-				(SWAY - SWAY_HIPS) * sway -
-				k * BANK_TILT * bank,
-		};
+		const o = own();
+		o.pitch += ahead;
+		o.roll = o.roll + aside + SWAY_HIPS * sway;
+		o.lean = lean + chestOut(lean + o.pitch, on) * (1 - borne) - tipOn * borne;
+		o.tilt =
+			o.tilt +
+			by * (1 - borne) -
+			tipBy * borne +
+			(SWAY - SWAY_HIPS) * sway -
+			k * BANK_TILT * bank;
 	}
 	// His legs turned under him - and turning on the spot, a leg each (see
 	// pivotOf). Easing out of the last move, each foot points where it
@@ -23038,16 +23067,14 @@ const poseFor = (st: PlayerState, gone?: { by: number }): Pose => {
 		};
 		const lift = (i: 2 | 3) =>
 			(pv?.[i] ?? 0) + ((fp?.[i] ?? 0) - (pv?.[i] ?? 0)) * fw;
-		p = {
-			...p,
-			legs: 0,
-			spinN: legAt(0, onN),
-			spinF: legAt(1, onF),
-			hipN: p.hipN + PIVOT_HIP * lift(2),
-			kneeN: p.kneeN + PIVOT_KNEE * lift(2),
-			hipF: p.hipF + PIVOT_HIP * lift(3),
-			kneeF: p.kneeF + PIVOT_KNEE * lift(3),
-		};
+		const o = own();
+		o.legs = 0;
+		o.spinN = legAt(0, onN);
+		o.spinF = legAt(1, onF);
+		o.hipN += PIVOT_HIP * lift(2);
+		o.kneeN += PIVOT_KNEE * lift(2);
+		o.hipF += PIVOT_HIP * lift(3);
+		o.kneeF += PIVOT_KNEE * lift(3);
 	}
 	// And each foot down on his strides pointing where it came down - easing
 	// out of the last move, from where it pointed then. (Not on steps of his
@@ -23065,15 +23092,13 @@ const poseFor = (st: PlayerState, gone?: { by: number }): Pose => {
 		// turned out - and no further round, the two together, than
 		// FOOT_MOST. Not eased in: a foot down left pointing where it came
 		// down right up to it.)
-		const own = (base: number, turn: number) =>
+		const turnedOut = (base: number, turn: number) =>
 			base === 0
 				? turn
 				: Math.max(-FOOT_MOST, Math.min(FOOT_MOST, base + turn));
-		p = {
-			...p,
-			footN: own(p.footN, turnAt(0, onN)),
-			footF: own(p.footF, turnAt(1, onF)),
-		};
+		const o = own();
+		o.footN = turnedOut(o.footN, turnAt(0, onN));
+		o.footF = turnedOut(o.footF, turnAt(1, onF));
 	}
 	// Stepping over, a foot not yet up stays where it was on the floor as
 	// he goes on over it - not carried along under him till it steps.

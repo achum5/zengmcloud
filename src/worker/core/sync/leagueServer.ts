@@ -467,9 +467,10 @@ export const endLeagueOnServer = async (code: string) => {
 	}
 };
 
-// What the league waits for its GMs to do, given its time once more.
-export const askServerForMoreTime = () =>
-	askAndFollow("moreTime", () => undefined);
+// What the league waits for its GMs to do (the step with this key), given its
+// time once more.
+export const askServerForMoreTime = (key: string | undefined) =>
+	askAndFollow("moreTime", () => key);
 
 // Auto play as a commissioner sets it. Undefined: done.
 export const askServerForAutoPlay = async (

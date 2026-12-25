@@ -1119,6 +1119,26 @@ export const COLLEGE_BOWLS: Record<
 			alum: "#7b7e84",
 		},
 	},
+	// Bud Walton Arena's (seat views, plans and TV, arenas/college/1-mega-bud-walton):
+	// eight sides, one steep lower deck over rows pulled out on the floor, suites
+	// and a ribbon board right round, a balcony under white trusses; four screens
+	// leaning out over center court, black corners between them. (In greys: a
+	// school's own colors, SchoolArena paint.)
+	budWalton: {
+		v: 1,
+		tier: 1,
+		board: "trunk",
+		colors: {
+			slab: "#8a8987",
+			riserL: "#5f5d5b",
+			concreteL: "#8f8d89",
+			panel: "#47525c",
+			ceiling: "#4b4845",
+			boxFront: "#2b2f37",
+			column: "#80848a",
+			steel: "#b3ada2",
+		},
+	},
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
 	college2: {
@@ -1155,6 +1175,24 @@ export const COLLEGE_BOWLS: Record<
 	// round, under a ribbed dome; benches in the lower bowl, chairs on one
 	// side of it and on the floor, the four-sided board over center court.
 	college3: { v: 4, tier: 3, board: "campus" },
+	// The McKale Center's (photos from its own seats, arenas/college/3-large-
+	// mckale): one bowl of 32 rows round the floor, a shallow upper level hung in
+	// over its concourse under a low pale ceiling; four leaning screens between
+	// two round rings, a long board over each end.
+	mckale: {
+		v: 1,
+		tier: 3,
+		board: "tub",
+		colors: {
+			tread: "#5a5751",
+			riserL: "#77746e",
+			concreteL: "#57544e",
+			slab: "#7a766e",
+			cream: "#cfc6b2",
+			steel: "#2b2c30",
+			woodLight: "#c9a26a",
+		},
+	},
 	// The Maravich Center's (Alex's seat views, arenas/college/3-large-
 	// maravich): round, under a concrete dome, a round light ceiling hung
 	// under it; the board with long screens along the sides over center
@@ -1528,6 +1566,32 @@ export const COLLEGE_BOWLS: Record<
 			plaster: "#d5d6d8",
 			ceiling: "#77787b",
 			steel: "#77797c",
+		},
+	},
+	// Gampel Pavilion's (photos, arenas/college/5-mid-gampel): a drum under a
+	// white dome of triangles, four stands cut off for a way out at each corner,
+	// a walkway round behind them and an octagon of benches and chairs over it;
+	// no board over center court but a wall of screen 120 ft wide over each end.
+	// (Its seats, rails and the band along its wall in greys: a school's own
+	// colors, SchoolArena paint.)
+	gampel: {
+		v: 1,
+		tier: 5,
+		board: "billboard",
+		colors: {
+			boxFront: "#2b2f37",
+			leather: "#5d636d",
+			tread: "#97928a",
+			treadL: "#7f7b74",
+			slab: "#7f7b74",
+			tunnelFloor: "#b39a78",
+			riserL: "#77736c",
+			concreteL: "#938e85",
+			plaster: "#85817b",
+			cream: "#a89a86",
+			ceiling: "#c9c9c7",
+			slats: "#9b9c9d",
+			steel: "#8f9092",
 		},
 	},
 	// McCarthey Athletic Center's (photos, arenas/college/7-small-mccarthey):

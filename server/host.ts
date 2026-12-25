@@ -132,8 +132,9 @@ export type HostState = {
 	// Goes up with every write of it: one made from an older one is refused.
 	n: number;
 	autoPlay?: RoomAutoPlay;
-	// Who is who.
+	// Who is who, and which devices the room lets read each team's boards.
 	people?: People;
+	readers?: Record<number, string[]>;
 	// (From before there were people, only teams with a key each and one for the
 	// commissioners, hashed; or not even that.)
 	commissioner?: string;
@@ -188,7 +189,7 @@ export type Save = {
 	tell?: Tell;
 	people?: OnlinePeople;
 	// The teams whose devices aren't the same as before, and what they are now.
-	readers?: Record<number, string[]>;
+	readers: Record<number, string[]>;
 	// What a move changed of the teams' boards, by where the room keeps it.
 	boards?: Pick<Boards, "ready" | "wanted" | "picks">;
 	saves?: OnlineSaves;
@@ -344,6 +345,20 @@ const inOrder = (value: unknown) =>
 			: v,
 	);
 const same = (a: unknown, b: unknown) => inOrder(a) === inOrder(b);
+
+// Whose devices may read each team's boards, where the room has it otherwise.
+// (Every team's, in a room from before this was kept.)
+const newReaders = (host: HostState) => {
+	const before = host.readers ?? {};
+	const now = host.people ? readersOf(host.people) : {};
+	host.readers = now;
+	return Object.fromEntries(
+		Object.keys({ ...before, ...now })
+			.map(Number)
+			.filter((tid) => !same(before[tid], now[tid]))
+			.map((tid) => [tid, now[tid] ?? []]),
+	);
+};
 
 const labelOf = ({ name, call }: Heard) =>
 	call ? `${call.type}.${call.name}` : `server.${name}`;
@@ -592,9 +607,10 @@ export class LeagueHost {
 			people,
 			boards,
 			saves,
-		}: Partial<Omit<Save, "from" | "host" | "tell">> = {},
+		}: Partial<Omit<Save, "from" | "host" | "tell" | "readers">> = {},
 	) {
 		const { version: from, host } = now;
+		const readers = newReaders(host);
 		const { tell, told } = toTell(now, this.ownerKey);
 		const news = told !== host.told;
 		host.told = told;
@@ -610,6 +626,7 @@ export class LeagueHost {
 				reveal,
 				simDay,
 				people,
+				readers,
 				boards,
 				saves,
 				...(news ? { tell } : {}),
@@ -657,10 +674,7 @@ export class LeagueHost {
 			news = [],
 		}: Pick<Played, "payloads" | "games" | "simDay" | "reveal"> &
 			Partial<Pick<Played, "news">>,
-		more: Pick<
-			Partial<Save>,
-			"answers" | "people" | "readers" | "boards" | "saves"
-		> = {},
+		more: Pick<Partial<Save>, "answers" | "people" | "boards" | "saves"> = {},
 	) {
 		delete now.host.trying;
 		const { late, due } = splitNews(news, Date.now());
@@ -884,7 +898,7 @@ export class LeagueHost {
 			answer: OrderAnswer,
 			action?: string,
 			played?: Pick<Played, "payloads" | "games" | "simDay">,
-			more?: Pick<Save, "people" | "readers" | "boards" | "saves">,
+			more?: Pick<Save, "people" | "boards" | "saves">,
 		) => Promise<boolean>,
 	) {
 		const { host } = now;
@@ -1421,25 +1435,14 @@ export class LeagueHost {
 	private keep(
 		host: HostState,
 		{ people, boards }: Turn,
-	): Pick<Save, "people" | "readers" | "boards"> {
+	): Pick<Save, "people" | "boards"> {
 		return { boards, ...this.keepPeople(host, people) };
 	}
-	private keepPeople(
-		host: HostState,
-		people: People,
-	): Pick<Save, "people" | "readers"> {
+	private keepPeople(host: HostState, people: People): Pick<Save, "people"> {
 		const shown = shownPeople(people);
 		const news = !same(shown, shownPeople(host.people!));
-		const before = readersOf(host.people!);
-		const now = readersOf(people);
-		const readers = Object.fromEntries(
-			Object.keys({ ...before, ...now })
-				.map(Number)
-				.filter((tid) => !same(before[tid] ?? [], now[tid] ?? []))
-				.map((tid) => [tid, now[tid] ?? []]),
-		);
 		host.people = people;
-		return news ? { people: shown, readers } : {};
+		return news ? { people: shown } : {};
 	}
 
 	private waitForGms({ people }: HostState) {
@@ -1538,7 +1541,7 @@ export class LeagueHost {
 				payloads: [],
 				games: [],
 			},
-			more: Pick<Save, "people" | "readers" | "boards" | "saves"> = {},
+			more: Pick<Save, "people" | "boards" | "saves"> = {},
 		) => {
 			const answers = [{ id, answer }];
 			if (!(await this.savePlayed(now, action, played, { answers, ...more }))) {
@@ -1574,7 +1577,7 @@ export class LeagueHost {
 				host.autoPlay =
 					name === "autoPlay"
 						? setSchedule(before, param)
-						: withMoreTime(before);
+						: withMoreTime(before, param);
 			} catch (error) {
 				return answer({ ok: false, why: (error as Error).message });
 			}

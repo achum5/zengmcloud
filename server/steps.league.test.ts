@@ -6,7 +6,7 @@ import { waitedForTids } from "../src/worker/core/sync/absentGms.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
-import { hashOfKey } from "./key.ts";
+import { deviceIdOf, hashOfKey } from "./key.ts";
 import { openCopy, packCopy, sharedRows } from "./league.ts";
 import {
 	allReady,
@@ -192,6 +192,31 @@ test("two in a row missed, and nobody waits for them till they're back", async (
 	assert.deepEqual(awayIn(room), []);
 	assert.equal(g.get("daysLeft"), 28);
 	assert.deepEqual(waitedForTids(), GMS);
+}, 60_000);
+
+test("whoever takes a team over hasn't said they're ready", async () => {
+	const room = await roomAt(atReSigning);
+	const ready = (tid: number) =>
+		room.move(tid, "main.draftSetReady", { untilStep: 1 });
+	for (const tid of [0, 1, 3]) {
+		ready(tid);
+	}
+	await server(room).wake();
+	room.members.set("bob", "Bob");
+	const given = room.ask("give", {
+		to: { id: deviceIdOf("bob") },
+		team: { tid: 1 },
+	});
+	await server(room).wake();
+	assert.isUndefined(room.why(given));
+	ready(2);
+	await server(room).wake();
+	assert.equal(g.get("phase"), PHASE.RESIGN_PLAYERS);
+	const bobs = ready(1);
+	Object.assign(room.orders.get(bobs)!, { uid: "bob", key: undefined });
+	await server(room).wake();
+	assert.isUndefined(room.why(bobs));
+	assert.equal(g.get("phase"), PHASE.FREE_AGENCY);
 }, 60_000);
 
 test("a mod gives it more time, and with no limit it waits", async () => {
