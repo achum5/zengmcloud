@@ -1152,6 +1152,26 @@ describe("on through the catch", () => {
 			{ kind: "hold", t0: 1750, pid: 1, style: "hold" },
 			{ kind: "fly", t0: 2100, t1: 2950, from: { pid: 1 }, to: { x: 5.25, y: 25, z: 10 } },
 		];
+		const quick = track([
+			stand(0, 1500, 25),
+			{ ...run(1500, 1750, 25, 22), anim: "dribble" },
+			stand(1750, 4000, 22),
+		], structuredClone(shooter.acts));
+		const direct = structuredClone(quick);
+		assert.strictEqual(throughJumpers(new Map([[1, direct]]), ball), 1);
+		const crossing = track([
+			{ ...run(1400, 1800, 22.8, 22.8), steady: true, v0: 18, v1: 18,
+				from: { x: 22.8, y: 16.4 }, to: { x: 22.8, y: 23.6 } },
+		]);
+		crossing.pid = 2;
+		crossing.team = 1;
+		assert.strictEqual(throughJumpers(new Map([[1, quick], [2, crossing]]), ball), 1);
+		const gapAtCrossing = (p: Track) => Math.min(...Array.from({ length: 401 }, (_, i) =>
+			Math.hypot(spotAt(p, 1400 + i).x - 22.8, spotAt(crossing, 1400 + i).y - 20),
+		));
+		assert.isBelow(gapAtCrossing(direct), 1.5);
+		assert.isAbove(gapAtCrossing(quick), 1.5);
+		assert.isAbove(quick.moves[1]!.t0, 1500);
 		const free = structuredClone(shooter);
 		assert.strictEqual(throughJumpers(new Map([[1, free]]), ball), 1);
 		const x = spotAt(free, 700).x;

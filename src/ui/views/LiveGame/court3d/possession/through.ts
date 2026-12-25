@@ -3083,6 +3083,30 @@ export const throughJumpers = (
 			}
 			return { T, E, end, drift, recovery };
 		};
+		const avoidHelp = (
+			stride: Move, exit: number, first: number, pickup: number,
+			lead: ReturnType<typeof driveLead>,
+		) => {
+			const distance = len(stride);
+			const clear = (t0: number) => driveStrideClear(tracks, tr, { ...stride, t0 }) &&
+				(!lead || lead.fitClear(t0, tracks) !== undefined);
+			let launch = first < stride.t0
+				? findDriveLaunch(distance, stride.v0 ?? 0, exit, stride.t1,
+					first, stride.t0, clear)
+				: undefined;
+			// Let help pass by stretching the incoming dribble to the new
+			// cut. Only a handler starting from rest can wait in place.
+			if (launch === undefined && (lead || !stride.v0) && !pinned(tr.acts, c, stride.t0, stride.t1)) {
+				const latest = Math.min(pickup, stride.t1 - 1000 * distance / TOP_RUN);
+				if (latest > stride.t0) {
+					launch = findDriveLaunch(distance, stride.v0 ?? 0, exit, stride.t1,
+						latest, stride.t0, lead ? clear : t => clear(t) && driveStrideClear(tracks, tr, {
+							...stride, t1: t, to: stride.from, v1: 0, anim: "stand",
+						}));
+				}
+			}
+			return launch;
+		};
 		// A provisional stop can cap the approach below the drift draw.
 		// Try the draw, then lower SportVU quantiles when landing space
 		// runs out. Replan the plant too so takeoff speed stays continuous.
@@ -3118,24 +3142,7 @@ export const throughJumpers = (
 					const start = dribbleStart(ball, b);
 					const lead = stride.v0 ? driveLead(tr, index, stride, start) : undefined;
 					const first = lead?.earliest ?? driveStart(tr, index, stride, start);
-					const distance = len(stride);
-					const clear = (t0: number) => driveStrideClear(tracks, tr, { ...stride, t0 }) &&
-						(!lead || lead.fitClear(t0, tracks) !== undefined);
-					let launch = first < stride.t0
-						? findDriveLaunch(distance, stride.v0 ?? 0, stride.v1, stride.t1,
-							first, stride.t0, clear)
-						: undefined;
-					// Let help pass by stretching the incoming dribble to the new
-					// cut. Only a handler starting from rest can wait in place.
-					if (launch === undefined && (lead || !stride.v0) && !pinned(tr.acts, c, stride.t0, stride.t1)) {
-						const latest = Math.min(pickup, stride.t1 - 1000 * distance / TOP_RUN);
-						if (latest > stride.t0) {
-							launch = findDriveLaunch(distance, stride.v0 ?? 0, stride.v1, stride.t1,
-								latest, stride.t0, lead ? clear : t => clear(t) && driveStrideClear(tracks, tr, {
-									...stride, t1: t, to: stride.from, v1: 0, anim: "stand",
-								}));
-						}
-					}
+					const launch = avoidHelp(stride, stride.v1, first, pickup, lead);
 					if (launch === undefined) {
 						continue;
 					}
@@ -3156,14 +3163,6 @@ export const throughJumpers = (
 				fitStride(trial);
 				return driveStrideClear(tracks, tr, trial);
 			};
-			const earlierApproach = (
-				move: Move, earliest: number, launch: number, speed: number,
-				lead?: ReturnType<typeof driveLead>,
-			) => earliest < launch
-				? findDriveLaunch(len(move), move.v0 ?? 0, speed, off, earliest, launch,
-					t => clearApproach(move, t, speed) &&
-						(!lead || lead.fitClear(t, tracks) !== undefined))
-				: undefined;
 			const covered: number[] = [];
 			let fallback: ReturnType<typeof landing>;
 			let fallbackSpeed = vd;
@@ -3219,10 +3218,11 @@ export const throughJumpers = (
 				for (const speed of covered) {
 					const candidate = landing(speed);
 					if (candidate) {
-						const earlier = earlierApproach(A, earliest, A.t0, speed, lead);
-						if (earlier !== undefined) {
-							lead?.fitClear(earlier, tracks)?.apply();
-							A.t0 = earlier;
+						const trial = { ...A, t1: off, v1: speed };
+						const launch = avoidHelp(trial, speed, earliest, ball[b + 1]!.t0, lead);
+						if (launch !== undefined) {
+							lead?.fitClear(launch, tracks)?.apply();
+							A.t0 = launch;
 							finish = candidate;
 							vd = speed;
 							break;
@@ -3293,7 +3293,8 @@ export const throughJumpers = (
 											// From rest, beat the rotation by using idle dribble
 											// time. Keep the latest verified clear start.
 											if (!lead && earliest < launch) {
-												const earlier = earlierApproach(A, earliest, launch, speed);
+												const earlier = findDriveLaunch(distance, entry, speed, off,
+													earliest, launch, t => clearApproach(A, t, speed));
 												if (earlier !== undefined) {
 													bestLaunch = earlier;
 													lowestPeak = runShape(distance, (off - bestLaunch) / 1000, entry, speed).vc;
