@@ -857,6 +857,10 @@ export type FaceKept = {
 	tilt: number;
 	up: number;
 	t: number;
+	// (Where his eyes would have his head tipped, and when that and what is on
+	// his face were last worked out.)
+	want: number;
+	at: number;
 };
 const wants: Face = newFace();
 const shown: Face = newFace();
@@ -877,6 +881,9 @@ export const faceFrame = (
 	men: readonly PlayerState[],
 	at: readonly number[],
 	head: Float32Array,
+	// (Not his turn: his head on with the rest of him all the same, what is on
+	// his face as it last was - see FACE_EVERY in gpu/scene.ts.)
+	turn = true,
 ): FaceKept => {
 	const k: FaceKept = kept ?? {
 		face: new Float32Array(RIG_VEC4 * 4),
@@ -885,15 +892,26 @@ export const faceFrame = (
 		tilt: Number.NaN,
 		up: 0,
 		t,
+		want: 0,
+		at: t,
 	};
-	const s = styleOf(st.pid);
-	faceNow(st, t, heat, pose, deep.rig?.mouth.grin ?? 0, wants);
-	faceTowards(k.now, wants, Number.isNaN(k.tilt) ? -1 : t - k.t, wordsIn(st));
-	const f = shown;
-	f.set(k.now);
+	const dt = t - k.t;
+	// (Just come into sight, or the game moved on: all of it as it would be.)
+	const anew = dt < 0 || dt > 500 || Number.isNaN(k.tilt);
+	const again = turn || anew;
+	if (again) {
+		faceNow(st, t, heat, pose, deep.rig?.mouth.grin ?? 0, wants);
+		faceTowards(
+			k.now,
+			wants,
+			Number.isNaN(k.tilt) ? -1 : t - k.at,
+			wordsIn(st),
+		);
+		k.at = t;
+	}
 	const eye = eyeMiddle(deep.eyes);
 	const act = st.act;
-	const on = act?.on ?? eyesOn(tl, st, t, ball, men);
+	const on = again ? (act?.on ?? eyesOn(tl, st, t, ball, men)) : undefined;
 	// (What his eyes are on, in his frame.)
 	const to = on ? onAt : undefined;
 	if (on) {
@@ -907,22 +925,21 @@ export const faceFrame = (
 	}
 	// His head after his eyes.
 	let want = 0;
-	if (to) {
+	if (!again) {
+		want = k.want;
+	} else if (to) {
 		anglesTo(head, eye, to, angles);
 		const w = act?.on ? HEAD_WITH_ACT : HEAD_WITH_EYES;
 		const far = angles[1];
 		want =
 			far * w.share +
 			Math.sign(far) * Math.max(0, Math.abs(far) - w.past) * w.more;
-		want = Math.max(-w.down, Math.min(w.up, want));
+		want = (Math.max(-w.down, Math.min(w.up, want)) * Math.PI) / 180;
 	}
-	want = (want * Math.PI) / 180;
-	const dt = t - k.t;
-	// (Just come into sight, or the game moved on: where it would be.)
-	k.tilt =
-		dt < 0 || dt > 500 || Number.isNaN(k.tilt)
-			? want
-			: k.tilt + (want - k.tilt) * (1 - Math.exp(-dt / HEAD_WITH_EYES.ms));
+	k.want = want;
+	k.tilt = anew
+		? want
+		: k.tilt + (want - k.tilt) * (1 - Math.exp(-dt / HEAD_WITH_EYES.ms));
 	k.t = t;
 	k.up = k.tilt + ((act?.up ?? 0) * Math.PI) / 180;
 	headTilt(head, k.up, k.pose, ((act?.roll ?? 0) * Math.PI) / 180);
@@ -931,7 +948,12 @@ export const faceFrame = (
 		act.face =
 			(Math.atan2(head[11]!, Math.hypot(head[9]!, head[10]!)) * 180) / Math.PI;
 	}
+	if (!again) {
+		return k;
+	}
 	// His eyes.
+	const f = shown;
+	f.set(k.now);
 	if (to) {
 		anglesTo(k.pose, eye, to, angles);
 	}
@@ -954,7 +976,7 @@ export const faceFrame = (
 		f,
 		k.face,
 		[Math.sin(ya) * Math.cos(pa), -Math.sin(pa), Math.cos(ya) * Math.cos(pa)],
-		s.creased,
+		styleOf(st.pid).creased,
 	);
 	return k;
 };
