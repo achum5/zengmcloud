@@ -6186,7 +6186,10 @@ export const spliceFloor = (
 				// not get there at all.)
 				const till = Math.min(after!.next + COMES_PAST, won + COMES_LATEST);
 				const far = (q: Pt) => Math.hypot(q.x - to.x, q.y - to.y);
-				while (t < till && far(b.spotAt(t)) > COMES_AT) {
+				// (He may never get it there: the period over first, nothing for
+				// the floor to play after it.)
+				const latest = Math.min(till, won + COMES_LATEST);
+				while (t < latest && far(b.spotAt(t)) > COMES_AT) {
 					t += STEP;
 				}
 				// (No sooner than he can have it there, from when he is off with
@@ -6196,7 +6199,11 @@ export const spliceFloor = (
 					const feet = far(whereAt(b, k - 1)) - COMES_AT;
 					t = Math.max(t, go + (feet / COMES_RUN) * 1000);
 				}
+<<<<<<< Updated upstream
 				if (t >= till || t <= from + COMES_LEAST) {
+=======
+				if (t >= latest || t <= from + COMES_LEAST) {
+>>>>>>> Stashed changes
 					return;
 				}
 				const five = [b, ...ours.filter((o) => o !== b)];

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2178,
+		date: "2026-12-25",
+		text: "Fixed: some 3D games could get stuck while they were being built and never start, or stop partway. It began with tonight's fast break update.",
+	},
+	{
 		n: 2177,
 		date: "2026-12-25",
 		text: "3D defenders play more like NBA ones: they stay between their man and the basket, keep their feet calm instead of darting about, and leave fewer open lanes. Players now pump fake in set plays too, so a game has about as many fakes as an NBA one, and a defender up close sometimes jumps at it.",
