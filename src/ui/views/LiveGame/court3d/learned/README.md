@@ -302,7 +302,8 @@ NBA offenses, and put right by where the real five were and by how far off the
 ball, off the way to the rim and off the shooter they were in all - so what
 they do adds up to an NBA defense and does not drift from one. Nothing else
 says where they are meanwhile, but a screen on the man on the ball, a
-coverage, and a man leaving the one it goes to next (`nextOff.ts`). A driver's
+coverage, a closeout (`closeRuns.ts`), a pass in the air they stay out of the
+way of, and a man leaving the one it goes to next (`nextOff.ts`). A driver's
 last steps to a shot close in are learned the same way (`driveStep.ts`), and
 what a man in his way does to a dribbler's likeliest step is `roundHim.ts`.
 Whole games, before and after, nobody between the ball and the rim 6-15, 15-22

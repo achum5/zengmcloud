@@ -896,9 +896,8 @@ const laneFt = (r: number, most: number): number => {
 // 10% at gap 4, sig 0.3.)
 const BALL_ROOM = { gap: 4, sig: 0.3, ends: 2.5 };
 // (Gone by his own next step - guardStep.ts, helpStep.ts - which knows nothing
-// of its way: this far off it, ft, and so much out of that step at the most.)
-const BALL_CLEAR = 2.5;
-const BALL_ASIDE = 1.2;
+// of its way: so much out of that step for it at the most, ft.)
+const BALL_ASIDE = 2;
 // (A pass's way looked along this many times a tenth.)
 const FLIGHT_SUB = 4;
 // (How tightly a screen he is to set is kept to, ft.)
@@ -11984,15 +11983,12 @@ export const playLearned = (
 				const aside = (y - by) * ux - (x - bx) * uy;
 				// (To the side of it he is on.)
 				const side = (y0 - by) * ux - (x0 - bx) * uy >= 0 ? 1 : -1;
-				const more = Math.min(
-					BALL_ASIDE,
-					Math.max(0, BALL_CLEAR - aside * side),
-				);
+				const more = Math.min(BALL_ASIDE, Math.max(0, BR.gap - aside * side));
 				return [x - uy * side * more, y + ux * side * more];
 			};
 			// THEIRS, EACH HIS OWN STEP among NBA men in his place: the man on the
 			// ball, or on the one it is in the air to (guardStep.ts), and the rest off
-			// it (helpStep.ts).
+			// it (helpStep.ts). (Not a man on a closeout: he runs one an NBA man ran.)
 			apart(() => {
 				const u = holder >= 0 ? holder : flight ? flight.to : -1;
 				if (off[i] || u < 0 || inOnIt || t < 6) {
@@ -12005,6 +12001,7 @@ export const playLearned = (
 				if (
 					w <= 0 ||
 					nxOn ||
+					onRun ||
 					(onIt && flOn) ||
 					r < 4 ||
 					r > GUARD_OUT ||

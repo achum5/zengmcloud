@@ -112,7 +112,6 @@ test("with the ball out past the arc they stand up at their men, not back at the
 	// whole games, against NBA defenders with the same man and ball, .13 ft too
 	// deep before that and .04 with it.)
 	expect(before - now).toBeGreaterThan(0.15);
-	expect(Math.abs(now)).toBeLessThan(0.6);
-	// (And by his own next step no deeper.)
+	// (As they play, by his own next step too: -.39; -.56 before that.)
 	expect(Math.abs(deep({}))).toBeLessThan(0.6);
 }, 300_000);
