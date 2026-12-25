@@ -3,6 +3,7 @@ import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import { type Camera, MAIN_RIG } from "./camera.ts";
 import { farFloor } from "./farFloor.ts";
+import type { OwnFloor } from "./floorAround.ts";
 import { COURT_H, COURT_W, type HungClock } from "./geometry.ts";
 import {
 	type DownLight,
@@ -1082,6 +1083,8 @@ export const COLLEGE_BOWLS: Record<
 		board?: BoardStyle | BuildingBoard;
 		// Its seats' shells, where they aren't the color of what is sat on.
 		seatShell?: string;
+		// Its own floor, from the court's edge out to the stands.
+		floor?: OwnFloor;
 	}
 > = {
 	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats
@@ -1519,6 +1522,35 @@ export const COLLEGE_BOWLS: Record<
 			concreteL: "#77777a",
 		},
 	},
+	// Louisville's (twenty-odd seat views whose cameras are solved, arenas/college/
+	// 1-mega-riverfront): twelve flats, thirty-one rows from the floor back, two
+	// floors of suites along the sides, a terrace over each end - one of rows, one
+	// of boxes in steps - and an upper deck right round, a zigzag wall behind its
+	// ends; two ribbon boards; four bowed screens leaning out, one more over each
+	// corner's stands.
+	riverfront: {
+		v: 1,
+		tier: 1,
+		board: "sails",
+		seatShell: "#17181b",
+		colors: {
+			tread: "#3b3b3e",
+			slab: "#8d8a83",
+			riserL: "#7d7a73",
+			concreteL: "#a5a39c",
+			plaster: "#5c554e",
+			roof: "#454345",
+			apron: "#151517",
+			cream: "#6b6157",
+			tanEdge: "#8f8a82",
+			panel: "#33363a",
+			suiteWall: "#8c6f4e",
+			column: "#3b3f47",
+			trim: "#3b3f47",
+			ceiling: "#3c3b3d",
+			steel: "#666461",
+		},
+	},
 	// The Breslin Center's (photos, seat views and plans, arenas/college/3-large-
 	// breslin): sixteen flats all the way round, benches pulled out on the floor
 	// under fifteen rows of chairs, a ribbon of screens, nineteen steep rows over
@@ -1592,6 +1624,31 @@ export const COLLEGE_BOWLS: Record<
 			ceiling: "#c9c9c7",
 			slats: "#9b9c9d",
 			steel: "#8f9092",
+		},
+	},
+	// Thompson-Boling Arena's (its cameras solved off ten photos from its seats,
+	// arenas/college/1-mega-thompson-boling): eight flats, thirty rows and
+	// twenty-four over a ribbon board all round, two floors of suites along the
+	// far side in place of the upper ones, white trusses both ways; four
+	// screens swelling out in their middles over a ring, one on a pier in each
+	// upper corner. (Its low walls in greys: a school's own, SchoolArena trim.)
+	boling: {
+		v: 1,
+		tier: 1,
+		board: "billow",
+		seatShell: "#17181b",
+		floor: { side: 4.4, end: 12.3, color: "#17181b" },
+		colors: {
+			tread: "#3a3a3c",
+			concreteL: "#8a8983",
+			slab: "#5a5a5c",
+			plaster: "#c9c2b0",
+			suiteWall: "#cdbf9f",
+			suiteFloor: "#5b5148",
+			cream: "#d9cdb0",
+			column: "#75757a",
+			steel: "#c9c4b2",
+			ceiling: "#1d1e22",
 		},
 	},
 	// McCarthey Athletic Center's (photos, arenas/college/7-small-mccarthey):

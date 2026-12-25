@@ -8,6 +8,7 @@ import {
 	inHelp,
 	inRoom,
 	inRow,
+	told,
 } from "./behindHelp.ts";
 
 describe("3D game: a mate in behind the help, as NBA men went", () => {
@@ -37,6 +38,28 @@ describe("3D game: a mate in behind the help, as NBA men went", () => {
 		assert.isTrue(inDriven(inRow(3, 20, 9)));
 		assert.isFalse(inDriven(inRow(3, 20, 0)));
 		assert.isFalse(inDriven(-1));
+	});
+
+	test("the nearer he is to due somewhere, the more he goes there and the less by chance", () => {
+		// (How far apart two draws of his own leave him, and how far a foot more
+		// to go moves him.)
+		const chance = (T: number) => told(1, 0, T) - told(-1, 0, T);
+		const way = (T: number) => told(0, 0.2, T) - told(0, 0, T);
+		for (const [a, b] of [
+			[0.5, 1],
+			[1, 2],
+			[2, 3],
+			[3, 6],
+		] as const) {
+			assert.isBelow(chance(a), chance(b));
+		}
+		assert.isBelow(chance(0.5), 0.5);
+		assert.isAbove(chance(3), 1.5);
+		for (const T of [0.3, 0.5, 1, 3, 6, 20]) {
+			assert.isAbove(way(T), 0);
+			// (Never past where NBA men went.)
+			assert.isAtMost(told(0, 50, T), 2.5);
+		}
 	});
 
 	test("his man gone to a drive he goes in; on his way in already, further; at home, less", () => {
