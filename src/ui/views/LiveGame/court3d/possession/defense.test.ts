@@ -10,6 +10,7 @@ import {
 	guardSpot,
 	laneFrom,
 	moveOn,
+	ownSide,
 	roomFrom,
 	threatOf,
 } from "./defense.ts";
@@ -275,6 +276,55 @@ describe("3D possession sim: getting back", () => {
 		// (Coming up on one stood still in his way: over before he is there.)
 		const slow = { ...stood({ x: 48, y: 24 }), vx: -2, vy: 0 };
 		assert.isAbove(roomFrom(m, [slow]).y, 0.5);
+	});
+
+	test("which side of his place he comes back on: another draw each trip, as wide as NBA men's", () => {
+		const all: number[] = [];
+		for (let pid = 1; pid <= 40; pid++) {
+			for (let k = 0; k < 40; k++) {
+				all.push(ownSide(pid, 5000 + k * 24_100));
+			}
+		}
+		const mean = all.reduce((a, b) => a + b, 0) / all.length;
+		const sd = Math.sqrt(
+			all.reduce((a, b) => a + (b - mean) ** 2, 0) / all.length,
+		);
+		assert.closeTo(mean, 0, 0.1);
+		assert.closeTo(sd, 1, 0.1);
+		assert.isAtMost(Math.max(...all.map(Math.abs)), 3);
+		// (He does not always go the same way: trips after one another.)
+		let same = 0;
+		for (let k = 1; k < 40; k++) {
+			same += all[k]! * all[k - 1]! > 0 ? 1 : 0;
+		}
+		assert.isTrue(same > 8 && same < 32);
+		// (And comes back that far over to it, as far as NBA men were: the ball
+		// just theirs, hardly yet.)
+		const over = (side: number, since: number) =>
+			decide(
+				{ ...stood({ x: 50, y: 25 }), vx: -12, vy: 0 },
+				{
+					man: { x: 60, y: 25, vx: -12, vy: 0 },
+					on: false,
+					ball: { x: 62, y: 25 },
+					rim,
+					threat: mid,
+					since,
+					side,
+					mates: [],
+					soon: {
+						man: { x: 48, y: 25 },
+						ball: { x: 50, y: 25 },
+						on: false,
+						ms: 1000,
+					},
+				},
+				d,
+			).goal.to.y - 25;
+		assert.closeTo(over(1, 3), 3.8, 0.2);
+		assert.closeTo(over(-1, 3), -3.8, 0.2);
+		assert.isBelow(over(1, 0), 2.2);
+		assert.closeTo(over(0, 3), 0, 0.1);
 	});
 
 	test("the ball on its way is where it has got to, not where he last saw it", () => {
