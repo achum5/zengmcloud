@@ -220,11 +220,11 @@ export type Settings = {
 	catchPace?: number;
 	catchPaceW?: number;
 	// (A screen off the ball run off - offScreen.ts: 0 off; how hard the man
-	// it is for is kept to his ground, to his way to it and to his place off
-	// it.)
+	// it is for is kept to his ground off it, to his way to it and to his
+	// place off it.)
 	offScreen?: number;
 	offW?: number;
-	offToW?: number;
+	offInW?: number;
 	offWpW?: number;
 	// (The man setting it to NBA screeners' pace on it, the man it is on to
 	// his place by it, and a man off the ball slowing as a mate's man is run
@@ -323,6 +323,9 @@ export type Settings = {
 	// (How much more a place on the side the ball is not on: spacing.ts
 	// FORM_SIDE if unsaid.)
 	formSide?: number;
+	// (What the five so many on each side of the floor is worth: balance.ts
+	// BALANCE if unsaid.)
+	balance?: number[][];
 	// (What laying a man in each place on the floor is worth - FORM_PLACE,
 	// spacing.ts, if unsaid.)
 	formPlace?: number[][];

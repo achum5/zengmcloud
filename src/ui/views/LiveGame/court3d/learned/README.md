@@ -173,8 +173,11 @@ of the man it is for, drawn where NBA ones were (1.5 s before it starts), and
 stays there: the screener comes to it as NBA screeners came to theirs by how
 long was left and how far off it he is, and goes no more ground from then than
 they did, and the defender it is on is brought by it where theirs came. The
-man it is for covers as much ground each 0.4 s, from 1.5 s before to 1.5 s after, as
-his own draw among NBA men then, and comes by beside the screener as they did.
+man it is for comes to his place beside the screener as they did, each 0.4 s as
+much nearer it as his own draw among NBA men with as long left and as far to go
+(`offRunIn`; his own man too, `offManIn`), and for 1.5 s after covers as much ground as
+his draw then. One who can't be there by then is let go (`OFF_LATE`) and may be
+called again.
 Quantile tables fitted on the 28,938 in 190 SportVU games (the action
 labeller's), 21 more held out. `settings.offScreen` 0 turns it off. And any
 man off the ball slows as a running mate's defender comes near him, as NBA men
@@ -252,6 +255,13 @@ than then as his league's sim has him shoot more threes than a man of his
 ratings did (`outMore`), and the men out there as much farther back
 (`deeper`), by the league's own three-point tendency. `settings.formPlace`
 all 0 turns the first off.
+
+**Both sides of the floor kept** (`balance.ts`). What the five are worth by how
+many are on each side of the floor (past 6 ft off the middle): nobody on one,
+or four or more on one, costs. Each man counts where he is headed (his catch, his
+shot, his place in what is run). It is in where each is laid for the next catch or
+shot, one after another, and in which way across the floor each leans as he
+moves. `settings.balance` all 0 turns it off.
 
 **Where a pass is caught** (`catchWhere.ts`, `placeOdds` in `engine.ts`). The
 planner has men who won't shoot it catch the next pass in by the rim twice as

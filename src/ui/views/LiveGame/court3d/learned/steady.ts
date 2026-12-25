@@ -26,9 +26,12 @@
 // THE OFFENSE TOO. Most of what had them start and stop too sharply was what
 // they were told (engine askedOf: as he can do it); this is what the mover does
 // by itself: a mate over 12 ft/s/s 8.0% of the time with it, 8.8 with a third of
-// it, NBA mates 7.0. Men in a screen less of it (goOn.ts screenGives).
+// it, NBA mates 7.0. Men in a screen less of it (goOn.ts screenGives). Mates twice
+// as much once they run to screens as hard as NBA men do (offScreen.ts RUN_IN)
+// and keep to both sides of the floor (balance.ts): 8.4 to 7.9.
 
-// (Off the ball, the man on the one with it, a mate, the man with it: how hard,
-// and how much of going on.)
-export const STEADY_W = [8, 8, 8, 8];
+// (Off the ball, the man on the one with it, a mate, the man with it - how hard he
+// who is to shoot, too: at a mate's he was late to his shot, and the man to
+// contest it late to him - : how hard, and how much of going on.)
+export const STEADY_W = [8, 8, 16, 8];
 export const STEADY_ON = [0.85, 0.7, 0.95, 0.85];

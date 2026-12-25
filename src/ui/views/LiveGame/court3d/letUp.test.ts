@@ -97,7 +97,8 @@ describe("3D: a game decided", () => {
 	test("up twenty, nobody is on the man with it, nobody runs, and both benches are up", () => {
 		const paces: number[] = [];
 		const off: number[] = [];
-		for (const gid of [1, 2, 3]) {
+		// (Twelve games: one by itself has him 4 ft off to 20.)
+		for (let gid = 1; gid <= 12; gid++) {
 			const { tl, players } = ending(20, gid);
 			const L = tl.letUp!;
 			assert.isDefined(L);
@@ -134,5 +135,5 @@ describe("3D: a game decided", () => {
 		assert.isBelow(median(paces), 4);
 		assert.isAbove(median(paces), 1.5);
 		assert.isAbove(median(off), 8);
-	}, 60_000);
+	}, 240_000);
 });

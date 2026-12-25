@@ -354,7 +354,14 @@ const read = (s: string) => {
 	const n = s.split(" ").map(Number);
 	const five = (from: number) =>
 		[0, 2, 4, 6, 8].map((k) => [n[from + k]!, n[from + k + 1]!] as const);
-	return { s: n[0]! / 10, from: five(1), to: five(11) };
+	const to = five(11);
+	const across = to.map((p) => p[1]);
+	return {
+		s: n[0]! / 10,
+		from: five(1),
+		to,
+		wide: Math.max(...across) - Math.min(...across),
+	};
 };
 
 // Every way round the four others may take the four places.
@@ -389,6 +396,11 @@ const MOST = 86;
 // whole games ours were 42% without this, 26% with it. Off a board 18%.)
 const LIVE_CROSS = 0.6;
 const MADE_CROSS = 1.5;
+// (Each foot wider they end is worth this much, in log odds. Off a live ball
+// ours are closer together as it is won, and men running wide are a step
+// behind: matched by where they are alone they came up it 2 ft narrower than
+// NBA fives.)
+const LIVE_WIDE = 0.05;
 const KINDS = {
 	live: {
 		runs: RUNS.map(read),
@@ -396,6 +408,7 @@ const KINDS = {
 		up: 2,
 		over: 1.3,
 		cross: LIVE_CROSS,
+		wide: LIVE_WIDE,
 		told: 0.3,
 		longer: [6, 6],
 	},
@@ -405,6 +418,7 @@ const KINDS = {
 		up: 2.7,
 		over: 0.7,
 		cross: MADE_CROSS,
+		wide: 0,
 		told: 0.25,
 		longer: [6.8, 3.2],
 	},
@@ -445,7 +459,8 @@ export const pickRun = (
 	for (const [k, run] of kind.runs.entries()) {
 		const u = Math.min(1 - 1e-6, Math.max(1e-6, draw(k)));
 		const own =
-			-Math.log(-Math.log(u)) -
+			kind.wide * run.wide -
+			Math.log(-Math.log(u)) -
 			(s === undefined ? 0 : (SECOND * Math.abs(run.s - s)) / NEARER);
 		for (const flip of [false, true]) {
 			// (How far each man would have to be moved to be headed for each

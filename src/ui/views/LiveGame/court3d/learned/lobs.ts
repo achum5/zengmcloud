@@ -57,8 +57,9 @@ const LOB_AIR_MOST = 1000;
 // man on his way up is as far under the top of his jump so long before it,
 // whoever he is and however high he goes.
 const LOB_CARRY: [number, number] = [150, 235];
-// (Nor any sooner than this far, 0 to 1, from leaving the floor to the top.)
-const LOB_CATCH_LEAST = 0.4;
+// (Nor any sooner than this far, 0 to 1, from leaving the floor to the top: 0.4
+// had the lowest of them in his hands 9.23 ft up.)
+const LOB_CATCH_LEAST = 0.5;
 // The passer has had it this long at the least before he throws it (ms):
 // up over his head with it (LOB_WIND), not flicked on off the catch.
 export const LOB_HELD = 400;

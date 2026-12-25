@@ -6,7 +6,9 @@ import {
 	meetRank,
 	offCome,
 	offGo,
-	offManTo,
+	offManIn,
+	offRank,
+	offRunIn,
 	offStand,
 } from "./offScreen.ts";
 
@@ -33,9 +35,24 @@ describe("a screen off the ball", () => {
 		expect(offStand(0, 0.5)).toBeLessThan(1.5);
 	});
 
-	test("the man it is on is run into him by then", () => {
-		expect(offManTo(-10, 0.5)).toBeGreaterThan(offManTo(-4, 0.5));
-		expect(offManTo(0, 0.95)).toBe(0);
+	test("off it, he goes on at the pace he came at", () => {
+		expect(offRank(14, 0)).toBeLessThan(offRank(14, 3));
+		expect(offRank(14, 3)).toBeLessThan(offRank(14, 5));
+		expect(offRank(14, 20)).toBeLessThan(2);
+	});
+
+	test("the man it is for and his man are at it by then", () => {
+		for (const by of [offRunIn, offManIn]) {
+			for (const u of [0.1, 0.5, 0.9]) {
+				let d = 12;
+				for (let ts = OFF_LEAD; ts > 0; ts -= 4) {
+					d -= by(ts, d, u);
+				}
+				expect(Math.abs(d)).toBeLessThan(2);
+			}
+			// (Farther off with as long to go, he goes harder.)
+			expect(by(8, 12, 0.5)).toBeGreaterThan(by(8, 6, 0.5));
+		}
 	});
 });
 

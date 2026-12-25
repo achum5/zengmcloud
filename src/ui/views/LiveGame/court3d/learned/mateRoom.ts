@@ -21,8 +21,10 @@
 // him 8-30 ft from the rim); in 19 held out 10.0, 20.2, ... 90.0% were under
 // each tenth of it. Not the man setting a screen or in its play.
 
-// (How hard he is kept to it: over his way to his key, oneWay.ts.)
-export const MATE_W = 16;
+// (How hard he is kept to it: over his way to his key, oneWay.ts. Twice what it
+// was now that he goes on more as he is, steady.ts: at 16 two mates were within
+// 12 ft of the man with it 4.2% of the time, at this 3.7, NBA 3.3.)
+export const MATE_W = 32;
 // (His draw this many spreads of a bell curve up from where it falls. He has a
 // place to be laid, a catch and the way round the rim to mind as well, and each
 // of those takes a little of the floor off: at his plain draw one was within 10

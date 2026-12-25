@@ -266,6 +266,7 @@ import {
 import { STEADY_ON, STEADY_W } from "./steady.ts";
 import { legsOf, spared } from "../legs.ts";
 import type { CourtRatings, RatingKey } from "../ratings.ts";
+import { HEADED, SIDE_LEAN, sideOf, sidesLean, sidesWorth } from "./balance.ts";
 import { depthTilt, readTilt } from "./depth.ts";
 import {
 	PLACE_BAND,
@@ -438,7 +439,9 @@ import {
 	MEET,
 	MEET_W,
 	OFF_BAND,
+	OFF_BY,
 	OFF_LAST,
+	OFF_LATE,
 	OFF_LEAD,
 	OFF_PACE,
 	OFF_REACH,
@@ -446,8 +449,7 @@ import {
 	OFF_SPOTS,
 	MAN_NEAR,
 	OFF_IN_ON,
-	OFF_NEAR,
-	OFF_TO_W,
+	OFF_IN_W,
 	OFF_W,
 	OFF_WP_W,
 	STAND_LAST,
@@ -458,13 +460,14 @@ import {
 	offCome,
 	offGo,
 	offHold,
+	offManIn,
 	offManPlace,
-	offManTo,
 	offOn,
 	offPlace,
+	offRank,
+	offRunIn,
 	offSpot,
 	offStand,
-	offTo,
 } from "./offScreen.ts";
 import {
 	BEND,
@@ -686,8 +689,9 @@ const FORM_OUT = {
 // first of a trip by upScreen.ts, 5 is 64 per 100 trips in whole games, NBA
 // teams 68; at 13 two mates were by the ball a fifth more of the time. 7 now
 // that he is asked to come no faster than he can - askedOf - and a few more of
-// them are not set: 72 of the NBA's own trips' starts to 68 at 5, NBA 70.)
-const ACT_ODDS = [0, 7, -1.2, 0, 0, 0, 0, -1];
+// them are not set: 72 of the NBA's own trips' starts to 68 at 5, NBA 70. 10 with
+// both sides of the floor kept - balance.ts - which costs a few: 67 at 7, 70 now.)
+const ACT_ODDS = [0, 10, -1.2, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
@@ -2102,8 +2106,9 @@ type Scoring = {
 	ofOn: boolean;
 	ofX: number;
 	ofY: number;
-	ofR: number;
+	ofB: number;
 	ofD: number;
+	ofA: number;
 	ofW: number;
 	// (How hard he is kept to where the plan has him.)
 	wpW: number;
@@ -2208,6 +2213,8 @@ type OffRun = {
 	// (And his own man's, for his place by the screener then.)
 	manAlong: number;
 	manAcross: number;
+	// (He is off it.)
+	goes?: boolean;
 };
 // (The rows scoreMoves works out once a call, at least as long as it asks
 // for. Not cleared between calls: each tenth of a row it reads, it has
@@ -2519,7 +2526,7 @@ const scoreStep = (m: Scoring): void => {
 const scoreOffScreen = (m: Scoring): void => {
 	// (Coming to his place beside the screener, as near it by then as
 	// his draw.)
-	askedOf(m, m.ofD, m.ofX, m.ofY, -Infinity, m.ofR, m.ofW);
+	askedOf(m, m.ofD, m.ofX, m.ofY, m.ofA, m.ofB, m.ofW);
 };
 // (As far as he is held to where he is, and out of the men and the ball's
 // way.)
@@ -6367,6 +6374,18 @@ export const playLearned = (
 			if (!run || t < run.at - OFF_LEAD || run.sc.g < 0) {
 				continue;
 			}
+			// (He can't be there by then: let go, and called again when he can.)
+			if (run.sc === scrOff && run.at > t && run.sc.spot) {
+				const [sx, sy] = run.sc.spot;
+				const d = Math.hypot(
+					gen[(t * 10 + i) * 2]! - sx,
+					gen[(t * 10 + i) * 2 + 1]! - sy,
+				);
+				if (d > OFF_LATE.by + OFF_LATE.pace * (run.at - t)) {
+					dropOff(t);
+					continue;
+				}
+			}
 			const { s, g, spot } = run.sc;
 			if (spot) {
 				const left = run.at - t;
@@ -7060,6 +7079,27 @@ export const playLearned = (
 		}
 	};
 
+	// (Which part of the floor across man m is on his way to: his catch, his
+	// shot, his place in what is run - or where he is. And how many of man i's
+	// mates are on each side of it so, and in the middle.)
+	const headed = (t: number, m: number): number =>
+		plan && m === plan.j && plan.c > t && plan.c - t <= HEADED
+			? plan.ly
+			: m === shooter && rel - t <= HEADED
+				? spot[1]
+				: WPA[m]! <= t && t < WPD[m]!
+					? WPY[m]!
+					: gen[(t * 10 + m) * 2 + 1]!;
+	const matesOn = (t: number, i: number): [number, number, number] => {
+		const on: [number, number, number] = [0, 0, 0];
+		for (let m = 0; m < 10; m++) {
+			if (off[m] && m !== i) {
+				on[sideOf(headed(t, m))] += 1;
+			}
+		}
+		return on;
+	};
+
 	// The formation: where the five will be at that next ball event.
 	const lay = (
 		ctx: Float32Array,
@@ -7311,6 +7351,25 @@ export const playLearned = (
 					for (let cell = 0; cell < lg.length; cell++) {
 						lg[cell] =
 							lg[cell]! + ((CY[cell]! - RIM_Y) * by > 0 ? -side : side);
+					}
+				}
+				// (And each side by how many of the rest will be there: those laid
+				// already, the others where they are headed - balance.ts. Not with a
+				// man to post up: his side is cleared for him.)
+				const on: [number, number, number] = [0, 0, 0];
+				for (let o = 0; o < 5; o++) {
+					if (o !== q) {
+						on[
+							sideOf(
+								placed[o] ? endk[2 * o + 1]! : headed(rel - rem, slots[o]!),
+							)
+						] += 1;
+					}
+				}
+				if (posted === undefined) {
+					const worth = sidesWorth(on, cfg.balance);
+					for (let cell = 0; cell < lg.length; cell++) {
+						lg[cell] = lg[cell]! + worth[sideOf(CY[cell]!)];
 					}
 				}
 			}
@@ -11107,6 +11166,18 @@ export const playLearned = (
 					dpY -= wy * c - wx * s;
 				}
 			});
+			// BOTH SIDES OF THE FLOOR KEPT (balance.ts): the offense, by how many of
+			// his mates are on each, or on their way there. (Not a man on his way in at
+			// the rim: that is an NBA man's own, all of it. Nor round a man posting
+			// up: his side is cleared for him.)
+			apart(() => {
+				if (off[i] && !cutting && postAcross(t, plan?.c) === undefined) {
+					const lean =
+						SIDE_LEAN * sidesLean(y0, sidesWorth(matesOn(t, i), cfg.balance));
+					dpX -= lean * s;
+					dpY -= lean * c;
+				}
+			});
 			// (The ball his man's, or near him: all he has.)
 			const gLegs =
 				legs[i] === 0 || off[i]
@@ -11358,9 +11429,10 @@ export const playLearned = (
 			let ofOn = false;
 			let ofX = 0;
 			let ofY = 0;
-			let ofR = 0;
+			let ofB = 0;
 			let ofD = AHEAD;
-			let ofW = cfg.offToW ?? OFF_TO_W;
+			let ofA = -Infinity;
+			let ofW = 0;
 			let uiW = 0;
 			let uiX = 0;
 			let uiY = 0;
@@ -11663,14 +11735,26 @@ export const playLearned = (
 						USE_KEEP * offU[i]! +
 						Math.sqrt(1 - USE_KEEP * USE_KEEP) * offRng.normal();
 					const u = normalCdf(offU[i]!);
-					usA = (offGo(run.far, tau, Math.max(0, u - OFF_BAND)) * AHEAD) / 4;
-					usB = (offGo(run.far, tau, Math.min(1, u + OFF_BAND)) * AHEAD) / 4;
-					usOn = true;
-					usW = cfg.offW ?? OFF_W;
-					if (tau < 0) {
+					if (tau >= 0) {
+						// (On from the pace he comes to it at.)
+						if (!run.goes) {
+							run.goes = true;
+							const was = Math.max(0, t - 2);
+							const pace =
+								Math.hypot(
+									x0 - gen[(was * 10 + i) * 2]!,
+									y0 - gen[(was * 10 + i) * 2 + 1]!,
+								) / Math.max(1, t - was);
+							offU[i] = offRank(run.far, 4 * pace);
+						}
+						const u = normalCdf(offU[i]!);
+						usA = (offGo(run.far, tau, Math.max(0, u - OFF_BAND)) * AHEAD) / 4;
+						usB = (offGo(run.far, tau, Math.min(1, u + OFF_BAND)) * AHEAD) / 4;
+						usOn = true;
+						usW = cfg.offW ?? OFF_W;
+					} else {
 						// (Where he starts it from: past the spot it is set on, on his
 						// way off it, his own man on the other side of him.)
-						const f = Math.min(t + AHEAD, run.at);
 						const r = Math.max(1e-3, run.far);
 						const ex = (run.x - sx) / r;
 						const ey = (run.y - sy) / r;
@@ -11678,9 +11762,14 @@ export const playLearned = (
 						ofOn = true;
 						ofX = sx + al * ex - run.side * ac * ey;
 						ofY = sy + al * ey + run.side * ac * ex;
-						ofD = Math.max(OFF_NEAR, Math.min(AHEAD, run.at - t));
-						ofW *= Math.min(1, (tau + OFF_LEAD + 1) / OFF_IN_ON);
-						ofR = offTo(f - run.at, Math.min(1, u + OFF_BAND));
+						ofW = cfg.offInW ?? OFF_IN_W;
+						const d = Math.hypot(ofX - x0, ofY - y0);
+						ofD = Math.min(AHEAD, -tau);
+						ofA = d - offRunIn(-tau, d, Math.min(1, u + OFF_BAND));
+						ofB = Math.max(
+							OFF_BY,
+							d - offRunIn(-tau, d, Math.max(0, u - OFF_BAND)),
+						);
 					}
 				}
 			});
@@ -11689,7 +11778,7 @@ export const playLearned = (
 			// screeners; and the man it is on, while he is with his man, till
 			// then as near his place by the screener as his among theirs.)
 			apart(() => {
-				for (let k = 0; k < 10 && !usOn && i !== holder; k++) {
+				for (let k = 0; k < 10 && !usOn && !ofOn && i !== holder; k++) {
 					const o = offOf[k];
 					if (!o?.sc.spot || k === i || k === holder) {
 						continue;
@@ -11722,12 +11811,9 @@ export const playLearned = (
 						const ex = (o.x - sx) / r;
 						const ey = (o.y - sy) / r;
 						const [al, ac] = offManPlace(r, o.manAlong, o.manAcross);
-						const f = Math.min(t + AHEAD, o.at);
 						ofOn = true;
 						ofX = sx + al * ex - o.side * ac * ey;
 						ofY = sy + al * ey + o.side * ac * ex;
-						ofR = offManTo(f - o.at, Math.min(1, standNext(i) + OFF_BAND));
-						ofD = Math.max(OFF_NEAR, f - t);
 						ofW =
 							(cfg.offManW ?? MAN_W) *
 							Math.min(
@@ -11735,6 +11821,14 @@ export const playLearned = (
 								(tau + OFF_LEAD + 1) / OFF_IN_ON,
 								(MAN_NEAR - his) / (MAN_NEAR - MEET.his),
 							);
+						const u = standNext(i);
+						const d = Math.hypot(ofX - x0, ofY - y0);
+						ofD = Math.min(AHEAD, -tau);
+						ofA = d - offManIn(-tau, d, Math.min(1, u + OFF_BAND));
+						ofB = Math.max(
+							OFF_BY,
+							d - offManIn(-tau, d, Math.max(0, u - OFF_BAND)),
+						);
 					}
 				}
 			});
@@ -11890,6 +11984,7 @@ export const playLearned = (
 					!jumper ||
 					rSpot < SHOT_RUN_OUT ||
 					usOn ||
+					ofOn ||
 					toRel < 1 ||
 					toRel > SHOT_RUN_ON ||
 					!(mine || comes)
@@ -12518,7 +12613,8 @@ export const playLearned = (
 			const seW =
 				ballBy || onRun || (i === shooter && rel - t < SHOT_ITS_OWN)
 					? 0
-					: ((cfg.steadyW ?? STEADY_W)[seOf] ?? 0) / (gives * gives);
+					: ((cfg.steadyW ?? STEADY_W)[i === shooter ? 3 : seOf] ?? 0) /
+						(gives * gives);
 			const seOn = (cfg.steadyOn ?? STEADY_ON)[seOf]!;
 			scoreMoves({
 				sums,
@@ -12607,9 +12703,10 @@ export const playLearned = (
 				stX,
 				stY,
 				ofOn,
+				ofA,
 				ofX,
 				ofY,
-				ofR,
+				ofB,
 				ofD,
 				ofW,
 				wpW:
