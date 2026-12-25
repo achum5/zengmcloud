@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2161,
+		date: "2026-12-24",
+		text: "In 3D games, a big man is more often already on his way to set a screen as the ball comes over half court, about as often as in the NBA. Whoever throws the ball in now runs up the floor instead of jogging behind, and the ball handler slows as he crosses half court to look the defense over.",
+	},
+	{
 		n: 2160,
 		date: "2026-12-24",
 		text: "Another small college gym in 3D: Merrimack's Hammel Court, ten rows of bleachers up either side under open steel beams, baskets hung from the ceiling with two more folded up over the seats, and an old bulb scoreboard on each end wall. Merrimack plays in it with its own colors and painted walls (with the custom Team Info file), and a plain version is home to other small colleges. And in every 3D arena, fans in the stands sit down on their seats: they hovered most of a foot over them.",
