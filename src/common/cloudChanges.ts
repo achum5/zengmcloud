@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2165,
+		n: 2168,
 		date: "2026-12-24",
 		text: "3D defenders play more like NBA ones: they stay between their man and the basket, keep their feet calm instead of darting about, and leave fewer open lanes. Players now pump fake in set plays too, so a game has about as many fakes as an NBA one, and a defender up close sometimes jumps at it.",
+	},
+	{
+		n: 2167,
+		date: "2026-12-24",
+		text: "In 3D arenas, the logo on the underside of the board over center court reads the right way round from the floor and the seats: on nineteen kinds of board it was backwards. The name under Miami's ball and the little logo screens over the ways in at Kansas are right side up too.",
+	},
+	{
+		n: 2166,
+		date: "2026-12-24",
+		text: "In 3D games, teammates away from the ball screen for each other more often, much closer to how often NBA teams do it. The screener plants himself in the defender's way more often, and those screens now happen while the man with the ball runs his own play, instead of everybody waiting their turn.",
+	},
+	{
+		n: 2165,
+		date: "2026-12-24",
+		text: "Another new 3D college arena: UCLA plays in Pauley Pavilion, built from photos of the real one: a bowl of eight sides round the floor, blue seats low and black ones over them, the yellow band and ribbon board all the way round, the tapered four-sided screens over center court, and a long screen low on the wall in each corner. With the Team Info file (press Apply Team Info again), UCLA plays in it in its own colors. Some of the other schools whose arenas hold about 12,500 to 15,000 play in a plain grey version, and you can watch from its real sections and rows.",
 	},
 	{
 		n: 2164,
