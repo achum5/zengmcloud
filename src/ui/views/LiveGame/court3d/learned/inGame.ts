@@ -37,6 +37,9 @@ import { systemsOf } from "./systems.ts";
 
 // Tries at it (another draw each) before the director keeps his.
 const TRIES = 3;
+// (And at a post-up he never backed his man down in, before the first of them
+// will do.)
+const POST_TRIES = 5;
 // The man who blocks it, fouls him or pokes it loose this near him (feet)
 // as it ends, or the director keeps his.
 const ON_NEAR = 4;
@@ -875,6 +878,7 @@ export const learnedFrames = (
 	let gotOut: { m: number; run: number } | undefined;
 	let hisRun: number | undefined;
 	let post = false;
+	let posted = false;
 	let gotSets: { m: number; a: number; b: number; u?: number }[] = [];
 	const near = (g: { frames: LearnedFrame[] }) => {
 		const xy = g.frames.at(-1)!.xy;
@@ -886,15 +890,21 @@ export const learnedFrames = (
 			) <= ON_NEAR
 		);
 	};
-	for (let k = 0; k < TRIES && !got; k++) {
+	for (
+		let k = 0;
+		got ? result.post && !posted && k < POST_TRIES : k < TRIES;
+		k++
+	) {
 		const g = playLearned(N, start, result, seed * 7 + k);
 		if (
 			g.endHolder === shooter &&
 			g.shotMiss <= SPOT_OFF &&
 			!g.caughtLate &&
 			g.frames.length === n + 1 &&
-			near(g)
+			near(g) &&
+			(!got || g.posted)
 		) {
+			posted = g.posted;
 			got = g.frames;
 			gotSets = g.sets;
 			gotOut = g.out;

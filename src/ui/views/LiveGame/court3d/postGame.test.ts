@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import type { CourtTimeline, Track } from "./director.ts";
 import { evalPlayer, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt, rimX } from "./geometry.ts";
-import { backToTheBasket } from "./postGame.ts";
+import { backToTheBasket, roomed } from "./postGame.ts";
 import type { RatingKey } from "./ratings.ts";
 import { toLeaveLane } from "./rules.ts";
 import { compile } from "./testGame.ts";
@@ -116,6 +116,13 @@ describe("3D post game", () => {
 				assert.isBelow(Math.cos(yaw - to), -0.6, `${anim} ${t}`);
 			}
 		}
+	});
+
+	test("not called for one, he is at it where there is room, likelier passing out of it", () => {
+		const room = [16, 22, 10];
+		assert.isAbove(roomed(0.4, room, true), 5 * roomed(0.4, room));
+		assert.isAbove(roomed(0.4, room, true), 3 * roomed(0.4, [6, 11, 5], true));
+		assert.strictEqual(roomed(0, room, true), 0);
 	});
 
 	test("never three seconds in the lane with it", () => {
