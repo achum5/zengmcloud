@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2169,
+		n: 2170,
 		date: "2026-12-25",
 		text: "Michigan State plays in the Breslin Center in 3D: green chairs right round under white roof steel, the students on grey benches down on the floor, and the four bowed screens over center court at their real size. Pick your seat by its real section and row. Other schools with arenas that big can play in a plain copy of it.",
+	},
+	{
+		n: 2169,
+		date: "2026-12-25",
+		text: "3D players move more smoothly. Their hands, elbows and knees jump from one spot to another in an instant about half as often as they take off, land, contest a shot, get round a screen, go up for a rebound or step into a pass.",
 	},
 	{
 		n: 2168,
