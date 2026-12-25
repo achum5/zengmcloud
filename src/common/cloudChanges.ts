@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2214,
+		n: 2215,
 		date: "2026-12-25",
 		text: "The Lakers' old Forum in Inglewood is in 3D games, for the seasons they really played there, 1968 to 1999. It's built to its real size from photos: the round hall under its hanging roof, gold seats on one side and orange ones on the other. Three scoreboards hang there over the years, as in life, the last one with a picture and all ten players' points and fouls, and it becomes the Great Western Forum in 1989. You can pick a seat by its real section.",
+	},
+	{
+		n: 2214,
+		date: "2026-12-25",
+		text: "On phones with Steadier 3D (Test) on, there should be fewer of the small stutters still left in 3D games. The part that puts each frame on the screen kept its own time, and some phones woke it a moment late a couple of times a second. Now the screen itself wakes it for every frame.",
 	},
 	{
 		n: 2213,
