@@ -1,4 +1,4 @@
-import { assert, describe, test } from "vitest";
+import { assert, describe, test, vi } from "vitest";
 import { COLLEGE_ARENA_TIERS } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { FLOOR_EDGE, RIBBON_SCORE_FT } from "./arena.ts";
@@ -19,6 +19,8 @@ import {
 	bowlMatrix,
 	bowlProject,
 	floorCorner,
+	loadBowl,
+	loadBowlSeats,
 	ownArena,
 	parseBowl,
 } from "./bowlData.ts";
@@ -503,7 +505,10 @@ describe("the real buildings", () => {
 			Math.max(...sizes),
 		);
 		assert.strictEqual(collegeBowlKey(3000), "gersten");
-		assert.strictEqual(collegeBowlKey(6150), "spanos");
+		assert.sameMembers(
+			[0, 1, 2].map((sid) => collegeBowlKey(6150, sid)),
+			["spanos", "reese", "mccarthey"],
+		);
 		assert.sameMembers(
 			[0, 1].map((sid) => collegeBowlKey(4000, sid)),
 			["reilly", "smith"],
@@ -556,11 +561,45 @@ describe("the real buildings", () => {
 			buildingColors(painted)!.plaster,
 			COLLEGE_BOWLS.gersten!.colors!.plaster,
 		);
+		// (Its paint alone, without files of its own: the game's copy in its
+		// colors.)
+		const only = school({
+			building: "breslin",
+			paint: { boxFront: "#164235" },
+		});
+		assert.strictEqual(collegeBuilding(only)!.board, "swell");
+		assert.strictEqual(buildingColors(only)!.boxFront, "#164235");
+		assert.strictEqual(
+			buildingColors("breslin")!.boxFront,
+			COLLEGE_BOWLS.breslin!.colors!.boxFront,
+		);
 		// One the game doesn't have: the one its seats put it in.
 		assert.strictEqual(
 			school({ building: "nowhere", bin: "https://example.com/a.bin" }),
 			collegeBowlKey(900, 3),
 		);
+	});
+
+	test("a building in a school's paint: the game's own files, for its seats as well", async () => {
+		const key = arenaBowlKey(undefined, 2026, {
+			seats: 14_000,
+			own: { building: "breslin", paint: { boxFront: "#164235" } },
+		});
+		const asked: string[] = [];
+		vi.stubGlobal("fetch", async (url: string) => {
+			asked.push(url.split("?")[0]!);
+			return { ok: false, status: 404 };
+		});
+		try {
+			await loadBowlSeats(key).catch(() => undefined);
+			await loadBowl(key);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		assert.deepEqual(asked.slice(0, 2), [
+			"/img/arena/bowl-breslin.bin",
+			"/img/arena/bowl-breslin.bin",
+		]);
 	});
 
 	test("each college building built, its light baked, bigger as the tier goes up", async () => {

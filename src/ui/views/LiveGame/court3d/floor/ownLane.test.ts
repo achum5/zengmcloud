@@ -150,4 +150,44 @@ describe("up his own lane", () => {
 			}
 		}
 	});
+
+	describe("where he is to be as the ball comes to 38 ft", () => {
+		const place = { P: { x: COURT_W - 24, y: MID - 17 }, t: 4000 };
+		const way = (next: number, ball = Infinity) =>
+			laneOn(
+				planned,
+				0,
+				{ x: 14, y: MID - 5 },
+				{ x: 4, y: -1 },
+				RIM,
+				{ ahead: 1, u: 0.5, ball, next, passes: [], place },
+				[],
+			);
+		const pace = (at: (t: number) => Pt, t: number) =>
+			(at(t + 50).x - at(t - 50).x) / 0.1;
+
+		test("there by then, still running, and on till the floor plays", () => {
+			const { at } = way(5200);
+			expect(Math.abs(at(4000).x - place.P.x)).toBeLessThan(0.5);
+			expect(Math.abs(at(4000).y - place.P.y)).toBeLessThan(5.1);
+			// (NBA men 20-26 ft from the baseline then after 12-20 ft/s of it: 13.)
+			expect(pace(at, 3900)).toBeGreaterThan(8);
+			expect(pace(at, 4100)).toBeGreaterThan(6);
+			expect(at(5200).x).toBeGreaterThan(place.P.x + 5);
+			expect(at(5200).x).toBeLessThan(COURT_W);
+			for (let t = 50; t < 5200; t += 50) {
+				expect(pace(at, t)).toBeGreaterThan(-0.5);
+				expect(pace(at, t)).toBeLessThan(22);
+			}
+		});
+
+		test("the floor never plays it: where the director has him by the ball", () => {
+			const { at } = way(4000, 6500);
+			expect(Math.abs(at(4000).x - place.P.x)).toBeLessThan(0.5);
+			for (const t of [6250, 6500, 7000]) {
+				expect(at(t).x).toBeCloseTo(planned(t).x, 1);
+				expect(at(t).y).toBeCloseTo(planned(t).y, 1);
+			}
+		});
+	});
 });

@@ -98,14 +98,24 @@ const LANE_BUMP = 0.95;
 const LANE_SIDE = 0.6;
 const LANE_CLEAR = 9;
 // WHERE HE IS TO BE as the ball comes to 38 ft, all five of them as one NBA
-// five was (../runFives.ts): there as it is, going on this fast at the most
-// (ft/s) - no more than this fast on the way - and over to where the director
-// has him from there in this long (ms). Across it that spot or one as near it
-// as this (ft), each this many feet off it e times less likely, that is clear
-// of the others on the way and the ball can be got to.
-const PLACE_ON = 9;
-const PLACE_RUN = 21;
+// five was (../runFives.ts): there as it is, going as fast through it as NBA men
+// did - so much more for each foot he is from the baseline yet, and for each
+// ft/s he has gone on the way, no more than PLACE_MOST - and on, slowing, up to
+// a foot in so many of what is left (PLACE_LEFT); no more than PLACE_RUN on the
+// way, and once the floor plays - no later than PLACE_PAST on (ms) - over to
+// where the director has him in this long, or this long a foot (ms).
+// Across it that spot or one as near it as this (ft), each this many feet off
+// it e times less likely, that is clear of the others on the way and the ball
+// can be got to. (They all pulled up at it: at 9 ft/s at the most, NBA men 25
+// ft from the baseline 8 to 13, 45 ft from it 12 to 17, and a second later
+// ours were 3 ft behind.)
+const PLACE_ON = { least: -9.4, foot: 0.22, pace: 1.2 };
+const PLACE_MOST = 16;
+const PLACE_LEFT = 11;
+const PLACE_RUN = 17;
 const PLACE_OVER = 2600;
+const PLACE_PAST = 1500;
+const PLACE_BACK = 170;
 const PLACE_BY = 5;
 const PLACE_NEAR = 0.5;
 const LANE_SEE = 200;
@@ -201,7 +211,7 @@ export const laneOn = (
 		u: number;
 		// (When the ball is next his over half court - or he has to be where
 		// the director has him - and when the floor next plays, from wherever
-		// they all are.)
+		// they all are; or, if it never does, when he is at his place.)
 		ball: number;
 		next: number;
 		passes: LanePass[];
@@ -244,8 +254,40 @@ export const laneOn = (
 	const go = place
 		? Math.min(PLACE_RUN * comes, Math.max(0, (place.P.x - P.x) * dir))
 		: 0;
-	const on = Math.min(PLACE_ON, go / Math.max(1, comes));
+	const pace = go / Math.max(1, comes);
+	const left = place ? Math.abs((dir > 0 ? COURT_W : 0) - P.x - dir * go) : 0;
+	const on = Math.max(
+		0,
+		Math.min(
+			PLACE_MOST,
+			2.5 * pace,
+			PLACE_ON.least + PLACE_ON.foot * left + PLACE_ON.pace * pace,
+		),
+	);
 	const v1 = Math.max(0, Math.min((3 * go) / Math.max(1, comes), V.x * dir));
+	const past = (s: number) =>
+		P.x + dir * (go + (on * s) / (1 + (s * PLACE_LEFT) / (left + 1)));
+	// (On past it at his own pace till the floor plays, if that is soon; then
+	// over to where the director has him, no quicker than he can run it.)
+	const off = place
+		? Math.max(place.t, Math.min(who.next, place.t + PLACE_PAST))
+		: who.next;
+	const over = place
+		? Math.max(
+				STEP,
+				Math.min(
+					Math.max(
+						PLACE_OVER,
+						...[0, PLACE_OVER].map(
+							(ms) =>
+								Math.abs(at(off + ms).x - past((off + ms - place.t) / 1000)) *
+								PLACE_BACK,
+						),
+					),
+					who.ball - LANE_READY - off,
+				),
+			)
+		: 0;
 	const upAt = (t: number): number => {
 		const x = at(t).x;
 		if (place) {
@@ -259,10 +301,8 @@ export const laneOn = (
 							comes * (v1 * u * (1 - u) * (1 - u) - on * u * u * (1 - u)))
 				);
 			}
-			const by = P.x + dir * (go + on * Math.min(1, s - comes));
-			return (
-				by + (x - by) * ease(Math.min(1, ((s - comes) * 1000) / PLACE_OVER))
-			);
+			const by = past(s - comes);
+			return by + (x - by) * ease(Math.max(0, Math.min(1, (t - off) / over)));
 		}
 		const u = (t - from) / make;
 		return u >= 1
@@ -351,34 +391,35 @@ export const laneOn = (
 		// (On up his lane a while past it: he sees that far ahead, and one off
 		// back to where the director has him then was cutting the corner to it
 		// already.)
-		const off = who.next + LANE_PAST;
-		const q = at(off);
+		const last = off + LANE_PAST;
 		const back = Math.max(
 			STEP,
-			Math.abs(inLane(lane, upAt(off)) - q.y) * LANE_BACK,
+			Math.abs(inLane(lane, upAt(last)) - at(last).y) * LANE_BACK,
 		);
+		// (There for the ball, if it is his before that.)
+		const ends = Math.max(from, Math.min(last, who.ball - LANE_READY - back));
 		return {
 			at: (t) => {
 				const q = at(t);
-				if (t < from || t >= off + back) {
+				if (t < from || t >= ends + back) {
 					return q;
 				}
 				const x = upAt(t);
 				const y = inLane(lane, x);
-				const w = ease(Math.max(0, (t - off) / back));
+				const w = ease(Math.max(0, (t - ends) / back));
 				return { x: x + (q.x - x) * w, y: y + (q.y - y) * w };
 			},
-			till: off + back,
+			till: ends + back,
 		};
 	}
 	const there = Math.max(LANE_DEEP, deep + 0.5);
-	const over = (t: number, q: Pt) =>
+	const across = (t: number, q: Pt) =>
 		Math.max(
 			1 - (out(q) - there) / LANE_OVER,
 			1 - (who.ball - LANE_READY - t) / LANE_BALL,
 		);
 	let till = from;
-	while (over(till, at(till)) < 1) {
+	while (across(till, at(till)) < 1) {
 		till += STEP;
 	}
 	return {
@@ -389,7 +430,7 @@ export const laneOn = (
 			}
 			const x = upAt(t);
 			const y = inLane(lane, x);
-			const w = ease(Math.max(0, Math.min(1, over(t, q))));
+			const w = ease(Math.max(0, Math.min(1, across(t, q))));
 			return { x: x + (q.x - x) * w, y: y + (q.y - y) * w };
 		},
 		till,
