@@ -3245,7 +3245,7 @@ def build_timber():
 def light_trusses(top_at):
     # (LIGHT_TRUSS: [((x, y), (x, y), z), ...] box trusses hung low over the
     # floor's corners, a row of moving lights under each - the Kia Center's. A
-    # fourth entry, how many feet apart its lights: 0, none under it.)
+    # fourth entry, how many feet apart its lights: 0 or False, none under it.)
     for a, b, z, *apart in SPEC.get("LIGHT_TRUSS", ()):
         ln = math.hypot(b[0] - a[0], b[1] - a[1])
         dx, dy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
@@ -4894,7 +4894,7 @@ for x, y, z, fx, fy, kind in EXPORT_SEATS if EXPORT else SEATS:
         for k, pts in enumerate(SEAT_FACES):
             if kind in ("bench", "bench2"):
                 pts = [(a * 1.19, b, min(c, 0.04)) for a, b, c in pts]
-            acc({"dark": "seatDark", "bench": "seatBench" if "BENCH" in SPEC else "seat", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
+            acc({"dark": "seatDark", "bench": "seatBench" if "BENCH" in SPEC else "seat", "third": "seatThird", "fourth": "seatFourth", "fifth": "seatFifth", **({"upper": "seatUpper"} if "SEAT_UPPER" in SPEC else {})}.get(kind, "seat") if not k or kind in ("dark", "third", "bench", "bench2") or "SEAT_SHELL" not in SPEC else "seatShell").poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])
         continue
     for pts in SEAT_FACES:
         S.poly([(x + rx * a + fx * b, y + ry * a + fy * b, z + c) for a, b, c in pts])

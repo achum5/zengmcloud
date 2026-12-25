@@ -16,14 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2164,
+		n: 2167,
 		date: "2026-12-25",
 		text: "Michigan State plays in the Breslin Center in 3D: green chairs right round under white roof steel, the students on grey benches down on the floor, and the four bowed screens over center court at their real size. Pick your seat by its real section and row. Other schools with arenas that big can play in a plain copy of it.",
 	},
 	{
+		n: 2166,
+		date: "2026-12-24",
+		text: "In 3D games, teammates away from the ball screen for each other more often, much closer to how often NBA teams do it. The screener plants himself in the defender's way more often, and those screens now happen while the man with the ball runs his own play, instead of everybody waiting their turn.",
+	},
+	{
+		n: 2165,
+		date: "2026-12-24",
+		text: "Another new 3D college arena: UCLA plays in Pauley Pavilion, built from photos of the real one: a bowl of eight sides round the floor, blue seats low and black ones over them, the yellow band and ribbon board all the way round, the tapered four-sided screens over center court, and a long screen low on the wall in each corner. With the Team Info file (press Apply Team Info again), UCLA plays in it in its own colors. Some of the other schools whose arenas hold about 12,500 to 15,000 play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2164,
+		date: "2026-12-24",
+		text: "Your free agent board stays where it is when you reload the Free Agents page in an online league. It could look empty until you opened the page again, and ranking somebody then replaced it.",
+	},
+	{
 		n: 2163,
 		date: "2026-12-24",
-		text: "North Carolina plays in the Dean Dome in 3D: the eight-sided blue bowl under its peaked roof, a 100-foot board over each corner instead of one over the court, and the students standing on the risers behind the basket. Pick your seat by its real section and row. Other schools with arenas that big can play in a plain copy of it.",
+		text: "North Carolina plays in the Dean Dome in 3D: the eight-sided blue bowl under its peaked roof, a 100-foot board over each corner instead of one over the court, and the students standing on the risers behind the basket. Pick your seat by its real section. Other schools with arenas that big can play in a plain copy of it.",
 	},
 	{
 		n: 2162,
