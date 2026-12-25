@@ -5445,6 +5445,17 @@ export const spliceFloor = (
 		}
 		return out;
 	};
+	// (Where the next part takes over from this one, everybody where the play
+	// has him - see stepper.ts's Join - if that is still to come.)
+	const joinAt = (tl as { joins?: Joins }).joins?.to?.t ?? Infinity;
+	const joinOn = joinAt > R ? joinAt : Infinity;
+	// (And when the ball he goes up the floor with is not theirs any more:
+	// thrown away before it was over half court, nobody is off to a place up
+	// there to wait for it.)
+	const lostAt = lanes
+		? (tl.poss.find(([t, team]) => t > wonAt && team === win.team)?.[0] ??
+			Infinity)
+		: Infinity;
 	const chasers = new Map<number, Chaser>();
 	// THE TRIP THE OTHER WAY, if the ball is theirs next, live or off a basket:
 	// each of the five who had it back on defense his own way (gettingBack.ts).
@@ -6211,16 +6222,19 @@ export const spliceFloor = (
 			);
 			// (And where the next part takes over, there by then: see
 			// stepper.ts's Join.)
-			const over = (tl as { joins?: Joins }).joins?.to?.t ?? Infinity;
+			const over = joinOn;
 			const end = Math.min(
 				cutNext - 1,
-				over > R && over < longest + SETTLE_MOST ? over : longest,
+				over < longest + SETTLE_MOST ? over : longest,
 			);
 			// (Too far off it still by then to be eased onto it at any pace a man
 			// goes: after it till he isn't - see CHASE_LATEST.)
 			const latest = Math.max(
 				end,
-				Math.min(cutNext - 1, over > R ? over : Infinity, end + CHASE_LATEST),
+				Math.min(
+					cutNext - 1,
+					over < end + CHASE_LATEST + SETTLE_MOST ? over : end + CHASE_LATEST,
+				),
 			);
 			const path: Pt[] = [];
 			const len: number[] = [];
@@ -6499,6 +6513,7 @@ export const spliceFloor = (
 				// (Never past the latest: the floor may play nothing more, and the ball
 				// not get there at all.)
 				const till = Math.min(
+					lostAt,
 					after!.next + COMES_PAST,
 					won + (basket ? MADE_LATEST : COMES_LATEST),
 				);
@@ -6581,7 +6596,7 @@ export const spliceFloor = (
 					),
 				};
 			};
-			const ballOf = (c: Chaser) => (c.ball < c.end ? c.ball : Infinity);
+			const ballOf = (c: Chaser) => (c.ball < c.end ? c.ball : joinOn);
 			const placeOf = (c: Chaser, k: number) => {
 				const when = basket || R + k * STEP > wonAt ? "won" : "before";
 				if (asked !== when) {
@@ -6773,7 +6788,7 @@ export const spliceFloor = (
 											},
 										}
 									: {}),
-								ball: plays ? Infinity : place ? ballOf(c) : c.ball,
+								ball: plays ? joinOn : place ? ballOf(c) : c.ball,
 								next,
 								passes,
 								place,

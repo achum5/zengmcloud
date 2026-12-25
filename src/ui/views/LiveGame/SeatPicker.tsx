@@ -7,7 +7,7 @@ import {
 	type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Modal } from "../../components/Modal.tsx";
-import { loadBowlSeats } from "./court3d/bowlData.ts";
+import { builtAs, loadBowlSeats } from "./court3d/bowlData.ts";
 import { useBuildingOn } from "./court3d/buildingOn.ts";
 import {
 	FIRST_SEAT,
@@ -43,7 +43,7 @@ type Picked = { section: number; row: number; seat: number };
 let last: { key: string | undefined; house: Promise<House> } | undefined;
 const houseOf = (key: string | undefined): Promise<House> => {
 	if (!last || last.key !== key) {
-		const building = key?.split("|")[0];
+		const building = key ? builtAs(key) : undefined;
 		const house = loadBowlSeats(key).then((bowl) => ({
 			seats: houseSeats(bowl),
 			sections: houseSections(

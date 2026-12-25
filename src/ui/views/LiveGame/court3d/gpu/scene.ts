@@ -168,6 +168,7 @@ import {
 	boardInTheWay,
 	boardPaint,
 	boardReady,
+	LISTS_MEN,
 } from "./scoreboard.ts";
 import {
 	floorGearOf,
@@ -1503,7 +1504,7 @@ export const prepGpu = (
 						bonus: homeLast(f.fouls.bonus),
 					}
 				: {}),
-			...(f.men && jb.board === "matrix"
+			...(f.men && LISTS_MEN.has(jb.board)
 				? {
 						men: homeLast(f.men).map((five) =>
 							five.map(({ pid, pf, pts }) => ({

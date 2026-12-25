@@ -140,7 +140,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
 // Stadium's three: the same dials hung lower, a red face of bulbs over a clock
-// (its build_keystone), four of colored lamps in a red case (its build_matrix).
+// (its build_keystone), four of colored lamps in a red case (its build_matrix);
+// the Forum's bowed face of bulbs, without and with four signs hung over it (its
+// build_arch), and the violet one of eight sides after that (its build_octagon).
 // The four-sided one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
@@ -211,8 +213,14 @@ export const BUILDING_BOARDS = [
 	"timer",
 	"keystone",
 	"matrix",
+	"arch",
+	"archSigns",
+	"octagon",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
+// The ones that list the five men on the floor.
+export const LISTS_MEN: ReadonlySet<string | undefined> =
+	new Set<BuildingBoard>(["matrix", "octagon"]);
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
 export type BoardFile = BoardStyle | BuildingBoard | "clocks";
@@ -240,6 +248,8 @@ export const BOARD_MATERIALS = [
 	"paint",
 	// (A case painted red.)
 	"case",
+	// (And one painted violet.)
+	"violet",
 ] as const;
 type BoardMaterial = (typeof BOARD_MATERIALS)[number];
 const ALBEDO: Record<BoardMaterial, string> = {
@@ -259,6 +269,7 @@ const ALBEDO: Record<BoardMaterial, string> = {
 	letters: "#000000",
 	paint: "#000000",
 	case: "#8e221c",
+	violet: "#17153a",
 };
 const SCREEN = BOARD_MATERIALS.indexOf("screen");
 const LETTERS = BOARD_MATERIALS.indexOf("letters");
@@ -461,6 +472,9 @@ const FILES: Record<BoardFile, number> = {
 	timer: 1,
 	keystone: 1,
 	matrix: 1,
+	arch: 1,
+	archSigns: 1,
+	octagon: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

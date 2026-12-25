@@ -135,7 +135,8 @@
 #   posts: upright pieces at stations: at, D, z, half (along, out), mat.
 #   blocks: seats on the floor: at (x, y) the middle of the front row's
 #     front, face (degrees: 0 toward +x, 90 toward +y), w, rows, pitch, z0,
-#     rise, aisles (from the middle), aisleW, within (none of it further out
+#     rise, ends [(back, from, to), ...] where its rows start and stop along
+#     it, so far back (in place of w), aisles (from the middle), aisleW, within (none of it further out
 #     than this D: its rows cut to the stands' curve behind it), open
 #     [(rows, from, to), ...] none there, mid [(back, half), ...] (with
 #     within) nothing of it so far each way from its middle at each distance
@@ -1679,15 +1680,18 @@ def build(k, spec):
             within(bl, q3, w, rows, pitch, z0, rise, cuts, (fx, fy), (ax, ay))
             side_rails(bl, q3, w, rows * pitch, z0, z0 + (rows - 1) * rise)
             return
+        ends_ = bl.get("ends") or [(0.0, -w / 2, w / 2)]
         for r in range(rows):
             b0, b1 = r * pitch, (r + 1) * pitch
             z = z0 + r * rise
-            pieces = k["runs_x"](-w / 2, w / 2, cuts, 12.0)
+            lo, hi = (line((b0 + b1) / 2, [(e[0], e[i]) for e in ends_]) for i in (1, 2))
+            pieces = k["runs_x"](lo, hi, cuts, 12.0)
             if z - foot > 0.02:
                 for a0, a1, gap in pieces:
                     face(bl.get("stepMat", top) if gap else top, [q3(a0, b0, z), q3(a1, b0, z), q3(a1, b1, z), q3(a0, b1, z)], (0, 0, 1))
-                    face(front, [q3(a0, b0, z - rise if r else foot), q3(a1, b0, z - rise if r else foot), q3(a1, b0, z), q3(a0, b0, z)], (fx, fy, 0))
-                for a0, s in ((-w / 2, -1), (w / 2, 1)):
+                    zb = z - rise if r and not bl.get("ends") else foot
+                    face(front, [q3(a0, b0, zb), q3(a1, b0, zb), q3(a1, b0, z), q3(a0, b0, z)], (fx, fy, 0))
+                for a0, s in ((lo, -1), (hi, 1)):
                     face(front, [q3(a0, b0, foot), q3(a0, b1, foot), q3(a0, b1, z), q3(a0, b0, z)], (ax * s, ay * s, 0))
             for a0, a1, gap in _merge(pieces):
                 if gap:
@@ -1710,7 +1714,7 @@ def build(k, spec):
         ztop = z0 + (rows - 1) * rise
         side_rails(bl, q3, w, rows * pitch, z0, ztop)
         if ztop - foot > 0.02:
-            face(front, [q3(-w / 2, rows * pitch, foot), q3(w / 2, rows * pitch, foot), q3(w / 2, rows * pitch, ztop), q3(-w / 2, rows * pitch, ztop)], (-fx, -fy, 0))
+            face(front, [q3(lo, rows * pitch, foot), q3(hi, rows * pitch, foot), q3(hi, rows * pitch, ztop), q3(lo, rows * pitch, ztop)], (-fx, -fy, 0))
 
     def side_rails(bl, q3, w, back, z0, ztop):
         # One down each side of a block of rows (so far back only, by its third

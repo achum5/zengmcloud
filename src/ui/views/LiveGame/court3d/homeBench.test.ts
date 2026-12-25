@@ -43,6 +43,9 @@ describe("3D: the home team's bench", () => {
 				.toSorted();
 		assert.deepEqual(right(ARENA_BOWLS), [
 			"chicago",
+			"forum",
+			"forum68",
+			"forum85",
 			"memphis",
 			"miami",
 			"milwaukee",
