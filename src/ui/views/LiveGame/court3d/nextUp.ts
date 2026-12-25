@@ -7,7 +7,7 @@ import { haveOf, makeClockJoin, type ClockJoin } from "./clockJoin.ts";
 import type { CourtInput } from "./director.ts";
 import { CLOCK_AHEAD_MS } from "./joinTime.ts";
 import { memoryShort } from "./memory.ts";
-import { courtInputOf } from "./prestage.ts";
+import { buildingAhead, courtInputOf } from "./prestage.ts";
 import { logLine } from "./runLog.ts";
 import { gamesAtOnce } from "./severalGames.ts";
 import { nothingOfItUp, quietPicture, stageSoon } from "./stageCourt.ts";
@@ -53,6 +53,8 @@ type Next = {
 	notTill: number;
 	stop?: AbortController;
 	reading?: Promise<boolean>;
+	// Its building fetched, once the first of it is built.
+	building?: () => void;
 };
 let games = new Map<number, Next>();
 // The one being built now: one at a time, and gone on with to the end of its
@@ -78,6 +80,7 @@ const readNow = async (next: Next) => {
 	);
 	next.join = join;
 	next.live = () => clockGameLive(clock, roomNow());
+	next.building = () => buildingAhead(feed.initialBoxScore);
 	return true;
 };
 
@@ -138,6 +141,8 @@ const work = async (next: Next) => {
 			stop.signal,
 		);
 		if (ok) {
+			next.building?.();
+			next.building = undefined;
 			next.through = through();
 			logLine(
 				`game ${next.gid}, maybe next: here through part ${next.through + 1} after ${((performance.now() - from) / 1000).toFixed(1)} s`,

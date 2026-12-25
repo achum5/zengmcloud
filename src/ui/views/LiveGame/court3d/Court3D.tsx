@@ -104,7 +104,7 @@ import {
 	joinBuildLine,
 	watchPageGone,
 } from "./buildFirst.ts";
-import { courtInputOf } from "./prestage.ts";
+import { buildingAhead, courtInputOf } from "./prestage.ts";
 import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
@@ -322,8 +322,8 @@ const pageHears = ({
 				sound.current?.hear(m.score);
 				return;
 			case "over": {
-				setOpacity(dipRef.current, m.dip);
-				setOpacity(flashRef.current, m.flash);
+				setOpacity(dipRef.current, m.veiled ? 0 : m.dip);
+				setOpacity(flashRef.current, m.veiled ? 0 : m.flash);
 				showCaption(captionOf(wrapRef.current), caption, m.ball, m.replay);
 				showWipe(
 					stingRefs.current,
@@ -1618,8 +1618,10 @@ const CourtHere = ({
 			const there = openCourtThread({
 				...startedAs.current,
 				beside,
-				broke: (why) => {
-					threadBroke(why);
+				broke: (why, again) => {
+					if (!again) {
+						threadBroke(why);
+					}
 					if (alive) {
 						onThreadBrokeRef.current?.();
 					}
@@ -2021,6 +2023,8 @@ const useBuiltFirst = (
 			};
 		}
 		setSt({ gid, at: 0 });
+		// (The line idle meanwhile, but for this.)
+		buildingAhead(p.boxScore);
 		const theCourtUp = courtUp(gid);
 		const somethingUp = nothingUpYet();
 		const up = () => {

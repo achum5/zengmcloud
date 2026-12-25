@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2205,
+		date: "2026-12-25",
+		text: "3D games on a slow connection start with the arena around the court instead of in the dark, and no longer stop for a second or two as it comes in. Your device now keeps the arenas and the other 3D files after the first game that uses them, so later games start a lot sooner.",
+	},
+	{
+		n: 2204,
+		date: "2026-12-25",
+		text: "On phones with Steadier 3D (Test) on, the small stutters in 3D games should be gone: each finished frame now goes to the screen on its own instead of through the page, which was a moment late about once a second. The first version of this flashed black for some this morning. That's fixed.",
+	},
+	{
 		n: 2203,
 		date: "2026-12-25",
 		text: "In 3D games, players post up about as often as in the NBA now. They get to their spot by the lane, have the ball thrown in to them, and back their man down a dribble at a time before they turn and shoot over him or pass back out. It used to show only once or twice a game.",

@@ -90,6 +90,7 @@ import {
 	focusSplit,
 	focusVenue,
 } from "./gpu/focus.ts";
+import { drawVeil } from "./gpu/veil.ts";
 import {
 	type Band,
 	bandDrop,
@@ -509,10 +510,17 @@ const OTHER_LATE_MS = 3;
 const WARM_ON_TIME = 2;
 const WARM_GAP_MS = 100;
 const WARM_MOST_MS = 1500;
-// (Longer, if it is the arena still coming in - the people in the seats on
-// the floor to paint, the chairs, the bowl's light: each, in the game,
-// most of a second's freeze on a phone as it does.)
-const WARM_ARENA_MS = 3000;
+// (Longer, if it is the crowd's faces - the building painted again with
+// them.)
+const WARM_FACES_MS = 3000;
+// (And longest, if it is the arena still coming in: the building, the baskets,
+// the chairs and the people in them. A game with none of it round it is no
+// picture of one - and each, as it comes into the game, most of a second's
+// freeze on a phone. Its files are on the device but for the first game in a
+// building, and fetched while that one is built: see public/sw.js and
+// bowlData.ts fetchBowlAhead. So only a poor connection ever waits this long,
+// the lead-in's doors shut over it.)
+const WARM_ARENA_MS = 10_000;
 // (Longer still, if it is the heads of a scene that waits for them - see
 // authored.ts headsFirst: made the first time they are wanted, and had by it
 // from then on. A phone makes them one at a time, a moment's rest after each
@@ -1964,7 +1972,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			gpu &&
 			warming?.first !== undefined &&
 			warming.at !== undefined &&
-			lk.headsWait &&
+			(lk.headsWait || (!!gpu.coming && now - warming.first > WARM_MOST_MS)) &&
 			now - warming.at < WARM_WAIT_MS
 		) {
 			heldBack(now, "heads with depth");
@@ -2585,6 +2593,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			k: "over",
 			dip: o,
 			flash,
+			veiled: cardOnly,
 			sting,
 			side: s.wipeSide,
 			replay: !!replay,
@@ -2885,6 +2894,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				try {
 					const copied = showOn(card, canvas, pc.size, fw, fh);
 					drawnOn = !!go?.();
+					// (Off the page: its black and its white in the picture - see
+					// gpu/veil.ts.)
+					if (cardOnly && drawnOn) {
+						drawVeil(card.gl, fw, fh, o, flash);
+					}
 					if (copied && drawnOn) {
 						gameShown(card, ctx, fw, fh);
 					}
@@ -2952,9 +2966,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					// (The arena, and the crowd's faces - the building painted
 					// again with them - waited for longer: see WARM_ARENA_MS.)
 					const arena =
-						!lk.faced && detailNow().crowd && crowdFacesComing()
+						gpu?.coming ??
+						(!lk.faced && detailNow().crowd && crowdFacesComing()
 							? "crowd's faces"
-							: gpu?.coming;
+							: undefined);
 					const making =
 						makingNow() ?? (lk.headsWait ? "heads with depth" : arena);
 					if (
@@ -2965,7 +2980,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 									? WARM_HEADS_TOUCH_MS
 									: WARM_HEADS_MS
 								: arena
-									? WARM_ARENA_MS
+									? gpu?.coming
+										? WARM_ARENA_MS
+										: WARM_FACES_MS
 									: WARM_MOST_MS)
 					) {
 						warming = undefined;

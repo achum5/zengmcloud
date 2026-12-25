@@ -59,7 +59,14 @@ import {
 } from "./bowlFans.ts";
 import { FAN_SOFT, paintedFansForced } from "./fanPictures.ts";
 import { benchStep } from "./gpu/bench.ts";
-import { css, DrawnFrom } from "./gpu/gl.ts";
+import {
+	compile,
+	compileSoon,
+	css,
+	DrawnFrom,
+	type Prog,
+	type ProgSoon,
+} from "./gpu/gl.ts";
 import { ManyDraws } from "./gpu/manyDraws.ts";
 import { COURT_W } from "./geometry.ts";
 import {
@@ -1039,10 +1046,6 @@ void main() {
 	o = vec4(tone(vec3(0.42, 0.42, 0.44) * uGain * lit) * a, a);
 }`;
 
-type Prog = {
-	p: WebGLProgram;
-	u: (name: string) => WebGLUniformLocation | null;
-};
 // (`kept`: each of its pictures kept on the card once it is up, the last
 // KEPT_MOST of them - the boards' screens, changed over every few tenths of a
 // second, each sent only once, not each time it comes round again.)
@@ -1059,12 +1062,14 @@ const KEPT_MOST = 16;
 type Works = {
 	gl: WebGL2RenderingContext;
 	canvas: PicCanvas;
+	// (Its programs waited for: see cardFor.)
+	now: boolean;
 	shell: Prog;
 	seats: Prog;
 	// The people rendered in Blender (unless they won't compile here):
-	// each put together once a game, then drawn - their programs made the
-	// first time they are wanted (see people).
-	people: () => boolean;
+	// each put together once a game, then drawn (see people: undefined while
+	// their programs are still being made).
+	people: () => boolean | undefined;
 	fans3d?: Prog;
 	fanBake?: Prog;
 	bakeVao?: WebGLVertexArrayObject;
@@ -1160,43 +1165,36 @@ const letGoOfSheets = () => {
 };
 const sheetsUsed = unusedFor(KEEP_MS, letGoOfSheets);
 
-const compile = (
-	gl: WebGL2RenderingContext,
-	vert: string,
-	frag: string,
-): Prog | undefined => {
-	const p = gl.createProgram();
-	for (const [type, src] of [
-		[gl.VERTEX_SHADER, vert],
-		[gl.FRAGMENT_SHADER, frag],
-	] as const) {
-		const sh = gl.createShader(type);
-		if (!sh) {
-			return undefined;
-		}
-		gl.shaderSource(sh, src);
-		gl.compileShader(sh);
-		if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-			console.warn("bowl gl:", gl.getShaderInfoLog(sh));
-			return undefined;
-		}
-		gl.attachShader(p, sh);
+// WHAT DRAWS A BUILDING, MADE BEFORE THERE IS ONE. Its file is megabytes, its
+// programs none of them: asked for as soon as a card is to have one (see
+// bowlAhead), all of them handed to the card to make while it draws the rest,
+// and nothing of the building drawn till they are. Made as the first of it was
+// drawn, the card did nothing else till they were: under black, a longer
+// black - and its file in late, on a poor connection, the game going on without
+// it, stopped for a second and a half in the middle of a play.
+type Programs = Record<
+	"shell" | "seats" | "card" | "fans3d" | "fanBake" | "cloth" | "rod",
+	ProgSoon
+>;
+const programsOn = new WeakMap<WebGL2RenderingContext, Programs>();
+const programsOf = (gl: WebGL2RenderingContext): Programs => {
+	let p = programsOn.get(gl);
+	if (!p) {
+		p = {
+			shell: compileSoon(gl, SHELL_VERT, SHELL_FRAG),
+			seats: compileSoon(gl, SEAT_VERT, SEAT_FRAG),
+			card: compileSoon(gl, CARD_VERT, CARD_FRAG),
+			fans3d: compileSoon(gl, FAN3D_VERT, FAN3D_FRAG),
+			fanBake: compileSoon(gl, FANBAKE_VERT, FANBAKE_FRAG),
+			cloth: compileSoon(gl, BANNER_VERT, BANNER_FRAG),
+			rod: compileSoon(gl, ROD_VERT, ROD_FRAG),
+		};
+		programsOn.set(gl, p);
 	}
-	gl.linkProgram(p);
-	if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-		console.warn("bowl gl:", gl.getProgramInfoLog(p));
-		return undefined;
-	}
-	const at = new Map<string, WebGLUniformLocation | null>();
-	return {
-		p,
-		u: (name) => {
-			if (!at.has(name)) {
-				at.set(name, gl.getUniformLocation(p, name));
-			}
-			return at.get(name)!;
-		},
-	};
+	return p;
+};
+export const bowlAhead = (gl: WebGL2RenderingContext) => {
+	programsOf(gl);
 };
 
 const attrib = (
@@ -1389,12 +1387,19 @@ const start = (): typeof card => {
 const worksOnto = (
 	gl: WebGL2RenderingContext,
 	canvas: PicCanvas,
-): Works | null => {
-	const shell = compile(gl, SHELL_VERT, SHELL_FRAG);
-	const seats = compile(gl, SEAT_VERT, SEAT_FRAG);
-	const cardP = compile(gl, CARD_VERT, CARD_FRAG);
-	if (!shell || !seats || !cardP) {
+	now: boolean,
+): Works | null | undefined => {
+	const progs = programsOf(gl);
+	const [shell, seats, cardP] = [
+		progs.shell(now),
+		progs.seats(now),
+		progs.card(now),
+	];
+	if (shell === null || seats === null || cardP === null) {
 		return null;
+	}
+	if (!shell || !seats || !cardP) {
+		return undefined;
 	}
 	gl.bindVertexArray(null);
 	const cornerBuf = bufferOn(gl, new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]));
@@ -1455,16 +1460,17 @@ const worksOnto = (
 
 	// THE PEOPLE RENDERED IN BLENDER, ONTO THE CARD: the first time they are
 	// wanted (see paint), not before - two programs, and what each reads.
-	let peopleTried = false;
-	const people = (): boolean => {
-		if (peopleTried) {
-			return !!works.fans3d;
+	const people = (): boolean | undefined => {
+		if (works.fans3d) {
+			return true;
 		}
-		peopleTried = true;
-		const fans3d = compile(gl, FAN3D_VERT, FAN3D_FRAG);
-		const fanBake = compile(gl, FANBAKE_VERT, FANBAKE_FRAG);
-		if (!fans3d || !fanBake) {
+		const fans3d = progs.fans3d(now);
+		const fanBake = progs.fanBake(now);
+		if (fans3d === null || fanBake === null) {
 			return false;
+		}
+		if (!fans3d || !fanBake) {
+			return undefined;
 		}
 		const bakeVao = gl.createVertexArray();
 		gl.bindVertexArray(bakeVao);
@@ -1500,6 +1506,7 @@ const worksOnto = (
 	const works: Works = {
 		gl,
 		canvas,
+		now,
 		shell,
 		seats,
 		people,
@@ -2022,13 +2029,18 @@ const cardIn = (
 	gl: WebGL2RenderingContext,
 	canvas: PicCanvas,
 	bowl: Bowl,
+	// (Its programs waited for, if they are still being made.)
+	now = false,
 ): Card | undefined => {
 	let c = inBowls.get(gl);
 	if (c === undefined || (c && c.bowl !== bowl)) {
 		let w = worksOn.get(gl);
 		try {
 			if (w === undefined) {
-				w = worksOnto(gl, canvas);
+				w = worksOnto(gl, canvas, now);
+				if (w === undefined) {
+					return undefined;
+				}
 				worksOn.set(gl, w);
 			}
 			const next = w && gameIn(w, bowl);
@@ -2058,7 +2070,7 @@ const cardFor = (bowl: Bowl, game: object): Card | undefined => {
 		return undefined;
 	}
 	turnOn(card.gl, game);
-	return cardIn(card.gl, card.canvas, bowl);
+	return cardIn(card.gl, card.canvas, bowl, true);
 };
 
 export type BowlStand = {
@@ -2196,11 +2208,14 @@ const bannersOn = (c: Works): BannersOn | null | undefined => {
 		return undefined;
 	}
 	const { gl } = c;
-	const cloth = compile(gl, BANNER_VERT, BANNER_FRAG);
-	const rod = compile(gl, ROD_VERT, ROD_FRAG);
-	if (!cloth || !rod) {
+	const progs = programsOf(gl);
+	const [cloth, rod] = [progs.cloth(c.now), progs.rod(c.now)];
+	if (cloth === null || rod === null) {
 		c.banners = null;
 		return null;
+	}
+	if (!cloth || !rod) {
+		return undefined;
 	}
 	// (Made in the middle of the bowl's drawing, the pictures' array still
 	// bound: let go of first, or the index lists made here go into it in
@@ -2554,6 +2569,7 @@ export const drawBowl = (
 // while by what still points at it.)
 export const bowlOffCard = (gl: WebGL2RenderingContext) => {
 	worksOn.delete(gl);
+	programsOn.delete(gl);
 };
 
 // THE BOWL ON THE CARD THE WHOLE GAME IS DRAWN ON (see gpu/scene.ts), first,
@@ -2957,12 +2973,11 @@ const paint = (
 	// drawn or are slow to come in - nobody in the seats till one or the
 	// other - and under a test of the card: see gpu/bench.ts.)
 	const pool = look.crowd.pool;
-	const bake =
-		!!pool.palette &&
-		!paintedFansForced() &&
-		benchStep()?.cut !== "fans" &&
-		works.people();
-	const baked = bake
+	const wanted =
+		!!pool.palette && !paintedFansForced() && benchStep()?.cut !== "fans";
+	const drawable = wanted && works.people();
+	const bake = drawable !== false;
+	const baked = drawable
 		? bakedOf(c, pool, sheetWanted(), cam.seat !== undefined)
 		: undefined;
 	const painted = !baked && (!bake || sheetsLate(c)) && works.painted();
@@ -3053,9 +3068,7 @@ const paint = (
 
 	// The shell.
 	const light = shellOn(c, bowl, look, m, cam);
-	c.coming =
-		(!!c.bowl.lm && !light) ||
-		(!!bake && !baked && !!works.fanBake && !!works.bakeVao && !c.bakeFails);
+	c.coming = (!!c.bowl.lm && !light) || (bake && !baked && !c.bakeFails);
 	// (From over a low building's ceiling, down through it: its faces turned
 	// the other way not drawn.)
 	if (over) {

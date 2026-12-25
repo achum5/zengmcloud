@@ -252,6 +252,154 @@ self.addEventListener("activate", (event) => {
 	}
 });
 
+// THE 3D GAME'S OWN FILES, KEPT ONCE A GAME HAS USED THEM: the arenas, the
+// heads and their hair, the city films, what the games are staged from (its
+// sounds have a store of their own: see court3d/sound/files.ts). Too much to
+// save with every version (350 MB, most of it other teams' arenas), so none of
+// it was - and the site has the browser ask after each of them again every
+// time. A game's start was dozens of those questions, on a phone with a poor
+// connection a long wait or all of it fetched again: the game played on a floor
+// in the dark, and stopped as its arena came in.
+//
+// So each is saved under what is in it (KEPT_FILES: tools/build/buildSw.ts has
+// each one's hash in this build). One that is the same in the next version is
+// still there for it, and one that isn't is never served as it: no version
+// number to remember to bump, and nothing asked of the site.
+const KEPT = "game-files";
+const KEPT_FILES = new Map(
+	Object.entries(self.__GAME_FILES ?? {}).flatMap(([folder, files]) =>
+		Object.entries(files).map(([name, hash]) => [`/${folder}/${name}`, hash]),
+	),
+);
+// (This much of them at the most, the ones saved first let go of first: some
+// 30 arenas and all that every game uses.)
+const KEPT_MOST_BYTES = 150 * 1024 * 1024;
+const keptKey = (path, bytes) =>
+	`${path}?is=${KEPT_FILES.get(path)}${bytes === undefined ? "" : `&bytes=${bytes}`}`;
+
+// The first of a file's sha256 (as buildSw.ts gameFiles writes it).
+const KEPT_HASH_BYTES = 9;
+const keptHash = async (body) => {
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
+	let binary = "";
+	for (const byte of digest.subarray(0, KEPT_HASH_BYTES)) {
+		binary += String.fromCharCode(byte);
+	}
+	return btoa(binary).replaceAll("+", "-").replaceAll("/", "_");
+};
+
+// What is saved, by its key without how long it is: looked through once, then
+// kept up with (this service worker is the only one that writes).
+let keptThere;
+const keptNow = () => {
+	keptThere ??= (async () => {
+		const cache = await self.caches.open(KEPT);
+		const there = new Map();
+		for (const { url } of await cache.keys()) {
+			const at = new URL(url);
+			there.set(`${at.pathname}?is=${at.searchParams.get("is")}`, {
+				url,
+				bytes: Number(at.searchParams.get("bytes")),
+			});
+		}
+		return { cache, there };
+	})().catch((error) => {
+		keptThere = undefined;
+		throw error;
+	});
+	return keptThere;
+};
+// (No room left on the device for the game itself: these go first.)
+registerQuotaErrorCallback(() => {
+	keptThere = undefined;
+	return self.caches.delete(KEPT);
+});
+
+const keep = async (path, response) => {
+	if (response.status !== 200) {
+		return;
+	}
+	const body = await response.arrayBuffer();
+	// (The site a version on from this one, or its page under this name: not
+	// this file.)
+	if ((await keptHash(body)) !== KEPT_FILES.get(path)) {
+		return;
+	}
+	const { cache, there } = await keptNow();
+	let room = KEPT_MOST_BYTES - body.byteLength;
+	for (const { bytes } of there.values()) {
+		room -= bytes;
+	}
+	for (const [key, { url, bytes }] of there) {
+		if (room >= 0) {
+			break;
+		}
+		there.delete(key);
+		await cache.delete(url);
+		room += bytes;
+	}
+	const url = new URL(keptKey(path, body.byteLength), self.location.href).href;
+	const type = response.headers.get("content-type");
+	await cache.put(
+		url,
+		new Response(body, { headers: type ? { "content-type": type } : {} }),
+	);
+	there.set(keptKey(path), { url, bytes: body.byteLength });
+};
+
+// (On its way already, for another part of the game or fetched ahead: the one
+// download answers them all.)
+const comingIn = new Map();
+const keptOrFetched = async ({ request, url, event }) => {
+	const path = url.pathname;
+	try {
+		const { cache, there } = await keptNow();
+		const has = there.get(keptKey(path));
+		if (has) {
+			const saved = await cache.match(has.url);
+			if (saved) {
+				return saved;
+			}
+			there.delete(keptKey(path));
+		}
+	} catch {
+		// (The phone's storage can fail: from the site then.)
+	}
+	let coming = comingIn.get(path);
+	if (!coming) {
+		coming = fetch(request.url, { credentials: "same-origin" });
+		comingIn.set(path, coming);
+		event.waitUntil(
+			coming
+				.then((response) => keep(path, response.clone()))
+				.catch(() => {})
+				.then(() => comingIn.delete(path)),
+		);
+	}
+	return (await coming).clone();
+};
+registerRoute(
+	({ request, url, sameOrigin }) =>
+		sameOrigin &&
+		KEPT_FILES.has(url.pathname) &&
+		// (A piece of a file: the browser's own business.)
+		!request.headers.has("range"),
+	keptOrFetched,
+);
+// (Those of versions gone by.)
+const dropOldKept = async () => {
+	const { cache, there } = await keptNow();
+	for (const [key, { url }] of there) {
+		if (keptKey(new URL(url).pathname) !== key) {
+			there.delete(key);
+			await cache.delete(url);
+		}
+	}
+};
+self.addEventListener("activate", (event) => {
+	event.waitUntil(dropOldKept().catch(() => {}));
+});
+
 // OPENING THE GAME ALWAYS ANSWERS WITH A PAGE: the saved one, or the site's,
 // or, with neither to be had, one that says so and can load again. An error
 // here is the browser's own error page, which an installed app has no way out

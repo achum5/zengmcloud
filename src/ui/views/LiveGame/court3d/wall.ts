@@ -117,7 +117,8 @@ export type CourtSays =
 	// THE SOUND, each frame (see sound/score.ts).
 	| { k: "sound"; score: SoundScore }
 	// WHAT IS OVER THE PICTURE, each frame: how dark it is dipped (0 to 1),
-	// how white a replay's flash is, the wipe (0 to 1 across - none, off it)
+	// how white a replay's flash is (`veiled`: both in the picture already - see
+	// gpu/veil.ts), the wipe (0 to 1 across - none, off it)
 	// and whose it is ([visitors, home]), a replay showing, where the ball is
 	// on the picture (shares of it - the caption over it faint), and the
 	// picture's size (CSS px). And now and then, where the score bug and the
@@ -127,6 +128,7 @@ export type CourtSays =
 			k: "over";
 			dip: number;
 			flash: number;
+			veiled: boolean;
 			sting: number | undefined;
 			side: 0 | 1;
 			replay: boolean;

@@ -7,7 +7,9 @@ import {
 } from "./courtInput.ts";
 import { type ClipLines, dropStagedCourt, stageCourt } from "./stageCourt.ts";
 import { switchesOf } from "./switches.ts";
-import { homeLeftOf } from "./neutralSite.ts";
+import { gameBowlKey, homeLeftOf } from "./neutralSite.ts";
+import { fetchBowlAhead } from "./bowlData.ts";
+import { gpuHere } from "./gpu/setting.ts";
 import type { CourtInput } from "./director.ts";
 import { headsAhead } from "./headsAhead.ts";
 
@@ -55,6 +57,16 @@ export const courtInputOf = (
 	};
 };
 
+// THE BUILDING A GAME IS IN, its files on this device by the time its court
+// asks for them (see bowlData.ts fetchBowlAhead).
+export const buildingAhead = (boxScore: any) => {
+	if (!gpuHere() || !boxScore || boxScore.practiceGym) {
+		return;
+	}
+	const [home] = courtTeamsOf(boxScore.teams, boxScore.replayLooks);
+	fetchBowlAhead(gameBowlKey(home, seasonOf(boxScore), boxScore.arena));
+};
+
 export const prestageCourt = (
 	events: any[],
 	boxScore: any,
@@ -70,6 +82,7 @@ export const prestageCourt = (
 	});
 	// (And its men's heads made, so that it has them from its first frame.)
 	headsAhead(boxScore).catch(() => {});
+	buildingAhead(boxScore);
 };
 
 // Turned down after all: not kept, and not staged on any further.

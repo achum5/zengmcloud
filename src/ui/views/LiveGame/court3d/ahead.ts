@@ -11,7 +11,7 @@ import {
 } from "./aheadAsk.ts";
 import { makeClockJoin } from "./clockJoin.ts";
 import { headsAhead } from "./headsAhead.ts";
-import { courtInputOf } from "./prestage.ts";
+import { buildingAhead, courtInputOf } from "./prestage.ts";
 import { logLine } from "./runLog.ts";
 import { GAMES_KEPT } from "./savedParts.ts";
 import { dropStagedCourt, leftToBuild, stageAhead } from "./stageCourt.ts";
@@ -94,6 +94,7 @@ const stageOne = async (
 		builtAhead(gid);
 		// (And its men's heads: made once nothing is being built.)
 		headsAhead(feed.initialBoxScore).catch(() => {});
+		buildingAhead(feed.initialBoxScore);
 		return "done";
 	} catch (error) {
 		if (aside) {
