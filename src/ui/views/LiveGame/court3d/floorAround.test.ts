@@ -19,6 +19,44 @@ const near = (a: ArrayLike<number>, b: ArrayLike<number>, by = 2) =>
 	[0, 1, 2].every((i) => Math.abs(a[i]! - b[i]!) <= by);
 
 describe("the floor round the court", () => {
+	test("a building's own floor from where the court ends, the court's edge carried that far", () => {
+		const rect = { x0: -13, y0: -12, x1: 107, y1: 62 };
+		const W = Math.round((rect.x1 - rect.x0) * AROUND_PX);
+		const out = new Uint8ClampedArray(
+			W * Math.round((rect.y1 - rect.y0) * AROUND_PX) * 4,
+		);
+		const n = 104 * AROUND_PX;
+		const sides = [n, n, n, n].map((k) =>
+			new Array<RGB>(k).fill(GREEN),
+		) as Sides;
+		paintAround(
+			out,
+			rect,
+			{ x: -5, y: -2.5, w: 104, h: 55 },
+			sides,
+			AROUND_PX,
+			{
+				side: 4.4,
+				end: 12,
+				color: "#17181b",
+			},
+		);
+		const at = (x: number, y: number) => {
+			const o =
+				(Math.floor((y - rect.y0) * AROUND_PX) * W +
+					Math.floor((x - rect.x0) * AROUND_PX)) *
+				4;
+			return out.slice(o, o + 3);
+		};
+		for (const y of [-8, 58]) {
+			assert.isTrue(near(at(47, y), [23, 24, 27]));
+		}
+		assert.isTrue(near(at(47, -4), GREEN));
+		assert.isTrue(near(at(47, 54), GREEN));
+		assert.isTrue(near(at(-10, 25), GREEN));
+		assert.isTrue(near(at(-12.5, 25), [23, 24, 27]));
+	});
+
 	test("reads each cell of an edge band as its middle color, what of it is there", () => {
 		// 8 px along, 2 down: green but for one white pixel, then nothing.
 		const w = 8;

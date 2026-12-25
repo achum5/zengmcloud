@@ -3,6 +3,7 @@ import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import { type Camera, MAIN_RIG } from "./camera.ts";
 import { farFloor } from "./farFloor.ts";
+import type { OwnFloor } from "./floorAround.ts";
 import { COURT_H, COURT_W, type HungClock } from "./geometry.ts";
 import {
 	type DownLight,
@@ -1082,6 +1083,8 @@ export const COLLEGE_BOWLS: Record<
 		board?: BoardStyle | BuildingBoard;
 		// Its seats' shells, where they aren't the color of what is sat on.
 		seatShell?: string;
+		// Its own floor, from the court's edge out to the stands.
+		floor?: OwnFloor;
 	}
 > = {
 	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats
@@ -1541,6 +1544,7 @@ export const COLLEGE_BOWLS: Record<
 		tier: 1,
 		board: "billow",
 		seatShell: "#17181b",
+		floor: { side: 4.4, end: 12.3, color: "#17181b" },
 		colors: {
 			tread: "#3a3a3c",
 			concreteL: "#8a8983",
