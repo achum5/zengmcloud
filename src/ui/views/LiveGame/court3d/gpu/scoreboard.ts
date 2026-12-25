@@ -162,6 +162,7 @@ export const BUILDING_BOARDS = [
 	"marquee",
 	"trestle",
 	"taper",
+	"swell",
 	"campus",
 	"campusLarge",
 	"campusSmall",

@@ -1505,6 +1505,30 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#77797c",
 		},
 	},
+	// Thompson-Boling Arena's (its cameras solved off ten photos from its seats,
+	// arenas/college/1-mega-thompson-boling): eight flats, thirty rows and
+	// twenty-four over a ribbon board all round, two floors of suites along the
+	// far side in place of the upper ones, white trusses both ways; four
+	// screens swelling out in their middles over a ring, one on a pier in each
+	// upper corner. (Its low walls in greys: a school's own, SchoolArena trim.)
+	boling: {
+		v: 1,
+		tier: 1,
+		board: "swell",
+		seatShell: "#17181b",
+		colors: {
+			tread: "#3a3a3c",
+			concreteL: "#8a8983",
+			slab: "#5a5a5c",
+			plaster: "#c9c2b0",
+			suiteWall: "#cdbf9f",
+			suiteFloor: "#5b5148",
+			cream: "#d9cdb0",
+			column: "#75757a",
+			steel: "#c9c4b2",
+			ceiling: "#1d1e22",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
