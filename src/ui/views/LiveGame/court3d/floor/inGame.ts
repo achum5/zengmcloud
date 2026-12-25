@@ -6182,7 +6182,9 @@ export const spliceFloor = (
 				const now = R + k * STEP;
 				const from = Math.max(now, won);
 				let t = from;
-				const till = after!.next + COMES_PAST;
+				// (Never past the latest: the floor may play nothing more, and the ball
+				// not get there at all.)
+				const till = Math.min(after!.next + COMES_PAST, won + COMES_LATEST);
 				const far = (q: Pt) => Math.hypot(q.x - to.x, q.y - to.y);
 				while (t < till && far(b.spotAt(t)) > COMES_AT) {
 					t += STEP;
@@ -6194,10 +6196,7 @@ export const spliceFloor = (
 					const feet = far(whereAt(b, k - 1)) - COMES_AT;
 					t = Math.max(t, go + (feet / COMES_RUN) * 1000);
 				}
-				if (
-					t >= Math.min(till, won + COMES_LATEST) ||
-					t <= from + COMES_LEAST
-				) {
+				if (t >= till || t <= from + COMES_LEAST) {
 					return;
 				}
 				const five = [b, ...ours.filter((o) => o !== b)];
