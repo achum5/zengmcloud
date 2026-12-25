@@ -89,7 +89,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // and four more under them, one bent along the wall over each corner and a
 // long low one across each end (its build_bulge);
 // Foster Pavilion's none over the floor, a wide one with a gabled top before
-// each end wall (its build_gable); the Spanos Center's none over the floor either,
+// each end wall (its build_gable); the Dean Dome's none over the floor, a long
+// one out over each corner (its build_quarters); the Spanos Center's none over the floor either,
 // one on the wall over three of its corners' doors (its build_lodge);
 // the Robins Center's low drum with a round sheet under it, a big screen
 // between two signs over each corner (its build_disc); the Reilly Center's two
@@ -101,15 +102,20 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // back, upright, each the picture between a panel per team over the score, a
 // small one on an end's wall (its build_slab); Levien Gymnasium's none over the
 // floor, two big screens on one end's wall and an old scoreboard of bulbs on the
-// other's (its build_gym); Kirby Sports Center's a small box of four leaning in
-// at their feet, the score along the foot of each, a mark on its black corners
-// and under it, two old ones on an end's wall (its build_cant); Allen
-// Fieldhouse's four over a painted case of digits, the team's name in letters
-// standing on top, four more in under it, a wide one on the walls across two of the upper corners (its build_marquee);
-// Assembly Hall's two long ones and two short held apart on bare trusses, a
-// panel per team beside each picture, the name standing on it (its
-// build_trestle). The four-sided one again, at a college's sizes: a big
-// building's, Rupp Arena's, Cameron Indoor's (its CUBES).
+// other's (its build_gym); Hammel Court's none either, a scoreboard of bulbs on
+// each end's wall, the one longer than the other (its build_bulbs); Kirby Sports
+// Center's a small box of four leaning in at their feet, the score along the foot
+// of each, a mark on its black corners and under it, two old ones on an end's
+// wall (its build_cant); Allen Fieldhouse's four over a painted case of digits,
+// the team's name in letters standing on top, four more in under it, a wide one on
+// the walls across two of the upper corners (its build_marquee); Assembly Hall's
+// two long ones and two short held apart on bare trusses, a panel per team beside
+// each picture, the name standing on it (its build_trestle); Pauley Pavilion's four
+// leaning out over their feet, the panels between them narrower down, under a
+// crown with the building's name on it, over a ring and a drum, a long one low
+// on the wall across each of the floor's corners (its build_taper). The
+// four-sided one again, at a college's sizes: a big building's, Rupp Arena's, Cameron Indoor's
+// (its CUBES).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -143,6 +149,7 @@ export const BUILDING_BOARDS = [
 	"bulge",
 	"waist",
 	"gable",
+	"quarters",
 	"lodge",
 	"disc",
 	"fold",
@@ -150,9 +157,11 @@ export const BUILDING_BOARDS = [
 	"hood",
 	"slab",
 	"gym",
+	"bulbs",
 	"cant",
 	"marquee",
 	"trestle",
+	"taper",
 	"campus",
 	"campusLarge",
 	"campusSmall",
@@ -357,6 +366,7 @@ const FILES: Record<BoardFile, number> = {
 	bulge: 1,
 	waist: 1,
 	gable: 1,
+	quarters: 1,
 	lodge: 1,
 	disc: 1,
 	fold: 1,
@@ -364,6 +374,7 @@ const FILES: Record<BoardFile, number> = {
 	hood: 1,
 	slab: 1,
 	gym: 1,
+	bulbs: 1,
 	cant: 1,
 	clocks: 1,
 	hoop: 1,
@@ -377,6 +388,7 @@ const FILES: Record<BoardFile, number> = {
 	campusSmall: 1,
 	marquee: 2,
 	trestle: 1,
+	taper: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {
@@ -666,7 +678,8 @@ export const atlasFine = (data: BoardNote, phone: boolean): number => {
 	if (!phone) {
 		return 1;
 	}
-	const main = data.regions.mainLong ?? data.regions.wrap;
+	const main =
+		data.regions.mainLong ?? data.regions.wrap ?? data.regions.digitsLong;
 	const perFt = main ? main.w / main.ft[0] : ATLAS_PER_FT;
 	// (A whole number of pixels across and down.)
 	return Math.min(

@@ -74,13 +74,21 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: Levien Gymnasium, 160 plays of 19 home games, 2024 to 2026: the
 	// fuller houses - light blue benches show where nobody sits.)
 	levien: [0.174, 0.109],
+	// (College: Hammel Court, 118 pictures of two home games of 2025: ten rows
+	// under a white wall, dark benches, dark coats.)
+	hammel: [0.14, 0.09],
 	// (College: the Kirby Sports Center, 132 plays of 30 home games, 2023 to
 	// 2026.)
 	kirby: [0.102, 0.054],
+	// (140 plays of 42 of North Carolina's home games.)
+	deanDome: [0.152, 0.091],
 	// (College: Allen Fieldhouse, 431 pictures of 33 home games.)
 	allen: [0.058, 0.025],
 	// (College: Assembly Hall, 70 plays of 30 home games, 2024 to 2026.)
 	assembly: [0.085, 0.069],
+	// (College: Pauley Pavilion, 195 pictures of 49 home games, 2022 to 2026: the
+	// fuller houses, as Levien.)
+	pauley: [0.092, 0.054],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -309,9 +317,12 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	smith: [0.115, 1.07],
 	gersten: [0.137, 1.02],
 	levien: [0.107, 1],
+	hammel: [0.113, 1],
 	kirby: [0.112, 1],
+	deanDome: [0.125, 1.28],
 	allen: [0.068, 1.08],
 	assembly: [0.085, 0.96],
+	pauley: [0.097, 1.07],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

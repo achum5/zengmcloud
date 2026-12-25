@@ -67,11 +67,20 @@ const NAMES = new Set([
 	"band",
 	// (Levien Gymnasium's: the old scoreboard on its wall.)
 	"digits",
+	// (Hammel Court's two.)
+	"digitsLong",
+	"digitsShort",
 	// (Allen Fieldhouse's: the painted case under its screens, the letters on top.)
 	"scoreCase",
 	"scoreCorner",
 	"title",
 	"wayScreen",
+	// (Pauley Pavilion's: the strips up its screens' sides, the panels between
+	// them, the name round the drum under it and the sheet under that.)
+	"edge",
+	"wing",
+	"drum",
+	"wheel",
 ]);
 
 describe("the boards over center court built in Blender", () => {
@@ -111,6 +120,7 @@ describe("the boards over center court built in Blender", () => {
 		"bulge",
 		"waist",
 		"gable",
+		"quarters",
 		"lodge",
 		"disc",
 		"fold",
@@ -118,8 +128,10 @@ describe("the boards over center court built in Blender", () => {
 		"hood",
 		"slab",
 		"gym",
+		"bulbs",
 		"cant",
 		"marquee",
+		"taper",
 	] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
@@ -157,12 +169,18 @@ describe("the boards over center court built in Blender", () => {
 			if (low === Infinity) {
 				low = z0;
 			}
-			// (Levien Gymnasium's are on its two end walls, over the doors.)
-			assert.isAbove(low, style === "gym" ? 9 : 20);
+			// (Levien Gymnasium's and Hammel Court's are on their two end walls,
+			// over the doors.)
+			assert.isAbove(low, ["gym", "bulbs"].includes(style) ? 9 : 20);
 			// (A small building's, nothing but screens on its walls: not as tall.)
 			assert.isAbove(
 				z1,
-				low + (["lodge", "wall", "gym"].includes(style) ? 10 : 15),
+				low +
+					(style === "bulbs"
+						? 8
+						: ["lodge", "wall", "gym"].includes(style)
+							? 10
+							: 15),
 			);
 		});
 
@@ -172,7 +190,8 @@ describe("the boards over center court built in Blender", () => {
 			const fine = atlasFine(data, true);
 			const [aw, ah] = data.atlas.map((n) => n * fine);
 			assert.isTrue(Number.isInteger(aw) && Number.isInteger(ah));
-			const main = data.regions.mainLong ?? data.regions.wrap!;
+			const main =
+				data.regions.mainLong ?? data.regions.wrap ?? data.regions.digitsLong!;
 			assert.isTrue(fine === 1 || (main.w / main.ft[0]) * fine >= 15);
 			const boxes = Object.values(data.regions).map((r) =>
 				atlasBox(fine, r.x, r.y, r.w, r.h),
@@ -321,6 +340,41 @@ describe("a building's own boards", () => {
 		}
 		assert.strictEqual(ends.size, 2);
 	});
+
+	test("the Dean Dome's: a hundred feet wide over each corner, facing the floor, none over it, each team's own panel on it", async () => {
+		const b = await load("quarters");
+		assert.sameMembers(Object.keys(b.regions), [
+			"mainLong",
+			"teamHome",
+			"teamAway",
+			"field",
+		]);
+		const screen = BOARD_MATERIALS.indexOf("screen");
+		const corners = new Map<string, [number, number][]>();
+		for (let k = 0; k < b.points; k++) {
+			if (b.mat[k * 4] !== screen) {
+				continue;
+			}
+			const [x, y, z] = [0, 1, 2].map((i) => b.pos[k * 4 + i]! * b.unit);
+			assert.isTrue(Math.abs(x! - 47) > 60 && Math.abs(y! - 25) > 50);
+			assert.isAbove(z!, 65);
+			assert.isBelow(z!, 95);
+			const nx = b.mat[k * 4 + 1]! / 127.5 - 1;
+			const ny = b.mat[k * 4 + 2]! / 127.5 - 1;
+			assert.isAbove(nx * (47 - x!) + ny * (25 - y!), 0);
+			const key = `${x! > 47} ${y! > 25}`;
+			corners.set(key, [...(corners.get(key) ?? []), [x!, y!]]);
+		}
+		assert.strictEqual(corners.size, 4);
+		for (const at of corners.values()) {
+			// (From one end to the other.)
+			const wide = Math.max(
+				...at.flatMap(([x, y]) => at.map(([u, v]) => Math.hypot(x - u, y - v))),
+			);
+			assert.isAbove(wide, 95);
+			assert.isBelow(wide, 102);
+		}
+	});
 });
 
 describe("the clocks on the backs of the stanchions", () => {
@@ -400,7 +454,13 @@ test("a ring round the floor isn't drawn between it and a camera over it", async
 	assert.isFalse(boardInTheWay(from(47, 160, 85, [47, -40, 90]), ring));
 	assert.isFalse(boardInTheWay(from(47, 160, 85), cube));
 	// (On the end walls, and over the corners: drawn from anywhere.)
-	for (const style of ["wall", "gable", "corners", "wrap"] as const) {
+	for (const style of [
+		"wall",
+		"gable",
+		"corners",
+		"quarters",
+		"wrap",
+	] as const) {
 		const board = await load(style);
 		assert.isFalse(boardInTheWay(from(-35, 100, 90), board), style);
 		assert.isFalse(boardInTheWay(from(47, 230, 90), board), style);

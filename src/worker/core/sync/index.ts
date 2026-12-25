@@ -12,7 +12,12 @@ export { deleteSyncRoom } from "./loadSyncBackend.ts";
 export { getSyncEngine, setSyncEngine } from "./engineHolder.ts";
 export { setDraftReady } from "./draftReady.ts";
 export { sendLiveChatMessage } from "./liveChat.ts";
-export { setFaBoard, getMyFaBoard, faBoardActive } from "./faBoard.ts";
+export {
+	setFaBoard,
+	getMyFaBoard,
+	faBoardActive,
+	faBoardKnown,
+} from "./faBoard.ts";
 export { faBoardShown, faResultsShown, normalPrices } from "./faBoardShown.ts";
 export {
 	claimSyncAuthority,

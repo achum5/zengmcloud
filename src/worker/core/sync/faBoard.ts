@@ -21,6 +21,7 @@
 // In a league with a server of its own it goes otherwise, in the season too:
 // faSettle.ts.
 
+import isEqual from "fast-deep-equal";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { idb } from "../../db/index.ts";
@@ -48,6 +49,7 @@ const MOOD_ODDS_BASE = 1.5;
 
 let currentTransport: SyncTransport | undefined;
 let unsubscribe: (() => void) | undefined;
+// (Undefined until the room has said what they are: not the same as none.)
 let latestBoards: Record<string, FaBoardEntry | null> | undefined;
 
 export const setupFaBoard = (transport: SyncTransport) => {
@@ -58,11 +60,16 @@ export const setupFaBoard = (transport: SyncTransport) => {
 		return;
 	}
 	unsubscribe = transport.subscribeFaBoard?.((boards) => {
-		latestBoards = boards;
+		const before = shownPids();
+		latestBoards = boards ?? {};
+		// A page from before they came shows no board, and one of the team's other
+		// devices may have changed it. (The other teams' are never shown.)
+		if (!isEqual(before, shownPids())) {
+			void toUI("realtimeUpdate", [[]]);
+		}
 	});
 	// A page rendered before the room finished connecting (every fresh mobile
-	// load) computed its view with no board. Re-run the current view now that
-	// the board is live, so the Free Agents page picks it up.
+	// load) computed its view as if there were no boards at all.
 	void toUI("realtimeUpdate", [[]]);
 };
 
@@ -158,6 +165,13 @@ export const getMyFaBoard = (): FaBoardEntry | undefined => {
 	}
 	return boardsPerTeam().get(g.get("userTid"));
 };
+
+// Whether the room has said what this team's board is. Till then there is none to
+// show, nor to change: what's sent takes the place of the one it has.
+export const faBoardKnown = () => latestBoards !== undefined;
+
+const shownPids = () =>
+	faBoardKnown() ? (getMyFaBoard()?.pids ?? []) : undefined;
 
 export const faBoardActive = (): boolean =>
 	currentTransport !== undefined &&

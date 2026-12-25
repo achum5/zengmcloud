@@ -3,7 +3,7 @@ import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import { type Camera, MAIN_RIG } from "./camera.ts";
 import { farFloor } from "./farFloor.ts";
-import { COURT_H, COURT_W } from "./geometry.ts";
+import { COURT_H, COURT_W, type HungClock } from "./geometry.ts";
 import {
 	type DownLight,
 	downLight,
@@ -180,6 +180,9 @@ const ANCHORS = [
 	// (How high the retired numbers' own pipe across is, where that isn't as
 	// high as the titles'.)
 	"bannersNextZ",
+	// How much of the far side they hang along, in a hall whose end walls are
+	// nearer than a big building's 150 ft (0: that).
+	"bannersFar",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -1072,9 +1075,13 @@ export const COLLEGE_BOWLS: Record<
 		tier: number;
 		// Its baskets hang from the ceiling, nothing of them on the floor.
 		hung?: true;
+		// (Their shot clocks beside them, where not over the board.)
+		clock?: HungClock;
 		// (What its materials are, where not as the others' - see ARENA_BOWLS.)
 		colors?: ArenaBowl["colors"];
 		board?: BoardStyle | BuildingBoard;
+		// Its seats' shells, where they aren't the color of what is sat on.
+		seatShell?: string;
 	}
 > = {
 	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats
@@ -1087,6 +1094,30 @@ export const COLLEGE_BOWLS: Record<
 		// the others below that have their own.)
 		colors: { tread: "#8a867f", riser: "#6b6863", concrete: "#8a867f" },
 		board: "campusLarge",
+	},
+	// The Dean Dome's (Alex's photos and chart, arenas/college/1-mega-dean-dome):
+	// eight-sided, two decks right round under a hipped steel roof with a window
+	// in its top; its left end pulled in over a stage; no board over center court,
+	// a long one out over each corner. (Its own blue: SchoolArena paint.)
+	deanDome: {
+		v: 1,
+		tier: 1,
+		board: "quarters",
+		colors: {
+			slab: "#77736b",
+			riserL: "#5c5a55",
+			concreteL: "#8b877e",
+			gold: "#8c7c48",
+			woodDark: "#4c3b2c",
+			woodLight: "#c69a5e",
+			panel: "#d9dce0",
+			cream: "#b9ae98",
+			ceiling: "#8d8270",
+			boxFront: "#2b2f37",
+			column: "#9aa0a8",
+			steel: "#878c94",
+			alum: "#7b7e84",
+		},
 	},
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
@@ -1368,6 +1399,35 @@ export const COLLEGE_BOWLS: Record<
 			gold: "#7d828c",
 		},
 	},
+	// Hammel Court's (Alex's photos, arenas/college/10-gym-hammel, and two
+	// broadcasts): a college's small gym, ten rows of pulled-out bleachers up
+	// either side under bare steel joists, a painted wall behind each basket; no
+	// screens, a scoreboard of bulbs on each end's wall. (In greys, as Levien's.)
+	hammel: {
+		v: 1,
+		tier: 10,
+		board: "bulbs",
+		hung: true,
+		clock: { off: 2, z: 14.46, halfW: 0.95, halfH: 1.08, d: 3.44 },
+		colors: {
+			boxFront: "#454a54",
+			leather: "#4a4f59",
+			slats: "#8d929c",
+			gold: "#a5a9b0",
+			pilaster: "#3a3f48",
+			tread: "#8b8e92",
+			slab: "#a5a8ab",
+			riserL: "#5f6266",
+			concreteL: "#8d8f92",
+			plaster: "#dcdad4",
+			panel: "#8f9296",
+			ceiling: "#c9bfa4",
+			steel: "#d3c9ad",
+			wood: "#b9804a",
+			woodLight: "#d2ab74",
+			tanEdge: "#c25a2a",
+		},
+	},
 	// Kirby Sports Center's (Alex's photos, arenas/college/10-gym-kirby): a tan
 	// field house far longer than its stands, white steel and rows of bell lamps
 	// under its roof; fifteen rows of chairs up either side, a stand of benches
@@ -1419,6 +1479,30 @@ export const COLLEGE_BOWLS: Record<
 			ceiling: "#34383f",
 			steel: "#565b64",
 			concreteL: "#77777a",
+		},
+	},
+	// Pauley Pavilion's (photos and plans, arenas/college/3-large-pauley): eight
+	// flats, two decks with a wide open walk between them, padded seats in black
+	// shells, a gold ceiling's edge with a ribbon board right round it under dark
+	// trusses; four screens leaning out over a ring, a long one low on the wall
+	// at each of the floor's corners. (Its walls' fronts and the gold in greys: a
+	// school's own colors, SchoolArena paint.)
+	pauley: {
+		v: 1,
+		tier: 3,
+		board: "taper",
+		seatShell: "#17181b",
+		colors: {
+			boxFront: "#2f343d",
+			cream: "#67686b",
+			tread: "#3b3b3e",
+			concreteL: "#8b8a86",
+			slab: "#6b6a6b",
+			woodLight: "#c79a62",
+			woodDark: "#4a3022",
+			plaster: "#d5d6d8",
+			ceiling: "#77787b",
+			steel: "#77797c",
 		},
 	},
 };
