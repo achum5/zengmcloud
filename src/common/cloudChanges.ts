@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2206,
+		date: "2026-12-25",
+		text: "In 3D games, defenses leave the way to the rim open much less often: when somebody gets by his man, a teammate slides over into the lane the way NBA defenders do. Defenders getting back also spread out to their own men sooner instead of bunching up in the middle.",
+	},
+	{
 		n: 2205,
 		date: "2026-12-25",
 		text: "3D games on a slow connection start with the arena around the court instead of in the dark, and no longer stop for a second or two as it comes in. Your device now keeps the arenas and the other 3D files after the first game that uses them, so later games start a lot sooner.",

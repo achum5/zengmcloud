@@ -1,5 +1,4 @@
-// Men settle: no harder starts and stops than NBA ones' (steady.ts), the
-// next catcher's man among them (nextOff.ts).
+// Men settle: no harder starts and stops than NBA ones' (steady.ts).
 import { beforeAll, expect, test } from "vitest";
 import {
 	type LearnedResult,
@@ -8,7 +7,6 @@ import {
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
-import { NEXT_ON, NEXT_TO, nextOn } from "./nextOff.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let N: Nets;
@@ -27,16 +25,6 @@ const cases = fx as unknown as {
 	start: LearnedStart;
 	result: LearnedResult;
 }[];
-
-test("the man on the next catcher goes on as he is, and comes back at the last", () => {
-	for (const [c, row] of NEXT_ON.entries()) {
-		expect(row.length).toBe(NEXT_TO.length);
-		// (On his way out he goes on out, on his way in on in.)
-		expect(nextOn(c, 18, 10, 8)).toBeGreaterThan(9.5);
-		expect(nextOn(c, 18, 6, 8)).toBeLessThan(6.5);
-		expect(nextOn(c, 6, 8, 8)).toBeLessThan(nextOn(c, 12, 8, 8));
-	}
-});
 
 // How often a man is well off where going on as he was would have him, 0.4 s on.
 const hard = (set: Partial<Nets["settings"]>, offense: boolean) => {

@@ -312,14 +312,15 @@ NBA offenses, and put right by where the real five were and by how far off the
 ball, off the way to the rim and off the shooter they were in all - so what
 they do adds up to an NBA defense and does not drift from one. Nothing else
 says where they are meanwhile, but a screen on the man on the ball, a
-coverage, a closeout (`closeRuns.ts`), a pass in the air they stay out of the
-way of, and a man leaving the one it goes to next (`nextOff.ts`). A driver's
+coverage, a closeout (`closeRuns.ts`) and a pass in the air they stay out of the
+way of. Half the stretches they learn from are our own offenses: nets that had
+only seen NBA ones left the way in open twice as often against ours. A driver's
 last steps to a shot close in are learned the same way (`driveStep.ts`), and
 what a man in his way does to a dribbler's likeliest step is `roundHim.ts`.
 Whole games, before and after, nobody between the ball and the rim 6-15, 15-22
-and 22-30 ft out: 20/13/9% -> 14/10/7 (NBA 5.5/3.9/3.2). `settings.guardW`,
+and 22-30 ft out: 20/13/9% -> 14/10/7 -> 10/6/5 (NBA 5.5/3.9/3.2). `settings.guardW`,
 `helpStepW`, `driveStepW` 0 turn them off. To learn them again: README in
-/mnt/project-files/threads/guard-jumpers/.
+/mnt/project-files/threads/open-lanes/ (and guard-jumpers/ beside it).
 
 **The ball in his hands** (`inHand.ts`, `withIt` in `engine.ts`). A man who has
 caught it and not bounced it stands on his pivot foot with it; on his dribble he

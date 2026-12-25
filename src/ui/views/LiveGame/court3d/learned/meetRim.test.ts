@@ -49,16 +49,17 @@ test("as he goes up the ones far off come in, and the one on him stays", () => {
 	expect(Math.abs(on)).toBeLessThan(1);
 });
 
-test("defenders are nearer a man letting a layup go than without it", () => {
+test("defenders are up on a man letting a layup go", () => {
 	// (The mean of how far off him the nearest two are as he lets it go, ft:
-	// .25 less with it, over enough layups to tell.)
-	const off = (meetRimW: number) => {
-		const nets = { ...N, settings: { ...N.settings, meetRimW } };
+	// 4.5, a tenth or so either way over this many. 5.2 while their own steps,
+	// helpStep.ts, had been learned against NBA offenses alone. Those bring them
+	// there: over 700 layups it is the same to .02 with meetRimW and without.)
+	const off = () => {
 		let sum = 0;
 		let n = 0;
 		for (const [q, c] of cases.entries()) {
 			for (let seed = 1; seed <= 40; seed++) {
-				const g = playLearned(nets, c.start, c.result, q * 37 + seed);
+				const g = playLearned(N, c.start, c.result, q * 37 + seed);
 				const { xy, holder } = g.frames.at(-1)!;
 				if (holder < 0) {
 					continue;
@@ -79,9 +80,8 @@ test("defenders are nearer a man letting a layup go than without it", () => {
 		}
 		return [sum / n, n] as const;
 	};
-	const [was] = off(0);
-	const [now, n] = off(8);
+	const [now, n] = off();
 	expect(UP_RIM_FROM).toBeGreaterThan(4);
 	expect(n).toBeGreaterThan(20);
-	expect(now).toBeLessThan(was);
+	expect(now).toBeLessThan(4.9);
 }, 240_000);

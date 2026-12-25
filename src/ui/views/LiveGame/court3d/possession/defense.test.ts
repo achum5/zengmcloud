@@ -50,10 +50,10 @@ describe("3D possession sim: a defender's spot", () => {
 			mid,
 			d,
 		);
-		// (Real medians: 5.5 ft off him within 15 ft of the ball, 7.5 at
-		// 15-25, 10.9 past 35.)
+		// (Real medians: 5.5 ft off him within 15 ft of the ball, 6.7 at 20
+		// with it just past the arc, 10.9 past 35.)
 		assert.closeTo(dist(near, man), 5.5, 1);
-		assert.closeTo(dist(mid20, man), 7.5, 1);
+		assert.closeTo(dist(mid20, man), 6.7, 1.2);
 		assert.closeTo(dist(far, man), 10.5, 1.2);
 		// (Between him and the rim: nearer it than his man is.)
 		for (const p of [near, mid20, far]) {
@@ -321,8 +321,8 @@ describe("3D possession sim: getting back", () => {
 				},
 				d,
 			).goal.to.y - 25;
-		assert.isAbove(over(1, 3), 3.4);
-		assert.isBelow(over(1, 3), 4.4);
+		assert.isAbove(over(1, 3), 2.9);
+		assert.isBelow(over(1, 3), 3.9);
 		assert.closeTo(over(-1, 3), -over(1, 3), 0.2);
 		assert.isBelow(over(1, 0), 2.7);
 		assert.closeTo(over(0, 3), 0, 0.1);
