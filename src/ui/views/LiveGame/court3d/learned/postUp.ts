@@ -87,9 +87,16 @@ const FEED = [12.5, 16];
 export const postFeed = (d: number): number =>
 	-0.6 * Math.max(0, FEED[0]! - d) - 0.4 * Math.max(0, d - FEED[1]!);
 
-// How likely (log) one so far from where he shoots it is, ft, had `held` s.
-export const postWay = (d: number, held: number): number =>
-	(-Math.log(5) * Math.max(0, d - POST_WAY[0]! - POST_WAY[1]! * held)) /
+// How likely (log) one so far from where he shoots it is, ft, had `held` s -
+// and so much nearer the rim than there (`deeper`, ft): he backs his man in
+// from it, or turns and shoots over him about where he is, never out. (A
+// fadeaway from 13 ft was thrown him at 9: nothing to back down, and none of
+// it shown - see postGame.ts.)
+const POST_DEEPER = 1;
+export const postWay = (d: number, held: number, deeper: number): number =>
+	(-Math.log(5) *
+		(Math.max(0, d - POST_WAY[0]! - POST_WAY[1]! * held) +
+			2 * Math.max(0, deeper - POST_DEEPER))) /
 	(POST_PAST[0]! + POST_PAST[1]! * held);
 
 // HOW MUCH HE IS ONE TO, against that man: he plays inside, bigger or

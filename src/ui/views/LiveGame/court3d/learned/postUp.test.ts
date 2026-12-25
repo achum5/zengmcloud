@@ -69,7 +69,10 @@ test("he is thrown it out by the block, as long before his shot as there is time
 	}
 	expect(postHold(rng, 1.3)).toBeUndefined();
 	// (Farther from his shot the longer he has it.)
-	expect(postWay(12, 5)).toBeGreaterThan(postWay(12, 2));
+	expect(postWay(12, 5, 0)).toBeGreaterThan(postWay(12, 2, 0));
+	// Thrown it where he can back his man in from, not under where he shoots.
+	expect(postWay(3, 3, 0)).toBe(postWay(3, 3, -3));
+	expect(postWay(3, 3, 0)).toBeGreaterThan(postWay(3, 3, 3));
 	// (Set on him first, and his last move the quickest.)
 	expect(postDone(0)).toBe(0);
 	expect(postDone(1)).toBe(1);

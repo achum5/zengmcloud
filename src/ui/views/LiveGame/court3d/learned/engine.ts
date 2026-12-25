@@ -4520,7 +4520,12 @@ export const playLearned = (
 				const need = laneFt(Math.hypot(x - RIM_X, y - RIM_Y), CL.ft);
 				const shut = Math.max(0, need - wayOpen(x, y));
 				return (
-					postWay(Math.hypot(x - spot[0], y - spot[1]), (rem - dtf) / 10) +
+					postWay(
+						Math.hypot(x - spot[0], y - spot[1]),
+						(rem - dtf) / 10,
+						Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y) -
+							Math.hypot(x - RIM_X, y - RIM_Y),
+					) +
 					reachAtLog(j, x, y, dtf) +
 					POST_ROOM * roomLog(j, x, y, dtf) -
 					(CL.w * shut * shut) / (2 * cfg.gsig * cfg.gsig)
