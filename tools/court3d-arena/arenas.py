@@ -167,6 +167,7 @@ for _tier, _spec in {
         "ROOF_Z": 109.0,
         "TRUSS_BELLY": {"x": 125.0, "y": 80.0, "z": 83.0, "edge": 93.0, "r": 150.0},
         "CATWALK_Z": 83.0,
+        "HOUSE": 0.33,
         # The front of the stands square at the corners (the seating
         # chart: each side's sections run on past the baseline to the ends'
         # floor seats, a walkway between), the screens only along the sides
@@ -262,6 +263,7 @@ for _tier, _spec in {
         "CATWALK_SIDES": True,
         "CATWALK_Z": 60.0,
         "BANNERS_Z": 76.0,
+        "HOUSE": 0.4,
         "COLUMN_MAT": "fascia",
         "SEAT": NEUTRAL_SEAT,
         # (The chart's sections: the lower bowl's 106-110 along each side,
@@ -410,6 +412,7 @@ MACKEY = {
     "RAMP": {"angle": 180.0, "w": 11.0, "wall": 3.5},
     "END_SCREENS": [(1.0, 9.0, 0.6, 5.8), (49.0, 9.0, 0.6, 5.8)],
     "CATWALK_Z": 60.0,
+    "HOUSE": 0.42,
     "RIBDOME": {"walk": 4.0, "wall": 9.0, "rise": 33.0, "ring": 45.0, "ring_z": 67.0, "truss": 64.0, "boards": (45.0, 135.0, 225.0, 315.0)},
     "CEIL": "#5d564c",
     "TAN_EDGE": "#7d7466",

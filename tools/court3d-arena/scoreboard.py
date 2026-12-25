@@ -1520,7 +1520,8 @@ def build_wedge():
     region("belly", 17.0, 2 * a - 0.8, "belly")
     for sx in (-1, 1):
         q = [(CX + sx * (4.2 if u else 21.2), CY + v * (a - 0.4), zf - 0.12) for u, v in ((0, -1), (1, -1), (1, 1), (0, 1))]
-        SIDES.append((face(q, "screen", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "belly"))
+        # (Both the same way up: read from the near side.)
+        SIDES.append((face(q, "screen", (0, 0, -1), uvs=[(u if sx < 0 else 1 - u, v) for u, v in ((0, 1), (1, 1), (1, 0), (0, 0))]), "belly"))
     for x in (-1.6, 1.6):
         for y in (-5.0, -1.7, 1.7, 5.0):
             box((CX + x - 0.5, CY + y - 0.5, zf - 0.5), (CX + x + 0.5, CY + y + 0.5, zf - 0.05), "cabinet")
@@ -5323,6 +5324,13 @@ print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.i
 # picture's top).
 for f, reg in SIDES:
     r = REGIONS[reg]
+    # (Never backwards: read from the side it faces, right round as it is
+    # there - one under a board from below, its top toward the near side. A
+    # ball's leather has nothing to read.)
+    at = [loop[S_UV].uv.copy() for loop in f.loops]
+    if reg != "ball" and sum(a.x * b.y - b.x * a.y for a, b in zip(at, at[1:] + at[:1])) < 0:
+        for loop in f.loops:
+            loop[S_UV].uv.y = 1 - loop[S_UV].uv.y
     for loop in f.loops:
         u, v1 = loop[S_UV].uv
         v = 1 - v1
