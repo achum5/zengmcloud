@@ -370,25 +370,42 @@ export const clothOn = (
 		const b = data.layers[l]![1];
 		const W = fit.weights[l]!;
 		const out = (layer[l] ??= new Float32Array(b));
-		for (let i = 0; i < b; i++) {
-			let v = W[i * (a + 1)]!;
-			const w = i * (a + 1) + 1;
-			// (Four sums side by side: one alone waits on each of its adds.)
-			let v1 = 0;
-			let v2 = 0;
-			let v3 = 0;
-			let j = 0;
-			for (; j + 3 < a; j += 4) {
-				v += W[w + j]! * from[j]!;
-				v1 += W[w + j + 1]! * from[j + 1]!;
-				v2 += W[w + j + 2]! * from[j + 2]!;
-				v3 += W[w + j + 3]! * from[j + 3]!;
+		// (Four of them out at a time, each number in read once for the four:
+		// none waits on the last one's adds.)
+		const wide = a + 1;
+		let i = 0;
+		for (; i + 3 < b; i += 4) {
+			const w0 = i * wide;
+			const w1 = w0 + wide;
+			const w2 = w1 + wide;
+			const w3 = w2 + wide;
+			let v0 = W[w0]!;
+			let v1 = W[w1]!;
+			let v2 = W[w2]!;
+			let v3 = W[w3]!;
+			for (let j = 0; j < a; j++) {
+				const x = from[j]!;
+				v0 += W[w0 + 1 + j]! * x;
+				v1 += W[w1 + 1 + j]! * x;
+				v2 += W[w2 + 1 + j]! * x;
+				v3 += W[w3 + 1 + j]! * x;
 			}
-			for (; j < a; j++) {
-				v += W[w + j]! * from[j]!;
+			out[i] = v0;
+			out[i + 1] = v1;
+			out[i + 2] = v2;
+			out[i + 3] = v3;
+		}
+		for (; i < b; i++) {
+			let v = W[i * wide]!;
+			for (let j = 0; j < a; j++) {
+				v += W[i * wide + 1 + j]! * from[j]!;
 			}
-			v += v1 + v2 + v3;
-			out[i] = l === last ? v : tanh(v);
+			out[i] = v;
+		}
+		if (l < last) {
+			for (let i = 0; i < b; i++) {
+				out[i] = tanh(out[i]!);
+			}
 		}
 		from = out;
 	}

@@ -256,6 +256,7 @@ export class MemoryRoom implements Room {
 		Object.assign(this.ready, save.boards?.ready);
 		Object.assign(this.boards, save.boards?.wanted);
 		Object.assign(this.picks, save.boards?.picks);
+		Object.assign(this.readers, structuredClone(save.readers));
 		if (trouble === "after") {
 			throw new Error("The server went down");
 		}
@@ -334,6 +335,8 @@ export class MemoryRoom implements Room {
 	async faBoards() {
 		return this.boards;
 	}
+	// Which devices may read each team's.
+	readers: Record<string, string[]> = {};
 	picks: Record<string, DraftBoardEntry | null> = {};
 	async draftBoards() {
 		return this.picks;

@@ -460,8 +460,16 @@ const skinBall = (
 };
 const RIGHT = HAND_META.bones.length;
 // (Every man's fingers, every frame: worked out in these, made once.)
-const atH = REST_H.map(() => new Float64Array(3));
-const atM = REST_M.map(() => new Float64Array(9));
+type Laid = { h: Float64Array[]; m: Float64Array[] };
+const newLaid = (): Laid => ({
+	h: REST_H.map(() => new Float64Array(3)),
+	m: REST_M.map(() => new Float64Array(9)),
+});
+const LAID = newLaid();
+// (Nothing at it for them to go round or keep out of, a hand's fingers go by
+// how it is held alone, in the hand's own frame: worked out the once, each way
+// of holding it - most hands, most of the time.)
+const LAID_FREE = new Map<Held, Laid>();
 const FROM = FROM_PARENT.map((m) => Float64Array.from(m));
 const AT = AT_PARENT.map((h) => Float64Array.from(h));
 const ABOUT_Y = new Float64Array(9);
@@ -566,7 +574,15 @@ export const poseFingers = (
 	const rb = HAND_META.restBend;
 	const ends = HAND_META.ends;
 	const skin = ball ? undefined : on?.skin;
-	for (let c = 0; c < 5; c++) {
+	const free = !ball && !skin;
+	let laidOut = free ? LAID_FREE.get(held) : LAID;
+	const known = free && laidOut !== undefined;
+	if (!laidOut) {
+		laidOut = newLaid();
+		LAID_FREE.set(held, laidOut);
+	}
+	const { h: atH, m: atM } = laidOut;
+	for (let c = known ? 5 : 0; c < 5; c++) {
 		if (skin) {
 			ballR = skinBall(hand, mz, H, skin, c);
 			ball = ballR > 0 ? BALL : undefined;
