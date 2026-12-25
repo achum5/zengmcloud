@@ -10007,9 +10007,13 @@ const armsFar = (
 	tr: Track,
 	hi: number,
 	before: Doing,
-	now: Doing,
+	at: Doing,
 	whole: number,
 ): number => {
+	// (As he was going into it: his hands closed on a ball since, his arms are
+	// as far through as they were - not back to where the rest of him is, and
+	// the ball in them with it.)
+	const now = at.holding && !plain ? doingAt(tl, tr, hi) : at;
 	if (
 		before.holding ||
 		before.dribble !== undefined ||
