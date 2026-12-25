@@ -165,11 +165,11 @@ describe("3D court, a real game", () => {
 				j -= 1;
 			}
 			const off = tl.ball[n];
-			const held = tl.ball[j];
-			if (!off || !held) {
+			const had = tl.ball[j + 1];
+			if (!off || !had) {
 				continue;
 			}
-			(e.tip ? tips : waits).push(off.t0 - held.t1);
+			(e.tip ? tips : waits).push(off.t0 - had.t0);
 			const at = evalPlayer(tl, e.pid, off.t0);
 			from.push(
 				Math.min(
