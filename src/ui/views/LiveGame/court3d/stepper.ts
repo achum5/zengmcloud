@@ -226,7 +226,8 @@ type Stepped = Pick<
 // (see parts.ts's A LIVE JOIN): when, on the beat, and where the play has
 // each man on the floor then - the same for both parts, laid before either
 // has done anything with it. Each is stepped to be there right then: the
-// part before on his way over the last JOIN_EASE ms, no further on than
+// part before on his way over the last JOIN_EASE ms - and, whatever else has
+// him a long way off it, in good time (see meetAtJoins) - no further on than
 // JOIN_ON past it; the part after from there on - laid as the play has him
 // for JOIN_LEAD ms before it, for whatever reads how he was going.
 // (`hand`: the one the play has the man dribbling it then dribble it in.)
@@ -234,6 +235,9 @@ export type Join = {
 	t: number;
 	at: ReadonlyMap<number, JoinSpot>;
 	hand: Hand | undefined;
+	// (Nothing left of the lines before it to be anywhere for from here on,
+	// nor the picture cutting: as soon as anybody sets off for it.)
+	since: number;
 };
 // (And how fast he is going, feet a second.)
 export type JoinSpot = { x: number; y: number; vx: number; vy: number };
@@ -1064,17 +1068,73 @@ export const toMoves = (
 const JOIN_OVER = 450;
 const JOIN_OVER_LEAST = 500;
 const JOIN_OVER_MOST = 2500;
+// (A long way off it, he sets off for it sooner: as much sooner as has him
+// there no faster than this (ft/s: NBA, the four seconds after a shot, p90 -
+// see floor/inGame.ts CUT_EASE) - or, already going faster than that on the
+// way, hardly faster for it. All in the last JOIN_OVER_MOST, whatever was
+// left, a man who had gone up the floor with a ball his team then lost was
+// back under the other rim at 48 ft/s.)
+const JOIN_PACE = 13.9;
+const JOIN_SOONER = 250;
+const JOIN_SAME = 0.5;
 // (His pace there read this long (ms) either side of it.)
 export const JOIN_LOOK = 150;
-export const meetAtJoins = (tl: Stepped): void => {
-	const { from, to } = tl.joins ?? {};
+// (`joins`: only that one of them, if not both.)
+export const meetAtJoins = (tl: Stepped, joins = tl.joins): void => {
+	const { from, to } = joins ?? {};
 	for (const J of [from, to]) {
 		for (const [pid, want] of J?.at ?? []) {
 			const tr = tl.tracks.get(pid);
 			const has = tr && floorSpotOf(tr, J!.t);
 			if (has) {
-				meetAt(tr, J!.t, want, has, J === from);
+				meetAt(tr, J!, want, has, J === from);
 			}
+		}
+	}
+};
+// How long before a join at `at` he sets off for where it has him, `dx`, `dy`
+// off where he would be: `short` ms, or as much longer as JOIN_PACE asks.
+const soonEnough = (
+	tr: Track,
+	at: number,
+	since: number,
+	dx: number,
+	dy: number,
+	short: number,
+): number => {
+	const step = 2 * STEP_MS;
+	const way: Pt[] = [];
+	for (let t = at; t >= Math.min(since, at - short); t -= step) {
+		const q = floorSpotOf(tr, t);
+		if (!q) {
+			break;
+		}
+		way.push(q);
+	}
+	const long = (way.length - 1) * step;
+	let best = short;
+	let least = Infinity;
+	for (let ramp = short; ; ramp = Math.min(long, ramp + JOIN_SOONER)) {
+		let top = 0;
+		let wasX = 0;
+		let wasY = 0;
+		for (const [i, q] of way.entries()) {
+			const u = Math.max(0, 1 - (i * step) / ramp);
+			const w = u * u * (3 - 2 * u);
+			const x = q.x + dx * w;
+			const y = q.y + dy * w;
+			if (i > 0) {
+				top = Math.max(top, (Math.hypot(x - wasX, y - wasY) * 1000) / step);
+			}
+			wasX = x;
+			wasY = y;
+		}
+		if (top < least - JOIN_SAME) {
+			least = top;
+			best = ramp;
+		}
+		if (top <= JOIN_PACE || ramp >= long) {
+			return best;
 		}
 	}
 };
@@ -1083,7 +1143,7 @@ const sepEnd = (s: Sep) => s.t0 + (s.dx.length - 1) * SEP_MS;
 // it.)
 const meetAt = (
 	tr: Track,
-	at: number,
+	{ t: at, since }: Join,
 	want: JoinSpot,
 	has: Pt,
 	after: boolean,
@@ -1094,10 +1154,14 @@ const meetAt = (
 	const before = floorSpotOf(tr, at - JOIN_LOOK) ?? has;
 	const dvx = want.vx - ((past.x - before.x) * 1000) / (2 * JOIN_LOOK);
 	const dvy = want.vy - ((past.y - before.y) * 1000) / (2 * JOIN_LOOK);
-	const ramp = Math.min(
+	const short = Math.min(
 		JOIN_OVER_MOST,
 		Math.max(JOIN_OVER_LEAST, Math.hypot(dx, dy) * JOIN_OVER),
 	);
+	const ramp =
+		after || short < JOIN_OVER_MOST
+			? short
+			: soonEnough(tr, at, since, dx, dy, short);
 	const nudges = tr.nudges ?? [];
 	const seps = tr.sep ?? [];
 	const nudged = nudges.filter((n) => n.t0 < at && n.t1 > at);
@@ -1136,8 +1200,9 @@ const meetAt = (
 		let wv = s;
 		if (after === t > at) {
 			const u = Math.max(0, 1 - Math.abs(t - at) / ramp);
+			const v = Math.max(0, 1 - Math.abs(t - at) / short);
 			w = u * u * (3 - 2 * u);
-			wv = u * u * s;
+			wv = v * v * s;
 		}
 		p.x += r.x + dx * w + dvx * wv;
 		p.y += r.y + dy * w + dvy * wv;

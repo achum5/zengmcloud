@@ -42893,7 +42893,7 @@ class Director {
 		const hand =
 			s?.kind === "hold" && s.style === "dribble" ? (s.hand ?? "R") : undefined;
 		back();
-		return { t, at: apart(where), hand };
+		return { t, at: apart(where), hand, since: start };
 	}
 
 	// EVERYTHING PUT DOWN, LINE BY LINE, MADE ONE PLAY: who is on whom, who
@@ -44444,6 +44444,8 @@ const laidHere = <R>(
 			joins,
 			ownFrom ? Math.min(begun!, ...ownFrom.values()) : begun,
 		);
+		// (Each on his way there already in all that follows goes by: see Join.)
+		meetAtJoins(tl, { to: over });
 		const from = join?.t ?? begun;
 		if (from !== undefined) {
 			tl.from = from;
