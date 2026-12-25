@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2206,
+		n: 2207,
 		date: "2026-12-25",
 		text: "In 3D games, defenses leave the way to the rim open much less often: when somebody gets by his man, a teammate slides over into the lane the way NBA defenders do. Defenders getting back also spread out to their own men sooner instead of bunching up in the middle.",
+	},
+	{
+		n: 2206,
+		date: "2026-12-25",
+		text: "Illinois plays its 3D home games in the State Farm Center, built from photos of the real one: a round hall under a folded concrete dome with a lamp at the foot of every rib, the students in front of the Orange Krush wall, suites with a ribbon board over them, rows of boxes behind one basket, the big scoreboard and a long board hung high over each side. Pick your seat by its real section. With the Team Info file (press Apply Team Info again), it is in Illinois's own colors. Some of the other schools whose arenas hold 15,000 or more play in the building too, in plain gray.",
 	},
 	{
 		n: 2205,
