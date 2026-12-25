@@ -128,7 +128,8 @@
 #     [(rows, from, to), ...] none there, mid [(back, half), ...] (with
 #     within) nothing of it so far each way from its middle at each distance
 #     back: two stands with a floor between them; panel (a low front before each
-#     row, or the first panelRows), kind (None: no seats, only the steps),
+#     row, or the first panelRows), kind (None: no seats, only the steps;
+#     "stood": places to stand, no seats),
 #     seatW (as a deck's), stepMat (its aisles' floors),
 #     mats (its floors', its fronts'), rail (ft, material, so
 #     far back if not all the way: down each side), foot (what its steps
@@ -845,8 +846,9 @@ def build(k, spec):
             kept = []
             for a, own in zip(aisles, owns):
                 a = _Line(a, own.get("rows", (0, rows)), own.get("w", AW))
-                # (The same one twice; not one that goes on over a way in.)
-                if not any(near(a[0][1], b[0][1]) < 0.3 and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
+                # (The same one twice, at both its ends; not one that goes on over
+                # a way in, nor two that part on a bend.)
+                if not any(all(near(a[i][1], b[i][1]) < 0.3 for i in (0, -1)) and a.rows[0] < b.rows[1] and b.rows[0] < a.rows[1] for b in kept):
                     kept.append(a)
             aisles = kept
 
@@ -975,6 +977,10 @@ def build(k, spec):
                 # (Seats kept a little off a way in's walls.)
                 hs += [wider(u, hu, Dm, 0.5) for u, hu in (way_at(w, Dm) for w in ways if w[2]["rows"][0] <= r < w[2]["rows"][1])]
                 a, b = ends(Dm)
+                if hs and not edge and b - a > L - 1e-6:
+                    # (All the way round from a way through the seats, not from
+                    # the path's own start: a gap there, up a section's middle.)
+                    a, b = hs[0][0], hs[0][0] + L
                 pad = feet_to_u(a, d_(Dm), dk.get("pad", 0.6)) if edge else 0.0
                 for k0, k1, kd in styles(dk, r, region, a + pad, b - pad):
                     if kd == "none":
@@ -1069,15 +1075,16 @@ def build(k, spec):
                 continue
             for ka, kb in spans(span):
                 j = round(((a + b) / 2 - (ka + kb) / 2) / L)
-                ka, kb = ka + j * L, kb + j * L
-                nxt = []
-                for x0, x1, o in out:
-                    m0, m1 = max(x0, ka), min(x1, kb)
-                    if m1 <= m0:
-                        nxt.append((x0, x1, o))
-                        continue
-                    nxt += [(p, q_, kk) for p, q_, kk in ((x0, m0, o), (m0, m1, kd), (m1, x1, o)) if q_ - p > 0.1]
-                out = nxt
+                # (Past the seam too, the rest of it is at the other end.)
+                for t in (j - 1, j, j + 1):
+                    nxt = []
+                    for x0, x1, o in out:
+                        m0, m1 = max(x0, ka + t * L), min(x1, kb + t * L)
+                        if m1 <= m0:
+                            nxt.append((x0, x1, o))
+                            continue
+                        nxt += [(p, q_, kk) for p, q_, kk in ((x0, m0, o), (m0, m1, kd), (m1, x1, o)) if q_ - p > 0.1]
+                    out = nxt
         return out
 
     def stairs(u, w, D0, D1, z0, z1, step, riser, inside=None, low=True):

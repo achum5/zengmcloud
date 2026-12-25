@@ -17,7 +17,7 @@ import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
 import type { AnimName } from "../poses.ts";
 import { type CourtRatings, levelOf } from "../ratings.ts";
 import { type Body, quicknessOf } from "./body.ts";
-import { type Goal, type Mover, STEP_S, step } from "./movement.ts";
+import { effortFor, type Goal, type Mover, STEP_S, step } from "./movement.ts";
 import { getBackPace, upPace } from "../runOut.ts";
 import { sameExp } from "../sameMath.ts";
 import { runBackPace, transitionAim, transitionQ } from "../transitionD.ts";
@@ -1014,7 +1014,7 @@ export const decide = (
 		: run
 			? pace === undefined
 				? { to, toV, effort }
-				: { to, toV, effort, most: pace + (d.body.run - pace) * (1 - w) }
+				: asked(to, toV, pace + (d.body.run - pace) * (1 - w), d.body)
 			: { to, toV, effort, face, most: d.slide };
 	if (glide !== undefined && !beaten) {
 		goal.most = Math.min(goal.most ?? Infinity, glide);
@@ -1054,6 +1054,16 @@ export const decide = (
 	}
 	return { goal, anim };
 };
+
+// (Up to the pace he gets back at as hard as that pace asks, not as hard as he
+// can go: NBA men take 1.3 s from all but stood to 11 ft/s, one in four under
+// .9.)
+const asked = (to: Pt, toV: Pt, most: number, body: Body): Goal => ({
+	to,
+	toV,
+	effort: effortFor(most, body),
+	most,
+});
 
 // (Going round a man in his way: wide of him by this much, feet, middle to
 // middle - looking this far ahead, feet; a man on the move, where he will

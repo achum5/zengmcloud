@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2164,
+		date: "2026-12-24",
+		text: "Another new 3D college arena: UCLA plays in Pauley Pavilion, built from photos of the real one: a bowl of eight sides round the floor, blue seats low and black ones over them, the yellow band and ribbon board all the way round, the tapered four-sided screens over center court, and a long screen low on the wall in each corner. With the Team Info file (press Apply Team Info again), UCLA plays in it in its own colors. Some of the other schools whose arenas hold about 12,500 to 15,000 play in a plain grey version, and you can watch from its real sections and rows.",
+	},
+	{
+		n: 2163,
+		date: "2026-12-24",
+		text: "North Carolina plays in the Dean Dome in 3D: the eight-sided blue bowl under its peaked roof, a 100-foot board over each corner instead of one over the court, and the students standing on the risers behind the basket. Pick your seat by its real section. Other schools with arenas that big can play in a plain copy of it.",
+	},
+	{
+		n: 2162,
+		date: "2026-12-24",
+		text: "In 3D games, a big man is more often already on his way to set a screen as the ball comes over half court, about as often as in the NBA. Whoever throws the ball in now runs up the floor instead of jogging behind, and the ball handler slows as he crosses half court to look the defense over.",
+	},
+	{
+		n: 2161,
+		date: "2026-12-24",
+		text: "3D players no longer all lurch at the same instant when a shot goes up or a rebound comes down. Each one carries on the way he was already moving and eases into boxing out, crashing the glass or getting back, about as hard as NBA players do. A trailing player is also no longer left too far behind to reach his own shot, and bounce passes no longer slow down after they hit the floor.",
+	},
+	{
 		n: 2160,
 		date: "2026-12-24",
 		text: "Another small college gym in 3D: Merrimack's Hammel Court, ten rows of bleachers up either side under open steel beams, baskets hung from the ceiling with two more folded up over the seats, and an old bulb scoreboard on each end wall. Merrimack plays in it with its own colors and painted walls (with the custom Team Info file), and a plain version is home to other small colleges. And in every 3D arena, fans in the stands sit down on their seats: they hovered most of a foot over them.",

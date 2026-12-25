@@ -76,7 +76,9 @@
 #       another's, a low drum with a round sheet under it, a big screen between
 #       two signs over each corner of the bowl - see build_disc; gable: a college
 #       one's, none over the floor: a wide one hung before each end wall, its
-#       top a gable like the roof's - see build_gable; lodge: a small college
+#       top a gable like the roof's - see build_gable; quarters: another's, none
+#       over the floor: a long one out over each corner of the bowl, tipped down
+#       at it - see build_quarters; lodge: a small college
 #       one's, none over the floor: one on the wall over three of its corners'
 #       doors - see build_lodge; fold: a small college one's, two screens back
 #       to back that lean together at their feet, a board on the wall at each
@@ -229,7 +231,7 @@ if STYLE == "brow":
 if STYLE == "bulge":
     PX.update(main=26)
 
-if STYLE == "gable":
+if STYLE in ("gable", "quarters"):
     PX.update(main=18, bar=16)
 
 if STYLE == "lodge":
@@ -5199,6 +5201,79 @@ def build_gable():
     return None, z0
 
 
+# The Dean Dome's own (STYLE=quarters), of 2018: none over the floor, a screen
+# 100 x 19 ft (its maker's 3024 x 576 LEDs) out over each corner of the bowl.
+# Where they hang, how they are tipped: a photo of 2024 and four seat views,
+# their cameras solved, within a few feet. As on game nights a picture in the
+# middle, a panel to each side of it.
+FOURTHS = {
+    # The middle of each from the floor's, how high; its width, height, depth.
+    "at": (111.0, 104.0, 80.0),
+    "size": (100.0, 19.0, 2.4),
+    "tip": 11.0,  # (degrees, down at the floor)
+    "lip": 0.4,
+    # The picture's half width; a panel's inner and outer edge; both their foot
+    # and top, from the middle.
+    "main": 19.2,
+    "team": (19.8, 49.0),
+    "tall": (8.9, 8.3),
+    "roof": 100.0,
+}
+
+
+def build_quarters():
+    G = FOURTHS
+    w, h, d = G["size"]
+    (ax, ay, az), e = G["at"], G["lip"]
+    m, (t0, t1), (mh, th) = G["main"], G["team"], G["tall"]
+    tip = math.radians(G["tip"])
+    region("mainLong", 2 * m, 2 * mh, "main")
+    for n in ("teamHome", "teamAway"):
+        region(n, t1 - t0, 2 * th, "bar")
+    region("field", 0.5, 0.5, "bar")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            nx, ny = norm2(-sx * ax, -sy * ay)
+            # (u left to right from in front of it, v up its face, off behind.)
+            out = Vector((nx * math.cos(tip), ny * math.cos(tip), -math.sin(tip)))
+            up = Vector((nx * math.sin(tip), ny * math.sin(tip), math.cos(tip)))
+            right = Vector((ny, -nx, 0.0))
+            c = Vector((CX + sx * ax, CY + sy * ay, az))
+            P = lambda u, v, off=0.0: tuple(c + right * u + up * v - out * off)
+
+            def lit(a, b, v0, v1, reg):
+                uvs = [(0.5, 0.5)] * 4 if reg == "field" else [(0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0)]
+                SIDES.append((face([P(a, v0), P(b, v0), P(b, v1), P(a, v1)], "screen", out, uvs=uvs), reg))
+
+            hw, hh = w / 2, h / 2
+            iw, ih = hw - e, hh - e
+            lit(-m, m, -mh, mh, "mainLong")
+            for s_, reg in ((-1, "teamHome"), (1, "teamAway")):
+                a, b = sorted((s_ * t0, s_ * t1))
+                lit(a, b, -th, th, reg)
+                for v0, v1 in ((-ih, -th), (th, ih)):
+                    lit(a, b, v0, v1, "field")
+                for u0, u1 in ((m, t0), (t1, iw)):
+                    lit(*sorted((s_ * u0, s_ * u1)), -ih, ih, "field")
+            for v0, v1 in ((-ih, -mh), (mh, ih)):
+                lit(-m, m, v0, v1, "field")
+            rim, ins = [[(-x, -y), (x, -y), (x, y), (-x, y)] for x, y in ((hw, hh), (iw, ih))]
+            for i in range(4):
+                j = (i + 1) % 4
+                face([P(*rim[i]), P(*rim[j]), P(*ins[j]), P(*ins[i])], "bezel", out)
+                mid = [(rim[i][k] + rim[j][k]) / 2 for k in (0, 1)]
+                face([P(*rim[i]), P(*rim[j]), P(*rim[j], d), P(*rim[i], d)], "housing", right * mid[0] + up * mid[1])
+            face([P(*q, d) for q in rim], "back", -out)
+            # What it hangs by: a bar across its back, cables up to the roof.
+            rod(P(-hw + 2, hh - 2.0, d + 0.5), P(hw - 2, hh - 2.0, d + 0.5), 0.35, "steel", 4)
+            rod(P(-hw + 2, -hh + 2.0, d + 0.5), P(hw - 2, -hh + 2.0, d + 0.5), 0.35, "steel", 4)
+            for u in (-42.0, -21.0, 0.0, 21.0, 42.0):
+                x, y, z = P(u, hh - 2.0, d + 0.5)
+                rod(P(u, -hh + 2.0, d + 0.5), (x, y, z), 0.25, "steel", 4)
+                rod((x, y, z), (x, y, G["roof"]), 0.09, "cable", 4)
+    return None, az - h / 2
+
+
 def build_clocks():
     for side in (0, 1):
         clock_unit(side)
@@ -5410,7 +5485,7 @@ def build_trestle():
     return None, T["long"][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -5490,7 +5565,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -5621,6 +5696,8 @@ CAMS = {
     # The gable's: down the building at one, from the floor.
     "gable": ((150, 25, 45), (-82, 25, 58), 34),
     "gableLow": ((60, 40, 6), (181, 25, 50), 50),
+    # The quarters': where a photo of them was taken.
+    "quarters": ((-104.0, 18.2, 56.6), (47, 18.6, 21.0), 68),
     # The lodge's: the near right one, and the far right one, from the floor.
     "lodge": ((47, 25, 20), (125, 105, 36), 40),
     "lodgeFar": ((47, 60, 25), (126, -54, 38), 40),
