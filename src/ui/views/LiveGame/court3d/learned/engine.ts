@@ -672,10 +672,8 @@ const FORM_OUT = {
 // a pass on its way can still turn into one, NBA teams 21. With the screens
 // off the ball planned beside them, not in turn with them - scrOff - and the
 // first of a trip by upScreen.ts, 5 is 64 per 100 trips in whole games, NBA
-// teams 68; at 13 two mates were by the ball a fifth more of the time. 5.8
-// now that they come as the shot does, screenTill.ts, and a screener keeps his
-// room till he goes, waitFor: 68 of the plays of 8 games staged again.)
-const ACT_ODDS = [0, 5.8, -1.2, 0, 0, 0, 0, -1];
+// teams 68; at 13 two mates were by the ball a fifth more of the time.)
+const ACT_ODDS = [0, 5, -1.2, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
@@ -932,8 +930,8 @@ const SCR_ON = {
 const SCREEN_SPOT = { in: 1.3, across: 0.9, r: 1.5 };
 // (The last `last` tenths he goes into that defender himself: on him within
 // `on` ft - of SCR_ON's 4.5 - no nearer than `near`, `step` ft a move, 8.5
-// ft/s.)
-const SCREEN_INTO = { last: 8, on: 4, near: 1.5, step: 3.4 };
+// ft/s, and only `more` ft farther than he is going: he doesn't lurch at him.)
+const SCREEN_INTO = { last: 8, on: 4, near: 1.5, step: 3.4, more: 0.8 };
 // (He sets out for one once the slowest NBA screeners would have: their
 // middle and this many spreads, 4 in 5 of them.)
 const COME_FIRST_Z = 0.8;
@@ -8876,7 +8874,12 @@ export const playLearned = (
 										sgx = gx;
 										sgy = gy;
 										wkA = SCREEN_INTO.near;
-										wkB = Math.max(SCREEN_INTO.on, dm - SCREEN_INTO.step);
+										const l = (Math.max(0, t - 1) * 10 + i) * 2;
+										const go = 4 * Math.hypot(x0 - gen[l]!, y0 - gen[l + 1]!);
+										wkB = Math.max(
+											SCREEN_INTO.on,
+											dm - Math.min(SCREEN_INTO.step, go + SCREEN_INTO.more),
+										);
 									}
 								}
 								wkOn = true;
