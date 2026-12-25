@@ -695,6 +695,18 @@ TIMBER = SPEC.get("TIMBER")
 # crossing too. `cross`: (height, w, h) of the two bars from corner to corner of
 # every square they make. `drums`: round mouths of the air's under the roof,
 # [(x, y, foot, top, r), ...] from center court.
+#   `plan`: the walls' outline (the Breslin Center's, eight sides and more), a
+# quarter of it from center court, a side's middle to an end's: each truss and
+# each square of the deck goes only as far. `slope`: ((x, y), (x, y), z): out
+# from the first of the two (from the grid's own middle) the lower chords climb,
+# to that high at the second. `beams`: more steel, each where it is, [(from, to,
+# w, h), ...] or with its material after. `boards`: pale panels hung under a dark
+# deck (ROOF_MAT), {"at": [(x, y), ...] their middles from center court, "size",
+# "z", "mat"}. `floods`: the court's own lights in rows out over the stands,
+# {"at": [(x, y, z, how many, how far apart along the court), ...] a quarter of
+# them, "power": how much of a catwalk's light they give in all}. `glow`: (z, w,
+# d, how much): light from under it on all of the roof's steel, a sheet of it
+# that high (a white one, seen on a game night as light as the floor).
 GRID = SPEC.get("GRID")
 
 # (HIP, ROOF "hip" - the Dean Dome's: a hipped roof of eight planes down from a
@@ -3069,29 +3081,6 @@ def hang_banners(up_at):
                     pipe("steel", (x, by, far_z), (x, by, up_at(x, by)), 0.06, 4)
 
 
-def light_trusses(up_at):
-    # (LIGHT_TRUSS: [((x, y), (x, y), z), ...] box trusses hung low over the
-    # floor's corners, a row of moving lights under each - the Kia Center's. A
-    # fourth entry, False: none under it.)
-    for a, b, z, *lit in SPEC.get("LIGHT_TRUSS", ()):
-        ln = math.hypot(b[0] - a[0], b[1] - a[1])
-        dx, dy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
-        at_ = lambda t, s_, h: (a[0] + dx * t - dy * s_, a[1] + dy * t + dx * s_, z + h)
-        for s_ in (-1.1, 1.1):
-            for h in (0.0, 2.2):
-                beam("alum", at_(0, s_, h), at_(ln, s_, h), 0.2, 0.2, step=10)
-        n = int(round(ln / 3.2))
-        for i in range(n):
-            t0, t1 = ln * i / n, ln * (i + 1) / n
-            for s_ in (-1.1, 1.1):
-                beam("alum", at_(t0, s_, 2.2 * (i % 2)), at_(t1, s_, 2.2 * ((i + 1) % 2)), 0.12, 0.12)
-        for i in range(int(ln / 4.2) if lit != [False] else 0):
-            t = 2.4 + 4.2 * i
-            box("black", at_(t, 0.0, -1.5), ((dx, dy, 0), (-dy, dx, 0), (0, 0, 1)), (0.45, 0.45, 1.3))
-        for t in (ln * 0.2, ln * 0.8):
-            pipe("steel", at_(t, 0.0, 2.2), (*at_(t, 0.0, 0.0)[:2], up_at(*at_(t, 0.0, 0.0)[:2])), 0.06, 4)
-
-
 def hang_lamps(top, mat):
     # The PENDANTS: each a dome (of mat) on a stem down from `top` there.
     for x, y, z in PENDANTS:
@@ -3253,6 +3242,30 @@ def build_timber():
     print("timber: trusses", len(arms), "lamps", len(PENDANTS))
 
 
+def light_trusses(top_at):
+    # (LIGHT_TRUSS: [((x, y), (x, y), z), ...] box trusses hung low over the
+    # floor's corners, a row of moving lights under each - the Kia Center's. A
+    # fourth entry, how many feet apart its lights: 0 or False, none under it.)
+    for a, b, z, *apart in SPEC.get("LIGHT_TRUSS", ()):
+        ln = math.hypot(b[0] - a[0], b[1] - a[1])
+        dx, dy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
+        at_ = lambda t, s_, h: (a[0] + dx * t - dy * s_, a[1] + dy * t + dx * s_, z + h)
+        for s_ in (-1.1, 1.1):
+            for h in (0.0, 2.2):
+                beam("alum", at_(0, s_, h), at_(ln, s_, h), 0.2, 0.2, step=10)
+        n = int(round(ln / 3.2))
+        for i in range(n):
+            t0, t1 = ln * i / n, ln * (i + 1) / n
+            for s_ in (-1.1, 1.1):
+                beam("alum", at_(t0, s_, 2.2 * (i % 2)), at_(t1, s_, 2.2 * ((i + 1) % 2)), 0.12, 0.12)
+        gap = apart[0] if apart else 4.2
+        for i in range(int(ln / gap) if gap else 0):
+            t = 2.4 + gap * i
+            box("black", at_(t, 0.0, -1.5), ((dx, dy, 0), (-dy, dx, 0), (0, 0, 1)), (0.45, 0.45, 1.3))
+        for t in (ln * 0.2, ln * 0.8) if ln < 100 else (ln * f for f in (0.08, 0.36, 0.64, 0.92)):
+            pipe("steel", at_(t, 0.0, 2.2), (*at_(t, 0.0, 0.0)[:2], top_at(*at_(t, 0.0, 0.0)[:2])), 0.06, 4)
+
+
 STRIP_LAMPS = []  # (GRID "strips": x, y, z, how long, how wide.)
 
 
@@ -3267,14 +3280,29 @@ def build_grid():
     # The deck, in squares; the purlins under it.
     gx = MX + np.linspace(-hx, hx, int(math.ceil(2 * hx / 16.0)) + 1)
     gy = MY + np.linspace(-hy, hy, int(math.ceil(2 * hy / 16.0)) + 1)
+    plan = [(0.0, T["plan"][0][1]), *T["plan"], (T["plan"][-1][0], 0.0)] if T.get("plan") else None
+    # (How far out along a line the walls are, that far off the middle.)
+    out_x = lambda y: float(np.interp(abs(y - CY), [q[1] for q in plan[::-1]], [q[0] for q in plan[::-1]])) if plan else 1e6
+    out_y = lambda x: float(np.interp(abs(x - CX), [q[0] for q in plan], [q[1] for q in plan])) if plan else 1e6
+    inside = lambda x, y: abs(x - CX) < out_x(y) and abs(y - CY) < out_y(x)
+
+    def low(x, y):
+        # How high the lower chords are over a point.
+        if not T.get("slope"):
+            return foot
+        (ax, ay), (bx, by), z = T["slope"]
+        return foot + (z - foot) * min(1.0, max(0.0, (abs(x - MX) - ax) / (bx - ax), (abs(y - MY) - ay) / (by - ay)))
+
     for x0, x1 in zip(gx, gx[1:]):
         for y0, y1 in zip(gy, gy[1:]):
+            if plan and not any(inside(x, y) for x in (x0, x1) for y in (y0, y1)):
+                continue
             face(SPEC.get("ROOF_MAT", "ceiling"), [(x0, y0, ZROOF), (x1, y0, ZROOF), (x1, y1, ZROOF), (x0, y1, ZROOF)], (0, 0, -1))
     every, pw, ph, *long = T.get("purlins", (1e3, 0.0, 0.0))
     n = int(2 * hy / every)
     for i in range(1, n):
         y = MY - hy + 2 * hy * i / n
-        beam("steel", (MX - hx, y, ZROOF - ph / 2), (MX + hx, y, ZROOF - ph / 2), pw, ph, step=long[0] if long else 31.0)
+        beam("steel", (max(MX - hx, CX - out_x(y)), y, ZROOF - ph / 2), (min(MX + hx, CX + out_x(y)), y, ZROOF - ph / 2), pw, ph, step=long[0] if long else 31.0)
     # The trusses. (A web is cut off level at the chords' faces: with its ends
     # inside them, where it is dark, all of it was.)
     def web(a, b, w=ww, h=wh):
@@ -3297,16 +3325,39 @@ def build_grid():
             # (Along the court over the ones across it, a hair, or the two
             # chords' undersides are one plane.)
             up = 0.06 if rows_ is ys else 0.0
-            low = end - T.get("short", 0.0)
-            for z, e in ((foot + up, low), (top + up, end)):
+            if plan:
+                # (From wall to wall, its lower chord bent where it starts to
+                # climb.)
+                along = rows_ is ys
+                far = out_x(MY + v) if along else out_y(MX + v)
+                e0, e1 = ((CX - far - MX, CX + far - MX) if along else (CY - far - MY, CY + far - MY))
+                if e1 - e0 < 30.0:
+                    continue
+                fz = lambda s: low(*at_(v, s, 0.0)[:2])
+                stops = [e0, *(s for s in crossing if e0 + 6.0 < s < e1 - 6.0), e1]
+                mids = [(a + b) / 2 for a, b in zip(stops, stops[1:])]
+                beam("steel", at_(v, e0, top + up), at_(v, e1, top + up), cw, ch, step=31.0)
+                bent = T["slope"][0][0 if along else 1] if T.get("slope") else 0.0
+                line_ = sorted({e0, e1, *(s for s in (-bent, bent) if e0 < s < e1), *(s for s in (*stops, *mids) if abs(s) > bent)})
+                for a, b in zip(line_, line_[1:]):
+                    beam("steel", at_(v, a, fz(a) + up), at_(v, b, fz(b) + up), cw, ch, step=31.0)
+                for a, m, b in zip(stops, mids, stops[1:]):
+                    for s, t in ((m, m), (a, m), (b, m)):
+                        if top - fz(s) > 2.5 * ch:
+                            web(at_(v, s, fz(s)), at_(v, t, top))
+                    if not along and b != e1 and top - fz(b) > 2.5 * ch:
+                        web(at_(v, b, fz(b)), at_(v, b, top), ww * 1.4, wh * 1.2)
+                continue
+            reach = end - T.get("short", 0.0)
+            for z, e in ((foot + up, reach), (top + up, end)):
                 beam("steel", at_(v, -e, z), at_(v, e, z), cw, ch, step=31.0)
             if bars:
-                if low < end:
+                if reach < end:
                     for s in (-1, 1):
-                        web(at_(v, s * low, foot), at_(v, s * (end - cw), top))
-                n_ = 2 * int(round(low / bars))
+                        web(at_(v, s * reach, foot), at_(v, s * (end - cw), top))
+                n_ = 2 * int(round(reach / bars))
                 for i in range(n_):
-                    a, b = (-low + 2 * low * j / n_ for j in (i, i + 1))
+                    a, b = (-reach + 2 * reach * j / n_ for j in (i, i + 1))
                     web(at_(v, a, (foot, top)[i % 2]), at_(v, b, (top, foot)[i % 2]))
                 continue
             stops = [-end, *crossing, end]
@@ -3332,6 +3383,29 @@ def build_grid():
                 # (One a hair over the other where they meet.)
                 beam("steel", (MX + xa, MY + ya, z), (MX + xb, MY + yb, z), w, h)
                 beam("steel", (MX + xa, MY + yb, z + 0.06), (MX + xb, MY + ya, z + 0.06), w, h)
+    for a, b, w, h, *mat in T.get("beams", ()):
+        beam(mat[0] if mat else "steel", a, b, w, h, step=31.0)
+    bd = T.get("boards")
+    for x, y in bd["at"] if bd else ():
+        (w, d), x, y, z = bd["size"], CX + x, CY + y, bd["z"]
+        # (None whose middle is past the walls.)
+        if not inside(x, y):
+            continue
+        face(bd["mat"], [(x + a * w / 2, y + b * d / 2, z) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+    for x, y, z, n, gap in T["floods"]["at"] if T.get("floods") else ():
+        # (Each a box tipped in at the court, a yoke up to the walk over it.)
+        for sx in {1, -1} if x else {1}:
+            for sy in (1, -1):
+                for i in range(n):
+                    px, py = CX + sx * (x + (i - (n - 1) / 2) * gap), CY + sy * y
+                    aim = Vector((min(COURT_W - 10, max(10, px)) * 0.6 + CX * 0.4 - px, CY + sy * 8.0 - py, -z)).normalized()
+                    u_ = aim.cross(Vector((0, 0, 1))).normalized()
+                    v_ = u_.cross(aim)
+                    c = Vector((px, py, z))
+                    box("steel", tuple(c - aim * 0.55), (aim, u_, v_), (0.5, 0.95, 0.75))
+                    face("fixture", [tuple(c + u_ * (0.8 * a) + v_ * (0.6 * b)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], aim)
+                    pipe("steel", (px, py, z + 0.6), (px, py, z + 2.2), 0.08, 4)
+                    LIGHTS.append(tuple(c + aim * 0.4))
     for x, y, z0, z1, r in T.get("drums", ()):
         pipe("column", (CX + x, CY + y, z0 + 0.5), (CX + x, CY + y, z1), r * 0.72, 10)
         ring = lambda q, z: [(CX + x + q * math.cos(k * math.pi / 5), CY + y + q * math.sin(k * math.pi / 5), z) for k in range(10)]
@@ -3699,6 +3773,10 @@ elif ROOF == "timber":
 elif ROOF == "grid":
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     build_grid()
+    # (Its speakers: hung from its lower chords.)
+    for x, y, fx, fy, top, n in SPEC.get("SPEAKERS") or ():
+        ln = math.hypot(fx, fy)
+        speaker(x, y, top, fx / ln, fy / ln, boxes=n, hang=GRID["foot"], **SPEC.get("SPEAKER", {}))
     light_trusses(lambda x, y: GRID["foot"])
     hang_banners(lambda x, y: GRID["foot"])
 elif HIP:
@@ -3769,7 +3847,8 @@ elif ROOF == "closed":
     # [{"y", "w", "long" (half of it), "up", "lamps": [feet from the middle,
     # ...]}] - the court's light theirs; "wells": lamps let into it one by
     # one [(x, y), ...], alike in every quarter; "lamps": round floodlights
-    # just under it that light the court, as wells. Two heights at the same
+    # just under it that light the court, as wells ("lampZ": how high, where they
+    # hang down among its trusses). Two heights at the same
     # distance across: a step, an upright face of "step" between them.
     #   And a hall's whose ceiling is its bare concrete (the Smith Center's):
     # "stems": the ribs across the building under it, {"every", "w", "deep"},
@@ -3828,8 +3907,9 @@ elif ROOF == "closed":
     for x, y in CL.get("lamps", ()):
         for sx in (-1, 1) if x else (1,):
             for sy in (-1, 1) if y else (1,):
-                pipe("steel", (CX + sx * x, CY + sy * y, closed_z(y) - 1.5), (CX + sx * x, CY + sy * y, closed_z(y)), 0.35, 6)
-                floodlight(sx * x, sy * y, closed_z(y) - 1.55)
+                z = CL.get("lampZ", closed_z(y) - 1.5)
+                pipe("steel", (CX + sx * x, CY + sy * y, z), (CX + sx * x, CY + sy * y, closed_z(y)), 0.35 if closed_z(y) - z < 2.0 else 0.12, 6)
+                floodlight(sx * x, sy * y, z - 0.05)
     for x, y in CL.get("wells", ()):
         for sx in (-1, 1):
             for sy in (-1, 1):
@@ -4976,6 +5056,8 @@ if STRIP_LAMPS:
     LIGHTS = []
 # (In clusters: as much light in all as the even ones give.)
 LAMP_SHARE = even / len(LIGHTS) if SPEC.get("LAMP_GROUPS") else 1.0
+if GRID and GRID.get("floods"):
+    LAMP_SHARE = GRID["floods"].get("power", 1.0) * 52 / len(LIGHTS)
 if HIP:
     # (As much in all from the diamond's lamps as from a catwalk's.)
     LAMP_SHARE = HIP.get("court", 1.0) * 52 / len(LIGHTS)
@@ -5028,6 +5110,10 @@ for (cx, cy, sx, sy) in [
 for x, y, z, w, d in GRID.get("lit", ()) if GRID else ():
     for s_ in (-1, 1):
         add_area("houseUp", (CX + x, CY + s_ * y, z), (w, d), 160000 * HOUSE)
+if GRID and GRID.get("glow"):
+    # (What the floor and the haze give the roof's steel, from under it.)
+    z, w, d, _much = GRID["glow"]
+    add_area("glow", (CX, CY, z), (w, d), _much * w * d, aim=(CX, CY, z + 1.0))
 # (Under a dome, the light trusses' lamps out over the stands.)
 TRUSS_LAMP = float(os.environ.get("TRUSS_LAMP", "9000"))
 for i, (x, y, z, aim) in enumerate(RIB_LAMPS):

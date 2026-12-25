@@ -564,6 +564,38 @@ const drawLogo = (
 	ctx.drawImage(logo, cx - w / 2, cy - h / 2, w, h);
 };
 
+// And one as dark as what it is on: a line of light round it (the Breslin
+// Center's, a green helmet on black).
+const drawLogoLit = (
+	ctx: PicPen,
+	logo: PicCanvas,
+	cx: number,
+	cy: number,
+	box: number,
+) => {
+	const line = Math.max(1.5, box * 0.012);
+	const size = Math.ceil(box);
+	const white = makeCanvas();
+	white.width = size;
+	white.height = size;
+	const pen = pen2d(white);
+	if (pen) {
+		drawLogo(pen, logo, size / 2, size / 2, box);
+		pen.globalCompositeOperation = "source-in";
+		pen.fillStyle = "#eef1ef";
+		pen.fillRect(0, 0, size, size);
+		for (let i = 0; i < 16; i++) {
+			const a = (i / 16) * 2 * Math.PI;
+			ctx.drawImage(
+				white,
+				cx - size / 2 + Math.cos(a) * line,
+				cy - size / 2 + Math.sin(a) * line,
+			);
+		}
+	}
+	drawLogo(ctx, logo, cx, cy, box);
+};
+
 // Streaks across a screen in the team's colors, the motion graphics a
 // building's boards run behind the team's logo.
 const streaks = (
@@ -1800,6 +1832,40 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "nick": {
+			// The sign over a short side: the home team's name in lit letters (the
+			// building's, on a neutral floor).
+			const at = j.teams.host ?? j.teams.home;
+			const says = (
+				j.teams.host ? arenaSign(at) : (at?.name ?? at?.region ?? "")
+			).toUpperCase();
+			return {
+				key: `nick|${says}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#000";
+					ctx.fillRect(0, 0, w, h);
+					fitText(ctx, says, w / 2, h / 2, h * 1.3, w * 0.96, "#f4f6f8", {
+						face: home.face,
+					});
+				},
+			};
+		}
+		case "prow":
+			// A black corner between two screens, narrower down (what is seen of it
+			// at its foot is the middle): a block of the home team's color beside
+			// the signs, its logo under that.
+			return {
+				key: `prow|${!!logo}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#08090b";
+					ctx.fillRect(0, 0, w, h);
+					ctx.fillStyle = shade(home.main, -0.35);
+					ctx.fillRect(0, 0, w, h * 0.15);
+					if (logo) {
+						drawLogo(ctx, logo, w / 2, h * 0.265, w * 0.62);
+					}
+				},
+			};
 		case "wheel": {
 			// The round sheet under it, printed: the home team's town in letters
 			// round a disc, twice, a star between.
@@ -1963,7 +2029,8 @@ export const boardPicture = (
 					ctx.fillStyle = "#08090b";
 					ctx.fillRect(0, 0, w, h);
 					if (logo) {
-						drawLogo(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.82);
+						const draw = luminance(home.main) < 0.25 ? drawLogoLit : drawLogo;
+						draw(ctx, logo, w / 2, h / 2, Math.min(w, h) * 0.82);
 					} else {
 						const ink = luminance(home.main) < 0.16 ? home.accent : home.vivid;
 						fitText(

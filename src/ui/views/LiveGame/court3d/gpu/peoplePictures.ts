@@ -291,13 +291,16 @@ void main() {
 const DRAW_VERT = (own: string, lightest: number) => `#version 300 es
 precision highp float;
 precision highp int;
-// The picture's lower left (and who he is, whose colors, how much of the
-// light: see packed); across it, up it (feet, and how near the foot of him
-// and the top are); where it is kept.
+// Where he is (and who he is, whose colors, how much of the light: see
+// packed); how he is turned, and the floor under him (across); how big he is,
+// how much nearer the eye than his middle, which place his picture is in (and
+// whether a big one: see placeOf), the floor under him (along); his picture's
+// left, foot, how wide, how high, from his middle.
 layout(location = 0) in vec4 aAt;
-layout(location = 1) in vec4 aAcross;
-layout(location = 2) in vec4 aUp;
-layout(location = 3) in vec4 aKept;
+layout(location = 1) in vec4 aTurned;
+layout(location = 2) in vec4 aAs;
+layout(location = 3) in vec4 aBox;
+uniform vec3 uEye;
 uniform mat4 uM;
 uniform sampler2D uColors;
 out vec2 vUv;
@@ -312,9 +315,30 @@ vec3 colorOf(int part, int who) {
 }
 void main() {
 	vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-	vec4 p = uM * vec4(aAt.xyz + aAcross.xyz * c.x + aUp.xyz * c.y, 1.0);
-	gl_Position = vec4(p.xy, mix(aAcross.w, aUp.w, c.y) * p.w, p.w);
-	vUv = aKept.xy + aKept.zw * c;
+	// The way up he is, and the way to the eye from the middle of him.
+	vec4 q = vec4(aTurned.xyz, sqrt(max(1.0 - dot(aTurned.xyz, aTurned.xyz), 0.0)));
+	vec3 up = vec3(2.0 * (q.x * q.z + q.w * q.y), 2.0 * (q.y * q.z - q.w * q.x), 1.0 - 2.0 * (q.x * q.x + q.y * q.y));
+	int place = int(aAs.z + 0.5);
+	float big = float(1 + (place & 1));
+	int slot = place >> 1;
+	bool body = slot >= ${HEAD.n};
+	float size = abs(aAs.x);
+	vec3 mid = aAt.xyz + up * (body ? ${MIDDLE.toFixed(4)} * size : 0.0);
+	vec3 away = normalize(uEye - mid);
+	// The picture's right (up x out), its up (what of his own is across the way
+	// to the eye).
+	vec3 right = cross(up, away);
+	right /= max(length(right), 1e-6);
+	vec2 at = (aBox.xy + aBox.zw * c) * vec2(aAs.x, size);
+	vec4 p = uM * vec4(mid + right * at.x + cross(away, right) * at.y, 1.0);
+	// (How near: as upright as he is, not leant back to face the camera - over
+	// the floor under him, not leant with him.)
+	vec4 stands = uM * vec4(vec3(aTurned.w, aAs.w, mid.z) + up * at.y + away * aAs.y, 1.0);
+	gl_Position = vec4(p.xy, stands.z / stands.w * p.w, p.w);
+	ivec2 cell = body ? ivec2((slot - ${HEAD.n}) % ${BODY.cols}, (slot - ${HEAD.n}) / ${BODY.cols}) : ivec2(slot % ${HEAD.cols}, slot / ${HEAD.cols});
+	vec2 wide = body ? vec2(${BODY.w}, ${BODY.h}) : vec2(${HEAD.w}, ${HEAD.h});
+	vec2 from = vec2(cell) * wide + vec2(0, body ? ${BODY.top} : ${HEAD.top}) + ${EDGE}.0;
+	vUv = (from + (wide * big - ${2 * EDGE}.0) * c) / vec2(${SIZE}, ${TALL});
 	int k = int(aAt.w);
 	vLight = fract(aAt.w) * ${lightest.toFixed(6)};
 	int who = k & 4095;
@@ -464,6 +488,10 @@ const look = (p: Pictures, key: number): number => {
 	}
 	return slot;
 };
+
+// (Still the one that was there, looked at again.)
+export const stillKept = (p: Pictures, slot: number, key: number): boolean =>
+	p.keys[slot] === key && look(p, key) === slot;
 
 // HIS PICTURE, a foot of him so many px: where it is kept - the nearest to it
 // there is, till it is taken (asked for) -, or -1.
@@ -856,27 +884,19 @@ export const pictures = {
 	get many() {
 		return many;
 	},
-	// One of them: his picture (`slot`), his middle (or his head's), the way
-	// up he is and to the eye from him (1 long each), how big - less than
-	// nothing: the other way round -, how much nearer the eye than his middle
-	// he is taken to be (feet), who.
+	// One of them: his picture (`slot`); where he is (or his head), how that
+	// is turned, the floor under him - where in `placed` -; how big - less than
+	// nothing: the other way round -, how much nearer the eye than his middle he
+	// is taken to be (feet), who. (Where that puts the four corners of his
+	// picture is the card's to work out, the same for each: see DRAW_VERT.)
 	add(
 		p: Pictures,
 		slot: number,
-		m: Float32Array,
-		x: number,
-		y: number,
-		z: number,
-		ux: number,
-		uy: number,
-		uz: number,
-		ex: number,
-		ey: number,
-		ez: number,
+		placed: Float64Array,
+		at: number,
+		turned: number,
+		floor: number,
 		size: number,
-		// (Over the floor under him, not leant with him.)
-		dx: number,
-		dy: number,
 		nearer: number,
 		mode: number,
 		who: number,
@@ -885,63 +905,39 @@ export const pictures = {
 		if (many === MOST_PICTURES) {
 			return;
 		}
-		// Its right (up x out), its up (what of his own is across the way to
-		// the eye).
-		let rx = uy * ez - uz * ey;
-		let ry = uz * ex - ux * ez;
-		let rz = ux * ey - uy * ex;
-		const rl = 1 / (Math.hypot(rx, ry, rz) || 1);
-		rx *= rl;
-		ry *= rl;
-		rz *= rl;
-		const vx = ey * rz - ez * ry;
-		const vy = ez * rx - ex * rz;
-		const vz = ex * ry - ey * rx;
-		const big = Math.abs(size);
-		const b = slot * 4;
-		const flip = size < 0 ? -1 : 1;
-		const x0 = p.box[b]! * big * flip;
-		const y0 = p.box[b + 1]! * big;
-		const w = p.box[b + 2]! * big * flip;
-		const h = p.box[b + 3]! * big;
 		const i = many * EACH;
-		put[i] = x + rx * x0 + vx * y0;
-		put[i + 1] = y + ry * x0 + vy * y0;
-		put[i + 2] = z + rz * x0 + vz * y0;
+		const b = slot * 4;
+		// (One way round and all but one the other are the same turn: that with
+		// its last number over nothing, left out.)
+		const way = placed[turned + 3]! < 0 ? -1 : 1;
+		put[i] = placed[at]!;
+		put[i + 1] = placed[at + 1]!;
+		put[i + 2] = placed[at + 2]!;
 		put[i + 3] =
 			who + 4096 * mode + Math.min(255, Math.round(light * 255)) / 256;
-		put[i + 4] = rx * w;
-		put[i + 5] = ry * w;
-		put[i + 6] = rz * w;
-		put[i + 8] = vx * h;
-		put[i + 9] = vy * h;
-		put[i + 10] = vz * h;
-		// (How near: as upright as he is, not leant back to face the camera.)
-		for (const [k, up] of [
-			[7, y0],
-			[11, y0 + h],
-		] as const) {
-			const qx = dx + ux * up + ex * nearer;
-			const qy = dy + uy * up + ey * nearer;
-			const qz = z + uz * up + ez * nearer;
-			put[i + k] =
-				(m[2]! * qx + m[6]! * qy + m[10]! * qz + m[14]!) /
-				(m[3]! * qx + m[7]! * qy + m[11]! * qz + m[15]!);
-		}
-		const body = slot >= HEAD.n;
-		const shelf = body ? BODY : HEAD;
-		const s = body ? slot - HEAD.n : slot;
-		put[i + 12] = ((s % shelf.cols) * shelf.w + EDGE) / SIZE;
-		put[i + 13] =
-			(shelf.top + Math.floor(s / shelf.cols) * shelf.h + EDGE) / TALL;
-		const as = isBig(p, slot) ? 2 : 1;
-		put[i + 14] = (shelf.w * as - 2 * EDGE) / SIZE;
-		put[i + 15] = (shelf.h * as - 2 * EDGE) / TALL;
+		put[i + 4] = placed[turned]! * way;
+		put[i + 5] = placed[turned + 1]! * way;
+		put[i + 6] = placed[turned + 2]! * way;
+		put[i + 7] = placed[floor]!;
+		put[i + 8] = size;
+		put[i + 9] = nearer;
+		put[i + 10] = slot * 2 + (isBig(p, slot) ? 1 : 0);
+		put[i + 11] = placed[floor + 1]!;
+		put[i + 12] = p.box[b]!;
+		put[i + 13] = p.box[b + 1]!;
+		put[i + 14] = p.box[b + 2]!;
+		put[i + 15] = p.box[b + 3]!;
 		many += 1;
 	},
 	// All of them. (The colors on the card's second unit, the light as the
 	// building's is seen on its third: see courtsidePeople.ts.)
-	draw(gl: Gl, p: Pictures, prog: Prog, m: Float32Array) {
+	draw(
+		gl: Gl,
+		p: Pictures,
+		prog: Prog,
+		m: Float32Array,
+		eye: ArrayLike<number>,
+	) {
 		if (many === 0) {
 			return;
 		}
@@ -966,6 +962,7 @@ export const pictures = {
 		gl.uniform1i(prog.u("uColors"), 1);
 		gl.uniform1i(prog.u("uTone"), 2);
 		gl.uniformMatrix4fv(prog.u("uM"), false, m);
+		gl.uniform3f(prog.u("uEye"), eye[0]!, eye[1]!, eye[2]!);
 		gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, many);
 		gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);

@@ -10,6 +10,7 @@
 // since stays out, and a password used since stays used.
 
 import { randomUUID } from "node:crypto";
+import { readGmAlerts, type GmAlerts } from "../src/common/gmAlerts.ts";
 import type { OwnAttributes, PhonePush } from "../src/common/leagueServer.ts";
 import {
 	gmOf,
@@ -49,6 +50,8 @@ export type Person = Part & {
 	devices: Device[];
 	// Their school, as they last had it.
 	own?: OwnAttributes;
+	// What they want to be told, once they have said.
+	alerts?: GmAlerts;
 	// Whoever the server belongs to.
 	owner?: true;
 	// When they last did something in the league, the steps it has gone on
@@ -126,6 +129,7 @@ export const shownPeople = (people: People): OnlinePeople => {
 				name: person.name,
 				uid: uidsOf(person)[0],
 				own: person.own,
+				...(person.alerts ? { alerts: person.alerts } : {}),
 			};
 		}
 	}
@@ -206,17 +210,18 @@ export const peopleBefore = (
 	>,
 	commissioner: string | undefined,
 ): People => {
-	const list = Object.entries(seats).flatMap(([tid, { name, key, uid, own }]) =>
-		name === ""
-			? []
-			: [
-					newPerson({
-						name,
-						team: { tid: Number(tid) },
-						devices: [{ key, uid }],
-						own,
-					}),
-				],
+	const list = Object.entries(seats).flatMap(
+		([tid, { name, key, uid, own }]) =>
+			name === ""
+				? []
+				: [
+						newPerson({
+							name,
+							team: { tid: Number(tid) },
+							devices: [{ key, uid }],
+							own,
+						}),
+					],
 	);
 	return { list, passwords: [], wrong: [], commissioner };
 };
@@ -776,6 +781,14 @@ const away = async ({ people }: Desk, asks: Asks, param: unknown): Answer => {
 	};
 };
 
+// What whoever asks wants to be told about their team.
+const alerts = async ({ people }: Desk, asks: Asks, param: unknown): Answer => {
+	const by = mustBe(personOf(people, asks));
+	const wanted = readGmAlerts(param);
+	need(wanted !== undefined && isGm(by));
+	return { people: change(people, by.id, { alerts: wanted }) };
+};
+
 // Whether this device of whoever asks takes notifications, and where: that is
 // kept out of everybody's sight.
 const phone = async (
@@ -802,6 +815,7 @@ const ASKED = {
 	dropPassword,
 	signOut,
 	away,
+	alerts,
 	phone,
 };
 export const isOfPeople = (name: string): name is keyof typeof ASKED =>

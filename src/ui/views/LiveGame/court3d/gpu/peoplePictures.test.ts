@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import {
 	AXES,
 	pictureOf,
+	stillKept,
 	placeFor,
 	type Taken,
 	picturesFor,
@@ -66,6 +67,22 @@ describe("the people courtside as pictures of themselves", () => {
 		assert.strictEqual(pictureOf(p, 0, 0, 0, true, 10), -1);
 		assert.strictEqual(pictureOf(p, 12, 0, 0, false, 10), -1);
 		assert.strictEqual(p.asks.length, 2);
+	});
+
+	test("kept from frame to frame while it is there, and never another's in its place", () => {
+		const p = kept();
+		p.frame = 1;
+		pictureOf(p, 0, 3, 5, true, 10);
+		const [ask] = p.asks;
+		const slot = placeFor(p, ask!);
+		p.frame += 5;
+		assert.isTrue(stillKept(p, slot, ask!.key));
+		// (Looked at now, and so not let go of for another.)
+		assert.strictEqual(p.last[slot], p.frame);
+		assert.isFalse(stillKept(p, slot, ask!.key + 4));
+		p.keys[slot] = -1;
+		p.at.delete(ask!.key);
+		assert.isFalse(stillKept(p, slot, ask!.key));
 	});
 
 	test("each in a place of its own, those in sight never let go of for another", () => {
