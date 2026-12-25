@@ -359,8 +359,9 @@ export type AdPlan = {
 	arm?: ArenaAd;
 	pad?: ArenaAd;
 	// A building from before there were screens: the signs painted on its
-	// scoreboard, over it and under it, and the watchmaker's round its clock.
-	painted?: { over: ArenaAd; under?: ArenaAd; watch: ArenaAd };
+	// scoreboard, over it and under it (as many as it has room for, the first
+	// first), and the watchmaker's round its clock.
+	painted?: { overs: ArenaAd[]; unders: ArenaAd[]; watch: ArenaAd };
 };
 const TURNING: AdBoard[] = ["table", "basket", "ribbon"];
 export const adPlanFor = (
@@ -400,8 +401,10 @@ export const adPlanFor = (
 	}
 	const [arm] = at("arm");
 	const [pad] = at("pad");
-	const [over] = at("boardTop");
-	const [under] = at("boardFoot");
+	const overs = at("boardTop");
+	const unders = at("boardFoot");
+	// (The team's own say what is on its board, or the made-up ones do.)
+	const known = overs.length + unders.length > 0;
 	return {
 		ads,
 		turns,
@@ -416,10 +419,9 @@ export const adPlanFor = (
 		...(old
 			? {
 					painted: {
-						over: over ?? ads[0]!,
-						// (None where the team's own say what is over it.)
-						under: under ?? (over ? undefined : ads[1]),
-						watch: over ?? SPONSORS.find((ad) => ad.sub === "WATCHES")!,
+						overs: known ? overs : [ads[0]!, ads[2]!],
+						unders: known ? unders : [ads[1]!, ads[3]!],
+						watch: overs[0] ?? SPONSORS.find((ad) => ad.sub === "WATCHES")!,
 					},
 				}
 			: {}),

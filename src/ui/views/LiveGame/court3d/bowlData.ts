@@ -444,6 +444,24 @@ const GARDEN_84 = {
 	brick: "#a88a45",
 	concreteL: "#6f685c",
 };
+// Chicago Stadium's (see tools/court3d-arena/arenas.py): its floor red round the
+// court, all the way out to the rink's boards.
+const STADIUM = {
+	plaster: "#d8d2bd",
+	cream: "#d9d6cd",
+	panel: "#77777a",
+	column: "#c9c6bd",
+	slab: "#4d3b39",
+	boxFront: "#a85c4d",
+	counter: "#3d3331",
+	tunnelWall: "#26242a",
+	steel: "#8d8f7c",
+	ceiling: "#3b3a38",
+	wood: "#6b2320",
+	woodLight: "#6c2e2d",
+	gold: "#d6a72a",
+};
+const STADIUM_FLOOR = { side: 5, end: 7, color: "#6c2e2d" };
 
 // THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
 // arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
@@ -663,6 +681,44 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			concreteL: "#b9b7b1",
 		},
 		board: "bow",
+	},
+	// Chicago Stadium (the Stags' all their four seasons, the Bulls' from their
+	// second to 1993-94; torn down since), off its photos of 1930 to 1994, most of
+	// them of the late 1980s. The building stayed as it was; the board over center
+	// court did not: dials till 1975, bulbs on a red face, colored lamps.
+	// (Nothing in color of it before 1968: its seats are taken to have been red
+	// all along.)
+	chicagoStadium47: {
+		v: 1,
+		file: "chicagoStadium",
+		homeBench: "left",
+		old: true,
+		homes: [
+			{ abbrev: "CHS", region: "Chicago", from: 1947, to: 1950 },
+			{ abbrev: "CHI", region: "Chicago", from: 1968, to: 1975 },
+		],
+		colors: STADIUM,
+		floor: STADIUM_FLOOR,
+		board: "timer",
+	},
+	chicagoStadium76: {
+		v: 1,
+		file: "chicagoStadium",
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "CHI", region: "Chicago", from: 1976, to: 1985 }],
+		colors: STADIUM,
+		floor: STADIUM_FLOOR,
+		board: "keystone",
+	},
+	chicagoStadium: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "CHI", region: "Chicago", from: 1986, to: 1994 }],
+		colors: STADIUM,
+		floor: STADIUM_FLOOR,
+		board: "matrix",
 	},
 	// The United Center (opened for 1994-95; its center board is 2019's, its
 	// top level 2025's).

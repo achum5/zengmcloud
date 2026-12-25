@@ -98,6 +98,22 @@ const NAMES = new Set([
 	"signUnder",
 	"dialFace",
 	"dialWatch",
+	// (Chicago Stadium's: its own dials; its red face of bulbs, the panels over it
+	// and the clock under it; its colored lamps between two pairs of signs.)
+	"timerFace",
+	"timerWatch",
+	"keyFace",
+	"keyClock",
+	"keyOver",
+	"matrixFace",
+	"matrixOverA",
+	"matrixOverB",
+	"matrixUnderA",
+	"matrixUnderB",
+	"matrixPane",
+	"matrixScore",
+	"matrixTime",
+	"matrixGate",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

@@ -127,7 +127,8 @@ describe("where a building's rows meet the scorer's table", () => {
 				// measured off its photos: a way for people along the foot of it. In
 				// the State Farm Center the students' risers begin 23 ft off the
 				// line, that far behind the table on its photos too. Boston Garden's
-				// is its rink's boards, 17.5 ft from the sideline.)
+				// is its rink's boards, 17.5 ft from the sideline, and the old
+				// Chicago Stadium's 16.)
 				assert.isAbove(
 					first,
 					(b.secondRow ? SECOND_ROW_BACK : TABLE_SEAT_Y) -
@@ -137,6 +138,7 @@ describe("where a building's rows meet the scorer's table", () => {
 							boling: 7,
 							prairie: 12,
 							bostonGarden: 7.5,
+							chicagoStadium: 7.5,
 							bostonGarden47: 7.5,
 						}[key] ?? 6.5),
 					key,

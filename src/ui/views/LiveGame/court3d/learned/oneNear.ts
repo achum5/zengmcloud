@@ -23,6 +23,10 @@ import { between } from "./offRoom.ts";
 //
 // (How hard a mate is kept to it: as mateRoom.ts MATE_W.)
 export const ONE_W = 16;
+// (So much harder when the other one is on his way in at the rim, or off his
+// screen, and he is not: that man goes as he goes, cutRuns.ts, so this one is
+// the one to make room.)
+export const ONE_GIVES = 2;
 // (With the man with it from so far out to so far, ft; this near him or
 // nearer; and another mate this near him.)
 export const ONE_RIM = [8, 40];
@@ -41,6 +45,13 @@ export const ONE_UP = 3;
 export const ONE_LET = 12;
 // (And bites all the way from this much nearer than that.)
 export const ONE_EASE = 4;
+
+// (The mate laid nearest the rim for a shot, no farther from it than this, ft,
+// is the one of them to go in: let in to there past another wherever the ball
+// is, at the pace NBA ones went, ft/s, and the others make room for him as for a
+// man on his way in - ONE_GIVES.)
+export const FIRST_IN = 8;
+export const FIRST_REACH = 3.5;
 
 // ONE_MOVE[pace][a][d][q]: how much farther from him 0.4 s on, ft - pace the
 // man with it is still, moving or coming in (helpPace), a how far off him the

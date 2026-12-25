@@ -204,6 +204,7 @@ import {
 	periodText,
 	finalText,
 	foulsAt,
+	menAt,
 	isBreak,
 	isFinal,
 	SHOT_LOW,
@@ -2628,6 +2629,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			s.ended = ended;
 			say({ k: "ended", on: ended });
 		}
+		// (When it is in the game, for what its teams have so far.)
+		const teamGameT = resting ? s.gameT : s.t;
 		const late =
 			!staging && !!p.clocks && finalStretchAt(p.clocks, s.t, p.numPeriods);
 		if (late !== s.late) {
@@ -2720,6 +2723,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			warmups: p.warmups,
 			shotClock: shotText,
 			score: staging && !resting ? undefined : pc.score,
+			...(p.fouls && teamGameT !== undefined
+				? { fouls: foulsAt(p.fouls, teamGameT) }
+				: {}),
+			men:
+				p.men && teamGameT !== undefined ? menAt(p.men, teamGameT) : undefined,
 			clock: clockText,
 			adTurn: p.clocks && adTurnAt(p.clocks, s.t),
 			period,
@@ -3252,9 +3260,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 
 		// Each side's fouls this period - or BONUS - in the bug's order,
 		// visitors first (the marks are in box score order, home first).
-		const gameT = resting ? s.gameT : s.t;
-		const f =
-			p.fouls && gameT !== undefined ? foulsAt(p.fouls, gameT) : undefined;
+		const f = frame.fouls;
 		say({
 			k: "bug",
 			now: {

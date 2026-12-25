@@ -29,8 +29,10 @@ export const MATE_W = 32;
 // place to be laid, a catch and the way round the rim to mind as well, and each
 // of those takes a little of the floor off: at his plain draw one was within 10
 // ft of the man with it 31.1% of the time, 30.2 at this, NBA mates 29.1, and no
-// fewer screens set.)
-export const MATE_UP = 0.6;
+// fewer screens set. More of them go in behind a drive since, cutRuns.ts, and
+// are by him as they pass: at 0.6 two were within 12 ft of him 4.3% of the time,
+// 3.7 at 1.7 but two in 100 trips fewer screens for him, NBA 3.0.)
+export const MATE_UP = 1.4;
 // (By how far the man with it is from the rim: from the first, ft, to the
 // next, and so on to the last. Nearer in, the mover's own mates are as near
 // him as NBA ones. With him 30-40 ft out NBA mates went as they do with him at

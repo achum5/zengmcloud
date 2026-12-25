@@ -370,6 +370,15 @@ describe("the real buildings", () => {
 		assert.strictEqual(arenaBowlKey(bos, 1995), "bostonGarden84");
 		assert.strictEqual(arenaBowlKey(bos, 1983), "bostonGarden");
 		assert.strictEqual(arenaBowlKey(bos, 1969), "bostonGarden47");
+		const chi = { abbrev: "CHI", region: "Chicago" };
+		assert.strictEqual(arenaBowlKey(chi, 1995), "chicago");
+		assert.strictEqual(arenaBowlKey(chi, 1994), "chicagoStadium");
+		assert.strictEqual(arenaBowlKey(chi, 1985), "chicagoStadium76");
+		assert.strictEqual(arenaBowlKey(chi, 1975), "chicagoStadium47");
+		assert.strictEqual(
+			arenaBowlKey({ abbrev: "CHS", region: "Chicago" }, 1948),
+			"chicagoStadium47",
+		);
 		assert.strictEqual(
 			arenaBowlKey({ abbrev: "BOS", region: "Elsewhere" }, 2026),
 			DEFAULT_ARENA,
@@ -408,7 +417,7 @@ describe("the real buildings", () => {
 			["SDC", "San Diego", 1980, DEFAULT_ARENA],
 			["SF", "San Francisco", 2026, "goldenstate"],
 			["CHI", "Chicago", 2026, "chicago"],
-			["CHI", "Chicago", 1970, "chicago"],
+			["CHI", "Chicago", 1995, "chicago"],
 			["DAL", "Dallas", 2026, "dallas"],
 			["DAL", "Dallas", 1995, "dallas"],
 			["DEN", "Denver", 2026, "denver"],

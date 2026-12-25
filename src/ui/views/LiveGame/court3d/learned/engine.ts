@@ -60,11 +60,18 @@ import {
 	CUT_BAND,
 	CUT_EACH,
 	CUT_FROM,
+	CUT_PUT,
 	type CutRun,
 	cutFrom,
 	cutPlace,
 	cutTo,
+	GOES_IN,
+	isComing,
+	isOffScreen,
 	offFrom,
+	OUT_LATE,
+	OUT_ON,
+	OUT_SEEN,
 	clearFrom,
 	setsOff,
 } from "./cutRuns.ts";
@@ -406,8 +413,11 @@ import {
 import { OFF_ROOM_FAR, OFF_ROOM_W, offRoom } from "./offRoom.ts";
 import {
 	ONE_BY,
+	FIRST_IN,
+	FIRST_REACH,
 	ONE_EASE,
 	ONE_FAR,
+	ONE_GIVES,
 	ONE_LET,
 	ONE_UP,
 	ONE_RIM,
@@ -3009,8 +3019,15 @@ export const playLearned = (
 	// stream of its own.)
 	const cutOn: (CutRun | undefined)[] = Array.from({ length: 10 });
 	const cutSeen = new Int32Array(10).fill(-1);
+	// (Going in at the rim as he did.)
+	const cutGoes = new Uint8Array(10);
 	// (The screen, by when it was set, he last chose his way off.)
 	const offSeen = new Int32Array(10).fill(-2);
+	// (And how far out the man it was for looked to be going, ft.)
+	const offOut = new Float64Array(10);
+	// (The man who was to screen for the ball, off in at the rim ahead of the
+	// drive instead: -1 none.)
+	let wentIn = -1;
 	const cutRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
 	// (And each one's for how far out of his place off the ball he is:
 	// place.ts.)
@@ -6649,6 +6666,15 @@ export const playLearned = (
 	// plan and all in it put back, or brought on, with it, for as long as the
 	// ball stays.
 	const waitFor = (t: number) => {
+		// (The screener gone in at the rim ahead of the drive: nor is it set.)
+		const gone = wentIn >= 0 && scrNext?.s === wentIn;
+		wentIn = -1;
+		if (gone) {
+			dropNext(t);
+			planNone(t);
+			keysFrom(t);
+			return;
+		}
 		if (calledOff(t)) {
 			return;
 		}
@@ -8486,6 +8512,25 @@ export const playLearned = (
 			rimShot && holder === shooter && rel - t <= IN_UP,
 		);
 	};
+	// HOW FAR OUT THE MAN WITH IT WILL BE, OUT_ON tenths on or as he lets it go
+	// (ft): on the smoothest way to where he is by then.
+	const outSoon = (t: number): number => {
+		const T = S.TE[t]! / 10;
+		if (holder < 0 || T <= 0 || posting(t)) {
+			return holder < 0 ? Infinity : rimFrom(t, holder);
+		}
+		const h = Math.min(OUT_ON / 10, T);
+		const on = smoothOn(T, h);
+		const was = Math.max(0, t - 2) * 10 + holder;
+		const now = t * 10 + holder;
+		const key = (t + S.TE[t]!) * 10 + holder;
+		const at = (c: 0 | 1): number => {
+			const x = gen[now * 2 + c]!;
+			const v = (x - gen[was * 2 + c]!) / 0.2;
+			return x + v * h + (S.KXY[key * 2 + c]! - x - v * T) * on;
+		};
+		return Math.hypot(at(0) - RIM_X, at(1) - RIM_Y);
+	};
 	// Where he lets it go, from where he is (ft): his spot, his key at the next
 	// catch, his place out top while they hold it.
 	const letGo = (t: number, i: number): [number, number] => {
@@ -8866,9 +8911,27 @@ export const playLearned = (
 		// after. Within IN_ARC of the rim: a look costs as much as any, and one
 		// farther out is a while from it anyway.)
 		const due: number[] = [];
+		const ballOut = outSoon(t);
+		const coming = holder >= 0 && isComing(rimFrom(t, holder), ballOut);
+		// (The mate laid nearest the rim for the shot, by it: his to go in, and
+		// the others' to make room for him - FIRST_IN, oneNear.ts.)
+		let inFirst = -1;
+		if (!plan && holder === shooter && keysAt === rel) {
+			let least = FIRST_IN;
+			for (let m = 0; m < 10; m++) {
+				if (off[m] && m !== holder) {
+					const k = (rel * 10 + m) * 2;
+					const r = Math.hypot(S.KXY[k]! - RIM_X, S.KXY[k + 1]! - RIM_Y);
+					if (r < least) {
+						least = r;
+						inFirst = m;
+					}
+				}
+			}
+		}
 		for (let i = 0; i < 10; i++) {
 			inNow[i] = off[i] ? inRowOf(t, i) : -1;
-			if (inNow[i]! < 0) {
+			if (inNow[i]! < 0 && !coming) {
 				cutSeen[i] = -1;
 			}
 			if (inNow[i]! >= 0 && (cfg.behindW ?? IN_W) > 0) {
@@ -10177,7 +10240,9 @@ export const playLearned = (
 					: Math.min(
 							room,
 							Math.hypot(S.KXY[toShot]! - x, S.KXY[toShot + 1]! - y) +
-								(MATE_REACH * Math.max(0, rel - t - AHEAD)) / 10,
+								((i === inFirst ? FIRST_REACH : MATE_REACH) *
+									Math.max(0, rel - t - AHEAD)) /
+									10,
 						);
 			// IN AT THE RIM, ALL OF IT (cutRuns.ts): as likely to set off as NBA
 			// mates placed and going as he is, his man where he is; and once he
@@ -10188,6 +10253,16 @@ export const playLearned = (
 			// rest within the next.)
 			let cutting = false;
 			const setAt = setFrom[i]!;
+			// (To screen for the man with it, who is off in before he is there: he
+			// may go in ahead of him instead, as they did.)
+			const freed =
+				coming &&
+				scrNext !== undefined &&
+				scrNext.s === i &&
+				scrNext.u === holder &&
+				scrNext.at > t + AHEAD &&
+				(setAt < 0 || t >= setTo[i]!) &&
+				!setsNext(i, t);
 			const slips =
 				setAt >= 0 &&
 				setAt <= t &&
@@ -10208,6 +10283,7 @@ export const playLearned = (
 					((scr || sdi !== 0) &&
 						!rollIn &&
 						!slips &&
+						!freed &&
 						!(cutOn[i] && scrNext?.s !== i && !setsNext(i, t)))
 				) {
 					cutOn[i] = undefined;
@@ -10243,8 +10319,19 @@ export const playLearned = (
 				}
 				// (The man who set the screen, as soon as it is set: all of his way
 				// off it, and how long he stays with it.)
-				if (slips && offSeen[i] !== setAt && (cfg.scrWayW ?? ROLL_W) > 0) {
+				// (And again if that man turns out to go somewhere else with it.)
+				const again =
+					on !== undefined &&
+					isOffScreen(on) &&
+					setFor[i] === holder &&
+					t - setAt < OUT_LATE &&
+					Math.abs(ballOut - offOut[i]!) >= OUT_SEEN;
+				if (
+					(cfg.scrWayW ?? ROLL_W) > 0 &&
+					((slips && offSeen[i] !== setAt) || again)
+				) {
 					offSeen[i] = setAt;
+					offOut[i] = ballOut;
 					const at = (j: number, f: number) => ({
 						x: wayAt(j, f, 0),
 						y: wayAt(j, f, 1),
@@ -10259,6 +10346,7 @@ export const playLearned = (
 						at(i, setAt),
 						at(holder, setAt),
 						{ x: (to.x - from.x) / 0.4, y: (to.y - from.y) / 0.4 },
+						ballOut,
 						(ahead) => at(holder, t + ahead),
 						THE_RIM,
 						cutRng.next(),
@@ -10266,6 +10354,8 @@ export const playLearned = (
 					);
 					if (way) {
 						on = way;
+					}
+					if (way && slips) {
 						setEnd[i] = Math.max(
 							t,
 							Math.min(setTo[i]!, setAt + way.stay, t + mayStand(t, i)),
@@ -10293,6 +10383,7 @@ export const playLearned = (
 					holder >= 0 &&
 					r >= CUT_FROM &&
 					(to === "lost" ||
+						coming ||
 						(inNow[i]! >= 0 && (!planned || helped || inDriven(inNow[i]!))))
 				) {
 					const hx = gen[(t * 10 + holder) * 2]!;
@@ -10306,15 +10397,22 @@ export const playLearned = (
 						const round = Math.sign(bx * ry - by * rx) || 1;
 						const rh = rimFrom(t, holder);
 						const g = S.MU[t * 10 + i]!;
-						const first = cutSeen[i]! < 0;
+						// (He starts in of himself: an NBA man was on his way by then, or
+						// was never on one - asked as the ball starting in is.)
+						const vin = -(vx * rx + vy * ry) / r;
+						const goes = vin >= GOES_IN;
+						const first = cutSeen[i]! < 0 || (goes && cutGoes[i] === 0);
+						cutGoes[i] = goes ? 1 : 0;
 						const p = setsOff(
 							{
 								r,
 								wa: (Math.atan2(Math.abs(ry), rx) * 180) / Math.PI,
-								vin: -(vx * rx + vy * ry) / r,
+								vin,
 								vt: (round * (vy * rx - vx * ry)) / r,
 								rh,
 								hv: (rimFrom(t - 2, holder) - rh) / 0.2,
+								rt: ballOut,
+								left: rel - t,
 								ang:
 									(Math.abs(Math.atan2(bx * ry - by * rx, bx * rx + by * ry)) *
 										180) /
@@ -10351,6 +10449,9 @@ export const playLearned = (
 				cutOn[i] = on;
 				if (!on || typeof to !== "object") {
 					return;
+				}
+				if (freed) {
+					wentIn = i;
 				}
 				cutting = true;
 				wayOff = planned;
@@ -10702,9 +10803,16 @@ export const playLearned = (
 					return;
 				}
 				let by = Infinity;
+				let one = -1;
 				for (let j = 0; j < 10; j++) {
-					if (off[j] && j !== i && j !== holder) {
-						by = Math.min(by, manApart(t, j, holder));
+					if (
+						off[j] &&
+						j !== i &&
+						j !== holder &&
+						manApart(t, j, holder) < by
+					) {
+						by = manApart(t, j, holder);
+						one = j;
 					}
 				}
 				if (by >= ONE_BY) {
@@ -10736,20 +10844,24 @@ export const playLearned = (
 							(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
 					);
 				}
-				if (hr < ONE_LET) {
+				if (hr < ONE_LET || i === inFirst) {
 					fl = letIn(fl, px, py);
 				}
 				if (d0 >= fl + cfg.vmax * 0.4) {
 					return;
 				}
+				// (And the more so by a man on his way in or off a screen: ONE_GIVES.)
+				const gives =
+					!cutting && (cutOn[one] || one === inFirst) ? ONE_GIVES : 1;
 				// (Eased in as the other one comes: all at once it jerked him.)
 				const near = Math.min(1, (ONE_BY - by) / ONE_EASE);
 				if (mateOn) {
 					cA += near * Math.max(0, fl - cA);
+					cW *= gives;
 				} else if (cH === 0) {
 					mateOn = true;
 					cH = AHEAD;
-					cW = onW * near;
+					cW = onW * near * gives;
 					cX = px;
 					cY = py;
 					cA = fl;
@@ -12612,6 +12724,18 @@ export const playLearned = (
 							),
 						);
 					}
+					// (On a whole way in or off a screen, as hard as it goes there: an
+					// NBA man's own.)
+					if (cutting) {
+						const asks = Math.hypot(cX - x0 - cH * tx, cY - y0 - cH * ty);
+						goR = Math.max(
+							goR,
+							Math.min(
+								asks + GO_ON_MORE,
+								goOnFar(goOnWho(true, on), 10 * Math.hypot(tx, ty), 1, true),
+							),
+						);
+					}
 					if (atScr) {
 						// (What his screen asks of him, as he can do it from here. How
 						// far off going on its pace takes him, and coming round to the
@@ -12671,7 +12795,11 @@ export const playLearned = (
 					? 1
 					: 0;
 			const seW =
-				ballBy || onRun || onPost || (i === shooter && rel - t < SHOT_ITS_OWN)
+				ballBy ||
+				onRun ||
+				onPost ||
+				cutting ||
+				(i === shooter && rel - t < SHOT_ITS_OWN)
 					? 0
 					: ((cfg.steadyW ?? STEADY_W)[i === shooter ? 3 : seOf] ?? 0) /
 						(gives * gives);
@@ -12899,6 +13027,11 @@ export const playLearned = (
 				toX = cX;
 				toY = cY;
 				most = SHOT_RUN_PUT;
+			} else if (cutting) {
+				putN = cH;
+				toX = cX;
+				toY = cY;
+				most = CUT_PUT;
 			}
 			let putX = 0;
 			let putY = 0;

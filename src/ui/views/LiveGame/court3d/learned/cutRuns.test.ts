@@ -127,6 +127,21 @@ test("he goes in round the man with it, not into him", () => {
 	expect(near).toBeLessThan(3);
 });
 
+test("stood still, he is off at once", () => {
+	const P = { x: 17, y: 36 };
+	const ball = (ahead: number) => ({ x: 24 - ahead * 0.8, y: 22 });
+	let went = 0;
+	let n = 0;
+	for (let u = 0.05; u < 1; u += 0.1) {
+		const on = cutFrom(40, P, { x: 0, y: 0 }, ball, RIM, u)!;
+		went += far(P, RIM) - far(cutPlace(on, RIM, 48), RIM);
+		n++;
+	}
+	// (NBA men from about there were 3.7 ft nearer 0.8 s on. Put on their ways
+	// from before they set off, ours were 3.2.)
+	expect(went / n).toBeGreaterThan(3.3);
+});
+
 test("off the screen he set he goes one whole way, the same on either side", () => {
 	// (Set up top, the man it was for on his way down past it.)
 	const S = { x: 30, y: 30 };
@@ -140,7 +155,7 @@ test("off the screen he set he goes one whole way, the same on either side", () 
 	const down = { x: V.x, y: -V.y };
 	let nearer = 0;
 	for (let u = 0.05; u < 1; u += 0.1) {
-		const on = offFrom(40, 0, S, { x: 0, y: 0 }, S, B, V, ball, RIM, u)!;
+		const on = offFrom(40, 0, S, { x: 0, y: 0 }, S, B, V, 12, ball, RIM, u)!;
 		expect(on.stay).toBeGreaterThanOrEqual(0);
 		let at: { x: number; y: number } = S;
 		for (let t = 40; ; t++) {
@@ -161,6 +176,7 @@ test("off the screen he set he goes one whole way, the same on either side", () 
 			over(S),
 			over(B),
 			down,
+			12,
 			(ahead) => over(ball(ahead)),
 			RIM,
 			u,
@@ -192,6 +208,7 @@ test("with somewhere to be he goes off his screen on a way that has him there", 
 				S,
 				B,
 				V,
+				12,
 				ball,
 				RIM,
 				u,
@@ -215,6 +232,8 @@ test("he sets off when his man goes to help, off a screen, and on his way in alr
 		vt: 0,
 		rh: 14,
 		hv: 9,
+		rt: 9,
+		left: 24,
 		ang: 60,
 		dh: 14,
 		do: 5,
@@ -230,9 +249,17 @@ test("he sets off when his man goes to help, off a screen, and on his way in alr
 		expect(setsOff({ ...at, r: 26 }, first)).toBeLessThan(p);
 	}
 	expect(setsOff({ ...at, scr: 4 }, true)).toBeGreaterThan(setsOff(at, true));
-	// (Going in as the ball starts in, he is on it.)
-	expect(setsOff({ ...at, vin: 9 }, true)).toBeGreaterThan(
-		3 * setsOff(at, true),
+	// (And the ball on its way in, not staying out.)
+	for (const first of [false, true]) {
+		const out = { ...at, rh: 20 };
+		expect(setsOff({ ...out, rt: 8 }, first)).toBeGreaterThan(
+			1.5 * setsOff({ ...out, rt: 24 }, first),
+		);
+	}
+	// (Going in as the ball starts in, he is on it: by the odds.)
+	const odds = (p: number) => p / (1 - p);
+	expect(odds(setsOff({ ...at, vin: 9 }, true))).toBeGreaterThan(
+		10 * odds(setsOff(at, true)),
 	);
 });
 
@@ -294,8 +321,9 @@ test("mates keep going in behind drives", () => {
 	// drives give it 0.024 either way, so this is a floor for a change that
 	// takes the cuts away, not a measure: that is whole games, three lots of
 	// eight or more, since one lot by itself runs 0.35 to 0.41 of the same
-	// engine. Since mates keep both sides filled, 0.25 to 0.27 over 700.)
+	// engine. Since mates keep both sides filled, 0.25 to 0.27 over 700;
+	// 0.32 since they go by where the ball is headed.)
 	const { drives, share } = cutsBehind(160);
 	expect(drives).toBeGreaterThan(240);
-	expect(share).toBeGreaterThan(0.21);
+	expect(share).toBeGreaterThan(0.26);
 }, 480_000);

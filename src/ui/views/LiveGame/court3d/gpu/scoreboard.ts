@@ -134,8 +134,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // one side of it (its build_letterbox). Before there were
 // screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
-// clock with the time of day standing on each (its build_dials). The four-sided
-// one again, at a college's
+// clock with the time of day standing on each (its build_dials); Chicago
+// Stadium's three: the same dials hung lower, a red face of bulbs over a clock
+// (its build_keystone), four of colored lamps in a red case (its build_matrix).
+// The four-sided one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
 	"corners",
@@ -200,6 +202,9 @@ export const BUILDING_BOARDS = [
 	"campusSmall",
 	"funnel",
 	"dials",
+	"timer",
+	"keystone",
+	"matrix",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
@@ -227,6 +232,8 @@ export const BOARD_MATERIALS = [
 	"letters",
 	// (A picture painted on it, not lit up: see oldBoards.ts.)
 	"paint",
+	// (A case painted red.)
+	"case",
 ] as const;
 type BoardMaterial = (typeof BOARD_MATERIALS)[number];
 const ALBEDO: Record<BoardMaterial, string> = {
@@ -245,6 +252,7 @@ const ALBEDO: Record<BoardMaterial, string> = {
 	truss: "#e4e3dd",
 	letters: "#000000",
 	paint: "#000000",
+	case: "#8e221c",
 };
 const SCREEN = BOARD_MATERIALS.indexOf("screen");
 const LETTERS = BOARD_MATERIALS.indexOf("letters");
@@ -442,6 +450,9 @@ const FILES: Record<BoardFile, number> = {
 	trunk: 1,
 	funnel: 1,
 	dials: 1,
+	timer: 1,
+	keystone: 1,
+	matrix: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {
