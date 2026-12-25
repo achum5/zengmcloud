@@ -4,7 +4,8 @@ import {
 	FreeAgentBoardButton,
 	useFreeAgentBoard,
 } from "../components/FreeAgentBoard.tsx";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
+import { useSentLater } from "../hooks/useSentLater.ts";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { PHASE, PHASE_TEXT } from "../../common/constants.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
@@ -169,7 +170,7 @@ const FaBoardPanel = ({
 
 	return (
 		<div className="row mb-3">
-			{readOnly && board.length === 0 ? null : (
+			{(readOnly || !faBoard.known) && board.length === 0 ? null : (
 				<div className="col-md-6 mb-3 mb-md-0">
 					<h3>Board</h3>
 					{board.length === 0 ? (
@@ -899,24 +900,14 @@ const FreeAgents = (props: View<"freeAgents">) => {
 	const [onlySuggested, setOnlySuggested] = useState(false);
 	const [negotiatePid, setNegotiatePid] = useState<number | undefined>();
 	const seasonsFreeAgents = useSeasonsFreeAgents();
-	const [board, setBoard] = useState<number[]>(faBoard?.pids ?? []);
+	// Every board edit publishes to the room; the resolution reads whatever the
+	// room has when the day advances.
+	const [board, updateBoard] = useSentLater(
+		faBoard?.pids ?? [],
+		(pids: number[]) => toWorker("main", "faBoardSet", { pids }),
+	);
 	const offers = useFreeAgentBoard(offerBoard?.wants);
 	const [hideRefusals, setHideRefusals] = useState(false);
-
-	// Re-sync the local board whenever the view delivers fresh pids (already
-	// pruned of signed players), so a day simming while this page is open drops
-	// dead entries instead of leaving them occupying slots.
-	const boardKey = JSON.stringify(faBoard?.pids ?? []);
-	useEffect(() => {
-		setBoard(JSON.parse(boardKey));
-	}, [boardKey]);
-
-	// Every board edit publishes to the room (fire-and-forget); the resolution
-	// reads whatever the room has when the day advances.
-	const updateBoard = (next: number[]) => {
-		setBoard(next);
-		void toWorker("main", "faBoardSet", { pids: next });
-	};
 
 	// Same affordability rule as the Sign button: under the cap (or it's a
 	// min contract, or the league has no cap). Amounts here are in millions.
@@ -1276,7 +1267,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 												type="button"
 												className="btn btn-sm btn-secondary"
 												onClick={() =>
-													updateBoard(board.filter((pid) => pid !== p.pid))
+													void updateBoard(board.filter((pid) => pid !== p.pid))
 												}
 											>
 												#{board.indexOf(p.pid) + 1} ✕
@@ -1286,6 +1277,7 @@ const FreeAgents = (props: View<"freeAgents">) => {
 												type="button"
 												className="btn btn-sm btn-light-bordered"
 												disabled={
+													!faBoard.known ||
 													board.length >= faBoard.numSlots ||
 													!p.mood.user.willing ||
 													!canAffordBoard(p)
@@ -1568,10 +1560,10 @@ const FreeAgents = (props: View<"freeAgents">) => {
 						}
 						const next = [...board];
 						[next[i], next[j]] = [next[j]!, next[i]!];
-						updateBoard(next);
+						void updateBoard(next);
 					}}
 					onRemove={(pid) => {
-						updateBoard(board.filter((pid2) => pid2 !== pid));
+						void updateBoard(board.filter((pid2) => pid2 !== pid));
 					}}
 				/>
 			) : null}
