@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2183,
-		date: "2026-12-24",
+		n: 2184,
+		date: "2026-12-25",
 		text: "3D defenders settle down in the half court: they ease from spot to spot instead of starting and stopping hard over and over, and the man on the next player to get the ball stays with him instead of jumping off him.",
+	},
+	{
+		n: 2183,
+		date: "2026-12-25",
+		text: "3D players look less stiff as they walk, jog and run: their hips swing round with each step against their chests, as NBA players' do.",
 	},
 	{
 		n: 2182,
