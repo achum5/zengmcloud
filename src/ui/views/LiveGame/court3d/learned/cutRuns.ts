@@ -27,6 +27,19 @@ export const CUT_FROM = 10;
 // (Tenths the chance is for.)
 export const CUT_EACH = 4;
 
+// WITH THE DRIVE, not beside it. Asked only by how the ball was going, ours cut
+// as often as NBA men and at other times: a man off his screen went in on 20 of
+// 100 drives off it and on 18 when there was none, NBA 47 and 26, and a mate
+// was in behind 19 of 100 drives, NBA 38. Theirs see it coming. So where the
+// man with it is on his way to (this many tenths on) counts for as much as it
+// did with them, and one asks from when a drive is coming: from COMING.from ft
+// out or more to COMING.to or less.
+export const GOES_IN = 3;
+export const OUT_ON = 15;
+export const COMING = { from: 15, to: 12 };
+export const isComing = (rh: number, rt: number): boolean =>
+	rh >= COMING.from && rt <= COMING.to;
+
 export type CutPlace = {
 	// How far out he is, ft, and how far round from the baseline's way to the
 	// middle, degrees.
@@ -38,6 +51,10 @@ export type CutPlace = {
 	// How far out the man with it is, and his pace in.
 	rh: number;
 	hv: number;
+	// And how far out he will be OUT_ON tenths on, or as he lets it go.
+	rt: number;
+	// Tenths till the play is over.
+	left: number;
 	// How far round the rim from him, degrees; and how far off him, ft.
 	ang: number;
 	dh: number;
@@ -53,6 +70,14 @@ const terms = (by: typeof OFF_BY) =>
 const OFF_TERMS = terms(OFF_BY);
 const ON_TERMS = terms(ON_BY);
 
+// (And with a drive coming to MORE_FT[0] ft or nearer so much likelier, in the
+// log of the odds, none of it past MORE_FT[1]. An NBA man counted as setting off
+// only if he got there. Asked as often, half of ours did: one in four had a
+// screen to set or to run off just then and was not asked, and one in four of
+// those who went was thrown the ball or run into on his way.)
+const MORE = 0.9;
+const MORE_FT = [12, 20] as const;
+
 // How likely he is to be on his way within CUT_EACH tenths; `first`, as the
 // ball starts in or his man leaves him: or to be on it already.
 export const setsOff = (p: CutPlace, first: boolean): number => {
@@ -61,6 +86,9 @@ export const setsOff = (p: CutPlace, first: boolean): number => {
 		const [i, w] = between(at, p[k]);
 		l += by[i]! + (by[Math.min(i + 1, by.length - 1)]! - by[i]!) * w;
 	}
+	l +=
+		MORE *
+		Math.min(1, Math.max(0, (MORE_FT[1] - p.rt) / (MORE_FT[1] - MORE_FT[0])));
 	return 1 / (1 + Math.exp(-l));
 };
 
@@ -110,7 +138,9 @@ const readWays = (
 let cuts: Ways | undefined;
 let offs: Ways | undefined;
 const ways = (): Ways => (cuts ??= readWays(CUTS, 3));
-const offWays = (): Ways => (offs ??= readWays(OFF_SCREEN, 4));
+const offWays = (): Ways => (offs ??= readWays(OFF_SCREEN, 5));
+// (He is on a way off a screen, not in at the rim by his own choice.)
+export const isOffScreen = (c: CutRun): boolean => c.of === offs;
 const wayAt = (W: Ways, i: number, t: number, out: Pt): Pt =>
 	onKnots(W.way, i * KNOTS * 2, KNOTS, (t + W.before) / W.every, out);
 export const cutWays = (): number => ways().n;
@@ -147,23 +177,29 @@ export type CutRun = {
 // in three jolted as he took up a way off a screen, NBA men 1 in 200); this far
 // off it later (ft), kept off it or run into, he takes up another; and as near
 // where it has him as this is on it.
-const ONTO = 8;
+const ONTO = 16;
 const PACE = 16;
 // (Off a screen, set where he set it, over this many.)
 const ONTO_OFF = 20;
 const LOST = 3;
 export const CUT_BAND = 0.15;
+// (And his move put right to it by so much, ft, as a run out at a shooter is:
+// the starts and stops in it are an NBA man's own. Held to starts as easy as
+// anybody's, who set off from standing was a foot and a half behind his way a
+// second later, and there in 1.6 s 17 times in 100 from 13 to 17 ft out, NBA
+// men 76.)
+export const CUT_PUT = 0.6;
 
 // (And round the man with it, not into him: a way that has him nearer than
 // CLEAR ft to where that man will be, any of CLEAR_AT tenths on, is so much
 // less like one for him, CLEAR_FT ft to one. The men on these ways had their
 // own driver to go round; picked by where the ball was alone, ours were within
 // 4 ft of him as he let it go on 7 of 100 drives, NBA 4.)
-const CLEAR = 7;
+const CLEAR = 8;
 const CLEAR_FT = 1.5;
-const CLEAR_AT = [2, 4, 6, 8, 10];
+const CLEAR_AT = [2, 4, 6, 8, 10, 12, 14];
 // (No nearer him than this, ft, on it: he holds up.)
-const CLOSE = 5;
+const CLOSE = 6.5;
 
 // THE WAY of a man at P going V, the ball at B and then where `ball` has it so
 // many tenths on (the rim's frame), by his draw u.
@@ -184,7 +220,7 @@ export const pickCut = (
 			(LIKE_BALL * LIKE_BALL);
 		let best = NOT_HIM;
 		let into = 0;
-		for (let k = 1 - BEFORE; k <= W.of[3 * i + 2]! - 2; k += 2) {
+		for (let k = -1; k <= W.of[3 * i + 2]! - 2; k += 2) {
 			cutAt(i, k, q);
 			let off =
 				like + ((q.x - P.x) ** 2 + (q.y - P.y) ** 2) / (LIKE_FT * LIKE_FT);
@@ -319,8 +355,16 @@ export const cutFrom = (
 const SET_AT = 3;
 const SET_BY = 2;
 const SET_V = 4;
+// (And how far out that man was OUT_ON tenths on, ft: a screener goes in with a
+// drive twice as often as without. Turned out this much nearer or farther than
+// he looked to be, the screener chooses again.)
+const SET_OUT = 3;
+const OUT_EACH = 0.5;
+export const OUT_SEEN = 6;
+// (Till so many tenths after it was set.)
+export const OUT_LATE = 18;
 // (And how he is going himself.)
-const SET_GO = 2.5;
+const SET_GO = 4;
 const SET_NEAREST = 30;
 // (Off it: this far from where he set it, ft.)
 const SET_OFF = 2;
@@ -329,8 +373,8 @@ const SET_OFF = 2;
 const SET_TO = 2.5;
 const SET_ON = 0.8;
 // The way of a man at P going G who set a screen `since` tenths ago at S, the
-// man it was for at B then and going V, that man on from now at `ball`; and how many
-// tenths after it was set he is off it.
+// man it was for at B then and going V, to be `out` ft from the rim soon, that man
+// on from now at `ball`; and how many tenths after it was set he is off it.
 export const offFrom = (
 	t: number,
 	since: number,
@@ -339,6 +383,7 @@ export const offFrom = (
 	S: Pt,
 	B: Pt,
 	V: Pt,
+	out: number,
 	ball: (ahead: number) => Pt,
 	rim: Pt,
 	u: number,
@@ -362,10 +407,12 @@ export const offFrom = (
 		const by = (W.of[o + 1]! - MID) * 0.3;
 		const vx = (W.of[o + 2]! - MID) * 0.5;
 		const vy = (W.of[o + 3]! - MID) * 0.5;
+		const far = ((W.of[o + 4]! * OUT_EACH - out) / SET_OUT) ** 2;
 		const e = then === undefined ? q : wayAt(W, i, then, end);
 		// (Either side: the floor turned over is the same floor.)
 		for (const side of [1, -1] as const) {
 			const off =
+				far +
 				((gx - G.x) ** 2 + (side * gy - G.y) ** 2) / SET_GO ** 2 +
 				((rim.x + q.x - S.x) ** 2 + (rim.y + side * q.y - S.y) ** 2) /
 					SET_AT ** 2 +
