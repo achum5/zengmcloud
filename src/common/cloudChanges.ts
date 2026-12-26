@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2225,
+		date: "2026-12-25",
+		text: "In 3D games, long passes over the defense happen about as rarely as in the NBA. Players come nearer to each other before the ball is thrown, and a player who has just passed moves on instead of getting it straight back.",
+	},
+	{
 		n: 2224,
 		date: "2026-12-25",
 		text: "In real-players leagues, the Warriors play their 3D home games from 1972 to 2019 in their old arena in Oakland. Through 1996 it's the original round hall with its cable roof and drum scoreboard. After that it's the rebuilt one, later Oracle Arena, with an upper level, suites and, from 2013, a new scoreboard. Both have their real sizes, section and row numbers, and the signs seen in photos.",
