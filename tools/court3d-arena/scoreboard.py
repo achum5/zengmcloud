@@ -153,7 +153,10 @@
 #       more in under it, the name standing on it - see build_pillow; bolster:
 #       another's of that kind, the score along each side's foot, a band over it; convex:
 #       another's, four bowed ones edge to edge over a grey band with the name on it, a mark
-#       and two more in under it, a long one over each upper corner - see build_convex; or
+#       and two more in under it, a long one over each upper corner - see build_convex; facet:
+#       another's, four leaning in at their feet, a painted badge in each corner between
+#       them, the name on it, a round mark under it, a long one over each side's upper
+#       seats and each end's - see build_facet; or
 #       clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
@@ -365,6 +368,8 @@ if STYLE == "bolster":
     PX.update(main=22, bar=34, name=46)
 if STYLE == "convex":
     PX.update(main=22, bar=34, name=46, belly=20, lower=26)
+if STYLE == "facet":
+    PX.update(main=22, bar=30, lower=18, name=40, belly=18)
 if STYLE == "hopper":
     PX.update(main=24, bar=32, lower=26, name=36)
 if STYLE == "hood":
@@ -9582,6 +9587,155 @@ def build_convex():
     return None, zb
 
 
+# Carver-Hawkeye Arena's, Iowa City (STYLE=facet, 2023): two big screens to the sides,
+# two smaller to the ends, all leaning in at their feet, a painted badge of the home
+# team's in each corner between them; the building's name in letters on the big ones, a
+# drum under it all and a round mark as wide as it on its foot. And four long ones over
+# the upper seats, hung from the roof's edge, a sign under the two along the sides.
+# Its makers' sizes (26 x 14.6 ft, 16.5 x 9.5; 80 x 9.5 and 48 x 9.5), the rest off
+# five photos, their cameras solved from the court's lines, 2026-12-26.
+FACET = {
+    # (Half as wide; how far out at its foot and its top; their z.)
+    "side": (13.0, 7.55, 10.24, 29.07, 43.67),
+    "end": (8.25, 17.83, 19.28, 31.9, 41.4),
+    # (The score: a band along each one's top, so much of it.)
+    "bar": 0.2,
+    # (The badges' z; the box they are on.)
+    "badge": (31.5, 41.0),
+    "box": (30.6, 41.3),
+    # (The name: half as wide, its foot, as tall.)
+    "name": (7.1, 44.15, 1.3),
+    # (The drum's radius; the mark's, its foot and head.)
+    "drum": 5.75,
+    "mark": (6.35, 27.0, 28.15),
+    # (Over the seats: how far out, half as wide, foot and top. The signs under
+    # them: half as wide, foot and top.)
+    "far": ((103.0, 40.0, 52.3, 61.8), (120.0, 24.0, 49.6, 59.1)),
+    "sign": (17.0, 49.1, 51.9),
+    # (The one on the rail behind the left basket: how far out, its middle, half as
+    # wide, foot and top.)
+    "rail": (105.9, -0.7, 7.5, 10.6, 13.1),
+    "up": 62.0,
+}
+
+
+def build_facet():
+    V = FACET
+
+    def at(o, u, d, z):
+        """u to the right as read from in front of the side facing o, d out."""
+        return (CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z)
+
+    def lit(o, reg, u0, u1, z0, z1, d0, d1=None, mat="screen", out=None):
+        d1 = d0 if d1 is None else d1
+        SIDES.append((face([at(o, u0, d0, z0), at(o, u1, d0, z0), at(o, u1, d1, z1), at(o, u0, d1, z1)], mat, out or (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), reg))
+
+    lip = 0.12
+    for o in WAYS:
+        h, d0, d1, z0, z1 = V["end"] if o[0] else V["side"]
+        end = "End" if o[0] else "Long"
+        lean = lambda z: d0 + (d1 - d0) * (z - z0) / (z1 - z0)  # noqa: E731, B023
+        zb = z1 - (z1 - z0) * V["bar"]
+        out = (*o, -(d1 - d0) / (z1 - z0))
+        tall = math.hypot(d1 - d0, z1 - z0)
+        region("main" + end, 2 * (h - lip), tall * (1 - V["bar"]) - lip, "main")
+        region("bar" + end, 2 * (h - lip), tall * V["bar"] - lip, "bar")
+        for reg, za, zc in (("main" + end, z0 + lip, zb), ("bar" + end, zb, z1 - lip)):
+            lit(o, reg, lip - h, h - lip, za, zc, lean(za), lean(zc), out=out)
+        # (Its frame, its case.)
+        q = lambda u, z, back=0.0: at(o, u, lean(z) - back, z)  # noqa: E731, B023
+        for a, b, za, zc in ((-h, h, z0, z0 + lip), (-h, h, z1 - lip, z1), (-h, lip - h, z0 + lip, z1 - lip), (h - lip, h, z0 + lip, z1 - lip)):
+            face([q(a, za), q(b, za), q(b, zc), q(a, zc)], "housing", out)
+        for z, w in ((z0, -1), (z1, 1)):
+            face([q(-h, z), q(h, z), q(h, z, 0.9), q(-h, z, 0.9)], "housing", (0, 0, w))
+        for s in (-1, 1):
+            face([q(s * h, z0), q(s * h, z0, 0.9), q(s * h, z1, 0.9), q(s * h, z1)], "housing", (o[1] * s, -o[0] * s, 0))
+        face([q(-h, z0, 0.9), q(h, z0, 0.9), q(h, z1, 0.9), q(-h, z1, 0.9)], "deck", tuple(-v for v in out))
+    # ---- The box between them; its badges.
+    (hs, s0, s1, sa, sb), (he, e0, e1, ea, eb) = V["side"], V["end"]
+    ys = lambda z: s0 + (s1 - s0) * (z - sa) / (sb - sa) - 1.9  # noqa: E731
+    xe = lambda z: e0 + (e1 - e0) * (z - ea) / (eb - ea) - 1.9  # noqa: E731
+    ring = lambda z: [(CX + x, CY + y, z) for x, y in ((-hs, ys(z)), (hs, ys(z)), (xe(z), he), (xe(z), -he), (hs, -ys(z)), (-hs, -ys(z)), (-xe(z), -he), (-xe(z), he))]  # noqa: E731
+    b0, b1 = V["box"]
+    lo, hi = ring(b0), ring(b1)
+    for i in range(8):
+        j = (i + 1) % 8
+        face([lo[i], lo[j], hi[j], hi[i]], "housing", (*outward(lo[i][:2], lo[j][:2]), 0))
+    face(lo, "housing", (0, 0, -1))
+    face(hi, "deck", (0, 0, 1))
+    g0, g1 = V["badge"]
+    region("badge", 5.3, g1 - g0, "main", px=26)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            c = lambda z, k: (CX + sx * (hs + 0.1 if k else xe(z) + 1.5), CY + sy * (ys(z) + 1.5 if k else he + 0.25), z)  # noqa: E731, B023
+            # (Left to right as read from in front; in rows, it turns a little on
+            # its way up.)
+            l, r = (0, 1) if sx * sy < 0 else (1, 0)
+            for i in range(3):
+                za, zb = (g0 + (g1 - g0) * j / 3 for j in (i, i + 1))
+                SIDES.append((face([c(za, l), c(za, r), c(zb, r), c(zb, l)], "paint", (0.3 * sx, sy, 0), uvs=[(0, 1 - i / 3), (1, 1 - i / 3), (1, 1 - (i + 1) / 3), (0, 1 - (i + 1) / 3)]), "badge"))
+    # ---- The name on the big ones, what it stands on; the boxes on its top.
+    nw, zn, nh = V["name"]
+    region("name", 2 * nw, nh, "name")
+    for s in (-1, 1):
+        o = (0, s)
+        d = s1 - 0.3
+        letters([at(o, -nw, d, zn), at(o, nw, d, zn)], [at(o, -nw, d, zn + nh), at(o, nw, d, zn + nh)], "name", o)
+        rod(at(o, -nw, d - 0.1, zn - 0.05), at(o, nw, d - 0.1, zn - 0.05), 0.06, "housing", 4)
+        for t in (-0.8, -0.27, 0.27, 0.8):
+            rod(at(o, nw * t, d - 0.1, sb), at(o, nw * t, d - 0.1, zn), 0.05, "housing", 4)
+        for x in (-9.5, -3.2, 3.2, 9.5):
+            box((CX + x - 1.6, CY + s * 4.2 - 1.2, b1), (CX + x + 1.6, CY + s * 4.2 + 1.2, b1 + 3.0), "cabinet")
+        for x in (-11.5, 11.5):
+            rod((CX + x, CY + s * 6.4, b1), (CX + x, CY + s * 6.4, V["up"]), 0.08, "cable", 4)
+    # ---- The drum under it, the mark on its foot.
+    N = 28
+    turn = lambda r, z: [(CX + r * math.cos(2 * math.pi * k / N), CY + r * math.sin(2 * math.pi * k / N), z) for k in range(N)]  # noqa: E731
+    r, m0, m1 = V["mark"]
+    region("rim", 1.0, 1.0, "belly")
+    a, b, c, d = turn(V["drum"], m1), turn(V["drum"], b0), turn(r, m0), turn(r, m1)
+    for k in range(N):
+        j = (k + 1) % N
+        w = (*outward(a[k][:2], a[j][:2]), 0)
+        face([a[k], a[j], b[j], b[k]], "housing", w)
+        SIDES.append((face([c[k], c[j], d[j], d[k]], "paint", w, uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "rim"))
+    face(d, "housing", (0, 0, 1))
+    region("badgeRound", 2 * r, 2 * r, "belly")
+    # (Read from under it, its foot toward the near side.)
+    SIDES.append((face(c, "paint", (0, 0, -1), uvs=[(0.5 - (x - CX) / (2 * r), 0.5 + (y - CY) / (2 * r)) for x, y, _ in c]), "badgeRound"))
+    # ---- The four over the seats: the picture, a panel per team beside it, what the
+    # ribbon shows at the long ones' ends.
+    region("teamHome", 13.6, 9.2, "lower", px=20)
+    region("teamAway", 13.6, 9.2, "lower", px=20)
+    region("doorWide", 15.8, 9.2, "lower")
+    for o in WAYS:
+        d, h, z0, z1 = V["far"][1 if o[0] else 0]
+        row = [("teamAway", -24.0, -10.3), ("mainLong", -10.3, 10.3), ("teamHome", 10.3, 24.0)]
+        if not o[0]:
+            row = [("doorWide", -40.0, -24.0), *row, ("doorWide", 24.0, 40.0)]
+        for reg, u0, u1 in row:
+            lit(o, reg, u0 + (0.12 if u0 == -h else 0.0), u1 - (0.12 if u1 == h else 0.0), z0 + 0.12, z1 - 0.12, -d, out=(*o, 0))
+        q = lambda u, z, back=0.0: at(o, u, -d - back, z)  # noqa: E731, B023
+        for u0, u1, za, zc in ((-h, h, z0 - 0.15, z0 + 0.12), (-h, h, z1 - 0.12, z1 + 0.15), (-h - 0.15, 0.12 - h, z0 - 0.15, z1 + 0.15), (h - 0.12, h + 0.15, z0 - 0.15, z1 + 0.15)):
+            face([q(u0, za, -0.02), q(u1, za, -0.02), q(u1, zc, -0.02), q(u0, zc, -0.02)], "truss", (*o, 0))
+        for z, w in ((z0 - 0.15, -1), (z1 + 0.15, 1)):
+            face([q(-h, z), q(h, z), q(h, z, 1.4), q(-h, z, 1.4)], "housing", (0, 0, w))
+        for s in (-1, 1):
+            face([q(s * h, z0), q(s * h, z0, 1.4), q(s * h, z1, 1.4), q(s * h, z1)], "housing", (o[1] * s, -o[0] * s, 0))
+        face([q(-h, z0, 1.4), q(h, z0, 1.4), q(h, z1, 1.4), q(-h, z1, 1.4)], "back", (-o[0], -o[1], 0))
+        if not o[0]:
+            # (The sign under it.)
+            w, za, zc = V["sign"]
+            region("nameEnd", 2 * w, zc - za, "name", px=20)
+            lit(o, "nameEnd", -w, w, za, zc, -d, mat="paint")
+            face([q(-w, za, 0.2), q(w, za, 0.2), q(w, zc, 0.2), q(-w, zc, 0.2)], "housing", (-o[0], -o[1], 0))
+    d, m, w, za, zc = V["rail"]
+    o = (1, 0)
+    face([at(o, u, -d - 0.05, z) for u, z in ((m - w, za), (m + w, za), (m + w, zc), (m - w, zc))], "housing", (*o, 0))
+    lit(o, "nameEnd", m - w, m + w, za + 0.55, zc - 0.55, -d, mat="paint")
+    return None, V["mark"][1]
+
+
 # The O'Connell Center's (STYLE=hopper, 2016): a square box of the score, under it,
 # a gap between, four screens leaning in at their feet, flat dark corners between
 # them that narrow downward, a round lit ring under that; the building's name in
@@ -9963,7 +10117,7 @@ def build_richfield():
     return None, zf
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow, "convex": build_convex}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow, "convex": build_convex, "facet": build_facet}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -10052,7 +10206,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve", "cowl", "pendant", "pillow", "bolster", "hopper", "convex") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve", "cowl", "pendant", "pillow", "bolster", "hopper", "convex", "facet") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -10315,6 +10469,8 @@ CAMS = {
     "bolsterLow": ((-12.0, 40.0, 5.0), (47, 25, 45), 40),
     "convex": ((-30.0, 100.0, 34.0), (47, 25, 45), 30),
     "convexLow": ((-2.0, 32.0, 5.0), (47, 25, 44), 50),
+    "facet": ((85.0, 105.0, 24.0), (47, 25, 38), 28),
+    "facetWide": ((46.3, 109.5, 19.4), (47, -20, 38), 92),
     "hopper": ((-2.0, 120.0, 34.0), (47, 25, 40), 20),
     "pillowLow": ((-4.3, 25.4, 4.9), (47, 25, 42), 46),
     "sleeveLow": ((-20.0, 60.0, 5.0), (47, 25, 42), 55),

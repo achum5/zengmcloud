@@ -4739,7 +4739,9 @@ elif ROOF == "closed":
     # foot's first, the last closed; under it a second layer of nodes "deep" feet
     # down, one to each of its cells, struts from each to its cell's corners and
     # the next ones ("r": how thick, "mat"), "bay": about how long a cell is at the
-    # foot (a ring, a row of them).
+    # foot (a ring, a row of them). Without "deep" only its slopes (Carver-Hawkeye
+    # Arena's: its trusses are cables of its own); "open": nothing across its last
+    # outline, the building has its own there.
     #   And one of four peaks (the Finneran Pavilion's): "peaks", a square roof
     # turned 45 degrees to the floor, in four pieces of twisted plane that meet
     # over center court. {"pier": (x, y, z), the low corners, on the diagonals;
@@ -4894,8 +4896,10 @@ elif ROOF == "closed":
                 # (In two: its corners are in no one plane.)
                 face("ceiling", [out[i], out[j], inn[j]], (0, 0, -1))
                 face("ceiling", [out[i], inn[j], inn[i]], (0, 0, -1))
-        if max(p[1] for p in rings[-1]) - min(p[1] for p in rings[-1]) > 0.5:
+        if not d.get("open") and max(p[1] for p in rings[-1]) - min(p[1] for p in rings[-1]) > 0.5:
             face("ceiling", list(rings[-1]), (0, 0, -1))
+        if "deep" not in d:
+            return
         mat, r, sides = d.get("mat", "steel"), d.get("r", 0.2), d.get("sides", 3)
         rod = lambda a, b, k=1.0: pipe(mat, a, b, r * k, sides)
         # (Fewer cells toward the crown: two to one along a side where they get
