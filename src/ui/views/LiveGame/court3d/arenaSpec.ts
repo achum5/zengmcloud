@@ -650,6 +650,22 @@ const MECCA = {
 	},
 	jumbotron: { style: "cube", board: "cube" },
 } as const;
+// The Coliseum at Richfield: orange and rust-brown ones, two and two along a row.
+// (Given lighter than they are: a light seat keeps its color, see bowlGl.ts LIGHT_SEAT.)
+const RICHFIELD = {
+	stands: {
+		seat: "#ff8a14",
+		seatShell: "#ff8a14",
+		seatDark: "#f07f10",
+		seatThird: "#84300f",
+		seatUpper: "#ff8a14",
+		seatFourth: "#5a3a28",
+		trim: "#8c8272",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+} as const;
 const MILWAUKEE_ARENA = {
 	...MECCA,
 	stands: { ...MECCA.stands, trim: "#c9c1ac" },
@@ -786,6 +802,8 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"SAC|Sacramento": SACRAMENTO,
 	"MIL|Milwaukee|milwaukeeArena": MILWAUKEE_ARENA,
 	"MIL|Milwaukee|mecca": MECCA,
+	"CLE|Cleveland|richfield": RICHFIELD,
+	"CLE|Cleveland|richfield86": RICHFIELD,
 	"HOU|Houston|summit": SUMMIT,
 	"HOU|Houston|summit87": SUMMIT,
 	"HOU|Houston|compaq99": COMPAQ,

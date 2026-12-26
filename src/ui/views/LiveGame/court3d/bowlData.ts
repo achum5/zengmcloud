@@ -716,6 +716,25 @@ const MECCA = {
 	steel: "#33363a",
 	ceiling: "#857c64",
 };
+const RICHFIELD = {
+	cream: "#d2c08e",
+	plaster: "#857b6c",
+	panel: "#e4e2dc",
+	gold: "#b39156",
+	trim: "#8c8272",
+	leather: "#a34a1c",
+	suiteWall: "#6e6252",
+	tread: "#5a5750",
+	riser: "#4d4a45",
+	slab: "#77736a",
+	concreteL: "#4c4f50",
+	tunnelWall: "#cfc9ba",
+	steel: "#2e2f33",
+	ceiling: "#3a3734",
+};
+const cavsFrom = (from: number, to: number) => [
+	{ abbrev: "CLE", region: "Cleveland", from, to },
+];
 const MECCA_FLOOR = { side: 6, end: 8, color: "#8a8983" };
 const bucksFrom = (from: number, to: number) => [
 	{ abbrev: "MIL", region: "Milwaukee", from, to },
@@ -1661,6 +1680,33 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		colors: MECCA,
 		floor: MECCA_FLOOR,
 		board: "meccaCube",
+	},
+	// The Coliseum at Richfield, outside Cleveland (the Cavaliers' from its first
+	// fall, 1974, to the spring of 1994), off photos of the empty hall and of games
+	// of 1975 and later and stills of 1976 to 1994: two even bowls right round, two
+	// floors of boxes over the upper one's last rows. Lamps along the boxes and
+	// nothing over the middle at first; a cube of color screens by 1986 (when it came
+	// isn't known).
+	richfield: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: cavsFrom(1975, 1985),
+		colors: RICHFIELD,
+		floor: MECCA_FLOOR,
+		board: "richfieldFront",
+		// (No sign to be seen on it in the photos and film of 1975 and 1976.)
+		fronts: "#1d1b1a",
+	},
+	richfield86: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "richfield",
+		homes: cavsFrom(1986, 1994),
+		colors: RICHFIELD,
+		floor: MECCA_FLOOR,
+		board: "richfieldCube",
 	},
 	// The Summit (the Rockets' from its first fall, 1975, to the spring of 2003; the
 	// Compaq Center from 1998), off photos of games and of the empty hall of 1990,

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2274,
+		date: "2026-12-26",
+		text: "The Cavaliers' old home is in 3D: the Coliseum at Richfield, in every Cavs home game through the 1993-94 season, with its orange and rust seats, its two floors of suites, the scoreboard along the suites of the Miracle of Richfield years, and the big cube over the middle from 1985-86 on.",
+	},
+	{
 		n: 2273,
 		date: "2026-12-26",
 		text: "In 3D games, players on offense start and stop more smoothly, the way NBA players do. Passes lead a player to where he's going, so he eases into the catch instead of running into it and stopping short, and players near the basket walk out of the lane in time instead of sprinting out as the three seconds run down.",

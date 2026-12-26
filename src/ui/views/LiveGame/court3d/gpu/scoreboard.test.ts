@@ -296,6 +296,11 @@ const NAMES = new Set([
 	"meccaUnder",
 	"meccaEnd",
 	"meccaDark",
+	"richfieldLamps",
+	"richfieldSignA",
+	"richfieldSignB",
+	"richfieldFace",
+	"richfieldFoot",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

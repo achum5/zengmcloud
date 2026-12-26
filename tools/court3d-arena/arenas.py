@@ -24142,6 +24142,240 @@ ARENAS["mecca"] = {
 }
 
 
+# THE COLISEUM AT RICHFIELD (1974), between Cleveland and Akron: the Cavaliers' home
+# from their fifth season to the spring of 1994. Measured (2026-12-26) off a photo of
+# a game of April 1975 from the boxes, one of a practice in the empty hall of May
+# 1976, one of the empty seats of its last years and a still of 1986, their cameras
+# solved from the court's and the rink's lines and the aisles together
+# (arenas/richfield/measure): within a foot or two down low, the roof within four.
+#   One bowl round a rink's rounded box, its rows ever steeper: 19 from the boards
+# up, a walk behind them under a wall; 15 more over it to a pale wall; and over the
+# last of those, all the way round, two floors of boxes, plain concrete bands along
+# their fronts, lamps under the lower one's floor. 44 sections upstairs, a way in
+# before every other one, so the hall is the same turned half round. In the far left
+# corner the trucks' way in, down on the floor.
+#   In the plan's own feet: a corner's middle is 82 and 28 from the floor's.
+_RIC_X, _RIC_Y, _RIC_R = 82.0, 28.0, 3.0
+_RIC_LOW = {"front": 18.4, "rows": 19, "rd": 2.72, "z0": 2.4, "rise": (1.0, 0.048)}
+_RIC_UP = {"front": 74.3, "rows": 15, "rd": 2.92, "z0": 35.4, "rise": (1.74, 0.0)}
+_RIC_WALK = 30.6
+_RIC_WALL = 74.0
+_RIC_BACK = 122.4  # the wall behind the last row
+_RIC_FRONT = 104.3  # the boxes'
+_RIC_SIDES = [S(0.0), S(27.0), S(54.0)]
+_RIC_WEDGE = 90.0 / 7
+# The sections with a way in before them, by quarter.
+_RIC_ODD = [S(13.5), S(67.5), C(5.5 * _RIC_WEDGE), C(3.5 * _RIC_WEDGE), C(1.5 * _RIC_WEDGE), E(14.0)]
+_RIC_EVEN = [S(40.5), C(6.5 * _RIC_WEDGE), C(4.5 * _RIC_WEDGE), C(2.5 * _RIC_WEDGE), C(0.5 * _RIC_WEDGE)]
+_RIC_DOORS = [*((st, ("fl", "nr")) for st in _RIC_ODD), *((st, ("fr", "nl")) for st in _RIC_EVEN)]
+
+
+def _ric_at(st, D, on=0.0):
+    # A station's point on the plan that far out (`on` ft further along, toward the
+    # side's middle), and the way out from the floor there.
+    kind, v = st[:2]
+    r = D - _RIC_R
+    if kind == "S":
+        return v - on, _RIC_Y + r, 0.0, 1.0
+    if kind == "E":
+        return _RIC_X + r, v + on, 1.0, 0.0
+    a = math.radians(v) + on / r
+    c, s = math.cos(a), math.sin(a)
+    return _RIC_X + r * c, _RIC_Y + r * s, c, s
+
+
+def _ric_bow():
+    # How much further out than their own path at the sides the rink's boards are: its
+    # corners are rounder than the rows', its ends longer.
+    out = [(S(0.0), 0.0), (S(72.0), 0.0)]
+    inside = lambda x, y: math.hypot(max(0.0, x - 72.0), max(0.0, y - 14.5)) < 28.3  # noqa: E731
+    for st in (S(77.0), *(C(v) for v in (90.0, 80.0, 70.0, 60.0, 50.0, 40.0, 30.0, 20.0, 10.0, 0.5)), E(24.0), E(19.0), E(14.0), E(0.0)):
+        D = 5.0
+        while inside(*_ric_at(st, D)[:2]):
+            D += 0.05
+        out.append((st, round(D - 17.8, 2)))
+    return out
+
+
+_RIC_BOW = _ric_bow()
+
+
+def _ric_decks():
+    seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.55, "kind": "lower", "handrails": False, "rail": 0.0, "aisleW": 3.4}
+    way = {"stairs": (), "side": 0, "accent": "cream", "outMat": "cream", "endMat": "glowWhite", "signMat": "cream", "exit": False, "w": 13.0, "rows": (0, 2), "foot": _RIC_WALK, "door": 7.8, "sign": 0.3, "lip": 0.2, "h0": 0.3, "h1": 0.3, "deep": 9.0}
+    F = lambda r: _RIC_LOW["front"] + r * _RIC_LOW["rd"]  # noqa: E731
+    return [
+        {
+            "span": ("ring",), **_RIC_LOW, **seats, "checks": {"lower": ("lower", "third", 2)}, "wall": None, "on": _RIC_WALK,
+            "aisles": [
+                *_RIC_SIDES, S(80.6), {"at": C(5 * _RIC_WEDGE), "rows": (6, 19)}, C(3 * _RIC_WEDGE), {"at": C(1.2 * _RIC_WEDGE), "rows": (3, 19)}, {"at": E(27.6), "rows": (2, 19)}, {"at": E(0.0), "rows": (2, 19)},
+            ],
+            # (The rink's ends reach out past the first two.)
+            "late": [(("end", E(28.0)), 2)],
+            "cuts": [{"q": "fl", "rows": (0, 9), "a": [(F(0), C(3.0)), (F(3), C(14.0)), (F(8), C(27.0)), (F(9), C(28.0))], "b": [(F(0), C(70.0)), (F(3), C(52.0)), (F(8), C(48.0)), (F(9), C(47.5))], "open": 11.6}],
+        },
+        {
+            "span": ("ring",), **_RIC_UP, **seats, "checks": {"lower": ("lower", "third", 2)}, "wall": "gold", "foot": _RIC_WALK, "lip": 0.9,
+            "aisles": [*_RIC_SIDES, S(81.0), *(C(i * _RIC_WEDGE) for i in range(1, 7)), E(28.0), E(0.0)],
+            "ways": [{**way, "at": [st], "only": q} for st, q in _RIC_DOORS],
+        },
+    ]
+
+
+def _ric_strips():
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": 24.0, **kw})  # noqa: E731
+    low, up = _RIC_LOW, _RIC_UP
+    # The rink's boards, white, a rail in their place round its left end, open before
+    # the trucks' way in.
+    gate = ("from", "fl", C(4.0), "fl", C(72.0))
+    left = [("from", "nl", S(79.0), "nl", E(0.0)), ("from", "fl", E(0.0), "fl", S(79.0))]
+    rink = {"bow": _RIC_BOW}
+    put("panel", [(17.3, 0.0), (17.3, 3.5), (17.75, 3.5), (17.75, 0.0)], gaps=left, ends="panel", **rink)
+    for z in (1.1, 2.2, 3.3):
+        put("steel", [(17.3, z), (17.3, z + 0.18), (17.5, z + 0.18), (17.5, z)], left[0], **rink)
+        put("steel", [(17.3, z), (17.3, z + 0.18), (17.5, z + 0.18), (17.5, z)], left[1], gaps=[gate], **rink)
+    # The walk behind the lower rows, its rail.
+    back = low["front"] + low["rows"] * low["rd"]
+    put("slab", [(back, _RIC_WALK), (_RIC_WALL + 0.4, _RIC_WALK)])
+    put("slab", [(back, _RIC_WALK), (back + 0.3, _RIC_WALK)], rail=2.9)
+    # The wall over it before each way in, but for the gap in it to walk through.
+    for st, q in _RIC_DOORS:
+        for s in (-1, 1):
+            c = st[1] + s * 5.0 * (1.0 if st[0] != "C" else math.degrees(1.0 / (_RIC_WALL - _RIC_R)))
+            put("gold", [(_RIC_WALL, _RIC_WALK), (_RIC_WALL, 36.3), (_RIC_WALL + 0.5, 36.3), (_RIC_WALL + 0.5, _RIC_WALK)], ("at", (st[0], c, _RIC_WALL) if st[0] != "E" else (st[0], c), 1.75, *q), ends="gold")
+    # Behind the last row: a walk, the pale wall, the lower boxes' underside and its
+    # lamps.
+    z = up["z0"] + up["rise"][0] * (up["rows"] - 1)
+    f, b = _RIC_FRONT, _RIC_BACK
+    put("slab", [(up["front"] + up["rows"] * up["rd"], z), (b, z)])
+    put("cream", [(b, z), (b, 66.4)])
+    put("cream", [(b, 66.4), (f + 7.0, 66.4)], spots=12.6)
+    put("cream", [(f + 7.0, 66.4), (f, 66.4)], spots=25.2)
+    put("glowWhite", [(b - 1.6, 66.3), (b - 2.0, 66.3)])
+    # Their fronts: the signs' band, a wide one between the two floors, a thin one over
+    # the upper one's windows.
+    put("plaster", [(f, 66.4), (f, 66.55)])
+    put("ribbon", [(f, 66.55), (f, 68.75)])
+    put("plaster", [(f, 68.75), (f, 68.9), (f + 0.7, 68.9), (f + 0.7, 67.6)])
+    put("plaster", [(f + 0.7, 77.0), (f, 77.0), (f, 82.8), (f + 0.7, 82.8), (f + 0.7, 79.4)])
+    put("plaster", [(f + 0.7, 88.0), (f, 88.0), (f, 88.8), (f + 0.7, 88.8)])
+    put("black", [(f + 0.7, 88.8), (b, 88.8)])
+    put("black", [(b, 88.8), (b, 106.2)])
+    return out
+
+
+def _ric_rooms():
+    room = {"span": ("ring",), "D": (_RIC_FRONT + 0.8, _RIC_BACK), "every": 14.8, "rows": 1, "step": 0.0, "kind": "fourth", "mats": ("suiteWall", "suiteWall", "plaster"), "postW": 0.7, "lights": 1, "lit": 0.35, "counter": False}
+    return [{**room, "z": (67.6, 77.0)}, {**room, "z": (79.4, 88.0)}]
+
+
+def _ric_panels():
+    out = []
+    # The rust-colored lengths of the wall over the walk, in the far corners.
+    D = _RIC_WALL - 0.08
+    for sx, a, b in ((-1, C(47.0), C(68.0)), (1, S(55.0), C(82.0))):
+        pts = [_ric_at(S(x), D) for x in _ric_steps(a[1], _RIC_X, 9.0)] if a[0] == "S" else []
+        pts += [_ric_at(C(v), D) for v in (_ric_steps(90.0, b[1], 4.0) if a[0] == "S" else _ric_steps(a[1], b[1], 4.0))]
+        for p, q in zip(pts, pts[1:]):
+            if math.hypot(p[0] - q[0], p[1] - q[1]) < 0.1:
+                continue
+            n = ((p[2] + q[2]) / 2, (p[3] + q[3]) / 2)
+            out.append({"mat": "leather", "pts": [(47.0 + sx * x, 25.0 - y, z) for x, y, z in ((p[0], p[1], _RIC_WALK), (q[0], q[1], _RIC_WALK), (q[0], q[1], 36.25), (p[0], p[1], 36.25))], "out": (-sx * n[0], n[1], 0)})
+    return out
+
+
+def _ric_steps(a, b, by):
+    n = max(1, round(abs(b - a) / by))
+    return [a + (b - a) * i / n for i in range(n + 1)]
+
+
+def _ric_boxes():
+    box = lambda mat, x0, x1, y0, y1, z0, z1: {"mat": mat, "x": (x0, x1), "y": (y0, y1), "z": (z0, z1)}  # noqa: E731
+    # The white screen hung over the right end's rows.
+    return [box("panel", 190.0, 190.5, 10.0, 27.5, 64.5, 77.0)]
+
+
+def _ric_blocks():
+    # The seats on the floor: a row along the boards behind the table, two along the
+    # near ones; behind each basket low steps of chairs back to the rink's end.
+    row = {"kind": "third", "seatW": 1.7, "stepMat": "concreteL", "mats": ("riser", "black"), "foot": 0.0, "aisleW": 3.6}
+    out = [
+        {**row, "at": (47.0, -13.2), "face": 90.0, "w": 128.0, "rows": 1, "pitch": 2.75, "z0": 0.0, "rise": 0.0, "aisles": (-27.0, 27.0)},
+        {**row, "at": (47.0, 60.2), "face": 270.0, "w": 128.0, "rows": 2, "pitch": 2.75, "z0": 0.0, "rise": 0.7, "aisles": (-27.0, 27.0)},
+    ]
+    for s in (-1, 1):
+        ends = []
+        for r in range(12):
+            x = 47.0 + 12.2 + 2.72 * r
+            y = 34.0 if x < 72.0 else min(34.0, 14.5 + math.sqrt(max(0.0, 25.0**2 - (x - 72.0) ** 2)))
+            ends.append((2.72 * r, -y, y))
+        out.append({**row, "at": (47.0 + s * 59.2, 25.0), "face": 180.0 if s > 0 else 0.0, "w": 68.0, "ends": ends, "rows": 11, "pitch": 2.72, "z0": 0.4, "rise": 0.32, "aisles": (-22.0, 0.0, 22.0)})
+    return out
+
+
+ARENAS["richfield"] = {
+    "SIDE_BACK": 17.5,
+    "END_BACK": 49.5,
+    "RC": 14.5,
+    "SEAT_W": 1.55,
+    "WALL": "plain",
+    "SEAT": "#c4581a",
+    "SEAT_THIRD": "#7a3a22",
+    "SEAT_UPPER": "#c4581a",
+    "SEAT_FOURTH": "#5a3a28",
+    "TRIM": "#8c8272",
+    "GOLD": "#b39156",
+    "LEATHER": "#a34a1c",
+    "PANEL": "#e4e2dc",
+    "CREAM": "#d2c08e",
+    "PLASTER": "#857b6c",
+    "SUITE_WALL": "#6e6252",
+    "TREAD": "#5a5750",
+    "RISER": "#4d4a45",
+    "SLAB": "#77736a",
+    "STEPS": "#4c4f50",
+    "TUNNEL_WALL": "#cfc9ba",
+    "STEEL": "#2e2f33",
+    "CEIL": "#3a3734",
+    "SUITE_POWER": 6.0,
+    "GLOW_WHITE": 3.0,
+    "HOUSE": 0.12,
+    "ROOF": "grid",
+    "ROOF_Z": 106.2,
+    "CATWALK_Z": 86.5,
+    "GRID": {
+        "x": (15.0, 45.0, 75.0, 105.0, 135.0, 165.0), "y": (15.5, 46.5, 77.5, 108.5), "out": (_ric_at(E(0.0), _RIC_BACK)[0], _ric_at(S(0.0), _RIC_BACK)[1]),
+        "plan": [_ric_at(S(0.0), _RIC_BACK)[:2], *(_ric_at(C(float(v)), _RIC_BACK)[:2] for v in range(90, -1, -9)), _ric_at(E(0.0), _RIC_BACK)[:2]],
+        "foot": 91.8, "top": 104.6, "chord": (1.0, 1.0), "web": (0.55, 0.55), "webMat": "steel", "purlins": (15.5, 0.4, 0.8, 100.0), "piece": 60.0,
+        "floods": {"at": [(24.5, 66.0, 86.5, 10, 4.9), (73.5, 66.0, 86.5, 10, 4.9)], "size": (0.6, 0.6), "power": 1.0},
+        "glow": (72.0, 230.0, 220.0, 0.8),
+        "lamps": (), "lampZ": 86.5,
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "slab",
+    "FLOOR_OUT": 70.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 152.0,
+    "BANNERS_END_Z": 88.0,
+    "BANNERS_NEXT": 47.0 - 152.0,
+    "BANNERS_LONG": 110.0,
+    "DECKS": {
+        "at": {"ribbon": _RIC_FRONT, "ribbons": [(66.55, 68.75), (66.55, 68.75)], "upper": (_RIC_UP["front"], _RIC_UP["z0"]), "top": (_RIC_BACK, 88.0)},
+        "bends": True,
+        "aisleW": 3.4,
+        "stepLights": False,
+        "railMat": "black",
+        "decks": _ric_decks(),
+        "strips": _ric_strips(),
+        "rooms": _ric_rooms(),
+        "panels": _ric_panels(),
+        "boxes": _ric_boxes(),
+        "blocks": _ric_blocks(),
+    },
+}
+
+
 # COLEMAN COLISEUM, Tuscaloosa (1968), the University of Alabama's - and, in
 # grey, one of the buildings a school with 15,000 to 18,000 seats plays in
 # (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off ten photos from its
