@@ -537,6 +537,9 @@ export type PlayInput = {
 	// goes on in a part still to come - held black at the end of what there
 	// is of it till that is in, not run on into the plays it leaves out.
 	keyMore?: boolean;
+	// (That part in, gone on into from the next frame: run on through, nothing
+	// to be held black for.)
+	keyIn?: boolean;
 	eventsLength: number;
 	// The page on through its lines to `to`, the picture there - asked where
 	// the page was at `from` or further: before that, it has gone back since,
@@ -1009,7 +1012,8 @@ export const stepShow = <R extends Replay>(
 	// is in - see keyMore. Or not worked out yet: black till it is. None of
 	// them shown yet, there is nothing to have dipped out of: the picture
 	// stays up where the page came in.)
-	if (!s.replay && ((keyWait() && plan!.length > 0) || cutWait())) {
+	const held = keyWait() && plan!.length > 0 && !(show.through && p.keyIn);
+	if (!s.replay && (held || cutWait())) {
 		s.keyHold = now;
 	}
 	// (There, and heard so by onCursor too: the page's controls and its cursor

@@ -1902,6 +1902,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			s.last = now;
 		}
 		const said = playInput(court, heard, p.timeline, p);
+		said.keyIn = !!nextPlan;
 		let clockSeg: ClockSegment | undefined;
 		const stepOnClock = (list: ClockSegment[]) => {
 			const step = stepClock(

@@ -36,8 +36,14 @@ const plans: Record<Through, KeySegment[]> = {
 };
 
 // Watched from the start for so long, the page there as soon as it is asked.
-const watch = (through: Through, seconds: number) => {
-	const plan = plans[through];
+// (`staged`: only so many of them staged yet - and whether the part of the game
+// with the rest of them is in.)
+const watch = (
+	through: Through,
+	seconds: number,
+	staged?: { plays: number; keyIn: boolean },
+) => {
+	const plan = plans[through].slice(0, staged?.plays);
 	const s = makePlayClock<any>(false, 0);
 	const f = makeFollow();
 	const show = courtShow(tl, { keyPlan: plan, through });
@@ -83,6 +89,8 @@ const watch = (through: Through, seconds: number) => {
 				along: false,
 				keyPlan: plan,
 				through,
+				keyMore: !!staged,
+				keyIn: staged?.keyIn,
 				eventsLength: n,
 				onReady: (c = cursor + 1) => on(c),
 				onJump: () => {
@@ -192,6 +200,17 @@ describe("run through", () => {
 			assert.isAbove(landed, 2);
 		});
 	}
+
+	test("the rest still to be staged: no further than the last there is, black only till they are in", () => {
+		for (const keyIn of [false, true]) {
+			const { plan, frames } = watch("reel", 60, { plays: 3, keyIn });
+			const end = plan.at(-1)!.t1;
+			assert.closeTo(frames.at(-1)!.t, end, 1e-6);
+			for (const x of frames) {
+				assert.strictEqual(x.black, !keyIn && x.t >= end - 1e-6, `${x.now}`);
+			}
+		}
+	});
 
 	test("the page asked for its lines a few times a second, not every frame", () => {
 		const { frames, asked } = watch("reel", 60);
