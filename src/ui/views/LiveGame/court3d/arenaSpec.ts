@@ -568,11 +568,11 @@ const REUNION_GREEN = {
 	...REUNION,
 	stands: {
 		...REUNION.stands,
-		seat: "#17403c",
-		seatDark: "#17403c",
-		seatThird: "#17403c",
-		seatUpper: "#17403c",
-		seatFourth: "#17403c",
+		seat: "#12332f",
+		seatDark: "#12332f",
+		seatThird: "#12332f",
+		seatUpper: "#12332f",
+		seatFourth: "#12332f",
 		trim: "#24413d",
 	},
 } as const;

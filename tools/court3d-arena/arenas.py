@@ -23136,8 +23136,8 @@ def _reu_strips(green):
     put("slab", [(w, top), (91.0, top)], step=12.0)
     put("tunnelWall", [(91.0, top), (91.0, 38.6)], step=12.0)
     for st in [S(0.0), *_REU_MIDS_LOW, E(0.0)]:
-        # (Hung a foot before the wall, so that they light it.)
-        put("glowWhite", [(w - 1.0, 37.6), (w - 1.0, 38.05)], ("at", st, 6.5))
+        # (Hung a little before the wall, so that they light it to its foot.)
+        put("glowWhite", [(w - 2.6, 37.5), (w - 2.6, 37.95)], ("at", st, 6.5))
     for st, half in heads:
         put("exitSign", [(w - 0.1, 37.6), (w - 0.1, 38.2)], ("at", st, 0.7))
         put("cream", [(w, 37.3), (w, 38.6)], ("at", st, half))
@@ -23154,7 +23154,7 @@ def _reu_strips(green):
     put("black", [(b, 77.6), (b, _REU_ROOF)], step=12.0)
     # (Two tubes to a section, a gap after each.)
     for st in [*(S(v) for v in (6.2, 18.5, 30.8, 43.2, 55.5)), *(C(90.0 - 5.95 * (i + 0.5)) for i in range(15))]:
-        put("glowWhite", [(b - 0.8, 74.2), (b - 0.8, 74.75)], ("at", (*st, b), 5.6))
+        put("glowWhite", [(b - 1.7, 74.3), (b - 1.7, 74.8)], ("at", (*st, b), 5.6))
     return out
 
 
@@ -23246,10 +23246,10 @@ def _reunion(green):
         "RC": round(_reu_r(_REU_SIDE), 3),
         "SEAT_W": 1.67,
         "WALL": "plain",
-        "SEAT": "#17403c" if green else "#102f92",
-        "SEAT_UPPER": "#17403c" if green else "#102f92",
-        "SEAT_THIRD": "#17403c" if green else "#053a1d",
-        "SEAT_FOURTH": "#17403c" if green else "#053a1d",
+        "SEAT": "#12332f" if green else "#102f92",
+        "SEAT_UPPER": "#12332f" if green else "#102f92",
+        "SEAT_THIRD": "#12332f" if green else "#053a1d",
+        "SEAT_FOURTH": "#12332f" if green else "#053a1d",
         "TRIM": "#24413d" if green else "#27519c",
         "GREEN": "#1d3b35",
         "BOX_FRONT": "#2f5552" if green else "#2a3f63",
@@ -23266,7 +23266,7 @@ def _reunion(green):
         "STEEL": "#4d5053",
         "CEIL": "#2a2c2e",
         "HOUSE": 0.12,
-        "GLOW_WHITE": 9.0,
+        "GLOW_WHITE": 7.0,
         "ROOF": "grid",
         "ROOF_Z": _REU_ROOF,
         "CATWALK_Z": 84.0,

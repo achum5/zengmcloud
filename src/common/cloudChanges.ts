@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2243,
+		date: "2026-12-26",
+		text: "In real-players leagues, the Mavericks play their 3D home games from 1981 to 2001 in Reunion Arena, to its real sizes: two rings of seventeen rows right round the floor, pale walls with every section's number behind them, the dark way in for trucks in one corner and the web of steel under the roof, with the real sections and rows. Until 1993 the seats are blue with green rows, then all dark green. The blue scoreboard over the court has colored lamps in its middle in the 1980s and a video screen from 1992 on, with every player's fouls and points.",
+	},
+	{
 		n: 2242,
 		date: "2026-12-26",
 		text: "Virginia plays its 3D home games in John Paul Jones Arena, to its real sizes: navy seats in a horseshoe, suites along both sides, one deep upper deck above them, and at the open end the brick wall of tall windows over the student stand. The new scoreboard is in too, four screens leaning in with a lit band around the top. The real section numbers and row letters are used.",
