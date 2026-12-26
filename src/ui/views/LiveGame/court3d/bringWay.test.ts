@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { bringWay } from "./bringWay.ts";
+import { atBends, bringWay } from "./bringWay.ts";
 
 const DRAWS = Array.from({ length: 200 }, (_, i) => (i + 0.5) / 200);
 const LANES = [6, 12, 20, 25, 33, 44];
@@ -45,5 +45,26 @@ test("in bounds, wherever he is and however it falls, and never at a jump", () =
 				was = at;
 			}
 		}
+	}
+});
+
+test("a way is walked by its bends, and never far from it", () => {
+	const straight = [5, 10, 15, 20].map((x) => ({ x, y: 10 }));
+	expect(atBends({ x: 0, y: 10 }, straight)).toEqual([{ x: 20, y: 10 }]);
+	expect(atBends({ x: 0, y: 10 }, straight, straight[1])).toEqual([
+		{ x: 10, y: 10 },
+		{ x: 20, y: 10 },
+	]);
+	const bent = [5, 10, 15, 20, 25, 30].map((x) => ({ x, y: (x * x) / 60 }));
+	const on = atBends({ x: 0, y: 0 }, bent);
+	expect(on.length).toBeGreaterThan(1);
+	expect(on.length).toBeLessThan(bent.length + 1);
+	expect(on.at(-1)).toEqual(bent.at(-1));
+	for (const W of bent) {
+		const i = on.findIndex((p) => p.x >= W.x);
+		const a = i > 0 ? on[i - 1]! : { x: 0, y: 0 };
+		const b = on[i]!;
+		const y = a.y + ((b.y - a.y) * (W.x - a.x)) / (b.x - a.x);
+		expect(Math.abs(y - W.y)).toBeLessThan(0.5);
 	}
 });

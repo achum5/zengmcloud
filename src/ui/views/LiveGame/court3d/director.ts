@@ -449,7 +449,7 @@ import {
 	topOff,
 } from "./bringLane.ts";
 import { aheadCatch } from "./aheadCatch.ts";
-import { BRING_FROM, bringWay } from "./bringWay.ts";
+import { atBends, BRING_FROM, bringWay } from "./bringWay.ts";
 import { takeOutTimes, takesOutAt } from "./takeOut.ts";
 import {
 	OUTLET_CATCH_PACE,
@@ -2557,6 +2557,8 @@ const UP_LANE_PAST = 9;
 const VIA_AHEAD = 8;
 // (And on up the way he comes it, this far (ft) past there.)
 const VIA_ON = 5;
+// (Onto it from off to a side: so many feet up the floor to one across.)
+const ONTO_WAY = 1.5;
 // (Thrown in up front, the others in their places in the half court this long
 // (ms) after it is caught.)
 const THROWN_IN_SET = 2000;
@@ -13032,7 +13034,16 @@ class Director {
 					hash01(pid * 71 + 17, Math.round(t0)),
 				)
 			: undefined;
-		const onIt = (x: number) => clampPt({ x, y: goes!((rim - x) * dir) });
+		// (Got off to a side of it, he goes over onto it as he comes up: not
+		// straight across the floor to it.)
+		const aside = goes ? P.y - goes((rim - P.x) * dir) : 0;
+		const onto = through
+			? Math.min((via.x - P.x) * dir, ONTO_WAY * Math.abs(aside))
+			: 0;
+		const onIt = (x: number) => {
+			const yet = onto > 0 ? Math.max(0, 1 - ((x - P.x) * dir) / onto) : 0;
+			return clampPt({ x, y: goes!((rim - x) * dir) + aside * yet });
+		};
 		// (Each VIA_ON ft of it, up to there from where theirs begin and on to as
 		// deep as he is to go.)
 		const onWay = (from: number, till: number) => {
@@ -13043,19 +13054,19 @@ class Director {
 			return on;
 		};
 		const begins = rim - dir * BRING_FROM;
+		const far = (begins - P.x) * dir > UP_LANE_SHORT;
 		const way = through
-			? [
-					...((begins - P.x) * dir > UP_LANE_SHORT ? [onIt(begins)] : []),
-					...onWay(
-						(begins - P.x) * dir > UP_LANE_SHORT
-							? begins + dir * VIA_ON
-							: P.x + dir * VIA_ON,
-						via.x,
-					),
+			? atBends(
+					P,
+					[
+						...(far ? [onIt(begins)] : []),
+						...onWay((far ? begins : P.x) + dir * VIA_ON, via.x),
+						via,
+						...onWay(via.x + dir * VIA_ON, to.x),
+						onIt(to.x),
+					],
 					via,
-					...onWay(via.x + dir * VIA_ON, to.x),
-					onIt(to.x),
-				]
+				)
 			: this.wayUp(pid, P, to, share);
 		this.viaAt = undefined;
 		const top = RUN_OUT_TOP / this.quick(pid);
@@ -13371,11 +13382,15 @@ class Director {
 		// behind him.)
 		if (runOut && dist(pushTo, runOut.to) < FEED_OFF) {
 			const across = pushTo.y - runOut.to.y;
-			const back = Math.sqrt((FEED_OFF + 2) ** 2 - across * across);
-			pushTo = clampPt({
-				x: runOut.to.x - attackDir(team) * back,
-				y: pushTo.y,
-			});
+			const dir = attackDir(team);
+			const over = (x: number) => (x - COURT_W / 2) * dir;
+			// (On up it over half court from where he is, though: not back.)
+			const far = Math.max(
+				over(runOut.to.x) - Math.sqrt((FEED_OFF + 2) ** 2 - across * across),
+				over(this.posOf(handler).x),
+				UP_LANE_PAST,
+			);
+			pushTo = { x: COURT_W / 2 + dir * far, y: pushTo.y };
 		}
 		const from0 = this.posOf(handler);
 		// (By when it is to be there - no faster than a man goes with the
@@ -13586,7 +13601,7 @@ class Director {
 		const side =
 			Math.abs(P.y - rim.y) > AHEAD_SIDE
 				? Math.sign(P.y - rim.y)
-				: hash01(has * 73 + 29, Math.round(this.T)) < AHEAD_SAME === H.y > rim.y
+				: H.y > rim.y
 					? 1
 					: -1;
 		// (How far from the rim the ball is by `at`, pushed up from `begin`.)
@@ -20446,19 +20461,23 @@ class Director {
 	// And a good shooter who gives it up out on the arc doesn't stand there
 	// either: he moves on round it to the next open spot, ready for it to
 	// come back to him. (Only for a man the game has ratings for.)
+	// And who threw it ahead from back up the floor, whoever he is, comes on up
+	// into it: not stood there watching what comes of it.
 	private respace(team: Side, pid: number, shooter: number) {
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const P = this.posOf(pid);
 		const out = dist(P, rim) > 17;
+		const left = dist(P, rim) >= TRAIL_DEEP;
 		const shoots = this.level(pid, "tp");
 		const relocates =
-			out &&
-			shoots !== undefined &&
-			shoots >= RELOCATE_FROM &&
-			hash01(pid, Math.round(this.free.get(pid) ?? 0)) <
-				(shoots - RELOCATE_FROM) / (1 - RELOCATE_FROM) + 0.35;
+			left ||
+			(out &&
+				shoots !== undefined &&
+				shoots >= RELOCATE_FROM &&
+				hash01(pid, Math.round(this.free.get(pid) ?? 0)) <
+					(shoots - RELOCATE_FROM) / (1 - RELOCATE_FROM) + 0.35);
 		// (A big stays in there, for the rebound.)
-		if ((out && !relocates) || (this.rank.get(pid) ?? 4) >= 6) {
+		if ((out && !relocates) || (!left && (this.rank.get(pid) ?? 4) >= 6)) {
 			return;
 		}
 		const mates = this.slots(team)
@@ -20481,7 +20500,7 @@ class Director {
 		}
 		const start = (this.free.get(pid) ?? 0) + 60;
 		const n0 = this.track(pid)?.moves.length ?? 0;
-		const there = this.go(pid, best, start, JOG + 3, "run");
+		const there = this.go(pid, best, start, left ? RUN * 0.85 : JOG + 3, "run");
 		this.spaced(pid, n0);
 		const d = this.defenderOf(pid);
 		if (d !== undefined) {
@@ -44171,14 +44190,13 @@ const FEED_OFF = 12;
 const FEED_LEAST = 500;
 const FEED_LATE = 120;
 // (The man it is thrown ahead to on the side of the floor he is on, if he is
-// this far (feet) off the middle, and how fast it comes up it meanwhile (ft/s).)
+// this far (feet) off the middle - else on the side of the man who is to throw it:
+// two in three of theirs caught it on the side it was won on, and ours, whoever
+// the game says it is, is as often as not across from it. And how fast it comes up
+// it meanwhile (ft/s).)
 const AHEAD_SIDE = 8;
 const AHEAD_PUSH = 17;
 const AHEAD_ON = 5;
-// (Nearer than that, up the side the man who is to throw it is on this often:
-// two in three of theirs caught it on the side it was won on, and ours is
-// whoever the game says it is, as often as not across from it.)
-const AHEAD_SAME = 0.75;
 // What a mark leaves alone (see Director.standing): the game's lines, which
 // staging never touches, the draws, kept by where they are - and when the
 // man a ball is pushed up to has it, which a try at that is staged again

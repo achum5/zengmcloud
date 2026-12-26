@@ -167,3 +167,39 @@ export const bringWay = (
 		);
 	};
 };
+
+// Only the places on a way, walked from P, it takes to go it: those a straight
+// line past them would miss by more than this (ft), and `keep`.
+const BENDS = 0.35;
+export const atBends = <T extends { x: number; y: number }>(
+	P: { x: number; y: number },
+	way: T[],
+	keep?: T,
+): T[] => {
+	const on: T[] = [];
+	let from = P;
+	let since = 0;
+	for (let i = 0; i < way.length; i++) {
+		const W = way[i]!;
+		const next = way[i + 1];
+		if (next && W !== keep) {
+			const [x, y] = [next.x - from.x, next.y - from.y];
+			const L = Math.max(0.01, Math.sqrt(x * x + y * y));
+			let off = 0;
+			for (let j = since; j <= i; j++) {
+				const V = way[j]!;
+				off = Math.max(
+					off,
+					Math.abs((V.x - from.x) * y - (V.y - from.y) * x) / L,
+				);
+			}
+			if (off <= BENDS) {
+				continue;
+			}
+		}
+		on.push(W);
+		from = W;
+		since = i + 1;
+	}
+	return on;
+};
