@@ -674,13 +674,16 @@ export const laneFrom = (m: Pt, spot: Pt, rim: Pt, pace: number): number => {
 // SIDE_BY: how far off that spot they still were either way (standard
 // deviation, ft), so long (s) after the ball changed hands - what is left once
 // where he had been then is taken out (81 SportVU games, 8,762 trips).
+// (0.7 of what is left: the rest of it comes by itself, from how late he
+// reads his man and the men he goes round. All of it, he was 4.5 ft off as the
+// ball got within 38 ft of the rim, where NBA men were 3.5; so, 3.7.)
 const SIDE_BY: readonly (readonly [number, number])[] = [
 	[0, 0],
-	[1, 2],
-	[2, 3.2],
-	[3, 3.8],
-	[5, 3],
-	[7, 2.2],
+	[1, 1.4],
+	[2, 2.2],
+	[3, 2.7],
+	[5, 2.1],
+	[7, 1.5],
 ];
 // (And of that, how much so far out from the rim, ft: men back in the lane
 // stand closer to it, 2.9 ft at 4, 3.4 at 11, than men out past the arc, 4.5
@@ -716,18 +719,17 @@ const sideBy = (g: Guarding, since: number, spot: Pt): number =>
 // minute, and the five of them at the same moment.)
 export const SOON_MS = 1000;
 // (Of how far he is off his line in, how much of it he makes for, so long, s,
-// after the ball changed hands. Making for that a second on, and for the next
-// all the while, he is 0.82, 0.60, 0.40, 0.25 and 0.15 of it off a second apart,
-// as NBA men are. Two thirds of it all the way, he was still out in the lane he
-// had come from as the ball got there, his man on the other side: 5.5 ft off
-// where NBA men stand to theirs, who were 3.5.)
+// after the ball changed hands. As much as NBA men still were of it a second
+// on - twice this - is what the running over there leaves him as well: he was
+// still out in the lane he had come from as the ball got there, his man on the
+// other side.)
 const SOON_LANE: readonly (readonly [number, number])[] = [
-	[0, 0.8],
-	[1, 0.69],
-	[2, 0.6],
-	[3, 0.53],
-	[4, 0.47],
-	[6, 0.3],
+	[0, 0.4],
+	[1, 0.34],
+	[2, 0.3],
+	[3, 0.26],
+	[4, 0.23],
+	[6, 0.15],
 ];
 // (And how much of the room he wants from the other four he has to aim for:
 // with a second to make it in, not a third of one, more of it off a ball won

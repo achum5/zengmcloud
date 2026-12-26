@@ -16,6 +16,22 @@
 
 import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
 import {
+	GUARD_NEAR,
+	GUARD_OUT,
+	GUARD_OWN,
+	guardStep,
+	SHOT_OUT,
+	SHOT_SOON,
+	strayAt,
+} from "../learned/guardStep.ts";
+import {
+	goneBy,
+	HELP_OWN,
+	helpStep,
+	type Helping,
+	MINE_SOON,
+} from "../learned/helpStep.ts";
+import {
 	BACK_PUSH,
 	BACK_PUSH_MS,
 	BALL_OVER,
@@ -88,6 +104,11 @@ export type Trip = {
 	ball: (k: number) => Pt | undefined;
 	// Who it is on its way to, in the air at that step.
 	to: (k: number) => number | undefined;
+	// How long who has it has had it then, and how long till who it is on its
+	// way to does, s.
+	hands: (k: number) => { held: number; air: number };
+	// The shot this trip ends in, if it does: whose, when and from where.
+	shot?: { by: number; k: number; at: Pt };
 };
 
 // (A man as he is seen at step k: where he was, and how he was going.)
@@ -142,6 +163,226 @@ export const helpBack = (
 	return { drive: D, ...(helper === undefined ? {} : { helper, at }) };
 };
 
+// WHO HAS WHOM, SORTED OUT AGAIN AS THEY COME. Each knows who he has as he
+// sets off (pickUps.ts); by the time the ball is in, his man may be past him,
+// or have given it up to somebody nobody is near. NBA defenders do not run on
+// after the man they were given then: whoever is there takes the ball, and the
+// man left takes his. So two of them trade as soon as each of them having the
+// other's man is less far to go for the two of them by TRADE_FOR ft, and has
+// been for TRADE_SEEN steps - as the half court sorts its men out (engine.ts's
+// Match: where a man guards one of theirs from is so much of the way from him
+// to the ball and the rim).
+//
+// Held to the man he was given, the one with the ball coming in had nobody
+// between him and the rim 45% of the time when somebody else was the nearest
+// to him, 4% when his own man was.
+const TRADE_FOR = 2;
+const TRADE_SEEN = 6;
+// (And one the play still has busy, the man with the ball his: as if he were so
+// much farther off, ft.)
+const TRADE_BUSY = 15;
+const GUARD_BALL = 0.11;
+const GUARD_RIM = 0.27;
+export type Trade = { a: number; b: number; seen: number };
+export const tradeMen = (
+	five: readonly { b: Backer; o: { at: readonly Pt[] } }[],
+	x: Trip,
+	k: number,
+	was: Trade | undefined,
+): Trade | undefined => {
+	const ball = x.ball(k);
+	if (!ball || five.length !== 5) {
+		return undefined;
+	}
+	const to = five.map(({ b }) => {
+		const M = x.manAt(b.man)?.at(k);
+		return (
+			M && {
+				x: M.x + (ball.x - M.x) * GUARD_BALL + (x.rim.x - M.x) * GUARD_RIM,
+				y: M.y + (ball.y - M.y) * GUARD_BALL + (x.rim.y - M.y) * GUARD_RIM,
+			}
+		);
+	});
+	const h = x.holder(k - 1) ?? x.to(k - 1);
+	const busy = five.map(({ b }) => k <= b.from || b.sure !== undefined);
+	const off = (i: number, j: number): number => {
+		const P = five[i]!.o.at.at(-1)!;
+		const Q = to[j];
+		return Q
+			? Math.hypot(P.x - Q.x, P.y - Q.y) +
+					(busy[i] && five[j]!.b.man === h ? TRADE_BUSY : 0)
+			: Infinity;
+	};
+	let best: { i: number; j: number } | undefined;
+	let less = TRADE_FOR;
+	for (let i = 0; i < 5; i++) {
+		for (let j = i + 1; j < 5; j++) {
+			const by = off(i, i) + off(j, j) - off(i, j) - off(j, i);
+			if (by > less) {
+				less = by;
+				best = { i, j };
+			}
+		}
+	}
+	if (!best) {
+		return undefined;
+	}
+	const A = five[best.i]!.b;
+	const B = five[best.j]!.b;
+	const seen = was?.a === A.pid && was.b === B.pid ? was.seen + 1 : 1;
+	if (seen < TRADE_SEEN) {
+		return { a: A.pid, b: B.pid, seen };
+	}
+	[A.man, B.man] = [B.man, A.man];
+	[A.threat, B.threat] = [B.threat, A.threat];
+	return undefined;
+};
+
+// BY HIS OWN STEPS ONCE THE BALL IS IN. With the ball as near the rim as the
+// half court's defenders learned it from (learned/guardStep.ts, helpStep.ts),
+// one getting back goes on as they do, each step an NBA man's in his place:
+// the floor's own play may begin only later, or not at all on a trip so quick.
+// (A step of theirs: so many of ours.)
+const OWN_OVER = 4;
+// (And how far on along it he heads, s.)
+const OWN_FAR = 0.4;
+// (Off the likeliest, each his own way for the trip: so much of HELP_OWN's.)
+const ownOf = (b: Backer): Way => {
+	const u = (b.side ?? 0) * 0.8;
+	return [u, ((u * 7.13) % 1) * 1.6];
+};
+type Way = [number, number];
+export const ownStep = (
+	five: readonly Backer[],
+	b: Backer,
+	x: Trip,
+	k: number,
+): Pt | undefined => {
+	const j = k - 1;
+	const u = x.holder(j) ?? x.to(j);
+	const U = u === undefined ? undefined : x.manAt(u);
+	const g = five.find((o) => o.man === u);
+	const G = g && x.manAt(g.pid);
+	const I = x.manAt(b.pid);
+	const M = x.manAt(b.man);
+	if (u === undefined || !U || !g || !G || !I || !M || five.length !== 5) {
+		return undefined;
+	}
+	const flip = x.rim.x > COURT_W / 2;
+	const at = (o: OnFloor, i = j): Way => {
+		const p = o.at(Math.max(0, i));
+		return flip ? [COURT_W - p.x, COURT_H - p.y] : [p.x, p.y];
+	};
+	const rim: Way = [flip ? COURT_W - x.rim.x : x.rim.x, x.rim.y];
+	const less = (a: Way, c: Way): Way => [a[0] - c[0], a[1] - c[1]];
+	const went = (o: OnFloor, i = j): Way => {
+		const [dx, dy] = less(at(o, i), at(o, i - OWN_OVER));
+		return [dx / (OWN_OVER * STEP_S), dy / (OWN_OVER * STEP_S)];
+	};
+	const ballAt = at(U);
+	const toRim = less(rim, ballAt);
+	const r = Math.hypot(toRim[0], toRim[1]);
+	const onIt = b.man === u;
+	const mine = at(I);
+	const off = less(mine, ballAt);
+	if (
+		r < 4 ||
+		r > GUARD_OUT ||
+		(onIt && Math.hypot(off[0], off[1]) > GUARD_NEAR)
+	) {
+		return undefined;
+	}
+	const ball = [went(U), went(U, j - OWN_OVER)];
+	const { held, air } = x.hands(j);
+	const s = x.shot;
+	const left = s ? (s.k - j) * STEP_S : Infinity;
+	const far = s
+		? Math.hypot(s.at.x - x.rim.x, s.at.y - x.rim.y) >= SHOT_OUT
+		: false;
+	const soon = s?.by === u ? Math.max(0, SHOT_SOON - left) : 0;
+	const jumps = far ? soon : 0;
+	const inside = far ? 0 : soon;
+	const loose = strayAt(Math.hypot(ball[0]![0], ball[0]![1]));
+	const own = ownOf(b);
+	let v: Way;
+	if (onIt) {
+		v = guardStep(
+			{
+				toRim,
+				at: off,
+				ball,
+				went: [went(I), went(I, j - OWN_OVER), went(I, j - 2 * OWN_OVER)],
+				held,
+				air,
+				wide: ballAt[1] - rim[1],
+				jumps,
+				inside,
+			},
+			loose * own[0] * GUARD_OWN[0]!,
+			loose * own[1] * GUARD_OWN[1]!,
+		);
+	} else {
+		const mates: Helping["mates"] = [];
+		const others: Way[] = [];
+		for (const o of five) {
+			const O = o === b ? undefined : x.manAt(o.pid);
+			if (O) {
+				mates.push({ at: less(at(O), mine), went: went(O) });
+				if (o !== g) {
+					others.push(less(at(O), ballAt));
+				}
+			}
+		}
+		const on = at(G);
+		let since = 0;
+		while (
+			since < 1.6 &&
+			j - since / STEP_S > 0 &&
+			goneBy(
+				less(rim, at(U, j - Math.round(since / STEP_S))),
+				less(
+					at(G, j - Math.round(since / STEP_S)),
+					at(U, j - Math.round(since / STEP_S)),
+				),
+			)
+		) {
+			since += 0.1;
+		}
+		const his = s?.by === b.man ? Math.max(0, MINE_SOON - left) : 0;
+		const spot: Way | undefined = s && [
+			flip ? COURT_W - s.at.x : s.at.x,
+			flip ? COURT_H - s.at.y : s.at.y,
+		];
+		v = helpStep(
+			{
+				toRim,
+				on: less(on, ballAt),
+				at: off,
+				others,
+				mates,
+				ball,
+				went: [went(I), went(I, j - OWN_OVER)],
+				onWent: went(G),
+				man: less(at(M), mine),
+				manWent: went(M),
+				since,
+				held,
+				air,
+				jumps,
+				inside,
+				mineJumps: far ? his : 0,
+				mineInside: far ? 0 : his,
+				...(far && spot && left < MINE_SOON
+					? { shot: { soon: MINE_SOON - left, at: less(spot, mine) } }
+					: undefined),
+			},
+			loose * own[0] * HELP_OWN,
+			loose * own[1] * HELP_OWN,
+		);
+	}
+	return flip ? { x: -v[0], y: -v[1] } : { x: v[0], y: v[1] };
+};
+
 // One step for him, to step k: from `p`, going `v`.
 export const backStep = (
 	b: Backer,
@@ -152,6 +393,7 @@ export const backStep = (
 	mates: readonly Seen[],
 	others: readonly Seen[],
 	help: { drive?: Seen; helper?: number; at?: Pt },
+	five: readonly Backer[],
 ): Mover | undefined => {
 	const M = x.manAt(b.man);
 	if (!M) {
@@ -244,7 +486,30 @@ export const backStep = (
 		},
 		b.me,
 	);
-	const n = moveOn(m, goal, b.me, others, handTo !== undefined);
+	// (Once the ball is in, that is his own next step - see ownStep - unless
+	// what the play has him do has him.)
+	const V = handTo ? undefined : ownStep(five, b, x, k);
+	const pace = V && Math.hypot(V.x, V.y);
+	const n = moveOn(
+		m,
+		V && pace
+			? {
+					...goal,
+					to: { x: p.x + V.x * OWN_FAR, y: p.y + V.y * OWN_FAR },
+					toV: V,
+					arrive: pace,
+					effort: 1,
+					most: pace,
+					face:
+						pace > b.me.slide || !ball
+							? undefined
+							: Math.atan2(ball.y - p.y, ball.x - p.x),
+				}
+			: goal,
+		b.me,
+		others,
+		handTo !== undefined,
+	);
 	// (Never off the floor - or, his play having taken him off it, no farther:
 	// he comes back in at his own pace.)
 	n.x = Math.min(Math.max(COURT_W, p.x), Math.max(Math.min(0, p.x), n.x));

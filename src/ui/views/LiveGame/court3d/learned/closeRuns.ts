@@ -252,6 +252,11 @@ const LOST = 2.5;
 const LEAST = 4;
 // (As near where his run has him as this, ft, is on it.)
 export const RUN_BAND = 0.15;
+// (From so near him, ft, it is no run any more: he is on him, and guards him by
+// his own steps - guardStep.ts. All of them on runs, a man was within 3 ft of
+// 17 jump shooters in 100, without any 14, NBA men of 12; but without any they
+// closed at 5.5 ft/s from 9 to 13 ft off, where NBA men do at 7.7.)
+export const RUN_LEAST = 5;
 // (How hard he is kept to it - four times what a distance is, CLOSE_W: a run
 // at a man goes nearer him, and by him, than the mover has anybody go, and
 // weighed against that he pulled up short: closing at 1.2 ft/s as it left,
