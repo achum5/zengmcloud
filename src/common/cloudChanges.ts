@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2255,
+		date: "2026-12-26",
+		text: "Florida plays its 3D home games in the O'Connell Center, Tower Hill Arena this season, built to its real sizes: eight straight sides under a high folded roof, blue seats, red ways in all the way round between the two decks, and the club's long red wall. The hanging scoreboard is in at its real size and height, with the arena's name standing on top, and so are the video screens in the corners. The real section numbers and rows are used. In seven older arenas, rows in a few sections round a corner are now numbered right too.",
+	},
+	{
 		n: 2254,
 		date: "2026-12-26",
 		text: "Three new advanced stats: RAPM, EPM and DARKO, each split into offense and defense, on Player Stats, League Leaders, player pages and Compare Players. All are points per 100 possessions better than an average player, worked out from who was on the floor together all season. RAPM uses only the scoreboard, EPM adds the box score, and DARKO uses a player's whole career and age to say how good he is right now. They start with this season.",
