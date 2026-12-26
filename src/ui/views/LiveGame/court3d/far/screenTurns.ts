@@ -7,6 +7,7 @@ import {
 	turnsOn,
 	USUAL_BEAT_MS,
 } from "../screenBeat.ts";
+import { makeWaits } from "./waits.ts";
 
 // THE SCREEN'S TURNS, for whoever shows it the court's frames (see
 // onScreen.ts): one after another, each told as near to when it came round as
@@ -190,29 +191,9 @@ export const watchTurns = (
 const WAIT_MS = 4;
 // (A timer rounds down to a whole ms, and so may the clock.)
 const NEARLY_MS = 1.5;
-// (What is to be done between this turn and the next: this long after it.)
-const BETWEEN_MS = 1;
 // (Further apart than this, frames that far apart are the most it asks for:
 // see screenBeat.ts.)
 const HELD_BEAT_MS = 25;
-// (A timer, or a word on its way, longer than this: told of in the log.)
-const LONG_MS = 5;
-const makeWaits = () => {
-	let n = 0;
-	let most = 0;
-	return {
-		add: (ms: number) => {
-			most = Math.max(most, ms);
-			n += ms > LONG_MS ? 1 : 0;
-		},
-		told: () => {
-			const text = `${n} over ${LONG_MS} ms, at the most ${Math.round(most)}`;
-			n = 0;
-			most = 0;
-			return text;
-		},
-	};
-};
 
 export const heardTurns = (
 	// (The page's clock, here.)
@@ -227,25 +208,20 @@ export const heardTurns = (
 	let dueAt = 0;
 	let wanted = false;
 	// (For the log: begun at the page's word and without; how long the words
-	// were on their way; how late the timers here come - and the one after a
-	// turn, that waits for the canvas to be taken as well.)
+	// were on their way; how late the timers here come.)
 	let atWord = 0;
 	let without = 0;
 	const words = makeWaits();
 	const timers = makeWaits();
-	const after = makeWaits();
 	// WHAT IS TO BE DONE BETWEEN THIS TURN AND THE NEXT, by a timer set in the
-	// turn: Safari takes the canvas to the screen before that comes. (Never by a
-	// message to itself, what the page goes by there: Safari takes that by way
-	// of the page's own thread, whatever it is at.)
+	// turn: Safari takes the canvas to the screen before that comes - and one of
+	// no time at all is due by then, so that this thread never sleeps before it
+	// (woken when the phone gets to it). (Never by a message to itself, what the
+	// page goes by there: Safari takes that by way of the page's own thread,
+	// whatever it is at.)
 	let inTurn = false;
 	let then: (() => void) | undefined;
-	let betweenAt = 0;
 	const between = () => {
-		if (betweenAt > 0) {
-			after.add(clock() - betweenAt);
-			betweenAt = 0;
-		}
 		const f = then;
 		then = undefined;
 		f?.();
@@ -265,8 +241,7 @@ export const heardTurns = (
 		turn(at, on, Math.max(0, now - at));
 		inTurn = false;
 		if (then) {
-			betweenAt = clock() + BETWEEN_MS;
-			setTimeout(between, BETWEEN_MS);
+			setTimeout(between, 0);
 		}
 		return true;
 	};
@@ -331,7 +306,7 @@ export const heardTurns = (
 			}
 		},
 		told: () => {
-			const text = `begun at the page's word ${atWord}, without it ${without} (a word on its way: ${words.told()}; its clock late: ${timers.told()}; the canvas taken after a turn: ${after.told()})`;
+			const text = `begun at the page's word ${atWord}, without it ${without} (a word on its way: ${words.told()}; its clock late: ${timers.told()})`;
 			atWord = 0;
 			without = 0;
 			return text;

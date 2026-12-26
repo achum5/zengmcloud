@@ -135,7 +135,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // the building's name in lights over each, bare black steel between them, a
 // square ring under them (its build_prow); the Crisler Center's eight upright
 // ones round its top, the building's name round under a ring of them, four
-// leaning in at their feet (its build_turret). Before there were
+// leaning in at their feet (its build_turret); Neville Arena's one round
+// screen in four, a band over them and one under, narrower, a mark on its foot
+// (its build_keg). Before there were
 // screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
@@ -202,6 +204,7 @@ export const BUILDING_BOARDS = [
 	"visor",
 	"prow",
 	"turret",
+	"keg",
 	"sails",
 	"taper",
 	"billow",
@@ -470,6 +473,7 @@ const FILES: Record<BoardFile, number> = {
 	visor: 1,
 	prow: 1,
 	turret: 1,
+	keg: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,

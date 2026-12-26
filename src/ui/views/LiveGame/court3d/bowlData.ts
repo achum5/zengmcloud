@@ -2268,7 +2268,37 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#17181b",
 			tunnelFloor: "#42465a",
 		},
+	},	// Neville Arena's (photos and TV, arenas/college/5-mid-neville): eight flats
+	// of chairs over a concrete front ten feet up, its floor's own rows rolled
+	// out under that along all four sides, a way out through each corner; a
+	// balcony of four rows right round with a ribbon board along its front, pale
+	// ceiling and wall over it, black steel; one round board, screens all the way
+	// round it. (Its seats in grey: a school's own colors, SchoolArena paint.)
+	neville: {
+		v: 1,
+		tier: 5,
+		board: "keg",
+		homeBench: "left",
+		colors: {
+			boxFront: "#2b2f37",
+			tread: "#77756f",
+			riserL: "#8a8780",
+			concreteL: "#97948c",
+			slab: "#a5a096",
+			panel: "#b5afa4",
+			slats: "#625d56",
+			cream: "#dcd8ce",
+			plaster: "#a8a196",
+			column: "#8d857a",
+			suiteWall: "#6b665e",
+			suiteAccent: "#8a8172",
+			counter: "#26231f",
+			tunnelWall: "#6b665e",
+			ceiling: "#26272a",
+			steel: "#565860",
+		},
 	},
+
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

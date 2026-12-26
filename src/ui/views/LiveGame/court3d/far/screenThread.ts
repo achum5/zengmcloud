@@ -34,6 +34,8 @@ export const serveScreen = () => {
 		frames,
 		line,
 		forced,
+		swaps,
+		looked,
 		origin,
 	}: Extract<ToShows, { t: "show" }>) => {
 		say = (m) => {
@@ -58,6 +60,8 @@ export const serveScreen = () => {
 		let says: CourtSays[] = [];
 		onScreen = showFrames(canvas, frames, {
 			forced,
+			swaps,
+			looked,
 			turns,
 			clock,
 			where: "its thread",
