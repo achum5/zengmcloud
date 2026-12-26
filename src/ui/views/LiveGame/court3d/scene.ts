@@ -234,7 +234,7 @@ import { tipView } from "./tipOff.ts";
 import { namedAt } from "./tagged.ts";
 import { warmupLook } from "./warmup.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
-import { isBreak, isFinal, type ManLine, type TeamFouls } from "./scoreBug.ts";
+import { isBreak, isFinal, type ManLine, type SideSums, type TeamFouls } from "./scoreBug.ts";
 import type { CrewMember } from "./crew.ts";
 import { officialsAhead, officialsAt } from "./officials.ts";
 import type { Replay } from "./playback.ts";
@@ -1143,6 +1143,8 @@ export type Frame = {
 	// boards that have them.)
 	fouls?: TeamFouls;
 	men?: [ManLine[], ManLine[]] | undefined;
+	// What each side has of the rest of the box score (home first).
+	sums?: [SideSums, SideSums] | undefined;
 	clock?: string;
 	// The boards' turn by the game's clock (see clock.ts adTurnAt).
 	adTurn?: number;

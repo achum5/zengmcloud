@@ -486,6 +486,28 @@ const PALACE_16 = {
 	...PALACE_SPEC,
 	stands: { ...PALACE_15.stands, seat: "#1c1d20" },
 } as const;
+// Arco Arena's: the rows by the floor red, blue behind them and upstairs, red
+// chairs in the boxes at the upper level's front; the pulled-out rows a paler
+// blue, later black ones and red.
+const ARCO_STANDS = {
+	seat: "#6b1f22",
+	seatDark: "#17181b",
+	seatThird: "#4a70b8",
+	seatUpper: "#24408f",
+	seatFourth: "#4a70b8",
+	seatFifth: "#8f2418",
+	trim: "#7a1a1e",
+	signShare: 0.03,
+	tunnelEvery: 2,
+} as const;
+const ARCO_OLD = {
+	stands: ARCO_STANDS,
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
+const ARCO_LATE = {
+	...ARCO_OLD,
+	stands: { ...ARCO_STANDS, seatThird: "#1c1d20", seatFourth: "#6b1f22" },
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -616,6 +638,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"SAC|Sacramento": SACRAMENTO,
+	"SAC|Sacramento|arco89": ARCO_OLD,
+	"SAC|Sacramento|arco92": ARCO_OLD,
+	"SAC|Sacramento|arco": ARCO_LATE,
 	"NOP|New Orleans": NEW_ORLEANS,
 	"NOL|New Orleans": NEW_ORLEANS,
 	"NOH|New Orleans": NEW_ORLEANS,

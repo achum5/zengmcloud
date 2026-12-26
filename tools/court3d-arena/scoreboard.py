@@ -8021,7 +8021,214 @@ def build_sleeve():
     return None, z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston}
+# Arco Arena's (STYLE=arcoTwo, arcoLcd, arcoLed), hung new in 1988: off a photo of
+# 2011 from the floor across from it, its camera solved, and three of 1992 from the
+# stands (tools: arenas/arco/measure). A box with its corners cut off, a face of
+# digits on each side with two signs under it; on that four faces leaning out, a
+# tall sign across each corner between them, the building's name along the top. In
+# the leaning faces a screen of LCD tiles right across; from about 2001 a lit
+# screen, narrower, with signs round it and the team's crest on the corners.
+#   With it, what hangs or stands elsewhere in the hall and shows the game: a board
+# of the two teams' sums at each corner between two signs, and along the upper
+# level's front the runs of lit signs, a board of lamps between each two and the
+# score in the middle.
+ARCO = {
+    "low": (11.1, 9.2, 29.9, 44.3),  # (how far out, half how wide, from and to how high)
+    "face": (33.5, 44.2),
+    "foot": (30.0, 33.35),
+    "high": (44.6, 11.5, 9.1, 58.0, 12.9, 8.9),  # (z, out, half; z, out, half)
+    "lcd": (6.8, 46.1, 55.7),
+    "led": (5.3, 46.75, 54.8),
+    "name": (9.0, 58.2, 60.5),
+    "up": 77.6,
+    "corners": (74.0, 76.0, 63.8, 72.6),
+    # (The front's runs of signs: how far out each is, how high.)
+    "sign": (31.4, 34.2),
+    "side": 124.8,
+    "end": 124.1,
+    "bend": (96.3, 97.0),
+}
+
+
+def build_arco():
+    V = ARCO
+    led = STYLE == "arcoLed"
+    q = 2**-0.5
+    quad = [(0, 1), (1, 1), (1, 0), (0, 0)]
+    # A point d out along `o` from the middle, x to the right of it as it is
+    # looked at from out there.
+    at = lambda o, d, x, z: (CX + o[0] * d + o[1] * x, CY + o[1] * d - o[0] * x, z)  # noqa: E731
+    CORNERS = [(sx * q, sy * q) for sx, sy in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+
+    def pic(reg, pts, out, uvs=quad, mat="screen"):
+        SIDES.append((face(pts, mat, out, uvs=uvs), reg))
+
+    def on(o, reg, d0, z0, d1, z1, a, b, a1=None, b1=None, proud=0.06, uvs=quad, mat="screen"):
+        # A picture on a face through (d0, z0) and (d1, z1), from a to b across.
+        a1, b1 = a if a1 is None else a1, b if b1 is None else b1
+        lean = -(d1 - d0) / max(z1 - z0, 1e-6)
+        pic(reg, [at(o, d0 + proud, a, z0), at(o, d0 + proud, b, z0), at(o, d1 + proud, b1, z1), at(o, d1 + proud, a1, z1)], (*o, lean), uvs, mat)
+
+    def eight(d, w):
+        return [(CX + x, CY + y) for x, y in ((-w, d), (w, d), (d, w), (d, -w), (w, -d), (-w, -d), (-d, -w), (-d, w))]
+
+    case = "housing" if led else "violet"
+    d, w, z0, z1 = V["low"]
+    level(eight(d, w), eight(d, w), z0, z1, [None] * 8, cap_bottom=False, other=case)
+    # Its foot from below: a sloping rim, the dark inside, the lamps in it.
+    rim, hole = eight(d, w), eight(d - 2.6, w - 1.9)
+    for i in range(8):
+        a, b, c, e = rim[i], rim[(i + 1) % 8], hole[(i + 1) % 8], hole[i]
+        face([(*a, z0), (*b, z0), (*c, z0 + 0.9), (*e, z0 + 0.9)], case, (0, 0, -1))
+        ox, oy = outward(e, c)
+        face([(*e, z0 + 0.9), (*c, z0 + 0.9), (*c, z0 + 3.2), (*e, z0 + 3.2)], "bezel", (-ox, -oy, 0))
+    face([(*p, z0 + 3.2) for p in hole], "bezel", (0, 0, -1))
+    region("arcoLamp", 1.0, 1.0, "name", px=16)
+    for i in range(10):
+        x, y = CX + (i % 5 - 2) * 3.0, CY + (-2.6 if i < 5 else 2.6)
+        ring = [(math.cos(math.pi * k / 4), math.sin(math.pi * k / 4)) for k in range(8)]
+        pic("arcoLamp", [(x + 0.55 * a, y + 0.55 * b, z0 + 1.7) for a, b in ring], (0, 0, -1), [(0.5 + 0.45 * a, 0.5 + 0.45 * b) for a, b in ring])
+        rod((x, y, z0 + 1.72), (x, y, z0 + 3.2), 0.4, "trim", 6)
+
+    f0, f1 = V["face"]
+    g0, g1 = V["foot"]
+    h0, d0, w0, h1, d1, w1 = V["high"]
+    region("arcoTwoFace" if STYLE == "arcoTwo" else "arcoLedFace" if led else "arcoFace", 2 * w, f1 - f0, "main", px=36)
+    score = next(k for k in REGIONS if k.endswith("Face"))
+    region("arcoFootA", 8.8, g1 - g0, "name", px=27)
+    region("arcoFootB", 8.8, g1 - g0, "name", px=27)
+    nw, n0, n1 = V["name"]
+    region("arcoName", 2 * nw, n1 - n0, "name", px=27)
+    level(eight(d0, w0), eight(d1, w1), h0, h1, [None] * 8, top="deck", bottom="deck")
+    level(eight(d - 0.5, w - 0.4), eight(d - 0.5, w - 0.4), z1 - 0.1, h0 + 0.1, [None] * 8, cap_top=False, cap_bottom=False, other="bezel")
+    lean = lambda z: d0 + (d1 - d0) * (z - h0) / (h1 - h0)  # noqa: E731
+    half = lambda z: w0 + (w1 - w0) * (z - h0) / (h1 - h0)  # noqa: E731
+    s, s0, s1 = V["led" if led else "lcd"]
+    if led:
+        region("mainLong", 2 * s, s1 - s0, "main", px=24)
+        region("arcoPanel", 2 * w0, h1 - h0, "main", px=17)
+        region("arcoCorner", 2.5, 10.6, "name", px=22)
+    else:
+        region("arcoLcd", 2 * s, s1 - s0, "main", px=20)
+        region("arcoCase", 2 * w0, h1 - h0, "main", px=24)
+    region("arcoPost", 4.0, 12.6, "name", px=22)
+    region("arcoCrest", 4.0, 4.0, "name", px=30)
+    for o in WAYS:
+        on(o, score, d, f0, d, f1, -w, w)
+        on(o, "arcoFootA", d, g0, d, g1, -w + 0.1, -0.3)
+        on(o, "arcoFootB", d, g0, d, g1, 0.0, 8.8)
+        a, b = h0 + 0.15, h1 - 0.15
+        on(o, "arcoPanel" if led else "arcoCase", lean(a), a, lean(b), b, -half(a), half(a), -half(b), half(b))
+        on(o, "mainLong" if led else "arcoLcd", lean(s0), s0, lean(s1), s1, -s, s, proud=0.12)
+        # The name, on a box of its own along the top.
+        on(o, "arcoName", d1, n0, d1, n1, -nw, nw, proud=0.16)
+        for e, out in ((d1 + 0.1, o), (d1 - 0.9, (-o[0], -o[1]))):
+            face([at(o, e, -nw - 0.1, h1), at(o, e, nw + 0.1, h1), at(o, e, nw + 0.1, n1 + 0.1), at(o, e, -nw - 0.1, n1 + 0.1)], "housing", (*out, 0))
+        face([at(o, d1 + 0.1, -nw - 0.1, n1 + 0.1), at(o, d1 + 0.1, nw + 0.1, n1 + 0.1), at(o, d1 - 0.9, nw + 0.1, n1 + 0.1), at(o, d1 - 0.9, -nw - 0.1, n1 + 0.1)], "housing", (0, 0, 1))
+        for k in (-1, 1):
+            face([at(o, d1 + 0.1, k * (nw + 0.1), h1), at(o, d1 + 0.1, k * (nw + 0.1), n1 + 0.1), at(o, d1 - 0.9, k * (nw + 0.1), n1 + 0.1), at(o, d1 - 0.9, k * (nw + 0.1), h1)], "housing", (o[1] * k, -o[0] * k, 0))
+    for o in CORNERS:
+        # (Across a corner: the middle of its flat, half as wide as that.)
+        mid = lambda e, f: ((e + f) * q, (e - f) * q)  # noqa: E731
+        (c0, k0), (c1, k1) = mid(d0, w0), mid(d1, w1)
+        a, b = 0.03, 0.95
+        ct = lambda t: c0 + (c1 - c0) * t  # noqa: E731, B023
+        kt = lambda t: k0 + (k1 - k0) * t - 0.12  # noqa: E731, B023
+        zt = lambda t: h0 + (h1 - h0) * t  # noqa: E731
+        u0 = kt(a) / kt(b) / 2
+        on(o, "arcoPost", ct(a), zt(a), ct(b), zt(b), -kt(a), kt(a), -kt(b), kt(b), uvs=[(0.5 - u0, 1), (0.5 + u0, 1), (1, 0), (0, 0)])
+        c, k = mid(d, w)
+        if led:
+            on(o, "arcoCorner", c, f0, c, f1, -k + 0.08, k - 0.08)
+            on(o, "arcoCrest", c, g0 + 0.3, c, g0 + 3.0, -1.25, 1.25, uvs=[(0.04, 0.96), (0.96, 0.96), (0.96, 0.04), (0.04, 0.04)])
+            # Its crest again, standing on the corner's head.
+            pts = [at(o, c1 + e, x, z) for e in (0.0, -0.3) for x, z in ((-2.0, 57.4), (2.0, 57.4), (2.0, 61.2), (-2.0, 61.2))]
+            for i, j in ((0, 1), (1, 2), (2, 3), (3, 0)):
+                m = [(-2.0, 57.4), (2.0, 57.4), (2.0, 61.2), (-2.0, 61.2)]
+                sx, sz = (m[i][0] + m[j][0]) / 2, (m[i][1] + m[j][1]) / 2 - 59.3
+                face([pts[i], pts[j], pts[j + 4], pts[i + 4]], "housing", (o[1] * sx, -o[0] * sx, sz))
+            face(pts[4:], "housing", (-o[0], -o[1], 0))
+            on(o, "arcoCrest", c1, 57.4, c1, 61.2, -2.0, 2.0, proud=0.01)
+        else:
+            on(o, "arcoCrest", c, 35.0, c, 37.4, -1.2, 1.2)
+        x, y = o[0] * 7.0 / q, o[1] * 7.0 / q
+        rod((CX + x, CY + y, h1), (CX + x * 0.8, CY + y * 0.8, V["up"]), 0.12, "steel", 5)
+
+    # ---- the sums at the corners ----
+    cx, cy, c0, c1 = V["corners"]
+    pre = "arco" if led else "arcoLcd"
+    region(f"{pre}SumsA", 11.8, 8.8, "main", px=21)
+    region(f"{pre}SumsB", 11.8, 8.8, "main", px=21)
+    region(f"{pre}SignA", 5.8, 6.8, "name", px=24)
+    region(f"{pre}SignB", 5.8, 6.8, "name", px=24)
+    for i, o in enumerate(CORNERS):
+        o = (-o[0], -o[1])
+        put = lambda e, x, z: (CX + (cx if o[0] < 0 else -cx) + o[0] * e + o[1] * x, CY + (cy if o[1] < 0 else -cy) + o[1] * e - o[0] * x, z)  # noqa: E731, B023
+        for reg, a, b, z0, z1 in ((f"{pre}SumsA" if i % 2 else f"{pre}SumsB", -5.9, 5.9, c0, c1), (f"{pre}SignA", -11.8, -6.0, c0 + 1.7, c1 - 0.3), (f"{pre}SignB", 6.0, 11.8, c0 + 1.7, c1 - 0.3)):
+            p = [(a, z0), (b, z0), (b, z1), (a, z1)]
+            pic(reg, [put(0.45, x + (0.12 if x == a else -0.12), z + (0.12 if z == z0 else -0.12)) for x, z in p], (*o, 0))
+            face([put(0.4, x, z) for x, z in p], "housing", (*o, 0))
+            face([put(-0.6, x, z) for x, z in p], "back", (-o[0], -o[1], 0))
+            for (x0, y0), (x1, y1) in zip(p, p[1:] + p[:1]):
+                sx, sz = (x0 + x1 - a - b) / 2, (y0 + y1 - z0 - z1) / 2
+                face([put(0.4, x0, y0), put(0.4, x1, y1), put(-0.6, x1, y1), put(-0.6, x0, y0)], "housing", (o[1] * sx, -o[0] * sx, sz))
+        for x in (-10.0, -4.0, 4.0, 10.0):
+            rod(put(-0.1, x, c1 - 0.3), put(-0.1, x, 77.6), 0.08, "steel", 4)
+
+    # Two loudspeakers on a post over the front of the upper level, by either end of
+    # each corner, for the seats up there. (Off two photos: right to a dozen feet.)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x, y in ((58.0, 97.0), (99.0, 66.0)):
+                m = math.hypot(x, y)
+                ox, oy = sx * x / m, sy * y / m
+                px, py = CX + sx * x, CY + sy * y
+                rod((px, py, 66.6), (px, py, 86.0), 0.2, "cable", 5)
+                t = 0.55
+                f, u = (ox * math.cos(t), oy * math.cos(t), -math.sin(t)), (ox * math.sin(t), oy * math.sin(t), math.cos(t))
+                for k, tip in ((-1.7, False), (1.7, True)):
+                    a, b = (f, u) if tip else ((ox, oy, 0.0), (0.0, 0.0, 1.0))
+                    oriented_box((px - oy * k, py + ox * k, 64.4), a, (-oy, ox, 0.0), b, 1.1, 1.5, 1.2 if tip else 2.1, ("cabinet", "grille"))
+
+    # ---- the lit signs along the upper level ----
+    # Sixteen of them in one picture, four across: a side's six, an end's four, the
+    # two pairs of corners' three each.
+    region("arcoSigns", 4 * 14.0, 4 * 2.8, "main", px=17)
+    region("arcoCheer", 16.5, 2.8, "bar", px=18)
+    region("arcoTicker", 9.3, 2.8, "bar", px=22)
+    region("arcoTally", 13.5, 2.8, "bar", px=26)
+    p0, p1 = V["sign"]
+
+    def run(o, base, long, things):
+        spot = lambda e, x, z: (CX + base[0] + o[0] * e + o[1] * x, CY + base[1] + o[1] * e - o[0] * x, z)  # noqa: E731
+        face([spot(0.05, x, z) for x, z in ((-long, 30.95), (long, 30.95), (long, 34.45), (-long, 34.45))], "bezel", (*o, 0))
+        for x, wide, reg, cell in things:
+            uv = quad
+            if reg == "arcoSigns":
+                u, v, m = (cell % 4) / 4, (cell // 4) / 4, (1 - wide / 14.0) / 8
+                uv = [(u + m, v + 0.25), (u + 0.25 - m, v + 0.25), (u + 0.25 - m, v), (u + m, v)]
+            elif cell is not None:
+                uv = [(cell[0], cell[3]), (cell[1], cell[3]), (cell[1], cell[2]), (cell[0], cell[2])]
+            pic(reg, [spot(0.12, a, z) for a, z in ((x - wide / 2, p0), (x + wide / 2, p0), (x + wide / 2, p1), (x - wide / 2, p1))], (*o, 0), uv)
+
+    small = [(-51.4, 2.8, "arcoCrest", None)]
+    side = [(x, 11.6, "arcoSigns", i) for i, x in enumerate((-60.4, -42.7, -13.4, 13.3, 42.8, 60.4))]
+    # (By the last but one the clock again, off the score's own picture.)
+    side += [(-28.2, 16.5, "arcoCheer", None), (28.2, 16.5, "arcoCheer", None), (0.0, 13.5, "arcoTally", None), (51.6, 4.6, "arcoTally", (0.33, 0.67, 0.0, 0.46)), *small]
+    for k in (-1, 1):
+        run((0, k), (0.0, -k * V["side"]), 66.9, side)
+    for k in (-1, 1):
+        order = (6, 7, 8, 9) if k < 0 else (6, 8, 7, 9)
+        end = [(x, 14.0, "arcoSigns", i) for i, x in zip(order, (-39.2, -14.6, 14.4, 39.0))]
+        run((k, 0), (-k * V["end"], 0.0), 46.7, [*end, (-26.8, 9.3, "arcoTicker", None), (26.6, 9.3, "arcoTicker", None), (0.0, 13.5, "arcoTally", None)])
+    bx, by = V["bend"]
+    for i, o in enumerate(CORNERS):
+        first = 13 if i % 2 == 0 else 10
+        run((-o[0], -o[1]), (o[0] / q * bx, o[1] / q * by), 32.8, [*((x, 14.0, "arcoSigns", first + j) for j, x in enumerate((-24.8, -0.2, 24.2))), (-12.6, 9.3, "arcoTicker", None), (12.0, 9.3, "arcoTicker", None)])
+    return None, z0
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})

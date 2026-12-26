@@ -38,6 +38,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (Off a photo each of the 2006 playoffs and January 2015, as wide.)
 	palace: [0.11, 0.06],
 	palace15: [0.1, 0.018],
+	// (Off two photos of April 2011, one as wide.)
+	arco: [0.12, 0.05],
 	miami: [0.034, 0.007],
 	philadelphia: [0.04, 0.006],
 	chicago: [0.038, 0.025],
@@ -336,6 +338,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	palace: [0.1, 1.02],
 	palace15: [0.1, 1.02],
 	palace16: [0.1, 1.02],
+	arco: [0.1, 1.02],
 	miami: [0.055, 0.88],
 	philadelphia: [0.073, 1.03],
 	chicago: [0.046, 0.98],

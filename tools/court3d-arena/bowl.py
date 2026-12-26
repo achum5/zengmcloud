@@ -734,6 +734,12 @@ TIMBER = SPEC.get("TIMBER")
 # them, "power": how much of a catwalk's light they give in all}. `glow`: (z, w,
 # d, how much): light from under it on all of the roof's steel, a sheet of it
 # that high (a white one, seen on a game night as light as the floor).
+#   `skew`: trusses cornerwise, both ways across the court at 45 degrees (Arco
+# Arena's): {"every": how far apart their crossings are along the court, "post":
+# (w, h)}, center court in the middle between two, each from wall to wall of `plan`; a post at
+# each crossing, a diagonal between each two, up from the one nearer the middle.
+# `walks`: catwalks that are trusses of their own, [((x, y), (x, y), foot, top,
+# w, how far apart their posts), ...] from center court.
 #   `arc`: an arched roof (Chicago Stadium's): [(how far across the court from
 # the middle, how high the lower chords' middles are there, the upper ones'),
 # ...] - the trusses all across the court (`y` empty), bent at every one of
@@ -3616,6 +3622,51 @@ def build_grid():
             if rows_ is xs:
                 for s in crossing:
                     web(at_(v, s, foot), at_(v, s, top), ww * 1.4, wh * 1.2)
+    if T.get("skew"):
+        # (Cornerwise: along x - y = c and x + y = c, each cut off where the
+        # walls' outline is.)
+        gap, (pw, ph) = T["skew"]["every"], T["skew"]["post"]
+        full = [(a_, b_) for a_, b_ in plan]
+        ring_ = [*full, *((x, -y) for x, y in full[-2::-1]), *((-x, -y) for x, y in full[1:]), *((-x, y) for x, y in full[-2:0:-1])]
+        for way in (1, -1):
+            for k in range(-40, 40):
+                c = (k + 0.5) * gap
+                # (Where it leaves the outline: t along it, x = (t + c) / 2.)
+                ts = []
+                for (x0, y0), (x1, y1) in zip(ring_, ring_[1:] + ring_[:1]):
+                    d0, d1 = x0 - way * y0 - c, x1 - way * y1 - c
+                    if d0 * d1 < 0:
+                        f = d0 / (d0 - d1)
+                        x, y = x0 + f * (x1 - x0), y0 + f * (y1 - y0)
+                        ts.append(x + way * y)
+                if len(ts) < 2 or max(ts) - min(ts) < 80.0:
+                    continue
+                e0, e1 = min(ts), max(ts)
+                at_ = lambda t, z: (MX + (t + c) / 2, MY + way * (t - c) / 2, z)  # noqa: B023
+                up = 0.06 if way > 0 else 0.0
+                # (The other way's trusses cross it at every t = gap * (j + 1/2).)
+                stops = [(j + 0.5) * gap for j in range(int(e0 / gap) - 2, int(e1 / gap) + 2) if e0 + 8.0 < (j + 0.5) * gap < e1 - 8.0]
+                for z in (foot, top):
+                    beam("steel", at_(e0, z + up), at_(e1, z + up), cw, ch, step=T.get("piece", 62.0))
+                for a_, b_ in zip([e0, *stops], [*stops, e1]):
+                    lo, hi = (a_, b_) if abs(a_) < abs(b_) else (b_, a_)
+                    web(at_(lo, foot), at_(hi, top))
+                if way > 0:
+                    for t in stops:
+                        web(at_(t, foot), at_(t, top), pw, ph)
+    for (xa, ya), (xb, yb), z0, z1, w, gap in T.get("walks", ()):
+        a_, b_ = Vector((CX + xa, CY + ya, 0)), Vector((CX + xb, CY + yb, 0))
+        ln = (b_ - a_).length
+        ax = (b_ - a_) / ln
+        side = Vector((-ax.y, ax.x, 0)) * (w / 2)
+        n_ = max(1, round(ln / gap))
+        beam("steel", tuple(a_ + Vector((0, 0, z0))), tuple(b_ + Vector((0, 0, z0))), w, 0.35, step=31.0)
+        for s in (-1, 1):
+            beam("steel", tuple(a_ + side * s + Vector((0, 0, z1))), tuple(b_ + side * s + Vector((0, 0, z1))), 0.45, 0.45, step=31.0)
+            for i in range(n_):
+                p, q = a_ + side * s + ax * (ln * i / n_), a_ + side * s + ax * (ln * (i + 1) / n_)
+                for u_, v_ in (((p, z0), (p, z1)), ((p, z0), (q, z1)) if i % 2 else ((q, z0), (p, z1))):
+                    web((u_[0].x, u_[0].y, u_[1]), (v_[0].x, v_[0].y, v_[1]), 0.3, 0.3)
     if T.get("cross"):
         z, w, h = T["cross"]
         for xa, xb in zip(xs, xs[1:]):

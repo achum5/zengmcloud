@@ -208,6 +208,7 @@ import {
 	foulsAt,
 	scoreBy,
 	menAt,
+	sumsAt,
 	isBreak,
 	isFinal,
 	SHOT_LOW,
@@ -2744,6 +2745,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				: {}),
 			men:
 				p.men && teamGameT !== undefined ? menAt(p.men, teamGameT) : undefined,
+			sums:
+				p.men && teamGameT !== undefined
+					? sumsAt(p.men, teamGameT)
+					: undefined,
 			clock: clockText,
 			adTurn: p.clocks && adTurnAt(p.clocks, s.t),
 			period,
