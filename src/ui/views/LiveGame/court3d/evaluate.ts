@@ -15772,7 +15772,7 @@ const ballIn = (
 const PASS_HIGH: Partial<Record<AnimName, PassTold["high"]>> = {
 	catchHigh: [5.4, 9],
 	catchLow: [0, 3.5],
-	passOverhead: [5.8, 9],
+	passOverhead: [6.2, 9],
 	passBounce: [0, 3.7],
 	passBouncePush: [0, 3.7],
 	passBounceSide: [0, 3.7],
