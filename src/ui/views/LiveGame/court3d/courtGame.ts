@@ -257,6 +257,8 @@ export type CourtGame = {
 	closeOn: readonly number[];
 	pictureUp: boolean;
 	headsPlan: HeadsPlan | undefined;
+	// The game as staged, the pregame show still on or not.
+	underShow: Staged | undefined;
 	// The next part of the game, and the one last drawn (see onTl).
 	nextTl: Staged | undefined;
 	// (Its key plays, of the game that far: what comes after the one shown, if
@@ -470,6 +472,7 @@ export const makeCourtGame = ({
 		closeOn: [],
 		pictureUp: false,
 		headsPlan: undefined,
+		underShow: undefined,
 		nextTl: undefined,
 		nextPlan: undefined,
 		drawnTl: undefined,
@@ -631,6 +634,7 @@ export const makeCourtGame = ({
 			showOn && showPlan?.leadIn ? closeSoon(showPlan.leadIn, g.leadInAt) : [];
 		// The game, once the show is over: till then, as if still staging.
 		timeline = showOn ? undefined : onTl;
+		g.underShow = showOn ? onTl : undefined;
 		ready = !!stagedTl;
 		const showScene = showSceneOf([showPlan], (): Authored | undefined => {
 			if (!showPlan) {

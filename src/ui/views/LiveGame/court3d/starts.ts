@@ -25,12 +25,9 @@ import {
 // feet and the ball are the very same.
 //
 // Working them out takes a third as long again as staging the part (as long
-// again, the possession sim's steps), so it is not waited on: the part goes
-// to the page as soon as it is staged, and these after it (see stager.ts's
-// `later`). Till they are in, a part played from its start - the game
-// watched from the tip - works each run out from the one before it, the very
-// sums these are, and comes out the same; and from the run they are in on,
-// every man goes from them. (A clip waits for them: see stageCourt.ts.)
+// again, the possession sim's steps), so they come after it (see stager.ts's
+// `later`), and it is put on the game with them (see stageCourt.ts STRIDES
+// AHEAD): never worked out in the picture's own time.
 //
 // Sent as numbers: each man's strides, a run at a time (see runs.ts's
 // packStrides - a run begun afresh has none); his steps, as kept (see KeptSteps); and
