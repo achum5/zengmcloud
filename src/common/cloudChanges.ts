@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2288,
+		date: "2026-12-26",
+		text: "Hawks home games in the 1973 to 1997 seasons are now played in the Omni in 3D: the roof of steel pyramids, the ring of orange seats, and the scoreboards it had, the old cube until 1984, the eight-sided one after it, and the cloths and black corner stands of its last two seasons.",
+	},
+	{
 		n: 2287,
 		date: "2026-12-26",
 		text: "In 3D games, players move with more purpose. A teammate without the ball holds his line when he runs and stands still as much as NBA players do, instead of changing direction for no reason, and defenders no longer keep shifting back and forth in front of the ball.",
