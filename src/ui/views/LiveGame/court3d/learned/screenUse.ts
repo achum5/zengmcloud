@@ -472,8 +472,9 @@ export const USE_TO_TAU = 12;
 // is kept to it `w` times as hard: with the ways of ten men to settle at once,
 // his own pull won and he drifted off as the screener came. Ours went .1 to .8 ft
 // toward him in 0.4 s in the ones that came to nothing, NBA men 1.7 to 2.4. Of
-// all of it this set the most: 63 -> 67.5 ball screens per 100 half courts.)
-export const USE_AT_HIM = { up: 2, w: 3 };
+// all of it this set the most: 63 -> 67.5 ball screens per 100 half courts; at 3 times
+// no more came of it, and he went about it more sharply.)
+export const USE_AT_HIM = { up: 2, w: 2 };
 const TO_TS = [1.5, 3.5, 6, 9, 12.5, 17.5];
 const TO_HK = [4.5, 7, 10, 14.5];
 const TO_FT = [0.8, 2.25, 4];
