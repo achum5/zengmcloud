@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2278,
+		date: "2026-12-26",
+		text: "In 3D games, players near the basket no longer stand there with the ball on their back to a defender as often: passes go inside to somebody who only passes it out again as often as in the NBA, and a player who gets his own team's rebound moves the ball on sooner.",
+	},
+	{
 		n: 2277,
 		date: "2026-12-26",
 		text: "Ohio State's arena is in 3D: the Schottenstein Center in Columbus as it is this season, with its three rings of burgundy seats, the new center scoreboard and the four new boards over the corners at their real sizes, this season's floor, and its real section, row and seat numbers.",
