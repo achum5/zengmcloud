@@ -4756,8 +4756,8 @@ test("drive timing preserves a staged acceleration into pickup", () => {
 });
 
 test("matching a moving setup still allows braking across a rushed cut", () => {
-	const create = (entry?: number) => track([
-		{ ...run(0, 1000, 44, 38), anim: "dribble", steady: true, v0: 4.8, v1: 5.7 },
+	const create = (entry?: number, distance = 6) => track([
+		{ ...run(0, 1000, 38 + distance, 38), anim: "dribble", steady: true, v0: 4.8, v1: 5.7 },
 		{ ...run(1000, 1300, 38, 32), anim: "dribble", v0: entry, v1: 5.7 },
 		{ ...run(1300, 2600, 32, 22), to: { x: 22, y: 24 }, anim: "dribble", v0: 5.7, v1: 4.8 },
 	]);
@@ -4774,6 +4774,17 @@ test("matching a moving setup still allows braking across a rushed cut", () => {
 		assert.isAtMost(shape.vc, 18);
 	}
 	assert.strictEqual(throughDrives(tracks), 0);
+
+	// A stretched setup can already match in playback despite different marks.
+	const stretched = create(undefined, 4);
+	assert.strictEqual(throughDrives(new Map([[1, stretched]])), 1);
+	const playback = stretched.moves[1]!.v0!;
+	assert.isBelow(playback, 5.7);
+	const distinct = create(4.8, 4);
+	assert.strictEqual(throughDrives(new Map([[1, distinct]])), 0);
+	const matched = create(playback, 4);
+	assert.strictEqual(throughDrives(new Map([[1, matched]])), 1);
+	assert.deepEqual(matched.moves, stretched.moves);
 
 	const blocked = create(5.7);
 	const before = structuredClone(blocked.moves);

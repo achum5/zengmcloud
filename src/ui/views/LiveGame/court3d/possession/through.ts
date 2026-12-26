@@ -4194,8 +4194,7 @@ const balanceDrive = (
 // recover a missing exit from the receiving stride.
 // Preserve explicit plants and check the incoming run before committing.
 const driveEntrySpeed = (tr: Track, prev: Move | undefined, drive: Move) => {
-	if (drive.anim !== "dribble" || !prev ||
-		(prev.v1 !== undefined && drive.v0 !== undefined && prev.v1 !== drive.v0)) {
+	if (drive.anim !== "dribble" || !prev) {
 		return 0;
 	}
 	if (prev.anim === "run") {
@@ -4215,9 +4214,11 @@ const driveEntrySpeed = (tr: Track, prev: Move | undefined, drive: Move) => {
 	if (prev.v1 !== undefined) {
 		// A stretched eased run scales its endpoint speeds during playback.
 		if (original.even === "evenly") {
-			return paceAlong(original, original.T);
+			const exit = paceAlong(original, original.T);
+			// An authored entry can match either the mark or its scaled playback.
+			return drive.v0 === undefined || drive.v0 === speed || drive.v0 === exit ? exit : 0;
 		}
-		return original.v1 === speed ? speed : 0;
+		return original.v1 === speed && (drive.v0 === undefined || drive.v0 === speed) ? speed : 0;
 	}
 	if (prev.steady || prev.face !== undefined) {
 		return 0;
