@@ -4467,7 +4467,16 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					speeds[q] = Math.min(requested, approach, turn);
 				}
 			}
-			speeds.push(e.v1 ?? 0);
+			// A staged pickup owns its timing. Carry its playback entry
+			// speed back through the last turn without moving the pickup.
+			const pickup = moves[j + 1];
+			const turn = e.v1 === undefined && pickup?.v0 && stagedDribble(pickup)
+				? driveTurn(e, pickup) : undefined;
+			const entry = pickup && turn !== undefined
+				? paceAlong(moveShape(pickup, len(pickup)), 0) : 0;
+			const pickupSpeed = turn !== undefined && entry <= driveTurnLimit(turn) &&
+				entry <= DRIVE_PACE ? entry : 0;
+			speeds.push(e.v1 ?? pickupSpeed);
 			for (let q = legs.length - 1; q > 0; q--) {
 				speeds[q] = Math.min(
 					speeds[q]!,
@@ -4554,7 +4563,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				let fittedPeak = 0;
 				const fits = legs.every((o, q) => {
 					const entering = speeds[q]! > 0;
-					const leaving = q + 1 < legs.length && speeds[q + 1]! > 0;
+					const leaving = (q + 1 < legs.length || pickupSpeed > 0) && speeds[q + 1]! > 0;
 					if (!entering && !leaving) {
 						return true;
 					}
@@ -4562,14 +4571,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					const v0 = speeds[q] || (o.v0 ?? 0);
 					const v1 = speeds[q + 1] || (o.v1 ?? 0);
 					const shape = runShape(len(o), (o.t1 - o.t0 - savings[q]!) / 1000, v0, v1);
-					if (m.v0 || carry) {
+					if (m.v0 || carry || pickupSpeed) {
 						const original = runShape(len(o), (o.t1 - o.t0) / 1000, o.v0, o.v1);
 						originalPeak = Math.max(originalPeak, original.vc);
 						fittedPeak = Math.max(fittedPeak, shape.vc);
 					}
 					return shape.v0 === v0 && shape.v1 === v1;
 				});
-				const changed = carry > 0 || legs.some((leg, q) =>
+				const changed = carry > 0 || pickupSpeed > 0 || legs.some((leg, q) =>
 					Math.abs(savings[q]!) > 1e-6 ||
 					(q > 0 && speeds[q]! > 0 &&
 						(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
@@ -4611,7 +4620,13 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			const strideClear = (leg: Move, q: number) => {
 				const t1 = ends[q]!;
 				const v0 = speeds[q] || leg.v0;
-				const v1 = q + 1 < legs.length && speeds[q + 1] ? speeds[q + 1] : leg.v1;
+				const v1 = speeds[q + 1] || leg.v1;
+				if (pickupSpeed && leg === e) {
+					const fitted = runShape(len(leg), (t1 - starts[q]!) / 1000, v0, v1);
+					if (fitted.v1 !== pickupSpeed || fitted.v0 !== (v0 ?? 0)) {
+						return false;
+					}
+				}
 				const waiting = waits.has(q);
 				const launchClear = (t0: number) => {
 					if (waiting && !driveWaitClear(tracks, tr, leg, t0)) {
@@ -4664,6 +4679,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			if (blocked >= 0) {
 				i = resumeAfterPlant(i + blocked);
 				continue;
+			}
+			if (pickupSpeed > 0) {
+				e.v1 = pickupSpeed;
 			}
 			if (carry && prev) {
 				prev.v1 ??= carry;

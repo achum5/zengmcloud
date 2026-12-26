@@ -4755,6 +4755,38 @@ test("drive timing preserves a staged acceleration into pickup", () => {
 	}
 });
 
+test("drive through late help at the actual entry pace of a fixed pickup", () => {
+	for (const duration of [1000, 1500]) {
+		const ramp: Move = {
+			...run(4600, 4600 + duration, 22, 16),
+			anim: "dribble", steady: true, v0: 5.7, v1: 4.8,
+		};
+		const before = structuredClone(ramp);
+		const handler = track([{ ...run(0, 4600, 48, 22), anim: "dribble" }, ramp]);
+		const defender = track([{
+			...run(1800, 3000, 48, 48),
+			from: { x: 48, y: 14 }, to: { x: 48, y: 26 }, anim: "shuffle",
+		}]);
+		defender.pid = 2;
+		defender.team = 1;
+		const tracks = new Map([[1, handler], [2, defender]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		const incoming = (spotAt(handler, 4599.9).x - spotAt(handler, 4600).x) * 10000;
+		const outgoing = (spotAt(handler, 4600).x - spotAt(handler, 4600.1).x) * 10000;
+		assert.closeTo(incoming, outgoing, 0.01);
+		assert.deepEqual(ramp, before);
+		for (let t = 1800; t <= 3000; t += 5) {
+			const a = spotAt(handler, t);
+			const b = spotAt(defender, t);
+			assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+		}
+		const planted = track([{ ...run(0, 4600, 48, 22), anim: "dribble", v1: 0 }, before]);
+		throughDrives(new Map([[1, planted], [2, defender]]));
+		assert.strictEqual(planted.moves[0]!.v1, 0);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
 test("drive spacing follows the acceleration and braking used in playback", () => {
 	for (const sign of [-1, 1]) {
 		const drive = track([
