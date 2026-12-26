@@ -338,6 +338,7 @@ import {
 import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import {
 	passLenOf,
+	PAST_IN,
 	passLenRow,
 	LONG_OFF,
 	nearEnough,
@@ -347,6 +348,7 @@ import {
 	screenGoneRow,
 	throwGoneOf,
 	throwGoneRow,
+	throwPastOf,
 } from "./throwFrom.ts";
 import { soonFar } from "./soonFar.ts";
 import {
@@ -7441,19 +7443,32 @@ export const playLearned = (
 					posted !== undefined &&
 					p.j === shooter &&
 					rem - p.dtf <= lastTo + OWN_SLACK;
-				const toShoot = p.j === shooter && jumper && rem - p.dtf <= 10;
-				const long = passLenRow(dt, toShoot);
-				const from = throwFromRow(dt, toShoot);
-				const gone = throwGoneRow(dt, toShoot);
+				const to =
+					p.j !== shooter || !jumper || rem - p.dtf > 10
+						? 0
+						: kind === KINDS.indexOf("three")
+							? 2
+							: 1;
+				const long = passLenRow(dt, to);
+				const from = throwFromRow(dt, to);
+				const gone = throwGoneRow(dt, to);
+				// (His way in, from where he has it to the rim.)
+				const wx = pos0[0]! - RIM_X;
+				const wy = pos0[1]! - RIM_Y;
+				const way = Math.hypot(wx, wy);
 				for (let cell = 0; cell < lg.length; cell++) {
 					const cx = CX[cell]!;
 					const cy = CY[cell]!;
 					const len = Math.hypot(cx - endk[2 * pre]!, cy - endk[2 * pre + 1]!);
+					const far = Math.hypot(cx - RIM_X, cy - RIM_Y);
 					lg[cell] =
 						lg[cell]! +
 						passLenOf(long, len) * (screened === undefined ? 1 : LONG_OFF) +
 						(into ? postFeed(len) : 0) +
-						throwFromOf(from, Math.hypot(cx - RIM_X, cy - RIM_Y)) +
+						throwFromOf(from, far) +
+						(far < PAST_IN && way >= PAST_IN
+							? throwPastOf(to, ((cx - RIM_X) * wx + (cy - RIM_Y) * wy) / way)
+							: 0) +
 						throwGoneOf(gone, Math.hypot(cx - pos0[0]!, cy - pos0[1]!));
 				}
 			}
