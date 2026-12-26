@@ -2666,9 +2666,12 @@ if isinstance(_ring, dict):
         r += (_ring["r"] - r) * k
         return (COURT_W / 2 + r * c, 25.0 + r * s, 0.0)
 
+    # (`steps`: where along the way out it is cut, for one whose light changes a
+    # lot from the open floor to under the stands.)
+    _ks = _ring.get("steps", (0.0, 0.5, 1.0))
     for a, b in zip(_ts, _ts[1:] + [_ts[0] + 2 * math.pi]):
-        for k in (0.0, 0.5):
-            FR.poly([_fr(a, k), _fr(a, k + 0.5), _fr(b, k + 0.5), _fr(b, k)])
+        for k0, k1 in zip(_ks, _ks[1:]):
+            FR.poly([_fr(a, k0), _fr(a, k1), _fr(b, k1), _fr(b, k0)])
 elif _ring:
     _fe = (-13.0, -12.0, COURT_W + 13.0, 62.0)
     # (FLOOR_RING: its material, where it isn't the dark one.)

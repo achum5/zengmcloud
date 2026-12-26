@@ -26719,3 +26719,569 @@ def _oconnell():
 # (One building for all: its seats' color, the club's band and the signs over its
 # ways in are a school's own - bowlData.ts, and college/arenas.csv for Florida.)
 ARENAS["oconnell"] = _oconnell()
+
+
+# THE XFINITY CENTER, College Park (2002; its scoreboard 2024, the club seats behind
+# the left basket 2025), Maryland's - and one of the buildings a school with 15,000 to
+# 18,000 seats plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off
+# fifty-nine photos from its seats, their cameras solved together from the court's
+# lines, and one of 2025. Pictures: arenas/college/2-big-xfinity.
+#   An octagon: ten rows pulled out over the floor, eighteen over them round the sides
+# and the left end; at the right end one steep wall of thirty-one, no upper deck over
+# it. Suites behind the sides, a glazed club behind the left end, nineteen rows over
+# them all, fewer and fewer round the left corners.
+#   Points are feet from the middle of the floor, x along it and y across; d, how far
+# out, so far across at the sides.
+_XF = [(90, 0.0), (45, 39.6), (0, 30.0)]
+_XF_LOW = {"d": 38.0, "rd": 3.0, "z": 0.45, "rise": 0.6}  # the sides' rows A to K
+_XF_LOWR = {"d": 40.7, "rd": 2.73, "z": 0.45, "rise": 0.6}  # the right end's
+_XF_CLUB = {"d": 40.8, "rd": 3.3, "z": 0.7, "rise": 0.72}  # the left end's armchairs
+_XF_FIX = {"d": 68.6, "rd": 2.75, "z": 8.9, "rise": (1.0, 0.01)}  # the sides' rows 1 to 18
+_XF_LEFT = {"d": 67.1, "rd": 2.83, "z": 7.5, "rise": (1.1, 0.009)}  # the left end's
+_XF_WALL = {"d": 70.0, "rd": 2.75, "z": 8.9, "rise": 1.85}  # the right end's, 1 to 31
+_XF_UP = {"d": 119.0, "rd": 3.05, "z": 41.2, "rise": 2.0}  # 1 to 19
+_XF_BAND = (118.6, 121.3, 27.3, 33.4)  # the black wall behind row 18
+_XF_RIB = (117.6, 40.2, 42.4)
+_XF_IN = 136.0  # the suites' back wall
+_XF_ROOF = 92.0
+_XF_AISLE = (22.0, 62.7)
+# How many rows the upper deck has, as far as which x; the right end's stand.
+_XF_BACK = [(19, 100.0), (18, 108.0), (17, 118.0), (16, 126.0), (15, 131.0), (14, 136.0), (13, 150.0), (12, 159.0), (11, 163.0), (10, 167.0), (9, 171.0), (8, None)]
+_XF_TOP = [(31, 154.5), (30, 157.0), (29, 161.0), (28, 165.0), (27, None)]
+_XF_SEAM = [(105.3, 119.0), (137.0, 135.0)]  # between the two
+_XF_ALL = [(sx, sy) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
+
+
+def _xf_d(P, r):
+    return P["d"] + P["rd"] * r
+
+
+def _xf_z(P, r):
+    a, b = P["rise"] if isinstance(P["rise"], tuple) else (P["rise"], 0.0)
+    return P["z"] + a * r + b * r * (r - 1) / 2
+
+
+def _xf_bend(d, i):
+    # Where a side's flat meets the corner's (1), a corner's the end's (2).
+    return _cu_line(_XF, d)[i]
+
+
+def _xf_c(d, t):
+    # On a corner's flat, t from its middle toward the side.
+    (ax, ay), (bx, by) = _xf_bend(d, 1), _xf_bend(d, 2)
+    return (ax + bx) / 2 - t * 0.70711, (ay + by) / 2 + t * 0.70711
+
+
+def _xf_x(d, x):
+    # The station at x along the court, that far out: on the side's flat or the corner's.
+    if x <= _xf_bend(d, 1)[0]:
+        return ("S", x, d - 25.0)
+    return ("F", ((_xf_bend(d, 1)[0] + _xf_bend(d, 2)[0]) / 2 - x) * 1.41421, d - 25.0)
+
+
+def _xf_cuts(P, tops, start):
+    # Where a deck's rows get fewer: (rows, from, to) - each end a station square to
+    # its flat, measured at the back of the longer rows there.
+    out, a = [], start
+    for n, x in tops:
+        b = _xf_x(_xf_d(P, n), x) if x else None
+        out.append((n, a, b))
+        a = b
+    return out
+
+
+def _xf_at(st, d, on=0.0):
+    # (on: so many feet further toward the end.)
+    return (st[0], st[1] + (on if st[0] == "S" else -on), d - 25.0)
+
+
+def _xf_line(f, d0, d1):
+    # An aisle's line: f, where it is on the plan so far out.
+    n = math.ceil((d1 - d0) / 2.7)
+    return [(d - 25.0, ("P", *f(d))) for d in (d0 + (d1 - d0) * i / n for i in range(n + 1))]
+
+
+def _xf_along(i, off=0.0):
+    # Along a bend, so many feet from it, along the corner's flat toward the end.
+    def f(d):
+        x, y = _xf_bend(d, i)
+        return x + 0.70711 * off, y - 0.70711 * off
+
+    return f
+
+
+_XF_STEPS = {"mats": ("tread", "riserL", "concreteL"), "seatW": 1.68, "aisleW": 3.7, "handrails": False}
+_XF_LOOPS = {"handrails": "loops", "loops": 4, "railMat": "alum"}
+_XF_VOM = {"w": 9.0, "rows": (3, 7), "door": 7.8, "sign": 1.2, "lip": 0.0, "h0": 2.6, "hb": 2.6, "stairW": 3.2, "accent": "slab", "wayMat": "slab", "signMat": "fascia", "endMat": "cream", "exit": False, "stairs": (-1, 1), "deep": 11.0}
+
+
+def _xf_decks():
+    D = lambda d: d - 25.0  # noqa: E731
+    a0, a1 = _XF_AISLE
+    side = ("P", *_xf_bend(118.0, 1))
+    # ---- Pulled out over the floor: the sides', the right end's, the left end's club.
+    A, R, C = _XF_LOW, _XF_LOWR, _XF_CLUB
+    low = {
+        "span": ("side", ("S", 81.0, D(60.0))), "edge": [(D(38.0), ("P", 66.0, 38.0)), (D(50.0), ("P", 71.0, 50.0)), (D(68.0), ("P", 79.5, 68.0))],
+        "front": D(A["d"]), "rows": 10, "rd": A["rd"], "z0": A["z"], "rise": (A["rise"], 0.0), "wall": "black", "foot": 0.0, "ends": [(0.0, "black", 0.0)], "kind": "lower", **_XF_STEPS, **_XF_LOOPS,
+        "late": [(("corner", ("S", a1 + 2.4, D(50.0)), ("S", 90.0, D(50.0)), "fl", "fr", "nl", "nr"), 4)],
+        "aisles": [("S", a0), ("S", a1)],
+    }
+    mitre = lambda off: {"lines": [[(x + off, y) for x, y in (_xf_bend(d, 1) for d in (40.0, 119.0))]] * 2}  # noqa: E731
+    lowr = {
+        "span": ("end", ("P", *_xf_bend(60.0, 1)), "right"), "edge": mitre(4.0),
+        "front": D(R["d"]), "rows": 10, "rd": R["rd"], "z0": R["z"], "rise": (R["rise"], 0.0), "wall": "black", "foot": 0.0, "ends": [(0.0, "black", 0.0)], "kind": "lower", **_XF_STEPS, **_XF_LOOPS,
+        "late": [(("corner", ("P", *_xf_bend(60.0, 1)), ("P", *_xf_bend(60.0, 2)), "fr", "nr"), 6), (("corner", ("P", *_xf_bend(60.0, 2)), ("E", 35.0, D(60.0)), "fr"), 2), (("corner", ("P", *_xf_bend(60.0, 2)), ("E", 35.0, D(60.0)), "nr"), 3)],
+        "aisles": [("E", 0.0), ("E", 33.0), {"at": _xf_line(_xf_along(2), R["d"], 68.0), "rows": (6, 10)}],
+    }
+    club = {
+        "span": ("end", ("E", 53.0, D(60.0)), "left"), "edge": [(D(C["d"]), ("P", 70.8, 41.0)), (D(67.0), ("P", 97.0, 53.0))],
+        "front": D(C["d"]), "rows": 8, "rd": C["rd"], "z0": C["z"], "rise": (C["rise"], 0.0), "wall": "black", "foot": 0.0, "ends": [(0.0, "black", 0.0)], "kind": "third",
+        "late": [(("corner", ("E", 33.0, D(60.0)), ("E", 53.0, D(60.0)), "fl", "nl"), 1)], **_XF_STEPS, "mats": ("slab", "black", "slab"), "stepMats": [(0, "slab", "black")], "seatW": 2.35, "aisles": [("E", 0.0), ("E", 33.0)], "aisleW": 5.0,
+    }
+    # ---- The eighteen over them; the right end's thirty-one.
+    X, L, W = _XF_FIX, _XF_LEFT, _XF_WALL
+    fix = {
+        "span": ("side", side), "edge": {"lines": [[_xf_bend(d, 1) for d in (60.0, 119.0)]] * 2}, "front": D(X["d"]), "rows": 18, "rd": X["rd"], "z0": X["z"], "rise": X["rise"], "wall": None, "kind": "lower", **_XF_STEPS,
+        "aisles": [("S", a0), ("S", a1)],
+    }
+    left = {
+        "span": ("end", side, "left"), "edge": {"lines": [[_xf_bend(d, 1) for d in (60.0, 119.0)]] * 2}, "front": D(L["d"]), "rows": 18, "rd": L["rd"], "z0": L["z"], "rise": L["rise"], "wall": None, "kind": "lower", **_XF_STEPS,
+        "aisles": [
+            ("E", 0.0), ("E", 33.0), {"at": _xf_line(_xf_along(1, 3.0), 67.1, 118.1)}, {"at": ("F", 0.0, D(100.0)), "rows": (8, 18)},
+            {"at": _xf_line(lambda d: _xf_bend(d, 2) if d < 89.0 else (d + 30.0, 62.9), 67.1, 118.1)},
+        ],
+    }
+    seam = [_xf_bend(60.0, 1), _XF_SEAM[0], _XF_SEAM[1], (168.7, 151.0)]
+    tops = []
+    for n, a, b in _xf_cuts(W, _XF_TOP, _xf_x(155.3, 125.0)):
+        d = _xf_d(W, n)
+        tops.append((("corner", _xf_at(a, d), _xf_at(b, d) if b else ("E", 84.0, D(d)), "fr", "nr"), n))
+    tops += [(("corner", ("E", 84.5, D(140.0)), ("E", 45.5, D(140.0)), "fr", "nr"), 26), (("end", ("E", 46.0, D(140.0)), "right"), 21)]
+    wvom = {**_XF_VOM, "rows": (21, 25)}
+    out = lambda d: (118.3 + (d - 129.0) * 0.86, 119.4 + (d - 129.0) * 0.55)  # noqa: E731
+    v1 = (147.0, 91.0)  # (the way in up on its corner)
+    wall = {
+        "span": ("end", side, "right"), "edge": {"lines": [seam] * 2}, "front": D(W["d"]), "rows": 31, "rd": W["rd"], "z0": W["z"], "rise": (W["rise"], 0.0), "wall": None, "foot": 6.0, "ends": [(0.0, "black", 2.6)], "slant": 6.0, "kind": "lower", **_XF_STEPS,
+        "short": tops,
+        "ways": [{**wvom, "at": [("P", *v1), ("P", 117.8, 118.9)], "only": ("fr", "nr")}],
+        "aisles": [
+            {"at": ("E", 0.0), "rows": (0, 21)}, {"line": [(100.0, 33.0), (157.7, 45.0)], "rows": (0, 21)},
+            {"at": _xf_line(lambda d: _xf_bend(d, 2) if d < 97.0 else (_xf_bend(97.0, 2)[0] + (v1[0] - _xf_bend(97.0, 2)[0]) * (d - 97.0) / 31.7, _xf_bend(97.0, 2)[1] + (v1[1] - _xf_bend(97.0, 2)[1]) * (d - 97.0) / 31.7), 70.0, 155.3)},
+            {"at": _xf_line(lambda d: _xf_along(1, 3.2)(d) if d < 117.0 else out(d), 70.0, 155.3), "rows": (3, 31)},
+        ],
+    }
+    # ---- The upper deck: its right half, up to the right end's stand; its left, round
+    # the corners.
+    U = _XF_UP
+    up = {"front": D(U["d"]), "rows": 19, "rd": U["rd"], "z0": U["z"], "rise": (U["rise"], 0.0), "wall": None, "kind": "upper", **_XF_STEPS}
+
+    def less(*q):
+        s = []
+        for n, a, b in _xf_cuts(U, _XF_BACK, ("S", 0.0))[1:]:
+            d = _xf_d(U, n)
+            if q[0] == "fr" and n < 13:
+                break
+            if q[0] == "fr" and n == 13:
+                b = _xf_x(d, 175.0)
+            s.append((("corner", _xf_at(a, d), _xf_at(b, d) if b else ("E", 40.0, D(d)), *q), n))
+        return s
+
+    vs = [("S", 20.0), ("S", 59.0), ("S", 98.5)]
+    vl = [*vs, ("P", 119.0, 118.0), ("P", 147.0, 91.0)]
+    mid = [(0.0, 119.0), (0.0, 178.0)]
+    right = {
+        **up, "span": ("corner", ("S", 0.0), ("P", *_XF_SEAM[1]), "fr", "nr"), "edge": {"lines": [mid, [*_XF_SEAM, (180.0, 156.7)]]}, "slant": 6.0, "short": less("fr", "nr"),
+        "ways": [{**_XF_VOM, "at": vs, "only": ("fr", "nr")}], "aisles": [{"at": s, "only": ("fr", "nr")} for s in vs],
+    }
+    uleft = {
+        **up, "span": ("corner", ("S", 0.0), ("E", 45.0, D(130.0)), "fl", "nl"), "edge": {"lines": [mid, [(148.0, 45.0), (200.0, 45.0)]]}, "ends": [(0.0, {"end": "slab"}, 2.6)], "foot": 40.4, "short": less("fl", "nl"),
+        "ways": [{**_XF_VOM, "at": vl, "only": ("fl", "nl")}], "aisles": [{"at": s, "only": ("fl", "nl")} for s in vl],
+    }
+    # (Over the club, rows 3 to 9.)
+    deck = {
+        "span": ("end", ("E", 33.0, D(130.0)), "left"), "front": D(122.0), "rows": 7, "rd": 3.05, "z0": 47.5, "rise": (2.0, 0.0), "wall": "slab", "foot": 46.0, "ends": [(0.0, "slab", 2.4)], "kind": "upper", **_XF_STEPS,
+        "aisles": [("E", 0.0)],
+    }
+    return [low, lowr, club, fix, left, wall, right, uleft, deck]
+
+
+def _xf_strips():
+    D = lambda d: d - 25.0  # noqa: E731
+    out = []
+
+    def lay(mat, span, *pts, **k):
+        out.append({"mat": mat, "span": span, "pts": [(D(d), z) for d, z in pts], **k})
+
+    a0, a1 = _XF_AISLE
+    b = lambda i, d: ("P", *_xf_bend(d, i))  # noqa: E731
+    # ---- The black rail before the first pulled-out row, open at the aisles.
+    for q0, x0, q1, x1 in (("l", 60.0, "l", 24.6), ("l", 19.4, "r", 19.4), ("r", 24.6, "r", 60.0)):
+        for f in ("f", "n"):
+            a, b_ = (f + q0, ("S", x0, D(36.4))), (f + q1, ("S", x1, D(36.4)))
+            out.append({"mat": "black", "span": ("from", *a, *b_) if f == "f" else ("from", *b_, *a), "pts": [(D(36.4), 0.3), (D(36.4), 0.5)], "rail": 2.9, "railMat": "black"})
+    for y0, y1 in ((-46.0, -35.6), (-30.4, -2.6), (2.6, 30.4), (35.6, 46.0)):
+        a, b_ = ("fr" if y0 < 0 else "nr", ("E", abs(y0), D(39.4))), ("fr" if y1 < 0 else "nr", ("E", abs(y1), D(39.4)))
+        out.append({"mat": "black", "span": ("from", *a, *b_), "pts": [(D(39.4), 0.3), (D(39.4), 0.5)], "rail": 2.9, "railMat": "black"})
+    # ---- The wall over the pulled-out rows, open where the aisles go through it.
+    way = 2.6
+    sides = [(-a1 + way, -a0 - way), (-a0 + way, a0 - way), (a0 + way, a1 - way)]
+
+    def side_runs(end):
+        # From aisle to aisle along the sides, on to `end` feet from the middle.
+        runs = []
+        for f, l, r in (("far", "fl", "fr"), ("near", "nr", "nl")):
+            for p, q in [(-end, -a1 - way), *sides, (a1 + way, end)]:
+                s = 1 if f == "far" else -1
+                p, q = (p, q) if s > 0 else (-p, -q)
+                runs.append(("from", l if p * s < 0 else r, ("S", abs(p), 60.0), l if q * s < 0 else r, ("S", abs(q), 60.0)))
+        return runs
+
+    def front(span, d, top, back, under=0.0):
+        lay("black", span, (d, under), (d, top - 0.45))
+        lay("slab", span, (d, top - 0.45), (d, top), (d + 0.7, top), (d + 0.7, back))
+
+    X, L, W = _XF_FIX, _XF_LEFT, _XF_WALL
+    for r in side_runs(_xf_bend(68.0, 1)[0] - 1.8):
+        front(r, X["d"] - 0.7, 11.0, X["z"], 5.0)
+    # (The right end's, the left end's.)
+    e, c = 33.0, lambda d, t: ("P", *_xf_c(d, t))
+    h = math.dist(_xf_bend(69.3, 1), _xf_bend(69.3, 2)) / 2
+    for q0, st0, q1, st1 in (
+        ("fr", c(69.3, h - 4.6), "fr", c(69.3, -h + 2.4)), ("fr", ("E", 51.8, D(69.3)), "fr", ("E", e + way)), ("fr", ("E", e - way), "fr", ("E", way)),
+        ("nr", ("E", way), "nr", ("E", e - way)), ("nr", ("E", e + way), "nr", ("E", 51.8, D(69.3))), ("nr", c(69.3, -h + 2.4), "nr", c(69.3, h - 4.6)),
+    ):
+        front(("from", q0, st0, q1, st1), 69.3, 10.9, W["z"], 5.0)
+    for q0, st0, q1, st1 in (("nl", ("E", e - way), "nl", ("E", way)), ("fl", ("E", way), "fl", ("E", e - way)), ("fl", ("E", e + way), "fl", c(66.4, -5.8)), ("nl", c(66.4, -5.8), "nl", ("E", e + way))):
+        front(("from", q0, st0, q1, st1), 66.4, 9.4, L["z"], 0.0)
+    for q in ("fl", "nl"):
+        # (Over the ways out under the left corners; past them.)
+        p = [c(66.4, 7.8), c(66.4, -5.8)] if q == "nl" else [c(66.4, -5.8), c(66.4, 7.8)]
+        lay("slab", ("from", q, p[0], q, p[1]), (66.4, 6.9), (66.4, 9.4), (67.1, 9.4), (67.1, 7.5))
+        lay("black", ("from", q, p[0], q, p[1]), (78.0, 0.0), (78.0, 7.9))
+        p = [("P", *_xf_bend(66.4, 1)), c(66.4, 7.8)] if q == "nl" else [c(66.4, 7.8), ("P", *_xf_bend(66.4, 1))]
+        front(("from", q, *p[:1], q, *p[1:]), 66.4, 9.4, L["z"], 0.0)
+    # ---- Behind row 18: the black wall, its broad cap.
+    f, g, z0, z1 = _XF_BAND
+    e18 = _xf_bend(118.6, 1)[0]
+    band_ = side_runs(e18)
+    h = math.dist(_xf_bend(f, 1), _xf_bend(f, 2)) / 2
+    for q in ("fl", "nl"):
+        runs = [(("P", *_xf_c(f, h - 6.2)), ("P", *_xf_c(f, way))), (("P", *_xf_c(f, -way)), ("E", 62.9 + way)), (("E", 62.9 - way), ("E", 33.0 + way)), (("E", 33.0 - way), ("E", way))]
+        band_ += [("from", q, a, q, b_) if q == "nl" else ("from", q, b_, q, a) for a, b_ in runs]
+    for r in band_:
+        lay("black", r, (f, z0 - 1.0), (f, z1))
+        lay("slab", r, (f, z1), (g, z1), (g, z1 - 3.0))
+    # ---- The suites' floor and ceiling line: the ribbon, dark on past it.
+    r, r0, r1 = _XF_RIB
+    lay("ribbon", ("side", ("S", 60.0)), (r, r0), (r, r1))
+    s105 = ("S", 105.0, D(119.0))
+    for q in QUARTERS_:
+        a, b_ = ("S", 60.0), s105 if q[1] == "r" else ("E", 45.0, D(119.0))
+        first = q in ("fr", "nl")
+        sp = ("from", q, a, q, b_) if first else ("from", q, b_, q, a)
+        lay("fascia", sp, (r, r0), (r, r1))
+    for sp in (("side", ("S", 60.0)), *(("corner", ("S", 60.0), s105 if q[1] == "r" else ("E", 45.0, D(119.0)), q) for q in QUARTERS_)):
+        lay("slab", sp, (r, r1), (r + 0.5, r1), (r + 0.5, 41.2), (119.0, 41.2))
+        lay("suiteCeil", sp, (_XF_IN, r0), (g, r0), (r, r0), n=2)
+    # (The passages through it: their floor, the tan wall across them.)
+    lay("concreteL", ("side", s105), (117.9, 28.3), (_XF_IN, 28.3))
+    lay("suiteAccent", ("side", s105), (_XF_IN, 28.3), (_XF_IN, r0))
+    # ---- Round the left corners: an open walk, its pale back wall.
+    left = ("corner", ("S", 98.0, D(119.0)), ("E", 45.0, D(119.0)), "fl", "nl")
+    lay("concreteL", left, (117.9, 28.3), (_XF_IN, 28.3))
+    lay("cream", left, (_XF_IN, 28.3), (_XF_IN, r0))
+    # ---- The glass over the upper deck's fifth row.
+    gl, zg = _xf_d(_XF_UP, 5), _xf_z(_XF_UP, 5)
+    hv = 4.5 + 3.6
+    cuts = [0.0, 20.0, 59.0, 98.5]
+    for q in QUARTERS_:
+        spans = [(("S", x0 + (hv if x0 else 0.0)), ("S", x1 - hv)) for x0, x1 in zip(cuts, cuts[1:])]
+        c1, c2 = (_xf_c(gl, 0.0)[0] - 119.0) * 1.41421, 0.0
+        t1, t2 = (_xf_c(129.0, 0.0)[0] - 119.0) * 1.41421, (_xf_c(129.0, 0.0)[0] - 147.0) * 1.41421
+        if q[1] == "l":
+            spans += [(("S", 98.5 + hv, D(gl)), ("P", *_xf_c(gl, t1 + hv))), (("P", *_xf_c(gl, t1 - hv)), ("P", *_xf_c(gl, t2 + hv))), (("P", *_xf_c(gl, t2 - hv)), ("E", 45.0, D(gl)))]
+        else:
+            spans.append((("S", 98.5 + hv, D(gl)), ("P", 117.5, _XF_SEAM[0][1] + 0.0 + 7.8)))
+        for a, b_ in spans:
+            sp = ("from", q, a, q, b_) if q in ("fr", "nl") else ("from", q, b_, q, a)
+            lay("glass", sp, (gl + 0.15, zg - 1.2), (gl + 0.15, zg + 2.6))
+            lay("alum", sp, (gl + 0.1, zg + 2.6), (gl + 0.3, zg + 2.6))
+    # ---- Behind the last rows: a pale wall that steps with them, dark from there up.
+    def wall(q, a, b_, d, z, h=8.0):
+        first = q in ("fr", "nl")
+        sp = ("from", q, a, q, b_) if first else ("from", q, b_, q, a)
+        lay("suiteAccent", sp, (d, z - 0.6), (d, z + h))
+        lay("tunnelWall", sp, (d, z + h), (d, _XF_ROOF))
+        # (Its light, out of sight behind the last row's backs.)
+        lay("glowWhite", sp, (d - 0.55, z + 0.5), (d - 0.3, z + 0.5))
+
+    U = _XF_UP
+    for q in QUARTERS_:
+        for n, a, b_ in _xf_cuts(U, _XF_BACK, ("S", 0.0)):
+            d, z = _xf_d(U, n), _xf_z(U, n - 1)
+            if q[1] == "r" and n < 13:
+                break
+            if q[1] == "r" and n == 13:
+                b_ = _xf_x(d, 143.0)
+            wall(q, _xf_at(a, d), _xf_at(b_, d, 4.0) if b_ else ("E", 45.0, D(d)), d, z)
+        if q[1] == "r":
+            for n, a, b_ in _xf_cuts(W, _XF_TOP, _xf_x(155.3, 139.5)):
+                d, z = _xf_d(W, n), _xf_z(W, n - 1)
+                wall(q, _xf_at(a, d), _xf_at(b_, d, 4.0) if b_ else ("P", *_xf_bend(d, 2)), d, z)
+            d, z = _xf_d(W, 26), _xf_z(W, 25)
+            wall(q, ("P", *_xf_bend(d, 2)), ("E", 46.0, D(d)), d, z)
+    return out
+
+
+QUARTERS_ = ("fl", "fr", "nl", "nr")
+
+
+def _xf_stair(out, a, b, w, z0, z1, n):
+    # Steps from a up to b on the plan, w wide.
+    ln = math.dist(a, b)
+    ux, uy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
+    p = lambda s, t: (a[0] + ux * s - uy * t, a[1] + uy * s + ux * t)  # noqa: E731
+    for i in range(n):
+        s0, s1 = ln * i / n, ln * (i + 1) / n
+        lo, hi = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+        out.append(_moo_up("riserL", p(s0, -w / 2), p(s0, w / 2), lo, hi, (-ux, -uy)))
+        out.append(_moo_flat("concreteL", [p(s0, -w / 2), p(s0, w / 2), p(s1, w / 2), p(s1, -w / 2)], hi))
+
+
+def _xf_panels():
+    out = []
+    a0, a1 = _XF_AISLE
+    A, X, R, W, C, L = _XF_LOW, _XF_FIX, _XF_LOWR, _XF_WALL, _XF_CLUB, _XF_LEFT
+    # ---- Where the aisles go up through the wall over the pulled-out rows.
+    zk = _xf_z(A, 9)
+    for sy in (-1.0, 1.0):
+        for x in (-a1, -a0, a0, a1):
+            _xf_stair(out, (x, 65.3 * sy), (x, 68.6 * sy), 5.2, zk, X["z"], 5)
+        for y in (0.0, 33.0) if sy > 0 else (33.0,):
+            _xf_stair(out, (96.0, y * sy), (100.0, y * sy), 5.2, _xf_z(R, 9), W["z"], 5)
+            _xf_stair(out, (-94.2, y * sy), (-97.1, y * sy), 5.2, _xf_z(C, 7), L["z"], 3)
+        # (On the corners' bends: from the last pulled-out rows, from the floor.)
+        p, q = _xf_bend(66.0, 2), _xf_bend(70.0, 2)
+        _xf_stair(out, (p[0], p[1] * sy), (q[0], q[1] * sy), 5.4, _xf_z(R, 9), W["z"], 5)
+        p, q = _xf_bend(53.0, 1), _xf_along(1, 1.6)(70.2)
+        _xf_stair(out, (p[0], p[1] * sy), (q[0], q[1] * sy), 5.4, 0.0, W["z"], 13)
+    # ---- The suites' ends by the right end's stand.
+    for sy in (-1.0, 1.0):
+        out.append(_moo_up("suiteWall", (103.2, 118.7 * sy), (103.2, 136.5 * sy), 26.5, 41.2, (-1, 0)))
+    # ---- The hall behind the right end's middle: its floor, ceiling, walls, posts.
+    x0, x1, hw, z0, z1 = _xf_d(W, 21) + 30.0, 186.0, 45.5, 46.6, 57.2
+    out += [
+        _moo_flat("concreteL", [(x0, -hw), (x1, -hw), (x1, hw), (x0, hw)], z0), _moo_flat("suiteCeil", [(x0 + 1.2, -hw), (x1, -hw), (x1, hw), (x0 + 1.2, hw)], z1, up=-1),
+        _moo_up("cream", (x1, -hw), (x1, hw), z0, z1, (-1, 0)), _moo_up("riserL", (x0, -hw), (x0, hw), _xf_z(W, 20), z0, (-1, 0)),
+    ]
+    for s in (-1.0, 1.0):
+        out.append(_moo_up("cream", (x0, hw * s), (x1, hw * s), 40.0, z1, (0, -s)))
+        # (The open end of the rows beside it; a dark red post.)
+        out.append(_moo_up("boxFront", (x0 - 0.2, (hw + 0.1) * s), (x0 - 0.2, (hw + 3.4) * s), 47.0, 64.0, (-1, 0)))
+        out.append(_moo_up("boxFront", (x0 - 0.2, (hw + 0.1) * s), (x0 + 3.0, (hw + 0.1) * s), 47.0, 64.0, (0, -s)))
+        out.append(_moo_up("slab", (x0 - 0.2, (hw + 3.4) * s), (x0 + 14.0, (hw + 3.4) * s), 47.0, 64.0, (0, s)))
+        for y in (14.0, 30.0):
+            out.append(_moo_up("tunnelWall", (x1 - 0.1, (y - 4.0) * s), (x1 - 0.1, (y + 4.0) * s), z0, 54.0, (-1, 0)))
+    # Over it, its boards: two lit ones, a small scoreboard, a sign each side of that; the
+    # wall behind them.
+    xb = x0 + 0.6
+    out.append(_moo_up("slab", (xb + 0.6, -hw), (xb + 0.6, hw), z1, 71.0, (-1, 0)))
+    out.append(_moo_up("tunnelWall", (xb + 0.6, -hw - 3.4), (xb + 0.6, hw + 3.4), 71.0, _XF_ROOF, (-1, 0)))
+    for a, b, m in ((-44.6, -19.6, "ribbon"), (-19.4, -11.0, "fascia"), (-10.8, 12.0, "ribbon"), (12.2, 19.8, "fascia"), (19.8, 44.0, "ribbon")):
+        out.append(_moo_up(m, (xb, a), (xb, b), 57.5, 62.5, (-1, 0)))
+    out.append(_moo_up("black", (xb + 0.3, -hw), (xb + 0.3, hw), 57.0, 63.0, (-1, 0)))
+    out.append(_moo_up("trim", (xb + 0.2, -11.0), (xb + 0.2, 11.0), 64.2, 69.0, (-1, 0)))
+    # ---- The club behind the left end: its hall, glazed; the dark front over it, a lit
+    # board along that; the deck there.
+    f, hw = 151.0, 44.5
+    out += [
+        _moo_flat("woodDark", [(-f, -hw), (-172.0, -hw), (-172.0, hw), (-f, hw)], 34.0), _moo_flat("suiteCeil", [(-f + 1.0, -hw), (-172.0, -hw), (-172.0, hw), (-f + 1.0, hw)], 41.5, up=-1),
+        _moo_up("cream", (-172.0, -hw), (-172.0, hw), 34.0, 41.5, (1, 0)),
+        _moo_up("glass", (-f, -hw), (-f, hw), 34.0, 41.5, (1, 0)),
+        _moo_up("slab", (-149.6, -hw - 0.5), (-149.6, hw + 0.5), 41.5, 43.9, (1, 0)), _moo_up("ribbon", (-149.4, -hw - 0.5), (-149.4, hw + 0.5), 43.9, 46.4, (1, 0)),
+        _moo_flat("slab", [(-149.4, -hw - 0.5), (-152.0, -hw - 0.5), (-152.0, hw + 0.5), (-149.4, hw + 0.5)], 46.4), _moo_flat("suiteCeil", [(-149.4, -hw - 0.5), (-f, -hw - 0.5), (-f, hw + 0.5), (-149.4, hw + 0.5)], 41.5, up=-1),
+        _moo_flat("concreteL", [(-151.0, -45.0), (-174.0, -45.0), (-174.0, 45.0), (-151.0, 45.0)], 46.0),
+    ]
+    # (Under it, behind the aisles' heads.)
+    out += [_moo_up("tunnelWall", (-154.0, -46.0), (-154.0, 46.0), 26.0, 34.0, (1, 0)), _moo_flat("concreteL", [(-147.0, -46.0), (-154.0, -46.0), (-154.0, 46.0), (-147.0, 46.0)], 28.3)]
+    for i in range(8):
+        y = -hw + 2 * hw * i / 7
+        out.append(_moo_up("mullion", (-f + 0.15, y - 0.25), (-f + 0.15, y + 0.25), 34.0, 41.5, (1, 0)))
+    xw = _xf_d(_XF_UP, 8) + 30.0
+    out.append(_moo_up("panel", (-xw, -45.0), (-xw, 45.0), 46.0, 65.5, (1, 0)))
+    out.append(_moo_up("tunnelWall", (-xw, -45.0), (-xw, 45.0), 65.5, _XF_ROOF, (1, 0)))
+    for s in (-1.0, 1.0):
+        out.append(_moo_up("cream", (-xw + 0.1, 35.5 * s), (-xw + 0.1, 42.5 * s), 46.0, 57.0, (1, 0)))
+        out.append(_moo_up("cream", (-f, hw * s), (-172.0, hw * s), 34.0, 41.5, (0, -s)))
+        out.append(_moo_up("ribbon", (-xw + 0.3, 12.0 * s), (-xw + 0.3, 24.0 * s), 60.0, 64.0, (1, 0)))
+        # (On the plain front past it: a small scoreboard and a sign.)
+        out.append(_moo_up("ribbon", (-147.4, 45.6 * s), (-147.4, 67.0 * s), 40.2, 42.4, (1, 0)))
+    out.append(_moo_up("ribbon", (-xw + 0.3, -9.0), (-xw + 0.3, 9.0), 60.0, 65.0, (1, 0)))
+    out.append(_moo_up("trim", (-xw + 0.3, -9.0), (-xw + 0.3, 9.0), 66.0, 70.0, (1, 0)))
+    # (The lit sign over the way out at the far left.)
+    for t0, t1 in ((-5.8, 7.8),):
+        a, b = _xf_c(66.1, t0), _xf_c(66.1, t1)
+        out.append(_moo_up("ribbon", (-a[0], -a[1]), (-b[0], -b[1]), 6.9, 9.3, (0.7, 0.7)))
+    # ---- The pale cloth under the roof's middle, hung in long bays between its beams.
+    ys = [-46.0 + 92.0 / 8 * i for i in range(9)]
+    xs = [-168.0 + 336.0 / 14 * i for i in range(15)]
+    sag = (0.0, 1.6, 2.2, 1.6, 0.0)
+    for ya, yb in zip(ys, ys[1:]):
+        p = [(ya + (yb - ya) * k / 4, 89.4 - sag[k]) for k in range(5)]
+        for (y0, z0), (y1, z1) in zip(p, p[1:]):
+            for xa, xb in zip(xs, xs[1:]):
+                out.append({"mat": "suiteCeil", "pts": [_moo_p(xa, y0, z0), _moo_p(xb, y0, z0), _moo_p(xb, y1, z1), _moo_p(xa, y1, z1)], "out": (0, 0, -1)})
+    return out
+
+
+def _xf_cables():
+    out = []
+    pipe_ = lambda mat, r, *pts, n=4: out.append({"mat": mat, "line": [_moo_p(*p) for p in pts], "r": r, "n": n})  # noqa: E731
+    # ---- The two long trusses: two chords below, one over them, a web up from both to
+    # each of its nodes, bars across.
+    xs = [-154.0, -102.0, -51.0, 0.0, 51.0, 102.0, 158.0]
+    yi, yo, zi, zo, zt = 46.7, 79.4, 68.0, 70.0, 88.6
+    ym = 63.0
+    for s in (-1.0, 1.0):
+        pipe_("steel", 0.75, (-166.0, yi * s, zi), (166.0, yi * s, zi))
+        pipe_("steel", 0.75, (-150.0, yo * s, zo), (150.0, yo * s, zo))
+        pipe_("steel", 0.6, (-166.0, ym * s, zt), (166.0, ym * s, zt))
+        for x in xs:
+            pipe_("steel", 0.5, (x, yi * s, zi), (x, yo * s, zo))
+            pipe_("steel", 0.45, (x, yi * s, zi), (x, ym * s, zt))
+            pipe_("steel", 0.45, (x, yo * s, zo), (x, ym * s, zt))
+            pipe_("steel", 0.35, (x, yi * s, zi), (x, yi * s - 14.0 * s, zt))
+        for a, b in zip(xs, xs[1:]):
+            m = (a + b) / 2
+            pipe_("steel", 0.4, (a, yi * s, zi), (m, ym * s, zt))
+            pipe_("steel", 0.4, (b, yi * s, zi), (m, ym * s, zt))
+            pipe_("steel", 0.4, (a, yo * s, zo), (m, ym * s, zt))
+            pipe_("steel", 0.4, (b, yo * s, zo), (m, ym * s, zt))
+        # The walk beside its outer chord, its rungs, the lamps' rail.
+        for i in range(29):
+            pipe_("steel", 0.16, (-140.0 + 10.0 * i, (yo - 5.0) * s, zo + 0.2), (-140.0 + 10.0 * i, yo * s, zo + 0.2), n=3)
+        for y, z in ((yo - 5.0, zo + 0.2), (yo - 5.0, zo + 3.6)):
+            pipe_("steel", 0.14, (-150.0, y * s, z), (150.0, y * s, z), n=3)
+        # The big round duct outside it.
+        pipe_("tunnelWall", 2.2, (-128.0, 96.0 * s, 77.0), (128.0, 96.0 * s, 77.0), n=8)
+    # ---- The beams over the middle, along it; the thin ones across.
+    for i in range(1, 8):
+        y = -46.0 + 92.0 / 8 * i
+        pipe_("steel", 0.3, (-168.0, y, 89.0), (168.0, y, 89.0))
+    for x in (-126.0, -76.0, -25.0, 25.0, 76.0, 130.0):
+        pipe_("steel", 0.3, (x, -60.0, 86.2), (x, 60.0, 86.2))
+    # ---- What the scoreboard's speakers hang from is the engine's; the hand rails where
+    # the aisles go through the wall over the pulled-out rows.
+    for s in (-1.0, 1.0):
+        for x in (-_XF_AISLE[1], -_XF_AISLE[0], *_XF_AISLE):
+            for o in (-2.7, 2.7):
+                pipe_("black", 0.09, (x + o, 64.2 * s, 6.0), (x + o, 64.2 * s, 9.2), (x + o, 68.0 * s, 13.4), (x + o, 73.6 * s, 13.8), (x + o, 73.6 * s, 10.6), n=3)
+        for o in (-2.7, 2.7):
+            pipe_("black", 0.09, (95.0, 33.0 * s + o, 6.0), (95.0, 33.0 * s + o, 9.2), (99.4, 33.0 * s + o, 13.0), (102.6, 33.0 * s + o, 14.0), (102.6, 33.0 * s + o, 11.0), n=3)
+            if s > 0:
+                pipe_("black", 0.09, (95.0, o, 6.0), (95.0, o, 9.2), (99.4, o, 13.0), (102.6, o, 14.0), (102.6, o, 11.0), n=3)
+    # (The rail along the club's front, the left corners'.)
+    for a, b in (((-149.6, -45.0), (-149.6, 45.0)),):
+        for z in (47.0, 47.9):
+            pipe_("alum", 0.08, (*a, z), (*b, z), n=3)
+    return out
+
+
+def _xf_rooms():
+    D = lambda d: d - 25.0  # noqa: E731
+    a0, a1 = _XF_AISLE
+    f, g, z0, z1 = _XF_BAND
+    out = []
+    way = 3.2
+    for x0, x1, q in ((-a0 + way, a0 - way, None), (a0 + way, a1 - way, 1), (a1 + way, 103.0, 1)):
+        for s in ("fl", "fr", "nl", "nr"):
+            if q is None:
+                if s[1] == "l":
+                    continue
+                sp = ("from", "fl", ("S", a0 - way), "fr", ("S", a0 - way)) if s[0] == "f" else ("from", "nr", ("S", a0 - way), "nl", ("S", a0 - way))
+            else:
+                a, b = ("S", x0, D(120.0)), ("S", x1, D(120.0))
+                sp = ("from", s, a, s, b) if s in ("fr", "nl") else ("from", s, b, s, a)
+            out.append({"span": sp, "D": (D(g), D(_XF_IN)), "z": (33.0, _XF_RIB[1]), "rows": 3, "step": 0.7, "every": 13.0, "mats": ("suiteAccent", "suiteWall", "suiteAccent"), "postW": 0.9, "floor": "slab", "lights": 2, "lit": 1.6, "counter": True})
+    return out
+
+
+def _xf_lamps():
+    D = lambda d: d - 25.0  # noqa: E731
+    return [
+        {"at": [("E", 10.0), ("E", 30.0)], "D": D(172.0), "z": 56.4, "lit": 1.0, "only": ("fr", "nr")},
+        {"at": [("E", 10.0), ("E", 30.0)], "D": D(130.0), "z": 41.0, "lit": 0.9, "only": ("fl", "nl")},
+        {"at": [("F", -24.0), ("F", 0.0), ("F", 24.0), ("E", 56.0)], "D": D(128.0), "z": 39.8, "lit": 0.5, "only": ("fl", "nl")},
+        {"at": [("S", _XF_AISLE[0]), ("S", _XF_AISLE[1])], "D": D(128.0), "z": 39.6, "lit": 0.5},
+    ]
+
+
+def _xfinity():
+    U = _XF_UP
+    return {
+        "SIDE_BACK": 25.0,
+        "END_BACK": 33.0,
+        "RC": 2.6,
+        "FACETS": _cu_line(_XF, 50.0)[1:-1],
+        "SEAT_W": 1.68,
+        "WALL": "plain",
+        "SEAT": NEUTRAL_SEAT,
+        "SEAT_UPPER": NEUTRAL_SEAT,
+        "SEAT_DARK": "#1a1b1e",
+        "SEAT_THIRD": "#2a2a2b",
+        "TREAD": "#6f6e6b",
+        "RISER_L": "#7b7a76",
+        "STEPS": "#93918c",
+        "SLAB": "#6c6a68",
+        "CREAM": "#c9b48e",
+        "PANEL": "#c4b8a2",
+        "SUITE_WALL": "#5d3530",
+        "SUITE_ACCENT": "#bda888",
+        "BOX_FRONT": "#4a1f22",
+        # (The same maple all the way to the stands.)
+        "TUNNEL_FLOOR": "#c2a476",
+        "GLOW_WHITE": 7.0,
+        "TRIM": "#4a4e56",
+        "TUNNEL_WALL": "#1b1c20",
+        "STEEL": "#a7a39a",
+        "SLATS": "#8f8d87",
+        "CEIL": "#26272b",
+        "FLOOR_RING": {"mat": "tunnelFloor", "r": 122.0, "under": 6.0, "steps": (0.0, 0.1, 0.2, 0.32, 0.46, 0.64, 1.0)},
+        "ROOF_Z": _XF_ROOF,
+        "CATWALK_Z": 80.0,
+        # The titles over the right end's upper rows, the retired numbers along the far
+        # side before its truss (as in 2025).
+        "BANNERS_END": 47.0 + 103.0,
+        "BANNERS_END_Z": 72.5,
+        "BANNERS_LONG": 82.0,
+        "BANNERS_BACK": -7.0,
+        "BANNERS_Z": 73.0,
+        "BANNERS_FAR": 84.0,
+        "ROOF": "closed",
+        "CLOSED": {
+            "across": [(0.0, _XF_ROOF), (190.0, _XF_ROOF)],
+            "to": (192.0, 190.0),
+            "lamps": [(x, 79.4, 69.0) for x in (4.0, 8.0, 12.0, 24.0, 28.0, 32.0, 40.0, 44.0, 48.0, 60.0, 64.0, 68.0, 80.0, 84.0)],
+        },
+        "SPEAKERS": [(47.0 + sx * 21.0, 25.0 + sy * 25.0, sx * 0.6, sy * 0.8, 74.0, 6) for sx, sy in _XF_ALL],
+        "WASHES": [],
+        "DECKS": {
+            "at": {"ribbon": _XF_RIB[0] - 25.0, "ribbons": [_XF_RIB[1:], _XF_RIB[1:]], "upper": (U["d"] - 25.0, U["z"]), "top": (_xf_d(U, 19) - 25.0, _xf_z(U, 18))},
+            "aisleW": 4.0,
+            "railMat": "black",
+            "stepLights": False,
+            "bends": True,
+            "decks": _xf_decks(),
+            "strips": _xf_strips(),
+            "rooms": _xf_rooms(),
+            "panels": _xf_panels(),
+            "cables": _xf_cables(),
+            "lamps": _xf_lamps(),
+        },
+    }
+
+
+# (One building for all: its seats' color is a school's own - bowlData.ts, and
+# college/arenas.csv for Maryland.)
+ARENAS["xfinity"] = _xfinity()
