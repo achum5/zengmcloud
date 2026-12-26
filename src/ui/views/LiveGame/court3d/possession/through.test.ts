@@ -1165,6 +1165,8 @@ describe("on through the catch", () => {
 		]);
 		crossing.pid = 2;
 		crossing.team = 1;
+		const eased = structuredClone(quick);
+		eased.moves[1]!.steady = true;
 		assert.strictEqual(throughJumpers(new Map([[1, quick], [2, crossing]]), ball), 1);
 		const gapAtCrossing = (p: Track) => Math.min(...Array.from({ length: 401 }, (_, i) =>
 			Math.hypot(spotAt(p, 1400 + i).x - 22.8, spotAt(crossing, 1400 + i).y - 20),
@@ -1172,6 +1174,9 @@ describe("on through the catch", () => {
 		assert.isBelow(gapAtCrossing(direct), 1.5);
 		assert.isAbove(gapAtCrossing(quick), 1.5);
 		assert.isAbove(quick.moves[1]!.t0, 1500);
+		assert.strictEqual(throughJumpers(new Map([[1, eased], [2, crossing]]), ball), 1);
+		assert.isAbove(gapAtCrossing(eased), 1.5);
+		assert.isAbove(eased.moves[1]!.t0, 1500);
 		const free = structuredClone(shooter);
 		assert.strictEqual(throughJumpers(new Map([[1, free]]), ball), 1);
 		const x = spotAt(free, 700).x;
@@ -1211,6 +1216,18 @@ describe("on through the catch", () => {
 		assert.isAbove(separation(patientDrive), 1.5);
 		assert.isAbove(patientDrive.moves[0]!.t0, 0);
 		assert.deepEqual(patientDrive.moves.slice(1), baseline.moves.slice(1));
+		const easedDrive = structuredClone(trapped);
+		easedDrive.moves[0]!.steady = true;
+		assert.strictEqual(throughJumpers(new Map([[1, easedDrive], [2, front]]), ball), 1);
+		assert.isAbove(separation(easedDrive), 1.5);
+		assert.isAbove(easedDrive.moves[0]!.t0, 0);
+		assert.deepEqual(easedDrive.moves.slice(1), baseline.moves.slice(1));
+		for (const stride of [eased.moves[1]!, easedDrive.moves[0]!]) {
+			assert.strictEqual(stride.steady, true);
+			const distance = stride.from.x - stride.to.x;
+			const shape = evenShape(distance, (stride.t1 - stride.t0) / 1000, 0, stride.v1);
+			assert.isAtMost(shape.vc, 18);
+		}
 		const pressure = track([
 			{ ...run(0, 200, 32, 32), steady: true, v0: 18, v1: 18,
 				from: { x: 32, y: 18.2 }, to: { x: 32, y: 21.8 } },

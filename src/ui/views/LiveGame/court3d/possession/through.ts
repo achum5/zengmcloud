@@ -3088,11 +3088,12 @@ export const throughJumpers = (
 			lead: ReturnType<typeof driveLead>,
 		) => {
 			const distance = len(stride);
+			const shape = stride.steady ? evenShape : runShape;
 			const clear = (t0: number) => driveStrideClear(tracks, tr, { ...stride, t0 }) &&
 				(!lead || lead.fitClear(t0, tracks) !== undefined);
 			let launch = first < stride.t0
 				? findDriveLaunch(distance, stride.v0 ?? 0, exit, stride.t1,
-					first, stride.t0, clear)
+					first, stride.t0, clear, shape)
 				: undefined;
 			// Let help pass by stretching the incoming dribble to the new
 			// cut. Only a handler starting from rest can wait in place.
@@ -3102,7 +3103,7 @@ export const throughJumpers = (
 					launch = findDriveLaunch(distance, stride.v0 ?? 0, exit, stride.t1,
 						latest, stride.t0, lead ? clear : t => clear(t) && driveStrideClear(tracks, tr, {
 							...stride, t1: t, to: stride.from, v1: 0, anim: "stand",
-						}));
+						}), shape);
 				}
 			}
 			return launch;
@@ -3134,7 +3135,7 @@ export const throughJumpers = (
 				if (!driveStrideClear(tracks, tr, stride)) {
 					// Keep the measured braking samples fixed. Only the run
 					// into them and its connected lead can shift.
-					if (reception || stride.steady || stride.face !== undefined ||
+					if (reception || (stride.steady && stride.v0) || stride.face !== undefined ||
 						stride.anim !== "dribble" || stride.v1 === undefined) {
 						continue;
 					}
@@ -3209,7 +3210,7 @@ export const throughJumpers = (
 			// Exhaust exits at the original start before spending idle time.
 			// A legal speed can still put the drive directly into a rotation.
 			if (!finish && covered.length && came && !reception &&
-				A.anim === "dribble" && !A.steady && A.face === undefined) {
+				A.anim === "dribble" && (!A.steady || !A.v0) && A.face === undefined) {
 				// A moving start can only shift with a continuous incoming
 				// dribble that reaches the same cut at the same speed.
 				const start = dribbleStart(ball, b);
@@ -3925,13 +3926,14 @@ const canJoinDrive = (tr: Track, start: number, move: Move, outgoing: Move, spee
 };
 
 // Bisect to playback's millisecond resolution. Compressed ramps can
-// change discretely, so only return a time verified by runShape.
+// change discretely, so only return a time verified by the playback curve.
 const findDriveLaunch = (
 	distance: number, entry: number, exit: number, off: number,
 	start: number, limit: number, clear?: (t: number) => boolean,
+	shape = runShape,
 ) => {
 	const fits = (t: number) => {
-		const trial = runShape(distance, (off - t) / 1000, entry, exit);
+		const trial = shape(distance, (off - t) / 1000, entry, exit);
 		return trial.v0 === entry && trial.v1 === exit && trial.vc <= TOP_RUN &&
 			(!clear || clear(t));
 	};
