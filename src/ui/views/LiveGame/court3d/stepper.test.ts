@@ -234,58 +234,61 @@ describe("3D: the ten stepped", () => {
 	test("the man with the ball works his man where he stands - and his man goes with him", () => {
 		let probes = 0;
 		let followed = 0;
-		for (const tr of laid.tracks.values()) {
-			if (tr.pid < 0) {
-				continue;
-			}
-			const st = stepped.tracks.get(tr.pid)!;
-			for (let t = 0; t < laid.end; t += 200) {
-				const A = floorSpotOf(tr, t);
-				const B = floorSpotOf(st, t);
-				const A0 = floorSpotOf(tr, t - 300);
-				const A1 = floorSpotOf(tr, t + 300);
-				const ball = laid.ball.findLast((s) => s.t0 <= t);
-				if (
-					!A ||
-					!B ||
-					!A0 ||
-					!A1 ||
-					ball?.kind !== "hold" ||
-					ball.pid !== tr.pid ||
-					// (Where the play has him standing.)
-					Math.hypot(A1.x - A0.x, A1.y - A0.y) > 0.3 ||
-					Math.hypot(B.x - A.x, B.y - A.y) < 0.8
-				) {
+		// (All three games: one alone has too few to tell.)
+		for (const { laid, stepped } of three) {
+			for (const tr of laid.tracks.values()) {
+				if (tr.pid < 0) {
 					continue;
 				}
-				// Off where the play had him, working his man: the nearest of
-				// theirs off where the play had him the same way, a beat on.
-				probes += 1;
-				const dx = B.x - A.x;
-				const dy = B.y - A.y;
-				let near: number | undefined;
-				let nd = 7;
-				for (const o of laid.tracks.values()) {
-					if (o.pid < 0 || o.team === tr.team) {
+				const st = stepped.tracks.get(tr.pid)!;
+				for (let t = 0; t < laid.end; t += 200) {
+					const A = floorSpotOf(tr, t);
+					const B = floorSpotOf(st, t);
+					const A0 = floorSpotOf(tr, t - 300);
+					const A1 = floorSpotOf(tr, t + 300);
+					const ball = laid.ball.findLast((s) => s.t0 <= t);
+					if (
+						!A ||
+						!B ||
+						!A0 ||
+						!A1 ||
+						ball?.kind !== "hold" ||
+						ball.pid !== tr.pid ||
+						// (Where the play has him standing.)
+						Math.hypot(A1.x - A0.x, A1.y - A0.y) > 0.3 ||
+						Math.hypot(B.x - A.x, B.y - A.y) < 0.8
+					) {
 						continue;
 					}
-					const Q = floorSpotOf(o, t);
-					if (Q && Math.hypot(Q.x - A.x, Q.y - A.y) < nd) {
-						nd = Math.hypot(Q.x - A.x, Q.y - A.y);
-						near = o.pid;
+					// Off where the play had him, working his man: the nearest of
+					// theirs off where the play had him the same way, a beat on.
+					probes += 1;
+					const dx = B.x - A.x;
+					const dy = B.y - A.y;
+					let near: number | undefined;
+					let nd = 7;
+					for (const o of laid.tracks.values()) {
+						if (o.pid < 0 || o.team === tr.team) {
+							continue;
+						}
+						const Q = floorSpotOf(o, t);
+						if (Q && Math.hypot(Q.x - A.x, Q.y - A.y) < nd) {
+							nd = Math.hypot(Q.x - A.x, Q.y - A.y);
+							near = o.pid;
+						}
 					}
-				}
-				if (near === undefined) {
-					continue;
-				}
-				const C = floorSpotOf(laid.tracks.get(near)!, t + 300);
-				const D = floorSpotOf(stepped.tracks.get(near)!, t + 300);
-				if (
-					C &&
-					D &&
-					((D.x - C.x) * dx + (D.y - C.y) * dy) / Math.hypot(dx, dy) > 0.3
-				) {
-					followed += 1;
+					if (near === undefined) {
+						continue;
+					}
+					const C = floorSpotOf(laid.tracks.get(near)!, t + 300);
+					const D = floorSpotOf(stepped.tracks.get(near)!, t + 300);
+					if (
+						C &&
+						D &&
+						((D.x - C.x) * dx + (D.y - C.y) * dy) / Math.hypot(dx, dy) > 0.3
+					) {
+						followed += 1;
+					}
 				}
 			}
 		}
@@ -533,70 +536,73 @@ describe("3D: the ten stepped", () => {
 		};
 		let ends = 0;
 		const other: number[] = [];
-		// (Picked up into both hands and passed on, it can come up from either
-		// - from the one away from his man, say. Bounced to him too: off the
-		// floor and on to the man.)
-		const passedOn = (t: number) => {
-			const k = stepped.ball.findIndex(
-				(x) =>
-					x.kind === "hold" && x.style === "hold" && Math.abs(x.t0 - t) < 1,
-			);
-			const n = stepped.ball[k + 1];
-			const m = stepped.ball[k + 2];
-			const to =
-				n?.kind !== "fly"
-					? undefined
-					: "pid" in n.to
-						? n.to
-						: m?.kind === "fly" && !("pid" in m.from) && "pid" in m.to
-							? m.to
-							: undefined;
-			return (
-				k >= 0 &&
-				n?.kind === "fly" &&
-				"pid" in n.from &&
-				to !== undefined &&
-				to.pid !== n.from.pid
-			);
-		};
-		// (Not picked up there after all: his man right up on him, he went
-		// on dribbling, the ball away from him - see "the ball away from
-		// him", below.)
-		const keptOn = (t: number) => {
-			const x = stepped.ball.findLast((y) => y.t0 <= t);
-			return x?.kind === "hold" && x.style === "dribble";
-		};
-		// (Nor backing a man down: it is in the hand away from him, whichever
-		// that is - see postGame.ts.)
-		const postedUp = (t: number) =>
-			[...stepped.tracks.values()].some((tr) =>
-				tr.backs?.some((b) => t >= b.t0 && t <= b.t1),
-			);
-		laid.ball.forEach((s) => {
-			if (
-				postedUp(s.t0) ||
-				(s.kind === "hold" && s.style !== "hold") ||
-				(s.kind === "hold" && passedOn(s.t0)) ||
-				(s.kind === "hold" && keptOn(s.t0))
-			) {
-				return;
-			}
-			const was = handBefore(laid.ball, s.t0);
-			if (was === undefined) {
-				return;
-			}
-			ends += 1;
-			// (The same pick-up, or the same shot: the steps can have it less
-			// than a frame sooner.)
-			const same = stepped.ball.findLast((x) => x.t0 <= s.t0);
-			const at =
-				same?.kind === s.kind && s.t0 - same.t0 < 1000 / 60 ? same.t0 : s.t0;
-			if (handBefore(stepped.ball, at) !== was) {
-				other.push(s.t0);
-			}
-		});
+		for (const { laid, stepped } of three) {
+			// (Picked up into both hands and passed on, it can come up from either
+			// - from the one away from his man, say. Bounced to him too: off the
+			// floor and on to the man.)
+			const passedOn = (t: number) => {
+				const k = stepped.ball.findIndex(
+					(x) =>
+						x.kind === "hold" && x.style === "hold" && Math.abs(x.t0 - t) < 1,
+				);
+				const n = stepped.ball[k + 1];
+				const m = stepped.ball[k + 2];
+				const to =
+					n?.kind !== "fly"
+						? undefined
+						: "pid" in n.to
+							? n.to
+							: m?.kind === "fly" && !("pid" in m.from) && "pid" in m.to
+								? m.to
+								: undefined;
+				return (
+					k >= 0 &&
+					n?.kind === "fly" &&
+					"pid" in n.from &&
+					to !== undefined &&
+					to.pid !== n.from.pid
+				);
+			};
+			// (Not picked up there after all: his man right up on him, he went
+			// on dribbling, the ball away from him - see "the ball away from
+			// him", below.)
+			const keptOn = (t: number) => {
+				const x = stepped.ball.findLast((y) => y.t0 <= t);
+				return x?.kind === "hold" && x.style === "dribble";
+			};
+			// (Nor backing a man down: it is in the hand away from him, whichever
+			// that is - see postGame.ts.)
+			const postedUp = (t: number) =>
+				[...stepped.tracks.values()].some((tr) =>
+					tr.backs?.some((b) => t >= b.t0 && t <= b.t1),
+				);
+			laid.ball.forEach((s) => {
+				if (
+					postedUp(s.t0) ||
+					(s.kind === "hold" && s.style !== "hold") ||
+					(s.kind === "hold" && passedOn(s.t0)) ||
+					(s.kind === "hold" && keptOn(s.t0))
+				) {
+					return;
+				}
+				const was = handBefore(laid.ball, s.t0);
+				if (was === undefined) {
+					return;
+				}
+				ends += 1;
+				// (The same pick-up, or the same shot: the steps can have it less
+				// than a frame sooner.)
+				const same = stepped.ball.findLast((x) => x.t0 <= s.t0);
+				const at =
+					same?.kind === s.kind && s.t0 - same.t0 < 1000 / 60 ? same.t0 : s.t0;
+				if (handBefore(stepped.ball, at) !== was) {
+					other.push(s.t0);
+				}
+			});
+		}
 		assert.isAbove(ends, 20);
-		assert.isAtMost(other.length, 1, other.join(", "));
+		// (No more than one a game.)
+		assert.isAtMost(other.length, three.length, other.join(", "));
 	});
 
 	// THE BALL AWAY FROM HIM: a man of theirs close in front, on the side he
