@@ -93,7 +93,15 @@ const paintClock =
 			if (c.bulbs) {
 				drawBulbs(ctx, text.trim(), x + bw / 2, y, bh, c.color);
 			} else {
-				drawLed(ctx, text, cells, x + bw / 2, y + bh * 0.06, bh * 0.88, c.color);
+				drawLed(
+					ctx,
+					text,
+					cells,
+					x + bw / 2,
+					y + bh * 0.06,
+					bh * 0.88,
+					c.color,
+				);
 			}
 		});
 	};
@@ -180,17 +188,28 @@ export const paintKeyDigits = (
 	paintClock(KEY_CLOCK, live)(ctx, w, h);
 };
 
+// A sign once in the middle of a long face, its color all along it.
+const once = (ctx: PicPen, w: number, h: number, ad: ArenaAd) => {
+	const wide = Math.min(w, h * 3.6);
+	// (As paintAd has it: no edge where the sign itself begins.)
+	const g = ctx.createLinearGradient(0, 0, 0, h);
+	g.addColorStop(0, ad.bg2);
+	g.addColorStop(0.7, ad.bg);
+	ctx.fillStyle = g;
+	ctx.fillRect(0, 0, w, h);
+	paintAd(ctx, (w - wide) / 2, 0, wide, h, ad);
+};
+
 // The band: its sponsor's sign, or the building's name on red.
 const band = (name: string, teams: JumboTeams, ad: ArenaAd | undefined) => {
 	const sign = arenaSign(teams.host ?? teams.home);
 	return {
 		key: `${name}|${ad?.text ?? sign}|${!!ad?.picture}`,
 		paint: (ctx: PicPen, w: number, h: number) => {
-			ctx.fillStyle = ad?.bg ?? "#a92a22";
+			ctx.fillStyle = "#a92a22";
 			ctx.fillRect(0, 0, w, h);
 			if (ad) {
-				const wide = Math.min(w, h * 5);
-				paintAd(ctx, (w - wide) / 2, 0, wide, h, ad);
+				once(ctx, w, h, ad);
 			} else {
 				fitText(ctx, sign, w / 2, h / 2, 0.82 * h, 0.7 * w, WHITE, {
 					face: "grotesque",
@@ -200,13 +219,13 @@ const band = (name: string, teams: JumboTeams, ad: ArenaAd | undefined) => {
 	};
 };
 // (A lit sign with nothing known on it: white.)
-const lit = (name: string, ad: ArenaAd | undefined): BoardPic =>
+const lit = (name: string, ad: ArenaAd | undefined, bare = BLANK): BoardPic =>
 	ad
-		? signPic(name, ad)
+		? { ...signPic(name, ad), paint: (ctx, w, h) => once(ctx, w, h, ad) }
 		: {
 				key: name,
 				paint: (ctx, w, h) => {
-					ctx.fillStyle = BLANK;
+					ctx.fillStyle = bare;
 					ctx.fillRect(0, 0, w, h);
 				},
 			};
@@ -221,8 +240,8 @@ const boxClock = (half: number): Clock => ({
 	half,
 	x: 0,
 	z: 5.0,
-	w: 3.6,
-	h: 1.35,
+	w: 4.5,
+	h: 1.15,
 	color: BULB,
 	bulbs: true,
 });
@@ -245,7 +264,14 @@ export const paintBoxFace = (
 	const bulbs = (value: string, x: number, z: number, tall: number) =>
 		drawBulbs(ctx, value, ...at(x, z + tall / 2), tall * ft, BULB);
 	plate(0, 7.65, 2 * half - 0.5, 0.75);
-	word(arenaSign(teams.host ?? teams.home), 0, 7.65, 0.46, 1.8 * half, "#1b1d20");
+	word(
+		arenaSign(teams.host ?? teams.home),
+		0,
+		7.65,
+		0.46,
+		1.8 * half,
+		"#1b1d20",
+	);
 	for (const [n, [k]] of sidesOf(teams).entries()) {
 		const x = (n === 0 ? -1 : 1) * half * 0.66;
 		plate(x, 6.45, half * 0.5, 0.55);
@@ -297,9 +323,7 @@ export const paintLampsFace = (
 	ctx.fillStyle = "#c4521c";
 	ctx.fillRect(x, y, bw, bh);
 	const home = nameOf(teams.home, "HOME");
-	const lines = alt
-		? ["WELCOME", "TO THE", "COLISEUM"]
-		: ["LET'S", "GO", home];
+	const lines = alt ? ["WELCOME", "TO THE", "COLISEUM"] : ["LET'S", "GO", home];
 	for (const [i, line] of lines.entries()) {
 		const step = dotStep(line, 0.86 * bw, (0.24 * bh) / 7);
 		drawDots(
@@ -372,7 +396,11 @@ export const keyBoardPicture = (
 			paint,
 			...(live
 				? {
-						clock: { still, box: clockBox(clock), paint: paintClock(clock, live) },
+						clock: {
+							still,
+							box: clockBox(clock),
+							paint: paintClock(clock, live),
+						},
 					}
 				: {}),
 		};
@@ -413,16 +441,11 @@ export const keyBoardPicture = (
 		case "coliseumOver":
 		case "coliseumUnder": {
 			// (Both lit blue, where there's no sign to read.)
-			const ad = name === "coliseumOver" ? overs[0] : unders[0];
-			return ad
-				? signPic(name, ad)
-				: {
-						key: name,
-						paint: (ctx, w, h) => {
-							ctx.fillStyle = "#2430a8";
-							ctx.fillRect(0, 0, w, h);
-						},
-					};
+			return lit(
+				name,
+				name === "coliseumOver" ? overs[0] : unders[0],
+				"#2430a8",
+			);
 		}
 		default:
 			return undefined;

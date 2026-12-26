@@ -22318,7 +22318,7 @@ def _key_strips():
     # The ways out to the floor: their floor, the dark way on in.
     a, c = _KEY_TUNNEL
     span = ("corner", _key_mid(a, _KEY_MOUTH), _key_mid(c, _KEY_MOUTH))
-    for D0, D1, mat, zs in ((_KEY_MOUTH, 58.0, "tunnelFloor", (0.04, 0.04)), (58.0, _KEY_MOUTH, "tunnelWall", (11.4, 11.4)), (58.0, 58.0, "tunnelWall", (0.0, 11.4))):
+    for D0, D1, mat, zs in ((_KEY_MOUTH, 58.0, "tunnelFloor", (0.04, 0.04)), (58.0, _KEY_MOUTH, "tunnelWall", (11.4, 11.4)), (58.0, 58.0, "suiteWall", (0.0, 11.4))):
         put(mat, [(D0, zs[0]), (D1, zs[1])], span)
     # (A green sign over it.)
     sa, sc = span[1][1], span[2][1]
@@ -22419,11 +22419,11 @@ KEYARENA = {
         "stepLights": False,
         "decks": _key_decks(),
         # One level of suites: two rows of dark chairs in front of each.
-        "rooms": [{"span": ("ring",), "D": (_KEY_BACK + 0.6, 117.0), "z": (38.4, 45.0), "every": 15.5, "rows": 2, "step": 0.7, "kind": "dark", "ceilD": _KEY_FRONT + 0.5, "mats": ("cream", "suiteWall", "cream"), "postW": 0.7, "ends": "cream", "lights": 2, "lit": 1.6, "counter": True}],
+        "rooms": [{"span": ("ring",), "D": (_KEY_BACK + 0.6, 117.0), "z": (38.4, 45.0), "every": 15.5, "rows": 2, "step": 0.7, "kind": "dark", "ceilD": _KEY_FRONT + 0.5, "mats": ("cream", "suiteWall", "cream"), "postW": 0.7, "ends": "cream", "lights": 2, "lit": 2.4, "counter": True}],
         "strips": _key_strips(),
         "walls": _key_walls(),
         "slants": _key_slants(),
-        "lamps": [{"at": [C((_key_mid(_KEY_TUNNEL[0], _KEY_MOUTH)[1] + _key_mid(_KEY_TUNNEL[1], _KEY_MOUTH)[1]) / 2)], "D": 50.0, "z": 10.6, "lit": 1.6}],
+        "lamps": [{"at": [C((_key_mid(_KEY_TUNNEL[0], _KEY_MOUTH)[1] + _key_mid(_KEY_TUNNEL[1], _KEY_MOUTH)[1]) / 2)], "D": 50.0, "z": 10.6, "lit": 6.0}],
         "blocks": _key_blocks(),
     },
 }
@@ -22443,8 +22443,10 @@ ARENAS["keyArena"] = KEYARENA
 # roof right over the last rows, four trusses of floodlights down its ridges to a
 # concrete head at the middle of each side.
 _COL_C = (75.0, 17.7)
-_COL_LOW = {"front": 20.7, "rows": 15, "rd": 2.96, "z0": 1.2, "rise": (1.17, 0.0)}
-_COL_BACK = 20.7 + 15 * 2.96
+# (Its wall a foot clear of the first row: its people's feet stay behind it.)
+_COL_WALL = 20.1
+_COL_LOW = {"front": 21.2, "rows": 15, "rd": 2.96, "z0": 1.2, "rise": (1.17, 0.0)}
+_COL_BACK = 21.2 + 15 * 2.96
 _COL_FRONT = 87.0  # the upper level's
 _COL_UP = {"front": 88.5, "rows": 17, "rd": 2.65, "z0": 22.8, "rise": (1.7, 0.0)}
 # (Straighter past the corners than the rows under it.)
@@ -22462,7 +22464,7 @@ def _col_decks():
     way = {"accent": "concreteL", "wayMat": "concreteL", "signMat": "concreteL", "endMat": "tunnelWall", "exit": False}
     return [
         {
-            **seats, **_COL_LOW, "kind": "lower", "span": ("ring",), "wall": "cream", "foot": 0.0, "lip": 2.4,
+            **seats, **_COL_LOW, "kind": "lower", "span": ("ring",), "wall": None,
             "aisles": list(_COL_WAYS), "kinds": [(("ring",), 11, 15, "fourth")],
         },
         {
@@ -22479,6 +22481,9 @@ def _col_strips():
     put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, **kw})
     f, up = _COL_FRONT, _COL_UP
     # The walk behind the lower rows, the upper level's concrete wall.
+    w, low = _COL_WALL, _COL_LOW
+    put("cream", [(w, 0.0), (w, low["z0"] + 2.4), (w + 0.4, low["z0"] + 2.4), (w + 0.4, low["z0"])])
+    put("tread", [(w + 0.4, low["z0"]), (low["front"], low["z0"])])
     put("tread", [(_COL_BACK, 18.4), (f + 11.0, 18.4)], bow=[(st, min(0.0, ft)) for st, ft in _COL_BOW], step=24.0)
     gaps = [("at", st, 3.7) for st in _COL_WAYS]
     put("concreteL", [(f, 18.4), (f, 25.7), (f + 0.5, 25.7), (f + 0.5, up["z0"]), (up["front"], up["z0"])], bow=_COL_BOW, gaps=gaps)

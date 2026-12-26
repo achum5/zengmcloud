@@ -347,6 +347,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	palace15: [0.1, 1.02],
 	palace16: [0.1, 1.02],
 	arco: [0.1, 1.02],
+	keyArena96: [0.1, 1.02],
 	keyArena: [0.1, 1.02],
 	seattleColiseum: [0.1, 1.02],
 	miami: [0.055, 0.88],

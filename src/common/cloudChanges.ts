@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2237,
+		date: "2026-12-26",
+		text: "The SuperSonics play their old 3D home games in their real buildings: KeyArena from 1996 to 2008, with its red seats, the row of suites under the lit ring, the eight-sided scoreboard with SEATTLE CENTER down its corners and the big tent of a roof, and the Seattle Center Coliseum before it (1968 to 1978 and 1986 to 1994), the same roof right over the last rows, with the scoreboards of its years.",
+	},
+	{
 		n: 2236,
 		date: "2026-12-26",
 		text: "Texas Tech plays its 3D home games in United Supermarkets Arena: red seats all the way round in eight straight sides, the walk between the two lower levels, the suites and the open concourse behind them, the upper level with its corners cut open and a screen in each one, and the scoreboard with the arena's name lit over its four screens and the Double T folded round its corners, all to their real sizes and with the real section and row numbers. Some other schools with 15,000 to 18,000 seats get the same building in gray.",
