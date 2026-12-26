@@ -193,11 +193,6 @@ export type Settings = {
 	// (How much sooner than the planner's catch he looks to throw it, for the
 	// waits for the way to be in it - engine.ts READY; 1 if unsaid, 0 off.)
 	readyW?: number;
-	// How much the length of the pass counts in where the man throwing it is
-	// laid (mateRoom.ts PASS_LEN); 0: none.
-	passLen?: number;
-	// (And how much by how far from the rim NBA men threw one: throwFrom.ts.)
-	throwFrom?: number;
 	// (A man not to shoot it caught as far out as NBA ones were, where the
 	// planner has him in closer - catchWhere.ts; on if unsaid, 0 off.)
 	catchWhere?: number;
@@ -385,6 +380,10 @@ export type Settings = {
 	// oneWay.ts toCatch: TO_CATCH_W if unsaid.)
 	asCan?: number;
 	toCatchW?: number;
+	// (And the man with it to where he throws it from: toThrow.)
+	toThrowW?: number;
+	// (How far off a man is thrown it by how soon - soonFar.ts; 0 off.)
+	soonFar?: number;
 	// (How hard a man is held to going on much as he is, and how much of it: off
 	// the ball, on it, a mate, with it - steady.ts: STEADY_W and STEADY_ON if
 	// unsaid, 0 off.)

@@ -23,6 +23,19 @@ export const FORM_PLACE: number[][] = [
 	[1.21, 0.49, -0.44, -1.03, 0.82, -0.49, -2.17, -0.57, -0.87, -0.72, 1.38, 0.19, -2.08, -2.79],
 	[1.06, -1.69, -2.43, -3.19, 2.09, -0.2, -2.17, -2.93, -3.16, -2.06, 2.76, 0.94, -2.48, -4.0],
 ];
+// COMING IN FROM HALF COURT. A man still 35 ft and more from the rim was laid
+// there again 2 s on and more 3 times in 10, NBA men 1 in 25: they are in at the
+// arc by then. The net keeps a man standing still about where he is, and had
+// nothing to tell him from half court a step in was better. Those left back were
+// then thrown it there, and threw it from there, 30 ft and more. So each foot
+// back past BACK_FROM is worth this much less, logits: none with a second to
+// go, all of it with two.
+const BACK_FROM = 32;
+const BACK_LESS = 0.35;
+export const backLess = (r: number, dt: number): number =>
+	r <= BACK_FROM
+		? 0
+		: BACK_LESS * (r - BACK_FROM) * Math.min(1, Math.max(0, dt - 0.8));
 // (Which of them are out at the arc: not on back past where men stand to
 // shoot one, or the more threes a man takes the more he hung back by half
 // court.)
