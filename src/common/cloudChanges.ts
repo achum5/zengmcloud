@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2244,
+		date: "2026-12-26",
+		text: "In 3D games, the player with the ball now moves the way real NBA players did on game film too: dribbling, holding it, rising into jump shots, and catching and throwing passes. Players on the run also no longer skip about one step in four.",
+	},
+	{
 		n: 2243,
 		date: "2026-12-26",
 		text: "In 3D games, players take step-back jumpers as often as NBA players do, threes above all: they go at their man, plant and hop back for the shot, moving the way real NBA players did. Which shots go in hasn't changed.",
