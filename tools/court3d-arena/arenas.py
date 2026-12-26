@@ -22546,3 +22546,657 @@ def _coleman(own):
 _TUS_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "BOX_FRONT": "#2b2f37", "TRIM": "#656d77"}
 ARENAS["coleman"] = {**_coleman(False), **_TUS_GREY}
 ARENAS["school-TUS"] = _coleman(True)
+
+
+# UNITED SUPERMARKETS ARENA, Lubbock (1999), Texas Tech University's - and, in
+# grey, one of the buildings a school with 15,000 to 18,000 seats plays in
+# (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off 38 photos from its seats,
+# their cameras solved together from the floor's own lines and marks (a third of
+# a pixel): within a few inches at the floor, a foot at the roof. Pictures:
+# arenas/college/2-big-united.
+#   An octagon, every row round it parallel to the first: thirteen rows from the
+# floor up, a low wall, then twelve to eighteen more. Along the sides suites behind
+# those, their own chairs before them; at the ends and round the corners an open
+# walk, loose chairs along its rail. Over it four upper decks of fifteen rows,
+# a ribbon board along each one's front, and between them, in the corners, a
+# screen over the lit concourse. A white steel grid hung under the roof's left
+# half and along its sides, a catwalk of floodlights round the floor.
+#   Points are feet from the middle of the floor, x along it and y across (the
+# near side's more than 0). How far out: d, so far across at the sides; a
+# deck's D is 25 less.
+_LUB_N = (0.73, 0.6835)  # the way a corner's flat faces
+_LUB_ALL = [(sx, sy) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
+_LUB_LOW = {"d": 37.4, "rd": 2.67}
+_LUB_MID = {"d": 73.9, "rd": 2.75, "z": 12.4, "rise": 1.033}
+_LUB_UP = {"d": 101.5, "rd": 2.65, "z": 39.6, "rise": 1.55}
+_LUB_WALL = 72.1  # the low wall between the two banks
+_LUB_SUITE = 113.0  # the suites' front, and its top
+_LUB_SUITE_Z = 33.3
+_LUB_WALK = 32.2  # the walk's floor at the ends
+_LUB_BACK = 136.0  # its back wall
+_LUB_FRONT = 100.7  # the upper decks' front
+_LUB_UNDER = 38.9  # their underside
+_LUB_OUT = 141.4  # the wall behind their last row
+_LUB_ROOF = 97.0
+_LUB_SIDE = (15.4, 47.3)  # the sides' aisles
+_LUB_END = 18.1  # the ends'
+_LUB_MIDT = -12.7  # a corner's aisle, on its flat
+
+
+def _lub_t(t, d):
+    # A point on a corner's flat, d out: t feet along it toward the side.
+    (nx, ny), k = _LUB_N, d + 23.36
+    return (nx * k - ny * t, ny * k + nx * t)
+
+
+def _lub_side(d):
+    return (32.0 + 0.4336 * d, d)  # where a side's flat ends
+
+
+def _lub_end(d):
+    return (d + 21.0, 11.75 + 0.395 * d)  # an end's
+
+
+def _lub_line(d):
+    return [(0.0, d), _lub_side(d), _lub_end(d), (d + 21.0, 0.0)]
+
+
+def _lub_low_z(r):
+    # Row r's floor (0 the first), the thirteen from the floor up.
+    return 0.3 * min(r, 2) + 0.84 * max(0, r - 2)
+
+
+def _lub_mid_z(r):
+    return _LUB_MID["z"] + _LUB_MID["rise"] * r
+
+
+def _lub_up_z(r):
+    return _LUB_UP["z"] + _LUB_UP["rise"] * r
+
+
+def _lub_miter(d0, d1, side=True, over=0.0):
+    # An aisle along the bend between two flats, so far in from it on the side's
+    # (or the end's).
+    f = _lub_side if side else _lub_end
+    (ax, ay), (bx, by) = f(d0), f(d1)
+    o = (over, 0.0) if side else (0.0, over)
+    return {"line": [(ax - o[0], ay - o[1]), (bx - o[0], by - o[1])]}
+
+
+def _lub_at(part, v, d):
+    # On a part's flat ("side", "corner" or "end"), d out: v feet along it, from
+    # the middle of a side or an end, on a corner's as _lub_t.
+    return (v, d) if part == "side" else (d + 21.0, v) if part == "end" else _lub_t(v, d)
+
+
+def _lub_bend(part, d):
+    # Where that flat ends: (from, to).
+    return (0.0, _lub_side(d)[0]) if part == "side" else (0.0, _lub_end(d)[1]) if part == "end" else (-5.78 - 0.3952 * d, 0.4336 * d - 21.87)
+
+
+_LUB_WAY = {"side": (0.0, 1.0), "corner": _LUB_N, "end": (1.0, 0.0)}
+
+
+def _lub_run(s, runs, sect, step=30.0):
+    # Upright and level pieces round one quarter: sect [(mat, (d, z), (d, z),
+    # way), ...], way "in", "out", "up" or "down"; runs [(part, from, to), ...]
+    # along the flats, each a number, what one is at d, or None: to the bend.
+    out = []
+    for part, lo, hi in runs:
+        nx, ny = _LUB_WAY[part]
+        for mat, (da, za), (db, zb), way in sect:
+            row = []
+            for d in (da, db):
+                b0, b1 = _lub_bend(part, d)
+                f = lambda v, b, d=d: b if v is None else v(d) if callable(v) else v  # noqa: E731
+                row.append((f(lo, b0), f(hi, b1), d))
+            w = max(r[1] - r[0] for r in row)
+            if w < 0.05:
+                continue
+            k = {"in": -1.0, "out": 1.0}.get(way, 0.0)
+            o = (nx * k * s[0], ny * k * s[1], {"up": 1.0, "down": -1.0}.get(way, 0.0))
+            n = max(1, math.ceil(w / step))
+            p = lambda r, i, part=part, n=n: _lub_at(part, r[0] + (r[1] - r[0]) * i / n, r[2])  # noqa: E731
+            for i in range(n):
+                pts = [(*p(row[0], i), za), (*p(row[0], i + 1), za), (*p(row[1], i + 1), zb), (*p(row[1], i), zb)]
+                out.append({"mat": mat, "pts": [_moo_p(x * s[0], y * s[1], z) for x, y, z in pts], "out": o})
+    return out
+
+
+def _lub_cheek(s, part, v, mat, pts, way):
+    # An upright piece square to a flat, v along it: pts [(d, z), ...], seen
+    # from further along it (way 1) or from nearer (-1).
+    ax, ay = {"side": (1.0, 0.0), "corner": (-_LUB_N[1], _LUB_N[0]), "end": (0.0, 1.0)}[part]
+    f = v if callable(v) else lambda d: v
+    return {"mat": mat, "pts": [_moo_p(x * s[0], y * s[1], z) for d, z in pts for x, y in [_lub_at(part, f(d), d)]], "out": (ax * way * s[0], ay * way * s[1], 0)}
+
+
+def _lub_stair(s, part, lo, hi, d0, d1, z0, z1, n, mats=("tread", "riserL"), step=0.0):
+    # n steps up a flat, from lo to hi along it.
+    out = []
+    for i in range(n):
+        a, b = d0 + (d1 - d0) * i / n, d0 + (d1 - d0) * (i + 1) / n
+        z, y = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+        out += _lub_run(s, [(part, lo, hi)], [(mats[1], (a, z), (a, y), "in"), (mats[0], (a, y), (b, y), "up")])
+    return out
+
+
+def _lub_q(mat, pts, o, s):
+    # A flat piece of one quarter: pts [(x, y, z), ...], seen from o.
+    return {"mat": mat, "pts": [_moo_p(x * s[0], y * s[1], z) for x, y, z in pts], "out": (o[0] * s[0], o[1] * s[1], o[2])}
+
+
+def _lub_rows(d0, rd, rows, f):
+    # A cut's side, [(D, st), ...], a point on the plan at each row's front.
+    return [(d0 + rd * r - 25.0, ("P", *f(d0 + rd * r))) for r in range(rows + 1)]
+
+
+# The upper decks' ends, on the corners' flats: square to their front, then away
+# along the tall walls each side of the corner's screen.
+_LUB_CUT = {"side": [(-4.0, 101.2), (-4.0, 120.4), (16.0, 141.4)], "end": [(-19.7, 101.2), (-19.7, 120.4), (-39.7, 141.4)]}
+# Their ways in: (the flat, its middle), along each.
+_LUB_VOMS = [("side", 15.9, 5.0), ("side", 47.0, 5.0), ("end", 0.0, 5.4)]
+_LUB_VOM_ROWS = 8
+
+
+def _lub_span(a, b, d, *only):
+    # A span of a deck between two places on the flats, (part, feet along it), as
+    # they are d out.
+    st = lambda p: ("P", *_lub_at(*p, d), d - 25.0)  # noqa: E731
+    return ("corner", st(a), st(b), *only)
+
+
+def _lub_decks():
+    steps = {"mats": ("tread", "riserL", "concreteL"), "seatW": 1.62}
+    st = lambda x, y=30.0: {"line": [(x, y), (x, 150.0)]}  # noqa: E731
+    en = lambda y, x=50.0: {"line": [(x, y), (170.0, y)]}  # noqa: E731
+    L, M, U = _LUB_LOW, _LUB_MID, _LUB_UP
+    rows = lambda f: _lub_rows(L["d"], L["rd"], 13, f)  # noqa: E731
+    low = {
+        "span": ("ring",), "front": L["d"] - 25.0, "rows": 13, "rd": L["rd"], "z0": 0.0, "rises": [(1, 0.3), (3, 0.84)], "wall": None, "foot": 0.0, "kind": "lower", "on": 9.0, **steps,
+        "aisles": [
+            {**st(_LUB_SIDE[0]), "w": 4.2}, {**_lub_miter(30.0, 80.0, over=2.2), "w": 4.2}, {**_lub_miter(30.0, 80.0, False, 1.7), "w": 3.4},
+            {"at": E(0.0), "w": 3.8},
+        ],
+        # (The ways out to the floor through two of its corners: a narrow one
+        # at the near left, all of the end's half open at the near right.)
+        "cuts": [
+            {"q": "nl", "rows": (0, 13), "a": rows(lambda d: _lub_t(-9.4, d)), "b": rows(lambda d: _lub_t(-16.2, d)), "open": 9.0},
+            {"q": "nr", "rows": (0, 13), "a": rows(_lub_end), "b": rows(lambda d: _lub_t(-9.6, d)), "open": 9.0},
+        ],
+        "kinds": [
+            # (The press's tables, far side; no first two rows behind the right basket.)
+            (("side", ("P", 13.4, 38.0, 13.0), "far"), 0, 2, "none"),
+            (("from", "fr", E(40.0), "nr", E(40.0)), 0, 1, "none"),
+            # (The landings and the steps down behind the ends' last row.)
+            (_lub_span(("end", 10.6), ("end", 21.2), 70.0), 12, 12, "none"),
+        ],
+    }
+    mid = {
+        "span": ("ring",), "front": M["d"] - 25.0, "rows": 18, "rd": M["rd"], "z0": M["z"], "rise": (M["rise"], 0.0), "wall": None, "kind": "lower", "on": 31.0, **steps,
+        "aisles": [
+            *({**st(x), "w": 4.0} for x in _LUB_SIDE), {**_lub_miter(70.0, 124.0, over=2.2), "w": 4.0}, {**_lub_miter(70.0, 124.0, False, 1.7), "w": 3.2},
+            {**{"line": [_lub_t(_LUB_MIDT, 70.0), _lub_t(_LUB_MIDT, 124.0)]}, "w": 4.0}, {**en(_LUB_END), "w": 3.8},
+        ],
+        # (Twelve of them in the middle and next to the bends, fourteen between, and
+        # to the corners' aisles.)
+        "short": [
+            (("side", ("P", 13.4, 100.0, 75.0)), 12), (_lub_span(("side", 13.4), ("side", 49.3), 100.0), 14), (_lub_span(("side", 49.3), ("side", 73.4), 105.0), 12),
+            (_lub_span(("side", 73.4), ("corner", -10.6), 105.0), 14), (("end", ("P", 121.0, 16.0, 75.0), "right"), 14),
+        ],
+    }
+    # ---- The upper decks.
+    way = {"rows": (0, _LUB_VOM_ROWS), "stairs": (-1, 1), "stairW": 2.9, "foot": U["z"], "door": 7.2, "accent": "slab", "wayMat": "slab", "h0": 2.4, "h1": 2.6, "hb": 2.6}
+    edge = {k: [_lub_t(*p) for p in v] for k, v in _LUB_CUT.items()}
+    up = {"front": U["d"] - 25.0, "rows": 15, "rd": U["rd"], "z0": U["z"], "rise": (U["rise"], 0.0), "wall": None, "kind": "lower", "slant": 6.0, **steps, "aisleW": 3.7}
+    urows = lambda f: [(U["d"] + U["rd"] * r - 25.0, ("P", *f(U["d"] + U["rd"] * r))) for r in range(_LUB_VOM_ROWS + 1)]  # noqa: E731
+    pair = lambda qs, a, b: [{"q": q, "rows": (0, _LUB_VOM_ROWS), "a": urows(a if q in qs else b), "b": urows(b if q in qs else a)} for q in QUARTERS_]  # noqa: E731
+    sides = {
+        **up, "span": ("side", ("P", *edge["side"][0])), "edge": {"lines": [edge["side"], edge["side"]]},
+        "aisles": [st(15.9), st(47.0), st(70.4), _lub_miter(100.0, 141.4, over=2.0)],
+        "ways": [{**way, "at": [S(15.9), S(47.0)], "w": 5.0}],
+        # (Those beside the bends: their one wall along them.)
+        "cuts": pair(("fr", "nl"), lambda d: (72.4, d), lambda d: (_lub_side(d)[0] - 3.6, d)),
+        "late": [(_lub_span(("side", 44.4), ("corner", -3.9), 103.0, "nl", "nr"), 2)],
+    }
+    ends = {
+        **up, "span": ("end", ("P", *edge["end"][0])), "edge": {"lines": [edge["end"], edge["end"]]},
+        "aisles": [en(17.9), en(48.6), _lub_miter(100.0, 141.4, False, 1.6)],
+        "ways": [{**way, "at": [E(0.0)], "w": 5.4, "stairs": ()}],
+        "cuts": pair(("fl", "nr"), lambda d: (d + 21.0, 50.6), lambda d: (d + 21.0, max(51.5, _lub_end(d)[1] - 3.4))),
+        "late": [(("end", ("P", 124.0, 25.5, 78.0)), 2)],
+    }
+    return [low, mid, sides, ends]
+
+
+# How far along the sides the suites' fronts run, the corners' too; each bay's
+# windows behind them; the doorways between.
+_LUB_BAYS = [("side", None, 13.6), ("side", 17.1, 45.2), ("side", 49.4, 74.7), ("corner", 2.0, 24.4)]
+_LUB_PANES = [("side", 1.8, 10.6), ("side", 18.5, 26.2), ("side", 29.3, 34.9), ("side", 36.4, 43.4), ("side", 50.2, 58.9), ("side", 62.9, 73.2), ("corner", 6.9, 23.6)]
+_LUB_DOORS = [("side", 14.6, 17.4), ("side", 45.6, 49.0), ("side", 79.4, 83.0)]
+_LUB_IN = 119.6  # the suites' back wall
+
+
+def _lub_slope(d):
+    # The sloping concrete at the upper decks' ends, along their rows.
+    return 41.75 + (d - _LUB_FRONT) * 0.5445
+
+
+def _lub_panels():
+    out = []
+    lo_w, hi_w = 9.0, _LUB_MID["z"]
+    top = {12: _lub_mid_z(11), 14: _lub_mid_z(13), 18: _lub_mid_z(17)}  # the last rows' floors
+    back = {n: _LUB_MID["d"] + _LUB_MID["rd"] * n for n in top}
+    midin, midout = lambda d: _LUB_MIDT + 2.1, lambda d: _LUB_MIDT - 2.1  # noqa: E731
+    mitre = lambda k: lambda d: _lub_side(d)[0] - k  # noqa: E731
+    emitre = lambda k: lambda d: _lub_end(d)[1] - k  # noqa: E731
+    for s in _LUB_ALL:
+        q = ("f" if s[1] < 0 else "n") + ("l" if s[0] < 0 else "r")
+        run = lambda runs, sect, s=s: _lub_run(s, runs, sect)  # noqa: E731
+        cheek = lambda *a, s=s: _lub_cheek(s, *a)  # noqa: E731
+        stair = lambda *a, s=s, **k: _lub_stair(s, *a, **k)  # noqa: E731
+        # ---- The low wall behind row 13, its pale cap; the steps up over it.
+        gaps = [("side", _LUB_SIDE[0] - 2.1, _LUB_SIDE[0] + 2.1), ("side", mitre(4.3), mitre(0.1)), ("end", emitre(3.4), emitre(0.0))]
+        wall = [("side", None, gaps[0][1]), ("side", gaps[0][2], gaps[1][1]), ("side", gaps[1][2], None), ("end", 15.5, gaps[2][1])]
+        hole = {"nl": [("corner", None, -16.2), ("corner", -9.4, None)], "nr": [("corner", -9.4, None)]}.get(q, [("corner", None, None)])
+        w = _LUB_WALL
+        out += run(wall + hole, [("slab", (w, lo_w), (w, hi_w - 0.6), "in")])
+        out += run([*wall, ("corner", None, None)], [("panel", (w - 0.12, hi_w - 0.45), (w - 0.12, hi_w + 0.05), "in"), ("panel", (w - 0.12, hi_w + 0.05), (w + 0.4, hi_w + 0.05), "up"), ("tread", (w + 0.4, hi_w), (73.9, hi_w), "up")])
+        for g in gaps:
+            out += stair(*g, 66.9, 73.9, _lub_low_z(10) + 0.02, hi_w, 7)
+            for v, way in ((g[1], -1), (g[2], 1)):
+                out.append(cheek(g[0], v, "slab", [(66.9, _lub_low_z(10)), (69.4, _lub_low_z(11)), (69.5, 9.0), (72.1, 9.0), (73.9, 9.0), (73.9, hi_w), (72.9, hi_w), (66.9, _lub_low_z(10) + 0.7)], way))
+        # The ends' middle: a walk in under row 14 behind the last row, open to
+        # the dark; a landing each side of it, steps down from that.
+        e = _LUB_END + 2.6
+        out += run([("end", None, 15.5)], [("slab", (w, 11.6), (w, hi_w - 0.6), "in"), ("panel", (w - 0.12, hi_w - 0.6), (w - 0.12, hi_w + 0.12), "in"), ("panel", (w - 0.12, hi_w + 0.12), (73.9, hi_w + 0.12), "up"), ("tunnelFloor", (w, 9.0), (w + 6.0, 9.0), "up"), ("black", (w + 6.0, 9.0), (w + 6.0, 11.6), "in"), ("black", (w, 11.6), (w + 6.0, 11.6), "down")])
+        out.append(cheek("end", 15.5, "slab", [(w, 9.0), (w + 6.0, 9.0), (w + 6.0, 11.6), (w, 11.6)], -1))
+        out += run([("end", 15.5, e)], [("slab", (69.4, 9.0), (69.4, hi_w), "in"), ("concreteL", (69.4, hi_w + 0.02), (73.9, hi_w + 0.02), "up")])
+        out.append(cheek("end", e, "slab", [(69.4, 9.0), (73.9, 9.0), (73.9, hi_w), (69.4, hi_w)], 1))
+        n = 5
+        for i in range(n):
+            a, b = 15.5 - 0.95 * i, 15.5 - 0.95 * (i + 1)
+            z = hi_w - (hi_w - 9.0) * (i + 1) / n
+            out += run([("end", b, a)], [("tread", (69.4, z), (72.1, z), "up"), ("slab", (69.4, 9.0), (69.4, z), "in")])
+            out.append(cheek("end", a, "riserL", [(69.4, z), (72.1, z), (72.1, z + (hi_w - 9.0) / n), (69.4, z + (hi_w - 9.0) / n)], -1))
+        # ---- The ways out to the floor, black cloth down their walls.
+        if q == "nl":
+            out += run([("corner", -16.2, -9.4)], [("tunnelFloor", (37.4, 0.02), (112.0, 0.02), "up"), ("black", (w, 9.6), (112.0, 9.6), "down"), ("black", (112.0, 0.0), (112.0, 9.6), "in"), ("black", (w, 9.6), (w, hi_w - 0.6), "in")])
+            for v, way in ((-16.2, 1), (-9.4, -1)):
+                out.append(cheek("corner", v, "tunnelWall", [(w, 0.0), (112.0, 0.0), (112.0, 9.6), (w, 9.6)], way))
+        if q == "nr":
+            out += run([("corner", None, -9.4)], [("tunnelFloor", (37.4, 0.02), (w, 0.02), "up"), ("black", (w, 0.0), (w, hi_w - 0.6), "in")])
+        # ---- Behind the sides' shorter blocks: a ledge, a floor behind it.
+        d12, d14, d18, ds = back[12], back[14], back[18], _LUB_SUITE
+        for r in (("side", None, 13.4), ("side", 49.3, mitre(4.3))):
+            out += run([r], [("slab", (d12, top[12]), (d12, 27.1), "in"), ("panel", (d12, 27.1), (d12 + 0.6, 27.1), "up"), ("slab", (d12 + 0.6, 26.4), (d12 + 0.6, 27.1), "out"), ("concreteL", (d12 + 0.6, 26.4), (ds, 26.4), "up"), ("slab", (ds, 26.4), (ds, 27.0), "in")])
+        for v, way in ((13.4, 1), (49.3, -1), (mitre(4.3), 1)):
+            out.append(cheek("side", v, "slab", [(d12, top[12]), (ds, top[14]), (ds, 27.1), (d12, 27.1)], way))
+        # ---- The suites: their low front, the floor in them, a wall of glass.
+        out += run(_LUB_BAYS, [("slab", (ds, top[14]), (ds, _LUB_SUITE_Z), "in"), ("slab", (ds, _LUB_SUITE_Z), (ds + 0.7, _LUB_SUITE_Z), "up"), ("slab", (ds + 0.7, 31.2), (ds + 0.7, _LUB_SUITE_Z), "out")])
+        out += run([("side", None, None), ("corner", 2.0, None)], [("tunnelFloor", (ds + 0.7, 31.2), (_LUB_IN, 31.2), "up"), ("cream", (_LUB_IN, 31.2), (_LUB_IN, _LUB_UNDER), "in")])
+        for part, a, b in _LUB_BAYS:
+            for v, way in ((a, -1), (b, 1)):
+                if v is not None:
+                    out += [cheek(part, v, "slab", [(ds, top[14]), (_LUB_IN, top[14] + 2.0), (_LUB_IN, 31.2), (ds + 3.2, _LUB_SUITE_Z), (ds, _LUB_SUITE_Z)], way), cheek(part, v, "slab", [(ds + 0.7, 31.2), (_LUB_IN, 31.2), (ds + 3.2, _LUB_SUITE_Z), (ds + 0.7, _LUB_SUITE_Z)], -way)]
+        for part, a, b in _LUB_PANES:
+            out += run([(part, a, b)], [("suiteWall", (_LUB_IN - 0.12, 31.4), (_LUB_IN - 0.12, 38.3), "in")])
+            n = max(2, round((b - a) / 2.7))
+            for i in range(n + 1):
+                v = a + (b - a) * i / n
+                out += run([(part, v - 0.11, v + 0.11)], [("alum", (_LUB_IN - 0.22, 31.4), (_LUB_IN - 0.22, 38.3), "in")])
+        for part, a, b in _LUB_DOORS:
+            out += run([(part, a, b)], [("cream", (_LUB_IN - 0.12, 31.3), (_LUB_IN - 0.12, 38.0), "in")])
+        # The steps up to them.
+        for part, a, b in (("side", 13.6, 17.1), ("side", 45.2, 49.4), ("side", 74.7, None), ("corner", 24.4, None)):
+            out += stair(part, a, b, ds - 0.6, _LUB_IN - 1.6, top[14] + 0.02, 31.2, 6)
+        # ---- The walk behind the ends and round to the corner's aisle.
+        h = _LUB_WALK
+        out += run([("end", 16.0 if s[0] > 0 else None, None), ("corner", None, midout)], [("slab", (d18, top[18]), (d18, h), "in"), ("concreteL", (d18, h), (_LUB_BACK, h), "up"), ("cream", (_LUB_BACK, h), (_LUB_BACK, _LUB_UNDER), "in")])
+        out += run([("corner", midin, 2.0)], [("slab", (d14, top[14]), (d14, h), "in"), ("concreteL", (d14, h), (_LUB_BACK, h), "up"), ("cream", (_LUB_BACK, h), (_LUB_BACK, _LUB_UNDER), "in")])
+        out += run([("corner", midout, midin)], [("concreteL", (d18, h), (_LUB_BACK, h), "up"), ("slab", (d18, top[18]), (d18, h), "in"), ("cream", (_LUB_BACK, h), (_LUB_BACK, _LUB_UNDER), "in")])
+        out.append(cheek("corner", _LUB_MIDT + 2.1, "slab", [(d14, top[14]), (d18, top[18]), (d18, h), (d14, h)], -1))
+        out.append(cheek("corner", 2.0, "cream", [(_LUB_IN, h), (_LUB_BACK, h), (_LUB_BACK, _LUB_UNDER), (_LUB_IN, _LUB_UNDER)], -1))
+        # ---- The upper decks' front: the ribbon, their underside.
+        f = _LUB_FRONT
+        rim = [("side", None, None), ("corner", -4.0, None), ("corner", None, -19.7), ("end", None, None)]
+        out += run(rim, [("slab", (f, 41.75), (f + 0.35, 41.75), "up"), ("slab", (f + 0.35, 39.6), (f + 0.35, 41.75), "out")])
+        out += run([("side", None, None), ("corner", -7.5, None), ("corner", None, -16.2), ("end", None, None)], [("suiteCeil", (f, _LUB_UNDER), (_LUB_OUT, _LUB_UNDER), "down")])
+        # The rows left out along them: a walk there.
+        z3 = _lub_up_z(2)
+        if s[1] > 0:
+            out += run([("side", 44.4, None), ("corner", -4.0, None)], [("concreteL", (f + 0.35, 39.8), (106.8, 39.8), "up"), ("riserL", (106.8, 39.8), (106.8, z3), "in")])
+            out.append(cheek("side", 44.4, "riserL", [(101.5, 39.6), (104.15, 39.6), (104.15, 41.15), (106.8, 41.15), (106.8, 39.6)], 1))
+        out += run([("end", None, 25.5)], [("concreteL", (f + 0.35, 39.8), (106.8, 39.8), "up"), ("riserL", (106.8, 39.8), (106.8, z3), "in"), ("slab", (f, 41.75), (f, 43.2), "in"), ("slab", (f, 43.2), (f + 0.35, 43.2), "up"), ("slab", (f + 0.35, 41.75), (f + 0.35, 43.2), "out")])
+        out.append(cheek("end", 25.5, "riserL", [(101.5, 39.6), (104.15, 39.6), (104.15, 41.15), (106.8, 41.15), (106.8, 39.6)], -1))
+        # The wall behind them, the dark over it.
+        o = _LUB_OUT
+        wx, wy = (109.2, o), (o + 21.0, 82.4)  # its ends, past the bends
+        for p, q2, n_ in (((0.0, o), wx, (0, -s[1])), ((o + 21.0, 0.0), wy, (-s[0], 0))):
+            p, q2 = ((x * s[0], y * s[1]) for x, y in (p, q2))
+            out += [_moo_up("slab", p, q2, 60.6, 76.5, n_), _moo_up("ceiling", p, q2, 76.5, _LUB_ROOF, n_)]
+        z = _lub_up_z(14)
+        out += [_moo_flat("concreteL", pts, z, s) for pts in ([_lub_side(o), wx, _lub_t(16.0, o)], [_lub_end(o), wy, _lub_t(-39.7, o)])]
+        # The ways in beside the bends: a wall along each side, the lit doorway
+        # under the row behind.
+        z0, z8, d0, d8 = _LUB_UP["z"], _lub_up_z(8), f + 0.35, 101.5 + 8 * _LUB_UP["rd"]
+        for part, a, b in (("side", 72.4, mitre(3.9)), ("end", 50.6, lambda d: max(51.5, _lub_end(d)[1] - 3.4))):
+            out += run([(part, a, b)], [("tunnelFloor", (d0, z0 + 0.03), (d8, z0 + 0.03), "up"), ("suiteLight", (d8, z0), (d8, 46.9), "in"), ("slab", (d8, 46.9), (d8, 50.6), "in"), ("fascia", (d8, 50.6), (d8, z8 + 0.6), "in"), ("slab", (d8, z8 + 0.6), (d8 + 0.5, z8 + 0.6), "up"), ("slab", (d8 + 0.5, z8), (d8 + 0.5, z8 + 0.6), "out")])
+            for v, way in ((a, 1), (b, -1)):
+                v2 = (lambda d, v=v, way=way: (v(d) if callable(v) else v) - way * 0.5)  # noqa: E731
+                line = [(d0, z0 + 2.4), (d8, z8 + 2.4)]
+                out += [cheek(part, v, "slab", [(d0, z0), (d8, z0), *line[::-1]], way), cheek(part, v2, "slab", [(d0, z0), (d8, z8 - 1.55), *line[::-1]], -way)]
+                out += run([(part, *((v2, v) if way > 0 else (v, v2)))], [("slab", *line, "up"), ("slab", (d0, z0), (d0, z0 + 2.4), "in")])
+        out += [_moo_flat("suiteLight", [(x - 0.55, y - 0.55), (x + 0.55, y - 0.55), (x + 0.55, y + 0.55), (x - 0.55, y + 0.55)], 62.36, s, -1) for x, y in [(4.4 + 8.8 * i, 70.5) for i in range(9)] + [(86.3, 4.4 + 8.8 * i) for i in range(7)]]
+        # ---- The corner between them: a wall down each deck's end, the gap over
+        # the way up from the walk, a gabled wall across the back of it; over that
+        # the screen, let in between two tall walls.
+        def tq(mat, pts, o3, s=s):
+            # pts [(feet from the corner's middle, d, z), ...], seen from o3 (out, along).
+            out.append(_lub_q(mat, [(*_lub_t(-11.85 + t, d), z) for t, d, z in pts], (o3[0] * _LUB_N[0] - o3[1] * _LUB_N[1], o3[0] * _LUB_N[1] + o3[1] * _LUB_N[0], o3[2]), s))
+
+        g, zz, u, top_ = 123.5, _lub_slope, 7.85, _LUB_ROOF
+        for m in (1.0, -1.0):
+            j = 4.35 * m  # the way through's side
+            e = u * m
+            # (The deck's end, its edge; the wall's own top out to the seats.)
+            tq("slab", [(e, f, _LUB_UNDER), (j, g, _LUB_UNDER), (j, g, zz(g)), (e, f, zz(f))], (0, -m, 0))
+            tq("concreteL", [(e, f, zz(f)), (j, g, zz(g)), (u * m + 2.2 * m, 121.0, zz(121.0)), (e, 120.4, zz(120.4)), (e + 0.02 * m, 112.0, zz(112.0))], (0, 0, 1))
+            tq("concreteL", [(j, g, zz(g)), (0.0, g, zz(g)), (0.0, g + 1.0, zz(g)), (u * m + 2.2 * m, 121.0, zz(121.0))], (0, 0, 1))
+            far = (40.35, 152.9) if m > 0 else (-39.0, 151.5)
+            tq("concreteL", [(e, 120.4, zz(120.4)), (u * m + 2.2 * m, 121.0, zz(121.0)), (30.3 * m, 142.3, zz(o)), (27.85 * m, o, zz(o))], (0, 0, 1))
+            # (The tall walls, back from the screen.)
+            tq("plaster", [(*far, 60.0), (30.3 * m, 142.3, 60.0), (10.05 * m, 121.0, zz(121.0) - 1.0), (10.05 * m, 121.0, top_), (*far, top_)], (-1, -m, 0))
+            tq("plaster", [(10.05 * m, 121.0, zz(121.0) - 1.0), (8.9 * m, 121.0, zz(121.0) - 1.0), (8.9 * m, 121.0, top_), (10.05 * m, 121.0, top_)], (-1, 0, 0))
+            tq("black", [(8.9 * m, 121.0, zz(121.0) - 1.0), (8.9 * m, 131.0, zz(121.0) - 1.0), (8.9 * m, 131.0, top_), (8.9 * m, 121.0, top_)], (0, -m, 0))
+            # (The way through: a pier each side, its own walls.)
+            tq("slab", [(j, g, _LUB_WALK), (e, g, _LUB_WALK), (e, g, _LUB_UNDER), (j, g, _LUB_UNDER)], (-1, 0, 0))
+            tq("slab", [(e, g, _LUB_WALK), (e, g + 3.0, _LUB_WALK), (e, g + 3.0, _LUB_UNDER), (e, g, _LUB_UNDER)], (0, m, 0))
+            tq("slab", [(e, g + 3.0, _LUB_WALK), (j, g + 3.0, _LUB_WALK), (j, g + 3.0, _LUB_UNDER), (e, g + 3.0, _LUB_UNDER)], (1, 0, 0))
+            tq("cream", [(j, g, _LUB_WALK), (j, g + 3.0, _LUB_WALK), (j, g + 3.0, 44.0), (j, g, 44.0)], (0, -m, 0))
+            tq("cream", [(j, g + 3.0, _LUB_UNDER), (j, _LUB_BACK, _LUB_UNDER), (j, _LUB_BACK, 44.0), (j, g + 3.0, 44.0)], (0, -m, 0))
+        tq("cream", [(-4.35, g, 44.0), (4.35, g, 44.0), (4.35, g, 46.2), (-4.35, g, 46.2)], (-1, 0, 0))
+        tq("slab", [(-4.35, g, 46.2), (4.35, g, 46.2), (4.35, g, zz(g)), (-4.35, g, zz(g))], (-1, 0, 0))
+        tq("suiteCeil", [(-4.35, g, 44.0), (4.35, g, 44.0), (4.35, _LUB_BACK, 44.0), (-4.35, _LUB_BACK, 44.0)], (0, 0, -1))
+        tq("cream", [(-4.35, _LUB_BACK - 0.05, _LUB_UNDER), (4.35, _LUB_BACK - 0.05, _LUB_UNDER), (4.35, _LUB_BACK - 0.05, 44.0), (-4.35, _LUB_BACK - 0.05, 44.0)], (-1, 0, 0))
+        tq("black", [(-8.9, 131.0, 50.0), (8.9, 131.0, 50.0), (8.9, 131.0, top_), (-8.9, 131.0, top_)], (-1, 0, 0))
+        tq("black", [(-8.9, 121.0, zz(g) + 0.02), (8.9, 121.0, zz(g) + 0.02), (8.9, 131.0, zz(g) + 0.02), (-8.9, 131.0, zz(g) + 0.02)], (0, 0, 1))
+    out += _lub_block()
+    return out
+
+
+def _lub_hall():
+    # What stands in the walk behind the ends: square columns, arches let into its
+    # back wall, the left end's stair and doors.
+    out = []
+    x, h = _LUB_BACK + 21.0, _LUB_WALK
+    for sx, ys in ((-1.0, (-56.6, -40.7, -23.8, -15.3, 7.2, 14.6, 42.0, 60.0)), (1.0, (-91.0, -45.8, -20.8, 20.8, 45.8, 91.0))):
+        for y in ys:
+            a, b, c = sx * 146.5, sx * 148.5, 1.0
+            out += [_moo_up("panel", (a, y - c), (a, y + c), h, _LUB_UNDER, (-sx, 0)), *(_moo_up("panel", (a, y + o * c), (b, y + o * c), h, _LUB_UNDER, (0, o)) for o in (-1, 1)), _moo_up("panel", (b, y - c), (b, y + c), h, _LUB_UNDER, (sx, 0))]
+    for sx, ys in ((-1.0, (-49.0, -31.8, 28.0)), (1.0, (-51.0, -33.0, 35.3, 51.0))):
+        for y in ys:
+            x_ = sx * (x - 0.12)
+            out.append({"mat": "plaster", "pts": [_moo_p(x_, y + u, h + z) for u, z in ((-3.6, 0.0), (3.6, 0.0), (3.6, 3.6), (2.4, 4.9), (0.0, 5.5), (-2.4, 4.9), (-3.6, 3.6))], "out": (-sx, 0, 0)})
+    x_ = -(x - 0.12)
+    out += [_moo_up("black", (x_, y - 1.6), (x_, y + 1.6), h, h + 5.0, (1, 0)) for y in (20.5,)]
+    return out
+
+
+def _lub_block():
+    # The grey block behind the right end's middle, its dark windows, the sign on it
+    # left dark.
+    x, y0, y1 = 132.3, -14.3, 15.4
+    z0 = _lub_mid_z(13)
+    return [
+        _moo_up("slab", (x, y0), (x, y1), z0, 35.4, (-1, 0)),
+        _moo_up("suiteWall", (x + 0.1, y0), (x + 0.1, y1), 35.4, _LUB_UNDER, (-1, 0)),
+        *(_moo_up("slab", (x, y), (x + 25.0, y), z0, _LUB_UNDER, (0, o)) for y, o in ((y0, -1), (y1, 1))),
+        *(_moo_up("alum", (x, y - 0.12), (x, y + 0.12), 35.4, _LUB_UNDER, (-1, 0)) for y in (y0 + 29.7 * i / 6 for i in range(7))),
+        _moo_up("black", (x - 0.2, -11.8), (x - 0.2, 11.8), 32.4, 34.7, (-1, 0)),
+    ]
+
+
+def _lub_numbers():
+    # The upper sections' numbers, white on a dark plate high on the wall behind each.
+    out = []
+    d = _LUB_OUT - 0.1
+    at = {}
+    for i, x in enumerate((-80.5, -57.4, -28.4, 0.0, 28.4, 57.4, 80.0)):
+        at[214 + i] = ((x, -d), (0, 1))
+        at[(204 - i) if i < 4 else (236 - i)] = ((x, d), (0, -1))
+    for i, y in enumerate((58.7, 33.1, 0.0, -33.1, -58.7)):
+        at[207 + i] = ((-d - 21.0, y), (1, 0))
+        at[227 - i] = ((d + 21.0, y), (-1, 0))
+    for n, sx, sy in ((206, -1, 1), (212, -1, -1), (222, 1, -1), (228, 1, 1)):
+        at[n] = ((sx * (d + 21.0), sy * 79.2), (-sx, 0))
+    for n, sx, sy in ((205, -1, 1), (213, -1, -1), (221, 1, -1), (229, 1, 1)):
+        at[n] = ((sx * 104.9, sy * d), (0, -sy))
+    for n, ((x, y), o) in at.items():
+        rx, ry = o[1], -o[0]
+        zc = 69.7 if n in (205, 206, 212, 213, 221, 222, 228, 229) else 68.0
+        at_ = lambda u, z, k, x=x, y=y, o=o: _moo_p(x + rx * u + o[0] * k, y + ry * u + o[1] * k, z)  # noqa: E731
+        out.append({"mat": "black", "pts": [at_(u, z, 0.0) for u, z in ((-2.5, zc - 1.6), (2.5, zc - 1.6), (2.5, zc + 1.6), (-2.5, zc + 1.6))], "out": (*o, 0)})
+        t = 0.36
+        for j, c in enumerate(str(n)):
+            for a, b, c0, c1 in _CRI_DIGITS[c]:
+                u0, u1 = (((j - 1) * 4.0 - 1.5 + v) * t for v in (a, b))
+                out.append({"mat": "panel", "pts": [at_(u, zc + (z - 2.5) * t, 0.08) for u, z in ((u0, c0), (u1, c0), (u1, c1), (u0, c1))], "out": (*o, 0)})
+    return out
+
+
+def _lub_blocks():
+    # The loose chairs: on the floor behind the sides' ledges, in the suites, along
+    # the walk's rail and the upper decks'.
+    out = []
+
+    def row(s, part, a, b, d, z, kind, seatW=1.9, rows=1, **more):
+        nx, ny = _LUB_WAY[part]
+        x, y = _lub_at(part, (a + b) / 2, d)
+        out.append({"at": (47.0 + x * s[0], 25.0 + y * s[1]), "face": math.degrees(math.atan2(-ny * s[1], -nx * s[0])), "w": b - a, "rows": rows, "pitch": 2.7, "z0": z, "foot": z, "rise": 0.0, "kind": kind, "seatW": seatW, **more})
+
+    for s in _LUB_ALL:
+        for part, a, b in _LUB_BAYS:
+            a = 0.3 if a is None else a
+            w = (b - a) / 2 - 0.8
+            for m in ((a + b) / 2,) if b - a < 15 else (a + 0.6 + w / 2, b - 0.6 - w / 2):
+                row(s, part, m - w / 2, m + w / 2, _LUB_SUITE + 0.8, 31.2, "lower", 1.75, 2)
+        # (Black ones, a red one between each two.)
+        def pairs(part, a, b, d, z, w):
+            row(s, part, a, b - w, d, z, "dark", 2 * w)
+            row(s, part, a + w, b, d, z, "lower", 2 * w)
+
+        pairs("side", 0.6, 13.0, 108.0, 26.4, 2.3)
+        pairs("side", 51.0, 73.0, 108.0, 26.4, 2.3)
+        for a, b in ((22.0 if s[0] > 0 else 2.0, 38.0), (42.0, 58.0)):
+            pairs("end", a, b, 124.6, _LUB_WALK, 2.7)
+        pairs("corner", -50.0, -18.0, 124.6, _LUB_WALK, 2.7)
+        if s[1] > 0:
+            pairs("side", 51.0, 71.0, 102.2, 39.8, 2.4)
+    return out
+
+
+def _lub_boxes():
+    box = lambda mat, x0, x1, y0, y1, z0, z1: {"mat": mat, "x": (47.0 + min(x0, x1), 47.0 + max(x0, x1)), "y": (25.0 + min(y0, y1), 25.0 + max(y0, y1)), "z": (z0, z1)}  # noqa: E731
+    out = []
+    # The press's tables on the far side's first three rows.
+    out += [box("panel", -13.2, 13.2, -d, -d - 1.6, z + 2.3, z + 2.45) for d, z in ((37.6, 0.0), (40.3, 0.3), (43.0, 0.6))]
+    out += [box("panel", -13.2, 13.2, -d, -d - 0.08, z + 0.6, z + 2.3) for d, z in ((37.6, 0.0), (40.3, 0.3), (43.0, 0.6))]
+    # The grid hung under the roof: white, open, over the left half and along
+    # both sides to the right.
+    z0, z1 = 77.0, 78.0
+    bar = lambda *a: out.append(box("cream", *a, z0, z1))  # noqa: E731
+    for i in range(9):
+        x = -90.0 + 7.875 * i
+        bar(x - 0.15, x + 0.15, -66.0, 66.0)
+    for i in range(18):
+        y = -66.0 + 7.765 * i
+        bar(-90.0, 36.0 if abs(y) > 20.0 else -27.0, y - 0.15, y + 0.15)
+    for i in range(1, 9):
+        x = -27.0 + 7.875 * i
+        for sy in (-1, 1):
+            bar(x - 0.15, x + 0.15, sy * 19.4, sy * 66.0)
+    # The catwalk round the floor.
+    x, y, z = 79.3, 63.5, 64.4
+    for sy in (-1, 1):
+        out.append(box("panel", -x - 5.0, x + 5.0, sy * y, sy * (y + 5.0), z, z + 0.8))
+    for sx in (-1, 1):
+        out.append(box("panel", sx * x, sx * (x + 5.0), -y, y, z, z + 0.8))
+    # The loudspeakers hung inside it.
+    out += [box("black", sx * a - 1.8, sx * a + 1.8, sy * b - 1.5, sy * b + 1.5, 62.6, 67.2) for sx in (-1, 1) for sy in (-1, 1) for a, b in ((66.0, 50.0), (72.0, 42.0))]
+    # The platforms for cameras at the top of the decks.
+    out += [box("slab", 11.0, 19.0, -133.0, -141.0, 57.5, 61.2), box("slab", 11.0, 20.0, 133.0, 141.0, 57.5, 61.2), box("slab", 154.0, 162.0, -6.0, 6.0, 57.5, 61.2)]
+    return out
+
+
+def _lub_columns():
+    out = []
+    for sx, sy in _LUB_ALL:
+        for x, d in ((12.9, 118.0), (78.0, 117.2)):
+            out.append({"mat": "cream", "at": (47.0 + sx * x, 25.0 + sy * d), "r": 1.4, "z": (31.2, _LUB_UNDER), "n": 12})
+        # The round lamps hung along the catwalk's outside.
+        for x, y in [(4.4 + 8.8 * i, 70.5) for i in range(9)] + [(86.3, 4.4 + 8.8 * i) for i in range(7)]:
+            out.append({"mat": "panel", "at": (47.0 + sx * x, 25.0 + sy * y), "r": 0.85, "z": (62.4, 63.3), "n": 6})
+    return out
+
+
+def _lub_cables():
+    out = []
+    pipe = lambda mat, r, *line, n=3: out.append({"mat": mat, "line": [_moo_p(*p) for p in line], "r": r, "n": n})  # noqa: E731
+    for s in _LUB_ALL:
+        P = lambda part, v, d, z, s=s: (_lub_at(part, v, d)[0] * s[0], _lub_at(part, v, d)[1] * s[1], z)  # noqa: E731
+        # Up the steps over the low wall.
+        for part, vs in (("side", (13.4, 17.4)), ("side", (_lub_side(72.0)[0] - 4.2, _lub_side(72.0)[0] - 0.2)), ("end", (_lub_end(72.0)[1] - 3.3, _lub_end(72.0)[1] - 0.1))):
+            for v in vs:
+                for h in (1.6, 3.0):
+                    pipe("alum", 0.08, P(part, v, 67.2, 7.5 + h), P(part, v, 73.6, 12.4 + h))
+                for d, z in ((67.2, 7.5), (73.6, 12.4)):
+                    pipe("alum", 0.08, P(part, v, d, z), P(part, v, d, z + 3.0))
+        # The ends' landings.
+        for h in (1.6, 3.0):
+            pipe("alum", 0.08, P("end", 20.6, 69.6, 12.4 + h), P("end", 15.5, 69.6, 12.4 + h), P("end", 10.8, 69.6, 9.0 + h))
+        for v, z in ((20.6, 12.4), (15.5, 12.4), (10.8, 9.0)):
+            pipe("alum", 0.08, P("end", v, 69.6, z), P("end", v, 69.6, z + 3.0))
+        # Along the walk behind the ends.
+        lines = [[P("end", 16.0 if s[0] > 0 else 0.0, 123.7, _LUB_WALK), P("end", _lub_end(123.7)[1], 123.7, _LUB_WALK), P("corner", _LUB_MIDT - 2.1, 123.7, _LUB_WALK)], [P("corner", _LUB_MIDT + 2.1, 112.7, _LUB_WALK), P("corner", 2.0, 112.7, _LUB_WALK)]]
+        # Along the upper decks' front where a walk is.
+        if s[1] > 0:
+            lines.append([P("side", 45.0, 101.4, 41.75), P("side", _lub_side(101.4)[0], 101.4, 41.75), P("corner", -4.0, 101.4, 41.75)])
+        # Along the low wall, before row 14.
+        for ln in ([(0.0, 12.9)], [(17.9, _lub_side(72.6)[0] - 4.6)]):
+            lines.append([P("side", v, 72.6, 12.4) for v in ln[0]])
+        lines += [[P("side", _lub_side(72.6)[0], 72.6, 12.4), P("corner", _lub_bend("corner", 72.6)[0], 72.6, 12.4)], [P("end", 21.0, 72.6, 12.4), P("end", _lub_end(72.6)[1] - 3.6, 72.6, 12.4)]]
+        for ln in lines:
+            h = 1.5 if ln[0][2] < 20 else 3.2 if ln[0][2] < 40 else 1.4
+            for k in (h / 2, h) if h > 3 else (h,):
+                pipe("steel", 0.06, *((x, y, z + k) for x, y, z in ln))
+            for a, b in zip(ln, ln[1:]):
+                n = max(1, round(math.dist(a, b) / 8.0))
+                for i in range(n + 1):
+                    p = [a[j] + (b[j] - a[j]) * i / n for j in range(3)]
+                    pipe("steel", 0.06, p, (p[0], p[1], p[2] + h))
+        # The white gable over the corner's way up.
+        pipe("cream", 0.4, P("corner", -7.6, 122.9, 48.6), P("corner", -11.85, 122.9, 52.2), P("corner", -16.1, 122.9, 48.6), n=4)
+        # The catwalk's rails, what it hangs from.
+        for z in (67.0, 68.6):
+            for x, y in ((79.3, 63.5), (84.3, 68.5)):
+                pipe("cream", 0.09, (s[0] * x, 0.0, z), (s[0] * x, s[1] * y, z), (0.0, s[1] * y, z))
+        for x in (0.0, 13.2, 26.4, 39.6, 52.8, 66.0, 79.3):
+            pipe("cream", 0.12, (s[0] * x, s[1] * 63.5, 64.4), (s[0] * x, s[1] * 63.5, 77.0))
+        for y in (0.0, 15.9, 31.8, 47.6):
+            pipe("cream", 0.12, (s[0] * 79.3, s[1] * y, 64.4), (s[0] * 79.3, s[1] * y, 77.0))
+        # The two pipes of floodlights along the sides.
+        for z, a, b in ((74.0, 0.0, 58.0), (71.0, 30.0, 58.0)):
+            pipe("cream", 0.1, (s[0] * a, s[1] * 65.0, z + 0.9), (s[0] * b, s[1] * 65.0, z + 0.9))
+        # The roof's trusses.
+        for y, x0, x1 in ((21.0, -27.0, 63.0),):
+            if s[0] > 0:
+                for z in (80.0, 90.0):
+                    pipe("cream", 0.45, (x0, s[1] * y, z), (x1, s[1] * y, z), n=4)
+                for i in range(6):
+                    a, b = x0 + 15.0 * i, x0 + 15.0 * (i + 1)
+                    pipe("cream", 0.25, (a, s[1] * y, 90.0), ((a + b) / 2, s[1] * y, 80.0), (b, s[1] * y, 90.0))
+        if s[0] > 0:
+            for z in (80.0, 90.0):
+                pipe("cream", 0.45, (63.0, 0.0, z), (63.0, s[1] * 66.0, z), n=4)
+            for i in range(5):
+                a, b = 13.2 * i, 13.2 * (i + 1)
+                pipe("cream", 0.25, (63.0, s[1] * a, 90.0), (63.0, s[1] * (a + b) / 2, 80.0), (63.0, s[1] * b, 90.0))
+    return out
+
+
+def _lubbock(own):
+    # own: Texas Tech's words and marks on its walls.
+    return {
+        "SIDE_BACK": _LUB_LOW["d"] - 25.0,
+        "END_BACK": _LUB_LOW["d"] + 21.0 - 47.0,
+        "RC": 4.0,
+        "FACETS": [_lub_side(_LUB_LOW["d"]), _lub_end(_LUB_LOW["d"])],
+        "SEAT_W": 1.6,
+        "WALL": "plain",
+        "SEAT": "#7a0e1d",
+        "SEAT_UPPER": "#7a0e1d",
+        "SEAT_DARK": "#17181b",
+        "TREAD": "#7b7d7c",
+        "RISER_L": "#6b6c6a",
+        "STEPS": "#858887",
+        "SLAB": "#7f7b74",
+        "CREAM": "#d9d3c4",
+        "PANEL": "#cfccc5",
+        "TRIM": "#c8102e",
+        "BOX_FRONT": "#6e0f1f",
+        "SUITE_WALL": "#1b1d21",
+        "CEIL": "#6b665f",
+        "PLASTER": "#8f8270",
+        "TUNNEL_WALL": "#5f5c57",
+        "STEEL": "#33353a",
+        "FLOOR_RING": {"mat": "plaster", "r": 98.0, "under": 6.0},
+        "ROOF": "closed",
+        "ROOF_Z": _LUB_ROOF,
+        "CATWALK_Z": 86.0,
+        "SPEAKERS": [],
+        "CLOSED": {
+            "across": [(0.0, _LUB_ROOF), (142.2, _LUB_ROOF)],
+            "to": (163.2, 142.2),
+            "houseUp": 0.14,
+            "lit": [(0.0, 104.0, 76.0, 130.0, 24.0, 0.08), (108.0, 70.0, 76.0, 34.0, 34.0, 0.033), (145.0, 0.0, 76.0, 24.0, 60.0, 0.05), (0.0, 64.0, 72.0, 110.0, 6.0, 0.4), (105.0, 0.0, 72.0, 6.0, 50.0, 0.26)],
+            "lamps": [(x, 65.0, 74.0) for x in (3.5, 10.5, 17.5, 24.5, 31.5, 38.5, 45.5, 52.5)] + [(x, 65.0, 71.0) for x in (31.5, 38.5, 45.5, 52.5)],
+        },
+        # (The lamps in the suites and over the walk.)
+        "WASHES": [
+            *(((47.0 + x, 25.0 + y * 115.0, 38.2), (47.0 + x, 25.0 + y * 119.0, 32.0), (28.0, 1.5), 120.0) for x in (-62.0, -31.0, 0.0, 31.0, 62.0) for y in (-1.0, 1.0)),
+            *(((47.0 + x * 150.0, 25.0 + y, 38.2), (47.0 + x * 156.0, 25.0 + y, 32.0), (1.5, 40.0), 230.0) for y in (-38.0, 38.0) for x in (-1.0, 1.0)),
+            *(((47.0 + p[0] * c[0], 25.0 + p[1] * c[1], 38.2), (47.0 + r[0] * c[0], 25.0 + r[1] * c[1], 33.0), (10.0, 10.0), 190.0) for c in _LUB_ALL for t in (-30.0, -11.9) for p, r in [(_lub_t(t, 128.0), _lub_t(t, 135.0))]),
+        ],
+        "BANNERS_BACK": 20.0,
+        "BANNERS_Z": 84.0,
+        "BANNERS_FAR": 130.0,
+        "DECKS": {
+            "at": {"ribbon": _LUB_FRONT - 25.0, "ribbons": [(39.0, 41.75), (39.0, 41.75)], "upper": (_LUB_UP["d"] - 25.0, _LUB_UP["z"]), "top": (_LUB_OUT - 25.0, _lub_up_z(14))},
+            "aisleW": 3.7,
+            "railMat": "steel",
+            "stepLights": False,
+            "bends": True,
+            "decks": _lub_decks(),
+            "blocks": _lub_blocks(),
+            "strips": _lub_strips(),
+            "panels": _lub_panels() + _lub_hall() + _lub_numbers() + (own_art("LUB") if own else []),
+            "boxes": _lub_boxes(),
+            "rounds": _lub_columns(),
+            "cables": _lub_cables(),
+        },
+    }
+
+
+def _lub_strips():
+    # The ribbon along the upper decks' fronts, open in the corners' middles.
+    f = _LUB_FRONT
+    a, b = ("P", *_lub_t(-4.0, f)), ("P", *_lub_t(-19.7, f))
+    pts = [(f - 25.0, 39.0), (f - 25.0, 41.75)]
+    return [{"mat": "ribbon", "span": sp, "pts": pts} for sp in (("side", a), ("end", b))]
+
+
+# (Grey: any school's of its size.)
+_LUB_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "BOX_FRONT": "#2b2f37", "TRIM": "#656d77"}
+ARENAS["lubbock"] = {**_lubbock(False), **_LUB_GREY}
+ARENAS["school-LUB"] = _lubbock(True)

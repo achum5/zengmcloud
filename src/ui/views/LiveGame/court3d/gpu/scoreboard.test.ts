@@ -57,6 +57,8 @@ const NAMES = new Set([
 	"crest",
 	"crestWide",
 	"crestTall",
+	// (United Supermarkets Arena's: what its ring lets down.)
+	"drop",
 	"door",
 	"doorWide",
 	// (Foster Pavilion's: the teams' panels beside its picture, its ground.)
@@ -322,6 +324,7 @@ describe("the boards over center court built in Blender", () => {
 		"keg",
 		"sleeve",
 		"cowl",
+		"pendant",
 		"sails",
 		"taper",
 		"billow",

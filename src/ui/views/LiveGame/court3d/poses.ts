@@ -240,6 +240,12 @@ export type Pose = {
 	yell: number;
 };
 
+// A table of poses, written out in a function run once: the code that puts one
+// together is by far more than the table, and a file's own code is held as long
+// as the page is - a function's is let go once it has run (3 MB, everywhere a
+// game is staged or drawn).
+const made = <T>(table: () => T): T => table();
+
 const BASE: Pose = {
 	hipN: -6,
 	kneeN: 14,
@@ -860,7 +866,7 @@ const CHAIR_LOWER = pose({
 });
 // (Up off the one foot, his other knee brought up: see passDump.)
 const DUMP_LEGS = { hipN: 78, kneeN: 92, hipF: -10, kneeF: 22, toe: 1 };
-const P = {
+const P = made(() => ({
 	// Standing easy but live, the way a man spaced out on the floor does:
 	// a little sunk at the knees, feet a shade wider than his hips and one
 	// a half step ahead, leaning into it, his arms hanging loose at his
@@ -1991,7 +1997,7 @@ const P = {
 		abF: -10,
 		lean: 2,
 	}),
-};
+}));
 
 // Hands up as a target for a pass on its way: out in front of his chest,
 // fingers up, palms to the ball.
@@ -3285,19 +3291,33 @@ const libraryShot = (
 	);
 };
 type LibraryAnim = JumperAnim | `${JumperAnim}_L` | `${JumperAnim}_R`;
+type LibraryAct = { kind: "act"; n: number; keys: [number, Pose][] };
+// (Each made as somebody first shoots it: a game has a dozen or two of these -
+// each man his own - of a hundred, and all of them were a third of every pose
+// there is, held everywhere a game is staged or drawn.)
+const shotLater = (make: () => [number, Pose][]): LibraryAct => {
+	let keys: [number, Pose][] | undefined;
+	return {
+		kind: "act",
+		n: 12,
+		get keys() {
+			return (keys ??= make());
+		},
+	};
+};
 const JUMPER_LIBRARY = Object.fromEntries(
 	BASE_IDS.flatMap((b) =>
 		RELEASE_IDS.flatMap((r) => {
 			const name = jumperAnim({ base: b, release: r });
-			const keys = libraryShot(b, r);
+			const shot = shotLater(() => libraryShot(b, r));
 			return [
-				[name, { kind: "act", n: 12, keys }],
-				[`${name}_L`, { kind: "act", n: 12, keys: leaning(keys, 1) }],
-				[`${name}_R`, { kind: "act", n: 12, keys: leaning(keys, -1) }],
+				[name, shot],
+				[`${name}_L`, shotLater(() => leaning(shot.keys, 1))],
+				[`${name}_R`, shotLater(() => leaning(shot.keys, -1))],
 			];
 		}),
 	),
-) as Record<LibraryAnim, { kind: "act"; n: number; keys: [number, Pose][] }>;
+) as Record<LibraryAnim, LibraryAct>;
 
 // A fadeaway: the same arms, but leaning back away from his man as he
 // rises, his legs out in front of him, landing a step back.
@@ -5899,7 +5919,9 @@ const HANDS_ON_HIPS = pose({
 	onHipN: 1,
 	onHipF: 1,
 });
-export const ANIMS = {
+const animsMade = <T extends Record<string, Anim>>(table: () => T): T =>
+	made(table);
+export const ANIMS = animsMade(() => ({
 	// Never still: he settles down into his knees and back up, his
 	// shoulders swaying over his hips, his hands drifting - easy, but at a
 	// player's tempo, not a sleepwalker's: round in about two seconds.
@@ -16250,7 +16272,7 @@ export const ANIMS = {
 	dribbleInOutL: { kind: "act", n: 8, keys: mirrorKeys(IN_OUT) },
 	dribbleInOutBigR: { kind: "act", n: 8, keys: IN_OUT_BIG },
 	dribbleInOutBigL: { kind: "act", n: 8, keys: mirrorKeys(IN_OUT_BIG) },
-} satisfies Record<string, Anim>;
+}));
 
 // The dribble moves, by move and the hand the ball leaves - each with his
 // whole body in it, his hands included (no bounce of the dribbling arm laid
@@ -17737,6 +17759,13 @@ export type FootAt = {
 	// (How much his legs go to his feet at all, as w is before a stride's
 	// own picture takes a foot swinging through.)
 	on?: number;
+	// How much of his leg goes as filmed (0 to 1) - and then how far round from
+	// straight ahead of his hips his knee is, about the line from his hip to his
+	// ankle (radians), not out over the way his foot points.
+	// His heel and his hips are where that leg needs them already: see
+	// film/chain.ts fitStep.
+	film?: number;
+	knee?: number;
 };
 // (And how high his hips ride over them - a typical man's, see
 // strideHips - and how much of that is so, rather than where his move's own
@@ -17950,13 +17979,15 @@ const turnedOn = (
 // (Further than that, the foot is drawn in along the leg after him.)
 const REACH_SOFT = 0.94;
 const REACH_MOST = 0.993;
+// (As filmed, his leg is as straight as that man's was.)
+const REACH_SOFT_FILM = 0.98;
 const ROLL_TO = 0.99;
-const softReach = (d: number, whole: number): number => {
-	const from = whole * REACH_SOFT;
+const softReach = (d: number, whole: number, soft = REACH_SOFT): number => {
+	const from = whole * soft;
 	if (d <= from) {
 		return d;
 	}
-	const span = whole * (REACH_MOST - REACH_SOFT);
+	const span = whole * (REACH_MOST - soft);
 	return from + span * Math.tanh((d - from) / span);
 };
 // HIS KNEES GO ROUND EACH OTHER. Each leg reaches for its own foot, its knee
@@ -18241,11 +18272,16 @@ const reachFeet = (
 				p.swing < LIFT_ROLL_OUT
 					? p.swing / LIFT_ROLL_OUT
 					: (1 - p.swing) / LAND_ROLL_IN;
-			const deg = deg0 + (reach - deg0) * (1 - x * x * (3 - 2 * x));
+			const deg =
+				deg0 + (reach - deg0) * (1 - x * x * (3 - 2 * x)) * (1 - (p.film ?? 0));
 			rolls[i] = deg;
 			return spot(deg);
 		}
 		const [E, deg] = rolledUp(legs[i]!.root, w, spot, rolls[i]!, p.leave);
+		if (p.film) {
+			rolls[i] = rolls[i]! + (deg - rolls[i]!) * (1 - p.film);
+			return spot(rolls[i]!);
+		}
 		rolls[i] = deg;
 		return E;
 	});
@@ -18299,7 +18335,8 @@ const reachFeet = (
 	// over the top of a step as he comes up over his foot, not stopped dead the
 	// moment his leg reaches it.)
 	let sink4 = 0;
-	const further = (need: number, share: number) => {
+	const further = (need: number, all: number, film = 0) => {
+		const share = all * (1 - film);
 		if (need <= -SINK_TOP || share <= 0) {
 			return;
 		}
@@ -18332,7 +18369,7 @@ const reachFeet = (
 				const then = needOf(i, E0, p.landed.drop, 0, p.deep);
 				need += Math.max(0, then - need) * kept;
 			}
-			further(need, 1);
+			further(need, 1, p.film);
 			return;
 		}
 		if (p.along !== undefined) {
@@ -18373,7 +18410,7 @@ const reachFeet = (
 				(deg) => place(o, w, f, s, 0, p.yaw, deg),
 				(p.land.roll ?? 0) * POINT,
 			);
-			further(needOf(i, E, p.land.drop, 0, p.land.deep), k);
+			further(needOf(i, E, p.land.drop, 0, p.land.deep), k, p.film);
 		}
 		// (Just up: where it came up off the floor, up on its toes.)
 		const j = 1 - ease(p.swing / SINK_OUT);
@@ -18387,7 +18424,7 @@ const reachFeet = (
 				(p.lifted.roll ?? 1) * POINT,
 				1,
 			);
-			further(needOf(i, E, p.lifted.drop, 1), j);
+			further(needOf(i, E, p.lifted.drop, 1), j, p.film);
 		}
 	});
 	const sink = Math.min(SINK_MOST, Math.sqrt(Math.sqrt(sink4)));
@@ -18424,7 +18461,12 @@ const reachFeet = (
 		let ds = E.s - R.s;
 		let du = E.u - R.u;
 		let d = Math.hypot(dx, ds, du);
-		const reach = softReach(d, b.thigh + b.shin);
+		const film = p.film ?? 0;
+		const reach = softReach(
+			d,
+			b.thigh + b.shin,
+			REACH_SOFT + (REACH_SOFT_FILM - REACH_SOFT) * film,
+		);
 		if (reach < d) {
 			E = v3(
 				R.f + (dx * reach) / d,
@@ -18474,6 +18516,43 @@ const reachFeet = (
 		px /= pn;
 		ps /= pn;
 		pu /= pn;
+		if (film > 0 && p.knee !== undefined) {
+			// (As filmed: a knee is a hinge across him, from the one hip to the
+			// other - his knee goes out square to that and to the line from his
+			// hip to his ankle, round it as far as film has it. However far
+			// folded his leg is, and whichever way its foot points then.)
+			const lf = -Math.sin(hips * rad);
+			const ls = Math.cos(hips * rad);
+			const along = lf * ux + ls * us;
+			let af = lf - along * ux;
+			let as = ls - along * us;
+			let au = -along * uu;
+			const an = Math.hypot(af, as, au) || 1;
+			af /= an;
+			as /= an;
+			au /= an;
+			const c = Math.cos(p.knee);
+			const sn = Math.sin(p.knee);
+			const qf = c * (us * au - uu * as) + sn * af;
+			const qs = c * (uu * af - ux * au) + sn * as;
+			const qu = c * (ux * as - us * af) + sn * au;
+			// (Part of the way there: round the line from the one to the other.)
+			const turn =
+				film *
+				Math.atan2(
+					ux * (ps * qu - pu * qs) +
+						us * (pu * qf - px * qu) +
+						uu * (px * qs - ps * qf),
+					px * qf + ps * qs + pu * qu,
+				);
+			const ct = Math.cos(turn);
+			const st = Math.sin(turn);
+			const nf = px * ct + (us * pu - uu * ps) * st;
+			const ns = ps * ct + (uu * px - ux * pu) * st;
+			pu = pu * ct + (ux * ps - us * px) * st;
+			px = nf;
+			ps = ns;
+		}
 		const cosA = Math.max(
 			-1,
 			Math.min(

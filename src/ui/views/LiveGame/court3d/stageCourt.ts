@@ -31,6 +31,7 @@ import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
 import { loadFinishes } from "./moves/finish.ts";
 import { floorHere, learnedHere } from "./floor/setting.ts";
+import { filmIn, loadFilm, withFilmAsked } from "./film/load.ts";
 import { withNetsAsked } from "./learned/load.ts";
 import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
@@ -138,7 +139,7 @@ const SHORT_IDLE_MS = 50;
 const staged = makeStagerPool<StageInput, Staged>(
 	{
 		compile: withNetsAsked(
-			withMovesAsked((input) => withSpots(compileStaged(input))),
+			withFilmAsked(withMovesAsked((input) => withSpots(compileStaged(input)))),
 		),
 		// (Each man's strides and the ball's print as each run and piece
 		// begins, once a part is in - see starts.ts.)
@@ -650,6 +651,11 @@ export const strideAhead = (
 	const one: StridesAhead = {
 		tl,
 		on: (ms) => {
+			// (By the film, as a builder works them out: once it is in.)
+			if (!filmIn()) {
+				loadFilm().catch(() => undefined);
+				return;
+			}
 			const until = performance.now() + ms;
 			const s = by(() => performance.now() < until);
 			const ahead = list();
@@ -1817,6 +1823,8 @@ export const stageCourt = (
 	// (The finishes at the rim from film, drawn on the page: see
 	// moves/finish.ts.)
 	loadFinishes().catch(() => undefined);
+	// (And the film its men go by: see film/load.ts.)
+	loadFilm().catch(() => undefined);
 	let key: string | undefined;
 	try {
 		key = keyOf(full);

@@ -12,6 +12,7 @@
 //                (or [every] ms) of the game as the picture has it (doubles,
 //                pid by pid).
 import { readFileSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { pickShotSpots, withShotsAt } from "../../src/common/shotSpots.ts";
 import {
 	compileStaged,
@@ -21,6 +22,7 @@ import {
 	evalBall,
 	evalPlayer,
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
+import { setFilm } from "../../src/ui/views/LiveGame/court3d/film/load.ts";
 import { setNets } from "../../src/ui/views/LiveGame/court3d/learned/load.ts";
 import { parseNets } from "../../src/ui/views/LiveGame/court3d/learned/nets.ts";
 import {
@@ -101,6 +103,14 @@ const run = () => {
 	setNets(
 		parseNets(
 			b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer,
+		),
+	);
+	// (And the film its men go by, beside them.)
+	setFilm(
+		gunzipSync(
+			readFileSync(
+				binPath!.replace("possessions/engine.bin", "moves/film.bin"),
+			),
 		),
 	);
 	const gid = 4242;
