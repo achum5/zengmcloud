@@ -1351,7 +1351,7 @@ const fxLevel = (
 };
 
 // A cheap hash to a number in [0, 1), so the same flashes go off every time.
-const unitHash = (a: number, b: number): number => {
+export const unitHash = (a: number, b: number): number => {
 	let h =
 		Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 1, 0xc2b2ae35);
 	h ^= h >>> 15;
@@ -4529,7 +4529,7 @@ const SLAM_FROM = 650;
 // UP CLOSE COSTS A PHONE MORE A FRAME than the game's camera does: only where
 // the drawing is at its top step (see detail.ts: its card and its memory both
 // have held there).
-const closeHere = () => detailNow() === detailTop();
+export const closeHere = () => detailNow() === detailTop();
 export const replayRig = (r: Replay | undefined): Rig =>
 	r?.slam !== undefined && r.at >= r.slam - SLAM_FROM
 		? BASELINE_RIG

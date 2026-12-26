@@ -139,6 +139,7 @@ export const playInput = (
 	staged: {
 		keyPlan: PlayInput["keyPlan"];
 		keyMore: boolean | undefined;
+		between?: PlayInput["between"];
 		fp: string | undefined;
 		staged: PlayInput["staged"];
 		stopAt: number | undefined;
@@ -154,6 +155,7 @@ export const playInput = (
 	p.along = c.along;
 	p.keyPlan = staged.keyPlan;
 	p.keyMore = staged.keyMore;
+	p.between = staged.between;
 	// (How many of the page's lines the picture has staged: the rest still
 	// to come in - see parts.ts - the page held at the last of them
 	// meanwhile.)

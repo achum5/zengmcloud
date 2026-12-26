@@ -11,6 +11,14 @@ import {
 	type FollowReport,
 	type Shown,
 } from "./follow.ts";
+import {
+	ARENA_LINES_MS,
+	ARENA_MS,
+	type Between,
+	type BetweenKind,
+	betweenSpeed,
+	clockEase,
+} from "./between.ts";
 import { type KeySegment, reelOver, segmentAt } from "./keyPlays.ts";
 import {
 	linesBetween,
@@ -157,6 +165,8 @@ export type PlayClock<R extends Replay = Replay> = {
 	// (ms) - and when it was held black for the picture to be ready.
 	keyDip: number;
 	keyHold: number;
+	// (On from one to the next with something in between: see between.ts.)
+	between?: Between;
 	// The cursor it last asked the page to move on from (-1 none).
 	readyFor: number;
 	// "Next play" while paused: show that one play, then hold.
@@ -400,7 +410,7 @@ const takes = (
 // (Two cuts closer together than this, ms of the game: as good as one.)
 const CUTS_AS_ONE = 40;
 export const nextCut = (
-	s: Pick<PlayClock, "t" | "replay" | "replayDue" | "nextReplay">,
+	s: Pick<PlayClock, "t" | "replay" | "replayDue" | "nextReplay" | "between">,
 	here: Showing,
 	base: number,
 	// (No further off than this, screen ms.)
@@ -423,6 +433,19 @@ export const nextCut = (
 		}
 		return on === undefined ? undefined : { t: on };
 	};
+	if (s.between) {
+		const { kind, from, to, at } = s.between;
+		if (kind === "arena") {
+			return { t: to, ms: Math.max(0, ARENA_MS - at) };
+		}
+		let ms = 0;
+		for (let t = s.t; t < to && ms < most;) {
+			const pace = base * betweenSpeed(t - from, to - t);
+			t += pace * 16;
+			ms += 16;
+		}
+		return { t: to, ms };
+	}
 	if (s.replay) {
 		const { at, to } = s.replay;
 		const ms = Math.max(0, to - at) / (base * show.replaySpeed);
@@ -491,6 +514,8 @@ export type PlayInput = {
 	// goes on in a part still to come - held black at the end of what there
 	// is of it till that is in, not run on into the plays it leaves out.
 	keyMore?: boolean;
+	// What is seen between two of them, if not black.
+	between?: BetweenKind;
 	eventsLength: number;
 	// The page on through its lines to `to`, the picture there - asked where
 	// the page was at `from` or further: before that, it has gone back since,
@@ -627,6 +652,9 @@ export const onCursor = (
 	}
 	if (s.snapCam) {
 		s.replay = undefined;
+		if (snap) {
+			s.between = undefined;
+		}
 		s.nextReplay = replayAfter(show, s.t);
 	}
 	s.prevCursor = cursor;
@@ -829,7 +857,7 @@ export const stepShow = <R extends Replay>(
 	// as it comes - the next part of the game in as the reel gets there -
 	// there is no time to work it out ahead before.)
 	const cutWait = () => {
-		if (!keyOn || !p.cutReady) {
+		if (!keyOn || !p.cutReady || s.between) {
 			return false;
 		}
 		const on = keyNext(show, plan, s.t);
@@ -854,6 +882,33 @@ export const stepShow = <R extends Replay>(
 			s.snapCam = true;
 			s.paceAt = -1;
 		}
+	} else if (s.between && p.paused) {
+		// (Held where it is.)
+	} else if (s.between?.kind === "arena") {
+		// The game on as it was, down there.
+		rate = base;
+		s.between.at += dt;
+		s.t = Math.min(
+			s.between.to,
+			show.gaps?.find(([a]) => a >= s.between!.from)?.[0] ?? Infinity,
+			s.t + dt * base,
+		);
+	} else if (s.between) {
+		const b = s.between;
+		b.at += dt;
+		const quick: Show = {
+			...show,
+			fastAt: (t) => betweenSpeed(t - b.from, b.to - t),
+		};
+		rate = base * quick.fastAt(s.t);
+		let left = ms;
+		for (let n = 0; n < LINES_MOST; n++) {
+			left = runOn(s, quick, base, left, Math.min(target, b.to));
+			if (s.t < target || s.t >= b.to || !ask()) {
+				break;
+			}
+		}
+		b.clock = s.t;
 	} else if ((!p.paused || s.stepping) && s.t < target) {
 		// On to the next line - stopping on the moment to show a play again,
 		// or at the end of the key play shown, exactly there.
@@ -898,9 +953,62 @@ export const stepShow = <R extends Replay>(
 	// Key plays only: past what is left out, straight on to the next
 	// stretch shown - the page catching the score and the lines up to
 	// it on the way.
-	if (keyOn && !s.replay) {
+	const b = s.between;
+	if (b && !keyOn && !p.paused) {
+		s.between = undefined;
+	}
+	if (b?.kind === "arena" && keyOn) {
+		const u = Math.min(1, b.at / ARENA_MS);
+		b.clock = b.from + (b.to - b.from) * clockEase(u);
+		if (p.onJump && (u >= 1 || b.at - b.lines >= ARENA_LINES_MS)) {
+			b.lines = b.at;
+			const k = tl.beats.findIndex((x) => x.actionStart >= b.clock);
+			const cursor =
+				u >= 1
+					? segmentAt(plan, b.to).at!.cursor
+					: k > 0
+						? tl.beats[k - 1]!.i + 1
+						: 0;
+			const by = goesBy(s, p);
+			if (cursor > by) {
+				s.jumpTo = cursor;
+				p.onJump(cursor, by);
+			}
+		}
+		if (u >= 1 && (p.cutReady?.(b.to) ?? true)) {
+			s.t = b.to;
+			s.paceAt = -1;
+			s.between = undefined;
+			cut = true;
+		}
+	} else if (b && keyOn) {
+		if (s.t >= b.to - 1) {
+			s.t = b.to;
+			s.paceAt = -1;
+			s.between = undefined;
+		}
+	} else if (keyOn && !s.replay) {
 		const on = keyNext(show, plan, s.t);
-		// (Stepped by another device, not before its page is there too;
+		const last = on && plan[plan.indexOf(on.seg) - 1];
+		if (
+			on &&
+			last &&
+			p.between &&
+			!p.follower &&
+			!p.along &&
+			Math.abs(s.t - last.t1) < 50
+		) {
+			s.between = {
+				kind: p.between,
+				from: s.t,
+				to: on.t,
+				at: 0,
+				lines: 0,
+				clock: s.t,
+			};
+			s.paceAt = -1;
+			cut = p.between === "arena";
+		} else // (Stepped by another device, not before its page is there too;
 		// nor before it is worked out to be cut to - see cutWait.)
 		if (
 			on &&

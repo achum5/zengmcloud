@@ -177,6 +177,8 @@ import {
 import type { Bowl } from "./bowlData.ts";
 import { houseSeats, nearestSeat, seatsNear } from "./seatMap.ts";
 import { sitsUp } from "./sightLine.ts";
+import { type Between, betweenKind, type BetweenKind } from "./between.ts";
+import { arenaTake } from "./arenaTakes.ts";
 import { CUT_JUMP, playInput, type Heard } from "./courtEnd.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 import {
@@ -232,6 +234,8 @@ import { tvFoot, tvPlayAt, tvShot } from "./tvCamera.ts";
 import {
 	aimFor,
 	arenaAim,
+	closeHere,
+	unitHash,
 	arenaKindAt,
 	ballWatchedAt,
 	type BenchMan,
@@ -666,6 +670,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	feelings: makeFeelings(),
 	// (How each on the floor feels: see mood.ts.)
 	floorMoods: makeFloorMoods(),
+	wayShown: undefined as BetweenKind | undefined,
+	between: undefined as Between | undefined,
 	// No period on: the final horn gone, or between two (see isFinal,
 	// isBreak).
 	ended: false,
@@ -1846,6 +1852,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			s.last = now;
 		}
 		const said = playInput(court, heard, p.timeline, p);
+		said.between = p.keyQuick ? undefined : betweenKind();
 		let clockSeg: ClockSegment | undefined;
 		const stepOnClock = (list: ClockSegment[]) => {
 			const step = stepClock(
@@ -2363,12 +2370,30 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const stageCam = stage ? titleCam(stage, moment.t, pc.narrow) : undefined;
 		// (From a seat in the stands, none of TV's cuts: he is there.)
 		const seated = heard.camera.spot === "seat" && !!card && !!lk.paint.bowl;
-		const arenaView =
-			replay || stage || seated
+		// (Between two of the key plays: the building, or the game's own camera
+		// on all of it - see between.ts.)
+		const { between: onWay } = s;
+		if (onWay?.kind !== s.wayShown) {
+			s.wayShown = onWay?.kind;
+			if (onWay?.kind !== "fast") {
+				s.snapCam = true;
+			}
+		}
+		const arenaView = onWay
+			? onWay.kind === "arena"
+				? arenaTake(
+						lk.paint.bowl?.data,
+						unitHash(Math.round(onWay.from), 47),
+						0.5,
+						pc.narrow ? "narrow" : closeHere() ? "rich" : "plain",
+						false,
+					)
+				: undefined
+			: replay || stage || seated
 				? undefined
 				: arenaAim(tl, s.t, pc.narrow, !!card && !!p.gym, lk.paint.bowl?.data);
 		const closeView =
-			replay || arenaView || stage || seated
+			replay || arenaView || stage || seated || onWay
 				? undefined
 				: closeUpAim(tl, moment, pc.narrow);
 		const view = replay
@@ -2614,7 +2639,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// to black out of one, up out of it into the next.)
 		const o = dipOf({
 			replay: !!replay,
-			near: cut === undefined ? Infinity : Math.abs(s.t - cut),
+			near: cut === undefined || onWay ? Infinity : Math.abs(s.t - cut),
 			keyDip: Math.max(s.keyDip, s.keyHold),
 			now,
 			keyOut: clockSeg
@@ -2624,7 +2649,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 							1,
 							Math.max(0, 1 - (clockSeg.endsAt - room) / CONDENSED_OUT_MS),
 						)
-				: p.keyPlan && !reel && !pc.follower && !pc.paused
+				: p.keyPlan &&
+					  !reel &&
+					  !pc.follower &&
+					  !pc.paused &&
+					  (!said.between || reelOver(p.keyPlan, s.t + 400))
 					? keyOutAt(
 							p.keyPlan,
 							s.t,
@@ -2634,7 +2663,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						)
 					: 0,
 			...(p.keyQuick ? { keyIn: CONDENSED_IN_MS } : {}),
-			also: replay ? 0 : Math.max(clipDipAt(tl, s.t), titleDipAt(tl, s.t)),
+			also:
+				replay || onWay ? 0 : Math.max(clipDipAt(tl, s.t), titleDipAt(tl, s.t)),
 		});
 		darkAndPace(
 			s,
@@ -2699,7 +2729,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			say({ k: "ended", on: ended });
 		}
 		// (When it is in the game, for what its teams have so far.)
-		const teamGameT = resting ? s.gameT : s.t;
+		const clockT = onWay?.clock ?? s.t;
+		const teamGameT = resting ? s.gameT : clockT;
 		const late =
 			!staging && !!p.clocks && finalStretchAt(p.clocks, s.t, p.numPeriods);
 		if (late !== s.late) {
@@ -2711,8 +2742,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		} else if (between) {
 			clockText = breakText(period, p.numPeriods);
 		} else if (p.clocks) {
-			const game = gameClockAt(p.clocks, s.t);
-			const shot = shotClockAt(p.clocks, s.t);
+			const game = gameClockAt(p.clocks, clockT);
+			const shot =
+				onWay?.kind === "arena" ? undefined : shotClockAt(p.clocks, s.t);
 			const elam = p.clocks.elam;
 			// (An Elam Ending: no clock - the score to play to.)
 			clockText =
