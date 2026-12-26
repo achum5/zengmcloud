@@ -106,21 +106,26 @@ function rows(list: string[]): AheadCatch[] {
 	});
 }
 
-// Short of it by no more than this is in time (ft).
-const IN_TIME = 3;
+// Up with it no later than the soonest of them by more than this is in time
+// (ms). (Once told by where the ball was as soon as he could be there, however
+// far behind him it still was: up ahead of a man bringing it out from under the
+// other rim, he could be there at once, and it was thrown the length of the
+// floor to him - two in three of those he missed, where theirs were two in five -
+// for him to take in on his own, no sooner than off a pass from up close.)
+const IN_TIME = 500;
 
 // Where he gets it, for a shot of this `kind`, `u`, 0 to 1: which of theirs, of
-// those there is time for. `late`: how many feet short of where it is thrown
-// from the man with it would be by then - none of them in time, the one the
-// least so.
+// those there is time for. `late`: how long after he is to be up with it (ms) he
+// would be, brought up to where it is thrown from first - none of them in time,
+// the soonest there is.
 export const aheadCatch = (
 	kind: AheadKind,
 	u: number,
 	late: (c: AheadCatch) => number,
 ): AheadCatch => {
 	const all = CAUGHT[kind];
-	const short = all.map(late);
-	const least = Math.max(IN_TIME, Math.min(...short));
-	const fit = all.filter((_, i) => short[i]! <= least);
+	const after = all.map(late);
+	const most = Math.max(0, Math.min(...after)) + IN_TIME;
+	const fit = all.filter((_, i) => after[i]! <= most);
 	return fit[Math.min(fit.length - 1, Math.floor(u * fit.length))]!;
 };

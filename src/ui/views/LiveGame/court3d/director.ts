@@ -13627,10 +13627,11 @@ class Director {
 					: -1;
 		// (He throws it from the side of the floor he brings it up.)
 		const his = (this.laneUp(has, H) ?? H.y) < rim.y ? -1 : 1;
-		// (How far from the rim the ball is by `at`, pushed up from `begin`.)
-		const ballAt = (at: number) =>
-			(rim.x - H.x) * dir - (Math.max(0, at - begin) / 1000) * AHEAD_PUSH;
-		const legs = (C: Pt, pace: number) => {
+		// (When the ball is `from` the rim, pushed up from `begin`.)
+		const ballBy = (from: number) =>
+			begin + (Math.max(0, (rim.x - H.x) * dir - from) / AHEAD_PUSH) * 1000;
+		// (There no sooner than `least`: not thrown to him before that.)
+		const legs = (C: Pt, pace: number, least = -Infinity) => {
 			const [a, b] = [dist(P, C), dist(C, to)];
 			// (In with it as fast as that, or faster if he is to be there by
 			// then.)
@@ -13643,12 +13644,14 @@ class Director {
 			const out = Math.max(
 				start + runMs(a, SPRINT, 0, 1, SPRINT),
 				by - inMs(v),
+				least,
 			);
 			return { v, there: out, up: out + inMs(v) };
 		};
 		// One of them, as it would be here: where he catches it, on the run - or
-		// right where he shoots it, no farther out than that. And how far short of
-		// where it is thrown from the ball would be by then.
+		// right where he shoots it, no farther out than that - as it gets there from
+		// where it is thrown from. And how long after `by` that has him where he
+		// shoots it.
 		const as = (c: AheadCatch) => {
 			let C = clampPt({
 				x: rim.x - dir * Math.sqrt(c.out * c.out - c.wide * c.wide),
@@ -13667,6 +13670,8 @@ class Director {
 				y: rim.y + his * c.fromWide,
 			};
 			const on = dist(C, rim) >= dist(to, rim) + CUT_RUN_UP;
+			const least =
+				ballBy(c.from) + RELEASE_MS + passMs(dist(from, on ? C : to));
 			const run = on
 				? legs(
 						C,
@@ -13674,18 +13679,24 @@ class Director {
 							AHEAD_IN[1],
 							Math.max(AHEAD_IN[0], dist(C, to) / Math.max(0.1, c.had)),
 						),
+						least,
 					)
 				: {
 						v: DRIBBLE,
 						there: Math.max(
 							by,
 							start + runMs(dist(P, to), SPRINT, 0, 1, SPRINT),
+							least,
 						),
 						up: by,
 					};
-			const at = on ? C : to;
-			const thrown = run.there - RELEASE_MS - passMs(dist(from, at));
-			return { C: at, on, run, from, late: ballAt(thrown) - c.from };
+			return {
+				C: on ? C : to,
+				on,
+				run,
+				from,
+				late: (on ? run.up : run.there) - by,
+			};
 		};
 		const u = hash01(pid * 67 + 41, Math.round(this.T));
 		const pick = () => {
