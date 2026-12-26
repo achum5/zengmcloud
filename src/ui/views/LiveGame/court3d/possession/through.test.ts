@@ -4755,6 +4755,39 @@ test("drive timing preserves a staged acceleration into pickup", () => {
 	}
 });
 
+test("matching a moving setup still allows braking across a rushed cut", () => {
+	const create = (entry?: number) => track([
+		{ ...run(0, 1000, 44, 38), anim: "dribble", steady: true, v0: 4.8, v1: 5.7 },
+		{ ...run(1000, 1300, 38, 32), anim: "dribble", v0: entry, v1: 5.7 },
+		{ ...run(1300, 2600, 32, 22), to: { x: 22, y: 24 }, anim: "dribble", v0: 5.7, v1: 4.8 },
+	]);
+	const inherited = create();
+	assert.strictEqual(throughDrives(new Map([[1, inherited]])), 1);
+	const marked = create(5.7);
+	const tracks = new Map([[1, marked]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	assert.deepEqual(marked.moves, inherited.moves);
+	assert.strictEqual(marked.moves[1]!.t0, 1000);
+	assert.strictEqual(marked.moves[2]!.t1, 2600);
+	for (const move of marked.moves.slice(1)) {
+		const shape = runShape(Math.hypot(move.from.x - move.to.x, move.from.y - move.to.y), (move.t1 - move.t0) / 1000, move.v0, move.v1);
+		assert.isAtMost(shape.vc, 18);
+	}
+	assert.strictEqual(throughDrives(tracks), 0);
+
+	const blocked = create(5.7);
+	const before = structuredClone(blocked.moves);
+	const x = spotAt(marked, 1300).x;
+	const help = track([{
+		...run(700, 1900, x, x), anim: "shuffle",
+		from: { x, y: 14 }, to: { x, y: 26 },
+	}]);
+	help.pid = 2;
+	help.team = 1;
+	assert.strictEqual(throughDrives(new Map([[1, blocked], [2, help]])), 0);
+	assert.deepEqual(blocked.moves, before);
+});
+
 test("a moving setup carries its playback pace into a clear drive only", () => {
 	for (const distance of [4, 6]) {
 		const setup: Move = {

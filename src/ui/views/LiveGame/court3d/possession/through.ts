@@ -4215,10 +4215,9 @@ const driveEntrySpeed = (tr: Track, prev: Move | undefined, drive: Move) => {
 	if (prev.v1 !== undefined) {
 		// A stretched eased run scales its endpoint speeds during playback.
 		if (original.even === "evenly") {
-			const actual = paceAlong(original, original.T);
-			return actual === drive.v0 ? 0 : actual;
+			return paceAlong(original, original.T);
 		}
-		return drive.v0 === undefined && original.v1 === speed ? speed : 0;
+		return original.v1 === speed ? speed : 0;
 	}
 	if (prev.steady || prev.face !== undefined) {
 		return 0;
@@ -4362,6 +4361,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			}
 			const staged = stagedDribble(m);
 			const carry = staged ? 0 : driveEntrySpeed(tr, prev, m);
+			// A matching entry fixes the launch, but the cuts after it can
+			// still share time. Count only changes to the actual endpoints.
+			const entryChanged = carry > 0 && (prev?.v1 === undefined || m.v0 !== carry);
 			// Keep ambiguous arrivals and staged setups on their clock.
 			// Either can end in a plant that frees the next attack.
 			const pinnedEntry = i !== restart && prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
@@ -4411,7 +4413,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// The entry can still match on the original clock when a plant
 			// splits off the downhill drive or a later cut prevents retiming.
 			const matchEntry = () => {
-				if (carry && prev) {
+				if (entryChanged && prev) {
 					const distance = len(m);
 					const original = moveShape(m, distance);
 					const stride = runShape(distance, (m.t1 - m.t0) / 1000, carry, m.v1);
@@ -4588,7 +4590,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					}
 					return shape.v0 === v0 && shape.v1 === v1;
 				});
-				const changed = carry > 0 || pickupSpeed > 0 || legs.some((leg, q) =>
+				const changed = entryChanged || pickupSpeed > 0 || legs.some((leg, q) =>
 					Math.abs(savings[q]!) > 1e-6 ||
 					(q > 0 && speeds[q]! > 0 &&
 						(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
