@@ -1102,8 +1102,7 @@ const HOLD_LEAST = 2;
 // 0.13 s after the catch and lets it go 0.16 s after he does, seen the same way
 // on our own games: how long he had it is as it says. Counted 0.2 s longer, no
 // man who missed let a three go sooner than 0.8 s after his catch, NBA ones half
-// the time, and each pass to him was thrown 0.2 s too soon: a man driving in to
-// throw it out was still 13 ft from the rim, theirs 11.)
+// the time, and each pass to him was thrown 0.2 s too soon.)
 const OWN_SLACK = 10;
 // THE SHOOTER IS ONE OF THE FIVE TILL HIS SHOT. The planner gives the man
 // who will shoot it the next pass as often as NBA passers did: 43% of the
