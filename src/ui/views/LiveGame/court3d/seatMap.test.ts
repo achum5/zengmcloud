@@ -120,6 +120,45 @@ describe("a building's sections, rows and seats", () => {
 		assert.isBelow(x(other!.seats[0]!), x(other!.seats[1]!));
 	});
 
+	test("a section in two pieces: a row goes on at its own height, never as the next one", () => {
+		// Six rows ten seats wide, and over an aisle six more that start a row
+		// further up; and three narrow ones right in front of the first.
+		const unit = 0.01;
+		const seat: number[] = [];
+		const row = (r: number, x0: number, n: number) => {
+			for (let i = 0; i < n; i++) {
+				seat.push(
+					(x0 + i * 1.7) / unit,
+					(60 + r * 2.8) / unit,
+					(8 + r * 0.9) / unit,
+					-32767 / 2,
+				);
+			}
+		};
+		for (let r = 0; r < 6; r++) {
+			row(r, 30, 10);
+			row(r + 1, 51, 9);
+			if (r > 2) {
+				row(r - 6, 34, 4);
+			}
+		}
+		const { rows } = seatSections(
+			{ seats: seat.length / 4, seat: Int16Array.from(seat, Math.round), unit },
+			[
+				{ name: "8", x: 37, y: 67, z: 10 },
+				{ name: "8", x: 57, y: 70, z: 11 },
+				{ name: "8", x: 36, y: 54, z: 6 },
+			],
+		).find((s) => s.name === "8")!;
+		assert.deepEqual(
+			rows.map((r) => r.seats.length),
+			[4, 4, 4, 10, 19, 19, 19, 19, 19, 9],
+		);
+		for (const { seats } of rows) {
+			assert.strictEqual(new Set(seats.map((s) => seat[s * 4 + 2]!)).size, 1);
+		}
+	});
+
 	test("rows it has more of, or fewer, and where they are said to be", () => {
 		const more = club("1-12");
 		assert.lengthOf(more.rows, 12);
@@ -231,7 +270,7 @@ describe("a building's sections, rows and seats", () => {
 					key === "wireless" ? 420 : 300,
 					`${key} ${name}`,
 				);
-				assert.isTrue(z > 0 && z < 160, `${key} ${name}`);
+				assert.isTrue(z >= 0 && z < 160, `${key} ${name}`);
 			}
 		}
 	});

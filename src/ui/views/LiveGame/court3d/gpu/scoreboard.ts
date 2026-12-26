@@ -145,7 +145,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // a ring under them let down in the middle of each side (its build_pendant);
 // the Marriott Center's four with ribs of steel in the corners between them round
 // a mark that faces the floor, a wide ring over them with the names on (its
-// build_ribs).
+// build_ribs); John Paul Jones Arena's four leaning in at their feet, posts of
+// screen narrower down between them, the score's ring under them and a wide lit one
+// over them, both square with bowed sides, two more in under it tipped down (its
+// build_brim).
 // Before there were screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
@@ -226,6 +229,7 @@ export const BUILDING_BOARDS = [
 	"cowl",
 	"pendant",
 	"ribs",
+	"brim",
 	"sails",
 	"taper",
 	"billow",
@@ -524,6 +528,7 @@ const FILES: Record<BoardFile, number> = {
 	cowl: 1,
 	pendant: 1,
 	ribs: 1,
+	brim: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,
