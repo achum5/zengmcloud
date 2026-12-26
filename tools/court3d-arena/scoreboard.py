@@ -9502,7 +9502,7 @@ CONVEX = {
     # the middle and how high their feet, their tops.)
     "mark": (4.6, 38.6),
     "under": (9.6, (12.4, 34.6), (8.9, 38.3)),
-    "name": (10.4, 1.7, 34.5),
+    "name": (12.2, 2.46, 34.24),
     # (The corners': the middle of each from the floor's, how wide, foot, top.)
     "corner": ((137.0, 90.0), 38.0, 77.2, 89.2),
     "up": 97.0,
@@ -9529,7 +9529,7 @@ def build_convex():
         j = (i + 1) % n
         o = outward(foot[i], foot[j])
         q = lambda f, y, g, z: [(*f[i], y), (*f[j], y), (*g[j], z), (*g[i], z)]  # noqa: E731, B023
-        face(q(out, zb + 0.14, out, z0), "steel", (*o, 0))
+        face(q(out, zb + 0.14, out, z0), "back", (*o, 0))
         face(q(out, zb, out, zb + 0.14), "truss", (*o, 0))
         face(q(out, zb, edge, zb), "housing", (0, 0, -1))
         face(q(edge, zb, edge, zc), "bezel", (-o[0], -o[1], 0))
@@ -9544,15 +9544,20 @@ def build_convex():
     SIDES.append((face([(CX - k, CY + k, z), (CX + k, CY + k, z), (CX + k, CY - k, z), (CX - k, CY - k, z)], "paint", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "crest"))
     h, (d0, za), (d1, zt) = CONVEX["under"]
     for s in (-1, 1):
-        row = lambda d, z, s=s: [(CX + u * s * h, CY + s * d, z) for u in (-1, 1)]  # noqa: E731
-        panel(row(d0, za), row(d1, zt), "lower", (0, -s), lip=0.12, thick=0.35, behind="housing")
-    # ---- The name on the band.
+        # (Read from across the floor, its far edge the picture's foot.)
+        row = lambda d, z, s=s: [(CX - u * s * h, CY + s * d, z) for u in (-1, 1)]  # noqa: E731
+        panel(row(d1, zt), row(d0, za), "lower", (0, -s), lip=0.12, thick=0.35, behind="housing")
+    # ---- The name printed on the band, as tall as it: white letters edged in black don't
+    # read as lights' would.
     w, hn, zn = CONVEX["name"]
+    steps = [i / 6 - 1 for i in range(13)]
     for o in WAYS:
         reg = "nameEnd" if o[0] else "name"
         region(reg, 2 * w, hn, "name")
-        line = lambda z, o=o: [(CX + o[0] * f + o[1] * u, CY + o[1] * f - o[0] * u, z) for u, f in ((w * t, pillow_front(w * t) + 0.2) for t in (-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1))]  # noqa: E731
-        letters(line(zn), line(zn + hn), reg, o)
+        at = [((f := pillow_front(w * t) + 0.16), w * t, t / 2 + 0.5) for t in steps]
+        for (f0, u0, a0), (f1, u1, a1) in zip(at, at[1:]):
+            q = lambda f, u, z, o=o: (CX + o[0] * f + o[1] * u, CY + o[1] * f - o[0] * u, z)  # noqa: E731
+            SIDES.append((face([q(f0, u0, zn), q(f1, u1, zn), q(f1, u1, zn + hn), q(f0, u0, zn + hn)], "paint", (*o, 0), uvs=[(a0, 1), (a1, 1), (a1, 0), (a0, 0)]), reg))
     truss(box_foot(20.0, 20.0), zr + 0.1, 2.2, "steel")
     for sx in (-1, 1):
         for sy in (-1, 1):

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2276,
+		date: "2026-12-26",
+		text: "Ohio State's arena is in 3D: the Schottenstein Center in Columbus as it is this season, with its three rings of burgundy seats, the new center scoreboard and the four new boards over the corners at their real sizes, this season's floor, and its real section, row and seat numbers.",
+	},
+	{
 		n: 2275,
 		date: "2026-12-26",
 		text: "Jerseys in 3D fit like real ones on every team: the straps are wider and lie on the shoulders instead of standing off them, the collar goes round the neck in one clean line with no ragged edges, the trim is even, and the cloth has some thickness to it.",

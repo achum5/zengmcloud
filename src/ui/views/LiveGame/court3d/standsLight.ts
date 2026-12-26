@@ -175,7 +175,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	oconnell: [0.06, 0.03],
 	// (College: the Xfinity Center, 59 pictures of 21 home games, 2024 to 2026.)
 	xfinity: [0.026, 0.02],
-	schott: [0.03, 0.022],
+	// (College: the Schottenstein Center, 132 pictures of 7 home games, December
+	// 2026.)
+	schott: [0.028, 0.028],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -450,7 +452,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	omaha: [0.08, 1.1],
 	oconnell: [0.05, 1.15],
 	xfinity: [0.05, 1.17],
-	schott: [0.05, 1.17],
+	schott: [0.05, 1.03],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;
