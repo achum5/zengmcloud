@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2235,
+		date: "2026-12-26",
+		text: "In 3D games, players without the ball now move the way real NBA players do. How they run, slow down, turn, slide and stand comes from real game film, each stretch picked to fit where that player is going, in place of steps made up by hand. Two players side by side no longer move alike.",
+	},
+	{
 		n: 2234,
 		date: "2026-12-26",
 		text: "In real-players leagues, the Kings play their 3D home games from 1989 to 2016 in their old arena in Natomas, to its real sizes: red seats down low and blue ones behind them, the boxes of red chairs at the front of the upper level, the white roof on its blue trusses, and the real section numbers. It goes by the name it had that season: ARCO Arena, Power Balance Pavilion or Sleep Train Arena. The scoreboard over the court lists every player on the floor with his fouls and points, and the boards in the corners show rebounds, steals, blocks and shooting. The lit signs along the upper level change with the years.",
