@@ -4190,17 +4190,24 @@ const balanceDrive = (
 	}
 };
 
-// Either side of a running catch can supply the shared speed.
+// A fixed dribble supplies its own exit pace. A running catch can also
+// recover a missing exit from the receiving stride.
 // Preserve explicit plants and check the incoming run before committing.
-const runningCatch = (tr: Track, prev: Move | undefined, drive: Move) => {
-	if (drive.anim !== "dribble" || prev?.anim !== "run" ||
+const driveEntrySpeed = (tr: Track, prev: Move | undefined, drive: Move) => {
+	if (drive.anim !== "dribble" || !prev ||
 		(prev.v1 !== undefined && drive.v0 !== undefined && prev.v1 !== drive.v0)) {
+		return 0;
+	}
+	if (prev.anim === "run") {
+		if (!tr.acts.some(a => a.anim === "catch" && a.t1 === drive.t0)) {
+			return 0;
+		}
+	} else if (!stagedDribble(prev) || !prev.v1) {
 		return 0;
 	}
 	const speed = prev.v1 ?? drive.v0;
 	const turn = driveTurn(prev, drive);
-	if (!speed || turn === undefined || speed > driveTurnLimit(turn) ||
-		!tr.acts.some(a => a.anim === "catch" && a.t1 === drive.t0)) {
+	if (!speed || turn === undefined || speed > driveTurnLimit(turn)) {
 		return 0;
 	}
 	const distance = len(prev);
@@ -4354,11 +4361,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				continue;
 			}
 			const staged = stagedDribble(m);
-			const carry = staged ? 0 : runningCatch(tr, prev, m);
+			const carry = staged ? 0 : driveEntrySpeed(tr, prev, m);
 			// Keep ambiguous arrivals and staged setups on their clock.
 			// Either can end in a plant that frees the next attack.
 			const pinnedEntry = i !== restart && prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
-				!(prev.t1 === m.t0 && (carry || prev.v1 === (m.v0 ?? 0)) && prev.anim === "run" &&
+				!(prev.t1 === m.t0 && (carry || (prev.anim === "run" && prev.v1 === (m.v0 ?? 0))) &&
 					prev.to.x === m.from.x && prev.to.y === m.from.y);
 			if (staged || pinnedEntry) {
 				const next = moves[i + 1];
@@ -4401,9 +4408,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				i = j;
 				continue;
 			}
-			// The catch can still match on the original clock when a plant
+			// The entry can still match on the original clock when a plant
 			// splits off the downhill drive or a later cut prevents retiming.
-			const matchCatch = () => {
+			const matchEntry = () => {
 				if (carry && prev) {
 					const distance = len(m);
 					const original = moveShape(m, distance);
@@ -4440,7 +4447,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				occupied
 			) {
 				if (!occupied && restart === j + 1) {
-					matchCatch();
+					matchEntry();
 				}
 				i = occupied ? resumeAfterPlant(i) : j;
 				continue;
@@ -4587,7 +4594,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
 				);
 				if (!carries || !fits || !changed || fittedPeak > originalPeak) {
-					matchCatch();
+					matchEntry();
 					i = j;
 					continue;
 				}
