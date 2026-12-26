@@ -1,4 +1,4 @@
-# The film library (`public/img/moves/men.bin`)
+# The film library (`public/img/moves/joints.bin`)
 
 Real NBA men, read off game film as joints: with no ball in their hands (14
 minutes), on the dribble, holding it, taking jump shots, catching passes and
@@ -49,9 +49,21 @@ foot is down only four or five frames of 30 a second: count them after any
 change - some 3 a second over 11 ft/s, never both feet up for over a quarter of
 a second but in a jump.
 
+How far his path goes each frame (`go`, forward and to his left) is in it too:
+`chain.ts` (`givesOver`) has him go as the man on film did from moment to moment
+and come back to the game's path over the next second, never more than inches off
+it, so that his feet stay where the film put them.
+
+A jump shot cut short is none of it (`nojolt.py`): he would go over to another
+man's form halfway up.
+
+`pick.ts` does `choose.ts`'s sums; `pick.wat` does the same ones eight at a time.
+After changing either: `wat2wasm pick.wat -o pick.wasm` (wabt), its base64 into
+`pick.wasm.ts`, and `pick.test.ts` (the very same choices from both).
+
 A new library is a new `?v=` in `film/load.ts` - and, read another way than the
 one before, a new name: a page still open on the build before asks for its own.
-(`film.bin` is that one's: gone with the next.) Games staged before it was in
+(`men.bin` is that one's: gone with the next.) Games staged before it was in
 are staged again: it is part of what a game is made of.
 
 ## Before a new one goes in

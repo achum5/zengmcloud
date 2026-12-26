@@ -113,15 +113,17 @@ export type PassTold = {
 };
 // (What each of those counts: a radian round, squared; a foot up or down,
 // squared; 10 feet a second, squared; off his dribble in the other hand, or
-// off none; 60 degrees of a shoulder or an elbow between that film and the one
-// he is on, squared, where he goes over to it and back. Further round than the
-// last of them, radians, it is none of his.)
+// off none; caught in one hand, what most men seldom do; 60 degrees of a
+// shoulder or an elbow between that film and the one he is on, squared, where
+// he goes over to it and back. Further round than the last of them, radians, it
+// is none of his.)
 export const PASS_COST = {
 	line: 4,
 	high: 3,
 	pace: 1.5,
 	hand: 1.5,
 	other: 0.5,
+	alone: 1,
 	any: 0.6,
 	join: 0.25,
 };
@@ -183,11 +185,15 @@ export const passFor = (
 			TURNED * turned * turned +
 			C.high * high * high +
 			C.pace * pace * pace +
-			(comes || p.from === his.from
-				? 0
-				: dribbled(p.from) && dribbled(his.from)
-					? C.hand
-					: C.other) +
+			(comes
+				? p.one
+					? C.alone
+					: 0
+				: p.from === his.from
+					? 0
+					: dribbled(p.from) && dribbled(his.from)
+						? C.hand
+						: C.other) +
 			C.any * (any - Math.floor(any));
 		if (cost < least) {
 			cost += C.join * (between(p, -p.before) + between(p, p.after));

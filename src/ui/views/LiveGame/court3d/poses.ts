@@ -18022,11 +18022,19 @@ const kneeSwing = (l: Limb, ns: number, nf: number) => {
 	);
 	return { p, q, a: p.f * nf + p.s * ns, b: q.f * nf + q.s * ns };
 };
+// (As filmed, his knees go by each other as that man's did: brushing, often as
+// not, never through. Only as far as leaves them so - each round by as much as
+// it comes away for it, so neither is thrown to the one side or the other as it
+// goes from bent out that way to bent out this.)
+const KNEES_ROOM_FILM = 0.6;
+const KNEES_SOFT_FILM = 0.7;
+const KNEE_LEAST = 0.3;
 const kneesApart = (
 	b: Body,
 	legs: readonly [Limb, Limb],
 	hips: number,
 	w: number,
+	film: number,
 ): void => {
 	const [R, L] = legs;
 	// (His left, as his hips are turned.)
@@ -18036,10 +18044,11 @@ const kneesApart = (
 	const ds = L.mid.s - R.mid.s;
 	const du = L.mid.u - R.mid.u;
 	const side = df * nf + ds * ns;
-	const room = 2 * b.kneeR * KNEES_ROOM;
+	const room =
+		2 * b.kneeR * (KNEES_ROOM + (KNEES_ROOM_FILM - KNEES_ROOM) * film);
 	const past2 = df * df + ds * ds + du * du - side * side;
-	const soft = room * KNEES_SOFT;
-	const short = room - past2 / room - side;
+	const soft = room * (KNEES_SOFT + (KNEES_SOFT_FILM - KNEES_SOFT) * film);
+	const short = room - past2 / (room * (1 + 2 * film)) - side;
 	if (short <= -soft || w <= 0) {
 		return;
 	}
@@ -18054,6 +18063,7 @@ const kneesApart = (
 	if (both < 1e-4) {
 		return;
 	}
+	const each = by / (r.b * r.b + l.b * l.b + KNEE_LEAST * KNEE_LEAST);
 	for (let i = 0; i < 2; i++) {
 		const { p, q, a, b: c } = i === 0 ? r : l;
 		const way = i === 0 ? -1 : 1;
@@ -18063,7 +18073,8 @@ const kneesApart = (
 		// `c` along q, turned so far.)
 		const at = Math.atan2(c, a);
 		const want = Math.max(-1, Math.min(1, (a + to) / (reach || 1)));
-		const turn0 = at - (at < 0 ? -1 : 1) * Math.acos(want);
+		const turn1 = at - (at < 0 ? -1 : 1) * Math.acos(want);
+		const turn0 = film > 0 ? turn1 + (way * c * each - turn1) * film : turn1;
 		const over = turn0 / KNEE_TURN_MOST;
 		const turn = turn0 / Math.sqrt(Math.sqrt(1 + over * over * over * over));
 		const cs = Math.cos(turn) - 1;
@@ -18608,7 +18619,13 @@ const reachFeet = (
 			l.tip = v3(E.f + vf * k, E.s + vs * k, E.u + nu);
 		}
 	});
-	kneesApart(b, legs, hips, Math.max(planned[0].w, planned[1].w));
+	kneesApart(
+		b,
+		legs,
+		hips,
+		Math.max(planned[0].w, planned[1].w),
+		Math.max(planned[0].film ?? 0, planned[1].film ?? 0),
+	);
 	return sink;
 };
 
