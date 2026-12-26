@@ -423,11 +423,12 @@ describe("3D: the same game staged on every device", () => {
 	// too), and with a part of the game drawn there before the next is staged
 	// (what drawing leaves kept is not staged with).
 	test.each([
-		{ possession: false, what: "the plays" },
-		{ possession: true, what: "the possession sim" },
+		{ possession: false, film: false, what: "the plays" },
+		{ possession: true, film: false, what: "the possession sim" },
+		{ possession: true, film: true, what: "its men as on film" },
 	])(
 		"a part is the same part staged in another browser ($what)",
-		async ({ possession }) => {
+		async ({ possession, film: byFilm }) => {
 			const seed = `browser-${possession}`;
 			const game = {
 				...fakeGame(seed, 40),
@@ -435,6 +436,7 @@ describe("3D: the same game staged on every device", () => {
 				step: true,
 				possession,
 				learned: true,
+				film: byFilm,
 			};
 			const asked = partsOf(game.events)
 				.slice(0, 2)
@@ -499,103 +501,111 @@ describe("3D: the same game staged on every device", () => {
 	// worked out on the page a moment at a time as the game is shown (see
 	// starts.ts's startsBy), the very ones worked out where it is staged all
 	// at once. On a game the real sim played.
-	test("a piece shared out between two builders is the same piece", async () => {
-		const real = await realGame();
-		const events = structuredClone(real.events);
-		pickShotSpots(events, 4343);
-		const game = {
-			events: withShotsAt(events),
-			players: real.players,
-			gid: 4343,
-			step: true,
-			possession: true,
-			floor: false,
-			learned: true,
-			moves: false,
-		};
-		// (Its first two, gone on from, and the next as if it were the last:
-		// with nothing after it.)
-		const asked = partsOf(game.events)
-			.slice(0, 3)
-			.map((part, k) => ({ ...game, part, last: k === 2, handOn: true }));
-		const own = ({ handOn: _handOn, goneOn: _goneOn, ...piece }: Staged) =>
-			piece;
-		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
-		const film = await filmBytes();
-		const fresh = async (nets: boolean) => {
-			vi.resetModules();
-			const [D, S, R, L, N, T, F] = await Promise.all([
-				import("./director.ts"),
-				import("./shotSpots.ts"),
-				import("./runs.ts"),
-				import("./learned/load.ts"),
-				import("./learned/nets.ts"),
-				import("./stagingTick.ts"),
-				import("./film/load.ts"),
-			]);
-			F.setFilm(film);
-			if (nets) {
-				L.setNets(
-					N.parseNets(
-						buf.buffer.slice(
-							buf.byteOffset,
-							buf.byteOffset + buf.byteLength,
-						) as ArrayBuffer,
-					),
+	test.each([
+		{ film: false, what: "as they moved before the film" },
+		{ film: true, what: "its men as on film" },
+	])(
+		"a piece shared out between two builders is the same piece ($what)",
+		async ({ film: byFilm }) => {
+			const real = await realGame();
+			const events = structuredClone(real.events);
+			pickShotSpots(events, 4343);
+			const game = {
+				events: withShotsAt(events),
+				players: real.players,
+				gid: 4343,
+				step: true,
+				possession: true,
+				floor: false,
+				learned: true,
+				film: byFilm,
+				moves: false,
+			};
+			// (Its first two, gone on from, and the next as if it were the last:
+			// with nothing after it.)
+			const asked = partsOf(game.events)
+				.slice(0, 3)
+				.map((part, k) => ({ ...game, part, last: k === 2, handOn: true }));
+			const own = ({ handOn: _handOn, goneOn: _goneOn, ...piece }: Staged) =>
+				piece;
+			const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
+			const film = await filmBytes();
+			const fresh = async (nets: boolean) => {
+				vi.resetModules();
+				const [D, S, R, L, N, T, F] = await Promise.all([
+					import("./director.ts"),
+					import("./shotSpots.ts"),
+					import("./runs.ts"),
+					import("./learned/load.ts"),
+					import("./learned/nets.ts"),
+					import("./stagingTick.ts"),
+					import("./film/load.ts"),
+				]);
+				F.setFilm(film);
+				if (nets) {
+					L.setNets(
+						N.parseNets(
+							buf.buffer.slice(
+								buf.byteOffset,
+								buf.byteOffset + buf.byteLength,
+							) as ArrayBuffer,
+						),
+					);
+				}
+				return { ...D, ...S, ...R, ...T };
+			};
+			stopGoing();
+			const alone = asked.map((input) => {
+				const tl = withSpots(compileStaged(input));
+				return { piece: structuredClone(own(tl)), starts: startsOf(tl) };
+			});
+			const lead = await fresh(false);
+			const mate = await fresh(true);
+			let joined = 0;
+			for (const [k, input] of asked.entries()) {
+				// (Its director told as its lines are gone through.)
+				let told = false;
+				lead.setStagedEarly(() => {
+					told = true;
+				});
+				const laid = structuredClone(lead.compileLaid(structuredClone(input)));
+				lead.setStagedEarly(undefined);
+				assert.strictEqual(told, k < 2);
+				const tl = mate.withSpots(
+					mate.compilePlayed(structuredClone(input), laid),
+				);
+				const sent = structuredClone(mate.packedForPage(tl).value);
+				const by = startsBy(sent);
+				let starts: Starts | undefined;
+				let looks = 0;
+				while (!starts) {
+					let left = k + 2;
+					starts = by(() => --left > 0);
+					looks += 1;
+				}
+				assert.isAbove(looks, 20);
+				joined += tl.live ? 1 : 0;
+				assert.strictEqual(
+					firstDiff(alone[k]!.piece, own(tl)),
+					undefined,
+					`piece ${k}`,
+				);
+				assert.strictEqual(
+					firstDiff(alone[k]!.starts, starts),
+					undefined,
+					`strides ${k}`,
 				);
 			}
-			return { ...D, ...S, ...R, ...T };
-		};
-		stopGoing();
-		const alone = asked.map((input) => {
-			const tl = withSpots(compileStaged(input));
-			return { piece: structuredClone(own(tl)), starts: startsOf(tl) };
-		});
-		const lead = await fresh(false);
-		const mate = await fresh(true);
-		let joined = 0;
-		for (const [k, input] of asked.entries()) {
-			// (Its director told as its lines are gone through.)
-			let told = false;
-			lead.setStagedEarly(() => {
-				told = true;
-			});
-			const laid = structuredClone(lead.compileLaid(structuredClone(input)));
-			lead.setStagedEarly(undefined);
-			assert.strictEqual(told, k < 2);
-			const tl = mate.withSpots(
-				mate.compilePlayed(structuredClone(input), laid),
-			);
-			const sent = structuredClone(mate.packedForPage(tl).value);
-			const by = startsBy(sent);
-			let starts: Starts | undefined;
-			let looks = 0;
-			while (!starts) {
-				let left = k + 2;
-				starts = by(() => --left > 0);
-				looks += 1;
-			}
-			assert.isAbove(looks, 20);
-			joined += tl.live ? 1 : 0;
-			assert.strictEqual(
-				firstDiff(alone[k]!.piece, own(tl)),
-				undefined,
-				`piece ${k}`,
-			);
-			assert.strictEqual(
-				firstDiff(alone[k]!.starts, starts),
-				undefined,
-				`strides ${k}`,
-			);
-		}
-		assert.isAbove(joined, 0);
-		// (And the last of them by a builder come to it from the tip, where the
-		// one before changes over to it worked out by itself.)
-		stopGoing();
-		const late = withSpots(compileStaged(asked[2]!));
-		assert.strictEqual(firstDiff(alone[2]!.piece, own(late)), undefined);
-		stopGoing();
-	}, 240_000);
+			assert.isAbove(joined, 0);
+			// (And the last of them by a builder come to it from the tip, where the
+			// one before changes over to it worked out by itself.)
+			stopGoing();
+			const late = withSpots(compileStaged(asked[2]!));
+			assert.strictEqual(firstDiff(alone[2]!.piece, own(late)), undefined);
+			stopGoing();
+		},
+		240_000,
+	);
 
 	// The same, on a game the real sim played - a made-up game never shows
 	// what a real quarter's first seconds do to each man's turning and steps

@@ -128,12 +128,8 @@ describe("3D: men as filmed", () => {
 		assert.isAtMost(again.length, 1);
 	});
 
-	// (A game's opening part, staged once.)
-	let staged: ReturnType<typeof compileStaged> | undefined;
-	const opening = () => {
-		if (staged) {
-			return staged;
-		}
+	// (A game's opening part, its men by film or not.)
+	const openingOf = (film?: boolean) => {
 		const game = fakeGame("film", 30);
 		// (Rated, as the possession sim's men are: each his own way of going.)
 		const players = game.players.map((p, i) => ({
@@ -147,17 +143,46 @@ describe("3D: men as filmed", () => {
 				oiq: 45 + 6 * (i % 5),
 			},
 		}));
-		staged = compileStaged({
+		return compileStaged({
 			...game,
 			players,
 			gid: gidOf("film"),
 			step: true,
 			possession: true,
+			film,
 			part: partsOf(game.events)[0],
 			last: false,
 		});
-		return staged;
 	};
+	let staged: ReturnType<typeof compileStaged> | undefined;
+	const opening = () => (staged ??= openingOf(true));
+
+	test("a game that does not go by film is the same with it there or not", async () => {
+		const body = bodyOf();
+		const drawn = () => {
+			const tl = openingOf();
+			const out: number[] = [];
+			for (let t = 20_000; t < Math.min(tl.end, 60_000); t += 500) {
+				for (const { pid } of tl.tracks.values()) {
+					const st = evalPlayer(tl, pid, t);
+					if (st.shown) {
+						const sk = armsDrawn(withBody(st, body), body, poseOf(st));
+						for (const l of [sk.armR, sk.armL, sk.legR, sk.legL]) {
+							const { x, y, z } = bodyPoint(st, l.end);
+							out.push(x, y, z);
+						}
+					}
+				}
+			}
+			return out;
+		};
+		const there = drawn();
+		setFilm(undefined);
+		const none = drawn();
+		await filmForTests();
+		assert.isAbove(there.length, 1000);
+		assert.deepEqual(there, none);
+	}, 60_000);
 
 	test("off the ball a man goes as filmed, and his foot that is down stays down", () => {
 		const tl = opening();

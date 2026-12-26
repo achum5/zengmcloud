@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2261,
+		date: "2026-12-26",
+		text: "Jerseys: the maker's logo by a player's neck is drawn whole and in its real shape on player pictures and on the 3D players, and with the updated Team Info file every NBA jersey since 2017-18 wears its team's real sponsor patch of that season. In a real league, reload Team Info in Global Settings and press Apply Team Info to get them.",
+	},
+	{
+		n: 2260,
+		date: "2026-12-26",
+		text: "In 3D games, how players run, dribble, pass and shoot is back to how it looked yesterday. The new movement learned from game film isn't finished yet. To see how it's coming along, turn on 3D Movement from Film (Test) in Global Settings.",
+	},
+	{
 		n: 2259,
 		date: "2026-12-26",
 		text: "Faces: a new real players league keeps the faces Player Photos lists for real players exactly as they are, instead of aging them on the way in. Hair you color brown on a made-up player stays that color. And Face aging in the Danger Zone starts on the players your Face Aging setting is for.",
@@ -65,6 +75,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2250,
 		date: "2026-12-26",
 		text: "In 3D games, passes over a defender now always leave from over the passer's head.",
+		quiet: true,
 	},
 	{
 		n: 2249,
@@ -75,6 +86,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2248,
 		date: "2026-12-26",
 		text: "In 3D games, players' arms on passes and catches now move the way real NBA players' did on game film: chest passes, bounce passes, passes over the top, one hand or two, and how they reach out for a pass and bring it in.",
+		quiet: true,
 	},
 	{
 		n: 2247,
@@ -90,6 +102,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2245,
 		date: "2026-12-26",
 		text: "In 3D games, the player with the ball now moves the way real NBA players did on game film too: dribbling, holding it, rising into jump shots, and catching and throwing passes. Players on the run also no longer skip about one step in four.",
+		quiet: true,
 	},
 	{
 		n: 2244,
@@ -140,6 +153,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2235,
 		date: "2026-12-26",
 		text: "In 3D games, players without the ball now move the way real NBA players do. How they run, slow down, turn, slide and stand comes from real game film, each stretch picked to fit where that player is going, in place of steps made up by hand. Two players side by side no longer move alike.",
+		quiet: true,
 	},
 	{
 		n: 2234,
