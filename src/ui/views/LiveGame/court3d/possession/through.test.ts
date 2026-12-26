@@ -4892,13 +4892,28 @@ test("help at the first step keeps a clear moving cut connected to the pull-up",
 	assert.strictEqual(throughDrives(tracks), 0);
 	const incoming = (spotAt(handler, 4599.9).x - spotAt(handler, 4600).x) * 10000;
 	assert.closeTo(incoming, 5.7, 0.01);
-
-	for (const t of [900, 3400]) {
-		const blocked = create();
-		tracks.set(1, blocked);
-		tracks.set(3, crossing(3, spotAt(handler, t).x, t));
+	// A cut pace can be supplied by either stride. Keep the original
+	// clock and check both paths before filling any missing speeds.
+	for (const side of ["arrival", "departure", "both"] as const) {
+		const partial = create();
+		if (side === "arrival") {
+			delete partial.moves[1]!.v0;
+		} else if (side === "departure") {
+			delete partial.moves[0]!.v1;
+		}
+		const before = structuredClone(partial);
+		tracks.set(1, partial);
+		assert.strictEqual(throughDrives(tracks), 1);
+		assert.deepEqual(partial.moves, expected.moves);
 		assert.strictEqual(throughDrives(tracks), 0);
-		assert.deepEqual(blocked.moves, create().moves);
+		for (const t of [900, 3400]) {
+			const blocked = structuredClone(before);
+			tracks.set(1, blocked);
+			tracks.set(3, crossing(3, spotAt(expected, t).x, t));
+			assert.strictEqual(throughDrives(tracks), 0);
+			assert.deepEqual(blocked.moves, before.moves);
+			tracks.delete(3);
+		}
 	}
 });
 

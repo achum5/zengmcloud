@@ -4690,23 +4690,33 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			};
 			const blocked = legs.findIndex((leg, q) => !strideClear(leg, q));
 			if (blocked >= 0) {
-				// Help can rule out a later launch without closing the original
-				// lane. Match the fixed pickup on that clock, preserving the
-				// incoming stride and checking the changed path against help.
-				// Follow existing moving joins only. A plant gets its own
-				// restart below, and every intervening stride must stay clear.
-				if (delayStart && pickupSpeed && legs.slice(blocked, -1).every((leg, offset) => {
-					const next = legs[blocked + offset + 1]!;
-					return leg.v1 && leg.v1 === next.v0 && driveTurn(leg, next) !== undefined &&
-						driveStrideClear(tracks, tr, leg);
-				})) {
-					const distance = len(e);
-					const fitted = runShape(distance, (e.t1 - e.t0) / 1000, e.v0, pickupSpeed);
-					const original = moveShape(e, distance);
-					if (fitted.v0 === original.v0 && fitted.v1 === pickupSpeed &&
-						fitted.vc <= original.vc &&
-						driveStrideClear(tracks, tr, { ...e, v1: pickupSpeed })) {
-						e.v1 = pickupSpeed;
+				// If help rules out a later launch, try the original clock.
+				// A moving cut needs a mark on only one side, but both
+				// strides must support it. Leave plants to the restart below.
+				if (delayStart && pickupSpeed) {
+					const clear = legs.slice(blocked).every((leg, offset) => {
+						const q = blocked + offset;
+						const next = legs[q + 1];
+						const v0 = offset === 0 ? leg.v0 : speeds[q]!;
+						const v1 = speeds[q + 1]!;
+						if (next && (!v1 || (leg.v1 ?? next.v0) !== v1 ||
+							(next.v0 !== undefined && next.v0 !== v1))) {
+							return false;
+						}
+						const distance = len(leg);
+						const fitted = runShape(distance, (leg.t1 - leg.t0) / 1000, v0, v1);
+						return fitted.v0 === (v0 ?? 0) && fitted.v1 === v1 &&
+							fitted.vc <= moveShape(leg, distance).vc &&
+							driveStrideClear(tracks, tr, { ...leg, v0, v1 });
+					});
+					// Commit together so a late rotation cannot leave half a cut.
+					if (clear) {
+						for (let q = blocked; q < legs.length; q++) {
+							if (q > blocked) {
+								legs[q]!.v0 = speeds[q]!;
+							}
+							legs[q]!.v1 = speeds[q + 1]!;
+						}
 						n++;
 					}
 				}
