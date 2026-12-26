@@ -11,7 +11,7 @@ import { compileStaged } from "../director.ts";
 import { partsOf } from "../parts.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 import { type FilmChain, FILM_MS, stepsOn } from "./chain.ts";
-import { allOf, choosing, type FilmPath, PAD } from "./choose.ts";
+import { allOf, choosing, FACINGS, type FilmPath, PAD } from "./choose.ts";
 import { filmForTests } from "./forTests.ts";
 import { FILM_HZ, FOOT_N, SAID_N } from "./library.ts";
 import { filmIn, setFilm } from "./load.ts";
@@ -39,6 +39,11 @@ const wayOf = (n: number, side: 1 | -1): FilmPath => {
 		hoopS: none(),
 		low: none(),
 		lowBy: none(),
+		ball: new Uint8Array(m),
+		beat: none(),
+		goal: none(),
+		told: none().fill(1),
+		lean: new Float64Array(none().length * FACINGS).fill(90),
 	};
 	let [x, y, yaw] = [0, 0, 0];
 	for (let i = 0; i < m; i++) {
