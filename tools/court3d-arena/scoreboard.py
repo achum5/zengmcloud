@@ -8997,6 +8997,208 @@ def build_reunion():
     return None, z
 
 
+# Market Square Arena's, in Indianapolis, off a postcard of the early 1980s and one
+# photo of the late 1980s with their cameras solved, stills of 1984 to 1996 (tools:
+# arenas/market-square/measure). Two of them hung there, as big as each other: a
+# black box of amber lamps under a lit sign, its other signs round a square turned
+# cornerwise under it (STYLE=marketLamps); from 1985 one with white edges, straight
+# down to its shoulders and in to its foot, a sheet of colored lamps in its middle,
+# two signs over each side and two leaning in under it (marketVideo).
+# With them what is on the round wall at the ends: signs and a clock; later screens
+# with a sign over and under each, the men's numbers over two signs at the right,
+# the sign over the gate there and those of the ways in upstairs. And in the first
+# one's file the white cage of loudspeakers hung over the right basket.
+MARKET = {
+    # (Half how wide, how high: from the top down.)
+    "lamps": ((8.95, 52.1), (8.95, 49.8), (7.8, 37.3)),
+    "turned": (7.8, 34.65, 36.6),
+    "video": ((8.9, 52.1), (8.9, 49.5), (8.9, 45.8), (6.95, 37.4), (6.7, 34.5)),
+    "up": 88.0,
+    "wall": 182.6,
+    # (Along the wall as it is read, from the end's middle; how high.)
+    "leftEnd": (((-22.4, -5.9, "marketEndA"), (-3.4, 3.8, "marketClock"), (5.6, 22.4, "marketEndB")), 63.5, 69.0),
+    "rightEnd": (((-69.0, -51.0, "marketEndC"), (-51.0, -43.5, "marketScore"), (-35.5, -21.0, "marketEndD"), (-21.0, -13.5, "marketScore"), (-8.0, 10.0, "marketEndE"), (10.0, 17.5, "marketScore")), 61.6, 66.6),
+    "men": (16.1, 57.5, 62.6, 73.2, 80.0),
+    "side": (9.2, 59.4, 66.0, 69.0, 81.6, 85.5, 92.0),
+    "cage": (53.0, 0.0, 57.0, 66.0, 6.7),
+}
+
+
+def build_market():
+    V = MARKET
+    video = STYLE == "marketVideo"
+    R = V["wall"]
+
+    def on_wall(reg, o, d, a, b, z0, z1):
+        # One on the wall behind `o` (the way it faces), a..b to the right of there as
+        # it is read; a thin case behind it.
+        q = lambda u, z, e=0.0: out_at(o, d + e, u, z)  # noqa: E731
+        SIDES.append((face([q(a, z0, 0.05), q(b, z0, 0.05), q(b, z1, 0.05), q(a, z1, 0.05)], "screen", (*o, 0), uvs=WHOLE), reg))
+        c0, c1, y0, y1 = a - 0.25, b + 0.25, z0 - 0.25, z1 + 0.25
+        face([q(c0, y0), q(c1, y0), q(c1, y1), q(c0, y1)], "bezel", (*o, 0))
+        for u, y, w, out in ((c0, y0, y1, -1), (c1, y0, y1, 1)):
+            face([q(u, y), q(u, w), q(u, w, -1.2), q(u, y, -1.2)], "housing", (o[1] * out, -o[0] * out, 0))
+        for y, up in ((y0, -1), (y1, 1)):
+            face([q(c0, y), q(c1, y), q(c1, y, -1.2), q(c0, y, -1.2)], "housing", (0, 0, up))
+
+    def pink():
+        # The two small lit panels on the left end's wall, pink over pale green.
+        region("marketPink", 6.0, 3.7, "name", px=6)
+        region("marketMint", 6.0, 3.7, "name", px=6)
+        for s in (-1, 1):
+            c = 47.6 * s
+            t = norm2(math.sqrt(R * R - c * c), -c)
+            for reg, z in (("marketMint", 58.0), ("marketPink", 61.9)):
+                on_wall(reg, t, -R + 0.7, -3.0, 3.0, z, z + 3.7)
+
+    if not video:
+        (a, z2), (_, z1), (b, z0) = V["lamps"]
+        foot = lambda h: box_foot(2 * h, 2 * h)  # noqa: E731
+        level(foot(b - 0.05), foot(a - 0.05), z0, z1, [None] * 4, cap_top=False, bottom="deck")
+        level(foot(a), foot(a), z1, z2, [None] * 4, cap_bottom=False, top="deck")
+        region("marketLamps", 2 * a, z1 - z0, "main", px=33)
+        region("marketTop", 2 * a - 0.8, z2 - z1 - 0.3, "name", px=30)
+        for o in WAYS:
+            picture("marketLamps", o, (b, b, z0), (a, a, z1), proud=0.04, uvs=flared(b, a))
+            picture("marketTop", o, (a, a - 0.4, z1 + 0.15), (a, a - 0.4, z2 - 0.15), proud=0.06)
+        h, y0, y1 = V["turned"]
+        turn = [(CX + sx * h * 2**0.5, CY + sy * h * 2**0.5) for sx, sy in ((0, 1), (1, 0), (0, -1), (-1, 0))]
+        level(turn, turn, y0, y1, [None] * 4, top="deck", bottom="deck")
+        for i, o in enumerate(CORNER_WAYS):
+            reg = "marketFootA" if i % 2 else "marketFootB"
+            region(reg, 2 * h - 0.8, y1 - y0 - 0.3, "name", px=26)
+            picture(reg, o, (h, h - 0.4, y0 + 0.15), (h, h - 0.4, y1 - 0.15), proud=0.06)
+        for o in WAYS:
+            rod(out_at(o, 5.6, 0.0, y1), out_at(o, 5.6, 0.0, z0), 0.2, "housing", 4)
+        wires(7.2, z2, V["up"], 0.08)
+        # ---- on the walls ----
+        for key, o in (("leftEnd", (1, 0)), ("rightEnd", (-1, 0))):
+            parts, w0, w1 = V[key]
+            for u0, u1, reg in parts:
+                region(reg, u1 - u0, w1 - w0, "name", px=12)
+                m = (u0 + u1) / 2
+                # (Each square to the wall where it is.)
+                t = norm2(o[0] * math.sqrt(R * R - m * m), m if o[0] > 0 else -m)
+                on_wall(reg, t, -R + 0.9, -(u1 - u0) / 2, (u1 - u0) / 2, w0, w1)
+        pink()
+        # ---- the loudspeakers ----
+        cx, cy, c0, c1, r = V["cage"]
+        ring = [(CX + cx + r * math.cos(math.radians(22.5 + 45 * i)), CY + cy + r * math.sin(math.radians(22.5 + 45 * i))) for i in range(8)]
+        inner = [(CX + cx + (x - CX - cx) * 0.8, CY + cy + (y - CY - cy) * 0.8) for x, y in ring]
+        for i in range(8):
+            p, q, u, v = ring[i], ring[(i + 1) % 8], inner[(i + 1) % 8], inner[i]
+            n = ((p[0] + q[0]) / 2 - CX - cx, (p[1] + q[1]) / 2 - CY - cy)
+            face([(*p, c0), (*q, c0), (*q, c0 + 1.3), (*p, c0 + 1.3)], "plate", (*n, 0))
+            face([(*p, c0), (*q, c0), (*u, c0), (*v, c0)], "plate", (0, 0, -1))
+            face([(*p, c0 + 1.3), (*q, c0 + 1.3), (*u, c0 + 1.3), (*v, c0 + 1.3)], "plate", (0, 0, 1))
+            for z in ((c0 + c1) / 2 + 0.6, c1):
+                rod((*p, z), (*q, z), 0.12, "plate", 4)
+            rod((*p, c0 + 1.3), (*p, c1), 0.16, "plate", 4)
+            # A horn between two posts, its mouth to the seats.
+            m = norm2(*n)
+            t = (-m[1], m[0])
+            f = lambda d, w, z: (CX + cx + m[0] * d + t[0] * w, CY + cy + m[1] * d + t[1] * w, z)  # noqa: E731, B023
+            big, small = [(-2.0, 1.7), (2.0, 1.7), (2.0, 5.0), (-2.0, 5.0)], [(-0.7, 2.9), (0.7, 2.9), (0.7, 4.0), (-0.7, 4.0)]
+            for (w0, y0_), (w1, y1_), (w2, y2_), (w3, y3_) in ((big[k], big[(k + 1) % 4], small[(k + 1) % 4], small[k]) for k in range(4)):
+                side = (w0 + w1) / 2, (y0_ + y1_) / 2 - 3.35
+                face([f(5.6, w0, c0 + y0_), f(5.6, w1, c0 + y1_), f(3.2, w2, c0 + y2_), f(3.2, w3, c0 + y3_)], "plate", (t[0] * side[0], t[1] * side[0], side[1]))
+            face([f(5.0, w * 0.8, c0 + 3.35 + (z - 3.35) * 0.8) for w, z in big], "cabinet", (*m, 0))
+        face([(*p, c0 + 1.0) for p in inner], "cabinet", (0, 0, -1))
+        for i in (0, 2, 4, 6):
+            rod((*ring[i], c1), (*ring[i], V["up"]), 0.07, "cable", 4)
+        return None, V["turned"][1]
+
+    (a, z4), (_, z3), (_, z2), (b, z1), (c, z0) = V["video"]
+    foot = lambda h: box_foot(2 * h, 2 * h)  # noqa: E731
+    for lo, hi, y0, y1 in ((c, b, z0, z1), (b, a, z1, z2), (a, a, z2, z4)):
+        level(foot(lo - 0.05), foot(hi - 0.05), y0, y1, [None] * 4, cap_top=y1 == z4, cap_bottom=False, top="deck", seams=False)
+    region("marketFace", 2 * a, z3 - z1, "main", px=33)
+    for reg in ("marketOverA", "marketOverB"):
+        region(reg, a - 0.35, z4 - z3 - 0.3, "name", px=26)
+    for reg in ("marketUnderA", "marketUnderB"):
+        region(reg, b - 0.2, z1 - z0 - 0.4, "name", px=28)
+    f = (z3 - z2) / (z3 - z1)
+    slope = lambda z: b + (c - b) * (z1 - z) / (z1 - z0)  # noqa: E731
+    for o in WAYS:
+        picture("marketFace", o, (a, a, z2), (a, a, z3), proud=0.05, uvs=[(0, f), (1, f), (1, 0), (0, 0)])
+        u = b / a / 2
+        picture("marketFace", o, (b, b, z1), (a, a, z2), proud=0.05, uvs=[(0.5 - u, 1), (0.5 + u, 1), (1, f), (0, f)])
+        for s, over, under in ((-1, "marketOverA", "marketUnderA"), (1, "marketOverB", "marketUnderB")):
+            q = lambda d, x, z, o=o: out_at(o, d + 0.07, x, z)  # noqa: E731
+            e = sorted((s * 0.2, s * (a - 0.15)))
+            SIDES.append((face([q(a, e[0], z3 + 0.15), q(a, e[1], z3 + 0.15), q(a, e[1], z4 - 0.15), q(a, e[0], z4 - 0.15)], "screen", (*o, 0), uvs=WHOLE), over))
+            lo, hi = z0 + 0.2, z1 - 0.2
+            e = sorted((s * 0.12, s * (slope(lo) - 0.1)))
+            g = sorted((s * 0.12, s * (slope(hi) - 0.1)))
+            SIDES.append((face([q(slope(lo), e[0], lo), q(slope(lo), e[1], lo), q(slope(hi), g[1], hi), q(slope(hi), g[0], hi)], "screen", (*o, -0.1), uvs=WHOLE), under))
+    # Its open foot: dark in it, a frame's bars across.
+    rim, hole = foot(c - 0.05), foot(c - 0.8)
+    for i in range(4):
+        p, q, u, v = rim[i], rim[(i + 1) % 4], hole[(i + 1) % 4], hole[i]
+        face([(*p, z0), (*q, z0), (*u, z0), (*v, z0)], "plate", (0, 0, -1))
+        ox, oy = outward(v, u)
+        face([(*v, z0), (*u, z0), (*u, z0 + 2.6), (*v, z0 + 2.6)], "housing", (-ox, -oy, 0))
+    face([(*p, z0 + 2.6) for p in hole], "cabinet", (0, 0, -1))
+    for x in (-2.6, 2.6):
+        box((CX + x - 0.2, CY - c + 0.8, z0 + 0.8), (CX + x + 0.2, CY + c - 0.8, z0 + 1.2), "steel")
+    wires(7.2, z4, V["up"], 0.08)
+    # ---- on the walls ----
+    pink()
+    # The left end's clock between two signs nobody's photo lets one read.
+    parts, w0, w1 = V["leftEnd"]
+    for u0, u1, reg in parts:
+        reg = "marketClock" if reg == "marketClock" else "marketEndBlank"
+        region(reg, u1 - u0, w1 - w0, "name", px=12)
+        m = (u0 + u1) / 2
+        on_wall(reg, norm2(math.sqrt(R * R - m * m), m), -R + 0.9, -(u1 - u0) / 2, (u1 - u0) / 2, w0, w1)
+    # The right end's: the men's numbers, two signs under them, one over.
+    h, m0, m1, m2, m3 = V["men"]
+    region("marketMen", 2 * h, m2 - m1 - 0.3, "main", px=16)
+    region("marketMenOver", 2 * h, m3 - m2 - 0.3, "name", px=10)
+    for reg in ("marketMenA", "marketMenB"):
+        region(reg, h - 0.3, m1 - m0 - 0.2, "name", px=14)
+    o, d = (-1, 0), -(R - 2.2)
+    on_wall("marketMen", o, d, -h, h, m1 + 0.15, m2 - 0.15)
+    on_wall("marketMenOver", o, d, -h, h, m2 + 0.15, m3)
+    on_wall("marketMenA", o, d, -h, -0.2, m0, m1 - 0.2)
+    on_wall("marketMenB", o, d, 0.2, h, m0, m1 - 0.2)
+    # The four screens, a sign over and under each.
+    h, *zs = V["side"]
+    region("marketScreen", 2 * h, zs[3] - zs[2], "main", px=16)
+    for reg in ("marketScreenOverA", "marketScreenOverB", "marketScreenOverC", "marketScreenOverD", "marketScreenUnderA", "marketScreenUnderB"):
+        region(reg, 2 * h, 6.5, "name", px=12)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            t = (-sx * math.cos(math.radians(22.5)), -sy * math.sin(math.radians(22.5)))
+            # (A: the one on the left, as each end is looked at.)
+            k = "A" if sx * sy < 0 else "B"
+            on_wall(f"marketScreenUnder{k}", t, -R + 1.0, -h, h, zs[0], zs[1])
+            on_wall("marketScreen", t, -R + 1.0, -h, h, zs[2], zs[3])
+            # (Over them the left end's two signs are others than the right's.)
+            top = k if sx > 0 else {"A": "C", "B": "D"}[k]
+            on_wall(f"marketScreenOver{top}", t, -R + 1.0, -h, h, zs[4], zs[5])
+    # The sign over the right end's gate; those over the ways in upstairs.
+    region("marketGate", 14.8, 2.9, "name", px=26)
+    x = CX + 47.0 + 81.0
+    SIDES.append((face([(x, CY + u, z) for u, z in ((-7.4, 13.7), (7.4, 13.7), (7.4, 16.6), (-7.4, 16.6))], "screen", (-1, 0, 0), uvs=WHOLE), "marketGate"))
+    region("marketWay", 6.4, 1.6, "name", px=16)
+    d = 83.85 - 17.5
+    for kind, v in (("C", 17.0), ("C", 61.0), ("S", 46.7)):
+        g = math.radians(v)
+        x, y, nx, ny = (72.0 + (28.0 + d) * math.cos(g), 14.5 + (28.0 + d) * math.sin(g), math.cos(g), math.sin(g)) if kind == "C" else (v, 42.5 + d, 0.0, 1.0)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                o = (-sx * nx, -sy * ny)
+                c = (CX + sx * x + o[0] * 0.18, CY + sy * y + o[1] * 0.18)
+                SIDES.append((face([(c[0] + o[1] * u, c[1] - o[0] * u, z) for u, z in ((-3.2, 36.55), (3.2, 36.55), (3.2, 38.15), (-3.2, 38.15))], "screen", (*o, 0), uvs=WHOLE), "marketWay"))
+    # (And over the ones downstairs along the sides.)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 46.0, CY + sy * 57.2
+            SIDES.append((face([(x - sy * u, y, z) for u, z in ((-3.2, 8.65), (3.2, 8.65), (3.2, 10.25), (-3.2, 10.25))], "screen", (0, -sy, 0), uvs=WHOLE), "marketWay"))
+    return None, z0
+
+
 # John Paul Jones Arena's own (STYLE=brim, 2017): four big screens a little bowed,
 # leaning in at their feet, between them posts of screen narrower down; the score's
 # ring under them and a wide lit one over them like a hat's brim, both square with
@@ -9253,9 +9455,9 @@ def pillow_front(u):
     return a + bow * (1 - (u / s) ** 2) if abs(u) <= s else a - r + math.sqrt(max(0.0, r * r - (abs(u) - s) ** 2))
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "reunionLamps": build_reunion, "reunionVideo": build_reunion}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -9405,6 +9607,10 @@ if STYLE.startswith("reunion"):
         for x in (0, 60):
             for sy in (-1, 1):
                 add_spot("rows", (CX + sx * x, 25, 60), (CX + sx * x, 25 + sy * 98, 40), 40000, 60, 0.8)
+if STYLE.startswith("market"):
+    # (Those on the round wall: what the rows before them give them.)
+    for sx in (-1, 1):
+        add_spot("rows", (CX + sx * 90, 25, 70), (CX + sx * 180, 25, 68), 60000, 60, 0.8)
 if STYLE.startswith("arco"):
     # (The backs of its corners' boards: the floodlights out over the stands.)
     for sx in (-1, 1):

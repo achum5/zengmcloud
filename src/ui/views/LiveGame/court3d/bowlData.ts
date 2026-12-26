@@ -655,6 +655,31 @@ const REUNION_GREEN = {
 	trim: "#24413d",
 };
 const REUNION_FLOOR = { side: 6, end: 8, color: "#7d817b" };
+// Market Square Arena: its round wall dark, lit blue in its last years.
+const MARKET = {
+	pilaster: "#3a3e47",
+	boxFront: "#8f2f22",
+	trim: "#b9b4a6",
+	leather: "#7a4a38",
+	cream: "#c9b391",
+	tread: "#7f776c",
+	riser: "#6d665d",
+	slab: "#8b8477",
+	steps: "#948c7e",
+	tunnelWall: "#4c443c",
+	steel: "#55585c",
+	ceiling: "#33363a",
+};
+const MARKET_BLUE = {
+	...MARKET,
+	pilaster: "#7389ad",
+	boxFront: "#242c4a",
+	trim: "#2a3150",
+};
+const MARKET_FLOOR = { side: 6, end: 8, color: "#8b8477" };
+const pacersFrom = (from: number, to: number) => [
+	{ abbrev: "IND", region: "Indiana", from, to },
+];
 const mavericksFrom = (from: number, to: number) => [
 	{ abbrev: "DAL", region: "Dallas", from, to },
 ];
@@ -1564,6 +1589,40 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3f3e40",
 		},
 		board: "lantern",
+	},
+	// Market Square Arena (the Pacers' from its first fall, 1974, to the spring of
+	// 1999), off a dozen photos and stills of games of the late 1970s to 1999: a
+	// round house under a dome, its seats orange and gold, the men's side of its
+	// first board all lamps; the board with a picture in its middle and screens on
+	// the wall at the ends (seen from 1985 on); its seats navy (seen in 1996).
+	marketSquare: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: pacersFrom(1975, 1984),
+		colors: MARKET,
+		floor: MARKET_FLOOR,
+		board: "marketLamps",
+	},
+	marketSquare85: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "marketSquare",
+		homes: pacersFrom(1985, 1995),
+		colors: MARKET,
+		floor: MARKET_FLOOR,
+		board: "marketVideo",
+	},
+	marketSquare96: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "marketSquare",
+		homes: pacersFrom(1996, 1999),
+		colors: MARKET_BLUE,
+		floor: MARKET_FLOOR,
+		board: "marketVideo",
 	},
 	// Reunion Arena (the Mavericks' from its first fall, 1980, to the spring of
 	// 2001), off a dozen photos of 1993 to 2008 and stills of games: blue seats with

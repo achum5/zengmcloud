@@ -126,6 +126,9 @@ export const PASS_COST = {
 	join: 0.25,
 };
 const ROUND = [0.5, 0.5] as const;
+// (Nor any further up or down than this from where his should be, feet: one
+// over a man's head is not thrown off the chest.)
+const FAR_OFF = 0.5;
 // (His chest further round to it than that man's was, or less, for it to go
 // where his does: so far at most, radians - and a radian of that, squared.)
 const TURNS = 0.45;
@@ -168,6 +171,9 @@ export const passFor = (
 		const line = Math.max(0, off - TURNS);
 		const turned = off - line;
 		const high = Math.max(0, his.high[0] - p.high, p.high - his.high[1]);
+		if (high > FAR_OFF) {
+			continue;
+		}
 		const pace = (p.pace - his.pace) / 10;
 		// (Anything, the same whenever it is asked: how far on it is round and
 		// round, by a step no round number of which is whole.)
@@ -205,6 +211,8 @@ const EASE = 4;
 // (As far round as his chest goes over his hips, degrees.)
 const TWIST = 45;
 const FREE = 18;
+// (As much further over than that man as his arms make up for, degrees.)
+const UPRIGHT = 30;
 // How much that pass has his arms, `x` frames of film on from it.
 export const passShare = (p: PassFilm, x: number): number =>
 	smooth((x + p.before) / EASE) * smooth((p.after - x) / EASE);
@@ -259,16 +267,19 @@ export const passesOver = (
 			SUM.fill(0, PASS_A, PASS_B);
 		}
 		ONE.fill(0, PASS_A, PASS_B);
-		addFilm(
-			lib,
-			p.film - p.before,
-			p.before + p.at + x - at,
-			PASS_A,
-			PASS_B,
-			1,
-			ONE,
-		);
+		ONE[AT.lean] = 0;
+		const from = p.film - p.before;
+		const by = p.before + p.at + x - at;
+		addFilm(lib, from, by, PASS_A, PASS_B, 1, ONE);
+		addFilm(lib, from, by, AT.lean, AT.lean + 1, 1, ONE);
 		ONE[AT.twist] = Math.max(-TWIST, Math.min(TWIST, ONE[AT.twist]! + turn));
+		// (An arm held up as high as that man's, however far over he is himself -
+		// one down by him goes with his chest.)
+		const over = says[AT.lean]! - ONE[AT.lean]!;
+		const up = Math.max(-UPRIGHT, Math.min(UPRIGHT, over));
+		for (const k of [AT.shN, AT.shF]) {
+			ONE[k] = ONE[k]! + up * smooth(ONE[k]! / 90);
+		}
 		for (const k of PASS_SAYS) {
 			SUM[k] = SUM[k]! + ONE[k]! * w;
 		}
