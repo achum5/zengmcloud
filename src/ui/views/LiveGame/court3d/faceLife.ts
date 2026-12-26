@@ -342,6 +342,8 @@ const FOCUSED = new Set<AnimName>([
 	"kneelShoot",
 	"shootStand",
 ]);
+const focused = (st: PlayerState): boolean =>
+	FOCUSED.has(st.anim) || st.goes?.shot !== undefined;
 // (Eased in and out over so much of an act at its ends - of the act.)
 const EASE = 0.08;
 const ease = (u: number, span: readonly [number, number] = [0, 1]) => {
@@ -539,7 +541,7 @@ export const faceNow = (
 		into[JAW] = puff;
 		addBoth(into, "funnel", 0.6 * puff);
 	}
-	if (FOCUSED.has(st.anim) || x?.still) {
+	if (focused(st) || x?.still) {
 		fadeFace(into, 0.35);
 		addLook(into, hash01(pid, 74) < 0.35 ? "focusOpen" : "focus", 1, s);
 	}
@@ -551,7 +553,7 @@ const blinkNow = (st: PlayerState, t: number): number => {
 	const x = EXPRESS[st.anim];
 	const u = st.phase > 1 ? st.phase % 1 : st.phase;
 	return Math.max(
-		FOCUSED.has(st.anim) || x?.still ? 0 : blinkAt(st.pid, t),
+		focused(st) || x?.still ? 0 : blinkAt(st.pid, t),
 		st.act?.blink ?? 0,
 		x?.shut ? 0.95 * ease(u, HUG_SHUT) : 0,
 	);
@@ -613,7 +615,7 @@ export const eyesOn = (
 		return undefined;
 	}
 	const mine = ball?.holder === st.pid || st.holding === true;
-	if (FOCUSED.has(st.anim) && tl) {
+	if (focused(st) && tl) {
 		return withEndsAt(tl, t, () => rimPt(st.team));
 	}
 	if (tl) {

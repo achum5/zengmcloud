@@ -4381,13 +4381,11 @@ export const aimFor = (
 	// A shot going up: push in on the shooter - eased in as he goes up and
 	// back out as he comes down, not a jump at either end.
 	const shooter = m.players.find(
-		(p) => SHOOTING.has(p.anim) || isJumperAnim(p.anim),
+		(p) => p.goes?.shot || SHOOTING.has(p.anim) || isJumperAnim(p.anim),
 	);
 	if (shooter) {
-		const u = Math.max(
-			0,
-			Math.min(1, shooter.phase / 0.3, (1 - shooter.phase) / 0.3),
-		);
+		const at = shooter.goes?.shot?.at ?? shooter.phase;
+		const u = Math.max(0, Math.min(1, at / 0.3, (1 - at) / 0.3));
 		const k = u * u * (3 - 2 * u);
 		width *= 1 - 0.08 * k;
 		x = x * (1 - 0.4 * k) + shooter.x * 0.4 * k;
