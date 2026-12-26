@@ -43,6 +43,7 @@ import {
 	hoopRing,
 } from "./arena.ts";
 import { isJumperAnim } from "./jumpers.ts";
+import { lapseAt } from "./lapse.ts";
 import { BENCH_UP, type LetUp } from "./letUp.ts";
 import { ownTime } from "./ownTime.ts";
 import type { Confetti } from "./gpu/confetti.ts";
@@ -575,8 +576,12 @@ export type Moment = {
 	balls?: BallState[];
 	// Everyone on the floor in his warm-up top (the warm-ups).
 	warm?: boolean;
+	// Run through too fast for anybody to be made out (see lapse.ts).
+	lapse?: boolean;
 };
 
+// (`lapse`: run through far too fast for anybody to be made out - see lapse.ts.)
+type Watched = { rate: number; wall: number; lapse?: boolean };
 export const momentAt = (
 	tl: CourtTimeline,
 	t: number,
@@ -584,13 +589,16 @@ export const momentAt = (
 	bodyFor: (pid: number) => Body,
 	// How fast it is being shown, and the picture's own clock (ms) - see
 	// fastLegs.
-	look?: { rate: number; wall: number },
+	look?: Watched,
 	// Just cut to (see fromCut).
 	cut = false,
 ): Moment => {
 	// (Between frames: the runs not looked at a while let go of - see
 	// runs.ts.)
 	sweepRuns();
+	if (look?.lapse) {
+		return { t, lapse: true, ...lapseAt(tl, t, roster, look) };
+	}
 	return cut
 		? fromCut(() => inOnePicture(() => momentNow(tl, t, roster, bodyFor, look)))
 		: inOnePicture(() => momentNow(tl, t, roster, bodyFor, look));
@@ -694,11 +702,13 @@ export const cutAhead = (
 	roster: { pid: number }[],
 	bodyFor: (pid: number) => Body,
 	crew: CrewMember[] = [],
+	// (How much of what comes after it, ms: more where it is run into quick.)
+	over = ROOM_STEP,
 ): (() => void)[] => {
 	const on = roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid);
 	return [
 		// (Its own step's, and the next one's.)
-		...stepsOver(tl, on, t, t + ROOM_STEP, bodyFor),
+		...stepsOver(tl, on, t, t + over, bodyFor),
 		// (Those who work it: see officials.ts.)
 		...officialsAhead(tl, t, crew),
 		...on.map((pid) => () => {
@@ -3736,9 +3746,12 @@ export const overlays = (
 	// Whoever has the ball, named under his feet - following the play, not
 	// looking round the building, in on a huddle or showing it again. (And
 	// the man who just shot it, till it gets to the rim; who dunked it, till
-	// somebody has it again: see tagged.ts.)
+	// somebody has it again: see tagged.ts. Run through too quick for anybody
+	// to be read, nobody.)
 	const named =
-		f.moment.warm || f.away ? undefined : namedAt(tl, t, ball.holder);
+		f.moment.warm || f.moment.lapse || f.away
+			? undefined
+			: namedAt(tl, t, ball.holder);
 	const holder =
 		named === undefined ? undefined : players.find((p) => p.pid === named);
 	if (holder) {

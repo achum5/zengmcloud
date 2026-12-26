@@ -1,13 +1,13 @@
 import { assert, describe, test } from "vitest";
+import type { Through } from "./between.ts";
 import { isLineItem } from "./director.ts";
-import { fastAt } from "./evaluate.ts";
 import { makeFollow } from "./follow.ts";
 import {
 	KEY_PLAY_DEFAULTS,
 	type KeySegment,
 	planKeyPlays,
 } from "./keyPlays.ts";
-import { onCursor, stepPlay } from "./playback.ts";
+import { courtShow, onCursor, stepPlay } from "./playback.ts";
 import { makePlayClock } from "./show.ts";
 import { compile } from "./testGame.ts";
 
@@ -39,11 +39,13 @@ const watch = ({
 	behind,
 	seconds,
 	plan,
+	through,
 	does,
 }: {
 	behind: number;
 	seconds: number;
 	plan?: KeySegment[];
+	through?: Through;
 	does?: (now: number, page: Page, frames: Frame[]) => void;
 }) => {
 	const s = makePlayClock<any>(false, 0);
@@ -70,7 +72,12 @@ const watch = ({
 	};
 	let followNext = false;
 	const follow = () => {
-		onCursor(s, tl, { ...heard, follower: false });
+		onCursor(s, tl, {
+			...heard,
+			follower: false,
+			keyPlan: plan,
+			through,
+		});
 	};
 	follow();
 	for (let now = 0; now < seconds * 1000; now += FRAME) {
@@ -101,6 +108,7 @@ const watch = ({
 				follower: false,
 				along: false,
 				keyPlan: plan,
+				through,
 				eventsLength: n,
 				onReady: (to = heard.cursor + 1, from = 0) => {
 					said.push(`ready ${from}-${to}`);
@@ -129,31 +137,32 @@ const watch = ({
 
 // (Each frame's step of the game beside the time it was up: 1, as fast as it
 // goes there. Not where it is cut past something.)
-const steps = (frames: Frame[]) =>
+const steps = (frames: Frame[], reel?: Parameters<typeof courtShow>[1]) =>
 	frames.slice(1).flatMap((b, i) => {
 		const a = frames[i]!;
 		if (a.replay || b.replay) {
 			return [];
 		}
-		const by = (b.t - a.t) / (FRAME * 1.5 * fastAt(tl, a.t));
+		const by = (b.t - a.t) / (FRAME * 1.5 * courtShow(tl, reel).fastAt(a.t));
 		return by > 3 ? [] : [{ by, t: a.t }];
 	});
 
 describe("the picture never waits for the page", () => {
-	for (const [what, plan] of [
-		["the whole game", undefined],
-		["its key plays", reel],
+	for (const [what, plan, through] of [
+		["the whole game", undefined, undefined],
+		["its key plays", reel, undefined],
+		["its key plays, the rest run through", reel, "reel"],
 	] as const) {
 		test(`${what}: the same frames however long the page takes, never standing still`, () => {
-			const quick = watch({ behind: 0, seconds: 90, plan });
-			const slow = watch({ behind: 600, seconds: 90, plan });
+			const quick = watch({ behind: 0, seconds: 90, plan, through });
+			const slow = watch({ behind: 600, seconds: 90, plan, through });
 			assert.deepEqual(
 				slow.frames.map((x) => x.t),
 				quick.frames.map((x) => x.t),
 			);
 			assert.deepEqual(slow.said, quick.said);
 			assert.isAbove(slow.said.length, 20);
-			const all = steps(slow.frames);
+			const all = steps(slow.frames, { keyPlan: plan, through });
 			assert.isAbove(all.length, 3000);
 			for (const { by, t } of all) {
 				// (Slowing or quickening a little within a frame.)

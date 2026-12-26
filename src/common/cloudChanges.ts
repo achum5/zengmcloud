@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2290,
+		n: 2291,
 		date: "2026-12-26",
 		text: "Hawks home games in the 1973 to 1997 seasons are now played in the Omni in 3D: the roof of steel pyramids, the ring of orange seats, and the scoreboards it had, the old cube until 1984, the eight-sided one after it, and the cloths and black corner stands of its last two seasons.",
+	},
+	{
+		n: 2290,
+		date: "2026-12-26",
+		text: "In 3D games, Key Plays and the Condensed game no longer cut to black between plays: the game speeds through what's in between at up to 100 times normal speed, players, clock and score included, and slows back down into the next play, so you can see how much time went by.",
 	},
 	{
 		n: 2289,
