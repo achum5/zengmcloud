@@ -276,6 +276,9 @@ export const BUILDING_BOARDS = [
 	"reunionVideo",
 	"marketLamps",
 	"marketVideo",
+	"summitLamps",
+	"summitVideo",
+	"compaqVideo",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -293,6 +296,9 @@ export const LISTS_MEN: ReadonlySet<string | undefined> =
 		"reunionLamps",
 		"reunionVideo",
 		"marketVideo",
+		"summitLamps",
+		"summitVideo",
+		"compaqVideo",
 	]);
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
@@ -583,6 +589,9 @@ const FILES: Record<BoardFile, number> = {
 	reunionVideo: 1,
 	marketLamps: 1,
 	marketVideo: 1,
+	summitLamps: 1,
+	summitVideo: 1,
+	compaqVideo: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

@@ -441,9 +441,21 @@ describe("3D: a game staged a period at a time", () => {
 	test("straight on: every part after the first staged unasked", async () => {
 		const gid = 24;
 		const seen: Staged[] = [];
-		await stageCourt(
-			{ ...input, gid },
-			{ more: (tl) => seen.push(tl), wants: () => ({ at: 0 }) },
+		const inTheGame: boolean[] = [];
+		const strided = (tl: Staged) => {
+			inTheGame.push(tl.ball.every((seg) => seg.faces !== undefined));
+		};
+		strided(
+			await stageCourt(
+				{ ...input, gid },
+				{
+					more: (tl) => {
+						seen.push(tl);
+						strided(tl);
+					},
+					wants: () => ({ at: 0 }),
+				},
+			),
 		);
 		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
 		assert.deepEqual(
@@ -451,6 +463,9 @@ describe("3D: a game staged a period at a time", () => {
 			partsOf(events).map((part) => part.from),
 		);
 		assert.deepEqual(seen.at(-1)!.beats, inParts({ ...input, gid }).beats);
+		// (Each put on the game with every man's strides, never before them: see
+		// STRIDES AHEAD.)
+		assert.isTrue(inTheGame.every(Boolean));
 	}, 60_000);
 
 	// BUILT FIRST (see buildFirst.ts): the whole game from the part the page

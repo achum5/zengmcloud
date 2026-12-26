@@ -16810,7 +16810,12 @@ const stepsIn = (
 	if (keptSteps(tl, tr, plan, k)) {
 		return plan.plans[k]!.feet;
 	}
-	if (filmFor(tl)) {
+	// (By film - but for a game whose steps come from its builder, his here
+	// still on their way: shown meanwhile as with no film, planned only as far
+	// as the moment shown. Which film he goes by is chosen for the whole of
+	// his stretch at once, and for whoever is beside him with it: seconds, the
+	// picture stood still - see stageCourt.ts STRIDES AHEAD.)
+	if (filmFor(tl) && (staging || !tl.keptSteps)) {
 		if (!plan.films?.[k]) {
 			// (The very film a builder has him on: chosen in the same sums.)
 			sameEverywhere(() => whileMaking(() => allOf(filmedIn(tl, tr, plan, k))));
@@ -26633,25 +26638,21 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 // out, for about `ms` - so a jump far on (onto the next of the key plays)
 // finds them worked out already, not all of them since the last in one
 // frame.
-// (None of those kept with the game since it was staged: found as they are
-// asked for, from themselves alone.)
+// (None of a game whose builder works them out - see stageStarts: found as
+// they are asked for, from themselves alone. Nor those of a part of it whose
+// own are still on their way: soon there, and till then every one of them
+// goes by which way the man with the ball faces, all through the part.)
 const WARM_FACES = 4;
 export const warmFaces = (tl: CourtTimeline, ms: number): void => {
+	if (tl.keptSteps) {
+		return;
+	}
 	const until = performance.now() + ms;
-	// (Not on into a part whose own are still to come: see stageStarts.)
-	const n = tl.keptSteps
-		? tl.ball.findLastIndex((seg) => seg.faces !== undefined) + 1
-		: tl.ball.length;
+	const n = tl.ball.length;
 	const f = facesOf(tl);
-	while (f.warm < n) {
-		if (tl.ball[f.warm]!.faces !== undefined) {
-			f.warm += 1;
-		} else if (performance.now() < until) {
-			f.warm = Math.min(n, f.warm + WARM_FACES);
-			facesTo(tl, f.warm - 1);
-		} else {
-			return;
-		}
+	while (f.warm < n && performance.now() < until) {
+		f.warm = Math.min(n, f.warm + WARM_FACES);
+		facesTo(tl, f.warm - 1);
 	}
 };
 

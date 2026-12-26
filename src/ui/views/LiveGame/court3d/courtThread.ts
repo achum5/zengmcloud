@@ -184,7 +184,6 @@ export const serveCourt = (
 				return;
 			}
 			case "parts":
-			case "strides":
 				hearParts(m);
 				return;
 			case "ahead": {

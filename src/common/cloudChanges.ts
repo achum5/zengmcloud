@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2258,
+		date: "2026-12-26",
+		text: "3D games no longer freeze for seconds while your phone is still building them. They also come up to a second sooner, and Key Plays sits on a black screen less while it waits for the next play.",
+	},
+	{
+		n: 2257,
+		date: "2026-12-26",
+		text: "3D games: the Rockets now play their 1976 to 2003 seasons in their old home, the Summit (the Compaq Center from 1998), built to real size from photos and its own seating chart: orange, red, gold and plum seats that turn navy in 1999, a scoreboard and three screens at each end instead of one over the floor, the lit signs along the upper level, the sky boxes and the cage of speakers over center court.",
+	},
+	{
 		n: 2256,
 		date: "2026-12-26",
 		text: "In 3D games, more of the shooter's teammates go in to the rim for the rebound as a shot goes up, close to as many as in the NBA. On fast breaks they now run in with the ball instead of pulling up behind it.",
