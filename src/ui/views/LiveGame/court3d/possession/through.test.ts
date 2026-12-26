@@ -4770,19 +4770,33 @@ test("drive through late help at the actual entry pace of a fixed pickup", () =>
 		defender.pid = 2;
 		defender.team = 1;
 		const tracks = new Map([[1, handler], [2, defender]]);
+		const marked = structuredClone(handler);
+		marked.moves[0]!.v1 = ramp.v0;
 		assert.strictEqual(throughDrives(tracks), 1);
 		const incoming = (spotAt(handler, 4599.9).x - spotAt(handler, 4600).x) * 10000;
 		const outgoing = (spotAt(handler, 4600).x - spotAt(handler, 4600.1).x) * 10000;
 		assert.closeTo(incoming, outgoing, 0.01);
+		const pressure = new Map([[1, marked], [2, defender]]);
+		assert.strictEqual(throughDrives(pressure), 1);
+		const arrival = (spotAt(marked, 4599.9).x - spotAt(marked, 4600).x) * 10000;
+		assert.closeTo(arrival, outgoing, 0.01);
+		assert.deepEqual(marked.moves, handler.moves);
+		assert.strictEqual(throughDrives(pressure), 0);
 		assert.deepEqual(ramp, before);
 		for (let t = 1800; t <= 3000; t += 5) {
 			const a = spotAt(handler, t);
 			const b = spotAt(defender, t);
 			assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
 		}
-		const planted = track([{ ...run(0, 4600, 48, 22), anim: "dribble", v1: 0 }, before]);
-		throughDrives(new Map([[1, planted], [2, defender]]));
-		assert.strictEqual(planted.moves[0]!.v1, 0);
+		for (const exit of [0, 4.8]) {
+			const separate = track([
+				{ ...run(0, 4600, 48, 22), anim: "dribble", v1: exit },
+				structuredClone(before),
+			]);
+			throughDrives(new Map([[1, separate], [2, defender]]));
+			assert.strictEqual(separate.moves[0]!.v1, exit);
+			assert.deepEqual(separate.moves[1], before);
+		}
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });

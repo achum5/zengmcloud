@@ -4470,13 +4470,16 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// A staged pickup owns its timing. Carry its playback entry
 			// speed back through the last turn without moving the pickup.
 			const pickup = moves[j + 1];
-			const turn = e.v1 === undefined && pickup?.v0 && stagedDribble(pickup)
+			// Matching marks can still disagree in playback when an eased
+			// pickup stretches. Preserve distinct speeds and explicit plants.
+			const turn = pickup?.v0 && stagedDribble(pickup) &&
+				(e.v1 === undefined || e.v1 === pickup.v0)
 				? driveTurn(e, pickup) : undefined;
 			const entry = pickup && turn !== undefined
 				? paceAlong(moveShape(pickup, len(pickup)), 0) : 0;
-			const pickupSpeed = turn !== undefined && entry <= driveTurnLimit(turn) &&
+			const pickupSpeed = turn !== undefined && entry !== e.v1 && entry <= driveTurnLimit(turn) &&
 				entry <= DRIVE_PACE ? entry : 0;
-			speeds.push(e.v1 ?? pickupSpeed);
+			speeds.push(pickupSpeed || (e.v1 ?? 0));
 			for (let q = legs.length - 1; q > 0; q--) {
 				speeds[q] = Math.min(
 					speeds[q]!,
