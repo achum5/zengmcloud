@@ -357,9 +357,9 @@ type Props = {
 	// Only the key plays (see keyPlays.ts), and the viewer's own team (box
 	// score team) among them, if playing.
 	keyPlays?: { settings: KeyPlaySettings; mine?: 0 | 1 };
-	onReady: () => void;
+	onReady: (to?: number, from?: number) => void;
 	// Key plays: on past the plays left out, the page caught up to `cursor`.
-	onJump?: (cursor: number) => void;
+	onJump?: (cursor: number, from?: number) => void;
 	// The field cannot play this game: the page goes on without it.
 	onFail?: () => void;
 	// Playing along, the other field is not showing the same game: the page

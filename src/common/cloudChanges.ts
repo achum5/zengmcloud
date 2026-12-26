@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2226,
+		n: 2227,
 		date: "2026-12-26",
 		text: "In 3D games, a man backing his defender down near the basket has more room. His teammates clear his side of the floor before the pass gets to him, and stay out of his way while he works.",
+	},
+	{
+		n: 2226,
+		date: "2026-12-25",
+		text: "3D games no longer stop for a moment at each shot, basket and rebound, or just after a cut. The picture used to wait there for the play-by-play to catch up, which looked like small stutters, most of all on phones with Steadier 3D on. Now it goes straight on, and each line shows up as the play happens.",
 	},
 	{
 		n: 2225,

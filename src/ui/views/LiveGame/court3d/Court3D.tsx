@@ -154,11 +154,11 @@ import { watchHeld } from "./heldLog.ts";
 // play-by-play, in place of the 2D court when this device has chosen it.
 //
 // The whole game is staged up front (see director.ts), so playback is a clock
-// running along that timeline. The page's playback cursor (events consumed)
-// says where the clock may run to: the moment the next line happens. When the
-// clock gets there, it asks the page for that line (onReady) - so the
-// animation, not a timer, sets the pace, and every line's text appears as its
-// play happens on screen.
+// running along that timeline. As it gets to the moment a line happens, it
+// asks the page for it (onReady) and goes on, never waiting for the page's
+// playback cursor (events consumed) to move past it (see show.ts goesBy) - so
+// the animation, not a timer, sets the pace, and every line's text appears as
+// its play happens on screen.
 
 // (3D games shown on this page so far - see the log's head.)
 let gamesOnPage = 0;
@@ -210,8 +210,8 @@ const NO_SHOW: ShowTold = {
 // its lead-in, the game's staging - with the callbacks and the setters of
 // its latest render (`calls`). (Made once, out here: see usePainted.)
 type PageCalls = {
-	onReady: () => void;
-	onJump: ((cursor: number) => void) | undefined;
+	onReady: (to?: number, from?: number) => void;
+	onJump: ((cursor: number, from?: number) => void) | undefined;
 	onLost: (() => void) | undefined;
 	onLive: ((on: boolean) => void) | undefined;
 	onTime: ((q: string, clock: string) => void) | undefined;
@@ -359,13 +359,13 @@ const pageHears = ({
 				c.setTesting(m.on);
 				return;
 			case "ready":
-				c.onReady();
+				c.onReady(m.to, m.from);
 				return;
 			case "building":
 				setBuildingOn(m.building);
 				return;
 			case "jump":
-				c.onJump?.(m.cursor);
+				c.onJump?.(m.cursor, m.from);
 				return;
 			case "cut":
 				c.onCut?.(m.clip);
@@ -551,10 +551,10 @@ type Props = {
 	keyPlays?: { settings: KeyPlaySettings; mine?: 0 | 1 };
 	// Watching the condensed game instead (see condensed.ts).
 	condensed?: boolean;
-	onReady: () => void;
+	onReady: (to?: number, from?: number) => void;
 	// Key plays: on past the plays left out, the page catching up to
 	// `cursor` events.
-	onJump?: (cursor: number) => void;
+	onJump?: (cursor: number, from?: number) => void;
 	// The court cannot play this game: the page goes on without it.
 	onFail?: () => void;
 	// Playing along, the other court is not showing the same game (see

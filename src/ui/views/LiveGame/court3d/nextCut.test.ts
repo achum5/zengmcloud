@@ -68,8 +68,11 @@ const cutsOf = (
 				along: false,
 				keyPlan: plan,
 				eventsLength: n,
-				onReady: () => {
-					next = lineEnd(cursor);
+				onReady: (to = cursor + 1) => {
+					next = Math.max(next, cursor);
+					while (next < Math.min(n, to)) {
+						next = lineEnd(next);
+					}
 				},
 				onJump: (c: number) => {
 					next = Math.max(next, cursor);

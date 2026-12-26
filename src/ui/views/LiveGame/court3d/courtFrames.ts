@@ -43,6 +43,7 @@ import {
 	sizeCard,
 } from "./resolution.ts";
 import { frameTold, makeFrameLine } from "./frameLine.ts";
+import { gameStepped, makeGameSteps } from "./gameSteps.ts";
 import { FAST, lateNow, makeEvenPace, makePace } from "./pace.ts";
 import { joinPoseBeat, makeShown } from "./poseBeat.ts";
 import { makeScreenBeat, USUAL_BEAT_MS } from "./screenBeat.ts";
@@ -145,13 +146,14 @@ import {
 	onCursor,
 	type Replay,
 	replayDueAt,
+	REPLAY_SPEED,
 	stepPlay,
 	wipeAt,
 } from "./playback.ts";
 import type { BugNow } from "./bugWriter.ts";
 import { reviewSays } from "./reviews.ts";
 import { keyOutAt, type KeySegment, reelOver, segmentAt } from "./keyPlays.ts";
-import { nextCut, type NextCut, seenFrom } from "./show.ts";
+import { goesBy, nextCut, type NextCut, seenFrom } from "./show.ts";
 import type { CourtGame, HeadsPlan, Sitting } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
 import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
@@ -204,6 +206,7 @@ import {
 	periodText,
 	finalText,
 	foulsAt,
+	scoreBy,
 	menAt,
 	isBreak,
 	isFinal,
@@ -1558,6 +1561,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// ms: see pace.ts lateNow.)
 	let lag = 0;
 	const tally = makeFrameLine();
+	const steps = makeGameSteps();
 	let aheadAsked = 0;
 	let aheadHeld = 0;
 	// (A frame drawn without the one worked out ahead for it: what kept
@@ -2589,6 +2593,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (screen) {
 			screen.dark = o >= AS_BLACK;
 		}
+		gameStepped(
+			steps,
+			now,
+			replay ? replay.at : s.t,
+			replay ? pc.rate * REPLAY_SPEED : s.pace,
+			!still && !staging && !reel && !warming && !pc.cover && o < AS_BLACK,
+		);
 		const ballAt = project(cam, moment.ball);
 		say({
 			k: "over",
@@ -2618,9 +2629,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const ended = final || between;
 		// (Between two, the one the picture is after: the page can be on into
 		// the next by then.)
+		// (Or past a line the page has yet to put up: see show.ts goesBy.)
+		const cursorAt = reel ? pc.cursor : goesBy(s, pc);
 		const after = resting
 			? onClock?.seg.rest?.period
-			: between && p.clocks
+			: (between || cursorAt > pc.cursor) && p.clocks
 				? periodAt(p.clocks, s.t)
 				: undefined;
 		const period =
@@ -2722,7 +2735,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			apron: p.apron,
 			warmups: p.warmups,
 			shotClock: shotText,
-			score: staging && !resting ? undefined : pc.score,
+			score:
+				staging && !resting
+					? undefined
+					: scoreBy(p.points, pc.score, pc.cursor, cursorAt),
 			...(p.fouls && teamGameT !== undefined
 				? { fouls: foulsAt(p.fouls, teamGameT) }
 				: {}),

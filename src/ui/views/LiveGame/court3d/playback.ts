@@ -41,7 +41,7 @@ const REPLAY_TO_POSTER = 850;
 const REPLAY_FROM_BLOCK = 1500;
 const REPLAY_TO_BLOCK = 800;
 export const REPLAY_AFTER = 1150;
-const REPLAY_SPEED = 0.42;
+export const REPLAY_SPEED = 0.42;
 // Which plays are shown again: every dunk, the way a broadcast shows them
 // all again - not only a big one (on somebody, off a lob, through contact)
 // - and a big basket: a three in a tight finish, anything at the buzzer,
