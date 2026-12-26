@@ -41,6 +41,7 @@ import {
 	legsOwn,
 	legWith,
 } from "./legsApart.ts";
+import { keepIn } from "./keepRound.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
 	armsDrawn,
@@ -987,12 +988,6 @@ const backsAmong = (
 // (Each man's steps kept - as far round a frame as it reads them, and a
 // few over: see evaluate.ts STEPS_KEPT.)
 const STEPS_KEPT = 64;
-const keepIn = <K, V>(m: Map<K, V>, k: K, v: V, most: number) => {
-	m.set(k, v);
-	if (m.size > most) {
-		m.delete(m.keys().next().value!);
-	}
-};
 const NO_BACK: readonly number[] = [...NONE, ...NONE];
 const backSteps = new WeakMap<CourtTimeline, Map<number, Map<number, Backs>>>();
 // How far everybody's hands are drawn back at a step (h, ms) - the men

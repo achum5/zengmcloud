@@ -10,6 +10,7 @@ import {
 	type JumboTeams,
 	type PicBox,
 } from "./jumbotron.ts";
+import { arcoBoardPicture } from "./arcoBoards.ts";
 import { drumBoardPicture } from "./drumBoard.ts";
 import { drawBulbs, drawLed, gameCells } from "./led.ts";
 import { signPic } from "./oldBoards.ts";
@@ -314,7 +315,8 @@ export const rimBoardPicture = (
 		default:
 			return (
 				drumBoardPicture(name, teams, live) ??
-				palaceBoardPicture(name, teams, logo, alt, live)
+				palaceBoardPicture(name, teams, logo, alt, live) ??
+				arcoBoardPicture(name, teams, logo, alt, live)
 			);
 	}
 };

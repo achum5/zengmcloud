@@ -139,7 +139,8 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // screen in four, a band over them and one under, narrower, a mark on its foot
 // (its build_keg); Hilton Coliseum's one right round a square with round
 // corners, the name standing on it, two more inside facing in (its
-// build_sleeve). Before there were
+// build_sleeve); Coleman Coliseum's square with round corners, a mark under it
+// between four more facing in (its build_cowl). Before there were
 // screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
@@ -153,7 +154,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // leaning screens under a ring (build_diadem), a big one of four curved sides
 // between two (build_goblet); the Palace of Auburn Hills's three: a black box
 // between four tall posts (build_mast), four screens between two rings (dark at first) under a box
-// of scores (build_collar), four great ones round an engine (build_piston).
+// of scores (build_collar), four great ones round an engine (build_piston);
+// Arco Arena's two pictures in the same case, with its corners' boards and the
+// lit signs along its upper level (build_arco).
 // The four-sided one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
@@ -210,6 +213,7 @@ export const BUILDING_BOARDS = [
 	"turret",
 	"keg",
 	"sleeve",
+	"cowl",
 	"sails",
 	"taper",
 	"billow",
@@ -238,11 +242,21 @@ export const BUILDING_BOARDS = [
 	"collarBare",
 	"collar",
 	"piston",
+	"arcoTwo",
+	"arcoLcd",
+	"arcoLed",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
 export const LISTS_MEN: ReadonlySet<string | undefined> =
-	new Set<BuildingBoard>(["matrix", "octagon", "mast"]);
+	new Set<BuildingBoard>([
+		"matrix",
+		"octagon",
+		"mast",
+		"arcoTwo",
+		"arcoLcd",
+		"arcoLed",
+	]);
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
 export type BoardFile = BoardStyle | BuildingBoard | "clocks";
@@ -484,6 +498,7 @@ const FILES: Record<BoardFile, number> = {
 	turret: 1,
 	keg: 1,
 	sleeve: 1,
+	cowl: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,
@@ -508,6 +523,9 @@ const FILES: Record<BoardFile, number> = {
 	collarBare: 1,
 	collar: 1,
 	piston: 1,
+	arcoTwo: 1,
+	arcoLcd: 1,
+	arcoLed: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

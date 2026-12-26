@@ -426,7 +426,10 @@ of the other: two were within 12 ft of him 12% of the time, NBA 3.5, now 9.
 way, and mates backed away from the ball toward half court; and a man running out
 ran on too far. Now a mate is no farther up the floor 0.4 s on than NBA mates as
 far out and going as he is, and a run out ends where one of theirs did.
-`settings.upW` 0 turns it off.
+`settings.upW` 0 turns it off. The man with the ball the same, and past 18 ft he
+comes in no faster than theirs either (`HIS_W`, `settings.hisW` 0 off); where he
+throws it from is laid no farther out of where he got it than theirs was
+(`throwOutOf`, `throwFrom.ts`).
 
 **Room where it is going** (`clearOut.ts`). They made it before the catch, not
 after it: a mate ends each 0.4 s no nearer the place it is to be caught next

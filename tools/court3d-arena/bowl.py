@@ -734,6 +734,12 @@ TIMBER = SPEC.get("TIMBER")
 # them, "power": how much of a catwalk's light they give in all}. `glow`: (z, w,
 # d, how much): light from under it on all of the roof's steel, a sheet of it
 # that high (a white one, seen on a game night as light as the floor).
+#   `skew`: trusses cornerwise, both ways across the court at 45 degrees (Arco
+# Arena's): {"every": how far apart their crossings are along the court, "post":
+# (w, h)}, center court in the middle between two, each from wall to wall of `plan`; a post at
+# each crossing, a diagonal between each two, up from the one nearer the middle.
+# `walks`: catwalks that are trusses of their own, [((x, y), (x, y), foot, top,
+# w, how far apart their posts), ...] from center court.
 #   `arc`: an arched roof (Chicago Stadium's): [(how far across the court from
 # the middle, how high the lower chords' middles are there, the upper ones'),
 # ...] - the trusses all across the court (`y` empty), bent at every one of
@@ -3616,6 +3622,51 @@ def build_grid():
             if rows_ is xs:
                 for s in crossing:
                     web(at_(v, s, foot), at_(v, s, top), ww * 1.4, wh * 1.2)
+    if T.get("skew"):
+        # (Cornerwise: along x - y = c and x + y = c, each cut off where the
+        # walls' outline is.)
+        gap, (pw, ph) = T["skew"]["every"], T["skew"]["post"]
+        full = [(a_, b_) for a_, b_ in plan]
+        ring_ = [*full, *((x, -y) for x, y in full[-2::-1]), *((-x, -y) for x, y in full[1:]), *((-x, y) for x, y in full[-2:0:-1])]
+        for way in (1, -1):
+            for k in range(-40, 40):
+                c = (k + 0.5) * gap
+                # (Where it leaves the outline: t along it, x = (t + c) / 2.)
+                ts = []
+                for (x0, y0), (x1, y1) in zip(ring_, ring_[1:] + ring_[:1]):
+                    d0, d1 = x0 - way * y0 - c, x1 - way * y1 - c
+                    if d0 * d1 < 0:
+                        f = d0 / (d0 - d1)
+                        x, y = x0 + f * (x1 - x0), y0 + f * (y1 - y0)
+                        ts.append(x + way * y)
+                if len(ts) < 2 or max(ts) - min(ts) < 80.0:
+                    continue
+                e0, e1 = min(ts), max(ts)
+                at_ = lambda t, z: (MX + (t + c) / 2, MY + way * (t - c) / 2, z)  # noqa: B023
+                up = 0.06 if way > 0 else 0.0
+                # (The other way's trusses cross it at every t = gap * (j + 1/2).)
+                stops = [(j + 0.5) * gap for j in range(int(e0 / gap) - 2, int(e1 / gap) + 2) if e0 + 8.0 < (j + 0.5) * gap < e1 - 8.0]
+                for z in (foot, top):
+                    beam("steel", at_(e0, z + up), at_(e1, z + up), cw, ch, step=T.get("piece", 62.0))
+                for a_, b_ in zip([e0, *stops], [*stops, e1]):
+                    lo, hi = (a_, b_) if abs(a_) < abs(b_) else (b_, a_)
+                    web(at_(lo, foot), at_(hi, top))
+                if way > 0:
+                    for t in stops:
+                        web(at_(t, foot), at_(t, top), pw, ph)
+    for (xa, ya), (xb, yb), z0, z1, w, gap in T.get("walks", ()):
+        a_, b_ = Vector((CX + xa, CY + ya, 0)), Vector((CX + xb, CY + yb, 0))
+        ln = (b_ - a_).length
+        ax = (b_ - a_) / ln
+        side = Vector((-ax.y, ax.x, 0)) * (w / 2)
+        n_ = max(1, round(ln / gap))
+        beam("steel", tuple(a_ + Vector((0, 0, z0))), tuple(b_ + Vector((0, 0, z0))), w, 0.35, step=31.0)
+        for s in (-1, 1):
+            beam("steel", tuple(a_ + side * s + Vector((0, 0, z1))), tuple(b_ + side * s + Vector((0, 0, z1))), 0.45, 0.45, step=31.0)
+            for i in range(n_):
+                p, q = a_ + side * s + ax * (ln * i / n_), a_ + side * s + ax * (ln * (i + 1) / n_)
+                for u_, v_ in (((p, z0), (p, z1)), ((p, z0), (q, z1)) if i % 2 else ((q, z0), (p, z1))):
+                    web((u_[0].x, u_[0].y, u_[1]), (v_[0].x, v_[0].y, v_[1]), 0.3, 0.3)
     if T.get("cross"):
         z, w, h = T["cross"]
         for xa, xb in zip(xs, xs[1:]):
@@ -4314,6 +4365,15 @@ elif ROOF == "closed":
     # just under it that light the court, as wells ("lampZ": how high, where they
     # hang down among its trusses). Two heights at the same
     # distance across: a step, an upright face of "step" between them.
+    # "lit": the house's lamps under it, [(x, y, z, along, across, share), ...]
+    # from the middle, alike in every quarter; "up": what washes it from below,
+    # the same way.
+    #   And a barrel vault that springs from the ends, not the sides (Coleman
+    # Coliseum's): "along" in place of "across", how high it is so far either way
+    # along from the middle [(feet, z), ...], the same all the way across.
+    # "battens": flat strips hung under it, across the building: {"at": [(feet
+    # along, half as long), ...] each alike both ways, "w", "drop": how far under
+    # it, "mat", "thick"}.
     #   And a hall's whose ceiling is its bare concrete (the Smith Center's):
     # "stems": the ribs across the building under it, {"every", "w", "deep"},
     # "mat" where they aren't the ceiling's own;
@@ -4368,6 +4428,8 @@ elif ROOF == "closed":
     elif DM_:
         _ball = (DM_["r"] ** 2 + DM_["rise"] ** 2) / (2 * DM_["rise"])
         closed_at = lambda x, y: DM_["z"] + DM_["rise"] - _ball + math.sqrt(max(0.0, _ball**2 - min(x * x + y * y, DM_["r"] ** 2)))
+    elif "along" in CL:
+        closed_at = lambda x, y: float(np.interp(abs(x), *zip(*CL["along"])))
     else:
         closed_at = lambda x, y: float(np.interp(abs(y), *zip(*CL["across"])))
     closed_z = lambda y: closed_at(0.0, y)
@@ -4523,6 +4585,29 @@ elif ROOF == "closed":
         four_peaks(PK_)
     if DM_:
         (folded_dome if "line" in DM_ else triangle_dome)(DM_)
+    if "along" in CL:
+        _n = math.ceil(_ty / 24.0)
+        _rows = [_ty * (2 * i / (2 * _n) - 1) for i in range(2 * _n + 1)]
+        for (xa, za), (xb, zb) in zip(CL["along"], CL["along"][1:]):
+            for ya, yb in zip(_rows, _rows[1:]):
+                for sd in (-1, 1):
+                    face("ceiling", [(CX + sd * xa, CY + ya, za), (CX + sd * xb, CY + ya, zb), (CX + sd * xb, CY + yb, zb), (CX + sd * xa, CY + yb, za)], (0, 0, -1))
+    if CL.get("battens"):
+        bt = CL["battens"]
+        for x, half in bt["at"]:
+            # (Each flat along the slope it hangs under.)
+            n = math.ceil(2 * half / 24.0)
+            ends_ = [(x + o * bt["w"] / 2, closed_at(x + o * bt["w"] / 2, 0.0) - bt["drop"]) for o in (-1, 1)]
+            for sd in (-1, 1) if x else (1,):
+                for i in range(n):
+                    ya, yb = (half * (2 * j / n - 1) for j in (i, i + 1))
+                    (x0, z0), (x1, z1) = ends_
+                    face(bt["mat"], [(CX + sd * x0, CY + ya, z0), (CX + sd * x1, CY + ya, z1), (CX + sd * x1, CY + yb, z1), (CX + sd * x0, CY + yb, z0)], (0, 0, -1))
+                for i in range(0, n, 3):
+                    ya, yb = (half * (2 * j / n - 1) for j in (i, min(n, i + 3)))
+                    for (xe, ze), o in zip(ends_, (-sd, sd)):
+                        t = bt.get("thick", 0.8)
+                        face(bt["mat"], [(CX + sd * xe, CY + ya, ze), (CX + sd * xe, CY + yb, ze), (CX + sd * xe, CY + yb, ze + t), (CX + sd * xe, CY + ya, ze + t)], (o, 0, 0))
     _slots = CL.get("slots", ())
     _ys = {0.0, _ty} | {y for y, _ in CL.get("across", ()) if y < _ty} | {s["y"] + o * s["w"] / 2 for s in _slots for o in (-1, 1)}
     for a, b in zip(sorted(_ys), sorted(_ys)[1:]):
@@ -4533,7 +4618,7 @@ elif ROOF == "closed":
     # (Beside a step each piece is as high as its own side of it.)
     _steps = [(a[0], a[1], b[1]) for a, b in zip(CL.get("across", ()), CL.get("across", ())[1:]) if a[0] == b[0]]
     _in = 1e-6 if _steps else 0.0
-    for ya, yb in zip(_ys, _ys[1:]):
+    for ya, yb in zip(_ys, _ys[1:]) if "along" not in CL else ():
         za, zb = closed_z(ya + _in), closed_z(yb - _in)
         for xa, xb in zip(_xs, _xs[1:]):
             if any(abs((ya + yb) / 2 - s["y"]) < s["w"] / 2 and abs(xa + xb) / 2 < s["long"] for s in _slots):
@@ -5749,6 +5834,12 @@ if ROOF == "closed":
         for sx in (-1, 1) if x else (1,):
             for sy in (-1, 1) if y else (1,):
                 add_area("house", (CX + sx * x, CY + sy * y, z), (w, d), 260000 * HOUSE * share)
+    # (What washes its underside, from down over the stands.)
+    for x, y, z, w, d, share in CL.get("up", ()):
+        for sx in (-1, 1) if x else (1,):
+            for sy in (-1, 1) if y else (1,):
+                at = (CX + sx * x, CY + sy * y, z)
+                add_area("ceilingUp", at, (w, d), 260000 * HOUSE * share, aim=(at[0], at[1], z + 1.0))
 HOUSE_OUT = SPEC.get("HOUSE_OUT", (100.0, 78.0))
 for (cx, cy, sx, sy) in [
     ((X0 + X1) / 2, Y0 - 95, X1 - X0 + 150, 40),

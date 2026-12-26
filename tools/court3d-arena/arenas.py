@@ -21895,3 +21895,654 @@ def _hilton(own):
 _AME_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "BENCH": "#5d6168", "BOX_FRONT": "#2b2f37", "TRIM": "#656d77"}
 ARENAS["hilton"] = {**_hilton(False), **_AME_GREY}
 ARENAS["school-AME"] = _hilton(True)
+
+
+# ARCO ARENA (Sacramento, 1988; Power Balance Pavilion in 2011, Sleep Train Arena
+# from the fall of 2012): the Kings' home from the fall of 1988 to the spring of
+# 2016 (bowlData.ts ARENA_BOWLS `homes`). Measured (2026-12-26) off nine photos of
+# it, empty in the 1990s and full in April 2011, their cameras solved together with
+# the court's lines as the ruler, each stand then laid flat and read off in feet,
+# and held against a hundred more (arenas/arco/measure). Right to about a foot, the
+# roof to three. The sections' numbers and the benches are its old seating chart's
+# (113 to 116 across from TV's side, 101 to 104 on it).
+#   Eight sides, one flat across each corner at 45 degrees, every row the same
+# distance out from the one in front. One lower stand all round from just off the
+# floor, twenty-three rows, the first nine red, the rest blue, a last row of chairs
+# behind a brass rail; suites behind it with a way out between each two at the head
+# of every stair; an upper level of fifteen blue rows over them, its front a run of
+# lit signs, boxes of red chairs down at its front between the ways in, a walk
+# behind its last row under a pale ceiling; a white quilted roof on blue trusses set
+# cornerwise. On the floor rows pulled out along the sides, more of them on TV's.
+_ARC_LOW = {"front": 32.6, "rows": 23, "rd": 2.84, "z0": 2.67, "rise": (0.837, 0.0)}
+_ARC_LAST = 32.6 + 23 * 2.84  # the row behind the rail
+_ARC_FLOOR = 21.9  # the ways out's, behind the lower rows
+_ARC_SUITE = 103.4  # the suites' front
+_ARC_FRONT = 99.8  # the upper level's
+_ARC_UP = {"front": 101.6, "rows": 18, "rd": 2.84, "z0": 32.6, "rise": (1.715, 0.0)}
+_ARC_BACK = 101.6 + 18 * 2.84  # where its last row ends
+_ARC_TOP = 32.6 + 17 * 1.715
+_ARC_WALL = 159.8
+_ARC_LIP = 147.8  # the ceiling's edge, in over the last rows
+_ARC_CEIL = 73.2
+_ARC_ROOF = 103.4
+_ARC_FACETS = [(40.7, 57.6), (56.9, 41.4)]
+_ARC_STAIR = 4.2
+_ARC_TV, _ARC_ACROSS = ("nl", "nr"), ("fl", "fr")
+
+
+def _arc_v(i, D):
+    # Bend i (0 a side's end, 1 an end's) on the plan, that far out.
+    t = (D - 32.6) * math.tan(math.radians(22.5))
+    x, y = _ARC_FACETS[i]
+    return (x + t, y + D - 32.6) if not i else (x + D - 32.6, y + t)
+
+
+def _arc_p(i, D, ft=0.0):
+    # A station so many feet from that bend, on the corner's flat.
+    x, y = _arc_v(i, D)
+    s = ft * 0.7071 * (1 if not i else -1)
+    return ("P", round(x + s, 2), round(y - s, 2))
+
+
+# The lower stairs: along the sides, by the bends, on the corners' flats, at the
+# ends (not the same on both sides of an end's middle).
+_ARC_BENDS = [[(43.2, 57.6), (66.6, 122.3)], [(56.9, 41.4), (121.6, 68.2)]]
+_ARC_STAIRS = [
+    S(0.0),
+    S(29.0),
+    F(3.2, 60.0),
+    {"at": E(28.0), "only": _ARC_ACROSS},
+    {"at": E(7.8), "only": _ARC_ACROSS},
+    {"at": E(30.2), "only": _ARC_TV},
+    {"at": E(9.4), "only": _ARC_TV},
+]
+# Upstairs: the stairs, and the ways in beside them, each on the same side of its
+# stair as you go round.
+_ARC_UPSTAIRS = (S(0.0), S(29.0), S(57.7), F(31.3, 110.0), F(3.0, 110.0), F(-27.5, 110.0), E(59.0), E(29.6), E(0.0))
+_ARC_WAYS = [
+    ([S(34.2), S(63.4), E(34.6), E(64.7)], None),
+    ([S(6.0), F(-3.0, 110.0)], ("fl", "nr")),
+    ([E(6.0), F(6.4, 110.0)], ("fr", "nl")),
+]
+# The boxes of chairs at its front: from, to, the quarters.
+_ARC_LOGES = [
+    ("side", (2.6, 26.4), ("fr", "nl")),
+    ("side", (9.4, 26.4), ("fl", "nr")),
+    ("side", (37.6, 55.2), None),
+    ("end", (9.4, 27.0), ("fr", "nl")),
+    ("end", (2.6, 27.0), ("fl", "nr")),
+    ("end", (38.0, 56.4), None),
+    ("corner", (28.8, 9.6), ("fr", "nl")),
+    ("corner", (0.4, -24.9), ("fr", "nl")),
+    ("corner", (28.8, 5.6), ("fl", "nr")),
+    ("corner", (-6.2, -24.9), ("fl", "nr")),
+]
+
+
+def _arc_loge_spans():
+    out = []
+    for where, (a, b), only in _ARC_LOGES:
+        st = {"side": lambda v: S(v), "end": lambda v: E(v), "corner": lambda v: F(v, 104.0)}[where]
+        # (From the side's middle on toward the end's.)
+        a, b = (st(a), st(b)) if where != "end" else (st(b), st(a))
+        out.append(("corner", a, b, *(only or ("fl", "fr", "nl", "nr"))))
+    return out
+
+
+def _arc_decks():
+    seats = {"mats": ("tread", "slab", "concreteL"), "seatW": 1.72, "handrails": False}
+    low, up = _ARC_LOW, _ARC_UP
+    lines = [{"line": _ARC_BENDS[0]}, {"line": _ARC_BENDS[1]}]
+    way = {"foot": _ARC_UP["z0"], "door": 6.7, "stairs": (), "accent": "plaster", "wayMat": "plaster", "endMat": "tunnelWall", "signMat": "trim", "h0": 1.8, "h1": 2.4, "lip": 2.4, "sign": 1.5, "exit": True}
+    loges = _arc_loge_spans()
+    return [
+        {
+            **seats, **low, "mats": ("woodLight", "slab", "concreteL"), "stepEdge": "gold", "kind": "lower", "span": ("ring",), "wall": "black", "foot": 0.0, "lip": 0.0, "rail": 2.6, "aisleW": _ARC_STAIR,
+            "aisles": [*_ARC_STAIRS, *lines],
+            # (The first three on TV's side were the pulled-out rows' blue in the
+            # 1990s; the block beside an end's way out is blue.)
+            "kinds": [
+                (("ring",), 9, 23, "upper"),
+                (("side", S(41.0), "near"), 0, 3, "fourth"),
+                (("corner", E(7.0), E(0.6), "fr", "nl"), 0, 8, "upper"),
+            ],
+            # The players' way out under each end.
+            "ways": [{"at": [E(4.2)], "only": ("nr", "fl"), "w": 6.4, "rows": (0, 8), "foot": 0.0, "door": 7.4, "stairs": (), "accent": "black", "wayMat": "tunnelWall", "endMat": "black", "signMat": "black", "h0": 0.6, "h1": 0.6, "lip": 0.3, "exit": False, "rail": 2.4}],
+        },
+        # The row behind the brass rail.
+        {**seats, "front": _ARC_LAST, "rows": 1, "rd": 2.7, "z0": _ARC_FLOOR, "rise": (0.0, 0.0), "kind": "upper", "span": ("ring",), "wall": "slab", "foot": 20.0, "lip": 0.0, "rail": 0.0, "aisleW": _ARC_STAIR + 1.4, "aisles": [*_ARC_STAIRS, *lines], "stepLow": False},
+        # The upper level, down to its front only where no box or way in is.
+        {
+            **seats, **up, "kind": "upper", "span": ("ring",), "wall": None, "aisleW": 4.4, "aisles": list(_ARC_UPSTAIRS),
+            "late": [(sp, 3) for sp in loges],
+            "ways": [{**way, "at": at, "w": 5.2, "rows": (0, 3), **({"only": only} if only else {})} for at, only in _ARC_WAYS],
+        },
+        # The boxes: two rows of red chairs.
+        *({**seats, "front": 102.4, "rows": 2, "rd": 3.3, "z0": 32.7, "rise": (0.5, 0.0), "kind": "fifth", "span": sp, "wall": "black", "foot": 32.5, "lip": 0.0, "rail": 0.0, "aisles": []} for sp in loges),
+    ]
+
+
+def _arc_heads(D):
+    # The ways out at the heads of the lower stairs, that far out.
+    return [*({**({"only": st["only"]} if isinstance(st, dict) else {}), "st": st["at"] if isinstance(st, dict) else st} for st in _ARC_STAIRS), *({"st": ("P", *[a + (b - a) * (D - 32.6) / 64.7 for a, b in zip(*ln)])} for ln in _ARC_BENDS)]
+
+
+def _arc_gaps(D, half):
+    return [("at", h["st"], half, *h.get("only", ())) for h in _arc_heads(D)]
+
+
+def _arc_strips():
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, **kw})
+    s, f = _ARC_SUITE, _ARC_FRONT
+    gaps = _arc_gaps(s, 2.9)
+    # Behind the last lower row: a rail, the suites' white fronts, the floor of the
+    # ways out between them.
+    put("slab", [(_ARC_LAST + 2.7, _ARC_FLOOR), (122.0, _ARC_FLOOR)], step=24.0)
+    put("cream", [(s, _ARC_FLOOR), (s, 26.0), (s + 0.5, 26.0), (s + 0.5, 23.4)], gaps=gaps, ends="cream")
+    put("boxFront", [(122.0, _ARC_FLOOR), (122.0, 30.6)], step=24.0)
+    # The upper level's front: its underside, a pale lip, the run of signs, the cap
+    # with a low rail.
+    put("plaster", [(122.0, 30.6), (f + 0.5, 30.1)], step=24.0)
+    put("cream", [(f + 0.5, 30.1), (f, 30.1), (f, 30.9)])
+    put("ribbon", [(f, 30.9), (f, 34.5)])
+    put("cream", [(f, 34.5), (f, 35.3), (f + 0.7, 35.3), (f + 0.7, 32.6), (_ARC_UP["front"] + 0.9, 32.6)], rail=1.2)
+    # The numbers' red plates over the ways out.
+    for h in _arc_heads(f):
+        put("trim", [(f - 0.08, 30.0), (f - 0.08, 30.85)], ("at", h["st"], 1.9, *h.get("only", ())))
+    # The boxes' black backs, up in front of the rows behind them.
+    for sp in _arc_loge_spans():
+        put("black", [(109.4, 32.6), (109.4, 40.0), (110.0, 40.0), (110.0, 37.7)], sp, ends="black")
+    # Behind the last row: the walk, the wall (dark blue, a lit counter along the
+    # middle of each side), the ceiling in over the rows with its lamps, its lip.
+    b, z, w = _ARC_BACK, _ARC_TOP, _ARC_WALL
+    put("slab", [(b, z), (w, z)], step=24.0)
+    put("boxFront", [(w, z), (w, z + 7.6)], step=24.0)
+    put("cream", [(w, z + 7.6), (w, _ARC_CEIL)], step=24.0)
+    put("plaster", [(w, _ARC_CEIL), (_ARC_LIP, _ARC_CEIL)], spots=14.0)
+    put("cream", [(_ARC_LIP, _ARC_CEIL), (_ARC_LIP, 74.5)])
+    put("boxFront", [(_ARC_LIP + 0.3, 74.5), (_ARC_LIP + 0.3, 79.0)], step=24.0)
+    put("black", [(w, 79.0), (w, _ARC_ROOF)], step=24.0)
+    # The big blue duct round under the trusses.
+    d = 133.0
+    put("boxFront", [(d, 75.6), (d, 79.6), (d + 4.4, 79.6), (d + 4.4, 75.6), (d, 75.6)], step=24.0)
+    return out
+
+
+def _arc_rooms():
+    return [
+        {
+            "span": ("ring",), "D": (_ARC_SUITE + 0.5, 117.0), "z": (23.4, 30.3), "every": 14.5, "gaps": _arc_gaps(_ARC_SUITE, 3.2), "rows": 2, "step": 0.6, "kind": "dark", "ceilD": _ARC_FRONT + 0.5, "mats": ("suiteWall", "suiteWall", "slab"), "postW": 0.5, "ends": "plaster", "lights": 2, "lit": 0.8, "counter": False,
+        },
+    ]
+
+
+def _arc_blocks():
+    chair = {"seatW": 1.72, "mats": ("riser", "black"), "stepMat": "concreteL", "foot": 0.0, "aisles": (-29.0, 0.0, 29.0), "aisleW": 4.0}
+
+    def cut(front, rows, pitch):
+        # (Its rows as wide as the corners' flats leave room for.)
+        out = []
+        for r in range(rows + 1):
+            y = front + r * pitch
+            w = min(47.0, 98.3 - y - 1.2)
+            out.append((r * pitch, -w, w))
+        return out
+
+    out = [
+        # Across from TV's side: six rows, behind the table and the benches.
+        {**chair, "at": (47.0, 25.0 - 38.9), "face": 90, "w": 94.0, "ends": cut(38.9, 6, 2.62), "rows": 6, "pitch": 2.62, "z0": 0.3, "rise": 0.36, "kind": "third"},
+        # On it: three nearly level, then five as steep as the stand's own.
+        {**chair, "at": (47.0, 25.0 + 36.2), "face": 270, "w": 94.0, "ends": cut(36.2, 3, 2.68), "rows": 3, "pitch": 2.68, "z0": 0.3, "rise": 0.1, "kind": "third"},
+        {**chair, "at": (47.0, 25.0 + 44.24), "face": 270, "w": 94.0, "ends": cut(44.24, 5, 2.66), "rows": 5, "pitch": 2.66, "z0": 0.62, "rise": 0.42, "kind": "fourth"},
+    ]
+    # Two rows behind each basket, a way through the middle for the players.
+    for s in (-1, 1):
+        for a, b in ((-35.0, -8.4), (8.4, 32.0)):
+            y = 25.0 + s * (a + b) / 2
+            out.append({**chair, "at": (47.0 + s * 52.2, y), "face": 180.0 if s > 0 else 0.0, "w": b - a, "rows": 2, "pitch": 2.6, "z0": 0.25, "rise": 0.35, "kind": "third", "aisles": ()})
+    return out
+
+
+def _arc_plan(D):
+    a, b = _arc_v(0, D), _arc_v(1, D)
+    return [(0.0, a[1]), a, b]
+
+
+ARCO = {
+    "SIDE_BACK": 32.6,
+    "END_BACK": 9.9,
+    "RC": 20.0,
+    "FACETS": _ARC_FACETS,
+    "SEAT_W": 1.72,
+    "WALL": "plain",
+    "SEAT": "#6b1f22",
+    "SEAT_UPPER": "#24408f",
+    "SEAT_THIRD": "#2c4068",
+    "SEAT_FOURTH": "#2c4068",
+    "SEAT_FIFTH": "#8f2418",
+    "TRIM": "#7a1a1e",
+    "CREAM": "#aeaca4",
+    "PLASTER": "#8f8d86",
+    "SLAB": "#85837c",
+    "TREAD": "#6f6d67",
+    "RISER": "#4a4a4c",
+    "STEPS": "#98948a",
+    "BOX_FRONT": "#20305c",
+    "SUITE_WALL": "#8f6238",
+    "TUNNEL_WALL": "#4b4a48",
+    "STEEL": "#425689",
+    "GOLD": "#c3b246",
+    "WOOD_LIGHT": "#a58448",
+    "CEIL": "#a3a29e",
+    "HOUSE": 0.12,
+    "ROOF": "grid",
+    "ROOF_Z": _ARC_ROOF,
+    "CATWALK_Z": 77.0,
+    "GRID": {
+        "x": (), "y": (), "out": (_arc_v(1, _ARC_WALL)[0], _arc_v(0, _ARC_WALL)[1]), "plan": _arc_plan(_ARC_WALL),
+        "foot": 84.5, "top": 101.0, "chord": (1.3, 1.3), "web": (0.6, 0.6), "webMat": "steel", "purlins": (15.2, 0.4, 0.8, 95.0), "piece": 62.0,
+        "skew": {"every": 29.0, "post": (0.8, 0.8)},
+        "walks": [
+            *(((-75.0, s * 72.0), (75.0, s * 72.0), 77.4, 84.0, 4.0, 11.0) for s in (-1, 1)),
+            *(((s * 75.0, -72.0), (s * 75.0, 72.0), 77.4, 84.0, 4.0, 11.0) for s in (-1, 1)),
+            *(((sx * 75.0, sy * 72.0), (sx * 9.0, sy * 8.6), 77.4, 81.0, 3.4, 12.0) for sx in (-1, 1) for sy in (-1, 1)),
+            # (Another across each corner, over the upper level's front.)
+            *(((sx * 124.0, sy * 63.0), (sx * 69.0, sy * 124.0), 77.4, 82.6, 3.4, 11.0) for sx in (-1, 1) for sy in (-1, 1)),
+        ],
+        "floods": {"at": [(58.0, 74.5, 77.5, 4, 6.5), (30.0, 74.5, 77.5, 2, 6.0), (50.0, 120.0, 78.5, 6, 6.5), (108.0, 20.0, 78.5, 1, 0.0), (108.0, 56.0, 78.5, 1, 0.0)], "power": 1.0},
+        "glow": (70.0, 230.0, 220.0, 4.0),
+        "lamps": (), "lampZ": 80.0,
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "riser",
+    "FLOOR_OUT": 8.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 70.0,
+    "BANNERS_END_Z": 74.0,
+    "BANNERS_NEXT": 47.0 - 70.0,
+    "DECKS": {
+        "at": {"ribbon": _ARC_FRONT, "ribbons": [(30.9, 34.5), (30.9, 34.5)], "upper": (_ARC_UP["front"], 32.6), "top": (_ARC_WALL, 73.0)},
+        "bends": True,
+        "aisleW": 4.2,
+        "stepLights": False,
+        "decks": _arc_decks(),
+        "rooms": _arc_rooms(),
+        "strips": _arc_strips(),
+        "blocks": _arc_blocks(),
+    },
+}
+ARENAS["arco"] = ARCO
+
+
+# COLEMAN COLISEUM, Tuscaloosa (1968), the University of Alabama's - and, in
+# grey, one of the buildings a school with 15,000 to 18,000 seats plays in
+# (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off ten photos from its
+# seats and three frames of this season's games, their cameras solved from the
+# court's lines together: within a foot or two, the rows within a hand.
+# Pictures: arenas/college/2-big-coleman.
+#   A barrel vault across the court from wall to wall, pale strips hung under it
+# along its ribs; under it, straight up from the floor, two banks of forty-seven
+# rows. Behind each basket a lower stand of its own back under the vault's edge:
+# thirty rows at the left, an open walk over them; thirty-three at the right, a
+# lit band the length of it over them. Round the corners the rows start at the
+# twentieth, behind a walk; under that a wall down to the floor with a way out.
+#   Points are feet from the middle of the floor. Row n's back is _tus_r(n) across
+# it (the ends' 5.7 less along it); a deck's D: 25 less than that.
+_TUS_RD = 2.58
+_TUS_C = (76.7, 82.4)  # what the corners' rows go round
+_TUS_WALL = 75.38  # the corners' walls
+_TUS_END = 67.5  # the ends'
+_TUS_WALK = 14.39  # the corners' walk, and the ways in
+_TUS_EDGE = 107.0  # the vault's edges
+_TUS_BACK = 171.4  # the banks' back walls
+_TUS_SIDE = 139.4  # the ends' outer corners
+_TUS_ALL = [(sx, sy) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
+_TUS_RISES = [(1, 0.68), (7, 0.85), (14, 1.02), (20, 1.145)]
+
+
+def _tus_r(n):
+    return 50.2 + _TUS_RD * n
+
+
+def _tus_z(n):
+    # Row n's floor.
+    return 1.3 + sum([h for r0, h in _TUS_RISES if r0 <= r][-1] for r in range(1, n))
+
+
+def _tus_vault(x):
+    # The vault's own underside.
+    return 90.0 - 157.0 + math.sqrt(157.0**2 - min(abs(x), _TUS_EDGE) ** 2)
+
+
+def _tus_c(n, x=None, y=None):
+    # The station round a corner where row n's front crosses that x, or that y.
+    r = _tus_r(n - 1) - _TUS_C[1]
+    a = math.asin(min(1.0, max(0.0, (x - _TUS_C[0]) / r))) if x is not None else math.acos(min(1.0, max(0.0, (y - _TUS_C[1]) / r)))
+    return C(90.0 - math.degrees(a))
+
+
+def _tus_decks():
+    steps = {"mats": ("tread", "riserL", "concreteL"), "seatW": 1.5, "kind": "lower", "rd": _TUS_RD}
+    F = lambda n: _tus_r(n - 1) - 25.0  # noqa: E731
+    low = {
+        "span": ("side", S(_TUS_WALL - 0.1)), "front": F(1), "rows": 13, "z0": 1.3, "rises": _TUS_RISES, "wall": "riserL", "foot": 0.0, "on": _tus_z(14), **steps,
+        "aisles": [S(15.6), S(44.6)],
+        # (The tables of the press, far left.)
+        "kinds": [(("from", "fl", S(75.0), "fl", S(47.0)), r, r + 1, "third" if r % 2 else "none") for r in range(13)],
+    }
+    ends = {
+        "span": ("end", E(81.0)), "edge": [(F(10), E(39.7)), (F(13) - 0.02, E(39.7)), (F(13) + 0.02, E(81.0)), (F(14), E(81.0))], "front": F(10), "rows": 4, "z0": 4.9, "rises": [(1, 1.8), (3, 1.9)], "wall": None, "on": _tus_z(14), **steps,
+        "aisles": [E(0.0), {"at": E(41.7), "rows": (3, 4), "w": 3.0}],
+    }
+    corner = lambda q, ra, a, rb, b: {"q": q, "rows": (ra - 14, rb - 14), **({"a": a, "b": b} if q in ("fr", "nl") else {"a": b, "b": a})}  # noqa: E731
+    cuts = []
+    for q in QUARTERS_:
+        # The walk; past the notch in the building's outer corners.
+        cuts.append({**corner(q, 17, [(0.0, S(78.4))], 20, [(0.0, E(43.4))]), "open": _TUS_WALK})
+        top = 43 if q[1] == "l" else 40
+        cuts.append(corner(q, 37, [(F(n), _tus_c(n, x=98.0)) for n in range(36, 49)], 40, [(F(n), _tus_c(n, y=138.6)) for n in range(36, 49)]))
+        cuts.append(corner(q, 36, [(F(n), _tus_c(n, x=134.0)) for n in range(36, 49)], 40, [(0.0, E(76.8))]))
+        cuts.append(corner(q, 40, [(F(n), _tus_c(n, x=98.0)) for n in range(36, 49)], 48, [(0.0, E(76.8))]))
+    way = {"w": 8.0, "stairW": 2.6, "foot": _TUS_WALK, "door": 7.2, "accent": "cream", "signMat": "fascia", "h0": 2.7, "h1": 2.8}
+    ring = {
+        "span": ("ring",), "front": F(14), "rows": 34, "z0": _tus_z(14), "rises": [(1, 1.02), (7, 1.145)], "wall": None, **steps,
+        "aisles": [S(15.6), S(44.6), {"at": S(76.7), "w": 3.6}, C(45.0), E(0.0), E(41.7), E(76.8)],
+        "short": [(("end", E(76.8), "left"), 17), (("end", E(76.8), "right"), 20)],
+        "cuts": cuts,
+        "kinds": [
+            (("corner", S(76.8), E(82.3)), 0, 5, "none"),
+            (("from", "fl", S(75.0), "fl", S(47.0)), 0, 0, "dark"),
+            # (No row 14 in the near side's three middle ones: a low front there.)
+            (("from", "nr", S(43.6), "nl", S(43.6)), 0, 0, "none"),
+        ],
+        "ways": [
+            {**way, "at": [S(44.6)], "rows": (5, 11)},
+            {**way, "at": [S(57.0)], "rows": (20, 25), "w": 7.0, "foot": 33.5, "door": 5.4, "stairs": ()},
+            {**way, "at": [E(0.0), E(41.7)], "rows": (4, 10), "w": 6.7},
+            {**way, "at": [C(45.0)], "rows": (6, 11), "w": 9.0, "square": True},
+            {**way, "at": [S(0.0)], "rows": (4, 10), "w": 10.6, "stairs": ()},
+        ],
+        # (The platforms over the ways at center court.)
+        "pens": [{"from": S(0.0), "to": S(12.0), "rows": (10, 16), "z": 24.0, "lip": 0.4, "wall": "black", "bare": True}],
+    }
+    return [low, ends, ring]
+
+
+def _tus_blocks():
+    # Folding chairs behind the baskets, four rows on their own steps; two on a
+    # low platform along each side.
+    out = []
+    b = {"rows": 4, "pitch": 3.05, "z0": 1.0, "rise": 0.87, "kind": "dark", "mats": ("tread", "riser"), "stepMat": "tread", "seatW": 1.75, "aisles": ()}
+    for sx, runs_ in ((1.0, ((-36.6, -23.1), (-18.9, -6.8), (7.0, 18.7), (23.2, 39.8))), (-1.0, ((-36.5, -23.0), (-20.9, -5.9), (6.0, 18.1), (24.0, 39.7)))):
+        for a, c in runs_:
+            out.append({**b, "at": (47.0 + sx * 55.0, 25.0 + (a + c) / 2), "face": 180.0 if sx > 0 else 0.0, "w": c - a})
+    for sy in (-1.0, 1.0):
+        out.append({"at": (47.0 - 2.0, 25.0 + sy * 35.6), "face": -90.0 * sy, "w": 104.0, "rows": 2, "pitch": 3.4, "z0": 0.8, "rise": 0.0, "kind": "third", "mats": ("tread", "riser"), "stepMat": "tread", "seatW": 1.75, "aisles": (-29.0, 29.0), "aisleW": 5.0})
+    return out
+
+
+def _tus_panels(own):
+    out = []
+    W, Z0 = _TUS_WALL, _TUS_WALK
+    for s in _TUS_ALL:
+        sx, sy = s
+        up = lambda mat, a, b, z0, z1, o, s=s: _moo_up(mat, (a[0] * s[0], a[1] * s[1]), (b[0] * s[0], b[1] * s[1]), z0, z1, (o[0] * s[0], o[1] * s[1]))  # noqa: E731
+        poly = lambda mat, pts, o, s=s: {"mat": mat, "pts": [_moo_p(x * s[0], y * s[1], z) for x, y, z in pts], "out": (o[0] * s[0], o[1] * s[1], o[2])}  # noqa: E731
+        # ---- The banks' low front, a walk behind it.
+        for a, b in ((0.0, 13.8), (17.4, 42.8), (46.4, W)):
+            out += [up("cream", (a, 47.5), (b, 47.5), 0.0, 2.2, (0, -1)), _moo_flat("cream", [(a, 47.5), (b, 47.5), (b, 48.0), (a, 48.0)], 2.2, s), up("cream", (a, 48.0), (b, 48.0), 1.3, 2.2, (0, 1))]
+        out.append(_moo_flat("concreteL", [(0.0, 48.0), (W, 48.0), (W, 50.2), (0.0, 50.2)], 1.3, s))
+        for a in (13.8, 42.8):
+            out += [up("concreteL", (a, 47.5), (a + 3.6, 47.5), 0.0, 1.3, (0, -1)), _moo_flat("concreteL", [(a, 47.5), (a + 3.6, 47.5), (a + 3.6, 48.0), (a, 48.0)], 1.3, s)]
+        out.append(up("cream", (W - 0.1, 47.5), (W - 0.1, 50.2), 0.0, 2.2, (1, 0)))
+        # ---- The wall behind the baskets' chairs, the floor over it.
+        E0 = _TUS_END
+        out += [up("fascia", (E0, 0.0), (E0, 42.0), 0.0, 5.9, (-1, 0)), _moo_flat("slab", [(E0, 0.0), (E0, 42.0), (E0 + 0.6, 42.0), (E0 + 0.6, 0.0)], 5.9, s), up("slab", (E0 + 0.6, 0.0), (E0 + 0.6, 42.0), 4.9, 5.9, (1, 0))]
+        # ---- The steps up to the corners' rows, a wall along them.
+        ya, yb = 42.0, 43.3
+        q = [(E0, ya), (W, yb)]
+        out += [
+            poly("fascia", [(E0, ya, 0.0), (W, yb, 0.0), (W, yb, 11.6), (E0, ya, 6.4)], (0, 1, 0)),
+            poly("slab", [(E0, ya, 6.4), (W, yb, 11.6), (W, yb - 0.4, 11.6), (E0, ya - 0.4, 6.4)], (0, 0, 1)),
+            poly("slab", [(E0, ya - 0.4, 4.9), (W, yb - 0.4, 9.0), (W, yb - 0.4, 11.6), (E0, ya - 0.4, 6.4)], (0, -1, 0)),
+        ]
+        n = 10
+        y0 = 39.7
+        for i in range(n):
+            a, b = E0 + 0.6 + (W - E0 - 0.6) * i / n, E0 + 0.6 + (W - E0 - 0.6) * (i + 1) / n
+            z = 4.9 + (10.4 - 4.9) * i / (n - 1)
+            out += [_moo_flat("concreteL", [(a, y0), (b, y0), (b, yb), (a, yb)], z, s), up("riserL", (a, y0), (b, y0), z - 1.7, z, (0, -1))]
+            if i:
+                out.append(up("riserL", (a, y0), (a, yb), z - 0.61, z, (-1, 0)))
+        # ---- The corner's wall, its way out to the floor.
+        d0, d1, dz, top = 43.4, 49.4, 7.2, 11.3
+        out += [
+            up("fascia", (W, d0), (W, d1), dz, top, (-1, 0)),
+            up("fascia", (W, d1), (W, 81.0), 0.0, top, (-1, 0)),
+            _moo_flat("slab", [(W, d0 - 0.1), (W + 0.5, d0 - 0.1), (W + 0.5, 81.0), (W, 81.0)], top, s),
+            up("slab", (W + 0.5, d0), (W + 0.5, 81.0), 10.4, top, (1, 0)),
+            _moo_flat("tunnelFloor", [(W, d0), (W + 16.0, d0), (W + 16.0, d1), (W, d1)], 0.03, s),
+            _moo_flat("suiteCeil", [(W, d0), (W + 16.0, d0), (W + 16.0, d1), (W, d1)], dz, s, -1),
+            up("tunnelWall", (W, d0), (W + 16.0, d0), 0.0, dz, (0, 1)),
+            up("tunnelWall", (W, d1), (W + 16.0, d1), 0.0, dz, (0, -1)),
+            up("concourse", (W + 16.0, d0), (W + 16.0, d1), 0.0, dz, (-1, 0)),
+            _moo_flat("concreteL", [(W, 81.0), (W + 5.0, 81.0), (W + 5.0, 84.0), (W, 84.0)], top, s),
+        ]
+        # ---- The banks' back wall up to the vault, its end walls, the outer
+        # corner's.
+        xs = [0.0, 13.0, 26.5, 40.0, 53.5, 67.0, 80.5, 94.0, 106.0]
+        for a, b in zip(xs, xs[1:]):
+            zm = 62.0 if b < 81.0 else None
+            y = _TUS_BACK
+            z = _tus_z(47)
+            if zm:
+                out += [up("suiteWall", (a, y), (b, y), z, zm, (0, -1)), poly("suiteWall", [(a, y, zm), (b, y, zm), (b, y, _tus_vault(b) + 0.5), (a, y, _tus_vault(a) + 0.5)], (0, -1, 0))]
+            else:
+                out.append(poly("suiteWall", [(a, y, 40.0), (b, y, 40.0), (b, y, _tus_vault(b) + 0.5), (a, y, _tus_vault(a) + 0.5)], (0, -1, 0)))
+        out += [
+            up("suiteWall", (106.0, 139.4), (106.0, 155.4), 30.0, 48.5, (-1, 0)),
+            up("suiteWall", (106.0, 155.4), (106.0, _TUS_BACK), 38.0, 48.5, (-1, 0)),
+            up("suiteWall", (106.0, _TUS_SIDE), (121.0, _TUS_SIDE), 28.0, 48.0, (0, -1)),
+            up("suiteWall", (121.0, _TUS_SIDE), (137.0, _TUS_SIDE), 28.0, 46.0, (0, -1)),
+        ]
+        # ---- Under the vault's edge: its beam, the ceiling down to the end's
+        # wall, a leg under it at each thirty feet.
+        for a, b in ((0.0, 45.0), (45.0, 92.0), (92.0, _TUS_SIDE)):
+            out += [
+                poly("concrete", [(_TUS_EDGE, a, 48.2), (_TUS_EDGE, b, 48.2), (122.0, b, 45.7), (122.0, a, 45.7)], (0, 0, -1)),
+                poly("concrete", [(122.0, a, 45.7), (122.0, b, 45.7), (137.0, b, 43.2), (137.0, a, 43.2)], (0, 0, -1)),
+            ]
+        for a, b in ((0.0, 57.0), (57.0, 114.0), (114.0, _TUS_BACK)):
+            out += [up("slab", (_TUS_EDGE - 1.4, a), (_TUS_EDGE - 1.4, b), 46.6, 49.4, (-1, 0)), _moo_flat("slab", [(_TUS_EDGE - 1.4, a), (_TUS_EDGE + 0.8, a), (_TUS_EDGE + 0.8, b), (_TUS_EDGE - 1.4, b)], 46.6, s, -1)]
+        for y in (0.0, 30.0, 60.0, 90.0, 120.0):
+            for a, b in ((y - 1.5, y + 1.5),) if y else ((0.0, 1.5),):
+                out.append(poly("slab", [(_TUS_EDGE + 0.8, a, 46.2), (_TUS_EDGE + 0.8, b, 46.2), (137.0, b, 41.3), (137.0, a, 41.3)], (0, 0, -1)))
+                for v, o in ((a, -1.0), (b, 1.0)) if y else ((b, 1.0),):
+                    out.append(poly("slab", [(_TUS_EDGE + 0.8, v, 46.2), (_TUS_EDGE + 0.8, v, 48.0), (137.0, v, 43.0), (137.0, v, 41.3)], (0, o, 0)))
+    for sy in (-1.0, 1.0):
+        # ---- The left end's open walk, a parapet before it, piers behind it.
+        s = (-1.0, sy)
+        up = lambda mat, a, b, z0, z1, o, s=s: _moo_up(mat, (a[0] * s[0], a[1] * s[1]), (b[0] * s[0], b[1] * s[1]), z0, z1, (o[0] * s[0], o[1] * s[1]))  # noqa: E731
+        X, Y = _tus_r(30) - 5.7, 78.6
+        out += [
+            up("slab", (X, 0.0), (X, Y), _tus_z(30), 34.9, (-1, 0)), _moo_flat("slab", [(X, 0.0), (X + 0.7, 0.0), (X + 0.7, Y), (X, Y)], 34.9, s), up("slab", (X + 0.7, 0.0), (X + 0.7, Y), 31.7, 34.9, (1, 0)),
+            _moo_flat("tunnelFloor", [(X, 0.0), (137.0, 0.0), (137.0, Y), (X, Y)], 31.7, s), _moo_flat("tunnelFloor", [(137.0, 0.0), (150.0, 0.0), (150.0, 90.0), (137.0, 90.0)], 31.7, s),
+            _moo_flat("suiteCeil", [(137.0, 0.0), (150.0, 0.0), (150.0, 90.0), (137.0, 90.0)], 43.0, s, -1),
+            up("tunnelWall", (150.0, 0.0), (150.0, 90.0), 31.7, 43.0, (-1, 0)), up("tunnelWall", (137.0, 90.0), (150.0, 90.0), 31.7, 43.0, (0, -1)),
+            up("suiteWall", (137.0, 78.6), (137.0, _TUS_SIDE), 28.0, 43.4, (-1, 0)),
+        ]
+        out += [_moo_flat("suiteLight", [(139.2, y - 0.9), (140.4, y - 0.9), (140.4, y + 0.9), (139.2, y + 0.9)], 42.9, s, -1) for y in (4.5, 11.5, 18.5, 25.5, 34.5, 41.5, 48.5, 55.5, 64.5, 71.5)]
+        for a, b in ((0.0, 1.5), (28.5, 31.5), (58.5, 61.5)):
+            out.append(up("slab", (136.4, a), (136.4, b), 31.7, 43.0, (-1, 0)))
+            for y, o in ((a, -1), (b, 1)) if a else ((b, 1),):
+                out.append(up("slab", (136.4, y), (138.0, y), 31.7, 43.0, (0, o)))
+        # ---- The right end's back wall, behind its last row.
+        s = (1.0, sy)
+        up = lambda mat, a, b, z0, z1, o, s=s: _moo_up(mat, (a[0] * s[0], a[1] * s[1]), (b[0] * s[0], b[1] * s[1]), z0, z1, (o[0] * s[0], o[1] * s[1]))  # noqa: E731
+        X = _tus_r(33) - 5.7
+        out += [_moo_flat("tread", [(X, 0.0), (137.0, 0.0), (137.0, Y), (X, Y)], _tus_z(33), s), up("suiteWall", (137.0, 0.0), (137.0, 70.0), 28.0, 43.4, (-1, 0)), up("suiteWall", (137.0, 70.0), (137.0, _TUS_SIDE), 28.0, 43.4, (-1, 0))]
+    # ---- The right end's lit band under the vault's edge; the boards at the left.
+    # (Dark in the grey copy: the words that light them up are the school's.)
+    lit = "glowWhite" if own else "black"
+    B = lambda mat, sx, y0, y1, z0, z1, x=106.0: out.append(_moo_up(mat, (sx * x, y0), (sx * x, y1), z0, z1, (-sx, 0)))  # noqa: E731
+    for y0, y1, z0, z1, x0 in ((-82.4, 82.4, 35.6, 46.2, 106.3),):
+        out += [_moo_flat("black", [(x0, y0), (x0 + 1.4, y0), (x0 + 1.4, y1), (x0, y1)], z0, (1.0, 1.0), -1), _moo_up("black", (x0 + 1.4, y0), (x0 + 1.4, y1), z0, z1, (1, 0))]
+        out += [_moo_up("black", (x0, y), (x0 + 1.4, y), z0, z1, (0, o)) for y, o in ((y0, -1), (y1, 1))]
+        for a, b in zip((y0, 0.0), (0.0, y1)):
+            out.append(_moo_up("black", (x0, a), (x0, b), z0, z1, (-1, 0)))
+    for a, b in ((-82.0, -73.2), (-73.0, -56.7), (-56.5, -40.2), (-40.0, -23.7), (-9.7, 8.9), (22.7, 39.0), (39.2, 55.5), (55.7, 72.0), (72.2, 82.0)):
+        B(lit, 1.0, a, b, 35.9, 45.9)
+    # (The score between them, and at the left: the board's own, scoreboard.py
+    # COWL "ends".)
+    for y0, y1, mats in ((-87.0, -60.8, ((lit, -86.8, -76.8, 37.3, 47.3),)), (60.8, 85.0, ((lit, 75.4, 84.8, 38.8, 47.3),))):
+        z0 = min(m[3] for m in mats) - 0.3
+        x0 = 106.3
+        out += [_moo_up("black", (-x0, y0), (-x0, y1), z0, 47.6, (1, 0)), _moo_up("black", (-x0 - 1.4, y0), (-x0 - 1.4, y1), z0, 47.6, (-1, 0)), _moo_flat("black", [(-x0, y0), (-x0 - 1.4, y0), (-x0 - 1.4, y1), (-x0, y1)], z0, (1.0, 1.0), -1)]
+        out += [_moo_up("black", (-x0, y), (-x0 - 1.4, y), z0, 47.6, (0, o)) for y, o in ((y0, -1), (y1, 1))]
+        for m, a, b, z, zt in mats:
+            B(m, -1.0, a, b, z, zt)
+    return out
+
+
+def _tus_strips():
+    # The dark step up from the corners' walk to the rows behind it; the walk.
+    D0, D1 = _tus_r(16) - 25.0, _tus_r(19) - 25.0
+    z = _tus_z(20)
+    front = [(D1, _TUS_WALK), (D1, z + 0.1)]
+    return [
+        *({"mat": "black", "span": ("corner", a, b), "pts": front} for a, b in ((S(78.4), C(62.5)), (C(27.5), E(43.4)))),
+        {"mat": "concreteL", "span": ("corner", S(78.4), E(43.4)), "pts": [(D0, _TUS_WALK), ((D0 + D1) / 2, _TUS_WALK), (D1, _TUS_WALK)]},
+    ]
+
+
+def _tus_boxes():
+    box = lambda mat, x0, x1, y0, y1, z0, z1: {"mat": mat, "x": (47.0 + x0, 47.0 + x1), "y": (25.0 + y0, 25.0 + y1), "z": (z0, z1)}  # noqa: E731
+    out = []
+    # The press's tables.
+    for n in range(1, 14, 2):
+        y = -_tus_r(n)
+        z0, z1 = _tus_z(n), _tus_z(n + 1) + 2.5
+        if n == 13:
+            out.append(box("boxFront", -75.2, -47.4, y, y + 0.6, z0, z1))
+            continue
+        # (Its cloth hangs a foot; open under that.)
+        out.append(box("boxFront", -75.2, -47.4, y, y + 1.6, z1 - 1.1, z1))
+        out += [box("steel", x - 0.1, x + 0.1, y + 0.2, y + 1.4, z0, z1 - 1.1) for x in (-74.8, -65.8, -56.8, -47.8)]
+    y = _tus_r(14)
+    out += [box("boxFront", x0, x1, y - 0.25, y, _tus_z(14), _tus_z(15) + 1.2) for x0, x1 in ((-42.8, -17.4), (-13.8, 13.8), (17.4, 42.8))]
+    # The steps up between the chairs behind the baskets.
+    for x, a, c in ((1, -23.1, -18.9), (1, 18.7, 23.2), (-1, -23.0, -20.9), (-1, 18.1, 24.0)):
+        for i in range(4):
+            d0, d1 = 55.0 + 3.05 * i, 55.0 + 3.05 * (i + 1)
+            out.append(box("tread", *sorted((x * d0, x * d1)), a, c, 0.0, 1.0 + 0.87 * i))
+    # The grid the lights hang from: walks round it and across, a duct down the
+    # middle.
+    z = 59.4
+    for x in (-31.0, 31.0):
+        out += [box("steel", x - 2.0, x + 2.0, -61.0, 61.0, z, z + 0.7), box("steel", x - 2.0, x - 1.6, -61.0, 61.0, z + 3.4, z + 3.8), box("steel", x + 1.6, x + 2.0, -61.0, 61.0, z + 3.4, z + 3.8)]
+    for y in (-59.0, -29.5, 0.0, 29.5, 59.0):
+        out += [box("steel", -29.0, 29.0, y - 1.7, y + 1.7, z, z + 0.7), box("steel", -29.0, 29.0, y - 1.7, y - 1.3, z + 3.4, z + 3.8), box("steel", -29.0, 29.0, y + 1.3, y + 1.7, z + 3.4, z + 3.8)]
+    for x in (-20.0, -9.2, 9.2, 20.0):
+        out.append(box("steel", x - 0.35, x + 0.35, -59.0, 59.0, z + 0.7, z + 1.7))
+    out.append(box("steel", -2.3, 2.3, -120.0, 120.0, 61.2, 64.4))
+    # The loudspeakers in it.
+    out += [box("slab", x - 1.9, x + 1.9, y - 2.4, y + 2.4, 60.6, 65.8) for x in (-24.5, 24.5) for y in (-17.0, 17.0)]
+    return out
+
+
+def _tus_cables():
+    out = []
+    pipe = lambda mat, r, *line, n=4: out.append({"mat": mat, "line": [_moo_p(*p) for p in line], "r": r, "n": n})  # noqa: E731
+    for sx, sy in _TUS_ALL:
+        # The rail up the corners' steps, on the wall beside them.
+        pipe("steel", 0.09, (sx * 67.6, sy * 41.8, 8.3), (sx * 75.4, sy * 43.1, 13.6))
+        # The left walk's.
+        if sx < 0:
+            pipe("steel", 0.08, (-122.2, 0.0, 36.0), (-122.2, sy * 78.0, 36.0))
+        # Up from the grid to the vault.
+        for x in (31.0, 10.0):
+            for y in (0.0, 29.5, 59.0):
+                if y or sy > 0:
+                    pipe("steel", 0.1, (sx * x, sy * y, 60.0), (sx * x, sy * y, _tus_vault(x)), n=3)
+        for y in (44.0, 14.7):
+            pipe("steel", 0.1, (sx * 31.0, sy * y, 60.0), (sx * 31.0, sy * y, 63.6), n=3)
+        # The rail along the near front.
+        if sy > 0:
+            for a, b in ((0.0, 13.6), (17.6, 42.6), (46.6, 75.2)):
+                for z in (3.0, 3.8):
+                    pipe("black", 0.07, (sx * a, 47.8, z), (sx * b, 47.8, z), n=3)
+                for i in range(4):
+                    x = a + (b - a) * i / 3
+                    pipe("black", 0.07, (sx * x, 47.8, 2.2), (sx * x, 47.8, 3.8), n=3)
+    return out
+
+
+def _coleman(own):
+    # own: Alabama's words and marks on its walls.
+    strips = [(k + 0.5) * 10.75 for k in range(10)]
+    return {
+        "SIDE_BACK": _TUS_C[1] + 4.0 - 25.0,
+        "END_BACK": _TUS_C[0] + 4.0 - 47.0,
+        "RC": 4.0,
+        "SEAT_W": 1.5,
+        "WALL": "plain",
+        "SEAT": "#6d0a1c",
+        "SEAT_UPPER": "#6d0a1c",
+        "SEAT_DARK": "#17181b",
+        "SEAT_THIRD": "#b9b6b0",
+        "TREAD": "#64625e",
+        "RISER_L": "#5b5955",
+        "STEPS": "#6a6863",
+        "SLAB": "#7e7b75",
+        "CREAM": "#cbc7c0",
+        "TRIM": "#9e1b32",
+        "BOX_FRONT": "#6e0f1f",
+        "SUITE_WALL": "#3b3b3d",
+        "PANEL": "#cfc8b8",
+        "CEIL": "#5c5241",
+        "PLASTER": "#6b5a42",
+        "TUNNEL_WALL": "#8b8880",
+        "STEEL": "#33353a",
+        "FLOOR_RING": {"mat": "plaster", "r": 104.0, "under": 6.0},
+        "ROOF": "closed",
+        "ROOF_Z": 90.0,
+        "CATWALK_Z": 62.0,
+        "SPEAKERS": [],
+        "CLOSED": {
+            "along": [(_TUS_EDGE * i / 14, _tus_vault(_TUS_EDGE * i / 14)) for i in range(15)],
+            "to": (_TUS_EDGE, _TUS_BACK),
+            # (The pale strips along its ribs, a foot and a half under it.)
+            "battens": {"mat": "panel", "w": 6.0, "drop": 1.5, "at": [(x, 151.0 if x > 90.0 else _TUS_BACK) for x in strips]},
+            "up": [(48.0, 85.0, 50.0, 70.0, 120.0, 0.2)],
+            "lit": [(0.0, 115.0, 56.0, 150.0, 60.0, 0.28), (0.0, 60.0, 46.0, 150.0, 20.0, 1.0), (112.0, 0.0, 45.0, 16.0, 150.0, 0.1), (72.0, 0.0, 46.0, 16.0, 110.0, 0.35)],
+            "lamps": [(31.0, y, 61.6) for y in (0.0, 12.0, 24.0, 36.0, 48.0, 59.0)] + [(x, 59.0, 61.6) for x in (10.0, 20.0)] + [(x, 29.5, 61.6) for x in (10.0, 20.0)],
+        },
+        # (The left end's walk; the ways out to the floor.)
+        "WASHES": [
+            *(((47.0 - 146.0, 25.0 + y, 42.2), (47.0 - 150.0, 25.0 + y, 34.0), (1.5, 20.0), 2500.0) for y in (-45.0, -15.0, 15.0, 45.0)),
+            *(((47.0 + x * 84.0, 25.0 + y * 46.4, 6.9), (47.0 + x * 84.0, 25.0 + y * 46.4, 0.0), (8.0, 3.0), 500.0) for x, y in _TUS_ALL),
+        ],
+        "BANNERS_BACK": 20.0,
+        "BANNERS_Z": 74.0,
+        "BANNERS_FAR": 60.0,
+        "DECKS": {
+            "at": {"ribbon": 100.0, "ribbons": [(36.0, 46.0), (36.0, 46.0)], "upper": (_tus_r(19) - 25.0, _tus_z(20)), "top": (_tus_r(47) - 25.0, _tus_z(47))},
+            "aisleW": 3.6,
+            "railMat": "steel",
+            "stepLights": False,
+            "bends": True,
+            "decks": _tus_decks(),
+            "blocks": _tus_blocks(),
+            "strips": _tus_strips(),
+            "panels": _tus_panels(own) + (own_art("TUS") if own else []),
+            "boxes": _tus_boxes(),
+            "cables": _tus_cables(),
+        },
+    }
+
+
+# (Grey: any school's of its size.)
+_TUS_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "BOX_FRONT": "#2b2f37", "TRIM": "#656d77"}
+ARENAS["coleman"] = {**_coleman(False), **_TUS_GREY}
+ARENAS["school-TUS"] = _coleman(True)
