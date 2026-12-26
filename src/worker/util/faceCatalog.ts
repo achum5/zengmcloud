@@ -236,6 +236,11 @@ export const HAIR_VOLUMINOUS: readonly string[] = [
 	"tall-fade",
 ];
 
+// A SMILE FOR THE CAMERA: the mouths the real faces draw a fold beside at any
+// age. A draft class mostly looks straight at the camera and a veteran mostly
+// grins at it, so which kind a man wears goes with his age.
+export const GRINS: readonly string[] = ["smile", "smile3", "smile-closed"];
+
 // THE DRAWINGS THE REAL FACES WERE PICKED BEFORE. Our own faces.js has beards
 // the original did not when every real player's face was picked by hand, so a
 // man with a long one was given "beard3": the nearest there was. The share of

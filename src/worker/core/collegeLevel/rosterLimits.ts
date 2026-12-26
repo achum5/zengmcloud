@@ -1,4 +1,5 @@
 import { sidOfTid } from "../../../common/college.ts";
+import { settleFace } from "../../util/face.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -40,5 +41,6 @@ export const addSchoolWalkOn = async (tid: number) => {
 	placeClass([p], [{ sid, prestige: 0 }], new Map([[sid, 1]]), season);
 	await player.updateValues(p as Player);
 	const pid = await idb.cache.players.add(p);
+	settleFace(p);
 	await logWalkOn(p, pid, sid, season);
 };

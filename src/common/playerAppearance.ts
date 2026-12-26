@@ -206,6 +206,7 @@ export const GRADUAL_FACE_FIELDS: readonly string[] = [
 	"ear.size",
 	"nose.size",
 	"eye.angle",
+	"hair.hairline",
 ];
 
 const GRADUAL = new Set(GRADUAL_FACE_FIELDS);

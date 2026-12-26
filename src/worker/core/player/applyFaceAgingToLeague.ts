@@ -10,8 +10,7 @@
 //
 // The traits that decide a career - whether and when a man balds, whether he
 // grows a beard and how far he takes it, when his lines come in - come from
-// his id, so running this twice gives the same kind of man. The exact styles
-// drawn along the way are rolled fresh each run.
+// his id, so running this twice gives the same man.
 //
 // Retired players are left alone: a face stops at retirement.
 
@@ -20,6 +19,7 @@ import { g } from "../../util/index.ts";
 import {
 	applyFaceAgingHistory,
 	familySeed,
+	hairBeforeAging,
 	inferRaceFromFace,
 } from "../../util/realisticFaces.ts";
 import {
@@ -27,7 +27,7 @@ import {
 	type PlayerAppearance,
 } from "../../../common/playerAppearance.ts";
 import { PLAYER } from "../../../common/constants.ts";
-import type { FaceAgingScope } from "../../../common/types.ts";
+import type { FaceAgingScope, Player } from "../../../common/types.ts";
 
 export type { FaceAgingScope } from "../../../common/types.ts";
 
@@ -66,17 +66,38 @@ export const replayStartAge = ({
 	return Math.min(start, currentAge);
 };
 
+// The season a man's face starts aging: the one he was drafted in, or his
+// freshman season if he went to college (the college level).
+const rookieSeasonOf = (p: Player): number | undefined =>
+	p.school?.year0 ?? p.draft?.year;
+
+// How many seasons a face has already been aged: one entry in his history for
+// each (see agePlayerFace), and for a made-up player who came with the league,
+// or with its schools, the seasons before that. The replay takes them back off
+// him first, so running it again never lengthens his nose twice.
+const seasonsAged = (p: Player): number => {
+	const recorded = p.appearances?.length ?? 0;
+	const rookieSeason = rookieSeasonOf(p) ?? 0;
+	if (
+		rookieSeason <= 0 ||
+		!g.get("realisticFaces") ||
+		!playerInScope(p, "fictional")
+	) {
+		return recorded;
+	}
+	const start = g.get("startingSeason");
+	const came = p.school ? (g.get("collegeDraftFrom") ?? start) : start;
+	return recorded + Math.max(0, came - rookieSeason);
+};
+
 export const applyFaceAgingToLeague = async (
 	scope: FaceAgingScope,
 	{
-		// Keep the seasons the look changed as appearance history. Off at
-		// league creation, where the years being replayed were never played.
-		record = true,
-		// Leave alone anyone with no years to replay. A face generated under the
-		// mode is already right for its age; re-rolling it moves the man for
-		// nothing.
-		skipCurrent = false,
-	}: { record?: boolean; skipCurrent?: boolean } = {},
+		// A league being created: the faces were all drawn just now, nobody has
+		// seen them, and the years being replayed were never played, so no
+		// history of them is kept.
+		newLeague = false,
+	}: { newLeague?: boolean } = {},
 ): Promise<number> => {
 	const season = g.get("season");
 	// College players too (the college level): their faces age every
@@ -90,20 +111,34 @@ export const applyFaceAgingToLeague = async (
 			continue;
 		}
 
-		const currentAge = season - p.born.year;
+		// A draft prospect's face is for draft day (see catchUpFace).
+		const faceSeason = p.tid === PLAYER.UNDRAFTED ? p.draft.year : season;
+		const currentAge = faceSeason - p.born.year;
 		if (!Number.isFinite(currentAge) || currentAge < 0) {
 			continue;
 		}
 
 		const rookieAge = replayStartAge({
-			// A player who went to college (the college level) started there:
-			// his face has aged since his freshman season.
-			draftYear: p.school?.year0 ?? p.draft?.year,
+			draftYear: rookieSeasonOf(p),
 			bornYear: p.born.year,
 			currentAge,
 		});
-		if (skipCurrent && currentAge <= rookieAge) {
-			continue;
+		const familyPid = familySeed(p.pid, p.relatives);
+
+		let grownTo: number;
+		if (newLeague) {
+			grownTo = rookieAge;
+		} else {
+			grownTo = rookieAge + Math.min(currentAge - rookieAge, seasonsAged(p));
+			// The hair he had before the years took it.
+			const first = p.appearances?.find((entry) => entry.face)?.face;
+			if (first) {
+				hairBeforeAging(p.face, first, {
+					age: currentAge,
+					pid: p.pid,
+					familyPid,
+				});
+			}
 		}
 
 		// The face every season of the replayed career wore, so the gallery
@@ -116,11 +151,13 @@ export const applyFaceAgingToLeague = async (
 			rookieAge,
 			currentAge,
 			pid: p.pid,
-			familyPid: familySeed(p.pid, p.relatives),
+			familyPid,
 			race: inferRaceFromFace(p.face),
+			grownTo,
+			seen: !newLeague,
 			onYear: (age) => {
 				const playedSeason = p.born.year + age;
-				if (!record || playedSeason >= season) {
+				if (newLeague || playedSeason >= season) {
 					return;
 				}
 				appearances =
@@ -132,7 +169,7 @@ export const applyFaceAgingToLeague = async (
 			},
 		});
 
-		if (record) {
+		if (!newLeague) {
 			if (appearances) {
 				p.appearances = appearances;
 			} else {

@@ -2335,10 +2335,7 @@ const afterDBStream = async ({
 			realPlayers: !!getLeagueOptions,
 		})
 	) {
-		await applyFaceAgingToLeague("fictional", {
-			record: false,
-			skipCurrent: true,
-		});
+		await applyFaceAgingToLeague("fictional", { newLeague: true });
 	}
 
 	// Everyone who came in at this season's ratings with its years of daily

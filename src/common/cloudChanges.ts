@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2262,
+		n: 2263,
 		date: "2026-12-26",
 		text: "In 3D games with real Team Info, the lead-in now opens like the broadcast the game is on: its own title, matchup screen, wipes and player cards, for each national network, each team's own local broadcast and college networks. Press Apply Team Info again to get them. Leagues without Team Info keep the usual opening.",
+	},
+	{
+		n: 2262,
+		date: "2026-12-26",
+		text: "Face Aging: made-up players now visibly get older, the way real ones do. Young players look more serious, big hair is often cut short around thirty, hairlines go back a little, lines deepen, and more veterans smile, wear a headband or shave their heads. Players already in your league change from the next preseason on. Sons and brothers get more natural faces, running Face aging in the Danger Zone twice no longer ages anybody twice, and a player's eyes keep their color in 3D as he ages.",
 	},
 	{
 		n: 2261,
