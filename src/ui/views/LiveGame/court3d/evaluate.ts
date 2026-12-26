@@ -368,7 +368,6 @@ import {
 	type Throw,
 	throwOf,
 	THROW_MOST,
-	THROWN_AT,
 	pushedBy,
 	type Vec,
 } from "./film/throw.ts";
@@ -12062,10 +12061,10 @@ export type Throws = {
 	came?: { ms: number; v: Vec };
 };
 type Flown = {
-	// Him as he lets it go, and at each of THROWN_AT before it as long as he has
-	// had it; how far back of there his hands push it from, as a man's do.
+	// Him as he lets it go, how long he has had it by then (ms), and how far back
+	// of there his hands push it from, as a man's do.
 	st: PlayerState;
-	before: PlayerState[];
+	had: number;
 	loaded: number;
 	// Off him, and into the hands it goes to (feet a second).
 	v: Vec;
@@ -12102,7 +12101,12 @@ const thrownBy = (tl: CourtTimeline, seg: FlySeg): Flown | undefined => {
 	}
 	const { pid } = seg.from;
 	const st = evalPlayer(tl, pid, seg.t0 - BEFORE);
-	if (!st.shown || !st.holding || NO_THROWS.test(st.anim)) {
+	// (Off his dribble and gone again: his hands only just closed on it.)
+	if (
+		!st.shown ||
+		!(st.holding || (st.grip ?? 0) > 0.5) ||
+		NO_THROWS.test(st.anim)
+	) {
 		return undefined;
 	}
 	const his = (x: PlayerState): Pt3 =>
@@ -12124,17 +12128,18 @@ const thrownBy = (tl: CourtTimeline, seg: FlySeg): Flown | undefined => {
 				? LOADED.shot
 				: LOADED.soft) *
 		((tl.gaits?.get(pid)?.inches ?? THROWER) / THROWER);
-	const before = [st];
-	for (const ms of THROWN_AT.slice(1)) {
-		const then = evalPlayer(tl, pid, seg.t0 - ms);
-		if (!then.shown || !then.holding) {
+	const i = ballIndexAt(tl, seg.t0 - BEFORE);
+	let since = tl.ball[i]?.t0 ?? seg.t0;
+	for (let j = i - 1; j >= 0 && seg.t0 - since < THROW_MOST; j--) {
+		const was = tl.ball[j]!;
+		if (was.kind !== "hold" || was.pid !== pid || was.style !== "hold") {
 			break;
 		}
-		before.push(then);
+		since = was.t0;
 	}
 	const out: Flown = {
 		st,
-		before,
+		had: seg.t0 - since,
 		loaded,
 		v,
 		into: him && [x - him[0], y - him[1], z - GRAVITY * T - him[2]],
@@ -12228,15 +12233,11 @@ const reachesOut = (
 // it runs out of arm.)
 const howThrown = (fly: Flown, body: Body): Throw => {
 	if (fly.body !== body) {
-		const holds = fly.before.map((x) => {
-			const st = withBody(x, body);
-			const { sk, ball } = holdAsMoved(st, body, poseOf(st));
-			return { armR: sk.armR, armL: sk.armL, ball };
-		});
 		const st = withBody(fly.st, body);
 		const own = skeleton(body, poseOf(st));
 		fly.own = [own.armR.end, own.armL.end];
-		const [{ armR, armL, ball }] = holds as [(typeof holds)[0]];
+		const { sk, ball } = holdAsMoved(st, body, poseOf(st));
+		const { armR, armL } = sk;
 		const pace = Math.max(1e-6, Math.hypot(...fly.v));
 		const way = inFrame(st, ...fly.v).map((x) => (x * KEEP_STEP) / pace) as [
 			number,
@@ -12248,12 +12249,13 @@ const howThrown = (fly: Flown, body: Body): Throw => {
 		) as [number, number];
 		fly.body = body;
 		fly.how = throwOf(
-			holds,
+			{ armR, armL, ball },
 			v3(...way),
 			pace,
 			L > R,
 			Math.max(0, R, L),
 			fly.loaded,
+			fly.had,
 		);
 		const then = handsThrown({ sk: { ...own, armR, armL }, ball }, fly.how, 0);
 		fly.on = [
@@ -12322,40 +12324,37 @@ const handsThrown = (
 	ms: number,
 	gives: readonly [number, number, number] = [0, 0, 0],
 ): HeldBall => {
-	const { by, along } = pushedBy(how, ms);
+	const [along, w] = pushedBy(how, ms);
 	const { armR, armL } = h.sk;
 	const { way, left } = how;
-	const more = v3(
-		way.f * along + gives[0] * KEEP_STEP,
-		way.s * along + gives[1] * KEEP_STEP,
-		way.u * along + gives[2] * KEEP_STEP,
-	);
 	const eased = smooth01(1 - ms / THROW_MOST);
-	const hand = (arm: Limb, end: V3, mid: V3): Limb => {
+	// (From where his move has each of them over to there, off its shoulder.)
+	const over = (p: V3, to: V3, { root }: Limb, k: "f" | "s" | "u"): number =>
+		(to[k] + way[k] * along - (p[k] - root[k])) * w;
+	const hand = (arm: Limb, to: V3): Limb => {
 		const on = onBallShare(arm, h.ball);
 		return armSent(
 			arm,
-			v3(end.f + more.f * on, end.s + more.s * on, end.u + more.u * on),
-			eased * on,
 			v3(
-				arm.mid.f - arm.root.f + mid.f,
-				arm.mid.s - arm.root.s + mid.s,
-				arm.mid.u - arm.root.u + mid.u,
+				(over(arm.end, to, arm, "f") + gives[0] * KEEP_STEP) * on,
+				(over(arm.end, to, arm, "s") + gives[1] * KEEP_STEP) * on,
+				(over(arm.end, to, arm, "u") + gives[2] * KEEP_STEP) * on,
 			),
+			eased * on,
 		);
 	};
-	const R = hand(armR, by.endR, by.midR);
-	const L = hand(armL, by.endL, by.midL);
+	const R = hand(armR, how.endR);
+	const L = hand(armL, how.endL);
 	// (The ball with the hand it goes off, as far as that is on it.)
 	const [was, now] = left ? [armL, L] : [armR, R];
 	const on = onBallShare(was, h.ball);
-	const goes = (k: "f" | "s" | "u"): number =>
+	const goes = (k: "f" | "s" | "u", i: 0 | 1 | 2): number =>
 		h.ball[k] +
-		(by.ball[k] + more[k]) * (1 - on) +
+		(over(h.ball, how.ball, was, k) + gives[i] * KEEP_STEP) * (1 - on) +
 		(now.end[k] - was.end[k]) * on;
 	return {
 		sk: { ...h.sk, armR: R, armL: L },
-		ball: v3(goes("f"), goes("s"), goes("u")),
+		ball: v3(goes("f", 0), goes("s", 1), goes("u", 2)),
 	};
 };
 // (His arms on after it, gone: those of his hands that were on it.)

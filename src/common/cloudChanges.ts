@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2286,
+		date: "2026-12-26",
+		text: "With the test movement learned from game film on (3D Movement from Film (Test) in Global Settings, off unless you turn it on), every pass is really thrown: the player's hands bring the ball back and drive it straight along the way it flies, quick passes off the dribble too, instead of the ball leaving hands that were hardly moving. Shots leave the hand the same way.",
+	},
+	{
 		n: 2285,
 		date: "2026-12-26",
 		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, keeps players' feet on the floor: they glide along with both feet hanging in the air far less. At a walk and a jog one foot or the other is down nearly as often as a real player's.",
