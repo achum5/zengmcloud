@@ -143,7 +143,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: Hilton Coliseum, 113 pictures of 37 home games, 2023 to 2026.)
 	hilton: [0.085, 0.036],
 	// (College: Coleman Coliseum, 6 home games, 2025 to 2026.)
-	coleman: [0.14, 0.075],
+	coleman: [0.14, 0.062],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between

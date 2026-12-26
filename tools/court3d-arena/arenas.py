@@ -22004,7 +22004,7 @@ def _tus_blocks():
     return out
 
 
-def _tus_panels():
+def _tus_panels(own):
     out = []
     W, Z0 = _TUS_WALL, _TUS_WALK
     for s in _TUS_ALL:
@@ -22105,6 +22105,8 @@ def _tus_panels():
         X = _tus_r(33) - 5.7
         out += [_moo_flat("tread", [(X, 0.0), (137.0, 0.0), (137.0, Y), (X, Y)], _tus_z(33), s), up("suiteWall", (137.0, 0.0), (137.0, 70.0), 28.0, 43.4, (-1, 0)), up("suiteWall", (137.0, 70.0), (137.0, _TUS_SIDE), 28.0, 43.4, (-1, 0))]
     # ---- The right end's lit band under the vault's edge; the boards at the left.
+    # (Dark in the grey copy: the words that light them up are the school's.)
+    lit = "glowWhite" if own else "black"
     B = lambda mat, sx, y0, y1, z0, z1, x=106.0: out.append(_moo_up(mat, (sx * x, y0), (sx * x, y1), z0, z1, (-sx, 0)))  # noqa: E731
     for y0, y1, z0, z1, x0 in ((-82.4, 82.4, 35.6, 46.2, 106.3),):
         out += [_moo_flat("black", [(x0, y0), (x0 + 1.4, y0), (x0 + 1.4, y1), (x0, y1)], z0, (1.0, 1.0), -1), _moo_up("black", (x0 + 1.4, y0), (x0 + 1.4, y1), z0, z1, (1, 0))]
@@ -22112,10 +22114,10 @@ def _tus_panels():
         for a, b in zip((y0, 0.0), (0.0, y1)):
             out.append(_moo_up("black", (x0, a), (x0, b), z0, z1, (-1, 0)))
     for a, b in ((-82.0, -73.2), (-73.0, -56.7), (-56.5, -40.2), (-40.0, -23.7), (-9.7, 8.9), (22.7, 39.0), (39.2, 55.5), (55.7, 72.0), (72.2, 82.0)):
-        B("glowWhite", 1.0, a, b, 35.9, 45.9)
+        B(lit, 1.0, a, b, 35.9, 45.9)
     # (The score between them, and at the left: the board's own, scoreboard.py
     # COWL "ends".)
-    for y0, y1, mats in ((-87.0, -60.8, (("glowWhite", -86.8, -76.8, 37.3, 47.3),)), (60.8, 85.0, (("glowWhite", 75.4, 84.8, 38.8, 47.3),))):
+    for y0, y1, mats in ((-87.0, -60.8, ((lit, -86.8, -76.8, 37.3, 47.3),)), (60.8, 85.0, ((lit, 75.4, 84.8, 38.8, 47.3),))):
         z0 = min(m[3] for m in mats) - 0.3
         x0 = 106.3
         out += [_moo_up("black", (-x0, y0), (-x0, y1), z0, 47.6, (1, 0)), _moo_up("black", (-x0 - 1.4, y0), (-x0 - 1.4, y1), z0, 47.6, (-1, 0)), _moo_flat("black", [(-x0, y0), (-x0 - 1.4, y0), (-x0 - 1.4, y1), (-x0, y1)], z0, (1.0, 1.0), -1)]
@@ -22255,7 +22257,7 @@ def _coleman(own):
             "decks": _tus_decks(),
             "blocks": _tus_blocks(),
             "strips": _tus_strips(),
-            "panels": _tus_panels() + (own_art("TUS") if own else []),
+            "panels": _tus_panels(own) + (own_art("TUS") if own else []),
             "boxes": _tus_boxes(),
             "cables": _tus_cables(),
         },

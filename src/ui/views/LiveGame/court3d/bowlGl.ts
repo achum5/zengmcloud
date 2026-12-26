@@ -2667,9 +2667,9 @@ const runsOf = (
 			continue;
 		}
 		add(tris, ...ch.tri);
-		add(fans, ...ch.seat);
 		const [at, n] = ch.seat;
-		if (n > 0) {
+		if (n > 0 && boxInSight(m, ch.seatBox)) {
+			add(fans, at, n);
 			seatsAlong(parts, seats, at, n, seatDrawn(parts, bowl, at, n, cam, W));
 		}
 	}

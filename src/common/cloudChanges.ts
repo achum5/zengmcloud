@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2229,
 		date: "2026-12-26",
-		text: "Alabama plays its 3D home games in Coleman Coliseum as it is this season: the two tall banks of crimson seats, the lower ends and corners with the ways out through them, the walls that say WHERE LEGENDS ARE MADE, the barrel roof in pale strips, the lit ALABAMA and ROLL TIDE band over the right end, and the new scoreboard, one screen all the way round with four more under it, all to their real sizes and with the real section, row and seat numbers. Some other schools with 15,000 to 18,000 seats get the same building in gray.",
+		text: "Alabama plays its 3D home games in Coleman Coliseum as it is this season: the two tall banks of crimson seats, the lower ends and corners with the ways out through them, the walls that say WHERE LEGENDS ARE MADE, the barrel roof in pale strips, the lit ALABAMA and ROLL TIDE band over the right end, and the new scoreboard, one screen all the way round with four more under it, all to their real sizes and with the real section, row and seat numbers. Some other schools with 15,000 to 18,000 seats get the same building in gray. Phones also have less to draw in 3D arenas: fans out of the picture are left out.",
 	},
 	{
 		n: 2228,
