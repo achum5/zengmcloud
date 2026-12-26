@@ -51,6 +51,8 @@ describe("3D: the home team's bench", () => {
 			"forum85",
 			"keyArena",
 			"keyArena96",
+			"memorialColiseum",
+			"memorialColiseum90",
 			"memphis",
 			"miami",
 			"milwaukee",

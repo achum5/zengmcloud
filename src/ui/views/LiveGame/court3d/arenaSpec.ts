@@ -536,6 +536,20 @@ const SEATTLE_COLISEUM = {
 	},
 	jumbotron: { style: "halo", board: "ring" },
 } as const;
+// Memorial Coliseum's: blue below, dark red above, chairs on the floor.
+const MEMORIAL = {
+	stands: {
+		seat: "#17306f",
+		seatDark: "#201c1d",
+		seatThird: "#17306f",
+		seatUpper: "#5f111b",
+		seatFourth: "#36497a",
+		trim: "#23467f",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -666,6 +680,8 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"SAC|Sacramento": SACRAMENTO,
+	"POR|Portland|memorialColiseum": MEMORIAL,
+	"POR|Portland|memorialColiseum90": MEMORIAL,
 	"SEA|Seattle|keyArena": KEYARENA,
 	"SEA|Seattle|keyArena96": KEYARENA,
 	"SEA|Seattle|seattleColiseum": SEATTLE_COLISEUM,

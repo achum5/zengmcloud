@@ -217,6 +217,17 @@ const NAMES = new Set([
 	"coliseumLamps",
 	"coliseumOver",
 	"coliseumUnder",
+	// (Memorial Coliseum's two.)
+	"memorialFace",
+	"memorialStrip",
+	"memorialLamp",
+	"memorialVideo",
+	"memorialWords",
+	"memorialSign",
+	"memorialMen",
+	"memorialSquareA",
+	"memorialSquareB",
+	"memorialUnder",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how
@@ -342,6 +353,7 @@ describe("the boards over center court built in Blender", () => {
 		"cowl",
 		"pendant",
 		"ribs",
+		"brim",
 		"sails",
 		"taper",
 		"billow",
