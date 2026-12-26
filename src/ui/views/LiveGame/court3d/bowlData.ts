@@ -2299,6 +2299,34 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#565860",
 		},
 	},
+	// Hilton Coliseum's (photos and TV, arenas/college/3-large-hilton): one ring
+	// of rows over a concrete front, rows pulled out under it along the sides and
+	// benches at the ends, screens in its corners' fronts over a way out each; an
+	// open walk behind it, a deep balcony right round with a ribbon board on its
+	// front, a ceiling of planks round a black octagon; one screen right round a
+	// square with round corners, its name standing on it.
+	hilton: {
+		v: 1,
+		tier: 3,
+		board: "sleeve",
+		homeBench: "right",
+		colors: {
+			boxFront: "#30333a",
+			tread: "#7d7a74",
+			riserL: "#87847d",
+			concreteL: "#8d8a83",
+			slab: "#a8a49b",
+			concrete: "#6f6c66",
+			cream: "#7a766e",
+			plaster: "#8f8b84",
+			suiteWall: "#4a4038",
+			wood: "#a97e55",
+			woodDark: "#17161a",
+			ceiling: "#17171a",
+			steel: "#2c2d31",
+			tunnelWall: "#4b4a48",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

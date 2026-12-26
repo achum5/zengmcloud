@@ -671,6 +671,8 @@ export type JumboTeams = {
 	ads: ArenaAd[];
 	// The building's name as its own signs have it, once loaded.
 	sign?: PicCanvas;
+	// (Over its ends, where that is another.)
+	signEnd?: PicCanvas;
 	// The sponsors painted on an old one, over it and under it (see arenaAds.ts
 	// AdPlan).
 	painted?: AdPlan["painted"];
@@ -2250,9 +2252,10 @@ export const boardPicture = (
 			// (Or on the plate at its foot, or the pale lit panel underneath.)
 			const pale = name === "under";
 			const sign = arenaSign(j.teams.host ?? j.teams.home);
-			const own = j.teams.sign;
+			const end = name === "nameEnd" ? j.teams.signEnd : undefined;
+			const own = end ?? j.teams.sign;
 			return {
-				key: `sign|${sign}|${!!own}|${pale}`,
+				key: `sign|${sign}|${!!own}|${!!end}|${pale}`,
 				paint: (ctx, w, h) => {
 					ctx.fillStyle = pale ? "#8d8268" : "#000";
 					ctx.fillRect(0, 0, w, h);

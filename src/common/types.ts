@@ -919,6 +919,8 @@ export type VenueName = {
 	city?: string;
 	state?: string;
 	sign?: string;
+	// (The one over its ends, where that says something else.)
+	signEnd?: string;
 	board?: { bin: string; light: string };
 	// What the signs in it said in those years (an old one's, painted: see
 	// arenaAds.ts AdPlan.painted).

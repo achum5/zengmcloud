@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2226,
+		date: "2026-12-25",
+		text: "In 3D games, players throw far fewer long passes over the defense, close to how many NBA teams throw. They come nearer to each other before the ball is thrown, and a player who has just passed moves on instead of getting it straight back.",
+	},
+	{
 		n: 2225,
 		date: "2026-12-25",
-		text: "In 3D games, long passes over the defense happen about as rarely as in the NBA. Players come nearer to each other before the ball is thrown, and a player who has just passed moves on instead of getting it straight back.",
+		text: "Iowa State plays its 3D home games in Hilton Coliseum: the ring of red seats over its concrete front, the pulled-out rows and benches under it, the ways out through the corners with a screen over each, the open walk behind it with HILTON MAGIC on the wall, the deep balcony right round under a ceiling of wood planks, and the 2024 scoreboard, one screen all the way round with its name lit on top, all to their real sizes and with the real section and row numbers. Some other schools with 12,500 to 15,000 seats get the same building in gray.",
 	},
 	{
 		n: 2224,
