@@ -297,7 +297,9 @@ import {
 	PAD,
 } from "./film/choose.ts";
 import {
-	bendTo,
+	bendThrough,
+	passOn,
+	shotBends,
 	chainAt,
 	FILM_MS,
 	facesAt,
@@ -328,6 +330,12 @@ import {
 	type OnBeats,
 } from "./film/dribble.ts";
 import { filmIn } from "./film/load.ts";
+import {
+	type ChainPass,
+	passesOver,
+	passFor,
+	type PassTold,
+} from "./film/passes.ts";
 import { libraryNow } from "./moves/load.ts";
 import {
 	type Film,
@@ -12224,6 +12232,9 @@ const plainNow = (
 			st.goes = bears;
 		}
 	}
+	if (st.goes?.pass) {
+		byFilm(st, 1 - st.goes.pass.w);
+	}
 	// (Real movement on him, as staged - see moves/: up and down as the
 	// captured man went, not as his stride's picture has him.)
 	const mv = st.shown
@@ -12559,6 +12570,9 @@ export type Bears = {
 	// through it he is.)
 	shot?: ShotHands;
 	held?: number;
+	// (Passing it, or taking a pass, on film of one: how much his arms are that
+	// man's - and which hand of his it goes from, or comes to, if just the one.)
+	pass?: { w: number; one: "L" | "R" | undefined };
 	// On his dribble, or just off it: his arms so (see moves/handler.ts), and
 	// where the ball comes down by him.
 	hands?: Pose;
@@ -12665,9 +12679,13 @@ const armsHeld = (
 	x: { anim: AnimName; dribble?: number },
 	goes: Bears | undefined,
 ): number =>
-	goes && x.dribble === undefined && BEARS.has(x.anim)
-		? Math.max(goes.held ?? 0, goes.shot?.w ?? 0)
-		: 0;
+	x.dribble !== undefined || !goes
+		? 0
+		: PASSED.has(x.anim)
+			? Math.max(goes.pass?.w ?? 0, goes.held ?? 0)
+			: BEARS.has(x.anim)
+				? Math.max(goes.held ?? 0, goes.shot?.w ?? 0, goes.pass?.w ?? 0)
+				: 0;
 // (With the ball: his arms his move's, the rest of him as men go.)
 const BORNE_KEYS = [
 	"legs",
@@ -12703,12 +12721,11 @@ const borneUnder = (q: Pose, goes: Bears, anim: AnimName): Pose => {
 		return out;
 	}
 	// (Passing it, or taking one, as much as he goes as filmed: his chest round
-	// to where it goes, or comes from.)
+	// to where it goes, or comes from, as that man's was if his arms are.)
 	const by = goes.filmed ?? 0;
+	const round = goes.pass?.w ?? 0;
 	for (const k of BORNE_KEYS) {
-		if (k !== "twist") {
-			out[k] = q[k] + (borne[k] - q[k]) * by;
-		}
+		out[k] = q[k] + (borne[k] - q[k]) * (k === "twist" ? round : by);
 	}
 	return out;
 };
@@ -15485,7 +15502,7 @@ type Filmed = {
 // (Looked at this often, ms, for whether he goes so - and no stretch of it
 // shorter than this.)
 const FILM_LOOK = 100;
-const FILM_LEAST = 1200;
+const FILM_LEAST = 700;
 // (Down out of a jump, or on his way up into one, his own steps so long.)
 const FILM_LANDED = 500;
 const FILM_JUMPS = 800;
@@ -15541,8 +15558,7 @@ const filmShotsOf = (tl: CourtTimeline, tr: Track): FilmShot[] => {
 		}
 		const from = act.t0 - SHOT_CLEAR[0];
 		const to = act.t1 + SHOT_CLEAR[1];
-		let clear = !ballHis(tl, tr.pid, from, to, (h) => heldDead(tl, tr, h))
-			.length;
+		let clear = !ballHis(tl, tr.pid, from, to, heldDead).length;
 		for (let t = from; clear && t <= to; t += FILM_LOOK) {
 			const si = lastFirst(tr.shown, t);
 			clear =
@@ -15578,18 +15594,33 @@ const bent = (
 	ch: FilmChain,
 ): FilmChain => {
 	const at = (t: number) => (t - ch.t0) / FILM_MS;
+	const end = ch.t0 + (ch.n - 1) * FILM_MS;
+	const bends: [number, number][] = [];
 	for (const s of filmShotsOf(tl, tr)) {
-		if (s.act.t0 >= ch.t0 && s.act.t1 <= ch.t0 + (ch.n - 1) * FILM_MS) {
-			(ch.bend ??= []).push(
-				...bendTo(lib, ch, { off: at(s.off), go: at(s.go), land: at(s.land) }),
+		if (s.act.t0 >= ch.t0 && s.act.t1 <= end) {
+			bends.push(
+				...shotBends(lib, ch, {
+					off: at(s.off),
+					go: at(s.go),
+					land: at(s.land),
+				}),
 			);
 		}
 	}
+	for (const [t, comes] of passesOf(tl, tr.pid)) {
+		const by =
+			t >= ch.t0 && t <= end ? passOn(lib, ch, at(t), comes) : undefined;
+		if (by !== undefined) {
+			bends.push([at(t), by]);
+		}
+	}
+	if (bends.length > 0) {
+		ch.bend = bendThrough(bends);
+	}
 	return ch;
 };
-// (Held with the ball dead, or as he takes it out: not by film.)
-const heldDead = (tl: CourtTimeline, tr: Track, s: HoldSeg): boolean =>
-	s.dead === true || takingOut(tl, tr, s.t0) !== undefined;
+// (Held with the ball dead: not by film.)
+const heldDead = (s: HoldSeg): boolean => s.dead === true;
 const filmRanges = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -15597,7 +15628,7 @@ const filmRanges = (
 ): [number, number][] => {
 	const from = span.t0 + (span.into === "air" ? FILM_LANDED : 0);
 	const to = span.t1 - (span.out === "air" ? FILM_JUMPS : 0);
-	const his = ballHis(tl, tr.pid, from, to, (s) => heldDead(tl, tr, s));
+	const his = ballHis(tl, tr.pid, from, to, heldDead);
 	const out: [number, number][] = [];
 	let since: number | undefined;
 	for (let t = from; ; t += FILM_LOOK) {
@@ -15628,22 +15659,42 @@ const FILM_HOOP_FAR = [40, 10] as const;
 // and how far on it is from the floor to the floor again: by the ball's own
 // clock - just when it is down between his legs goes by his steps, and those by
 // this.)
-type OnBeat = { hand: number; beat: number };
-const ON_BEAT: OnBeat = { hand: 0, beat: 0 };
-// (Passes into each man's hands and out of them: when, ms, and which.)
-type Passes = { n: number; by: Map<number, [number, boolean][]> };
+// (`line`: which way a pass goes from him, or comes to him from, on the floor.)
+// (`when`: when that pass is.)
+type OnBeat = { hand: number; beat: number; line: number; when: number };
+const ON_BEAT: OnBeat = { hand: 0, beat: 0, line: 0, when: 0 };
+// (Passes into each man's hands and out of them: when, ms, which - and the way
+// to the man at the other end of it.)
+type Passed = [number, boolean, number];
+type Passes = { n: number; by: Map<number, Passed[]> };
 const HIS_PASSES = new WeakMap<CourtTimeline, Passes>();
-const passesOf = (tl: CourtTimeline, pid: number): [number, boolean][] => {
+const passesOf = (tl: CourtTimeline, pid: number): Passed[] => {
 	let p = HIS_PASSES.get(tl);
 	if (p?.n !== tl.ball.length) {
 		p = { n: tl.ball.length, by: new Map() };
 		HIS_PASSES.set(tl, p);
-		const add = (who: number, t: number, comes: boolean) => {
+		const add = (
+			who: number,
+			t: number,
+			comes: boolean,
+			other: number,
+			then: number,
+		) => {
+			const him = tl.tracks.get(who);
+			const mate = tl.tracks.get(other);
+			if (!him || !mate) {
+				return;
+			}
+			whereAt(him, t);
+			const x = wX;
+			const y = wY;
+			whereAt(mate, then);
+			const pass: Passed = [t, comes, Math.atan2(wY - y, wX - x)];
 			const his = p!.by.get(who);
 			if (his) {
-				his.push([t, comes]);
+				his.push(pass);
 			} else {
-				p!.by.set(who, [[t, comes]]);
+				p!.by.set(who, [pass]);
 			}
 		};
 		// (Out of one man's hands and into another's, off no rim.)
@@ -15652,8 +15703,8 @@ const passesOf = (tl: CourtTimeline, pid: number): [number, boolean][] => {
 		for (const s of tl.ball) {
 			if (s.kind === "hold") {
 				if (from?.kind === "hold" && from.pid !== s.pid && left > 0) {
-					add(from.pid, left, false);
-					add(s.pid, s.t0, true);
+					add(from.pid, left, false, s.pid, s.t0);
+					add(s.pid, s.t0, true, from.pid, left);
 				}
 				from = s;
 				left = 0;
@@ -15666,7 +15717,7 @@ const passesOf = (tl: CourtTimeline, pid: number): [number, boolean][] => {
 	}
 	return p.by.get(pid) ?? NO_PASSES;
 };
-const NO_PASSES: [number, boolean][] = [];
+const NO_PASSES: Passed[] = [];
 const ballIn = (
 	tl: CourtTimeline,
 	pid: number,
@@ -15690,12 +15741,14 @@ const ballIn = (
 		out.hand = his ? BALL.held : BALL.none;
 		// (A pass on its way to him or from him, the nearer of two.)
 		let near = Infinity;
-		for (const [at, comes] of passesOf(tl, pid)) {
+		for (const [at, comes, line] of passesOf(tl, pid)) {
 			const on = ((t - at) / FILM_MS + SHOT_FROM) / BEATS;
 			if (on >= 0 && on < 1 && Math.abs(t - at) < near) {
 				near = Math.abs(t - at);
 				out.hand = comes ? BALL.comes : BALL.goes;
 				out.beat = on;
+				out.line = line;
+				out.when = at;
 			}
 		}
 		return;
@@ -15713,6 +15766,29 @@ const ballIn = (
 	out.hand = hand === "L" ? BALL.left : BALL.right;
 	out.beat = on - Math.floor(on);
 };
+// HIS PASSES AND CATCHES, each by film of a man making one like it: see
+// film/passes.ts. (From how high to how high he may have the ball for it, feet,
+// a typical man, by what the game has him do: anywhere in that, as men do.)
+const PASS_HIGH: Partial<Record<AnimName, PassTold["high"]>> = {
+	catchHigh: [5.4, 9],
+	catchLow: [0, 3.5],
+	passOverhead: [5.8, 9],
+	passBounce: [0, 3.7],
+	passBouncePush: [0, 3.7],
+	passBounceSide: [0, 3.7],
+	passBounceSnap: [0, 3.7],
+	passPush: [4, 6],
+};
+const PASS_MID: PassTold["high"] = [3.2, 5.2];
+const passHigh = (tr: Track, t: number, comes: boolean): PassTold["high"] => {
+	const act = actAt(tr, comes ? t : t - 1);
+	const does =
+		act?.anim === "catch" && act.catchAt ? CATCH_SHOWN[act.catchAt] : act?.anim;
+	return (does && PASS_HIGH[does]) ?? PASS_MID;
+};
+// (How high men on film have their hips for one of those down low, one up high,
+// and any other - and what a foot off that counts, squared.)
+const PASS_LOW = { low: 2.75, mid: 3, high: 3.3, by: 10 };
 // HOW FAR OVER HIS CHEST CAN BE at `t`, degrees, him at (x, y) facing `yaw`: no
 // further than leaves two heads room between them, what there is each man's as
 // far as he faces the other. So the film he goes by is of a man as upright as
@@ -15832,6 +15908,7 @@ function* filmOver(
 		ball: new Uint8Array(m),
 		beat: col(),
 		goal: col(),
+		line: col(),
 		told: col(),
 		lean: new Float64Array(m * FACINGS).fill(90),
 	};
@@ -15870,11 +15947,24 @@ function* filmOver(
 		p.hoopF[i] = FILM_HOOP[0] * Math.cos(way) * near;
 		p.hoopS[i] = FILM_HOOP[1] * Math.sin(way) * near;
 		if (i >= PAD && i < PAD + n) {
-			p.low[i] = FILM_ON_LOW;
-			p.lowBy[i] = FILM_LOW * guardsBall(tl, tr, at);
 			ballIn(tl, tr.pid, at, ON_BEAT);
 			p.ball[i] = ON_BEAT.hand;
 			p.beat[i] = ON_BEAT.beat;
+			if (ON_BEAT.hand >= BALL.comes) {
+				const high = passHigh(tr, ON_BEAT.when, ON_BEAT.hand === BALL.comes);
+				p.line[i] = -ON_BEAT.line;
+				p.low[i] =
+					high[0] >= PASS_MID[1]
+						? PASS_LOW.high
+						: high[1] <= PASS_MID[1]
+							? PASS_LOW.low
+							: PASS_LOW.mid;
+				p.lowBy[i] = PASS_LOW.by;
+			} else {
+				p.line[i] = 0;
+				p.low[i] = FILM_ON_LOW;
+				p.lowBy[i] = FILM_LOW * guardsBall(tl, tr, at);
+			}
 			p.told[i] = p.ball[i] === BALL.none ? 1 : 1 - facesFree(tl, tr, at);
 			// (The film's left is to the left: round the other way.)
 			// (Asked for where one film can go over to another only.)
@@ -16229,6 +16319,7 @@ type FilmNow = {
 	hands?: FilmHands;
 	// (How much that man has it in his hands: see heldOnFilm.)
 	held: number;
+	pass: Bears["pass"];
 };
 const newFoot = (): FootDone => ({
 	x: 0,
@@ -16253,6 +16344,57 @@ const filmHim = (
 	out.y = wY;
 	out.yaw = yawAt(tl, tr, on);
 };
+// (Up into his shot this long before he lets it go, ms: his arms his shot's.)
+const PASS_SHOT = 520;
+const PASS_PACE = 200;
+const chainPasses = new WeakMap<FilmChain, ChainPass[]>();
+const passesOn = (
+	tl: CourtTimeline,
+	tr: Track,
+	lib: FilmLib,
+	ch: FilmChain,
+): ChainPass[] => {
+	let all = chainPasses.get(ch);
+	if (!all) {
+		all = [];
+		chainPasses.set(ch, all);
+		const at = (t: number) => (t - ch.t0) / FILM_MS;
+		for (const [t, comes, line] of passesOf(tl, tr.pid)) {
+			if (t < ch.from - PASS_NEAR || t > ch.to + PASS_NEAR) {
+				continue;
+			}
+			whereAt(tr, t - PASS_PACE);
+			const x = wX;
+			const y = wY;
+			whereAt(tr, t + PASS_PACE);
+			const pace =
+				(Math.sqrt((wX - x) * (wX - x) + (wY - y) * (wY - y)) * 500) /
+				PASS_PACE /
+				ch.size;
+			ballIn(tl, tr.pid, t - PASS_FROM, ON_BEAT);
+			const any = tr.pid * 0.754_877 + t * 0.000_569_84;
+			const by = passFor(lib, ch, at(t), comes, {
+				line: wrapAngle(line - yawAt(tl, tr, t)),
+				high: passHigh(tr, t, comes),
+				pace,
+				from: ON_BEAT.hand,
+				any: any - Math.floor(any),
+			});
+			if (by) {
+				const shot = filmShotsOf(tl, tr).find((s) => s.go > t);
+				all.push({
+					at: at(t),
+					comes,
+					till: shot ? at(shot.go - PASS_SHOT) : Infinity,
+					...by,
+				});
+			}
+		}
+	}
+	return all;
+};
+const PASS_FROM = 11 * FILM_MS;
+const PASS_NEAR = 18 * FILM_MS;
 const filmNow = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -16282,6 +16424,7 @@ const filmNow = (
 		him: { x: 0, y: 0, yaw: 0 },
 		size: ch.size,
 		held: 0,
+		pass: undefined,
 	});
 	if (now.t === t && now.of === of) {
 		return now;
@@ -16311,6 +16454,7 @@ const filmNow = (
 	now.sink = 0;
 	chainAt(lib, ch, t, now.says);
 	now.held = heldOnFilm(lib, ch, t);
+	now.pass = passesOver(lib, ch, passesOn(tl, tr, lib, ch), t, now.says);
 	filmHim(tl, tr, span, t, now.him);
 	for (const foot of [0, 1] as const) {
 		const i = lastT0(steps[foot], t);
@@ -16347,6 +16491,7 @@ export const filmTold = (tl: CourtTimeline, pid: number, t: number) => {
 	const near = (s: FootStep) => s.t1 > t - 600 && s.t0 < t + 600;
 	return {
 		film: ch && {
+			t0: ch.t0,
 			from: ch.from,
 			to: ch.to,
 			at: ch.at.map((a) => ch.t0 + a * FILM_MS),
@@ -16354,8 +16499,11 @@ export const filmTold = (tl: CourtTimeline, pid: number, t: number) => {
 		},
 		steps: k < 0 ? [] : stepsIn(tl, tr, plan!, k, t).map((x) => x.filter(near)),
 		now: filmNow(tl, tr, t),
+		passes: ch ? passesOn(tl, tr, filmIn()!, ch) : [],
 	};
 };
+// (And every pass of his and catch: when, whether it comes to him, which way.)
+export const passesTold = passesOf;
 // (His foot so, for his leg to go to.)
 const filmFootHere = (f: FilmNow, foot: 0 | 1): FootHere => {
 	const p = f.feet[foot];
@@ -16423,7 +16571,7 @@ const filmBears = (
 	handled?: Dribbled,
 	shot?: ShotHands,
 ): Bears => {
-	const { says, held } = f;
+	const { says, held, pass } = f;
 	const k = own ? f.w : 1;
 	const h = k * (1 - arms);
 	const from = own?.q ?? GOING_FROM;
@@ -16511,6 +16659,7 @@ const filmBears = (
 		film: k,
 		filmed: f.w,
 		...(held > 0 ? { held: held * k } : {}),
+		...(pass ? { pass: { ...pass, w: pass.w * f.w } } : {}),
 		...(shot ? { shot } : {}),
 	};
 };
@@ -18771,6 +18920,26 @@ const touchesIt = (tl: CourtTimeline, pid: number, t: number): boolean => {
 };
 // (What he eases out of, his hands up for the ball no further than `up` in any
 // of it. A copy: it is the same one every frame of it - see asItChanged.)
+// (His arms as filmed at a pass: so much `less` of what else reaches for it, or
+// follows through with it.)
+const byFilm = (st: PlayerState, less: number): void => {
+	if (st.taking) {
+		st.taking = { ...st.taking, w: st.taking.w * less };
+	}
+	if (st.catching) {
+		st.catching *= less;
+	}
+	if (st.follows) {
+		const { wN, wF } = st.follows;
+		st.follows = { ...st.follows, wN: wN * less, wF: wF * less };
+	}
+	if (st.target !== undefined) {
+		st.target = st.target * less || undefined;
+	}
+	if (st.from) {
+		st.from = upNoMore(st.from, less);
+	}
+};
 const upNoMore = (b: Blend, up: number): Blend => {
 	const from = b.from && upNoMore(b.from, up);
 	const target =
@@ -25061,7 +25230,7 @@ const heldThrough = (
 	const filmed = armsHeld(x, goes);
 	let now = own;
 	if (filmed > 0) {
-		now = holdBetween(body, pose);
+		now = holdBetween(body, pose, goes?.shot ? undefined : goes?.pass?.one);
 		if (goes?.shot) {
 			const { on, left, guide } = goes.shot;
 			now = holdOver(now, holdBall(body, pose, "shoot", false, left), on);

@@ -1,9 +1,10 @@
-# The film library (`public/img/moves/film.bin`)
+# The film library (`public/img/moves/men.bin`)
 
 Real NBA men, read off game film as joints: with no ball in their hands (14
 minutes), on the dribble, holding it, taking jump shots, catching passes and
-throwing them (6 minutes), 15 frames a second. `court3d/film/library.ts` reads it,
-`choose.ts` picks each man's chain of stretches, `chain.ts` puts it on his way.
+throwing them (8 minutes), 15 frames a second. `court3d/film/library.ts` reads it,
+`choose.ts` picks each man's chain of stretches, `chain.ts` puts it on his way,
+`passes.ts` picks whose arms he throws and catches each pass with.
 The film itself is never in it, and no man's name.
 
 The tools that make it, the joints they start from and the judge that scores
@@ -13,17 +14,22 @@ In order:
 
 1. `fit3d` joints, 30 a second, a man's stretch at a time, in feet on the floor.
 2. `poses`: the game's own body asked for the pose nearest each frame.
-3. `bake.py`: each frame's pose, feet and way, half as many frames, and the few
+3. `flights.py`: which passes there are, told by the ball's whole flight from one
+   man's hands to another's - then every one looked at by eye (`flsheet.py`,
+   `looked.json`): four in ten were none.
+4. `bake.py`: each frame's pose, feet and way, half as many frames, and the few
    directions (`W`) that say most of how a path goes and of how one frame sits
    next to another, each its own mirror image or the opposite of it.
-4. `price.py`: what each frame costs to go by (`dear`), learned over real games'
+5. `price.py`: what each frame costs to go by (`dear`), learned over real games'
    paths until the film is used as evenly as it was filmed. Without it a few
    stretches carry everybody, and that is what gives them away.
-5. `jlib.ts`, `nojolt.py`: film where a foot, a knee or a hand jolts as no man's
-   does (the reader took one leg for the other, say) left out.
-6. `pack.py`: the file. A four-byte length, the head as JSON (`FilmHead`), then
-   `say`, `foot`, `low` (two bytes each, all the low ones first), `f`, `q` (one
-   byte, going round), each a column of changes from frame to frame, then
+6. `jlib.ts`, `nojolt.py`: film where a foot, a knee or a hand jolts as no man's
+   does (the reader took one leg for the other, say) left out. A pass whose film
+   is cut there, or that he throws up off the floor, goes in once more by itself
+   for his arms alone (group 255: no chain goes over to it).
+7. `pack.py`: the file. A four-byte length, the head as JSON (`FilmHead`), then
+   `say` (a byte, going round: so many `say` off its `mid`), `foot`, `low` (two
+   bytes each, all the low ones first), `f`, `q` (one byte, going round), each a column of changes from frame to frame, then
    `down`, each frame's group and `dear`, a byte each, and with the ball `beat`,
    `spot` (two) and `face`. Gzipped.
 
@@ -33,12 +39,19 @@ dribble, from 10 frames before he lets go to 6 after on a jump shot or a pass
 (before it is in his hands, on a catch). The game asks for a frame with both the
 same, and the film is bent a little in time so that the moment is his.
 
+On a pass or a catch `spot` is how fast he goes (a quarter of a foot a second)
+and three times how high his hands are (half feet) plus which hand it is (0 his
+left, 1 both, 2 his right), and `face` how far round from the way he faces it
+goes, or comes from.
+
 A step is a foot low and nearly still (`feat.py` `steps`, `missed`). On the run a
 foot is down only four or five frames of 30 a second: count them after any
 change - some 3 a second over 11 ft/s, never both feet up for over a quarter of
 a second but in a jump.
 
-A new library is a new `?v=` in `film/load.ts`. Games staged before it was in
+A new library is a new `?v=` in `film/load.ts` - and, read another way than the
+one before, a new name: a page still open on the build before asks for its own.
+(`film.bin` is that one's: gone with the next.) Games staged before it was in
 are staged again: it is part of what a game is made of.
 
 ## Before a new one goes in

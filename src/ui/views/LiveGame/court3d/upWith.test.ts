@@ -56,20 +56,40 @@ describe("who has it as the half court starts", () => {
 });
 
 describe("who takes it up the floor in a race", () => {
-	const at = (won: number, shooter: number, stole = false, gap = 5.5) =>
-		raceOdds(FIVE, { won, shooter, stole, gap });
+	const at = (won: number, shooter: number, more = {}) =>
+		raceOdds(FIVE, { won, shooter, made: false, stole: false, ...more });
 
 	test("a guard who wins it and shoots it goes, a center gives it up", () => {
-		// (NBA: 93 and 0%.)
+		// (NBA: 93%, and a center who neither shoots it nor passes for it 9.)
 		expect(at(1, 1)[0]!).toBeGreaterThan(0.85);
-		expect(at(5, 3)[4]!).toBeLessThan(0.1);
+		expect(at(5, 3)[4]!).toBeLessThan(0.2);
 	});
 
-	test("the man who won it likelier than another like him, off a steal still more", () => {
+	test("the man who won it likelier than another like him", () => {
 		const p = at(3, 1);
 		expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
 		expect(p[2]!).toBeGreaterThan(at(5, 1)[2]!);
-		expect(at(3, 1, true)[2]!).toBeGreaterThan(p[2]!);
-		expect(at(3, 1, false, 7.5)[2]!).toBeLessThan(p[2]!);
+	});
+
+	test("a man who scores on his own brings it up himself, one off a pass does not", () => {
+		// (NBA: 76, 50 and 5%.)
+		const own = at(5, 3, { made: true })[2]!;
+		const miss = at(5, 3)[2]!;
+		const off = at(5, 3, { made: true, passer: 1 });
+		expect(own).toBeGreaterThan(0.55);
+		expect(miss).toBeLessThan(own);
+		expect(off[2]!).toBeLessThan(0.1);
+		expect(off[0]!).toBeGreaterThan(0.7);
+	});
+
+	test("nobody won it live, or no shot to come: odds all the same", () => {
+		for (const w of [
+			{ shooter: 2, made: true, stole: false },
+			{ won: 2, stole: true },
+		]) {
+			const p = raceOdds(FIVE, w);
+			expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+			expect(p[1]!).toBeGreaterThan(0.2);
+		}
 	});
 });

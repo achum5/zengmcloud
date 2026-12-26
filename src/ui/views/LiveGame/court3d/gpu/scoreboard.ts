@@ -148,7 +148,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // build_ribs); John Paul Jones Arena's four leaning in at their feet, posts of
 // screen narrower down between them, the score's ring under them and a wide lit one
 // over them, both square with bowed sides, two more in under it tipped down (its
-// build_brim).
+// build_brim); the CHI Health Center's one screen right round a bowed square with
+// very round corners, a lit band under it, four small ones in under that and the
+// building's name standing on its top (its build_pillow).
 // Before there were screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
@@ -230,6 +232,7 @@ export const BUILDING_BOARDS = [
 	"pendant",
 	"ribs",
 	"brim",
+	"pillow",
 	"sails",
 	"taper",
 	"billow",
@@ -536,6 +539,7 @@ const FILES: Record<BoardFile, number> = {
 	pendant: 1,
 	ribs: 1,
 	brim: 1,
+	pillow: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,

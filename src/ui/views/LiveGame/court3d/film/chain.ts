@@ -2,6 +2,7 @@ import type { FootStep } from "../possession/footsteps.ts";
 import { goesX, goesY } from "../possession/legRoom.ts";
 import {
 	AT,
+	BALL,
 	BEATS,
 	FACE,
 	FILM_HZ,
@@ -161,7 +162,11 @@ export const addFilm = (
 	}
 	const scale = scaleOf(lib);
 	const { say, foot } = lib;
+	const { mid } = lib.head;
 	const says = Math.min(b, SAID_N);
+	for (let k = a; k < says; k++) {
+		out[k] = out[k]! + (mir ? mid[FROM[k]!]! * SIGN[k]! : mid[k]!) * w;
+	}
 	for (let r = 0; r < 4; r++) {
 		const c = W4[r]!;
 		if (c === 0) {
@@ -251,7 +256,8 @@ const faceOf = (
 	const mir = film >= lib.n;
 	const first = mir ? film - lib.n : film;
 	const j = Math.min(first + u, lib.end[first]!);
-	return lib.down[j]! >> 4 === 0
+	const has = lib.down[j]! >> 4;
+	return has === BALL.none || has >= BALL.comes
 		? told(x)
 		: goal(x) + (mir ? FACE : -FACE) * lib.face[j]!;
 };
@@ -329,31 +335,41 @@ export const shotOn = (
 const BEND_IN = 5;
 const BEND_OUT = 6;
 const BEND_MOST = 3;
-export const bendTo = (
+type Bend = [at: number, by: number];
+// (The film on then - as filmed, not its mirror image - and how far on in it.)
+const filmThen = (
+	lib: FilmLib,
+	{ at, film }: FilmChain,
+	x: number,
+): { j: number; on: number; mir: boolean } => {
+	let i = at.length - 1;
+	while (i > 0 && at[i]! > x) {
+		i--;
+	}
+	const mir = film[i]! >= lib.n;
+	const first = film[i]! - (mir ? lib.n : 0);
+	const on = first + x - at[i]!;
+	return {
+		j: Math.max(first, Math.min(Math.round(on), lib.end[first]!)),
+		on,
+		mir,
+	};
+};
+const keep = (v: number, most: number) => Math.max(-most, Math.min(most, v));
+export const shotBends = (
 	lib: FilmLib,
 	ch: FilmChain,
 	when: { off: number; go: number; land: number },
-): [number, number][] => {
-	const { at, film } = ch;
+): Bend[] => {
 	const by = (x: number, what: "off" | "go" | "land"): number | undefined => {
-		let i = at.length - 1;
-		while (i > 0 && at[i]! > x) {
-			i--;
-		}
-		const on = film[i]! + Math.round(x) - at[i]!;
-		const own = film[i]! >= lib.n ? lib.n : 0;
-		const j = Math.max(
-			film[i]! - own,
-			Math.min(on - own, lib.end[film[i]! - own]!),
-		);
+		const { j, on } = filmThen(lib, ch, x);
 		const shot = shotOn(lib, j);
-		return shot && shot[what] - (film[i]! - own + x - at[i]!);
+		return shot && shot[what] - on;
 	};
 	const go = by(when.go, "go");
 	if (go === undefined) {
 		return [];
 	}
-	const keep = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 	const mid = keep(go, BEND_MOST);
 	// (Never held up or hurried along more than half as much again between two
 	// of them.)
@@ -362,12 +378,48 @@ export const bendTo = (
 	const land =
 		mid + keep((by(when.land, "land") ?? mid) - mid, (when.land - when.go) / 3);
 	return [
-		[when.off - BEND_IN, 0],
 		[when.off, off],
 		[when.go, mid],
 		[when.land, land],
-		[when.land + BEND_OUT, 0],
 	];
+};
+// (And a pass into his hands, or out of them - on film of one: how far off that
+// film's own it is.)
+export const passOn = (
+	lib: FilmLib,
+	ch: FilmChain,
+	x: number,
+	comes: boolean,
+): number | undefined => {
+	const { j, on } = filmThen(lib, ch, x);
+	return lib.down[j]! >> 4 === (comes ? BALL.comes : BALL.goes)
+		? keep(j + SHOT_FROM - (lib.beat[j]! * BEATS) / 256 - on, BEND_MOST)
+		: undefined;
+};
+// (All of them, one after the other: back as filmed between two far enough
+// apart, straight on from the one to the other if not.)
+export const bendThrough = (all: Bend[]): Bend[] => {
+	const out: Bend[] = [];
+	const sorted = all.toSorted((a, b) => a[0] - b[0]);
+	for (const [i, [at, by]] of sorted.entries()) {
+		const was = sorted[i - 1];
+		if (was && at - was[0] < BEND_IN + BEND_OUT) {
+			if (at - was[0] >= 1) {
+				const last = out.at(-1)![1];
+				out.push([at, last + keep(by - last, (at - was[0]) / 3)]);
+			}
+			continue;
+		}
+		if (was) {
+			out.push([was[0] + BEND_OUT, 0]);
+		}
+		out.push([at - BEND_IN, 0], [at, by]);
+	}
+	const last = sorted.at(-1);
+	if (last) {
+		out.push([last[0] + BEND_OUT, 0]);
+	}
+	return out;
 };
 
 // Where he is at a moment: over the floor, and the way he faces.

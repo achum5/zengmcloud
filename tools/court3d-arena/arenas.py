@@ -25180,3 +25180,608 @@ def _jpj(own):
 _JPJ_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "TRIM": "#4a5058", "STEEL": "#2b2e35", "BRICK": "#6f5145"}
 ARENAS["jpj"] = {**_jpj(False), **_JPJ_GREY}
 ARENAS["school-CVL"] = _jpj(True)
+
+
+# CHI HEALTH CENTER, Omaha (2003, its upper bowl grown in 2006; its scoreboard
+# 2025), Creighton's - and one of the buildings a school with 18,000 seats or
+# more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off fifty
+# photos from its seats, their cameras solved together from the court's lines and
+# the ribbon boards, and laid out flat as a plan. The seats within a foot or so;
+# the roof's steel off one picture. Pictures: arenas/college/1-mega-omaha.
+#   Points are feet from the middle of the floor, x along it and y across. How far
+# out: d, so far across at the sides. A line of flats: the way each faces, in
+# degrees from an end's, how much further out than the sides it is.
+_CU_LOW = {"r": [(90, 0.0), (70, 24.3), (58, 36.2), (20, 63.2), (0, 62.4)], "l": [(90, 0.0), (40, 40.0), (20, 49.8), (0, 49.8)]}
+_CU_SIDE = [(90, 0.0), (70, 24.3)]  # the upper deck along the sides
+_CU_END = {"r": [(58, -26.0), (20, 0.9), (0, 0.0)], "l": [(40, -7.2), (20, 1.7), (0, 0.0)]}  # those behind the baskets
+_CU_ROWS = {"d": 43.7, "rows": 20, "rds": [(0, 2.64), (12, 2.95)], "z": 1.5, "rises": [(1, 0.96), (13, 1.135)]}
+_CU_CLUB = {"d": 100.0, "rd": 3.0, "z": 25.2, "rise": 1.55}
+_CU_RAIL = (112.0, 113.5, 33.3)  # the wall behind the club's last row
+_CU_RIB = (109.6, 39.45, 41.95)
+_CU_RIBS = {"r": (155.3, 35.85, 38.4), "l": (155.3, 28.7, 31.25)}
+_CU_FOUR = {"d": 110.3, "rd": 2.8, "z": 40.5, "rise": 1.5}  # the upper deck's first four rows
+_CU_UP = {"d": 121.5, "rd": 2.745, "z": 50.0, "rise": 1.885}
+_CU_ENDS = {"r": {"d": 156.3, "rd": 2.75, "z": 39.5, "rise": 2.0}, "l": {"d": 156.3, "rd": 2.75, "z": 32.1, "rise": 1.95}}
+# Along the floor's far and near sides, the press tables: from, to.
+_CU_PRESS = {-1.0: (-57.5, 62.5), 1.0: (-65.2, 54.0)}
+_CU_BACK = 126.0  # the walls behind the walks
+_CU_WALK = 20.6
+_CU_ROOF = 124.0
+_CU_DARK = 97.0  # from here up its walls are dark
+
+
+def _cu_turn(a):
+    return math.cos(math.radians(a)), math.sin(math.radians(a))
+
+
+def _cu_line(flats, d):
+    # Its bends, so far out, from the side's middle to the end's.
+    out = []
+    a0, c0 = flats[0]
+    out.append((0.0, (d + c0) / _cu_turn(a0)[1]))
+    for (a, ca), (b, cb) in zip(flats, flats[1:]):
+        (ax, ay), (bx, by) = _cu_turn(a), _cu_turn(b)
+        w = ax * by - ay * bx
+        out.append((((d + ca) * by - (d + cb) * ay) / w, (ax * (d + cb) - bx * (d + ca)) / w))
+    a1, c1 = flats[-1]
+    out.append(((d + c1) / _cu_turn(a1)[0], 0.0))
+    return out
+
+
+def _cu_plan(flats, d):
+    return {"plan": {"D": d - 25.0, "at": _cu_line(flats, d)}}
+
+
+def _cu_z(r):
+    z = _CU_ROWS["z"]
+    for i in range(1, r + 1):
+        z += [h for r0, h in _CU_ROWS["rises"] if r0 <= i][-1]
+    return z
+
+
+def _cu_d(r):
+    return _CU_ROWS["d"] + sum([w for r0, w in _CU_ROWS["rds"] if r0 <= i][-1] for i in range(r))
+
+
+def _cu_ends(d, side, end=None):
+    # Where the upper decks stop, that far out (side "s": a side's, toward the end
+    # `end`; else that end's). At the left they meet along one line; at the right a
+    # slot is left between them. (Off fifteen photos of the four corners.)
+    if side == "s":
+        if end == "l":
+            y = (d - 9.5) / 1.0529
+            return ("P", 98.84 + 0.33 * y, y)
+        if d < 121.5:
+            t = (d - 109.6) / 11.9
+            return ("P", 129.4 + 4.1 * t, 95.4 + 11.6 * t)
+        y = 107.0 + (d - 121.5) / 1.19
+        return ("P", 133.5 + 0.73 * (y - 107.0), y)
+    if side == "l":
+        y = (d - 82.9) / 0.896
+        return ("P", 125.5 + 0.33 * (y - 80.8), y)
+    y = (d - 54.2) / 1.2985
+    return ("P", 53.2 + 0.85 * y, y)
+
+
+def _cu_side(d, side):
+    # A side's upper deck, from the one of those to the other.
+    a, b = _cu_ends(d, "s", "l"), _cu_ends(d, "s", "r")
+    return ("from", "fl", a, "fr", b) if side == "far" else ("from", "nr", b, "nl", a)
+
+
+_CU_Q = {"r": ("fr", "nr"), "l": ("fl", "nl")}
+# The ways out to the floor at the corners: the line along the sides' rows, the ends'
+# (feet out, along, across), the rows they are cut from.
+_CU_CUTS = {
+    "r": {"side": [(43.7, 91.9, 38.8), (72.74, 106.6, 62.0)], "end": [(43.7, 98.4, 34.2), (72.74, 126.0, 49.6)], "rows": 11},
+    "l": {"side": [(43.7, 80.9, 33.7), (75.38, 101.6, 58.7)], "end": [(43.7, 87.4, 26.1), (75.38, 115.1, 42.4)], "rows": 12},
+}
+_CU_AISLE = 17.0
+
+
+def _cu_low():
+    steps = {"mats": ("tread", "riserL", "concreteL"), "kind": "lower", "seatW": 1.68, "handrails": "loops", "loops": 4}
+    R = _CU_ROWS
+    D = lambda d: d - 25.0  # noqa: E731
+    P_ = lambda pts: [(D(d), ("P", x, y)) for d, x, y in pts]  # noqa: E731
+    base = {"front": D(R["d"]), "rows": R["rows"], "rd": 2.765, "rds": R["rds"], "z0": R["z"], "rises": R["rises"], "wall": "black", "foot": 0.0, "lip": 1.0, **steps, "aisleW": 4.0}
+    out = []
+    mid = ("S", -_CU_AISLE + 2.4)  # (The right half's: on past the middle to an aisle.)
+    line = lambda p, q, **k: {"line": [p, q], **k}  # noqa: E731
+    # (Where the ends' own rows, not the sides', come down to the floor before them.)
+    inside = {"r": ("P", 107.0, 41.0), "l": ("P", 101.0, 34.0)}
+    late = {"r": 7, "l": 3}
+    for s in "rl":
+        far, near = _CU_Q[s]
+        c = _CU_CUTS[s]
+        cut = lambda q, a, b, c=c: {"q": q, "rows": (0, c["rows"]), "a": P_(c[a]), "b": P_(c[b]), "open": 8.2}  # noqa: E731
+        pen = {"rows": (18, 20), "z": _cu_z(18) + 0.3, "wall": "black", "lip": 0.2, "bare": True}
+        common = [_only(("S", 53.0), far, near)]
+        if s == "r":
+            aisles = [
+                *common, {"at": ("S", _CU_AISLE), "only": (far, near)},
+                line((77.2, 44.0), (85.4, 99.0)), line((89.5, 43.0), (118.5, 86.5)),
+                line((125.5, 43.7), (158.0, 71.7), rows=(11, 18)),
+                {"at": [(D(44.1), ("P", 106.5, 22.5)), (D(76.2), ("P", 138.6, 24.4)), (D(93.6), ("P", 156.0, 27.5))], "rows": (7, 18)},
+                {"at": ("E", 0.0), "rows": (11, 18), "only": (far, near)},
+            ]
+            short = [(("from", far, ("P", 118.0, 82.5), near, ("P", 118.0, 82.5)), 18)]
+            span = ("from", far, mid, near, mid)
+            pens = [{**pen, "from": ("S", 14.4), "to": ("S", -14.4), "only": (near,)}]
+        else:
+            aisles = [
+                *common, {"at": ("S", _CU_AISLE), "only": (far, near)},
+                line((73.2, 43.7), (92.6, 99.0)), line((84.7, 41.8), (117.0, 82.0)),
+                line((116.6, 41.5), (146.0, 57.0), rows=(12, 20)),
+                {"at": [(D(49.2), ("P", 99.0, 18.2)), (D(72.2), ("P", 122.0, 17.6)), (D(87.0), ("P", 137.0, 21.7)), (D(99.0), ("P", 148.0, 28.3))], "rows": (3, 20)},
+                {"at": ("E", 0.0), "rows": (12, 20), "only": (far, near)},
+            ]
+            short, pens = [], []
+            span = ("from", near, ("S", _CU_AISLE - 2.4), far, ("S", _CU_AISLE - 2.4))
+        out.append({
+            **base, **_cu_plan(_CU_LOW[s], R["d"]), "span": span, "aisles": aisles, "short": short, "pens": pens,
+            "late": [(("from", *((far, inside[s], near, inside[s]) if s == "r" else (near, inside[s], far, inside[s]))), late[s])],
+            "cuts": [cut(far, "side", "end"), cut(near, "end", "side")] if s == "r" else [cut(near, "side", "end"), cut(far, "end", "side")],
+        })
+    # Seven more rows behind the walk in the right end's corners.
+    for q in ("fr", "nr"):
+        a, b = [("P", 138.4 + 0.53 * i, 79.2 + 0.848 * i) for i in (0, 20.5)], [("P", 156.6 + 0.53 * i, 71.2 + 0.848 * i) for i in (0, 20.5)]
+        out.append({
+            **steps, **_cu_plan(_CU_LOW["r"], 104.2), "span": ("corner", b[0], a[0], q), "edge": [(D(104.2), b[0], a[0]), (D(124.7), b[1], a[1])], "front": D(104.2), "rows": 7, "rd": 2.93, "z0": _CU_WALK + 0.6, "rises": [(1, 1.3)],
+            "wall": "black", "foot": _CU_WALK, "lip": 0.1, "ends": [(0.0, "black", 0.2)], "aisleW": 3.6, "aisles": [], "handrails": False,
+        })
+    # The right end's rows in front of those: pulled out, flatter.
+    d0 = _cu_d(1)
+    e = [(D(43.7 + 2.64 * i), ("P", 98.4 + 27.6 * 2.64 * i / 29.04, 34.2 + 15.4 * 2.64 * i / 29.04)) for i in range(1, 8)]
+    out.append({
+        **steps, "stepMats": [(0, "alum", "riserL")], **_cu_plan(_CU_LOW["r"], d0), "span": ("end", e[0][1], "right"), "edge": e, "front": D(d0), "rows": 6, "rd": 2.64, "z0": 5.2, "rises": [(1, 0.5)], "on": _cu_z(7),
+        "wall": "black", "foot": 0.0, "lip": 0.2, "ends": [(0.0, "slab", 0.4)], "aisleW": 4.0,
+        "aisles": [{"at": [(D(44.1), ("P", 106.5, 22.5)), (D(76.2), ("P", 138.6, 24.4))]}],
+    })
+    return out
+
+
+def _only(st, *q):
+    return {"at": st, "only": q}
+
+
+def _cu_club():
+    C = _CU_CLUB
+    D = lambda d: d - 25.0  # noqa: E731
+    steps = {"mats": ("tread", "riserL", "concreteL"), "kind": "upper", "seatW": 1.68, "handrails": False}
+    way = {"w": 5.0, "rows": (0, 2), "foot": _cu_z(19), "door": 7.2, "sign": 0.0, "lip": 0.6, "h0": 1.4, "hb": 0.6, "stairW": 3.4, "accent": "slab", "wayMat": "slab", "signMat": "slab", "endMat": "suiteAccent", "exit": False, "stairs": (-1, 1), "deep": 9.0}
+    out = []
+    for s in "rl":
+        far, near = _CU_Q[s]
+        end = {"r": [(D(100.0), ("P", 121.4, 84.7)), (D(112.0), ("P", 127.8, 94.9))], "l": [(D(100.0), ("P", 116.0, 79.3)), (D(112.0), ("P", 125.2, 87.0))]}[s]
+        for q in (far, near):
+            out.append({
+                **steps, **_cu_plan(_CU_LOW[s], C["d"]), "span": ("corner", ("S", 0.0), end[0][1], q), "edge": [(d, ("S", 0.0), st) for d, st in end],
+                "front": D(C["d"]), "rows": 4, "rd": C["rd"], "z0": C["z"], "rise": (C["rise"], 0.0), "wall": "slab", "foot": _cu_z(19), "lip": 0.9, "ends": [(0.0, {"end": "slab"}, 0.8)],
+                "ways": [{**way, "at": [("S", 34.0), ("S", 57.0), ("P", 90.0, 105.0)], "only": (q,)}],
+            })
+    return out
+
+
+def _cu_upper():
+    D = lambda d: d - 25.0  # noqa: E731
+    steps = {"mats": ("tread", "riserL", "concreteL"), "kind": "upper", "seatW": 1.65, "handrails": "loops", "loops": 4, "aisleW": 3.8}
+    F, U = _CU_FOUR, _CU_UP
+    out = []
+    ways_ = [("S", 14.0), ("S", 49.0), ("S", 83.0), ("P", 119.0, 104.0)]
+    aisles = [("S", 14.0), ("S", 49.0), ("S", 83.0), ("P", 119.0, 104.0)]
+    bend = lambda d: 71.05 + 0.1763 * d  # noqa: E731
+    for near in (False, True):
+        side = "near" if near else "far"
+        ql, qr = ("nl", "nr") if near else ("fl", "fr")
+        # ---- Its first four rows, before the way round.
+        pen = {"rows": (2, 4), "z": F["z"] + 3.0 * F["rise"], "wall": "slab", "lip": 0.3, "bare": True}
+        a, b, c, d = 16.4, 46.6, 51.4, 80.6
+        pens = [
+            {**pen, "from": ("S", -11.6), "to": ("S", 11.6), "only": (qr,)},
+            {**pen, "from": ("S", a), "to": ("S", b), "only": (qr,)},
+            {**pen, "from": ("S", 85.4), "to": ("P", 116.5, 98.0), "only": (ql,)},
+        ]
+        out.append({
+            **steps, **_cu_plan(_CU_SIDE, F["d"]), "span": _cu_side(F["d"], side), "edge": [(D(v), *_cu_side(v, side)[2::2]) for v in (F["d"], U["d"])],
+            "front": D(F["d"]), "rows": 4, "rd": F["rd"], "z0": F["z"], "rise": (F["rise"], 0.0), "wall": "slab", "foot": _CU_RIB[1], "lip": 1.45, "rail": 1.0,
+            "aisles": aisles, "pens": pens, "ends": [(0.0, "slab", 0.4)], "slant": 9.0,
+        })
+        # ---- The rest, up from the wall behind it, a way in through that under each
+        # aisle.
+        rows = 14 if near else 22
+        out.append({
+            **steps, **_cu_plan(_CU_SIDE, U["d"]), "span": _cu_side(U["d"], side), "edge": [(D(U["d"] + U["rd"] * r), *_cu_side(U["d"] + U["rd"] * r, side)[2::2]) for r in range(rows + 1)],
+            "front": D(U["d"]), "rows": rows, "rd": U["rd"], "z0": U["z"], "rise": (U["rise"], 0.0), "wall": "slab", "foot": 45.0, "lip": 1.4,
+            "ends": [(0.0, "slab", 0.8)], "slant": 9.0,
+            "short": [(("corner", ("P", bend(150.0) + 1.0, 150.0), ("P", 400.0, 20.0), ql, qr), 12), (("corner", ("P", 123.0, 125.0), ("P", 400.0, 20.0), ql, qr), 8)],
+            "ways": [{"at": ways_, "w": 5.2, "rows": (0, 2), "foot": 45.0, "door": 8.0, "sign": 0.0, "lip": 2.4, "h0": 5.0, "hb": 3.2, "stairW": 3.4, "accent": "slab", "wayMat": "slab", "signMat": "slab", "endMat": "suiteAccent", "exit": False, "stairs": (-1, 1), "deep": 10.0}],
+            "aisles": [{"at": st, "rows": (2, rows)} for st in aisles],
+        })
+    # ---- The ends'.
+    for s in "rl":
+        E_ = _CU_ENDS[s]
+        flats = _CU_END[s]
+        far, near = _CU_Q[s]
+        p1 = ("P", 160.0, 57.0) if s == "r" else ("P", 158.0, 56.0)
+        p2 = ("P", 141.0, 75.7) if s == "r" else ("P", 140.4, 78.2)
+        n = 18
+        out.append({
+            **steps, **_cu_plan(flats, E_["d"]), "span": ("end", _cu_ends(E_["d"], s), "right" if s == "r" else "left"), "edge": [(D(E_["d"] + E_["rd"] * r), _cu_ends(E_["d"] + E_["rd"] * r, s)) for r in range(n + 1)],
+            "front": D(E_["d"]), "rows": n, "rd": E_["rd"], "z0": E_["z"], "rise": (E_["rise"], 0.0), "wall": "slab", "foot": _CU_RIBS[s][1], "lip": 0.4, "rail": 1.4, "ends": [(0.0, "slab", 0.4), (D(160.0), "slab", 1.6), (D(166.0), "slab", 2.8)], "slant": 9.0,
+            "short": [(("end", ("E", 20.0), "right" if s == "r" else "left"), 14), (("corner", ("E", 20.0), (*p1, 143.0), far, near), 15), (("corner", (*p1, 143.0), (*p2, 140.0), far, near), 16)],
+            "ways": [{"at": [("E", 20.0), p1, p2], "w": 5.2, "rows": (2, 5), "door": 8.0, "sign": 0.0, "lip": 0.8, "h0": 2.6, "hb": 1.6, "stairW": 3.4, "accent": "slab", "wayMat": "slab", "signMat": "slab", "endMat": "suiteAccent", "exit": False, "stairs": (-1, 1), "deep": 10.0}],
+            "aisles": [("E", 20.0), p1, p2],
+        })
+    return out
+
+
+def _cu_strips():
+    D = lambda d: d - 25.0  # noqa: E731
+    out = []
+
+    def lay(mat, flats, span, pts, **k):
+        out.append({"mat": mat, **_cu_plan(flats, pts[0][0]), "span": span, "pts": [(D(d), z) for d, z in pts], **k})
+
+    f, z0, z1 = _CU_RIB
+    for side in ("far", "near"):
+        lay("ribbon", _CU_SIDE, _cu_side(f, side), [(f, z0), (f, z1)])
+        lay("slab", _CU_SIDE, _cu_side(f, side), [(f, z1), (_CU_FOUR["d"], z1)])
+        # (Under that deck.)
+        lay("suiteCeil", _CU_SIDE, _cu_side(f, side), [(_CU_BACK + 6.0, z0), (f, z0)])
+    for s in "rl":
+        far, near = _CU_Q[s]
+        side = "right" if s == "r" else "left"
+        f, z0, z1 = _CU_RIBS[s]
+        flats, low = _CU_END[s], _CU_LOW[s]
+        sp = ("end", _cu_ends(f, s), side)
+        lay("ribbon", flats, sp, [(f, z0), (f, z1)])
+        lay("slab", flats, sp, [(f, z1), (_CU_ENDS[s]["d"], z1)])
+        lay("suiteCeil", flats, sp, [(194.0, z0), (f, z0)])
+        # ---- Behind the lower rows: the walk's floor, the wall at its back.
+        club = {"r": ("P", 127.8, 94.9), "l": ("P", 125.2, 87.0)}[s]
+        way = ("from", far, club, near, club) if s == "r" else ("from", near, club, far, club)
+        last = _cu_d(18) if s == "r" else _cu_d(20)
+        zl = _cu_z(17) if s == "r" else _cu_z(19)
+        if s == "r":
+            # (The last rows' own floor, a black rail behind it.)
+            lay("concreteL", low, way, [(last, zl + 0.6), (99.0, zl + 0.6)])
+            lay("slab", low, way, [(last, zl), (last, zl + 0.6)])
+            lay("black", low, way, [(99.0, zl + 0.6), (99.0, 23.6), (99.3, 23.6), (99.3, _CU_WALK)])
+        else:
+            lay("black", low, way, [(last, zl), (last, 24.4), (last + 0.3, 24.4), (last + 0.3, _CU_WALK)])
+        lay("concreteL", low, way, [(99.3, _CU_WALK), (_CU_BACK, _CU_WALK)])
+        lay("cream" if s == "r" else "panel", low, way, [(_CU_BACK, _CU_WALK), (_CU_BACK, 39.5)])
+    for s in "rl":
+        far, near = _CU_Q[s]
+        low = _CU_LOW[s]
+        club = {"r": ("P", 127.8, 94.9), "l": ("P", 125.2, 87.0)}[s]
+        for q in (far, near):
+            # ---- Behind the club's last row: a wall, a shelf before the suites.
+            sp = ("corner", ("S", 0.0), club, q)
+            a, b, z = _CU_RAIL
+            lay("slab", low, sp, [(a, _CU_CLUB["z"] + 3 * _CU_CLUB["rise"]), (a, z), (b, z), (b, z - 2.6)])
+            # (And before them, where the sides' rows end, the floor at the foot of the wall.)
+            lay("concreteL", low, sp, [(_cu_d(20), _cu_z(19)), (_CU_CLUB["d"], _cu_z(19))])
+    return out
+
+
+def _cu_rooms():
+    out = []
+    for s in "rl":
+        club = {"r": ("P", 127.8, 94.9), "l": ("P", 125.2, 87.0)}[s]
+        for q in _CU_Q[s]:
+            out.append({**_cu_plan(_CU_LOW[s], 113.6), "span": ("corner", ("S", 0.0), club, q), "D": (113.6 - 25.0, _CU_BACK - 25.0), "z": (32.3, 39.1), "every": 15.0, "rows": 2, "step": 0.7, "kind": "dark", "ceilD": 113.6 - 25.0, "mats": ("suiteWall", "suiteAccent", "column"), "postW": 0.5, "ends": "suiteWall", "lights": 1, "lit": 1.0, "counter": True})
+    # The press's, behind the near side's last row.
+    out.append({**_cu_plan(_CU_SIDE, 160.3), "span": ("side", ("S", 108.0), "near"), "D": (160.3 - 25.0, 176.0 - 25.0), "z": (81.0, 89.0), "every": 30.0, "rows": 1, "step": 0.0, "kind": "dark", "ceilD": 160.3 - 25.0, "mats": ("cream", "suiteAccent", "column"), "postW": 1.2, "ends": "slab", "lights": 2, "lit": 1.6, "counter": False})
+    return out
+
+
+def _cu_panels():
+    out = []
+    S_ = [(sx, sy) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
+    sur = lambda d: _CU_UP["z"] + (d - _CU_UP["d"]) / _CU_UP["rd"] * _CU_UP["rise"] if d >= _CU_UP["d"] else _CU_FOUR["z"] + (d - _CU_FOUR["d"]) / _CU_FOUR["rd"] * _CU_FOUR["rise"]  # noqa: E731
+    top = _CU_ROOF
+    for sx, sy in S_:
+        s = "r" if sx > 0 else "l"
+        E_ = _CU_ENDS[s]
+        p = lambda x, y, z, sx=sx, sy=sy: _moo_p(x * sx, y * sy, z)  # noqa: E731
+        up = lambda mat, a, b, z0, z1, o, sx=sx, sy=sy: out.append(_moo_up(mat, (a[0] * sx, a[1] * sy), (b[0] * sx, b[1] * sy), z0, z1, (o[0] * sx, o[1] * sy)))  # noqa: E731
+        zs = lambda d, E_=E_: E_["z"] + (d - E_["d"]) / E_["rd"] * E_["rise"]  # noqa: E731
+        # ---- Where a side's upper deck and an end's meet: the end's flank, a beam of
+        # concrete up from the ribbon's end; at the right a slot between the two, a wall
+        # with a window across it, a slab up over it.
+        quad = lambda mat, a, b, c, d, o, p=p: out.extend({"mat": mat, "pts": [p(*v) for v in t], "out": o} for t in ((a, b, c), (a, c, d)))  # noqa: E731
+        f, z0, z1 = _CU_RIBS[s]
+        K, W, V = _cu_ends(f, s)[1:], _cu_ends(_CU_RIB[0], "s", s)[1:], _cu_ends(121.5, "s", s)[1:]
+        E2, B2 = _cu_ends(E_["d"] + E_["rd"] * 18, s)[1:], _cu_ends(143.5, "s", s)[1:]
+        de_ = lambda q: q[0] * 0.766 + q[1] * 0.643 + 7.2 if s == "l" else q[0] * 0.53 + q[1] * 0.848 + 26.0  # noqa: E731, B023
+        zr = _CU_RIB[1]
+        if s == "l":
+            o = (-0.95 * sx, 0.31 * sy, 0)
+            quad("slab", (*K, z0), (*W, zr - 1.0), (*W, zs(de_(W)) + 3.0), (*K, z1), o)
+            quad("slab", (*W, zr - 1.0), (*V, zr + 1.0), (*V, zs(de_(V)) + 3.0), (*W, zs(de_(W)) + 3.0), o)
+            quad("suiteCeil", (*W, zr), (160.0, 106.5, zr), (160.0, 86.0, zr), (*K, z0), (0, 0, -1))
+        else:
+            o = (-0.76 * sx, 0.65 * sy, 0)
+            Q, R = (131.9, 92.6), (138.9, 101.3)
+            quad("slab", (*K, z0), (*Q, 37.2), (*Q, zs(de_(Q)) + 3.0), (*K, z1), o)
+            quad("slab", (*Q, 37.2), (*E2, zr), (*E2, zs(de_(E2)) + 1.0), (*Q, zs(de_(Q)) + 3.0), o)
+            quad("suiteCeil", (*W, zr), (*B2, zr), (*E2, zr), (*Q, 37.2), (0, 0, -1))
+            n = (-0.66 * sx, -0.75 * sy, 0)
+            quad("slab", (*W, zr), (*Q, 37.2), (*Q, 43.2), (*W, 43.2), n)
+            quad("concreteL", (*W, 43.2), (*Q, 43.2), (*R, 43.2), (*V, 43.2), (0, 0, 1))
+            for mat, a, b in (("slab", 43.2, 50.0), ("suiteAccent", 50.0, 53.3), ("slab", 53.3, 55.5)):
+                quad(mat, (*V, a), (*R, a), (*R, b), (*V, b), n)
+            quad("slab", (*V, 55.5), (*R, 55.5), (*E2, 71.0), (*B2, 67.0), (0, 0, 1))
+            quad("slab", (*V, 48.0), (*B2, 61.0), (*B2, 67.0), (*V, 55.5), (-0.81 * sx, 0.59 * sy, 0))
+        # ---- The walls behind the upper decks: pale and in steps over the ends', dark
+        # above.
+        out += _cu_back(s, sx, sy, up, sur, zs, top)
+    # ---- The screen over the left end.
+    x, h, z0, z1 = 193.0, 16.0, 59.3, 71.9
+    out.append({"mat": "ribbon", "pts": [_moo_p(-x, y, z) for y, z in ((-h, z0), (h, z0), (h, z1), (-h, z1))], "out": (1, 0, 0)})
+    for y, v in ((-h, -1.0), (h, 1.0)):
+        out.append(_moo_up("black", (-x, y), (-x - 3.5, y), z0, z1, (0, v)))
+    for z, v in ((z0, -1), (z1, 1)):
+        out.append(_moo_flat("black", [(-x, -h), (-x - 3.5, -h), (-x - 3.5, h), (-x, h)], z, up=v))
+    # ---- The boards over the corners' ways out.
+    for sx, sy in S_:
+        c = _CU_CUTS["r" if sx > 0 else "l"]
+        (_, ax, ay), (_, bx, by) = c["side"][1], c["end"][1]
+        ln = math.hypot(bx - ax, by - ay)
+        tx, ty = (bx - ax) / ln, (by - ay) / ln
+        nx, ny = -abs(ty), -abs(tx)
+        mx, my = (ax + bx) / 2 + nx * 0.5, (ay + by) / 2 + ny * 0.5
+        z = _cu_z(c["rows"]) + 0.9
+        a, b = (mx - tx * 8.0, my - ty * 8.0), (mx + tx * 8.0, my + ty * 8.0)
+        out.append(_moo_up("ribbon", (a[0] * sx, a[1] * sy), (b[0] * sx, b[1] * sy), z - 2.9, z, (nx * sx, ny * sy)))
+        a2, b2 = (a[0] - nx * 0.4, a[1] - ny * 0.4), (b[0] - nx * 0.4, b[1] - ny * 0.4)
+        out.append(_moo_up("black", (a2[0] * sx, a2[1] * sy), (b2[0] * sx, b2[1] * sy), z - 2.9, z, (-nx * sx, -ny * sy)))
+        for zz, v in ((z, 1), (z - 2.9, -1)):
+            out.append(_moo_flat("black", [a, b, b2, a2], zz, (sx, sy), v))
+    return out
+
+
+def _cu_back(s, sx, sy, up_, sur, zs, top):
+    out = []
+
+    def up(mat, a, b, z0, z1, o):
+        # (Bare concrete up to the steel, dark in it.)
+        if mat == "tunnelWall" and z0 < 104.0:
+            up_("slab", a, b, z0, 104.0, o)
+            z0 = 104.0
+        up_(mat, a, b, z0, z1, o)
+
+    # ---- The sides': behind the straight's last row, stepping in round the corner.
+    rows = 22 if sy < 0 else 14
+    U = _CU_UP
+    flat = lambda pts, z, m="slab", v=1: out.append(_moo_flat(m, pts, z, (sx, sy), v))  # noqa: E731
+    d2, d1, d0 = U["d"] + U["rd"] * rows, U["d"] + U["rd"] * 12, U["d"] + U["rd"] * 8
+    on = lambda d, x: (x, (d + 24.3 - 0.342 * x) / 0.9397)  # noqa: E731
+    bx = 71.05 + 0.1763 * d2
+    dk = _CU_DARK
+    zr = sur(d2) - U["rise"]
+    n = (0.0, -1.0)
+    if sy < 0:
+        up("slab", (0.0, d2), (bx, d2), zr, dk, n)
+        up("tunnelWall", (0.0, d2), (bx, d2), dk, top, n)
+    else:
+        # (The press's rooms over it: a wall under them, one over.)
+        up("slab", (0.0, d2 + 0.2), (bx, d2 + 0.2), zr, 82.4, n)
+        up("tunnelWall", (0.0, d2 + 0.4), (bx, d2 + 0.4), 89.0, top, n)
+        flat([(0.0, d2 + 0.2), (bx, d2 + 0.2), (bx, d2 + 1.2), (0.0, d2 + 1.2)], 82.4)
+        up("slab", (108.0, d2 + 0.2), (bx, d2 + 0.2), 82.4, 89.0, n)
+    ns = (-0.342, -0.94)
+    a, b = on(d1, 71.05 + 0.1763 * d1), on(d1, 123.0)
+    up("slab", (a[0] + 0.0, d2), a, sur(d1) - 1.9, dk, (-1.0, 0.0))
+    up("tunnelWall", (a[0], d2), a, dk, top, (-1.0, 0.0))
+    if bx > a[0]:
+        flat([(a[0], d2), (bx, d2), a], zr + 0.1)
+    up("panel", a, b, sur(d1) - U["rise"], dk - 14.0, ns)
+    up("tunnelWall", a, b, dk - 14.0, top, ns)
+    c = on(d0, 123.0)
+    e = _cu_ends(d0, "s", s)
+    up("panel", b, c, sur(d0) - U["rise"], dk - 14.0, (-1.0, 0.0))
+    up("tunnelWall", b, c, dk - 14.0, top, (-1.0, 0.0))
+    up("panel", c, (e[1], e[2]), sur(d0) - U["rise"], dk - 24.0, ns)
+    up("tunnelWall", c, (e[1], e[2]), dk - 24.0, top, ns)
+    # ---- The ends'.
+    E_ = _CU_ENDS[s]
+    dm, dn, dq, de = (E_["d"] + E_["rd"] * r + 0.6 for r in (14, 15, 16, 18))
+    a20, c20 = _cu_turn(20), _CU_END[s][1][1]
+    f20 = lambda d, y: ((d + c20 - a20[1] * y) / a20[0], y)  # noqa: E731
+    p1 = f20(dn, 57.0 if s == "r" else 56.0)
+    p1b = f20(dq, p1[1] + 0.4)
+    zp = 74.0 if s == "l" else 80.0
+    walls = [((dm, 0.0), (dm, 20.0), zs(dm)), ((dm, 20.0), (dn, 20.0), zs(dm)), ((dn, 20.0), _cu_line(_CU_END[s], dn)[-2], zs(dn)), (_cu_line(_CU_END[s], dn)[-2], p1, zs(dn))]
+    # (Past the last aisle, out along the flat it is on.)
+    (a, c), (px, py) = _CU_END[s][0], (141.0, 75.7) if s == "r" else (140.4, 78.2)
+    ca, sa = _cu_turn(a)
+    last = lambda d: (px + ca * (d + c - px * ca - py * sa), py + sa * (d + c - px * ca - py * sa))  # noqa: E731
+    be, ee = _cu_line(_CU_END[s], dq)[1], _cu_ends(de, s)
+    walls += [(p1, p1b, zs(dn)), (p1b, be, zs(dq)), (be, last(dq), zs(dq)), (last(dq), last(de), zs(dq)), (last(de), (ee[1], ee[2]), zs(de))]
+    for a, b, z in walls:
+        o = (-1.0, -0.4) if abs(a[0] - b[0]) < abs(a[1] - b[1]) else (-0.5, -0.8) if a[0] > b[0] else (0.0, -1.0) if a[1] >= b[1] else (0.0, -1.0)
+        up("panel", a, b, z - 2.5, zp, o)
+        up("tunnelWall", a, b, zp, top, o)
+    # ---- Between the two, out behind the slope: closed off.
+    up("tunnelWall", (e[1], e[2]), (ee[1], ee[2]), 58.0, top, (1.0, -0.3) if s == "l" else (-1.0, -0.6))
+    return out
+
+
+def _cu_cheek(s, which):
+    # A corner's way out: the top of the wall down one side of it, front and back.
+    c = _CU_CUTS[s]
+    (d0, ax, ay), (d1, bx, by) = c[which]
+    z0, z1 = _cu_z(0) + 0.9, _cu_z(c["rows"]) + 0.4
+    if which == "end":
+        # (No further than the rows that turn: the straight ones go on before them.)
+        t = (2.64 if s == "r" else 7.92) / (d1 - d0)
+        ax, ay, z0 = ax + (bx - ax) * t, ay + (by - ay) * t, 5.4 if s == "r" else _cu_z(3) + 0.4
+    return (ax, ay, z0), (bx, by, z1)
+
+
+def _cu_corner_walls():
+    # The corners' ways out: a wall down each side of one, under the rows' ends.
+    out = []
+    for sx in (-1.0, 1.0):
+        s = "r" if sx > 0 else "l"
+        c = _CU_CUTS[s]
+        for sy in (-1.0, 1.0):
+            for which in ("side", "end"):
+                (ax, ay, z0), (bx, by, z1) = _cu_cheek(s, which)
+                tx, ty = bx - ax, by - ay
+                ln = math.hypot(tx, ty)
+                n = (ty / ln, -tx / ln) if which == "side" else (-ty / ln, tx / ln)  # (into the way)
+                q = lambda x, y, z, k=0.0, n=n: _moo_p((x + n[0] * k) * sx, (y + n[1] * k) * sy, z)  # noqa: E731, B023
+                o = (n[0] * sx, n[1] * sy, 0)
+                out.append({"mat": "black", "pts": [q(ax, ay, 0.0, 0.1), q(bx, by, 0.0, 0.1), q(bx, by, z1, 0.1), q(ax, ay, z0, 0.1)], "out": o})
+                out.append({"mat": "black", "pts": [q(ax, ay, z0 - 1.2, -0.15), q(bx, by, z1 - 1.2, -0.15), q(bx, by, z1, -0.15), q(ax, ay, z0, -0.15)], "out": (-o[0], -o[1], 0)})
+                out.append({"mat": "black", "pts": [q(ax, ay, z0, 0.1), q(bx, by, z1, 0.1), q(bx, by, z1, -0.15), q(ax, ay, z0, -0.15)], "out": (0, 0, 1)})
+    return out
+
+
+def _cu_cables():
+    # The pale railings round those, and before the left end's fixed rows.
+    out = []
+
+    def rail(a, b, z0, z1, h=3.4):
+        ln = math.dist(a, b)
+        n = max(1, round(ln / 6.0))
+        at = lambda t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z0 + (z1 - z0) * t)  # noqa: E731
+        for i in range(n + 1):
+            x, y, z = at(i / n)
+            out.append({"mat": "alum", "line": [_moo_p(x, y, z), _moo_p(x, y, z + h)], "r": 0.08, "n": 4})
+        for f in (0.33, 0.66, 1.0):
+            (x, y, z), (u, v, w) = at(0.0), at(1.0)
+            out.append({"mat": "alum", "line": [_moo_p(x, y, z + h * f), _moo_p(u, v, w + h * f)], "r": 0.07, "n": 4})
+
+    for sx in (-1.0, 1.0):
+        s = "r" if sx > 0 else "l"
+        c = _CU_CUTS[s]
+        zt = _cu_z(c["rows"])
+        for sy in (-1.0, 1.0):
+            m = lambda p, sy=sy: (p[1] * sx, p[2] * sy)  # noqa: E731, B023
+            for which in ("side", "end"):
+                (ax, ay, z0), (bx, by, z1) = _cu_cheek(s, which)
+                rail((ax * sx, ay * sy), (bx * sx, by * sy), z0, z1)
+            # (On along the straight rows' side, down to the floor before them.)
+            (ax, ay, z0), _ = _cu_cheek(s, "end")
+            rail((ax * sx, ay * sy), (76.0 * sx, 36.0 * sy), z0 - 0.4, 0.9 if s == "r" else 0.6)
+            rail(m(c["side"][1]), m(c["end"][1]), zt + 0.9, zt + 0.9, 2.9)
+    for sx, sy in [(sx, sy) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]:
+        # (Between the straight rows and the ones that turn, beside each aisle.)
+        a, b, z = ((101.0, 20.6), (96.2, 31.0), 4.2) if sx < 0 else ((106.4, 25.0), (101.5, 35.4), 5.0)
+        rail((a[0] * sx, a[1] * sy), (b[0] * sx, b[1] * sy), z, z)
+    return out
+
+
+def _cu_boxes():
+    box = lambda mat, x, y, z, hx, hy: {"mat": mat, "x": (47.0 + x - hx, 47.0 + x + hx), "y": (25.0 + y - hy, 25.0 + y + hy), "z": z}  # noqa: E731
+    out = []
+    for sy, (a, b) in _CU_PRESS.items():
+        # The long table along each side of the floor, up on a low step: a
+        # white top, black cloth down its front and its ends.
+        x, hx = (a + b) / 2, (b - a) / 2
+        out += [
+            box("black", x, sy * 40.1, (0.0, 0.3), hx + 0.5, 3.5),
+            box("black", x, sy * 37.2, (0.3, 2.78), hx, 0.12),
+            box("black", a + 0.1, sy * 37.8, (0.3, 2.78), 0.1, 0.7),
+            box("black", b - 0.1, sy * 37.8, (0.3, 2.78), 0.1, 0.7),
+            box("counterTop", x, sy * 37.8, (2.78, 2.88), hx + 0.1, 0.8),
+        ]
+    for sy in (-1.0, 1.0):
+        # The pillars behind the right end's last row.
+        out += [box("slab", x, sy * y, (_CU_WALK, 35.85), 1.2, 1.2) for x, y in ((163.6, 12.0), (163.6, 36.0), (151.0, 67.5), (131.0, 84.0))]
+    # The long bar there.
+    out.append(box("woodDark", 184.0, 0.0, (_CU_WALK, 24.4), 1.4, 26.0))
+    out.append(box("fascia", 187.4, 0.0, (29.5, 34.0), 0.3, 17.0))
+    # A curtain rolled up under the roof, across the right half.
+    out.append(box("black", 31.0, 13.0, (80.4, 82.6), 1.2, 127.0))
+    return out
+
+
+def _cu_blocks():
+    # Pulled out on the floor behind the baskets, before the other rows: the
+    # first of them the game's own chairs.
+    b = {"kind": "lower", "mats": ("tread", "black"), "stepMat": "alum", "seatW": 1.68, "pitch": 2.64, "aisleW": 4.0}
+    at = lambda x, sx: {"at": (47.0 + sx * x, 25.0), "face": 180.0 if sx > 0 else 0.0}  # noqa: E731
+    a, c = 22.0, 18.5
+    # (And the chairs at the long tables down the sides.)
+    press = [{**b, "at": (47.0 + (p[0] + p[1]) / 2, 25.0 + sy * 39.1), "face": -90.0 * sy, "w": p[1] - p[0] - 0.6, "rows": 1, "seatW": 2.05, "z0": 0.3, "foot": 0.3} for sy, p in _CU_PRESS.items()]
+    return [
+        *press,
+        {**b, **at(61.2, 1), "w": 71.6, "rows": 5, "z0": 0.1, "rise": 0.05, "foot": 0.0, "aisles": (-a, a)},
+        {**b, **at(74.4, 1), "rows": 13, "z0": 0.6, "rise": 0.345, "foot": 0.0, "aisles": (-a, a), "ends": [(0.0, -35.8, 35.8), (26.9, -35.8, 35.8), (31.9, -26.0, 26.0), (34.3, -20.0, 20.0)]},
+        {**b, **at(64.4, -1), "w": 71.6, "rows": 10, "z0": 0.1, "rise": 0.12, "foot": 0.0, "aisles": (-c, c)},
+        {**b, **at(90.8, -1), "rows": 4, "z0": 1.6, "rise": 0.65, "foot": 0.0, "aisles": (-c, c), "ends": [(0.0, -32.5, 32.5), (5.4, -31.0, 31.0), (10.6, -19.0, 19.0)]},
+    ]
+
+
+def _cu_lamps():
+    out = []
+    for s, zc in (("r", 35.4), ("l", 28.3)):
+        f, n = _CU_Q[s]
+        x = 175.0 if s == "r" else 163.0
+        out.append({"at": [("P", x, 0.0), ("P", x - 3.0, 26.0), ("P", x - 12.0, 52.0), ("P", x - 34.0, 80.0)], "D": 112.0 - 25.0, "z": zc, "lit": 0.8, "only": (f, n)})
+    return out
+
+
+def _chi(own):
+    # own: Creighton's own colors.
+    return {
+        "SIDE_BACK": 11.0,
+        "END_BACK": 51.4,
+        "RC": 2.6,
+        "FACETS": _cu_line(_CU_LOW["r"], 36.0)[1:-1],
+        "SEAT_W": 1.68,
+        "WALL": "plain",
+        "SEAT": "#7d7871",
+        "SEAT_UPPER": "#6f6b66",
+        "SEAT_DARK": "#26262a",
+        "TREAD": "#807d76",
+        "RISER_L": "#6f6d68",
+        "STEPS": "#9a9176",
+        "SLAB": "#8d8a83",
+        "CREAM": "#b89a78",
+        "PANEL": "#a5a6a8",
+        "SUITE_WALL": "#3a3a3f",
+        "SUITE_ACCENT": "#a8653a",
+        "TRIM": "#0a4c8c",
+        "TUNNEL_WALL": "#3d3f44",
+        "STEEL": "#1d1f24",
+        "CEIL": "#6f6c68",
+        "FLOOR_RING": {"mat": "concrete", "r": 132.0, "under": 6.0},
+        "ROOF_Z": _CU_ROOF,
+        "TRUSS_DEEP": 20.0,
+        "CATWALK": (47.0 - 100.0, 47.0 + 100.0, 25.0 - 71.0, 25.0 + 71.0),
+        "CATWALK_SIDES": True,
+        "CATWALK_STEP": 11.0,
+        "CATWALK_Z": 79.0,
+        "SPEAKERS": [(47.0 + sx * 34.0, 25.0 + sy * 34.0, sx * 0.6, sy * 0.8, 74.0, 8) for sx in (-1, 1) for sy in (-1, 1)],
+        "WASHES": [],
+        "BANNERS_BACK": 20.0,
+        "BANNERS_Z": 76.0,
+        "BANNERS_FAR": 88.0,
+        "DECKS": {
+            "at": {"ribbon": _CU_RIB[0] - 25.0, "ribbons": [_CU_RIB[1:], _CU_RIB[1:]], "upper": (_CU_FOUR["d"] - 25.0, _CU_FOUR["z"]), "top": (_CU_UP["d"] + 22 * _CU_UP["rd"] - 25.0, _CU_UP["z"] + 21 * _CU_UP["rise"])},
+            "aisleW": 4.0,
+            "railMat": "steel",
+            "stepLights": False,
+            "bends": True,
+            "decks": _cu_low() + _cu_club() + _cu_upper(),
+            "rooms": _cu_rooms(),
+            "blocks": _cu_blocks(),
+            "strips": _cu_strips(),
+            "panels": _cu_panels() + _cu_corner_walls(),
+            "cables": _cu_cables(),
+            "boxes": _cu_boxes(),
+            "lamps": _cu_lamps(),
+        },
+    }
+
+
+# (One building for all: only its seats' color is a school's own - bowlData.ts, and
+# college/arenas.csv for Creighton.)
+ARENAS["omaha"] = _chi(False)

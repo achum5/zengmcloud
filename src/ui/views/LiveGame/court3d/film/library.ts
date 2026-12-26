@@ -62,8 +62,10 @@ export type FilmHead = {
 	kf: number;
 	kq: number;
 	kc: number;
-	// (How much one of each number is.)
+	// (How much one of each number is - and, of how he carries himself, what it is
+	// off: the middle of all there is of it.)
 	say: number[];
+	mid: number[];
 	foot: number[];
 	qf: number;
 	qq: number;
@@ -83,7 +85,7 @@ export type FilmHead = {
 export type FilmLib = {
 	head: FilmHead;
 	n: number;
-	say: Int16Array;
+	say: Int8Array;
 	foot: Int16Array;
 	// (Each foot down or not, each half of the frame: a bit each - and, over
 	// those, the ball: see `ball`.)
@@ -92,7 +94,7 @@ export type FilmLib = {
 	end: Int16Array;
 	// The frames a chain may go over to, a group of like ones after another -
 	// from which on each group is - and, last, those with next to nothing of
-	// their stretch left; where in that each frame is. How each one's path goes,
+	// their stretch left and those of a pass by itself; where in that each frame is. How each one's path goes,
 	// and how low he is, are in that order: they are looked through end to end.
 	order: Int16Array;
 	place: Int16Array;
@@ -154,6 +156,9 @@ export const SPOT = 0.04;
 export const FACE = (1.5 * Math.PI) / 180;
 // (Next to nothing: less than so many frames.)
 const LEFT = 6;
+// (In none of the groups: a pass or a catch by itself, for his arms alone - see
+// passes.ts. No chain goes over to one.)
+const ALONE = 255;
 
 // Out of the file (gzipped as it is fetched: see load.ts). Every number of a
 // frame is in it as a column down the frames, as how it changes from one to the
@@ -187,7 +192,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		o += two ? 2 * all : all;
 		return out;
 	};
-	const say = read(new Int16Array(n * SAID_N), SAID_N);
+	const say = read(new Int8Array(n * SAID_N), SAID_N);
 	const foot = read(new Int16Array(n * 2 * FOOT_N), 2 * FOOT_N);
 	const lows = read(new Int16Array(n), 1);
 	const goes = read(new Int8Array(n * kf), kf);
@@ -214,6 +219,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	const lean = new Int8Array(n);
 	const kind = new Uint8Array(kc);
 	const leans = head.say[AT.lean]!;
+	const upright = head.mid[AT.lean]!;
 	let m = 0;
 	const put = (j: number) => {
 		order[m] = j;
@@ -221,7 +227,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		low[m] = lows[j]!;
 		dear[m] = (costs[j] ?? 0) * head.qdear;
 		ball[m] = (down[j]! >> 4) * BEATS + ((beat[j]! * BEATS) >> 8);
-		lean[m] = Math.round(say[j * SAID_N + AT.lean]! * leans);
+		lean[m] = Math.round(upright + say[j * SAID_N + AT.lean]! * leans);
 		for (let k = 0; k < kf; k++) {
 			f[m * kf + k] = goes[j * kf + k]!;
 		}
@@ -238,7 +244,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	}
 	start[kc] = m;
 	for (let j = 0; j < n; j++) {
-		if (end[j]! - j < LEFT) {
+		if (end[j]! - j < LEFT || group[j] === ALONE) {
 			put(j);
 		}
 	}
