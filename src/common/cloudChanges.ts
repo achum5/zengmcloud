@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2286,
+		n: 2287,
 		date: "2026-12-26",
 		text: "In 3D games, players move with more purpose. A teammate without the ball holds his line when he runs and stands still as much as NBA players do, instead of changing direction for no reason, and defenders no longer keep shifting back and forth in front of the ball.",
+	},
+	{
+		n: 2286,
+		date: "2026-12-26",
+		text: "With the test movement learned from game film on (3D Movement from Film (Test) in Global Settings, off unless you turn it on), every pass is really thrown: the player's hands bring the ball back and drive it straight along the way it flies, quick passes off the dribble too, instead of the ball leaving hands that were hardly moving. Shots leave the hand the same way.",
 	},
 	{
 		n: 2285,
