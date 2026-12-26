@@ -1793,11 +1793,13 @@ const FOLLOW_W = 2.6;
 // here to where his way is this many on.)
 const FOLLOW_MEET = 20;
 const FOLLOW_ASKS = 20;
-// (And by how hard he has to push to be on his way this many on, and not
-// where he is going now. A man running in who is to be off back the other way
-// ends that second about where he was: by that alone hardly any effort, and
-// ours were half a foot and half a foot a second behind their way back a
-// second and a half after the shot.)
+// (And by how hard he has to push to be going the way his way goes this many
+// on, from how he is going now. A man running in who is to be off back the
+// other way ends that second about where he was: by that alone hardly any
+// effort, and ours were half a foot and half a foot a second behind their way
+// back a second and a half after the shot. By how he goes and not by where he
+// is: a man a few inches off his way eases back on to it, and by that he
+// lunged - men on the other side pushed off hard twice as often.)
 const FOLLOW_TURNS = 10;
 // (How long before it leaves the hand he reads it and is off, STEPs. Off only
 // as it did, all of them took up their way at once, harder than NBA men - who
@@ -7410,15 +7412,12 @@ export const spliceFloor = (
 						const q = way[Math.min(way.length - 1, j + FOLLOW_ASKS)]!;
 						const asks =
 							Math.hypot(q.x - c.p.x, q.y - c.p.y) / (FOLLOW_ASKS * dt);
-						const by = FOLLOW_TURNS * dt;
-						const h = way[Math.min(way.length - 1, j + FOLLOW_TURNS)]!;
+						const n = Math.min(way.length - 1, j + FOLLOW_TURNS);
+						const h = way[n]!;
+						const h0 = way[Math.max(0, n - 1)]!;
 						const turns =
-							(2 *
-								Math.hypot(
-									h.x - c.p.x - c.v.x * by,
-									h.y - c.p.y - c.v.y * by,
-								)) /
-							(by * by);
+							Math.hypot((h.x - h0.x) / dt - c.v.x, (h.y - h0.y) / dt - c.v.y) /
+							(FOLLOW_TURNS * dt);
 						pushing.x = c.p.x;
 						pushing.y = c.p.y;
 						pushing.vx = c.v.x;
@@ -8036,7 +8035,8 @@ export const spliceFloor = (
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
 	let flyFrom:
-		{ pid: number; t: number; go: number; plain?: number } | undefined;
+		| { pid: number; t: number; go: number; plain?: number }
+		| undefined;
 	// (Let go as the window begins - its first pass thrown on its first
 	// tick: from the man the director has it with then. Not left in his
 	// hands the length of the window, and then up from the shooter's.)
