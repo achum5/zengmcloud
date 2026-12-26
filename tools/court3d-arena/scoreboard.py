@@ -8232,6 +8232,157 @@ def build_arco():
     return None, z0
 
 
+# KeyArena's (STYLE=keyEight), 1995 to 2008: eight sides, four wide ones with a
+# screen each and four narrower ones with the score between them, all leaning out
+# from the foot; a row of lit signs round it under them, a red band with the
+# building's sponsor on every side over them, another row of lit signs on that. Off
+# two photos of 2004 and 2007 and one of the empty hall, their cameras solved
+# (tools: arenas/keyarena/measure).
+KEY_EIGHT = {
+    # (How far out the wide sides are, half how wide, how high.)
+    "foot": (14.5, 7.1, 33.3),
+    "low": (14.5, 7.1, 36.5),
+    "high": (16.6, 8.0, 49.2),
+    "band": (16.5, 8.0, 51.4),
+    "top": (16.3, 8.0, 54.7),
+    # (What the two kinds of side show between low and high: half how wide at
+    # its foot and its head, from and to how high.)
+    "screen": (6.2, 6.9, 37.1, 48.0),
+    "digits": (5.1, 5.75, 36.9, 49.0),
+    "up": 90.0,
+}
+CORNER_WAYS = [(sx * 2**-0.5, sy * 2**-0.5) for sx, sy in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+WHOLE = [(0, 1), (1, 1), (1, 0), (0, 0)]
+
+
+def out_at(o, d, x, z):
+    """A point d out along `o` from the board's middle, x to the right of it as
+    it is looked at from out there, z up."""
+    return (CX + o[0] * d + o[1] * x, CY + o[1] * d - o[0] * x, z)
+
+
+def picture(reg, o, foot, head, proud=0.06, uvs=WHOLE, mat="screen"):
+    """A picture on the side `o`: (how far out, half how wide, how high) at its
+    foot and at its head."""
+    (d0, w0, z0), (d1, w1, z1) = foot, head
+    pts = [out_at(o, d0 + proud, -w0, z0), out_at(o, d0 + proud, w0, z0), out_at(o, d1 + proud, w1, z1), out_at(o, d1 + proud, -w1, z1)]
+    SIDES.append((face(pts, mat, (*o, -(d1 - d0) / max(z1 - z0, 1e-6)), uvs=uvs), reg))
+
+
+def flared(a, b):
+    """The corners cut off a picture as wide as its head by a narrower foot."""
+    u = a / b / 2
+    return [(0.5 - u, 1), (0.5 + u, 1), (1, 0), (0, 0)]
+
+
+def build_key_eight():
+    V = KEY_EIGHT
+    q = 2**-0.5
+
+    def eight(l):
+        d, w, _ = l
+        return [(CX + x, CY + y) for x, y in ((-w, d), (w, d), (d, w), (d, -w), (w, -d), (-w, -d), (-d, -w), (-d, w))]
+
+    # A side across a corner: how far out its middle is, half how wide.
+    slim = lambda l: ((l[0] + l[1]) * q, (l[0] - l[1]) * q, l[2])  # noqa: E731
+    rows = [V[k] for k in ("foot", "low", "high", "band", "top")]
+    for i, (a, b) in enumerate(zip(rows, rows[1:])):
+        level(eight(a), eight(b), a[2], b[2], [None] * 8, cap_top=i == 3, cap_bottom=False, top="deck", seams=False)
+    # Its underside, open: a lip, the dark in it, its frame.
+    d, w, z = V["foot"]
+    rim, hole = eight((d, w, z)), eight((d - 1.2, w - 0.6, z))
+    for i in range(8):
+        j = (i + 1) % 8
+        face([(*rim[i], z), (*rim[j], z), (*hole[j], z), (*hole[i], z)], "trim", (0, 0, -1))
+        rod((*hole[i], z + 0.5), (CX, CY, z + 0.5), 0.22, "steel", 4)
+        ox, oy = outward(hole[i], hole[j])
+        face([(*hole[i], z), (*hole[j], z), (*hole[j], z + 2.4), (*hole[i], z + 2.4)], "bezel", (-ox, -oy, 0))
+    face([(*p, z + 2.4) for p in hole], "bezel", (0, 0, -1))
+
+    lean = lambda z, l0=V["low"], l1=V["high"]: l0[0] + (l1[0] - l0[0]) * (z - l0[2]) / (l1[2] - l0[2])  # noqa: E731
+    lean_slim = lambda z: lean(z, slim(V["low"]), slim(V["high"]))  # noqa: E731
+    a, b, z0, z1 = V["screen"]
+    region("mainLong", 2 * b, z1 - z0, "main", px=22)
+    c, e, y0, y1 = V["digits"]
+    region("keyDigits", 2 * e, y1 - y0, "main", px=38)
+    bw, bh = V["band"][1], V["band"][2] - V["high"][2]
+    region("keyBand", 2 * bw, bh, "name", px=26)
+    region("keyBandSlim", 2 * slim(V["band"])[1], bh, "name", px=26)
+    for reg, w, tall in (("keyTopA", 2 * 7.7, 2.9), ("keyTopB", 2 * 7.7, 2.9), ("keyTopSlim", 2 * 5.5, 2.9), ("keyFootA", 2 * 6.8, 2.75), ("keyFootB", 2 * 6.8, 2.75), ("keyFootSlim", 2 * 4.95, 2.75)):
+        region(reg, w, tall, "name", px=26)
+    f0, t0 = V["foot"], V["band"]
+    for i, o in enumerate(WAYS):
+        picture("mainLong", o, (lean(z0), a, z0), (lean(z1), b, z1), uvs=flared(a, b))
+        picture("keyBand", o, V["high"], V["band"])
+        picture("keyTopA" if i % 2 else "keyTopB", o, (t0[0], 7.7, t0[2] + 0.2), (V["top"][0], 7.7, t0[2] + 3.1))
+        picture("keyFootA" if i % 2 else "keyFootB", o, (f0[0], 6.8, f0[2] + 0.2), (f0[0], 6.8, f0[2] + 2.95))
+    for o in CORNER_WAYS:
+        picture("keyDigits", o, (lean_slim(y0), c, y0), (lean_slim(y1), e, y1), uvs=flared(c, e))
+        picture("keyBandSlim", o, slim(V["high"]), slim(V["band"]))
+        picture("keyTopSlim", o, (slim(t0)[0], 5.5, t0[2] + 0.2), (slim(V["top"])[0], 5.5, t0[2] + 3.1))
+        picture("keyFootSlim", o, (slim(f0)[0], 4.95, f0[2] + 0.2), (slim(f0)[0], 4.95, f0[2] + 2.95))
+    wires(8.0, V["top"][2], V["up"], 0.09)
+    return None, f0[2]
+
+
+# The Seattle Center Coliseum's two. The one it had when the SuperSonics came
+# (STYLE=coliseumBox), off a photo of 1965 of the empty hall: a small dark box, a
+# white strip of letters round its head, white plates over its digits. And the
+# one it had from about 1985 (STYLE=coliseumLamps), off a picture of a playoff game
+# in 1992: four faces with a white rim, a picture of colored lamps in the middle
+# of each and the men's numbers down both sides, a blue lit sign over them and
+# one under.
+COLISEUM_BOX = {
+    # (Half how long and how wide, foot and head: how high.)
+    "foot": (4.9, 6.3, 24.7),
+    "head": (5.25, 6.75, 33.0),
+    "up": 100.0,
+}
+COLISEUM_LAMPS = {
+    "sign": (11.4, 30.6, 33.6),
+    "foot": (11.9, 33.7),
+    "head": (12.6, 45.5),
+    "over": (12.2, 45.6, 49.4),
+    "up": 100.0,
+}
+
+
+def build_coliseum_box():
+    V = COLISEUM_BOX
+    (a0, b0, z0), (a1, b1, z1) = V["foot"], V["head"]
+    # (Its long sides look along the court.)
+    region("coliseumFaceLong", 2 * b1, z1 - z0, "main", px=34)
+    region("coliseumFace", 2 * a1, z1 - z0, "main", px=34)
+    for o in WAYS:
+        (d0, w0), (d1, w1) = ((a0, b0), (a1, b1)) if o[0] else ((b0, a0), (b1, a1))
+        picture("coliseumFaceLong" if o[0] else "coliseumFace", o, (d0, w0, z0), (d1, w1, z1), proud=0.0, uvs=flared(w0, w1))
+    for a, b, z, up in ((a0, b0, z0, -1), (a1, b1, z1, 1)):
+        face([(CX + x * a, CY + y * b, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "deck", (0, 0, up))
+    # Its frame on top, the four lines it hangs by.
+    truss(box_foot(2 * a1, 2 * b1), z1 + 0.3, 1.6)
+    wires(3.4, z1, V["up"])
+    return box_foot(2 * a0, 2 * b0), z0
+
+
+def build_coliseum_lamps():
+    V = COLISEUM_LAMPS
+    (d0, z0), (d1, z1) = V["foot"], V["head"]
+    region("coliseumLamps", 2 * d1, z1 - z0, "main", px=40)
+    s, s0, s1 = V["sign"]
+    region("coliseumUnder", 2 * s, s1 - s0, "name", px=24)
+    t, t0, t1 = V["over"]
+    region("coliseumOver", 2 * t, t1 - t0, "name", px=24)
+    for o in WAYS:
+        picture("coliseumLamps", o, (d0, d0, z0), (d1, d1, z1), proud=0.0, uvs=flared(d0, d1))
+        picture("coliseumUnder", o, (s, s, s0), (s, s, s1), proud=0.0)
+        picture("coliseumOver", o, (t, t, t0), (t, t, t1), proud=0.0)
+    for d, z, up in ((s, s0, -1), (d0, z0 - 0.02, -1), (s, s1, 1), (t, t1, 1), (d1, z1 + 0.02, 1), (t, t0, -1)):
+        face([(CX + x * d, CY + y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "deck", (0, 0, up))
+    truss(box_foot(2 * t, 2 * t), t1 + 0.3, 2.0)
+    wires(8.0, t1, V["up"], 0.09)
+    return box_foot(2 * s, 2 * s), s0
+
+
 # Coleman Coliseum's own (STYLE=cowl), new for November 2026: one screen right
 # round a square with round corners, 20 ft tall and 102 ft around, a picture to
 # each side; under it, tucked in behind its foot, four flat ones that face in
@@ -8315,9 +8466,9 @@ def build_cowl():
     return None, z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "keyEight": build_key_eight, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
