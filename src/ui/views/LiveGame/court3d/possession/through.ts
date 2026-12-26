@@ -4350,24 +4350,21 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 		for (let i = 0; i < moves.length; i++) {
 			const m = moves[i]!;
 			const prev = moves[i - 1];
-			// Keep staged movement intact, but let a full stop
-			// release the following attack onto its own clock.
-			if (stagedDribble(m)) {
+			if (m.anim !== "dribble") {
+				continue;
+			}
+			const staged = stagedDribble(m);
+			const carry = staged ? 0 : runningCatch(tr, prev, m);
+			// Keep ambiguous arrivals and staged setups on their clock.
+			// Either can end in a plant that frees the next attack.
+			const pinnedEntry = i !== restart && prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
+				!(prev.t1 === m.t0 && (carry || prev.v1 === (m.v0 ?? 0)) && prev.anim === "run" &&
+					prev.to.x === m.from.x && prev.to.y === m.from.y);
+			if (staged || pinnedEntry) {
 				const next = moves[i + 1];
 				if (next?.anim === "dribble" && startsNewAttack(m, m, next, true)) {
 					restart = i + 1;
 				}
-				continue;
-			}
-			const carry = runningCatch(tr, prev, m);
-			if (
-				m.anim !== "dribble" ||
-				// A receiver who explicitly plants can size up before going.
-				// Keep ambiguous arrivals and ongoing dribbles on their clock.
-				(i !== restart && prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
-					!(prev.t1 === m.t0 && (carry || prev.v1 === (m.v0 ?? 0)) && prev.anim === "run" &&
-						prev.to.x === m.from.x && prev.to.y === m.from.y))
-			) {
 				continue;
 			}
 			// (Its legs, one straight into the next, up to the one that goes

@@ -5377,6 +5377,26 @@ test("an unmarked retreat into a downhill reversal keeps the setup on both ends"
 				assert.strictEqual(shape.v1, 4.8);
 				assert.strictEqual(attack.t1, 4400);
 			}
+			// An unpaced reception fixes the retreat timing, but the
+			// subsequent reversal has the same lane and pickup clock.
+			const receiver = track([
+				run(0, 600, x(26), x(22)),
+				{ ...setup, t0: 600 },
+				structuredClone(before[1]!),
+			], [act(400, 600, "catch")]);
+			receiver.team = team;
+			const approach = structuredClone(receiver.moves.slice(0, 2));
+			const defense = new Map([[1, receiver], [2, defender]]);
+			assert.strictEqual(throughDrives(defense), covered ? 0 : 1);
+			assert.deepEqual(receiver.moves.slice(0, 2), approach);
+			assert.deepEqual(receiver.moves[2], attack);
+			assert.strictEqual(throughDrives(defense), 0);
+			const continuous = structuredClone(receiver);
+			continuous.moves[2] = structuredClone(before[1]!);
+			continuous.moves[1]!.v1 = continuous.moves[2]!.v0 = 5.7;
+			const unchanged = structuredClone(continuous.moves);
+			assert.strictEqual(throughDrives(new Map([[1, continuous], [2, defender]])), 0);
+			assert.deepEqual(continuous.moves, unchanged);
 			for (const staged of [eased, facing]) {
 				const original = structuredClone(staged.moves[0]);
 				const pressure = new Map([[1, staged], [2, defender]]);
