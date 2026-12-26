@@ -23,6 +23,7 @@ import { fitText, fitTogether } from "./fitText.ts";
 import { useScreenPicture } from "./bugScale.ts";
 import { lightness } from "./figure.ts";
 import type { LeadInStarter, LeadInTeam } from "./LeadIn.tsx";
+import { framesOf } from "./leadInBarMoves.ts";
 import { faceStood, headBox } from "./leadInHeads.ts";
 import { stateOrProvinceName } from "../../../../common/college.ts";
 import { placeWord } from "../../../../common/leadInBar.ts";
@@ -88,7 +89,7 @@ const skipOf = (picture: number) => {
 	};
 };
 
-const TEAM_COLOR = /(?<![\w./-])(away|home)([0-3]|Ink)(?![\w.-])/g;
+const TEAM_COLOR = /(?<![\w./-])(away|home)([0-3]|[0-3]?Ink)(?![\w.-])/g;
 
 const CLASS_WORDS: Record<string, string> = {
 	FR: "Freshman",
@@ -171,7 +172,21 @@ const fill = (
 		)
 		.replaceAll("{class}", cls)
 		.replaceAll("{position}", placeWord(man?.pos))
-		.replaceAll("{height}", heightOf(man?.hgt));
+		.replaceAll("{height}", heightOf(man?.hgt))
+		.replaceAll("{label}", man?.label ?? "")
+		.replace(
+			/{(stat|val|note)(\d)}/g,
+			(_, what: "stat" | "val" | "note", n: string) => {
+				const row = man?.rows?.[Number(n)];
+				return (
+					(what === "stat"
+						? row?.label
+						: what === "val"
+							? row?.v
+							: row?.note) ?? ""
+				);
+			},
+		);
 	return out;
 };
 // A logo's or picture's `shadow`, written as a text's is ("x y blur color",
@@ -195,34 +210,6 @@ const tidy = (s: string) =>
 		// (A place with no standings yet: no "in" left on its own.)
 		.replace(/^\s*in\s*$/i, "");
 
-// A piece's moves as keyframes (see LeadInMove): each move keeps what the
-// one before it set that it doesn't.
-const framesOf = (m: LeadInMotion) => {
-	const moves = m.moves;
-	const end = moves.at(-1)!.t;
-	const now = { x: 0, y: 0, opacity: 1, sx: 1, sy: 1 };
-	const frames: Record<string, string | number>[] = [];
-	for (const [i, move] of moves.entries()) {
-		now.x = move.x ?? now.x;
-		now.y = move.y ?? now.y;
-		now.opacity = move.opacity ?? now.opacity;
-		now.sx = move.scaleX ?? move.scale ?? now.sx;
-		now.sy = move.scaleY ?? move.scale ?? now.sy;
-		const frame: Record<string, string | number> = {
-			offset: end > 0 ? move.t / end : i / Math.max(1, moves.length - 1),
-			transform: `translate(${now.x}px, ${now.y}px) scale(${now.sx}, ${now.sy})`,
-			opacity: now.opacity,
-			easing: move.ease ?? "linear",
-		};
-		if (i === 0 && move.t > 0) {
-			frames.push({ ...frame, offset: 0 });
-		}
-		frames.push(frame);
-	}
-	return { frames, end };
-};
-const endOf = (m: LeadInMotion | undefined) => m?.moves.at(-1)?.t ?? 0;
-
 // A starter's piece into its look while he is called out, and back (see
 // LeadInBarPiece's `called`).
 const CALL_EASE_MS = 320;
@@ -234,10 +221,6 @@ const CALL_EASE = [
 	"border-color",
 ];
 
-// How long a bar takes to go, ms.
-export const leadInBarOutMs = (style: LeadInBarStyle) =>
-	Math.max(endOf(style.out), ...style.pieces.map((p) => endOf(p.out)));
-
 export const LeadInBar = ({
 	style,
 	teams,
@@ -246,6 +229,7 @@ export const LeadInBar = ({
 	starters,
 	called,
 	state,
+	full = false,
 }: {
 	style: LeadInBarStyle;
 	// Road first; a side's starters bar: that side's team as both (and its
@@ -258,6 +242,10 @@ export const LeadInBar = ({
 	// `called`): where he is in its five.
 	called?: readonly [number | undefined, number | undefined];
 	state: BarState;
+	// All over the picture (see LeadInOpen), whatever the picture's shape: all
+	// of it in it, in the middle - and what `bleeds` over the edges of it,
+	// where that leaves room.
+	full?: boolean;
 }) => {
 	const W = style.width;
 	const H = style.height;
@@ -265,18 +253,21 @@ export const LeadInBar = ({
 	// (The picture's width, for room for the Skip button.)
 	const wrap = useRef<HTMLDivElement>(null);
 	const [picture, setPicture] = useState(0);
+	const [tall, setTall] = useState(0);
 	useLayoutEffect(() => {
 		const el = wrap.current;
 		if (!el) {
 			return;
 		}
 		setPicture(el.clientWidth);
+		setTall(el.clientHeight);
 		if (typeof ResizeObserver === "undefined") {
 			return;
 		}
 		const observer = new ResizeObserver(([entry]) => {
 			if (entry) {
 				setPicture(entry.contentRect.width);
+				setTall(entry.contentRect.height);
 			}
 		});
 		observer.observe(el);
@@ -300,14 +291,24 @@ export const LeadInBar = ({
 	}, [style.fonts]);
 
 	const bar = useRef<HTMLDivElement>(null);
-	const stage = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
-		const st = stage.current;
-		const box = bar.current;
-		if (!st || !box) {
+		const st = bar.current;
+		if (!st) {
 			return;
 		}
-		st.style.transform = `scale(${box.clientWidth / W})`;
+		const wide = st.clientWidth;
+		const high = st.clientHeight;
+		for (const el of st.querySelectorAll<HTMLElement>("[data-stage]")) {
+			if (!full) {
+				el.style.transform = `scale(${wide / W})`;
+				continue;
+			}
+			const by = (el.dataset.stage === "bleeds" ? Math.max : Math.min)(
+				wide / W,
+				high / H,
+			);
+			el.style.transform = `translate(${(wide - W * by) / 2}px, ${(high - H * by) / 2}px) scale(${by})`;
+		}
 		const fit = () => {
 			const words = [...st.querySelectorAll<HTMLElement>("[data-room]")];
 			const together = new Map<string, HTMLElement[]>();
@@ -367,9 +368,8 @@ export const LeadInBar = ({
 
 	// Coming in, going out: every piece's moves, and the bar's.
 	useLayoutEffect(() => {
-		const st = stage.current;
 		const box = bar.current;
-		if (!st || !box || state === "hidden") {
+		if (!box || state === "hidden") {
 			return;
 		}
 		const running: Animation[] = [];
@@ -388,10 +388,15 @@ export const LeadInBar = ({
 				}),
 			);
 		};
-		const pieces = [...st.children] as HTMLElement[];
+		const pieces = new Map(
+			[...box.querySelectorAll<HTMLElement>("[data-piece]")].map((el) => [
+				Number(el.dataset.piece),
+				el,
+			]),
+		);
 		for (const [i, p] of style.pieces.entries()) {
 			const m = state === "in" ? p.in : p.out;
-			const el = pieces[i];
+			const el = pieces.get(i);
 			play(m?.inside ? (el?.firstElementChild ?? null) : (el ?? null), m);
 		}
 		if (state === "out") {
@@ -401,12 +406,48 @@ export const LeadInBar = ({
 			// (Going out from where coming in left it.)
 			if (state === "in") {
 				for (const a of running) {
-					a.commitStyles?.();
+					try {
+						a.commitStyles?.();
+					} catch {
+						// (Off the page already.)
+					}
 					a.cancel();
 				}
 			}
 		};
 	}, [state, style]);
+
+	// Moving all the while it is up (`loop`): there and back.
+	const up = state !== "hidden";
+	useLayoutEffect(() => {
+		const box = bar.current;
+		if (!box || !up) {
+			return;
+		}
+		const running: Animation[] = [];
+		for (const el of box.querySelectorAll<HTMLElement>("[data-loop]")) {
+			const m = style.pieces[Number(el.dataset.loop)]?.loop;
+			if (!m || typeof el.animate !== "function") {
+				continue;
+			}
+			const { frames, end } = framesOf(m);
+			if (m.origin) {
+				el.style.transformOrigin = m.origin;
+			}
+			running.push(
+				el.animate(frames, {
+					duration: Math.max(1, end),
+					iterations: Infinity,
+					direction: "alternate",
+				}),
+			);
+		}
+		return () => {
+			for (const a of running) {
+				a.cancel();
+			}
+		};
+	}, [up, style]);
 
 	const teamOf = (p: LeadInBarPiece) =>
 		p.side === "home" ? teams[1] : p.side === "away" ? teams[0] : undefined;
@@ -423,9 +464,10 @@ export const LeadInBar = ({
 			Object.hasOwn(style.teamColors, t.abbrev)
 				? style.teamColors[t.abbrev]
 				: undefined;
-		const i = which === "Ink" ? 0 : Number(which);
+		const ink = which.endsWith("Ink");
+		const i = which === "Ink" ? 0 : Number(which[0]);
 		const c = own?.[i] ?? t?.colors?.[i];
-		if (which === "Ink") {
+		if (ink) {
 			return c && lightness(c) > 0.62 ? "#111111" : "#ffffff";
 		}
 		return c;
@@ -701,6 +743,33 @@ export const LeadInBar = ({
 				</div>
 			);
 			inner.alignItems = "flex-end";
+		} else if (p.show === "portrait") {
+			// (Off his 3D man - or his drawn face, till that is taken.)
+			const man = manOf(p);
+			content = !man ? null : (man.portrait ?? man.head) ? (
+				<img
+					src={man.portrait ?? man.head}
+					alt=""
+					style={{
+						width: "100%",
+						height: "100%",
+						objectFit: "contain",
+						objectPosition: "50% 100%",
+					}}
+				/>
+			) : (
+				<div style={{ height: "88%", aspectRatio: "2 / 3" }}>
+					<PlayerPicture
+						face={man.face}
+						imgURL={man.imgURL}
+						colors={man.colors ?? teamOf(p)?.colors}
+						jersey={man.jersey}
+						tid={man.tid}
+					/>
+				</div>
+			);
+			inner.alignItems = "flex-end";
+			inner.justifyContent = "center";
 		} else if (p.show === "text") {
 			// (A rank first: its own, its size as it is, however the words
 			// after it are fitted.)
@@ -783,13 +852,64 @@ export const LeadInBar = ({
 				);
 		}
 		return (
-			<div key={`${i}-${p.show}`} data-piece="" style={box}>
-				{content === null && !within ? null : (
+			<div key={`${i}-${p.show}`} data-piece={i} style={box}>
+				{content === null && !within ? null : p.loop ? (
+					<div data-loop={i} style={{ width: "100%", height: "100%" }}>
+						<div style={inner}>{content}</div>
+					</div>
+				) : (
 					<div style={inner}>{content}</div>
 				)}
 			</div>
 		);
 	};
+
+	const stageOf = (which: "" | "bleeds") => (
+		<div
+			data-stage={which}
+			data-fonts={fontsIn}
+			style={{
+				position: "absolute",
+				left: 0,
+				top: 0,
+				width: W,
+				height: H,
+				transformOrigin: "0 0",
+			}}
+		>
+			{style.pieces.map((p, i) =>
+				!full || !!p.bleeds === (which === "bleeds") ? piece(p, i) : null,
+			)}
+		</div>
+	);
+	const paper: CSSProperties = {
+		background: style.image
+			? `center / ${full ? "cover" : "100% 100%"} no-repeat url("${style.image.replaceAll('"', "%22")}")${style.background ? `, ${color(style.background)}` : ""}`
+			: color(style.background),
+		boxShadow: color(style.shadow),
+		fontFamily: family(style.font),
+		lineHeight: 1,
+	};
+	if (full) {
+		return (
+			<div
+				ref={wrap}
+				data-tall={tall}
+				style={{
+					position: "absolute",
+					inset: 0,
+					overflow: "hidden",
+					pointerEvents: "none",
+					visibility: state === "hidden" ? "hidden" : "visible",
+				}}
+			>
+				<div ref={bar} style={{ position: "absolute", inset: 0, ...paper }}>
+					{stageOf("bleeds")}
+					{stageOf("")}
+				</div>
+			</div>
+		);
+	}
 
 	const span = style.span ?? 0.6;
 	const least = Math.max(MIN_WIDTH, (MIN_HEIGHT * W) / H, span * MIN_PICTURE);
@@ -841,29 +961,10 @@ export const LeadInBar = ({
 						position: "relative",
 						width: "100%",
 						aspectRatio: `${W} / ${H}`,
-						background: style.image
-							? `center / 100% 100% no-repeat url("${style.image.replaceAll('"', "%22")}")${style.background ? `, ${color(style.background)}` : ""}`
-							: color(style.background),
-						boxShadow: color(style.shadow),
-						fontFamily: family(style.font),
-						lineHeight: 1,
+						...paper,
 					}}
 				>
-					<div
-						ref={stage}
-						data-stage=""
-						data-fonts={fontsIn}
-						style={{
-							position: "absolute",
-							left: 0,
-							top: 0,
-							width: W,
-							height: H,
-							transformOrigin: "0 0",
-						}}
-					>
-						{style.pieces.map(piece)}
-					</div>
+					{stageOf("")}
 				</div>
 			</div>
 		</div>

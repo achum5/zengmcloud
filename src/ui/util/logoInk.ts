@@ -12,10 +12,12 @@ import { cssColor } from "./logoOnColor.ts";
 // - "lines": its drawing alone - where one of its colors meets another, or
 //   its edge, and its darkest parts - in the ink, the rest left out (a
 //   team's mark drawn as line art across its own panel).
+// - "edges": those lines without what is dark filled in - tubes of light
+//   bent round its shape.
 // Made once for each picture and ink (a picture of its own, kept for the
 // visit); a picture that can't be read back is shown as it is.
 
-export type InkAs = "flat" | "tone" | "lines";
+export type InkAs = "flat" | "tone" | "lines" | "edges";
 
 // (Px: the longer side it is made at.)
 const MOST = 640;
@@ -44,7 +46,7 @@ export const inkPixels = (
 ): Uint8ClampedArray => {
 	const out = new Uint8ClampedArray(w * h * 4);
 	const [ir, ig, ib] = rgb;
-	if (as !== "lines") {
+	if (as !== "lines" && as !== "edges") {
 		for (let i = 0; i < w * h; i++) {
 			const o = i * 4;
 			const a = src[o + 3]!;
@@ -95,7 +97,8 @@ export const inkPixels = (
 			const o = (y * w + x) * 4;
 			const solid = src[o + 3]! > 128;
 			if (
-				(solid &&
+				(as === "lines" &&
+					solid &&
 					0.2126 * lin(src[o]!) +
 						0.7152 * lin(src[o + 1]!) +
 						0.0722 * lin(src[o + 2]!) <

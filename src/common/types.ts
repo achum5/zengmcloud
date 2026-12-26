@@ -5366,8 +5366,35 @@ export type LeadInBars = {
 	startersAway?: LeadInBarStyle;
 	startersHome?: LeadInBarStyle;
 	lineups?: LeadInBarStyle;
+	// How it comes on the air, all over the picture (see LeadInOpen).
+	open?: LeadInOpen;
+	// Its wipe between two looks (a star's card and the arena's), all over the
+	// picture, covering all of it halfway through (550 ms in): `side` "home"
+	// or "away", either way the team it is for.
+	wipe?: LeadInBarStyle;
+	// The star it is in close on: his name over the foot of the picture, and
+	// his own card, all over it - each piece's `slot` 0 his (see
+	// LeadInBarPiece's `text` for what he has done).
+	name?: LeadInBarStyle;
+	star?: LeadInBarStyle;
 	// Its look for the lead-in's story cards (see common/leadInCards.ts).
 	cards?: LeadInCardSkin;
+};
+// HOW A BROADCAST COMES ON THE AIR (see ui court3d/leadInFront.ts), all over
+// the picture, each part laid out as a bar is, on a stage the picture's own
+// shape: `title`, its own - its name, its show's - up for its `ms`; then
+// `hold`, the two teams' in its look, up for as long as the game takes to be
+// there, and going by its `out` as the arena comes in under it. (With no
+// hold, its title is what holds; with no title, straight to the hold.)
+// `over` "city": the hold over the last of the city the game is in, held
+// still (its own `background` and `image` behind it where there's none) - and
+// with no hold, its matchup bar goes up there, over `image` where there's no
+// city, and not again over the building.
+export type LeadInOpen = {
+	title?: LeadInBarStyle;
+	hold?: LeadInBarStyle;
+	over?: "city";
+	image?: string;
 };
 // A BROADCAST'S LOOK FOR THE STORY CARDS (see LeadInCard.tsx): the same
 // cards every broadcast puts up, drawn in its fonts and colors. Colors may
@@ -5445,6 +5472,12 @@ export type LeadInMove = {
 	scale?: number;
 	scaleX?: number;
 	scaleY?: number;
+	// Turned: round the picture's own middle axis (`turn`, degrees clockwise),
+	// or in depth - about the line across it (`tilt`), the one down it
+	// (`swing`).
+	turn?: number;
+	tilt?: number;
+	swing?: number;
 	ease?: string;
 };
 export type LeadInMotion = {
@@ -5467,18 +5500,23 @@ export type LeadInBarStyle = {
 	shadow?: string;
 	font?: string;
 	fonts?: { name: string; src: string }[];
-	// As a score bug's - and a fourth, "away3"/"home3", for a bar's own use.
+	// As a score bug's - and a fourth, "away3"/"home3", for a bar's own use
+	// ("away1Ink": what is read on its second, as "awayInk" is on its first).
 	teamColors?: Record<string, string[]>;
 	pieces: LeadInBarPiece[];
 	// How the whole bar goes, once its pieces' own `out` moves start.
 	out?: LeadInMotion;
+	// An opening's (see LeadInOpen): how long its title is up, ms - or its
+	// picture of the teams, at least.
+	ms?: number;
 };
 // Its pieces: a box; a picture; a team's logo (`side`); words; one of the
-// starters' heads (`slot`, 0 to 4). In the starters bar both sides are the
+// starters' heads (`slot`, 0 to 4) - or, on a star's card, all of him from
+// the thigh up, stood at the foot of its box ("portrait"). In the starters bar both sides are the
 // team whose starters they are; in the lineups bar, a starter is his
 // `side`'s.
 export type LeadInBarPiece = {
-	show: "box" | "image" | "logo" | "text" | "head";
+	show: "box" | "image" | "logo" | "text" | "head" | "portrait";
 	x: number;
 	y: number;
 	w: number;
@@ -5498,7 +5536,9 @@ export type LeadInBarPiece = {
 	// {group}"; {title} the game's own line; {arena}
 	// {city} {state} where it's played ({stateName}: the state or province
 	// written out, "Ontario" for ON); a starter's {first} {last} {number}
-	// {class} {height}, {initial} ("L.") and {position} ("Forward"). A team's word with its side named, {away.name}
+	// {class} {height}, {initial} ("L.") and {position} ("Forward"); a star's
+	// figures: {label} what they are of ("This season"), and each row's
+	// {stat0} {val0} {note0} to {stat4} {val4} {note4}. A team's word with its side named, {away.name}
 	// {home.rec} and so on, is that side's whoever the piece is for ("{away.region}
 	// {away.name} |vs| {home.region} {home.name}" on one line). Anything
 	// after a "|" is written in `subFont` (and `subColor`), at `sub` size if
@@ -5520,9 +5560,9 @@ export type LeadInBarPiece = {
 	// `inkAs` "flat", its shape alone (the default); "tone", its shading in
 	// shades of the color; "lines", only its drawing - where its colors meet,
 	// its edge, its darkest parts - as lines `inkLine` of its longer side
-	// wide (0.02 unless said). See ui/util/logoInk.ts.
+	// wide (0.02 unless said); "edges", those with nothing dark filled in. See ui/util/logoInk.ts.
 	ink?: string;
-	inkAs?: "flat" | "tone" | "lines";
+	inkAs?: "flat" | "tone" | "lines" | "edges";
 	inkLine?: number;
 	// Turned this many degrees (clockwise) round its middle, its words fitted
 	// to its box as it was before it was turned.
@@ -5559,6 +5599,11 @@ export type LeadInBarPiece = {
 	// bar's units).
 	flip?: boolean;
 	blur?: number;
+	// All over the picture (see LeadInOpen): out past the stage's edges, on a
+	// picture of another shape than its own (a phone's is squarer) - a
+	// backdrop, or a scene laid out in the middle of it that may lose its
+	// sides. Under everything that doesn't.
+	bleeds?: boolean;
 	// A head: framed with the piece this many of his head's radii across (a
 	// square piece's side) and the foot of his chin this far down it (see
 	// leadInHeads.ts) - 6.8 and 0.47 when not given.
@@ -5573,6 +5618,8 @@ export type LeadInBarPiece = {
 	called?: LeadInCalled;
 	in?: LeadInMotion;
 	out?: LeadInMotion;
+	// Moving all the while it is up, there and back, over and over.
+	loop?: LeadInMotion;
 };
 
 export type CourtDecalPlaced = {

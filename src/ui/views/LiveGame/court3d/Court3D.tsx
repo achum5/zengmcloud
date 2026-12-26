@@ -1865,7 +1865,7 @@ const CourtHere = ({
 					info={leadInInfo}
 					tickRef={leadInTick}
 					brief={brief}
-					{...(told ? { upYet: told.cards } : {})}
+					{...(told ? { upYet: told.cards, matchupUp: told.matchup } : {})}
 				/>
 			) : null}
 			{showScene && showable && !cover && !follower && !along ? (

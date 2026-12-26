@@ -9,6 +9,14 @@ import { courtRosterOf, courtTeamsOf } from "./courtInput.ts";
 import { coarseHere } from "./here.ts";
 import { LeadIn, type LeadInInfo, openOf } from "./LeadIn.tsx";
 import { LeadInDoors } from "./LeadInDoors.tsx";
+import { LeadInOpening } from "./LeadInOpening.tsx";
+import {
+	broadcastOpenOf,
+	type OpenParts,
+	openParts,
+	openTimes,
+} from "./broadcastOpen.ts";
+import { addFonts } from "./CustomScoreBug.tsx";
 import {
 	cityAt,
 	coverOf,
@@ -41,9 +49,37 @@ const STEP_MOST = 300;
 // end: as long as the title and the doors take, about.
 const NEAR_MS = 3300;
 
+// (How wide the last of the city is kept, held under a broadcast's own
+// opening.)
+const STILL_WIDE = 1280;
+
+// A broadcast's own opening's pictures and lettering in, and drawn once.
+const partsIn = async (parts: OpenParts, logos: (string | undefined)[]) => {
+	const srcs = new Set<string>(logos.filter((l) => l !== undefined));
+	for (const style of [parts.title, parts.hold]) {
+		for (const src of [
+			style?.image,
+			...(style?.pieces ?? []).map((p) => p.image),
+			parts.image,
+		]) {
+			if (src !== undefined) {
+				srcs.add(src);
+			}
+		}
+	}
+	await Promise.allSettled([
+		addFonts([...(parts.title?.fonts ?? []), ...(parts.hold.fonts ?? [])]),
+		...[...srcs].map((src) => {
+			const img = new Image();
+			img.src = src;
+			return img.decode();
+		}),
+	]);
+};
+
 // What of it has been up by the time the court takes over (see leadIn.ts
 // LeadInPace), and how long it took.
-export type FrontTold = { cards: number; ms: number };
+export type FrontTold = { cards: number; matchup: boolean; ms: number };
 
 export const LeadInFront = ({
 	boxScore,
@@ -123,6 +159,21 @@ export const LeadInFront = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid, scoreBug]);
 	const open = useMemo(() => openOf(info), [info]);
+	// A broadcast's own opening, in place of ours.
+	const parts = useMemo(() => {
+		const network = boxScore?.national;
+		const own = broadcastOpenOf({
+			bars: info.bars,
+			titled: !!info.barTitle,
+			bug: scoreBug === undefined ? boxScore?.scoreBug : scoreBug,
+			...(network?.logo ? { logo: network.logo } : {}),
+			...(network?.logoDark ? { logoDark: network.logoDark } : {}),
+		});
+		return own ? openParts(own) : undefined;
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [info]);
+	const times = useMemo(() => (parts ? openTimes(parts) : undefined), [parts]);
+	const stillRef = useRef<HTMLCanvasElement | null>(null);
 	const homeColor: string = boxScore?.teams?.[0]?.colors?.[0] ?? "#2a3a52";
 	const film: CityFilmOf | undefined = plain ? undefined : boxScore?.cityFilm;
 
@@ -133,14 +184,15 @@ export const LeadInFront = ({
 		undefined,
 	);
 	const front = useRef<Front>(undefined);
-	front.current ??= frontOf(plain);
+	front.current ??= frontOf(plain, times);
 	const graphic = useRef(() => frontGraphic(front.current!));
 	// (What is on the page of it, besides what is drawn.)
 	const [on, setOn] = useState<{
 		turn: Front["turn"];
 		doors: boolean;
 		city: boolean;
-	}>({ turn: front.current.turn, doors: plain, city: false });
+		still: boolean;
+	}>({ turn: front.current.turn, doors: plain, city: false, still: false });
 
 	const now = { done, ready, there, paused, skipped, over, onCover, onGone };
 	const nowRef = useRef(now);
@@ -148,6 +200,7 @@ export const LeadInFront = ({
 	const cards = info.cards?.length ?? 0;
 	const toldOf = (f: Front): FrontTold => ({
 		cards: Math.min(cards, f.cards),
+		matchup: parts?.bar === true && !plain && f.skipped === undefined,
 		ms: f.t,
 	});
 
@@ -160,6 +213,15 @@ export const LeadInFront = ({
 		}
 		const phone = coarseHere();
 		const ac = new AbortController();
+		let art: "coming" | "here" = parts ? "coming" : "here";
+		if (parts) {
+			void partsIn(
+				parts,
+				info.teams.map((t) => t?.imgURL ?? t?.imgURLSmall),
+			).then(() => {
+				art = "here";
+			});
+		}
 		// THE CITY, on its way.
 		let city: CityPlay | undefined;
 		let filmIs: "coming" | "here" | "none" = film ? "coming" : "none";
@@ -210,6 +272,7 @@ export const LeadInFront = ({
 		let raf = 0;
 		let last: number | undefined;
 		let shown = { ...on };
+		let still = false;
 		let cover: FrontCover | undefined | null = null;
 		let over = false;
 		// (How far the build was when, last it said: see NEAR_MS.)
@@ -255,6 +318,7 @@ export const LeadInFront = ({
 			const wasTurn = f.turn;
 			frontOn(f, ms, {
 				film: filmIs,
+				art,
 				cards,
 				ready: near(at),
 				there: n.over && (n.there || (offScreen && n.ready)),
@@ -283,7 +347,24 @@ export const LeadInFront = ({
 					box.clientHeight,
 				);
 			} else if (city && f.cityFor > 0) {
-				// (Cut away from: let go of.)
+				// (Cut away from: let go of - the last of it kept as a picture,
+				// for an opening that goes over it.)
+				const kept = stillRef.current;
+				const w = Math.min(STILL_WIDE, canvas.width);
+				const pen = kept?.getContext("2d");
+				if (kept && pen && !still && w > 1) {
+					city.draw(
+						stamp,
+						{ shot: 0, u: cityAt(f), secs: f.cityFor / 1000 },
+						1,
+						box.clientWidth,
+						box.clientHeight,
+					);
+					kept.width = w;
+					kept.height = Math.round((w * canvas.height) / canvas.width);
+					pen.drawImage(canvas, 0, 0, kept.width, kept.height);
+					still = true;
+				}
 				city.drop();
 				city = undefined;
 				canvas.width = 1;
@@ -295,11 +376,13 @@ export const LeadInFront = ({
 				turn: f.turn,
 				doors: f.doors,
 				city: cityOn,
+				still,
 			};
 			if (
 				next.turn !== shown.turn ||
 				next.doors !== shown.doors ||
-				next.city !== shown.city
+				next.city !== shown.city ||
+				next.still !== shown.still
 			) {
 				shown = next;
 				setOn(next);
@@ -374,7 +457,18 @@ export const LeadInFront = ({
 						Map data © OpenStreetMap contributors, Overture Maps
 					</span>
 				) : null}
-				<LeadInDoors info={open} paintRef={paint} />
+				{parts && times ? (
+					<LeadInOpening
+						parts={parts}
+						info={info}
+						turn={on.turn}
+						openMs={times.open}
+						stillRef={stillRef}
+						still={on.still}
+					/>
+				) : (
+					<LeadInDoors info={open} paintRef={paint} />
+				)}
 				<div
 					style={{
 						position: "absolute",

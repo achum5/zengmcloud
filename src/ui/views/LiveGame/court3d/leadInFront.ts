@@ -11,6 +11,10 @@ import { cardUp, type LeadInGraphic } from "./leadIn.ts";
 // never more of the city - and any may be skipped from the moment there is a
 // game to go to: the doors shut, and open on its tip.
 //
+// A broadcast with an opening of its own (see LeadInOpen) has that in place
+// of ours: its title for the ball's, and for the doors its own picture of the
+// two teams - for as long as each of those takes, all the rest the same.
+//
 // This is its running order alone, a clock's (told how long it has been
 // since the last frame, and what is there by now): LeadInFront.tsx puts it
 // up.
@@ -51,14 +55,30 @@ export type Front = {
 	// Skipped, and how long since; how long its arena has been there.
 	skipped?: number;
 	there?: number;
+	// How long its own title and doors take, for a broadcast's own (see
+	// FrontOwn).
+	own?: FrontOwn;
 	// None of it but the doors, shut from the first and open as soon as they
 	// can be, the story cards over them while they can't: a game come to
 	// partway through.
 	plain: boolean;
 };
 
+// A broadcast's own opening, how long each part of it takes (ms): its title
+// (0: it has none); its picture of the two teams to be all in; and to go.
+// (`hold`: that picture up at least so long, once in, where not for as long
+// as the doors.)
+export type FrontOwn = {
+	title: number;
+	shut: number;
+	open: number;
+	hold?: number;
+};
+
 // What is there by now.
 export type FrontSees = {
+	// (Its own opening's pictures and lettering still on their way.)
+	art?: "coming" | "here";
 	film: "coming" | "here" | "none";
 	// How many story cards it has to put up.
 	cards: number;
@@ -109,7 +129,7 @@ const LENGTH: Partial<Record<FrontTurn, number>> = {
 	open: OPEN_MS,
 };
 
-export const frontOf = (plain = false): Front => ({
+export const frontOf = (plain = false, own?: FrontOwn): Front => ({
 	turn: plain ? "hold" : "black",
 	at: 0,
 	ends: plain ? Infinity : BLACK_MOST,
@@ -119,19 +139,26 @@ export const frontOf = (plain = false): Front => ({
 	card: 0,
 	cards: 0,
 	waited: 0,
-	had: new Set(),
+	had: new Set(own?.title === 0 ? ["title"] : []),
 	doors: plain,
 	plain,
+	...(own ? { own } : {}),
 });
 
 const go = (f: Front, turn: FrontTurn) => {
 	f.turn = turn;
 	f.at = 0;
-	f.ends = LENGTH[turn] ?? Infinity;
+	f.ends =
+		(turn === "title" || turn === "shut" || turn === "open"
+			? f.own?.[turn]
+			: undefined) ??
+		LENGTH[turn] ??
+		Infinity;
 	f.had.add(turn);
-	if (turn === "shut") {
-		f.doors = true;
-	} else if (turn !== "title") {
+	f.doors ||= turn === "shut";
+	// (Ours come over the city as it goes on under them; a broadcast's own is
+	// cut to.)
+	if (f.own || (turn !== "shut" && turn !== "title")) {
 		f.city = turn === "city";
 	}
 };
@@ -182,7 +209,7 @@ export const frontOn = (f: Front, ms: number, sees: FrontSees) => {
 	}
 	switch (f.turn) {
 		case "black":
-			if (sees.film !== "coming" || f.at >= f.ends) {
+			if ((sees.film !== "coming" && sees.art !== "coming") || f.at >= f.ends) {
 				next(f, sees);
 			}
 			return;
@@ -208,7 +235,8 @@ export const frontOn = (f: Front, ms: number, sees: FrontSees) => {
 			}
 			break;
 		case "hold": {
-			const least = f.plain || f.skipped !== undefined ? 0 : HOLD_LEAST;
+			const least =
+				f.plain || f.skipped !== undefined ? 0 : (f.own?.hold ?? HOLD_LEAST);
 			if (
 				f.at >= least &&
 				(f.there ?? -1) >= THERE_LEAST &&
