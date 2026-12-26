@@ -22599,6 +22599,447 @@ SEATTLE_COLISEUM = {
 ARENAS["seattleColiseum"] = SEATTLE_COLISEUM
 
 
+# MEMORIAL COLISEUM, Portland (1960): the Trail Blazers' from their first game
+# in the fall of 1970 to the spring of 1995. Measured (2026-12-26) off the
+# architects' plans (its National Register nomination) and five photos from its
+# seats, their cameras solved from the rink's lines and the bowl's own curves:
+# right to a foot or so (arenas/memorial-coliseum/measure).
+#   A glass box 360 ft square, a concrete saucer standing free in it: a curtain
+# hangs round behind the last rows on a night with a game. The rows are all
+# rings round one line; the wall round the floor is another, longer than they
+# are, so that it cuts them off as it goes: fourteen lower rows at the sides, three
+# behind the baskets over the high wall there. A walk; behind a low wall the
+# upper rows, ten at the ends, twenty at the sides, the rim up and down with
+# them. A flat ceiling hangs in the middle of it all, down the two sides of an
+# opening with the floodlights along its edges.
+#   Points are feet from the middle of the floor, a quarter of the building.
+_MEM_C = (48.4, 11.6)  # what the rows go round
+_MEM_SIDE = 34.3
+_MEM_LOW = {"front": 34.6, "rows": 14, "rd": 2.66, "z0": 7.2, "rise": (1.0, 0.0)}
+_MEM_WALK = 21.2
+_MEM_FRONT = 76.2  # the upper rows' low wall
+_MEM_UP = {"front": 76.7, "rows": 20, "rd": 2.7, "z0": 25.0, "rise": (1.5, 0.0)}
+# (The bowl's outer edge by the way out from an end's to a side's: how far, how high.)
+_MEM_RIM = [(0.0, 119.8, 44.8), (12.6, 119.6, 45.35), (26.2, 121.4, 46.4), (38.6, 125.2, 48.3), (51.6, 130.5, 50.8), (64.7, 137.5, 53.4), (79.1, 146.0, 57.3), (90.0, 148.9, 60.8)]
+# (The wall round the floor: its corners', and how high by the way there.)
+_MEM_WALL = (75.0, 10.6, 49.2, 48.9)
+_MEM_WALL_Z = [(0.0, 19.0), (25.0, 19.0), (40.0, 18.0), (54.0, 16.1), (68.0, 13.9), (81.0, 12.3), (90.0, 11.3)]
+_MEM_GATE = (59.5, 75.0, 8.2)  # the way out to the floor beside each corner
+_MEM_DOOR = (11.5, 15.4)  # the one behind each basket
+_MEM_WAYS = [E(0.0), C(20.0), C(46.2), C(73.0), S(30.3)]
+_MEM_CEIL = {"z": 65.5, "in": (118.0, 68.0), "out": (120.0, 118.0)}
+_mem_lerp = lambda a, pts, i=1: next(p[i] + (q[i] - p[i]) * (a - p[0]) / (q[0] - p[0]) for p, q in zip(pts, pts[1:]) if a <= q[0] + 1e-6)  # noqa: E731
+
+
+def _mem_at(a, r):
+    # The point so many degrees round a corner, so far out from _MEM_C.
+    return _MEM_C[0] + r * math.cos(math.radians(a)), _MEM_C[1] + r * math.sin(math.radians(a))
+
+
+def _mem_wall(p):
+    # The wall's, and its top there.
+    x, y, rx, ry = _MEM_WALL
+    return x + rx * math.cos(math.radians(p)), y + ry * math.sin(math.radians(p)), _mem_lerp(p, _MEM_WALL_Z)
+
+
+def _mem_out(a):
+    # How far out the wall is that way round the rows' corner.
+    x, y, rx, ry = _MEM_WALL
+    lo, hi = 40.0, 80.0
+    for _ in range(40):
+        r = (lo + hi) / 2
+        px, py = _mem_at(a, r)
+        over = py > y + ry if px < x else ((px - x) / rx) ** 2 + (max(0.0, py - y) / ry) ** 2 > 1.0
+        lo, hi = (lo, r) if over else (r, hi)
+    return lo
+
+
+def _mem_r(r):
+    # A lower row's front, from _MEM_C.
+    return 25.0 + _MEM_LOW["front"] + r * _MEM_LOW["rd"] - _MEM_C[1]
+
+
+def _mem_end(r):
+    # Where a lower row stops at the wall round the floor, in degrees (0: it goes
+    # all the way round); the first two at the way out to the floor.
+    R = _mem_r(r)
+    if _mem_out(0.0) < R:
+        return 0.0
+    lo, hi = 0.0, 90.0
+    for _ in range(40):
+        a = (lo + hi) / 2
+        lo, hi = (lo, a) if _mem_out(a) < R else (a, hi)
+    if r < 2:
+        hi = max(hi, math.degrees(math.acos((_MEM_GATE[0] - _MEM_C[0]) / R)))
+    return hi
+
+
+_MEM_ENDS = [_mem_end(r) for r in range(_MEM_LOW["rows"])]
+
+
+def _mem_rows(a):
+    # How many upper rows there are that way.
+    return min(20, int((_mem_lerp(a, _MEM_RIM) - 2.6 - 2.9 * math.sin(math.radians(a)) - 90.1) / _MEM_UP["rd"]))
+
+
+def _mem_steps():
+    # Where a row more of them starts, a side's middle to an end's: [(station,
+    # degrees or None along the side, feet along it, rows after it), ...].
+    out, n = [(S(28.0), None, 28.0, 19), (S(40.0), None, 40.0, 18)], 18
+    for i in range(900):
+        a = 90.0 - i / 10
+        m = max(10, _mem_rows(a))
+        if m < n:
+            out.append((C(round(a, 1)), a, 0.0, m))
+            n = m
+    return out
+
+
+def _mem_line():
+    # The rim from a side's middle to an end's, in short pieces, each with its
+    # rows: [((x, y, how high) of its edge, ways out, its rows), ...].
+    steps = _mem_steps()
+    marks = [(0.0, None), *((x, None) for _, a, x, _ in steps if a is None), (_MEM_C[0], None)]
+    turns = sorted({90.0, 82.0, 74.0, 66.0, 58.0, 50.0, 42.0, 34.0, 26.0, 17.0, 8.0, 0.0, *(a for _, a, _, _ in steps if a is not None)}, reverse=True)
+    spots = [(x, _MEM_C[1], 90.0) for x, _ in marks] + [(_MEM_C[0], _MEM_C[1], a) for a in turns[1:]] + [(_MEM_C[0], 0.0, 0.0)]
+
+    def rows_at(x, a):
+        n = 20
+        for _, b, f, m in steps:
+            if (b is None and (a < 90.0 or x >= f - 1e-6)) or (b is not None and a <= b + 1e-6 and a < 90.0):
+                n = m
+        return n
+
+    out = []
+    for x, y, a in spots:
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        out.append(((x, y), (c, s), _mem_lerp(a, _MEM_RIM), _mem_lerp(a, _MEM_RIM, 2), rows_at(x, a)))
+    return out
+
+
+def _mem_decks():
+    low, up = _MEM_LOW, _MEM_UP
+    lower = [E(0.0), C(12.6), C(31.0), C(51.5), C(73.0), S(45.5), S(15.2)]
+    upper = [E(10.0), C(12.6), C(26.2), C(38.6), C(51.6), C(64.85), C(79.1), S(45.5), S(15.2)]
+    cuts = []
+    for r, a in enumerate(_MEM_ENDS):
+        if a:
+            ln = [_mem_at(a, _mem_r(r)), _mem_at(a, _mem_r(r + 1))]
+            cuts += [{"q": q, "rows": (r, r + 1), "lines": (ln, ln)} for q in (("fr", "nr"), ("nl", "fl"))]
+    steps = _mem_steps()
+    short = [(("corner", a[0], b[0]), a[3]) for a, b in zip(steps, steps[1:])] + [(("end", steps[-1][0]), steps[-1][3])]
+    mats = ("tread", "slab", "tread")
+    return [
+        {"span": ("ring",), **low, "kind": "lower", "seatW": 1.75, "mats": mats, "wall": "pilaster", "foot": 0.0, "lip": 0.1, "rail": 0.0, "handrails": False, "aisleW": 4.0, "cuts": cuts, "aisles": lower},
+        {
+            "span": ("ring",), **up, "kind": "upper", "seatW": 1.75, "mats": mats, "wall": "slab", "foot": _MEM_WALK, "lip": 0.0, "rail": 0.0, "handrails": False, "aisleW": 4.0, "aisles": upper, "short": short,
+            "ways": [{
+                "at": _MEM_WAYS, "w": 16.8, "rows": (0, 4), "foot": _MEM_WALK, "door": 8.6, "stairs": (), "accent": "pilaster", "wayMat": "pilaster", "endMat": "black", "signMat": "pilaster",
+                "h0": 0.6, "h1": 1.0, "hb": 1.0, "lip": 0.6, "deep": 6.0, "exit": False,
+            }],
+        },
+    ]
+
+
+def _mem_strips():
+    f, t = _MEM_FRONT, 25.2
+    back = _MEM_LOW["front"] + _MEM_LOW["rows"] * _MEM_LOW["rd"]
+    put = lambda mat, pts, **kw: {"span": ("ring",), "mat": mat, "pts": pts, "step": 24.0, **kw}  # noqa: E731
+    return [
+        put("slab", [(back, 20.2), (back, _MEM_WALK), (_MEM_UP["front"], _MEM_WALK)]),
+        put("pilaster", [(f, _MEM_WALK), (f, t), (f + 0.5, t), (f + 0.5, _MEM_WALK)], gaps=[("at", st, 3.5) for st in _MEM_WAYS], ends="pilaster", rail=2.3, step=12.0),
+    ]
+
+
+def _mem_panels(open_roof):
+    out = []
+
+    def put(mat, pts, way):
+        # Alike in every quarter.
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                out.append({"mat": mat, "pts": [(47.0 + sx * x, 25.0 - sy * y, z) for x, y, z in pts], "out": (sx * way[0], -sy * way[1], way[2])})
+
+    up, down = (0, 0, 1), (0, 0, -1)
+
+    def wall(mat, a, b, za, zb, o):
+        # Upright from a to b, each end's (foot, top).
+        put(mat, [(*a, za[0]), (*b, zb[0]), (*b, zb[1]), (*a, za[1])], (*o, 0))
+
+    # ---- The wall round the floor: a gate with grey doors beside each corner, a
+    # door behind each basket; its top, its back over the rows.
+    g0, g1, gz = _MEM_GATE
+    dw, dz = _MEM_DOOR
+    side = _MEM_WALL[1] + _MEM_WALL[3]
+    line = [(g0, side, 8.9), (63.8, side, 9.8), (g1, side, _MEM_WALL_Z[-1][1])] + [_mem_wall(p) for p in (81.0, 72.0, 63.0, 54.0, 45.0, 36.0, 27.0, 18.0, 9.0, 0.0)] + [(_MEM_WALL[0] + _MEM_WALL[2], dw, 19.0), (_MEM_WALL[0] + _MEM_WALL[2], 0.0, 19.0)]
+    for i, ((ax, ay, az), (bx, by, bz)) in enumerate(zip(line, line[1:])):
+        ln = math.hypot(bx - ax, by - ay)
+        nx, ny = -(ay - by) / ln, -(bx - ax) / ln  # (in at the floor)
+        foot = gz if i < 2 else dz if i == len(line) - 2 else 0.0
+        wall("pilaster", (ax, ay), (bx, by), (foot, az), (foot, bz), (nx, ny))
+        A, B = (ax - 0.8 * nx, ay - 0.8 * ny), (bx - 0.8 * nx, by - 0.8 * ny)
+        put("pilaster", [(ax, ay, az), (bx, by, bz), (*B, bz), (*A, az)], up)
+        wall("pilaster", A, B, (az - 3.4, az), (bz - 3.4, bz), (-nx, -ny))
+    wall("pilaster", (g0, side), (g0, side + 0.8), (0.0, 8.9), (0.0, 8.9), (-1, 0))
+    for x, o in ((g0, 1), (g1, -1)):
+        wall("pilaster", (x, side), (x, side + 1.2), (0.0, gz), (0.0, gz), (o, 0))
+    put("pilaster", [(g0, side, gz), (g1, side, gz), (g1, side + 1.2, gz), (g0, side + 1.2, gz)], down)
+    leaf = (g1 - g0) / 2
+    for a in (g0, g0 + leaf):
+        wall("panel", (a + 0.12, side + 1.2), (a + leaf - 0.12, side + 1.2), (0.05, gz), (0.05, gz), (0, -1))
+        wall("black", (a + leaf / 2 - 0.35, side + 1.17), (a + leaf / 2 + 0.35, side + 1.17), (3.6, 6.4), (3.6, 6.4), (0, -1))
+    wall("black", (g0, side + 1.25), (g1, side + 1.25), (0.0, gz), (0.0, gz), (0, -1))
+    ex = _MEM_WALL[0] + _MEM_WALL[2]
+    wall("pilaster", (ex, dw), (ex + 1.2, dw), (0.0, dz), (0.0, dz), (0, -1))
+    put("pilaster", [(ex, 0.0, dz), (ex, dw, dz), (ex + 1.2, dw, dz), (ex + 1.2, 0.0, dz)], down)
+    wall("panel", (ex + 1.2, 0.0), (ex + 1.2, dw), (0.0, dz), (0.0, dz), (-1, 0))
+    # ---- The floor between that wall and the rows it cuts off.
+    for r, a in enumerate(_MEM_ENDS):
+        if not a:
+            break
+        b, z = (_MEM_ENDS[r + 1] if r + 1 < len(_MEM_ENDS) else 0.0), _MEM_LOW["z0"] + r + (0.2 if r < 2 else 0.0)
+        n = max(1, math.ceil((a - b) / 6.0))
+        for i in range(n):
+            u, v = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
+            R = _mem_r(r + 1)
+            put("slab", [(*_mem_at(u, min(R, max(_mem_r(r), _mem_out(u)))), z), (*_mem_at(v, min(R, max(_mem_r(r), _mem_out(v)))), z), (*_mem_at(v, R), z), (*_mem_at(u, R), z)], up)
+    # ---- Behind the upper rows: the floor on to the rim's wall, the wall; the
+    # curtain round behind it, up past the ceiling.
+    line = _mem_line()
+    last = lambda n: _MEM_UP["z0"] + (n - 1) * _MEM_UP["rise"][0]  # noqa: E731
+    far = lambda q, R: (q[0][0] + q[1][0] * R, q[0][1] + q[1][1] * R)  # noqa: E731
+    was = 20
+    for p, q in zip(line, line[1:]):
+        n = p[4]
+        R0, z = 25.0 + _MEM_UP["front"] + n * _MEM_UP["rd"] - _MEM_C[1], last(n)
+        c = (p[1][0] + q[1][0], p[1][1] + q[1][1])
+        put("slab", [(*far(p, R0), z), (*far(q, R0), z), (*far(q, q[2]), z), (*far(p, p[2]), z)], up)
+        wall("pilaster", far(p, p[2]), far(q, q[2]), (z, p[3]), (z, q[3]), (-c[0], -c[1]))
+        put("pilaster", [(*far(p, p[2]), p[3]), (*far(q, q[2]), q[3]), (*far(q, q[2] + 1.2), q[3]), (*far(p, p[2] + 1.2), p[3])], up)
+        wall("black", far(p, p[2] + 2.5), far(q, q[2] + 2.5), (p[3] - 3.0, 74.0), (q[3] - 3.0, 74.0), (-c[0], -c[1]))
+        if n < was:
+            # (The end of the row that stops here, and of the floor behind it.)
+            t = (-p[1][1], p[1][0])
+            wall("slab", far(p, R0), far(p, p[2]), (z, z + (was - n) * 1.5), (z, z + (was - n) * 1.5), (-t[0], -t[1]))
+            was = n
+    # ---- The sections' numbers: red discs on the rim's wall, blue ones on the
+    # upper rows' front.
+    def disc(mat, x, y, z, o, r=1.25):
+        # (On a slant with the wall it is on.)
+        s = (-o[1], o[0])
+        put(mat, [(x + s[0] * r * math.cos(k * math.pi / 5 + 0.314), y + s[1] * r * math.cos(k * math.pi / 5 + 0.314), z + r * math.sin(k * math.pi / 5 + 0.314)) for k in range(10)], (*o, 0))
+
+    def on(a, R):
+        return (*_mem_at(a, R), (-math.cos(math.radians(a)), -math.sin(math.radians(a))))
+
+    for a in _MEM_DISCS_UP:
+        # (Flat on a wall in short flats: a hand in front of it.)
+        R = _mem_lerp(a, _MEM_RIM)
+        x, y, o = on(a, R - 0.6)
+        disc("leather", x, y, _mem_lerp(a, _MEM_RIM, 2) - 2.6, o)
+    disc("leather", 30.3, _MEM_C[1] + 148.7, 57.9, (0, -1))
+    # (Those on a line between two quarters, once.)
+    round_ = [(1.25 * math.cos(k * math.pi / 5 + 0.314), 1.25 * math.sin(k * math.pi / 5 + 0.314)) for k in range(10)]
+    for s in (-1, 1):
+        out.append({"mat": "leather", "pts": [(47.0 + a, 25.0 - s * (_MEM_C[1] + 148.7), 57.9 + b) for a, b in round_], "out": (0, s, 0)})
+        out.append({"mat": "leather", "pts": [(47.0 + s * (_MEM_C[0] + 119.6), 25.0 + a, 42.2 + b) for a, b in round_], "out": (-s, 0, 0)})
+        out.append({"mat": "trim", "pts": [(47.0 + a, 25.0 - s * (25.0 + _MEM_FRONT - 0.1), 23.3 + b) for a, b in round_], "out": (0, s, 0)})
+    for a in _MEM_DISCS_LOW:
+        x, y, o = on(a, 25.0 + _MEM_FRONT - _MEM_C[1] - 0.4)
+        disc("trim", x, y, 23.3, o)
+    disc("trim", 37.0, 25.0 + _MEM_FRONT - 0.1, 23.3, (0, -1))
+    # ---- The ceiling: flat, over the stands along each side and a strip over
+    # each end's, an opening between them.
+    z, (ix, iy), (ox, oy) = _MEM_CEIL["z"], _MEM_CEIL["in"], _MEM_CEIL["out"]
+
+    def tile(x0, x1, y0, y1, step=24.0):
+        nx, ny = max(1, round((x1 - x0) / step)), max(1, round((y1 - y0) / step))
+        for i in range(nx):
+            for j in range(ny):
+                a, b = (x0 + (x1 - x0) * k / nx for k in (i, i + 1))
+                c, d = (y0 + (y1 - y0) * k / ny for k in (j, j + 1))
+                put("cream", [(a, c, z), (b, c, z), (b, d, z), (a, d, z)], down)
+
+    tile(0.0, ox, iy, oy)
+    tile(ix, ox, 0.0, iy)
+    # (The small lamps let into it over the stands.)
+    for x in (12.0, 35.0, 57.5, 80.0, 101.5):
+        for y in (72.0, 93.0, 108.5):
+            put("fixture", [(x + a * 0.5, y + b * 0.5, z - 0.04) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], down)
+    edge = [((0.0, iy), (ix, iy), (0, -1)), ((ix, 0.0), (ix, iy), (-1, 0)), ((0.0, oy), (ox, oy), (0, 1)), ((ox, 0.0), (ox, oy), (1, 0))]
+    for a, b, o in edge:
+        wall("cream", a, b, (z, z + 1.4), (z, z + 1.4), o)
+    if open_roof:
+        # (White baffles hung up in the opening, one square with the court, the
+        # next across it.)
+        x0, y0, gap = 6.0, 6.0, 12.0
+        for i in range(9):
+            for j in range(5):
+                x, y = x0 + gap * i, y0 + gap * j
+                along = (i + j) % 2 == 0
+                a, b = ((x - 3.6, y), (x + 3.6, y)) if along else ((x, y - 3.6), (x, y + 3.6))
+                for s in (-1, 1):
+                    wall("concreteL", a, b, (67.5, 69.4), (67.5, 69.4), (0, s) if along else (s, 0))
+    else:
+        # (As built: closed, a dark slot along each side for the floodlights, two
+        # across; in the middle a big dark drum.)
+        for x0, x1 in ((0.0, 47.0), (49.0, 114.0)):
+            tile(x0, x1, 0.0, 63.0)
+        for a, b, o in (((0.0, 63.0), (47.0, 63.0), (0, 1)), ((49.0, 63.0), (114.0, 63.0), (0, 1)), ((47.0, 0.0), (47.0, 63.0), (1, 0)), ((49.0, 0.0), (49.0, 63.0), (-1, 0)), ((114.0, 0.0), (114.0, 63.0), (1, 0))):
+            wall("black", a, b, (z, z + 1.4), (z, z + 1.4), o)
+        # (Hatches in it, as many as a photo from one end shows.)
+        for x, y, hx, hy in ((98.0, 55.0, 2.7, 7.0), (98.0, -55.0, 2.7, 7.0), (63.9, -14.8, 2.3, 3.7), (65.7, 0.0, 3.6, 3.7)):
+            out.append({"mat": "black", "pts": [(47.0 + x + a * hx, 25.0 + y + b * hy, z - 0.04) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "out": down})
+        n, foot = 24, 56.6
+        ring = lambda r, k, h: (47.0 + r * math.cos(2 * math.pi * k / n), 25.0 + r * math.sin(2 * math.pi * k / n), h)  # noqa: E731
+        for k in range(n):
+            m = (math.cos(2 * math.pi * (k + 0.5) / n), math.sin(2 * math.pi * (k + 0.5) / n))
+            out.append({"mat": "plaster", "pts": [ring(7.6, k, foot), ring(7.6, k + 1, foot), ring(9.4, k + 1, z), ring(9.4, k, z)], "out": (*m, -0.2)})
+            out.append({"mat": "plaster", "pts": [ring(7.6, k, foot), ring(7.6, k + 1, foot), ring(5.6, k + 1, foot + 0.5), ring(5.6, k, foot + 0.5)], "out": (0, 0, -1)})
+        out.append({"mat": "black", "pts": [ring(5.6, 2 * k, foot + 0.6) for k in range(n // 2)], "out": (0, 0, -1)})
+    return out
+
+
+# (The sections' numbers' places round a quarter, an end's to a side's.)
+_MEM_DISCS_UP = (6.0, 19.4, 32.4, 45.1, 58.2, 72.0, 84.6)
+_MEM_DISCS_LOW = (6.5, 24.0, 41.0, 62.0, 83.0)
+
+
+def _mem_numbers():
+    # The numbers on those discs, pale on both: 1 to 26 round the walk, 51 to 86
+    # round the rim, each run on from quarter to quarter.
+    out = []
+
+    def put(n, x, y, z, o):
+        text = str(n)
+        out.append({"text": text, "at": (47.0 + x + 0.2 * o[0], 25.0 - y - 0.2 * o[1], z), "facing": (-o[0], o[1]), "w": 0.72 * len(text) - (0.3 if text[-1] == "1" else 0.0), "h": 1.15, "mat": "concreteL", "bold": 0.02})
+
+    low, up = 25.0 + _MEM_FRONT - _MEM_C[1] - 0.4, _MEM_C[1] + 148.7
+    ring = 25.0 + _MEM_FRONT - 0.1
+    for sx, sy, first, first_up, step in ((-1, 1, 8, 61, 1), (1, 1, 20, 77, -1), (1, -1, 21, 79, 1), (-1, -1, 7, 59, -1)):
+        for i, a in enumerate(_MEM_DISCS_UP):
+            x, y = _mem_at(a, _mem_lerp(a, _MEM_RIM) - 0.6)
+            put(first_up + step * i, sx * x, sy * y, _mem_lerp(a, _MEM_RIM, 2) - 2.6, (sx * math.cos(math.radians(a)), sy * math.sin(math.radians(a))))
+        put(first_up + step * 7, sx * 30.3, sy * up, 57.9, (0, sy))
+        for i, a in enumerate(_MEM_DISCS_LOW):
+            x, y = _mem_at(a, low)
+            put(first + step * i, sx * x, sy * y, 23.3, (sx * math.cos(math.radians(a)), sy * math.sin(math.radians(a))))
+        put(first + step * 5, sx * 37.0, sy * ring, 23.3, (0, sy))
+    for s, n, m in ((1, 14, 69), (-1, 1, 51)):
+        put(n, 0.0, s * ring, 23.3, (0, s))
+        put(m, 0.0, s * up, 57.9, (0, s))
+    for s, n in ((-1, 60), (1, 78)):
+        put(n, s * (_MEM_C[0] + 119.6), 0.0, 42.2, (s, 0))
+    assert len({d["text"] for d in out}) == 62
+    return out
+
+
+def _mem_boxes():
+    # The platforms hung under the ceiling's edges, each on four rods, a rail
+    # round it; a step at each lower aisle's foot.
+    out = []
+    at = [(0.0, 112.0), (50.0, 112.0), (105.0, 112.0), (113.0, 48.0)]
+    for x, y in at:
+        for sx in (-1, 1) if x else (1,):
+            for sy in (-1, 1):
+                cx, cy = 47.0 + sx * x, 25.0 + sy * y
+                hx, hy = (4.6, 1.8) if x < 110.0 else (1.8, 4.6)
+                box = lambda x0, x1, y0, y1, z0, z1: out.append({"x": (cx + x0, cx + x1), "y": (cy + y0, cy + y1), "z": (z0, z1), "mat": "steel"})  # noqa: E731,B023
+                box(-hx, hx, -hy, hy, 59.4, 59.8)
+                for s in (-1, 1):
+                    box(-hx, hx, s * hy - 0.08, s * hy + 0.08, 62.0, 62.16)
+                    box(s * hx - 0.08, s * hx + 0.08, -hy, hy, 62.0, 62.16)
+                    for t in (-1, 1):
+                        box(s * hx - 0.1, s * hx + 0.1, t * hy - 0.1, t * hy + 0.1, 59.8, _MEM_CEIL["z"])
+    for x in (-45.5, -15.2, 15.2, 45.5):
+        for s in (-1, 1):
+            y0, y1 = sorted((25.0 - s * 58.3, 25.0 - s * 59.55))
+            out.append({"x": (47.0 + x - 2.0, 47.0 + x + 2.0), "y": (y0, y1), "z": (5.0, 6.4), "mat": "tread"})
+    return out
+
+
+def _mem_blocks():
+    # The seats on the floor, folding chairs on low steps: along each side up to
+    # the first row's front, behind each basket up to the wall there.
+    chair = {"kind": "fourth", "seatW": 1.75, "aisleW": 3.6, "stepMat": "slab", "mats": ("slab", "plaster"), "foot": 0.0}
+    out = []
+    for s in (-1, 1):
+        side = {**chair, "face": 90.0 if s < 0 else 270.0, "w": 117.0, "aisles": (-45.5, -15.2, 15.2, 45.5)}
+        out.append({**side, "at": (47.0, 25.0 + s * 37.6), "rows": 2, "pitch": 2.75, "z0": 0.03, "rise": 0.0})
+        out.append({**side, "at": (47.0, 25.0 + s * 43.1), "rows": 6, "pitch": 2.68, "z0": 0.8, "rise": 0.92})
+        ends = []
+        for r in range(22):
+            x = 57.0 + 2.95 * (r + 1)
+            wx, wy, rx, ry = _MEM_WALL
+            h = 46.0 if x < wx else min(46.0, wy + ry * math.sqrt(max(0.0, 1.0 - ((x - wx) / rx) ** 2)) - 3.0)
+            ends.append((2.95 * r, -h, h))
+        out.append({**chair, "at": (47.0 + s * 57.0, 25.0), "face": 180.0 if s > 0 else 0.0, "w": 92.0, "ends": ends, "rows": 22, "pitch": 2.95, "z0": 0.4, "rise": 0.6, "aisles": (-16.0, 16.0)})
+    return out
+
+
+def _memorial(open_roof):
+    return {
+        "SIDE_BACK": _MEM_SIDE,
+        "END_BACK": 25.0 + _MEM_SIDE - _MEM_C[1] + _MEM_C[0] - 47.0,
+        "RC": 25.0 + _MEM_SIDE - _MEM_C[1],
+        "SEAT_W": 1.75,
+        "WALL": "plain",
+        "SEAT": "#17306f",
+        "SEAT_UPPER": "#5f111b",
+        "SEAT_THIRD": "#17306f",
+        "SEAT_FOURTH": "#36497a",
+        "TRIM": "#23467f",
+        "LEATHER": "#b8452e",
+        "PILASTER": "#a39e94",
+        "PANEL": "#77736c",
+        "PLASTER": "#232326",
+        "CREAM": "#b5afa3",
+        "CONCRETE_L": "#c9c6bf",
+        "TREAD": "#8a857b",
+        "SLAB": "#7d786f",
+        "STEPS": "#a5a096",
+        "TUNNEL_WALL": "#4c4a47",
+        "STEEL": "#55504b",
+        "CEIL": "#1c1a19",
+        "HOUSE": 0.12,
+        "ROOF": "grid",
+        "ROOF_Z": 98.0,
+        "CATWALK_Z": 62.0,
+        "GRID": {
+            "x": (30.0, 90.0), "y": (30.0,), "out": (150.0, 120.0), "foot": 76.0, "top": 94.0, "chord": (1.1, 1.3), "web": (0.8, 0.8), "webMat": "steel", "purlins": (20.0, 0.5, 1.2),
+            "lamps": (), "lampZ": 66.0,
+            "floods": {"at": [(55.5, 69.6 if open_roof else 65.4, 67.0, 14, 7.7), *(((115.0, y, 67.0, 2, 3.4) for y in (10.0, 26.0, 42.0)) if open_roof else ())], "power": 1.0},
+            "lit": [(0.0, 96.0, 63.0, 210.0, 24.0)],
+            **({"glow": (64.0, 180.0, 110.0, 8.0)} if open_roof else {}),
+        },
+        "SPEAKERS": [],
+        "FLOOR_RING": "slab",
+        "FLOOR_OUT": 48.0,
+        "BANNERS_BACK": 0.0,
+        "BANNERS_END": 47.0 + 112.0,
+        "BANNERS_END_Z": 63.0,
+        "BANNERS_NEXT": 47.0 - 112.0,
+        "LETTERS": _mem_numbers(),
+        "DECKS": {
+            "at": {"ribbon": _MEM_FRONT, "ribbons": [(_MEM_WALK, 25.2), (_MEM_WALK, 25.2)], "upper": (_MEM_UP["front"], _MEM_UP["z0"]), "top": (130.0, 53.5)},
+            "bends": True,
+            "aisleW": 4.0,
+            "stepLights": False,
+            "decks": _mem_decks(),
+            "strips": _mem_strips(),
+            "panels": _mem_panels(open_roof),
+            "boxes": _mem_boxes(),
+            "blocks": _mem_blocks(),
+        },
+    }
+
+
+# (Its ceiling closed, as it was built; opened over the floor, as a video of 1992
+# has it.)
+ARENAS["memorialColiseum"] = _memorial(False)
+ARENAS["memorialColiseum90"] = _memorial(True)
+
+
 # COLEMAN COLISEUM, Tuscaloosa (1968), the University of Alabama's - and, in
 # grey, one of the buildings a school with 15,000 to 18,000 seats plays in
 # (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off ten photos from its
