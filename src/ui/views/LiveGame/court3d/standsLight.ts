@@ -177,7 +177,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	xfinity: [0.026, 0.02],
 	// (College: the Schottenstein Center, 132 pictures of 7 home games, December
 	// 2026.)
-	schott: [0.028, 0.028],
+	schott: [0.022, 0.032],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
