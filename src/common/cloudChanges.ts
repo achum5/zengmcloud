@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2285,
+		date: "2026-12-26",
+		text: "In 3D games, players move with more purpose. A teammate without the ball holds his line when he runs and stands still as much as NBA players do, instead of changing direction for no reason, and defenders no longer keep shifting back and forth in front of the ball.",
+	},
+	{
 		n: 2284,
 		date: "2026-12-26",
 		text: "In 3D games, fast breaks are run more like the NBA's: the ball is pushed up the floor and given up near the basket more often, instead of thrown over everybody to a teammate running in for a layup, and a player who wins the ball takes off with it sooner.",

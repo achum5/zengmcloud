@@ -50,7 +50,7 @@ test("a twitch there and back within a second mostly goes, the ends stay", () =>
 	const x = tenths.map((k) => k * 0.4);
 	const y = tenths.map((k) => 25 + 0.3 * Math.sin((k * 2 * Math.PI) / 6));
 	const { xs, ys } = through(x, y);
-	const most = Math.max(...[...ys.slice(10, 50)].map((v) => Math.abs(v - 25)));
+	const most = Math.max(...ys.slice(10, 50).map((v) => Math.abs(v - 25)));
 	expect(most).toBeLessThan(0.1);
 	for (const k of [0, 1, 2, 3, 59]) {
 		expect(xs[k]).toBeCloseTo(x[k]!, 4);
