@@ -179,7 +179,7 @@ export const thereForIt = (
 const PICKS_FROM = 4;
 type PickUp = { pid: number; t: number; run: HisRun };
 // (Asked before the floor has laid anything.)
-export const pickUpsOf = (tl: CourtTimeline): PickUp[] => {
+export const pickUpsOf = (tl: CourtTimeline & { from?: number }): PickUp[] => {
 	const picks: PickUp[] = [];
 	for (const [i, s] of tl.ball.entries()) {
 		const was = tl.ball[i - 1];

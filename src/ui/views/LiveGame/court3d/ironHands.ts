@@ -21,7 +21,7 @@ import type { Limb, V3 } from "./poses.ts";
 const LIP_IN = 0.6;
 const LIP_UP = 0.8;
 // (Both hands on it: this far apart, half of it.)
-export const LIP_HALF = 0.42;
+const LIP_HALF = 0.42;
 
 // The middle of the ring a spot on the floor is nearest.
 export const ringBy = (x: number): { x: number; y: number; z: number } => ({
@@ -80,9 +80,6 @@ export const slamHand = (
 		smooth((ms - LIP_FROM_MS) / (down - LIP_FROM_MS + OFF_BALL_MS)) *
 		(1 - smooth((ms - LIP_TILL_MS) / LIP_OFF_MS)),
 });
-// (No lower than this over the iron does his hand go with the ball, feet: the
-// ball's middle.)
-export const SLAM_LOW = 0;
 
 // A HAND ON THE IRON ONLY AS FAR AS HIS ARM GOES: how much of it, his wrist's
 // place on it so far (feet) past where a straight arm gets to from his shoulder

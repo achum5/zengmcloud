@@ -159,7 +159,6 @@ import {
 	outOfRing,
 	ringBy,
 	slamHand,
-	SLAM_LOW,
 	SLAM_MS,
 } from "./ironHands.ts";
 import { type Torso, torsoShape } from "./bodyShape.ts";
@@ -26871,7 +26870,7 @@ export const slammed = (
 		const at = ballOn(tl, i, Math.min(t, seg.t1 - 0.01), bodyFor, 0);
 		return {
 			slam: {
-				ball: { x: at.x, y: at.y, z: Math.max(RIM_Z + SLAM_LOW, at.z) },
+				ball: { x: at.x, y: at.y, z: Math.max(RIM_Z, at.z) },
 				lip,
 			},
 			...(ball >= 1 ? { holding: true, grip: undefined } : { grip: ball }),
