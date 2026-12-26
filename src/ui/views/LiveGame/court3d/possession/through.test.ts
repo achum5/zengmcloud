@@ -5363,6 +5363,10 @@ test("an unmarked retreat into a downhill reversal keeps the setup on both ends"
 			defender.team = team === 0 ? 1 : 0;
 			defender.pid = 2;
 			const tracks = new Map([[1, handler], [2, defender]]);
+			const eased = structuredClone(handler);
+			eased.moves[0]!.steady = true;
+			const facing = structuredClone(handler);
+			facing.moves[0]!.face = team === 0 ? -1 : 1;
 			assert.strictEqual(throughDrives(tracks), covered ? 0 : 1);
 			assert.deepEqual(setup, before[0]);
 			if (covered) {
@@ -5372,6 +5376,21 @@ test("an unmarked retreat into a downhill reversal keeps the setup on both ends"
 				assert.isAtLeast(shape.vc, 11);
 				assert.strictEqual(shape.v1, 4.8);
 				assert.strictEqual(attack.t1, 4400);
+			}
+			for (const staged of [eased, facing]) {
+				const original = structuredClone(staged.moves[0]);
+				const pressure = new Map([[1, staged], [2, defender]]);
+				assert.strictEqual(throughDrives(pressure), covered ? 0 : 1);
+				assert.deepEqual(staged.moves[0], original);
+				assert.deepEqual(staged.moves[1], attack);
+				assert.strictEqual(throughDrives(pressure), 0);
+				// A marked moving join must never become a size-up.
+				const moving = structuredClone(staged);
+				moving.moves[1] = structuredClone(before[1]!);
+				moving.moves[0]!.v1 = moving.moves[1]!.v0 = 5.7;
+				const untouched = structuredClone(moving.moves);
+				assert.strictEqual(throughDrives(new Map([[1, moving], [2, defender]])), 0);
+				assert.deepEqual(moving.moves, untouched);
 			}
 			assert.strictEqual(throughDrives(tracks), 0);
 		}

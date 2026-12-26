@@ -4327,16 +4327,34 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			const scale = Math.max(Math.hypot(dx, dy), 1e-6) * Math.max(Math.hypot(rx, ry), 1e-6);
 			return (dx * rx + dy * ry) / scale >= DRIVE_AT;
 		};
+		// A moving entry or fixed setup owns its clock through a plant.
+		// Unmarked reversals use the same turn geometry on either curve.
+		const startsNewAttack = (first: Move, leg: Move, next: Move, fixed: boolean) => {
+			if (leg.t1 !== next.t0 || leg.to.x !== next.from.x || leg.to.y !== next.from.y ||
+				leg.v1 || next.v0) {
+				return false;
+			}
+			const attacking = downhill(first.from, leg.to);
+			const leavingLane = !downhill(next.from, next.to);
+			if (plantedJoin(leg, next)) {
+				return fixed || !attacking || leavingLane;
+			}
+			// A retreat reverses a downhill path, unlike a lateral entry.
+			const escape = attacking && leavingLane;
+			const counter = !attacking && !leavingLane && downhill(leg.to, leg.from);
+			return (escape || counter) && len(leg) >= STOOD && len(next) >= STOOD &&
+				driveTurn(leg, next) === undefined;
+		};
 		const moves = tr.moves;
 		let restart = -1;
 		for (let i = 0; i < moves.length; i++) {
 			const m = moves[i]!;
 			const prev = moves[i - 1];
-			// Keep staged movement intact, but let an explicit plant
+			// Keep staged movement intact, but let a full stop
 			// release the following attack onto its own clock.
 			if (stagedDribble(m)) {
 				const next = moves[i + 1];
-				if (next && next.t0 === m.t1 && plantedJoin(m, next)) {
+				if (next?.anim === "dribble" && startsNewAttack(m, m, next, true)) {
 					restart = i + 1;
 				}
 				continue;
@@ -4367,20 +4385,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				) {
 					break;
 				}
-				// A running entry pins the approach. Across a full stop, only
-				// group downhill attacks together. A lateral or retreat dribble
-				// keeps its own timing on either side of the plant.
-				const attacking = downhill(m.from, leg.to);
-				const leavingLane = !downhill(o.from, o.to);
-				// For unmarked turns, read both directions from the pivot.
-				// A retreat reverses a downhill path, unlike a lateral entry.
-				const escape = attacking && leavingLane;
-				const counter = !attacking && !leavingLane && downhill(leg.to, leg.from);
-				const stoppedTurn = (escape || counter) && !leg.v1 && !o.v0 &&
-					leg.to.x === o.from.x && leg.to.y === o.from.y &&
-					len(leg) >= STOOD && len(o) >= STOOD && driveTurn(leg, o) === undefined;
-				if (leg.t1 === o.t0 && (stoppedTurn ||
-					(plantedJoin(leg, o) && (m.v0 || carry || !attacking || leavingLane)))) {
+				if (startsNewAttack(m, leg, o, Boolean(m.v0 || carry))) {
 					restart = k + 1;
 					break;
 				}
