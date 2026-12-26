@@ -816,6 +816,40 @@ CROWN = SPEC.get("CROWN") if SPEC.get("ROOF") == "crown" else None
 HUNG = SPEC.get("HUNG") if SPEC.get("ROOF") == "hung" else None
 
 
+# (SADDLE, ROOF "saddle" - the Seattle Center Coliseum's, KeyArena's after it: a
+# roof of cables in four quarters, each of them straight along the court and
+# straight across it, so that it hangs down between its corners. All of it from
+# the middle of the floor. `half`: how far out it goes, `z`: how high it is in
+# the middle, at the middle of a side or an end, at a corner. `cables`: (how far
+# apart, how wide, their material), thin dark lines under the deck (ROOF_MAT)
+# both ways. `purlins`: (how far apart, w, h), bars under it straight out to the
+# wall they are nearest, from the cornerwise trusses on. `mat`: its steel's.
+# `ridge`: along each of the four lines from the middle to a side's or an end's,
+# "r": (from, to), "foot", "top": how high its chords are at each, two trusses
+# "w" apart, "panel" ft to a bend, "chord", "web"; "lamps": (how many, from r, to
+# r) between the two, tipped at the court; or "cloth": (material, how wide
+# at each end), a dark cloth hung round it. `hips`: the four cornerwise
+# ones, "to": how far out along the court and across it, "deep", "panel", "chord",
+# "web", "foot": the post's under their far end; "floods": (how far out, how many each
+# side of it, how far apart). `walk`: a catwalk round under it, [(x, y), ...] a
+# quarter's bends, "under" the deck, "deep", "w", "gap" between its posts.
+# `frame`: a light steel grid hung over the floor (half its length, half its
+# width, z, how deep, how far apart its bars along the court). `ring`: a frame of
+# lamps hung over the middle (r, foot, top, how many sides). `heads`: what stands
+# at the middle of each side and end under the ridge's foot: "mat", "boxes": [(from,
+# to, foot, top, half how wide), ...], "legs": [((ft along, out, z), (the same),
+# how thick), ...] both ways of its middle. `arrays`: speakers as HIP's, in every
+# quarter; `drums`: round ones, [(x, y, foot, top, r), ...] in every quarter; `cases` as TIMBER's; `court` as HIP's.)
+SADDLE = SPEC.get("SADDLE") if SPEC.get("ROOF") == "saddle" else None
+
+
+def saddle_z(x, y):
+    # How high its deck is over (x, y).
+    (z0, zm, zc), h = SADDLE["z"], SADDLE["half"]
+    u, v = min(1.0, abs(x - CX) / h), min(1.0, abs(y - CY) / h)
+    return z0 * (1 - u) * (1 - v) + zm * (u * (1 - v) + v * (1 - u)) + zc * u * v
+
+
 def hung_z(x, y):
     # How high its cables are over (x, y).
     r = math.hypot(x - CX, y - CY)
@@ -4032,6 +4066,177 @@ def build_crown():
     print("crown: lamps", len(LIGHTS))
 
 
+def build_saddle():
+    T, CL, W = SADDLE, SPEC.get("ROOF_MAT", "ceiling"), SADDLE.get("mat", "steel")
+    h, turned, down = T["half"], [(1, 1), (-1, 1), (-1, -1), (1, -1)], (0, 0, -1)
+    under = lambda q, x, y, d=0.0: (CX + q[0] * x, CY + q[1] * y, saddle_z(CX + x, CY + y) - d)
+    mix = lambda a, b, t: tuple(p + (q - p) * t for p, q in zip(a, b))
+
+    def spots(at, every, half):
+        # So many floodlights in a row, each a box tipped at the court.
+        for i in range(-half, half + 1):
+            p = Vector(at) + Vector(every) * i
+            a = (Vector((CX + (p.x - CX) * 0.35, CY + (p.y - CY) * 0.2, 0.0)) - p).normalized()
+            u = a.cross(Vector((0, 0, 1))).normalized()
+            v = u.cross(a)
+            box("black", p - a * 0.55, (a, u, v), (0.5, 0.95, 0.75))
+            face("fixture", [p + u * (0.8 * b) + v * (0.6 * c) for b, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))], a)
+            LIGHTS.append(tuple(p + a * 0.4))
+
+    def truss(a, b, za, zb, panel, chord, web):
+        # One from a to b (x, y), its lower and upper chords' heights at each.
+        n = max(2, int(round(math.dist(a, b) / panel)))
+        p = lambda i, k: (*mix(a, b, i / n), za[k] + (zb[k] - za[k]) * i / n)
+        for k in (0, 1):
+            beam(W, p(0, k), p(n, k), chord, chord, step=36.0)
+        for i in range(n):
+            beam(W, p(i, i % 2), p(i + 1, (i + 1) % 2), web, web)
+
+    # The deck, bent no more than a square of it can say; its cables.
+    n = 10
+    for q in turned:
+        for i in range(n):
+            for j in range(n):
+                p = [under(q, h * a / n, h * b / n) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                # (Not flat: in two, along the way it sags.)
+                face(CL, [p[0], p[1], p[2]], down)
+                face(CL, [p[0], p[2], p[3]], down)
+        every, w, mat = T["cables"]
+        for k in range(1, int(h / every) + 1):
+            c = k * every
+            for i in range(4):
+                a, b = h * i / 4, h * (i + 1) / 4
+                for turn in (lambda s, t: (s, t), lambda s, t: (t, s)):
+                    face(mat, [under(q, *turn(*v), 0.3) for v in ((a, c - w / 2), (b, c - w / 2), (b, c + w / 2), (a, c + w / 2))], down)
+    if T.get("purlins"):
+        every, w, deep = T["purlins"]
+        for q in turned:
+            for k in range(1, int(h / every)):
+                c = k * every
+                for turn in (lambda s, t: (s, t), lambda s, t: (t, s)):
+                    m = max(2, int(math.ceil((h - c) / 45.0)))
+                    for i in range(m):
+                        beam(W, under(q, *turn(c, c + (h - c) * i / m), 0.9), under(q, *turn(c, c + (h - c) * (i + 1) / m), 0.9), w, deep)
+    # Down each of its four ridges.
+    R = T.get("ridge")
+    for (ux, uy) in ((1, 0), (-1, 0), (0, 1), (0, -1)) if R else ():
+        r0, r1 = R["r"]
+        at = lambda r, s, z: (CX + ux * r - uy * s, CY + uy * r + ux * s, z)
+        fz, tz = (lambda t, v=v: v[0] + (v[1] - v[0]) * t for v in (R["foot"], R["top"]))
+        if R.get("cloth"):
+            mat, (w0, w1) = R["cloth"]
+            m = 5
+            for i in range(m):
+                a, b = i / m, (i + 1) / m
+                sec = lambda t: [at(r0 + (r1 - r0) * t, s * (w0 + (w1 - w0) * t) / 2, z(t)) for s, z in ((-1, tz), (-1, fz), (1, fz), (1, tz))]
+                p, r = sec(a), sec(b)
+                for k, o in enumerate(((uy, -ux, 0), (0, 0, -1), (-uy, ux, 0))):
+                    face(mat, [p[k], p[k + 1], r[k + 1], r[k]], o)
+            face(mat, sec(0.0), (-ux, -uy, 0))
+        else:
+            for s in (-1, 1):
+                a, b = at(r0, s * R["w"] / 2, 0)[:2], at(r1, s * R["w"] / 2, 0)[:2]
+                truss(a, b, (R["foot"][0], R["top"][0]), (R["foot"][1], R["top"][1]), R["panel"], R["chord"], R["web"])
+            k = max(2, int(round((r1 - r0) / R["panel"] / 2)))
+            for i in range(k + 1):
+                t = i / k
+                r = r0 + (r1 - r0) * t
+                for z in (fz, tz):
+                    beam(W, at(r, -R["w"] / 2, z(t)), at(r, R["w"] / 2, z(t)), R["web"], R["web"])
+        if R.get("lamps"):
+            k, a, b = R["lamps"]
+            for i in range(k):
+                r = a + (b - a) * i / (k - 1)
+                t = (r - r0) / (r1 - r0)
+                spots(at(r, 0.0, fz(t) + 1.0), (0.0, 0.0, 0.0), 0)
+    # Its cornerwise trusses, each from the middle to its post.
+    H = T.get("hips")
+    for q in turned if H else ():
+        (x, y), m = H["to"], H.get("bend", 3)
+        for i in range(m):
+            t0, t1 = 0.06 + 0.94 * i / m, 0.06 + 0.94 * (i + 1) / m
+            a, b = under(q, x * t0, y * t0, 1.6), under(q, x * t1, y * t1, 1.6)
+            truss(a[:2], b[:2], (a[2] - H["deep"], a[2]), (b[2] - H["deep"], b[2]), H["panel"], H["chord"], H["web"])
+        e = under(q, x, y, 1.6)
+        if H.get("foot"):
+            beam(W, (e[0], e[1], H["foot"]), (e[0], e[1], e[2]), H["chord"] * 1.3, H["chord"] * 1.3)
+        for r, k, gap in H.get("floods", ()):
+            t = r / math.hypot(x, y)
+            c = under(q, x * t, y * t, 2.6 + H["deep"])
+            v = Vector((-q[1] * y, q[0] * x, 0)).normalized() * gap
+            beam(W, Vector(c) - v * (k + 0.5) + Vector((0, 0, 1.0)), Vector(c) + v * (k + 0.5) + Vector((0, 0, 1.0)), 0.4, 0.4)
+            spots(c, v, k)
+    # The catwalk round under it: its floor, a rail each side, posts between.
+    K = T.get("walk")
+    if K:
+        bends, half = K["at"], K["w"] / 2
+        ring = [(q[0] * x, q[1] * y) for q, o in ((turned[0], 1), (turned[3], -1), (turned[2], 1), (turned[1], -1)) for x, y in bends[::o]]
+        ring = [p for i, p in enumerate(ring) if p != ring[i - 1]]
+        for (xa, ya), (xb, yb) in zip(ring, ring[1:] + ring[:1]):
+            za, zb = (saddle_z(CX + x, CY + y) - K["under"] for x, y in ((xa, ya), (xb, yb)))
+            a, b = Vector((CX + xa, CY + ya, za)), Vector((CX + xb, CY + yb, zb))
+            side = Vector((ya - yb, xb - xa, 0)).normalized() * half
+            up = Vector((0, 0, K["deep"]))
+            beam(W, a, b, K["w"], 0.4, step=36.0)
+            k = max(1, int(round((b - a).length / K["gap"])))
+            for s in (-1, 1):
+                beam(W, a + side * s + up, b + side * s + up, 0.4, 0.4, step=36.0)
+                for i in range(k):
+                    p, r = a + (b - a) * (i / k) + side * s, a + (b - a) * ((i + 1) / k) + side * s
+                    beam(W, p, p + up, 0.25, 0.25)
+                    beam(W, *((p, r + up) if i % 2 else (p + up, r)), 0.22, 0.22)
+    # What hangs over the floor: the steel grid, the frame of lamps, speakers.
+    if T.get("frame"):
+        fx, fy, z, deep, every = T["frame"]
+        k = int(round(2 * fx / every))
+        xs = [CX - fx + 2 * fx * i / k for i in range(k + 1)]
+        for x in xs:
+            beam(W, (x, CY - fy, z), (x, CY + fy, z), 0.55, 0.9, step=36.0)
+        ys = [CY - fy + 2 * fy * i / 4 for i in range(5)]
+        for y in ys:
+            beam(W, (xs[0], y, z + deep), (xs[-1], y, z + deep), 0.8, 0.8, step=36.0)
+        # (Its two long edges, bent up and down between the bars' ends.)
+        for y in (ys[0], ys[-1]):
+            for i in range(k):
+                beam(W, (xs[i], y, z if i % 2 else z + deep), (xs[i + 1], y, z + deep if i % 2 else z), 0.45, 0.45)
+        for x in (xs[0], xs[k // 2], xs[-1]):
+            for y in (ys[0], ys[-1]):
+                pipe("steel", (x, y, z + deep), (x, y, saddle_z(x, y) - 0.5), 0.07, 4)
+    if T.get("ring"):
+        r, z0, z1, k = T["ring"]
+        p = [(CX + r * math.cos(2 * math.pi * i / k), CY + r * math.sin(2 * math.pi * i / k)) for i in range(k)]
+        for i in range(k):
+            a, b = p[i], p[(i + 1) % k]
+            truss(a, b, (z0, z1), (z0, z1), 5.0, 0.4, 0.25)
+            beam(W, (*a, z0), (*a, z1), 0.4, 0.4)
+            beam(W, (*a, z0), (CX, CY, z0), 0.35, 0.35)
+            for t in (0.25, 0.75):
+                x, y = mix(a, b, t)
+                floodlight(Vector((CX + (x - CX) * 0.8, CY + (y - CY) * 0.8, z0 - 0.4)))
+                LIGHTS.append((CX + (x - CX) * 0.8, CY + (y - CY) * 0.8, z0 - 0.9))
+            if i % 2 == 0:
+                pipe("steel", (*a, z1), (*a, saddle_z(*a) - 0.5), 0.06, 4)
+    D = T.get("heads")
+    for (ux, uy) in ((1, 0), (-1, 0), (0, 1), (0, -1)) if D else ():
+        at = lambda s, r, z: Vector((CX + ux * r - uy * s, CY + uy * r + ux * s, z))
+        for r0, r1, z0, z1, half in D["boxes"]:
+            box(D["mat"], at(0.0, (r0 + r1) / 2, (z0 + z1) / 2), ((ux, uy, 0), (-uy, ux, 0), (0, 0, 1)), ((r1 - r0) / 2, half, (z1 - z0) / 2))
+        for a, b, w in D["legs"]:
+            for s in (-1, 1):
+                beam(D["mat"], at(s * a[0], *a[1:]), at(s * b[0], *b[1:]), w, w, step=16.0)
+    for x, y, z0, z1, r in T.get("drums", ()):
+        for u, v in turned:
+            p = (CX + u * x, CY + v * y)
+            pipe("black", (*p, z0), (*p, z1), r, 10)
+            face("black", [(p[0] + r * math.cos(i * math.pi / 5), p[1] + r * math.sin(i * math.pi / 5), z0) for i in range(10)], down)
+    hang_cases(T.get("cases", ()), T.get("caseMat", "column"), saddle_z)
+    for x, y, z, way_, boxes in T.get("arrays", ()):
+        for q in turned:
+            t = math.radians(way_)
+            speaker(CX + q[0] * x, CY + q[1] * y, z, q[0] * math.cos(t), q[1] * math.sin(t), boxes=boxes, w=4.0, h=1.6, d=2.6, hang=saddle_z(CX + x, CY + y) - 0.5, mat="black", curl=-40.0)
+    print("saddle: court lamps", len(LIGHTS))
+
+
 def build_hung():
     H, CL = HUNG, SPEC.get("ROOF_MAT", "ceiling")
     n, (ri, ro, rf, rt) = H["n"], H["ring"]
@@ -4298,6 +4503,10 @@ elif HUNG:
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     build_hung()
     hang_banners(hung_z)
+elif SADDLE:
+    TRUSS_X, CW_LEGS, LIGHTS = [], [], []
+    build_saddle()
+    hang_banners(saddle_z)
 elif ROOF == "frames":
     # The deck: the ceiling's boards (ROOF_MAT), in squares.
     RG = 20.0
@@ -5798,9 +6007,9 @@ if STRIP_LAMPS:
 LAMP_SHARE = even / len(LIGHTS) if SPEC.get("LAMP_GROUPS") else 1.0
 if GRID and GRID.get("floods"):
     LAMP_SHARE = GRID["floods"].get("power", 1.0) * 52 / len(LIGHTS)
-if HIP or CROWN:
+if HIP or CROWN or SADDLE:
     # (As much in all from the diamond's lamps as from a catwalk's.)
-    LAMP_SHARE = (HIP or CROWN).get("court", 1.0) * 52 / len(LIGHTS)
+    LAMP_SHARE = (HIP or CROWN or SADDLE).get("court", 1.0) * 52 / len(LIGHTS)
 if ROOF == "grid" and GRID.get("banks"):
     LAMP_SHARE = GRID["banks"]["court"] * 52 / len(LIGHTS)
 if ROOF == "closed":
@@ -5868,7 +6077,7 @@ for (cx, cy, sx, sy) in [
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
-    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else (hip_z(cx, cy) - 14) if HIP else (crown_z(cx, cy) - 14) if CROWN else (hung_z(cx, cy) - 5) if HUNG else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else (hip_z(cx, cy) - 14) if HIP else (crown_z(cx, cy) - 14) if CROWN else (hung_z(cx, cy) - 5) if HUNG else (saddle_z(cx, cy) - 14) if SADDLE else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 for x, y, z, w, d in GRID.get("lit", ()) if GRID else ():
     for s_ in (-1, 1):
         add_area("houseUp", (CX + x, CY + s_ * y, z), (w, d), 160000 * HOUSE)
@@ -6941,6 +7150,8 @@ def export_bowl(path):
     objs = [o for o in objs if len(o.data.polygons)]
     if FACE_FIX:
         face_the_floor([o for o in objs if o is not probe and o.name != "seatm"], seats)
+        # (Nor one whose every face nobody sees.)
+        objs = [o for o in objs if len(o.data.polygons)]
     for o in objs:
         # (On each face's corners: where a row's tread meets its riser the
         # two are lit differently.)

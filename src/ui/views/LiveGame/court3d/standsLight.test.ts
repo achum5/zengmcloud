@@ -117,11 +117,16 @@ describe("how light the stands are", () => {
 	test("down by the floor each building's own: Golden State's front row in the light, Chicago's not", () => {
 		const all = Object.values(FLOOR_ON_TV).map((tv) => downLight(tv));
 		const seats = Object.entries(FLOOR_ON_TV)
-			.filter(([key]) => !(key in COLLEGE_BOWLS))
+			.filter(
+				([key]) =>
+					!(key in COLLEGE_BOWLS) &&
+					!ARENA_BOWLS[key]?.homes?.every(({ to }) => to !== undefined),
+			)
 			.map(([, tv]) => downLight(tv).seats)
 			.sort((a, b) => a - b);
 		// (The middle one's of the NBA's as they were made: the colleges' small
-		// gyms are lighter, more of them each time.)
+		// gyms are lighter, more of them each time. The NBA's of today, too: of
+		// one closed since there is seldom a picture to measure it off.)
 		assert.closeTo(seats[seats.length >> 1]!, 1, 0.05);
 		assert.isAbove(
 			downLight(FLOOR_ON_TV.goldenstate).seats,
