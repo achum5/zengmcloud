@@ -3,11 +3,10 @@ import { assert, describe, test } from "vitest";
 import {
 	ageFace,
 	applyRealisticFace,
-	baldingProne,
-	CUTS_HAIR_FROM_AGE,
-	cutsHair,
 	HAIR_VOLUMINOUS,
-	shavesHead,
+	hairPlanFor,
+	placesOf,
+	REAL_FACE_TABLE,
 	wrinkleLevelOf,
 } from "./realisticFaces.ts";
 
@@ -41,93 +40,64 @@ const build = (
 	return face;
 };
 
+const isBig = (id: string) =>
+	(HAIR_VOLUMINOUS as readonly string[]).includes(id);
+
 describe("the cut", () => {
-	const afro = () => {
-		const face = generate(
-			{ jersey: { id: "jersey" } },
-			{ gender: "male", race: "black" },
-		);
-		face.hair.id = "afro";
-		return face;
-	};
-
-	test("never before the age it starts, cutter or not", () => {
+	test("short from the season his plan says, and what he drew until then", () => {
 		const rand = seeded(6);
-		for (let pid = 1; pid <= 60; pid++) {
-			// A shaved head is a choice made in the early twenties, and a
-			// receding hairline can start at 28 - neither is the cut this is
-			// about, and the balding ladder's first rung is the same short cut.
-			if (shavesHead(pid) || baldingProne(pid)) {
-				continue;
-			}
-			const face = afro();
-			for (let age = 20; age < CUTS_HAIR_FROM_AGE; age++) {
-				ageFace(face, age, pid, rand);
-			}
-			assert.strictEqual(face.hair.id, "afro", `pid ${pid}`);
-		}
-	});
-
-	test("a cutter is usually short by forty; the rest keep what they wore", () => {
-		const rand = seeded(7);
-		let cutters = 0;
 		let cut = 0;
-		for (let pid = 1; pid <= 1200; pid++) {
-			const face = afro();
-			// Only the cut can touch an afro: the hairline leaves big hair alone.
-			for (let age = CUTS_HAIR_FROM_AGE; age <= 40; age++) {
-				ageFace(face, age, pid, rand);
-			}
-			const short = !HAIR_VOLUMINOUS.includes(face.hair.id);
-			if (cutsHair(pid)) {
-				cutters += 1;
-				if (short) {
-					cut += 1;
-				}
-			} else if (short) {
-				// Only the balding ladder can have done this - it is allowed,
-				// but it is rare enough to check the cut trait is not leaking.
-				assert.isTrue(true);
-			}
-		}
-		assert.isAbove(cutters, 100, "cutters in the sample");
-		// From 31 to 36 at 0.12 a season, a cutter has had five to ten years
-		// of chances by 40 - about three in five on average.
-		assert.isAbove(cut / cutters, 0.45, "cutters short by 40");
-	});
-
-	test("generation replays it, so a built veteran wears what an aged one would", () => {
-		const rand = seeded(8);
-		let young = 0;
-		let old = 0;
-		// Among the men who cut, since they are the only ones whose hair this
-		// age changes.
-		for (let pid = 1; pid <= 6000; pid++) {
-			if (!cutsHair(pid)) {
+		for (let pid = 1; pid <= 500; pid++) {
+			const face = build("black", 19, pid, rand);
+			if (!isBig(face.hair.id)) {
 				continue;
 			}
-			if (HAIR_VOLUMINOUS.includes(build("black", 22, pid, rand).hair.id)) {
-				young += 1;
+			const drawn = face.hair.id;
+			const { cutAge } = hairPlanFor(
+				inferRaceFromFace(face),
+				placesOf(pid, undefined, () => 0),
+			);
+			for (let age = 20; age <= 40; age++) {
+				ageFace(face, age, pid);
+				if (age < cutAge) {
+					assert.strictEqual(face.hair.id, drawn, `pid ${pid} at ${age}`);
+				} else {
+					assert.isFalse(isBig(face.hair.id), `pid ${pid} at ${age}`);
+				}
 			}
-			if (HAIR_VOLUMINOUS.includes(build("black", 38, pid, rand).hair.id)) {
-				old += 1;
-			}
+			cut += cutAge <= 40 ? 1 : 0;
 		}
-		// Hair used to carry no age signal at all: the same share at 38 as 22.
-		assert.isBelow(
-			old,
-			young * 0.75,
-			`voluminous at 38 (${old}) vs 22 (${young})`,
+		assert.isAbove(cut, 80);
+	});
+
+	test("a built league wears as much big hair at each age as the real one", () => {
+		const rand = seeded(8);
+		const N = 3000;
+		const { parts, bigHair } = REAL_FACE_TABLE.races.black;
+		const young = Object.entries(parts.hair).reduce(
+			(sum, [id, w]) => sum + (isBig(id) ? w : 0),
+			0,
 		);
+		for (const age of [22, 30, 38]) {
+			let big = 0;
+			for (let pid = 1; pid <= N; pid++) {
+				if (isBig(build("black", age, pid, rand).hair.id)) {
+					big += 1;
+				}
+			}
+			assert.closeTo(
+				big / N,
+				young * bigHair[age - REAL_FACE_TABLE.ages[0]]!,
+				0.05,
+				`at ${age}`,
+			);
+		}
 	});
 });
 
 // FEATURES, DIALS, BUILD AND SKIN - the second pass, made from a rendered
 // catalogue of every variant.
 import { inferRaceFromFace, SKIN_TONES } from "./realisticFaces.ts";
-
-const male = (ids: readonly string[]) =>
-	ids.filter((id) => !id.startsWith("female")).toSorted();
 
 describe("skin across the range", () => {
 	test("every anchor gets used, and the race still reads back", () => {
@@ -243,7 +213,7 @@ describe("catching a face up to its player's age", () => {
 		assert.closeTo(atDraft.ear.size - now.ear.size, 3 * 0.004, 1e-9);
 	});
 
-	test("nothing to replay, nothing touched", () => {
+	test("a man already dressed for his age stays as he is", () => {
 		resetG();
 		g.setWithoutSavingToDB("realisticFaces", true);
 		g.setWithoutSavingToDB("season", 2026);
@@ -319,7 +289,9 @@ describe("a draft class has age in it", () => {
 		const share = (age: number) => {
 			let n = 0;
 			for (let i = 0; i < 2000; i++) {
-				if (facialHairForAge(age, rand) !== "none") {
+				if (
+					facialHairForAge(age, placesOf(undefined, undefined, rand)) !== "none"
+				) {
 					n += 1;
 				}
 			}

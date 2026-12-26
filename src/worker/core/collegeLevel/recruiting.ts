@@ -1,4 +1,5 @@
 import { placeCollegePlayer } from "./players.ts";
+import { settleFace } from "../../util/face.ts";
 import { putSchoolSeason, schoolSeasonNow } from "./read.ts";
 import { getUserSidHistory } from "./userSidHistory.ts";
 import {
@@ -931,6 +932,7 @@ export const startRecruitingClass = async () => {
 			await idb.cache.players.put(p as Player);
 		} else {
 			await idb.cache.players.add(p);
+			settleFace(p);
 		}
 	}
 	for (const s of schools) {

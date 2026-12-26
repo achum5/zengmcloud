@@ -2,14 +2,13 @@ import { assert, describe, test, vi } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { generateFace } from "../../util/face.ts";
-import { agePlayerFace, fixBrownHairOnBlackPlayer } from "./agePlayerFace.ts";
+import { agePlayerFace } from "./agePlayerFace.ts";
 import {
 	appearanceForSeason,
 	latestAppearanceSeason,
 } from "../../../common/playerAppearance.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import { mulberry32 } from "../../../common/sportsbookOdds.ts";
-import { inferRaceFromFace } from "../../util/realisticFaces.ts";
 
 const DRAFT = 2020;
 
@@ -122,6 +121,34 @@ describe("one face per season", () => {
 		assert.isUndefined(p.appearances);
 	});
 
+	test("fictional only: a real player's face never changes, by either marker", () => {
+		setUp();
+		g.setWithoutSavingToDB("faceAgingPlayers", "fictional");
+		for (const [pid, marks] of [
+			[21, { real: true }],
+			[22, { srID: "playeri01" }],
+			[23, { real: true, srID: "playeri02" }],
+		] as const) {
+			const p = Object.assign(makePlayer(pid), marks);
+			const face = structuredClone(p.face);
+			playCareer(p, DRAFT + 15);
+			assert.deepStrictEqual(p.face, face);
+			assert.isUndefined(p.appearances);
+		}
+		const madeUp = makePlayer(24);
+		const face = structuredClone(madeUp.face);
+		playCareer(madeUp, DRAFT + 15);
+		assert.notDeepEqual(madeUp.face, face);
+	});
+
+	test("hair dyed by hand stays dyed", () => {
+		setUp();
+		const p = makePlayer(11);
+		p.face.hair.color = "#3f2d22";
+		playCareer(p, DRAFT + 8);
+		assert.strictEqual(p.face.hair.color, "#3f2d22");
+	});
+
 	test("an edit made during a season is that season's face", () => {
 		// The editor writes p.face; the next preseason has to bank exactly that
 		// as the season that just ended.
@@ -136,41 +163,5 @@ describe("one face per season", () => {
 			appearanceForSeason(p, DRAFT + 3, latestAppearanceSeason(p.ratings)).face,
 			edited,
 		);
-	});
-});
-
-describe("fixBrownHairOnBlackPlayer", () => {
-	test("the old brown goes black, in every season of the history", () => {
-		setUp();
-		const p = makePlayer(11);
-		playCareer(p, DRAFT + 4);
-		assert.strictEqual(inferRaceFromFace(p.face), "black");
-		p.face.hair.color = "#3f2d22";
-		p.appearances[0].face.hair.color = "#3b2a20";
-		assert.isTrue(fixBrownHairOnBlackPlayer(p));
-		assert.notStrictEqual(p.face.hair.color, "#3f2d22");
-		assert.notStrictEqual(p.appearances[0].face.hair.color, "#3b2a20");
-		// Once fixed, there is nothing left to fix.
-		assert.isFalse(fixBrownHairOnBlackPlayer(p));
-	});
-
-	test("near-black hair, a dyed head and a real player are left alone", () => {
-		setUp();
-		const p = makePlayer(12);
-		for (const color of ["#272421", "#1a1613", "#e9c67b", "#b55239"]) {
-			p.face.hair.color = color;
-			assert.isFalse(fixBrownHairOnBlackPlayer(p), color);
-			assert.strictEqual(p.face.hair.color, color);
-		}
-		p.face.hair.color = "#3f2d22";
-		p.srID = "realpl01";
-		assert.isFalse(fixBrownHairOnBlackPlayer(p));
-	});
-
-	test("a white player's brown hair is his own", () => {
-		setUp();
-		const p = makePlayer(13, "white");
-		p.face.hair.color = "#5a3825";
-		assert.isFalse(fixBrownHairOnBlackPlayer(p));
 	});
 });

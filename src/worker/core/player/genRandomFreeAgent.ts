@@ -1,4 +1,5 @@
 import type { Player } from "../../../common/types.ts";
+import { settleFace } from "../../util/face.ts";
 import { g } from "../../util/index.ts";
 import develop from "./develop.ts";
 import generate from "./generate.ts";
@@ -50,6 +51,7 @@ const genRandomFreeAgent = async (): Promise<Player> => {
 		await develop(p, 0);
 		if (p.ratings[0].ovr <= 40) {
 			await idb.cache.players.add(p); // Create pid
+			settleFace(p);
 			return p as Player;
 		}
 	}

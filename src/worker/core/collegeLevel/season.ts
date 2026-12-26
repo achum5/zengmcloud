@@ -4,6 +4,7 @@ import {
 	openArrivedYears,
 	startDailyYear,
 } from "../player/dailyProgsLeague.ts";
+import { settleFace } from "../../util/face.ts";
 import { DAILY_KEYS } from "../player/dailyProgs.ts";
 import { repriceNil } from "./nilReprice.ts";
 import { bracketologyTick, preseasonBracketology } from "./bracketology.ts";
@@ -1119,6 +1120,7 @@ export const collegePreseason = async () => {
 		await player.updateValues(p as Player);
 		notePaidNil(p, season);
 		const pid = await idb.cache.players.add(p);
+		settleFace(p);
 		// Walk-ons filling the rosters the recruiting class left short, each
 		// a signing of his school's. (Not a class from before recruiting:
 		// those are the rosters themselves.)

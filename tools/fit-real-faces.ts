@@ -8,13 +8,15 @@
 // eye, brow, nose, mouth, ear, hairstyle and build turns up for each ancestry,
 // the features that go with each other (a smiling mouth and its smile line, a
 // hairstyle and what hangs behind it, facial hair and the stubble under it),
-// and how facial hair, lines and build change with age.
+// and how facial hair, hair, grins, headbands, lines and build change with age.
 //
 // Only the modern faces are fitted: players on rosters, free agents and
 // prospects, 18 and over, at their age in the file's season. The whole repo
-// (retired players too) only decides which drawings are ALLOWED for a group,
-// so a style nobody in the repo has ever worn is never handed out. Re-run it
-// whenever the repo's faces change; the generator needs nothing else.
+// (retired players too) decides which drawings are ALLOWED for a group, so a
+// style nobody in the repo has ever worn is never handed out, and how fast
+// lines round the eyes and brow come in late in a career, which takes more old
+// players than one season has (see otherLines). Re-run it whenever the repo's
+// faces change; the generator needs nothing else.
 
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -23,8 +25,10 @@ import { gunzipSync } from "node:zlib";
 import { svgsIndex } from "facesjs";
 import {
 	FACIAL_HAIR_TIERS,
+	GRINS,
 	HAIR_BALD,
 	HAIR_THINNING,
+	HAIR_VOLUMINOUS,
 	NEVER_GENERATE,
 	raceOfSkin,
 	tierOf,
@@ -114,6 +118,10 @@ type Row = {
 	age: number;
 	bmi: number | undefined;
 	modern: boolean;
+	// For a retired player: about how old he is in his photo (his last season),
+	// and the year he came in.
+	lastAge: number | undefined;
+	draftYear: number;
 };
 
 const rows: Row[] = [];
@@ -133,6 +141,11 @@ for (const p of league.players as any[]) {
 				? (703 * p.weight) / p.hgt ** 2
 				: undefined,
 		modern: p.tid >= -2 && age >= AGE_MIN,
+		lastAge:
+			p.tid === -3 && Number.isInteger(p.retiredYear)
+				? p.retiredYear - p.born.year
+				: undefined,
+		draftYear: p.draft.year,
 	});
 }
 const modern = rows.filter((row) => row.modern);
@@ -287,19 +300,100 @@ const allowedFor = (part: string, race?: Race): Set<string> => {
 	return usedAtLeast(rows, part);
 };
 
+// The hair a man comes into the league with: the young faces' only, because
+// the older ones have already cut theirs (see bigHair).
+const HAIR_YOUNG_TO = 27;
+
 const partWeights = (part: string, race?: Race): Weights => {
 	const allowed = allowedFor(part, race);
-	const everyone = count(modern, (row) => get(row.face, part));
+	const counted = (list: Row[]) =>
+		count(
+			part === "hair" ? list.filter((row) => row.age <= HAIR_YOUNG_TO) : list,
+			(row) => get(row.face, part),
+		);
+	const everyone = counted(modern);
 	if (race === undefined) {
 		return withFloor(shrink(everyone, {}, 0, allowed), allowed);
 	}
-	const own = count(byRace[race], (row) => get(row.face, part));
-	return withFloor(shrink(own, everyone, PRIOR, allowed), allowed);
+	return withFloor(
+		shrink(counted(byRace[race]), everyone, PRIOR, allowed),
+		allowed,
+	);
 };
+
+// ------------------------------------------------------------------ WITH AGE
+
+// A share at every age, an ancestry's own leaning on everyone's as far as it
+// is small.
+const ownCurve = (
+	race: Race | undefined,
+	test: (row: Row) => boolean,
+	among: (row: Row) => boolean = () => true,
+) => {
+	const all = shareByAge(modern.filter(among), test);
+	if (race === undefined) {
+		return all.map((point) => point.share);
+	}
+	return shareByAge(byRace[race].filter(among), test).map(
+		(point, i) =>
+			(point.effective * point.share + PRIOR * all[i]!.share) /
+			(point.effective + PRIOR),
+	);
+};
+
+const BIG_HAIR = new Set(HAIR_VOLUMINOUS);
+const isShaved = (row: Row) => NOT_DRAWN_HAIR.has(get(row.face, "hair"));
+
+// Of the men who came in with big hair, the share who still have it at each
+// age: how common it is there against how common it is on the young. Only
+// falls: what is cut stays cut.
+const bigHairKept = (race: Race | undefined) => {
+	const curve = ownCurve(
+		race,
+		(row) => BIG_HAIR.has(get(row.face, "hair")),
+		(row) => !isShaved(row),
+	);
+	const young = AGES.flatMap((age, i) =>
+		age <= HAIR_YOUNG_TO ? [curve[i]!] : [],
+	);
+	const start = young.reduce((sum, v) => sum + v, 0) / young.length;
+	let kept = 1;
+	return AGES.map((age, i) => {
+		if (age > HAIR_YOUNG_TO) {
+			kept = Math.min(kept, curve[i]! / start);
+		}
+		return round(kept);
+	});
+};
+
+// What it is cut to: the short styles, as the men past that age wear them.
+const shortHair = (race: Race | undefined): Weights => {
+	const short = (list: Row[]) =>
+		count(
+			list.filter((row) => !BIG_HAIR.has(get(row.face, "hair"))),
+			(row) => get(row.face, "hair"),
+		);
+	const allowed = new Set(
+		[...allowedFor("hair", race)].filter((id) => !BIG_HAIR.has(id)),
+	);
+	const older = (list: Row[]) => list.filter((row) => row.age > HAIR_YOUNG_TO);
+	const everyone = shrink(short(older(modern)), {}, 0, allowed);
+	return race === undefined
+		? everyone
+		: shrink(
+				short(older(byRace[race])),
+				shrink(short(byRace[race]), everyone, 10, allowed),
+				10,
+				allowed,
+			);
+};
+
+const GRIN = new Set(GRINS);
 
 // Add-ons are fitted as they are, with no floor: nobody should be handed a
 // pair of glasses because glasses exist.
 const ACCESSORIES = new Set(["none", "headband", "headband-high"]);
+const HEADBANDS = new Set([...ACCESSORIES].filter((id) => id !== "none"));
 const addOnWeights = (
 	part: string,
 	race: Race | undefined,
@@ -583,16 +677,66 @@ const smileLines = () => {
 	};
 };
 
+// LINES ROUND THE EYES AND ACROSS THE BROW come in at the end of a career, and
+// one season of photos has too few men that old to say how fast. The retired
+// players do: how many more of them have the line at an age than the young ones
+// of their own era, whose photos were picked the same way, averaged over the
+// eras. That rise goes on top of what the modern faces have.
+const ERAS: ((row: Row) => boolean)[] = [
+	(row) => row.modern,
+	...[
+		[1980, 1995],
+		[1995, 2005],
+		[2005, 9999],
+	].map(
+		([from, to]) =>
+			(row: Row) =>
+				row.lastAge !== undefined &&
+				row.draftYear >= from! &&
+				row.draftYear < to!,
+	),
+];
+const LINES_YOUNG_TO = 30;
+const riseWithAge = (test: (row: Row) => boolean) => {
+	const eras = ERAS.map((inEra) =>
+		rows
+			.filter(inEra)
+			.map((row) => ({ ...row, age: row.lastAge ?? row.age }))
+			.filter((row) => row.age >= AGE_MIN),
+	).map((list) => {
+		const young = list.filter((row) => row.age <= LINES_YOUNG_TO);
+		const start = young.filter(test).length / young.length;
+		return shareByAge(list, test).map((point) => ({
+			rise: Math.max(0, point.share - start),
+			weight: point.effective,
+		}));
+	});
+	const rise = AGES.map((age, i) => {
+		if (age <= LINES_YOUNG_TO) {
+			return 0;
+		}
+		const weight = eras.reduce((sum, era) => sum + era[i]!.weight, 0);
+		return (
+			eras.reduce((sum, era) => sum + era[i]!.weight * era[i]!.rise, 0) / weight
+		);
+	});
+	return rising(
+		shareByAge(modern, test).map((point, i) =>
+			Math.max(point.share, rise[i]!),
+		),
+	);
+};
+
 const otherLines = () => {
 	const eye = (row: Row) => (get(row.face, "eyeLine") ?? "none") !== "none";
 	const forehead = (row: Row) => FOREHEAD.test(get(row.face, "miscLine") ?? "");
 	const styles = (test: (row: Row) => boolean, part: string, all: string[]) => {
-		const seen = count(modern.filter(test), (row) => get(row.face, part));
+		const seen = count(rows.filter(test), (row) => get(row.face, part));
 		return shrink(seen, Object.fromEntries(all.map((id) => [id, 1])), 2);
 	};
 	return {
-		eye: rising(shareByAge(modern, eye).map((p) => p.share)),
-		forehead: rising(shareByAge(modern, forehead).map((p) => p.share)),
+		eye: riseWithAge(eye),
+		forehead: riseWithAge(forehead),
 		eyeStyles: styles(
 			eye,
 			"eyeLine",
@@ -819,7 +963,17 @@ const raceTable = (race: Race | undefined) => {
 		parts: Object.fromEntries(
 			PARTS.map((part) => [part, partWeights(part, race)]),
 		),
-		accessories: addOnWeights("accessories", race, ACCESSORIES),
+		// What the years do to him (see the generator): of the big hair he came
+		// in with, the share still worn; what it is cut to; a shaved head; a
+		// grin rather than a straight mouth; a headband, and which.
+		bigHair: bigHairKept(race),
+		shortHair: shortHair(race),
+		shaved: rising(ownCurve(race, isShaved)),
+		grin: rising(ownCurve(race, (row) => GRIN.has(get(row.face, "mouth")))),
+		headband: rising(
+			ownCurve(race, (row) => HEADBANDS.has(get(row.face, "accessories"))),
+		),
+		headbands: addOnWeights("accessories", race, HEADBANDS),
 		glasses: addOnWeights("glasses", race),
 		marks: shrink(
 			count(list, marks),
