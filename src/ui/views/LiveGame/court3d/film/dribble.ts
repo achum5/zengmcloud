@@ -92,17 +92,27 @@ const beatsOf = (
 		less: Math.round(his.beatsAt(at) - on[first + mid - from]!),
 	};
 };
-// (Which frame of it, and how far on to the next, has the ball `beats` on.)
+// (Which frame of it, and how far on to the next, has the ball `beats` on. In
+// his hands before the first bounce of it, or once he has picked it up after
+// the last, the ball counts no further on however long he has it so: the frame
+// he puts it down, and the one he takes it up in - his arms never from the one
+// to the other end of that in a moment.)
 const frameAt = ({ on }: FilmBeats, beats: number): number => {
 	const last = on.length - 1;
-	if (beats <= on[0]!) {
-		return 0;
-	}
-	if (beats >= on[last]!) {
-		return last;
-	}
 	let a = 0;
 	let b = last;
+	while (a < last && on[a + 1]! === on[0]!) {
+		a++;
+	}
+	while (b > a && on[b - 1]! === on[last]!) {
+		b--;
+	}
+	if (beats <= on[a]!) {
+		return a;
+	}
+	if (beats >= on[b]!) {
+		return b;
+	}
 	while (b - a > 1) {
 		const m = (a + b) >> 1;
 		if (on[m]! <= beats) {

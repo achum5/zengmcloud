@@ -17432,7 +17432,7 @@ export type Skeleton = {
 	lines?: number;
 };
 
-const v3 = (f: number, s: number, u: number): V3 => ({ f, s, u });
+export const v3 = (f: number, s: number, u: number): V3 => ({ f, s, u });
 
 // Side to side the other way round: his left for his right.
 const flipV = (v: V3): V3 => v3(v.f, -v.s, v.u);
@@ -17724,6 +17724,10 @@ export type FootAt = {
 	w: number;
 	down: boolean;
 	air?: boolean;
+	// (Up off the floor, and still turned round on its ball, up over its toes and
+	// his hips down for it as it had him there: gone only as his legs go over to
+	// his jump's, or he is up off it.)
+	round?: boolean;
 	// (Off the floor already as he left it, going on with him: how far below him
 	// the floor is, under 0.)
 	along?: number;
@@ -17766,6 +17770,8 @@ export type FootAt = {
 	// film/chain.ts fitStep.
 	film?: number;
 	knee?: number;
+	// (And how straight that leg is then, of all it could be: 1 dead straight.)
+	straight?: number;
 };
 // (And how high his hips ride over them - a typical man's, see
 // strideHips - and how much of that is so, rather than where his move's own
@@ -17946,7 +17952,12 @@ const turnedOn = (
 		// floor, or coming down onto it, as near where it is as it would be
 		// down so: easing on from round its ball as it gets going, not jumped
 		// back from there the moment it is up - nor onto it as it lands.)
-		const k = p.down ? 1 : p.swing === undefined ? 0 : pivotEnds(p.swing);
+		const k =
+			p.down || (p.round && p.swing === undefined)
+				? 1
+				: p.swing === undefined
+					? 0
+					: pivotEnds(p.swing);
 		const dc = Math.cos(p.yaw) - Math.cos(yaw);
 		const ds = Math.sin(p.yaw) - Math.sin(yaw);
 		// (Where it came up and will come down, as they are once down so -
@@ -17982,12 +17993,23 @@ const REACH_MOST = 0.993;
 // (As filmed, his leg is as straight as that man's was.)
 const REACH_SOFT_FILM = 0.98;
 const ROLL_TO = 0.99;
-const softReach = (d: number, whole: number, soft = REACH_SOFT): number => {
+// (And its foot up off the floor, never straighter than so much more than his
+// was: a foot left behind him drawn in after him as his knee comes through, not
+// his knee thrown there in a frame once his leg can reach it.)
+const STRAIGHTER = 0.01;
+const SOFTER = 0.05;
+const SWINGS_IN = 0.3;
+const softReach = (
+	d: number,
+	whole: number,
+	soft = REACH_SOFT,
+	to = REACH_MOST,
+): number => {
 	const from = whole * soft;
 	if (d <= from) {
 		return d;
 	}
-	const span = whole * (REACH_MOST - soft);
+	const span = whole * (to - soft);
 	return from + span * Math.tanh((d - from) / span);
 };
 // HIS KNEES GO ROUND EACH OTHER. Each leg reaches for its own foot, its knee
@@ -18260,7 +18282,7 @@ const reachFeet = (
 				return spot(deg);
 			}
 			if (
-				p.air ||
+				(p.air && !p.round) ||
 				p.swing === undefined ||
 				(p.swing >= LIFT_ROLL_OUT && p.swing <= 1 - LAND_ROLL_IN)
 			) {
@@ -18383,10 +18405,10 @@ const reachFeet = (
 			further(need, 1, p.film);
 			return;
 		}
-		if (p.along !== undefined) {
+		if (p.along !== undefined && !p.round) {
 			return;
 		}
-		if (p.air) {
+		if (p.air && p.along === undefined) {
 			// (Down as he was for it on the floor - no more than he was, for a
 			// foot he was leaving - eased out of as he goes up.)
 			const k = 1 - upOff(p);
@@ -18407,11 +18429,14 @@ const reachFeet = (
 			return;
 		}
 		const o = l.end;
+		// (Up in his jump: less of it the higher he is.)
+		const off =
+			p.along === undefined ? 1 : 1 - ease(Math.max(0, -p.along) / SINK_AIR);
 		// (Coming down: where it will, flat on the floor - or, back behind
 		// him further than his leg reaches, up on its toes, as it will be
 		// once down: his hips not let down for it as it comes, only to come
 		// back up the moment it lands.)
-		const k = ease((p.swing - (1 - SINK_INTO)) / SINK_INTO);
+		const k = ease((p.swing - (1 - SINK_INTO)) / SINK_INTO) * off;
 		if (p.land && k > 0) {
 			const w = Math.min(1, Math.max(0, p.land.w));
 			const { f, s } = p.land;
@@ -18424,7 +18449,7 @@ const reachFeet = (
 			further(needOf(i, E, p.land.drop, 0, p.land.deep), k, p.film);
 		}
 		// (Just up: where it came up off the floor, up on its toes.)
-		const j = 1 - ease(p.swing / SINK_OUT);
+		const j = (1 - ease(p.swing / SINK_OUT)) * off;
 		if (p.lifted && j > 0) {
 			const w = Math.min(1, Math.max(0, p.lifted.w));
 			const { f, s } = p.lifted;
@@ -18473,11 +18498,15 @@ const reachFeet = (
 		let du = E.u - R.u;
 		let d = Math.hypot(dx, ds, du);
 		const film = p.film ?? 0;
-		const reach = softReach(
-			d,
-			b.thigh + b.shin,
-			REACH_SOFT + (REACH_SOFT_FILM - REACH_SOFT) * film,
-		);
+		let to = REACH_MOST;
+		let soft = REACH_SOFT + (REACH_SOFT_FILM - REACH_SOFT) * film;
+		if (film > 0 && p.straight !== undefined && !p.down) {
+			const u = p.swing ?? 0;
+			const w = film * ease(u / SWINGS_IN) * ease((1 - u) / SWINGS_IN);
+			to += Math.min(0, p.straight + STRAIGHTER - to) * w;
+			soft += Math.min(0, to - SOFTER - soft) * w;
+		}
+		const reach = softReach(d, b.thigh + b.shin, soft, to);
 		if (reach < d) {
 			E = v3(
 				R.f + (dx * reach) / d,
@@ -18550,6 +18579,7 @@ const reachFeet = (
 			// (Part of the way there: round the line from the one to the other.)
 			const turn =
 				film *
+				w *
 				Math.atan2(
 					ux * (ps * qu - pu * qs) +
 						us * (pu * qf - px * qu) +
@@ -22319,6 +22349,8 @@ export const holdBetween = (
 	b: Body,
 	q: Pose,
 	one?: "L" | "R",
+	// (How much of it is the way that man had it.)
+	share = 1,
 ): { sk: Skeleton; ball: V3 } => {
 	const sk = skeleton(b, q);
 	const r = sk.armR.end;
@@ -22330,7 +22362,7 @@ export const holdBetween = (
 	const u = one
 		? Math.max(0, Math.min(1, (apart - ONE_HAND[0]) / ONE_HAND[1]))
 		: 0;
-	const on = u * u * (3 - 2 * u);
+	const on = u * u * (3 - 2 * u) * share;
 	// (From his right hand to his left: half the way, or that far in off the one.)
 	const in1 = HANDS_ON / Math.max(apart, 1e-3);
 	const k = 0.5 + ((one === "L" ? 1 - in1 : in1) - 0.5) * on;
@@ -22372,6 +22404,7 @@ export const holdBall = (
 			...p,
 			s: -p.s,
 			yaw: -p.yaw,
+			...(p.knee === undefined ? {} : { knee: -p.knee }),
 			...(p.land ? { land: { ...p.land, s: -p.land.s } } : {}),
 			...(p.lifted ? { lifted: { ...p.lifted, s: -p.lifted.s } } : {}),
 			...(p.landed ? { landed: { ...p.landed, s: -p.landed.s } } : {}),

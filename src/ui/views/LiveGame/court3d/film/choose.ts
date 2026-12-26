@@ -76,7 +76,7 @@ export const PARAM = {
 	again: 30,
 	beside: 8,
 	fine: 3,
-	jc: 12,
+	jc: 24,
 	jp: 0.4,
 	per: (4 / 8) * (BEAT / FILM_HZ),
 	// (For a man with the ball: film of a man without it; with it in his other

@@ -151,7 +151,9 @@
 #       both square with bowed sides, two more in under it - see build_brim;
 #       pillow: another's, one right round a square with very round corners, four
 #       more in under it, the name standing on it - see build_pillow; bolster:
-#       another's of that kind, the score along each side's foot, a band over it; or
+#       another's of that kind, the score along each side's foot, a band over it; convex:
+#       another's, four bowed ones edge to edge over a grey band with the name on it, a mark
+#       and two more in under it, a long one over each upper corner - see build_convex; or
 #       clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
@@ -361,6 +363,8 @@ if STYLE == "pillow":
     PX.update(main=20, bar=34, name=36)
 if STYLE == "bolster":
     PX.update(main=22, bar=34, name=46)
+if STYLE == "convex":
+    PX.update(main=22, bar=34, name=46, belly=20, lower=26)
 if STYLE == "hopper":
     PX.update(main=24, bar=32, lower=26, name=36)
 if STYLE == "hood":
@@ -9480,6 +9484,104 @@ def pillow_front(u):
     return a + bow * (1 - (u / s) ** 2) if abs(u) <= s else a - r + math.sqrt(max(0.0, r * r - (abs(u) - s) ** 2))
 
 
+# The Schottenstein Center's in Columbus (STYLE=convex, 2026): four big screens edge to
+# edge, each bowed out, the score along their feet; a grey band under them with the
+# building's name on it, a light round its foot; up inside that a dark ceiling with the
+# school's mark, a screen tipped down at the floor seats on either long side of it. And
+# one over each of the upper corners, hung from a truss. Its makers' figures (475 sq ft
+# a side, the corners' 38 x 12 ft); how high it all hangs, how far it bows and where the
+# corners' are off this season's TV pictures and the school's seat viewer, their cameras
+# solved, 2026-12-26.
+CONVEX = {
+    # (As a pillow's: half as wide at its foot and top, its corners' radius, how far each
+    # side bows; its z.)
+    "ring": (12.75, 12.75, 0.35, 2.3, 36.7, 54.4),
+    "score": 2.9,
+    "band": 34.1,
+    # (The mark: half its square, its z; the two beside it: half as wide, how far off
+    # the middle and how high their feet, their tops.)
+    "mark": (4.6, 38.6),
+    "under": (9.6, (12.4, 34.6), (8.9, 38.3)),
+    "name": (12.2, 2.46, 34.24),
+    # (The corners': the middle of each from the floor's, how wide, foot, top.)
+    "corner": ((137.0, 90.0), 38.0, 77.2, 89.2),
+    "up": 97.0,
+}
+PILLOWS["convex"] = CONVEX
+
+
+def build_convex():
+    a, _, _, _, z0, z1 = CONVEX["ring"]
+    zb, zm = CONVEX["band"], z0 + CONVEX["score"]
+    foot = pillow_foot(a, N=8, K=2)
+    n = len(foot)
+    m = n // 4
+    for lo, hi, pics, kind in ((z0, zm, ("barLong", "barEnd"), "bar"), (zm, z1, ("mainLong", "mainEnd"), "main")):
+        skins = [pics[i // m % 2] for i in range(n)]
+        screens_of(foot, skins, hi - lo - 0.1, kind)
+        level(foot, foot, lo, hi, skins, lip=0.05, cap_top=False, cap_bottom=False, seams=False)
+    # ---- The band under them, a light along its foot, its inside; the rim on top, the
+    # deck sunk in that.
+    out, edge = pillow_foot(a, -0.12, N=8, K=2), pillow_foot(a, 0.55, N=8, K=2)
+    well = pillow_foot(a, 1.2, N=8, K=2)
+    zc, zr = CONVEX["mark"][1], z1 + 0.4
+    for i in range(n):
+        j = (i + 1) % n
+        o = outward(foot[i], foot[j])
+        q = lambda f, y, g, z: [(*f[i], y), (*f[j], y), (*g[j], z), (*g[i], z)]  # noqa: E731, B023
+        face(q(out, zb + 0.14, out, z0), "back", (*o, 0))
+        face(q(out, zb, out, zb + 0.14), "truss", (*o, 0))
+        face(q(out, zb, edge, zb), "housing", (0, 0, -1))
+        face(q(edge, zb, edge, zc), "bezel", (-o[0], -o[1], 0))
+        face(q(foot, z1, foot, zr), "housing", (*o, 0))
+        face(q(foot, zr, well, zr), "housing", (0, 0, 1))
+        face(q(well, zr - 1.0, well, zr), "housing", (-o[0], -o[1], 0))
+    face([(*p, zr - 1.0) for p in well], "deck", (0, 0, 1))
+    face([(*p, zc) for p in edge], "bezel", (0, 0, -1))
+    k, z = CONVEX["mark"]
+    z -= 0.04
+    region("crest", 2 * k, 2 * k, "belly")
+    SIDES.append((face([(CX - k, CY + k, z), (CX + k, CY + k, z), (CX + k, CY - k, z), (CX - k, CY - k, z)], "paint", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "crest"))
+    h, (d0, za), (d1, zt) = CONVEX["under"]
+    for s in (-1, 1):
+        # (Read from across the floor, its far edge the picture's foot.)
+        row = lambda d, z, s=s: [(CX - u * s * h, CY + s * d, z) for u in (-1, 1)]  # noqa: E731
+        panel(row(d1, zt), row(d0, za), "lower", (0, -s), lip=0.12, thick=0.35, behind="housing")
+    # ---- The name printed on the band, as tall as it: white letters edged in black don't
+    # read as lights' would.
+    w, hn, zn = CONVEX["name"]
+    steps = [i / 6 - 1 for i in range(13)]
+    for o in WAYS:
+        reg = "nameEnd" if o[0] else "name"
+        region(reg, 2 * w, hn, "name")
+        at = [((f := pillow_front(w * t) + 0.16), w * t, t / 2 + 0.5) for t in steps]
+        for (f0, u0, a0), (f1, u1, a1) in zip(at, at[1:]):
+            q = lambda f, u, z, o=o: (CX + o[0] * f + o[1] * u, CY + o[1] * f - o[0] * u, z)  # noqa: E731
+            SIDES.append((face([q(f0, u0, zn), q(f1, u1, zn), q(f1, u1, zn + hn), q(f0, u0, zn + hn)], "paint", (*o, 0), uvs=[(a0, 1), (a1, 1), (a1, 0), (a0, 0)]), reg))
+    truss(box_foot(20.0, 20.0), zr + 0.1, 2.2, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 8.4, CY + sy * 8.4
+            box((x - 0.6, y - 0.6, zr + 2.3), (x + 0.6, y + 0.6, zr + 4.2), "cabinet")
+            rod((x, y, zr + 4.2), (x, y, CONVEX["up"]), 0.09, "cable", 4)
+    # ---- Over the corners: one of what the ribbon shows, a truss along its top.
+    (x, y), w, za, zt = CONVEX["corner"]
+    c = math.sqrt(0.5)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            nx, ny = -sx * c, -sy * c
+            at = lambda t, z, d=0.0: (CX + sx * x + ny * t * w / 2 + nx * d, CY + sy * y - nx * t * w / 2 + ny * d, z)  # noqa: E731, B023
+            panel([at(-1, za), at(1, za)], [at(-1, zt), at(1, zt)], "doorWide", (nx, ny), lip=0.12, thick=1.0, behind="housing")
+            for d in (-0.4, -2.4):
+                for z in (zt + 0.4, zt + 2.8):
+                    rod(at(-1, z, d), at(1, z, d), 0.12, "steel", 4)
+            for i in range(8):
+                rod(at(-1 + i / 4, zt + 0.4 + 2.4 * (i % 2), -0.4), at(-0.75 + i / 4, zt + 2.8 - 2.4 * (i % 2), -0.4), 0.08, "steel", 3)
+            for t in (-0.7, 0.7):
+                rod(at(t, zt + 2.8, -1.4), at(t, CONVEX["up"], -1.4), 0.09, "cable", 4)
+    return None, zb
+
+
 # The O'Connell Center's (STYLE=hopper, 2016): a square box of the score, under it,
 # a gap between, four screens leaning in at their feet, flat dark corners between
 # them that narrow downward, a round lit ring under that; the building's name in
@@ -10030,7 +10132,7 @@ def build_suns():
     return None, V["cluster"][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), "bolster": build_pillow}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns)}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024, "sunsPlain": 512, "sunsCube": 1024, "sunsEnds": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -10119,7 +10221,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve", "cowl", "pendant", "pillow", "bolster", "hopper") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve", "cowl", "pendant", "pillow", "bolster", "hopper", "convex") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -10386,6 +10488,8 @@ CAMS = {
     # The pillow's: from a seat, and where a photo from the floor was taken.
     "pillow": ((-30.0, 100.0, 34.0), (47, 25, 45), 30),
     "bolsterLow": ((-12.0, 40.0, 5.0), (47, 25, 45), 40),
+    "convex": ((-30.0, 100.0, 34.0), (47, 25, 45), 30),
+    "convexLow": ((-2.0, 32.0, 5.0), (47, 25, 44), 50),
     "hopper": ((-2.0, 120.0, 34.0), (47, 25, 40), 20),
     "pillowLow": ((-4.3, 25.4, 4.9), (47, 25, 42), 46),
     "sleeveLow": ((-20.0, 60.0, 5.0), (47, 25, 42), 55),

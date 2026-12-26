@@ -166,7 +166,12 @@ describe("learned engine", () => {
 		// NBA mates, 6.8 since; 8.3 with men by the rim thrown it as often as NBA
 		// ones, theirs 8.2; the 2,500 here run .5 either way.)
 		expect(share(1)).toBeLessThan(0.09);
-		expect(share(2)).toBeLessThan(0.25);
+		// (23.8%, and 25.2 with passes in by the rim to a man who passes it on
+		// down to the NBA's share: of the ~2,400 here that is within the draw,
+		// .9 either way, and more of what is left goes to the man shooting it.
+		// Our own games' trips, 9,300 passes each: 17.8% before, 16.4 since,
+		// NBA 21.4.)
+		expect(share(2)).toBeLessThan(0.265);
 	}, 480_000);
 	test("held for the last shot: one man keeps it out top, and then they play", () => {
 		const off: number[] = [];

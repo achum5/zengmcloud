@@ -5175,6 +5175,10 @@ elif ROOF == "closed":
                 face("fixture", [(x + dn["r"] * math.cos(t), y + dn["r"] * math.sin(t), z) for t in np.linspace(0, 2 * math.pi, 13)[:-1]], (0, 0, -1))
             x, y = (sum(p[i] for p in group) / len(group) for i in (0, 1))
             PENDANTS.append((x, y, closed_z(y - CY) - 0.3))
+    # (Its speakers, where it says it has some.)
+    for x, y, fx, fy, top, n in SPEC.get("SPEAKERS") or ():
+        ln = math.hypot(fx, fy)
+        speaker(x, y, top, fx / ln, fy / ln, boxes=n, **{"hang": closed_at(x - CX, y - CY), **SPEC.get("SPEAKER", {})})
     # The banners' pipe, under the ceiling (or before its end walls).
     if BANNERS_END:
         hang_banners(lambda x, y: closed_at(x - CX, y - CY))

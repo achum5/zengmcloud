@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2277,
+		n: 2280,
 		date: "2026-12-26",
 		text: "The Suns' old home is in 3D: Arizona Veterans Memorial Coliseum, in every Suns home game through the 1991-92 season, with its saddle roof, its orange-red and gold seats, the scoreboard cube of the 1980s with the phoenix mural behind it, and the long boards with a video screen at each end from 1988-89 on.",
+	},
+	{
+		n: 2279,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, is calmer: a player standing still holds his stance instead of fidgeting, nobody throws a hand up at nothing, and players no longer twist round after every pass.",
+	},
+	{
+		n: 2278,
+		date: "2026-12-26",
+		text: "In 3D games, players near the basket no longer stand there with the ball on their back to a defender as often: passes go inside to somebody who only passes it out again as often as in the NBA, and a player who gets his own team's rebound moves the ball on sooner.",
+	},
+	{
+		n: 2277,
+		date: "2026-12-26",
+		text: "Ohio State's arena is in 3D: the Schottenstein Center in Columbus as it is this season, with its three rings of burgundy seats, the new center scoreboard and the four new boards over the corners at their real sizes, this season's floor, and its real section, row and seat numbers.",
+	},
+	{
+		n: 2276,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, is much smoother: the ball leaves a shooter's hands in one motion, passes are wound up and thrown the way NBA players throw them, legs hang under a player in the air, and knees, feet and shoulders jerk far less.",
 	},
 	{
 		n: 2275,
