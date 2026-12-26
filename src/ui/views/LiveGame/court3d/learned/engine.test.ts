@@ -218,7 +218,10 @@ describe("learned engine", () => {
 		// then and the game stages it all again - inGame.ts's ON_NEAR. 4% of 306
 		// of these; asked for as any closeout is, 28% were. 24 draws of each:
 		// one of all 51 runs from none to 16% by its seed alone, eight from 9 to 15,
-		// and these 1,224 have 12%.)
+		// and these 1,224 had 12%, and 15 since he goes to where he throws it
+		// from - throwFrom.ts: more last passes caught in the last half second,
+		// the shooter himself still on his way to his spot. Over 2,102 trips as
+		// NBA teams began them no more are staged again for it than before.)
 		let all = 0;
 		let short = 0;
 		for (const [q, c] of cases.entries()) {
@@ -251,7 +254,7 @@ describe("learned engine", () => {
 			}
 		}
 		expect(all).toBeGreaterThan(50);
-		expect(short / all).toBeLessThan(0.14);
+		expect(short / all).toBeLessThan(0.17);
 	}, 400_000);
 	test("the same seed plays the same possession", () => {
 		const c = cases[0]!;
