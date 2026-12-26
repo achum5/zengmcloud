@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2226,
+		date: "2026-12-26",
+		text: "In 3D games, a man backing his defender down near the basket has more room. His teammates clear his side of the floor before the pass gets to him, and stay out of his way while he works.",
+	},
+	{
 		n: 2225,
 		date: "2026-12-25",
 		text: "Iowa State plays its 3D home games in Hilton Coliseum: the ring of red seats over its concrete front, the pulled-out rows and benches under it, the ways out through the corners with a screen over each, the open walk behind it with HILTON MAGIC on the wall, the deep balcony right round under a ceiling of wood planks, and the 2024 scoreboard, one screen all the way round with its name lit on top, all to their real sizes and with the real section and row numbers. Some other schools with 12,500 to 15,000 seats get the same building in gray.",

@@ -9,6 +9,7 @@ import {
 import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
 import {
+	backsDown,
 	postCatch,
 	postComes,
 	postDone,
@@ -211,7 +212,18 @@ test("played as one, his mates leave him his side of the floor", () => {
 	expect(posts).toBeGreaterThan(cases.length);
 	// (The first draw, from all kinds of starts.)
 	expect(posted / posts).toBeGreaterThan(0.3);
-	// (NBA 9 in 100; these starts 30 and more before they were one.)
-	expect(near[1]! / looks[1]!).toBeLessThan(0.2);
+	// (NBA 9 in 100; these starts 30 and more before they were one, 20 before
+	// they went farther for one who keeps it, 14 now.)
+	expect(near[1]! / looks[1]!).toBeLessThan(0.17);
 	expect(near[1]! / looks[1]!).toBeLessThan((0.75 * near[0]!) / looks[0]!);
 }, 120_000);
+
+test("a man with his back down is seen to be one, called or not", () => {
+	// (10 ft from the rim, his man 2.5 ft off him toward it.)
+	expect(backsDown(8, 6, 2, 1.5, 2)).toBe(true);
+	// (On the move, beaten his man, out on the arc, left alone.)
+	expect(backsDown(8, 6, 2, 1.5, 9)).toBe(false);
+	expect(backsDown(8, 6, -2, -1.5, 2)).toBe(false);
+	expect(backsDown(18, 13, 2, 1.5, 2)).toBe(false);
+	expect(backsDown(8, 6, 5, 4, 2)).toBe(false);
+});
