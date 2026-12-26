@@ -1,12 +1,14 @@
 import { expect, test } from "vitest";
 import { onFloor, shotFrame } from "./closeRuns.ts";
 import {
+	backWithin,
 	goShotRun,
 	pickShotRun,
 	SHOT_RUN_FROM,
 	SHOT_RUN_ON,
 	SHOT_RUN_TILL,
 	shotRunAt,
+	steppedBack,
 } from "./shotRuns.ts";
 
 const RIM = { x: 5.25, y: 25 };
@@ -74,4 +76,47 @@ test("he takes one up from where he is, stays on it, and it takes him to his spo
 	}
 	expect(drawn).toBe(1);
 	expect(far(P, S)).toBeLessThan(0.05);
+});
+
+test("a step-back is one of theirs: into his man, planted, and back out to his spot", () => {
+	const S = { x: 28, y: 32 };
+	const F = shotFrame(S, RIM, MID);
+	const V = { x: 0, y: 0 };
+	const seen = new Set<number>();
+	let nearer = 0;
+	let n = 0;
+	for (const [x, y] of [
+		[-3, 5],
+		[-3, -5],
+		[2, 6],
+		[2, -6],
+	] as const) {
+		const P = onFloor(F, { x, y });
+		for (let u = 0.05; u < 1; u += 0.1) {
+			// (Never one unless he is said to; always when he is.)
+			const none = pickShotRun(F, P, V, -2000, 1.5, u);
+			expect(steppedBack(none)).toBeUndefined();
+			const i = pickShotRun(F, P, V, -2000, 1.5, u, undefined, true);
+			const plant = steppedBack(i)!;
+			expect(plant).toBeLessThanOrEqual(-300);
+			expect(plant).toBeGreaterThanOrEqual(-1300);
+			// (On the ball leaving him, at his spot, from in nearer the rim.)
+			expect(far(shotRunAt(i, 0, { x: 0, y: 0 }), { x: 0, y: 0 })).toBe(0);
+			const at = onFloor(F, shotRunAt(i, plant, { x: 0, y: 0 }));
+			nearer += far(S, RIM) - far(at, RIM);
+			n += 1;
+			seen.add(i);
+		}
+	}
+	expect(nearer / n).toBeGreaterThan(0.4);
+	// (Not one man's every time.)
+	expect(seen.size).toBeGreaterThan(2);
+});
+
+test("about to step back he keeps by where he will, nearer as it comes", () => {
+	for (const u of [0, 0.3, 0.7, 1]) {
+		expect(backWithin(u, 45)).toBeGreaterThan(backWithin(u, 25));
+		expect(backWithin(u, 24)).toBeLessThan(24);
+	}
+	expect(backWithin(0.9, 24)).toBeGreaterThan(backWithin(0.1, 24));
 });

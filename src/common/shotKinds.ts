@@ -1,9 +1,10 @@
-// WHAT SHOT IT IS. The sim knows a two's zone, never what he does with it: a
-// hook, a floater, a fadeaway, a layup, a dunk. That is drawn here, straight
-// after the sim along with where he takes it from (see shotSpots.ts), as the
-// NBA's own twos went: every one of the 2023-24 season (1,230 games, 132,000
-// of them, the league's play-by-play), each with its place on the floor, how
-// it came and its shooter's ratings here that season.
+// WHAT SHOT IT IS. The sim knows a shot's zone, never what he does with it: a
+// hook, a floater, a fadeaway, a layup, a dunk, a step-back. That is drawn
+// here, straight after the sim along with where he takes it from (see
+// shotSpots.ts), as the NBA's own went: every two and every three of the
+// 2023-24 season (1,230 games, 132,000 and 86,000 of them, the league's
+// play-by-play), each with its place on the floor, how it came and its
+// shooter's ratings here that season.
 //
 // What it is goes by how far out he is before anything else - half the
 // floaters are let go 5 to 10 feet out, hooks 3 to 8, fadeaways 8 to 15 -
@@ -11,6 +12,13 @@
 // and by his own way of it: a few men go to the hook time and again, others
 // as big and as good inside never do. How far such habits go is measured;
 // whose they are is drawn from his id, so they are his for life.
+//
+// A three is a step-back or it isn't: one in twelve, but one in three of those
+// a man made himself, one in twenty-eight off a pass. And it is new: one three
+// in 180 in 2012, one in 56 in 2016 - so by the league's three-point tendency
+// too (1997 to 2025, 8.2 million lines of play-by-play). It takes time: one in
+// forty of the threes up within three seconds of a board or a steal, one in
+// eight of those late in the clock - so by how long since the last play.
 
 import {
 	bellOf,
@@ -20,7 +28,7 @@ import {
 	type Shooters,
 } from "./shooterSpots.ts";
 
-export type TwoKind =
+export type ShotSaid =
 	| "layup"
 	| "floater"
 	| "hook"
@@ -49,10 +57,17 @@ type Odds = {
 	by: readonly number[];
 	habit: number;
 	inGame: number;
+	// (From the corner; and each whole step of the three-point tendency, 1
+	// today, back from it.)
+	corner?: number;
+	ago?: number;
+	// (How long since the play before: over the first QUICK seconds, and each
+	// ten after.)
+	since?: readonly [number, number];
 };
 type Table = {
 	from: readonly [number, number, number];
-	kinds: Partial<Record<TwoKind, Odds>>;
+	kinds: Partial<Record<ShotSaid, Odds>>;
 };
 
 // prettier-ignore
@@ -72,10 +87,23 @@ const FARTHER_OUT: Table = {
 		floater: { base: 1.21, assisted: -0.08, own: -0.32, round: -0.76, out: [-1.41, -0.48, 0.77], by: [-0.18, 0.02, -0.26, -0.01, 0.31, 0.08], habit: 0.6, inGame: -0.45 },
 		hook: { base: -1.37, assisted: -0.51, own: 0.09, round: -0.3, out: [-2.32, 0.03, 0.42], by: [0.81, 0.05, -0.17, -0.23, -0.01, 0], habit: 0.9, inGame: 0 },
 		fade: { base: -0.1, assisted: -0.85, own: 0.13, round: 0.93, out: [-0.68, -0.2, 0.22], by: [0.24, 0.15, 0.01, 0.02, 0.14, 0.13], habit: 0.5, inGame: -0.18 },
-		stepBack: { base: -2.66, assisted: -0.61, own: 0.34, round: 0.95, out: [0.32, -0.09, 0.08], by: [-0.05, 0.03, -0.07, 0.19, 0.3, 0.18], habit: 0.6, inGame: -0.28 },
+		stepBack: { base: -3.73, assisted: -0.61, own: 0.34, round: 0.95, out: [0.32, -0.09, 0.08], by: [-0.05, 0.03, -0.07, 0.19, 0.3, 0.18], habit: 0.6, inGame: -0.33, ago: -4, since: [0.98, 0.17] },
 	},
 };
-const PLACE = { lowPost: IN_THE_LANE, midRange: FARTHER_OUT };
+// prettier-ignore
+const FOR_THREE: Table = {
+	from: [24, 26, 28],
+	kinds: {
+		stepBack: { base: -3.93, assisted: -0.87, own: 1.19, round: 0.12, out: [-0.23, 0.02, -0.65], by: [-0.13, 0.22, 0.05, 0.33, 0.13, 0.06], habit: 0.69, inGame: -0.24, corner: -0.85, ago: -6.6, since: [1.55, 0.48] },
+	},
+};
+const CORNER_ROUND = 72;
+const QUICK = 7;
+const PLACE = {
+	lowPost: IN_THE_LANE,
+	midRange: FARTHER_OUT,
+	three: FOR_THREE,
+};
 
 // A dunk, not a layup, the same way: at the rim, and with his own side's miss
 // come back to him.
@@ -95,7 +123,7 @@ const PUT_BACK: Dunks = { base: -1.29, missed: -1.22, assisted: 0, round: 0, by:
 
 // (His habits' own draws, past the ones shooterSpots.ts takes: a man's hook
 // from in the lane and from past it is the one habit.)
-const HABIT: Record<TwoKind | "dunk", number> = {
+const HABIT: Record<ShotSaid | "dunk", number> = {
 	layup: 10,
 	floater: 11,
 	hook: 12,
@@ -104,30 +132,37 @@ const HABIT: Record<TwoKind | "dunk", number> = {
 	jumper: 15,
 	dunk: 16,
 };
-const habitOf = (pid: number, kind: TwoKind | "dunk") =>
+const habitOf = (pid: number, kind: ShotSaid | "dunk") =>
 	bellOf(pid, HABIT[kind])();
 
 const byRatings = (his: number[] | undefined, by: readonly number[]) =>
 	his ? by.reduce((a, w, i) => a + w * his[BY[i]!]!, 0) : 0;
 
 export const shotKind = (
-	zone: "lowPost" | "midRange",
+	zone: keyof typeof PLACE,
 	// From the rim (ft), and round it from straight out (degrees).
-	{ out, round }: { out: number; round: number },
+	// And how long since the play before (s).
+	{ out, round, since }: { out: number; round: number; since: number },
 	pid: number,
 	how: HowMade,
 	shooters: Shooters,
 	rng: () => number,
-): TwoKind => {
+): ShotSaid => {
 	const { from, kinds } = PLACE[zone];
 	const his = shooters.of(pid);
-	const odds = (Object.entries(kinds) as [TwoKind, Odds][]).map(
-		([kind, o]): [TwoKind, number] => [
+	const odds = (Object.entries(kinds) as [ShotSaid, Odds][]).map(
+		([kind, o]): [ShotSaid, number] => [
 			kind,
 			Math.exp(
 				o.base +
 					(how === "missed" ? 0 : o[how]) +
 					o.round * (round / 90) +
+					(round >= CORNER_ROUND ? (o.corner ?? 0) : 0) +
+					(o.ago ?? 0) * (1 - shooters.era) +
+					(o.since
+						? o.since[0] * Math.min(1, since / QUICK) +
+							(o.since[1] * Math.max(0, since - QUICK)) / 10
+						: 0) +
 					o.out.reduce(
 						(a, w, i) => a + (w * Math.max(0, out - from[i]!)) / 3,
 						0,

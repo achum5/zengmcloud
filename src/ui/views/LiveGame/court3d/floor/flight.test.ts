@@ -76,7 +76,7 @@ test("a shooter comes on from where he is, up through his spot, one way in the a
 			v0,
 			0.8,
 			8,
-		)!;
+		)!.way;
 		// (From where he is, on to his spot as he lets it go.)
 		const a = way(R - 1199);
 		assert.isBelow(Math.hypot(a.x - p0.x, a.y - p0.y), 0.1);
@@ -120,7 +120,7 @@ test("on his way to his shot he goes no quicker than a man runs", () => {
 				{ x: ((30 - x) * 10) / far, y: ((12 - y) * 10) / far },
 				0.8,
 				18,
-			);
+			)?.way;
 			if (!way) {
 				continue;
 			}
