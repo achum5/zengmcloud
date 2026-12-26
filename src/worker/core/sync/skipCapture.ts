@@ -195,6 +195,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"getLatestHeadlines",
 	"getEarlierNews",
 	"getTopPlays",
+	"getProspectReport",
 	"getTeamDay",
 	"getTeamDayScene",
 	"getRosterComposition",

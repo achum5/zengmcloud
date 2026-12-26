@@ -79,6 +79,7 @@ import {
 	OUT_ON,
 	OUT_SEEN,
 	clearFrom,
+	OTHER_ON,
 	setsOff,
 } from "./cutRuns.ts";
 import {
@@ -168,6 +169,7 @@ import {
 	FORM_ROOM,
 	formClass,
 	formRoom,
+	inByRim,
 	MATE_CAP,
 	MATE_REACH,
 	MATE_RIM,
@@ -175,6 +177,7 @@ import {
 	MATE_W,
 	mateClass,
 	roomFloor,
+	SECOND_IN,
 	roomTurn,
 	roomWho,
 } from "./mateRoom.ts";
@@ -360,6 +363,8 @@ import {
 	LONG_OFF,
 	nearEnough,
 	throwAcross,
+	boardOutOf,
+	boardOutRow,
 	throwFromOf,
 	throwFromRow,
 	screenGoneOf,
@@ -7491,6 +7496,19 @@ export const playLearned = (
 		}
 	};
 
+	// (How far out the nearest in of man i's other mates off the ball will be
+	// OTHER_ON s on, going in as he is: cutRuns.ts.)
+	const othersIn = (t: number, i: number): number => {
+		let least = 99;
+		for (let m = 0; m < 10; m++) {
+			if (off[m] && m !== i && m !== holder) {
+				const r = rimFrom(t, m);
+				const pace = (rimFrom(Math.max(0, t - 2), m) - r) / 0.2;
+				least = Math.min(least, Math.max(0, r - OTHER_ON * Math.max(0, pace)));
+			}
+		}
+		return least;
+	};
 	// (Which part of the floor across man m is on his way to: his catch, his
 	// shot, his place in what is run - or where he is. And how many of man i's
 	// mates are on each side of it so, and in the middle.)
@@ -7633,6 +7651,25 @@ export const playLearned = (
 					lg[cell] = lg[cell]! + across(CY[cell]! - RIM_Y);
 				}
 			}
+			// (Off an offensive board, out from the rim: throwFrom.ts BOARD_OUT.)
+			if (
+				q === 0 &&
+				pre > 0 &&
+				boardRim >= 0 &&
+				npass === 0 &&
+				holder === st.holder
+			) {
+				const row = boardOutRow(dt);
+				const r0 = Math.hypot(pos0[0]! - RIM_X, pos0[1]! - RIM_Y);
+				for (let cell = 0; cell < lg.length; cell++) {
+					lg[cell] =
+						lg[cell]! +
+						boardOutOf(
+							row,
+							Math.hypot(CX[cell]! - RIM_X, CY[cell]! - RIM_Y) - r0,
+						);
+				}
+			}
 			if (q === 0 && pre > 0 && screened !== undefined) {
 				const row = screenGoneRow(screened);
 				for (let cell = 0; cell < lg.length; cell++) {
@@ -7671,6 +7708,25 @@ export const playLearned = (
 					const cx = CX[cell]!;
 					const cy = CY[cell]!;
 					lg[cell] = lg[cell]! + formRoom(row, Math.hypot(cx - ox, cy - oy));
+				}
+			}
+			// (For a shot, once one of them is laid in by the rim the rest stay out of
+			// there: SECOND_IN, mateRoom.ts.)
+			if (pre === 0 && holder === shooter && posted === undefined) {
+				let by = Infinity;
+				for (let o = 1; o < 5; o++) {
+					if (placed[o]) {
+						by = Math.min(
+							by,
+							Math.hypot(endk[2 * o]! - RIM_X, endk[2 * o + 1]! - RIM_Y),
+						);
+					}
+				}
+				const much = inByRim(by) * SECOND_IN;
+				for (let cell = 0; much !== 0 && cell < lg.length; cell++) {
+					lg[cell] =
+						lg[cell]! +
+						much * inByRim(Math.hypot(CX[cell]! - RIM_X, CY[cell]! - RIM_Y));
 				}
 			}
 			// (On a post-up, by where that is to the man it is thrown to, or who
@@ -8977,6 +9033,7 @@ export const playLearned = (
 					shot: i === shooter && !(plan && plan.j !== i),
 					screen: screen ? screen.at - t : undefined,
 					thrown,
+					board: boardRim >= 0 && npass === 0 && i === st.holder,
 				})
 		) {
 			inHand = false;
@@ -10848,6 +10905,14 @@ export const playLearned = (
 									setFrom[i]! >= 0 && setFor[i] === holder
 										? t - setFrom[i]!
 										: 99,
+								oth: othersIn(t, i),
+								end:
+									toShot < 0
+										? undefined
+										: Math.hypot(
+												S.KXY[toShot]! - RIM_X,
+												S.KXY[toShot + 1]! - RIM_Y,
+											),
 							},
 							first,
 						);

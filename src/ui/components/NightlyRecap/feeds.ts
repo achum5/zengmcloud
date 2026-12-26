@@ -72,7 +72,10 @@ export const loadFeed = (feeds: Feeds, gid: number, whole = false) => {
 // once, not staged a period at a time - to its last play's last line, no
 // period's end or the game's staged after it.
 export const spanOf = (
-	clip: RecapReel | null | undefined,
+	clip:
+		| { events: any[]; plays: { from: number; to: number }[] }
+		| null
+		| undefined,
 ): [number, number] => {
 	if (!clip || clip.plays.length === 0) {
 		return [0, 0];

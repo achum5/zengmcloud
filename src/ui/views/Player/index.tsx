@@ -1,3 +1,4 @@
+import { ProspectReportSection } from "../../components/ProspectReport.tsx";
 import { RecruitPanel } from "../../components/RecruitPanel.tsx";
 import {
 	COLLEGE_HOF_AWARD,
@@ -472,6 +473,10 @@ const Player2 = ({
 						showMood
 					/>
 				</div>
+			) : null}
+
+			{player.draft.year >= currentSeason ? (
+				<ProspectReportSection pid={player.pid} mark={player} />
 			) : null}
 
 			{statTables.map(({ key, name, onlyShowIf, stats, superCols }, i) => (

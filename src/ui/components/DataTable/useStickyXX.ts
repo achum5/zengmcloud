@@ -34,7 +34,8 @@ export const useStickyXX = (
 		};
 
 		const getRows = () => {
-			return table.querySelectorAll<HTMLTableRowElement>("tr");
+			// (Its own, not those of a table opened under one of them.)
+			return [...table.rows];
 		};
 
 		const lefts = [0];
@@ -97,8 +98,10 @@ export const useStickyXX = (
 				}
 				for (const row of rows) {
 					for (const i of colsToReset) {
-						const cell = row.cells[i]!;
-						cell.style.left = "";
+						const cell = row.cells[i];
+						if (cell) {
+							cell.style.left = "";
+						}
 					}
 				}
 			}

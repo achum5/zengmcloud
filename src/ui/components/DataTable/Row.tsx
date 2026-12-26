@@ -12,6 +12,7 @@ import {
 	type RenderRowProps,
 } from "./sortableRows.tsx";
 import { DataTableContext } from "./contexts.ts";
+import { ExpandedRow } from "./ExpandedRow.tsx";
 
 type MyRow = Omit<DataTableRow<MetadataType>, "data"> & {
 	data: any[];
@@ -110,7 +111,7 @@ const Row = ({
 
 	let seenColSpanToEnd = false;
 
-	return (
+	const tr = (
 		<tr
 			className={clsx(classNames, {
 				"table-warning": rowIsClickable && clicked,
@@ -204,6 +205,24 @@ const Row = ({
 				);
 			})}
 		</tr>
+	);
+
+	return row.expanded ? (
+		<>
+			{tr}
+			<ExpandedRow
+				colSpan={
+					row.data.length +
+					(showBulkSelectCheckboxes ? 1 : 0) +
+					(showRowLabels ? 1 : 0) +
+					(sortableRows ? 1 : 0)
+				}
+			>
+				{row.expanded}
+			</ExpandedRow>
+		</>
+	) : (
+		tr
 	);
 };
 
