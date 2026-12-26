@@ -441,6 +441,7 @@ import {
 } from "./upFloor.ts";
 import { COUNT, goneIn, OVER_HALF, toLeaveLane } from "./rules.ts";
 import {
+	laneAhead,
 	laneAtHalf,
 	lanePaced,
 	sideInCatch,
@@ -4912,9 +4913,7 @@ class Director {
 	private runTo: Pt | undefined;
 	// The side of the floor (across it, either way off the middle) the man
 	// pushing it ahead to him is to bring it up.
-	private aheadOn:
-		| { by: number; T: number; side: number; pace: number }
-		| undefined;
+	private aheadOn: { by: number; T: number; side: number } | undefined;
 	// The man running out ahead for that shot, to catch it on his way in and
 	// take it on from there himself (see aheadCatch.ts): his run up to where
 	// he does - the first of his moves and turns of it, and when he set off -
@@ -12845,28 +12844,21 @@ class Director {
 			return up < COURT_W / 2 ? P.y : undefined;
 		}
 		const T = Math.round(this.T);
-		const drawn = (k: number) =>
-			laneAtHalf(up, P.y - COURT_H / 2, hash01(pid * 59 + 23 + k * 101, T));
-		let off = drawn(0);
-		// (To throw it ahead to a man out on that side: one of the lanes up it,
-		// if they took one from there.)
-		const ahead =
-			this.aheadOn?.by === pid && this.aheadOn.T === T
-				? this.aheadOn
-				: undefined;
-		if (ahead) {
-			for (let k = 1; k < LANE_DRAWS && off * ahead.side < 0; k++) {
-				off = drawn(k);
-			}
+		// (To throw it ahead to a man: as they were across it who threw one there.)
+		const ahead = this.aheadOn;
+		if (ahead?.by === pid && ahead.T === T) {
+			const wide = (P.y - COURT_H / 2) * ahead.side;
+			return (
+				COURT_H / 2 + ahead.side * laneAhead(wide, hash01(pid * 59 + 23, T))
+			);
 		}
-		// (The nearer the middle, the more time he has to get it there - and he
-		// who is to throw it ahead has only till that man is out there for it.)
-		const his = this.tripPace(
+		const off = laneAtHalf(up, P.y - COURT_H / 2, hash01(pid * 59 + 23, T));
+		// (The nearer the middle, the more time he has to get it there.)
+		const pace = this.tripPace(
 			pid,
 			this.gotAt(pid, this.T),
 			this.outOn(this.teamOf(pid), this.T),
 		);
-		const pace = ahead ? Math.max(his ?? 0, ahead.pace) : his;
 		return COURT_H / 2 + (pace === undefined ? off : lanePaced(off, pace));
 	}
 
@@ -13330,21 +13322,10 @@ class Director {
 				t,
 			);
 			spots[runner + 1] = this.runTo ?? to;
-			// (Up the side it is to be thrown up, as often as NBA men threw one
-			// ahead up their own: not from one side over the middle to the other,
-			// every other time.)
-			const T = Math.round(this.T);
-			const same = hash01(handler * 73 + 29, T) < AHEAD_SAME;
 			this.aheadOn = {
 				by: handler,
-				T,
-				side: (runOut.to.y < COURT_H / 2 ? -1 : 1) * (same ? 1 : -1),
-				pace:
-					(Math.abs(
-						spot(team, BREAK_GIVE_UP_DEPTH, 0).x - this.posOf(handler).x,
-					) /
-						Math.max(1, runOut.there - t)) *
-					1000,
+				T: Math.round(this.T),
+				side: runOut.to.y < COURT_H / 2 ? -1 : 1,
 			};
 		}
 		this.hold(handler, t, "dribble");
@@ -13386,11 +13367,14 @@ class Director {
 					}))
 				: undefined;
 		let pushTo = own ?? pullUp ?? giveUp ?? spots[0]!;
-		// (Not up to right beside the man he throws it to.)
+		// (Not up to right beside the man he throws it to: up the same side, and
+		// behind him.)
 		if (runOut && dist(pushTo, runOut.to) < FEED_OFF) {
+			const across = pushTo.y - runOut.to.y;
+			const back = Math.sqrt((FEED_OFF + 2) ** 2 - across * across);
 			pushTo = clampPt({
-				x: pushTo.x,
-				y: runOut.to.y + (runOut.to.y > COURT_H / 2 ? -1 : 1) * (FEED_OFF + 2),
+				x: runOut.to.x - attackDir(team) * back,
+				y: pushTo.y,
 			});
 		}
 		const from0 = this.posOf(handler);
@@ -13420,7 +13404,13 @@ class Director {
 				long += dist(P, W);
 				P = W;
 			}
-			if (lane === 0 || !fast || runMs(long, RUN_OUT_TOP, v0) <= time) {
+			// (To throw it ahead, all the way out: it goes from where he has got to.)
+			if (
+				lane === 0 ||
+				!fast ||
+				runOut ||
+				runMs(long, RUN_OUT_TOP, v0) <= time
+			) {
 				break;
 			}
 		}
@@ -44182,14 +44172,13 @@ const FEED_LEAST = 500;
 const FEED_LATE = 120;
 // (The man it is thrown ahead to on the side of the floor he is on, if he is
 // this far (feet) off the middle, and how fast it comes up it meanwhile (ft/s).)
-const AHEAD_SIDE = 3;
+const AHEAD_SIDE = 8;
 const AHEAD_PUSH = 17;
 const AHEAD_ON = 5;
-// NBA men who threw one ahead on a quick trip threw it up the side they were on
-// this often - three in four (81 SportVU games, 2,020 of them) - and so many
-// lanes are looked through for one up it.
+// (Nearer than that, up the side the man who is to throw it is on this often:
+// two in three of theirs caught it on the side it was won on, and ours is
+// whoever the game says it is, as often as not across from it.)
 const AHEAD_SAME = 0.75;
-const LANE_DRAWS = 20;
 // What a mark leaves alone (see Director.standing): the game's lines, which
 // staging never touches, the draws, kept by where they are - and when the
 // man a ball is pushed up to has it, which a try at that is staged again
