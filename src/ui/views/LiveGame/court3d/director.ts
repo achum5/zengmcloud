@@ -13288,6 +13288,7 @@ class Director {
 		let handler = first;
 		// (The rest are off up the floor from now, as he gets it out.)
 		const t0 = this.outFrom(team, t);
+		const won = t;
 		if (
 			fast || drawn !== undefined
 				? pg !== handler
@@ -13350,6 +13351,7 @@ class Director {
 				fast.up ?? t0,
 				handler,
 				t,
+				won,
 			);
 			spots[runner + 1] = this.runTo ?? to;
 			if ((rimX(team) - runOut.from.x) * attackDir(team) > FEED_IN) {
@@ -13597,8 +13599,8 @@ class Director {
 	}
 
 	// Up the floor for his own shot at `to`, there by `by`, from `go` on, off a
-	// pass from `has` - who has it to push from t on: where he catches it, on his
-	// side of the floor, and in with it from there, or right where he shoots it;
+	// pass from `has` - who has it to push from t on, the ball `won` before that:
+	// where he catches it, on his side of the floor, and in with it from there, or right where he shoots it;
 	// when; when he is at `to`; and where it is thrown from (aheadCatch.ts).
 	// (Where he shoots it from, a shot of this `zone` the game has no spot for,
 	// is on the side he comes in from.)
@@ -13610,6 +13612,7 @@ class Director {
 		by: number,
 		has: number,
 		t: number,
+		won: number,
 	): { to: Pt; there: number; up: number; from: Pt } {
 		this.runOn = undefined;
 		const team = this.teamOf(pid);
@@ -13695,7 +13698,7 @@ class Director {
 				on,
 				run,
 				from,
-				late: (on ? run.up : run.there) - by,
+				late: (on ? run.up : run.there + c.had * 1000) - by,
 			};
 		};
 		const u = hash01(pid * 67 + 41, Math.round(this.T));
@@ -13706,6 +13709,8 @@ class Director {
 					far < AHEAD_RIM ? "rim" : far < AHEAD_MID ? "mid" : "three",
 					u,
 					(c) => as(c).late,
+					by - won,
+					(rim.x - H.x) * dir,
 				),
 			);
 		};
@@ -13718,8 +13723,11 @@ class Director {
 			});
 			got = pick();
 		}
+		// (Right to where he shoots it: there as the ball is, not before it has been
+		// brought up to where it is thrown from.)
 		const straight = () => {
-			const there = this.goBy(pid, to, go, by, "run");
+			const due = Math.max(by, got.run.there);
+			const there = Math.max(due, this.goBy(pid, to, go, due, "run"));
 			this.runTo = to;
 			return { to, there, up: there, from: got.from };
 		};
