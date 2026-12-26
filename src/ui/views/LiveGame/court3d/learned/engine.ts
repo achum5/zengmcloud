@@ -269,6 +269,18 @@ import {
 import { STEADY_ON, STEADY_W } from "./steady.ts";
 import { legsOf, spared } from "../legs.ts";
 import type { CourtRatings, RatingKey } from "../ratings.ts";
+import {
+	RUN_DONE,
+	RUN_UP,
+	UP_BAND,
+	UP_KEEP,
+	UP_LINE,
+	UP_PAST,
+	UP_W,
+	runTo,
+	slowTo,
+	upCourt,
+} from "./upCourt.ts";
 import { HEADED, SIDE_LEAN, sideOf, sidesLean, sidesWorth } from "./balance.ts";
 import { depthTilt, readTilt } from "./depth.ts";
 import {
@@ -3037,6 +3049,10 @@ export const playLearned = (
 	const goU = Array.from({ length: 10 }, () => goRng.normal());
 	const outRng = rngOf((seed ^ 0x4cf5ad43) >>> 0);
 	const outU = Array.from({ length: 10 }, () => outRng.normal());
+	const upRng = rngOf((seed ^ 0x5b1e27c9) >>> 0);
+	const upU = Array.from({ length: 10 }, () => upRng.normal());
+	// (Where the run he is out on is to end: ft from the baseline.)
+	const runAt: number[] = Array.from({ length: 10 }, () => Infinity);
 	// (How far one man is from another, and from the rim, then, ft.)
 	const manApart = (t: number, a: number, b: number) =>
 		Math.hypot(
@@ -11298,6 +11314,8 @@ export const playLearned = (
 			let plX = 0;
 			let plY = 0;
 			let plR = 0;
+			// (How hard, for a man on offense.)
+			let plOffW = 0;
 			// HOW DEEP OFF IT (depth.ts): the mover's lean toward the rim taken
 			// out of him (and, the ball coming in at it, put back).
 			let dpX = 0;
@@ -11425,6 +11443,34 @@ export const playLearned = (
 					: legsW *
 						legs[i]! *
 						spared(Math.hypot(x0 - gball[t * 3]!, y0 - gball[t * 3 + 1]!));
+			// NOT BACK UP THE FLOOR (upCourt.ts), whatever else he is at: a mate no
+			// farther up it 0.4 s on than his own draw among NBA mates as far out
+			// and going as he is, and out on a run, stopping where one of theirs
+			// took one of them.
+			apart(() => {
+				const w = cfg.upW ?? UP_W;
+				if (w <= 0 || !off[i] || i === holder || t < 2 || x0 <= UP_PAST) {
+					runAt[i] = Infinity;
+					return;
+				}
+				upU[i] =
+					UP_KEEP * upU[i]! + Math.sqrt(1 - UP_KEEP * UP_KEEP) * upRng.normal();
+				const pace = (x0 - gen[((t - 2) * 10 + i) * 2]!) / 0.2;
+				let on = upCourt(x0, pace, normalCdf(upU[i]!) + UP_BAND);
+				if (pace < RUN_DONE) {
+					runAt[i] = Infinity;
+				} else if (pace >= RUN_UP && runAt[i] === Infinity) {
+					runAt[i] = x0 + runTo(x0, pace, upRng.next());
+				}
+				if (runAt[i] !== Infinity) {
+					on = Math.min(on, slowTo(pace, runAt[i]! - x0));
+				}
+				plOn = true;
+				plX = x0 - UP_LINE;
+				plY = y0;
+				plR = UP_LINE + on;
+				plOffW = w;
+			});
 			// (How he is going: his last tenth.)
 			const tx = gen[(t * 10 + i) * 2]! - gen[((t - 1) * 10 + i) * 2]!;
 			const ty = gen[(t * 10 + i) * 2 + 1]! - gen[((t - 1) * 10 + i) * 2 + 1]!;
@@ -12898,7 +12944,7 @@ export const playLearned = (
 				plX,
 				plY,
 				plR,
-				plW,
+				plW: off[i] ? plOffW : plW,
 				dpX,
 				dpY,
 				legs: gLegs,

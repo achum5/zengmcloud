@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2220,
+		n: 2221,
 		date: "2026-12-25",
 		text: "In 3D games, team defense looks more like the NBA's. A man backing his defender down near the basket gets to go one on one more often, with the other defenders staying home until he makes his move. Running back, defenders pick up whoever is closest and trade men on the way, so two of them end up on the same man less often and the lane is closed sooner.",
+	},
+	{
+		n: 2220,
+		date: "2026-12-25",
+		text: "In 3D games, players without the ball no longer drift back to half court in the middle of a possession. They make room to the side and stay with the play.",
 	},
 	{
 		n: 2219,
