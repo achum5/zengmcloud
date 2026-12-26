@@ -129,8 +129,8 @@ test("no word of any from the page: gone by with a clock, each turn once, soon a
 		// (On its own, well before the next.)
 		const after = between[i];
 		if (after !== undefined && i > 0) {
-			expect(after - g.at).toBeGreaterThan(0);
-			expect(after - g.at).toBeLessThanOrEqual(2);
+			expect(after - g.at).toBeGreaterThanOrEqual(0);
+			expect(after - g.at).toBeLessThanOrEqual(1);
 		}
 	}
 	// Nothing to show: none, till there is.

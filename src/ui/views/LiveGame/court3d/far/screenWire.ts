@@ -26,6 +26,9 @@ export type ToShows =
 			frames: MessagePort;
 			line: MessagePort;
 			forced: boolean;
+			swaps: boolean;
+			// (Its log wanted, what it stops for to tell it as well.)
+			looked: boolean;
 			// (The page's performance.timeOrigin.)
 			origin: number;
 	  }

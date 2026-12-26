@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2221,
+		n: 2223,
 		date: "2026-12-25",
 		text: "In 3D games, team defense looks more like the NBA's. A man backing his defender down near the basket gets to go one on one more often, with the other defenders staying home until he makes his move. Running back, defenders pick up whoever is closest and trade men on the way, so two of them end up on the same man less often and the lane is closed sooner.",
+	},
+	{
+		n: 2222,
+		date: "2026-12-25",
+		text: "Auburn plays its 3D home games in Neville Arena: the eight-sided bowl of orange seats with the AU in navy ones behind the left basket, the rolled-out rows under it on all four sides, the ways out through the corners, the balcony with the ribbon board right round, and the big round scoreboard, all to their real sizes and with the real section and row numbers. Some other schools with 8,500 to 10,500 seats get the same building in gray.",
+	},
+	{
+		n: 2221,
+		date: "2026-12-25",
+		text: "On iPhones with Steadier 3D (Test) on, the small stutters still left in 3D games should be gone or much rarer. Safari took a few extra milliseconds to pass on about one frame in five, so some stayed up too long and the next too short. Each frame is now finished whole ahead of time and only swapped in at its moment.",
 	},
 	{
 		n: 2220,
