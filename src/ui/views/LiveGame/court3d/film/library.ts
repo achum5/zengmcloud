@@ -95,14 +95,14 @@ export type FilmLib = {
 	// those, the ball: see `ball`.)
 	down: Uint8Array;
 	// (The last frame of the stretch each is in.)
-	end: Int16Array;
+	end: Uint16Array;
 	// The frames a chain may go over to, a group of like ones after another -
 	// from which on each group is - and, last, those with next to nothing of
 	// their stretch left and those of a pass by itself; where in that each frame
 	// is. How each one's path goes, and how low he is, are in that order: they
 	// are looked through end to end.
-	order: Int16Array;
-	place: Int16Array;
+	order: Uint16Array;
+	place: Uint16Array;
 	start: Int32Array;
 	f: Int8Array;
 	low: Int16Array;
@@ -230,7 +230,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	);
 	const { n, kf, kq, kc } = head;
 	let o = 4 + long;
-	const end = new Int16Array(n);
+	const end = new Uint16Array(n);
 	const begins = new Uint8Array(n);
 	let at = 0;
 	for (const l of head.long) {
@@ -273,8 +273,8 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	for (let i = 0; i < 2 * n; i++) {
 		go[i] = bytes[o + 7 * n + i]!;
 	}
-	const order = new Int16Array(n);
-	const place = new Int16Array(n);
+	const order = new Uint16Array(n);
+	const place = new Uint16Array(n);
 	const start = new Int32Array(kc + 1);
 	const f = new Int8Array(n * kf);
 	const low = new Int16Array(n);
