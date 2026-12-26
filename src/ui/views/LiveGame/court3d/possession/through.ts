@@ -4615,7 +4615,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (Math.abs(fastStart - leg.t0) < 1e-6) {
 					return false;
 				}
-				const lower = Math.max(earliest, fastStart);
+				// Search from an admissible endpoint. The delay threshold is
+				// exclusive and the launch solver resolves to one millisecond.
+				const lower = fastStart > earliest ? fastStart : earliest + 1;
 				if (lower >= starts[q]!) {
 					return false;
 				}
@@ -4626,7 +4628,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				const launch = fastStart > earliest && launchClear(fastStart)
 					? fastStart
 					: findDriveLaunch(len(leg), 0, exit, t1, lower, starts[q]!,
-						t => t > earliest &&
+						t =>
 							runShape(len(leg), (t1 - t) / 1000, 0, exit).vc >= FAST_DRIVE - 1e-6 &&
 							launchClear(t));
 				if (launch === undefined) {

@@ -4971,6 +4971,23 @@ for (const exit of [0, 4.8, 5.7]) {
 		assert.strictEqual(throughDrives(pressure), 1);
 		assert.deepEqual(late.moves, split.moves);
 		assert.strictEqual(throughDrives(pressure), 0);
+		// The same opening can fall between the last traffic probe and
+		// the minimum delay. A later possession must still find it.
+		for (const margin of [1, 10, 20]) {
+			const tight = create();
+			tight.moves[0]!.t0 = stride.t0 - 150 - margin;
+			pressure.set(1, tight);
+			assert.strictEqual(throughDrives(pressure), 1);
+			assert.closeTo(tight.moves[0]!.t0, stride.t0, 1);
+			assert.strictEqual(tight.moves[0]!.t1, stride.t1);
+			assert.strictEqual(throughDrives(pressure), 0);
+		}
+		const blocked = create();
+		blocked.moves[0]!.t0 = stride.t0 - 149;
+		pressure.set(1, blocked);
+		const before = structuredClone(blocked.moves);
+		assert.strictEqual(throughDrives(pressure), 0);
+		assert.deepEqual(blocked.moves, before);
 	});
 }
 
