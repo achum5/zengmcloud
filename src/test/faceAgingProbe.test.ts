@@ -131,7 +131,7 @@ const createRealLeague = async () => {
 
 const everyone = async (): Promise<Player[]> => {
 	await idb.cache.flush();
-	return idb.getCopies.players({}, "noCopyCache");
+	return idb.merged.players.getAll({}, "noCopyCache");
 };
 const look = (p: Player) => JSON.stringify([p.face, p.imgURL]);
 

@@ -483,7 +483,11 @@ export const landingOdds = ({
 			next.set(sid, (next.get(sid) ?? 0) + x);
 		for (const [now, chance] of at) {
 			const r = now === rec.committed ? rec : { ...rec, committed: now };
-			const mine = interestAt(r, suitors.find((x) => x.sid === now)!, w);
+			const mine = interestAt(
+				r,
+				suitors.find((x) => x.sid === now)!,
+				w,
+			);
 			let best: { sid: number; interest: number } | undefined;
 			for (const x of suitors) {
 				if (

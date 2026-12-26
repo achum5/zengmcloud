@@ -407,8 +407,7 @@ export const hairlineBackAt = (
 	const shaved = raceTable(race).shaved.at(-1)!;
 	const total =
 		HAIRLINE_MOST +
-		HAIRLINE_NEAR *
-			Math.exp(-(places.hairLoss - shaved) / HAIRLINE_NEAR_SHARE);
+		HAIRLINE_NEAR * Math.exp(-(places.hairLoss - shaved) / HAIRLINE_NEAR_SHARE);
 	return roundGrowth(total * through(HAIRLINE_TO_AGE));
 };
 
@@ -1288,10 +1287,8 @@ const dressForAge = (
 	}
 	if (face.hair.id === HAIR_BALD && age < shavedAge && !seen) {
 		face.hair.id =
-			drawFrom(
-				partWeights(face, "hair", raceTable(race)),
-				places.hairStyle,
-			) ?? "short";
+			drawFrom(partWeights(face, "hair", raceTable(race)), places.hairStyle) ??
+			"short";
 	}
 	if (age >= shavedAge) {
 		shaveScalp(face);
@@ -1370,9 +1367,7 @@ const stepFace = (
 	}
 
 	if (!seen) {
-		if (
-			crosses((year) => atAge(table.headband, year), places.headband)
-		) {
+		if (crosses((year) => atAge(table.headband, year), places.headband)) {
 			setHeadband(face, race, places);
 		}
 		// The fold beside a mouth goes with it, so it comes with the grin.

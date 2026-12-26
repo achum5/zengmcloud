@@ -721,9 +721,7 @@ const riseWithAge = (test: (row: Row) => boolean) => {
 		);
 	});
 	return rising(
-		shareByAge(modern, test).map((point, i) =>
-			Math.max(point.share, rise[i]!),
-		),
+		shareByAge(modern, test).map((point, i) => Math.max(point.share, rise[i]!)),
 	);
 };
 
