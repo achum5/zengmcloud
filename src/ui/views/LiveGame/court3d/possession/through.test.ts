@@ -5057,6 +5057,29 @@ test("a planted restart can beat a late trap without moving the plant or pickup"
 		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
 	}
 	assert.strictEqual(throughDrives(tracks), 0);
+	// A staged setup keeps its own clock. Only a stationary join
+	// allows the burst to react independently to the late trap.
+	for (const style of [{ steady: true }, { face: -1 }] as const) {
+		for (const [exit, entry] of [[0, undefined], [undefined, 0], [5.7, 5.7], [undefined, undefined]] as const) {
+			const staged = create();
+			const setup = staged.moves[0]!;
+			const attack = staged.moves[1]!;
+			Object.assign(setup, style, { v1: exit });
+			attack.v0 = entry;
+			const before = structuredClone(staged.moves);
+			const pressure = new Map([[1, staged], [2, defender]]);
+			const planted = exit === 0 || entry === 0;
+			assert.strictEqual(throughDrives(pressure), planted ? 1 : 0);
+			assert.deepEqual(setup, before[0]);
+			if (planted) {
+				assert.strictEqual(attack.t0, restart.t0);
+				assert.strictEqual(attack.t1, restart.t1);
+			} else {
+				assert.deepEqual(attack, before[1]);
+			}
+			assert.strictEqual(throughDrives(pressure), 0);
+		}
+	}
 	// A catch pins the setup only until the full stop. The same defense
 	// must still trigger the same early restart after the catch ends.
 	for (const end of [1800, 1900]) {

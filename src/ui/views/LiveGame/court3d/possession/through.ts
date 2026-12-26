@@ -4307,6 +4307,9 @@ const plantedJoin = (before: Move, after: Move) =>
 	(before.v1 === 0 || after.v0 === 0) && !before.v1 && !after.v0 &&
 	before.to.x === after.from.x && before.to.y === after.from.y;
 
+const stagedDribble = (move: Move) =>
+	move.anim === "dribble" && (move.steady || move.face !== undefined);
+
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
@@ -4329,12 +4332,18 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 		for (let i = 0; i < moves.length; i++) {
 			const m = moves[i]!;
 			const prev = moves[i - 1];
+			// Keep staged movement intact, but let an explicit plant
+			// release the following attack onto its own clock.
+			if (stagedDribble(m)) {
+				const next = moves[i + 1];
+				if (next && next.t0 === m.t1 && plantedJoin(m, next)) {
+					restart = i + 1;
+				}
+				continue;
+			}
 			const carry = runningCatch(tr, prev, m);
 			if (
 				m.anim !== "dribble" ||
-				// Staged ramps already integrate their endpoint speeds over time.
-				m.steady ||
-				m.face !== undefined ||
 				// A receiver who explicitly plants can size up before going.
 				// Keep ambiguous arrivals and ongoing dribbles on their clock.
 				(i !== restart && prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
@@ -4353,8 +4362,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (
 					!o ||
 					o.anim !== "dribble" ||
-					o.steady ||
-					o.face !== undefined ||
+					stagedDribble(o) ||
 					o.t0 > leg.t1 + 1
 				) {
 					break;
