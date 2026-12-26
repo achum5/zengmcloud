@@ -42,6 +42,9 @@ describe("3D: the home team's bench", () => {
 				.filter((key) => all[key]!.homeBench === "right")
 				.toSorted();
 		assert.deepEqual(right(ARENA_BOWLS), [
+			"arco",
+			"arco89",
+			"arco92",
 			"chicago",
 			"forum",
 			"forum68",

@@ -57,6 +57,8 @@ const NAMES = new Set([
 	"crest",
 	"crestWide",
 	"crestTall",
+	// (United Supermarkets Arena's: what its ring lets down.)
+	"drop",
 	"door",
 	"doorWide",
 	// (Foster Pavilion's: the teams' panels beside its picture, its ground.)
@@ -172,6 +174,33 @@ const NAMES = new Set([
 	"pistonGlow",
 	"pistonLamp",
 	"pistonGate",
+	// (Arco Arena's: its digits, the signs under them and round its screens; the
+	// sums at the hall's corners; the lit signs along its upper level.)
+	"arcoTwoFace",
+	"arcoFace",
+	"arcoLedFace",
+	"arcoFootA",
+	"arcoFootB",
+	"arcoName",
+	"arcoLcd",
+	"arcoCase",
+	"arcoPanel",
+	"arcoPost",
+	"arcoCorner",
+	"arcoCrest",
+	"arcoLamp",
+	"arcoSumsA",
+	"arcoSumsB",
+	"arcoSignA",
+	"arcoSignB",
+	"arcoLcdSumsA",
+	"arcoLcdSumsB",
+	"arcoLcdSignA",
+	"arcoLcdSignB",
+	"arcoSigns",
+	"arcoCheer",
+	"arcoTicker",
+	"arcoTally",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

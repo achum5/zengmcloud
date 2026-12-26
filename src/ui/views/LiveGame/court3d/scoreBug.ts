@@ -128,7 +128,26 @@ export const scoreBy = (
 // five (home first, as they came on), the fouls and points of each so far - as the
 // box score counts them, up as the line they come with is.
 export type ManLine = { pid: number; pf: number; pts: number };
-export type MenMark = { t: number; men: [ManLine[], ManLine[]] };
+// What each side has of the rest of the box score, for a board that adds it up.
+const SUMMED = [
+	"fg",
+	"fga",
+	"ft",
+	"fta",
+	"orb",
+	"drb",
+	"ast",
+	"tov",
+	"stl",
+	"blk",
+] as const;
+export type SideSums = Record<(typeof SUMMED)[number], number>;
+export type MenMark = {
+	t: number;
+	men: [ManLine[], ManLine[]];
+	sums: [SideSums, SideSums];
+};
+const NO_SUMS = Object.fromEntries(SUMMED.map((s) => [s, 0])) as SideSums;
 
 export const buildMen = (
 	tl: Pick<CourtTimeline, "beats">,
@@ -138,6 +157,7 @@ export const buildMen = (
 	const five: [number[], number[]] = [[], []];
 	const line = new Map<number, ManLine>();
 	const of = (pid: number): ManLine => line.get(pid) ?? { pid, pf: 0, pts: 0 };
+	let sums: MenMark["sums"] = [NO_SUMS, NO_SUMS];
 	let k = 0;
 	for (const [i, e] of events.entries()) {
 		if (e.t !== 0 && e.t !== 1) {
@@ -150,6 +170,10 @@ export const buildMen = (
 			} else if (e.s === "pts" || e.s === "pf") {
 				const was = of(e.pid);
 				line.set(e.pid, { ...was, [e.s]: was[e.s as "pts"] + (e.amt ?? 1) });
+			} else if ((SUMMED as readonly string[]).includes(e.s)) {
+				const s = e.s as keyof SideSums;
+				const mine = { ...sums[side], [s]: sums[side][s] + (e.amt ?? 1) };
+				sums = side === 0 ? [mine, sums[1]] : [sums[0], mine];
 			} else {
 				continue;
 			}
@@ -174,6 +198,7 @@ export const buildMen = (
 		const mark: MenMark = {
 			t: e.s === "gs" ? 0 : beat.actionStart,
 			men: [five[0].map(of), five[1].map(of)],
+			sums,
 		};
 		if (marks.at(-1)?.t === mark.t) {
 			marks.pop();
@@ -204,6 +229,8 @@ const markAt = <T extends { t: number }>(
 };
 export const menAt = (marks: readonly MenMark[], t: number) =>
 	markAt(marks, t)?.men;
+export const sumsAt = (marks: readonly MenMark[], t: number) =>
+	markAt(marks, t)?.sums;
 
 // The fouls at timeline time t.
 export const foulsAt = (marks: FoulMark[], t: number): TeamFouls =>

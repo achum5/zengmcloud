@@ -27,6 +27,7 @@ import {
 	paintScoreCase,
 } from "./digitBoard.ts";
 import { oldBoardPicture } from "./oldBoards.ts";
+import type { SideSums } from "./scoreBug.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import { rgbOf, shade } from "./figure.ts";
@@ -55,6 +56,7 @@ export type JumboLive = {
 	fouls?: [number, number];
 	bonus?: [boolean, boolean];
 	men?: [BoardMan[], BoardMan[]];
+	sums?: [SideSums, SideSums];
 };
 // A man on the floor, as a board has him: his number, his fouls, his points.
 export type BoardMan = { no: string; pf: number; pts: number };
