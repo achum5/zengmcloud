@@ -4610,10 +4610,20 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				const fit = runShape(len(leg), duration / 1000, 0, exit);
 				const earlier = t1 - duration;
 				if (earlier <= leg.t0 + DRIVE_SLACK || earlier >= starts[q]! ||
-					fit.v1 !== exit || fit.vc < FAST_DRIVE - 1e-6 || !launchClear(earlier)) {
+					fit.v1 !== exit || fit.vc < FAST_DRIVE - 1e-6) {
 					return false;
 				}
-				starts[q] = earlier;
+				// Help can close both ends of the launch window. Search
+				// between them without borrowing time from the next cut.
+				const launch = launchClear(earlier) ? earlier : findDriveLaunch(
+					len(leg), 0, exit, t1, earlier, starts[q]!,
+					t => runShape(len(leg), (t1 - t) / 1000, 0, exit).vc >= FAST_DRIVE - 1e-6 &&
+						launchClear(t),
+				);
+				if (launch === undefined) {
+					return false;
+				}
+				starts[q] = launch;
 				return true;
 			};
 			const blocked = legs.findIndex((leg, q) => !strideClear(leg, q));

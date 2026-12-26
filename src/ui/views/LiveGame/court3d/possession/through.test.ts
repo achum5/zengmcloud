@@ -4940,6 +4940,29 @@ for (const exit of [0, 4.8, 5.7]) {
 			assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
 		}
 		assert.strictEqual(throughDrives(tracks), 0);
+		// A second defender covers the early launch. Split the two
+		// rotations while keeping the same pickup and fast-drive bin.
+		const help = structuredClone(defender);
+		help.pid = 3;
+		help.start.x = help.moves[0]!.from.x = help.moves[0]!.to.x = spotAt(handler, crossing).x;
+		const split = create();
+		const pressure = new Map([[1, split], [2, defender], [3, help]]);
+		assert.strictEqual(throughDrives(pressure), 1);
+		const stride = split.moves[0]!;
+		assert.isAbove(stride.t0, move.t0);
+		assert.isBelow(stride.t0, free.moves[0]!.t0);
+		assert.strictEqual(stride.t1, move.t1);
+		const fitted = runShape(26, (stride.t1 - stride.t0) / 1000, stride.v0, stride.v1);
+		assert.closeTo(fitted.v1, exit, 1e-6);
+		assert.isAtLeast(fitted.vc, 11 - 1e-6);
+		for (let t = crossing - 600; t <= crossing + 600; t++) {
+			const a = spotAt(split, t);
+			for (const guard of [defender, help]) {
+				const b = spotAt(guard, t);
+				assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+			}
+		}
+		assert.strictEqual(throughDrives(pressure), 0);
 	});
 }
 
