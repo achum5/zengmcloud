@@ -37,6 +37,8 @@ import {
 	scoreOf,
 	smoothWay,
 } from "./glass.ts";
+import { atPace, PAIR_BY, PAIR_GOES, PAIR_OWN, paceOf } from "./glassPace.ts";
+import { normalCdf } from "./learned/closeouts.ts";
 
 type Pt = { x: number; y: number };
 
@@ -335,7 +337,7 @@ export const PAIR_DL: number[][][][] = [
 	],
 ];
 // HIS PLACE AMONG THEM at each of the moments, going on as he is (see glass.ts
-// GLASS_KEPT), in and to the side. Known only by where he stood as it went up,
+// goingOn; in, by his pace too: glassPace.ts), in and to the side. Known only by where he stood as it went up,
 // ours were as likely as not sent the other way from how they were going: 53 of
 // 100 off at over 12 ft/s2 at once as it left the hand, the NBA's men from the
 // same places 4.
@@ -343,23 +345,6 @@ export const PAIR_DL: number[][][][] = [
 // wherever he was going; sunk off him into the lane, he goes on in there, and
 // is as far off him when it gets there.)
 const PAIR_OFF = [3, 6, 10] as const;
-const PAIR_ON: readonly Kept[] = [
-	[
-		[-0.08, -0.15, -0.14, -0.13, -0.1, -0.1, -0.03],
-		[0.71, 0.38, 0.31, 0.28, 0.26, 0.26, 0.31],
-		[0.41, 0.78, 0.83, 0.89, 0.93, 0.94, 0.95],
-	],
-	[
-		[-0.04, -0.12, -0.11, -0.18, -0.15, -0.13, -0.14],
-		[0.83, 0.56, 0.49, 0.45, 0.46, 0.48, 0.54],
-		[0.36, 0.77, 0.77, 0.89, 0.89, 0.9, 0.95],
-	],
-	[
-		[-0.17, -0.46, -0.57, -0.63, -0.66, -0.62, -0.47],
-		[0.93, 0.79, 0.74, 0.71, 0.71, 0.71, 0.74],
-		[0.33, 0.87, 1.03, 1.16, 1.26, 1.41, 1.39],
-	],
-];
 const PAIR_ONL: readonly Kept[] = [
 	[
 		[0.01, 0, 0, -0.02, -0.01, -0.01, 0.02],
@@ -473,6 +458,7 @@ export const pairWay = (
 	const r0 = Math.hypot(M0.x - H.x, M0.y - H.y);
 	const was = pairFrom(P, M0, H);
 	const off = Math.hypot(P.x - M0.x, P.y - M0.y);
+	const pace = paceOf(P, V, H);
 	const near = -was.dr;
 	const band = (at: (b: number) => number) => bandsAt(PAIR_IN, near, at);
 	const [k0, mid] = PAIR_REB;
@@ -494,7 +480,12 @@ export const pairWay = (
 				),
 			);
 			const sideOn = band((b) => rowsOf(PAIR_DL[b]!, rO, k, C.dl * 10));
-			const uk = keptFrom(PAIR_ON, PAIR_OFF, off, k, inOn, own);
+			const [add, on] = PAIR_BY[k]!;
+			const uk = normalCdf(
+				bandsAt(PAIR_OFF, off, (b) => add![b]! + on![b]! * scoreOf(inOn)) +
+					atPace(PAIR_GOES[k]!, pace) +
+					atPace(PAIR_OWN[k]!, pace) * own,
+			);
 			const wk = keptFrom(PAIR_ONL, PAIR_OFF, off, k, sideOn, ownW);
 			const S = pairSpot(
 				M,

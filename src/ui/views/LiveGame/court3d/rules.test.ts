@@ -6,6 +6,8 @@ import {
 	goneIn,
 	HANDLER_ROOM,
 	mayBeIn,
+	STAYS_MOST,
+	staysFor,
 	MOST_IN,
 	offLimits,
 	outOfLane,
@@ -55,6 +57,19 @@ test("in the lane he is always near enough out of it to be gone in time", () => 
 		assert.isAtMost(goneIn(most), Math.max(left, goneIn(0)) + 1e-9);
 	}
 	assert.strictEqual(mayBeIn(0), 0);
+	// (Each time in there his own count: as many still there at 3, 4 and 5 s as
+	// of the NBA's; there a while already, no less than that.)
+	const n = 1000;
+	const still = (tenths: number, soFar?: number) =>
+		Array.from({ length: n }, (_, i) => staysFor((i + 0.5) / n, soFar)).filter(
+			(stays) => stays >= tenths,
+		).length / n;
+	assert.strictEqual(still(COUNT), 1);
+	assert.closeTo(still(30), 0.76, 0.06);
+	assert.closeTo(still(40), 0.38, 0.06);
+	assert.closeTo(still(50), 0.2, 0.04);
+	assert.strictEqual(still(STAYS_MOST + 1), 0);
+	assert.strictEqual(still(36, 36), 1);
 	for (const [x, y] of [
 		[5, 25],
 		[12, 18],

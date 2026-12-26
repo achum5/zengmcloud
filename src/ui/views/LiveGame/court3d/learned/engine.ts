@@ -232,8 +232,10 @@ import {
 	breaks,
 	COUNT,
 	COUNT_AT_SHOT,
+	countAtShot,
 	goneIn,
 	mayBeIn,
+	staysFor,
 	MOST_IN,
 	offLimits,
 	ON_THE_FLOOR,
@@ -3451,18 +3453,27 @@ export const playLearned = (
 	const backOf = (x: number): number =>
 		front ? Math.max(OVER_HALF, x) : Infinity;
 	const OUT_OF_IT = 1e6;
+	// (How long each man may stay in the lane, this time in it: his side's
+	// ball, his own count, see staysFor.)
+	const mayStay = new Int32Array(10).fill(COUNT);
+	const laneRng = rngOf((seed ^ 0x59f111f1) >>> 0);
+	const comesIn = (m: number, soFar = 0): void => {
+		if (off[m]) {
+			mayStay[m] = staysFor(laneRng.next(), soFar);
+		}
+	};
 	const inSince = new Int32Array(10).fill(OUT_OF_IT);
 	// (How long he may stand where he is, tenths, his count in the lane being
 	// what it is.)
 	const mayStand = (t: number, m: number): number => {
 		const since = inSince[m]!;
 		const at = (t * 10 + m) * 2;
-		return since + COUNT >= rel
+		return since + mayStay[m]! >= rel
 			? Infinity
 			: Math.max(
 					0,
 					Math.floor(
-						since + COUNT - t - goneIn(toLeaveLane(gen[at]!, gen[at + 1]!)),
+						since + mayStay[m]! - t - goneIn(toLeaveLane(gen[at]!, gen[at + 1]!)),
 					),
 				);
 	};
@@ -8690,6 +8701,9 @@ export const playLearned = (
 				out = !!off[a] && manApart(t, a, m) < WELL_WITHIN;
 			}
 			if (!out) {
+				if (inSince[m] === OUT_OF_IT) {
+					comesIn(m);
+				}
 				inSince[m] = Math.min(inSince[m]!, t);
 			} else if (wasOut[m]) {
 				inSince[m] = OUT_OF_IT;
@@ -8703,6 +8717,7 @@ export const playLearned = (
 	for (let m = 0; m < 10; m++) {
 		if (st.lane && inSince[m] !== OUT_OF_IT) {
 			inSince[m] = t0 - st.lane[m]!;
+			comesIn(m, st.lane[m]!);
 		}
 	}
 	// (Each move he might make, taken off by how far it leaves him from legal:
@@ -8772,10 +8787,10 @@ export const playLearned = (
 			}
 		}
 		const since = inSince[i]!;
-		if (since + COUNT_AT_SHOT >= rel) {
+		if (since + countAtShot(mayStay[i]!) >= rel) {
 			return;
 		}
-		const may = mayBeIn(since + COUNT - t - AHEAD);
+		const may = mayBeIn(since + mayStay[i]! - t - AHEAD);
 		if (may >= MOST_IN) {
 			return;
 		}
