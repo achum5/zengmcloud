@@ -1,3 +1,5 @@
+import { isSchoolTid } from "../../../common/college.ts";
+import { isImpactStat } from "../../../common/impactStats.ts";
 import stats from "./stats.ts";
 
 // A new stats row with nothing in it yet (also how a college stat line
@@ -11,6 +13,9 @@ export const newStatsRow = (season: number, tid: number, playoffs: boolean) => {
 	};
 
 	for (const key of stats.derived) {
+		if (isSchoolTid(tid) && isImpactStat(key)) {
+			continue;
+		}
 		statsRow[key] = 0;
 	}
 

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2254,
+		date: "2026-12-26",
+		text: "Three new advanced stats: RAPM, EPM and DARKO, each split into offense and defense, on Player Stats, League Leaders, player pages and Compare Players. All are points per 100 possessions better than an average player, worked out from who was on the floor together all season. RAPM uses only the scoreboard, EPM adds the box score, and DARKO uses a player's whole career and age to say how good he is right now. They start with this season.",
+	},
+	{
 		n: 2253,
 		date: "2026-12-26",
 		text: "The Players traded away window on the trade screens is much simpler: it says right away whether there is a mood penalty, with a bar that shows how close the team is to one. Tap a season to see its players. The new ? explains the whole trade penalty: when it starts, how much each player counts, and how bad it gets.",

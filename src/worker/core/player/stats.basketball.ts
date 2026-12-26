@@ -21,6 +21,12 @@ const stats = {
 		"obpm",
 		"dbpm",
 		"vorp",
+		"orapm",
+		"drapm",
+		"oepm",
+		"depm",
+		"odarko",
+		"ddarko",
 	] as const,
 	raw: [
 		"gp",
