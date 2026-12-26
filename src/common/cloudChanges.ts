@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2266,
+		date: "2026-12-26",
+		text: "The Tale of the Tape is gone from 3D game lead-ins. The camera now stays on the players warming up, with nothing over them.",
+	},
+	{
 		n: 2265,
 		date: "2026-12-26",
 		text: "The Bucks' first home is in 3D: the Milwaukee Arena, later the MECCA, in every Bucks home game of the 1968-69 to 1987-88 seasons, with its own scoreboard over the middle, its stepped arch roof, its real section numbers, and the painted MECCA floor from 1977-78 on.",

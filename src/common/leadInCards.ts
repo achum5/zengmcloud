@@ -1,9 +1,6 @@
-import { helpers } from "./helpers.ts";
-
 // THE LEAD-IN'S STORY CARDS: what a broadcast's pregame puts up about the
-// game between its looks at the building - the two teams side by side, this
-// season's meetings and all the ones before, who is out, who leads them,
-// how they come in. All of it the league's own numbers as they stood at the
+// game while it is still coming - this season's meetings and all the ones
+// before, who is out, who leads them, how they come in. All of it the league's own numbers as they stood at the
 // tip (the worker's leadInStories.ts - a live game is watched after it was
 // played, so nothing of it, or of its day, gets in), and every word on them
 // a fixed label or a number: no writing about the game.
@@ -13,25 +10,8 @@ import { helpers } from "./helpers.ts";
 
 // WHAT THE WORKER SENDS (box score's gamecast.stories): each side's
 // numbers, road side first.
-export type StoryTape = {
-	gp: number;
-	pts: number;
-	opp: number;
-	trb: number;
-	ast: number;
-	fgPct?: number;
-	tpPct?: number;
-	// Its place among the level's teams in each (1 the best: fewest allowed),
-	// the regular season's only.
-	ranks?: Partial<Record<TapeStat, number>>;
-	// Its playoff games', not its season's.
-	playoffs?: boolean;
-};
-export type TapeStat = "pts" | "opp" | "trb" | "ast" | "fgPct" | "tpPct";
-
 export type StorySide = {
 	tid: number;
-	tape?: StoryTape;
 	// Its record at home (the home side) or on the road (the road side), the
 	// regular season's.
 	place?: [number, number];
@@ -93,7 +73,7 @@ export type LeadInStoryData = {
 export type CardRow = {
 	label: string;
 	v: [string, string];
-	// Its place (a rank, "3rd"), small after it.
+	// Small after it (whose building: "Home").
 	note?: [string | undefined, string | undefined];
 	// Ahead in it.
 	edge?: 0 | 1;
@@ -108,7 +88,7 @@ export type CardLine = {
 	mark?: "W" | "L";
 	pid?: number;
 };
-export type LeadInCardId = "tape" | "series" | "injuries" | "leaders" | "form";
+export type LeadInCardId = "series" | "injuries" | "leaders" | "form";
 export type LeadInCard = {
 	id: LeadInCardId;
 	title: string;
@@ -123,12 +103,10 @@ export type LeadInCard = {
 	| { shape: "lists"; lists: [CardLine[], CardLine[]]; empty?: string }
 );
 
-// The order they're put up in (and the first, the one the lead-in over the
-// 3D has room for - see leadIn.ts).
-const ORDER: LeadInCardId[] = ["tape", "series", "injuries", "leaders", "form"];
+// The order they're put up in.
+const ORDER: LeadInCardId[] = ["series", "injuries", "leaders", "form"];
 
 const one = (n: number) => n.toFixed(1);
-const pct = (n: number) => n.toFixed(1);
 const wl = (w: number, l: number, t = 0) =>
 	t > 0 ? `${w}-${l}-${t}` : `${w}-${l}`;
 const share = (a: number, b: number): [number, number] =>
@@ -146,62 +124,6 @@ export const leadLine = (
 		: w > l
 			? `${names[0]} lead ${wl(w, l, t)}`
 			: `${names[1]} lead ${wl(l, w, t)}`;
-
-const tapeCard = (
-	sides: readonly [StorySide, StorySide],
-	college: boolean,
-): LeadInCard | undefined => {
-	const [a, b] = [sides[0].tape, sides[1].tape];
-	if (!a || !b) {
-		return undefined;
-	}
-	const rows: CardRow[] = [];
-	const rank = (t: StoryTape, s: TapeStat) =>
-		t.ranks?.[s] !== undefined ? helpers.ordinal(t.ranks[s]) : undefined;
-	const row = (
-		label: string,
-		s: TapeStat,
-		show: (n: number) => string,
-		// Fewer is better.
-		low = false,
-	) => {
-		const x = a[s];
-		const y = b[s];
-		if (x === undefined || y === undefined) {
-			return;
-		}
-		const ra = rank(a, s);
-		const rb = rank(b, s);
-		rows.push({
-			label,
-			v: [show(x), show(y)],
-			...(ra || rb ? { note: [ra, rb] as CardRow["note"] } : {}),
-			...(show(x) !== show(y)
-				? { edge: (low ? x < y : x > y) ? (0 as const) : (1 as const) }
-				: {}),
-			// (Fewer allowed: the bigger share.)
-			share: low ? share(y, x) : share(x, y),
-		});
-	};
-	row("Points", "pts", one);
-	row("Allowed", "opp", one, true);
-	row("Rebounds", "trb", one);
-	row("Assists", "ast", one);
-	row("FG%", "fgPct", pct);
-	row("3PT%", "tpPct", pct);
-	const playoffs = !!(a.playoffs && b.playoffs);
-	return {
-		id: "tape",
-		shape: "compare",
-		title: "Tale of the Tape",
-		sub: playoffs
-			? "Playoff averages"
-			: college
-				? "Season averages · national rank"
-				: "Season averages · league rank",
-		rows,
-	};
-};
 
 const seriesCard = (
 	data: LeadInStoryData,
@@ -351,13 +273,11 @@ const formCard = (
 export const leadInCardsOf = (
 	data: LeadInStoryData | undefined,
 	names: readonly [string, string],
-	college = false,
 ): LeadInCard[] => {
 	if (!data) {
 		return [];
 	}
 	const made: Record<LeadInCardId, LeadInCard | undefined> = {
-		tape: tapeCard(data.sides, college),
 		series: seriesCard(data, names),
 		injuries: injuriesCard(data.sides),
 		leaders: leadersCard(data.sides, !!data.playoffs),

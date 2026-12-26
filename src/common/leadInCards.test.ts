@@ -10,16 +10,6 @@ const data = (over: Partial<LeadInStoryData> = {}): LeadInStoryData => ({
 	sides: [
 		{
 			tid: 1,
-			tape: {
-				gp: 20,
-				pts: 112.44,
-				opp: 110,
-				trb: 44,
-				ast: 25,
-				fgPct: 46.2,
-				tpPct: 35,
-				ranks: { pts: 14, opp: 9 },
-			},
 			place: [6, 5],
 			streak: -2,
 			recent: [{ opp: "NYK", home: false, pts: [99, 104] }],
@@ -27,16 +17,6 @@ const data = (over: Partial<LeadInStoryData> = {}): LeadInStoryData => ({
 		},
 		{
 			tid: 2,
-			tape: {
-				gp: 21,
-				pts: 118.2,
-				opp: 106.5,
-				trb: 46,
-				ast: 25,
-				fgPct: 48,
-				tpPct: 38.4,
-				ranks: { pts: 3, opp: 2 },
-			},
 			place: [12, 2],
 			streak: 4,
 			recent: [{ opp: "MIA", home: true, pts: [120, 101] }],
@@ -53,26 +33,9 @@ describe("the lead-in's story cards", () => {
 		const cards = leadInCardsOf(data(), names);
 		assert.deepEqual(
 			cards.map((c) => c.id),
-			["tape", "injuries", "leaders", "form"],
+			["injuries", "leaders", "form"],
 		);
 		assert.deepEqual(leadInCardsOf(undefined, names), []);
-	});
-
-	test("tale of the tape: the one ahead lit (fewest allowed), its place, the share", () => {
-		const tape = leadInCardsOf(data(), names)[0]!;
-		assert.strictEqual(tape.shape, "compare");
-		if (tape.shape !== "compare") {
-			return;
-		}
-		const pts = tape.rows.find((r) => r.label === "Points")!;
-		assert.deepEqual(pts.v, ["112.4", "118.2"]);
-		assert.deepEqual(pts.note, ["14th", "3rd"]);
-		assert.strictEqual(pts.edge, 1);
-		const opp = tape.rows.find((r) => r.label === "Allowed")!;
-		assert.strictEqual(opp.edge, 1);
-		assert.isAbove(opp.share![1], opp.share![0]);
-		// (Even, as shown: nobody ahead.)
-		assert.isUndefined(tape.rows.find((r) => r.label === "Assists")!.edge);
 	});
 
 	test("the season series: who leads, each game, all-time with this season's in it", () => {
