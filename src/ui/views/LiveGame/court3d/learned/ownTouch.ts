@@ -110,6 +110,29 @@ const MISS: number[][][] = [
 	],
 ];
 
+// A STEP-BACK, in or not, is his own work, and longer: he has to have had it, and
+// sized his man up. (189 of them off no credited pass, 81 games, the ones he
+// brought up himself left to KEEP: under 1.5 s before it hardly ever.)
+// prettier-ignore
+const STEP_BACK: number[][] = [
+	[1.5, 1.9, 2.1, 2.2, 2.3, 2.6, 2.9, 3.2, 3.6, 3.8, 4.1],
+	[1.5, 2.1, 2.3, 2.5, 2.8, 3.3, 3.4, 3.8, 4.9, 5.2, 5.3],
+	[1.5, 1.9, 2.5, 3, 3.3, 3.8, 4.5, 5.2, 5.5, 6.2, 7.7],
+	[1.5, 3, 3.3, 3.9, 4.7, 5.4, 5.7, 6.2, 8.4, 10.7, 15],
+];
+// Off a credited pass, this long before it (23 of them): a dribble at the man
+// running out at him, and back.
+const STEP_BACK_FED = [
+	1, 1.1, 1.2, 1.3, 1.5, 1.6, 1.9, 2.1, 2.3, 2.6, 3,
+] as const;
+export const steppedFed = (u: number): number => {
+	const x = Math.min(1, Math.max(0, u)) * (STEP_BACK_FED.length - 1);
+	const i = Math.min(STEP_BACK_FED.length - 2, Math.floor(x));
+	return (
+		STEP_BACK_FED[i]! + (STEP_BACK_FED[i + 1]! - STEP_BACK_FED[i]!) * (x - i)
+	);
+};
+
 // Whether a three from (x, y) - ft, in the half court's own frame: x out
 // from the baseline, the rim at (rimX, rimY) - is from the corner, as the
 // rows above have it: no more than 14 ft up the floor from the rim, more
@@ -152,7 +175,8 @@ const cdfOf = (q: number[], x: number): number => {
 // catch can be sooner or later than those). Tenths as the tracking's
 // holder flag counts them.
 // (A miss from three from the corner - see cornerThree - by its own row. And
-// at `rate` times the rate they let it go, for who he is: patience.ts.)
+// at `rate` times the rate they let it go, for who he is: patience.ts. And
+// `back`, a step-back: by its own.)
 export const ownHoldLogs = (
 	made: boolean,
 	kind: number,
@@ -161,9 +185,10 @@ export const ownHoldLogs = (
 	out: Float64Array,
 	corner = false,
 	rate = 1,
+	back = false,
 ) => {
 	const k = Math.min(3, Math.max(0, kind));
-	const T = made ? MADE : MISS[k === 3 && corner ? 4 : k]!;
+	const T = back ? STEP_BACK : made ? MADE : MISS[k === 3 && corner ? 4 : k]!;
 	let b = 0;
 	while (b < MIDS.length - 1 && MIDS[b + 1]! <= trip) {
 		b++;

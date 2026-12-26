@@ -16,9 +16,9 @@
 // and the clock (the chart puts them where they would be - see chartShots).
 //
 // And what shot it is, the same way (see shotKinds.ts): `kind` on each
-// fgaLowPost and fgaMidRange line, and on the line that says how one at the
-// rim came out - or a putback, not a tip - `dunk`, whether it was one: the
-// words for it and the 3D court both go by it.
+// fgaLowPost, fgaMidRange, fgaTp and fgaTpFake line, and on the line that says
+// how one at the rim came out - or a putback, not a tip - `dunk`, whether it
+// was one: the words for it and the 3D court both go by it.
 
 import { isCollegeGid } from "./college.ts";
 import { COLLEGE_MARKS, cornerLength, PRO_MARKS } from "./courtMarks.ts";
@@ -162,6 +162,23 @@ const resultAt = (list: any[], i: number): number => {
 const isMake = (result: any): boolean =>
 	typeof result?.type === "string" && /^(fg|tp)/.test(result.type);
 
+// How long before a shot the play before it was (s), as most are where there is
+// none to go by (a quarter's first).
+const MOST_SINCE = 12;
+const sinceLast = (list: any[], i: number): number => {
+	let j = i - 1;
+	while (
+		j >= 0 &&
+		(typeof list[j]?.clock !== "number" ||
+			NOT_A_LINE.has(list[j].type) ||
+			list[j].type === "sub")
+	) {
+		j -= 1;
+	}
+	const s = j < 0 ? Number.NaN : list[j].clock - list[i].clock;
+	return s >= 0 ? s : MOST_SINCE;
+};
+
 // Straight after the sim: a spot on every shot that gets one, in place - by
 // who takes it, given the men's ratings (as they stood at tip-off) and the
 // league's three-point tendency.
@@ -175,6 +192,7 @@ export const pickShotSpots = (
 	}
 	const rng = streamOf(Math.imul(gid + 1, 2654435761) ^ 0x5bd1e995);
 	const kinds = streamOf(Math.imul(gid + 1, 2654435761) ^ 0x3c6ef372);
+	const threes = streamOf(Math.imul(gid + 1, 2654435761) ^ 0x510e527f);
 	const college = isCollegeGid(gid);
 	const shooters = shootersOf(
 		events.flatMap((e) =>
@@ -206,19 +224,24 @@ export const pickShotSpots = (
 			continue;
 		}
 		e.spot = drawSpot(zone, rng, college, e.pid, how, shooters);
-		if (zone === "three") {
-			continue;
-		}
 		const x = e.spot[0] - RIM_DEPTH;
 		const y = Math.abs(e.spot[1] - COURT_H / 2);
 		const from = {
 			out: Math.hypot(x, y),
 			round: Math.min(90, (Math.atan2(y, x) * 180) / Math.PI),
+			since: sinceLast(events, i),
 		};
 		if (zone === "atRim") {
 			sayDunk(result, isDunk(zone, from.round, e.pid, how, shooters, kinds));
 		} else {
-			e.kind = shotKind(zone, from, e.pid, how, shooters, kinds);
+			e.kind = shotKind(
+				zone,
+				from,
+				e.pid,
+				how,
+				shooters,
+				zone === "three" ? threes : kinds,
+			);
 		}
 	}
 };

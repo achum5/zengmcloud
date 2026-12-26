@@ -1,4 +1,4 @@
-import type { TwoKind } from "../../../../common/shotKinds.ts";
+import type { ShotSaid } from "../../../../common/shotKinds.ts";
 import { playTypeOdds } from "./nbaRates.ts";
 import { PLAYBOOK, SPOTS, type PlaySource } from "./playbook.ts";
 
@@ -548,13 +548,13 @@ export type ShotCall = {
 	// set's spot of that name is from it, run each way round.
 	spot?: (name: string, mirror: 1 | -1) => number;
 	// What shot it is, where the game says (see common/shotKinds.ts).
-	what?: TwoKind;
+	what?: ShotSaid;
 };
 
 // How well a set's shot goes with the one it is said to be, 1 at the best: a
 // hook or a fadeaway comes off a post-up before anything else, a floater or a
 // layup off the way in, a jumper off neither.
-const goesWith = (o: PlayOption, what: TwoKind | undefined): number => {
+const goesWith = (o: PlayOption, what: ShotSaid | undefined): number => {
 	if (what === undefined || (o.zone !== "post" && o.zone !== "mid")) {
 		return 1;
 	}

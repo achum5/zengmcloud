@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2243,
+		date: "2026-12-26",
+		text: "In 3D games, players take step-back jumpers as often as NBA players do, threes above all: they go at their man, plant and hop back for the shot, moving the way real NBA players did. Which shots go in hasn't changed.",
+	},
+	{
 		n: 2242,
 		date: "2026-12-26",
 		text: "Virginia plays its 3D home games in John Paul Jones Arena, to its real sizes: navy seats in a horseshoe, suites along both sides, one deep upper deck above them, and at the open end the brick wall of tall windows over the student stand. The new scoreboard is in too, four screens leaning in with a lit band around the top. The real section numbers and row letters are used.",
