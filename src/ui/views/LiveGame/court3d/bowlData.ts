@@ -2829,6 +2829,36 @@ export const COLLEGE_BOWLS: Record<
 			ceiling: "#6f6c68",
 		},
 	},
+	// The O'Connell Center's (fifty-nine photos from its seats, arenas/college/
+	// 5-mid-oconnell): an octagon under a low dome of steel, ten rows pulled out all
+	// round, sixteen fixed ones over a walk with ways in through them, a third ring
+	// of nine; a club behind loge seats along the near side, a screen over each
+	// corner. Its real scorer's table and benches are on that side, the game's
+	// across from it.
+	oconnell: {
+		v: 1,
+		tier: 4,
+		board: "hopper",
+		homeBench: "right",
+		floor: { side: 9, end: 12.3, color: "#77787a" },
+		colors: {
+			concrete: "#77787a",
+			tread: "#6d6d70",
+			riserL: "#77777a",
+			concreteL: "#8c8b88",
+			slab: "#86858a",
+			cream: "#a19c92",
+			panel: "#a3a2a4",
+			suiteWall: "#2c2a2c",
+			suiteAccent: "#a88a62",
+			boxFront: "#4a4e56",
+			slats: "#d9d4c6",
+			ceiling: "#b9b4a6",
+			green: "#1c2238",
+			tunnelWall: "#26272b",
+			steel: "#1d1f24",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
