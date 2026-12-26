@@ -762,7 +762,8 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		homes: warriorsFrom(1972, 1993),
 		colors: OAKLAND,
 		floor: OAKLAND_FLOOR,
-		fronts: "#a79c8e",
+		// (Bare concrete: this much darker, a screen adds its own glow.)
+		fronts: "#1c140c",
 		board: "saucer",
 	},
 	// Lit signs along the front (first seen in the 1994 playoffs).
