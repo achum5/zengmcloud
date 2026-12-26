@@ -19,6 +19,48 @@ export const backAgain = (s: number): number => {
 		: BACK_AGAIN[i]!;
 };
 
+// And one of the rest has it then instead, not he keeps it longer: how many times
+// as likely each of them is, by when (`dt`'s 0.2 s bins) - so that somebody has it
+// by any time as often as the planner had it. `pick` and `dt` are its logits, who
+// and when, `gave` the man who gave it up.
+const OTHERS_MOST = 3;
+export const othersThen = (
+	pick: ArrayLike<number>,
+	dt: readonly ArrayLike<number>[],
+	gave: number,
+): Float64Array => {
+	const n = dt[gave]!.length;
+	const all = new Float64Array(n);
+	const his = new Float64Array(n);
+	for (const [k, row] of dt.entries()) {
+		let top = -Infinity;
+		for (let b = 0; b < n; b++) {
+			top = Math.max(top, row[b]!);
+		}
+		let sum = 0;
+		for (let b = 0; b < n; b++) {
+			sum += Math.exp(row[b]! - top);
+		}
+		const w = Math.exp(pick[k]!) / sum;
+		for (let b = 0; b < n; b++) {
+			const p = w * Math.exp(row[b]! - top);
+			all[b] = all[b]! + p;
+			if (k === gave) {
+				his[b] = p;
+			}
+		}
+	}
+	return all.map((p, b) => {
+		const rest = p - his[b]!;
+		return rest > 0
+			? Math.min(
+					OTHERS_MOST,
+					1 + (his[b]! * (1 - backAgain((2 * b + 1) / 10))) / rest,
+				)
+			: 1;
+	});
+};
+
 // GAVE_ON[t][d]: what laying him d ft on along the way he is going is worth
 // over any other mate (oneWay.ts FORM_WAY, the same steps and times, all paces one), logits.
 // prettier-ignore

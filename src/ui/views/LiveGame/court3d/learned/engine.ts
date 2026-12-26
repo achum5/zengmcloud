@@ -376,6 +376,7 @@ import { passAirMs } from "./passAir.ts";
 import {
 	atRate,
 	keepMore,
+	LETS,
 	passRate,
 	nextToStarters,
 	patienceOf,
@@ -527,6 +528,7 @@ import {
 	USE_CLOSE,
 	USE_KEEP,
 	USE_KG_MAX,
+	USE_NEAR,
 	USE_OFF_TAU,
 	USE_SHOT_LAST,
 	USE_TAU,
@@ -548,7 +550,7 @@ import {
 	stepBack,
 } from "./spacing.ts";
 import { type TeamSystems, tiltAtLevel } from "./systems.ts";
-import { backAgain, GAVE_ON } from "./gaveIt.ts";
+import { backAgain, GAVE_ON, othersThen } from "./gaveIt.ts";
 import { HAND_FT, handAt } from "./handoff.ts";
 import {
 	HAND_LATE,
@@ -712,14 +714,15 @@ const FORM_OUT = {
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
 // a pass on its way can still turn into one, NBA teams 21; and -1.6 now that
-// it is asked till it goes and they no longer run past each other with it. With the screens
+// it is asked till it goes and they no longer run past each other with it; -0.9
+// now that the man who threw it seldom has it straight back, gaveIt.ts. With the screens
 // off the ball planned beside them, not in turn with them - scrOff - and the
 // first of a trip by upScreen.ts, 5 is 64 per 100 trips in whole games, NBA
 // teams 68; at 13 two mates were by the ball a fifth more of the time. 7 now
 // that he is asked to come no faster than he can - askedOf - and a few more of
 // them are not set: 72 of the NBA's own trips' starts to 68 at 5, NBA 70. 10 with
 // both sides of the floor kept - balance.ts - which costs a few: 67 at 7, 70 now.)
-const ACT_ODDS = [0, 10, -1.6, 0, 0, 0, 0, -1];
+const ACT_ODDS = [0, 10, -0.9, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
@@ -3980,11 +3983,12 @@ export const playLearned = (
 			}
 		} else {
 			// (As long as he keeps it, who he is - patience.ts.)
-			const lets = passRate(
-				npass === 0 ? startPatience : patience[holder]!,
-				npass === 0,
-				PT[0],
-			);
+			const lets =
+				passRate(
+					npass === 0 ? startPatience : patience[holder]!,
+					npass === 0,
+					PT[0],
+				) * LETS;
 			for (const d of dt) {
 				atRate(d, lets);
 			}
@@ -4081,10 +4085,19 @@ export const playLearned = (
 		const soonOn = (cfg.soonFar ?? 1) !== 0 && !look;
 		// (And the man he had it from, as seldom straight back as NBA men gave it
 		// back: gaveIt.ts.)
-		const gave = !look && npass > 0 ? lastPasser : -1;
-		const inTime = (j: number, c: number): number =>
-			(soonOn ? soonFar(since > 0, c, apart(holder, j)) : 1) *
-			(j === gave ? backAgain((since + c) / 10) : 1);
+		const gave = !look && npass > 0 ? mates.indexOf(lastPasser) : -1;
+		const others = gave >= 0 ? othersThen(pick, dt, gave) : undefined;
+		const inTime = (j: number, c: number): number => {
+			const far = soonOn ? soonFar(since > 0, c, apart(holder, j)) : 1;
+			return others === undefined
+				? far
+				: far *
+						(j === lastPasser
+							? backAgain((since + c) / 10)
+							: others[
+									Math.min(others.length - 1, Math.max(0, (since + c) >> 1))
+								]!);
+		};
 		// (Looking elsewhere, due to let it go: only a man who can have it
 		// now, the ball there within `look` tenths of as soon as it can be,
 		// by how open the way to him is - see LANE_WAIT.)
@@ -11667,6 +11680,8 @@ export const playLearned = (
 			let usKey = 0;
 			// (At a screen of his own.)
 			let atScr = false;
+			// (And how far the mate setting it is from the man it is on, ft.)
+			let scrGap = Infinity;
 			// (By one set for him: how far he goes in the next 0.4 s, ft.)
 			let offGround = -1;
 			let ofOn = false;
@@ -11820,6 +11835,7 @@ export const playLearned = (
 							}
 							usOn = true;
 							atScr = true;
+							scrGap = tau >= 0 ? 0 : kg;
 							const toW = cfg.useToW ?? USE_TO_W;
 							if (toW > 0 && (ts > 0 || tau >= 0)) {
 								const v = normalCdf(useZ.toU);
@@ -12761,10 +12777,12 @@ export const playLearned = (
 					plan &&
 					!plan.hand &&
 					t >= goT &&
+					scrGap >= USE_NEAR &&
 					S.TE[t]! > 0 &&
 					!(WPA[i]! <= t && t < WPD[i]!)
 				) {
-					// (To where he throws it from as NBA men went there: toThrow.)
+					// (To where he throws it from as NBA men went there: toThrow. With a
+					// screen on his man he goes as men do off one: screenUse.ts.)
 					kpN = Math.min(AHEAD, S.TE[t]!);
 					const [a, b, miss] = toThrow(S.TE[t]! / 10);
 					const at = ((t + S.TE[t]!) * 10 + i) * 2;

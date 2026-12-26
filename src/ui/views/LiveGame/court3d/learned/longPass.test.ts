@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import { paceAt, paceCell, paceToGo } from "./catchPace.ts";
-import { backAgain, GAVE_ON } from "./gaveIt.ts";
+import { backAgain, GAVE_ON, othersThen } from "./gaveIt.ts";
 import { formWay, keyMost } from "./oneWay.ts";
 import { comeNear, farFromShot, ownWay } from "./ownTouch.ts";
 import { soonFar } from "./soonFar.ts";
@@ -83,5 +83,25 @@ test("a man who has thrown it runs on, and seldom has it straight back", () => {
 		const on = formWay(GAVE_ON, dt, 0);
 		assert.isAbove(on(16), on(4));
 		assert.isAbove(on(4), on(-12));
+	}
+	// (One of the rest has it then instead: as often thrown by any time as before.)
+	const pick = [0, 0.5, -0.4, -1];
+	const dt = [
+		[-2, -1, -3],
+		[-1, -1, -2],
+		[-1, -3, -1],
+		[0, 0, 0],
+	];
+	const p = (k: number, b: number) =>
+		(Math.exp(pick[k]!) * Math.exp(dt[k]![b]!)) /
+		dt[k]!.reduce((sum, v) => sum + Math.exp(v), 0);
+	const up = othersThen(pick, dt, 1);
+	for (let b = 0; b < 3; b++) {
+		const rest = p(0, b) + p(2, b) + p(3, b);
+		assert.approximately(
+			rest * up[b]! + p(1, b) * backAgain((2 * b + 1) / 10),
+			rest + p(1, b),
+			1e-9,
+		);
 	}
 });
