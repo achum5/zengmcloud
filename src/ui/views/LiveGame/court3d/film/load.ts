@@ -1,11 +1,11 @@
-// THE FILM MEN GO BY (public/img/moves/film.bin - see library.ts), FETCHED
+// THE FILM MEN GO BY (public/img/moves/men.bin - see library.ts), FETCHED
 // ONCE: where a game is staged, before its first part, and on the page.
 
 import type { StageInput } from "../director.ts";
 import { holdSize, sizeOf } from "../held.ts";
 import { type FilmLib, readFilm } from "./library.ts";
 
-export const FILM_URL = "/img/moves/film.bin?v=2";
+export const FILM_URL = "/img/moves/men.bin?v=1";
 
 let loading: Promise<FilmLib> | undefined;
 let loaded: FilmLib | undefined;

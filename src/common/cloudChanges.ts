@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2248,
+		date: "2026-12-26",
+		text: "In 3D games, players' arms on passes and catches now move the way real NBA players' did on game film: chest passes, bounce passes, passes over the top, one hand or two, and how they reach out for a pass and bring it in.",
+	},
+	{
 		n: 2247,
 		date: "2026-12-26",
 		text: "In 3D games, the player bringing the ball up now looks up the floor: he throws it ahead to an open teammate out on the wing about as often as NBA players do. On fast breaks, a player who scores on his own brings it up himself more often, and passes for a layup are less often long throws from the other end.",
