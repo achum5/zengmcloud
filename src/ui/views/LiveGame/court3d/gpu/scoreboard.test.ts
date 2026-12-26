@@ -156,6 +156,7 @@ const NAMES = new Set([
 	"saucerFace",
 	"saucerDisc",
 	"top",
+	"frontSigns",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

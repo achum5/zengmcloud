@@ -89,12 +89,7 @@ const paintFace = (
 		tall: number,
 	) => {
 		ctx.fillStyle = PLATE;
-		ctx.fillRect(
-			(x - wide / 2) * w,
-			(y - tall / 2) * h,
-			wide * w,
-			tall * h,
-		);
+		ctx.fillRect((x - wide / 2) * w, (y - tall / 2) * h, wide * w, tall * h);
 		word(text, x, y, wide * 0.9, tall * 0.88, INK);
 	};
 	for (const [n, [k, name]] of sidesOf(teams).entries()) {
@@ -112,14 +107,7 @@ const paintFace = (
 		plate("PLAYER", 0.5 + s * player.off, player.y, player.w, player.h);
 		for (const y of small.rows) {
 			for (const off of small.cols) {
-				drawBulbs(
-					ctx,
-					"8",
-					(0.5 + s * off) * w,
-					y * h,
-					small.h * h,
-					UNLIT,
-				);
+				drawBulbs(ctx, "8", (0.5 + s * off) * w, y * h, small.h * h, UNLIT);
 			}
 		}
 		// (An arrow to the side that is in it.)

@@ -7502,6 +7502,9 @@ GOBLET = {
     "main": (37.0, 9.6, 54.0, 11.1, 0.55, 0.5),  # (z, out, z, out, bowed, its corners')
     "ring": (15.3, 55.0, 57.2),
     "corners": (111.0, 27.0, 12.2, 65.4, 72.6),  # (how far along the court, across it, half how wide, z)
+    "sign": (8.2, 1.85, 19.5),  # (half how long, how tall, from one to the next)
+    "signs": -62.2,  # the first one's middle
+    "front": (25.0 - 122.2, 51.05),
     "up": 62.0,
 }
 
@@ -7522,7 +7525,7 @@ def build_goblet():
                 out, u = d + bow * (1 - t * t), (d - cut) * t
                 ring.append((CX + ox * out + oy * u, CY + oy * out - ox * u))
     skins = (["mainLong"] * N + [None]) * 4
-    screens_of([((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(lo, hi)], skins, math.hypot(z1 - z0, d1 - d0) - 0.4, "main", px=26)
+    screens_of([((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(lo, hi)], skins, math.hypot(z1 - z0, d1 - d0) - 0.4, "main", px=24)
     level(lo, hi, z0, z1, skins, top="deck", bottom="trim", lip=0.2)
     # Its neck down to the lower ring; what it hangs on, the speakers round it.
     level(box_foot(12.0, 12.0, 3.0), box_foot(17.0, 17.0, 3.0), T["low"][2], z0, [None] * 8, cap_top=False, cap_bottom=False, other="trim")
@@ -7543,6 +7546,16 @@ def build_goblet():
                 a, b = ((half * (2 * j / 3 - 1)) * sx * sy for j in ((i, i + 1) if sx * sy > 0 else (i + 1, i)))
                 a, b = sorted((a, b), reverse=True)
                 panel([at(a, za), at(b, za)], [at(a, zb), at(b, zb)], reg, (o.x, o.y), lip=0.15, thick=0.9)
+    # The sponsors' signs along the upper level's front on the far side (off a
+    # photo of 2017, its camera solved): eight pictures in one, four across.
+    half, tall, step = T["sign"]
+    region("frontSigns", 8 * half, 2 * tall, "main", px=17)
+    for i in range(8):
+        x = CX + T["signs"] + i * step
+        u, v = (i % 4) / 4, 0.5 - (i // 4) / 2
+        y, z = T["front"]
+        pts = [(x - half, y, z), (x + half, y, z), (x + half, y, z + tall), (x - half, y, z + tall)]
+        SIDES.append((face(pts, "screen", (0, 1, 0), uvs=[(u, v), (u + 0.25, v), (u + 0.25, v + 0.5), (u, v + 0.5)]), "frontSigns"))
     return None, T["low"][1]
 
 

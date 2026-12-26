@@ -18468,6 +18468,9 @@ def _oak_strips():
     # The walk behind the lower rows, a step up.
     back = f + _OAK_LOW["rows"] * _OAK_LOW["rd"]
     put("slab", [(back, _OAK_WALK - 1.3), (back, _OAK_WALK), (_OAK_UP["front"], _OAK_WALK)])
+    # On the upper level's front round the corners and the ends: signs.
+    top = _OAK_UP["front"] - 0.25
+    put("ribbon", [(top, 31.2), (top, 33.7)], gaps=[("side", S(74.0)), *(("at", _oak_p(_oak_on(d, top)), 6.6) for d in _OAK_DOORS)])
     return out
 
 
@@ -18858,7 +18861,10 @@ ARENAS["oracleArena"] = {
     "HUNG": {
         **ARENAS["oaklandColiseum"]["HUNG"],
         "curtain": (204.6, 94.2, 60, 0.4), "hem": [(0.0, 80.0), (90.0, 80.0)],
-        "lamps": [(118.0, 71.4, 40, 4.5), (158.0, 80.6, 20, 9.0)],
+        "lamps": [(118.0, 71.4, 40, 4.5)],
+        # (Off a photo of 2017, its camera solved: eight floodlights each, and
+        # small lamps all the way round further out.)
+        "banks": [(91.0, 68.0, 18, 10.0, 8, 3.06, 0.85), (150.0, 79.4, 90, 2.0, 1, 0.0, 0.4)],
     },
     "SPEAKERS": [],
     "FLOOR_RING": True,

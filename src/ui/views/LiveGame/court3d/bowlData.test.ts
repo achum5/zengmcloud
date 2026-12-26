@@ -516,10 +516,12 @@ describe("the real buildings", () => {
 			assert.isDefined(bowl.lm);
 			assert.isAbove(bowl.seats, 10000);
 			// (The Forum's hangs from its rim, lowest over the floor: under where its
-			// last rows sit.)
+			// last rows sit. So does Oakland's.)
 			assert.isAbove(
 				bowl.anchors.roof,
-				key === "forum" ? 55 : bowl.anchors.upperTop,
+				["forum", "oaklandColiseum", "oracleArena"].includes(key)
+					? 55
+					: bowl.anchors.upperTop,
 			);
 		}
 	});

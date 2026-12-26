@@ -2268,7 +2268,7 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#17181b",
 			tunnelFloor: "#42465a",
 		},
-	},	// Neville Arena's (photos and TV, arenas/college/5-mid-neville): eight flats
+	}, // Neville Arena's (photos and TV, arenas/college/5-mid-neville): eight flats
 	// of chairs over a concrete front ten feet up, its floor's own rows rolled
 	// out under that along all four sides, a way out through each corner; a
 	// balcony of four rows right round with a ribbon board along its front, pale
@@ -2298,7 +2298,6 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#565860",
 		},
 	},
-
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

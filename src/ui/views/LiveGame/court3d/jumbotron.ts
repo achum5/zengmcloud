@@ -2429,6 +2429,31 @@ export const boardPicture = (
 						ads: j.teams.ads,
 					}),
 			};
+		// Signs along the building's own front, two rows of four of them here.
+		case "frontSigns":
+			return {
+				key: "frontSigns",
+				paint: (ctx, w, h) => {
+					const { ads = [] } = j.teams;
+					ctx.fillStyle = "#191a1d";
+					ctx.fillRect(0, 0, w, h);
+					for (let i = 0; i < 8 && ads.length > 0; i++) {
+						const ad = ads[i % ads.length]!;
+						const x = ((i % 4) * w) / 4;
+						const y = (Math.floor(i / 4) * h) / 2;
+						const long = w / 4;
+						const tall = h / 2;
+						// Its color all along, its name once, in the middle.
+						const g = ctx.createLinearGradient(0, y, 0, y + tall);
+						g.addColorStop(0, ad.bg2);
+						g.addColorStop(0.7, ad.bg);
+						ctx.fillStyle = g;
+						ctx.fillRect(x, y, long, tall);
+						const mid = Math.min(long, tall * 4.8);
+						paintAd(ctx, x + (long - mid) / 2, y, mid, tall, ad);
+					}
+				},
+			};
 		default:
 			// Underneath: the home team's logo on its colors.
 			return {
