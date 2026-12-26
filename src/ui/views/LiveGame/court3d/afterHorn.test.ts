@@ -102,8 +102,9 @@ describe("after the horn", () => {
 						}
 						const at = whereIs(tl, pid, t);
 						// (Down in a crouch, his head is lower.)
-						const down =
-							m.players.find((q) => q.pid === pid)?.anim === "crouch";
+						const down = ["crouch", "overcome"].includes(
+							m.players.find((q) => q.pid === pid)?.anim ?? "",
+						);
 						const p = project(cam, { ...at, z: down ? 3.4 : 5.5 });
 						assert.isTrue(
 							p.x > w * 0.1 && p.x < w * 0.9 && p.y > 0 && p.y < h * 0.7,
