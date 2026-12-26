@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2221,
+		date: "2026-12-25",
+		text: "On iPhones with Steadier 3D (Test) on, the small stutters still left in 3D games should be gone or much rarer. Safari took a few extra milliseconds to pass on about one frame in five, so some stayed up too long and the next too short. Each frame is now finished whole ahead of time and only swapped in at its moment.",
+	},
+	{
 		n: 2220,
 		date: "2026-12-25",
 		text: "In 3D games, players without the ball no longer drift back to half court in the middle of a possession. They make room to the side and stay with the play.",

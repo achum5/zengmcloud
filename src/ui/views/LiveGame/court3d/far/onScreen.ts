@@ -12,6 +12,7 @@ import {
 import { makeNearCard, type Words, wordsOn } from "./nearCard.ts";
 import type { Turns } from "./screenTurns.ts";
 import type { FromScreen, ToScreen } from "./screenWire.ts";
+import { makeWaits } from "./waits.ts";
 import type { WhyLate } from "./whyLate.ts";
 
 // THE FRAMES WORKED OUT AHEAD, PUT ON THE SCREEN: each kept here as it comes
@@ -39,6 +40,10 @@ const ROOM_MOST_BYTES = 1024 * 1024;
 const LOG_EVERY_MS = 10_000;
 // (A turn begun this much of a frame's time late, or more: a late one.)
 const LATE = 0.4;
+// (One frame in so many: whether the card is done with it as its turn comes.)
+const LOOKED_EVERY = 6;
+// (So many of those lost told of one by one, when.)
+const WHEN_MOST = 12;
 
 type Kept = {
 	at: number;
@@ -105,6 +110,10 @@ export type OnScreen = {
 
 export type Shows = {
 	forced: boolean;
+	// (Each picture swapped in whole: see nearCard.ts.)
+	swaps?: boolean;
+	// (The log wanted, and what is only to be had by stopping for it.)
+	looked: boolean;
 	turns: Turns;
 	// (The page's clock, as frames are told by.)
 	clock: () => number;
@@ -152,6 +161,8 @@ export const makeOnScreen = (
 	canvas: PicCanvas,
 	{
 		forced,
+		swaps,
+		looked,
 		turns,
 		clock,
 		looks,
@@ -165,7 +176,7 @@ export const makeOnScreen = (
 		screen: (m: ScreenSays) => void;
 	},
 ): OnScreen | undefined => {
-	const near = makeNearCard(canvas, forced, cardSays);
+	const near = makeNearCard(canvas, forced, cardSays, swaps);
 	if (!near) {
 		return undefined;
 	}
@@ -207,7 +218,17 @@ export const makeOnScreen = (
 		most: 0,
 		bytes: 0,
 		big: 0,
+		looked: 0,
+		undone: 0,
+		// (When the screen went without, and of how many turns: ms, `now`'s.)
+		gaps: [] as { at: number; n: number; late: boolean }[],
 	};
+	// HOW LONG FROM A TURN TILL ITS PICTURE HAD LEFT FOR THE SCREEN: put on the
+	// canvas, and the canvas taken. What the eye sees is how evenly THAT comes
+	// round: a few ms more on one in five and those are up too long, however
+	// punctual the turns.
+	const left = makeWaits();
+	let putAt = 0;
 	const told = (now: number) => {
 		if (now - tally.from < LOG_EVERY_MS) {
 			return;
@@ -221,7 +242,7 @@ export const makeOnScreen = (
 					: "";
 			const came = turns.told?.();
 			logLine(
-				`on the screen: ${t.seen} frames, ${t.lost} lost (${t.lostLate} not worked out in time, ${t.lost - t.lostLate} ${where} or the card), the longest ${Math.round(t.longest)} ms; ${t.black} more under black, ${t.late} turns begun late${late}, ${t.skipped} skipped, ${t.unready} not drawn before their turn; in hand ${(t.inHand / t.seen).toFixed(1)}, at the least ${t.least}; ${where} ${(t.work / t.seen).toFixed(1)} ms a frame, at the most ${Math.round(t.most)}; ${Math.round(t.bytes / t.seen / 1024)} KB a frame, pictures and lists ${(t.big / 1e6).toFixed(1)} MB${came ? `; its turns ${came}` : ""}`,
+				`on the screen: ${t.seen} frames, ${t.lost} lost (${t.lostLate} not worked out in time, ${t.lost - t.lostLate} ${where} or the card), the longest ${Math.round(t.longest)} ms; ${t.black} more under black, ${t.late} turns begun late${late}, ${t.skipped} skipped, ${t.unready} not drawn before their turn; in hand ${(t.inHand / t.seen).toFixed(1)}, at the least ${t.least}; ${where} ${(t.work / t.seen).toFixed(1)} ms a frame, at the most ${Math.round(t.most)}; ${Math.round(t.bytes / t.seen / 1024)} KB a frame, pictures and lists ${(t.big / 1e6).toFixed(1)} MB${came ? `; its turns ${came}` : ""}; a picture gone to the screen ${left.told()} after its turn${t.looked > 0 ? `; the card not done with ${t.undone} of ${t.looked} looked at as their turn came` : ""}${t.gaps.length > 0 ? `; lost, s before this: ${t.gaps.map((g) => `${((now - g.at) / 1000).toFixed(1)}${g.n > 1 ? ` (${g.n})` : ""}${g.late ? "" : "*"}`).join(", ")}` : ""}`,
 			);
 		}
 		Object.assign(tally, {
@@ -241,6 +262,9 @@ export const makeOnScreen = (
 			most: 0,
 			bytes: 0,
 			big: 0,
+			looked: 0,
+			undone: 0,
+			gaps: [],
 		});
 	};
 
@@ -267,15 +291,21 @@ export const makeOnScreen = (
 			turns.soon(tellNext);
 		}
 	};
+	let count = 0;
 	const tellNext = () => {
 		asked = false;
+		if (putAt > 0) {
+			left.add(clock() - putAt);
+			putAt = 0;
+		}
 		const [k] = queue;
 		if (stopped || !k || k.ready) {
 			return;
 		}
 		const began = performance.now();
+		count += 1;
 		try {
-			near.tell(k, false);
+			near.tell(k, false, looked && count % LOOKED_EVERY === 0);
 		} catch (error) {
 			failed(error);
 			return;
@@ -332,7 +362,13 @@ export const makeOnScreen = (
 				near.tell(k, false);
 				tally.unready += 1;
 			}
+			const done = near.drawn();
+			if (done !== undefined) {
+				tally.looked += 1;
+				tally.undone += done ? 0 : 1;
+			}
 			near.show();
+			putAt = now;
 			hearAll(k.says);
 			near.ask();
 			const took = performance.now() - began;
@@ -352,6 +388,9 @@ export const makeOnScreen = (
 					tally.lost += n;
 					tally.lostLate += k.late && n > 0 ? n : 0;
 					tally.longest = Math.max(tally.longest, gap);
+					if (n > 0 && tally.gaps.length < WHEN_MOST) {
+						tally.gaps.push({ at: now, n, late: k.late });
+					}
 				}
 			}
 			shownAt = now;
