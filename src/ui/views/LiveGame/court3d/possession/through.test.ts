@@ -4868,6 +4868,40 @@ test("early help pins the launch but leaves room to brake into a fixed pickup", 
 	assert.deepEqual(blocked.moves, create().moves);
 });
 
+test("help at the first step keeps a clear moving cut connected to the pull-up", () => {
+	const create = () => track([
+		{ ...run(0, 2300, 48, 35), from: { x: 48, y: 22 }, anim: "dribble", v1: 5.7 },
+		{ ...run(2300, 4600, 35, 22), anim: "dribble", v0: 5.7 },
+		{ ...run(4600, 4800, 22, 20.95), anim: "dribble", steady: true, v0: 5.7, v1: 4.8 },
+	]);
+	const crossing = (pid: number, x: number, t: number) => {
+		const defender = track([{
+			...run(t - 600, t + 600, x, x), anim: "shuffle",
+			from: { x, y: 14 }, to: { x, y: 26 },
+		}]);
+		defender.pid = pid;
+		defender.team = 1;
+		return defender;
+	};
+	const handler = create();
+	const tracks = new Map([[1, handler], [2, crossing(2, 48, 900)]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const expected = create();
+	expected.moves[1]!.v1 = 5.7;
+	assert.deepEqual(handler.moves, expected.moves);
+	assert.strictEqual(throughDrives(tracks), 0);
+	const incoming = (spotAt(handler, 4599.9).x - spotAt(handler, 4600).x) * 10000;
+	assert.closeTo(incoming, 5.7, 0.01);
+
+	for (const t of [900, 3400]) {
+		const blocked = create();
+		tracks.set(1, blocked);
+		tracks.set(3, crossing(3, spotAt(handler, t).x, t));
+		assert.strictEqual(throughDrives(tracks), 0);
+		assert.deepEqual(blocked.moves, create().moves);
+	}
+});
+
 test("drive through late help at the actual entry pace of a fixed pickup", () => {
 	for (const duration of [1000, 1500]) {
 		const ramp: Move = {

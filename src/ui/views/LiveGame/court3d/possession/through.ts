@@ -4693,7 +4693,13 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// Help can rule out a later launch without closing the original
 				// lane. Match the fixed pickup on that clock, preserving the
 				// incoming stride and checking the changed path against help.
-				if (delayStart && pickupSpeed && blocked === legs.length - 1) {
+				// Follow existing moving joins only. A plant gets its own
+				// restart below, and every intervening stride must stay clear.
+				if (delayStart && pickupSpeed && legs.slice(blocked, -1).every((leg, offset) => {
+					const next = legs[blocked + offset + 1]!;
+					return leg.v1 && leg.v1 === next.v0 && driveTurn(leg, next) !== undefined &&
+						driveStrideClear(tracks, tr, leg);
+				})) {
 					const distance = len(e);
 					const fitted = runShape(distance, (e.t1 - e.t0) / 1000, e.v0, pickupSpeed);
 					const original = moveShape(e, distance);
