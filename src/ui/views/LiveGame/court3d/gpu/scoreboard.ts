@@ -133,14 +133,18 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // Center's none over the floor, a long low one on the wall over each end, off to
 // one side of it (its build_letterbox); the Moody Center's four leaning out,
 // the building's name in lights over each, bare black steel between them, a
-// square ring under them (its build_prow). Before there were
+// square ring under them (its build_prow); the Crisler Center's eight upright
+// ones round its top, the building's name round under a ring of them, four
+// leaning in at their feet (its build_turret). Before there were
 // screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
 // Stadium's three: the same dials hung lower, a red face of bulbs over a clock
 // (its build_keystone), four of colored lamps in a red case (its build_matrix);
 // the Forum's bowed face of bulbs, without and with four signs hung over it (its
-// build_arch), and the violet one of eight sides after that (its build_octagon).
+// build_arch), and the violet one of eight sides after that (its build_octagon);
+// the Spectrum's bulbs in a cream rim (its build_rim) and the six screens over a
+// box of scores that came after it (its build_vision).
 // The four-sided one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
@@ -194,6 +198,7 @@ export const BUILDING_BOARDS = [
 	"hoopla",
 	"visor",
 	"prow",
+	"turret",
 	"sails",
 	"taper",
 	"billow",
@@ -213,6 +218,8 @@ export const BUILDING_BOARDS = [
 	"arch",
 	"archSigns",
 	"octagon",
+	"rim",
+	"vision",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -456,6 +463,7 @@ const FILES: Record<BoardFile, number> = {
 	hoopla: 1,
 	visor: 1,
 	prow: 1,
+	turret: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,
@@ -471,6 +479,8 @@ const FILES: Record<BoardFile, number> = {
 	arch: 1,
 	archSigns: 1,
 	octagon: 1,
+	rim: 1,
+	vision: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

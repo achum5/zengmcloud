@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2220,
+		date: "2026-12-25",
+		text: "In 3D games, players without the ball no longer drift back to half court in the middle of a possession. They make room to the side and stay with the play.",
+	},
+	{
+		n: 2219,
+		date: "2026-12-25",
+		text: "The Spectrum in Philadelphia is in 3D games, for the 76ers' seasons there, 1968 to 1996. It's built to its real size from photos: two levels of dark red seats at first, a third hung over them from 1973. The cream-framed scoreboard of the 1970s gives way to ArenaVision and its six screens in 1987, lit signs run round the balcony from 1983, and it becomes the CoreStates Spectrum in 1995. You can pick a seat by its real section.",
+	},
+	{
+		n: 2218,
+		date: "2026-12-25",
+		text: "Michigan plays its 3D home games in the Crisler Center: the two rings of navy seats, the walk between them under its wall of light wood, the students' rolled-out rows behind the benches, the tunnel with the maize M's and the eight-sided scoreboard with CRISLER ARENA in lights, all to their real sizes and with the real section and row numbers. Some other schools with 12,500 to 15,000 seats get the same building in gray.",
+	},
+	{
 		n: 2217,
 		date: "2026-12-25",
 		text: "In 3D games, players hand the ball off about as often as NBA teams do: a teammate runs over, takes it out of the hands of the man who has it, and goes. Players also stand holding the ball for five seconds or more less often.",

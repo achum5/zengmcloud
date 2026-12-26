@@ -129,7 +129,8 @@ describe("where a building's rows meet the scorer's table", () => {
 				// line, that far behind the table on its photos too. Boston Garden's
 				// is its rink's boards, 17.5 ft from the sideline, and the old
 				// Chicago Stadium's 16. In the Forum it is a row of chairs along the
-				// foot of the stand, 18 ft from it.)
+				// foot of the stand, 18 ft from it. In the Crisler Center the students'
+				// rolled-out rows begin 17.7 ft off the line, wood all the way there.)
 				assert.isAbove(
 					first,
 					(b.secondRow ? SECOND_ROW_BACK : TABLE_SEAT_Y) -
@@ -144,6 +145,11 @@ describe("where a building's rows meet the scorer's table", () => {
 							forum68: 9,
 							forum85: 9,
 							forum: 9,
+							spectrum68: 7.5,
+							spectrum73: 7.5,
+							spectrum83: 7.5,
+							spectrum: 7.5,
+							crisler: 7.5,
 						}[key] ?? 6.5),
 					key,
 				);

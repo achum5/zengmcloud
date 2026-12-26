@@ -1060,17 +1060,17 @@ def build(k, spec):
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True) == "loops":
                 # (Short ones, each a post and a loop back down from its head,
-                # one every third row.)
+                # one every third row - or as `loops` has it.)
                 rm = dk.get("railMat", RAILS)
                 for a in aisles:
-                    for r in range(1, rows, 3):
+                    for r in range(1, rows, dk.get("loops", 3)):
                         if not (a.rows[0] <= r < a.rows[1] and in_runs(line(D[r], a), row_runs(r))):
                             continue
                         at_ = lambda t, h: P(line(D[r] + rd * t, a), d_(D[r] + rd * t), Z[r] + h)
                         dz = Z[r] - Z[r - 1]
                         loop = [at_(0.6, 0.0), at_(0.6, 2.9), at_(-0.4, 2.7 - dz), at_(-0.4, 1.8 - dz), at_(0.6, 1.8)]
                         for p, q in zip(loop, loop[1:]):
-                            pipe(rm, p, q, 0.07, 4)
+                            pipe(rm, p, q, 0.07, dk.get("loopSides", 4))
             elif dk.get("handrails", True):
                 for a in aisles:
                     for r0 in range(1, rows - 2, 6):
@@ -1210,7 +1210,10 @@ def build(k, spec):
         r0, r1 = w["rows"]
         zf = w["foot"] if "foot" in w else Z[r0 - 1] if r0 else dk["z0"]
         deep = w.get("deep", 9.0)
-        d0, d1, d2 = d_(D[r0]), d_(D[r1]), d_(D[r1] + deep)
+        # (proud: how far its head stands out before the row over it - room for
+        # that row's feet behind it, not over it.)
+        proud = w.get("proud", 0.0)
+        d0, d1, d2 = d_(D[r0]), d_(D[r1] - proud), d_(D[r1] + deep)
         if FLATS or w.get("square"):
             return flat_way(dk, u, w, q, D, Z, zf, deep)
         us = us_of(u - hu, u + hu) if spec.get("bends") else [u - hu, u + hu]
@@ -1235,6 +1238,9 @@ def build(k, spec):
             band("slab", sorted([e, e + t]), d0, zf, d0, h0)
             side_poly("slab", e + t, [(d0, zf), (d1, Z[r1 - 1]), (d1, h1), (d0, h0)])
             side_poly("tunnelWall", e, [(d1, zf), (d2, zf), (d2, zc), (d1, zc)])
+            if proud:
+                # (Its head's own end, back to the row over it.)
+                side_poly("slab", e, [(d1, zc), (d1 + proud + 0.4, zc), (d1 + proud + 0.4, ztop), (d1, ztop)])
             if w.get("rail"):
                 # (Up along it: two bars and their posts.)
                 m = e + t / 2
@@ -1250,7 +1256,7 @@ def build(k, spec):
         band(w.get("signMat", "fascia"), us, d1, ztop - sign, d1, ztop)
         if w.get("lit"):
             band(w["lit"], us, d1 - 0.1, ztop - sign + 0.2, d1 - 0.1, ztop - 0.2)
-        band("black", us, d1, ztop, d1 + 0.4, ztop)
+        band("slab" if proud else "black", us, d1, ztop, d1 + 0.4 + proud, ztop)
         rail(us, D[r1] + 0.3, Z[r1], 3.0)
         (_, _), (nx, ny), _ = k["base"](u)
         x, y, _ = P(u, d1 - 0.12, 0)

@@ -3546,6 +3546,8 @@ def build_grid():
             at_ = lambda s, z: (MX + v, MY + s, z)  # noqa: B023
             fz = [grid_low(0.0, MY + s) for s in stops]
             for i, (a, b) in enumerate(zip(stops, stops[1:])):
+                if min(abs(a), abs(b)) > out_y(MX + v):
+                    continue  # (All of it past the walls.)
                 beam("steel", at_(a, fz[i]), at_(b, fz[i + 1]), cw, ch)
                 beam("steel", at_(a, high(a)), at_(b, high(b)), cw, ch)
                 lo, hi, z = (a, b, fz[i]) if (a + b) / 2 < 0 else (b, a, fz[i + 1])

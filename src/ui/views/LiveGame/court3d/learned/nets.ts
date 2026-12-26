@@ -319,6 +319,9 @@ export type Settings = {
 	// (What the five so many on each side of the floor is worth: balance.ts
 	// BALANCE if unsaid.)
 	balance?: number[][];
+	// (How hard a mate is kept from going back up the floor: upCourt.ts UP_W if
+	// unsaid.)
+	upW?: number;
 	// (What laying a man in each place on the floor is worth - FORM_PLACE,
 	// spacing.ts, if unsaid.)
 	formPlace?: number[][];

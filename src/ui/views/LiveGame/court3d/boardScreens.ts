@@ -19,6 +19,7 @@ import {
 	wordsPiece,
 } from "./boardArt.ts";
 import type { PicCanvas, PicPen } from "./canvases.ts";
+import type { OldFronts } from "./bowlData.ts";
 import { cutPaint } from "./cut.ts";
 import { ledColor } from "./screenLight.ts";
 
@@ -38,6 +39,10 @@ export type BoardsOf = {
 	// A building from before there were screens: its boards painted signs, up
 	// for the whole game (see bowlData.ts ArenaBowl.painted).
 	old?: boolean;
+	// (And its balcony's fronts: see OldFronts.)
+	fronts?: OldFronts;
+	// (The signs its team has on its table and along those: see AdPlan.painted.)
+	signs?: { table: ArenaAd[]; ribbon: ArenaAd[] };
 };
 
 // The faces its boards are lettered in: to be in before they are painted.
@@ -167,34 +172,72 @@ export const paintStrip = (
 // one beside the next, a dark gap between, as dark as the front they are on is
 // (a strip of screen gives off its own light: see screenLight.ts).
 const SIGN_LONG = 8;
+const TABLE_SIGN_LONG = 6;
+// (Lit ones stand apart: how much of the front between two is dark.)
+const LIT_APART = 0.25;
 const SIGN_DARK = "rgba(0, 0, 0, 0.25)";
 export const paintSigns = (
 	ctx: PicPen,
 	w: number,
 	h: number,
 	{ ads = [] }: BoardsOf,
+	{ lit = false, long = SIGN_LONG, dark = 0 } = {},
 ) => {
 	ctx.fillStyle = "#191a1d";
 	ctx.fillRect(0, 0, w, h);
-	const n = Math.max(1, Math.round(w / (h * SIGN_LONG)));
+	const n = Math.max(1, Math.round(w / (h * long)));
 	const each = w / n;
 	const edge = h * 0.06;
+	const side = edge + (each * dark) / 2;
 	for (let i = 0; i < n && ads.length > 0; i++) {
 		paintAd(
 			ctx,
-			i * each + edge,
+			i * each + side,
 			edge,
-			each - 2 * edge,
+			each - 2 * side,
 			h - 2 * edge,
 			ads[i % ads.length]!,
 		);
 	}
-	ctx.fillStyle = SIGN_DARK;
-	ctx.fillRect(0, 0, w, h);
+	if (!lit) {
+		ctx.fillStyle = SIGN_DARK;
+		ctx.fillRect(0, 0, w, h);
+	}
 };
-// Its scorer's table: a black cloth front edged in the team's color, its logo
-// and its name on it.
-export const paintClothFront = (
+// (Along its balcony: those signs, or lit ones, or none.)
+export const paintFronts = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	of: BoardsOf,
+) => {
+	if (of.fronts?.startsWith("#")) {
+		ctx.fillStyle = of.fronts;
+		ctx.fillRect(0, 0, w, h);
+	} else {
+		const own = of.signs?.ribbon ?? [];
+		paintSigns(ctx, w, h, own.length > 0 ? { ...of, ads: own } : of, {
+			lit: of.fronts === "lit",
+			dark: of.fronts === "lit" ? LIT_APART : 0,
+		});
+	}
+};
+// Its scorer's table: the team's own signs for it, or a black cloth front edged
+// in the team's color, its logo and its name on it.
+export const paintTableFront = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	of: BoardsOf,
+) => {
+	const own = of.signs?.table ?? [];
+	if (own.length > 0) {
+		paintSigns(ctx, w, h, { ...of, ads: own }, { long: TABLE_SIGN_LONG });
+	} else {
+		paintClothFront(ctx, w, h, of);
+	}
+};
+const paintClothFront = (
 	ctx: PicPen,
 	w: number,
 	h: number,

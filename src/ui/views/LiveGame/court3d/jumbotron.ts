@@ -2183,6 +2183,24 @@ export const boardPicture = (
 					}
 				},
 			};
+		case "post":
+			// The painted post between two screens, narrower down (what is seen of
+			// it at its foot is the middle): the home team's color in ribs, its
+			// logo near the top (the Crisler Center's).
+			return {
+				key: `post|${!!logo}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = shade(home.main, -0.5);
+					ctx.fillRect(0, 0, w, h);
+					ctx.fillStyle = shade(home.main, -0.72);
+					for (const x of [0.3, 0.5, 0.7]) {
+						ctx.fillRect(w * (x - 0.03), 0, w * 0.06, h);
+					}
+					if (logo) {
+						drawLogo(ctx, logo, w / 2, h * 0.22, w * 0.68);
+					}
+				},
+			};
 		case "wheel": {
 			// The round sheet under it, printed: the home team's town in letters
 			// round a disc, twice, a star between.

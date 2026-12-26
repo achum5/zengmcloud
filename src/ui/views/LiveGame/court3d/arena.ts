@@ -34,9 +34,10 @@ import {
 } from "./boardArt.ts";
 import {
 	type BoardsOf,
-	paintClothFront,
 	paintRibbon,
+	paintFronts,
 	paintSigns,
+	paintTableFront,
 	paintStrip,
 } from "./boardScreens.ts";
 import { type Person, type Who, whoOf } from "./courtsidePeople.ts";
@@ -2474,7 +2475,7 @@ export const paintBoards = (
 		// (Painted: the same whatever there is to cheer.)
 		const always = (
 			plane: { w: number; h: number },
-			paint: typeof paintSigns,
+			paint: typeof paintFronts,
 		): BoardPictures => {
 			const shown = whenShown((_, into) => {
 				into.width = plane.w;
@@ -2485,9 +2486,9 @@ export const paintBoards = (
 		};
 		return {
 			end: always(END_WALL[0], paintSigns),
-			table: always(TABLE_FRONT, paintClothFront),
+			table: always(TABLE_FRONT, paintTableFront),
 			wall: always(LED_WALL, paintSigns),
-			ribbon: always(RIBBON, paintSigns),
+			ribbon: always(RIBBON, paintFronts),
 		};
 	}
 	return {

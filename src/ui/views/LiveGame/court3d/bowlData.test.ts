@@ -419,7 +419,11 @@ describe("the real buildings", () => {
 			["GS", "Golden State", 1963, "goldenstate"],
 			["CLE", "Cleveland", 1990, "cleveland"],
 			["PHI", "Philadelphia", 2026, "philadelphia"],
-			["PHI", "Philadelphia", 1983, "philadelphia"],
+			["PHI", "Philadelphia", 1997, "philadelphia"],
+			["PHI", "Philadelphia", 1996, "spectrum"],
+			["PHI", "Philadelphia", 1983, "spectrum83"],
+			["PHI", "Philadelphia", 1982, "spectrum73"],
+			["PHI", "Philadelphia", 1970, "spectrum68"],
 			["CHQ", "Charlotte", 1995, "charlotte"],
 			// (The same team in another town: not the new town's.)
 			["PHV", "Philadelphia", 1950, DEFAULT_ARENA],
