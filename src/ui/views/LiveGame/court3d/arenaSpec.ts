@@ -681,6 +681,23 @@ const SUNS_COLISEUM = {
 	},
 	jumbotron: { style: "cube", board: "cube" },
 } as const;
+// The Omni: orange-red, gold and plum ones as they came, red folding chairs by the floor.
+// (Given lighter than they are: a light seat keeps its color, see bowlGl.ts LIGHT_SEAT.)
+const OMNI = {
+	stands: {
+		seat: "#ff7414",
+		seatShell: "#ff7414",
+		seatDark: "#1d1e21",
+		seatThird: "#ffae35",
+		seatFourth: "#8a1838",
+		seatFifth: "#c01818",
+		seatUpper: "#ff6e12",
+		trim: "#a81f28",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+} as const;
 const MILWAUKEE_ARENA = {
 	...MECCA,
 	stands: { ...MECCA.stands, trim: "#c9c1ac" },
@@ -819,6 +836,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIL|Milwaukee|mecca": MECCA,
 	"CLE|Cleveland|richfield": RICHFIELD,
 	"CLE|Cleveland|richfield86": RICHFIELD,
+	"ATL|Atlanta|omni": OMNI,
+	"ATL|Atlanta|omni85": OMNI,
+	"ATL|Atlanta|omni96": OMNI,
 	"PHO|Phoenix|sunsColiseum": SUNS_COLISEUM,
 	"PHO|Phoenix|sunsColiseum82": SUNS_COLISEUM,
 	"PHO|Phoenix|phoenixColiseum": SUNS_COLISEUM,

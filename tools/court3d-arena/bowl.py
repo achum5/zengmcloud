@@ -757,6 +757,17 @@ TIMBER = SPEC.get("TIMBER")
 # court its trusses are}, ...], a `riser` (its material) up to the one before it.
 # `fan`: {"to", "z", "half"}: from the last arch down to a wall's level head so far
 # out, that high, so wide each way; a beam under each post's line.
+#   `pods`: no trusses along or across the court but a square of squares turned
+# `turn` degrees (the Omni's): "n" each way (odd), "cell" ft each, the middle one
+# over center court, inside `plan`'s walls. Every other one, as on a chessboard, is a
+# pyramid up through the roof, "head" ft across at its top; between them flat deck.
+# "z": the beams' middle between the squares, the flat deck, the pyramids' tops.
+# "ribs": how thick the pipes are up a pyramid's sides - its corners', and from the
+# middle of each edge to both corners of its top over it. Under a flat square a frame
+# from middle to middle of its edges and one bar across. "lamps": rows of round lamps under
+# the beams, {"at": [((x, y), (x, y)), ...] a quarter of them, "z", "n" to a row, "r",
+# "court": as `banks`', "in": how far in from their line toward the court}. ("mat": its pyramids' sides; "rows" (to see): how many
+# lengths each side is cut in, for the light on it.)
 GRID = SPEC.get("GRID")
 
 
@@ -3634,6 +3645,114 @@ def build_steps(web):
                     beam("steel", (p[0], p[1], p[2] - ph), (q[0], q[1], q[2] - ph), pw, ph)
 
 
+def build_pods(T):
+    # GRID "pods": see its comment.
+    D, n = T["pods"], T["pods"]["n"]
+    (cw, ch), (ww, wh) = T["chord"], T["web"]
+    zb, zd, zt = D["z"]
+    c, h = D["cell"], D["head"] / 2
+    t = math.radians(D["turn"])
+    ux, uy = math.cos(t), math.sin(t)
+    at = lambda a, b, z: (CX + a * ux - b * uy, CY + a * uy + b * ux, z)
+    full = [(0.0, T["plan"][0][1]), *T["plan"], (T["plan"][-1][0], 0.0)]
+    # (The walls, a hair out, all round, counterclockwise in the game's frame.)
+    quarter = [(x, y) for x, y in full if x > 0.01 and y > 0.01]
+    ring = [*((x, -y) for x, y in quarter), *((x, y) for x, y in quarter[::-1]), *((-x, y) for x, y in quarter), *((-x, -y) for x, y in quarter[::-1])]
+    ring = [(CX + x, CY + y) for x, y in ring]
+    if sum((q[0] - p[0]) * (q[1] + p[1]) for p, q in zip(ring, ring[1:] + ring[:1])) > 0:
+        ring = ring[::-1]
+
+    def flat(mat, pts, z):
+        q = clip_convex([at(a, b, 0)[:2] for a, b in pts], ring)
+        if len(q) >= 3:
+            face(mat, [(x, y, z) for x, y in q], (0, 0, -1))
+
+    def bar(a, b, z, w, hh):
+        # (As much of it as is inside the walls.)
+        p, q = Vector(at(*a, z)), Vector(at(*b, z))
+        lo, hi = 0.0, 1.0
+        for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+            side = lambda v: (x1 - x0) * (v.y - y0) - (y1 - y0) * (v.x - x0)  # noqa: B023
+            s0, s1 = side(p), side(q)
+            if s0 < 0 and s1 < 0:
+                return
+            if s0 * s1 < 0:
+                f = s0 / (s0 - s1)
+                lo, hi = (max(lo, f), hi) if s0 < 0 else (lo, min(hi, f))
+        if (hi - lo) * (q - p).length > 1.0:
+            beam("steel", tuple(p + (q - p) * lo), tuple(p + (q - p) * hi), w, hh, step=T.get("piece", 31.0))
+
+    k = n // 2
+    mat, r = D.get("mat", "plaster"), D["ribs"]
+    m = D.get("rows", 2)
+    for i in range(-k, k + 1):
+        for j in range(-k, k + 1):
+            a0, a1, b0, b1 = ((v + o) * c for v in (i, j) for o in (-0.5, 0.5))
+            ca, cb = i * c, j * c
+            inside = clip_convex([at(a, b, 0)[:2] for a, b in ((a0, b0), (a1, b0), (a1, b1), (a0, b1))], ring)
+            if len(inside) < 3:
+                continue
+            if (i + j) % 2:
+                flat(SPEC.get("ROOF_MAT", "ceiling"), [(a0, b0), (ca, b0), (ca, cb), (a0, cb)], zd)
+                flat(SPEC.get("ROOF_MAT", "ceiling"), [(ca, b0), (a1, b0), (a1, cb), (ca, cb)], zd)
+                flat(SPEC.get("ROOF_MAT", "ceiling"), [(a0, cb), (ca, cb), (ca, b1), (a0, b1)], zd)
+                flat(SPEC.get("ROOF_MAT", "ceiling"), [(ca, cb), (a1, cb), (a1, b1), (ca, b1)], zd)
+                mids = [(ca, b0), (a1, cb), (ca, b1), (a0, cb)]
+                for p, q in zip(mids, mids[1:] + mids[:1]):
+                    bar(p, q, zb, ww, wh)
+                bar((a0, cb), (a1, cb), zb + 0.05, ww, wh)
+                continue
+            # A pyramid: up from the deck round it, its four sides, its top.
+            foot = [(a0, b0), (a1, b0), (a1, b1), (a0, b1)]
+            head = [(ca - h, cb - h), (ca + h, cb - h), (ca + h, cb + h), (ca - h, cb + h)]
+            whole = all(all((q[0] - p[0]) * (at(*v, 0)[1] - p[1]) - (q[1] - p[1]) * (at(*v, 0)[0] - p[0]) > -1.0 for p, q in zip(ring, ring[1:] + ring[:1])) for v in foot)
+            for e in range(4):
+                p, q, hp, hq = foot[e], foot[(e + 1) % 4], head[e], head[(e + 1) % 4]
+                o = at(ca - (p[0] + q[0]) / 2, cb - (p[1] + q[1]) / 2, 0)
+                o = (o[0] - CX, o[1] - CY, -10.0)
+                if not whole:
+                    # (One the walls cut through: what is up in it isn't seen.)
+                    continue
+                on = lambda u, v, p=p, q=q, hp=hp, hq=hq: at(*((p[x] + (q[x] - p[x]) * u) * (1 - v) + (hp[x] + (hq[x] - hp[x]) * u) * v for x in (0, 1)), zb + (zt - zb) * v)
+                for u in range(2):
+                    for v in range(m):
+                        face(mat, [on(u / 2, v / m), on((u + 1) / 2, v / m), on((u + 1) / 2, (v + 1) / m), on(u / 2, (v + 1) / m)], o)
+                inn = lambda v3, d=0.45, o=Vector(o).normalized(): tuple(Vector(v3) + o * d)
+                pipe("steel", inn(on(0.0, 0.0)), inn(on(0.0, 1.0)), r, 4)
+                pipe("steel", inn(on(0.5, 0.0)), inn(on(0.0, 1.0)), r, 4)
+                pipe("steel", inn(on(0.5, 0.0)), inn(on(1.0, 1.0)), r, 4)
+            if whole:
+                face(mat, [at(*v, zt) for v in head], (0, 0, -1))
+            else:
+                flat(SPEC.get("ROOF_MAT", "ceiling"), foot, zd)
+    for i in range(n + 1):
+        v = (i - n / 2) * c
+        for j in range(n):
+            w0, w1 = (j - n / 2) * c, (j + 1 - n / 2) * c
+            bar((v, w0), (v, w1), zb, cw, ch)
+            bar((w0, v), (w1, v), zb + 0.06, cw, ch)
+    lp = D.get("lamps")
+    for (x0, y0), (x1, y1) in lp["at"] if lp else ():
+        for sx in (1, -1):
+            for sy in (1, -1):
+                for i in range(lp["n"]):
+                    f = (i + 0.5) / lp["n"]
+                    p = Vector((CX + sx * (x0 + (x1 - x0) * f), CY + sy * (y0 + (y1 - y0) * f), lp["z"]))
+                    p += Vector((CX - p.x, CY - p.y, 0)).normalized() * lp.get("in", 0.0)
+                    aim = Vector((CX + (p.x - CX) * 0.35, CY + (p.y - CY) * 0.1, 0.0)) - p
+                    aim.normalize()
+                    u = aim.cross(Vector((0, 0, 1))).normalized()
+                    v = u.cross(aim)
+                    rim = lambda q, d: [tuple(p + aim * d + (u * math.cos(math.pi * g / 3) + v * math.sin(math.pi * g / 3)) * q) for g in range(6)]  # noqa: B023
+                    face("fixture", rim(lp["r"], 0.8), tuple(aim))
+                    neck, lip = rim(lp["r"] * 0.45, -0.9), rim(lp["r"], 0.78)
+                    for g in range(6):
+                        e = (g + 1) % 6
+                        face("black", [lip[g], lip[e], neck[e], neck[g]], Vector(lip[g]) + Vector(lip[e]) - 2 * p)
+                    if i % 3 == 1:
+                        LIGHTS.append(tuple(p + aim * 1.0))
+
+
 def build_grid():
     T, W = GRID, GRID.get("webMat", "black")
     (hx, hy), foot, top = T["out"], T["foot"], T["top"]
@@ -3658,7 +3777,9 @@ def build_grid():
         (ax, ay), (bx, by), z = T["slope"]
         return foot + (z - foot) * min(1.0, max(0.0, (abs(x - MX) - ax) / (bx - ax), (abs(y - MY) - ay) / (by - ay)))
 
-    for x0, x1 in zip(gx, gx[1:]) if not T.get("steps") else ():
+    if T.get("pods"):
+        build_pods(T)
+    for x0, x1 in zip(gx, gx[1:]) if not (T.get("steps") or T.get("pods")) else ():
         for y0, y1 in zip(gy, gy[1:]):
             if plan and not any(inside(x, y) for x in (x0, x1) for y in (y0, y1)):
                 continue
@@ -3667,7 +3788,7 @@ def build_grid():
     piece = T.get("piece", 31.0)
     every, pw, ph, *long = T.get("purlins", (1e3, 0.0, 0.0))
     n = int(2 * hy / every)
-    for i in range(1, n) if not T.get("steps") else ():
+    for i in range(1, n) if not (T.get("steps") or T.get("pods")) else ():
         y = MY - hy + 2 * hy * i / n
         beam("steel", (max(MX - hx, CX - out_x(y)), y, grid_deck(y) - ph / 2), (min(MX + hx, CX + out_x(y)), y, grid_deck(y) - ph / 2), pw, ph, step=long[0] if long else 31.0)
     # The trusses. (A web is cut off level at the chords' faces: with its ends
@@ -6303,6 +6424,8 @@ if HIP or CROWN or SADDLE:
     LAMP_SHARE = (HIP or CROWN or SADDLE).get("court", 1.0) * 52 / len(LIGHTS)
 if ROOF == "grid" and GRID.get("banks"):
     LAMP_SHARE = GRID["banks"]["court"] * 52 / len(LIGHTS)
+if ROOF == "grid" and (GRID.get("pods") or {}).get("lamps"):
+    LAMP_SHARE = GRID["pods"]["lamps"]["court"] * 52 / len(LIGHTS)
 if ROOF == "closed":
     # (As much in all from its slots as a catwalk's lamps give, twice as near.)
     LAMP_SHARE = CL.get("court", 0.3) * 52 / max(1, len(LIGHTS))

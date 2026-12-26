@@ -294,6 +294,9 @@ export const BUILDING_BOARDS = [
 	"sunsPlain",
 	"sunsCube",
 	"sunsEnds",
+	"omniCube",
+	"omniEight",
+	"omniDrapes",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -319,6 +322,9 @@ export const LISTS_MEN: ReadonlySet<string | undefined> =
 		"sunsPlain",
 		"sunsCube",
 		"sunsEnds",
+		"omniCube",
+		"omniEight",
+		"omniDrapes",
 	]);
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
@@ -622,6 +628,9 @@ const FILES: Record<BoardFile, number> = {
 	sunsPlain: 1,
 	sunsCube: 1,
 	sunsEnds: 1,
+	omniCube: 1,
+	omniEight: 1,
+	omniDrapes: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

@@ -10314,9 +10314,190 @@ def build_suns():
     return None, V["cluster"][1]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "facet": build_facet, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns)}
+# The Omni's, in Atlanta (STYLE=omniCube, omniEight, omniDrapes).
+#   The cube off a press photo of it a foot over the floor in October 1972, a man
+# beside it, and one of 1983 from below. The one of eight sides off Bob Busser's of
+# 1996, two of them with their cameras solved: its two rings of signs are hung on
+# the case, the lower one a square. (How far out, how high; feet.)
+OMNI = {
+    "up": 99.0,
+    "cube": ((7.0, 33.0), (7.45, 35.25), (7.5, 35.6), (9.5, 47.1), (9.6, 47.55), (10.1, 50.5)),
+    "foot": (6.4, 34.2, 36.9),
+    "body": (6.5, 36.9, 8.2, 46.9),
+    "head": (8.7, 6.1, 47.2, 50.8),
+    # The boards on the wall in two of the corners: along it from its middle, up.
+    "wall": 179.3,
+    "board": (0.0, 57.0, 62.7, 79.0),
+    # The signs along the upper deck's front: how far out, how high, where along it.
+    "front": (120.4, 34.6, 37.2, (-79.0, -61.5, 29.5, 61.5)),
+    # The cloths over the middle: how far out, half as wide, their foot and head.
+    "cloth": (12.0, 5.0, 52.0, 94.9),
+    # In the other two corners, the strip of lamps with signs in it and the painting over it.
+    "strip": (-100.3, 35.5, 66.6, 72.0),
+    "mural": (-100.0, 35.0, 76.7, 98.0),
+}
+
+
+def build_omni():
+    V = OMNI
+    up = V["up"]
+    square = lambda d, z: [(CX + x * d, CY + y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # noqa: E731
+
+    def show(reg, o, d, a, b, z0, z1, mat="screen", uvs=WHOLE):
+        SIDES.append((face([out_at(o, d, u, z) for u, z in ((a, z0), (b, z0), (b, z1), (a, z1))], mat, (*o, 0), uvs=uvs), reg))
+
+    def under(d, z, deep, lamps):
+        """Open from below: a rim, the hole in it, lamps up in it."""
+        rim, hole = square(d, z), square(d - 0.7, z)
+        for i in range(4):
+            j = (i + 1) % 4
+            face([rim[i], rim[j], hole[j], hole[i]], "back", (0, 0, -1))
+            ox, oy = outward(hole[i][:2], hole[j][:2])
+            face([hole[i], hole[j], (*hole[j][:2], z + deep), (*hole[i][:2], z + deep)], "bezel", (-ox, -oy, 0))
+        face([(x, y, z + deep) for x, y, _ in hole], "bezel", (0, 0, -1))
+        for x, y in lamps:
+            SIDES.append((face([(CX + x + p, CY + y + q, z + deep - 0.4) for p, q in ((-0.45, -0.3), (0.45, -0.3), (0.45, 0.3), (-0.45, 0.3))], "screen", (0, 0, -1), uvs=WHOLE), "omniLamp"))
+
+    region("omniLamp", 1.0, 1.0, "name", px=8)
+    if STYLE == "omniCube":
+        P = V["cube"]
+        # Three cases one over the other, each with a white line round its edge.
+        for k, (reg, px) in enumerate((("omniFoot", 22), ("omniFace", 30), ("omniHead", 24))):
+            (a, z0), (b, z1) = P[2 * k], P[2 * k + 1]
+            tall = math.hypot(z1 - z0, b - a)
+            region(reg, 2 * b, tall, "name" if k != 1 else "main", px=px)
+            u = a / b / 2
+            for o in WAYS:
+                picture(reg, o, (a, a, z0), (b, b, z1), proud=0.0, uvs=[(0.5 - u, 0), (0.5 + u, 0), (1, 1), (0, 1)])
+            if k < 2:
+                (c, z2) = P[2 * k + 2]
+                for o in WAYS:
+                    face([out_at(o, b - 0.25, -b, z1), out_at(o, b - 0.25, b, z1), out_at(o, c - 0.25, c, z2), out_at(o, c - 0.25, -c, z2)], "bezel", (*o, 0))
+                face(square(c, z2), "bezel", (0, 0, -1))
+        d, z = P[-1]
+        face(square(d, z), "deck", (0, 0, 1))
+        under(P[0][0], P[0][1], 1.6, [(x, y) for x in (-3.9, 0, 3.9) for y in (-3.9, 0, 3.9) if x or y])
+        # (The wheels it is rolled out on.)
+        for x in (-1, 1):
+            for y in (-1, 1):
+                rod((CX + x * 6.6, CY + y * 6.6, P[0][1]), (CX + x * 6.6, CY + y * 6.6, P[0][1] - 0.55), 0.16, "cable", 5)
+        wires(3.2, z, up, 0.09)
+        return None, P[0][1]
+
+    # ---- the one of eight sides ----
+    a, z0, z1 = V["foot"]
+    region("omniFootA", 2 * a, z1 - z0, "name", px=17)
+    region("omniFootB", 2 * a, z1 - z0, "name", px=17)
+    for i, o in enumerate(WAYS):
+        show("omniFootB" if o[0] else "omniFootA", o, a, -a, a, z0, z1)
+    under(a, z0, 2.2, [(x, y) for x in (-3.2, 3.2) for y in (-3.2, 3.2)])
+    b, z0, c, z1 = V["body"]
+    face(square(b, z0), "bezel", (0, 0, -1))
+    region("omniScore", 2 * b, math.hypot(z1 - z0, c - b), "main", px=36)
+    # (Its corners cut off, more the higher: the building's mark at their head.)
+    region("omniMark", 2.4, 3.0, "name", px=20)
+    for x, y in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
+        o = (x * math.sqrt(0.5), y * math.sqrt(0.5))
+        d0, d1, w = b * math.sqrt(2), (b + c) * math.sqrt(0.5), (c - b) * math.sqrt(0.5)
+        face([out_at(o, d0, 0, z0), out_at(o, d1, w, z1), out_at(o, d1, -w, z1)], "bezel", (*o, 0))
+        at = lambda t: d0 + (d1 - d0) * t + 0.05  # noqa: E731
+        h = z1 - z0
+        t1, t0 = 1 - 0.35 / h, 1 - 2.85 / h
+        k = 0.62 * w
+        SIDES.append((face([out_at(o, at(t0), -k, z0 + h * t0), out_at(o, at(t0), k, z0 + h * t0), out_at(o, at(t1), k, z0 + h * t1), out_at(o, at(t1), -k, z0 + h * t1)], "screen", (*o, 0), uvs=WHOLE), "omniMark"))
+    for o in WAYS:
+        picture("omniScore", o, (b, b, z0), (c, b, z1), proud=0.0)
+    a, w, z0, z1 = V["head"]
+    eight = lambda z: [(CX + x, CY + y, z) for x, y in ((w, -a), (a, -w), (a, w), (w, a), (-w, a), (-a, w), (-a, -w), (-w, -a))]  # noqa: E731
+    face(eight(z1), "deck", (0, 0, 1))
+    face(eight(z0), "bezel", (0, 0, -1))
+    for i, o in enumerate(WAYS):
+        reg = region(f"omniLong{i}", 2 * w, z1 - z0, "name", px=17)
+        show(reg, o, a, -w, w, z0, z1)
+    d, k = (a + w) * math.sqrt(0.5), (a - w) * math.sqrt(0.5)
+    region("omniShort", 2 * k, z1 - z0, "name", px=17)
+    for x, y in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
+        show("omniShort", (x * math.sqrt(0.5), y * math.sqrt(0.5)), d, -k, k, z0, z1)
+    wires(4.6, z1, up, 0.09)
+    foot = V["foot"][1]
+
+    # ---- on the wall in two corners: two screens of lamps, signs round them ----
+    R = math.sqrt(0.5)
+    d = V["wall"]
+    s0, s1, z0, z1 = V["board"]
+    region("omniSigns", s1 - s0, 5.4, "name", px=11)
+    region("omniLampsA", 21.0, 10.0, "main", px=13)
+    region("omniLampsB", 21.0, 10.0, "main", px=13)
+    region("omniSmall", 4.6, 10.4, "name", px=11)
+    for o in ((-R, R), (R, -R)):
+        q = lambda u, z, e=0.0: out_at(o, -d + e, u, z)  # noqa: E731
+        face([q(s0, z0, 1.2), q(s1, z0, 1.2), q(s1, z1, 1.2), q(s0, z1, 1.2)], "bezel", (*o, 0))
+        for u, k in ((s0, -1), (s1, 1)):
+            face([q(u, z0), q(u, z1), q(u, z1, 1.2), q(u, z0, 1.2)], "housing", (o[1] * k, -o[0] * k, 0))
+        for z, k in ((z0, -1), (z1, 1)):
+            face([q(s0, z), q(s1, z), q(s1, z, 1.2), q(s0, z, 1.2)], "housing", (0, 0, k))
+        show("omniSigns", o, -d + 1.26, s0, s1, z1 - 5.4, z1)
+        show("omniLampsA", o, -d + 1.26, 5.0, 26.0, 63.3, 73.3)
+        show("omniLampsB", o, -d + 1.26, 31.0, 52.0, 63.3, 73.3)
+        for x in (0.2, 26.2, 52.2):
+            show("omniSmall", o, -d + 1.26, x, x + 4.6, 62.9, 73.3)
+    # ---- along the upper deck's front at both sides, small lit signs ----
+    d, z0, z1 = V["front"][:3]
+    region("omniFront", 10.8 * 4, z1 - z0, "name", px=12)
+    for o in ((0, 1), (0, -1)):
+        for i, x in enumerate(V["front"][3]):
+            show("omniFront", o, -d + 0.35, x - 5.4, x + 5.4, z0, z1, uvs=[(i / 4, 0), ((i + 1) / 4, 0), ((i + 1) / 4, 1), (i / 4, 1)])
+            face([out_at(o, -d + 0.35, x - 5.4, z0), out_at(o, -d + 0.35, x + 5.4, z0), out_at(o, -d, x + 5.4, z0), out_at(o, -d, x - 5.4, z0)], "housing", (0, 0, -1))
+    if STYLE == "omniEight":
+        return None, foot
+
+    # ---- the cloths over it, each seen from both sides, and the pennants by those boards ----
+    d, w, z0, z1 = V["cloth"]
+    region("omniCloth", 2 * w, z1 - z0, "name", px=10)
+    for o in WAYS:
+        show("omniCloth", o, d, -w, w, z0, z1, "paint")
+        SIDES.append((face([out_at(o, d - 0.1, u, z) for u, z in ((w, z0), (-w, z0), (-w, z1), (w, z1))], "paint", (-o[0], -o[1], 0), uvs=WHOLE), "omniCloth"))
+        rod(out_at(o, d, -w, z1), out_at(o, d, w, z1), 0.12, "cable", 4)
+        for x in (-w, w):
+            rod(out_at(o, d, x, z1), out_at(o, d, x, up), 0.05, "cable", 3)
+    tall = 21.0
+    region("omniPennant", 7.4, tall, "name", px=11)
+    tip = 4.0 / tall
+    for o in ((-R, R), (R, -R)):
+        for side in (-1, 1):
+            edge = s0 - 1.5 if side < 0 else s1 + 1.5
+            for i, zb in enumerate((66.8, 74.0, 81.5)):
+                near = edge + side * i * 5.6
+                far = near + side * 7.4
+                e = -V["wall"] + 0.5 + 0.25 * i
+                # (Their foot cut slantwise, the long side away from the board.)
+                head = min(97.0, zb + tall)
+                v = (head - zb) / tall
+                pts = [(near, zb + 4.0), (far, zb), (far, head), (near, head)]
+                u = [(0, tip), (1, 0), (1, v), (0, v)]
+                if side < 0:
+                    u = [(1 - p, q) for p, q in u]
+                SIDES.append((face([out_at(o, e, *p) for p in pts], "paint", (*o, 0), uvs=u), "omniPennant"))
+
+    # ---- in the other two: the strip of lamps with its signs, the painting over it ----
+    s0, s1, z0, z1 = V["strip"]
+    m0, m1, y0, y1 = V["mural"]
+    region("omniMural", m1 - m0, y1 - y0, "name", px=7.5)
+    for o, reg in (((R, R), "omniStripA"), ((-R, -R), "omniStripB")):
+        region(reg, s1 - s0, z1 - z0, "main", px=7.5)
+        q = lambda u, z, e=0.0: out_at(o, -V["wall"] + e, u, z)  # noqa: E731
+        for z, k in ((z0, -1), (z1, 1)):
+            face([q(s0, z), q(s1, z), q(s1, z, 0.8), q(s0, z, 0.8)], "housing", (0, 0, k))
+        for u, k in ((s0, -1), (s1, 1)):
+            face([q(u, z0), q(u, z1), q(u, z1, 0.8), q(u, z0, 0.8)], "housing", (o[1] * k, -o[0] * k, 0))
+        show(reg, o, -V["wall"] + 0.8, s0, s1, z0, z1)
+        show("omniMural", o, -V["wall"] + 0.3, m0, m1, y0, y1, "paint")
+    return None, foot
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "facet": build_facet, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow, "convex": build_convex, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), **dict.fromkeys(("omniCube", "omniEight", "omniDrapes"), build_omni)}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024, "sunsPlain": 512, "sunsCube": 1024, "sunsEnds": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024, "sunsPlain": 512, "sunsCube": 1024, "sunsEnds": 1024, "omniCube": 1024, "omniEight": 1024, "omniDrapes": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -10491,6 +10672,10 @@ if STYLE == "sunsEnds":
         add_spot("rows", (CX + sx * 90, 25, 50), (CX + sx * 172, 25, 46), 60000, 70, 0.8)
         add_spot("rows", (CX + sx * 60, -30, 50), (CX + sx * 122, -81, 52), 25000, 60, 0.8)
     add_spot("rows", (CX, -50, 52), (CX, -116, 61), 25000, 70, 0.8)
+if STYLE in ("omniEight", "omniDrapes"):
+    # (Those on the walls in the corners: what the rows before them give.)
+    for sx, sy in ((1, -1), (-1, 1), (1, 1), (-1, -1)):
+        add_spot("rows", (CX + sx * 62, 25 + sy * 62, 78), (CX + sx * 126, 25 + sy * 126, 76), 60000, 100, 0.8)
 if STYLE.startswith("arco"):
     # (The backs of its corners' boards: the floodlights out over the stands.)
     for sx in (-1, 1):

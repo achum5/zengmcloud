@@ -688,12 +688,13 @@ const paintMatrixClock = (
 };
 // A picture on a sheet of lamps: painted a pixel to a lamp, then as big as it is
 // with the dark between them.
-const onLamps = (
+export const onLamps = (
 	ctx: PicPen,
 	[x, y, w, h]: PicBox,
 	paint: (g: PicPen, cols: number, rows: number) => void,
+	dot = DOT,
 ) => {
-	const [cols, rows] = [Math.floor(w / DOT), Math.floor(h / DOT)];
+	const [cols, rows] = [Math.floor(w / dot), Math.floor(h / dot)];
 	const small = makeCanvas(cols, rows);
 	const g = pen2d(small);
 	if (!g) {
@@ -704,14 +705,15 @@ const onLamps = (
 	paint(g, cols, rows);
 	ctx.save();
 	ctx.imageSmoothingEnabled = false;
-	ctx.drawImage(small, x, y, cols * DOT, rows * DOT);
+	ctx.drawImage(small, x, y, cols * dot, rows * dot);
 	ctx.restore();
 	ctx.fillStyle = "#08090ccc";
+	const line = (3 * dot) / DOT;
 	for (let i = 0; i <= cols; i++) {
-		ctx.fillRect(x + i * DOT - 1.5, y, 3, rows * DOT);
+		ctx.fillRect(x + i * dot - line / 2, y, line, rows * dot);
 	}
 	for (let i = 0; i <= rows; i++) {
-		ctx.fillRect(x, y + i * DOT - 1.5, cols * DOT, 3);
+		ctx.fillRect(x, y + i * dot - line / 2, cols * dot, line);
 	}
 };
 // What it says between pictures: WELCOME TO THE and the building's name, a word
