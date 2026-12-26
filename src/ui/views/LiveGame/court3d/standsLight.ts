@@ -173,7 +173,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: the O'Connell Center, 27 pictures of 11 home games, 2025 to 2026.)
 	oconnell: [0.06, 0.03],
 	// (College: the Xfinity Center, 59 pictures of 21 home games, 2024 to 2026.)
-	xfinity: [0.035, 0.013],
+	xfinity: [0.026, 0.02],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
