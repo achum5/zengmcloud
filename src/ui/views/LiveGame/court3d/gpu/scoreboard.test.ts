@@ -306,6 +306,22 @@ const NAMES = new Set([
 	"richfieldSignB",
 	"richfieldFace",
 	"richfieldFoot",
+	"sunsPlain",
+	"sunsStrip",
+	"sunsFace",
+	"sunsHead",
+	"sunsFoot",
+	"sunsMural",
+	"sunsSignA",
+	"sunsSignB",
+	"sunsScore",
+	"sunsVideo",
+	"sunsSide",
+	"sunsCorner",
+	"sunsClock",
+	"sunsLight",
+	"sunsSpeaker",
+	"sunsGate",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

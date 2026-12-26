@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2280,
+		n: 2282,
 		date: "2026-12-26",
 		text: "Iowa's arena is in 3D: Carver-Hawkeye Arena in Iowa City as it is this season, its one big oval of seats sunk in the ground under the white trusses and round gold ducts, with this season's scoreboard and the long boards over the seats at their real sizes, the students' stand behind the basket, and its real section letters.",
+	},
+	{
+		n: 2281,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, has steadier feet: a player standing still keeps his feet planted instead of taking little steps all the time. It also has more real jump shots in it, and arms no longer snap when a player puts the ball down off a catch.",
+	},
+	{
+		n: 2280,
+		date: "2026-12-26",
+		text: "The Suns' old home is in 3D: Arizona Veterans Memorial Coliseum, in every Suns home game through the 1991-92 season, with its saddle roof, its orange-red and gold seats, the scoreboard cube of the 1980s with the phoenix mural behind it, and the long boards with a video screen at each end from 1988-89 on.",
 	},
 	{
 		n: 2279,

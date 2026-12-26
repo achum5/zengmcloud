@@ -867,12 +867,25 @@ HUNG = SPEC.get("HUNG") if SPEC.get("ROOF") == "hung" else None
 # at the middle of each side and end under the ridge's foot: "mat", "boxes": [(from,
 # to, foot, top, half how wide), ...], "legs": [((ft along, out, z), (the same),
 # how thick), ...] both ways of its middle. `arrays`: speakers as HIP's, in every
-# quarter; `drums`: round ones, [(x, y, foot, top, r), ...] in every quarter; `cases` as TIMBER's; `court` as HIP's.)
+# quarter; `drums`: round ones, [(x, y, foot, top, r), ...] in every quarter; `cases` as TIMBER's; `court` as HIP's.
+#   `round`: another shape, the Arizona Veterans Memorial Coliseum's - over a round
+# wall, that far out all the way, bent one way along the court and the other across it:
+# `hypar`: how high in the middle, up by so much for each foot out across the court
+# squared, down by so much for each along it. `square`: how big the pieces of its deck
+# are. `pale`: ((x from, to, y from, to), material), a part of it another color; `vents`:
+# dark openings in it, [(x, y, half along the court, half across), ...]; `slots`: along
+# each side a run of its panels left out (from and to across the court, along it), a lit
+# joist each `every` ft, `lamps`: how far out the row of floodlights beside it hangs,
+# how far apart; `cross`: a dark slot across each end, x out, `half` as long, small spots
+# in it.)
 SADDLE = SPEC.get("SADDLE") if SPEC.get("ROOF") == "saddle" else None
 
 
 def saddle_z(x, y):
     # How high its deck is over (x, y).
+    if SADDLE.get("round"):
+        z0, up, down = SADDLE["hypar"]
+        return z0 + up * (y - CY) ** 2 - down * (x - CX) ** 2
     (z0, zm, zc), h = SADDLE["z"], SADDLE["half"]
     u, v = min(1.0, abs(x - CX) / h), min(1.0, abs(y - CY) / h)
     return z0 * (1 - u) * (1 - v) + zm * (u * (1 - v) + v * (1 - u)) + zc * u * v
@@ -4177,9 +4190,80 @@ def build_crown():
     print("crown: lamps", len(LIGHTS))
 
 
+def round_saddle(T, CL, spots):
+    # A saddle's deck over a round wall, all that is let into it, its lamps.
+    R, down = T["round"], (0, 0, -1)
+    at = lambda x, y, d=0.0: (CX + x, CY + y, saddle_z(CX + x, CY + y) - d)
+    half = lambda v: math.sqrt(max(0.0, R * R - v * v))
+
+    def marks(a, b, step, extra=()):
+        # From a to b by the steps counted from 0, and where another part starts: no step
+        # so near one of those, or an end, that only a sliver would be between them.
+        k0, k1 = math.ceil(a / step - 1e-6), math.floor(b / step + 1e-6)
+        kept = sorted({a, b, *(e for e in extra if a + 0.05 < e < b - 0.05)})
+        return sorted({*kept, *(k * step for k in range(k0, k1 + 1) if min(abs(k * step - v) for v in kept) > step / 5)})
+
+    (px0, px1, py0, py1), pale = T.get("pale", ((0, 0, 0, 0), None))
+    sl = T.get("slots")
+    # (Closer together at both ends, where the round cuts long pieces off them.)
+    ys = marks(-R, R, T["square"], (py0, py1, *(s * f * R for s in (-1, 1) for f in (0.93, 0.97)), *((s * y for s in (-1, 1) for y in sl["y"]) if sl else ())))
+    for ya, yb in zip(ys, ys[1:]):
+        ym = (ya + yb) / 2
+        slot = sl and sl["y"][0] < abs(ym) < sl["y"][1]
+        ha, hb = half(ya), half(yb)
+        h = min(ha, hb)
+        xs = marks(-h, h, T["square"], (px0, px1, *(sl["x"] if slot else ())))
+        cells = [((x0, x0), (x1, x1)) for x0, x1 in zip(xs, xs[1:])]
+        # (Out past those: up to the wall, as it bends.)
+        if abs(ha - hb) > 0.05:
+            cells = [((-ha, -hb), (-h, -h)), *cells, ((h, h), (ha, hb))]
+        for (a0, b0), (a1, b1) in cells:
+            xm = (a0 + b0 + a1 + b1) / 4
+            gone = slot and sl["x"][0] < xm < sl["x"][1]
+            mat = "black" if gone else pale if pale and px0 < xm < px1 and py0 < ym < py1 else CL
+            d = -3.0 if gone else 0.0
+            p = [at(a0, ya, d), at(a1, ya, d), at(b1, yb, d), at(b0, yb, d)]
+            for t in ((p[0], p[1], p[2]), (p[0], p[2], p[3])):
+                if min(math.dist(t[i], t[i - 1]) for i in range(3)) > 0.02:
+                    face(mat, list(t), down)
+    every, w, mat = T["cables"]
+    for k in range(-int(R / every), int(R / every) + 1):
+        c = k * every
+        h = half(c)
+        if h < 4.0:
+            continue
+        for turn in (lambda s, t: (s, t), lambda s, t: (t, s)):
+            along = turn(1, 0)[0] == 1
+            if along and sl and sl["y"][0] - 0.1 < abs(c) < sl["y"][1] + 0.1:
+                continue
+            # (Bent where the deck's pieces are: anywhere else it would sink in between.)
+            cut = [v for v in (marks(-h, h, T["square"]) if along else ys) if abs(v) < h - 0.5]
+            for a, b in zip([-h, *cut], [*cut, h]):
+                face(mat, [at(*turn(*v), 0.12) for v in ((a, c - w / 2), (b, c - w / 2), (b, c + w / 2), (a, c + w / 2))], down)
+    for x, y, a, b in T.get("vents", ()):
+        face("black", [at(x + i * a, y + j * b, 0.2) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], down)
+    if sl:
+        (y0, y1), (x0, x1), gap = sl["y"], sl["x"], sl["every"]
+        yl, by = sl["lamps"]
+        for s in (-1, 1):
+            for i in range(int(round((x1 - x0) / gap))):
+                x = x0 + (i + 0.5) * gap
+                face("glowWhite", [at(x + a, s * y, 0.05) for a, y in ((-0.45, y0), (0.45, y0), (0.45, y1), (-0.45, y1))], down)
+            n = int(round((x1 - x0) / by))
+            for i in range(n):
+                spots(at(x0 + (i + 0.5) * by, s * yl, 1.6), (0.0, 0.0, 0.0), 0)
+    c = T.get("cross")
+    if c:
+        for s in (-1, 1):
+            face("black", [at(s * c["x"] + a, b, 0.2) for a, b in ((-0.8, -c["half"]), (0.8, -c["half"]), (0.8, c["half"]), (-0.8, c["half"]))], down)
+            for y in c["lamps"]:
+                x, y_, z = at(s * c["x"], y, 0.9)
+                face("fixture", [(x + 0.55 * i, y_ + 0.55 * j, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], down)
+
+
 def build_saddle():
     T, CL, W = SADDLE, SPEC.get("ROOF_MAT", "ceiling"), SADDLE.get("mat", "steel")
-    h, turned, down = T["half"], [(1, 1), (-1, 1), (-1, -1), (1, -1)], (0, 0, -1)
+    h, turned, down = T.get("half", 0.0), [(1, 1), (-1, 1), (-1, -1), (1, -1)], (0, 0, -1)
     under = lambda q, x, y, d=0.0: (CX + q[0] * x, CY + q[1] * y, saddle_z(CX + x, CY + y) - d)
     mix = lambda a, b, t: tuple(p + (q - p) * t for p, q in zip(a, b))
 
@@ -4203,9 +4287,11 @@ def build_saddle():
         for i in range(n):
             beam(W, p(i, i % 2), p(i + 1, (i + 1) % 2), web, web)
 
+    if T.get("round"):
+        round_saddle(T, CL, spots)
     # The deck, bent no more than a square of it can say; its cables.
     n = 10
-    for q in turned:
+    for q in () if T.get("round") else turned:
         for i in range(n):
             for j in range(n):
                 p = [under(q, h * a / n, h * b / n) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]

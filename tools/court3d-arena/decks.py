@@ -87,6 +87,8 @@
 #     bench at the back of it; stepMats [(from row, step, riser), ...] its aisles'
 #     steps, where they change on the way up; stepFace: their uprights, if
 #     not the same; stepEdge: a painted strip along each one's edge;
+#     smooth: its slanted ends' walls close all that a row reaches out past the
+#     one before it: no front of its own there;
 #     stepLow: False, no more than the one step on each row, its
 #     own floor before it; gaps [(span)] no rows there;
 #     (on flats a span whose stations have a third entry keeps square to the
@@ -958,6 +960,8 @@ def build(k, spec):
                         over = [way_at(w, D[r]) for w in ways if w[2]["rows"][1] == r] + [pen_at(p, D[r]) for p in pens if p[2]["rows"][1] == r]
                         if any(near(m, u) < hu for u, hu in over):
                             continue
+                        if r and dk.get("smooth"):
+                            continue
                         if wall:
                             wm, lp = dk["jut"] if r and dk.get("jut") else (wall, lip)
                             z1 = z + lp
@@ -1039,7 +1043,7 @@ def build(k, spec):
                                     # not halfway where a bend starts in it.)
                                     c_, h_ = about(u + sd * hu, d_(Dm), 0.4 + sw / 2)
                                     mid_ = c_ + sd * h_
-                                stairs(mid_, sw + 0.25, D[r], D[r + 1], z, Z[r + 1], *steps(r), nose=dk.get("stepEdge"))
+                                stairs(mid_, sw + 0.25, D[r], D[r + 1], z, Z[r + 1], *steps(r), nose=dk.get("stepEdge"), along=next((run for run in rr if run[0] <= mid_ <= run[-1]), None))
                         if r == r0 - 1:
                             # (The way on along the front of it.)
                             sh.append(wider(u, hu, Dm, 0.8))
@@ -1185,7 +1189,7 @@ def build(k, spec):
                     out = nxt
         return out
 
-    def stairs(u, w, D0, D1, z0, z1, step, riser, inside=None, low=True, nose=None):
+    def stairs(u, w, D0, D1, z0, z1, step, riser, inside=None, low=True, nose=None, along=None):
         # One row's rise in two steps, a light on the first. (nose: what the edge of
         # each is painted with.)
         dm = D0 + (D1 - D0) * 0.5 + 0.2
@@ -1196,6 +1200,20 @@ def build(k, spec):
             if us[-1] - us[0] < h * 0.5:
                 return
         zm = (z0 + z1) / 2
+        # (Where a wall stands between two rows its stairs go on up it, as many
+        # steps as it takes.)
+        n = round((z1 - z0) / 0.75)
+        if n > 2:
+            at_ = lambda j: (D0 + (D1 - D0) * (j - 1) / n, z0 + (z1 - z0) * j / n)  # noqa: E731
+            for j in range(1, n):
+                (a, z), (b, _) = at_(j), at_(j + 1)
+                band(riser, us, d_(a), z0, d_(a), z)
+                band(step, us, d_(a), z, d_(b), z)
+            band(riser, us, d_(at_(n)[0]), z0, d_(at_(n)[0]), z1)
+            band(step, us, d_(at_(n)[0]), z1 + 0.02, d_(D1), z1 + 0.02)
+            for u_ in (us[0], us[-1]):
+                side_poly(riser, u_, [(d_(D0), z0), (d_(D1), z0), (d_(D1), z1), (d_(at_(n)[0]), z1)])
+            return
         # (Over the row's own floor by enough that a camera across the
         # building still has it on top.)
         up = min(0.1, (zm - z0) / 2)
@@ -1205,7 +1223,16 @@ def build(k, spec):
                 a += 0.33
             band(step, us, d_(a), z, d_(b), z)
         band(riser, us, d_(dm), z0, d_(dm), zm)
-        band(riser, us, d_(D1) - 0.06, zm, d_(D1) - 0.06, z1 + 0.1)
+        # (Before the row's own, which round a bend is straight from one of the
+        # run's points to the next.)
+        sag = 0.0
+        way = inside or along or ()
+        for a, b in zip(way, way[1:]):
+            if a < us[-1] and b > us[0]:
+                p, q, m = P(a, d_(D1), 0), P(b, d_(D1), 0), P((a + b) / 2, d_(D1), 0)
+                sag = max(sag, math.hypot((p[0] + q[0]) / 2 - m[0], (p[1] + q[1]) / 2 - m[1]))
+        sag = min(sag, (D1 - dm) / 2)
+        band(riser, us, d_(D1) - 0.06 - sag, zm, d_(D1) - 0.06 - sag, z1 + 0.1)
         if spec.get("stepLights") is False:
             return
         hl = feet_to_u(u, d_(dm), 0.2)

@@ -17,6 +17,7 @@ import { drawBulbs, drawLed, gameCells } from "./led.ts";
 import { memorialBoardPicture } from "./memorialBoards.ts";
 import { signPic } from "./oldBoards.ts";
 import { palaceBoardPicture } from "./palaceBoards.ts";
+import { phoenixBoardPicture } from "./phoenixBoards.ts";
 import { reunionBoardPicture } from "./reunionBoards.ts";
 import { marketBoardPicture } from "./marketBoards.ts";
 import { meccaBoardPicture } from "./meccaBoards.ts";
@@ -330,7 +331,8 @@ export const rimBoardPicture = (
 				marketBoardPicture(name, teams, logo, live) ??
 				summitBoardPicture(name, teams, logo, live) ??
 				meccaBoardPicture(name, teams, live) ??
-				richfieldBoardPicture(name, teams, live)
+				richfieldBoardPicture(name, teams, live) ??
+				phoenixBoardPicture(name, teams, logo, live)
 			);
 	}
 };
