@@ -3568,6 +3568,9 @@ const MISS_STYLES = true;
 const BREAK_GIVE_UP_DEPTH = 27;
 // - no nearer the sideline than this (feet).
 const BREAK_GIVE_UP_SIDE = 10;
+// (Out to his lane for a shot only seconds on, though it takes him this long
+// (ms) more than straight there.)
+const PUSH_WIDE = 200;
 // A pass picked off with him still in his own end, nobody of theirs able to
 // get into the lane for longer than this (ms): he brings it up first, to
 // this far from the baseline he attacks (feet).
@@ -13327,7 +13330,12 @@ class Director {
 		// (His own shot only seconds on: to where he shoots it from.)
 		const own =
 			fast && shot && shooter === handler
-				? (fast.at ?? pullUp ?? this.shotSpotNear(team, shot, spots[0]!))
+				? (fast.at ??
+					pullUp ??
+					this.shotSpotNear(team, shot, {
+						x: spots[0]!.x,
+						y: this.laneUp(handler, this.posOf(handler)) ?? spots[0]!.y,
+					}))
 				: undefined;
 		let pushTo = own ?? pullUp ?? giveUp ?? spots[0]!;
 		// (Not up to right beside the man he throws it to.)
@@ -13351,6 +13359,12 @@ class Director {
 		const v0 = this.carried(handler, pushTo, begin, RUN_OUT_TOP);
 		let lane = 1;
 		let long = 0;
+		// (Late there going straight, he is no later than PUSH_WIDE going out to
+		// it: NBA men in as much of a hurry still came up it wide.)
+		const time = Math.max(
+			pushBy - begin,
+			runMs(dist(from0, pushTo), RUN_OUT_TOP, v0) + PUSH_WIDE,
+		);
 		for (; ; lane = Math.max(0, lane - 0.25)) {
 			let P = from0;
 			long = 0;
@@ -13358,11 +13372,7 @@ class Director {
 				long += dist(P, W);
 				P = W;
 			}
-			if (
-				lane === 0 ||
-				!fast ||
-				runMs(long, RUN_OUT_TOP, v0) <= pushBy - begin
-			) {
+			if (lane === 0 || !fast || runMs(long, RUN_OUT_TOP, v0) <= time) {
 				break;
 			}
 		}
@@ -13538,8 +13548,7 @@ class Director {
 		const side =
 			Math.abs(P.y - rim.y) > AHEAD_SIDE
 				? Math.sign(P.y - rim.y)
-				: (hash01(has * 73 + 29, Math.round(this.T)) < AHEAD_SAME) ===
-					  H.y > rim.y
+				: hash01(has * 73 + 29, Math.round(this.T)) < AHEAD_SAME === H.y > rim.y
 					? 1
 					: -1;
 		// (How far from the rim the ball is by `at`, pushed up from `begin`.)
