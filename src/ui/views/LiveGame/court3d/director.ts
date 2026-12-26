@@ -4980,6 +4980,9 @@ class Director {
 		quick?: number;
 		// Each of the five's place among NBA men getting back (see backDraw).
 		back: Map<number, number>;
+		// (Out ahead of the ball for his own shot, who has it thrown to him on
+		// his way in, and when: see runAhead.)
+		ahead?: { pid: number; t: number };
 	}[] = [];
 	// Men on the ball letting them dribble out the clock: where they stand
 	// off him, from when till when (see concede).
@@ -13215,13 +13218,21 @@ class Director {
 		// from there: see aheadCatch.ts.)
 		let runOut: { to: Pt; there: number; up: number } | undefined;
 		this.runOn = undefined;
+		this.runTo = undefined;
 		if (fast && shot && runner >= 0) {
 			const to = fast.at ?? this.shotSpotNear(team, shot, spots[runner + 1]!);
 			const go = t0 + this.turnLag(shooter!, t0, "oiq");
 			this.dropFrom(shooter!, go);
-			runOut = this.runAhead(shooter!, to, go, fast.up ?? t0, handler, t);
-			spots[runner + 1] = to;
-			this.runTo = to;
+			runOut = this.runAhead(
+				shooter!,
+				to,
+				fast.at ? undefined : shot,
+				go,
+				fast.up ?? t0,
+				handler,
+				t,
+			);
+			spots[runner + 1] = this.runTo ?? to;
 		}
 		this.hold(handler, t, "dribble");
 		// Pushing it himself into a pull-up: he pulls up on the way, where he
@@ -13427,7 +13438,7 @@ class Director {
 		this.motion = 0;
 		if (fast) {
 			this.upAt = runOut?.up ?? arrive;
-			this.runTo = runOut ? this.runTo : own;
+			this.runTo ??= own;
 		}
 		return arrive;
 	}
@@ -13437,10 +13448,12 @@ class Director {
 	// thrown by `has` - who has it to push from t on - and with it in from
 	// there. Where he catches it, when, and when he is at `to`. (No farther
 	// out than it can be thrown to him by; and to shoot it out there, or
-	// nearly, right where he shoots it.)
+	// nearly, right where he shoots it. Where he shoots it from, a shot of
+	// this `zone` the game has no spot for, is on the side he comes in from.)
 	private runAhead(
 		pid: number,
 		to: Pt,
+		zone: Zone | undefined,
 		go: number,
 		by: number,
 		has: number,
@@ -13454,6 +13467,7 @@ class Director {
 		const P = this.posOf(pid);
 		const straight = () => {
 			const there = this.goBy(pid, to, go, by, "run");
+			this.runTo = to;
 			return { to, there, up: there };
 		};
 		const begin = Math.max(t, this.free.get(has) ?? 0) + FEED_LEAST;
@@ -13498,6 +13512,10 @@ class Director {
 				y: rim.y + side * wide,
 			});
 			pace = c.pace;
+			if (zone && zone !== "three" && k === 0) {
+				// (On up his lane from there a few strides, then in.)
+				to = this.shotSpotNear(team, zone, { x: C.x + dir * AHEAD_ON, y: C.y });
+			}
 			from = ballAt(legs(C, pace).there - RELEASE_MS - passMs(dist(H, C)));
 		}
 		if (
@@ -13523,6 +13541,7 @@ class Director {
 		const tr = this.track(pid);
 		const [m0, f0] = [tr?.moves.length ?? 0, tr?.faces.length ?? 0];
 		const there = this.goBy(pid, C, go, run.there, "run", undefined, 1, true);
+		this.runTo = to;
 		this.runOn = { pid, m0, f0, go: start, pace: run.v };
 		return { to: C, there, up: there + run.up - run.there };
 	}
@@ -13536,6 +13555,13 @@ class Director {
 		// (There as it is, however long the pass took to go.)
 		const caught = this.ball.findLast((s) => s.kind === "hold")!.t0;
 		this.retime(pid, m0, f0, go, caught);
+		const turn = this.turns.at(-1);
+		if (turn) {
+			this.turns[this.turns.length - 1] = {
+				...turn,
+				ahead: { pid, t: caught },
+			};
+		}
 		this.free.set(pid, caught);
 		this.hold(pid, has, "dribble");
 		return this.go(
@@ -43821,6 +43847,7 @@ const FEED_LATE = 120;
 // this far (feet) off the middle, and how fast it comes up it meanwhile (ft/s).)
 const AHEAD_SIDE = 3;
 const AHEAD_PUSH = 17;
+const AHEAD_ON = 5;
 // What a mark leaves alone (see Director.standing): the game's lines, which
 // staging never touches, the draws, kept by where they are - and when the
 // man a ball is pushed up to has it, which a try at that is staged again
