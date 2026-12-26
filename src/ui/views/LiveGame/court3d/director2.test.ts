@@ -291,19 +291,13 @@ describe("3D director", () => {
 								n.t0 < m.t1 + 1000 &&
 								(n.to.y < 0 || n.to.y > COURT_H),
 						) &&
-						Math.abs(Math.abs(x1) - 3.5) < 0.05 &&
+						// (Right where he is put for it: a man in his place for a throw
+						// in, or swinging across on his way by, is near it by chance.)
+						Math.abs(Math.abs(x1) - 3.5) < 0.005 &&
 						Math.abs(x0) >= 3 &&
 						Math.sign(x0) === Math.sign(x1) &&
 						Math.abs(m.to.y - m.from.y) >= 6 &&
-						Math.abs(x1 - x0) <= 3 &&
-						// (On by there up or down the floor, swinging across as he
-						// goes, he was not off to it.)
-						!tr.moves.some(
-							(n) =>
-								Math.abs(n.t0 - m.t1) < 100 &&
-								(n.to.x - n.from.x) * (x1 - x0) > 0 &&
-								Math.abs(n.to.x - n.from.x) >= 2,
-						)
+						Math.abs(x1 - x0) <= 3
 					) {
 						along.push(`${seed} ${Math.round(m.t0)} ${pid}`);
 					}

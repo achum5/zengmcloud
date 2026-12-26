@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2240,
+		date: "2026-12-26",
+		text: "In 3D games, players bringing the ball up use the whole floor the way NBA players do, instead of drifting to the middle: up one side, around, or down the wing. A player thrown the ball on the run catches it out on his wing and takes it in, and whoever threw it follows the play up.",
+	},
+	{
 		n: 2239,
 		date: "2026-12-26",
 		text: "BYU plays its 3D home games in the Marriott Center: one big blue bowl dug into the ground, 27 rows down low and 19 more above the walkway all the way round, the ways in at the corners down on the floor, the press table along the far side, and the scoreboard with BRIGHAM YOUNG lit on the ring over its four screens, all to their real sizes and with the real section numbers. Some other schools with 18,000 seats or more play in the same building in grey.",
