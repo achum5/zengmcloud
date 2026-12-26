@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2272,
+		n: 2273,
 		date: "2026-12-26",
 		text: "In 3D games, players on offense start and stop more smoothly, the way NBA players do. Passes lead a player to where he's going, so he eases into the catch instead of running into it and stopping short, and players near the basket walk out of the lane in time instead of sprinting out as the three seconds run down.",
+	},
+	{
+		n: 2272,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, has free throws from real playoff shooters, each player with one form of his own all game, and more real jumps at the shooter. Players stand flatter on their feet, and the court no longer stops now and then while a game is still being built.",
 	},
 	{
 		n: 2271,

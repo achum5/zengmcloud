@@ -1,0 +1,6 @@
+motion.bin: how men move on film, as numbers for their joints alone.
+
+The free throws in it are made from "Free Throw Open Data" by Luke Blommesteyn
+(https://github.com/lblommesteyn/freethrow-open-data), licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Changed: 14 of its shots,
+smoothed, feet and hands added, and put on the bones of the players here.
