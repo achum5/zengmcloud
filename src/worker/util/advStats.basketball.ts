@@ -7,6 +7,8 @@ import helpers from "./helpers.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { team } from "../core/index.ts";
 import { withCollegeRules } from "../core/collegeLevel/rules.ts";
+import { idb } from "../db/index.ts";
+import { seasonImpactStats } from "./seasonImpactStats.ts";
 
 type Team = TeamFiltered<
 	["tid"],
@@ -923,7 +925,20 @@ const advStatsSeasonType = async (
 	if (!updatedStats) {
 		return;
 	}
-	await advStatsSave(players, playersRaw, updatedStats, { onlyPids, rows });
+	// (A college season's games are only on disk, too many to read after every
+	// night: the pros' only.)
+	const impactStats = college
+		? undefined
+		: seasonImpactStats({
+				players: playersRaw,
+				games: await idb.cache.games.getAll(),
+				playoffs,
+			});
+	await advStatsSave(players, playersRaw, updatedStats, {
+		onlyPids,
+		rows,
+		seasonStats: impactStats,
+	});
 };
 
 export default advStats;

@@ -25,6 +25,12 @@ const straightThrough = new Set([
 	"obpm",
 	"dbpm",
 	"vorp",
+	"orapm",
+	"drapm",
+	"oepm",
+	"depm",
+	"odarko",
+	"ddarko",
 	"yearsWithTeam",
 	"astp",
 	"blkp",
@@ -133,6 +139,18 @@ export const statFunctions = {
 	},
 	bpm: {
 		process: (ps) => ps.dbpm + ps.obpm,
+		scale: false,
+	},
+	rapm: {
+		process: (ps) => ps.orapm + ps.drapm,
+		scale: false,
+	},
+	epm: {
+		process: (ps) => ps.oepm + ps.depm,
+		scale: false,
+	},
+	darko: {
+		process: (ps) => ps.odarko + ps.ddarko,
 		scale: false,
 	},
 	trb: {

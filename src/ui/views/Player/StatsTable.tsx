@@ -1,3 +1,4 @@
+import { withoutMissingImpactStats } from "../../../common/impactStats.ts";
 import { useState } from "react";
 import type {
 	PlayerAward,
@@ -76,7 +77,7 @@ export const StatsTable = ({
 	name,
 	onlyShowIf,
 	p,
-	stats,
+	stats: allStats,
 	superCols,
 	leaders,
 	teamStats,
@@ -105,6 +106,7 @@ export const StatsTable = ({
 	level?: "college";
 }) => {
 	const collegeLevel = level === "college";
+	const stats = withoutMissingImpactStats(allStats, p.stats);
 	const [includeCollege] = useIncludeCollege();
 	const isBaseballFielding = __SPORT === "baseball" && name === "Fielding";
 	const withCollege =

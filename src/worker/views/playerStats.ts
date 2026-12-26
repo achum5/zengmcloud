@@ -28,6 +28,7 @@ import {
 import { dropdownKeys } from "../../common/dropdownKeys.ts";
 import { player } from "../core/index.ts";
 import { isSchoolTid, statsRowsAt } from "../../common/college.ts";
+import { withoutMissingImpactStats } from "../../common/impactStats.ts";
 import {
 	roundFromSeriesKey,
 	seriesDropdownOptions,
@@ -494,7 +495,10 @@ const playerStatsView = defineView({
 				seriesOptions,
 				showContractValue,
 				college: inputs.college,
-				stats,
+				stats: withoutMissingImpactStats(
+					stats,
+					players.map((p) => p.stats),
+				),
 				superCols,
 			};
 		}

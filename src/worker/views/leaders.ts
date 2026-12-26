@@ -28,6 +28,7 @@ import { validateSeason } from "../util/processInputs.ts";
 import { validateSeasonType } from "../util/processInputs.ts";
 import { validateStatType } from "../util/processInputs.ts";
 import { atLevel, schoolTid, type StatsLevel } from "../../common/college.ts";
+import { isImpactStat } from "../../common/impactStats.ts";
 import { firstCollegeSeason } from "../core/collegeLevel/read.ts";
 import {
 	COLLEGE_NUM_GAMES_PLAYOFF_SERIES,
@@ -260,6 +261,33 @@ export const getCategoriesAndStats = (onlyStat?: string) => {
 			},
 			{
 				stat: "vorp",
+			},
+			{
+				stat: "orapm",
+			},
+			{
+				stat: "drapm",
+			},
+			{
+				stat: "rapm",
+			},
+			{
+				stat: "oepm",
+			},
+			{
+				stat: "depm",
+			},
+			{
+				stat: "epm",
+			},
+			{
+				stat: "odarko",
+			},
+			{
+				stat: "ddarko",
+			},
+			{
+				stat: "darko",
 			},
 			{
 				stat: "onOff100",
@@ -837,7 +865,11 @@ export default defineView({
 			// The college level: the same leader boards on the players' college
 			// lines (the rows in their stats with a school's tid).
 			const level = inputs.college ? ("college" as const) : ("pro" as const);
-			const { categories, stats } = getCategoriesAndStats();
+			const all = getCategoriesAndStats();
+			const { stats } = all;
+			const categories = inputs.college
+				? all.categories.filter(({ stat }) => !isImpactStat(stat))
+				: all.categories;
 			// Watch List only (collegeLevel/watchScope.ts): the flagged players'
 			// boards, as if they were all there is in college.
 			const watchPids = inputs.college
