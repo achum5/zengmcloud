@@ -22599,6 +22599,447 @@ SEATTLE_COLISEUM = {
 ARENAS["seattleColiseum"] = SEATTLE_COLISEUM
 
 
+# MEMORIAL COLISEUM, Portland (1960): the Trail Blazers' from their first game
+# in the fall of 1970 to the spring of 1995. Measured (2026-12-26) off the
+# architects' plans (its National Register nomination) and five photos from its
+# seats, their cameras solved from the rink's lines and the bowl's own curves:
+# right to a foot or so (arenas/memorial-coliseum/measure).
+#   A glass box 360 ft square, a concrete saucer standing free in it: a curtain
+# hangs round behind the last rows on a night with a game. The rows are all
+# rings round one line; the wall round the floor is another, longer than they
+# are, so that it cuts them off as it goes: fourteen lower rows at the sides, three
+# behind the baskets over the high wall there. A walk; behind a low wall the
+# upper rows, ten at the ends, twenty at the sides, the rim up and down with
+# them. A flat ceiling hangs in the middle of it all, down the two sides of an
+# opening with the floodlights along its edges.
+#   Points are feet from the middle of the floor, a quarter of the building.
+_MEM_C = (48.4, 11.6)  # what the rows go round
+_MEM_SIDE = 34.3
+_MEM_LOW = {"front": 34.6, "rows": 14, "rd": 2.66, "z0": 7.2, "rise": (1.0, 0.0)}
+_MEM_WALK = 21.2
+_MEM_FRONT = 76.2  # the upper rows' low wall
+_MEM_UP = {"front": 76.7, "rows": 20, "rd": 2.7, "z0": 25.0, "rise": (1.5, 0.0)}
+# (The bowl's outer edge by the way out from an end's to a side's: how far, how high.)
+_MEM_RIM = [(0.0, 119.8, 44.8), (12.6, 119.6, 45.35), (26.2, 121.4, 46.4), (38.6, 125.2, 48.3), (51.6, 130.5, 50.8), (64.7, 137.5, 53.4), (79.1, 146.0, 57.3), (90.0, 148.9, 60.8)]
+# (The wall round the floor: its corners', and how high by the way there.)
+_MEM_WALL = (75.0, 10.6, 49.2, 48.9)
+_MEM_WALL_Z = [(0.0, 19.0), (25.0, 19.0), (40.0, 18.0), (54.0, 16.1), (68.0, 13.9), (81.0, 12.3), (90.0, 11.3)]
+_MEM_GATE = (59.5, 75.0, 8.2)  # the way out to the floor beside each corner
+_MEM_DOOR = (11.5, 15.4)  # the one behind each basket
+_MEM_WAYS = [E(0.0), C(20.0), C(46.2), C(73.0), S(30.3)]
+_MEM_CEIL = {"z": 65.5, "in": (118.0, 68.0), "out": (120.0, 118.0)}
+_mem_lerp = lambda a, pts, i=1: next(p[i] + (q[i] - p[i]) * (a - p[0]) / (q[0] - p[0]) for p, q in zip(pts, pts[1:]) if a <= q[0] + 1e-6)  # noqa: E731
+
+
+def _mem_at(a, r):
+    # The point so many degrees round a corner, so far out from _MEM_C.
+    return _MEM_C[0] + r * math.cos(math.radians(a)), _MEM_C[1] + r * math.sin(math.radians(a))
+
+
+def _mem_wall(p):
+    # The wall's, and its top there.
+    x, y, rx, ry = _MEM_WALL
+    return x + rx * math.cos(math.radians(p)), y + ry * math.sin(math.radians(p)), _mem_lerp(p, _MEM_WALL_Z)
+
+
+def _mem_out(a):
+    # How far out the wall is that way round the rows' corner.
+    x, y, rx, ry = _MEM_WALL
+    lo, hi = 40.0, 80.0
+    for _ in range(40):
+        r = (lo + hi) / 2
+        px, py = _mem_at(a, r)
+        over = py > y + ry if px < x else ((px - x) / rx) ** 2 + (max(0.0, py - y) / ry) ** 2 > 1.0
+        lo, hi = (lo, r) if over else (r, hi)
+    return lo
+
+
+def _mem_r(r):
+    # A lower row's front, from _MEM_C.
+    return 25.0 + _MEM_LOW["front"] + r * _MEM_LOW["rd"] - _MEM_C[1]
+
+
+def _mem_end(r):
+    # Where a lower row stops at the wall round the floor, in degrees (0: it goes
+    # all the way round); the first two at the way out to the floor.
+    R = _mem_r(r)
+    if _mem_out(0.0) < R:
+        return 0.0
+    lo, hi = 0.0, 90.0
+    for _ in range(40):
+        a = (lo + hi) / 2
+        lo, hi = (lo, a) if _mem_out(a) < R else (a, hi)
+    if r < 2:
+        hi = max(hi, math.degrees(math.acos((_MEM_GATE[0] - _MEM_C[0]) / R)))
+    return hi
+
+
+_MEM_ENDS = [_mem_end(r) for r in range(_MEM_LOW["rows"])]
+
+
+def _mem_rows(a):
+    # How many upper rows there are that way.
+    return min(20, int((_mem_lerp(a, _MEM_RIM) - 2.6 - 2.9 * math.sin(math.radians(a)) - 90.1) / _MEM_UP["rd"]))
+
+
+def _mem_steps():
+    # Where a row more of them starts, a side's middle to an end's: [(station,
+    # degrees or None along the side, feet along it, rows after it), ...].
+    out, n = [(S(28.0), None, 28.0, 19), (S(40.0), None, 40.0, 18)], 18
+    for i in range(900):
+        a = 90.0 - i / 10
+        m = max(10, _mem_rows(a))
+        if m < n:
+            out.append((C(round(a, 1)), a, 0.0, m))
+            n = m
+    return out
+
+
+def _mem_line():
+    # The rim from a side's middle to an end's, in short pieces, each with its
+    # rows: [((x, y, how high) of its edge, ways out, its rows), ...].
+    steps = _mem_steps()
+    marks = [(0.0, None), *((x, None) for _, a, x, _ in steps if a is None), (_MEM_C[0], None)]
+    turns = sorted({90.0, 82.0, 74.0, 66.0, 58.0, 50.0, 42.0, 34.0, 26.0, 17.0, 8.0, 0.0, *(a for _, a, _, _ in steps if a is not None)}, reverse=True)
+    spots = [(x, _MEM_C[1], 90.0) for x, _ in marks] + [(_MEM_C[0], _MEM_C[1], a) for a in turns[1:]] + [(_MEM_C[0], 0.0, 0.0)]
+
+    def rows_at(x, a):
+        n = 20
+        for _, b, f, m in steps:
+            if (b is None and (a < 90.0 or x >= f - 1e-6)) or (b is not None and a <= b + 1e-6 and a < 90.0):
+                n = m
+        return n
+
+    out = []
+    for x, y, a in spots:
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        out.append(((x, y), (c, s), _mem_lerp(a, _MEM_RIM), _mem_lerp(a, _MEM_RIM, 2), rows_at(x, a)))
+    return out
+
+
+def _mem_decks():
+    low, up = _MEM_LOW, _MEM_UP
+    lower = [E(0.0), C(12.6), C(31.0), C(51.5), C(73.0), S(45.5), S(15.2)]
+    upper = [E(10.0), C(12.6), C(26.2), C(38.6), C(51.6), C(64.85), C(79.1), S(45.5), S(15.2)]
+    cuts = []
+    for r, a in enumerate(_MEM_ENDS):
+        if a:
+            ln = [_mem_at(a, _mem_r(r)), _mem_at(a, _mem_r(r + 1))]
+            cuts += [{"q": q, "rows": (r, r + 1), "lines": (ln, ln)} for q in (("fr", "nr"), ("nl", "fl"))]
+    steps = _mem_steps()
+    short = [(("corner", a[0], b[0]), a[3]) for a, b in zip(steps, steps[1:])] + [(("end", steps[-1][0]), steps[-1][3])]
+    mats = ("tread", "slab", "tread")
+    return [
+        {"span": ("ring",), **low, "kind": "lower", "seatW": 1.75, "mats": mats, "wall": "pilaster", "foot": 0.0, "lip": 0.1, "rail": 0.0, "handrails": False, "aisleW": 4.0, "cuts": cuts, "aisles": lower},
+        {
+            "span": ("ring",), **up, "kind": "upper", "seatW": 1.75, "mats": mats, "wall": "slab", "foot": _MEM_WALK, "lip": 0.0, "rail": 0.0, "handrails": False, "aisleW": 4.0, "aisles": upper, "short": short,
+            "ways": [{
+                "at": _MEM_WAYS, "w": 16.8, "rows": (0, 4), "foot": _MEM_WALK, "door": 8.6, "stairs": (), "accent": "pilaster", "wayMat": "pilaster", "endMat": "black", "signMat": "pilaster",
+                "h0": 0.6, "h1": 1.0, "hb": 1.0, "lip": 0.6, "deep": 6.0, "exit": False,
+            }],
+        },
+    ]
+
+
+def _mem_strips():
+    f, t = _MEM_FRONT, 25.2
+    back = _MEM_LOW["front"] + _MEM_LOW["rows"] * _MEM_LOW["rd"]
+    put = lambda mat, pts, **kw: {"span": ("ring",), "mat": mat, "pts": pts, "step": 24.0, **kw}  # noqa: E731
+    return [
+        put("slab", [(back, 20.2), (back, _MEM_WALK), (_MEM_UP["front"], _MEM_WALK)]),
+        put("pilaster", [(f, _MEM_WALK), (f, t), (f + 0.5, t), (f + 0.5, _MEM_WALK)], gaps=[("at", st, 3.5) for st in _MEM_WAYS], ends="pilaster", rail=2.3, step=12.0),
+    ]
+
+
+def _mem_panels(open_roof):
+    out = []
+
+    def put(mat, pts, way):
+        # Alike in every quarter.
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                out.append({"mat": mat, "pts": [(47.0 + sx * x, 25.0 - sy * y, z) for x, y, z in pts], "out": (sx * way[0], -sy * way[1], way[2])})
+
+    up, down = (0, 0, 1), (0, 0, -1)
+
+    def wall(mat, a, b, za, zb, o):
+        # Upright from a to b, each end's (foot, top).
+        put(mat, [(*a, za[0]), (*b, zb[0]), (*b, zb[1]), (*a, za[1])], (*o, 0))
+
+    # ---- The wall round the floor: a gate with grey doors beside each corner, a
+    # door behind each basket; its top, its back over the rows.
+    g0, g1, gz = _MEM_GATE
+    dw, dz = _MEM_DOOR
+    side = _MEM_WALL[1] + _MEM_WALL[3]
+    line = [(g0, side, 8.9), (63.8, side, 9.8), (g1, side, _MEM_WALL_Z[-1][1])] + [_mem_wall(p) for p in (81.0, 72.0, 63.0, 54.0, 45.0, 36.0, 27.0, 18.0, 9.0, 0.0)] + [(_MEM_WALL[0] + _MEM_WALL[2], dw, 19.0), (_MEM_WALL[0] + _MEM_WALL[2], 0.0, 19.0)]
+    for i, ((ax, ay, az), (bx, by, bz)) in enumerate(zip(line, line[1:])):
+        ln = math.hypot(bx - ax, by - ay)
+        nx, ny = -(ay - by) / ln, -(bx - ax) / ln  # (in at the floor)
+        foot = gz if i < 2 else dz if i == len(line) - 2 else 0.0
+        wall("pilaster", (ax, ay), (bx, by), (foot, az), (foot, bz), (nx, ny))
+        A, B = (ax - 0.8 * nx, ay - 0.8 * ny), (bx - 0.8 * nx, by - 0.8 * ny)
+        put("pilaster", [(ax, ay, az), (bx, by, bz), (*B, bz), (*A, az)], up)
+        wall("pilaster", A, B, (az - 3.4, az), (bz - 3.4, bz), (-nx, -ny))
+    wall("pilaster", (g0, side), (g0, side + 0.8), (0.0, 8.9), (0.0, 8.9), (-1, 0))
+    for x, o in ((g0, 1), (g1, -1)):
+        wall("pilaster", (x, side), (x, side + 1.2), (0.0, gz), (0.0, gz), (o, 0))
+    put("pilaster", [(g0, side, gz), (g1, side, gz), (g1, side + 1.2, gz), (g0, side + 1.2, gz)], down)
+    leaf = (g1 - g0) / 2
+    for a in (g0, g0 + leaf):
+        wall("panel", (a + 0.12, side + 1.2), (a + leaf - 0.12, side + 1.2), (0.05, gz), (0.05, gz), (0, -1))
+        wall("black", (a + leaf / 2 - 0.35, side + 1.17), (a + leaf / 2 + 0.35, side + 1.17), (3.6, 6.4), (3.6, 6.4), (0, -1))
+    wall("black", (g0, side + 1.25), (g1, side + 1.25), (0.0, gz), (0.0, gz), (0, -1))
+    ex = _MEM_WALL[0] + _MEM_WALL[2]
+    wall("pilaster", (ex, dw), (ex + 1.2, dw), (0.0, dz), (0.0, dz), (0, -1))
+    put("pilaster", [(ex, 0.0, dz), (ex, dw, dz), (ex + 1.2, dw, dz), (ex + 1.2, 0.0, dz)], down)
+    wall("panel", (ex + 1.2, 0.0), (ex + 1.2, dw), (0.0, dz), (0.0, dz), (-1, 0))
+    # ---- The floor between that wall and the rows it cuts off.
+    for r, a in enumerate(_MEM_ENDS):
+        if not a:
+            break
+        b, z = (_MEM_ENDS[r + 1] if r + 1 < len(_MEM_ENDS) else 0.0), _MEM_LOW["z0"] + r + (0.2 if r < 2 else 0.0)
+        n = max(1, math.ceil((a - b) / 6.0))
+        for i in range(n):
+            u, v = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
+            R = _mem_r(r + 1)
+            put("slab", [(*_mem_at(u, min(R, max(_mem_r(r), _mem_out(u)))), z), (*_mem_at(v, min(R, max(_mem_r(r), _mem_out(v)))), z), (*_mem_at(v, R), z), (*_mem_at(u, R), z)], up)
+    # ---- Behind the upper rows: the floor on to the rim's wall, the wall; the
+    # curtain round behind it, up past the ceiling.
+    line = _mem_line()
+    last = lambda n: _MEM_UP["z0"] + (n - 1) * _MEM_UP["rise"][0]  # noqa: E731
+    far = lambda q, R: (q[0][0] + q[1][0] * R, q[0][1] + q[1][1] * R)  # noqa: E731
+    was = 20
+    for p, q in zip(line, line[1:]):
+        n = p[4]
+        R0, z = 25.0 + _MEM_UP["front"] + n * _MEM_UP["rd"] - _MEM_C[1], last(n)
+        c = (p[1][0] + q[1][0], p[1][1] + q[1][1])
+        put("slab", [(*far(p, R0), z), (*far(q, R0), z), (*far(q, q[2]), z), (*far(p, p[2]), z)], up)
+        wall("pilaster", far(p, p[2]), far(q, q[2]), (z, p[3]), (z, q[3]), (-c[0], -c[1]))
+        put("pilaster", [(*far(p, p[2]), p[3]), (*far(q, q[2]), q[3]), (*far(q, q[2] + 1.2), q[3]), (*far(p, p[2] + 1.2), p[3])], up)
+        wall("black", far(p, p[2] + 2.5), far(q, q[2] + 2.5), (p[3] - 3.0, 74.0), (q[3] - 3.0, 74.0), (-c[0], -c[1]))
+        if n < was:
+            # (The end of the row that stops here, and of the floor behind it.)
+            t = (-p[1][1], p[1][0])
+            wall("slab", far(p, R0), far(p, p[2]), (z, z + (was - n) * 1.5), (z, z + (was - n) * 1.5), (-t[0], -t[1]))
+            was = n
+    # ---- The sections' numbers: red discs on the rim's wall, blue ones on the
+    # upper rows' front.
+    def disc(mat, x, y, z, o, r=1.25):
+        # (On a slant with the wall it is on.)
+        s = (-o[1], o[0])
+        put(mat, [(x + s[0] * r * math.cos(k * math.pi / 5 + 0.314), y + s[1] * r * math.cos(k * math.pi / 5 + 0.314), z + r * math.sin(k * math.pi / 5 + 0.314)) for k in range(10)], (*o, 0))
+
+    def on(a, R):
+        return (*_mem_at(a, R), (-math.cos(math.radians(a)), -math.sin(math.radians(a))))
+
+    for a in _MEM_DISCS_UP:
+        # (Flat on a wall in short flats: a hand in front of it.)
+        R = _mem_lerp(a, _MEM_RIM)
+        x, y, o = on(a, R - 0.6)
+        disc("leather", x, y, _mem_lerp(a, _MEM_RIM, 2) - 2.6, o)
+    disc("leather", 30.3, _MEM_C[1] + 148.7, 57.9, (0, -1))
+    # (Those on a line between two quarters, once.)
+    round_ = [(1.25 * math.cos(k * math.pi / 5 + 0.314), 1.25 * math.sin(k * math.pi / 5 + 0.314)) for k in range(10)]
+    for s in (-1, 1):
+        out.append({"mat": "leather", "pts": [(47.0 + a, 25.0 - s * (_MEM_C[1] + 148.7), 57.9 + b) for a, b in round_], "out": (0, s, 0)})
+        out.append({"mat": "leather", "pts": [(47.0 + s * (_MEM_C[0] + 119.6), 25.0 + a, 42.2 + b) for a, b in round_], "out": (-s, 0, 0)})
+        out.append({"mat": "trim", "pts": [(47.0 + a, 25.0 - s * (25.0 + _MEM_FRONT - 0.1), 23.3 + b) for a, b in round_], "out": (0, s, 0)})
+    for a in _MEM_DISCS_LOW:
+        x, y, o = on(a, 25.0 + _MEM_FRONT - _MEM_C[1] - 0.4)
+        disc("trim", x, y, 23.3, o)
+    disc("trim", 37.0, 25.0 + _MEM_FRONT - 0.1, 23.3, (0, -1))
+    # ---- The ceiling: flat, over the stands along each side and a strip over
+    # each end's, an opening between them.
+    z, (ix, iy), (ox, oy) = _MEM_CEIL["z"], _MEM_CEIL["in"], _MEM_CEIL["out"]
+
+    def tile(x0, x1, y0, y1, step=24.0):
+        nx, ny = max(1, round((x1 - x0) / step)), max(1, round((y1 - y0) / step))
+        for i in range(nx):
+            for j in range(ny):
+                a, b = (x0 + (x1 - x0) * k / nx for k in (i, i + 1))
+                c, d = (y0 + (y1 - y0) * k / ny for k in (j, j + 1))
+                put("cream", [(a, c, z), (b, c, z), (b, d, z), (a, d, z)], down)
+
+    tile(0.0, ox, iy, oy)
+    tile(ix, ox, 0.0, iy)
+    # (The small lamps let into it over the stands.)
+    for x in (12.0, 35.0, 57.5, 80.0, 101.5):
+        for y in (72.0, 93.0, 108.5):
+            put("fixture", [(x + a * 0.5, y + b * 0.5, z - 0.04) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], down)
+    edge = [((0.0, iy), (ix, iy), (0, -1)), ((ix, 0.0), (ix, iy), (-1, 0)), ((0.0, oy), (ox, oy), (0, 1)), ((ox, 0.0), (ox, oy), (1, 0))]
+    for a, b, o in edge:
+        wall("cream", a, b, (z, z + 1.4), (z, z + 1.4), o)
+    if open_roof:
+        # (White baffles hung up in the opening, one square with the court, the
+        # next across it.)
+        x0, y0, gap = 6.0, 6.0, 12.0
+        for i in range(9):
+            for j in range(5):
+                x, y = x0 + gap * i, y0 + gap * j
+                along = (i + j) % 2 == 0
+                a, b = ((x - 3.6, y), (x + 3.6, y)) if along else ((x, y - 3.6), (x, y + 3.6))
+                for s in (-1, 1):
+                    wall("concreteL", a, b, (67.5, 69.4), (67.5, 69.4), (0, s) if along else (s, 0))
+    else:
+        # (As built: closed, a dark slot along each side for the floodlights, two
+        # across; in the middle a big dark drum.)
+        for x0, x1 in ((0.0, 47.0), (49.0, 114.0)):
+            tile(x0, x1, 0.0, 63.0)
+        for a, b, o in (((0.0, 63.0), (47.0, 63.0), (0, 1)), ((49.0, 63.0), (114.0, 63.0), (0, 1)), ((47.0, 0.0), (47.0, 63.0), (1, 0)), ((49.0, 0.0), (49.0, 63.0), (-1, 0)), ((114.0, 0.0), (114.0, 63.0), (1, 0))):
+            wall("black", a, b, (z, z + 1.4), (z, z + 1.4), o)
+        # (Hatches in it, as many as a photo from one end shows.)
+        for x, y, hx, hy in ((98.0, 55.0, 2.7, 7.0), (98.0, -55.0, 2.7, 7.0), (63.9, -14.8, 2.3, 3.7), (65.7, 0.0, 3.6, 3.7)):
+            out.append({"mat": "black", "pts": [(47.0 + x + a * hx, 25.0 + y + b * hy, z - 0.04) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "out": down})
+        n, foot = 24, 56.6
+        ring = lambda r, k, h: (47.0 + r * math.cos(2 * math.pi * k / n), 25.0 + r * math.sin(2 * math.pi * k / n), h)  # noqa: E731
+        for k in range(n):
+            m = (math.cos(2 * math.pi * (k + 0.5) / n), math.sin(2 * math.pi * (k + 0.5) / n))
+            out.append({"mat": "plaster", "pts": [ring(7.6, k, foot), ring(7.6, k + 1, foot), ring(9.4, k + 1, z), ring(9.4, k, z)], "out": (*m, -0.2)})
+            out.append({"mat": "plaster", "pts": [ring(7.6, k, foot), ring(7.6, k + 1, foot), ring(5.6, k + 1, foot + 0.5), ring(5.6, k, foot + 0.5)], "out": (0, 0, -1)})
+        out.append({"mat": "black", "pts": [ring(5.6, 2 * k, foot + 0.6) for k in range(n // 2)], "out": (0, 0, -1)})
+    return out
+
+
+# (The sections' numbers' places round a quarter, an end's to a side's.)
+_MEM_DISCS_UP = (6.0, 19.4, 32.4, 45.1, 58.2, 72.0, 84.6)
+_MEM_DISCS_LOW = (6.5, 24.0, 41.0, 62.0, 83.0)
+
+
+def _mem_numbers():
+    # The numbers on those discs, pale on both: 1 to 26 round the walk, 51 to 86
+    # round the rim, each run on from quarter to quarter.
+    out = []
+
+    def put(n, x, y, z, o):
+        text = str(n)
+        out.append({"text": text, "at": (47.0 + x + 0.2 * o[0], 25.0 - y - 0.2 * o[1], z), "facing": (-o[0], o[1]), "w": 0.72 * len(text) - (0.3 if text[-1] == "1" else 0.0), "h": 1.15, "mat": "concreteL", "bold": 0.02})
+
+    low, up = 25.0 + _MEM_FRONT - _MEM_C[1] - 0.4, _MEM_C[1] + 148.7
+    ring = 25.0 + _MEM_FRONT - 0.1
+    for sx, sy, first, first_up, step in ((-1, 1, 8, 61, 1), (1, 1, 20, 77, -1), (1, -1, 21, 79, 1), (-1, -1, 7, 59, -1)):
+        for i, a in enumerate(_MEM_DISCS_UP):
+            x, y = _mem_at(a, _mem_lerp(a, _MEM_RIM) - 0.6)
+            put(first_up + step * i, sx * x, sy * y, _mem_lerp(a, _MEM_RIM, 2) - 2.6, (sx * math.cos(math.radians(a)), sy * math.sin(math.radians(a))))
+        put(first_up + step * 7, sx * 30.3, sy * up, 57.9, (0, sy))
+        for i, a in enumerate(_MEM_DISCS_LOW):
+            x, y = _mem_at(a, low)
+            put(first + step * i, sx * x, sy * y, 23.3, (sx * math.cos(math.radians(a)), sy * math.sin(math.radians(a))))
+        put(first + step * 5, sx * 37.0, sy * ring, 23.3, (0, sy))
+    for s, n, m in ((1, 14, 69), (-1, 1, 51)):
+        put(n, 0.0, s * ring, 23.3, (0, s))
+        put(m, 0.0, s * up, 57.9, (0, s))
+    for s, n in ((-1, 60), (1, 78)):
+        put(n, s * (_MEM_C[0] + 119.6), 0.0, 42.2, (s, 0))
+    assert len({d["text"] for d in out}) == 62
+    return out
+
+
+def _mem_boxes():
+    # The platforms hung under the ceiling's edges, each on four rods, a rail
+    # round it; a step at each lower aisle's foot.
+    out = []
+    at = [(0.0, 112.0), (50.0, 112.0), (105.0, 112.0), (113.0, 48.0)]
+    for x, y in at:
+        for sx in (-1, 1) if x else (1,):
+            for sy in (-1, 1):
+                cx, cy = 47.0 + sx * x, 25.0 + sy * y
+                hx, hy = (4.6, 1.8) if x < 110.0 else (1.8, 4.6)
+                box = lambda x0, x1, y0, y1, z0, z1: out.append({"x": (cx + x0, cx + x1), "y": (cy + y0, cy + y1), "z": (z0, z1), "mat": "steel"})  # noqa: E731,B023
+                box(-hx, hx, -hy, hy, 59.4, 59.8)
+                for s in (-1, 1):
+                    box(-hx, hx, s * hy - 0.08, s * hy + 0.08, 62.0, 62.16)
+                    box(s * hx - 0.08, s * hx + 0.08, -hy, hy, 62.0, 62.16)
+                    for t in (-1, 1):
+                        box(s * hx - 0.1, s * hx + 0.1, t * hy - 0.1, t * hy + 0.1, 59.8, _MEM_CEIL["z"])
+    for x in (-45.5, -15.2, 15.2, 45.5):
+        for s in (-1, 1):
+            y0, y1 = sorted((25.0 - s * 58.3, 25.0 - s * 59.55))
+            out.append({"x": (47.0 + x - 2.0, 47.0 + x + 2.0), "y": (y0, y1), "z": (5.0, 6.4), "mat": "tread"})
+    return out
+
+
+def _mem_blocks():
+    # The seats on the floor, folding chairs on low steps: along each side up to
+    # the first row's front, behind each basket up to the wall there.
+    chair = {"kind": "fourth", "seatW": 1.75, "aisleW": 3.6, "stepMat": "slab", "mats": ("slab", "plaster"), "foot": 0.0}
+    out = []
+    for s in (-1, 1):
+        side = {**chair, "face": 90.0 if s < 0 else 270.0, "w": 117.0, "aisles": (-45.5, -15.2, 15.2, 45.5)}
+        out.append({**side, "at": (47.0, 25.0 + s * 37.6), "rows": 2, "pitch": 2.75, "z0": 0.03, "rise": 0.0})
+        out.append({**side, "at": (47.0, 25.0 + s * 43.1), "rows": 6, "pitch": 2.68, "z0": 0.8, "rise": 0.92})
+        ends = []
+        for r in range(22):
+            x = 57.0 + 2.95 * (r + 1)
+            wx, wy, rx, ry = _MEM_WALL
+            h = 46.0 if x < wx else min(46.0, wy + ry * math.sqrt(max(0.0, 1.0 - ((x - wx) / rx) ** 2)) - 3.0)
+            ends.append((2.95 * r, -h, h))
+        out.append({**chair, "at": (47.0 + s * 57.0, 25.0), "face": 180.0 if s > 0 else 0.0, "w": 92.0, "ends": ends, "rows": 22, "pitch": 2.95, "z0": 0.4, "rise": 0.6, "aisles": (-16.0, 16.0)})
+    return out
+
+
+def _memorial(open_roof):
+    return {
+        "SIDE_BACK": _MEM_SIDE,
+        "END_BACK": 25.0 + _MEM_SIDE - _MEM_C[1] + _MEM_C[0] - 47.0,
+        "RC": 25.0 + _MEM_SIDE - _MEM_C[1],
+        "SEAT_W": 1.75,
+        "WALL": "plain",
+        "SEAT": "#17306f",
+        "SEAT_UPPER": "#5f111b",
+        "SEAT_THIRD": "#17306f",
+        "SEAT_FOURTH": "#36497a",
+        "TRIM": "#23467f",
+        "LEATHER": "#b8452e",
+        "PILASTER": "#a39e94",
+        "PANEL": "#77736c",
+        "PLASTER": "#232326",
+        "CREAM": "#b5afa3",
+        "CONCRETE_L": "#c9c6bf",
+        "TREAD": "#8a857b",
+        "SLAB": "#7d786f",
+        "STEPS": "#a5a096",
+        "TUNNEL_WALL": "#4c4a47",
+        "STEEL": "#55504b",
+        "CEIL": "#1c1a19",
+        "HOUSE": 0.12,
+        "ROOF": "grid",
+        "ROOF_Z": 98.0,
+        "CATWALK_Z": 62.0,
+        "GRID": {
+            "x": (30.0, 90.0), "y": (30.0,), "out": (150.0, 120.0), "foot": 76.0, "top": 94.0, "chord": (1.1, 1.3), "web": (0.8, 0.8), "webMat": "steel", "purlins": (20.0, 0.5, 1.2),
+            "lamps": (), "lampZ": 66.0,
+            "floods": {"at": [(55.5, 69.6 if open_roof else 65.4, 67.0, 14, 7.7), *(((115.0, y, 67.0, 2, 3.4) for y in (10.0, 26.0, 42.0)) if open_roof else ())], "power": 1.0},
+            "lit": [(0.0, 96.0, 63.0, 210.0, 24.0)],
+            **({"glow": (64.0, 180.0, 110.0, 8.0)} if open_roof else {}),
+        },
+        "SPEAKERS": [],
+        "FLOOR_RING": "slab",
+        "FLOOR_OUT": 48.0,
+        "BANNERS_BACK": 0.0,
+        "BANNERS_END": 47.0 + 112.0,
+        "BANNERS_END_Z": 63.0,
+        "BANNERS_NEXT": 47.0 - 112.0,
+        "LETTERS": _mem_numbers(),
+        "DECKS": {
+            "at": {"ribbon": _MEM_FRONT, "ribbons": [(_MEM_WALK, 25.2), (_MEM_WALK, 25.2)], "upper": (_MEM_UP["front"], _MEM_UP["z0"]), "top": (130.0, 53.5)},
+            "bends": True,
+            "aisleW": 4.0,
+            "stepLights": False,
+            "decks": _mem_decks(),
+            "strips": _mem_strips(),
+            "panels": _mem_panels(open_roof),
+            "boxes": _mem_boxes(),
+            "blocks": _mem_blocks(),
+        },
+    }
+
+
+# (Its ceiling closed, as it was built; opened over the floor, as a video of 1992
+# has it.)
+ARENAS["memorialColiseum"] = _memorial(False)
+ARENAS["memorialColiseum90"] = _memorial(True)
+
+
 # COLEMAN COLISEUM, Tuscaloosa (1968), the University of Alabama's - and, in
 # grey, one of the buildings a school with 15,000 to 18,000 seats plays in
 # (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off ten photos from its
@@ -23895,3 +24336,580 @@ def _marriott(own):
 _BYU_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "BOX_FRONT": "#2b2f37", "TRIM": "#656d77"}
 ARENAS["marriott"] = {**_marriott(False), **_BYU_GREY}
 ARENAS["school-PRO"] = _marriott(True)
+
+
+# JOHN PAUL JONES ARENA, Charlottesville (2006; its scoreboard 2017), the
+# University of Virginia's - and, in grey, one of the buildings a school with
+# 12,500 to 15,000 seats plays in (bowlData.ts COLLEGE_BOWLS). Measured
+# (2026-12-26) off three photos whose cameras the floor's lines and the baskets
+# give, points in two of them within a few inches of each other, and off the
+# school's own seat tour, drawn a tenth too small: made as big as the photos say.
+# Pictures: arenas/college/3-large-jpj.
+#   A horseshoe of flats, each turned 30 degrees from the next, its left end cut
+# open: there a brick wall of nine tall windows, two blocks of brick with stairs in
+# them, the students' stand between those, a short balcony over it. Twenty rows
+# along the near side; on the far side ten pulled out over the floor, a wall, eight
+# more behind it; twenty-three round the right end. Suites behind the sides, an open
+# walk behind the end, twenty-six rows over them all.
+#   Points are feet from the middle of the floor, x along it and y across. How far
+# out: d, so far across at the sides; a deck's D is 25 less.
+_UVA_LOW = {"d": 30.6, "rd": 2.86, "rises": [(1, 0.1), (2, 0.25), (3, 0.35), (4, 0.7), (5, 0.8), (6, 0.9), (7, 0.925)]}
+_UVA_FAR = {"d": 40.4, "rd": 2.68, "z": 0.9, "rises": [(1, 0.55), (4, 0.75)]}  # the far side's first ten
+_UVA_FIX = {"d": 69.2, "rd": 2.58, "z": 10.7, "rise": 0.885}  # its other eight
+_UVA_UP = {"d": 87.5, "rd": 2.84, "z": 31.2, "rise": 1.853}
+_UVA_FRONT = 85.7  # the upper deck's front: the ribbon
+_UVA_RIB = (30.6, 33.3)
+_UVA_WALL = 91.0  # the wall behind the sides' last rows, before the suites
+_UVA_WALL_Z = (20.3, 23.5)
+_UVA_IN = 105.0  # the suites' back wall
+_UVA_WALK = 19.7  # the walk's floor behind the right end's last row
+_UVA_BACK = 161.3  # behind the upper deck's last row
+_UVA_OUT = 167.0  # the wall behind the walk there
+_UVA_SOFFIT = 88.5
+_UVA_ROOF = 104.0
+_UVA_AISLE = (17.7, 57.5)  # the sides' aisles
+_UVA_OPEN = 131.0  # the window wall, this far to the left
+_UVA_ALL = [(sx, sy) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
+
+
+def _uva_bends(d):
+    # A quarter's three bends, that far out: side to end.
+    return [(0.268 * d + 47.4, d), (0.732 * d + 38.65, 0.732 * d + 5.05), (d + 29.0, 0.268 * d + 21.8)]
+
+
+_UVA_WAY = [(0.0, 1.0), (0.5, 0.866), (0.866, 0.5), (1.0, 0.0)]  # the ways its flats face
+
+
+def _uva_low_z(r):
+    z = 0.0
+    for i in range(1, r + 1):
+        z += [h for r0, h in _UVA_LOW["rises"] if r0 <= i][-1]
+    return z
+
+
+def _uva_far_z(r):
+    return _UVA_FAR["z"] + sum([h for r0, h in _UVA_FAR["rises"] if r0 <= i][-1] for i in range(1, r + 1))
+
+
+def _uva_low_d(r):
+    return _UVA_LOW["d"] + _UVA_LOW["rd"] * r
+
+
+def _uva_up_d(r):
+    return _UVA_UP["d"] + _UVA_UP["rd"] * r
+
+
+def _uva_up_z(r):
+    return _UVA_UP["z"] + _UVA_UP["rise"] * r
+
+
+def _uva_mix(a, b, t):
+    return a + (b - a) * t
+
+
+def _uva_rows(r0, r1, f):
+    # A side of a cut: a point on the plan at each row's front.
+    return [(_uva_low_d(r) - 25.0, ("P", *f(r))) for r in range(r0, r1 + 1)]
+
+
+def _uva_left(d0):
+    # The line the left half's rows keep to: straight on, no corner to it.
+    return {"plan": {"D": d0 - 25.0, "at": [(0.0, d0), (170.0, d0), (171.0, 0.0)]}}
+
+
+def _uva_stop(r):
+    # Where the sides' rows end at the left, by the brick (and by the way out).
+    d = _uva_low_d(r)
+    if r < 3:
+        return -60.1  # (only the aisle's steps)
+    return -(64.0 + (d - 30.6) * 0.573) if d < 60.5 else -98.0
+
+
+# The ways out to the floor at the right end's corners: by the side's rows, by the
+# end's.
+def _uva_out_side(r):
+    t = min(1.0, max(0.0, (_uva_low_d(r) - 36.0) / 27.0))
+    return (_uva_mix(66.0, 72.0, t), _uva_mix(36.0, 62.0, t))
+
+
+def _uva_out_end(r):
+    t = min(1.0, max(0.0, (_uva_low_d(r) - 30.6) / 21.4))
+    return (_uva_mix(59.8, 81.0, t), _uva_mix(30.5, 50.5, t))
+
+
+_UVA_WAYS = {"w": 8.0, "rows": (4, 11), "foot": 39.0, "door": 8.8, "sign": 2.9, "lip": 0.0, "h0": 2.6, "h1": 2.0, "stairW": 3.0, "accent": "slab", "wayMat": "slab", "signMat": "ribbon", "endMat": "cream", "exit": False, "stairs": (-1, 1), "deep": 12.0}
+_UVA_VOM = [S(27.5), S(69.5), ("P", 109.2, 97.1), ("P", 133.8, 70.3)]
+
+
+def _uva_decks():
+    steps = {"mats": ("tread", "riserL", "concreteL"), "kind": "lower", "seatW": 1.68, "handrails": "loops", "loops": 4}
+    L, F, X, U = _UVA_LOW, _UVA_FAR, _UVA_FIX, _UVA_UP
+    a0, a1 = _UVA_AISLE
+    line = lambda p, q, **k: {"line": [p, q], **k}  # noqa: E731
+    low = {"front": L["d"] - 25.0, "rd": L["rd"], "z0": 0.0, "rises": L["rises"], "wall": "slab", "foot": 0.0, **steps}
+    cut = lambda q, a, b: {"q": q, "rows": (3, 12), "a": _uva_rows(3, 12, a), "b": _uva_rows(3, 12, b), "open": 8.2}  # noqa: E731
+    ring = {
+        **low, "rows": 23, "span": ("from", "fr", S(a1 - 2.3), "nl", S(a1 - 2.3)),
+        "short": [(("from", "fr", S(0.0), "fr", ("P", 91.5, 79.5)), 20), (("from", "nr", ("P", 91.5, 79.5), "nl", S(110.0)), 20)],
+        "late": [(("from", "fr", S(50.0), "fr", ("P", 62.0, 32.2)), 3), (("from", "nr", ("P", 62.0, 32.2), "nr", S(a1)), 3), (("from", "fr", S(53.0), "fr", E(27.5)), 2), (("from", "nr", E(27.5), "nr", S(53.0)), 2)],
+        "cuts": [cut("fr", _uva_out_side, _uva_out_end), cut("nr", _uva_out_end, _uva_out_side)],
+        "aisles": [
+            {"at": S(a0), "only": ("nl", "nr")}, S(a1),
+            line((80.5, 56.5), (92.0, 79.0), rows=(12, 20)), line((87.3, 45.0), (113.8, 63.5), rows=(12, 23)), E(27.5),
+        ],
+        "aisleW": 4.2,
+    }
+    # (The left half's, past the last aisle: by the brick.)
+    lines = lambda f: [(_uva_low_d(r) - 25.0, ("P", a1 - 2.4, _uva_low_d(r)), ("P", -f(r), _uva_low_d(r))) for r in (2, 2.9999, *range(3, 21))]  # noqa: E731
+    left = {**low, **_uva_left(_uva_low_d(2)), "front": _uva_low_d(2) - 25.0, "z0": _uva_low_z(2), "rises": [(max(1, r - 2), h) for r, h in L["rises"][2:]], "rows": 18, "span": ("corner", ("P", a1 - 2.4, 60.0), ("P", 98.0, 60.0), "fl", "nl"), "edge": lines(_uva_stop), "ends": [(0.0, "black", 0.0)], "slant": 12.0, "aisles": [{"line": [(a1, 20.0), (a1, 120.0)], "only": ("fl", "nl"), "w": 5.0}]}
+    far = {
+        "span": ("side", S(a1 - 2.6), "far"), "front": F["d"] - 25.0, "rows": 10, "rd": F["rd"], "z0": F["z"], "rises": F["rises"], "wall": "black", "foot": 0.0, **steps,
+        "aisles": [S(a0)], "ends": [(0.0, "black", 0.0)],
+    }
+    fix = {
+        "span": ("side", S(a1 - 2.6), "far"), "front": X["d"] - 25.0, "rows": 8, "rd": X["rd"], "z0": X["z"], "rise": (X["rise"], 0.0), "wall": "slab", "foot": 6.6, "lip": 1.1, "cap": "slab", "rail": 1.6, **steps,
+        "aisles": [{"at": S(a0), "rows": (5, 8), "w": 4.4}],
+        "cuts": [{"q": q, "rows": (0, 5), "a": [(X["d"] - 25.0, S(b)), (X["d"] - 10.0, S(b))], "b": [(X["d"] - 25.0, S(c)), (X["d"] - 10.0, S(c))]} for q, b, c in (("fl", a0 + 2.6, a0 - 2.6), ("fr", a0 - 2.6, a0 + 2.6))],
+        "ends": [(0.0, "slab", 0.6)],
+    }
+    # ---- The upper deck.
+    up = {"front": U["d"] - 25.0, "rows": 26, "rd": U["rd"], "z0": U["z"], "rise": (U["rise"], 0.0), "wall": None, "foot": _UVA_RIB[0], **steps, "aisleW": 3.6}
+    far4 = {"rows": (4, 6), "z": 38.7, "wall": "slab", "lip": 0.2, "bare": True}
+    right = {
+        **up, "span": ("from", "fr", S(0.0), "nr", S(0.0)),
+        "ways": [{**_UVA_WAYS, "at": _UVA_VOM, "only": ("fr", "nr")}, {**_UVA_WAYS, "at": [E(0.0)], "only": ("fr", "nr"), "w": 39.0, "rows": (3, 12), "foot": 37.0, "door": 14.2, "stairs": ()}],
+        "aisles": [{"at": s, "only": ("fr", "nr")} for s in _UVA_VOM] + [{"at": E(21.6), "only": ("fr", "nr")}],
+        "pens": [{**far4, "from": S(-1.0), "to": S(20.2), "only": ("fr",)}, {**far4, "from": S(34.8), "to": S(62.2), "only": ("fr",)}],
+    }
+    edge = [(_uva_up_d(r) - 25.0, ("P", 0.0, _uva_up_d(r)), ("P", 100.0 + 0.36 * r, _uva_up_d(r))) for r in range(27)]
+    uleft = {
+        **up, **_uva_left(U["d"]), "span": ("corner", ("P", 0.0, 120.0), ("P", 100.0, 120.0), "fl", "nl"), "edge": edge,
+        "ways": [{**_UVA_WAYS, "at": [("P", 27.5, 110.0), ("P", 69.5, 110.0)], "only": ("fl", "nl")}],
+        "aisles": [{"line": [(x, 80.0), (x, 170.0)], "only": ("fl", "nl")} for x in (27.5, 69.5)],
+        "pens": [{**far4, "from": ("P", 0.0, 100.0), "to": ("P", 20.2, 100.0), "only": ("fl",)}, {**far4, "from": ("P", 34.8, 100.0), "to": ("P", 62.2, 100.0), "only": ("fl",)}],
+        "slant": 6.0,
+    }
+    return [ring, left, far, fix, right, uleft]
+
+
+def _uva_strip(mat, pts, spans=("right", "left"), **k):
+    # A section laid along the horseshoe: round its right half by the path, along
+    # its left by a line of its own, on to so far left at each side.
+    out = []
+    x = k.pop("x", 100.0)
+    if "right" in spans:
+        out.append({"mat": mat, "span": ("from", "fr", S(0.0), "nr", S(0.0)), "pts": pts, **k})
+    if "left" in spans:
+        d = pts[0][0] + 25.0
+        out.append({"mat": mat, **_uva_left(d), "span": ("corner", ("P", 0.0, d), ("P", x, d), "fl", "nl"), "pts": pts, **k})
+    return out
+
+
+def _uva_strips():
+    D = lambda d: d - 25.0  # noqa: E731
+    f, (z0, z1) = D(_UVA_FRONT), _UVA_RIB
+    out = [
+        *_uva_strip("ribbon", [(f, z0), (f, z1)]),
+        # Its top, its back, the floor on to the first row; its underside.
+        *_uva_strip("slab", [(f, z1), (f + 0.7, z1), (f + 0.7, 31.2), (f + 1.8, 31.2)]),
+        *_uva_strip("suiteCeil", [(D(124.0), 30.3), (f, 30.3), (f, z0)]),
+        # Behind the last row: a low wall, a walk, the wall there, its long window, the pale
+        # soffit over it with its lamps, the slope up from that into the roof.
+        *_uva_strip("slab", [(D(_UVA_BACK), 75.0), (D(_UVA_BACK), 80.2), (D(_UVA_BACK) + 0.5, 80.2)], x=109.5),
+        *_uva_strip("slab", [(D(_UVA_OUT), 77.0), (D(_UVA_OUT), 83.4)], x=112.0),
+        *_uva_strip("suiteWall", [(D(_UVA_OUT), 83.4), (D(_UVA_OUT), _UVA_SOFFIT)], x=112.0),
+        *_uva_strip("panel", [(D(_UVA_OUT), _UVA_SOFFIT), (D(136.0), _UVA_SOFFIT), (D(134.0), 97.0)], x=112.0),
+    ]
+    # ---- The right end's walk behind its last row: its floor, the wall across it.
+    end = ("from", "fr", ("P", 93.0, 81.0), "nr", ("P", 93.0, 81.0))
+    b = _uva_low_d(23)
+    out += [
+        {"mat": "slab", "span": end, "pts": [(D(b), _uva_low_z(22)), (D(b), _UVA_WALK)]},
+        {"mat": "concreteL", "span": end, "pts": [(D(b), _UVA_WALK), (D(124.0), _UVA_WALK)]},
+        {"mat": "cream", "span": end, "pts": [(D(124.0), _UVA_WALK), (D(124.0), 30.3)]},
+    ]
+    return out
+
+
+# The suites' fronts, from aisle to aisle: along the sides, then on the right corners'
+# first flat (feet from the side's middle, and from there on along it).
+def _uva_suites():
+    a0, a1 = _UVA_AISLE
+    return [(-a0 + 2.6, a0 - 2.6), (a0 + 2.6, a1 - 2.6), (-a1 + 2.6, -a0 - 2.6), (a1 + 2.6, None), (-97.5, -a1 - 2.6)]
+
+
+def _uva_panels(own):
+    out = []
+    w, (wz, wt) = _UVA_WALL, _UVA_WALL_Z
+    t0 = 28.0  # how far along the corner's first flat the suites go
+    fx = lambda d, t: (_uva_bends(d)[0][0] + 0.866 * t, d - 0.5 * t)  # noqa: E731
+    for sy in (-1.0, 1.0):
+        up = lambda mat, a, b, z0, z1, o, sy=sy: out.append(_moo_up(mat, (a[0], a[1] * sy), (b[0], b[1] * sy), z0, z1, (o[0], o[1] * sy)))  # noqa: E731
+        flat = lambda mat, pts, z, u=1, sy=sy: out.append(_moo_flat(mat, pts, z, (1.0, sy), u))  # noqa: E731
+        # The last rows' backs: how high their floor is there.
+        zb = 15.0 if sy > 0 else 16.6
+        db = _uva_low_d(20) if sy > 0 else _UVA_FIX["d"] + 8 * _UVA_FIX["rd"]
+        for a, b in _uva_suites():
+            runs = [((a, 1.0), (b, 1.0))] if b is not None else [((a, 1.0), None), None]
+            for r in runs:
+                if r is None:
+                    p, q, o = (lambda d: _uva_bends(d)[0]), (lambda d: fx(d, t0)), (-0.5, -0.866)
+                elif r[1] is None:
+                    p, q, o = (lambda d, a=a: (a, d)), (lambda d: _uva_bends(d)[0]), (0.0, -1.0)
+                else:
+                    p, q, o = (lambda d, a=a: (a, d)), (lambda d, b=b: (b, d)), (0.0, -1.0)
+                e = _uva_low_d(20)
+                zr = zb if r is not None and b is not None and abs(b) < 57.0 and abs(a) < 57.0 else 15.0
+                de = db if zr == zb else e
+                flat("concreteL", [p(de), q(de), q(w), p(w)], zr)
+                up("black", p(w), q(w), zr, wz, o)
+                up("slab", p(w - 0.12), q(w - 0.12), wz, wt, o)
+                flat("slab", [p(w - 0.12), q(w - 0.12), q(w + 0.5), p(w + 0.5)], wt)
+                up("slab", p(w + 0.5), q(w + 0.5), wz + 0.2, wt, (-o[0], -o[1]))
+                # Inside: a step up behind the first chairs, the back wall and what's on it.
+                flat("tunnelFloor", [p(w + 0.5), q(w + 0.5), q(w + 3.6), p(w + 3.6)], wz + 0.2)
+                up("riserL", p(w + 3.6), q(w + 3.6), wz + 0.2, wz + 0.9, o)
+                flat("tunnelFloor", [p(w + 3.6), q(w + 3.6), q(_UVA_IN), p(_UVA_IN)], wz + 0.9)
+                up("cream", p(_UVA_IN), q(_UVA_IN), wz + 0.9, 30.3, o)
+                P0, P1 = p(_UVA_IN - 0.1), q(_UVA_IN - 0.1)
+                ln = math.hypot(P1[0] - P0[0], P1[1] - P0[1])
+                at = lambda s, P0=P0, P1=P1, ln=ln: (P0[0] + (P1[0] - P0[0]) * s / ln, P0[1] + (P1[1] - P0[1]) * s / ln)  # noqa: E731
+                n = max(1, round(ln / 17.0))
+                for i in range(n):
+                    c = ln * (i + 0.5) / n
+                    up("suiteAccent", at(c - 6.0), at(c - 1.6), wz + 0.9, 28.4, o)
+                    up("woodDark", at(c + 2.6), at(c + 5.8), wz + 0.9, 28.2, o)
+        # Walls between two suites, and at each end of a run (from the inner corner on:
+        # they are filled as a fan); the pillars.
+        def wall(x0, d0, x1, d1, h, o, zf, sy=sy):
+            up("cream", (x0, d0), (x1, d1), zf, h, o)
+        for x in (0.0, 36.3, -36.3, -78.0):
+            for o in (-1.0, 1.0):
+                wall(x + 0.3 * o, w + 6.0, x + 0.3 * o, _UVA_IN, 30.3, (o, 0), wz + 0.9)
+            up("cream", (x - 0.3, w + 6.0), (x + 0.3, w + 6.0), wz + 0.9, 30.3, (0, -1))
+        for a, b in _uva_suites():
+            for x, o in ((a, -1.0), (b, 1.0)):
+                if x is None:
+                    continue
+                out.append({"mat": "slab", "pts": [_moo_p(x, d * sy, z) for d, z in ((w + 6.0, wt), (w - 0.12, wt), (w - 0.12, 14.5), (_UVA_IN, 14.5), (_UVA_IN, 30.3), (w + 6.0, 30.3))], "out": (o, 0, 0)})
+                out.append({"mat": "cream", "pts": [_moo_p(x - 0.25 * o, d * sy, z) for d, z in ((w + 6.0, wt), (w + 0.5, wt), (w + 0.5, wz + 0.2), (_UVA_IN, wz + 0.9), (_UVA_IN, 30.3), (w + 6.0, 30.3))], "out": (-o, 0, 0)})
+                out.append(_moo_up("slab", (x - 0.25 * o, (w + 6.0) * sy), (x, (w + 6.0) * sy), wt, 30.3, (0, -sy)))
+        # The corner's end of them.
+        p, q = fx(w - 0.12, t0), fx(_UVA_IN, t0)
+        out.append({"mat": "slab", "pts": [_moo_p(v[0], v[1] * sy, z) for v, z in ((fx(w + 6.0, t0), wt), (p, wt), (p, 15.0), (q, 15.0), (q, 30.3), (fx(w + 6.0, t0), 30.3))], "out": (0.866, -0.5 * sy, 0)})
+        # Between them: the steps up from each aisle to the way behind, dark at its end.
+        for x in (-57.5, -17.7, 17.7, 57.5):
+            z0 = 15.0 if sy > 0 or abs(x) > 40 else 16.6
+            dd = _uva_low_d(20) if z0 < 16 else db
+            n = 8
+            for i in range(n):
+                a, b = dd + (w + 5.0 - dd) * i / n, dd + (w + 5.0 - dd) * (i + 1) / n
+                za, zb_ = z0 + (21.2 - z0) * i / n, z0 + (21.2 - z0) * (i + 1) / n
+                flat("concreteL", [(x - 2.6, a), (x + 2.6, a), (x + 2.6, b), (x - 2.6, b)], zb_)
+                up("riserL", (x - 2.6, a), (x + 2.6, a), za, zb_, (0, -1))
+            flat("tunnelFloor", [(x - 2.6, w + 5.0), (x + 2.6, w + 5.0), (x + 2.6, _UVA_IN), (x - 2.6, _UVA_IN)], 21.2)
+            up("cream", (x - 2.6, _UVA_IN), (x + 2.6, _UVA_IN), 21.2, 30.3, (0, -1))
+            up("woodDark", (x - 1.8, _UVA_IN - 0.1), (x + 1.8, _UVA_IN - 0.1), 21.2, 28.6, (0, -1))
+    out += _uva_far_walls() + _uva_open(own)
+    return out
+
+
+def _uva_far_walls():
+    # The far side: the walls down each side of the steps through its wall, the steps
+    # themselves, the blue cloth over the gap before it, the curtain behind the benches.
+    out = []
+    X = _UVA_FIX
+    d0, d1 = X["d"], X["d"] + 5 * X["rd"]
+    z0, z1 = _uva_far_z(9), X["z"] + 5 * X["rise"]
+    dk = _UVA_FAR["d"] + 10 * _UVA_FAR["rd"]
+    for x in (-_UVA_AISLE[0], _UVA_AISLE[0]):
+        n = 9
+        for i in range(n):
+            a, b = dk + (d1 - dk) * i / n, dk + (d1 - dk) * (i + 1) / n
+            za, zb = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+            out += [_moo_flat("concreteL", [(x - 2.6, -a), (x + 2.6, -a), (x + 2.6, -b), (x - 2.6, -b)], zb), _moo_up("riserL", (x - 2.6, -a), (x + 2.6, -a), za, zb, (0, 1))]
+        for o in (-1.0, 1.0):
+            e, i_ = x + 2.6 * o, x + 2.1 * o
+            t0, t1 = X["z"] + 1.1, z1 + 1.9
+            out += [
+                {"mat": "slab", "pts": [_moo_p(i_, -d, z) for d, z in ((d0, 6.6), (d1, 6.6), (d1, t1), (d0, t0))], "out": (-o, 0, 0)},
+                {"mat": "slab", "pts": [_moo_p(e, -d, z) for d, z in ((d0, 10.0), (d1, z1 - 1.0), (d1, t1), (d0, t0))], "out": (o, 0, 0)},
+                {"mat": "slab", "pts": [_moo_p(i_, -d0, t0), _moo_p(e, -d0, t0), _moo_p(e, -d1, t1), _moo_p(i_, -d1, t1)], "out": (0, 0, 1)},
+                _moo_up("slab", (i_, -d0), (e, -d0), 6.6, t0, (0, 1)),
+                _moo_up("slab", (i_, -d1), (e, -d1), z1, t1, (0, -1)),
+            ]
+    a0, a1 = _UVA_AISLE
+    for a, b in ((-a1 + 2.6, -a0 - 2.6), (-a0 + 2.6, a0 - 2.6), (a0 + 2.6, a1 - 2.6)):
+        out.append({"mat": "trim", "pts": [_moo_p(a, -dk, 7.7), _moo_p(b, -dk, 7.7), _moo_p(b, -d0 + 0.05, 10.4), _moo_p(a, -d0 + 0.05, 10.4)], "out": (0, 0.5, 1)})
+        out.append(_moo_up("trim", (a, -dk), (b, -dk), z0, 7.7, (0, 1)))
+    out += [_moo_up("trim", (-a1, -34.6 + 0.05 * o), (a1, -34.6 + 0.05 * o), 0.05, 3.3, (0, o)) for o in (1, -1)]
+    return out
+
+
+# ---- The open end.
+_UVA_STAND = {"x": 68.2, "rd": 2.2, "z": 0.4, "rise": 1.03}  # its rows: how far to the left the first is
+_UVA_BOX = (100.7, 118.0, 57.4, 87.6)  # the brick blocks: front, wall behind it, their sides
+_UVA_LEDGE = 17.6
+_UVA_TOWER = 117.0  # the tall brick's corner: it turns there, on to the upper deck's end
+_UVA_BAL = (106.5, 52.0)  # the balcony's front, half as long
+
+
+def _uva_open(own):
+    out = []
+    X = _UVA_OPEN
+    x0, x1, y0, y1 = _UVA_BOX
+    top = _UVA_ROOF
+    up = lambda mat, xa, ya, xb, yb, z0, z1, o: out.append(_moo_up(mat, (-xa, ya), (-xb, yb), z0, z1, (-o[0], o[1])))  # noqa: E731
+    flat = lambda mat, xa, xb, ya, yb, z, u=1: out.append(_moo_flat(mat, [(-xa, ya), (-xb, ya), (-xb, yb), (-xa, yb)], z, up=u))  # noqa: E731
+    f = (-1.0, 0.0)  # (toward the floor)
+
+    def box(mat, xa, xb, ya, yb, za, zb, under=True):
+        # Its front, two sides, top and underside.
+        up(mat, xa, ya, xa, yb, za, zb, f)
+        for y, o in ((ya, -1), (yb, 1)):
+            up(mat, xa, y, xb, y, za, zb, (0, o))
+        flat(mat, xa, xb, ya, yb, zb)
+        if under:
+            flat(mat, xa, xb, ya, yb, za, -1)
+
+    # ---- The wall: nine windows between brick piers, each a tall one, a panel, a low one.
+    pitch, hw, sill, W = 18.9, 5.0, 41.4, 85.0
+    ys = [pitch * i for i in range(-4, 5)]
+    up("brick", X, -W, X, W, 20.0, sill, f)
+    for y in ys:
+        a, b = y - hw, y + hw
+        flat("panel", X - 1.2, X + 1.6, a - 0.6, b + 0.6, sill)
+        up("panel", X - 1.2, a - 0.6, X - 1.2, b + 0.6, sill - 1.2, sill, f)
+        up("suiteWall", X + 1.6, a, X + 1.6, b, sill, 52.2, f)
+        up("steel", X + 1.4, y - 0.15, X + 1.4, y + 0.15, sill, 52.2, f)
+        up("steel", X + 1.4, a, X + 1.4, b, 43.2, 43.5, f)
+        up("black", X + 0.6, a, X + 0.6, b, 52.2, 53.4, f)
+        up("brick", X + 0.6, a, X + 0.6, b, 53.4, 58.3, f)
+        up("panel", X - 0.4, a - 0.8, X - 0.4, b + 0.8, 58.3, 59.2, f)
+        flat("panel", X - 0.4, X + 1.6, a - 0.8, b + 0.8, 59.2)
+        up("suiteWall", X + 1.6, a, X + 1.6, b, 59.2, 63.9, f)
+        for v in (-1.0 / 3, 1.0 / 3):
+            up("steel", X + 1.4, y + v * hw - 0.12, X + 1.4, y + v * hw + 0.12, 59.2, 63.9, f)
+        for e, o in ((a, 1), (b, -1)):
+            up("brick", X, e, X + 1.6, e, sill, 63.9, (0, o))
+    edges = [-W] + [v for y in ys for v in (y - hw, y + hw)] + [W]
+    for a, b in zip(edges[::2], edges[1::2]):
+        up("brick", X, a, X, b, sill, 63.9, f)
+    # Over them a pale beam, its brackets, another, the long window under the roof.
+    box("panel", X - 2.4, X, -W, W, 63.9, 68.3)
+    up("brick", X, -W, X, W, 68.3, 71.7, f)
+    for i in range(-8, 9):
+        y = i * pitch / 2
+        box("panel", X - 2.0, X, y - 0.7, y + 0.7, 68.5, 71.7)
+    box("slab", X - 2.4, X, -W, W, 71.7, 73.5)
+    up("suiteWall", X, -W, X, W, 73.5, 78.0, f)
+    for i in range(-8, 9):
+        up("steel", X - 0.1, i * pitch / 2 - 0.12, X - 0.1, i * pitch / 2 + 0.12, 73.5, 78.0, f)
+    up("slab", X, -W, X, W, 78.0, top, f)
+    # ---- Under the balcony: the walk behind the last row, the brick there, dark doors.
+    S_ = _UVA_STAND
+    xs, zs = S_["x"] + 20 * S_["rd"], S_["z"] + 19 * S_["rise"]
+    flat("concreteL", xs, 125.0, -y0, y0, zs)
+    up("brick", 125.0, -y0, 125.0, y0, zs, 30.3, f)
+    for y in (-44.0, -16.0, 16.0, 44.0):
+        up("black", 124.9, y - 7.0, 124.9, y + 7.0, zs, 28.2, f)
+    bx, by = _UVA_BAL
+    flat("suiteCeil", bx, 125.0, -by, by, 30.3, -1)
+    out.append({"mat": "ribbon", "pts": [_moo_p(-bx, y, z) for y, z in ((-by, _UVA_RIB[0]), (by, _UVA_RIB[0]), (by, _UVA_RIB[1]), (-by, _UVA_RIB[1]))], "out": (1, 0, 0)})
+    flat("slab", bx, bx + 0.6, -by, by, _UVA_RIB[1])
+    up("slab", bx + 0.6, -by, bx + 0.6, by, 32.0, _UVA_RIB[1], (1.0, 0.0))
+    flat("concreteL", bx + 0.6, 108.6, -by, by, 32.0)
+    # Behind its three rows the platform before the windows.
+    flat("concreteL", 117.6, X, -y0, y0, 38.6)
+    up("slab", 117.6, -by, 117.6, by, 35.0, 39.0, f)
+    for s in (-1.0, 1.0):
+        # (Its ends, on the brick.)
+        up("slab", bx, s * by, 118.0, s * by, 30.3, 33.3, (0, s))
+        out.append({"mat": "slab", "pts": [_moo_p(-x, s * by, z) for x, z in ((bx, 30.3), (118.0, 30.3), (118.0, 40.4), (bx + 0.6, 34.0))], "out": (0, s, 0)})
+        # ---- A brick block: its front, a ledge, the wall behind that with its doorway,
+        # sloping down toward the middle; the stair up inside.
+        q = lambda *v, s=s: tuple(s * y for y in v)  # noqa: E731
+        o = lambda v, s=s: (0, s * v)  # noqa: E731
+        up("brick", x0, s * y0, x0, s * 100.0, 0.0, _UVA_LEDGE, f)
+        up("panel", x0 - 0.12, s * (y0 - 0.1), x0 - 0.12, s * 100.0, _UVA_LEDGE - 0.5, _UVA_LEDGE + 0.15, f)
+        flat("panel", x0 - 0.12, x0 + 0.9, *q(y0 - 0.1, 100.0), _UVA_LEDGE + 0.15)
+        flat("concreteL", x0 + 0.9, x1, *q(y0, 100.0), _UVA_LEDGE - 0.3)
+        up("brick", x0, s * y0, x1 + 7.0, s * y0, 0.0, _UVA_LEDGE, o(-1))
+        up("panel", x0, s * (y0 - 0.12), x1, s * (y0 - 0.12), _UVA_LEDGE - 0.5, _UVA_LEDGE + 0.15, o(-1))
+        up("trim", x0 - 0.1, s * 59.4, x0 - 0.1, s * 66.0, 0.05, 8.4, f)
+        d0, d1, dz = 70.6, 81.2, 28.4
+        ya, yb, za, zb = 48.2, 69.4, 26.6, 39.4
+        slope = lambda y: za + (zb - za) * (y - ya) / (yb - ya)  # noqa: E731
+        poly = lambda mat, pts, s=s: out.append({"mat": mat, "pts": [_moo_p(-x1, s * y, z) for y, z in pts], "out": (1, 0, 0)})  # noqa: E731
+        poly("brick", [(ya, 20.0), (yb, 20.0), (yb, zb), (ya, za)])
+        poly("brick", [(yb, _UVA_LEDGE - 0.3), (d0, _UVA_LEDGE - 0.3), (d0, zb), (yb, zb)])
+        poly("brick", [(d0, dz), (d1, dz), (d1, zb), (d0, zb)])
+        poly("brick", [(d1, _UVA_LEDGE - 0.3), (100.0, _UVA_LEDGE - 0.3), (100.0, zb), (d1, zb)])
+        poly("brick", [(y0, _UVA_LEDGE - 0.3), (yb, _UVA_LEDGE - 0.3), (yb, 20.0), (y0, 20.0)])
+        # (Its pale cap.)
+        for (a, z), (b, z_) in (((ya, za), (yb, zb)), ((yb, zb), (100.0, zb))):
+            out.append({"mat": "panel", "pts": [_moo_p(-(x1 - 0.12), s * a, z - 0.5), _moo_p(-(x1 - 0.12), s * b, z_ - 0.5), _moo_p(-(x1 - 0.12), s * b, z_ + 0.15), _moo_p(-(x1 - 0.12), s * a, z + 0.15)], "out": (1, 0, 0)})
+            out.append({"mat": "panel", "pts": [_moo_p(-(x1 - 0.12), s * a, z + 0.15), _moo_p(-(x1 - 0.12), s * b, z_ + 0.15), _moo_p(-(x1 + 1.2), s * b, z_ + 0.15), _moo_p(-(x1 + 1.2), s * a, z + 0.15)], "out": (0, 0, 1)})
+        out.append({"mat": "brick", "pts": [_moo_p(-(x1 + 1.2), s * y, z) for y, z in ((ya, 20.0), (100.0, 20.0), (100.0, zb), (yb, zb), (ya, za))], "out": (-1, 0, 0)})
+        flat("concreteL", x1 + 1.2, X, *q(y0, W), 38.6)
+        # (Its stair.)
+        n = 9
+        for i in range(n):
+            a, b = x1 + 1.4 * i, x1 + 1.4 * (i + 1)
+            z = _UVA_LEDGE - 0.3 + 0.62 * i
+            up("riserL", a, s * d0, a, s * d1, z, z + 0.62, f)
+            flat("concreteL", a, b, *q(d0, d1), z + 0.62)
+        for y, v in ((d0, 1), (d1, -1)):
+            up("cream", x1, s * y, x1 + 12.6, s * y, _UVA_LEDGE - 0.3, dz + 3.0, o(v))
+        up("tunnelWall", x1 + 12.6, s * d0, x1 + 12.6, s * d1, 22.0, dz + 3.0, f)
+        # ---- The tall brick past the windows, out behind the upper deck's end.
+        up("brick", 122.0, s * W, 122.0, s * _UVA_TOWER, _UVA_LEDGE - 0.3, top, f)
+        up("brick", 122.0, s * _UVA_TOWER, 103.0, s * _UVA_TOWER, 30.3, top, o(-1))
+        up("brick", 122.0, s * W, X, s * W, 38.6, top, o(-1))
+        # ---- Its boards: one over the doorway, a square one high on the wall.
+        for xb, a, b, z0, z1 in ((x1 - 0.5, 69.6, 87.5, 31.0, 39.7), (121.5, 98.9, 113.0, 61.4, 75.5)):
+            out.append({"mat": "ribbon", "pts": [_moo_p(-xb, s * y, z) for y, z in ((a, z0), (b, z0), (b, z1), (a, z1))], "out": (1, 0, 0)})
+            for y, v in ((a, -1), (b, 1)):
+                up("black", xb, s * y, xb + 0.5, s * y, z0, z1, o(v))
+            flat("black", xb, xb + 0.5, *q(a, b), z1)
+            flat("black", xb, xb + 0.5, *q(a, b), z0, -1)
+        # ---- The upper deck's end: a wall under its rows, one from there on to the brick,
+        # a floor sloping up with the rows between the two.
+        ed = lambda r: 100.0 + 0.36 * r  # noqa: E731
+        lowz = lambda d: _uva_up_z(0) + (d - _UVA_UP["d"]) / _UVA_UP["rd"] * _UVA_UP["rise"] - 0.6  # noqa: E731
+        dm, db = _UVA_IN, _UVA_TOWER
+        rm, rt, rb = ((v - _UVA_UP["d"]) / _UVA_UP["rd"] for v in (dm, db, _UVA_OUT))
+        out.append({"mat": "slab", "pts": [_moo_p(-ed(r) - 0.05, s * _uva_up_d(r), z) for r, z in ((-0.6, 30.3), (rm, 30.3), (rm, lowz(dm) + 1.0), (-0.6, 32.0))], "out": (-1, 0, 0)})
+        up("slab", ed(rm), s * dm, 122.0, s * dm, 30.3, lowz(dm), o(-1))
+        out.append({"mat": "slab", "pts": [_moo_p(-ed(rm) + 0.5, s * dm, lowz(dm)), _moo_p(-122.0, s * dm, lowz(dm)), _moo_p(-122.0, s * db, lowz(db)), _moo_p(-ed(rt) + 0.5, s * db, lowz(db))], "out": (0, 0, 1)})
+        # (Past the brick a wall of its own beside the rows.)
+        out.append({"mat": "slab", "pts": [_moo_p(-ed(r) + 0.05, s * _uva_up_d(r), z) for r, z in ((rt, lowz(db)), (rb, lowz(_UVA_OUT)), (rb, _UVA_SOFFIT), (rt, _UVA_SOFFIT))], "out": (1, 0, 0)})
+        # (Between the sides' last seats and the brick: the wall behind them on to it.)
+        up("slab", 97.0, s * _UVA_IN, 122.0, s * _UVA_IN, _UVA_LEDGE - 0.3, 30.3, o(-1))
+    return out
+
+
+def _uva_blocks():
+    out = []
+    S_ = _UVA_STAND
+    b = {"kind": "lower", "mats": ("tread", "riserL"), "stepMat": "concreteL", "seatW": 1.62}
+    st = {**b, "kind": "bench", "mats": ("tread", "black"), "stepMat": "alum"}
+    # ---- The open end's stand: five rows between the outer aisles, fifteen as wide as
+    # the brick lets them.
+    r = lambda i: S_["x"] + S_["rd"] * i  # noqa: E731
+    out.append({**st, "at": (47.0 - r(0), 25.0), "face": 0.0, "w": 68.0, "rows": 5, "pitch": S_["rd"], "z0": S_["z"], "rise": S_["rise"], "foot": 0.0, "aisles": (0.0, -32.0, 32.0), "aisleW": 4.0})
+    out.append({**st, "deep": 1.6, "at": (47.0 - r(5), 25.0), "face": 0.0, "w": 112.0, "rows": 15, "pitch": S_["rd"], "z0": S_["z"] + 5 * S_["rise"], "rise": S_["rise"], "foot": S_["z"] + 4 * S_["rise"], "aisles": (0.0, -32.0, 32.0), "aisleW": 4.0, "ends": [(0.0, -40.0, 40.0), (17.0, -56.6, 56.6), (33.0, -56.6, 56.6)]})
+    # ---- Its balcony's three.
+    bx, by = _UVA_BAL
+    out.append({**b, "at": (47.0 - 108.6, 25.0), "face": 0.0, "w": 2 * by - 1.0, "rows": 3, "pitch": 3.0, "z0": 32.2, "foot": 30.4, "rise": 1.95, "aisles": (0.0, -32.0, 32.0), "aisleW": 4.0})
+    # ---- Loose chairs along the suites' fronts.
+    for sy in (-1.0, 1.0):
+        for a, e in _uva_suites():
+            e = 71.0 if e is None else e
+            out.append({**b, "at": (47.0 + (a + e) / 2, 25.0 + sy * (_UVA_WALL + 0.8)), "face": -90.0 * sy, "w": e - a - 1.6, "rows": 1, "pitch": 2.8, "z0": _UVA_WALL_Z[0] + 0.25, "foot": _UVA_WALL_Z[0], "rise": 0.0, "kind": "dark", "aisles": (), "seatW": 2.0})
+    return out
+
+
+def _uva_boxes():
+    box = lambda mat, x, y, z, hx, hy: {"mat": mat, "x": (47.0 + x - hx, 47.0 + x + hx), "y": (25.0 + y - hy, 25.0 + y + hy), "z": z}  # noqa: E731
+    out = []
+    # The pillars behind the right end's seats and through the suites.
+    for sy in (-1.0, 1.0):
+        out += [box("slab", x, sy * 99.0, (20.4, 30.3), 1.1, 1.1) for x in (-60.9, -21.1, 21.1, 60.9)]
+        out += [box("slab", x, sy * y, (_UVA_WALK, 30.3), 1.1, 1.1) for x, y in ((130.5, 14.5), (130.5, 43.0), (119.5, 69.5))]
+    return out
+
+
+def _uva_lamps():
+    # In the suites and on the walk behind the right end's last row.
+    return [
+        {"at": [S(9.0), S(27.0), S(47.0)], "D": _UVA_WALL + 9.0 - 25.0, "z": 29.8, "lit": 1.0},
+        {"at": [("P", 72.0, 97.0), ("P", 91.0, 86.0)], "D": _UVA_WALL + 9.0 - 25.0, "z": 29.8, "lit": 1.0},
+        {"at": [("P", 116.0, 68.0), E(38.0), E(13.0)], "D": 112.0 - 25.0, "z": 29.8, "lit": 0.6, "only": ("fr", "nr")},
+    ]
+
+
+def _uva_cables():
+    out = []
+    # The rolled curtains, black, hung round over the upper deck.
+    def tube(pts, z):
+        for a, b in zip(pts, pts[1:]):
+            n = max(1, round(math.dist(a, b) / 30.0))
+            for i in range(n):
+                p, q = (tuple(_uva_mix(u, v, t) for u, v in zip(a, b)) for t in ((i + 0.03) / n, (i + 0.97) / n))
+                out.append({"mat": "black", "line": [_moo_p(*p, z), _moo_p(*q, z)], "r": 0.65, "n": 6})
+                for c in (p, q):
+                    out.append({"mat": "steel", "line": [_moo_p(*c, z + 0.6), _moo_p(*c, z + 7.0)], "r": 0.06, "n": 3})
+    for sy in (-1.0, 1.0):
+        v = _uva_bends(127.0)
+        tube([(-95.0, sy * 127.0), (v[0][0], sy * v[0][1]), (v[1][0], sy * v[1][1]), (v[2][0], sy * v[2][1]), (v[2][0], sy * 1.0)], 82.0)
+    return out
+
+
+def _jpj(own):
+    # own: Virginia's colors.
+    q = _uva_bends(40.0)
+    return {
+        "SIDE_BACK": 15.0,
+        "END_BACK": 22.0,
+        "RC": 2.6,
+        "FACETS": q,
+        "SEAT_W": 1.68,
+        "WALL": "plain",
+        "SEAT": "#1d2740",
+        "SEAT_UPPER": "#1d2740",
+        "SEAT_DARK": "#15171c",
+        "TREAD": "#7d7c78",
+        "RISER_L": "#6d6c69",
+        "STEPS": "#8d8c88",
+        "SLAB": "#85837d",
+        "CREAM": "#cdc2a8",
+        "PANEL": "#b9b4a8",
+        "BRICK": "#7a4a38",
+        "SUITE_WALL": "#28313e",
+        "SUITE_ACCENT": "#6b3426",
+        "TRIM": "#1b2a55",
+        "TUNNEL_WALL": "#5f5c57",
+        "STEEL": "#1c2740",
+        "CEIL": "#a59d97",
+        "FLOOR_RING": {"mat": "concrete", "r": 128.0, "under": 6.0},
+        "ROOF_Z": _UVA_ROOF,
+        "TRUSS_DEEP": 22.0,
+        "TRUSS_AT": [-117.0, -78.0, -39.0, 0.0, 39.0, 78.0, 117.0],
+        "TRUSS_BELLY": {"x": 40.0, "y": 34.0, "z": 73.0, "edge": 92.0, "r": 150.0},
+        "TRUSS_GRID": True,
+        "TRUSS_GRID_AT": [-78.0, -39.0, 0.0, 39.0, 78.0],
+        "TRUSS_PANEL": 19.5,
+        "CEILING": "vaults",
+        "VAULTS": 2,
+        "VAULT_CUT": (5, 20.0),
+        "CATWALK": (47.0 - 58.0, 47.0 + 58.0, 25.0 - 43.0, 25.0 + 43.0),
+        "CATWALK_SIDES": True,
+        "CATWALK_STEP": 12.0,
+        "CATWALK_Z": 81.0,
+        "SPEAKERS": [(47.0 + sx * 40.0, 25.0 + sy * 30.0, sx * 0.6, sy * 0.8, 66.0, 5) for sx in (-1, 1) for sy in (-1, 1)],
+        "WASHES": [],
+        "BANNERS_BACK": 20.0,
+        "BANNERS_Z": 74.0,
+        "BANNERS_FAR": 84.0,
+        "DECKS": {
+            "at": {"ribbon": _UVA_FRONT - 25.0, "ribbons": [_UVA_RIB, _UVA_RIB], "upper": (_UVA_UP["d"] - 25.0, _UVA_UP["z"]), "top": (_UVA_BACK - 25.0, _uva_up_z(25))},
+            "aisleW": 4.0,
+            "railMat": "steel",
+            "stepLights": False,
+            "bends": True,
+            "decks": _uva_decks(),
+            "blocks": _uva_blocks(),
+            "strips": _uva_strips(),
+            "panels": _uva_panels(own) + (own_art("CVL") if own else []),
+            "boxes": _uva_boxes(),
+            "lamps": _uva_lamps(),
+            "cables": _uva_cables(),
+        },
+    }
+
+
+# (Grey: any school's of its size.)
+_JPJ_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "TRIM": "#4a5058", "STEEL": "#2b2e35", "BRICK": "#6f5145"}
+ARENAS["jpj"] = {**_jpj(False), **_JPJ_GREY}
+ARENAS["school-CVL"] = _jpj(True)

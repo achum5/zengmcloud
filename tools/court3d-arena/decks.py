@@ -147,7 +147,8 @@
 #     seatW (as a deck's), stepMat (its aisles' floors),
 #     mats (its floors', its fronts'), rail (ft, material, so
 #     far back if not all the way: down each side), foot (what its steps
-#     stand on, if not the floor).
+#     stand on, if not the floor), deep (ft: its rows only so thick, open
+#     underneath).
 #     bent: one turned round at its sides (Scotiabank Arena's pulled-out rows
 #     behind the baskets): front, back [(along, back), ...] how its first
 #     row's front and its last row's back run from the middle out, alike both
@@ -1053,8 +1054,9 @@ def build(k, spec):
                     # (All the way round from a way through the seats, not from
                     # the path's own start: a gap there, up a section's middle.)
                     a, b = hs[0][0], hs[0][0] + L
-                pad = feet_to_u(a, d_(Dm), dk.get("pad", 0.6)) if edge else 0.0
-                for k0, k1, kd in styles(dk, r, region, a + pad, b - pad):
+                # (By each end's own feet: a unit of u is many of them past a bend.)
+                pads = [feet_to_u(e, d_(Dm), dk.get("pad", 0.6)) if edge else 0.0 for e in (a, b)]
+                for k0, k1, kd in styles(dk, r, region, a + pads[0], b - pads[1]):
                     if kd == "none":
                         continue
                     seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
@@ -1702,9 +1704,14 @@ def build(k, spec):
                 for a0, a1, gap in pieces:
                     face(bl.get("stepMat", top) if gap else top, [q3(a0, b0, z), q3(a1, b0, z), q3(a1, b1, z), q3(a0, b1, z)], (0, 0, 1))
                     zb = z - rise if r and not bl.get("ends") else foot
+                    if bl.get("deep"):
+                        zb = max(zb, z - bl["deep"])
                     face(front, [q3(a0, b0, zb), q3(a1, b0, zb), q3(a1, b0, z), q3(a0, b0, z)], (fx, fy, 0))
                 for a0, s in ((lo, -1), (hi, 1)):
-                    face(front, [q3(a0, b0, foot), q3(a0, b1, foot), q3(a0, b1, z), q3(a0, b0, z)], (ax * s, ay * s, 0))
+                    zs = max(foot, z - bl["deep"]) if bl.get("deep") else foot
+                    face(front, [q3(a0, b0, zs), q3(a0, b1, zs), q3(a0, b1, z), q3(a0, b0, z)], (ax * s, ay * s, 0))
+                if bl.get("deep") and z - bl["deep"] > foot:
+                    face(front, [q3(lo, b0, z - bl["deep"]), q3(hi, b0, z - bl["deep"]), q3(hi, b1, z - bl["deep"]), q3(lo, b1, z - bl["deep"])], (0, 0, -1))
             for a0, a1, gap in _merge(pieces):
                 if gap:
                     continue

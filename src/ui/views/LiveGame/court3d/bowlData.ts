@@ -615,6 +615,25 @@ const SEATTLE_COLISEUM = {
 	ceiling: "#b5ab92",
 };
 const SEATTLE_COLISEUM_FLOOR = { side: 6, end: 8, color: "#8d8a82" };
+// Memorial Coliseum: grey concrete, blue and red discs with its sections' numbers.
+const MEMORIAL = {
+	pilaster: "#a39e94",
+	panel: "#77736c",
+	plaster: "#232326",
+	cream: "#b5afa3",
+	concreteL: "#c9c6bf",
+	tread: "#8a857b",
+	slab: "#7d786f",
+	trim: "#23467f",
+	leather: "#b8452e",
+	tunnelWall: "#4c4a47",
+	steel: "#55504b",
+	ceiling: "#1c1a19",
+};
+const MEMORIAL_FLOOR = { side: 6, end: 8, color: "#77736b" };
+const blazersFrom = (from: number, to: number) => [
+	{ abbrev: "POR", region: "Portland", from, to },
+];
 const sonicsFrom = (from: number, to: number) => [
 	{ abbrev: "SEA", region: "Seattle", from, to },
 ];
@@ -1518,6 +1537,29 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3f3e40",
 		},
 		board: "lantern",
+	},
+	// Memorial Coliseum (the Trail Blazers' from the fall of 1970 to the spring of
+	// 1995), off its architects' plans, photos of 1965 to 2024 and stills of games:
+	// its ceiling closed as it was built, over the floor the box of a board it had
+	// in 1967; then that ceiling open and a cube of video screens (both seen in
+	// 1992), up at an end the board of the men's numbers (seen from 1990 on).
+	memorialColiseum: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: blazersFrom(1971, 1989),
+		colors: MEMORIAL,
+		floor: MEMORIAL_FLOOR,
+		board: "memorialBox",
+	},
+	memorialColiseum90: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: blazersFrom(1990, 1995),
+		colors: MEMORIAL,
+		floor: MEMORIAL_FLOOR,
+		board: "memorialCube",
 	},
 	// The Seattle Center Coliseum (the SuperSonics' from the fall of 1967 to the
 	// spring of 1978 and from the fall of 1985 to the spring of 1994), off a photo of
@@ -2613,6 +2655,31 @@ export const COLLEGE_BOWLS: Record<
 			plaster: "#a08d6d",
 			steel: "#26282d",
 			tunnelWall: "#8f897a",
+		},
+	},
+	// John Paul Jones Arena's (photos from its seats and the school's own seat
+	// tour, arenas/college/3-large-jpj): a horseshoe of flats, one bowl of rows, ten
+	// of the far side's pulled out before a wall; suites along both sides, one deep
+	// upper deck round over them; at its open left end a brick wall of tall windows
+	// over a stand of benches and a short balcony.
+	jpj: {
+		v: 1,
+		tier: 3,
+		board: "brim",
+		homeBench: "right",
+		floor: { side: 9, end: 12.3, color: "#6f7274" },
+		colors: {
+			tread: "#7d7c78",
+			riserL: "#6d6c69",
+			concreteL: "#8d8c88",
+			slab: "#85837d",
+			cream: "#cdc2a8",
+			panel: "#b9b4a8",
+			brick: "#6f5145",
+			suiteWall: "#28313e",
+			suiteAccent: "#6b3426",
+			steel: "#2b2e35",
+			tunnelWall: "#5f5c57",
 		},
 	},
 };

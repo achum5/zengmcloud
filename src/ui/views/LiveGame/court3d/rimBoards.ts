@@ -14,6 +14,7 @@ import { arcoBoardPicture } from "./arcoBoards.ts";
 import { drumBoardPicture } from "./drumBoard.ts";
 import { keyBoardPicture } from "./keyBoards.ts";
 import { drawBulbs, drawLed, gameCells } from "./led.ts";
+import { memorialBoardPicture } from "./memorialBoards.ts";
 import { signPic } from "./oldBoards.ts";
 import { palaceBoardPicture } from "./palaceBoards.ts";
 
@@ -318,7 +319,8 @@ export const rimBoardPicture = (
 				drumBoardPicture(name, teams, live) ??
 				palaceBoardPicture(name, teams, logo, alt, live) ??
 				arcoBoardPicture(name, teams, logo, alt, live) ??
-				keyBoardPicture(name, teams, alt, live)
+				keyBoardPicture(name, teams, alt, live) ??
+				memorialBoardPicture(name, teams, logo, live)
 			);
 	}
 };
