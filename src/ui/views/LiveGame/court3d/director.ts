@@ -4878,6 +4878,9 @@ class Director {
 	// where that is (see pushBreak).
 	private upAt: number | undefined;
 	private runTo: Pt | undefined;
+	// The side of the floor (across it, either way off the middle) the man
+	// pushing it ahead to him is to bring it up.
+	private aheadOn: { by: number; T: number; side: number } | undefined;
 	// The man running out ahead for that shot, to catch it on his way in and
 	// take it on from there himself (see aheadCatch.ts): his run up to where
 	// he does - the first of his moves and turns of it, and when he set off -
@@ -12806,8 +12809,18 @@ class Director {
 			// (Nearly over it already: on up it where he is.)
 			return up < COURT_W / 2 ? P.y : undefined;
 		}
-		const u = hash01(pid * 59 + 23, Math.round(this.T));
-		const off = laneAtHalf(up, P.y - COURT_H / 2, u);
+		const T = Math.round(this.T);
+		const drawn = (k: number) =>
+			laneAtHalf(up, P.y - COURT_H / 2, hash01(pid * 59 + 23 + k * 101, T));
+		let off = drawn(0);
+		// (To throw it ahead to a man out on that side: one of the lanes up it,
+		// if they took one from there.)
+		const ahead = this.aheadOn;
+		if (ahead?.by === pid && ahead.T === T) {
+			for (let k = 1; k < LANE_DRAWS && off * ahead.side < 0; k++) {
+				off = drawn(k);
+			}
+		}
 		// (The nearer the middle, the more time he has to get it there.)
 		const pace = this.tripPace(
 			pid,
@@ -12983,16 +12996,25 @@ class Director {
 				)
 			: undefined;
 		const onIt = (x: number) => clampPt({ x, y: goes!((rim - x) * dir) });
+		// (Each `step` ft on up it from there, to as deep as he is to go.)
+		const onWay = (step: number) => {
+			const on: Pt[] = [];
+			for (
+				let x = via!.x + dir * step;
+				(to.x - x) * dir > UP_LANE_LEAST;
+				x += dir * step
+			) {
+				on.push(onIt(x));
+			}
+			return [...on, onIt(to.x)];
+		};
 		const way = through
 			? [
 					...((COURT_W / 2 - P.x) * dir > UP_LANE_SHORT
 						? [onIt((P.x + via.x) / 2)]
 						: []),
 					via,
-					...((to.x - via.x) * dir > VIA_ON + UP_LANE_LEAST
-						? [onIt(via.x + dir * VIA_ON)]
-						: []),
-					to,
+					...onWay(VIA_ON),
 				]
 			: this.wayUp(pid, P, to, share);
 		this.viaAt = undefined;
@@ -13024,7 +13046,7 @@ class Director {
 						};
 						over = all + dist(Q, at);
 						there = i;
-						if (past > 1 && W !== to) {
+						if (past > 1 && i < way.length - 1) {
 							way.splice(i, 0, at);
 							all = over;
 							Q = at;
@@ -13217,6 +13239,7 @@ class Director {
 		// (Caught on his way in, out on his side of the floor, and taken on in
 		// from there: see aheadCatch.ts.)
 		let runOut: { to: Pt; there: number; up: number } | undefined;
+		this.aheadOn = undefined;
 		this.runOn = undefined;
 		this.runTo = undefined;
 		if (fast && shot && runner >= 0) {
@@ -13233,6 +13256,16 @@ class Director {
 				t,
 			);
 			spots[runner + 1] = this.runTo ?? to;
+			// (Up the side it is to be thrown up, as often as NBA men threw one
+			// ahead up their own: not from one side over the middle to the other,
+			// every other time.)
+			const T = Math.round(this.T);
+			const same = hash01(handler * 73 + 29, T) < AHEAD_SAME;
+			this.aheadOn = {
+				by: handler,
+				T,
+				side: (runOut.to.y < COURT_H / 2 ? -1 : 1) * (same ? 1 : -1),
+			};
 		}
 		this.hold(handler, t, "dribble");
 		// Pushing it himself into a pull-up: he pulls up on the way, where he
@@ -13476,9 +13509,10 @@ class Director {
 		const side =
 			Math.abs(P.y - rim.y) > AHEAD_SIDE
 				? Math.sign(P.y - rim.y)
-				: H.y > rim.y
-					? -1
-					: 1;
+				: (hash01(has * 73 + 29, Math.round(this.T)) < AHEAD_SAME) ===
+					  H.y > rim.y
+					? 1
+					: -1;
 		// (How far from the rim the ball is by `at`, pushed up from `begin`.)
 		const ballAt = (at: number) =>
 			Math.max(
@@ -43848,6 +43882,11 @@ const FEED_LATE = 120;
 const AHEAD_SIDE = 3;
 const AHEAD_PUSH = 17;
 const AHEAD_ON = 5;
+// NBA men who threw one ahead on a quick trip threw it up the side they were on
+// this often - three in four (81 SportVU games, 2,020 of them) - and so many
+// lanes are looked through for one up it.
+const AHEAD_SAME = 0.75;
+const LANE_DRAWS = 6;
 // What a mark leaves alone (see Director.standing): the game's lines, which
 // staging never touches, the draws, kept by where they are - and when the
 // man a ball is pushed up to has it, which a try at that is staged again

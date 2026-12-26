@@ -377,6 +377,8 @@ export const KEPT = new Set([
 	"inAt",
 	"upAt",
 	"runTo",
+	"runOn",
+	"aheadOn",
 	"paceK",
 	"pacedMs",
 	"simGap",
