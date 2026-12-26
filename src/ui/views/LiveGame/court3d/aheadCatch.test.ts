@@ -31,3 +31,11 @@ test("never farther off the middle than he is out, nor in at a standstill", () =
 		}
 	}
 });
+
+test("to pull up with it, he catches it farther out than where he shoots", () => {
+	for (let k = 0; k < 40; k++) {
+		expect(aheadCatch(20 + k, (k * 0.137) % 1, 20).out).toBeGreaterThanOrEqual(
+			20,
+		);
+	}
+});

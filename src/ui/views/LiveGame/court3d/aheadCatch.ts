@@ -61,10 +61,12 @@ export type AheadCatch = {
 	pace: number;
 };
 
-// Where he catches it, thrown from `from` ft from the rim along the floor.
-// `u`, 0 to 1: which of theirs, by their odds.
-export const aheadCatch = (from: number, u: number): AheadCatch => {
-	const odds = CAUGHT.map((c) => Math.exp(-Math.abs(c.from - from) / NEAR));
+// Where he catches it, thrown from `from` ft from the rim along the floor, no
+// nearer the rim than `least`. `u`, 0 to 1: which of theirs, by their odds.
+export const aheadCatch = (from: number, u: number, least = 0): AheadCatch => {
+	const odds = CAUGHT.map((c) =>
+		c.out < least ? 0 : Math.exp(-Math.abs(c.from - from) / NEAR),
+	);
 	let left = u * odds.reduce((sum, o) => sum + o, 0);
 	let k = 0;
 	while (k < CAUGHT.length - 1 && left >= odds[k]!) {

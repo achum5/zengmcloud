@@ -13573,16 +13573,26 @@ class Director {
 			);
 			return { v, there: out, up: out + inMs(v) };
 		};
+		// (To pull up with it, from farther out than where he does.)
+		const least = zone === "midRange" ? dist(to, rim) + CUT_RUN_UP : 0;
 		let from = ballAt(begin);
 		let C = to;
 		let pace = DRIBBLE;
 		for (let k = 0; k < 3; k++) {
-			const c = aheadCatch(from, u);
+			const c = aheadCatch(from, u, least);
 			const wide = Math.min(c.wide, c.out * 0.98);
 			C = clampPt({
 				x: rim.x - dir * Math.sqrt(c.out * c.out - wide * wide),
 				y: rim.y + side * wide,
 			});
+			if ((P.x - C.x) * dir > 0) {
+				// (In deeper than that already: out as wide, where he is. Sent
+				// straight to where he shoots it, he stood by the rim for it.)
+				C = clampPt({
+					x: P.x,
+					y: rim.y + side * Math.max(wide, Math.abs(P.y - rim.y)),
+				});
+			}
 			pace = c.pace;
 			if (zone && zone !== "three" && k === 0) {
 				// (On up his lane from there a few strides, then in.)
@@ -13590,10 +13600,7 @@ class Director {
 			}
 			from = ballAt(legs(C, pace).there - RELEASE_MS - passMs(dist(H, C)));
 		}
-		if (
-			dist(C, rim) < dist(to, rim) + CUT_RUN_UP ||
-			(C.x - P.x) * dir < CUT_RUN_UP
-		) {
+		if (dist(C, rim) < dist(to, rim) + CUT_RUN_UP) {
 			return straight();
 		}
 		let run = legs(C, pace);
@@ -44134,7 +44141,7 @@ const AHEAD_ON = 5;
 // this often - three in four (81 SportVU games, 2,020 of them) - and so many
 // lanes are looked through for one up it.
 const AHEAD_SAME = 0.75;
-const LANE_DRAWS = 6;
+const LANE_DRAWS = 20;
 // What a mark leaves alone (see Director.standing): the game's lines, which
 // staging never touches, the draws, kept by where they are - and when the
 // man a ball is pushed up to has it, which a try at that is staged again
