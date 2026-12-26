@@ -228,6 +228,22 @@ const NAMES = new Set([
 	"memorialSquareA",
 	"memorialSquareB",
 	"memorialUnder",
+	// (Reunion Arena's two.)
+	"reunionFace",
+	"reunionScreen",
+	"reunionLamps",
+	"reunionOver",
+	"reunionUnderA",
+	"reunionUnderB",
+	"reunionPostA",
+	"reunionPostB",
+	"reunionLamp",
+	"reunionSignA",
+	"reunionSignB",
+	"reunionSignC",
+	"reunionSignD",
+	"reunionTime",
+	"reunionDark",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how
