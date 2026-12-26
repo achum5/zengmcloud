@@ -146,9 +146,18 @@ export const paintReunionFace = (
 				digits(man[i], cells, mid + x, 7.32 - row * 0.87, 0.64, LAMPS);
 			}
 		}
-		word("TEAM FOULS", mid, 2.72, 0.4, 3.0);
+		word("TEAM FOULS", mid - 1.05, 2.72, 0.36, 2.2);
+		word("FULL/20", mid + 1.35, 2.72, 0.36, 1.5);
 		box(mid - 2.0, 2.25, mid + 2.0, 1.2);
-		digits(live?.fouls?.[k], "88", mid, 1.72, 0.82, LAMPS);
+		digits(live?.fouls?.[k], "88", mid - 1.1, 1.72, 0.82, LAMPS);
+		// (The timeouts left, their two kinds: nothing here knows them.)
+		ctx.strokeStyle = WHITE;
+		ctx.lineWidth = 0.09 * ft;
+		ctx.beginPath();
+		ctx.moveTo(...at(mid + 1.15, 1.3));
+		ctx.lineTo(...at(mid + 1.5, 2.15));
+		ctx.stroke();
+		word("TIMEOUTS", mid + 1.2, 0.84, 0.3, 1.6);
 	}
 	paintClock(CLOCK, live)(ctx, w, h);
 };
