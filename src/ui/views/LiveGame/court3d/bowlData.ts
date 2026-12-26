@@ -2593,6 +2593,28 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#5f5c57",
 		},
 	},
+	// The Marriott Center's (photos from its seats, arenas/college/1-mega-marriott):
+	// one bowl dug into the ground, twenty-seven rows with round corners, a way in
+	// at each corner down on the floor; a walk with doors in blue pens; nineteen
+	// rows of benches with backs above it, all round.
+	marriott: {
+		v: 1,
+		tier: 1,
+		board: "ribs",
+		homeBench: "left",
+		colors: {
+			boxFront: "#2b2f37",
+			tread: "#827e70",
+			riserL: "#77736a",
+			concreteL: "#a09a86",
+			slab: "#7c7a72",
+			cream: "#c9c1a8",
+			panel: "#cfccc5",
+			plaster: "#a08d6d",
+			steel: "#26282d",
+			tunnelWall: "#8f897a",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

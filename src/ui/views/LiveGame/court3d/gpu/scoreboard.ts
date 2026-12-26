@@ -142,7 +142,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // build_sleeve); Coleman Coliseum's square with round corners, a mark under it
 // between four more facing in (its build_cowl); United Supermarkets Arena's four
 // leaning out round a black box, the team's mark tall round each of its corners,
-// a ring under them let down in the middle of each side (its build_pendant).
+// a ring under them let down in the middle of each side (its build_pendant);
+// the Marriott Center's four with ribs of steel in the corners between them round
+// a mark that faces the floor, a wide ring over them with the names on (its
+// build_ribs).
 // Before there were screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
@@ -220,6 +223,7 @@ export const BUILDING_BOARDS = [
 	"sleeve",
 	"cowl",
 	"pendant",
+	"ribs",
 	"sails",
 	"taper",
 	"billow",
@@ -511,6 +515,7 @@ const FILES: Record<BoardFile, number> = {
 	sleeve: 1,
 	cowl: 1,
 	pendant: 1,
+	ribs: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,

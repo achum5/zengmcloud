@@ -520,7 +520,7 @@ def build(k, spec):
         # A stretch, so many feet more at each end - each measured there (by a
         # bend, a foot at one end of it can be ten times as much of u as at
         # the other).
-        if not (FLATS and spec.get("bends")):
+        if not spec.get("bends"):
             return u, hu + feet_to_u(u, d_(De), more)
         a, b = (c + s * h for s, (c, h) in ((s, about(u + s * hu, d_(De), more)) for s in (-1, 1)))
         return (a + b) / 2, (b - a) / 2
@@ -1234,7 +1234,9 @@ def build(k, spec):
         for sd, e in ((-1, us[0]), (1, us[-1])):
             inner = accent if s in (0, sd) else "slab"
             side_poly(inner, e, [(d0, zf), (d1, zf), (d1, h1), (d0, h0)])
-            t = feet_to_u(u, (d0 + d1) / 2, 0.5) * sd
+            # (Its thickness by that side's own bend: a way in where a straight meets
+            # a corner has one side on each.)
+            t = feet_to_u(e + sd * 1e-3, (d0 + d1) / 2, 0.5) * sd
             # (Its top, its end, its back over the rows beside it.)
             a, b = P(e, d0, h0), P(e, d1, h1)
             c, d = P(e + t, d1, h1), P(e + t, d0, h0)

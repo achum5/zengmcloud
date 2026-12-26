@@ -143,7 +143,10 @@
 #       right round a square with round corners, four more in under its foot
 #       facing in, a mark on the ceiling between them - see build_cowl; pendant:
 #       another's, four leaning out round a black box, a ring let down in the
-#       middle of each side under them - see build_pendant; or clocks:
+#       middle of each side under them - see build_pendant; ribs: another's, four
+#       leaning in at their feet, ribs of steel in the corners between them round a
+#       mark that faces the floor, a wide ring over them with the names on - see
+#       build_ribs; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -340,6 +343,8 @@ if STYLE == "cowl":
     PX.update(main=20, bar=30, belly=14)
 if STYLE == "pendant":
     PX.update(main=20, bar=30, lower=30, name=36, belly=16)
+if STYLE == "ribs":
+    PX.update(main=20, bar=30, lower=24, name=36)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -8590,7 +8595,152 @@ def build_pendant():
     return None, z
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "pendant": build_pendant}
+# The Marriott Center's own (STYLE=ribs): four big screens a little bowed, leaning
+# in at their feet; in the open corners between them ribs of steel bent round a
+# round mark that faces the floor, like a ball's seams; under them a band of
+# screen, under that a wedge along each side, two of them with a screen on their
+# inside, tipped down; over it all a wide ring with the names in lit letters, the
+# mark between them. Off five photos from its seats, their cameras solved from
+# the court's lines, 2026-12-26.
+RIBS = {
+    # Half how wide, how far out its foot and its top are, their z, how far bowed.
+    "main": (12.0, 16.5, 18.5, 34.2, 52.3, 0.8),
+    # The band: half how wide, its corners' radius, foot and top.
+    "band": (17.3, 8.0, 29.4, 33.9),
+    # Half how wide, how far out, foot, top; its inside's: how far out its foot
+    # and its top are, their z.
+    "wedge": (6.5, 16.4, 25.3, 29.4, 16.0, 10.4, 25.6, 30.4),
+    # The ring's radius, foot and top; how far its soffit goes in; how much of a
+    # quarter the name takes, degrees each side of its middle.
+    "ring": (25.2, 53.3, 56.5, 4.6, 37.5),
+    # The mark's radius, its z.
+    "mark": (5.2, 36.0),
+    # The ribs: from how far out, to how far (the middle one of a corner's three:
+    # those beside it stay in behind the screens); foot and top; degrees apart.
+    "ribs": (4.4, 20.8, 35.6, 51.6, 17.0),
+    "up": 80.0,
+}
+
+
+def build_ribs():
+    V = RIBS
+
+    def at(o, u, d, z):
+        """u to the right as read from in front of the side facing o, d out."""
+        return (CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z)
+
+    half, d0, d1, z0, z1, bow = V["main"]
+    for o in WAYS:
+        line = lambda d, z: [at(o, half * t, d - bow * t * t, z) for t in (-1.0, -0.5, 0.0, 0.5, 1.0)]  # noqa: E731, B023
+        panel(line(d0, z0), line(d1, z1), "mainLong", o, lip=0.1, thick=1.3, behind="grille")
+        # What holds it: two posts, down to the band.
+        for u in (-9.0, 9.0):
+            rod(at(o, u, d0 - 2.0, V["band"][3] - 0.6), at(o, u, d1 - 2.0, z1), 0.28, "housing", 4)
+    # The band, open inside.
+    a, r, ra, rb = V["band"]
+    ring, deep = rounded(a, r, 8), rounded(a - 1.2, r - 1.2, 8)
+    n = len(ring)
+    skins = ["barEnd" if i // (n // 4) % 2 else "barLong" for i in range(n)]
+    screens_of(ring, skins, rb - ra - 0.1, "bar")
+    level(ring, ring, ra, rb, skins, lip=0.05, cap_top=False, cap_bottom=False, seams=False)
+    for i in range(n):
+        j = (i + 1) % n
+        q = outward(ring[i], ring[j])
+        face([(*ring[i], ra), (*ring[j], ra), (*deep[j], ra), (*deep[i], ra)], "housing", (0, 0, -1))
+        face([(*ring[i], rb), (*ring[j], rb), (*deep[j], rb), (*deep[i], rb)], "deck", (0, 0, 1))
+        face([(*deep[i], ra), (*deep[j], ra), (*deep[j], rb), (*deep[i], rb)], "housing", (-q[0], -q[1], 0))
+    # The wedges.
+    w, dw, wa, wb, i0, i1, ia, ib = V["wedge"]
+    for k, o in enumerate(WAYS):
+        q = lambda *ps: [at(o, u, d, z) for u, d, z in ps]  # noqa: E731, B023
+        face(q((-w, dw, wa), (w, dw, wa), (w, dw, wb), (-w, dw, wb)), "housing", (*o, 0))
+        face(q((-w, i0, wa), (w, i0, wa), (w, dw, wa), (-w, dw, wa)), "housing", (0, 0, -1))
+        under = (-o[0], -o[1], -0.9)
+        face(q((-w, i0, wa), (w, i0, wa), (w, i1, ib + 0.3), (-w, i1, ib + 0.3)), "housing", under)
+        if o[1]:
+            m = w - 0.2
+            SIDES.append((face(q((m, i0 - 0.35, ia), (-m, i0 - 0.35, ia), (-m, i1 - 0.1, ib), (m, i1 - 0.1, ib)), "screen", under, uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "mainEnd"))
+        face(q((-w, i1, ib + 0.3), (w, i1, ib + 0.3), (w, dw, ib + 0.3), (-w, dw, ib + 0.3)), "deck", (0, 0, 1))
+        for u in (-w, w):
+            face(q((u, dw, wa), (u, i0, wa), (u, i1, ib + 0.3), (u, dw, ib + 0.3)), "housing", (o[1] * u, -o[0] * u, 0))
+    region("mainEnd", 2 * w - 0.4, math.hypot(i0 - i1, ib - ia), "main")
+    # The ribs round the mark, a bar across the middle of each corner's.
+    h0, h1, r0, r1, apart = V["ribs"]
+    zm, hz = (r0 + r1) / 2, (r1 - r0) / 2
+    for q in range(4):
+        for t in (-1, 0, 1):
+            g = math.radians(45 + 90 * q + t * apart)
+            c, s_ = math.cos(g), math.sin(g)
+            out = h1 - abs(t) * 4.6
+            pts = [(h0, zm - hz)]
+            for i in range(9):
+                f = math.radians(-90 + 22.5 * i)
+                pts.append((out - 8.4 + 8.4 * math.cos(f), zm + hz * math.sin(f)))
+            pts.append((h0, zm + hz))
+            for (da, za), (db, zb) in zip(pts, pts[1:]):
+                rod((CX + c * da, CY + s_ * da, za), (CX + c * db, CY + s_ * db, zb), 0.42, "plate", 4)
+        ends = [(CX + (h1 - abs(t) * 4.6) * math.cos(math.radians(45 + 90 * q + t * apart)), CY + (h1 - abs(t) * 4.6) * math.sin(math.radians(45 + 90 * q + t * apart)), zm) for t in (-1, 0, 1)]
+        for a_, b_ in zip(ends, ends[1:]):
+            rod(a_, b_, 0.42, "plate", 4)
+    # The mark, facing the floor, on a drum of steel.
+    rm, zd = V["mark"]
+    foot = [(CX + rm * math.cos(i * math.pi / 12), CY + rm * math.sin(i * math.pi / 12)) for i in range(24)]
+    region("crest", 2 * rm, 2 * rm, "lower")
+    rim = [(CX + (x - CX) * 1.08, CY + (y - CY) * 1.08) for x, y in foot]
+    face([(*p, zd - 0.2) for p in rim], "plate", (0, 0, -1))
+    for i in range(len(rim)):
+        j = (i + 1) % len(rim)
+        face([(*rim[i], zd - 0.2), (*rim[j], zd - 0.2), (*rim[j], zd + 1.0), (*rim[i], zd + 1.0)], "plate", (*outward(rim[i], rim[j]), 0))
+    face([(*p, zd + 1.0) for p in rim], "deck", (0, 0, 1))
+    SIDES.append((face([(*p, zd - 0.3) for p in foot], "screen", (0, 0, -1), uvs=[(0.5 + (x - CX) / (2 * rm), 0.5 - (y - CY) / (2 * rm)) for x, y in foot]), "crest"))
+    rod((CX, CY, zd + 1.0), (CX, CY, r1 + 1.0), 0.9, "plate", 6)
+    # The ring: its face, its soffit, its inside, its top.
+    R, ga, gb, deep_, wide = V["ring"]
+    steps = [(-wide + 2 * wide * i / 7) for i in range(8)]
+    side = 90 - 2 * wide
+    p = lambda deg, rad, z: (CX + rad * math.cos(math.radians(deg)), CY + rad * math.sin(math.radians(deg)), z)  # noqa: E731
+    for o in WAYS:
+        mid = math.degrees(math.atan2(o[1], o[0]))
+        reg = "name" if o[1] else "nameEnd"
+        # (Left to right as read from outside.)
+        g = [mid + t for t in steps] + [mid + 45.0, mid + 90.0 - wide]
+        for k, (ga_, gb_) in enumerate(zip(g, g[1:])):
+            q = norm2(math.cos(math.radians((ga_ + gb_) / 2)), math.sin(math.radians((ga_ + gb_) / 2)))
+            face([p(ga_, R, ga), p(gb_, R, ga), p(gb_, R, gb), p(ga_, R, gb)], "housing", (*q, 0))
+            face([p(ga_, R, ga), p(gb_, R, ga), p(gb_, R - deep_, ga), p(ga_, R - deep_, ga)], "deck", (0, 0, -1))
+            face([p(ga_, R, gb), p(gb_, R, gb), p(gb_, R - 0.8, gb), p(ga_, R - 0.8, gb)], "deck", (0, 0, 1))
+            face([p(ga_, R - 0.8, ga), p(gb_, R - 0.8, ga), p(gb_, R - 0.8, gb), p(ga_, R - 0.8, gb)], "housing", (-q[0], -q[1], 0))
+            if k < 7:
+                # (Read from outside, its left is where the angle is bigger.)
+                L, Q = (gb_, ga_) if (o[1] * p(gb_, 1, 0)[0] - o[0] * p(gb_, 1, 0)[1]) < (o[1] * p(ga_, 1, 0)[0] - o[0] * p(ga_, 1, 0)[1]) else (ga_, gb_)
+                u = lambda deg: 0.5 + (o[1] * (p(deg, 1, 0)[0] - CX) - o[0] * (p(deg, 1, 0)[1] - CY) > 0 or -1) * abs(deg - mid) / (2 * wide)  # noqa: E731, B023
+                SIDES.append((face([p(L, R + 0.06, ga + 0.1), p(Q, R + 0.06, ga + 0.1), p(Q, R + 0.06, gb - 0.1), p(L, R + 0.06, gb - 0.1)], "screen", (*q, 0), uvs=[(u(L), 1), (u(Q), 1), (u(Q), 0), (u(L), 0)]), reg))
+        # The mark between two names.
+        c = mid + 45.0
+        q = norm2(math.cos(math.radians(c)), math.sin(math.radians(c)))
+        t = (-q[1], q[0])
+        x, y = CX + q[0] * (R + 0.08), CY + q[1] * (R + 0.08)
+        m = (gb - ga) / 2 - 0.1
+        z = (ga + gb) / 2
+        SIDES.append((face([(x + t[0] * m * e, y + t[1] * m * e, z + m * f) for e, f in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "screen", (*q, 0), uvs=[(1, 1), (0, 1), (0, 0), (1, 0)]), "crest"))
+    for reg in ("name", "nameEnd"):
+        region(reg, math.radians(2 * wide) * R, gb - ga - 0.2, "name")
+    # What it hangs by: a square of truss, the ring's spokes, the hoists.
+    truss(box_foot(33.0, 33.0), gb + 0.3, 2.2, "steel")
+    for o in WAYS:
+        for u in (-9.0, 9.0):
+            rod(at(o, u, 16.5, gb + 0.6), at(o, u * 1.1, R - 1.6, gb), 0.16, "steel", 4)
+            rod(at(o, u, d1 - 2.0, z1), at(o, u, 16.5, gb + 0.4), 0.22, "housing", 4)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 12.0, CY + sy * 12.0
+            box((x - 0.6, y - 0.6, gb + 2.5), (x + 0.6, y + 0.6, gb + 4.1), "cabinet")
+            rod((x, y, gb + 4.1), (x, y, V["up"]), 0.09, "cable", 4)
+            rod((CX + sx * 3.0, CY + sy * 3.0, r1), (CX + sx * 16.4, CY + sy * 16.4, gb + 0.8), 0.25, "steel", 4)
+    return None, wa
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "pendant": build_pendant, "ribs": build_ribs}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
