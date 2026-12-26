@@ -23,6 +23,16 @@ import { pow } from "../sameMath.ts";
 // back out sets up one NBA three in eight: ours had half as many. So counted
 // from each touch to the next catch, played on by the engine: 3.8 now.
 //
+// And again on our own games' trips, whole ones (12-26). From NBA men's own
+// starts it came out right, but ours went on from there: a man in by the rim is
+// the soonest to be thrown it, the way to him the shortest, asked again each
+// time the first one is off - and the pass now comes to him where he is easing
+// on to (leadHim.ts), a man on his way out from in there a foot or two short of
+// where he was going. Caught inside 16 ft and passed on 10.8 times in 100
+// trips, NBA 6.7 - and, now that he was not running through it, stood there
+// with his man on him: a post-up, as far as anybody watching can tell. (The
+// shooter's too, when he is to play it on and have it back.)
+//
 // So each place is as likely as the planner has it times how much likelier
 // NBA ones were, by how far from the rim - and each man as likely as his
 // places are, all told: a pass in to a man on the block goes to another
@@ -32,14 +42,14 @@ import { pow } from "../sameMath.ts";
 // Every 4 ft from 2 ft out, the last from 38 ft on: how much each place is to
 // count for the planner's catches to come out as theirs, against the shooter's
 // and the man keeping it, all taken together.
-const WHERE = [1.3, 1.25, 1.15, 1.6, 1.35, 0.9, 1.15, 0.64, 0.6, 0.13];
+const WHERE = [0.02, 0.04, 0.18, 0.52, 0.85, 0.5, 1.5, 0.64, 0.4, 0.13];
 
 // How much likelier than the planner has it, caught r ft from the rim.
-export const caughtAtOdds = (r: number): number => {
-	const top = WHERE.length - 1;
+export const caughtAtOdds = (r: number, at: number[] = WHERE): number => {
+	const top = at.length - 1;
 	const u = Math.max(0, Math.min(top, (r - 2) / 4));
 	const b = Math.min(top - 1, Math.floor(u));
-	return WHERE[b]! + (WHERE[b + 1]! - WHERE[b]!) * (u - b);
+	return at[b]! + (at[b + 1]! - at[b]!) * (u - b);
 };
 
 // WHERE HE CAN BE BY THEN. The planner's patches spread past it: a second on,

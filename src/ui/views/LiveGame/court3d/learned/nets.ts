@@ -196,6 +196,9 @@ export type Settings = {
 	// (A man not to shoot it caught as far out as NBA ones were, where the
 	// planner has him in closer - catchWhere.ts; on if unsaid, 0 off.)
 	catchWhere?: number;
+	// (How much each place counts for, by how far out: catchWhere.ts WHERE if
+	// unsaid.)
+	catchAt?: number[];
 	// (And where he can be by then, as he is going; the same.)
 	catchReach?: number;
 	// (Where across the floor the man who brought it up throws it from -

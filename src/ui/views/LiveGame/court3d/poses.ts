@@ -17724,6 +17724,10 @@ export type FootAt = {
 	w: number;
 	down: boolean;
 	air?: boolean;
+	// (Up off the floor, and still turned round on its ball, up over its toes and
+	// his hips down for it as it had him there: gone only as his legs go over to
+	// his jump's, or he is up off it.)
+	round?: boolean;
 	// (Off the floor already as he left it, going on with him: how far below him
 	// the floor is, under 0.)
 	along?: number;
@@ -17948,7 +17952,12 @@ const turnedOn = (
 		// floor, or coming down onto it, as near where it is as it would be
 		// down so: easing on from round its ball as it gets going, not jumped
 		// back from there the moment it is up - nor onto it as it lands.)
-		const k = p.down ? 1 : p.swing === undefined ? 0 : pivotEnds(p.swing);
+		const k =
+			p.down || (p.round && p.swing === undefined)
+				? 1
+				: p.swing === undefined
+					? 0
+					: pivotEnds(p.swing);
 		const dc = Math.cos(p.yaw) - Math.cos(yaw);
 		const ds = Math.sin(p.yaw) - Math.sin(yaw);
 		// (Where it came up and will come down, as they are once down so -
@@ -18273,7 +18282,7 @@ const reachFeet = (
 				return spot(deg);
 			}
 			if (
-				p.air ||
+				(p.air && !p.round) ||
 				p.swing === undefined ||
 				(p.swing >= LIFT_ROLL_OUT && p.swing <= 1 - LAND_ROLL_IN)
 			) {
@@ -18396,10 +18405,10 @@ const reachFeet = (
 			further(need, 1, p.film);
 			return;
 		}
-		if (p.along !== undefined) {
+		if (p.along !== undefined && !p.round) {
 			return;
 		}
-		if (p.air) {
+		if (p.air && p.along === undefined) {
 			// (Down as he was for it on the floor - no more than he was, for a
 			// foot he was leaving - eased out of as he goes up.)
 			const k = 1 - upOff(p);
@@ -18420,11 +18429,14 @@ const reachFeet = (
 			return;
 		}
 		const o = l.end;
+		// (Up in his jump: less of it the higher he is.)
+		const off =
+			p.along === undefined ? 1 : 1 - ease(Math.max(0, -p.along) / SINK_AIR);
 		// (Coming down: where it will, flat on the floor - or, back behind
 		// him further than his leg reaches, up on its toes, as it will be
 		// once down: his hips not let down for it as it comes, only to come
 		// back up the moment it lands.)
-		const k = ease((p.swing - (1 - SINK_INTO)) / SINK_INTO);
+		const k = ease((p.swing - (1 - SINK_INTO)) / SINK_INTO) * off;
 		if (p.land && k > 0) {
 			const w = Math.min(1, Math.max(0, p.land.w));
 			const { f, s } = p.land;
@@ -18437,7 +18449,7 @@ const reachFeet = (
 			further(needOf(i, E, p.land.drop, 0, p.land.deep), k, p.film);
 		}
 		// (Just up: where it came up off the floor, up on its toes.)
-		const j = 1 - ease(p.swing / SINK_OUT);
+		const j = (1 - ease(p.swing / SINK_OUT)) * off;
 		if (p.lifted && j > 0) {
 			const w = Math.min(1, Math.max(0, p.lifted.w));
 			const { f, s } = p.lifted;
@@ -22337,6 +22349,8 @@ export const holdBetween = (
 	b: Body,
 	q: Pose,
 	one?: "L" | "R",
+	// (How much of it is the way that man had it.)
+	share = 1,
 ): { sk: Skeleton; ball: V3 } => {
 	const sk = skeleton(b, q);
 	const r = sk.armR.end;
@@ -22348,7 +22362,7 @@ export const holdBetween = (
 	const u = one
 		? Math.max(0, Math.min(1, (apart - ONE_HAND[0]) / ONE_HAND[1]))
 		: 0;
-	const on = u * u * (3 - 2 * u);
+	const on = u * u * (3 - 2 * u) * share;
 	// (From his right hand to his left: half the way, or that far in off the one.)
 	const in1 = HANDS_ON / Math.max(apart, 1e-3);
 	const k = 0.5 + ((one === "L" ? 1 - in1 : in1) - 0.5) * on;
