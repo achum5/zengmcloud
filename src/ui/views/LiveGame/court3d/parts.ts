@@ -364,6 +364,7 @@ export const KEPT = new Set([
 	"lastFtShooter",
 	"outOffMiss",
 	"interview",
+	"handIn",
 	"letUp",
 	"viaAt",
 	"titleStage",
@@ -1156,6 +1157,9 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 	}
 	if (b.interview) {
 		out.interview = b.interview;
+	}
+	if (b.handIn) {
+		out.handIn = b.handIn;
 	}
 	if (b.title) {
 		out.title = b.title;
