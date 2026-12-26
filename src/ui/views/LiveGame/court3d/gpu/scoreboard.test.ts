@@ -201,6 +201,22 @@ const NAMES = new Set([
 	"arcoCheer",
 	"arcoTicker",
 	"arcoTally",
+	// (KeyArena's: its digits, the band over them, the lit signs over that and at
+	// its foot; the Seattle Center Coliseum's two.)
+	"keyDigits",
+	"keyBand",
+	"keyBandSlim",
+	"keyTopA",
+	"keyTopB",
+	"keyTopSlim",
+	"keyFootA",
+	"keyFootB",
+	"keyFootSlim",
+	"coliseumFace",
+	"coliseumFaceLong",
+	"coliseumLamps",
+	"coliseumOver",
+	"coliseumUnder",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

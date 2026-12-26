@@ -582,6 +582,42 @@ const ARCO = {
 	ceiling: "#a3a29e",
 };
 const ARCO_FLOOR = { side: 6, end: 8, color: "#8f8d86" };
+// KeyArena: pale concrete, a tan wall behind its last rows, tan steel under
+// pale panels.
+const KEYARENA = {
+	cream: "#b3a78c",
+	plaster: "#77726a",
+	slab: "#8b867a",
+	concreteL: "#8d897c",
+	tread: "#5b5853",
+	riser: "#3c3a39",
+	green: "#1b463a",
+	trim: "#1b463a",
+	boxFront: "#2c2e31",
+	suiteWall: "#9a7448",
+	tunnelWall: "#77684f",
+	steel: "#a3a4a0",
+	slats: "#a8a083",
+	ceiling: "#97958c",
+};
+const KEYARENA_FLOOR = { side: 6, end: 8, color: "#6d675c" };
+// The Coliseum before it: bare concrete under a tan roof of tiles.
+const SEATTLE_COLISEUM = {
+	cream: "#c9c3b2",
+	plaster: "#a39c8b",
+	slab: "#8f8a7d",
+	concreteL: "#a8a193",
+	tread: "#77726a",
+	riser: "#5d5954",
+	trim: "#8a2a1c",
+	tunnelWall: "#3a3735",
+	steel: "#b9b8b0",
+	ceiling: "#b5ab92",
+};
+const SEATTLE_COLISEUM_FLOOR = { side: 6, end: 8, color: "#8d8a82" };
+const sonicsFrom = (from: number, to: number) => [
+	{ abbrev: "SEA", region: "Seattle", from, to },
+];
 const kingsFrom = (from: number, to: number) => [
 	{ abbrev: "SAC", region: "Sacramento", from, to },
 ];
@@ -1482,6 +1518,51 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3f3e40",
 		},
 		board: "lantern",
+	},
+	// The Seattle Center Coliseum (the SuperSonics' from the fall of 1967 to the
+	// spring of 1978 and from the fall of 1985 to the spring of 1994), off a photo of
+	// it empty in 1965 and stills of games in 1992 and 1994: a small box of a
+	// board at first (there in 1965), one with lamps in its middle when they came back.
+	seattleColiseum: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: sonicsFrom(1968, 1978),
+		colors: SEATTLE_COLISEUM,
+		floor: SEATTLE_COLISEUM_FLOOR,
+		board: "coliseumBox",
+	},
+	seattleColiseum86: {
+		v: 1,
+		file: "seattleColiseum",
+		homeBench: "right",
+		old: true,
+		homes: sonicsFrom(1986, 1994),
+		colors: SEATTLE_COLISEUM,
+		floor: SEATTLE_COLISEUM_FLOOR,
+		board: "coliseumLamps",
+	},
+	// KeyArena (the SuperSonics' from the fall of 1995 to the spring of 2008, under
+	// the roof of the hall they had before; that roof stands today over another
+	// one), off its photos of 2004 to 2017. The lit ring along the upper level's
+	// front is in the photos from 2004 on: a dark front till then.
+	keyArena96: {
+		v: 1,
+		file: "keyArena",
+		homeBench: "right",
+		homes: sonicsFrom(1996, 2003),
+		colors: KEYARENA,
+		floor: KEYARENA_FLOOR,
+		fronts: "#2c2e31",
+		board: "keyEight",
+	},
+	keyArena: {
+		v: 1,
+		homeBench: "right",
+		homes: sonicsFrom(2004, 2008),
+		colors: KEYARENA,
+		floor: KEYARENA_FLOOR,
+		board: "keyEight",
 	},
 	// Arco Arena (the Kings' from the fall of 1988 to the spring of 2016; Power
 	// Balance Pavilion in 2011-12, Sleep Train Arena after; torn down since), off

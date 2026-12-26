@@ -158,7 +158,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // between four tall posts (build_mast), four screens between two rings (dark at first) under a box
 // of scores (build_collar), four great ones round an engine (build_piston);
 // Arco Arena's two pictures in the same case, with its corners' boards and the
-// lit signs along its upper level (build_arco).
+// lit signs along its upper level (build_arco);
+// KeyArena's eight sides, four screens and four of digits (build_key_eight), and
+// the two of the Seattle Center Coliseum before it: a small dark box
+// (build_coliseum_box), four faces of lamps (build_coliseum_lamps).
 // The four-sided one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
@@ -248,6 +251,9 @@ export const BUILDING_BOARDS = [
 	"arcoTwo",
 	"arcoLcd",
 	"arcoLed",
+	"keyEight",
+	"coliseumBox",
+	"coliseumLamps",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -259,6 +265,8 @@ export const LISTS_MEN: ReadonlySet<string | undefined> =
 		"arcoTwo",
 		"arcoLcd",
 		"arcoLed",
+		"keyEight",
+		"coliseumLamps",
 	]);
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
@@ -530,6 +538,9 @@ const FILES: Record<BoardFile, number> = {
 	arcoTwo: 1,
 	arcoLcd: 1,
 	arcoLed: 1,
+	keyEight: 1,
+	coliseumBox: 1,
+	coliseumLamps: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

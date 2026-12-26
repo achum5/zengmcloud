@@ -508,6 +508,34 @@ const ARCO_LATE = {
 	...ARCO_OLD,
 	stands: { ...ARCO_STANDS, seatThird: "#1c1d20", seatFourth: "#6b1f22" },
 } as const;
+// KeyArena's: red chairs with black shells, green ones on the floor; the
+// Coliseum's before it: red, the last rows of the lower stand pale, dark red
+// upstairs.
+const KEYARENA = {
+	stands: {
+		seat: "#701c21",
+		seatDark: "#201c1d",
+		seatThird: "#1d443b",
+		seatUpper: "#701c21",
+		trim: "#1b463a",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
+const SEATTLE_COLISEUM = {
+	stands: {
+		seat: "#8a2a1c",
+		seatDark: "#201c1d",
+		seatThird: "#8a2a1c",
+		seatUpper: "#5a1c1c",
+		seatFourth: "#b39a5c",
+		trim: "#8a2a1c",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -638,6 +666,10 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"SAC|Sacramento": SACRAMENTO,
+	"SEA|Seattle|keyArena": KEYARENA,
+	"SEA|Seattle|keyArena96": KEYARENA,
+	"SEA|Seattle|seattleColiseum": SEATTLE_COLISEUM,
+	"SEA|Seattle|seattleColiseum86": SEATTLE_COLISEUM,
 	"SAC|Sacramento|arco89": ARCO_OLD,
 	"SAC|Sacramento|arco92": ARCO_OLD,
 	"SAC|Sacramento|arco": ARCO_LATE,
