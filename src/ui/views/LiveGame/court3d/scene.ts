@@ -1081,6 +1081,8 @@ export type ArenaPaint = {
 		clock?: HungClock;
 		// From before there were screens (see bowlData.ts).
 		old?: boolean;
+		// Its upper level's front bare: no score along it either.
+		bare?: boolean;
 		crowd: SeatedCrowd;
 		// Those in the near side's front rows, solid (see nearRows.ts).
 		front?: Person[];
@@ -3115,7 +3117,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		now: f.now ?? t,
 		wall: arena.boards.wall(screen),
 		ribbon: arena.boards.ribbon(screen),
-		...(arena.jumbotron && f.score && !arena.bowl.old
+		...(arena.jumbotron && f.score && !arena.bowl.old && !arena.bowl.bare
 			? {
 					score: {
 						pic: () =>

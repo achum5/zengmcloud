@@ -152,7 +152,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // box of scores that came after it (its build_vision); the Oakland Coliseum
 // Arena's drum (its build_saucer), and the two it had once it was rebuilt: four
 // leaning screens under a ring (build_diadem), a big one of four curved sides
-// between two (build_goblet).
+// between two (build_goblet); the Palace of Auburn Hills's three: a black box
+// between four tall posts (build_mast), four screens between two rings (dark at first) under a box
+// of scores (build_collar), four great ones round an engine (build_piston).
 // The four-sided one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
@@ -234,11 +236,15 @@ export const BUILDING_BOARDS = [
 	"saucer",
 	"diadem",
 	"goblet",
+	"mast",
+	"collarBare",
+	"collar",
+	"piston",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
 export const LISTS_MEN: ReadonlySet<string | undefined> =
-	new Set<BuildingBoard>(["matrix", "octagon"]);
+	new Set<BuildingBoard>(["matrix", "octagon", "mast"]);
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
 export type BoardFile = BoardStyle | BuildingBoard | "clocks";
@@ -501,6 +507,10 @@ const FILES: Record<BoardFile, number> = {
 	saucer: 1,
 	diadem: 1,
 	goblet: 1,
+	mast: 1,
+	collarBare: 1,
+	collar: 1,
+	piston: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

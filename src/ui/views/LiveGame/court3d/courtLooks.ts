@@ -28,7 +28,7 @@ import {
 import { bannerOrder } from "../../../../common/realBanners.ts";
 import { type AdPlan, adPlanFor } from "./arenaAds.ts";
 import { type BoardFace, boardFacesIn } from "./boardArt.ts";
-import { facesOnBoards } from "./boardScreens.ts";
+import { bareFronts, facesOnBoards } from "./boardScreens.ts";
 import { arenaSpecFor } from "./arenaSpec.ts";
 import {
 	bannerLogoURLs,
@@ -1004,7 +1004,7 @@ export const makeCourtLooks = ({
 		);
 		// The building's sponsors (see adsFor), and what is on its boards.
 		const old = !host && isOldBuilding(bowlKey);
-		const fronts = old ? oldFronts(bowlKey) : undefined;
+		const fronts = host ? undefined : oldFronts(bowlKey);
 		const plan = adsOf([gid, adPictures, old], () =>
 			adPlanFor(
 				host ? `site|${host.region}` : (home?.abbrev ?? home?.name ?? ""),
@@ -1024,7 +1024,7 @@ export const makeCourtLooks = ({
 						plan.arm,
 						plan.pad,
 						...Object.values(plan.painted ?? {}).flat(),
-					].filter((ad) => ad !== undefined),
+					].filter((ad) => typeof ad === "object"),
 				])
 					// (An old building's scoreboard's own.)
 					.concat(old ? OLD_FACES : [])
@@ -1248,6 +1248,7 @@ export const makeCourtLooks = ({
 				hung: !!collegeBuilding(bowlKey)?.hung,
 				clock: collegeBuilding(bowlKey)?.clock,
 				old,
+				bare: bareFronts(fronts),
 				crowd,
 				front: nearRowPeople(bowlData, looks, crowd, seed),
 				round: roundSeat(bowlData, looks, crowd, seed),

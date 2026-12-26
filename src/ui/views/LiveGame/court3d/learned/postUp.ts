@@ -57,6 +57,36 @@ const along = (row: number[], u: number): number => {
 	return row[b]! + (row[b + 1]! - row[b]!) * (x - b);
 };
 
+// ONE NOBODY CALLED. Half the time a man has his back down with it his shot was
+// not to be a post-up, or not to be his: his mates and the help stood round him
+// as round a man driving. The floor sees one by what NBA ones were counted by:
+// slow, 3.5-17 ft out, his man near him and between him and the rim. (qx, qy)
+// is the way to the rim from him, ft, (mx, my) to his man, `pace` his, ft/s.
+export const backsDown = (
+	qx: number,
+	qy: number,
+	mx: number,
+	my: number,
+	pace: number,
+): boolean => {
+	const r = Math.hypot(qx, qy);
+	const d = Math.hypot(mx, my);
+	return (
+		r > 3.5 &&
+		r < LOW_RIM &&
+		pace < 5 &&
+		d < 4 &&
+		(mx * qx + my * qy) / r > 0.8 * d - 0.4
+	);
+};
+// (And still does this long after, tenths.)
+export const BACKED_KEEPS = 3;
+// (And a catch so near the rim, ft, kept so long before he shoots it, tenths,
+// has his side cleared for it as a post-up's is: NBA ones kept that long had
+// another mate within 10 ft 3-5% of the time.)
+export const LOW_RIM = 17;
+export const LOW_KEPT = 15;
+
 // How long he has it, s: an NBA one's no longer than `most` - or undefined,
 // no time for one.
 export const postHold = (rng: Rng, most: number): number | undefined => {

@@ -549,6 +549,25 @@ const warriorsFrom = (from: number, to: number) =>
 		to,
 	}));
 
+// The Palace of Auburn Hills: pale concrete and plaster, dark blue ways out
+// under its upper level, warm walls in its suites.
+const PALACE = {
+	cream: "#a9a294",
+	plaster: "#8f897d",
+	slab: "#8a857b",
+	tread: "#77726a",
+	riser: "#55524d",
+	boxFront: "#1c2540",
+	suiteWall: "#8f7f66",
+	tunnelWall: "#35322f",
+	steel: "#8d8a80",
+	ceiling: "#5b574f",
+};
+const PALACE_FLOOR = { side: 6, end: 9, color: "#9b9d92" };
+const pistonsFrom = (from: number, to: number) => [
+	{ abbrev: "DET", region: "Detroit", from, to },
+];
+
 // THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
 // arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
 // bowl-<key>-light.webp - for the team that plays there, from the season it
@@ -582,7 +601,8 @@ type ArenaBowl = {
 	// came later.
 	old?: true;
 	// The front of an old one's balcony, where it isn't painted signs all along:
-	// bare, this color - or signs lit from within.
+	// bare, this color - or signs lit from within. (A newer one's, from before it
+	// had a screen along it: bare too.)
 	fronts?: OldFronts;
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
@@ -1149,6 +1169,62 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#5f6167",
 		},
 		board: "hoop",
+	},
+	// The Palace of Auburn Hills (the Pistons' from the fall of 1988 to the spring
+	// of 2017; torn down since), off its photos of 1990 to 2017. The stands stayed
+	// as they were; over the court hung three boards, one after the other. The
+	// first, between four tall posts; bare concrete along the upper level.
+	palace89: {
+		v: 1,
+		file: "palace",
+		homeBench: "right",
+		old: true,
+		homes: pistonsFrom(1989, 1999),
+		colors: PALACE,
+		floor: PALACE_FLOOR,
+		fronts: "#8f897d",
+		board: "mast",
+	},
+	// The second (it was fifteen years old when they took it down in 2014): four
+	// screens between two rings.
+	palace00: {
+		v: 1,
+		file: "palace",
+		homeBench: "right",
+		homes: pistonsFrom(2000, 2004),
+		colors: PALACE,
+		floor: PALACE_FLOOR,
+		fronts: "#8f897d",
+		board: "collarBare",
+	},
+	// A screen all along the upper level, and lit rings (put in in 2004).
+	palace: {
+		v: 1,
+		homeBench: "right",
+		homes: pistonsFrom(2005, 2014),
+		colors: PALACE,
+		floor: PALACE_FLOOR,
+		board: "collar",
+	},
+	// The third board, and a second screen along the last suites (the fall of
+	// 2014).
+	palace15: {
+		v: 1,
+		homeBench: "right",
+		homes: pistonsFrom(2015, 2015),
+		colors: PALACE,
+		floor: PALACE_FLOOR,
+		board: "piston",
+	},
+	// All its seats up to the suites black.
+	palace16: {
+		v: 1,
+		file: "palace15",
+		homeBench: "right",
+		homes: pistonsFrom(2016, 2017),
+		colors: PALACE,
+		floor: PALACE_FLOOR,
+		board: "piston",
 	},
 	// Little Caesars Arena (opened for 2017-18).
 	detroit: {
