@@ -95,6 +95,13 @@ const STARTER = 0.19;
 export const nextToStarters = (patience: number): number =>
 	patience === 0 ? 0 : patience - STARTER;
 
+// (Everybody lets it go so much sooner than the planner has him: he waits till he
+// is near enough to throw it - throwFrom.ts nearEnough - and the man he had it from
+// is no way out any more - gaveIt.ts. Without it touches off a pass over 5 s were
+// 7.5 in 100 of whole games, NBA 5.8; 2,102 NBA trips played on, 6.8 and 5.9 with
+// it, theirs 6.1, and as many passes a trip as theirs.)
+export const LETS = 1.12;
+
 // The rate he lets it go next to an ordinary man's.
 export const passRate = (patience: number, first: boolean, w = 1): number =>
 	Math.exp(-w * PASSES[first ? 0 : 1]! * patience);

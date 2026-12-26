@@ -1,5 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { crewAt, crewFor } from "./crew.ts";
+import { inOnePicture } from "./evaluate.ts";
+import { forNext, nextBegun } from "./keepRound.ts";
 import { bodyOf } from "./poses.ts";
 import { cutAhead, momentAt } from "./scene.ts";
 import { compile, gidOf } from "./testGame.ts";
@@ -90,5 +92,42 @@ describe("a cut worked out ahead", () => {
 		assert.isBelow(left[1]! / left[0]!, 0.15);
 		// (And no one piece of it most of the work.)
 		assert.isBelow(most, 0.35);
+	});
+
+	// (Room for so many steps of the play and of the next: the play's own had
+	// what was made ready for the next out again before it was cut to.)
+	test("and all of it still there, made ready from the start of a long play before", () => {
+		const left = [true, false].map((held) => {
+			const { tl, crew, roster } = staged();
+			const from = tl.end * 0.3;
+			const next = tl.end * 0.8;
+			const show = (t: number, cut: boolean) => {
+				momentAt(tl, t, roster, bodyFor, { rate: 1, wall: t }, cut);
+			};
+			const cold = putBy(() => {
+				show(next, true);
+			});
+			// (Put out again, what that kept: another long play.)
+			for (let t = from - 12_000; t < from; t += 40) {
+				show(t, t === from - 12_000);
+			}
+			const made = nextBegun();
+			const pieces = cutAhead(tl, next, roster, bodyFor, crew);
+			const share = Math.ceil(pieces.length / 30);
+			for (let t = from; t < from + 9000; t += 40) {
+				show(t, t === from);
+				for (const piece of pieces.splice(0, share)) {
+					inOnePicture(held ? () => forNext(made, piece) : piece);
+				}
+			}
+			assert.strictEqual(pieces.length, 0);
+			return (
+				putBy(() => {
+					show(next, true);
+				}) / cold
+			);
+		});
+		assert.isBelow(left[0]!, 0.15);
+		assert.isAbove(left[1]!, 2 * left[0]!);
 	});
 });

@@ -398,6 +398,7 @@ import {
 	keptBy,
 	onBallShare,
 } from "./keepBall.ts";
+import { keepIn, PLAYS_KEPT } from "./keepRound.ts";
 import { heldClear, newSolid, solidInto } from "./ownBody.ts";
 
 // WHERE EVERYTHING IS AT A MOMENT.
@@ -2638,31 +2639,9 @@ const paceOn = (run: Run, t: number): number => {
 	const b = Math.min(run.s1, u + 4);
 	return b > a ? ((alongRun(run, b) - alongRun(run, a)) * 1000) / (b - a) : 0;
 };
-// KEPT ONLY ROUND NOW. What is worked out once a run, or once a footfall,
-// and kept for the frames after (see steppingOf, fallsMemo, leadsLeft,
-// footAt) is wanted again only round the moment being shown - the game is
-// watched one way, on through it. Kept, all of it, every run of every man
-// by the fourth quarter is hundreds of megabytes - a phone slowed to a
-// crawl, and the picture made coarser to keep up (see resolution.ts). So
-// each man's keeps only the last so many put in: the oldest goes as a new
-// one comes. (Wanted again - played back, say - it is just worked out
-// again, the same.)
-//
-// Now is TWO PLACES, for the last seconds of a play: this one, and where the
-// next begins, worked out a piece between each two frames (see scene.ts's
-// cutAhead). Room for one of them only, and each has the other's out - both
-// worked out over again every frame, till the cut. So what every frame asks
-// for of a few seconds round it has room for a play and the next: PLAYS_KEPT
-// times what one of them takes.
-const PLAYS_KEPT = 2;
+// (How much of what is kept round now: see keepRound.ts.)
 const KEEP_RUNS = 96;
 const KEEP_FOOTFALLS = 256;
-const keepIn = <K, V>(m: Map<K, V>, k: K, v: V, most: number) => {
-	m.set(k, v);
-	if (m.size > most) {
-		m.delete(m.keys().next().value!);
-	}
-};
 // WORKED OUT ONCE FOR A PIECE OF THE GAME, as it goes in one picture of it: a
 // pass caught, a ball picked up, by who does it there. The pieces themselves -
 // a flight of the ball, an act - are in every picture of the game further on,
@@ -8995,10 +8974,7 @@ const doingAt = (
 		d = doingNow(tl, tr, t, spotAt(tr, t));
 		// (The longest kept is the first to go: no frame has to work them
 		// all out again at once.)
-		if (kept.at.size >= DOING_KEEP) {
-			kept.at.delete(kept.at.keys().next().value!);
-		}
-		kept.at.set(t, d);
+		keepIn(kept.at, t, d, DOING_KEEP);
 	}
 	return d;
 };
@@ -11894,10 +11870,7 @@ const evalPlain = (
 		let at = byT.get(t);
 		if (!at) {
 			at = new Map();
-			byT.set(t, at);
-			if (byT.size > MEMO_MOMENTS) {
-				byT.delete(byT.keys().next().value!);
-			}
+			keepIn(byT, t, at, MEMO_MOMENTS);
 		}
 		at.set(pid, st);
 	}
@@ -21111,10 +21084,7 @@ const joltsIn = (tl: CourtTimeline, c: number): Jolt[] => {
 			}
 		}
 	}
-	byC.set(c, jolts);
-	if (byC.size > JOLT_KEEP) {
-		byC.delete(byC.keys().next().value!);
-	}
+	keepIn(byC, c, jolts, JOLT_KEEP);
 	return jolts;
 };
 // Normalized collision impulse only. A slow post lean or an earlier
@@ -22138,10 +22108,7 @@ const tipOn = (tl: CourtTimeline, tr: Track, g: number): Leant | undefined => {
 	}
 	const load = loadOn(tl, tr, g * TIP_DT);
 	const v = load && { load, push: pushOf(load), tip: tipOf(load) };
-	m.set(g, v);
-	if (m.size > TIP_KEEP) {
-		m.delete(m.keys().next().value!);
-	}
+	keepIn(m, g, v, TIP_KEEP);
 	return v;
 };
 const tipAt = (

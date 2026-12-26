@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2230,
+		date: "2026-12-26",
+		text: "3D games on phones no longer skip a few pictures just before each cut to the next key play or replay. The next play used to be made ready all at once in the last moments before the cut. Now that is spread over the whole play before it.",
+	},
+	{
+		n: 2229,
+		date: "2026-12-26",
+		text: "In 3D games, players throw far fewer long passes over the defense, close to how many NBA teams throw. They come nearer to each other before the ball is thrown, and a player who has just passed moves on instead of getting it straight back.",
+	},
+	{
 		n: 2228,
 		date: "2026-12-26",
 		text: "In real-players leagues, the Pistons play their 3D home games from 1989 to 2017 in the Palace of Auburn Hills, to its real sizes: the open suites with red chairs between two rings of plum seats, the upper level under a last ring of suites, and the real section numbers. It changes as the building did: the scoreboard between four tall posts through 1999, the one with four screens after it, the lit board along the upper level from 2005, and from 2015 the giant scoreboard built like an engine.",
