@@ -2475,6 +2475,42 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "glow":
+			// One flat light, in the brighter of the home team's colors (the O under
+			// Matthew Knight Arena's).
+			return {
+				key: `glow|${home.accent}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = home.accent;
+					ctx.fillRect(0, 0, w, h);
+				},
+			};
+		case "sheen": {
+			// Bare metal in a light of the home team's color, washed from below and
+			// from above (the O's of Matthew Knight Arena's): its faces dim on the
+			// left, its edges bright on the right.
+			const light = luminance(home.main) < 0.02 ? home.accent : home.main;
+			const metal = [167, 166, 159];
+			const plain = `rgb(${rgbOf(light)
+				.map((c, i) => Math.round(c * 0.5 + metal[i]! * 0.5))
+				.join(",")})`;
+			return {
+				key: `sheen|${light}`,
+				paint: (ctx, w, h) => {
+					for (const [x, dim] of [
+						[0, -0.55],
+						[w / 2, 0],
+					] as const) {
+						const g = ctx.createLinearGradient(0, 0, 0, h);
+						g.addColorStop(0, shade(light, dim + 0.1));
+						g.addColorStop(0.45, shade(plain, dim));
+						g.addColorStop(1, shade(light, dim + 0.2));
+						ctx.fillStyle = g;
+						ctx.fillRect(x, 0, w / 2 + 1, h);
+					}
+				},
+			};
+		}
 		case "drop":
 			// What hangs down in the middle of a ring's side (United Supermarkets
 			// Arena's), narrower at its foot: the home team's logo on its color.

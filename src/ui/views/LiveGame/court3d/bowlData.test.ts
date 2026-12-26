@@ -618,7 +618,7 @@ describe("the real buildings", () => {
 		}
 		assert.sameMembers(
 			[...four],
-			["college4", "chaifetz", "moody", "oconnell"],
+			["college4", "chaifetz", "moody", "oconnell", "knight"],
 		);
 	});
 

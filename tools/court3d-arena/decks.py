@@ -81,7 +81,8 @@
 #     is another kind;
 #     handrails: False, none up its aisles; "loops": short ones, a post and a
 #     loop each;
-#     seatW (ft); sit: how far a seat's middle is in front of its row's back
+#     seatW (ft); pad: how far its ends its seats keep (0.6; a pair: its first
+#     end, its last; None: another deck's rows go right on there); sit: how far a seat's middle is in front of its row's back
 #     (1.1; less than 0: behind it, on the edge of the row over it, as a bench
 #     along that one's front is); z0 0: its first row is the floor itself, its
 #     bench at the back of it; stepMats [(from row, step, riser), ...] its aisles'
@@ -684,19 +685,22 @@ def build(k, spec):
     # ---- Rows of seats ----
     SW = k["SEAT_W"]
 
-    def seat_run(ua, ub, d, z, holes, kind, width=SW, last=None):
+    def seat_run(ua, ub, d, z, holes, kind, width=SW, last=None, on=(None, None)):
         # Seats along [ua, ub] as far out as d, but for the holes: each run
         # between them filled evenly from its own two ends. last: (the kind of
-        # the one at an end by an aisle, the aisles' holes).
+        # the one at an end by an aisle, the aisles' holes). on: the ends where
+        # another deck's row goes right on: a run that comes there is filled from it.
         for run in runs(ua, ub, holes, 2.0):
             pts = [P(u, d, 0) for u in run]
             s = [0.0]
             for p, q in zip(pts, pts[1:]):
                 s.append(s[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
-            n = int((s[-1] - 0.3) / width)
+            goes = -1 if on[0] is not None and abs(run[0] - on[0]) < 1e-6 else 1 if on[1] is not None and abs(run[-1] - on[1]) < 1e-6 else 0
+            n = int((s[-1] - (0.15 if goes else 0.3)) / width)
+            off = goes * (s[-1] - n * width) / 2
             j = 0
             for i in range(n):
-                t = s[-1] / 2 + (i - (n - 1) / 2) * width
+                t = s[-1] / 2 + (i - (n - 1) / 2) * width + off
                 while j < len(s) - 2 and s[j + 1] < t:
                     j += 1
                 f = (t - s[j]) / max(1e-9, s[j + 1] - s[j])
@@ -809,7 +813,19 @@ def build(k, spec):
                     return about(u, d_(De), wy["w"] / 2 + 0.25)
                 if not FLATS:
                     return u, hu
-                u = sq(u, (D[wy["rows"][0]] + D[wy["rows"][1]]) / 2, De)
+                Dw = (D[wy["rows"][0]] + D[wy["rows"][1]]) / 2
+                if "face" in wy and spec.get("bends"):
+                    # (Slanted through its rows: along its own line, as wide as that
+                    # and a row's depth make it.)
+                    f = math.radians(wy["face"])
+                    x, y, _ = P(u, d_(Dw), 0)
+                    x, y = abs(x - 47.0), abs(y - 25.0)
+                    v = on_line(w[3], ((x, y), (x + 9.0 * math.sin(f), y + 9.0 * math.cos(f))), De)
+                    v = u + ((v - u + L / 2) % L - L / 2)
+                    nx, ny = outward(v, d_(De))
+                    k = max(0.5, abs(nx) * abs(math.sin(f)) + abs(ny) * math.cos(f))
+                    return about(v, d_(De), (wy["w"] / 2 + 0.25) / k + rd / 2 * math.sqrt(1 - min(1.0, k) ** 2) / k)
+                u = sq(u, Dw, De)
                 # (To the middle of its walls: a row's end by a bend isn't quite
                 # square to them.)
                 return about(u, d_(De), wy["w"] / 2 + (0.25 if spec.get("bends") else 0.0))
@@ -1074,11 +1090,14 @@ def build(k, spec):
                     # the path's own start: a gap there, up a section's middle.)
                     a, b = hs[0][0], hs[0][0] + L
                 # (By each end's own feet: a unit of u is many of them past a bend.)
-                pads = [feet_to_u(e, d_(Dm), dk.get("pad", 0.6)) if edge else 0.0 for e in (a, b)]
+                pad = dk.get("pad", 0.6)
+                pad = pad if isinstance(pad, tuple) else (pad, pad)
+                pads = [feet_to_u(e, d_(Dm), p or 0.0) if edge else 0.0 for e, p in zip((a, b), pad)]
+                goes_on = [e if p is None else None for e, p in zip((a, b), pad)]
                 for k0, k1, kd in styles(dk, r, region, a + pads[0], b - pads[1]):
                     if kd == "none":
                         continue
-                    seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind, dk["rows"]) if mix and (kd or kind) in mix else checked(checks[kd or kind], r) if (kd or kind) in checks else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
+                    seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind, dk["rows"]) if mix and (kd or kind) in mix else checked(checks[kd or kind], r) if (kd or kind) in checks else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None, goes_on)
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True) == "loops":
                 # (Short ones, each a post and a loop back down from its head,

@@ -3151,6 +3151,31 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#d5d0c0",
 		},
 	},
+	// Matthew Knight Arena in Eugene (Oregon, its reference pictures:
+	// 4-bowl-knight): eight straight sides in bare concrete and black chairs, one
+	// end the students' benches on a wall with a long wall slanting down each side
+	// of it, a loge under the upper deck everywhere else; the board an open ring
+	// with a big O standing in it.
+	knight: {
+		v: 1,
+		tier: 4,
+		board: "hollow",
+		homeBench: "right",
+		colors: {
+			concrete: "#5c5b58",
+			tread: "#6c6b68",
+			riserL: "#77756f",
+			concreteL: "#8a8884",
+			tunnelFloor: "#4c4d51",
+			cream: "#c9bfa6",
+			boxFront: "#4a4e56",
+			woodLight: "#c9b58e",
+			suiteCeil: "#a39e92",
+			tunnelWall: "#1c1b1b",
+			suiteAccent: "#7d7b78",
+			steel: "#3e4148",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

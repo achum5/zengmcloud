@@ -158,6 +158,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // build_pillow too); Carver-Hawkeye Arena's four leaning in at their feet, a
 // painted badge in each corner between them, a round mark under it, a long one over
 // each side's upper seats and each end's (its build_facet).
+// "hollow" is Matthew Knight Arena's: a round frame open in the middle with a big
+// O standing in it each way, four screens leaning in under its top ring, the
+// score's ring at its foot with a flat O under that; and a board over each corner
+// (its build_hollow).
 // Before there were screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
@@ -244,6 +248,7 @@ export const BUILDING_BOARDS = [
 	"bolster",
 	"convex",
 	"facet",
+	"hollow",
 	"sails",
 	"taper",
 	"billow",
@@ -576,6 +581,7 @@ const FILES: Record<BoardFile, number> = {
 	bolster: 1,
 	convex: 2,
 	facet: 1,
+	hollow: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,

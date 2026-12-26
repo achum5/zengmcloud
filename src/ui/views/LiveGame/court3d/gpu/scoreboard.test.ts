@@ -72,6 +72,8 @@ const NAMES = new Set([
 	// under them, the ring it is in.)
 	"badge",
 	"badgeRound",
+	"sheen",
+	"glow",
 	"rim",
 	// (Levien Gymnasium's: the old scoreboard on its wall.)
 	"digits",
@@ -453,6 +455,7 @@ describe("the boards over center court built in Blender", () => {
 		"bolster",
 		"convex",
 		"facet",
+		"hollow",
 		"sails",
 		"taper",
 		"billow",
