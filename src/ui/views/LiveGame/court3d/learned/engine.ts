@@ -107,6 +107,8 @@ import {
 	cornerThree,
 	ownHoldLogs,
 	ownKeep,
+	comeNear,
+	farFromShot,
 	ownWay,
 	playedOn,
 } from "./ownTouch.ts";
@@ -160,8 +162,6 @@ import {
 	FORM_ROOM,
 	formClass,
 	formRoom,
-	passLenOf,
-	passLenRow,
 	MATE_CAP,
 	MATE_REACH,
 	MATE_RIM,
@@ -337,6 +337,10 @@ import {
 } from "./meetRim.ts";
 import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import {
+	passLenOf,
+	passLenRow,
+	LONG_OFF,
+	nearEnough,
 	throwFromOf,
 	throwFromRow,
 	screenGoneOf,
@@ -344,6 +348,7 @@ import {
 	throwGoneOf,
 	throwGoneRow,
 } from "./throwFrom.ts";
+import { soonFar } from "./soonFar.ts";
 import {
 	PASS_SCREEN,
 	PASS_SCR_D,
@@ -376,6 +381,7 @@ import { passAirMs } from "./passAir.ts";
 import {
 	atRate,
 	keepMore,
+	LETS,
 	passRate,
 	nextToStarters,
 	patienceOf,
@@ -515,7 +521,9 @@ import {
 	RUN_FROM,
 	smoothOn,
 	TO_CATCH_W,
+	TO_THROW_W,
 	toCatch,
+	toThrow,
 } from "./oneWay.ts";
 import {
 	type AtScreen,
@@ -526,6 +534,7 @@ import {
 	USE_CLOSE,
 	USE_KEEP,
 	USE_KG_MAX,
+	USE_NEAR,
 	USE_OFF_TAU,
 	USE_SHOT_LAST,
 	USE_TAU,
@@ -547,6 +556,7 @@ import {
 	stepBack,
 } from "./spacing.ts";
 import { type TeamSystems, tiltAtLevel } from "./systems.ts";
+import { backAgain, GAVE_ON, othersThen } from "./gaveIt.ts";
 import { HAND_FT, handAt } from "./handoff.ts";
 import {
 	HAND_LATE,
@@ -710,14 +720,16 @@ const FORM_OUT = {
 // pass to come, handUse.ts handCall: at 0 a few more than NBA teams', those
 // that just happen on top; -0.6 was 26 per 100 trips in whole games now that
 // a pass on its way can still turn into one, NBA teams 21; and -1.6 now that
-// it is asked till it goes and they no longer run past each other with it. With the screens
+// it is asked till it goes and they no longer run past each other with it; -1.4
+// now that the man who threw it seldom has it straight back, gaveIt.ts: 24 at
+// -0.9. With the screens
 // off the ball planned beside them, not in turn with them - scrOff - and the
 // first of a trip by upScreen.ts, 5 is 64 per 100 trips in whole games, NBA
 // teams 68; at 13 two mates were by the ball a fifth more of the time. 7 now
 // that he is asked to come no faster than he can - askedOf - and a few more of
 // them are not set: 72 of the NBA's own trips' starts to 68 at 5, NBA 70. 10 with
 // both sides of the floor kept - balance.ts - which costs a few: 67 at 7, 70 now.)
-const ACT_ODDS = [0, 10, -1.6, 0, 0, 0, 0, -1];
+const ACT_ODDS = [0, 10, -1.4, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
@@ -3164,6 +3176,7 @@ export const playLearned = (
 	// (And how hard he is kept to his way to his key.)
 	const keyW = cfg.keyW ?? KEY_W;
 	const toCatchW = cfg.toCatchW ?? TO_CATCH_W;
+	const toThrowW = cfg.toThrowW ?? TO_THROW_W;
 	// (And the man with it for how far in he may go before his throw:
 	// driveLate.ts.)
 	const lateRng = rngOf((seed ^ 0x85ebca6b) >>> 0);
@@ -3674,7 +3687,20 @@ export const playLearned = (
 		} else {
 			// (No later than a pass to him can come - off him and back, if he
 			// has it now.)
-			const hi = rel - goT - (first ? 2 : 1) * (HOLD_LEAST + 2);
+			// (And no sooner than the two of them can be a pass apart.)
+			const hi =
+				rel -
+				goT -
+				(first
+					? 2 * (HOLD_LEAST + 2)
+					: HOLD_LEAST +
+						2 +
+						comeNear(
+							Math.hypot(
+								st.hist[0]![holder]![0] - st.hist[0]![shooter]![0],
+								st.hist[0]![holder]![1] - st.hist[0]![shooter]![1],
+							),
+						));
 			if (hi >= lastF) {
 				const lg = new Float64Array(hi - lastF + 1);
 				ownHoldLogs(
@@ -4034,11 +4060,12 @@ export const playLearned = (
 			}
 		} else {
 			// (As long as he keeps it, who he is - patience.ts.)
-			const lets = passRate(
-				npass === 0 ? startPatience : patience[holder]!,
-				npass === 0,
-				PT[0],
-			);
+			const lets =
+				passRate(
+					npass === 0 ? startPatience : patience[holder]!,
+					npass === 0,
+					PT[0],
+				) * LETS;
 			for (const d of dt) {
 				atRate(d, lets);
 			}
@@ -4123,11 +4150,30 @@ export const playLearned = (
 		// trips replayed.)
 		const wayOn = (cfg.ownWay ?? 1) !== 0 && Number.isFinite(ownL) && ownL >= 0;
 		const onWay = (j: number, c: number): number => {
-			if (!wayOn || j === shooter) {
+			if (j === shooter || holder === shooter) {
 				return 1;
 			}
-			const w = ownWay((rem - lastTo - c) / 10, apart(j, shooter));
-			return w * w;
+			const off = apart(j, shooter);
+			const w = wayOn ? ownWay((rem - lastTo - c) / 10, off) : 1;
+			return w * w * farFromShot(off);
+		};
+		// (Asked again with it in his hands a while: how far off a man can be
+		// and catch it that soon - soonFar.ts.)
+		const soonOn = (cfg.soonFar ?? 1) !== 0 && !look;
+		// (And the man he had it from, as seldom straight back as NBA men gave it
+		// back: gaveIt.ts.)
+		const gave = !look && npass > 0 ? mates.indexOf(lastPasser) : -1;
+		const others = gave >= 0 ? othersThen(pick, dt, gave) : undefined;
+		const inTime = (j: number, c: number): number => {
+			const far = soonOn ? soonFar(since > 0, c, apart(holder, j)) : 1;
+			return others === undefined
+				? far
+				: far *
+						(j === lastPasser
+							? backAgain((since + c) / 10)
+							: others[
+									Math.min(others.length - 1, Math.max(0, (since + c) >> 1))
+								]!);
 		};
 		// (Looking elsewhere, due to let it go: only a man who can have it
 		// now, the ball there within `look` tenths of as soon as it can be,
@@ -4257,6 +4303,7 @@ export const playLearned = (
 						const e =
 							(Math.exp(d[b]! - mx) / 2) *
 							playedOn((rem - c) / 10) *
+							inTime(shooter, c) *
 							placeOdds(ks, c);
 						early[c - eLo] = Math.log(Math.max(e, 1e-30));
 						sum += e;
@@ -4339,7 +4386,10 @@ export const playLearned = (
 					const h = Math.min(hp.length - 1, rem - c + off);
 					if (b < d.length && h >= 0) {
 						const lo = Math.max(0, h - OWN_SLACK);
-						fit += (Math.exp(d[b]! - mx) / 2) * (cum[h + 1]! - cum[lo]!);
+						fit +=
+							(Math.exp(d[b]! - mx) / 2) *
+							inTime(shooter, c) *
+							(cum[h + 1]! - cum[lo]!);
 					}
 				}
 				lp[q] = lp[q]! + Math.log(Math.max(fit / all, 1e-6));
@@ -4357,7 +4407,8 @@ export const playLearned = (
 				const e = Math.exp(d[b]! - mx);
 				all += e;
 				if (b >= lo && b < hi) {
-					fit += e * onWay(mates[q]!, 2 * b + 1 - since);
+					const c = 2 * b + 1 - since;
+					fit += e * onWay(mates[q]!, c) * inTime(mates[q]!, c);
 				}
 			}
 			lp[q] = lp[q]! + Math.log(Math.max(fit / all, 1e-6));
@@ -4379,7 +4430,8 @@ export const playLearned = (
 			let odds = 0;
 			for (let b = lo; b < Math.min(hi, d.length); b++) {
 				const c = 2 * b + 1 - since;
-				const e = Math.exp(d[b]! - mx) * onWay(mates[q]!, c);
+				const e =
+					Math.exp(d[b]! - mx) * onWay(mates[q]!, c) * inTime(mates[q]!, c);
 				all += e;
 				odds += e * placeOdds(q, c);
 			}
@@ -4513,6 +4565,11 @@ export const playLearned = (
 				lc.set(lcJ);
 			}
 		}
+		if (lc && soonOn) {
+			for (let c = cLo; c <= cHi; c++) {
+				lc[c - cLo] = lc[c - cLo]! + Math.log(inTime(j, c));
+			}
+		}
 		if (isEarly) {
 			if (look) {
 				// (Off a screen, to play it on: when they were caught too.)
@@ -4546,7 +4603,11 @@ export const playLearned = (
 			if (j !== shooter) {
 				for (const [b, d] of dl.entries()) {
 					const c = 2 * b + 1 - since;
-					dl[b] = d + Math.log(placeOdds(k, c)) + Math.log(onWay(j, c));
+					dl[b] =
+						d +
+						Math.log(placeOdds(k, c)) +
+						Math.log(onWay(j, c)) +
+						Math.log(inTime(j, c));
 				}
 			}
 			const b = pickFrom(dl, rng);
@@ -7372,39 +7433,28 @@ export const playLearned = (
 			// (Off the man it is for, the man throwing it, the shooter, by where
 			// he has it: FORM_ROOM, mateRoom.ts.)
 			const FR = cfg.formRoom ?? FORM_ROOM;
-			// (The man throwing it, by how long a pass that makes it: PASS_LEN.)
+			// (The man throwing it, by how long a pass that makes it, how far out he
+			// throws it from and how far off that is: throwFrom.ts.)
 			// (Into the post from no nearer than NBA ones were: postUp.ts.)
-			const lenW = cfg.passLen ?? 1;
-			if (q === 0 && pre > 0 && lenW > 0) {
-				const row = passLenRow(dt);
+			if (q === 0 && pre > 0 && p) {
 				const into =
 					posted !== undefined &&
-					p?.j === shooter &&
+					p.j === shooter &&
 					rem - p.dtf <= lastTo + OWN_SLACK;
-				for (let cell = 0; cell < lg.length; cell++) {
-					const len = Math.hypot(
-						CX[cell]! - endk[2 * pre]!,
-						CY[cell]! - endk[2 * pre + 1]!,
-					);
-					lg[cell] =
-						lg[cell]! + lenW * passLenOf(row, len) + (into ? postFeed(len) : 0);
-				}
-			}
-			// (And by how far out NBA men threw one that long on: throwFrom.ts.)
-			const fromW = cfg.throwFrom ?? 1;
-			if (q === 0 && pre > 0 && fromW > 0) {
-				const toShoot =
-					p !== undefined && p.j === shooter && jumper && rem - p.dtf <= 10;
-				const row = throwFromRow(dt, toShoot);
+				const toShoot = p.j === shooter && jumper && rem - p.dtf <= 10;
+				const long = passLenRow(dt, toShoot);
+				const from = throwFromRow(dt, toShoot);
 				const gone = throwGoneRow(dt, toShoot);
 				for (let cell = 0; cell < lg.length; cell++) {
 					const cx = CX[cell]!;
 					const cy = CY[cell]!;
+					const len = Math.hypot(cx - endk[2 * pre]!, cy - endk[2 * pre + 1]!);
 					lg[cell] =
 						lg[cell]! +
-						fromW *
-							(throwFromOf(row, Math.hypot(cx - RIM_X, cy - RIM_Y)) +
-								throwGoneOf(gone, Math.hypot(cx - pos0[0]!, cy - pos0[1]!)));
+						passLenOf(long, len) * (screened === undefined ? 1 : LONG_OFF) +
+						(into ? postFeed(len) : 0) +
+						throwFromOf(from, Math.hypot(cx - RIM_X, cy - RIM_Y)) +
+						throwGoneOf(gone, Math.hypot(cx - pos0[0]!, cy - pos0[1]!));
 				}
 			}
 			if (q === 0 && pre > 0 && screened !== undefined) {
@@ -7500,10 +7550,16 @@ export const playLearned = (
 				const uy = vel0[2 * q + 1]! / pace;
 				const at = pos0[2 * q]! * ux + pos0[2 * q + 1]! * uy;
 				const row = formWay(cfg.formWay ?? FORM_WAY, dt, pace);
+				// (The man who gave it up, further on: gaveIt.ts.)
+				const on =
+					npass > 0 && slots[q] === lastPasser
+						? formWay(GAVE_ON, dt, 0)
+						: undefined;
 				for (let cell = 0; cell < lg.length; cell++) {
 					const cx = CX[cell]!;
 					const cy = CY[cell]!;
-					lg[cell] = lg[cell]! + row(cx * ux + cy * uy - at);
+					const ahead = cx * ux + cy * uy - at;
+					lg[cell] = lg[cell]! + row(ahead) + (on ? on(ahead) : 0);
 				}
 			}
 			// (And as far from where he is going now as NBA men: FORM_MISS.)
@@ -7611,9 +7667,19 @@ export const playLearned = (
 				continue;
 			}
 			laid[i] = now;
-			const x = sc ? sc.spot![0] : gen[(t * 10 + i) * 2]!;
-			const y = sc ? sc.spot![1] : gen[(t * 10 + i) * 2 + 1]!;
 			const from = Math.max(t, WPA[i]!, sc ? Math.min(sc.end, by) : 0);
+			// (Till it starts he is on his way to where he was laid. Taken as stood
+			// where he is now till then, a man to set a screen 3 s on was told to
+			// stay out by half court for it.)
+			const on = Math.min(1, (from - t) / (kt - t));
+			const now0 = gen[(t * 10 + i) * 2]!;
+			const now1 = gen[(t * 10 + i) * 2 + 1]!;
+			const x = sc
+				? sc.spot![0]
+				: now0 + (S.KXY[(kt * 10 + i) * 2]! - now0) * on;
+			const y = sc
+				? sc.spot![1]
+				: now1 + (S.KXY[(kt * 10 + i) * 2 + 1]! - now1) * on;
 			// (Where he is by the catch, on his way to his place.)
 			const a = Math.min(1, Math.max(0, (kt - from) / Math.max(1, by - from)));
 			const ax = x + (WPX[i]! - x) * a;
@@ -8233,12 +8299,20 @@ export const playLearned = (
 			top - 1e-6,
 			LW0.flight ? flightNear(t, c - 1) : laneNear(t, plan.j, LW0.ends, 0),
 		);
-		const ok = wayOk(t, e);
+		// (Still on his way to where he throws it from: throwFrom.ts.)
+		const near = nearEnough(
+			d -
+				Math.hypot(
+					plan.lx - S.KXY[(keysAt * 10 + holder) * 2]!,
+					plan.ly - S.KXY[(keysAt * 10 + holder) * 2 + 1]!,
+				),
+		);
+		const ok = wayOk(t, e) * near;
 		if (ok >= 1 || rng.next() < ok) {
 			return false;
 		}
 		// (The pass to the shooter: only while waiting opens it.)
-		if (shot && LW0.flight) {
+		if (shot && near >= 1 && LW0.flight) {
 			const L = Math.min(LW0.opening, plan.by - c);
 			if (L < 1 || Math.min(top - 1e-6, flightNear(t + L, c - 1 + L)) <= e) {
 				return false;
@@ -11727,6 +11801,8 @@ export const playLearned = (
 			let usKey = 0;
 			// (At a screen of his own.)
 			let atScr = false;
+			// (And how far the mate setting it is from the man it is on, ft.)
+			let scrGap = Infinity;
 			// (By one set for him: how far he goes in the next 0.4 s, ft.)
 			let offGround = -1;
 			let ofOn = false;
@@ -11880,6 +11956,7 @@ export const playLearned = (
 							}
 							usOn = true;
 							atScr = true;
+							scrGap = tau >= 0 ? 0 : kg;
 							const toW = cfg.useToW ?? USE_TO_W;
 							if (toW > 0 && (ts > 0 || tau >= 0)) {
 								const v = normalCdf(useZ.toU);
@@ -12785,12 +12862,9 @@ export const playLearned = (
 					// (What is left to make up, and as much of it as he should.)
 					const mx = S.KXY[at]! - x0 - tx * 10 * T;
 					const my = S.KXY[at + 1]! - y0 - ty * 10 * T;
-					const g =
-						smoothOn(T, h) *
-						Math.min(
-							1,
-							keyMost(T) / Math.max(1e-6, Math.sqrt(mx * mx + my * my)),
-						);
+					const behind =
+						Math.sqrt(mx * mx + my * my) / keyMost(T, mx * tx + my * ty < 0);
+					const g = smoothOn(T, h) / Math.max(1, behind);
 					kpX = tx * 10 * h + mx * g;
 					kpY = ty * 10 * h + my * g;
 					// (No farther than he can go.)
@@ -12818,6 +12892,25 @@ export const playLearned = (
 					kpX = x0 + (goal[0] - x0) * a + tx * AHEAD * b;
 					kpY = y0 + (goal[1] - y0) * a + ty * AHEAD * b;
 					kpW = toCatchW / (miss * miss);
+				} else if (
+					toThrowW > 0 &&
+					i === holder &&
+					plan &&
+					!plan.hand &&
+					t >= goT &&
+					scrGap >= USE_NEAR &&
+					S.TE[t]! > 0 &&
+					!(WPA[i]! <= t && t < WPD[i]!)
+				) {
+					// (To where he throws it from as NBA men went there: toThrow. With a
+					// screen on his man he goes as men do off one: screenUse.ts.)
+					kpN = Math.min(AHEAD, S.TE[t]!);
+					const [a, b, miss] = toThrow(S.TE[t]! / 10);
+					const at = ((t + S.TE[t]!) * 10 + i) * 2;
+					const h = kpN / AHEAD;
+					kpX = x0 + (S.KXY[at]! - x0) * a * h + tx * kpN * b;
+					kpY = y0 + (S.KXY[at + 1]! - y0) * a * h + ty * kpN * b;
+					kpW = toThrowW / (miss * miss);
 				}
 			});
 			// (What the scoring below divides by - the same for every move:

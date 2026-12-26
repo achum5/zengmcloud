@@ -24,7 +24,7 @@ import { pow } from "../sameMath.ts";
 // Every 4 ft from 2 ft out, the last from 38 ft on: how much each place is to
 // count for the planner's catches to come out as theirs, against the shooter's
 // and the man keeping it, all taken together.
-const WHERE = [0.33, 0.37, 0.47, 0.6, 0.67, 0.79, 1.06, 0.88, 0.88, 0.83];
+const WHERE = [0.33, 0.37, 0.47, 0.6, 0.67, 0.79, 1.06, 0.88, 0.6, 0.12];
 
 // How much likelier than the planner has it, caught r ft from the rim.
 export const caughtAtOdds = (r: number): number => {

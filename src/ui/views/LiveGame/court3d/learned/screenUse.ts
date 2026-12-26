@@ -384,6 +384,9 @@ const USE_PLAN: number[][][] = [
 // (139,220 tenths, a screen set after it, 38 in 100, or not).
 const USE_KG = [1.5, 3.75, 5.25, 6.75, 8.25, 10, 12.5];
 export const USE_KG_MAX = 14;
+// (And that near, ft, he is using it: he goes by it alone, no longer to where he
+// is to throw it from. Held to that too he was off it at 8.3 ft/s, not 9.5.)
+export const USE_NEAR = 8;
 export const USE_CLOSE = 0.2;
 // prettier-ignore
 const USE_COME: number[][][] = [
