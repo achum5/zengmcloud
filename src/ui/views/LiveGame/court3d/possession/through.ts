@@ -4063,10 +4063,14 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			const t0 = durations
 				? (move === next ? first : t1 - durations[k]!)
 				: Math.max(floor, Math.min(move.t0, t1 - duration * share));
-			if (t0 >= t1 || needsRunShape(move, len(move), (t1 - t0) / 1000, move.v1 ?? 0)) {
+			if (t0 >= t1) {
 				return;
 			}
-			const shape = moveShape({ ...move, t0, t1 }, len(move));
+			// Waiting for help can stretch an eased stride below both
+			// endpoint speeds. Test the same braking curve we will play.
+			const trial = { ...move, t0, t1 };
+			fitStride(trial);
+			const shape = moveShape(trial, len(move));
 			if (shape.v0 !== (move.v0 ?? 0) || shape.v1 !== move.v1 || (
 				shape.vc > TOP_RUN && shape.vc >= originalPeak
 			)) {
@@ -4076,9 +4080,11 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			t1 = t0;
 		}
 		const clear = (tracks: ReadonlyMap<number, Track>) =>
-			edits.every(({ move, t0, t1, v0, v1 }) =>
-				driveStrideClear(tracks, tr, { ...move, t0, t1, v0, v1 }),
-			);
+			edits.every(({ move, t0, t1, v0, v1 }) => {
+				const trial = { ...move, t0, t1, v0, v1 };
+				fitStride(trial);
+				return driveStrideClear(tracks, tr, trial);
+			});
 		// The full acceleration ramp can put the first dribble in traffic.
 		// Shorten only that ramp, keeping all moving cuts and the plant fixed.
 		const delayStart = (tracks: ReadonlyMap<number, Track>) => {
@@ -4104,6 +4110,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 					edit.move.v0 = edit.v0;
 				}
 				edit.move.v1 = edit.v1;
+				fitStride(edit.move);
 			}
 		};
 		return {

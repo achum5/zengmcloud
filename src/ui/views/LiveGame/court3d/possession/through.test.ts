@@ -1329,6 +1329,17 @@ describe("on through the catch", () => {
 			const ahead = structuredClone(help);
 			const line = spotAt(clearLane, 1050).x - 1.4;
 			ahead.start.x = ahead.moves[0]!.from.x = ahead.moves[0]!.to.x = line;
+			const received = structuredClone(moving);
+			received.moves[0]!.v0 = 5.6;
+			assert.strictEqual(throughJumpers(new Map([[1, received], [2, ahead]]), ball), 1);
+			assert.isAbove(clearance(received, ahead), 1.5);
+			const cutTime = received.moves[1]!.t0;
+			assert.isAbove(cutTime, 700);
+			assert.strictEqual(received.moves[0]!.t0, 0);
+			assert.strictEqual(received.moves[0]!.v0, 5.6);
+			assert.isAtMost(runShape(4, cutTime / 1000, 5.6, 5.7).vc, 18);
+			assert.deepEqual(received.moves.slice(2), clearLane.moves.slice(2));
+			assert.closeTo((spotAt(received, cutTime - 0.1).x - spotAt(received, cutTime).x) * 10000, 5.7, 0.01);
 			assert.isBelow(clearance(clearLane, ahead), 1.5);
 			const outgoingOnly = structuredClone(moving);
 			delete outgoingOnly.moves[0]!.v1;
