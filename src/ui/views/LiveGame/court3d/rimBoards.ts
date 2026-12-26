@@ -10,6 +10,7 @@ import {
 	type JumboTeams,
 	type PicBox,
 } from "./jumbotron.ts";
+import { drumBoardPicture } from "./drumBoard.ts";
 import { drawBulbs, drawLed, gameCells } from "./led.ts";
 import { signPic } from "./oldBoards.ts";
 
@@ -310,6 +311,6 @@ export const rimBoardPicture = (
 		case "visionOverC":
 			return signPic(name, overs[2] ?? overs[0]);
 		default:
-			return undefined;
+			return drumBoardPicture(name, teams, live);
 	}
 };

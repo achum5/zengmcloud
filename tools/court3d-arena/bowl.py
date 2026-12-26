@@ -794,7 +794,8 @@ CROWN = SPEC.get("CROWN") if SPEC.get("ROOF") == "crown" else None
 # (HUNG, ROOF "hung" - the Forum's in Inglewood: a round roof on cables, from its
 # rim down to a ring of steel over the middle of the floor. All of it in feet out
 # from there. `ring`: (its inside, its outside, its foot, its top); `n` cables,
-# each `cable` (how thick) round, a fin across the ring at each; `dip`: [(feet
+# each `cable` (how thick) round (or a `rib` under the deck in its place: its
+# material, how wide, how deep), a fin across the ring at each; `dip`: [(feet
 # out, how high), ...], how they hang; the deck on them, `deck` ft over them
 # (ROOF_MAT); a pale ceiling round its rim, `cove`: [(feet out, how high), ...]
 # from its edge out to the wall, small lamps in it in rings (`downlights`: [feet
@@ -3991,7 +3992,10 @@ def build_hung():
         for (r0, z0), (r1, z1) in zip(line, line[1:]):
             up = H["deck"]
             face(CL, [at(a, r0, z0 + up), at(b, r0, z0 + up), at(b, r1, z1 + up), at(a, r1, z1 + up)], down)
-            pipe("steel", at(a, r0, z0), at(a, r1, z1), H["cable"], 4)
+            if H.get("rib"):
+                beam(H["rib"][0], at(a, r0, z0 + up - H["rib"][2] / 2), at(a, r1, z1 + up - H["rib"][2] / 2), *H["rib"][1:])
+            else:
+                pipe("steel", at(a, r0, z0), at(a, r1, z1), H["cable"], 4)
         # The ring: its two rims, the plate over it, the fins across.
         o = way(i + 0.5)
         for r, s_ in ((ri, -1), (ro, 1)):

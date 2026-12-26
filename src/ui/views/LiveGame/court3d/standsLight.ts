@@ -32,6 +32,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	newyork: [0.129, 0.023],
 	losangeles: [0.046, 0.008],
 	goldenstate: [0.129, 0.047],
+	oaklandColiseum: [0.07, 0.02],
+	oracleArena: [0.055, 0.02],
 	miami: [0.034, 0.007],
 	philadelphia: [0.04, 0.006],
 	chicago: [0.038, 0.025],

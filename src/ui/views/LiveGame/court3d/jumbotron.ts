@@ -2418,6 +2418,7 @@ export const boardPicture = (
 		case "door":
 		case "doorWide":
 		case "lower":
+		case "top":
 			// What the ribbon boards show, laid out to the ring's own length.
 			return {
 				key: `lower|${round}|${!!logo}`,
