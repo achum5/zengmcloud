@@ -240,6 +240,12 @@ export type Pose = {
 	yell: number;
 };
 
+// A table of poses, written out in a function run once: the code that puts one
+// together is by far more than the table, and a file's own code is held as long
+// as the page is - a function's is let go once it has run (3 MB, everywhere a
+// game is staged or drawn).
+const made = <T>(table: () => T): T => table();
+
 const BASE: Pose = {
 	hipN: -6,
 	kneeN: 14,
@@ -860,7 +866,7 @@ const CHAIR_LOWER = pose({
 });
 // (Up off the one foot, his other knee brought up: see passDump.)
 const DUMP_LEGS = { hipN: 78, kneeN: 92, hipF: -10, kneeF: 22, toe: 1 };
-const P = {
+const P = made(() => ({
 	// Standing easy but live, the way a man spaced out on the floor does:
 	// a little sunk at the knees, feet a shade wider than his hips and one
 	// a half step ahead, leaning into it, his arms hanging loose at his
@@ -1991,7 +1997,7 @@ const P = {
 		abF: -10,
 		lean: 2,
 	}),
-};
+}));
 
 // Hands up as a target for a pass on its way: out in front of his chest,
 // fingers up, palms to the ball.
@@ -2483,7 +2489,8 @@ const toesLift = (pitch: number) => {
 const HEEL_UP = 64;
 const HEEL_ON = 70;
 let heelUps:
-	{ most: number; pitch: Float64Array; over: Float64Array } | undefined;
+	| { most: number; pitch: Float64Array; over: Float64Array }
+	| undefined;
 const heelUp = (b: Body, of: "pitch" | "over", up: number): number => {
 	if (!heelUps) {
 		const foot = b.foot * 0.72;
@@ -3284,19 +3291,33 @@ const libraryShot = (
 	);
 };
 type LibraryAnim = JumperAnim | `${JumperAnim}_L` | `${JumperAnim}_R`;
+type LibraryAct = { kind: "act"; n: number; keys: [number, Pose][] };
+// (Each made as somebody first shoots it: a game has a dozen or two of these -
+// each man his own - of a hundred, and all of them were a third of every pose
+// there is, held everywhere a game is staged or drawn.)
+const shotLater = (make: () => [number, Pose][]): LibraryAct => {
+	let keys: [number, Pose][] | undefined;
+	return {
+		kind: "act",
+		n: 12,
+		get keys() {
+			return (keys ??= make());
+		},
+	};
+};
 const JUMPER_LIBRARY = Object.fromEntries(
 	BASE_IDS.flatMap((b) =>
 		RELEASE_IDS.flatMap((r) => {
 			const name = jumperAnim({ base: b, release: r });
-			const keys = libraryShot(b, r);
+			const shot = shotLater(() => libraryShot(b, r));
 			return [
-				[name, { kind: "act", n: 12, keys }],
-				[`${name}_L`, { kind: "act", n: 12, keys: leaning(keys, 1) }],
-				[`${name}_R`, { kind: "act", n: 12, keys: leaning(keys, -1) }],
+				[name, shot],
+				[`${name}_L`, shotLater(() => leaning(shot.keys, 1))],
+				[`${name}_R`, shotLater(() => leaning(shot.keys, -1))],
 			];
 		}),
 	),
-) as Record<LibraryAnim, { kind: "act"; n: number; keys: [number, Pose][] }>;
+) as Record<LibraryAnim, LibraryAct>;
 
 // A fadeaway: the same arms, but leaning back away from his man as he
 // rises, his legs out in front of him, landing a step back.
@@ -5898,7 +5919,9 @@ const HANDS_ON_HIPS = pose({
 	onHipN: 1,
 	onHipF: 1,
 });
-export const ANIMS = {
+const animsMade = <T extends Record<string, Anim>>(table: () => T): T =>
+	made(table);
+export const ANIMS = animsMade(() => ({
 	// Never still: he settles down into his knees and back up, his
 	// shoulders swaying over his hips, his hands drifting - easy, but at a
 	// player's tempo, not a sleepwalker's: round in about two seconds.
@@ -16249,7 +16272,7 @@ export const ANIMS = {
 	dribbleInOutL: { kind: "act", n: 8, keys: mirrorKeys(IN_OUT) },
 	dribbleInOutBigR: { kind: "act", n: 8, keys: IN_OUT_BIG },
 	dribbleInOutBigL: { kind: "act", n: 8, keys: mirrorKeys(IN_OUT_BIG) },
-} satisfies Record<string, Anim>;
+}));
 
 // The dribble moves, by move and the hand the ball leaves - each with his
 // whole body in it, his hands included (no bounce of the dribbling arm laid
@@ -21245,7 +21268,15 @@ const TEE = { f: 0.85, barS: 0.3, barU: 0.82, stemS: 0.02, stemU: 0.2 };
 // out of one; pulled along low under one; or cupped in one the whole way
 // round - or slung out of one, his hand round the outside of it.
 export type Grip =
-	"two" | "shot" | "palm" | "push" | "pull" | "cup" | "sling" | "rip" | "hip";
+	| "two"
+	| "shot"
+	| "palm"
+	| "push"
+	| "pull"
+	| "cup"
+	| "sling"
+	| "rip"
+	| "hip";
 // Which way his palm looks through one slung (his right hand's; mirrored for
 // his left): forward, to his left, up. The ball sits off his palm that way,
 // so it goes the way his palm goes.

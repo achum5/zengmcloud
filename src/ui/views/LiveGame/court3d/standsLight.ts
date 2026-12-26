@@ -149,6 +149,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	hilton: [0.085, 0.036],
 	// (College: Coleman Coliseum, 6 home games, 2025 to 2026.)
 	coleman: [0.14, 0.062],
+	// (College: United Supermarkets Arena, 113 pictures of 33 home games, 2024
+	// to 2026.)
+	lubbock: [0.055, 0.057],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -408,6 +411,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	neville: [0.078, 1.1],
 	hilton: [0.101, 1.1],
 	coleman: [0.116, 1.1],
+	lubbock: [0.111, 1.1],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;
