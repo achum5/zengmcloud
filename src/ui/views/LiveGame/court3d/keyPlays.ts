@@ -852,7 +852,8 @@ export const segmentAt = (
 export const reelOver = (plan: KeySegment[], t: number): boolean =>
 	plan.length === 0 || t >= plan.at(-1)!.t1 - 1;
 
-// From one stretch shown on to the next, the picture dips to black - down
+// From one stretch shown on to the next, cut past what is left out (not run
+// through it: see between.ts), the picture dips to black - down
 // over the last KEY_OUT_MS of the one (screen ms; `pace` game ms to a
 // screen ms there), then up out of it into the next (see Court3D). How
 // dark it is at t; not at the end of the last stretch, the end of the game -

@@ -2,6 +2,7 @@ import type { CourtInk } from "../../../../common/courtInks.ts";
 import { isCollegeGid } from "../../../../common/college.ts";
 import type { ClockGame } from "../../../../common/clockGame.ts";
 import type { Authored } from "./authored.ts";
+import type { Through } from "./between.ts";
 import { buildClocks } from "./clock.ts";
 import {
 	clockSegments,
@@ -171,6 +172,9 @@ export type CourtLook = {
 export type CourtLive = {
 	keyPlan: KeySegment[] | undefined;
 	keyMore: boolean;
+	// What it leaves out run through, not cut past (see between.ts) - but in a
+	// clip, a recap's plays, or on the league's clock.
+	through: Through | undefined;
 	keyQuick: boolean;
 	fp: string | undefined;
 	staged: { from: number; to: number } | undefined;
@@ -439,6 +443,7 @@ export const makeCourtGame = ({
 		live: {
 			keyPlan: undefined,
 			keyMore: false,
+			through: undefined,
 			keyQuick: false,
 			fp: undefined,
 			staged: undefined,
@@ -828,6 +833,12 @@ export const makeCourtGame = ({
 		const p = g.live;
 		p.keyPlan = keyPlan;
 		p.keyMore = keyMore && !reel;
+		p.through =
+			!keyPlan || reel || picks || until !== undefined
+				? undefined
+				: condensed
+					? "condensed"
+					: "reel";
 		p.keyQuick = condensed || !!reel;
 		p.clock = reel;
 		p.fp = saidAs(fp, c.whole);

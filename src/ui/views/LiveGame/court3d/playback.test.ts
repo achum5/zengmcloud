@@ -1,4 +1,5 @@
 import { assert, describe, test } from "vitest";
+import type { Through } from "./between.ts";
 import { compile, gidOf } from "./testGame.ts";
 import {
 	KEY_PLAY_DEFAULTS,
@@ -90,6 +91,7 @@ const watch = ({
 	stagedBy,
 	unsaid,
 	silent,
+	through,
 }: {
 	seed: string;
 	possessions?: number;
@@ -106,6 +108,8 @@ const watch = ({
 	// older still, nothing of where its court is at all.
 	unsaid?: boolean;
 	silent?: boolean;
+	// What the reel leaves out run through (see between.ts).
+	through?: Through;
 }) => {
 	const { tl, events, players } = compile(seed, possessions);
 	const ftl = stagedBy ? stagedBy(events, players) : tl;
@@ -145,6 +149,7 @@ const watch = ({
 				follower: st,
 				along: d.along && !st,
 				keyPlan: d.along ? (silent ? undefined : fPlan) : plan,
+				through,
 				eventsLength: n,
 				onReady: (to = d.cursor + 1) => {
 					if (!st) {
@@ -184,6 +189,8 @@ const watch = ({
 				paused: d.paused,
 				skips: d.skips,
 				follower: d.along && stepped,
+				keyPlan: d.along ? fPlan : plan,
+				through,
 			});
 		}
 	};
@@ -379,13 +386,15 @@ const judge = (run: ReturnType<typeof watch>, from: number) => {
 			cuts += 1;
 		}
 		// Showing what the other court showed then.
-		const same = run
-			.theirs(x.w)
-			.some(
+		const theirs = run.theirs(x.w);
+		const same =
+			theirs.some(
 				(them) =>
 					them.rp >= 0 === x.rp >= 0 &&
 					(x.rp >= 0 || Math.abs(them.t - x.t) <= 400 * 8),
-			);
+			) ||
+			// (Between the two, however far apart: run through quick.)
+			(x.t >= theirs[0]!.t && x.t <= theirs[1]!.t);
 		if (!same) {
 			off += 1;
 		}
@@ -475,6 +484,22 @@ describe("watching another device's 3D sim", () => {
 			[2, 5],
 		] as const) {
 			const run = watch({ seed: "along", rate, minutes });
+			const j = judge(run, 5000);
+			assert.isUndefined(run.steppedAt);
+			assert.isAbove(j.frames, 3000);
+			assert.strictEqual(j.cuts, 0, JSON.stringify(j));
+			assert.strictEqual(j.longest, 0, JSON.stringify(j));
+			assert.isBelow(j.off / j.frames, 0.01, JSON.stringify(j));
+			assert.isBelow(j.maxGap, SYNC_BEHIND + 1500, JSON.stringify(j));
+		}
+	}, 120_000);
+
+	test("the key plays, what they leave out run through: the same moments of it, never a stop or a cut", () => {
+		for (const [rate, minutes] of [
+			[1, 2],
+			[2, 5],
+		] as const) {
+			const run = watch({ seed: "along", rate, minutes, through: "reel" });
 			const j = judge(run, 5000);
 			assert.isUndefined(run.steppedAt);
 			assert.isAbove(j.frames, 3000);

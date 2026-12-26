@@ -68,7 +68,8 @@ import {
 	titleOn,
 	TITLE_AHEAD_MS,
 } from "./titleStage.ts";
-import { crewAt, headCoach } from "./crew.ts";
+import { lapseCrew } from "./lapse.ts";
+import { crewAt, type CrewMember, headCoach } from "./crew.ts";
 import { meshReady } from "./meshBody.ts";
 import { crowdFacesComing } from "./crowdFaces.ts";
 import { pictureHeldOnHeads } from "./faces.ts";
@@ -177,8 +178,8 @@ import {
 import type { Bowl } from "./bowlData.ts";
 import { houseSeats, nearestSeat, seatsNear } from "./seatMap.ts";
 import { sitsUp } from "./sightLine.ts";
-import { type Between, betweenKind, type BetweenKind } from "./between.ts";
-import { arenaTake } from "./arenaTakes.ts";
+import { LAPSE_FROM } from "./between.ts";
+import { ballSpot } from "./crewSense.ts";
 import { CUT_JUMP, playInput, type Heard } from "./courtEnd.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 import {
@@ -230,12 +231,16 @@ import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
 import { LINE_Y, lineSpan } from "./handshake.ts";
-import { tvFoot, tvPlayAt, tvShot } from "./tvCamera.ts";
+import {
+	throughLean,
+	tvFoot,
+	type TvPlay,
+	tvPlayAt,
+	tvShot,
+} from "./tvCamera.ts";
 import {
 	aimFor,
 	arenaAim,
-	closeHere,
-	unitHash,
 	arenaKindAt,
 	ballWatchedAt,
 	type BenchMan,
@@ -379,6 +384,8 @@ const ownCameraAt = (
 	settings: CameraSettings,
 	aspect: number,
 	bowl: Bowl | undefined,
+	// (The game run through: see lapse.ts, and tvCamera.ts.)
+	through?: TvPlay["through"],
 ) => {
 	const seat =
 		settings.spot === "seat" && bowl
@@ -405,6 +412,13 @@ const ownCameraAt = (
 		f = { ...f, x: (span.lo + span.hi) / 2, y: LINE_Y };
 	}
 	const him = f.pid !== undefined;
+	if (through && !him) {
+		const mid = COURT_W / 2;
+		f = {
+			...f,
+			x: through.lands ?? mid + (f.x - mid) * throughLean(stand.width),
+		};
+	}
 	if (stand.ends) {
 		s.ownEnd = endFor(s.ownEnd, f.x);
 	}
@@ -418,7 +432,7 @@ const ownCameraAt = (
 	const tvAim =
 		tv &&
 		tvShot(
-			tvPlayAt(moment, tl, span),
+			tvPlayAt(moment, tl, span, through),
 			tv,
 			s.ownEnd,
 			lens,
@@ -426,7 +440,7 @@ const ownCameraAt = (
 			s.covers[0],
 			s.held?.of === of ? s.held.half : undefined,
 		);
-	s.held = tvAim && { of, half: tvAim.half };
+	s.held = tvAim && !through ? { of, half: tvAim.half } : undefined;
 	return {
 		key: `${settings.spot} ${seat?.seat ?? ""} ${him ? f.pid : "play"} ${stand.ends ? s.ownEnd : 0}`,
 		stand,
@@ -454,6 +468,17 @@ const SPRITE_BUDGET_MS = 6;
 // CUT_JUMP), is a cut (see fromCut): this many frames just after it worked
 // out as just cut to.
 const CUT_FRAMES = 3;
+// WHAT A REEL LEAVES OUT RUN THROUGH (see between.ts, lapse.ts). The camera is
+// on its way to where that ends from this near it (ms of the game), as many
+// times as fast as at real speed.
+const LANDS_SOON_MS = 14_000;
+const LAPSE_PAN = 3;
+// The clock and the score on the arena's boards painted again no more often
+// than this (ms).
+const LAPSE_BOARDS_MS = 100;
+// This much of the game past the end of it worked out ahead with it: still
+// slowing, a frame is more of the game than at real speed (ms).
+const LANDS_OVER_MS = 480;
 // (The game on from one step worked out ahead to the next by less than this,
 // ms: further, cut to.)
 const STEP_ON_MS = 1000;
@@ -668,10 +693,10 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	authoredOver: false,
 	actors: makeActors(),
 	feelings: makeFeelings(),
+	// Run through too fast for anybody to be made out: see lapse.ts.
+	lapse: false,
 	// (How each on the floor feels: see mood.ts.)
 	floorMoods: makeFloorMoods(),
-	wayShown: undefined as BetweenKind | undefined,
-	between: undefined as Between | undefined,
 	// No period on: the final horn gone, or between two (see isFinal,
 	// isBreak).
 	ended: false,
@@ -1345,6 +1370,23 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			rest();
 		}
 	};
+	// Those working the game as last seen, for running through what a reel leaves
+	// out (see lapse.ts) - and how much of the show had been played then.
+	let lapseWorks: ReturnType<typeof crewAt> | undefined;
+	let lapseW = 0;
+	let boards = { at: -Infinity, clock: "", shot: "" };
+	let refsOf: { crew: readonly CrewMember[]; pids: Set<number> } | undefined;
+	const refPids = () => {
+		if (refsOf?.crew !== lk.crew) {
+			refsOf = {
+				crew: lk.crew,
+				pids: new Set(
+					lk.crew.filter((m) => m.role === "ref").map((m) => m.pid),
+				),
+			};
+		}
+		return refsOf!.pids;
+	};
 	// WHERE THE PICTURE CUTS TO NEXT WORKED OUT AHEAD (see scene.ts cutAhead,
 	// show.ts nextCut) - the next of the key plays, a play shown again and back
 	// from it, on past what is not seen of a dead ball: everybody there a piece
@@ -1461,7 +1503,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			t: to.t,
 			...makeReady(
 				evenlyAmong(
-					cutAhead(tl, to.t, game.roster, bodyOfPid, lk.crew),
+					cutAhead(
+						tl,
+						to.t,
+						game.roster,
+						bodyOfPid,
+						lk.crew,
+						game.live.through ? LANDS_OVER_MS : undefined,
+					),
 					lettersOf(tl, to.t),
 				).map((piece) => () => {
 					forNext(made, () => {
@@ -1735,6 +1784,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			!!p.keyPlan &&
 			!s.replay &&
 			!segmentAt(p.keyPlan, s.t).at &&
+			!p.through &&
 			(seenFrom({ show: courtShow(p.timeline!), plan: p.keyPlan }, s.t) ??
 				Infinity) >= partAt;
 		if (
@@ -1787,7 +1837,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// they were till the next play is cut to. All of them again, for
 			// nobody to see, was a third of a second of the page.)
 			s.cutLeft = CUT_FRAMES;
-			heldAt = reelDone && !reel ? s.t : undefined;
+			heldAt = reelDone && !reel && !p.through ? s.t : undefined;
 			cutAt = now;
 			noteCut(now);
 			logLine(
@@ -1852,7 +1902,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			s.last = now;
 		}
 		const said = playInput(court, heard, p.timeline, p);
-		said.between = p.keyQuick ? undefined : betweenKind();
 		let clockSeg: ClockSegment | undefined;
 		const stepOnClock = (list: ClockSegment[]) => {
 			const step = stepClock(
@@ -2072,9 +2121,20 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// kept as the moment worked out - see evalAt - so each of its
 		// frames would be a cut, and its slow ones told "after a cut".)
 		const at = replay ? replay.at : s.t;
+		// WHAT A REEL LEAVES OUT, run through (see between.ts) - and too fast for
+		// anybody to be made out in it (see lapse.ts). Out of that, everybody is
+		// worked out as just cut to.
+		const reelShow = staging ? undefined : courtShow(tl, p);
+		const between =
+			!!reelShow?.through && !replay && !segmentAt(p.keyPlan!, s.t).at;
+		const lapse = between && pc.rate * reelShow!.fastAt(s.t) >= LAPSE_FROM;
+		const lapsed = s.lapse && !lapse;
+		s.lapse = lapse;
 		if (
 			!staging &&
-			(at < s.evalAt ||
+			!lapse &&
+			(lapsed ||
+				at < s.evalAt ||
 				at > s.evalAt + CUT_JUMP ||
 				(!replay && skippedIn(tl.skips, s.evalAt, at)))
 		) {
@@ -2103,6 +2163,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// ease with each other, as in a scene (see acting.ts) - back at play,
 		// each out of it.
 		let evalMs = 0;
+		const landsT = lapse ? reelShow!.through!.endsAt(s.t, pc.rate) : undefined;
+		const landsSoon = landsT !== undefined && landsT - s.t < LANDS_SOON_MS;
+		// (Those working it as it ends: once worked out - see cutSoon.)
+		const landedCrew = () =>
+			landsSoon && cutFor?.t === landsT && cutFor!.left <= 0
+				? workersAt(landsT!).states
+				: undefined;
 		const gameAt = (t: number, wall: number, all: boolean) => {
 			const from = performance.now();
 			workedTo = t;
@@ -2111,7 +2178,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				t,
 				game.roster,
 				bodyOfPid,
-				replay ? undefined : { rate, wall },
+				replay
+					? undefined
+					: // (On the show's own clock: stood still, so do they.)
+						{ rate, wall: lapse ? s.w + (wall - now) : wall, lapse },
 				cold,
 			);
 			// (For the frame rate meter: the moment worked out.)
@@ -2148,7 +2218,23 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				};
 			}
 			const alone = (at: number) => ballAlone(tl, at, bodyOfPid);
+			if (lapse) {
+				const was = lapseWorks ?? workersAt(staged.t);
+				const crew = lapseCrew(
+					was.states,
+					(pid) => refPids().has(pid),
+					staged.ball,
+					s.w - lapseW,
+					s.w,
+					landedCrew(),
+				);
+				lapseW = s.w;
+				lapseWorks = { states: crew, flashes: [] };
+				return { moment: staged, works: lapseWorks, crew };
+			}
 			const works = workersAt(staged.t);
+			lapseWorks = { ...works, flashes: [], ballOff: undefined };
+			lapseW = s.w;
 			// (The ball in an official's hands where he has it.)
 			const { ballOff } = works;
 			if (ballOff) {
@@ -2265,12 +2351,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				shown.forget();
 			}
 			const fewer = how.every > 1 && !still && !!card;
-			const between =
+			const showing =
 				asHeld ??
 				shown.show(
 					at,
 					still ? 0 : at - s.evalAt,
-					{ ...how, every: fewer ? how.every : 1, cold },
+					{ ...how, every: fewer ? how.every : 1, cold, far: lapse },
 					(t) =>
 						gameAt(
 							t,
@@ -2278,11 +2364,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 							fewer,
 						),
 				);
-			lastShown = between;
-			({ moment, bench } = between);
-			working = { ...between.works, states: between.crew };
+			lastShown = showing;
+			({ moment, bench } = showing);
+			working = { ...showing.works, states: showing.crew };
 			way = fewer
-				? { n: between.n, part: between.part, apart: how.apart }
+				? { n: showing.n, part: showing.part, apart: how.apart }
 				: undefined;
 			s.evalAt = at;
 			if (!asHeld) {
@@ -2322,7 +2408,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			lettersSoon(tl, s.t);
 			// (Not run through quick, none of those steps looked at: see
 			// evaluate.ts evalQuick.)
-			if (replay || !ranQuick(rate)) {
+			if (lapse) {
+				// (Nor any of them worked out at all.)
+			} else if (replay || !ranQuick(rate)) {
 				stepSoon(tl, at, workedTo, s.cutLeft > 0);
 			} else {
 				quickSoon(tl, s.t, pc.rate);
@@ -2334,11 +2422,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// gone on into there.)
 				const next = nextCut(
 					s,
-					{ show: courtShow(tl), plan: p.keyPlan },
+					{ show: courtShow(tl, p), plan: p.keyPlan },
 					pc.rate,
 					CUT_FAR_MS,
 					more && goesOn(tl, more)
-						? { show: courtShow(more), plan: nextPlan, from: partAt }
+						? {
+								show: courtShow(more, {
+									keyPlan: nextPlan,
+									through: p.through,
+								}),
+								plan: nextPlan,
+								from: partAt,
+							}
 						: undefined,
 				);
 				if (next?.onward) {
@@ -2370,30 +2465,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const stageCam = stage ? titleCam(stage, moment.t, pc.narrow) : undefined;
 		// (From a seat in the stands, none of TV's cuts: he is there.)
 		const seated = heard.camera.spot === "seat" && !!card && !!lk.paint.bowl;
-		// (Between two of the key plays: the building, or the game's own camera
-		// on all of it - see between.ts.)
-		const { between: onWay } = s;
-		if (onWay?.kind !== s.wayShown) {
-			s.wayShown = onWay?.kind;
-			if (onWay?.kind !== "fast") {
-				s.snapCam = true;
-			}
-		}
-		const arenaView = onWay
-			? onWay.kind === "arena"
-				? arenaTake(
-						lk.paint.bowl?.data,
-						unitHash(Math.round(onWay.from), 47),
-						0.5,
-						pc.narrow ? "narrow" : closeHere() ? "rich" : "plain",
-						false,
-					)
-				: undefined
-			: replay || stage || seated
+		const arenaView =
+			replay || stage || seated || between
 				? undefined
 				: arenaAim(tl, s.t, pc.narrow, !!card && !!p.gym, lk.paint.bowl?.data);
 		const closeView =
-			replay || arenaView || stage || seated || onWay
+			replay || arenaView || stage || seated || between
 				? undefined
 				: closeUpAim(tl, moment, pc.narrow);
 		const view = replay
@@ -2461,6 +2538,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						heard.camera,
 						fw / fh,
 						lk.paint.bowl?.data,
+						lapse
+							? { lands: landsSoon ? ballSpot(tl, landsT!).x : undefined }
+							: undefined,
 					);
 		if (own?.key !== s.ownKey) {
 			// (Onto another camera in the game itself, or back onto the
@@ -2525,7 +2605,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// (A scene of its own moves its cameras itself, and cuts between
 		// them: straight there, every frame.)
 		const snap = s.snapCam || (staging && !!p.authored);
-		const secs = (dt / 1000) * Math.min(24, Math.max(1, rate));
+		const secs =
+			(dt / 1000) * (lapse ? LAPSE_PAN : Math.min(24, Math.max(1, rate)));
 		// (Following the play, the shot held through its little moves - see
 		// operate.)
 		operate(
@@ -2639,7 +2720,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// to black out of one, up out of it into the next.)
 		const o = dipOf({
 			replay: !!replay,
-			near: cut === undefined || onWay ? Infinity : Math.abs(s.t - cut),
+			near: cut === undefined || between ? Infinity : Math.abs(s.t - cut),
 			keyDip: Math.max(s.keyDip, s.keyHold),
 			now,
 			keyOut: clockSeg
@@ -2653,7 +2734,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					  !reel &&
 					  !pc.follower &&
 					  !pc.paused &&
-					  (!said.between || reelOver(p.keyPlan, s.t + 400))
+					  // (Run on through what comes after it, but for the last of them
+					  // till the next part of the game is in.)
+					  (!p.through ||
+							(!more && segmentAt(p.keyPlan, s.t).at === p.keyPlan.at(-1)))
 					? keyOutAt(
 							p.keyPlan,
 							s.t,
@@ -2664,7 +2748,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					: 0,
 			...(p.keyQuick ? { keyIn: CONDENSED_IN_MS } : {}),
 			also:
-				replay || onWay ? 0 : Math.max(clipDipAt(tl, s.t), titleDipAt(tl, s.t)),
+				replay || between
+					? 0
+					: Math.max(clipDipAt(tl, s.t), titleDipAt(tl, s.t)),
 		});
 		darkAndPace(
 			s,
@@ -2711,15 +2797,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// (Over: FINAL where the clock was, and no period; between two,
 		// END Q1 - or HALF.)
 		const final = !staging && isFinal(tl, s.t);
-		const between = resting || (!staging && !final && isBreak(tl, s.t));
-		const ended = final || between;
+		const inBreak = resting || (!staging && !final && isBreak(tl, s.t));
+		const ended = final || inBreak;
 		// (Between two, the one the picture is after: the page can be on into
 		// the next by then.)
 		// (Or past a line the page has yet to put up: see show.ts goesBy.)
 		const cursorAt = reel ? pc.cursor : goesBy(s, pc);
 		const after = resting
 			? onClock?.seg.rest?.period
-			: (between || cursorAt > pc.cursor) && p.clocks
+			: (inBreak || cursorAt > pc.cursor) && p.clocks
 				? periodAt(p.clocks, s.t)
 				: undefined;
 		const period =
@@ -2729,8 +2815,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			say({ k: "ended", on: ended });
 		}
 		// (When it is in the game, for what its teams have so far.)
-		const clockT = onWay?.clock ?? s.t;
-		const teamGameT = resting ? s.gameT : clockT;
+		const teamGameT = resting ? s.gameT : s.t;
 		const late =
 			!staging && !!p.clocks && finalStretchAt(p.clocks, s.t, p.numPeriods);
 		if (late !== s.late) {
@@ -2739,12 +2824,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		if (final) {
 			clockText = finalText(pc.period);
-		} else if (between) {
+		} else if (inBreak) {
 			clockText = breakText(period, p.numPeriods);
 		} else if (p.clocks) {
-			const game = gameClockAt(p.clocks, clockT);
-			const shot =
-				onWay?.kind === "arena" ? undefined : shotClockAt(p.clocks, s.t);
+			const game = gameClockAt(p.clocks, s.t);
+			const shot = shotClockAt(p.clocks, s.t);
 			const elam = p.clocks.elam;
 			// (An Elam Ending: no clock - the score to play to.)
 			clockText =
@@ -2776,6 +2860,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				say({ k: "time", q: period, clock });
 			}
 		}
+		// (The arena's own boards, painted again for each: run through, not every
+		// frame.)
+		if (!lapse || now - boards.at >= LAPSE_BOARDS_MS) {
+			boards = { at: now, clock: clockText, shot: lapse ? "" : shotText };
+		}
 		// (The way the ball faces worked out a little ahead, each frame -
 		// see warmFaces.)
 		const warmFrom = performance.now();
@@ -2784,7 +2873,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		// (Under the pregame show already: none of them wanted yet.)
 		if (!staging) {
-			stridesSoon(tl, s.t, nextPlan ?? p.keyPlan);
+			// (Run through, those of where that ends.)
+			stridesSoon(tl, landsT ?? s.t, nextPlan ?? p.keyPlan);
 		} else if (game.underShow) {
 			stridesSoon(game.underShow, game.underShow.from ?? 0, undefined);
 		}
@@ -2827,7 +2917,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			collegeLines: p.collegeLines,
 			apron: p.apron,
 			warmups: p.warmups,
-			shotClock: shotText,
+			shotClock: boards.shot,
 			score:
 				staging && !resting
 					? undefined
@@ -2839,7 +2929,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				p.men && teamGameT !== undefined ? menAt(p.men, teamGameT) : undefined,
 			sums:
 				p.men && teamGameT !== undefined ? sumsAt(p.men, teamGameT) : undefined,
-			clock: clockText,
+			clock: boards.clock,
 			adTurn: p.clocks && adTurnAt(p.clocks, s.t),
 			period,
 			arena: {
