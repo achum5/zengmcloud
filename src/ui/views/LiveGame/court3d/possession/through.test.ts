@@ -5057,6 +5057,18 @@ test("a planted restart can beat a late trap without moving the plant or pickup"
 		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
 	}
 	assert.strictEqual(throughDrives(tracks), 0);
+	// A catch pins the setup only until the full stop. The same defense
+	// must still trigger the same early restart after the catch ends.
+	for (const end of [1800, 1900]) {
+		const pinned = create();
+		pinned.acts.push(act(1500, end, "catch"));
+		const before = structuredClone(pinned.moves);
+		const pressure = new Map([[1, pinned], [2, defender]]);
+		assert.strictEqual(throughDrives(pressure), end === 1800 ? 1 : 0);
+		assert.deepEqual(pinned.moves[0], before[0]);
+		assert.deepEqual(pinned.moves[1], end === 1800 ? restart : before[1]);
+		assert.strictEqual(throughDrives(pressure), 0);
+	}
 });
 
 test("a moving catch fixes the approach clock only until the first explicit plant", () => {

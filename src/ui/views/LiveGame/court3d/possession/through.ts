@@ -4409,6 +4409,19 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			};
 			const e = moves[j]!;
 			const t1 = e.t1;
+			// An action or defender can pin a sequence through its next
+			// full stop. Reevaluate the remaining attack on its own clock.
+			const resumeAfterPlant = (blocked: number) => {
+				for (let k = blocked + 1; k <= j; k++) {
+					const before = moves[k - 1]!;
+					const after = moves[k]!;
+					if (before.t1 === after.t0 && plantedJoin(before, after)) {
+						restart = k;
+						return k - 1;
+					}
+				}
+				return j;
+			};
 			const occupied = tr.acts.some(a => a.t0 < t1 && actionFreeAt(a) > m.t0);
 			if (
 				L < DRIVE_LEAST ||
@@ -4419,7 +4432,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (!occupied && restart === j + 1) {
 					matchCatch();
 				}
-				i = j;
+				i = occupied ? resumeAfterPlant(i) : j;
 				continue;
 			}
 			// An unmarked waypoint on a continuous drive is not a plant.
@@ -4639,16 +4652,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			};
 			const blocked = legs.findIndex((leg, q) => !strideClear(leg, q));
 			if (blocked >= 0) {
-				// Leave the blocked sequence on its original clock. Only a
-				// later full stop can start an independent attack from rest.
-				const next = legs.findIndex((leg, q) => q > blocked &&
-					legs[q - 1]!.t1 === leg.t0 && plantedJoin(legs[q - 1]!, leg));
-				if (next >= 0) {
-					restart = i + next;
-					i = restart - 1;
-				} else {
-					i = j;
-				}
+				i = resumeAfterPlant(i + blocked);
 				continue;
 			}
 			if (carry && prev) {
