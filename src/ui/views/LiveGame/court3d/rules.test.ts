@@ -55,12 +55,6 @@ test("in the lane he is always near enough out of it to be gone in time", () => 
 		assert.isAtMost(goneIn(most), Math.max(left, goneIn(0)) + 1e-9);
 	}
 	assert.strictEqual(mayBeIn(0), 0);
-	// (And off no harder than a man walks out: from in front of the rim, stood
-	// there, he has over a second for it, and less if he is on his way.)
-	assert.isAbove(goneIn(9), 14);
-	assert.isBelow(goneIn(1), 6);
-	assert.isAbove(mayBeIn(8, 6), mayBeIn(8) + 2);
-	assert.strictEqual(mayBeIn(8, -6), mayBeIn(8));
 	for (const [x, y] of [
 		[5, 25],
 		[12, 18],

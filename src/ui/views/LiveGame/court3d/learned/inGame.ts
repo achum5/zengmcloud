@@ -35,9 +35,8 @@ import { ARMS_LENGTH, COUNT, IN_ALREADY, toLeaveLane } from "../rules.ts";
 import { deeper, outMore } from "./spacing.ts";
 import { systemsOf } from "./systems.ts";
 
-// Tries at it (another draw each) before the director keeps his: 12 trips in
-// 830 left to him, 20 with three of them, building a game no slower.
-const TRIES = 8;
+// Tries at it (another draw each) before the director keeps his.
+const TRIES = 3;
 // (And at a post-up he never backed his man down in, before the first of them
 // will do.)
 const POST_TRIES = 5;
