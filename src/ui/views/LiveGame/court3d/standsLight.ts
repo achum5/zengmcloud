@@ -43,6 +43,9 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (Off stills of broadcasts: March 2008; 1992 and 1994, those all of its years'.)
 	keyArena: [0.14, 0.06],
 	seattleColiseum: [0.15, 0.06],
+	// (Off a still of a broadcast of 1990.)
+	memorialColiseum: [0.14, 0.05],
+	memorialColiseum90: [0.14, 0.05],
 	miami: [0.034, 0.007],
 	philadelphia: [0.04, 0.006],
 	chicago: [0.038, 0.025],
@@ -352,6 +355,8 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	keyArena96: [0.1, 1.02],
 	keyArena: [0.1, 1.02],
 	seattleColiseum: [0.1, 1.02],
+	memorialColiseum: [0.1, 1.02],
+	memorialColiseum90: [0.1, 1.02],
 	miami: [0.055, 0.88],
 	philadelphia: [0.073, 1.03],
 	chicago: [0.046, 0.98],

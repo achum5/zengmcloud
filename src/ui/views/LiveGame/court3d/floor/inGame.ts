@@ -4194,6 +4194,8 @@ export type Turn = {
 	men: ReadonlyMap<number, number>;
 	quick?: number;
 	back?: ReadonlyMap<number, number>;
+	// (Who has it thrown ahead to him on his way in to his shot, and when.)
+	ahead?: { pid: number; t: number };
 };
 // (The ball this far from the rim it is brought to, ft, on the way there no
 // less than so long, ms, and by so long after the floor plays: see placeOf.
@@ -6627,6 +6629,12 @@ export const spliceFloor = (
 			};
 			const ballOf = (c: Chaser) => (c.ball < c.end ? c.ball : joinOn);
 			const placeOf = (c: Chaser, k: number) => {
+				// (Thrown ahead to him: where he catches it, then, whoever plays it
+				// from there.)
+				const { ahead } = after?.turn ?? {};
+				if (ahead?.pid === c.tr.pid && ahead.t > R + k * STEP + COMES_LEAST) {
+					return { P: c.spotAt(ahead.t), t: ahead.t };
+				}
 				const when = basket || R + k * STEP > wonAt ? "won" : "before";
 				if (asked !== when) {
 					asked = when;

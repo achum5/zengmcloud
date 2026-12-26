@@ -45,7 +45,7 @@ type Word = (
 	color?: string,
 ) => void;
 // A face in feet: across from its middle, up from its foot.
-const onFace = (ctx: PicPen, w: number, h: number, half: number) => {
+export const onFace = (ctx: PicPen, w: number, h: number, half: number) => {
 	const ft = w / (2 * half);
 	const at = (x: number, z: number) => [(x + half) * ft, h - z * ft] as const;
 	const digits: Digits = (value, cells, x, z, tall, color = AMBER) => {
@@ -61,7 +61,7 @@ const onFace = (ctx: PicPen, w: number, h: number, half: number) => {
 };
 
 // The clock's own box on a face, painted alone as it runs.
-type Clock = {
+export type Clock = {
 	half: number;
 	// Its middle and its size, in feet.
 	x: number;
@@ -82,7 +82,7 @@ const clockBox =
 			Math.round(c.h * ft),
 		];
 	};
-const paintClock =
+export const paintClock =
 	(c: Clock, live: JumboLive | undefined) =>
 	(ctx: PicPen, w: number, h: number) => {
 		const [x, y, bw, bh] = clockBox(c)(w, h);
@@ -219,7 +219,11 @@ const band = (name: string, teams: JumboTeams, ad: ArenaAd | undefined) => {
 	};
 };
 // (A lit sign with nothing known on it: white.)
-const lit = (name: string, ad: ArenaAd | undefined, bare = BLANK): BoardPic =>
+export const lit = (
+	name: string,
+	ad: ArenaAd | undefined,
+	bare = BLANK,
+): BoardPic =>
 	ad
 		? { ...signPic(name, ad), paint: (ctx, w, h) => once(ctx, w, h, ad) }
 		: {
@@ -369,6 +373,34 @@ export const paintLampsFace = (
 	paintClock(LAMPS_CLOCK, live)(ctx, w, h);
 };
 
+// A face with the game's numbers on it, its clock painted alone as it runs.
+export const clockFace = (
+	name: string,
+	clock: Clock,
+	live: JumboLive | undefined,
+	paint: BoardPic["paint"],
+	more: string = "",
+): BoardPic => {
+	const men = live?.men
+		?.flat()
+		.map((m) => `${m.no}.${m.pf}.${m.pts}`)
+		.join();
+	const still = `${name}|${live?.score?.join("-") ?? ""}|${live?.period}|${live?.fouls?.join("-") ?? ""}|${men ?? ""}|${more}`;
+	return {
+		key: `${still}|${live?.clock ?? ""}`,
+		paint,
+		...(live
+			? {
+					clock: {
+						still,
+						box: clockBox(clock),
+						paint: paintClock(clock, live),
+					},
+				}
+			: {}),
+	};
+};
+
 // ---- which of them a region is -----------------------------------------------------
 
 export const keyBoardPicture = (
@@ -381,30 +413,8 @@ export const keyBoardPicture = (
 	const { overs = [], unders = [] } = own
 		? (painted as NonNullable<JumboTeams["painted"]>)
 		: {};
-	const face = (
-		clock: Clock,
-		paint: BoardPic["paint"],
-		more: string = "",
-	): BoardPic => {
-		const men = live?.men
-			?.flat()
-			.map((m) => `${m.no}.${m.pf}.${m.pts}`)
-			.join();
-		const still = `${name}|${live?.score?.join("-") ?? ""}|${live?.period}|${live?.fouls?.join("-") ?? ""}|${men ?? ""}|${more}`;
-		return {
-			key: `${still}|${live?.clock ?? ""}`,
-			paint,
-			...(live
-				? {
-						clock: {
-							still,
-							box: clockBox(clock),
-							paint: paintClock(clock, live),
-						},
-					}
-				: {}),
-		};
-	};
+	const face = (clock: Clock, paint: BoardPic["paint"], more?: string) =>
+		clockFace(name, clock, live, paint, more);
 	switch (name) {
 		case "keyDigits":
 			return face(KEY_CLOCK, (ctx, w, h) =>

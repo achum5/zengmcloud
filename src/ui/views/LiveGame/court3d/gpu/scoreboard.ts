@@ -164,7 +164,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // lit signs along its upper level (build_arco);
 // KeyArena's eight sides, four screens and four of digits (build_key_eight), and
 // the two of the Seattle Center Coliseum before it: a small dark box
-// (build_coliseum_box), four faces of lamps (build_coliseum_lamps).
+// (build_coliseum_box), four faces of lamps (build_coliseum_lamps);
+// Memorial Coliseum's two: a grey box (build_memorial_box), a cube of screens with
+// the men's numbers up at an end (build_memorial_cube).
 // The four-sided one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
@@ -258,6 +260,8 @@ export const BUILDING_BOARDS = [
 	"keyEight",
 	"coliseumBox",
 	"coliseumLamps",
+	"memorialBox",
+	"memorialCube",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -271,6 +275,7 @@ export const LISTS_MEN: ReadonlySet<string | undefined> =
 		"arcoLed",
 		"keyEight",
 		"coliseumLamps",
+		"memorialCube",
 	]);
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
@@ -301,6 +306,8 @@ export const BOARD_MATERIALS = [
 	"case",
 	// (And one painted violet.)
 	"violet",
+	// (One dark red going on violet.)
+	"wine",
 ] as const;
 type BoardMaterial = (typeof BOARD_MATERIALS)[number];
 const ALBEDO: Record<BoardMaterial, string> = {
@@ -321,6 +328,7 @@ const ALBEDO: Record<BoardMaterial, string> = {
 	paint: "#000000",
 	case: "#8e221c",
 	violet: "#17153a",
+	wine: "#3a0e1e",
 };
 const SCREEN = BOARD_MATERIALS.indexOf("screen");
 const LETTERS = BOARD_MATERIALS.indexOf("letters");
@@ -546,6 +554,8 @@ const FILES: Record<BoardFile, number> = {
 	keyEight: 1,
 	coliseumBox: 1,
 	coliseumLamps: 1,
+	memorialBox: 1,
+	memorialCube: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

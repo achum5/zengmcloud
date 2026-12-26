@@ -141,6 +141,63 @@ export const screenGoneRow = (after: number): number[] => {
 export const screenGoneOf = (row: number[], ft: number): number =>
 	at(SCREEN_FT, row, ft);
 
+// AND HOW FAR ACROSS THE FLOOR, by the man who has brought it up. NBA men who
+// kept it 3 s and more from there threw it from the middle third 37 times in
+// 100, the same man on the same way, ours was laid there 53: with nowhere else
+// to be, he came straight on up the middle, or in to it off his side. An NBA man
+// goes off to a side with it, the one he is on or going to, or across to the
+// other. THROW_ACROSS[so long till the catch, ACROSS_AT, s][so far off the
+// middle, ACROSS_OFF, ft, where he is going to be in ACROSS_ON s]: added to his
+// odds of each place by how far across it is toward that side, ACROSS_FT ft.
+// (NBA men's share of each over ours, 118,807 tenths of the ball brought up in
+// 81 SportVU games of 2015-16, till 16 games' trips laid over and over came out
+// at 38. Which way he goes is his own step's: nextStep.ts, right as it was once
+// he has the right place to go to.)
+// (Tools: /mnt/project-files/threads/bring-middle-2/.)
+const ACROSS_AT = [1, 2.2, 4.5];
+const ACROSS_OFF = [3, 11, 17];
+const ACROSS_FT = [-20, -15, -10, -5, 0, 5, 10, 15, 20];
+const ACROSS_ON = 0.6;
+// prettier-ignore
+const THROW_ACROSS = [
+	[
+		[0, -0.35, -0.9, 0.7, -0.05, -0.25, 0.25, 0.65, 0.7],
+		[-0.1, -0.55, -1.2, 0.75, 0.8, -0.45, -0.15, 0.1, 1.05],
+		[-0.05, -0.25, -0.4, -1.2, -1.35, -0.75, -0.2, 0.1, -0.05],
+	],
+	[
+		[0.8, 0.65, 0.25, -0.35, -0.5, -0.25, 0.05, 0.8, 1.6],
+		[0.3, 0.45, 0.4, 0.25, -0.55, -0.5, -0.3, 0.05, 1.3],
+		[0.05, 0.5, -1.1, -1.15, -1.45, -1.3, -0.35, 0.1, 0.6],
+	],
+	[
+		[0.45, 0.3, 0.2, -0.55, -0.55, -0.45, -0.1, 0.5, 1.35],
+		[-0.15, 0.7, 0.45, -0.5, -0.55, -0.6, -0.3, 0.2, 0.85],
+		[-0.3, 0.4, -0.45, -1.2, -0.7, -0.75, 0.1, 0.45, 0.55],
+	],
+];
+// (For a man y ft across from the middle, going vy ft/s across: his odds of a
+// place so far across.)
+export const throwAcross = (
+	dt: number,
+	y: number,
+	vy: number,
+): ((y: number) => number) => {
+	const on = y + vy * ACROSS_ON;
+	const side = on < 0 ? -1 : 1;
+	const [i, a] = between(ACROSS_AT, dt);
+	const [j, b] = between(ACROSS_OFF, Math.abs(on));
+	const mix = (u: number[], v: number[] | undefined, w: number) =>
+		w > 0 && v ? u.map((x, k) => x + (v[k]! - x) * w) : u;
+	const by = (rows: number[][]) => mix(rows[j]!, rows[j + 1], b);
+	const row = mix(
+		by(THROW_ACROSS[i]!),
+		THROW_ACROSS[i + 1] && by(THROW_ACROSS[i + 1]!),
+		a,
+	);
+	return (to) => at(ACROSS_FT, row, to * side);
+};
+
 // AND HOW MUCH FARTHER OUT. The three above know how far from where he got it,
 // not which way: caught 20 to 26 ft from the baseline ours threw it from 8 ft and
 // more farther out 7 times in 100, NBA men 2, caught inside 14 ft 24 to 9. He was

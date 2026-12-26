@@ -190,6 +190,11 @@ export const HIS_IN_PAST = 18;
 // too, he missed his spot, and 1 play in 25 had to be made again.)
 export const HIS_IN_TILL = 30;
 export const HIS_SHOT = 10;
+// (Nor one who brought it up from this far from the rim, ft, while he has it
+// yet: with these on him he crossed 28 ft from it going 2.7 ft/s out from the
+// middle, without 4.3, NBA men 5.5; and went back out 6 ft 1 time in 100, now 5,
+// NBA men 4.)
+export const BROUGHT_UP = 28;
 const HIS_FAR = [10, 17, 22, 27, 32, 37, 42];
 // prettier-ignore
 const UP_BALL: number[][][] = [

@@ -79,6 +79,21 @@ const PACED = [
 	[0, 2.5, 6, 8.5, 11.3, 13.7, 14.9, 16.3, 17.8, 19.3, 24],
 ] as const;
 
+// THE MAN WHO THROWS IT AHEAD goes up the side he throws it to: 1,087 of them
+// on quick trips, 81 games, had it 35 ft at the median, and four in five who got
+// it on that side let go 8 ft off the middle or more. One across from it is in
+// the middle for it as often as not.
+// [got it this far toward the side it is caught on][percentile]
+const AHEAD_GOT = [-14, -9, -3, 3, 9, 14] as const;
+const AHEAD = [
+	[-15.5, -13.2, -11.7, -9.6, -7.9, -5.8, -4, -0.1, 3.3, 8.5, 10.8],
+	[-12.4, -9.4, -7.7, -4.2, -1.6, 2.5, 4.7, 7, 9.5, 11.7, 14.5],
+	[-7, -3.8, -0.7, 2.1, 3.5, 5.2, 7.1, 8.9, 11.6, 14.1, 16],
+	[-1.1, 2.7, 4.9, 7.2, 9.3, 10.6, 12.4, 13.8, 15.3, 17.2, 17.8],
+	[1, 4.3, 8.4, 11, 12.4, 13.7, 14.9, 15.8, 16.7, 18.3, 19.4],
+	[4.7, 8, 11.7, 14.2, 15.4, 16.3, 17.1, 18.1, 18.9, 19.9, 20.5],
+] as const;
+
 const IN_AT = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95] as const;
 const IN_UP = [4.8, 6.4, 9.2, 13.3, 17.7, 22.3, 25.9] as const;
 // [caught as far up as the nearest 0, 25, 50, 75, 100 % of them][percentile]
@@ -117,6 +132,15 @@ export const laneAtHalf = (up: number, wide: number, u: number): number => {
 		readAt(LANE_HALF[i]![j]!, (k) => LANE_AT[k]!, r);
 	const row = (i: number) => of(i, b.i) * (1 - b.f) + of(i, b.i + 1) * b.f;
 	return side * (row(a.i) * (1 - a.f) + row(a.i + 1) * a.f);
+};
+
+// Where across the floor he throws it ahead from, feet off the middle toward the
+// side it is caught on, having got it `wide` that way (less than nothing: over
+// on the other side): `u` (0 to 1) of the way through the NBA men who did.
+export const laneAhead = (wide: number, u: number): number => {
+	const { i, f } = between(AHEAD_GOT, wide);
+	const of = (row: readonly number[]) => readAt(row, (k) => LANE_AT[k]!, u);
+	return of(AHEAD[i]!) * (1 - f) + of(AHEAD[i + 1]!) * f;
 };
 
 // The lane `off` feet off the middle (either way) of a man who comes at any

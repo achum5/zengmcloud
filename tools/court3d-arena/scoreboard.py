@@ -214,6 +214,8 @@ MATS = [
     ("case", "#8e221c", 0.45),
     # (And one painted violet: the Forum's, of 1991.)
     ("violet", "#17153a", 0.45),
+    # (Dark red going on violet: round the screens in Portland's Memorial Coliseum.)
+    ("wine", "#3a0e1e", 0.5),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 SCREEN = MAT["screen"]
@@ -8392,6 +8394,115 @@ def build_coliseum_lamps():
     return box_foot(2 * s, 2 * s), s0
 
 
+# Memorial Coliseum's two, in Portland. The one of the 1960s (STYLE=memorialBox), off a
+# photo of a hockey game in 1967 and one of the empty hall in 1965, their cameras
+# solved (tools: arenas/memorial-coliseum/measure): four grey sides leaning in to the
+# foot under a white lit strip, lamps under it that light the floor. And the one of
+# 1992 to 1995 (STYLE=memorialCube), off stills of games and a photo of 2024 of the
+# one hung on its frame since: a video screen on each side between its corner posts,
+# what the bank calls it over that, a sign under it. With it the board of the men's
+# numbers up at an end, a lit square sign either side of it, a lit strip under.
+MEMORIAL_BOX = {
+    # (Half how wide, how high.)
+    "foot": (4.3, 27.1),
+    "head": (5.35, 31.35),
+    "strip": (5.5, 32.75),
+    "up": 56.8,
+}
+MEMORIAL_CUBE = {
+    "case": (8.25, 33.5, 49.7),
+    "sign": (6.9, 33.95, 36.0),
+    "frame": (7.75, 36.25, 47.0),
+    "screen": (5.5, 36.95, 45.15),
+    "words": (5.5, 45.3, 46.8),
+    "up": 64.0,
+    # (The one at the end: how far out from the middle, how far over, from and to
+    # how high; half how wide all of it and its middle; its strip.)
+    "end": (-161.0, -36.5, 46.6, 50.8),
+    "wide": (10.3, 6.1),
+    "under": (5.9, 45.0, 46.3),
+}
+
+
+def build_memorial_box():
+    V = MEMORIAL_BOX
+    (d0, z0), (d1, z1), (d2, z2) = V["foot"], V["head"], V["strip"]
+    region("memorialFace", 2 * d1, z1 - z0, "main", px=46)
+    region("memorialStrip", 2 * d2, z2 - z1, "name", px=30)
+    for o in WAYS:
+        picture("memorialFace", o, (d0, d0, z0), (d1, d1, z1), proud=0.0, uvs=flared(d0, d1))
+        picture("memorialStrip", o, (d2, d2, z1), (d2, d2, z2), proud=0.0)
+    ring = lambda d, z: [(CX + x * d, CY + y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # noqa: E731
+    face(ring(d0, z0), "deck", (0, 0, -1))
+    face(ring(d2, z2), "deck", (0, 0, 1))
+    for a, b, c, d in zip(ring(d1, z1), ring(d1, z1)[1:] + ring(d1, z1)[:1], ring(d2, z1)[1:] + ring(d2, z1)[:1], ring(d2, z1)):
+        face([a, b, c, d], "deck", (0, 0, -1))
+    # The lamps in its underside: four along two of its edges, four between.
+    region("memorialLamp", 1.0, 1.0, "name", px=16)
+    ways = [(math.cos(math.pi * k / 4), math.sin(math.pi * k / 4)) for k in range(8)]
+    for x, y in [(x, y) for y in (-3.5, 3.5) for x in (-3.0, -1.0, 1.0, 3.0)] + [(x, y) for x in (-1.6, 1.6) for y in (-1.2, 1.2)]:
+        SIDES.append((face([(CX + x + 0.42 * a, CY + y + 0.42 * b, z0 - 0.02) for a, b in ways], "screen", (0, 0, -1), uvs=[(0.5 + 0.45 * a, 0.5 + 0.45 * b) for a, b in ways]), "memorialLamp"))
+    wires(3.4, z2, V["up"])
+    return None, z0
+
+
+def build_memorial_cube():
+    V = MEMORIAL_CUBE
+    d, z0, z1 = V["case"]
+    ring = lambda d, z: [(CX + x * d, CY + y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # noqa: E731
+    region("memorialVideo", 11.0, 8.2, "main", px=26)
+    region("memorialWords", 11.0, 1.5, "name", px=24)
+    region("memorialSign", 13.8, 2.05, "name", px=30)
+    for o in WAYS:
+        # The side, set in between its posts; the red frame round the screen.
+        put = lambda reg, w, a, b, e: picture(reg, o, (d + e, w, a), (d + e, w, b), proud=0.0)  # noqa: E731, B023
+        flat = lambda w, a, b, e, mat: face([out_at(o, d + e, x, z) for x, z in ((-w, a), (w, a), (w, b), (-w, b))], mat, (*o, 0))  # noqa: E731, B023
+        flat(d, z0, z1, 0.0, "housing")
+        flat(*V["frame"], 0.06, "wine")
+        flat(V["screen"][0] + 0.45, V["screen"][1] - 0.35, V["words"][2] + 0.1, 0.1, "bezel")
+        put("memorialVideo", *V["screen"], 0.14)
+        put("memorialWords", *V["words"], 0.14)
+        put("memorialSign", *V["sign"], 0.14)
+    # The posts at its corners, a hand's breadth out from its sides.
+    for sx, sy in ((1, 1), (1, -1), (-1, -1), (-1, 1)):
+        oriented_box((CX + sx * d, CY + sy * d, (z0 + z1) / 2), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.4, 0.4, (z1 - z0) / 2, ("housing", "housing"))
+    # Its underside: a pale lip, the dark up in it.
+    rim, hole = ring(d, z0), ring(d - 0.7, z0)
+    for i in range(4):
+        j = (i + 1) % 4
+        face([rim[i], rim[j], hole[j], hole[i]], "back", (0, 0, -1))
+        ox, oy = outward(hole[i][:2], hole[j][:2])
+        face([hole[i], hole[j], (*hole[j][:2], z0 + 2.2), (*hole[i][:2], z0 + 2.2)], "bezel", (-ox, -oy, 0))
+    face([(x, y, z0 + 2.2) for x, y, _ in hole], "bezel", (0, 0, -1))
+    face(ring(d, z1), "deck", (0, 0, 1))
+    wires(5.5, z1, V["up"], 0.09)
+
+    # The men's numbers, up over the last rows at one end.
+    ex, ey, a, b = V["end"]
+    m = math.hypot(ex, ey)
+    o = (-ex / m, -ey / m)
+    at = lambda e, x, z: (CX + ex + o[0] * e + o[1] * x, CY + ey + o[1] * e - o[0] * x, z)  # noqa: E731
+    half, mid = V["wide"]
+    region("memorialMen", 2 * mid, b - a, "main", px=26)
+    region("memorialSquareA", half - mid, b - a, "name", px=30)
+    region("memorialSquareB", half - mid, b - a, "name", px=30)
+    s, s0, s1 = V["under"]
+    region("memorialUnder", 2 * s, s1 - s0, "name", px=26)
+    for reg, x0, x1, y0, y1 in (("memorialSquareA", -half, -mid, a, b), ("memorialMen", -mid, mid, a, b), ("memorialSquareB", mid, half, a, b), ("memorialUnder", -s, s, s0, s1)):
+        p = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        SIDES.append((face([at(0.5, x + (0.06 if x == x0 else -0.06), z) for x, z in p], "screen", (*o, 0), uvs=WHOLE), reg))
+        face([at(0.46, x, z) for x, z in p], "housing", (*o, 0))
+        face([at(-0.6, x, z) for x, z in p], "back", (-o[0], -o[1], 0))
+    for x0, x1, y0, y1 in ((-half, half, a, b), (-s, s, s0, s1)):
+        p = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        for (u0, w0), (u1, w1) in zip(p, p[1:] + p[:1]):
+            sx, sz = (u0 + u1) / 2, (w0 + w1 - y0 - y1) / 2
+            face([at(0.46, u0, w0), at(0.46, u1, w1), at(-0.6, u1, w1), at(-0.6, u0, w0)], "housing", (o[1] * sx, -o[0] * sx, sz))
+    for x in (-half + 1, -3.0, 3.0, half - 1):
+        rod(at(-0.1, x, b), at(-0.1, x, 72.0), 0.09, "steel", 4)
+    return None, z0
+
+
 # Coleman Coliseum's own (STYLE=cowl), new for November 2026: one screen right
 # round a square with round corners, 20 ft tall and 102 ft around, a picture to
 # each side; under it, tucked in behind its foot, four flat ones that face in
@@ -8740,9 +8851,9 @@ def build_ribs():
     return None, wa
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "pendant": build_pendant, "ribs": build_ribs}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -8882,6 +8993,9 @@ if STYLE == "hoop":
         for sy in (-1, 1):
             for k in (34, 84):
                 add_spot("rows", (COURT_W / 2 + sx * k, 25 + sy * 72, 104), (COURT_W / 2, 25, 74), 60000, 70, 0.8)
+if STYLE == "memorialCube":
+    # (The board at the end: what the rows by it give it.)
+    add_spot("rows", (CX - 120, CY - 28, 62), (CX - 161, CY - 36.5, 48), 25000, 60, 0.8)
 if STYLE.startswith("arco"):
     # (The backs of its corners' boards: the floodlights out over the stands.)
     for sx in (-1, 1):

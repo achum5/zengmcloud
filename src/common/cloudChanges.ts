@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2241,
+		date: "2026-12-26",
+		text: "In real-players leagues, the Trail Blazers play their 3D home games from 1971 to 1995 in Memorial Coliseum, to its real sizes: blue seats down low and red ones above the walkway, more of them along the sides than behind the baskets, the curved concrete wall round the floor, the round section numbers and the flat ceiling hung over it all, with the real sections. The 1970s and 1980s have the small grey scoreboard; from 1990 on the ceiling is open over the court, with the cube of video screens and the board of every player's fouls and points up at one end.",
+	},
+	{
+		n: 2240,
+		date: "2026-12-26",
+		text: "In 3D games, players bringing the ball up use the whole floor the way NBA players do, instead of drifting to the middle: up one side, around, or down the wing. A player thrown the ball on the run catches it out on his wing and takes it in, and whoever threw it follows the play up.",
+	},
+	{
 		n: 2239,
 		date: "2026-12-26",
 		text: "BYU plays its 3D home games in the Marriott Center: one big blue bowl dug into the ground, 27 rows down low and 19 more above the walkway all the way round, the ways in at the corners down on the floor, the press table along the far side, and the scoreboard with BRIGHAM YOUNG lit on the ring over its four screens, all to their real sizes and with the real section numbers. Some other schools with 18,000 seats or more play in the same building in grey.",
