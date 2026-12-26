@@ -8418,6 +8418,19 @@ const SIDE_MOST = (45 * Math.PI) / 180;
 // (His head goes back round on his man no further than this: over his
 // shoulder.)
 const SIDE_LOOK = (75 * Math.PI) / 180;
+// (Turned further round than that off where he would look - going as men on
+// film do, his back to it - less and less, as watching the ball: straight
+// behind him is over neither shoulder.)
+const sideLook = (side: number): number => {
+	const s = wrapAngle(side);
+	const a = Math.abs(s);
+	const back = LOOK_BACK * DEG;
+	return (
+		Math.sign(s) *
+		Math.min(a, SIDE_LOOK) *
+		(a <= back ? 1 : Math.max(0, (Math.PI - a) / (Math.PI - back)))
+	);
+};
 const SIDE_FAR = 8;
 const SIDE_NEAR = 4;
 const SIDE_SLOW = 3;
@@ -12532,6 +12545,7 @@ export type Bears = {
 	// How much of him goes as filmed (see AS FILMED) - and his hands with the ball
 	// in them, holding it.
 	film?: number;
+	filmed?: number;
 	// (In his jump shot: how far the ball is on his shooting hand, not between
 	// the two, whether that is his left, how far his fingers are laid on it -
 	// till his wrist snaps through - whether he has let it go, and how far
@@ -12638,12 +12652,15 @@ const armsFree = (x: {
 	grip?: number;
 }): number =>
 	x.dribble === undefined && !x.holding && !x.held ? 1 - (x.grip ?? 0) : 0;
-// (Holding the ball, how much his arms are the film's: see AS FILMED.)
+// (Holding the ball, how much his arms are the film's: see AS FILMED. All of
+// it right up to letting go of his shot.)
 const armsHeld = (
 	x: { anim: AnimName; dribble?: number },
 	goes: Bears | undefined,
 ): number =>
-	goes?.held && x.dribble === undefined && BEARS.has(x.anim) ? goes.held : 0;
+	goes && x.dribble === undefined && BEARS.has(x.anim)
+		? Math.max(goes.held ?? 0, goes.shot?.w ?? 0)
+		: 0;
 // (With the ball: his arms his move's, the rest of him as men go.)
 const BORNE_KEYS = [
 	"legs",
@@ -12669,15 +12686,22 @@ const BORNE_KEYS = [
 	"toeF",
 	"plant",
 ] as const satisfies readonly (keyof Pose)[];
-const borneUnder = (q: Pose, borne: Pose, anim: AnimName): Pose => {
+const borneUnder = (q: Pose, goes: Bears, anim: AnimName): Pose => {
+	const borne = goes.q;
 	const out = { ...q };
-	for (const k of BORNE_KEYS) {
-		out[k] = borne[k];
+	if (BEARS.has(anim)) {
+		for (const k of BORNE_KEYS) {
+			out[k] = borne[k];
+		}
+		return out;
 	}
-	// (Passing it, or taking one: his chest round to where it goes, or comes
-	// from.)
-	if (!BEARS.has(anim)) {
-		out.twist = q.twist;
+	// (Passing it, or taking one, as much as he goes as filmed: his chest round
+	// to where it goes, or comes from.)
+	const by = goes.filmed ?? 0;
+	for (const k of BORNE_KEYS) {
+		if (k !== "twist") {
+			out[k] = q[k] + (borne[k] - q[k]) * by;
+		}
 	}
 	return out;
 };
@@ -14235,7 +14259,12 @@ const bearsAt = (
 			}
 		}
 	}
-	if (of <= 0 && !under) {
+	// (A pass thrown or caught: his only as men on film do it.)
+	let passed = 0;
+	for (const [m, share] of easedOutOf(st)) {
+		passed += PASSED.has(m.anim) ? share : 0;
+	}
+	if (of <= 0 && !under && passed <= 0) {
 		return undefined;
 	}
 	const plan = footPlanOf(tl, tr);
@@ -14245,16 +14274,18 @@ const bearsAt = (
 		return undefined;
 	}
 	const t = Math.min(now, plan.spans[k]!.t1);
-	if (filmNow(tl, tr, t)) {
-		for (const [m, share] of easedOutOf(st)) {
-			w += PASSED.has(m.anim) ? share : 0;
-		}
+	const f = filmNow(tl, tr, t);
+	// (All of it that man's, as much as he goes as filmed.)
+	const pass = of <= 0 && !under;
+	if (f) {
+		w += passed * f.w;
+	} else if (pass) {
+		return undefined;
 	}
 	const up = of > 0 ? faced / of : 0;
 	const sunk = st.ballAt ? sunkFor(st.ballAt) : 1;
 	const down = of > 0 ? low / of : 0;
 	const style = st.style ?? RUN_STYLE_MID;
-	const f = filmNow(tl, tr, t);
 	const arms = f ? guardsBall(tl, tr, t) : 0;
 	const handles = handlerAt(tl, tr, t);
 	const filmed = (by?: Bears) =>
@@ -14269,7 +14300,7 @@ const bearsAt = (
 			handles,
 			shotHands(tl, tr, now),
 		);
-	if (f && f.w >= 1 && arms <= 0 && !handles) {
+	if (f && (pass || f.w >= 1) && arms <= 0 && !handles) {
 		return filmed();
 	}
 	const easy = handles
@@ -16340,13 +16371,17 @@ const filmFootHere = (f: FilmNow, foot: 0 | 1): FootHere => {
 	}
 	return out;
 };
+// (`ease`: how much of them are his at all, out of a move whose legs are its
+// own or into one.)
 const filmFeet = (
 	f: FilmNow,
 	r: FootHere | undefined,
 	l: FootHere | undefined,
+	ease: number,
 ): [FootHere, FootHere] => {
 	const one = (p: FootHere | undefined, foot: 0 | 1): FootHere => {
 		const q = filmFootHere(f, foot);
+		q.w = ease;
 		if (f.w >= 1 || !p) {
 			return q;
 		}
@@ -16464,6 +16499,7 @@ const filmBears = (
 		easy: own ? own.easy * (1 - k) : 0,
 		waves: waves * Math.max(1 - k, arms),
 		film: k,
+		filmed: f.w,
 		...(held > 0 ? { held: held * k } : {}),
 		...(shot ? { shot } : {}),
 	};
@@ -16471,7 +16507,7 @@ const filmBears = (
 // HIS HANDS ON IT IN HIS JUMP SHOT: the ball up off between his palms onto his
 // shooting hand from so long before he lets it go to so long, ms - and his
 // wrists, that no film here tells well enough, as his own shot has them: cocked
-// under it, snapped through it.
+// under it, snapped through it. (His other hand comes off it just before.)
 type ShotHands = {
 	w: number;
 	wrN: number;
@@ -16479,12 +16515,14 @@ type ShotHands = {
 	on: number;
 	left: boolean;
 	seat: number;
+	guide: number;
 	free: boolean;
 	at: number;
 };
 const SHOT_ONTO = [620, 380] as const;
 const SHOT_WRISTS = 200;
 const SHOT_SEAT_OFF = 60;
+const SHOT_GUIDE_OFF = 90;
 const shotHands = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -16504,6 +16542,7 @@ const shotHands = (
 		on: smooth01((t - go + SHOT_ONTO[0]) / (SHOT_ONTO[0] - SHOT_ONTO[1])),
 		left,
 		seat: smooth01((go - t) / SHOT_SEAT_OFF),
+		guide: 1 - smooth01((go - t) / SHOT_GUIDE_OFF),
 		free: t > go,
 		at,
 	};
@@ -17892,7 +17931,7 @@ const feetAt = (
 				};
 	return {
 		feet: film
-			? filmFeet(film, r && eased(r), l && eased(l))
+			? filmFeet(film, r && eased(r), l && eased(l), w)
 			: [eased(r!), eased(l!)],
 		phase,
 		...(after === undefined ? {} : { after }),
@@ -18832,7 +18871,7 @@ const playerAt = (
 	const look = shown
 		? (((round ? follows + (round.deg - follows) * round.w : follows) +
 				scanLook(tl, tr, t, here, yaw - side, now) -
-				(Math.max(-SIDE_LOOK, Math.min(SIDE_LOOK, side)) * 180) / Math.PI) *
+				(sideLook(side) * 180) / Math.PI) *
 				(1 - told.w) +
 				told.deg) *
 				(1 - pl.w) +
@@ -21854,7 +21893,7 @@ const blendOwn = (
 	const own = style
 		? styledStance(own1, f.anim, style, f.dribble !== undefined || !!f.held)
 		: own1;
-	const all = borne ? borneUnder(own, borne, f.anim) : own;
+	const all = borne ? borneUnder(own, bears!, f.anim) : own;
 	const held = armsHeld(f, bears);
 	return free
 		? easedFrom(all, free, 0, (1 - waves) * loose)
@@ -24276,7 +24315,7 @@ const ownMove = (st: PlayerState, style: RunStyle, ownW: number): Pose => {
 		style,
 		st.dribble !== undefined || st.holding === true || st.grip !== undefined,
 	);
-	const all = borne ? borneUnder(q, borne, st.anim) : q;
+	const all = borne ? borneUnder(q, st.goes!, st.anim) : q;
 	const held = armsHeld(st, st.goes);
 	return free
 		? easedFrom(all, free, 0, (1 - waves) * loose)
@@ -25014,8 +25053,11 @@ const heldThrough = (
 	if (filmed > 0) {
 		now = holdBetween(body, pose);
 		if (goes?.shot) {
-			const { on, left } = goes.shot;
+			const { on, left, guide } = goes.shot;
 			now = holdOver(now, holdBall(body, pose, "shoot", false, left), on);
+			if (guide > 0) {
+				now = guideOff(now, skeleton(body, pose), left, guide);
+			}
 		}
 		now = holdOver(own, now, filmed);
 	}
@@ -25034,6 +25076,18 @@ const heldThrough = (
 };
 // (Over from the one hold of it to the other, so far.)
 type HeldBall = { sk: Skeleton; ball: V3 };
+// (His other hand off it as he shoots it, so far: to where that man had his.)
+const guideOff = (
+	h: HeldBall,
+	own: Skeleton,
+	left: boolean,
+	w: number,
+): HeldBall => ({
+	sk: left
+		? { ...h.sk, armR: mixLimb(h.sk.armR, own.armR, w, -1) }
+		: { ...h.sk, armL: mixLimb(h.sk.armL, own.armL, w, 1) },
+	ball: h.ball,
+});
 const holdOver = (now: HeldBall, was: HeldBall, w: number): HeldBall => ({
 	sk: {
 		...now.sk,
