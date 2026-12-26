@@ -496,7 +496,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	) {
 		garb = int(face.x + 0.5);
 		// (A jersey's: the nearer of its neck and its armholes - see
-		// meshBody.ts edgesApart.)
+		// tools/court3d-body/yoke.py.)
 		garbEdge = (garb == ${GARB.jersey} ? min(face.z, face.w) : face.z) * 0.01;
 		garbMark = face.w * 0.01;
 		garbNeck = face.z * 0.01;

@@ -194,20 +194,6 @@ const CREASE_KEY = 0.6;
 // his jaw's own edge, smooth, the line between them.
 const NECK_UNDER = { most: 0.01, from: 0.75, to: 0.79 } as const;
 const NECK_K = MESH_KINDS.indexOf("neck");
-// HIS JERSEY'S TOP EDGE UNDER HIS NECK: in front that edge is painted his
-// skin (see tools/court3d-body/collar.py) and lies all but on his neck, the
-// two in and out of each other there. So the last of it, from `down` under
-// the edge up (heights; its level all but the same all round in front of
-// him, up by `per` for each so much further back), is drawn as if so much
-// further off - his own skin over it, and the line between the two where
-// they lie alike. (None of it behind `back`, where the edge is cloth.)
-const RIM_UNDER = {
-	most: 0.004,
-	down: 0.006,
-	at: 0.7447,
-	per: 0.137,
-	back: [-0.012, 0.002],
-} as const;
 // (How much thinner than his legs his thighs in his shorts are made -
 // heights: tools/court3d-body/clothes.py THIGH_IN, and what the corners they
 // are cut in leave: thinner still up in them than they are ever bare. Past
@@ -238,7 +224,11 @@ const HAND_BONES = [
 	MESH_BONES.indexOf("handR"),
 	MESH_BONES.indexOf("handL"),
 ] as const;
-const TORSO_K = MESH_KINDS.indexOf("torso");
+// (What of him his jersey lies on: his trunk, the foot of his neck, the
+// tops of his arms.)
+const KIT_ON = MESH_KINDS.flatMap((k, i) =>
+	/^(torso|neck|upper)/.test(k) ? [i] : [],
+);
 const SHOE_KINDS = MESH_SHELLS.flatMap((s, k) => (s === "shoe" ? [k] : []));
 // A piece's numbers, in texels: its turn and move (a dual quaternion, two),
 // where it starts and how far it is stretched along, which way along it,
@@ -942,7 +932,7 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 	float wears = own(4).w;
 	float loose = wears > ${STREET_WEAR - 0.5} ? ${CLOTH_UNDER.loose} : ${CLOTH_UNDER.trunk};
 	// (Under his own clothes, too: his side in a T-shirt, his arm up.)
-	if (face.z > 0.0 && int(aMisc.x + 0.5) == ${TORSO_K} &&
+	if (face.z > 0.0 && (${KIT_ON.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")}) &&
 		(face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
 		(abs(wears - 1.0) < 0.5 || wears > ${STREET_WEAR - 0.5})) {
 		// (All of it at his waist, where his jersey goes in his shorts.)
@@ -956,12 +946,6 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 		// wears.)
 		under = max(under, mix(${CLOTH_UNDER.trunk}, loose,
 			1.0 - smoothstep(${CLOTH_UNDER.arm[0]} * H, ${CLOTH_UNDER.arm[1]} * H, abs(y.y))));
-	}
-	if (abs(face.x - ${GARB.jersey}.0) < 0.5 && face.y < 0.5) {
-		under = max(under, ${RIM_UNDER.most} *
-			smoothstep(${RIM_UNDER.back[0]} * H, ${RIM_UNDER.back[1]} * H, y.x) *
-			smoothstep(${RIM_UNDER.at - RIM_UNDER.down} * H, ${RIM_UNDER.at} * H,
-				y.z + ${RIM_UNDER.per} * y.x));
 	}
 	if (wears > ${OVER_KIT_WEAR - 0.5} && wears < ${WEARS - 0.5} &&
 		face.y < 0.5 && abs(face.x - ${GARB.shorts}.0) < 0.5) {

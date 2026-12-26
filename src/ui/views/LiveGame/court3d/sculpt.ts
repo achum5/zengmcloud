@@ -603,6 +603,58 @@ const neckCutOf = (
 		backAt: H * (look.real ? BACK_NECK.real : BACK_NECK.plain),
 	};
 };
+// HIS JERSEY'S NECK OVER HIS SHOULDERS AND BEHIND HIM: from in front it is
+// where a picture says, as deep and as wide; on the tops of his shoulders
+// that is so far out from his neck along the cloth (its collar's innermost
+// ring: tools/court3d-body/yoke.py), and from there it goes round behind him
+// at that, a little less in the middle of his back (`drop` of what a wider
+// one is out over his shoulders) - one line all the way round. Never nearer
+// his neck than `least`: a neck cut as narrow as his own neck is goes round
+// the foot of it. Heights; `on` that far out at `at` of his shoulders'
+// half-width, `per` more for each half-width more. (Along him, F, in
+// sculptGl.ts torsoAt: the tops of his shoulders at `ridge`, all of his
+// back's at `behind`, and in front, where its cut says, only `front` clear
+// of his neck from `before` on - the cut itself taken up over `meet`, any
+// corner between the two as round as `round`, feet.)
+export const NECK_OUT = {
+	least: 0.0075,
+	on: 0.0105,
+	at: 0.446,
+	per: 0.125,
+	drop: 0.5,
+	ridge: -0.008,
+	behind: -0.03,
+	before: 0.012,
+	front: 0.003,
+	meet: [-0.013, 0.003],
+	round: 0.03,
+} as const;
+// HOW THICK HIS JERSEY'S EDGES LOOK, close up (feet; how much darker): the
+// last `roll` of it turned over, its trim's `seam`, `shade` just past it on
+// him, less and less out to a few times `reach` - past his armholes from
+// `arm` out (of Cut side). None of it where a pixel is `seen` of him wide.
+export const CLOTH_EDGE = {
+	roll: 0.009,
+	turn: 0.16,
+	seam: 0.09,
+	sewn: 0.005,
+	shade: 0.3,
+	reach: 0.016,
+	arm: 0.55,
+	seen: 0.02,
+} as const;
+const neckOutOf = (
+	look: Look,
+	body: Body,
+): Pick<Cut, "neckOut" | "neckOutBack"> => {
+	const { least, on, at, per, drop } = NECK_OUT;
+	const wide = neckCutOf(look, body).neckIn / body.shoulderW;
+	const out = Math.max(least, on + (wide - at) * per);
+	return {
+		neckOut: out * body.H,
+		neckOutBack: (least + (out - least) * drop) * body.H,
+	};
+};
 // How far below the tops of his shoulders his jersey's neck is cut, `aS`
 // from the middle (in front, a scoop as round as neckRound with a point
 // down its middle; behind, a shallow round one), and how far out from the
@@ -1828,6 +1880,10 @@ export type Cut = {
 	neckPoint: number;
 	neckPointIn: number;
 	backAt: number;
+	// How far out from his neck his jersey starts (feet, along the cloth),
+	// over his shoulders and behind him (see neckOutOf).
+	neckOut: number;
+	neckOutBack: number;
 	neckTrim?: number;
 	trim: number;
 	// How far up his shin from his ankle his socks come, as he stands.
@@ -4349,6 +4405,7 @@ export const build = (
 		// (Round a man's neck - the mesh's, see meshBody.ts - his collar sits
 		// at the foot of his neck, on the slope of his shoulders.)
 		...neckCutOf(look, body),
+		...neckOutOf(look, body),
 		trim: Math.max(H * TRIM, 1.2 / kMid),
 		sockUp: sockUpOf(look.gear?.sockTop ?? SOCK_TOP.crew, body),
 		braceUp: sockUpOf(BRACE_TOP, body),

@@ -101,6 +101,8 @@ import {
 	MESH_KEEPS,
 	NAIL,
 	NECK,
+	CLOTH_EDGE,
+	NECK_OUT,
 	NECK_RISE,
 	NECK_SIDES,
 	paletteOf,
@@ -1659,18 +1661,23 @@ ${WORN_GLSL}${SHOE_GLSL}void torsoAt(float U_, float S, float F) {
 		}
 		if (jersey) {
 			// (Its armholes cut where they are cut, its trim along them -
-			// see meshBody.ts edgesApart; its neck as his team's is cut,
+			// see tools/court3d-body/yoke.py; its neck as his team's is cut,
 			// what is past it on him his skin: see neckDist.)
 			dArm = garbMark * uP[MISC].w;
-			// (Behind him his collar is as it is cut, whatever his team's neck:
-			// its trim along its own edge there, over his shoulders the one
-			// going into the other - one line round him, not two of them side
-			// by side on his straps under a wide neck.)
-			float cutNeck = garbNeck * uP[MISC].w;
+			// (In front as his team's is cut; behind him and over his shoulders
+			// so far out from his neck, along the cloth - see sculpt.ts
+			// neckOutOf - the two met in one line on the tops of them.)
+			float f = F / uP[MISC].w;
+			float out0 = uP[RT].w;
+			float clear = garbNeck * uP[MISC].w - (f < ${f1(NECK_OUT.ridge)}
+				? mix(out0, uP[DN].w, smoothstep(${f1(NECK_OUT.ridge)}, ${f1(NECK_OUT.behind)}, f))
+				: mix(out0, ${f1(NECK_OUT.front)} * uP[MISC].w, smoothstep(${f1(NECK_OUT.ridge)}, ${f1(NECK_OUT.before)}, f)));
+			float cutAt_ = neckDist(aS, top - U_, neckIn, vAt, backAt, 1.0);
+			float by = clamp(0.5 + (clear - cutAt_) / ${f1(2 * NECK_OUT.round)}, 0.0, 1.0);
 			dNeck = mix(
-				cutNeck,
-				min(cutNeck, neckDist(aS, top - U_, neckIn, vAt, backAt, 1.0)),
-				toFront
+				clear,
+				mix(clear, cutAt_, by) - ${f1(NECK_OUT.round)} * by * (1.0 - by),
+				smoothstep(${f1(NECK_OUT.meet[0])}, ${f1(NECK_OUT.meet[1])}, f)
 			);
 		}
 		float edge = min(dArm, dNeck);
@@ -1719,6 +1726,18 @@ ${WORN_GLSL}${SHOE_GLSL}void torsoAt(float U_, float S, float F) {
 		float soft = trimW > 0.0
 			? edge < 0.0 ? inkIn(edge + artPx * 0.5) : 1.0 - inkIn(edge - trimW - artPx * 0.5)
 			: 0.0;
+		// (Its edge has a thickness: turned over, it goes off into shade at
+		// the very end of it, sewn down where its trim ends, and what is just
+		// past it on him is in its shade. Close up only.)
+		float near = max(0.0, 1.0 - artPx / ${f1(CLOTH_EDGE.seen)});
+		if (jersey && !outfit && near > 0.0) {
+			tone -= near * (edge < 0.0
+				? ${f1(CLOTH_EDGE.shade)} * exp(edge / ${f1(CLOTH_EDGE.reach)})
+				: ${f1(CLOTH_EDGE.turn)} * (1.0 - smoothstep(0.0, ${f1(CLOTH_EDGE.roll)}, edge))
+					+ ${f1(CLOTH_EDGE.seam)} * (1.0 - smoothstep(0.0, ${f1(CLOTH_EDGE.sewn)}, abs(edge - trimW))));
+		} else if (under && kitIn < 0.0 && aS > ${f1(CLOTH_EDGE.arm)} * side) {
+			tone -= near * ${f1(CLOTH_EDGE.shade)} * exp(kitIn * uP[MISC].w / ${f1(CLOTH_EDGE.reach)});
+		}
 		vec3 band = uP[C_TRIM].rgb;
 		if (soft > 0.0 && wraps) {
 			// (Its bands, from his edge in, as his team's picture has
@@ -1727,9 +1746,14 @@ ${WORN_GLSL}${SHOE_GLSL}void torsoAt(float U_, float S, float F) {
 			float x = uP[FLAG2].w < 0.0 && byNeck
 				? ${f1(ART_SWATCHES.neckTrim + ART_SWATCHES.size / 2)}
 				: ${f1(ART_SWATCHES.trim + ART_SWATCHES.size / 2)};
-			float y = ${f1(ART_SWATCHES.y + 1)}
-				+ clamp(edge / trimW, 0.0, 1.0) * ${f1(ART_SWATCHES.size - 3)};
-			vec4 a = artColor(vec2(x, y), 0.0);
+			// (As much of each band as the pixel is on: read either side of
+			// its middle, as far out as it is wide.)
+			float rows = ${f1(ART_SWATCHES.size - 3)} / trimW;
+			float wide = artPx * rows;
+			float fine = log2(max(1.0, 0.5 * wide * uP[ART].x));
+			float y = ${f1(ART_SWATCHES.y + 1)} + clamp(edge * rows - 0.25 * wide, 0.0, ${f1(ART_SWATCHES.size - 3)});
+			float y1 = ${f1(ART_SWATCHES.y + 1)} + clamp(edge * rows + 0.25 * wide, 0.0, ${f1(ART_SWATCHES.size - 3)});
+			vec4 a = 0.5 * (artColor(vec2(x, y), min(fine, 2.0)) + artColor(vec2(x, y1), min(fine, 2.0)));
 			band = a.a <= 0.0 ? band : band + (a.rgb - band) * a.a;
 		}
 		if (edge < 0.0) {
@@ -3026,8 +3050,8 @@ export const paintParams = (
 		}
 	};
 	const same = (a: RGB | undefined, c: RGB) => on(a === c);
-	set(U.RT, rt.f, rt.s, rt.u);
-	set(U.DN, dn.f, dn.s, dn.u);
+	set(U.RT, rt.f, rt.s, rt.u, cut.neckOut);
+	set(U.DN, dn.f, dn.s, dn.u, cut.neckOutBack);
 	set(U.TW, tw.f, tw.s, tw.u, kap);
 	set(U.MISC, zs, lineW, margin, body.H);
 	set(U.CUT0, cut.waist, cut.band, cut.strap, cut.side);

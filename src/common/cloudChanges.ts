@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2276,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, is much smoother: the ball leaves a shooter's hands in one motion, passes are wound up and thrown the way NBA players throw them, legs hang under a player in the air, and knees, feet and shoulders jerk far less.",
+	},
+	{
+		n: 2275,
+		date: "2026-12-26",
+		text: "Jerseys in 3D fit like real ones on every team: the straps are wider and lie on the shoulders instead of standing off them, the collar goes round the neck in one clean line with no ragged edges, the trim is even, and the cloth has some thickness to it.",
+	},
+	{
+		n: 2274,
+		date: "2026-12-26",
+		text: "The Cavaliers' old home is in 3D: the Coliseum at Richfield, in every Cavs home game through the 1993-94 season, with its orange and rust seats, its two floors of suites, the scoreboard along the suites of the Miracle of Richfield years, and the big cube over the middle from 1985-86 on.",
+	},
+	{
+		n: 2273,
+		date: "2026-12-26",
+		text: "In 3D games, players on offense start and stop more smoothly, the way NBA players do. Passes lead a player to where he's going, so he eases into the catch instead of running into it and stopping short, and players near the basket walk out of the lane in time instead of sprinting out as the three seconds run down.",
+	},
+	{
+		n: 2272,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, has free throws from real playoff shooters, each player with one form of his own all game, and more real jumps at the shooter. Players stand flatter on their feet, and the court no longer stops now and then while a game is still being built.",
+	},
+	{
 		n: 2271,
 		date: "2026-12-26",
 		text: "After a missed shot in 3D games, the shooting team gets back on defense the way NBA teams do: players come out of the corners and up the floor as soon as they see the other team has the ball, and keep running, so fast breaks meet more defenders.",

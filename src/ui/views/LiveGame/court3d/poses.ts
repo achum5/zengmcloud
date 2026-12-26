@@ -17432,7 +17432,7 @@ export type Skeleton = {
 	lines?: number;
 };
 
-const v3 = (f: number, s: number, u: number): V3 => ({ f, s, u });
+export const v3 = (f: number, s: number, u: number): V3 => ({ f, s, u });
 
 // Side to side the other way round: his left for his right.
 const flipV = (v: V3): V3 => v3(v.f, -v.s, v.u);
@@ -17766,6 +17766,8 @@ export type FootAt = {
 	// film/chain.ts fitStep.
 	film?: number;
 	knee?: number;
+	// (And how straight that leg is then, of all it could be: 1 dead straight.)
+	straight?: number;
 };
 // (And how high his hips ride over them - a typical man's, see
 // strideHips - and how much of that is so, rather than where his move's own
@@ -17982,12 +17984,23 @@ const REACH_MOST = 0.993;
 // (As filmed, his leg is as straight as that man's was.)
 const REACH_SOFT_FILM = 0.98;
 const ROLL_TO = 0.99;
-const softReach = (d: number, whole: number, soft = REACH_SOFT): number => {
+// (And its foot up off the floor, never straighter than so much more than his
+// was: a foot left behind him drawn in after him as his knee comes through, not
+// his knee thrown there in a frame once his leg can reach it.)
+const STRAIGHTER = 0.01;
+const SOFTER = 0.05;
+const SWINGS_IN = 0.3;
+const softReach = (
+	d: number,
+	whole: number,
+	soft = REACH_SOFT,
+	to = REACH_MOST,
+): number => {
 	const from = whole * soft;
 	if (d <= from) {
 		return d;
 	}
-	const span = whole * (REACH_MOST - soft);
+	const span = whole * (to - soft);
 	return from + span * Math.tanh((d - from) / span);
 };
 // HIS KNEES GO ROUND EACH OTHER. Each leg reaches for its own foot, its knee
@@ -18473,11 +18486,15 @@ const reachFeet = (
 		let du = E.u - R.u;
 		let d = Math.hypot(dx, ds, du);
 		const film = p.film ?? 0;
-		const reach = softReach(
-			d,
-			b.thigh + b.shin,
-			REACH_SOFT + (REACH_SOFT_FILM - REACH_SOFT) * film,
-		);
+		let to = REACH_MOST;
+		let soft = REACH_SOFT + (REACH_SOFT_FILM - REACH_SOFT) * film;
+		if (film > 0 && p.straight !== undefined && !p.down) {
+			const u = p.swing ?? 0;
+			const w = film * ease(u / SWINGS_IN) * ease((1 - u) / SWINGS_IN);
+			to += Math.min(0, p.straight + STRAIGHTER - to) * w;
+			soft += Math.min(0, to - SOFTER - soft) * w;
+		}
+		const reach = softReach(d, b.thigh + b.shin, soft, to);
 		if (reach < d) {
 			E = v3(
 				R.f + (dx * reach) / d,
@@ -18550,6 +18567,7 @@ const reachFeet = (
 			// (Part of the way there: round the line from the one to the other.)
 			const turn =
 				film *
+				w *
 				Math.atan2(
 					ux * (ps * qu - pu * qs) +
 						us * (pu * qf - px * qu) +
@@ -22372,6 +22390,7 @@ export const holdBall = (
 			...p,
 			s: -p.s,
 			yaw: -p.yaw,
+			...(p.knee === undefined ? {} : { knee: -p.knee }),
 			...(p.land ? { land: { ...p.land, s: -p.land.s } } : {}),
 			...(p.lifted ? { lifted: { ...p.lifted, s: -p.lifted.s } } : {}),
 			...(p.landed ? { landed: { ...p.landed, s: -p.landed.s } } : {}),
