@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2242,
+		date: "2026-12-26",
+		text: "Virginia plays its 3D home games in John Paul Jones Arena, to its real sizes: navy seats in a horseshoe, suites along both sides, one deep upper deck above them, and at the open end the brick wall of tall windows over the student stand. The new scoreboard is in too, four screens leaning in with a lit band around the top. The real section numbers and row letters are used.",
+	},
+	{
 		n: 2241,
 		date: "2026-12-26",
 		text: "In real-players leagues, the Trail Blazers play their 3D home games from 1971 to 1995 in Memorial Coliseum, to its real sizes: blue seats down low and red ones above the walkway, more of them along the sides than behind the baskets, the curved concrete wall round the floor, the round section numbers and the flat ceiling hung over it all, with the real sections. The 1970s and 1980s have the small grey scoreboard; from 1990 on the ceiling is open over the court, with the cube of video screens and the board of every player's fouls and points up at one end.",

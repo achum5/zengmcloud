@@ -2657,6 +2657,31 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#8f897a",
 		},
 	},
+	// John Paul Jones Arena's (photos from its seats and the school's own seat
+	// tour, arenas/college/3-large-jpj): a horseshoe of flats, one bowl of rows, ten
+	// of the far side's pulled out before a wall; suites along both sides, one deep
+	// upper deck round over them; at its open left end a brick wall of tall windows
+	// over a stand of benches and a short balcony.
+	jpj: {
+		v: 1,
+		tier: 3,
+		board: "brim",
+		homeBench: "right",
+		floor: { side: 9, end: 12.3, color: "#6f7274" },
+		colors: {
+			tread: "#7d7c78",
+			riserL: "#6d6c69",
+			concreteL: "#8d8c88",
+			slab: "#85837d",
+			cream: "#cdc2a8",
+			panel: "#b9b4a8",
+			brick: "#6f5145",
+			suiteWall: "#28313e",
+			suiteAccent: "#6b3426",
+			steel: "#2b2e35",
+			tunnelWall: "#5f5c57",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
