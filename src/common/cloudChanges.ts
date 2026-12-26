@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2276,
+		n: 2277,
 		date: "2026-12-26",
 		text: "Ohio State's arena is in 3D: the Schottenstein Center in Columbus as it is this season, with its three rings of burgundy seats, the new center scoreboard and the four new boards over the corners at their real sizes, this season's floor, and its real section, row and seat numbers.",
+	},
+	{
+		n: 2276,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, is much smoother: the ball leaves a shooter's hands in one motion, passes are wound up and thrown the way NBA players throw them, legs hang under a player in the air, and knees, feet and shoulders jerk far less.",
 	},
 	{
 		n: 2275,
