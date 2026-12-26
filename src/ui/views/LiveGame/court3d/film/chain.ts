@@ -1114,6 +1114,9 @@ export const stepsOn = (
 	ch: FilmChain,
 	// (Where he is at each half frame of it.)
 	him: (half: number, out: Placed) => void,
+	// (Whether he is up off the floor then, in a jump of the game's: neither foot
+	// down on it before he is, whenever that man on film came down.)
+	flies?: (half: number) => boolean,
 ): [FootStep[], FootStep[]] => {
 	const { n, at, film } = ch;
 	const halves = n * 2;
@@ -1140,6 +1143,13 @@ export const stepsOn = (
 	const spot: FootSpot = { x: 0, y: 0, yaw: 0, lift: 0, roll: 0 };
 	tidy(downs[0]);
 	tidy(downs[1]);
+	for (let h = 0; flies && h < halves; h++) {
+		if (flies(h)) {
+			leaps[h] = 1;
+			downs[0][h] = 0;
+			downs[1][h] = 0;
+		}
+	}
 	stepsMissed(downs, leaps, (h, foot, out) => {
 		him(h, here);
 		filmFoot(lib, ch, foot, ch.t0 + (h * FILM_MS) / 2, here, spot);

@@ -4372,14 +4372,15 @@ export const playLearned = (
 			}
 			return caughtW * sum;
 		};
+		// (`plays`: the shooter, to play it on and have it back.)
 		const placed: (number[] | undefined)[] = [];
-		const placeOdds = (k: number, c: number): number => {
+		const placeOdds = (k: number, c: number, plays = false): number => {
 			const i = mates[k]!;
-			const rim = whereOn && i !== shooter;
+			const rim = whereOn && (i !== shooter || plays);
 			if (!reachOn && !rim) {
 				return 1;
 			}
-			const o = (placed[k] ??= PLACE_AT.map((at) =>
+			const o = (placed[plays ? 4 : k] ??= PLACE_AT.map((at) =>
 				Math.max(
 					1e-4,
 					caughtOdds(
@@ -4390,7 +4391,9 @@ export const playLearned = (
 							(front && x > OVER_HALF
 								? 0
 								: Math.exp(reachAtLog(i, x, y, at) + roomLog(i, x, y, at))) *
-							(rim ? caughtAtOdds(Math.hypot(x - RIM_X, y - RIM_Y)) : 1),
+							(rim
+								? caughtAtOdds(Math.hypot(x - RIM_X, y - RIM_Y), cfg.catchAt)
+								: 1),
 					),
 				),
 			));
@@ -4401,6 +4404,32 @@ export const playLearned = (
 			const u = (c - PLACE_AT[b]!) / (PLACE_AT[b + 1]! - PLACE_AT[b]!);
 			return o[b]! + (o[b + 1]! - o[b]!) * Math.max(0, Math.min(1, u));
 		};
+		// (Off the glass: NBA rebounders' times to the next catch have in them how
+		// long a mate took to be there for it. So where the four can be by then
+		// says who gets it, not when: each time stays as likely, over all of them,
+		// as it was theirs. Counted in both, he had it 0.3 s too long.)
+		if (boardRim >= 0 && npass === 0 && holder === st.holder) {
+			const top = Math.max(...mates.map((_, q) => pick[q]!));
+			const share = mates.map((_, q) =>
+				allow[q] ? Math.exp(pick[q]! - top) : 0,
+			);
+			for (let b = 0; b < dt[0]!.length; b++) {
+				const c = 2 * b + 1 - since;
+				let sum = 0;
+				for (const [q, j] of mates.entries()) {
+					if (share[q]! > 0 && c + 1 >= soon[q]! && c <= late[q]!) {
+						sum +=
+							share[q]! *
+							onWay(j, c) *
+							inTime(j, c) *
+							(j === shooter ? 1 : placeOdds(q, c));
+					}
+				}
+				for (const d of dt) {
+					d[b] = d[b]! - Math.log(Math.max(sum, 1e-3));
+				}
+			}
+		}
 		// HE HAS IT SOONER, PLAYS IT ON AND HAS IT BACK: the shooter is one of
 		// the five till then. Each catch of his that leaves the time for it, as
 		// likely as the planner has it (fitted on NBA passes to the man who
@@ -4434,7 +4463,7 @@ export const playLearned = (
 							(Math.exp(d[b]! - mx) / 2) *
 							playedOn((rem - c) / 10) *
 							inTime(shooter, c) *
-							placeOdds(ks, c);
+							placeOdds(ks, c, true);
 						early[c - eLo] = Math.log(Math.max(e, 1e-30));
 						sum += e;
 					}
@@ -4944,8 +4973,8 @@ export const playLearned = (
 						? 0
 						: Math.hypot(x - spot[0], y - spot[1]) - rimAt;
 				const where =
-					whereOn && j !== shooter
-						? Math.log(caughtAtOdds(outs[q]!))
+					whereOn && (j !== shooter || isEarly)
+						? Math.log(caughtAtOdds(outs[q]!, cfg.catchAt))
 						: forJumper
 							? shotCatchLog(
 									kind === KINDS.indexOf("three"),

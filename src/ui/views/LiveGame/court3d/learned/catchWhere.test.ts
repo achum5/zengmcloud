@@ -8,14 +8,16 @@ const patch = (out: number, wide: number) => ({
 	ls: Float32Array.of(Math.log(wide / 10), Math.log(wide / 10)),
 });
 
-test("a pass in by the rim counts for a little more than the planner has it, one far out for less", () => {
-	// (For what everything after the planner takes from it: catchWhere.ts.)
-	for (const r of [0, 4, 8, 12]) {
-		expect(caughtAtOdds(r)).toBeGreaterThan(1);
-		expect(caughtAtOdds(r)).toBeLessThan(1.7);
+test("a pass in by the rim counts for less than the planner has it, one to the arc for more", () => {
+	// (For what comes of it in whole trips: catchWhere.ts.)
+	for (const r of [0, 4, 8]) {
+		expect(caughtAtOdds(r)).toBeGreaterThan(0);
+		expect(caughtAtOdds(r)).toBeLessThan(0.3);
+		expect(caughtAtOdds(r)).toBeLessThanOrEqual(caughtAtOdds(r + 4));
 	}
+	expect(caughtAtOdds(14)).toBeLessThan(1);
 	expect(caughtAtOdds(26)).toBeGreaterThan(1);
-	expect(caughtAtOdds(32)).toBeLessThan(0.7);
+	expect(caughtAtOdds(34)).toBeLessThan(0.7);
 	expect(caughtAtOdds(60)).toBe(caughtAtOdds(38));
 });
 

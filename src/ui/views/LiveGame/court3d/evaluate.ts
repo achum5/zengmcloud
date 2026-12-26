@@ -370,6 +370,7 @@ import {
 	pushedBy,
 	type Vec,
 } from "./film/throw.ts";
+import { CUT_DRIBBLE, CUT_MS, type CutBy, cutBy, cutOn } from "./film/cut.ts";
 import {
 	type ChainPass,
 	passesOver,
@@ -726,6 +727,8 @@ export type PlayerState = {
 	keep?: readonly [number, number, number];
 	// He throws it, or has just caught it (see film/throw.ts).
 	throws?: Throws;
+	// Just into this out of what he did before (see film/cut.ts).
+	cut?: Cut;
 	// The ball in his hands, him stood with it: where it is now - see wayAt.
 	ballAt?: BallAt;
 	// On his dribble, how far each hand goes from where his arm works it to
@@ -1098,6 +1101,12 @@ const stillUp = (tr: Track, act: Act, t: number): number => {
 	}
 	return up;
 };
+// Whether it is a jump of his that has him up off the floor in `act` - in a game
+// that goes by film, one he is still up in out of what he did before as well: over
+// his feet as he was, not leant over them the way he is on the floor in a frame.
+const upIn = (tl: CourtTimeline, tr: Track, act: Act, t: number): boolean =>
+	!!(act.jump || act.zKeys) ||
+	(!!filmFor(tl) && !staging && !making && stillUp(tr, act, t) > 0);
 
 // HOW HE RUNS.
 //
@@ -6002,7 +6011,65 @@ const yawEased = (
 						(ROUND_PACE[1] - ROUND_PACE[0]),
 				));
 	}
-	return c + off;
+	return (
+		c +
+		off +
+		(filmFor(tl) ? stoodOff(tl, tr, g, c, off, from, to, took, kept) : 0)
+	);
+};
+// HE TURNS WHEN THERE IS SOMETHING TO TURN FOR. The game has him square to the
+// ball wherever it goes: stood in a corner his hips went round after every pass
+// and every dribble of it, and back. A man's eyes do that, and his head (see
+// lookAt). His body stays the way it is till he would be a good way round from
+// it, and comes round then. (Men on film, stood: 20 degrees or more in half a
+// second one time in ten. Ours: 32.) So, by film, he faces the mean of the way
+// he is told to over SQUARE_BELL beats either side - as far off from that as he
+// can be and still see it well: SQUARE_MOST, less the faster he goes (none at
+// the second of SQUARE_PACE, feet a second), none as anything hurries him.
+const SQUARE_BELL = 40;
+const SQUARE_MOST = (30 * Math.PI) / 180;
+const SQUARE_PACE = [1, 6] as const;
+const SQUARE_OUT = SQUARE_BELL / ROUND_EVERY - 1;
+const stoodOff = (
+	tl: CourtTimeline,
+	tr: Track,
+	g: number,
+	c: number,
+	off: number,
+	from: number,
+	to: number,
+	took: number,
+	kept: Eased,
+): number => {
+	const pace = watchPace(tl, tr, g);
+	const most =
+		SQUARE_MOST *
+		(1 - smooth01((pace - SQUARE_PACE[0]) / (SQUARE_PACE[1] - SQUARE_PACE[0])));
+	if (most <= 0) {
+		return 0;
+	}
+	let sum = 0;
+	let all = 0;
+	for (let i = -SQUARE_OUT; i <= SQUARE_OUT; i++) {
+		const k = g + i * ROUND_EVERY * TURN_STEP;
+		const w = 1 - (i / (SQUARE_OUT + 1)) ** 2;
+		sum +=
+			w *
+			wrapAngle(
+				onBeatKept(
+					tl,
+					tr,
+					k < g ? Math.max(Math.min(from, g), k) : Math.min(Math.max(to, g), k),
+					kept,
+				) - c,
+			);
+		all += w;
+	}
+	const d = sum / all - off;
+	if (Math.abs(d) <= ROUND_LEAST) {
+		return 0;
+	}
+	return (d / Math.sqrt(1 + (d / most) ** 2)) * unhurriedAt(tl, tr, g, took);
 };
 // (Each beat's kept: asked of every man many times a frame - his room,
 // the arms of the men near him, his lean - and five beats round it each
@@ -11824,6 +11891,20 @@ export const evalPlayer = (
 	if (t === quickNow) {
 		return evalQuick(tl, pid, t);
 	}
+	const st = evalUncut(tl, pid, t);
+	const cut = st.shown ? cutAt(tl, pid, t, st) : undefined;
+	if (!cut) {
+		return st;
+	}
+	let on = cutStates.get(st);
+	if (!on) {
+		on = { ...st, cut };
+		cutStates.set(st, on);
+	}
+	return on;
+};
+const cutStates = new WeakMap<PlayerState, PlayerState>();
+const evalUncut = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 	// (Asked first: what it is of another moment is worked out by then.)
 	const throws = throwsAt(tl, pid, t);
 	const plainly = hipsCarried(tl, pid, t, evalPlain(tl, pid, t));
@@ -11840,6 +11921,136 @@ export const evalPlayer = (
 	}
 	return kept;
 };
+// OUT OF ONE MOVE AND INTO THE NEXT (see film/cut.ts): him the moment before and
+// the moment after, how long ago - and, worked out once, how far off he was then.
+// In a game that goes by film.
+type CutAt = {
+	at: number;
+	was?: PlayerState;
+	is?: PlayerState;
+	body?: Body;
+	by?: CutBy;
+};
+export type Cut = {
+	at: CutAt;
+	// (How much of it there still is: right arm, left arm, legs and the ball.)
+	w: readonly [number, number, number];
+};
+const cutsOf = new WeakMap<Track, CutAt[]>();
+const CUTS_KEPT = 6;
+// The last moment, no longer ago than CUT_DRIBBLE, that he went over into
+// something else: a move of his begun or done, the ball come into his hands, put
+// on the floor or let go.
+const cutBefore = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): number | undefined => {
+	let b = t - CUT_DRIBBLE;
+	const first = b;
+	const ai = lastT0(tr.acts, t);
+	for (let k = ai; k >= 0 && k >= ai - 3; k--) {
+		const a = tr.acts[k]!;
+		if (!(a.flash || a.quiet)) {
+			b = Math.max(b, a.t1 <= t ? a.t1 : a.t0);
+		}
+	}
+	for (let i = lastBallAt(tl.ball, t); i >= 0 && tl.ball[i]!.t0 > b; i--) {
+		const seg = tl.ball[i]!;
+		const was = tl.ball[i - 1];
+		if (
+			(seg.kind === "hold" && seg.pid === tr.pid) ||
+			(was?.kind === "hold" && was.pid === tr.pid)
+		) {
+			b = seg.t0;
+		}
+	}
+	return b > first ? b : undefined;
+};
+const cutAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	st: PlayerState,
+): Cut | undefined => {
+	if (!filmFor(tl) || staging || making || plain || st.moved) {
+		return undefined;
+	}
+	const tr = tl.tracks.get(pid);
+	const b = tr && cutBefore(tl, tr, t);
+	if (b === undefined) {
+		return undefined;
+	}
+	const since = t - b;
+	const left = 1 - smooth01(since / CUT_MS);
+	// (A ball he had, on the floor now: his hand that puts it there on it for as
+	// long as it is - see onDribble.)
+	const down =
+		st.dribble !== undefined &&
+		st.dribbleHand !== undefined &&
+		st.inHand !== undefined
+			? (1 - smooth01(st.dribble / st.inHand[0])) *
+				(1 - smooth01(since / CUT_DRIBBLE))
+			: 0;
+	if (left <= 0 && down <= 0) {
+		return undefined;
+	}
+	let mine = cutsOf.get(tr!);
+	if (!mine) {
+		mine = [];
+		cutsOf.set(tr!, mine);
+	}
+	let at = mine.find((c) => c.at === b);
+	if (!at) {
+		at = { at: b };
+		const was = evalPlayer(tl, pid, b - BEFORE);
+		const is = was.shown ? evalUncut(tl, pid, b + BEFORE) : was;
+		if (
+			was.shown &&
+			is.shown &&
+			!was.moved &&
+			!is.moved &&
+			Math.abs(was.x - is.x) + Math.abs(was.y - is.y) < 0.5
+		) {
+			at.was = was;
+			at.is = is;
+		}
+		mine.push(at);
+		if (mine.length > CUTS_KEPT) {
+			mine.shift();
+		}
+	}
+	if (!at.was) {
+		return undefined;
+	}
+	const puts = at.was.holding === true && at.is!.dribble !== undefined;
+	const hand = (which: Hand) =>
+		puts && st.dribbleHand === which ? down : left;
+	const w = [hand("R"), hand("L"), left] as const;
+	return w[0] + w[1] + w[2] > 0 ? { at, w } : undefined;
+};
+// (How far off he was, drawn the size of `body`.)
+const cutOf = ({ at }: Cut, body: Body): CutBy | undefined => {
+	if (at.body !== body) {
+		at.body = body;
+		const [was, is] = [at.was!, at.is!].map((x) => withBody(x, body)) as [
+			PlayerState,
+			PlayerState,
+		];
+		at.by = cutBy(
+			armsDrawn(was, body),
+			armsDrawn(is, body),
+			was.holding && is.holding
+				? [
+						holdOf(was, body, poseOf(was)).ball,
+						holdOf(is, body, poseOf(is)).ball,
+					]
+				: undefined,
+		);
+	}
+	return at.by;
+};
+
 // THE BALL LEAVING HIS HANDS, OR JUST IN THEM (see film/throw.ts): how it flies
 // from him, or came to him, in the way he moves himself, and how long till it
 // goes, or since (ms). In a game that goes by film.
@@ -12349,7 +12560,7 @@ const nearNow = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
 	}
 	const on = pressMean(tl, pid, h);
 	if (on) {
-		pressed(st, tr, on, h);
+		pressed(tl, st, tr, on, h);
 	}
 	return st;
 };
@@ -12483,14 +12694,23 @@ const plainNow = (
 		// (Each leg's stride picture on its own foot's steps - see LegClock.)
 		const clock = aloft ? undefined : clockOf(feet.feet);
 		st.feet = aloft
-			? [aloftFoot(feet.feet[0]), aloftFoot(feet.feet[1])]
+			? [
+					aloftFoot(feet.feet[0], !!filmFor(tl)),
+					aloftFoot(feet.feet[1], !!filmFor(tl)),
+				]
 			: feet.feet;
 		if (shot) {
 			// (As filmed, but as high as he is here.)
 			const up = st.z;
 			st.aloft = 0;
+			// (And down onto the floor as that man's came down, whatever is left of it.)
 			st.feet = st.feet.map((f) =>
-				f.down ? f : { ...f, lift: f.lift + up },
+				f.down
+					? f
+					: {
+							...f,
+							lift: f.lift + up * smooth01((1 - (f.swing ?? 0)) / FILM_LANDS),
+						},
 			) as [FootHere, FootHere];
 		}
 		if (clock) {
@@ -12702,6 +12922,8 @@ export type FootHere = {
 	// as high up under him as it was - not left behind over the floor, dropped
 	// to it in the one frame.)
 	along?: boolean;
+	// (And still as it was on the floor - see FootAt.)
+	round?: boolean;
 	// Swinging through from one step to the next: how far through (0 to 1) -
 	// and where it comes down, from under him as he will be then, and where
 	// it came up from, from under him as he was then (each here from where
@@ -15305,7 +15527,14 @@ export const airIn = (a: Act): [number, number] | undefined => {
 // A foot up in the air with him (see FootHere.air).
 // (Written out, not copied: a copy of one of these - no two with the same
 // things on them - cost a phone's browser more than working it out did.)
-const aloftFoot = (p: FootHere, roll = p.roll, w = p.w): FootHere => ({
+// (By film (`film`): turned round on its ball, up over its toes and his hips
+// down for it as it had him on the floor - see FootAt round.)
+const aloftFoot = (
+	p: FootHere,
+	film: boolean,
+	roll = p.roll,
+	w = p.w,
+): FootHere => ({
 	x: p.x,
 	y: p.y,
 	lift: p.down ? 0 : p.lift,
@@ -15315,6 +15544,7 @@ const aloftFoot = (p: FootHere, roll = p.roll, w = p.w): FootHere => ({
 	down: false,
 	air: true,
 	along: p.air ? p.along : !p.down,
+	round: film,
 	swing: p.swing,
 	land: p.land,
 	lifted: p.lifted,
@@ -16039,6 +16269,8 @@ const filmShotsOf = (tl: CourtTimeline, tr: Track): FilmShot[] => {
 	return shots;
 };
 // (The one he is in at `t`.)
+// (Coming down onto a foot, over this much of its swing.)
+const FILM_LANDS = 0.25;
 const filmShotAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -16667,7 +16899,12 @@ function* filmOver(
 		himAt(x, him);
 		addGive(chain, t0 + x * FILM_MS, him);
 	};
-	const steps = stepsOn(lib, chain, (h, him) => himGives(h / 2, him));
+	const steps = stepsOn(
+		lib,
+		chain,
+		(h, him) => himGives(h / 2, him),
+		(h) => upAt(tr, t0 + (h * FILM_MS) / 2) > FLIES,
+	);
 	// (With room for his legs beside the men by him.)
 	yield;
 	const by = besideOf(tl, tr);
@@ -17208,6 +17445,7 @@ const filmFeet = (
 			yaw: p.yaw + wrapAngle(q.yaw - p.yaw) * w,
 			film: w,
 			knee: q.knee,
+			straight: q.straight,
 		};
 	};
 	return [one(r, 0), one(l, 1)];
@@ -18548,8 +18786,9 @@ const feetUp = (
 	// (Rolled onto its toes - or back off them - from as it was at the edge,
 	// as his legs go over to his move's: not up onto them, or flat, in a
 	// frame as he leaves the floor or comes down.)
+	const film = !!filmFor(tl);
 	const up = (p: FootHere): FootHere => {
-		const f = aloftFoot(p, p.roll + (roll - p.roll) * (1 - w), p.w * w);
+		const f = aloftFoot(p, film, p.roll + (roll - p.roll) * (1 - w), p.w * w);
 		if (f.along) {
 			const c0 = hipsInto(who, at, hipC0);
 			const c1 = hipsInto(who, t, hipC1);
@@ -19774,7 +20013,7 @@ const playerAt = (
 	// was worked out off him stood plain: see ballFree.)
 	const leap = actAt(tr, t);
 	const up =
-		(leap && (leap.jump || leap.zKeys) ? 1 - smooth01(now.z / 1.2) : 1) *
+		(leap && upIn(tl, tr, leap, t) ? 1 - smooth01(now.z / 1.2) : 1) *
 		ballFree(tr, t);
 	const leans = shown && !plain && tr.pid >= 0 && up > 0;
 	const tip = leans ? tipAt(tl, tr, t, yaw) : undefined;
@@ -19925,7 +20164,7 @@ const playerAt = (
 		out.armsIn = armsIn;
 	}
 	if (leans && !bare) {
-		pressed(out, tr, pressAt(tl, pid, t), t);
+		pressed(tl, out, tr, pressAt(tl, pid, t), t);
 	}
 	const off = shown && !plain && !bare ? apartAt(tl, tr, t) : undefined;
 	return off ? leantOff(out, off) : out;
@@ -20024,6 +20263,8 @@ const HEADS_ASIDE = 3;
 // the men round him (see roomNow, tuckNow, pressNow) - worked out once.
 // (`up`: how far off the floor he is, by what he is doing.)
 type Stood = { tr: Track; x: number; y: number; up: number };
+// (Higher than this he is up off the floor: feet.)
+const FLIES = 0.12;
 const upAt = (tr: Track, t: number): number => {
 	const act = actAt(tr, t);
 	return act
@@ -20249,13 +20490,78 @@ const HEADS_APART = 1.6;
 const LEAN_GIVE = 22;
 const LEAN_BACK = 6;
 type Kept = { lean: number; pitch: number; roll: number; tilt: number };
-const headKept = (
+// ... AND A MAN GOING AS MEN ON FILM DO: his head no further that way than the room
+// there is, bent back over from his hips as far as takes it there - what he leans
+// that way given up, and LEAN_BACK past that. A man either side of him, halfway
+// between the two. Where it goes is one place that moves as they do: not so much
+// given up on this side of a line and none of it, or over the other way, a hair
+// past it - his head thrown a foot over in a frame.
+const headClear = (
 	p: Posed,
 	room: number | undefined,
 	side: readonly [number, number] | undefined,
 ): Posed => {
+	const { torso, neck, headR } = TYPICAL;
+	const spine = torso + neck + headR;
+	const h = headOf(TYPICAL, p);
+	const deg = (by: number) =>
+		(Math.asin(Math.max(-1, Math.min(1, by / spine))) * 180) / Math.PI;
+	let lean = 0;
+	let tilt = 0;
+	if (room !== undefined) {
+		const over = h.f - (room / 2 - headR * HEADS_FACING);
+		if (over > 0) {
+			// (Bent right over he stays bent: none of it then but what he may give.)
+			const back = LEAN_BACK * clamp01((LEAN_GIVE - p.lean) / LEAN_BACK);
+			lean = Math.min(
+				deg(over),
+				Math.min(LEAN_GIVE, Math.max(0, p.lean)) + Math.max(0, p.pitch) + back,
+			);
+		}
+	}
+	if (side) {
+		const left = side[0] / 2 - headR * HEADS_APART;
+		const right = headR * HEADS_APART - side[1] / 2;
+		const to =
+			left < right ? (left + right) / 2 : Math.max(right, Math.min(left, h.s));
+		const by = to - h.s;
+		if (by !== 0) {
+			const has = p.roll + p.tilt;
+			tilt =
+				by > 0
+					? Math.min(deg(by), Math.max(0, -has) + LEAN_BACK)
+					: Math.max(deg(by), -Math.max(0, has) - LEAN_BACK);
+		}
+	}
+	return lean === 0 && tilt === 0
+		? p
+		: { ...p, lean: p.lean - lean, tilt: p.tilt + tilt };
+};
+const headKept = (
+	p: Posed,
+	room: number | undefined,
+	side: readonly [number, number] | undefined,
+	// (Going as men on film do, so far: see headClear.)
+	film = 0,
+): Posed => {
 	if (room === undefined && side === undefined) {
 		return p;
+	}
+	if (film > 0) {
+		const on = headClear(p, room, side);
+		if (film >= 1) {
+			return on;
+		}
+		const was = headKept(p, room, side);
+		return on === p && was === p
+			? p
+			: {
+					...p,
+					lean: was.lean + (on.lean - was.lean) * film,
+					pitch: was.pitch + (on.pitch - was.pitch) * film,
+					roll: was.roll + (on.roll - was.roll) * film,
+					tilt: was.tilt + (on.tilt - was.tilt) * film,
+				};
 	}
 	const clear = TYPICAL.headR * HEADS_APART;
 	const most = [
@@ -23947,6 +24253,7 @@ export const feelsAt = (
 // back for it (see headKept: how far they lean has their heads apart
 // already).
 const pressed = (
+	tl: CourtTimeline,
 	st: PlayerState,
 	tr: Track,
 	p: Press | undefined,
@@ -23957,7 +24264,7 @@ const pressed = (
 	}
 	const leap = actAt(tr, t);
 	const up =
-		(leap && (leap.jump || leap.zKeys) ? 1 - smooth01(st.z / 1.2) : 1) *
+		(leap && upIn(tl, tr, leap, t) ? 1 - smooth01(st.z / 1.2) : 1) *
 		ballFree(tr, t);
 	const c = Math.cos(st.yaw);
 	const s = Math.sin(st.yaw);
@@ -24039,10 +24346,15 @@ const between = (out: Float64Array, a: Float64Array, b: Float64Array) => {
 	return out;
 };
 // (How free he is to lean.)
-const leanFree = (tr: Track, st: PlayerState, h: number): number => {
+const leanFree = (
+	tl: CourtTimeline,
+	tr: Track,
+	st: PlayerState,
+	h: number,
+): number => {
 	const leap = actAt(tr, h);
 	return (
-		(leap && (leap.jump || leap.zKeys) ? 1 - smooth01(st.z / 1.2) : 1) *
+		(leap && upIn(tl, tr, leap, h) ? 1 - smooth01(st.z / 1.2) : 1) *
 		ballFree(tr, h)
 	);
 };
@@ -24129,8 +24441,8 @@ const apartNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Apart> => {
 			) {
 				continue;
 			}
-			const fa = leanFree(a.tr, nearStep(tl, a.tr, h), h);
-			const fb = leanFree(b.tr, nearStep(tl, b.tr, h), h);
+			const fa = leanFree(tl, a.tr, nearStep(tl, a.tr, h), h);
+			const fb = leanFree(tl, b.tr, nearStep(tl, b.tr, h), h);
 			const ka = Math.max(APART_BUSY, fa);
 			const kb = Math.max(APART_BUSY, fb);
 			const sa = ka / (ka + kb);
@@ -24867,7 +25179,12 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const q2 = st.taking ? { ...q1, taken: st.taking.w } : q1;
 	const q = gone ? { ...q2, carried: carriedBy(q2, st, gone.by) } : q2;
 	if (!st.feet) {
-		return headKept(st.z === 0 ? q : { ...q, up: st.z }, st.room, st.roomSide);
+		return headKept(
+			st.z === 0 ? q : { ...q, up: st.z },
+			st.room,
+			st.roomSide,
+			st.goes?.film,
+		);
 	}
 	// (His planned feet, in his own frame - see reachFeet.)
 	const feetAt = st.feet.map((p): FootAt => {
@@ -24886,6 +25203,9 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			at.air = true;
 			if (p.along) {
 				at.along = v.u;
+			}
+			if (p.round) {
+				at.round = true;
 			}
 		}
 		if (p.swing !== undefined) {
@@ -24925,7 +25245,12 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		st.ride ? (HIPS_RUN[st.anim] ?? 0) * clamp01(st.ride[1]) : 0,
 	);
 	if (st.goes && st.goes.w > 0) {
-		out.legs += (st.goes.q.legs - out.legs) * st.goes.w;
+		// (Up in a jump, by film, only as much as his legs still go to his feet:
+		// his hips not square again in a frame once they are his jump's own.)
+		const on = feetAt[0].round
+			? clamp01(Math.max(feetAt[0].w, feetAt[1].w))
+			: 1;
+		out.legs += (st.goes.q.legs - out.legs) * st.goes.w * on;
 	}
 	// (How far below him the floor is - see poses.ts footLies.)
 	if (st.z !== 0) {
@@ -24934,7 +25259,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	if (st.ride) {
 		out.hips = st.ride;
 	}
-	return headKept(out, st.room, st.roomSide);
+	return headKept(out, st.room, st.roomSide, st.goes?.film);
 };
 
 // HIS HIPS OVER HIS FEET. Stepping on his own feet, his hips and legs turn
@@ -25781,8 +26106,8 @@ export const armsDrawn = (
 	held: { sk: Skeleton } | undefined = st.holding || st.grip !== undefined
 		? holdOf(st, body, q)
 		: undefined,
-): Skeleton =>
-	armsThrown(
+): Skeleton => {
+	const sk = armsThrown(
 		pushedOn(
 			held
 				? gripped(held.sk, st, body, q)
@@ -25792,6 +26117,9 @@ export const armsDrawn = (
 		st,
 		body,
 	);
+	const by = st.cut && cutOf(st.cut, body);
+	return by ? cutOn(sk, by, st.cut!.w) : sk;
+};
 
 // A world point in his own frame - forward, to his left, up from his feet.
 export const toBody = (st: PlayerState, p: Pt3): V3 => {
@@ -25860,9 +26188,20 @@ export const holdOf = (
 			[armL, 1, onBallShare(armL, kept.ball)],
 		],
 	);
-	return by
+	const clear = by
 		? heldMoved(kept, [by.f / KEEP_STEP, by.s / KEEP_STEP, by.u / KEEP_STEP])
 		: kept;
+	// (Held another way in his last move: over from there, his hands with it.)
+	const from = st.cut && cutOf(st.cut, body)?.ball;
+	if (!from) {
+		return clear;
+	}
+	const w = st.cut!.w[2];
+	const { ball } = clear;
+	return {
+		...clear,
+		ball: v3(ball.f + from.f * w, ball.s + from.s * w, ball.u + from.u * w),
+	};
 };
 const HOLDER = newSolid();
 // (The ball and the hands on it gone that way, KEEP_STEPs of it.)
@@ -25915,10 +26254,26 @@ const heldThrough = (
 	const filmed = armsHeld(x, goes);
 	let now = own;
 	if (filmed > 0) {
-		now = holdBetween(body, pose, goes?.shot ? undefined : goes?.pass?.one);
+		const pass = goes?.shot ? undefined : goes?.pass;
+		now = holdBetween(body, pose, pass?.one, pass?.w);
 		if (goes?.shot) {
 			const { on, left, guide } = goes.shot;
-			now = holdOver(now, holdBall(body, pose, "shoot", false, left), on);
+			// (The ball set on his hand as a shooter's is - his elbows out as far as
+			// that man had them, not under the ball one moment and out the next.)
+			const set = holdBall(body, pose, "shoot", false, left);
+			const { armR, armL } = now.sk;
+			now = holdOver(
+				now,
+				{
+					ball: set.ball,
+					sk: {
+						...set.sk,
+						armR: elbowAs(set.sk.armR, armR),
+						armL: elbowAs(set.sk.armL, armL),
+					},
+				},
+				on,
+			);
 			if (guide > 0) {
 				now = guideOff(now, skeleton(body, pose), left, guide);
 			}
@@ -25940,6 +26295,14 @@ const heldThrough = (
 };
 // (Over from the one hold of it to the other, so far.)
 type HeldBall = { sk: Skeleton; ball: V3 };
+// (His hand where it is, his elbow out the way it is in `as`.)
+const elbowAs = (arm: Limb, { root, mid }: Limb): Limb =>
+	armSent(arm, STILL, 0, {
+		f: mid.f - root.f,
+		s: mid.s - root.s,
+		u: mid.u - root.u,
+	});
+const STILL: V3 = { f: 0, s: 0, u: 0 };
 // (His other hand off it as he shoots it, so far: to where that man had his.)
 const guideOff = (
 	h: HeldBall,
