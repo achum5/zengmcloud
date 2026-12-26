@@ -358,7 +358,7 @@ import {
 	finishOf,
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
-import type { TwoKind } from "../../../../common/shotKinds.ts";
+import type { ShotSaid } from "../../../../common/shotKinds.ts";
 import { pickRun } from "./runFives.ts";
 import { COMING, pickSetUp, type SetUp, SPOT_ORDERS } from "./setUps.ts";
 import { TITLE_AT, type TitleStage } from "./titleTimes.ts";
@@ -4619,7 +4619,7 @@ type ShotPlan = {
 	tip?: true;
 	// What shot it is, off the rim and inside the arc: the game's own word for
 	// it (see common/shotKinds.ts). Not said in a game from before it was.
-	what?: TwoKind;
+	what?: ShotSaid;
 	// The board theirs and, straight after it, the ball taken off them or
 	// the whistle on purpose to stop the clock (see hunterAfter): the man
 	// of ours who does it, and to whom.
@@ -8237,7 +8237,8 @@ class Director {
 		// The shot clock all but gone: he has to make something (LATE).
 		late = false,
 		// Said to be a jumper he rises straight up into (see ShotPlan.what):
-		// no step back into it, nor turned or fading away from him.
+		// no step back into it, or off to the side, nor turned or fading away
+		// from him.
 		straight = false,
 	): ShotStyle | "turnaround" {
 		const h = this.level(pid, "drb") ?? 0.5;
@@ -8280,7 +8281,10 @@ class Director {
 		const ways = straight
 			? odds.filter(
 					([style]) =>
-						style !== "stepBack" && style !== "fade" && style !== "turnaround",
+						style !== "stepBack" &&
+						style !== "sidestep" &&
+						style !== "fade" &&
+						style !== "turnaround",
 				)
 			: odds;
 		let x = r * ways.reduce((a, [, w]) => a + w, 0);
@@ -19730,6 +19734,7 @@ class Director {
 			}
 		} else if (
 			o.kind === "step_back" &&
+			(plan.what === undefined || plan.what === "stepBack") &&
 			!this.track(shooter)?.acts.some(
 				(a) => a.anim === "stepBack" && a.t1 > t - 200,
 			)
@@ -19899,11 +19904,14 @@ class Director {
 		shooter: number,
 		t: number,
 		dir: 1 | -1,
-		what: TwoKind | undefined,
+		what: ShotSaid | undefined,
 		staged: boolean,
 	): { t: number; style: ShotStyle; move?: PostMove } | undefined {
 		const o = run.option!;
-		if (what === undefined || (o.zone !== "post" && o.zone !== "mid")) {
+		if (
+			what === undefined ||
+			(o.zone !== "post" && o.zone !== "mid" && what !== "stepBack")
+		) {
 			return undefined;
 		}
 		const S = this.posOf(shooter);
@@ -20954,7 +20962,9 @@ class Director {
 
 		// A jumper from a spot the game had already (see shotAtOf): from
 		// there, wherever the set left him - a hop over into it, a step or
-		// two, or a dribble or two further.
+		// two, or a dribble or two further. (Said to be no step-back, a dribble
+		// over: a hop back into it is one.)
+		const hops = what === undefined || what === "stepBack";
 		if (
 			at &&
 			P &&
@@ -20966,7 +20976,7 @@ class Director {
 		) {
 			t = Math.max(t, this.hold(shooter, t, "hold"));
 			const S = this.posOf(shooter);
-			if (dist(S, P) <= STEP_BACK_MOST && style !== "floater") {
+			if (hops && dist(S, P) <= STEP_BACK_MOST && style !== "floater") {
 				const hop = t;
 				t = this.go(shooter, P, t + 40, 9, "back", dir, {
 					effort: this.spring(shooter),
@@ -20988,7 +20998,7 @@ class Director {
 		// backward out to it with the ball in his hands.
 		if (zone === "three" && heaveSecs === undefined) {
 			const out = behindArc(team, this.posOf(shooter), this.floorLines);
-			if (out && dist(this.posOf(shooter), out) <= STEP_BACK_MOST) {
+			if (hops && out && dist(this.posOf(shooter), out) <= STEP_BACK_MOST) {
 				t = Math.max(t, this.hold(shooter, t, "hold"));
 				const hop = t;
 				t = this.go(shooter, out, t + 40, 9, "back", dir, {
@@ -26947,7 +26957,7 @@ class Director {
 				plan.tip = true;
 			}
 			if (typeof e.kind === "string") {
-				plan.what = e.kind as TwoKind;
+				plan.what = e.kind as ShotSaid;
 			}
 			const res = this.peek(i, 1)[0];
 			if (res) {

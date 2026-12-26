@@ -11,7 +11,10 @@ import {
 	SHOT_RUN_OUT,
 	SHOT_RUN_TILL,
 	shotRunAt,
+	STEP_BACK_OUT,
+	steppedBack,
 } from "../learned/shotRuns.ts";
+import type { ShotSaid } from "../../../../../common/shotKinds.ts";
 import { apart } from "../apart.ts";
 import type {
 	Act,
@@ -243,9 +246,8 @@ export type ShotWindow = {
 	kind: Kind;
 	made: boolean;
 	ast?: number;
-	// A shot only a man with his dribble going can take, his own to get: a
-	// step-back.
-	offDribble?: true;
+	// What shot it is, where the game says (see common/shotKinds.ts).
+	said?: ShotSaid;
 	// When the director has it let go, and from where.
 	release: number;
 	at: Pt;
@@ -663,7 +665,7 @@ export const shotWindows = (
 			kind,
 			made: /^(fg|tp)/.test(res.type),
 			...(typeof res.pidAst === "number" ? { ast: res.pidAst } : {}),
-			...(e.kind === "stepBack" ? { offDribble: true as const } : {}),
+			...(typeof e.kind === "string" ? { said: e.kind as ShotSaid } : {}),
 			...(typeof e.shotClock === "number" ? { scShot: e.shotClock } : {}),
 			...(typeof e.clock === "number"
 				? { left: e.clock, ...game(b.i, team) }
@@ -2375,6 +2377,8 @@ const OWN_APART_MS = 250;
 // league's - of its jumpers off the dribble, 2015-16 (SportVU, 636 games),
 // 8.8% from mid-range and 5.4% from three were step-backs. Through to the
 // floor: 7% and 13.5% (nine games).
+// (In a game that doesn't say which are: one that does has them as often as the
+// league to begin with, and every one of them shown.)
 const OWN_KEEP: Partial<Record<Kind, number>> = { mid: 1, three: 0.4 };
 // The hesitation this far short of his spot (feet) - a burst on to it after,
 // if there is this long for it (ms) - his feet still all but stopped under
@@ -2382,6 +2386,15 @@ const OWN_KEEP: Partial<Record<Kind, number>> = { mid: 1, three: 0.4 };
 const OWN_ON = 2.5;
 const OWN_BURST = 300;
 const OWN_EASED = 2;
+
+// A STEP-BACK ON AN NBA MAN'S WAY (learned/shotRuns.ts): his feet take him in,
+// plant and go back all on that way; the hop is where they do - off the floor from
+// when that man planted, no sooner or later than this before he lets it go (ms),
+// down as his shot begins; up through so much of it (shares), as high as that long
+// in the air has a man.
+const HOP_FROM = [-1050, -800] as const;
+const HOP_JUMP = [0.25, 0.85] as const;
+const HOP_G = 32.2;
 
 type OwnMove = {
 	act: Act;
@@ -2392,16 +2405,55 @@ type OwnMove = {
 	face: 1 | -1;
 };
 
+const steppedMove = (
+	win: ShotWindow,
+	inWin: TapeFrame[],
+	at: (f: TapeFrame) => number,
+	plant: number,
+	shot: Act,
+): OwnMove => {
+	const t0 = win.release + Math.min(HOP_FROM[1], Math.max(HOP_FROM[0], plant));
+	const t1 = Math.max(t0 + 250, shot.t0);
+	const k = inWin[0]!.p.findIndex((q) => q[0] === win.shooter);
+	const I = floorAt(inWin, k, at, t0);
+	const P = floorAt(inWin, k, at, t1);
+	const rim = { x: rimX(win.team), y: COURT_H / 2 };
+	const d = Math.hypot(rim.x - P.x, rim.y - P.y) || 1;
+	const back = ((I.x - P.x) * (rim.x - P.x) + (I.y - P.y) * (rim.y - P.y)) / d;
+	const across = back < 0.5 * Math.hypot(I.x - P.x, I.y - P.y);
+	const face: 1 | -1 = rim.x > COURT_W / 2 ? 1 : -1;
+	const air = ((t1 - t0) * (HOP_JUMP[1] - HOP_JUMP[0])) / 1000;
+	return {
+		act: {
+			anim: "stepBack",
+			t0,
+			t1,
+			jump: [...HOP_JUMP, (HOP_G * air ** 2) / 8],
+			look: rim,
+			own: true,
+		},
+		gather: t0,
+		hop: { t0, t1, anim: across ? "shuffle" : "back" },
+		face,
+	};
+};
+
 const ownMove = (
 	tl: CourtTimeline,
 	win: ShotWindow,
 	inWin: TapeFrame[],
 	A: number,
+	// (Stepped back on an NBA man's way, planted then, ms from the release.)
+	planted: number | undefined,
 ): OwnMove | undefined => {
 	const R = win.release;
 	const tr = tl.tracks.get(win.shooter);
 	if (win.lose || !tr || inWin.length < 2) {
 		return undefined;
+	}
+	if (planted !== undefined) {
+		const shot = tr.acts.find((a) => a.t0 < R && a.t1 > R);
+		return shot && steppedMove(win, inWin, (f) => A + f.t, planted, shot);
 	}
 	const act = tr.acts.findLast(
 		(a) => a.own && a.t0 >= R - OWN_LEAD && a.t1 <= R - 150,
@@ -2481,7 +2533,10 @@ const ownMove = (
 	let hop: OwnMove["hop"];
 	if (act.anim === "stepBack") {
 		if (
-			hash01(win.shooter * 31 + 7, Math.round(R)) >= (OWN_KEEP[win.kind] ?? 1)
+			win.said !== undefined
+				? win.said !== "stepBack"
+				: hash01(win.shooter * 31 + 7, Math.round(R)) >=
+					(OWN_KEEP[win.kind] ?? 1)
 		) {
 			return undefined;
 		}
@@ -3363,7 +3418,7 @@ const WAY_MOST = 20;
 // on S. At `ts` he is at p0 going v0, ft/s, and will have had the ball for
 // `had` s; the floor has him go `quickest` ft/s at the most from there.)
 export const wayInto = (
-	win: Pick<ShotWindow, "team" | "shooter" | "hisRun">,
+	win: Pick<ShotWindow, "team" | "shooter" | "hisRun" | "said">,
 	S: Pt,
 	R: number,
 	up: number,
@@ -3373,7 +3428,7 @@ export const wayInto = (
 	v0: Pt,
 	had: number,
 	quickest: number,
-): ((t: number) => Pt) | undefined => {
+): { way: (t: number) => Pt; run: number } | undefined => {
 	const F = shotFrame(
 		S,
 		{ x: rimX(win.team), y: COURT_H / 2 },
@@ -3394,7 +3449,7 @@ export const wayInto = (
 	if (win.hisRun !== undefined) {
 		const way = wayOn(win.hisRun, F, S, R, up, down, ts, p0, v0);
 		if (fits(way)) {
-			return way;
+			return { way, run: win.hisRun };
 		}
 	}
 	const run = pickShotRun(
@@ -3404,12 +3459,14 @@ export const wayInto = (
 		ts - R,
 		had,
 		hash01(win.shooter * 61 + 37, Math.round(R)),
+		undefined,
+		win.said === "stepBack",
 	);
 	if (run < 0) {
 		return undefined;
 	}
 	const way = wayOn(run, F, S, R, up, down, ts, p0, v0);
-	return fits(way) ? way : undefined;
+	return fits(way) ? { way, run } : undefined;
 };
 // (That way on one of them, `run`.)
 const wayOn = (
@@ -3460,15 +3517,17 @@ const wayOn = (
 };
 // (As fast as a man goes flat out, ft/s.)
 const FLAT_OUT = 28;
+// (Back: he stepped back into it, planted then - ms from the release.)
 const intoHisJump = (
 	tl: CourtTimeline,
 	win: ShotWindow,
 	inWin: TapeFrame[],
 	at: (f: TapeFrame) => number,
-): void => {
+): number | undefined => {
 	if (win.lose || inWin.length < 2) {
-		return;
+		return undefined;
 	}
+	const steps = win.said === "stepBack";
 	const R = win.release;
 	const tr = tl.tracks.get(win.shooter);
 	const act = tr?.acts.find(
@@ -3483,7 +3542,7 @@ const intoHisJump = (
 			a.anim.startsWith("shoot"),
 	);
 	if (!tr || !act?.jump) {
-		return;
+		return undefined;
 	}
 	const up = act.t0 + act.jump[0] * (act.t1 - act.t0);
 	const d0 = up - BRAKE_OVER;
@@ -3493,14 +3552,17 @@ const intoHisJump = (
 		k < 0 ||
 		up >= R ||
 		d0 - PACE_OVER < first ||
-		tr.acts.some((a) => a.own && a.t1 > d0 - PACE_OVER && a.t0 < R)
+		(!steps && tr.acts.some((a) => a.own && a.t1 > d0 - PACE_OVER && a.t0 < R))
 	) {
-		return;
+		return undefined;
 	}
 	const spot = (t: number): Pt => floorAt(inWin, k, at, t);
 	const S = spot(R);
 	const rim = { x: rimX(win.team), y: COURT_H / 2 };
-	if (Math.hypot(S.x - rim.x, S.y - rim.y) >= SHOT_RUN_OUT) {
+	if (
+		Math.hypot(S.x - rim.x, S.y - rim.y) >=
+		(steps ? STEP_BACK_OUT : SHOT_RUN_OUT)
+	) {
 		const ts = Math.max(first + 100, R - ON_HIS_WAY);
 		const p0 = spot(ts);
 		const p1 = spot(ts - 100);
@@ -3526,7 +3588,7 @@ const intoHisJump = (
 				(Math.hypot(b.x - a.x, b.y - a.y) * 1000) / STEP,
 			);
 		}
-		const way = wayInto(
+		const into = wayInto(
 			win,
 			S,
 			R,
@@ -3538,25 +3600,29 @@ const intoHisJump = (
 			(R - had) / 1000,
 			quickest,
 		);
-		if (way) {
+		if (into) {
 			for (const f of inWin) {
 				const t = at(f);
 				if (t > ts) {
-					const q = way(t);
+					const q = into.way(t);
 					f.p = f.p.map((p, j) =>
 						j === k ? [p[0], q.x, q.y, p[3], p[4], p[5]] : p,
 					);
 				}
 			}
-			return;
+			return steppedBack(into.run);
 		}
+	}
+	// (No way of theirs fits: the director's own hop back - see ownMove.)
+	if (steps) {
+		return undefined;
 	}
 	const P0 = spot(d0);
 	const Pin = spot(d0 - PACE_OVER);
 	const pace = Math.hypot(P0.x - Pin.x, P0.y - Pin.y) / (PACE_OVER / 1000);
 	const D = Math.hypot(S.x - P0.x, S.y - P0.y);
 	if (D < 0.1) {
-		return;
+		return undefined;
 	}
 	const ux = (S.x - P0.x) / D;
 	const uy = (S.y - P0.y) / D;
@@ -3644,6 +3710,7 @@ const intoHisJump = (
 		const y = a.y + (b.y - a.y) * much;
 		f.p = f.p.map((p, j) => (j === k ? [p[0], x, y, p[3], p[4], p[5]] : p));
 	}
+	return undefined;
 };
 
 // (THE BRAKES, see BRAKE_AHEAD: the push a, with no more of it on at the
@@ -4320,11 +4387,11 @@ export const spliceFloor = (
 	intoHisSpot(win, inWin, at);
 	const laid = upForALob(tl, win, inWin, at);
 	intoHisFlight(tl, win, inWin, at);
-	intoHisJump(tl, win, inWin, at);
+	const planted = intoHisJump(tl, win, inWin, at);
 	const pids = inWin[0]!.p.map((q) => q[0]);
 	const times = inWin.map(at);
 	creepIn(tl, win, inWin, times);
-	const own = ownMove(tl, win, inWin, A);
+	const own = ownMove(tl, win, inWin, A, planted);
 	// (Kept as the game takes it: where the director had him then, for the
 	// ball dropped from his hands then - see below.)
 	const keepTr =

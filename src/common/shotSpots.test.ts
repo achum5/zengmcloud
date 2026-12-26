@@ -50,11 +50,11 @@ describe("shot spots picked at sim time", () => {
 		}
 	});
 
-	test("what shot it is: on a two off the rim, and whether one at it was a dunk", () => {
+	test("what shot it is: on every jump shot, and whether one at it was a dunk", () => {
 		const ev: any[] = game();
 		pickShotSpots(ev, 12);
 		expect(ev[1].kind).toBeUndefined();
-		expect(ev[4].kind).toBeUndefined();
+		expect(["stepBack", "jumper"]).toContain(ev[4].kind);
 		expect(["floater", "hook", "fade", "stepBack", "jumper"]).toContain(
 			ev[9].kind,
 		);
