@@ -46,6 +46,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (Off a still of a broadcast of 1990.)
 	memorialColiseum: [0.14, 0.05],
 	memorialColiseum90: [0.14, 0.05],
+	// (Off a still of the 1995 playoffs.)
+	marketSquare: [0.15, 0.045],
 	// (Off stills of broadcasts of 1987, 1988 and 1997, their first rows only: the
 	// ones up behind as in the Blazers' and the Kings' of those years.)
 	reunion: [0.13, 0.05],
@@ -163,6 +165,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	marriott: [0.027, 0.038],
 	// (College: John Paul Jones Arena, 62 pictures of 34 home games, 2024 to 2026.)
 	jpj: [0.03, 0.033],
+	// (College: the CHI Health Center, 122 pictures of 6 home games, 2025 to 2026.)
+	omaha: [0.032, 0.028],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -363,6 +367,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	seattleColiseum: [0.1, 1.02],
 	memorialColiseum: [0.1, 1.02],
 	memorialColiseum90: [0.1, 1.02],
+	marketSquare: [0.1, 1.02],
 	reunion: [0.1, 1.02],
 	reunion94: [0.1, 1.02],
 	miami: [0.055, 0.88],
@@ -430,6 +435,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	lubbock: [0.111, 1.1],
 	marriott: [0.058, 1.1],
 	jpj: [0.105, 1.1],
+	omaha: [0.08, 1.1],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

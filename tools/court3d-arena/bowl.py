@@ -812,7 +812,14 @@ CROWN = SPEC.get("CROWN") if SPEC.get("ROOF") == "crown" else None
 # mouths are, how many, turned so many degrees), ...] in rings, each hung from
 # the cables; `banks`: [(feet out, how high, how many, turned so many
 # degrees, floodlights in each, how far one from the next, half how wide each
-# is), ...], rows of them tipped at the court.)
+# is), ...], rows of them tipped at the court.
+#   Turned over, a dome of steel (Market Square Arena's): `dip` highest in the
+# middle, `crown`: [(feet out, how high), ...] its deck in over the ring, no
+# `cove` and no `curtain` (the building's own wall comes up to its rim), `hoops`:
+# [(feet out, material, how wide, how deep), ...], rings of steel under the deck
+# from rib to rib; `every`: only one rib in so many, the deck round as before.
+# `rails`: [(feet out, how high, material, how thick, how many pieces, how much
+# of each is open), ...], thin rings hung in it.)
 HUNG = SPEC.get("HUNG") if SPEC.get("ROOF") == "hung" else None
 
 
@@ -4244,7 +4251,7 @@ def build_hung():
     at = lambda i, r, z, m=n: (CX + r * way(i, m)[0], CY + r * way(i, m)[1], z)
     down = (0, 0, -1)
     dip = [q for q in H["dip"] if q[0] >= ro - 0.01]
-    far = H["cove"][0][0]
+    far = H["cove"][0][0] if H.get("cove") else dip[-1][0]
     line = [(ro, hung_z(CX + ro, CY)), *(q for q in dip if ro < q[0] < far), (far, hung_z(CX + far, CY))]
     for i in range(n):
         a, b = i, i + 1
@@ -4253,7 +4260,8 @@ def build_hung():
             up = H["deck"]
             face(CL, [at(a, r0, z0 + up), at(b, r0, z0 + up), at(b, r1, z1 + up), at(a, r1, z1 + up)], down)
             if H.get("rib"):
-                beam(H["rib"][0], at(a, r0, z0 + up - H["rib"][2] / 2), at(a, r1, z1 + up - H["rib"][2] / 2), *H["rib"][1:])
+                if a % H.get("every", 1) == 0:
+                    beam(H["rib"][0], at(a, r0, z0 + up - H["rib"][2] / 2), at(a, r1, z1 + up - H["rib"][2] / 2), *H["rib"][1:])
             else:
                 pipe("steel", at(a, r0, z0), at(a, r1, z1), H["cable"], 4)
         # The ring: its two rims, the plate over it, the fins across.
@@ -4263,13 +4271,26 @@ def build_hung():
         face("tanEdge", [at(a, ri, rf), at(b, ri, rf), at(b, ri + 0.7, rf), at(a, ri + 0.7, rf)], down)
         face("tanEdge", [at(a, ro - 0.7, rf), at(b, ro - 0.7, rf), at(b, ro, rf), at(a, ro, rf)], down)
         face("woodDark", [at(a, ri, rt), at(b, ri, rt), at(b, ro, rt), at(a, ro, rt)], down)
+        for r, mat, w_, h_ in H.get("hoops", ()):
+            z = hung_z(CX + r, CY) + H["deck"] - h_ / 2
+            beam(mat, at(a, r, z), at(b, r, z), w_, h_)
+        if H.get("crown"):
+            for (r0, z0), (r1, z1) in zip(H["crown"], H["crown"][1:]):
+                face(CL, [at(a, r0, z0), at(b, r0, z0), at(b, r1, z1), at(a, r1, z1)][0 if r0 > 0 else 1:], down)
+            continue
         beam("tanEdge", at(a, ri + 0.7, (rf + rt) / 2 + 0.15), at(a, ro + 1.1, (rf + rt) / 2 + 0.15), 0.35, (rt - rf) * 0.8)
         # What is up through the middle of it: dark.
         face("black", [at(a, ri, rt), at(b, ri, rt), at(b, ri, rt + 6.0), at(a, ri, rt + 6.0)], (-o[0], -o[1], 0))
-    face("black", [at(i, ri, rt + 6.0) for i in range(n)], down)
+    if not H.get("crown"):
+        face("black", [at(i, ri, rt + 6.0) for i in range(n)], down)
+    for r, z, mat, w_, k, gone in H.get("rails", ()):
+        for i in range(k):
+            for j in range(4):
+                f0, f1 = ((q / 4 - 0.5) * (1 - gone) for q in (j, j + 1))
+                pipe(mat, at(i + f0, r, z, k), at(i + f1, r, z, k), w_, 4)
     # The pale ceiling round the rim: its edge up to the deck, then out.
-    cove = H["cove"]
-    for i in range(n * 2):
+    cove = H.get("cove")
+    for i in range(n * 2 if cove else 0):
         a, b, o = i, i + 1, way(i + 0.5, n * 2)
         p = lambda c, r, z: at(c, r, z, n * 2)
         r, z = cove[0]
@@ -4284,7 +4305,7 @@ def build_hung():
             x, y, _ = at(i + 0.25, r, z, k)
             face("suiteLight", [(x + 0.45 * u, y + 0.45 * v, z) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], down)
     # The curtain, in folds.
-    r, top, folds, deep = H["curtain"]
+    r, top, folds, deep = H.get("curtain") or (0.0, 0.0, 0, 0.0)
     m = folds * 2
     hem = lambda i: float(np.interp(90.0 - abs(90.0 - (360.0 * i / m) % 180.0), *zip(*H["hem"])))
     for i in range(m):
