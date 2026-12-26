@@ -507,16 +507,22 @@ men, on whole games, differ as much as NBA men do. Zero with no ratings.
 
 **The man throwing it comes to where NBA men threw it from.** He is laid first
 of the four at the next catch, by where it is to be caught and how long a pass
-that makes it (`PASS_LEN` in `mateRoom.ts`, `settings.passLen`), the rest round
-the two of them. His pace after his catch (`catchPace.ts`) is at the least what
+that makes it, how far out he throws it from and how far that is from where he
+got it, all three together (`throwFrom.ts`), the rest round the two of them; he
+goes there as NBA men did (`toThrow` in `oneWay.ts`, `settings.toThrowW`) and
+does not let it go from far short of it (`nearEnough`). His pace after his catch (`catchPace.ts`) is at the least what
 the way there asks (`paceToGo`). And on a trip with no pass credited, a mate
 far from the shooter is given it less, the less time there is to the shooter's
 own touch (`ownWay` in `ownTouch.ts`, `settings.ownWay`). Fitted on 2,102 trips
 of 21 SportVU games, checked by playing the same trips on from the same starts.
+Asked again with the ball in his hands, the planner takes no man across the floor
+to have it at once (`soonFar.ts`, `settings.soonFar`). And the man who threw it
+runs on, and seldom has it straight back (`gaveIt.ts`). Before these a pass of 30
+ft or more was thrown 35 times in 100 trips, NBA 17.
 
 **Ball screens are set out top.** One in four was set inside 18 ft of the rim
 (NBA 4 in 100), where nobody rolls. A man to hold the ball a while is laid out
-where NBA men threw it from (`throwFrom.ts`, `settings.throwFrom`); and as he
+where NBA men threw it from (`throwFrom.ts`); and as he
 goes in without the one on its way, it stays
 on only as often as one is set for a man that far in; else it is called off
 (`screenOff.ts`, `settings.screenOff`). Whether one comes in the first second

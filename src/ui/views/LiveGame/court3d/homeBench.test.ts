@@ -54,6 +54,11 @@ describe("3D: the home team's bench", () => {
 			"oaklandColiseum94",
 			"oklahomacity",
 			"orlando",
+			"palace",
+			"palace00",
+			"palace15",
+			"palace16",
+			"palace89",
 			"sacramento",
 		]);
 		// (A school's own copy of a building, as the building.)

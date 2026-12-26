@@ -45,9 +45,9 @@ describe("a ball screen up top", () => {
 					0,
 				);
 			expect(more(shot)).toBeGreaterThan(more(on));
-			// (And no farther from where he has it than he can go.)
+			// (And not far off from where he has it, half a second on.)
 			const gone = throwGoneRow(0.5, false);
-			expect(throwGoneOf(gone, 3)).toBeGreaterThan(throwGoneOf(gone, 14) + 2);
+			expect(throwGoneOf(gone, 3)).toBeGreaterThan(throwGoneOf(gone, 32) + 0.5);
 		}
 	});
 });

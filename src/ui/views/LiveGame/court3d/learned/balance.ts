@@ -13,14 +13,17 @@
 // fives stood in each, pulled at everybody all the time and had them cutting
 // back and forth. Eight whole games, before | with it | NBA: nobody on one side
 // 6.5 | 3.2 | 3.2% of the time, four or more on one 5.0 | 2.0 | 1.9.
+// (Worth half as much again since the man with it comes in to throw it, and his
+// mates nearer him: 3.9 and 2.6 at what it was, 3.3 and 2.0 at this, NBA 3.3
+// and 1.8 on their own 2,102 trips replayed.)
 
 // (A side is past this far off the middle, ft.)
 const SIDE_FROM = 6;
 // BALANCE[few][more]: what it is worth (logits) with so many on the side with
 // fewer and so many more than that on the other, the rest in the middle.
 export const BALANCE = [
-	[0, 0, -4, -8, -16, -16],
-	[0, 0, 0, -14],
+	[0, 0, -8, -14, -20, -20],
+	[0, 0, 0, -20],
 	[0, 0],
 ];
 // (A foot across the floor for a man as he moves is worth this much of what the

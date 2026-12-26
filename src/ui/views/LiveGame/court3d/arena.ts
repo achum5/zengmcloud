@@ -33,6 +33,7 @@ import {
 	luminance,
 } from "./boardArt.ts";
 import {
+	bareFronts,
 	type BoardsOf,
 	paintRibbon,
 	paintFronts,
@@ -2471,19 +2472,19 @@ export const paintBoards = (
 		const ctx = pen2d(into)!;
 		paintStrip(ctx, plane.w, plane.h, screen, of);
 	};
+	// (Painted: the same whatever there is to cheer.)
+	const always = (
+		plane: { w: number; h: number },
+		paint: typeof paintFronts,
+	): BoardPictures => {
+		const shown = whenShown((_, into) => {
+			into.width = plane.w;
+			into.height = plane.h;
+			paint(pen2d(into)!, plane.w, plane.h, of);
+		}, true);
+		return () => shown("name");
+	};
 	if (of.old) {
-		// (Painted: the same whatever there is to cheer.)
-		const always = (
-			plane: { w: number; h: number },
-			paint: typeof paintFronts,
-		): BoardPictures => {
-			const shown = whenShown((_, into) => {
-				into.width = plane.w;
-				into.height = plane.h;
-				paint(pen2d(into)!, plane.w, plane.h, of);
-			}, true);
-			return () => shown("name");
-		};
 		return {
 			end: always(END_WALL[0], paintSigns),
 			table: always(TABLE_FRONT, paintTableFront),
@@ -2540,13 +2541,16 @@ export const paintBoards = (
 		wall: whenShown((screen, into) => {
 			strip(LED_WALL, screen, into);
 		}, true),
-		ribbon: whenShown((screen, into) => {
-			const { w, h } = RIBBON;
-			into.width = w;
-			into.height = h;
-			const score = (w * RIBBON_SCORE_FT) / (X1 - X0);
-			paintRibbon(pen2d(into)!, w, h, screen, of, score);
-		}, true),
+		// (Not every newer building has had one: see ArenaBowl `fronts`.)
+		ribbon: bareFronts(of.fronts)
+			? always(RIBBON, paintFronts)
+			: whenShown((screen, into) => {
+					const { w, h } = RIBBON;
+					into.width = w;
+					into.height = h;
+					const score = (w * RIBBON_SCORE_FT) / (X1 - X0);
+					paintRibbon(pen2d(into)!, w, h, screen, of, score);
+				}, true),
 	};
 };
 

@@ -223,8 +223,12 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 			const lob = pass.t1 > act.t0 + (up - act.t0) * 0.75;
 			if (lob) {
 				lobs += 1;
+				// (Or up in the air himself on his drive, as flair.ts has it.)
 				const thrown = from.acts.find(
-					(a) => a.t0 < pass.t0 && a.t1 > pass.t0 && a.anim === "passOverhead",
+					(a) =>
+						a.t0 < pass.t0 &&
+						a.t1 > pass.t0 &&
+						(a.anim === "passOverhead" || a.anim === "passDump"),
 				);
 				const air = pass.t1 - pass.t0;
 				const z = evalBall(tl, pass.t1 - 1, () => body).z;
