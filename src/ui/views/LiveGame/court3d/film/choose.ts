@@ -34,6 +34,8 @@ export type FilmPath = {
 	// same - about to shoot it, just having caught it: 0 to 1.)
 	goal: Float64Array;
 	told: Float64Array;
+	// (The way a pass goes from him, or comes from - see BALL.goes.)
+	line: Float64Array;
 	// The way he faces off the hoop he is nearer, both ways, near enough to it.
 	hoopF: Float64Array;
 	hoopS: Float64Array;
@@ -50,6 +52,8 @@ export type FilmPath = {
 	lean: Float64Array;
 };
 export const FACINGS = 24;
+// (A pass, on film: facing as he is told, his path told off that.)
+const PASSED = BALL.comes * BEATS;
 export const PARAM = {
 	beam: 16,
 	from: 4,
@@ -75,7 +79,7 @@ export const PARAM = {
 	shot: 0.05,
 	// (A pass coming to him, or going from him: film of another man just stood
 	// with it, or without it. And each frame nearer that, or further, squared.)
-	pass: 1,
+	pass: 3,
 	passes: 0.03,
 	never: 1e4,
 	// (Each degree his chest is over further than there is room for, squared.)
@@ -84,6 +88,9 @@ export const PARAM = {
 	// another way than he is told to, where he is.)
 	turn: 2,
 	told: 2,
+	// (A pass thrown another way off his chest than his goes, or come from
+	// another: a radian of it, squared.)
+	line: 1,
 };
 // (Film of a man with the ball as `film` for one with it as `his`: see BALL.)
 const ballCost = (his: number, film: number): number =>
@@ -94,7 +101,7 @@ const ballCost = (his: number, film: number): number =>
 			: his >= BALL.comes || film >= BALL.comes
 				? film === BALL.none || film === BALL.held || his === BALL.held
 					? PARAM.pass
-					: PARAM.hand
+					: PARAM.pass + PARAM.noBall
 				: film === BALL.none
 					? PARAM.noBall
 					: his === BALL.held || film === BALL.held
@@ -189,13 +196,17 @@ export function* choosing(
 	// (Room for him to lean so far. The way to the hoop from the way he is told
 	// to face, and how much that counts, as it is.)
 	let rooms = 0;
+	let turn = 0;
 	let goal = 0;
 	let told = 0;
+	let line = 0;
+	let passes = 0;
 	// (How far round from the way he is told to face the film `w` has him.)
 	const facing = (w: number): number => {
 		const mir = w >= N;
 		const own = mir ? w - N : w;
-		return ball[place[own]!]! < BEATS
+		const has = ball[place[own]!]!;
+		return has < BEATS || has >= PASSED
 			? 0
 			: goal + (mir ? -FACE : FACE) * face[own]!;
 	};
@@ -212,13 +223,26 @@ export function* choosing(
 		const has = ball[j]!;
 		let d = dear[j]! + (mir ? mirrored : asIs)[has]!;
 		let way = 0;
-		if (has >= BEATS) {
+		if (has >= PASSED) {
+			// (He faces as he is told: only how far round it goes from that.)
+			if (passes > 0) {
+				const off = wrap(line + (mir ? -FACE : FACE) * face[order[j]!]!);
+				d += off * off * passes;
+			}
+		} else if (has >= BEATS) {
 			const off = wrap(goal + (mir ? -FACE : FACE) * face[order[j]!]!);
 			d += off * off * told;
 			way = Math.round((-off / TWO_PI) * FACINGS);
 			way = way < 0 ? way + FACINGS : way % FACINGS;
 		}
-		const q = has < BEATS ? (mir ? mSays : says) : mir ? mOnBall : onBall;
+		const q =
+			has < BEATS || has >= PASSED
+				? mir
+					? mSays
+					: says
+				: mir
+					? mOnBall
+					: onBall;
 		if (by > 0) {
 			const e = (low - lib.low[j]!) * by;
 			d += e * e;
@@ -295,7 +319,15 @@ export function* choosing(
 					continue;
 				}
 				const till = nearD[last]!;
-				const q = kind[g] === 0 ? (x ? mSays : says) : x ? mOnBall : onBall;
+				const by = kind[g]!;
+				const q =
+					by === BALL.none || by >= BALL.comes
+						? x
+							? mSays
+							: says
+						: x
+							? mOnBall
+							: onBall;
 				const o = g * kf;
 				for (let k = 0; k < kf && d < till; k += 2) {
 					const e = q[k]! - centers[o + k]!;
@@ -392,6 +424,9 @@ export function* choosing(
 			}
 			goal = p.goal[at + PAD]! - p.yaw[at + PAD]!;
 			told = (P.told * p.told[at + PAD]!) / unit;
+			line = p.line[at + PAD]! - p.yaw[at + PAD]!;
+			passes = has >= BALL.comes ? P.line / unit : 0;
+			turn = P.turn * (1 - p.told[at + PAD]!);
 		}
 		const beat = p.beat[at + PAD]!;
 		// (The same every frame, for a man without it.)
@@ -494,7 +529,7 @@ export function* choosing(
 					let which = 0;
 					for (let i = 0; i < from; i++) {
 						const round = has > 0 ? wrap(faces - qFacing[i]!) : 0;
-						const so = cost[i]! + P.jc + P.turn * round * round;
+						const so = cost[i]! + P.jc + turn * round * round;
 						const most = (best - so) / jp;
 						let d = 0;
 						for (let k = 0, q = i * kq; k < kq && d < most; k += 3) {

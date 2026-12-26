@@ -22216,25 +22216,121 @@ export const carryAt = (
 		ball: goes,
 	};
 };
+// AN ARM'S HAND PUT SOMEWHERE NEAR, the rest of it as it was: its elbow still out
+// the way it was about the line from his shoulder to his hand, his hand on his
+// forearm as it was. (How a man on film has his elbows is his own - armOff has
+// them its own way whatever they were.)
+const putHand = (arm: Limb, to: V3): Limb => {
+	const { root, mid, end } = arm;
+	const tip = arm.tip ?? end;
+	const uf = mid.f - root.f;
+	const us = mid.s - root.s;
+	const uu = mid.u - root.u;
+	const lf = end.f - mid.f;
+	const ls = end.s - mid.s;
+	const lu = end.u - mid.u;
+	const upper = Math.sqrt(uf * uf + us * us + uu * uu);
+	const fore = Math.sqrt(lf * lf + ls * ls + lu * lu);
+	let kf = to.f - root.f;
+	let ks = to.s - root.s;
+	let ku = to.u - root.u;
+	const long = Math.sqrt(kf * kf + ks * ks + ku * ku);
+	if (long < 1e-6 || upper < 1e-6 || fore < 1e-6) {
+		return arm;
+	}
+	kf /= long;
+	ks /= long;
+	ku /= long;
+	// (As far as it goes, not quite straight - nor folded shut.)
+	const d = Math.max(
+		Math.abs(upper - fore) + 0.02,
+		Math.min(long, (upper + fore) * 0.995),
+	);
+	const on = uf * kf + us * ks + uu * ku;
+	let of = uf - kf * on;
+	let os = us - ks * on;
+	let ou = uu - ku * on;
+	const out = Math.sqrt(of * of + os * os + ou * ou);
+	if (out < 0.02) {
+		return arm;
+	}
+	of /= out;
+	os /= out;
+	ou /= out;
+	const far = (upper * upper + d * d - fore * fore) / (2 * d);
+	const by = Math.sqrt(Math.max(0, upper * upper - far * far));
+	const elbow = v3(
+		root.f + kf * far + of * by,
+		root.s + ks * far + os * by,
+		root.u + ku * far + ou * by,
+	);
+	const hand = v3(root.f + kf * d, root.s + ks * d, root.u + ku * d);
+	// (His hand round with his forearm: from the way that pointed to the way it
+	// points now.)
+	const nf = (hand.f - elbow.f) / fore;
+	const ns = (hand.s - elbow.s) / fore;
+	const nu = (hand.u - elbow.u) / fore;
+	const wf = lf / fore;
+	const ws = ls / fore;
+	const wu = lu / fore;
+	const cos = wf * nf + ws * ns + wu * nu;
+	const xf = ws * nu - wu * ns;
+	const xs = wu * nf - wf * nu;
+	const xu = wf * ns - ws * nf;
+	const tf = tip.f - end.f;
+	const ts = tip.s - end.s;
+	const tu = tip.u - end.u;
+	const dot = (xf * tf + xs * ts + xu * tu) / Math.max(1e-6, 1 + cos);
+	return {
+		root,
+		mid: elbow,
+		end: hand,
+		tip: v3(
+			hand.f + tf * cos + (xs * tu - xu * ts) + xf * dot,
+			hand.s + ts * cos + (xu * tf - xf * tu) + xs * dot,
+			hand.u + tu * cos + (xf * ts - xs * tf) + xu * dot,
+		),
+	};
+};
 // THE BALL BETWEEN HIS HANDS, wherever his arms have them: as a man on film
-// holding it had his (see film/).
-export const holdBetween = (b: Body, q: Pose): { sk: Skeleton; ball: V3 } => {
+// holding it had his (see film/). In the `one` of them that he passes it off, or
+// takes it in, the further apart they are: the ball on that one, inside it - his
+// arms as they come.
+const HANDS_ON = 1.05 * BALL_RADIUS;
+const ONE_HAND = [1.3, 0.6] as const;
+export const holdBetween = (
+	b: Body,
+	q: Pose,
+	one?: "L" | "R",
+): { sk: Skeleton; ball: V3 } => {
 	const sk = skeleton(b, q);
 	const r = sk.armR.end;
 	const l = sk.armL.end;
-	const ball = v3((r.f + l.f) / 2, (r.s + l.s) / 2, (r.u + l.u) / 2);
-	const hand = (sgn: 1 | -1, wr: number) =>
-		armOff(
-			b,
-			sk,
-			v3(ball.f - 0.06, ball.s + sgn * BALL_RADIUS * 1.05, ball.u),
-			wr,
-			sgn,
-			0,
-			q.flare,
+	const df = l.f - r.f;
+	const ds = l.s - r.s;
+	const du = l.u - r.u;
+	const apart = Math.sqrt(df * df + ds * ds + du * du);
+	const u = one
+		? Math.max(0, Math.min(1, (apart - ONE_HAND[0]) / ONE_HAND[1]))
+		: 0;
+	const on = u * u * (3 - 2 * u);
+	// (From his right hand to his left: half the way, or that far in off the one.)
+	const in1 = HANDS_ON / Math.max(apart, 1e-3);
+	const k = 0.5 + ((one === "L" ? 1 - in1 : in1) - 0.5) * on;
+	const ball = v3(r.f + df * k, r.s + ds * k, r.u + du * k);
+	const hand = (arm: Limb, sgn: 1 | -1) => {
+		const { end } = arm;
+		return putHand(
+			arm,
+			v3(
+				ball.f - 0.06 + (end.f - ball.f + 0.06) * on,
+				ball.s + sgn * HANDS_ON + (end.s - ball.s - sgn * HANDS_ON) * on,
+				ball.u + (end.u - ball.u) * on,
+			),
 		);
+	};
 	return {
-		sk: { ...sk, armR: hand(-1, q.wrN), armL: hand(1, q.wrF) },
+		sk: { ...sk, armR: hand(sk.armR, -1), armL: hand(sk.armL, 1) },
 		ball,
 	};
 };

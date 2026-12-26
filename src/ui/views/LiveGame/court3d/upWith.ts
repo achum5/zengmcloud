@@ -157,51 +157,55 @@ export const upOdds = (five: readonly UpMan[], w: TripWord): number[] => {
 	return oddsOf(u);
 };
 
-// A RACE UP THE FLOOR: the ball won live, the shot so soon after (3 to 7.5 s)
+// A RACE UP THE FLOOR: the shot so soon after they got the ball (2.5 to 7.5 s)
 // there is hardly a half court to it. Who takes it over half court then is far
 // more often the man who won it - he goes - and the big who won it gives it up.
-// 81 games of 2015-16, 1,424 such trips: the man who won it took it over himself
-// on 80% of those of 5-7 s he shot at the end of, 47% of those he made the last
-// pass on, and one in five of the rest; a guard on 93, 81 and 58%, a center on
-// none, 9 and 2%. (Ours, before: 19, 38 and 1% of them.) By his part in it, his
-// place in the lineup's positions / 8, and the clock from 5.5 s on: held out,
-// -0.892 a trip. And A TRIP THAT ENDS IN NO SHOT, whenever it does - lost, or a
-// whistle - the same way, by who won it and his place alone (1,734 of them).
-// Tools: /mnt/project-files/threads/faster-breaks/ (keepfit.py, keepfit2.py,
-// noshot.py).
+// And it is told by the word: 81 games of 2015-16, 1,349 such trips, a man who
+// scored with no pass credited had brought it over himself on three in four of
+// his, one who missed on every other, one who scored off a pass hardly ever -
+// the man who passed it to him had. (Told only who shot it, the race left ours
+// who scored on their own without it two times in three, to be thrown it from
+// way back: 38% to their 76.) By his part in it and his place in the lineup's
+// positions / 8: held out, -0.832 a trip, from -0.962 without the word; how
+// soon the shot is adds nothing.
+// And A TRIP THAT ENDS IN NO SHOT, whenever it does - lost, or a whistle - the
+// same way, by who won it and his place alone (1,734 of them).
+// Tools: /mnt/project-files/threads/passes-ahead/ (race1.py) and
+// /mnt/project-files/threads/faster-breaks/ (noshot.py).
 const W_RACE = {
-	shooter: 1.116,
-	won: 2.084,
-	stole: 0.414,
-	rank: -3.773,
-	// A second later than RACE_AT: the shooter, the man who won it.
-	shooterLate: -0.194,
-	wonLate: -0.413,
+	// The shooter: a basket with no pass credited, a miss (off a pass: 0); the man
+	// credited with the pass.
+	shotOwn: 2.728,
+	shotMiss: 0.945,
+	passer: 2.007,
+	won: 2.056,
+	stole: -0.461,
+	rank: -3.021,
 };
-const W_NO_SHOT = { won: 1.53, rank: -4.005 };
-const RACE_AT = 5.5;
-const RACE_MOST = 7.5;
+const W_NO_SHOT = { won: 1.53, stole: 0.414, rank: -4.005 };
 
 export type RaceWord = {
+	// The shot it ends in, if it does: whose, whether it goes in, off whose pass.
 	shooter?: number;
-	won: number;
+	made?: boolean;
+	passer?: number;
+	// Who won the ball, live, and whether he stole it.
+	won?: number;
 	stole: boolean;
-	// From the ball won to the shot, s - if it ends in one.
-	gap?: number;
 };
 
 // The odds of each of the five taking it over half court then.
 export const raceOdds = (five: readonly UpMan[], w: RaceWord): number[] => {
-	const { won, rank } = w.gap === undefined ? W_NO_SHOT : W_RACE;
-	const late = Math.min(w.gap ?? RACE_AT, RACE_MOST) - RACE_AT;
+	const { won, stole, rank } = w.shooter === undefined ? W_NO_SHOT : W_RACE;
+	const ast = w.passer !== undefined && w.passer !== w.shooter;
+	const shot = !w.made ? W_RACE.shotMiss : ast ? 0 : W_RACE.shotOwn;
 	return oddsOf(
 		five.map(
 			(m) =>
 				rank * (m.rank / 8) +
-				(m.pid === w.shooter ? W_RACE.shooter + W_RACE.shooterLate * late : 0) +
-				(m.pid === w.won
-					? won + (w.stole ? W_RACE.stole : 0) + W_RACE.wonLate * late
-					: 0),
+				(m.pid === w.shooter ? shot : 0) +
+				(ast && m.pid === w.passer ? W_RACE.passer : 0) +
+				(m.pid === w.won ? won + (w.stole ? stole : 0) : 0),
 		),
 	);
 };

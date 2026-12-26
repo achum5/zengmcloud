@@ -448,7 +448,7 @@ import {
 	throwInCatch,
 	topOff,
 } from "./bringLane.ts";
-import { aheadCatch } from "./aheadCatch.ts";
+import { aheadCatch, type AheadCatch } from "./aheadCatch.ts";
 import { atBends, BRING_FROM, bringWay } from "./bringWay.ts";
 import { takeOutTimes, takesOutAt } from "./takeOut.ts";
 import {
@@ -9917,26 +9917,32 @@ class Director {
 		return pid;
 	}
 
-	// Who takes it up the floor off a ball just won live, with the shot only
-	// seconds on, or no shot to come: drawn from the odds of each (see
-	// upWith.ts's race) - none, not won live.
+	// Who takes it up the floor with the shot only seconds on, or, off a ball just
+	// won live, with no shot to come: drawn from the odds of each (see upWith.ts's
+	// race) - none, no shot to come and not won live.
 	private drawRace(
 		team: Side,
-		shot: { gap?: number; shooter?: number } = {},
+		shot: { shooter?: number; made?: boolean } = {},
 	): number | undefined {
 		const b = this.beats.at(-1);
 		const won =
 			b?.type === "drb" || b?.type === "stl"
 				? this.events[b.i]?.pid
 				: undefined;
-		if (typeof won !== "number" || !this.lineup[team].includes(won)) {
+		const live = typeof won === "number" && this.lineup[team].includes(won);
+		const by = live ? won : shot.shooter;
+		if (by === undefined) {
 			return undefined;
 		}
 		const five = this.upMen(team);
 		return drawnBy(
 			five,
-			raceOdds(five, { won, stole: b!.type === "stl", ...shot }),
-			hash01(won * 53 + 31, Math.round(this.T)),
+			raceOdds(five, {
+				...(live ? { won } : {}),
+				stole: live && b!.type === "stl",
+				...shot,
+			}),
+			hash01(by * 53 + 31, Math.round(this.T)),
 		);
 	}
 
@@ -13263,7 +13269,7 @@ class Director {
 		// by `up` (ms), as fast as it takes - by the man whose pass it is
 		// made off, or the man who shoots it, if he can bring it - and he
 		// who shoots it, if not, run out to where he gets it.
-		fast?: { up?: number; feeder?: number; at?: Pt },
+		fast?: { up?: number; feeder?: number; made?: boolean; at?: Pt },
 	): number {
 		const slots = this.slots(team);
 		const first = this.holder ?? this.upMan(team);
@@ -13271,7 +13277,7 @@ class Director {
 		// got it out to him by whoever has it: see drawUp.)
 		const drawn = fast ? undefined : this.drawnUp(team);
 		const pg = fast
-			? this.pusher(team, shooter, fast.feeder, first)
+			? this.pusher(team, shooter, fast.feeder, fast.made)
 			: (drawn ?? this.handlerOf(team));
 		let handler = first;
 		// (The rest are off up the floor from now, as he gets it out.)
@@ -13322,7 +13328,7 @@ class Director {
 				: -1;
 		// (Caught on his way in, out on his side of the floor, and taken on in
 		// from there: see aheadCatch.ts.)
-		let runOut: { to: Pt; there: number; up: number } | undefined;
+		let runOut: { to: Pt; there: number; up: number; from: Pt } | undefined;
 		this.aheadOn = undefined;
 		this.runOn = undefined;
 		this.runTo = undefined;
@@ -13340,11 +13346,13 @@ class Director {
 				t,
 			);
 			spots[runner + 1] = this.runTo ?? to;
-			this.aheadOn = {
-				by: handler,
-				T: Math.round(this.T),
-				side: runOut.to.y < COURT_H / 2 ? -1 : 1,
-			};
+			if ((rimX(team) - runOut.from.x) * attackDir(team) > FEED_IN) {
+				this.aheadOn = {
+					by: handler,
+					T: Math.round(this.T),
+					side: runOut.to.y < COURT_H / 2 ? -1 : 1,
+				};
+			}
 		}
 		this.hold(handler, t, "dribble");
 		// Pushing it himself into a pull-up: he pulls up on the way, where he
@@ -13384,16 +13392,23 @@ class Director {
 						y: this.laneUp(handler, this.posOf(handler)) ?? spots[0]!.y,
 					}))
 				: undefined;
-		let pushTo = own ?? pullUp ?? giveUp ?? spots[0]!;
+		// (Given up farther in than that: in to there with it, the man it goes to
+		// not close by.)
+		const feedIn =
+			runOut && (rimX(team) - runOut.from.x) * attackDir(team) < FEED_IN
+				? clampPt(runOut.from)
+				: undefined;
+		let pushTo = own ?? pullUp ?? feedIn ?? giveUp ?? spots[0]!;
 		// (Not up to right beside the man he throws it to: up the same side, and
 		// behind him.)
-		if (runOut && dist(pushTo, runOut.to) < FEED_OFF) {
+		const off = feedIn ? FEED_NEAR : FEED_OFF;
+		if (runOut && dist(pushTo, runOut.to) < off) {
 			const across = pushTo.y - runOut.to.y;
 			const dir = attackDir(team);
 			const over = (x: number) => (x - COURT_W / 2) * dir;
 			// (On up it over half court from where he is, though: not back.)
 			const far = Math.max(
-				over(runOut.to.x) - Math.sqrt((FEED_OFF + 2) ** 2 - across * across),
+				over(runOut.to.x) - Math.sqrt((off + 2) ** 2 - across * across),
 				over(this.posOf(handler).x),
 				UP_LANE_PAST,
 			);
@@ -13575,13 +13590,12 @@ class Director {
 		return arrive;
 	}
 
-	// Out ahead of the ball for his own shot at `to`, there by `by`, from `go`
-	// on: up his side of the floor to where he catches it (aheadCatch.ts),
-	// thrown by `has` - who has it to push from t on - and with it in from
-	// there. Where he catches it, when, and when he is at `to`. (No farther
-	// out than it can be thrown to him by; and to shoot it out there, or
-	// nearly, right where he shoots it. Where he shoots it from, a shot of
-	// this `zone` the game has no spot for, is on the side he comes in from.)
+	// Up the floor for his own shot at `to`, there by `by`, from `go` on, off a
+	// pass from `has` - who has it to push from t on: where he catches it, on his
+	// side of the floor, and in with it from there, or right where he shoots it;
+	// when; when he is at `to`; and where it is thrown from (aheadCatch.ts).
+	// (Where he shoots it from, a shot of this `zone` the game has no spot for,
+	// is on the side he comes in from.)
 	private runAhead(
 		pid: number,
 		to: Pt,
@@ -13590,33 +13604,26 @@ class Director {
 		by: number,
 		has: number,
 		t: number,
-	): { to: Pt; there: number; up: number } {
+	): { to: Pt; there: number; up: number; from: Pt } {
 		this.runOn = undefined;
 		const team = this.teamOf(pid);
 		const rim = rimPt(team);
 		const dir = attackDir(team);
 		const start = Math.max(go, this.free.get(pid) ?? 0);
 		const P = this.posOf(pid);
-		const straight = () => {
-			const there = this.goBy(pid, to, go, by, "run");
-			this.runTo = to;
-			return { to, there, up: there };
-		};
 		const begin = Math.max(t, this.free.get(has) ?? 0) + FEED_LEAST;
 		const H = this.posOf(has);
-		const u = hash01(pid * 67 + 41, Math.round(this.T));
 		const side =
 			Math.abs(P.y - rim.y) > AHEAD_SIDE
 				? Math.sign(P.y - rim.y)
 				: H.y > rim.y
 					? 1
 					: -1;
+		// (He throws it from the side of the floor he brings it up.)
+		const his = (this.laneUp(has, H) ?? H.y) < rim.y ? -1 : 1;
 		// (How far from the rim the ball is by `at`, pushed up from `begin`.)
 		const ballAt = (at: number) =>
-			Math.max(
-				BREAK_GIVE_UP_DEPTH,
-				(rim.x - H.x) * dir - (Math.max(0, at - begin) / 1000) * AHEAD_PUSH,
-			);
+			(rim.x - H.x) * dir - (Math.max(0, at - begin) / 1000) * AHEAD_PUSH;
 		const legs = (C: Pt, pace: number) => {
 			const [a, b] = [dist(P, C), dist(C, to)];
 			// (In with it as fast as that, or faster if he is to be there by
@@ -13633,37 +13640,76 @@ class Director {
 			);
 			return { v, there: out, up: out + inMs(v) };
 		};
-		// (To pull up with it, from farther out than where he does.)
-		const least = zone === "midRange" ? dist(to, rim) + CUT_RUN_UP : 0;
-		let from = ballAt(begin);
-		let C = to;
-		let pace = DRIBBLE;
-		for (let k = 0; k < 3; k++) {
-			const c = aheadCatch(from, u, least);
-			const wide = Math.min(c.wide, c.out * 0.98);
-			C = clampPt({
-				x: rim.x - dir * Math.sqrt(c.out * c.out - wide * wide),
-				y: rim.y + side * wide,
+		// One of them, as it would be here: where he catches it, on the run - or
+		// right where he shoots it, no farther out than that. And how far short of
+		// where it is thrown from the ball would be by then.
+		const as = (c: AheadCatch) => {
+			let C = clampPt({
+				x: rim.x - dir * Math.sqrt(c.out * c.out - c.wide * c.wide),
+				y: rim.y + side * c.wide,
 			});
 			if ((P.x - C.x) * dir > 0) {
 				// (In deeper than that already: out as wide, where he is. Sent
 				// straight to where he shoots it, he stood by the rim for it.)
 				C = clampPt({
 					x: P.x,
-					y: rim.y + side * Math.max(wide, Math.abs(P.y - rim.y)),
+					y: rim.y + side * Math.max(c.wide, Math.abs(P.y - rim.y)),
 				});
 			}
-			pace = c.pace;
-			if (zone && zone !== "three" && k === 0) {
-				// (On up his lane from there a few strides, then in.)
-				to = this.shotSpotNear(team, zone, { x: C.x + dir * AHEAD_ON, y: C.y });
-			}
-			from = ballAt(legs(C, pace).there - RELEASE_MS - passMs(dist(H, C)));
+			const from = {
+				x: rim.x - dir * c.from,
+				y: rim.y + his * c.fromWide,
+			};
+			const on = dist(C, rim) >= dist(to, rim) + CUT_RUN_UP;
+			const run = on
+				? legs(
+						C,
+						Math.min(
+							AHEAD_IN[1],
+							Math.max(AHEAD_IN[0], dist(C, to) / Math.max(0.1, c.had)),
+						),
+					)
+				: {
+						v: DRIBBLE,
+						there: Math.max(
+							by,
+							start + runMs(dist(P, to), SPRINT, 0, 1, SPRINT),
+						),
+						up: by,
+					};
+			const at = on ? C : to;
+			const thrown = run.there - RELEASE_MS - passMs(dist(from, at));
+			return { C: at, on, run, from, late: ballAt(thrown) - c.from };
+		};
+		const u = hash01(pid * 67 + 41, Math.round(this.T));
+		const pick = () => {
+			const far = dist(to, rim);
+			return as(
+				aheadCatch(
+					far < AHEAD_RIM ? "rim" : far < AHEAD_MID ? "mid" : "three",
+					u,
+					(c) => as(c).late,
+				),
+			);
+		};
+		let got = pick();
+		if (zone && zone !== "three" && got.on) {
+			// (On up his lane from there a few strides, then in.)
+			to = this.shotSpotNear(team, zone, {
+				x: got.C.x + dir * AHEAD_ON,
+				y: got.C.y,
+			});
+			got = pick();
 		}
-		if (dist(C, rim) < dist(to, rim) + CUT_RUN_UP) {
+		const straight = () => {
+			const there = this.goBy(pid, to, go, by, "run");
+			this.runTo = to;
+			return { to, there, up: there, from: got.from };
+		};
+		if (!got.on) {
 			return straight();
 		}
-		let run = legs(C, pace);
+		let { C, run } = got;
 		// Not his to throw by then: in from there toward where he shoots it, as
 		// far as he has got by the time it can get to him.
 		const thrown = begin + RELEASE_MS + passMs(dist(H, C));
@@ -13682,7 +13728,7 @@ class Director {
 		const there = this.goBy(pid, C, go, run.there, "run", undefined, 1, true);
 		this.runTo = to;
 		this.runOn = { pid, m0, f0, go: start, pace: run.v };
-		return { to: C, there, up: there + run.up - run.there };
+		return { to: C, there, up: there + run.up - run.there, from: got.from };
 	}
 
 	// It is thrown ahead to him on that run at t, and he takes it on in to `to`
@@ -13714,34 +13760,24 @@ class Director {
 	}
 
 	// Who brings up a ball pushed for a shot only seconds on (see
-	// pushBreak): the man whose pass it is made off; else, won live, drawn
-	// from the odds of each - the man who won it first of all (see
-	// upWith.ts's race); else the man who shoots it, if he is one to bring it
-	// up; else the point guard.
+	// pushBreak): the man whose pass it is made off; else drawn from the odds of
+	// each (see upWith.ts's race) - the man who made it on his own, or won the
+	// ball, first of all.
 	private pusher(
 		team: Side,
 		shooter: number | undefined,
 		feeder: number | undefined,
-		has?: number,
+		made: boolean | undefined,
 	): number {
 		const slots = this.slots(team);
 		const mine = (pid: number | undefined) =>
 			pid !== undefined && slots.includes(pid) ? pid : undefined;
-		const feeds = mine(feeder !== shooter ? feeder : undefined);
-		if (feeds !== undefined) {
-			return feeds;
-		}
-		const his = mine(shooter);
-		const gap = this.simGap;
-		const drawn =
-			has === undefined || gap === undefined
-				? undefined
-				: this.drawRace(team, { gap, shooter: his });
-		if (drawn !== undefined) {
-			return drawn;
-		}
 		return (
-			[mine(has), his].find((pid) => pid !== undefined && this.handles(pid)) ??
+			mine(feeder !== shooter ? feeder : undefined) ??
+			this.drawRace(team, {
+				shooter: mine(shooter),
+				...(made === undefined ? {} : { made }),
+			}) ??
 			this.handlerOf(team)
 		);
 	}
@@ -13946,7 +13982,7 @@ class Director {
 					? shooter
 					: (fouled ??
 							his ??
-							(fast ? this.pusher(team, shooter, feeder) : undefined)),
+							(fast ? this.pusher(team, shooter, feeder, made) : undefined)),
 				heave ? undefined : this.inAt,
 				fast ? shooter : undefined,
 			);
@@ -14051,7 +14087,7 @@ class Director {
 					? shooter
 					: (fouled ??
 						his ??
-						(fast ? this.pusher(team, shooter, feeder) : undefined));
+						(fast ? this.pusher(team, shooter, feeder, made) : undefined));
 				const to =
 					at && inTo !== undefined
 						? {
@@ -14224,6 +14260,7 @@ class Director {
 							? {
 									up: this.tempo?.up,
 									...(feeder === undefined ? {} : { feeder }),
+									...(made === undefined ? {} : { made }),
 									...(at === undefined ? {} : { at }),
 								}
 							: undefined,
@@ -20698,7 +20735,9 @@ class Director {
 				let passer = quickIn
 					? undefined
 					: (plan.assist ??
-						(plan.kind !== "make" && handler !== shooter && this.rng() < 0.55
+						(plan.kind !== "make" &&
+						handler !== shooter &&
+						(this.rng() < 0.55 || this.tempo?.fast !== undefined)
 							? handler
 							: undefined));
 				if (passer === shooter) {
@@ -20725,7 +20764,7 @@ class Director {
 					const entry =
 						zone === "lowPost" &&
 						this.rng() < 0.9 &&
-						!bare &&
+						this.tempo?.fast === undefined &&
 						(what === undefined || what === "hook" || what === "fade");
 					// Fed from up the floor - not handed it from a step away by a
 					// man down in the lane with him (see entryFrom).
@@ -44200,6 +44239,9 @@ const DOWN_MS = 60;
 // from where he is, short of where he was going, if he would be this much
 // (ms) late getting there.)
 const FEED_OFF = 12;
+// (Pushed in nearer the rim than this first, no nearer him than this.)
+const FEED_IN = 28;
+const FEED_NEAR = 6;
 const FEED_LEAST = 500;
 const FEED_LATE = 120;
 // (The man it is thrown ahead to on the side of the floor he is on, if he is
@@ -44210,6 +44252,11 @@ const FEED_LATE = 120;
 const AHEAD_SIDE = 8;
 const AHEAD_PUSH = 17;
 const AHEAD_ON = 5;
+// (In by the rim, or a two, from no farther out than these (ft); and how fast he
+// goes in with it, ft/s.)
+const AHEAD_RIM = 10;
+const AHEAD_MID = 22;
+const AHEAD_IN = [10, 19] as const;
 // What a mark leaves alone (see Director.standing): the game's lines, which
 // staging never touches, the draws, kept by where they are - and when the
 // man a ball is pushed up to has it, which a try at that is staged again
