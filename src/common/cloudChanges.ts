@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2285,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, keeps players' feet on the floor: they glide along with both feet hanging in the air far less. At a walk and a jog one foot or the other is down nearly as often as a real player's.",
+	},
+	{
 		n: 2284,
 		date: "2026-12-26",
 		text: "In 3D games, fast breaks are run more like the NBA's: the ball is pushed up the floor and given up near the basket more often, instead of thrown over everybody to a teammate running in for a layup, and a player who wins the ball takes off with it sooner.",
