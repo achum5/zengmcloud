@@ -21,6 +21,16 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "In 3D games, the player with the ball no longer wanders back out toward half court with it. He holds his ground while a screen comes, and players who just passed stay with the play.",
 	},
 	{
+		n: 2231,
+		date: "2026-12-26",
+		text: "At the end of 3D games, players do what NBA players do, each his own way. The one with the ball might walk with it, hand it to a referee, let it bounce, take a shot for fun or, once in a while, throw it up high. Most wins are just hand slaps with teammates and a word with the other team. Close ones get more emotion, losing on the last shot hurts, and in the middle of a playoff series most players go straight off.",
+	},
+	{
+		n: 2230,
+		date: "2026-12-26",
+		text: "3D games on phones no longer skip a few pictures just before each cut to the next key play or replay. The next play used to be made ready all at once in the last moments before the cut. Now that is spread over the whole play before it.",
+	},
+	{
 		n: 2229,
 		date: "2026-12-26",
 		text: "In 3D games, players throw far fewer long passes over the defense, close to how many NBA teams throw. They come nearer to each other before the ball is thrown, and a player who has just passed moves on instead of getting it straight back.",

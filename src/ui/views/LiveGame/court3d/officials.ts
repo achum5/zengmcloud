@@ -461,8 +461,32 @@ const lastTaker = (
 		const { at } = goalOf(tl, plan, r, from);
 		return Math.hypot(at.x - there.x, at.y - there.y);
 	});
+	const by = handInTaker(tl, plan, from);
+	if (by !== undefined) {
+		// (Not the one who has it from the man who had it: he gives it on.)
+		way[by] = Infinity;
+	}
 	return way.indexOf(Math.min(...way)) as Ref;
 };
+// Who comes over to the man with it at the horn for it, if one does (see the
+// director's lastOfIt): whichever of them is nearest there as it goes.
+const handInTaker = (
+	tl: CourtTimeline,
+	plan: Plan,
+	from: number,
+): Ref | undefined => {
+	const { handIn } = tl;
+	if (!handIn) {
+		return undefined;
+	}
+	const way = ([0, 1, 2] as const).map((r) => {
+		const { at } = goalOf(tl, plan, r, from);
+		return Math.hypot(at.x - handIn.at.x, at.y - handIn.at.y);
+	});
+	return way.indexOf(Math.min(...way)) as Ref;
+};
+// (Stood so far back from where he has his hands for it.)
+const HANDS_OUT = 0.85;
 
 // ---- where each means to be --------------------------------------------------------------
 
@@ -817,6 +841,25 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 	const s = shiftAt(plan, t);
 	const beat = beatAt(tl, t);
 	const type = beat?.type;
+	const { handIn } = tl;
+	if (
+		type === "gameOver" &&
+		handIn &&
+		t > beat!.actionStart &&
+		t < handIn.t1 &&
+		r === handInTaker(tl, plan, beat!.actionStart)
+	) {
+		const { at, face } = handIn;
+		const d = Math.hypot(face.x - at.x, face.y - at.y) || 1;
+		return {
+			at: {
+				x: at.x - ((face.x - at.x) / d) * HANDS_OUT,
+				y: at.y - ((face.y - at.y) / d) * HANDS_OUT,
+			},
+			face,
+			pace: RUN,
+		};
+	}
 	if (type === "gameOver" && t >= beat!.actionStart + REFS_OFF) {
 		// The game over, the three of them off the floor together, straight
 		// away - over by the near corner, out of the way of the handshakes, at
@@ -1438,6 +1481,12 @@ const hisToHave = (
 		const t0 = beat!.actionStart;
 		if (r === lastTaker(tl, plan, t0, ballInRight(tl, t0))) {
 			out.push((q) => !("pid" in q) && atLastOfficial(q));
+		}
+		if (tl.handIn && r === handInTaker(tl, plan, t0)) {
+			const { at } = tl.handIn;
+			out.push(
+				(q) => !("pid" in q) && Math.hypot(q.x - at.x, q.y - at.y) < 0.6,
+			);
 		}
 	} else if ((type === "ft" || type === "missFt") && r === s.lead) {
 		out.push(nearBall(offenseAt(tl, t)));

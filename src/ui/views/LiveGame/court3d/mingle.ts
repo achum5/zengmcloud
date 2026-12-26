@@ -1,13 +1,22 @@
 import { COURT_W, dist, type Pt, type Side } from "./geometry.ts";
-import { bodyOf, poseAt, skeleton } from "./poses.ts";
+import {
+	type AnimName,
+	bodyOf,
+	HUG_APART,
+	HUG_MS,
+	HUG_SIDE,
+	poseAt,
+	skeleton,
+} from "./poses.ts";
 import { sameEverywhere } from "./sameMath.ts";
 import { hash01 } from "./stepper.ts";
 
 // THE TWO TEAMS TOGETHER AFTER A GAME, the NBA's way - no line. Every man
 // there, the bench as well as the five on the floor, makes his way out onto
-// it, comes across one of the other team, then another - a hand, a hand and a
+// it, sees to a man or two of his own - hands slapped, an arm round him - and
+// comes across one of the other team, then another - a hand, a hand and a
 // pat, a hug, a word - and, done, drifts off to the locker room in his own
-// time. Who meets whom comes out of where they all are and when each is free:
+// time. (How many of each he means to see: see gameEnd.ts.) Who meets whom comes out of where they all are and when each is free:
 // the first of them free goes to whoever of theirs he can be with soonest.
 //
 // The director walks them through it (see its mingle): here is who is next,
@@ -32,31 +41,30 @@ export const PACES: Record<Mood, Pace> = {
 // Off to the locker room (feet a second).
 export const LEAVE_PACE = 4.2;
 
-// One of them: when he is free next, and from where; how many of theirs he
-// means to see yet, and whom he has.
+// One of them: when he is free next, and from where; how many of his own and
+// of theirs he means to see yet, and whom he has.
 export type Mingler = {
 	pid: number;
 	team: Side;
 	ready: number;
 	at: Pt;
+	own: number;
 	left: number;
 	met: Set<number>;
 };
-
-// How many of the other team he sees: those who played each other most -
-// on the floor at the end of it - more than the men off the bench.
-export const wantsOf = (pid: number, seed: number, played: boolean): number =>
-	(played ? 2 : 1) + (hash01(pid * 17 + 5, seed) < 0.6 ? 1 : 0);
 
 // He'll hang about for a man this long (ms) - or, having seen one of theirs
 // already, calls it a night.
 const PATIENCE = 3500;
 // Not always the very nearest: another as good as this much sooner (ms).
 const LIKES = 900;
+// His own first: one of theirs only if he is right there, this much sooner
+// (ms).
+const OWN_FIRST = 1500;
 
 // The next two to meet, the first free man left first; none, all of them
-// done. (Anybody who has seen nobody yet has somebody to see, a man through
-// with it all gone back to if need be.)
+// done. (Anybody who means to see one of theirs does, a man through with it
+// all gone back to if need be.)
 export const nextPair = (
 	men: readonly Mingler[],
 	pace: number,
@@ -65,7 +73,7 @@ export const nextPair = (
 	for (;;) {
 		let a: Mingler | undefined;
 		for (const m of men) {
-			if (m.left > 0 && (!a || m.ready < a.ready)) {
+			if (m.own + m.left > 0 && (!a || m.ready < a.ready)) {
 				a = m;
 			}
 		}
@@ -73,17 +81,21 @@ export const nextPair = (
 			return undefined;
 		}
 		const him = a;
-		const soonest = (of: readonly Mingler[]) => {
+		const soonest = (of: (b: Mingler, own: boolean) => boolean) => {
 			let best: Mingler | undefined;
 			let least = Infinity;
 			let at = 0;
-			for (const b of of) {
-				if (b.team === him.team || him.met.has(b.pid)) {
+			for (const b of men) {
+				const own = b.team === him.team;
+				if (b === him || him.met.has(b.pid) || !of(b, own)) {
 					continue;
 				}
 				const go = (dist(him.at, b.at) / pace) * 1000;
 				const by = Math.max((him.ready + b.ready + go) / 2, him.ready, b.ready);
-				const cost = by + hash01(him.pid * 31 + b.pid, seed) * LIKES;
+				const cost =
+					by +
+					hash01(him.pid * 31 + b.pid, seed) * LIKES +
+					(!own && him.own > 0 ? OWN_FIRST : 0);
 				if (cost < least) {
 					least = cost;
 					best = b;
@@ -92,13 +104,26 @@ export const nextPair = (
 			}
 			return best && { b: best, by: at };
 		};
+		// (One of theirs to see, and he has seen none yet.)
+		const owes =
+			him.left > 0 &&
+			!men.some((b) => b.team !== him.team && him.met.has(b.pid));
 		const next =
-			soonest(men.filter((m) => m.left > 0)) ??
-			(him.met.size === 0 ? soonest(men) : undefined);
-		if (next && (him.met.size === 0 || next.by - him.ready < PATIENCE)) {
+			soonest((b, own) =>
+				own ? him.own > 0 && b.own > 0 : him.left > 0 && b.left > 0,
+			) ?? (owes ? soonest((_, own) => !own) : undefined);
+		if (
+			next &&
+			(owes || him.met.size === 0 || next.by - him.ready < PATIENCE)
+		) {
 			return [him, next.b];
 		}
-		him.left = 0;
+		him.own = 0;
+		// (Through with his own - or none of them about - there may be one of
+		// theirs yet.)
+		if (!next || next.b.team !== him.team) {
+			him.left = 0;
+		}
 	}
 };
 // (They have met, and are free again then, there.)
@@ -110,8 +135,13 @@ export const havingMet = (
 ) => {
 	a.met.add(b.pid);
 	b.met.add(a.pid);
+	const own = a.team === b.team;
 	for (const [i, m] of [a, b].entries()) {
-		m.left = Math.max(0, m.left - 1);
+		if (own) {
+			m.own = Math.max(0, m.own - 1);
+		} else {
+			m.left = Math.max(0, m.left - 1);
+		}
 		m.ready = free[i]!;
 		m.at = at[i]!;
 	}
@@ -148,21 +178,45 @@ export const comeAcross = (a: Mingler, b: Mingler, pace: number): Pt => {
 };
 
 // What the two of them do: the first man he sees most often pulled into a
-// hug, later ones a hand - and now and then a word after it (`word`, ms).
+// hug, later ones a hand - and now and then a word after it (`word`, ms). One
+// of his own: more often than not hands slapped, and on.
 export type Greeting = {
-	style: "dap" | "dapPat" | "dapHug";
+	style: "dap" | "dapPat" | "dapHug" | "lowFive" | "highFive";
 	word: number;
 };
-export const greetingOf = (a: Mingler, b: Mingler, seed: number): Greeting => {
-	const first = a.met.size === 0 || b.met.size === 0;
+const OWN_WAYS: readonly (readonly [Greeting["style"], number, number])[] = [
+	// (Won; lost.)
+	["lowFive", 0.36, 0.42],
+	["highFive", 0.18, 0],
+	["dap", 0.14, 0.2],
+	["dapPat", 0.12, 0.24],
+	["dapHug", 0.2, 0.14],
+];
+const OWN_WORD = 0.16;
+export const greetingOf = (
+	a: Mingler,
+	b: Mingler,
+	seed: number,
+	won = true,
+): Greeting => {
 	const u = hash01(a.pid * 13 + b.pid, 7121 + seed);
+	const w = hash01(b.pid * 19 + a.pid, 911 + seed);
+	if (a.team === b.team) {
+		let at = u;
+		const [style] =
+			OWN_WAYS.find((way) => (at -= way[won ? 1 : 2]) < 0) ?? OWN_WAYS[0]!;
+		return {
+			style,
+			word: style === "dapHug" || w > OWN_WORD ? 0 : 900 + w * 6000,
+		};
+	}
+	const first = a.met.size === 0 || b.met.size === 0;
 	const style =
 		u < (first ? 0.45 : 0.25)
 			? "dapHug"
 			: u < (first ? 0.75 : 0.6)
 				? "dapPat"
 				: "dap";
-	const w = hash01(b.pid * 19 + a.pid, 911 + seed);
 	return {
 		style,
 		// (Not out of a hug: they are too near each other to talk.)
@@ -180,6 +234,24 @@ export const [DAP_APART, DAP_SIDE] = sameEverywhere(() => {
 });
 // (Pulled into a hug, nearer - see HUG_APART.)
 export const DAP_MS = 800;
+// Hands slapped, low or high: the same, for that.
+const handsAt = (anim: AnimName) =>
+	sameEverywhere(() => {
+		const sk = skeleton(bodyOf(), poseAt(anim, 0.5));
+		return [2 * sk.armR.end.f, -2 * sk.armR.end.s] as const;
+	});
+const FIVES = { lowFive: handsAt("lowFive"), highFive: handsAt("highFive") };
+const FIVE_MS = 560;
+// How far apart they stand for it, over to each one's right, and how long it
+// takes them.
+export const standsFor = (
+	style: Greeting["style"],
+): { apart: number; aside: number; ms: number } =>
+	style === "dapHug"
+		? { apart: HUG_APART, aside: HUG_SIDE, ms: HUG_MS }
+		: style === "lowFive" || style === "highFive"
+			? { apart: FIVES[style][0], aside: FIVES[style][1], ms: FIVE_MS }
+			: { apart: DAP_APART, aside: DAP_SIDE, ms: DAP_MS };
 
 // How the two of them stand to each other at a spot, `apart` the way they
 // face and `aside` over to each one's right of the other: as they come at it
