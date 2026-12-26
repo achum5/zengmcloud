@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2275,
+		date: "2026-12-26",
+		text: "Jerseys in 3D fit like real ones on every team: the straps are wider and lie on the shoulders instead of standing off them, the collar goes round the neck in one clean line with no ragged edges, the trim is even, and the cloth has some thickness to it.",
+	},
+	{
 		n: 2274,
 		date: "2026-12-26",
 		text: "The Cavaliers' old home is in 3D: the Coliseum at Richfield, in every Cavs home game through the 1993-94 season, with its orange and rust seats, its two floors of suites, the scoreboard along the suites of the Miracle of Richfield years, and the big cube over the middle from 1985-86 on.",
