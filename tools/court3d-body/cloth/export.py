@@ -22,8 +22,11 @@ for name,(g,a,n) in G.items():
 key='%08x'%h
 # (How a point slides along the cloth is where the weave went, not its shape:
 # only as much of it kept as the points round it slid too, so a stripe or a
-# number sewn on stays as straight as cloth has it.)
-def slid(W,wd,T,n0,turns=20):
+# number sewn on stays as straight as cloth has it. And his straps lie taut on
+# his shoulders, `taut` of the way: there how far they stand up is what the
+# points round them do too, not a ripple of each one's own - the trim over his
+# shoulder was in steps by it - and the way they face with it.)
+def slid(W,wd,T,n0,taut,WN,turns=20):
 	import scipy.sparse as sp
 	k=wd.max()+1; F=wd[T]; F=F[(F[:,0]!=F[:,1])&(F[:,1]!=F[:,2])&(F[:,0]!=F[:,2])]
 	e=np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]); lo=np.minimum(e[:,0],e[:,1]); hi=np.maximum(e[:,0],e[:,1]); u,c=np.unique(lo*k+hi,return_counts=True); a,b=u//k,u%k
@@ -36,15 +39,22 @@ def slid(W,wd,T,n0,turns=20):
 		x=S[w]
 		for _ in range(turns): y=A@x-x; y[lone]=0; x=x+.6*y
 		S[w]=x-(x*N).sum(1,keepdims=True)*N
+	tw=np.zeros((k,1)); tw[wd,0]=taut; Q=np.zeros_like(V); Q[:,wd]=WN; Q[0,wd]-=n0
+	for X in (up,Q):
+		for w in range(len(V)):
+			x=X[w]
+			for _ in range(turns): y=A@x-x; y[lone]=0; x=x+.6*y
+			X[w]+=(x-X[w])*tw
+	WN=Q[:,wd]; WN[0]+=n0
 	print('slide kept',np.sqrt((S**2).sum()/((V-up)**2).sum()).round(3),'up',np.sqrt((up**2).sum()/(V**2).sum()).round(3))
-	return (up+S)[:,wd]
+	return (up+S)[:,wd],WN
 order=[]; reach=[]; turn=[]; ways=[]; norms=[]; least=[]; most=[]; scale=[]; garm=[]
 for name,(g,a,n) in G.items():
 	M=D['M'][name]; K=len(M['V']); wd=WR.g[name].weld; W=M['W'].reshape(K+1,-1,3)[:,wd].reshape(K+1,-1); N=M['WN'].reshape(K+1,-1,3)[:,wd].reshape(K+1,-1)
 	T=m.tris[(m.wear==2)&(m.garb[m.tris[:,0]]==g)]; full=np.zeros((m.N,3))
 	for k in range(3): np.add.at(full,T[:,k],np.cross(m.P[T[:,1]]-m.P[T[:,0]],m.P[T[:,2]]-m.P[T[:,0]]))
 	n0=full[a]; n0/=np.maximum(np.linalg.norm(n0,axis=1,keepdims=True),1e-12); c=m.P[a]; assert (n0[:,:2]*c[:,:2]).sum()>0
-	inv=np.zeros(m.N,int); inv[a]=np.arange(n); W=slid(W.reshape(K+1,n,3),wd,inv[T],n0).reshape(K+1,-1)
+	inv=np.zeros(m.N,int); inv[a]=np.arange(n); taut=np.clip((c[:,2]-.665)/.035,0,1)*(name=='jersey'); taut*=taut*(3-2*taut); W,N=(x.reshape(K+1,-1) for x in slid(W.reshape(K+1,n,3),wd,inv[T],n0,taut,N.reshape(K+1,n,3)))
 	u=np.zeros(m.N,bool); u[T]=True; u=u[a]
 	N[0]-=n0.reshape(-1); N.reshape(K+1,-1,3)[:,~u]=0; W.reshape(K+1,-1,3)[:,~u]=0
 	r=np.abs(W).max(1); q=(np.abs(N).max(1)/r).max(); reach+=r.tolist(); turn.append(q)

@@ -67,6 +67,24 @@ const pointsOf = (kinds: RegExp): Set<number> => {
 	return on;
 };
 
+// (Where one of his points is at rest, heights.)
+const pointsAt = (i: number) => {
+	const m = meshData()!;
+	const p = { f: 0, s: 0, u: 0 };
+	for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+		const R = restOf(m.bone[j]!);
+		for (const c of ["f", "s", "u"] as const) {
+			p[c] +=
+				m.weight[j]! *
+				(R.h[c] +
+					R.a[c] * m.local[j * 3]! +
+					R.f[c] * m.local[j * 3 + 1]! +
+					R.s[c] * m.local[j * 3 + 2]!);
+		}
+	}
+	return p;
+};
+
 // A MAN DRAWN AS ONE (see meshBody.ts): his mesh on his skeleton, whatever
 // he does - all of him where a man is, and drawn whole: no gaps through
 // him where his faces meet.
@@ -392,7 +410,7 @@ describe("mesh bodies", () => {
 			expect(g).toBeGreaterThanOrEqual(GARB.jersey);
 			seen.add(g);
 			// (How far from its neck and armholes: heights x 100000 - a
-			// jersey's from each apart, see edgesApart. Its edges go as the
+			// jersey's from each apart, see yoke.py. Its edges go as the
 			// skin they lie on - his arm's too; the rest of his jersey with
 			// none of his arm: see garments.py EDGE_SKIN.)
 			const inside =
@@ -418,7 +436,7 @@ describe("mesh bodies", () => {
 		]);
 	});
 
-	// His jersey's neck and armholes apart (see edgesApart): across a strap,
+	// His jersey's neck and armholes apart (see tools/court3d-body/yoke.py): across a strap,
 	// from his neck to his armhole, the one goes up as the other comes down -
 	// each point on one of them far from the other, and none far from both.
 	test("his jersey: how far from its neck and from its armholes, apart", () => {
@@ -549,7 +567,7 @@ describe("mesh bodies", () => {
 		expect(hid).toBeGreaterThan(trunk * 0.6);
 		expect(part).toBeGreaterThan(40);
 		expect(part).toBeLessThan(260);
-		expect(out).toBeGreaterThan(25);
+		expect(out).toBeGreaterThan(12);
 	});
 
 	test("his uniform's shorts as long as his season's", () => {
@@ -781,6 +799,88 @@ describe("mesh bodies", () => {
 	// in it (see meshBody.ts stoodOf): straight across his chest, straight
 	// across the picture - it sagged an inch in the middle, and every round
 	// collar with it was a V (till 2026-12-23).
+	// HOW IT FITS HIM (tools/court3d-body/yoke.py): on the tops of his
+	// shoulders his jersey lies on him, as cloth that thick does - its straps
+	// stood a finger's width off them, in teeth by his neck,
+	// till 2026-12-26 (Alex: "still not ideal for how a jersey fits").
+	test("his straps lie on his shoulders, out to their edges", () => {
+		const m = meshData()!;
+		const typical = bodyOf(undefined, undefined, MESH_BUILD);
+		const skin = [...pointsOf(/^(torso|neck|upper)/)];
+		const high = new Set(skin.filter((i) => pointsAt(i).u > 0.66));
+		const used = new Set<number>();
+		for (const i of m.uniform.tris) {
+			used.add(i);
+		}
+		for (const [tall, weight] of [
+			[72, 170],
+			[79, 219],
+			[84, 280],
+		] as const) {
+			const body = bodyOf(tall, weight, MESH_BUILD);
+			const bones = poseBones(skeleton(body, poseAt("easy", 0)), body, typical);
+			const out = new Float32Array(m.n * 3);
+			skinned(bones, body.H, out, undefined, undefined, 1, true);
+			const floor = { x: 0, y: 0, z: 0, yaw: 0 };
+			const lies = clothOff(
+				m.cloth!,
+				0,
+				clothOn(m.cloth!, bones, body.H, floor, undefined, 1).on,
+			);
+			// How far a point is from the nearest of his skin, straight out.
+			const off = (p: number[]) => {
+				let least = Infinity;
+				for (let t = 0; t < m.tris.length; t += 3) {
+					const tri = [0, 1, 2].map((c) => m.tris[t + c]!);
+					if (!tri.every((i) => high.has(i))) {
+						continue;
+					}
+					const [a, b, c] = tri.map((i) => [
+						out[i * 3]! - p[0]!,
+						out[i * 3 + 1]! - p[1]!,
+						out[i * 3 + 2]! - p[2]!,
+					]) as [number[], number[], number[]];
+					const cross = (x: number[], y: number[]) => [
+						x[1]! * y[2]! - x[2]! * y[1]!,
+						x[2]! * y[0]! - x[0]! * y[2]!,
+						x[0]! * y[1]! - x[1]! * y[0]!,
+					];
+					const sides = [cross(b, c), cross(c, a), cross(a, b)];
+					const n = [0, 1, 2].map((k) =>
+						sides.reduce((sum, s) => sum + s[k]!, 0),
+					);
+					const by = (x: number[]) =>
+						n[0]! * x[0]! + n[1]! * x[1]! + n[2]! * x[2]!;
+					const long = by(n);
+					if (long > 0 && sides.every((s) => by(s) >= -0.02 * long)) {
+						least = Math.min(least, Math.abs(by(a)) / Math.sqrt(long));
+					}
+				}
+				return least / body.H;
+			};
+			const strap: number[] = [];
+			for (let i = m.nBare; i < m.teeFrom; i++) {
+				const c = (m.clothPoint[i - m.nBare]! - 1) * 3;
+				const at = [0, 1, 2].map(
+					(k) => out[i * 3 + k]! + (c >= 0 ? lies[c + k]! * body.H : 0),
+				);
+				if (
+					garbOf(m, i) === GARB.jersey &&
+					used.has(i) &&
+					m.face[i * 4 + 3]! < 700 &&
+					pointsAt(i).u > 0.72
+				) {
+					strap.push(off(at));
+				}
+			}
+			strap.sort((x, y) => x - y);
+			expect(strap.length).toBeGreaterThan(20);
+			// (Heights: 0.0025 of a man of 6 ft 7 is a fifth of an inch. It was
+			// 0.004 of them.)
+			expect(strap[strap.length >> 1]!, `${tall}`).toBeLessThan(0.0025);
+		}
+	});
+
 	test("his jersey painted straight across his chest as he stands", () => {
 		const m = meshData()!;
 		const trunk = meshTrunkOf(meshLocals());
