@@ -9928,7 +9928,7 @@ class Director {
 	// race) - none, no shot to come and not won live.
 	private drawRace(
 		team: Side,
-		shot: { shooter?: number; made?: boolean } = {},
+		shot: { shooter?: number; made?: boolean; three?: boolean } = {},
 	): number | undefined {
 		const b = this.beats.at(-1);
 		const won =
@@ -13283,7 +13283,7 @@ class Director {
 		// got it out to him by whoever has it: see drawUp.)
 		const drawn = fast ? undefined : this.drawnUp(team);
 		const pg = fast
-			? this.pusher(team, shooter, fast.feeder, fast.made)
+			? this.pusher(team, shooter, fast.feeder, fast.made, shot)
 			: (drawn ?? this.handlerOf(team));
 		let handler = first;
 		// (The rest are off up the floor from now, as he gets it out.)
@@ -13774,6 +13774,7 @@ class Director {
 		shooter: number | undefined,
 		feeder: number | undefined,
 		made: boolean | undefined,
+		shot: Zone | undefined,
 	): number {
 		const slots = this.slots(team);
 		const mine = (pid: number | undefined) =>
@@ -13783,6 +13784,7 @@ class Director {
 			this.drawRace(team, {
 				shooter: mine(shooter),
 				...(made === undefined ? {} : { made }),
+				three: shot === "three",
 			}) ??
 			this.handlerOf(team)
 		);
@@ -13988,7 +13990,9 @@ class Director {
 					? shooter
 					: (fouled ??
 							his ??
-							(fast ? this.pusher(team, shooter, feeder, made) : undefined)),
+							(fast
+								? this.pusher(team, shooter, feeder, made, shot)
+								: undefined)),
 				heave ? undefined : this.inAt,
 				fast ? shooter : undefined,
 			);
@@ -14093,7 +14097,9 @@ class Director {
 					? shooter
 					: (fouled ??
 						his ??
-						(fast ? this.pusher(team, shooter, feeder, made) : undefined));
+						(fast
+							? this.pusher(team, shooter, feeder, made, shot)
+							: undefined));
 				const to =
 					at && inTo !== undefined
 						? {

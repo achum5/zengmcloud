@@ -75,6 +75,8 @@
 #     mix {kind: [(kind, share), ...]} seats of that kind each one of these by
 #     chance: the Smoothie King Center's, of many colors; a share (first row's,
 #     last row's) goes from the one to the other on the way up),
+#     checks {kind: (kind, another, n)} seats of that kind n of the one and n of
+#     the other in turn along each row, the next row the other way round,
 #     aisleKind: the chair beside an aisle's, at each end of a row, where it
 #     is another kind;
 #     handrails: False, none up its aisles; "loops": short ones, a post and a
@@ -696,7 +698,7 @@ def build(k, spec):
                 u = run[j] + (run[j + 1] - run[j]) * f
                 nx, ny = outward(u, d)
                 x, y, _ = P(u, d, 0)
-                own = kind(u) if callable(kind) else kind
+                own = kind(u, i) if getattr(kind, "counts", False) else kind(u) if callable(kind) else kind
                 if last and i in (0, n - 1):
                     e = run[-1] if i else run[0]
                     if any(abs(near(e, c) - hw) < 1e-3 for c, hw in last[1]):
@@ -923,6 +925,7 @@ def build(k, spec):
 
             paint = [(kd, [(at(q, st) % L, lo, hi) for q, st, lo, hi in pts]) for kd, pts in dk.get("paint", ())]
             mix = dk.get("mix")
+            checks = dk.get("checks", {})
             prev = []
             for r in range(rows):
                 if PLAN[0]:
@@ -1066,7 +1069,7 @@ def build(k, spec):
                 for k0, k1, kd in styles(dk, r, region, a + pads[0], b - pads[1]):
                     if kd == "none":
                         continue
-                    seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind, dk["rows"]) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
+                    seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind, dk["rows"]) if mix and (kd or kind) in mix else checked(checks[kd or kind], r) if (kd or kind) in checks else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True) == "loops":
                 # (Short ones, each a post and a loop back down from its head,
@@ -1149,6 +1152,13 @@ def build(k, spec):
         def kd(u):
             return random.Random(f"{r} {u % L:.3f}").choices(kds, ws)[0]
 
+        return kd
+
+    def checked(how, r):
+        # (checks: so many of each in turn, the row over it the other way round.)
+        one, other, n = how
+        kd = lambda _u, i: (one, other)[(i // n + r) % 2]
+        kd.counts = True
         return kd
 
     def styles(dk, r, region, a, b):

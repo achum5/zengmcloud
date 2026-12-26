@@ -486,6 +486,16 @@ import {
 	seeRoom,
 } from "./seeComing.ts";
 import {
+	easeOn,
+	LEAD_FIRST,
+	LEAD_FROM,
+	LEAD_HAND,
+	LEAD_WAIT,
+	leadFar,
+	leadShot,
+} from "./leadHim.ts";
+import { SHOT_KEY, SHOT_KEY_THREE, shotKey } from "./shotKey.ts";
+import {
 	ACT_TRIES,
 	actRoom,
 	CLEAR_FAR,
@@ -767,13 +777,15 @@ const FORM_OUT = {
 // teams 68; at 13 two mates were by the ball a fifth more of the time. 7 now
 // that he is asked to come no faster than he can - askedOf - and a few more of
 // them are not set: 72 of the NBA's own trips' starts to 68 at 5, NBA 70. 10 with
-// both sides of the floor kept - balance.ts - which costs a few: 67 at 7, 70 now.)
-const ACT_ODDS = [0, 10, -1.4, 0, 0, 0, 0, -1];
+// both sides of the floor kept - balance.ts - which costs a few: 67 at 7, 70 now.
+// With the pass led to him - leadHim.ts - 12, and a handoff -1.1: each two or
+// three fewer without, as many now.)
+const ACT_ODDS = [0, 12, -1.1, 0, 0, 0, 0, -1];
 // (Screens off the ball: this much more than the log odds NBA teams ran them at,
 // offCall.ts, by who it is for - the next to have it, a mate set one by him,
 // neither, or while the man with it keeps it to shoot. Four in ten called
 // still come to nothing, the most those for the man who has it next.)
-const OFF_MORE = { his: 4.3, setter: 3.8, other: 2.6, kept: 2.9 };
+const OFF_MORE = { his: 4.6, setter: 4.1, other: 2.9, kept: 3.2 };
 // (How much more the two in one keep off the man who still has it as they come
 // out of it than off where the next is to catch it: placeOf.)
 const HAS_ROOM = 2;
@@ -5478,6 +5490,9 @@ export const playLearned = (
 	// to be then.
 	const handOn = (cfg.handoffs ?? 1) !== 0;
 	const handRng = rngOf((seed ^ 0x71374491) >>> 0);
+	// (His place among NBA men the pass leads, one a catch: leadHim.ts.)
+	const leadRng = rngOf((seed ^ 0x4cc5d4be) >>> 0);
+	let leadZ = { at: -1, j: -1, z: 0 };
 	const keysTo = (m: number, x: number, y: number) => {
 		S.KXY[(keysAt * 10 + m) * 2] = x;
 		S.KXY[(keysAt * 10 + m) * 2 + 1] = y;
@@ -5638,6 +5653,75 @@ export const playLearned = (
 		}
 		plan.lx += (x - plan.lx) * w;
 		plan.ly += (y - plan.ly) * w;
+	};
+	// (The catch comes to where he is easing on to, as the pass leads him:
+	// leadHim.ts. No handoff's: that is by the man handing it to him.)
+	// (How far off that his catch is at c, and how far NBA men's were at most
+	// at his place among them.)
+	const leadOff = (t: number, c: number) => {
+		const { j } = plan!;
+		if (leadZ.at !== touchAt || leadZ.j !== j) {
+			leadZ = { at: touchAt, j, z: leadRng.normal() };
+		}
+		const T = (c - t) / 10;
+		const vx = back(gen, 20, t, 2 * j);
+		const vy = back(gen, 20, t, 2 * j + 1);
+		const f = easeOn(T);
+		const ex = gen[(t * 10 + j) * 2]! + vx * f;
+		const ey = gen[(t * 10 + j) * 2 + 1]! + vy * f;
+		const dx = plan!.lx - ex;
+		const dy = plan!.ly - ey;
+		const d = Math.hypot(dx, dy);
+		const far = leadFar(T, Math.hypot(vx, vy), leadZ.z);
+		return { ex, ey, dx, dy, d, far };
+	};
+	// (Not one that may be a handoff yet, nor to a man still to come off a
+	// screen, or to set one: that has the two of them go there.)
+	const leads = (t: number) =>
+		(holder < 0 || manApart(t, plan!.j, holder) >= LEAD_HAND) &&
+		![scrNext, scrHeld, scrOff].some(
+			(sc) => sc && sc.end > t && (sc.s === plan!.j || sc.u === plan!.j),
+		);
+	const leadHim = (t: number) => {
+		if (
+			!plan ||
+			plan.hand ||
+			cfg.lead === 0 ||
+			plan.c <= t ||
+			plan.c - t > LEAD_FROM ||
+			!leads(t)
+		) {
+			return;
+		}
+		const { j } = plan;
+		const { ex, ey, dx, dy, d, far: by } = leadOff(t, plan.c);
+		const far =
+			by *
+			// (Before it is thrown, no more than keeps it near enough: the man with
+			// it waits on the rest of the way - laneWait.)
+			(flight || j === shooter ? 1 : LEAD_FIRST);
+		if (d <= far) {
+			return;
+		}
+		let x = Math.min(46, Math.max(CATCH_IN, ex + (dx * far) / d));
+		let y = Math.min(50 - CATCH_IN, Math.max(CATCH_IN, ey + (dy * far) / d));
+		if (j === shooter) {
+			// (Not off where he can get to his shot from.)
+			const most = Math.max(
+				leadShot(Math.max(0, rel - plan.c) / 10, rSpot > SHOT_KEY_THREE),
+				Math.hypot(plan.lx - spot[0], plan.ly - spot[1]),
+			);
+			const o = Math.hypot(x - spot[0], y - spot[1]);
+			if (o > most) {
+				x = spot[0] + ((x - spot[0]) * most) / o;
+				y = spot[1] + ((y - spot[1]) * most) / o;
+			}
+		}
+		plan.lx = x;
+		plan.ly = y;
+		if (keysAt === plan.c) {
+			keysTo(j, x, y);
+		}
 	};
 	// (Not there by then: it waits on him, and the five's keys and the action
 	// with it.)
@@ -7809,6 +7893,20 @@ export const playLearned = (
 			for (let cell = 0; miss && cell < lg.length; cell++) {
 				lg[cell] = lg[cell]! + miss(CX[cell]!, CY[cell]!);
 			}
+			// (The man who is to shoot, as near where he does as NBA men were that long
+			// before: shotKey.ts.)
+			if (slots[q] === shooter && pre > 0 && q !== pre) {
+				const near = shotKey(
+					cfg.shotKey ?? SHOT_KEY,
+					rSpot > SHOT_KEY_THREE,
+					rem / 10 - dt,
+				);
+				for (let cell = 0; cell < lg.length; cell++) {
+					lg[cell] =
+						lg[cell]! +
+						near(Math.hypot(CX[cell]! - spot[0], CY[cell]! - spot[1]));
+				}
+			}
 			// (Each place on the floor as often as NBA men are in it by then:
 			// FORM_PLACE, spacing.ts.)
 			// (And today's men, who shoot more threes, out at the arc more.)
@@ -8526,6 +8624,15 @@ export const playLearned = (
 		if (c > plan.by) {
 			return false;
 		}
+		// (Nor so far off where he is easing on to yet: leadHim.ts.)
+		if (cfg.lead !== 0 && !shot && plan.held < LEAD_WAIT && leads(t)) {
+			const { d: o, far } = leadOff(t, c - 1);
+			if (o > far) {
+				plan.held++;
+				keysBack(t, c);
+				return true;
+			}
+		}
 		const top = LW0.ok.length - 1;
 		const e = Math.min(
 			top - 1e-6,
@@ -8849,8 +8956,8 @@ export const playLearned = (
 		if (since + countAtShot(mayStay[i]!) >= rel) {
 			return;
 		}
-		const may = mayBeIn(since + mayStay[i]! - t - AHEAD);
-		if (may >= MOST_IN) {
+		const left = since + mayStay[i]! - t - AHEAD;
+		if (mayBeIn(left) >= MOST_IN) {
 			return;
 		}
 		// (Out of it away from a mate with it down there, or about to have it.)
@@ -8874,7 +8981,19 @@ export const playLearned = (
 			const ay = C4[k * 8 + 2 * e + 1]!;
 			const x = x0 + ax * c - ay * s;
 			const y = y0 + ax * s + ay * c;
-			let to = toLeaveLane(x, y, his) - may;
+			const deep = toLeaveLane(x, y, his);
+			if (deep === 0) {
+				continue;
+			}
+			// (As he goes at the end of it, out.)
+			const gx = ax - C4[k * 8 + 2 * e - 2]!;
+			const gy = ay - C4[k * 8 + 2 * e - 1]!;
+			const may = mayBeIn(
+				left,
+				10 *
+					(deep - toLeaveLane(x + gx * c - gy * s, y + gx * s + gy * c, his)),
+			);
+			let to = deep - may;
 			for (let a = 0; a < near && to > 0; a++) {
 				const dx = guardX[a]! - x;
 				const dy = guardY[a]! - y;
@@ -9149,6 +9268,7 @@ export const playLearned = (
 		}
 		handWhere(t);
 		handWait(t);
+		leadHim(t);
 		if (!flight && plan && holder >= 0) {
 			const d = Math.hypot(
 				plan.lx - gen[(t * 10 + holder) * 2]!,

@@ -455,7 +455,12 @@ export const backStep = (
 	};
 	if (!b.set && k > x.won) {
 		const out = outOf(m);
-		b.set = { out, ahead: nearest(k) - out };
+		b.set = {
+			out,
+			ahead: nearest(k) - out,
+			going:
+				((x.rim.x - m.x) * m.vx + (x.rim.y - m.y) * m.vy) / Math.max(1, out),
+		};
 	}
 	const was = ball && x.ball(see - BACK_PUSH_MS / STEP);
 	const { goal, anim } = decide(

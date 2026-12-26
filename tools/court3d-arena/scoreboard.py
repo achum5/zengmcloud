@@ -9903,9 +9903,64 @@ def build_mecca():
     return None, zf
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "bolster": build_pillow, "convex": build_convex}
+# The Coliseum's at Richfield, outside Cleveland (STYLE=richfieldFront,
+# richfieldCube). At first none over the middle (a photo of April 1975): lamps on the
+# band between the two floors of boxes, a lit sign at either end of them (film of a
+# game of 1976, which of its sides it is on not to be seen: here on both long ones).
+# By 1986 a cube of four equal faces, a color screen in the middle of each, a lower
+# tier under it (one still, its camera solved from the rink's lines, 2026-12-26).
+RICHFIELD = {
+    # (How far out, half how wide, half with its signs, foot, top.)
+    "front": (129.2, 12.6, 21.0, 77.3, 82.5),
+    # (Half how wide, its foot, its top; the lower tier's half and foot.)
+    "cube": (12.0, 40.7, 55.5, 11.2, 37.0),
+    "up": 100.0,
+}
+
+
+def build_richfield():
+    V = RICHFIELD
+    if STYLE == "richfieldFront":
+        d, h, far, z0, z1 = V["front"]
+        region("richfieldLamps", 2 * h, z1 - z0, "main", px=26)
+        region("richfieldSignA", far - h, z1 - z0, "name", px=22)
+        region("richfieldSignB", far - h, z1 - z0, "name", px=22)
+        for o in ((0, 1), (0, -1)):
+            q = lambda u, z, e=0.0: out_at(o, -d + e, u, z)  # noqa: E731, B023
+            face([q(-far - 0.2, z0 - 0.2), q(far + 0.2, z0 - 0.2), q(far + 0.2, z1 + 0.2), q(-far - 0.2, z1 + 0.2)], "bezel", (*o, 0))
+            for z, up in ((z0 - 0.2, -1), (z1 + 0.2, 1)):
+                face([q(-far - 0.2, z), q(far + 0.2, z), q(far + 0.2, z, -0.6), q(-far - 0.2, z, -0.6)], "housing", (0, 0, up))
+            for w in (-1, 1):
+                u = w * (far + 0.2)
+                face([q(u, z0 - 0.2), q(u, z1 + 0.2), q(u, z1 + 0.2, -0.6), q(u, z0 - 0.2, -0.6)], "housing", (o[1] * w, -o[0] * w, 0))
+            for reg, a, b in (("richfieldSignA", -far, -h - 0.1), ("richfieldLamps", -h, h), ("richfieldSignB", h + 0.1, far)):
+                SIDES.append((face([q(u, z, 0.05) for u, z in ((a, z0), (b, z0), (b, z1), (a, z1))], "screen", (*o, 0), uvs=WHOLE), reg))
+        return None, z0
+    a, z0, z1, b, zf = V["cube"]
+    ring = lambda d, z: [(CX + x * d, CY + y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # noqa: E731
+    region("richfieldFace", 2 * a - 0.8, z1 - z0 - 0.5, "main", px=26)
+    region("richfieldFoot", 2 * b - 0.8, z0 - zf - 0.4, "main", px=26)
+    for o in WAYS:
+        for d, y0, y1 in ((a, z0, z1), (b, zf, z0)):
+            face([out_at(o, d, -d, y0), out_at(o, d, d, y0), out_at(o, d, d, y1), out_at(o, d, -d, y1)], "bezel", (*o, 0))
+        picture("richfieldFace", o, (a, a - 0.4, z0 + 0.25), (a, a - 0.4, z1 - 0.25), proud=0.06)
+        picture("richfieldFoot", o, (b, b - 0.4, zf + 0.2), (b, b - 0.4, z0 - 0.2), proud=0.06)
+        # (Its edge seen pale in the still.)
+        for u in (-a, a):
+            rod(out_at(o, a, u, z0), out_at(o, a, u, z1), 0.16, "steel", 4)
+    face(ring(a, z1), "deck", (0, 0, 1))
+    face(ring(b, zf), "housing", (0, 0, -1))
+    rim, hole = ring(a, z0), ring(b, z0)
+    for i in range(4):
+        j = (i + 1) % 4
+        face([rim[i], rim[j], hole[j], hole[i]], "housing", (0, 0, -1))
+    wires(a - 2.0, z1, V["up"], 0.08)
+    return None, zf
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow, "convex": build_convex}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -10070,6 +10125,10 @@ if STYLE.startswith("mecca"):
     for sx in (-1, 1):
         add_spot("rows", (CX + sx * 30, 25, 58), (CX + sx * 73, 25, 40), 25000, 60, 0.8)
         add_spot("rows", (CX + sx * 96, 25 + sx * 62, 58), (CX + sx * 122, 25 + sx * 104, 39), 30000, 60, 0.8)
+if STYLE == "richfieldFront":
+    # (What the boxes and the rows under it give.)
+    for sy in (-1, 1):
+        add_spot("rows", (CX, 25 + sy * 80, 60), (CX, 25 + sy * 129, 80), 12000, 70, 0.8)
 if STYLE.startswith("arco"):
     # (The backs of its corners' boards: the floodlights out over the stands.)
     for sx in (-1, 1):

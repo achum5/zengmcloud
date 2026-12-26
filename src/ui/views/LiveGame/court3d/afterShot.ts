@@ -130,7 +130,7 @@ export const afterShotWay = (
 				),
 			});
 		}
-		return smoothWay(ts, at, V);
+		return smoothWay(ts, at, V, true);
 	};
 	const mine = Math.min(near.length - 1, Math.floor(u * near.length));
 	let first: ((t: number) => Pt) | undefined;

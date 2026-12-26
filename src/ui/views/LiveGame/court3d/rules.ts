@@ -57,10 +57,12 @@ export const worksOn = (x: number, y: number): number => {
 };
 
 // THREE SECONDS. In there with nothing to excuse him, he is gone by COUNT
-// tenths on - and so never farther from out of it than a man on his way gets in
-// what is left of them: OUT_PACE ft each tenth, once he has turned (OUT_TURN
-// tenths). Stood by the line, that is a step at two and a half; in front of the
-// rim, off at a second and a half.
+// tenths on - and so never farther from out of it than a man going as he is gets
+// in what is left of them, off no harder than OUT_PUSH ft/s/s, up to OUT_PACE
+// ft/s. Stood by the line, that is a step at two and a half; in front of the
+// rim, off at a little over a second (of the shortest count: see staysFor).
+// (He used to be let stand till he could just get out at a run already, and was
+// off at one: over 12 ft/s/s in 28% of his second second in there, NBA 11.)
 export const COUNT = 26;
 // (And the shot up just short of three seconds, he may stay for it: the count
 // ends with it. Let off only if it was up by COUNT, men left the rim as the
@@ -90,12 +92,22 @@ export const staysFor = (u: number, soFar = 0): number =>
 // (Where one part of a game takes over from another in the middle of it, nobody
 // can say how long whoever is in there has been: half of that, for both.)
 export const IN_ALREADY = COUNT / 2;
-const OUT_PACE = 0.75;
-const OUT_TURN = 1;
-export const mayBeIn = (left: number): number =>
-	Math.max(0, left - OUT_TURN) * OUT_PACE;
-// (And how long it takes him to be out of it from so far in, tenths.)
-export const goneIn = (to: number): number => OUT_TURN + to / OUT_PACE;
+const OUT_PUSH = 9;
+const OUT_PACE = 9;
+// (`left` tenths, going out at `out` ft/s.)
+export const mayBeIn = (left: number, out = 0): number => {
+	const T = Math.max(0, left) / 10;
+	const v = Math.max(0, out);
+	const up = Math.min(T, Math.max(0, OUT_PACE - v) / OUT_PUSH);
+	return v * up + (OUT_PUSH * up * up) / 2 + Math.max(v, OUT_PACE) * (T - up);
+};
+// (And how long it takes him to be out of it from so far in, stood there, tenths.)
+const UP_IN = (OUT_PACE * OUT_PACE) / (2 * OUT_PUSH);
+export const goneIn = (to: number): number =>
+	10 *
+	(to <= UP_IN
+		? Math.sqrt((2 * Math.max(0, to)) / OUT_PUSH)
+		: OUT_PACE / OUT_PUSH + (to - UP_IN) / OUT_PACE);
 // (As far from out of it as anybody in it is.)
 export const MOST_IN = LANE_SIDE + BY_HIM / 2;
 // Where he goes to be out of it, from (x, y), on his way to (tx, ty): the nearest

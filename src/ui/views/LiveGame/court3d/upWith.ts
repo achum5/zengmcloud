@@ -167,27 +167,33 @@ export const upOdds = (five: readonly UpMan[], w: TripWord): number[] => {
 // who scored on their own without it two times in three, to be thrown it from
 // way back: 38% to their 76.) By his part in it and his place in the lineup's
 // positions / 8: held out, -0.832 a trip, from -0.962 without the word; how
-// soon the shot is adds nothing.
+// soon the shot is adds nothing. What he missed does: the twos he had brought
+// over himself as often as not, one in four of the threes (held out by fifths,
+// -0.797, from -0.806). Told only that it missed, too many of ours who
+// missed a layup had it thrown to them from half court.
 // And A TRIP THAT ENDS IN NO SHOT, whenever it does - lost, or a whistle - the
 // same way, by who won it and his place alone (1,734 of them).
 // Tools: /mnt/project-files/threads/passes-ahead/ (race1.py) and
 // /mnt/project-files/threads/faster-breaks/ (noshot.py).
 const W_RACE = {
-	// The shooter: a basket with no pass credited, a miss (off a pass: 0); the man
-	// credited with the pass.
-	shotOwn: 2.728,
-	shotMiss: 0.945,
-	passer: 2.007,
-	won: 2.056,
-	stole: -0.461,
-	rank: -3.021,
+	// The shooter: a basket with no pass credited, a missed two, a missed three
+	// (off a pass: 0); the man credited with the pass.
+	shotOwn: 2.724,
+	shotMiss: 1.3,
+	threeMiss: 0.389,
+	passer: 2.005,
+	won: 2.037,
+	stole: -0.439,
+	rank: -3.023,
 };
 const W_NO_SHOT = { won: 1.53, stole: 0.414, rank: -4.005 };
 
 export type RaceWord = {
-	// The shot it ends in, if it does: whose, whether it goes in, off whose pass.
+	// The shot it ends in, if it does: whose, whether it goes in and is a three,
+	// off whose pass.
 	shooter?: number;
 	made?: boolean;
+	three?: boolean;
 	passer?: number;
 	// Who won the ball, live, and whether he stole it.
 	won?: number;
@@ -198,7 +204,8 @@ export type RaceWord = {
 export const raceOdds = (five: readonly UpMan[], w: RaceWord): number[] => {
 	const { won, stole, rank } = w.shooter === undefined ? W_NO_SHOT : W_RACE;
 	const ast = w.passer !== undefined && w.passer !== w.shooter;
-	const shot = !w.made ? W_RACE.shotMiss : ast ? 0 : W_RACE.shotOwn;
+	const miss = w.three ? W_RACE.threeMiss : W_RACE.shotMiss;
+	const shot = !w.made ? miss : ast ? 0 : W_RACE.shotOwn;
 	return oddsOf(
 		five.map(
 			(m) =>

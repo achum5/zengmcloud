@@ -109,7 +109,7 @@ const run = () => {
 	setFilm(
 		gunzipSync(
 			readFileSync(
-				binPath!.replace("possessions/engine.bin", "moves/joints.bin"),
+				binPath!.replace("possessions/engine.bin", "moves/motion.bin"),
 			),
 		),
 	);

@@ -216,6 +216,17 @@ class Wearer:
 		pw = np.zeros(G.n); np.maximum.at(pw, G.pin, G.pw)
 		pw[isr] = np.maximum(pw[isr], s.o["rim"]); pw[nx] = np.maximum(pw[nx], s.o["rim2"])
 		G.pin = np.where(pw > 0)[0]; G.pw = pw[G.pin]
+		# (On his shoulders and round his neck it lies on him - yoke.py LAID,
+		# HUG - no further off him than cloth is thick: held a finger's width
+		# off, his straps stood up from his shoulders as he stood. And round
+		# his neck it goes as he does, the nearer it is to it the more: what is
+		# past the neck his team's is cut at is painted his own skin.)
+		on = np.clip((G.made[:, 2] - 0.655) / 0.045, 0, 1); on = on * on * (3 - 2 * on)
+		G.clear += (0.0085 - G.clear) * on
+		near = 1 - np.clip((m.cover[G.gi] - 0.012) / 0.05, 0, 1); near *= on
+		G.clear -= 0.05 * np.clip((near - 0.8) / 0.15, 0, 1)
+		pw = np.zeros(G.n); pw[G.pin] = G.pw; pw = np.maximum(pw, near)
+		G.pin = np.where(pw > 0)[0]; G.pw = pw[G.pin]
 		G = s.g["shorts"]
 		low = tor[m.P[tor, 2] < BAND + 0.03]
 		G.cand = []

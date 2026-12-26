@@ -286,6 +286,8 @@ export const BUILDING_BOARDS = [
 	"compaqVideo",
 	"meccaCube",
 	"meccaCorner",
+	"richfieldFront",
+	"richfieldCube",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -605,6 +607,8 @@ const FILES: Record<BoardFile, number> = {
 	compaqVideo: 1,
 	meccaCube: 1,
 	meccaCorner: 1,
+	richfieldFront: 1,
+	richfieldCube: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

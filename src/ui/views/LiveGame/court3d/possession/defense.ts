@@ -562,7 +562,8 @@ export type Guarding = {
 	// the way (see runBackPace). (Told from where he had got to on it, he eased
 	// off as he went, from 85 ft at 16 ft/s and from 50 at 10: NBA men who set
 	// off from 85 are at 16 all the way.) Not given: from where he is.
-	set?: { out: number; ahead: number };
+	// (And how fast he was going back to it already, ft/s: KEEPS IT UP, below.)
+	set?: { out: number; ahead: number; going?: number };
 	// (Off a ball won live, how quick a trip up the floor it is - see Guard.)
 	quick?: number;
 	// How long since the ball changed hands (s) - by the clock, not as late as
@@ -723,11 +724,15 @@ export const SOON_MS = 1000;
 // on - twice this - is what the running over there leaves him as well: he was
 // still out in the lane he had come from as the ball got there, his man on the
 // other side.)
+// (UP THE FLOOR FIRST, though, the first second of it: .4 and .34 of it then,
+// ours 22-45 ft out as a rebound was had went across toward the middle at 3.2
+// ft/s where NBA men went at 1.8, for the same places 4 s on, and .8 ft/s less
+// up the floor.)
 const SOON_LANE: readonly (readonly [number, number])[] = [
-	[0, 0.4],
-	[1, 0.34],
-	[2, 0.3],
-	[3, 0.26],
+	[0, 0.65],
+	[1, 0.62],
+	[2, 0.45],
+	[3, 0.3],
 	[4, 0.23],
 	[6, 0.15],
 ];
@@ -926,6 +931,25 @@ const placeNow = (
 
 // Where he will want to be `soon.ms` from now, down his lane and clear of the
 // other four as in placeNow: see THE GLIDE IN.
+// HE RUNS ON: on his way back as the ball changed hands, he goes on at that
+// pace, however well he stands among the rest already - to so far out from the
+// rim (ft), so much of it from there. (81 SportVU games of 2015-16, men 28-46
+// ft up the floor going back at 10-13 ft/s as a rebound was had: 11.7 ft/s .2 s
+// on, 11.9, 11.8, 11.2, 10.4 and 9.3 each .4 s after. Ours, by where the rest
+// of them waited, eased off at once: 11.1, 10.5, 10.2, 9.7, 8.8, 8.2.)
+const KEEPS_UP: readonly (readonly [number, number])[] = [
+	[25, 0],
+	[34, 0.6],
+	[40, 0.75],
+	[46, 0.88],
+	[54, 1],
+	[64, 1.05],
+];
+// (And so long after, s: a run is over by then.)
+const KEEPS_FOR: readonly (readonly [number, number])[] = [
+	[2, 1],
+	[3, 0],
+];
 const placeSoon = (
 	m: Mover,
 	g: Guarding,
@@ -952,9 +976,14 @@ const placeSoon = (
 	const so = Math.hypot(sx, sy);
 	const mo = Math.hypot(m.x - g.rim.x, m.y - g.rim.y);
 	const up = transShare(Math.hypot(soon.man.x - g.rim.x, soon.man.y - g.rim.y));
-	if (so > mo && up > 0) {
-		const y = Math.max(-0.9 * mo, Math.min(0.9 * mo, sy));
-		const x = Math.sign(sx) * Math.sqrt(mo * mo - y * y);
+	// (Running back as the ball changed hands, he is as much nearer it by then
+	// as his run takes him: see KEEPS_UP.)
+	const most =
+		mo -
+		(g.set?.going ?? 0) * along(KEEPS_UP, mo) * along(KEEPS_FOR, since) * s;
+	if (so > most && up > 0) {
+		const y = Math.max(-0.9 * most, Math.min(0.9 * most, sy));
+		const x = Math.sign(sx) * Math.sqrt(most * most - y * y);
 		S = {
 			x: g.rim.x + sx + (x - sx) * up,
 			y: g.rim.y + sy + (y - sy) * up,
@@ -1060,20 +1089,27 @@ export const decide = (
 	const out = Math.hypot(m.x - g.rim.x, m.y - g.rim.y);
 	const back = transShare(Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y));
 	const w = g.ahead === undefined || beaten || g.handTo?.commit ? 0 : back;
+	// HE KEEPS IT UP: gone from the glass before it was had, he goes on as fast
+	// as he was going by then. NBA men on their way at 9 ft/s and more, 40-60 ft
+	// out, were as fast the next two seconds; ours, each on his own draw of the
+	// pace alone, eased off by 2 to 3.
 	// (That up the floor: over to his man as he goes, he covers more ground.)
 	const pace =
 		w > 0 && out > Math.hypot(to.x - g.rim.x, to.y - g.rim.y)
 			? upPace(
 					m,
 					to,
-					g.quick === undefined
-						? runBackPace(
-								1 - (d.back ?? MID),
-								g.pushed === true,
-								g.set?.out ?? out,
-								g.set?.ahead ?? g.ahead!,
-							)
-						: getBackPace(g.set?.out ?? out, g.quick, 1 - (d.back ?? MID)),
+					Math.max(
+						g.set?.going ?? 0,
+						g.quick === undefined
+							? runBackPace(
+									1 - (d.back ?? MID),
+									g.pushed === true,
+									g.set?.out ?? out,
+									g.set?.ahead ?? g.ahead!,
+								)
+							: getBackPace(g.set?.out ?? out, g.quick, 1 - (d.back ?? MID)),
+					),
 				)
 			: undefined;
 	const goal: Goal = g.planted

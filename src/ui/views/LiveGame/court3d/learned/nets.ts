@@ -319,6 +319,11 @@ export type Settings = {
 	formWay?: number[][][];
 	// (And how far from where he is going now, FORM_MISS if unsaid.)
 	formMiss?: number[][][];
+	// (How near his spot the man who is to shoot is laid: shotKey.ts SHOT_KEY if
+	// unsaid.)
+	shotKey?: number[][][];
+	// (The pass leads the man it is for - leadHim.ts: 0 off.)
+	lead?: number;
 	// (How much more a place on the side the ball is not on: spacing.ts
 	// FORM_SIDE if unsaid.)
 	formSide?: number;
