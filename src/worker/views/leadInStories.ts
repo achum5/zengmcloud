@@ -1,21 +1,11 @@
-import { isSchoolTid } from "../../common/college.ts";
 import type {
 	LeadInStoryData,
 	StoryMeeting,
 	StorySide,
-	StoryTape,
-	TapeStat,
 } from "../../common/leadInCards.ts";
 import type { Game } from "../../common/types.ts";
 import { headToHead } from "../core/index.ts";
-import {
-	before,
-	menSums,
-	recentOf,
-	streakBefore,
-	tapeOf,
-	type TeamTape,
-} from "./liveGameInfo.ts";
+import { before, menSums, recentOf, streakBefore } from "./liveGameInfo.ts";
 
 // WHAT THE LEAD-IN'S STORY CARDS SAY (see common/leadInCards.ts), as it all
 // stood at the tip: a live game is watched after it was played, so this
@@ -26,95 +16,6 @@ type Played = Pick<Game, "gid" | "day" | "playoffs" | "teams">;
 
 const sameDayAs = (game: Played) => (p: Played) =>
 	p.day !== undefined && game.day !== undefined && p.day === game.day;
-
-// EVERY TEAM'S NUMBERS GOING IN, the regular season's (its day's games left
-// out, as tapeOf leaves them), to place the two among the teams of their
-// level (pros or schools): 1 the most (the fewest allowed). Ties share a
-// place.
-export const tapeRanksOf = (
-	game: Played,
-	played: readonly Played[],
-): Map<number, Partial<Record<TapeStat, number>>> => {
-	const sameDay = sameDayAs(game);
-	const school = isSchoolTid(game.teams[0].tid);
-	type Sum = {
-		gp: number;
-		pts: number;
-		opp: number;
-		trb: number;
-		ast: number;
-		fg: number;
-		fga: number;
-		tp: number;
-		tpa: number;
-	};
-	const sums = new Map<number, Sum>();
-	for (const p of played) {
-		if (p.playoffs || p.gid === game.gid || !before(p, game) || sameDay(p)) {
-			continue;
-		}
-		for (const i of [0, 1] as const) {
-			const t = p.teams[i];
-			if (isSchoolTid(t.tid) !== school) {
-				continue;
-			}
-			const o = p.teams[i === 0 ? 1 : 0];
-			let s = sums.get(t.tid);
-			if (!s) {
-				s = {
-					gp: 0,
-					pts: 0,
-					opp: 0,
-					trb: 0,
-					ast: 0,
-					fg: 0,
-					fga: 0,
-					tp: 0,
-					tpa: 0,
-				};
-				sums.set(t.tid, s);
-			}
-			s.gp += 1;
-			s.pts += t.pts;
-			s.opp += o.pts;
-			s.trb += (t.orb ?? 0) + (t.drb ?? 0);
-			s.ast += t.ast ?? 0;
-			s.fg += t.fg ?? 0;
-			s.fga += t.fga ?? 0;
-			s.tp += t.tp ?? 0;
-			s.tpa += t.tpa ?? 0;
-		}
-	}
-	const per = new Map<number, Partial<Record<TapeStat, number>>>();
-	for (const [tid, s] of sums) {
-		per.set(tid, {
-			pts: s.pts / s.gp,
-			opp: s.opp / s.gp,
-			trb: s.trb / s.gp,
-			ast: s.ast / s.gp,
-			...(s.fga > 0 ? { fgPct: s.fg / s.fga } : {}),
-			...(s.tpa > 0 ? { tpPct: s.tp / s.tpa } : {}),
-		});
-	}
-	const out = new Map<number, Partial<Record<TapeStat, number>>>();
-	for (const tid of per.keys()) {
-		out.set(tid, {});
-	}
-	const stats: TapeStat[] = ["pts", "opp", "trb", "ast", "fgPct", "tpPct"];
-	for (const stat of stats) {
-		const low = stat === "opp";
-		const rows = [...per.entries()].filter(([, v]) => v[stat] !== undefined);
-		for (const [tid, v] of rows) {
-			const mine = v[stat]!;
-			// (Ahead of it: those with more - fewer allowed.)
-			const ahead = rows.filter(([, w]) =>
-				low ? w[stat]! < mine - 1e-9 : w[stat]! > mine + 1e-9,
-			).length;
-			out.get(tid)![stat] = ahead + 1;
-		}
-	}
-	return out;
-};
 
 // EACH SIDE'S LEADERS GOING IN: of its men in the box score, the one with
 // the most points, rebounds, assists a game - of those who'd played at
@@ -236,24 +137,6 @@ export const meetingsOf = (
 		});
 };
 
-const storyTape = (
-	t: TeamTape | undefined,
-	ranks: Partial<Record<TapeStat, number>> | undefined,
-	playoffs: boolean,
-): StoryTape | undefined =>
-	t
-		? {
-				gp: t.gp,
-				pts: t.pts,
-				opp: t.opp,
-				trb: t.trb,
-				ast: t.ast,
-				...(t.fgPct !== undefined ? { fgPct: t.fgPct } : {}),
-				...(t.tpPct !== undefined ? { tpPct: t.tpPct } : {}),
-				...(playoffs ? { playoffs: true } : ranks ? { ranks } : {}),
-			}
-		: undefined;
-
 // ALL OF IT BUT THE SEASONS GONE BY (see allTimeOf): from the season's
 // games, the same on every device.
 export const leadInStoriesOf = (
@@ -262,23 +145,9 @@ export const leadInStoriesOf = (
 	abbrevOf: (tid: number) => string | undefined,
 ): LeadInStoryData => {
 	const [homeT, awayT] = game.teams;
-	const tapes = tapeOf(game, played);
-	const ranks = tapeRanksOf(game, played);
-	// (A playoff game's tape is the playoffs' once a team has played there.)
-	const playoffTape = (tid: number) =>
-		!!game.playoffs &&
-		played.some(
-			(p) =>
-				p.playoffs &&
-				p.gid !== game.gid &&
-				before(p, game) &&
-				(p.teams[0].tid === tid || p.teams[1].tid === tid) &&
-				!sameDayAs(game)(p),
-		);
 	const leaders = teamLeadersOf(game, played);
 	const side = (
 		t: Played["teams"][number],
-		tape: TeamTape | undefined,
 		home: boolean,
 		lead: StorySide["leaders"],
 	): StorySide => {
@@ -286,11 +155,6 @@ export const leadInStoriesOf = (
 		const streak = streakBefore(t.tid, game, played);
 		return {
 			tid: t.tid,
-			...(tape
-				? {
-						tape: storyTape(tape, ranks.get(t.tid), playoffTape(t.tid)),
-					}
-				: {}),
 			place: placeRecordOf(t.tid, home, game, played),
 			...(streak !== 0 ? { streak } : {}),
 			recent: recentOf(t.tid, game, played, false).map((r) => ({
@@ -303,10 +167,7 @@ export const leadInStoriesOf = (
 		};
 	};
 	return {
-		sides: [
-			side(awayT, tapes[1], false, leaders[0]),
-			side(homeT, tapes[0], true, leaders[1]),
-		],
+		sides: [side(awayT, false, leaders[0]), side(homeT, true, leaders[1])],
 		meetings: meetingsOf(game, played),
 		...(game.playoffs ? { playoffs: true } : {}),
 	};

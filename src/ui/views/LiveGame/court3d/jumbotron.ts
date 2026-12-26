@@ -58,8 +58,9 @@ export type JumboLive = {
 	men?: [BoardMan[], BoardMan[]];
 	sums?: [SideSums, SideSums];
 };
-// A man on the floor, as a board has him: his number, his fouls, his points.
-export type BoardMan = { no: string; pf: number; pts: number };
+// A man on the floor, as a board has him: his number, his fouls, his points; the
+// last of his side called for one.
+export type BoardMan = { no: string; pf: number; pts: number; last?: boolean };
 
 type Pt2 = { x: number; y: number };
 

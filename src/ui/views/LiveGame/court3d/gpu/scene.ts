@@ -1507,10 +1507,11 @@ export const prepGpu = (
 			...(f.men && LISTS_MEN.has(jb.board)
 				? {
 						men: homeLast(f.men).map((five) =>
-							five.map(({ pid, pf, pts }) => ({
+							five.map(({ pid, pf, pts, last }) => ({
 								no: f.lookFor(pid)?.jerseyNumber ?? "",
 								pf,
 								pts,
+								last,
 							})),
 						) as [BoardMan[], BoardMan[]],
 						...(f.sums ? { sums: homeLast(f.sums) } : {}),
