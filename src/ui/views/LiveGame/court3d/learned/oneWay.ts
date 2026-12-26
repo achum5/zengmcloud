@@ -340,6 +340,9 @@ const TO_THROW: [number, number, number, number][] = [
 	[2.5, 0.06, 0.77, 0.66],
 	[3.4, 0.03, 0.83, 0.68],
 ];
-export const TO_THROW_W = 150;
+// (At 150, played on from NBA men's own touches, he was 1.7 ft short of it with
+// 0.85 s to go, and threw it out from there; and what was left he put right
+// late: sharp turns with the ball 17.7 in 100 tenths, now 16.8, NBA 17.2.)
+export const TO_THROW_W = 900;
 export const toThrow = (T: number): [number, number, number] =>
 	wayOf(TO_THROW, T);
