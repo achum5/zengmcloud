@@ -22,7 +22,7 @@ import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
 import { SendLogButton } from "../../components/SendLogButton.tsx";
 import { hasLog, logText } from "../LiveGame/court3d/runLog.ts";
 import { aheadTrial } from "../LiveGame/court3d/far/trial.ts";
-import { filmTrial } from "../LiveGame/court3d/film/setting.ts";
+import { filmTrial } from "../LiveGame/court3d/film/trial.ts";
 import { twoGames } from "../LiveGame/court3d/severalGames.ts";
 import { coarseHere } from "../LiveGame/court3d/here.ts";
 import {
