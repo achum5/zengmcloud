@@ -2322,10 +2322,11 @@ const afterDBStream = async ({
 		phase: gameAttributes.phase,
 	});
 
-	// Every player was drawn as a prospect and developed for years; the face
-	// has to have lived them too, or a new league opens on 34-year-olds with
-	// nineteen-year-old faces. Replayed from the draft age with the same rules
-	// a played season uses. See catchUpFace.
+	// Every made-up player was drawn as a prospect and developed for years; the
+	// face has to have lived them too, or a new league opens on 34-year-olds
+	// with nineteen-year-old faces. Replayed from the draft age with the same
+	// rules a played season uses. See catchUpFace. (A real player's face is the
+	// one Player Photos lists for him, or was drawn at his age now.)
 	if (
 		__SPORT === "basketball" &&
 		g.get("realisticFaces") &&
@@ -2334,7 +2335,10 @@ const afterDBStream = async ({
 			realPlayers: !!getLeagueOptions,
 		})
 	) {
-		await applyFaceAgingToLeague("all", { record: false, skipCurrent: true });
+		await applyFaceAgingToLeague("fictional", {
+			record: false,
+			skipCurrent: true,
+		});
 	}
 
 	// Everyone who came in at this season's ratings with its years of daily

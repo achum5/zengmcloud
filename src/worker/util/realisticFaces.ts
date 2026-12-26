@@ -1020,33 +1020,6 @@ export const eyeDroopByAge = (age: number, pid: number | undefined): number =>
 export const inferRaceFromFace = (face: FaceConfig): Race | undefined =>
 	raceOfSkin(face?.body?.color);
 
-// THE OLD DARK BROWN, ON A FACE THAT READS AS BLACK. An earlier cut of the
-// hair colours gave Black players a dark brown that rendered as plainly brown
-// hair. Recognised by what it is - warm, clearly coloured, lighter than any
-// near-black but far darker than a colour anyone chooses - and swapped for a
-// near-black picked from the old colour, so the same man gets the same one on
-// every device and in every season of his history.
-const NEAR_BLACKS = ["#141110", "#1a1613", "#211c19", "#272421"];
-
-export const fixBrownHairOnBlackFace = (face: FaceConfig): boolean => {
-	const color = face?.hair?.color;
-	if (
-		typeof color !== "string" ||
-		!/^#[\da-f]{6}$/i.test(color) ||
-		inferRaceFromFace(face) !== "black"
-	) {
-		return false;
-	}
-	const rgb = hexToRgb(color);
-	const [h, saturation, l] = rgbToHsl(rgb);
-	if (l <= 0.15 || l > 0.3 || saturation < 0.18 || h < 5 || h > 50) {
-		return false;
-	}
-	face.hair.color =
-		NEAR_BLACKS[(rgb[0] + rgb[1] + rgb[2]) % NEAR_BLACKS.length]!;
-	return true;
-};
-
 // ------------------------------------------------------------------ DRAWING A FACE
 
 // The features drawn from the table. A relative's face redraws only the ones
