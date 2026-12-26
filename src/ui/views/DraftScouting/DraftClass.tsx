@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { ProspectReportRow } from "../../components/ProspectReport.tsx";
+import { HistoryCaret } from "../Player/ratingsHistoryRows.tsx";
 import { DataTable } from "../../components/DataTable/index.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -64,7 +66,21 @@ const DraftClass = ({
 	const [showImportForm, setShowImportForm] = useState(false);
 	const [status, setStatus] = useState<"exporting" | "loading" | undefined>();
 
+	// The scouting reports opened under their rows.
+	const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
+	const toggle = useCallback((pid: number) => {
+		setOpen((old) => {
+			const now = new Set(old);
+			if (!now.delete(pid)) {
+				now.add(pid);
+			}
+			return now;
+		});
+	}, []);
+
 	const table = classTable({
+		open,
+		toggle,
 		board,
 		challengeNoRatings,
 		collegeLevel,
@@ -209,6 +225,8 @@ const DraftClass = ({
 // One class's table (Alex, 2026-12-08): bio, school, draft, every rating
 // and his college stats, in groups.
 const classTable = ({
+	open,
+	toggle,
 	board,
 	challengeNoRatings,
 	collegeLevel,
@@ -217,6 +235,8 @@ const classTable = ({
 	season,
 	statsSeason,
 }: {
+	open: ReadonlySet<number>;
+	toggle: (pid: number) => void;
 	board: ReturnType<typeof useDraftBoard> | undefined;
 	challengeNoRatings: boolean;
 	collegeLevel: boolean;
@@ -315,12 +335,25 @@ const classTable = ({
 				season,
 				playoffs: "regularSeason",
 			},
+			expanded: open.has(p.pid) ? <ProspectReportRow pid={p.pid} /> : undefined,
 			data: [
 				p.rank,
 				{
 					...wrappedName,
 					value: (
 						<div className="d-flex align-items-center">
+							{collegeLevel ? (
+								<button
+									type="button"
+									className="ratings-history-season"
+									title="Scouting report"
+									aria-label="Scouting report"
+									aria-expanded={open.has(p.pid)}
+									onClick={() => toggle(p.pid)}
+								>
+									<HistoryCaret open={open.has(p.pid)} />
+								</button>
+							) : null}
 							<div className="flex-grow-1">{wrappedName.value}</div>
 							{/* A prospect still on a photo is the one you'd want to convert
 							    to a face, so that's the only row that gets a button. */}

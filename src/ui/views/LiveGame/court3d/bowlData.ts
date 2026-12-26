@@ -2967,6 +2967,33 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#1d1f24",
 		},
 	},
+	// The Xfinity Center's (sixty photos from its seats, arenas/college/
+	// 2-big-xfinity): an octagon, ten rows pulled out over the floor and eighteen
+	// over those, a steep wall of thirty-one behind the right basket with no upper
+	// deck over it, a club of armchairs behind the left one, suites along the sides.
+	xfinity: {
+		v: 1,
+		tier: 2,
+		board: "bolster",
+		homeBench: "left",
+		colors: {
+			concrete: "#5a5a5c",
+			tread: "#6f6e6b",
+			riserL: "#7b7a76",
+			concreteL: "#93918c",
+			tunnelFloor: "#c2a476",
+			slab: "#6c6a68",
+			cream: "#c9b48e",
+			panel: "#c4b8a2",
+			suiteWall: "#5d3530",
+			suiteAccent: "#bda888",
+			boxFront: "#4a4e56",
+			slats: "#8f8d87",
+			ceiling: "#26272b",
+			tunnelWall: "#1b1c20",
+			steel: "#a7a39a",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

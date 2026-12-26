@@ -1,4 +1,5 @@
 import { topPlaysOf } from "../views/dailyScheduleHub.ts";
+import { prospectReport } from "../util/prospectReport.ts";
 import { standingsThrough } from "../util/standingsThrough.ts";
 import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
 import { clockGamesWritten, liveClockGame } from "../util/clockGames.ts";
@@ -8959,6 +8960,9 @@ const ofClockGame = async <T>(
 // A finished game's best plays, for its page.
 const getTopPlays = (gid: number) => topPlaysOf(gid);
 
+// A draft prospect's scouting report.
+const getProspectReport = (pid: number) => prospectReport(pid);
+
 // The News Feed's days before the ones on the page.
 const getEarlierNews = ({
 	before,
@@ -8970,11 +8974,23 @@ const getEarlierNews = ({
 // the way a replay is. (`whole`: and the whole game, if the row kept it -
 // for each play shown as it happened in it; a recap that stages each play
 // from its own possession has no use for it.)
-const getRecapFeed = async (ask: number | { gid: number; whole?: boolean }) => {
-	const { gid, whole = true } = typeof ask === "number" ? { gid: ask } : ask;
+// (`scout`: its plays for its draft prospects' reports instead - see
+// collegeLevel/scouting.ts.)
+const getRecapFeed = async (
+	ask: number | { gid: number; whole?: boolean; scout?: boolean },
+) => {
+	const {
+		gid,
+		whole = true,
+		scout = false,
+	} = typeof ask === "number" ? { gid: ask } : ask;
 	const row = await idb.cache.recapReels.get(gid);
 	if (!row) {
 		return undefined;
+	}
+	if (scout) {
+		const out = row.scout && (await playbackOf(gid, row.scout.events));
+		return out ? { ...out, plays: row.scout!.plays } : undefined;
 	}
 	const out = await playbackOf(gid, row.reel.events);
 	if (!out) {
@@ -9642,6 +9658,7 @@ const api = {
 		getEarlierNews,
 		getLatestHeadlines: latestHeadlines,
 		getTopPlays,
+		getProspectReport,
 		getNightlyRecap,
 		getPlayerAllTime,
 		getTradeTrees,
