@@ -100,6 +100,7 @@ import {
 	GLASS_ON,
 	type GlassSide,
 	glassDraws,
+	type GlassHad,
 	glassRow,
 	glassWay,
 } from "../glass.ts";
@@ -1788,10 +1789,18 @@ const STEP = EVERY * 1000;
 // not behind it.
 const FOLLOW_W = 2.6;
 // (With something of his to do there this soon, EVERYs, he goes by the clock
-// instead. And how hard he goes about it is by how fast that has him going,
-// from here to where his way is this many on.)
+// instead. How hard he goes about it is by how fast that has him going, from
+// here to where his way is this many on.)
 const FOLLOW_MEET = 20;
 const FOLLOW_ASKS = 20;
+// (And by how hard he has to push to be going the way his way goes this many
+// on, from how he is going now. A man running in who is to be off back the
+// other way ends that second about where he was: by that alone hardly any
+// effort, and ours were half a foot and half a foot a second behind their way
+// back a second and a half after the shot. By how he goes and not by where he
+// is: a man a few inches off his way eases back on to it, and by that he
+// lunged - men on the other side pushed off hard twice as often.)
+const FOLLOW_TURNS = 10;
 // (How long before it leaves the hand he reads it and is off, STEPs. Off only
 // as it did, all of them took up their way at once, harder than NBA men - who
 // push no more in that half second than in any other - and half a foot behind
@@ -5068,6 +5077,13 @@ export const spliceFloor = (
 		}
 		return from;
 	};
+	// (Who has it after the shot, and when: see glassDraws.)
+	const hadBy = ((): GlassHad | undefined => {
+		const had = tl.ball.find((b) => b.kind === "hold" && b.t0 > (shotA ?? R));
+		return had?.kind === "hold"
+			? { t: had.t0, ours: tl.tracks.get(had.pid)?.team === win.team }
+			: undefined;
+	})();
 	// (A man of theirs off the shooter on his own man, where he has him going
 	// - `man`: see glassPair.ts.)
 	const glassOf = (
@@ -5107,7 +5123,7 @@ export const spliceFloor = (
 				return pairWay(man, rim, p, v, R, A2, u, w, reb, goes);
 			}
 			const row = glassRow(side, shotFar);
-			const draws = glassDraws(row, p, v, rim, u, w, reb, R, A2);
+			const draws = glassDraws(row, p, v, rim, u, w, reb, R, A2, hadBy);
 			return glassWay(row, p, v, rim, draws, R, A2, goes);
 		};
 		const way = from(p, v);
@@ -5158,7 +5174,11 @@ export const spliceFloor = (
 		);
 	const downOf = (up: Act | undefined) =>
 		up?.jump ? Math.max(R, up.t0 + up.jump[1] * (up.t1 - up.t0)) : R;
-	const afterIt = ((): { down: number; at: (t: number) => Pt } | undefined => {
+	// (Till so long after he is down - or, a miss of theirs now, till it is had:
+	// from then on he gets back with the rest.)
+	const afterIt = (():
+		| { down: number; at: (t: number) => Pt; till: number }
+		| undefined => {
 		const k = pids.indexOf(win.shooter);
 		const tr = tl.tracks.get(win.shooter);
 		const up = upOf(tr);
@@ -5199,7 +5219,11 @@ export const spliceFloor = (
 			drawsOf(win.shooter)[0],
 			others,
 		);
-		return { down, at: (t) => (t <= down ? on(t) : way(t)) };
+		return {
+			down,
+			at: (t) => (t <= down ? on(t) : way(t)),
+			till: down + (!win.made && own === 2 ? 0 : AFTER_SHOT_TILL),
+		};
 	})();
 	// THE BOARD (see board.ts): a miss come down with in the air, played
 	// again off the rim from where the floor has all ten - to the man who
@@ -5924,21 +5948,24 @@ export const spliceFloor = (
 				// (Off for the other end, on his own run, from as he sets off for
 				// it: not kept on the glass till somebody has it, nor eased across
 				// after that to where he is to have got to.)
-				// (The shooter: his own way for as long as it goes on. So the man
-				// who went out at him, till he has turned round.)
+				// (The shooter: his own way for as long as it goes on, see afterIt. So
+				// the man who went out at him, till he has turned round.)
 				const flying = glassWayOf === flyWays.get(pid);
 				const last =
 					pid === win.shooter && afterIt
-						? Math.max(glassTill, afterIt.down + AFTER_SHOT_TILL)
+						? Math.max(glassTill, afterIt.till)
 						: flying
 							? Math.max(glassTill, R + FLY_BY_TILL)
 							: glassTill;
-				const off = inTill(
-					there,
-					Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt)),
-					last,
-					rim,
-				);
+				// (The shooter's men on it till it is had: their way has them turn and
+				// go back when NBA men did, and as fast. Let go of as they did, the
+				// ones leaving soonest went on slower than that - the director's way
+				// back is for a ball that is theirs already.)
+				const goes = Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt));
+				const off =
+					tr.team === win.team
+						? Math.max(last, goes)
+						: inTill(there, goes, last, rim);
 				const till = Math.min(last, off);
 				const G = there(till);
 				// (The next thing the director has him doing - the ball his, or
@@ -7385,6 +7412,12 @@ export const spliceFloor = (
 						const q = way[Math.min(way.length - 1, j + FOLLOW_ASKS)]!;
 						const asks =
 							Math.hypot(q.x - c.p.x, q.y - c.p.y) / (FOLLOW_ASKS * dt);
+						const n = Math.min(way.length - 1, j + FOLLOW_TURNS);
+						const h = way[n]!;
+						const h0 = way[Math.max(0, n - 1)]!;
+						const turns =
+							Math.hypot((h.x - h0.x) / dt - c.v.x, (h.y - h0.y) / dt - c.v.y) /
+							(FOLLOW_TURNS * dt);
 						pushing.x = c.p.x;
 						pushing.y = c.p.y;
 						pushing.vx = c.v.x;
@@ -7395,7 +7428,7 @@ export const spliceFloor = (
 							pushing,
 							follow(way, j, c.p, c.v, c.push, dt),
 							c.body,
-							effortFor(asks, c.body),
+							Math.max(effortFor(asks, c.body), effortToBrake(turns, c.body)),
 							dt,
 						);
 						if (glassy) {
@@ -8002,7 +8035,8 @@ export const spliceFloor = (
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
 	let flyFrom:
-		{ pid: number; t: number; go: number; plain?: number } | undefined;
+		| { pid: number; t: number; go: number; plain?: number }
+		| undefined;
 	// (Let go as the window begins - its first pass thrown on its first
 	// tick: from the man the director has it with then. Not left in his
 	// hands the length of the window, and then up from the shooter's.)

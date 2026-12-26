@@ -268,6 +268,89 @@ describe("3D possession sim: getting back", () => {
 		assert.isAbove(back(run(40), []).y, back(run(25), []).y + 2);
 	});
 
+	test("up the floor first, the ball only just theirs, across it as he goes", () => {
+		// (30 ft over from his place, 25 up the floor from it.)
+		const over = (since: number) => {
+			const { x, y } = decide(
+				{ ...stood({ x: 60, y: 45 }), vx: -9, vy: 0 },
+				{
+					man: { x: 65, y: 20, vx: -10, vy: 0 },
+					on: false,
+					ball: { x: 80, y: 25 },
+					rim,
+					threat: mid,
+					since,
+					mates: [],
+					ahead: 10,
+					soon: {
+						man: { x: 55, y: 18 },
+						ball: { x: 70, y: 25 },
+						on: false,
+						ms: 1000,
+					},
+				},
+				d,
+			).goal.to;
+			return (45 - y) / (60 - x);
+		};
+		assert.isBelow(over(0.5), 0.75 * over(3.5));
+		assert.isAbove(over(0.5), 0);
+	});
+
+	test("on his way back already as it changes hands, he keeps his pace up", () => {
+		const most = (going: number) =>
+			decide(
+				{ ...stood({ x: 60, y: 25 }), vx: -going, vy: 0 },
+				{
+					man: { x: 55, y: 25, vx: -10, vy: 0 },
+					on: false,
+					ball: { x: 80, y: 25 },
+					rim,
+					threat: mid,
+					since: 1,
+					mates: [],
+					ahead: 5,
+					set: { out: 55, ahead: 5, going },
+				},
+				d,
+			).goal.most!;
+		assert.isAbove(most(2), 0);
+		assert.isAtLeast(most(16), 16);
+		assert.isAbove(most(16), most(2));
+	});
+
+	test("nor eases off for being back ahead of the rest already", () => {
+		// (45 ft out, his man still at the other end. NBA men going back at 12 ft/s
+		// as a rebound was had still went 10 from there.)
+		const next = (going: number) => {
+			const m = { ...stood({ x: 50, y: 25 }), vx: -going, vy: 0 };
+			const { goal } = decide(
+				m,
+				{
+					man: { x: 85, y: 25, vx: -6, vy: 0 },
+					on: false,
+					ball: { x: 86, y: 25 },
+					rim,
+					threat: mid,
+					since: 0.4,
+					mates: [],
+					ahead: 25,
+					set: { out: 50, ahead: 25, going },
+					soon: {
+						man: { x: 79, y: 25 },
+						ball: { x: 80, y: 25 },
+						on: false,
+						ms: 1000,
+					},
+				},
+				d,
+			);
+			return m.x - goal.to.x;
+		};
+		assert.isAbove(next(12), 9.5);
+		assert.isBelow(next(3), 8.5);
+	});
+
 	test("clear of a teammate beside him, not of one across the floor", () => {
 		const m = run(25);
 		assert.isAbove(back(m, [run(23)]).y, back(m, []).y + 2);
