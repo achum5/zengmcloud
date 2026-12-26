@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2220,
+		date: "2026-12-25",
+		text: "Auburn plays its 3D home games in Neville Arena: the eight-sided bowl of orange seats with the AU in navy ones behind the left basket, the rolled-out rows under it on all four sides, the ways out through the corners, the balcony with the ribbon board right round, and the big round scoreboard, all to their real sizes and with the real section and row numbers. Some other schools with 8,500 to 10,500 seats get the same building in gray.",
+	},
+	{
 		n: 2219,
 		date: "2026-12-25",
 		text: "The Spectrum in Philadelphia is in 3D games, for the 76ers' seasons there, 1968 to 1996. It's built to its real size from photos: two levels of dark red seats at first, a third hung over them from 1973. The cream-framed scoreboard of the 1970s gives way to ArenaVision and its six screens in 1987, lit signs run round the balcony from 1983, and it becomes the CoreStates Spectrum in 1995. You can pick a seat by its real section.",
