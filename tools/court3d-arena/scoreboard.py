@@ -139,7 +139,9 @@
 #       right round a square with round sides, the two teams along its top, a lower
 #       ring under it, a mark on its foot - see build_keg; sleeve: another's, one
 #       right round a square with round corners, open under, two more in there facing
-#       in, the name standing on it - see build_sleeve; or clocks:
+#       in, the name standing on it - see build_sleeve; cowl: another's, one
+#       right round a square with round corners, four more in under its foot
+#       facing in, a mark on the ceiling between them - see build_cowl; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -332,6 +334,8 @@ if STYLE == "keg":
     PX.update(main=24, bar=30, belly=16)
 if STYLE == "sleeve":
     PX.update(main=22, bar=34, name=36)
+if STYLE == "cowl":
+    PX.update(main=20, bar=30, belly=14)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -8021,7 +8025,90 @@ def build_sleeve():
     return None, z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston}
+# Coleman Coliseum's own (STYLE=cowl), new for November 2026: one screen right
+# round a square with round corners, 20 ft tall and 102 ft around, a picture to
+# each side; under it, tucked in behind its foot, four flat ones that face in
+# across the court, for the seats by the floor; a dark ceiling over those, the
+# school's mark on it. Its makers' figures, and where it hangs off three frames of
+# the first games under it, their cameras solved from the court's lines,
+# 2026-12-26.
+COWL = {
+    # (Half as wide, the corners' radius, its foot and top.)
+    "ring": (13.6, 4.0, 25.7, 45.7),
+    # (The four inside: how far off the middle, half as wide, foot, top.)
+    "in": (12.3, 9.9, 25.2, 31.8),
+    # (Half the size of the mark's square.)
+    "mark": 8.6,
+    # (The ones over the ends, with the score: which end, the middle of each
+    # across the building from the court's, half how wide, foot, top.)
+    "ends": (106.0, ((1, -16.7, 6.7, 37.9, 45.9), (1, 15.85, 6.6, 36.2, 45.9), (-1, -68.7, 7.7, 37.3, 47.3), (-1, 68.0, 7.0, 38.8, 47.3))),
+    "up": 60.0,
+}
+
+
+def rounded(half, r, K=4):
+    """A square with round corners: each side from the middle of the corner on
+    its left to the middle of the one on its right, K pieces to a corner."""
+    out = []
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        for t, e in [(45 - 90 * i / K, -1) for i in range(K // 2 + 1)] + [(90 * i / K, 1) for i in range(K // 2)]:
+            u, o = e * (half - r + r * math.sin(math.radians(t))), half - r + r * math.cos(math.radians(t))
+            out.append((CX + ox * o + oy * u, CY + oy * o - ox * u))
+    return out
+
+
+def build_cowl():
+    a, r, z0, z1 = COWL["ring"]
+    ring, deep = rounded(a, r), rounded(a - 0.9, r - 0.9)
+    n = len(ring)
+    skins = ["mainEnd" if i // (n // 4) % 2 else "mainLong" for i in range(n)]
+    screens_of(ring, skins, z1 - z0 - 0.1, "main")
+    level(ring, ring, z0, z1, skins, lip=0.05, cap_top=False, cap_bottom=False, seams=False)
+    d, h, za, zb = COWL["in"]
+    # Its lower edge, in under it to the four; its back, seen from up top.
+    for i in range(n):
+        j = (i + 1) % n
+        o = outward(ring[i], ring[j])
+        face([(*ring[i], z0), (*ring[j], z0), (*deep[j], za), (*deep[i], za)], "housing", (o[0] * 0.3, o[1] * 0.3, -1))
+        face([(*ring[i], z1), (*ring[j], z1), (*deep[j], z1), (*deep[i], z1)], "deck", (0, 0, 1))
+        face([(*deep[i], z1 - 7.0), (*deep[j], z1 - 7.0), (*deep[j], z1), (*deep[i], z1)], "housing", (-o[0], -o[1], 0))
+    # The four inside, a dark flat across each corner between them.
+    corners = []
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        at = lambda u, z, ox=ox, oy=oy: (CX + ox * d + oy * u, CY + oy * d - ox * u, z)  # noqa: E731
+        panel([at(h, za), at(-h, za)], [at(h, zb), at(-h, zb)], "barLong", (-ox, -oy), lip=0.12, thick=0.4)
+        corners += [at(-h, 0)[:2], at(h, 0)[:2]]
+        # (Its foot's edge, out to the ring's.)
+        face([at(-h, za), at(h, za), (CX + ox * (a - 0.9) + oy * h, CY + oy * (a - 0.9) - ox * h, za), (CX + ox * (a - 0.9) - oy * h, CY + oy * (a - 0.9) + ox * h, za)], "housing", (0, 0, -1))
+    for i in range(1, 8, 2):
+        p, q = corners[i], corners[(i + 1) % 8]
+        o = outward(p, q)
+        face([(*p, za), (*q, za), (*q, zb), (*p, zb)], "housing", (-o[0], -o[1], 0))
+        # (From that flat's foot out to the round corner.)
+        side = (i // 2) * (n // 4)
+        arc = [deep[(side + n // 4 + k) % n] for k in (-2, -1, 0, 1, 2)]
+        face([(*p, za), *((*v, za) for v in arc), (*q, za)], "housing", (0, 0, -1))
+    face([(*p, zb + 0.05) for p in corners], "housing", (0, 0, -1))
+    k = COWL["mark"]
+    z = zb - 0.02
+    region("crest", 2 * k, 2 * k, "belly")
+    SIDES.append((face([(CX - k, CY + k, z), (CX + k, CY + k, z), (CX + k, CY - k, z), (CX - k, CY - k, z)], "paint", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "crest"))
+    # Its frame, open at the top, and what it hangs by.
+    for t in (-6.5, 6.5):
+        box((CX + t - 0.4, CY - a + 0.9, z1 - 1.6), (CX + t + 0.4, CY + a - 0.9, z1 - 0.6), "housing")
+        box((CX - a + 0.9, CY + t - 0.4, z1 - 1.6), (CX + a - 0.9, CY + t + 0.4, z1 - 0.6), "housing")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 6.5, CY + sy * 6.5
+            box((x - 0.6, y - 0.6, z1 - 0.6), (x + 0.6, y + 0.6, z1 + 1.6), "cabinet")
+            rod((x, y, z1 + 1.6), (x, y, COWL["up"]), 0.09, "cable", 4)
+    x, ends = COWL["ends"]
+    for s, y, hw, za, zb in ends:
+        SIDES.append((face([(CX + s * x, CY + y + s * hw * t, z) for t, z in ((-1, za), (1, za), (1, zb), (-1, zb))], "screen", (-s, 0, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "mainLong"))
+    return None, z0
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -8110,7 +8197,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve", "cowl") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -8330,6 +8417,9 @@ CAMS = {
     "keg": ((-30.0, 100.0, 30.0), (47, 25, 35), 30),
     # The sleeve's: where two photos of it were taken.
     "sleeve": ((81.1, 103.3, 28.3), (47, 25, 42), 42),
+    # The cowl's: from a seat, and from under it.
+    "cowl": ((-30.0, 100.0, 34.0), (47, 25, 38), 30),
+    "cowlLow": ((-10.8, 29.0, 4.0), (47, 25, 34), 40),
     "sleeveLow": ((-20.0, 60.0, 5.0), (47, 25, 42), 55),
     "visorLow": ((62, 62, 6), (47, 25, 45), 50),
     "visorSide": ((47, 40, 6), (47, -107, 73), 28),

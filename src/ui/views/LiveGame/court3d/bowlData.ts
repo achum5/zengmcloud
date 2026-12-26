@@ -2403,6 +2403,32 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#4b4a48",
 		},
 	},
+	// Coleman Coliseum's (photos and TV, arenas/college/2-big-coleman): two tall
+	// banks along the sides, lower ends and corners before them, ways in through
+	// all of it with pale walls, a walk behind the ends; folding chairs behind the
+	// baskets, two rows on a platform along each side; a barrel vault from end to
+	// end in pale strips, a lit band under its edges; a square board with round
+	// corners, four more screens under it.
+	coleman: {
+		v: 1,
+		tier: 2,
+		board: "cowl",
+		homeBench: "left",
+		colors: {
+			boxFront: "#2b2f37",
+			tread: "#64625e",
+			riserL: "#5b5955",
+			concreteL: "#6a6863",
+			slab: "#7e7b75",
+			cream: "#cbc7c0",
+			panel: "#cfc8b8",
+			suiteWall: "#3b3b3d",
+			ceiling: "#5c5241",
+			plaster: "#6b5a42",
+			steel: "#33353a",
+			tunnelWall: "#8b8880",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

@@ -4314,6 +4314,15 @@ elif ROOF == "closed":
     # just under it that light the court, as wells ("lampZ": how high, where they
     # hang down among its trusses). Two heights at the same
     # distance across: a step, an upright face of "step" between them.
+    # "lit": the house's lamps under it, [(x, y, z, along, across, share), ...]
+    # from the middle, alike in every quarter; "up": what washes it from below,
+    # the same way.
+    #   And a barrel vault that springs from the ends, not the sides (Coleman
+    # Coliseum's): "along" in place of "across", how high it is so far either way
+    # along from the middle [(feet, z), ...], the same all the way across.
+    # "battens": flat strips hung under it, across the building: {"at": [(feet
+    # along, half as long), ...] each alike both ways, "w", "drop": how far under
+    # it, "mat", "thick"}.
     #   And a hall's whose ceiling is its bare concrete (the Smith Center's):
     # "stems": the ribs across the building under it, {"every", "w", "deep"},
     # "mat" where they aren't the ceiling's own;
@@ -4368,6 +4377,8 @@ elif ROOF == "closed":
     elif DM_:
         _ball = (DM_["r"] ** 2 + DM_["rise"] ** 2) / (2 * DM_["rise"])
         closed_at = lambda x, y: DM_["z"] + DM_["rise"] - _ball + math.sqrt(max(0.0, _ball**2 - min(x * x + y * y, DM_["r"] ** 2)))
+    elif "along" in CL:
+        closed_at = lambda x, y: float(np.interp(abs(x), *zip(*CL["along"])))
     else:
         closed_at = lambda x, y: float(np.interp(abs(y), *zip(*CL["across"])))
     closed_z = lambda y: closed_at(0.0, y)
@@ -4523,6 +4534,29 @@ elif ROOF == "closed":
         four_peaks(PK_)
     if DM_:
         (folded_dome if "line" in DM_ else triangle_dome)(DM_)
+    if "along" in CL:
+        _n = math.ceil(_ty / 24.0)
+        _rows = [_ty * (2 * i / (2 * _n) - 1) for i in range(2 * _n + 1)]
+        for (xa, za), (xb, zb) in zip(CL["along"], CL["along"][1:]):
+            for ya, yb in zip(_rows, _rows[1:]):
+                for sd in (-1, 1):
+                    face("ceiling", [(CX + sd * xa, CY + ya, za), (CX + sd * xb, CY + ya, zb), (CX + sd * xb, CY + yb, zb), (CX + sd * xa, CY + yb, za)], (0, 0, -1))
+    if CL.get("battens"):
+        bt = CL["battens"]
+        for x, half in bt["at"]:
+            # (Each flat along the slope it hangs under.)
+            n = math.ceil(2 * half / 24.0)
+            ends_ = [(x + o * bt["w"] / 2, closed_at(x + o * bt["w"] / 2, 0.0) - bt["drop"]) for o in (-1, 1)]
+            for sd in (-1, 1) if x else (1,):
+                for i in range(n):
+                    ya, yb = (half * (2 * j / n - 1) for j in (i, i + 1))
+                    (x0, z0), (x1, z1) = ends_
+                    face(bt["mat"], [(CX + sd * x0, CY + ya, z0), (CX + sd * x1, CY + ya, z1), (CX + sd * x1, CY + yb, z1), (CX + sd * x0, CY + yb, z0)], (0, 0, -1))
+                for i in range(0, n, 3):
+                    ya, yb = (half * (2 * j / n - 1) for j in (i, min(n, i + 3)))
+                    for (xe, ze), o in zip(ends_, (-sd, sd)):
+                        t = bt.get("thick", 0.8)
+                        face(bt["mat"], [(CX + sd * xe, CY + ya, ze), (CX + sd * xe, CY + yb, ze), (CX + sd * xe, CY + yb, ze + t), (CX + sd * xe, CY + ya, ze + t)], (o, 0, 0))
     _slots = CL.get("slots", ())
     _ys = {0.0, _ty} | {y for y, _ in CL.get("across", ()) if y < _ty} | {s["y"] + o * s["w"] / 2 for s in _slots for o in (-1, 1)}
     for a, b in zip(sorted(_ys), sorted(_ys)[1:]):
@@ -4533,7 +4567,7 @@ elif ROOF == "closed":
     # (Beside a step each piece is as high as its own side of it.)
     _steps = [(a[0], a[1], b[1]) for a, b in zip(CL.get("across", ()), CL.get("across", ())[1:]) if a[0] == b[0]]
     _in = 1e-6 if _steps else 0.0
-    for ya, yb in zip(_ys, _ys[1:]):
+    for ya, yb in zip(_ys, _ys[1:]) if "along" not in CL else ():
         za, zb = closed_z(ya + _in), closed_z(yb - _in)
         for xa, xb in zip(_xs, _xs[1:]):
             if any(abs((ya + yb) / 2 - s["y"]) < s["w"] / 2 and abs(xa + xb) / 2 < s["long"] for s in _slots):
@@ -5749,6 +5783,12 @@ if ROOF == "closed":
         for sx in (-1, 1) if x else (1,):
             for sy in (-1, 1) if y else (1,):
                 add_area("house", (CX + sx * x, CY + sy * y, z), (w, d), 260000 * HOUSE * share)
+    # (What washes its underside, from down over the stands.)
+    for x, y, z, w, d, share in CL.get("up", ()):
+        for sx in (-1, 1) if x else (1,):
+            for sy in (-1, 1) if y else (1,):
+                at = (CX + sx * x, CY + sy * y, z)
+                add_area("ceilingUp", at, (w, d), 260000 * HOUSE * share, aim=(at[0], at[1], z + 1.0))
 HOUSE_OUT = SPEC.get("HOUSE_OUT", (100.0, 78.0))
 for (cx, cy, sx, sy) in [
     ((X0 + X1) / 2, Y0 - 95, X1 - X0 + 150, 40),

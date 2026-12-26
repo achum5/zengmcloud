@@ -274,6 +274,13 @@ import { STEADY_ON, STEADY_W } from "./steady.ts";
 import { legsOf, spared } from "../legs.ts";
 import type { CourtRatings, RatingKey } from "../ratings.ts";
 import {
+	HIS_BAND,
+	HIS_IN_PAST,
+	HIS_IN_TILL,
+	HIS_IN_W,
+	HIS_PAST,
+	HIS_SHOT,
+	HIS_W,
 	RUN_DONE,
 	RUN_UP,
 	UP_BAND,
@@ -283,7 +290,9 @@ import {
 	UP_W,
 	runTo,
 	slowTo,
+	runWithIt,
 	upCourt,
+	upWithIt,
 } from "./upCourt.ts";
 import { HEADED, SIDE_LEAN, sideOf, sidesLean, sidesWorth } from "./balance.ts";
 import { depthTilt, readTilt } from "./depth.ts";
@@ -349,6 +358,8 @@ import {
 	throwGoneOf,
 	throwGoneRow,
 	throwPastOf,
+	throwOutOf,
+	throwOutRow,
 } from "./throwFrom.ts";
 import { soonFar } from "./soonFar.ts";
 import {
@@ -3068,7 +3079,9 @@ export const playLearned = (
 	const goU = Array.from({ length: 10 }, () => goRng.normal());
 	const outRng = rngOf((seed ^ 0x4cf5ad43) >>> 0);
 	const outU = Array.from({ length: 10 }, () => outRng.normal());
+	const hisW = cfg.hisW ?? HIS_W;
 	const upRng = rngOf((seed ^ 0x5b1e27c9) >>> 0);
+	const runHis = Array.from({ length: 10 }, () => false);
 	const upU = Array.from({ length: 10 }, () => upRng.normal());
 	// (Where the run he is out on is to end: ft from the baseline.)
 	const runAt: number[] = Array.from({ length: 10 }, () => Infinity);
@@ -7452,6 +7465,7 @@ export const playLearned = (
 				const long = passLenRow(dt, to);
 				const from = throwFromRow(dt, to);
 				const gone = throwGoneRow(dt, to);
+				const out = throwOutRow(pos0[0]!);
 				// (His way in, from where he has it to the rim.)
 				const wx = pos0[0]! - RIM_X;
 				const wy = pos0[1]! - RIM_Y;
@@ -7469,7 +7483,8 @@ export const playLearned = (
 						(far < PAST_IN && way >= PAST_IN
 							? throwPastOf(to, ((cx - RIM_X) * wx + (cy - RIM_Y) * wy) / way)
 							: 0) +
-						throwGoneOf(gone, Math.hypot(cx - pos0[0]!, cy - pos0[1]!));
+						throwGoneOf(gone, Math.hypot(cx - pos0[0]!, cy - pos0[1]!)) +
+						throwOutOf(out, cx - pos0[0]!);
 				}
 			}
 			if (q === 0 && pre > 0 && screened !== undefined) {
@@ -10449,6 +10464,7 @@ export const playLearned = (
 				(scrOff && scrOff.s === i) ||
 				(setFrom[i]! >= 0 && setFrom[i]! <= t && t < setTo[i]!);
 			let hfOn = false;
+			let hisIn = false;
 			let hfX = 0;
 			let hfY = 0;
 			let hfR = 0;
@@ -11616,24 +11632,40 @@ export const playLearned = (
 					: legsW *
 						legs[i]! *
 						spared(Math.hypot(x0 - gball[t * 3]!, y0 - gball[t * 3 + 1]!));
-			// NOT BACK UP THE FLOOR (upCourt.ts), whatever else he is at: a mate no
-			// farther up it 0.4 s on than his own draw among NBA mates as far out
-			// and going as he is, and out on a run, stopping where one of theirs
-			// took one of them.
+			// NOT BACK UP THE FLOOR (upCourt.ts), whatever else he is at: a mate, or
+			// the man with it, no farther up it 0.4 s on than his own draw among NBA
+			// men as far out and going as he is, and out on a run, stopping where one
+			// of theirs took one of them. (Not one keeping it out top for the last
+			// shot, till they play.)
 			apart(() => {
-				const w = cfg.upW ?? UP_W;
-				if (w <= 0 || !off[i] || i === holder || t < 2 || x0 <= UP_PAST) {
+				const his = i === holder;
+				const w = his ? hisW : (cfg.upW ?? UP_W);
+				if (his !== runHis[i]) {
+					runHis[i] = his;
+					runAt[i] = Infinity;
+				}
+				if (
+					w <= 0 ||
+					!off[i] ||
+					t < 2 ||
+					x0 <= (his ? HIS_PAST : UP_PAST) ||
+					(his && (t < goT || (i === shooter && rel - t <= HIS_SHOT)))
+				) {
 					runAt[i] = Infinity;
 					return;
 				}
 				upU[i] =
 					UP_KEEP * upU[i]! + Math.sqrt(1 - UP_KEEP * UP_KEEP) * upRng.normal();
 				const pace = (x0 - gen[((t - 2) * 10 + i) * 2]!) / 0.2;
-				let on = upCourt(x0, pace, normalCdf(upU[i]!) + UP_BAND);
+				let on = (his ? upWithIt : upCourt)(
+					x0,
+					pace,
+					normalCdf(upU[i]!) + (his ? HIS_BAND : UP_BAND),
+				);
 				if (pace < RUN_DONE) {
 					runAt[i] = Infinity;
 				} else if (pace >= RUN_UP && runAt[i] === Infinity) {
-					runAt[i] = x0 + runTo(x0, pace, upRng.next());
+					runAt[i] = x0 + (his ? runWithIt : runTo)(x0, pace, upRng.next());
 				}
 				if (runAt[i] !== Infinity) {
 					on = Math.min(on, slowTo(pace, runAt[i]! - x0));
@@ -12023,7 +12055,39 @@ export const playLearned = (
 				hfOn = true;
 				hfX = RIM_X;
 				hfY = RIM_Y;
-				hfR = r - waitIn(next.at - t, r, pace, normalCdf(useZ.waitU));
+				const wu = normalCdf(useZ.waitU);
+				hfR = r - waitIn(next.at - t, r, pace, wu);
+				// (Nor much farther out than that: told the one alone, and to the
+				// other side by the rest, he backed off as he waited.)
+				if (hisW > 0) {
+					plOn = true;
+					plX = RIM_X;
+					plY = RIM_Y;
+					plR = r - waitIn(next.at - t, r, pace, Math.max(0, wu - HIS_BAND));
+					plOffW = hisW;
+				}
+			});
+			// (And with it out there he comes in no faster than his draw, not only
+			// out: upCourt.ts.)
+			apart(() => {
+				if (
+					hisW <= 0 ||
+					i !== holder ||
+					t < goT ||
+					hfOn ||
+					t < 2 ||
+					x0 < HIS_IN_PAST ||
+					flight ||
+					(i === shooter && rel - t <= HIS_IN_TILL)
+				) {
+					return;
+				}
+				const pace = (x0 - gen[((t - 2) * 10 + i) * 2]!) / 0.2;
+				hfOn = true;
+				hisIn = true;
+				hfX = x0 - UP_LINE;
+				hfY = y0;
+				hfR = UP_LINE + upWithIt(x0, pace, normalCdf(upU[i]!));
 			});
 			// (Nor does the man with it go any nearer a mate who is in nothing
 			// with him than NBA men so far off each other came: mateRoom.ts.)
@@ -13131,7 +13195,15 @@ export const playLearned = (
 				hfX,
 				hfY,
 				hfR,
-				hpW: off[i] ? (roomOn ? orW : clearOn ? clW : inW) : hpW,
+				hpW: hisIn
+					? HIS_IN_W
+					: off[i]
+						? roomOn
+							? orW
+							: clearOn
+								? clW
+								: inW
+						: hpW,
 				plOn,
 				plX,
 				plY,
