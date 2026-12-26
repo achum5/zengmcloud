@@ -334,6 +334,8 @@ import {
 	BALL,
 	BEATS,
 	type FilmLib,
+	bareOf,
+	isBare,
 	isLeap,
 	isPass,
 	isShot,
@@ -16507,6 +16509,12 @@ const ballIn = (
 				out.held = held;
 			}
 		}
+		if (out.hand === BALL.none && filmFor(tl)!.guards) {
+			const him = tl.tracks.get(pid)!;
+			if (sideAt(tl, him, t) !== him.team) {
+				out.hand = BALL.guards;
+			}
+		}
 		return;
 	}
 	let hand: Hand;
@@ -16749,6 +16757,10 @@ const allOf = <T>(g: Generator<undefined, T>): T => {
 		}
 	}
 };
+// (Guarding: no faster than this, a typical man's feet a second, so many frames
+// either side.)
+const GUARD_PACE = 9;
+const GUARD_OVER = 4;
 function* filmOver(
 	tl: CourtTimeline,
 	tr: Track,
@@ -16842,7 +16854,7 @@ function* filmOver(
 				p.lowBy[i] =
 					FILM_LOW * guardsBall(tl, tr, at) * (1 - leapsBy(tl, tr, at));
 			}
-			const no = p.ball[i] === BALL.none || isLeap(p.ball[i]!);
+			const no = isBare(p.ball[i]!) || isLeap(p.ball[i]!);
 			p.told[i] = no ? 1 : 1 - facesFree(tl, tr, at);
 			// (The film's left is to the left: round the other way.)
 			// (Asked for where one film can go over to another only.)
@@ -16858,6 +16870,17 @@ function* filmOver(
 		}
 		if (i % 64 === 63) {
 			yield;
+		}
+	}
+	// (Running back or up with it, men on defence and off go alike.)
+	for (let i = PAD; lib.guards && i < PAD + n; i++) {
+		if (p.ball[i] === BALL.guards) {
+			const dx = p.x[i + GUARD_OVER]! - p.x[i - GUARD_OVER]!;
+			const dy = p.y[i + GUARD_OVER]! - p.y[i - GUARD_OVER]!;
+			const far = (GUARD_PACE * 2 * GUARD_OVER * FILM_MS) / 1000;
+			if (dx * dx + dy * dy > far * far) {
+				p.ball[i] = BALL.none;
+			}
 		}
 	}
 	const { at, film } = chosen(lib, p);
@@ -17247,7 +17270,7 @@ const passesOn = (
 				line: wrapAngle(line - yawAt(tl, tr, t)),
 				high: passHigh(tr, t, comes, held),
 				pace,
-				from: ON_BEAT.hand,
+				from: bareOf(ON_BEAT.hand),
 				any: any - Math.floor(any),
 			});
 			if (by) {
@@ -26243,6 +26266,20 @@ const holdAsMoved = (
 // had it - and that out of the one before it: his legs changing part way into
 // a pass, what he is easing out of is the pass itself, his hands still on
 // their way to it from where he held it.
+// (And how much his hands on it are the film's, in any he is easing out of:
+// through one he was hardly in, too, or they went over in a frame.)
+const filmChanges = (
+	x: Pick<PlayerState, "from">,
+	goes: Bears | undefined,
+	filmed: number,
+): boolean => {
+	for (let f = x.from; f?.held && (f.arms ?? f.w) > 0; f = f.from) {
+		if (armsHeld(f, goes) !== filmed) {
+			return true;
+		}
+	}
+	return false;
+};
 const heldThrough = (
 	body: Body,
 	pose: Pose,
@@ -26286,7 +26323,7 @@ const heldThrough = (
 		!f ||
 		!f.held ||
 		share * w <= 0.005 ||
-		(!gripChanges(x) && armsHeld(f, goes) === filmed)
+		(!gripChanges(x) && !filmChanges(x, goes, filmed))
 	) {
 		return now;
 	}

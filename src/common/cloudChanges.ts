@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2280,
+		n: 2282,
 		date: "2026-12-26",
 		text: "Ohio State's 3D arena is checked against photos taken inside it: the center scoreboard is a foot and a half wider and hangs a little higher, with the building's name standing on it in its real letters, the pale rim round its foot, and its open underside with the school's logo; and the sections' numbers are up on the suite level and over the lower rows.",
+	},
+	{
+		n: 2281,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, has steadier feet: a player standing still keeps his feet planted instead of taking little steps all the time. It also has more real jump shots in it, and arms no longer snap when a player puts the ball down off a catch.",
+	},
+	{
+		n: 2280,
+		date: "2026-12-26",
+		text: "The Suns' old home is in 3D: Arizona Veterans Memorial Coliseum, in every Suns home game through the 1991-92 season, with its saddle roof, its orange-red and gold seats, the scoreboard cube of the 1980s with the phoenix mural behind it, and the long boards with a video screen at each end from 1988-89 on.",
 	},
 	{
 		n: 2279,

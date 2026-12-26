@@ -1075,8 +1075,13 @@ const tidy = (d: Uint8Array): void => {
 // `off` of itself (typical feet) as filmed, and turned no more than `turn`, and
 // then up: a step on its way sooner, a man stood where he is with small steps
 // after himself, a foot at a time.
-const STAYS = {
+export const STAYS = {
 	off: 0.6,
+	// (Or, his weight going over it, as long as his hips are no further off it
+	// than this, or than so much more than they are as filmed: so far on, all told.)
+	reach: 1.4,
+	more: 0.2,
+	far: 1.8,
 	turn: 0.9,
 	// (Up on its toes, less flat on the floor than so much: that far. And at
 	// least so long down, half frames; a step after himself so long, looked for
@@ -1160,7 +1165,8 @@ export const stepsOn = (
 		out[4] = spot.lift;
 	});
 	// (Each foot at each half frame as filmed, him there: read once.)
-	const spots = [new Float64Array(halves * 5), new Float64Array(halves * 5)];
+	const W = 7;
+	const spots = [new Float64Array(halves * W), new Float64Array(halves * W)];
 	spots[0]!.fill(Number.NaN);
 	spots[1]!.fill(Number.NaN);
 	const X = 0;
@@ -1168,22 +1174,41 @@ export const stepsOn = (
 	const YAW = 2;
 	const UP = 3;
 	const FLAT = 4;
+	const HX = 5;
+	const HY = 6;
 	const spotOf = (foot: 0 | 1, h: number): Float64Array => {
 		const at = spots[foot]!;
-		if (Number.isNaN(at[h * 5]!)) {
+		if (Number.isNaN(at[h * W]!)) {
 			him(h, here);
 			filmFoot(lib, ch, foot, ch.t0 + (h * FILM_MS) / 2, here, spot);
 			const up = (spot.roll * 55) / 15;
-			at[h * 5 + X] = spot.x;
-			at[h * 5 + Y] = spot.y;
-			at[h * 5 + YAW] = spot.yaw;
-			at[h * 5 + UP] = spot.lift;
+			at[h * W + HX] = here.x;
+			at[h * W + HY] = here.y;
+			at[h * W + X] = spot.x;
+			at[h * W + Y] = spot.y;
+			at[h * W + YAW] = spot.yaw;
+			at[h * W + UP] = spot.lift;
 			// (Where it is flat on the floor counts for most.)
-			at[h * 5 + FLAT] = 1 / (1 + up * up * (1 + up * up)) + 0.05;
+			at[h * W + FLAT] = 1 / (1 + up * up * (1 + up * up)) + 0.05;
 		}
 		return at;
 	};
 	const { size } = ch;
+	// (Whether his hips are too far off a foot put at (x, y) for it to stay there.)
+	const over = (at: Float64Array, h: number, x: number, y: number): boolean => {
+		const i = h * W;
+		const dx = at[i + HX]! - x;
+		const dy = at[i + HY]! - y;
+		const fx = at[i + HX]! - at[i + X]!;
+		const fy = at[i + HY]! - at[i + Y]!;
+		return (
+			Math.sqrt(dx * dx + dy * dy) >
+			Math.max(
+				STAYS.reach * size,
+				Math.sqrt(fx * fx + fy * fy) + STAYS.more * size,
+			)
+		);
+	};
 	// (How far on from `a`, `to` at the most, that foot stays in about the one
 	// place as filmed.)
 	const stays = (foot: 0 | 1, a: number, to: number): number => {
@@ -1197,20 +1222,26 @@ export const stepsOn = (
 		for (let h = a; h < to; h++) {
 			const at = spotOf(foot, h);
 			const most =
-				(at[h * 5 + FLAT]! < STAYS.flat ? STAYS.toes : STAYS.off) * size;
-			x0 = Math.min(x0, at[h * 5 + X]!);
-			x1 = Math.max(x1, at[h * 5 + X]!);
-			y0 = Math.min(y0, at[h * 5 + Y]!);
-			y1 = Math.max(y1, at[h * 5 + Y]!);
+				(at[h * W + FLAT]! < STAYS.flat ? STAYS.toes : STAYS.off) * size;
+			x0 = Math.min(x0, at[h * W + X]!);
+			x1 = Math.max(x1, at[h * W + X]!);
+			y0 = Math.min(y0, at[h * W + Y]!);
+			y1 = Math.max(y1, at[h * W + Y]!);
 			if (Number.isNaN(first)) {
-				first = at[h * 5 + YAW]!;
+				first = at[h * W + YAW]!;
 			}
-			const r = wrap(at[h * 5 + YAW]! - first);
+			const r = wrap(at[h * W + YAW]! - first);
 			r0 = Math.min(r0, r);
 			r1 = Math.max(r1, r);
 			const dx = x1 - x0;
 			const dy = y1 - y0;
-			if (dx * dx + dy * dy > most * most || r1 - r0 > STAYS.turn) {
+			if (
+				r1 - r0 > STAYS.turn ||
+				(dx * dx + dy * dy > most * most &&
+					(dx * dx + dy * dy > STAYS.far * STAYS.far * size * size ||
+						over(at, a, (x0 + x1) / 2, (y0 + y1) / 2) ||
+						over(at, h, (x0 + x1) / 2, (y0 + y1) / 2)))
+			) {
 				return h;
 			}
 		}
@@ -1226,14 +1257,14 @@ export const stepsOn = (
 			let y = 0;
 			let turned = 0;
 			const at = spotOf(foot, a);
-			const first = at[a * 5 + YAW]!;
+			const first = at[a * W + YAW]!;
 			for (let h = a; h < b; h++) {
 				spotOf(foot, h);
-				const k = at[h * 5 + FLAT]!;
+				const k = at[h * W + FLAT]!;
 				w += k;
-				x += at[h * 5 + X]! * k;
-				y += at[h * 5 + Y]! * k;
-				turned += wrap(at[h * 5 + YAW]! - first) * k;
+				x += at[h * W + X]! * k;
+				y += at[h * W + Y]! * k;
+				turned += wrap(at[h * W + YAW]! - first) * k;
 			}
 			out.push({ a, b, x: x / w, y: y / w, yaw: first + turned / w });
 		};
@@ -1261,7 +1292,7 @@ export const stepsOn = (
 					const b = stays(foot, a, j);
 					let sum = 0;
 					for (let h = a; h < b; h++) {
-						sum += spotOf(foot, h)[h * 5 + FLAT]!;
+						sum += spotOf(foot, h)[h * W + FLAT]!;
 					}
 					if (sum > best) {
 						best = sum;
@@ -1331,7 +1362,7 @@ export const stepsOn = (
 				);
 				let peak = 0;
 				for (let h = s.b; h < n.a; h++) {
-					peak = Math.max(peak, spotOf(foot, h)[h * 5 + UP]!);
+					peak = Math.max(peak, spotOf(foot, h)[h * W + UP]!);
 				}
 				if (
 					far < SWINGS.near * size &&

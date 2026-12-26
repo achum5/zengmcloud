@@ -735,6 +735,28 @@ const RICHFIELD = {
 const cavsFrom = (from: number, to: number) => [
 	{ abbrev: "CLE", region: "Cleveland", from, to },
 ];
+const SUNS = {
+	cream: "#b7ae9f",
+	plaster: "#d6cfbd",
+	panel: "#e6e3da",
+	gold: "#8f8677",
+	trim: "#d8d3c6",
+	wood: "#b98236",
+	tread: "#6d6a64",
+	riser: "#4c4a47",
+	slab: "#8b887f",
+	concreteL: "#cbc7bb",
+	tunnelWall: "#2f4a50",
+	steel: "#6d6b67",
+	ceiling: "#c3b9a6",
+	slats: "#d8cfb8",
+	boxFront: "#a8261f",
+};
+const SUNS_FLOOR = { side: 8, end: 8, color: "#8b887f" };
+const sunsFrom = (from: number, to: number) => [
+	{ abbrev: "PHO", region: "Phoenix", from, to },
+	{ abbrev: "PHX", region: "Phoenix", from, to },
+];
 const MECCA_FLOOR = { side: 6, end: 8, color: "#8a8983" };
 const bucksFrom = (from: number, to: number) => [
 	{ abbrev: "MIL", region: "Milwaukee", from, to },
@@ -1707,6 +1729,42 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		colors: RICHFIELD,
 		floor: MECCA_FLOOR,
 		board: "richfieldCube",
+	},
+	// Arizona Veterans Memorial Coliseum (the Suns' from their first fall, 1968, to the
+	// spring of 1992), off Bob Busser's photos of 1984 to 1991, one of a full house in
+	// the cube's years, stills of 1975 to 1990 and of the empty hall of 2021, and its own
+	// seating chart: an oval under a saddle roof, thirty rows up along the sides, eight
+	// at the ends. A small cube in the 1970s; the bank's cube and the mural by 1984; the
+	// long boards at the ends by 1989, the black chairs at the left end gone then. (The
+	// years between: ours.)
+	sunsColiseum: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: sunsFrom(1969, 1981),
+		colors: SUNS,
+		floor: SUNS_FLOOR,
+		board: "sunsPlain",
+	},
+	sunsColiseum82: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "sunsColiseum",
+		homes: sunsFrom(1982, 1988),
+		// (Its columns and the ledge along the wall terracotta then.)
+		colors: { ...SUNS, gold: "#a5543c" },
+		floor: SUNS_FLOOR,
+		board: "sunsCube",
+	},
+	phoenixColiseum: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: sunsFrom(1989, 1992),
+		colors: SUNS,
+		floor: SUNS_FLOOR,
+		board: "sunsEnds",
 	},
 	// The Summit (the Rockets' from its first fall, 1975, to the spring of 2003; the
 	// Compaq Center from 1998), off photos of games and of the empty hall of 1990,
