@@ -374,6 +374,7 @@ import {
 	PASS_SCR_OUT,
 	PASS_SCR_TILL,
 	type PassMate,
+	PASS_SCR_HIS,
 	PASS_SCR_SHOT,
 	passScreenOdds,
 	passScreenShot,
@@ -466,6 +467,17 @@ import {
 	ONE_W,
 	oneFloor,
 } from "./oneNear.ts";
+import {
+	SEE_BAND,
+	SEE_CATCH,
+	SEE_NEAR,
+	SEE_NEXT,
+	SEE_ON,
+	SEE_RIM,
+	SEE_SCREEN,
+	SEE_W,
+	seeRoom,
+} from "./seeComing.ts";
 import {
 	ACT_TRIES,
 	actRoom,
@@ -560,6 +572,7 @@ import {
 	USE_TO_BAND,
 	USE_TO_KEEP,
 	USE_TO_TAU,
+	USE_AT_HIM,
 	USE_TO_W,
 	USE_W,
 	wayTo,
@@ -763,8 +776,10 @@ const HAS_ROOM = 2;
 // the one on the ball after the other three times in five.)
 const OFF_FIRST = 6;
 // A ball screen for the man about to shoot is set this long before his shot at
-// the latest, tenths, or this little later: see waitFor.
-const SHOT_SCREEN = 7;
+// the latest, tenths, or this little later: see waitFor. (7 was too soon: with
+// half of his touches under 2.5 s most of his had no time left to come, and
+// NBA shooters went up right as it freed them.)
+const SHOT_SCREEN = 3;
 const SHOT_SCREEN_LATE = 2;
 // (Off the ball and this far out or farther, ft, he is still coming up the
 // floor: no going in behind the help yet.)
@@ -1020,6 +1035,25 @@ const SCREEN_INTO = { last: 8, on: 4, near: 1.5, step: 3.4, more: 0.8 };
 // middle and this many spreads, all but 1 in 200 of them. From when 4 in 5
 // would have, .8, he came late, now that he goes no faster than he can.)
 const COME_FIRST_Z = 2.6;
+// A BALL SCREEN IN TIME. Planned to start at a time of its own, whoever was to
+// set it and wherever he was, one in two of ours for the man about to shoot was
+// never set: its screener still on his way as the man was off to his next place,
+// or went up. He was by the ball with nobody screened, too: most of what put two
+// mates within 12 ft of it. So it starts no sooner than its screener can be
+// there, as quick as NBA ones a little quicker than the middle came (`z`
+// spreads), and no later than the man still has the time to use it before he is
+// to be off to a place inside: `out` ft from the rim at `pace` ft/s.
+const SCR_IN_TIME = { z: -0.7, out: 20, pace: 13 };
+// (He lets it go once he has been at it so many times as long as it was to take
+// him, and `more` tenths, if he is `off` ft or more from his spot yet: the man
+// it is for went elsewhere, and he trailed him about.)
+const COME_GIVE = { times: 1.2, more: 5, off: 3 };
+// ASKED AGAIN. What to run is asked as he catches it and after each one run.
+// With nothing said then he stood with it for the rest of his touch, however
+// long: NBA men with it 4 s and more had a screen come to them all along. So
+// with nothing on, `after` tenths since it was last asked and `left` left yet,
+// `out` ft from the rim, it is asked again whether one comes.
+const ASK_AGAIN = { after: 12, left: 8, out: [21, 36] } as const;
 // (The last of the way to his shot, tenths: he is not held to going on easily.)
 const SHOT_ITS_OWN = 20;
 // (Off a set screen: tenths after the man it is for went by, once this many
@@ -4980,6 +5014,8 @@ export const playLearned = (
 		z?: number;
 		// (Not on his way to it yet.)
 		stays?: boolean;
+		// (Let go if he isn't there by then: COME_GIVE.)
+		till?: number;
 	};
 	const screens: { t: number; s: number; u: number }[] = [];
 	let nScrP = 0;
@@ -6009,25 +6045,24 @@ export const playLearned = (
 	// from then; it is the first action of that touch.
 	const passScr = cfg.passScreen ?? PASS_SCREEN;
 	let withPass: { s: number; u: number; at: number } | undefined;
-	let passAsked = false;
 	const screenWithPass = (
 		t: number,
 		from: number,
 		p: { to: number; c: number; x: number; y: number; hand: boolean },
 	) => {
 		withPass = undefined;
-		passAsked = false;
 		const out = Math.hypot(p.x - RIM_X, p.y - RIM_Y);
 		if (
 			passScr <= 0 ||
 			!N.actions ||
 			out < PASS_SCR_OUT[0] ||
 			out >= PASS_SCR_OUT[1] ||
-			(p.to === shooter && rel - p.c <= PASS_SCR_SHOT)
+			// (Nor for one thrown it to post up: he works on his man alone.)
+			(p.to === shooter &&
+				(rel <= p.c || (postL > 0 && rel - p.c <= postL + OWN_SLACK)))
 		) {
 			return;
 		}
-		passAsked = true;
 		const who: number[] = [];
 		const lg = [0];
 		const is: PassMate[] = [];
@@ -6088,7 +6123,10 @@ export const playLearned = (
 		);
 		// (And the ball in his hands till it is set and he is off it, with time
 		// left to get it to the man who shoots it.)
-		if (rel - at < SCR_ON.run + PASS_SCR_SHOT) {
+		if (
+			rel - at <
+			SCR_ON.run + (p.to === shooter ? PASS_SCR_HIS : PASS_SCR_SHOT)
+		) {
 			return;
 		}
 		withPass = { s, u: p.to, at };
@@ -6142,7 +6180,6 @@ export const playLearned = (
 		) {
 			return;
 		}
-		passAsked = true;
 		const f = t - 3;
 		const man = {
 			out: r,
@@ -6189,6 +6226,23 @@ export const playLearned = (
 		}
 		withPass = { s, u: holder, at };
 	};
+	// (How a screener is coming, before any screen of his is laid: off the
+	// defender it is to be set on, for off its spot.)
+	const cameFrom = (s: number, u: number, g: number, t: number): Coming => {
+		const f = Math.max(0, t - 2);
+		const spot = Math.max(0, manApart(t, s, g) - SCREEN_SPOT.r);
+		const man = manApart(t, s, u);
+		return {
+			spot,
+			man,
+			nearSpot: Math.max(0, manApart(f, s, g) - SCREEN_SPOT.r) - spot,
+			nearMan: manApart(f, s, u) - man,
+		};
+	};
+	// (When it was last asked what to run, and whether only for a ball screen:
+	// ASK_AGAIN.)
+	let askedAt = -1;
+	let askMore = false;
 	const planAction = (
 		t: number,
 		ctx0: Float32Array,
@@ -6202,14 +6256,10 @@ export const playLearned = (
 			t === touchAt && withPass?.u === holder && mates.includes(withPass.s)
 				? withPass
 				: undefined;
-		const soonest =
-			t === touchAt && passAsked
-				? Math.ceil((t === t0 ? UP_SCR_TILL : PASS_SCR_TILL) / 2)
-				: 0;
 		if (t === touchAt) {
 			withPass = undefined;
-			passAsked = false;
 		}
+		askedAt = t;
 		dropNext(t);
 		scrUntil = until;
 		const { xy, nearD, logit, E } = askActions(t, ctx0, per0, mates, until);
@@ -6250,6 +6300,11 @@ export const playLearned = (
 						? -Infinity
 						: logit[y]! + AO[1]! * rate
 					: logit[y]! + AO[actTy(y)]!;
+		}
+		for (let y = 1; askMore && y < logit.length; y++) {
+			if (actTy(y) !== 1) {
+				logit[y] = -Infinity;
+			}
 		}
 		// (A ball screen by who sets it: SCR_WHO.)
 		const who = cfg.scrWho ?? SCR_WHO;
@@ -6306,7 +6361,7 @@ export const playLearned = (
 				rimX: RIM_X,
 				rimY: RIM_Y,
 			};
-			for (let y = 16; y < logit.length; y++) {
+			for (let y = 16; y < logit.length && !askMore; y++) {
 				const [u, s] = actionMen(y, mates);
 				logit[y] =
 					all +
@@ -6363,6 +6418,20 @@ export const playLearned = (
 			}
 			return all > 0 ? after / all : 0;
 		};
+		// (The latest a ball screen can start for him to use it: SCR_IN_TIME.)
+		let used = until;
+		if (keysAt > t) {
+			const k = (keysAt * 10 + holder) * 2;
+			const to = Math.hypot(S.KXY[k]! - RIM_X, S.KXY[k + 1]! - RIM_Y);
+			used = Math.min(
+				used,
+				keysAt - (10 * Math.max(0, SCR_IN_TIME.out - to)) / SCR_IN_TIME.pace,
+			);
+		}
+		if (holder === shooter && !(plan && plan.j !== holder)) {
+			used = Math.min(used, rel - SHOT_SCREEN);
+		}
+		const screenBy = Math.floor((used - t) / 2) + 1;
 		const lo = new Int32Array(logit.length);
 		const top = new Int32Array(logit.length).fill(hi);
 		for (let y = 4; y < logit.length; y++) {
@@ -6389,7 +6458,15 @@ export const playLearned = (
 			) {
 				top[y] = hiHis;
 			}
-			let least = ty === 1 ? soonest : 0;
+			let least = 0;
+			// (A ball screen while there is still time to use it, and no sooner
+			// than its screener can be there, going as he is: SCR_IN_TIME.)
+			if (ty === 1) {
+				top[y] = Math.min(top[y]!, screenBy);
+				const s = actionMen(y, mates)[0]!;
+				const come = cameFrom(s, holder, nearD(holder), t);
+				least = comeIn(come, SCR_IN_TIME.z) / 2;
+			}
 			// (One off the ball no sooner than the three of them can be there.)
 			if (ty === 3) {
 				const [u, v] = actionMen(y, mates);
@@ -6939,6 +7016,15 @@ export const playLearned = (
 		if (!sc.stays) {
 			sc.z = (sc.z ?? comeZ(coming, was - t)) * COME_KEEP;
 			due = t + Math.max(1, Math.round(comeIn(coming, sc.z)));
+			// (He has gone after him long enough and is no nearer: he lets it
+			// go. COME_GIVE.)
+			sc.till ??= t + (due - t) * COME_GIVE.times + COME_GIVE.more;
+			if (t > sc.till && coming.spot > COME_GIVE.off) {
+				dropNext(t);
+				planNone(t);
+				keysFrom(t);
+				return;
+			}
 		}
 		// (And in time for it to be used before he is to throw it or shoot, if
 		// the screener can be there by then: not come up to him for nothing.)
@@ -8961,6 +9047,26 @@ export const playLearned = (
 			nScrP++;
 			nScrT++;
 			runNext(t);
+		}
+		// (Still his, out there, and nothing on: asked again whether one comes to
+		// screen for him - ASK_AGAIN.)
+		if (
+			N.actions &&
+			!flight &&
+			holder >= 0 &&
+			!scrNext &&
+			!(scrHeld && t < scrHeld.end) &&
+			t >= actAt + ACT_AFTER &&
+			t - askedAt >= ASK_AGAIN.after &&
+			t < scrUntil - ASK_AGAIN.left &&
+			!plan?.hand &&
+			!posting(t) &&
+			rimFrom(t, holder) >= ASK_AGAIN.out[0] &&
+			rimFrom(t, holder) < ASK_AGAIN.out[1]
+		) {
+			askMore = true;
+			runNext(t);
+			askMore = false;
 		}
 		// (Off a screen: not when a handoff to his next man is to come.)
 		if (lookOn && !flight && holder >= 0 && (actAt < t || ranTy !== 2)) {
@@ -11172,6 +11278,105 @@ export const playLearned = (
 					hfR = fl;
 				}
 			});
+			// HE SEES IT COMING (seeComing.ts): on his way to where he and another
+			// of them will be by the ball, or by its next catch as it is caught, he
+			// eases off now.
+			apart(() => {
+				if (
+					(cfg.seeW ?? SEE_W) <= 0 ||
+					!off[i] ||
+					i === holder ||
+					scr ||
+					goal ||
+					cutOn[i] ||
+					(cH !== 0 && !mateOn) ||
+					(holder >= 0 && posting(t))
+				) {
+					return;
+				}
+				const was = Math.max(0, t - 2);
+				// (Where man m is `on` tenths on, going as he is.)
+				const goes = (m: number, on: number, c: 0 | 1): number => {
+					const a = gen[(t * 10 + m) * 2 + c]!;
+					return a + ((a - gen[(was * 10 + m) * 2 + c]!) / 2) * on;
+				};
+				const offAt = (x: number, y: number, m: number, on: number) =>
+					Math.hypot(goes(m, on, 0) - x, goes(m, on, 1) - y);
+				// (How much farther off x, y, where man `who` has it then.)
+				const room = (who: number, on: number, x: number, y: number) => {
+					if (Math.hypot(x - RIM_X, y - RIM_Y) < SEE_RIM) {
+						return 0;
+					}
+					const mine = offAt(x, y, i, on);
+					if (mine >= SEE_NEAR) {
+						return 0;
+					}
+					let most = 0;
+					for (let j = 0; j < 10 && most === 0; j++) {
+						if (off[j] && j !== i && j !== who) {
+							const comes =
+								scrNext?.s === j &&
+								!scrNext.stays &&
+								scrNext.u === who &&
+								scrNext.at - t <= on + SEE_SCREEN;
+							most = seeRoom(
+								mine,
+								comes ? 0 : offAt(x, y, j, on),
+								comes || j === holder || inScreen(j, t) || !!cutOn[j],
+								on,
+								AHEAD,
+							);
+						}
+					}
+					return most;
+				};
+				let more = 0;
+				let px = 0;
+				let py = 0;
+				if (
+					holder >= 0 &&
+					rimFrom(t, holder) < ONE_RIM[1]! &&
+					!(plan && i === plan.j && plan.c - t < SEE_NEXT)
+				) {
+					more = room(
+						holder,
+						SEE_ON,
+						goes(holder, SEE_ON, 0),
+						goes(holder, SEE_ON, 1),
+					);
+					px = wayAt(holder, t + AHEAD, 0);
+					py = wayAt(holder, t + AHEAD, 1);
+				}
+				if (
+					plan &&
+					i !== plan.j &&
+					plan.c > t &&
+					plan.c - t <= SEE_CATCH &&
+					plan.lx - RIM_X < ONE_RIM[1]!
+				) {
+					const m = room(plan.j, plan.c - t, plan.lx, plan.ly);
+					if (m > more) {
+						more = m;
+						px = plan.lx;
+						py = plan.ly;
+					}
+				}
+				if (more <= 0) {
+					return;
+				}
+				// (Of this and his room now, the one that asks more of him.)
+				const on = (x: number, y: number) => offAt(x, y, i, AHEAD);
+				const w = cfg.seeW ?? SEE_W;
+				if (!mateOn || more > cA - on(cX, cY)) {
+					cX = px;
+					cY = py;
+					cA = on(px, py) + more;
+					cB = cA + SEE_BAND;
+				}
+				cW = mateOn ? Math.max(cW, w) : w;
+				mateOn = true;
+				cH = AHEAD;
+			});
 			// ROOM WHERE IT IS GOING (clearOut.ts): nor any nearer the place it
 			// is to be caught next than his own share of NBA mates who stood as
 			// far from that, that long before. Of the two, the one he would
@@ -12053,7 +12258,7 @@ export const playLearned = (
 							scrGap = tau >= 0 ? 0 : kg;
 							const toW = cfg.useToW ?? USE_TO_W;
 							if (toW > 0 && (ts > 0 || tau >= 0)) {
-								const v = normalCdf(useZ.toU);
+								const v = normalCdf(useZ.toU + (tau < 0 ? USE_AT_HIM.up : 0));
 								uiA = wayTo(at, to, Math.max(0, v - USE_TO_BAND));
 								uiB = wayTo(at, to, Math.min(1, v + USE_TO_BAND));
 								const x = gen[(t * 10 + usK) * 2]! - x0;
@@ -12061,7 +12266,7 @@ export const playLearned = (
 								const d = Math.max(1e-6, Math.hypot(x, y));
 								uiX = (x * c + y * s) / d;
 								uiY = (-x * s + y * c) / d;
-								uiW = toW;
+								uiW = tau < 0 ? toW * USE_AT_HIM.w : toW;
 							}
 							usKey = 1 + usK + (tau >= 0 ? 20 : ts > 0 ? 0 : 10);
 						}

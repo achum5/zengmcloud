@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2246,
+		date: "2026-12-26",
+		text: "In 3D games, teams set about as many screens for the player with the ball as NBA teams do. The player with the ball now waits for the screen and goes right at it, one comes in time for a shooter to use, and teammates move out of the way sooner, so there is less of a crowd around the ball.",
+	},
+	{
 		n: 2245,
 		date: "2026-12-26",
 		text: "In 3D games, the player with the ball now moves the way real NBA players did on game film too: dribbling, holding it, rising into jump shots, and catching and throwing passes. Players on the run also no longer skip about one step in four.",
