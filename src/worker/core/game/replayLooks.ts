@@ -189,6 +189,7 @@ export const venueName = ({
 	city,
 	state,
 	sign,
+	signEnd,
 	board,
 	ads,
 }: VenueName): VenueName => ({
@@ -196,6 +197,7 @@ export const venueName = ({
 	...(city ? { city } : {}),
 	...(state ? { state } : {}),
 	...(sign ? { sign } : {}),
+	...(signEnd ? { signEnd } : {}),
 	...(board ? { board } : {}),
 	...(ads?.length ? { ads } : {}),
 });

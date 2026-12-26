@@ -134,6 +134,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	crisler: [0.115, 0.06],
 	// (College: Neville Arena, 124 pictures of 36 home games, 2024 to 2026.)
 	neville: [0.092, 0.05],
+	// (College: Hilton Coliseum, 113 pictures of 37 home games, 2023 to 2026.)
+	hilton: [0.085, 0.036],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -382,6 +384,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	moody: [0.076, 1.1],
 	crisler: [0.116, 1.1],
 	neville: [0.078, 1.1],
+	hilton: [0.101, 1.1],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;
