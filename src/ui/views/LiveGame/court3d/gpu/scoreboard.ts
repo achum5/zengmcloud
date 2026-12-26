@@ -155,7 +155,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // them, the name standing round its top (its build_hopper); the Xfinity Center's
 // loop of screen round a box with round corners, the score under it and the
 // names over it, four in under that and the building's name on its top (its
-// build_pillow too).
+// build_pillow too); Carver-Hawkeye Arena's four leaning in at their feet, a
+// painted badge in each corner between them, a round mark under it, a long one over
+// each side's upper seats and each end's (its build_facet).
 // Before there were screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
@@ -241,6 +243,7 @@ export const BUILDING_BOARDS = [
 	"hopper",
 	"bolster",
 	"convex",
+	"facet",
 	"sails",
 	"taper",
 	"billow",
@@ -572,6 +575,7 @@ const FILES: Record<BoardFile, number> = {
 	hopper: 1,
 	bolster: 1,
 	convex: 2,
+	facet: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,

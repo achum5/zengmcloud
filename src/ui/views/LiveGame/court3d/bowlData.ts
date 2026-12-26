@@ -3125,6 +3125,32 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#4a4845",
 		},
 	},
+	// Carver-Hawkeye Arena in Iowa City (Iowa, its reference pictures:
+	// 3-large-carver): one smooth oval of seats sunk in the ground up to an open
+	// walk, black chairs pulled out on the floor along the sides, the students' own
+	// stand behind one basket; a roof of eight sides hung from white trusses, two
+	// cloths let into its middle, round ducts at its corners.
+	carver: {
+		v: 1,
+		tier: 3,
+		board: "facet",
+		homeBench: "right",
+		colors: {
+			concrete: "#77766f",
+			tread: "#66675f",
+			riserL: "#6f7068",
+			concreteL: "#7c7d74",
+			slab: "#8d8a82",
+			cream: "#d9d3c2",
+			panel: "#cfcabb",
+			boxFront: "#4a4e56",
+			slats: "#b9b4a4",
+			ceiling: "#8c897f",
+			plaster: "#54585e",
+			tunnelWall: "#2a2c30",
+			steel: "#d5d0c0",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

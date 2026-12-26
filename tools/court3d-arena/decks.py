@@ -99,7 +99,8 @@
 #     (a corner's way out to the floor; open: how high the wall behind it
 #     starts, the way on in under it; or {q: (first quarter, second), rows,
 #     lines: (line, line)}: from one line on the plan in the one quarter on
-#     along the path to another in the other); wall (its front's and ends'
+#     along the path to another in the other); unrailed [span, ...]: none of its rail
+#     there, another deck's rows right before it; wall (its front's and ends'
 #     material, foot: their bottom, lip: how far over the first row; jut:
 #     (material, lip) where a row further back runs on past the ones in front
 #     of it; ends [(from D, material - a pair: its left
@@ -746,6 +747,7 @@ def build(k, spec):
             always = []  # gaps through every row
             for g in dk.get("gaps", ()):
                 always += [((a + b) / 2, (b - a) / 2) for a, b in spans(g)]
+            unrailed = [((a + b) / 2, (b - a) / 2) for g in dk.get("unrailed", ()) for a, b in spans(g)]
             shorts = []  # (u, half, rows)
             for g, n in dk.get("short", ()):
                 shorts += [((a + b) / 2, (b - a) / 2, n) for a, b in spans(g)]
@@ -969,7 +971,8 @@ def build(k, spec):
                             if lp:
                                 band(dk.get("cap", "black"), part, d_(D[r]), z1, d_(D[r] + 0.5), z1)
                         if dk.get("rail") and not r:
-                            rail(part, D[r] + 0.25, z + lip, dk["rail"], dk.get("railMat", RAILS))
+                            for on in cut(part, unrailed) if unrailed else [part]:
+                                rail(on, D[r] + 0.25, z + lip, dk["rail"], dk.get("railMat", RAILS))
                 for c in cuts_:
                     # (The corners of the treads left out along a cut.)
                     if c[0][0] <= r < c[0][1]:

@@ -130,7 +130,8 @@ describe("where a building's rows meet the scorer's table", () => {
 				// is its rink's boards, 17.5 ft from the sideline, and the old
 				// Chicago Stadium's 16. In the Forum it is a row of chairs along the
 				// foot of the stand, 18 ft from it. In the Crisler Center the students'
-				// rolled-out rows begin 17.7 ft off the line, wood all the way there.)
+				// rolled-out rows begin 17.7 ft off the line, wood all the way there;
+				// Carver-Hawkeye Arena's chairs 18.2, off its broadcasts.)
 				assert.isAbove(
 					first,
 					(b.secondRow ? SECOND_ROW_BACK : TABLE_SEAT_Y) -
@@ -150,6 +151,7 @@ describe("where a building's rows meet the scorer's table", () => {
 							spectrum83: 7.5,
 							spectrum: 7.5,
 							crisler: 7.5,
+							carver: 8.5,
 						}[key] ?? 6.5),
 					key,
 				);

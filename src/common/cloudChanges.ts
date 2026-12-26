@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2283,
+		n: 2284,
 		date: "2026-12-26",
 		text: "In 3D games, fast breaks are run more like the NBA's: the ball is pushed up the floor and given up near the basket more often, instead of thrown over everybody to a teammate running in for a layup, and a player who wins the ball takes off with it sooner.",
+	},
+	{
+		n: 2283,
+		date: "2026-12-26",
+		text: "Iowa's arena is in 3D: Carver-Hawkeye Arena in Iowa City as it is this season, its one big oval of seats sunk in the ground under the white trusses and round gold ducts, with this season's scoreboard and the long boards over the seats at their real sizes, the students' stand behind the basket, and its real section letters.",
 	},
 	{
 		n: 2282,
