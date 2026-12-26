@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2232,
+		date: "2026-12-26",
+		text: "In 3D games, the player with the ball no longer wanders back out toward half court with it. He holds his ground while a screen comes, and players who just passed stay with the play.",
+	},
+	{
 		n: 2229,
 		date: "2026-12-26",
 		text: "In 3D games, players throw far fewer long passes over the defense, close to how many NBA teams throw. They come nearer to each other before the ball is thrown, and a player who has just passed moves on instead of getting it straight back.",
