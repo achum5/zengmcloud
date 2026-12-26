@@ -1628,6 +1628,9 @@ export const placeMark = (
 // it - across it, or down it, whichever the two sides of it are more alike
 // (a stripe down him runs on through one, a band across his chest too).
 const MARK_EDGE = 0.75;
+// How unlike what is over it and what is under it are, at most, to be blended
+// into each other (red, green and blue together).
+const UNLIKE = 90;
 const withoutMarks = (art: KitArt, marks: readonly KitMark[]): KitArt => {
 	const s = art.scale;
 	const W = ART_W * s;
@@ -1673,7 +1676,14 @@ const withoutMarks = (art: KitArt, marks: readonly KitMark[]): KitArt => {
 			for (let x = x0; x < x1; x++) {
 				const [a, b, f] = byRow
 					? [o(x0 - 1, y), o(x1, y), (x - x0 + 1) / (x1 - x0 + 1)]
-					: [o(x, y0 - 1), o(x, y1), (y - y0 + 1) / (y1 - y0 + 1)];
+					: [
+							o(x, y0 - 1),
+							o(x, y1),
+							// (A name's letters, right under one, don't run up into it.)
+							apartOf(o(x, y0 - 1), o(x, y1)) > UNLIKE
+								? 0
+								: (y - y0 + 1) / (y1 - y0 + 1),
+						];
 				for (let c = 0; c < 4; c++) {
 					data[o(x, y) + c] = data[a + c]! + (data[b + c]! - data[a + c]!) * f;
 				}
