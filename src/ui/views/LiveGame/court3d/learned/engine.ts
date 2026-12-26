@@ -43,6 +43,7 @@ import {
 	RUN_W,
 	type CloseRun,
 	closeRunTo,
+	RUN_LEAST,
 	shotFrame,
 	stillOn,
 } from "./closeRuns.ts";
@@ -9507,12 +9508,21 @@ export const playLearned = (
 			let shotOn = false;
 			// (On one man's run out at him: closeRuns.ts.)
 			let onRun = false;
+			// (A man who has his own steps leaves them for one only from so far off
+			// him, and then stays on it.)
+			const runsOut = (): boolean =>
+				!byOwn ||
+				(runOn?.i === i && runOn.rel === rel) ||
+				Math.hypot(
+					x0 - gen[(t * 10 + shooter) * 2]!,
+					y0 - gen[(t * 10 + shooter) * 2 + 1]!,
+				) >= RUN_LEAST;
 			apart(() => {
 				if (
 					closeW > 0 &&
 					!off[i] &&
 					toRel >= 1 &&
-					((!byOwn &&
+					((runsOut() &&
 						i === S.MU[t * 10 + shooter] &&
 						toRel <= CLOSE_TAB[0]!.length) ||
 						(i === onShooter && toRel <= ON_FROM))
@@ -9588,6 +9598,12 @@ export const playLearned = (
 						cY = run.to.y;
 						cA = 0;
 						cB = RUN_BAND;
+						return;
+					}
+					// (Nor is he told how near to be: his own steps have that.)
+					if (byOwn && i !== onShooter) {
+						cH = 0;
+						shotOn = false;
 						return;
 					}
 					let front = false;

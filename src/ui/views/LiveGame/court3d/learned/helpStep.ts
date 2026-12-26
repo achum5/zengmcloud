@@ -12,6 +12,11 @@
 // Half the stretches they learn from are our own offenses for that
 // (guardStep.ts): against those they left the way in open twice as often
 // as NBA defenses do.
+//
+// How near the second man is to one with his back to the basket, how near his
+// own man is to a jump shooter, and how much of the time nobody is in the way
+// in, are asked of them outright: left to come out by themselves, helpers
+// stood within 8 ft of a post-up near half the time (NBA a third).
 import { goes, looks, sees, seesWay, type StepNet } from "./stepNet.ts";
 
 type Way = [number, number];

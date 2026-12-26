@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2219,
+		date: "2026-12-25",
+		text: "In 3D games, team defense looks more like the NBA's. A man backing his defender down near the basket gets to go one on one more often, with the other defenders staying home until he makes his move. Running back, defenders pick up whoever is closest and trade men on the way, so two of them end up on the same man less often and the lane is closed sooner.",
+	},
+	{
 		n: 2218,
 		date: "2026-12-25",
 		text: "Michigan plays its 3D home games in the Crisler Center: the two rings of navy seats, the walk between them under its wall of light wood, the students' rolled-out rows behind the benches, the tunnel with the maize M's and the eight-sided scoreboard with CRISLER ARENA in lights, all to their real sizes and with the real section and row numbers. Some other schools with 12,500 to 15,000 seats get the same building in gray.",
