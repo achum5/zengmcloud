@@ -7,7 +7,7 @@ import {
 	loyaltyRaw,
 	teamPerformanceRaw,
 } from "../player/moodComponents.ts";
-import { MOOD_SLOPE } from "./tradePenalty.ts";
+import { MOOD_SLOPE } from "../../../common/tradeMood.ts";
 
 // THE RE-SIGNING FORECAST, on vanilla's rules (docs/smart-cpu.md, League 12).
 // When his contract runs out, a player re-signs with his team only if he is

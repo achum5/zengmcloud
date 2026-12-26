@@ -13,6 +13,14 @@ export const TRADE_MOOD_THRESHOLD = 5;
 export const tradeMoodRaw = (blended: number) =>
 	Math.min(-(blended - TRADE_MOOD_THRESHOLD) / 4, 0);
 
+// The mood model's own curve (player.moodInfo: probWilling =
+// 1 / (1 + exp(-0.7 * mood))): log odds of being willing per point of mood.
+export const MOOD_SLOPE = 0.7;
+
+// A chance of being willing, moved by that much mood.
+export const shiftWilling = (prob: number, moodShift: number) =>
+	1 / (1 + Math.exp(-(Math.log(prob / (1 - prob)) + MOOD_SLOPE * moodShift)));
+
 // One player traded away, as his team's season row keeps him.
 export type TradedAwayEntry = {
 	pid: number;
@@ -63,6 +71,8 @@ export type TradeMoodInfo = TradeMoodNumbers & {
 	tid: number;
 	factor: number;
 	factorLoyal: number | undefined;
+	// Whether players can turn a team down at all in this league.
+	canRefuse: boolean;
 	threshold: number;
 	// The players the "after" numbers trade away, with what each would add.
 	adding: TradedAwayEntry[];

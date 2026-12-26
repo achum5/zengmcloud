@@ -16,6 +16,17 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2253,
+		date: "2026-12-26",
+		text: "The Players traded away window on the trade screens is much simpler: it says right away whether there is a mood penalty, with a bar that shows how close the team is to one. Tap a season to see its players. The new ? explains the whole trade penalty: when it starts, how much each player counts, and how bad it gets.",
+	},
+	{
+		n: 2252,
+		date: "2026-12-26",
+		text: "In 3D games, players on offense start and stop more smoothly, the way NBA players do. Passes lead a player to where he's going, so he eases into the catch instead of running into it and stopping short, and players near the basket walk out of the lane in time instead of sprinting out as the three seconds run down.",
+		quiet: true,
+	},
+	{
 		n: 2251,
 		date: "2026-12-26",
 		text: "In real-players leagues, the Pacers play their 3D home games from 1975 to 1999 in Market Square Arena, to its real sizes: a round building under a dome, two rings of seats with the upper one climbing highest along the sides, the section numbers on the round wall, the ring of lights over the court and the big doors behind one basket. The seats are orange until 1995 and navy after. The early scoreboard is all lamps, with signs on a square turned cornerwise under it; from 1985 on there is one with a picture in its middle, video screens at both ends and a board with every player's fouls and points.",

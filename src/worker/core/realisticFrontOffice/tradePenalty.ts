@@ -1,4 +1,5 @@
 import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts";
+import { shiftWilling } from "../../../common/tradeMood.ts";
 import { g, helpers } from "../../util/index.ts";
 import { signingDifficulty } from "../../util/difficulty.ts";
 
@@ -40,18 +41,13 @@ export const moodShiftFromTrading = (
 	);
 };
 
-// The mood model's own curve (player.moodInfo: probWilling =
-// 1 / (1 + exp(-0.7 * mood))): log odds of being willing per point of mood.
-export const MOOD_SLOPE = 0.7;
-
 // A re-signing chance moved by that much mood, on the mood model's curve.
 export const shiftRetention = (retention: number, moodShift: number) => {
 	if (moodShift === 0 || retention >= 1) {
 		return retention;
 	}
 	const p = Math.min(1 - 1e-6, Math.max(1e-6, retention));
-	const logit = Math.log(p / (1 - p)) + MOOD_SLOPE * moodShift;
-	return 1 / (1 + Math.exp(-logit));
+	return shiftWilling(p, moodShift);
 };
 
 // How hard trading hits one player's mood, as player/moodComponents.ts

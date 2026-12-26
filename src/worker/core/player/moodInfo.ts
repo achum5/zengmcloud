@@ -5,6 +5,7 @@ import moodComponents from "./moodComponents.ts";
 import { getContractSummaryOrThrow } from "../contract/index.ts";
 import type { FlatContractInfo, Player } from "../../../common/types.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
+import { MOOD_SLOPE } from "../../../common/tradeMood.ts";
 import { last } from "../../../common/utils.ts";
 import { uniformSeed } from "../../../common/random.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
@@ -132,8 +133,8 @@ const moodInfo = async (
 		probWilling = 1;
 		willing = true;
 	} else {
-		// Decrease that 0.7 to make players less likely to be at extremes (1% or 99%) in mood
-		probWilling = 1 / (1 + Math.exp(-0.7 * sumAndStuff));
+		// Decrease MOOD_SLOPE to make players less likely to be at extremes (1% or 99%) in mood
+		probWilling = 1 / (1 + Math.exp(-MOOD_SLOPE * sumAndStuff));
 
 		let seed =
 			tid +
