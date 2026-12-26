@@ -2750,7 +2750,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (!staging) {
 			warmFaces(tl, 1);
 		}
-		stridesSoon(tl, s.t, nextPlan ?? p.keyPlan);
+		// (Under the pregame show already: none of them wanted yet.)
+		if (!staging) {
+			stridesSoon(tl, s.t, nextPlan ?? p.keyPlan);
+		} else if (game.underShow) {
+			stridesSoon(game.underShow, game.underShow.from ?? 0, undefined);
+		}
 		const warmMs = performance.now() - warmFrom;
 		const pt = lk.paint;
 		const cr = lk;

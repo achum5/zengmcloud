@@ -1,15 +1,8 @@
 import { PLAYER } from "../../../common/constants.ts";
-import {
-	recordSeasonLook,
-	type PlayerAppearance,
-} from "../../../common/playerAppearance.ts";
+import { recordSeasonLook } from "../../../common/playerAppearance.ts";
 import type { PlayerWithoutKey } from "../../../common/types.ts";
 import { g } from "../../util/index.ts";
-import {
-	ageFace,
-	familySeed,
-	fixBrownHairOnBlackFace,
-} from "../../util/realisticFaces.ts";
+import { ageFace, familySeed } from "../../util/realisticFaces.ts";
 import { playerInScope } from "./applyFaceAgingToLeague.ts";
 
 // ONE PRESEASON FOR ONE FACE.
@@ -67,39 +60,4 @@ export const agePlayerFace = (
 		familySeed(p.pid, p.relatives),
 	);
 	return true;
-};
-
-// THE BROWN HAIR, TAKEN BACK OUT OF LEAGUES THAT ALREADY HAVE IT.
-//
-// Realistic faces used to give a third of Black players a dark brown that
-// rendered as plainly brown hair (see HAIR_TONES). New faces no longer get
-// it; this corrects the ones already made, every season of them, so the
-// gallery does not show a man's hair going black one year. Only players the
-// game made up - a real player's face may have been picked by hand from his
-// photo, and is left exactly as it is.
-//
-// Returns whether anything changed.
-export const fixBrownHairOnBlackPlayer = (p: PlayerWithoutKey): boolean => {
-	if (
-		__SPORT !== "basketball" ||
-		!g.get("realisticFaces") ||
-		!p.face ||
-		!playerInScope(p, "fictional")
-	) {
-		return false;
-	}
-
-	let changed = fixBrownHairOnBlackFace(p.face);
-
-	if (Array.isArray(p.appearances)) {
-		const fixed = p.appearances.map((entry): PlayerAppearance => {
-			if (entry.face && fixBrownHairOnBlackFace(entry.face)) {
-				changed = true;
-			}
-			return entry;
-		});
-		p.appearances = fixed;
-	}
-
-	return changed;
 };

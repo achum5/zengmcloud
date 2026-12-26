@@ -4,6 +4,7 @@ import { inOnePicture } from "./evaluate.ts";
 import { forNext, nextBegun } from "./keepRound.ts";
 import { bodyOf } from "./poses.ts";
 import { cutAhead, momentAt } from "./scene.ts";
+import { startsOf, withStarts } from "./starts.ts";
 import { compile, gidOf } from "./testGame.ts";
 
 // A CUT WORKED OUT AHEAD (see scene.ts cutAhead): the frame cut to finds next
@@ -12,6 +13,10 @@ import { compile, gidOf } from "./testGame.ts";
 const SEED = "cutAhead";
 const staged = () => {
 	const { tl } = compile(SEED, 24);
+	// (Every man's steps come with a game, as its builder planned them. With
+	// none a cut begins them a moment back, and what was asked for first
+	// decides which moment.)
+	withStarts(tl, startsOf(tl));
 	return {
 		tl,
 		crew: crewFor(

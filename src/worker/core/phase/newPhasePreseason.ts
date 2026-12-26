@@ -41,10 +41,7 @@ import { applyRealTeamInfo } from "../../../common/applyRealTeamInfo.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { choice, randInt, uniform } from "../../../common/random.ts";
 import { env } from "../../util/env.ts";
-import {
-	agePlayerFace,
-	fixBrownHairOnBlackPlayer,
-} from "../player/agePlayerFace.ts";
+import { agePlayerFace } from "../player/agePlayerFace.ts";
 import { SPORTSBOOK_PRESEASON_GRANT } from "../../../common/sportsbook.ts";
 import { collegePreseasonFill } from "../college/portal.ts";
 import { collegeSigningDay } from "../college/recruiting.ts";
@@ -587,22 +584,8 @@ const newPhasePreseason = async (
 		}
 	}
 
-	// Draft prospects waiting in the pool are not aged (their faces were built
-	// for draft day - see catchUpFace), but they carry the old brown hair as
-	// much as anyone does.
-	const prospects = await idb.cache.players.indexGetAll(
-		"playersByTid",
-		PLAYER.UNDRAFTED,
-	);
-	for (const p of prospects) {
-		if (fixBrownHairOnBlackPlayer(p)) {
-			await idb.cache.players.put(p);
-		}
-	}
-
 	// Loop through all non-retired players
 	for (const p of players) {
-		fixBrownHairOnBlackPlayer(p);
 		if (__SPORT === "hockey" && p.numConsecutiveGamesG !== undefined) {
 			p.numConsecutiveGamesG = 0;
 		}

@@ -449,7 +449,7 @@ describe("the real buildings", () => {
 			["OKC", "Oklahoma City", 2026, "oklahomacity"],
 			["NOK", "New Orleans/Oklahoma City", 2006, "oklahomacity"],
 			["HOU", "Houston", 2026, "houston"],
-			["HOU", "Houston", 1995, "houston"],
+			["HOU", "Houston", 1975, "summit"],
 			["MIN", "Minnesota", 2026, "minnesota"],
 			["MIN", "Minneapolis", 1995, "minnesota"],
 			["DET", "Detroit", 2026, "detroit"],
@@ -465,6 +465,13 @@ describe("the real buildings", () => {
 			["SAC", "Sacramento", 2002, "arco"],
 			["SAC", "Sacramento", 2001, "arco92"],
 			["SAC", "Sacramento", 1989, "arco89"],
+			["HOU", "Houston", 1976, "summit"],
+			["HOU", "Houston", 1986, "summit"],
+			["HOU", "Houston", 1987, "summit87"],
+			["HOU", "Houston", 1998, "summit87"],
+			["HOU", "Houston", 1999, "compaq99"],
+			["HOU", "Houston", 2003, "compaq99"],
+			["HOU", "Houston", 2004, "houston"],
 			["IND", "Indiana", 1975, "marketSquare"],
 			["IND", "Indiana", 1984, "marketSquare"],
 			["IND", "Indiana", 1985, "marketSquare85"],
@@ -593,7 +600,10 @@ describe("the real buildings", () => {
 			assert.strictEqual(COLLEGE_BOWLS[key]!.tier, 4);
 			four.add(key);
 		}
-		assert.sameMembers([...four], ["college4", "chaifetz", "moody"]);
+		assert.sameMembers(
+			[...four],
+			["college4", "chaifetz", "moody", "oconnell"],
+		);
 	});
 
 	test("a school's own building, from School Info: the game's, or its branded copy from the file", () => {

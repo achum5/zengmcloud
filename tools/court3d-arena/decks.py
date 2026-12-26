@@ -73,7 +73,8 @@
 #     another ("none": no seats there); paint [(kind, [(quarter, st, from row, to row), ...])] another
 #     between two lines drawn over the rows, from point to point round it;
 #     mix {kind: [(kind, share), ...]} seats of that kind each one of these by
-#     chance: the Smoothie King Center's, of many colors),
+#     chance: the Smoothie King Center's, of many colors; a share (first row's,
+#     last row's) goes from the one to the other on the way up),
 #     aisleKind: the chair beside an aisle's, at each end of a row, where it
 #     is another kind;
 #     handrails: False, none up its aisles; "loops": short ones, a post and a
@@ -1063,7 +1064,7 @@ def build(k, spec):
                 for k0, k1, kd in styles(dk, r, region, a + pads[0], b - pads[1]):
                     if kd == "none":
                         continue
-                    seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
+                    seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind, dk["rows"]) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True) == "loops":
                 # (Short ones, each a post and a loop back down from its head,
@@ -1137,10 +1138,11 @@ def build(k, spec):
 
         return kd
 
-    def mixed(mix, r, kind):
+    def mixed(mix, r, kind, rows):
         # (mix: seats of many colors, no two alike in a row's order - each its
         # own by chance, the same every time.)
-        kds, ws = zip(*mix[kind])
+        t = r / max(1, rows - 1)
+        kds, ws = zip(*((k, w if isinstance(w, (int, float)) else w[0] + (w[1] - w[0]) * t) for k, w in mix[kind]))
 
         def kd(u):
             return random.Random(f"{r} {u % L:.3f}").choices(kds, ws)[0]
