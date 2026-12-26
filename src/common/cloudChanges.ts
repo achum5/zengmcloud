@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2271,
+		date: "2026-12-26",
+		text: "In 3D games, players on offense start and stop more smoothly, the way NBA players do. Passes lead a player to where he's going, so he eases into the catch instead of running into it and stopping short, and players near the basket walk out of the lane in time instead of sprinting out as the three seconds run down.",
+	},
+	{
 		n: 2270,
 		date: "2026-12-26",
 		text: "Maryland's arena is in 3D: the Xfinity Center in College Park as it is this season, with the student wall behind the right basket, the new scoreboard at its real size, the club armchairs behind the other basket, and its real section, row and seat numbers.",
