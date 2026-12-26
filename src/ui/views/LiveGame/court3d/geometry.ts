@@ -12,6 +12,11 @@ export type Pt3 = { x: number; y: number; z: number };
 
 export const RIM_Z = 10;
 export const RIM_R = 0.75;
+// WHERE A WRIST IS WITH ITS HAND ON THE IRON: this far out from the middle of
+// the ring, out in front of it, and this far under it, the hand up and in over
+// it from there (see ironHands.ts).
+export const LIP_R = RIM_R + 0.14;
+export const LIP_DOWN = 0.24;
 
 export const other = (t: Side): Side => (t === 0 ? 1 : 0);
 

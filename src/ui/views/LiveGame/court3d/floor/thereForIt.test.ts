@@ -1,0 +1,75 @@
+import { assert, describe, test } from "vitest";
+import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
+import { forgetTurns, runSpotOf } from "../evaluate.ts";
+import type { Pt } from "../geometry.ts";
+import {
+	hisRunTo,
+	pickUpsOf,
+	thereForIt,
+	thereToPickUp,
+} from "./thereForIt.ts";
+
+// THERE FOR HIS SHOT, AND FOR THE BALL HE PICKS UP (see thereForIt.ts): from
+// wherever the floor has left him, he makes it up on his way.
+
+const man = (to: Pt, acts: Act[] = []): Track => ({
+	pid: 1,
+	team: 0,
+	start: { x: 20, y: 25 },
+	moves: [{ t0: 1000, t1: 5000, from: { x: 20, y: 25 }, to, anim: "run" }],
+	acts,
+	arms: [],
+	faces: [],
+	looks: [],
+	shown: [[0, true]],
+});
+const game = (tr: Track, ball: BallSeg[]) =>
+	({ tracks: new Map([[1, tr]]), ball }) as unknown as CourtTimeline;
+const gap = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+// (Left 12 ft back of where the director had him, all of it.)
+const left = (tr: Track) => {
+	tr.start = { x: 8, y: 25 };
+	tr.moves = [{ ...tr.moves[0]!, from: tr.start, to: { x: 58, y: 25 } }];
+	forgetTurns([tr]);
+};
+
+describe("3D: there for it", () => {
+	test("at the rim as he throws it down, from 12 ft back", () => {
+		const tr = man({ x: 70, y: 25 });
+		const tl = game(tr, [{ kind: "hold", t0: 0, pid: 1, style: "dribble" }]);
+		const run = hisRunTo(tl, 1, 4600)!;
+		const then = { ...runSpotOf(tr, 4600) };
+		left(tr);
+		assert.isAbove(gap(runSpotOf(tr, 4600), then), 10);
+		assert.isTrue(thereForIt(tl, 1, 4600, run, -Infinity));
+		assert.isBelow(gap(runSpotOf(tr, 4600), then), 0.2);
+		// (On his way, no jump anywhere: no faster than he can run.)
+		for (let t = 1000; t < 6500; t += 50) {
+			const v = gap(runSpotOf(tr, t), runSpotOf(tr, t + 50)) / 0.05;
+			assert.isBelow(v, 26, `${t}`);
+		}
+	});
+
+	test("where he would have been anyway, left be", () => {
+		const tr = man({ x: 70, y: 25 });
+		const tl = game(tr, [{ kind: "hold", t0: 0, pid: 1, style: "dribble" }]);
+		const run = hisRunTo(tl, 1, 4600)!;
+		assert.isFalse(thereForIt(tl, 1, 4600, run, -Infinity));
+	});
+
+	test("at the ball as he picks it up", () => {
+		const tr = man({ x: 70, y: 25 });
+		const at = { x: 71.6, y: 25 };
+		const tl = game(tr, [
+			{ kind: "rest", t0: 0, at: { ...at, z: 0.4 } },
+			{ kind: "hold", t0: 5000, pid: 1, style: "hold" },
+		]);
+		const picks = pickUpsOf(tl);
+		assert.lengthOf(picks, 1);
+		left(tr);
+		assert.isAbove(gap(runSpotOf(tr, 5000), at), 10);
+		thereToPickUp(tl, picks, Infinity, -Infinity);
+		assert.isBelow(gap(runSpotOf(tr, 5000), at), 2);
+		assert.lengthOf(picks, 0);
+	});
+});

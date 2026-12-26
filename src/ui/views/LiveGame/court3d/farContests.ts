@@ -1,6 +1,9 @@
 import type { CourtTimeline } from "./director.ts";
 import { floorSpotOf } from "./evaluate.ts";
+import type { Pt } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
+
+const gap = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 // NOBODY GOES UP AT A SHOT FROM WAY OFF IT. The director gives a man his
 // contest where it has him then - right on the shooter - and what comes
@@ -81,6 +84,94 @@ export const noFarContests = (tl: CourtTimeline, from = -Infinity): void => {
 				const P = floorSpotOf(tr, t);
 				return !P || Math.hypot(P.x - S.x, P.y - S.y) <= CONTEST_REACH;
 			});
+		});
+	}
+};
+
+// NOR A HAND AT WHAT IS NOT THERE. The same for a man reaching in, hacking at
+// one or poking at the ball: put there by the director where it had the man or
+// the ball he goes for, he swung at the air 9 to 44 ft from either, or with his
+// back to the man a step behind him (12 in 52). So he goes at what is within
+// reach of him as his hand gets there - the ball, then the man it is meant for,
+// or else the nearest of them - turned to it, and not at all with nothing there.
+const SWIPES = new Set<AnimName>(["hack", "reach", "poke"]);
+// (His hand there this far through it.)
+const SWIPE_AT = 0.45;
+// A step and an arm from him, feet; a ball going by in the air he puts a hand
+// out at from farther off.
+const SWIPE_FAR = 5;
+const GOES_BY = 8;
+// (Already going at it, near enough.)
+const SWIPE_SAME = 2;
+export const noSwipesAtNothing = (
+	tl: CourtTimeline,
+	from = -Infinity,
+): void => {
+	const men = [...tl.tracks.values()].filter((x) => x.pid >= 0);
+	for (const tr of men) {
+		if (!tr.acts.some((a) => SWIPES.has(a.anim) && a.t0 >= from)) {
+			continue;
+		}
+		tr.acts = tr.acts.filter((a) => {
+			if (!SWIPES.has(a.anim) || a.t0 < from) {
+				return true;
+			}
+			const t = a.t0 + (a.t1 - a.t0) * SWIPE_AT;
+			const P = floorSpotOf(tr, t);
+			if (!P) {
+				return true;
+			}
+			const far = (q: Pt) => Math.hypot(q.x - P.x, q.y - P.y);
+			// (The ball: a man of theirs with it, or where it is loose.)
+			const seg = tl.ball.findLast((s) => s.t0 <= t);
+			const has = seg?.kind === "hold" ? tl.tracks.get(seg.pid) : undefined;
+			const theirs = has && has.team !== tr.team ? has : undefined;
+			let ball: Pt | undefined = theirs && floorSpotOf(theirs, t);
+			let most = SWIPE_FAR;
+			if (seg && !has) {
+				const e = (x: { pid: number } | Pt): Pt | undefined => {
+					if (!("pid" in x)) {
+						return x;
+					}
+					const o = tl.tracks.get(x.pid);
+					return o && floorSpotOf(o, t);
+				};
+				if (seg.kind === "rest") {
+					ball = seg.at;
+				} else if (seg.kind === "bounce" || seg.kind === "fly") {
+					const p = e(seg.from);
+					const q = e(seg.to);
+					const u = Math.min(
+						1,
+						Math.max(0, (t - seg.t0) / Math.max(1, seg.t1 - seg.t0)),
+					);
+					ball =
+						p && q
+							? { x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u }
+							: undefined;
+					most = GOES_BY;
+				}
+			}
+			if (ball && far(ball) <= most) {
+				if (theirs && a.look && gap(a.look, ball) > SWIPE_SAME) {
+					a.look = ball;
+				}
+				return true;
+			}
+			let near: Pt | undefined;
+			for (const o of men) {
+				const q = o.team === tr.team ? undefined : floorSpotOf(o, t);
+				if (q && far(q) <= SWIPE_FAR && (!near || far(q) < far(near))) {
+					near = q;
+				}
+			}
+			if (!near) {
+				return false;
+			}
+			if (a.look && gap(a.look, near) > SWIPE_SAME) {
+				a.look = near;
+			}
+			return true;
 		});
 	}
 };
