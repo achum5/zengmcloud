@@ -6057,7 +6057,9 @@ export const playLearned = (
 			!N.actions ||
 			out < PASS_SCR_OUT[0] ||
 			out >= PASS_SCR_OUT[1] ||
-			(p.to === shooter && rel <= p.c)
+			// (Nor for one thrown it to post up: he works on his man alone.)
+			(p.to === shooter &&
+				(rel <= p.c || (postL > 0 && rel - p.c <= postL + OWN_SLACK)))
 		) {
 			return;
 		}
