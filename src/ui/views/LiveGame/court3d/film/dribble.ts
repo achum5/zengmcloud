@@ -4,7 +4,10 @@ import {
 	BALL,
 	BALL_MIRROR,
 	BEATS,
+	BOARD_HAS,
 	type FilmLib,
+	isPass,
+	isShot,
 	SHOT_FROM,
 	SPOT,
 } from "./library.ts";
@@ -191,13 +194,16 @@ export const handsOnFilm = (
 // HOLDING IT: how much of the film he goes by at `t` is of a man with the ball
 // in his hands (0 to 1) - from the one to the other over the frames either
 // side, as it is from one stretch to the next.
-// (Up in his jump shot, or a pass, till he lets it go; once one has come.)
+// (Up in his jump shot, or a pass, till he lets it go; once one has come; and a
+// board, once he has it.)
 const has = (lib: FilmLib, j: number): boolean => {
 	const what = lib.down[j]! >> 4;
+	const beat = (lib.beat[j]! * BEATS) / 256;
 	return (
 		what === BALL.held ||
-		(what >= BALL.shot &&
-			(lib.beat[j]! * BEATS) / 256 < SHOT_FROM !== (what === BALL.comes))
+		(what === BALL.board && beat >= BOARD_HAS) ||
+		((isShot(what) || isPass(what)) &&
+			beat < SHOT_FROM !== (what === BALL.comes))
 	);
 };
 export const heldOnFilm = (lib: FilmLib, ch: FilmChain, t: number): number => {

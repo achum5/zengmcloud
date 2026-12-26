@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2266,
+		n: 2268,
 		date: "2026-12-26",
 		text: "In 3D games, teammates give the man with the ball more room near the rim, close to as much as in the NBA. When he drives, one of them still cuts in behind him, but two at once is much rarer, and men in the corner stay there. After an offensive rebound, the rebounder moves out from under the rim with it more often.",
+	},
+	{
+		n: 2267,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, got a big update: players throw and catch the ball with their hands on it, a jump shot is one real shot from start to finish, and feet stay where they land.",
+	},
+	{
+		n: 2266,
+		date: "2026-12-26",
+		text: "The Tale of the Tape is gone from 3D game lead-ins. The camera now stays on the players warming up, with nothing over them.",
 	},
 	{
 		n: 2265,

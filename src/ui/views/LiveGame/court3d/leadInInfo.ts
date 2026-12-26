@@ -228,11 +228,10 @@ export const leadInInfoOf = ({
 	// (The cards' names for the sides: a school's, a pro team's nickname.)
 	const nameOf = (t: LeadInTeam | undefined) =>
 		(college ? t?.region || t?.name : t?.name || t?.region) ?? t?.abbrev ?? "";
-	const cards = leadInCardsOf(
-		boxScore?.gamecast?.stories,
-		[nameOf(teams[0]), nameOf(teams[1])],
-		college,
-	);
+	const cards = leadInCardsOf(boxScore?.gamecast?.stories, [
+		nameOf(teams[0]),
+		nameOf(teams[1]),
+	]);
 	const bars = leadInBarsOf(boxScore, scoreBug);
 	const site = boxScore?.leadIn?.site;
 	return {

@@ -4,7 +4,6 @@ import {
 	meetingsOf,
 	outOf,
 	placeRecordOf,
-	tapeRanksOf,
 	teamLeadersOf,
 } from "./leadInStories.ts";
 
@@ -59,25 +58,6 @@ const game = (
 	}) as any;
 
 describe("the lead-in's story numbers, as they stood at the tip", () => {
-	test("places among the level's teams: the most first, the fewest allowed first, ties share", () => {
-		const watched = game(10, 5, [1, 0], [2, 0]);
-		const played = [
-			game(1, 1, [1, 120], [3, 100]),
-			game(2, 2, [2, 110], [4, 110 - 1]),
-			game(3, 3, [3, 110], [4, 90]),
-			// (Its day, and after it: not counted.)
-			game(9, 5, [1, 200], [4, 0]),
-			game(11, 6, [2, 200], [4, 0]),
-			watched,
-		];
-		const ranks = tapeRanksOf(watched, played);
-		assert.strictEqual(ranks.get(1)!.pts, 1);
-		assert.strictEqual(ranks.get(2)!.pts, 2);
-		assert.strictEqual(ranks.get(3)!.pts, 3);
-		assert.strictEqual(ranks.get(4)!.opp, 4);
-		assert.strictEqual(ranks.get(1)!.opp, 1);
-	});
-
 	test("men out: hurt going in, not hurt in this game, not playing through it", () => {
 		const out = outOf({
 			tid: 1,
@@ -162,7 +142,7 @@ describe("the lead-in's story numbers, as they stood at the tip", () => {
 		);
 	});
 
-	test("the whole of it: road side first, ranks only on the regular season's", () => {
+	test("the whole of it: road side first", () => {
 		const watched = game(10, 9, [1, 0], [2, 0]);
 		const played = [
 			game(1, 1, [1, 100], [2, 90]),
@@ -172,8 +152,6 @@ describe("the lead-in's story numbers, as they stood at the tip", () => {
 		const data = leadInStoriesOf(watched, played, (tid) => `T${tid}`);
 		assert.strictEqual(data.sides[0].tid, 2);
 		assert.strictEqual(data.sides[1].tid, 1);
-		assert.strictEqual(data.sides[0].tape!.gp, 2);
-		assert.strictEqual(data.sides[1].tape!.ranks!.pts, 1);
 		assert.deepEqual(data.meetings, [{ at: "home", pts: [90, 100] }]);
 		assert.strictEqual(data.sides[0].recent![0]!.opp, "T3");
 		assert.strictEqual(data.sides[0].streak, 1);
