@@ -298,18 +298,38 @@ export const LeadInBar = ({
 		}
 		const wide = st.clientWidth;
 		const high = st.clientHeight;
-		for (const el of st.querySelectorAll<HTMLElement>("[data-stage]")) {
+		// (Made as small as it is seen, not drawn at its style's full size and
+		// scaled down: a phone draws each moving piece whole into a picture of
+		// its own, 70 MB for one the size of the style's 1920 x 1080.)
+		const stages = [...st.querySelectorAll<HTMLElement>("[data-stage]")];
+		for (const el of stages) {
 			if (!full) {
-				el.style.transform = `scale(${wide / W})`;
+				el.style.zoom = `${wide / W}`;
 				continue;
 			}
 			const by = (el.dataset.stage === "bleeds" ? Math.max : Math.min)(
 				wide / W,
 				high / H,
 			);
-			el.style.transform = `translate(${(wide - W * by) / 2}px, ${(high - H * by) / 2}px) scale(${by})`;
+			// (Its place in its own units, which are made smaller with it.)
+			if (by > 0) {
+				el.style.zoom = `${by}`;
+				el.style.left = `${(wide / by - W) / 2}px`;
+				el.style.top = `${(high / by - H) / 2}px`;
+			}
 		}
 		const fit = () => {
+			// (Measured in the style's own units.)
+			const zooms = stages.map((el) => el.style.zoom);
+			for (const el of stages) {
+				el.style.zoom = "";
+			}
+			fitWords();
+			for (const [i, el] of stages.entries()) {
+				el.style.zoom = zooms[i]!;
+			}
+		};
+		const fitWords = () => {
 			const words = [...st.querySelectorAll<HTMLElement>("[data-room]")];
 			const together = new Map<string, HTMLElement[]>();
 			for (const el of words) {
@@ -874,7 +894,6 @@ export const LeadInBar = ({
 				top: 0,
 				width: W,
 				height: H,
-				transformOrigin: "0 0",
 			}}
 		>
 			{style.pieces.map((p, i) =>
