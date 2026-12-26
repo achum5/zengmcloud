@@ -4187,7 +4187,7 @@ const balanceDrive = (
 // Preserve explicit plants and check the incoming run before committing.
 const runningCatch = (tr: Track, prev: Move | undefined, drive: Move) => {
 	if (drive.anim !== "dribble" || prev?.anim !== "run" ||
-		(prev.v1 !== undefined && drive.v0 !== undefined)) {
+		(prev.v1 !== undefined && drive.v0 !== undefined && prev.v1 !== drive.v0)) {
 		return 0;
 	}
 	const speed = prev.v1 ?? drive.v0;
@@ -4201,9 +4201,10 @@ const runningCatch = (tr: Track, prev: Move | undefined, drive: Move) => {
 	if (prev.v1 !== undefined) {
 		// A stretched eased run scales its endpoint speeds during playback.
 		if (original.even === "evenly") {
-			return paceAlong(original, original.T);
+			const actual = paceAlong(original, original.T);
+			return actual === drive.v0 ? 0 : actual;
 		}
-		return original.v1 === speed ? speed : 0;
+		return drive.v0 === undefined && original.v1 === speed ? speed : 0;
 	}
 	if (prev.steady || prev.face !== undefined) {
 		return 0;
@@ -4427,7 +4428,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (dot !== undefined) {
 					const approach = Math.min(
 						DRIVE_PACE * keepThrough(Math.min(1, dot)),
-						paceAfter(len(a), q === 1 ? (m.v0 ?? carry) : speeds[q - 1]),
+						paceAfter(len(a), q === 1 ? (carry || m.v0 || 0) : speeds[q - 1]),
 					);
 					const turn = driveTurnLimit(dot);
 					// Carry what the first step can build and the turn permits.
