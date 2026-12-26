@@ -576,6 +576,34 @@ const REUNION_GREEN = {
 		trim: "#24413d",
 	},
 } as const;
+// Market Square Arena: red-orange seats, navy ones later; brown chairs on the
+// floor.
+const MARKET = {
+	stands: {
+		seat: "#a82c00",
+		seatShell: "#9c2600",
+		seatDark: "#a82c00",
+		seatThird: "#a82c00",
+		seatUpper: "#a82c00",
+		seatFourth: "#4d3626",
+		trim: "#b9b4a6",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
+const MARKET_NAVY = {
+	...MARKET,
+	stands: {
+		...MARKET.stands,
+		seat: "#1d2747",
+		seatShell: "#1d2747",
+		seatDark: "#1d2747",
+		seatThird: "#1d2747",
+		seatUpper: "#1d2747",
+		trim: "#2a3150",
+	},
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -706,6 +734,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"SAC|Sacramento": SACRAMENTO,
+	"IND|Indiana|marketSquare": MARKET,
+	"IND|Indiana|marketSquare85": MARKET,
+	"IND|Indiana|marketSquare96": MARKET_NAVY,
 	"DAL|Dallas|reunion": REUNION,
 	"DAL|Dallas|reunion92": REUNION,
 	"DAL|Dallas|reunion94": REUNION_GREEN,

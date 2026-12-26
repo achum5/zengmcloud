@@ -23307,6 +23307,272 @@ ARENAS["reunion"] = _reunion(False)
 ARENAS["reunion94"] = _reunion(True)
 
 
+# MARKET SQUARE ARENA, Indianapolis (1974): the Pacers' home from their eighth
+# season in the ABA to the spring of 1999. Measured (2026-12-26) off a postcard of
+# the early 1980s, a photo of the late 1980s and stills of 1984 to 2001, their
+# cameras solved from the court, the baskets and the sections' numbers on the wall
+# (every 15 degrees round a circle 364 ft across, its dome's published span):
+# right to a foot or two (arenas/market-square/measure).
+#   A round hall under a shallow dome of steel ribs and rings. Its stands go round
+# a rink's rounded box: seventeen rows, a walk, a cream wall, and over it steeper
+# rows as far back as the round wall lets them: 11 at an end's middle, 32 at a
+# side's. An aisle under each of the wall's 24 numbers, a way in between every
+# other two. In the middle of each end a gate from the floor, the right one's as
+# wide as a truck; rows pulled out on the floor in front of it all.
+#   In the plan's own feet: from the middle of the floor, d past the rink's edge.
+_MSA_X, _MSA_Y, _MSA_RC = 100.0, 42.5, 28.0
+_MSA_IN = 17.5  # the rink's edge, past the sidelines
+_MSA_LOW = {"front": 19.0, "rows": 17, "rd": 2.67, "z0": 3.0, "rise": (1.375, 0.0)}
+_MSA_UP = {"front": 70.5, "rows": 32, "rd": 2.67, "z0": 28.5, "rise": (1.7, 0.0)}
+_MSA_WALK = (64.39, 70.0, 25.0)
+_MSA_R = 182.6
+_MSA_RIM = 102.2
+_MSA_AISLES = [C(5.4), C(30.0), C(53.0), C(73.4), S(69.6), S(23.8)]
+_MSA_WAYS = [C(17.0), C(61.0), S(46.7)]
+_MSA_GATES = {"right": 9.0, "left": 5.75}
+
+
+def _msa_box(D):
+    d = D - _MSA_IN
+    return _MSA_X + d, _MSA_Y + d, _MSA_RC + d
+
+
+def _msa_at(st, D, on=0.0):
+    # A station's point on the plan that far out (`on` ft further along, toward the
+    # side's middle), and the way out from the floor there.
+    kind, v = st[:2]
+    hx, hy, r = _msa_box(D)
+    if kind == "S":
+        return v - on, hy, 0.0, 1.0
+    if kind == "E":
+        return hx, v + on, 1.0, 0.0
+    a = math.radians(v) + on / r
+    c, s = math.cos(a), math.sin(a)
+    return hx - r + r * c, hy - r + r * s, c, s
+
+
+def _msa_ray(deg, D):
+    # Where the line so far out is in that direction from the middle of the floor.
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    hx, hy, r = _msa_box(D)
+    ax, ay = hx - r, hy - r
+    if c > 1e-9 and hx * s / c <= ay:
+        return hx, hx * s / c
+    if s > 1e-9 and hy * c / s <= ax:
+        return hy * c / s, hy
+    b = ax * c + ay * s
+    t = b + math.sqrt(b * b - (ax * ax + ay * ay - r * r))
+    return t * c, t * s
+
+
+def _msa_meets(D, R):
+    # Where a row so far out meets the round wall, degrees from an end's middle.
+    if _msa_box(D)[0] <= R:
+        return 0.0
+    a, b = 0.0, 89.0
+    for _ in range(40):
+        m = (a + b) / 2
+        a, b = (m, b) if math.hypot(*_msa_ray(m, D)) > R else (a, m)
+    return a
+
+
+def _msa_decks():
+    ring = ("ring",)
+    low, up = _MSA_LOW, _MSA_UP
+    cuts = []
+    for r in range(up["rows"]):
+        D0 = up["front"] + r * up["rd"]
+        a, b = (_msa_meets(D, _MSA_R) for D in (D0, D0 + up["rd"]))
+        if b > 0.0:
+            ln = [_msa_ray(a, D0), _msa_ray(b, D0 + up["rd"])]
+            cuts += [{"q": q, "rows": (r, r + 1), "lines": (ln, ln)} for q in (("fr", "nr"), ("nl", "fl"))]
+    seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.7, "handrails": False, "rail": 0.0}
+    way = {"stairs": (), "accent": "cream", "wayMat": "cream", "endMat": "tunnelWall", "signMat": "cream", "exit": False}
+    gate = {**way, "at": [E(0.0)], "foot": 0.0, "h0": 1.4, "h1": 0.5}
+    return [
+        {
+            "span": ring, **low, **seats, "kind": "lower", "wall": None, "aisleW": 4.0,
+            "aisles": [C(8.0), C(47.0), S(67.0), {"at": S(46.0), "rows": (5, 17)}, S(22.8)],
+            "ways": [
+                {**gate, "only": ("fr", "nr"), "w": 18.0, "rows": (0, 10), "door": 12.0, "sign": 3.4, "deep": 1.0, "endMat": "leather"},
+                {**gate, "only": ("fl", "nl"), "w": 11.5, "rows": (0, 7), "door": 8.2, "sign": 0.8, "deep": 12.0},
+                {**way, "at": [S(46.0)], "w": 7.5, "rows": (0, 5), "foot": 2.4, "door": 6.0, "sign": 1.8, "h0": 1.4, "h1": 0.5, "deep": 6.0},
+            ],
+        },
+        {
+            "span": ring, **up, **seats, "kind": "upper", "wall": "cream", "foot": 25.0, "lip": 1.5, "aisleW": 4.0,
+            "cuts": cuts, "aisles": _MSA_AISLES,
+            "ways": [{**way, "at": _MSA_WAYS, "w": 7.0, "rows": (0, 5), "foot": 25.0, "door": 8.7, "sign": 1.8, "lip": 1.3, "h0": 2.6, "h1": 1.3, "deep": 5.0}],
+        },
+    ]
+
+
+def _msa_strips():
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": 24.0, **kw})  # noqa: E731
+    gates = [("at", E(0.0), w + 0.4, *qs) for w, qs in ((_MSA_GATES["right"], ("fr", "nr")), (_MSA_GATES["left"], ("fl", "nl")))]
+    # The wall round the rink, before the first row.
+    f = _MSA_LOW["front"]
+    put("cream", [(f - 1.3, 0.0), (f - 1.3, 3.5), (f - 0.9, 3.5), (f - 0.9, 3.0)], gaps=[*gates, ("at", S(46.0), 3.6)], ends="cream")
+    put("tread", [(f - 0.9, 3.0), (f, 3.0)], gaps=[*gates, ("at", S(46.0), 3.6)])
+    # The walk behind the lower rows, a rail along it.
+    a, b, z = _MSA_WALK
+    put("slab", [(a, z), (b + 0.5, z)])
+    put("slab", [(a, z), (a + 0.3, z)], rail=2.9)
+    # Each side of a way in up there the wall is higher, its stairs behind it.
+    w = _MSA_UP["front"] - 0.06
+    for st in _MSA_WAYS:
+        for s in (-1, 1):
+            c = st[1] + s * 10.0 * (1.0 if st[0] != "C" else math.degrees(1.0 / _msa_box(w)[2]))
+            put("cream", [(w, 25.0), (w, 31.2), (w + 0.5, 31.2), (w + 0.5, 28.5)], ("at", (st[0], c, w), 6.0), ends="cream")
+    return out
+
+
+def _msa_panels():
+    out = []
+
+    def put(mat, pts, way, turns=((1, 1), (-1, 1), (1, -1), (-1, -1))):
+        # In each of these quarters (once, where it is on a line between two).
+        for sx, sy in turns:
+            out.append({"mat": mat, "pts": [(47.0 + sx * x, 25.0 - sy * y, z) for x, y, z in pts], "out": (sx * way[0], -sy * way[1], way[2])})
+
+    # The round wall, from the last rows it leaves up to the dome's rim.
+    up, n = _MSA_UP, 24
+    ray = lambda a, r=_MSA_R: (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))  # noqa: E731
+    row = lambda a: max(r for r in range(up["rows"]) if math.hypot(*_msa_ray(a, up["front"] + r * up["rd"])) < _MSA_R)  # noqa: E731
+    floor = lambda a: up["z0"] + up["rise"][0] * row(a)  # noqa: E731
+    for i in range(n):
+        a, b = 90.0 * i / n, 90.0 * (i + 1) / n
+        z = min(floor(a), floor((a + b) / 2), floor(b)) - 1.0
+        m = ray((a + b) / 2, 1.0)
+        # (In bands: the near side keeps the light of its faces' corners only, and
+        # the shade up under the rim is no lower than that.)
+        for z0, z1 in ((z, 86.0), (86.0, 95.0), (95.0, _MSA_RIM)):
+            put("pilaster", [(*ray(a), z0), (*ray(b), z0), (*ray(b), z1), (*ray(a), z1)], (-m[0], -m[1], 0))
+    # The floor from the last row at a side's middle back to it.
+    last = up["front"] + up["rows"] * up["rd"]
+    past, m = _msa_meets(last, _MSA_R), 6
+    z = up["z0"] + up["rise"][0] * (up["rows"] - 1)
+    for i in range(m):
+        a, b = (past + (90.0 - past) * j / m for j in (i, i + 1))
+        put("slab", [(*_msa_ray(a, last), z), (*_msa_ray(b, last), z), (*ray(b, _MSA_R + 0.1), z), (*ray(a, _MSA_R + 0.1), z)], (0, 0, 1))
+    # The left end's: a strip of dark windows in the wall, over its last rows, a line of
+    # light along their head.
+    for i in range(-5, 5):
+        a, b = 3.0 * i, 3.0 * (i + 1)
+        m = ray((a + b) / 2, 1.0)
+        for mat, r, z0, z1, e in (("black", 0.45, 52.0, 58.4, 0.0), ("tunnelWall", 0.6, 53.4, 56.4, 0.25), ("tv", 0.6, 57.1, 57.6, 0.25)):
+            put(mat, [(*ray(a + e, _MSA_R - r), z0), (*ray(b - e, _MSA_R - r), z0), (*ray(b - e, _MSA_R - r), z1), (*ray(a + e, _MSA_R - r), z1)], (-m[0], -m[1], 0), ((-1, 1),))
+    # The steps up beside each upper way in: their dark rails on the wall.
+    D = up["front"] - 0.12
+    for st in _MSA_WAYS:
+        for s in (-1, 1):
+            for k in (0.0, 1.5):
+                pts = [(*_msa_at(st, D, s * on)[:2], h) for on, h in ((9.4 + k, 30.9), (9.9 + k, 30.9), (13.9 + k, 26.6), (13.4 + k, 26.6))]
+                _, _, nx, ny = _msa_at(st, D, s * 12.0)
+                put("black", pts, (-nx, -ny, 0))
+    # On the floor: the red carpet out of the left gate, the brown path from the
+    # right one's.
+    out.append({"mat": "boxFront", "pts": [(-52.0, 20.8, 0.05), (-52.0, 29.2, 0.05), (-15.5, 29.2, 0.05), (-15.5, 20.8, 0.05)], "out": (0, 0, 1)})
+    out.append({"mat": "woodLight", "pts": [(104.0, 25.2, 0.05), (104.0, 32.0, 0.05), (146.0, 24.6, 0.05), (146.0, 17.8, 0.05)], "out": (0, 0, 1)})
+    return out
+
+
+def _msa_numbers():
+    # The sections' numbers on the round wall, 1 and 24 each side of the left end's
+    # middle, on round past the table's side; higher where the rows go higher.
+    high = {**dict.fromkeys((1, 24), 50.0), **dict.fromkeys((2, 23), 58.0), **dict.fromkeys((3, 22), 65.6), **dict.fromkeys((4, 21), 76.0)}
+    high |= {**dict.fromkeys((11, 12, 13, 14), 57.5), **dict.fromkeys((10, 15), 65.6), **dict.fromkeys((9, 16), 76.0)}
+    out = []
+    for n in range(1, 25):
+        a = math.radians(180.0 + 7.5 + 15.0 * (n - 1))
+        c, s = math.cos(a), math.sin(a)
+        h = 4.0
+        out.append({"text": str(n), "at": (47.0 + (_MSA_R - 0.6) * c, 25.0 + (_MSA_R - 0.6) * s, high.get(n, 90.0)), "facing": (-c, -s), "w": (2.5 if n > 9 else 1.2) * h * 0.47 if n not in (1, 11) else (1.9 if n > 9 else 0.8) * h * 0.4, "h": h, "mat": "trim", "bold": 0.04})
+    return out
+
+
+def _msa_blocks():
+    # The seats on the floor: rows pulled out along the sides to the stands' wall,
+    # folding chairs on low steps behind the baskets, a walk to the gate between.
+    row = {"seatW": 1.7, "stepMat": "concreteL", "mats": ("riser", "black"), "foot": 0.0, "aisleW": 3.6}
+    out = [
+        {**row, "kind": "third", "at": (47.0, -12.0), "face": 90.0, "w": 100.0, "rows": 2, "pitch": 2.75, "z0": 0.0, "rise": 1.05, "aisles": (-23.0, 0.0, 23.0)},
+        {**row, "kind": "third", "at": (47.0, 57.2), "face": 270.0, "w": 92.0, "rows": 4, "pitch": 2.6, "z0": 0.0, "rise": 0.95, "aisles": (-23.0, 0.0, 23.0)},
+    ]
+    chair = {**row, "kind": "fourth", "pitch": 2.75, "aisles": ()}
+    for y0, y1 in ((-13.0, 19.6), (30.4, 63.0)):
+        out.append({**chair, "at": (107.0, (y0 + y1) / 2), "face": 180.0, "w": y1 - y0, "rows": 12, "z0": 0.35, "rise": 0.35})
+        out.append({**chair, "at": (-14.0, (y0 + y1) / 2), "face": 0.0, "w": y1 - y0, "rows": 13, "z0": 0.2, "rise": 0.25})
+    return out
+
+
+_msa_z = lambda r: round(148.0 - 47.0 * (r / _MSA_R) ** 2, 3)  # noqa: E731
+
+ARENAS["marketSquare"] = {
+    "SIDE_BACK": _MSA_IN,
+    "END_BACK": 53.0,
+    "RC": _MSA_RC,
+    "SEAT_W": 1.7,
+    "WALL": "plain",
+    "SEAT": "#b8401c",
+    "SEAT_UPPER": "#b8401c",
+    "SEAT_THIRD": "#b8401c",
+    "SEAT_FOURTH": "#4d3626",
+    "TRIM": "#b9b4a6",
+    "CREAM": "#c9b391",
+    "PILASTER": "#565c66",
+    "BOX_FRONT": "#8f2f22",
+    "LEATHER": "#7a4a38",
+    "TREAD": "#7f776c",
+    "RISER": "#6d665d",
+    "SLAB": "#8b8477",
+    "STEPS": "#948c7e",
+    "WOOD_LIGHT": "#8a4f2a",
+    "WOOD_DARK": "#26282b",
+    "TAN_EDGE": "#4a4c50",
+    "TUNNEL_WALL": "#4c443c",
+    "STEEL": "#55585c",
+    "CEIL": "#33363a",
+    "HOUSE": 0.12,
+    "LAMP_POWER": 11000,
+    "ROOF": "hung",
+    "ROOF_Z": 146.0,
+    "CATWALK_Z": 92.0,
+    "HUNG": {
+        "n": 48, "every": 2, "ring": (35.5, 38.0, 142.5, 145.6), "rib": ("steel", 0.9, 1.8),
+        "dip": [(r, _msa_z(r)) for r in (0.0, 38.0, 74.0, 110.0, 146.0, 182.6)], "deck": 1.0,
+        "crown": [(0.0, 149.0), (38.0, _msa_z(38.0) + 1.0)],
+        "hoops": [(r, "steel", 0.6, 1.0) for r in (74.0, 110.0, 146.0, 181.4)],
+        "downlights": ((), 0),
+        "rails": [(107.0, 90.0, "steel", 0.22, 12, 0.1), (107.0, 94.6, "steel", 0.16, 12, 0.1)],
+        "lamps": [],
+        "banks": [(107.0, 96.6, 12, 0.0, 10, 4.5, 0.62), (107.0, 94.9, 12, 0.0, 10, 4.5, 0.62)],
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "slab",
+    "FLOOR_OUT": 70.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 178.0,
+    "BANNERS_END_Z": 78.0,
+    "BANNERS_NEXT": 47.0 - 178.0,
+    "BANNERS_ROUND": 178.0,
+    "BANNERS_LONG": 110.0,
+    "LETTERS": _msa_numbers(),
+    "DECKS": {
+        "at": {"ribbon": 70.4, "ribbons": [(27.5, 30.0), (27.5, 30.0)], "upper": (_MSA_UP["front"], _MSA_UP["z0"]), "top": (152.0, 97.0)},
+        "bends": True,
+        "aisleW": 4.0,
+        "stepLights": False,
+        "railMat": "black",
+        "decks": _msa_decks(),
+        "strips": _msa_strips(),
+        "panels": _msa_panels(),
+        "blocks": _msa_blocks(),
+    },
+}
+
+
 # COLEMAN COLISEUM, Tuscaloosa (1968), the University of Alabama's - and, in
 # grey, one of the buildings a school with 15,000 to 18,000 seats plays in
 # (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off ten photos from its
