@@ -3089,7 +3089,11 @@ export const throughJumpers = (
 		) => {
 			const distance = len(stride);
 			const shape = stride.steady ? evenShape : runShape;
-			const clear = (t0: number) => driveStrideClear(tracks, tr, { ...stride, t0 }) &&
+			// Below both endpoint speeds, evenShape scales the actual cut pace.
+			// Reject that timing before checking traffic against the eased path.
+			const clear = (t0: number) =>
+				!needsRunShape(stride, distance, (stride.t1 - t0) / 1000, exit) &&
+				driveStrideClear(tracks, tr, { ...stride, t0 }) &&
 				(!lead || lead.fitClear(t0, tracks) !== undefined);
 			let launch = first < stride.t0
 				? findDriveLaunch(distance, stride.v0 ?? 0, exit, stride.t1,
@@ -3135,7 +3139,7 @@ export const throughJumpers = (
 				if (!driveStrideClear(tracks, tr, stride)) {
 					// Keep the measured braking samples fixed. Only the run
 					// into them and its connected lead can shift.
-					if (reception || (stride.steady && stride.v0) || stride.face !== undefined ||
+					if (reception || stride.face !== undefined ||
 						stride.anim !== "dribble" || stride.v1 === undefined) {
 						continue;
 					}
@@ -3210,7 +3214,7 @@ export const throughJumpers = (
 			// Exhaust exits at the original start before spending idle time.
 			// A legal speed can still put the drive directly into a rotation.
 			if (!finish && covered.length && came && !reception &&
-				A.anim === "dribble" && (!A.steady || !A.v0) && A.face === undefined) {
+				A.anim === "dribble" && A.face === undefined) {
 				// A moving start can only shift with a continuous incoming
 				// dribble that reaches the same cut at the same speed.
 				const start = dribbleStart(ball, b);

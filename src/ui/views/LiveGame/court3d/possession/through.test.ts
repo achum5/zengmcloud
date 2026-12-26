@@ -1317,24 +1317,32 @@ describe("on through the catch", () => {
 		));
 		assert.isBelow(clearance(open), 1.5);
 		assert.isAbove(clearance(rolling), 1.5);
-		const moving = track([
-			{ ...run(0, 700, 32, 28), anim: "dribble", v1: 5.7 },
-			{ ...run(700, 1750, 28, 22), anim: "dribble", v0: 5.7 },
-			stand(1750, 4000, 22),
-		], structuredClone(shooter.acts));
-		const clearLane = structuredClone(moving);
-		assert.strictEqual(throughJumpers(new Map([[1, clearLane]]), ball), 1);
-		const ahead = structuredClone(help);
-		const line = spotAt(clearLane, 1050).x - 1.4;
-		ahead.start.x = ahead.moves[0]!.from.x = ahead.moves[0]!.to.x = line;
-		assert.isBelow(clearance(clearLane, ahead), 1.5);
-		assert.strictEqual(throughJumpers(new Map([[1, moving], [2, ahead]]), ball), 1);
-		assert.isAbove(clearance(moving, ahead), 1.5);
-		assert.strictEqual(moving.moves[0]!.v1, 5.7);
-		assert.isAbove(moving.moves[1]!.t0, 700);
-		assert.strictEqual(moving.moves[0]!.t1, moving.moves[1]!.t0);
-		assert.strictEqual(moving.moves[0]!.v1, moving.moves[1]!.v0);
-		assert.deepEqual(moving.moves.slice(2), clearLane.moves.slice(2));
+		for (const steady of [false, true]) {
+			const cut = steady ? 29 : 28;
+			const moving = track([
+				{ ...run(0, 700, cut + 4, cut), anim: "dribble", v1: 5.7 },
+				{ ...run(700, 1750, cut, 22), steady, anim: "dribble", v0: 5.7 },
+				stand(1750, 4000, 22),
+			], structuredClone(shooter.acts));
+			const clearLane = structuredClone(moving);
+			assert.strictEqual(throughJumpers(new Map([[1, clearLane]]), ball), 1);
+			const ahead = structuredClone(help);
+			const line = spotAt(clearLane, 1050).x - 1.4;
+			ahead.start.x = ahead.moves[0]!.from.x = ahead.moves[0]!.to.x = line;
+			assert.isBelow(clearance(clearLane, ahead), 1.5);
+			assert.strictEqual(throughJumpers(new Map([[1, moving], [2, ahead]]), ball), 1);
+			assert.isAbove(clearance(moving, ahead), 1.5);
+			const at = moving.moves[1]!.t0;
+			const incoming = (spotAt(moving, at - 0.1).x - spotAt(moving, at).x) * 10000;
+			const outgoing = (spotAt(moving, at).x - spotAt(moving, at + 0.1).x) * 10000;
+			assert.closeTo(incoming, outgoing, 0.01);
+			assert.strictEqual(moving.moves[1]!.steady, steady);
+			assert.strictEqual(moving.moves[0]!.v1, 5.7);
+			assert.isAbove(moving.moves[1]!.t0, 700);
+			assert.strictEqual(moving.moves[0]!.t1, moving.moves[1]!.t0);
+			assert.strictEqual(moving.moves[0]!.v1, moving.moves[1]!.v0);
+			assert.deepEqual(moving.moves.slice(2), clearLane.moves.slice(2));
+		}
 		// Wait out the first rotation but reach the cut before the second.
 		const both = structuredClone(beforeRotation);
 		rotation.pid = 3;
