@@ -931,6 +931,25 @@ const placeNow = (
 
 // Where he will want to be `soon.ms` from now, down his lane and clear of the
 // other four as in placeNow: see THE GLIDE IN.
+// HE RUNS ON: on his way back as the ball changed hands, he goes on at that
+// pace, however well he stands among the rest already - to so far out from the
+// rim (ft), so much of it from there. (81 SportVU games of 2015-16, men 28-46
+// ft up the floor going back at 10-13 ft/s as a rebound was had: 11.7 ft/s .2 s
+// on, 11.9, 11.8, 11.2, 10.4 and 9.3 each .4 s after. Ours, by where the rest
+// of them waited, eased off at once: 11.1, 10.5, 10.2, 9.7, 8.8, 8.2.)
+const KEEPS_UP: readonly (readonly [number, number])[] = [
+	[25, 0],
+	[34, 0.6],
+	[40, 0.75],
+	[46, 0.88],
+	[54, 1],
+	[64, 1.05],
+];
+// (And so long after, s: a run is over by then.)
+const KEEPS_FOR: readonly (readonly [number, number])[] = [
+	[2, 1],
+	[3, 0],
+];
 const placeSoon = (
 	m: Mover,
 	g: Guarding,
@@ -957,9 +976,14 @@ const placeSoon = (
 	const so = Math.hypot(sx, sy);
 	const mo = Math.hypot(m.x - g.rim.x, m.y - g.rim.y);
 	const up = transShare(Math.hypot(soon.man.x - g.rim.x, soon.man.y - g.rim.y));
-	if (so > mo && up > 0) {
-		const y = Math.max(-0.9 * mo, Math.min(0.9 * mo, sy));
-		const x = Math.sign(sx) * Math.sqrt(mo * mo - y * y);
+	// (Running back as the ball changed hands, he is as much nearer it by then
+	// as his run takes him: see KEEPS_UP.)
+	const most =
+		mo -
+		(g.set?.going ?? 0) * along(KEEPS_UP, mo) * along(KEEPS_FOR, since) * s;
+	if (so > most && up > 0) {
+		const y = Math.max(-0.9 * most, Math.min(0.9 * most, sy));
+		const x = Math.sign(sx) * Math.sqrt(most * most - y * y);
 		S = {
 			x: g.rim.x + sx + (x - sx) * up,
 			y: g.rim.y + sy + (y - sy) * up,
