@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2270,
+		n: 2271,
 		date: "2026-12-26",
 		text: "After a missed shot in 3D games, the shooting team gets back on defense the way NBA teams do: players come out of the corners and up the floor as soon as they see the other team has the ball, and keep running, so fast breaks meet more defenders.",
+	},
+	{
+		n: 2270,
+		date: "2026-12-26",
+		text: "Maryland's arena is in 3D: the Xfinity Center in College Park as it is this season, with the student wall behind the right basket, the new scoreboard at its real size, the club armchairs behind the other basket, and its real section, row and seat numbers.",
 	},
 	{
 		n: 2269,
