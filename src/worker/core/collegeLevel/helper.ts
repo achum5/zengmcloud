@@ -20,6 +20,7 @@ import type {
 import { noteAhead } from "./speedLog.ts";
 import { collegeReplayPlays, collegeReplayRules } from "./replays.ts";
 import { collegeReelPicks } from "./recapReels.ts";
+import { scoutedGame, scoutWants } from "./scouting.ts";
 
 // THE COLLEGE GAMES' SECOND WORKER (src/collegeSim): after each pro day's
 // college games are saved, the next college day's games are sent off to be
@@ -256,6 +257,8 @@ export const sendAhead = async (
 	// Auto-Save Replays' - replays.ts.)
 	const reels = collegeReelPicks(games);
 	const replayRules = await collegeReplayRules(toSend[0]!.day);
+	// (And the draft prospects', for their scouting reports - scouting.ts.)
+	const wants = await scoutWants(toSend[0]!.day);
 	const job: CollegeSimJob = {
 		id: nextId++,
 		injuryRate: g.get("injuryRate"),
@@ -263,7 +266,9 @@ export const sendAhead = async (
 			toPlay(
 				game,
 				loaded,
-				reels.has(game.gid) || collegeReplayPlays(replayRules, game),
+				reels.has(game.gid) ||
+					collegeReplayPlays(replayRules, game) ||
+					scoutedGame(wants, game),
 			),
 		),
 	};

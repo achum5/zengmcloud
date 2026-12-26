@@ -155,3 +155,27 @@ table.table .datatable-sizer-row {
 		}
 	}
 }
+
+// What a row opens under it, see ExpandedRow.tsx
+table.table > tbody > tr.datatable-expanded > td {
+	--bs-table-bg-type: transparent;
+	--bs-table-bg-state: transparent;
+	padding: 0 !important;
+	white-space: normal;
+	&::before {
+		display: none;
+	}
+	> div {
+		position: sticky;
+		left: 0;
+		padding: 0.5rem;
+	}
+	// (A table in it isn't the table's own columns.)
+	td,
+	th {
+		position: static;
+		&::before {
+			display: none;
+		}
+	}
+}

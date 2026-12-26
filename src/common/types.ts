@@ -51,6 +51,7 @@ import type { RealTrophyShapes } from "./realTrophyShapes.ts";
 import type { ReactNode } from "react";
 import type { LiveGameChatMessage } from "./liveGameChat.ts";
 import type { RecapReel } from "./recapReel.ts";
+import type { ScoutTape } from "./scoutTape.ts";
 import type { TickerItem } from "./ticker.ts";
 import type { CollegeNetwork } from "./collegeNetworks.ts";
 import type { CollegeTourneyNames } from "./collegeTourneyNames.ts";
@@ -822,6 +823,10 @@ export type RecapReelRow = {
 	year?: true;
 	// A playoff game's. (A row saved before this was kept: see its box score.)
 	playoffs?: true;
+	// A college game's plays for its draft prospects' scouting reports
+	// (collegeLevel/scouting.ts), kept through the season. A game with nothing
+	// but these is marked `year`, with no recap plays: no night's recap.
+	scout?: ScoutTape;
 };
 
 // HOW A GAME LOOKED THE NIGHT IT WAS PLAYED.

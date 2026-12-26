@@ -12,6 +12,7 @@ import {
 	RECAP_REELS_ON,
 	starsOf,
 } from "../game/saveRecapReels.ts";
+import { scoutOnlyRow } from "./scouting.ts";
 import type { PlayedCollegeGame } from "./simGame.ts";
 import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
 
@@ -151,7 +152,7 @@ export const cutCollegeReels = async (
 	// (A night played in more than one batch: its earlier ones' count.)
 	const had = new Map<number, number>();
 	for (const row of await idb.cache.recapReels.getAll()) {
-		if (isCollegeGid(row.gid) && row.season === season) {
+		if (isCollegeGid(row.gid) && row.season === season && !row.year) {
 			had.set(row.day, (had.get(row.day) ?? 0) + 1);
 		}
 	}
@@ -215,8 +216,9 @@ export const saveCollegeRecapReels = async (
 			...(ratings ? { ratings } : {}),
 		});
 	}
-	const college = (await idb.cache.recapReels.getAll()).filter((row) =>
-		isCollegeGid(row.gid),
+	// (Not the rows with only a prospect's plays: scouting.ts keeps those.)
+	const college = (await idb.cache.recapReels.getAll()).filter(
+		(row) => isCollegeGid(row.gid) && !row.year,
 	);
 	const kept = new Set(
 		[
@@ -229,7 +231,13 @@ export const saveCollegeRecapReels = async (
 	);
 	for (const row of college) {
 		if (row.season !== season || !kept.has(row.day)) {
-			await idb.cache.recapReels.delete(row.gid);
+			if (row.scout) {
+				await idb.cache.recapReels.put(
+					scoutOnlyRow({ ...row, scout: row.scout }),
+				);
+			} else {
+				await idb.cache.recapReels.delete(row.gid);
+			}
 		}
 	}
 };
