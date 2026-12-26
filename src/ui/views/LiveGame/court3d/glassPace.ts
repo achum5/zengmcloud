@@ -34,8 +34,7 @@ export const paceOf = (
 	H: { x: number; y: number },
 ): Pace => {
 	const d0 = Math.hypot(P.x - H.x, P.y - H.y);
-	const goesIn =
-		((H.x - P.x) * V.x + (H.y - P.y) * V.y) / Math.max(1e-6, d0);
+	const goesIn = ((H.x - P.x) * V.x + (H.y - P.y) * V.y) / Math.max(1e-6, d0);
 	return [...placed(PACE_FROM, d0), ...placed(PACE_IN, goesIn)];
 };
 export const atPace = (tab: readonly number[], [i, f, j, g]: Pace): number => {

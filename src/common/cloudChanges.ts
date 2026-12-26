@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2256,
+		date: "2026-12-26",
+		text: "In 3D games, more of the shooter's teammates go in to the rim for the rebound as a shot goes up, close to as many as in the NBA. On fast breaks they now run in with the ball instead of pulling up behind it.",
+	},
+	{
 		n: 2255,
 		date: "2026-12-26",
 		text: "Florida plays its 3D home games in the O'Connell Center, Tower Hill Arena this season, built to its real sizes: eight straight sides under a high folded roof, blue seats, red ways in all the way round between the two decks, and the club's long red wall. The hanging scoreboard is in at its real size and height, with the arena's name standing on top, and so are the video screens in the corners. The real section numbers and rows are used. In seven older arenas, rows in a few sections round a corner are now numbered right too.",

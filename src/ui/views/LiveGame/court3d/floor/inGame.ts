@@ -8002,8 +8002,7 @@ export const spliceFloor = (
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
 	let flyFrom:
-		| { pid: number; t: number; go: number; plain?: number }
-		| undefined;
+		{ pid: number; t: number; go: number; plain?: number } | undefined;
 	// (Let go as the window begins - its first pass thrown on its first
 	// tick: from the man the director has it with then. Not left in his
 	// hands the length of the window, and then up from the shooter's.)

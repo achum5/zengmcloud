@@ -285,12 +285,10 @@ const touches = (
 	// The team with it in play: since when (the game clock then), and whether
 	// it is over half court.
 	let has:
-		| { team: Side; t0: number; front: boolean; over: boolean }
-		| undefined;
+		{ team: Side; t0: number; front: boolean; over: boolean } | undefined;
 	// The last man to have it, how he had it, and whether he has dribbled.
 	let man:
-		| { pid: number; bounced: boolean; picked: boolean; t: number }
-		| undefined;
+		{ pid: number; bounced: boolean; picked: boolean; t: number } | undefined;
 	let threw: { pid: number; t: number; kind: "pass" | "shot" } | undefined;
 	const clock = (t: number) => gameClockAt(clocks, t);
 	const eight = (t: number, pid: number | undefined) => {

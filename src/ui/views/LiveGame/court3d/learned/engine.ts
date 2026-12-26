@@ -3473,7 +3473,10 @@ export const playLearned = (
 			: Math.max(
 					0,
 					Math.floor(
-						since + mayStay[m]! - t - goneIn(toLeaveLane(gen[at]!, gen[at + 1]!)),
+						since +
+							mayStay[m]! -
+							t -
+							goneIn(toLeaveLane(gen[at]!, gen[at + 1]!)),
 					),
 				);
 	};
