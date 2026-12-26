@@ -9861,9 +9861,178 @@ def build_richfield():
     return None, zf
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, "bolster": build_pillow}
+# Arizona Veterans Memorial Coliseum's, in Phoenix (STYLE=sunsPlain, sunsCube, sunsEnds).
+# A smaller cube at first (one still of 1976, small); by 1984 a cube of four equal faces
+# leaning in to a sign at its foot, a bank's sign leaning back over it (Bob Busser's
+# photo from under it, sized off a photo of the hall whose camera is solved), and a
+# mural on the wall behind the right end's rows; by 1989 a long case at either end, a
+# video screen in it, a small score on the room hung over the far side and in both its
+# corners, loudspeakers over the middle (seven of Busser's, their cameras solved from
+# the court's lines and the building's columns, 2026-12-26).
+SUNS = {
+    # (Half how wide, foot, top of its face, top of the strip over it.)
+    "plain": (7.2, 33.4, 41.8, 43.2),
+    # (Its foot's half, where it bends, its head's: half how wide at each height.)
+    "cube": ((7.8, 24.0), (7.95, 27.9), (9.15, 36.2), (9.15, 40.4), (8.55, 46.0)),
+    # (How far out, from and to across it, foot, top; its four pictures.)
+    "ends": (172.4, -44.0, 49.0, 39.3, 53.3),
+    "in": (("sunsSignA", -42.6, -22.2, 41.0, 51.6), ("sunsScore", -21.2, 1.2, 40.0, 52.6), ("sunsVideo", 1.9, 17.3, 40.4, 52.2), ("sunsSignB", 19.4, 47.6, 41.0, 51.6)),
+    "side": (141.0, -24.0, 26.4, 58.0, 64.5),
+    # (A corner's: its middle, half how long, foot, top.)
+    "corner": ((122.5, 106.5), (25.0, -23.0), 17.0, 51.4, 54.6),
+    # The loudspeakers over the middle: the case's half, foot, top; the lower ones'.
+    "case": (6.1, 47.8, 54.8),
+    "cluster": (6.0, 40.9, 46.4),
+    # The signs along the front over the trucks' way in: the arc's middle and radius, how
+    # far along it from its near end each one's middle is, how wide each is.
+    "gate": ((-57.0, 92.35), 15.2, ((4.2, 8.3), (12.8, 8.3), (21.4, 8.3), (28.8, 4.0), (37.2, 8.3), (46.7, 8.3), (57.6, 8.3)), 14.95, 18.85),
+    "up": 57.2,
+}
+
+
+def build_suns():
+    V = SUNS
+    up = V["up"]
+    ring = lambda d, z: [(CX + x * d, CY + y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # noqa: E731
+
+    def case(o, d, a, b, z0, z1, deep):
+        q = lambda u, z, e=0.0: out_at(o, d + e, u, z)  # noqa: E731
+        face([q(a, z0), q(b, z0), q(b, z1), q(a, z1)], "bezel", (*o, 0))
+        for u, w in ((a, -1), (b, 1)):
+            face([q(u, z0), q(u, z1), q(u, z1, -deep), q(u, z0, -deep)], "housing", (o[1] * w, -o[0] * w, 0))
+        for z, w in ((z0, -1), (z1, 1)):
+            face([q(a, z), q(b, z), q(b, z, -deep), q(a, z, -deep)], "housing", (0, 0, w))
+
+    def show(reg, o, d, a, b, z0, z1, mat="screen", uvs=WHOLE):
+        SIDES.append((face([out_at(o, d + 0.06, u, z) for u, z in ((a, z0), (b, z0), (b, z1), (a, z1))], mat, (*o, 0), uvs=uvs), reg))
+
+    if STYLE == "sunsPlain":
+        a, z0, z1, zt = V["plain"]
+        region("sunsPlain", 2 * a - 0.4, z1 - z0 - 0.3, "main", px=26)
+        region("sunsStrip", 2 * a - 0.8, zt - z1 - 0.2, "name", px=26)
+        for o in WAYS:
+            face([out_at(o, a, -a, z0), out_at(o, a, a, z0), out_at(o, a, a, zt), out_at(o, a, -a, zt)], "bezel", (*o, 0))
+            show("sunsPlain", o, a, -a + 0.2, a - 0.2, z0 + 0.15, z1 - 0.15)
+            show("sunsStrip", o, a, -a + 0.4, a - 0.4, z1 + 0.1, zt - 0.1)
+        face(ring(a, zt), "deck", (0, 0, 1))
+        face(ring(a, z0), "housing", (0, 0, -1))
+        wires(a - 1.4, zt, up, 0.08)
+        return None, z0
+
+    if STYLE == "sunsCube":
+        L = V["cube"]
+        (b, zf), (c, z0), (a, zk), (_, z1), (h, zt) = L
+        lean = math.hypot(zk - z0, a - c)
+        tall = lean + z1 - zk
+        bend = lean / tall
+        region("sunsFace", 2 * a, tall, "main", px=25)
+        region("sunsHead", 2 * a, math.hypot(zt - z1, a - h), "name", px=22)
+        region("sunsFoot", 2 * c, z0 - zf, "name", px=22)
+        u, v = c / a / 2, h / a / 2
+        for o in WAYS:
+            picture("sunsFoot", o, (b, b, zf), (c, c, z0), proud=0.0)
+            # (One picture over the bend, in the face's own feet.)
+            picture("sunsFace", o, (c, c, z0), (a, a, zk), proud=0.0, uvs=[(0.5 - u, 0), (0.5 + u, 0), (1, bend), (0, bend)])
+            picture("sunsFace", o, (a, a, zk), (a, a, z1), proud=0.0, uvs=[(0, bend), (1, bend), (1, 1), (0, 1)])
+            picture("sunsHead", o, (a, a, z1), (h, h, zt), proud=0.0, uvs=[(0, 0), (1, 0), (0.5 + v, 1), (0.5 - v, 1)])
+        face(ring(h, zt), "deck", (0, 0, 1))
+        # Its foot, open underneath, two lamps up in it.
+        rim, hole = ring(b, zf), ring(b - 0.5, zf)
+        for i in range(4):
+            j = (i + 1) % 4
+            face([rim[i], rim[j], hole[j], hole[i]], "back", (0, 0, -1))
+            ox, oy = outward(hole[i][:2], hole[j][:2])
+            face([hole[i], hole[j], (*hole[j][:2], zf + 2.6), (*hole[i][:2], zf + 2.6)], "bezel", (-ox, -oy, 0))
+        face([(x, y, zf + 2.6) for x, y, _ in hole], "bezel", (0, 0, -1))
+        for x in (-4.4, 4.4):
+            rod((CX + x, CY, zt), (CX + x, CY, up), 0.22, "cable", 6)
+        # The mural, between the two columns behind the right end's rows.
+        region("sunsMural", 28.2, 21.4, "name", px=16)
+        show("sunsMural", (-1, 0), -180.3, -14.1, 14.1, 31.2, 52.6, "paint")
+        return None, zf
+
+    # ---- the ends' ----
+    d, a, b, z0, z1 = V["ends"]
+    for reg, x0, x1, y0, y1 in V["in"]:
+        region(reg, x1 - x0, y1 - y0, "main", px=20 if reg == "sunsScore" else 16)
+    region("sunsLight", 1.0, 1.0, "name", px=8)
+    for o in ((1, 0), (-1, 0)):
+        case(o, -d, a, b, z0, z1, 2.4)
+        for reg, x0, x1, y0, y1 in V["in"]:
+            show(reg, o, -d, x0, x1, y0, y1)
+            if reg.startswith("sunsSign"):
+                # (A line of light along the head of each sign.)
+                show("sunsLight", o, -d + 0.5, x0, x1, z1 + 0.15, z1 + 0.5)
+        # (The white rims round each sign and round the middle.)
+        for x0, x1 in ((a, -21.7), (-21.7, 18.4), (18.4, b)):
+            for (p, q, r, s) in ((x0, z0, x1, z0), (x0, z1, x1, z1), (x0, z0, x0, z1), (x1, z0, x1, z1)):
+                rod(out_at(o, -d + 0.05, p, q), out_at(o, -d + 0.05, r, s), 0.14, "truss", 4)
+    # ---- along the foot of the room hung over the far side ----
+    d, a, b, z0, z1 = V["side"]
+    region("sunsSide", b - a, z1 - z0, "main", px=18)
+    case((0, 1), -d + 0.7, a - 0.2, b + 0.2, z0 - 0.2, z1 + 0.2, 0.8)
+    show("sunsSide", (0, 1), -d + 0.7, a, b, z0, z1)
+    # ---- before the round wall in both far corners ----
+    (mx, my), _, w, z0, z1 = V["corner"]
+    region("sunsCorner", 2 * w, z1 - z0, "main", px=16)
+    region("sunsClock", 5.0, 1.9, "main", px=20)
+    for s in (-1, 1):
+        n = math.hypot(mx, my)
+        o = (-s * mx / n, my / n)
+        case(o, -n, -w - 0.15, w + 0.15, z0 - 0.15, z1 + 0.15, 0.7)
+        show("sunsCorner", o, -n, -w, w, z0, z1)
+        case(o, -n, -5.4, 0.0, z1 + 0.2, z1 + 2.3, 0.7)
+        show("sunsClock", o, -n, -5.2, -0.2, z1 + 0.3, z1 + 2.2)
+        for x in (-w + 1.5, w - 1.5):
+            rod(out_at(o, -n - 0.4, x, z1), out_at(o, -n - 9.0, x, z1 + 3.0), 0.12, "steel", 4)
+    # ---- the loudspeakers over the middle, up out of a dark hole in the ceiling ----
+    face(ring(8.5, up), "bezel", (0, 0, -1))
+    a, z0, z1 = V["case"]
+    region("sunsSpeaker", 2 * a - 1.0, 3.2, "name", px=18)
+    for o in WAYS:
+        face([out_at(o, a, -a, z0), out_at(o, a, a, z0), out_at(o, a, a, z1), out_at(o, a, -a, z1)], "housing", (*o, 0))
+        show("sunsSpeaker", o, a, -a + 0.5, a - 0.5, z1 - 3.6, z1 - 0.4)
+        for x in (-3.3, 3.3):
+            face([out_at(o, a + 0.08, x + sx * 2.7, z) for sx, z in ((-1, z0 + 0.3), (1, z0 + 0.3), (1, z0 + 2.9), (-1, z0 + 2.9))], "grille", (*o, 0))
+    face(ring(a, z1), "deck", (0, 0, 1))
+    face(ring(a, z0), "housing", (0, 0, -1))
+    wires(a - 0.5, z1, up, 0.1)
+    r, z0, z1 = V["cluster"]
+    turn = lambda i, r, z: (CX + r * math.cos(math.pi / 4 * (i + 0.5)), CY + r * math.sin(math.pi / 4 * (i + 0.5)), z)  # noqa: E731
+    for i in range(8):
+        m = math.pi / 4 * (i + 1)
+        o = (math.cos(m), math.sin(m), 0)
+        zm = z0 + 1.6
+        face([turn(i, r, zm), turn(i + 1, r, zm), turn(i + 1, r, z1), turn(i, r, z1)], "cabinet", o)
+        face([turn(i, r * 0.78, z0), turn(i + 1, r * 0.78, z0), turn(i + 1, r, zm), turn(i, r, zm)], "grille", (*o[:2], -0.8))
+        # (The ring of small lamps under them.)
+        rod(turn(i, 5.6, 38.2), turn(i + 1, 5.6, 38.2), 0.13, "housing", 4)
+        x, y, z = turn(i, 5.6, 37.95)
+        SIDES.append((face([(x + p, y + q, z) for p, q in ((-0.35, -0.35), (0.35, -0.35), (0.35, 0.35), (-0.35, 0.35))], "screen", (0, 0, -1), uvs=WHOLE), "sunsLight"))
+        if i % 2:
+            rod(turn(i, 5.6, 38.2), turn(i, 4.6, z0 + 0.1), 0.07, "cable", 4)
+    face([turn(i, r * 0.78, z0) for i in range(8)], "cabinet", (0, 0, -1))
+    face([turn(i, r, z1) for i in range(8)], "deck", (0, 0, 1))
+    for i in range(4):
+        rod(turn(2 * i, 4.6, z1), turn(2 * i, 4.6, V["case"][1]), 0.25, "steel", 4)
+    # ---- the signs along the front over the trucks' way in ----
+    (gx, gr), first, signs, z0, z1 = V["gate"]
+    n = len(signs)
+    region("sunsGate", 8.3 * n, z1 - z0, "name", px=14)
+    for i, (s, w) in enumerate(signs):
+        t = math.radians(first) - s / gr
+        o = (math.cos(t), -math.sin(t))
+        mx, my = CX + gx - gr * math.cos(t), CY + gr * math.sin(t)
+        pts = [(mx + o[0] * 0.35 + o[1] * u, my + o[1] * 0.35 - o[0] * u, z) for u, z in ((-w / 2, z0), (w / 2, z0), (w / 2, z1), (-w / 2, z1))]
+        # (A narrow one shows the middle of its own.)
+        c, h = (i + 0.5) / n, w / 8.3 / n / 2
+        SIDES.append((face(pts, "paint", (*o, 0), uvs=[(c - h, 0), (c + h, 0), (c + h, 1), (c - h, 1)]), "sunsGate"))
+    return None, V["cluster"][1]
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "richfieldFront": build_richfield, "richfieldCube": build_richfield, **dict.fromkeys(("sunsPlain", "sunsCube", "sunsEnds"), build_suns), "bolster": build_pillow}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024, "richfieldFront": 1024, "richfieldCube": 1024, "sunsPlain": 512, "sunsCube": 1024, "sunsEnds": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -10032,6 +10201,12 @@ if STYLE == "richfieldFront":
     # (What the boxes and the rows under it give.)
     for sy in (-1, 1):
         add_spot("rows", (CX, 25 + sy * 80, 60), (CX, 25 + sy * 129, 80), 12000, 70, 0.8)
+if STYLE == "sunsEnds":
+    # (What the floor and the rows give those at the ends and over the far side.)
+    for sx in (-1, 1):
+        add_spot("rows", (CX + sx * 90, 25, 50), (CX + sx * 172, 25, 46), 60000, 70, 0.8)
+        add_spot("rows", (CX + sx * 60, -30, 50), (CX + sx * 122, -81, 52), 25000, 60, 0.8)
+    add_spot("rows", (CX, -50, 52), (CX, -116, 61), 25000, 70, 0.8)
 if STYLE.startswith("arco"):
     # (The backs of its corners' boards: the floodlights out over the stands.)
     for sx in (-1, 1):

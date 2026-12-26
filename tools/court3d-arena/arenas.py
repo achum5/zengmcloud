@@ -27836,3 +27836,516 @@ def _xfinity():
 # (One building for all: its seats' color is a school's own - bowlData.ts, and
 # college/arenas.csv for Maryland.)
 ARENAS["xfinity"] = _xfinity()
+
+
+# ARIZONA VETERANS MEMORIAL COLISEUM, Phoenix (1965): the Suns' home from their
+# first season, 1968, to the spring of 1992. Measured (2026-12-26) off seven photos
+# of games, 1984 to 1991, and two stills of the empty hall of 2021, their cameras
+# solved together from the court's lines, the building's 36 columns (its drawings
+# give their circle, 184 ft round the middle) and the upper rows' aisles, which run
+# square down from them (arenas/phoenix-coliseum/measure): within a foot or two in the
+# stands; the roof's own lines come out straight and five feet apart.
+#   A round hall under a roof bent two ways, a saddle: ninety feet over the last
+# rows along the sides, fifty-four over the ends, flat over the middle. The stands
+# under it are an oval, near enough straight along the sides: thirty rows upstairs at the
+# sides' middle and eight at an end's, where the round wall cuts them off, 36 sections
+# between aisles that start at the columns; a way in down through every second one.
+# Under them one bowl, 21 rows at the sides, 5 round the ends over a wall;
+# before those, on the flat floor, ten feet of pulled-out rows more.
+# All of it in feet from the middle of the floor.
+_PHX_ARC = (57.0, 1082.0, 1107.0, 23.5)  # the ends' arcs' middle along the court, the sides' across it, their radii at D 0
+_PHX_WALL = 182.0  # the round wall's inside
+_PHX_D = 80.5  # the upper rows' front
+_PHX_WALK = 18.4
+_PHX_UP = {"rd": 2.5, "z0": 22.3, "rise": 1.22}
+_PHX_LOW = {"rd": 2.45, "rows": 21, "z0": 1.9}
+_PHX_F0 = _PHX_D - _PHX_LOW["rows"] * _PHX_LOW["rd"]
+_PHX_FE = _PHX_D - 5 * _PHX_LOW["rd"]  # the ends' first row
+_PHX_SB = 12.5
+_PHX_Q = ("fl", "fr", "nl", "nr")
+_PHX_BOX = (47.0, 141.0, 57.3)  # the room hung over the far side's rows: half how long, its front, its foot
+
+
+def _phx_xy(a, D):
+    # A point of the plan, for a quarter: the way out from the floor in degrees from a
+    # side's middle, feet past the sideline.
+    ox, oy, s, e = _PHX_ARC
+    t = math.radians(a)
+    if t <= math.atan2(ox, oy):
+        return (s + D) * math.sin(t), (s + D) * math.cos(t) - oy
+    return ox + (e + D) * math.sin(t), (e + D) * math.cos(t)
+
+
+def _phx_st(x, y):
+    # And back: a point's way out and how far out it is.
+    ox, oy, s, e = _PHX_ARC
+    if x * oy > ox * (y + oy):
+        return math.degrees(math.atan2(x - ox, y)), math.hypot(x - ox, y) - e
+    return math.degrees(math.atan2(x, y + oy)), math.hypot(x, y + oy) - s
+
+
+def _phx_round(p, r=_PHX_WALL):
+    # A point of a circle, degrees from an end's middle to a side's.
+    return r * math.cos(math.radians(p)), r * math.sin(math.radians(p))
+
+
+def _phx_roof(x, y):
+    return 57.4 + 35.0 * (y / 190.0) ** 2 - 5.0 * (x / 190.0) ** 2
+
+
+def _phx_ledge(p):
+    # How high the ledge along the wall is there.
+    return 43.6 + 29.0 * math.sin(math.radians(p)) ** 2
+
+
+def _phx_wall_d(a):
+    # How far out the round wall is.
+    lo, hi = 0.0, 250.0
+    for _ in range(40):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if math.hypot(*_phx_xy(a, m)) < _PHX_WALL else (lo, m)
+    return lo
+
+
+def _phx_rows(a):
+    return int((_phx_wall_d(a) - _PHX_D - 0.3) / _PHX_UP["rd"])
+
+
+_PHX_AISLES = [_phx_st(*_phx_round(p))[0] for p in range(85, 0, -10)]  # from the side's middle to the end's
+_PHX_MID = [0.0] + [(a + b) / 2 for a, b in zip(_PHX_AISLES, _PHX_AISLES[1:])] + [90.0]  # the sections between them
+_PHX_DOORS = _PHX_MID[1:8:2]
+
+
+def _phx_at(q, a, D, z):
+    x, y = _phx_xy(a, D)
+    return (47.0 + (x if q[1] == "r" else -x), 25.0 + (y if q[0] == "n" else -y), z)
+
+
+def _phx_wp(sx, sy, p, r, z):
+    x, y = _phx_round(p, r)
+    return (47.0 + sx * x, 25.0 + sy * y, z)
+
+
+def _phx_short():
+    # Upstairs, how many rows there are before the wall: one more or less wherever it
+    # cuts another off.
+    out, a, n = [], 0.0, _phx_rows(0.0)
+    most = n
+    k = 0.0
+    while k < 90.0:
+        k += 0.05
+        m = _phx_rows(min(k, 90.0))
+        if m != n or k >= 90.0:
+            if n < most:
+                out.append((a, min(k, 90.0), n))
+            a, n = k, m
+    return most, out
+
+
+_PHX_MOST, _PHX_SHORT = _phx_short()
+
+
+def _phx_span(a, b):
+    return ("corner", A(a), A(b))
+
+
+# Where the sides' lower rows stop, out toward the ends, at each distance: the line their
+# front wall takes, back to the aisle under the corner's way in. The ends' rows begin on
+# the other side of it.
+_PHX_CORNER = (33.9, 36.6)
+_PHX_EDGE = [(_PHX_F0, 3.0), (34.0, 4.0), (42.0, 17.0), (50.0, 26.0), (57.0, 31.0), (63.0, _PHX_CORNER[0]), (_PHX_D, _PHX_CORNER[0])]
+# The black chairs under the ends' wall: eight rows on the floor before it, eight more on
+# steps pulled out from under those.
+_PHX_CHAIRS = {"n": 8, "rd": 2.6, "z": 7.4, "rise": 0.35, "step": 0.75}
+_PHX_PRESS = A(_phx_st(27.4, 25.0 + _PHX_D)[0])  # the writers' counter, from one way in to the next
+_PHX_GATE = (76.7, 68.6)  # the trucks' way in under the left end's rows: its near side, its far one
+
+
+def _phx_decks(left):
+    # (left: black chairs at the left end too.)
+    seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.68, "handrails": False, "aisleW": 3.8, "stepFace": "concreteL"}
+    lo, u = _PHX_LOW, _PHX_UP
+    rises = [(i, round(0.45 + 0.75 * (i - 1) / 19, 4)) for i in range(1, lo["rows"])]
+    z = [lo["z0"]]
+    for _, r in rises:
+        z.append(z[-1] + r)
+    front = {"wall": "plaster", "foot": 0.0, "lip": 0.5, "rail": 2.7, "on": _PHX_WALK, "pad": 0.3}
+    doors = [A(a) for a in _PHX_DOORS]
+    c0, c1 = _PHX_CORNER
+    out = []
+    for s in ("far", "near"):
+        out.append({
+            "span": ("side", A(c0), s), "front": _PHX_F0, "rows": lo["rows"], "rd": lo["rd"], "z0": lo["z0"], "rises": rises, "kind": "lower", **seats, **front,
+            "kinds": [(("side", A(c0), s), 0, 8, "third")],
+            "edge": [(D, A(a)) for D, a in _PHX_EDGE], "slant": 40.0, "smooth": True, "ends": [(0.0, "plaster", 1.7)], "aisles": doors[:2],
+            # (The writers' long red counter, in place of the far side's last three rows.)
+            **({"short": [(("side", _PHX_PRESS, "far"), 18)]} if s == "far" else {}),
+        })
+        # On the flat floor before them.
+        out.append({
+            "span": ("side", S(57.0), s), "front": _PHX_SB, "rows": 7, "rd": (_PHX_F0 - _PHX_SB) / 7, "z0": 0.35, "rise": (0.2, 0.0), "kind": "third", "wall": "black", "foot": 0.0, "lip": 0.0, "pad": 0.3, **seats,
+            "aisles": [doors[0], S(0.0)],
+        })
+    end = {"rows": 5, "rd": lo["rd"], "front": _PHX_FE, "z0": z[16], "rises": [(i, rises[15 + i][1]) for i in range(1, 5)], "kind": "lower", **seats, **front, "lip": 0.4}
+    g0, g1 = _PHX_GATE
+    # The ends' rows with the black chairs under them, one flight of stairs up through
+    # both: n rows of chairs, the last eight of them on the floor before the wall.
+    ch = _PHX_CHAIRS
+    m = ch["n"]
+
+    def both(n):
+        k = n - m
+        return {
+            "front": _PHX_FE - n * ch["rd"], "rows": n + 5, "rd": ch["rd"], "rds": [(0, ch["rd"]), (n, lo["rd"])], "z0": ch["z"] - k * ch["step"],
+            "rises": [*([(1, ch["step"])] if k else []), (k + 1, ch["rise"]), (n, z[16] - ch["z"] - (m - 1) * ch["rise"]), *((n + i, rises[15 + i][1]) for i in range(1, 5))],
+            "kind": "lower", **seats, "wall": "black", "foot": 0.0, "lip": 0.0, "on": _PHX_WALK, "pad": 0.3, "slant": 40.0, "ends": [(0.0, "black", 0.0)],
+        }
+
+    right = ("end", A(c1), "right")
+    out.append({**both(2 * m), "span": right, "kinds": [(right, 0, 2 * m, "dark")], "edge": [(_PHX_FE - 2 * m * ch["rd"], A(57.0)), (36.0, A(45.0)), (47.0, A(42.0)), (60.0, A(38.0)), (64.0, A(c1)), (_PHX_D, A(c1))], "aisles": [doors[3], A(90.0)]})
+    for q, g in (("nl", g0), ("fl", g1)):
+        span = ("corner", A(c1), A(g), q)
+        if left:
+            out.append({**both(m), "span": span, "kinds": [(span, 0, m, "dark")], "edge": [(47.0, A(42.0), A(g)), (60.0, A(38.0), A(g)), (64.0, A(c1), A(g)), (_PHX_D, A(c1), A(g))], "aisles": [doors[3]]})
+        else:
+            out.append({**end, "span": span, "aisles": [doors[3]]})
+    # Over the trucks' way in: two rows, a band of signs along their front.
+    out.append({**end, "span": ("from", "nl", A(g0), "fl", A(g1)), "rows": 2, "front": _PHX_FE + 3 * lo["rd"], "z0": z[19], "rises": [(1, rises[19][1])], "foot": 14.9, "lip": 1.9, "aisles": []})
+    way = {"stairs": (-1, 1), "stairW": 2.4, "side": 0, "accent": "plaster", "outMat": "plaster", "endMat": "black", "signMat": "plaster", "exit": False, "w": 9.0, "rows": (0, 4), "foot": _PHX_WALK, "door": 7.3, "sign": 1.6, "lip": 1.2, "h0": 1.9, "h1": 1.4, "deep": 9.0}
+    out.append({
+        "span": ("ring",), "front": _PHX_D, "rows": _PHX_MOST, "rd": u["rd"], "z0": u["z0"], "rise": (u["rise"], 0.0), "kind": "upper", **seats, "wall": "plaster", "foot": _PHX_WALK, "lip": 1.9, "rail": 0.0,
+        "aisles": [A(a) for a in _PHX_AISLES],
+        "short": [(_phx_span(a, b), n) for a, b, n in _PHX_SHORT],
+        "ways": [{**way, "at": doors}],
+    })
+    return out
+
+
+def _phx_strips(left):
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": 14.0, **kw})  # noqa: E731
+    D = _PHX_D
+    # The upper rows' front stands higher from aisle to aisle past each way in.
+    for a in _PHX_DOORS:
+        i = _PHX_MID.index(a)
+        lo, hi = _PHX_AISLES[i - 1], _PHX_AISLES[i]
+        foot = lambda v, b: abs(math.dist(_phx_xy(v, D), _phx_xy(b, D)))  # noqa: E731
+        w = foot(lo, hi)
+        door = (hi - lo) * 4.6 / w
+        for s, b in ((-1, lo), (1, hi)):
+            c = b + s * (hi - lo) * 3.0 / w
+            m = a + s * door
+            x, y = sorted((c, m))
+            put("plaster", [(D - 0.02, 24.0), (D - 0.02, 25.6), (D + 0.5, 25.6), (D + 0.5, 22.3)], ("corner", A(max(x, 0.0)), A(min(y, 90.0))), ends="plaster")
+    # The low wall behind the black chairs, from aisle to aisle; at the left end the steps
+    # pushed in under theirs.
+    ch = _PHX_CHAIRS
+    z0, z1 = ch["z"] + (ch["n"] - 1) * ch["rise"], 14.2
+    f, w = _PHX_FE - 0.05, 1.35
+    wall = [(f, z0), (f, z1), (f + 0.5, z1), (f + 0.5, z1 - 0.5)]
+    c1, d3 = _PHX_CORNER[1], _PHX_DOORS[3]
+    for q in _PHX_Q:
+        g = 90.0 if q[1] == "r" else _PHX_GATE[q == "fl"]
+        if q[1] == "l" and not left:
+            continue
+        for a, b in ((c1, d3 - w), (d3 + w, 90.0 - w if g == 90.0 else g)):
+            put("plaster", wall, ("corner", A(a), A(b), q), ends="plaster")
+        if q[1] == "l":
+            f0 = _PHX_FE - ch["n"] * ch["rd"]
+            for i in range(9):
+                put("slab", [(f0 - 0.05, i * 0.8 + 0.5), (f0 - 0.45, i * 0.8 + 0.5), (f0 - 0.45, i * 0.8 + 0.75), (f0 - 0.05, i * 0.8 + 0.75)], ("corner", A(42.0), A(g), q))
+    # The writers' counter and the red wall behind it.
+    f = D - 3 * _PHX_LOW["rd"]
+    a = ("side", _PHX_PRESS, "far")
+    put("boxFront", [(f, 14.4), (f, 18.6), (f + 2.0, 18.6), (f + 2.0, 15.6), (D - 0.1, 15.6), (D - 0.1, 22.9), (D + 0.1, 22.9)], a, ends="boxFront")
+    return out
+
+
+def _phx_corners():
+    # The stairs from each corner's way in: down between the side's rows and the end's to a
+    # landing, on down along the side's front wall to the floor. Behind the right end's
+    # stands what shows of the rink's boards.
+    out = []
+    c = _PHX_DOORS[2]
+    w = 2.3
+    land = _PHX_CHAIRS["z"] + (_PHX_CHAIRS["n"] - 1) * _PHX_CHAIRS["rise"]
+    for q in _PHX_Q:
+        top = [_phx_xy(c, D) for D in (_PHX_D, 62.0)]
+        runs = [(_phx_xy(c, _PHX_D), _phx_xy(c, 69.0), _PHX_WALK, 13.8, 6), (_phx_xy(c, 69.0), _phx_xy(c, 65.6), 13.8, land, 5), (_phx_xy(c, 65.6), top[1], land, land, 1), (top[1], (84.0, 60.5), land, 0.0, 14)]
+        sx, sy = (1 if q[1] == "r" else -1), (1 if q[0] == "n" else -1)
+        P = lambda x, y, z, sx=sx, sy=sy: (47.0 + sx * x, 25.0 + sy * y, z)  # noqa: E731
+        for (x0, y0), (x1, y1), z0, z1, n in runs:
+            L = math.hypot(x1 - x0, y1 - y0)
+            dx, dy = (x1 - x0) / L, (y1 - y0) / L
+            nx, ny = -dy * w, dx * w
+            low = min(z1, z0) - 1.0 if z1 else 0.0
+            for i in range(n):
+                # (A tread, the riser down from it.)
+                a, b = (x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n), (x0 + (x1 - x0) * (i + 1) / n, y0 + (y1 - y0) * (i + 1) / n)
+                z, y = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+                out.append({"mat": "steps", "pts": [P(a[0] + nx, a[1] + ny, z), P(b[0] + nx, b[1] + ny, z), P(b[0] - nx, b[1] - ny, z), P(a[0] - nx, a[1] - ny, z)], "out": (0, 0, 1)})
+                foot = y if z1 != z0 else z - 0.8
+                out.append({"mat": "concreteL", "pts": [P(b[0] + nx, b[1] + ny, foot), P(b[0] - nx, b[1] - ny, foot), P(b[0] - nx, b[1] - ny, z), P(b[0] + nx, b[1] + ny, z)], "out": (sx * dx, sy * dy, 0)})
+            for s in (-1, 1):
+                e = lambda x, y, z, s=s, nx=nx, ny=ny, P=P: P(x + s * nx, y + s * ny, z)  # noqa: E731
+                f0 = low if z1 else max(0.0, z0 - 1.6)
+                out.append({"mat": "black", "pts": [e(x0, y0, 0.0 if z0 < 11.0 else f0), e(x1, y1, 0.0), e(x1, y1, max(z1, 0.3)), e(x0, y0, z0)], "out": (sx * s * nx, sy * s * ny, 0)})
+    for sy in (-1, 1):
+        line = [(97.8, 32.5), (99.6, 26.0), (100.4, 17.0), (100.4, 6.0)]
+        for (x0, y0), (x1, y1) in zip(line, line[1:]):
+            for s in (1, -1):
+                o = 0.12 * s
+                out.append({"mat": "cream", "pts": [(47.0 + x0 + o, 25.0 + sy * y0, 0.0), (47.0 + x1 + o, 25.0 + sy * y1, 0.0), (47.0 + x1 + o, 25.0 + sy * y1, 3.6), (47.0 + x0 + o, 25.0 + sy * y0, 3.6)], "out": (s, 0, 0)})
+    return out
+
+
+def _phx_panels():
+    out = _phx_corners()
+    u = _PHX_UP
+    top = lambda p, r=_PHX_WALL: _phx_roof(*_phx_round(p, r)) + 0.6  # noqa: E731
+    for q in _PHX_Q:
+        sx, sy = (1 if q[1] == "r" else -1), (1 if q[0] == "n" else -1)
+        W = lambda p, z, r=_PHX_WALL, sx=sx, sy=sy: _phx_wp(sx, sy, p, r, z)  # noqa: E731
+        # The floor between the last row and the wall.
+        segs = [(0.0, _PHX_SHORT[0][0], _PHX_MOST), *_PHX_SHORT]
+        for a, b, n in segs:
+            D = _PHX_D + n * u["rd"]
+            z = u["z0"] + (n - 1) * u["rise"]
+            k = max(1, round((b - a) / 5.0))
+            for i in range(k):
+                c, d = a + (b - a) * i / k, a + (b - a) * (i + 1) / k
+                pts = [_phx_at(q, c, D, z), _phx_at(q, d, D, z), _phx_at(q, d, _phx_wall_d(d), z), _phx_at(q, c, _phx_wall_d(c), z)]
+                out.append({"mat": "slab", "pts": pts, "out": (0, 0, 1)})
+        # The wall, a bay (half of one, at an end's or a side's middle) at a time.
+        for i in range(10):
+            lo, hi = max(0.0, i * 10.0 - 5.0), min(90.0, i * 10.0 + 5.0)
+            m = 1 if i in (0, 9) else 2
+            glass = i % 2 == 0 and i > 0
+            for j in range(m):
+                p0, p1 = lo + (hi - lo) * j / m, lo + (hi - lo) * (j + 1) / m
+                pm = (p0 + p1) / 2
+                n = (-sx * math.cos(math.radians(pm)), -sy * math.sin(math.radians(pm)), 0)
+                foot = u["z0"] + (min(_phx_rows(_phx_st(*_phx_round(p))[0]) for p in (p0, p1)) - 2) * u["rise"]
+                l0, l1 = _phx_ledge(p0), _phx_ledge(p1)
+                out.append({"mat": "cream", "pts": [W(p0, foot), W(p1, foot), W(p1, l1), W(p0, l0)], "out": n})
+                # (The ledge: a beam under the glass.)
+                r1 = _PHX_WALL - 0.9
+                out.append({"mat": "gold", "pts": [W(p0, l0 - 0.7, r1), W(p1, l1 - 0.7, r1), W(p1, l1 + 0.7, r1), W(p0, l0 + 0.7, r1)], "out": n})
+                out.append({"mat": "gold", "pts": [W(p0, l0 - 0.7), W(p1, l1 - 0.7), W(p1, l1 - 0.7, r1), W(p0, l0 - 0.7, r1)], "out": (0, 0, -1)})
+                r2 = _PHX_WALL + (1.5 if glass else 0.0)
+                out.append({"mat": "black" if glass else "cream", "pts": [W(p0, l0, r2), W(p1, l1, r2), W(p1, top(p1), r2), W(p0, top(p0), r2)], "out": n})
+        # The columns, square to the wall.
+        for p in range(5, 90, 10):
+            t = math.radians(p)
+            n, s = (-sx * math.cos(t), -sy * math.sin(t)), (-sx * math.sin(t), sy * math.cos(t))
+            foot = u["z0"] + (_phx_rows(_phx_st(*_phx_round(p))[0]) - 2) * u["rise"]
+            c = W(p, 0)
+            at = lambda k, o, z, c=c, n=n, s=s: (c[0] + s[0] * k + n[0] * o, c[1] + s[1] * k + n[1] * o, z)  # noqa: E731
+            z = top(p)
+            out.append({"mat": "gold", "pts": [at(-1.5, 1.3, foot), at(1.5, 1.3, foot), at(1.5, 1.3, z), at(-1.5, 1.3, z)], "out": (*n, 0)})
+            for k in (-1.5, 1.5):
+                out.append({"mat": "gold", "pts": [at(k, -0.3, foot), at(k, 1.3, foot), at(k, 1.3, z), at(k, -0.3, z)], "out": (s[0] * k, s[1] * k, 0)})
+    out += _phx_gate() + _phx_numbers()
+    return out
+
+
+def _phx_gate():
+    # The trucks' way in under the left end's rows: pale walls in from its sides, posts,
+    # dark doors across the back.
+    out = []
+    D = _PHX_FE + 0.2
+    g0, g1 = _PHX_GATE
+    n0, n1 = _phx_at("nl", g0, D, 0.0), _phx_at("fl", g1, D, 0.0)
+    back = n0[0] - 17.0
+    pane = lambda mat, x0, y0, x1, y1, z0, z1, o: out.append({"mat": mat, "pts": [(x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1)], "out": o})  # noqa: E731
+    top = 14.9
+    pane("plaster", n0[0], n0[1], back, n0[1], 0.0, top, (0, -1, 0))
+    pane("plaster", n1[0], n1[1], back, n1[1], 0.0, top, (0, 1, 0))
+    y0, y1 = n1[1], n0[1]
+    pane("plaster", back, y0, back, y1, 0.0, top, (1, 0, 0))
+    # (Its ceiling, lit from by the posts.)
+    out.append({"mat": "plaster", "pts": [(n0[0] + 1.5, y0, top), (n0[0] + 1.5, y1, top), (back, y1, top), (back, y0, top)], "out": (0, 0, -1)})
+    for f0, f1 in ((0.05, 0.27), (0.36, 0.6), (0.7, 0.93)):
+        pane("tunnelWall", back + 0.2, y0 + (y1 - y0) * f0, back + 0.2, y0 + (y1 - y0) * f1, 0.0, 11.5, (1, 0, 0))
+    for f in (0.3, 0.64):
+        y = y0 + (y1 - y0) * f
+        x = n0[0] - 4.0
+        for dx, dy, o in ((0.9, 0, (1, 0, 0)), (0, 0.9, (0, 1, 0)), (0, -0.9, (0, -1, 0))):
+            if dx:
+                pane("woodDark", x + 0.9, y - 0.9, x + 0.9, y + 0.9, 0.0, top, o)
+            else:
+                pane("woodDark", x - 0.9, y + dy, x + 0.9, y + dy, 0.0, top, o)
+    return out
+
+
+def _phx_numbers():
+    # The upper sections' numbers on small white plates by the columns, 301 at the left
+    # end's middle, on round by the far side.
+    out = []
+    for i in range(36):
+        # (In the middle of its bay; at the ends' middles on the column right of it.)
+        end = i % 18 == 0
+        p = math.radians(180.0 + 10.0 * i + (5.0 if end else 0.0))
+        r = 180.55 if end else 181.8
+        x, y = 47.0 + r * math.cos(p), 25.0 + r * math.sin(p)
+        o = (-math.cos(p), -math.sin(p), 0)
+        rx, ry = o[1], -o[0]
+        q = abs(math.degrees(math.asin(math.sin(p))))
+        z = _phx_ledge(q) - 3.2
+        rows = _phx_rows(_phx_st(*_phx_round(q))[0])
+        z = max(z, _PHX_UP["z0"] + (rows - 1) * _PHX_UP["rise"] + 5.0)
+        z = min(z, _PHX_UP["z0"] + (rows - 1) * _PHX_UP["rise"] + 11.0)
+        if abs(x - 47.0) < _PHX_BOX[0] and y < 0:
+            continue
+        flat = lambda mat, u0, u1, z0, z1, f, x=x, y=y, rx=rx, ry=ry, o=o: out.append({"mat": mat, "pts": [(x + rx * u + o[0] * f, y + ry * u + o[1] * f, v) for u, v in ((u0, z0), (u1, z0), (u1, z1), (u0, z1))], "out": o})  # noqa: E731
+        flat("panel", -1.5, 1.5, z - 0.9, z + 0.9, 0.0)
+        t = 0.24
+        for j, d in enumerate(str(301 + i)):
+            for a, b, c, e in _CRI_DIGITS[d]:
+                flat("black", ((j - 1) * 3.8 - 1.5 + a) * t, ((j - 1) * 3.8 - 1.5 + b) * t, z - 0.6 + c * t, z - 0.6 + e * t, 0.06)
+    return out
+
+
+def _phx_boxes():
+    box = lambda mat, x0, x1, y0, y1, z0, z1: {"mat": mat, "x": (47.0 + x0, 47.0 + x1), "y": (25.0 + y0, 25.0 + y1), "z": (z0, z1)}  # noqa: E731
+    w, f, z = _PHX_BOX
+    out = [
+        # The rooms hung over the far side's last rows, on four posts; the windows of
+        # the one where the board is worked stand out from their front.
+        box("cream", -w, w, -176.0, -f, z, 92.0),
+        box("cream", -23.0, 8.0, -f - 0.1, -f + 5.0, 67.4, 80.0),
+        box("black", -22.4, 7.4, -f + 4.0, -f + 5.12, 70.4, 74.6),
+        *(box("cream", x - 1.0, x + 1.0, -156.0, -154.0, 40.0, z + 0.2) for x in (-w + 1.0, -15.7, 15.7, w - 1.0)),
+    ]
+    # The heaters, each on a platform hung from the roof.
+    for x, y in ((50.0, 122.0), (97.0, 104.0)):
+        for s in (-1, 1):
+            for t in (-1, 1):
+                z = _phx_roof(x, y) - 8.0
+                out += [box("panel", s * x - 6.0, s * x + 6.0, t * y - 4.0, t * y + 4.0, z, z + 1.0), box("steel", s * x - 3.0, s * x + 3.0, t * y - 2.5, t * y + 2.5, z + 1.0, z + 4.6)]
+    # The plywood round the stands behind the baskets: back, sides, the plank along the top.
+    for s in (-1, 1):
+        for y0, y1 in ((3.0, 31.5), (-32.0, -6.0)):
+            x = lambda a, b, s=s: sorted((s * a, s * b))  # noqa: E731
+            out += [box("wood", *x(96.7, 97.1), y0, y1, 0.0, 8.0), box("slab", *x(92.0, 97.2), y0, y1, 7.6, 8.1)]
+    return out
+
+
+def _phx_cables():
+    out = []
+    pipe = lambda mat, r, *line: out.append({"mat": mat, "line": [(47.0 + x, 25.0 + y, z) for x, y, z in line], "r": r, "n": 3})  # noqa: E731
+    for x, y in ((50.0, 122.0), (97.0, 104.0)):
+        z = _phx_roof(x, y)
+        for s in (-1, 1):
+            for t in (-1, 1):
+                for a, b in ((-6.0, -4.0), (6.0, -4.0), (6.0, 4.0), (-6.0, 4.0)):
+                    p = (s * x + a, t * y + b)
+                    pipe("steel", 0.1, (*p, z - 7.2), (*p, _phx_roof(*p)))
+    # The rails: along the back of the stands behind the baskets, a pipe along the
+    # upper rows' front.
+    for s in (-1, 1):
+        for y0, y1 in ((3.0, 31.5), (-32.0, -6.0)):
+            for h in (1.5, 3.0):
+                pipe("black", 0.09, (s * 92.2, y0, 8.1 + h), (s * 92.2, y1, 8.1 + h))
+            k = 6
+            for i in range(k + 1):
+                y = y0 + (y1 - y0) * i / k
+                pipe("black", 0.08, (s * 92.2, y, 8.1), (s * 92.2, y, 11.1))
+    for q in _PHX_Q:
+        sx, sy = (1 if q[1] == "r" else -1), (1 if q[0] == "n" else -1)
+        for a in _PHX_DOORS:
+            i = _PHX_MID.index(a)
+            for lo, hi in ((_PHX_AISLES[i - 1], a - 1.6), (a + 1.6, _PHX_AISLES[i])):
+                if hi - lo < 0.4:
+                    continue
+                k = 2 if hi - lo > 4 else 1
+                pts = [_phx_xy(lo + (hi - lo) * j / k, _PHX_D + 0.25) for j in range(k + 1)]
+                pipe("gold", 0.1, *((sx * x, sy * y, 27.2) for x, y in pts))
+                for x, y in pts:
+                    pipe("gold", 0.08, (sx * x, sy * y, 25.6), (sx * x, sy * y, 27.2))
+    return out
+
+
+def _phx_blocks():
+    # The stands behind the baskets, two at each end, a walk between them.
+    row = {"kind": "third", "seatW": 1.68, "stepMat": "slab", "mats": ("riser", "black"), "foot": 0.0, "aisleW": 3.4}
+    out = []
+    for s in (-1, 1):
+        for y0, y1 in ((3.0, 31.5), (-32.0, -6.0)):
+            out.append({**row, "at": (47.0 + s * 57.2, 25.0 + (y0 + y1) / 2), "face": 180.0 if s > 0 else 0.0, "w": y1 - y0, "rows": 14, "pitch": 2.49, "z0": 0.3, "rise": 0.56, "aisles": (0.0,)})
+    return out
+
+
+def _phx_vents():
+    # The dark squares in the ceiling where air comes and goes: (x, y, half along, across).
+    out = [(x, s * 29.0, 0.9, 1.7) for s in (-1, 1) for x in (-118.0, -97.0, -77.0, -57.0, -37.0, -18.0, 5.0, 26.0, 47.0, 68.0)]
+    return [*out, (25.5, -14.5, 2.6, 2.6), (31.0, -4.0, 2.6, 2.6), (48.0, -4.0, 1.4, 2.4), (13.5, -0.5, 1.3, 1.3), (-6.5, 19.5, 1.3, 1.3), (-64.0, 19.5, 1.4, 1.2), (56.0, 20.5, 1.2, 1.2), (-7.0, -21.5, 1.2, 1.2), (57.0, -19.5, 1.2, 1.2)]
+
+
+ARENAS["phoenixColiseum"] = {
+    "OVAL": {"side": _PHX_ARC[2] + _PHX_SB, "end": _PHX_ARC[3] + _PHX_SB, "pieces": (8, 24)},
+    "SIDE_BACK": _PHX_SB,
+    "END_BACK": _PHX_ARC[0] + _PHX_ARC[3] + _PHX_SB - 47.0,
+    "SEAT_W": 1.68,
+    "WALL": "plain",
+    "SEAT": "#b8442a",
+    "SEAT_UPPER": "#b8442a",
+    "SEAT_THIRD": "#c99a35",
+    "SEAT_DARK": "#26282d",
+    "TRIM": "#d8d3c6",
+    "PLASTER": "#d6cfbd",
+    "CREAM": "#b7ae9f",
+    "GOLD": "#8f8677",
+    "PANEL": "#e6e3da",
+    "BOX_FRONT": "#a8261f",
+    "WOOD": "#b98236",
+    "WOOD_DARK": "#6d6440",
+    "TUNNEL_WALL": "#2f4a50",
+    "TREAD": "#6d6a64",
+    "RISER": "#4c4a47",
+    "SLAB": "#8b887f",
+    "STEPS": "#cbc7bb",
+    "STEEL": "#6d6b67",
+    "CEIL": "#c3b9a6",
+    "SLATS": "#d8cfb8",
+    "HOUSE": 0.14,
+    "GLOW_WHITE": 5.0,
+    # (What the bright floor and the crowd give the pale ceiling and the walls, from
+    # under them: both plain to see in every photo and still.)
+    "WASHES": (((47.0, 25.0, 38.0), (47.0, 25.0, 60.0), (300.0, 190.0), 98000.0, (1.0, 0.97, 0.91)),),
+    "ROOF": "saddle",
+    "ROOF_Z": 92.0,
+    "CATWALK_Z": 64.0,
+    "SADDLE": {
+        "round": 183.0, "hypar": (57.4, 35.0 / 190.0**2, 5.0 / 190.0**2), "square": 20.0, "mat": "steel",
+        "cables": (5.0, 0.22, "black"),
+        "pale": ((-79.0, 57.0, -50.0, 50.0), "slats"),
+        "vents": _phx_vents(),
+        "slots": {"y": (68.5, 73.5), "x": (-105.0, 105.0), "every": 5.0, "lamps": (76.5, 10.0)},
+        "cross": {"x": 143.0, "half": 36.0, "lamps": (-22.0, -10.0, 14.0, 24.0)},
+        "court": 1.0,
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "slab",
+    "FLOOR_OUT": 72.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 120.0,
+    "BANNERS_END_Z": 57.0,
+    "BANNERS_NEXT": 47.0 - 120.0,
+    "BANNERS_LONG": 80.0,
+    "DECKS": {
+        "at": {"ribbon": _PHX_D, "ribbons": [(18.0, 20.0), (18.0, 20.0)], "upper": (_PHX_D, _PHX_UP["z0"]), "top": (_PHX_D + _PHX_MOST * _PHX_UP["rd"], 60.0)},
+        "bends": True,
+        "aisleW": 3.8,
+        "stepLights": False,
+        "railMat": "gold",
+        "decks": _phx_decks(False),
+        "strips": _phx_strips(False),
+        "panels": _phx_panels(),
+        "boxes": _phx_boxes(),
+        "cables": _phx_cables(),
+        "blocks": _phx_blocks(),
+    },
+}
+# Before the ends' boards of 1988: black chairs at the left end as at the right one.
+ARENAS["sunsColiseum"] = {**ARENAS["phoenixColiseum"], "DECKS": {**ARENAS["phoenixColiseum"]["DECKS"], "decks": _phx_decks(True), "strips": _phx_strips(True)}}

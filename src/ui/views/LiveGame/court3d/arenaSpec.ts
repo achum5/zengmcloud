@@ -666,6 +666,21 @@ const RICHFIELD = {
 	},
 	jumbotron: { style: "cube", board: "cube" },
 } as const;
+// Arizona Veterans Memorial Coliseum: orange-red, the rows by the floor and the stands
+// behind the baskets gold, black folding chairs under the ends' walls.
+const SUNS_COLISEUM = {
+	stands: {
+		seat: "#a83c23",
+		seatShell: "#a83c23",
+		seatDark: "#26282d",
+		seatThird: "#d8a63e",
+		seatUpper: "#a83c23",
+		trim: "#d8d3c6",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+} as const;
 const MILWAUKEE_ARENA = {
 	...MECCA,
 	stands: { ...MECCA.stands, trim: "#c9c1ac" },
@@ -804,6 +819,12 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIL|Milwaukee|mecca": MECCA,
 	"CLE|Cleveland|richfield": RICHFIELD,
 	"CLE|Cleveland|richfield86": RICHFIELD,
+	"PHO|Phoenix|sunsColiseum": SUNS_COLISEUM,
+	"PHO|Phoenix|sunsColiseum82": SUNS_COLISEUM,
+	"PHO|Phoenix|phoenixColiseum": SUNS_COLISEUM,
+	"PHX|Phoenix|sunsColiseum": SUNS_COLISEUM,
+	"PHX|Phoenix|sunsColiseum82": SUNS_COLISEUM,
+	"PHX|Phoenix|phoenixColiseum": SUNS_COLISEUM,
 	"HOU|Houston|summit": SUMMIT,
 	"HOU|Houston|summit87": SUMMIT,
 	"HOU|Houston|compaq99": COMPAQ,

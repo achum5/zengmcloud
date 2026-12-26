@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2277,
+		date: "2026-12-26",
+		text: "The Suns' old home is in 3D: Arizona Veterans Memorial Coliseum, in every Suns home game through the 1991-92 season, with its saddle roof, its orange-red and gold seats, the scoreboard cube of the 1980s with the phoenix mural behind it, and the long boards with a video screen at each end from 1988-89 on.",
+	},
+	{
 		n: 2275,
 		date: "2026-12-26",
 		text: "Jerseys in 3D fit like real ones on every team: the straps are wider and lie on the shoulders instead of standing off them, the collar goes round the neck in one clean line with no ragged edges, the trim is even, and the cloth has some thickness to it.",
