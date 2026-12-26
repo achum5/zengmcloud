@@ -81,6 +81,10 @@ export type FilmHead = {
 	// Each stretch, one after another: how many frames, and whose.
 	long: number[];
 	man: number[];
+	// (How long each of those men's legs are, hip to ankle, feet.)
+	tall?: number[];
+	// (How much one of `go` is, feet.)
+	go: number;
 };
 export type FilmLib = {
 	head: FilmHead;
@@ -94,8 +98,9 @@ export type FilmLib = {
 	end: Int16Array;
 	// The frames a chain may go over to, a group of like ones after another -
 	// from which on each group is - and, last, those with next to nothing of
-	// their stretch left and those of a pass by itself; where in that each frame is. How each one's path goes,
-	// and how low he is, are in that order: they are looked through end to end.
+	// their stretch left and those of a pass by itself; where in that each frame
+	// is. How each one's path goes, and how low he is, are in that order: they
+	// are looked through end to end.
 	order: Int16Array;
 	place: Int16Array;
 	start: Int32Array;
@@ -112,6 +117,8 @@ export type FilmLib = {
 	// (Each group's men alike in that: the ball in the one hand, or the other, or
 	// held, or none.)
 	kind: Uint8Array;
+	// (And whose film each is.)
+	of: Uint16Array;
 	q: Int8Array;
 	centers: Float32Array;
 	W: Float32Array;
@@ -120,15 +127,23 @@ export type FilmLib = {
 	// and will next, by how far on it is: off his hips, forward and to his left.
 	beat: Uint8Array;
 	spot: Int8Array;
-	// (Whether there is any film of jump shots in it.)
+	// (Whether there is any film of jump shots in it, of other jumps, of men up
+	// for the ball.)
 	shots: boolean;
+	leaps: boolean;
+	boards: boolean;
 	// And how far round he faces from the way to the hoop he goes at (see
 	// FACES), FACE of it each: his path told off that way, not off how he faces.
 	face: Int8Array;
+	// How far his path goes from one frame to the next round about then, forward
+	// and to his left as he faces (see `go` above).
+	go: Int8Array;
 };
 // No ball; on his dribble in his right hand; in his left; held, before a dribble
 // or after it; in his jump shot, off his right hand or his left; a pass coming
-// into his hands, or going out of them. (Seen in a mirror, the other hand.)
+// into his hands, or going out of them; and up off the floor without it, at a
+// shot or for the ball, his right hand up, his left, or both; and up for the ball
+// and down with it in his hands. (Seen in a mirror, the other hand.)
 export const BALL = {
 	none: 0,
 	right: 1,
@@ -138,11 +153,19 @@ export const BALL = {
 	shotLeft: 5,
 	comes: 6,
 	goes: 7,
+	up: 8,
+	upLeft: 9,
+	upBoth: 10,
+	board: 11,
 } as const;
-export const BALL_MIRROR = [0, 2, 1, 3, 5, 4, 6, 7] as const;
+export const BALL_MIRROR = [0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11] as const;
 export const BALLS = BALL_MIRROR.length;
 export const isShot = (ball: number): boolean =>
 	ball === BALL.shot || ball === BALL.shotLeft;
+export const isLeap = (ball: number): boolean =>
+	ball >= BALL.up && ball <= BALL.board;
+export const isPass = (ball: number): boolean =>
+	ball === BALL.comes || ball === BALL.goes;
 // (His jump shot, and a pass out of his hands or into them: from so many frames
 // before it leaves them, or is in them, told by how far on it is through BEATS
 // of them. Up off the floor for his shot, his hips and his feet as if he were
@@ -150,6 +173,20 @@ export const isShot = (ball: number): boolean =>
 export const SHOT_FROM = 10;
 // (So many parts of the way from the floor to the floor.)
 export const BEATS = 16;
+// (How far on in a jump of his he is, `x` frames on from leaving the floor, down
+// again after `air` of them: a beat a frame before it and after, and so many
+// from the floor to the floor, however long that is. All of his hips and feet
+// as if he were not up, as in his shot.)
+export const LEAP_FROM = 7;
+export const LEAP_DOWN = 12;
+// (Up for the ball, it is in his hands from so far on: the top of it.)
+export const BOARD_HAS = 9.5;
+export const leapBeat = (x: number, air: number): number =>
+	x <= 0
+		? LEAP_FROM + x
+		: x < air
+			? LEAP_FROM + ((LEAP_DOWN - LEAP_FROM) * x) / air
+			: LEAP_DOWN + x - air;
 // (How much one of `spot` is, feet.)
 export const SPOT = 0.04;
 // (And one of `face`, radians.)
@@ -209,6 +246,10 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	for (let i = 0; i < n; i++) {
 		face[i] = bytes[o + 6 * n + i]!;
 	}
+	const go = new Int8Array(2 * n);
+	for (let i = 0; i < 2 * n; i++) {
+		go[i] = bytes[o + 7 * n + i]!;
+	}
 	const order = new Int16Array(n);
 	const place = new Int16Array(n);
 	const start = new Int32Array(kc + 1);
@@ -217,6 +258,13 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	const dear = new Uint16Array(n);
 	const ball = new Uint8Array(n);
 	const lean = new Int8Array(n);
+	const of = new Uint16Array(n);
+	const whose = new Uint16Array(n);
+	let first = 0;
+	for (const [s, m] of head.long.entries()) {
+		whose.fill(head.man[s]!, first, first + m);
+		first += m;
+	}
 	const kind = new Uint8Array(kc);
 	const leans = head.say[AT.lean]!;
 	const upright = head.mid[AT.lean]!;
@@ -226,6 +274,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		place[j] = m;
 		low[m] = lows[j]!;
 		dear[m] = (costs[j] ?? 0) * head.qdear;
+		of[m] = whose[j]!;
 		ball[m] = (down[j]! >> 4) * BEATS + ((beat[j]! * BEATS) >> 8);
 		lean[m] = Math.round(upright + say[j * SAID_N + AT.lean]! * leans);
 		for (let k = 0; k < kf; k++) {
@@ -264,13 +313,17 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		ball,
 		lean,
 		kind,
+		of,
 		q,
 		centers: Float32Array.from(head.centers.flat()),
 		W: Float32Array.from(head.W.flat()),
 		beat,
 		spot,
 		face,
+		go,
 		shots: down.some((d) => d >> 4 === BALL.shot),
+		leaps: down.some((d) => isLeap(d >> 4)),
+		boards: down.some((d) => d >> 4 === BALL.board),
 	};
 };
 // Which number of his mirror image each is, and which way round.

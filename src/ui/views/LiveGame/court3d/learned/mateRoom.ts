@@ -192,3 +192,13 @@ export const formRoom = (row: number[], d: number): number => {
 	const b = Math.floor(x);
 	return row[b]! + (row[b + 1]! - row[b]!) * (x - b);
 };
+
+// ONE IN BY THE RIM. For a shot there each man was laid as if the others were
+// not: two of them within 8 ft of the rim for 14 of 100, where NBA fives had two
+// in 6 as it went up, and one or more as often as NBA ones. So once one is laid
+// there, a place there is worth this much to the next, in logits: all of it to
+// BY_RIM[0] ft from the rim, none from BY_RIM[1] on.
+export const SECOND_IN = -2;
+const BY_RIM = [8, 12] as const;
+export const inByRim = (r: number): number =>
+	Math.min(1, Math.max(0, (BY_RIM[1] - r) / (BY_RIM[1] - BY_RIM[0])));

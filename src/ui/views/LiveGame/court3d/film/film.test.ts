@@ -11,11 +11,12 @@ import {
 import { bodyOf, skeleton } from "../poses.ts";
 import { compileStaged } from "../director.ts";
 import { partsOf } from "../parts.ts";
+import { startsOf, withStarts } from "../starts.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 import { type FilmChain, FILM_MS, stepsOn } from "./chain.ts";
-import { allOf, choosing, FACINGS, type FilmPath, PAD } from "./choose.ts";
-import { filmForTests } from "./forTests.ts";
-import { FILM_HZ, FOOT_N, SAID_N } from "./library.ts";
+import { chosen, PAD } from "./choose.ts";
+import { filmForTests, wayOf } from "./forTests.ts";
+import { FOOT_N, SAID_N } from "./library.ts";
 import { filmIn, setFilm } from "./load.ts";
 
 // MEN GOING AS REAL MEN ON FILM DID (see library.ts, choose.ts, chain.ts).
@@ -26,41 +27,6 @@ beforeAll(async () => {
 afterAll(() => {
 	setFilm(undefined);
 });
-
-// A way over the floor, told a frame at a time (typical feet, his left the
-// left): off to a run, round to his left, and up to a stop.
-const wayOf = (n: number, side: 1 | -1): FilmPath => {
-	const m = n + 2 * PAD;
-	const none = () => new Float64Array(m);
-	const p: FilmPath = {
-		n,
-		x: none(),
-		y: none(),
-		yaw: none(),
-		hoopF: none(),
-		hoopS: none(),
-		low: none(),
-		lowBy: none(),
-		ball: new Uint8Array(m),
-		beat: none(),
-		goal: none(),
-		line: none(),
-		told: none().fill(1),
-		lean: new Float64Array(none().length * FACINGS).fill(90),
-	};
-	let [x, y, yaw] = [0, 0, 0];
-	for (let i = 0; i < m; i++) {
-		const u = (i - PAD) / n;
-		const pace = 14 * Math.max(0, Math.min(1, 6 * u, 5 * (1 - u)));
-		yaw += (side * (u > 0.4 && u < 0.7 ? 1.4 : 0)) / FILM_HZ;
-		x += (pace * Math.cos(yaw)) / FILM_HZ;
-		y += (pace * Math.sin(yaw)) / FILM_HZ;
-		p.x[i] = x;
-		p.y[i] = y;
-		p.yaw[i] = yaw;
-	}
-	return p;
-};
 
 describe("3D: men as filmed", () => {
 	test("the film is all there", () => {
@@ -83,32 +49,26 @@ describe("3D: men as filmed", () => {
 
 	test("a way round to the left is a way round to the right in a mirror", () => {
 		const lib = filmIn()!;
-		const left = allOf(choosing(lib, wayOf(120, 1)));
-		const right = allOf(choosing(lib, wayOf(120, -1)));
+		const left = chosen(lib, wayOf(120, 1));
+		const right = chosen(lib, wayOf(120, -1));
 		assert.closeTo(left.cost, right.cost, 0.02 * left.cost);
 		// (And the same each time it is asked.)
-		assert.deepEqual(allOf(choosing(lib, wayOf(120, 1))).at, left.at);
+		assert.deepEqual(chosen(lib, wayOf(120, 1)).at, left.at);
 	});
 
 	test("running, his feet come down in turn", () => {
 		const lib = filmIn()!;
 		const p = wayOf(120, 1);
-		const { at } = allOf(choosing(lib, p));
+		const { at, film } = chosen(lib, p);
 		const ch: FilmChain = {
 			from: 0,
 			to: 119 * FILM_MS,
 			t0: 0,
 			n: 120,
 			size: 1,
-			at: [],
-			film: [],
+			at,
+			film,
 		};
-		for (let i = 0; i < 120; i++) {
-			if (i === 0 || at[i] !== at[i - 1]! + 1) {
-				ch.at.push(i);
-				ch.film.push(at[i]!);
-			}
-		}
 		const steps = stepsOn(lib, ch, (half, him) => {
 			const i = PAD + (half >> 1);
 			him.x = p.x[i]!;
@@ -231,6 +191,37 @@ describe("3D: men as filmed", () => {
 		assert.isAbove(filmed / shown, 0.4);
 		assert.isAbove(on, 500);
 		assert.isBelow(slid / on, 0.05);
+	}, 60_000);
+
+	test("his film and his steps as kept with the game are as worked out here", () => {
+		const tl = opening();
+		const body = bodyOf();
+		const kept = structuredClone(tl);
+		kept.keptSteps = undefined;
+		withStarts(kept, structuredClone(startsOf(tl)));
+		assert.isDefined(kept.keptSteps);
+		const at = (of: typeof tl, pid: number, t: number) => {
+			const st = withBody(evalPlayer(of, pid, t), body);
+			const sk = armsDrawn(st, body, poseOf(st));
+			return [sk.pelvis, sk.legR.end, sk.legL.end, sk.armR.end].map((p) =>
+				bodyPoint(st, p),
+			);
+		};
+		let n = 0;
+		for (const { pid } of tl.tracks.values()) {
+			for (let t = 20_000; t < Math.min(tl.end, 60_000); t += 400) {
+				if (!evalPlayer(tl, pid, t).shown || !filmTold(tl, pid, t).film) {
+					continue;
+				}
+				n++;
+				const b = at(tl, pid, t);
+				for (const [i, a] of at(kept, pid, t).entries()) {
+					const off = Math.hypot(a.x - b[i]!.x, a.y - b[i]!.y, a.z - b[i]!.z);
+					assert.isBelow(off, 0.05, `${pid} at ${t}: ${i}`);
+				}
+			}
+		}
+		assert.isAbove(n, 200);
 	}, 60_000);
 
 	test("a jump shot is let go up over his head, his arms still on their way up", () => {

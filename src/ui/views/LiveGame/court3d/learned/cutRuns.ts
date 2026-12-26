@@ -13,11 +13,43 @@
 // he is on the way one of them went (cutTo), till he is through with it. The
 // rest are where behindHelp.ts has the NBA mates who did not go.
 //
+// ONE DECISION, not three. Whether a man set off was one draw, where he was laid
+// for the shot (engine lay) another, and nobody asked who was in there already.
+// So a man laid in the corner ran in from it, two went in at once, and one laid
+// by the rim was as likely as not to stand: with the ball within 8 ft of the rim
+// two mates were within 12 ft of it 16.8% of the time, NBA 12.5, and as the ball
+// went up there 25 to 16. Now it goes by all of it (81 SportVU games, each fifth
+// one held out):
+//
+// - where he stands, as one: NBA men 22 ft out in the corner set off a third as
+//   often as those as far out at the top (OFF_WHERE);
+// - how far in the nearest of the others will be OTHER_ON s on (oth);
+// - and, once the man who shoots it has it, where he is laid for the shot (end).
+//   Of what is left to know that says the most by far: a fifth off how wrong it
+//   was about men who were not in the fit.
+//
+// The NBA's own 2,102 trips played again, two by the ball near the rim 12.6% and
+// 17.5 as it goes up; a mate in behind 30 of 100 drives, before 34, NBA 27. The
+// corner is left by 7 of 100 men in the last 1.5 s, before 13, NBA 3.
+//
 // THE RIM'S FRAME: the rim is 0, x out on the floor, y toward the side he is on.
 
 import { DIGITS } from "./closeRunWays.ts";
 import { type Pt, onKnots } from "./closeRuns.ts";
-import { CUTS, OFF_BY, OFF_LEAST, ON_BY, ON_LEAST } from "./cutRunWays.ts";
+import {
+	CUTS,
+	END_AT,
+	OFF_BY,
+	OFF_END,
+	OFF_LEAST,
+	OFF_WHERE,
+	ON_BY,
+	ON_END,
+	ON_LEAST,
+	ON_WHERE,
+	WHERE_R,
+	WHERE_WA,
+} from "./cutRunWays.ts";
 import { OFF_SCREEN } from "./offScreenWays.ts";
 import { POST_CLEARS_WAYS } from "./postClearWays.ts";
 import { between } from "./screenUse.ts";
@@ -40,9 +72,12 @@ export const COMING = { from: 15, to: 12 };
 export const isComing = (rh: number, rt: number): boolean =>
 	rh >= COMING.from && rt <= COMING.to;
 
+// (How far ahead he sees the others, s.)
+export const OTHER_ON = 0.8;
+
 export type CutPlace = {
-	// How far out he is, ft, and how far round from the baseline's way to the
-	// middle, degrees.
+	// How far out he is, ft, and how far round from straight out to the
+	// baseline, degrees.
 	r: number;
 	wa: number;
 	// His pace in at the rim, and round it away from the ball, ft/s.
@@ -63,6 +98,12 @@ export type CutPlace = {
 	db: number;
 	// Tenths since he set a screen for him.
 	scr: number;
+	// How far out the nearest in of the other mates off the ball will be, going
+	// in as he is, OTHER_ON s on.
+	oth: number;
+	// How far from the rim he is laid for the shot, ft, once the man who takes it
+	// has it.
+	end?: number;
 };
 
 const terms = (by: typeof OFF_BY) =>
@@ -70,25 +111,64 @@ const terms = (by: typeof OFF_BY) =>
 const OFF_TERMS = terms(OFF_BY);
 const ON_TERMS = terms(ON_BY);
 
+// (By how far out he stands and how far round, as one: an NBA man in the
+// corner holds it.)
+const standing = (by: number[][], r: number, wa: number): number => {
+	const [i, w] = between(WHERE_R, r);
+	const [j, v] = between(WHERE_WA, wa);
+	const row = (k: number): number => {
+		const a = by[Math.min(k, WHERE_R.length - 1)]!;
+		const b = a[Math.min(j + 1, WHERE_WA.length - 1)]!;
+		return a[j]! + (b - a[j]!) * v;
+	};
+	return row(i) * (1 - w) + row(i + 1) * w;
+};
+
 // (And with a drive coming to MORE_FT[0] ft or nearer so much likelier, in the
 // log of the odds, none of it past MORE_FT[1]. An NBA man counted as setting off
 // only if he got there. Asked as often, half of ours did: one in four had a
 // screen to set or to run off just then and was not asked, and one in four of
 // those who went was thrown the ball or run into on his way.)
-const MORE = 1.2;
+//
+// (So much for one laid by the rim for the shot, LAID_IN[0] ft from it or nearer,
+// so much less for one laid LAID_IN[1] or farther. The same for all, men in the
+// corner left it 4 times as often as NBA ones.)
+// (And ALONE of it only as far as nobody else of theirs is in there or on his
+// way: all of it with the nearest of them ALONE_FT[1] ft out or more
+// OTHER_ON s on, none at ALONE_FT[0]. Given to all alike, either two of them
+// came down on the ball or too few went at all. On 1,663 trips of our own
+// games, one mate within 10 ft of the ball by the rim 43 times in 100 with it,
+// two within 12 ft 12.6; without it 37 and 11.3; NBA 43 and 12.5.)
+const MORE_IN = 2.5;
+const MORE_OUT = -0.5;
+const LAID_IN = [8, 14] as const;
+const ALONE = 4;
+const ALONE_FT = [14, 20] as const;
 const MORE_FT = [12, 20] as const;
 
 // How likely he is to be on his way within CUT_EACH tenths; `first`, as the
 // ball starts in or his man leaves him: or to be on it already.
 export const setsOff = (p: CutPlace, first: boolean): number => {
-	let l = first ? ON_LEAST : OFF_LEAST;
-	for (const [k, [at, by]] of first ? ON_TERMS : OFF_TERMS) {
-		const [i, w] = between(at, p[k]);
+	let l =
+		(first ? ON_LEAST : OFF_LEAST) +
+		standing(first ? ON_WHERE : OFF_WHERE, p.r, p.wa);
+	if (p.end !== undefined) {
+		const by = first ? ON_END : OFF_END;
+		const [i, w] = between(END_AT, p.end);
 		l += by[i]! + (by[Math.min(i + 1, by.length - 1)]! - by[i]!) * w;
 	}
-	l +=
-		MORE *
-		Math.min(1, Math.max(0, (MORE_FT[1] - p.rt) / (MORE_FT[1] - MORE_FT[0])));
+	for (const [k, [at, by]] of first ? ON_TERMS : OFF_TERMS) {
+		const [i, w] = between(at, p[k]!);
+		l += by[i]! + (by[Math.min(i + 1, by.length - 1)]! - by[i]!) * w;
+	}
+	const share = (x: number, [from, to]: readonly [number, number]) =>
+		Math.min(1, Math.max(0, (x - from) / (to - from)));
+	const more =
+		ALONE * share(p.oth, ALONE_FT) +
+		(p.end === undefined
+			? 0
+			: MORE_IN + (MORE_OUT - MORE_IN) * share(p.end, LAID_IN));
+	l += more * (1 - share(p.rt, MORE_FT));
 	return 1 / (1 + Math.exp(-l));
 };
 
