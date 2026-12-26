@@ -8957,7 +8957,7 @@ def build_reunion():
         if n.x * (ax + bx) + n.y * (ay + by) > 0:
             n = -n
         # (Left to right as it is read from the floor.)
-        if (bx - ax) * n.y - (by - ay) * n.x > 0:
+        if (bx - ax) * n.y - (by - ay) * n.x < 0:
             ax, ay, bx, by = bx, by, ax, ay
         q3 = lambda x, y, z, e: (CX + x + n.x * e, CY + y + n.y * e, z)  # noqa: E731
         SIDES.append((face([q3(ax, ay, p0, 0.5), q3(bx, by, p0, 0.5), q3(bx, by, p1, 0.5), q3(ax, ay, p1, 0.5)], "screen", (n.x, n.y, 0), uvs=WHOLE), reg))
