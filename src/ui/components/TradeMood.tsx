@@ -1,15 +1,19 @@
 import clsx from "clsx";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type {
 	TradeMoodInfo,
 	TradeMoodNumbers,
 	TradeMoodPlayer,
 } from "../../common/tradeMood.ts";
 import { useLocal } from "../util/local.ts";
-import { TRADE_MOOD_THRESHOLD } from "../../common/tradeMood.ts";
+import {
+	TRADE_MOOD_THRESHOLD,
+	TRADE_MOOD_WEIGHTS,
+} from "../../common/tradeMood.ts";
 import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { Modal } from "./Modal.tsx";
+import { TradeMoodHelp } from "./TradeMoodHelp.tsx";
 
 // The trades part of a team's players' mood on the trade screens: the blended
 // total of players traded away, where the trade on screen takes it, and a
@@ -54,158 +58,195 @@ export const TradeMoodValue = ({ mood }: { mood: TradeMoodNumbers }) => {
 	);
 };
 
-const SeasonRow = ({
+const SEASON_LABELS = ["This season", "Last season", "2 seasons ago"];
+
+// One row per season (and the trade on screen). Tapping it lists its players.
+const SeasonRows = ({
 	label,
-	value,
-	formula,
+	players,
+	points,
+	weight,
 }: {
 	label: string;
-	value: number;
-	formula: string;
-}) => (
-	<tr className="table-active">
-		<th colSpan={3}>
-			{label} <span className="fw-normal text-body-secondary">{formula}</span>
-		</th>
-		<th className="text-end">{fmt(value)}</th>
-	</tr>
-);
-
-const PlayerRow = ({
-	challengeNoRatings,
-	p,
-}: {
-	challengeNoRatings: boolean;
-	p: TradeMoodPlayer;
+	players: TradeMoodPlayer[];
+	points: number;
+	weight: number;
 }) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	const { challengeNoRatings, teamInfoCache } = useLocal([
+		"challengeNoRatings",
+		"teamInfoCache",
+	]);
+	const [open, setOpen] = useState(false);
+	const count = players.length;
+
+	const name = (
+		<>
+			<b>{label}</b>
+			{count > 0 ? (
+				<span className="text-body-secondary ms-2">
+					{count} {helpers.plural("player", count)}
+				</span>
+			) : null}
+		</>
+	);
+
 	return (
-		<tr>
-			<td className="text-truncate">
-				<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>
-				{p.pos ? (
-					<span className="text-body-secondary ms-1">{p.pos}</span>
-				) : null}
-			</td>
-			<td className="text-end">
-				{!challengeNoRatings && p.ovr !== undefined ? p.ovr : null}
-			</td>
-			<td>{p.toTid !== undefined ? teamInfoCache[p.toTid]?.abbrev : null}</td>
-			<td className="text-end">
-				{p.value === undefined ? (
-					<span className="text-body-secondary">-</span>
-				) : p.estimated ? (
-					<span
-						className="fst-italic"
-						title="Traded before players were itemized: his share of that season's total, by his worth then"
-					>
-						{fmt(p.value)}
-					</span>
-				) : (
-					fmt(p.value)
-				)}
-			</td>
-		</tr>
+		<>
+			<tr>
+				<td>
+					{count > 0 ? (
+						<button
+							type="button"
+							className="btn btn-link p-0 border-0 text-reset text-decoration-none text-start w-100"
+							aria-expanded={open}
+							onClick={() => {
+								setOpen(!open);
+							}}
+						>
+							{name}
+							<span
+								className={clsx(
+									"glyphicon ms-2 small text-body-secondary",
+									open ? "glyphicon-menu-down" : "glyphicon-menu-right",
+								)}
+							/>
+						</button>
+					) : (
+						name
+					)}
+				</td>
+				<td className="text-end">
+					<b>{fmt(points)}</b>
+				</td>
+			</tr>
+			{open
+				? players.map((p, i) => {
+						const abbrev =
+							p.toTid !== undefined
+								? teamInfoCache[p.toTid]?.abbrev
+								: undefined;
+						const details = [
+							p.pos,
+							!challengeNoRatings && p.ovr !== undefined
+								? `${p.ovr} ovr`
+								: undefined,
+							abbrev ? `to ${abbrev}` : undefined,
+						].filter(Boolean);
+						return (
+							<tr key={i} className="small">
+								<td className="ps-3">
+									<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>
+									{details.length > 0 ? (
+										<span className="text-body-secondary ms-2">
+											{details.join(", ")}
+										</span>
+									) : null}
+								</td>
+								<td
+									className="text-end"
+									title={
+										p.estimated
+											? "Estimated, he was traded before this was tracked for each player"
+											: undefined
+									}
+								>
+									{p.value === undefined ? null : fmt(p.value * weight)}
+								</td>
+							</tr>
+						);
+					})
+				: null}
+		</>
+	);
+};
+
+// How full the total is, up to where the penalty starts: what is there now,
+// what the trade on screen adds, and in red whatever is over.
+const PointsBar = ({ info }: { info: TradeMoodInfo }) => {
+	const { after, before, threshold } = info;
+	const scale = Math.max(threshold, after);
+	const now = Math.min(before, threshold);
+	const added = Math.min(after, threshold) - now;
+	const over = Math.max(after - threshold, 0);
+	return (
+		<div className="progress my-1" style={{ height: 10 }} aria-hidden>
+			{(
+				[
+					["bg-secondary", now],
+					["bg-warning", added],
+					["bg-danger", over],
+				] as const
+			).map(([className, amount]) => (
+				<div
+					key={className}
+					className={clsx("progress-bar", className)}
+					style={{ width: `${(100 * amount) / scale}%` }}
+				/>
+			))}
+		</div>
 	);
 };
 
 const Breakdown = ({ info }: { info: TradeMoodInfo }) => {
-	const { challengeNoRatings } = useLocal(["challengeNoRatings"]);
-	const added = info.adding.reduce((sum, entry) => sum + entry.value, 0);
-	const weightNow = info.seasons?.[0]?.weight ?? 0;
-	const trading = info.adding.length > 0;
-	const loyal = (hit: number) =>
-		info.factorLoyal === undefined ? 0 : (hit * info.factorLoyal) / info.factor;
+	const weightNow = info.charged ? TRADE_MOOD_WEIGHTS[0] : 0;
+	const penalty = info.hitBefore < 0 || info.hitAfter < 0;
 
 	return (
 		<>
-			<div className="d-flex flex-wrap column-gap-3 mb-2">
+			<div className="fs-5">
+				{penalty ? (
+					<>
+						Mood penalty:{" "}
+						{info.hitAfter !== info.hitBefore ? (
+							<>
+								{fmtHit(info.hitBefore)} <Arrow />{" "}
+							</>
+						) : null}
+						<b className="text-danger">{fmtHit(info.hitAfter)}</b>
+					</>
+				) : (
+					<b className="text-success">No mood penalty</b>
+				)}
+			</div>
+			<PointsBar info={info} />
+			<div className="d-flex justify-content-between mb-3">
 				<div>
-					Total{" "}
 					<b>
 						<TradeMoodValue mood={info} />
 					</b>{" "}
-					<span className="text-body-secondary">
-						(mood hit above {fmt(info.threshold)})
-					</span>
+					points
 				</div>
-				<div>
-					Mood hit {fmtHit(info.hitBefore)}
-					{trading ? (
-						<>
-							{" "}
-							<Arrow /> {fmtHit(info.hitAfter)}
-						</>
-					) : null}
-					{info.factorLoyal !== undefined ? (
-						<span className="text-body-secondary">
-							{" "}
-							(loyal {fmtHit(loyal(info.hitBefore))}
-							{trading ? (
-								<>
-									{" "}
-									<Arrow /> {fmtHit(loyal(info.hitAfter))}
-								</>
-							) : null}
-							)
-						</span>
-					) : null}
+				<div className="text-body-secondary">
+					Penalty starts above {info.threshold}
 				</div>
 			</div>
-			<table
-				className="table table-sm small mb-0"
-				style={{ tableLayout: "fixed" }}
-			>
+			<table className="table table-sm mb-0">
 				<thead>
 					<tr>
-						<th>Player</th>
-						<th className="text-end" style={{ width: 40 }}>
-							{challengeNoRatings ? null : "Ovr"}
-						</th>
-						<th style={{ width: 48 }} title="Traded to">
-							To
-						</th>
-						<th
-							className="text-end"
-							style={{ width: 52 }}
-							title="What he added to that season's total"
-						>
-							Adds
-						</th>
+						<th>Traded away</th>
+						<th className="text-end">Points</th>
 					</tr>
 				</thead>
 				<tbody>
-					{trading ? (
-						<>
-							<SeasonRow
-								label="This trade"
-								value={info.charged ? added * weightNow : 0}
-								formula={`${fmt(info.charged ? added : 0)} × ${weightNow}`}
-							/>
-							{info.addingPlayers?.map((p) => (
-								<PlayerRow
-									key={p.pid}
-									challengeNoRatings={challengeNoRatings}
-									p={p}
-								/>
-							))}
-						</>
+					{info.adding.length > 0 ? (
+						<SeasonRows
+							label="This trade"
+							players={info.addingPlayers ?? []}
+							points={
+								info.adding.reduce((sum, entry) => sum + entry.value, 0) *
+								weightNow
+							}
+							weight={weightNow}
+						/>
 					) : null}
-					{info.seasons?.map((row) => (
-						<Fragment key={row.season}>
-							<SeasonRow
-								label={String(row.season)}
-								value={row.total * row.weight}
-								formula={`${fmt(row.total)} × ${row.weight}`}
-							/>
-							{row.players.map((p, i) => (
-								<PlayerRow
-									key={i}
-									challengeNoRatings={challengeNoRatings}
-									p={p}
-								/>
-							))}
-						</Fragment>
+					{info.seasons?.map((row, i) => (
+						<SeasonRows
+							key={row.season}
+							label={SEASON_LABELS[i] ?? String(row.season)}
+							players={row.players}
+							points={row.total * row.weight}
+							weight={row.weight}
+						/>
 					))}
 				</tbody>
 			</table>
@@ -248,7 +289,10 @@ const TradeMoodModal = ({
 	return (
 		<Modal show onHide={onHide} scrollable>
 			<Modal.Header closeButton>
-				<Modal.Title>Players traded away</Modal.Title>
+				<Modal.Title>
+					Players traded away
+					{info ? <TradeMoodHelp info={info} /> : null}
+				</Modal.Title>
 			</Modal.Header>
 			<Modal.Body>{info ? <Breakdown info={info} /> : "Loading..."}</Modal.Body>
 		</Modal>

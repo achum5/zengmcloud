@@ -165,6 +165,7 @@ export const getTradeMood = async ({
 		hitAfter: factor * tradeMoodRaw(after),
 		factor,
 		factorLoyal,
+		canRefuse: g.get("playersRefuseToNegotiate"),
 		threshold: TRADE_MOOD_THRESHOLD,
 		adding,
 		charged: current !== undefined,

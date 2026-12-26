@@ -13,6 +13,7 @@ import type {
 	Player,
 	Team,
 } from "../../../common/types.ts";
+import { MOOD_SLOPE } from "../../../common/tradeMood.ts";
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -21,7 +22,6 @@ import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts"
 import { marketSalaries, pickSalaries, signingsWith } from "./payroll.ts";
 import { pickPlayer } from "./pickValue.ts";
 import {
-	MOOD_SLOPE,
 	moodShiftFromTrading,
 	shiftRetention,
 	tradeMoodScale,
