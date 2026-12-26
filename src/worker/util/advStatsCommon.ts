@@ -14,6 +14,7 @@ export const advStatsSave = async (
 	{
 		onlyPids,
 		rows,
+		seasonStats,
 	}: {
 		// Only these players' rows written (the rest still counted in the
 		// league's numbers): the college level's after a night, those who
@@ -22,6 +23,9 @@ export const advStatsSave = async (
 		// The row each player's numbers came from (getPlayers), if not his
 		// newest.
 		rows?: PlayerStats[];
+		// Stats that are the player's whole season whoever he played for, by
+		// pid: they go on every row of a traded player's season.
+		seasonStats?: ReadonlyMap<number, Record<string, number>>;
 	} = {},
 ) => {
 	const playersByPid = groupByUnique(playersRaw, (p) => p.pid);
@@ -42,6 +46,15 @@ export const advStatsSave = async (
 				for (const key of keys) {
 					if (!Number.isNaN(updatedStats[key]![i])) {
 						psRecord[key] = updatedStats[key]![i];
+					}
+				}
+
+				const seasonLine = seasonStats?.get(pid);
+				if (seasonLine) {
+					for (const row of p.stats) {
+						if (row.season === ps.season && row.playoffs === ps.playoffs) {
+							Object.assign(row, seasonLine);
+						}
 					}
 				}
 

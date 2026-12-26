@@ -232,6 +232,9 @@ const getStatsByPositions = (positions: string[]) => {
 				"per",
 				"bpm",
 				"vorp",
+				"rapm",
+				"epm",
+				"darko",
 			];
 		},
 		football: () => {

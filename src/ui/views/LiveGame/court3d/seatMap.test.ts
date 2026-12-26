@@ -159,6 +159,41 @@ describe("a building's sections, rows and seats", () => {
 		}
 	});
 
+	test("a section round a sharp bend: each row one, wherever on it the bend falls between two seats", () => {
+		const unit = 0.01;
+		const seat: number[] = [];
+		const a = (51.3 / 180) * Math.PI;
+		const put = (x: number, y: number, r: number, face: number) => {
+			seat.push(
+				x / unit,
+				y / unit,
+				(8 + r * 1.87) / unit,
+				(face / Math.PI) * 32767,
+			);
+		};
+		for (let r = 0; r < 6; r++) {
+			const x = 60 + r * 2.75 * Math.tan(a / 2);
+			const y = 60 + r * 2.75;
+			const at = [0.1, 0.85, 1.6][r % 3]!;
+			for (let i = 0; i < 8; i++) {
+				put(x - at - i * 1.7, y, r, -Math.PI / 2);
+				const on = 1.7 - at + i * 1.7;
+				put(x + on * Math.cos(a), y - on * Math.sin(a), r, -Math.PI / 2 - a);
+			}
+		}
+		const { rows } = seatSections(
+			{ seats: seat.length / 4, seat: Int16Array.from(seat, Math.round), unit },
+			[
+				{ name: "8", x: 55, y: 67, z: 13 },
+				{ name: "8", x: 69, y: 60, z: 13 },
+			],
+		).find((s) => s.name === "8")!;
+		assert.deepEqual(
+			rows.map((r) => r.seats.length),
+			[16, 16, 16, 16, 16, 16],
+		);
+	});
+
 	test("rows it has more of, or fewer, and where they are said to be", () => {
 		const more = club("1-12");
 		assert.lengthOf(more.rows, 12);

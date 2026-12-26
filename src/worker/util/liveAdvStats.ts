@@ -19,6 +19,7 @@ import { withCollegeRules } from "../core/collegeLevel/rules.ts";
 import { ADV_TEAM_STATS, computeAdvStats } from "./advStats.basketball.ts";
 import { PLAYER_STATS } from "./advStatsCommon.ts";
 import g from "./g.ts";
+import { seasonImpactStats } from "./seasonImpactStats.ts";
 import helpers from "./helpers.ts";
 import { processPlayerStats } from "./processPlayerStats.ts";
 
@@ -26,7 +27,13 @@ import { processPlayerStats } from "./processPlayerStats.ts";
 // `${pid}:${college}:${playoffs}` (college: 1 for a school player's row).
 export type ShownAdvStats = Map<
 	string,
-	{ tid: number; values: Record<string, number> }
+	{
+		tid: number;
+		values: Record<string, number>;
+		// Those that are his whole season whoever he played for, on every row
+		// of it (advStatsSave's seasonStats).
+		seasonValues?: Record<string, number>;
+	}
 >;
 
 export const advKey = (pid: number, college: boolean, playoffs: boolean) =>
@@ -114,6 +121,7 @@ export const shownAdvStats = async (
 					playersRaw.push(p);
 				}
 			}
+			const shownRaw: Player[] = [];
 			const players: {
 				pid: number;
 				ratings: { pos: string };
@@ -142,6 +150,7 @@ export const shownAdvStats = async (
 						stats[key] = helpers.deepCopy(value);
 					}
 				}
+				shownRaw.push(p as Player);
 				players.push({
 					pid: p.pid,
 					ratings: { pos: last(p.ratings).pos },
@@ -170,6 +179,16 @@ export const shownAdvStats = async (
 			if (!updated) {
 				continue;
 			}
+			const hiddenGids = new Set(hidden.map((game) => game.gid));
+			const impact = college
+				? undefined
+				: seasonImpactStats({
+						players: shownRaw,
+						games: (await idb.cache.games.getAll()).filter(
+							(game) => !hiddenGids.has(game.gid),
+						),
+						playoffs,
+					});
 			const keys = Object.keys(updated);
 			for (const [i, { pid, tid }] of players.entries()) {
 				// (After a night only the schools' players who played it have
@@ -184,7 +203,11 @@ export const shownAdvStats = async (
 						values[key] = value;
 					}
 				}
-				out.set(advKey(pid, college, playoffs), { tid, values });
+				out.set(advKey(pid, college, playoffs), {
+					tid,
+					values,
+					seasonValues: impact?.get(pid),
+				});
 			}
 		}
 		return out;
@@ -212,6 +235,14 @@ export const withShownAdvStats = <P extends Pick<Player<any>, "pid" | "stats">>(
 			}
 			stats ??= [...p.stats];
 			stats[i] = { ...stats[i], ...shown.values };
+			if (shown.seasonValues) {
+				const { season } = stats[i];
+				stats = stats.map((row) =>
+					row.season === season && row.playoffs === playoffs
+						? { ...row, ...shown.seasonValues }
+						: row,
+				);
+			}
 		}
 	}
 	return stats ? { ...p, stats } : p;
