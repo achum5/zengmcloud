@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2228,
+		date: "2026-12-26",
+		text: "In real-players leagues, the Pistons play their 3D home games from 1989 to 2017 in the Palace of Auburn Hills, to its real sizes: the open suites with red chairs between two rings of plum seats, the upper level under a last ring of suites, and the real section numbers. It changes as the building did: the scoreboard between four tall posts through 1999, the one with four screens after it, the lit board along the upper level from 2005, and from 2015 the giant scoreboard built like an engine.",
+	},
+	{
+		n: 2227,
+		date: "2026-12-26",
+		text: "In 3D games, a man backing his defender down near the basket has more room. His teammates clear his side of the floor before the pass gets to him, and stay out of his way while he works.",
+	},
+	{
 		n: 2226,
 		date: "2026-12-25",
-		text: "In real-players leagues, the Pistons play their 3D home games from 1989 to 2017 in the Palace of Auburn Hills, to its real sizes: the open suites with red chairs between two rings of plum seats, the upper level under a last ring of suites, and the real section numbers. It changes as the building did: the scoreboard between four tall posts through 1999, the one with four screens after it, the lit board along the upper level from 2005, and from 2015 the giant scoreboard built like an engine.",
+		text: "3D games no longer stop for a moment at each shot, basket and rebound, or just after a cut. The picture used to wait there for the play-by-play to catch up, which looked like small stutters, most of all on phones with Steadier 3D on. Now it goes straight on, and each line shows up as the play happens.",
 	},
 	{
 		n: 2225,

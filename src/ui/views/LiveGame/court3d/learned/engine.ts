@@ -113,6 +113,10 @@ import {
 import { caughtAtOdds, caughtOdds, reachLog } from "./catchWhere.ts";
 import {
 	POST_FIRST,
+	backsDown,
+	BACKED_KEEPS,
+	LOW_KEPT,
+	LOW_RIM,
 	POST_FLOOR,
 	POST_IN,
 	postCatch,
@@ -450,6 +454,7 @@ import {
 	caughtRoom,
 	caughtRow,
 	clearFloor,
+	clearMore,
 } from "./clearOut.ts";
 import { OFF_CLEAR, offCall, offSoonest } from "./offCall.ts";
 import {
@@ -3691,6 +3696,50 @@ export const playLearned = (
 	// postGame.ts - whatever his way here says of his pace.)
 	const posting = (t: number): boolean =>
 		postL > 0 && holder === shooter && rel - t <= postL + OWN_SLACK;
+	// (AND SEEN TO BE - postUp.ts backsDown - whether his shot was to be a
+	// post-up or not: nobody on the floor knows more than that. Looked at once a
+	// tenth.)
+	let seenAt = -1;
+	let seenOn = -Infinity;
+	let seenBy = -1;
+	const backedUp = (t: number): boolean => {
+		if (posting(t)) {
+			return true;
+		}
+		if (holder < 0 || flight || t < 2) {
+			return false;
+		}
+		if (seenAt !== t || seenBy !== holder) {
+			if (seenBy !== holder) {
+				seenOn = -Infinity;
+			}
+			seenAt = t;
+			seenBy = holder;
+			const a = (t * 10 + holder) * 2;
+			const b = ((t - 2) * 10 + holder) * 2;
+			const m = (t * 10 + S.MU[t * 10 + holder]!) * 2;
+			const x = gen[a]!;
+			const y = gen[a + 1]!;
+			if (
+				backsDown(
+					RIM_X - x,
+					RIM_Y - y,
+					gen[m]! - x,
+					gen[m + 1]! - y,
+					Math.hypot(x - gen[b]!, y - gen[b + 1]!) * 5,
+				)
+			) {
+				seenOn = t;
+			}
+		}
+		return t - seenOn <= BACKED_KEEPS;
+	};
+	// (Where the man who has it at tenth f will be then: whoever it is thrown to
+	// by then, where he catches it.)
+	const ballThen = (f: number): { x: number; y: number } =>
+		plan && !flight && f >= plan.c - 2
+			? { x: plan.lx, y: plan.ly }
+			: { x: wayAt(holder, f, 0), y: wayAt(holder, f, 1) };
 	// (How far across the floor the man posting up has it, or is to have it - at
 	// tenth t, the next catch at tenth c: his side of it cleared for him, from
 	// the last pass or two before his.)
@@ -3748,11 +3797,37 @@ export const playLearned = (
 			return postPlace(postWork, t + ahead);
 		};
 	const clearedAt = new Array<number>(10).fill(-1);
-	const postAcross = (t: number, c: number | undefined): number | undefined =>
+	// (His last catch down there, to be kept a while before he shoots it, a
+	// post-up or not: LOW_KEPT.)
+	const lowKept = (j: number, x: number, y: number, c: number): boolean =>
+		j === shooter &&
+		rel - c >= LOW_KEPT &&
+		Math.hypot(x - RIM_X, y - RIM_Y) < LOW_RIM;
+	const postAcross = (
+		t: number,
+		c: number | undefined,
+		p: { j: number; lx: number; ly: number } | undefined = plan,
+	): number | undefined =>
 		postL <= 0
-			? undefined
+			? c === undefined
+				? holder === shooter &&
+					Number.isFinite(caughtAt) &&
+					caughtAt >= 0 &&
+					caughtAt <= t &&
+					lowKept(
+						holder,
+						gen[(caughtAt * 10 + holder) * 2]!,
+						gen[(caughtAt * 10 + holder) * 2 + 1]!,
+						caughtAt,
+					) &&
+					rimFrom(t, holder) < LOW_RIM
+					? gen[(t * 10 + holder) * 2 + 1]!
+					: undefined
+				: p && !(p === plan && plan.early) && lowKept(p.j, p.lx, p.ly, c)
+					? p.ly
+					: undefined
 			: c === undefined
-				? posting(t)
+				? backedUp(t)
 					? gen[(t * 10 + holder) * 2 + 1]!
 					: undefined
 				: rel - c <= postL + POST_CLEARS
@@ -7278,7 +7353,7 @@ export const playLearned = (
 		const fctx = ratedCtx(ctx, holder);
 		const fper = ratedPer(per, mates);
 		// (A post-up - postUp.ts: how far across the floor the man is.)
-		const posted = postAcross(rel - rem, p && rel - rem + p.dtf);
+		const posted = postAcross(rel - rem, p && rel - rem + p.dtf, p);
 		for (const q of todo) {
 			const lg = formLogits(
 				N,
@@ -7359,7 +7434,9 @@ export const playLearned = (
 				// (Round a man posting up as round one thrown it down there, not
 				// one at the rim: postUp.ts.)
 				const row =
-					pre === 0 && kind === 2 && posting(rel - rem)
+					pre === 0 &&
+					kind === 2 &&
+					(posting(rel - rem) || (postL <= 0 && posted !== undefined))
 						? FR[0]![1]!
 						: FR[kind]![formClass(Math.hypot(rx - RIM_X, ry - RIM_Y))]!;
 				const ox = endk[2 * o]!;
@@ -8530,12 +8607,12 @@ export const playLearned = (
 	// (The spot beside the rim a man goes in to is on the side he is on - and,
 	// with a man posting up, on the other side of it from him: postUp.ts.)
 	const inSideOf = (t: number, y: number): number => {
-		const at = posting(t) ? 2 * RIM_Y - gen[(t * 10 + holder) * 2 + 1]! : y;
+		const at = backedUp(t) ? 2 * RIM_Y - gen[(t * 10 + holder) * 2 + 1]! : y;
 		return RIM_Y + (at >= RIM_Y ? IN_Y : -IN_Y);
 	};
 	// (And no nearer him than a mate of a man standing with it: mateRoom.ts.)
 	const roomInPost = (t: number, i: number, d: number): number =>
-		posting(t) ? roomFloor(0, 0, d, normalCdf(mateU[i]!)) : 0;
+		backedUp(t) ? roomFloor(0, 0, d, normalCdf(mateU[i]!)) : 0;
 	const inRowOf = (t: number, i: number): number => {
 		if (holder < 0 || i === holder) {
 			return -1;
@@ -8545,7 +8622,7 @@ export const playLearned = (
 		return inRow(
 			manApart(t, S.MU[t * 10 + i]!, holder),
 			r,
-			posting(t) ? 0 : (rimFrom(t - 2, holder) - r) / 0.2,
+			backedUp(t) ? 0 : (rimFrom(t - 2, holder) - r) / 0.2,
 			rimShot && holder === shooter && rel - t <= IN_UP,
 		);
 	};
@@ -10419,7 +10496,7 @@ export const playLearned = (
 						at(holder, setAt),
 						{ x: (to.x - from.x) / 0.4, y: (to.y - from.y) / 0.4 },
 						ballOut,
-						(ahead) => at(holder, t + ahead),
+						(ahead) => ballThen(t + ahead),
 						THE_RIM,
 						cutRng.next(),
 						goal && { x: goal[0], y: goal[1], due: dueAt - t },
@@ -10508,10 +10585,7 @@ export const playLearned = (
 								t,
 								P,
 								{ x: vx, y: vy },
-								(ahead) => ({
-									x: wayAt(holder, t + ahead, 0),
-									y: wayAt(holder, t + ahead, 1),
-								}),
+								(ahead) => ballThen(t + ahead),
 								THE_RIM,
 								cutRng.next(),
 							)
@@ -10781,7 +10855,7 @@ export const playLearned = (
 					const hx = gen[(t * 10 + mx) * 2]!;
 					const hy = gen[(t * 10 + mx) * 2 + 1]!;
 					const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
-					const posts = mx === holder && posting(t);
+					const posts = mx === holder && backedUp(t);
 					if (hr >= (posts ? POST_IN : MATE_RIM[0]!) && hr < MATE_RIM.at(-1)!) {
 						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
 						mateU[i] =
@@ -10958,10 +11032,9 @@ export const playLearned = (
 					clW <= 0 ||
 					!off[i] ||
 					!plan ||
-					flight ||
+					(flight && (i === flight.from || plan.j !== flight.to)) ||
 					i === holder ||
-					i === plan.j ||
-					scr
+					i === plan.j
 				) {
 					return;
 				}
@@ -10970,7 +11043,14 @@ export const playLearned = (
 				const py = plan.ly;
 				const pr = Math.hypot(px - RIM_X, py - RIM_Y);
 				const d0 = Math.hypot(x0 - px, y0 - py);
+				// (All the more for one who keeps it down there - and then a man
+				// with a screen to set does too.)
+				const more =
+					plan.j === shooter && !plan.early
+						? clearMore(pr, rel - plan.c, d0)
+						: 0;
 				if (
+					(scr && more <= 0) ||
 					soon < CLEAR_FIRST ||
 					soon > CLEAR_LAST ||
 					pr < CLEAR_RIM[0]! ||
@@ -10991,7 +11071,7 @@ export const playLearned = (
 					soon,
 					d0,
 					(d0 - Math.hypot(wx - px, wy - py)) / 0.2,
-					normalCdf(clearU[i]!),
+					normalCdf(clearU[i]! + more),
 				);
 				if (goal) {
 					fl = Math.min(
@@ -11214,7 +11294,7 @@ export const playLearned = (
 					const hx = gen[(t * 10 + holder) * 2]!;
 					const hy = gen[(t * 10 + holder) * 2 + 1]!;
 					const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
-					const posts = posting(t);
+					const posts = backedUp(t);
 					if (hr >= (posts ? POST_IN : HELP_RIM[0]!) && hr < HELP_RIM.at(-1)!) {
 						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
 						helpU[i] =
@@ -11429,7 +11509,11 @@ export const playLearned = (
 			// the rim: that is an NBA man's own, all of it. Nor round a man posting
 			// up: his side is cleared for him.)
 			apart(() => {
-				if (off[i] && !cutting && postAcross(t, plan?.c) === undefined) {
+				if (
+					off[i] &&
+					!cutting &&
+					(postL <= 0 || postAcross(t, plan?.c) === undefined)
+				) {
 					const lean =
 						SIDE_LEAN * sidesLean(y0, sidesWorth(matesOn(t, i), cfg.balance));
 					dpX -= lean * s;

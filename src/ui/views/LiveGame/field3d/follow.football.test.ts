@@ -123,9 +123,13 @@ const watch = ({
 				along: d.along && !st,
 				keyPlan: d.along ? (st ? undefined : fPlan) : plan,
 				eventsLength: n,
-				onReady: () => {
+				onReady: (to = d.cursor + 1) => {
 					if (!st) {
-						d.next = lineEnd(d.cursor);
+						let x = Math.max(d.next, d.cursor);
+						while (x < Math.min(n, to)) {
+							x = lineEnd(x);
+						}
+						d.next = x;
 					}
 				},
 				onJump: (c) => {

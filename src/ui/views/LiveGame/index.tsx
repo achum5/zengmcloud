@@ -2635,18 +2635,37 @@ export const LiveGame = (
 		setPlayIndex((prev) => prev + 1);
 	}, [processToNextPause]);
 
-	const onCourt3DReady = useCallback(() => {
-		if (
-			pausedRef.current ||
-			(followerRef.current && !playAlongRef.current) ||
-			!events.current ||
-			events.current.length === 0
-		) {
-			return;
-		}
-		processToNextPause();
-		setPlayIndex((prev) => prev + 1);
-	}, [processToNextPause]);
+	// The 3D court got to a line's moment: on through its lines to `to` (none
+	// said: the next one). It goes on meanwhile, and asks as what is on the
+	// screen gets there - so paused just before, this is still up on it. Gone
+	// back since to before where it asked from (`from`), it is not. (See
+	// court3d/show.ts goesBy.)
+	const onCourt3DReady = useCallback(
+		(to?: number, from = 0) => {
+			if (
+				(pausedRef.current && to === undefined) ||
+				(followerRef.current && !playAlongRef.current) ||
+				!events.current ||
+				events.current.length === 0
+			) {
+				return;
+			}
+			const cursor = () =>
+				initialEventCount.current - (events.current?.length ?? 0);
+			if (to === undefined) {
+				processToNextPause();
+			} else if (cursor() < from) {
+				return;
+			} else {
+				for (let was = -1; was < cursor() && cursor() < to;) {
+					was = cursor();
+					processToNextPause(true);
+				}
+			}
+			setPlayIndex((prev) => prev + 1);
+		},
+		[processToNextPause],
+	);
 
 	// Playing along, the 3D court found the other one staged this game
 	// differently: stepped line by line by the device in charge of simming
@@ -2690,25 +2709,10 @@ export const LiveGame = (
 	// of them still counted, in the box score and the play-by-play - and plays
 	// on from there.
 	const onCourt3DJump = useCallback(
-		(targetCursor: number) => {
-			if (
-				pausedRef.current ||
-				(followerRef.current && !playAlongRef.current) ||
-				!events.current ||
-				events.current.length === 0
-			) {
-				return;
-			}
-			const target = Math.min(targetCursor, initialEventCount.current);
-			while (
-				events.current.length > 0 &&
-				initialEventCount.current - events.current.length < target
-			) {
-				processToNextPause(true);
-			}
-			setPlayIndex((prev) => prev + 1);
+		(targetCursor: number, from = 0) => {
+			onCourt3DReady(Math.min(targetCursor, initialEventCount.current), from);
 		},
-		[processToNextPause],
+		[onCourt3DReady],
 	);
 
 	// Jump playback to a given cursor (number of events consumed). Going forward

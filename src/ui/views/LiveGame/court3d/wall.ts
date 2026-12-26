@@ -140,15 +140,16 @@ export type CourtSays =
 	| { k: "card"; on: boolean }
 	| { k: "fps"; text: string }
 	| { k: "testing"; on: boolean }
-	// THE PLAY-BY-PLAY: the next line wanted (the picture has got to it), on
-	// to a line (past what key plays leave out, or to where the court played
+	// THE PLAY-BY-PLAY: its lines wanted up to `to` (the picture has got there:
+	// asked where the page was at `from` or further - see show.ts PlayInput),
+	// on to a line (past what key plays leave out, or to where the court played
 	// along with is), the kth clip of a reel got to, playing along given up
 	// (the other court staged something else), the picture up out of black
 	// the first time, and where this court is (for anyone watching along).
 	// (And, given up because the other court staged it differently, whether
 	// its build is the newer: the page to be loaded again.)
-	| { k: "ready" }
-	| { k: "jump"; cursor: number }
+	| { k: "ready"; to?: number; from?: number }
+	| { k: "jump"; cursor: number; from?: number }
 	| { k: "cut"; clip: number }
 	| { k: "lost"; newer?: boolean }
 	| { k: "shown" }

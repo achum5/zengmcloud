@@ -17,8 +17,9 @@
 // to set). In every fourth game held out 1.6, 9.8, 20.0, 30.6 ... 90.7% went
 // less than each tenth of it.
 
-// (How hard he is kept to it: as mateRoom.ts MATE_W.)
-export const CLEAR_W = 16;
+// (How hard he is kept to it: three times mateRoom.ts MATE_W. As hard as that,
+// what else a mate was at won half the time, and he was still there.)
+export const CLEAR_W = 48;
 // (How far from the rim it is to be caught, ft: from the first to the last.
 // Nearer in or farther out, nothing asked.)
 export const CLEAR_RIM = [6, 40];
@@ -87,6 +88,29 @@ export const clearFloor = (
 			(left(CLEAR_LEFT[c + 1]!) - lo) * fc,
 	);
 };
+
+// ALL THE MORE FOR ONE WHO KEEPS IT. A man thrown it 4-17 ft from the rim who
+// was to work there found nobody by him: another mate within 10 ft of 14 in
+// 100 NBA ones who had it under 0.8 s, 3 of those who had it 2.5 s or more.
+// Ours cleared it the same whatever he was to do with it, 18 to 22 in 100 - and
+// those mates, and the men guarding them, were by him as he backed his man
+// down (sixteen whole games: a mate within 10 ft of him 16.5% of the time, NBA
+// 11.6; a second defender within 8 ft 43%, NBA 35). So the longer he will keep
+// it, the farther up his share of NBA mates a man near it goes: so many of its
+// standard deviations, `pr` ft from the rim, had `kept` tenths, he `d` ft off.
+const MORE = { rim: 18, kept: [10, 22], off: [10, 16], most: 2 };
+export const clearMore = (pr: number, kept: number, d: number): number =>
+	pr >= MORE.rim
+		? 0
+		: MORE.most *
+			Math.min(
+				1,
+				Math.max(0, (kept - MORE.kept[0]!) / (MORE.kept[1]! - MORE.kept[0]!)),
+			) *
+			Math.min(
+				1,
+				Math.max(0, (MORE.off[1]! - d) / (MORE.off[1]! - MORE.off[0]!)),
+			);
 
 // WHERE THERE IS ROOM. And they threw it in to a man whose side was clear
 // already: 2 s before a catch 6-18 ft from the rim, 17% of NBA mates were
