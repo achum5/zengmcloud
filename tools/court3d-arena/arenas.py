@@ -21999,7 +21999,7 @@ def _arc_decks():
     loges = _arc_loge_spans()
     return [
         {
-            **seats, **low, "kind": "lower", "span": ("ring",), "wall": "black", "foot": 0.0, "lip": 0.0, "rail": 2.6, "aisleW": _ARC_STAIR,
+            **seats, **low, "mats": ("woodLight", "slab", "concreteL"), "stepEdge": "gold", "kind": "lower", "span": ("ring",), "wall": "black", "foot": 0.0, "lip": 0.0, "rail": 2.6, "aisleW": _ARC_STAIR,
             "aisles": [*_ARC_STAIRS, *lines],
             # (The first three on TV's side were the pulled-out rows' blue in the
             # 1990s; the block beside an end's way out is blue.)
@@ -22133,7 +22133,9 @@ ARCO = {
     "BOX_FRONT": "#20305c",
     "SUITE_WALL": "#8f6238",
     "TUNNEL_WALL": "#4b4a48",
-    "STEEL": "#3f5a9c",
+    "STEEL": "#425689",
+    "GOLD": "#c3b246",
+    "WOOD_LIGHT": "#a58448",
     "CEIL": "#a3a29e",
     "HOUSE": 0.12,
     "ROOF": "grid",

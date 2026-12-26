@@ -39,7 +39,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	palace: [0.11, 0.06],
 	palace15: [0.1, 0.018],
 	// (Off two photos of April 2011, one as wide.)
-	arco: [0.12, 0.05],
+	arco: [0.14, 0.05],
 	miami: [0.034, 0.007],
 	philadelphia: [0.04, 0.006],
 	chicago: [0.038, 0.025],

@@ -575,7 +575,10 @@ const ARCO = {
 	boxFront: "#20305c",
 	suiteWall: "#8f6238",
 	tunnelWall: "#4b4a48",
-	steel: "#3f5a9c",
+	steel: "#425689",
+	// (The lower stand: plywood between its rows, its steps' edges yellow.)
+	gold: "#c3b246",
+	woodLight: "#a58448",
 	ceiling: "#a3a29e",
 };
 const ARCO_FLOOR = { side: 6, end: 8, color: "#8f8d86" };

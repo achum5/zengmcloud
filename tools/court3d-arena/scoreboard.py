@@ -8370,6 +8370,12 @@ if STYLE == "hoop":
         for sy in (-1, 1):
             for k in (34, 84):
                 add_spot("rows", (COURT_W / 2 + sx * k, 25 + sy * 72, 104), (COURT_W / 2, 25, 74), 60000, 70, 0.8)
+if STYLE.startswith("arco"):
+    # (The backs of its corners' boards: the floodlights out over the stands.)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x, y in ((50, 120), (108, 56)):
+                add_spot("rows", (COURT_W / 2 + sx * x, 25 + sy * y, 78.5), (COURT_W / 2 + sx * 74, 25 + sy * 76, 68), 60000, 60, 0.8)
 HOUSE = float(os.environ.get("HOUSE_POWER", "0.3"))
 for cx, cy, sx, sy in (
     ((X0 + X1) / 2, Y0 - 32, X1 - X0 + 40, 40),

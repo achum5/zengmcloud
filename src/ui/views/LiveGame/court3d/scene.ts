@@ -234,7 +234,13 @@ import { tipView } from "./tipOff.ts";
 import { namedAt } from "./tagged.ts";
 import { warmupLook } from "./warmup.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
-import { isBreak, isFinal, type ManLine, type SideSums, type TeamFouls } from "./scoreBug.ts";
+import {
+	isBreak,
+	isFinal,
+	type ManLine,
+	type SideSums,
+	type TeamFouls,
+} from "./scoreBug.ts";
 import type { CrewMember } from "./crew.ts";
 import { officialsAhead, officialsAt } from "./officials.ts";
 import type { Replay } from "./playback.ts";

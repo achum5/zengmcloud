@@ -363,7 +363,13 @@ const paintSums = (
 ) => {
 	ctx.fillStyle = BLACK;
 	ctx.fillRect(0, 0, w, h);
-	const put = (text: string, x: number, y: number, wide: number, color = WHITE) =>
+	const put = (
+		text: string,
+		x: number,
+		y: number,
+		wide: number,
+		color = WHITE,
+	) =>
 		fitText(ctx, text, x * w, y * h, 0.125 * h, wide * w, color, {
 			face: "grotesque",
 		});
@@ -452,7 +458,7 @@ export const arcoBoardPicture = (
 			: "";
 		return {
 			key: `${name}|${now}`,
-			paint: (ctx, w, h) => 
+			paint: (ctx, w, h) =>
 				paintSums(ctx, w, h, rows, teams, sums, name.includes("Lcd")),
 		};
 	}
