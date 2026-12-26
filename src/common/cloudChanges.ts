@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2288,
+		date: "2026-12-26",
+		text: "With the test movement learned from game film on (3D Movement from Film (Test) in Global Settings, off unless you turn it on), defenders move like men playing defense. They move by film of players who were guarding somebody, and away from the ball they stand with their back to the basket and turn only part of the way to the ball, the way NBA defenders do.",
+	},
+	{
 		n: 2287,
 		date: "2026-12-26",
 		text: "In 3D games, players move with more purpose. A teammate without the ball holds his line when he runs and stands still as much as NBA players do, instead of changing direction for no reason, and defenders no longer keep shifting back and forth in front of the ball.",
