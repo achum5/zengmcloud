@@ -4199,6 +4199,10 @@ const runningCatch = (tr: Track, prev: Move | undefined, drive: Move) => {
 	const distance = len(prev);
 	const original = moveShape(prev, distance);
 	if (prev.v1 !== undefined) {
+		// A stretched eased run scales its endpoint speeds during playback.
+		if (original.even === "evenly") {
+			return paceAlong(original, original.T);
+		}
 		return original.v1 === speed ? speed : 0;
 	}
 	if (prev.steady || prev.face !== undefined) {
@@ -4374,7 +4378,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			}
 			// Find the next plant before checking the incoming stride. A
 			// blocked catch adjustment only vetoes movement up to that stop.
-			if (carry && prev && prev.v1 !== carry &&
+			if (carry && prev && prev.v1 === undefined &&
 				!driveStrideClear(tracks, tr, { ...prev, v1: carry })) {
 				i = j;
 				continue;
@@ -4389,7 +4393,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					if (stride.v0 === carry && stride.v1 === (m.v1 ?? 0) &&
 						stride.vc <= original.vc &&
 						(m.v0 === carry || driveStrideClear(tracks, tr, { ...m, v0: carry }))) {
-						prev.v1 = carry;
+						prev.v1 ??= carry;
 						m.v0 = carry;
 						n++;
 					}
@@ -4619,7 +4623,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				continue;
 			}
 			if (carry && prev) {
-				prev.v1 = carry;
+				prev.v1 ??= carry;
 				m.v0 = carry;
 			}
 			for (let q = 0; q < legs.length; q++) {

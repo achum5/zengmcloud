@@ -5055,6 +5055,25 @@ test("a perimeter plant preserves one-sided running catch speed before the burst
 	}
 });
 
+test("a stretched running catch carries playback speed into the first dribble", () => {
+	const approach = { ...run(0, 1000, 62, 58), steady: true, v0: 5.6, v1: 5.6 };
+	const first: Move = { ...run(1000, 2800, 58, 48), anim: "dribble", v1: 0 };
+	const handler = track([
+		approach, first,
+		{ ...run(2800, 7400, 48, 22), anim: "dribble", v0: 0, v1: 4.8 },
+	], [act(800, 1000, "catch")]);
+	const before = structuredClone(approach);
+	const tracks = new Map([[1, handler]]);
+	throughDrives(tracks);
+	assert.deepEqual(approach, before);
+	const incoming = (spotAt(handler, 999.9).x - spotAt(handler, 1000).x) * 10000;
+	const outgoing = (spotAt(handler, 1000).x - spotAt(handler, 1000.1).x) * 10000;
+	assert.closeTo(outgoing, incoming, 0.01);
+	assert.strictEqual(first.v1, 0);
+	assert.isAbove(handler.moves[2]!.t0, 2800);
+	assert.strictEqual(throughDrives(tracks), 0);
+});
+
 test("matching a perimeter catch cannot force a faster approach to the plant", () => {
 	const first: Move = { ...run(1000, 2800, 54, 48), anim: "dribble", v1: 0 };
 	const handler = track([
