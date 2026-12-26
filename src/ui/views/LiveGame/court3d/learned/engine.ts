@@ -341,6 +341,7 @@ import {
 	passLenRow,
 	LONG_OFF,
 	nearEnough,
+	throwAcross,
 	throwFromOf,
 	throwFromRow,
 	screenGoneOf,
@@ -7455,6 +7456,19 @@ export const playLearned = (
 						(into ? postFeed(len) : 0) +
 						throwFromOf(from, Math.hypot(cx - RIM_X, cy - RIM_Y)) +
 						throwGoneOf(gone, Math.hypot(cx - pos0[0]!, cy - pos0[1]!));
+				}
+			}
+			// (And how far across, by where he is and how he is going: ACROSS.)
+			if (
+				q === 0 &&
+				pre > 0 &&
+				npass === 0 &&
+				holder === st.holder &&
+				(cfg.throwAcross ?? 1) !== 0
+			) {
+				const across = throwAcross(dt, pos0[1]! - RIM_Y, vel0[1]!);
+				for (let cell = 0; cell < lg.length; cell++) {
+					lg[cell] = lg[cell]! + across(CY[cell]! - RIM_Y);
 				}
 			}
 			if (q === 0 && pre > 0 && screened !== undefined) {
