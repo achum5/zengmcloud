@@ -113,6 +113,10 @@ type Shown = {
 	broke: (why: string, again: boolean) => void;
 };
 
+// (Safari's engine, every browser's on an iPhone: see nearCard.ts, HANDED OVER
+// WHOLE.)
+const copies = () => navigator.vendor.startsWith("Apple");
+
 export const openScreen = (canvas: HTMLCanvasElement, how: Shown): Showing =>
 	can ? onThread(canvas, how) : onPage(canvas, how);
 
@@ -122,6 +126,7 @@ const onPage = (
 ): Showing => {
 	const onScreen = showFrames(canvas, frames, {
 		forced,
+		looked: meterHere(),
 		turns: pageTurns(),
 		clock: () => performance.now(),
 		...(meterHere() ? { looks: makeWhyLate() } : {}),
@@ -213,6 +218,8 @@ const onThread = (
 			frames,
 			line: line.port2,
 			forced,
+			swaps: copies(),
+			looked: meterHere(),
 			origin: performance.timeOrigin,
 		} satisfies ToShows,
 		[off, frames, line.port2],

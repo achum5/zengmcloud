@@ -422,6 +422,12 @@ near him (`oneFloor`), whatever else he is at but a screen. Before it nobody kne
 of the other: two were within 12 ft of him 12% of the time, NBA 3.5, now 9.
 `settings.oneW` 0 turns it off.
 
+**Not back up the floor** (`upCourt.ts`). All that room said how far, not which
+way, and mates backed away from the ball toward half court; and a man running out
+ran on too far. Now a mate is no farther up the floor 0.4 s on than NBA mates as
+far out and going as he is, and a run out ends where one of theirs did.
+`settings.upW` 0 turns it off.
+
 **Room where it is going** (`clearOut.ts`). They made it before the catch, not
 after it: a mate ends each 0.4 s no nearer the place it is to be caught next
 than NBA mates who stood as far from that, that long before (`clearFloor`,
