@@ -27602,3 +27602,437 @@ def _xfinity():
 # (One building for all: its seats' color is a school's own - bowlData.ts, and
 # college/arenas.csv for Maryland.)
 ARENAS["xfinity"] = _xfinity()
+
+
+# THE SCHOTTENSTEIN CENTER, Columbus (1998; its scoreboards, ribbon and the lit signs
+# over its ways in 2026), Ohio State's - and one of the buildings a school with 18,000
+# seats or more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off the
+# school's own seat viewer, some two hundred places in it, and this season's TV
+# pictures. Pictures: arenas/college/1-mega-schott.
+#   Three rings of seats on one plan, all the way round alike: straight along the
+# sides and the ends, each corner five flats turned 15 degrees from one to the next.
+# Eight rows over the floor's own (six where a platform stands behind them), nine of
+# the club's, a ring of suites, nineteen rows over them; the press in the near side's
+# last rows. On the floor, rows pulled out along the sides, a stand behind each basket.
+#   Points are feet from the middle of the floor, x along it and y across; d, how far
+# out, so far across at the sides; a, on a corner, the way out: degrees from a side's
+# (0) to an end's (90).
+_SC_C = (73.0, 22.8)  # what each corner is laid round
+_SC = [(90 - a, _SC_C[0] * math.sin(math.radians(a)) + _SC_C[1] * (math.cos(math.radians(a)) - 1)) for a in range(0, 91, 15)]
+_SC_LOW = {"d": 65.8, "rd": 2.73, "z": 7.5, "rise": 1.1}  # rows L to T
+_SC_OUT = {"d": 46.6, "rd": 2.74, "z": 1.9}  # the sides' pulled out, D to K
+_SC_GREY = {"d": 54.9, "rd": 2.73, "z": 5.2, "rise": 0.55}  # the corners' on the floor
+_SC_CLUB = {"d": 90.8, "rd": 2.83, "z": 20.65, "rise": 1.41}  # A to J
+_SC_UP = {"d": 114.7, "rd": 2.757, "z": 47.5, "rise": 1.973}  # A to U
+_SC_WALK = 16.2  # the walk behind the lower rows
+_SC_BOX = (118.7, 36.5, 44.8)  # the suites' front, its top, their ceiling
+_SC_RIB = (114.4, 46.0, 49.0)
+_SC_TOP = (167.1, 93.5)
+_SC_ROOF = 122.0
+_SC_QS = ("fl", "fr", "nl", "nr")
+_SC_AISLES = [("S", 0.0), ("S", 36.5), ("S", 73.3)]
+_SC_CLUBS = [*_SC_AISLES, 22.5, 45.0, 67.5, ("E", 22.8)]
+_SC_UPS = [*_SC_AISLES, 15.0, 30.0, 45.0, 60.0, 75.0, ("E", 22.8)]
+
+
+def _sc_p(d, a, t=0.0):
+    # So far out that way round a corner, t ft on toward the end.
+    r = (d - _SC_C[1]) / math.cos(math.radians(a - 15.0 * math.floor(a / 15.0 + 0.5)))
+    s, c = math.sin(math.radians(a)), math.cos(math.radians(a))
+    return _SC_C[0] + r * s + t * c, _SC_C[1] + r * c - t * s
+
+
+def _sc_st(w, d, t=0.0):
+    # A station at one of the places above, so far out, t ft on toward the end.
+    if isinstance(w, tuple):
+        return (w[0], w[1] + (t if w[0] == "S" else -t), d - 25.0)
+    return ("P", *_sc_p(d, w, t), d - 25.0)
+
+
+def _sc_span(q, a, b):
+    # In a quarter, from a (nearer the side's middle) to b.
+    return ("from", q, a, q, b) if q in ("fr", "nl") else ("from", q, b, q, a)
+
+
+def _sc_runs(stops, d, half):
+    # All round between those places, so far from the middle of each: [(quarter, which
+    # one it starts from, its span)].
+    out = [(q, i, _sc_span(q, _sc_st(a, d, half), _sc_st(b, d, -half))) for q in _SC_QS for i, (a, b) in enumerate(zip(stops, stops[1:]))]
+    e = _sc_st(stops[-1], d, half)
+    return [*out, ("fr", len(stops) - 1, ("from", "fr", e, "nr", e)), ("nl", len(stops) - 1, ("from", "nl", e, "fl", e))]
+
+
+def _sc_line(a, d0, d1):
+    # An aisle straight out that way.
+    n = math.ceil((d1 - d0) / 2.7)
+    return {"at": [(d - 25.0, ("P", *_sc_p(d, a))) for d in (d0 + (d1 - d0) * i / n for i in range(n + 1))]}
+
+
+def _sc_aisles(stops, d0, d1):
+    return [w if isinstance(w, tuple) else _sc_line(w, d0, d1) for w in stops]
+
+
+def _sc_ways(stops, d):
+    # Where the ways in are, those round a corner straight out from its middle.
+    return [{"at": [w for w in stops if isinstance(w, tuple)]}, *({"at": [_sc_st(w, d)], "face": w} for w in stops if not isinstance(w, tuple))]
+
+
+def _sc_full(q, i):
+    # Which of the lower sections (by the place they start from) have all eight rows.
+    return i == 5 or (i == 1 if q[0] == "f" else i == 0)
+
+
+_SC_STEPS = {"mats": ("tread", "riserL", "concreteL"), "seatW": 1.7, "handrails": False}
+# (The way in at each lower corner: its two sides on the plan.)
+_SC_GATE = [[(80.4, 50.0), (80.9, 55.0), (83.6, 73.4), (84.0, 77.0)], [(87.4, 45.5), (98.9, 62.3), (102.0, 67.0)]]
+
+
+def _sc_decks():
+    D = lambda d: d - 25.0  # noqa: E731
+    L, O, G, C, U = _SC_LOW, _SC_OUT, _SC_GREY, _SC_CLUB, _SC_UP
+    # ---- On the floor, along the sides: three rows, a low wall, seven more.
+    pulled = {"mats": ("black", "black", "black"), "stepEdge": "alum", "seatW": 1.7, "handrails": False, "kind": "dark", "wall": "black", "foot": 0.0, "aisleW": 3.2, "pad": 0.2, "aisles": [("S", 0.0), ("S", 36.5), ("S", 74.2)]}
+    first = {**pulled, "span": ("side", ("S", 76.6)), "front": D(36.0), "rows": 3, "rd": 3.0, "z0": 0.5, "rise": (0.45, 0.0), "ends": [(0.0, "black", 0.0)]}
+    more = {
+        **pulled, "span": ("side", ("P", 80.9, 56.0)), "front": D(O["d"]), "rows": 7, "rd": O["rd"], "z0": O["z"], "rises": [(r + 1, h) for r, h in enumerate((0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1))], "ends": [(0.0, "black", 0.0)],
+        "kinds": [(("corner", ("S", 75.6, D(56.0)), ("P", 83.0, 56.0)), 0, 6, "third")],
+    }
+    # ---- The eight over them all the way round.
+    lows = [*_SC_AISLES, 22.5, 45.0, 67.5, ("E", 22.8)]
+    short = [(s, 6) for q, i, s in _sc_runs(lows, 85.0, 2.45) if not _sc_full(q, i)]
+    low = {
+        "span": ("ring",), "front": D(L["d"]), "rows": 8, "rd": L["rd"], "z0": L["z"], "rise": (L["rise"], 0.0), "wall": "cream", "foot": 5.0, "kind": "lower", "on": _SC_WALK, "aisleW": 4.3, **_SC_STEPS,
+        "short": short, "cuts": [{"q": q, "rows": (0, 3), "lines": ln, "open": 10.8} for q, ln in ((("fr", "fr"), _SC_GATE), (("nl", "nl"), _SC_GATE), (("fl", "fl"), _SC_GATE[::-1]), (("nr", "nr"), _SC_GATE[::-1]))],
+        # (Its first row grey chairs, from there round the end.)
+        "kinds": [(("corner", ("P", 98.9, 62.3), ("E", 0.0, D(66.0))), 0, 0, "third")],
+        "aisles": [*_SC_AISLES, {**_sc_line(22.5, 74.0, 87.7), "rows": (3, 8)}, _sc_line(45.0, 65.8, 87.7), {**_sc_line(67.5, 65.8, 87.7), "rows": (4, 8)}, ("E", 22.8), {"at": ("E", 3.5), "only": ("nr",), "rows": (1, 6), "w": 3.4}],
+    }
+    # The platforms behind the shorter ones: loose chairs at a rail.
+    plats = [
+        {"span": s, "front": D(82.2), "rows": 1, "rd": 5.45, "z0": _SC_WALK, "rise": (0.0, 0.0), "wall": "black" if i == 4 else "cream", "foot": 12.8, "kind": "dark", "sit": 3.0, "seatW": 2.05, "aisles": [], "handrails": False, "rail": 3.0, "railMat": "black", "mats": ("concreteL", "riserL", "concreteL")}
+        for q, i, s in _sc_runs(lows, 85.0, 2.45) if not _sc_full(q, i)
+    ]
+    # ---- The grey rows on the floor round each corner, from its way in to the stand
+    # behind the basket.
+    grey = {
+        "span": ("corner", ("P", 95.0, 57.0), ("E", 24.6, D(60.0))), "edge": {"lines": [_SC_GATE[1], [(96.0, 24.6), (130.0, 24.6)]]}, "slant": 6.0, "front": D(G["d"]), "rows": 4, "rd": G["rd"], "z0": G["z"], "rise": (G["rise"], 0.0),
+        "wall": "black", "foot": 0.0, "ends": [(0.0, "black", 0.0)], "kind": "third", "mats": ("slab", "slab", "slab"), "seatW": 1.75, "handrails": False, "on": L["z"], "rail": 2.6, "railMat": "black",
+        "aisles": [{**_sc_line(a, 54.9, 65.8), "w": w} for a, w in ((44.3, 3.1), (55.2, 1.4), (76.3, 1.4))], "pad": 1.2,
+    }
+    # ---- The club's nine rows, a way in at every aisle, its floor a walk lower.
+    way = {"side": 0, "accent": "cream", "wayMat": "cream", "endMat": "black", "exit": False, "stairs": (-1, 1), "deep": 9.0, "signMat": "fascia"}
+    club = {
+        "span": ("ring",), "front": D(C["d"]), "rows": 9, "rd": C["rd"], "z0": C["z"], "rise": (C["rise"], 0.0), "wall": None, "kind": "lower", "aisleW": 4.0, **_SC_STEPS,
+        "ways": [{**way, **at, "w": 6.4, "rows": (0, 5), "foot": _SC_WALK, "door": 7.5, "sign": 2.1, "lit": "ribbon", "h0": 1.55, "hb": 1.6, "stairW": 2.6, "lip": 0.2} for at in _sc_ways(_SC_CLUBS, 97.9)],
+        "aisles": [{**(a if isinstance(a, dict) else {"at": a}), "rows": (5, 9)} for a in _sc_aisles(_SC_CLUBS, 90.8, 116.3)],
+    }
+    # ---- The nineteen up top, seven of them open at every way in; the press where the
+    # near side's last ones would be; a platform cut into some.
+    hv = 2.7 + 0.5 + 3.3
+    pen = {"rows": (1, 6), "z": U["z"] + 1.2 * U["rise"], "wall": "cream", "lip": 0.6}
+    up = {
+        "span": ("ring",), "front": D(U["d"]), "rows": 19, "rd": U["rd"], "z0": U["z"], "rise": (U["rise"], 0.0), "wall": None, "kind": "upper", "aisleW": 4.0, **_SC_STEPS,
+        "ways": [{**way, **at, "w": 5.4, "rows": (0, 7), "door": 8.2, "sign": 2.1, "lit": "ribbon", "h0": 2.0, "hb": 1.6, "stairW": 3.3, "lip": 0.2} for at in _sc_ways(_SC_UPS, 124.3)],
+        "aisles": [{**(a if isinstance(a, dict) else {"at": a}), "rows": (7, 19)} for a in _sc_aisles(_SC_UPS, 114.7, 167.1)],
+        "short": [(("from", "nr", ("S", 66.0), "nl", ("S", 31.0)), 12), (("from", "nl", ("S", 31.0), "nl", _sc_st(30.0, 158.0, -2.4)), 13)],
+        "pens": [{**pen, "from": ("S", 36.5 + hv, D(124.0)), "to": ("S", 73.3 - hv, D(124.0))}, {**pen, "from": ("E", 0.0, D(124.0)), "to": ("E", 22.8 - hv, D(124.0))}],
+    }
+    return [first, more, low, *plats, grey, club, up]
+
+
+def _sc_blocks():
+    # Behind each basket: nineteen rows of grey chairs on white platforms, hardly
+    # rising at first; two of black ones at the floor before them.
+    out = []
+    for s in (-1.0, 1.0):
+        f = 180.0 if s > 0 else 0.0
+        out.append({
+            "at": (47.0 + s * 64.7, 25.0), "face": f, "rows": 19, "z0": 0.5, "rise": 0.0, "mats": ("slab", "slab"), "stepMat": "slab", "aisleW": 4.3, "seatW": 1.75,
+            "bent": {"front": [(0.0, 0.0), (24.4, 0.0)], "back": [(0.0, 51.3), (24.4, 51.3)], "rises": [(1, 0.13), (5, 0.27), (9, 0.4), (13, 0.55)], "aisles": [[(0, 22.2), (19, 22.2)]], "kinds": [(0, "third")], "side": "black", "edge": [(0, 24.4), (19, 24.4)]},
+        })
+        for x, z in ((57.0, 0.0), (60.6, 0.35)):
+            for y in (-16.5, 16.5):
+                out.append({"at": (47.0 + s * x, 25.0 + y), "face": f, "w": 17.0, "rows": 1, "pitch": 3.0, "z0": z, "rise": 0.0, "mats": ("black", "black"), "seatW": 1.85, "kind": "dark"})
+    return out
+
+
+def _sc_strips():
+    D = lambda d: d - 25.0  # noqa: E731
+    out = []
+
+    def lay(mat, span, *pts, **k):
+        out.append({"mat": mat, "span": span, "pts": [(D(d), z) for d, z in pts], **k})
+
+    L, C, U = _SC_LOW, _SC_CLUB, _SC_UP
+    ring = ("ring",)
+    # ---- The low wall in the pulled-out rows, its top red.
+    for q0, x0, q1, x1 in (("l", 76.4, "l", 38.6), ("l", 34.4, "l", 2.1), ("r", 2.1, "r", 34.4), ("r", 38.6, "r", 76.4)):
+        for f in "fn":
+            sp = ("from", f + q0, ("S", x0), f + q1, ("S", x1)) if f == "f" else ("from", f + q1, ("S", x1), f + q0, ("S", x0))
+            lay("slab", sp, (45.3, 0.0), (45.3, 3.9))
+            lay("trim", sp, (45.3, 3.9), (45.3, 4.4), (45.9, 4.4), (45.9, 1.9))
+    # ---- The walk behind the eight rows; the front of the club's.
+    lay("concreteL", ring, (87.6, _SC_WALK), (90.5, _SC_WALK))
+    for _, _, s in _sc_runs(_SC_CLUBS, 90.5, 3.6):
+        lay("cream", s, (90.5, _SC_WALK), (90.5, 21.8))
+        lay("slab", s, (90.5, 21.8), (90.5, 22.2), (90.8, 22.2), (90.8, C["z"]))
+        out.append({"mat": "black", "span": s, "pts": [(D(90.55), 22.2), (D(90.75), 22.2)], "rail": 1.7, "railMat": "black"})
+    # ---- The suites' front, a curtain at the head of every aisle through it.
+    f, z0, z1 = _SC_BOX
+    zj = C["z"] + 8 * C["rise"]
+    for _, _, s in _sc_runs(_SC_CLUBS, f, 2.8):
+        lay("cream", s, (116.3, zj - 0.3), (117.4, zj + 0.2), (117.4, 35.4), (f, z0), (f + 0.5, z0), (f + 0.5, 34.0))
+    for w in _SC_CLUBS:
+        at = _sc_st(w, 118.0)
+        lay("concreteL", ("at", at, 2.9), (116.3, zj), (116.3, 32.6), (117.7, 32.6), (117.7, 33.3), (121.6, 33.3))
+        lay("woodDark", ("at", at, 2.8), (121.6, 33.3), (121.6, z1))
+        lay("boxFront", ("at", at, 2.3), (121.45, 33.3), (121.45, 44.3))
+    # ---- The upper deck's front: the ribbon, a pale line over it, the tan slope under.
+    r, r0, r1 = _SC_RIB
+    lay("ribbon", ring, (r, r0), (r, r1), period=2)
+    lay("cream", ring, (r, r1), (114.55, 49.5), (114.9, 49.5), (114.9, U["z"]))
+    lay("cream", ring, (120.9, z1), (115.4, r0 + 0.5), (r, r0))
+    # ---- Behind the last rows: a pale wall, its posts, the dark over it.
+    e, zt = _SC_TOP
+    zu = U["z"] + 18 * U["rise"]
+    lay("panel", ring, (e + 0.1, zu - 0.6), (e + 0.1, zt))
+    lay("black", ring, (e + 0.1, zt), (e + 0.1, _SC_ROOF))
+    lay("slab", ring, (e - 0.4, zt), (e + 0.1, zt))
+    for q in _SC_QS:
+        posts = [("S", 18.2), ("S", 55.0), *(7.5 + 15.0 * i for i in range(6))]
+        for i, w in enumerate(posts):
+            if q[0] == "n" and (i < 2 or (q == "nl" and i < 4)):
+                continue
+            lay("cream", ("at", _sc_st(w, e), 1.9, q), (e, zu), (e - 0.5, zu), (e - 0.5, zt))
+    # The pipe the banners hang from, all the way round.
+    lay("black", ring, (115.0, 84.3), (115.0, 86.1))
+    lay("black", ring, (115.0, 86.1), (115.7, 86.1), (115.7, 84.3), (115.0, 84.3))
+    # ---- The press along the near side: white fronts over the rows before them, glazed
+    # rooms behind the right half's.
+    n12, n13 = U["d"] + 12 * U["rd"], U["d"] + 13 * U["rd"]
+    a = lambda q, x: (q, ("S", x))  # noqa: E731
+    run = lambda p, q: ("from", *p, *q)  # noqa: E731
+    far_ = ("nl", _sc_st(30.0, 158.0, -2.4))
+    right, mid, box, last = run(a("nr", 66.0), a("nr", 36.4)), run(a("nr", 36.4), a("nl", 31.0)), run(a("nl", 31.0), a("nl", 83.0)), run(a("nl", 88.0), far_)
+    for s, d, z, back in ((right, n12, 82.0, e), (mid, n12, 78.0, e), (box, n13, 78.2, 156.0), (run(a("nl", 83.0), a("nl", 88.0)), n13, 78.2, e), (last, n13, 82.6, e)):
+        lay("slab", s, (d, 69.0), (d, z), (d + 0.6, z))
+        lay("black" if d == n13 else "concreteL", s, (d + 0.6, z), (back, z))
+    lay("slab", run(a("nl", 40.0), a("nl", 83.0)), (156.0, 78.2), (156.0, 83.7), (157.0, 83.7))
+    lay("black", run(a("nl", 31.0), a("nl", 83.0)), (157.0, 83.7), (e, 83.7))
+    # (Their pale head, the rooms' ceiling and warm back wall.)
+    rooms = run(a("nr", 66.0), a("nl", 34.0))
+    lay("slab", rooms, (n12 + 1.5, 86.5), (n12 + 1.5, 93.0))
+    lay("suiteCeil", rooms, (e, 86.5), (n12 + 1.5, 86.5), n=2)
+    lay("suiteAccent", rooms, (e - 0.5, 78.0), (e - 0.5, 86.5))
+    lay("slab", run(a("nl", 20.0), a("nl", 34.0)), (n12 + 1.4, 78.0), (n12 + 1.4, 86.5))
+    return out
+
+
+def _sc_walls():
+    # The platforms' ends, beside the aisles up past them.
+    lows = [*_SC_AISLES, 22.5, 45.0, 67.5, ("E", 22.8)]
+    pts = [(57.2, 12.6), (62.6, 12.6), (62.6, _SC_WALK), (57.2, _SC_WALK)]
+    return [{"at": _sc_st(w, 85.0, t), "pts": pts, "mat": "cream", "only": (q,)} for q in _SC_QS for i in range(7) for w, t in ((lows[i], 2.42), (lows[min(i + 1, 6)], -2.42 if i < 6 else 2.42)) if not _sc_full(q, i)]
+
+
+def _sc_panels():
+    out = []
+    U = _SC_UP
+    for sx, sy in ((1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)):
+        q = lambda p, sx=sx, sy=sy: (p[0] * sx, p[1] * sy)  # noqa: E731
+        # ---- The way in at the corner: its frame under the seats, its two walls, a
+        # black curtain at the back; dark walls down to the floor beside it.
+        a, b = (83.6, 73.4), (98.9, 62.3)
+        ln = math.dist(a, b)
+        ux, uy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
+        ox, oy = uy, -ux  # (toward the floor: it looks at the court)
+        at = lambda t, k=0.0: (a[0] + ux * t - ox * k, a[1] + uy * t - oy * k)  # noqa: E731
+        o = (ox * sx, oy * sy)
+        up = lambda m, p, r_, z0, z1, way: out.append(_moo_up(m, q(p), q(r_), z0, z1, (way[0] * sx, way[1] * sy)))  # noqa: E731, B023
+        for t0, t1, z0, z1 in ((0.0, ln, 9.1, 11.6), (0.0, 1.9, 0.0, 9.1), (ln - 1.9, ln, 0.0, 9.1)):
+            up("cream", at(t0), at(t1), z0, z1, (ox, oy))
+        out.append(_moo_flat("black", [q(at(0.0)), q(at(ln)), q(at(ln, 6.0)), q(at(0.0, 6.0))], 11.6))
+        out.append(_moo_flat("cream", [q(at(1.9)), q(at(ln - 1.9)), q(at(ln - 1.9, 3.0)), q(at(1.9, 3.0))], 9.1, up=-1))
+        up("black", at(1.9, 3.0), at(ln - 1.9, 3.0), 0.0, 9.1, (ox, oy))
+        up("cream", at(1.9), at(1.9, 3.0), 0.0, 9.1, (ux, uy))
+        up("cream", at(ln - 1.9), at(ln - 1.9, 3.0), 0.0, 9.1, (-ux, -uy))
+        for i in range(4):
+            t = 3.4 + (ln - 6.8) * i / 3
+            out.append({"mat": "glowWhite", "pts": [_moo_p(*q(at(t - 0.3, -0.06)), 10.2), _moo_p(*q(at(t + 0.3, -0.06)), 10.2), _moo_p(*q(at(t + 0.3, -0.06)), 10.7), _moo_p(*q(at(t - 0.3, -0.06)), 10.7)], "out": (*o, 0)})
+        # (Down its two sides, under the seats.)
+        w = _SC_GATE[1]
+        up("black", w[0], b, 0.0, 5.2, (-0.8, 0.57))
+        g = _SC_GATE[0]
+        up("black", g[0], g[1], 0.0, 2.6, (1.0, 0.0))
+        up("black", g[1], a, 0.0, 7.6, (1.0, -0.12))
+        # ---- The platforms cut into the upper deck: stairs down to them from the heads
+        # of the ways in either side, along their back wall.
+        def stair(p, r_, y):
+            n = 8
+            z0, z1 = U["z"] + 7 * U["rise"], U["z"] + 1.2 * U["rise"]
+            for i in range(n):
+                f0, f1 = i / n, (i + 1) / n
+                z = z0 + (z1 - z0) * f1
+                c = [(p[0] + (r_[0] - p[0]) * f, p[1] + (r_[1] - p[1]) * f) for f in (f0, f1)]
+                e = [(v[0] + y[0], v[1] + y[1]) for v in c]
+                out.append(_moo_flat("concreteL", [q(c[0]), q(c[1]), q(e[1]), q(e[0])], z))
+                out.append(_moo_up("cream", q(c[0]), q(c[1]), z1, z + 0.35, (-y[0] * sx, -y[1] * sy)))
+        d0, dd = U["d"] + 6 * U["rd"] - 3.2, 3.1
+        for x0, x1 in ((43.2, 53.4), (66.6, 56.4)):
+            stair((x0, d0), (x1, d0), (0.0, dd))
+        stair((d0 + 50.2, 16.1), (d0 + 50.2, 6.0), (dd, 0.0))
+    # ---- The press' two ends; the wall between its rooms, the dark post past them.
+    n12, n13, e = U["d"] + 12 * U["rd"], U["d"] + 13 * U["rd"], _SC_TOP[0]
+    out += [
+        _moo_up("slab", (66.0, n12), (66.0, e), 71.0, 93.0, (1, 0)), _moo_up("suiteAccent", (65.8, n12 + 1.5), (65.8, e), 78.0, 86.5, (-1, 0)),
+        _moo_up("slab", (36.4, n12), (36.4, e), 77.8, 86.5, (-1, 0)), _moo_up("suiteAccent", (36.5, n12), (36.5, e), 77.8, 86.5, (1, 0)),
+        _moo_up("slab", (-34.0, n12), (-34.0, e), 77.8, 93.0, (-1, 0)), _moo_up("slab", (-88.0, n13), (-88.0, e), 78.2, 82.6, (1, 0)),
+        _moo_up("black", (-37.0, 152.0), (-40.5, 152.0), 78.2, 93.0, (0, -1)),
+    ]
+    c, h = _sc_p(n13, 30.0, -2.4), _sc_p(e, 30.0, -2.4)
+    out.append(_moo_up("slab", (-c[0], c[1]), (-h[0], h[1]), 72.0, 82.6, (-0.87, -0.5)))
+    # (Its glass' posts.)
+    for x in (-19.0, -9.0, 1.0, 11.0, 21.0, 31.0):
+        out.append(_moo_up("mullion", (x - 0.15, n12 + 1.4), (x + 0.15, n12 + 1.4), 78.0, 86.5, (0, -1)))
+    for i in range(9):
+        x = 38.5 + 3.2 * i
+        out.append(_moo_up("mullion", (x - 0.12, n12 + 1.4), (x + 0.12, n12 + 1.4), 82.0, 86.5, (0, -1)))
+    return out
+
+
+def _sc_cables():
+    out = []
+    pipe_ = lambda mat, r, *pts, n=4: out.append({"mat": mat, "line": [_moo_p(*p) for p in pts], "r": r, "n": n})  # noqa: E731
+    reach = lambda y: _sc_x(165.0, abs(y))  # noqa: E731
+    # ---- The roof's steel: chords along it and across, a node over each bay between
+    # the outer ones, four struts to it, the top chords.
+    zb, zn, zt = 97.0, 108.0, 119.0
+    xs = [22.0, 72.0, 100.0, 128.0, 154.0]
+    for s in (-1.0, 1.0):
+        for y in (62.5, 82.0, 104.0, 124.0):
+            pipe_("steel", 0.45, (-reach(y), y * s, zb), (reach(y), y * s, zb))
+        for y in (12.0, 21.0, 30.6, 40.4, 55.0):
+            pipe_("steel", 0.22, (-reach(y), y * s, zb + 0.4), (reach(y), y * s, zb + 0.4), n=3)
+        for x in xs:
+            w = _sc_y(165.0, x)
+            pipe_("steel", 0.45, (x * s, -w, zb), (x * s, w, zb))
+            pipe_("steel", 0.4, (x * s, -w, zt), (x * s, w, zt), n=3)
+        for y0, y1 in ((62.5, 82.0), (104.0, 124.0)):
+            m = (y0 + y1) / 2
+            for xa, xb in ((-72.0, -22.0), (-22.0, 22.0), (22.0, 72.0), (72.0, 100.0), (-100.0, -72.0)):
+                c = (xa + xb) / 2
+                for x, y in ((xa, y0), (xb, y0), (xa, y1), (xb, y1)):
+                    pipe_("steel", 0.35, (x, y * s, zb), (c, m * s, zn), n=3)
+                    pipe_("steel", 0.3, (c, m * s, zn), (x, y * s, zt), n=3)
+        for x0, x1 in ((100.0, 128.0), (128.0, 154.0)):
+            for ya, yb in ((-62.5, -21.0), (-21.0, 21.0), (21.0, 62.5)):
+                c = (x0 + x1) / 2
+                m = (ya + yb) / 2
+                for x, y in ((x0, ya), (x0, yb), (x1, ya), (x1, yb)):
+                    pipe_("steel", 0.3, (x * s, y, zb), (c * s, m, zn), n=3)
+        # The round ducts.
+        pipe_("panel", 2.5, (-118.0, 58.0 * s, 109.0), (118.0, 58.0 * s, 109.0), n=8)
+        # ---- The walk the lamps hang from: its rails.
+        for k, z in ((0.0, 97.4), (2.6, 97.4), (2.6, 100.8)):
+            pts = [(-77.0, 85.0 + k), (77.0, 85.0 + k), (112.5 + k, 64.0), (112.5 + k, 0.0)]
+            pipe_("steel", 0.13, *((x, y * s, z) for x, y in pts), n=3)
+            pipe_("steel", 0.13, *((-x, y * s, z) for x, y in pts[1:]), n=3)
+        # ---- The hand rails at the heads of the ways in on the club's and upper deck's
+        # stairs are the engine's; the rail over the corners' ways in.
+        for sy in (-1.0, 1.0):
+            for z in (13.0, 14.4):
+                pipe_("black", 0.08, (83.6 * s, 73.4 * sy, z), (98.9 * s, 62.3 * sy, z), n=3)
+    return out
+
+
+def _sc_x(d, y):
+    # How far along the plan's line that far out is at y; how far across at x.
+    p = [(0.0, d), *(_cu_line(_SC, d)[1:-1]), (d + 50.2, 0.0)]
+    for (x0, y0), (x1, y1) in zip(p, p[1:]):
+        if y1 <= y <= y0 and y0 > y1:
+            return x0 + (x1 - x0) * (y0 - y) / (y0 - y1)
+    return p[1][0]
+
+
+def _sc_y(d, x):
+    p = [(0.0, d), *(_cu_line(_SC, d)[1:-1]), (d + 50.2, 0.0)]
+    for (x0, y0), (x1, y1) in zip(p, p[1:]):
+        if x0 <= x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / max(1e-6, x1 - x0)
+    return 0.0
+
+
+def _sc_lamps():
+    # The court's: round ones along the walk, and the shorter lines inside it.
+    out = [(2.3 + 4.5 * i, 85.0, 96.6) for i in range(17)]
+    out += [(77.0 + 35.5 * i / 9, 85.0 - 21.0 * i / 9, 96.6) for i in range(1, 9)]
+    out += [(112.5, 2.3 + 4.5 * i, 96.6) for i in range(14)]
+    out += [(2.3 + 5.2 * i, 31.0, 96.6) for i in range(10)] + [(52.0, 3.0 + 6.0 * i, 96.6) for i in range(5)]
+    return out
+
+
+def _schott():
+    D = lambda d: d - 25.0  # noqa: E731
+    U = _SC_UP
+    rooms = [{"span": s, "D": (D(_SC_BOX[0] + 0.6), D(137.0)), "ceilD": D(121.0), "z": (35.6, _SC_BOX[2]), "rows": 2, "step": 0.7, "every": 18.6, "mats": ("suiteWall", "suiteAccent", "cream"), "postW": 1.1, "floor": "woodDark", "lights": 2, "lit": 1.4, "counter": True, "kind": "lower"} for _, _, s in _sc_runs(_SC_CLUBS, 119.0, 2.9)]
+    arrays = []
+    for x, y, fx, fy in ((80.0, 0.0, 1.0, 0.0), (-80.0, 0.0, -1.0, 0.0), (0.0, -47.4, 0.0, -1.0), (0.0, 47.4, 0.0, 1.0)):
+        arrays += [(47.0 + x - fy * t, 25.0 + y + fx * t, fx, fy, 80.8, 3) for t in (-2.65, 0.0, 2.65)]
+    return {
+        "SIDE_BACK": 25.0,
+        "END_BACK": 53.2,
+        "RC": 2.6,
+        "FACETS": _cu_line(_SC, 50.0)[1:-1],
+        "SEAT_W": 1.7,
+        "WALL": "plain",
+        "SEAT": NEUTRAL_SEAT,
+        "SEAT_UPPER": NEUTRAL_SEAT,
+        "SEAT_DARK": "#1b1b1c",
+        "SEAT_THIRD": "#6f6f6f",
+        "TREAD": "#847a6d",
+        "RISER_L": "#8d8375",
+        "STEPS": "#a89e8f",
+        "SLAB": "#d3d1cd",
+        "CREAM": "#a89d8b",
+        "PANEL": "#b3aa9b",
+        "SUITE_WALL": "#7c5a3c",
+        "SUITE_ACCENT": "#c2a883",
+        "BOX_FRONT": "#4b1016",
+        "TUNNEL_FLOOR": "#565554",
+        "GLOW_WHITE": 7.0,
+        "TRIM": "#4a4e56",
+        "TUNNEL_WALL": "#1c1b1b",
+        "STEEL": "#4a4845",
+        "SLATS": "#8f8d87",
+        "CEIL": "#232326",
+        "FLOOR_RING": {"mat": "tunnelFloor", "r": 132.0, "under": 6.0, "steps": (0.0, 0.1, 0.2, 0.32, 0.46, 0.64, 1.0)},
+        "ROOF_Z": _SC_ROOF,
+        # (The banners' pipe is ten feet over this.)
+        "CATWALK_Z": 75.0,
+        "BANNERS_BACK": 65.0,
+        "BANNERS_FAR": 150.0,
+        "ROOF": "closed",
+        "CLOSED": {"across": [(0.0, _SC_ROOF), (190.0, _SC_ROOF)], "to": (222.0, 172.0), "lamps": _sc_lamps()},
+        "SPEAKERS": arrays,
+        "SPEAKER": {"w": 2.55, "h": 5.2, "d": 2.8, "curl": 40.0, "hang": 97.0},
+        "WASHES": [],
+        "DECKS": {
+            "at": {"ribbon": D(_SC_RIB[0]), "ribbons": [_SC_RIB[1:], _SC_RIB[1:]], "upper": (D(U["d"]), U["z"]), "top": (D(_SC_TOP[0]), U["z"] + 18 * U["rise"])},
+            "aisleW": 4.0,
+            "railMat": "black",
+            "stepLights": False,
+            "bends": True,
+            "decks": _sc_decks(),
+            "strips": _sc_strips(),
+            "rooms": rooms,
+            "blocks": _sc_blocks(),
+            "walls": _sc_walls(),
+            "panels": _sc_panels(),
+            "cables": _sc_cables(),
+        },
+    }
+
+
+# (One building for all: its seats' color is a school's own - bowlData.ts, and
+# college/arenas.csv for Ohio State.)
+ARENAS["schott"] = _schott()

@@ -425,6 +425,7 @@ describe("the boards over center court built in Blender", () => {
 		"pillow",
 		"hopper",
 		"bolster",
+		"convex",
 		"sails",
 		"taper",
 		"billow",

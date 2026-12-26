@@ -2994,6 +2994,33 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#a7a39a",
 		},
 	},
+	// The Schottenstein Center in Columbus (Ohio State, its reference pictures:
+	// 1-mega-schott): three rings of seats on one plan, five short flats to each
+	// corner, a ring of suites, the press in the near side's last rows; on the floor
+	// rows pulled out along the sides and a stand of grey chairs behind each basket.
+	schott: {
+		v: 1,
+		tier: 1,
+		board: "convex",
+		homeBench: "left",
+		colors: {
+			concrete: "#5a5a5c",
+			tread: "#847a6d",
+			riserL: "#8d8375",
+			concreteL: "#a89e8f",
+			tunnelFloor: "#565554",
+			slab: "#d3d1cd",
+			cream: "#a89d8b",
+			panel: "#b3aa9b",
+			suiteWall: "#7c5a3c",
+			suiteAccent: "#c2a883",
+			boxFront: "#4a4e56",
+			slats: "#8f8d87",
+			ceiling: "#232326",
+			tunnelWall: "#1c1b1b",
+			steel: "#4a4845",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

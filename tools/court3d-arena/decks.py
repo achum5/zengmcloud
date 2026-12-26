@@ -489,7 +489,8 @@ def build(k, spec):
         if span[0] == "at":
             us = sorted({round(at(q, span[1]) % L, 3) for q in span[3:] or QUARTERS})
             # (So wide where the station is told off, if it says how far out.)
-            D = span[1][2] if len(span[1]) > 2 else 60.0
+            # (A point on the plan says it after the two that place it.)
+            D = (span[1][3] or 60.0 if len(span[1]) > 3 else span[1][2]) if span[1][0] == "P" else span[1][2] if len(span[1]) > 2 else 60.0
             return [(c - h, c + h) for c, h in (about(u, d_(D), span[2]) for u in us)]
         out = []
         for r in regions(span):
@@ -1533,9 +1534,10 @@ def build(k, spec):
                         # (It runs on out to the front, beside a way through.)
                         side_poly(m, e, [(d_(De), ze) for De, ze in rm["cheek"]])
                     if post:
-                        h = about(e, Dc, rm.get("postW", 0.7))[1]
+                        # (Its own middle: by a bend it has more of u on one side.)
+                        c_, h = about(e, d_(Dc), rm.get("postW", 0.7))
                         # (In three, corners up its middle: as the walls.)
-                        k["bands"](post, [e - h, e + h], d_(Dc + 0.5), z0 - 1.5, d_(Dc + 0.5), zc, 3)
+                        k["bands"](post, [c_ - h, c_ + h], d_(Dc + 0.5), z0 - 1.5, d_(Dc + 0.5), zc, 3)
                 for j in range(n):
                     u0, u1 = walls[j], walls[j + 1]
                     m = (u0 + u1) / 2
