@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2288,
+		date: "2026-12-26",
+		text: "In 3D games, hands meet what they go for. A dunker's hand stays on the ball until it is down in the rim, then grabs the iron, and his arm never goes up through the hoop. Fast-break dunks no longer sail past the rim or get thrown down from far away, a loose ball is picked up with both hands on it, and nobody reaches or hacks at the air anymore.",
+	},
+	{
 		n: 2287,
 		date: "2026-12-26",
 		text: "In 3D games, players move with more purpose. A teammate without the ball holds his line when he runs and stands still as much as NBA players do, instead of changing direction for no reason, and defenders no longer keep shifting back and forth in front of the ball.",
