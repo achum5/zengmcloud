@@ -3923,7 +3923,7 @@ const driveStart = (tr: Track, index: number, move: Move, start: number) => {
 
 const canJoinDrive = (tr: Track, start: number, move: Move, outgoing: Move, speed: number) => {
 	const turn = driveTurn(move, outgoing);
-	return turn !== undefined && move.anim === "dribble" && !move.steady &&
+	return turn !== undefined && move.anim === "dribble" &&
 		move.face === undefined && (move.v1 === undefined || move.v1 === speed) &&
 		speed <= driveTurnLimit(turn) && move.t0 >= start &&
 		!tr.acts.some((act) => act.t0 < move.t1 && actionFreeAt(act) > move.t0);
@@ -4017,7 +4017,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			// leave a much faster burst. Only accept an over-cap fallback
 			// when every step beats the original worst playback speed.
 			for (const { move } of steps) {
-				const original = runShape(len(move), (move.t1 - move.t0) / 1000, move.v0, move.v1);
+				const original = moveShape(move, len(move));
 				originalPeak = Math.max(originalPeak, original.vc);
 			}
 			const clock = launch - first;
@@ -4039,10 +4039,11 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			// Even after retiming, earlier cuts can still need a missing endpoint.
 			// Preserve each untouched boundary until a step needs more time.
 			if (!durations && t1 === move.t1) {
-				const original = runShape(len(move), (t1 - move.t0) / 1000, move.v0, move.v1);
+				const original = moveShape(move, len(move));
 				// On retry, reserve enough time for earlier steps before
 				// leaving a slow cut untouched. Possession may pin the start.
-				if (original.vc <= TOP_RUN && original.v1 === move.v1 && original.v0 === (move.v0 ?? 0) && !(compress && earliest <= launch &&
+				if (!needsRunShape(move, len(move), original.T, original.v1) &&
+					original.vc <= TOP_RUN && original.v1 === move.v1 && original.v0 === (move.v0 ?? 0) && !(compress && earliest <= launch &&
 					move.t0 < first + remaining)) {
 					if (source !== move) {
 						edits.push({ move: source, t0: move.t0, t1, v0: move.v0, v1: original.v1 });
@@ -4062,10 +4063,10 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			const t0 = durations
 				? (move === next ? first : t1 - durations[k]!)
 				: Math.max(floor, Math.min(move.t0, t1 - duration * share));
-			if (t0 >= t1) {
+			if (t0 >= t1 || needsRunShape(move, len(move), (t1 - t0) / 1000, move.v1 ?? 0)) {
 				return;
 			}
-			const shape = runShape(len(move), (t1 - t0) / 1000, move.v0, move.v1);
+			const shape = moveShape({ ...move, t0, t1 }, len(move));
 			if (shape.v0 !== (move.v0 ?? 0) || shape.v1 !== move.v1 || (
 				shape.vc > TOP_RUN && shape.vc >= originalPeak
 			)) {
@@ -4087,7 +4088,8 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			}
 			const { move, t0, t1, v0, v1 } = firstEdit;
 			const start = findDriveLaunch(len(move), 0, v1, t1, t0, Math.min(t1, move.t0),
-				t => driveStrideClear(tracks, tr, { ...move, t0: t, t1, v0, v1 }));
+				t => driveStrideClear(tracks, tr, { ...move, t0: t, t1, v0, v1 }),
+				move.steady ? evenShape : runShape);
 			if (start === undefined) {
 				return false;
 			}
