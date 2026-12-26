@@ -487,14 +487,14 @@ const PALACE_16 = {
 	stands: { ...PALACE_15.stands, seat: "#1c1d20" },
 } as const;
 // Arco Arena's: the rows by the floor red, blue behind them and upstairs, red
-// chairs in the boxes at the upper level's front; the pulled-out rows a paler
+// chairs in the boxes at the upper level's front; the pulled-out rows a greyer
 // blue, later black ones and red.
 const ARCO_STANDS = {
 	seat: "#6b1f22",
 	seatDark: "#17181b",
-	seatThird: "#4a70b8",
+	seatThird: "#2c4068",
 	seatUpper: "#24408f",
-	seatFourth: "#4a70b8",
+	seatFourth: "#2c4068",
 	seatFifth: "#8f2418",
 	trim: "#7a1a1e",
 	signShare: 0.03,
