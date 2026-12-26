@@ -147,10 +147,14 @@ export type PlayClock<R extends Replay = Replay> = {
 	nextReplay: number;
 	replayDue?: number;
 	snapCam: boolean;
-	// Key plays: the cursor the page is catching up to (-1 none), and when
-	// the picture last came up out of black onto the next one (ms) - and
-	// when it was held black for the picture to be ready.
+	// The cursor the page is catching up to (-1 none: it is with the picture)
+	// - see goesBy. And, till it is there, where it was when it last moved and
+	// when that was (ms): see ASK_AGAIN_MS.
 	jumpTo: number;
+	askedOn?: number;
+	askedAt?: number;
+	// Key plays: when the picture last came up out of black onto the next one
+	// (ms) - and when it was held black for the picture to be ready.
 	keyDip: number;
 	keyHold: number;
 	// The cursor it last asked the page to move on from (-1 none).
@@ -285,14 +289,15 @@ const replayAfter = (show: Show, t: number) =>
 // agree on that through every quickening and slowing (see fastAt).
 const STEP_MS = 8;
 
-// On through `ms` of the show, no further than `limit` (timeline ms).
+// On through `ms` of the show, no further than `limit` (timeline ms): what is
+// left of it there.
 const runOn = (
 	s: PlayClock,
 	show: Show,
 	base: number,
 	ms: number,
 	limit: number,
-) => {
+): number => {
 	let left = ms;
 	let gap = show.gaps?.find(([, to]) => to > s.t);
 	const last = limit;
@@ -315,6 +320,7 @@ const runOn = (
 		s.w += step;
 		left -= step;
 	}
+	return left;
 };
 
 // WHERE THE PICTURE CUTS TO NEXT, AND IN HOW LONG: the moment of it worked out
@@ -486,8 +492,11 @@ export type PlayInput = {
 	// is of it till that is in, not run on into the plays it leaves out.
 	keyMore?: boolean;
 	eventsLength: number;
-	onReady: () => void;
-	onJump?: (cursor: number) => void;
+	// The page on through its lines to `to`, the picture there - asked where
+	// the page was at `from` or further: before that, it has gone back since,
+	// and it is not to. (A jump: past more than the picture showed.)
+	onReady: (to?: number, from?: number) => void;
+	onJump?: (cursor: number, from?: number) => void;
 	report?: { current: Shown | undefined };
 	// What this picture staged (see stagedAs), said along with where it is.
 	fp?: string;
@@ -509,8 +518,32 @@ export type PlayInput = {
 // (A clip with all its lines up: only its own end left to run to. Held at the
 // next line's moment as in a game, one that never comes up in it, it was over
 // there - in the middle of the wipe into its last play shown again.)
-const clipOut = (p: PlayInput): boolean =>
-	p.stopAt !== undefined && p.until !== undefined && p.cursor >= p.until;
+const clipOut = (p: PlayInput, cursor: number): boolean =>
+	p.stopAt !== undefined && p.until !== undefined && cursor >= p.until;
+
+// THE PICTURE NEVER WAITS FOR THE PAGE. Each line goes up on the page as the
+// picture gets to its moment: the picture asks for it then, and the page's
+// cursor moves on past it - and the picture stood at that moment till it heard
+// so. On the page's own thread that is the next frame; from a court on a
+// thread of its own it is there and back, a frame or a few of everybody
+// standing still in the middle of a play - and with its frames worked out ahead
+// of the screen (see court3d/far/aheadOfScreen.ts), the page asked only as
+// each is seen, it was all of that and more: a quarter to half a second, at
+// every line and after every cut to the next key play. Each of those pictures
+// up right on time: nothing that counted them saw it (Alex's iPhone, 12-26).
+//
+// So the picture goes on by where the page will be once it has heard all it
+// was asked: this cursor, the page's own or further (`jumpTo`). What the page
+// says meanwhile is short of there, and no jump of its own (see onCursor).
+export const goesBy = (
+	s: Pick<PlayClock, "jumpTo">,
+	p: Pick<PlayInput, "cursor" | "follower">,
+): number => (p.follower ? p.cursor : Math.max(p.cursor, s.jumpTo));
+// (Asked, and the page no further on for this long: asked again. It takes
+// nothing from a page that doesn't step itself just then, say.)
+const ASK_AGAIN_MS = 2000;
+// (Lines gone by in one frame: no more than this.)
+const LINES_MOST = 200;
 
 // How far on the picture may run with the page's cursor where it is: to the
 // moment of the next line, its line going up as it gets there. Stepped by
@@ -544,27 +577,33 @@ export const onCursor = (
 	// the next one - never back.
 	const skipped =
 		s.prevCursor >= 0 && skips !== s.prevSkips && cursor > s.prevCursor;
-	// (Caught up to a key play it went on to, or to the other picture: it is
-	// there already. The page gets there a line at a time, so it can land
-	// through the end of the line the jump fell in - one line on, not a jump
-	// of its own. Cut to that line's end, it was past where the other picture
-	// was, and cut back a second later.)
+	// (Caught up to what it was asked - a line, a key play the picture went on
+	// to, or the other picture: it is there already. The page gets there a line
+	// at a time, so it can land through the end of the line the jump fell in -
+	// one line on, not a jump of its own. Cut to that line's end, it was past
+	// where the other picture was, and cut back a second later.)
 	const expected =
 		s.jumpTo >= 0 &&
+		cursor >= s.prevCursor &&
 		(cursor <= s.jumpTo || linesBetween(tl, s.jumpTo, cursor) <= 1);
 	const snap =
-		!expected &&
-		(s.prevCursor < 0 ||
-			cursor < s.prevCursor ||
-			target < s.t - 1 ||
-			skipped ||
-			(linesBetween(tl, s.prevCursor, cursor) > 2 &&
-				target - s.t - gapsIn(show, s.t, target) > 9000));
+		skipped ||
+		(!expected &&
+			(s.prevCursor < 0 ||
+				cursor < s.prevCursor ||
+				target < s.t - 1 ||
+				(linesBetween(tl, s.prevCursor, cursor) > 2 &&
+					target - s.t - gapsIn(show, s.t, target) > 9000)));
 	if (snap) {
 		const at = snapForCursor(tl, cursor);
 		s.t = skipped ? Math.max(s.t, at) : at;
 		s.snapCam = true;
 		s.paceAt = -1;
+		if (!skipped) {
+			// (Whatever it was asked before: not from here.)
+			s.jumpTo = -1;
+			s.readyFor = -1;
+		}
 	}
 	if (follower) {
 		// Where the other picture is: just past the play it last reported
@@ -574,7 +613,12 @@ export const onCursor = (
 			? s.t
 			: Math.max(s.lead, s.t, targetForCursor(tl, s.prevCursor));
 	}
-	if (paused && s.prevCursor >= 0 && cursor > s.prevCursor && !skipped) {
+	if (
+		paused &&
+		s.prevCursor >= 0 &&
+		cursor > Math.max(s.prevCursor, s.jumpTo) &&
+		!skipped
+	) {
 		// "Next play" while paused: show that one play, then hold.
 		s.stepping = true;
 	}
@@ -622,9 +666,10 @@ const alignTo = <R extends Replay>(
 	if (slips.length >= LOST_SLIPS) {
 		s.lost = true;
 	}
-	if (r.cursor > p.cursor && p.onJump) {
+	const by = goesBy(s, p);
+	if (r.cursor > by && p.onJump) {
 		s.jumpTo = r.cursor;
-		p.onJump(r.cursor);
+		p.onJump(r.cursor, by);
 	}
 };
 
@@ -679,15 +724,54 @@ export const stepShow = <R extends Replay>(
 			s.lost = true;
 		}
 	}
-	const target =
-		staging !== undefined
+	const reach = () => {
+		const cursor = goesBy(s, p);
+		return staging !== undefined
 			? Math.min(staging, s.t + dt)
-			: clipOut(p)
+			: clipOut(p, cursor)
 				? p.stopAt!
 				: Math.min(
-						shortOfGap(show, stepTarget(tl, p.cursor, p.follower), p.follower),
+						shortOfGap(show, stepTarget(tl, cursor, p.follower), p.follower),
 						p.stopAt ?? Infinity,
 					);
+	};
+	let target = reach();
+	// (There: the page asked for that line, and on by the one after it. Nothing
+	// more to ask it for: false.)
+	const ask = (): boolean => {
+		const cursor = goesBy(s, p);
+		if (
+			p.paused ||
+			p.follower ||
+			// (A clip, over: told so, the game's last line its own last or not.)
+			!(cursor < p.eventsLength || clipOut(p, cursor)) ||
+			s.readyFor === cursor
+		) {
+			return false;
+		}
+		s.readyFor = cursor;
+		s.stepping = false;
+		if (cursor < p.eventsLength && !clipOut(p, cursor)) {
+			const beat = tl.beats.find((b) => b.i >= cursor);
+			s.jumpTo = Math.min(p.eventsLength, beat ? beat.i + 1 : Infinity);
+			p.onReady(s.jumpTo, cursor);
+		} else {
+			p.onReady();
+		}
+		target = reach();
+		return true;
+	};
+	if (s.jumpTo > p.cursor && !p.paused && !p.follower) {
+		if (s.askedOn !== p.cursor) {
+			s.askedOn = p.cursor;
+			s.askedAt = now;
+		} else if (now - s.askedAt! > ASK_AGAIN_MS) {
+			s.askedAt = now;
+			p.onReady(s.jumpTo, p.cursor);
+		}
+	} else {
+		s.askedOn = undefined;
+	}
 	const base = p.rate;
 	// Through the dead stretches, fast.
 	let rate = base * show.fastAt(s.t);
@@ -783,17 +867,19 @@ export const stepShow = <R extends Replay>(
 				seg = undefined;
 			}
 		}
-		runOn(
-			s,
-			show,
-			base,
-			ms,
-			Math.min(
-				target,
-				again ? next.cue : Infinity,
-				seg ? seg.t1 : keyWait() || cutWait() ? s.t : Infinity,
-			),
+		const most = Math.min(
+			again ? next.cue : Infinity,
+			seg ? seg.t1 : keyWait() || cutWait() ? s.t : Infinity,
 		);
+		// (Past each line it comes to in it - see goesBy - no frame short for
+		// one.)
+		let left = ms;
+		for (let n = 0; n < LINES_MOST; n++) {
+			left = runOn(s, show, base, left, Math.min(target, most));
+			if (s.t < target || s.t >= most || !ask()) {
+				break;
+			}
+		}
 	}
 	// A play just over that is shown again: show it.
 	if (!s.replay && next && next.cue > before && next.cue <= s.t) {
@@ -812,7 +898,7 @@ export const stepShow = <R extends Replay>(
 	// Key plays only: past what is left out, straight on to the next
 	// stretch shown - the page catching the score and the lines up to
 	// it on the way.
-	if (keyOn && !s.replay && s.jumpTo < 0) {
+	if (keyOn && !s.replay) {
 		const on = keyNext(show, plan, s.t);
 		// (Stepped by another device, not before its page is there too;
 		// nor before it is worked out to be cut to - see cutWait.)
@@ -833,9 +919,10 @@ export const stepShow = <R extends Replay>(
 			if (p.follower) {
 				s.lead = Math.max(s.lead, s.t + FOLLOW_BEHIND);
 			}
-			if (on.seg.cursor > p.cursor && p.onJump) {
+			const by = goesBy(s, p);
+			if (on.seg.cursor > by && p.onJump) {
 				s.jumpTo = on.seg.cursor;
-				p.onJump(on.seg.cursor);
+				p.onJump(on.seg.cursor, by);
 			}
 		}
 	}
@@ -846,7 +933,9 @@ export const stepShow = <R extends Replay>(
 	if (!s.replay && ((keyWait() && plan!.length > 0) || cutWait())) {
 		s.keyHold = now;
 	}
-	if (s.jumpTo >= 0 && p.cursor >= s.jumpTo) {
+	// (There, and heard so by onCursor too: the page's controls and its cursor
+	// are said one after the other, a frame between them now and then.)
+	if (s.jumpTo >= 0 && Math.min(p.cursor, s.prevCursor) >= s.jumpTo) {
 		s.jumpTo = -1;
 	}
 	// Playing along: still where the other picture was at each point it
@@ -866,19 +955,10 @@ export const stepShow = <R extends Replay>(
 	if (cut) {
 		s.snapCam = true;
 	}
+	target = reach();
 	if (s.t >= target && !s.replay && staging === undefined) {
 		s.stepping = false;
-		if (
-			!p.paused &&
-			!p.follower &&
-			s.jumpTo < 0 &&
-			// (A clip, over: told so, the game's last line its own last or not.)
-			(p.cursor < p.eventsLength || clipOut(p)) &&
-			s.readyFor !== p.cursor
-		) {
-			s.readyFor = p.cursor;
-			p.onReady();
-		}
+		for (let n = 0; n < LINES_MOST && s.t >= target && ask(); n++) {}
 	}
 	if (p.report && staging === undefined) {
 		p.report.current = {

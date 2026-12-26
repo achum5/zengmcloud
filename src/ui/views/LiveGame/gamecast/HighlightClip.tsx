@@ -203,17 +203,26 @@ export const ClipCourt = ({
 	onDoneRef.current = onDone;
 	const onLineRef = useRef(onLine);
 	onLineRef.current = onLine;
-	const onReady = useCallback(() => {
-		if (total - run.queue.length >= end || run.queue.length === 0) {
-			setDone(true);
-			onDoneRef.current?.();
-			return;
-		}
-		step(run);
-		const at = total - run.queue.length;
-		setCursor(at);
-		onLineRef.current?.(events[at - 1]);
-	}, [run, total, end, events]);
+	// (On through its lines to `to`, or to the next one - see
+	// court3d/show.ts goesBy.)
+	const onReady = useCallback(
+		(to?: number) => {
+			const at = () => total - run.queue.length;
+			if (at() >= end || run.queue.length === 0) {
+				if (to === undefined) {
+					setDone(true);
+					onDoneRef.current?.();
+				}
+				return;
+			}
+			do {
+				step(run);
+				onLineRef.current?.(events[at() - 1]);
+			} while (to !== undefined && at() < to && run.queue.length > 0);
+			setCursor(at());
+		},
+		[run, total, end, events],
+	);
 	// On to the next of the plays: the page caught up to it, each line on
 	// the way told (a period begun among them).
 	const onJump = useCallback(

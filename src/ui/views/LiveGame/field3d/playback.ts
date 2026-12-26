@@ -101,8 +101,8 @@ export type FieldPlayInput = {
 	along?: boolean;
 	keyPlan?: KeySegment[];
 	eventsLength: number;
-	onReady: () => void;
-	onJump?: (cursor: number) => void;
+	onReady: (to?: number, from?: number) => void;
+	onJump?: (cursor: number, from?: number) => void;
 	// Where this field is, for anyone watching along - and what it staged.
 	report?: { current: Shown | undefined };
 	fp?: string;

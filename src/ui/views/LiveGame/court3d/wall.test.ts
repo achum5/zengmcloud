@@ -107,9 +107,12 @@ const watch = (through: boolean) => {
 	let paused = false;
 	let skips = 0;
 	let rate = 1;
-	const onReady = () => {
-		out.push(`ready ${cursor}`);
-		next = lineEnd(cursor);
+	const onReady = (to = cursor + 1, from = 0) => {
+		out.push(`ready ${from}-${to}`);
+		next = Math.max(next, cursor);
+		while (next < Math.min(n, to)) {
+			next = lineEnd(next);
+		}
 	};
 	const onJump = (c: number) => {
 		out.push(`jump ${c}`);
@@ -135,7 +138,7 @@ const watch = (through: boolean) => {
 		wall.page.hear((m) => {
 			said.push(m);
 			if (m.k === "ready") {
-				onReady();
+				onReady(m.to, m.from);
 			} else if (m.k === "jump") {
 				onJump(m.cursor);
 			} else if (m.k === "report") {

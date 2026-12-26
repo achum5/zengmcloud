@@ -82,11 +82,11 @@ const play = ({ tl, events, until }: ReturnType<typeof reel>) => {
 		get cursor() {
 			return cursor;
 		},
-		onReady: () => {
+		onReady: (to?: number) => {
 			if (cursor >= until) {
 				done = true;
 			} else {
-				cursor += 1;
+				cursor = to ?? cursor + 1;
 			}
 		},
 	};

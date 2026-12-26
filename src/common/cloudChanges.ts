@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2226,
+		date: "2026-12-25",
+		text: "3D games no longer stop for a moment at each shot, basket and rebound, or just after a cut. The picture used to wait there for the play-by-play to catch up, which looked like small stutters, most of all on phones with Steadier 3D on. Now it goes straight on, and each line shows up as the play happens.",
+	},
+	{
 		n: 2225,
 		date: "2026-12-25",
 		text: "Iowa State plays its 3D home games in Hilton Coliseum: the ring of red seats over its concrete front, the pulled-out rows and benches under it, the ways out through the corners with a screen over each, the open walk behind it with HILTON MAGIC on the wall, the deep balcony right round under a ceiling of wood planks, and the 2024 scoreboard, one screen all the way round with its name lit on top, all to their real sizes and with the real section and row numbers. Some other schools with 12,500 to 15,000 seats get the same building in gray.",

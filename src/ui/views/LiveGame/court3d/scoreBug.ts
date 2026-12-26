@@ -93,6 +93,37 @@ export const buildFouls = (
 	return marks;
 };
 
+// THE SCORE ON THE BUILDING'S BOARDS is the page's, and the picture is past
+// lines the page has yet to put up (see show.ts goesBy): with what was scored
+// in those. How much each side ([home, road]) has as the page's cursor gets
+// to each event, off the play-by-play.
+export type Points = readonly (readonly [number, number])[];
+export const buildPoints = (events: readonly RawEvent[]): Points => {
+	const out: [number, number][] = [[0, 0]];
+	let [home, road] = [0, 0];
+	for (const e of events) {
+		if (e.type === "stat" && e.s === "pts") {
+			home += e.t === 0 ? (e.amt ?? 1) : 0;
+			road += e.t === 1 ? (e.amt ?? 1) : 0;
+		}
+		out.push([home, road]);
+	}
+	return out;
+};
+// (Each [road, home], as the page has it.)
+export const scoreBy = (
+	points: Points | undefined,
+	score: [number, number],
+	from: number,
+	to: number,
+): [number, number] => {
+	const a = points?.[from];
+	const b = points?.[to];
+	return a && b && to > from
+		? [score[0] + b[1] - a[1], score[1] + b[0] - a[0]]
+		: score;
+};
+
 // THE MEN ON THE FLOOR, for the scoreboards with their numbers up: each side's
 // five (home first, as they came on), the fouls and points of each so far - as the
 // box score counts them, up as the line they come with is.
