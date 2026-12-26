@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2281,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, has steadier feet: a player standing still keeps his feet planted instead of taking little steps all the time. It also has more real jump shots in it, and arms no longer snap when a player puts the ball down off a catch.",
+	},
+	{
 		n: 2280,
 		date: "2026-12-26",
 		text: "The Suns' old home is in 3D: Arizona Veterans Memorial Coliseum, in every Suns home game through the 1991-92 season, with its saddle roof, its orange-red and gold seats, the scoreboard cube of the 1980s with the phoenix mural behind it, and the long boards with a video screen at each end from 1988-89 on.",
