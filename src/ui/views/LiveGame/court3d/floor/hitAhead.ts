@@ -10,8 +10,8 @@
 // So whoever brings it up does as they did, by how it looks each tenth of a second
 // (throwOdds, a logit on where everybody was): coming up quickly with it, a
 // mate ahead out wide, 15 to 28 ft from him, on his own side, nobody by him.
-// From where ours are, theirs would have thrown it 7 times in 100 (LESS brings
-// that down to what they did).
+// (Not all of it comes to be thrown: a trip that is over right after has no room
+// for it.)
 // Tools: /mnt/project-files/threads/passes-ahead/ (hit1.py, hit2.py).
 
 import type { Pt } from "../geometry.ts";
@@ -35,7 +35,6 @@ export type Upcourt = {
 // much nearer it (ft).
 export const THROW_FROM = [36, 66] as const;
 export const AHEAD_BY = 8;
-const LESS = 0.55;
 
 // The odds that he throws it to that mate in this tenth of a second.
 export const throwOdds = (s: Upcourt): number => {
@@ -51,8 +50,7 @@ export const throwOdds = (s: Upcourt): number => {
 	const d = Math.hypot(mate.x - ball.x, mate.y - ball.y);
 	const same = mate.y * ball.y > 0 ? share(Math.abs(ball.y), 2, 8) : 0;
 	const u =
-		-12.04 -
-		LESS +
+		-12.04 +
 		2.55 * share(wide, 6, 18) -
 		1.72 * share(wide, 21, 24.5) +
 		0.53 * share(d, 20, 28) -

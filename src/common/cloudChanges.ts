@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2247,
+		date: "2026-12-26",
+		text: "In 3D games, the player bringing the ball up now looks up the floor: he throws it ahead to an open teammate out on the wing about as often as NBA players do. On fast breaks, a player who scores on his own brings it up himself more often, and passes for a layup are less often long throws from the other end.",
+	},
+	{
 		n: 2246,
 		date: "2026-12-26",
 		text: "In 3D games, teams set about as many screens for the player with the ball as NBA teams do. The player with the ball now waits for the screen and goes right at it, one comes in time for a shooter to use, and teammates move out of the way sooner, so there is less of a crowd around the ball.",
