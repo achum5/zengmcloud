@@ -47,6 +47,10 @@ export const loadFilm = (): Promise<FilmLib> => {
 };
 // The film, if it is in yet.
 export const filmIn = (): FilmLib | undefined => loaded;
+// ... for a game whose men go by it (see setting.ts): in any other they move as
+// they did before it, whether it is in or not.
+export const filmFor = (tl: { film?: true }): FilmLib | undefined =>
+	tl.film ? loaded : undefined;
 // (For tests and tools: the file as it is unzipped - or none.)
 export const setFilm = (bytes: Uint8Array | undefined): void => {
 	loaded = bytes && readFilm(bytes);
@@ -60,7 +64,7 @@ export const setFilm = (bytes: Uint8Array | undefined): void => {
 export const withFilmAsked =
 	<T>(compile: (input: StageInput) => T | Promise<T>) =>
 	(input: StageInput): T | Promise<T> => {
-		if (loaded) {
+		if (loaded || !input.film) {
 			return compile(input);
 		}
 		const film = loadFilm();

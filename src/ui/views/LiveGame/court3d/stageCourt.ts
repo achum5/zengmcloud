@@ -32,6 +32,7 @@ import { loadLibrary } from "./moves/load.ts";
 import { loadFinishes } from "./moves/finish.ts";
 import { floorHere, learnedHere } from "./floor/setting.ts";
 import { filmIn, loadFilm, withFilmAsked } from "./film/load.ts";
+import { filmHere } from "./film/setting.ts";
 import { withNetsAsked } from "./learned/load.ts";
 import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
@@ -166,7 +167,10 @@ const staged = makeStagerPool<StageInput, Staged>(
 					: undefined,
 		paired: pairedHere,
 		shared: {
-			needs: ({ learned }: Pick<StageInput, "learned">) => ({ learned }),
+			needs: ({ learned, film }: Pick<StageInput, "learned" | "film">) => ({
+				learned,
+				film,
+			}),
 			told: toldOf,
 			size: ({ part }) => (part ? part.to - part.from : 0),
 			said: (what, ms) => {
@@ -368,7 +372,7 @@ export const gameComing = (): (() => void) => {
 		}
 	};
 	const most = setTimeout(gone, COMING_MOST_MS);
-	const { step, possession, floor, learned, moves } = fullOf({
+	const { step, possession, floor, learned, moves, film } = fullOf({
 		events: [],
 		players: [],
 		gid: undefined,
@@ -376,7 +380,10 @@ export const gameComing = (): (() => void) => {
 	// (What is saved on this device opened now too: read before anything is
 	// staged.)
 	void openSaved();
-	staged.getReady({ step, possession, floor, learned, moves }, COMING_BUILDERS);
+	staged.getReady(
+		{ step, possession, floor, learned, moves, film },
+		COMING_BUILDERS,
+	);
 	return () => {
 		setTimeout(gone, COME_MS);
 	};
@@ -652,7 +659,7 @@ export const strideAhead = (
 		tl,
 		on: (ms) => {
 			// (By the film, as a builder works them out: once it is in.)
-			if (!filmIn()) {
+			if (tl.film && !filmIn()) {
 				loadFilm().catch(() => undefined);
 				return;
 			}
@@ -790,6 +797,7 @@ const keyOf = (input: CourtInput) =>
 		input.events.length,
 		input.events.at(-1) ?? null,
 		...(input.homeLeft ? ["homeLeft"] : []),
+		...(input.film ? ["film"] : []),
 		...(input.oneEnd ? ["oneEnd"] : []),
 		...(input.era === undefined ? [] : [`era${input.era}`]),
 		...(input.season === undefined ? [] : [`season${input.season}`]),
@@ -1805,6 +1813,7 @@ const fullOf = (input: CourtInput): CourtInput => ({
 	possession: input.possession ?? possessionSimHere(),
 	floor: input.floor ?? floorHere(),
 	learned: input.learned ?? learnedHere(),
+	film: input.film ?? filmHere(),
 	// (The lab-captured bodies are gone from the game: only a test asks
 	// for them.)
 	moves: input.moves ?? false,
@@ -1823,8 +1832,10 @@ export const stageCourt = (
 	// (The finishes at the rim from film, drawn on the page: see
 	// moves/finish.ts.)
 	loadFinishes().catch(() => undefined);
-	// (And the film its men go by: see film/load.ts.)
-	loadFilm().catch(() => undefined);
+	// (And the film its men go by, if they do: see film/load.ts.)
+	if (full.film) {
+		loadFilm().catch(() => undefined);
+	}
 	let key: string | undefined;
 	try {
 		key = keyOf(full);

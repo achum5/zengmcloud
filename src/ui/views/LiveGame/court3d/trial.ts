@@ -21,13 +21,14 @@ export const makeRoom = (key: string) => ({
 
 // A TRIAL, ON A PHONE THAT ASKS FOR IT: something of the 3D's off on every
 // device but the ones it is turned on on (`key`, kept there), and there only
-// with room for it (`noRoomKey`) - till it is asked for again.
-export const makeTrial = (key: string, noRoomKey: string) => {
-	const room = makeRoom(noRoomKey);
+// with room for it (`noRoomKey`, where it needs any) - till it is asked for
+// again.
+export const makeTrial = (key: string, noRoomKey?: string) => {
+	const room = noRoomKey === undefined ? undefined : makeRoom(noRoomKey);
 	const told = new Set<() => void>();
 	const here = (): boolean => safeLocalStorage.getItem(key) === "1";
 	// (On, and room for it as far as is known.)
-	const now = (): boolean => here() && room.now();
+	const now = (): boolean => here() && (room?.now() ?? true);
 	const listen = (tell: () => void) => {
 		told.add(tell);
 		return () => {
@@ -40,7 +41,7 @@ export const makeTrial = (key: string, noRoomKey: string) => {
 		set: (on: boolean) => {
 			if (on) {
 				safeLocalStorage.setItem(key, "1");
-				room.again();
+				room?.again();
 			} else {
 				safeLocalStorage.removeItem(key);
 			}
@@ -51,7 +52,7 @@ export const makeTrial = (key: string, noRoomKey: string) => {
 		// (As it is: off while it has turned itself off for want of room - and
 		// turned on again there, tried again.)
 		use: (): boolean => useSyncExternalStore(listen, now),
-		noRoom: room.none,
+		noRoom: () => room?.none(),
 		now,
 	};
 };
