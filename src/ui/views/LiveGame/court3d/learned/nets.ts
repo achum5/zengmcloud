@@ -277,6 +277,9 @@ export type Settings = {
 	// (How hard a mate off the ball is kept to moving off the man with it as
 	// NBA mates did - mateRoom.ts; MATE_W if unsaid, 0 off.)
 	mateW?: number;
+	// (And off where he and another will be by it - seeComing.ts; SEE_W if
+	// unsaid, 0 off.)
+	seeW?: number;
 	// (And off where it is to be caught next - clearOut.ts; CLEAR_W if unsaid,
 	// 0 off.)
 	clearW?: number;

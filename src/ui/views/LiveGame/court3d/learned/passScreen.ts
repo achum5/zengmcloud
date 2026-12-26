@@ -50,11 +50,17 @@ export const PASS_SCR_OUT = [16, 42] as const;
 // games, 9,300 catches 17 ft out or farther). Ours were asked for no more often
 // than for a man who passes it on, and never with so little left: 1 in 20.
 // (Logits more, by the seconds he has it.)
-const SHOT_S = [0.8, 1.2, 2.7, 3.5];
-const SHOT = [-1, 1, 1, 0];
+// (And more again than the screens set for him alone say, sooner most: NBA men
+// who shot within 2.5 s of a catch had the one they were given it by, or one
+// who came, on their man twice as often as ours, 18 to 11 in 100 trips; and
+// nearly half of ours were let go again, not there in time.)
+const SHOT_S = [0.4, 0.7, 1, 1.4, 2.7, 3.5];
+const SHOT = [2.3, 1.6, 1.6, 2.8, 2.6, 1.6];
 export const passScreenShot = (s: number): number => at(SHOT_S, SHOT, s);
-// (Set this many tenths before his shot at the least.)
+// (Set this many tenths before the shot at the least; one for the man who
+// shoots it, this many: it frees him for it as he goes up.)
 export const PASS_SCR_SHOT = 4;
+export const PASS_SCR_HIS = 1;
 
 const at = (X: number[], Y: number[], x: number): number => {
 	const [i, a] = between(X, x);
