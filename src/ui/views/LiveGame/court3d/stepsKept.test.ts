@@ -2,6 +2,8 @@ import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { crewFor } from "./crew.ts";
 import { compileStaged } from "./director.ts";
 import { fromCut, inOnePicture, stepsUnkept } from "./evaluate.ts";
+import { filmForTests } from "./film/forTests.ts";
+import { setFilm } from "./film/load.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { mergeCourt, partsOf, type Staged } from "./parts.ts";
@@ -22,6 +24,7 @@ describe("3D: a man's steps, kept with the game", () => {
 	let players: ReturnType<typeof fakeGame>["players"];
 	let staged: { tl: Staged; starts: ReturnType<typeof startsOf> }[];
 	beforeAll(async () => {
+		await filmForTests();
 		const { readFileSync } = await importNode("node:fs");
 		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
 		setNets(
@@ -63,6 +66,7 @@ describe("3D: a man's steps, kept with the game", () => {
 		});
 	}, 120_000);
 	afterAll(() => {
+		setFilm(undefined);
 		setNets(undefined);
 	});
 

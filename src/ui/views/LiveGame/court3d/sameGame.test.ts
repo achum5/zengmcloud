@@ -5,6 +5,8 @@ import {
 	type StageInput,
 	stopGoing,
 } from "./director.ts";
+import { filmBytes, filmForTests } from "./film/forTests.ts";
+import { setFilm } from "./film/load.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { evalPlayer } from "./evaluate.ts";
@@ -52,8 +54,9 @@ const periodStarts = (
 	parts.flatMap((p, i) => (i === 0 || startsPeriod(events, p.from) ? [i] : []));
 
 describe("3D: the same game staged on every device", () => {
-	// (The learned engine's weights in, as the game has them.)
-	beforeAll(() => {
+	// (The learned engine's weights in, as the game has them, and the film.)
+	beforeAll(async () => {
+		await filmForTests();
 		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
 		setNets(
 			parseNets(
@@ -65,6 +68,7 @@ describe("3D: the same game staged on every device", () => {
 		);
 	});
 	afterAll(() => {
+		setFilm(undefined);
 		setNets(undefined);
 	});
 
@@ -433,16 +437,19 @@ describe("3D: the same game staged on every device", () => {
 				.slice(0, 2)
 				.map((part) => ({ ...game, part, last: false }));
 			const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
+			const film = await filmBytes();
 			const staged = async (draw: boolean) => {
 				vi.resetModules();
-				const [D, S, ST, L, N, E] = await Promise.all([
+				const [D, S, ST, L, N, E, F] = await Promise.all([
 					import("./director.ts"),
 					import("./shotSpots.ts"),
 					import("./starts.ts"),
 					import("./learned/load.ts"),
 					import("./learned/nets.ts"),
 					import("./evaluate.ts"),
+					import("./film/load.ts"),
 				]);
+				F.setFilm(film);
 				L.setNets(
 					N.parseNets(
 						buf.buffer.slice(
@@ -453,8 +460,8 @@ describe("3D: the same game staged on every device", () => {
 				);
 				return asked.map((input) => {
 					const tl = S.withSpots(D.compileStaged(structuredClone(input)));
-					ST.startsOf(tl);
-					const piece = structuredClone(tl);
+					const starts = structuredClone(ST.startsOf(tl));
+					const piece = { ...structuredClone(tl), starts };
 					if (draw) {
 						const t0 = tl.beats[0]!.t;
 						for (let t = t0; t < t0 + 20_000; t += 50) {
@@ -468,7 +475,7 @@ describe("3D: the same game staged on every device", () => {
 			};
 			const here = await staged(false);
 			const back = anotherBrowser();
-			let there: Staged[];
+			let there: typeof here;
 			try {
 				there = await staged(true);
 			} finally {
@@ -511,16 +518,19 @@ describe("3D: the same game staged on every device", () => {
 		const own = ({ handOn: _handOn, goneOn: _goneOn, ...piece }: Staged) =>
 			piece;
 		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
+		const film = await filmBytes();
 		const fresh = async (nets: boolean) => {
 			vi.resetModules();
-			const [D, S, R, L, N, T] = await Promise.all([
+			const [D, S, R, L, N, T, F] = await Promise.all([
 				import("./director.ts"),
 				import("./shotSpots.ts"),
 				import("./runs.ts"),
 				import("./learned/load.ts"),
 				import("./learned/nets.ts"),
 				import("./stagingTick.ts"),
+				import("./film/load.ts"),
 			]);
+			F.setFilm(film);
 			if (nets) {
 				L.setNets(
 					N.parseNets(

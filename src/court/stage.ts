@@ -29,6 +29,11 @@ import {
 	netsNow,
 	withNetsAsked,
 } from "../ui/views/LiveGame/court3d/learned/load.ts";
+import {
+	filmIn,
+	loadFilm,
+	withFilmAsked,
+} from "../ui/views/LiveGame/court3d/film/load.ts";
 
 // (The game a part is of, its play-by-play and its men, told once and kept:
 // see stageCourt.ts's toldOf.)
@@ -43,9 +48,13 @@ const heard = (told: Told): StageInput => {
 
 // (Listening from here on: see index.ts.)
 export const serve = () => {
+	// (Fetched while whatever else is: every part waits for it.)
+	loadFilm().catch(() => undefined);
 	serveStaging(
 		withNetsAsked(
-			withMovesAsked((input: StageInput) => withSpots(compileStaged(input))),
+			withFilmAsked(
+				withMovesAsked((input: StageInput) => withSpots(compileStaged(input))),
+			),
 		),
 		farmHand((msg, transfer) => {
 			self.postMessage(msg, { transfer });
@@ -57,10 +66,11 @@ export const serve = () => {
 		// page, not copied - see court3d/runs.ts.)
 		{ timeline: packedForPage, after: startsForPage },
 		// (Gone through while the game is on its way: see REHEARSED. The learned
-		// engine's weights got in first, where its plays are made here.)
+		// engine's weights got in first, where its plays are made here, and the
+		// film its men go by.)
 		async (as: Rehearse, shared) => {
 			if (as.learned && !shared) {
-				await loadNets();
+				await Promise.all([loadNets(), loadFilm()]);
 			}
 			return rehearsal(as, shared);
 		},
@@ -68,7 +78,9 @@ export const serve = () => {
 		// court3d/stager.ts HALVES.)
 		{
 			ready: ({ learned }: Pick<StageInput, "learned">) =>
-				learned && !netsNow() ? loadNets() : undefined,
+				learned && !(netsNow() && filmIn())
+					? Promise.all([loadNets(), loadFilm()])
+					: undefined,
 			laid: (input) => (input.moves ? undefined : compileLaid(input)),
 			heard,
 			played: (input, laid) => withSpots(compilePlayed(input, laid)),

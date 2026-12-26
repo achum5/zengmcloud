@@ -28,7 +28,7 @@ const HALF_THICK = [0.046, 0.031, 0.02] as const;
 // for that, and how high the middle of it is, down.)
 const HALF_SHOE = 0.02;
 const TO_TOES = 0.105;
-const SHOE_UP = 0.021;
+export const SHOE_UP = 0.021;
 // (His knee bends this much of the way in from where his toes point: his
 // shin's twist, some 8 degrees - see SHIN_TWIST in poses.ts.)
 const KNEE_IN = 0.14;
