@@ -1,6 +1,8 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import {
+	armsDrawn,
 	bodyPoint,
+	evalBall,
 	evalPlayer,
 	filmTold,
 	poseOf,
@@ -11,7 +13,7 @@ import { compileStaged } from "../director.ts";
 import { partsOf } from "../parts.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 import { type FilmChain, FILM_MS, stepsOn } from "./chain.ts";
-import { allOf, choosing, type FilmPath, PAD } from "./choose.ts";
+import { allOf, choosing, FACINGS, type FilmPath, PAD } from "./choose.ts";
 import { filmForTests } from "./forTests.ts";
 import { FILM_HZ, FOOT_N, SAID_N } from "./library.ts";
 import { filmIn, setFilm } from "./load.ts";
@@ -39,6 +41,11 @@ const wayOf = (n: number, side: 1 | -1): FilmPath => {
 		hoopS: none(),
 		low: none(),
 		lowBy: none(),
+		ball: new Uint8Array(m),
+		beat: none(),
+		goal: none(),
+		told: none().fill(1),
+		lean: new Float64Array(none().length * FACINGS).fill(90),
 	};
 	let [x, y, yaw] = [0, 0, 0];
 	for (let i = 0; i < m; i++) {
@@ -120,7 +127,12 @@ describe("3D: men as filmed", () => {
 		assert.isAtMost(again.length, 1);
 	});
 
-	test("off the ball a man goes as filmed, and his foot that is down stays down", () => {
+	// (A game's opening part, staged once.)
+	let staged: ReturnType<typeof compileStaged> | undefined;
+	const opening = () => {
+		if (staged) {
+			return staged;
+		}
 		const game = fakeGame("film", 30);
 		// (Rated, as the possession sim's men are: each his own way of going.)
 		const players = game.players.map((p, i) => ({
@@ -134,7 +146,7 @@ describe("3D: men as filmed", () => {
 				oiq: 45 + 6 * (i % 5),
 			},
 		}));
-		const tl = compileStaged({
+		staged = compileStaged({
 			...game,
 			players,
 			gid: gidOf("film"),
@@ -143,6 +155,11 @@ describe("3D: men as filmed", () => {
 			part: partsOf(game.events)[0],
 			last: false,
 		});
+		return staged;
+	};
+
+	test("off the ball a man goes as filmed, and his foot that is down stays down", () => {
+		const tl = opening();
 		const body = bodyOf();
 		let shown = 0;
 		let filmed = 0;
@@ -188,5 +205,34 @@ describe("3D: men as filmed", () => {
 		assert.isAbove(filmed / shown, 0.4);
 		assert.isAbove(on, 500);
 		assert.isBelow(slid / on, 0.05);
+	}, 60_000);
+
+	test("a jump shot is let go up over his head, his arms still on their way up", () => {
+		const tl = opening();
+		const body = bodyOf();
+		let shots = 0;
+		for (const seg of tl.ball) {
+			if (seg.kind !== "fly" || !("pid" in seg.from) || "pid" in seg.to) {
+				continue;
+			}
+			const { pid } = seg.from;
+			const at = (ms: number) => {
+				const st = evalPlayer(tl, pid, seg.t0 + ms);
+				const sk = armsDrawn(withBody(st, body), body, poseOf(st));
+				const arms = [sk.armR, sk.armL].map(
+					(a) => bodyPoint(st, a.end).z - bodyPoint(st, a.root).z,
+				);
+				return { st, up: Math.max(...arms), head: bodyPoint(st, sk.head).z };
+			};
+			const go = at(-5);
+			if (!go.st.shown || !go.st.goes?.shot) {
+				continue;
+			}
+			shots++;
+			assert.isAbove(go.up, 1);
+			assert.isAbove(go.up, at(-120).up - 0.35);
+			assert.isAbove(evalBall(tl, seg.t0 - 5, () => body)!.z, go.head);
+		}
+		assert.isAbove(shots, 0);
 	}, 60_000);
 });

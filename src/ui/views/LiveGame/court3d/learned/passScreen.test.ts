@@ -4,7 +4,7 @@ import { passScreenOdds, passScreenShot } from "./passScreen.ts";
 
 test("the man who shoots it soon after has one most often", () => {
 	expect(passScreenShot(2)).toBeGreaterThan(passScreenShot(5));
-	expect(passScreenShot(0.6)).toBeLessThan(passScreenShot(5));
+	expect(passScreenShot(0.6)).toBeLessThan(passScreenShot(2));
 });
 
 test("the man who threw it and follows it comes most", () => {

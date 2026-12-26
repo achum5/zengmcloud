@@ -22216,6 +22216,28 @@ export const carryAt = (
 		ball: goes,
 	};
 };
+// THE BALL BETWEEN HIS HANDS, wherever his arms have them: as a man on film
+// holding it had his (see film/).
+export const holdBetween = (b: Body, q: Pose): { sk: Skeleton; ball: V3 } => {
+	const sk = skeleton(b, q);
+	const r = sk.armR.end;
+	const l = sk.armL.end;
+	const ball = v3((r.f + l.f) / 2, (r.s + l.s) / 2, (r.u + l.u) / 2);
+	const hand = (sgn: 1 | -1, wr: number) =>
+		armOff(
+			b,
+			sk,
+			v3(ball.f - 0.06, ball.s + sgn * BALL_RADIUS * 1.05, ball.u),
+			wr,
+			sgn,
+			0,
+			q.flare,
+		);
+	return {
+		sk: { ...sk, armR: hand(-1, q.wrN), armL: hand(1, q.wrF) },
+		ball,
+	};
+};
 // Where the ball is while he holds it, and his skeleton with his hands put
 // on it the way the move holds it - so the ball is in his hands, not
 // floating somewhere between them.

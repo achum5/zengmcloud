@@ -17,6 +17,7 @@ import { drawBulbs, drawLed, gameCells } from "./led.ts";
 import { memorialBoardPicture } from "./memorialBoards.ts";
 import { signPic } from "./oldBoards.ts";
 import { palaceBoardPicture } from "./palaceBoards.ts";
+import { reunionBoardPicture } from "./reunionBoards.ts";
 
 // THE SPECTRUM'S BOARDS (see oldBoards.ts): the faces of bulbs in a cream rim
 // it opened with, and ArenaVision, six screens over a box with the score, from
@@ -320,7 +321,8 @@ export const rimBoardPicture = (
 				palaceBoardPicture(name, teams, logo, alt, live) ??
 				arcoBoardPicture(name, teams, logo, alt, live) ??
 				keyBoardPicture(name, teams, alt, live) ??
-				memorialBoardPicture(name, teams, logo, live)
+				memorialBoardPicture(name, teams, logo, live) ??
+				reunionBoardPicture(name, teams, logo, live)
 			);
 	}
 };

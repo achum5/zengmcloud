@@ -3667,6 +3667,17 @@ export const build = (
 		);
 	};
 
+	// (In a jump shot: the hand he shoots it with, and whether it has gone.)
+	const shot = st.goes?.shot;
+	const filmed = shot && shot.on > 0 ? shot : undefined;
+	const shootsWith = filmed
+		? filmed.left
+			? "L"
+			: "R"
+		: gripOf(st.anim) === "shot"
+			? "R"
+			: undefined;
+	const letGo = filmed ? filmed.free : q.free > 0.5;
 	// The hand: a palm out of the wrist, four fingers and a thumb, held the
 	// way the moment calls for - a cartoon's, a little bigger than life and
 	// broader than the wrist, so it reads.
@@ -3677,7 +3688,7 @@ export const build = (
 		const which = side === 0 ? "R" : "L";
 		const sgn = side === 0 ? -1 : 1;
 		// (A jumper's guide hand, once it has come off the ball, is open.)
-		const off = which === "L" && gripOf(st.anim) === "shot" && q.free > 0.5;
+		const off = shootsWith !== undefined && which !== shootsWith && letGo;
 		// Dribbling: how much this hand is the one on the ball, its palm down
 		// over it - taken across, the one it leaves and then the one it goes
 		// to - and how much his fingers are laid on it (see bounce.ts).
@@ -3699,8 +3710,7 @@ export const build = (
 		// (Between, his hand loose and spread over where it comes back up
 		// to - and a shooter's, the ball gone off it, loose off his snapped
 		// wrist.)
-		const flick =
-			which === "R" && gripOf(st.anim) === "shot" && q.free > 0.5 && !held;
+		const flick = which === shootsWith && letGo && !held;
 		const wrist = limb.end;
 		const tip = limb.tip ?? limb.end;
 		let h = lenV(subV(tip, wrist)) > 1e-3 ? unit(subV(tip, wrist)) : foreDir;
@@ -3784,7 +3794,7 @@ export const build = (
 			// along it from his wrist: his hand pointed as near the way his
 			// move points it as that lets it - and, where that is all but at
 			// the ball, turned the way his palm would face without it.)
-			const shooting = which === "R" && gripOf(st.anim) === "shot";
+			const shooting = which === shootsWith;
 			const h0 = shooting || !held ? h : addV(h, upV, 1.4);
 			const v = subV(cup, wrist);
 			const L = lenV(v);
@@ -3968,6 +3978,9 @@ export const build = (
 	// lets it go, the tips of his fingers the last of him on it (see
 	// handRig.ts: they are laid on it, as long as he has it).
 	const shotSeat = (side: 0 | 1) => {
+		if (filmed) {
+			return side === (filmed.left ? 1 : 0) ? filmed.on * filmed.seat : 0;
+		}
 		if (gripOf(st.anim) !== "shot" || side !== (st.mirror ? 1 : 0)) {
 			return 0;
 		}

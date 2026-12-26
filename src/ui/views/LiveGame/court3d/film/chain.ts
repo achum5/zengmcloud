@@ -2,12 +2,16 @@ import type { FootStep } from "../possession/footsteps.ts";
 import { goesX, goesY } from "../possession/legRoom.ts";
 import {
 	AT,
+	BEATS,
+	FACE,
 	FILM_HZ,
 	type FilmLib,
 	FOOT_N,
+	isShot,
 	SAID_MIRROR,
 	SAID_N,
 	SAID_SIGN,
+	SHOT_FROM,
 } from "./library.ts";
 
 // A MAN GOING AS FILMED MEN DID: stretches of film one after another (see
@@ -36,11 +40,47 @@ export type FilmChain = {
 	// library it is there.
 	at: number[];
 	film: number[];
+	// (Where the film runs a little ahead of that or behind, so that he leaves
+	// the floor, lets go of his shot and comes down as he does in the game: how
+	// much, frames, at each of these - eased from one to the next.)
+	bend?: [at: number, by: number][];
+};
+// How far ahead of his frames the film is at the frame `x`.
+export const bendAt = (ch: FilmChain, x: number): number => {
+	const { bend } = ch;
+	if (!bend) {
+		return 0;
+	}
+	for (let i = 1; i < bend.length; i++) {
+		const [b, to] = bend[i]!;
+		if (x < b) {
+			const [a, from] = bend[i - 1]!;
+			if (x <= a) {
+				return 0;
+			}
+			const u = (x - a) / (b - a);
+			return from + (to - from) * u * u * (3 - 2 * u);
+		}
+	}
+	return 0;
 };
 
-// The film changes over this many frames either side.
-const SEAM = 2.5;
+// The film changes over this many frames either side: a trunk, heavy, over more
+// of them than arms and legs (come over as quick as they do, how far he leans
+// jolts - more than any man's on film).
+export const SEAM = { limbs: 2.5, trunk: 6, faces: 6 };
 const TWO_PI = 2 * Math.PI;
+const TRUNK = new Uint8Array(READS);
+for (const k of ["lean", "twist", "tilt", "sideBend", "hipTilt"] as const) {
+	TRUNK[AT[k]] = 1;
+}
+// (How much of what is between the two of them is his, `by` frames past it.)
+const seamAt = (by: number, over: number): number => {
+	const d = Math.abs(by) / over;
+	return d >= 1
+		? 0
+		: 0.5 * (1 - d) * (1 - d) * (1 + 2 * d) * (by >= 0 ? 1 : -1);
+};
 const wrap = (a: number) => a - TWO_PI * Math.round(a / TWO_PI);
 // (Which of them go round: each foot's way, and each knee's off it.)
 const ROUND = new Uint8Array(READS);
@@ -80,7 +120,7 @@ const W4 = new Float64Array(4);
 // its stretch: on as it was going), the numbers from `a` up to `b` of it, on
 // the curve through the frames - into `out`, all of it `w` times over, on top
 // of what is there.
-const addFilm = (
+export const addFilm = (
 	lib: FilmLib,
 	film: number,
 	u: number,
@@ -92,8 +132,13 @@ const addFilm = (
 	const mir = film >= lib.n;
 	const first = mir ? film - lib.n : film;
 	const end = lib.end[first]!;
-	const j = first + Math.floor(u);
-	const f = u - Math.floor(u);
+	let j = first + Math.floor(u);
+	let f = u - Math.floor(u);
+	if (j < first && (j < 0 || lib.end[j] !== end)) {
+		// (No film before the start of it.)
+		j = first;
+		f = 0;
+	}
 	// (The four frames from here on - those past the end as it was going there.)
 	const base = Math.min(j, end) - 1;
 	W4.fill(0);
@@ -156,33 +201,173 @@ export const chainAt = (
 ): void => {
 	const x = Math.max(0, Math.min(ch.n - 1, (t - ch.t0) / FILM_MS));
 	const { at, film } = ch;
+	let i = 0;
+	for (let n = at.length; n - i > 1;) {
+		const mid = (i + n) >> 1;
+		if (at[mid]! > x) {
+			n = mid;
+		} else {
+			i = mid;
+		}
+	}
+	out.fill(0, a, b);
+	addFilm(lib, film[i]!, x - at[i]! + bendAt(ch, x), a, b, 1, out);
+	// (Where the film changes, near by: the two of them brought together over
+	// it, half of what is between them each.)
+	for (let s = Math.max(1, i - 3); s < at.length; s++) {
+		const by = x - at[s]!;
+		if (by <= -SEAM.trunk) {
+			break;
+		}
+		if (by >= SEAM.trunk) {
+			continue;
+		}
+		const w = seamAt(by, SEAM.limbs);
+		const slow = seamAt(by, SEAM.trunk);
+		OLD.fill(0, a, b);
+		NEW.fill(0, a, b);
+		const bent = bendAt(ch, at[s]!);
+		addFilm(lib, film[s - 1]!, at[s]! - at[s - 1]! + bent, a, b, 1, OLD);
+		addFilm(lib, film[s]!, bent, a, b, 1, NEW);
+		for (let k = a; k < b; k++) {
+			const gap = OLD[k]! - NEW[k]!;
+			out[k] = out[k]! + (ROUND[k] ? wrap(gap) : gap) * (TRUNK[k] ? slow : w);
+		}
+	}
+};
+
+// WHICH WAY HE FACES ON HIS DRIBBLE, at the frame `x` of it (radians, as the
+// game turns): so far round from the way to the hoop he goes at (`goal`, there)
+// as the man on film is - or, film of a man without the ball, as he is told to
+// (`told`) - come round from the one film to the next as they change.
+const faceOf = (
+	lib: FilmLib,
+	film: number,
+	u: number,
+	x: number,
+	goal: (x: number) => number,
+	told: (x: number) => number,
+): number => {
+	const mir = film >= lib.n;
+	const first = mir ? film - lib.n : film;
+	const j = Math.min(first + u, lib.end[first]!);
+	return lib.down[j]! >> 4 === 0
+		? told(x)
+		: goal(x) + (mir ? FACE : -FACE) * lib.face[j]!;
+};
+export const facesAt = (
+	lib: FilmLib,
+	ch: FilmChain,
+	x: number,
+	goal: (x: number) => number,
+	told: (x: number) => number,
+): number => {
+	const { at, film } = ch;
 	let i = at.length - 1;
 	while (i > 0 && at[i]! > x) {
 		i--;
 	}
-	out.fill(0, a, b);
-	addFilm(lib, film[i]!, x - at[i]!, a, b, 1, out);
-	// (Where the film changes, near by: the two of them brought together over
-	// it, half of what is between them each.)
-	for (let s = Math.max(1, i - 2); s < at.length; s++) {
+	let yaw = faceOf(lib, film[i]!, x - at[i]!, x, goal, told);
+	for (let s = Math.max(1, i - 3); s < at.length; s++) {
 		const by = x - at[s]!;
-		if (by <= -SEAM) {
+		if (by <= -SEAM.faces) {
 			break;
 		}
-		if (by >= SEAM) {
-			continue;
-		}
-		const d = Math.abs(by) / SEAM;
-		const w = 0.5 * (1 - d) * (1 - d) * (1 + 2 * d) * (by >= 0 ? 1 : -1);
-		OLD.fill(0, a, b);
-		NEW.fill(0, a, b);
-		addFilm(lib, film[s - 1]!, at[s]! - at[s - 1]!, a, b, 1, OLD);
-		addFilm(lib, film[s]!, 0, a, b, 1, NEW);
-		for (let k = a; k < b; k++) {
-			const gap = OLD[k]! - NEW[k]!;
-			out[k] = out[k]! + (ROUND[k] ? wrap(gap) : gap) * w;
+		if (by < SEAM.faces) {
+			const on = at[s]!;
+			const gap = wrap(
+				faceOf(lib, film[s - 1]!, on - at[s - 1]!, on, goal, told) -
+					faceOf(lib, film[s]!, 0, on, goal, told),
+			);
+			yaw += gap * seamAt(by, SEAM.faces);
 		}
 	}
+	return yaw;
+};
+
+// HIS JUMP SHOT ON FILM: where along it - frames of the library, and parts of
+// one - he leaves the floor, lets go of the ball and is down again, the frame
+// `film` one of it.
+export const shotOn = (
+	lib: FilmLib,
+	film: number,
+): { off: number; go: number; land: number } | undefined => {
+	const j = film >= lib.n ? film - lib.n : film;
+	const { down, beat, end } = lib;
+	if (!isShot(down[j]! >> 4)) {
+		return undefined;
+	}
+	const last = end[j]!;
+	const go = j + SHOT_FROM - (beat[j]! * BEATS) / 256;
+	// (Up, by half frames, round about then.)
+	const up = (h: number) => {
+		const i = h >> 1;
+		return (
+			i >= 0 && end[i] === last && (down[i]! & (h & 1 ? 0b1010 : 0b0101)) === 0
+		);
+	};
+	const mid = Math.round(go * 2);
+	let on = mid;
+	for (let by = 0; by < 8 && !up(on); by++) {
+		on = mid + (by & 1 ? by >> 1 : -(by >> 1));
+	}
+	if (!up(on)) {
+		return undefined;
+	}
+	let a = on;
+	while (up(a - 1)) {
+		a--;
+	}
+	let b = on;
+	while (up(b + 1)) {
+		b++;
+	}
+	return { off: (a - 0.5) / 2, go, land: (b + 0.5) / 2 };
+};
+// The film run so that he does each of those as he does in the game (`when`:
+// frames of the chain).
+const BEND_IN = 5;
+const BEND_OUT = 6;
+const BEND_MOST = 3;
+export const bendTo = (
+	lib: FilmLib,
+	ch: FilmChain,
+	when: { off: number; go: number; land: number },
+): [number, number][] => {
+	const { at, film } = ch;
+	const by = (x: number, what: "off" | "go" | "land"): number | undefined => {
+		let i = at.length - 1;
+		while (i > 0 && at[i]! > x) {
+			i--;
+		}
+		const on = film[i]! + Math.round(x) - at[i]!;
+		const own = film[i]! >= lib.n ? lib.n : 0;
+		const j = Math.max(
+			film[i]! - own,
+			Math.min(on - own, lib.end[film[i]! - own]!),
+		);
+		const shot = shotOn(lib, j);
+		return shot && shot[what] - (film[i]! - own + x - at[i]!);
+	};
+	const go = by(when.go, "go");
+	if (go === undefined) {
+		return [];
+	}
+	const keep = (v: number, most: number) => Math.max(-most, Math.min(most, v));
+	const mid = keep(go, BEND_MOST);
+	// (Never held up or hurried along more than half as much again between two
+	// of them.)
+	const off =
+		mid + keep((by(when.off, "off") ?? mid) - mid, (when.go - when.off) / 3);
+	const land =
+		mid + keep((by(when.land, "land") ?? mid) - mid, (when.land - when.go) / 3);
+	return [
+		[when.off - BEND_IN, 0],
+		[when.off, off],
+		[when.go, mid],
+		[when.land, land],
+		[when.land + BEND_OUT, 0],
+	];
 };
 
 // Where he is at a moment: over the floor, and the way he faces.
@@ -229,6 +414,99 @@ export const footOver = (
 	out.yaw = him.yaw - reads[a + 4]!;
 };
 
+// A STEP LOST GOING FROM ONE STRETCH OF FILM TO ANOTHER: down in the one a
+// moment after it is left, up in the other by then. Nobody on the run is off
+// both his feet longer than ALOFT half frames (a quarter of a second): the foot
+// there that is low and slowest over the floor - in the air, one goes twice as
+// fast as he does - is down, for up to LANDS half frames either side of that.
+const ALOFT = 7;
+const LANDS = 2;
+const LOW = 0.5;
+const SLOW = 0.8;
+const EASY_PACE = 5 / (FILM_HZ * 2);
+const stepsMissed = (
+	downs: readonly [Uint8Array, Uint8Array],
+	leaps: Uint8Array,
+	// (Him then, and that foot: his place and its, how high it is.)
+	at: (half: number, foot: 0 | 1, out: Float64Array) => void,
+): void => {
+	const now = new Float64Array(5);
+	// (Each half frame of it: him, and each foot and how high it is.)
+	const kept: Float64Array[] = [];
+	const spotAt = (h: number, foot: 0 | 1): Float64Array => {
+		let k = kept[h];
+		if (!k) {
+			k = kept[h] = new Float64Array(8).fill(Number.NaN);
+		}
+		if (Number.isNaN(k[2 + foot * 3]!)) {
+			at(h, foot, now);
+			k[0] = now[0]!;
+			k[1] = now[1]!;
+			k.set(now.subarray(2), 2 + foot * 3);
+		}
+		return k;
+	};
+	// How fast that foot goes over the floor, to how fast he does.
+	const slowAt = (h: number, foot: 0 | 1): number => {
+		const a = spotAt(h - 1, foot);
+		const b = spotAt(h + 1, foot);
+		const o = 2 + foot * 3;
+		if (a[o + 2]! > LOW && b[o + 2]! > LOW) {
+			return Infinity;
+		}
+		const x = b[0]! - a[0]!;
+		const y = b[1]! - a[1]!;
+		const fx = b[o]! - a[o]!;
+		const fy = b[o + 1]! - a[o + 1]!;
+		return (
+			Math.sqrt(fx * fx + fy * fy) /
+			Math.max(2 * EASY_PACE, Math.sqrt(x * x + y * y))
+		);
+	};
+	const [r, l] = downs;
+	const halves = r.length;
+	let i = 0;
+	while (i < halves) {
+		let j = i;
+		let leapt = false;
+		while (j < halves && r[j] === 0 && l[j] === 0) {
+			leapt ||= leaps[j] === 1;
+			j++;
+		}
+		if (leapt || i === 0 || j === halves || j - i <= ALOFT) {
+			i = j + 1;
+			continue;
+		}
+		let foot: 0 | 1 = 0;
+		let on = -1;
+		let slow = SLOW;
+		for (let h = i + 2; h < j - 2; h++) {
+			for (const f of [0, 1] as const) {
+				const v = slowAt(h, f);
+				if (v < slow) {
+					slow = v;
+					foot = f;
+					on = h;
+				}
+			}
+		}
+		if (on < 0) {
+			i = j + 1;
+			continue;
+		}
+		let a = on;
+		let b = on;
+		while (on - a < LANDS && a - 1 > i && slowAt(a - 1, foot) < SLOW) {
+			a--;
+		}
+		while (b - on < LANDS && b + 2 < j && slowAt(b + 1, foot) < SLOW) {
+			b++;
+		}
+		downs[foot].fill(1, a, Math.max(b, a + 1) + 1);
+		// (And what is left of it either side of that, from the start again.)
+	}
+};
+
 // HIS STEPS: when each foot is down as filmed, and where - the one spot it is
 // put on, held through all its time down. Told by half frames.
 // (Up, or down, for no more than this many of them between two of the other:
@@ -258,24 +536,39 @@ export const stepsOn = (
 	const { n, at, film } = ch;
 	const halves = n * 2;
 	const downs = [new Uint8Array(halves), new Uint8Array(halves)] as const;
+	// (Up in his jump shot.)
+	const leaps = new Uint8Array(halves);
 	for (const [s, a] of at.entries()) {
 		const to = at[s + 1] ?? n;
 		const mir = film[s]! >= lib.n;
 		const j = mir ? film[s]! - lib.n : film[s]!;
-		for (let i = a; i < to; i++) {
-			const bits = lib.down[j + i - a]!;
+		const end = lib.end[j]!;
+		for (let h = a * 2; h < to * 2; h++) {
+			const on = h - a * 2 + Math.round(2 * bendAt(ch, h / 2));
+			const q = Math.max(0, Math.min(end, j + (on >> 1)));
+			const bits = lib.down[lib.end[q] === end ? q : j]!;
+			leaps[h] = isShot(bits >> 4) ? 1 : 0;
 			for (const foot of [0, 1] as const) {
-				const b = (mir ? 1 - foot : foot) * 2;
-				downs[foot][i * 2] = (bits >> b) & 1;
-				downs[foot][i * 2 + 1] = (bits >> (b + 1)) & 1;
+				const b = (mir ? 1 - foot : foot) * 2 + (on & 1);
+				downs[foot][h] = (bits >> b) & 1;
 			}
 		}
 	}
 	const here: Placed = { x: 0, y: 0, yaw: 0 };
 	const spot: FootSpot = { x: 0, y: 0, yaw: 0, lift: 0, roll: 0 };
+	tidy(downs[0]);
+	tidy(downs[1]);
+	stepsMissed(downs, leaps, (h, foot, out) => {
+		him(h, here);
+		filmFoot(lib, ch, foot, ch.t0 + (h * FILM_MS) / 2, here, spot);
+		out[0] = here.x;
+		out[1] = here.y;
+		out[2] = spot.x;
+		out[3] = spot.y;
+		out[4] = spot.lift;
+	});
 	const one = (foot: 0 | 1): FootStep[] => {
 		const d = downs[foot];
-		tidy(d);
 		const out: FootStep[] = [];
 		let i = 0;
 		while (i < halves) {

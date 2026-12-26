@@ -550,6 +550,32 @@ const MEMORIAL = {
 	},
 	jumbotron: { style: "halo", board: "ring" },
 } as const;
+// Reunion Arena: blue seats with a green row every few, dark green ones later.
+const REUNION = {
+	stands: {
+		seat: "#102f92",
+		seatDark: "#102f92",
+		seatThird: "#053a1d",
+		seatUpper: "#102f92",
+		seatFourth: "#053a1d",
+		trim: "#27519c",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
+const REUNION_GREEN = {
+	...REUNION,
+	stands: {
+		...REUNION.stands,
+		seat: "#12332f",
+		seatDark: "#12332f",
+		seatThird: "#12332f",
+		seatUpper: "#12332f",
+		seatFourth: "#12332f",
+		trim: "#24413d",
+	},
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -680,6 +706,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"SAC|Sacramento": SACRAMENTO,
+	"DAL|Dallas|reunion": REUNION,
+	"DAL|Dallas|reunion92": REUNION,
+	"DAL|Dallas|reunion94": REUNION_GREEN,
 	"POR|Portland|memorialColiseum": MEMORIAL,
 	"POR|Portland|memorialColiseum90": MEMORIAL,
 	"SEA|Seattle|keyArena": KEYARENA,

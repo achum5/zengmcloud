@@ -85,7 +85,8 @@ export type FilmLib = {
 	n: number;
 	say: Int16Array;
 	foot: Int16Array;
-	// (Each foot down or not, each half of the frame: a bit each.)
+	// (Each foot down or not, each half of the frame: a bit each - and, over
+	// those, the ball: see `ball`.)
 	down: Uint8Array;
 	// (The last frame of the stretch each is in.)
 	end: Int16Array;
@@ -101,10 +102,56 @@ export type FilmLib = {
 	// (What each costs to go by, over how far it goes from a man's way: the film
 	// that suits nearly everybody more, so that no few of it carry them all.)
 	dear: Uint16Array;
+	// (And whether he has the ball in it, and how far on it is from the floor to
+	// the floor again: a number for each hand and BEATS of the way - see BALL.)
+	ball: Uint8Array;
+	// (And how far over his chest is, degrees.)
+	lean: Int8Array;
+	// (Each group's men alike in that: the ball in the one hand, or the other, or
+	// held, or none.)
+	kind: Uint8Array;
 	q: Int8Array;
 	centers: Float32Array;
 	W: Float32Array;
+	// On his dribble, frame by frame as `say` is: the way on the ball is from
+	// the floor to the floor again (256 all of it), and where it came down last
+	// and will next, by how far on it is: off his hips, forward and to his left.
+	beat: Uint8Array;
+	spot: Int8Array;
+	// (Whether there is any film of jump shots in it.)
+	shots: boolean;
+	// And how far round he faces from the way to the hoop he goes at (see
+	// FACES), FACE of it each: his path told off that way, not off how he faces.
+	face: Int8Array;
 };
+// No ball; on his dribble in his right hand; in his left; held, before a dribble
+// or after it; in his jump shot, off his right hand or his left; a pass coming
+// into his hands, or going out of them. (Seen in a mirror, the other hand.)
+export const BALL = {
+	none: 0,
+	right: 1,
+	left: 2,
+	held: 3,
+	shot: 4,
+	shotLeft: 5,
+	comes: 6,
+	goes: 7,
+} as const;
+export const BALL_MIRROR = [0, 2, 1, 3, 5, 4, 6, 7] as const;
+export const BALLS = BALL_MIRROR.length;
+export const isShot = (ball: number): boolean =>
+	ball === BALL.shot || ball === BALL.shotLeft;
+// (His jump shot, and a pass out of his hands or into them: from so many frames
+// before it leaves them, or is in them, told by how far on it is through BEATS
+// of them. Up off the floor for his shot, his hips and his feet as if he were
+// not: how high he is then is the game's to say.)
+export const SHOT_FROM = 10;
+// (So many parts of the way from the floor to the floor.)
+export const BEATS = 16;
+// (How much one of `spot` is, feet.)
+export const SPOT = 0.04;
+// (And one of `face`, radians.)
+export const FACE = (1.5 * Math.PI) / 180;
 // (Next to nothing: less than so many frames.)
 const LEFT = 6;
 
@@ -148,18 +195,33 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	const down = bytes.slice(o, o + n);
 	const group = bytes.subarray(o + n, o + 2 * n);
 	const costs = bytes.subarray(o + 2 * n, o + 3 * n);
+	const beat = bytes.slice(o + 3 * n, o + 4 * n);
+	const spot = new Int8Array(2 * n);
+	for (let i = 0; i < 2 * n; i++) {
+		spot[i] = bytes[o + 4 * n + i]!;
+	}
+	const face = new Int8Array(n);
+	for (let i = 0; i < n; i++) {
+		face[i] = bytes[o + 6 * n + i]!;
+	}
 	const order = new Int16Array(n);
 	const place = new Int16Array(n);
 	const start = new Int32Array(kc + 1);
 	const f = new Int8Array(n * kf);
 	const low = new Int16Array(n);
 	const dear = new Uint16Array(n);
+	const ball = new Uint8Array(n);
+	const lean = new Int8Array(n);
+	const kind = new Uint8Array(kc);
+	const leans = head.say[AT.lean]!;
 	let m = 0;
 	const put = (j: number) => {
 		order[m] = j;
 		place[j] = m;
 		low[m] = lows[j]!;
 		dear[m] = (costs[j] ?? 0) * head.qdear;
+		ball[m] = (down[j]! >> 4) * BEATS + ((beat[j]! * BEATS) >> 8);
+		lean[m] = Math.round(say[j * SAID_N + AT.lean]! * leans);
 		for (let k = 0; k < kf; k++) {
 			f[m * kf + k] = goes[j * kf + k]!;
 		}
@@ -172,6 +234,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 				put(j);
 			}
 		}
+		kind[g] = m > start[g]! ? Math.floor(ball[start[g]!]! / BEATS) : 0;
 	}
 	start[kc] = m;
 	for (let j = 0; j < n; j++) {
@@ -192,9 +255,16 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		f,
 		low,
 		dear,
+		ball,
+		lean,
+		kind,
 		q,
 		centers: Float32Array.from(head.centers.flat()),
 		W: Float32Array.from(head.W.flat()),
+		beat,
+		spot,
+		face,
+		shots: down.some((d) => d >> 4 === BALL.shot),
 	};
 };
 // Which number of his mirror image each is, and which way round.
