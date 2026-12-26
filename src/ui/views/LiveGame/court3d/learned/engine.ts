@@ -282,13 +282,12 @@ import {
 	USES_FROM,
 } from "./goOn.ts";
 import {
-	STEADY_GOES,
 	STEADY_ON,
 	STEADY_RUN,
 	STEADY_STILL,
 	STEADY_W,
-	runsOn,
-	steadyAt,
+	atARun,
+	atAStand,
 } from "./steady.ts";
 import { carried, carriesOf } from "./bodyCarries.ts";
 import { legsOf, spared } from "../legs.ts";
@@ -2178,6 +2177,7 @@ type Scoring = {
 	canR: number;
 	seW: number;
 	seOn: number;
+	lnR: number;
 	cH: number;
 	cX: number;
 	cY: number;
@@ -2403,6 +2403,18 @@ const scoreSteady = (m: Scoring): void => {
 	const n = m.AHEAD;
 	const on = n * m.seOn;
 	m.sums.band(n, HIS_FRAME, on * m.ux, on * m.uy, -Infinity, 0, m.seW, m.gVar2);
+};
+// (And off the line he runs on, how far to either side of it.)
+const scoreKeepsLine = (m: Scoring): void => {
+	const { K, l, C4, lnR } = m;
+	const pace = Math.sqrt(m.ux * m.ux + m.uy * m.uy);
+	const x = m.ux / pace;
+	const y = m.uy / pace;
+	const w = lnR / m.gVar2;
+	for (let k = 0, at = 2 * (m.AHEAD - 1); k < K; k++, at += 8) {
+		const off = C4[at + 1]! * x - C4[at]! * y;
+		l[k]! -= w * off * off;
+	}
 };
 // (AS HE CAN DO IT: a man on offense is asked to be no farther from where going
 // on as he is has him than his draw of goOn.ts allows. Asked for more - a place
@@ -2962,6 +2974,9 @@ const scoreMoves = (m: Scoring): void => {
 	}
 	if (m.seW > 0) {
 		scoreSteady(m);
+	}
+	if (m.lnR > 0) {
+		scoreKeepsLine(m);
 	}
 	if (m.cH > 0) {
 		scoreCushion(m);
@@ -13720,23 +13735,25 @@ export const playLearned = (
 				: ob >= 0 && i === S.MU[t * 10 + ob]
 					? 1
 					: 0;
-			const seW =
+			// (Coming to set a screen he runs to where it is and stops dead there:
+			// none of what keeps other men on a run or at a stand.)
+			const more = wkOn || sdi > 0 ? 0 : 1;
+			const going = 10 * Math.hypot(tx, ty);
+			const seBy =
 				ballBy ||
 				onRun ||
 				onPost ||
 				cutting ||
 				(i === shooter && rel - t < SHOT_ITS_OWN)
 					? 0
-					: (((cfg.steadyW ?? STEADY_W)[i === shooter ? 3 : seOf] ?? 0) *
-							steadyAt(
-								10 * Math.hypot(tx, ty),
-								(cfg.steadyRun ?? STEADY_RUN)[seOf]!,
-								(cfg.steadyStill ?? STEADY_STILL)[seOf]!,
-							)) /
+					: ((cfg.steadyW ?? STEADY_W)[i === shooter ? 3 : seOf] ?? 0) /
 						(gives * gives);
-			const seOn =
-				(cfg.steadyOn ?? STEADY_ON)[seOf]! +
-				runsOn(10 * Math.hypot(tx, ty), (cfg.steadyGoes ?? STEADY_GOES)[seOf]!);
+			const seW =
+				seBy *
+				(1 + more * atAStand(going, (cfg.steadyStill ?? STEADY_STILL)[seOf]!));
+			const lnR =
+				seBy * more * atARun(going, (cfg.steadyRun ?? STEADY_RUN)[seOf]!);
+			const seOn = (cfg.steadyOn ?? STEADY_ON)[seOf]!;
 			scoreMoves({
 				sums,
 				K,
@@ -13754,6 +13771,7 @@ export const playLearned = (
 				canR: off[i] && goW > 0 && cfg.asCan !== 0 ? goR : Infinity,
 				seW,
 				seOn,
+				lnR,
 				cH,
 				cX,
 				cY,
