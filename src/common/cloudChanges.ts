@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2286,
+		date: "2026-12-26",
+		text: "In 3D games, a player who gets his own team's rebound comes away from the basket with it more like NBA players do, instead of charging in under it and standing there: misses bounce farther out to the players outside, who catch them on their feet or off the floor as often as in the NBA.",
+	},
+	{
 		n: 2285,
 		date: "2026-12-26",
 		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, keeps players' feet on the floor: they glide along with both feet hanging in the air far less. At a walk and a jog one foot or the other is down nearly as often as a real player's.",
