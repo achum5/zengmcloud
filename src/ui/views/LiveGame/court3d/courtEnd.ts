@@ -101,8 +101,8 @@ export const makeHeard = (court: End<CourtSays, PageSays>): Heard => ({
 		along: false,
 		keyPlan: undefined,
 		eventsLength: 0,
-		onReady: () => {
-			court.say({ k: "ready" });
+		onReady: (to, from) => {
+			court.say({ k: "ready", to, from });
 		},
 		onJump: undefined,
 		report: undefined,
@@ -115,12 +115,13 @@ export const makeHeard = (court: End<CourtSays, PageSays>): Heard => ({
 });
 
 // (On to a line: said to the page - see Heard.input.)
-const jumpsOf = new WeakMap<End<CourtSays, PageSays>, (c: number) => void>();
+type Jump = NonNullable<PlayInput["onJump"]>;
+const jumpsOf = new WeakMap<End<CourtSays, PageSays>, Jump>();
 const jumpTo = (court: End<CourtSays, PageSays>) => {
 	let f = jumpsOf.get(court);
 	if (!f) {
-		f = (cursor: number) => {
-			court.say({ k: "jump", cursor });
+		f = (cursor, from) => {
+			court.say({ k: "jump", cursor, from });
 		};
 		jumpsOf.set(court, f);
 	}

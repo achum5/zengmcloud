@@ -8,6 +8,7 @@ import {
 	CLEAR_FAR,
 	CLEAR_LAST,
 	clearFloor,
+	clearMore,
 } from "./clearOut.ts";
 
 test("a mate stood on it moves off as it comes, one well off it needn't", () => {
@@ -50,4 +51,14 @@ test("caught where there is room, inside most of all, and screens and cuts leave
 	expect(actRoom(inside, 20)).toBeGreaterThan(actRoom(inside, 5) + 1);
 	expect(actRoom(inside, 30)).toBe(0);
 	expect(actRoom(1, 5)).toBeCloseTo(0, 1);
+});
+
+test("the longer he will keep it down low, the more of them near it go", () => {
+	// (Shot at once, or out on the arc, or from far off it already: as ever.)
+	expect(clearMore(11, 5, 6)).toBe(0);
+	expect(clearMore(24, 40, 6)).toBe(0);
+	expect(clearMore(11, 40, 20)).toBe(0);
+	expect(clearMore(11, 16, 6)).toBeGreaterThan(0.5);
+	expect(clearMore(11, 40, 6)).toBeGreaterThan(clearMore(11, 16, 6) + 0.5);
+	expect(clearMore(11, 40, 6)).toBeGreaterThan(clearMore(11, 40, 14));
 });

@@ -146,9 +146,13 @@ const watch = ({
 				along: d.along && !st,
 				keyPlan: d.along ? (silent ? undefined : fPlan) : plan,
 				eventsLength: n,
-				onReady: () => {
+				onReady: (to = d.cursor + 1) => {
 					if (!st) {
-						d.next = lineEnd(d.cursor);
+						let x = Math.max(d.next, d.cursor);
+						while (x < Math.min(n, to)) {
+							x = lineEnd(x);
+						}
+						d.next = x;
 					}
 				},
 				onJump: (c) => {
@@ -699,8 +703,12 @@ describe("playing along with a game staged here only so far", () => {
 			along: false,
 			keyPlan,
 			eventsLength: n,
-			onReady: () => {
-				d.next = lineEnd(d.cursor);
+			onReady: (to = d.cursor + 1) => {
+				let x = Math.max(d.next, d.cursor);
+				while (x < Math.min(n, to)) {
+					x = lineEnd(x);
+				}
+				d.next = x;
 			},
 			onJump: (c: number) => {
 				let x = Math.max(d.next, d.cursor);
@@ -1146,8 +1154,12 @@ describe("cut to the next of the key plays", () => {
 					along: false,
 					keyPlan: plan,
 					eventsLength: n,
-					onReady: () => {
-						d.next = lineEnd(d.cursor);
+					onReady: (to = d.cursor + 1) => {
+						let x = Math.max(d.next, d.cursor);
+						while (x < Math.min(n, to)) {
+							x = lineEnd(x);
+						}
+						d.next = x;
 					},
 					onJump: (c: number) => {
 						let x = Math.max(d.next, d.cursor);

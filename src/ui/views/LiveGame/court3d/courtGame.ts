@@ -54,7 +54,7 @@ import { planPicks, type RecapPick } from "./recapPlays.ts";
 import { eventsMatchRoster } from "./rosterMatch.ts";
 import { logLine } from "./runLog.ts";
 import type { Venue } from "./scene.ts";
-import { buildFouls, buildMen } from "./scoreBug.ts";
+import { buildFouls, buildMen, buildPoints } from "./scoreBug.ts";
 import type { CourtSays, End, PageSays } from "./wall.ts";
 
 // THE GAME AS THE COURT HAS IT (step 4 of the phone overhaul, part 2a - see
@@ -188,6 +188,7 @@ export type CourtLive = {
 	clocks: ReturnType<typeof buildClocks> | undefined;
 	fouls: ReturnType<typeof buildFouls> | undefined;
 	men: ReturnType<typeof buildMen> | undefined;
+	points: ReturnType<typeof buildPoints> | undefined;
 	homePad: string;
 	lineInk: CourtInk;
 	collegeLines: boolean;
@@ -418,6 +419,7 @@ export const makeCourtGame = ({
 	const partsOfGame = memoCell<ReturnType<typeof partsOf>>();
 	const fpOf = memoCell<string | undefined>();
 	const stagedOf = memoCell<{ from: number; to: number } | undefined>();
+	const pointsOf = memoCell<ReturnType<typeof buildPoints> | undefined>();
 	const foulsOf = memoCell<ReturnType<typeof buildFouls> | undefined>();
 	const menOf = memoCell<ReturnType<typeof buildMen> | undefined>();
 	const stopAtOf = memoCell<number | undefined>();
@@ -448,6 +450,7 @@ export const makeCourtGame = ({
 			clocks: undefined,
 			fouls: undefined,
 			men: undefined,
+			points: undefined,
 			homePad: "",
 			lineInk: { all: "" },
 			collegeLines: false,
@@ -813,6 +816,8 @@ export const makeCourtGame = ({
 		const men = menOf([timeline, events], () =>
 			timeline && events ? buildMen(timeline, events) : undefined,
 		);
+		// (And the points each line comes with: see scoreBy.)
+		const points = pointsOf([events], () => events && buildPoints(events));
 		const stopAt = stopAtOf([until, timeline], () =>
 			until !== undefined && timeline ? clipStopAt(timeline, until) : undefined,
 		);
@@ -833,6 +838,7 @@ export const makeCourtGame = ({
 		p.clocks = clocks;
 		p.fouls = fouls;
 		p.men = men;
+		p.points = points;
 		p.numPeriods = numPeriods;
 		p.preview = game.preview;
 		p.authored = authored;
