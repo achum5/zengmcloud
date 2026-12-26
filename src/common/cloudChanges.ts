@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2229,
+		date: "2026-12-26",
+		text: "3D games on phones no longer skip a few pictures just before each cut to the next key play or replay. The next play used to be made ready all at once in the last moments before the cut. Now that is spread over the whole play before it.",
+	},
+	{
 		n: 2226,
 		date: "2026-12-25",
 		text: "3D games no longer stop for a moment at each shot, basket and rebound, or just after a cut. The picture used to wait there for the play-by-play to catch up, which looked like small stutters, most of all on phones with Steadier 3D on. Now it goes straight on, and each line shows up as the play happens.",
