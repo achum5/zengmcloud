@@ -3103,7 +3103,7 @@ export const COLLEGE_BOWLS: Record<
 	// corner, a ring of suites, the press in the near side's last rows; on the floor
 	// rows pulled out along the sides and a stand of grey chairs behind each basket.
 	schott: {
-		v: 1,
+		v: 2,
 		tier: 1,
 		board: "convex",
 		homeBench: "left",

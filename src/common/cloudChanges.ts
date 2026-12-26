@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2282,
+		n: 2283,
 		date: "2026-12-26",
 		text: "Iowa's arena is in 3D: Carver-Hawkeye Arena in Iowa City as it is this season, its one big oval of seats sunk in the ground under the white trusses and round gold ducts, with this season's scoreboard and the long boards over the seats at their real sizes, the students' stand behind the basket, and its real section letters.",
+	},
+	{
+		n: 2282,
+		date: "2026-12-26",
+		text: "Ohio State's 3D arena is checked against photos taken inside it: the center scoreboard is a foot and a half wider and hangs a little higher, with the building's name standing on it in its real letters, the pale rim round its foot, and its open underside with the school's logo; and the sections' numbers are up on the suite level and over the lower rows.",
 	},
 	{
 		n: 2281,
