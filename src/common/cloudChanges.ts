@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2261,
+		n: 2262,
 		date: "2026-12-26",
 		text: "In 3D games with real Team Info, the lead-in now opens like the broadcast the game is on: its own title, matchup screen, wipes and player cards, for each national network, each team's own local broadcast and college networks. Press Apply Team Info again to get them. Leagues without Team Info keep the usual opening.",
+	},
+	{
+		n: 2261,
+		date: "2026-12-26",
+		text: "Jerseys: the maker's logo by a player's neck is drawn whole and in its real shape on player pictures and on the 3D players, and with the updated Team Info file every NBA jersey since 2017-18 wears its team's real sponsor patch of that season. In a real league, reload Team Info in Global Settings and press Apply Team Info to get them.",
 	},
 	{
 		n: 2260,

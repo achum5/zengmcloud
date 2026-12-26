@@ -11,6 +11,7 @@ import {
 	ART_H_BACK,
 	ART_H_LETTERED,
 	ART_JERSEY,
+	ART_MARKS,
 	ART_LETTERS,
 	ART_PANELS,
 	ART_SHORTS,
@@ -33,6 +34,7 @@ import {
 	readFit,
 	templateSeen,
 	writeFit,
+	writeMarkBox,
 } from "./kitArt.ts";
 import { bodyOf } from "./poses.ts";
 import { printedOf, wrapsFor } from "./sculpt.ts";
@@ -216,6 +218,33 @@ describe("uniforms drawn from a picture", () => {
 				),
 				Object.values(DEFAULT_FIT),
 			);
+		}
+	});
+
+	test("his chest's marks drawn big: each where it is printed, at any size; none in a picture without", () => {
+		for (const scale of [1, 4]) {
+			const W = ART_W * scale;
+			const H = ART_H_LETTERED * scale;
+			const data = new Uint8ClampedArray(W * H * 4);
+			writeFit(data, W, scale, DEFAULT_FIT);
+			assert.isUndefined(kitArtFromPixels(data.slice(), W, H, "none")!.marks);
+			const at = [100, 29.5, 15, 12.5] as const;
+			writeMarkBox(data, W, scale, 1, at);
+			// A box with nothing drawn for it is no mark.
+			assert.isUndefined(kitArtFromPixels(data.slice(), W, H, "box")!.marks);
+			const x0 = (ART_MARKS.xs[1] + 2) * scale;
+			const y0 = (ART_MARKS.y + 1) * scale;
+			for (let y = y0; y < y0 + 20 * scale; y++) {
+				for (let x = x0; x < x0 + 24 * scale; x++) {
+					data.set([200, 20, 40, 255], (y * W + x) * 4);
+				}
+			}
+			const { marks } = kitArtFromPixels(data, W, H, "marks")!;
+			assert.strictEqual(marks!.length, 1);
+			assert.deepEqual(marks![0]!.drawn, [x0, y0, 24 * scale, 20 * scale]);
+			for (const [i, v] of at.entries()) {
+				assert.closeTo(marks![0]!.at[i]!, v, 0.21);
+			}
 		}
 	});
 
