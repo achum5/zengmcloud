@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2264,
+		date: "2026-12-26",
+		text: "3D games use less of a phone's memory: each part of a game used to leave a copy of the game's own code behind once it was built, more and more of them as the game went on. That means fewer slow spells and page reloads late in a game.",
+	},
+	{
 		n: 2263,
 		date: "2026-12-26",
 		text: "In 3D games with real Team Info, the lead-in now opens like the broadcast the game is on: its own title, matchup screen, wipes and player cards, for each national network, each team's own local broadcast and college networks. Press Apply Team Info again to get them. Leagues without Team Info keep the usual opening.",

@@ -241,6 +241,24 @@ describe("3D: a man's runs packed", () => {
 		}
 	});
 
+	test("a whole part gone through at once is let go of in a few frames, what is looked at kept", () => {
+		const tracks = Array.from({ length: 20 }, () => packed(runsOf(1200)));
+		for (const tr of tracks) {
+			for (let k = 0; k < 1200; k++) {
+				runMove(tr, k);
+			}
+		}
+		assert.isAtLeast(runsKept(), 20 * 1200);
+		const now = tracks.map((tr) => runMove(tr, 700));
+		for (let i = 0; i < 6; i++) {
+			sweepRuns();
+			tracks.forEach((tr, j) => {
+				assert.strictEqual(runMove(tr, 700), now[j]);
+			});
+		}
+		assert.isAtMost(runsKept(), 20 * 64);
+	});
+
 	test("a part on the end of the game so far: the runs a list of them joins to", () => {
 		const a = runsOf(120, 0);
 		// (The part's own begin a little before the join: those of the game
