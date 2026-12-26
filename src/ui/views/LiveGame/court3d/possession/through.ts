@@ -2787,12 +2787,12 @@ export const throughJumpers = (
 		const canRefitEntry = (move: Move, until: number) =>
 			drib && move.t0 >= dribbleStart(ball, b) &&
 			!pinned(tr.acts, c, move.t0, until);
-		// Resolve a one-sided cut before pricing the final acceleration
-		// and braking ramps. Keep the candidate separate until landing fits.
+		// A continuous dribble carries its exit speed into either playback
+		// curve. An explicit zero still marks a plant.
 		const withCutSpeed = (drive: Move, index: number) => {
 			const prev = moves[index - 1];
 			return drib && !reception && drive.anim === "dribble" &&
-				drive.v0 === undefined && !drive.steady && drive.face === undefined &&
+				drive.v0 === undefined && drive.face === undefined &&
 				prev?.v1 && canJoinDrive(tr, dribbleStart(ball, b), prev, drive, prev.v1)
 				? { ...drive, v0: prev.v1 } : drive;
 		};
