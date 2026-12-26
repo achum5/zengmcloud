@@ -4836,6 +4836,38 @@ test("a moving setup carries its playback pace into a clear drive only", () => {
 	}
 });
 
+test("early help pins the launch but leaves room to brake into a fixed pickup", () => {
+	const create = () => track([
+		{ ...run(0, 4600, 48, 22), anim: "dribble" },
+		{ ...run(4600, 5600, 22, 16), anim: "dribble", steady: true, v0: 5.7, v1: 4.8 },
+	]);
+	const help = track([{
+		...run(300, 1500, 48, 48), anim: "shuffle",
+		from: { x: 48, y: 14 }, to: { x: 48, y: 26 },
+	}]);
+	help.pid = 2;
+	help.team = 1;
+	const handler = create();
+	const tracks = new Map([[1, handler], [2, help]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const expected = create();
+	expected.moves[0]!.v1 = 5.7;
+	assert.deepEqual(handler.moves, expected.moves);
+	assert.strictEqual(throughDrives(tracks), 0);
+	const incoming = (spotAt(handler, 4599.9).x - spotAt(handler, 4600).x) * 10000;
+	assert.closeTo(incoming, 5.7, 0.01);
+
+	// Veto the fallback too if help crosses the original stride.
+	const rotation = structuredClone(help);
+	rotation.pid = 3;
+	rotation.moves[0]!.from.x = rotation.moves[0]!.to.x = spotAt(handler, 900).x;
+	tracks.set(3, rotation);
+	const blocked = create();
+	tracks.set(1, blocked);
+	assert.strictEqual(throughDrives(tracks), 0);
+	assert.deepEqual(blocked.moves, create().moves);
+});
+
 test("drive through late help at the actual entry pace of a fixed pickup", () => {
 	for (const duration of [1000, 1500]) {
 		const ramp: Move = {

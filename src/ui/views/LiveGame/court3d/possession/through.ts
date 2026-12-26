@@ -4690,6 +4690,20 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			};
 			const blocked = legs.findIndex((leg, q) => !strideClear(leg, q));
 			if (blocked >= 0) {
+				// Help can rule out a later launch without closing the original
+				// lane. Match the fixed pickup on that clock, preserving the
+				// incoming stride and checking the changed path against help.
+				if (delayStart && pickupSpeed && blocked === legs.length - 1) {
+					const distance = len(e);
+					const fitted = runShape(distance, (e.t1 - e.t0) / 1000, e.v0, pickupSpeed);
+					const original = moveShape(e, distance);
+					if (fitted.v0 === original.v0 && fitted.v1 === pickupSpeed &&
+						fitted.vc <= original.vc &&
+						driveStrideClear(tracks, tr, { ...e, v1: pickupSpeed })) {
+						e.v1 = pickupSpeed;
+						n++;
+					}
+				}
 				i = resumeAfterPlant(i + blocked);
 				continue;
 			}
