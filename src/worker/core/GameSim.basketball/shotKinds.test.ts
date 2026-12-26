@@ -10,14 +10,20 @@ const NBA = {
 	floater: 14.8,
 	fade: 9,
 	stepBack: 3.2,
+	stepBackThree: 5.8,
 	dunk: 10.6,
 };
 const GAMES = 60;
 
 describe("the shots a game has, by what they are", () => {
-	test("as many hooks, floaters, fadeaways and dunks as an NBA game, by the men who take them", async () => {
+	test("as many hooks, floaters, fadeaways, step-backs and dunks as an NBA game, by the men who take them", async () => {
 		const n: Record<string, number> = {};
 		const by = { big: { shots: 0, hook: 0 }, small: { shots: 0, hook: 0 } };
+		const threes = {
+			own: { shots: 0, back: 0 },
+			assisted: { shots: 0, back: 0 },
+			missed: { shots: 0, back: 0 },
+		};
 		for (let seed = 0; seed < GAMES; seed++) {
 			const { events, players } = await simRealGame(7000 + seed);
 			const keys = Object.keys(players[0]!.ratings!);
@@ -37,6 +43,20 @@ describe("the shots a game has, by what they are", () => {
 					continue;
 				}
 				if (e.kind !== undefined) {
+					if (/^fgaTp/.test(e.type)) {
+						expect(["stepBack", "jumper"]).toContain(e.kind);
+						const own = !/^tp/.test(next.type)
+							? "missed"
+							: next.pidAst === undefined
+								? "own"
+								: "assisted";
+						threes[own].shots += 1;
+						if (e.kind === "stepBack") {
+							n.stepBackThree = (n.stepBackThree ?? 0) + 1;
+							threes[own].back += 1;
+						}
+						continue;
+					}
 					expect(["fgaLowPost", "fgaMidRange"]).toContain(e.type);
 					n[e.kind] = (n[e.kind] ?? 0) + 1;
 					const tall = of[e.pid]![keys.indexOf("hgt")]!;
@@ -60,5 +80,8 @@ describe("the shots a game has, by what they are", () => {
 		// (NBA: 12% of the tallest men's twos, 1% of the smallest's.)
 		expect(by.big.hook / by.big.shots).toBeGreaterThan(0.08);
 		expect(by.small.hook / by.small.shots).toBeLessThan(0.04);
+		// (NBA: 33% of the threes a man made himself, 3.5% of those off a pass.)
+		expect(threes.own.back / threes.own.shots).toBeGreaterThan(0.2);
+		expect(threes.assisted.back / threes.assisted.shots).toBeLessThan(0.06);
 	}, 60_000);
 });

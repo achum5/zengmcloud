@@ -14,10 +14,17 @@
 // who had it as long; he follows it, and the floor (../floor/inGame.ts) has
 // his last strides, his flight and where he lands off the same one. The ways
 // are in shotRunWays.ts; the frame is the closeouts' (closeRuns.ts).
+//
+// A STEP-BACK is one of these too, and never came out of them: no more than one
+// in thirty of the ways is one, and where he was and how he was going as his run
+// was picked says nothing of it. So a shot said to be one (shotKinds.ts) is
+// picked among theirs alone: into his man, planted 1.5 ft nearer than he shoots
+// from and 3 ft off to the side, 0.8 s before it leaves him, and back at 5 ft/s,
+// still going 2.5 as it does.
 
 import { onFloor, type ShotFrame } from "./closeRuns.ts";
 import { DIGITS } from "./closeRunWays.ts";
-import { SHOT_RUN_AT, SHOT_RUNS } from "./shotRunWays.ts";
+import { SHOT_RUN_AT, SHOT_RUNS, STEP_BACK_RUNS } from "./shotRunWays.ts";
 
 type Pt = { x: number; y: number };
 
@@ -37,22 +44,31 @@ type Runs = {
 	far: Float32Array;
 	round: Float32Array;
 	had: Float32Array;
+	// (The step-backs come after the rest, from this one on; and when each
+	// planted for it, ms from the ball leaving him.)
+	steps: number;
+	plant: Float32Array;
 };
 // (Read once, as one is first asked for.)
 let read: Runs | undefined;
 const runs = (): Runs => {
 	if (!read) {
-		const n = SHOT_RUNS.length / LONG;
+		const steps = SHOT_RUNS.length / LONG;
+		const back = STEP_BACK_RUNS.length / (LONG + 1);
+		const n = steps + back;
 		read = {
 			n,
 			way: new Float32Array(n * KNOTS * 2),
 			far: new Float32Array(n),
 			round: new Float32Array(n),
 			had: new Float32Array(n),
+			steps,
+			plant: new Float32Array(back),
 		};
-		const d = (i: number) => DIGITS.indexOf(SHOT_RUNS[i]!);
 		for (let i = 0; i < n; i++) {
-			const o = i * LONG;
+			const said = i < steps ? SHOT_RUNS : STEP_BACK_RUNS;
+			const d = (c: number) => DIGITS.indexOf(said[c]!);
+			const o = i < steps ? i * LONG : (i - steps) * (LONG + 1);
 			read.far[i] = d(o) * 0.5;
 			read.round[i] = d(o + 1) * 2;
 			read.had[i] = d(o + 2) * 0.05;
@@ -62,14 +78,30 @@ const runs = (): Runs => {
 				const at = k + (k >= LEFT * 2 ? 2 : 0);
 				read.way[i * KNOTS * 2 + at] = (d(c) * N + d(c + 1) - MID2) * 0.01;
 			}
+			if (i >= steps) {
+				read.plant[i - steps] = d(o + LONG) * -20;
+			}
 		}
 	}
 	return read;
 };
 
-// Where the man on run i is, t ms from the ball leaving his hand.
+// When the man on run i planted to step back, ms from the ball leaving his hand;
+// none, no step-back.
+export const steppedBack = (i: number): number | undefined => {
+	const { n, steps, plant } = runs();
+	return i < steps ? undefined : plant[(i < n ? i : i - n + steps) - steps];
+};
+
+// Where the man on run i is, t ms from the ball leaving his hand. (Past the last
+// of them: a step-back the other way round, his left for his right.)
 export const shotRunAt = (i: number, t: number, out: Pt): Pt => {
-	const q = runs().way;
+	const { n, steps, way: q } = runs();
+	if (i >= n) {
+		shotRunAt(i - n + steps, t, out);
+		out.y = -out.y;
+		return out;
+	}
 	const T = SHOT_RUN_AT;
 	const x = Math.min(T.at(-1)!, Math.max(T[0]!, t));
 	let k = 0;
@@ -115,6 +147,10 @@ const LIKE_CATCH = 1.2;
 const NOT_HIM = 60;
 // (One of this many nearest is his, the nearer the likelier.)
 const NEAREST = 12;
+// (No farther round the floor than this, degrees, he has room to step back either
+// way, as they had: there are few enough of them, from three above all, that the
+// nearest was often well off where he was.)
+const BOTH_WAYS = 50;
 // (Theirs all had it no longer than it is told by, s.)
 const HAD_MOST = 3;
 
@@ -134,6 +170,8 @@ export const pickShotRun = (
 	had: number,
 	u: number,
 	caught?: { at: Pt; t: number },
+	// (Said to be a step-back: one of theirs. Else one of the rest.)
+	back = false,
 ): number => {
 	const R = runs();
 	const p = turned(F, P.x - F.x, P.y - F.y);
@@ -145,7 +183,9 @@ export const pickShotRun = (
 	const t0 = Math.max(SHOT_RUN_FROM, t - 100);
 	const s = (t + 100 - t0) / 1000;
 	const near: { i: number; off: number }[] = [];
-	for (let i = 0; i < R.n; i++) {
+	const turns = F.round < BOTH_WAYS ? R.n - R.steps : 0;
+	for (let i = back ? R.steps : 0; i < (back ? R.n + turns : R.steps); i++) {
+		const his = i < R.n ? i : i - R.n + R.steps;
 		shotRunAt(i, t, q);
 		let off = ((q.x - p.x) ** 2 + (q.y - p.y) ** 2) / (ft * ft);
 		if (off > NOT_HIM) {
@@ -158,9 +198,9 @@ export const pickShotRun = (
 		off +=
 			(((x - q.x) / s - v.x) ** 2 + ((y - q.y) / s - v.y) ** 2) /
 				(LIKE_V * LIKE_V) +
-			((R.far[i]! - F.far) / LIKE_SHOT) ** 2 +
-			((R.round[i]! - F.round) / LIKE_ROUND) ** 2 +
-			((R.had[i]! - h) / LIKE_HAD) ** 2;
+			((R.far[his]! - F.far) / LIKE_SHOT) ** 2 +
+			((R.round[his]! - F.round) / LIKE_ROUND) ** 2 +
+			((R.had[his]! - h) / LIKE_HAD) ** 2;
 		if (c) {
 			shotRunAt(i, caught.t, q);
 			off += ((q.x - c.x) ** 2 + (q.y - c.y) ** 2) / LIKE_CATCH ** 2;
@@ -188,8 +228,29 @@ export const pickShotRun = (
 	return near.at(-1)!.i;
 };
 
-// (Shot from this far out and more, ft, as theirs were.)
+// (Shot from this far out and more, ft, as theirs were; and a step-back.)
 export const SHOT_RUN_OUT = 12;
+export const STEP_BACK_OUT = 9.5;
+// A MAN ABOUT TO STEP BACK HAS BEEN WORKING BY WHERE HE DOES: with the ball 2.4 s
+// before he lets it go he is 10 ft off it at the middle, twice that one time in
+// nine (134 of theirs who had it by then) - ours, coming to it from anywhere, was
+// 16, and flew into his plant. So the last BACK_ON tenths he is no farther off it
+// than one of theirs, by his draw, and what a man covers till then at BACK_PACE.
+const BACK_WITHIN = [7, 9, 11, 14, 18, 23] as const;
+const BACK_PACE = 0.7;
+export const BACK_ON = 50;
+// (In from farther at this at the most, ft a tenth; as near as this is there, ft.)
+export const BACK_MOST = 1.2;
+export const BACK_BAND = 1;
+export const backWithin = (u: number, left: number): number => {
+	const x = Math.min(1, Math.max(0, u)) * (BACK_WITHIN.length - 1);
+	const k = Math.min(BACK_WITHIN.length - 2, Math.floor(x));
+	return (
+		BACK_WITHIN[k]! +
+		(BACK_WITHIN[k + 1]! - BACK_WITHIN[k]!) * (x - k) +
+		BACK_PACE * Math.max(0, left - SHOT_RUN_ON)
+	);
+};
 // In the engine's own tenths: from this many before the shot. (He is after
 // his run each tenth, off it where he was as he took it up, which goes over
 // this many - or what there is; and takes up another if he is this far off
@@ -237,6 +298,7 @@ export const goShotRun = (
 	had: number,
 	caught: { at: Pt; t: number } | undefined,
 	rng: () => number,
+	back = false,
 ): { on: ShotRun; to: Pt } | undefined => {
 	let on = was?.rel === rel && onShotRun(was, t, P) ? was : undefined;
 	if (!on) {
@@ -248,6 +310,7 @@ export const goShotRun = (
 			had,
 			rng(),
 			caught && { at: caught.at, t: (caught.t - rel) * 100 },
+			back,
 		);
 		if (run < 0) {
 			return;

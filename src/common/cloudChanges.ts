@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2244,
+		date: "2026-12-26",
+		text: "In 3D games, teams set about as many screens for the player with the ball as NBA teams do. The player with the ball now waits for the screen and goes right at it, one comes in time for a shooter to use, and teammates move out of the way sooner, so there is less of a crowd around the ball.",
+	},
+	{
 		n: 2243,
 		date: "2026-12-26",
-		text: "In 3D games, teams set as many screens for the player with the ball as NBA teams do. The player with the ball now waits for the screen and goes right at it, one comes in time for a shooter to use, and teammates move out of the way sooner, so there is less of a crowd around the ball.",
+		text: "In 3D games, players take step-back jumpers as often as NBA players do, threes above all: they go at their man, plant and hop back for the shot, moving the way real NBA players did. Which shots go in hasn't changed.",
 	},
 	{
 		n: 2242,

@@ -48,11 +48,16 @@ import {
 	stillOn,
 } from "./closeRuns.ts";
 import {
+	BACK_BAND,
+	BACK_MOST,
+	BACK_ON,
+	backWithin,
 	goShotRun,
 	onShotRun,
 	SHOT_RUN_BAND,
 	SHOT_RUN_ON,
 	SHOT_RUN_OUT,
+	STEP_BACK_OUT,
 	SHOT_RUN_PUT,
 	SHOT_RUN_W,
 	type ShotRun,
@@ -111,6 +116,7 @@ import {
 	farFromShot,
 	ownWay,
 	playedOn,
+	steppedFed,
 } from "./ownTouch.ts";
 import { caughtAtOdds, caughtOdds, reachLog } from "./catchWhere.ts";
 import {
@@ -1222,6 +1228,9 @@ export type LearnedResult = {
 	// The box score's word on it: a basket, or a miss (unsaid: not a shot).
 	made?: boolean;
 	kind: Kind;
+	// He steps back for it (the game says so: shotKinds.ts) - his own work, in or
+	// not, and one of theirs is his way to it (shotRuns.ts).
+	stepsBack?: true;
 	// A post-up, thrown to him for it (postUp.ts).
 	post?: true;
 	t: number; // s from the start to the release
@@ -3066,6 +3075,7 @@ export const playLearned = (
 	// (And the shooter's, to his shot: shotRuns.ts.)
 	const shotRng = rngOf((seed ^ 0x6a09e667) >>> 0);
 	let shotRun: ShotRun | undefined;
+	const backU = r.stepsBack ? rngOf((seed ^ 0x3956c25b) >>> 0).next() : 0;
 	// (And each man's draw on the line to the rim: onBall.ts LINE_TAB.)
 	const lineU = Array.from({ length: 10 }, () => hustleRng.normal());
 	// (Each mate's own draw for his room from the man with it: its own
@@ -3670,7 +3680,17 @@ export const playLearned = (
 	let caughtR = 0;
 	// The shooter's last catch this long before the shot at the latest
 	// (tenths): as soon as an NBA one ever is, or as his jumper begins.
-	const lastF = Math.max(cfg.minLast, Math.ceil((r.catchBy ?? 0) * 10 - 1e-6));
+	// (A step-back off a credited pass: in time to put it down and step back.)
+	const lastF = Math.max(
+		cfg.minLast,
+		Math.ceil((r.catchBy ?? 0) * 10 - 1e-6),
+		r.stepsBack && ast >= 0
+			? Math.min(
+					Math.round(10 * steppedFed(rngOf((seed ^ 0x1b56c4e9) >>> 0).next())),
+					(rel - t0) >> 1,
+				)
+			: 0,
+	);
 	// HIS OWN TOUCH (ownTouch.ts): a shot the box score credits no pass with
 	// - a basket he made himself, or a miss - he has the ball for it as NBA
 	// shooters had it for that word, as long a trip: drawn here, from its own
@@ -3746,11 +3766,12 @@ export const playLearned = (
 	if (postL > 0) {
 		ownL = Math.max(lastF, postL);
 	} else if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
+		const alone = r.made || r.stepsBack === true;
 		const ownRng = rngOf((seed ^ 0x9e3779b9) >>> 0);
 		const first = holder === shooter;
 		if (
 			first &&
-			ownRng.next() < ownKeep(r.made, trip, keepMore(startPatience, PT[2]))
+			ownRng.next() < ownKeep(alone, trip, keepMore(startPatience, PT[2]))
 		) {
 			ownL = Infinity;
 		} else {
@@ -3779,7 +3800,8 @@ export const playLearned = (
 					lastF,
 					lg,
 					cornerThree(spot[0], spot[1], RIM_X, RIM_Y),
-					shotRate(patience[shooter]!, r.made ? "alone" : "miss", kind, PT[1]),
+					shotRate(patience[shooter]!, alone ? "alone" : "miss", kind, PT[1]),
+					r.stepsBack,
 				);
 				ownL = lastF + pickFrom(lg, ownRng);
 			} else if (first) {
@@ -12725,13 +12747,28 @@ export const playLearned = (
 					i !== shooter ||
 					onPost ||
 					!jumper ||
-					rSpot < SHOT_RUN_OUT ||
+					rSpot < (r.stepsBack ? STEP_BACK_OUT : SHOT_RUN_OUT) ||
 					usOn ||
 					ofOn ||
 					toRel < 1 ||
-					toRel > SHOT_RUN_ON ||
 					!(mine || comes)
 				) {
+					return;
+				}
+				// (Not yet: about to step back, he keeps by where he will.)
+				if (toRel > SHOT_RUN_ON) {
+					const far = Math.hypot(x0 - spot[0]!, y0 - spot[1]!);
+					const near = backWithin(backU, toRel - AHEAD);
+					if (r.stepsBack && mine && toRel <= BACK_ON && far > near) {
+						const k = Math.max(near, far - BACK_MOST * AHEAD) / far;
+						onShot = true;
+						cH = AHEAD;
+						cX = spot[0]! + (x0 - spot[0]!) * k;
+						cY = spot[1]! + (y0 - spot[1]!) * k;
+						cA = 0;
+						cB = BACK_BAND;
+						cW = SHOT_RUN_W;
+					}
 					return;
 				}
 				const land = mine ? caughtAt : plan!.c;
@@ -12746,6 +12783,7 @@ export const playLearned = (
 					Number.isFinite(land) ? (rel - land) / 10 : Infinity,
 					comes ? { at: { x: plan!.lx, y: plan!.ly }, t: land } : undefined,
 					() => shotRng.next(),
+					r.stepsBack,
 				);
 				if (run) {
 					shotRun = run.on;

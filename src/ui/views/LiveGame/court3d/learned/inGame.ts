@@ -861,9 +861,8 @@ export const learnedFrames = (
 		...(win.cut?.foul ? { onFoul: true as const } : {}),
 		...(spot ? { onAt: spot } : {}),
 		ast: ast >= 0 && men[ast]!.off ? ast : -1,
-		// (How long he has it before: a step-back is his own work, made or
-		// not - never caught and let go as half the misses are.)
-		...(win.lose ? {} : { made: win.made || win.offDribble === true }),
+		...(win.lose ? {} : { made: win.made }),
+		...(win.said === "stepBack" ? { stepsBack: true as const } : {}),
 		kind: win.kind,
 		t: n / 10,
 		// (And the trip's, from the last of the ten over half court.)
