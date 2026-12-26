@@ -4,9 +4,9 @@ import { type BowlAnchors, bowlMatrix, parseBowl } from "./bowlData.ts";
 import { MAIN_RIG, makeCamera, type Rig, type Shot } from "./camera.ts";
 
 // The bowl as bowl.py exports it.
-const load = async () => {
+const load = async (file = "bowl") => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);
-	const buf: Uint8Array = fs.readFileSync("public/img/arena/bowl.bin");
+	const buf: Uint8Array = fs.readFileSync(`public/img/arena/${file}.bin`);
 	return parseBowl(
 		buf.buffer.slice(
 			buf.byteOffset,
@@ -48,14 +48,16 @@ describe("the bowl in pieces", () => {
 				);
 			}
 			for (let j = ch.seat[0]; j < ch.seat[0] + ch.seat[1]; j++) {
-				assert.isTrue(
-					inBox(
-						ch.box,
-						bowl.seat[j * 4]! * u,
-						bowl.seat[j * 4 + 1]! * u,
-						bowl.seat[j * 4 + 2]! * u,
-					),
-				);
+				for (const box of [ch.box, ch.seatBox]) {
+					assert.isTrue(
+						inBox(
+							box,
+							bowl.seat[j * 4]! * u,
+							bowl.seat[j * 4 + 1]! * u,
+							bowl.seat[j * 4 + 2]! * u,
+						),
+					);
+				}
 			}
 			if (ch.near) {
 				assert.isAtLeast(ch.tri[0], bowl.opaque - bowl.near.opaque);
@@ -121,6 +123,16 @@ describe("the bowl in pieces", () => {
 			rows(seat, seatLight, 3, 6),
 		);
 		assert.isTrue(chunks.some((c) => c.near));
+	});
+
+	// (Coleman Coliseum's roof has strips from one side of it to the other.)
+	test("what runs across the whole building doesn't put seats in sight with it", async () => {
+		const bowl = await load("bowl-coleman");
+		const across = (box: Float32Array) =>
+			Math.max(box[3]! - box[0]!, box[4]! - box[1]!);
+		const sat = bowl.chunks.filter((ch) => ch.seat[1] > 0);
+		assert.isAbove(Math.max(...sat.map((ch) => across(ch.box))), 200);
+		assert.isBelow(Math.max(...sat.map((ch) => across(ch.seatBox))), 90);
 	});
 
 	test("each piece in sight of a camera that sees any of it, the pieces behind it not", async () => {

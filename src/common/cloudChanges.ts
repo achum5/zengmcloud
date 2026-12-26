@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2232,
+		n: 2234,
 		date: "2026-12-26",
 		text: "In real-players leagues, the Kings play their 3D home games from 1989 to 2016 in their old arena in Natomas, to its real sizes: red seats down low and blue ones behind them, the boxes of red chairs at the front of the upper level, the white roof on its blue trusses, and the real section numbers. It goes by the name it had that season: ARCO Arena, Power Balance Pavilion or Sleep Train Arena. The scoreboard over the court lists every player on the floor with his fouls and points, and the boards in the corners show rebounds, steals, blocks and shooting. The lit signs along the upper level change with the years.",
+	},
+	{
+		n: 2233,
+		date: "2026-12-26",
+		text: "In 3D games, the player with the ball no longer wanders back out toward half court with it. He holds his ground while a screen comes, and players who just passed stay with the play.",
+	},
+	{
+		n: 2232,
+		date: "2026-12-26",
+		text: "Alabama plays its 3D home games in Coleman Coliseum as it is this season: the two tall banks of crimson seats, the lower ends and corners with the ways out through them, the walls that say WHERE LEGENDS ARE MADE, the barrel roof in pale strips, the lit ALABAMA and ROLL TIDE band over the right end, and the new scoreboard, one screen all the way round with four more under it, all to their real sizes and with the real section, row and seat numbers. Some other schools with 15,000 to 18,000 seats get the same building in gray. Phones also have less to draw in 3D arenas: fans out of the picture are left out.",
 	},
 	{
 		n: 2231,

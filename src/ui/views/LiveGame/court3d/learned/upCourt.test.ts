@@ -1,5 +1,6 @@
 import { assert, test } from "vitest";
-import { runTo, slowTo, upCourt } from "./upCourt.ts";
+import { throwOutOf, throwOutRow } from "./throwFrom.ts";
+import { runTo, runWithIt, slowTo, upCourt, upWithIt } from "./upCourt.ts";
 
 test("a man out toward half court goes no farther out on his own", () => {
 	// Standing there, his middle draw has him stay or come back in.
@@ -35,4 +36,33 @@ test("a run out ends, and he slows to it", () => {
 		x += on;
 	}
 	assert.closeTo(x, 9, 0.5);
+});
+
+test("with the ball too: by where he is, how he is going and his draw", () => {
+	for (const x of [10, 17, 22, 27, 32, 37, 42]) {
+		// Standing with it, his middle draw has him stay.
+		assert.closeTo(upWithIt(x, 0, 0.5), 0, 0.15);
+		assert.isAbove(upWithIt(x, 8, 0.5), upWithIt(x, 2, 0.5));
+		assert.isAbove(upWithIt(x, 0, 0.9), upWithIt(x, 0, 0.1));
+	}
+	assert.isAbove(runWithIt(27, 8, 0.5), runWithIt(27, 2, 0.5));
+	// Farther out, a run back out with it is shorter.
+	assert.isBelow(runWithIt(42, 8, 0.5), runWithIt(22, 8, 0.5));
+});
+
+test("thrown from far out of where he got it less than from as far in", () => {
+	for (const x of [8, 14, 20, 26]) {
+		const row = throwOutRow(x);
+		assert.isBelow(throwOutOf(row, 11), throwOutOf(row, 0) - 0.4);
+	}
+	// Between two depths, between the two.
+	const mid = throwOutOf(throwOutRow(17), 9);
+	const ends = [14, 20].map((x) => throwOutOf(throwOutRow(x), 9));
+	assert.closeTo(mid, (ends[0]! + ends[1]!) / 2, 1e-9);
+	// Past either end of the floor it holds.
+	assert.closeTo(
+		throwOutOf(throwOutRow(60), 0),
+		throwOutOf(throwOutRow(38), 0),
+		1e-9,
+	);
 });

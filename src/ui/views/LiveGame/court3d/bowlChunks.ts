@@ -40,6 +40,10 @@ export type BowlChunk = {
 	// Its opaque indices, its seats: where they start, how many.
 	tri: readonly [number, number];
 	seat: readonly [number, number];
+	// Round its seats alone, whoever is in them with them: a roof's strip or a
+	// wall that runs on across the building makes `box` as wide as that, and
+	// the seats it shares a piece with were in every camera's sight.
+	seatBox: Float32Array;
 	// The near side's (see Bowl near).
 	near: boolean;
 	// Of a low building's roof (see Chunkable roofFrom).
@@ -95,6 +99,16 @@ const upTo = (
 		return i - from;
 	});
 };
+
+const noBox = () =>
+	new Float32Array([
+		Infinity,
+		Infinity,
+		Infinity,
+		-Infinity,
+		-Infinity,
+		-Infinity,
+	]);
 
 // Puts `bowl`'s opaque triangles and its seats in order, in place, and
 // gives back its pieces in that order: the far side and the ends first, then
@@ -258,15 +272,16 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 			const sFrom = s0 + sAt[k]!;
 			// What is round it: added to it, those of its triangles and seats
 			// from so many of them on.
-			const box = new Float32Array([
-				Infinity,
-				Infinity,
-				Infinity,
-				-Infinity,
-				-Infinity,
-				-Infinity,
-			]);
-			const take = (x: number, y: number, z: number, r: number, up: number) => {
+			const box = noBox();
+			const seatBox = noBox();
+			const take = (
+				box: Float32Array,
+				x: number,
+				y: number,
+				z: number,
+				r: number,
+				up: number,
+			) => {
 				box[0] = Math.min(box[0]!, x - r);
 				box[1] = Math.min(box[1]!, y - r);
 				box[2] = Math.min(box[2]!, z - r);
@@ -279,16 +294,19 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 			const takeTo = (tris: number, seats: number) => {
 				for (let i = (tFrom + tIn) * 3; i < (tFrom + tris) * 3; i++) {
 					const p = bowl.index[i]! * 3;
-					take(pos[p]! * u, pos[p + 1]! * u, pos[p + 2]! * u, 0, 0);
+					take(box, pos[p]! * u, pos[p + 1]! * u, pos[p + 2]! * u, 0, 0);
 				}
 				for (let s = sFrom + sIn; s < sFrom + seats; s++) {
-					take(
-						bowl.seat[s * 4]! * u,
-						bowl.seat[s * 4 + 1]! * u,
-						bowl.seat[s * 4 + 2]! * u,
-						FAN_REACH,
-						FAN_UP,
-					);
+					for (const b of [box, seatBox]) {
+						take(
+							b,
+							bowl.seat[s * 4]! * u,
+							bowl.seat[s * 4 + 1]! * u,
+							bowl.seat[s * 4 + 2]! * u,
+							FAN_REACH,
+							FAN_UP,
+						);
+					}
 				}
 				tIn = tris;
 				sIn = seats;
@@ -312,6 +330,7 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 				box,
 				tri: [tFrom * 3, nt * 3],
 				seat: [sFrom, ns],
+				seatBox,
 				near: side.near,
 				roof: k >= ROOF * WEDGES,
 				...(rows ? { rows } : {}),
