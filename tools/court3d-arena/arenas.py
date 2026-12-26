@@ -27838,6 +27838,519 @@ def _xfinity():
 ARENAS["xfinity"] = _xfinity()
 
 
+# ARIZONA VETERANS MEMORIAL COLISEUM, Phoenix (1965): the Suns' home from their
+# first season, 1968, to the spring of 1992. Measured (2026-12-26) off seven photos
+# of games, 1984 to 1991, and two stills of the empty hall of 2021, their cameras
+# solved together from the court's lines, the building's 36 columns (its drawings
+# give their circle, 184 ft round the middle) and the upper rows' aisles, which run
+# square down from them (arenas/phoenix-coliseum/measure): within a foot or two in the
+# stands; the roof's own lines come out straight and five feet apart.
+#   A round hall under a roof bent two ways, a saddle: ninety feet over the last
+# rows along the sides, fifty-four over the ends, flat over the middle. The stands
+# under it are an oval, near enough straight along the sides: thirty rows upstairs at the
+# sides' middle and eight at an end's, where the round wall cuts them off, 36 sections
+# between aisles that start at the columns; a way in down through every second one.
+# Under them one bowl, 21 rows at the sides, 5 round the ends over a wall;
+# before those, on the flat floor, ten feet of pulled-out rows more.
+# All of it in feet from the middle of the floor.
+_PHX_ARC = (57.0, 1082.0, 1107.0, 23.5)  # the ends' arcs' middle along the court, the sides' across it, their radii at D 0
+_PHX_WALL = 182.0  # the round wall's inside
+_PHX_D = 80.5  # the upper rows' front
+_PHX_WALK = 18.4
+_PHX_UP = {"rd": 2.5, "z0": 22.3, "rise": 1.22}
+_PHX_LOW = {"rd": 2.45, "rows": 21, "z0": 1.9}
+_PHX_F0 = _PHX_D - _PHX_LOW["rows"] * _PHX_LOW["rd"]
+_PHX_FE = _PHX_D - 5 * _PHX_LOW["rd"]  # the ends' first row
+_PHX_SB = 12.5
+_PHX_Q = ("fl", "fr", "nl", "nr")
+_PHX_BOX = (47.0, 141.0, 57.3)  # the room hung over the far side's rows: half how long, its front, its foot
+
+
+def _phx_xy(a, D):
+    # A point of the plan, for a quarter: the way out from the floor in degrees from a
+    # side's middle, feet past the sideline.
+    ox, oy, s, e = _PHX_ARC
+    t = math.radians(a)
+    if t <= math.atan2(ox, oy):
+        return (s + D) * math.sin(t), (s + D) * math.cos(t) - oy
+    return ox + (e + D) * math.sin(t), (e + D) * math.cos(t)
+
+
+def _phx_st(x, y):
+    # And back: a point's way out and how far out it is.
+    ox, oy, s, e = _PHX_ARC
+    if x * oy > ox * (y + oy):
+        return math.degrees(math.atan2(x - ox, y)), math.hypot(x - ox, y) - e
+    return math.degrees(math.atan2(x, y + oy)), math.hypot(x, y + oy) - s
+
+
+def _phx_round(p, r=_PHX_WALL):
+    # A point of a circle, degrees from an end's middle to a side's.
+    return r * math.cos(math.radians(p)), r * math.sin(math.radians(p))
+
+
+def _phx_roof(x, y):
+    return 57.4 + 35.0 * (y / 190.0) ** 2 - 5.0 * (x / 190.0) ** 2
+
+
+def _phx_ledge(p):
+    # How high the ledge along the wall is there.
+    return 43.6 + 29.0 * math.sin(math.radians(p)) ** 2
+
+
+def _phx_wall_d(a):
+    # How far out the round wall is.
+    lo, hi = 0.0, 250.0
+    for _ in range(40):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if math.hypot(*_phx_xy(a, m)) < _PHX_WALL else (lo, m)
+    return lo
+
+
+def _phx_rows(a):
+    return int((_phx_wall_d(a) - _PHX_D - 0.3) / _PHX_UP["rd"])
+
+
+_PHX_AISLES = [_phx_st(*_phx_round(p))[0] for p in range(85, 0, -10)]  # from the side's middle to the end's
+_PHX_MID = [0.0] + [(a + b) / 2 for a, b in zip(_PHX_AISLES, _PHX_AISLES[1:])] + [90.0]  # the sections between them
+_PHX_DOORS = _PHX_MID[1:8:2]
+
+
+def _phx_at(q, a, D, z):
+    x, y = _phx_xy(a, D)
+    return (47.0 + (x if q[1] == "r" else -x), 25.0 + (y if q[0] == "n" else -y), z)
+
+
+def _phx_wp(sx, sy, p, r, z):
+    x, y = _phx_round(p, r)
+    return (47.0 + sx * x, 25.0 + sy * y, z)
+
+
+def _phx_short():
+    # Upstairs, how many rows there are before the wall: one more or less wherever it
+    # cuts another off.
+    out, a, n = [], 0.0, _phx_rows(0.0)
+    most = n
+    k = 0.0
+    while k < 90.0:
+        k += 0.05
+        m = _phx_rows(min(k, 90.0))
+        if m != n or k >= 90.0:
+            if n < most:
+                out.append((a, min(k, 90.0), n))
+            a, n = k, m
+    return most, out
+
+
+_PHX_MOST, _PHX_SHORT = _phx_short()
+
+
+def _phx_span(a, b):
+    return ("corner", A(a), A(b))
+
+
+# Where the sides' lower rows stop, out toward the ends, at each distance: the line their
+# front wall takes, back to the aisle under the corner's way in. The ends' rows begin on
+# the other side of it.
+_PHX_CORNER = (33.9, 36.6)
+_PHX_EDGE = [(_PHX_F0, 3.0), (34.0, 4.0), (42.0, 17.0), (50.0, 26.0), (57.0, 31.0), (63.0, _PHX_CORNER[0]), (_PHX_D, _PHX_CORNER[0])]
+# The black chairs under the ends' wall: eight rows on the floor before it, eight more on
+# steps pulled out from under those.
+_PHX_CHAIRS = {"n": 8, "rd": 2.6, "z": 7.4, "rise": 0.35, "step": 0.75}
+_PHX_PRESS = A(_phx_st(27.4, 25.0 + _PHX_D)[0])  # the writers' counter, from one way in to the next
+_PHX_GATE = (76.7, 68.6)  # the trucks' way in under the left end's rows: its near side, its far one
+
+
+def _phx_decks(left):
+    # (left: black chairs at the left end too.)
+    seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.68, "handrails": False, "aisleW": 3.8, "stepFace": "concreteL"}
+    lo, u = _PHX_LOW, _PHX_UP
+    rises = [(i, round(0.45 + 0.75 * (i - 1) / 19, 4)) for i in range(1, lo["rows"])]
+    z = [lo["z0"]]
+    for _, r in rises:
+        z.append(z[-1] + r)
+    front = {"wall": "plaster", "foot": 0.0, "lip": 0.5, "rail": 2.7, "on": _PHX_WALK, "pad": 0.3}
+    doors = [A(a) for a in _PHX_DOORS]
+    c0, c1 = _PHX_CORNER
+    out = []
+    for s in ("far", "near"):
+        out.append({
+            "span": ("side", A(c0), s), "front": _PHX_F0, "rows": lo["rows"], "rd": lo["rd"], "z0": lo["z0"], "rises": rises, "kind": "lower", **seats, **front,
+            "kinds": [(("side", A(c0), s), 0, 8, "third")],
+            "edge": [(D, A(a)) for D, a in _PHX_EDGE], "slant": 40.0, "smooth": True, "ends": [(0.0, "plaster", 1.7)], "aisles": doors[:2],
+            # (The writers' long red counter, in place of the far side's last three rows.)
+            **({"short": [(("side", _PHX_PRESS, "far"), 18)]} if s == "far" else {}),
+        })
+        # On the flat floor before them.
+        out.append({
+            "span": ("side", S(57.0), s), "front": _PHX_SB, "rows": 7, "rd": (_PHX_F0 - _PHX_SB) / 7, "z0": 0.35, "rise": (0.2, 0.0), "kind": "third", "wall": "black", "foot": 0.0, "lip": 0.0, "pad": 0.3, **seats,
+            "aisles": [doors[0], S(0.0)],
+        })
+    end = {"rows": 5, "rd": lo["rd"], "front": _PHX_FE, "z0": z[16], "rises": [(i, rises[15 + i][1]) for i in range(1, 5)], "kind": "lower", **seats, **front, "lip": 0.4}
+    g0, g1 = _PHX_GATE
+    # The ends' rows with the black chairs under them, one flight of stairs up through
+    # both: n rows of chairs, the last eight of them on the floor before the wall.
+    ch = _PHX_CHAIRS
+    m = ch["n"]
+
+    def both(n):
+        k = n - m
+        return {
+            "front": _PHX_FE - n * ch["rd"], "rows": n + 5, "rd": ch["rd"], "rds": [(0, ch["rd"]), (n, lo["rd"])], "z0": ch["z"] - k * ch["step"],
+            "rises": [*([(1, ch["step"])] if k else []), (k + 1, ch["rise"]), (n, z[16] - ch["z"] - (m - 1) * ch["rise"]), *((n + i, rises[15 + i][1]) for i in range(1, 5))],
+            "kind": "lower", **seats, "wall": "black", "foot": 0.0, "lip": 0.0, "on": _PHX_WALK, "pad": 0.3, "slant": 40.0, "ends": [(0.0, "black", 0.0)],
+        }
+
+    right = ("end", A(c1), "right")
+    out.append({**both(2 * m), "span": right, "kinds": [(right, 0, 2 * m, "dark")], "edge": [(_PHX_FE - 2 * m * ch["rd"], A(57.0)), (36.0, A(45.0)), (47.0, A(42.0)), (60.0, A(38.0)), (64.0, A(c1)), (_PHX_D, A(c1))], "aisles": [doors[3], A(90.0)]})
+    for q, g in (("nl", g0), ("fl", g1)):
+        span = ("corner", A(c1), A(g), q)
+        if left:
+            out.append({**both(m), "span": span, "kinds": [(span, 0, m, "dark")], "edge": [(47.0, A(42.0), A(g)), (60.0, A(38.0), A(g)), (64.0, A(c1), A(g)), (_PHX_D, A(c1), A(g))], "aisles": [doors[3]]})
+        else:
+            out.append({**end, "span": span, "aisles": [doors[3]]})
+    # Over the trucks' way in: two rows, a band of signs along their front.
+    out.append({**end, "span": ("from", "nl", A(g0), "fl", A(g1)), "rows": 2, "front": _PHX_FE + 3 * lo["rd"], "z0": z[19], "rises": [(1, rises[19][1])], "foot": 14.9, "lip": 1.9, "aisles": []})
+    way = {"stairs": (-1, 1), "stairW": 2.4, "side": 0, "accent": "plaster", "outMat": "plaster", "endMat": "black", "signMat": "plaster", "exit": False, "w": 9.0, "rows": (0, 4), "foot": _PHX_WALK, "door": 7.3, "sign": 1.6, "lip": 1.2, "h0": 1.9, "h1": 1.4, "deep": 9.0}
+    out.append({
+        "span": ("ring",), "front": _PHX_D, "rows": _PHX_MOST, "rd": u["rd"], "z0": u["z0"], "rise": (u["rise"], 0.0), "kind": "upper", **seats, "wall": "plaster", "foot": _PHX_WALK, "lip": 1.9, "rail": 0.0,
+        "aisles": [A(a) for a in _PHX_AISLES],
+        "short": [(_phx_span(a, b), n) for a, b, n in _PHX_SHORT],
+        "ways": [{**way, "at": doors}],
+    })
+    return out
+
+
+def _phx_strips(left):
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, "step": 14.0, **kw})  # noqa: E731
+    D = _PHX_D
+    # The upper rows' front stands higher from aisle to aisle past each way in.
+    for a in _PHX_DOORS:
+        i = _PHX_MID.index(a)
+        lo, hi = _PHX_AISLES[i - 1], _PHX_AISLES[i]
+        foot = lambda v, b: abs(math.dist(_phx_xy(v, D), _phx_xy(b, D)))  # noqa: E731
+        w = foot(lo, hi)
+        door = (hi - lo) * 4.6 / w
+        for s, b in ((-1, lo), (1, hi)):
+            c = b + s * (hi - lo) * 3.0 / w
+            m = a + s * door
+            x, y = sorted((c, m))
+            put("plaster", [(D - 0.02, 24.0), (D - 0.02, 25.6), (D + 0.5, 25.6), (D + 0.5, 22.3)], ("corner", A(max(x, 0.0)), A(min(y, 90.0))), ends="plaster")
+    # The low wall behind the black chairs, from aisle to aisle; at the left end the steps
+    # pushed in under theirs.
+    ch = _PHX_CHAIRS
+    z0, z1 = ch["z"] + (ch["n"] - 1) * ch["rise"], 14.2
+    f, w = _PHX_FE - 0.05, 1.35
+    wall = [(f, z0), (f, z1), (f + 0.5, z1), (f + 0.5, z1 - 0.5)]
+    c1, d3 = _PHX_CORNER[1], _PHX_DOORS[3]
+    for q in _PHX_Q:
+        g = 90.0 if q[1] == "r" else _PHX_GATE[q == "fl"]
+        if q[1] == "l" and not left:
+            continue
+        for a, b in ((c1, d3 - w), (d3 + w, 90.0 - w if g == 90.0 else g)):
+            put("plaster", wall, ("corner", A(a), A(b), q), ends="plaster")
+        if q[1] == "l":
+            f0 = _PHX_FE - ch["n"] * ch["rd"]
+            for i in range(9):
+                put("slab", [(f0 - 0.05, i * 0.8 + 0.5), (f0 - 0.45, i * 0.8 + 0.5), (f0 - 0.45, i * 0.8 + 0.75), (f0 - 0.05, i * 0.8 + 0.75)], ("corner", A(42.0), A(g), q))
+    # The writers' counter and the red wall behind it.
+    f = D - 3 * _PHX_LOW["rd"]
+    a = ("side", _PHX_PRESS, "far")
+    put("boxFront", [(f, 14.4), (f, 18.6), (f + 2.0, 18.6), (f + 2.0, 15.6), (D - 0.1, 15.6), (D - 0.1, 22.9), (D + 0.1, 22.9)], a, ends="boxFront")
+    return out
+
+
+def _phx_corners():
+    # The stairs from each corner's way in: down between the side's rows and the end's to a
+    # landing, on down along the side's front wall to the floor. Behind the right end's
+    # stands what shows of the rink's boards.
+    out = []
+    c = _PHX_DOORS[2]
+    w = 2.3
+    land = _PHX_CHAIRS["z"] + (_PHX_CHAIRS["n"] - 1) * _PHX_CHAIRS["rise"]
+    for q in _PHX_Q:
+        top = [_phx_xy(c, D) for D in (_PHX_D, 62.0)]
+        runs = [(_phx_xy(c, _PHX_D), _phx_xy(c, 69.0), _PHX_WALK, 13.8, 6), (_phx_xy(c, 69.0), _phx_xy(c, 65.6), 13.8, land, 5), (_phx_xy(c, 65.6), top[1], land, land, 1), (top[1], (84.0, 60.5), land, 0.0, 14)]
+        sx, sy = (1 if q[1] == "r" else -1), (1 if q[0] == "n" else -1)
+        P = lambda x, y, z, sx=sx, sy=sy: (47.0 + sx * x, 25.0 + sy * y, z)  # noqa: E731
+        for (x0, y0), (x1, y1), z0, z1, n in runs:
+            L = math.hypot(x1 - x0, y1 - y0)
+            dx, dy = (x1 - x0) / L, (y1 - y0) / L
+            nx, ny = -dy * w, dx * w
+            low = min(z1, z0) - 1.0 if z1 else 0.0
+            for i in range(n):
+                # (A tread, the riser down from it.)
+                a, b = (x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n), (x0 + (x1 - x0) * (i + 1) / n, y0 + (y1 - y0) * (i + 1) / n)
+                z, y = z0 + (z1 - z0) * i / n, z0 + (z1 - z0) * (i + 1) / n
+                out.append({"mat": "steps", "pts": [P(a[0] + nx, a[1] + ny, z), P(b[0] + nx, b[1] + ny, z), P(b[0] - nx, b[1] - ny, z), P(a[0] - nx, a[1] - ny, z)], "out": (0, 0, 1)})
+                foot = y if z1 != z0 else z - 0.8
+                out.append({"mat": "concreteL", "pts": [P(b[0] + nx, b[1] + ny, foot), P(b[0] - nx, b[1] - ny, foot), P(b[0] - nx, b[1] - ny, z), P(b[0] + nx, b[1] + ny, z)], "out": (sx * dx, sy * dy, 0)})
+            for s in (-1, 1):
+                e = lambda x, y, z, s=s, nx=nx, ny=ny, P=P: P(x + s * nx, y + s * ny, z)  # noqa: E731
+                f0 = low if z1 else max(0.0, z0 - 1.6)
+                out.append({"mat": "black", "pts": [e(x0, y0, 0.0 if z0 < 11.0 else f0), e(x1, y1, 0.0), e(x1, y1, max(z1, 0.3)), e(x0, y0, z0)], "out": (sx * s * nx, sy * s * ny, 0)})
+    for sy in (-1, 1):
+        line = [(97.8, 32.5), (99.6, 26.0), (100.4, 17.0), (100.4, 6.0)]
+        for (x0, y0), (x1, y1) in zip(line, line[1:]):
+            for s in (1, -1):
+                o = 0.12 * s
+                out.append({"mat": "cream", "pts": [(47.0 + x0 + o, 25.0 + sy * y0, 0.0), (47.0 + x1 + o, 25.0 + sy * y1, 0.0), (47.0 + x1 + o, 25.0 + sy * y1, 3.6), (47.0 + x0 + o, 25.0 + sy * y0, 3.6)], "out": (s, 0, 0)})
+    return out
+
+
+def _phx_panels():
+    out = _phx_corners()
+    u = _PHX_UP
+    top = lambda p, r=_PHX_WALL: _phx_roof(*_phx_round(p, r)) + 0.6  # noqa: E731
+    for q in _PHX_Q:
+        sx, sy = (1 if q[1] == "r" else -1), (1 if q[0] == "n" else -1)
+        W = lambda p, z, r=_PHX_WALL, sx=sx, sy=sy: _phx_wp(sx, sy, p, r, z)  # noqa: E731
+        # The floor between the last row and the wall.
+        segs = [(0.0, _PHX_SHORT[0][0], _PHX_MOST), *_PHX_SHORT]
+        for a, b, n in segs:
+            D = _PHX_D + n * u["rd"]
+            z = u["z0"] + (n - 1) * u["rise"]
+            k = max(1, round((b - a) / 5.0))
+            for i in range(k):
+                c, d = a + (b - a) * i / k, a + (b - a) * (i + 1) / k
+                pts = [_phx_at(q, c, D, z), _phx_at(q, d, D, z), _phx_at(q, d, _phx_wall_d(d), z), _phx_at(q, c, _phx_wall_d(c), z)]
+                out.append({"mat": "slab", "pts": pts, "out": (0, 0, 1)})
+        # The wall, a bay (half of one, at an end's or a side's middle) at a time.
+        for i in range(10):
+            lo, hi = max(0.0, i * 10.0 - 5.0), min(90.0, i * 10.0 + 5.0)
+            m = 1 if i in (0, 9) else 2
+            glass = i % 2 == 0 and i > 0
+            for j in range(m):
+                p0, p1 = lo + (hi - lo) * j / m, lo + (hi - lo) * (j + 1) / m
+                pm = (p0 + p1) / 2
+                n = (-sx * math.cos(math.radians(pm)), -sy * math.sin(math.radians(pm)), 0)
+                foot = u["z0"] + (min(_phx_rows(_phx_st(*_phx_round(p))[0]) for p in (p0, p1)) - 2) * u["rise"]
+                l0, l1 = _phx_ledge(p0), _phx_ledge(p1)
+                out.append({"mat": "cream", "pts": [W(p0, foot), W(p1, foot), W(p1, l1), W(p0, l0)], "out": n})
+                # (The ledge: a beam under the glass.)
+                r1 = _PHX_WALL - 0.9
+                out.append({"mat": "gold", "pts": [W(p0, l0 - 0.7, r1), W(p1, l1 - 0.7, r1), W(p1, l1 + 0.7, r1), W(p0, l0 + 0.7, r1)], "out": n})
+                out.append({"mat": "gold", "pts": [W(p0, l0 - 0.7), W(p1, l1 - 0.7), W(p1, l1 - 0.7, r1), W(p0, l0 - 0.7, r1)], "out": (0, 0, -1)})
+                r2 = _PHX_WALL + (1.5 if glass else 0.0)
+                out.append({"mat": "black" if glass else "cream", "pts": [W(p0, l0, r2), W(p1, l1, r2), W(p1, top(p1), r2), W(p0, top(p0), r2)], "out": n})
+        # The columns, square to the wall.
+        for p in range(5, 90, 10):
+            t = math.radians(p)
+            n, s = (-sx * math.cos(t), -sy * math.sin(t)), (-sx * math.sin(t), sy * math.cos(t))
+            foot = u["z0"] + (_phx_rows(_phx_st(*_phx_round(p))[0]) - 2) * u["rise"]
+            c = W(p, 0)
+            at = lambda k, o, z, c=c, n=n, s=s: (c[0] + s[0] * k + n[0] * o, c[1] + s[1] * k + n[1] * o, z)  # noqa: E731
+            z = top(p)
+            out.append({"mat": "gold", "pts": [at(-1.5, 1.3, foot), at(1.5, 1.3, foot), at(1.5, 1.3, z), at(-1.5, 1.3, z)], "out": (*n, 0)})
+            for k in (-1.5, 1.5):
+                out.append({"mat": "gold", "pts": [at(k, -0.3, foot), at(k, 1.3, foot), at(k, 1.3, z), at(k, -0.3, z)], "out": (s[0] * k, s[1] * k, 0)})
+    out += _phx_gate() + _phx_numbers()
+    return out
+
+
+def _phx_gate():
+    # The trucks' way in under the left end's rows: pale walls in from its sides, posts,
+    # dark doors across the back.
+    out = []
+    D = _PHX_FE + 0.2
+    g0, g1 = _PHX_GATE
+    n0, n1 = _phx_at("nl", g0, D, 0.0), _phx_at("fl", g1, D, 0.0)
+    back = n0[0] - 17.0
+    pane = lambda mat, x0, y0, x1, y1, z0, z1, o: out.append({"mat": mat, "pts": [(x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1)], "out": o})  # noqa: E731
+    top = 14.9
+    pane("plaster", n0[0], n0[1], back, n0[1], 0.0, top, (0, -1, 0))
+    pane("plaster", n1[0], n1[1], back, n1[1], 0.0, top, (0, 1, 0))
+    y0, y1 = n1[1], n0[1]
+    pane("plaster", back, y0, back, y1, 0.0, top, (1, 0, 0))
+    # (Its ceiling, lit from by the posts.)
+    out.append({"mat": "plaster", "pts": [(n0[0] + 1.5, y0, top), (n0[0] + 1.5, y1, top), (back, y1, top), (back, y0, top)], "out": (0, 0, -1)})
+    for f0, f1 in ((0.05, 0.27), (0.36, 0.6), (0.7, 0.93)):
+        pane("tunnelWall", back + 0.2, y0 + (y1 - y0) * f0, back + 0.2, y0 + (y1 - y0) * f1, 0.0, 11.5, (1, 0, 0))
+    for f in (0.3, 0.64):
+        y = y0 + (y1 - y0) * f
+        x = n0[0] - 4.0
+        for dx, dy, o in ((0.9, 0, (1, 0, 0)), (0, 0.9, (0, 1, 0)), (0, -0.9, (0, -1, 0))):
+            if dx:
+                pane("woodDark", x + 0.9, y - 0.9, x + 0.9, y + 0.9, 0.0, top, o)
+            else:
+                pane("woodDark", x - 0.9, y + dy, x + 0.9, y + dy, 0.0, top, o)
+    return out
+
+
+def _phx_numbers():
+    # The upper sections' numbers on small white plates by the columns, 301 at the left
+    # end's middle, on round by the far side.
+    out = []
+    for i in range(36):
+        # (In the middle of its bay; at the ends' middles on the column right of it.)
+        end = i % 18 == 0
+        p = math.radians(180.0 + 10.0 * i + (5.0 if end else 0.0))
+        r = 180.55 if end else 181.8
+        x, y = 47.0 + r * math.cos(p), 25.0 + r * math.sin(p)
+        o = (-math.cos(p), -math.sin(p), 0)
+        rx, ry = o[1], -o[0]
+        q = abs(math.degrees(math.asin(math.sin(p))))
+        z = _phx_ledge(q) - 3.2
+        rows = _phx_rows(_phx_st(*_phx_round(q))[0])
+        z = max(z, _PHX_UP["z0"] + (rows - 1) * _PHX_UP["rise"] + 5.0)
+        z = min(z, _PHX_UP["z0"] + (rows - 1) * _PHX_UP["rise"] + 11.0)
+        if abs(x - 47.0) < _PHX_BOX[0] and y < 0:
+            continue
+        flat = lambda mat, u0, u1, z0, z1, f, x=x, y=y, rx=rx, ry=ry, o=o: out.append({"mat": mat, "pts": [(x + rx * u + o[0] * f, y + ry * u + o[1] * f, v) for u, v in ((u0, z0), (u1, z0), (u1, z1), (u0, z1))], "out": o})  # noqa: E731
+        flat("panel", -1.5, 1.5, z - 0.9, z + 0.9, 0.0)
+        t = 0.24
+        for j, d in enumerate(str(301 + i)):
+            for a, b, c, e in _CRI_DIGITS[d]:
+                flat("black", ((j - 1) * 3.8 - 1.5 + a) * t, ((j - 1) * 3.8 - 1.5 + b) * t, z - 0.6 + c * t, z - 0.6 + e * t, 0.06)
+    return out
+
+
+def _phx_boxes():
+    box = lambda mat, x0, x1, y0, y1, z0, z1: {"mat": mat, "x": (47.0 + x0, 47.0 + x1), "y": (25.0 + y0, 25.0 + y1), "z": (z0, z1)}  # noqa: E731
+    w, f, z = _PHX_BOX
+    out = [
+        # The rooms hung over the far side's last rows, on four posts; the windows of
+        # the one where the board is worked stand out from their front.
+        box("cream", -w, w, -176.0, -f, z, 92.0),
+        box("cream", -23.0, 8.0, -f - 0.1, -f + 5.0, 67.4, 80.0),
+        box("black", -22.4, 7.4, -f + 4.0, -f + 5.12, 70.4, 74.6),
+        *(box("cream", x - 1.0, x + 1.0, -156.0, -154.0, 40.0, z + 0.2) for x in (-w + 1.0, -15.7, 15.7, w - 1.0)),
+    ]
+    # The heaters, each on a platform hung from the roof.
+    for x, y in ((50.0, 122.0), (97.0, 104.0)):
+        for s in (-1, 1):
+            for t in (-1, 1):
+                z = _phx_roof(x, y) - 8.0
+                out += [box("panel", s * x - 6.0, s * x + 6.0, t * y - 4.0, t * y + 4.0, z, z + 1.0), box("steel", s * x - 3.0, s * x + 3.0, t * y - 2.5, t * y + 2.5, z + 1.0, z + 4.6)]
+    # The plywood round the stands behind the baskets: back, sides, the plank along the top.
+    for s in (-1, 1):
+        for y0, y1 in ((3.0, 31.5), (-32.0, -6.0)):
+            x = lambda a, b, s=s: sorted((s * a, s * b))  # noqa: E731
+            out += [box("wood", *x(96.7, 97.1), y0, y1, 0.0, 8.0), box("slab", *x(92.0, 97.2), y0, y1, 7.6, 8.1)]
+    return out
+
+
+def _phx_cables():
+    out = []
+    pipe = lambda mat, r, *line: out.append({"mat": mat, "line": [(47.0 + x, 25.0 + y, z) for x, y, z in line], "r": r, "n": 3})  # noqa: E731
+    for x, y in ((50.0, 122.0), (97.0, 104.0)):
+        z = _phx_roof(x, y)
+        for s in (-1, 1):
+            for t in (-1, 1):
+                for a, b in ((-6.0, -4.0), (6.0, -4.0), (6.0, 4.0), (-6.0, 4.0)):
+                    p = (s * x + a, t * y + b)
+                    pipe("steel", 0.1, (*p, z - 7.2), (*p, _phx_roof(*p)))
+    # The rails: along the back of the stands behind the baskets, a pipe along the
+    # upper rows' front.
+    for s in (-1, 1):
+        for y0, y1 in ((3.0, 31.5), (-32.0, -6.0)):
+            for h in (1.5, 3.0):
+                pipe("black", 0.09, (s * 92.2, y0, 8.1 + h), (s * 92.2, y1, 8.1 + h))
+            k = 6
+            for i in range(k + 1):
+                y = y0 + (y1 - y0) * i / k
+                pipe("black", 0.08, (s * 92.2, y, 8.1), (s * 92.2, y, 11.1))
+    for q in _PHX_Q:
+        sx, sy = (1 if q[1] == "r" else -1), (1 if q[0] == "n" else -1)
+        for a in _PHX_DOORS:
+            i = _PHX_MID.index(a)
+            for lo, hi in ((_PHX_AISLES[i - 1], a - 1.6), (a + 1.6, _PHX_AISLES[i])):
+                if hi - lo < 0.4:
+                    continue
+                k = 2 if hi - lo > 4 else 1
+                pts = [_phx_xy(lo + (hi - lo) * j / k, _PHX_D + 0.25) for j in range(k + 1)]
+                pipe("gold", 0.1, *((sx * x, sy * y, 27.2) for x, y in pts))
+                for x, y in pts:
+                    pipe("gold", 0.08, (sx * x, sy * y, 25.6), (sx * x, sy * y, 27.2))
+    return out
+
+
+def _phx_blocks():
+    # The stands behind the baskets, two at each end, a walk between them.
+    row = {"kind": "third", "seatW": 1.68, "stepMat": "slab", "mats": ("riser", "black"), "foot": 0.0, "aisleW": 3.4}
+    out = []
+    for s in (-1, 1):
+        for y0, y1 in ((3.0, 31.5), (-32.0, -6.0)):
+            out.append({**row, "at": (47.0 + s * 57.2, 25.0 + (y0 + y1) / 2), "face": 180.0 if s > 0 else 0.0, "w": y1 - y0, "rows": 14, "pitch": 2.49, "z0": 0.3, "rise": 0.56, "aisles": (0.0,)})
+    return out
+
+
+def _phx_vents():
+    # The dark squares in the ceiling where air comes and goes: (x, y, half along, across).
+    out = [(x, s * 29.0, 0.9, 1.7) for s in (-1, 1) for x in (-118.0, -97.0, -77.0, -57.0, -37.0, -18.0, 5.0, 26.0, 47.0, 68.0)]
+    return [*out, (25.5, -14.5, 2.6, 2.6), (31.0, -4.0, 2.6, 2.6), (48.0, -4.0, 1.4, 2.4), (13.5, -0.5, 1.3, 1.3), (-6.5, 19.5, 1.3, 1.3), (-64.0, 19.5, 1.4, 1.2), (56.0, 20.5, 1.2, 1.2), (-7.0, -21.5, 1.2, 1.2), (57.0, -19.5, 1.2, 1.2)]
+
+
+ARENAS["phoenixColiseum"] = {
+    "OVAL": {"side": _PHX_ARC[2] + _PHX_SB, "end": _PHX_ARC[3] + _PHX_SB, "pieces": (8, 24)},
+    "SIDE_BACK": _PHX_SB,
+    "END_BACK": _PHX_ARC[0] + _PHX_ARC[3] + _PHX_SB - 47.0,
+    "SEAT_W": 1.68,
+    "WALL": "plain",
+    "SEAT": "#b8442a",
+    "SEAT_UPPER": "#b8442a",
+    "SEAT_THIRD": "#c99a35",
+    "SEAT_DARK": "#26282d",
+    "TRIM": "#d8d3c6",
+    "PLASTER": "#d6cfbd",
+    "CREAM": "#b7ae9f",
+    "GOLD": "#8f8677",
+    "PANEL": "#e6e3da",
+    "BOX_FRONT": "#a8261f",
+    "WOOD": "#b98236",
+    "WOOD_DARK": "#6d6440",
+    "TUNNEL_WALL": "#2f4a50",
+    "TREAD": "#6d6a64",
+    "RISER": "#4c4a47",
+    "SLAB": "#8b887f",
+    "STEPS": "#cbc7bb",
+    "STEEL": "#6d6b67",
+    "CEIL": "#c3b9a6",
+    "SLATS": "#d8cfb8",
+    "HOUSE": 0.14,
+    "GLOW_WHITE": 5.0,
+    # (What the bright floor and the crowd give the pale ceiling and the walls, from
+    # under them: both plain to see in every photo and still.)
+    "WASHES": (((47.0, 25.0, 38.0), (47.0, 25.0, 60.0), (300.0, 190.0), 98000.0, (1.0, 0.97, 0.91)),),
+    "ROOF": "saddle",
+    "ROOF_Z": 92.0,
+    "CATWALK_Z": 64.0,
+    "SADDLE": {
+        "round": 183.0, "hypar": (57.4, 35.0 / 190.0**2, 5.0 / 190.0**2), "square": 20.0, "mat": "steel",
+        "cables": (5.0, 0.22, "black"),
+        "pale": ((-79.0, 57.0, -50.0, 50.0), "slats"),
+        "vents": _phx_vents(),
+        "slots": {"y": (68.5, 73.5), "x": (-105.0, 105.0), "every": 5.0, "lamps": (76.5, 10.0)},
+        "cross": {"x": 143.0, "half": 36.0, "lamps": (-22.0, -10.0, 14.0, 24.0)},
+        "court": 1.0,
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "slab",
+    "FLOOR_OUT": 72.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 120.0,
+    "BANNERS_END_Z": 57.0,
+    "BANNERS_NEXT": 47.0 - 120.0,
+    "BANNERS_LONG": 80.0,
+    "DECKS": {
+        "at": {"ribbon": _PHX_D, "ribbons": [(18.0, 20.0), (18.0, 20.0)], "upper": (_PHX_D, _PHX_UP["z0"]), "top": (_PHX_D + _PHX_MOST * _PHX_UP["rd"], 60.0)},
+        "bends": True,
+        "aisleW": 3.8,
+        "stepLights": False,
+        "railMat": "gold",
+        "decks": _phx_decks(False),
+        "strips": _phx_strips(False),
+        "panels": _phx_panels(),
+        "boxes": _phx_boxes(),
+        "cables": _phx_cables(),
+        "blocks": _phx_blocks(),
+    },
+}
+# Before the ends' boards of 1988: black chairs at the left end as at the right one.
+ARENAS["sunsColiseum"] = {**ARENAS["phoenixColiseum"], "DECKS": {**ARENAS["phoenixColiseum"]["DECKS"], "decks": _phx_decks(True), "strips": _phx_strips(True)}}
+
+
 # THE SCHOTTENSTEIN CENTER, Columbus (1998; its scoreboards, ribbon and the lit signs
 # over its ways in 2026), Ohio State's - and one of the buildings a school with 18,000
 # seats or more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off the
@@ -28021,6 +28534,11 @@ def _sc_strips():
         lay("concreteL", ("at", at, 2.9), (116.3, zj), (116.3, 32.6), (117.7, 32.6), (117.7, 33.3), (121.6, 33.3))
         lay("woodDark", ("at", at, 2.8), (121.6, 33.3), (121.6, z1))
         lay("boxFront", ("at", at, 2.3), (121.45, 33.3), (121.45, 44.3))
+        # (A small red sign over each way: here, over the club's and the upper deck's.)
+        lay("exitSign", ("at", _sc_st(w, 121.4), 0.55), (121.4, 44.4), (121.4, 44.75))
+        lay("exitSign", ("at", _sc_st(w, 104.8), 0.55), (104.8, 24.15), (104.8, 24.75))
+    for w in _SC_UPS:
+        lay("exitSign", ("at", _sc_st(w, 133.85), 0.55), (133.85, 56.8), (133.85, 57.4))
     # ---- The upper deck's front: the ribbon, a pale line over it, the tan slope under.
     r, r0, r1 = _SC_RIB
     lay("ribbon", ring, (r, r0), (r, r1), period=2)
@@ -28205,6 +28723,69 @@ def _sc_lamps():
     return out
 
 
+# The sections' numbers (Alex's photos, 2026-12): on the pillar in the middle of each
+# club section's suites, close under their ceiling, and on a small plate standing over
+# the club's front below it, that one the lower section's in front. White on the
+# school's own color, all the way round from the left end's, 231. (The photos show the left
+# end's seven of each; round the rest alike.)
+_SC_NUMBERS = (
+    ((231, 131), (232, 134), (234, 134), (201, 101), (203, 101), (204, 104), (205, 105)),
+    ((206, 106), (207, 107), (208, 107), (210, 110), (211, 110), (213, 111)),
+    ((214, 114), (215, 117), (217, 117), (218, 118), (220, 118), (221, 121), (222, 122)),
+    ((223, 123), (224, 124), (225, 127), (227, 127), (228, 128), (230, 128)),
+)
+# (Each digit's strokes: a box three wide and five high.)
+_SC_DIGITS = {
+    **{k: [((a, c), (b, c), (b, e), (a, e)) for a, b, c, e in v] for k, v in _CRI_DIGITS.items()},
+    "1": [((1, 0), (2, 0), (2, 5), (1, 5))],
+    "2": [((0, 0), (3, 0), (3, 1), (0, 1)), ((0, 1), (1.3, 1), (3, 3.2), (2, 3.2)), ((2, 3.2), (3, 3.2), (3, 5), (2, 5)), ((0, 4), (2, 4), (2, 5), (0, 5))],
+    "7": [((0, 4), (3, 4), (3, 5), (0, 5)), ((0.6, 0), (1.7, 0), (3, 4), (2, 4))],
+}
+
+
+def _sc_mids(d, over):
+    # The middle of each club section, `over` ft in from its ways, so far out: from the
+    # side's middle to the end's in a quarter, the end's own last: [(x, y, facing)].
+    def at(w):
+        # (All the way round a quarter in one number: feet along the side, degrees round
+        # the corner, feet along the end.)
+        if w <= 73.0:
+            return (w, d), 0.0
+        if w >= 163.0:
+            return (_SC_C[0] + d - _SC_C[1], 185.8 - w), 90.0
+        a = w - 73.0
+        return _sc_p(d, a), 15.0 * math.floor(a / 15.0 + 0.5)
+
+    one = lambda w: w[1] if isinstance(w, tuple) and w[0] == "S" else 185.8 - w[1] if isinstance(w, tuple) else 73.0 + w  # noqa: E731
+    stops = [*(one(w) for w in _SC_CLUBS), 185.8 + _SC_CLUBS[-1][1]]
+    out = []
+    for w0, w1 in zip(stops, stops[1:]):
+        ps = [at(w0 + (w1 - w0) * i / 400) for i in range(401)]
+        far = [0.0]
+        for (p, _), (q, _) in zip(ps, ps[1:]):
+            far.append(far[-1] + math.dist(p, q))
+        half = min(range(401), key=lambda i: abs(far[i] - far[-1] / 2))
+        out.append(ps[half])
+    return out
+
+
+def _sc_numbers():
+    out = []
+    for level, d, z0, z1, w, t in ((0, 121.44, 41.5, 43.75, 1.05, 0.17), (1, 90.3, 20.8, 22.7, 1.0, 0.15)):
+        *side, end = _sc_mids(d, 2.9)
+        # (Round from the left end's middle by the far side, the right end's, the near.)
+        fars = [*reversed(side)], side
+        ring = [(end, (-1, -1)), *((p, (-1, -1)) for p in fars[0]), *((p, (1, -1)) for p in fars[1]), (end, (1, 1)), *((p, (1, 1)) for p in fars[0]), *((p, (-1, 1)) for p in fars[1])]
+        for (((x, y), a), (sx, sy)), n in zip(ring, (n for q in _SC_NUMBERS for n in q)):
+            ox, oy = -sx * math.sin(math.radians(a)), -sy * math.cos(math.radians(a))
+            at = lambda u, z, k, x=x * sx, y=y * sy, ox=ox, oy=oy: _moo_p(x + oy * u + ox * k, y - ox * u + oy * k, z)  # noqa: E731
+            out.append({"mat": "trim", "pts": [at(u, z, 0.0) for u, z in ((-w, z0), (w, z0), (w, z1), (-w, z1))], "out": (ox, oy, 0)})
+            for j, c in enumerate(str(n[level])):
+                for q in _SC_DIGITS[c]:
+                    out.append({"mat": "panel", "pts": [at(((j - 1) * 3.9 - 1.5 + u) * t, (z0 + z1) / 2 + (z - 2.5) * t, 0.07) for u, z in q], "out": (ox, oy, 0)})
+    return out
+
+
 def _schott():
     D = lambda d: d - 25.0  # noqa: E731
     U = _SC_UP
@@ -28261,7 +28842,7 @@ def _schott():
             "rooms": rooms,
             "blocks": _sc_blocks(),
             "walls": _sc_walls(),
-            "panels": _sc_panels(),
+            "panels": _sc_panels() + _sc_numbers(),
             "cables": _sc_cables(),
         },
     }
@@ -28270,3 +28851,447 @@ def _schott():
 # (One building for all: its seats' color is a school's own - bowlData.ts, and
 # college/arenas.csv for Ohio State.)
 ARENAS["schott"] = _schott()
+
+
+# CARVER-HAWKEYE ARENA, Iowa City (1983; its board and four more since 2023), for the
+# University of Iowa, off fourteen photos and this season's television pictures,
+# their cameras solved from the court's lines (2026-12-26). References:
+# arenas/college/3-large-carver. The TV cameras look at the far side, the benches',
+# the home team's right.
+#   One smooth oval of seats sunk in the ground, no straight anywhere: 28 rows all
+# round up to an open walk behind the last, five more under them along the sides
+# (three on past the first bend), black chairs pulled out on the floor before those.
+# Behind the left basket the students' own stand, a wall behind it; behind the right
+# one a raised one of seven rows. One corner, the far right, has no low rows: the way
+# out to the floor. The roof hangs from its trusses in an octagon over it all, two
+# octagons of white cloth let into its middle.
+#   Stations: the way out from the floor, degrees round from a side's middle.
+_CAR_ARC = (34.2, 417.03, 442.03, 23.6)  # as _CRI_ARC
+_CAR_LOW, _CAR_BAND, _CAR_BOWL, _CAR_TOP = 18.15, 34.65, 48.4, 125.4  # the floor's rows, the sides' five, the bowl's front and back
+_CAR_RD = 2.75
+_CAR_WALK = 45.03
+_CAR_OPEN = _CAR_BOWL + 6 * _CAR_RD  # the far right corner's first row over the way out
+# (Each aisle's at the floor's first row and at the last.)
+_CAR_AISLES = ((1.2, 1.62), (3.8, 4.66), (14.7, 15.95), (31.4, 32.0), (49.2, 49.2), (66.0, 66.0), (82.3, 82.3))
+_CAR_COLUMNS = (18.4, 63.9)
+_CAR_EDGE = ((40.5, 103.0), (120.0, 24.5))  # the roof's corners, a quarter's
+_CAR_IN = ((44.3, 112.0), (129.0, 28.0))  # where the hall's ceiling begins, nine feet behind that
+_CAR_CEIL = (54.6, 57.6)  # how high it is there and at the hall's far side
+_CAR_DUCTS = (((119.6, 24.8), (105.0, 39.4)), ((41.0, 102.6), (55.6, 88.0)))  # their mouths' lines, a quarter's
+_CAR_DOME = (1.6, 45.0, 27.0, 8.6)  # a cloth one's: from, to along the court, half across it, its corners' cut
+
+
+def _car_xy(a, D):
+    ox, oy, s, e = _CAR_ARC
+    t = math.radians(a)
+    if t <= math.atan2(ox, oy):
+        return (s + D) * math.sin(t), (s + D) * math.cos(t) - oy
+    return ox + (e + D) * math.sin(t), (e + D) * math.cos(t)
+
+
+def _car_p(q, a, D, z):
+    x, y = _car_xy(a, D)
+    return (47.0 + (x if q[1] == "r" else -x), 25.0 + (y if q[0] == "n" else -y), z)
+
+
+def _car_aisles(only=None):
+    out = [[(_CAR_LOW, A(a)), (_CAR_TOP - 1.0, A(b))] for a, b in _CAR_AISLES]
+    return out if only is None else [out[i] for i in only]
+
+
+def _car_decks():
+    steps = {"mats": ("tread", "riserL", "concreteL"), "seatW": 1.62, "rail": 2.6, "lip": 0.35}
+    bowl = {
+        "span": ("ring",), "front": _CAR_BOWL, "rows": 28, "rd": _CAR_RD, "z0": 10.6, "rise": (1.275, 0.0), "kind": "lower", "wall": "black", "foot": 0.0, "on": _CAR_WALK, "aisles": _car_aisles(), **steps,
+        "late": [(("corner", A(31.9), A(49.2), "fr"), 6)], "unrailed": [("side", A(31.4))], "jut": ("concreteL", 0.35),
+    }
+    # The five under them, along the sides; the last three on to the next aisle.
+    band = {
+        "span": ("side", A(31.4)), "front": _CAR_BAND, "rows": 5, "rd": _CAR_RD, "z0": 4.8, "rise": (1.16, 0.0), "kind": "lower", "wall": "concrete", "foot": 0.0, "on": 10.6, "aisles": _car_aisles((0, 1, 2)), **steps,
+        "late": [(("corner", A(14.9), A(31.4)), 2)], "jut": ("concrete", 0.35),
+    }
+    # The chairs on the floor.
+    black = {"mats": ("riser", "fascia", "riser"), "stepEdge": "alum", "handrails": False, "seatW": 1.62, "kind": "dark", "wall": "black", "foot": 0.0, "front": _CAR_LOW, "rd": _CAR_RD, "z0": 0.35, "rises": [(1, 0.74), (6, 1.04)], "rows": 11}
+    side = lambda q: ("side", A(15.0), q)  # noqa: E731
+    end = [(_CAR_LOW, 54.9), (_CAR_BOWL, 70.5)]  # (Twenty-four feet from the floor's middle line.)
+    far = {**black, "span": ("from", "fl", A(60.0), "fr", A(31.4)), "edge": [(D, A(a), A(31.2)) for D, a in end], "aisles": _car_aisles(), "short": [(side("far"), 6), (("corner", A(15.0), A(31.5), "fl"), 8), (("corner", A(15.0), A(31.5), "fr"), 8)]}
+    near = {**black, "span": ("from", "nr", A(20.0), "nl", A(60.0)), "edge": [(_CAR_LOW, A(15.9), A(54.9)), (_CAR_BAND, A(15.6), A(62.0)), (_CAR_BOWL, A(15.1), A(70.5))], "aisles": _car_aisles(), "short": [(side("near"), 6), (("corner", A(15.0), A(31.5), "nl"), 8), (("corner", A(15.0), A(22.5), "nr"), 0)]}
+    # Behind the right basket: up on a wall.
+    right = {**black, "span": ("from", "fr", A(55.0), "nr", A(32.0)), "front": 29.15, "rows": 7, "z0": 4.6, "rises": [(1, 0.8)], "lip": 0.3, "rail": 2.4, "railMat": "black", "aisles": _car_aisles((4, 5, 6))}
+    return [bowl, band, far, near, right]
+
+
+def _car_blocks():
+    # The students'.
+    chairs = {"at": (47.0 + 62.6, 25.0 - 8.0), "face": 180.0, "w": 24.0, "rows": 2, "pitch": 3.4, "z0": 0.02, "rise": 0.0, "kind": "dark", "aisles": [], "seatW": 1.9, "mats": ("plaster", "plaster")}
+    return [chairs, {"at": (47.0 - 66.0, 25.0), "face": 0.0, "w": 44.0, "rows": 10, "pitch": _CAR_RD, "z0": 0.4, "rise": 0.75, "kind": "bench", "aisles": [0.0], "aisleW": 3.4, "mats": ("riser", "fascia"), "stepMat": "riser", "rail": (3.0, "black"), "foot": 0.0}]
+
+
+def _car_strips():
+    W = _CAR_WALK
+    return [
+        # The walk behind the last row, the hall's far side: its glass, the gold band
+        # over that, a line of light.
+        {"span": ("ring",), "mat": "slab", "pts": [(_CAR_TOP - 0.1, W), (152.0, W)], "step": 9.0},
+        {"span": ("ring",), "mat": "concourse", "pts": [(152.0, W), (152.0, 54.0)], "step": 9.0},
+        {"span": ("ring",), "mat": "boxFront", "pts": [(151.8, 54.0), (151.8, 57.7)], "step": 9.0},
+        {"span": ("ring",), "mat": "glowWhite", "pts": [(151.7, 57.0), (151.7, 57.4)], "step": 9.0},
+    ]
+
+
+def _car_sections():
+    # The hall's ceiling, a quarter's four pieces from behind the roof's edge out to
+    # the hall's far side: (its corners on that edge, the ways its lines go out).
+    (x0, y0), (x1, y1) = _CAR_IN
+    lean = lambda x: (x, 156.5 - x)  # noqa: E731  (the edge's own slope)
+    c0, c1 = _CAR_COLUMNS
+    w = 2.2
+    return [
+        ([(0.0, y0), (x0, y0), lean(56.0)], [0.0, 4.0, 8.0, 12.0, c0 - w]),
+        ([lean(56.0), lean(73.0), lean(90.0), lean(107.0)], [c0 + w, 30.0, 41.0, 52.0, c1 - w]),
+        ([lean(107.0), (x1, y1), (x1, 0.0)], [c1 + w, 70.0, 77.0, 84.0, 90.0]),
+    ]
+
+
+def _car_fan(mat, inner, outer, z0, z1, s):
+    # Between two lines on the plan with not as many corners, in triangles.
+    out = []
+    i = j = 0
+    at = lambda p, z: _moo_p(p[0] * s[0], p[1] * s[1], z)  # noqa: E731
+    n, m = len(inner) - 1, len(outer) - 1
+    while i < n or j < m:
+        if j == m or (i < n and (i + 1) / n <= (j + 1) / m):
+            pts = [at(inner[i], z0), at(inner[i + 1], z0), at(outer[j], z1)]
+            i += 1
+        else:
+            pts = [at(inner[i], z0), at(outer[j], z1), at(outer[j + 1], z1)]
+            j += 1
+        out.append({"mat": mat, "pts": pts, "out": (0, 0, -1)})
+    return out
+
+
+def _car_eight(cx):
+    # A cloth dome's eight corners.
+    a, b, h, c = _CAR_DOME
+    q = [(a + c, -h), (b - c, -h), (b, -h + c), (b, h - c), (b - c, h), (a + c, h), (a, h - c), (a, -h + c)]
+    return [(x * cx, y) for x, y in q]
+
+
+def _car_quarter():
+    # The roof's slope, a quarter's corners: on its edge by the end and by the side,
+    # on the opening in its middle likewise.
+    (x0, y0), (x1, y1) = _CAR_EDGE
+    return (x1, y1, 60.0), (x0, y0, 62.0), (45.0, 18.4, 70.0), (36.4, 27.0, 70.0)
+
+
+def _car_roof():
+    a, b, c, d = _car_quarter()
+    turn = lambda p, q: [(sx * x, sy * y, z) for (sx, sy), two in (((1, 1), (p, q)), ((-1, 1), (q, p)), ((-1, -1), (p, q)), ((1, -1), (q, p))) for x, y, z in two]  # noqa: E731
+    return [turn(a, b), turn(c, d)]
+
+
+def _car_under(x, y):
+    # How high the roof's underside is there.
+    x, y = abs(x), abs(y)
+    a, b, c, d = _car_quarter()
+    for t in ((a, b, d), (a, d, c), ((0.0, b[1], b[2]), b, d), ((0.0, b[1], b[2]), d, (0.0, d[1], d[2])), ((a[0], 0.0, a[2]), a, c), ((a[0], 0.0, a[2]), c, (c[0], 0.0, c[2]))):
+        (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = t
+        k = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+        u = ((y1 - y2) * (x - x2) + (x2 - x1) * (y - y2)) / k
+        v = ((y2 - y0) * (x - x2) + (x0 - x2) * (y - y2)) / k
+        if min(u, v, 1.0 - u - v) > -1e-6:
+            return u * z0 + v * z1 + (1.0 - u - v) * z2
+    return 70.0 if x < 45.0 else 60.0
+
+
+def _car_panels():
+    out = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            s = (sx, sy)
+            for inner, ways in _car_sections():
+                out += _car_fan("cream", inner, [_car_xy(a, 152.0) for a in ways], *_CAR_CEIL, s)
+            # The dark gaps between them, a column in each.
+            c0, c1 = _CAR_COLUMNS
+            for x, a in ((56.0, c0), (107.0, c1)):
+                p, u, v = (x, 156.5 - x), _car_xy(a - 2.4, 152.0), _car_xy(a + 2.4, 152.0)
+                out.append({"mat": "black", "pts": [_moo_p(p[0] * sx, p[1] * sy, 55.0), _moo_p(u[0] * sx, u[1] * sy, 58.0), _moo_p(v[0] * sx, v[1] * sy, 58.0)], "out": (0, 0, -1)})
+            # From that edge up and in to the roof's: dark.
+            line = lambda e: [(0.0, e[0][1]), e[0], e[1], (e[1][0], 0.0)]  # noqa: E731
+            a, b = line(_CAR_IN), line(_CAR_EDGE)
+            for i, o in enumerate(((0, -1), (-1, -1), (-1, 0))):
+                out.append(_moo_up("black", (a[i][0] * sx, a[i][1] * sy), (a[i + 1][0] * sx, a[i + 1][1] * sy), _CAR_CEIL[0], 62.4, (o[0] * sx, o[1] * sy)))
+                out.append(_moo_flat("black", [a[i], a[i + 1], b[i + 1], b[i]], 62.3, s, -1))
+            # Its lamps, long ones.
+            for D, first, step in ((108.0, 3.0, 0), (122.0, 6.0, 1), (137.0, 3.0, 2)):
+                k = 0
+                a = first
+                while a < 88.0:
+                    r = (442.0 if a < 4.69 else 23.6) + D
+                    x, y = _car_xy(a, D)
+                    t = math.radians(a)
+                    if min(abs(a - c) for c in _CAR_COLUMNS) > 3.4 and max(x / 129.0, y / 112.0, (x + y) / 156.5) > 1.03:
+                        ux, uy, nx, ny = math.cos(t), -math.sin(t), math.sin(t), math.cos(t)
+                        z = _car_hall(x, y) - 0.1
+                        out.append(_moo_flat("glowWhite", [(x + ux * u + nx * v, y + uy * u + ny * v) for u, v in ((-3.6, -0.25), (3.6, -0.25), (3.6, 0.25), (-3.6, 0.25))], z, s, -1))
+                    a += math.degrees(23.0 / (r if a > 4.69 else 170.0))
+                    k += 1
+            # The ducts' mouths, dark inside.
+            for (xa, ya), (xb, yb) in _CAR_DUCTS:
+                for i in range(4):
+                    c = [xa + (xb - xa) * i / 3 - 3.6, ya + (yb - ya) * i / 3 - 3.6]
+                    t = 0.7071
+                    ring = [(1.82 * math.cos(math.radians(36.0 * k)), 1.82 * math.sin(math.radians(36.0 * k))) for k in range(10)]
+                    out.append({"mat": "black", "pts": [_moo_p((c[0] + t * u) * sx, (c[1] - t * u) * sy, 57.32 + v) for u, v in ring], "out": (-sx, -sy, 0)})
+    # The dark joints in the roof's decking.
+    for i in range(24):
+        y = 2.1 + 4.2 * i
+        for a, b in ((2.0, 26.0), (30.0, 54.0), (58.0, 82.0), (86.0, 110.0)):
+            u0, u1 = a, b
+            if y < 28.5:
+                u0 = max(u0, 47.0)
+            u1 = min(u1, 116.0, 139.0 - y)
+            if u1 - u0 < 5.0:
+                continue
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    out.append({"mat": "black", "pts": [_moo_p(x * sx, yy * sy, _car_under(x, yy) - 0.07) for x, yy in ((u0, y - 0.24), (u1, y - 0.24), (u1, y + 0.24), (u0, y + 0.24))], "out": (0, 0, -1)})
+    # The two cloth domes in its middle: a ribbed band up, the cloth to a peak, the
+    # corners left over between them.
+    for sx in (-1, 1):
+        ring = _car_eight(sx)
+        a, b, h, c = _CAR_DOME
+        mx = (a + b) / 2 * sx
+        for i in range(8):
+            p, q = ring[i], ring[(i + 1) % 8]
+            m = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+            o = (mx - m[0], -m[1])
+            out.append(_moo_up("slats", p, q, 70.0, 74.5, o))
+            top = [(mx + (v[0] - mx) * k, v[1] * k) for k in (0.42,) for v in (p, q)]
+            out.append({"mat": "panel", "pts": [_moo_p(*p, 74.5), _moo_p(*q, 74.5), _moo_p(*top[1], 79.0), _moo_p(*top[0], 79.0)], "out": (*o, -20.0)})
+            out.append({"mat": "panel", "pts": [_moo_p(*top[0], 79.0), _moo_p(*top[1], 79.0), _moo_p(mx, 0.0, 84.0)], "out": (*o, -20.0)})
+        for sy in (-1, 1):
+            for u, w in ((a, 1), (b, -1)):
+                out.append(_moo_flat("steel", [(u * sx, h * sy), ((u + w * c) * sx, h * sy), (u * sx, (h - c) * sy)], 70.0, up=-1))
+    out.append(_moo_flat("steel", [(-1.6, -27.0), (1.6, -27.0), (1.6, 27.0), (-1.6, 27.0)], 70.0, up=-1))
+    # The white cloth hung round under them, from corner to corner.
+    x1, y1 = 42.5, 28.0
+    for ax in (0, 1):
+        for s in (-1, 1):
+            n = 8
+            half, off = (x1, y1) if ax == 0 else (y1, x1)
+            sag = 8.0 if ax == 0 else 6.0
+            row = []
+            for i in range(n + 1):
+                t = 2 * i / n - 1
+                z = 61.5 - sag * (1 - t * t)
+                f = lambda d, h, t=t, z=z: _moo_p(*((half * t, s * (off + d)) if ax == 0 else (s * (off + d), half * t)), z + h)  # noqa: E731, B023
+                row.append((f(-2.3, 2.6), f(-1.0, 0.0), f(1.0, 0.0), f(2.3, 2.6)))
+            way = (0, s) if ax == 0 else (s, 0)
+            for p, q in zip(row, row[1:]):
+                out.append({"mat": "cream", "pts": [p[0], q[0], q[1], p[1]], "out": (-way[0], -way[1], -0.4)})
+                out.append({"mat": "cream", "pts": [p[1], q[1], q[2], p[2]], "out": (0, 0, -1)})
+                out.append({"mat": "cream", "pts": [p[2], q[2], q[3], p[3]], "out": (*way, -0.4)})
+    # The hall's glass, its posts.
+    for q in _CRI_Q:
+        for i in range(27):
+            a = 1.6 + 3.33 * i
+            p, r = _car_p(q, a - 0.07, 151.9, 0.0), _car_p(q, a + 0.07, 151.9, 0.0)
+            out.append({"mat": "mullion", "pts": [(*p[:2], _CAR_WALK), (*r[:2], _CAR_WALK), (*r[:2], 54.0), (*p[:2], 54.0)], "out": _cri_in(q, a)})
+    out += _car_floor()
+    return out
+
+
+def _car_hall(x, y):
+    # How high the hall's ceiling is there.
+    ox, oy, s, e = _CAR_ARC
+    D = (math.hypot(x - ox, y) - e) if x > ox and (x - ox) * oy > y * ox else math.hypot(x, y + oy) - s
+    edge = max(x / 129.0, y / 112.0, (x + y) / 156.5)
+    # (Along the line out through the middle.)
+    d0 = math.hypot(x, y) / edge
+    k = (math.hypot(x, y) - d0) / max(1.0, math.hypot(x, y) - d0 + 152.0 - D)
+    return _CAR_CEIL[0] + (_CAR_CEIL[1] - _CAR_CEIL[0]) * max(0.0, min(1.0, k)) - 0.15
+
+
+def _car_floor():
+    out = []
+    # ---- The far right corner's way out to the floor: a black stair up along its left
+    # to the rows, its edges silver; behind that the way on under them, a black band
+    # and a gold wall in the pale one.
+    turn = math.radians(32.3)
+    u, n = (math.sin(turn), -math.cos(turn)), (math.cos(turn), math.sin(turn))  # up it, across it to its right
+    at = lambda f, w, z: _moo_p(34.2 + u[0] * f + n[0] * w, u[1] * f + n[1] * w, z)  # noqa: E731
+    f0, run, rise, N = 46.6, 1.62, 0.63, 15
+    a, b = 0.6, 10.2
+    down = (-u[0], -u[1], 0)
+    for i in range(N):
+        f, z = f0 + run * i, rise * i
+        out.append({"mat": "riser", "pts": [at(f, a, z), at(f, b, z), at(f, b, z + rise - 0.2), at(f, a, z + rise - 0.2)], "out": down})
+        out.append({"mat": "alum", "pts": [at(f, a, z + rise - 0.2), at(f, b, z + rise - 0.2), at(f, b, z + rise), at(f, a, z + rise)], "out": down})
+        out.append({"mat": "alum", "pts": [at(f, a, z + rise), at(f, b, z + rise), at(f + 0.25, b, z + rise), at(f + 0.25, a, z + rise)], "out": (0, 0, 1)})
+        g = f + run if i < N - 1 else f + 4.6
+        out.append({"mat": "riser" if i < N - 1 else "slab", "pts": [at(f + 0.25, a, z + rise), at(f + 0.25, b, z + rise), at(g, b, z + rise), at(g, a, z + rise)], "out": (0, 0, 1)})
+    top, back = f0 + run * (N - 1), f0 + run * (N - 1) + 4.6
+    for w, o in ((a, -1), (b, 1)):
+        out.append({"mat": "black", "pts": [at(f0, w, 0.0), at(back, w, 0.0), at(back, w, rise * N), at(top, w, rise * N), at(f0, w, rise)], "out": (n[0] * o, n[1] * o, 0)})
+    out.append({"mat": "black", "pts": [at(back, a, 0.0), at(back, b, 0.0), at(back, b, rise * N), at(back, a, rise * N)], "out": (*u, 0)})
+    D = _CAR_OPEN - 0.35
+    wall = lambda mat, a0, a1, z0, z1, D=D: out.extend({"mat": mat, "pts": [_car_p("fr", a, D, z) for a, z in ((p, z0), (q, z0), (q, z1), (p, z1))], "out": (-math.sin(math.radians((p + q) / 2)), math.cos(math.radians((p + q) / 2)), 0)} for k in range(2) for p, q in ((a0 + (a1 - a0) * k / 2, a0 + (a1 - a0) * (k + 1) / 2),))  # noqa: E731
+    wall("black", 33.0, 39.0, 0.0, 8.8)
+    wall("boxFront", 39.0, 48.6, 0.0, 8.8)
+    wall("black", 35.5, 43.0, 8.8, 12.6, D - 0.2)
+    # ---- The near right corner's rows, pushed in under the bowl's.
+    for i in range(7):
+        d, z = _CAR_BAND + 2.6 + 0.4 * i, 0.95 * (i + 1)
+        for p, q in ((16.6, 20.5), (20.5, 24.2), (24.2, 27.8), (27.8, 31.2)):
+            w = (-math.sin(math.radians((p + q) / 2)), -math.cos(math.radians((p + q) / 2)), 0)
+            for mat, z0, z1 in (("riser", z - 0.95, z - 0.2), ("alum", z - 0.2, z)):
+                out.append({"mat": mat, "pts": [_car_p("nr", a, d, h) for a, h in ((p, z0), (q, z0), (q, z1), (p, z1))], "out": w})
+            out.append({"mat": "riser", "pts": [_car_p("nr", a, e, z) for a, e in ((p, d), (q, d), (q, d + (0.4 if i < 6 else 0.6)), (p, d + (0.4 if i < 6 else 0.6)))], "out": (0, 0, 1)})
+    # ---- The press's tables, before some of the rows either side of the aisle there.
+    for p, q in ((4.9, 13.9), (15.9, 30.6)):
+        for i in range(1, 6):
+            d, z = _CAR_BOWL + _CAR_RD * i, 10.6 + 1.275 * i
+            m = 3
+            for k in range(m):
+                e, f = p + (q - p) * k / m, p + (q - p) * (k + 1) / m
+                w = (-math.sin(math.radians((e + f) / 2)), math.cos(math.radians((e + f) / 2)), 0)
+                out.append({"mat": "black", "pts": [_car_p("fr", a, d + 0.1, h) for a, h in ((e, z), (f, z), (f, z + 2.4), (e, z + 2.4))], "out": w})
+                out.append({"mat": "riser", "pts": [_car_p("fr", a, c, z + 2.4) for a, c in ((e, d + 0.1), (f, d + 0.1), (f, d + 1.2), (e, d + 1.2))], "out": (0, 0, 1)})
+    # ---- Behind the students: the doors out under the rows, the sign on the rail over
+    # them.
+    X = 57.8 + _CAR_BOWL
+    out.append(_moo_up("concourse", (-X + 1.35, -6.0), (-X + 1.35, 6.0), 0.0, 8.8, (1, 0)))
+    for y in (-6.0, 0.0, 6.0):
+        out.append(_moo_up("steel", (-X + 1.45, y - 0.2), (-X + 1.45, y + 0.2), 0.0, 8.8, (1, 0)))
+    out.append(_moo_up("steel", (-X + 1.45, -6.2), (-X + 1.45, 6.2), 8.8, 9.2, (1, 0)))
+    return out
+
+
+def _car_cables():
+    out = []
+    pipe = lambda mat, r, *pts, n=4: out.append({"mat": mat, "line": [_moo_p(*p) for p in pts], "r": r, "n": n})  # noqa: E731
+    # ---- The round chords under the roof, right across.
+    for s in (-1, 1):
+        pipe("steel", 1.15, (-88.0, 27.0 * s, 62.5), (88.0, 27.0 * s, 62.5), n=6)
+        pipe("steel", 0.7, (46.5 * s, -62.0, 66.0), (46.5 * s, 62.0, 66.0), n=4)
+        for x in (-45.0, 0.0, 45.0):
+            pipe("steel", 0.6, (x, 27.0 * s, 62.5), (x, 27.0 * s, 70.0))
+    # ---- The trusses that zigzag round the middle: two chords over one.
+    q = [(80.0, 0.0), (52.0, 20.0), (76.0, 50.0), (30.0, 36.0), (0.0, 53.0)]
+    zt, zb, hw = 67.4, 61.4, 3.2
+    ring = [*q, *[(-x, y) for x, y in q[:-1][::-1]], *[(-x, -y) for x, y in q[1:]], *[(x, -y) for x, y in q[:-1][::-1]]]
+    for a, b in zip(ring, ring[1:]):
+        ln = math.dist(a, b)
+        nx, ny = (b[1] - a[1]) / ln * hw, -(b[0] - a[0]) / ln * hw
+        n = 4
+        at = lambda t, k, z: (a[0] + (b[0] - a[0]) * t + nx * k, a[1] + (b[1] - a[1]) * t + ny * k, min(z, _car_under(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) - 0.8))  # noqa: E731, B023
+        for k in (-1, 1):
+            pipe("steel", 0.28, at(0.0, k, zt), at(0.5, k, zt), at(1.0, k, zt), n=3)
+        pipe("steel", 0.36, at(0.0, 0, zb), at(1.0, 0, zb), n=4)
+        for i in range(n):
+            lo = at((i + 0.5) / n, 0, zb)
+            for k in (-1, 1):
+                pipe("steel", 0.17, at(i / n, k, zt), lo, at((i + 1) / n, k, zt), n=3)
+            pipe("steel", 0.14, at(i / n, -1, zt), at(i / n, 1, zt), n=3)
+    # ---- The court lights' own ring, white.
+    for z in (60.6, 63.6):
+        pipe("steel", 0.34, (-89.0, -67.7, z), (89.0, -67.7, z), (89.0, 67.7, z), (-89.0, 67.7, z), (-89.0, -67.7, z), n=4)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for x, y in ((89.0, 67.7), (60.0, 67.7), (30.0, 67.7), (89.0, 45.0), (89.0, 15.0)):
+                pipe("steel", 0.2, (x * sx, y * sy, 60.6), (x * sx, y * sy, _car_under(x, y)), n=3)
+            # ---- The round ducts' mouths, four beside each board, the run behind them.
+            for (xa, ya), (xb, yb) in _CAR_DUCTS:
+                for i in range(4):
+                    t = i / 3
+                    x, y = xa + (xb - xa) * t, ya + (yb - ya) * t
+                    d = 0.7071
+                    pipe("boxFront", 2.0, ((x + 2.4) * sx, (y + 2.4) * sy, 56.7), ((x - 5.0 * d) * sx, (y - 5.0 * d) * sy, 57.3), n=10)
+    # ---- Black rails: up the stair, round the raised place by the right end's rows.
+    turn = math.radians(32.3)
+    u, n = (math.sin(turn), -math.cos(turn)), (math.cos(turn), math.sin(turn))
+    at = lambda f, w, z: (34.2 + u[0] * f + n[0] * w, u[1] * f + n[1] * w, z)  # noqa: E731
+    for w in (0.6, 10.2):
+        for h in (0.4, 3.2):
+            pipe("black", 0.08, at(46.6, w, 0.6 + h), at(69.3, w, 9.4 + h), at(73.8, w, 9.4 + h), n=3)
+        for i in range(12):
+            f = 46.6 + 22.7 * i / 11
+            z = 0.6 + 8.8 * i / 11
+            pipe("black", 0.05, at(f, w, z), at(f, w, z + 3.2), n=3)
+    for z in (2.6, 4.2):
+        pipe("black", 0.08, (78.0, 5.4, z), (70.9, 5.4, z), (70.9, 28.6, z), (78.0, 28.6, z), n=3)
+    for x, y in ((78.0, 5.4), (70.9, 5.4), (70.9, 13.1), (70.9, 20.9), (70.9, 28.6), (78.0, 28.6)):
+        pipe("black", 0.07, (x, y, 1.2), (x, y, 4.2), n=3)
+    # ---- The rail along the back of the last row.
+    for q_ in _CRI_Q:
+        n = 18
+        ways = [90.0 * (i / n) ** 1.0 for i in range(n + 1)]
+        for z in (1.4, 2.9):
+            out.append({"mat": "trim", "line": [_car_p(q_, a, _CAR_TOP + 0.9, _CAR_WALK + z) for a in ways], "r": 0.09, "n": 3})
+        for a in ways[:-1]:
+            out.append({"mat": "trim", "line": [_car_p(q_, a, _CAR_TOP + 0.9, _CAR_WALK), _car_p(q_, a, _CAR_TOP + 0.9, _CAR_WALK + 2.9)], "r": 0.07, "n": 3})
+    return out
+
+
+def _carver():
+    ox, _, s, e = _CAR_ARC
+    sb = _CAR_LOW
+    lamps = [(x, y, 60.8) for x, y in ((78.0, 67.0), (66.0, 67.0), (54.0, 67.0), (88.4, 56.0), (56.0, 44.0), (40.0, 52.0))]
+    boxes = [{"x": (47.0 + x - 2.2, 47.0 + x + 2.2), "y": (25.0 + y - 1.7, 25.0 + y + 1.7), "z": (60.4, 66.6), "mat": "steel"} for x0, y0 in ((61.0, 13.5), (69.0, 8.0), (66.0, 38.0)) for x in (-x0, x0) for y in (-y0, y0)]
+    return {
+        "OVAL": {"side": s + sb, "end": e + sb, "pieces": (10, 22)},
+        "SIDE_BACK": sb,
+        "END_BACK": ox + e + sb - 47.0,
+        "SEAT_W": 1.62,
+        "WALL": "plain",
+        "SEAT": NEUTRAL_SEAT,
+        "SEAT_UPPER": NEUTRAL_SEAT,
+        "SEAT_DARK": "#17181b",
+        "BENCH": "#1b1c20",
+        "TREAD": "#66675f",
+        "RISER_L": "#6f7068",
+        "STEPS": "#7c7d74",
+        "CONCRETE": "#77766f",
+        "SLAB": "#8d8a82",
+        "CREAM": "#d9d3c2",
+        "PANEL": "#cfcabb",
+        "STEEL": "#d5d0c0",
+        "SLATS": "#b9b4a4",
+        "CEIL": "#8c897f",
+        "BOX_FRONT": "#4a4e56",
+        "TRIM": "#4a4e56",
+        "PLASTER": "#54585e",
+        "TUNNEL_WALL": "#2a2c30",
+        "FLOOR_RING": {"mat": "plaster", "r": 96.0, "under": 6.0},
+        "ROOF": "closed",
+        "ROOF_Z": 70.0,
+        "CATWALK_Z": 59.5,
+        "SPEAKERS": [],
+        # (What the floor throws back up at the pale roof: gray on the photos of a game,
+        # not black.)
+        "WASHES": [((47.0 + x, 25.0 + y, 46.0), (47.0 + x, 25.0 + y, 90.0), (60.0, 50.0), 4500.0) for x in (-62.0, 0.0, 62.0) for y in (-40.0, 40.0)],
+        "CLOSED": {"dome": {"rings": _car_roof(), "open": True}, "houseUp": 0.0, "lamps": lamps},
+        "BANNERS_BACK": 40.0,
+        "BANNERS_Z": 55.0,
+        "BANNERS_FAR": 100.0,
+        "DECKS": {
+            "at": {"ribbon": 60.0, "ribbons": [(20.0, 20.0), (20.0, 20.0)], "upper": (_CAR_BOWL, 10.6), "top": (_CAR_TOP, _CAR_WALK)},
+            "aisleW": 4.0,
+            "railMat": "trim",
+            "stepLights": False,
+            "bends": True,
+            "decks": _car_decks(),
+            "strips": _car_strips(),
+            "panels": _car_panels(),
+            "blocks": _car_blocks(),
+            "cables": _car_cables(),
+            "boxes": [*boxes, {"x": (47.0 + 70.5, 47.0 + 78.5), "y": (25.0 + 5.0, 25.0 + 29.0), "z": (0.0, 1.2), "mat": "riser"}],
+            "columns": [{"at": [A(a) for a in _CAR_COLUMNS], "D": 130.2, "z": (_CAR_WALK, 57.4), "r": 4.3, "mat": "black", "n": 14}],
+        },
+    }
+
+
+# (One building for all: its seats' color is a school's own - bowlData.ts, and
+# college/arenas.csv for Iowa.)
+ARENAS["carver"] = _carver()

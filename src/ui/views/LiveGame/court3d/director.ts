@@ -13288,6 +13288,7 @@ class Director {
 		let handler = first;
 		// (The rest are off up the floor from now, as he gets it out.)
 		const t0 = this.outFrom(team, t);
+		const won = t;
 		if (
 			fast || drawn !== undefined
 				? pg !== handler
@@ -13350,6 +13351,7 @@ class Director {
 				fast.up ?? t0,
 				handler,
 				t,
+				won,
 			);
 			spots[runner + 1] = this.runTo ?? to;
 			if ((rimX(team) - runOut.from.x) * attackDir(team) > FEED_IN) {
@@ -13597,8 +13599,8 @@ class Director {
 	}
 
 	// Up the floor for his own shot at `to`, there by `by`, from `go` on, off a
-	// pass from `has` - who has it to push from t on: where he catches it, on his
-	// side of the floor, and in with it from there, or right where he shoots it;
+	// pass from `has` - who has it to push from t on, the ball `won` before that:
+	// where he catches it, on his side of the floor, and in with it from there, or right where he shoots it;
 	// when; when he is at `to`; and where it is thrown from (aheadCatch.ts).
 	// (Where he shoots it from, a shot of this `zone` the game has no spot for,
 	// is on the side he comes in from.)
@@ -13610,6 +13612,7 @@ class Director {
 		by: number,
 		has: number,
 		t: number,
+		won: number,
 	): { to: Pt; there: number; up: number; from: Pt } {
 		this.runOn = undefined;
 		const team = this.teamOf(pid);
@@ -13627,10 +13630,11 @@ class Director {
 					: -1;
 		// (He throws it from the side of the floor he brings it up.)
 		const his = (this.laneUp(has, H) ?? H.y) < rim.y ? -1 : 1;
-		// (How far from the rim the ball is by `at`, pushed up from `begin`.)
-		const ballAt = (at: number) =>
-			(rim.x - H.x) * dir - (Math.max(0, at - begin) / 1000) * AHEAD_PUSH;
-		const legs = (C: Pt, pace: number) => {
+		// (When the ball is `from` the rim, pushed up from `begin`.)
+		const ballBy = (from: number) =>
+			begin + (Math.max(0, (rim.x - H.x) * dir - from) / AHEAD_PUSH) * 1000;
+		// (There no sooner than `least`: not thrown to him before that.)
+		const legs = (C: Pt, pace: number, least = -Infinity) => {
 			const [a, b] = [dist(P, C), dist(C, to)];
 			// (In with it as fast as that, or faster if he is to be there by
 			// then.)
@@ -13643,12 +13647,14 @@ class Director {
 			const out = Math.max(
 				start + runMs(a, SPRINT, 0, 1, SPRINT),
 				by - inMs(v),
+				least,
 			);
 			return { v, there: out, up: out + inMs(v) };
 		};
 		// One of them, as it would be here: where he catches it, on the run - or
-		// right where he shoots it, no farther out than that. And how far short of
-		// where it is thrown from the ball would be by then.
+		// right where he shoots it, no farther out than that - as it gets there from
+		// where it is thrown from. And how long after `by` that has him where he
+		// shoots it.
 		const as = (c: AheadCatch) => {
 			let C = clampPt({
 				x: rim.x - dir * Math.sqrt(c.out * c.out - c.wide * c.wide),
@@ -13667,6 +13673,8 @@ class Director {
 				y: rim.y + his * c.fromWide,
 			};
 			const on = dist(C, rim) >= dist(to, rim) + CUT_RUN_UP;
+			const least =
+				ballBy(c.from) + RELEASE_MS + passMs(dist(from, on ? C : to));
 			const run = on
 				? legs(
 						C,
@@ -13674,18 +13682,24 @@ class Director {
 							AHEAD_IN[1],
 							Math.max(AHEAD_IN[0], dist(C, to) / Math.max(0.1, c.had)),
 						),
+						least,
 					)
 				: {
 						v: DRIBBLE,
 						there: Math.max(
 							by,
 							start + runMs(dist(P, to), SPRINT, 0, 1, SPRINT),
+							least,
 						),
 						up: by,
 					};
-			const at = on ? C : to;
-			const thrown = run.there - RELEASE_MS - passMs(dist(from, at));
-			return { C: at, on, run, from, late: ballAt(thrown) - c.from };
+			return {
+				C: on ? C : to,
+				on,
+				run,
+				from,
+				late: (on ? run.up : run.there + c.had * 1000) - by,
+			};
 		};
 		const u = hash01(pid * 67 + 41, Math.round(this.T));
 		const pick = () => {
@@ -13695,6 +13709,8 @@ class Director {
 					far < AHEAD_RIM ? "rim" : far < AHEAD_MID ? "mid" : "three",
 					u,
 					(c) => as(c).late,
+					by - won,
+					(rim.x - H.x) * dir,
 				),
 			);
 		};
@@ -13707,8 +13723,11 @@ class Director {
 			});
 			got = pick();
 		}
+		// (Right to where he shoots it: there as the ball is, not before it has been
+		// brought up to where it is thrown from.)
 		const straight = () => {
-			const there = this.goBy(pid, to, go, by, "run");
+			const due = Math.max(by, got.run.there);
+			const there = Math.max(due, this.goBy(pid, to, go, due, "run"));
 			this.runTo = to;
 			return { to, there, up: there, from: got.from };
 		};

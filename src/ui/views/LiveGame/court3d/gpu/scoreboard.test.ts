@@ -68,6 +68,11 @@ const NAMES = new Set([
 	// (The Robins Center's: the sheet under its drum, the letters on its walls.)
 	"sheet",
 	"band",
+	// (Carver-Hawkeye Arena's: the painted badges between its screens, the round one
+	// under them, the ring it is in.)
+	"badge",
+	"badgeRound",
+	"rim",
 	// (Levien Gymnasium's: the old scoreboard on its wall.)
 	"digits",
 	// (Hammel Court's two.)
@@ -301,6 +306,22 @@ const NAMES = new Set([
 	"richfieldSignB",
 	"richfieldFace",
 	"richfieldFoot",
+	"sunsPlain",
+	"sunsStrip",
+	"sunsFace",
+	"sunsHead",
+	"sunsFoot",
+	"sunsMural",
+	"sunsSignA",
+	"sunsSignB",
+	"sunsScore",
+	"sunsVideo",
+	"sunsSide",
+	"sunsCorner",
+	"sunsClock",
+	"sunsLight",
+	"sunsSpeaker",
+	"sunsGate",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how
@@ -431,6 +452,7 @@ describe("the boards over center court built in Blender", () => {
 		"hopper",
 		"bolster",
 		"convex",
+		"facet",
 		"sails",
 		"taper",
 		"billow",

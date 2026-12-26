@@ -606,6 +606,51 @@ const drawLogoLit = (
 	drawLogo(ctx, logo, cx, cy, box);
 };
 
+// One painted on black: a dark one's dark parts in the ink given, its light ones
+// left out (Iowa's black hawk, gold on Carver-Hawkeye Arena's signs); any other as
+// it is.
+const drawLogoPainted = (
+	ctx: PicPen,
+	logo: PicCanvas,
+	cx: number,
+	cy: number,
+	box: number,
+	ink: string,
+) => {
+	const size = Math.ceil(box);
+	const own = makeCanvas(size, size);
+	const pen = pen2d(own);
+	try {
+		if (pen) {
+			drawLogo(pen, logo, size / 2, size / 2, box);
+			const px = pen.getImageData(0, 0, size, size);
+			const d = px.data;
+			const light = (i: number) =>
+				(0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!) / 255;
+			let sum = 0;
+			let all = 0;
+			for (let i = 0; i < d.length; i += 4) {
+				sum += light(i) * d[i + 3]!;
+				all += d[i + 3]!;
+			}
+			if (all > 0 && sum / all < 0.25) {
+				for (let i = 0; i < d.length; i += 4) {
+					d[i + 3] = d[i + 3]! * (1 - light(i));
+				}
+				pen.putImageData(px, 0, 0);
+				pen.globalCompositeOperation = "source-in";
+				pen.fillStyle = ink;
+				pen.fillRect(0, 0, size, size);
+				ctx.drawImage(own, cx - size / 2, cy - size / 2);
+				return;
+			}
+		}
+	} catch {
+		// (A picture that may not be read: as it is.)
+	}
+	drawLogo(ctx, logo, cx, cy, box);
+};
+
 // Streaks across a screen in the team's colors, the motion graphics a
 // building's boards run behind the team's logo.
 const streaks = (
@@ -2383,6 +2428,48 @@ export const boardPicture = (
 							w * 0.8,
 							ink,
 							{ face: home.face },
+						);
+					}
+				},
+			};
+		}
+		case "badge":
+		case "badgeRound":
+		case "rim": {
+			// The home team's logo in an oval of its color, on black in a line of the
+			// same (the corners of Carver-Hawkeye Arena's); in a round one, the mark
+			// under it; that one's edge.
+			const ink = luminance(home.main) < 0.16 ? home.accent : home.vivid;
+			return {
+				key: `${name}|${!!logo}|${ink}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = name === "rim" ? ink : "#08090b";
+					ctx.fillRect(0, 0, w, h);
+					if (name === "rim") {
+						return;
+					}
+					const long = name === "badge";
+					const [rx, ry] = long ? [w * 0.46, h * 0.2] : [w / 2, h / 2];
+					ctx.lineWidth = w * 0.045;
+					ctx.strokeStyle = ink;
+					if (long) {
+						ctx.strokeRect(w * 0.14, h * 0.05, w * 0.72, h * 0.9);
+					}
+					ctx.beginPath();
+					ctx.ellipse(w / 2, h / 2, rx, ry, 0, 0, Math.PI * 2);
+					ctx.fill();
+					ctx.beginPath();
+					const edge = long ? w * 0.03 : w * 0.055;
+					ctx.ellipse(w / 2, h / 2, rx - edge, ry - edge, 0, 0, Math.PI * 2);
+					ctx.stroke();
+					if (logo) {
+						drawLogoPainted(
+							ctx,
+							logo,
+							w / 2,
+							h / 2,
+							Math.min(rx, ry) * 1.62,
+							ink,
 						);
 					}
 				},

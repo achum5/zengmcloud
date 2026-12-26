@@ -2,8 +2,10 @@ import {
 	BALL,
 	BALL_MIRROR,
 	BALLS,
+	bareOf,
 	BEATS,
 	FILM_HZ,
+	isBare,
 	isLeap,
 	FREE_FROM,
 	FREE_PER,
@@ -87,6 +89,9 @@ export const PARAM = {
 	hand: 40,
 	held: 25,
 	beat: 2,
+	// (Without it: film of a man on defence for one who is not, and the other way
+	// round.)
+	job: 2,
 	// (In his jump shot: each frame further on in it, or less, than he is,
 	// squared.)
 	shot: 0.25,
@@ -102,7 +107,7 @@ export const PARAM = {
 	leaps: 0.5,
 	// (And over to other film as he is about to leave the floor or up off it, in
 	// any jump or shot: he goes on as he went up.)
-	aloft: 30,
+	aloft: 60,
 	never: 1e4,
 	// (Each degree his chest is over further than there is room for, squared.)
 	lean: 0.01,
@@ -120,29 +125,35 @@ export const PARAM = {
 };
 // (Film of a man with the ball as `film` for one with it as `his`: see BALL.)
 const ballCost = (his: number, film: number): number =>
-	his === film
-		? 0
-		: isLeap(his) && isLeap(film)
-			? his === BALL.board || film === BALL.board
-				? PARAM.board
-				: PARAM.leap
-			: his === BALL.none ||
-				  isShot(his) ||
-				  isShot(film) ||
-				  isFree(his) ||
-				  isFree(film) ||
-				  isLeap(his) ||
-				  isLeap(film)
-				? PARAM.never
-				: his >= BALL.comes || film >= BALL.comes
-					? film === BALL.none || film === BALL.held || his === BALL.held
-						? PARAM.pass
-						: PARAM.pass + PARAM.noBall
-					: film === BALL.none
-						? PARAM.noBall
-						: his === BALL.held || film === BALL.held
-							? PARAM.held
-							: PARAM.hand;
+	his === BALL.guards || film === BALL.guards
+		? isBare(his) && isBare(film)
+			? his === film
+				? 0
+				: PARAM.job
+			: ballCost(bareOf(his), bareOf(film))
+		: his === film
+			? 0
+			: isLeap(his) && isLeap(film)
+				? his === BALL.board || film === BALL.board
+					? PARAM.board
+					: PARAM.leap
+				: his === BALL.none ||
+					  isShot(his) ||
+					  isShot(film) ||
+					  isFree(his) ||
+					  isFree(film) ||
+					  isLeap(his) ||
+					  isLeap(film)
+					? PARAM.never
+					: his >= BALL.comes || film >= BALL.comes
+						? film === BALL.none || film === BALL.held || his === BALL.held
+							? PARAM.pass
+							: PARAM.pass + PARAM.noBall
+						: film === BALL.none
+							? PARAM.noBall
+							: his === BALL.held || film === BALL.held
+								? PARAM.held
+								: PARAM.hand;
 const FREE_WAY = BEATS * FREE_PER;
 const TWO_PI = 2 * Math.PI;
 // THE FILM TO CARRY HIM: from which frame of his path each stretch of it, and
@@ -204,17 +215,19 @@ const pickerFor = (lib: FilmLib): Picker => {
 				const cost = ballCost(his, film);
 				other[his * 16 + film] = Math.round(cost / unit);
 				kind[his * 16 + film] =
-					film >= BALL.shot || his >= BALL.shot
-						? cost === 0 || (isLeap(his) && isLeap(film))
-							? isShot(film) || isFree(film)
-								? 2
-								: isLeap(film)
-									? 3
-									: 4
-							: 0
-						: his !== BALL.held && his * film > 0 && film !== BALL.held
-							? 1
-							: 0;
+					film === BALL.guards || his === BALL.guards
+						? 0
+						: film >= BALL.shot || his >= BALL.shot
+							? cost === 0 || (isLeap(his) && isLeap(film))
+								? isShot(film) || isFree(film)
+									? 2
+									: isLeap(film)
+										? 3
+										: 4
+								: 0
+							: his !== BALL.held && his * film > 0 && film !== BALL.held
+								? 1
+								: 0;
 			}
 		}
 		const aloft: number[] = [];
