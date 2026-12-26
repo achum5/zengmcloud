@@ -794,7 +794,8 @@ CROWN = SPEC.get("CROWN") if SPEC.get("ROOF") == "crown" else None
 # (HUNG, ROOF "hung" - the Forum's in Inglewood: a round roof on cables, from its
 # rim down to a ring of steel over the middle of the floor. All of it in feet out
 # from there. `ring`: (its inside, its outside, its foot, its top); `n` cables,
-# each `cable` (how thick) round, a fin across the ring at each; `dip`: [(feet
+# each `cable` (how thick) round (or a `rib` under the deck in its place: its
+# material, how wide, how deep), a fin across the ring at each; `dip`: [(feet
 # out, how high), ...], how they hang; the deck on them, `deck` ft over them
 # (ROOF_MAT); a pale ceiling round its rim, `cove`: [(feet out, how high), ...]
 # from its edge out to the wall, small lamps in it in rings (`downlights`: [feet
@@ -802,7 +803,9 @@ CROWN = SPEC.get("CROWN") if SPEC.get("ROOF") == "crown" else None
 # (feet out, its top, how many folds, how deep), its foot by where it is: [(degrees from
 # an end's middle, how high), ...] in `hem`. `lamps`: [(feet out, how high their
 # mouths are, how many, turned so many degrees), ...] in rings, each hung from
-# the cables.)
+# the cables; `banks`: [(feet out, how high, how many, turned so many
+# degrees, floodlights in each, how far one from the next, half how wide each
+# is), ...], rows of them tipped at the court.)
 HUNG = SPEC.get("HUNG") if SPEC.get("ROOF") == "hung" else None
 
 
@@ -3991,7 +3994,10 @@ def build_hung():
         for (r0, z0), (r1, z1) in zip(line, line[1:]):
             up = H["deck"]
             face(CL, [at(a, r0, z0 + up), at(b, r0, z0 + up), at(b, r1, z1 + up), at(a, r1, z1 + up)], down)
-            pipe("steel", at(a, r0, z0), at(a, r1, z1), H["cable"], 4)
+            if H.get("rib"):
+                beam(H["rib"][0], at(a, r0, z0 + up - H["rib"][2] / 2), at(a, r1, z1 + up - H["rib"][2] / 2), *H["rib"][1:])
+            else:
+                pipe("steel", at(a, r0, z0), at(a, r1, z1), H["cable"], 4)
         # The ring: its two rims, the plate over it, the fins across.
         o = way(i + 0.5)
         for r, s_ in ((ri, -1), (ro, 1)):
@@ -4033,6 +4039,23 @@ def build_hung():
             a = 2 * math.pi * i / k + math.radians(turn)
             PENDANTS.append((CX + r * math.cos(a), CY + r * math.sin(a), z))
     hang_lamps(hung_z, "column")
+    # Its banks of floodlights: so many in a row on a bar, each tipped at the
+    # middle of the floor.
+    for r, z, k, turn, many, gap, big in H.get("banks", ()):
+        for i in range(k):
+            t = 2 * math.pi * i / k + math.radians(turn)
+            spot = lambda j, t=t: Vector((CX + r * math.cos(t + (j - (many - 1) / 2) * gap / r), CY + r * math.sin(t + (j - (many - 1) / 2) * gap / r), z))
+            if many > 1:
+                beam("steel", tuple(spot(-0.3) + Vector((0, 0, 1.1))), tuple(spot(many - 0.7) + Vector((0, 0, 1.1))), 0.25, 0.25)
+            for j in range(many):
+                c = spot(j)
+                d = (Vector((CX, CY, 5.0)) - c).normalized()
+                u = d.cross(Vector((0, 0, 1))).normalized()
+                v = u.cross(d)
+                ring = lambda b, out: [tuple(c + d * out + (u * math.cos(math.pi * q / 3) + v * math.sin(math.pi * q / 3)) * b) for q in range(6)]
+                face("fixture", ring(big, 0.35), tuple(d))
+                if many > 1:
+                    face("black", ring(big + 0.15, 0.33), tuple(-d))
 
 
 def floodlight(c):
