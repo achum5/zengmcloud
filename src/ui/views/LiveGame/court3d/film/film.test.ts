@@ -44,6 +44,7 @@ const wayOf = (n: number, side: 1 | -1): FilmPath => {
 		ball: new Uint8Array(m),
 		beat: none(),
 		goal: none(),
+		line: none(),
 		told: none().fill(1),
 		lean: new Float64Array(none().length * FACINGS).fill(90),
 	};

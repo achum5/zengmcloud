@@ -108,9 +108,7 @@ const run = () => {
 	// (And the film its men go by, beside them.)
 	setFilm(
 		gunzipSync(
-			readFileSync(
-				binPath!.replace("possessions/engine.bin", "moves/film.bin"),
-			),
+			readFileSync(binPath!.replace("possessions/engine.bin", "moves/men.bin")),
 		),
 	);
 	const gid = 4242;

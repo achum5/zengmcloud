@@ -148,7 +148,9 @@
 #       mark that faces the floor, a wide ring over them with the names on - see
 #       build_ribs; brim: another's, four leaning in at their feet, posts narrower
 #       down between them, the score's ring under them and a wide lit one over them,
-#       both square with bowed sides, two more in under it - see build_brim; or
+#       both square with bowed sides, two more in under it - see build_brim;
+#       pillow: another's, one right round a square with very round corners, four
+#       more in under it, the name standing on it - see build_pillow; or
 #       clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
@@ -354,6 +356,8 @@ if STYLE == "ribs":
     PX.update(main=20, bar=30, lower=24, name=36)
 if STYLE == "brim":
     PX.update(main=20, bar=34, lower=26)
+if STYLE == "pillow":
+    PX.update(main=20, bar=34, name=36)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -9346,7 +9350,112 @@ def build_brim():
     return None, V["tray"][4]
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market}
+# The CHI Health Center in Omaha's (STYLE=pillow, 2025): one screen right round a
+# square with very round corners and sides a little bowed, a hair narrower at its
+# foot; open under, four more in there tipped down at the seats across; the
+# building's name standing on top over each side. Off a photo from the floor
+# behind a baseline, its camera solved with the end's wall screen (within a pixel),
+# and three from the seats, 2026-12-26. What it hangs by: no photo.
+PILLOW = {
+    # (Half as wide at its foot and its top, the corners' radius, the bow; its z.)
+    "ring": (13.5, 13.8, 7.6, 0.7, 34.2, 53.8),
+    # (The four in it: how far off the middle their feet, their tops; half as wide;
+    # their z.)
+    "in": (10.7, 9.5, 7.6, 33.9, 38.9),
+    # (The name: half as wide, as tall, its foot.)
+    "name": (10.4, 3.1, 54.4),
+    "up": 104.0,
+}
+
+
+def pillow_foot(a, back=0.0, K=6, N=6):
+    """Its outline, `back` in: each side from the middle of the corner on its left
+    to the middle of the one on its right, K pieces to a corner, N to a side."""
+    r, bow = PILLOW["ring"][2:4]
+    a, r = a - back, r - back
+    out = []
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        side = [(-(a - r) - r * math.sin(t), a - r + r * math.cos(t)) for t in (math.radians(45 - 90 * i / K) for i in range(K // 2))]
+        side += [((a - r) * t, a + bow * (1 - t * t)) for t in (-1 + 2 * i / N for i in range(N + 1))]
+        side += [(a - r + r * math.sin(t), a - r + r * math.cos(t)) for t in (math.radians(90 * i / K) for i in range(1, K // 2))]
+        out += [(CX + ox * o + oy * u, CY + oy * o - ox * u) for u, o in side]
+    return out
+
+
+def build_pillow():
+    a0, a1, _, bow, z0, z1 = PILLOW["ring"]
+    lo, hi = pillow_foot(a0), pillow_foot(a1)
+    n = len(lo)
+    m = n // 4
+    skins = ["mainEnd" if i // m % 2 else "mainLong" for i in range(n)]
+    screens_of(hi, skins, z1 - z0 - 0.1, "main")
+    level(lo, hi, z0, z1, skins, lip=0.05, cap_top=False, cap_bottom=False, seams=False)
+    d0, d1, h, za, zb = PILLOW["in"]
+    # Its lower edge, dark; the rim on top of it, the deck in that, sunk a little.
+    edge = pillow_foot(a0, 0.5)
+    rim, well = pillow_foot(a1, 0.1), pillow_foot(a1, 1.3)
+    zr = z1 + 0.45
+    for i in range(n):
+        j = (i + 1) % n
+        o = outward(lo[i], lo[j])
+        q = lambda f, y, g, z: [(*f[i], y), (*f[j], y), (*g[j], z), (*g[i], z)]  # noqa: E731, B023
+        face(q(lo, z0, edge, z0), "housing", (0, 0, -1))
+        face(q(edge, z0, edge, zb + 0.1), "housing", (-o[0], -o[1], 0))
+        face(q(rim, z1, rim, zr), "housing", (*o, 0))
+        face(q(rim, zr, well, zr), "housing", (0, 0, 1))
+        face(q(well, zr - 1.2, well, zr), "housing", (-o[0], -o[1], 0))
+    face([(*p, zr - 1.2) for p in well], "deck", (0, 0, 1))
+    # The black ceiling inside, the four hung round it.
+    face([(*p, zb + 0.1) for p in edge], "bezel", (0, 0, -1))
+    q = math.hypot(d0 - d1, zb - za)
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        at = lambda u, d, z, ox=ox, oy=oy: (CX + ox * d + oy * u, CY + oy * d - ox * u, z)  # noqa: E731
+        t = 0.45
+        # (Out behind it, square with its face.)
+        bx, bz = t * (zb - za) / q, t * (d0 - d1) / q
+        out = (-ox * (zb - za), -oy * (zb - za), -(d0 - d1))
+        f = [at(h, d0, za), at(-h, d0, za), at(-h, d1, zb), at(h, d1, zb)]
+        region("barLong", 2 * h, q, "bar")
+        g = 0.12
+        k = [at(h - g, d0 - g * (d0 - d1) / q, za + g), at(-h + g, d0 - g * (d0 - d1) / q, za + g), at(-h + g, d1 + g * (d0 - d1) / q, zb - g), at(h - g, d1 + g * (d0 - d1) / q, zb - g)]
+        SIDES.append((face(k, "screen", out, uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "barLong"))
+        for i in range(4):
+            j = (i + 1) % 4
+            face([f[i], f[j], k[j], k[i]], "bezel", out)
+        b = [at(h, d0 + bx, za + bz), at(-h, d0 + bx, za + bz), at(-h, d1 + bx, zb + 0.1), at(h, d1 + bx, zb + 0.1)]
+        face(b, "housing", tuple(-v for v in out))
+        face([f[0], f[1], b[1], b[0]], "housing", (0, 0, -1))
+        for i, j, s in ((0, 3, 1), (1, 2, -1)):
+            face([f[i], f[j], b[j], b[i]], "housing", (oy * s, -ox * s, 0))
+    # The name, on two thin bars over the rim.
+    nw, nh, zn = PILLOW["name"]
+    for o, reg in (((0, 1), "name"), ((0, -1), "name"), ((1, 0), "nameEnd"), ((-1, 0), "nameEnd")):
+        region(reg, 2 * nw, nh, "name")
+        line = lambda z, back=0.0, o=o: [(CX + o[0] * f + o[1] * u, CY + o[1] * f - o[0] * u, z) for u, f in ((nw * t, pillow_front(nw * t) - 0.35 - back) for t in (-1, -0.6, -0.2, 0.2, 0.6, 1))]  # noqa: E731
+        letters(line(zn), line(zn + nh), reg, o)
+        for z in (zn - 0.05, zn + nh * 0.3):
+            p = line(z, 0.12)
+            for v, w in zip(p, p[1:]):
+                rod(v, w, 0.05, "housing", 4)
+        for v in line(zr, 0.12):
+            rod(v, (*v[:2], zn + nh * 0.3), 0.05, "housing", 4)
+    truss(box_foot(20.0, 20.0), zr - 1.1, 1.6, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 8.4, CY + sy * 8.4
+            box((x - 0.6, y - 0.6, zr + 0.5), (x + 0.6, y + 0.6, zr + 2.1), "cabinet")
+            rod((x, y, zr + 2.1), (x, y, PILLOW["up"]), 0.09, "cable", 4)
+    return None, z0
+
+
+def pillow_front(u):
+    """How far out its front's top is, u along it from the middle."""
+    a, r, bow = PILLOW["ring"][1:4]
+    s = a - r
+    return a + bow * (1 - (u / s) ** 2) if abs(u) <= s else a - r + math.sqrt(max(0.0, r * r - (abs(u) - s) ** 2))
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -9435,7 +9544,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve", "cowl", "pendant") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve", "cowl", "pendant", "pillow") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -9678,6 +9787,9 @@ CAMS = {
     # The cowl's: from a seat, and from under it.
     "cowl": ((-30.0, 100.0, 34.0), (47, 25, 38), 30),
     "cowlLow": ((-10.8, 29.0, 4.0), (47, 25, 34), 40),
+    # The pillow's: from a seat, and where a photo from the floor was taken.
+    "pillow": ((-30.0, 100.0, 34.0), (47, 25, 45), 30),
+    "pillowLow": ((-4.3, 25.4, 4.9), (47, 25, 42), 46),
     "sleeveLow": ((-20.0, 60.0, 5.0), (47, 25, 42), 55),
     "visorLow": ((62, 62, 6), (47, 25, 45), 50),
     "visorSide": ((47, 40, 6), (47, -107, 73), 28),

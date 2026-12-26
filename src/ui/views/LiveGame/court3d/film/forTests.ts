@@ -7,7 +7,7 @@ export const filmBytes = async (): Promise<Uint8Array> => {
 		importNode("node:fs"),
 		importNode("node:zlib"),
 	]);
-	return gunzipSync(readFileSync("public/img/moves/film.bin"));
+	return gunzipSync(readFileSync("public/img/moves/men.bin"));
 };
 export const filmForTests = async (): Promise<void> => {
 	setFilm(await filmBytes());
