@@ -877,16 +877,25 @@ const WAY_FROM = [
 // (Looking elsewhere, the way to each mate as the men will be this many
 // seconds on: about when the ball is on it.)
 const WAY_AHEAD = 0.25;
-// (How many times nearer that is, thrown r ft out, than out at the arc.)
-const wayShare = (r: number): number => {
-	const top = WAY_FROM.length - 1;
+// (And by how far from it it was caught, the same: 22,183 passes. It is the
+// tighter of the two ends that says: one in to the block from out at the arc
+// went by a man 1.7 ft off it, as near as any thrown in there. Read by where he
+// threw it alone, a man at the arc waited to have such a pass as open as one to
+// the arc: half of those he was to throw in to a mate he never did.)
+const WAY_TO = [
+	0.95, 1.15, 1.32, 1.53, 1.75, 1.98, 2.21, 2.49, 2.8, 3.14, 3.48, 3.8, 4.22,
+	4.74,
+];
+const wayMid = (T: number[], r: number): number => {
+	const top = T.length - 1;
 	const u = Math.max(0, Math.min(top - 1e-6, (r - 1) / 2));
 	const b = Math.floor(u);
-	return (
-		WAY_FROM[top]! /
-		(WAY_FROM[b]! + (WAY_FROM[b + 1]! - WAY_FROM[b]!) * (u - b))
-	);
+	return T[b]! + (T[b + 1]! - T[b]!) * (u - b);
 };
+// (How many times nearer that is, thrown r ft out and caught `to` ft out,
+// than out at the arc.)
+const wayShare = (r: number, to: number): number =>
+	WAY_FROM.at(-1)! / Math.min(wayMid(WAY_FROM, r), wayMid(WAY_TO, to));
 // THE WAY TO THE SHOOTER: the pass that sets up the shot is thrown as an
 // NBA one was, the way open. NBA passers (75 SportVU games, set half court)
 // found it shut - a defender within 3 ft of the line, 4 ft each end not
@@ -1087,11 +1096,13 @@ const ACCEL_SIG = 6;
 // was never seen to have it: the ball went from the passer back to the
 // passer.
 const HOLD_LEAST = 2;
-// (His own touch - see ownTouch.ts: the tracking's holder flag calls the
-// ball his this many tenths after the catch, and a pass to him coming no
-// more than OWN_SLACK tenths before his own touch is to begin is his last -
-// sooner, he has the time to play it on and have it back.)
-const OWN_FLAG = 2;
+// (His own touch - see ownTouch.ts: a pass to him coming no more than OWN_SLACK
+// tenths before his own touch is to begin is his last - sooner, he has the time
+// to play it on and have it back. The tracking's holder flag calls the ball his
+// 0.13 s after the catch and lets it go 0.16 s after he does, seen the same way
+// on our own games: how long he had it is as it says. Counted 0.2 s longer, no
+// man who missed let a three go sooner than 0.8 s after his catch, NBA ones half
+// the time, and each pass to him was thrown 0.2 s too soon.)
 const OWN_SLACK = 10;
 // THE SHOOTER IS ONE OF THE FIVE TILL HIS SHOT. The planner gives the man
 // who will shoot it the next pass as often as NBA passers did: 43% of the
@@ -3720,7 +3731,7 @@ export const playLearned = (
 					r.made,
 					kind,
 					trip,
-					lastF - OWN_FLAG,
+					lastF,
 					lg,
 					cornerThree(spot[0], spot[1], RIM_X, RIM_Y),
 					shotRate(patience[shooter]!, r.made ? "alone" : "miss", kind, PT[1]),
@@ -3994,8 +4005,8 @@ export const playLearned = (
 		return near;
 	};
 	// (The chance the man with it lets it go down a way this near a
-	// defender, ft, from where he is: see LANE_WAIT.)
-	const wayOk = (t: number, near: number): number => {
+	// defender, ft, from where he is to one `to` ft from the rim: see LANE_WAIT.)
+	const wayOk = (t: number, near: number, to: number): number => {
 		const top = LW0.ok.length - 1;
 		const share = LW0.from
 			? wayShare(
@@ -4003,6 +4014,7 @@ export const playLearned = (
 						gen[(t * 10 + holder) * 2]! - RIM_X,
 						gen[(t * 10 + holder) * 2 + 1]! - RIM_Y,
 					),
+					to,
 				)
 			: 1;
 		const e = Math.min(top - 1e-6, near * share);
@@ -4199,7 +4211,14 @@ export const playLearned = (
 				lp[k] =
 					lp[k]! +
 					Math.log(
-						Math.max(wayOk(t, laneNear(t, j, LW0.flightEnds, WAY_AHEAD)), 1e-3),
+						Math.max(
+							wayOk(
+								t,
+								laneNear(t, j, LW0.flightEnds, WAY_AHEAD),
+								Math.hypot(xy[2 * j]! - RIM_X, xy[2 * j + 1]! - RIM_Y),
+							),
+							1e-3,
+						),
 					);
 			}
 		}
@@ -8322,7 +8341,7 @@ export const playLearned = (
 					plan.ly - S.KXY[(keysAt * 10 + holder) * 2 + 1]!,
 				),
 		);
-		const ok = wayOk(t, e) * near;
+		const ok = wayOk(t, e, Math.hypot(plan.lx - RIM_X, plan.ly - RIM_Y)) * near;
 		if (ok >= 1 || rng.next() < ok) {
 			return false;
 		}
@@ -9767,7 +9786,7 @@ export const playLearned = (
 										y: S.V[t * 20 + 2 * i + 1]!,
 									},
 									// (As long as the tracking had theirs with it.)
-									(rel - land - OWN_FLAG) / 10,
+									(rel - land) / 10,
 									(f) => ({ x: wayAt(shooter, f, 0), y: wayAt(shooter, f, 1) }),
 									() => runRng.next(),
 								)

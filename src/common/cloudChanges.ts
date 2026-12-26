@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2238,
+		n: 2239,
 		date: "2026-12-26",
 		text: "BYU plays its 3D home games in the Marriott Center: one big blue bowl dug into the ground, 27 rows down low and 19 more above the walkway all the way round, the ways in at the corners down on the floor, the press table along the far side, and the scoreboard with BRIGHAM YOUNG lit on the ring over its four screens, all to their real sizes and with the real section numbers. Some other schools with 18,000 seats or more play in the same building in grey.",
+	},
+	{
+		n: 2238,
+		date: "2026-12-26",
+		text: "In 3D games, the ball goes in to a player near the basket and back out to an open shooter more often, closer to how often it does in the NBA. Shooters also let it go sooner after they catch it, instead of holding it a moment too long.",
 	},
 	{
 		n: 2237,

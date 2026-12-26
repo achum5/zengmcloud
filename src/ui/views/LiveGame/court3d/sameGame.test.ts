@@ -364,6 +364,9 @@ describe("3D: the same game staged on every device", () => {
 			const S = await import("./shotSpots.ts");
 			const ST = await import("./starts.ts");
 			const L = await import("./learned/load.ts");
+			// (The film in there too, as every builder has it: see film/load.ts.)
+			const F = await import("./film/load.ts");
+			F.setFilm(await filmBytes());
 			const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
 			const { parseNets: parse } = await import("./learned/nets.ts");
 			L.setNets(

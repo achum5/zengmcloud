@@ -15,6 +15,14 @@ import { pow } from "../sameMath.ts";
 // in there, above all after an offensive board). Fit it again when the planner
 // or the styles change.
 //
+// Fitted again to what comes of it: that he can be there by then (below), that
+// the others leave him the room (clearOut.ts), that the way to him is open
+// (LANE_WAIT) and the rest came after it, each taking most from the passes in
+// by the rim, so that from the very touches NBA men had (4,036, 21 games) ours
+// went in to a mate inside 16 ft 1.9 times in 100, theirs 4.7. A pass in and
+// back out sets up one NBA three in eight: ours had half as many. So counted
+// from each touch to the next catch, played on by the engine: 3.8 now.
+//
 // So each place is as likely as the planner has it times how much likelier
 // NBA ones were, by how far from the rim - and each man as likely as his
 // places are, all told: a pass in to a man on the block goes to another
@@ -24,7 +32,7 @@ import { pow } from "../sameMath.ts";
 // Every 4 ft from 2 ft out, the last from 38 ft on: how much each place is to
 // count for the planner's catches to come out as theirs, against the shooter's
 // and the man keeping it, all taken together.
-const WHERE = [0.33, 0.37, 0.47, 0.6, 0.67, 0.79, 1.06, 0.88, 0.6, 0.12];
+const WHERE = [1.3, 1.25, 1.15, 1.6, 1.35, 0.9, 1.15, 0.64, 0.6, 0.13];
 
 // How much likelier than the planner has it, caught r ft from the rim.
 export const caughtAtOdds = (r: number): number => {
