@@ -190,6 +190,7 @@ const watch = (through: boolean) => {
 		const staged = {
 			keyPlan,
 			keyMore: undefined,
+			through: undefined,
 			fp: undefined,
 			staged: undefined,
 			stopAt: undefined,

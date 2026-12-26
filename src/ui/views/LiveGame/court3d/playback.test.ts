@@ -203,8 +203,7 @@ const watch = ({
 	const shown: { w: number; t: number; rp: number }[] = [];
 	const inbox: { due: number; r: FollowReport }[] = [];
 	let last:
-		| { cursor: number; paused: boolean; w: number; at: number }
-		| undefined;
+		{ cursor: number; paused: boolean; w: number; at: number } | undefined;
 	let sends = 0;
 	const out: {
 		now: number;

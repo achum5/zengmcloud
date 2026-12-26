@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2290,
+		date: "2026-12-26",
+		text: "In 3D games, Key Plays and the Condensed game no longer cut to black between plays: the game speeds through what's in between at up to 100 times normal speed, players, clock and score included, and slows back down into the next play, so you can see how much time went by.",
+	},
+	{
 		n: 2289,
 		date: "2026-12-26",
 		text: "In 3D games, hands meet what they go for. A dunker's hand stays on the ball until it is down in the rim, then grabs the iron, and his arm never goes up through the hoop. Fast-break dunks no longer sail past the rim or get thrown down from far away, a loose ball is picked up with both hands on it, and nobody reaches or hacks at the air anymore.",
