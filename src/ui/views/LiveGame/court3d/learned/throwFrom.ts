@@ -225,21 +225,22 @@ export const throwOutOf = (row: number[], ft: number): number =>
 	at(OUT_FT, row, ft);
 
 // AND OFF THE GLASS. The man down with an offensive board goes out from the rim
-// with it: NBA men who passed it on were 3 ft farther out than they got it a
-// second later, 5 ft 1.5 s later. Laid like a man thrown the ball in there,
-// ours stayed: .2 and .8 ft, the ball and two of the five with him still under
-// the rim. So his first pass off a board is thrown from so much likelier a
-// place, by how much farther from the rim than he got it (BOARD_FT, ft) and
-// how long till the catch (BOARD_AT, s). (495 boards of 81 SportVU games, and
-// the same ones played on by the engine.)
+// with it: NBA men who had it .8 to 1.4 s passed it on from 4.4 ft farther out
+// than they got it, 1.4 to 3 s, 7.4 ft. Laid like a man thrown the ball in
+// there, ours stayed: .4 and 2.7 ft, the ball and two of the five with him
+// still under the rim. So his first pass off a board is thrown from so much
+// likelier a place, by how much farther from the rim than he got it (BOARD_FT,
+// ft) and how long till the catch (BOARD_AT, s). (256 boards of 81 SportVU
+// games over ours, from where our own games have him down with it, not from
+// where NBA men were: from there the engine takes him out as they went.)
 const BOARD_AT = [0.6, 1.1, 1.7, 2.8];
 const BOARD_FT = [-5, -2.5, 0, 2.5, 5, 8, 12, 17];
 // prettier-ignore
 const BOARD_OUT: number[][] = [
-	[0, 0, 0, 0, 0, 0, 0, 0],
-	[-0.1, -0.5, -1.1, 0, 1.3, 1.7, 0.5, 0],
-	[-0.8, -0.2, -0.1, -0.1, -0.2, -0.2, 1.1, 2],
-	[-0.4, -0.6, -0.4, -0.6, -0.6, -0.2, 0.7, 2.2],
+	[-1.4, -0.8, 0, 3, -0.6, -1.4, -1.4, -1.4],
+	[-0.1, -1, -1.1, 1.8, 3.6, 3.2, -0.3, -1.3],
+	[-3, -3, -0.1, 1.8, 3.1, 4, 4, 2.9],
+	[-0.7, -2.1, -0.4, 0.2, 1.6, 1.7, 4, 4],
 ];
 export const boardOutRow = (dt: number): number[] => {
 	const [i, a] = between(BOARD_AT, dt);

@@ -486,6 +486,8 @@ export type Settings = {
 	// hard the second; off if unsaid.)
 	spotFar?: number[][];
 	spotIn?: number[][];
+	// (How much of ownBoard.ts: 1.)
+	ownBoard?: number;
 	spotInW?: number;
 	gsig: number;
 	flightA: number;

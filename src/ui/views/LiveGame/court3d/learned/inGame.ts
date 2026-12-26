@@ -5,6 +5,7 @@
 // the game has, off the same man's pass. Laid out as the floor lays its
 // frames (floor/floor.ts's TapeFrame), so the floor's splice puts it in.
 
+import { boardBall } from "../board.ts";
 import type { BallSeg, CourtPlayer, CourtTimeline } from "../director.ts";
 import { floorSpotOf } from "../evaluate.ts";
 import { COURT_H, COURT_W, type Pt, rimX, type Side } from "../geometry.ts";
@@ -854,8 +855,15 @@ export const learnedFrames = (
 						pids.find((pid) => onWhom?.get(pid) === win.shooter),
 					),
 				);
+	// (Who comes down with the miss, one of his own.)
+	const miss =
+		win.made || win.lose
+			? undefined
+			: boardBall(tl.ball, win.team, win.release, win.shooter);
+	const board = miss && idx.get(miss.r);
 	const result: LearnedResult = {
 		shooter,
+		...(board !== undefined && men[board]!.off ? { board } : {}),
 		...(hash01(seed, 6607) < posts ? { post: true as const } : {}),
 		...(on !== undefined ? { on } : {}),
 		...(onTo !== shooter ? { onTo } : {}),

@@ -53,11 +53,13 @@ import {
 } from "./carom.ts";
 import {
 	type Fought,
+	handsFor,
 	LEG_LEAST,
 	looseTo,
 	type Own,
 	ownBack,
 	SELF_MOST,
+	standing,
 	TAP,
 	type Taking,
 } from "./fight.ts";
@@ -168,11 +170,18 @@ const FLOOR_UP = 0.7;
 const FLOOR_ON = 0.75;
 // Taken off the floor on the hop rather than in the air: as costly as this.
 const HOP_COST = 1;
+// Taken where he stands (see fight.ts standing), each man that near it as
+// costly as this, up to so many: among them he goes up and gets it.
+const STAND_COST = 0.3;
+const STAND_MOST = 3;
 // How high he goes up for it (ft off the floor, his feet): as the director
 // has it, between these.
 const PEAK = [0.3, 2.6] as const;
 // Tried this many ways (see physics.ts shotTries).
 const BOARD_TRIES = 96;
+// (And this many more like the best of those, if it is worse than this.)
+const BOARD_LIKE = 96;
+const BOARD_GOOD = 0.8;
 // NBA rebounders, half-court misses, 21 SportVU games: top speed on the
 // way to it median 7.5 ft/s offensive, 6.4 defensive, 90th percentile 13.4 /
 // 11.4 - an even pace there, as fast as this costs nothing (ft/s), and this
@@ -313,23 +322,26 @@ export const evenRun = (u: number): number => {
 			: top * (u - r / 2);
 };
 
-// UP FOR IT ON THE RUN: from p, going v (ft/s) at t0, up to his pace over the
-// first RUN_UP s, on at it through where he goes up from, `spot` under the
-// ball at `top` - no slowing up to it, no waiting on it - and on through the
-// air as he comes down, pulling up over the last of it. NBA rebounders were
-// still 2.2 ft from where they took it 0.6 s after it got to the rim, going
-// 3.8 ft/s all the way to it. (`v1` his pace, ft/s; not on past the lines.)
-export const RUN_UP = 0.4;
-// (Going on as he was a beat, easing off it, s.)
+// UP FOR IT ON THE RUN: from p, going v (ft/s) at t0, to `spot` under the ball
+// at `top` the easiest way there is - pushing hardest as he sets off, less and
+// less on the way, not at all as he gets there - and on through the air as he
+// comes down, pulling up over the last of it. So he is going 1.5 times his
+// pace over all of it less half of how he was going, that much the more round
+// or out the less it took him in. NBA rebounders' own: 7,655 of them, either
+// side's (SportVU 2015-16, 81 games), taking it going 1.5 to 1.6 times their
+// pace over the last .6 s less .6 to .7 of how they were going before that,
+// however high they took it, within 1.3 ft/s. (Up to one even pace and on at
+// it, as he had it, he was still running in at the rim as he took it, and
+// stood under it with it.) (`v1` how he is going as he takes it, ft/s; not on
+// past the lines.)
 export const BOARD_COAST = 0.35;
 export type UpTo = { v1: Pt; at: (t: number) => Pt };
 export const upTo = (p: Pt, v: Pt, t0: number, top: number, spot: Pt): UpTo => {
 	const T = Math.max(0.15, (top - t0) / 1000);
-	const r = Math.min(RUN_UP, 0.6 * T);
-	const v1 = {
-		x: (spot.x - p.x - (v.x * r) / 2) / (T - r / 2),
-		y: (spot.y - p.y - (v.y * r) / 2) / (T - r / 2),
-	};
+	const x = spot.x - p.x;
+	const y = spot.y - p.y;
+	const push = { x: hardest(x, v.x, T), y: hardest(y, v.y, T) };
+	const v1 = { x: v.x + (push.x * T) / 2, y: v.y + (push.y * T) / 2 };
 	const room = Math.min(
 		v1.x > 0 ? (COURT_W - IN_FROM - spot.x) / v1.x : Infinity,
 		v1.x < 0 ? (IN_FROM - spot.x) / v1.x : Infinity,
@@ -345,18 +357,15 @@ export const upTo = (p: Pt, v: Pt, t0: number, top: number, spot: Pt): UpTo => {
 				const k = on * (1 - Math.exp((T - s) / on));
 				return { x: spot.x + v1.x * k, y: spot.y + v1.y * k };
 			}
-			if (s >= r) {
-				return { x: spot.x - v1.x * (T - s), y: spot.y - v1.y * (T - s) };
-			}
-			const u = Math.max(0, s) / r;
-			const k = r * (u * u * u - (u * u * u * u) / 2);
-			return {
-				x: p.x + v.x * u * r + (v1.x - v.x) * k,
-				y: p.y + v.y * u * r + (v1.y - v.y) * k,
-			};
+			const u = Math.max(0, s);
+			const k = (u * u) / 2 - (u * u * u) / (6 * T);
+			return { x: p.x + v.x * u + push.x * k, y: p.y + v.y * u + push.y * k };
 		},
 	};
 };
+// (How hard he pushes off, ft/s a second, to be `d` ft on in T s, going v.)
+const hardest = (d: number, v: number, T: number): number =>
+	(3 * (d - v * T)) / (T * T);
 
 // When the man who gets it goes to `spot` for it, off which of his ways to
 // the glass, from where, how he runs there (see upTo): not till it comes off
@@ -408,11 +417,10 @@ const leaveFor = (
 			pace = Math.hypot(x, y) / s;
 			push = Math.hypot(x * e - v.x / BOARD_COAST, y * e - v.y / BOARD_COAST);
 		} else {
-			const r = Math.min(RUN_UP, 0.6 * s);
-			const x1 = (x - (v.x * r) / 2) / (s - r / 2);
-			const y1 = (y - (v.y * r) / 2) / (s - r / 2);
-			pace = Math.hypot(x1, y1);
-			push = Math.hypot(x1 - v.x, y1 - v.y) / r;
+			const px = hardest(x, v.x, s);
+			const py = hardest(y, v.y, s);
+			pace = Math.hypot(v.x + (px * s) / 2, v.y + (py * s) / 2);
+			push = Math.hypot(px, py);
 		}
 		const hard = Math.max(pace / PACE_EASY, ways ? push / LEAVE_ACC : 0);
 		if (hard < least) {
@@ -537,6 +545,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		far,
 		Math.hypot(his.x - rim.x, his.y - rim.y),
 		ask.up?.how,
+		ask.team === side,
 	);
 	let best: BoardPick | undefined;
 	const tries: FoundShot[] = [];
@@ -545,6 +554,18 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 	const wide: [number, number] = [ask.flight[0] * 0.95, ask.flight[1] * 1.05];
 	const passes = function* () {
 		yield* shotTries(side, ask.from, ask.flight, want, rand, BOARD_TRIES);
+		// (A shade off the best of them, if it is not near what was drawn.)
+		if (best && best.score > BOARD_GOOD) {
+			yield* shotTries(
+				side,
+				ask.from,
+				ask.flight,
+				want,
+				rand,
+				BOARD_LIKE,
+				() => best?.found,
+			);
+		}
 		if (!best || best.score > TIP_OVER) {
 			yield* shotTries(side, ask.from, wide, want, rand, BOARD_TRIES / 2);
 		}
@@ -588,6 +609,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		let B = after(e.p, e.v, s);
 		let hop: BoardPick["hop"];
 		let cost = 0;
+		let low: Taking | undefined;
 		let spot: Pt;
 		let peak = B.z - hands.u;
 		// (Coming down into his hands, up as high as a man goes - not under
@@ -603,6 +625,24 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 			const back =
 				bl > 0.5 ? { x: back0.x / bl, y: back0.y / bl } : { x: -dir, y: 0 };
 			spot = { x: B.x + back.x * hands.f, y: B.y + back.y * hands.f };
+		} else if (
+			(low = e.v.z - BOARD_G * s <= 2 ? standing(B.z) : undefined) &&
+			(B.x - glassX) * -dir >= 0.4
+		) {
+			// Down to him where he stands, over his head or at his chest: his
+			// hands out to it on his side of it.
+			const from = ask.ways ? ask.ways[0]!(A) : ask.P;
+			const u0 = { x: from.x - B.x, y: from.y - B.y };
+			const ul = Math.hypot(u0.x, u0.y) || 1;
+			const f = handsFor(low).f;
+			spot = { x: B.x + (u0.x / ul) * f, y: B.y + (u0.y / ul) * f };
+			peak = 0;
+			let crowd = 0;
+			for (const m of men) {
+				const q = atOf(m, top);
+				crowd += Math.hypot(q.x - spot.x, q.y - spot.y) < CROWD ? 1 : 0;
+			}
+			cost = STAND_COST * Math.min(crowd, STAND_MOST);
 		} else {
 			// Down on the floor first, and up off it into his hands on the hop.
 			const fall =
@@ -717,6 +757,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 				go,
 				way,
 				score,
+				...(low ? { how: low } : {}),
 				...(hop ? { hop } : {}),
 			};
 		}

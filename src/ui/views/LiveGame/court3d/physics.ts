@@ -780,7 +780,11 @@ export const fallsAt = (play: ShotPlay, z: number): Pt => {
 // Each of `tries` shots tried (see findShot) that plays out at the rim the
 // way `want` says it has to - made or missed, not in the net, an air ball
 // only when it is to be one, in play when it has to be - in the order tried.
-// (Where each goes, step by step, not set down with it: see picked.)
+// (Where each goes, step by step, not set down with it: see picked.) `like`:
+// aimed a shade off that one instead, if there is one - a miss goes a little
+// farther out, or a little later, for a little of aim.
+const LIKE_AIM = 0.16;
+const LIKE_FLIGHT = 0.03;
 export function* shotTries(
 	side: Side,
 	from: Pt3,
@@ -788,6 +792,7 @@ export function* shotTries(
 	want: ShotWant,
 	rand: () => number,
 	tries = 48,
+	like?: () => FoundShot | undefined,
 ): Generator<FoundShot> {
 	const cx = rimX(side);
 	const cy = COURT_H / 2;
@@ -810,7 +815,14 @@ export function* shotTries(
 		const glass =
 			style === "glass" ||
 			(style === undefined && rand() < (want.made ? 0.18 : 0.08) && far < 20);
-		const ms = flight[0] + (flight[1] - flight[0]) * rand();
+		let ms = flight[0] + (flight[1] - flight[0]) * rand();
+		const near = like?.();
+		if (near) {
+			ms = Math.max(
+				flight[0],
+				Math.min(flight[1], near.flight * (1 + (rand() * 2 - 1) * LIKE_FLIGHT)),
+			);
+		}
 		const T = ms / 1000;
 		let along = u1 * spread;
 		let across = u2 * spread * 0.7;
@@ -837,7 +849,13 @@ export function* shotTries(
 			y: cy + ay * along + ax * across,
 			z: RIM_Z,
 		};
-		if (glass) {
+		if (near) {
+			aim = {
+				x: near.aim.x + u1 * LIKE_AIM,
+				y: near.aim.y + u2 * LIKE_AIM,
+				z: near.aim.z + (rand() * 2 - 1) * LIKE_AIM,
+			};
+		} else if (glass) {
 			// Off the glass: at the point on it in line with the rim's mirror
 			// image behind it - as far again behind it as the glass takes the
 			// pace off the ball - a little either side, and high on the square

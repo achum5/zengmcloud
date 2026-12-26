@@ -5,8 +5,12 @@ import {
 	ACROSS_MOST,
 	fightOver,
 	type Hand,
+	handsFor,
 	LEG_LEAST,
 	looseTo,
+	STAND_LOW,
+	standing,
+	takenBy,
 	TAP,
 } from "./fight.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
@@ -14,6 +18,37 @@ import { fakeGame, gidOf } from "./testGame.ts";
 const GRAVITY = 32.2;
 
 describe("3D game: misses fought for", () => {
+	test("the farther out he is, the farther he lets it come down", () => {
+		const share = (his: number, most: number) => {
+			let n = 0;
+			for (let k = 0; k < 1000; k++) {
+				n += takenBy(his, (k + 0.5) / 1000) <= most ? 1 : 0;
+			}
+			return n / 1000;
+		};
+		for (const most of [0, 5.9, 8.4]) {
+			let last = 0;
+			for (const his of [0, 5, 8, 12, 18, 30]) {
+				const is = share(his, most);
+				assert(is >= last, `${his} ft, under ${most}: ${is} after ${last}`);
+				last = is;
+			}
+		}
+		assert.closeTo(share(22, 0), 0.49, 0.02);
+		assert.closeTo(share(3, Infinity), 1, 1e-9);
+		assert.isBelow(share(3, 8.4), 0.2);
+	});
+
+	test("one coming down past the top of a jump is caught standing, at a height those hands are at", () => {
+		assert.isUndefined(standing(STAND_LOW - 0.1));
+		assert.isUndefined(standing(9));
+		for (let z = STAND_LOW; z < 7.2; z += 0.1) {
+			const how = standing(z);
+			assert(how, `${z} ft up`);
+			assert.isAtMost(Math.abs(handsFor(how).u - z), 1, `${how} at ${z} ft`);
+		}
+	});
+
 	test("about as many as NBA ones, off as many different hands, for as long", () => {
 		const n = 20_000;
 		const who: Record<Hand, number[]> = { self: [], mate: [], other: [] };

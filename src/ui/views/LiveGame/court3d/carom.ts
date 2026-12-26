@@ -35,6 +35,22 @@ const FAR = [
 	[1.1, 2.8, 3.8, 4.9, 5.7, 6.6, 7.4, 8.1, 9.4, 11, 14.3],
 	[1.1, 3, 4.4, 5.4, 6.6, 7.7, 8.4, 9.5, 10.6, 12.4, 14.5],
 ];
+// One of the shooter's own side (864, 81 games): farther out than one of
+// theirs as far from the rim as he is. Theirs are in there first, and he gets
+// the ones that come out to him, or over them. Drawn as theirs, ours dropped
+// short of him: he ran in after them - 5 ft/s at the rim as he took one, where
+// NBA men were on their way out already - and stood under it with the ball.
+const HIS_OWN = [3, 5, 7, 9, 12, 16, 23];
+// prettier-ignore
+const FAR_OWN = [
+	[0.7, 1.2, 1.6, 2, 2.3, 2.8, 3.4, 4.1, 4.8, 6.4, 9.2],
+	[1.2, 1.9, 2.3, 2.8, 3.8, 4.3, 4.8, 5.6, 6.4, 7.7, 9.8],
+	[1.2, 2.1, 2.7, 3.1, 3.8, 4.7, 5.6, 6.5, 7.5, 9.1, 11.4],
+	[1.6, 2.8, 3.7, 4.7, 5.2, 6.3, 6.9, 7.5, 8.4, 9.8, 12.4],
+	[1.6, 3, 4.2, 5.3, 6.4, 7.8, 8.6, 9.7, 10.8, 11.9, 14],
+	[1.6, 3.2, 4.7, 6.5, 7.6, 9.3, 10.4, 11.2, 12.3, 13.8, 17.2],
+	[2.4, 3.5, 5.1, 7.4, 9.1, 10.8, 12.2, 13.6, 17.2, 20.4, 26],
+];
 // From in close (291), wherever he is.
 const CLOSE = 10;
 const FAR_CLOSE = [0.2, 0.4, 0.9, 1.6, 2.1, 2.5, 2.9, 3.3, 3.9, 4.9, 7];
@@ -71,13 +87,14 @@ export type Carom = {
 };
 
 // The one drawn: for a shot from `shot` ft, the man who gets it `his` ft
-// from the rim as it gets there (`u`, `v`: 0..1).
+// from the rim as it gets there (`u`, `v`: 0..1), his own side's miss or not.
 export const caromDrawn = (
 	shot: number,
 	his: number,
 	u: number,
 	v: number,
 	up?: BackUp,
+	own = false,
 ): Carom => {
 	const down = at(DOWN, v);
 	if (up) {
@@ -86,13 +103,15 @@ export const caromDrawn = (
 	if (shot < CLOSE) {
 		return { far: at(FAR_CLOSE, u), down };
 	}
-	const h = Math.max(HIS[0]!, Math.min(HIS.at(-1)!, his));
+	const HERE = own ? HIS_OWN : HIS;
+	const TAB = own ? FAR_OWN : FAR;
+	const h = Math.max(HERE[0]!, Math.min(HERE.at(-1)!, his));
 	let k = 1;
-	while (k < HIS.length - 1 && h > HIS[k]!) {
+	while (k < HERE.length - 1 && h > HERE[k]!) {
 		k++;
 	}
-	const f = (h - HIS[k - 1]!) / (HIS[k]! - HIS[k - 1]!);
-	return { far: at(FAR[k - 1]!, u) * (1 - f) + at(FAR[k]!, u) * f, down };
+	const f = (h - HERE[k - 1]!) / (HERE[k]! - HERE[k - 1]!);
+	return { far: at(TAB[k - 1]!, u) * (1 - f) + at(TAB[k]!, u) * f, down };
 };
 
 // (By who shot it and when: the same for the director, throwing it, and
@@ -103,6 +122,7 @@ export const caromFrom = (
 	shot: number,
 	his: number,
 	up?: BackUp,
+	own = false,
 ): Carom =>
 	caromDrawn(
 		shot,
@@ -110,6 +130,7 @@ export const caromFrom = (
 		hash01(shooter * 17 + 5, Math.round(release)),
 		hash01(shooter * 23 + 11, Math.round(release)),
 		up,
+		own,
 	);
 
 // Where one played out at the rim (its middle `rim`) really drops.
@@ -133,7 +154,7 @@ export const caromOf = (
 };
 // (This far off the place drawn (ft), and the time (s), as costly as a man
 // of theirs on the spot.)
-const FAR_OFF = 2;
+const FAR_OFF = 1.3;
 const DOWN_OFF = 0.25;
 export const farCost = (is: Carom, drawn: Carom): number =>
 	Math.abs(is.far - drawn.far) / FAR_OFF;

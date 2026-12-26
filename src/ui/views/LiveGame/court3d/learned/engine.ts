@@ -98,6 +98,7 @@ import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
 import { boardBins } from "./boardHold.ts";
+import { OWN_FROM, ownBoardOf, ownBoardRow } from "./ownBoard.ts";
 import {
 	goLeast,
 	HOLD_ABOUT,
@@ -1252,6 +1253,9 @@ export type LearnedResult = {
 	stepsBack?: true;
 	// A post-up, thrown to him for it (postUp.ts).
 	post?: true;
+	// Missed, the mate who comes down with it (index into men): where he is as
+	// it goes up, ownBoard.ts.
+	board?: number;
 	t: number; // s from the start to the release
 	// The trip's time to the release as NBA tracking has it (s), from when
 	// the last of the ten came over half court - what the odds of his own
@@ -7840,6 +7844,19 @@ export const playLearned = (
 					lg[cell] =
 						lg[cell]! +
 						much * inByRim(Math.hypot(CX[cell]! - RIM_X, CY[cell]! - RIM_Y));
+				}
+			}
+			// (The man who comes down with the miss, in by the rim as often as NBA
+			// ones who did: ownBoard.ts.)
+			const before = rem / 10 - dt;
+			if (slots[q] === r.board && q !== pre && before < OWN_FROM) {
+				const row = ownBoardRow(before);
+				const much = cfg.ownBoard ?? 1;
+				for (let cell = 0; much !== 0 && cell < lg.length; cell++) {
+					lg[cell] =
+						lg[cell]! +
+						much *
+							ownBoardOf(row, Math.hypot(CX[cell]! - RIM_X, CY[cell]! - RIM_Y));
 				}
 			}
 			// (On a post-up, by where that is to the man it is thrown to, or who

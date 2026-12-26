@@ -21,6 +21,7 @@
 
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { releaseAt, stoodHeights } from "./poses.ts";
+import { between } from "./learned/offRoom.ts";
 import { hash01 } from "./stepper.ts";
 
 type Pt3 = { x: number; y: number; z: number };
@@ -171,6 +172,48 @@ export const handsFor = (how: Taking): { u: number; f: number } => {
 		handsMemo.set(how, v);
 	}
 	return v;
+};
+
+// OUT OF THE AIR ON HIS FEET. Coming down past where he goes up for it, it is
+// his where he stands, over his head or at his chest, the ball between these
+// heights (ft). NBA men out from the rim take most of theirs so (SportVU
+// 2015-16, 81 games, misses from 10 ft and out: his side's, 12-18 ft from the
+// rim as it gets there, 6.8 ft up at the median, 5-8 ft 9.7; the other
+// side's, 40 games, 6.5 and 6.0). With nothing between the top of a jump and
+// the floor, ours a foot too late to go up for it let it bounce, 44% of the
+// other side's, NBA's 24.
+const STAND: readonly { how: Taking; low: number; high: number }[] = [
+	{ how: "catch", low: 4.5, high: 5.9 },
+	{ how: "catchHigh", low: 5.9, high: 7.2 },
+];
+export const STAND_LOW = STAND[0]!.low;
+export const standing = (z: number): Taking | undefined =>
+	STAND.find((s) => z >= s.low && z < s.high)?.how;
+
+// HOW FAR HE LETS IT COME DOWN. In by the rim he goes up and gets it before
+// anybody else does; the farther out he is, the more often it is let come to
+// him, down to his chest or up off the floor. By how far from the rim he is as
+// it gets there (ft), the share he takes off a bounce, under 5.9 ft and under
+// 8.4: 3,824 boards of either side, which do not differ (SportVU 2015-16, 81
+// games, misses from 10 ft and out).
+const LET_FAR = [3.8, 6.5, 9.5, 14, 22];
+const LET_HOP = [0.02, 0.05, 0.1, 0.23, 0.49];
+const LET_LOW = [0.06, 0.15, 0.24, 0.44, 0.76];
+const LET_HIGH = [0.16, 0.29, 0.41, 0.64, 0.93];
+// (Up for it, he can take it as low as this.)
+const LET_UP = 8.4;
+// The highest he takes it, ft: 0, up off the floor (`u`, 0..1).
+export const takenBy = (his: number, u: number): number => {
+	const [i, w] = between(LET_FAR, his);
+	const at = (v: readonly number[]) =>
+		v[i]! + (v[Math.min(i + 1, v.length - 1)]! - v[i]!) * w;
+	return u < at(LET_HOP)
+		? 0
+		: u < at(LET_LOW)
+			? STAND[0]!.high
+			: u < at(LET_HIGH)
+				? LET_UP
+				: Infinity;
 };
 
 export type Loose = {

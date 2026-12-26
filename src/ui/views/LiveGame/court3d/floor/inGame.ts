@@ -204,6 +204,7 @@ import {
 	passWay,
 } from "../learned/overTop.ts";
 import type { LaneSet } from "../laneSet.ts";
+import { between } from "../learned/offRoom.ts";
 import { PASS_AIR_LEAST, passAirMs, passRoll } from "../learned/passAir.ts";
 import { THROW_FROM, throwsTo } from "./hitAhead.ts";
 import type { Start, TapeFrame } from "./floor.ts";
@@ -2000,29 +2001,49 @@ const animOf = (floor: string, v: number, off: boolean): AnimName => {
 
 // IN FOR THE BOARD (see THE BOARD): the man the game gives the offensive
 // board to stood out on the floor as it went up, where NBA ones mostly are
-// not (NBA tracking, half-court misses: the nearest of his five to the rim
-// at the release 49% of the time, out past 22 ft 10%; ours, the game
-// picking him by his ratings, 25% and 41% - so his boards came down 12+
-// ft out 36% of the time to the NBA's 19%). Off the ball, nothing to do
-// with it for a beat before the shot, he creeps in as a crasher does - his
-// man with him - so it goes up with him nearer it. Only the floor's frames
-// before the shot: nothing the game decides moves.
-// (Out past this from the rim (ft) at the release; in to no nearer than
-// this, no more than this; over up to this long before it (ms), no less
-// than this, from this long after he last had it or set a screen; no
-// faster than this on top of how he was going (ft/s), nor up within this
-// of another man (ft) - his man, within this of him as it begins, with
-// him.)
-const CREEP = { from: 15, to: 10, most: 12, ms: 1600, pace: 8 };
+// not: the game picks him by his ratings, not by who is near, and where he is
+// was drawn as if nobody knew. NBA ones (SportVU 2015-16, 81 games, 505 own
+// boards) were 20 ft from the rim at the median two seconds before it went
+// up and 12 as it did, a quarter of them within 7 and a quarter past 22; ours
+// 23 at both. Off the ball, nothing to do with it for a beat before the
+// shot, he goes in as a crasher does - his man with him - to where an NBA one
+// as far out as he is among his like was. Only the floor's frames before the
+// shot: nothing the game decides moves.
+// (Ours this far from the rim (ft) at the release, NBA ones this far, at the
+// same shares of each; no more than this; over up to this long before it
+// (ms), no less than this, from this long after he last had it or set a
+// screen; no faster than this on top of how he was going (ft/s), nor up
+// within this of another man (ft) - his man, within this of him as it
+// begins, with him.)
+type Creep = {
+	at: readonly number[];
+	to: readonly number[];
+	most: number;
+	ms: number;
+	pace: number;
+};
+const CREEP: Creep = {
+	at: [0, 8.4, 15.5, 23.5, 28.4, 32.9, 42],
+	to: [0, 4.7, 6.7, 11.7, 21.8, 25.3, 34],
+	most: 12,
+	ms: 2000,
+	pace: 7,
+};
 const CREEP_LEAST = 600;
 const CREEP_AFTER = 300;
-// (One who goes straight back up with it was in there already: 10 ft from the
-// rim at the median a second before it got there, 5 as it did - NBA tracking,
-// 139 of them, 21 games.)
-const CREEP_UP = { from: 9, to: 7, most: 18, ms: 2400, pace: 9 };
-const CREEP_APART = 3;
+// (Not for less than this, ft.)
+const CREEP_FEET = 0.75;
+// (One who goes straight back up with it was in there already: 117 of them.)
+const CREEP_UP: Creep = {
+	...CREEP,
+	to: [0, 3.5, 5.2, 8.2, 13, 22.8, 32],
+	most: 18,
+	ms: 2400,
+	pace: 9,
+};
+const CREEP_APART = 2.4;
 const CREEP_HIS = 8;
-const CREEP_ROUND = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1];
+const CREEP_ROUND = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.5, -1.5];
 // And the man of theirs who gets it, off his man on the same spot: the
 // defensive rebounder stood a fifth nearer the rim at the release than the
 // others with a man as far out (NBA tracking, 1,058 defensive boards off
@@ -2034,6 +2055,13 @@ const CREEP_ROUND = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1];
 const SAG_IN = [0.09, 0.19] as const;
 const SAG_MAN = [12, 16] as const;
 const SAG_LEAST = 0.4;
+// (Up to his pace over the first half of it, and still going at it as the ball
+// leaves the shooter's hand: on in for the board, not stopped there.)
+const goingIn = (u: number): number => (u < 0.5 ? u * u : u - 0.25) / 0.75;
+const creepTo = ({ at, to }: Creep, d: number): number => {
+	const [k, w] = between(at, d);
+	return to[k]! + (to[k + 1]! - to[k]!) * w;
+};
 const creepIn = (
 	tl: CourtTimeline,
 	win: ShotWindow,
@@ -2059,9 +2087,6 @@ const creepIn = (
 	const P = { x: inWin[last]!.p[k]![1], y: inWin[last]!.p[k]![2] };
 	const dR = Math.hypot(P.x - rim.x, P.y - rim.y);
 	const creep = !theirs && backUpOf(tl, trR, bb.top) ? CREEP_UP : CREEP;
-	if (!theirs && dR <= creep.from) {
-		return;
-	}
 	// (Whose man he is on, as it goes up: the nearest of them, and not the
 	// man who shoots it, him he is out on.)
 	let manOut = 0;
@@ -2093,7 +2118,7 @@ const creepIn = (
 		return;
 	}
 	const j0 = times.findIndex((t) => t >= t0);
-	const least = theirs ? SAG_LEAST : 2;
+	const least = theirs ? SAG_LEAST : CREEP_FEET;
 	// His man: the nearest of theirs as it begins, not the man on the ball.
 	const holder0 = inWin[j0]!.b[3];
 	const hk = inWin[j0]!.p.findIndex((q) => q[0] === holder0);
@@ -2131,7 +2156,7 @@ const creepIn = (
 						1,
 						Math.max(0, (manOut - SAG_MAN[0]) / (SAG_MAN[1] - SAG_MAN[0])),
 					))
-		: Math.min(creep.most, dR - creep.to, (creep.pace * span) / 1000);
+		: Math.min(creep.most, dR - creepTo(creep, dR), (creep.pace * span) / 1000);
 	// (Straight in, or round to one side of the lane or the other.)
 	let u = { x: 0, y: 0 };
 	const toward = (S: number, round: number) => {
@@ -2149,7 +2174,9 @@ const creepIn = (
 	// (As far in as keeps him off every other man the whole way - a fifth
 	// less each try.)
 	const moved = (j: number, by: number) =>
-		j < j0 ? 0 : by * ease(Math.min(1, (times[j]! - t0) / span));
+		j < j0
+			? 0
+			: by * (theirs ? ease : goingIn)(Math.min(1, (times[j]! - t0) / span));
 	const clear = (by: number) => {
 		for (let j = j0; j <= last; j++) {
 			const f = inWin[j]!;

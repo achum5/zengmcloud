@@ -143,7 +143,8 @@ test("down with an offensive board he goes out from the rim with it", () => {
 	// (Laid to throw it from farther out than he got it, the longer he has it.)
 	const more = (dt: number, further: number) =>
 		boardOutOf(boardOutRow(dt), further) - boardOutOf(boardOutRow(dt), 0);
-	expect(more(0.5, 15)).toBe(0);
+	expect(more(0.5, 15)).toBeLessThanOrEqual(0);
+	expect(more(0.5, 2.5)).toBeGreaterThan(0);
 	expect(more(1.1, 6)).toBeGreaterThan(1);
 	expect(more(2.5, 16)).toBeGreaterThan(2);
 	expect(more(2.5, -5)).toBeLessThan(0.5);

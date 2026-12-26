@@ -114,16 +114,26 @@ describe("3D game: the man who gets the board goes up for it on the run", () => 
 		assert.closeTo(at(1000).y, p.y, 1e-9);
 		assert.closeTo(at(1850).x, spot.x, 1e-9);
 		assert.closeTo(at(1850).y, spot.y, 1e-9);
-		const pace = Math.hypot(v1.x, v1.y);
 		const speedAt = (t: number) => {
 			const a = at(t - 5);
 			const b = at(t + 5);
 			return { x: (b.x - a.x) / 0.01, y: (b.y - a.y) / 0.01 };
 		};
-		// (On at his pace from up to it till he has it.)
-		for (let t = 1420; t < 1840; t += 20) {
-			const s = speedAt(t);
-			assert.closeTo(Math.hypot(s.x, s.y), pace, 1e-6);
+		// (Taking it at 1.5 times his pace all the way less half of how he was
+		// going, as NBA men do.)
+		assert.closeTo(v1.x, (1.5 * (spot.x - p.x)) / 0.85 - v.x / 2, 1e-9);
+		assert.closeTo(v1.y, (1.5 * (spot.y - p.y)) / 0.85 - v.y / 2, 1e-9);
+		const pace = Math.hypot(v1.x, v1.y);
+		const last = speedAt(1840);
+		assert.closeTo(Math.hypot(last.x, last.y), pace, 0.05);
+		// (Pushing less and less all the way to it.)
+		let hard = Infinity;
+		for (let t = 1010; t < 1840; t += 20) {
+			const a = speedAt(t);
+			const b = speedAt(t + 5);
+			const push = Math.hypot(b.x - a.x, b.y - a.y);
+			assert.isBelow(push, hard + 1e-6);
+			hard = push;
 		}
 		// (No jerk of it: off as he was going, and pulling up after.)
 		let was = v;

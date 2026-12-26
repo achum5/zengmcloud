@@ -207,8 +207,12 @@ import { type BackUp, caromFrom, caromOf, downCost, farCost } from "./carom.ts";
 import {
 	type Hand as WhoseHand,
 	fightOver,
+	handsFor,
 	LEG_LEAST,
 	looseTo,
+	STAND_LOW,
+	standing,
+	takenBy,
 	tapOf,
 } from "./fight.ts";
 import {
@@ -1817,6 +1821,11 @@ const READ_MS = 180;
 // it he can still be on his way there, the last stride carrying him up.
 const REBOUND_READ = 1200;
 const BOARD_CARRY = 150;
+// (On his way to it no faster than this if he can still have it, ft/s: NBA
+// men's top speed on theirs, 7.5 at the median.)
+const BOARD_PACE = 7.5;
+// (Up off the floor at so much of what it hit it at.)
+const FLOOR_BACK = 0.7;
 // The jump ball: round the circle a step outside it (feet from the middle),
 // at these angles (degrees, from along the floor, the near sideline side
 // left open for the official, who throws it up facing the table) - the two
@@ -22672,7 +22681,14 @@ class Director {
 			return { x: rim.x + (Q.x - rim.x) * k, y: rim.y + (Q.y - rim.y) * k };
 		});
 		const his = dist(R, rim) * (this.teamOf(r) === d ? CAROM_CRASH : 1);
-		const drawn = caromFrom(shooter, release, shot, his, up);
+		const drawn = caromFrom(
+			shooter,
+			release,
+			shot,
+			his,
+			up,
+			this.teamOf(r) !== d,
+		);
 		return (f, down) => {
 			const is = caromOf(f.play, rim);
 			const me = dist(R, down);
@@ -25135,6 +25151,16 @@ class Director {
 		return { x: over.x + u.x * k, y: over.y + u.y * k };
 	}
 
+	// Let down on the floor, it is still in play at the top of its bounce.
+	private staysIn(from: Pt3, vel: Pt3): boolean {
+		const hit = Math.sqrt(
+			vel.z * vel.z + 2 * GRAVITY * Math.max(0, from.z - BALL_R),
+		);
+		const s = (vel.z + hit + 0.75 * FLOOR_BACK * hit) / GRAVITY;
+		const p = { x: from.x + vel.x * s, y: from.y + vel.y * s };
+		return dist(inPlay(p), p) < 0.5;
+	}
+
 	// Off the rim on its own, down to the floor where it comes down: where
 	// and when, and how high it comes up off it (what the hardwood leaves
 	// it).
@@ -25182,7 +25208,7 @@ class Director {
 			z: BALL_R,
 		};
 		this.fly(t, t + fall * 1000, start ?? from, at);
-		const up = 0.7 * (GRAVITY * fall - vel.z);
+		const up = FLOOR_BACK * (GRAVITY * fall - vel.z);
 		return {
 			at,
 			t: t + fall * 1000,
@@ -25522,14 +25548,27 @@ class Director {
 		// (No sooner than `least`, if it can be had that late - and if
 		// not, as soon as it can.)
 		const floors = least !== undefined && least - t > 40 ? [least - t, 0] : [0];
-		for (const floor of floors) {
+		// (And at a run he can catch it off, if it can be had so: flat out
+		// only to get to one he would not get to. No higher than he lets it
+		// come down first, or up off the floor: see fight.ts takenBy.)
+		const paces = out || tip ? [SPRINT] : [BOARD_PACE, SPRINT];
+		const under =
+			out || tip || blocked
+				? Infinity
+				: takenBy(dist(this.posOf(r), rim), hash01(r * 41 + 13, Math.round(t)));
+		const lets = under === 0 && this.staysIn(from, vel);
+		for (const [floor, pace] of lets
+			? []
+			: floors.flatMap((f) => paces.map((p) => [f, p] as const))) {
 			for (let ms = 40; ms <= 1600; ms += 20) {
 				const tau = ms / 1000;
 				const h = from.z + vel.z * tau - 0.5 * GRAVITY * tau * tau;
-				if (h > hands.u + 2.6 || ms < floor) {
+				if (h > hands.u + 2.6 || h > (under || Infinity) || ms < floor) {
 					continue;
 				}
-				if (h < hands.u + 0.3) {
+				// (Up for it, or once it is past that on his feet: fight.ts.)
+				const low = h < hands.u + 0.3 ? standing(h) : undefined;
+				if (h < hands.u + 0.3 && (out || tip || h < STAND_LOW)) {
 					break;
 				}
 				// He takes it out in front of him, facing the rim.
@@ -25539,12 +25578,13 @@ class Director {
 					break;
 				}
 				const top = t + ms;
-				const up = top - BOARD_TOP;
+				const lead = low ? FOUGHT_HANDS_MS : BOARD_TOP;
+				const up = top - lead;
 				const spot = this.boardSpot(
 					r,
 					c,
 					unitVec(rim, c),
-					hands.f,
+					low ? handsFor(low).f : hands.f,
 					up,
 					top,
 					ms,
@@ -25557,7 +25597,7 @@ class Director {
 				// there - and there by just before then: the last stride of his
 				// way there carries him up into it. (A shuffle of a few inches is
 				// quick, but no run is over in less than a quarter of a second.)
-				const by = top - BOARD_CARRY;
+				const by = top - Math.min(BOARD_CARRY, lead);
 				const plan = plans.find(({ cut, R, start }) => {
 					const d = dist(R, spot);
 					// On the spot as his run in gets there: up off the end of it,
@@ -25565,8 +25605,8 @@ class Director {
 					if (d < 0.3) {
 						return start + (d < 0.02 ? 0 : SETTLE_MS) <= by;
 					}
-					const v0 = cut ? 0 : this.carried(r, spot, start, SPRINT);
-					const need = Math.max(250, runMs(d, SPRINT, v0, BURST));
+					const v0 = cut ? 0 : this.carried(r, spot, start, pace);
+					const need = Math.max(250, runMs(d, pace, v0, BURST));
 					return start <= up && start + need <= by;
 				});
 				if (!plan) {
@@ -25601,15 +25641,20 @@ class Director {
 					spot,
 					this.goBy(r, spot, plan.start, d < 0.3 ? up : by, "run", f, BURST),
 				);
-				this.goUpFor(
-					r,
-					up,
-					spot,
-					team,
-					h - hands.u,
-					!blocked,
-					out || tip ? "rebound" : "board",
-				);
+				if (low) {
+					this.act(r, low, up, top + lead, { look: c });
+					this.free.set(r, Math.max(this.free.get(r) ?? 0, top + lead));
+				} else {
+					this.goUpFor(
+						r,
+						up,
+						spot,
+						team,
+						h - hands.u,
+						!blocked,
+						out || tip ? "rebound" : "board",
+					);
+				}
 				if (out) {
 					const at = { ...c, z: h };
 					this.fly(t, top, leaves ?? from, at);
