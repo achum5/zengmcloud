@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2284,
+		date: "2026-12-26",
+		text: "In 3D games, fast breaks are run more like the NBA's: the ball is pushed up the floor and given up near the basket more often, instead of thrown over everybody to a teammate running in for a layup, and a player who wins the ball takes off with it sooner.",
+	},
+	{
+		n: 2283,
+		date: "2026-12-26",
+		text: "Iowa's arena is in 3D: Carver-Hawkeye Arena in Iowa City as it is this season, its one big oval of seats sunk in the ground under the white trusses and round gold ducts, with this season's scoreboard and the long boards over the seats at their real sizes, the students' stand behind the basket, and its real section letters.",
+	},
+	{
+		n: 2282,
+		date: "2026-12-26",
+		text: "Ohio State's 3D arena is checked against photos taken inside it: the center scoreboard is a foot and a half wider and hangs a little higher, with the building's name standing on it in its real letters, the pale rim round its foot, and its open underside with the school's logo; and the sections' numbers are up on the suite level and over the lower rows.",
+	},
+	{
 		n: 2281,
 		date: "2026-12-26",
 		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, has steadier feet: a player standing still keeps his feet planted instead of taking little steps all the time. It also has more real jump shots in it, and arms no longer snap when a player puts the ball down off a catch.",
