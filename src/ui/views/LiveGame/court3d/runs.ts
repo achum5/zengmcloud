@@ -662,10 +662,19 @@ export const runMoveOr = (tr: Track, k: number): Move | undefined =>
 // (a second at 60 frames a second) is let go of; looked at again (played
 // back, a key play cut back to), it is made again, the same.
 const KEEP_SWEEPS = 60;
+// ... or a few frames, with more of them made than a moment of the game
+// looks at (the men round it, a few seconds either way): a part of the game
+// just in is gone through from end to end, every man's runs of it made on
+// the way, and there they all were for as long as the picture took to draw
+// KEEP_SWEEPS frames (41,000 runs, some 10 MB, in WebKit on a slow machine,
+// 2026-12-26).
+const KEEP_MOST = 128;
+const KEEP_SWEEPS_MOST = 4;
 export const sweepRuns = (): void => {
 	now += 1;
+	const keep = kept.size > KEEP_MOST ? KEEP_SWEEPS_MOST : KEEP_SWEEPS;
 	for (const chunk of kept) {
-		if (now - chunk.used > KEEP_SWEEPS) {
+		if (now - chunk.used > keep) {
 			kept.delete(chunk);
 			chunk.cols.made![chunk.at] = undefined;
 		}

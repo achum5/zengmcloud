@@ -634,6 +634,26 @@ const COMPAQ = {
 		seatFifth: "#17181d",
 	},
 } as const;
+// The Milwaukee Arena, the MECCA: tan and gold ones of plywood, red-brown pull-out
+// ones by the floor.
+const MECCA = {
+	stands: {
+		seat: "#70511f",
+		seatShell: "#70511f",
+		seatDark: "#5f441b",
+		seatThird: "#67572a",
+		seatUpper: "#61461c",
+		seatFourth: "#7a4517",
+		trim: "#2b5cab",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+} as const;
+const MILWAUKEE_ARENA = {
+	...MECCA,
+	stands: { ...MECCA.stands, trim: "#c9c1ac" },
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -764,6 +784,8 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"SAC|Sacramento": SACRAMENTO,
+	"MIL|Milwaukee|milwaukeeArena": MILWAUKEE_ARENA,
+	"MIL|Milwaukee|mecca": MECCA,
 	"HOU|Houston|summit": SUMMIT,
 	"HOU|Houston|summit87": SUMMIT,
 	"HOU|Houston|compaq99": COMPAQ,

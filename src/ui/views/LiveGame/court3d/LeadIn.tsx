@@ -2,6 +2,7 @@ import type { FaceConfig } from "facesjs";
 import { useLogoOnColor } from "../../../util/logoOnColor.ts";
 import {
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 	type ReactNode,
@@ -9,7 +10,7 @@ import {
 } from "react";
 import { PlayerPicture } from "../../../components/PlayerPicture.tsx";
 import { lightness, shade } from "./figure.ts";
-import type { LeadInBars } from "../../../../common/types.ts";
+import type { LeadInBars, LeadInCardSkin } from "../../../../common/types.ts";
 import {
 	calledAt,
 	cardOf,
@@ -24,15 +25,18 @@ import {
 	wipeAt,
 } from "./leadIn.ts";
 import { LeadInFeature, LeadInName, LeadInWipe } from "./LeadInFeature.tsx";
-import {
-	LeadInBar,
-	leadInBarOutMs,
-	type BarState,
-	type LeadInSite,
-} from "./LeadInBar.tsx";
+import { LeadInBar, type BarState, type LeadInSite } from "./LeadInBar.tsx";
+import { leadInBarOutMs } from "./leadInBarMoves.ts";
+import { inTeamColors, matchupBarOf } from "./broadcastOpen.ts";
 import type { OpenInfo } from "./LeadInDoors.tsx";
-import { cardFontsOf, cardSkinOf, LeadInStoryCard } from "./LeadInCard.tsx";
-import { addFonts } from "./CustomScoreBug.tsx";
+import { LeadInStoryCard } from "./LeadInCard.tsx";
+import {
+	BUILT_IN_SKIN,
+	cardFontsOf,
+	cardSkinOf,
+	paintFor,
+} from "./leadInSkin.ts";
+import { addFonts, family } from "./CustomScoreBug.tsx";
 import type { LeadInCard as LeadInCardData } from "../../../../common/leadInCards.ts";
 import { faceBox, headBox } from "./leadInHeads.ts";
 
@@ -88,6 +92,11 @@ export type LeadInStarter = {
 	jersey?: string;
 	// The team whose look those are (its jersey picture, see MyFace).
 	tid?: number;
+	// A side's star's, on his own card (see LeadInStar).
+	portrait?: string;
+	sub?: string;
+	label?: string;
+	rows?: LeadInStar["rows"];
 };
 
 // A side's star, in close and on his own card (see LeadInFeature.tsx).
@@ -169,10 +178,7 @@ const SANS = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
 const heavy = `"${HEAVY}", ${SANS}`;
 const bold = `"${BOLD}", ${SANS}`;
 
-const NAVY = "#0d1520";
-const PANEL = "rgba(13, 21, 32, 0.94)";
 const LIGHT = "#e9edf2";
-const DIM = "#9fb0c4";
 const EDGE = "#f37a1f";
 
 // A school's color on the graphics: its first - or, near black or near
@@ -284,9 +290,33 @@ export const openOf = (info: LeadInInfo): OpenInfo => {
 	};
 };
 
+// What the two bars below are drawn in: the game's own look, or a
+// broadcast's.
+const lookOf = (own: LeadInCardSkin | undefined) => {
+	const skin = { ...BUILT_IN_SKIN, ...own };
+	return {
+		...skin,
+		font: family(skin.font),
+		body: family(skin.bodyFont),
+		scale: skin.fontScale,
+		caps: skin.upper ? ("uppercase" as const) : undefined,
+	};
+};
+
 // THE MATCHUP BAR, low in the picture.
-const Side = ({ t, right }: { t: LeadInTeam | undefined; right: boolean }) => {
-	const c = mainOf(t);
+// (`skin`: its broadcast's look, for one with no graphic of its own for it -
+// see LeadInCardSkin.)
+const Side = ({
+	t,
+	right,
+	skin,
+}: {
+	t: LeadInTeam | undefined;
+	right: boolean;
+	skin: LeadInCardSkin | undefined;
+}) => {
+	const c = skin ? paintFor("teamMain", skin, t) : mainOf(t);
+	const look = lookOf(skin);
 	return (
 		<div
 			style={{
@@ -296,9 +326,13 @@ const Side = ({ t, right }: { t: LeadInTeam | undefined; right: boolean }) => {
 				gap: "0.6em",
 				minWidth: 0,
 				padding: "0.45em 0.8em",
-				background: `linear-gradient(${right ? 270 : 90}deg, ${shade(c, -0.35)} 0%, ${c} 18%, ${shade(c, -0.5)} 100%)`,
-				borderBottom: `0.22em solid ${t?.colors?.[1] ?? EDGE}`,
-				color: inkOn(c),
+				background: skin
+					? paintFor(look.team, skin, t)
+					: `linear-gradient(${right ? 270 : 90}deg, ${shade(c, -0.35)} 0%, ${c} 18%, ${shade(c, -0.5)} 100%)`,
+				borderBottom: skin
+					? undefined
+					: `0.22em solid ${t?.colors?.[1] ?? EDGE}`,
+				color: skin ? paintFor(look.teamInk, skin, t) : inkOn(c),
 			}}
 		>
 			<Logo t={t} size="3.6em" on={c} />
@@ -311,10 +345,10 @@ const Side = ({ t, right }: { t: LeadInTeam | undefined; right: boolean }) => {
 			>
 				<div
 					style={{
-						fontFamily: heavy,
-						fontSize: "2.5em",
+						fontFamily: look.font,
+						fontSize: `${2.5 * look.scale}em`,
 						lineHeight: 1,
-						textTransform: "uppercase",
+						textTransform: look.caps,
 						whiteSpace: "nowrap",
 						overflow: "hidden",
 						textOverflow: "ellipsis",
@@ -329,7 +363,7 @@ const Side = ({ t, right }: { t: LeadInTeam | undefined; right: boolean }) => {
 				</div>
 				<div
 					style={{
-						fontFamily: bold,
+						fontFamily: look.body,
 						fontSize: "1.05em",
 						lineHeight: 1.1,
 						opacity: 0.9,
@@ -408,71 +442,84 @@ const siteLine = (site: LeadInSite | undefined) =>
 		.filter(Boolean)
 		.join(" - ");
 
-const Matchup = ({ info, state }: { info: LeadInInfo; state: BarState }) => (
-	<Bar state={state} width="min(94cqw, 46em)">
-		{info.title ? (
+const Matchup = ({
+	info,
+	state,
+	skin,
+}: {
+	info: LeadInInfo;
+	state: BarState;
+	skin: LeadInCardSkin | undefined;
+}) => {
+	const look = lookOf(skin);
+	return (
+		<Bar state={state} width="min(94cqw, 46em)">
+			{info.title ? (
+				<div
+					style={{
+						background: look.head,
+						color: look.headInk,
+						textAlign: "center",
+						fontFamily: look.font,
+						fontSize: "1.15em",
+						letterSpacing: "0.08em",
+						textTransform: look.caps,
+						padding: "0.3em 1em 0.2em",
+						whiteSpace: "nowrap",
+						overflow: "hidden",
+						textOverflow: "ellipsis",
+						borderTop: `0.14em solid ${look.edge}`,
+					}}
+				>
+					{info.title}
+				</div>
+			) : null}
 			<div
 				style={{
-					background: NAVY,
-					textAlign: "center",
-					fontFamily: heavy,
-					fontSize: "1.15em",
-					letterSpacing: "0.08em",
-					textTransform: "uppercase",
-					padding: "0.3em 1em 0.2em",
-					whiteSpace: "nowrap",
-					overflow: "hidden",
-					textOverflow: "ellipsis",
-					borderTop: `0.14em solid ${EDGE}`,
+					display: "grid",
+					gridTemplateColumns: "1fr auto 1fr",
+					background: look.background,
 				}}
 			>
-				{info.title}
+				<Side t={info.teams[0]} right={false} skin={skin} />
+				<div
+					style={{
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "center",
+						padding: "0 0.8em",
+						background: look.head,
+						fontFamily: look.font,
+						fontSize: "1.5em",
+						color: look.headInk,
+					}}
+				>
+					AT
+				</div>
+				<Side t={info.teams[1]} right skin={skin} />
 			</div>
-		) : null}
-		<div
-			style={{
-				display: "grid",
-				gridTemplateColumns: "1fr auto 1fr",
-				background: PANEL,
-			}}
-		>
-			<Side t={info.teams[0]} right={false} />
-			<div
-				style={{
-					display: "flex",
-					alignItems: "center",
-					justifyContent: "center",
-					padding: "0 0.8em",
-					background: NAVY,
-					fontFamily: heavy,
-					fontSize: "1.5em",
-					color: LIGHT,
-				}}
-			>
-				AT
-			</div>
-			<Side t={info.teams[1]} right />
-		</div>
-		{siteLine(info.site) ? (
-			<div
-				style={{
-					background: NAVY,
-					textAlign: "center",
-					fontFamily: bold,
-					fontSize: "1.05em",
-					letterSpacing: "0.06em",
-					textTransform: "uppercase",
-					padding: "0.3em 1em 0.25em",
-					whiteSpace: "nowrap",
-					overflow: "hidden",
-					textOverflow: "ellipsis",
-				}}
-			>
-				{siteLine(info.site)}
-			</div>
-		) : null}
-	</Bar>
-);
+			{siteLine(info.site) ? (
+				<div
+					style={{
+						background: look.head,
+						color: look.headInk,
+						textAlign: "center",
+						fontFamily: look.body,
+						fontSize: "1.05em",
+						letterSpacing: "0.06em",
+						textTransform: look.caps,
+						padding: "0.3em 1em 0.25em",
+						whiteSpace: "nowrap",
+						overflow: "hidden",
+						textOverflow: "ellipsis",
+					}}
+				>
+					{siteLine(info.site)}
+				</div>
+			) : null}
+		</Bar>
+	);
+};
 
 // A SCHOOL'S STARTERS: each man's head over the bar, his number on a tab,
 // his name, his class and height.
@@ -480,19 +527,23 @@ const Starters = ({
 	t,
 	men,
 	state,
+	skin,
 }: {
 	t: LeadInTeam | undefined;
 	men: LeadInStarter[];
 	state: BarState;
+	skin: LeadInCardSkin | undefined;
 }) => {
-	const c = mainOf(t);
+	const c = skin ? paintFor("teamMain", skin, t) : mainOf(t);
+	const look = lookOf(skin);
 	return (
 		<Bar state={state} width="min(96cqw, 64em)">
 			<div
 				style={{
 					display: "grid",
 					gridTemplateColumns: `auto repeat(${Math.max(1, men.length)}, minmax(0, 1fr))`,
-					background: PANEL,
+					background: look.background,
+					color: look.ink,
 					borderTop: `0.16em solid ${c}`,
 					borderBottom: `0.16em solid ${c}`,
 				}}
@@ -503,17 +554,21 @@ const Starters = ({
 						alignItems: "center",
 						gap: "0.5em",
 						padding: "0.5em 0.9em",
-						background: `linear-gradient(90deg, ${shade(c, -0.3)}, ${shade(c, -0.62)})`,
-						color: inkOn(shade(c, -0.45)),
+						background: skin
+							? paintFor(look.team, skin, t)
+							: `linear-gradient(90deg, ${shade(c, -0.3)}, ${shade(c, -0.62)})`,
+						color: skin
+							? paintFor(look.teamInk, skin, t)
+							: inkOn(shade(c, -0.45)),
 					}}
 				>
 					<Logo t={t} size="3.2em" />
 					<div
 						style={{
-							fontFamily: heavy,
+							fontFamily: look.font,
 							fontSize: "1.55em",
 							lineHeight: 0.98,
-							textTransform: "uppercase",
+							textTransform: look.caps,
 							whiteSpace: "nowrap",
 						}}
 					>
@@ -588,10 +643,11 @@ const Starters = ({
 										minWidth: "1.9em",
 										padding: "0.12em 0.3em",
 										textAlign: "center",
-										fontFamily: heavy,
+										fontFamily: look.font,
 										fontSize: "1.05em",
 										lineHeight: 1,
-										background: NAVY,
+										background: look.head,
+										color: look.headInk,
 										border: `1px solid ${c}`,
 										borderRadius: "0.2em",
 									}}
@@ -601,8 +657,8 @@ const Starters = ({
 							) : null}
 							<div
 								style={{
-									fontFamily: heavy,
-									textTransform: "uppercase",
+									fontFamily: look.font,
+									textTransform: look.caps,
 									lineHeight: 1,
 									whiteSpace: "nowrap",
 									overflow: "hidden",
@@ -617,10 +673,10 @@ const Starters = ({
 							<div
 								style={{
 									marginTop: "0.3em",
-									fontFamily: bold,
+									fontFamily: look.body,
 									fontSize: "1.05em",
-									color: DIM,
-									textTransform: "uppercase",
+									color: look.dim,
+									textTransform: look.caps,
 									whiteSpace: "nowrap",
 									overflow: "hidden",
 									textOverflow: "ellipsis",
@@ -650,6 +706,7 @@ export const LeadIn = ({
 	info,
 	tickRef,
 	upYet,
+	matchupUp = false,
 	brief = false,
 	at = graphicAt,
 }: {
@@ -659,6 +716,7 @@ export const LeadIn = ({
 	// What was up before the arena, and a brief one or not (see leadIn.ts
 	// LeadInPace).
 	upYet?: LeadInPace["upYet"];
+	matchupUp?: boolean;
 	brief?: boolean;
 	// What is up at its time t: over the 3D court's shots (leadIn.ts
 	// graphicAt), or before them (see leadInFront.ts frontGraphic). (`pace`:
@@ -680,6 +738,7 @@ export const LeadIn = ({
 		cards,
 		brief,
 		...(upYet ? { upYet } : {}),
+		matchupUp,
 	};
 	// (Wiped to or from a star's card, and how long into it as it came on;
 	// the cards coming up.)
@@ -723,10 +782,7 @@ export const LeadIn = ({
 	// A network's own bars, if it has them (see LeadInBars): the matchup's
 	// with a title row if there's a title to put in it.
 	const bars = info.bars;
-	const matchupBar =
-		info.barTitle && bars?.matchupTitled
-			? bars.matchupTitled
-			: (bars?.matchup ?? bars?.matchupTitled);
+	const matchupBar = matchupBarOf(bars, !!info.barTitle);
 	// Both sides' starters on one graphic, up over both their looks - or
 	// each side's on its own.
 	const lineupsBar = bars?.lineups;
@@ -737,6 +793,13 @@ export const LeadIn = ({
 		? undefined
 		: (bars?.startersHome ?? bars?.starters);
 	const startersBars = [awayBar, homeBar] as const;
+	// (The same ones from one drawing to the next: a bar begins again with a
+	// new one.)
+	const [nameBar, starBar, wipeBar] = useMemo(
+		() =>
+			[bars?.name, bars?.star, bars?.wipe].map((b) => inTeamColors(b, bars)),
+		[bars],
+	);
 	// (Down and gone.)
 	useEffect(() => {
 		const was = up.was;
@@ -748,7 +811,9 @@ export const LeadIn = ({
 				? matchupBar
 				: was === "starters0" || was === "starters1"
 					? (lineupsBar ?? (was === "starters0" ? awayBar : homeBar))
-					: undefined;
+					: was === "key0" || was === "key1"
+						? nameBar
+						: undefined;
 		const id = setTimeout(
 			() => {
 				setUp((u) => (u.was === undefined ? u : { now: u.now }));
@@ -756,7 +821,7 @@ export const LeadIn = ({
 			own ? leadInBarOutMs(own) + 40 : 320,
 		);
 		return () => clearTimeout(id);
-	}, [up.was, matchupBar, lineupsBar, awayBar, homeBar]);
+	}, [up.was, matchupBar, lineupsBar, awayBar, homeBar, nameBar]);
 
 	const stateOf = (g: LeadInGraphic): BarState =>
 		up.now === g ? "in" : up.was === g ? "out" : "hidden";
@@ -768,6 +833,19 @@ export const LeadIn = ({
 		void addFonts(cardFontsOf(cardSkinOf(info.bars), info.bars));
 	}, [info.bars]);
 	const cardsUp = [cardOf(up.now), cardOf(up.was)];
+	// (A side's star's own graphics: his team as both, he the one man of
+	// both.)
+	const hisOf = (side: 0 | 1) => {
+		const t = info.teams[side];
+		const star = info.stars?.[side];
+		const men: LeadInStarter[] = star
+			? [{ ...star, ...(star.sub ? { cls: star.sub } : {}) }]
+			: [];
+		return {
+			teams: [t, t] as [LeadInTeam | undefined, LeadInTeam | undefined],
+			starters: [men, men] as [LeadInStarter[], LeadInStarter[]],
+		};
+	};
 	return (
 		<div
 			style={{
@@ -789,12 +867,19 @@ export const LeadIn = ({
 					state={stateOf("matchup")}
 				/>
 			) : stateOf("matchup") !== "hidden" ? (
-				<Matchup info={info} state={stateOf("matchup")} />
+				<Matchup info={info} state={stateOf("matchup")} skin={cardSkin} />
 			) : null}
 			{([0, 1] as const).map((side) => {
 				const star = info.stars?.[side];
 				const st = stateOf(side === 0 ? "key0" : "key1");
-				return star && st !== "hidden" ? (
+				return star && nameBar ? (
+					<LeadInBar
+						key={`n${side}`}
+						style={nameBar}
+						{...hisOf(side)}
+						state={st}
+					/>
+				) : star && st !== "hidden" ? (
 					<LeadInName
 						key={`n${side}`}
 						star={star}
@@ -808,7 +893,18 @@ export const LeadIn = ({
 			    picture in and drawn before it is cut to. Gone with the cut.) */}
 			{([0, 1] as const).map((side) => {
 				const star = info.stars?.[side];
-				return star && (soon || up.now === "feat0" || up.now === "feat1") ? (
+				const near = soon || up.now === "feat0" || up.now === "feat1";
+				return star && near && starBar ? (
+					<LeadInBar
+						key={`f${side}`}
+						style={starBar}
+						{...hisOf(side)}
+						state={
+							up.now === (side === 0 ? "feat0" : "feat1") ? "in" : "hidden"
+						}
+						full
+					/>
+				) : star && near ? (
 					<LeadInFeature
 						key={`f${side}`}
 						star={star}
@@ -873,10 +969,19 @@ export const LeadIn = ({
 						t={t}
 						men={info.starters[side]}
 						state={st}
+						skin={cardSkin}
 					/>
 				);
 			})}
-			{wipe ? (
+			{wipe && wipeBar ? (
+				<LeadInBar
+					key={wipe.at}
+					style={wipeBar}
+					{...hisOf(wipe.side)}
+					state="in"
+					full
+				/>
+			) : wipe ? (
 				<LeadInWipe
 					key={wipe.at}
 					t={info.teams[wipe.side]}

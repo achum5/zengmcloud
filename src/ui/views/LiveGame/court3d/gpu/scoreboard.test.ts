@@ -291,6 +291,11 @@ const NAMES = new Set([
 	"summitRed",
 	"summitBlue",
 	"summitDim",
+	"meccaFace",
+	"meccaOver",
+	"meccaUnder",
+	"meccaEnd",
+	"meccaDark",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

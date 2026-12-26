@@ -19,6 +19,7 @@ import { signPic } from "./oldBoards.ts";
 import { palaceBoardPicture } from "./palaceBoards.ts";
 import { reunionBoardPicture } from "./reunionBoards.ts";
 import { marketBoardPicture } from "./marketBoards.ts";
+import { meccaBoardPicture } from "./meccaBoards.ts";
 import { summitBoardPicture } from "./summitBoards.ts";
 
 // THE SPECTRUM'S BOARDS (see oldBoards.ts): the faces of bulbs in a cream rim
@@ -326,7 +327,8 @@ export const rimBoardPicture = (
 				memorialBoardPicture(name, teams, logo, live) ??
 				reunionBoardPicture(name, teams, logo, live) ??
 				marketBoardPicture(name, teams, logo, live) ??
-				summitBoardPicture(name, teams, logo, live)
+				summitBoardPicture(name, teams, logo, live) ??
+				meccaBoardPicture(name, teams, live)
 			);
 	}
 };

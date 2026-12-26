@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2267,
+		date: "2026-12-26",
+		text: "Maryland's arena is in 3D: the Xfinity Center in College Park as it is this season, with the student wall behind the right basket, the new scoreboard at its real size, the club armchairs behind the other basket, and its real section, row and seat numbers.",
+	},
+	{
+		n: 2266,
+		date: "2026-12-26",
+		text: "The Tale of the Tape is gone from 3D game lead-ins. The camera now stays on the players warming up, with nothing over them.",
+	},
+	{
+		n: 2265,
+		date: "2026-12-26",
+		text: "The Bucks' first home is in 3D: the Milwaukee Arena, later the MECCA, in every Bucks home game of the 1968-69 to 1987-88 seasons, with its own scoreboard over the middle, its stepped arch roof, its real section numbers, and the painted MECCA floor from 1977-78 on.",
+	},
+	{
+		n: 2264,
+		date: "2026-12-26",
+		text: "3D games use less of a phone's memory: each part of a game used to leave a copy of the game's own code behind once it was built, more and more of them as the game went on. That means fewer slow spells and page reloads late in a game.",
+	},
+	{
+		n: 2263,
+		date: "2026-12-26",
+		text: "In 3D games with real Team Info, the lead-in now opens like the broadcast the game is on: its own title, matchup screen, wipes and player cards, for each national network, each team's own local broadcast and college networks. Press Apply Team Info again to get them. Leagues without Team Info keep the usual opening.",
+	},
+	{
 		n: 2262,
 		date: "2026-12-26",
 		text: "Face Aging: made-up players now visibly get older, the way real ones do. Young players look more serious, big hair is often cut short around thirty, hairlines go back a little, lines deepen, and more veterans smile, wear a headband or shave their heads. Players already in your league change from the next preseason on. Sons and brothers get more natural faces, running Face aging in the Danger Zone twice no longer ages anybody twice, and a player's eyes keep their color in 3D as he ages.",

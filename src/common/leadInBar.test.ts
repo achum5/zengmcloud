@@ -1,5 +1,10 @@
 import { assert, describe, test } from "vitest";
-import { parseLeadInBars, placeWord } from "./leadInBar.ts";
+import {
+	leadInURLs,
+	mapLeadInURLs,
+	parseLeadInBars,
+	placeWord,
+} from "./leadInBar.ts";
 import { parseNationalBroadcasts } from "./nationalBroadcasts.ts";
 
 // A network's lead-in bars as a file gives them: the matchup bar with a
@@ -173,6 +178,84 @@ describe("parseLeadInBars", () => {
 			const out = parseLeadInBars(raw);
 			assert.isString(out);
 			assert.match(out as string, wrong);
+		}
+	});
+
+	test("an opening of its own: its title, its picture of the teams, over the city", async () => {
+		const part = (image: string) => ({
+			width: 1920,
+			height: 1080,
+			ms: 3000,
+			pieces: [
+				{
+					show: "image",
+					image,
+					x: 0,
+					y: 0,
+					w: 1920,
+					h: 1080,
+					bleeds: true,
+					in: { moves: [{ t: 0, turn: 20, swing: -40 }, { t: 400 }] },
+					loop: { moves: [{ t: 0 }, { t: 5000, scale: 1.05 }] },
+				},
+				{
+					show: "logo",
+					side: "home",
+					ink: "home1",
+					inkAs: "edges",
+					x: 0,
+					y: 0,
+					w: 10,
+					h: 10,
+				},
+			],
+		});
+		const leadIn = {
+			open: {
+				title: part("https://example.com/title.webp"),
+				hold: part("https://example.com/hold.webp"),
+				over: "city",
+				image: "https://example.com/arena.webp",
+			},
+			star: {
+				...part("https://example.com/star.webp"),
+				pieces: [
+					{ show: "portrait", side: "away", slot: 0, x: 0, y: 0, w: 9, h: 9 },
+				],
+			},
+		};
+		const out = parseLeadInBars(leadIn);
+		assert.deepStrictEqual(out, leadIn as any);
+		assert.deepStrictEqual(
+			leadInURLs(out as any)
+				.map((x) => x.url)
+				.sort(),
+			["arena", "hold", "title"].map((x) => `https://example.com/${x}.webp`),
+		);
+		const mapped = await mapLeadInURLs(out as any, async (url) =>
+			url.includes("arena") ? undefined : url.replace("example", "kept"),
+		);
+		assert.strictEqual(
+			mapped.open?.title?.pieces[0]!.image,
+			"https://kept.com/title.webp",
+		);
+		assert.strictEqual(
+			mapped.open?.hold?.pieces[0]!.image,
+			"https://kept.com/hold.webp",
+		);
+		assert.isUndefined(mapped.open?.image);
+
+		// (Its matchup bar over the city needs nothing more.)
+		assert.deepStrictEqual(parseLeadInBars({ open: { over: "city" } }), {
+			open: { over: "city" },
+		});
+		for (const [open, wrong] of [
+			[{}, /"title" or a "hold"/],
+			[{ over: "sea" }, /"over" should be "city"/],
+			[{ intro: bar }, /unknown field "intro"/],
+			[{ title: { ...bar, ms: 50 } }, /title: "ms" should be/],
+		] as const) {
+			assert.match(parseLeadInBars({ open }) as string, wrong);
 		}
 	});
 

@@ -9699,9 +9699,116 @@ def build_summit():
     return None, 57.0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "bolster": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit)}
+# The Milwaukee Arena's, the MECCA's from 1974 (STYLE=meccaCube, meccaCorner): over
+# the middle a case of four equal sides, a lit sign over each, its face leaning in
+# to a foot with a smaller sign, loudspeakers on it; over either end a long thin one
+# facing in, a big letter at each of its ends. Off the empty hall's photos of 1987
+# and 1994, their cameras solved from the court's lines, 2026-12-26. Before those
+# at the ends, a dark one on the walls of two corners across from each other, over
+# the last rows (film of about 1971).
+MECCA = {
+    # (The case: half as wide as far down as it stands upright, its foot's half.)
+    "half": (7.85, 6.1),
+    # (Its lowest edge, where the face ends, where it bends, the sign's foot, top.)
+    "z": (25.9, 28.0, 35.6, 37.7, 40.9),
+    # (Half how wide, foot, top.)
+    "over": (7.35, 38.1, 40.6),
+    "under": (3.85, 26.05, 27.35),
+    # (The ends': how far out, half how wide, foot, top.)
+    "ends": (73.0, 10.2, 38.9, 42.3),
+    # (The corners': its middle, the way along its wall, half how wide, foot, top.)
+    "corner": ((122.6, 103.9), (57.8, -29.7), 12.0, 37.2, 41.1),
+    "up": 85.0,
+}
+
+
+def build_mecca():
+    V = MECCA
+    a, b = V["half"]
+    zf, z0, zk, zs, zt = V["z"]
+    ring = lambda d, z: [(CX + x * d, CY + y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # noqa: E731
+    slope = math.hypot(zk - z0, a - b)
+    tall = slope + zs - zk
+    bend = slope / tall
+    region("meccaFace", 2 * a, tall, "main", px=26)
+    region("meccaOver", 2 * V["over"][0], V["over"][2] - V["over"][1], "name", px=24)
+    region("meccaUnder", 2 * V["under"][0], V["under"][2] - V["under"][1], "name", px=28)
+    u = b / a / 2
+    for o in WAYS:
+        flat = lambda d0, w0, e0, d1, w1, e1, mat: face([out_at(o, d0, -w0, e0), out_at(o, d0, w0, e0), out_at(o, d1, w1, e1), out_at(o, d1, -w1, e1)], mat, (*o, 0))  # noqa: E731, B023
+        flat(a, a, zs, a, a, zt, "deck")
+        # (One picture over the bend, in the face's own feet.)
+        picture("meccaFace", o, (b, b, z0), (a, a, zk), proud=0.0, uvs=[(0.5 - u, 0), (0.5 + u, 0), (1, bend), (0, bend)])
+        picture("meccaFace", o, (a, a, zk), (a, a, zs), proud=0.0, uvs=[(0, bend), (1, bend), (1, 1), (0, 1)])
+        flat(b, b, zf, b, b, z0, "back")
+        for reg in ("over", "under"):
+            w, y0, y1 = V[reg]
+            d = a if reg == "over" else b
+            picture(f"mecca{reg.title()}", o, (d, w, y0), (d, w, y1), proud=0.08)
+        # Two loudspeakers on it: a dark mouth in a pale shell.
+        for x in (-4.4, 4.4):
+            mouth = [(x + sx * 1.9, z) for sx, z in ((-1, 41.6), (1, 41.6), (1, 43.4), (-1, 43.4))]
+            throat = [(x + sx * 0.6, z) for sx, z in ((-1, 41.2), (1, 41.2), (1, 42.4), (-1, 42.4))]
+            face([out_at(o, 7.2, *p) for p in mouth], "truss", (*o, 0))
+            for z in (41.8, 42.6):
+                face([out_at(o, 7.25, x + sx * 1.6, e) for sx, e in ((-1, z), (1, z), (1, z + 0.6), (-1, z + 0.6))], "grille", (*o, 0))
+            for i in range(4):
+                j = (i + 1) % 4
+                n = ((0, -1), (1, 0), (0, 1), (-1, 0))[i]
+                face([out_at(o, 7.2, *mouth[i]), out_at(o, 7.2, *mouth[j]), out_at(o, 4.6, *throat[j]), out_at(o, 4.6, *throat[i])], "truss", (o[1] * n[0], -o[0] * n[0], n[1]))
+            face([out_at(o, 7.6, x - 2.0, zt), out_at(o, 7.6, x + 2.0, zt), out_at(o, 7.2, x + 1.9, 41.6), out_at(o, 7.2, x - 1.9, 41.6)], "truss", (*o, 0.5))
+    face(ring(a, zt), "deck", (0, 0, 1))
+    # Its foot, open underneath.
+    rim, hole = ring(b, zf), ring(b - 0.9, zf)
+    for i in range(4):
+        j = (i + 1) % 4
+        face([rim[i], rim[j], hole[j], hole[i]], "back", (0, 0, -1))
+        ox, oy = outward(hole[i][:2], hole[j][:2])
+        face([hole[i], hole[j], (*hole[j][:2], zf + 2.0), (*hole[i][:2], zf + 2.0)], "bezel", (-ox, -oy, 0))
+    face([(x, y, zf + 2.0) for x, y, _ in hole], "bezel", (0, 0, -1))
+    # The loudspeaker in the middle, up to its cable.
+    oriented_box((CX, CY, 42.8), (1, 0, 0), (0, 1, 0), (0, 0, 1), 1.3, 1.3, 1.9, ("cabinet", "cabinet"))
+    cap = ring(1.4, 44.7)
+    for i in range(4):
+        j = (i + 1) % 4
+        ox, oy = outward(cap[i][:2], cap[j][:2])
+        face([cap[i], cap[j], (CX, CY, 46.0)], "truss", (ox, oy, 0.8))
+    rod((CX, CY, 45.8), (CX, CY, V["up"]), 0.1, "cable", 4)
+    wires(6.0, zt, V["up"], 0.07)
+
+    def hung(reg, c, o, half, y0, y1, deep):
+        """A thin one at c, facing along o."""
+        at = lambda e, x, z: (CX + c[0] + o[0] * e + o[1] * x, CY + c[1] + o[1] * e - o[0] * x, z)  # noqa: E731
+        p = [(-half, y0), (half, y0), (half, y1), (-half, y1)]
+        SIDES.append((face([at(0.05, *q) for q in p], "screen", (*o, 0), uvs=WHOLE), reg))
+        q = [(x + (0.15 if x > 0 else -0.15), z + (0.15 if z > y0 else -0.15)) for x, z in p]
+        face([at(0.0, *r) for r in q], "housing", (*o, 0))
+        face([at(-deep, *r) for r in q], "housing", (-o[0], -o[1], 0))
+        for i, n in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
+            r, t = q[i], q[(i + 1) % 4]
+            face([at(0.0, *r), at(0.0, *t), at(-deep, *t), at(-deep, *r)], "housing", (o[1] * n[0], -o[0] * n[0], n[1]))
+        return at
+
+    if STYLE == "meccaCorner":
+        (x, y), (tx, ty), half, y0, y1 = V["corner"]
+        m = math.hypot(tx, ty)
+        region("meccaDark", 2 * half, y1 - y0, "main", px=26)
+        for s in (1, -1):
+            o = (s * ty / m, -s * tx / m)
+            hung("meccaDark", (s * x + o[0] * 0.9, s * y + o[1] * 0.9), o, half, y0, y1, 0.7)
+        return None, zf
+    d, half, y0, y1 = V["ends"]
+    region("meccaEnd", 2 * half, y1 - y0, "main", px=26)
+    for s in (1, -1):
+        at = hung("meccaEnd", (s * d, 0.0), (-s, 0), half, y0, y1, 1.6)
+        for x in (-half + 1.5, 0.0, half - 1.5):
+            rod(at(-0.8, x, y1), at(-0.8, x, V["up"]), 0.07, "cable", 4)
+    return None, zf
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs, "brim": build_brim, "pillow": build_pillow, "hopper": build_hopper, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "marketLamps": build_market, "marketVideo": build_market, **dict.fromkeys(("summitLamps", "summitVideo", "compaqVideo"), build_summit), "meccaCube": build_mecca, "meccaCorner": build_mecca, "bolster": build_pillow}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024, "marketLamps": 1024, "marketVideo": 1024, "summitLamps": 1024, "summitVideo": 1024, "compaqVideo": 1024, "meccaCube": 1024, "meccaCorner": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -9861,6 +9968,11 @@ if STYLE.startswith(("summit", "compaq")):
         add_spot("rows", (CX + sx * 40, 25, 60), (CX + sx * 150, 25, 66), 60000, 70, 0.8)
     for sy in (-1, 1):
         add_spot("rows", (CX, 25, 60), (CX, 25 + sy * 93, 32), 40000, 80, 0.8)
+if STYLE.startswith("mecca"):
+    # (Those over the ends and in the corners: what the floor and the rows give.)
+    for sx in (-1, 1):
+        add_spot("rows", (CX + sx * 30, 25, 58), (CX + sx * 73, 25, 40), 25000, 60, 0.8)
+        add_spot("rows", (CX + sx * 96, 25 + sx * 62, 58), (CX + sx * 122, 25 + sx * 104, 39), 30000, 60, 0.8)
 if STYLE.startswith("arco"):
     # (The backs of its corners' boards: the floodlights out over the stands.)
     for sx in (-1, 1):

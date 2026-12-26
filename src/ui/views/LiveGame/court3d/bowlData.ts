@@ -699,6 +699,27 @@ const SUMMIT = {
 };
 const COMPAQ = { ...SUMMIT, concreteL: "#9a8d62" };
 const SUMMIT_FLOOR = { side: 6, end: 8, color: "#8a8983" };
+const MECCA = {
+	cream: "#cdc5b0",
+	plaster: "#bfb296",
+	pilaster: "#3b3c3a",
+	panel: "#8c8778",
+	gold: "#bdb196",
+	trim: "#2b5cab",
+	tread: "#4b4640",
+	riser: "#4b4640",
+	slab: "#83807a",
+	concreteL: "#6a675f",
+	tunnelWall: "#232326",
+	woodLight: "#b98d58",
+	woodDark: "#33261c",
+	steel: "#33363a",
+	ceiling: "#857c64",
+};
+const MECCA_FLOOR = { side: 6, end: 8, color: "#8a8983" };
+const bucksFrom = (from: number, to: number) => [
+	{ abbrev: "MIL", region: "Milwaukee", from, to },
+];
 const rocketsFrom = (from: number, to: number) => [
 	{ abbrev: "HOU", region: "Houston", from, to },
 ];
@@ -1614,6 +1635,32 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3f3e40",
 		},
 		board: "lantern",
+	},
+	// The Milwaukee Arena (the Bucks' from their first fall, 1968, to the spring of
+	// 1988; the MECCA's from 1974), off a dozen photos of the hall of 1985 to 1994,
+	// its own seating chart, drawn to scale, and stills of games of 1971 to 1985: a
+	// low bowl under a stepped arch, stands of their own over both long sides, a
+	// case of lamps over the middle. Its fronts pale and a dark board in two of its
+	// corners at first; its fronts blue and a thin board over either end (seen in
+	// 1987; when they came isn't known: with the name here).
+	milwaukeeArena: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "mecca",
+		homes: bucksFrom(1969, 1974),
+		colors: { ...MECCA, trim: "#c9c1ac" },
+		floor: MECCA_FLOOR,
+		board: "meccaCorner",
+	},
+	mecca: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: bucksFrom(1975, 1988),
+		colors: MECCA,
+		floor: MECCA_FLOOR,
+		board: "meccaCube",
 	},
 	// The Summit (the Rockets' from its first fall, 1975, to the spring of 2003; the
 	// Compaq Center from 1998), off photos of games and of the empty hall of 1990,

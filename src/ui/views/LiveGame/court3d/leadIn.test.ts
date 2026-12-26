@@ -88,7 +88,7 @@ describe("the broadcast's lead-in", () => {
 		assert.strictEqual(showEndsAt(0, plan), 9000 + CORE_MS);
 	});
 
-	test("the first story card over the warm-ups, the rest as it goes round; those up before the arena not up again", () => {
+	test("no story card till it goes round, the warm-ups clear; those up before the arena not up again first", () => {
 		const ups = (upYet?: number) => {
 			const order: string[] = [];
 			for (let t = 0; t < CORE_MS + LOOP_MS; t += 50) {
@@ -100,24 +100,21 @@ describe("the broadcast's lead-in", () => {
 			return order;
 		};
 		const rest = ["key0", "key1", "feat0", "feat1", "starters0", "starters1"];
-		assert.deepEqual(ups(), [
-			"matchup",
-			"card0",
-			...rest,
-			"matchup",
-			"card1",
-			"card2",
-		]);
-		assert.deepEqual(ups(2), [
-			"matchup",
-			"card2",
-			...rest,
-			"matchup",
-			"card0",
-			"card1",
-		]);
-		// (All of them up already: the matchup on over the warm-ups.)
-		assert.deepEqual(ups(3), ["matchup", ...rest, "matchup", "card0", "card1"]);
+		assert.deepEqual(ups(), ["matchup", ...rest, "matchup", "card0", "card1"]);
+		assert.deepEqual(ups(2), ["matchup", ...rest, "matchup", "card2", "card0"]);
+		for (let t = 0; t < CORE_MS; t += 100) {
+			if (segAt(t).kind === "floor") {
+				assert.isUndefined(graphicAt(t, { cards: 3 }));
+			}
+		}
+
+		// (The matchup bar up already, over the city: not over the building too.)
+		const core = new Set<string | undefined>();
+		for (let t = 0; t < CORE_MS; t += 100) {
+			core.add(graphicAt(t, { cards: 2, matchupUp: true }));
+		}
+		assert.isFalse(core.has("matchup"));
+		assert.isFalse(core.has("card0"));
 	});
 
 	test("wiped to and from each star's card, in his side's colors, all of it covered at the cut", () => {
