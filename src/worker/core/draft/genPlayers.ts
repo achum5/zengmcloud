@@ -1,4 +1,5 @@
 import { PLAYER } from "../../../common/constants.ts";
+import { settleFace } from "../../util/face.ts";
 import { finances, player, realRosters } from "../index.ts";
 import { genCollegeRecruits } from "../college/offseason.ts";
 import genPlayersWithoutSaving from "./genPlayersWithoutSaving.ts";
@@ -96,6 +97,7 @@ const genPlayers = async (
 
 	for (const p of players) {
 		await idb.cache.players.add(p);
+		settleFace(p);
 
 		// idb.cache.players.add will create the "pid" property, transforming PlayerWithoutKey to Player
 		// @ts-expect-error

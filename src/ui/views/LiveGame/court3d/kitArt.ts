@@ -103,6 +103,29 @@ export const ART_LETTERS: readonly GlyphRow[] = [
 export const ART_H_BACK = 460;
 export const ART_BACK_DIGITS: GlyphRow = { ...ART_DIGITS, y: 426 };
 
+// THE MARKS ON HIS CHEST, DRAWN BIG: what is printed small by his neck - the
+// maker's mark, a sponsor's patch, a tribute's - is a few pixels of the
+// jersey, too few for a portrait of him, where it is most of what shows. So
+// a picture may carry each again in the space between its swatches, at its
+// true shape and as big as fits, and say in a strip of squares under the
+// settings' where on the jersey it is printed (its box there: across from
+// the front panel's edge, down, wide, tall). The 3D game has no use for
+// them; a portrait takes the small one off and draws the big one in its
+// place (see portraitJersey.ts).
+export const ART_MARKS = {
+	xs: [33, 97, 161],
+	y: 280,
+	w: 38,
+	h: 24,
+	squares: { x: 8, y: 318 },
+} as const;
+export type KitMark = {
+	// The big one's box on the picture, in the picture's own pixels...
+	drawn: readonly [x: number, y: number, w: number, h: number];
+	// ... and the small one's on the jersey, in the template's.
+	at: readonly [x: number, y: number, w: number, h: number];
+};
+
 // Where his number and name go and how big, against the usual (see
 // LETTERING in sculpt.ts): sizes times the usual, heights in torso lengths
 // up from the usual, the number on his chest across from his right edge of
@@ -216,6 +239,8 @@ export type KitArt = {
 	// ... and those his back is set in, where its digits aren't the same.
 	backGlyphs?: Glyphs;
 	fit?: KitFit;
+	// Its chest's marks, drawn big (see ART_MARKS).
+	marks?: KitMark[];
 };
 
 // How a band wraps round him: the garment's half-width (a) and half-depth
@@ -460,6 +485,138 @@ const fitBytes = (fit: KitFit) => [
 	...(fit.neck ? NECK_KEYS.map((key) => neckByte(key, fit.neck![key])) : []),
 ];
 
+// One square of a strip: its byte in or out of a picture's pixels (the
+// square's corner in the template's).
+const writeSquare = (
+	data: Uint8ClampedArray,
+	width: number,
+	scale: number,
+	x: number,
+	y: number,
+	b: number,
+) => {
+	const S = ART_SETTINGS.size * scale;
+	for (let yy = y * scale; yy < y * scale + S; yy++) {
+		for (let xx = x * scale; xx < x * scale + S; xx++) {
+			const o = (yy * width + xx) * 4;
+			data[o] = b;
+			data[o + 1] = 255 - b;
+			data[o + 2] = FIT_MARK;
+			data[o + 3] = 255;
+		}
+	}
+};
+const readSquare = (
+	data: Uint8ClampedArray,
+	width: number,
+	scale: number,
+	atX: number,
+	atY: number,
+): number | undefined => {
+	const S = ART_SETTINGS.size * scale;
+	const x0 = atX * scale + S / 4;
+	const y0 = atY * scale + S / 4;
+	let r = 0;
+	let g = 0;
+	let b = 0;
+	let n = 0;
+	for (let y = Math.floor(y0); y < y0 + S / 2; y++) {
+		for (let x = Math.floor(x0); x < x0 + S / 2; x++) {
+			const o = (y * width + x) * 4;
+			if (data[o + 3]! < 200) {
+				return undefined;
+			}
+			r += data[o]!;
+			g += data[o + 1]!;
+			b += data[o + 2]!;
+			n++;
+		}
+	}
+	r /= n;
+	g /= n;
+	b /= n;
+	return Math.abs(r + g - 255) <= 8 && Math.abs(b - FIT_MARK) <= 12
+		? Math.round((r + 255 - g) / 2)
+		: undefined;
+};
+
+// A mark's box as its four squares, and back: each side from where, and how
+// many of the template's pixels a step.
+const MARK_BYTES = [
+	[ART_PANELS.front.x, 0.4],
+	[0, 0.25],
+	[0, 1 / 6],
+	[0, 1 / 6],
+] as const;
+const markSquare = (i: number, side: number) =>
+	ART_MARKS.squares.x + (i * MARK_BYTES.length + side) * ART_SETTINGS.size;
+export const writeMarkBox = (
+	data: Uint8ClampedArray,
+	width: number,
+	scale: number,
+	i: number,
+	at: KitMark["at"],
+) => {
+	for (const [side, [from, step]] of MARK_BYTES.entries()) {
+		writeSquare(
+			data,
+			width,
+			scale,
+			markSquare(i, side),
+			ART_MARKS.squares.y,
+			clampTo(Math.round((at[side]! - from) / step), 0, 255),
+		);
+	}
+};
+
+const readMarks = (
+	data: Uint8ClampedArray,
+	width: number,
+	scale: number,
+): KitMark[] => {
+	const marks: KitMark[] = [];
+	for (const [i, x0] of ART_MARKS.xs.entries()) {
+		const at = MARK_BYTES.map(([from, step], side) => {
+			const b = readSquare(
+				data,
+				width,
+				scale,
+				markSquare(i, side),
+				ART_MARKS.squares.y,
+			);
+			return b === undefined ? Number.NaN : from + b * step;
+		});
+		if (at.some((v) => Number.isNaN(v)) || at[2]! <= 0 || at[3]! <= 0) {
+			continue;
+		}
+		let left = Infinity;
+		let right = -Infinity;
+		let top = Infinity;
+		let low = -Infinity;
+		for (
+			let y = ART_MARKS.y * scale;
+			y < (ART_MARKS.y + ART_MARKS.h) * scale;
+			y++
+		) {
+			for (let x = x0 * scale; x < (x0 + ART_MARKS.w) * scale; x++) {
+				if (data[(y * width + x) * 4 + 3]! > 0) {
+					left = Math.min(left, x);
+					right = Math.max(right, x);
+					top = Math.min(top, y);
+					low = Math.max(low, y);
+				}
+			}
+		}
+		if (right >= left) {
+			marks.push({
+				drawn: [left, top, right - left + 1, low - top + 1],
+				at: [at[0]!, at[1]!, at[2]!, at[3]!],
+			});
+		}
+	}
+	return marks;
+};
+
 // A KitFit written into a lettered picture's pixels (RGBA, ART_W * scale
 // wide).
 export const writeFit = (
@@ -484,17 +641,14 @@ export const writeFit = (
 		clear(GAP_SQUARE, 1);
 	}
 	const square = (b: number, i: number) => {
-		const x0 = (ART_SETTINGS.x + i * ART_SETTINGS.size) * scale;
-		const y0 = ART_SETTINGS.y * scale;
-		for (let y = y0; y < y0 + S; y++) {
-			for (let x = x0; x < x0 + S; x++) {
-				const o = (y * width + x) * 4;
-				data[o] = b;
-				data[o + 1] = 255 - b;
-				data[o + 2] = FIT_MARK;
-				data[o + 3] = 255;
-			}
-		}
+		writeSquare(
+			data,
+			width,
+			scale,
+			ART_SETTINGS.x + i * ART_SETTINGS.size,
+			ART_SETTINGS.y,
+			b,
+		);
 	};
 	fitBytes(fit).forEach(square);
 	if (fit.nameGap !== undefined) {
@@ -516,33 +670,14 @@ export const readFit = (
 	width: number,
 	scale: number,
 ): KitFit | undefined => {
-	const S = ART_SETTINGS.size * scale;
-	const byteAt = (i: number) => {
-		const x0 = (ART_SETTINGS.x + i * ART_SETTINGS.size) * scale + S / 4;
-		const y0 = ART_SETTINGS.y * scale + S / 4;
-		let r = 0;
-		let g = 0;
-		let b = 0;
-		let n = 0;
-		for (let y = Math.floor(y0); y < y0 + S / 2; y++) {
-			for (let x = Math.floor(x0); x < x0 + S / 2; x++) {
-				const o = (y * width + x) * 4;
-				if (data[o + 3]! < 200) {
-					return undefined;
-				}
-				r += data[o]!;
-				g += data[o + 1]!;
-				b += data[o + 2]!;
-				n++;
-			}
-		}
-		r /= n;
-		g /= n;
-		b /= n;
-		return Math.abs(r + g - 255) <= 8 && Math.abs(b - FIT_MARK) <= 12
-			? Math.round((r + 255 - g) / 2)
-			: undefined;
-	};
+	const byteAt = (i: number) =>
+		readSquare(
+			data,
+			width,
+			scale,
+			ART_SETTINGS.x + i * ART_SETTINGS.size,
+			ART_SETTINGS.y,
+		);
 	if (byteAt(0) !== FIT_MAGIC) {
 		return undefined;
 	}
@@ -801,6 +936,7 @@ export const kitArtFromPixels = (
 		height === ART_H_BACK * scale
 			? glyphsOf(data, width, scale, [[ART_BACK_DIGITS]])
 			: undefined;
+	const marks = lettered ? readMarks(data, width, scale) : [];
 	clearGuides(data, width, height, scale);
 	return {
 		id,
@@ -813,6 +949,7 @@ export const kitArtFromPixels = (
 		...(glyphs ? { glyphs } : {}),
 		...(backDigits ? { backGlyphs: { ...glyphs, ...backDigits } } : {}),
 		...(fit ? { fit } : {}),
+		...(marks.length > 0 ? { marks } : {}),
 	};
 };
 

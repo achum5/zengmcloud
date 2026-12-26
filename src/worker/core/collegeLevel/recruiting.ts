@@ -1,4 +1,5 @@
 import { placeCollegePlayer } from "./players.ts";
+import { settleFace } from "../../util/face.ts";
 import { putSchoolSeason, schoolSeasonNow } from "./read.ts";
 import { getUserSidHistory } from "./userSidHistory.ts";
 import {
@@ -482,7 +483,11 @@ export const landingOdds = ({
 			next.set(sid, (next.get(sid) ?? 0) + x);
 		for (const [now, chance] of at) {
 			const r = now === rec.committed ? rec : { ...rec, committed: now };
-			const mine = interestAt(r, suitors.find((x) => x.sid === now)!, w);
+			const mine = interestAt(
+				r,
+				suitors.find((x) => x.sid === now)!,
+				w,
+			);
 			let best: { sid: number; interest: number } | undefined;
 			for (const x of suitors) {
 				if (
@@ -931,6 +936,7 @@ export const startRecruitingClass = async () => {
 			await idb.cache.players.put(p as Player);
 		} else {
 			await idb.cache.players.add(p);
+			settleFace(p);
 		}
 	}
 	for (const s of schools) {

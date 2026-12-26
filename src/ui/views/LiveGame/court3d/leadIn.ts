@@ -54,11 +54,13 @@ export type LeadInSeg = { kind: LeadInKind; t0: number; t1: number };
 // how many story cards it has to put up (see common/leadInCards.ts).
 // `brief`: a long time coming, on a device slow to build the game - straight
 // from the building to the stars and the starters. `upYet`: how many of the
-// cards were up already before the arena (see leadInFront.ts): not again.
+// cards were up already before the arena (see leadInFront.ts): not again; nor
+// `matchupUp`, the matchup bar, till its looks go round again.
 export type LeadInPace = LeadInOrder & {
 	joined?: boolean;
 	cards?: number;
 	upYet?: number;
+	matchupUp?: boolean;
 };
 export type LeadInOrder = { calls?: boolean; brief?: boolean };
 
@@ -261,6 +263,7 @@ export const graphicAt = (
 		}
 		if (
 			(seg.kind === "wide" || seg.kind === "floor") &&
+			!pace.matchupUp &&
 			t >= MATCHUP_FROM &&
 			(!last || t < seg.t1 - 400)
 		) {

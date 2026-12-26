@@ -3,6 +3,7 @@ import {
 	cityAt,
 	coverOf,
 	type Front,
+	type FrontOwn,
 	frontGraphic,
 	frontOf,
 	frontOn,
@@ -19,14 +20,16 @@ const run = (
 	{
 		skipAt,
 		plain = false,
+		own,
 		most = 120_000,
 	}: {
 		skipAt?: number;
 		plain?: boolean;
+		own?: FrontOwn;
 		most?: number;
 	} = {},
 ) => {
-	const f = frontOf(plain);
+	const f = frontOf(plain, own);
 	const turns: [string, number][] = [];
 	const say = () => {
 		const now = f.turn === "card" ? `card${f.card}` : f.turn;
@@ -244,5 +247,55 @@ describe("the lead-in up to the arena", () => {
 			up = f.city;
 		}
 		assert.strictEqual(ups, 1);
+	});
+
+	const own = { title: 2800, shut: 900, open: 500 };
+	test("a broadcast's own opening: its title and its picture of the teams for as long as they take, the city cut away from", () => {
+		const cityUp: string[] = [];
+		const { order, from } = run(
+			(_t, f) => {
+				if (f.city) {
+					cityUp.push(f.turn);
+				}
+				return {};
+			},
+			{ own },
+		);
+		assert.deepEqual(order, [
+			"black",
+			"city",
+			"title",
+			"shut",
+			"hold",
+			"open",
+			"gone",
+		]);
+		assert.deepEqual([...new Set(cityUp)], ["city"]);
+		assert.closeTo(from("shut") - from("title"), own.title, 2 * STEP);
+		assert.closeTo(from("hold") - from("shut"), own.shut, 2 * STEP);
+		assert.closeTo(from("gone") - from("open"), own.open, 2 * STEP);
+	});
+
+	test("one with no title: straight to its picture of the teams", () => {
+		const { order } = run(() => ({ film: "none" }), {
+			own: { ...own, title: 0 },
+		});
+		assert.deepEqual(order, ["black", "shut", "hold", "open", "gone"]);
+	});
+
+	test("its pictures on their way: black for them, but not for long", () => {
+		const at = (here: number) =>
+			run((t) => ({ film: "none", art: t > here ? "here" : "coming" }), {
+				own,
+			}).from("title");
+		assert.closeTo(at(900), 900, 3 * STEP);
+		assert.closeTo(at(9000), 2200, 3 * STEP);
+	});
+
+	test("skipped, its own: on the arena as soon", () => {
+		for (const skipAt of [500, 4500, 6000, 8000]) {
+			const { from } = run(() => ({}), { skipAt, own });
+			assert.isBelow(from("gone") - skipAt, 2600, `${skipAt}`);
+		}
 	});
 });

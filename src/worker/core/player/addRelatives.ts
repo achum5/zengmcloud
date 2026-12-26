@@ -14,6 +14,10 @@ import {
 	toRoman,
 } from "../../util/romanNumerals.ts";
 import { generateFace } from "../../util/face.ts";
+import {
+	appearanceForSeason,
+	latestAppearanceSeason,
+} from "../../../common/playerAppearance.ts";
 import { randInt, choice } from "../../../common/random.ts";
 import { PLAYER } from "../../../common/constants.ts";
 
@@ -27,6 +31,8 @@ export const relativeFaceAge = (p: {
 	draft: { year: number };
 }) =>
 	(p.tid === PLAYER.UNDRAFTED ? p.draft.year : g.get("season")) - p.born.year;
+
+const bodyMassIndex = (p: Player) => (703 * p.weight) / p.hgt ** 2;
 
 const parseLastName = (lastName: string): [string, number | undefined] => {
 	const parts = lastName.split(" ");
@@ -141,7 +147,17 @@ const makeSimilar = async (existingRelative: Player, newRelative: Player) => {
 		// Hair colour is inherited verbatim, which is what you want now that
 		// nothing greys it with age (the un-greying step that used to live here
 		// went with the feature - see realisticFaces.ts).
-		const relative = helpers.deepCopy(existingRelative.face);
+		//
+		// His father as a young man: the face he came into the league with, when
+		// he has aged since (see common/playerAppearance.ts).
+		const rookieSeason = existingRelative.appearances?.length
+			? Math.min(...existingRelative.appearances.map((entry) => entry.season))
+			: undefined;
+		const latestSeason = latestAppearanceSeason(existingRelative.ratings);
+		const relative = helpers.deepCopy(
+			appearanceForSeason(existingRelative, rookieSeason, latestSeason).face ??
+				existingRelative.face,
+		);
 
 		// His own age and his own id, not the defaults. A son is created as a
 		// draft prospect, and a face built at the fallback age of 25 gives a
@@ -150,8 +166,12 @@ const makeSimilar = async (existingRelative: Player, newRelative: Player) => {
 		// age-aware faces are for.
 		newRelative.face = generateFace({
 			relative,
+			relativeAge:
+				(rookieSeason ?? latestSeason ?? g.get("season")) -
+				existingRelative.born.year,
 			age: relativeFaceAge(newRelative),
 			pid: newRelative.pid,
+			bmi: bodyMassIndex(newRelative),
 		});
 	}
 };
@@ -171,6 +191,7 @@ const applyNewCountry = async (p: Player, relative: Player) => {
 			race,
 			age: relativeFaceAge(p),
 			pid: p.pid,
+			bmi: bodyMassIndex(p),
 		});
 	}
 

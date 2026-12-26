@@ -118,6 +118,14 @@ describe("the broadcast's lead-in", () => {
 		]);
 		// (All of them up already: the matchup on over the warm-ups.)
 		assert.deepEqual(ups(3), ["matchup", ...rest, "matchup", "card0", "card1"]);
+
+		// (The matchup bar up already, over the city: not over the building too.)
+		const core = new Set<string | undefined>();
+		for (let t = 0; t < CORE_MS; t += 100) {
+			core.add(graphicAt(t, { cards: 2, matchupUp: true }));
+		}
+		assert.isFalse(core.has("matchup"));
+		assert.isTrue(core.has("card0"));
 	});
 
 	test("wiped to and from each star's card, in his side's colors, all of it covered at the cut", () => {

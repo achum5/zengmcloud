@@ -22,6 +22,7 @@ import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
 import { SendLogButton } from "../../components/SendLogButton.tsx";
 import { hasLog, logText } from "../LiveGame/court3d/runLog.ts";
 import { aheadTrial } from "../LiveGame/court3d/far/trial.ts";
+import { filmTrial } from "../LiveGame/court3d/film/trial.ts";
 import { twoGames } from "../LiveGame/court3d/severalGames.ts";
 import { coarseHere } from "../LiveGame/court3d/here.ts";
 import {
@@ -54,18 +55,34 @@ const Court3DLog = () => {
 	);
 };
 
-// What of the 3D is on trial, on this phone: its frames worked out ahead of
-// the screen (see far/trial.ts), two games at once (see severalGames.ts) - by the log it is judged by, and on or off as it is
-// tapped.
+// What of the 3D is on trial, on this device: men moving as men on film do
+// (see film/setting.ts) - and on a phone its frames worked out ahead of the
+// screen (see far/trial.ts), two games at once (see severalGames.ts), by the
+// log it is judged by. On or off as it is tapped.
 const COURT_3D_TRIALS = [
-	{ id: "aheadFrames", label: "Steadier 3D (Test)", trial: aheadTrial },
-	{ id: "twoGames", label: "Two 3D Games at Once (Test)", trial: twoGames },
-] as const;
+	{
+		id: "filmMovement",
+		label: "3D Movement from Film (Test)",
+		trial: filmTrial,
+	},
+	{
+		id: "aheadFrames",
+		label: "Steadier 3D (Test)",
+		trial: aheadTrial,
+		phones: true,
+	},
+	{
+		id: "twoGames",
+		label: "Two 3D Games at Once (Test)",
+		trial: twoGames,
+		phones: true,
+	},
+];
 const Court3DTrial = ({
 	id,
 	label,
 	trial,
-}: (typeof COURT_3D_TRIALS)[number]) => {
+}: Omit<(typeof COURT_3D_TRIALS)[number], "phones">) => {
 	const on = trial.use();
 	return (
 		<div className="col-sm-3 col-6 mb-3">
@@ -92,9 +109,11 @@ const Court3DTrial = ({
 	);
 };
 const Court3DTrials = () =>
-	coarseHere()
-		? COURT_3D_TRIALS.map((it) => <Court3DTrial key={it.id} {...it} />)
-		: null;
+	COURT_3D_TRIALS.filter(({ phones }) => !phones || coarseHere()).map(
+		({ id, label, trial }) => (
+			<Court3DTrial key={id} id={id} label={label} trial={trial} />
+		),
+	);
 
 const GlobalSettings = (props: View<"globalSettings">) => {
 	const [state, setState] = useState(() => {

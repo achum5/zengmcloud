@@ -16,18 +16,22 @@
 // nearest old one had - see FACIAL_HAIR_STOOD_FOR.)
 //
 // And faces AGE. A face is generated once and kept forever, so at the age a
-// man's own schedule says, his facial hair comes in and fills out, lines set
-// in, hairlines go and the build fills out. Every one of those is one-way,
+// man's own schedule says, his facial hair comes in and fills out, big hair is
+// cut short, a straight mouth turns into a grin, a headband goes on, lines set
+// in and heads are shaved, while hairlines, ears, noses, eyes and builds move a
+// little every season. The table says how much of the real league has each of
+// those at every age, and the schedules add up to it. Every one is one-way,
 // which is what lets a face be stored once and replayed from any age without
 // ever contradicting itself, and each man's schedule is fixed from his id, so
 // a face BUILT at an age and one AGED there come out the same.
 
-import { withoutRetired, type FaceConfig } from "facesjs";
+import { dialRanges, withoutRetired, type FaceConfig } from "facesjs";
 import { makeSeededRandom } from "../../common/random.ts";
 import type { Race } from "../../common/types.ts";
 import realFaceTable from "../data/realFaceTable.json";
 import {
 	FACIAL_HAIR_STOOD_FOR,
+	GRINS,
 	HAIR_BALD,
 	HAIR_THINNING,
 	HAIR_VOLUMINOUS,
@@ -69,9 +73,17 @@ type RaceTable = {
 		"head" | "eye" | "eyebrow" | "nose" | "mouth" | "ear" | "hair" | "body",
 		Weights
 	>;
-	accessories: Weights;
 	glasses: Weights;
 	marks: Weights;
+	// By age: of the big hair he came in with, the share still worn; and the
+	// share with a shaved head, a grin, a headband.
+	bigHair: number[];
+	shaved: number[];
+	grin: number[];
+	headband: number[];
+	// What big hair is cut to, and which headband.
+	shortHair: Weights;
+	headbands: Weights;
 	hairColor: { skinSplit: number; lighterSkin: Weights; darkerSkin: Weights };
 	facialHair: { light: number[]; medium: number[]; heavy: number[] };
 };
@@ -224,10 +236,12 @@ const drawNumber = (weights: Weights, roll: number): number | undefined => {
 
 // ------------------------------------------------------------------ PER-PLAYER TRAITS
 
-// WHO IS EVEN SUSCEPTIBLE, DECIDED ONCE PER PLAYER AND NEVER STORED. Each
-// trait is derived from the player's id: the same player always gets the same
-// answer, on every device, forever, with nothing added to the save file and
-// nothing to sync. Each trait has its own salt so no two are tied together.
+// WHERE A MAN SITS IN THE LEAGUE, ONCE PER TRAIT AND NEVER STORED. Each trait
+// is a number from 0 to 1 worked out from the player's id: the same player
+// always gets the same one, on every device, forever, with nothing added to
+// the save file and nothing to sync. The table says what share of the league
+// has a thing at an age; he has it from the first age his place is inside that
+// share. Each trait has its own salt so no two are tied together.
 const hashPid = (pid: number, salt: number): number => {
 	let x = Math.imul(pid + 1, 2654435761) + Math.imul(salt, 40503);
 	x = Math.imul(x ^ (x >>> 15), 2246822507);
@@ -235,16 +249,12 @@ const hashPid = (pid: number, salt: number): number => {
 	return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 };
 
-// Where a man sits in the league on one trait, 0 to 1. A man with an id gets
-// the same place forever; a face drawn before its player has an id (a draft
-// class being built) takes one from its stream instead.
-const placeOf = (
-	pid: number | undefined,
-	salt: number,
-	rand: () => number,
-): number => (pid === undefined ? rand() : hashPid(pid, salt));
-
 const SALT = {
+	hairLoss: 1,
+	hairCut: 12,
+	hairCutStyle: 13,
+	hairStyle: 14,
+	pace: 21,
 	facialHair: 40,
 	facialHairStyle: 41,
 	stubble: 44,
@@ -255,99 +265,46 @@ const SALT = {
 	eyeLineStyle: 49,
 	forehead: 50,
 	foreheadStyle: 51,
+	grin: 52,
+	grinStyle: 53,
+	restStyle: 54,
+	headband: 55,
+	headbandStyle: 56,
 } as const;
+type Trait = keyof typeof SALT;
+export type Places = Record<Trait, number>;
 
-// ------------------------------------------------------------------ HAIR LOSS
+// Which of a family's traits a man goes by (see baldness below).
+const FAMILY_SALT = 9;
+export const HAIR_LOSS_IN_FAMILY = 0.6;
 
-// What a player of a given age risks losing. Hair loss is the one change the
-// real faces cannot schedule - they are one season of photos - so it keeps its
-// own model, measured over 8,000 replayed careers against the hand-picked
-// faces of the league's real active players (shaved by choice counts, because
-// on screen it is the same head):
+// All of a man's places. A face drawn before its player has an id takes them
+// from its stream instead, all at once, so it is one man for as long as the
+// caller holds on to them - and is dressed again as himself once he has an id
+// (see settleFace in face.ts).
 //
-//                  19-21 22-23 24-25 26-27 28-29 30-31 32-33 34-36 37-40
-//   real players     1%    1%    1%    2%    2%    7%    7%    8%   13%
-//   replayed         2%    3%    3%    3%    4%    5%    7%   10%   14%
-//
-// ONE successful roll is a big visual step - facesjs has no gentle "slightly
-// receding" hair, and the horseshoe between is a style nobody in the league
-// wears - so a hairline that goes, goes to a shaved head, and only past each
-// man's own onset age (see baldingOnsetAge).
-type AgeBand = {
-	minAge: number;
-	// Share of players this age with their hair gone, when a face is built.
-	balding: number;
-	// PER YEAR, for a player predisposed to it and past his onset, when a face
-	// ages.
-	baldingPerYear: number;
-};
-
-export const FACE_AGE_BANDS: AgeBand[] = [
-	{ minAge: 0, balding: 0, baldingPerYear: 0 },
-	{ minAge: 23, balding: 0.02, baldingPerYear: 0 },
-	{ minAge: 27, balding: 0, baldingPerYear: 0 },
-	{ minAge: 31, balding: 0.03, baldingPerYear: 0.08 },
-];
-
-export const bandForAge = (age: number): AgeBand => {
-	let match = FACE_AGE_BANDS[0]!;
-	for (const band of FACE_AGE_BANDS) {
-		if (age >= band.minAge) {
-			match = band;
-		}
-	}
-	return match;
-};
-
-// The share who lose their hair over a playing career.
-export const BALDING_PRONE_SHARE = 0.25;
-
-// BALDNESS RUNS IN FAMILIES. A family's disposition is read off the family's
-// own seed, and it moves the player's threshold rather than deciding for him.
-// The two shares are chosen so the LEAGUE-WIDE rate is unchanged:
-//   0.25 x 0.6 + 0.75 x 0.13 = 0.25
-export const BALDING_PRONE_SHARE_IN_FAMILY = 0.6;
-export const BALDING_PRONE_SHARE_OUT_OF_FAMILY = 0.13;
-
-// WHEN IT STARTS: each player's own onset, from his id, and nothing at all
-// before it. Thirty-one at the very earliest, with the spread running past the
-// end of most careers.
-export const BALDING_ONSET_MIN_AGE = 31;
-export const BALDING_ONSET_SPREAD = 9;
-
-export const baldingOnsetAge = (pid: number | undefined): number =>
-	BALDING_ONSET_MIN_AGE +
-	Math.floor(hashPid(pid ?? 0, 11) * BALDING_ONSET_SPREAD);
-
-export const baldingProne = (
+// BALDNESS RUNS IN FAMILIES: a man with a father, a son or a brother in the
+// league (familyPid, the family's shared seed) more often than not has the
+// family's place in it rather than one of his own. Every place is as likely
+// either way, so the league as a whole loses as much hair as it would.
+export const placesOf = (
 	pid: number | undefined,
-	// The family's shared seed, when this player has relatives in the league.
-	familyPid?: number,
-): boolean => {
-	if (pid === undefined) {
-		return false;
+	familyPid: number | undefined,
+	rand: () => number,
+): Places => {
+	const places = {} as Places;
+	for (const [trait, salt] of Object.entries(SALT) as [Trait, number][]) {
+		places[trait] = pid === undefined ? rand() : hashPid(pid, salt);
 	}
-	if (familyPid === undefined || familyPid === pid) {
-		return hashPid(pid, 1) < BALDING_PRONE_SHARE;
+	if (
+		pid !== undefined &&
+		familyPid !== undefined &&
+		hashPid(pid, FAMILY_SALT) < HAIR_LOSS_IN_FAMILY
+	) {
+		places.hairLoss = hashPid(familyPid, SALT.hairLoss);
 	}
-	const familyProne = hashPid(familyPid, 1) < BALDING_PRONE_SHARE;
-	return (
-		hashPid(pid, 1) <
-		(familyProne
-			? BALDING_PRONE_SHARE_IN_FAMILY
-			: BALDING_PRONE_SHARE_OUT_OF_FAMILY)
-	);
+	return places;
 };
-
-// Is this player both predisposed AND old enough for it to have begun?
-export const baldingStarted = (
-	age: number,
-	pid: number | undefined,
-	familyPid?: number,
-): boolean =>
-	Number.isFinite(age) &&
-	age >= baldingOnsetAge(pid) &&
-	baldingProne(pid, familyPid);
 
 // One seed per family: the lowest id in the group, the only choice that is
 // stable no matter who you start from.
@@ -371,53 +328,111 @@ export const familySeed = (
 	return seed;
 };
 
-// A SHAVED HEAD IS A HAIRSTYLE, NOT A DIAGNOSIS: a few men shave it by choice,
-// at an age of their own, and keep it. Only from hair that is already short: a
-// man with an afro or dreads keeps them.
-export const SHAVES_HEAD_SHARE = 0.02;
-export const SHAVES_HEAD_FROM_AGE = 22;
-export const SHAVES_HEAD_SPREAD = 11;
+// The first age a man at `place` is inside a share that only grows with age.
+// Undefined: he never is.
+const ageReached = (
+	shareAt: (age: number) => number,
+	place: number,
+): number | undefined => {
+	const [first, last] = REAL_FACE_TABLE.ages;
+	for (let age = first; age <= last; age++) {
+		if (place < shareAt(age)) {
+			return age;
+		}
+	}
+	return undefined;
+};
 
-export const shavesHead = (pid: number | undefined): boolean =>
-	pid !== undefined && hashPid(pid, 3) < SHAVES_HEAD_SHARE;
+// ------------------------------------------------------------------ HAIR
 
-export const shavesHeadAtAge = (pid: number | undefined): number =>
-	SHAVES_HEAD_FROM_AGE +
-	Math.floor(hashPid(pid ?? 0, 10) * (SHAVES_HEAD_SPREAD + 1));
+// WHAT THE YEARS DO TO HIS HAIR, all of it from the real faces. Young players
+// wear big hair and older ones mostly do not, so a share of the men who came
+// in with an afro, braids or a mop cut it short, most of them around thirty,
+// to what the older men of their ancestry wear. And a few shave it off: one in
+// a hundred by choice while young, one in ten or fifteen by the end of a
+// career. A man who will shave a big head of hair cuts it short first, some
+// seasons before: dreads one season and a bare scalp the next reads as a
+// different man.
+const CUT_BEFORE_SHAVED = 3;
 
-// A CUT, SOMEWHERE IN HIS THIRTIES. Volume is a young man's hair, but a change
-// of hair is the biggest change a face can make, so it is a few men, in their
-// thirties, who cut it back to something short and keep it short. The cut is
-// a short style the real faces of his ancestry wear (see shortCutFor). A man
-// who cuts is never also taken bald: one change of hair in a career, not two.
-export const CUTS_HAIR_SHARE = 0.12;
-export const CUTS_HAIR_FROM_AGE = 31;
-export const CUTS_HAIR_SPREAD = 5;
+export type HairPlan = {
+	// The first age he wears it short, and shaved.
+	cutAge: number;
+	shavedAge: number;
+};
+export const hairPlanFor = (
+	race: Race | undefined,
+	places: Pick<Places, "hairLoss" | "hairCut">,
+): HairPlan => {
+	const { bigHair, shaved } = raceTable(race);
+	const shavedAge =
+		ageReached((age) => atAge(shaved, age), places.hairLoss) ?? Infinity;
+	const cutAge =
+		ageReached((age) => 1 - atAge(bigHair, age), places.hairCut) ?? Infinity;
+	return {
+		cutAge: Math.min(cutAge, shavedAge - CUT_BEFORE_SHAVED),
+		shavedAge,
+	};
+};
 
-export const cutsHairFromAge = (pid: number | undefined): number =>
-	CUTS_HAIR_FROM_AGE +
-	(pid === undefined
-		? 0
-		: Math.floor(hashPid(pid, 14) * (CUTS_HAIR_SPREAD + 1)));
-const CUT_PER_YEAR = 0.12;
+// THE HAIRLINE GOES BACK, a little every season from its late twenties on: a
+// finger's width on most men by the end of a career, a good deal on the ones
+// near the losing end of the league, and as far as it goes on a man who will
+// shave his head, by the season he does. (faces.js has no drawing between a
+// full head of hair and a horseshoe nobody in the league wears, but the
+// hairline of any haircut can be moved.) In faces.js's own units, up.
+export const HAIRLINE_FROM_AGE = 27;
+const HAIRLINE_TO_AGE = 40;
+const HAIRLINE_MIN = dialRanges["hair.hairline"][0];
+const HAIRLINE_LOST = 27;
+const HAIRLINE_MOST = 9;
+const HAIRLINE_NEAR = 13;
+const HAIRLINE_NEAR_SHARE = 0.12;
 
-export const cutsHair = (pid: number | undefined): boolean =>
-	pid !== undefined && hashPid(pid, 12) < CUTS_HAIR_SHARE;
+export const hairlineBackAt = (
+	age: number,
+	race: Race | undefined,
+	places: Pick<Places, "hairLoss" | "hairCut">,
+): number => {
+	const { shavedAge } = hairPlanFor(race, places);
+	const from = HAIRLINE_FROM_AGE;
+	const through = (to: number) =>
+		Math.max(0, Math.min(1, (Math.floor(age) - from) / (to - from)));
+	if (shavedAge < Infinity) {
+		// (Shaved this young, he chose it: there was nothing wrong with it.)
+		return shavedAge <= from + 1
+			? 0
+			: roundGrowth(HAIRLINE_LOST * through(shavedAge));
+	}
+	const shaved = raceTable(race).shaved.at(-1)!;
+	const total =
+		HAIRLINE_MOST +
+		HAIRLINE_NEAR * Math.exp(-(places.hairLoss - shaved) / HAIRLINE_NEAR_SHARE);
+	return roundGrowth(total * through(HAIRLINE_TO_AGE));
+};
+
+const moveHairline = (face: FaceConfig, back: number) => {
+	if (back === 0 || !face.hair) {
+		return;
+	}
+	face.hair.hairline = roundGrowth(
+		Math.max(HAIRLINE_MIN, (face.hair.hairline ?? 0) - back),
+	);
+};
 
 const VOLUMINOUS_HAIR = new Set<string>(HAIR_VOLUMINOUS);
+const isBigHair = (face: FaceConfig) => VOLUMINOUS_HAIR.has(face.hair.id);
 
-// What a head of hair is cut down to: a short style, as often as the real
-// faces of his ancestry wear each one.
-export const shortCutFor = (
-	race: Race | undefined,
-	rand: () => number,
-): string =>
-	drawFrom(
-		raceTable(race).parts.hair,
-		rand(),
-		(id) =>
-			!VOLUMINOUS_HAIR.has(id) && id !== HAIR_BALD && id !== HAIR_THINNING,
-	) ?? "short";
+// What a head of hair is cut down to.
+export const shortCutFor = (race: Race | undefined, roll: number): string =>
+	drawFrom(raceTable(race).shortHair, roll) ?? "short";
+
+const cutShort = (face: FaceConfig, race: Race | undefined, places: Places) => {
+	face.hair.id = shortCutFor(race, places.hairCutStyle);
+	if (face.hairBg) {
+		face.hairBg.id = "none";
+	}
+};
 
 // The shadow a shaved scalp leaves at the least: a head that has just been
 // shaved and has none reads as hairless rather than shaved.
@@ -432,6 +447,7 @@ const shaveAlpha = (shave: string | undefined): number => {
 // Shave the head: clear anything that was hanging off the back of it, and give
 // the scalp a shadow if it has too little.
 const shaveScalp = (face: FaceConfig) => {
+	face.hair.id = HAIR_BALD;
 	if (face.hairBg) {
 		face.hairBg.id = "none";
 	}
@@ -501,12 +517,10 @@ const facialHairStyle = (level: number, age: number, roll: number): string => {
 // in the style he picked up on reaching it.
 export const facialHairForAge = (
 	age: number,
-	rand: () => number,
-	pid?: number,
+	places: Pick<Places, "facialHair" | "facialHairStyle">,
 	race?: Race,
 ): string => {
-	const place = placeOf(pid, SALT.facialHair, rand);
-	const styleRoll = placeOf(pid, SALT.facialHairStyle, rand);
+	const { facialHair: place, facialHairStyle: styleRoll } = places;
 	const level = facialHairLevelAt(age, place, race);
 	if (level === 0) {
 		return "none";
@@ -531,12 +545,10 @@ export const facialHairForAge = (
 export const growFacialHair = (
 	current: string,
 	age: number,
-	pid: number | undefined,
-	rand: () => number,
+	places: Pick<Places, "facialHair" | "facialHairStyle">,
 	race?: Race,
 ): string => {
-	const place = placeOf(pid, SALT.facialHair, rand);
-	const styleRoll = placeOf(pid, SALT.facialHairStyle, rand);
+	const { facialHair: place, facialHairStyle: styleRoll } = places;
 	const level = facialHairLevelAt(age, place, race);
 	if (
 		level > facialHairLevelAt(age - 1, place, race) &&
@@ -565,23 +577,89 @@ const stubbleWeights = (facialHair: string, age: number): Weights => {
 	);
 };
 
-const setStubble = (
-	face: FaceConfig,
-	age: number,
-	pid: number | undefined,
-	rand: () => number,
-) => {
+const stubbleAt = (facialHair: string, age: number, places: Places) =>
+	drawNumber(stubbleWeights(facialHair, age), places.stubble);
+
+const setStubble = (face: FaceConfig, age: number, places: Places) => {
 	if (!face.head) {
 		return;
 	}
-	const value = drawNumber(
-		stubbleWeights(face.facialHair?.id ?? "none", age),
-		placeOf(pid, SALT.stubble, rand),
-	);
+	const value = stubbleAt(face.facialHair?.id ?? "none", age, places);
 	if (value !== undefined) {
 		// A shaved scalp keeps at least its shadow - see shaveScalp.
 		const floor = face.hair?.id === HAIR_BALD ? SHAVED_SCALP_SHADOW : 0;
 		face.head.shave = `rgba(0,0,0,${Math.max(floor, value)})`;
+	}
+};
+
+// The heaviest shadow a clean-shaven man at his place has had by this age: a
+// boy's chin gets a man's shadow, and never the other way round.
+const cleanShadowBy = (age: number, places: Places): number => {
+	let most = 0;
+	for (let year = REAL_FACE_TABLE.ages[0]; year <= age; year++) {
+		most = Math.max(most, stubbleAt("none", year, places) ?? 0);
+	}
+	return most;
+};
+
+const setCleanShadow = (face: FaceConfig, age: number, places: Places) => {
+	if (face.head && (face.facialHair?.id ?? "none") === "none") {
+		const floor = face.hair?.id === HAIR_BALD ? SHAVED_SCALP_SHADOW : 0;
+		face.head.shave = `rgba(0,0,0,${Math.max(floor, cleanShadowBy(age, places))})`;
+	}
+};
+
+// ------------------------------------------------------------------ THE MOUTH
+
+// THE YOUNG LOOK STRAIGHT AT THE CAMERA, AND VETERANS GRIN AT IT. In the real
+// faces a grin is worn by a third of a draft class and four in five men past
+// thirty, and the fold beside it comes with it. So each man has the age he
+// starts to grin from, and it is his: which grin, and which straight mouth he
+// had before it, are drawn once.
+const GRIN_MOUTHS = new Set<string>(GRINS);
+
+const grins = (face: FaceConfig) => GRIN_MOUTHS.has(face.mouth?.id);
+
+const grinsAt = (age: number, race: Race | undefined, places: Places) =>
+	places.grin < atAge(raceTable(race).grin, age);
+
+// The mouths that go with his head (see the table's links), of one kind.
+const mouthFor = (
+	face: FaceConfig,
+	race: Race | undefined,
+	grin: boolean,
+	places: Places,
+): string | undefined =>
+	drawFrom(
+		partWeights(face, "mouth", raceTable(race)),
+		grin ? places.grinStyle : places.restStyle,
+		(id) => GRIN_MOUTHS.has(id) === grin,
+	);
+
+const setMouth = (
+	face: FaceConfig,
+	race: Race | undefined,
+	grin: boolean,
+	places: Places,
+) => {
+	const id = mouthFor(face, race, grin, places);
+	if (id !== undefined && face.mouth) {
+		face.mouth.id = id;
+	}
+};
+
+// ------------------------------------------------------------------ HEADBANDS
+
+const HEADBANDS = new Set(["headband", "headband-high"]);
+
+const setHeadband = (
+	face: FaceConfig,
+	race: Race | undefined,
+	places: Places,
+) => {
+	if (face.accessories && face.accessories.id === "none") {
+		face.accessories.id =
+			drawFrom(raceTable(race).headbands, places.headbandStyle) ?? "none";
 	}
 };
 
@@ -613,20 +691,21 @@ const lineShare = (face: FaceConfig, kind: LineKind, age: number): number =>
 		? smileShare(face.mouth?.id, age)
 		: atAge(REAL_FACE_TABLE.lines[kind], age);
 
-const linePlace = (
-	kind: LineKind,
-	pid: number | undefined,
-	rand: () => number,
-) =>
-	placeOf(
-		pid,
-		kind === "smile"
-			? SALT.smileLine
-			: kind === "eye"
-				? SALT.eyeLine
-				: SALT.forehead,
-		rand,
-	);
+const LINE_TRAIT = {
+	smile: "smileLine",
+	eye: "eyeLine",
+	forehead: "forehead",
+} as const;
+
+// A FOLD DEEPENS once it is there, a little every season past the mid
+// twenties, at his own pace.
+const FOLD_FROM_AGE = 26;
+const FOLD_PER_YEAR = 0.035;
+const FOLD_MAX = 1.8;
+
+const foldYears = (age: number) => Math.max(0, Math.floor(age) - FOLD_FROM_AGE);
+
+const foldPerYear = (places: Places) => atPace(FOLD_PER_YEAR, places);
 
 const FOREHEAD_LINE = /^forehead/;
 
@@ -640,38 +719,34 @@ const hasLine = (face: FaceConfig, kind: LineKind): boolean =>
 const drawLine = (
 	face: FaceConfig,
 	kind: LineKind,
-	pid: number | undefined,
-	rand: () => number,
+	age: number,
+	places: Places,
 ) => {
 	if (kind === "smile") {
 		if (!face.smileLine) {
 			return;
 		}
-		face.smileLine.id = smileStyle(
-			face.mouth?.id,
-			placeOf(pid, SALT.smileStyle, rand),
+		face.smileLine.id = smileStyle(face.mouth?.id, places.smileStyle);
+		const size =
+			drawNumber(REAL_FACE_TABLE.smileLines.size, places.smileSize) ?? 1;
+		face.smileLine.size = roundGrowth(
+			Math.max(
+				size,
+				Math.min(FOLD_MAX, size + foldYears(age) * foldPerYear(places)),
+			),
 		);
-		face.smileLine.size =
-			drawNumber(
-				REAL_FACE_TABLE.smileLines.size,
-				placeOf(pid, SALT.smileSize, rand),
-			) ?? 1;
 	} else if (kind === "eye") {
 		if (face.eyeLine) {
 			face.eyeLine.id =
-				drawFrom(
-					REAL_FACE_TABLE.lines.eyeStyles,
-					placeOf(pid, SALT.eyeLineStyle, rand),
-				) ?? "none";
+				drawFrom(REAL_FACE_TABLE.lines.eyeStyles, places.eyeLineStyle) ??
+				"none";
 		}
 	} else if (face.miscLine && (face.miscLine.id ?? "none") === "none") {
 		// Brow lines share a slot with freckles and chin marks, which are not
 		// age: a man who has one keeps it and goes without the brow lines.
 		face.miscLine.id =
-			drawFrom(
-				REAL_FACE_TABLE.lines.foreheadStyles,
-				placeOf(pid, SALT.foreheadStyle, rand),
-			) ?? "none";
+			drawFrom(REAL_FACE_TABLE.lines.foreheadStyles, places.foreheadStyle) ??
+			"none";
 	}
 };
 
@@ -691,16 +766,10 @@ const clearLine = (face: FaceConfig, kind: LineKind) => {
 const LINE_KINDS: readonly LineKind[] = ["smile", "eye", "forehead"];
 
 // The lines a face built at this age has.
-const setLinesForAge = (
-	face: FaceConfig,
-	age: number,
-	pid: number | undefined,
-	rand: () => number,
-) => {
+const setLinesForAge = (face: FaceConfig, age: number, places: Places) => {
 	for (const kind of LINE_KINDS) {
-		const place = linePlace(kind, pid, rand);
-		if (place < lineShare(face, kind, age)) {
-			drawLine(face, kind, pid, rand);
+		if (places[LINE_TRAIT[kind]] < lineShare(face, kind, age)) {
+			drawLine(face, kind, age, places);
 		} else {
 			clearLine(face, kind);
 		}
@@ -947,14 +1016,14 @@ export const hairColorFor = (
 export const AGING_PACE_MIN = 0.6;
 export const AGING_PACE_SPREAD = 0.9;
 
-export const agingPace = (pid: number | undefined): number =>
-	pid === undefined ? 1 : AGING_PACE_MIN + hashPid(pid, 21) * AGING_PACE_SPREAD;
+export const agingPace = (places: Pick<Places, "pace">): number =>
+	AGING_PACE_MIN + places.pace * AGING_PACE_SPREAD;
 
 // A per-year rate at this player's pace, as an exact number of thousandths,
 // so a face aged a season at a time and one built at an age add up to the
 // same thing.
-const atPace = (rate: number, pid: number | undefined): number =>
-	Math.round(rate * agingPace(pid) * 1000) / 1000;
+const atPace = (rate: number, places: Pick<Places, "pace">): number =>
+	Math.round(rate * agingPace(places) * 1000) / 1000;
 
 const roundGrowth = (v: number): number => Math.round(v * 1000) / 1000;
 
@@ -963,8 +1032,8 @@ const roundGrowth = (v: number): number => Math.round(v * 1000) / 1000;
 const FATNESS_START_AGE = REAL_FACE_TABLE.build.fatnessFromAge;
 const FATNESS_MAX = 1;
 
-export const fatnessPerYear = (pid: number | undefined): number =>
-	atPace(REAL_FACE_TABLE.build.fatnessPerYear, pid);
+export const fatnessPerYear = (places: Pick<Places, "pace">): number =>
+	atPace(REAL_FACE_TABLE.build.fatnessPerYear, places);
 
 // THE PARTS THAT KEEP LENGTHENING. Ears and noses really do get bigger with
 // age (cartilage loses its elasticity and gravity does the rest), about seven
@@ -986,9 +1055,12 @@ export const earGrowthByAge = (age: number): number =>
 export const noseGrowthByAge = (age: number): number =>
 	growthYears(age) * NOSE_GROWTH_PER_YEAR;
 
-export const fatnessGainByAge = (age: number, pid?: number): number =>
+export const fatnessGainByAge = (
+	age: number,
+	places: Pick<Places, "pace">,
+): number =>
 	roundGrowth(
-		Math.max(0, Math.floor(age) - FATNESS_START_AGE) * fatnessPerYear(pid),
+		Math.max(0, Math.floor(age) - FATNESS_START_AGE) * fatnessPerYear(places),
 	);
 
 // THE EYES COME DOWN AT THE OUTSIDE: the outer corner sits on a tendon that
@@ -997,21 +1069,66 @@ export const fatnessGainByAge = (age: number, pid?: number): number =>
 const EYE_DROOP_PER_YEAR = 0.12;
 export const EYE_ANGLE_AGED_MIN = -10;
 
-// Some faces weather less, at any age, and hold their eyes up longer.
-export const WEATHERS_LESS_SHARE = 0.25;
-const EYE_DROOP_WEATHERS_LESS = 0.6;
+export const eyeDroopPerYear = (places: Pick<Places, "pace">): number =>
+	atPace(EYE_DROOP_PER_YEAR, places);
 
-export const weathersLess = (pid: number | undefined): boolean =>
-	pid !== undefined && hashPid(pid, 4) < WEATHERS_LESS_SHARE;
+export const eyeDroopByAge = (
+	age: number,
+	places: Pick<Places, "pace">,
+): number => growthYears(age) * eyeDroopPerYear(places);
 
-export const eyeDroopPerYear = (pid: number | undefined): number =>
-	atPace(
-		EYE_DROOP_PER_YEAR * (weathersLess(pid) ? EYE_DROOP_WEATHERS_LESS : 1),
-		pid,
+// THE CONTINUOUS HALF OF A CAREER, ALL OF IT: the years between two ages put
+// on a face, or taken back off it. One sum for a face built at an age, one
+// aged a season and one sent back to school.
+const growFace = (
+	face: FaceConfig,
+	from: number,
+	to: number,
+	race: Race | undefined,
+	places: Places,
+) => {
+	const between = (at: (age: number) => number) =>
+		roundGrowth(at(to) - at(from));
+	if (typeof face.fatness === "number") {
+		face.fatness = roundGrowth(
+			Math.max(
+				0,
+				Math.min(
+					Math.max(FATNESS_MAX, face.fatness),
+					face.fatness + between((age) => fatnessGainByAge(age, places)),
+				),
+			),
+		);
+	}
+	if (typeof face.ear?.size === "number") {
+		face.ear.size = roundGrowth(
+			Math.min(
+				Math.max(EAR_SIZE_MAX, face.ear.size),
+				face.ear.size + between(earGrowthByAge),
+			),
+		);
+	}
+	if (typeof face.nose?.size === "number") {
+		face.nose.size = roundGrowth(
+			Math.min(
+				Math.max(NOSE_SIZE_MAX, face.nose.size),
+				face.nose.size + between(noseGrowthByAge),
+			),
+		);
+	}
+	if (typeof face.eye?.angle === "number") {
+		face.eye.angle = roundGrowth(
+			Math.max(
+				Math.min(EYE_ANGLE_AGED_MIN, face.eye.angle),
+				face.eye.angle - between((age) => eyeDroopByAge(age, places)),
+			),
+		);
+	}
+	moveHairline(
+		face,
+		between((age) => hairlineBackAt(age, race, places)),
 	);
-
-export const eyeDroopByAge = (age: number, pid: number | undefined): number =>
-	growthYears(age) * eyeDroopPerYear(pid);
+};
 
 // ------------------------------------------------------------------ RACE
 
@@ -1019,33 +1136,6 @@ export const eyeDroopByAge = (age: number, pid: number | undefined): number =>
 // not store his race, and facesjs keeps nothing.
 export const inferRaceFromFace = (face: FaceConfig): Race | undefined =>
 	raceOfSkin(face?.body?.color);
-
-// THE OLD DARK BROWN, ON A FACE THAT READS AS BLACK. An earlier cut of the
-// hair colours gave Black players a dark brown that rendered as plainly brown
-// hair. Recognised by what it is - warm, clearly coloured, lighter than any
-// near-black but far darker than a colour anyone chooses - and swapped for a
-// near-black picked from the old colour, so the same man gets the same one on
-// every device and in every season of his history.
-const NEAR_BLACKS = ["#141110", "#1a1613", "#211c19", "#272421"];
-
-export const fixBrownHairOnBlackFace = (face: FaceConfig): boolean => {
-	const color = face?.hair?.color;
-	if (
-		typeof color !== "string" ||
-		!/^#[\da-f]{6}$/i.test(color) ||
-		inferRaceFromFace(face) !== "black"
-	) {
-		return false;
-	}
-	const rgb = hexToRgb(color);
-	const [h, saturation, l] = rgbToHsl(rgb);
-	if (l <= 0.15 || l > 0.3 || saturation < 0.18 || h < 5 || h > 50) {
-		return false;
-	}
-	face.hair.color =
-		NEAR_BLACKS[(rgb[0] + rgb[1] + rgb[2]) % NEAR_BLACKS.length]!;
-	return true;
-};
 
 // ------------------------------------------------------------------ DRAWING A FACE
 
@@ -1073,35 +1163,46 @@ const buildBand = (bmi: number | undefined, rand: () => number): number => {
 	return edges.filter((edge) => bmi >= edge).length;
 };
 
+// How often each drawing of a part turns up on this face: his ancestry's
+// share of it, leaning the way the real faces lean beside the part it goes
+// with (see the table's links).
+const partWeights = (
+	face: FaceConfig,
+	part: DrawnPart,
+	table: RaceTable,
+): Weights => {
+	const { parent, lift } = REAL_FACE_TABLE.links;
+	const up = parent[part];
+	const leans = up ? lift[part]?.[(face as any)[up]?.id] : undefined;
+	return leans
+		? Object.fromEntries(
+				Object.entries(table.parts[part]).map(([id, w]) => [
+					id,
+					w * (leans[id] ?? 1),
+				]),
+			)
+		: table.parts[part];
+};
+
+// `parts` is everything drawn fresh: the features, and the marks. What goes
+// with a feature (its size, its angle) is drawn with it, and what nobody gets
+// from his father (glasses, build) always is.
 const drawParts = (
 	face: FaceConfig,
 	race: Race | undefined,
 	rand: () => number,
-	parts: ReadonlySet<DrawnPart>,
-	everything: boolean,
+	parts: ReadonlySet<DrawnPart | "miscLine">,
 	bmi: number | undefined,
 ) => {
 	const table = raceTable(race);
-	// In the order the links run (see the table's links): a part drawn after
-	// its parent leans the way the real faces lean beside that parent.
-	const { order, parent, lift } = REAL_FACE_TABLE.links;
-	for (const part of order) {
+	// In the order the links run: a part is drawn after the one it goes with.
+	for (const part of REAL_FACE_TABLE.links.order) {
 		const roll = rand();
 		const target = (face as any)[part];
 		if (!parts.has(part) || !target) {
 			continue;
 		}
-		const up = parent[part];
-		const leans = up ? lift[part]?.[(face as any)[up]?.id] : undefined;
-		const weights = leans
-			? Object.fromEntries(
-					Object.entries(table.parts[part]).map(([id, w]) => [
-						id,
-						w * (leans[id] ?? 1),
-					]),
-				)
-			: table.parts[part];
-		target.id = drawFrom(weights, roll) ?? target.id;
+		target.id = drawFrom(partWeights(face, part, table), roll) ?? target.id;
 	}
 	if (parts.has("hair") && face.hairBg) {
 		const roll = rand();
@@ -1113,19 +1214,19 @@ const drawParts = (
 		// A new mouth takes the fold that goes with it (see setLinesForAge).
 		face.smileLine.id = "none";
 	}
-	if (!everything) {
-		return;
-	}
 
 	const roll = () => rand();
 	if (face.accessories) {
-		face.accessories.id = drawFrom(table.accessories, roll()) ?? "none";
+		// (His headband goes on at an age of his own - see setHeadband.)
+		face.accessories.id = "none";
 	}
+	const glasses = drawFrom(table.glasses, roll());
 	if (face.glasses) {
-		face.glasses.id = drawFrom(table.glasses, roll()) ?? "none";
+		face.glasses.id = glasses ?? "none";
 	}
-	if (face.miscLine) {
-		face.miscLine.id = drawFrom(table.marks, roll()) ?? "none";
+	const mark = drawFrom(table.marks, roll());
+	if (face.miscLine && parts.has("miscLine")) {
+		face.miscLine.id = mark ?? "none";
 	}
 
 	const { dials } = REAL_FACE_TABLE;
@@ -1133,22 +1234,22 @@ const drawParts = (
 	const browAngle = drawNumber(dials.eyebrowAngle, roll());
 	const noseSize = drawNumber(dials.noseSize, roll());
 	const earSize = drawNumber(dials.earSize, roll());
-	if (face.eye && eyeAngle !== undefined) {
+	if (face.eye && parts.has("eye") && eyeAngle !== undefined) {
 		face.eye.angle = eyeAngle;
 	}
-	if (face.eyebrow && browAngle !== undefined) {
+	if (face.eyebrow && parts.has("eyebrow") && browAngle !== undefined) {
 		face.eyebrow.angle = browAngle;
 	}
-	if (face.nose && noseSize !== undefined) {
+	if (face.nose && parts.has("nose") && noseSize !== undefined) {
 		face.nose.size = Math.min(NOSE_SIZE_MAX, noseSize);
 	}
-	if (face.ear && earSize !== undefined) {
+	if (face.ear && parts.has("ear") && earSize !== undefined) {
 		face.ear.size = Math.min(EAR_SIZE_MAX, earSize);
 	}
 	for (const part of ["hair", "mouth", "nose"] as const) {
 		const flip = roll() < dials.flips[part];
 		const target = face[part] as { flip?: boolean } | undefined;
-		if (target && "flip" in target) {
+		if (target && "flip" in target && parts.has(part)) {
 			target.flip = flip;
 		}
 	}
@@ -1162,6 +1263,152 @@ const drawParts = (
 	if (size !== undefined && face.body) {
 		face.body.size = size;
 	}
+};
+
+// ------------------------------------------------------------------ HIS AGE, ON HIS FACE
+
+// Everything his years decide in steps, as a man his age and in his place
+// wears it.
+const dressForAge = (
+	face: FaceConfig,
+	age: number,
+	race: Race | undefined,
+	places: Places,
+	// A face people have been looking at (a league that turns aging on years
+	// in): his mouth and his headband are his, and so is a shaved head the
+	// years do not explain.
+	seen: boolean,
+) => {
+	const { cutAge, shavedAge } = hairPlanFor(race, places);
+	// faces.js draws the horseshoe as one of its ordinary styles; nothing in
+	// the league wears one, so on a face that has it it becomes a short cut.
+	if (face.hair.id === HAIR_THINNING) {
+		cutShort(face, race, places);
+	}
+	if (face.hair.id === HAIR_BALD && age < shavedAge && !seen) {
+		face.hair.id =
+			drawFrom(partWeights(face, "hair", raceTable(race)), places.hairStyle) ??
+			"short";
+	}
+	if (age >= shavedAge) {
+		shaveScalp(face);
+	} else if (age >= cutAge && isBigHair(face)) {
+		cutShort(face, race, places);
+	}
+
+	face.facialHair.id = facialHairForAge(age, places, race);
+	setStubble(face, age, places);
+	setCleanShadow(face, age, places);
+
+	if (!seen) {
+		if (face.accessories && HEADBANDS.has(face.accessories.id)) {
+			face.accessories.id = "none";
+		}
+		if (places.headband < atAge(raceTable(race).headband, age)) {
+			setHeadband(face, race, places);
+		}
+		const grin = grinsAt(age, race, places);
+		if (face.mouth && grins(face) !== grin) {
+			setMouth(face, race, grin, places);
+		}
+	}
+
+	setLinesForAge(face, age, places);
+	if (face.hair.id === HAIR_BALD) {
+		shaveScalp(face);
+	}
+};
+
+// One year older. Only what this year brings, so a face made before these
+// rules (or picked by hand) is never rewritten all at once: it changes when,
+// and only when, the years would have changed it. Returns true if the look
+// took a step.
+const stepFace = (
+	face: FaceConfig,
+	age: number,
+	places: Places,
+	// Leave his mouth and headband alone (see `seen`).
+	seen = false,
+): boolean => {
+	const race = inferRaceFromFace(face);
+	const table = raceTable(race);
+	const crosses = (shareAt: (year: number) => number, place: number) =>
+		place < shareAt(age) && place >= shareAt(age - 1);
+
+	// (Hair faces.js no longer has: what it is drawn as now, from here on.)
+	Object.assign(face, withoutRetired(face));
+
+	// A fold already there gets a little deeper.
+	if (
+		hasLine(face, "smile") &&
+		typeof face.smileLine.size === "number" &&
+		foldYears(age) > foldYears(age - 1)
+	) {
+		face.smileLine.size = roundGrowth(
+			Math.max(
+				face.smileLine.size,
+				Math.min(FOLD_MAX, face.smileLine.size + foldPerYear(places)),
+			),
+		);
+	}
+
+	const before = JSON.stringify(face);
+
+	// Facial hair: a tier he has just reached, in the style he reaches it in,
+	// with the stubble that goes under it. On a clean chin, a man's shadow.
+	const grown = growFacialHair(face.facialHair.id, age, places, race);
+	if (grown !== face.facialHair.id) {
+		face.facialHair.id = grown;
+		setStubble(face, age, places);
+	} else if (cleanShadowBy(age, places) > cleanShadowBy(age - 1, places)) {
+		if (cleanShadowBy(age, places) > shaveAlpha(face.head?.shave)) {
+			setCleanShadow(face, age, places);
+		}
+	}
+
+	if (!seen) {
+		if (crosses((year) => atAge(table.headband, year), places.headband)) {
+			setHeadband(face, race, places);
+		}
+		// The fold beside a mouth goes with it, so it comes with the grin.
+		if (
+			crosses((year) => atAge(table.grin, year), places.grin) &&
+			!grins(face)
+		) {
+			setMouth(face, race, true, places);
+			clearLine(face, "smile");
+			if (places.smileLine < lineShare(face, "smile", age)) {
+				drawLine(face, "smile", age, places);
+			}
+		}
+	}
+
+	// Lines, the season his place comes inside their share. Never taken away.
+	for (const kind of LINE_KINDS) {
+		if (
+			!hasLine(face, kind) &&
+			crosses((year) => lineShare(face, kind, year), places[LINE_TRAIT[kind]])
+		) {
+			drawLine(face, kind, age, places);
+		}
+	}
+
+	// His hair, cut short or shaved off, the season he does it.
+	const { cutAge, shavedAge } = hairPlanFor(race, places);
+	if (age === cutAge && isBigHair(face)) {
+		cutShort(face, race, places);
+	}
+	if (
+		(age === shavedAge && !isBigHair(face)) ||
+		// The horseshoe a face from long ago still has.
+		(face.hair.id === HAIR_THINNING && age >= cutAge)
+	) {
+		shaveScalp(face);
+	}
+
+	const changed = before !== JSON.stringify(face);
+	growFace(face, age - 1, age, race, places);
+	return changed;
 };
 
 // EVERY SEASON A PLAYER HAS ALREADY LIVED, run through the aging rules at once.
@@ -1179,6 +1426,8 @@ export const applyFaceAgingHistory = ({
 	familyPid,
 	race,
 	rand = faceStream(),
+	grownTo,
+	seen = false,
 	onChange,
 	onYear,
 }: {
@@ -1189,6 +1438,14 @@ export const applyFaceAgingHistory = ({
 	familyPid?: number;
 	race?: Race;
 	rand?: () => number;
+	// The age his ears, nose, eyes, build and hairline are at now: the age the
+	// face was built for. Left out, it is the age the replay starts from.
+	grownTo?: number;
+	// A face he has been seen in (see dressForAge). What he looks like now is
+	// kept as what he turns into: a man who grins today, and who would have
+	// started to somewhere along his career, looked straight at the camera
+	// before that - and it is this grin he starts to wear.
+	seen?: boolean;
 	// A season the look took a step in (see ageFace's return).
 	onChange?: (age: number) => void;
 	// Every season, the first one included, with the face as it was that
@@ -1196,22 +1453,65 @@ export const applyFaceAgingHistory = ({
 	onYear?: (age: number) => void;
 }) => {
 	const startAge = Math.min(rookieAge, currentAge);
-	applyRealisticFace(face, {
-		age: startAge,
-		race: race ?? inferRaceFromFace(face),
-		pid,
-		// This man already has his colours and his features. Replaying his
-		// career is not an occasion to give him new ones.
-		keepColors: true,
-		rand,
-	});
+	const group = race ?? inferRaceFromFace(face);
+	const places = placesOf(pid, familyPid, rand);
+
+	const ownMouth =
+		seen &&
+		grins(face) &&
+		!grinsAt(startAge, group, places) &&
+		grinsAt(currentAge, group, places)
+			? face.mouth.id
+			: undefined;
+	if (ownMouth !== undefined) {
+		setMouth(face, group, false, places);
+	}
+
+	dressForAge(face, startAge, group, places, seen);
+	growFace(face, grownTo ?? startAge, startAge, group, places);
 	onYear?.(startAge);
 
 	for (let age = startAge + 1; age <= currentAge; age++) {
-		if (ageFace(face, age, pid, rand, familyPid)) {
+		let changed = stepFace(face, age, places, seen);
+		if (
+			ownMouth !== undefined &&
+			face.mouth.id !== ownMouth &&
+			grinsAt(age, group, places)
+		) {
+			face.mouth.id = ownMouth;
+			clearLine(face, "smile");
+			if (places.smileLine < lineShare(face, "smile", age)) {
+				drawLine(face, "smile", age, places);
+			}
+			changed = true;
+		}
+		if (changed) {
 			onChange?.(age);
 		}
 		onYear?.(age);
+	}
+};
+
+// The hair he had before the years took it, put back on a face about to have
+// its career replayed: `first` is what he wore when his history starts. Only
+// hair his own schedule has cut or shaved; anything else he wears is his.
+export const hairBeforeAging = (
+	face: FaceConfig,
+	first: FaceConfig,
+	{ age, pid, familyPid }: { age: number; pid?: number; familyPid?: number },
+) => {
+	const { cutAge, shavedAge } = hairPlanFor(
+		inferRaceFromFace(face),
+		placesOf(pid, familyPid, () => 1),
+	);
+	if (
+		(face.hair.id === HAIR_BALD && age >= shavedAge) ||
+		(isBigHair(first) && !isBigHair(face) && age >= cutAge)
+	) {
+		face.hair.id = first.hair.id;
+		if (face.hairBg && first.hairBg) {
+			face.hairBg.id = first.hairBg.id;
+		}
 	}
 };
 
@@ -1223,96 +1523,51 @@ export const applyRealisticFace = (
 		age,
 		race,
 		pid,
-		// Leave the skin and hair colour exactly as they arrived: a relative
-		// (his father's colours ARE the family resemblance) or a career replay
-		// (a man's colours are his own).
-		keepColors = false,
-		// The features likewise, for the same two callers.
-		keepFeatures = keepColors,
-		// A relative's face: the features facesjs changed from his father's,
-		// drawn fresh from the table; the rest stay the family's.
-		redraw,
-		// Weight for height, which sets the build. Unknown: any build.
+		familyPid,
+		inherited,
 		bmi,
 		rand = faceStream(),
 	}: {
 		age: number;
 		race?: Race;
 		pid?: number;
-		keepColors?: boolean;
-		keepFeatures?: boolean;
-		redraw?: readonly DrawnPart[];
+		familyPid?: number;
+		// A relative's face: his father's colours ARE the family resemblance and
+		// stay exactly as they arrived, and so do the features he got from him.
+		// Everything else is drawn fresh.
+		inherited?: {
+			redraw: readonly (DrawnPart | "miscLine")[];
+			// How old the father is in the face it came from, so the years on
+			// his nose and ears are not handed down.
+			fromAge?: number;
+		};
+		// Weight for height, which sets the build. Unknown: any build.
 		bmi?: number;
 		rand?: () => number;
 	},
 ) => {
-	const band = bandForAge(age);
 	// The real faces of his ancestry; for a face nobody gave an ancestry to,
 	// the ancestry its skin reads as.
 	const group = race ?? inferRaceFromFace(face);
+	const places = placesOf(pid, familyPid, rand);
 
-	if (!keepFeatures) {
-		drawParts(face, group, rand, new Set(DRAWN_PARTS), true, bmi);
-		// The build drawn is a rookie's; the years already lived go on top.
-		if (typeof face.fatness === "number") {
-			face.fatness = Math.min(
-				FATNESS_MAX,
-				roundGrowth(face.fatness + fatnessGainByAge(age, pid)),
-			);
-		}
-	} else {
-		if (redraw && redraw.length > 0) {
-			drawParts(face, group, rand, new Set(redraw), false, bmi);
-		}
-		if (typeof face.fatness === "number") {
-			face.fatness = Math.min(
-				FATNESS_MAX,
-				roundGrowth(face.fatness + fatnessGainByAge(age, pid)),
-			);
+	if (inherited) {
+		growFace(face, inherited.fromAge ?? 0, 0, group, places);
+		// (His father's hairline, and what was done to his father's haircut.)
+		if (face.hair) {
+			delete face.hair.hairline;
+			delete face.hair.volume;
 		}
 	}
+	drawParts(
+		face,
+		group,
+		rand,
+		new Set(inherited ? inherited.redraw : [...DRAWN_PARTS, "miscLine"]),
+		bmi,
+	);
 
-	face.facialHair.id = facialHairForAge(age, rand, pid, group);
-	setStubble(face, age, pid, rand);
-
-	// The cut he may already have had by this age - see cutsHair.
-	if (cutsHair(pid) && VOLUMINOUS_HAIR.has(face.hair.id)) {
-		for (let year = cutsHairFromAge(pid); year <= age; year++) {
-			if (rand() < CUT_PER_YEAR) {
-				face.hair.id = shortCutFor(group, rand);
-				if (face.hairBg) {
-					face.hairBg.id = "none";
-				}
-				break;
-			}
-		}
-	}
-
-	// facesjs draws the horseshoe as one of its ordinary styles; nothing in
-	// the league wears one, so on a face that has it it becomes a short cut.
-	if (face.hair.id === HAIR_THINNING) {
-		face.hair.id = shortCutFor(group, rand);
-	}
-
-	// Hairline. A face BUILT at some age asks the same question ageFace asks:
-	// is this player old enough for his own balding to have started? The onset
-	// only - `band.balding` is already the population share.
-	const shaved = face.hair.id === HAIR_BALD;
-	const couldBeBalding =
-		Number.isFinite(age) &&
-		age >= baldingOnsetAge(pid) &&
-		!VOLUMINOUS_HAIR.has(face.hair.id) &&
-		!cutsHair(pid);
-	if (couldBeBalding && !shaved && rand() < band.balding) {
-		face.hair.id = HAIR_BALD;
-	}
-	if (face.hair.id === HAIR_BALD) {
-		shaveScalp(face);
-	}
-
-	setLinesForAge(face, age, pid, rand);
-
-	if (!keepColors) {
+	if (!inherited) {
 		// Skin across the whole range when the ancestry is known, the library's
 		// pick nudged when it is not; hair after skin, because it goes with it.
 		const skin = race === undefined ? undefined : skinToneAt(race, rand);
@@ -1329,24 +1584,17 @@ export const applyRealisticFace = (
 		);
 	}
 
-	// The years of growth this age has already had, added last so nothing
-	// above can overwrite it: a face built at 34 wears the ears and nose one
-	// aged to 34 would.
-	if (typeof face.ear?.size === "number") {
-		face.ear.size = roundGrowth(
-			Math.min(EAR_SIZE_MAX, face.ear.size + earGrowthByAge(age)),
-		);
+	// His years, by the ancestry his skin reads as, because that is what he
+	// ages by from here on: a face built at 34 wears the beard, the ears and
+	// the hairline one aged to 34 would.
+	const lived = inferRaceFromFace(face) ?? group;
+	// (The mouth he has at this age, not one drawn for any age: the straight
+	// one he starts out with or the grin he picks up, whichever it is by now.)
+	if (!inherited || inherited.redraw.includes("mouth")) {
+		setMouth(face, lived, grinsAt(age, lived, places), places);
 	}
-	if (typeof face.nose?.size === "number") {
-		face.nose.size = roundGrowth(
-			Math.min(NOSE_SIZE_MAX, face.nose.size + noseGrowthByAge(age)),
-		);
-	}
-	if (typeof face.eye?.angle === "number") {
-		face.eye.angle = roundGrowth(
-			Math.max(EYE_ANGLE_AGED_MIN, face.eye.angle - eyeDroopByAge(age, pid)),
-		);
-	}
+	dressForAge(face, age, lived, places, false);
+	growFace(face, 0, age, lived, places);
 };
 
 // One year older. Returns true if the look took a step, so the caller only
@@ -1356,106 +1604,6 @@ export const ageFace = (
 	age: number,
 	pid?: number,
 	rand: () => number = faceStream(),
-	// The family's shared seed, so baldness runs in one - see baldingProne.
+	// The family's shared seed, so baldness runs in one - see placesOf.
 	familyPid?: number,
-): boolean => {
-	const band = bandForAge(age);
-	const race = inferRaceFromFace(face);
-	let changed = false;
-
-	// (Hair faces.js no longer has: what it is drawn as now, from here on.)
-	Object.assign(face, withoutRetired(face));
-
-	// Facial hair: a tier he has just reached, in the style he reaches it in,
-	// with the stubble that goes under it.
-	const grown = growFacialHair(face.facialHair.id, age, pid, rand, race);
-	if (grown !== face.facialHair.id) {
-		face.facialHair.id = grown;
-		setStubble(face, age, pid, rand);
-		changed = true;
-	}
-
-	// Lines, the season his place comes inside their share. Never taken away.
-	for (const kind of LINE_KINDS) {
-		const place = linePlace(kind, pid, rand);
-		if (
-			!hasLine(face, kind) &&
-			place < lineShare(face, kind, age) &&
-			place >= lineShare(face, kind, age - 1)
-		) {
-			drawLine(face, kind, pid, rand);
-			if (hasLine(face, kind)) {
-				changed = true;
-			}
-		}
-	}
-
-	// THE HAIR HE CHOSE: a man who shaves his head does it once, at his own
-	// age, from short hair only.
-	if (
-		shavesHead(pid) &&
-		age >= shavesHeadAtAge(pid) &&
-		face.hair.id !== HAIR_BALD &&
-		!VOLUMINOUS_HAIR.has(face.hair.id)
-	) {
-		face.hair.id = HAIR_BALD;
-		shaveScalp(face);
-		changed = true;
-	}
-
-	// THE CUT - see cutsHair. Only ever from volume to short.
-	if (
-		cutsHair(pid) &&
-		age >= cutsHairFromAge(pid) &&
-		VOLUMINOUS_HAIR.has(face.hair.id) &&
-		rand() < CUT_PER_YEAR
-	) {
-		face.hair.id = shortCutFor(race, rand);
-		if (face.hairBg) {
-			face.hairBg.id = "none";
-		}
-		changed = true;
-	}
-
-	// Hairlines only ever go one way, and only for players who were ever going
-	// to lose it. One rung, from short hair to the razor; volume and a man who
-	// has had his one cut are left alone.
-	if (
-		baldingStarted(age, pid, familyPid) &&
-		face.hair.id !== HAIR_BALD &&
-		!VOLUMINOUS_HAIR.has(face.hair.id) &&
-		!cutsHair(pid) &&
-		rand() < band.baldingPerYear
-	) {
-		face.hair.id = HAIR_BALD;
-		shaveScalp(face);
-		changed = true;
-	}
-
-	// THE CONTINUOUS HALF, never recorded on its own: filling out, ears and
-	// nose lengthening, eyes coming down at the outside.
-	if (typeof face.fatness === "number" && age > FATNESS_START_AGE) {
-		face.fatness = roundGrowth(
-			Math.min(FATNESS_MAX, face.fatness + fatnessPerYear(pid)),
-		);
-	}
-	if (age > GROWTH_START_AGE) {
-		if (typeof face.ear?.size === "number") {
-			face.ear.size = roundGrowth(
-				Math.min(EAR_SIZE_MAX, face.ear.size + EAR_GROWTH_PER_YEAR),
-			);
-		}
-		if (typeof face.nose?.size === "number") {
-			face.nose.size = roundGrowth(
-				Math.min(NOSE_SIZE_MAX, face.nose.size + NOSE_GROWTH_PER_YEAR),
-			);
-		}
-		if (typeof face.eye?.angle === "number") {
-			face.eye.angle = roundGrowth(
-				Math.max(EYE_ANGLE_AGED_MIN, face.eye.angle - eyeDroopPerYear(pid)),
-			);
-		}
-	}
-
-	return changed;
-};
+): boolean => stepFace(face, age, placesOf(pid, familyPid, rand));

@@ -329,7 +329,7 @@ import {
 	newHands,
 	type OnBeats,
 } from "./film/dribble.ts";
-import { filmIn } from "./film/load.ts";
+import { filmFor, filmIn } from "./film/load.ts";
 import {
 	type ChainPass,
 	passesOver,
@@ -6044,6 +6044,10 @@ const yawAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 		return kept.shown;
 	}
 	const told = yawTold(tl, tr, t);
+	const lib = filmFor(tl);
+	if (!lib) {
+		return told;
+	}
 	const free = facesFree(tl, tr, t);
 	let yaw = told;
 	if (free > 0 && !making) {
@@ -6051,7 +6055,7 @@ const yawAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 		const ch = filmOf(tl, tr, plan, t);
 		if (ch) {
 			const w = free * filmShare(ch, plan!.spans[lastT0(plan!.spans, t)]!, t);
-			yaw = told + w * wrapAngle(filmFaces(tl, tr, filmIn()!, ch, t) - told);
+			yaw = told + w * wrapAngle(filmFaces(tl, tr, lib, ch, t) - told);
 		}
 	}
 	if (making) {
@@ -9312,7 +9316,7 @@ const doingNow = (
 						  seg.pid === pid &&
 						  anim !== "hold" &&
 						  // (Going by film, he does as that man did.)
-						  !filmOf(tl, tr, footPlanOf(tl, tr), t)
+						  !(filmFor(tl) && filmOf(tl, tr, footPlanOf(tl, tr), t))
 						? heldLife(tl, tr, t, here)
 						: undefined;
 		if (
@@ -15538,7 +15542,7 @@ const SHOT_CLEAR = [600, 400] as const;
 const filmShots = new WeakMap<Track, FilmShot[]>();
 const NO_SHOTS: FilmShot[] = [];
 const filmShotsOf = (tl: CourtTimeline, tr: Track): FilmShot[] => {
-	const lib = filmIn();
+	const lib = filmFor(tl);
 	if (!lib?.shots || !tl.gaits?.has(tr.pid)) {
 		return NO_SHOTS;
 	}
@@ -15888,7 +15892,7 @@ function* filmOver(
 	to: number,
 	size: number,
 ): Generator<undefined, { chain: FilmChain; steps: [FootStep[], FootStep[]] }> {
-	const lib = filmIn()!;
+	const lib = filmFor(tl)!;
 	const t0 = Math.max(span.t0, from - FILM_ON_OVER);
 	// (Up to a live join, his next step as he goes on past it: see stepsIn.)
 	const last = span.t1 === tl.liveJoins?.to ? Infinity : span.t1;
@@ -16038,7 +16042,7 @@ function* filmOver(
 }
 // (Whether he goes as filmed all through a run of his, and nothing of his own.)
 const filmedThrough = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
-	if (!filmIn()) {
+	if (!filmFor(tl)) {
 		return false;
 	}
 	const plan = footPlanOf(tl, tr);
@@ -16137,7 +16141,7 @@ const facesFreeNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 		: 0;
 };
 const facesFree = (tl: CourtTimeline, tr: Track, t: number): number => {
-	if (!filmIn() || !tl.gaits?.has(tr.pid)) {
+	if (!filmFor(tl) || !tl.gaits?.has(tr.pid)) {
 		return 0;
 	}
 	// (The ball not his, all that while round it.)
@@ -16291,7 +16295,7 @@ const filmOf = (
 	plan: FootPlan | undefined,
 	t: number,
 ): FilmChain | undefined => {
-	if (!plan || roughly || plain) {
+	if (!plan || roughly || plain || !filmFor(tl)) {
 		return undefined;
 	}
 	const k = lastT0(plan.spans, t);
@@ -16400,9 +16404,9 @@ const filmNow = (
 	tr: Track,
 	t: number,
 ): FilmNow | undefined => {
-	const plan = footPlanOf(tl, tr);
+	const lib = filmFor(tl);
+	const plan = lib && footPlanOf(tl, tr);
 	const ch = filmOf(tl, tr, plan, t);
-	const lib = filmIn();
 	if (!ch || !lib) {
 		return undefined;
 	}
@@ -16499,7 +16503,7 @@ export const filmTold = (tl: CourtTimeline, pid: number, t: number) => {
 		},
 		steps: k < 0 ? [] : stepsIn(tl, tr, plan!, k, t).map((x) => x.filter(near)),
 		now: filmNow(tl, tr, t),
-		passes: ch ? passesOn(tl, tr, filmIn()!, ch) : [],
+		passes: ch ? passesOn(tl, tr, filmFor(tl)!, ch) : [],
 	};
 };
 // (And every pass of his and catch: when, whether it comes to him, which way.)
@@ -16806,7 +16810,12 @@ const stepsIn = (
 	if (keptSteps(tl, tr, plan, k)) {
 		return plan.plans[k]!.feet;
 	}
-	if (filmIn()) {
+	// (By film - but for a game whose steps come from its builder, his here
+	// still on their way: shown meanwhile as with no film, planned only as far
+	// as the moment shown. Which film he goes by is chosen for the whole of
+	// his stretch at once, and for whoever is beside him with it: seconds, the
+	// picture stood still - see stageCourt.ts STRIDES AHEAD.)
+	if (filmFor(tl) && (staging || !tl.keptSteps)) {
 		if (!plan.films?.[k]) {
 			// (The very film a builder has him on: chosen in the same sums.)
 			sameEverywhere(() => whileMaking(() => allOf(filmedIn(tl, tr, plan, k))));
@@ -17020,11 +17029,14 @@ const keptSteps = (
 		return false;
 	}
 	plan.plans[k] = leanOf(had.feet);
-	(plan.films ??= [])[k] = {
-		chains: had.chains.map((c) => bent(tl, tr, filmIn()!, c)),
-		fits: new Map(),
-		beats: new Map(),
-	};
+	const lib = filmFor(tl);
+	if (lib) {
+		(plan.films ??= [])[k] = {
+			chains: had.chains.map((c) => bent(tl, tr, lib, c)),
+			fits: new Map(),
+			beats: new Map(),
+		};
+	}
 	plan.from[k] = span.t0;
 	plan.upTo[k] = Infinity;
 	if (plan.aside) {
@@ -17040,7 +17052,9 @@ const keptSteps = (
 	if (read.length > READ_STRETCHES) {
 		const old = read.shift()!;
 		plan.plans[old] = undefined;
-		plan.films![old] = undefined;
+		if (plan.films) {
+			plan.films[old] = undefined;
+		}
 		plan.kept[old] = false;
 	}
 	return true;
@@ -19038,9 +19052,11 @@ const playerAt = (
 	const pl = shown ? passLook(tl, tr.pid, t, here, yaw) : NO_PASS_LOOK;
 	// (Turned side on to his man, his head back round on him - or on whoever
 	// he looks at instead: see sideOnAt.)
-	const side = shown
-		? sideOnAt(tl, tr, t) + yawAt(tl, tr, t) - yawTold(tl, tr, t)
-		: 0;
+	const side = !shown
+		? 0
+		: filmFor(tl)
+			? sideOnAt(tl, tr, t) + yawAt(tl, tr, t) - yawTold(tl, tr, t)
+			: sideOnAt(tl, tr, t);
 	// (His eyes on the man he passes to, nothing else of his looking about -
 	// his head free the instant it is out of his hands looked round on top
 	// of it: a jerk of 30 degrees as it went.)
@@ -19050,7 +19066,11 @@ const playerAt = (
 	const look = shown
 		? (((round ? follows + (round.deg - follows) * round.w : follows) +
 				scanLook(tl, tr, t, here, yaw - side, now) -
-				(sideLook(side) * 180) / Math.PI) *
+				((filmFor(tl)
+					? sideLook(side)
+					: Math.max(-SIDE_LOOK, Math.min(SIDE_LOOK, side))) *
+					180) /
+					Math.PI) *
 				(1 - told.w) +
 				told.deg) *
 				(1 - pl.w) +
@@ -26618,25 +26638,21 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 // out, for about `ms` - so a jump far on (onto the next of the key plays)
 // finds them worked out already, not all of them since the last in one
 // frame.
-// (None of those kept with the game since it was staged: found as they are
-// asked for, from themselves alone.)
+// (None of a game whose builder works them out - see stageStarts: found as
+// they are asked for, from themselves alone. Nor those of a part of it whose
+// own are still on their way: soon there, and till then every one of them
+// goes by which way the man with the ball faces, all through the part.)
 const WARM_FACES = 4;
 export const warmFaces = (tl: CourtTimeline, ms: number): void => {
+	if (tl.keptSteps) {
+		return;
+	}
 	const until = performance.now() + ms;
-	// (Not on into a part whose own are still to come: see stageStarts.)
-	const n = tl.keptSteps
-		? tl.ball.findLastIndex((seg) => seg.faces !== undefined) + 1
-		: tl.ball.length;
+	const n = tl.ball.length;
 	const f = facesOf(tl);
-	while (f.warm < n) {
-		if (tl.ball[f.warm]!.faces !== undefined) {
-			f.warm += 1;
-		} else if (performance.now() < until) {
-			f.warm = Math.min(n, f.warm + WARM_FACES);
-			facesTo(tl, f.warm - 1);
-		} else {
-			return;
-		}
+	while (f.warm < n && performance.now() < until) {
+		f.warm = Math.min(n, f.warm + WARM_FACES);
+		facesTo(tl, f.warm - 1);
 	}
 };
 
@@ -26674,21 +26690,39 @@ export const stageStartsBy = (
 };
 // (A stretch of a man's steps planned this much of it (ms) at a time.)
 const PLAN_ON = 1000;
+// (A man's strides through each run of his - not one on film all through.)
+function* stridesIn(tl: CourtTimeline, tr: Track): Generator<undefined, void> {
+	for (let k = 0; k < runCount(tr); k++) {
+		inOneFrame(() => {
+			const run = runOf(tr, k);
+			if (!filmedThrough(tl, tr, run)) {
+				steppingOf(tl, tr, k, run);
+			}
+		});
+		yield;
+	}
+}
 function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
+	const film = filmFor(tl) !== undefined;
 	const steps: KeptSteps = new Map();
 	stepsReady.delete(tl);
 	// (Each after whoever he finds room beside: see legsBeside.)
 	const men = [...tl.tracks.values()].sort((a, b) => a.pid - b.pid);
 	for (const tr of men) {
 		steppings.delete(tr);
-		// (A possession-sim man's steps, each stretch of them planned through to
-		// its end - see stepsIn.)
+		// (Where every man is, kept the while: nobody's runs change as
+		// these are worked out - see inOneFrame.)
+		if (!film) {
+			yield* stridesIn(tl, tr);
+		}
+		// (And a possession-sim man's steps, each stretch of them planned
+		// through to its end - see stepsIn.)
 		footPlans.delete(tr);
 		const plan = footPlanOf(tl, tr);
 		if (plan) {
 			for (let k = 0; k < plan.spans.length; k++) {
 				const span = plan.spans[k]!;
-				if (filmIn()) {
+				if (film) {
 					const more = filmedIn(tl, tr, plan, k);
 					while (!inOneFrame(() => whileMaking(() => more.next().done))) {
 						yield;
@@ -26704,17 +26738,9 @@ function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
 				yield;
 			}
 		}
-		// (And his strides, any run of his not on film all through: by the way he
-		// faces, known now. Where every man is, kept the while: nobody's runs
-		// change as these are worked out - see inOneFrame.)
-		for (let k = 0; k < runCount(tr); k++) {
-			inOneFrame(() => {
-				const run = runOf(tr, k);
-				if (!filmedThrough(tl, tr, run)) {
-					steppingOf(tl, tr, k, run);
-				}
-			});
-			yield;
+		// (Going by film, his strides after them: by the way he faces, known now.)
+		if (film) {
+			yield* stridesIn(tl, tr);
 		}
 		// (Done with him: kept till every man was, they were half of what a
 		// builder's heap grew by here - at the top of what it holds.)

@@ -1146,6 +1146,8 @@ export type CourtTimeline = {
 	// The home team's bench is the left one, in the building it is played in
 	// (see geometry.ts).
 	homeLeft?: true;
+	// Its men move as men on film do (see film/setting.ts).
+	film?: true;
 	// The stretches between the end of a period and the start of the next,
 	// where there is nothing - gone straight past (see show.ts, and parts.ts's
 	// EACH PERIOD BEGINS AFRESH).
@@ -5098,6 +5100,8 @@ class Director {
 	private readonly era: number;
 	// The season it is played in (see reviews.ts), if anybody says.
 	private readonly season: number | undefined;
+	// Its men moving as men on film do (see film/setting.ts).
+	private readonly film: boolean;
 
 	constructor(
 		events: RawEvent[],
@@ -5110,9 +5114,11 @@ class Director {
 		possession = false,
 		era = 1,
 		season?: number,
+		film = false,
 	) {
 		this.era = era;
 		this.season = season;
+		this.film = film;
 		this.step = step;
 		this.possession = possession;
 		this.events = events;
@@ -43937,6 +43943,7 @@ class Director {
 			tires: tires.size > 0 ? tires : undefined,
 			rested: this.rested,
 			gaits: gaits.size > 0 ? gaits : undefined,
+			film: this.film ? true : undefined,
 			ball: this.ball,
 			fx: this.fx,
 			beats: this.beats,
@@ -44429,6 +44436,9 @@ export type CourtInput = {
 	// The home team's bench the left one, in the building it is played in (see
 	// geometry.ts).
 	homeLeft?: true;
+	// Its men moving as men on film do, as this device has it (see
+	// film/setting.ts).
+	film?: boolean;
 	// Each team at the one end all game, the baskets never switched at
 	// halftime - as the whole game staged in one piece has it (tests: the
 	// parts put together against it).
@@ -44682,6 +44692,7 @@ const goingKey = (input: CourtInput): string =>
 		input.step ?? null,
 		input.possession ?? null,
 		input.homeLeft ?? null,
+		input.film ? true : null,
 		input.oneEnd ?? null,
 		input.era ?? null,
 		input.season ?? null,
@@ -44716,6 +44727,7 @@ const newDirector = ({
 	possession,
 	era,
 	season,
+	film,
 }: CourtInput) =>
 	new Director(
 		events,
@@ -44728,6 +44740,7 @@ const newDirector = ({
 		possession,
 		era,
 		season,
+		film,
 	);
 // THE LINES GONE THROUGH, up to a piece's last one: the director as he
 // stands there, all he put down for it on him yet to be finished.

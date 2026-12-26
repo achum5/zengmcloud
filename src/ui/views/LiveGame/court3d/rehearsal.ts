@@ -292,7 +292,7 @@ const players = (): CourtPlayer[] =>
 // How a game is to be staged (see switches.ts): the rehearsal's the same way.
 export type Rehearse = Pick<
 	StageInput,
-	"step" | "possession" | "floor" | "learned" | "moves"
+	"step" | "possession" | "floor" | "learned" | "moves" | "film"
 >;
 // Its pieces, one after another. (`shared`: a phone's, whose strides are the
 // page's to work out - see starts.ts's startsBy.)

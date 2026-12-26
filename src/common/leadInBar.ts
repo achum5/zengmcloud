@@ -4,6 +4,7 @@ import type {
 	LeadInBars,
 	LeadInCardSkin,
 	LeadInMotion,
+	LeadInOpen,
 } from "./types.ts";
 
 // A NETWORK'S LEAD-IN BARS (see LeadInBars), checked as a file brings them -
@@ -16,8 +17,12 @@ const BARS = [
 	"startersAway",
 	"startersHome",
 	"lineups",
+	"wipe",
+	"name",
+	"star",
 ] as const;
-const SHOWS = new Set(["box", "image", "logo", "text", "head"]);
+const OPEN_PARTS = ["title", "hold"] as const;
+const SHOWS = new Set(["box", "image", "logo", "text", "head", "portrait"]);
 const STYLE_KEYS = new Set([
 	"width",
 	"height",
@@ -32,6 +37,7 @@ const STYLE_KEYS = new Set([
 	"teamColors",
 	"pieces",
 	"out",
+	"ms",
 ]);
 const PIECE_NUMBERS = new Set([
 	"x",
@@ -69,7 +75,7 @@ const PIECE_STRINGS = new Set([
 	"together",
 	"ink",
 ]);
-const PIECE_BOOLEANS = new Set(["italic", "upper", "flip"]);
+const PIECE_BOOLEANS = new Set(["italic", "upper", "flip", "bleeds"]);
 const MOVE_NUMBERS = new Set([
 	"t",
 	"x",
@@ -78,7 +84,13 @@ const MOVE_NUMBERS = new Set([
 	"scale",
 	"scaleX",
 	"scaleY",
+	"turn",
+	"tilt",
+	"swing",
 ]);
+// (A title up at least so long, and at most: the arena is behind it.)
+const MS_LEAST = 600;
+const MS_MOST = 8000;
 const MAX_PIECES = 160;
 const MAX_MOVES = 16;
 const MAX_FONTS = 6;
@@ -245,6 +257,12 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 			}
 		}
 	}
+	if (
+		raw.ms !== undefined &&
+		(!isNumber(raw.ms) || raw.ms < MS_LEAST || raw.ms > MS_MOST)
+	) {
+		return `"ms" should be ${MS_LEAST} to ${MS_MOST}.`;
+	}
 	if (raw.out !== undefined) {
 		const out = parseMotion(raw.out, `"out"`);
 		if (typeof out === "string") {
@@ -296,8 +314,8 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 					return `${at}: "fit" should be "contain", "cover" or "fill".`;
 				}
 			} else if (k === "inkAs") {
-				if (v !== "flat" && v !== "tone" && v !== "lines") {
-					return `${at}: "inkAs" should be "flat", "tone" or "lines".`;
+				if (v !== "flat" && v !== "tone" && v !== "lines" && v !== "edges") {
+					return `${at}: "inkAs" should be "flat", "tone", "lines" or "edges".`;
 				}
 			} else if (k === "pad" || k === "hug") {
 				if (!Array.isArray(v) || v.length !== 2 || !v.every(isNumber)) {
@@ -308,7 +326,7 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 				if (called !== undefined) {
 					return called;
 				}
-			} else if (k === "in" || k === "out") {
+			} else if (k === "in" || k === "out" || k === "loop") {
 				const motion = parseMotion(v, `${at} "${k}"`);
 				if (typeof motion === "string") {
 					return motion;
@@ -443,6 +461,37 @@ export const parseLeadInCardSkin = (raw: unknown): LeadInCardSkin | string => {
 	return raw as LeadInCardSkin;
 };
 
+const parseLeadInOpen = (raw: unknown): LeadInOpen | string => {
+	if (!isObject(raw)) {
+		return "Expected a JSON object.";
+	}
+	const out: LeadInOpen = {};
+	for (const [key, v] of Object.entries(raw)) {
+		if (key === "over") {
+			if (v !== "city") {
+				return `"over" should be "city".`;
+			}
+			out.over = v;
+		} else if (key === "image") {
+			if (typeof v !== "string") {
+				return `"image" should be text.`;
+			}
+			out.image = v;
+		} else if (key === "title" || key === "hold") {
+			const bar = parseLeadInBar(v);
+			if (typeof bar === "string") {
+				return `${key}: ${bar}`;
+			}
+			out[key] = bar;
+		} else {
+			return `unknown field "${key}" (title, hold, over, image).`;
+		}
+	}
+	return out.title || out.hold || out.over
+		? out
+		: `It should have a "title" or a "hold".`;
+};
+
 export const parseLeadInBars = (raw: unknown): LeadInBars | string => {
 	if (!isObject(raw)) {
 		return `"leadIn" should be an object.`;
@@ -457,8 +506,16 @@ export const parseLeadInBars = (raw: unknown): LeadInBars | string => {
 			out.cards = skin;
 			continue;
 		}
+		if (key === "open") {
+			const open = parseLeadInOpen(raw.open);
+			if (typeof open === "string") {
+				return `"leadIn" open: ${open}`;
+			}
+			out.open = open;
+			continue;
+		}
 		if (!(BARS as readonly string[]).includes(key)) {
-			return `"leadIn": unknown bar "${key}" (${[...BARS, "cards"].join(", ")}).`;
+			return `"leadIn": unknown bar "${key}" (${[...BARS, "open", "cards"].join(", ")}).`;
 		}
 		const bar = parseLeadInBar(raw[key]);
 		if (typeof bar === "string") {
@@ -474,8 +531,10 @@ export const parseLeadInBars = (raw: unknown): LeadInBars | string => {
 export const leadInURLs = (
 	bars: LeadInBars | undefined,
 ): { url: string; font: boolean }[] => [
-	...BARS.flatMap((key) => {
-		const bar = bars?.[key];
+	...[
+		...BARS.map((key) => bars?.[key]),
+		...OPEN_PARTS.map((key) => bars?.open?.[key]),
+	].flatMap((bar) => {
 		return bar
 			? [
 					...(bar.image === undefined ? [] : [{ url: bar.image, font: false }]),
@@ -486,6 +545,9 @@ export const leadInURLs = (
 				]
 			: [];
 	}),
+	...(bars?.open?.image === undefined
+		? []
+		: [{ url: bars.open.image, font: false }]),
 	...(bars?.cards
 		? [
 				...[bars.cards.image, bars.cards.mark].flatMap((url) =>
@@ -496,8 +558,49 @@ export const leadInURLs = (
 		: []),
 ];
 
-// Each bar's pictures and fonts, `f` making each link what it should be
+// A bar with its pictures and fonts, `f` making each link what it should be
 // (undefined: let go of it).
+const mapBar = async (
+	bar: LeadInBarStyle,
+	f: (url: string) => Promise<string | undefined>,
+): Promise<LeadInBarStyle> => {
+	const next: LeadInBarStyle = { ...bar };
+	if (bar.image !== undefined) {
+		const image = await f(bar.image);
+		if (image === undefined) {
+			delete next.image;
+		} else {
+			next.image = image;
+		}
+	}
+	if (bar.fonts) {
+		const fonts = [];
+		for (const font of bar.fonts) {
+			const src = await f(font.src);
+			if (src !== undefined) {
+				fonts.push({ ...font, src });
+			}
+		}
+		next.fonts = fonts;
+	}
+	const pieces: LeadInBarPiece[] = [];
+	for (const p of bar.pieces) {
+		if (p.image === undefined) {
+			pieces.push(p);
+			continue;
+		}
+		const image = await f(p.image);
+		if (image === undefined) {
+			const { image: _, ...rest } = p;
+			pieces.push(rest);
+		} else {
+			pieces.push({ ...p, image });
+		}
+	}
+	next.pieces = pieces;
+	return next;
+};
+
 export const mapLeadInURLs = async (
 	bars: LeadInBars,
 	f: (url: string) => Promise<string | undefined>,
@@ -505,44 +608,22 @@ export const mapLeadInURLs = async (
 	const out: LeadInBars = {};
 	for (const key of BARS) {
 		const bar = bars[key];
-		if (!bar) {
-			continue;
+		if (bar) {
+			out[key] = await mapBar(bar, f);
 		}
-		const next: LeadInBarStyle = { ...bar };
-		if (bar.image !== undefined) {
-			const image = await f(bar.image);
-			if (image === undefined) {
-				delete next.image;
-			} else {
-				next.image = image;
+	}
+	if (bars.open) {
+		const open: LeadInOpen = { ...bars.open };
+		for (const key of OPEN_PARTS) {
+			const part = bars.open[key];
+			if (part) {
+				open[key] = await mapBar(part, f);
 			}
 		}
-		if (bar.fonts) {
-			const fonts = [];
-			for (const font of bar.fonts) {
-				const src = await f(font.src);
-				if (src !== undefined) {
-					fonts.push({ ...font, src });
-				}
-			}
-			next.fonts = fonts;
+		if (bars.open.image !== undefined) {
+			open.image = await f(bars.open.image);
 		}
-		const pieces: LeadInBarPiece[] = [];
-		for (const p of bar.pieces) {
-			if (p.image === undefined) {
-				pieces.push(p);
-				continue;
-			}
-			const image = await f(p.image);
-			if (image === undefined) {
-				const { image: _, ...rest } = p;
-				pieces.push(rest);
-			} else {
-				pieces.push({ ...p, image });
-			}
-		}
-		next.pieces = pieces;
-		out[key] = next;
+		out.open = open;
 	}
 	if (bars.cards) {
 		const cards: LeadInCardSkin = { ...bars.cards };

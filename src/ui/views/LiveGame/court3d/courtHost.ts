@@ -119,6 +119,13 @@ export const courtThreadAsked = (): boolean => {
 const cardThere = (beside: boolean) =>
 	threadSetting() === "own" || (beside && !threadSetting());
 
+// (Its game's parts said it one by one: see stageCourt.ts keepParts.)
+keepParts(
+	() =>
+		!broken &&
+		(courtThreadAsked() || (threadSetting() !== "off" && besideThreads())),
+);
+
 // Is the game's court to draw on a thread of its own, and can it here? Asked
 // of the worker once a visit. (`beside`: it is one of several up - see
 // above.)
@@ -136,8 +143,6 @@ export const courtThreadHere = (beside = false): Promise<boolean> => {
 		logLine("the court draws on the page");
 		return Promise.resolve(false);
 	}
-	// (Its game's parts said it one by one: see stageCourt.ts keepParts.)
-	keepParts();
 	probed ??= new Promise<boolean>((resolve) => {
 		let w: Worker;
 		try {

@@ -1865,7 +1865,7 @@ const CourtHere = ({
 					info={leadInInfo}
 					tickRef={leadInTick}
 					brief={brief}
-					{...(told ? { upYet: told.cards } : {})}
+					{...(told ? { upYet: told.cards, matchupUp: told.matchup } : {})}
 				/>
 			) : null}
 			{showScene && showable && !cover && !follower && !along ? (
@@ -2052,17 +2052,17 @@ const useBuiltFirst = (
 			// that is built beside it. The last there is, on a phone with no
 			// room to build beside it.)
 			// (Nor beside other games' pictures: all of it, before any is up.)
-			const through =
-				!buildsBesideHere() || inLine.withOthers()
-					? parts.length - 1
-					: join
-						? Math.max(
-								at,
-								join.on(
-									roomNow() + joinTakes(joinUsual()) * left + CLOCK_AHEAD_MS,
-								),
-							)
-						: at;
+			const whole = !buildsBesideHere() || inLine.withOthers();
+			const through = whole
+				? parts.length - 1
+				: join
+					? Math.max(
+							at,
+							join.on(
+								roomNow() + joinTakes(joinUsual()) * left + CLOCK_AHEAD_MS,
+							),
+						)
+					: at;
 			const t0 = performance.now();
 			logLine(
 				`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
@@ -2082,6 +2082,7 @@ const useBuiltFirst = (
 				},
 				ac.signal,
 				() => far,
+				whole,
 			).then((how) => {
 				if (ac.signal.aborted) {
 					return;
