@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+	laneAhead,
 	laneAtHalf,
 	lanePaced,
 	sideInCatch,
@@ -53,6 +54,22 @@ describe("the way up the floor with it", () => {
 				expect(to * off).toBeGreaterThanOrEqual(0);
 			}
 			expect(lanePaced(12, pace)).toBeGreaterThan(lanePaced(6, pace));
+		}
+	});
+
+	test("to throw it ahead, he goes up the side he throws it to", () => {
+		const from = (wide: number) => DRAWS.map((u) => laneAhead(wide, u));
+		const middle = (list: number[]) =>
+			list.filter((y) => Math.abs(y) < 8).length / list.length;
+		expect(middle(from(3))).toBeLessThan(0.42);
+		expect(middle(from(9))).toBeLessThan(0.28);
+		expect(median(from(3))).toBeGreaterThan(8);
+		// (Across the floor from it, he stays on his own as often as not.)
+		expect(median(from(-14))).toBeLessThan(0);
+		for (const wide of [-25, -6, 0, 6, 25]) {
+			for (const y of from(wide)) {
+				expect(Math.abs(y)).toBeLessThan(25);
+			}
 		}
 	});
 

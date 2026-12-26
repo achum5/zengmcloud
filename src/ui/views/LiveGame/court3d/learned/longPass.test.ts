@@ -4,7 +4,7 @@ import { backAgain, GAVE_ON, othersThen } from "./gaveIt.ts";
 import { formWay, keyMost } from "./oneWay.ts";
 import { comeNear, farFromShot, ownWay } from "./ownTouch.ts";
 import { soonFar } from "./soonFar.ts";
-import { nearEnough, passLenOf, passLenRow } from "./throwFrom.ts";
+import { nearEnough, passLenOf, passLenRow, throwAcross } from "./throwFrom.ts";
 
 test("a mate far from the shooter is no way to him with little time left", () => {
 	// (With 1.1 s to the shooter's own touch: near him, fine; across the
@@ -103,5 +103,33 @@ test("a man who has thrown it runs on, and seldom has it straight back", () => {
 			rest + p(1, b),
 			1e-9,
 		);
+	}
+});
+
+test("the man who brought it up a side goes on to throw it from there", () => {
+	// (Off the middle, 3 s to go: out on his side sooner than in the middle.)
+	for (const y of [-14, 14]) {
+		const by = throwAcross(3, y, 0);
+		const side = Math.sign(y);
+		assert.isAbove(by(side * 18), by(side * 4));
+		assert.isAbove(by(side * 18), by(0));
+	}
+	// (In the middle, off to a side, the one he is going to first.)
+	const right = throwAcross(3, 0, 6);
+	assert.isAbove(right(20), right(0));
+	assert.isAbove(right(20), right(-20));
+	// (The same on either side, and no jumps between what it was fitted at.)
+	for (const dt of [0.5, 1, 1.7, 2.2, 3, 4.5, 8]) {
+		for (let y = -24; y < 24; y++) {
+			assert.closeTo(
+				throwAcross(dt, 9, 3)(y),
+				throwAcross(dt, -9, -3)(-y),
+				1e-9,
+			);
+			assert.isBelow(
+				Math.abs(throwAcross(dt, 9, 3)(y) - throwAcross(dt + 0.05, 9, 3)(y)),
+				0.2,
+			);
+		}
 	}
 });

@@ -275,6 +275,7 @@ import { legsOf, spared } from "../legs.ts";
 import type { CourtRatings, RatingKey } from "../ratings.ts";
 import {
 	HIS_BAND,
+	BROUGHT_UP,
 	HIS_IN_PAST,
 	HIS_IN_TILL,
 	HIS_IN_W,
@@ -350,6 +351,7 @@ import {
 	passLenRow,
 	LONG_OFF,
 	nearEnough,
+	throwAcross,
 	throwFromOf,
 	throwFromRow,
 	screenGoneOf,
@@ -3616,6 +3618,15 @@ export const playLearned = (
 		  }
 		| undefined;
 	let npass = 0;
+	// (He brought it up, and has it still: how far in and across he goes with it
+	// is his place to throw it from, laid as NBA men's who came up with it were,
+	// and his own next step. What he is told once he has it in the half court -
+	// how far out he may be laid and go, and how fast in - held him short of it,
+	// and straight up the middle: upCourt.ts.)
+	const cameUp =
+		st.holder >= 0 && st.hist[0]![st.holder]![0] - RIM_X >= BROUGHT_UP;
+	const broughtUp = (): boolean =>
+		cameUp && npass === 0 && holder === st.holder;
 	let lastPasser = -1;
 	// (The shooter, given it early: he plays it on.)
 	let playOn = false;
@@ -7477,7 +7488,9 @@ export const playLearned = (
 				const long = passLenRow(dt, toShoot);
 				const from = throwFromRow(dt, toShoot);
 				const gone = throwGoneRow(dt, toShoot);
-				const out = throwOutRow(pos0[0]!);
+				// (Brought up, how far in he throws it is right as laid, and how far
+				// across is ACROSS's below.)
+				const out = broughtUp() ? undefined : throwOutRow(pos0[0]!);
 				for (let cell = 0; cell < lg.length; cell++) {
 					const cx = CX[cell]!;
 					const cy = CY[cell]!;
@@ -7488,7 +7501,14 @@ export const playLearned = (
 						(into ? postFeed(len) : 0) +
 						throwFromOf(from, Math.hypot(cx - RIM_X, cy - RIM_Y)) +
 						throwGoneOf(gone, Math.hypot(cx - pos0[0]!, cy - pos0[1]!)) +
-						throwOutOf(out, cx - pos0[0]!);
+						(out ? throwOutOf(out, cx - pos0[0]!) : 0);
+				}
+			}
+			// (And how far across, by where he is and how he is going: ACROSS.)
+			if (q === 0 && pre > 0 && broughtUp() && (cfg.throwAcross ?? 1) !== 0) {
+				const across = throwAcross(dt, pos0[1]! - RIM_Y, vel0[1]!);
+				for (let cell = 0; cell < lg.length; cell++) {
+					lg[cell] = lg[cell]! + across(CY[cell]! - RIM_Y);
 				}
 			}
 			if (q === 0 && pre > 0 && screened !== undefined) {
@@ -11653,7 +11673,8 @@ export const playLearned = (
 					!off[i] ||
 					t < 2 ||
 					x0 <= (his ? HIS_PAST : UP_PAST) ||
-					(his && (t < goT || (i === shooter && rel - t <= HIS_SHOT)))
+					(his &&
+						(t < goT || broughtUp() || (i === shooter && rel - t <= HIS_SHOT)))
 				) {
 					runAt[i] = Infinity;
 					return;
@@ -12063,7 +12084,7 @@ export const playLearned = (
 				hfR = r - waitIn(next.at - t, r, pace, wu);
 				// (Nor much farther out than that: told the one alone, and to the
 				// other side by the rest, he backed off as he waited.)
-				if (hisW > 0) {
+				if (hisW > 0 && !broughtUp()) {
 					plOn = true;
 					plX = RIM_X;
 					plY = RIM_Y;
@@ -12077,6 +12098,7 @@ export const playLearned = (
 				if (
 					hisW <= 0 ||
 					i !== holder ||
+					broughtUp() ||
 					t < goT ||
 					hfOn ||
 					t < 2 ||

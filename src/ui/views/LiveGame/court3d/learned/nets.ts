@@ -198,6 +198,9 @@ export type Settings = {
 	catchWhere?: number;
 	// (And where he can be by then, as he is going; the same.)
 	catchReach?: number;
+	// (Where across the floor the man who brought it up throws it from -
+	// ACROSS, throwFrom.ts; on if unsaid, 0 off.)
+	throwAcross?: number;
 	// (An action still to start let go, all in it with it, when the ball is
 	// to move without it - engine.ts dropNext; on if unsaid, 0 off.)
 	dropPlans?: number;
