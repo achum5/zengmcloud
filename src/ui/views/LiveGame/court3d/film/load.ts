@@ -53,12 +53,18 @@ export const setFilm = (bytes: Uint8Array | undefined): void => {
 	loading = loaded && Promise.resolve(loaded);
 };
 
-// Staged once the film is in, when its men go by it: not at all without it -
-// their every step is another than on every other device (see learned/load.ts's
-// withNetsAsked).
+// Staged once the film is in: a hand or a hip of his it asks after is where the
+// film has it, and one staged without is a hair another game than every other
+// device's. Not to be had, one played by the learned engine is not staged at
+// all (see learned/load.ts's withNetsAsked).
 export const withFilmAsked =
 	<T>(compile: (input: StageInput) => T | Promise<T>) =>
-	(input: StageInput): T | Promise<T> =>
-		!input.learned || loaded
-			? compile(input)
-			: loadFilm().then(() => compile(input));
+	(input: StageInput): T | Promise<T> => {
+		if (loaded) {
+			return compile(input);
+		}
+		const film = loadFilm();
+		return (input.learned ? film : film.catch(() => undefined)).then(() =>
+			compile(input),
+		);
+	};
