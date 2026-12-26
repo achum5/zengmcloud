@@ -631,6 +631,33 @@ const MEMORIAL = {
 	ceiling: "#1c1a19",
 };
 const MEMORIAL_FLOOR = { side: 6, end: 8, color: "#77736b" };
+// Reunion Arena: pale walls, dark concrete, its fronts blue, then green.
+const REUNION = {
+	pilaster: "#1f3b86",
+	boxFront: "#2a3f63",
+	trim: "#27519c",
+	cream: "#c4bfae",
+	plaster: "#8d897d",
+	concreteL: "#8f8c83",
+	tread: "#7d7b73",
+	riser: "#6a685f",
+	slab: "#7d817b",
+	gold: "#b9b19a",
+	green: "#1d3b35",
+	tunnelWall: "#5a4a42",
+	steel: "#4d5053",
+	ceiling: "#2a2c2e",
+};
+const REUNION_GREEN = {
+	...REUNION,
+	pilaster: "#1d3a37",
+	boxFront: "#2f5552",
+	trim: "#24413d",
+};
+const REUNION_FLOOR = { side: 6, end: 8, color: "#7d817b" };
+const mavericksFrom = (from: number, to: number) => [
+	{ abbrev: "DAL", region: "Dallas", from, to },
+];
 const blazersFrom = (from: number, to: number) => [
 	{ abbrev: "POR", region: "Portland", from, to },
 ];
@@ -1537,6 +1564,39 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3f3e40",
 		},
 		board: "lantern",
+	},
+	// Reunion Arena (the Mavericks' from its first fall, 1980, to the spring of
+	// 2001), off a dozen photos of 1993 to 2008 and stills of games: blue seats with
+	// a green row every few and a board with lamps in its middle at first; a board of
+	// video screens, the dark signs along the upper level's front (seen in 1993);
+	// then its seats all dark green, its sections' numbers slanted (seen in 1994).
+	reunion: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: mavericksFrom(1981, 1991),
+		colors: REUNION,
+		floor: REUNION_FLOOR,
+		board: "reunionLamps",
+	},
+	reunion92: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		file: "reunion",
+		homes: mavericksFrom(1992, 1993),
+		colors: REUNION,
+		floor: REUNION_FLOOR,
+		board: "reunionVideo",
+	},
+	reunion94: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: mavericksFrom(1994, 2001),
+		colors: REUNION_GREEN,
+		floor: REUNION_FLOOR,
+		board: "reunionVideo",
 	},
 	// Memorial Coliseum (the Trail Blazers' from the fall of 1970 to the spring of
 	// 1995), off its architects' plans, photos of 1965 to 2024 and stills of games:

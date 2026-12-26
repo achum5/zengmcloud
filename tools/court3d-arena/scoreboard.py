@@ -216,6 +216,8 @@ MATS = [
     ("violet", "#17153a", 0.45),
     # (Dark red going on violet: round the screens in Portland's Memorial Coliseum.)
     ("wine", "#3a0e1e", 0.5),
+    # (A case painted a bright blue: Reunion Arena's.)
+    ("azure", "#24569c", 0.45),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 SCREEN = MAT["screen"]
@@ -8851,9 +8853,144 @@ def build_ribs():
     return None, wa
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "pendant": build_pendant, "ribs": build_ribs}
+# Reunion Arena's, in Dallas, off photos of 1988, 1993 and February 2008, one of
+# them with its camera solved with the whole hall's (tools:
+# arenas/reunion/measure): a blue case with cut corners leaning out as it goes up,
+# on each side a picture between the two teams' numbers, a sign over it as long as
+# the side, two under it, words down the corners. In the middle a board of colored
+# lamps in the 1980s (STYLE=reunionLamps), a video screen later (reunionVideo).
+# With it what is on the upper level's front: signs, and with the screens a run of
+# framed boards, the score in the middle of each end's.
+REUNION = {
+    # (How far out a side is, half how wide between the cut corners, how high.)
+    "under": ((12.2, 11.65, 36.5), (12.2, 11.65, 39.8)),
+    "face": ((12.3, 11.7, 39.9), (14.8, 12.65, 53.8)),
+    "head": ((14.8, 13.1, 53.8), (15.6, 13.3, 57.5)),
+    "middle": (6.4, 40.56, 50.15),  # (half how wide, from and to how high)
+    "signs": (37.0, 39.35),
+    "up": 88.0,
+    # (The front they are on: the corners' middles, how far out, how high.)
+    "front": ((61.7, 5.9), 92.4, 38.05, 41.0),
+    "clock": 13.1,
+    "panel": 9.62,
+}
+
+
+def build_reunion():
+    V = REUNION
+    q = 2**-0.5
+    video = STYLE == "reunionVideo"
+    ring = lambda l: [(CX + x, CY + y) for d, w, _ in (l,) for x, y in ((-w, d), (w, d), (d, w), (d, -w), (w, -d), (-w, -d), (-d, -w), (-d, w))]  # noqa: E731
+    for k in ("under", "face", "head"):
+        a, b = V[k]
+        level(ring(a), ring(b), a[2], b[2], [None] * 8, cap_top=k == "head", cap_bottom=k != "under", other="azure", top="deck", bottom="azure")
+    (d0, w0, z0), (d1, w1, z1) = V["face"]
+    lean = lambda z, a=V["face"]: [a[0][i] + (a[1][i] - a[0][i]) * (z - a[0][2]) / (a[1][2] - a[0][2]) for i in (0, 1)]  # noqa: E731
+    region("reunionFace", 2 * w1, z1 - z0, "main", px=33)
+    half, m0, m1 = V["middle"]
+    middle = "reunionScreen" if video else "reunionLamps"
+    region(middle, 2 * half, m1 - m0, "main", px=26)
+    s0, s1 = V["signs"]
+    region("reunionUnderA", 11.1, s1 - s0, "name", px=30)
+    region("reunionUnderB", 11.1, s1 - s0, "name", px=30)
+    (e0, h0, t0), (e1, h1, t1) = V["head"]
+    region("reunionOver", 2 * h1 - 0.5, t1 - t0 - 0.5, "name", px=26)
+    region("reunionPostA", 3.0, z1 - z0, "name", px=22)
+    region("reunionPostB", 3.0, z1 - z0, "name", px=22)
+    for o in WAYS:
+        picture("reunionFace", o, (d0, w0, z0), (d1, w1, z1), proud=0.04, uvs=flared(w0, w1))
+        picture(middle, o, (lean(m0)[0], half, m0), (lean(m1)[0], half, m1), proud=0.12)
+        t = lambda z, o=o: e0 + (e1 - e0) * (z - t0) / (t1 - t0)  # noqa: E731
+        picture("reunionOver", o, (t(t0 + 0.25), h0 - 0.25, t0 + 0.25), (t(t1 - 0.25), h1 - 0.25, t1 - 0.25), proud=0.06)
+        for reg, x in (("reunionUnderA", -5.8), ("reunionUnderB", 5.8)):
+            d = V["under"][0][0] + 0.06
+            SIDES.append((face([out_at(o, d, x + a * 5.55, z) for a, z in ((-1, s0), (1, s0), (1, s1), (-1, s1))], "screen", (*o, 0), uvs=WHOLE), reg))
+    for i, o in enumerate(CORNER_WAYS):
+        mid = lambda z: [f(*lean(z)) * q for f in (lambda d, w: d + w, lambda d, w: d - w)]  # noqa: E731
+        a, b = z0 + 0.1, z1 - 0.1
+        (c0, k0), (c1, k1) = mid(a), mid(b)
+        picture("reunionPostA" if i % 2 else "reunionPostB", o, (c0, k0, a), (c1, k1, b), proud=0.04, uvs=flared(k0, k1))
+    # Its open foot: blue inside, beams across, lamps round the edge.
+    f, w, z = V["under"][0]
+    rim, hole = ring((f, w, z)), ring((f - 0.9, w - 0.5, z))
+    for i in range(8):
+        a, b, c, e = rim[i], rim[(i + 1) % 8], hole[(i + 1) % 8], hole[i]
+        face([(*a, z), (*b, z), (*c, z), (*e, z)], "azure", (0, 0, -1))
+        ox, oy = outward(e, c)
+        face([(*e, z), (*c, z), (*c, z + 3.0), (*e, z + 3.0)], "azure", (-ox, -oy, 0))
+    face([(*p, z + 3.0) for p in hole], "azure", (0, 0, -1))
+    for x in (-4.0, 4.0):
+        box((CX + x - 0.3, CY - 11.2, z + 1.8), (CX + x + 0.3, CY + 11.2, z + 3.0), "azure")
+        box((CX - 11.2, CY + x - 0.3, z + 1.9), (CX + 11.2, CY + x + 0.3, z + 3.0), "azure")
+    region("reunionLamp", 1.0, 1.0, "name", px=16)
+    for ox, oy in WAYS:
+        for x in (-9.0, -3.0, 3.0, 9.0):
+            px, py = CX + ox * 10.6 + oy * x, CY + oy * 10.6 - ox * x
+            box((px - 0.5, py - 0.5, z - 0.5), (px + 0.5, py + 0.5, z + 0.5), "cabinet")
+            SIDES.append((face([(px + a * 0.42, py + b * 0.42, z - 0.52) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "screen", (0, 0, -1), uvs=WHOLE), "reunionLamp"))
+    wires(9.0, V["head"][1][2], V["up"], 0.09)
+
+    # ---- on the upper level's front ----
+    (cx, cy), R, p0, p1 = V["front"]
+    bend = R * math.pi / 2
+
+    def at(s):
+        # So many feet round it from the right end's middle toward the far side's:
+        # the point, the way out from it.
+        if s < cy:
+            return cx + R, -s, 1.0, 0.0
+        if s < cy + bend:
+            t = (s - cy) / R
+            return cx + R * math.cos(t), -cy - R * math.sin(t), math.cos(t), -math.sin(t)
+        return cx - (s - cy - bend), -cy - R, 0.0, -1.0
+
+    def panel_at(reg, s, wide, sx=1, sy=1):
+        # A flat board there, its two ends on the front, a hand thick.
+        pts = [at(abs(v)) if v >= 0 else (lambda x, y, a, b: (x, -y, a, -b))(*at(-v)) for v in (s - wide / 2 + 0.03, s + wide / 2 - 0.03)]
+        (ax, ay, *_), (bx, by, *_) = [(sx * x, sy * y, 0, 0) for x, y, _, _ in pts]
+        n = Vector((-(by - ay), bx - ax, 0.0)).normalized()
+        if n.x * (ax + bx) + n.y * (ay + by) > 0:
+            n = -n
+        # (Left to right as it is read from the floor.)
+        if (bx - ax) * n.y - (by - ay) * n.x > 0:
+            ax, ay, bx, by = bx, by, ax, ay
+        q3 = lambda x, y, z, e: (CX + x + n.x * e, CY + y + n.y * e, z)  # noqa: E731
+        SIDES.append((face([q3(ax, ay, p0, 0.5), q3(bx, by, p0, 0.5), q3(bx, by, p1, 0.5), q3(ax, ay, p1, 0.5)], "screen", (n.x, n.y, 0), uvs=WHOLE), reg))
+        for z, up in ((p0, -1), (p1, 1)):
+            face([q3(ax, ay, z, 0.5), q3(bx, by, z, 0.5), q3(bx, by, z, -0.6), q3(ax, ay, z, -0.6)], "azure", (0, 0, up))
+        for x, y, k in ((ax, ay, -1), (bx, by, 1)):
+            face([q3(x, y, p0, 0.5), q3(x, y, p1, 0.5), q3(x, y, p1, -0.6), q3(x, y, p0, -0.6)], "azure", ((bx - ax) * k, (by - ay) * k, 0))
+
+    tall, wide = p1 - p0, V["panel"]
+    deg = lambda a: cy + math.radians(a) * R  # noqa: E731
+    for k in "ABCD" if video else "AB":
+        region(f"reunionSign{k}", wide, tall, "name", px=30)
+    if not video:
+        # (Off film of 1986 and 1988: one between two sections by each end of TV's
+        # side.)
+        panel_at("reunionSignA", deg(86.0), wide, 1, -1)
+        panel_at("reunionSignB", deg(38.0), wide, -1, -1)
+        return None, z
+    region("reunionTime", V["clock"], tall, "main", px=30)
+    region("reunionDark", wide, tall, "name", px=12)
+    for sx in (-1, 1):
+        panel_at("reunionTime", 0.0, V["clock"], sx)
+        for sy in (-1, 1):
+            for i in range(3):
+                panel_at("reunionDark", V["clock"] / 2 + (i + 0.5) * wide, wide, sx, sy)
+            # The sides', from fifteen degrees round the corner.
+            long = cy + bend + cx - deg(74.5)
+            each = long / 9
+            for i in range(9):
+                k = {(2, 1): "A", (6, 1): "B", (2, -1): "C", (6, -1): "D"}.get((i, sx * sy))
+                panel_at(f"reunionSign{k}" if k else "reunionDark", deg(74.5) + (i + 0.5) * each, each, sx, sy)
+    panel_at("reunionDark", deg(60.0) - wide / 2, wide, -1, 1)
+    return None, z
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "cowl": build_cowl, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston, "arcoTwo": build_arco, "arcoLcd": build_arco, "arcoLed": build_arco, "coliseumBox": build_coliseum_box, "coliseumLamps": build_coliseum_lamps, "keyEight": build_key_eight, "memorialBox": build_memorial_box, "memorialCube": build_memorial_cube, "reunionLamps": build_reunion, "reunionVideo": build_reunion, "pendant": build_pendant, "ribs": build_ribs}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024, "coliseumBox": 1024, "coliseumLamps": 1024, "memorialBox": 1024, "memorialCube": 1024, "reunionLamps": 1024, "reunionVideo": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -8996,6 +9133,13 @@ if STYLE == "hoop":
 if STYLE == "memorialCube":
     # (The board at the end: what the rows by it give it.)
     add_spot("rows", (CX - 120, CY - 28, 62), (CX - 161, CY - 36.5, 48), 25000, 60, 0.8)
+if STYLE.startswith("reunion"):
+    # (Those on the upper level's front: what the floor and the rows give them.)
+    for sx in (-1, 1):
+        add_spot("rows", (CX, 25, 60), (CX + sx * 154, 25, 40), 60000, 60, 0.8)
+        for x in (0, 60):
+            for sy in (-1, 1):
+                add_spot("rows", (CX + sx * x, 25, 60), (CX + sx * x, 25 + sy * 98, 40), 40000, 60, 0.8)
 if STYLE.startswith("arco"):
     # (The backs of its corners' boards: the floodlights out over the stands.)
     for sx in (-1, 1):

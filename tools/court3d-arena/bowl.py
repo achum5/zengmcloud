@@ -1076,7 +1076,7 @@ MATS = {
     "louvre": mat_emit("louvre", (0.04, 0.18, 1.0, 1), 0.25),
     # (Barclays Center's: the white light along its terraces' steps and round
     # its bridge.)
-    "glowWhite": mat_emit("glowWhite", (0.86, 0.93, 1.0, 1), 1.6),
+    "glowWhite": mat_emit("glowWhite", (0.86, 0.93, 1.0, 1), SPEC.get("GLOW_WHITE", 1.6)),
     # (Cameron Indoor's: its oak - the parapets, the wall under them, the
     # student bleachers and the floor round the court - its plastered walls
     # and the cream of its roof's steel.)

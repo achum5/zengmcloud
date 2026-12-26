@@ -23040,6 +23040,273 @@ ARENAS["memorialColiseum"] = _memorial(False)
 ARENAS["memorialColiseum90"] = _memorial(True)
 
 
+# REUNION ARENA, Dallas (1980): the Mavericks' home from their first game in the
+# fall of 1980 to the spring of 2001. Measured (2026-12-26) off nine photos from
+# its seats and floor (1986 to 2008) and stills of its games, their cameras solved
+# together from the rows' own curves, the section lines, the seats' width and the
+# court (arenas/reunion/measure): right to a foot or two, the roof's height a guess.
+#   A flat square roof set cornerwise over a round-cornered bowl, every row the
+# same distance out from the one in front. The lower stand's seventeen rows start
+# 12 ft up behind a rail, rows pulled out on the floor up to its foot; a pale wall
+# behind them with the sections' numbers, lamps along it and a way out at the head
+# of every stair; the upper stand's seventeen hang over that wall, ways in through
+# their first rows, another pale wall with its numbers and lamps behind the last.
+# At one corner, right of the table, the first five rows are left out over the
+# way in for trucks.
+#   Stations are for a quarter; 101 and 201 are the table's side's middle, the
+# numbers go on from there to the right as TV sees it.
+_REU_C = (61.7, 5.9)  # what the rows go round
+_REU_SIDE = 38.9
+_REU_LOW = {"front": 38.9, "rows": 17, "rd": 2.5, "z0": 12.0, "rises": [(1, 1.0), (5, 1.333)]}
+_REU_UP = {"front": 74.9, "rows": 17, "rd": 2.93, "z0": 41.5, "rise": (1.65, 0.0)}
+_REU_WALL = 81.4  # behind the lower rows
+_REU_FRONT = 73.9  # the upper level's
+_REU_BACK = 74.9 + 17 * 2.93
+_REU_ROOF = 104.0
+_reu_r = lambda D: D + 19.1  # noqa: E731
+_REU_STAIRS = [S(12.3), S(37.0), C(90.0), C(69.0), C(48.2), C(27.4)]
+_REU_LINE = {"line": [(118.0, 15.2), (165.0, 15.2)]}  # (the ends' middle section's)
+_REU_UPSTAIRS = [S(12.3), S(37.0), C(90.0), C(66.2), C(54.3), C(42.4), C(30.5), C(18.6), C(6.7)]
+_REU_WAYS = [S(24.65), C(84.7), C(51.2), C(21.7), E(0.0)]
+_REU_POCKET = (C(82.0), C(71.0))  # a lobby at the upper level's front, a stair down into it
+_REU_STAIR = (C(79.55), C(76.65))
+_REU_GATE = (C(62.0), C(34.0))  # the trucks' way in
+_REU_MIDS_LOW = [S(24.65), S(49.35), C(79.5), C(58.6), C(37.8), C(17.0)]
+_REU_MIDS_UP = [S(24.65), S(49.35), C(84.0), C(72.2), C(60.3), C(48.4), C(36.5), C(24.6), C(12.7)]
+
+
+def _reu_at(st, D):
+    # A station's point on the plan that far out, and the way out from there.
+    kind, v = st
+    if kind == "S":
+        return v, 25.0 + D, 0.0, 1.0
+    if kind == "E":
+        return _REU_C[0] + _reu_r(D), v, 1.0, 0.0
+    c, s = math.cos(math.radians(v)), math.sin(math.radians(v))
+    return _REU_C[0] + _reu_r(D) * c, _REU_C[1] + _reu_r(D) * s, c, s
+
+
+def _reu_heads(D):
+    # The ways out at the heads of the lower stairs.
+    return [*_REU_STAIRS, C(math.degrees(math.asin((15.2 - _REU_C[1]) / _reu_r(D))))]
+
+
+def _reu_decks():
+    seats = {"mats": ("tread", "riser", "concreteL"), "seatW": 1.67, "handrails": False}
+    a, b = _REU_GATE
+    return [
+        {
+            **seats, **_REU_LOW, "kind": "lower", "span": ("ring",), "wall": None, "aisleW": 4.6, "stepEdge": "gold",
+            "aisles": [*_REU_STAIRS, _REU_LINE],
+            "kinds": [(("ring",), r, r, "fourth") for r in (4, 10, 16)],
+            "cuts": [{"q": "fr", "rows": (0, 5), "a": [(38.0, a), (52.0, a)], "b": [(38.0, b), (52.0, b)], "open": 15.3}],
+        },
+        {
+            **seats, **_REU_UP, "kind": "upper", "span": ("ring",), "wall": "boxFront", "foot": 41.0, "lip": 0.0, "jut": ("boxFront", 2.6), "aisleW": 5.0,
+            "aisles": [{"at": st, "rows": (0, 16)} for st in (*_REU_UPSTAIRS, C(78.1))],
+            "late": [(("corner", _REU_POCKET[0], _REU_STAIR[0]), 4), (("corner", _REU_STAIR[1], _REU_POCKET[1]), 4)],
+            "ways": [{"at": _REU_WAYS, "w": 10.0, "rows": (0, 5), "foot": 41.5, "door": 6.6, "sign": 2.0, "signMat": "boxFront", "accent": "boxFront", "wayMat": "boxFront", "endMat": "tunnelWall", "lip": 1.6, "h0": 2.6, "h1": 1.6, "deep": 6.0, "stairs": ()}],
+        },
+    ]
+
+
+def _reu_strips(green):
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, **kw})  # noqa: E731
+    low, up, w, f = _REU_LOW, _REU_UP, _REU_WALL, _REU_FRONT
+    gate = ("corner", *_REU_GATE, "fr")
+    top = low["z0"] + 4 * 1.0 + 12 * 1.333
+    # The wall in front of the first row, its walk, its rail.
+    put("riser", [(low["front"], low["z0"]), (37.9, low["z0"])], gaps=[gate], step=12.0)
+    put("pilaster", [(37.9, 12.0), (37.9, 13.0), (37.5, 13.0)], gaps=[gate], step=12.0, rail=2.5)
+    put("pilaster", [(37.5, 13.0), (37.5, 0.0)], gaps=[gate], step=12.0)
+    # The trucks' way in: a green beam over it under the sixth row, a rail along
+    # that, dark on in, a curtain across.
+    D0, D1 = 38.9 + 5 * 2.5, 66.9
+    put("boxFront", [(D0 - 0.2, 15.3), (D0 - 0.2, 17.6), (D0 + 0.2, 17.6)], gate, rail=2.6)
+    put("black", [(D0 - 0.2, 15.3), (D1, 15.3)], gate)
+    put("slab", [(37.5, 0.05), (D1, 0.05)], gate)
+    put("green", [(D1, 0.0), (D1, 15.3)], gate)
+    # Behind the last lower row: the pale wall, open at the head of every stair, the
+    # walk behind it and a darker wall there.
+    # (Wide open there in the 1980s, narrower round the corners later.)
+    heads = [(st, 6.5 if not green else 4.3 if i == 6 else 2.6) for i, st in enumerate(_reu_heads(w))]
+    gaps = [("at", st, half) for st, half in heads]
+    put("cream", [(w, top - 0.3), (w, 38.6)], gaps=gaps, ends="cream", endPts=[(w, top), (w, 38.6), (w + 1.0, 38.6), (w + 1.0, top)])
+    put("slab", [(w, top), (91.0, top)], step=12.0)
+    put("tunnelWall", [(91.0, top), (91.0, 38.6)], step=12.0)
+    for st in [S(0.0), *_REU_MIDS_LOW, E(0.0)]:
+        # (Hung a foot before the wall, so that they light it.)
+        put("glowWhite", [(w - 1.0, 37.6), (w - 1.0, 38.05)], ("at", st, 6.5))
+    for st, half in heads:
+        put("exitSign", [(w - 0.1, 37.6), (w - 0.1, 38.2)], ("at", st, 0.7))
+        put("cream", [(w, 37.3), (w, 38.6)], ("at", st, half))
+        put("glowWhite", [(86.0, 38.4), (86.4, 38.4)], ("at", st, half))
+        put("concreteL", [(w - 0.05, top - 1.4), (w - 0.05, top)], ("at", st, half))
+    # The upper level's front: its underside, the green band, its rail.
+    put("plaster", [(91.0, 38.6), (f, 38.0)], step=12.0)
+    put("boxFront", [(f, 38.0), (f, 41.0), (f + 0.4, 41.0)], rail=3.0)
+    put("boxFront", [(f + 0.4, 41.0), (up["front"], 41.0)])
+    put("tread", [(up["front"], up["z0"]), (up["front"] + 4 * up["rd"], up["z0"])], ("corner", *_REU_POCKET))
+    # Behind its last row: the pale wall, lamps along it; dark up to the roof.
+    b, z = _REU_BACK, up["z0"] + 16 * 1.65
+    put("cream", [(b, z), (b, 77.6)])
+    put("black", [(b, 77.6), (b, _REU_ROOF)], step=12.0)
+    # (Two tubes to a section, a gap after each.)
+    for st in [*(S(v) for v in (6.2, 18.5, 30.8, 43.2, 55.5)), *(C(90.0 - 5.95 * (i + 0.5)) for i in range(15))]:
+        put("glowWhite", [(b - 0.8, 74.2), (b - 0.8, 74.75)], ("at", (*st, b), 5.6))
+    return out
+
+
+def _reu_walls():
+    # The trucks' way in's two sides, up along the rows' ends.
+    out = []
+    low = _REU_LOW
+    pts = [(37.5, 0.0), (66.9, 0.0), (66.9, 15.3), (51.4, 15.3), (51.4, 17.0)]
+    for r in range(4, -1, -1):
+        z = low["z0"] + r + 1.0
+        pts += [(low["front"] + (r + 1) * 2.5, z + 0.6), (low["front"] + r * 2.5, z)]
+    pts.append((37.5, 13.0))
+    for st in _REU_GATE:
+        out.append({"at": st, "only": ("fr",), "pts": pts, "mat": "pilaster", "thick": 0.5})
+    # The stairs' down into the upper level's lobbies.
+    up = _REU_UP
+    pts = [(up["front"], 41.5), (up["front"] + 4 * up["rd"], 41.5)]
+    for r in range(3, -1, -1):
+        z = up["z0"] + r * 1.65
+        pts += [(up["front"] + (r + 1) * up["rd"], z + 2.6), (up["front"] + r * up["rd"], z + 1.0)]
+    for st in _REU_STAIR:
+        out.append({"at": st, "pts": pts, "mat": "boxFront", "thick": 0.3})
+    return out
+
+
+def _reu_numbers(lean):
+    # The sections' numbers, on both walls: 101 to 128, 201 to 240.
+    out = []
+
+    def put(n, st, D, z, h, sx, sy):
+        x, y, nx, ny = _reu_at(st, D)
+        out.append({"text": str(n), "at": (47.0 + sx * x, 25.0 - sy * y, z), "facing": (-sx * nx, sy * ny), "w": 2.05 * h, "h": h, "mat": "trim", "bold": 0.04, "lean": lean})
+
+    for first, mids, D, z, h in ((101, _REU_MIDS_LOW, _REU_WALL, 36.0, 2.0), (201, _REU_MIDS_UP, _REU_BACK, 72.3, 2.2)):
+        n = len(mids) + 1
+        put(first, S(0.0), D, z, h, 1, 1)
+        put(first + n, E(0.0), D, z, h, 1, 1)
+        put(first + 2 * n, S(0.0), D, z, h, 1, -1)
+        put(first + 3 * n, E(0.0), D, z, h, -1, 1)
+        for i, st in enumerate(mids):
+            # (Flat on a wall in short flats: a hand in front of it.)
+            for k, sx, sy in ((i + 1, 1, 1), (2 * n - 1 - i, 1, -1), (2 * n + 1 + i, -1, -1), (4 * n - 1 - i, -1, 1)):
+                put(first + k, st, D - 0.45, z, h, sx, sy)
+    assert len({d["text"] for d in out}) == 68
+    return out
+
+
+def _reu_blocks():
+    # The seats on the floor: chairs beside the court, rows pulled out along the
+    # sides to the lower stand's wall and behind the baskets up to its rail.
+    chair = {"kind": "third", "seatW": 1.7, "aisleW": 3.6, "stepMat": "concreteL", "mats": ("riser", "black"), "foot": 0.0}
+    out = []
+    for s, a, b in ((1, -59.0, 50.6), (-1, -58.7, 50.0)):
+        # (Near, then far, each along its own row: to its left as it looks.)
+        face = 270.0 if s > 0 else 90.0
+        out.append({**chair, "at": (47.0, 25.0 + s * (31.2 if s > 0 else 34.0)), "face": face, "w": 104.0, "rows": 4 if s > 0 else 3, "pitch": 2.75, "z0": 0.0, "rise": 0.0, "aisles": (-37.0, -12.3, 12.3, 37.0)})
+        out.append({**chair, "at": (47.0, 25.0 + s * 45.0), "face": face, "ends": [(0.0, a, b), (18.0, a, b)], "w": 110.0, "rows": 7, "pitch": 2.49, "z0": 1.5, "rise": 1.5, "aisles": (-37.0, -12.3, 12.3, 37.0)})
+        for sx in (-1, 1):
+            t = math.radians(77.0)
+            nx, ny = math.cos(t), math.sin(t)
+            x, y = _REU_C[0] + 39.0 * nx, _REU_C[1] + 39.0 * ny
+            out.append({**chair, "at": (47.0 + sx * x, 25.0 + s * y), "face": math.degrees(math.atan2(-s * ny, -sx * nx)), "w": 11.0, "rows": 7, "pitch": 2.49, "z0": 1.5, "rise": 1.5, "aisles": ()})
+    # Behind the baskets: nearly flat at first, then up to the rail; less of it on
+    # the trucks' way in's side.
+    def half(x, wide):
+        if x < 75.3:
+            return 23.5
+        edge = _REU_C[1] + math.sqrt(max(0.0, 55.6**2 - (x - _REU_C[0]) ** 2))
+        return min(edge, 30.0 + (x - 75.3) * 0.48 if wide else 25.0)
+
+    for s in (-1, 1):
+        face = 180.0 if s > 0 else 0.0
+        for y in (-16.5, 16.5):
+            out.append({**chair, "at": (47.0 + s * 52.6, 25.0 + y), "face": face, "w": 14.0, "rows": 1, "pitch": 2.8, "z0": 0.0, "rise": 0.0, "aisles": ()})
+        for x0, rows, z0, rise in ((57.4, 8, 0.3, 0.3), (57.4 + 8 * 2.72, 14, 3.02, 0.62)):
+            ends = []
+            for r in range(rows + 1):
+                x = x0 + r * 2.72
+                near, far = half(x, True), half(x, s < 0)
+                ends.append((r * 2.72, -near, far) if s > 0 else (r * 2.72, -far, near))
+            out.append({**chair, "at": (47.0 + s * x0, 25.0), "face": face, "w": 80.0, "ends": ends, "rows": rows, "pitch": 2.72, "z0": z0, "rise": rise, "aisles": (-14.4, 14.4)})
+    return out
+
+
+def _reunion(green):
+    return {
+        "SIDE_BACK": _REU_SIDE,
+        "END_BACK": round(_REU_C[0] + _reu_r(_REU_SIDE) - 47.0, 3),
+        "RC": round(_reu_r(_REU_SIDE), 3),
+        "SEAT_W": 1.67,
+        "WALL": "plain",
+        "SEAT": "#17403c" if green else "#102f92",
+        "SEAT_UPPER": "#17403c" if green else "#102f92",
+        "SEAT_THIRD": "#17403c" if green else "#053a1d",
+        "SEAT_FOURTH": "#17403c" if green else "#053a1d",
+        "TRIM": "#24413d" if green else "#27519c",
+        "GREEN": "#1d3b35",
+        "BOX_FRONT": "#2f5552" if green else "#2a3f63",
+        "PILASTER": "#1d3a37" if green else "#1f3b86",
+        "CREAM": "#c4bfae",
+        "PLASTER": "#8d897d",
+        "CONCRETE_L": "#8f8c83",
+        "TREAD": "#7d7b73",
+        "RISER": "#6a685f",
+        "SLAB": "#7d817b",
+        "STEPS": "#8f8c83",
+        "GOLD": "#b9b19a",
+        "TUNNEL_WALL": "#5a4a42",
+        "STEEL": "#4d5053",
+        "CEIL": "#2a2c2e",
+        "HOUSE": 0.12,
+        "GLOW_WHITE": 9.0,
+        "ROOF": "grid",
+        "ROOF_Z": _REU_ROOF,
+        "CATWALK_Z": 84.0,
+        "GRID": {
+            "x": (), "y": (), "out": (_REU_C[0] + _reu_r(_REU_BACK), _REU_C[1] + _reu_r(_REU_BACK)),
+            "plan": [_reu_at(S(0.0), _REU_BACK)[:2], *(_reu_at(C(float(v)), _REU_BACK)[:2] for v in range(90, -1, -9)), _reu_at(E(0.0), _REU_BACK)[:2]],
+            "foot": 88.0, "top": 102.0, "chord": (1.1, 1.1), "web": (0.6, 0.6), "webMat": "steel", "purlins": (20.0, 0.4, 0.8, 101.0), "piece": 62.0,
+            "skew": {"every": 29.4, "post": (0.7, 0.7)},
+            "floods": {"at": [(58.0, 62.0, 85.5, 8, 2.6), (20.0, 62.0, 85.5, 8, 2.6), (92.0, 30.0, 85.5, 6, 2.6)], "power": 1.0},
+            "glow": (70.0, 230.0, 220.0, 2.0),
+            "lamps": (), "lampZ": 86.0,
+        },
+        "SPEAKERS": [],
+        "FLOOR_RING": "slab",
+        "FLOOR_OUT": 48.0,
+        "BANNERS_BACK": 0.0,
+        "BANNERS_END": 47.0 + 86.0,
+        "BANNERS_END_Z": 82.0,
+        "BANNERS_NEXT": 47.0 - 86.0,
+        "LETTERS": _reu_numbers(0.2 if green else 0.0),
+        "DECKS": {
+            "at": {"ribbon": _REU_FRONT, "ribbons": [(38.0, 41.0), (38.0, 41.0)], "upper": (_REU_UP["front"], _REU_UP["z0"]), "top": (_REU_BACK, 74.0)},
+            "bends": True,
+            "aisleW": 4.6,
+            "stepLights": False,
+            "railMat": "steel",
+            "decks": _reu_decks(),
+            "strips": _reu_strips(green),
+            "walls": _reu_walls(),
+            "blocks": _reu_blocks(),
+        },
+    }
+
+
+# (Its seats blue with a green row every few, the numbers upright; all dark green,
+# the numbers slanted, from about 1993.)
+ARENAS["reunion"] = _reunion(False)
+ARENAS["reunion94"] = _reunion(True)
+
+
 # COLEMAN COLISEUM, Tuscaloosa (1968), the University of Alabama's - and, in
 # grey, one of the buildings a school with 15,000 to 18,000 seats plays in
 # (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off ten photos from its
