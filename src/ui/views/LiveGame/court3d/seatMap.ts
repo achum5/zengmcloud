@@ -322,6 +322,8 @@ const ROW_UP = 0.14;
 const ROW_BACK = 1.5;
 // The same row across an aisle: no more than this higher.
 const SAME_ROW = 1;
+// (And never the row right behind it: a seat this near, more back than along.)
+const RIGHT_BEHIND = 4;
 // A seat or three on their own are the next ones' along, this near.
 const FEW = 4;
 const NEXT_TO_FEW = 9;
@@ -394,6 +396,19 @@ const blockRows = (at: At[], seats: number[]) => {
 	});
 };
 
+const isBehind = (at: At[], a: number[], b: number[]) =>
+	a.some((s) => {
+		const { x, y, fx, fy } = at[s]!;
+		return b.some((t) => {
+			const dx = at[t]!.x - x;
+			const dy = at[t]!.y - y;
+			return (
+				Math.hypot(dx, dy) < RIGHT_BEHIND &&
+				Math.abs(dx * fx + dy * fy) > Math.abs(dx * fy - dy * fx)
+			);
+		});
+	});
+
 // A section's, the same: where it is in more than one block, a row goes on
 // from one to the next at much the same height.
 const rowsOf = (
@@ -407,27 +422,31 @@ const rowsOf = (
 	);
 	const rows: { z: number; seats: number[] }[] = [];
 	for (const piece of pieces) {
+		// (The nearest in height first: a row this piece alone has would take the
+		// next one's place, and every row after it be one off.)
+		const own = blockRows(at, piece).map((seats) => ({
+			z: middleOf(at, seats).z,
+			seats,
+		}));
+		const pairs = own
+			.flatMap((mine) =>
+				rows.map((row) => ({ mine, row, up: Math.abs(row.z - mine.z) })),
+			)
+			.filter(({ up }) => up < SAME_ROW)
+			.toSorted((a, b) => a.up - b.up);
 		const has = new Set<object>();
-		const fresh: typeof rows = [];
-		for (const seats of blockRows(at, piece)) {
-			const { z } = middleOf(at, seats);
-			let near: (typeof rows)[number] | undefined;
-			for (const row of rows) {
-				if (
-					!has.has(row) &&
-					Math.abs(row.z - z) < Math.abs((near?.z ?? Infinity) - z)
-				) {
-					near = row;
-				}
-			}
-			if (near && Math.abs(near.z - z) < SAME_ROW) {
-				has.add(near);
-				near.seats.push(...seats);
-			} else {
-				fresh.push({ z, seats });
+		for (const { mine, row } of pairs) {
+			if (
+				!has.has(mine) &&
+				!has.has(row) &&
+				!isBehind(at, mine.seats, row.seats)
+			) {
+				has.add(mine);
+				has.add(row);
+				row.seats.push(...mine.seats);
 			}
 		}
-		rows.push(...fresh);
+		rows.push(...own.filter((mine) => !has.has(mine)));
 	}
 	const mid = middleOf(at, seats);
 	const from = round(mid.x, mid.y);

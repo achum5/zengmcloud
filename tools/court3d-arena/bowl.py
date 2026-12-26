@@ -5301,9 +5301,10 @@ elif not SHELL:
     # in pieces 10 ft along, so its light is baked down each.
     if SPEC.get("CEILING") == "vaults":
         VZ0, VZ1 = ZROOF - SPEC.get("VAULT_RISE", 5.5), ZROOF - 0.4
-        VSEG = 8
+        # (VAULT_CUT: how many pieces round, how many feet each along.)
+        VSEG, VLONG = SPEC.get("VAULT_CUT", (8, 10))
         NV = SPEC.get("VAULTS", 3)
-        vy = np.linspace(BY0 + 10, BY1 - 10, int(math.ceil((BY1 - BY0 - 20) / 10)) + 1)
+        vy = np.linspace(BY0 + 10, BY1 - 10, int(math.ceil((BY1 - BY0 - 20) / VLONG)) + 1)
         for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
             for h in range(NV):
                 x0 = xa + (xb - xa) * h / NV
