@@ -25,7 +25,18 @@ import {
 	CLOSE_ROUND,
 	CLOSE_TAB,
 } from "./glassClose.ts";
-import { atPace, GLASS_GOES, GLASS_OWN, paceOf } from "./glassPace.ts";
+import {
+	atHad,
+	atPace,
+	GLASS_GOES,
+	GLASS_HAD,
+	GLASS_HAD_ROUND,
+	GLASS_OWN,
+	GLASS_WAY,
+	paceOf,
+	WAY_ROUND,
+	wayOf,
+} from "./glassPace.ts";
 import { normalCdf } from "./learned/closeouts.ts";
 
 // (From this far out (feet) a shot is a jumper, as fitted; in closer, the
@@ -424,6 +435,7 @@ export const rebScore = (
 ): number => scoreOf(u) + (reb === undefined ? 0 : k * (reb - mid) * AT_MIDDLE);
 
 export type GlassDraws = { out: number[]; round: number[] };
+export type GlassHad = { t: number; ours: boolean };
 
 // How much farther from the rim (feet) - and how far round it, toward the
 // middle negative (radians) - a man d0 ft from it as the shot is let go at
@@ -579,6 +591,9 @@ export const glassDraws = (
 	reb: number | undefined,
 	R: number,
 	A: number,
+	// (Who has it after, and when, as far as the shooter's men are concerned:
+	// see glassPace.ts. Nobody soon: theirs, late.)
+	had: GlassHad = { t: Infinity, ours: false },
 ): GlassDraws => {
 	const [k0, mid] = GLASS_REB[row]!;
 	const own = rebScore(u, reb, k0, mid);
@@ -586,6 +601,14 @@ export const glassDraws = (
 	const d0 = Math.hypot(P.x - H.x, P.y - H.y);
 	const a0 = roundOf(P, H);
 	const pace = paceOf(P, V, H);
+	// (All the way round, past the end line's side of the rim too.)
+	const about = Math.atan2(
+		P.y - H.y,
+		(P.x - H.x) * (H.x > COURT_W / 2 ? -1 : 1),
+	);
+	const stood = wayOf(d0, about);
+	const mate = row % 3 === 0;
+	const whose = had.ours ? 1 : 0;
 	const us: GlassDraws = { out: Array(7).fill(0.5), round: Array(7).fill(0.5) };
 	const { ts, ks } = glassMoments(R, A, flightOf(row));
 	for (const [j, k] of ks.entries()) {
@@ -596,9 +619,13 @@ export const glassDraws = (
 		const round = ((a0 >= 0 ? 1 : -1) * (roundOf(Q, H) - a0) * 180) / Math.PI;
 		us.out[k] = normalCdf(
 			atPace(GLASS_GOES[row]![k]!, pace) +
-				atPace(GLASS_OWN[row]![k]!, pace) * own,
+				atPace(GLASS_OWN[row]![k]!, pace) * own +
+				(mate
+					? atPace(GLASS_WAY[row / 3]![k]!, stood, WAY_ROUND.length) +
+						atHad(GLASS_HAD[row / 3]![whose]!, d0, about, had.t - ts[j]!)
+					: 0),
 		);
-		us.round[k] = keptFrom(
+		const kept = keptFrom(
 			GLASS_KEPT_ROUND[row]!,
 			KEPT_FROM,
 			d0,
@@ -606,6 +633,12 @@ export const glassDraws = (
 			between(d0, (g) => drawOf(GLASS_ROUND[row]![g]![k]!, round)),
 			ownW,
 		);
+		us.round[k] = mate
+			? normalCdf(
+					scoreOf(kept) +
+						atHad(GLASS_HAD_ROUND[row / 3]![whose]!, d0, about, had.t - ts[j]!),
+				)
+			: kept;
 	}
 	return us;
 };
@@ -613,11 +646,12 @@ export const glassDraws = (
 // A man's way through those spots (`at`) at those moments (`ts`, ms), going
 // V (ft/s) at the first: curved through each at the pace between the ones
 // either side of it, not straight from one to the next with a corner at
-// each; stood at the last from then on.
+// each; stood at the last from then on - or on as he was going, ever less of it.
 export const smoothWay = (
 	ts: readonly number[],
 	at: readonly { x: number; y: number }[],
 	V: { x: number; y: number },
+	goesOn = false,
 ): ((t: number) => { x: number; y: number }) => {
 	const n = ts.length;
 	const v = at.map((q, j) => {
@@ -627,7 +661,7 @@ export const smoothWay = (
 		const h0 = Math.max(1, ts[j]! - ts[j - 1]!);
 		const s0 = { x: (q.x - at[j - 1]!.x) / h0, y: (q.y - at[j - 1]!.y) / h0 };
 		if (j === n - 1) {
-			return { x: 0, y: 0 };
+			return goesOn ? s0 : { x: 0, y: 0 };
 		}
 		const h1 = Math.max(1, ts[j + 1]! - ts[j]!);
 		const s1 = { x: (at[j + 1]!.x - q.x) / h1, y: (at[j + 1]!.y - q.y) / h1 };
@@ -656,6 +690,18 @@ export const smoothWay = (
 					y: a.y + (b.y - a.y) * w + v[j - 1]!.y * k0 + v[j]!.y * k1,
 				};
 			}
+		}
+		if (goesOn) {
+			const w = v[n - 1]!;
+			const q = goingOn(
+				at[n - 1]!,
+				{ x: w.x * 1000, y: w.y * 1000 },
+				t - ts[n - 1]!,
+			);
+			return {
+				x: Math.min(COURT_W - GLASS_IN, Math.max(GLASS_IN, q.x)),
+				y: Math.min(COURT_H - GLASS_IN, Math.max(GLASS_IN, q.y)),
+			};
 		}
 		return { ...at[n - 1]! };
 	};
@@ -700,6 +746,8 @@ export const glassWay = (
 			};
 		}),
 		V,
+		// (The shooter's men still on their way back.)
+		row % 3 === 0,
 	);
 };
 
