@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2280,
+		date: "2026-12-26",
+		text: "Ohio State's 3D arena is checked against photos taken inside it: the center scoreboard is a foot and a half wider and hangs a little higher, with the building's name standing on it in its real letters, the pale rim round its foot, and its open underside with the school's logo; and the sections' numbers are up on the suite level and over the lower rows.",
+	},
+	{
 		n: 2279,
 		date: "2026-12-26",
 		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, is calmer: a player standing still holds his stance instead of fidgeting, nobody throws a hand up at nothing, and players no longer twist round after every pass.",

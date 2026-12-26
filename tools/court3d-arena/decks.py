@@ -231,6 +231,8 @@ def build(k, spec):
     AW = spec.get("aisleW", 3.6)
     # (Its rails: the roof's steel, unless another - railMat.)
     RAILS = spec.get("railMat", "steel")
+    # (A hand rail's pipe, an inch or two through: three sides are round enough.)
+    RAIL_N = 3
     # (Their top bar another's, a plank so wide and deep - railTop: (material,
     # w, h).)
     RAIL_TOP = spec.get("railTop")
@@ -1092,9 +1094,9 @@ def build(k, spec):
                             continue
                         pts = [P(line(D[r] + rds[r] / 2, a), d_(D[r] + rds[r] / 2), Z[r] + 2.9) for r in (rows_[0], rows_[-1])]
                         rm = dk.get("railMat", RAILS)
-                        pipe(rm, pts[0], pts[1], 0.07, 4)
+                        pipe(rm, pts[0], pts[1], 0.07, RAIL_N)
                         for r, p in zip((rows_[0], rows_[-1]), pts):
-                            pipe(rm, (p[0], p[1], Z[r]), p, 0.06, 4)
+                            pipe(rm, (p[0], p[1], Z[r]), p, 0.06, RAIL_N)
             for u, hu, w, q in ways:
                 way(dk, u, hu, w, q, D, Z)
             for u, hu, p in pens:
@@ -1215,13 +1217,13 @@ def build(k, spec):
                 if RAIL_TOP and zz == z + h:
                     k["beam"](RAIL_TOP[0], (a[0], a[1], zz), (b[0], b[1], zz), *RAIL_TOP[1:])
                 else:
-                    pipe(mat, (a[0], a[1], zz), (b[0], b[1], zz), 0.07, 4)
+                    pipe(mat, (a[0], a[1], zz), (b[0], b[1], zz), 0.07, RAIL_N)
         gone = post
         for i, p in enumerate(pts):
             if i:
                 gone += math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1])
             if gone >= post or i == len(pts) - 1:
-                pipe(mat, (p[0], p[1], z), (p[0], p[1], z + h), 0.06, 4)
+                pipe(mat, (p[0], p[1], z), (p[0], p[1], z + h), 0.06, RAIL_N)
                 gone = 0.0
 
     def way(dk, u, hu, w, q, D, Z):
@@ -1273,9 +1275,9 @@ def build(k, spec):
                 m = e + t / 2
                 foot = [P(m, d0 + (d1 - d0) * f, h0 + (h1 - h0) * f) for f in (0.02, 0.5, 0.98)]
                 for x, y, z in foot:
-                    pipe(RAILS, (x, y, z), (x, y, z + w["rail"]), 0.08, 4)
+                    pipe(RAILS, (x, y, z), (x, y, z + w["rail"]), 0.08, RAIL_N)
                 for f in (0.5, 1.0):
-                    pipe(RAILS, *((x, y, z + w["rail"] * f) for x, y, z in (foot[0], foot[-1])), 0.08, 4)
+                    pipe(RAILS, *((x, y, z + w["rail"] * f) for x, y, z in (foot[0], foot[-1])), 0.08, RAIL_N)
         # (Its sign no lower than its head: two in one plane flicker.)
         sign = min(w.get("sign", 2.2), ztop - zc)
         if ztop - sign > zc + 0.05:
@@ -1339,9 +1341,9 @@ def build(k, spec):
                 m = (e + t) / 2
                 foot = [pt(m, D0 + (D1 - D0) * f, h0 + (h1 - h0) * f) for f in (0.02, 0.5, 0.98)]
                 for x, y, z in foot:
-                    pipe(RAILS, (x, y, z), (x, y, z + w["rail"]), 0.08, 4)
+                    pipe(RAILS, (x, y, z), (x, y, z + w["rail"]), 0.08, RAIL_N)
                 for f in (0.5, 1.0):
-                    pipe(RAILS, *((x, y, z + w["rail"] * f) for x, y, z in (foot[0], foot[-1])), 0.08, 4)
+                    pipe(RAILS, *((x, y, z + w["rail"] * f) for x, y, z in (foot[0], foot[-1])), 0.08, RAIL_N)
             if not w.get("through"):
                 fc("tunnelWall", (e, D1, zf), (e, D2, zf), (e, D2, zc), (e, D1, zc))
         if w.get("through"):
@@ -1360,7 +1362,7 @@ def build(k, spec):
             for a in (-hw, hw):
                 fc("black", (a, D1, Z[r1]), (a, D1 + 0.4, Z[r1]), (a, D1 + 0.4, ztop), (a, D1, ztop))
         for zz in () if proud else (1.5, 3.0):
-            pipe(RAILS, pt(-hw, D1 + 0.3, Z[r1] + zz), pt(hw, D1 + 0.3, Z[r1] + zz), 0.07, 4)
+            pipe(RAILS, pt(-hw, D1 + 0.3, Z[r1] + zz), pt(hw, D1 + 0.3, Z[r1] + zz), 0.07, RAIL_N)
         if w.get("exit", True):
             exits.append((*pt(0, D1 - 0.12, zc + 0.75), -nx, -ny))
         portal_lamps.append((pt(0, (D1 + D2) / 2, zc - 0.3), pt(0, (D1 + D2) / 2, zf), (4.0, 6.0), "down"))
@@ -1428,11 +1430,11 @@ def build(k, spec):
                 if po.get("rail"):
                     m, h = po["rail"]
                     for zz in (h * 0.5, h):
-                        pipe(m, pt(-half, D1 + 0.2, top + zz), pt(half, D1 + 0.2, top + zz), 0.07, 4)
+                        pipe(m, pt(-half, D1 + 0.2, top + zz), pt(half, D1 + 0.2, top + zz), 0.07, RAIL_N)
                     n = max(1, int(round(2 * half / 7.0)))
                     for i in range(n + 1):
                         a = -half + 2 * half * i / n
-                        pipe(m, pt(a, D1 + 0.2, top), pt(a, D1 + 0.2, top + h), 0.06, 4)
+                        pipe(m, pt(a, D1 + 0.2, top), pt(a, D1 + 0.2, top + h), 0.06, RAIL_N)
                 if po.get("chairs"):
                     n = int(2 * hw / 3.4)
                     for i in range(n):
@@ -1632,11 +1634,11 @@ def build(k, spec):
             if sl.get("rail"):
                 h, rm = sl["rail"], sl.get("railMat", RAILS)
                 for f in (0.5, 1.0):
-                    pipe(rm, (a[0], a[1], z1 + h * f), (b[0], b[1], z3 + h * f), 0.07, 4)
+                    pipe(rm, (a[0], a[1], z1 + h * f), (b[0], b[1], z3 + h * f), 0.07, RAIL_N)
                 n = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 7.0))
                 for i in range(n + 1):
                     x, y, z = [p + (q_ - p) * i / n for p, q_ in ((a[0], b[0]), (a[1], b[1]), (z1, z3))]
-                    pipe(rm, (x, y, z), (x, y, z + h), 0.06, 4)
+                    pipe(rm, (x, y, z), (x, y, z + h), 0.06, RAIL_N)
 
     def uprights(po):
         for st in po["at"]:
@@ -1765,10 +1767,10 @@ def build(k, spec):
         for a0 in (-w / 2, w / 2):
             a, b = q3(a0, 0.3, z0), q3(a0, back * t, z0 + (ztop - z0) * t)
             for f in (0.5, 1.0):
-                pipe(rm, (a[0], a[1], a[2] + h * f), (b[0], b[1], b[2] + h * f), 0.07, 4)
+                pipe(rm, (a[0], a[1], a[2] + h * f), (b[0], b[1], b[2] + h * f), 0.07, RAIL_N)
             for i in range(5):
                 x, y, z = [p + (q_ - p) * i / 4 for p, q_ in zip(a, b)]
-                pipe(rm, (x, y, z), (x, y, z + h), 0.06, 4)
+                pipe(rm, (x, y, z), (x, y, z + h), 0.06, RAIL_N)
 
     def bent(bl, bn, q3, f, a_):
         # A block turned round at its sides, each row its own shape between
@@ -1870,8 +1872,8 @@ def build(k, spec):
                     r1 = min(rows, r0 + 3)
                     a, b = (q3(*pick(r, out(r) * s), zs[min(r, rows - 1)]) for r in (r0, r1))
                     for g in (0.5, 1.0):
-                        pipe(rm, (a[0], a[1], a[2] + h * g), (b[0], b[1], b[2] + h * g), 0.07, 4)
-                    pipe(rm, a, (a[0], a[1], a[2] + h), 0.06, 4)
+                        pipe(rm, (a[0], a[1], a[2] + h * g), (b[0], b[1], b[2] + h * g), 0.07, RAIL_N)
+                    pipe(rm, a, (a[0], a[1], a[2] + h), 0.06, RAIL_N)
 
     def within(bl, q3, w, rows, pitch, z0, rise, cuts, f, a_):
         # A block whose rows are cut to a curve behind them: each row's floor
@@ -1990,7 +1992,7 @@ def build(k, spec):
                     seats.append((x, y, z + 1.45, d[1] * sd, -d[0] * sd, h.get("kind", "upper")))
         for w, z, hi in h.get("rail", ()):
             for i in range(n - 1):
-                pipe("steel", q(i, w, z + hi), q(i + 1, w, z + hi), 0.08, 4)
+                pipe("steel", q(i, w, z + hi), q(i + 1, w, z + hi), 0.08, RAIL_N)
         fn = h.get("fins")
         if fn:
             # (Walls across it, square to its front.)

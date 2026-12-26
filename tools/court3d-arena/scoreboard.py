@@ -9397,7 +9397,7 @@ def pillow_foot(a, back=0.0, K=6, N=6):
     """Its outline, `back` in: each side from the middle of the corner on its left
     to the middle of the one on its right, K pieces to a corner, N to a side."""
     r, bow = PILLOWS[STYLE]["ring"][2:4]
-    a, r = a - back, r - back
+    a, r = a - back, max(r - back, 0.02)
     out = []
     for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
         side = [(-(a - r) - r * math.sin(t), a - r + r * math.cos(t)) for t in (math.radians(45 - 90 * i / K) for i in range(K // 2))]
@@ -9485,24 +9485,32 @@ def pillow_front(u):
 
 
 # The Schottenstein Center's in Columbus (STYLE=convex, 2026): four big screens edge to
-# edge, each bowed out, the score along their feet; a grey band under them with the
-# building's name on it, a light round its foot; up inside that a dark ceiling with the
-# school's mark, a screen tipped down at the floor seats on either long side of it. And
-# one over each of the upper corners, hung from a truss. Its makers' figures (475 sq ft
-# a side, the corners' 38 x 12 ft); how high it all hangs, how far it bows and where the
-# corners' are off this season's TV pictures and the school's seat viewer, their cameras
-# solved, 2026-12-26.
+# edge, each bowed out, the score along their feet; under them a pale band, in at its
+# middle between two ledges, the building's name standing on it in lit letters. Open
+# underneath: a pale rim, a dark well up inside it, the school's mark under a grey
+# ceiling, a screen on either long side facing down across the floor, black drapes in
+# frames at the left end (the other's, nothing the photos show). And one over each of the upper corners, hung from a truss.
+# Measured off two photos from a floor seat, their cameras solved to a pixel or two
+# (2026-12-26); the corners' off TV pictures and the school's seat viewer.
 CONVEX = {
     # (As a pillow's: half as wide at its foot and top, its corners' radius, how far each
     # side bows; its z.)
-    "ring": (12.75, 12.75, 0.35, 2.3, 36.7, 54.4),
+    "ring": (13.45, 13.45, 0.35, 1.87, 36.95, 54.45),
     "score": 2.9,
-    "band": 34.1,
-    # (The mark: half its square, its z; the two beside it: half as wide, how far off
-    # the middle and how high their feet, their tops.)
-    "mark": (4.6, 38.6),
-    "under": (9.6, (12.4, 34.6), (8.9, 38.3)),
-    "name": (12.2, 2.46, 34.24),
+    # (The band, down from the screens: how far in, z.)
+    "band": ((0.0, 36.85), (0.4, 36.3), (0.4, 35.0), (-0.15, 34.65), (-0.15, 34.4)),
+    "rim": 0.52,
+    "well": 36.15,
+    # (The mark: half its square; the ceiling's z. The two screens: half as wide, how far
+    # off the middle and how high their feet, their tops.)
+    "mark": 5.9,
+    "ceiling": 41.6,
+    "under": (6.68, (13.2, 34.7), (10.9, 41.5)),
+    # (The drapes: how far off the middle, foot, top, their frames' posts along them;
+    # which of those the ceiling's bars run in from.)
+    "drapes": (8.5, 35.75, 41.5, (-12.2, -6.8, -1.5, 4.0, 11.1), (-6.8, 4.0)),
+    # (The letters: half their plate's width, its foot and top, how far off the screens'.)
+    "name": (11.93, 34.48, 36.43, 0.34),
     # (The corners': the middle of each from the floor's, how wide, foot, top.)
     "corner": ((137.0, 90.0), 38.0, 77.2, 89.2),
     "up": 97.0,
@@ -9512,52 +9520,72 @@ PILLOWS["convex"] = CONVEX
 
 def build_convex():
     a, _, _, _, z0, z1 = CONVEX["ring"]
-    zb, zm = CONVEX["band"], z0 + CONVEX["score"]
-    foot = pillow_foot(a, N=8, K=2)
+    zm = z0 + CONVEX["score"]
+    ring_ = lambda back: pillow_foot(a, back, N=8, K=2)  # noqa: E731
+    foot = ring_(0.0)
     n = len(foot)
     m = n // 4
     for lo, hi, pics, kind in ((z0, zm, ("barLong", "barEnd"), "bar"), (zm, z1, ("mainLong", "mainEnd"), "main")):
         skins = [pics[i // m % 2] for i in range(n)]
         screens_of(foot, skins, hi - lo - 0.1, kind)
         level(foot, foot, lo, hi, skins, lip=0.05, cap_top=False, cap_bottom=False, seams=False)
-    # ---- The band under them, a light along its foot, its inside; the rim on top, the
-    # deck sunk in that.
-    out, edge = pillow_foot(a, -0.12, N=8, K=2), pillow_foot(a, 0.55, N=8, K=2)
-    well = pillow_foot(a, 1.2, N=8, K=2)
-    zc, zr = CONVEX["mark"][1], z1 + 0.4
+    # ---- The band, the rim it ends in, the well; the rim on top, the deck sunk in that.
+    band, zw, zc, zr = CONVEX["band"], CONVEX["well"], CONVEX["ceiling"], z1 + 0.4
+    zb = band[-1][1]
+    # (Its corners sharp.)
+    N = 8
+    sharp = lambda back: [(CX + ox * o + oy * u, CY + oy * o - ox * u) for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)) for t in (-1 + 2 * i / N for i in range(N)) for u, o in [((a - back) * t, a - back + CONVEX["ring"][3] * (1 - t * t))]]  # noqa: E731
+    edge, well = sharp(CONVEX["rim"]), ring_(1.2)
+    walls = [(sharp(d), z) for d, z in band]
     for i in range(n):
         j = (i + 1) % n
         o = outward(foot[i], foot[j])
         q = lambda f, y, g, z: [(*f[i], y), (*f[j], y), (*g[j], z), (*g[i], z)]  # noqa: E731, B023
-        face(q(out, zb + 0.14, out, z0), "back", (*o, 0))
-        face(q(out, zb, out, zb + 0.14), "truss", (*o, 0))
-        face(q(out, zb, edge, zb), "housing", (0, 0, -1))
-        face(q(edge, zb, edge, zc), "bezel", (-o[0], -o[1], 0))
+        face(q(foot, band[0][1], foot, z0), "bezel", (*o, 0))
         face(q(foot, z1, foot, zr), "housing", (*o, 0))
         face(q(foot, zr, well, zr), "housing", (0, 0, 1))
         face(q(well, zr - 1.0, well, zr), "housing", (-o[0], -o[1], 0))
+    for i in range(4 * N):
+        j = (i + 1) % (4 * N)
+        o = outward(edge[i], edge[j])
+        q = lambda f, y, g, z: [(*f[i], y), (*f[j], y), (*g[j], z), (*g[i], z)]  # noqa: E731, B023
+        for (f1, y1), (f0, y0), (d1, _), (d0, _) in zip(walls, walls[1:], band, band[1:]):
+            face(q(f0, y0, f1, y1), "plate" if d1 == d0 > 0 else "truss", (*(c * (y1 - y0) for c in o), d1 - d0))
+        face(q(walls[-1][0], zb, edge, zb), "truss", (0, 0, -1))
+        face(q(edge, zb, edge, zw), "back", (-o[0], -o[1], 0))
+        face(q(edge, zw, edge, zc), "bezel", (-o[0], -o[1], 0))
     face([(*p, zr - 1.0) for p in well], "deck", (0, 0, 1))
-    face([(*p, zc) for p in edge], "bezel", (0, 0, -1))
-    k, z = CONVEX["mark"]
-    z -= 0.04
+    face([(*p, zc) for p in edge], "back", (0, 0, -1))
+    k, z = CONVEX["mark"], zc - 0.25
     region("crest", 2 * k, 2 * k, "belly")
-    SIDES.append((face([(CX - k, CY + k, z), (CX + k, CY + k, z), (CX + k, CY - k, z), (CX - k, CY - k, z)], "paint", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "crest"))
+    SIDES.append((face([(CX + k, CY - k, z), (CX - k, CY - k, z), (CX - k, CY + k, z), (CX + k, CY + k, z)], "letters", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "crest"))
     h, (d0, za), (d1, zt) = CONVEX["under"]
     for s in (-1, 1):
-        # (Read from across the floor, its far edge the picture's foot.)
         row = lambda d, z, s=s: [(CX - u * s * h, CY + s * d, z) for u in (-1, 1)]  # noqa: E731
-        panel(row(d1, zt), row(d0, za), "lower", (0, -s), lip=0.12, thick=0.35, behind="housing")
-    # ---- The name printed on the band, as tall as it: white letters edged in black don't
-    # read as lights' would.
-    w, hn, zn = CONVEX["name"]
+        panel(row(d0, za), row(d1, zt), "lower", (0, -s), lip=0.12, thick=0.35, behind="housing")
+    # The drapes, their frames; the ceiling's bars, in from those.
+    d, z2, z3, posts, bars = CONVEX["drapes"]
+    at = lambda y, z, e=0.0: (CX - d + e, CY + y, z)  # noqa: E731
+    wall = lambda y0, y1, za, zb, e, mat: face([at(y0, za, e), at(y1, za, e), at(y1, zb, e), at(y0, zb, e)], mat, (1, 0, 0))  # noqa: E731
+    wall(posts[0], posts[-1], z2, z3, 0.0, "back")
+    for y in posts:
+        wall(y - 0.13, y + 0.13, z2, z3, 0.15, "bezel")
+    for z in (z2, z3 - 0.3):
+        wall(posts[0], posts[-1], z, z + 0.3, 0.12, "bezel")
+    for y in bars:
+        for ux, uy, w in ((1.0, 0.0, 8.0), (0.72, 0.69, 7.2), (0.72, -0.69, 7.2)):
+            e = lambda t, v, ux=ux, uy=uy, y=y: at(y + uy * t + ux * v, zc - 0.12, ux * t - uy * v)  # noqa: E731
+            face([e(0, -0.13), e(w, -0.13), e(w, 0.13), e(0, 0.13)], "bezel", (0, 0, -1))
+    # ---- The name, its letters off the band.
+    w, zf, zn, off = CONVEX["name"]
     steps = [i / 6 - 1 for i in range(13)]
     for o in WAYS:
         reg = "nameEnd" if o[0] else "name"
-        region(reg, 2 * w, hn, "name")
-        at = [((f := pillow_front(w * t) + 0.16), w * t, t / 2 + 0.5) for t in steps]
+        region(reg, 2 * w, zn - zf, "bar")
+        at = [((f := pillow_front(w * t) + off), w * t, t / 2 + 0.5) for t in steps]
         for (f0, u0, a0), (f1, u1, a1) in zip(at, at[1:]):
             q = lambda f, u, z, o=o: (CX + o[0] * f + o[1] * u, CY + o[1] * f - o[0] * u, z)  # noqa: E731
-            SIDES.append((face([q(f0, u0, zn), q(f1, u1, zn), q(f1, u1, zn + hn), q(f0, u0, zn + hn)], "paint", (*o, 0), uvs=[(a0, 1), (a1, 1), (a1, 0), (a0, 0)]), reg))
+            SIDES.append((face([q(f0, u0, zf), q(f1, u1, zf), q(f1, u1, zn), q(f0, u0, zn)], "letters", (*o, 0), uvs=[(a0, 1), (a1, 1), (a1, 0), (a0, 0)]), reg))
     truss(box_foot(20.0, 20.0), zr + 0.1, 2.2, "steel")
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -10314,7 +10342,8 @@ CAMS = {
     "pillow": ((-30.0, 100.0, 34.0), (47, 25, 45), 30),
     "bolsterLow": ((-12.0, 40.0, 5.0), (47, 25, 45), 40),
     "convex": ((-30.0, 100.0, 34.0), (47, 25, 45), 30),
-    "convexLow": ((-2.0, 32.0, 5.0), (47, 25, 44), 50),
+    # (Where the photos it was measured on were taken: its sides, its inside.)
+    "convexLow": ((125.0, -2.0, 5.5), (47, 25, 41.0), 24),
     "hopper": ((-2.0, 120.0, 34.0), (47, 25, 40), 20),
     "pillowLow": ((-4.3, 25.4, 4.9), (47, 25, 42), 46),
     "sleeveLow": ((-20.0, 60.0, 5.0), (47, 25, 42), 55),
@@ -10483,6 +10512,15 @@ def denoise(me, layer, R=4):
 
 
 def export_board(path):
+    # (Letters lying under a ceiling are seen through all round: the ceiling's
+    # light as if they weren't there, neither lit by them nor in their shadow.)
+    ghost = bpy.data.materials.new("ghost")
+    ghost.use_nodes = True
+    ghost.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.0
+    sme.materials.append(ghost)
+    flat = [p for p in sme.polygons if p.material_index == MAT["letters"] and p.normal.z < -0.9]
+    for p in flat:
+        p.material_index = len(MATS)
     # The housing's lightmap: unwrapped, its light baked.
     lm = hme.uv_layers.new(name="lm")
     hme.uv_layers.active = lm
@@ -10514,6 +10552,8 @@ def export_board(path):
     a = np.zeros(LM * LM * 4, dtype=np.float32)
     img.pixels.foreach_get(a)
     light = a.reshape(LM, LM, 4)[::-1, :, :3]
+    for p in flat:
+        p.material_index = MAT["letters"]
     t0 = time.time()
     light = denoise(hme, light)
     print("denoised", round(time.time() - t0, 1), "s")

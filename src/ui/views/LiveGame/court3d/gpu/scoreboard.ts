@@ -565,7 +565,7 @@ const FILES: Record<BoardFile, number> = {
 	pillow: 1,
 	hopper: 1,
 	bolster: 1,
-	convex: 1,
+	convex: 2,
 	sails: 1,
 	taper: 1,
 	billow: 1,

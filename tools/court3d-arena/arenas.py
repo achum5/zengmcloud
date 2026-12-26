@@ -28021,6 +28021,11 @@ def _sc_strips():
         lay("concreteL", ("at", at, 2.9), (116.3, zj), (116.3, 32.6), (117.7, 32.6), (117.7, 33.3), (121.6, 33.3))
         lay("woodDark", ("at", at, 2.8), (121.6, 33.3), (121.6, z1))
         lay("boxFront", ("at", at, 2.3), (121.45, 33.3), (121.45, 44.3))
+        # (A small red sign over each way: here, over the club's and the upper deck's.)
+        lay("exitSign", ("at", _sc_st(w, 121.4), 0.55), (121.4, 44.4), (121.4, 44.75))
+        lay("exitSign", ("at", _sc_st(w, 104.8), 0.55), (104.8, 24.15), (104.8, 24.75))
+    for w in _SC_UPS:
+        lay("exitSign", ("at", _sc_st(w, 133.85), 0.55), (133.85, 56.8), (133.85, 57.4))
     # ---- The upper deck's front: the ribbon, a pale line over it, the tan slope under.
     r, r0, r1 = _SC_RIB
     lay("ribbon", ring, (r, r0), (r, r1), period=2)
@@ -28205,6 +28210,69 @@ def _sc_lamps():
     return out
 
 
+# The sections' numbers (Alex's photos, 2026-12): on the pillar in the middle of each
+# club section's suites, close under their ceiling, and on a small plate standing over
+# the club's front below it, that one the lower section's in front. White on the
+# school's own color, all the way round from the left end's, 231. (The photos show the left
+# end's seven of each; round the rest alike.)
+_SC_NUMBERS = (
+    ((231, 131), (232, 134), (234, 134), (201, 101), (203, 101), (204, 104), (205, 105)),
+    ((206, 106), (207, 107), (208, 107), (210, 110), (211, 110), (213, 111)),
+    ((214, 114), (215, 117), (217, 117), (218, 118), (220, 118), (221, 121), (222, 122)),
+    ((223, 123), (224, 124), (225, 127), (227, 127), (228, 128), (230, 128)),
+)
+# (Each digit's strokes: a box three wide and five high.)
+_SC_DIGITS = {
+    **{k: [((a, c), (b, c), (b, e), (a, e)) for a, b, c, e in v] for k, v in _CRI_DIGITS.items()},
+    "1": [((1, 0), (2, 0), (2, 5), (1, 5))],
+    "2": [((0, 0), (3, 0), (3, 1), (0, 1)), ((0, 1), (1.3, 1), (3, 3.2), (2, 3.2)), ((2, 3.2), (3, 3.2), (3, 5), (2, 5)), ((0, 4), (2, 4), (2, 5), (0, 5))],
+    "7": [((0, 4), (3, 4), (3, 5), (0, 5)), ((0.6, 0), (1.7, 0), (3, 4), (2, 4))],
+}
+
+
+def _sc_mids(d, over):
+    # The middle of each club section, `over` ft in from its ways, so far out: from the
+    # side's middle to the end's in a quarter, the end's own last: [(x, y, facing)].
+    def at(w):
+        # (All the way round a quarter in one number: feet along the side, degrees round
+        # the corner, feet along the end.)
+        if w <= 73.0:
+            return (w, d), 0.0
+        if w >= 163.0:
+            return (_SC_C[0] + d - _SC_C[1], 185.8 - w), 90.0
+        a = w - 73.0
+        return _sc_p(d, a), 15.0 * math.floor(a / 15.0 + 0.5)
+
+    one = lambda w: w[1] if isinstance(w, tuple) and w[0] == "S" else 185.8 - w[1] if isinstance(w, tuple) else 73.0 + w  # noqa: E731
+    stops = [*(one(w) for w in _SC_CLUBS), 185.8 + _SC_CLUBS[-1][1]]
+    out = []
+    for w0, w1 in zip(stops, stops[1:]):
+        ps = [at(w0 + (w1 - w0) * i / 400) for i in range(401)]
+        far = [0.0]
+        for (p, _), (q, _) in zip(ps, ps[1:]):
+            far.append(far[-1] + math.dist(p, q))
+        half = min(range(401), key=lambda i: abs(far[i] - far[-1] / 2))
+        out.append(ps[half])
+    return out
+
+
+def _sc_numbers():
+    out = []
+    for level, d, z0, z1, w, t in ((0, 121.44, 41.5, 43.75, 1.05, 0.17), (1, 90.3, 20.8, 22.7, 1.0, 0.15)):
+        *side, end = _sc_mids(d, 2.9)
+        # (Round from the left end's middle by the far side, the right end's, the near.)
+        fars = [*reversed(side)], side
+        ring = [(end, (-1, -1)), *((p, (-1, -1)) for p in fars[0]), *((p, (1, -1)) for p in fars[1]), (end, (1, 1)), *((p, (1, 1)) for p in fars[0]), *((p, (-1, 1)) for p in fars[1])]
+        for (((x, y), a), (sx, sy)), n in zip(ring, (n for q in _SC_NUMBERS for n in q)):
+            ox, oy = -sx * math.sin(math.radians(a)), -sy * math.cos(math.radians(a))
+            at = lambda u, z, k, x=x * sx, y=y * sy, ox=ox, oy=oy: _moo_p(x + oy * u + ox * k, y - ox * u + oy * k, z)  # noqa: E731
+            out.append({"mat": "trim", "pts": [at(u, z, 0.0) for u, z in ((-w, z0), (w, z0), (w, z1), (-w, z1))], "out": (ox, oy, 0)})
+            for j, c in enumerate(str(n[level])):
+                for q in _SC_DIGITS[c]:
+                    out.append({"mat": "panel", "pts": [at(((j - 1) * 3.9 - 1.5 + u) * t, (z0 + z1) / 2 + (z - 2.5) * t, 0.07) for u, z in q], "out": (ox, oy, 0)})
+    return out
+
+
 def _schott():
     D = lambda d: d - 25.0  # noqa: E731
     U = _SC_UP
@@ -28261,7 +28329,7 @@ def _schott():
             "rooms": rooms,
             "blocks": _sc_blocks(),
             "walls": _sc_walls(),
-            "panels": _sc_panels(),
+            "panels": _sc_panels() + _sc_numbers(),
             "cables": _sc_cables(),
         },
     }
