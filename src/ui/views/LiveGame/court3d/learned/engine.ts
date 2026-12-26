@@ -464,6 +464,7 @@ import {
 import {
 	SEE_BAND,
 	SEE_CATCH,
+	SEE_NEAR,
 	SEE_NEXT,
 	SEE_ON,
 	SEE_RIM,
@@ -11283,6 +11284,9 @@ export const playLearned = (
 						return 0;
 					}
 					const mine = offAt(x, y, i, on);
+					if (mine >= SEE_NEAR) {
+						return 0;
+					}
 					let most = 0;
 					for (let j = 0; j < 10 && most === 0; j++) {
 						if (off[j] && j !== i && j !== who) {

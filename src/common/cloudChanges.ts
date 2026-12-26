@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2243,
+		date: "2026-12-26",
+		text: "In 3D games, teams set as many screens for the player with the ball as NBA teams do. The player with the ball now waits for the screen and goes right at it, one comes in time for a shooter to use, and teammates move out of the way sooner, so there is less of a crowd around the ball.",
+	},
+	{
 		n: 2242,
 		date: "2026-12-26",
 		text: "Virginia plays its 3D home games in John Paul Jones Arena, to its real sizes: navy seats in a horseshoe, suites along both sides, one deep upper deck above them, and at the open end the brick wall of tall windows over the student stand. The new scoreboard is in too, four screens leaning in with a lit band around the top. The real section numbers and row letters are used.",

@@ -21,7 +21,7 @@ export const SEE_ON = 16;
 export const SEE_CATCH = 22;
 // (By the ball: nearer than this, ft. It is farther than the 12 counted, for
 // all he can't know of where they will go.)
-const SEE_NEAR = 16;
+export const SEE_NEAR = 16;
 // (At most this much farther off 0.4 s on than going as he is, ft; and no more
 // than this past that.)
 const SEE_PUSH = 1.2;
