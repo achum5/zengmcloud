@@ -489,6 +489,21 @@ const lakersFrom = (from: number, to: number) =>
 		to,
 	}));
 
+// The Spectrum's: cream fronts and columns, concrete between, a dull gold
+// ceiling, red rails, a blue floor round the court.
+const SPECTRUM = {
+	cream: "#d8cfb8",
+	plaster: "#b3a78e",
+	column: "#c9bfa6",
+	slab: "#a79c86",
+	tread: "#67605a",
+	tunnelWall: "#2b2828",
+	woodLight: "#5f6f86",
+	steel: "#c4b997",
+	ceiling: "#8d8468",
+};
+const SPECTRUM_FLOOR = { side: 6, end: 8, color: "#5f6f86" };
+
 // THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
 // arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
 // bowl-<key>-light.webp - for the team that plays there, from the season it
@@ -498,6 +513,7 @@ const lakersFrom = (from: number, to: number) =>
 // its own is; the made-up one is what's left if it won't load.
 // Which bench: the left one or the right, as seen on TV.
 type HomeBench = "left" | "right";
+export type OldFronts = "lit" | `#${string}`;
 type ArenaBowl = {
 	v: number;
 	// (to: the last season there, of a team that has moved out.)
@@ -520,6 +536,9 @@ type ArenaBowl = {
 	// game long; no computers on the scorer's table; none of the sponsors that
 	// came later.
 	old?: true;
+	// The front of an old one's balcony, where it isn't painted signs all along:
+	// bare, this color - or signs lit from within.
+	fronts?: OldFronts;
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
@@ -730,6 +749,54 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Xfinity Mobile Arena (opened in 1996 as the CoreStates Center, the Wells
 	// Fargo Center for most of its years).
+	// The Spectrum (the 76ers' from the fall of 1967 to 1996; torn down since),
+	// off its photos of 1967 to 1996. As it opened: two levels, a bare front
+	// between them, white-rimmed board.
+	spectrum68: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "PHI", region: "Philadelphia", from: 1968, to: 1972 }],
+		colors: SPECTRUM,
+		floor: SPECTRUM_FLOOR,
+		fronts: "#d8cfb8",
+		board: "rim",
+	},
+	// From the fall of 1972: a third level hung over the back of the second.
+	spectrum73: {
+		v: 1,
+		file: "spectrum",
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "PHI", region: "Philadelphia", from: 1973, to: 1982 }],
+		colors: SPECTRUM,
+		floor: SPECTRUM_FLOOR,
+		fronts: "#d8cfb8",
+		board: "rim",
+	},
+	// Lit signs all along the front (first seen in the 1983 Finals).
+	spectrum83: {
+		v: 1,
+		file: "spectrum",
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "PHI", region: "Philadelphia", from: 1983, to: 1986 }],
+		colors: SPECTRUM,
+		floor: SPECTRUM_FLOOR,
+		fronts: "lit",
+		board: "rim",
+	},
+	// The board with big pictures.
+	spectrum: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: [{ abbrev: "PHI", region: "Philadelphia", from: 1987, to: 1996 }],
+		colors: SPECTRUM,
+		floor: SPECTRUM_FLOOR,
+		fronts: "lit",
+		board: "vision",
+	},
 	philadelphia: {
 		v: 2,
 		homeBench: "left",
@@ -2165,6 +2232,8 @@ export const buildingFloor = (key: string): OwnFloor | undefined =>
 	ARENA_BOWLS[key]?.floor ?? collegeBuilding(key)?.floor;
 // Whether a building is from before there were screens (see ArenaBowl.old).
 export const isOldBuilding = (key: string): boolean => !!ARENA_BOWLS[key]?.old;
+export const oldFronts = (key: string): OldFronts | undefined =>
+	ARENA_BOWLS[key]?.fronts;
 // Whose files a building is drawn from: its own - or, the same one in other
 // years, that one's (and a school's own copy, the building's).
 export const builtAs = (key: string): string => {

@@ -138,6 +138,19 @@ const NAMES = new Set([
 	"gatePeak",
 	"gateFlat",
 	"octShaft",
+	// (The Spectrum's: its faces of bulbs in a cream rim, ArenaVision's six
+	// screens over a box with the score.)
+	"rimFace",
+	"rimSignA",
+	"rimSignB",
+	"rimLamp",
+	"visionScreen",
+	"visionOverA",
+	"visionOverB",
+	"visionOverC",
+	"visionScore",
+	"visionUnderA",
+	"visionUnderB",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

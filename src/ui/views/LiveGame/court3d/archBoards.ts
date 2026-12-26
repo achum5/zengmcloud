@@ -13,6 +13,7 @@ import {
 } from "./jumbotron.ts";
 import { drawBulbs, drawLed, gameCells } from "./led.ts";
 import { paintMatrixScore, signPic } from "./oldBoards.ts";
+import { rimBoardPicture } from "./rimBoards.ts";
 
 // TWO MORE OF THE OLD BUILDINGS' BOARDS (see oldBoards.ts): the bowed face of
 // bulbs the Forum had from 1967, and the eight-sided one of 1991 to 1999, a
@@ -20,7 +21,7 @@ import { paintMatrixScore, signPic } from "./oldBoards.ts";
 // tools/court3d-arena/scoreboard.py: build_arch, build_octagon.)
 
 const BLACK = "#08090c";
-const nameOf = (
+export const nameOf = (
 	team: JumboTeams["home"],
 	fallback: string,
 	townFirst = false,
@@ -31,12 +32,12 @@ const nameOf = (
 		fallback
 	).toUpperCase();
 // The home side on the left, there: [which it is of a score, the team].
-const sidesOf = (teams: Pick<JumboTeams, "home" | "away">) =>
+export const sidesOf = (teams: Pick<JumboTeams, "home" | "away">) =>
 	[
 		[1, nameOf(teams.home, "HOME")],
 		[0, nameOf(teams.away, "GUEST")],
 	] as const;
-const periodOf = (live: JumboLive | undefined) =>
+export const periodOf = (live: JumboLive | undefined) =>
 	/\d/.exec(live?.period ?? "")?.[0] ?? "";
 
 // What its two lines of bulbs say: a welcome by the building's name, and who
@@ -296,6 +297,34 @@ const paintOctClock = (
 		drawLed(ctx, text, cells, x + bw / 2, y + bh * 0.15, bh * 0.7, WARM);
 	});
 };
+// The picture on a screen of theirs: the home side's mark, or a welcome.
+export const paintMark = (
+	ctx: PicPen,
+	[x, y, sw, sh]: PicBox,
+	teams: JumboTeams,
+	logo: PicCanvas | undefined,
+) => {
+	ctx.fillStyle = "#dfe6f2";
+	ctx.fillRect(x, y, sw, sh);
+	if (logo) {
+		drawLogo(ctx, logo, x + sw / 2, y + sh / 2, Math.min(sw, sh) * 0.86);
+	} else {
+		const sign = arenaSign(teams.host ?? teams.home);
+		const color = (teams.host ?? teams.home)?.colors?.[0] || "#39307c";
+		for (const [i, text] of ["WELCOME TO", sign].entries()) {
+			fitText(
+				ctx,
+				text,
+				x + sw / 2,
+				y + sh * (i ? 0.62 : 0.32),
+				sh * (i ? 0.3 : 0.2),
+				sw * 0.88,
+				color,
+				{ face: "condensed" },
+			);
+		}
+	}
+};
 export const paintOctFace = (
 	ctx: PicPen,
 	w: number,
@@ -378,26 +407,7 @@ export const paintOctFace = (
 	const [x, y, sw, sh] = screen;
 	ctx.fillStyle = "#050508";
 	ctx.fillRect(x - 0.25 * ft, y - 0.25 * ft, sw + 0.5 * ft, sh + 0.5 * ft);
-	ctx.fillStyle = "#dfe6f2";
-	ctx.fillRect(x, y, sw, sh);
-	if (logo) {
-		drawLogo(ctx, logo, x + sw / 2, y + sh / 2, Math.min(sw, sh) * 0.86);
-	} else {
-		const sign = arenaSign(teams.host ?? teams.home);
-		const color = (teams.host ?? teams.home)?.colors?.[0] || "#39307c";
-		for (const [i, text] of ["WELCOME TO", sign].entries()) {
-			fitText(
-				ctx,
-				text,
-				x + sw / 2,
-				y + sh * (i ? 0.62 : 0.32),
-				sh * (i ? 0.3 : 0.2),
-				sw * 0.88,
-				color,
-				{ face: "condensed" },
-			);
-		}
-	}
+	paintMark(ctx, screen, teams, logo);
 	paintOctClock(ctx, w, h, live);
 };
 const OCT_LONG = 39;
@@ -463,7 +473,7 @@ const paintOctWedge = (
 
 // A sign on the building's own: what it says of itself, plain where nothing is
 // said (see arenaAds.ts: a painted sign `at` its board's list).
-const plain = (name: string, color: string): BoardPic => ({
+export const plain = (name: string, color: string): BoardPic => ({
 	key: name,
 	paint: (ctx, w, h) => {
 		ctx.fillStyle = color;
@@ -571,6 +581,6 @@ export const archBoardPicture = (
 				paint: (ctx, w, h) => paintMatrixScore(ctx, w, h, teams, live),
 			};
 		default:
-			return undefined;
+			return rimBoardPicture(name, teams, logo, alt, live);
 	}
 };

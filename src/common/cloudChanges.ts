@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2219,
+		n: 2220,
 		date: "2026-12-25",
 		text: "In 3D games, team defense looks more like the NBA's. A man backing his defender down near the basket gets to go one on one more often, with the other defenders staying home until he makes his move. Running back, defenders pick up whoever is closest and trade men on the way, so two of them end up on the same man less often and the lane is closed sooner.",
+	},
+	{
+		n: 2219,
+		date: "2026-12-25",
+		text: "The Spectrum in Philadelphia is in 3D games, for the 76ers' seasons there, 1968 to 1996. It's built to its real size from photos: two levels of dark red seats at first, a third hung over them from 1973. The cream-framed scoreboard of the 1970s gives way to ArenaVision and its six screens in 1987, lit signs run round the balcony from 1983, and it becomes the CoreStates Spectrum in 1995. You can pick a seat by its real section.",
 	},
 	{
 		n: 2218,

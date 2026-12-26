@@ -123,4 +123,23 @@ describe("which board has which sponsor, and when", () => {
 		// (Fewer than ADS_SHOWN in the whole building: a made-up one too.)
 		assert.strictEqual(plan.ads.length, ADS_SHOWN);
 	});
+
+	test("an old building's signs: those said to be on its table and its balcony, no others", () => {
+		const plan = adPlanFor(
+			"PHI",
+			COLORS,
+			[
+				{ text: "foot", on: ["boardFoot"] },
+				{ text: "table", on: ["table"] },
+				{ text: "front", on: ["ribbon"] },
+				{ text: "anywhere" },
+			],
+			undefined,
+			true,
+		);
+		const texts = (ads: { text: string }[]) => ads.map((ad) => ad.text);
+		assert.deepEqual(texts(plan.painted!.table), ["TABLE"]);
+		assert.deepEqual(texts(plan.painted!.ribbon), ["FRONT"]);
+		assert.deepEqual(texts(plan.painted!.unders), ["FOOT"]);
+	});
 });
