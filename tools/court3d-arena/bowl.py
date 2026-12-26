@@ -656,6 +656,10 @@ BANNERS_NEAR = bool(SPEC.get("BANNERS_NEAR"))
 # (BANNERS_FAR: how much of the far side its pipe is along, where a small hall's
 # walls are nearer than the 150 ft of one.)
 BANNERS_FAR = SPEC.get("BANNERS_FAR", 0.0)
+# (BANNERS_ASIDE: how far toward the near side the middle of the titles' pipe over an
+# end is, and of the retired numbers' (BANNERS_NEXT) toward the far one: either side of
+# a board there.)
+BANNERS_ASIDE = SPEC.get("BANNERS_ASIDE", 0.0)
 
 
 def fan_z(x, y):
@@ -1017,7 +1021,7 @@ MATS = {
     "suiteWall": mat_diffuse("suiteWall", hexrgb(SPEC.get("SUITE_WALL", "#b89a74"))),
     "suiteFloor": mat_diffuse("suiteFloor", hexrgb("#6a5847")),
     "suiteCeil": mat_diffuse("suiteCeil", hexrgb("#d8d0c4")),
-    "suiteLight": mat_emit("suiteLight", (1.0, 0.72, 0.45, 1), float(os.environ.get("SUITE_POWER", "2.0"))),
+    "suiteLight": mat_emit("suiteLight", (1.0, 0.72, 0.45, 1), float(os.environ.get("SUITE_POWER", SPEC.get("SUITE_POWER", 2.0)))),
     "suiteAccent": mat_diffuse("suiteAccent", hexrgb(SPEC.get("SUITE_ACCENT", "#7a2b25"))),
     "counter": mat_diffuse("counter", hexrgb(SPEC.get("COUNTER", "#3b2a20"))),
     "counterTop": mat_diffuse("counterTop", hexrgb("#cfc8bb")),
@@ -3330,10 +3334,10 @@ def hang_banners(up_at):
                 pipe("steel", (*a, BANNERS_END_Z), (*b, BANNERS_END_Z), 0.2, 6)
                 if i % 3 == 1:
                     pipe("steel", (*a, BANNERS_END_Z), (*a, up_at(*a)), 0.06, 4)
-    for end_x, end_z in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z), (BANNERS_NEXT, BANNERS_NEXT_Z or BANNERS_END_Z or BATTEN_Z)):
+    for end_x, end_z, aside in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z, BANNERS_ASIDE), (BANNERS_NEXT, BANNERS_NEXT_Z or BANNERS_END_Z or BATTEN_Z, -BANNERS_ASIDE)):
         if not end_x or BANNERS_ROUND:
             continue
-        y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
+        y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1 + aside, (Y0 + Y1 + BANNERS_LONG) / 2 + 1 + aside
         pipe("steel", (end_x, y0, end_z), (end_x, y1, end_z), 0.2, 8, step=12)
         for y in np.linspace(y0 + 1, y1 - 1, 7):
             pipe("steel", (end_x, y, end_z), (end_x, y, up_at(end_x, y)), 0.06, 4)
@@ -7407,7 +7411,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z, 1.0 if BANNERS_NEAR else 0.0, BANNERS_NEXT_Z, BANNERS_FAR]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z, 1.0 if BANNERS_NEAR else 0.0, BANNERS_NEXT_Z, BANNERS_FAR, BANNERS_ASIDE]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.
