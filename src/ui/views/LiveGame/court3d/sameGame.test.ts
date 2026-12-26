@@ -812,7 +812,8 @@ describe("3D: the same game staged on every device", () => {
 		assert.isBelow(runsKept(), runsPacked(packed!) / 4);
 		const first = a.findIndex((x, i) => x !== b[i]);
 		assert.strictEqual(first, -1, `frame ${first} of ${a.length}`);
-	}, 600_000);
+		// (Two periods staged and played twice: 700 s and more on a slow machine.)
+	}, 1_800_000);
 
 	// And staged by Safari's engine (JavaScriptCore, every iPhone browser) as
 	// by Chrome's (V8): a real game's first period, every staged number to the
