@@ -288,7 +288,14 @@ import {
 	thrownFor,
 } from "./moves/follow.ts";
 import { type Loose, type Take, takeOf, takesAt } from "./moves/takes.ts";
-import { allOf, choosing, FACINGS, type FilmPath, PAD } from "./film/choose.ts";
+import {
+	allOf,
+	BEAT,
+	choosing,
+	FACINGS,
+	type FilmPath,
+	PAD,
+} from "./film/choose.ts";
 import {
 	bendTo,
 	chainAt,
@@ -12550,7 +12557,7 @@ export type Bears = {
 	// the two, whether that is his left, how far his fingers are laid on it -
 	// till his wrist snaps through - whether he has let it go, and how far
 	// through it he is.)
-	shot?: { on: number; left: boolean; seat: number; free: boolean; at: number };
+	shot?: ShotHands;
 	held?: number;
 	// On his dribble, or just off it: his arms so (see moves/handler.ts), and
 	// where the ball comes down by him.
@@ -15755,7 +15762,7 @@ const leanRoom = (
 		}
 		const dx = (ox - x) / size;
 		const dy = (kept.get(frame, 1) - y) / size;
-		const far = Math.hypot(dx, dy);
+		const far = Math.sqrt(dx * dx + dy * dy);
 		if (far > 2 * HEADS_NEAR) {
 			// (Too far off for a while yet, both of them at a sprint.)
 			clear[i] = t + ((far - HEADS_NEAR) * 1000 * size) / 60;
@@ -15870,8 +15877,11 @@ function* filmOver(
 			p.beat[i] = ON_BEAT.beat;
 			p.told[i] = p.ball[i] === BALL.none ? 1 : 1 - facesFree(tl, tr, at);
 			// (The film's left is to the left: round the other way.)
-			const ways = p.ball[i] === BALL.none ? 1 : FACINGS;
-			leanRoom(tl, others, at, x, y, yaw, size, p.lean, i * FACINGS, ways);
+			// (Asked for where one film can go over to another only.)
+			if ((i - PAD) % BEAT === 0) {
+				const ways = p.ball[i] === BALL.none ? 1 : FACINGS;
+				leanRoom(tl, others, at, x, y, yaw, size, p.lean, i * FACINGS, ways);
+			}
 		}
 		if (i % 64 === 63) {
 			yield;

@@ -414,6 +414,99 @@ export const footOver = (
 	out.yaw = him.yaw - reads[a + 4]!;
 };
 
+// A STEP LOST GOING FROM ONE STRETCH OF FILM TO ANOTHER: down in the one a
+// moment after it is left, up in the other by then. Nobody on the run is off
+// both his feet longer than ALOFT half frames (a quarter of a second): the foot
+// there that is low and slowest over the floor - in the air, one goes twice as
+// fast as he does - is down, for up to LANDS half frames either side of that.
+const ALOFT = 7;
+const LANDS = 2;
+const LOW = 0.5;
+const SLOW = 0.8;
+const EASY_PACE = 5 / (FILM_HZ * 2);
+const stepsMissed = (
+	downs: readonly [Uint8Array, Uint8Array],
+	leaps: Uint8Array,
+	// (Him then, and that foot: his place and its, how high it is.)
+	at: (half: number, foot: 0 | 1, out: Float64Array) => void,
+): void => {
+	const now = new Float64Array(5);
+	// (Each half frame of it: him, and each foot and how high it is.)
+	const kept: Float64Array[] = [];
+	const spotAt = (h: number, foot: 0 | 1): Float64Array => {
+		let k = kept[h];
+		if (!k) {
+			k = kept[h] = new Float64Array(8).fill(Number.NaN);
+		}
+		if (Number.isNaN(k[2 + foot * 3]!)) {
+			at(h, foot, now);
+			k[0] = now[0]!;
+			k[1] = now[1]!;
+			k.set(now.subarray(2), 2 + foot * 3);
+		}
+		return k;
+	};
+	// How fast that foot goes over the floor, to how fast he does.
+	const slowAt = (h: number, foot: 0 | 1): number => {
+		const a = spotAt(h - 1, foot);
+		const b = spotAt(h + 1, foot);
+		const o = 2 + foot * 3;
+		if (a[o + 2]! > LOW && b[o + 2]! > LOW) {
+			return Infinity;
+		}
+		const x = b[0]! - a[0]!;
+		const y = b[1]! - a[1]!;
+		const fx = b[o]! - a[o]!;
+		const fy = b[o + 1]! - a[o + 1]!;
+		return (
+			Math.sqrt(fx * fx + fy * fy) /
+			Math.max(2 * EASY_PACE, Math.sqrt(x * x + y * y))
+		);
+	};
+	const [r, l] = downs;
+	const halves = r.length;
+	let i = 0;
+	while (i < halves) {
+		let j = i;
+		let leapt = false;
+		while (j < halves && r[j] === 0 && l[j] === 0) {
+			leapt ||= leaps[j] === 1;
+			j++;
+		}
+		if (leapt || i === 0 || j === halves || j - i <= ALOFT) {
+			i = j + 1;
+			continue;
+		}
+		let foot: 0 | 1 = 0;
+		let on = -1;
+		let slow = SLOW;
+		for (let h = i + 2; h < j - 2; h++) {
+			for (const f of [0, 1] as const) {
+				const v = slowAt(h, f);
+				if (v < slow) {
+					slow = v;
+					foot = f;
+					on = h;
+				}
+			}
+		}
+		if (on < 0) {
+			i = j + 1;
+			continue;
+		}
+		let a = on;
+		let b = on;
+		while (on - a < LANDS && a - 1 > i && slowAt(a - 1, foot) < SLOW) {
+			a--;
+		}
+		while (b - on < LANDS && b + 2 < j && slowAt(b + 1, foot) < SLOW) {
+			b++;
+		}
+		downs[foot].fill(1, a, Math.max(b, a + 1) + 1);
+		// (And what is left of it either side of that, from the start again.)
+	}
+};
+
 // HIS STEPS: when each foot is down as filmed, and where - the one spot it is
 // put on, held through all its time down. Told by half frames.
 // (Up, or down, for no more than this many of them between two of the other:
@@ -443,6 +536,8 @@ export const stepsOn = (
 	const { n, at, film } = ch;
 	const halves = n * 2;
 	const downs = [new Uint8Array(halves), new Uint8Array(halves)] as const;
+	// (Up in his jump shot.)
+	const leaps = new Uint8Array(halves);
 	for (const [s, a] of at.entries()) {
 		const to = at[s + 1] ?? n;
 		const mir = film[s]! >= lib.n;
@@ -452,6 +547,7 @@ export const stepsOn = (
 			const on = h - a * 2 + Math.round(2 * bendAt(ch, h / 2));
 			const q = Math.max(0, Math.min(end, j + (on >> 1)));
 			const bits = lib.down[lib.end[q] === end ? q : j]!;
+			leaps[h] = isShot(bits >> 4) ? 1 : 0;
 			for (const foot of [0, 1] as const) {
 				const b = (mir ? 1 - foot : foot) * 2 + (on & 1);
 				downs[foot][h] = (bits >> b) & 1;
@@ -460,9 +556,19 @@ export const stepsOn = (
 	}
 	const here: Placed = { x: 0, y: 0, yaw: 0 };
 	const spot: FootSpot = { x: 0, y: 0, yaw: 0, lift: 0, roll: 0 };
+	tidy(downs[0]);
+	tidy(downs[1]);
+	stepsMissed(downs, leaps, (h, foot, out) => {
+		him(h, here);
+		filmFoot(lib, ch, foot, ch.t0 + (h * FILM_MS) / 2, here, spot);
+		out[0] = here.x;
+		out[1] = here.y;
+		out[2] = spot.x;
+		out[3] = spot.y;
+		out[4] = spot.lift;
+	});
 	const one = (foot: 0 | 1): FootStep[] => {
 		const d = downs[foot];
-		tidy(d);
 		const out: FootStep[] = [];
 		let i = 0;
 		while (i < halves) {
