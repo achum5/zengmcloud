@@ -448,7 +448,7 @@ import {
 	topOff,
 } from "./bringLane.ts";
 import { aheadCatch } from "./aheadCatch.ts";
-import { bringWay } from "./bringWay.ts";
+import { BRING_FROM, bringWay } from "./bringWay.ts";
 import { takeOutTimes, takesOutAt } from "./takeOut.ts";
 import {
 	OUTLET_CATCH_PACE,
@@ -4912,7 +4912,9 @@ class Director {
 	private runTo: Pt | undefined;
 	// The side of the floor (across it, either way off the middle) the man
 	// pushing it ahead to him is to bring it up.
-	private aheadOn: { by: number; T: number; side: number } | undefined;
+	private aheadOn:
+		| { by: number; T: number; side: number; pace: number }
+		| undefined;
 	// The man running out ahead for that shot, to catch it on his way in and
 	// take it on from there himself (see aheadCatch.ts): his run up to where
 	// he does - the first of his moves and turns of it, and when he set off -
@@ -5239,8 +5241,9 @@ class Director {
 		// the pace he goes straight on at into whatever comes next, if he
 		// does not pull up at the end of it. (`lane`: how much of
 		// the way out to his lane he goes, the ball brought up over half
-		// court - see below; all of it if it is not said.)
-		how: { effort?: number; onto?: number; lane?: number } = {},
+		// court - see below; all of it if it is not said. `off`: the pace he
+		// sets off on it at, if who sends him has kept count - see carried.)
+		how: { effort?: number; onto?: number; lane?: number; off?: number } = {},
 	): number {
 		const tr = this.track(pid);
 		if (!tr) {
@@ -5307,7 +5310,7 @@ class Director {
 			runMs(
 				d,
 				speed,
-				this.carried(pid, to, start, speed),
+				how.off ?? this.carried(pid, to, start, speed),
 				how.effort ?? 1,
 				how.onto ?? 0,
 			),
@@ -12847,18 +12850,23 @@ class Director {
 		let off = drawn(0);
 		// (To throw it ahead to a man out on that side: one of the lanes up it,
 		// if they took one from there.)
-		const ahead = this.aheadOn;
-		if (ahead?.by === pid && ahead.T === T) {
+		const ahead =
+			this.aheadOn?.by === pid && this.aheadOn.T === T
+				? this.aheadOn
+				: undefined;
+		if (ahead) {
 			for (let k = 1; k < LANE_DRAWS && off * ahead.side < 0; k++) {
 				off = drawn(k);
 			}
 		}
-		// (The nearer the middle, the more time he has to get it there.)
-		const pace = this.tripPace(
+		// (The nearer the middle, the more time he has to get it there - and he
+		// who is to throw it ahead has only till that man is out there for it.)
+		const his = this.tripPace(
 			pid,
 			this.gotAt(pid, this.T),
 			this.outOn(this.teamOf(pid), this.T),
 		);
+		const pace = ahead ? Math.max(his ?? 0, ahead.pace) : his;
 		return COURT_H / 2 + (pace === undefined ? off : lanePaced(off, pace));
 	}
 
@@ -13019,34 +13027,42 @@ class Director {
 		// not in a straight line, there or on from it: see bringWay.ts.)
 		const through = via !== undefined && (via.x - P.x) * dir > VIA_AHEAD;
 		const rim = rimX(team);
+		// (What he slows to over half court: see upFloor.ts.)
+		const slowsTo = (wide: number) =>
+			overPace(own!, hash01(pid * 37 + 19, Math.round(t0)), wide);
 		const goes = through
 			? bringWay(
 					via.y,
 					(rim - via.x) * dir,
-					own ?? UP_PACE[0],
+					own === undefined
+						? UP_PACE[0]
+						: (own + slowsTo(Math.abs(via.y - COURT_H / 2))) / 2,
 					hash01(pid * 71 + 17, Math.round(t0)),
 				)
 			: undefined;
 		const onIt = (x: number) => clampPt({ x, y: goes!((rim - x) * dir) });
-		// (Each `step` ft on up it from there, to as deep as he is to go.)
-		const onWay = (step: number) => {
+		// (Each VIA_ON ft of it, up to there from where theirs begin and on to as
+		// deep as he is to go.)
+		const onWay = (from: number, till: number) => {
 			const on: Pt[] = [];
-			for (
-				let x = via!.x + dir * step;
-				(to.x - x) * dir > UP_LANE_LEAST;
-				x += dir * step
-			) {
+			for (let x = from; (till - x) * dir > UP_LANE_LEAST; x += dir * VIA_ON) {
 				on.push(onIt(x));
 			}
-			return [...on, onIt(to.x)];
+			return on;
 		};
+		const begins = rim - dir * BRING_FROM;
 		const way = through
 			? [
-					...((COURT_W / 2 - P.x) * dir > UP_LANE_SHORT
-						? [onIt((P.x + via.x) / 2)]
-						: []),
+					...((begins - P.x) * dir > UP_LANE_SHORT ? [onIt(begins)] : []),
+					...onWay(
+						(begins - P.x) * dir > UP_LANE_SHORT
+							? begins + dir * VIA_ON
+							: P.x + dir * VIA_ON,
+						via.x,
+					),
 					via,
-					...onWay(VIA_ON),
+					...onWay(via.x + dir * VIA_ON, to.x),
+					onIt(to.x),
 				]
 			: this.wayUp(pid, P, to, share);
 		this.viaAt = undefined;
@@ -13113,34 +13129,60 @@ class Director {
 				by === undefined
 					? Math.min(
 							pace,
-							overPace(
-								own,
-								hash01(pid * 37 + 19, Math.round(t)),
-								Math.abs(way[there]!.y - COURT_H / 2),
-							) / this.quick(pid),
+							slowsTo(Math.abs(way[there]!.y - COURT_H / 2)) / this.quick(pid),
 						)
 					: pace;
+			// (There when that has him there, a bend in it or not: what one costs
+			// him he makes up on the next. And evenly down to that over half court,
+			// on up the floor as quick round a bend as straight up it.)
+			const half = t + Math.max(1, ms);
+			const down = Math.abs(to.x - way[there]!.x);
+			const at = (i: number) =>
+				last(i)
+					? Math.max(UP_IN_LEAST, slows)
+					: pace +
+						((slows - pace) * Math.abs(way[i]!.x - way[there]!.x)) /
+							Math.max(1, down);
+			const last = (i: number) => i === way.length - 1;
+			// (As fast as he has got by each of them, set off from a stand: the
+			// next is on from that.)
+			let going = v0;
 			way.forEach((W, i) => {
-				const last = i === way.length - 1;
 				const over = i > there;
-				t = this.go(
-					pid,
-					W,
-					t,
-					last && i > 0 && by !== undefined
+				const L = dist(P, W);
+				const V = way[i + 1];
+				let left = L;
+				for (let j = i + 1; j <= there; j++) {
+					left += dist(way[j - 1]!, way[j]!);
+				}
+				const goes = over
+					? last(i) && by !== undefined
 						? Math.max(
 								UP_IN_LEAST,
-								paceFor(dist(P, W), by - t, pace, top) / this.quick(pid),
+								paceFor(left, by - t, pace, top) / this.quick(pid),
 							)
-						: over
-							? last
-								? Math.max(UP_IN_LEAST, slows)
-								: (pace + slows) / 2
-							: pace,
-					"dribble",
-					face,
-					{ lane: 0, onto: last ? 0 : over ? slows : pace },
-				);
+						: (at(i) * L) / Math.max(1, Math.abs(W.x - P.x))
+					: Math.max(
+							pace,
+							paceFor(left, Math.max(1, half - t), going, top, 1, true) /
+								this.quick(pid),
+						);
+				const onto = V
+					? Math.min(
+							(over ? at(i + 1) : goes) * this.quick(pid),
+							paceAfter(L, going),
+						) *
+						keepThrough(
+							((W.x - P.x) * (V.x - W.x) + (W.y - P.y) * (V.y - W.y)) /
+								Math.max(0.01, L * dist(W, V)),
+						)
+					: 0;
+				t = this.go(pid, W, t, Math.min(top, goes), "dribble", face, {
+					lane: 0,
+					off: going,
+					onto,
+				});
+				going = onto;
 				if (W === via) {
 					this.viaAt = t;
 				}
@@ -13297,6 +13339,12 @@ class Director {
 				by: handler,
 				T,
 				side: (runOut.to.y < COURT_H / 2 ? -1 : 1) * (same ? 1 : -1),
+				pace:
+					(Math.abs(
+						spot(team, BREAK_GIVE_UP_DEPTH, 0).x - this.posOf(handler).x,
+					) /
+						Math.max(1, runOut.there - t)) *
+					1000,
 			};
 		}
 		this.hold(handler, t, "dribble");
