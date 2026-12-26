@@ -7559,6 +7559,285 @@ def build_goblet():
     return None, T["low"][1]
 
 
+# The Palace of Auburn Hills's first, 1988 to 1999 (STYLE=mast), off three stills
+# of 1990 and 1991, their cameras solved with the court: a black box, a tall post
+# at each corner leaning out as it goes up (white in 1990, red with a beer's name
+# down it in 1991); between them on each side a sign, the clock, a picture with a
+# team and its five men either side, a lit sign at the foot. Steel for the lights
+# round its head.
+MAST = {
+    "foot": (14.75, 36.0),  # (how far out the posts' corners are, how high)
+    "head": (16.25, 57.0),
+    "post": 2.8,
+    "face": (38.4, 52.0),
+    "over": (10.4, 52.4, 56.4),  # (half how wide, from and to how high)
+    "under": (9.0, 34.5, 38.2),
+    "back": 0.7,  # how far in from the posts its faces are
+    "arms": 23.0,
+    "up": 98.0,
+}
+
+
+def build_mast():
+    V = MAST
+    (d0, z0), (d1, z1), c = V["foot"], V["head"], V["post"]
+    out_at = lambda z: d0 + (d1 - d0) * (z - z0) / (z1 - z0)  # noqa: E731
+    at = lambda o, d, x, z: (CX + o[0] * d + o[1] * x, CY + o[1] * d - o[0] * x, z)  # noqa: E731
+    quad = [(0, 1), (1, 1), (1, 0), (0, 0)]
+    b = V["back"]
+    lean = -(d1 - d0) / (z1 - z0)
+    f0, f1 = V["face"]
+    half = out_at(f1) - c
+    region("mastFace", 2 * half, f1 - f0, "main", px=36)
+    ow, o0, o1 = V["over"]
+    uw, u0, u1 = V["under"]
+    region("mastOver", 2 * ow, o1 - o0, "name", px=26)
+    region("mastUnder", 2 * uw, u1 - u0, "name", px=26)
+    region("mastPost", c, z1 - z0, "name", px=26)
+    for o in WAYS:
+        # The box, set back between the posts.
+        face([at(o, out_at(z) - b, s * (out_at(z) - c), z) for z, s in ((z0, -1), (z0, 1), (z1, 1), (z1, -1))], "housing", (*o, lean))
+        q = [(f0, -1), (f0, 1), (f1, 1), (f1, -1)]
+        w = lambda z: out_at(z) - c - 0.05  # noqa: E731
+        SIDES.append((face([at(o, out_at(z) - b + 0.06, s * w(z), z) for z, s in q], "screen", (*o, lean), uvs=[(0.5 + s * w(z) / half / 2, (f1 - z) / (f1 - f0)) for z, s in q]), "mastFace"))
+        SIDES.append((face([at(o, out_at(z) - b + 0.06, s * ow, z) for z, s in ((o0, -1), (o0, 1), (o1, 1), (o1, -1))], "screen", (*o, lean), uvs=quad), "mastOver"))
+        # The sign at its foot: a case of its own, a little down out of the box.
+        d = out_at(u0) - 0.5
+        SIDES.append((face([at(o, d + 0.05, s * uw, z) for z, s in ((u0, -1), (u0, 1), (u1, 1), (u1, -1))], "screen", (*o, 0), uvs=quad), "mastUnder"))
+        for z, up in ((u0 - 0.2, -1), (u1 + 0.2, 1)):
+            face([at(o, e, s * (uw + 0.2), z) for e, s in ((d, -1), (d, 1), (d - 1.2, 1), (d - 1.2, -1))], "housing", (0, 0, up))
+        for s in (-1, 1):
+            face([at(o, e, s * (uw + 0.2), z) for e, z in ((d, u0 - 0.2), (d, u1 + 0.2), (d - 1.2, u1 + 0.2), (d - 1.2, u0 - 0.2))], "housing", (o[1] * s, -o[0] * s, 0))
+        face([at(o, d, s * (uw + 0.2), z) for z, s in ((u0 - 0.2, -1), (u0 - 0.2, 1), (u1 + 0.2, 1), (u1 + 0.2, -1))], "housing", (*o, 0))
+        face([at(o, d - 1.2, s * (uw + 0.2), z) for z, s in ((u0 - 0.2, -1), (u0 - 0.2, 1), (u1 + 0.2, 1), (u1 + 0.2, -1))], "housing", (-o[0], -o[1], 0))
+        # The post's two sides that look this way: its own out, the next one's in.
+        for s in (-1, 1):
+            p = [(z0, 0), (z0, 1), (z1, 1), (z1, 0)]
+            pts = [at(o, out_at(z), s * (out_at(z) - c * (1 - k) if s > 0 else out_at(z) - c * k), z) for z, k in p]
+            SIDES.append((face(pts, "paint", (*o, lean), uvs=[(k, (z1 - z) / (z1 - z0)) for z, k in p]), "mastPost"))
+            face([at(o, e, s * (out_at(z) - c), z) for z, e in ((z0, out_at(z0)), (z1, out_at(z1)), (z1, out_at(z1) - b), (z0, out_at(z0) - b))], "plate", (-o[1] * s, o[0] * s, 0))
+    for d, z, up in ((d0, z0, -1), (d1, z1, 1)):
+        face([(CX + x * d, CY + y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "deck", (0, 0, up))
+    truss(box_foot(2 * V["arms"], 2 * V["arms"]), z1 + 0.6, 2.0)
+    a = V["arms"] - 1.6
+    for x in (-8.0, 8.0):
+        rod((CX + x, CY - a, z1 + 0.6), (CX + x, CY + a, z1 + 0.6), 0.1, "steel", 4)
+        rod((CX - a, CY + x, z1 + 0.6), (CX + a, CY + x, z1 + 0.6), 0.1, "steel", 4)
+    wires(10.0, z1, V["up"])
+    wires(V["arms"] - 1.6, z1 + 2.6, V["up"])
+    return box_foot(2 * d0, 2 * d0), z0
+
+
+# Its second, 1999 to 2014 (STYLE=collar), off a hockey night's photo of 2008 whose
+# camera is solved, and one of it switched off from below: four screens leaning
+# out, a sign bent round each corner between them; a round ring of screen under
+# them, a wider one over; on that a black box with the score in lamps on each
+# side between two signs in neon; speakers hung round its head.
+COLLAR = {
+    "low": (8.7, 35.1, 37.9),
+    "main": (39.8, 10.0, 49.1, 11.6, 7.85),  # (z, out, z, out, half how wide)
+    "ring": (15.2, 51.6, 53.8),
+    "score": (14.25, 56.2, 63.7),
+    "speakers": (17.5, 74.0),
+    "truss": 74.8,
+    "up": 98.0,
+}
+
+
+def build_collar():
+    T = COLLAR
+    # (Its two rings lit from the fall of 2004; what was on them before no photo
+    # shows: plain.)
+    for name, n, skins in (("low", 40, ("lower", "lower", -5)), ("ring", 48, ("barLong", "bar", -6))):
+        r, a, b = T[name]
+        foot = oval_foot(2 * r, 2 * r, n)
+        if STYLE == "collarBare":
+            level(foot, foot, a, b, [None] * n, top="deck", bottom="deck")
+        else:
+            ring_of(foot, a, b, *skins, **({"belly": "belly"} if name == "low" else {}))
+    z0, d0, z1, d1, w = T["main"]
+    at = lambda o, d, x, z: (CX + o[0] * d + o[1] * x, CY + o[1] * d - o[0] * x, z)  # noqa: E731
+    lean = -(d1 - d0) / (z1 - z0)
+    K = 5
+
+    def corner(o, d):
+        # From this side's right edge round to the next one's left one: bowed.
+        n = (o[1], -o[0])
+        p, q = at(o, d, w, 0), at(n, d, -w, 0)
+        m = ((o[0] + n[0]) * 0.7071, (o[1] + n[1]) * 0.7071)
+        out = []
+        for i in range(K + 1):
+            t = i / K
+            h = 1.5 * (1 - (2 * t - 1) ** 2)
+            out.append((p[0] + (q[0] - p[0]) * t + m[0] * h, p[1] + (q[1] - p[1]) * t + m[1] * h))
+        return out
+
+    lo, hi = [], []
+    region("mainLong", 2 * w - 0.4, math.hypot(z1 - z0, d1 - d0) - 0.4, "main", px=30)
+    region("collarCorner", math.dist(corner(WAYS[0], d1)[0], corner(WAYS[0], d1)[-1]) * 1.12, math.hypot(z1 - z0, d1 - d0), "name", px=22)
+    for o in WAYS:
+        edge = lambda k, x: at(o, d0 + (d1 - d0) * k + (0.05 if abs(x) < w else 0.0), x, z0 + (z1 - z0) * k)  # noqa: B023, E731
+        face([edge(0, -w), edge(0, w), edge(1, w), edge(1, -w)], "bezel", (*o, lean))
+        SIDES.append((face([edge(0.02, -w + 0.2), edge(0.02, w - 0.2), edge(0.98, w - 0.2), edge(0.98, -w + 0.2)], "screen", (*o, lean), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "mainLong"))
+        a, b = corner(o, d0), corner(o, d1)
+        for i in range(K):
+            j = i + 1
+            way = ((a[i][0] + a[j][0]) / 2 - CX, (a[i][1] + a[j][1]) / 2 - CY, 10 * lean)
+            SIDES.append((face([(*a[i], z0), (*a[j], z0), (*b[j], z1), (*b[i], z1)], "paint", way, uvs=[(i / K, 1), (j / K, 1), (j / K, 0), (i / K, 0)]), "collarCorner"))
+        lo += a
+        hi += b
+    face([(*p, z1) for p in hi], "deck", (0, 0, 1))
+    # In under them to the lower ring, and up to the wide one.
+    m = len(lo)
+    low = [(CX + (x - CX) * 0.78, CY + (y - CY) * 0.78) for x, y in lo]
+    for i in range(m):
+        j = (i + 1) % m
+        o_ = (lo[i][0] + lo[j][0] - 2 * CX, lo[i][1] + lo[j][1] - 2 * CY)
+        face([(*lo[i], z0), (*lo[j], z0), (*low[j], T["low"][2] - 0.1), (*low[i], T["low"][2] - 0.1)], "trim", (*o_, -20.0))
+    level(box_foot(17.0, 17.0, 4.0), box_foot(17.0, 17.0, 4.0), z1, T["ring"][1], [None] * 8, cap_top=False, cap_bottom=False)
+    # The box with the score.
+    h, a, b = T["score"]
+    level(box_foot(20.0, 20.0, 4.0), box_foot(20.0, 20.0, 4.0), T["ring"][2], a, [None] * 8, cap_top=False, cap_bottom=False)
+    foot = box_foot(2 * h, 2 * h)
+    level(foot, foot, a, b, [None] * 4, top="deck", bottom="deck")
+    region("collarScore", 2 * h - 0.6, b - a - 0.5, "main", px=30)
+    for o in WAYS:
+        SIDES.append((face([*side_line(o, h + 0.06, a + 0.25, h - 0.3), *side_line(o, h + 0.06, b - 0.25, h - 0.3)[::-1]], "screen", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "collarScore"))
+    # The speakers round its head, the steel they hang on.
+    r, top = T["speakers"]
+    for i in range(12):
+        t = math.radians(15 + 30 * i)
+        speaker(CX + r * math.cos(t), CY + r * math.sin(t), top, boxes=6, w=4.4, h=1.6, d=2.6, up=T["truss"])
+    for s in (-1, 1):
+        for q in (-1, 1):
+            speaker(CX + s * 23.0, CY + q * 9.0, top - 2.0, boxes=5, w=4.4, h=1.5, d=2.6, up=T["truss"], face_to=(s, 0.0))
+    level(box_foot(14.0, 14.0, 3.0), box_foot(14.0, 14.0, 3.0), b, T["truss"], [None] * 8, cap_top=False, cap_bottom=False, other="trim")
+    truss(box_foot(50.0, 30.0), T["truss"], 3.4, "cabinet")
+    truss(box_foot(30.0, 30.0), T["truss"], 3.4, "cabinet")
+    wires(12.0, T["truss"] + 3.4, T["up"])
+    return None, T["low"][1]
+
+
+# Its last, 2014 to 2017 (STYLE=piston), off a photo of January 2015 whose camera is
+# solved, and the size its area gives (2,896 sq ft of screen, the makers' figure: 42
+# by 24 ft over the sidelines, 27.5 by 16 over the ends): all four lean out, the
+# score along the foot of each; under the long ones one more each tipped to the
+# floor, the building's name under the short ones; between them at every corner
+# blue-lit cylinders and pipes, as an engine's.
+PISTON = {
+    # (Half how wide, how far out and how high its foot and its head are, how much
+    # of it the score has.)
+    "long": (21.0, (10.4, 41.4), (14.1, 65.1), 4.6),
+    "end": (13.75, (25.2, 46.6), (27.0, 62.5), 3.1),
+    "belly": (8.0, (3.5, 34.7), (9.4, 41.0)),
+    "gates": {"center": (78.3, 11.3), "sides": (0.0, 35.0, 68.5), "corners": (77.0, 57.5, 39.0, 20.6, 3.9), "D": 109.7, "z": (57.1, 58.4), "half": 2.6},
+    "name": (7.5, 24.4, 41.4, 46.0),
+    "cylinders": ((44.6, 47.0), (50.6, 53.0), (56.6, 59.0)),
+    "up": 98.0,
+}
+
+
+def build_piston():
+    V = PISTON
+    at = lambda o, d, x, z: (CX + o[0] * d + o[1] * x, CY + o[1] * d - o[0] * x, z)  # noqa: E731
+
+    def screen(o, w, lo, hi, reg, k0=0.0, k1=1.0, lip=0.15):
+        # A picture on a leaning side, from k0 to k1 of the way up it.
+        tall = math.dist(lo, hi)
+        n = (hi[1] - lo[1], -(hi[0] - lo[0]))
+        ln = math.hypot(*n)
+        q = lambda k, x: at(o, lo[0] + (hi[0] - lo[0]) * k + 0.05 * n[0] / ln, x, lo[1] + (hi[1] - lo[1]) * k + 0.05 * n[1] / ln)  # noqa: B023, E731
+        e = lip / tall
+        a, b = k0 + (e if k0 == 0.0 else 0.0), k1 - (e if k1 == 1.0 else 0.0)
+        region(reg, 2 * (w - lip), (b - a) * tall, "bar" if reg.startswith("bar") else "main", px=22 if reg.startswith("bar") else 14)
+        SIDES.append((face([q(a, -w + lip), q(a, w - lip), q(b, w - lip), q(b, -w + lip)], "screen", (o[0] * n[0], o[1] * n[0], n[1]), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), reg))
+
+    ends = {}
+    for o in WAYS:
+        w, lo, hi, strip = V["long" if o[1] else "end"]
+        thick = 2.6
+        q = lambda d, x, z, o=o: at(o, d, x, z)  # noqa: E731
+        face([q(lo[0], -w, lo[1]), q(lo[0], w, lo[1]), q(hi[0], w, hi[1]), q(hi[0], -w, hi[1])], "bezel", (*o, -0.15))
+        k = strip / math.dist(lo, hi)
+        screen(o, w, lo, hi, "barLong" if o[1] else "barEnd", 0.0, k)
+        screen(o, w, lo, hi, "mainLong" if o[1] else "mainEnd", k, 1.0)
+        # Its case behind.
+        for s in (-1, 1):
+            face([q(lo[0], s * w, lo[1]), q(hi[0], s * w, hi[1]), q(hi[0] - thick, s * w, hi[1]), q(lo[0] - thick, s * w, lo[1])], "housing", (o[1] * s, -o[0] * s, 0))
+        for (d, z), up in ((lo, -1), (hi, 1)):
+            face([q(d, -w, z), q(d, w, z), q(d - thick, w, z), q(d - thick, -w, z)], "deck", (0, 0, up))
+        face([q(lo[0] - thick, -w, lo[1]), q(lo[0] - thick, w, lo[1]), q(hi[0] - thick, w, hi[1]), q(hi[0] - thick, -w, hi[1])], "deck", (-o[0], -o[1], 0.1))
+        ends[o] = (w, lo, hi)
+        if o[1]:
+            bw, b0, b1 = V["belly"]
+            face([q(b0[0], -bw - 0.3, b0[1]), q(b0[0], bw + 0.3, b0[1]), q(b1[0], bw + 0.3, b1[1]), q(b1[0], -bw - 0.3, b1[1])], "bezel", (o[0], o[1], -1.0))
+            screen(o, bw, b0, b1, "inner")
+            for s in (-1, 1):
+                face([q(b0[0], s * (bw + 0.3), b0[1]), q(b1[0], s * (bw + 0.3), b1[1]), q(0.0, s * (bw + 0.3), b1[1]), q(0.0, s * (bw + 0.3), b0[1])], "housing", (s * o[1], 0, 0))
+        else:
+            nw, d, a, b = V["name"]
+            region("pistonName", 2 * nw, b - a, "name", px=26)
+            for e, way in ((d, 1), (d - 0.8, -1)):
+                face([q(e, -nw - 0.3, a - 0.3), q(e, nw + 0.3, a - 0.3), q(e, nw + 0.3, b + 0.6), q(e, -nw - 0.3, b + 0.6)], "housing", (o[0] * way, 0, 0))
+            for s in (-1, 1):
+                face([q(e, s * (nw + 0.3), z) for e, z in ((d, a - 0.3), (d, b + 0.6), (d - 0.8, b + 0.6), (d - 0.8, a - 0.3))], "housing", (0, -o[0] * s, 0))
+            face([q(d, -nw - 0.3, a - 0.3), q(d, nw + 0.3, a - 0.3), q(d - 0.8, nw + 0.3, a - 0.3), q(d - 0.8, -nw - 0.3, a - 0.3)], "housing", (0, 0, -1))
+            SIDES.append((face([q(d + 0.05, s * nw, z) for z, s in ((a, -1), (a, 1), (b, 1), (b, -1))], "screen", (*o, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "pistonName"))
+    # The belly's flat foot; the frame inside it all.
+    bw, b0, b1 = V["belly"]
+    face([(CX + x * (bw + 0.3), CY + y * b0[0], b0[1]) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "deck", (0, 0, -1))
+    face([(CX + x * 21.0, CY + y * 9.6, 41.2) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "housing", (0, 0, -1))
+    level(box_foot(40.0, 14.0), box_foot(44.0, 18.0), 44.0, 62.0, [None] * 4, bottom="deck")
+    # The corners: cylinders lying across from a long side's edge to a short one's,
+    # a lit band round each end, light on what is behind them.
+    region("pistonGlow", 8.0, 16.0, "name", px=10)
+    region("pistonLamp", 4.0, 1.0, "name", px=10)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            p = lambda z: (CX + sx * 20.6, CY + sy * (10.4 + 3.7 * (z - 41.4) / 23.7 - 1.6))  # noqa: B023, E731
+            q = lambda z: (CX + sx * (25.2 + 1.8 * (z - 46.6) / 15.9 - 1.6), CY + sy * 13.4)  # noqa: B023, E731
+            wall = [(20.0, 8.6), (23.4, 12.4)]
+            n = (sx * 0.745, sy * 0.667)
+            pts = [(CX + sx * wall[i][0], CY + sy * wall[i][1], z) for i, z in ((0, 44.0), (1, 44.0), (1, 62.0), (0, 62.0))]
+            SIDES.append((face(pts, "screen", (*n, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "pistonGlow"))
+            for a, b in V["cylinders"]:
+                z, r = (a + b) / 2, (b - a) / 2
+                (x0, y0), (x1, y1) = p(z), q(z)
+                rod((x0, y0, z), (x1, y1, z), r, "steel", 10)
+                rod((x0, y0, z + r + 1.4), (x1, y1, z + r + 1.4), 0.35, "steel", 6)
+                # (The lit bands: a ring of screen a hair out from it.)
+                ax = Vector((x1 - x0, y1 - y0, 0.0)).normalized()
+                u, v = Vector((-ax.y, ax.x, 0.0)), Vector((0, 0, 1))
+                ln = math.hypot(x1 - x0, y1 - y0)
+                for t in (0.28, 0.72):
+                    c = Vector((x0, y0, z)) + ax * ln * t
+                    for i in range(10):
+                        a0, a1 = 2 * math.pi * i / 10, 2 * math.pi * (i + 1) / 10
+                        o0, o1 = (u * math.cos(k) + v * math.sin(k) for k in (a0, a1))
+                        h = ax * 0.35
+                        quad = [c + o0 * (r + 0.06) - h, c + o0 * (r + 0.06) + h, c + o1 * (r + 0.06) + h, c + o1 * (r + 0.06) - h]
+                        SIDES.append((face([tuple(g) for g in quad], "screen", tuple(o0 + o1), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "pistonLamp"))
+    truss(box_foot(46.0, 24.0), 66.0, 3.0, "cabinet")
+    wires(9.0, 65.1, V["up"])
+    # A small screen over every way in to the upper level (the building's: see
+    # arenas.py _PAL_UPSTAIRS).
+    G = V["gates"]
+    region("pistonGate", 2 * G["half"], G["z"][1] - G["z"][0], "name", px=20)
+    (ax, ay), z = G["center"], G["z"]
+    spots = [((x, 25.0 + G["D"]), (0.0, -1.0)) for x in G["sides"]]
+    for deg in G["corners"]:
+        c, w = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        spots.append(((ax + (G["D"] + 25.0 - ay) * c, ay + (G["D"] + 25.0 - ay) * w), (-c, -w)))
+    for (x, y), (nx, ny) in spots:
+        for sx in (-1, 1) if x else (1,):
+            for sy in (-1, 1):
+                n = (sx * nx, sy * ny)
+                p = lambda t, h: (CX + sx * x - n[1] * t, CY + sy * y + n[0] * t, h)  # noqa: B023, E731
+                h = G["half"]
+                SIDES.append((face([p(-h, z[0]), p(h, z[0]), p(h, z[1]), p(-h, z[1])], "screen", (*n, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "pistonGate"))
+    return None, 34.7
+
+
 # Neville Arena's own (STYLE=keg), of 2020, off three photos (their cameras solved
 # from the court's lines, all three together with the board in them) and its
 # makers' own words - nearly 15 ft tall, 72 ft around, the ring under it 3 ft by
@@ -7641,7 +7920,7 @@ def build_keg():
     return low, z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -7909,6 +8188,13 @@ CAMS = {
     "diadem": ((-20.0, 118.0, 47.0), (47, 25, 47), 24),
     "diademLow": ((62, 62, 6), (47, 25, 46), 60),
     "goblet": ((-60.0, 120.0, 42.0), (47, 25, 45), 20),
+    "mast": ((-40.0, 120.0, 40.0), (47, 25, 46), 24),
+    "mastLow": ((62, 62, 6), (47, 25, 45), 60),
+    "collarBare": ((190.0, 40.0, 82.0), (47, 25, 54), 24),
+    "collar": ((190.0, 40.0, 82.0), (47, 25, 54), 24),
+    "collarLow": ((62, 75, 6), (47, 25, 48), 60),
+    "piston": ((147.0, 115.0, 45.0), (47, 25, 52), 30),
+    "pistonLow": ((62, 75, 6), (47, 25, 50), 60),
     "gobletCorner": ((60, 25, 40), (-64, -2, 69), 30),
     "gobletLow": ((62, 62, 6), (47, 25, 44), 60),
     "octagon": ((51.9, 146.4, 33.8), (47, 25, 40), 18),

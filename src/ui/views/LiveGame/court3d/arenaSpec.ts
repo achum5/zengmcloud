@@ -461,6 +461,31 @@ const ORACLE_SPEC = {
 	},
 	jumbotron: { style: "halo", board: "ring" },
 } as const;
+// The Palace of Auburn Hills's: plum seats, red chairs in the suites, black ones
+// on the floor; from its last board on the pulled-out ones black too, then all
+// of them up to the suites.
+const PALACE_STANDS = {
+	seat: "#594057",
+	seatDark: "#17181b",
+	seatThird: "#594057",
+	seatUpper: "#594057",
+	seatFourth: "#a3261c",
+	trim: "#1f3d8c",
+	signShare: 0.03,
+	tunnelEvery: 2,
+} as const;
+const PALACE_SPEC = {
+	stands: PALACE_STANDS,
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
+const PALACE_15 = {
+	...PALACE_SPEC,
+	stands: { ...PALACE_STANDS, seatThird: "#1c1d20" },
+} as const;
+const PALACE_16 = {
+	...PALACE_SPEC,
+	stands: { ...PALACE_15.stands, seat: "#1c1d20" },
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -599,6 +624,11 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"HOU|Houston": HOUSTON,
 	"IND|Indiana": INDIANA,
 	"DET|Detroit": DETROIT,
+	"DET|Detroit|palace89": PALACE_SPEC,
+	"DET|Detroit|palace00": PALACE_SPEC,
+	"DET|Detroit|palace": PALACE_SPEC,
+	"DET|Detroit|palace15": PALACE_15,
+	"DET|Detroit|palace16": PALACE_16,
 	"WAS|Washington": WASHINGTON,
 	"WSB|Washington": WASHINGTON,
 	"BKN|Brooklyn": BROOKLYN,

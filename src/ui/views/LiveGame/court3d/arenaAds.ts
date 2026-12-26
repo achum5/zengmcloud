@@ -358,12 +358,14 @@ export type AdPlan = {
 	plates: ArenaAd[];
 	arm?: ArenaAd;
 	pad?: ArenaAd;
-	// A building from before there were screens: the signs painted on its
-	// scoreboard, over it and under it (as many as it has room for, the first
+	// The signs on its scoreboard, where its team says what they are, or where
+	// it is a building from before there were screens (`own`: the team's, none
+	// of them made up): over it and under it (as many as it has room for, the first
 	// first), and the watchmaker's round its clock.
 	// (And, of the team's own that say so, those on its scorer's table and
 	// along its balcony.)
 	painted?: {
+		own?: boolean;
 		overs: ArenaAd[];
 		unders: ArenaAd[];
 		watch: ArenaAd;
@@ -431,9 +433,10 @@ export const adPlanFor = (
 		plates: at("plate").slice(0, 2),
 		...(arm ? { arm } : {}),
 		...(pad ? { pad } : {}),
-		...(old
+		...(old || known
 			? {
 					painted: {
+						own: known,
 						overs: known ? overs : [ads[0]!, ads[2]!],
 						unders: known ? unders : [ads[1]!, ads[3]!],
 						watch: overs[0] ?? SPONSORS.find((ad) => ad.sub === "WATCHES")!,

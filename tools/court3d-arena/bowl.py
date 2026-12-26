@@ -692,7 +692,8 @@ TIMBER = SPEC.get("TIMBER")
 # across it in squares. `x`, `y`: how far either way from center court those
 # across the court and those along it are, `out` how far out they and the deck
 # go; `foot`, `top`: how high their lower and upper chords' middles are,
-# `chord`, `web` how wide and deep; between each two that cross them a post in
+# `chord`, `web` how wide and deep (`piece`: with a `plan`, in how long pieces, if
+# not 31 and from post to post); between each two that cross them a post in
 # the middle, a diagonal up to it from either side (dark: `webMat`); the deck at
 # ROOF_Z on purlins along the court, `purlins` (how far apart, how wide, how
 # deep; in pieces so long, if not 31). `lamps` (at `lampZ`) and `cases` as TIMBER's; `ducts`: square ones,
@@ -3518,6 +3519,7 @@ def build_grid():
                 continue
             z0, z1 = grid_deck(y0), grid_deck(y1)
             face(SPEC.get("ROOF_MAT", "ceiling"), [(x0, y0, z0), (x1, y0, z0), (x1, y1, z1), (x0, y1, z1)], (0, 0, -1))
+    piece = T.get("piece", 31.0)
     every, pw, ph, *long = T.get("purlins", (1e3, 0.0, 0.0))
     n = int(2 * hy / every)
     for i in range(1, n):
@@ -3574,11 +3576,11 @@ def build_grid():
                 fz = lambda s: low(*at_(v, s, 0.0)[:2])
                 stops = [e0, *(s for s in crossing if e0 + 6.0 < s < e1 - 6.0), e1]
                 mids = [(a + b) / 2 for a, b in zip(stops, stops[1:])]
-                beam("steel", at_(v, e0, top + up), at_(v, e1, top + up), cw, ch, step=31.0)
+                beam("steel", at_(v, e0, top + up), at_(v, e1, top + up), cw, ch, step=piece)
                 bent = T["slope"][0][0 if along else 1] if T.get("slope") else 0.0
-                line_ = sorted({e0, e1, *(s for s in (-bent, bent) if e0 < s < e1), *(s for s in (*stops, *mids) if abs(s) > bent)})
+                line_ = sorted({e0, e1, *(s for s in (-bent, bent) if e0 < s < e1), *(s for s in (*stops, *mids) if abs(s) > bent and not (T.get("piece") and not bent))})
                 for a, b in zip(line_, line_[1:]):
-                    beam("steel", at_(v, a, fz(a) + up), at_(v, b, fz(b) + up), cw, ch, step=31.0)
+                    beam("steel", at_(v, a, fz(a) + up), at_(v, b, fz(b) + up), cw, ch, step=piece)
                 for a, m, b in zip(stops, mids, stops[1:]):
                     for s, t in ((m, m), (a, m), (b, m)):
                         if top - fz(s) > 2.5 * ch:

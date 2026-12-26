@@ -204,6 +204,9 @@ export const paintSigns = (
 		ctx.fillRect(0, 0, w, h);
 	}
 };
+// (Whether that is a bare front, of a color: no signs or screens along it.)
+export const bareFronts = (fronts: OldFronts | undefined): boolean =>
+	!!fronts?.startsWith("#");
 // (Along its balcony: those signs, or lit ones, or none.)
 export const paintFronts = (
 	ctx: PicPen,
@@ -211,7 +214,7 @@ export const paintFronts = (
 	h: number,
 	of: BoardsOf,
 ) => {
-	if (of.fronts?.startsWith("#")) {
+	if (of.fronts && bareFronts(of.fronts)) {
 		ctx.fillStyle = of.fronts;
 		ctx.fillRect(0, 0, w, h);
 	} else {
