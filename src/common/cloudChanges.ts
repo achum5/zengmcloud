@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2272,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, has free throws from real playoff shooters, each player with one form of his own all game, and more real jumps at the shooter. Players stand flatter on their feet, and the court no longer stops now and then while a game is still being built.",
+	},
+	{
 		n: 2271,
 		date: "2026-12-26",
 		text: "After a missed shot in 3D games, the shooting team gets back on defense the way NBA teams do: players come out of the corners and up the floor as soon as they see the other team has the ball, and keep running, so fast breaks meet more defenders.",

@@ -132,6 +132,8 @@ export type FilmLib = {
 	shots: boolean;
 	leaps: boolean;
 	boards: boolean;
+	// (The men on film shooting one.)
+	frees: number[];
 	// And how far round he faces from the way to the hoop he goes at (see
 	// FACES), FACE of it each: his path told off that way, not off how he faces.
 	face: Int8Array;
@@ -143,7 +145,8 @@ export type FilmLib = {
 // or after it; in his jump shot, off his right hand or his left; a pass coming
 // into his hands, or going out of them; and up off the floor without it, at a
 // shot or for the ball, his right hand up, his left, or both; and up for the ball
-// and down with it in his hands. (Seen in a mirror, the other hand.)
+// and down with it in his hands; and a free throw, off his right hand or his
+// left. (Seen in a mirror, the other hand.)
 export const BALL = {
 	none: 0,
 	right: 1,
@@ -157,11 +160,17 @@ export const BALL = {
 	upLeft: 9,
 	upBoth: 10,
 	board: 11,
+	free: 12,
+	freeLeft: 13,
 } as const;
-export const BALL_MIRROR = [0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11] as const;
+export const BALL_MIRROR = [
+	0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11, 13, 12,
+] as const;
 export const BALLS = BALL_MIRROR.length;
 export const isShot = (ball: number): boolean =>
 	ball === BALL.shot || ball === BALL.shotLeft;
+export const isFree = (ball: number): boolean =>
+	ball === BALL.free || ball === BALL.freeLeft;
 export const isLeap = (ball: number): boolean =>
 	ball >= BALL.up && ball <= BALL.board;
 export const isPass = (ball: number): boolean =>
@@ -171,8 +180,12 @@ export const isPass = (ball: number): boolean =>
 // of them. Up off the floor for his shot, his hips and his feet as if he were
 // not: how high he is then is the game's to say.)
 export const SHOT_FROM = 10;
-// (So many parts of the way from the floor to the floor.)
 export const BEATS = 16;
+// (His free throw, his feet on the floor all through it: from so many frames
+// before he lets it go, so many of them a beat - down into his legs, up, and the
+// follow-through held.)
+export const FREE_FROM = 12;
+export const FREE_PER = 2;
 // (How far on in a jump of his he is, `x` frames on from leaving the floor, down
 // again after `air` of them: a beat a frame before it and after, and so many
 // from the floor to the floor, however long that is. All of his hips and feet
@@ -324,6 +337,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		shots: down.some((d) => d >> 4 === BALL.shot),
 		leaps: down.some((d) => isLeap(d >> 4)),
 		boards: down.some((d) => d >> 4 === BALL.board),
+		frees: [...new Set(whose.filter((_, i) => isFree(down[i]! >> 4)))],
 	};
 };
 // Which number of his mirror image each is, and which way round.
