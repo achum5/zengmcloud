@@ -14,7 +14,11 @@ import { RandomizeContracts } from "./RandomizeContracts.tsx";
 import WorkerConsole from "./WorkerConsole.tsx";
 import { SimHereButton } from "../../components/SimHereButton.tsx";
 
-export const DangerZone = ({ autoSave, smartCpu }: View<"dangerZone">) => {
+export const DangerZone = ({
+	autoSave,
+	faceAgingPlayers,
+	smartCpu,
+}: View<"dangerZone">) => {
 	useTitleBar({
 		title: "Danger Zone",
 	});
@@ -38,7 +42,7 @@ export const DangerZone = ({ autoSave, smartCpu }: View<"dangerZone">) => {
 	// moves run there (the worker turns them away here).
 	const notSimming = mpSyncActive && !mpSyncIsHost;
 
-	const [faceAgingScope, setFaceAgingScope] = useState<FaceAgingScope>("all");
+	const [faceAgingScope, setFaceAgingScope] = useState(faceAgingPlayers);
 	const [agingFaces, setAgingFaces] = useState(false);
 	const [clearingRecaps, setClearingRecaps] = useState(false);
 	const [backfillingRanks, setBackfillingRanks] = useState(false);

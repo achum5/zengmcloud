@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2259,
+		date: "2026-12-26",
+		text: "Faces: a new real players league keeps the faces Player Photos lists for real players exactly as they are, instead of aging them on the way in. Hair you color brown on a made-up player stays that color. And Face aging in the Danger Zone starts on the players your Face Aging setting is for.",
+	},
+	{
 		n: 2258,
 		date: "2026-12-26",
 		text: "3D games no longer freeze for seconds while your phone is still building them. They also come up to a second sooner, and Key Plays sits on a black screen less while it waits for the next play.",
