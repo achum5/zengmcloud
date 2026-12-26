@@ -52,6 +52,8 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (As the Summit's: its stills are of the floor.)
 	mecca: [0.14, 0.05],
 	richfield: [0.13, 0.045],
+	phoenixColiseum: [0.14, 0.05],
+	sunsColiseum: [0.14, 0.05],
 	// (Off stills of broadcasts of 1987, 1988 and 1997, their first rows only: the
 	// ones up behind as in the Blazers' and the Kings' of those years.)
 	reunion: [0.13, 0.05],
@@ -178,6 +180,7 @@ export const STANDS_ON_TV: Record<string, readonly [number, number]> = {
 	// (College: the Schottenstein Center, 132 pictures of 7 home games, December
 	// 2026.)
 	schott: [0.022, 0.032],
+	carver: [0.034, 0.08],
 };
 
 // (The rows: where their seats are over the floor, feet - and where between
@@ -382,6 +385,8 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	summit: [0.1, 1.02],
 	mecca: [0.1, 1.02],
 	richfield: [0.1, 1.02],
+	phoenixColiseum: [0.1, 1.02],
+	sunsColiseum: [0.1, 1.02],
 	reunion: [0.1, 1.02],
 	reunion94: [0.1, 1.02],
 	miami: [0.055, 0.88],
@@ -453,6 +458,7 @@ export const FLOOR_ON_TV: Record<string, readonly [number, number]> = {
 	oconnell: [0.05, 1.15],
 	xfinity: [0.05, 1.17],
 	schott: [0.05, 1.03],
+	carver: [0.05, 1.05],
 };
 // (The middle building's; what the game's own floor shows with nothing done.)
 const DOWN_MIDDLE = 0.072;

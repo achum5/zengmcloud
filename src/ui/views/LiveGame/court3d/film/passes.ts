@@ -1,5 +1,13 @@
 import { addFilm, chainAt, FILM_MS, type FilmChain, READS } from "./chain.ts";
-import { AT, BALL, BEATS, FACE, type FilmLib, SHOT_FROM } from "./library.ts";
+import {
+	AT,
+	BALL,
+	bareOf,
+	BEATS,
+	FACE,
+	type FilmLib,
+	SHOT_FROM,
+} from "./library.ts";
 
 // HIS ARMS ON A PASS, OR A CATCH, ARE A REAL MAN'S. How a man throws it and
 // how he takes it goes by where to and from where, how high, by which hand and
@@ -55,7 +63,8 @@ export const passFilms = (lib: FilmLib, comes: boolean): PassFilm[] => {
 			if (before < LEAST[0] || after < LEAST[1]) {
 				continue;
 			}
-			const was = before >= MOST[0] ? down[j - MOST[0]]! >> 4 : BALL.none;
+			const was =
+				before >= MOST[0] ? bareOf(down[j - MOST[0]]! >> 4) : BALL.none;
 			const says = spot[2 * j + 1]!;
 			const hand = (says % 3) - 1;
 			const line = FACE * face[j]!;

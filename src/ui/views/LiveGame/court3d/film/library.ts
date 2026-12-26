@@ -95,14 +95,14 @@ export type FilmLib = {
 	// those, the ball: see `ball`.)
 	down: Uint8Array;
 	// (The last frame of the stretch each is in.)
-	end: Int16Array;
+	end: Uint16Array;
 	// The frames a chain may go over to, a group of like ones after another -
 	// from which on each group is - and, last, those with next to nothing of
 	// their stretch left and those of a pass by itself; where in that each frame
 	// is. How each one's path goes, and how low he is, are in that order: they
 	// are looked through end to end.
-	order: Int16Array;
-	place: Int16Array;
+	order: Uint16Array;
+	place: Uint16Array;
 	start: Int32Array;
 	f: Int8Array;
 	low: Int16Array;
@@ -132,6 +132,8 @@ export type FilmLib = {
 	shots: boolean;
 	leaps: boolean;
 	boards: boolean;
+	// (Men told as on defence.)
+	guards: boolean;
 	// (The men on film shooting one.)
 	frees: number[];
 	// And how far round he faces from the way to the hoop he goes at (see
@@ -162,11 +164,19 @@ export const BALL = {
 	board: 11,
 	free: 12,
 	freeLeft: 13,
+	// (Without it, and theirs: a man on defence. Any other without it is on
+	// offence, or running back, or nobody can tell.)
+	guards: 14,
 } as const;
 export const BALL_MIRROR = [
-	0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11, 13, 12,
+	0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11, 13, 12, 14,
 ] as const;
 export const BALLS = BALL_MIRROR.length;
+// (Nothing in his hands, and up to nothing with them.)
+export const isBare = (ball: number): boolean =>
+	ball === BALL.none || ball === BALL.guards;
+export const bareOf = (ball: number): number =>
+	ball === BALL.guards ? BALL.none : ball;
 export const isShot = (ball: number): boolean =>
 	ball === BALL.shot || ball === BALL.shotLeft;
 export const isFree = (ball: number): boolean =>
@@ -220,7 +230,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	);
 	const { n, kf, kq, kc } = head;
 	let o = 4 + long;
-	const end = new Int16Array(n);
+	const end = new Uint16Array(n);
 	const begins = new Uint8Array(n);
 	let at = 0;
 	for (const l of head.long) {
@@ -263,8 +273,8 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	for (let i = 0; i < 2 * n; i++) {
 		go[i] = bytes[o + 7 * n + i]!;
 	}
-	const order = new Int16Array(n);
-	const place = new Int16Array(n);
+	const order = new Uint16Array(n);
+	const place = new Uint16Array(n);
 	const start = new Int32Array(kc + 1);
 	const f = new Int8Array(n * kf);
 	const low = new Int16Array(n);
@@ -337,6 +347,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		shots: down.some((d) => d >> 4 === BALL.shot),
 		leaps: down.some((d) => isLeap(d >> 4)),
 		boards: down.some((d) => d >> 4 === BALL.board),
+		guards: down.some((d) => d >> 4 === BALL.guards),
 		frees: [...new Set(whose.filter((_, i) => isFree(down[i]! >> 4)))],
 	};
 };

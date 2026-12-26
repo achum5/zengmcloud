@@ -1075,8 +1075,20 @@ const tidy = (d: Uint8Array): void => {
 // `off` of itself (typical feet) as filmed, and turned no more than `turn`, and
 // then up: a step on its way sooner, a man stood where he is with small steps
 // after himself, a foot at a time.
-const STAYS = {
+export const STAYS = {
 	off: 0.6,
+	// (Or, his weight going over it, as long as his hips are no further off it
+	// than this, or than so much more than they are as filmed: so far on, all told.)
+	reach: 1.4,
+	more: 0.2,
+	far: 1.8,
+	// (And no further than his leg goes, up on his toes, his hips let down so
+	// much for it: see oneDown.)
+	down: 0.1,
+	// (Nor drawn out to so much more of its length than that man's was, its heel
+	// so much further up: see notDrawn.)
+	drawn: 0.06,
+	heel: 0.15,
 	turn: 0.9,
 	// (Up on its toes, less flat on the floor than so much: that far. And at
 	// least so long down, half frames; a step after himself so long, looked for
@@ -1107,7 +1119,6 @@ type Stand = {
 	x: number;
 	y: number;
 	yaw: number;
-	up?: number;
 };
 export const stepsOn = (
 	lib: FilmLib,
@@ -1159,8 +1170,14 @@ export const stepsOn = (
 		out[3] = spot.y;
 		out[4] = spot.lift;
 	});
+	// (Whether that man had a foot on the floor then - see oneDown.)
+	const stood = new Uint8Array(halves);
+	for (let h = 0; h < halves; h++) {
+		stood[h] = downs[0][h]! | downs[1][h]!;
+	}
 	// (Each foot at each half frame as filmed, him there: read once.)
-	const spots = [new Float64Array(halves * 5), new Float64Array(halves * 5)];
+	const W = 7;
+	const spots = [new Float64Array(halves * W), new Float64Array(halves * W)];
 	spots[0]!.fill(Number.NaN);
 	spots[1]!.fill(Number.NaN);
 	const X = 0;
@@ -1168,22 +1185,41 @@ export const stepsOn = (
 	const YAW = 2;
 	const UP = 3;
 	const FLAT = 4;
+	const HX = 5;
+	const HY = 6;
 	const spotOf = (foot: 0 | 1, h: number): Float64Array => {
 		const at = spots[foot]!;
-		if (Number.isNaN(at[h * 5]!)) {
+		if (Number.isNaN(at[h * W]!)) {
 			him(h, here);
 			filmFoot(lib, ch, foot, ch.t0 + (h * FILM_MS) / 2, here, spot);
 			const up = (spot.roll * 55) / 15;
-			at[h * 5 + X] = spot.x;
-			at[h * 5 + Y] = spot.y;
-			at[h * 5 + YAW] = spot.yaw;
-			at[h * 5 + UP] = spot.lift;
+			at[h * W + HX] = here.x;
+			at[h * W + HY] = here.y;
+			at[h * W + X] = spot.x;
+			at[h * W + Y] = spot.y;
+			at[h * W + YAW] = spot.yaw;
+			at[h * W + UP] = spot.lift;
 			// (Where it is flat on the floor counts for most.)
-			at[h * 5 + FLAT] = 1 / (1 + up * up * (1 + up * up)) + 0.05;
+			at[h * W + FLAT] = 1 / (1 + up * up * (1 + up * up)) + 0.05;
 		}
 		return at;
 	};
 	const { size } = ch;
+	// (Whether his hips are too far off a foot put at (x, y) for it to stay there.)
+	const over = (at: Float64Array, h: number, x: number, y: number): boolean => {
+		const i = h * W;
+		const dx = at[i + HX]! - x;
+		const dy = at[i + HY]! - y;
+		const fx = at[i + HX]! - at[i + X]!;
+		const fy = at[i + HY]! - at[i + Y]!;
+		return (
+			Math.sqrt(dx * dx + dy * dy) >
+			Math.max(
+				STAYS.reach * size,
+				Math.sqrt(fx * fx + fy * fy) + STAYS.more * size,
+			)
+		);
+	};
 	// (How far on from `a`, `to` at the most, that foot stays in about the one
 	// place as filmed.)
 	const stays = (foot: 0 | 1, a: number, to: number): number => {
@@ -1197,20 +1233,26 @@ export const stepsOn = (
 		for (let h = a; h < to; h++) {
 			const at = spotOf(foot, h);
 			const most =
-				(at[h * 5 + FLAT]! < STAYS.flat ? STAYS.toes : STAYS.off) * size;
-			x0 = Math.min(x0, at[h * 5 + X]!);
-			x1 = Math.max(x1, at[h * 5 + X]!);
-			y0 = Math.min(y0, at[h * 5 + Y]!);
-			y1 = Math.max(y1, at[h * 5 + Y]!);
+				(at[h * W + FLAT]! < STAYS.flat ? STAYS.toes : STAYS.off) * size;
+			x0 = Math.min(x0, at[h * W + X]!);
+			x1 = Math.max(x1, at[h * W + X]!);
+			y0 = Math.min(y0, at[h * W + Y]!);
+			y1 = Math.max(y1, at[h * W + Y]!);
 			if (Number.isNaN(first)) {
-				first = at[h * 5 + YAW]!;
+				first = at[h * W + YAW]!;
 			}
-			const r = wrap(at[h * 5 + YAW]! - first);
+			const r = wrap(at[h * W + YAW]! - first);
 			r0 = Math.min(r0, r);
 			r1 = Math.max(r1, r);
 			const dx = x1 - x0;
 			const dy = y1 - y0;
-			if (dx * dx + dy * dy > most * most || r1 - r0 > STAYS.turn) {
+			if (
+				r1 - r0 > STAYS.turn ||
+				(dx * dx + dy * dy > most * most &&
+					(dx * dx + dy * dy > STAYS.far * STAYS.far * size * size ||
+						over(at, a, (x0 + x1) / 2, (y0 + y1) / 2) ||
+						over(at, h, (x0 + x1) / 2, (y0 + y1) / 2)))
+			) {
 				return h;
 			}
 		}
@@ -1226,14 +1268,14 @@ export const stepsOn = (
 			let y = 0;
 			let turned = 0;
 			const at = spotOf(foot, a);
-			const first = at[a * 5 + YAW]!;
+			const first = at[a * W + YAW]!;
 			for (let h = a; h < b; h++) {
 				spotOf(foot, h);
-				const k = at[h * 5 + FLAT]!;
+				const k = at[h * W + FLAT]!;
 				w += k;
-				x += at[h * 5 + X]! * k;
-				y += at[h * 5 + Y]! * k;
-				turned += wrap(at[h * 5 + YAW]! - first) * k;
+				x += at[h * W + X]! * k;
+				y += at[h * W + Y]! * k;
+				turned += wrap(at[h * W + YAW]! - first) * k;
 			}
 			out.push({ a, b, x: x / w, y: y / w, yaw: first + turned / w });
 		};
@@ -1261,7 +1303,7 @@ export const stepsOn = (
 					const b = stays(foot, a, j);
 					let sum = 0;
 					for (let h = a; h < b; h++) {
-						sum += spotOf(foot, h)[h * 5 + FLAT]!;
+						sum += spotOf(foot, h)[h * W + FLAT]!;
 					}
 					if (sum > best) {
 						best = sum;
@@ -1318,20 +1360,29 @@ export const stepsOn = (
 	};
 	// (Never over from one step to the next quicker than a leg swings; nor up at
 	// all for next to nothing.)
-	const swung = (foot: 0 | 1, all: Stand[]): FootStep[] => {
+	const from: Placed = { x: 0, y: 0, yaw: 0 };
+	// (How long that foot is on its way from where it was to there, half frames.)
+	const swing = (s: Stand, n: Stand, a: number, b: number): number => {
+		him(a, from);
+		him(b, here);
+		const x = n.x - s.x - (here.x - from.x);
+		const y = n.y - s.y - (here.y - from.y);
+		return Math.max(
+			SWINGS.least,
+			(Math.sqrt(x * x + y * y) * 2 * FILM_HZ) / (SWINGS.pace * size),
+		);
+	};
+	const swung = (foot: 0 | 1, all: Stand[]): Stand[] => {
 		const out: Stand[] = [];
-		const from: Placed = { x: 0, y: 0, yaw: 0 };
-		const steps: FootStep[] = [];
 		for (const n of all) {
 			const s = out.at(-1);
-			let up = 0;
 			if (s) {
 				const far = Math.sqrt(
 					(n.x - s.x) * (n.x - s.x) + (n.y - s.y) * (n.y - s.y),
 				);
 				let peak = 0;
 				for (let h = s.b; h < n.a; h++) {
-					peak = Math.max(peak, spotOf(foot, h)[h * 5 + UP]!);
+					peak = Math.max(peak, spotOf(foot, h)[h * W + UP]!);
 				}
 				if (
 					far < SWINGS.near * size &&
@@ -1346,18 +1397,7 @@ export const stepsOn = (
 					s.b = n.b;
 					continue;
 				}
-				for (;;) {
-					him(s.b, from);
-					him(n.a, here);
-					const x = n.x - s.x - (here.x - from.x);
-					const y = n.y - s.y - (here.y - from.y);
-					const need = Math.max(
-						SWINGS.least,
-						(Math.sqrt(x * x + y * y) * 2 * FILM_HZ) / (SWINGS.pace * size),
-					);
-					if (n.a - s.b >= need) {
-						break;
-					}
+				while (n.a - s.b < swing(s, n, s.b, n.a)) {
 					const sHas = s.b - s.a - STAYS.least;
 					const nHas = n.b - n.a - STAYS.least;
 					if (sHas <= 0 && nHas <= 0) {
@@ -1369,16 +1409,145 @@ export const stepsOn = (
 						n.a++;
 					}
 				}
+			}
+			out.push(n);
+		}
+		return out;
+	};
+	// ONE FOOT ON THE FLOOR. Each foot by itself cut short like that, over to
+	// other film or held back by how quick a leg is, he would be off both of them
+	// more than the man on film was: gliding, his legs hung under him. Wherever
+	// that man had a foot down, one of his is - the one he is coming off kept down
+	// longer, or the one he is coming on to down sooner, as far as his leg goes.
+	const oneDown = (all: readonly [Stand[], Stand[]]): void => {
+		const ends = (foot: 0 | 1, h: number): number =>
+			all[foot].findLastIndex((q) => q.a < h);
+		// (How far off him it is then, over how far it may be: none if too far, or
+		// with too little left for it to get there.)
+		const costs = (foot: 0 | 1, i: number, a: number, b: number): number => {
+			const list = all[foot];
+			const s = list[i]!;
+			const was = list[i - 1];
+			const next = list[i + 1];
+			if (
+				a < 0 ||
+				b > halves ||
+				(was && a < s.a && a - was.b < swing(was, s, was.b, a)) ||
+				(next && b > s.b && next.a - b < swing(s, next, b, next.a))
+			) {
+				return Infinity;
+			}
+			let most = 0;
+			for (const h of [a, b - 1]) {
+				const t = ch.t0 + (h * FILM_MS) / 2;
+				him(h, here);
+				chainAt(lib, ch, t, FULL);
+				footOver(FULL, foot, here, size, spot);
+				legTo(
+					FULL,
+					{ foot, x: s.x, y: s.y, yaw: s.yaw },
+					here,
+					size,
+					spot.roll,
+				);
+				if (legTo.sink > STAYS.down || legTo.long > STAYS.drawn) {
+					return Infinity;
+				}
+				most = Math.max(most, legTo.sink + legTo.heel * 0.1);
+			}
+			return most;
+		};
+		let h = 0;
+		const down = (at: number): boolean => {
+			for (const foot of [0, 1] as const) {
+				const s = all[foot][ends(foot, at + 1)];
+				if (s && at < s.b) {
+					return true;
+				}
+			}
+			return false;
+		};
+		while (h < halves) {
+			if (down(h)) {
+				h++;
+				continue;
+			}
+			let u = h;
+			let v = h;
+			let need = 0;
+			let flies = false;
+			while (v < halves && !down(v)) {
+				need += stood[v]!;
+				flies ||= leaps[v] === 1;
+				v++;
+			}
+			h = v;
+			if (flies || u === 0 || v === halves) {
+				continue;
+			}
+			while (need > 0 && u < v) {
+				let best = Infinity;
+				let on: Stand | undefined;
+				let a = 0;
+				let b = 0;
+				for (const foot of [0, 1] as const) {
+					const i = ends(foot, u);
+					const s = all[foot][i];
+					const n = all[foot][i + 1];
+					if (s) {
+						// (Down till then already, or through all of this one.)
+						const to = s.b === u ? u + 1 : v;
+						const c = costs(foot, i, s.a, to) + (s.b === u ? 0 : 0.2);
+						if (c < best) {
+							best = c;
+							on = s;
+							a = s.a;
+							b = to;
+						}
+					}
+					if (n) {
+						const to = n.a === v ? v - 1 : u;
+						const c = costs(foot, i + 1, to, n.b) + (n.a === v ? 0 : 0.2);
+						if (c < best) {
+							best = c;
+							on = n;
+							a = to;
+							b = n.b;
+						}
+					}
+				}
+				if (!on) {
+					break;
+				}
+				on.a = a;
+				on.b = b;
+				need--;
+				while (u < v && down(u)) {
+					u++;
+				}
+				while (v > u && down(v - 1)) {
+					v--;
+				}
+			}
+		}
+	};
+	const stepped = (foot: 0 | 1, all: readonly Stand[]): FootStep[] => {
+		const steps: FootStep[] = [];
+		for (const [i, { a, b, x, y, yaw }] of all.entries()) {
+			const s = all[i - 1];
+			let up = 0;
+			if (s) {
+				let peak = 0;
+				for (let h = s.b; h < a; h++) {
+					peak = Math.max(peak, spotOf(foot, h)[h * W + UP]!);
+				}
+				const far = Math.sqrt((x - s.x) * (x - s.x) + (y - s.y) * (y - s.y));
 				up = Math.max(
 					0,
 					Math.min(SWINGS.high, SWINGS.low + SWINGS.by * (far / size)) * size -
 						peak,
 				);
 			}
-			out.push(n);
-			n.up = up;
-		}
-		for (const { a, b, x, y, yaw, up } of out) {
 			steps.push({
 				foot,
 				t0: ch.t0 + (a * FILM_MS) / 2,
@@ -1391,9 +1560,34 @@ export const stepsOn = (
 		}
 		return steps;
 	};
-	const r = one(0);
-	const l = one(1);
-	return [swung(0, r), swung(1, l)];
+	// THE FOOT LEFT BEHIND HIM comes up before its leg is drawn out dead straight
+	// after him - he goes further to a step than that man did - for his knee to be
+	// stopped short by it, and let go.
+	const notDrawn = (foot: 0 | 1, all: readonly Stand[]): void => {
+		for (const s of all) {
+			while (s.b < halves && s.b - s.a > STAYS.least) {
+				him(s.b - 1, here);
+				chainAt(lib, ch, ch.t0 + ((s.b - 1) * FILM_MS) / 2, FULL);
+				footOver(FULL, foot, here, size, spot);
+				legTo(
+					FULL,
+					{ foot, x: s.x, y: s.y, yaw: s.yaw },
+					here,
+					size,
+					spot.roll,
+				);
+				if (legTo.long <= STAYS.drawn) {
+					break;
+				}
+				s.b--;
+			}
+		}
+	};
+	const all = [swung(0, one(0)), swung(1, one(1))] as const;
+	oneDown(all);
+	notDrawn(0, all[0]);
+	notDrawn(1, all[1]);
+	return [stepped(0, all[0]), stepped(1, all[1])];
 };
 
 // WHAT HIS LEGS TAKE TO GET TO WHERE HIS FEET ARE PUT. A foot down further off
@@ -1451,6 +1645,82 @@ export type StepFit = {
 	heel: [number, number, number];
 	sink: [number, number, number];
 };
+// HIS LEG TO A FOOT PUT DOWN SOMEWHERE, him there with his body as `reads` has
+// it: how much further up on its toes than `roll` it has to be to get there, and
+// how much further down his hips where that isn't enough. `long`: how much
+// more of its length that leg is drawn out to than that man's then, its heel up a
+// little further.
+const legTo = (
+	reads: Float64Array,
+	s: { foot: 0 | 1; x: number; y: number; yaw: number },
+	him: Placed,
+	size: number,
+	roll: number,
+): void => {
+	legTo.heel = 0;
+	legTo.sink = 0;
+	const side = s.foot === 0 ? 1 : -1;
+	// (Off the top of that leg, in his size.)
+	const c = Math.cos(him.yaw);
+	const sn = Math.sin(him.yaw);
+	const f = reads[AT.swayF]!;
+	const l = reads[AT.swayS]!;
+	const legs = him.yaw - reads[AT.legs]! * RAD;
+	const rootX =
+		him.x + (f * c + l * sn - side * HIP_OUT * Math.sin(legs)) * size;
+	const rootY =
+		him.y + (f * sn - l * c + side * HIP_OUT * Math.cos(legs)) * size;
+	const dx = (s.x - rootX) / size;
+	const dy = (s.y - rootY) / size;
+	const ux = Math.cos(s.yaw);
+	const uy = Math.sin(s.yaw);
+	const hips = reads[AT.hips]!;
+	const knee = reads[s.foot === 0 ? AT.kneeN : AT.kneeF]! * RAD;
+	const reaches =
+		LEG * Math.max(STRAIGHT[0], Math.min(STRAIGHT[1], Math.cos(knee / 2)));
+	let flat = 0;
+	let high = 0;
+	const short = (up: number): number => {
+		ankleOff(up);
+		high = ankleOff.high;
+		const x = dx + ankleOff.over * ux;
+		const y = dy + ankleOff.over * uy;
+		flat = x * x + y * y;
+		return Math.sqrt(flat + (high - hips) * (high - hips)) - reaches;
+	};
+	legTo.long =
+		(short(Math.min(TOES_MOST, Math.max(roll, 0) + STAYS.heel)) + reaches) /
+			LEG -
+		Math.cos(knee / 2);
+	let off = short(roll);
+	if (off <= 0) {
+		return;
+	}
+	let best = roll;
+	for (let up = 0.05; up <= 1.0001; up += 0.05) {
+		const to = Math.min(TOES_MOST, Math.max(roll, 0) + up);
+		const d = short(to);
+		if (d < off - 1e-4) {
+			best = to;
+			off = d;
+		}
+		if (off <= 0) {
+			break;
+		}
+	}
+	legTo.heel = best - roll;
+	short(best);
+	legTo.sink = Math.max(
+		0,
+		Math.min(
+			SINK_MOST,
+			hips - (high + Math.sqrt(Math.max(0.2, reaches * reaches - flat))),
+		),
+	);
+};
+legTo.heel = 0;
+legTo.sink = 0;
+legTo.long = 0;
 const FULL = new Float64Array(READS);
 export const fitStep = (
 	lib: FilmLib,
@@ -1471,7 +1741,6 @@ export const fitStep = (
 	const spot: FootSpot = { x: 0, y: 0, yaw: 0, lift: 0, roll: 0 };
 	const there: Placed = { x: 0, y: 0, yaw: 0 };
 	const near: FootSpot = { x: 0, y: 0, yaw: 0, lift: 0, roll: 0 };
-	const side = s.foot === 0 ? 1 : -1;
 	for (const i of [0, 1, 2] as const) {
 		const t = i === 0 ? t0 : i === 1 ? (t0 + t1) / 2 : t1;
 		him(t, here);
@@ -1494,59 +1763,9 @@ export const fitStep = (
 			by[5] = fast(near.y - spot.y);
 			by[6] = fast(wrap(near.yaw - spot.yaw));
 		}
-		// (Off the top of that leg, in his size.)
-		const c = Math.cos(here.yaw);
-		const sn = Math.sin(here.yaw);
-		const f = FULL[AT.swayF]!;
-		const l = FULL[AT.swayS]!;
-		const legs = here.yaw - FULL[AT.legs]! * RAD;
-		const rootX =
-			here.x + (f * c + l * sn - side * HIP_OUT * Math.sin(legs)) * ch.size;
-		const rootY =
-			here.y + (f * sn - l * c + side * HIP_OUT * Math.cos(legs)) * ch.size;
-		const dx = (s.x - rootX) / ch.size;
-		const dy = (s.y - rootY) / ch.size;
-		const ux = Math.cos(s.yaw);
-		const uy = Math.sin(s.yaw);
-		const hips = FULL[AT.hips]!;
-		const knee = FULL[s.foot === 0 ? AT.kneeN : AT.kneeF]! * RAD;
-		const reaches =
-			LEG * Math.max(STRAIGHT[0], Math.min(STRAIGHT[1], Math.cos(knee / 2)));
-		let flat = 0;
-		let high = 0;
-		const short = (roll: number): number => {
-			ankleOff(roll);
-			high = ankleOff.high;
-			const x = dx + ankleOff.over * ux;
-			const y = dy + ankleOff.over * uy;
-			flat = x * x + y * y;
-			return Math.sqrt(flat + (high - hips) * (high - hips)) - reaches;
-		};
-		const roll = spot.roll;
-		let off = short(roll);
-		if (off > 0) {
-			let best = roll;
-			for (let up = 0.05; up <= 1.0001; up += 0.05) {
-				const to = Math.min(TOES_MOST, Math.max(roll, 0) + up);
-				const d = short(to);
-				if (d < off - 1e-4) {
-					best = to;
-					off = d;
-				}
-				if (off <= 0) {
-					break;
-				}
-			}
-			fit.heel[i] = best - roll;
-			short(best);
-			fit.sink[i] = Math.max(
-				0,
-				Math.min(
-					SINK_MOST,
-					hips - (high + Math.sqrt(Math.max(0.2, reaches * reaches - flat))),
-				),
-			);
-		}
+		legTo(FULL, s, here, ch.size, spot.roll);
+		fit.heel[i] = legTo.heel;
+		fit.sink[i] = legTo.sink;
 	}
 	return fit;
 };
