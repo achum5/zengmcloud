@@ -145,17 +145,6 @@ const KEY_START = 7;
 const KEY_STOP = 11;
 export const keyMost = (T: number, away = false): number =>
 	Math.max(2.6 * T * Math.sqrt(T), ((away ? KEY_STOP : KEY_START) * T * T) / 3);
-// (And the further behind that he is, the harder he is held to it, up to so many
-// times. Held to it no harder, a man with a long way to come made it up at the
-// pace of one with a step to go, while all else he sees kept him where he was:
-// out by half court, 35 ft and more from the rim 5% of the time once the ball
-// had been over 3 s, NBA mates 1.5.)
-const LATE_FROM = 1.3;
-const LATE_MOST = 5;
-export const keyLate = (behind: number): number => {
-	const by = behind / LATE_FROM;
-	return Math.min(LATE_MOST, Math.max(1, by * by * by));
-};
 // (Not nearer a line than this, ft: NBA men off the ball were 1.4% of their
 // time. Laid nearer it than that, he is as far the other side of it.)
 export const LINE_IN = 1;

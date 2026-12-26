@@ -1,10 +1,9 @@
 import { assert, test } from "vitest";
 import { paceAt, paceCell, paceToGo } from "./catchPace.ts";
 import { backAgain, GAVE_ON } from "./gaveIt.ts";
-import { formWay, keyLate, keyMost } from "./oneWay.ts";
+import { formWay, keyMost } from "./oneWay.ts";
 import { comeNear, farFromShot, ownWay } from "./ownTouch.ts";
 import { soonFar } from "./soonFar.ts";
-import { backLess } from "./spacing.ts";
 import { nearEnough, passLenOf, passLenRow } from "./throwFrom.ts";
 
 test("a mate far from the shooter is no way to him with little time left", () => {
@@ -71,15 +70,10 @@ test("he comes near enough before he throws it", () => {
 });
 
 test("a man by half court comes in", () => {
-	assert.strictEqual(backLess(25, 3), 0);
-	assert.strictEqual(backLess(45, 0.5), 0);
-	assert.isAbove(backLess(45, 3), backLess(38, 3));
-	// (25 ft to make up in 3 s, stood still: most of it asked for, and held to
-	// it harder than one with a step to go.)
+	// (25 ft to make up in 3 s, stood still: most of it asked for, all of it of a
+	// man still on his way out.)
 	assert.isAtLeast(keyMost(3), 20);
-	assert.isAbove(keyMost(3, true), keyMost(3));
-	assert.strictEqual(keyLate(1), 1);
-	assert.isAbove(keyLate(2), 2);
+	assert.isAtLeast(keyMost(3, true), 25);
 });
 
 test("a man who has thrown it runs on, and seldom has it straight back", () => {

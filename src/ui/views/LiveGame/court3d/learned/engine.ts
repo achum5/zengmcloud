@@ -505,7 +505,6 @@ import {
 	inLine,
 	KEY_W,
 	keyHold,
-	keyLate,
 	keyMost,
 	LINE_IN,
 	leftOf,
@@ -541,7 +540,6 @@ import {
 import {
 	cellMiddles,
 	cellPlaces,
-	backLess,
 	FORM_PLACE,
 	outPull,
 	FORM_SIDE,
@@ -7487,12 +7485,6 @@ export const playLearned = (
 			for (let cell = 0; miss && cell < lg.length; cell++) {
 				lg[cell] = lg[cell]! + miss(CX[cell]!, CY[cell]!);
 			}
-			// (In from half court: backLess, spacing.ts.)
-			for (let cell = 0; cell < lg.length; cell++) {
-				lg[cell] =
-					lg[cell]! -
-					backLess(Math.hypot(CX[cell]! - RIM_X, CY[cell]! - RIM_Y), dt);
-			}
 			// (Each place on the floor as often as NBA men are in it by then:
 			// FORM_PLACE, spacing.ts.)
 			// (And today's men, who shoot more threes, out at the arc more.)
@@ -12742,7 +12734,7 @@ export const playLearned = (
 					const cap = Math.min(1, (cfg.vmax * h) / Math.hypot(kpX, kpY, 1e-6));
 					kpX = x0 + kpX * cap;
 					kpY = y0 + kpY * cap;
-					kpW = keyW * keyHold(T) * keyLate(behind);
+					kpW = keyW * keyHold(T);
 					// (Nor on a way round over the line.)
 					kpX = Math.max(LINE_IN, kpX);
 					kpY = Math.min(50 - LINE_IN, Math.max(LINE_IN, kpY));
