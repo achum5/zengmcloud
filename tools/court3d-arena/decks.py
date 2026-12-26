@@ -57,7 +57,9 @@
 # THE PARTS
 #   decks: rows of seats. span; front (D), rows, rd (depth), z0 (the first
 #     row's tread), rise (first, more each; rises [(from row, rise), ...] in
-#     its place where it steps up in more than one pitch); edge [(D, st), ...] where its
+#     its place where it steps up in more than one pitch; rds [(from row,
+#     depth), ...] likewise where its rows are not all as deep, rows counted from
+#     0); edge [(D, st), ...] where its
 #     ends are at each distance out (its span's own st left out) - a corner's
 #     has two, its span's first and its second: [(D, st, st), ...]; or
 #     {"lines": [its first end's, its second's]}, each a line on the plan,
@@ -700,7 +702,9 @@ def build(k, spec):
 
     def deck(dk):
         front, rows, rd = dk["front"], dk["rows"], dk["rd"]
-        D = [front + r * rd for r in range(rows + 1)]
+        # (rds: rows of more than one depth.)
+        rds = [[w for r0, w in dk.get("rds", ((0, rd),)) if r0 <= r][-1] for r in range(rows)]
+        D = [front + sum(rds[:r]) for r in range(rows + 1)] if "rds" in dk else [front + r * rd for r in range(rows + 1)]
         Z = [dk["z0"]]
         for r in range(1, rows + 1):
             if dk.get("rises"):
@@ -830,7 +834,7 @@ def build(k, spec):
                 return near(u, (a + b) / 2) < (b - a) / 2 + 1e-3
 
             def holes(r, solid=True):
-                Dr = D[r] + rd / 2
+                Dr = D[r] + rds[r] / 2
                 h = [kept_sq(c, hw, Dr) for c, hw in always]
                 h += [kept_sq(c, hw, Dr) for c, hw, n in shorts if r >= n]
                 h += [kept_sq(c, hw, Dr) for c, hw, n in lates if r < n]
@@ -850,7 +854,7 @@ def build(k, spec):
                 out = []
                 for i in (0, 1):
                     u0, u1 = ends(D[r] + 1e-3)[i], ends(D[r + 1] - 1e-3)[i]
-                    if edge is None or abs(u1 - u0) > feet_to_u(u0, d_(D[r]), dk.get("slant", 2.2) * rd):
+                    if edge is None or abs(u1 - u0) > feet_to_u(u0, d_(D[r]), dk.get("slant", 2.2) * rds[r]):
                         u0 = u1 = ends((D[r] + D[r + 1]) / 2)[i]
                     out.append((u0, u1))
                 return out
@@ -1038,7 +1042,7 @@ def build(k, spec):
                     u = line(Dm, a)
                     w2 = a.w / 2 + 0.4
                     ah.append(about(u, d_(Dm), w2))
-                    if in_runs(u, rr) and (in_runs(line(D[r + 1] + rd / 2, a), row_runs(r + 1)) if r + 1 < rows else "on" in dk):
+                    if in_runs(u, rr) and (in_runs(line(D[r + 1] + rds[min(r + 1, rows - 1)] / 2, a), row_runs(r + 1)) if r + 1 < rows else "on" in dk):
                         # (No wider than the row there: none out past its end.)
                         run, j = next((run, j) for run in rr for j in (0, -1, 1) if run[0] - 1e-6 <= u + j * L <= run[-1] + 1e-6)
                         stairs(line(D[r + 1], a) + j * L, a.w + 0.7, D[r], D[r + 1], z, Z[r + 1] if r + 1 < rows else dk["on"], *steps(r), run, dk.get("stepLow", True), dk.get("stepEdge"))
@@ -1069,7 +1073,7 @@ def build(k, spec):
                     for r in range(1, rows, dk.get("loops", 3)):
                         if not (a.rows[0] <= r < a.rows[1] and in_runs(line(D[r], a), row_runs(r))):
                             continue
-                        at_ = lambda t, h: P(line(D[r] + rd * t, a), d_(D[r] + rd * t), Z[r] + h)
+                        at_ = lambda t, h: P(line(D[r] + rds[r] * t, a), d_(D[r] + rds[r] * t), Z[r] + h)
                         dz = Z[r] - Z[r - 1]
                         loop = [at_(0.6, 0.0), at_(0.6, 2.9), at_(-0.4, 2.7 - dz), at_(-0.4, 1.8 - dz), at_(0.6, 1.8)]
                         for p, q in zip(loop, loop[1:]):
@@ -1080,7 +1084,7 @@ def build(k, spec):
                         rows_ = [r for r in range(r0, min(r0 + 5, rows - 1)) if a.rows[0] <= r < a.rows[1] and in_runs(line(D[r], a), row_runs(r))]
                         if len(rows_) < 3:
                             continue
-                        pts = [P(line(D[r] + rd / 2, a), d_(D[r] + rd / 2), Z[r] + 2.9) for r in (rows_[0], rows_[-1])]
+                        pts = [P(line(D[r] + rds[r] / 2, a), d_(D[r] + rds[r] / 2), Z[r] + 2.9) for r in (rows_[0], rows_[-1])]
                         rm = dk.get("railMat", RAILS)
                         pipe(rm, pts[0], pts[1], 0.07, 4)
                         for r, p in zip((rows_[0], rows_[-1]), pts):

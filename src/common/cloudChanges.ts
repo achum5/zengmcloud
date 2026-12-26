@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2247,
+		date: "2026-12-26",
+		text: "Creighton plays its 3D home games in the CHI Health Center in Omaha, to its real sizes: grey seats all the way round, suites along both sides, and an upper deck that rises higher over the far side than anywhere else. The new wraparound scoreboard is in too, with the building's name standing on top. The real section numbers and rows are used, and the court is blue all the way to its edge.",
+	},
+	{
 		n: 2246,
 		date: "2026-12-26",
 		text: "In 3D games, teams set about as many screens for the player with the ball as NBA teams do. The player with the ball now waits for the screen and goes right at it, one comes in time for a shooter to use, and teammates move out of the way sooner, so there is less of a crowd around the ball.",

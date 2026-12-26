@@ -2742,6 +2742,34 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#5f5c57",
 		},
 	},
+	// The CHI Health Center's in Omaha (fifty photos from its seats and the seating
+	// chart, arenas/college/1-mega-omaha): flats all the way round, rows on the
+	// floor pulled out behind the baskets, suites along both sides over four short
+	// rows; the far side's upper deck eight rows deeper than the near one's, the
+	// ends' lower than the sides', the right end further back than the left.
+	omaha: {
+		v: 1,
+		tier: 1,
+		board: "pillow",
+		homeBench: "left",
+		seatShell: "#17181b",
+		floor: { side: 9, end: 12.3, color: "#74736e" },
+		colors: {
+			concrete: "#74736e",
+			tread: "#807d76",
+			riserL: "#6f6d68",
+			concreteL: "#8d8a83",
+			slab: "#8d8a83",
+			cream: "#b89a78",
+			panel: "#a5a6a8",
+			suiteWall: "#3a3a3f",
+			suiteAccent: "#a8653a",
+			trim: "#3b3f47",
+			tunnelWall: "#3d3f44",
+			steel: "#1d1f24",
+			ceiling: "#6f6c68",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
