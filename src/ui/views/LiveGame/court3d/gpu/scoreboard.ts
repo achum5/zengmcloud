@@ -148,7 +148,10 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // the Forum's bowed face of bulbs, without and with four signs hung over it (its
 // build_arch), and the violet one of eight sides after that (its build_octagon);
 // the Spectrum's bulbs in a cream rim (its build_rim) and the six screens over a
-// box of scores that came after it (its build_vision).
+// box of scores that came after it (its build_vision); the Oakland Coliseum
+// Arena's drum (its build_saucer), and the two it had once it was rebuilt: four
+// leaning screens under a ring (build_diadem), a big one of four curved sides
+// between two (build_goblet).
 // The four-sided one again, at a college's
 // sizes: a big building's, Rupp Arena's, Cameron Indoor's (its CUBES).
 export const BUILDING_BOARDS = [
@@ -226,6 +229,9 @@ export const BUILDING_BOARDS = [
 	"octagon",
 	"rim",
 	"vision",
+	"saucer",
+	"diadem",
+	"goblet",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -489,6 +495,9 @@ const FILES: Record<BoardFile, number> = {
 	octagon: 1,
 	rim: 1,
 	vision: 1,
+	saucer: 1,
+	diadem: 1,
+	goblet: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

@@ -151,6 +151,12 @@ const NAMES = new Set([
 	"visionScore",
 	"visionUnderA",
 	"visionUnderB",
+	// (The Oakland Coliseum Arena's: the drum's faces, the round signs between
+	// them; the ring over the one after it.)
+	"saucerFace",
+	"saucerDisc",
+	"top",
+	"frontSigns",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

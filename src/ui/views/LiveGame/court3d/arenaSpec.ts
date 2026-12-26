@@ -437,6 +437,30 @@ const SPECTRUM_SPEC = {
 	},
 	jumbotron: { style: "cube", board: "garden" },
 } as const;
+// The Oakland Coliseum Arena's: blue seats below, green above, brown chairs on
+// the floor.
+const OAKLAND_SPEC = {
+	stands: {
+		seat: "#2a2e80",
+		seatUpper: "#1b5237",
+		seatThird: "#54433c",
+		trim: "#244f9c",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "garden" },
+} as const;
+// (Rebuilt: navy ones all through, black chairs on the floor.)
+const ORACLE_SPEC = {
+	stands: {
+		seat: "#1d2740",
+		seatDark: "#17181b",
+		trim: "#1f3a6e",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -589,6 +613,14 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"LAE|Los Angeles": losAngeles(),
 	"GSW|Golden State": GOLDEN_STATE,
 	"GS|Golden State": GOLDEN_STATE,
+	"GSW|Golden State|oaklandColiseum": OAKLAND_SPEC,
+	"GS|Golden State|oaklandColiseum": OAKLAND_SPEC,
+	"GSW|Golden State|oaklandColiseum94": OAKLAND_SPEC,
+	"GS|Golden State|oaklandColiseum94": OAKLAND_SPEC,
+	"GSW|Golden State|oracleArena98": ORACLE_SPEC,
+	"GS|Golden State|oracleArena98": ORACLE_SPEC,
+	"GSW|Golden State|oracleArena": ORACLE_SPEC,
+	"GS|Golden State|oracleArena": ORACLE_SPEC,
 	"SF|San Francisco": GOLDEN_STATE,
 	"PHI|Philadelphia": PHILADELPHIA,
 	// Chicago's: dark red seats in black shells, black chairs on the floor and

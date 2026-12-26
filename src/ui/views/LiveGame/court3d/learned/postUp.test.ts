@@ -154,12 +154,13 @@ test("played as one, his mates leave him his side of the floor", () => {
 		({ start: { holder }, result: r }) =>
 			holder !== r.shooter && (r.go ?? r.t) >= 7,
 	);
+	// (36 of each start: 12 say 14 to 20 in 100 by their seeds alone.)
 	let posts = 0;
 	let posted = 0;
 	const near = [0, 0];
 	const looks = [0, 0];
 	for (const c of cases) {
-		for (let seed = 1; seed <= 12; seed++) {
+		for (let seed = 1; seed <= 36; seed++) {
 			for (const post of [false, true]) {
 				const g = playLearned(
 					N,

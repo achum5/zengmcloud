@@ -504,6 +504,51 @@ const SPECTRUM = {
 };
 const SPECTRUM_FLOOR = { side: 6, end: 8, color: "#5f6f86" };
 
+// The Oakland Coliseum Arena's: bare concrete, yellow rails and doors, a roof
+// on ribs of it.
+const OAKLAND = {
+	cream: "#a79c8e",
+	pilaster: "#8d8275",
+	plaster: "#1f1d1e",
+	boxFront: "#b98a1e",
+	leather: "#a8321c",
+	green: "#5f7a4a",
+	gold: "#c4952f",
+	tanEdge: "#8f8576",
+	wood: "#5b4334",
+	woodDark: "#4a2f20",
+	woodLight: "#8b8378",
+	tread: "#6b5546",
+	slab: "#6f655a",
+	tunnelWall: "#4c4640",
+	steel: "#8b8174",
+	ceiling: "#4a443c",
+};
+const OAKLAND_FLOOR = { side: 6, end: 8, color: "#8b8378" };
+// The same hall's after it was rebuilt: dark concrete, stone-colored fronts.
+const ORACLE = {
+	panel: "#8f8474",
+	cream: "#4f463b",
+	plaster: "#26231f",
+	slab: "#5d584f",
+	riserL: "#4b4740",
+	suiteWall: "#a58c68",
+	suiteAccent: "#6e2420",
+	woodDark: "#2b2219",
+	tanEdge: "#8f8576",
+	tunnelWall: "#4c4640",
+	steel: "#8b8174",
+	ceiling: "#4a443c",
+};
+// (By each of the short names a league may have the Warriors under.)
+const warriorsFrom = (from: number, to: number) =>
+	["GSW", "GS"].map((abbrev) => ({
+		abbrev,
+		region: "Golden State",
+		from,
+		to,
+	}));
+
 // THE REAL BUILDINGS (bowl.py ARENA=<key>, see tools/court3d-arena/
 // arenas.py): each its own bowl and lightmap, bowl-<key>.bin and
 // bowl-<key>-light.webp - for the team that plays there, from the season it
@@ -706,6 +751,52 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			woodDark: "#2a211d",
 		},
 		board: "round",
+	},
+	// The Oakland-Alameda County Coliseum Arena (the Warriors' from the fall of
+	// 1971 to 1996), off its photos of 1966 and stills of 1980 to 1994. A bare
+	// front all round between its two levels.
+	oaklandColiseum: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: warriorsFrom(1972, 1993),
+		colors: OAKLAND,
+		floor: OAKLAND_FLOOR,
+		// (Bare concrete: this much darker, a screen adds its own glow.)
+		fronts: "#1c140c",
+		board: "saucer",
+	},
+	// Lit signs along the front (first seen in the 1994 playoffs).
+	oaklandColiseum94: {
+		v: 1,
+		file: "oaklandColiseum",
+		homeBench: "right",
+		old: true,
+		homes: warriorsFrom(1994, 1996),
+		colors: OAKLAND,
+		floor: OAKLAND_FLOOR,
+		fronts: "lit",
+		board: "saucer",
+	},
+	// Its walls and roof round all new stands (1997 to 2019; Oracle Arena from
+	// the fall of 2006; the team was in San Jose for 1996-97), off its photos of
+	// 2006 to 2019.
+	oracleArena98: {
+		v: 1,
+		file: "oracleArena",
+		homeBench: "left",
+		homes: warriorsFrom(1998, 2012),
+		colors: ORACLE,
+		floor: { side: 5, end: 10, color: "#55585c" },
+		board: "diadem",
+	},
+	// The big board, and screens at the corners.
+	oracleArena: {
+		v: 1,
+		homeBench: "left",
+		homes: warriorsFrom(2013, 2019),
+		colors: ORACLE,
+		board: "goblet",
 	},
 	// Chase Center (opened for 2019-20).
 	goldenstate: {

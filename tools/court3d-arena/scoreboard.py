@@ -7386,6 +7386,184 @@ def build_dials():
     return box_foot(2 * h, 2 * h), z0
 
 
+# The Oakland Coliseum Arena's of 1966 (STYLE=saucer), off one of its architects'
+# photos, its camera solved (see arenas.py _oak_decks): a round drum leaning in to
+# its foot, dark, a cream lid on it with a square hole in its middle, a cream line
+# round its foot. The score to each of its four ways; between two of them a round
+# sign.
+SAUCER = {
+    # (How far out, how high.)
+    "foot": (15.8, 28.1),
+    "head": (17.3, 36.0),
+    "lid": 0.5,  # how deep the cream line at its head is, and at its foot
+    "hole": 9.6,  # half as wide
+    "face": 31.0,  # degrees each way from the middle of its way
+    "disc": 13.0,
+    "up": 63.0,
+}
+
+
+def build_saucer():
+    (r0, z0), (r1, z1), lip = SAUCER["foot"], SAUCER["head"], SAUCER["lid"]
+    n = 8  # pieces to an eighth of it, whatever is on them
+
+    def at(o, deg, z, d=0.0):
+        t, r = math.radians(deg), r0 + (r1 - r0) * (z - z0) / (z1 - z0) + d
+        return (CX + r * (o[0] * math.cos(t) + o[1] * math.sin(t)), CY + r * (o[1] * math.cos(t) - o[0] * math.sin(t)), z)
+
+    f, c = SAUCER["face"], SAUCER["disc"]
+    za, zb = z0 + lip * 0.7, z1 - lip
+    slant = math.hypot(zb - za, (r1 - r0) * (zb - za) / (z1 - z0))
+    mid = (r0 + r1) / 2
+    region("saucerFace", math.radians(2 * f) * mid, slant, "main", px=44)
+    region("saucerDisc", math.radians(2 * c) * mid, slant, "main", px=28)
+    hole = SAUCER["hole"]
+    for o in WAYS:
+        for reg, a, b, m in (("saucerFace", -f, f, n + 2), (None, f, 45.0 - c, 1), ("saucerDisc", 45.0 - c, 45.0 + c, 5), (None, 45.0 + c, 90.0 - f, 1)):
+            for i in range(m):
+                p, q = a + (b - a) * i / m, a + (b - a) * (i + 1) / m
+                way = at(o, (p + q) / 2, 0.0)
+                way = (way[0] - CX, way[1] - CY, 0.0)
+                low = (way[0], way[1], -0.19 * math.hypot(*way[:2]))
+                pts = [at(o, p, za), at(o, q, za), at(o, q, zb), at(o, p, zb)]
+                if reg:
+                    SIDES.append((face(pts, "screen", low, uvs=[(i / m, 1), ((i + 1) / m, 1), ((i + 1) / m, 0), (i / m, 0)]), reg))
+                else:
+                    face(pts, "housing", low)
+                # Its cream edges, a little proud.
+                for y0, y1 in ((z0, za), (zb, z1)):
+                    face([at(o, p, y0, 0.12), at(o, q, y0, 0.12), at(o, q, y1, 0.12), at(o, p, y1, 0.12)], "gold", low)
+                face([at(o, p, zb, 0.12), at(o, q, zb, 0.12), at(o, q, zb), at(o, p, zb)], "gold", (0, 0, -1))
+                face([at(o, p, za, 0.12), at(o, q, za, 0.12), at(o, q, za), at(o, p, za)], "gold", (0, 0, 1))
+        # The lid, round its square hole: a fan from each of the hole's sides,
+        # one from its corner; down the hole.
+        P = lambda u, d, z, o=o: (CX + o[0] * d + o[1] * u, CY + o[1] * d - o[0] * u, z)  # noqa: E731
+        ring = [at(o, -45.0 + 90.0 * i / 12, z1, 0.12) for i in range(13)]
+        L, R = P(-hole, hole, z1), P(hole, hole, z1)
+        for i in range(12):
+            face([ring[i], ring[i + 1], R if i >= 6 else L], "gold", (0, 0, 1))
+        face([ring[6], R, L], "gold", (0, 0, 1))
+        face([L, R, P(hole, hole, z0 + 3.0), P(-hole, hole, z0 + 3.0)], "back", (-o[0], -o[1], 0))
+    face([(CX + sx * hole, CY + sy * hole, z0 + 3.0) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))], "deck", (0, 0, 1))
+    foot = oval_foot(2 * r0, 2 * r0, 32)
+    face([(*p, z0) for p in foot], "deck", (0, 0, -1))
+    wires(hole - 0.6, z0 + 3.0, SAUCER["up"], 0.08)
+    return foot, z0
+
+
+# The same hall's after it was rebuilt, 1997 to 2012 (STYLE=diadem), off a photo
+# of about 2008 and stills: four screens leaning out as they go up, dark between
+# them; over them a black band of lamps, flat on each side and across each
+# corner; a ring of screen over that, wide with round corners; a round one under
+# the four.
+DIADEM = {
+    "low": (8.35, 35.5, 38.1),
+    "main": (38.6, 12.0, 10.87, 49.0, 12.75, 10.6),  # (z, how far out, half how wide; the same at its head)
+    "band": (49.5, 14.0, 56.8, 15.3, 4.4),  # (z, how far out; the same at its head; its corners cut so much)
+    "ring": (57.0, 59.5, 16.25, 6.0),  # (its corners how round)
+    "up": 62.5,
+}
+
+
+def ring_of(foot, z0, z1, reg, kind, off, **kw):
+    """A ring of screen: four pictures round it, one to a side."""
+    skins = [reg] * len(foot)
+    screens_of(foot, skins, z1 - z0 - 0.2, kind, 4, off)
+    level(foot, foot, z0, z1, skins, top="deck", lip=0.1, repeat=4, offset=off, **kw)
+
+
+def build_diadem():
+    T = DIADEM
+    r, a, b = T["low"]
+    ring_of(oval_foot(2 * r, 2 * r, 40), a, b, "lower", "lower", -5)
+    z0, d0, w0, z1, d1, w1 = T["main"]
+    lo, hi = box_foot(2 * d0, 2 * d0, d0 - w0), box_foot(2 * d1, 2 * d1, d1 - w1)
+    skins = [s if s != "corner" else None for s in skins_for(lo, "mainLong", "mainLong", "corner")]
+    screens_of([((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(lo, hi)], skins, math.hypot(z1 - z0, d1 - d0) - 0.3, "main", px=30)
+    level(lo, hi, z0, z1, skins, top="deck", bottom="deck", lip=0.15)
+    z0, d0, z1, d1, cut = T["band"]
+    lo, hi = box_foot(2 * d0, 2 * d0, cut), box_foot(2 * d1, 2 * d1, cut)
+    skins = skins_for(lo, "barLong", "barLong", "cornerBar")
+    screens_of(hi, skins, math.hypot(z1 - z0, d1 - d0) - 0.4, "bar", px=26)
+    level(lo, hi, z0, z1, skins, top="deck", bottom="deck", lip=0.2)
+    z0, z1, d, r = T["ring"]
+    foot = round_foot(2 * d, 2 * d, r, 4)
+    # (Its first corner at the start of a side: a picture a side, from one
+    # corner's middle to the next.)
+    n = len(foot)
+    ring_of(foot, z0, z1, "top", "top", next(k for k in range(n) if abs(foot[k % n][0] - CX + (foot[k % n][1] - CY)) < 0.35))
+    wires(7.0, z1, T["up"])
+    for x, y in ((-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)):
+        box((CX + x - 1.4, CY + y - 1.4, z1 + 0.6), (CX + x + 1.4, CY + y + 1.4, z1 + 3.4), "cabinet")
+    return None, T["low"][1]
+
+
+# And its last, 2012 to 2019 (STYLE=goblet), off a seat's photo whose camera is
+# solved and three stills: four tall screens, bowed a little, leaning out as they
+# go up, a narrow dark strip at each corner; round rings under and over them.
+# (Its makers': the rings 50 and 96 ft round, 2 ft high.)
+GOBLET = {
+    "low": (7.95, 33.7, 36.0),
+    "main": (37.0, 9.6, 54.0, 11.1, 0.55, 0.5),  # (z, out, z, out, bowed, its corners')
+    "ring": (15.3, 55.0, 57.2),
+    "corners": (111.0, 27.0, 12.2, 65.4, 72.6),  # (how far along the court, across it, half how wide, z)
+    "sign": (8.2, 1.85, 19.5),  # (half how long, how tall, from one to the next)
+    "signs": -62.2,  # the first one's middle
+    "front": (25.0 - 122.2, 51.05),
+    "up": 62.0,
+}
+
+
+def build_goblet():
+    T = GOBLET
+    for k, reg, kind, m in (("low", "lower", "lower", 40), ("ring", "barLong", "bar", 48)):
+        r, a, b = T[k]
+        ring_of(oval_foot(2 * r, 2 * r, m), a, b, reg, kind, -m // 8, belly="belly" if k == "low" else None)
+    z0, d0, z1, d1, bow, cut = T["main"]
+    N = 5
+    lo, hi = [], []
+    # (Round the way the outlines go: the near side, the right, the far, the left.)
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        for ring, d in ((lo, d0), (hi, d1)):
+            for i in range(N + 1):
+                t = -1 + 2 * i / N
+                out, u = d + bow * (1 - t * t), (d - cut) * t
+                ring.append((CX + ox * out + oy * u, CY + oy * out - ox * u))
+    skins = (["mainLong"] * N + [None]) * 4
+    screens_of([((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(lo, hi)], skins, math.hypot(z1 - z0, d1 - d0) - 0.4, "main", px=24)
+    level(lo, hi, z0, z1, skins, top="deck", bottom="trim", lip=0.2)
+    # Its neck down to the lower ring; what it hangs on, the speakers round it.
+    level(box_foot(12.0, 12.0, 3.0), box_foot(17.0, 17.0, 3.0), T["low"][2], z0, [None] * 8, cap_top=False, cap_bottom=False, other="trim")
+    level(box_foot(15.0, 15.0, 3.0), box_foot(15.0, 15.0, 3.0), z1, T["ring"][1], [None] * 8, cap_top=False, cap_bottom=False)
+    wires(7.0, T["ring"][2], T["up"])
+    for i in range(8):
+        t = math.radians(22.5 + 45 * i)
+        x, y = CX + 19.5 * math.cos(t), CY + 19.5 * math.sin(t)
+        speaker(x, y, 62.0, boxes=4, w=4.2, h=1.3, d=2.4, up=66.0)
+    # The three screens in a row hung at each corner: the score between two of
+    # the team's (its sponsors' there).
+    dx, dy, half, za, zb = T["corners"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            c, o = (CX + sx * dx, CY + sy * dy), Vector((-sx, -0.45 * sy, 0.0)).normalized()
+            at = lambda u, z: (c[0] - o.y * u, c[1] + o.x * u, z)  # noqa: B023
+            for i, reg in enumerate(("cornerMain", "scorePanel", "cornerMain")):
+                a, b = ((half * (2 * j / 3 - 1)) * sx * sy for j in ((i, i + 1) if sx * sy > 0 else (i + 1, i)))
+                a, b = sorted((a, b), reverse=True)
+                panel([at(a, za), at(b, za)], [at(a, zb), at(b, zb)], reg, (o.x, o.y), lip=0.15, thick=0.9)
+    # The sponsors' signs along the upper level's front on the far side (off a
+    # photo of 2017, its camera solved): eight pictures in one, four across.
+    half, tall, step = T["sign"]
+    region("frontSigns", 8 * half, 2 * tall, "main", px=17)
+    for i in range(8):
+        x = CX + T["signs"] + i * step
+        u, v = (i % 4) / 4, 0.5 - (i // 4) / 2
+        y, z = T["front"]
+        pts = [(x - half, y, z), (x + half, y, z), (x + half, y, z + tall), (x - half, y, z + tall)]
+        SIDES.append((face(pts, "screen", (0, 1, 0), uvs=[(u, v), (u + 0.25, v), (u + 0.25, v + 0.5), (u, v + 0.5)]), "frontSigns"))
+    return None, T["low"][1]
+
+
 # Neville Arena's own (STYLE=keg), of 2020, off three photos (their cameras solved
 # from the court's lines, all three together with the board in them) and its
 # makers' own words - nearly 15 ft tall, 72 ft around, the ring under it 3 ft by
@@ -7564,9 +7742,9 @@ def build_sleeve():
     return None, z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox}
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet}
 BUILD[STYLE]()
-ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024}.get(STYLE, 2048))
+ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
 
 # Each screen's uv into its region of the atlas (u across, v down from the
@@ -7826,6 +8004,14 @@ CAMS = {
     "archLow": ((75, 62, 6), (47, 25, 41), 44),
     "rim": ((-50.0, 100.0, 17.4), (47, 25, 38), 20),
     "vision": ((8.0, 96.0, 34.0), (47, 25, 45), 44),
+    # Oakland's three: from where photos of them were taken, from the floor.
+    "saucer": ((-50.0, 24.0, 41.0), (47, 25, 32), 26),
+    "saucerLow": ((75, 62, 6), (47, 25, 32), 50),
+    "diadem": ((-20.0, 118.0, 47.0), (47, 25, 47), 24),
+    "diademLow": ((62, 62, 6), (47, 25, 46), 60),
+    "goblet": ((-60.0, 120.0, 42.0), (47, 25, 45), 20),
+    "gobletCorner": ((60, 25, 40), (-64, -2, 69), 30),
+    "gobletLow": ((62, 62, 6), (47, 25, 44), 60),
     "octagon": ((51.9, 146.4, 33.8), (47, 25, 40), 18),
     "octagonLow": ((-65.1, -25.2, 16.1), (47, 25, 40), 22),
     "octagonEnd": ((47, 25, 40), (231, 25, 56), 40),

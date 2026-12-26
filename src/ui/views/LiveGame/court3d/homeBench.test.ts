@@ -50,6 +50,8 @@ describe("3D: the home team's bench", () => {
 			"miami",
 			"milwaukee",
 			"minnesota",
+			"oaklandColiseum",
+			"oaklandColiseum94",
 			"oklahomacity",
 			"orlando",
 			"sacramento",

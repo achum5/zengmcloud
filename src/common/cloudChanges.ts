@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2225,
+		date: "2026-12-25",
+		text: "Iowa State plays its 3D home games in Hilton Coliseum: the ring of red seats over its concrete front, the pulled-out rows and benches under it, the ways out through the corners with a screen over each, the open walk behind it with HILTON MAGIC on the wall, the deep balcony right round under a ceiling of wood planks, and the 2024 scoreboard, one screen all the way round with its name lit on top, all to their real sizes and with the real section and row numbers. Some other schools with 12,500 to 15,000 seats get the same building in gray.",
+	},
+	{
+		n: 2224,
+		date: "2026-12-25",
+		text: "In real-players leagues, the Warriors play their 3D home games from 1972 to 2019 in their old arena in Oakland. Through 1996 it's the original round hall with its cable roof and drum scoreboard. After that it's the rebuilt one, later Oracle Arena, with an upper level, suites and, from 2013, a new scoreboard. Both have their real sizes, section and row numbers, and the signs seen in photos.",
+	},
+	{
+		n: 2223,
+		date: "2026-12-25",
+		text: "In 3D games, team defense looks more like the NBA's. A man backing his defender down near the basket gets to go one on one more often, with the other defenders staying home until he makes his move. Running back, defenders pick up whoever is closest and trade men on the way, so two of them end up on the same man less often and the lane is closed sooner.",
+	},
+	{
 		n: 2222,
 		date: "2026-12-25",
 		text: "Auburn plays its 3D home games in Neville Arena: the eight-sided bowl of orange seats with the AU in navy ones behind the left basket, the rolled-out rows under it on all four sides, the ways out through the corners, the balcony with the ribbon board right round, and the big round scoreboard, all to their real sizes and with the real section and row numbers. Some other schools with 8,500 to 10,500 seats get the same building in gray.",

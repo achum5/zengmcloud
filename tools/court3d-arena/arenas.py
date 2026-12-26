@@ -18322,6 +18322,575 @@ ARENAS["spectrum68"] = _spectrum(False)
 ARENAS["spectrum"] = _spectrum(True)
 
 
+# THE OAKLAND COLISEUM ARENA (1966): the Warriors' home from the fall of 1971 to
+# the spring of 1996 (bowlData.ts ARENA_BOWLS `homes`), when all of it but its
+# walls and its roof was torn out. Measured (2026-12-26) off two of its
+# architects' photos of 1966, their cameras solved together with a track's
+# hurdles (their distances are in the rules) as the ruler, and held against its
+# published size: 420 ft across. Right to a foot or two (arenas/oakland/measure).
+#   A round hall of glass, behind dark curtains at a game, under a shallow dish
+# of a roof on ribs of concrete, lowest over the middle of the floor. Its stands
+# are one oval in it, bare concrete with yellow rails: a wall round the floor,
+# 16 rows of blue seats over it all the way round, a walk behind them; on a wall
+# behind that the upper ones, green, that go back as far as the round hall lets
+# them: 20 rows at the sides, six at the ends. Their ways in come out through
+# that wall, 18 of them, each a box in the first rows. At each end a tall gate in
+# from outside, through the wall and eight rows; a door at each corner. On the
+# floor brown chairs on wooden steps up to the wall.
+_OAK_OUT = [(60.0, 66.3), (80.0, 63.2), (96.5, 55.6), (109.5, 41.5), (116.3, 24.0), (118.8, 13.0)]
+_OAK_WALL = 40.5  # the wall round the floor, past the sidelines
+_OAK_BACK = 12.0  # the front of the steps on the floor
+_OAK_ROWS = 9
+_OAK_FACETS = _bgn_in(_OAK_OUT, _OAK_WALL - _OAK_BACK)
+_OAK_TOP = 8.5  # the wall's
+_OAK_LOW = {"front": 41.3, "rows": 16, "rd": 3.1, "z0": 7.0, "rise": (1.2, 0.01)}
+_OAK_WALK = 27.3
+_OAK_UP = {"front": 93.6, "rows": 20, "rd": 3.05, "z0": 32.2, "rise": (1.68, 0.0)}
+_OAK_R = 190.0  # the round wall behind them
+_OAK_RIM = [(0.0, 46.5), (15.0, 46.5), (30.0, 49.3), (45.0, 56.4), (60.0, 65.5), (70.0, 69.2), (90.0, 70.5)]
+# Where the lower rows' aisles start on the wall (degrees round from an end's
+# middle), and which way they go (from the way along the court).
+_OAK_AISLES = [(90.0, 90.0), (65.7, 90.0), (48.6, 87.0), (40.6, 77.0), (34.4, 65.0), (28.6, 52.0), (22.6, 38.0), (16.6, 26.0), (9.6, 13.0)]
+_OAK_DOOR = 26.6  # the yellow doors out from the floor, under one of them
+_OAK_DOORS = (0.0, 17.8, 35.5, 53.0, 76.5)  # the ways in, degrees from an end's middle
+_OAK_GATE = 12.8  # half the end gates' width
+
+
+def _oak_line(D):
+    # A quarter of the stands' outline so far out: a side's middle to an end's.
+    pts = _bgn_in(_OAK_OUT, _OAK_WALL - D)
+    return [(0.0, pts[0][1]), *pts, (pts[-1][0], 0.0)]
+
+
+def _oak_on(deg, D, on=0.0):
+    # The point of it in that direction from the middle of the floor, or `on` ft
+    # further along it toward the side, and the way out from the floor there.
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    pts = _oak_line(D)
+    # (On past a quarter's ends: the next one's, turned over.)
+    pts = [(-x, y) for x, y in pts[1:3]][::-1] + pts + [(x, -y) for x, y in pts[-3:-1]][::-1]
+    for i, ((ax, ay), (bx, by)) in enumerate(zip(pts, pts[1:])):
+        da, db = ax * s - ay * c, bx * s - by * c
+        if da <= 0 < db or (da < 0 and db >= 0):
+            f = da / (da - db)
+            break
+    ln = lambda j: math.dist(pts[j], pts[j + 1])
+    at = f * ln(i) - on
+    while at < 0:
+        i -= 1
+        at += ln(i)
+    while at > ln(i):
+        at -= ln(i)
+        i += 1
+    (ax, ay), (bx, by) = pts[i], pts[i + 1]
+    f, m = at / ln(i), ln(i)
+    return ax + (bx - ax) * f, ay + (by - ay) * f, (ay - by) / m, (bx - ax) / m
+
+
+def _oak_meets(D, R):
+    # Where a row so far out meets a circle round the middle of the floor,
+    # degrees from an end's middle (0: it is all inside it).
+    if _oak_line(D)[-1][0] <= R:
+        return 0.0
+    a, b = 0.0, 89.0
+    for _ in range(40):
+        m = (a + b) / 2
+        x, y, *_n = _oak_on(m, D)
+        a, b = (m, b) if math.hypot(x, y) > R else (a, m)
+    return a
+
+
+def _oak_z(r):
+    # An upper row's floor.
+    return _OAK_UP["z0"] + _OAK_UP["rise"][0] * r
+
+
+def _oak_p(st):
+    return ("P", round(st[0], 3), round(st[1], 3))
+
+
+def _oak_feet():
+    # The lower rows' aisles, where they start: a station each.
+    return [_oak_p(_oak_on(deg, _OAK_LOW["front"])) for deg, _ in _OAK_AISLES]
+
+
+def _oak_decks():
+    ring = ("ring",)
+    low, up = _OAK_LOW, _OAK_UP
+    away = lambda p, deg, ft=62.0: (p[0] + ft * math.cos(math.radians(deg)), p[1] + ft * math.sin(math.radians(deg)))
+    # The upper rows stop at the round wall.
+    cuts = []
+    for r in range(up["rows"]):
+        D0 = up["front"] + r * up["rd"]
+        a, b = (_oak_meets(D, _OAK_R) for D in (D0, D0 + up["rd"]))
+        if b > 0.0:
+            ln = [_oak_on(a, D0)[:2], _oak_on(b, D0 + up["rd"])[:2]]
+            cuts += [{"q": q, "rows": (r, r + 1), "lines": (ln, ln)} for q in (("fr", "nr"), ("nl", "fl"))]
+    doors = [_oak_p(_oak_on(d, up["front"] + 2.0 * up["rd"])) for d in _OAK_DOORS]
+    beside = [_oak_p(_oak_on(d, up["front"], s * 8.4)) for d in _OAK_DOORS for s in ((-1, 1) if d else (1,))]
+    return [
+        # On the floor.
+        {
+            "span": ring, "front": _OAK_BACK, "rows": _OAK_ROWS, "rd": 3.1, "z0": 0.75, "rise": (0.75, 0.0), "kind": "third", "seatW": 1.68, "mats": ("wood", "woodDark", "wood"),
+            "wall": "woodDark", "foot": 0.0, "lip": 0.0, "rail": 0.0, "handrails": False, "aisleW": 3.6,
+            "gaps": [("at", E(0.0, 25.0), 14.4), ("at", _oak_p(_oak_on(_OAK_DOOR, _OAK_WALL)), 5.8)],
+            "aisles": [st for st, (deg, _) in zip(_oak_feet(), _OAK_AISLES) if deg in (90.0, 65.7, 48.6, 16.6)],
+        },
+        {
+            "span": ring, **low, "kind": "lower", "seatW": 1.7, "mats": ("tread", "slab", "tread"), "wall": None, "rail": 0.0, "handrails": False, "aisleW": 4.2,
+            "aisles": [*({"line": [st[1:], away(st[1:], deg)]} for st, (_, deg) in zip(_oak_feet(), _OAK_AISLES)), {"at": E(0.0), "rows": (8, 16)}],
+            "ways": [{
+                "at": [E(0.0)], "w": 2 * _OAK_GATE, "rows": (0, 8), "foot": 0.0, "door": 15.6, "stairs": (), "accent": "pilaster", "wayMat": "pilaster", "endMat": "green", "signMat": "pilaster",
+                "h0": 1.5, "h1": 0.9, "hb": 0.9, "lip": 0.9, "deep": 14.0, "exit": False,
+            }],
+        },
+        {
+            "span": ring, **up, "kind": "upper", "seatW": 1.7, "mats": ("tread", "slab", "tread"), "wall": "pilaster", "foot": _OAK_WALK, "lip": 2.2, "cap": "pilaster", "rail": 1.6, "handrails": False, "aisleW": 3.8,
+            "kinds": [(("side", S(74.0)), 0, 0, "lower")],
+            "cuts": cuts,
+            "aisles": beside,
+            "ways": [{
+                "at": doors, "w": 11.4, "rows": (0, 4), "foot": _OAK_WALK, "door": 8.4, "stairs": (), "accent": "pilaster", "wayMat": "pilaster", "endMat": "woodDark", "signMat": "pilaster",
+                "h0": 2.2, "h1": 1.2, "hb": 1.2, "lip": 1.2, "deep": 0.8, "exit": False,
+            }],
+        },
+    ]
+
+
+def _oak_strips():
+    out = []
+    put = lambda mat, pts, **kw: out.append({"span": ("ring",), "mat": mat, "pts": pts, "step": 24.0, **kw})
+    gate = ("at", E(0.0, _OAK_WALL), _OAK_GATE + 0.5)
+    f, t = _OAK_LOW["front"], _OAK_TOP
+    # The wall round the floor, open at each aisle down to the steps there.
+    put("pilaster", [(_OAK_WALL, 0.0), (_OAK_WALL, 7.0)], gaps=[gate])
+    put("pilaster", [(_OAK_WALL, 7.0), (_OAK_WALL, t), (f, t), (f, 7.0)], gaps=[gate, *(("at", st, 2.1) for st in _oak_feet())], ends="pilaster")
+    # The walk behind the lower rows, a step up.
+    back = f + _OAK_LOW["rows"] * _OAK_LOW["rd"]
+    put("slab", [(back, _OAK_WALK - 1.3), (back, _OAK_WALK), (_OAK_UP["front"], _OAK_WALK)])
+    # On the upper level's front round the corners and the ends: signs.
+    top = _OAK_UP["front"] - 0.25
+    put("ribbon", [(top, 31.2), (top, 33.7)], gaps=[("side", S(74.0)), *(("at", _oak_p(_oak_on(d, top)), 6.6) for d in _OAK_DOORS)])
+    return out
+
+
+def _oak_walls():
+    # Down the sides of the gaps in the steps on the floor.
+    a, b = _OAK_BACK, _OAK_BACK + _OAK_ROWS * 3.1
+    pts = [(a, 0.0), (a, 0.8), (b, 0.8 + 0.75 * _OAK_ROWS), (b, 0.0)]
+    at = [E(14.5, 25.0), *(_oak_p(_oak_on(_OAK_DOOR, _OAK_WALL, s * 5.9)) for s in (-1, 1))]
+    return [{"at": st, "pts": pts, "mat": "woodDark"} for st in at]
+
+
+def _oak_cables():
+    # The yellow pipe along the wall round the floor, low over it between two
+    # aisles, a loop across each of them; over each end's gate.
+    out = []
+
+    def put(pts):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                if (sx < 0 and max(abs(x) for x, _, _ in pts) < 8.0) or (sy < 0 and max(abs(y) for _, y, _ in pts) < _OAK_GATE + 1.0):
+                    continue
+                out.append({"mat": "gold", "line": [(47.0 + sx * x, 25.0 - sy * y, z) for x, y, z in pts], "r": 0.09})
+
+    D, t = 40.9, _OAK_TOP
+    line = _oak_line(D)
+    way = lambda p: math.degrees(math.atan2(p[1], p[0]))
+    # (From the gate's side on; the bends of the wall on the way.)
+    stops = [(way((line[-1][0], _OAK_GATE + 1.0)), 0.0), *((deg, 2.1) for deg, _ in _OAK_AISLES[::-1])]
+    for (a, wa), (b, wb) in zip(stops, stops[1:]):
+        p, q = _oak_on(a, D, wa + 0.5)[:2], _oak_on(b, D, -wb - 0.5)[:2]
+        mid = sorted((c for c in line[1:-1] if way(p) + 0.3 < way(c) < way(q) - 0.3), key=way)
+        put([(*p, t), *((*c, t + 1.1) for c in (p, *mid, q)), (*q, t)])
+        p, q = _oak_on(b, D, -2.1)[:2], _oak_on(b, D, 2.1)[:2]
+        put([(*p, t - 1.2), (*p, t + 1.3), (*q, t + 1.3), (*q, t - 1.2)])
+    x = line[-1][0] + _OAK_LOW["front"] - D + 8 * _OAK_LOW["rd"] + 0.3
+    put([(x, -_OAK_GATE, 20.8), (x, _OAK_GATE, 20.8)])
+    return out
+
+
+def _oak_panels():
+    out = []
+
+    def put(mat, pts, way):
+        # Alike in every quarter (once, where it is on a line between two).
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                if (sy < 0 and max(abs(p[1]) for p in pts) < 8.0) or (sx < 0 and max(abs(p[0]) for p in pts) < 8.0):
+                    continue
+                out.append({"mat": mat, "pts": [(47.0 + sx * x, 25.0 - sy * y, z) for x, y, z in pts], "out": (sx * way[0], -sy * way[1], way[2])})
+
+    # The round wall behind the upper rows, lowest at the ends; its top; the
+    # floor from the last row back to it, where that stops short of it.
+    up, n = _OAK_UP, 16
+    last = up["front"] + up["rows"] * up["rd"]
+    top = lambda a: next(z0 + (z1 - z0) * (a - a0) / (a1 - a0) for (a0, z0), (a1, z1) in zip(_OAK_RIM, _OAK_RIM[1:]) if a <= a1 + 1e-6)
+    ray = lambda a, r: (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))
+    floor = lambda a: _oak_z(max(r for r in range(up["rows"]) if math.hypot(*_oak_on(a, up["front"] + r * up["rd"])[:2]) < _OAK_R))
+    for i in range(n):
+        a, b = 90.0 * i / n, 90.0 * (i + 1) / n
+        z = min(floor(a), floor(b)) - 1.0
+        m = ray((a + b) / 2, 1.0)
+        put("pilaster", [(*ray(a, _OAK_R), z), (*ray(b, _OAK_R), z), (*ray(b, _OAK_R), top(b)), (*ray(a, _OAK_R), top(a))], (-m[0], -m[1], 0))
+        put("pilaster", [(*ray(a, _OAK_R), top(a)), (*ray(b, _OAK_R), top(b)), (*ray(b, _OAK_R + 15.0), top(b)), (*ray(a, _OAK_R + 15.0), top(a))], (0, 0, 1))
+    past = _oak_meets(last, _OAK_R)
+    m = 12
+    for i in range(m):
+        a, b = (past + (90.0 - past) * j / m for j in (i, i + 1))
+        z = _oak_z(up["rows"] - 1)
+        put("slab", [(*_oak_on(a, last)[:2], z), (*_oak_on(b, last)[:2], z), (*ray(b, _OAK_R + 0.1), z), (*ray(a, _OAK_R + 0.1), z)], (0, 0, 1))
+    # The yellow doors at the floor's corners; the red one in the wall of each
+    # end's gate.
+    x, y, nx, ny = _oak_on(_OAK_DOOR, _OAK_WALL - 0.15)
+    put("boxFront", [(x - ny * w, y + nx * w, z) for w, z in ((-4.2, 0.0), (4.2, 0.0), (4.2, 7.6), (-4.2, 7.6))], (-nx, -ny, 0))
+    for t in (-1, 1):
+        for s in (-1, 1):
+            out.append({"mat": "leather", "pts": [(47.0 + s * x, 25.0 - t * (_OAK_GATE - 0.1), z) for x, z in ((124.0, 0.0), (130.0, 0.0), (130.0, 7.4), (124.0, 7.4))], "out": (0, t, 0)})
+    # A long dark sign over each upper way's doors, the blue ones with the
+    # sections' numbers on both sides of it.
+    for d in _OAK_DOORS:
+        D = up["front"]
+        x, y, nx, ny = _oak_on(d, D + 4 * up["rd"] - 0.15)
+        put("black", [(x - ny * w, y + nx * w, z) for w, z in ((-3.4, 35.8), (3.4, 35.8), (3.4, 37.2), (-3.4, 37.2))], (-nx, -ny, 0))
+        for s in (-1, 1):
+            x, y, nx, ny = _oak_on(d, D - 0.12, s * 7.6)
+            put("trim", [(x - ny * w, y + nx * w, z) for w, z in ((-1.3, 31.6), (1.3, 31.6), (1.3, 33.7), (-1.3, 33.7))], (-nx, -ny, 0))
+    return out
+
+
+def _oak_blocks():
+    # Folding chairs behind the baskets: five rows on the floor, six up low steps.
+    chair = {"kind": "fourth", "seatW": 1.7, "pitch": 2.9, "aisles": (-9.0, 9.0), "aisleW": 3.6, "stepMat": "wood", "mats": ("wood", "woodDark"), "foot": 0.0}
+    out = []
+    for s in (-1, 1):
+        for x, w, rows, z0, rise in ((56.0, 50.0, 5, 0.03, 0.0), (70.5, 44.0, 6, 0.5, 0.5)):
+            out.append({**chair, "w": w, "at": (47.0 + s * x, 25.0), "face": 180.0 if s > 0 else 0.0, "rows": rows, "z0": z0, "rise": rise})
+    return out
+
+
+ARENAS["oaklandColiseum"] = {
+    "SIDE_BACK": _OAK_BACK,
+    "END_BACK": round(_OAK_OUT[-1][0] - (_OAK_WALL - _OAK_BACK) - 47.0, 3),
+    "RC": 0.3,
+    "FACETS": _OAK_FACETS,
+    "SEAT_W": 1.7,
+    "WALL": "plain",
+    "SEAT": "#2a2e80",
+    "SEAT_UPPER": "#1b5237",
+    "SEAT_THIRD": "#54433c",
+    "SEAT_FOURTH": "#54433c",
+    "TRIM": "#244f9c",
+    "CREAM": "#a79c8e",
+    "PILASTER": "#8d8275",
+    "PLASTER": "#1f1d1e",
+    "BOX_FRONT": "#b98a1e",
+    "LEATHER": "#a8321c",
+    "GREEN": "#5f7a4a",
+    "GOLD": "#c4952f",
+    "TAN_EDGE": "#8f8576",
+    "WOOD": "#5b4334",
+    "WOOD_DARK": "#4a2f20",
+    "WOOD_LIGHT": "#8b8378",
+    "TREAD": "#6b5546",
+    "SLAB": "#6f655a",
+    "TUNNEL_WALL": "#4c4640",
+    "STEEL": "#8b8174",
+    "CEIL": "#4a443c",
+    "HOUSE": 0.12,
+    "LAMP_POWER": 11000,
+    "ROOF": "hung",
+    "ROOF_Z": 66.0,
+    "CATWALK_Z": 62.0,
+    "HUNG": {
+        "n": 96, "ring": (17.0, 24.5, 61.6, 64.0), "rib": ("steel", 0.6, 1.9),
+        "dip": [(0.0, 63.4), (24.5, 63.4), (60.0, 66.0), (100.0, 71.0), (140.0, 78.6), (175.0, 87.3), (205.0, 96.6)], "deck": 1.0,
+        "cove": [(200.0, 94.0), (205.0, 94.0)], "downlights": ((), 0),
+        "curtain": (203.6, 94.2, 120, 1.2), "hem": [(0.0, 45.0), (30.0, 48.0), (60.0, 60.0), (90.0, 65.0)],
+        "lamps": [(40.0, 62.4, 16, 4.0), (62.0, 64.2, 28, 3.0), (84.0, 66.6, 28, 7.0)],
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "woodLight",
+    "FLOOR_OUT": 30.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 186.0,
+    "BANNERS_END_Z": 73.5,
+    "BANNERS_NEXT": 47.0 - 186.0,
+    "BANNERS_ROUND": 186.0,
+    "BANNERS_LONG": 110.0,
+    "DECKS": {
+        "at": {"ribbon": 93.5, "ribbons": [(31.0, 33.4), (31.0, 33.4)], "upper": (93.6, 32.2), "top": (170.0, 70.5)},
+        "bends": True,
+        "aisleW": 3.8,
+        "railMat": "gold",
+        "decks": _oak_decks(),
+        "strips": _oak_strips(),
+        "walls": _oak_walls(),
+        "cables": _oak_cables(),
+        "panels": _oak_panels(),
+        "blocks": _oak_blocks(),
+    },
+}
+
+
+# THE ORACLE ARENA, the same hall rebuilt inside (1997): the Warriors' from the
+# fall of that year to the spring of 2019. Measured (2026-12-26) off two photos
+# from its seats, their cameras solved from the court's lines, and its seating
+# chart: right to a foot or two (arenas/oakland/measure).
+#   The round wall and the dish of a roof on its ribs are the old ones. In them a
+# bowl of eight flats, every corner one at 45 degrees: black chairs on the floor
+# up to 30 navy rows (24 at the sides), a tunnel out under the middle of each
+# end, a small one by the home bench; five ways in cut down into the last rows of
+# each side, pale walls along them. Behind them the clubs' seats, two pale fronts
+# at the sides, one round the rest, a stage among them at the left end; the ribbon board all the way round over them,
+# lit suites over that, and the upper level, 19 rows back to under the roof.
+_ORA_FACETS = [(53.03, 42.0), (70.6, 24.43)]
+_ORA_RC = 10.0
+_ORA_LOW = {"front": 17.0, "rows": 30, "rd": 2.7, "z0": 2.4, "rises": [*((r, round(0.66 + 0.0118 * (r - 1), 4)) for r in range(1, 27)), (27, 1.75)]}
+_ORA_SIDE, _ORA_BACK = 24, 27  # rows at a side; before the last few, steeper
+_ORA_UP = {"front": 98.0, "rows": 19, "rd": 2.65, "z0": 51.6, "rise": (1.55, 0.0)}
+_ORA_PLAN = {"D": 97.0, "at": [(0.0, 122.0), (90.6, 122.0), (153.7, 58.9), (153.7, 0.0)]}  # the ribbon board's line
+_ORA_R = 203.0  # the round wall behind it all
+_ORA_B = [C(_facet_c(_ORA_FACETS, _ORA_RC, i)) for i in range(2)]  # a corner's two bends: a side's end, an end's
+_ORA_LS = 17.0 + _ORA_SIDE * 2.7
+_ORA_LB = 17.0 + 30 * 2.7
+_ORA_ST = 17.0 + _ORA_BACK * 2.7
+_ORA_WAYS = (0.0, 28.3, 57.5)  # the ways in down the sides, from the middle
+_ORA_UPWAYS = [S(0.0), S(31.2), S(61.9), S(88.8), F(20.8, 111.0), F(-20.7, 111.0), E(57.4), E(33.0), E(0.0)]
+_ORA_REST = [("from", "fr", _ORA_B[0], "nr", _ORA_B[0]), ("from", "nl", _ORA_B[0], "fl", _ORA_B[0])]  # the ends with their corners
+_ORA_STAGE = ("from", "fl", E(0.0, 92.0), "fl", E(33.5, 92.0))
+_ORA_MATS = ("slab", "riserL", "concreteL")
+
+
+def _ora_z(r):
+    # A lower row's floor.
+    return _ORA_LOW["z0"] + sum([h for r0, h in _ORA_LOW["rises"] if r0 <= j][-1] for j in range(1, r + 1))
+
+
+def _ora_line(D):
+    # A quarter of the upper level's outline so far out: a side's middle to an
+    # end's.
+    d, t = D - _ORA_PLAN["D"], math.tan(math.radians(22.5))
+    (_, y), (x0, _), (x1, y1), _ = _ORA_PLAN["at"]
+    return [(0.0, y + d), (x0 + d * t, y + d), (x1 + d, y1 + d * t), (x1 + d, 0.0)]
+
+
+def _ora_meets(D, R):
+    # Where a row so far out is outside a circle round the middle of the floor:
+    # the points it does so between, one pair a bend.
+    out = []
+    pts = _ora_line(D)
+    for i in (1, 2):
+        if math.hypot(*pts[i]) <= R:
+            continue
+        pair = []
+        for j in (i - 1, i + 1):
+            a, b = 0.0, 1.0  # (from the bend to the next one)
+            at_ = lambda f, i=i, j=j: tuple(p + (q - p) * f for p, q in zip(pts[i], pts[j]))
+            for _ in range(40):
+                m = (a + b) / 2
+                a, b = (m, b) if math.hypot(*at_(m)) > R else (a, m)
+            pair.append(at_(a))
+        out.append(pair)
+    return out
+
+
+def _ora_cuts():
+    # The upper rows' corners, cut off by the round wall.
+    up, out = _ORA_UP, []
+    for r in range(up["rows"]):
+        D0, D1 = up["front"] + r * up["rd"], up["front"] + (r + 1) * up["rd"]
+        far = _ora_meets(D1, _ORA_R)
+        for i in range(len(far)):
+            # (A row's seats end square: where its back meets the wall.)
+            a, b = far[i]
+            back = lambda p, n: (p[0] - n[0] * up["rd"], p[1] - n[1] * up["rd"])
+            h = 2**-0.5
+            na, nb = ((0.0, 1.0), (h, h)) if i == 0 else ((h, h), (1.0, 0.0))
+            la, lb = [back(a, na), a], [back(b, nb), b]
+            for q in ("fl", "fr", "nl", "nr"):
+                out.append({"q": (q, q), "rows": (r, r + 1), "lines": (la, lb) if q in ("fr", "nl") else (lb, la)})
+    return out
+
+
+def _ora_decks():
+    low, up = _ORA_LOW, _ORA_UP
+    # (A suite each 14 ft along a side.)
+    suites = [S(14.0 * i) for i in range(6)]
+    side = ("side", _ORA_B[0])
+    V = ("corner", S(57.5), F(18.45, 60.0))
+    W = ("corner", F(-19.4, 60.0), E(30.8))
+    out_ = {"door": 6.9, "foot": 0.05, "sign": 0.3, "lip": 0.4, "stairs": (), "h0": 2.6, "h1": 2.6, "exit": False, "accent": "black", "wayMat": "black", "endMat": "tunnelWall", "signMat": "black"}
+    apron = {"front": 5.9, "rows": 4, "rd": 2.775, "z0": 0.55, "rise": (0.45, 0.0), "kind": "third", "seatW": 1.75, "mats": ("riser", "black", "riser"), "wall": "black", "handrails": False}
+    decks = [
+        {
+            "span": ("ring",), **low, "kind": "lower", "seatW": 1.75, "mats": _ORA_MATS, "wall": "black", "lip": 0.0,
+            "short": [(side, _ORA_SIDE), (_ORA_STAGE, _ORA_BACK)],
+            "kinds": [(V, 0, 9, "none"), (W, 0, 9, "none")],
+            "aisles": [S(0.0), S(28.3), S(57.5), F(18.45), F(-19.4), E(30.8), {"at": E(0.0), "rows": (7, 30)}],
+            "ways": [
+                {"at": [E(0.0)], "w": 13.5, "rows": (0, 7), "deep": 20.0, **out_},
+                {"at": [S(42.5)], "only": ("fl",), "w": 7.0, "rows": (0, 7), "deep": 14.0, **out_},
+                {
+                    "at": [S(x) for x in _ORA_WAYS], "w": 6.4, "rows": (18, _ORA_SIDE), "foot": _ora_z(18), "door": 7.6, "sign": 0.0, "stairs": (), "h0": 3.4, "h1": 4.4, "hb": 4.4, "lip": 0.0,
+                    "exit": False, "accent": "panel", "wayMat": "panel", "endMat": "tunnelWall", "signMat": "panel", "deep": 12.0,
+                },
+            ],
+        },
+        # The black chairs on the floor, round the corners and the ends.
+        *({"span": sp, **apron, "gaps": [("at", E(0.0, 12.0), 6.75)], "aisles": [E(24.0)]} for sp in _ORA_REST),
+        # The clubs' seats: two fronts at the sides, one round the rest.
+        {"span": side, "front": _ORA_LS + 0.4, "rows": 2, "rd": 3.0, "z0": 27.2, "rise": (0.5, 0.0), "kind": "upper", "seatW": 2.0, "mats": _ORA_MATS, "wall": "panel", "foot": _ora_z(_ORA_SIDE - 1), "lip": 2.8, "cap": "panel", "handrails": False, "aisles": suites, "aisleW": 1.4},
+        {"span": side, "front": _ORA_LS + 6.4, "rows": 3, "rd": 3.0, "z0": 30.0, "rise": (0.9, 0.0), "kind": "upper", "seatW": 2.0, "mats": _ORA_MATS, "wall": "panel", "foot": 27.6, "lip": 2.6, "cap": "panel", "handrails": False, "aisles": suites, "aisleW": 1.4},
+        *({"span": sp, "front": _ORA_LB + 0.4, "rows": 2, "rd": 3.0, "z0": 32.0, "rise": (0.9, 0.0), "kind": "upper", "seatW": 2.0, "mats": _ORA_MATS, "wall": "panel", "foot": _ora_z(29), "lip": 2.9, "cap": "panel", "handrails": False, "aisles": [F(0.0), E(20.0)], "aisleW": 3.0, "gaps": [_ORA_STAGE]} for sp in _ORA_REST),
+        # The upper level.
+        {
+            "span": ("ring",), "plan": _ORA_PLAN, **up, "kind": "lower", "seatW": 1.7, "mats": _ORA_MATS, "wall": None, "lip": 0.0, "rail": 0.0,
+            "cuts": _ora_cuts(),
+            "aisles": _ORA_UPWAYS,
+            "ways": [{"at": _ORA_UPWAYS, "w": 7.0, "rows": (2, 9), "foot": 51.6, "door": 7.4, "sign": 1.4, "stairs": (), "h0": 1.6, "h1": 1.8, "hb": 1.8, "lip": 1.4, "exit": True, "accent": "panel", "wayMat": "panel", "endMat": "suiteWall", "signMat": "panel"}],
+        },
+    ]
+    return decks
+
+
+def _ora_strips():
+    ring, plan = ("ring",), {"plan": _ORA_PLAN}
+    side = ("side", _ORA_B[0])
+    last = _ORA_UP["front"] + _ORA_UP["rows"] * _ORA_UP["rd"]
+    top = _ORA_UP["z0"] + 18 * _ORA_UP["rise"][0]
+    return [
+        # The ribbon board, on the front of the suites' floor.
+        {"span": ring, **plan, "mat": "slab", "pts": [(119.0, 39.8), (97.4, 39.8), (97.0, 40.2)]},
+        {"span": ring, **plan, "mat": "ribbon", "pts": [(97.0, 40.3), (97.0, 43.1)]},
+        {"span": ring, **plan, "mat": "slab", "pts": [(97.0, 43.1), (97.0, 43.5), (99.0, 43.5)]},
+        # The upper level's front over the suites, a rail on it.
+        {"span": ring, **plan, "mat": "panel", "pts": [(112.0, 50.0), (97.4, 50.0), (97.4, 54.4), (98.0, 54.4), (98.0, 51.6)]},
+        # Behind its last row.
+        {"span": ring, **plan, "mat": "slab", "pts": [(last, top), (last + 4.0, top)]},
+        {"span": ring, **plan, "mat": "plaster", "pts": [(last + 4.0, top), (last + 4.0, 97.0)]},
+        # Behind the clubs' seats: their floor, a dark wall.
+        {"span": side, "mat": "slab", "pts": [(_ORA_LS + 15.4, 32.7), (116.0, 32.7)]},
+        {"span": side, "mat": "woodDark", "pts": [(116.0, 32.7), (116.0, 39.9)]},
+        *({"span": sp, "mat": m, "pts": p, "gaps": [_ORA_STAGE] if m == "slab" else []} for sp in _ORA_REST for m, p in (("slab", [(_ORA_LB + 6.4, 33.8), (116.0, 33.8)]), ("woodDark", [(116.0, 33.8), (116.0, 39.9)]))),
+        # The stage at the left end, a rail along it.
+        {"span": _ORA_STAGE, "mat": "black", "pts": [(_ORA_ST + 2.0, _ora_z(26)), (_ORA_ST + 2.0, 33.0)], "rail": 2.6},
+        {"span": _ORA_STAGE, "mat": "black", "pts": [(_ORA_ST + 2.0, 33.0), (116.0, 33.0)]},
+        {"span": _ORA_STAGE, "mat": "slab", "pts": [(_ORA_ST, _ora_z(26)), (_ORA_ST + 2.0, _ora_z(26))]},
+        {"span": _ORA_STAGE, "mat": "louvre", "pts": [(112.0, 33.0), (112.0, 38.0)]},
+    ]
+
+
+def _ora_walls():
+    # Where the sides' seats end lower than the corners': a pale wall up the bend.
+    a, b = _ORA_LS, 104.0
+    low = _ora_z(_ORA_SIDE - 1)
+    return [{"at": _ORA_B[0], "mat": "panel", "pts": [(a, low), (b, low), (b, 39.8), (_ORA_LB + 0.4, 34.9), (a, 30.0)]}]
+
+
+def _ora_panels():
+    out = []
+
+    def put(mat, pts, way):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                if (sy < 0 and max(abs(p[1]) for p in pts) < 4.0) or (sx < 0 and max(abs(p[0]) for p in pts) < 4.0):
+                    continue
+                out.append({"mat": mat, "pts": [(47.0 + sx * x, 25.0 - sy * y, z) for x, y, z in pts], "out": (sx * way[0], -sy * way[1], way[2])})
+
+    # The round wall, from the upper level's floor to the roof.
+    ray = lambda a, r: (r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))
+    n = 14
+    for i in range(n):
+        a, b = 90.0 * i / n, 90.0 * (i + 1) / n
+        m = ray((a + b) / 2, 1.0)
+        put("plaster", [(*ray(a, _ORA_R), 62.0), (*ray(b, _ORA_R), 62.0), (*ray(b, _ORA_R), 97.0), (*ray(a, _ORA_R), 97.0)], (-m[0], -m[1], 0))
+    # A white plate with a section's number each side over each of the sides'
+    # ways in.
+    y = 25.0 + _ORA_LS + 0.25
+    for x in _ORA_WAYS:
+        for s in (-1, 1):
+            c = x + s * 2.5
+            if c < -4.0 or (x == 0.0 and s < 0):
+                continue
+            put("counterTop", [(c - 0.9, y, 28.0), (c + 0.9, y, 28.0), (c + 0.9, y, 29.9), (c - 0.9, y, 29.9)], (0, -1, 0))
+    return out
+
+
+def _ora_blocks():
+    # Black chairs along the sides, on low steps: behind the benches and the
+    # table, and in front of the first row across from them (the game's own are
+    # nearer the floor).
+    mats = ("riser", "black")
+    base = {"pitch": 2.72, "aisles": (-28.3, 0.0, 28.3), "aisleW": 4.0, "mats": mats, "kind": "third", "seatW": 1.75}
+    return [
+        {"at": (47.0, 59.0), "face": 270, "w": 104.0, "rows": 3, "z0": 1.0, "rise": 0.45, **base},
+        # (The way out by the home bench between these two.)
+        {**base, "at": (53.65, -11.6), "face": 90, "w": 90.7, "rows": 2, "z0": 1.45, "rise": 0.45, "aisles": (-21.65, 6.65, 34.95)},
+        {**base, "at": (-2.15, -11.6), "face": 90, "w": 5.7, "rows": 2, "z0": 1.45, "rise": 0.45, "aisles": ()},
+    ]
+
+
+ARENAS["oracleArena"] = {
+    "SIDE_BACK": 17.0,
+    "END_BACK": 23.6,
+    "RC": _ORA_RC,
+    "FACETS": _ORA_FACETS,
+    "SEAT_W": 1.75,
+    "WALL": "plain",
+    "SEAT": "#1d2740",
+    "SEAT_UPPER": "#17181b",
+    "SEAT_THIRD": "#17181b",
+    "TRIM": "#1f3a6e",
+    "PANEL": "#8f8474",
+    "CREAM": "#4f463b",
+    "PLASTER": "#26231f",
+    "SLAB": "#5d584f",
+    "RISER_L": "#4b4740",
+    "STEPS": "#85774c",
+    "SUITE_WALL": "#a58c68",
+    "SUITE_ACCENT": "#6e2420",
+    "WOOD_DARK": "#2b2219",
+    "TAN_EDGE": "#8f8576",
+    "TUNNEL_WALL": "#4c4640",
+    "STEEL": "#8b8174",
+    "CEIL": "#4a443c",
+    "ROOF": "hung",
+    "ROOF_Z": 66.0,
+    "CATWALK_Z": 62.0,
+    "HUNG": {
+        **ARENAS["oaklandColiseum"]["HUNG"],
+        "curtain": (204.6, 94.2, 60, 0.4), "hem": [(0.0, 80.0), (90.0, 80.0)],
+        "lamps": [(118.0, 71.4, 40, 4.5)],
+        # (Off a photo of 2017, its camera solved: eight floodlights each, and
+        # small lamps all the way round further out.)
+        "banks": [(91.0, 68.0, 18, 10.0, 8, 3.06, 0.85), (150.0, 79.4, 90, 2.0, 1, 0.0, 0.4)],
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": True,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 112.0,
+    "BANNERS_END_Z": 72.0,
+    "DECKS": {
+        "at": {"ribbon": 97.0, "ribbons": [(40.3, 43.1), (40.3, 43.1)], "upper": (98.0, 51.6), "top": (_ORA_UP["front"] + 19 * 2.65, 79.5)},
+        "bends": True,
+        "aisleW": 4.0,
+        "railMat": "mullion",
+        "decks": _ora_decks(),
+        "rooms": [
+            # The suites, all the way round.
+            {"span": ("ring",), "plan": _ORA_PLAN, "D": (98.2, 113.0), "z": (43.4, 50.0), "every": 13.9, "rows": 1, "step": 0.6, "mats": ("suiteWall", "suiteAccent", "column"), "lights": 2, "lit": 5.0, "ceilD": 97.6},
+        ],
+        # What holds the suites up, among the clubs' seats.
+        "columns": [{"at": [S(0.0), S(32.5), S(65.0), F(30.0, 100.0), F(1.0, 100.0), F(-29.5, 100.0), E(40.5), E(13.5)], "D": 100.4, "z": (29.0, 39.9), "r": 1.25, "mat": "panel", "seams": 0.0, "n": 4}],
+        "strips": _ora_strips(),
+        "walls": _ora_walls(),
+        "panels": _ora_panels(),
+        "blocks": _ora_blocks(),
+    },
+}
+
+
 # THE STATE FARM CENTER, Champaign (1963, rebuilt inside 2016), Illinois's -
 # and, in grey, one of the buildings a school with fifteen thousand seats or
 # more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-25) off ten

@@ -415,8 +415,12 @@ describe("the real buildings", () => {
 		}
 		for (const [abbrev, region, season, key] of [
 			["GSW", "Golden State", 2020, "goldenstate"],
-			["GSW", "Golden State", 2019, "goldenstate"],
-			["GS", "Golden State", 1963, "goldenstate"],
+			["GSW", "Golden State", 2019, "oracleArena"],
+			["GSW", "Golden State", 2012, "oracleArena98"],
+			["GSW", "Golden State", 1997, "oracleArena98"],
+			["GSW", "Golden State", 1996, "oaklandColiseum94"],
+			["GS", "Golden State", 1975, "oaklandColiseum"],
+			["GS", "Golden State", 1963, "oaklandColiseum"],
 			["CLE", "Cleveland", 1990, "cleveland"],
 			["PHI", "Philadelphia", 2026, "philadelphia"],
 			["PHI", "Philadelphia", 1997, "philadelphia"],
@@ -512,10 +516,12 @@ describe("the real buildings", () => {
 			assert.isDefined(bowl.lm);
 			assert.isAbove(bowl.seats, 10000);
 			// (The Forum's hangs from its rim, lowest over the floor: under where its
-			// last rows sit.)
+			// last rows sit. So does Oakland's.)
 			assert.isAbove(
 				bowl.anchors.roof,
-				key === "forum" ? 55 : bowl.anchors.upperTop,
+				["forum", "oaklandColiseum", "oracleArena"].includes(key)
+					? 55
+					: bowl.anchors.upperTop,
 			);
 		}
 	});

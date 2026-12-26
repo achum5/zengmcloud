@@ -298,8 +298,9 @@ describe("3D possession sim: getting back", () => {
 			same += all[k]! * all[k - 1]! > 0 ? 1 : 0;
 		}
 		assert.isTrue(same > 8 && same < 32);
-		// (And comes back that far over to it, as far as NBA men were: the ball
-		// just theirs, hardly yet.)
+		// (And comes back that far over to it: .7 of as far as NBA men were, the
+		// rest comes by itself in a game - see SIDE_BY. The ball just theirs,
+		// hardly yet.)
 		const over = (side: number, since: number, x = 50) =>
 			decide(
 				{ ...stood({ x, y: 25 }), vx: -12, vy: 0 },
@@ -321,14 +322,14 @@ describe("3D possession sim: getting back", () => {
 				},
 				d,
 			).goal.to.y - 25;
-		assert.isAbove(over(1, 3), 2.9);
-		assert.isBelow(over(1, 3), 3.9);
+		assert.isAbove(over(1, 3), 2);
+		assert.isBelow(over(1, 3), 2.8);
 		assert.closeTo(over(-1, 3), -over(1, 3), 0.2);
-		assert.isBelow(over(1, 0), 2.7);
+		assert.isBelow(over(1, 0), 1.9);
 		assert.closeTo(over(0, 3), 0, 0.1);
 		// (Not so far from the rim, he keeps closer to it.)
-		assert.isBelow(over(1, 3, 24), over(1, 3) - 0.4);
-		assert.isAbove(over(1, 3, 24), 2.4);
+		assert.isBelow(over(1, 3, 24), over(1, 3) - 0.28);
+		assert.isAbove(over(1, 3, 24), 1.5);
 	});
 
 	test("the ball on its way is where it has got to, not where he last saw it", () => {
