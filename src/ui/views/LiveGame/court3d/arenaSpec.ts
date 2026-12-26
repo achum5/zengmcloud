@@ -580,11 +580,11 @@ const REUNION_GREEN = {
 // floor.
 const MARKET = {
 	stands: {
-		seat: "#a82c00",
-		seatShell: "#9c2600",
-		seatDark: "#a82c00",
-		seatThird: "#a82c00",
-		seatUpper: "#a82c00",
+		seat: "#7d2c00",
+		seatShell: "#742300",
+		seatDark: "#7d2c00",
+		seatThird: "#7d2c00",
+		seatUpper: "#7d2c00",
 		seatFourth: "#4d3626",
 		trim: "#b9b4a6",
 		signShare: 0.03,
@@ -596,11 +596,11 @@ const MARKET_NAVY = {
 	...MARKET,
 	stands: {
 		...MARKET.stands,
-		seat: "#1d2747",
-		seatShell: "#1d2747",
-		seatDark: "#1d2747",
-		seatThird: "#1d2747",
-		seatUpper: "#1d2747",
+		seat: "#151d3a",
+		seatShell: "#151d3a",
+		seatDark: "#151d3a",
+		seatThird: "#151d3a",
+		seatUpper: "#151d3a",
 		trim: "#2a3150",
 	},
 } as const;

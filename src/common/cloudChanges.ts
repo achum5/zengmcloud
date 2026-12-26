@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2247,
+		date: "2026-12-26",
+		text: "In real-players leagues, the Pacers play their 3D home games from 1975 to 1999 in Market Square Arena, to its real sizes: a round building under a dome, two rings of seats with the upper one climbing highest along the sides, the section numbers on the round wall, the ring of lights over the court and the big doors behind one basket. The seats are orange until 1995 and navy after. The early scoreboard is all lamps, with signs on a square turned cornerwise under it; from 1985 on there is one with a picture in its middle, video screens at both ends and a board with every player's fouls and points.",
+	},
+	{
 		n: 2246,
 		date: "2026-12-26",
 		text: "In 3D games, teams set about as many screens for the player with the ball as NBA teams do. The player with the ball now waits for the screen and goes right at it, one comes in time for a shooter to use, and teammates move out of the way sooner, so there is less of a crowd around the ball.",

@@ -657,7 +657,7 @@ const REUNION_GREEN = {
 const REUNION_FLOOR = { side: 6, end: 8, color: "#7d817b" };
 // Market Square Arena: its round wall dark, lit blue in its last years.
 const MARKET = {
-	pilaster: "#565c66",
+	pilaster: "#3a3e47",
 	boxFront: "#8f2f22",
 	trim: "#b9b4a6",
 	leather: "#7a4a38",
