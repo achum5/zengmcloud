@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2261,
+		date: "2026-12-26",
+		text: "In 3D games with real Team Info, the lead-in now opens like the broadcast the game is on: its own title, matchup screen, wipes and player cards, for each national network, each team's own local broadcast and college networks. Press Apply Team Info again to get them. Leagues without Team Info keep the usual opening.",
+	},
+	{
 		n: 2260,
 		date: "2026-12-26",
 		text: "In 3D games, how players run, dribble, pass and shoot is back to how it looked yesterday. The new movement learned from game film isn't finished yet. To see how it's coming along, turn on 3D Movement from Film (Test) in Global Settings.",
