@@ -4868,7 +4868,7 @@ test("early help pins the launch but leaves room to brake into a fixed pickup", 
 	assert.deepEqual(blocked.moves, create().moves);
 });
 
-test("help at the first step keeps a clear moving cut connected to the pull-up", () => {
+test("help on either stride keeps a clear moving cut connected to the pull-up", () => {
 	const create = () => track([
 		{ ...run(0, 2300, 48, 35), from: { x: 48, y: 22 }, anim: "dribble", v1: 5.7 },
 		{ ...run(2300, 4600, 35, 22), anim: "dribble", v0: 5.7 },
@@ -4922,6 +4922,31 @@ test("help at the first step keeps a clear moving cut connected to the pull-up",
 				tracks.delete(3);
 			}
 		}
+	}
+
+	// A rotation across the accelerated second stride sends the whole
+	// connected drive back to its original clock, including the first cut.
+	const fast = create();
+	assert.strictEqual(throughDrives(new Map([[1, fast]])), 1);
+	const stride = fast.moves[1]!;
+	const rotation = (stride.t0 + stride.t1) / 2;
+	tracks.set(2, crossing(2, spotAt(fast, rotation).x, rotation));
+	for (const missing of ["arrival", "departure"] as const) {
+		const drive = create();
+		if (missing === "arrival") {
+			delete drive.moves[0]!.v1;
+		} else {
+			delete drive.moves[1]!.v0;
+		}
+		const before = structuredClone(drive.moves);
+		tracks.set(1, drive);
+		tracks.set(3, crossing(3, spotAt(expected, 1500).x, 1500));
+		assert.strictEqual(throughDrives(tracks), 0);
+		assert.deepEqual(drive.moves, before);
+		tracks.delete(3);
+		assert.strictEqual(throughDrives(tracks), 1);
+		assert.deepEqual(drive.moves, expected.moves);
+		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });
 

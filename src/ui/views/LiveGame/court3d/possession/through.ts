@@ -4691,16 +4691,20 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			};
 			const blocked = legs.findIndex((leg, q) => !strideClear(leg, q));
 			if (blocked >= 0) {
-				// If help rules out a later launch, try the original clock.
-				// A moving cut needs a mark on only one side, but both
-				// strides must support it. Leave plants to the restart below.
-				// A matching pickup can still have a missing cut speed upstream.
+				// Rejecting the faster route discards its earlier strides too.
+				// Recheck the original route from the start of the connected
+				// cut so a rotation cannot strand a missing arrival speed.
+				let first = blocked;
+				while (delayStart && fitsPickup && first > 0 && speeds[first]! > 0 &&
+					(legs[first - 1]!.v1 ?? legs[first]!.v0)) {
+					first--;
+				}
 				if (delayStart && fitsPickup && (pickupSpeed || legs.some((leg, q) =>
-					q >= blocked && q + 1 < legs.length && speeds[q + 1]! > 0 &&
+					q >= first && q + 1 < legs.length && speeds[q + 1]! > 0 &&
 					(leg.v1 === undefined || legs[q + 1]!.v0 === undefined),
 				))) {
-					const clear = legs.slice(blocked).every((leg, offset) => {
-						const q = blocked + offset;
+					const clear = legs.slice(first).every((leg, offset) => {
+						const q = first + offset;
 						const next = legs[q + 1];
 						const v0 = offset === 0 ? leg.v0 : speeds[q]!;
 						const v1 = speeds[q + 1]!;
@@ -4716,8 +4720,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					});
 					// Commit together so a late rotation cannot leave half a cut.
 					if (clear) {
-						for (let q = blocked; q < legs.length; q++) {
-							if (q > blocked) {
+						for (let q = first; q < legs.length; q++) {
+							if (q > first) {
 								legs[q]!.v0 = speeds[q]!;
 							}
 							legs[q]!.v1 = speeds[q + 1]!;
