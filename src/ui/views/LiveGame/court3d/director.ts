@@ -3909,6 +3909,9 @@ const TRAIL_DEEP = 36;
 // (feet) at the top of the key, and this much less out in a slot.
 const TRAIL_OUT: [number, number] = [25, 27.5];
 const TRAIL_SLOT_IN = 2.5;
+// Who threw it ahead from this far from the rim (feet) or farther - a long
+// step behind the arc - comes on up into the play after it (see respace).
+const THREW_DEEP = 29;
 
 // (runProgress's ease into its pace and out of it, over the ramp's 0 to 1.)
 const rampCube = (x: number) => x * x * x - (x * x * x * x) / 2;
@@ -20467,7 +20470,7 @@ class Director {
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const P = this.posOf(pid);
 		const out = dist(P, rim) > 17;
-		const left = dist(P, rim) >= TRAIL_DEEP;
+		const left = dist(P, rim) >= THREW_DEEP;
 		const shoots = this.level(pid, "tp");
 		const relocates =
 			left ||
