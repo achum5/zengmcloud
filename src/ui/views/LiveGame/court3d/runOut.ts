@@ -285,3 +285,24 @@ export const upPace = (
 	const all = Math.hypot(up, to.y - from.y);
 	return pace * (up * ACROSS_MOST > all ? all / up : ACROSS_MOST);
 };
+
+// When each man won the ball off the other team (ms), the last to have it one of
+// theirs: when he is off with it is OFF_WITH's to say.
+export const wonBy = (
+	ball: readonly { kind: string; t0: number; pid?: number }[],
+	teamOf: (pid: number) => number | undefined,
+): Map<number, number[]> => {
+	const won = new Map<number, number[]>();
+	let had: number | undefined;
+	for (const s of ball) {
+		if (s.kind !== "hold" || s.pid === undefined) {
+			continue;
+		}
+		const team = teamOf(s.pid);
+		if (had !== undefined && team !== had) {
+			won.set(s.pid, [...(won.get(s.pid) ?? []), s.t0]);
+		}
+		had = team;
+	}
+	return won;
+};
