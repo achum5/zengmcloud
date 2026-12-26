@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2235,
+		date: "2026-12-26",
+		text: "Texas Tech plays its 3D home games in United Supermarkets Arena as it is this season: red seats all the way round in eight straight sides, the walk between the two lower levels, the suites and the open concourse behind them, the upper level with its corners cut open and a screen in each one, and the scoreboard with the arena's name lit over its four screens and the Double T folded round its corners, all to their real sizes and with the real section and row numbers. Some other schools with 15,000 to 18,000 seats get the same building in gray.",
+	},
+	{
 		n: 2234,
 		date: "2026-12-26",
 		text: "In real-players leagues, the Kings play their 3D home games from 1989 to 2016 in their old arena in Natomas, to its real sizes: red seats down low and blue ones behind them, the boxes of red chairs at the front of the upper level, the white roof on its blue trusses, and the real section numbers. It goes by the name it had that season: ARCO Arena, Power Balance Pavilion or Sleep Train Arena. The scoreboard over the court lists every player on the floor with his fouls and points, and the boards in the corners show rebounds, steals, blocks and shooting. The lit signs along the upper level change with the years.",

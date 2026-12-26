@@ -22574,7 +22574,7 @@ _LUB_SUITE = 113.0  # the suites' front, and its top
 _LUB_SUITE_Z = 33.3
 _LUB_WALK = 32.2  # the walk's floor at the ends
 _LUB_BACK = 136.0  # its back wall
-_LUB_FRONT = 101.2  # the upper decks' front
+_LUB_FRONT = 100.7  # the upper decks' front
 _LUB_UNDER = 38.9  # their underside
 _LUB_OUT = 141.4  # the wall behind their last row
 _LUB_ROOF = 97.0
@@ -22846,7 +22846,7 @@ def _lub_panels():
                 v = a + (b - a) * i / n
                 out += run([(part, v - 0.11, v + 0.11)], [("alum", (_LUB_IN - 0.22, 31.4), (_LUB_IN - 0.22, 38.3), "in")])
         for part, a, b in _LUB_DOORS:
-            out += run([(part, a, b)], [("suiteLight", (_LUB_IN - 0.12, 31.3), (_LUB_IN - 0.12, 38.0), "in")])
+            out += run([(part, a, b)], [("cream", (_LUB_IN - 0.12, 31.3), (_LUB_IN - 0.12, 38.0), "in")])
         # The steps up to them.
         for part, a, b in (("side", 13.6, 17.1), ("side", 45.2, 49.4), ("side", 74.7, None), ("corner", 24.4, None)):
             out += stair(part, a, b, ds - 0.6, _LUB_IN - 1.6, top[14] + 0.02, 31.2, 6)
@@ -23134,8 +23134,8 @@ def _lubbock(own):
         "FACETS": [_lub_side(_LUB_LOW["d"]), _lub_end(_LUB_LOW["d"])],
         "SEAT_W": 1.6,
         "WALL": "plain",
-        "SEAT": "#a01423",
-        "SEAT_UPPER": "#a01423",
+        "SEAT": "#7a0e1d",
+        "SEAT_UPPER": "#7a0e1d",
         "SEAT_DARK": "#17181b",
         "TREAD": "#7b7d7c",
         "RISER_L": "#6b6c6a",
@@ -23158,15 +23158,15 @@ def _lubbock(own):
         "CLOSED": {
             "across": [(0.0, _LUB_ROOF), (142.2, _LUB_ROOF)],
             "to": (163.2, 142.2),
-            "houseUp": 0.05,
-            "lit": [(0.0, 104.0, 76.0, 130.0, 24.0, 0.17), (108.0, 70.0, 76.0, 34.0, 34.0, 0.065), (145.0, 0.0, 76.0, 24.0, 60.0, 0.1), (0.0, 64.0, 72.0, 110.0, 6.0, 0.4), (105.0, 0.0, 72.0, 6.0, 50.0, 0.26)],
+            "houseUp": 0.14,
+            "lit": [(0.0, 104.0, 76.0, 130.0, 24.0, 0.08), (108.0, 70.0, 76.0, 34.0, 34.0, 0.033), (145.0, 0.0, 76.0, 24.0, 60.0, 0.05), (0.0, 64.0, 72.0, 110.0, 6.0, 0.4), (105.0, 0.0, 72.0, 6.0, 50.0, 0.26)],
             "lamps": [(x, 65.0, 74.0) for x in (3.5, 10.5, 17.5, 24.5, 31.5, 38.5, 45.5, 52.5)] + [(x, 65.0, 71.0) for x in (31.5, 38.5, 45.5, 52.5)],
         },
         # (The lamps in the suites and over the walk.)
         "WASHES": [
-            *(((47.0 + x, 25.0 + y * 115.0, 38.2), (47.0 + x, 25.0 + y * 119.0, 32.0), (28.0, 1.5), 1600.0) for x in (-62.0, -31.0, 0.0, 31.0, 62.0) for y in (-1.0, 1.0)),
-            *(((47.0 + x * 150.0, 25.0 + y, 38.2), (47.0 + x * 156.0, 25.0 + y, 32.0), (1.5, 40.0), 3000.0) for y in (-38.0, 38.0) for x in (-1.0, 1.0)),
-            *(((47.0 + p[0] * c[0], 25.0 + p[1] * c[1], 38.2), (47.0 + r[0] * c[0], 25.0 + r[1] * c[1], 33.0), (10.0, 10.0), 2500.0) for c in _LUB_ALL for t in (-30.0, -11.9) for p, r in [(_lub_t(t, 128.0), _lub_t(t, 135.0))]),
+            *(((47.0 + x, 25.0 + y * 115.0, 38.2), (47.0 + x, 25.0 + y * 119.0, 32.0), (28.0, 1.5), 120.0) for x in (-62.0, -31.0, 0.0, 31.0, 62.0) for y in (-1.0, 1.0)),
+            *(((47.0 + x * 150.0, 25.0 + y, 38.2), (47.0 + x * 156.0, 25.0 + y, 32.0), (1.5, 40.0), 230.0) for y in (-38.0, 38.0) for x in (-1.0, 1.0)),
+            *(((47.0 + p[0] * c[0], 25.0 + p[1] * c[1], 38.2), (47.0 + r[0] * c[0], 25.0 + r[1] * c[1], 33.0), (10.0, 10.0), 190.0) for c in _LUB_ALL for t in (-30.0, -11.9) for p, r in [(_lub_t(t, 128.0), _lub_t(t, 135.0))]),
         ],
         "BANNERS_BACK": 20.0,
         "BANNERS_Z": 84.0,
