@@ -750,10 +750,11 @@ export const makeRecapReel = (
 
 // A SHORTER REEL out of a reel: only the plays asked for (by their `i`),
 // cut the same way, each play's lines where they went.
-export const subReel = (
-	reel: RecapReel,
-	pick: (play: RecapPlay) => boolean,
-): RecapReel => {
+// (Or a prospect's tape, cut the same way: see scoutTape.ts.)
+export const subReel = <P extends { i: number; from: number; to: number }>(
+	reel: { events: any[]; plays: P[] },
+	pick: (play: P) => boolean,
+): { events: any[]; plays: P[] } => {
 	const picked = reel.plays.filter(pick);
 	const keep = new Set<number>();
 	for (const p of picked) {

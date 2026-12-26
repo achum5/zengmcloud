@@ -8,7 +8,10 @@ import {
 	FILM_HZ,
 	type FilmLib,
 	FOOT_N,
+	isLeap,
 	isShot,
+	LEAP_DOWN,
+	LEAP_FROM,
 	SAID_MIRROR,
 	SAID_N,
 	SAID_SIGN,
@@ -45,6 +48,9 @@ export type FilmChain = {
 	// the floor, lets go of his shot and comes down as he does in the game: how
 	// much, frames, at each of these - eased from one to the next.)
 	bend?: [at: number, by: number][];
+	// (How far off the game's path he is at every GIVE_EACH of its frames: x, y,
+	// GIVE_ONE of a foot each - see givesOver.)
+	give?: Int16Array;
 };
 // How far ahead of his frames the film is at the frame `x`.
 export const bendAt = (ch: FilmChain, x: number): number => {
@@ -65,6 +71,10 @@ export const bendAt = (ch: FilmChain, x: number): number => {
 	}
 	return 0;
 };
+
+// How far on in the film of its `s`th stretch he is at the frame `x`.
+export const onFilm = (ch: FilmChain, s: number, x: number): number =>
+	x - ch.at[s]! + bendAt(ch, x);
 
 // The film changes over this many frames either side: a trunk, heavy, over more
 // of them than arms and legs (come over as quick as they do, how far he leans
@@ -216,7 +226,7 @@ export const chainAt = (
 		}
 	}
 	out.fill(0, a, b);
-	addFilm(lib, film[i]!, x - at[i]! + bendAt(ch, x), a, b, 1, out);
+	addFilm(lib, film[i]!, onFilm(ch, i, x), a, b, 1, out);
 	// (Where the film changes, near by: the two of them brought together over
 	// it, half of what is between them each.)
 	for (let s = Math.max(1, i - 3); s < at.length; s++) {
@@ -231,9 +241,8 @@ export const chainAt = (
 		const slow = seamAt(by, SEAM.trunk);
 		OLD.fill(0, a, b);
 		NEW.fill(0, a, b);
-		const bent = bendAt(ch, at[s]!);
-		addFilm(lib, film[s - 1]!, at[s]! - at[s - 1]! + bent, a, b, 1, OLD);
-		addFilm(lib, film[s]!, bent, a, b, 1, NEW);
+		addFilm(lib, film[s - 1]!, onFilm(ch, s - 1, at[s]!), a, b, 1, OLD);
+		addFilm(lib, film[s]!, onFilm(ch, s, at[s]!), a, b, 1, NEW);
 		for (let k = a; k < b; k++) {
 			const gap = OLD[k]! - NEW[k]!;
 			out[k] = out[k]! + (ROUND[k] ? wrap(gap) : gap) * (TRUNK[k] ? slow : w);
@@ -339,9 +348,10 @@ type Bend = [at: number, by: number];
 // (The film on then - as filmed, not its mirror image - and how far on in it.)
 const filmThen = (
 	lib: FilmLib,
-	{ at, film }: FilmChain,
+	ch: FilmChain,
 	x: number,
 ): { j: number; on: number; mir: boolean } => {
+	const { at, film } = ch;
 	let i = at.length - 1;
 	while (i > 0 && at[i]! > x) {
 		i--;
@@ -381,6 +391,55 @@ export const shotBends = (
 		[when.off, off],
 		[when.go, mid],
 		[when.land, land],
+	];
+};
+// (Up in any other jump: off the floor, and down again.)
+const leapOn = (
+	lib: FilmLib,
+	film: number,
+): { off: number; land: number } | undefined => {
+	const { down, beat, end } = lib;
+	if (!isLeap(down[film]! >> 4)) {
+		return undefined;
+	}
+	const on = (j: number) => (beat[j]! * BEATS) / 256;
+	const near = (j: number) =>
+		j >= 0 && end[j] === end[film] && isLeap(down[j]! >> 4);
+	let a = film;
+	while (on(a) > LEAP_FROM && near(a - 1) && on(a - 1) < on(a)) {
+		a--;
+	}
+	while (on(a) <= LEAP_FROM && near(a + 1) && on(a + 1) <= LEAP_FROM) {
+		a++;
+	}
+	let b = a;
+	while (on(b) < LEAP_DOWN && near(b + 1) && on(b + 1) > on(b)) {
+		b++;
+	}
+	return on(a) <= LEAP_FROM && on(b) >= LEAP_DOWN
+		? { off: a + LEAP_FROM - on(a), land: b - on(b) + LEAP_DOWN }
+		: undefined;
+};
+export const leapBends = (
+	lib: FilmLib,
+	ch: FilmChain,
+	when: { off: number; land: number },
+): Bend[] => {
+	const there = filmThen(lib, ch, (when.off + when.land) / 2);
+	const leap = leapOn(lib, there.j);
+	if (!leap) {
+		return [];
+	}
+	// (Where that film is as he leaves the floor and as he is back on it, him
+	// going on in it as filmed.)
+	const by = there.on - (when.off + when.land) / 2;
+	const off = keep(leap.off - by - when.off, BEND_MOST);
+	const land = keep(leap.land - by - when.land, BEND_MOST);
+	const most = (when.land - when.off) / 3;
+	const mid = (off + land) / 2;
+	return [
+		[when.off, mid + keep(off - mid, most / 2)],
+		[when.land, mid + keep(land - mid, most / 2)],
 	];
 };
 // (And a pass into his hands, or out of them - on film of one: how far off that
@@ -432,6 +491,213 @@ export type FootSpot = {
 	lift: number;
 	roll: number;
 };
+// THE GIVE IN HIS PATH. The game's path is the one he goes; the man on film went
+// one much like it, never the very same: a little sooner off, a little longer
+// about a turn. Held to the game's to the inch, his feet - that stay where they
+// are put - would trail off behind his hips and be yanked after them. So he goes
+// as the film does from moment to moment, and comes back to the game's path over
+// the next second or so: never more than inches off it, `most` at the most,
+// and less the more his very place matters (`firm`, at each frame: 1 as a rule).
+export const GIVE = { most: 0.55, back: 0.09 };
+export const GIVE_EACH = 2;
+const GIVE_ONE = 1 / 256;
+const GIVE_TOP = 511;
+// (So many of them, for so many frames.)
+export const givesLong = (n: number): number =>
+	Math.floor((n + GIVE_EACH - 2) / GIVE_EACH) + 1;
+export const givesOver = (
+	lib: FilmLib,
+	ch: FilmChain,
+	// (Where the game has him at a frame of it, one before the first and one
+	// after the last too.)
+	him: (x: number, out: Placed) => void,
+	firm: (x: number) => number,
+): Int16Array => {
+	const { n, at, film, size } = ch;
+	const by = new Float64Array(2 * n);
+	const was: Placed = { x: 0, y: 0, yaw: 0 };
+	const here: Placed = { x: 0, y: 0, yaw: 0 };
+	const next: Placed = { x: 0, y: 0, yaw: 0 };
+	const { go } = lib;
+	// (How far the film `s` goes at the frame `x`: forward, to his left.)
+	const goes = (s: number, x: number): number => {
+		const mir = film[s]! >= lib.n;
+		const j = mir ? film[s]! - lib.n : film[s]!;
+		const q = Math.max(0, Math.min(lib.end[j]!, j + x - at[s]!));
+		const k = lib.end[q] === lib.end[j] ? q : j;
+		goes.left = go[2 * k + 1]! * (mir ? -1 : 1);
+		return go[2 * k]!;
+	};
+	goes.left = 0;
+	him(-1, was);
+	him(0, here);
+	let s = 0;
+	for (let x = 0; x < n; x++) {
+		him(x + 1, next);
+		while (s + 1 < at.length && at[s + 1]! <= x) {
+			s++;
+		}
+		let f = goes(s, x);
+		let l = goes.left;
+		for (const [o, w] of [
+			[s - 1, x - at[s]!],
+			[s + 1, (at[s + 1] ?? Infinity) - x - 1],
+		] as const) {
+			// (The film changing: the two of them brought together over it.)
+			const share = w < 2 && at[o] !== undefined ? 0.5 - (w + 0.5) / 5 : 0;
+			if (share > 0) {
+				const a = goes(o, x);
+				f += (a - f) * share;
+				l += (goes.left - l) * share;
+			}
+		}
+		const k = lib.head.go * size;
+		const c = Math.cos(here.yaw);
+		const sn = Math.sin(here.yaw);
+		by[2 * x] = (f * c + l * sn) * k - (next.x - was.x) / 2;
+		by[2 * x + 1] = (f * sn - l * c) * k - (next.y - was.y) / 2;
+		was.x = here.x;
+		was.y = here.y;
+		here.x = next.x;
+		here.y = next.y;
+		here.yaw = next.yaw;
+	}
+	// (All of it at once, a row for each frame: as near to going as the film does
+	// from each to the next as leaves him near enough. Twice more, held firmer
+	// wherever that was too far off.)
+	const out = new Float64Array(2 * n);
+	const hold = Float64Array.from(
+		{ length: n },
+		(_, x) => GIVE.back * GIVE.back * firm(x),
+	);
+	const c = new Float64Array(n);
+	const d = new Float64Array(2 * n);
+	const most = GIVE.most * size;
+	for (let round = 0; round < 3; round++) {
+		for (let x = 0; x < n; x++) {
+			const first = x === 0 ? 0 : 1;
+			const last = x === n - 1 ? 0 : 1;
+			const m = first + last + hold[x]! + (first ? c[x - 1]! : 0);
+			c[x] = -last / m;
+			for (const k of [0, 1]) {
+				const i = 2 * x + k;
+				const b =
+					(first ? (by[i - 2]! + by[i]!) / 2 : 0) -
+					(last ? (by[i]! + by[i + 2]!) / 2 : 0);
+				d[i] = (b + (first ? d[i - 2]! : 0)) / m;
+			}
+		}
+		let far = false;
+		for (let x = n - 1; x >= 0; x--) {
+			for (const k of [0, 1]) {
+				const i = 2 * x + k;
+				out[i] = d[i]! - (x === n - 1 ? 0 : c[x]! * out[i + 2]!);
+			}
+			const off = Math.sqrt(
+				out[2 * x]! * out[2 * x]! + out[2 * x + 1]! * out[2 * x + 1]!,
+			);
+			if (off > most) {
+				far = true;
+				hold[x] = hold[x]! * (off / most) * (off / most) * 1.5;
+			}
+		}
+		if (!far) {
+			break;
+		}
+	}
+	return Int16Array.from({ length: 2 * givesLong(n) }, (_, i) => {
+		const v = out[2 * Math.min(n - 1, (i >> 1) * GIVE_EACH) + (i & 1)]!;
+		return Math.max(-GIVE_TOP, Math.min(GIVE_TOP, Math.round(v / GIVE_ONE)));
+	});
+};
+// (Off it at `t`: into `out`, on top of what is there.)
+export const addGive = (
+	ch: FilmChain,
+	t: number,
+	out: { x: number; y: number },
+): void => {
+	const { give, n } = ch;
+	if (!give) {
+		return;
+	}
+	const x = Math.max(0, Math.min(n - 1, (t - ch.t0) / FILM_MS)) / GIVE_EACH;
+	const i = Math.floor(x);
+	const f = x - i;
+	const last = give.length / 2 - 1;
+	const at = (j: number, k: number) =>
+		give[2 * Math.max(0, Math.min(last, j)) + k]! * GIVE_ONE;
+	const curve = (k: number) => {
+		const b = at(i, k);
+		if (f === 0) {
+			return b;
+		}
+		const a = at(i - 1, k);
+		const c = at(i + 1, k);
+		const d = at(i + 2, k);
+		return (
+			b +
+			0.5 *
+				f *
+				(c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
+		);
+	};
+	out.x += curve(0);
+	out.y += curve(1);
+};
+
+// (Two parts' film, the one on from the other at `at`: over from the one's to
+// the other's round about then.)
+const GIVE_OVER = 200;
+export const givesJoined = (
+	a: FilmChain,
+	b: FilmChain,
+	at: number,
+	{ t0, n }: FilmChain,
+): Int16Array => {
+	const out = new Int16Array(2 * givesLong(n));
+	const one = { x: 0, y: 0 };
+	const two = { x: 0, y: 0 };
+	for (let i = 0; i < out.length; i += 2) {
+		const t = t0 + (i / 2) * GIVE_EACH * FILM_MS;
+		one.x = one.y = two.x = two.y = 0;
+		addGive(a, t, one);
+		addGive(b, t, two);
+		const w = smooth((t - at + GIVE_OVER) / (2 * GIVE_OVER));
+		out[i] = Math.round((one.x + (two.x - one.x) * w) / GIVE_ONE);
+		out[i + 1] = Math.round((one.y + (two.y - one.y) * w) / GIVE_ONE);
+	}
+	return out;
+};
+// (Kept with the game: four numbers of them in one.)
+const GIVE_WIDE = 2 * (GIVE_TOP + 1);
+export const givesPacked = ({ give }: FilmChain): number[] => {
+	const out: number[] = [];
+	for (let i = 0; give && i < give.length; i += 4) {
+		let v = 0;
+		for (let k = 3; k >= 0; k--) {
+			v = v * GIVE_WIDE + (give[i + k] ?? 0) + GIVE_TOP + 1;
+		}
+		out.push(v);
+	}
+	return out;
+};
+export const givesRead = (
+	a: Float64Array,
+	from: number,
+	n: number,
+): Int16Array => {
+	const out = new Int16Array(2 * givesLong(n));
+	for (let i = 0; i < out.length; i += 4) {
+		let v = a[from + i / 4]!;
+		for (let k = 0; k < 4 && i + k < out.length; k++) {
+			const rest = Math.floor(v / GIVE_WIDE);
+			out[i + k] = v - rest * GIVE_WIDE - GIVE_TOP - 1;
+			v = rest;
+		}
+	}
+	return out;
+};
+
 const READ = new Float64Array(READS);
 // Where the film alone has that foot at `t`, him there.
 export const filmFoot = (
@@ -579,6 +845,46 @@ const tidy = (d: Uint8Array): void => {
 		}
 	}
 };
+// NOR IS A FOOT LEFT BEHIND. As filmed it stays where it is put; under a man
+// going a little quicker than that one did, or drifting where that one stood, it
+// would be further and further from under him. Down for as long as it is within
+// `off` of itself (typical feet) as filmed, and turned no more than `turn`, and
+// then up: a step on its way sooner, a man stood where he is with small steps
+// after himself, a foot at a time.
+const STAYS = {
+	off: 0.6,
+	turn: 0.9,
+	// (Up on its toes, less flat on the floor than so much: that far. And at
+	// least so long down, half frames; a step after himself so long, looked for
+	// so far back; and a stand from so long on.)
+	toes: 0.9,
+	flat: 0.3,
+	least: 3,
+	step: 6,
+	look: 14,
+	long: 15,
+};
+const SWINGS = {
+	// (No step at all: so near, so soon after, so low, so little turned.)
+	near: 0.25,
+	blink: 6,
+	low: 0.12,
+	turn: 0.3,
+	// (At least so long up, half frames, and no quicker than so fast past his own
+	// hips, feet a second. Up so high for so far, no more than that.)
+	least: 4,
+	pace: 14,
+	by: 0.08,
+	high: 0.3,
+};
+type Stand = {
+	a: number;
+	b: number;
+	x: number;
+	y: number;
+	yaw: number;
+	up?: number;
+};
 export const stepsOn = (
 	lib: FilmLib,
 	ch: FilmChain,
@@ -588,7 +894,7 @@ export const stepsOn = (
 	const { n, at, film } = ch;
 	const halves = n * 2;
 	const downs = [new Uint8Array(halves), new Uint8Array(halves)] as const;
-	// (Up in his jump shot.)
+	// (Up in his jump shot, or any other jump.)
 	const leaps = new Uint8Array(halves);
 	for (const [s, a] of at.entries()) {
 		const to = at[s + 1] ?? n;
@@ -596,10 +902,10 @@ export const stepsOn = (
 		const j = mir ? film[s]! - lib.n : film[s]!;
 		const end = lib.end[j]!;
 		for (let h = a * 2; h < to * 2; h++) {
-			const on = h - a * 2 + Math.round(2 * bendAt(ch, h / 2));
+			const on = Math.round(2 * onFilm(ch, s, h / 2));
 			const q = Math.max(0, Math.min(end, j + (on >> 1)));
 			const bits = lib.down[lib.end[q] === end ? q : j]!;
-			leaps[h] = isShot(bits >> 4) ? 1 : 0;
+			leaps[h] = isShot(bits >> 4) || isLeap(bits >> 4) ? 1 : 0;
 			for (const foot of [0, 1] as const) {
 				const b = (mir ? 1 - foot : foot) * 2 + (on & 1);
 				downs[foot][h] = (bits >> b) & 1;
@@ -619,49 +925,241 @@ export const stepsOn = (
 		out[3] = spot.y;
 		out[4] = spot.lift;
 	});
-	const one = (foot: 0 | 1): FootStep[] => {
+	// (Each foot at each half frame as filmed, him there: read once.)
+	const spots = [new Float64Array(halves * 5), new Float64Array(halves * 5)];
+	spots[0]!.fill(Number.NaN);
+	spots[1]!.fill(Number.NaN);
+	const X = 0;
+	const Y = 1;
+	const YAW = 2;
+	const UP = 3;
+	const FLAT = 4;
+	const spotOf = (foot: 0 | 1, h: number): Float64Array => {
+		const at = spots[foot]!;
+		if (Number.isNaN(at[h * 5]!)) {
+			him(h, here);
+			filmFoot(lib, ch, foot, ch.t0 + (h * FILM_MS) / 2, here, spot);
+			const up = (spot.roll * 55) / 15;
+			at[h * 5 + X] = spot.x;
+			at[h * 5 + Y] = spot.y;
+			at[h * 5 + YAW] = spot.yaw;
+			at[h * 5 + UP] = spot.lift;
+			// (Where it is flat on the floor counts for most.)
+			at[h * 5 + FLAT] = 1 / (1 + up * up * (1 + up * up)) + 0.05;
+		}
+		return at;
+	};
+	const { size } = ch;
+	// (How far on from `a`, `to` at the most, that foot stays in about the one
+	// place as filmed.)
+	const stays = (foot: 0 | 1, a: number, to: number): number => {
+		let x0 = Infinity;
+		let x1 = -Infinity;
+		let y0 = Infinity;
+		let y1 = -Infinity;
+		let r0 = 0;
+		let r1 = 0;
+		let first = Number.NaN;
+		for (let h = a; h < to; h++) {
+			const at = spotOf(foot, h);
+			const most =
+				(at[h * 5 + FLAT]! < STAYS.flat ? STAYS.toes : STAYS.off) * size;
+			x0 = Math.min(x0, at[h * 5 + X]!);
+			x1 = Math.max(x1, at[h * 5 + X]!);
+			y0 = Math.min(y0, at[h * 5 + Y]!);
+			y1 = Math.max(y1, at[h * 5 + Y]!);
+			if (Number.isNaN(first)) {
+				first = at[h * 5 + YAW]!;
+			}
+			const r = wrap(at[h * 5 + YAW]! - first);
+			r0 = Math.min(r0, r);
+			r1 = Math.max(r1, r);
+			const dx = x1 - x0;
+			const dy = y1 - y0;
+			if (dx * dx + dy * dy > most * most || r1 - r0 > STAYS.turn) {
+				return h;
+			}
+		}
+		return to;
+	};
+	const one = (foot: 0 | 1): Stand[] => {
 		const d = downs[foot];
-		const out: FootStep[] = [];
+		const o = downs[1 - foot]!;
+		const out: Stand[] = [];
+		const put = (a: number, b: number) => {
+			let w = 0;
+			let x = 0;
+			let y = 0;
+			let turned = 0;
+			const at = spotOf(foot, a);
+			const first = at[a * 5 + YAW]!;
+			for (let h = a; h < b; h++) {
+				spotOf(foot, h);
+				const k = at[h * 5 + FLAT]!;
+				w += k;
+				x += at[h * 5 + X]! * k;
+				y += at[h * 5 + Y]! * k;
+				turned += wrap(at[h * 5 + YAW]! - first) * k;
+			}
+			out.push({ a, b, x: x / w, y: y / w, yaw: first + turned / w });
+		};
 		let i = 0;
 		while (i < halves) {
 			let j = i;
 			while (j < halves && d[j] === d[i]) {
 				j++;
 			}
-			if (d[i] === 1) {
-				// (Where it is flat on the floor counts for most.)
-				let w = 0;
-				let x = 0;
-				let y = 0;
-				let turned = 0;
-				let first = 0;
-				for (let h = i; h < j; h++) {
-					him(h, here);
-					filmFoot(lib, ch, foot, ch.t0 + (h * FILM_MS) / 2, here, spot);
-					const up = (spot.roll * 55) / 15;
-					const k = 1 / (1 + up * up * (1 + up * up)) + 0.05;
-					if (h === i) {
-						first = spot.yaw;
+			if (d[i] !== 1) {
+				i = j;
+				continue;
+			}
+			const till = stays(foot, i, j);
+			if (till === j) {
+				put(i, j);
+			} else if (j - i < STAYS.long) {
+				// (A step of a man going on, longer down than he can be over it: as
+				// much of it as it stays in, the flattest of it - up sooner, or down
+				// later.)
+				let best = 0;
+				let from = i;
+				let to = till;
+				for (let a = i; a < j; a++) {
+					const b = stays(foot, a, j);
+					let sum = 0;
+					for (let h = a; h < b; h++) {
+						sum += spotOf(foot, h)[h * 5 + FLAT]!;
 					}
-					w += k;
-					x += spot.x * k;
-					y += spot.y * k;
-					turned += wrap(spot.yaw - first) * k;
+					if (sum > best) {
+						best = sum;
+						from = a;
+						to = b;
+					}
+					if (b === j) {
+						break;
+					}
 				}
-				out.push({
-					foot,
-					t0: ch.t0 + (i * FILM_MS) / 2,
-					t1: ch.t0 + ((j - 1) * FILM_MS) / 2,
-					x: x / w,
-					y: y / w,
-					yaw: first + turned / w,
-				});
+				while (to - from < STAYS.least && (from > i || to < j)) {
+					if (to < j) {
+						to++;
+					} else {
+						from--;
+					}
+				}
+				d.fill(0, i, from);
+				d.fill(0, to, j);
+				put(from, to);
+			} else {
+				// (Stood as filmed, but going on, or round, as he does: small steps
+				// after himself, the other foot on the floor through each.)
+				let a = i;
+				for (;;) {
+					const b = stays(foot, a, j);
+					if (b === j) {
+						put(a, j);
+						break;
+					}
+					let e = Math.max(b, a + STAYS.least);
+					for (let q = e; q > Math.max(a + STAYS.least, e - STAYS.look); q--) {
+						let on = true;
+						for (let h = q - 1; h <= q + STAYS.step && on; h++) {
+							on = h < 0 || h >= halves || o[h] === 1;
+						}
+						if (on) {
+							e = q;
+							break;
+						}
+					}
+					put(a, Math.min(e, j));
+					if (j - e < STAYS.step + STAYS.least) {
+						d.fill(0, Math.min(e, j), j);
+						break;
+					}
+					d.fill(0, e, e + STAYS.step);
+					a = e + STAYS.step;
+				}
 			}
 			i = j;
 		}
 		return out;
 	};
-	return [one(0), one(1)];
+	// (Never over from one step to the next quicker than a leg swings; nor up at
+	// all for next to nothing.)
+	const swung = (foot: 0 | 1, all: Stand[]): FootStep[] => {
+		const out: Stand[] = [];
+		const from: Placed = { x: 0, y: 0, yaw: 0 };
+		const steps: FootStep[] = [];
+		for (const n of all) {
+			const s = out.at(-1);
+			let up = 0;
+			if (s) {
+				const far = Math.sqrt(
+					(n.x - s.x) * (n.x - s.x) + (n.y - s.y) * (n.y - s.y),
+				);
+				let peak = 0;
+				for (let h = s.b; h < n.a; h++) {
+					peak = Math.max(peak, spotOf(foot, h)[h * 5 + UP]!);
+				}
+				if (
+					far < SWINGS.near * size &&
+					n.a - s.b <= SWINGS.blink &&
+					peak < SWINGS.low * size &&
+					Math.abs(wrap(n.yaw - s.yaw)) < SWINGS.turn
+				) {
+					const k = (n.b - n.a) / (n.b - n.a + s.b - s.a);
+					s.x += (n.x - s.x) * k;
+					s.y += (n.y - s.y) * k;
+					s.yaw += wrap(n.yaw - s.yaw) * k;
+					s.b = n.b;
+					continue;
+				}
+				for (;;) {
+					him(s.b, from);
+					him(n.a, here);
+					const x = n.x - s.x - (here.x - from.x);
+					const y = n.y - s.y - (here.y - from.y);
+					const need = Math.max(
+						SWINGS.least,
+						(Math.sqrt(x * x + y * y) * 2 * FILM_HZ) / (SWINGS.pace * size),
+					);
+					if (n.a - s.b >= need) {
+						break;
+					}
+					const sHas = s.b - s.a - STAYS.least;
+					const nHas = n.b - n.a - STAYS.least;
+					if (sHas <= 0 && nHas <= 0) {
+						break;
+					}
+					if (sHas >= nHas) {
+						s.b--;
+					} else {
+						n.a++;
+					}
+				}
+				up = Math.max(
+					0,
+					Math.min(SWINGS.high, SWINGS.low + SWINGS.by * (far / size)) * size -
+						peak,
+				);
+			}
+			out.push(n);
+			n.up = up;
+		}
+		for (const { a, b, x, y, yaw, up } of out) {
+			steps.push({
+				foot,
+				t0: ch.t0 + (a * FILM_MS) / 2,
+				t1: ch.t0 + ((b - 1) * FILM_MS) / 2,
+				x,
+				y,
+				yaw,
+				...(up ? { up } : {}),
+			});
+		}
+		return steps;
+	};
+	const r = one(0);
+	const l = one(1);
+	return [swung(0, r), swung(1, l)];
 };
 
 // WHAT HIS LEGS TAKE TO GET TO WHERE HIS FEET ARE PUT. A foot down further off
@@ -671,7 +1169,7 @@ export const stepsOn = (
 // again after: so neither his heel nor his hips are thrown up or down in a
 // frame. (A typical man's feet; his leg, near straight.)
 export const LEG = 3.05;
-const REACHES = LEG * 0.988;
+const REACHES = LEG * 0.975;
 export const HIP_OUT = 0.37;
 export const TOE = 0.73;
 const HEEL = 0.3;
@@ -816,29 +1314,44 @@ export const fitStep = (
 };
 const smooth = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 // (Over so long, ms, before it is down and after.)
-export const HEEL_MS = 130;
+export const HEEL_MS = 170;
 export const SINK_MS = 220;
+// (Each of the three of them eased in and out over that long at least: a step
+// down for a tenth of a second has all three at once, near enough.)
+const STANDS_LONG = 1e5;
 const through = (
 	v: readonly [number, number, number],
 	s: FootStep,
 	t: number,
 	ease: number,
 ): number => {
-	if (t <= s.t0) {
-		return v[0] * smooth(1 - (s.t0 - t) / ease);
+	const half = Math.min(STANDS_LONG, s.t1 - s.t0) / 2;
+	const over = Math.max(ease, half);
+	let sum = 0;
+	let all = 0;
+	for (const [i, by] of v.entries()) {
+		const b = smooth(1 - Math.abs(t - s.t0 - i * half) / over);
+		const b4 = b * b * b * b;
+		all += b4;
+		sum += b4 * by * by * by * by;
 	}
-	if (t >= s.t1) {
-		return v[2] * smooth(1 - (t - s.t1) / ease);
+	if (sum <= 0) {
+		return 0;
 	}
-	const u = (t - s.t0) / Math.max(1, s.t1 - s.t0);
-	return u < 0.5
-		? v[0] + (v[1] - v[0]) * smooth(u * 2)
-		: v[1] + (v[2] - v[1]) * smooth(u * 2 - 1);
+	return Math.sqrt(
+		Math.sqrt(sum / (t > s.t0 && t < s.t1 ? Math.min(1, all) : 1)),
+	);
 };
 
 // His foot at `t` on his steps: put where they have it while it is down, and
 // swung between as the film has it, over from the one spot to the next. `sink`:
 // how much further down his hips are for it.
+// (So much of its way through is it off the spot it was left on, or over to the
+// next: this long at the least, ms. And how fast it was going, over so long: no
+// foot trails after him, its leg drawn out dead straight.)
+const SWUNG_OFF = 0.4;
+const SWUNG_LEAST = 130;
+const SWUNG_ON = 90;
 export type FootDone = FootSpot & { down: boolean; sink: number };
 export const footOnSteps = (
 	lib: FilmLib,
@@ -872,15 +1385,33 @@ export const footOnSteps = (
 		const b = next?.in ?? was?.out;
 		if (a && b) {
 			// (From the one to the other, setting off and coming in as fast as each
-			// was changing: so a foot leaves the floor from rest and comes down to it.)
+			// was changing: so a foot leaves the floor from rest and comes down to it.
+			// Soon where the film has it, off the spot it was left on behind him -
+			// its leg not drawn out straight after him and let go - and only then
+			// over to the next.)
 			const p = u * u * (3 - 2 * u);
-			const k = s && n ? ms / 1000 : 0;
-			const ka = u * (1 - u) * (1 - u) * k;
-			const kb = -u * u * (1 - u) * k;
-			out.x += a[0] + (b[0] - a[0]) * p + a[4] * ka + b[4] * kb;
-			out.y += a[1] + (b[1] - a[1]) * p + a[5] * ka + b[5] * kb;
-			out.yaw += a[2] + wrap(b[2] - a[2]) * p + a[6] * ka + b[6] * kb;
-			out.lift = Math.max(0, out.lift + a[3] + (b[3] - a[3]) * p);
+			const own =
+				s && n ? Math.min(1, Math.max(SWUNG_OFF, SWUNG_LEAST / ms)) : 1;
+			const v = Math.min(1, u / own);
+			const w = Math.max(0, 1 - (1 - u) / own);
+			const pa = 1 - v * v * (3 - 2 * v);
+			const pb = w * w * (3 - 2 * w);
+			// (How fast it was going, gone sooner still.)
+			const c = Math.min(SWUNG_ON, ms * own);
+			const va = s && n ? Math.min(1, (t - s.t1) / c) : 1;
+			const vb = s && n ? Math.min(1, (n.t0 - t) / c) : 1;
+			const ka = (va * (1 - va) * (1 - va) * c) / 1000;
+			const kb = (-vb * (1 - vb) * (1 - vb) * c) / 1000;
+			out.x += a[0] * pa + b[0] * pb + a[4] * ka + b[4] * kb;
+			out.y += a[1] * pa + b[1] * pb + a[5] * ka + b[5] * kb;
+			out.yaw += a[2] * pa + wrap(b[2]) * pb + a[6] * ka + b[6] * kb;
+			out.lift = Math.max(0, out.lift + a[3] * pa + b[3] * pb);
+			// (Up off the floor for it, that foot stood as filmed: see stepsOn.)
+			if (n?.up !== undefined && s) {
+				const w = u * (1 - u);
+				out.lift += n.up * 16 * w * w;
+				out.roll += (n.up / ch.size) * 6.75 * w * (1 - u);
+			}
 			// (And round whoever is by him: see beside.ts.)
 			if (n?.round !== undefined && s) {
 				const w = Math.sin(Math.PI * p);

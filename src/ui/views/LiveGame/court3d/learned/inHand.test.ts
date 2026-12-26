@@ -16,6 +16,7 @@ import {
 	tillDown,
 } from "./inHand.ts";
 import { type Nets, parseNets } from "./nets.ts";
+import { boardOutOf, boardOutRow } from "./throwFrom.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let N: Nets;
@@ -136,3 +137,14 @@ test("in the engine he is held to his feet till he puts it down", () => {
 	expect(still / with1).toBeGreaterThan(0.3);
 	expect(still / with1).toBeLessThan(0.65);
 }, 240_000);
+
+test("down with an offensive board he goes out from the rim with it", () => {
+	expect(goOdds({ ...stood, board: true })).toBeGreaterThan(2 * goOdds(stood));
+	// (Laid to throw it from farther out than he got it, the longer he has it.)
+	const more = (dt: number, further: number) =>
+		boardOutOf(boardOutRow(dt), further) - boardOutOf(boardOutRow(dt), 0);
+	expect(more(0.5, 15)).toBe(0);
+	expect(more(1.1, 6)).toBeGreaterThan(1);
+	expect(more(2.5, 16)).toBeGreaterThan(2);
+	expect(more(2.5, -5)).toBeLessThan(0.5);
+});

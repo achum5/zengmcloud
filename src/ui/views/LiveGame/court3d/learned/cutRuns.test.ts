@@ -239,6 +239,7 @@ test("he sets off when his man goes to help, off a screen, and on his way in alr
 		do: 5,
 		db: 12,
 		scr: 99,
+		oth: 20,
 	};
 	for (const first of [false, true]) {
 		const p = setsOff(at, first);
@@ -249,6 +250,27 @@ test("he sets off when his man goes to help, off a screen, and on his way in alr
 		expect(setsOff({ ...at, r: 26 }, first)).toBeLessThan(p);
 	}
 	expect(setsOff({ ...at, scr: 4 }, true)).toBeGreaterThan(setsOff(at, true));
+	const odds = (p: number) => p / (1 - p);
+	for (const first of [false, true]) {
+		// (Out of the corner he hardly ever goes; from as far off the rim out
+		// front he does.)
+		const far = { ...at, r: 23.5 };
+		expect(odds(setsOff({ ...far, wa: 88 }, first))).toBeLessThan(
+			0.3 * odds(setsOff({ ...far, wa: 20 }, first)),
+		);
+		// (Nor with another of them in there, or as good as.)
+		expect(setsOff({ ...at, oth: 5 }, first)).toBeLessThan(
+			0.8 * setsOff({ ...at, oth: 24 }, first),
+		);
+		// (And where he is laid for the shot, he goes: in by the rim or not.)
+		expect(odds(setsOff({ ...at, end: 5 }, first))).toBeGreaterThan(
+			5 * odds(setsOff({ ...at, end: 24 }, first)),
+		);
+	}
+	// (The first of them in there goes far sooner than a second.)
+	expect(setsOff({ ...at, rt: 8, oth: 14 }, false)).toBeLessThan(
+		0.3 * setsOff({ ...at, rt: 8, oth: 20 }, false),
+	);
 	// (And the ball on its way in, not staying out.)
 	for (const first of [false, true]) {
 		const out = { ...at, rh: 20 };
@@ -257,7 +279,6 @@ test("he sets off when his man goes to help, off a screen, and on his way in alr
 		);
 	}
 	// (Going in as the ball starts in, he is on it: by the odds.)
-	const odds = (p: number) => p / (1 - p);
 	expect(odds(setsOff({ ...at, vin: 9 }, true))).toBeGreaterThan(
 		10 * odds(setsOff(at, true)),
 	);

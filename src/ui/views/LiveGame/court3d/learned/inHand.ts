@@ -76,6 +76,9 @@ const SOON = [2.77, 2.72, 3.21, 3.22, 3.39, 3.16, 2.3];
 // floor stops to see what he has, 22. (16,900 catches.)
 const THROWN_AT = [2, 4.7, 6.2, 8, 10.5, 14, 19, 30];
 const THROWN = [0.87, 0.36, 0.15, 0.18, -0.43, -0.5, -0.12, 0];
+// (And down with an offensive board he is off with it sooner than a man thrown
+// it: so much likelier. See throwFrom.ts BOARD_OUT.)
+const BOARD = 1.6;
 
 export type InHand = {
 	// Had it (s), till it leaves him (s).
@@ -93,6 +96,8 @@ export type InHand = {
 	screen?: number;
 	// How far it was thrown to him (ft): not a pass, undefined.
 	thrown?: number;
+	// Down with an offensive board, his first pass still to come.
+	board?: boolean;
 };
 
 export const goOdds = (a: InHand): number => {
@@ -101,6 +106,7 @@ export const goOdds = (a: InHand): number => {
 		a.screen !== undefined && a.screen >= 0 && a.screen <= SCREEN_SOON;
 	const z =
 		REST +
+		(a.board ? BOARD : 0) +
 		along(SINCE_AT, SINCE, a.since) +
 		along(LEFT_AT, LEFT, left) +
 		along(WHOLE_AT, WHOLE, a.since + left) +

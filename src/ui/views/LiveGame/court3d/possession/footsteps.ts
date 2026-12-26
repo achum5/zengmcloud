@@ -50,6 +50,9 @@ export type FootStep = {
 	// On its way there it goes round the next man's leg: how far out of its way
 	// halfway, packed (see legRoom.ts packGoes).
 	round?: number;
+	// Going by film that stood on that foot then: lifted this much higher than
+	// that on its way there (see film/chain.ts stepsOn).
+	up?: number;
 };
 
 // How he is going about it: stood, or stepping forward (walking, running),

@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2267,
+		n: 2270,
 		date: "2026-12-26",
 		text: "Maryland's arena is in 3D: the Xfinity Center in College Park as it is this season, with the student wall behind the right basket, the new scoreboard at its real size, the club armchairs behind the other basket, and its real section, row and seat numbers.",
+	},
+	{
+		n: 2269,
+		date: "2026-12-26",
+		text: "Every draft prospect in college has a scouting report: his strengths and weaknesses with his ratings, his shooting by zone, a pro comparison, and his own plays that show each one, in 3D from the games he played. It's on his page, and in Draft Scouting under the arrow by his name. Plays are kept from the games played from now on.",
+	},
+	{
+		n: 2268,
+		date: "2026-12-26",
+		text: "In 3D games, teammates give the man with the ball more room near the rim, close to as much as in the NBA. When he drives, one of them still cuts in behind him, but two at once is much rarer, and men in the corner stay there. After an offensive rebound, the rebounder moves out from under the rim with it more often.",
+	},
+	{
+		n: 2267,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, got a big update: players throw and catch the ball with their hands on it, a jump shot is one real shot from start to finish, and feet stay where they land.",
 	},
 	{
 		n: 2266,

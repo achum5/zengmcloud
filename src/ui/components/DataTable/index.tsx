@@ -137,6 +137,8 @@ export type DataTableRow<Type extends MetadataType = undefined> = {
 	// processRows, which reads it off the row's own ratings where a page
 	// doesn't say.
 	coarseExempt?: boolean;
+	// Opened under the row, as wide as what's on the screen of the table.
+	expanded?: ReactNode;
 };
 
 export type StickyCols = 0 | 1 | 2 | 3;

@@ -62,6 +62,12 @@ import {
 	cutCollegeReels,
 	saveCollegeRecapReels,
 } from "./recapReels.ts";
+import {
+	cutScoutTapes,
+	saveScoutTapes,
+	scoutedGame,
+	scoutWants,
+} from "./scouting.ts";
 import type { RecapReel } from "../../../common/recapReel.ts";
 import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
 
@@ -203,7 +209,7 @@ const collegeLeague = (
 	{
 		season,
 		live,
-		cut,
+		shown,
 		replayRules,
 		withReplay,
 		prospectRanks,
@@ -211,7 +217,8 @@ const collegeLeague = (
 	}: {
 		season: number;
 		live: number | undefined;
-		cut: Map<number, RecapReel>;
+		// The games with plays kept, for the recap video or a prospect's tape.
+		shown: ReadonlySet<number>;
 		replayRules: CollegeReplayRules;
 		withReplay: Set<number>;
 		prospectRanks: ReadonlyMap<number, number> | undefined;
@@ -326,10 +333,10 @@ const collegeLeague = (
 					feats: collegeGame.teams.some((t) => t.playerFeat) ? 1 : 0,
 					clutchPlays: result.clutchPlays.length,
 				});
-			// (Every line for the recap video's: its cards and court show
-			// them.)
+			// (Every line for the recap video's and a prospect's tape: their
+			// cards and court show them.)
 			const detail =
-				scheduled.gid === live || cut.has(scheduled.gid)
+				scheduled.gid === live || shown.has(scheduled.gid)
 					? "full"
 					: gameDetail(scheduled);
 			if (detail === "slim" && !keepReplay) {
@@ -391,6 +398,15 @@ export const simCollegeGames = async (
 	);
 	const keepsPlays = (gid: number) =>
 		gid === live || !!reels?.has(gid) || withReplay.has(gid);
+	// The draft prospects' games, for their scouting reports' tapes
+	// (scouting.ts): played with every play kept too, but only their own plays
+	// ever looked at.
+	const scouting = await scoutWants(schedule[0]!.day);
+	const scouted = new Set(
+		schedule
+			.filter((game) => scoutedGame(scouting, game))
+			.map((game) => game.gid),
+	);
 
 	// Played on the second worker while the pro day was (helper.ts), or
 	// here.
@@ -401,7 +417,10 @@ export const simCollegeGames = async (
 	// (One for the recap video or a replay sent off before it was picked -
 	// its plays not kept: played again here.)
 	for (const [gid, result] of played) {
-		if (keepsPlays(gid) && result.playByPlay === undefined) {
+		if (
+			(keepsPlays(gid) || scouted.has(gid)) &&
+			result.playByPlay === undefined
+		) {
 			played.delete(gid);
 		}
 	}
@@ -417,7 +436,7 @@ export const simCollegeGames = async (
 						GameSim as any,
 						toPlay(game, loaded),
 						injuryRate,
-						keepsPlays(game.gid),
+						keepsPlays(game.gid) || scouted.has(game.gid),
 					),
 				);
 			}
@@ -436,14 +455,22 @@ export const simCollegeGames = async (
 			? [{ game, result }]
 			: [];
 	});
+	const withTape = schedule.flatMap((game) => {
+		const result = played.get(game.gid);
+		return result?.playByPlay !== undefined && scouted.has(game.gid)
+			? [{ game, result }]
+			: [];
+	});
 	let tipOffs = new Map<number, FrozenRatings>();
-	if (withPlays.length > 0) {
+	if (withPlays.length + withTape.length > 0) {
 		try {
 			tipOffs = await ratingsAtTipOff(
-				withPlays.map(({ result }) => ({
-					gid: result.gid,
-					pids: result.team.flatMap((t) => t.player.map((p) => p.id)),
-				})),
+				[...new Set([...withPlays, ...withTape].map((x) => x.result))].map(
+					(result) => ({
+						gid: result.gid,
+						pids: result.team.flatMap((t) => t.player.map((p) => p.id)),
+					}),
+				),
 				season,
 			);
 		} catch (error) {
@@ -475,6 +502,24 @@ export const simCollegeGames = async (
 		}
 	}
 
+	// The prospects' tapes (scouting.ts): cut the same way, before the box
+	// scores are saved.
+	let scout: Awaited<ReturnType<typeof cutScoutTapes>> = {
+		tapes: new Map(),
+		pushed: [],
+	};
+	if (withTape.length > 0) {
+		try {
+			scout = await cutScoutTapes(withTape, scouting, {
+				ranks: pollRanks(g.get("schoolPolls"), season),
+				sidOf: sidOfTid,
+				ratingsOf: (gid) => tipOffs.get(gid),
+			});
+		} catch (error) {
+			console.error("Failed to cut the prospects' tapes", error);
+		}
+	}
+
 	// The watched game: what a pro game's does before its result is written
 	// (game/beforeLiveResult.ts).
 	if (liveResult) {
@@ -493,7 +538,7 @@ export const simCollegeGames = async (
 	const league = collegeLeague(byGid, nights, {
 		season,
 		live,
-		cut,
+		shown: new Set([...cut.keys(), ...scout.tapes.keys()]),
 		replayRules,
 		withReplay,
 		prospectRanks,
@@ -568,6 +613,11 @@ export const simCollegeGames = async (
 		);
 	} catch (error) {
 		console.error("Failed to save recap plays", error);
+	}
+	try {
+		await saveScoutTapes(schedule[0]!.day, scout.tapes, scout.pushed);
+	} catch (error) {
+		console.error("Failed to save the prospects' tapes", error);
 	}
 
 	// Your school's injured pop up, as a pro team's (play.ts), on the college
