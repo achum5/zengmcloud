@@ -81,7 +81,8 @@
 #     along that one's front is); z0 0: its first row is the floor itself, its
 #     bench at the back of it; stepMats [(from row, step, riser), ...] its aisles'
 #     steps, where they change on the way up; stepFace: their uprights, if
-#     not the same, stepLow: False, no more than the one step on each row, its
+#     not the same; stepEdge: a painted strip along each one's edge;
+#     stepLow: False, no more than the one step on each row, its
 #     own floor before it; gaps [(span)] no rows there;
 #     (on flats a span whose stations have a third entry keeps square to the
 #     rows, here and in short and late);
@@ -1024,7 +1025,7 @@ def build(k, spec):
                                     # not halfway where a bend starts in it.)
                                     c_, h_ = about(u + sd * hu, d_(Dm), 0.4 + sw / 2)
                                     mid_ = c_ + sd * h_
-                                stairs(mid_, sw + 0.25, D[r], D[r + 1], z, Z[r + 1], *steps(r))
+                                stairs(mid_, sw + 0.25, D[r], D[r + 1], z, Z[r + 1], *steps(r), nose=dk.get("stepEdge"))
                         if r == r0 - 1:
                             # (The way on along the front of it.)
                             sh.append(wider(u, hu, Dm, 0.8))
@@ -1039,7 +1040,7 @@ def build(k, spec):
                     if in_runs(u, rr) and (in_runs(line(D[r + 1] + rd / 2, a), row_runs(r + 1)) if r + 1 < rows else "on" in dk):
                         # (No wider than the row there: none out past its end.)
                         run, j = next((run, j) for run in rr for j in (0, -1, 1) if run[0] - 1e-6 <= u + j * L <= run[-1] + 1e-6)
-                        stairs(line(D[r + 1], a) + j * L, a.w + 0.7, D[r], D[r + 1], z, Z[r + 1] if r + 1 < rows else dk["on"], *steps(r), run, dk.get("stepLow", True))
+                        stairs(line(D[r + 1], a) + j * L, a.w + 0.7, D[r], D[r + 1], z, Z[r + 1] if r + 1 < rows else dk["on"], *steps(r), run, dk.get("stepLow", True), dk.get("stepEdge"))
                 if "on" in dk and r + 1 == rows:
                     # (On up into the deck right behind it.)
                     for run in rr:
@@ -1161,8 +1162,9 @@ def build(k, spec):
                     out = nxt
         return out
 
-    def stairs(u, w, D0, D1, z0, z1, step, riser, inside=None, low=True):
-        # One row's rise in two steps, a light on the first.
+    def stairs(u, w, D0, D1, z0, z1, step, riser, inside=None, low=True, nose=None):
+        # One row's rise in two steps, a light on the first. (nose: what the edge of
+        # each is painted with.)
         dm = D0 + (D1 - D0) * 0.5 + 0.2
         c, h = about(u, d_((dm + D1) / 2), w / 2)
         us = us_of(c - h, c + h) if abs(c - u) > 1e-6 else [u - h, u + h]
@@ -1174,9 +1176,11 @@ def build(k, spec):
         # (Over the row's own floor by enough that a camera across the
         # building still has it on top.)
         up = min(0.1, (zm - z0) / 2)
-        if low and z0 > 0:
-            band(step, us, d_(D0), z0 + up, d_(dm), z0 + up)
-        band(step, us, d_(dm), zm, d_(D1), zm)
+        for a, b, z in (*(((D0, dm, z0 + up),) if low and z0 > 0 else ()), (dm, D1, zm)):
+            if nose:
+                band(nose, us, d_(a), z, d_(a + 0.33), z)
+                a += 0.33
+            band(step, us, d_(a), z, d_(b), z)
         band(riser, us, d_(dm), z0, d_(dm), zm)
         band(riser, us, d_(D1) - 0.06, zm, d_(D1) - 0.06, z1 + 0.1)
         if spec.get("stepLights") is False:

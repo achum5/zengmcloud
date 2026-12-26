@@ -1513,6 +1513,7 @@ export const prepGpu = (
 								pts,
 							})),
 						) as [BoardMan[], BoardMan[]],
+						...(f.sums ? { sums: homeLast(f.sums) } : {}),
 					}
 				: {}),
 		};
