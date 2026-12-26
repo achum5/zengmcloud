@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2288,
+		n: 2289,
 		date: "2026-12-26",
 		text: "In 3D games, hands meet what they go for. A dunker's hand stays on the ball until it is down in the rim, then grabs the iron, and his arm never goes up through the hoop. Fast-break dunks no longer sail past the rim or get thrown down from far away, a loose ball is picked up with both hands on it, and nobody reaches or hacks at the air anymore.",
+	},
+	{
+		n: 2288,
+		date: "2026-12-26",
+		text: "With the test movement learned from game film on (3D Movement from Film (Test) in Global Settings, off unless you turn it on), defenders move like men playing defense. They move by film of players who were guarding somebody, and away from the ball they stand with their back to the basket and turn only part of the way to the ball, the way NBA defenders do.",
 	},
 	{
 		n: 2287,

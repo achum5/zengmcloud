@@ -4052,7 +4052,7 @@ const plannedYawOf = (
 	// and so does a man drifting along the arc for it.
 	if (mv && here.moving && gait && EYES_ON_BALL.has(gait)) {
 		return (
-			angleTo(here, ballNear(tl, t), fallback) +
+			guardsFacing(tl, tr, t, here, ballNear(tl, t), fallback) +
 			angledOff(tl, tr, t, here, fallback, true)
 		);
 	}
@@ -4156,7 +4156,7 @@ const plannedYawOf = (
 						: heading;
 				}
 				return (
-					angleTo(here, ballNear(tl, t), fallback) +
+					guardsFacing(tl, tr, t, here, ballNear(tl, t), fallback) +
 					angledOff(tl, tr, t, here, fallback, true)
 				);
 			}
@@ -4230,8 +4230,55 @@ const watchYaw = (
 		);
 	}
 	return (
-		angleTo(here, ball, fallback) + angledOff(tl, tr, t, here, fallback, false)
+		guardsFacing(tl, tr, t, here, ball, fallback) +
+		angledOff(tl, tr, t, here, fallback, false)
 	);
+};
+// HIS BACK TO THE BASKET. A man guarding somebody without the ball doesn't stand
+// square to it wherever it is: he stands between his man and the rim, his back
+// to that, and comes round to the ball only about a third of the way there is
+// to it - his head does the rest. (26 men on defense in whole possessions of a
+// championship game's film, 200 seconds of it off the ball: the way his hips
+// face is .76 of the way out from the rim and .61 of the way to the ball; .51
+// from the rim stood and .66 going, the ball no more than .54 in front of him.
+// Ours .95 in front of him, and the rim as often as not.) The ball coming at
+// him, he turns to it; it his to guard, all the way. (By film only: a man by
+// hand stands as he did.)
+const GUARDS_OUT = 0.76;
+const GUARDS_BALL = 0.61;
+const GUARDS_NEAR = [5, 12] as const;
+// (Right under the rim, out from it is no way at all.)
+const GUARDS_RIM = 6;
+const guardsFacing = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+	ball: Pt,
+	fallback: number,
+): number => {
+	const to = angleTo(here, ball, fallback);
+	const side = sideAt(tl, tr, t);
+	if (!filmFor(tl) || side === undefined || side === tr.team) {
+		return to;
+	}
+	const { x, y } = here;
+	const bx = ball.x - x;
+	const by = ball.y - y;
+	const far = Math.hypot(bx, by);
+	const near =
+		1 - smooth01((far - GUARDS_NEAR[0]) / (GUARDS_NEAR[1] - GUARDS_NEAR[0]));
+	const on = Math.max(near, guardsBall(tl, tr, t));
+	// (The rim behind him: the one the others go at.)
+	const ox = x - rimXAt(tl, side, t);
+	const oy = y - COURT_H / 2;
+	const w = ((1 - on) * GUARDS_OUT) / Math.max(GUARDS_RIM, Math.hypot(ox, oy));
+	return w <= 0 || far < 1e-3
+		? to
+		: Math.atan2(
+				oy * w + (by / far) * GUARDS_BALL,
+				ox * w + (bx / far) * GUARDS_BALL,
+			);
 };
 // ANGLED TO HIS MAN. A man guarding the ball is hardly ever square to it: he
 // stands with his chest turned off it, one side of his man taken away - and
