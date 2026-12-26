@@ -15,6 +15,7 @@ import {
 	COURT_W,
 	HUDDLE_Y,
 } from "./geometry.ts";
+import { BLOWS } from "./gameEnd.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { makeCamera, project } from "./camera.ts";
 import { crewAt, crewFor } from "./crew.ts";
@@ -82,7 +83,7 @@ const ending = (
 };
 
 describe("3D end of game", () => {
-	test("a game-winner is mobbed, and everybody daps up the other team", () => {
+	test("a game-winner is mobbed, and then they see to each other", () => {
 		const tl = ending([
 			{ type: "fgaTp", t: 0, pid: 2, clock: 1.4, desperation: false },
 			{ type: "tp", t: 0, pid: 2, clock: 0.6 },
@@ -100,19 +101,20 @@ describe("3D end of game", () => {
 			}
 			assert.isBelow(near, 4, `${mate}`);
 		}
-		// Beaten at the buzzer, the other side doubled over - and one of them
-		// stood with his hands on his head.
+		// Beaten at the buzzer, the other side takes it hard: some of them bent
+		// over, or their hands on their heads.
 		const stunned = [11, 12, 13, 14, 15].filter((q) =>
 			tl.tracks
 				.get(q)!
-				.acts.some((a) => a.anim === "headHands" && a.t0 >= over.actionStart),
+				.acts.some((a) => BLOWS.includes(a.anim) && a.t0 >= over.actionStart),
 		);
-		assert.strictEqual(stunned.length, 1);
-		// Everybody daps up at least two of the other team - no line: each
-		// with a different man, the two of them face to face, gripping right
-		// hands; and pulled into a hug, their heads past each other's.
+		assert.isAtLeast(stunned.length, 2);
+		// Everybody sees at least two others, his own and theirs - no line:
+		// each a different man, the two of them face to face, gripping right
+		// hands, or slapping them; and pulled into a hug, their heads past each
+		// other's.
 		const body = bodyOf();
-		const DAPS = new Set(["dap", "dapPat", "dapHug"]);
+		const DAPS = new Set(["dap", "dapPat", "dapHug", "lowFive", "highFive"]);
 		const hugs = { n: 0 };
 		for (const pid of [1, 2, 3, 4, 5]) {
 			const daps = tl.tracks
@@ -120,10 +122,12 @@ describe("3D end of game", () => {
 				.acts.filter((a) => DAPS.has(a.anim) && a.t0 > over.actionStart);
 			const withWhom = new Set<number>();
 			for (const a of daps) {
-				const them = [11, 12, 13, 14, 15].find((q) =>
-					tl.tracks
-						.get(q)!
-						.acts.some((b) => b.anim === a.anim && Math.abs(b.t0 - a.t0) < 1),
+				const them = [1, 2, 3, 4, 5, 11, 12, 13, 14, 15].find(
+					(q) =>
+						q !== pid &&
+						tl.tracks
+							.get(q)!
+							.acts.some((b) => b.anim === a.anim && Math.abs(b.t0 - a.t0) < 1),
 				);
 				assert.isDefined(them, `${pid} ${a.anim} ${a.t0}`);
 				withWhom.add(them!);

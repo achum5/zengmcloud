@@ -197,3 +197,29 @@ export const throwAcross = (
 	);
 	return (to) => at(ACROSS_FT, row, to * side);
 };
+
+// AND HOW MUCH FARTHER OUT. The three above know how far from where he got it,
+// not which way: caught 20 to 26 ft from the baseline ours threw it from 8 ft and
+// more farther out 7 times in 100, NBA men 2, caught inside 14 ft 24 to 9. He was
+// laid out there and walked back out to it. THROW_OUT[x][d]: by how far out he
+// is as he is laid (HAD_FT, ft from the baseline) and how much farther out this
+// is (OUT_FT, ft), theirs over ours, two rounds on 2,102 of their trips.
+const HAD_FT = [8, 14, 20, 26, 32, 38];
+const OUT_FT = [-14, -10, -6, -3, 0, 3, 6, 9, 13, 18];
+// prettier-ignore
+const THROW_OUT: number[][] = [
+	[-2.16, -1.79, -1.31, -0.89, 0.0, -0.58, -2.59, -2.52, -2.48, -2.75],
+	[0.5, 0.09, 0.91, 0.56, 0.0, -0.82, -1.22, -1.97, -2.12, -2.17],
+	[0.14, 1.44, 0.13, -0.81, 0.0, -0.43, -1.89, -2.47, -1.26, -1.21],
+	[-1.8, -1.55, -1.71, -0.95, 0.0, -1.51, -2.56, -1.31, -0.44, -0.98],
+	[-0.87, -1.09, -1.55, -0.44, 0.0, -1.1, -1.86, -2.27, -2.01, -0.79],
+	[-1.61, -0.71, -0.77, -0.28, 0.0, -1.68, -2.56, -1.24, -1.13, -1.03],
+];
+export const throwOutRow = (x: number): number[] => {
+	const [i, a] = between(HAD_FT, x);
+	return THROW_OUT[i]!.map((v, k) =>
+		a > 0 ? v + a * (THROW_OUT[i + 1]![k]! - v) : v,
+	);
+};
+export const throwOutOf = (row: number[], ft: number): number =>
+	at(OUT_FT, row, ft);

@@ -55,22 +55,25 @@ const ending = (buzzer: boolean) => {
 };
 const benchOf = (tl: CourtTimeline, horn: number, players: CourtPlayer[]) =>
 	players.filter((p) => !shownAt(tl, p.pid, horn));
-const DAPS = new Set(["dap", "dapPat", "dapHug"]);
+const DAPS = new Set(["dap", "dapPat", "dapHug", "lowFive", "highFive"]);
 
 describe("both teams together after a game", () => {
-	test("every man of both comes out, meets one of theirs, and goes off", () => {
+	test("every man of both comes out, sees to his own and to theirs, and goes off", () => {
 		for (const buzzer of [false, true]) {
 			const { tl, players, horn } = ending(buzzer);
 			assert.strictEqual(benchOf(tl, horn, players).length, 16);
+			const met: number[] = [];
+			const own = new Set<number>();
+			const theirs = new Set<number>();
 			for (const p of players) {
 				const daps = tl.tracks
 					.get(p.pid)!
 					.acts.filter((a) => DAPS.has(a.anim) && a.t0 > horn);
-				assert.isAtLeast(daps.length, 1, `${p.pid}`);
+				met.push(daps.length);
 				for (const a of daps) {
 					const them = players.find(
 						(q) =>
-							q.team !== p.team &&
+							q !== p &&
 							tl.tracks
 								.get(q.pid)!
 								.acts.some(
@@ -81,11 +84,18 @@ describe("both teams together after a game", () => {
 									evalPlayer(tl, p.pid, a.t0 + 400).x,
 								evalPlayer(tl, q.pid, a.t0 + 400).y -
 									evalPlayer(tl, p.pid, a.t0 + 400).y,
-							) < 3.5,
+							) < 4,
 					);
 					assert.isDefined(them, `${p.pid} ${a.anim}`);
+					(them!.team === p.team ? own : theirs).add(p.pid);
 				}
 			}
+			// (One or two of the beaten side straight off, not a word to
+			// anybody.)
+			assert.isAtMost(met.filter((n) => n === 0).length, 4);
+			// Most of them see to one of the other team; and to their own.
+			assert.isAbove(theirs.size, players.length * 0.6);
+			assert.isAbove(own.size, players.length * 0.4);
 			// Nobody left on the floor, or back in a chair.
 			const after = horn + 80_000;
 			const m = momentAt(tl, after, players, () => bodyOf());

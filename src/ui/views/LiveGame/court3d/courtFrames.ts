@@ -131,6 +131,8 @@ import {
 	menMadeAhead,
 } from "./gpu/men.ts";
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
+import { forNext, type Next, nextBegun } from "./keepRound.ts";
+import { askReady, makeReady, makeWorth, type Ready } from "./makeReady.ts";
 import { type Came, runAhead, type Screen } from "./far/aheadOfScreen.ts";
 import { AS_BLACK } from "./far/cardWire.ts";
 import { handsOffNext } from "./handsOff.ts";
@@ -455,14 +457,20 @@ const QUICK_LONG = 300_000;
 // (How many of the first of what is worked out through it go one a frame.)
 const QUICK_ALONE = 14;
 // (The next key play worked out ahead from this long before the jump to it,
-// screen ms - see cutSoon. The reel held on black for it, if it is not
-// worked out by then: no longer than this, ms - the frame cut to works out
-// the rest.)
+// screen ms - see cutSoon - and, this one just cut to, not till this long
+// after that: the pictures in hand made good first, and what was made ready
+// for this one gone by (see keepRound.ts) - or that near the jump, whatever.
+// The reel held on black for it, if it is not worked out by then: no longer
+// than this, ms - the frame cut to works out the rest.)
+const CUT_FAR_MS = 8000;
+const CUT_SETTLED_MS = 1000;
 const CUT_AHEAD_MS = 1500;
 const CUT_HOLD_MOST_MS = 1000;
 // (All of it done this many frames before the cut: they are worked out up to
 // two ahead of the one shown.)
 const CUT_SPARE = 3;
+// (Each piece of it, its turn come, done within so many.)
+const TURN_FRAMES = 3;
 // (Its strides waited for till this long before it, ms.)
 const CUT_STRIDES_MS = 1000;
 // (The strides of what comes after what is shown - see stridesSoon: this much
@@ -1332,9 +1340,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	};
 	// WHERE THE PICTURE CUTS TO NEXT WORKED OUT AHEAD (see scene.ts cutAhead,
 	// show.ts nextCut) - the next of the key plays, a play shown again and back
-	// from it, on past what is not seen of a dead ball: once the cut to it is
-	// CUT_AHEAD_MS off or less, everybody there a piece at a time between the
-	// frames before it (see betweenFrames.ts) - as many as there is time for.
+	// from it, on past what is not seen of a dead ball: everybody there a piece
+	// at a time between the frames before it (see betweenFrames.ts), from near
+	// the start of the play shown till the cut (see makeReady.ts).
 	// Not all of a key play by the end of the one
 	// before (no time for it - the play cut to known only as it came, in
 	// the next part of the game): the reel held on black there till it is
@@ -1344,7 +1352,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// of it at once, was tens of milliseconds - a frame or more dropped.
 	// And a cut into a part of the game just in, a frame of a tenth of a
 	// second, the cut not worked out at all - Alex's iPhone, 12-15.)
-	let cutFor: { tl: CourtTimeline; t: number; left: number } | undefined;
+	let cutFor: ({ tl: CourtTimeline; t: number } & Ready) | undefined;
+	// (How long the pieces of one take, learned as they go: see makeReady.ts.
+	// And how long since the picture last cut, ms.)
+	const worth = makeWorth();
+	let nextPlay: Next | undefined;
+	let sinceCut = 0;
+	let cutAt = -Infinity;
 	// (The play the reel is held on black for, since when, and when it last
 	// asked - see cutReady: its pieces first between frames while it is.)
 	let cutHeld: { t: number; from: number; at: number } | undefined;
@@ -1394,43 +1408,62 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			letterTurns(first);
 		}
 	};
+	// (Those of the one wanted whose turn has come: held on black for it, all of
+	// them.)
+	const cutPieces = () => {
+		const wanted = cutFor!;
+		askReady(wanted, heldNow(performance.now()) ? 1 : cutIn, worth, (piece) => {
+			// (Not once it is cut to, or another is wanted instead.)
+			cutTurns(
+				piece,
+				() => cutFor === wanted,
+				() => (cutIn === Infinity ? Infinity : Math.min(cutIn, TURN_FRAMES)),
+			);
+		});
+	};
 	const cutSoon = (
 		tl: CourtTimeline,
 		to: Pick<NextCut, "t" | "ms"> | undefined,
 	) => {
 		// (None that soon: whatever was wanted is cut to, or not any more.)
-		if (!to || (to.ms !== undefined && to.ms > CUT_AHEAD_MS)) {
+		if (!to || (to.ms !== undefined && to.ms > CUT_FAR_MS)) {
 			cutFor = undefined;
 			return;
 		}
 		cutIn = to.ms === undefined ? Infinity : framesIn(to.ms);
+		if (cutFor?.tl === tl && cutFor.t === to.t) {
+			cutPieces();
+			return;
+		}
+		// (Only just cut to where it is, and time enough.)
+		if (sinceCut < CUT_SETTLED_MS && (to.ms ?? 0) > CUT_AHEAD_MS) {
+			cutFor = undefined;
+			return;
+		}
 		// (Everybody there from the strides he has there: once they are in - or
 		// from what is worked out without them, the cut that soon. A game just
 		// joined, or gone on into a part just in, cut to before its strides were:
 		// nothing of it was done till that one frame.)
-		if (
-			(cutFor?.tl === tl && cutFor.t === to.t) ||
-			((to.ms ?? Infinity) > CUT_STRIDES_MS && !stridesIn(tl, to.t))
-		) {
+		if ((to.ms ?? Infinity) > CUT_STRIDES_MS && !stridesIn(tl, to.t)) {
 			return;
 		}
-		const pieces = evenlyAmong(
-			cutAhead(tl, to.t, game.roster, bodyOfPid, lk.crew),
-			lettersOf(tl, to.t),
-		);
-		const wanted = { tl, t: to.t, left: pieces.length };
-		cutFor = wanted;
-		for (const piece of pieces) {
-			// (Not once it is cut to, or another is wanted instead.)
-			cutTurns(
-				() => {
-					withEndsAt(tl, to.t, piece);
-					wanted.left -= 1;
-				},
-				() => cutFor === wanted,
-				() => cutIn,
-			);
-		}
+		const made = nextBegun(nextPlay);
+		nextPlay = made;
+		cutFor = {
+			tl,
+			t: to.t,
+			...makeReady(
+				evenlyAmong(
+					cutAhead(tl, to.t, game.roster, bodyOfPid, lk.crew),
+					lettersOf(tl, to.t),
+				).map((piece) => () => {
+					forNext(made, () => {
+						withEndsAt(tl, to.t, piece);
+					});
+				}),
+			),
+		};
+		cutPieces();
 	};
 	// THE STRIDES OF WHAT COMES NEXT, on a phone (see stageCourt.ts's STRIDES
 	// AHEAD): more of them in the time left after a frame, a piece asked for a
@@ -1476,7 +1509,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// between the frames before it. (All of it in the one frame was 25 to 80
 	// ms on a computer, every half a minute of play.)
 	let seamFor: CourtTimeline | undefined;
+	let seamReady: ({ tl: CourtTimeline } & Ready) | undefined;
 	let seamIn = Infinity;
+	const seamPieces = (wanted: { tl: CourtTimeline } & Ready) => {
+		askReady(wanted, seamIn, worth, (piece) => {
+			// (Not once it is gone on into, or the game is elsewhere.)
+			cutTurns(
+				piece,
+				() => game.nextTl === wanted.tl,
+				() => Math.min(seamIn, TURN_FRAMES),
+			);
+		});
+	};
 	const seamSoon = (
 		tl: CourtTimeline,
 		more: CourtTimeline,
@@ -1486,25 +1530,23 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	) => {
 		const ms = (since - t) / Math.max(pace, 1e-3);
 		seamIn = framesIn(ms);
+		if (seamReady?.tl === more) {
+			seamPieces(seamReady);
+		}
 		if (seamFor === more || since < t || ms > SEAM_AHEAD_MS) {
 			return;
 		}
 		seamFor = more;
 		carryFaces(tl, more, since);
-		for (const piece of cutAhead(
-			more,
-			since,
-			game.roster,
-			bodyOfPid,
-			lk.crew,
-		)) {
-			// (Not once it is gone on into, or the game is elsewhere.)
-			cutTurns(
-				endsAt(more, since, piece),
-				() => game.nextTl === more,
-				() => seamIn,
-			);
-		}
+		seamReady = {
+			tl: more,
+			...makeReady(
+				cutAhead(more, since, game.roster, bodyOfPid, lk.crew).map((piece) =>
+					endsAt(more, since, piece),
+				),
+			),
+		};
+		seamPieces(seamReady);
 	};
 	// The room's time as of a frame (see common/roomClock.ts): this device's
 	// frames are on a steadier clock than the time of day, so that kept as far
@@ -1531,6 +1573,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			cutHeld = { t, from: now, at: now };
 		}
 		cutHeld.at = now;
+		if (cutFor) {
+			cutPieces();
+		}
 		return now - cutHeld.from >= CUT_HOLD_MOST_MS;
 	};
 
@@ -1712,6 +1757,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			stepFor = undefined;
 			quickFor = undefined;
 			seamFor = undefined;
+			seamReady = undefined;
 			if (cutFor?.tl !== more) {
 				cutFor = undefined;
 			}
@@ -1735,6 +1781,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// nobody to see, was a third of a second of the page.)
 			s.cutLeft = CUT_FRAMES;
 			heldAt = reelDone && !reel ? s.t : undefined;
+			cutAt = now;
 			noteCut(now);
 			logLine(
 				`on into the next part at ${(s.t / 1000).toFixed(1)} s${s.keyWaitFrom === undefined ? "" : `, held ${((now - s.keyWaitFrom) / 1000).toFixed(1)} s`} (${Math.round(performance.now() - swapFrom)} ms)`,
@@ -2024,8 +2071,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				(!replay && skippedIn(tl.skips, s.evalAt, at)))
 		) {
 			s.cutLeft = CUT_FRAMES;
+			cutAt = now;
 			noteCut(now);
 		}
+		sinceCut = now - cutAt;
 		const cold = s.cutLeft > 0;
 		const evalFrom = performance.now();
 		// (A scene of its own: everybody in it, as they are with each other -
@@ -2244,18 +2293,19 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const clockSoon = () => {
 			// (Or, over a dead ball in the middle of it, past what is not seen.)
 			const past = onClock && clockPast(onClock.seg, room);
-			if (past && past.at - room <= CUT_AHEAD_MS) {
+			if (past && past.at - room <= CUT_FAR_MS) {
 				cutSoon(p.timeline!, { t: past.t, ms: past.at - room });
 				return;
 			}
 			const { next, onward } = clockNext!;
-			if (onward) {
+			const ms = next ? next.at - room : 0;
+			const soon = !onward || !onClock || ms <= SEAM_AHEAD_MS;
+			if (onward && soon) {
 				facesOn();
 			}
-			const ms = next ? next.at - room : 0;
 			cutSoon(
 				onward ? more! : p.timeline!,
-				next && !next.seg.rest
+				next && !next.seg.rest && soon
 					? { t: next.t, ms: onClock ? ms : Math.min(ms, CUT_AHEAD_MS) }
 					: undefined,
 			);
@@ -2278,16 +2328,21 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					s,
 					{ show: courtShow(tl), plan: p.keyPlan },
 					pc.rate,
-					CUT_AHEAD_MS,
+					CUT_FAR_MS,
 					more && goesOn(tl, more)
 						? { show: courtShow(more), plan: nextPlan, from: partAt }
 						: undefined,
 				);
 				if (next?.onward) {
-					// (Straight on into it, nothing cut past: see seamSoon.)
+					// (Straight on into it, nothing cut past: see seamSoon. And
+					// not sooner than that is: another part in meanwhile, it is
+					// another picture of the game, none of this worked out on it.)
 					if (p.keyPlan || !seam || next.t > partAt + 1) {
-						facesOn();
-						cutSoon(more!, next);
+						const soon = (next.ms ?? 0) <= SEAM_AHEAD_MS;
+						if (soon) {
+							facesOn();
+						}
+						cutSoon(more!, soon ? next : undefined);
 					}
 				} else {
 					cutSoon(tl, next);

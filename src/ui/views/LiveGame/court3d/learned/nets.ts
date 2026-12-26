@@ -325,6 +325,8 @@ export type Settings = {
 	// (How hard a mate is kept from going back up the floor: upCourt.ts UP_W if
 	// unsaid.)
 	upW?: number;
+	// (And the man with it from going back out: upCourt.ts HIS_W if unsaid.)
+	hisW?: number;
 	// (What laying a man in each place on the floor is worth - FORM_PLACE,
 	// spacing.ts, if unsaid.)
 	formPlace?: number[][];

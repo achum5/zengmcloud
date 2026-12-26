@@ -3,6 +3,7 @@ import { keepingAll } from "./beatGrid.ts";
 import { finishTravel } from "./finishTravel.ts";
 import { levelOf, type CourtRatings, type RatingKey } from "./ratings.ts";
 import { isCollegeGid } from "../../../../common/collegeGid.ts";
+import { ballWayFor, type Ended, GOES_ON, seesTo, wayFor } from "./gameEnd.ts";
 import {
 	type CourtMarks,
 	courtMarksFor,
@@ -82,6 +83,7 @@ import {
 	huddleExits,
 	inPlay,
 	CREW_AT_LINE,
+	OFFICIAL_BALL_Z,
 	OFFICIALS_SETTLE,
 	SIDELINE_GAP,
 	huddleSpots,
@@ -101,9 +103,6 @@ import {
 import { mobPlaces, mobRows, mobSpot } from "./mob.ts";
 import {
 	comeAcross,
-	DAP_APART,
-	DAP_MS,
-	DAP_SIDE,
 	greetingOf,
 	havingMet,
 	LEAVE_PACE,
@@ -112,7 +111,7 @@ import {
 	nextPair,
 	PACES,
 	stoodTo,
-	wantsOf,
+	standsFor,
 } from "./mingle.ts";
 import { HELP_UP_FRONT, HELP_UP_MS } from "./balance.ts";
 import type { Backed } from "./backed.ts";
@@ -253,11 +252,8 @@ import {
 	standingReach,
 	type AnimName,
 	type DribbleMove,
-	HUG_APART,
 	EMBRACE,
-	HUG_MS,
 	JOY_LEAP,
-	HUG_SIDE,
 	type Hand,
 	holdBall,
 	type V3,
@@ -1122,6 +1118,10 @@ export type Interview = {
 	t1: number;
 	at: Pt;
 };
+// THE GAME BALL given to the official nearest the man who had it as the horn
+// went (see lastOfIt), at t0: where his hands are for it, whom he is turned to
+// - and till when he is there with it.
+export type HandIn = { at: Pt3; face: Pt; t0: number; t1: number };
 
 // A screen the director staged: who set it for whom, where, how the
 // defense was to play it, and when the first screener was planted.
@@ -1239,6 +1239,8 @@ export type CourtTimeline = {
 	// Each man off his feet over the line after a ball (see hustle.ts).
 	chases?: Chase[];
 	interview?: Interview;
+	// The game over, the ball given to the official nearest.
+	handIn?: HandIn;
 	// The game decided, from when the last of the clock is only run out (see
 	// letUp.ts).
 	letUp?: LetUp;
@@ -4269,6 +4271,33 @@ const LETS_GO = [0, 260] as const;
 // The final horn: how long till it is in his face, won and lost (ms).
 const HORN_WON = [100, 900] as const;
 const HORN_LOST = [250, 1500] as const;
+// Off to somebody then, nothing else to do about it first.
+const SETS_OUT = [350, 2300] as const;
+// THE BALL AT THE FINAL HORN (see lastOfIt): how long till he is rid of it
+// (ms); no farther out than this for a shot at the basket (feet); let go, down
+// to the floor in this long, and still after so long more.
+const LETS_IT_GO = [100, 1500] as const;
+const FUN_SHOT = 34;
+const LET_GO_MS = 380;
+const LET_GO_ROLLS = 3000;
+// Given to an official: this far off him (feet), there for it this long after
+// the horn - and on to the one going off with it, this long after (ms).
+const GIVES_OFF = 8;
+const GIVEN_BY = 2300;
+const PASSES_ON = 900;
+// Kept, so long (ms), walking (feet a second).
+const KEEPS = [4200, 7600] as const;
+const KEEPS_WALK = 3.6;
+// A miss in the last this many seconds was the one to win it.
+const MISSED_LATE = 3.5;
+// Two of a side see to each other where they are, no spot (see mingle.ts)
+// nearer than this - in from the lines so far, and so far from any others
+// (feet).
+const OWN_SPOT_OFF = 4;
+const OWN_SPOT_IN = 5;
+const SPOT_APART = 6.5;
+// (Round all of them over the one man, so far from him.)
+const MOB_BY = 9;
 // Done jumping about in a mob, this long before the last of them (ms).
 const HOP_ENDS = 1300;
 
@@ -18923,6 +18952,8 @@ class Director {
 		gather: number,
 		horn: number,
 		form: ReturnType<Director["lateForm"]>,
+		// (The game over, only for fun: nobody up at it, nothing to wave off.)
+		fun = false,
 	): number {
 		const rim = rimPt(team);
 		const dir = attackDir(team);
@@ -18976,14 +19007,16 @@ class Director {
 			z: hand.u,
 		};
 		// (His man, if he is near enough, gets a hand up at it all the same.)
-		this.chaseHeave(this.defenderOf(shooter), shooter, release);
+		if (!fun) {
+			this.chaseHeave(this.defenderOf(shooter), shooter, release);
+			this.effect("whistle", release + 150, {
+				call: "noBasket",
+				at: P,
+				rim: attacks(team),
+			});
+		}
 		const flight = shotFlightMs(from.z, dist(P, rim));
 		const roll = hash01(shooter * 5 + 3, Math.round(horn));
-		this.effect("whistle", release + 150, {
-			call: "noBasket",
-			at: P,
-			rim: attacks(team),
-		});
 		const made = roll < (anim === "heave" ? LATE_MAKE / 2 : LATE_MAKE);
 		const play = this.playAtRim(
 			team,
@@ -27376,36 +27409,6 @@ class Director {
 				const winner: Side = this.score[0] > this.score[1] ? 0 : 1;
 				const loser = other(winner);
 				const margin = Math.abs(this.score[0] - this.score[1]);
-				// The man with it at the horn, if his side won it: up into the
-				// air with it, as high as he can throw it. (Lost, he lets it go.)
-				const h = this.holder;
-				if (h !== undefined && this.teamOf(h) === winner) {
-					const P = this.posAt(h, T);
-					const t0 = Math.max(T + 150, this.free.get(h) ?? 0);
-					const up = t0 + RELEASE_MS + OVERHEAD_WIND;
-					const apex = clampPt({
-						x: P.x + this.rand(-2, 2),
-						y: P.y + this.rand(-2, 2),
-					});
-					const top = { ...apex, z: GAME_BALL_UP };
-					const fall = Math.sqrt((2 * (GAME_BALL_UP - 5)) / GRAVITY) * 1000;
-					this.act(h, "passOverhead", t0, up + 180, { look: apex });
-					this.fly(up, up + fall, { pid: h }, top);
-					this.bounce(
-						up + fall,
-						up + fall + 4400,
-						top,
-						clampPt({
-							x: apex.x + this.rand(-5, 5),
-							y: apex.y + this.rand(-5, 5),
-						}),
-						3,
-						5,
-					);
-					this.free.set(h, Math.max(this.free.get(h) ?? 0, t0 + 450));
-				} else {
-					this.deadBall(T);
-				}
 				// A game-winner: the winning side's last basket, in the last
 				// seconds of a game it decided.
 				let hero: number | undefined;
@@ -27430,16 +27433,23 @@ class Director {
 				}
 				const crowd = { x: COURT_W / 2, y: COURT_H + 20 };
 				let done = T + 2200;
+				// How it ended: what each of them does about it comes out of that
+				// (see gameEnd.ts).
+				const seed = this.letUpSeed();
 				// A playoff game: won, a series won, the championship.
 				const stakes = this.stakes;
 				const clinch = !!stakes && stakes.won[winner] + 1 >= stakes.toWin;
 				const title = clinch && stakes.finals;
 				const mob = clinch && hero === undefined;
+				const missed = margin <= 3 ? this.missedLast(i, loser) : undefined;
+				const ended: Ended = {
+					by: margin,
+					last: hero !== undefined || missed !== undefined,
+					...(stakes ? { series: clinch ? "over" : "goesOn" } : {}),
+				};
 				// The winners: all over the man who won it - mobbed where he
-				// stands - or, a close one, celebrating where the buzzer found
-				// them; a blowout, a clap and that is all. The losers: hands on
-				// their hips, or - beaten at the buzzer - doubled over, hands on
-				// a head.
+				// stands - or each what he does about a win like that one: most
+				// of them nothing. The losers the same.
 				// A series won and not at the buzzer: together at center court,
 				// all over each other.
 				const middle = { x: COURT_W / 2, y: COURT_H / 2 };
@@ -27452,6 +27462,8 @@ class Director {
 						: mob
 							? (this.topScorer(W0, i) ?? W0[0])
 							: undefined;
+				// The ball, if a man has it: his to do with as he likes.
+				const lay0 = this.lastOfIt(T, winner, ended, core !== undefined);
 				// (The hero off with it, out onto the floor from the edge of it:
 				// room there for all of them round him.)
 				const won = core === undefined ? middle : this.posOf(core);
@@ -27515,11 +27527,11 @@ class Director {
 						);
 						this.react(pid, "celebrate", there, mobbed, heart);
 						done = Math.max(done, there + mobbed);
-					} else if (margin <= (stakes ? 14 : 6)) {
-						// (Any playoff win but a rout.)
-						this.react(pid, "celebrate", from, 1700, crowd);
 					} else {
-						this.react(pid, "clap", from, 1200, crowd);
+						const way = wayFor(pid, seed, true, ended);
+						if (way) {
+							this.react(pid, way.anim, from, way.ms, crowd);
+						}
 					}
 				});
 				// (All of them at it for as long as the last of the bench there.)
@@ -27547,7 +27559,16 @@ class Director {
 				// beaten at the buzzer, the worst of them a while longer.)
 				const sinksIn = (from: number, least: number, more = 0) =>
 					Math.max(least, done + more - from);
-				this.slots(loser).forEach((pid, j) => {
+				const hardest =
+					missed ??
+					(hero === undefined
+						? undefined
+						: this.slots(loser).toSorted(
+								(p, q) =>
+									dist(this.posOf(p), this.posOf(hero)) -
+									dist(this.posOf(q), this.posOf(hero)),
+							)[0]);
+				this.slots(loser).forEach((pid) => {
 					let from = Math.max(
 						T + ownTime(pid, T, ...HORN_LOST),
 						this.free.get(pid) ?? 0,
@@ -27559,7 +27580,7 @@ class Director {
 					const close = [...W0, ...this.slots(loser)].filter(
 						(q) => q !== pid && dist(this.posOf(q), P) < HORN_APART,
 					);
-					if (close.length > 0) {
+					if (core !== undefined && close.length > 0) {
 						const c = close.reduce(
 							(a, q) => ({
 								x: a.x + this.posOf(q).x / close.length,
@@ -27578,38 +27599,32 @@ class Director {
 							"walk",
 						);
 					}
-					if (hero !== undefined && j < 2) {
-						this.react(
-							pid,
-							"crouch",
-							from,
-							sinksIn(from, 1800, BEATEN_MS),
-							away(pid),
-						);
-					} else {
-						// (Beaten at the buzzer, the next of them stood there with
-						// his hands on his head.)
-						const r = this.rng();
-						if (hero !== undefined && j === 2) {
-							this.react(
-								pid,
-								"headHands",
-								from,
-								sinksIn(from, 1700, BEATEN_MS),
-								away(pid),
-							);
-						} else if (r < 0.75) {
-							this.react(pid, "hips", from, sinksIn(from, 1500), away(pid));
+					// (The one who takes it hardest: he had it to win, and missed;
+					// or it was his man who won it.)
+					const way = wayFor(pid, seed, false, ended, pid === hardest);
+					if (way) {
+						// (All over a man, in front of him: as long as it goes on.)
+						const long =
+							core === undefined
+								? way.ms
+								: sinksIn(from, way.ms, pid === hardest ? BEATEN_MS : -way.ms);
+						const on = GOES_ON.has(way.anim);
+						const first = on ? long : way.ms;
+						this.react(pid, way.anim, from, first, away(pid));
+						if (long - first > 1000) {
+							this.react(pid, "hips", from + first, long - first, away(pid));
 						}
 					}
 				});
 				// The game ball in to the officials (not by the man they are all
 				// over, nor the one wanted for the interview).
-				const lay = this.ballIn(
-					T,
-					crown ? done - 3000 : done,
-					crown ? W0 : [core, this.topScorer(W0, i)],
-				);
+				const lay =
+					lay0 ??
+					this.ballIn(
+						T,
+						crown ? done - 3000 : done,
+						crown ? W0 : [core, this.topScorer(W0, i)],
+					);
 				// The trophy presented on the floor (see titleStage.ts), a season it
 				// is: the winners all over each other a while longer first, the
 				// beaten side off - or, a college game, the handshake line begun -
@@ -27658,10 +27673,7 @@ class Director {
 								T,
 								done,
 								i,
-								{
-									big: core !== undefined || (!!stakes && margin <= 14),
-									title,
-								},
+								{ mob: core === undefined ? undefined : heart, title, ended },
 								lay,
 							);
 				// (One worth jumping up and down for, or not: a win like any
@@ -29214,6 +29226,7 @@ class Director {
 	private readonly backAfter = new Set<number>();
 	private readonly closeUps: CloseUp[] = [];
 	private interview: Interview | undefined;
+	private handIn: HandIn | undefined;
 	private letUp: LetUp | undefined;
 	private titleStage: TitleStage | undefined;
 	private readonly hurts: Hurt[] = [];
@@ -31948,6 +31961,168 @@ class Director {
 		}
 	}
 
+	// Whose shot it was, the last of the game, if it was `team`'s and he missed
+	// it with next to nothing left (as of event `i`, the game over).
+	private missedLast(i: number, team: Side): number | undefined {
+		for (let k = i - 1; k >= 0 && k > i - 16; k--) {
+			const ev = this.events[k];
+			if (!ev || !isLineItem(ev)) {
+				continue;
+			}
+			const kind = resultOf(ev.type)?.kind;
+			if (kind === "make") {
+				return undefined;
+			}
+			if (kind === "miss") {
+				return typeof ev.pid === "number" &&
+					typeof ev.clock === "number" &&
+					ev.clock <= MISSED_LATE &&
+					this.teamOf(ev.pid) === team &&
+					this.slots(team).includes(ev.pid)
+					? ev.pid
+					: undefined;
+			}
+		}
+		return undefined;
+	}
+
+	// THE LAST OF THE BALL: the horn gone at T, what the man who has it does
+	// with it (see gameEnd.ts). Where it lies then, or - it is on its way to an
+	// official already - where he had it (nothing: it is to be picked up yet;
+	// see ballIn).
+	private lastOfIt(
+		T: number,
+		winner: Side,
+		ended: Ended,
+		mobbed: boolean,
+	): { at: Pt; till: number } | undefined {
+		const h = this.holder;
+		if (h === undefined) {
+			return undefined;
+		}
+		const team = this.teamOf(h);
+		const seed = this.letUpSeed();
+		// (Not off his dribble before it is up in his hands.)
+		const last = this.ball.at(-1);
+		const has = Math.max(
+			T + 120 + ownTime(h, T, ...LETS_IT_GO),
+			this.free.get(h) ?? 0,
+			last?.kind === "hold" ? last.t0 + 180 : 0,
+		);
+		const P = this.posAt(h, has);
+		let way = ballWayFor(
+			h,
+			seed,
+			team === winner,
+			ended,
+			mobbed && team === winner,
+		);
+		if (way === "shoots" && dist(P, rimPt(team)) > FUN_SHOT) {
+			way = "drops";
+		}
+		const busyTill = (t: number) =>
+			this.free.set(h, Math.max(this.free.get(h) ?? 0, t));
+		if (way === "throws") {
+			const up = has + RELEASE_MS + OVERHEAD_WIND;
+			const apex = clampPt({
+				x: P.x + this.rand(-2, 2),
+				y: P.y + this.rand(-2, 2),
+			});
+			const top = { ...apex, z: GAME_BALL_UP };
+			const fall = Math.sqrt((2 * (GAME_BALL_UP - 5)) / GRAVITY) * 1000;
+			this.act(h, "passOverhead", has, up + 180, { look: apex });
+			this.fly(up, up + fall, { pid: h }, top);
+			this.bounce(
+				up + fall,
+				up + fall + 4400,
+				top,
+				clampPt({
+					x: apex.x + this.rand(-5, 5),
+					y: apex.y + this.rand(-5, 5),
+				}),
+				3,
+				5,
+			);
+			busyTill(has + 450);
+			return undefined;
+		}
+		if (way === "shoots") {
+			const form = this.lateForm(h, false);
+			busyTill(has + form.dur + 150);
+			this.lateShot(team, h, has, T, form, true);
+			return undefined;
+		}
+		// Which way he lets it go: out to the side he is on, about, and on
+		// ahead of him.
+		const a = hash01(h, seed + 7) * Math.PI * 2;
+		if (way === "drops") {
+			const out = (d: number) =>
+				clampPt({ x: P.x + Math.cos(a) * d, y: P.y + Math.sin(a) * d });
+			const F = out(1.3);
+			this.fly(has, has + LET_GO_MS, { pid: h }, { ...F, z: BALL_R });
+			this.bounce(
+				has + LET_GO_MS,
+				has + LET_GO_MS + LET_GO_ROLLS,
+				{ ...F, z: BALL_R },
+				out(5 + 4 * hash01(h, seed + 8)),
+				4,
+				2.4,
+			);
+			busyTill(has + 200);
+			return undefined;
+		}
+		const corner = lastOfficialBall(P.x > COURT_W / 2);
+		if (way === "gives") {
+			// The official nearest him comes over for it, in from the sideline he
+			// is by - or, he is right on it, along it - and has it to the one of
+			// them going off with it once he is over there.
+			const near = P.y > COURT_H / 2 ? 1 : -1;
+			const room = near > 0 ? COURT_H - P.y : P.y;
+			const v =
+				room > GIVES_OFF + 2
+					? { x: 0.5 * Math.cos(a), y: near }
+					: { x: P.x > COURT_W / 2 ? -1 : 1, y: 0.2 * near };
+			const L = Math.hypot(v.x, v.y);
+			const o = clampPt({
+				x: P.x + (v.x / L) * GIVES_OFF,
+				y: P.y + (v.y / L) * GIVES_OFF,
+			});
+			const u = unitVec(o, P);
+			const his = {
+				x: o.x + u.x * 0.85,
+				y: o.y + u.y * 0.85,
+				z: OFFICIAL_BALL_Z,
+			};
+			this.lookAt(h, has, o);
+			const got = this.tossTo(his, has, T + GIVEN_BY);
+			const on1 = this.tossTo(corner, got + PASSES_ON, T + OFFICIALS_SETTLE);
+			const off = this.ball.at(-1)!.t0;
+			this.handIn = { at: his, face: P, t0: T, t1: Math.min(off + 250, on1) };
+			return { at: o, till: off + 500 };
+		}
+		// Kept: he strolls that way with it, and tosses it over once there is
+		// somebody there for it.
+		const long = KEEPS[0] + (KEEPS[1] - KEEPS[0]) * hash01(h, seed + 9);
+		const far = dist(P, corner);
+		const u = unitVec(P, corner);
+		const goes = Math.min(
+			Math.max(0, far - 12),
+			((long - 700) / 1000) * KEEPS_WALK,
+		);
+		const there =
+			goes > 2
+				? this.go(
+						h,
+						clampPt({ x: P.x + u.x * goes, y: P.y + u.y * goes }),
+						has + 250,
+						KEEPS_WALK,
+						"walk",
+					)
+				: has;
+		this.tossTo(corner, there, Math.max(T + OFFICIALS_SETTLE, T + long));
+		return { at: this.posOf(h), till: T };
+	}
+
 	// THE BALL IN, the game over (the horn at T): the celebrating done (`done`),
 	// whoever of the ten can soonest be at it where it lies - but `not` these -
 	// picks it up and tosses it to the officials, on their way off at the end
@@ -31995,17 +32170,20 @@ class Director {
 		T: number,
 		done: number,
 		i: number,
-		{ big, title }: { big: boolean; title: boolean },
+		// (`mob`: where they are all over the man who won it, if they are.)
+		{ mob, title, ended }: { mob?: Pt; title: boolean; ended: Ended },
 		// (Where the ball lay, and until when: see ballIn.)
 		lay: { at: Pt; till: number },
 	): { t1: number; talked?: { t0: number; t1: number } } {
-		const { up, spread, walk } = PACES[big ? "big" : "easy"];
-		const seed = this.score[0] * 131 + this.score[1] + (this.gid ?? 0);
+		const seed = this.letUpSeed();
+		const big = mob !== undefined;
 		const men: Mingler[] = [];
 		// (Whoever has not got up off the bench yet.)
 		const sat = new Set<number>();
-		// (One won like that, theirs sit there with it till it is over.)
+		// (One won like that - all of them over one man - theirs sit there with
+		// it till it is over.)
 		const from = big ? done - 1500 : T;
+		const { up, spread, walk } = PACES[big ? "big" : "easy"];
 		for (const team of [0, 1] as const) {
 			const floor = this.slots(team);
 			for (const pid of [...floor, ...this.benchMen(team)]) {
@@ -32013,19 +32191,31 @@ class Director {
 				if (!on) {
 					sat.add(pid);
 				}
+				const played = floor.includes(pid);
+				const { own, theirs } = seesTo(
+					pid,
+					seed,
+					team === winner,
+					ended,
+					played,
+				);
 				men.push({
 					pid,
 					team,
 					ready: Math.max(
 						on
-							? done +
-									300 +
-									(floor.includes(pid) ? 0 : hash01(pid, seed) * 1200)
+							? // (Nobody waits for anybody, but those who have been all over
+								// the one man.)
+								(big && team === winner
+									? done + 300
+									: T + ownTime(pid, T, ...SETS_OUT)) +
+									(played ? 0 : hash01(pid, seed) * 1200)
 							: from + up + hash01(pid, seed) * spread,
 						this.free.get(pid) ?? 0,
 					),
 					at: on ? this.posOf(pid) : this.standAt(pid),
-					left: wantsOf(pid, seed, floor.includes(pid)),
+					own,
+					left: theirs,
 					// (Those he saw before the horn: see letUp.ts.)
 					met: new Set(
 						this.letUp?.greets
@@ -32035,57 +32225,73 @@ class Director {
 				});
 			}
 		}
-		// (The winners' top scorer sees two of them, first thing: he is wanted
-		// over at the sideline.)
+		// (The winners' top scorer sees two of theirs at the most, first thing:
+		// he is wanted over at the sideline.)
 		const star = this.topScorer(
 			men.filter((m) => m.team === winner).map((m) => m.pid),
 			i,
 		);
 		for (const m of men) {
 			if (m.pid === star) {
+				m.own = Math.min(m.own, 1);
 				m.left = Math.min(m.left, 2);
 			}
 		}
 		const busy: number[] = [];
 		// When each spot has two at it, and on his way across the floor any he
-		// would go through, he goes round.
-		const occ: [number, number][][] = MEET_SPOTS.map(() => []);
-		const walkTo = (p: number, t0: number, to: Pt, own: number): number => {
-			if (sat.delete(p)) {
-				return this.offBench(p, t0, to, walk, "walk");
-			}
+		// would go through, he goes round. (Two of a side who come across each
+		// other nowhere near any of them: there, a spot of their own.)
+		const spots: Pt[] = [...MEET_SPOTS];
+		const occ: [number, number][][] = spots.map(() => []);
+		// (And round them all over the one man, wider.)
+		const round = (
+			p: number,
+			t0: number,
+			to: Pt,
+			pace: number,
+			own = -1,
+		): number => {
 			const P = this.posAt(p, t0);
 			const L = dist(P, to);
-			const t1 = t0 + (L / walk) * 1000;
+			const t1 = t0 + (L / pace) * 1000;
 			let via: Pt | undefined;
 			if (L > 1) {
 				const ux = (to.x - P.x) / L;
 				const uy = (to.y - P.y) / L;
-				MEET_SPOTS.forEach((S, q) => {
-					if (via || q === own || !occ[q]!.some(([a, b]) => a < t1 && b > t0)) {
-						return;
-					}
+				const past = (S: Pt, by: number) => {
 					const along = (S.x - P.x) * ux + (S.y - P.y) * uy;
 					const side = (S.x - P.x) * -uy + (S.y - P.y) * ux;
-					if (along > 0 && along < L && Math.abs(side) < DAP_BY) {
-						const sg = side >= 0 ? -DAP_BY : DAP_BY;
+					if (along > 0 && along < L && Math.abs(side) < by) {
+						const sg = side >= 0 ? -by : by;
 						via = { x: S.x - uy * sg, y: S.y + ux * sg };
+					}
+				};
+				if (mob && t0 < done) {
+					past(mob, MOB_BY);
+				}
+				spots.forEach((S, q) => {
+					if (!via && q !== own && occ[q]!.some(([a, b]) => a < t1 && b > t0)) {
+						past(S, DAP_BY);
 					}
 				});
 			}
-			const go = via
-				? this.go(p, via, t0, walk, "walk", undefined, { onto: walk })
+			return via
+				? this.go(p, clampPt(via), t0, pace, "walk", undefined, { onto: pace })
 				: t0;
-			return this.go(p, to, go, walk, "walk");
 		};
+		const walkTo = (p: number, t0: number, to: Pt, own: number): number =>
+			sat.delete(p)
+				? this.offBench(p, t0, to, walk, "walk")
+				: this.go(p, to, round(p, t0, to, walk, own), walk, "walk");
 		for (;;) {
 			const pair = nextPair(men, walk, seed);
 			if (!pair) {
 				break;
 			}
 			const [a, b] = pair;
-			const { style, word } = greetingOf(a, b, seed);
-			const hug = style === "dapHug";
+			const mates = a.team === b.team;
+			const { style, word } = greetingOf(a, b, seed, a.team === winner);
+			const { apart, aside, ms } = standsFor(style);
 			// Where they meet: the spot free by then nearest where they would come
 			// across each other (not where the ball lies, till it is picked up) - free by the time the first of
 			// them sets off for it, or, none of them is, the first one to be,
@@ -32094,12 +32300,27 @@ class Director {
 			const first = Math.min(a.ready, b.ready);
 			let k = -1;
 			let late = -1;
-			MEET_SPOTS.forEach((S, q) => {
-				if (first < lay.till && dist(S, lay.at) <= 4) {
+			spots.forEach((S, q) => {
+				if (
+					(first < lay.till && dist(S, lay.at) <= 4) ||
+					(mob && first < done && dist(S, mob) < MOB_BY + 2)
+				) {
+					return;
+				}
+				// (Nor right by two of them at a spot of their own.)
+				if (
+					q >= MEET_SPOTS.length ||
+					spots.some(
+						(O, n) =>
+							n >= MEET_SPOTS.length &&
+							(busy[n] ?? 0) > first &&
+							dist(O, S) < SPOT_APART,
+					)
+				) {
 					return;
 				}
 				if ((busy[q] ?? 0) <= first) {
-					if (k < 0 || dist(S, half) < dist(MEET_SPOTS[k]!, half)) {
+					if (k < 0 || dist(S, half) < dist(spots[k]!, half)) {
 						k = q;
 					}
 				} else if (late < 0 || busy[q]! < busy[late]!) {
@@ -32109,19 +32330,30 @@ class Director {
 			if (k < 0) {
 				k = Math.max(0, late);
 			}
-			const M = MEET_SPOTS[k]!;
+			if (
+				mates &&
+				dist(spots[k]!, half) > OWN_SPOT_OFF &&
+				half.x > OWN_SPOT_IN &&
+				half.x < COURT_W - OWN_SPOT_IN &&
+				half.y > OWN_SPOT_IN &&
+				half.y < COURT_H - OWN_SPOT_IN &&
+				(first >= lay.till || dist(half, lay.at) > 4) &&
+				!(mob && first < done && dist(half, mob) < MOB_BY + 2) &&
+				!spots.some(
+					(O, n) => (busy[n] ?? 0) > first && dist(O, half) < SPOT_APART,
+				)
+			) {
+				k = spots.length;
+				spots.push({ ...half });
+				occ.push([]);
+			}
+			const M = spots[k]!;
 			const free = busy[k] ?? 0;
-			const { A, B, u } = stoodTo(
-				a.at,
-				b.at,
-				M,
-				hug ? HUG_APART : DAP_APART,
-				hug ? HUG_SIDE : DAP_SIDE,
-			);
+			const { A, B, u } = stoodTo(a.at, b.at, M, apart, aside);
 			const ta = walkTo(a.pid, Math.max(a.ready, free), A, k);
 			const tb = walkTo(b.pid, Math.max(b.ready, free), B, k);
 			const met = Math.max(ta, tb) + 60;
-			const shook = met + (hug ? HUG_MS : DAP_MS);
+			const shook = met + ms;
 			const over = shook + word;
 			const key = `${Math.min(a.pid, b.pid)}|${Math.max(a.pid, b.pid)}`;
 			this.meets.set(key, [
@@ -32188,7 +32420,7 @@ class Director {
 			x: COURT_W / 2 + (winner === 0 ? -PARTY_ASIDE : PARTY_ASIDE),
 			y: COURT_H / 2,
 		};
-		const round = [
+		const about = [
 			...[0, 1, 2, 3].map((n) => mobSpot(aside, 0, n)),
 			...mobRows(
 				aside,
@@ -32199,7 +32431,7 @@ class Director {
 			const n = party.indexOf(m.pid);
 			const t = free.get(m.pid)!;
 			if (n >= 0) {
-				const at = walkTo(m.pid, t, n === 0 ? aside : round[n - 1]!, -1);
+				const at = walkTo(m.pid, t, n === 0 ? aside : about[n - 1]!, -1);
 				this.react(
 					m.pid,
 					n % 3 === 2 ? "clap" : "celebrate",
@@ -32212,9 +32444,15 @@ class Director {
 			const [corner, gone] = wayOff(m.team);
 			const over = sat.delete(m.pid)
 				? this.offBench(m.pid, t, corner, LEAVE_PACE, "walk")
-				: this.go(m.pid, corner, t, LEAVE_PACE, "walk", undefined, {
-						onto: LEAVE_PACE,
-					});
+				: this.go(
+						m.pid,
+						corner,
+						round(m.pid, t, corner, LEAVE_PACE),
+						LEAVE_PACE,
+						"walk",
+						undefined,
+						{ onto: LEAVE_PACE },
+					);
 			const off = this.go(m.pid, gone, over, LEAVE_PACE, "walk");
 			this.show(m.pid, off, false);
 			this.sitIn(m.pid, undefined, off);
@@ -43579,6 +43817,7 @@ class Director {
 			intro: this.intro ? this.intro : undefined,
 			closeUps: this.closeUps.length > 0 ? this.closeUps : undefined,
 			interview: this.interview ? this.interview : undefined,
+			...(this.handIn ? { handIn: this.handIn } : {}),
 			letUp: this.letUp ? this.letUp : undefined,
 			title: this.titleStage ? this.titleStage : undefined,
 			hurts: this.hurts.length > 0 ? this.hurts : undefined,
