@@ -2387,6 +2387,22 @@ export const boardPicture = (
 				},
 			};
 		}
+		case "drop":
+			// What hangs down in the middle of a ring's side (United Supermarkets
+			// Arena's), narrower at its foot: the home team's logo on its color.
+			return {
+				key: `drop|${!!logo}|${home.main}`,
+				paint: (ctx, w, h) => {
+					const g = ctx.createLinearGradient(0, 0, 0, h);
+					g.addColorStop(0, shade(home.main, -0.1));
+					g.addColorStop(1, shade(home.main, -0.55));
+					ctx.fillStyle = g;
+					ctx.fillRect(0, 0, w, h);
+					if (logo) {
+						drawLogo(ctx, logo, w / 2, h / 2, h * 0.9);
+					}
+				},
+			};
 		case "sheet":
 			// The home team's logo printed on a pale sheet, in the room's light
 			// (the Robins Center's).
