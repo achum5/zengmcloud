@@ -135,7 +135,9 @@
 #       in lights over each, bare black steel across the corners, a square
 #       ring under them - see build_prow; turret: another's, eight upright ones
 #       round its top over a round ring, the name round under that, four
-#       leaning in over a small ring - see build_turret; or clocks:
+#       leaning in over a small ring - see build_turret; keg: another's, one
+#       right round a square with round sides, the two teams along its top, a lower
+#       ring under it, a mark on its foot - see build_keg; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -324,6 +326,8 @@ if STYLE == "prow":
     PX.update(main=22, bar=26, lower=24, name=32, belly=16)
 if STYLE == "turret":
     PX.update(main=24, bar=30, lower=22, name=36)
+if STYLE == "keg":
+    PX.update(main=24, bar=30, belly=16)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -7377,7 +7381,89 @@ def build_dials():
     return box_foot(2 * h, 2 * h), z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox}
+# Neville Arena's own (STYLE=keg), of 2020, off three photos (their cameras solved
+# from the court's lines, all three together with the board in them) and its
+# makers' own words - nearly 15 ft tall, 72 ft around, the ring under it 3 ft by
+# 65.5: one screen right round a square with round sides, no frame to it, a
+# picture to each side and the two teams along its top; under that a lower ring,
+# the score on it all four ways; a dark foot with the school's mark. Where it
+# hangs in a game (before one it is five feet higher).
+KEG = {
+    # How far out its sides' middles are, how square it is.
+    "main": (10.3, 4.36),
+    "low": (9.35, 4.36),
+    # Its foot, the ring's top, the big screen's foot, the teams' strip's, its top.
+    "z": (24.8, 27.8, 28.2, 40.4, 43.4),
+    "sides": 8,
+    "mark": 7.2,
+    "up": 62.0,
+}
+
+
+def keg_foot(d, e, n):
+    """A square with round sides, d out at their middles, n pieces to each: from
+    the far right corner's middle on round (each side's from its right end on, as
+    read from in front)."""
+    out = []
+    for i in range(4 * n):
+        # (Even in length along it, near enough: even in the way out.)
+        a = math.pi / 4 + i * math.pi / (2 * n)
+        c, s = math.cos(a), math.sin(a)
+        r = d / (abs(c) ** e + abs(s) ** e) ** (1 / e)
+        out.append((CX + r * c, CY + r * s))
+    return out
+
+
+def build_keg():
+    V = KEG
+    n = V["sides"]
+    z0, z1, z2, z3, z4 = V["z"]
+    big, low = keg_foot(*V["main"], n), keg_foot(*V["low"], n)
+    out = lambda foot, i: (*outward(foot[(i + 1) % len(foot)], foot[i]), 0)  # noqa: E731
+
+    def strip(foot, side, i0, i1, a, b, reg, kind):
+        """Pieces i0 to i1 of a side, a picture over them, from a up to b."""
+        at = [foot[(side * n + i) % len(foot)] for i in range(i0, i1 + 1)]
+        run = [0.0]
+        for p, q in zip(at, at[1:]):
+            run.append(run[-1] + math.dist(p, q))
+        region(reg, run[-1], b - a, kind)
+        for j, (p, q) in enumerate(zip(at, at[1:])):
+            k = side * n + i0 + j
+            # (The way it goes is to the left, as read from in front.)
+            u, v = 1 - run[j] / run[-1], 1 - run[j + 1] / run[-1]
+            SIDES.append((face([(*p, a), (*q, a), (*q, b), (*p, b)], "screen", out(foot, k), uvs=[(u, 1.0), (v, 1.0), (v, 0.0), (u, 0.0)]), reg))
+
+    for side in range(4):
+        strip(big, side, 0, n, z2 + 0.1, z3, "mainLong", "main")
+        strip(big, side, 0, n // 2, z3, z4 - 0.1, "teamAway", "main")
+        strip(big, side, n // 2, n, z3, z4 - 0.1, "teamHome", "main")
+        strip(low, side, 0, n, z0 + 0.1, z1, "barLong", "bar")
+    m = 4 * n
+    for i in range(m):
+        j = (i + 1) % m
+        for foot, a, b in ((big, z2, z2 + 0.1), (big, z4 - 0.1, z4), (low, z0, z0 + 0.1)):
+            face([(*foot[i], a), (*foot[j], a), (*foot[j], b), (*foot[i], b)], "bezel", out(foot, i))
+        # In under the big one to the ring.
+        face([(*big[i], z2), (*big[j], z2), (*low[j], z1), (*low[i], z1)], "housing", (0, 0, -1))
+    face([(*p, z4) for p in big], "deck", (0, 0, 1))
+    # Its foot, dark, the mark on it (read from the near side).
+    foot = [(*p, z0) for p in low]
+    face(foot, "housing", (0, 0, -1))
+    k = V["mark"]
+    region("crest", 2 * k, 2 * k, "belly")
+    SIDES.append((face([(CX - k, CY + k, z0 - 0.04), (CX + k, CY + k, z0 - 0.04), (CX + k, CY - k, z0 - 0.04), (CX - k, CY - k, z0 - 0.04)], "paint", (0, 0, -1), uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "crest"))
+    # Its frame on top, the hoists, the cables up to the platform over it.
+    truss(box_foot(13.0, 13.0, 2.0), z4 + 0.2, 1.8, "housing")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 5.0, CY + sy * 5.0
+            box((x - 0.6, y - 0.6, z4), (x + 0.6, y + 0.6, z4 + 2.6), "cabinet")
+            rod((x, y, z4 + 2.6), (x, y, V["up"]), 0.08, "cable", 4)
+    return low, z0
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -7466,7 +7552,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -7668,6 +7754,7 @@ CAMS = {
     "visor": ((-63.0, 140.0, 55.0), (47, 25, 46), 18),
     "prow": ((-30.0, 100.0, 34.0), (47, 25, 50), 30),
     "turret": ((-30.0, 100.0, 34.0), (47, 25, 41), 30),
+    "keg": ((-30.0, 100.0, 30.0), (47, 25, 35), 30),
     "visorLow": ((62, 62, 6), (47, 25, 45), 50),
     "visorSide": ((47, 40, 6), (47, -107, 73), 28),
     "bulgeWide": ((47, 25, 60), (200, -20, 88), 90),

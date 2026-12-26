@@ -37,6 +37,12 @@ export const probeHere = (as: "draws" | "ahead" | "shows"): Probed => {
 			return { ok: false, why: "no graphics card off the page" };
 		}
 		card.getExtension("WEBGL_lose_context")?.loseContext();
+		if (
+			as === "shows" &&
+			!new OffscreenCanvas(1, 1).getContext("bitmaprenderer")
+		) {
+			return { ok: false, why: "no picture handed over whole off the page" };
+		}
 	} catch {
 		return { ok: false, why: "no graphics card off the page" };
 	}

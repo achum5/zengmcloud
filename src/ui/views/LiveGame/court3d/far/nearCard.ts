@@ -58,6 +58,17 @@ import {
 // after each cut on Alex's iPhone (12-25: there Safari does all that a late
 // thread has due in one go, and takes the canvas after). Wiped here first, there
 // is nothing owed by the time the copy is on it. See nearCard.test.browser.ts.
+//
+// HANDED OVER WHOLE, in Safari, by a thread (`swaps`). What a thread has drawn
+// on a canvas of the page's goes to the screen there by way of a copy, made as
+// the canvas is taken, and the thread and the copy wait for the card each time:
+// on Alex's iPhone one picture in five left 5 to 14 ms after its turn (12-25),
+// and on a Mac the same (one in a hundred, the page showing them). A picture
+// that much later than the one before is up too long and the next too short -
+// the small stutters still seen with not a turn begun late. So the thread draws
+// on a canvas of its own, takes the picture off it as soon as it is drawn, and
+// has only that to put on the canvas seen as its turn comes: nothing left to
+// draw, or to wait for the card with.
 
 type Fn = (...a: any[]) => any;
 
@@ -120,9 +131,12 @@ export type NearCard = {
 	// A frame's worth told it. (`unseen`: a frame whose turn has gone by, the
 	// next told right after it - what it was sent and what it drew to keep,
 	// but nothing drawn on the canvas.)
-	tell: (frame: Told, unseen: boolean) => void;
+	tell: (frame: Told, unseen: boolean, looked?: boolean) => void;
 	// The last of them told, on the canvas.
 	show: () => void;
+	// Whether the card is done drawing it - of one told to be looked at so
+	// (`looked`, see tell), else undefined: that stops for the card's answer.
+	drawn: () => boolean | undefined;
 	// The pictures it was sent with the last of them (bytes), and how many had
 	// their smaller copies made.
 	sent: { bytes: number; mips: number };
@@ -130,6 +144,9 @@ export type NearCard = {
 	ask: () => void;
 	drop: () => void;
 };
+
+const isOff = (canvas: PicCanvas): canvas is OffscreenCanvas =>
+	typeof OffscreenCanvas !== "undefined" && canvas instanceof OffscreenCanvas;
 
 const COMPLETION = 0x91b1;
 const FLIP = 0x9240;
@@ -145,10 +162,28 @@ export const makeNearCard = (
 	canvas: PicCanvas,
 	forced: boolean,
 	says: (m: CardSays) => void,
+	swaps = false,
 ): NearCard | undefined => {
-	// (The canvas only ever copied onto.)
-	const gl = gl2Of(canvas, {
+	// (A canvas of its own to draw on, a thread's, and the pictures off it put on
+	// the one seen: see HANDED OVER WHOLE, above.)
+	const off =
+		swaps && isOff(canvas)
+			? new OffscreenCanvas(canvas.width, canvas.height)
+			: undefined;
+	const screen =
+		off && (canvas as OffscreenCanvas).getContext("bitmaprenderer");
+	if (off && !screen) {
+		return undefined;
+	}
+	const on = off ?? canvas;
+	let ready: ImageBitmap | undefined;
+	// (Either only ever copied onto. NOTHING ON IT IS SEEN THROUGH, so its colors
+	// are as good as worked in with that already - but it has to be said: a
+	// thread's picture whose aren't, Safari reads back from the card dot by dot,
+	// the card's work waited for, to work it in itself.)
+	const gl = gl2Of(on, {
 		...cardHow(forced),
+		premultipliedAlpha: true,
 		antialias: false,
 		depth: false,
 		stencil: false,
@@ -167,8 +202,8 @@ export const makeNearCard = (
 		fb: gl.createFramebuffer(),
 		color: gl.createRenderbuffer(),
 	};
-	let width = canvas.width;
-	let height = canvas.height;
+	let width = on.width;
+	let height = on.height;
 	let resized = false;
 	// (Bound now, as the court left it - put back after anything done here in
 	// between.)
@@ -282,7 +317,7 @@ export const makeNearCard = (
 	const onLost = () => {
 		says({ lost: true });
 	};
-	canvas.addEventListener("webglcontextlost", onLost);
+	on.addEventListener("webglcontextlost", onLost);
 
 	// (Each plain call: how many it takes, each one's kind, and a list for them
 	// used over and over.)
@@ -367,7 +402,8 @@ export const makeNearCard = (
 		}
 	};
 
-	const tell = (frame: Told, unseen: boolean) => {
+	let whole: WebGLSync | null = null;
+	const tell = (frame: Told, unseen: boolean, looked = false) => {
 		if (gl.isContextLost()) {
 			return;
 		}
@@ -500,18 +536,48 @@ export const makeNearCard = (
 				says({ timed: performance.now() - began });
 			}
 		});
+		if (whole) {
+			gl.deleteSync(whole);
+		}
+		whole = looked ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
 		// (On its way to the card now, not with the next one's turn.)
-		gl.flush();
+		if (off) {
+			fits();
+			copy(asSeen.fb, null);
+			ready?.close();
+			ready = off.transferToImageBitmap();
+		} else {
+			gl.flush();
+		}
+	};
+	const drawnYet = () => {
+		if (!whole) {
+			return undefined;
+		}
+		const done = gl.getSyncParameter(whole, gl.SYNC_STATUS) === gl.SIGNALED;
+		gl.deleteSync(whole);
+		whole = null;
+		return done;
 	};
 	const show = () => {
 		if (gl.isContextLost()) {
 			return;
 		}
-		if (canvas.width !== width || canvas.height !== height) {
-			canvas.width = width;
-			canvas.height = height;
+		if (screen) {
+			if (ready) {
+				screen.transferFromImageBitmap(ready);
+				ready = undefined;
+			}
+			return;
 		}
+		fits();
 		copy(asSeen.fb, null);
+	};
+	const fits = () => {
+		if (on.width !== width || on.height !== height) {
+			on.width = width;
+			on.height = height;
+		}
 	};
 
 	// The rest, each with arguments of its own (see farCard.ts): where the next
@@ -748,10 +814,12 @@ export const makeNearCard = (
 		here,
 		tell,
 		show,
+		drawn: drawnYet,
 		sent,
 		ask,
 		drop: () => {
-			canvas.removeEventListener("webglcontextlost", onLost);
+			on.removeEventListener("webglcontextlost", onLost);
+			ready?.close();
 			freeCard(gl);
 			things.length = 0;
 			places.length = 0;
