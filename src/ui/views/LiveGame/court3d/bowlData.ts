@@ -2429,6 +2429,31 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#8b8880",
 		},
 	},
+	// United Supermarkets Arena's (photos from its seats, arenas/college/2-big-united):
+	// an octagon, thirteen rows from the floor up, a low wall, twelve to eighteen
+	// more; suites behind those along the sides, an open walk round the ends and the
+	// corners; four upper decks, a ribbon along each, a screen over the corner
+	// between each two; a white steel grid under the roof.
+	lubbock: {
+		v: 1,
+		tier: 2,
+		board: "pendant",
+		homeBench: "left",
+		colors: {
+			boxFront: "#2b2f37",
+			tread: "#7b7d7c",
+			riserL: "#6b6c6a",
+			concreteL: "#858887",
+			slab: "#7f7b74",
+			cream: "#d9d3c4",
+			panel: "#cfccc5",
+			suiteWall: "#1b1d21",
+			ceiling: "#6b665f",
+			plaster: "#8f8270",
+			steel: "#33353a",
+			tunnelWall: "#5f5c57",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
