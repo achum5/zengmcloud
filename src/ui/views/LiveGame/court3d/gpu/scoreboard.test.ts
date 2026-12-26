@@ -157,6 +157,21 @@ const NAMES = new Set([
 	"saucerDisc",
 	"top",
 	"frontSigns",
+	// (The Palace of Auburn Hills's: the first one's faces, the signs over and
+	// under them, its posts; the second's corners, its box of scores; the third's
+	// ends, the engine between its screens.)
+	"mastFace",
+	"mastOver",
+	"mastUnder",
+	"mastPost",
+	"collarCorner",
+	"collarScore",
+	"mainEnd",
+	"barEnd",
+	"pistonName",
+	"pistonGlow",
+	"pistonLamp",
+	"pistonGate",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how

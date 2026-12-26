@@ -13,6 +13,7 @@ import {
 import { drumBoardPicture } from "./drumBoard.ts";
 import { drawBulbs, drawLed, gameCells } from "./led.ts";
 import { signPic } from "./oldBoards.ts";
+import { palaceBoardPicture } from "./palaceBoards.ts";
 
 // THE SPECTRUM'S BOARDS (see oldBoards.ts): the faces of bulbs in a cream rim
 // it opened with, and ArenaVision, six screens over a box with the score, from
@@ -311,6 +312,9 @@ export const rimBoardPicture = (
 		case "visionOverC":
 			return signPic(name, overs[2] ?? overs[0]);
 		default:
-			return drumBoardPicture(name, teams, live);
+			return (
+				drumBoardPicture(name, teams, live) ??
+				palaceBoardPicture(name, teams, logo, alt, live)
+			);
 	}
 };

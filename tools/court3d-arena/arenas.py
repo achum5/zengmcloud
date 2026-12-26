@@ -18891,6 +18891,239 @@ ARENAS["oracleArena"] = {
 }
 
 
+# THE PALACE OF AUBURN HILLS (1988): the Pistons' home from the fall of 1988 to
+# the spring of 2017 (bowlData.ts ARENA_BOWLS `homes`). Measured (2026-12-26)
+# off a hockey night of 2008, a game of January 2015 and the hall emptied after
+# it closed, their cameras solved together with the rink's and the court's lines
+# as the ruler, and held against eighty more photos (arenas/palace/measure).
+# Right to about a foot, the roof to three. The sections' numbers, the front rows'
+# letters and the benches are its old seating chart's (113 and 114 across from
+# TV's side, 101 and 126 on it).
+#   One round corner between straights along its sides and a short one at each
+# end, every row the same distance out from the one in front. A concrete front
+# 39 ft past the sidelines, nine up, seven rows on it; behind them, open to the
+# hall, a ring of suites with red chairs, two between each two stairs; seven more
+# rows over the suites, a ring of rooms under the upper level behind those, a dark
+# blue way out at the head of every stair. Twenty rows up there, a way in at every
+# stair; the last ring of suites hangs over their backs, a pale ceiling from it in
+# to a flat roof on steel trusses. On the floor eight pulled-out rows along the
+# sides, on round the corners; at each end broad low steps up to the front, a
+# walk before them with a stair at both its ends.
+_PAL_AT = (78.3, 11.3)  # where its corners are round, from the middle of the floor
+_PAL_BACK = 15.0  # the first pulled-out row's front, past the sidelines
+_PAL_RC = 25.0 + _PAL_BACK - _PAL_AT[1]
+_PAL_PULL = {"front": _PAL_BACK, "rows": 8, "rd": 3.05, "z0": 0.9, "rise": (1.05, 0.0)}
+_PAL_LOW = {"front": 39.4, "rows": 7, "rd": 2.94, "z0": 9.0, "rise": (1.18, 0.0)}
+_PAL_LEDGE = (59.6, 60.5, 20.0)  # the suites' front: from, to, its top
+_PAL_OVER = {"front": 74.5, "rows": 7, "rd": 2.65, "z0": 25.5, "rise": (1.38, 0.0)}
+_PAL_WALK = 93.05
+_PAL_FRONT = 89.5  # the upper level's front
+_PAL_UP = {"front": 90.3, "rows": 20, "rd": 2.45, "z0": 45.0, "rise": (1.547, 0.0)}
+_PAL_TOP = 128.0  # the last suites' front
+_PAL_WALL = 144.5
+_PAL_LIP = 99.0  # where the ceiling stops, the roof's steel in the open
+_PAL_ROOF = 107.0
+_PAL_STAIRS = (S(0.0), S(38.3), S(76.4), C(69.0), C(48.6), C(27.6), C(7.6))
+_PAL_UPSTAIRS = (S(0.0), S(35.0), S(68.5), C(77.0), C(57.5), C(39.0), C(20.6), C(3.9))
+_PAL_STAIR = 5.4  # how wide
+_PAL_END = (75.6, 30.0)  # an end's low steps: their front, half their width
+
+
+def _pal_decks():
+    mats = ("tread", "slab", "concreteL")
+    low, over, up = _PAL_LOW, _PAL_OVER, _PAL_UP
+    x, y = _PAL_END
+    line = [(x, y + 1.0), (x + 90.0, y + 1.0)]
+    seats = {"mats": mats, "seatW": 1.68, "handrails": False}
+    return [
+        # Pulled out over the floor, along the sides and on round the corners.
+        {
+            **seats, **_PAL_PULL, "kind": "third", "span": ("side", C(16.0)), "wall": "black", "foot": 0.0, "lip": 0.0, "rail": 0.0, "aisleW": 4.0, "mats": ("riser", "black", "tread"),
+            "edge": {"lines": [line, line]},
+            "late": [(("corner", S(73.4), C(16.0)), 2)],
+            "aisles": [S(0.0), S(38.3), [(_PAL_BACK, S(71.6)), (39.4, S(76.0))], C(69.0), C(48.6)],
+        },
+        {**seats, **low, "kind": "lower", "span": ("ring",), "wall": "slab", "foot": 0.0, "lip": 0.0, "rail": 2.4, "aisleW": _PAL_STAIR, "aisles": list(_PAL_STAIRS)},
+        {**seats, **over, "kind": "upper", "span": ("ring",), "wall": "cream", "foot": 25.3, "lip": 0.55, "rail": 2.0, "aisleW": _PAL_STAIR, "aisles": list(_PAL_STAIRS)},
+        {
+            **seats, **up, "kind": "upper", "span": ("ring",), "wall": None, "aisleW": 3.8, "aisles": list(_PAL_UPSTAIRS),
+            "ways": [{
+                "at": list(_PAL_UPSTAIRS), "w": 5.6, "rows": (3, 8), "foot": up["z0"] + 3 * up["rise"][0], "door": 6.6, "stairs": (-1, 1), "stairW": 2.8, "accent": "cream", "wayMat": "cream", "endMat": "tunnelWall", "signMat": "cream",
+                "h0": 1.6, "h1": 1.6, "lip": 1.4, "exit": False,
+            }],
+        },
+    ]
+
+
+def _pal_strips(late):
+    out = []
+    put = lambda mat, pts, **kw: out.append({"span": ("ring",), "mat": mat, "pts": pts, **kw})
+    stairs = [("at", st, _PAL_STAIR / 2 + 0.35) for st in _PAL_STAIRS]
+    f0, f1, top = _PAL_LEDGE
+    row = _PAL_LOW["z0"] + 6 * _PAL_LOW["rise"][0]
+    # The suites' ledge; between each two bays of them a stair on up.
+    put("cream", [(f0, row), (f0, top), (f1, top), (f1, 16.0)], gaps=stairs, ends="cream")
+    n, back = 13, _PAL_OVER["front"]
+    steps = [(_PAL_LOW["front"] + 7 * _PAL_LOW["rd"], row)]
+    for i in range(n):
+        D = steps[0][0] + (back - steps[0][0]) * i / n
+        z = row + (_PAL_OVER["z0"] - row) * (i + 1) / n
+        steps += [(D, z), (D + (back - steps[0][0]) / n, z)]
+    for st in _PAL_STAIRS:
+        out.append({"span": ("at", st, _PAL_STAIR / 2), "mat": "concreteL", "pts": steps})
+    # Behind the rows over them: a walk, a parapet, the rooms' floor, dark blue
+    # through the ways out.
+    z = _PAL_OVER["z0"] + 6 * _PAL_OVER["rise"][0]
+    w = _PAL_WALK
+    put("cream", [(w, z), (w, z + 3.0), (w + 0.5, z + 3.0), (w + 0.5, z + 1.4)], gaps=stairs, ends="cream")
+    put("slab", [(w, z), (106.0, z)], step=24.0)
+    put("boxFront", [(106.0, z), (106.0, 41.3)], step=24.0)
+    # The upper level's front: its underside, the board's strip, a rail on it.
+    f = _PAL_FRONT
+    put("slab", [(106.0, 41.3), (f, 41.3)], n=2)
+    put("ribbon", [(f, 41.6), (f, 45.0)])
+    put("slab", [(f, 41.3), (f, 41.6)])
+    put("slab", [(f, 45.0), (f, 45.3), (f + 0.4, 45.3), (f + 0.4, 45.0), (_PAL_UP["front"], 45.0)], rail=2.2)
+    # Behind its last row: the wall, the last suites over it, their front.
+    last, lz = _PAL_UP["front"] + 20 * _PAL_UP["rd"], _PAL_UP["z0"] + 19 * _PAL_UP["rise"][0]
+    t = _PAL_TOP
+    put("slab", [(last, lz), (_PAL_WALL - 3.0, lz)], step=24.0)
+    put("plaster", [(_PAL_WALL - 3.0, lz), (_PAL_WALL - 3.0, 81.4)], step=24.0)
+    put("cream", [(_PAL_WALL - 3.0, 81.4), (t + 2.6, 80.7)], spots=16.0)
+    put("cream", [(t + 2.6, 80.7), (t, 80.9)])
+    put("ribbon" if late else "cream", [(t, 80.9), (t, 85.1)])
+    put("cream", [(t, 85.1), (t + 0.7, 85.1), (t + 0.7, 82.4)])
+    # The ceiling from over them in to the roof's steel, lamps in it; its lip.
+    c = _PAL_LIP
+    put("cream", [(t + 1.4, 90.4), (t, 90.6), (t, 92.0)])
+    put("plaster", [(t, 92.0), ((t + c) / 2, 92.9)], spots=16.0)
+    put("plaster", [((t + c) / 2, 92.9), (c, 93.8)], spots=16.0)
+    put("cream", [(c, 93.8), (c, 95.8)])
+    put("black", [(c + 0.4, 95.8), (c + 0.4, _PAL_ROOF)], step=24.0)
+    return out
+
+
+def _pal_rooms():
+    # Two to a bay; the lowest open to the hall in front, three rows of red chairs.
+    stairs = [("at", st, _PAL_STAIR / 2 + 0.35) for st in _PAL_STAIRS]
+    f1, back = _PAL_LEDGE[1], _PAL_OVER["front"]
+    walk = _PAL_OVER["z0"] + 6 * _PAL_OVER["rise"][0]
+    return [
+        {
+            "span": ("ring",), "D": (f1, 86.0), "z": (18.6, 25.3), "every": 16.5, "gaps": stairs, "rows": 3, "step": 0.75, "kind": "fourth", "ceilD": back, "mats": ("suiteWall", "suiteWall", "cream"), "postW": 0.5, "ends": "cream", "lights": 2, "lit": 0.5, "counter": False,
+            "cheek": [(_PAL_LEDGE[0], 15.0), (back + 0.6, 15.0), (back + 0.6, 26.6), (_PAL_LEDGE[0], 17.2)],
+        },
+        {"span": ("ring",), "D": (_PAL_WALK + 0.6, 105.0), "z": (walk + 1.4, 41.2), "every": 33.0, "gaps": stairs, "rows": 1, "step": 0.0, "kind": "fourth", "mats": ("tunnelWall", "tunnelWall", "slab"), "postW": 0.4, "lights": 1, "lit": 0.5, "counter": False},
+        {"span": ("ring",), "D": (_PAL_TOP + 1.0, _PAL_WALL), "z": (82.8, 90.4), "every": 13.6, "rows": 1, "step": 0.0, "kind": "fourth", "mats": ("suiteWall", "suiteWall", "cream"), "postW": 0.4, "lights": 1, "lit": 1.0, "counter": False},
+    ]
+
+
+def _pal_beside(st, D, ft):
+    # A station so many feet on from it toward the side, that far out.
+    if st[0] == "S":
+        # (Alike in every quarter: the middle one's other side is its mirror.)
+        return S(abs(st[1] - ft))
+    return C(st[1] + math.degrees(ft / (D + 25.0 - _PAL_AT[1])))
+
+
+def _pal_slants():
+    # A low wall with a rail down each side of the stairs between the suites.
+    a, b = _PAL_LEDGE[0], _PAL_OVER["front"]
+    w = _PAL_STAIR / 2 + 0.2
+    return [
+        {"from": (_pal_beside(st, a, s * w), a), "to": (_pal_beside(st, b, s * w), b), "z": ((15.0, 17.2), (25.0, 26.6)), "mat": "cream", "thick": 0.4, "rail": 2.4}
+        for st in _PAL_STAIRS
+        for s in ((1,) if st == S(0.0) else (-1, 1))
+    ]
+
+
+def _pal_blocks():
+    out = []
+    chair = {"seatW": 1.68, "mats": ("riser", "black"), "stepMat": "concreteL", "foot": 0.0}
+    x, y = _PAL_END
+    for s in (-1, 1):
+        face = 180.0 if s > 0 else 0.0
+        # The end's low steps up to the front; the chairs behind the basket.
+        out.append({**chair, "at": (47.0 + s * x, 25.0), "face": face, "w": 2 * y, "rows": 18, "pitch": 3.1, "z0": 0.7, "rise": 0.46, "kind": "third", "aisles": (-17.5, 17.5), "aisleW": 4.0})
+        out.append({**chair, "at": (47.0 + s * 60.0, 25.0), "face": face, "w": 55.0, "rows": 2, "pitch": 2.9, "z0": 0.5, "rise": 0.0, "kind": "dark", "aisles": ()})
+    return out
+
+
+def _pal_plan():
+    # The walls' outline up at the roof, a side's middle to an end's.
+    out = [(0.0, _PAL_WALL + 25.0)]
+    r = _PAL_WALL + 25.0 - _PAL_AT[1]
+    for v in range(90, -1, -10):
+        out.append((_PAL_AT[0] + r * math.cos(math.radians(v)), _PAL_AT[1] + r * math.sin(math.radians(v))))
+    return out
+
+
+def _palace(late):
+    side = 25.0 + _PAL_WALL
+    out = (_PAL_AT[0] + side - _PAL_AT[1], side)
+    return {
+        "SIDE_BACK": _PAL_BACK,
+        "END_BACK": round(_PAL_AT[0] + _PAL_RC - 47.0, 3),
+        "RC": round(_PAL_RC, 3),
+        "SEAT_W": 1.68,
+        "WALL": "plain",
+        "SEAT": "#594057",
+        "SEAT_UPPER": "#594057",
+        "SEAT_THIRD": "#594057",
+        "SEAT_FOURTH": "#a3261c",
+        "TRIM": "#1f3d8c",
+        "CREAM": "#a9a294",
+        "PLASTER": "#8f897d",
+        "SLAB": "#8a857b",
+        "TREAD": "#77726a",
+        "RISER": "#55524d",
+        "STEPS": "#a39d90",
+        "BOX_FRONT": "#1c2540",
+        "SUITE_WALL": "#8f7f66",
+        "TUNNEL_WALL": "#35322f",
+        "STEEL": "#8d8a80",
+        "CEIL": "#5b574f",
+        "HOUSE": 0.12,
+        "ROOF": "grid",
+        "ROOF_Z": _PAL_ROOF,
+        "CATWALK_Z": 97.0,
+        "GRID": {
+            "x": (0.0, 38.0, 76.0, 114.0, 152.0, 188.0), "y": (0.0, 40.0, 80.0, 120.0), "out": out, "plan": _pal_plan(),
+            "foot": 98.6, "top": 105.4, "chord": (0.9, 0.9), "web": (0.45, 0.45), "webMat": "steel", "purlins": (12.7, 0.4, 0.8, 95.0), "piece": 62.0,
+            "beams": [
+                *(((47.0 - 120.0, 25.0 + s * 62.0, 97.6), (47.0 + 120.0, 25.0 + s * 62.0, 97.6), 3.0, 0.4) for s in (-1, 1)),
+                *(((47.0 + x, 25.0 - 62.0, 97.6), (47.0 + x, 25.0 + 62.0, 97.6), 3.0, 0.4) for x in (-120.0, -57.0, 57.0, 120.0)),
+            ],
+            "floods": {"at": [(0.0, 62.0, 96.4, 7, 7.0), (72.0, 62.0, 96.4, 5, 7.0)], "power": 1.0},
+            "lamps": (), "lampZ": 95.0,
+        },
+        "SPEAKERS": [],
+        "FLOOR_RING": "riser",
+        "FLOOR_OUT": 10.0,
+        "BANNERS_BACK": 0.0,
+        "BANNERS_END": 47.0 + 45.0,
+        "BANNERS_END_Z": 90.0,
+        "BANNERS_NEXT": 47.0 - 45.0,
+        "DECKS": {
+            "at": {"ribbon": _PAL_FRONT, "ribbons": [(41.6, 45.0), (80.9, 85.1) if late else (41.6, 45.0)], "upper": (_PAL_UP["front"], 45.0), "top": (_PAL_WALL - 3.0, 81.0)},
+            "bends": True,
+            "aisleW": 3.8,
+            "stepLights": False,
+            "decks": _pal_decks(),
+            "rooms": _pal_rooms(),
+            "slants": _pal_slants(),
+            "strips": _pal_strips(late),
+            "blocks": _pal_blocks(),
+        },
+    }
+
+
+# As it opened, and from the fall of 2014 on (a second board along the last
+# suites' front).
+ARENAS["palace"] = _palace(False)
+ARENAS["palace15"] = _palace(True)
+
+
 # THE STATE FARM CENTER, Champaign (1963, rebuilt inside 2016), Illinois's -
 # and, in grey, one of the buildings a school with fifteen thousand seats or
 # more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-25) off ten
