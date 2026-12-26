@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2266,
+		date: "2026-12-26",
+		text: "In 3D games, teammates give the man with the ball more room near the rim, close to as much as in the NBA. When he drives, one of them still cuts in behind him, but two at once is much rarer, and men in the corner stay there. After an offensive rebound, the rebounder moves out from under the rim with it more often.",
+	},
+	{
 		n: 2265,
 		date: "2026-12-26",
 		text: "The Bucks' first home is in 3D: the Milwaukee Arena, later the MECCA, in every Bucks home game of the 1968-69 to 1987-88 seasons, with its own scoreboard over the middle, its stepped arch roof, its real section numbers, and the painted MECCA floor from 1977-78 on.",
