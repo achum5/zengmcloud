@@ -6,6 +6,7 @@ import {
 	ART_W,
 	artColor,
 	type KitArt,
+	type KitMark,
 	laidNear,
 	madeInOf,
 	templateSeen,
@@ -1571,10 +1572,12 @@ export const placeMark = (
 	const tw = decal.w / decal.scale;
 	const th = decal.h / decal.scale;
 	const right = decal.x + tw / 2 > ART_PANELS.front.x + ART_PANELS.front.w / 2;
-	const want = FACE_TOP + (decal.y + th / 2 - cut.top) * k0;
+	const level = FACE_TOP + (decal.y + th / 2 - cut.top) * k0;
 	for (let k = k0; k >= k0 / 2; k -= k0 / 20) {
 		const w = tw * k;
 		const h = th * k;
+		// (One printed lower on him than the portrait goes, as low as it goes.)
+		const want = Math.min(level, FACE_BOTTOM - MARK_ROOM - h / 2);
 		for (let yc = want; yc + h / 2 <= FACE_BOTTOM - MARK_ROOM; yc += 0.5) {
 			const y0 = yc - h / 2;
 			const y1 = yc + h / 2;
@@ -1618,10 +1621,95 @@ export const placeMark = (
 	return undefined;
 };
 
+// --- The marks a picture carries drawn big (kitArt.ts ART_MARKS) ---
+
+// The picture without the small ones printed on its jersey: in each one's
+// box (a little round it, its soft edges), what is beside it carried on over
+// it - across it, or down it, whichever the two sides of it are more alike
+// (a stripe down him runs on through one, a band across his chest too).
+const MARK_EDGE = 0.75;
+const withoutMarks = (art: KitArt, marks: readonly KitMark[]): KitArt => {
+	const s = art.scale;
+	const W = ART_W * s;
+	const data = art.data.slice();
+	const front = ART_PANELS.front;
+	for (const { at } of marks) {
+		const x0 = Math.max(front.x * s + 1, Math.floor((at[0] - MARK_EDGE) * s));
+		const x1 = Math.min(
+			(front.x + front.w) * s - 1,
+			Math.ceil((at[0] + at[2] + MARK_EDGE) * s),
+		);
+		const y0 = Math.max(
+			ART_JERSEY.y * s + 1,
+			Math.floor((at[1] - MARK_EDGE) * s),
+		);
+		const y1 = Math.min(
+			(ART_JERSEY.y + ART_JERSEY.h) * s - 1,
+			Math.ceil((at[1] + at[3] + MARK_EDGE) * s),
+		);
+		const o = (x: number, y: number) => (y * W + x) * 4;
+		const apartOf = (a: number, b: number) =>
+			Math.abs(data[a]! - data[b]!) +
+			Math.abs(data[a + 1]! - data[b + 1]!) +
+			Math.abs(data[a + 2]! - data[b + 2]!);
+		// (How unlike its two sides are, and what runs into the other two and
+		// would be wiped out: how uneven they are along themselves.)
+		let across = 0;
+		let down = 0;
+		for (let y = y0; y < y1; y++) {
+			const l = o(x0 - 1, y);
+			const r = o(x1, y);
+			across += apartOf(l, r) / (y1 - y0);
+			down += (apartOf(l, o(x0 - 1, y0)) + apartOf(r, o(x1, y0))) / (y1 - y0);
+		}
+		for (let x = x0; x < x1; x++) {
+			const t = o(x, y0 - 1);
+			const u = o(x, y1);
+			down += apartOf(t, u) / (x1 - x0);
+			across += (apartOf(t, o(x0, y0 - 1)) + apartOf(u, o(x0, y1))) / (x1 - x0);
+		}
+		const byRow = across <= down;
+		for (let y = y0; y < y1; y++) {
+			for (let x = x0; x < x1; x++) {
+				const [a, b, f] = byRow
+					? [o(x0 - 1, y), o(x1, y), (x - x0 + 1) / (x1 - x0 + 1)]
+					: [o(x, y0 - 1), o(x, y1), (y - y0 + 1) / (y1 - y0 + 1)];
+				for (let c = 0; c < 4; c++) {
+					data[o(x, y) + c] = data[a + c]! + (data[b + c]! - data[a + c]!) * f;
+				}
+			}
+		}
+	}
+	return { ...art, data };
+};
+
+// A big one, to be drawn whole: as tall as the small one on the jersey, at
+// its own shape.
+const decalOf = (art: KitArt, { drawn, at }: KitMark): Decal => {
+	const [x0, y0, w, h] = drawn;
+	const W = ART_W * art.scale;
+	const data = new Uint8ClampedArray(w * h * 4);
+	for (let y = 0; y < h; y++) {
+		const o = ((y0 + y) * W + x0) * 4;
+		data.set(art.data.subarray(o, o + w * 4), y * w * 4);
+	}
+	const scale = h / at[3];
+	return {
+		data,
+		w,
+		h,
+		scale,
+		x: at[0] + at[2] / 2 - w / scale / 2,
+		y: at[1] - ART_JERSEY.y,
+	};
+};
+
 export const portraitOf = (
-	art: KitArt,
+	picture: KitArt,
 	team: { jersey: string; trim: string },
 ) => {
+	const big = picture.marks ?? [];
+	const art = big.length > 0 ? withoutMarks(picture, big) : picture;
 	const madeIn = madeInOf(art, ART_JERSEY);
 	const laid = { data: laidNear(art), scale: art.scale };
 	const trim = portraitTrimOf(art, laid, art.trim ?? team.trim);
@@ -1667,7 +1755,9 @@ export const portraitOf = (
 	// (The widest first - the maker's swoosh - and none drawn over another:
 	// one pushed in off the trim onto it is left off.)
 	const marks: PlacedMark[] = [];
-	const widest = [...decals].sort((a, b) => b.w / b.scale - a.w / a.scale);
+	const widest = [...decals, ...big.map((mark) => decalOf(picture, mark))].sort(
+		(a, b) => b.w / b.scale - a.w / a.scale,
+	);
 	for (const decal of widest) {
 		const box = placeMark(decal, clear);
 		if (

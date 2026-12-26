@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import {
 	ART_H,
 	ART_JERSEY,
+	ART_MARKS,
 	ART_PANELS,
 	ART_SWATCHES,
 	ART_W,
@@ -338,6 +339,43 @@ describe("portraitJersey", () => {
 				`a stripe at ${x} up his chest is at ${low.join(", ")} lower down`,
 			);
 		}
+	});
+
+	test("a mark a picture carries drawn big is drawn from that, the small one off his jersey", () => {
+		const GREEN = [20, 200, 60];
+		const small = picture([[98, 28, 110, 40, RED]]);
+		const w = 24;
+		const h = 24;
+		// (Its big one: put in the picture's own pixels, where its swatches'
+		// spaces are.)
+		const data = small.data.slice();
+		const x0 = ART_MARKS.xs[1];
+		const y0 = ART_MARKS.y;
+		for (let y = y0; y < y0 + h; y++) {
+			for (let x = x0; x < x0 + w; x++) {
+				data.set([...GREEN, 255], (y * W + x) * 4);
+			}
+		}
+		const { pixels } = portraitOf(
+			{
+				...small,
+				data,
+				marks: [{ drawn: [x0, y0, w, h], at: [98, 28, 12, 12] }],
+			},
+			{ jersey: "#888888", trim: "#123456" },
+		);
+		let green = 0;
+		let red = 0;
+		for (let j = 0; j < pixels.height; j++) {
+			for (let i = pixels.width / 2; i < pixels.width; i++) {
+				const o = (j * pixels.width + i) * 4;
+				const [r, g] = [pixels.data[o]!, pixels.data[o + 1]!];
+				green += g > 150 && r < 90 ? 1 : 0;
+				red += r > 120 && g < 90 ? 1 : 0;
+			}
+		}
+		assert.isAbove(green, 400);
+		assert.strictEqual(red, 0);
 	});
 
 	test("thin trim stripes are drawn so they can be told apart when small", () => {

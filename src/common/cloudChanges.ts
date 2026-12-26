@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2261,
+		date: "2026-12-26",
+		text: "Jerseys: the maker's logo by a player's neck is drawn whole and in its real shape on player pictures and on the 3D players, and with the updated Team Info file every NBA jersey since 2017-18 wears its team's real sponsor patch of that season. In a real league, reload Team Info in Global Settings and press Apply Team Info to get them.",
+	},
+	{
 		n: 2260,
 		date: "2026-12-26",
 		text: "In 3D games, how players run, dribble, pass and shoot is back to how it looked yesterday. The new movement learned from game film isn't finished yet. To see how it's coming along, turn on 3D Movement from Film (Test) in Global Settings.",
