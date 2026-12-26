@@ -191,6 +191,8 @@ import {
 	recentFx,
 	seatsAt,
 	pushOnto,
+	downTo,
+	slammed,
 	swipeOnto,
 	tensionAt,
 	whereIs,
@@ -832,6 +834,18 @@ const momentOf = (
 				z: dz,
 				...(ball.holder !== undefined ? { held: true } : {}),
 			};
+		}
+	}
+	// (Bent to pick it up: his hands to where it lies.)
+	for (const p of players) {
+		if (!p.push) {
+			Object.assign(p, downTo(tl, t, p, ball, bodyFor(p.pid)));
+		}
+	}
+	// (Throwing it down: his hand down into the ring with it, and on the iron.)
+	for (const p of players) {
+		if (p.dunk) {
+			Object.assign(p, slammed(tl, t, p, bodyFor));
 		}
 	}
 	const bonesOf = bonesFor(bodyFor);

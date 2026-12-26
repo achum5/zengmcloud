@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2289,
+		date: "2026-12-26",
+		text: "In 3D games, hands meet what they go for. A dunker's hand stays on the ball until it is down in the rim, then grabs the iron, and his arm never goes up through the hoop. Fast-break dunks no longer sail past the rim or get thrown down from far away, a loose ball is picked up with both hands on it, and nobody reaches or hacks at the air anymore.",
+	},
+	{
+		n: 2288,
+		date: "2026-12-26",
+		text: "With the test movement learned from game film on (3D Movement from Film (Test) in Global Settings, off unless you turn it on), defenders move like men playing defense. They move by film of players who were guarding somebody, and away from the ball they stand with their back to the basket and turn only part of the way to the ball, the way NBA defenders do.",
+	},
+	{
+		n: 2287,
+		date: "2026-12-26",
+		text: "In 3D games, players move with more purpose. A teammate without the ball holds his line when he runs and stands still as much as NBA players do, instead of changing direction for no reason, and defenders no longer keep shifting back and forth in front of the ball.",
+	},
+	{
+		n: 2286,
+		date: "2026-12-26",
+		text: "With the test movement learned from game film on (3D Movement from Film (Test) in Global Settings, off unless you turn it on), every pass is really thrown: the player's hands bring the ball back and drive it straight along the way it flies, quick passes off the dribble too, instead of the ball leaving hands that were hardly moving. Shots leave the hand the same way.",
+	},
+	{
+		n: 2285,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, keeps players' feet on the floor: they glide along with both feet hanging in the air far less. At a walk and a jog one foot or the other is down nearly as often as a real player's.",
+	},
+	{
 		n: 2284,
 		date: "2026-12-26",
 		text: "In 3D games, fast breaks are run more like the NBA's: the ball is pushed up the floor and given up near the basket more often, instead of thrown over everybody to a teammate running in for a layup, and a player who wins the ball takes off with it sooner.",

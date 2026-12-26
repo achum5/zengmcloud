@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
-import { noFarContests } from "./farContests.ts";
+import { noFarContests, noSwipesAtNothing } from "./farContests.ts";
 import type { Pt } from "./geometry.ts";
 
 // NOBODY GOES UP AT A SHOT FROM WAY OFF IT (see farContests.ts), to block it
@@ -50,4 +50,32 @@ test("nobody goes up to block a dunk from way off it", () => {
 test("whoever gets to the ball keeps his block", () => {
 	assert.lengthOf(upAt({ x: 87, y: 28 }, true), 1);
 	assert.lengthOf(upAt({ x: 80, y: 36 }, true), 1);
+});
+
+// Nor a hand at what is not there.
+const swipes = (at: Pt, with_: Pt, look: Pt) => {
+	const him = man(2, 1, at, [{ t0: 1000, t1: 1670, anim: "hack", look }]);
+	const tracks = [man(1, 0, with_, []), him];
+	noSwipesAtNothing({
+		tracks: new Map(tracks.map((tr) => [tr.pid, tr])),
+		ball: [{ kind: "hold", t0: 0, pid: 1, style: "hold" }],
+	} as unknown as CourtTimeline);
+	return him.acts;
+};
+
+test("nobody hacks at the air", () => {
+	assert.lengthOf(
+		swipes({ x: 80, y: 25 }, { x: 60, y: 25 }, { x: 60, y: 25 }),
+		0,
+	);
+});
+
+test("and he turns to the man he goes for", () => {
+	const there = { x: 82, y: 25 };
+	const near = swipes({ x: 80, y: 25 }, there, { x: 70, y: 25 });
+	assert.lengthOf(near, 1);
+	assert.closeTo(near[0]!.look!.x, there.x, 0.01);
+	// (Looking at him already, as he was.)
+	const was = { x: 81, y: 25 };
+	assert.strictEqual(swipes({ x: 80, y: 25 }, there, was)[0]!.look, was);
 });

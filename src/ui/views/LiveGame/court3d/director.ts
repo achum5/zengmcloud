@@ -88,6 +88,8 @@ import {
 	SIDELINE_GAP,
 	huddleSpots,
 	other,
+	LIP_DOWN,
+	LIP_R,
 	RIM_R,
 	RIM_Z,
 	rimPt,
@@ -403,7 +405,7 @@ import { keepInBounds } from "./inBounds.ts";
 import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
-import { noFarContests } from "./farContests.ts";
+import { noFarContests, noSwipesAtNothing } from "./farContests.ts";
 import { takesTheHit } from "./fouled.ts";
 import { goesAfterIt } from "./hustle.ts";
 import { backToTheBasket } from "./postGame.ts";
@@ -2977,8 +2979,8 @@ const HANG_Z: readonly (readonly [number, number])[] = [
 	[DUNK_OFF, 0],
 	[DUNK_SLAM, DUNK_LEAP],
 	[HANG_GRAB, DUNK_LEAP - 0.2],
-	[HANG_TAKES, DUNK_LEAP - 0.62],
-	[HANG_HELD, DUNK_LEAP - 0.72],
+	[HANG_TAKES, DUNK_LEAP - 0.9],
+	[HANG_HELD, DUNK_LEAP - 1],
 	[DUNK_LANDS, 0],
 	[1, 0],
 ];
@@ -21490,11 +21492,12 @@ class Director {
 				(from.x - under.x) * back.x + (from.y - under.y) * back.y,
 			);
 			const v = Math.min(DUNK_AIR, (out * 1000) / (top - tOff));
-			// (Where his hands go on it: the front of the iron.)
+			// (Where his hands go on it: his wrists out in front of the iron and
+			// under it, his hands up over it - see ironHands.ts.)
 			const rimAt = {
-				x: rim.x + back.x * (RIM_R - 0.08),
-				y: rim.y + back.y * (RIM_R - 0.08),
-				z: RIM_Z + 0.05,
+				x: rim.x + back.x * LIP_R,
+				y: rim.y + back.y * LIP_R,
+				z: RIM_Z - LIP_DOWN,
 			};
 			const T = {
 				x: under.x - (way.x * v * (top - tOff)) / 1000,
@@ -45158,6 +45161,8 @@ const playedOut = (
 		meetAtJoins(tl);
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
+		// (Nor anybody reaching for what is not there.)
+		noSwipesAtNothing(tl, from);
 		// (Each pass out of the hand that has it clear of the men in its way.)
 		passHands(tl, from, level);
 		return laid;
