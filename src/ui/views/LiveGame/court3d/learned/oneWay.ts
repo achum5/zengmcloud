@@ -136,7 +136,15 @@ export const keyHold = (T: number): number => {
 };
 // The most he makes up with T s left, ft: a little over half of NBA men had
 // less to.
-export const keyMost = (T: number): number => 2.6 * T * Math.sqrt(T);
+// (Or, with longer to go, as much as he can setting off at KEY_START ft/s/s,
+// or, on his way somewhere else, stopping at KEY_STOP. With no more than the
+// most above a man running out by half court with 3 s to come back in 25 ft from
+// there had 2 ft/s/s to stop with: he went round by half court, and as the time
+// ran down was asked for less of it.)
+const KEY_START = 7;
+const KEY_STOP = 11;
+export const keyMost = (T: number, away = false): number =>
+	Math.max(2.6 * T * Math.sqrt(T), ((away ? KEY_STOP : KEY_START) * T * T) / 3);
 // (Not nearer a line than this, ft: NBA men off the ball were 1.4% of their
 // time. Laid nearer it than that, he is as far the other side of it.)
 export const LINE_IN = 1;
@@ -294,13 +302,16 @@ const TO_CATCH: [number, number, number, number][] = [
 // (How hard he is kept to it. At 2 he still pushed over 12 ft/s/s 21.6% of his
 // last 0.4 s to it, NBA men 17.9; at 8, 18.8.)
 export const TO_CATCH_W = 6;
-export const toCatch = (T: number): [number, number, number] => {
+const wayOf = (
+	table: readonly (readonly [number, number, number, number])[],
+	T: number,
+): [number, number, number] => {
 	let k = 1;
-	while (k < TO_CATCH.length - 1 && T > TO_CATCH[k]![0]) {
+	while (k < table.length - 1 && T > table[k]![0]) {
 		k++;
 	}
-	const p = TO_CATCH[k - 1]!;
-	const q = TO_CATCH[k]!;
+	const p = table[k - 1]!;
+	const q = table[k]!;
 	const w = Math.min(1, Math.max(0, (T - p[0]) / (q[0] - p[0])));
 	return [
 		p[1] + (q[1] - p[1]) * w,
@@ -308,3 +319,27 @@ export const toCatch = (T: number): [number, number, number] => {
 		p[3] + (q[3] - p[3]) * w,
 	];
 };
+export const toCatch = (T: number): [number, number, number] =>
+	wayOf(TO_CATCH, T);
+
+// AND TO WHERE HE THROWS IT. The man with it had his place by his mate's catch
+// (throwFrom.ts) as a hint alone, and with it in his hands was let go where the
+// rest of what he sees had him: 6 ft off it as he let go of the ball, and so
+// further from the man he threw it to than he was laid. NBA men went there as
+// they go to a catch, a little looser: T till it is caught, 340,000 tenths of
+// 81 SportVU games.
+const TO_THROW: [number, number, number, number][] = [
+	[0.4, 1, 0, 0.1],
+	[0.5, 0.78, 0.05, 0.16],
+	[0.6, 0.55, 0.19, 0.22],
+	[0.75, 0.35, 0.34, 0.31],
+	[0.95, 0.25, 0.45, 0.39],
+	[1.15, 0.2, 0.49, 0.46],
+	[1.45, 0.15, 0.57, 0.48],
+	[1.9, 0.1, 0.67, 0.56],
+	[2.5, 0.06, 0.77, 0.66],
+	[3.4, 0.03, 0.83, 0.68],
+];
+export const TO_THROW_W = 150;
+export const toThrow = (T: number): [number, number, number] =>
+	wayOf(TO_THROW, T);

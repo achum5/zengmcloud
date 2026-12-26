@@ -223,3 +223,31 @@ export const ownWay = (left: number, apart: number): number => {
 	}
 	return 1;
 };
+
+// FAR FROM HIM. A mate far across from the man who is to shoot it had it as
+// often as any other, all through the trip: 36 ft and more from him 2 to 3 times
+// as often as NBA mates once the ball had moved, and then it went to him all that
+// way. So the man thrown it goes by how far from the shooter he is too: theirs
+// over ours (2,102 NBA trips replayed).
+const FAR_FT = [28, 34, 40, 48];
+const FAR_P = [1, 0.8, 0.4, 0.25];
+export const farFromShot = (apart: number): number => {
+	if (apart <= FAR_FT[0]!) {
+		return 1;
+	}
+	for (let b = 1; b < FAR_FT.length; b++) {
+		if (apart < FAR_FT[b]!) {
+			const u = (apart - FAR_FT[b - 1]!) / (FAR_FT[b]! - FAR_FT[b - 1]!);
+			return FAR_P[b - 1]! + u * (FAR_P[b]! - FAR_P[b - 1]!);
+		}
+	}
+	return FAR_P.at(-1)!;
+};
+// (And his own touch begins no sooner than the man who has it as the trip starts
+// can have come near enough to throw it to him, tenths: from `apart` ft, each on
+// his way to the other. Of the trips it was drawn sooner in, 1 in 4 began with a
+// throw of 30 ft and more, NBA ones none.)
+const NEAR_PASS = 22;
+const NEAR_PACE = 15;
+export const comeNear = (apart: number): number =>
+	Math.ceil((Math.max(0, apart - NEAR_PASS) / NEAR_PACE) * 10);
