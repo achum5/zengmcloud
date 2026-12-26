@@ -5,6 +5,9 @@ import {
 	BEATS,
 	FILM_HZ,
 	isLeap,
+	FREE_FROM,
+	FREE_PER,
+	isFree,
 	isShot,
 	LEAP_DOWN,
 	LEAP_FROM,
@@ -126,6 +129,8 @@ const ballCost = (his: number, film: number): number =>
 			: his === BALL.none ||
 				  isShot(his) ||
 				  isShot(film) ||
+				  isFree(his) ||
+				  isFree(film) ||
 				  isLeap(his) ||
 				  isLeap(film)
 				? PARAM.never
@@ -138,6 +143,7 @@ const ballCost = (his: number, film: number): number =>
 						: his === BALL.held || film === BALL.held
 							? PARAM.held
 							: PARAM.hand;
+const FREE_WAY = BEATS * FREE_PER;
 const TWO_PI = 2 * Math.PI;
 // THE FILM TO CARRY HIM: from which frame of his path each stretch of it, and
 // which of the library's it is there (n more for its mirror image).
@@ -200,7 +206,7 @@ const pickerFor = (lib: FilmLib): Picker => {
 				kind[his * 16 + film] =
 					film >= BALL.shot || his >= BALL.shot
 						? cost === 0 || (isLeap(his) && isLeap(film))
-							? isShot(film)
+							? isShot(film) || isFree(film)
 								? 2
 								: isLeap(film)
 									? 3
@@ -218,7 +224,9 @@ const pickerFor = (lib: FilmLib): Picker => {
 					? [(LEAP_FROM - 2) / BEATS, (LEAP_DOWN + 1) / BEATS]
 					: isShot(his)
 						? [(SHOT_FROM - 5) / BEATS, (SHOT_FROM + 4) / BEATS]
-						: [9, 9]),
+						: isFree(his)
+							? [(FREE_FROM - 6) / FREE_WAY, 1]
+							: [9, 9]),
 			);
 		}
 		const rad = TWO_PI / ROUND;

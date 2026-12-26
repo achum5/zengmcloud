@@ -257,10 +257,10 @@ export type CutRun = {
 // in three jolted as he took up a way off a screen, NBA men 1 in 200); this far
 // off it later (ft), kept off it or run into, he takes up another; and as near
 // where it has him as this is on it.
-const ONTO = 16;
+const ONTO = 22;
 const PACE = 16;
 // (Off a screen, set where he set it, over this many.)
-const ONTO_OFF = 20;
+const ONTO_OFF = 24;
 const LOST = 3;
 export const CUT_BAND = 0.15;
 // (And his move put right to it by so much, ft, as a run out at a shooter is:

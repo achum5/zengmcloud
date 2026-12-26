@@ -2674,7 +2674,10 @@ if isinstance(_ring, dict):
     FR = acc(_ring["mat"])
     _hx, _hy = COURT_W / 2 + 13.0 - _ring["under"], 37.0 - _ring["under"]
     # (Its bends at the rectangle's corners too, or it cuts them off.)
-    _ts = sorted({math.radians(7.5 * k) for k in range(48)} | {a % (2 * math.pi) for a in (math.atan2(sy * _hy, sx * _hx) for sx in (1, -1) for sy in (1, -1))})
+    # (And none so near one of those that the wedge between is a sliver: too thin
+    # for its light, a dark line across the floor and the wrong light either side.)
+    _cs = [math.atan2(sy * _hy, sx * _hx) % (2 * math.pi) for sx in (1, -1) for sy in (1, -1)]
+    _ts = sorted({t for t in (math.radians(7.5 * k) for k in range(48)) if all(abs(t - c) > math.radians(2.0) for c in _cs)} | set(_cs))
 
     def _fr(t, k):
         # That way round from the middle, `k` of the way from the rectangle out.
@@ -2683,9 +2686,12 @@ if isinstance(_ring, dict):
         r += (_ring["r"] - r) * k
         return (COURT_W / 2 + r * c, 25.0 + r * s, 0.0)
 
+    # (`steps`: where along the way out it is cut, for one whose light changes a
+    # lot from the open floor to under the stands.)
+    _ks = _ring.get("steps", (0.0, 0.5, 1.0))
     for a, b in zip(_ts, _ts[1:] + [_ts[0] + 2 * math.pi]):
-        for k in (0.0, 0.5):
-            FR.poly([_fr(a, k), _fr(a, k + 0.5), _fr(b, k + 0.5), _fr(b, k)])
+        for k0, k1 in zip(_ks, _ks[1:]):
+            FR.poly([_fr(a, k0), _fr(a, k1), _fr(b, k1), _fr(b, k0)])
 elif _ring:
     _fe = (-13.0, -12.0, COURT_W + 13.0, 62.0)
     # (FLOOR_RING: its material, where it isn't the dark one.)
@@ -6951,6 +6957,10 @@ LM_MATS = {
 # (Walls the game lights by their corners alone, on either side: those too off
 # a lightmap that goes no farther than this - see export_bowl's lm_near.)
 CORNER_MATS = {"panel", "trim", "brick", "alum"}
+# (The floor out to the stands, whatever it is of: from the open floor to under
+# the rows its light changes too much for the corners.)
+if isinstance(SPEC.get("FLOOR_RING"), dict) and SPEC["FLOOR_RING"]["mat"] not in CORNER_MATS:
+    LM_MATS.add(SPEC["FLOOR_RING"]["mat"])
 
 
 def png(path, rgb):

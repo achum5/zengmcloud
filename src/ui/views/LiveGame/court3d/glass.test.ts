@@ -149,6 +149,77 @@ describe("3D game: the glass after a jumper, as NBA men played it", () => {
 		}
 	});
 
+	test("theirs before long, the shooter's men are off up the floor; ours again, they stay", () => {
+		const H = { x: 5.25, y: COURT_H / 2 };
+		const at = (
+			P: { x: number; y: number },
+			had: { t: number; ours: boolean },
+			ms: number,
+		) => {
+			const V = { x: 0, y: 0 };
+			const draws = glassDraws(0, P, V, H, 0.5, 0.5, undefined, 0, 1100, had);
+			return glassWay(0, P, V, H, draws, 0, 1100)(ms).x;
+		};
+		for (const P of [
+			{ x: 12, y: 32 },
+			{ x: 25, y: 38 },
+			{ x: 32, y: 20 },
+		]) {
+			const theirs = at(P, { t: 1800, ours: false }, 2300);
+			assert.isAbove(theirs, at(P, { t: 1800, ours: true }, 2300) + 1);
+			assert.isAbove(theirs, at(P, { t: 2600, ours: false }, 2300) + 0.5);
+		}
+		// (Out of a corner, round toward the middle as he goes: NBA men level
+		// with the rim, 21 ft over, had come 20 degrees round 1 s after it got
+		// there and 40 at 1.5; a man a bit behind it as far or farther.)
+		for (const x of [3, 5.25, 8]) {
+			const P = { x, y: 46 };
+			const turned = (ms: number) => {
+				let all = 0;
+				let n = 0;
+				for (let i = 1; i < 10; i++) {
+					for (let j = 1; j < 10; j++) {
+						const V = { x: 0, y: 0 };
+						const draws = glassDraws(
+							0,
+							P,
+							V,
+							H,
+							i / 10,
+							j / 10,
+							undefined,
+							0,
+							1100,
+							{ t: 2200, ours: false },
+						);
+						const q = glassWay(0, P, V, H, draws, 0, 1100)(ms);
+						all += Math.atan2(21, x - H.x) - Math.atan2(q.y - H.y, q.x - H.x);
+						n += 1;
+					}
+				}
+				return ((all / n) * 180) / Math.PI;
+			};
+			assert.isAbove(turned(2000), 12, `from ${x}`);
+			assert.isAbove(turned(2600), 30, `from ${x}`);
+			assert.isBelow(turned(2600), 60, `from ${x}`);
+		}
+		// (The men they play against go by none of it.)
+		const them = (t: number) =>
+			glassDraws(
+				1,
+				{ x: 15, y: 30 },
+				{ x: 0, y: 0 },
+				H,
+				0.5,
+				0.5,
+				undefined,
+				0,
+				1100,
+				{ t, ours: false },
+			);
+		assert.deepEqual(them(1500), them(2500));
+	});
+
 	test("where that has him: along the line to the rim, round toward the middle, never through it or off the floor", () => {
 		const H = { x: 88.75, y: COURT_H / 2 };
 		// (Out on the right wing, 15 ft: in 5 ft, round 20 degrees toward the

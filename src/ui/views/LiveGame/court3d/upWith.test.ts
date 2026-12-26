@@ -82,6 +82,17 @@ describe("who takes it up the floor in a race", () => {
 		expect(off[0]!).toBeGreaterThan(0.7);
 	});
 
+	test("a man who misses in close took it up himself oftener than one who misses a three", () => {
+		const two = at(5, 3)[2]!;
+		const three = at(5, 3, { three: true })[2]!;
+		expect(two).toBeGreaterThan(three + 0.05);
+		// (A make: off his own dribble or off a pass, whichever it was.)
+		expect(at(5, 3, { made: true, three: true })[2]!).toBeCloseTo(
+			at(5, 3, { made: true })[2]!,
+			9,
+		);
+	});
+
 	test("nobody won it live, or no shot to come: odds all the same", () => {
 		for (const w of [
 			{ shooter: 2, made: true, stole: false },

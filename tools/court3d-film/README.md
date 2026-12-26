@@ -1,4 +1,4 @@
-# The film library (`public/img/moves/joints.bin`)
+# The film library (`public/img/moves/motion.bin`)
 
 Real NBA men, read off game film as joints: with no ball in their hands (14
 minutes), on the dribble, holding it, taking jump shots, catching passes and
@@ -54,6 +54,15 @@ How far his path goes each frame (`go`, forward and to his left) is in it too:
 and come back to the game's path over the next second, never more than inches off
 it, so that his feet stay where the film put them.
 
+Free throws (`free`, a beat every other frame: from .8 s before he lets go to
+1.3 s after) are playoff men's off "Free Throw Open Data" (CC BY 4.0, credit in
+`public/img/moves/CREDITS.txt`): `ftbake.py`. Each of ours has one film man's
+form, the same every time (`evaluate.ts` `filmOwn`).
+
+A jump for the ball in the air (`up`) or for a board (`board`) counts from
+leaving the floor to landing (`men2.py`; which are boards is told by eye,
+`leapsare.json`). One cut short is none of it either.
+
 A jump shot cut short is none of it (`nojolt.py`): he would go over to another
 man's form halfway up.
 
@@ -63,7 +72,7 @@ After changing either: `wat2wasm pick.wat -o pick.wasm` (wabt), its base64 into
 
 A new library is a new `?v=` in `film/load.ts` - and, read another way than the
 one before, a new name: a page still open on the build before asks for its own.
-(`men.bin` is that one's: gone with the next.) Games staged before it was in
+(`joints.bin` is that one's: gone with the next.) Games staged before it was in
 are staged again: it is part of what a game is made of.
 
 ## Before a new one goes in

@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2274,
+		date: "2026-12-26",
+		text: "The Cavaliers' old home is in 3D: the Coliseum at Richfield, in every Cavs home game through the 1993-94 season, with its orange and rust seats, its two floors of suites, the scoreboard along the suites of the Miracle of Richfield years, and the big cube over the middle from 1985-86 on.",
+	},
+	{
+		n: 2273,
+		date: "2026-12-26",
+		text: "In 3D games, players on offense start and stop more smoothly, the way NBA players do. Passes lead a player to where he's going, so he eases into the catch instead of running into it and stopping short, and players near the basket walk out of the lane in time instead of sprinting out as the three seconds run down.",
+	},
+	{
+		n: 2272,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, has free throws from real playoff shooters, each player with one form of his own all game, and more real jumps at the shooter. Players stand flatter on their feet, and the court no longer stops now and then while a game is still being built.",
+	},
+	{
+		n: 2271,
+		date: "2026-12-26",
+		text: "After a missed shot in 3D games, the shooting team gets back on defense the way NBA teams do: players come out of the corners and up the floor as soon as they see the other team has the ball, and keep running, so fast breaks meet more defenders.",
+	},
+	{
+		n: 2270,
+		date: "2026-12-26",
+		text: "Maryland's arena is in 3D: the Xfinity Center in College Park as it is this season, with the student wall behind the right basket, the new scoreboard at its real size, the club armchairs behind the other basket, and its real section, row and seat numbers.",
+	},
+	{
 		n: 2269,
 		date: "2026-12-26",
 		text: "Every draft prospect in college has a scouting report: his strengths and weaknesses with his ratings, his shooting by zone, a pro comparison, and his own plays that show each one, in 3D from the games he played. It's on his page, and in Draft Scouting under the arrow by his name. Plays are kept from the games played from now on.",

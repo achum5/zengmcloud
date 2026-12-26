@@ -9,6 +9,9 @@ import {
 	type FilmLib,
 	FOOT_N,
 	isLeap,
+	FREE_FROM,
+	FREE_PER,
+	isFree,
 	isShot,
 	LEAP_DOWN,
 	LEAP_FROM,
@@ -393,6 +396,21 @@ export const shotBends = (
 		[when.land, land],
 	];
 };
+// (His free throw: as he lets it go.)
+export const freeBends = (lib: FilmLib, ch: FilmChain, go: number): Bend[] => {
+	const { j, on } = filmThen(lib, ch, go);
+	return isFree(lib.down[j]! >> 4)
+		? [
+				[
+					go,
+					keep(
+						j + FREE_FROM - (lib.beat[j]! * BEATS * FREE_PER) / 256 - on,
+						BEND_MOST,
+					),
+				],
+			]
+		: [];
+};
 // (Up in any other jump: off the floor, and down again.)
 const leapOn = (
 	lib: FilmLib,
@@ -416,7 +434,7 @@ const leapOn = (
 	while (on(b) < LEAP_DOWN && near(b + 1) && on(b + 1) > on(b)) {
 		b++;
 	}
-	return on(a) <= LEAP_FROM && on(b) >= LEAP_DOWN
+	return on(a) <= LEAP_FROM && on(b) > LEAP_DOWN - 1
 		? { off: a + LEAP_FROM - on(a), land: b - on(b) + LEAP_DOWN }
 		: undefined;
 };
@@ -1169,7 +1187,8 @@ export const stepsOn = (
 // again after: so neither his heel nor his hips are thrown up or down in a
 // frame. (A typical man's feet; his leg, near straight.)
 export const LEG = 3.05;
-const REACHES = LEG * 0.975;
+// (As straight as film has it there, no straighter than this.)
+const STRAIGHT = [0.975, 0.994] as const;
 export const HIP_OUT = 0.37;
 export const TOE = 0.73;
 const HEEL = 0.3;
@@ -1274,6 +1293,9 @@ export const fitStep = (
 		const ux = Math.cos(s.yaw);
 		const uy = Math.sin(s.yaw);
 		const hips = FULL[AT.hips]!;
+		const knee = FULL[s.foot === 0 ? AT.kneeN : AT.kneeF]! * RAD;
+		const reaches =
+			LEG * Math.max(STRAIGHT[0], Math.min(STRAIGHT[1], Math.cos(knee / 2)));
 		let flat = 0;
 		let high = 0;
 		const short = (roll: number): number => {
@@ -1282,7 +1304,7 @@ export const fitStep = (
 			const x = dx + ankleOff.over * ux;
 			const y = dy + ankleOff.over * uy;
 			flat = x * x + y * y;
-			return Math.sqrt(flat + (high - hips) * (high - hips)) - REACHES;
+			return Math.sqrt(flat + (high - hips) * (high - hips)) - reaches;
 		};
 		const roll = spot.roll;
 		let off = short(roll);
@@ -1305,7 +1327,7 @@ export const fitStep = (
 				0,
 				Math.min(
 					SINK_MOST,
-					hips - (high + Math.sqrt(Math.max(0.2, REACHES * REACHES - flat))),
+					hips - (high + Math.sqrt(Math.max(0.2, reaches * reaches - flat))),
 				),
 			);
 		}

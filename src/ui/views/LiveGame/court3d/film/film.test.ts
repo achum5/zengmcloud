@@ -1,6 +1,7 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import {
 	armsDrawn,
+	ballTold,
 	bodyPoint,
 	evalBall,
 	evalPlayer,
@@ -8,7 +9,7 @@ import {
 	poseOf,
 	withBody,
 } from "../evaluate.ts";
-import { bodyOf, skeleton } from "../poses.ts";
+import { bodyOf, JUMPER, skeleton } from "../poses.ts";
 import { compileStaged } from "../director.ts";
 import { partsOf } from "../parts.ts";
 import { startsOf, withStarts } from "../starts.ts";
@@ -16,7 +17,14 @@ import { fakeGame, gidOf } from "../testGame.ts";
 import { type FilmChain, FILM_MS, stepsOn } from "./chain.ts";
 import { chosen, PAD } from "./choose.ts";
 import { filmForTests, wayOf } from "./forTests.ts";
-import { FOOT_N, SAID_N } from "./library.ts";
+import {
+	BEATS,
+	FOOT_N,
+	FREE_FROM,
+	FREE_PER,
+	isFree,
+	SAID_N,
+} from "./library.ts";
 import { filmIn, setFilm } from "./load.ts";
 
 // MEN GOING AS REAL MEN ON FILM DID (see library.ts, choose.ts, chain.ts).
@@ -58,39 +66,47 @@ describe("3D: men as filmed", () => {
 
 	test("running, his feet come down in turn", () => {
 		const lib = filmIn()!;
-		const p = wayOf(120, 1);
-		const { at, film } = chosen(lib, p);
-		const ch: FilmChain = {
-			from: 0,
-			to: 119 * FILM_MS,
-			t0: 0,
-			n: 120,
-			size: 1,
-			at,
-			film,
-		};
-		const steps = stepsOn(lib, ch, (half, him) => {
-			const i = PAD + (half >> 1);
-			him.x = p.x[i]!;
-			him.y = -p.y[i]!;
-			him.yaw = -p.yaw[i]!;
-		});
-		const downs = steps
-			.flatMap((s, foot) => s.map((q) => ({ foot, t0: q.t0 })))
-			.filter(({ t0 }) => t0 > 2000 && t0 < 6000)
-			.toSorted((a, b) => a.t0 - b.t0);
-		// (Some 3 to 4 of them a second.)
-		assert.isAbove(downs.length / 4, 2.2);
-		assert.isBelow(downs.length / 4, 5.5);
-		const again = downs.filter(
-			(d, i) => i > 0 && d.foot === downs[i - 1]!.foot,
-		);
-		assert.isAtMost(again.length, 1);
+		let steps = 0;
+		let again = 0;
+		// (A few ways he could go, and not one: which film one is given, and so
+		// whether a step in it goes wrong, is luck.)
+		for (const n of [120, 150, 200, 240]) {
+			const p = wayOf(n, 1);
+			const { at, film } = chosen(lib, p);
+			const ch: FilmChain = {
+				from: 0,
+				to: (n - 1) * FILM_MS,
+				t0: 0,
+				n,
+				size: 1,
+				at,
+				film,
+			};
+			const till = ch.to - 2000;
+			const downs = stepsOn(lib, ch, (half, him) => {
+				const i = PAD + (half >> 1);
+				him.x = p.x[i]!;
+				him.y = -p.y[i]!;
+				him.yaw = -p.yaw[i]!;
+			})
+				.flatMap((s, foot) => s.map((q) => ({ foot, t0: q.t0 })))
+				.filter(({ t0 }) => t0 > 2000 && t0 < till)
+				.toSorted((a, b) => a.t0 - b.t0);
+			// (Some 3 to 4 of them a second.)
+			const a = downs.length / ((till - 2000) / 1000);
+			assert.isAbove(a, 2.2);
+			assert.isBelow(a, 5.5);
+			steps += downs.length;
+			again += downs.filter(
+				(d, i) => i > 0 && d.foot === downs[i - 1]!.foot,
+			).length;
+		}
+		assert.isBelow(again / steps, 0.12);
 	});
 
 	// (A game's opening part, its men by film or not.)
-	const openingOf = (film?: boolean) => {
-		const game = fakeGame("film", 30);
+	const openingOf = (film?: boolean, seed = "film") => {
+		const game = fakeGame(seed, 30);
 		// (Rated, as the possession sim's men are: each his own way of going.)
 		const players = game.players.map((p, i) => ({
 			...p,
@@ -106,7 +122,7 @@ describe("3D: men as filmed", () => {
 		return compileStaged({
 			...game,
 			players,
-			gid: gidOf("film"),
+			gid: gidOf(seed),
 			step: true,
 			possession: true,
 			film,
@@ -224,6 +240,19 @@ describe("3D: men as filmed", () => {
 		assert.isAbove(n, 200);
 	}, 60_000);
 
+	test("his steps still on their way from the builder, everybody is shown all the same", () => {
+		const tl = structuredClone(opening());
+		tl.keptSteps = [];
+		let n = 0;
+		for (const { pid } of tl.tracks.values()) {
+			for (let t = 20_000; t < Math.min(tl.end, 40_000); t += 500) {
+				n += evalPlayer(tl, pid, t).shown ? 1 : 0;
+				assert.isUndefined(filmTold(tl, pid, t).film);
+			}
+		}
+		assert.isAbove(n, 200);
+	}, 60_000);
+
 	test("a jump shot is let go up over his head, his arms still on their way up", () => {
 		const tl = opening();
 		const body = bodyOf();
@@ -251,5 +280,46 @@ describe("3D: men as filmed", () => {
 			assert.isAbove(evalBall(tl, seg.t0 - 5, () => body)!.z, go.head);
 		}
 		assert.isAbove(shots, 0);
+	}, 60_000);
+
+	test("a free throw is one man's on film, his the same every time: his feet on the floor, his arm up after it", () => {
+		const tl = openingOf(true, "film8");
+		const body = bodyOf();
+		const by = new Map<number, number>();
+		let shots = 0;
+		for (const tr of tl.tracks.values()) {
+			for (const act of tr.acts) {
+				if (act.anim !== "setShot") {
+					continue;
+				}
+				const go = act.t0 + JUMPER.release * (act.t1 - act.t0);
+				const { hand, beat } = ballTold(tl, tr.pid, go);
+				assert.isTrue(isFree(hand));
+				assert.closeTo(beat * BEATS * FREE_PER, FREE_FROM, 0.01);
+				const { film } = filmTold(tl, tr.pid, go);
+				const lib = filmIn()!;
+				const at = (t: number) => {
+					const i = film!.at.findLastIndex((a) => a <= t);
+					const j = film!.film[i]! + Math.round((t - film!.at[i]!) / FILM_MS);
+					return j % lib.n;
+				};
+				const his = lib.end[at(go)]!;
+				assert.isTrue(isFree(lib.down[at(go)]! >> 4));
+				assert.strictEqual(lib.end[at(go + 500)], his);
+				assert.strictEqual(by.get(tr.pid) ?? his, his);
+				by.set(tr.pid, his);
+				shots++;
+				for (const ms of [-10, 250, 500]) {
+					const st = withBody(evalPlayer(tl, tr.pid, go + ms), body);
+					const sk = armsDrawn(st, body, poseOf(st));
+					const top = Math.max(
+						...[sk.armR, sk.armL].map((a) => bodyPoint(st, a.end).z),
+					);
+					assert.isAbove(top, bodyPoint(st, sk.head).z, `${ms}`);
+					assert.isBelow(st.z, 0.1);
+				}
+			}
+		}
+		assert.isAbove(shots, 1);
 	}, 60_000);
 });

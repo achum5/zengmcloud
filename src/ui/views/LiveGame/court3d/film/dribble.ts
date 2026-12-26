@@ -7,6 +7,9 @@ import {
 	BOARD_HAS,
 	type FilmLib,
 	isPass,
+	FREE_FROM,
+	FREE_PER,
+	isFree,
 	isShot,
 	SHOT_FROM,
 	SPOT,
@@ -202,6 +205,7 @@ const has = (lib: FilmLib, j: number): boolean => {
 	return (
 		what === BALL.held ||
 		(what === BALL.board && beat >= BOARD_HAS) ||
+		(isFree(what) && beat * FREE_PER < FREE_FROM) ||
 		((isShot(what) || isPass(what)) &&
 			beat < SHOT_FROM !== (what === BALL.comes))
 	);
