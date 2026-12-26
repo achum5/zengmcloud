@@ -80,6 +80,19 @@ describe("a building's sections, rows and seats", () => {
 		assert.strictEqual(all.size, bowl.seats);
 	});
 
+	test("rows that climb from one end to the other: each one still a row of its own", () => {
+		const { seat, seats, unit } = building();
+		const slanting = seat.slice();
+		for (let s = 0; s < seats; s++) {
+			slanting[s * 4 + 2]! += 0.079 * seat[s * 4]! + 200;
+		}
+		const rowsOf = (seat: Int16Array) =>
+			seatSections({ seat, seats, unit }).map((s) =>
+				s.rows.map((r) => r.seats.toSorted((a, b) => a - b)),
+			);
+		assert.deepEqual(rowsOf(slanting), rowsOf(seat));
+	});
+
 	test("called what the building's own chart calls them", () => {
 		const names = seatSections(bowl, [
 			{ name: "Club 8", x: 47, y: 85, z: 9 },

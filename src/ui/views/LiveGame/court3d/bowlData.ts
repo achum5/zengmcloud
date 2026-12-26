@@ -757,6 +757,23 @@ const sunsFrom = (from: number, to: number) => [
 	{ abbrev: "PHO", region: "Phoenix", from, to },
 	{ abbrev: "PHX", region: "Phoenix", from, to },
 ];
+const OMNI = {
+	cream: "#e2dfd6",
+	plaster: "#a49e88",
+	panel: "#f0eee8",
+	gold: "#c8b820",
+	trim: "#a81f28",
+	tread: "#55534f",
+	riserL: "#5f5e59",
+	slab: "#4b4b49",
+	tunnelWall: "#2c2f36",
+	steel: "#a19679",
+	ceiling: "#b3a992",
+};
+const OMNI_FLOOR = { side: 8, end: 8, color: "#3b3b3d" };
+const omniFrom = (from: number, to: number) => [
+	{ abbrev: "ATL", region: "Atlanta", from, to },
+];
 const MECCA_FLOOR = { side: 6, end: 8, color: "#8a8983" };
 const bucksFrom = (from: number, to: number) => [
 	{ abbrev: "MIL", region: "Milwaukee", from, to },
@@ -1765,6 +1782,42 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		colors: SUNS,
 		floor: SUNS_FLOOR,
 		board: "sunsEnds",
+	},
+	// The Omni (the Hawks' from its first fall, 1972, to the spring of 1997), off Bob
+	// Busser's photos of a game in 1996 and of the empty hall, press photos of 1972 to
+	// 1990, its architects' plan and a seating chart: a square hall set cornerwise under
+	// a roof of 25 steel pyramids, the upper seats round all four walls, a corner's own
+	// few rows up on a ledge. A cube of lamps at first; by 1985 a board of eight sides,
+	// with two screens of lamps on the wall in the corners; at the last cloths over the
+	// board, the hawk painted in the other two corners, black stands in the gaps under
+	// it. (The years between: ours.)
+	omni: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: omniFrom(1973, 1984),
+		colors: OMNI,
+		floor: OMNI_FLOOR,
+		board: "omniCube",
+	},
+	omni85: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		file: "omni",
+		homes: omniFrom(1985, 1995),
+		colors: OMNI,
+		floor: OMNI_FLOOR,
+		board: "omniEight",
+	},
+	omni96: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: omniFrom(1996, 1997),
+		colors: OMNI,
+		floor: OMNI_FLOOR,
+		board: "omniDrapes",
 	},
 	// The Summit (the Rockets' from its first fall, 1975, to the spring of 2003; the
 	// Compaq Center from 1998), off photos of games and of the empty hall of 1990,

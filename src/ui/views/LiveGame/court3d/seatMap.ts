@@ -319,6 +319,8 @@ const LEAST_SEATS = 24;
 const DECK_UP = 9;
 // Two rows: so much higher, or on the flat so much further back.
 const ROW_UP = 0.14;
+// Rows that climb along themselves: at least so much a foot.
+const CLIMBS = 0.02;
 const ROW_BACK = 1.5;
 // The same row across an aisle: no more than this higher.
 const SAME_ROW = 1;
@@ -363,20 +365,40 @@ const groupBy = <T, K>(seats: Iterable<T>, by: (seat: T) => K) => {
 };
 
 // The rows of one block, from the front one back.
-const blockRows = (at: At[], seats: number[]) => {
+const blockRows = (at: At[], run: Int32Array, seats: number[]) => {
 	const fx = seats.reduce((sum, s) => sum + at[s]!.fx, 0);
 	const fy = seats.reduce((sum, s) => sum + at[s]!.fy, 0);
 	const f = Math.hypot(fx, fy) || 1;
 	const depth = (s: number) => -(at[s]!.x * fx + at[s]!.y * fy) / f;
+	const beside = (s: number) => (at[s]!.y * fx - at[s]!.x * fy) / f;
+	// (Its rows may climb from one end of them to the other, as the Omni's
+	// corners do: so much a foot along, and a row is what is level but for that.)
+	let climb = 0;
+	let spread = 0;
+	for (const own of groupBy(seats, (s) => run[s]!).values()) {
+		const { z } = middleOf(at, own);
+		const mid = own.reduce((sum, s) => sum + beside(s), 0) / own.length;
+		for (const s of own) {
+			climb += (beside(s) - mid) * (at[s]!.z - z);
+			spread += (beside(s) - mid) ** 2;
+		}
+	}
+	const slope = spread > 0 ? climb / spread : 0;
+	const high = (s: number) => at[s]!.z - slope * beside(s);
 	const rows: number[][] = [];
 	let z = -Infinity;
-	for (const s of seats.toSorted((a, b) => at[a]!.z - at[b]!.z)) {
-		if (at[s]!.z - z < ROW_UP) {
-			rows.at(-1)!.push(s);
+	for (const s of seats.toSorted((a, b) => high(a) - high(b))) {
+		const last = rows.at(-1);
+		if (
+			last &&
+			(high(s) - z < ROW_UP ||
+				(Math.abs(slope) > CLIMBS && run[last.at(-1)!] === run[s]))
+		) {
+			last.push(s);
 		} else {
 			rows.push([s]);
 		}
-		z = at[s]!.z;
+		z = high(s);
 	}
 	return rows.flatMap((row) => {
 		if (at[row[0]!]!.z > FLOOR) {
@@ -419,7 +441,7 @@ const isBehind = (at: At[], a: number[], b: number[]) =>
 // from one to the next at much the same height.
 const rowsOf = (
 	at: At[],
-	block: Int32Array,
+	{ block, run }: { block: Int32Array; run: Int32Array },
 	seats: number[],
 	back: boolean,
 ): number[][] => {
@@ -430,7 +452,7 @@ const rowsOf = (
 	for (const piece of pieces) {
 		// (The nearest in height first: a row this piece alone has would take the
 		// next one's place, and every row after it be one off.)
-		const own = blockRows(at, piece).map((seats) => ({
+		const own = blockRows(at, run, piece).map((seats) => ({
 			z: middleOf(at, seats).z,
 			seats,
 		}));
@@ -571,7 +593,8 @@ export const seatSections = (
 	places?: SectionPlace[],
 	real?: RealRows,
 ): SeatSection[] => {
-	const { at, block } = seatBlocks(bowl);
+	const split = seatBlocks(bowl);
+	const { at, block } = split;
 	const blocks = groupBy(at.keys(), (s) => block[s]!);
 	const named = new Map<string, number[]>();
 	const give = (name: string, seats: number[]) => {
@@ -757,8 +780,8 @@ export const seatSections = (
 				name,
 				...middles.get(name)!,
 				...calledRows(
-					rowsOf(at, block, front.get(name) ?? [], back),
-					rowsOf(at, block, seats, back),
+					rowsOf(at, split, front.get(name) ?? [], back),
+					rowsOf(at, split, seats, back),
 					rows,
 				),
 			};

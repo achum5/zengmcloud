@@ -29738,3 +29738,331 @@ def _knight():
 # (One building for all: its seats' color is a school's own - bowlData.ts, and
 # college/arenas.csv for Oregon.)
 ARENAS["knight"] = _knight()
+
+
+# THE OMNI, Atlanta (1972, blown up in July 1997): the Hawks' home from their fifth
+# season in town to the spring of 1997. Measured (2026-12-26) off its architects' plan
+# and a seating chart, both drawn to scale, and five photos of a game of 1996-97, their
+# cameras solved from the court's lines together (arenas/omni/measure): the plan
+# within a foot, heights within two.
+#   A square hall turned cornerwise to its court. Down low eight stands of their own:
+# a bank of 24 rows along each side, 18 up on a wall behind each basket, 11 across each
+# corner behind a white ledge. Over them one deck in an eight-sided ring, each row
+# as long as the hall's walls let it be: 28 rows at the sides, 21 at the ends, ten
+# round the corners. Overhead forty-nine squares of steel, every other one a pyramid
+# up through the roof.
+#   Feet from the middle of the floor, x along the court and y across it, in one
+# quarter: the building is the same in all four.
+_OMN_Q = ((1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0))
+_OMN_FRONT = 24.2  # SIDE_BACK: the side stands' front row
+_OMN_BEND = ((56.0, 49.2), (93.7, 11.5))  # the ring's bends there, by the side and the end
+_OMN_UP = {"d": 95.4, "rd": 2.75, "z": 36.6, "rise": 1.7}
+_OMN_WALL = 254.6  # the hall's walls: x + y
+_OMN_SIDE, _OMN_END = 200.3, 226.0  # its walls behind the last rows
+_OMN_ROOF = 98.0
+_OMN_LOW = 26.4  # the walk behind the lower stands
+
+
+def _omn_bend(i, d):
+    # Where the ring's bend by the side (0) or the end (1) is, so far out.
+    x, y = _OMN_BEND[i]
+    k = math.tan(math.radians(22.5))
+    f = d - _OMN_FRONT
+    return (x + k * f, y + f) if i == 0 else (x + f, y + k * f)
+
+
+def _omn_edge(i):
+    # The upper deck's end of a side's (0) or an end's (1) rows: out along the bend to
+    # the hall's wall, in along that.
+    out = []
+    for r in range(30):
+        d = _OMN_UP["d"] + r * _OMN_UP["rd"]
+        x, y = _omn_bend(i, d)
+        if x + y > _OMN_WALL:
+            x, y = (_OMN_WALL - y, y) if i == 0 else (x, _OMN_WALL - x)
+        out.append((d, ("P", x, y)))
+    return out
+
+
+def _omn_z(d):
+    # The upper deck's floor, so far out.
+    return _OMN_UP["z"] + max(0.0, d - _OMN_UP["d"]) / _OMN_UP["rd"] * _OMN_UP["rise"]
+
+
+def _omn_decks():
+    U = _OMN_UP
+    D = lambda d: d  # noqa: E731
+    seats = {"front": D(U["d"]), "rd": U["rd"], "z0": U["z"], "rise": (U["rise"], 0.0), "wall": None, "mats": ("tread", "riserL", "concreteL"), "seatW": 1.7, "kind": "upper", "handrails": False, "aisleW": 4.0, "rail": 0.0}
+    way = {"side": 0, "accent": "cream", "wayMat": "cream", "outMat": "cream", "endMat": "tunnelWall", "signMat": "cream", "exit": False, "stairs": (), "w": 6.6, "rows": (0, 5), "door": 7.4, "sign": 0.8, "deep": 9.0, "h0": 1.5, "h1": 1.7, "hb": 1.7, "lip": 0.2}
+    # (An aisle beside the bend: so far in along the row from where the deck ends.)
+    beside = lambda i, by: [(d, ("P", st[1] - by, st[2]) if i == 0 else ("P", st[1], st[2] - by)) for d, st in _omn_edge(i)[:14]]  # noqa: E731
+    S_, E_ = (lambda x: ("S", x, 100.0)), (lambda y: ("E", y, 100.0))
+    side = {
+        **seats, "span": ("side", ("P", *_omn_bend(0, U["d"]))), "rows": 28, "edge": _omn_edge(0),
+        "aisles": [S_(13.6), S_(40.6), S_(67.6), {"at": beside(0, 2.2), "rows": (0, 12)}],
+        "ways": [{**way, "at": [S_(0.0)]}, *({**way, "at": [S_(x)]} for x in (21.6, 47.6, 74.0))],
+    }
+    end = {
+        **seats, "span": ("end", ("P", *_omn_bend(1, U["d"]))), "rows": 21, "edge": _omn_edge(1),
+        "aisles": [E_(13.5), {"at": beside(1, 2.2), "rows": (0, 12)}], "ways": [{**way, "at": [E_(21.0)]}],
+    }
+    corner = {
+        **seats, "span": ("corner", ("P", *_omn_bend(0, U["d"])), ("P", *_omn_bend(1, U["d"]))), "rows": 10,
+        "edge": [(d, ("P", *_omn_bend(0, d)), ("P", *_omn_bend(1, d))) for d in (U["d"], U["d"] + 30.0)],
+        "aisles": [("F", v) for v in (-27.8, 0.0, 27.8)], "ways": [{**way, "at": [("F", v)]} for v in (-7.0, 34.6)],
+    }
+    return [side, end, corner]
+
+
+# (How likely a seat is each color: down low reds, oranges and plums as they came.)
+_OMN_MIX = {"lower": [("lower", 0.6), ("third", 0.24), ("fourth", 0.16)]}
+
+
+def _omn_blocks(late):
+    seats = {"mats": ("tread", "riserL"), "stepMat": "concreteL", "seatW": 1.68, "aisleW": 4.0, "mix": _OMN_MIX}
+    out = []
+    for s in (-1.0, 1.0):
+        # ---- The sides.
+        out.append({
+            **seats, "at": (47.0, 25.0 + s * 49.2), "face": 90.0 if s < 0 else 270.0, "rows": 24, "z0": 1.5,
+            "bent": {"front": [(0.0, 0.0), (100.0, 0.0)], "back": [(0.0, 66.0), (100.0, 66.0)], "rises": [(1, 0.85), (6, 0.98), (12, 1.1), (18, 1.25)], "aisles": [[(0, 13.6), (24, 13.6)], [(0, 40.6), (24, 40.6)], [(0, 67.9), (12.65, 67.9), (24, 78.9)]], "kinds": [(0, "lower")], "side": "concrete", "edge": [(0, 70.0), (12.65, 70.0), (24, 81.0)]},
+        })
+        # ---- The ends, and what is pulled out before them down to the floor.
+        f = 180.0 if s > 0 else 0.0
+        rows = [[(0, 13.3), (18, 13.3)], [(0, 40.0), (18, 40.0)]]
+        out.append({
+            **seats, "at": (47.0 + s * 105.5, 25.0), "face": f, "rows": 18, "z0": 5.2,
+            "bent": {"front": [(0.0, 0.0), (60.0, 0.0)], "back": [(0.0, 49.5), (60.0, 49.5)], "rises": [(1, 1.05), (7, 1.22), (13, 1.38)], "aisles": rows, "kinds": [(0, "lower")], "side": "concrete", "edge": [(0, 42.0), (18, 42.0)]},
+        })
+        out.append({
+            **seats, "at": (47.0 + s * 89.0, 25.0), "face": f, "rows": 6, "z0": 0.8, "mats": ("riser", "black"), "stepMat": "riser",
+            "bent": {"front": [(0.0, 0.0), (60.0, 0.0)], "back": [(0.0, 16.4), (60.0, 16.4)], "rises": [(1, 0.75)], "aisles": rows, "kinds": [(0, "lower")], "side": "black", "edge": [(0, 42.0), (6, 42.0)]},
+        })
+        # ---- Red chairs on the floor behind each basket, a red cloth before every third row.
+        for i in range(3):
+            out.append({"at": (47.0 + s * (62.4 + 8.7 * i), 25.0), "face": f, "w": 70.0, "rows": 3, "pitch": 2.9, "z0": 0.0, "rise": 0.0, "kind": "fifth", "aisles": (-13.3, 13.3), "seatW": 1.75})
+        # ---- Across the corners.
+        for t in (-1.0, 1.0):
+            face = {(1.0, -1.0): 135.0, (-1.0, -1.0): 45.0, (1.0, 1.0): 225.0, (-1.0, 1.0): 315.0}[(s, t)]
+            # (Along its rows + is toward the side here, there toward the end.)
+            k = 1.0 if s * t < 0 else -1.0
+            m, sh, lean = 109.75, 17.8, 0.337
+            x, y = (m + sh) / math.sqrt(2.0), (m - sh) / math.sqrt(2.0)
+            line = lambda a: [(0, a * k), (11, (a + lean * 30.3) * k)]  # noqa: B023, E731
+            out.append({
+                **seats, "at": (47.0 + s * x, 25.0 + t * y), "face": face, "rows": 11, "z0": 14.4,
+                "bent": {"front": [(0.0, 0.0), (90.0, 0.0)], "back": [(0.0, 30.3), (90.0, 30.3)], "lean": -lean * k, "tilt": 0.079 * k, "rises": [(1, 1.18)], "aisles": [{"at": line(9.0), "way": 1}, {"at": line(-18.8), "way": 1}], "kinds": [(0, "lower")], "side": "concrete", "edge": [(0, 28.0), (11, 52.0)]},
+            })
+            if late:
+                # (The black stands pushed in on the floor under them.)
+                out.append({
+                    **seats, "at": (47.0 + s * 62.5, 25.0 + t * 62.5), "face": face, "rows": 7, "z0": 1.6, "mats": ("black", "black"), "stepMat": "black", "stepEdge": "gold",
+                    "bent": {"front": [(0.0, 0.0), (40.0, 0.0)], "back": [(0.0, 18.9), (40.0, 18.9)], "rises": [(1, 1.1)], "aisles": [[(0, 0.0), (7, 0.0)]], "kinds": [(0, "lower")], "side": "black", "edge": [(0, 8.0), (7, 27.0)]},
+                })
+    # ---- On the floor along the sides: the press behind the table, three rows of it at
+    # tables hung with cloth; four rows of seats on the near side.
+    out.append({"at": (47.0, 25.0 - 37.4), "face": 90.0, "w": 132.0, "rows": 3, "pitch": 3.9, "z0": 0.0, "rise": 0.0, "kind": "fifth", "aisles": (-40.6, 40.6), "seatW": 1.95, "panel": 2.5})
+    out.append({**seats, "at": (47.0, 25.0 + 38.0), "face": 270.0, "w": 136.0, "rows": 4, "pitch": 2.75, "z0": 0.0, "rise": 0.35, "kind": "lower", "mats": ("riser", "black"), "stepMat": "riser", "aisles": (-40.6, -13.6, 13.6, 40.6)})
+    return out
+
+
+def _omn_strips():
+    out = []
+    put = lambda mat, *pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": list(pts), "step": 24.0, **kw})  # noqa: E731
+    f = 90.9
+    # The upper deck's front: a white beam, a dark band with the signs on it, a thin lip;
+    # the ledge on top; its underside, small lamps in it.
+    put("panel", (f, 36.4), (f, 38.5))
+    put("black", (f + 0.9, 34.6), (f + 0.9, 36.4), (f, 36.4))
+    put("panel", (f + 0.9, 34.6), (f, 34.6), (f, 34.15))
+    put("slab", (f, 38.5), (_OMN_UP["d"] - 0.4, 38.5), (_OMN_UP["d"] - 0.4, _OMN_UP["z"]), (_OMN_UP["d"] + 0.1, _OMN_UP["z"]))
+    put("concrete", (f, 34.15), (f + 5.0, 34.15), spots=26.0)
+    put("concrete", (f + 5.0, 34.15), (116.0, 37.0))
+    # The walk under it behind the lower stands, its back wall.
+    put("slab", (90.3, _OMN_LOW), (116.0, _OMN_LOW))
+    put("slab", (85.4, _OMN_LOW), (90.4, _OMN_LOW), span=("end", ("E", 41.0, 88.0)))
+    put("tunnelWall", (116.0, _OMN_LOW), (116.0, 37.0))
+    return out
+
+
+def _omn_quads(q, out):
+    # What puts a flat piece up in quarter q: up(mat, from, to, z's at both, the way it is
+    # seen from), flat(mat, points, z's).
+    sx, sy = q
+    P = lambda x, y, z: (47.0 + sx * x, 25.0 + sy * y, z)  # noqa: E731
+
+    def up(mat, a, b, za, zb, o):
+        out.append({"mat": mat, "pts": [P(*a, za[0]), P(*b, zb[0]), P(*b, zb[1]), P(*a, za[1])], "out": (o[0] * sx, o[1] * sy, 0)})
+
+    def flat(mat, pts, z):
+        z = z if isinstance(z, (list, tuple)) else [z] * len(pts)
+        out.append({"mat": mat, "pts": [P(*p, h) for p, h in zip(pts, z)], "out": (0, 0, 1)})
+
+    return up, flat
+
+
+def _omn_bar(up, flat, mat, a, b, za, zb, w, n=1):
+    # A wall w ft thick from a to b, its foot and top at each: both faces, top, ends.
+    ln = math.dist(a, b)
+    nx, ny = -(b[1] - a[1]) / ln * w / 2, (b[0] - a[0]) / ln * w / 2
+    at = lambda f, s: (a[0] + (b[0] - a[0]) * f + nx * s, a[1] + (b[1] - a[1]) * f + ny * s)  # noqa: E731
+    z = lambda f: (za[0] + (zb[0] - za[0]) * f, za[1] + (zb[1] - za[1]) * f)  # noqa: E731
+    for i in range(n):
+        f, g = i / n, (i + 1) / n
+        for s in (-1, 1):
+            up(mat, at(f, s), at(g, s), z(f), z(g), (nx * s, ny * s))
+        flat(mat, [at(f, -1), at(g, -1), at(g, 1), at(f, 1)], [z(f)[1], z(g)[1], z(g)[1], z(f)[1]])
+    d = ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln)
+    up(mat, at(0, -1), at(0, 1), z(0), z(0), (-d[0], -d[1]))
+    up(mat, at(1, -1), at(1, 1), z(1), z(1), d)
+
+
+def _omn_panels():
+    out = []
+    h = math.sqrt(0.5)
+    # (A point on a line across the corner: how far out it is, s ft along it from where it
+    # is as far along the court as across it, toward the end.)
+    on = lambda perp, s: ((perp + s) * h, (perp - s) * h)  # noqa: E731
+    for q in _OMN_Q:
+        up, flat = _omn_quads(q, out)
+        # ---- The side stand's parapet, up from the floor to the corner's ledge; the wall
+        # behind its last row, open at the aisles.
+        _omn_bar(up, flat, "slab", (70.7, 48.6), (70.7, 84.0), (0.0, 5.4), (0.0, 18.2), 1.3, 3)
+        for x0, x1 in ((0.0, 11.4), (15.8, 38.4), (42.8, 72.0)):
+            _omn_bar(up, flat, "panel", (x0, 115.7), (x1, 115.7), (25.0, 29.4), (25.0, 29.4), 0.7)
+        # ---- The end stand's, wide and pale, from the ledge up to the walk; the wall behind.
+        _omn_bar(up, flat, "slab", (106.0, 43.4), (155.0, 43.4), (0.0, 14.6), (0.0, 30.6), 2.2, 4)
+        for y0, y1 in ((0.0, 11.1), (15.5, 37.8)):
+            _omn_bar(up, flat, "panel", (155.6, y0), (155.6, y1), (25.0, 29.4), (25.0, 29.4), 0.7)
+        # ---- The corner's: a white ledge, a dark band under it, a thin lip, the wall set
+        # back under that.
+        # (It slopes, its side's end the higher.)
+        a, b = on(108.6, -10.6), on(108.6, 46.0)
+        c, d = on(109.8, -10.6), on(109.8, 46.4)
+        o = (-h, -h)
+        za, zb = 18.8, 14.4
+        band = lambda mat, p, r, z0, z1, o: up(mat, p, r, (za - z0, za - z1), (zb - z0, zb - z1), o)  # noqa: B023, E731
+        band("panel", a, b, 3.3, 0.0, o)
+        flat("panel", [a, b, d, c], [za, zb, zb, za])
+        band("panel", c, d, 2.4, 0.0, (h, h))
+        band("black", on(109.3, -10.6), on(109.3, 46.2), 4.5, 3.3, o)
+        band("panel", a, b, 4.9, 4.5, o)
+        # ---- The hall's walls. Behind the corner's last row a pale one, sixteen dark slots
+        # along its head, three piers; the ledge over it.
+        w, z0, z1 = 175.5, _omn_z(_OMN_UP["d"] + 27.5) - 1.7, 58.4
+        i0, i1 = -37.1, 100.0
+        n = 4
+        for i in range(n):
+            up("cream", on(w, i0 + (i1 - i0) * i / n), on(w, i0 + (i1 - i0) * (i + 1) / n), (z0, z1), (z0, z1), o)
+        flat("concrete", [on(w, i0), on(w, i1), on(180.0, i1 + 1.8), on(180.0, i0 - 1.8)], z1)
+        flat("tread", [on(172.9, i0 + 1.0), on(172.9, i1 - 1.0), on(w, i1), on(w, i0)], z0 + 0.02)
+        mid = (i0 + i1) / 2
+        for s in (-1.0, 1.0):
+            for i in range(8):
+                x0 = mid + s * (4.6 + 7.9 * i)
+                x1 = x0 + s * 5.0
+                up("black", on(w - 0.07, min(x0, x1)), on(w - 0.07, max(x0, x1)), (55.6, 57.6), (55.6, 57.6), o)
+        for m in (i0 + 1.6, mid, i1 - 1.6):
+            _omn_bar(up, flat, "cream", on(w - 0.8, m - 1.6), on(w - 0.8, m + 1.6), (z0, 59.4), (z0, 59.4), 1.7)
+        # ---- On from there a pale band up the wall beside the side's rows and the end's, over
+        # it the dark to the roof.
+        side = lambda s: 180.0 * h - s * h - 25.0  # noqa: E731  (how far out that is at the side)
+        end = lambda s: 180.0 * h + s * h - (_OMN_BEND[1][0] - _OMN_FRONT)  # noqa: E731
+        for d_, s0, s1 in ((side, i0 - 1.8, 54.3 / h - 180.0), (end, i1 + 1.8, _OMN_END / h - 180.0)):
+            n = 5
+            line = [(s0 + (s1 - s0) * i / n) for i in range(n + 1)]
+            top = lambda s, d_=d_: max(z1, _omn_z(d_(s)) + 3.6)  # noqa: E731
+            for a, b in zip(line, line[1:]):
+                up("cream", on(180.0, a), on(180.0, b), (z0 - 2.0, top(a)), (z0 - 2.0, top(b)), o)
+                up("fascia", on(180.0, a), on(180.0, b), (top(a), _OMN_ROOF), (top(b), _OMN_ROOF), o)
+            # (The pier where it meets the wall behind them.)
+            t = top(s1) + 0.4
+            e = s1 - math.copysign(11.0, s1 - s0)
+            _omn_bar(up, flat, "cream", on(178.6, min(s1, e)), on(178.6, max(s1, e)), (z0, t), (z0, t), 2.6)
+        n = 4
+        for i in range(n):
+            a, b = (i0 - 1.8 + (i1 - i0 + 3.6) * j / n for j in (i, i + 1))
+            up("fascia", on(180.0, a), on(180.0, b), (z1, _OMN_ROOF), (z1, _OMN_ROOF), o)
+        for x0, x1 in ((0.0, 27.2), (27.2, 54.3)):
+            up("fascia", (x0, _OMN_SIDE), (x1, _OMN_SIDE), (80.0, _OMN_ROOF), (80.0, _OMN_ROOF), (0, -1))
+            flat("tread", [(x0, 197.3), (x1, 197.3), (x1, _OMN_SIDE), (x0, _OMN_SIDE)], _omn_z(172.4) - 1.7)
+        up("fascia", (_OMN_END, 0.0), (_OMN_END, 28.6), (66.0, _OMN_ROOF), (66.0, _OMN_ROOF), (-1, 0))
+        flat("tread", [(222.6, 0.0), (222.6, 32.0), (_OMN_END, 28.6), (_OMN_END, 0.0)], _omn_z(153.1) - 1.7)
+        # ---- Red cloth before every third row of chairs behind the basket.
+        for i in range(3):
+            x = 61.9 + 8.7 * i
+            for y0, y1 in ((0.0, 11.4), (15.2, 35.0)):
+                _omn_bar(up, flat, "trim", (x, y0), (x, y1), (0.0, 2.7), (0.0, 2.7), 0.2)
+    return out
+
+
+def _omni(late):
+    h = math.sqrt(0.5)
+    p = 51.43
+    on = lambda a, b: ((a - b) * h * p, (a + b) * h * p)  # noqa: E731  (the roof's squares, by halves of one)
+    corner = on(0.5, 2.5)
+    corner = (abs(corner[0]), corner[1])
+    banks = [(corner, (abs(on(-0.5, 2.5)[0]), on(-0.5, 2.5)[1])), (corner, (abs(on(0.5, 1.5)[0]), on(0.5, 1.5)[1]))]
+    # (Each a hair short of its beam's ends.)
+    banks = [(tuple(a + (b - a) * 0.05 for a, b in zip(s, e)), tuple(a + (b - a) * 0.86 for a, b in zip(s, e))) for s, e in banks]
+    cases = []
+    for z, w, hh, d in ((71.0, 9.0, 5.2, 5.0), (65.6, 6.0, 5.0, 4.4), (60.6, 4.6, 4.4, 4.0)):
+        cases.append((43.0 + (71.0 - z) * 0.15, 20.0, z, 25.0, w, hh, d))
+    return {
+        "SIDE_BACK": _OMN_FRONT,
+        "END_BACK": _OMN_BEND[1][0] - 47.0,
+        "RC": 3.0,
+        "FACETS": list(_OMN_BEND),
+        "SEAT_W": 1.68,
+        "WALL": "plain",
+        "SEAT": "#e2512a",
+        "SEAT_THIRD": "#f59a3c",
+        "SEAT_FOURTH": "#a8304a",
+        "SEAT_FIFTH": "#b32228",
+        "SEAT_UPPER": "#c9482a",
+        "TRIM": "#a81f28",
+        "GOLD": "#c8b820",
+        "PANEL": "#f0eee8",
+        "CREAM": "#e2dfd6",
+        "PLASTER": "#a49e88",
+        "TREAD": "#55534f",
+        "SLAB": "#4b4b49",
+        "STEPS": "#7d7c75",
+        "RISER_L": "#5f5e59",
+        "TUNNEL_WALL": "#2c2f36",
+        "STEEL": "#a19679",
+        "CEIL": "#b3a992",
+        "HOUSE": 0.14,
+        "ROOF": "grid",
+        "ROOF_Z": 106.0,
+        "CATWALK_Z": 88.0,
+        "GRID": {
+            "x": (), "y": (), "out": (_OMN_END, _OMN_SIDE), "plan": [(_OMN_WALL - _OMN_SIDE, _OMN_SIDE), (_OMN_END, _OMN_WALL - _OMN_END)],
+            "foot": 99.0, "top": 105.0, "chord": (2.2, 2.6), "web": (1.3, 1.5),
+            "pods": {"n": 7, "cell": p, "turn": 45.0, "head": 17.0, "z": (99.5, 105.0, 122.5), "ribs": 0.45, "lamps": {"at": banks, "z": 98.6, "in": 2.2, "n": 15, "r": 1.1, "court": 1.0}},
+            "cases": cases,
+            "glow": (72.0, 230.0, 220.0, 1.6),
+            "lamps": (), "lampZ": 90.0,
+        },
+        "SPEAKERS": [],
+        "FLOOR_RING": "slab",
+        "FLOOR_OUT": 64.0,
+        "BANNERS_BACK": 62.0,
+        "BANNERS_Z": 95.0,
+        "BANNERS_FAR": 110.0,
+        "DECKS": {
+            "at": {"ribbon": 90.9, "ribbons": [(34.6, 36.4), (34.6, 36.4)], "upper": (_OMN_UP["d"], _OMN_UP["z"]), "top": (174.0, 82.0)},
+            "bends": True,
+            "aisleW": 4.0,
+            "stepLights": False,
+            "railMat": "black",
+            "decks": _omn_decks(),
+            "strips": _omn_strips(),
+            "panels": _omn_panels(),
+            "blocks": _omn_blocks(late),
+        },
+    }
+
+
+ARENAS["omni"] = _omni(False)
+ARENAS["omni96"] = _omni(True)

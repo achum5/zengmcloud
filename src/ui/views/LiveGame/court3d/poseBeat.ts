@@ -172,7 +172,15 @@ export type Shown<W> = {
 	show: (
 		at: number,
 		step: number,
-		how: { every: number; turn: boolean; cold: boolean; apart?: boolean },
+		// (`far`: run through, a second or two of the game a frame - see lapse.ts.
+		// Everybody still on his way, however far.)
+		how: {
+			every: number;
+			turn: boolean;
+			cold: boolean;
+			apart?: boolean;
+			far?: boolean;
+		},
 		work: (at: number) => Omit<Worked<W>, "at" | "n">,
 	) => Between<W>;
 	forget: () => void;
@@ -186,13 +194,16 @@ export const makeShown = <W>(): Shown<W> => {
 	let usual = 0;
 	let n = 0;
 	return {
-		show: (at, step, { every, turn, cold, apart }, work) => {
+		show: (at, step, { every, turn, cold, apart, far }, work) => {
 			const make = (to: number): Worked<W> => {
 				n += 1;
 				return { at: to, n, ...work(to) };
 			};
-			if (cold || step <= 0 || step > STEP_MOST_MS) {
+			if (cold || step <= 0 || (!far && step > STEP_MOST_MS)) {
 				usual = 0;
+			} else if (far) {
+				// (Faster and faster, or slower.)
+				usual = step;
 			} else {
 				// (Back to real time from run through quick at once; a frame come
 				// late, still the time it was.)
@@ -202,10 +213,10 @@ export const makeShown = <W>(): Shown<W> => {
 			}
 			if (
 				every <= 1 ||
-				(apart && usual > APART_STEP_MS) ||
+				(apart && !far && usual > APART_STEP_MS) ||
 				cold ||
 				step <= 0 ||
-				step > STEP_MOST_MS ||
+				(!far && step > STEP_MOST_MS) ||
 				!next ||
 				at < (was ?? next).at
 			) {
@@ -237,7 +248,7 @@ export const makeShown = <W>(): Shown<W> => {
 				? Math.min(1, Math.max(0, (at - was.at) / (next.at - was.at || 1)))
 				: 1;
 			return was && part < 1
-				? between(was, next, part, at)
+				? between(was, next, part, at, far ? FAR_FT : JUMP_FT)
 				: { ...next, moment: { ...next.moment, t: at }, part: 1 };
 		},
 		forget: () => {
@@ -251,6 +262,8 @@ export const makeShown = <W>(): Shown<W> => {
 
 // (Further than anybody goes in a frame or two: put there, not on his way.)
 const JUMP_FT = 4;
+// (Run through: only a man come on for another is.)
+const FAR_FT = 60;
 const TURN = 2 * Math.PI;
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 export const turnBetween = (a: number, b: number, k: number): number => {
@@ -263,11 +276,12 @@ const manBetween = (
 	a: PlayerState | undefined,
 	b: PlayerState,
 	k: number,
+	jump: number,
 ): PlayerState => {
 	if (
 		!a ||
-		Math.abs(a.x - b.x) > JUMP_FT ||
-		Math.abs(a.y - b.y) > JUMP_FT ||
+		Math.abs(a.x - b.x) > jump ||
+		Math.abs(a.y - b.y) > jump ||
 		(a.x === b.x && a.y === b.y && a.z === b.z && a.yaw === b.yaw)
 	) {
 		return b;
@@ -285,12 +299,14 @@ const menBetween = (
 	a: readonly PlayerState[],
 	b: readonly PlayerState[],
 	k: number,
+	jump: number,
 ): PlayerState[] =>
 	b.map((st, i) =>
 		manBetween(
 			a[i]?.pid === st.pid ? a[i] : a.find((q) => q.pid === st.pid),
 			st,
 			k,
+			jump,
 		),
 	);
 const quatBetween = (a: Quat, b: Quat, k: number): Quat => {
@@ -299,8 +315,13 @@ const quatBetween = (a: Quat, b: Quat, k: number): Quat => {
 	const l = Math.hypot(...q) || 1;
 	return q.map((x) => x / l) as unknown as Quat;
 };
-const ballBetween = (a: BallState, b: BallState, k: number): BallState => {
-	if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2 * JUMP_FT) {
+const ballBetween = (
+	a: BallState,
+	b: BallState,
+	k: number,
+	jump: number,
+): BallState => {
+	if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2 * jump) {
 		return b;
 	}
 	return {
@@ -337,6 +358,7 @@ const between = <W>(
 	b: Worked<W>,
 	k: number,
 	t: number,
+	jump: number,
 ): Between<W> => ({
 	n: b.n,
 	part: k,
@@ -344,17 +366,17 @@ const between = <W>(
 	moment: {
 		...b.moment,
 		t,
-		players: menBetween(a.moment.players, b.moment.players, k),
+		players: menBetween(a.moment.players, b.moment.players, k, jump),
 		ball:
 			offBetween(a.moment.ball, b.moment.ball, k, b.ballAlone?.(t)) ??
-			ballBetween(a.moment.ball, b.moment.ball, k),
+			ballBetween(a.moment.ball, b.moment.ball, k, jump),
 	},
-	crew: menBetween(a.crew, b.crew, k),
+	crew: menBetween(a.crew, b.crew, k, jump),
 	...(b.bench
 		? {
 				bench: b.bench.map((man) => {
 					const from = a.bench?.find((q) => q.st.pid === man.st.pid)?.st;
-					const st = manBetween(from, man.st, k);
+					const st = manBetween(from, man.st, k, jump);
 					return st === man.st ? man : { ...man, st };
 				}),
 			}
