@@ -137,7 +137,9 @@
 #       round its top over a round ring, the name round under that, four
 #       leaning in over a small ring - see build_turret; keg: another's, one
 #       right round a square with round sides, the two teams along its top, a lower
-#       ring under it, a mark on its foot - see build_keg; or clocks:
+#       ring under it, a mark on its foot - see build_keg; sleeve: another's, one
+#       right round a square with round corners, open under, two more in there facing
+#       in, the name standing on it - see build_sleeve; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -328,6 +330,8 @@ if STYLE == "turret":
     PX.update(main=24, bar=30, lower=22, name=36)
 if STYLE == "keg":
     PX.update(main=24, bar=30, belly=16)
+if STYLE == "sleeve":
+    PX.update(main=22, bar=34, name=36)
 if STYLE == "hood":
     # (Small, low and near.)
     PX.update(main=36, bar=48, belly=16)
@@ -553,10 +557,11 @@ def run_lengths(foot, skins, repeat=1, offset=0):
     return out
 
 
-def level(lo, hi, z0, z1, skins, top="housing", bottom="housing", lip=LIP, belly=None, cap_top=True, cap_bottom=True, repeat=1, offset=0, other="housing"):
+def level(lo, hi, z0, z1, skins, top="housing", bottom="housing", lip=LIP, belly=None, cap_top=True, cap_bottom=True, repeat=1, offset=0, other="housing", seams=True):
     """skins: a region name (or None: `other`) for each side. Runs of sides
     showing the same region share it, a slice each by their length (see
-    runs_of)."""
+    runs_of). seams: False, one screen all the way round, no joint between two
+    pictures."""
     n = len(lo)
     assert len(hi) == n
     # The screens set back in their frames: the frame round each run.
@@ -615,7 +620,7 @@ def level(lo, hi, z0, z1, skins, top="housing", bottom="housing", lip=LIP, belly
             SIDES.append((f, reg))
         # The run's ends: a seam of the bezel where it meets housing or the
         # next picture.
-        for k, s in ((run[0], 1), (run[-1] + 1, -1)):
+        for k, s in ((run[0], 1), (run[-1] + 1, -1)) if seams else ():
             p = at(lo, k, 0)
             q = at(lo_in, k, 0)
             if math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-4:
@@ -7920,7 +7925,103 @@ def build_keg():
     return low, z0
 
 
-BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston}
+# Hilton Coliseum's own (STYLE=sleeve), of 2024: one screen right round a square
+# with round corners, its makers' figures - 15.5 ft tall, 113 ft around, two
+# smaller ones with it. Those hang inside it, facing in across the court; black
+# steel under and over it all, open; its name in red lights standing on it, the
+# building's along the sides, its byword at the ends. Where it hangs: off two
+# photos whose cameras are solved from the court's lines, 2026-12-26.
+SLEEVE = {
+    # (Half as long, half as deep, the corners' radius, its foot and top.)
+    "ring": (14.6, 15.4, 4.2, 32.8, 48.3),
+    # (The two inside: how far off the middle, half as wide, foot, top.)
+    "in": (8.0, 5.2, 32.2, 38.1),
+    # (Half as wide along the sides, at the ends, as tall, its foot.)
+    "name": (13.2, 11.2, 2.3, 48.8),
+    # (The speakers: how far off the middle each way, their top; the ceiling.)
+    "arrays": (16.0, 13.0, 72.0),
+    "hang": 79.5,
+}
+
+
+def sleeve_foot(back=0.0, K=4):
+    """Its outline, `back` in: each side from the middle of the corner on its
+    left to the middle of the one on its right, K pieces to a corner."""
+    a, b, r = SLEEVE["ring"][:3]
+    a, b, r = a - back, b - back, max(0.6, r - back)
+    out = []
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        d, h = (b, a) if oy else (a, b)
+        for i in range(K // 2 + 1):
+            t = math.radians(45 - 90 * i / K)
+            u, o = -h + r - r * math.sin(t), d - r + r * math.cos(t)
+            out.append((CX + ox * o + oy * u, CY + oy * o - ox * u))
+        for i in range(K // 2):
+            t = math.radians(90 * i / K)
+            u, o = h - r + r * math.sin(t), d - r + r * math.cos(t)
+            out.append((CX + ox * o + oy * u, CY + oy * o - ox * u))
+    return out
+
+
+def build_sleeve():
+    a, b, _, z0, z1 = SLEEVE["ring"]
+    up = SLEEVE["hang"]
+    ring, deep = sleeve_foot(), sleeve_foot(1.6)
+    n = len(ring)
+    m = n // 4
+    skins = ["mainEnd" if i // m % 2 else "mainLong" for i in range(n)]
+    screens_of(ring, skins, z1 - z0 - 0.1, "main")
+    level(ring, ring, z0, z1, skins, lip=0.05, cap_top=False, cap_bottom=False, seams=False)
+    # Its two edges, its back: black, right round.
+    for i in range(n):
+        j = (i + 1) % n
+        o = outward(ring[i], ring[j])
+        q = lambda f, y, g, z: [(*f[i], y), (*f[j], y), (*g[j], z), (*g[i], z)]
+        face(q(ring, z0, deep, z0), "housing", (0, 0, -1))
+        face(q(ring, z1, deep, z1), "deck", (0, 0, 1))
+        face(q(deep, z0, deep, z1), "housing", (-o[0], -o[1], 0))
+    # Its frame, open: beams across it at its foot and at its top.
+    w, d = a - 1.6, b - 1.6
+    for z in (z0 + 0.7, z1 - 1.5):
+        for x in (-7.5, 7.5):
+            box((CX + x - 0.3, CY - d, z), (CX + x + 0.3, CY + d, z + 0.8), "housing")
+        for y in (-11.6, 0.0, 11.6):
+            box((CX - w, CY + y - 0.3, z), (CX + w, CY + y + 0.3, z + 0.8), "housing")
+    # The two inside it.
+    d, h, za, zb = SLEEVE["in"]
+    for s in (-1, 1):
+        at = lambda z: [(CX - s * h * t, CY + s * d, z) for t in (1, -1)][::-1]
+        panel(at(za), at(zb), "barLong", (0, -s), lip=0.15, thick=0.6)
+        for t in (-0.7, 0.7):
+            rod((CX + h * t, CY + s * (d + 0.4), zb), (CX + h * t, CY + s * (d + 0.4), z1 - 1.4), 0.12, "steel", 4)
+    # The name on top.
+    wl, we, nh, zn = SLEEVE["name"]
+    for o, reg, hw, f in (((0, 1), "name", wl, b), ((0, -1), "name", wl, b), ((1, 0), "nameEnd", we, a), ((-1, 0), "nameEnd", we, a)):
+        region(reg, 2 * hw, nh, "name")
+        f -= 0.3
+        L = lambda z: [(CX + o[0] * f + o[1] * u, CY + o[1] * f - o[0] * u, z) for u in (-hw, hw)]
+        letters(L(zn), L(zn + nh), reg, o)
+        for z in (zn - 0.12, zn + nh * 0.55):
+            p, q = L(z)
+            p, q = ((v[0] - o[0] * 0.15, v[1] - o[1] * 0.15, v[2]) for v in (p, q))
+            rod(p, q, 0.07, "housing", 4)
+        for t in (-0.9, -0.3, 0.3, 0.9):
+            x, y = CX + o[0] * (f - 0.15) + o[1] * hw * t, CY + o[1] * (f - 0.15) - o[0] * hw * t
+            rod((x, y, z1), (x, y, zn + nh * 0.8), 0.07, "housing", 4)
+    # What it hangs from.
+    truss(box_foot(20.0, 20.0), z1 + 0.2, 2.2, "steel")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = CX + sx * 8.4, CY + sy * 8.4
+            box((x - 0.7, y - 0.6, z1 + 2.4), (x + 0.7, y + 0.6, z1 + 4.0), "cabinet")
+            rod((x, y, z1 + 4.0), (x, y, up), 0.09, "cable", 4)
+            x, y, t = SLEEVE["arrays"]
+            speaker(CX + sx * x, CY + sy * y, t, boxes=10, w=3.6, h=1.4, d=2.2, up=up, curl=(0.0, 1.6))
+            speaker(CX + sx * (x - 6.0), CY + sy * (y - 5.0), t - 2.0, boxes=3, w=3.8, h=3.0, d=2.6, up=up, curl=(0.0, 0.0))
+    return None, z0
+
+
+BUILD = {**dict.fromkeys(CUBES, build_cube), "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "block": build_block, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare, "vault": build_vault, "barrel": build_barrel, "oval": build_oval, "tiers": build_tiers, "cushion": build_cushion, "crown": build_crown, "brow": build_brow, "lantern": build_lantern, "egg": build_egg, "bulge": build_bulge, "disc": build_disc, "waist": build_waist, "gable": build_gable, "quarters": build_quarters, "lodge": build_lodge, "fold": build_fold, "wall": build_wall, "hood": build_hood, "slab": build_slab, "gym": build_gym, "bulbs": build_bulbs, "cant": build_cant, "marquee": build_marquee, "taper": build_taper, "trestle": build_trestle, "stadium": build_stadium, "tub": build_tub, "frame": build_frame, "swell": build_swell, "sails": build_sails, "trunk": build_trunk, "billboard": build_billboard, "billow": build_billow, "hoopla": build_hoopla, "visor": build_visor, "prow": build_prow, "turret": build_turret, "keg": build_keg, "sleeve": build_sleeve, "funnel": build_funnel, "dials": build_dials, "timer": build_dials, "keystone": build_keystone, "matrix": build_matrix, "arch": build_arch, "archSigns": build_arch, "octagon": build_octagon, "rim": build_rim, "vision": build_vision, "letterbox": build_letterbox, "saucer": build_saucer, "diadem": build_diadem, "goblet": build_goblet, "mast": build_mast, "collar": build_collar, "collarBare": build_collar, "piston": build_piston}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack({"clocks": 256, "bulbs": 1024, "funnel": 1024, "dials": 1024, "timer": 1024, "keystone": 1024, "matrix": 1024, "arch": 1024, "archSigns": 1024, "octagon": 1024, "rim": 1024, "vision": 1024, "saucer": 1024}.get(STYLE, 2048))
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -8009,7 +8110,7 @@ slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], he
 wall = hexmat("standsMat", "#16171b")
 # (Not round the corners' boards: out over the stands, these would cut
 # them - and their camera is in the near stands.)
-for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
+for (xa, ya), (xb, yb) in () if STYLE in ("corners", "gable", "quarters", "lodge", "disc", "wall", "hood", "gym", "bulbs", "cant", "billboard", "letterbox", "frame", "stadium", "hoopla", "visor", "prow", "turret", "keg", "sleeve") else (((X0, Y0), (X1, Y0)), ((X1, Y0), (X1, Y1)), ((X1, Y1), (X0, Y1)), ((X0, Y1), (X0, Y0))):
     dx, dy = xb - xa, yb - ya
     ln = math.hypot(dx, dy)
     ox, oy = dy / ln * 60, -dx / ln * 60
@@ -8227,6 +8328,9 @@ CAMS = {
     "prow": ((-30.0, 100.0, 34.0), (47, 25, 50), 30),
     "turret": ((-30.0, 100.0, 34.0), (47, 25, 41), 30),
     "keg": ((-30.0, 100.0, 30.0), (47, 25, 35), 30),
+    # The sleeve's: where two photos of it were taken.
+    "sleeve": ((81.1, 103.3, 28.3), (47, 25, 42), 42),
+    "sleeveLow": ((-20.0, 60.0, 5.0), (47, 25, 42), 55),
     "visorLow": ((62, 62, 6), (47, 25, 45), 50),
     "visorSide": ((47, 40, 6), (47, -107, 73), 28),
     "bulgeWide": ((47, 25, 60), (200, -20, 88), 90),

@@ -21531,3 +21531,367 @@ def _neville(own):
 _AUB_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": "#1e2025", "SEAT_DARK": "#1e2025", "BENCH": "#33363d", "BOX_FRONT": "#2b2f37", "TRIM": "#3b4049"}
 ARENAS["neville"] = {**_neville(False), **_AUB_GREY}
 ARENAS["school-AUB"] = _neville(True)
+
+
+# HILTON COLISEUM, Ames (1971), Iowa State University's - and, in grey, one of
+# the buildings a school with 12,500 to 15,000 seats plays in (bowlData.ts
+# COLLEGE_BOWLS). Measured (2026-12-26) off its two official seating charts,
+# drawn to scale, and five photos from its seats, their cameras solved from the
+# court's lines: within a foot or two. Pictures: arenas/college/3-large-hilton.
+#   An octagon, every row round it parallel to the first. Thirteen rows of chairs
+# (7 to 19) behind a concrete front ten feet over the floor along the sides; at
+# the corners and the ends the first three are left out behind a front four feet
+# higher. Under it, pulled out on the floor, six more rows along the sides and
+# ten of benches behind the baskets; at the corners a way out under a lit board.
+# An open walk behind the last row, its walls the school's red; over that a
+# balcony of seventeen rows all the way round, a ribbon board along its front.
+# A flat ceiling: planks in from the walls to a great black octagon.
+#   Points are feet from the middle of the floor, as Neville Arena's. A deck's D:
+# 25 less than so far across, at the sides.
+_AME_FRONT = [(0.0, 51.4), (66.2, 51.4), (92.4, 25.2), (92.4, 0.0)]  # row 7's front
+_AME_D = 26.4  # its D
+_AME_LOW = {"rd": 2.815, "z0": 7.4, "rise": 1.26}
+_AME_UP = {"rd": 2.79, "z0": 37.0, "rise": 1.66}
+_AME_WALL, _AME_END = -2.6, 6.2  # the concrete front: the sides', the rest's, so far out from there
+_AME_TOP, _AME_ENDTOP = 9.5, 13.3
+_AME_WALK = 23.8  # the open walk
+_AME_BACK = 61.6  # its walls
+_AME_LIP = 41.5  # the balcony's front
+_AME_OUT = 97.2  # the building's own walls
+_AME_CEIL = 79.5
+_AME_HOLE = 16.6  # the black octagon's edge
+_AME_AISLES = (27.6, 55.5)
+_AME_E = 14.4  # the ends' aisles
+
+
+_AME_ALL = [(sx, sy) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
+
+
+def _ame_bend(d, side=True):
+    # Where the front moved out by d feet bends: at the side's end or the end's.
+    t = d * (math.sqrt(2.0) - 1.0)
+    return (66.2 + t, 51.4 + d) if side else (92.4 + d, 25.2 + t)
+
+
+def _ame_miter(d0, d1, side=True, over=0.0):
+    # (over: so far back along the side from the bend.)
+    (ax, ay), (bx, by) = _ame_bend(d0, side), _ame_bend(d1, side)
+    return {"line": [(ax - over, ay), (bx - over, by)]}
+
+
+def _ame_z(r):
+    return _AME_LOW["z0"] + _AME_LOW["rise"] * r
+
+
+def _ame_piece(sect, i, s, cuts=None):
+    # One flat (0 the side's, 1 the corner's, 2 the end's) of _moo_sweep's ring;
+    # cuts [(from, to), ...]: only so much of a side's or an end's, from its
+    # middle.
+    out = []
+    for mat, (da, z0), (db, z1), way in sect:
+        p, q = _moo_off(_AME_FRONT, da), _moo_off(_AME_FRONT, db)
+        a, b = _AME_FRONT[i], _AME_FRONT[i + 1]
+        ln = math.dist(a, b)
+        nx, ny = (b[1] - a[1]) / ln * s[0], -(b[0] - a[0]) / ln * s[1]
+        mx, my = (p[i][0] + p[i + 1][0]) * s[0], (p[i][1] + p[i + 1][1]) * s[1]
+        k = 1.0 if (nx * mx + ny * my > 0) == (way == "out") else -1.0
+        o = {"up": (0, 0, 1), "down": (0, 0, -1)}.get(way, (nx * k, ny * k, 0))
+        for t0, t1 in cuts or [(None, None)]:
+            e = [p[i], p[i + 1], q[i + 1], q[i]]
+            if cuts:
+                e = [(min(max(x, t0), t1), y) if i == 0 else (x, min(max(y, t0), t1)) for x, y in e]
+            out.append({"mat": mat, "pts": [_moo_p(x * s[0], y * s[1], z) for (x, y), z in zip(e, (z0, z0, z1, z1))], "out": o})
+    return out
+
+
+def _ame_corner(s, a, d):
+    # On a corner's flat: a feet from its middle toward the side, d out from the
+    # front.
+    r = math.sqrt(0.5)
+    return (s[0] * (79.3 - a * r + d * r), s[1] * (38.3 + a * r + d * r))
+
+
+def _ame_decks():
+    steps = {"mats": ("tread", "riserL", "concreteL")}
+    F, rd = _AME_D, _AME_LOW["rd"]
+    st = lambda x, y=51.4: {"line": [(x, y), (x, y + 60.0)]}  # noqa: E731
+    en = lambda y, x=92.4: {"line": [(x, y), (x + 60.0, y)]}  # noqa: E731
+    s0 = ("P", *_ame_bend(0.0), None)
+    # Rows 7 to 19.
+    low = {
+        "span": ("ring",), "front": F, "rows": 13, "rd": rd, "z0": _AME_LOW["z0"], "rise": (_AME_LOW["rise"], 0.0), "kind": "lower", "wall": None, "on": _AME_WALK, "seatW": 1.58, **steps,
+        "aisles": [st(0.0), *(st(x) for x in _AME_AISLES), {**_ame_miter(0.0, 36.6, over=2.4), "w": 3.4}, {**_ame_miter(8.445, 36.6, False), "w": 3.4}, ("F", 0.0), en(_AME_E)],
+        "late": [(("from", "nl", s0, "fl", s0), 3), (("from", "fr", s0, "nr", s0), 3)],
+        "kinds": [(("end", E(6.4), "right"), 3, 5, "none")],
+    }
+    # Rows 1 to 6, pulled out before the sides' (past the last aisle: _ame_blocks).
+    side = {
+        "span": ("side", ("P", 57.2, 35.1)), "edge": {"lines": [[(57.2, 35.0), (57.2, 49.0)]] * 2}, "front": 10.1, "rows": 6, "rd": 2.27, "z0": 0.9, "rise": (0.97, 0.0), "kind": "lower", "wall": "riser", "foot": 0.0, "lip": 0.0, "seatW": 1.58,
+        "mats": ("treadL", "riser", "concreteL"),
+        "aisles": [st(0.0, 34.0), *(st(x, 34.0) for x in _AME_AISLES)],
+    }
+    # The balcony.
+    d0 = 46.6
+    up = _AME_UP
+    way = {"w": 6.4, "rows": (0, 4), "stairs": (), "foot": 35.9, "door": 7.4, "h0": 2.6, "h1": 2.7, "exit": False}
+    balcony = {
+        "span": ("ring",), "front": F + d0, "rows": 17, "rd": up["rd"], "z0": up["z0"], "rise": (up["rise"], 0.0), "kind": "lower", "wall": "riserL", "foot": 35.9, "seatW": 1.58, **steps, "aisleW": 3.2, "stepLow": False,
+        "aisles": [*(st(x, 98.0) for x in (0.0, 27.6, 55.5, 76.0)), _ame_miter(d0, d0 + 47.43), _ame_miter(d0, d0 + 47.43, False), ("F", 0.0), ("F", 19.0), ("F", -19.0), en(_AME_E, 139.0), en(36.5, 139.0)],
+        "ways": [{**way, "at": [S(22.4), S(70.8), E(31.4), ("F", 14.0), ("F", -14.0)], "accent": "slab"}],
+    }
+    return [low, side, balcony]
+
+
+def _ame_blocks():
+    # The ends' ten rows of benches; the left one's near part bare steps, two
+    # platforms on them.
+    b = {"rows": 10, "pitch": 3.15, "z0": 1.0, "rise": 0.78, "kind": "bench", "mats": ("treadL", "riser"), "stepMat": "concreteL", "aisleW": 4.0, "seatW": 1.55}
+    # (A foot-wide step down along their fronts.)
+    return [
+        {**b, "at": (47.0 + 66.4, 25.0), "face": 180.0, "w": 57.0, "aisles": (-_AME_E, _AME_E)},
+        {**b, "at": (47.0 - 66.4, 25.0 - 6.05), "face": 0.0, "w": 44.9, "aisles": (-8.35, 20.45)},
+        {**b, "at": (47.0 - 66.4, 25.0 + 22.45), "face": 0.0, "w": 12.1, "kind": None},
+        # (Past the sides' last aisles: rows 3 to 6 alone.)
+        *(
+            {"at": (47.0 + x * 61.75, 25.0 + y * (35.1 + 2 * 2.27)), "face": -90.0 * y, "w": 9.1, "rows": 4, "pitch": 2.27, "z0": 0.9 + 2 * 0.97, "rise": 0.97, "kind": "lower", "seatW": 1.58, "aisles": (), "mats": ("treadL", "riser"), "stepMat": "concreteL"}
+            for x, y in _AME_ALL
+        ),
+    ]
+
+
+def _ame_panels():
+    out = []
+    w0, w1, t0, t1 = _AME_WALL, _AME_END, _AME_TOP, _AME_ENDTOP
+    back = 13 * _AME_LOW["rd"]
+    late = 3 * _AME_LOW["rd"]
+    lo, hi = _ame_z(0), _ame_z(3)
+    gap = [2.0, 25.7, 29.5, 53.6, 57.4]
+    for s in _AME_ALL:
+        ring = lambda sect, keep, cuts=None, s=s: [p for i, k in enumerate(("side", "corner", "end")) if k in keep for p in _ame_piece(sect, i, s, cuts)]  # noqa: E731
+        # ---- The concrete front along the sides, open at each aisle, the floor
+        # behind it.
+        cuts = [(2.0, 25.7), (29.5, 53.6), (57.4, 66.0)]
+        out += ring([("slab", (w0, 0.0), (w0, t0), "in"), ("slab", (w0, t0), (w0 + 0.7, t0), "up"), ("slab", (w0 + 0.7, lo), (w0 + 0.7, t0), "out")], ("side",), cuts)
+        out += ring([("tread", (w0, lo), (0.0, lo), "up")], ("side",))
+        for x in gap:
+            out.append(_moo_up("slab", (s[0] * x, s[1] * 48.8), (s[0] * x, s[1] * 49.5), lo, t0, (s[0] * (1.0 if x in (25.7, 53.6) else -1.0), 0)))
+        for a, b in ((0.0, 2.0), (25.7, 29.5), (53.6, 57.4)):
+            y = lambda v, s=s: s[1] * v  # noqa: E731
+            out += [
+                _moo_up("riserL", (s[0] * a, y(47.8)), (s[0] * b, y(47.8)), 5.75, 6.6, (0, -s[1])),
+                _moo_flat("concreteL", [(a, 47.8), (b, 47.8), (b, 48.72), (a, 48.72)], 6.6, s),
+                _moo_up("riserL", (s[0] * a, y(48.72)), (s[0] * b, y(48.72)), 6.6, lo, (0, -s[1])),
+            ]
+        # ---- At the corners and the ends: higher, a slope up to it.
+        (ax, ay), (bx, by) = _ame_bend(w0), _ame_bend(w1)
+        n = (0.924 * s[0], -0.383 * s[1])
+        for dx, o, foot in ((0.0, n, (0.0, 0.0)), (-0.6, (-n[0], -n[1]), (lo, hi))):
+            out.append({"mat": "slab", "pts": [_moo_p((ax + dx) * s[0], ay * s[1], foot[0]), _moo_p((bx + dx) * s[0], by * s[1], foot[1]), _moo_p((bx + dx) * s[0], by * s[1], t1), _moo_p((ax + dx) * s[0], ay * s[1], t0)], "out": (*o, 0)})
+        out.append({"mat": "slab", "pts": [_moo_p(ax * s[0], ay * s[1], t0), _moo_p(bx * s[0], by * s[1], t1), _moo_p((bx - 0.6) * s[0], by * s[1], t1), _moo_p((ax - 0.6) * s[0], ay * s[1], t0)], "out": (0, 0, 1)})
+        out += ring([("slab", (w1, t1), (w1 + 0.7, t1), "up"), ("slab", (w1 + 0.7, hi), (w1 + 0.7, t1), "out"), ("tread", (w1, hi), (late, hi), "up")], ("corner",))
+        cuts = [(0.0, _AME_E - 2.0), (_AME_E + 2.0, 40.0)]
+        out += ring([("slab", (w1, 10.1), (w1, t1), "in"), ("slab", (w1, t1), (w1 + 0.7, t1), "up"), ("slab", (w1 + 0.7, hi), (w1 + 0.7, t1), "out")], ("end",), cuts)
+        out += ring([("tread", (w1, hi), (late, hi), "up"), ("slab", (w1, 0.0), (w1, 10.1), "in")], ("end",))
+        x, y0, y1 = 92.4 + w1, _AME_E - 2.0, _AME_E + 2.0
+        up = lambda mat, x, z0, z1, s=s: _moo_up(mat, (s[0] * x, s[1] * y0), (s[0] * x, s[1] * y1), z0, z1, (-s[0], 0))  # noqa: E731, B023
+        fl = lambda x0, x1, z, s=s: _moo_flat("concreteL", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], z, s)  # noqa: E731, B023
+        out += [up("riserL", x - 2.0, 8.0, 9.05), fl(x - 2.0, x - 1.0, 9.05), up("riserL", x - 1.0, 9.05, 10.1), fl(x - 1.0, x, 10.1), up("riserL", x, 10.1, hi)]
+        for y, o in ((y0, 1.0), (y1, -1.0)):
+            out.append(_moo_up("slab", (s[0] * x, s[1] * y), (s[0] * (x + 1.0), s[1] * y), hi, t1, (0, s[1] * o)))
+        # ---- A corner's wall: a black doorway, the lit board along its top.
+        at = lambda a, d, s=s: _ame_corner(s, a, d)  # noqa: E731
+        inn = (-s[0] * 0.7071, -s[1] * 0.7071)
+        half = 18.53 + 0.4142 * w1
+        for a0, a1, z0, z1 in ((-half, -10.0, 0.0, t1), (-10.0, -2.2, 8.6, t1), (-2.2, half, 0.0, t1)):
+            out.append(_moo_up("cream", at(a0, w1), at(a1, w1), z0, z1, inn))
+        way = lambda k, s=s: (at(k, 0.0)[0] - at(0.0, 0.0)[0], at(k, 0.0)[1] - at(0.0, 0.0)[1])  # noqa: E731, B023
+        out += [
+            _moo_up("black", at(-10.0, w1 + 5.0), at(-2.2, w1 + 5.0), 0.0, 8.6, inn),
+            _moo_up("slab", at(-10.0, w1), at(-10.0, w1 + 5.0), 0.0, 8.6, way(1.0)),
+            _moo_up("slab", at(-2.2, w1), at(-2.2, w1 + 5.0), 0.0, 8.6, way(-1.0)),
+            {"mat": "slab", "pts": [_moo_p(*at(a, d), 8.6) for a, d in ((-10.0, w1), (-2.2, w1), (-2.2, w1 + 5.0), (-10.0, w1 + 5.0))], "out": (0, 0, -1)},
+            {"mat": "black", "pts": [_moo_p(*at(a, d), 0.04) for a, d in ((-10.0, w1), (-2.2, w1), (-2.2, w1 + 5.0), (-10.0, w1 + 5.0))], "out": (0, 0, 1)},
+        ]
+        a0, a1, z0, z1, d = -15.4, 8.8, 9.9, 12.9, w1 - 0.5
+        out += [
+            {**_moo_up("ribbon", at(a0 + 0.1, d), at(a1 - 0.1, d), z0 + 0.1, z1 - 0.1, inn), "along": 0.0},
+            {"mat": "black", "pts": [_moo_p(*at(a, e), z1) for a, e in ((a0, d), (a1, d), (a1, w1), (a0, w1))], "out": (0, 0, 1)},
+            {"mat": "black", "pts": [_moo_p(*at(a, e), z0) for a, e in ((a0, d), (a1, d), (a1, w1), (a0, w1))], "out": (0, 0, -1)},
+            _moo_up("black", at(a0, d), at(a0, w1), z0, z1, way(-1.0)),
+            _moo_up("black", at(a1, d), at(a1, w1), z0, z1, way(1.0)),
+        ]
+        # ---- The open walk: a pale parapet behind the last row, the red walls,
+        # the balcony's underside.
+        every = ("side", "corner", "end")
+        z = _AME_WALK
+        out += ring([("slab", (back, z), (_AME_BACK, z), "up"), ("boxFront", (_AME_BACK, z), (_AME_BACK, 32.2), "in"), ("concrete", (_AME_LIP, 32.2), (_AME_BACK, 32.2), "down")], every)
+        par = [("slab", (back + 0.1, z), (back + 0.1, 27.0), "in"), ("slab", (back + 0.1, 27.0), (back + 0.7, 27.0), "up"), ("slab", (back + 0.7, z), (back + 0.7, 27.0), "out")]
+        out += ring(par, ("side",), [(1.9, 25.7), (29.5, 53.6), (57.4, 77.0)])
+        out += ring(par, ("end",), [(0.0, 12.5), (16.3, 38.2)])
+        half = 18.53 + 0.4142 * back
+        for a0, a1 in ((-half + 2.0, -1.9), (1.9, half - 0.4)):
+            for d, o in ((back + 0.1, 1.0), (back + 0.7, -1.0)):
+                out.append(_moo_up("slab", at(a0, d), at(a1, d), z, 27.0, (inn[0] * o, inn[1] * o)))
+            out.append({"mat": "slab", "pts": [_moo_p(*at(a, d), 27.0) for a, d in ((a0, back + 0.1), (a1, back + 0.1), (a1, back + 0.7), (a0, back + 0.7))], "out": (0, 0, 1)})
+        # ---- The balcony's front, its walk, the wall behind its last row, the
+        # ceiling.
+        F = _AME_LIP
+        top = 46.6 + 17 * _AME_UP["rd"]
+        zt = _AME_UP["z0"] + 16 * _AME_UP["rise"]
+        out += ring([
+            ("slab", (F, 32.2), (F, 34.3), "in"), ("black", (F, 34.3), (F, 36.6), "in"), ("black", (F, 36.6), (F + 0.4, 36.6), "up"),
+            ("slab", (F, 35.9), (46.6, 35.9), "up"),
+            ("slab", (top, zt), (_AME_OUT, zt), "up"), ("suiteWall", (_AME_OUT, zt), (_AME_OUT, _AME_CEIL), "in"),
+            ("woodDark", (_AME_HOLE, _AME_CEIL), (_AME_HOLE, _AME_CEIL + 1.2), "out"),
+        ], every)
+        # (The wall's concrete piers.)
+        W = _AME_OUT - 0.5
+        for x in (6.9, 20.7, 34.5, 48.3, 62.1, 75.9, 89.7, 103.5):
+            y = 51.4 + W
+            out += [_moo_up("slab", (s[0] * (x - 0.6), s[1] * y), (s[0] * (x + 0.6), s[1] * y), zt, _AME_CEIL, (0, -s[1])), *(_moo_up("slab", (s[0] * (x + e * 0.6), s[1] * y), (s[0] * (x + e * 0.6), s[1] * (y + 0.5)), zt, _AME_CEIL, (s[0] * e, 0)) for e in (-1.0, 1.0))]
+        for y in (6.9, 20.7, 34.5, 48.3, 62.1):
+            x = 92.4 + W
+            out += [_moo_up("slab", (s[0] * x, s[1] * (y - 0.6)), (s[0] * x, s[1] * (y + 0.6)), zt, _AME_CEIL, (-s[0], 0)), *(_moo_up("slab", (s[0] * x, s[1] * (y + e * 0.6)), (s[0] * (x + 0.5), s[1] * (y + e * 0.6)), zt, _AME_CEIL, (0, s[1] * e)) for e in (-1.0, 1.0))]
+        for a in (-48.3, -34.5, -20.7, -6.9, 6.9, 20.7, 34.5, 48.3):
+            out += [_moo_up("slab", at(a - 0.6, W), at(a + 0.6, W), zt, _AME_CEIL, inn), *(_moo_up("slab", at(a + e * 0.6, W), at(a + e * 0.6, W + 0.5), zt, _AME_CEIL, way(e)) for e in (-1.0, 1.0))]
+    # ---- The sloped cover over the right end's tunnel, among its first rows.
+    x0, x1, y, z0, z1 = 99.2, 109.0, 6.0, 13.8, 18.4
+    out += [
+        {"mat": "trim", "pts": [_moo_p(x0, -y, z0), _moo_p(x0, y, z0), _moo_p(x1, y, z1), _moo_p(x1, -y, z1)], "out": (-0.4, 0, 0.9)},
+        _moo_up("trim", (x0, -y), (x0, y), hi, z0, (-1, 0)),
+        _moo_up("trim", (x1, -y), (x1, y), hi, z1, (1, 0)),
+        *({"mat": "trim", "pts": [_moo_p(x0, v, hi), _moo_p(x1, v, hi), _moo_p(x1, v, z1), _moo_p(x0, v, z0)], "out": (0, v, 0)} for v in (-y, y)),
+    ]
+    return out
+
+
+def _ame_strips():
+    D = _AME_D + _AME_LIP
+    # (The planks' ceiling, its small lamps in rows.)
+    d0, d1, n = _AME_D + _AME_HOLE, _AME_D + _AME_OUT, 6
+    return [
+        {"mat": "ribbon", "span": ("ring",), "pts": [(D - 0.14, 34.4), (D - 0.14, 36.1)]},
+        {"mat": "wood", "span": ("ring",), "pts": [(d0 + (d1 - d0) * i / n, _AME_CEIL) for i in range(n + 1)], "spots": 13.5},
+    ]
+
+
+def _ame_boxes():
+    # The left end's two platforms, on its bare steps.
+    box = lambda mat, x0, x1, y0, y1, z0, z1: {"mat": mat, "x": (47.0 + x0, 47.0 + x1), "y": (25.0 + y0, 25.0 + y1), "z": (z0, z1)}  # noqa: E731
+    out = [box("trim", -69.0, -62.2, 18.6, 26.6, 2.4, 2.9), box("boxFront", -97.6, -90.8, 19.4, 28.4, 9.2, 9.7)]
+    for x, y, z0, z1 in ((-62.6, 19.0, 0.0, 2.4), (-62.6, 26.2, 0.0, 2.4), (-91.2, 19.8, 6.5, 9.2), (-91.2, 28.0, 6.5, 9.2)):
+        out.append(box("black", x - 0.15, x + 0.15, y - 0.15, y + 0.15, z0, z1))
+    return out
+
+
+def _ame_columns():
+    # The walk's columns, in line with the aisles.
+    F = _AME_D + 47.6
+    at = [S(0.0), *(S(x) for x in _AME_AISLES), ("F", 0.0), ("F", 27.0), ("F", -27.0), E(_AME_E)]
+    # (Before the wall behind the balcony, thick ones where its flats meet.)
+    return [
+        {"at": at, "D": F, "z": (_AME_WALK, 32.2), "r": 1.1, "mat": "slab", "n": 8},
+        {"at": [("F", 42.0), ("F", -42.0)], "D": _AME_D + _AME_OUT - 2.6, "z": (_AME_UP["z0"] + 16 * _AME_UP["rise"], _AME_CEIL), "r": 1.4, "mat": "slab", "n": 10},
+    ]
+
+
+def _ame_cables():
+    out = []
+    pipe = lambda mat, r, *line, n=4: out.append({"mat": mat, "line": [_moo_p(*p) for p in line], "r": r, "n": n})  # noqa: E731
+
+    def rail(line, h, bars, post, r):
+        for b in bars:
+            pipe("alum", r, *((x, y, z + b) for x, y, z in line), n=3)
+        for a, b in zip(line, line[1:]):
+            n = max(1, round(math.dist(a, b) / post))
+            for i in range(n + 1):
+                p = [a[j] + (b[j] - a[j]) * i / n for j in range(3)]
+                pipe("alum", r, p, (p[0], p[1], p[2] + h), n=3)
+
+    for s in _AME_ALL:
+        # Along the concrete front.
+        for a, b in ((2.2, 25.5), (29.7, 53.4), (57.6, 65.0)):
+            rail([(s[0] * x, s[1] * 49.1, _AME_TOP) for x in (a, b)], 1.5, (1.5,), 8.0, 0.07)
+        h = 18.53 + 0.4142 * _AME_END
+        rail([(*_ame_corner(s, a, _AME_END + 0.35), _AME_ENDTOP) for a in (h - 0.4, -h)], 1.5, (1.5,), 9.0, 0.07)
+        for a, b in ((0.0, 12.2), (16.6, 27.0)):
+            rail([(s[0] * 98.95, s[1] * y, _AME_ENDTOP) for y in (a, b)], 1.5, (1.5,), 9.0, 0.07)
+        # Along the balcony's.
+        rail([(s[0] * x, s[1] * y, 36.6) for x, y in _moo_off(_AME_FRONT, _AME_LIP + 0.2)], 1.7, (0.8, 1.7), 9.0, 0.07)
+        # The lights' bars, round the black octagon's edge.
+        ln = _moo_off(_AME_FRONT, _AME_HOLE - 2.0)
+        for z in (76.6, 78.0):
+            pipe("steel", 0.12, *((s[0] * x, s[1] * y, z) for x, y in ln), n=3)
+    return out
+
+
+def _hilton(own):
+    # own: Iowa State's words and marks on its walls.
+    return {
+        "SIDE_BACK": 10.1,
+        "END_BACK": 29.1,
+        "RC": 4.0,
+        "FACETS": [(59.45, 35.1), (76.1, 18.45)],
+        "SEAT_W": 1.58,
+        "WALL": "plain",
+        "SEAT": "#6d0a1c",
+        "SEAT_UPPER": "#6d0a1c",
+        "SEAT_DARK": "#1a1214",
+        "BENCH": "#a01022",
+        "TREAD": "#77746d",
+        "RISER_L": "#85817a",
+        "STEPS": "#97948c",
+        "SLAB": "#a8a297",
+        "TRIM": "#c8102e",
+        "BOX_FRONT": "#6e0f1f",
+        "SUITE_WALL": "#3a2620",
+        "WOOD": "#8f5a38",
+        "WOOD_DARK": "#5a3722",
+        "CEIL": "#17181b",
+        "PLASTER": "#6f6c66",
+        "TUNNEL_WALL": "#6b665e",
+        "STEEL": "#33353a",
+        "FLOOR_RING": {"mat": "plaster", "r": 98.0, "under": 6.0},
+        "ROOF": "closed",
+        "ROOF_Z": _AME_CEIL + 1.2,
+        "ROOF_MAT": "black",
+        "CATWALK_Z": 70.0,
+        "SPEAKERS": [],
+        "CLOSED": {
+            "across": [(0.0, _AME_CEIL + 1.2), (72.0, _AME_CEIL + 1.2)],
+            "to": (112.0, 72.0),
+            "houseUp": 0.0,
+            # (Its small lamps, over the balcony; the bars of them round the octagon.)
+            "lit": [(0.0, 104.0, 78.0, 130.0, 24.0, 0.17), (108.0, 70.0, 78.0, 34.0, 34.0, 0.065), (145.0, 0.0, 78.0, 24.0, 60.0, 0.1), (0.0, 64.0, 75.0, 110.0, 6.0, 0.4), (105.0, 0.0, 75.0, 6.0, 50.0, 0.26)],
+            "lamps": [(x, y, 76.0) for x, y in ((8.0, 62.0), (24.0, 62.0), (40.0, 62.0), (56.0, 62.0), (84.0, 45.0), (102.0, 12.0))],
+        },
+        # (The walk's own lamps, under the balcony.)
+        "WASHES": [
+            *(((47.0 + x, 25.0 + y * 99.0, 31.6), (47.0 + x, 25.0 + y * 104.0, 24.0), (44.0, 1.5), 3000.0) for x in (-52.0, 0.0, 52.0) for y in (-1.0, 1.0)),
+            *(((47.0 + x * 140.0, 25.0 + y, 31.6), (47.0 + x * 145.0, 25.0 + y, 24.0), (1.5, 40.0), 3000.0) for y in (-25.0, 25.0) for x in (-1.0, 1.0)),
+            *(((47.0 + p[0], 25.0 + p[1], 31.6), (47.0 + q[0], 25.0 + q[1], 24.0), (10.0, 10.0), 1500.0) for c in _AME_ALL for a in (-13.5, 13.5) for p, q in [(_ame_corner(c, a, 47.6), _ame_corner(c, a, 53.0))]),
+        ],
+        "BANNERS_BACK": 20.0,
+        "BANNERS_Z": 70.0,
+        "BANNERS_FAR": 130.0,
+        "DECKS": {
+            "at": {"ribbon": _AME_D + _AME_LIP, "ribbons": [(34.4, 36.1), (34.4, 36.1)], "upper": (_AME_D + 46.6, 37.0), "top": (_AME_D + 46.6 + 17 * _AME_UP["rd"], 63.6)},
+            "aisleW": 3.6,
+            "railMat": "alum",
+            "stepLights": False,
+            "bends": True,
+            "decks": _ame_decks(),
+            "blocks": _ame_blocks(),
+            "strips": _ame_strips(),
+            "panels": _ame_panels() + (own_art("AME") if own else []),
+            "boxes": _ame_boxes(),
+            "columns": _ame_columns(),
+            "cables": _ame_cables(),
+        },
+    }
+
+
+# (Grey: any school's of its size.)
+_AME_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "BENCH": "#5d6168", "BOX_FRONT": "#2b2f37", "TRIM": "#656d77"}
+ARENAS["hilton"] = {**_hilton(False), **_AME_GREY}
+ARENAS["school-AME"] = _hilton(True)

@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2226,
+		date: "2026-12-25",
+		text: "In real-players leagues, the Pistons play their 3D home games from 1989 to 2017 in the Palace of Auburn Hills, to its real sizes: the open suites with red chairs between two rings of plum seats, the upper level under a last ring of suites, and the real section numbers. It changes as the building did: the scoreboard between four tall posts through 1999, the one with four screens after it, the lit board along the upper level from 2005, and from 2015 the giant scoreboard built like an engine.",
+	},
+	{
+		n: 2225,
+		date: "2026-12-25",
+		text: "Iowa State plays its 3D home games in Hilton Coliseum: the ring of red seats over its concrete front, the pulled-out rows and benches under it, the ways out through the corners with a screen over each, the open walk behind it with HILTON MAGIC on the wall, the deep balcony right round under a ceiling of wood planks, and the 2024 scoreboard, one screen all the way round with its name lit on top, all to their real sizes and with the real section and row numbers. Some other schools with 12,500 to 15,000 seats get the same building in gray.",
+	},
+	{
 		n: 2224,
 		date: "2026-12-25",
 		text: "In real-players leagues, the Warriors play their 3D home games from 1972 to 2019 in their old arena in Oakland. Through 1996 it's the original round hall with its cable roof and drum scoreboard. After that it's the rebuilt one, later Oracle Arena, with an upper level, suites and, from 2013, a new scoreboard. Both have their real sizes, section and row numbers, and the signs seen in photos.",

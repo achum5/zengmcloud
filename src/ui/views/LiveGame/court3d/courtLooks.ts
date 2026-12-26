@@ -525,6 +525,7 @@ export const makeCourtLooks = ({
 	let adPictures = new Map<string, PicCanvas>();
 	// (The building's name as its own signs have it: see VenueName.)
 	let signPicture: PicCanvas | undefined;
+	let signEndPicture: PicCanvas | undefined;
 	let facesIn = "";
 	let fans: CrowdFace[] | undefined;
 	let bannerLogos = new Map<string, PicCanvas>();
@@ -1129,7 +1130,16 @@ export const makeCourtLooks = ({
 		// The board over center court, its screens painted as they come up -
 		// again once the logos are in. (Or, a building with its own boards,
 		// those - see bowlData.ts COLLEGE_BOWLS.)
-		const boardKey = [gid, crests, ads, facesIn, bowlKey, indoors, signPicture];
+		const boardKey = [
+			gid,
+			crests,
+			ads,
+			facesIn,
+			bowlKey,
+			indoors,
+			signPicture,
+			signEndPicture,
+		];
 		const jumbotron = jumbotronOf(boardKey, () => {
 			if (indoors) {
 				return undefined;
@@ -1166,6 +1176,7 @@ export const makeCourtLooks = ({
 					logos: crests,
 					ads,
 					...(signPicture ? { sign: signPicture } : {}),
+					...(signEndPicture ? { signEnd: signEndPicture } : {}),
 					...(plan.painted ? { painted: plan.painted } : {}),
 				},
 				board,
@@ -1661,18 +1672,23 @@ export const makeCourtLooks = ({
 			};
 		});
 		const sign = of.arena?.site ? undefined : of.arena?.named?.sign;
-		onSign.run([sign], () => {
+		const signEnd = sign ? of.arena?.named?.signEnd : undefined;
+		onSign.run([sign, signEnd], () => {
 			if (!sign) {
 				signPicture = undefined;
+				signEndPicture = undefined;
 				return;
 			}
 			let alive = true;
-			void picturesOf([sign], SIGN_PX).then((got) => {
-				if (alive) {
-					signPicture = got.get(sign);
-					touch();
-				}
-			});
+			void picturesOf(signEnd ? [sign, signEnd] : [sign], SIGN_PX).then(
+				(got) => {
+					if (alive) {
+						signPicture = got.get(sign);
+						signEndPicture = signEnd ? got.get(signEnd) : undefined;
+						touch();
+					}
+				},
+			);
 			return () => {
 				alive = false;
 			};
