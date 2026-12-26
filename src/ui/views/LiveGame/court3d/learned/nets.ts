@@ -405,6 +405,12 @@ export type Settings = {
 	// unsaid, 0 off.)
 	steadyW?: number[];
 	steadyOn?: number[];
+	// (And so much more at a run: STEADY_RUN if unsaid.)
+	steadyRun?: number[];
+	steadyStill?: number[];
+	steadyGoes?: number[];
+	// (How much a man's body carries him - bodyCarries.ts: CARRIES if unsaid.)
+	carries?: { near: number; far: number; mate: number; has: number };
 	// (How hard the man on the one a pass goes to next is kept to going back
 	// at him as NBA men did just before the throw - recover.ts; closeW if
 	// unsaid, 0 off.)

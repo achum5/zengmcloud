@@ -281,7 +281,16 @@ import {
 	SETS_FROM,
 	USES_FROM,
 } from "./goOn.ts";
-import { STEADY_ON, STEADY_W } from "./steady.ts";
+import {
+	STEADY_GOES,
+	STEADY_ON,
+	STEADY_RUN,
+	STEADY_STILL,
+	STEADY_W,
+	runsOn,
+	steadyAt,
+} from "./steady.ts";
+import { carried, carriesOf } from "./bodyCarries.ts";
 import { legsOf, spared } from "../legs.ts";
 import type { CourtRatings, RatingKey } from "../ratings.ts";
 import {
@@ -649,6 +658,8 @@ const THE_RIM = { x: RIM_X, y: RIM_Y };
 const MID_FLOOR = { x: 47, y: 25 };
 const H = 20; // frames of history before the start (2 s)
 const COMMIT = 2;
+// (Tenths before the start his way goes on from: bodyCarries.ts.)
+const CARRY_IN = 3;
 // Two bodies are not in one place: a move that takes him nearer another man
 // than this (feet, middle to middle - chest to chest in a screen) is all but
 // ruled out, the nearer the more (the tracking's own middles come within a
@@ -9161,6 +9172,62 @@ export const playLearned = (
 			downAt = t + (past ? PUT_SOON : tillDown(t - gotAt, u2));
 		}
 	};
+	// (HIS BODY CARRIES HIM, once the trip is played: bodyCarries.ts. The ball
+	// goes with the man who has it, and in the air from where he now throws it to
+	// where it is now caught.)
+	const carryBodies = (): void => {
+		const from = t0 - CARRY_IN;
+		const m = T - from;
+		const xs = new Float64Array(m);
+		const ys = new Float64Array(m);
+		const by = new Float64Array(m);
+		const whose = new Int8Array(m).fill(st.holder);
+		for (let f = t0; f < T; f++) {
+			// (In the air, whose it was.)
+			whose[f - from] =
+				hd[f]! >= 0 ? hd[f]! : f > t0 ? whose[f - from - 1]! : st.holder;
+		}
+		const was = gen.slice(0, T * 20);
+		for (let i = 0; i < 10; i++) {
+			for (let k = 0; k < m; k++) {
+				const at = ((from + k) * 10 + i) * 2;
+				xs[k] = was[at]!;
+				ys[k] = was[at + 1]!;
+				const b = ((from + k) * 10 + whose[k]!) * 2;
+				by[k] = carriesOf(
+					off[i]!,
+					whose[k] === i,
+					Math.hypot(xs[k]! - was[b]!, ys[k]! - was[b + 1]!),
+					cfg.carries,
+				);
+			}
+			carried(xs, ys, by, m, [CARRY_IN + 1, 1]);
+			for (let f = t0 + 1; f < T - 1; f++) {
+				gen[(f * 10 + i) * 2] = xs[f - from]!;
+				gen[(f * 10 + i) * 2 + 1] = ys[f - from]!;
+			}
+		}
+		for (let c = 0; c < 2; c++) {
+			const moved = (f: number, i: number) =>
+				gen[(f * 10 + i) * 2 + c]! - was[(f * 10 + i) * 2 + c]!;
+			for (let f = t0; f < T; f++) {
+				if (hd[f]! >= 0) {
+					gball[f * 3 + c]! += moved(f, hd[f]!);
+					continue;
+				}
+				let e = f;
+				while (e < T && hd[e]! < 0) {
+					e++;
+				}
+				const a = f > t0 ? moved(f - 1, hd[f - 1]!) : 0;
+				const b = e < T ? moved(e, hd[e]!) : 0;
+				for (let k = f; k < e; k++) {
+					gball[k * 3 + c]! += a + ((b - a) * (k - f + 1)) / (e - f + 1);
+				}
+				f = e - 1;
+			}
+		}
+	};
 	for (let t = t0; t < T; t++) {
 		// The ball.
 		if (flight && t >= flight.c) {
@@ -13631,9 +13698,16 @@ export const playLearned = (
 				cutting ||
 				(i === shooter && rel - t < SHOT_ITS_OWN)
 					? 0
-					: ((cfg.steadyW ?? STEADY_W)[i === shooter ? 3 : seOf] ?? 0) /
+					: (((cfg.steadyW ?? STEADY_W)[i === shooter ? 3 : seOf] ?? 0) *
+							steadyAt(
+								10 * Math.hypot(tx, ty),
+								(cfg.steadyRun ?? STEADY_RUN)[seOf]!,
+								(cfg.steadyStill ?? STEADY_STILL)[seOf]!,
+							)) /
 						(gives * gives);
-			const seOn = (cfg.steadyOn ?? STEADY_ON)[seOf]!;
+			const seOn =
+				(cfg.steadyOn ?? STEADY_ON)[seOf]! +
+				runsOn(10 * Math.hypot(tx, ty), (cfg.steadyGoes ?? STEADY_GOES)[seOf]!);
 			scoreMoves({
 				sums,
 				K,
@@ -13940,6 +14014,7 @@ export const playLearned = (
 			decide(q, i);
 		}
 	}
+	carryBodies();
 	const frames: LearnedFrame[] = [];
 	for (let f = t0; f < T; f++) {
 		frames.push({

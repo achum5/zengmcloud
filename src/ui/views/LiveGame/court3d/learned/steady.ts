@@ -38,3 +38,25 @@
 // contest it late to him - : how hard, and how much of going on.)
 export const STEADY_W = [8, 8, 30, 8];
 export const STEADY_ON = [0.85, 0.7, 0.95, 0.85];
+
+// AND A MAN AT A RUN KEEPS HIS LINE. Going 5 ft/s or more both before and
+// after, mates off the ball turned 45 degrees or more within half a second 2.4
+// times a minute, NBA mates 1.9, and the man with it 4.9 to 4.2; going slower as
+// often as theirs. A run has somewhere to get to: so the faster he goes, the
+// more it counts against changing it, up to so many times as much more
+// (STEADY_RUN) from RUN_FROM ft/s, all of it at RUN_ALL.
+export const STEADY_RUN = [0, 0, 2.5, 4];
+const RUN_FROM = 3;
+const RUN_ALL = 6;
+// (AND ONE STANDING STAYS, till something has him go: so many times as much
+// more at a stand, none of it from STILL_TO ft/s on.)
+export const STEADY_STILL = [0, 0, 3, 0];
+const STILL_TO = 2;
+export const steadyAt = (v: number, run: number, still: number): number =>
+	1 +
+	run * Math.max(0, Math.min(1, (v - RUN_FROM) / (RUN_ALL - RUN_FROM))) +
+	still * Math.max(0, Math.min(1, STILL_TO - v));
+// (And his run goes on: so much more of it at a run than STEADY_ON.)
+export const STEADY_GOES = [0, 0, 0.03, 0];
+export const runsOn = (v: number, more: number): number =>
+	more * Math.max(0, Math.min(1, (v - RUN_FROM) / (RUN_ALL - RUN_FROM)));
