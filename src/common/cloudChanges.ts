@@ -16,6 +16,51 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2265,
+		date: "2026-12-26",
+		text: "The Bucks' first home is in 3D: the Milwaukee Arena, later the MECCA, in every Bucks home game of the 1968-69 to 1987-88 seasons, with its own scoreboard over the middle, its stepped arch roof, its real section numbers, and the painted MECCA floor from 1977-78 on.",
+	},
+	{
+		n: 2264,
+		date: "2026-12-26",
+		text: "3D games use less of a phone's memory: each part of a game used to leave a copy of the game's own code behind once it was built, more and more of them as the game went on. That means fewer slow spells and page reloads late in a game.",
+	},
+	{
+		n: 2263,
+		date: "2026-12-26",
+		text: "In 3D games with real Team Info, the lead-in now opens like the broadcast the game is on: its own title, matchup screen, wipes and player cards, for each national network, each team's own local broadcast and college networks. Press Apply Team Info again to get them. Leagues without Team Info keep the usual opening.",
+	},
+	{
+		n: 2262,
+		date: "2026-12-26",
+		text: "Face Aging: made-up players now visibly get older, the way real ones do. Young players look more serious, big hair is often cut short around thirty, hairlines go back a little, lines deepen, and more veterans smile, wear a headband or shave their heads. Players already in your league change from the next preseason on. Sons and brothers get more natural faces, running Face aging in the Danger Zone twice no longer ages anybody twice, and a player's eyes keep their color in 3D as he ages.",
+	},
+	{
+		n: 2261,
+		date: "2026-12-26",
+		text: "Jerseys: the maker's logo by a player's neck is drawn whole and in its real shape on player pictures and on the 3D players, and with the updated Team Info file every NBA jersey since 2017-18 wears its team's real sponsor patch of that season. In a real league, reload Team Info in Global Settings and press Apply Team Info to get them.",
+	},
+	{
+		n: 2260,
+		date: "2026-12-26",
+		text: "In 3D games, how players run, dribble, pass and shoot is back to how it looked yesterday. The new movement learned from game film isn't finished yet. To see how it's coming along, turn on 3D Movement from Film (Test) in Global Settings.",
+	},
+	{
+		n: 2259,
+		date: "2026-12-26",
+		text: "Faces: a new real players league keeps the faces Player Photos lists for real players exactly as they are, instead of aging them on the way in. Hair you color brown on a made-up player stays that color. And Face aging in the Danger Zone starts on the players your Face Aging setting is for.",
+	},
+	{
+		n: 2258,
+		date: "2026-12-26",
+		text: "3D games no longer freeze for seconds while your phone is still building them. They also come up to a second sooner, and Key Plays sits on a black screen less while it waits for the next play.",
+	},
+	{
+		n: 2257,
+		date: "2026-12-26",
+		text: "3D games: the Rockets now play their 1976 to 2003 seasons in their old home, the Summit (the Compaq Center from 1998), built to real size from photos and its own seating chart: orange, red, gold and plum seats that turn navy in 1999, a scoreboard and three screens at each end instead of one over the floor, the lit signs along the upper level, the sky boxes and the cage of speakers over center court.",
+	},
+	{
 		n: 2256,
 		date: "2026-12-26",
 		text: "In 3D games, more of the shooter's teammates go in to the rim for the rebound as a shot goes up, close to as many as in the NBA. On fast breaks they now run in with the ball instead of pulling up behind it.",
@@ -50,6 +95,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2250,
 		date: "2026-12-26",
 		text: "In 3D games, passes over a defender now always leave from over the passer's head.",
+		quiet: true,
 	},
 	{
 		n: 2249,
@@ -60,6 +106,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2248,
 		date: "2026-12-26",
 		text: "In 3D games, players' arms on passes and catches now move the way real NBA players' did on game film: chest passes, bounce passes, passes over the top, one hand or two, and how they reach out for a pass and bring it in.",
+		quiet: true,
 	},
 	{
 		n: 2247,
@@ -75,6 +122,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2245,
 		date: "2026-12-26",
 		text: "In 3D games, the player with the ball now moves the way real NBA players did on game film too: dribbling, holding it, rising into jump shots, and catching and throwing passes. Players on the run also no longer skip about one step in four.",
+		quiet: true,
 	},
 	{
 		n: 2244,
@@ -125,6 +173,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 2235,
 		date: "2026-12-26",
 		text: "In 3D games, players without the ball now move the way real NBA players do. How they run, slow down, turn, slide and stand comes from real game film, each stretch picked to fit where that player is going, in place of steps made up by hand. Two players side by side no longer move alike.",
+		quiet: true,
 	},
 	{
 		n: 2234,

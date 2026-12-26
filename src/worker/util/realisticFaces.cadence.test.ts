@@ -7,8 +7,8 @@ import {
 	eyeDroopByAge,
 	HAIR_BALD,
 	HAIR_VOLUMINOUS,
-	shavesHead,
-	shavesHeadAtAge,
+	hairPlanFor,
+	placesOf,
 } from "./realisticFaces.ts";
 
 // HOW AGING IS PACED, measured over replayed careers rather than argued about.
@@ -38,6 +38,8 @@ const seeded = (seed: number) => {
 	};
 };
 
+const placesFor = (pid: number) => placesOf(pid, undefined, () => 0);
+
 const RACES = ["white", "black", "brown", "asian"] as const;
 
 // What a viewer would see change: the styles, and separately the dials.
@@ -48,6 +50,8 @@ const stepKey = (f: any) =>
 		f.eyeLine.id,
 		f.smileLine.id,
 		f.miscLine.id,
+		f.mouth.id,
+		f.accessories.id,
 		f.head?.shave ?? "",
 	].join("|");
 const driftKey = (f: any) =>
@@ -142,32 +146,15 @@ describe("aging is paced, not staged", () => {
 		// and every veteran the league played into was smoother than the ones it
 		// started with.
 		//
-		// Ears and nose ADD to whatever was generated rather than overwriting
-		// it, so the two faces have to start from the same head or there is
-		// nothing to compare. They are the drift most at risk here: the per-year
-		// step is small enough that a rounding step coarser than the step size
-		// silently freezes the aged path while the built one keeps accumulating.
+		// Ears, nose, eyes and hairline add to what he was drawn with, so both
+		// faces are drawn from the same stream. The per-year steps are small
+		// enough that a rounding step coarser than them silently freezes the
+		// aged path while the built one keeps accumulating.
 		for (const pid of [1, 7, 23, 44, 61]) {
 			const base: any = generate(
 				{ jersey: { id: "jersey" } },
 				{ gender: "male", race: "white" },
 			);
-			// A nose outside the module's band gets re-drawn from `rand`, and
-			// how far into that stream the draw lands depends on which
-			// age-dependent branches ran above it - so the two paths would
-			// disagree on a random nose rather than on the drift, which is what
-			// is under test here (the eye angle has the same re-draw). Nothing
-			// replays generation at two ages in the
-			// game (a face is built once and then aged), so that re-draw is a
-			// different player's nose, not a contradiction. Start in band.
-			base.nose.size = 0.8;
-			base.eye.angle = 4;
-
-			// generate() draws ear size from the global Math.random, so it can
-			// start at EAR_SIZE_MAX, where growth is clamped and the drift
-			// assertion below has nothing to see. Start it with room to grow.
-			base.ear.size = 1;
-
 			const aged: any = structuredClone(base);
 			applyRealisticFace(aged, {
 				age: FROM,
@@ -192,6 +179,8 @@ describe("aging is paced, not staged", () => {
 				["ears", aged.ear.size, built.ear.size],
 				["nose", aged.nose.size, built.nose.size],
 				["eye angle", aged.eye.angle, built.eye.angle],
+				["hairline", aged.hair.hairline ?? 0, built.hair.hairline ?? 0],
+				["build", aged.fatness, built.fatness],
 			] as [string, number, number][]) {
 				assert.strictEqual(
 					a,
@@ -220,40 +209,38 @@ describe("aging is paced, not staged", () => {
 	});
 
 	test("a man reaches for the clippers before the razor", () => {
-		// Shaving used to take a head of dreads to a bare scalp between two
-		// roster pages. The balding ladder already refuses that jump - "straight
-		// from dreads to a horseshoe in a single preseason is the jump that
-		// reads as a glitch" - and it applies just as much to a man who decides
-		// to shave, so he goes through something short first.
+		// A head of dreads one season and a bare scalp the next reads as a
+		// different man, so one who will shave wears it short first.
 		const volume = new Set<string>(HAIR_VOLUMINOUS);
 		let checked = 0;
-		for (let pid = 0; pid < 400; pid++) {
-			if (!shavesHead(pid)) {
+		for (let pid = 0; pid < 1500; pid++) {
+			const { shavedAge } = hairPlanFor("black", placesFor(pid));
+			if (shavedAge <= FROM || shavedAge > TO) {
 				continue;
 			}
 			const face: any = generate(
 				{ jersey: { id: "jersey" } },
 				{ gender: "male", race: "black" },
 			);
-			// Start him with volume, at an age before he would shave.
-			face.hair.id = HAIR_VOLUMINOUS[pid % HAIR_VOLUMINOUS.length]!;
-			const start = Math.min(FROM, shavesHeadAtAge(pid) - 1);
+			applyRealisticFace(face, {
+				age: FROM,
+				race: "black",
+				pid,
+				rand: seeded(pid),
+			});
 			let previous = face.hair.id;
-			for (let age = start + 1; age <= TO; age++) {
-				ageFace(face, age, pid, seeded(pid + age));
-				if (face.hair.id === HAIR_BALD && volume.has(previous)) {
-					assert.fail(
-						`pid ${pid} went from ${previous} straight to a shaved head at ${age}`,
-					);
-				}
+			for (let age = FROM + 1; age <= TO; age++) {
+				ageFace(face, age, pid);
+				assert.isFalse(
+					face.hair.id === HAIR_BALD && volume.has(previous),
+					`pid ${pid} went from ${previous} straight to a shaved head at ${age}`,
+				);
 				previous = face.hair.id;
 			}
+			assert.strictEqual(face.hair.id, HAIR_BALD, `pid ${pid}`);
 			checked += 1;
-			if (checked >= 40) {
-				break;
-			}
 		}
-		assert.isAbove(checked, 0, "no head-shavers found to check");
+		assert.isAbove(checked, 30, "head-shavers checked");
 	});
 
 	test("the eyes keep coming down when the steps have stopped", () => {
@@ -302,12 +289,11 @@ describe("aging is paced, not staged", () => {
 	});
 
 	test("some men hold their eyes up longer than others", () => {
-		// Nobody ages on one schedule. weathersLess already decides whose lines
-		// come in slowly; the same men keep their eyes level longer, so a league
-		// does not droop in lockstep.
+		// Nobody ages on one schedule. A slow man keeps his eyes level longer,
+		// so a league does not droop in lockstep.
 		const droops = new Set<number>();
 		for (let pid = 1; pid <= 60; pid++) {
-			droops.add(roundTo3(eyeDroopByAge(38, pid)));
+			droops.add(roundTo3(eyeDroopByAge(38, placesFor(pid))));
 		}
 		assert.isAbove(droops.size, 1, "every player drooped at the same rate");
 		// Both rates are real drift, not one of them being nothing.
@@ -317,13 +303,11 @@ describe("aging is paced, not staged", () => {
 	});
 
 	test("spreading the steps did not remove them", () => {
-		// The point is to pace the same career, not to age players less. Since
-		// the face table (12-14) the steps are the real league's: facial hair
-		// coming in and filling out, a hairline for some, and the lines the real
-		// faces barely draw - about one visible step a career, with the drifts
-		// moving every season in between.
+		// A career is a handful of steps a reader notices: a beard coming in
+		// and filling out, a grin, a haircut, a headband, the odd line - with
+		// the drifts moving every season in between.
 		const { stepsPerCareer } = replay(400);
-		assert.isAbove(stepsPerCareer, 0.8, `only ${stepsPerCareer} steps/career`);
-		assert.isBelow(stepsPerCareer, 4, `${stepsPerCareer} steps/career`);
+		assert.isAbove(stepsPerCareer, 1.5, `only ${stepsPerCareer} steps/career`);
+		assert.isBelow(stepsPerCareer, 6, `${stepsPerCareer} steps/career`);
 	});
 });

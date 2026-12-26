@@ -14,6 +14,7 @@ import {
 	HAIR_BALD,
 	HAIR_THINNING,
 	NEVER_GENERATE,
+	placesOf,
 	REAL_FACE_TABLE,
 } from "./realisticFaces.ts";
 
@@ -31,6 +32,8 @@ const seeded = (seed: number) => {
 		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 	};
 };
+
+const placesFor = (pid: number) => placesOf(pid, undefined, () => 0);
 
 const RACES: Race[] = ["black", "brown", "white", "asian"];
 
@@ -64,7 +67,9 @@ describe("the table", () => {
 			for (const [part, weights] of Object.entries(
 				REAL_FACE_TABLE.races[race].parts,
 			)) {
-				const catalog = (svgsIndex as Record<string, string[]>)[part]!;
+				const catalog = (svgsIndex as unknown as Record<string, string[]>)[
+					part
+				]!;
 				for (const id of Object.keys(weights)) {
 					assert.include(catalog, id, `${race} ${part}`);
 					assert.isFalse(id.startsWith("female"), `${race} ${part} ${id}`);
@@ -101,7 +106,12 @@ describe("a generated league looks like the real one", () => {
 			for (const part of ["head", "nose", "mouth", "eye", "hair"] as const) {
 				const drawn = shares(faces.map((f) => (f as any)[part].id));
 				const table = REAL_FACE_TABLE.races[race].parts[part];
-				assert.isBelow(tvd(drawn, table), 0.08, `${race} ${part}`);
+				// (A mouth goes by age too: grins are rarer at 25 than later.)
+				assert.isBelow(
+					tvd(drawn, table),
+					part === "mouth" ? 0.12 : 0.08,
+					`${race} ${part}`,
+				);
 			}
 		}
 	});
@@ -179,8 +189,8 @@ describe("built at an age or aged into it, the same man", () => {
 	test("facial hair: a face built at 31 wears what one grown there from 19 does", () => {
 		for (const race of RACES) {
 			for (let pid = 1; pid <= 400; pid++) {
-				const rand = seeded(pid);
-				let id = facialHairForAge(19, rand, pid, race);
+				const places = placesFor(pid);
+				let id = facialHairForAge(19, places, race);
 				for (let age = 20; age <= 31; age++) {
 					const f: any = {
 						facialHair: { id },
@@ -193,10 +203,49 @@ describe("built at an age or aged into it, the same man", () => {
 				}
 				assert.strictEqual(
 					id,
-					facialHairForAge(31, rand, pid, race),
+					facialHairForAge(31, places, race),
 					`${race} pid ${pid}`,
 				);
 			}
+		}
+	});
+
+	test("everything about him: built at 36 is grown there from 19", () => {
+		for (let pid = 1; pid <= 300; pid++) {
+			const race = RACES[pid % 4]!;
+			const base = generate(
+				{ jersey: { id: "jersey" } },
+				{ gender: "male", race },
+			);
+			const at = (age: number) => {
+				const f = structuredClone(base);
+				applyRealisticFace(f, { age, race, pid, rand: seeded(pid) });
+				return f;
+			};
+			const grown = at(19);
+			for (let age = 20; age <= 36; age++) {
+				ageFace(grown, age, pid);
+			}
+			const built = at(36);
+			for (const part of [
+				"hair",
+				"facialHair",
+				"mouth",
+				"accessories",
+				"eyeLine",
+				"miscLine",
+			] as const) {
+				assert.strictEqual(
+					grown[part].id,
+					built[part].id,
+					`pid ${pid} ${part}`,
+				);
+			}
+			assert.strictEqual(
+				grown.hair.hairline,
+				built.hair.hairline,
+				`pid ${pid} hairline`,
+			);
 		}
 	});
 
@@ -237,7 +286,7 @@ describe("built at an age or aged into it, the same man", () => {
 			);
 			f.facialHair.id = "none";
 			f.smileLine.id = "none";
-			const before = facialHairForAge(30, seeded(1), pid, "black");
+			const before = facialHairForAge(30, placesFor(pid), "black");
 			ageFace(f, 31, pid, seeded(pid));
 			if (before !== "none" && f.facialHair.id !== "none") {
 				changed += 1;
@@ -271,6 +320,28 @@ describe("relatives", () => {
 });
 
 describe("replaying an existing league", () => {
+	test("the face he wears now is where the replay ends, however often it runs", () => {
+		for (let pid = 1; pid <= 300; pid++) {
+			const race = RACES[pid % 4]!;
+			const f = build(race, 21, pid);
+			for (let age = 22; age <= 33; age++) {
+				ageFace(f, age, pid);
+			}
+			const now = structuredClone(f);
+			for (let run = 0; run < 2; run++) {
+				applyFaceAgingHistory({
+					face: f,
+					rookieAge: 21,
+					currentAge: 33,
+					pid,
+					grownTo: 33,
+					seen: true,
+				});
+				assert.deepStrictEqual(f, now, `pid ${pid}, run ${run}`);
+			}
+		}
+	});
+
 	test("keeps his features and colours", () => {
 		const f: any = generate(
 			{ jersey: { id: "jersey" } },

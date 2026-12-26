@@ -184,6 +184,10 @@ const ANCHORS = [
 	// How much of the far side they hang along, in a hall whose end walls are
 	// nearer than a big building's 150 ft (0: that).
 	"bannersFar",
+	// How far toward the near side the middle of the titles' run over an end is,
+	// and of the retired numbers' toward the far one: either side of a board there
+	// (0: both over the middle).
+	"bannersAside",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -677,6 +681,48 @@ const MARKET_BLUE = {
 	trim: "#2a3150",
 };
 const MARKET_FLOOR = { side: 6, end: 8, color: "#8b8477" };
+// The Summit: cream fronts, white boards round the floor as for hockey.
+const SUMMIT = {
+	cream: "#c6bd9c",
+	plaster: "#a39a80",
+	pilaster: "#57524a",
+	panel: "#dbd9d1",
+	gold: "#c79f33",
+	trim: "#2c55ab",
+	tread: "#6f6a62",
+	riser: "#5d5952",
+	slab: "#7f7c74",
+	concreteL: "#4a4c40",
+	tunnelWall: "#262426",
+	steel: "#494c50",
+	ceiling: "#2a2c2f",
+};
+const COMPAQ = { ...SUMMIT, concreteL: "#9a8d62" };
+const SUMMIT_FLOOR = { side: 6, end: 8, color: "#8a8983" };
+const MECCA = {
+	cream: "#cdc5b0",
+	plaster: "#bfb296",
+	pilaster: "#3b3c3a",
+	panel: "#8c8778",
+	gold: "#bdb196",
+	trim: "#2b5cab",
+	tread: "#4b4640",
+	riser: "#4b4640",
+	slab: "#83807a",
+	concreteL: "#6a675f",
+	tunnelWall: "#232326",
+	woodLight: "#b98d58",
+	woodDark: "#33261c",
+	steel: "#33363a",
+	ceiling: "#857c64",
+};
+const MECCA_FLOOR = { side: 6, end: 8, color: "#8a8983" };
+const bucksFrom = (from: number, to: number) => [
+	{ abbrev: "MIL", region: "Milwaukee", from, to },
+];
+const rocketsFrom = (from: number, to: number) => [
+	{ abbrev: "HOU", region: "Houston", from, to },
+];
 const pacersFrom = (from: number, to: number) => [
 	{ abbrev: "IND", region: "Indiana", from, to },
 ];
@@ -1589,6 +1635,68 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3f3e40",
 		},
 		board: "lantern",
+	},
+	// The Milwaukee Arena (the Bucks' from their first fall, 1968, to the spring of
+	// 1988; the MECCA's from 1974), off a dozen photos of the hall of 1985 to 1994,
+	// its own seating chart, drawn to scale, and stills of games of 1971 to 1985: a
+	// low bowl under a stepped arch, stands of their own over both long sides, a
+	// case of lamps over the middle. Its fronts pale and a dark board in two of its
+	// corners at first; its fronts blue and a thin board over either end (seen in
+	// 1987; when they came isn't known: with the name here).
+	milwaukeeArena: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		file: "mecca",
+		homes: bucksFrom(1969, 1974),
+		colors: { ...MECCA, trim: "#c9c1ac" },
+		floor: MECCA_FLOOR,
+		board: "meccaCorner",
+	},
+	mecca: {
+		v: 1,
+		homeBench: "left",
+		old: true,
+		homes: bucksFrom(1975, 1988),
+		colors: MECCA,
+		floor: MECCA_FLOOR,
+		board: "meccaCube",
+	},
+	// The Summit (the Rockets' from its first fall, 1975, to the spring of 2003; the
+	// Compaq Center from 1998), off photos of games and of the empty hall of 1990,
+	// 1994 and about 2000, its own seating chart and stills of 1978 to 2003: no board
+	// over the floor, one of lamps at either end; three screens over it, signs and a
+	// small score along both long sides' fronts, a cage of loudspeakers over the
+	// middle (seen from 1990 on); then its seats all navy, its steps' edges yellow,
+	// other signs, a ring of lights over the middle.
+	summit: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: rocketsFrom(1976, 1986),
+		colors: SUMMIT,
+		floor: SUMMIT_FLOOR,
+		board: "summitLamps",
+	},
+	summit87: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		file: "summit",
+		homes: rocketsFrom(1987, 1998),
+		colors: SUMMIT,
+		floor: SUMMIT_FLOOR,
+		board: "summitVideo",
+	},
+	compaq99: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		file: "summit",
+		homes: rocketsFrom(1999, 2003),
+		colors: COMPAQ,
+		floor: SUMMIT_FLOOR,
+		board: "compaqVideo",
 	},
 	// Market Square Arena (the Pacers' from its first fall, 1974, to the spring of
 	// 1999), off a dozen photos and stills of games of the late 1970s to 1999: a

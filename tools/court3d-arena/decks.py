@@ -73,7 +73,8 @@
 #     another ("none": no seats there); paint [(kind, [(quarter, st, from row, to row), ...])] another
 #     between two lines drawn over the rows, from point to point round it;
 #     mix {kind: [(kind, share), ...]} seats of that kind each one of these by
-#     chance: the Smoothie King Center's, of many colors),
+#     chance: the Smoothie King Center's, of many colors; a share (first row's,
+#     last row's) goes from the one to the other on the way up),
 #     aisleKind: the chair beside an aisle's, at each end of a row, where it
 #     is another kind;
 #     handrails: False, none up its aisles; "loops": short ones, a post and a
@@ -115,7 +116,8 @@
 #     floor, where that is lower than the deck's first row; exit: False, no
 #     lit exit sign over it (its own board is there; signMat, endMat: its sign's
 #     material, that of the wall at its far end; accent, wayMat: its walls',
-#     inside and out, if not the deck's; face (on flats): the way it runs back,
+#     inside and out, if not the deck's; outMat: round a corner's or a side's, not
+#     on flats, the outside and the top of them; face (on flats): the way it runs back,
 #     in degrees from a side's, where the flat it is on is a short one); low (on
 #     flats): the side, +1 or -1 as side has it, whose wall goes no higher than
 #     the rows beside it; cap (on flats): (material, ft) along the top of its
@@ -1063,7 +1065,7 @@ def build(k, spec):
                 for k0, k1, kd in styles(dk, r, region, a + pads[0], b - pads[1]):
                     if kd == "none":
                         continue
-                    seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
+                    seat_run(k0, k1, d_(D[r + 1] - dk.get("sit", 1.1)), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind, dk["rows"]) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True) == "loops":
                 # (Short ones, each a post and a loop back down from its head,
@@ -1137,10 +1139,11 @@ def build(k, spec):
 
         return kd
 
-    def mixed(mix, r, kind):
+    def mixed(mix, r, kind, rows):
         # (mix: seats of many colors, no two alike in a row's order - each its
         # own by chance, the same every time.)
-        kds, ws = zip(*mix[kind])
+        t = r / max(1, rows - 1)
+        kds, ws = zip(*((k, w if isinstance(w, (int, float)) else w[0] + (w[1] - w[0]) * t) for k, w in mix[kind]))
 
         def kd(u):
             return random.Random(f"{r} {u % L:.3f}").choices(kds, ws)[0]
@@ -1231,6 +1234,7 @@ def build(k, spec):
         # (A low one's head no higher than the rows over it.)
         zc = min(zf + w.get("door", 8.0), ztop - 0.4)
         accent = w.get("accent", dk.get("accent", "gold"))
+        out = w.get("outMat", "slab")
         band("tunnelFloor", us, d0, zf, d1, zf)
         band("tunnelFloor", us, d1, zf, d2, zf)
         band("suiteCeil", us, d1, zc, d2, zc)
@@ -1238,7 +1242,7 @@ def build(k, spec):
         s = w.get("side", 0) * sense(q)
         h0, h1 = Z[r0] + w.get("h0", 2.6), Z[r1] + w.get("h1", 2.8)
         for sd, e in ((-1, us[0]), (1, us[-1])):
-            inner = accent if s in (0, sd) else "slab"
+            inner = accent if s in (0, sd) else out
             side_poly(inner, e, [(d0, zf), (d1, zf), (d1, h1), (d0, h0)])
             # (Its thickness by that side's own bend: a way in where a straight meets
             # a corner has one side on each.)
@@ -1246,13 +1250,13 @@ def build(k, spec):
             # (Its top, its end, its back over the rows beside it.)
             a, b = P(e, d0, h0), P(e, d1, h1)
             c, d = P(e + t, d1, h1), P(e + t, d0, h0)
-            face("slab", [a, b, c, d], (0, 0, 1))
-            band("slab", sorted([e, e + t]), d0, zf, d0, h0)
-            side_poly("slab", e + t, [(d0, zf), (d1, Z[r1 - 1]), (d1, h1), (d0, h0)])
+            face(out, [a, b, c, d], (0, 0, 1))
+            band(out, sorted([e, e + t]), d0, zf, d0, h0)
+            side_poly(out, e + t, [(d0, zf), (d1, Z[r1 - 1]), (d1, h1), (d0, h0)])
             side_poly("tunnelWall", e, [(d1, zf), (d2, zf), (d2, zc), (d1, zc)])
             if proud:
                 # (Its head's own end, back to the row over it.)
-                side_poly("slab", e, [(d1, zc), (d1 + proud + 0.4, zc), (d1 + proud + 0.4, ztop), (d1, ztop)])
+                side_poly(out, e, [(d1, zc), (d1 + proud + 0.4, zc), (d1 + proud + 0.4, ztop), (d1, ztop)])
             if w.get("rail"):
                 # (Up along it: two bars and their posts.)
                 m = e + t / 2
@@ -1268,7 +1272,7 @@ def build(k, spec):
         band(w.get("signMat", "fascia"), us, d1, ztop - sign, d1, ztop)
         if w.get("lit"):
             band(w["lit"], us, d1 - 0.1, ztop - sign + 0.2, d1 - 0.1, ztop - 0.2)
-        band("slab" if proud else "black", us, d1, ztop, d1 + 0.4 + proud, ztop)
+        band(out if proud else "black", us, d1, ztop, d1 + 0.4 + proud, ztop)
         rail(us, D[r1] + 0.3, Z[r1], 3.0)
         (_, _), (nx, ny), _ = k["base"](u)
         x, y, _ = P(u, d1 - 0.12, 0)

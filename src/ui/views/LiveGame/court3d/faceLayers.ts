@@ -1065,10 +1065,19 @@ export const headPlan = async ({
 			...(small && { small }),
 			...(castOnly && { castOnly }),
 			...(drawnHead && {
+				// (By what the years never change on a face: his mouth and his
+				// weight do, and his eyes would change color with them.)
 				iris: irisOf(
 					skin,
 					hair,
-					`${face.eye?.id}|${face.head?.id}|${face.nose?.id}|${face.mouth?.id}|${face.fatness}`,
+					[
+						face.eye?.id,
+						face.head?.id,
+						face.nose?.id,
+						face.eyebrow?.id,
+						face.ear?.id,
+						face.body?.color,
+					].join("|"),
 				),
 			}),
 			...(parts && { parts }),

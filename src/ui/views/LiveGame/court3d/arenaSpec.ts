@@ -604,6 +604,56 @@ const MARKET_NAVY = {
 		trim: "#2a3150",
 	},
 } as const;
+// The Summit: orange, red, gold and plum seats, one here and one there; navy ones
+// from its last renovation on.
+const SUMMIT = {
+	stands: {
+		seat: "#a02c00",
+		seatShell: "#a02c00",
+		seatDark: "#a02c00",
+		seatThird: "#8c0600",
+		seatUpper: "#a86800",
+		seatFourth: "#4a0c34",
+		seatFifth: "#6a0a08",
+		trim: "#2c55ab",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+} as const;
+const COMPAQ = {
+	...SUMMIT,
+	stands: {
+		...SUMMIT.stands,
+		seat: "#131c36",
+		seatShell: "#131c36",
+		seatDark: "#131c36",
+		seatThird: "#131c36",
+		seatUpper: "#131c36",
+		seatFourth: "#131c36",
+		seatFifth: "#17181d",
+	},
+} as const;
+// The Milwaukee Arena, the MECCA: tan and gold ones of plywood, red-brown pull-out
+// ones by the floor.
+const MECCA = {
+	stands: {
+		seat: "#70511f",
+		seatShell: "#70511f",
+		seatDark: "#5f441b",
+		seatThird: "#67572a",
+		seatUpper: "#61461c",
+		seatFourth: "#7a4517",
+		trim: "#2b5cab",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+} as const;
+const MILWAUKEE_ARENA = {
+	...MECCA,
+	stands: { ...MECCA.stands, trim: "#c9c1ac" },
+} as const;
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there (with the building too, for
 // one of a team's that isn't its newest).
@@ -734,6 +784,11 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"MIN|Minneapolis": MINNESOTA,
 	"NOK|New Orleans/Oklahoma City": OKLAHOMA_CITY,
 	"SAC|Sacramento": SACRAMENTO,
+	"MIL|Milwaukee|milwaukeeArena": MILWAUKEE_ARENA,
+	"MIL|Milwaukee|mecca": MECCA,
+	"HOU|Houston|summit": SUMMIT,
+	"HOU|Houston|summit87": SUMMIT,
+	"HOU|Houston|compaq99": COMPAQ,
 	"IND|Indiana|marketSquare": MARKET,
 	"IND|Indiana|marketSquare85": MARKET,
 	"IND|Indiana|marketSquare96": MARKET_NAVY,

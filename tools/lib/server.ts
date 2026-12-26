@@ -1,4 +1,4 @@
-import { createReadStream } from "node:fs";
+import { createReadStream, readFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import os from "node:os";
@@ -28,7 +28,35 @@ const mimeTypes: Record<string, string> = {
 
 const BUILD_DIR = path.resolve("build");
 
-const sendFile = (res: http.ServerResponse, filename: string) => {
+// WHAT THE LIVE SITE SAYS ABOUT A FILE IT HAS (vercel.json's routes after
+// "hit"): a script, named for its version or for what is in it, never changes.
+// Not only fewer questions asked. Told to ask again each time (Vercel's own
+// way), Safari gives every worker started a copy of its scripts of its own, and
+// each copy stays in the page's memory after its worker is gone. A 3D game
+// starts one for each stretch it builds and more for its players' heads, some
+// 5 MB left behind by each (WebKit, 2026-12-26: ten workers left ten copies,
+// now one is shared). Only there for a file the site has, and a script it
+// doesn't have is a 404 and not the page: the page under a script's name, kept
+// for a year, would be a game that never loads.
+type Route = {
+	handle?: string;
+	src?: string;
+	headers?: Record<string, string>;
+};
+const liveHeaders = (): Route[] => {
+	const { routes } = JSON.parse(readFileSync("vercel.json", "utf8")) as {
+		routes: Route[];
+	};
+	return routes
+		.slice(routes.findIndex(({ handle }) => handle === "hit") + 1)
+		.filter(({ src, headers }) => src && headers);
+};
+
+const sendFile = (
+	res: http.ServerResponse,
+	filename: string,
+	live: Route[] = [],
+) => {
 	const filePath = path.resolve(BUILD_DIR, filename);
 
 	res.setHeader("Cache-Control", "no-cache");
@@ -52,6 +80,13 @@ const sendFile = (res: http.ServerResponse, filename: string) => {
 			mimeType = "application/octet-stream";
 		}
 
+		for (const { src, headers } of live) {
+			if (new RegExp(`^${src!}$`).test(`/${filename}`)) {
+				for (const [name, value] of Object.entries(headers!)) {
+					res.setHeader(name, value);
+				}
+			}
+		}
 		res.writeHead(200, {
 			"Content-Type": mimeType,
 		});
@@ -82,8 +117,8 @@ const sendFile = (res: http.ServerResponse, filename: string) => {
 	});
 };
 
-const showStatic = (url: string, res: http.ServerResponse) => {
-	sendFile(res, url.slice(1));
+const showStatic = (url: string, res: http.ServerResponse, live: Route[]) => {
+	sendFile(res, url.slice(1), live);
 };
 const showIndex = (res: http.ServerResponse) => {
 	sendFile(res, "index.html");
@@ -170,11 +205,15 @@ const listenOnAvailablePort = async (server: http.Server, host: string) => {
 
 export const startServer = async ({
 	exposeToNetwork,
+	asLive = false,
 	waitForBuild,
 }: {
 	exposeToNetwork: boolean;
+	// With the live site's own headers: a build served, not files being worked on
+	asLive?: boolean;
 	waitForBuild: (() => Promise<void> | undefined) | undefined;
 }) => {
+	const live = asLive ? liveHeaders() : [];
 	const server = http.createServer(async (req, res) => {
 		if (waitForBuild) {
 			const wait = waitForBuild();
@@ -186,7 +225,7 @@ export const startServer = async ({
 		const { pathname } = new URL(req.url!, localUrl);
 
 		if (PREFIXES_STATIC.some((prefix) => pathname.startsWith(prefix))) {
-			showStatic(pathname, res);
+			showStatic(pathname, res, live);
 		} else {
 			showIndex(res);
 		}

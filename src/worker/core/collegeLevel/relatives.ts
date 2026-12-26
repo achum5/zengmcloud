@@ -1,4 +1,5 @@
 import type { Player, PlayerWithoutKey } from "../../../common/types.ts";
+import { settleFace } from "../../util/face.ts";
 import { idb } from "../../db/index.ts";
 import { player } from "../index.ts";
 import { PROS_PER_CLASS } from "./setup.ts";
@@ -23,6 +24,7 @@ export const addClassRelatives = async (
 	for (const p of likelyPros) {
 		if ((p as Player).pid === undefined) {
 			await idb.cache.players.add(p);
+			settleFace(p);
 		}
 		await player.addRelatives(p as Player);
 		p.college = "";
