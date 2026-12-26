@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2279,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, is calmer: a player standing still holds his stance instead of fidgeting, nobody throws a hand up at nothing, and players no longer twist round after every pass.",
+	},
+	{
 		n: 2278,
 		date: "2026-12-26",
 		text: "In 3D games, players near the basket no longer stand there with the ball on their back to a defender as often: passes go inside to somebody who only passes it out again as often as in the NBA, and a player who gets his own team's rebound moves the ball on sooner.",
