@@ -80,8 +80,9 @@ describe("learned engine", () => {
 	test("a pass goes through open floor, by no defender", () => {
 		// Each pass 8 ft or longer: how near a defender comes to the ball's
 		// way - four times a tenth, from the passer's hands to the catch, not
-		// where it is still within 2.5 ft of either man. (NBA passes, at the
-		// same ends: within 2 ft 5.6%, nearly all of them up over the man.)
+		// where it is still within 2.5 ft of either man. (NBA passes counted so,
+		// 22,183 of them in 81 games: within 1 ft 8.2%, 2 ft 21.4%, 3 ft 37.0%;
+		// one in to a man by the rim 21% within 1 ft, one further out 6%.)
 		const near: number[] = [];
 		// (Ninety-six seeds a start, 6.7% and 6.6% of two engines in a row, which
 		// ran 6.9 to 7.5 at thirty-two: at four, the ~70 passes left a share
@@ -162,8 +163,9 @@ describe("learned engine", () => {
 		// LANE_WAIT - 8.6% and 28.8%.)
 		expect(near.length).toBeGreaterThan(160);
 		// (6.7% over 5,100 passes before mates went in behind drives as often as
-		// NBA mates, 6.8 since; the 2,500 here run .5 either way.)
-		expect(share(1)).toBeLessThan(0.08);
+		// NBA mates, 6.8 since; 8.3 with men by the rim thrown it as often as NBA
+		// ones, theirs 8.2; the 2,500 here run .5 either way.)
+		expect(share(1)).toBeLessThan(0.09);
 		expect(share(2)).toBeLessThan(0.25);
 	}, 480_000);
 	test("held for the last shot: one man keeps it out top, and then they play", () => {

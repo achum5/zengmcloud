@@ -29,8 +29,8 @@
 //   from three is mostly caught and let go, 0.8 s, one in the post worked
 //   on, 1.5 to 2.5 s), a basket's for every shot alike (their own work
 //   looks the same wherever it ends, 2.5 to 3.6 s). Counted by the
-//   tracking's holder flag, which calls the ball his a little after the
-//   catch (see TRUE_CATCH in rimHold.ts). A miss from three is by where it
+//   tracking's holder flag, as late to say he has let it go as that he has
+//   caught it (engine OWN_SLACK). A miss from three is by where it
 //   is from, too: from the corner (the straight of the line, 14 ft or less
 //   up from the rim, more than 17 ft out to the side) it was nearly always
 //   caught and let go - 0.7 s, nine in ten under 1.5 s, the same whatever

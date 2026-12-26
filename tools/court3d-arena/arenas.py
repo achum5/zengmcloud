@@ -23624,3 +23624,274 @@ def _lub_strips():
 _LUB_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "BOX_FRONT": "#2b2f37", "TRIM": "#656d77"}
 ARENAS["lubbock"] = {**_lubbock(False), **_LUB_GREY}
 ARENAS["school-LUB"] = _lubbock(True)
+
+
+# MARRIOTT CENTER, Provo (1971; its scoreboard 2015, its chairs 2015 and 2022),
+# Brigham Young University's - and, in grey, one of the buildings a school with
+# 18,000 seats or more plays in (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26)
+# off eight photos and film stills, their cameras solved together from the
+# court's lines, with this season's seat map, which is drawn to scale: within a
+# foot by the floor, two at the last rows. Pictures: arenas/college/1-mega-marriott.
+#   One bowl under a flat roof: straight along each side and end, a quarter of a
+# circle round each corner. Twenty-seven rows from the floor at the right end (the
+# students'), twenty-five along the sides, twenty-three at the left end, a walk
+# behind them all; over it nineteen rows of the same slope, twenty-two ways in cut
+# in their front, a lit board over each, a platform for wheelchairs between every
+# two. Six ways out to the floor: one under each end, one at each corner.
+#   Points are feet from the middle of the floor. A row's distance out is v, so far
+# across at the sides (the ends' 20.15 more along it); a deck's D: 25 less.
+_BYU_C = (54.4, 34.25)  # what the corners' rows go round
+_BYU_LOW = {"v": 37.59, "rd": 2.83, "z": 1.58, "rise": 1.37}
+_BYU_UP = {"v": 119.5, "rd": 2.2, "z": 39.04, "rise": 1.14}
+_BYU_WALK = 38.6
+_BYU_BACK = 170.4  # the wall behind the last row
+_BYU_ROOF = 95.0
+_BYU_RIM = (140.0, 69.0, 71.2)  # the pale rim hung round over the upper rows
+_BYU_ALL = [(sx, sy) for sx in (-1.0, 1.0) for sy in (-1.0, 1.0)]
+_BYU_T, _BYU_S = 61.0, 31.8  # the corners' ways in, degrees from the end's way
+
+
+def _byu_side(x, v):
+    # The station x along a side, on round the corner past its straight.
+    cx, cy = _BYU_C
+    return S(x) if x <= cx else C(90.0 - math.degrees(math.asin(min(1.0, (x - cx) / (v - cy)))))
+
+
+def _byu_end(y, v):
+    cy = _BYU_C[1]
+    return E(y) if y <= cy else C(math.degrees(math.asin(min(1.0, (y - cy) / (v - cy)))))
+
+
+def _byu_cor(a, t, v):
+    # So many feet from a corner's station, toward the side.
+    return C(a + math.degrees(t / (v - _BYU_C[1])))
+
+
+def _byu_low(r):
+    # Row r's front (0 the right end's first), its floor.
+    return _BYU_LOW["v"] + _BYU_LOW["rd"] * r, _BYU_LOW["z"] + _BYU_LOW["rise"] * r
+
+
+def _byu_up(r):
+    return _BYU_UP["v"] + _BYU_UP["rd"] * r, _BYU_UP["z"] + _BYU_UP["rise"] * r
+
+
+def _byu_beside(a, t, r0, r1):
+    # An aisle down beside a corner's way out: t feet from its middle.
+    return [(_byu_low(r)[0] - 25.0, C(a + math.degrees(math.asin(max(-1.0, min(1.0, t / (_byu_low(r)[0] - _BYU_C[1]))))))) for r in range(r0, r1 + 1)]
+
+
+_BYU_OUT = 47.0  # the corners' ways out
+
+
+# The platforms for wheelchairs over the walk: from, to, which quarters'.
+def _byu_pens():
+    v = 123.0
+    c = lambda a, t: _byu_cor(a, t, v)  # noqa: E731
+    return [
+        (S(-8.0), S(8.0), ("fr",)),
+        (S(25.2), S(43.8), ("fl", "fr")),
+        (S(28.8), S(43.8), ("nl", "nr")),
+        (_byu_side(64.8, v), c(_BYU_T, 10.4), QUARTERS_),
+        (c(_BYU_T, -10.4), c(_BYU_S, 10.4), QUARTERS_),
+        (c(_BYU_S, -10.4), _byu_end(44.6, v), QUARTERS_),
+        (E(23.8), E(10.4), QUARTERS_),
+    ]
+
+
+def _byu_decks():
+    steps = {"mats": ("tread", "riserL", "concreteL"), "kind": "lower"}
+    L, U = _BYU_LOW, _BYU_UP
+    out_ = {"foot": -0.05, "stairs": (), "square": True, "accent": "cream", "wayMat": "cream", "signMat": "cream", "exit": False, "h0": 2.6, "hb": 1.2, "rail": 1.6, "lip": 0.2}
+    c0, c1 = _byu_beside(_BYU_OUT, 5.6, 2, 7), _byu_beside(_BYU_OUT, -5.6, 2, 7)
+    on = lambda p, r: p + [(_byu_low(27)[0] - 25.0, C(r))]  # noqa: E731
+    low = {
+        "span": ("ring",), "front": L["v"] - 25.0, "rows": 27, "rd": L["rd"], "z0": L["z"], "rise": (L["rise"], 0.0), "wall": "cream", "foot": 0.0, "lip": 0.35, "on": _BYU_WALK, "seatW": 1.72, **steps,
+        "late": [(("corner", S(0.0), C(45.0)), 2), (("corner", C(45.0), E(0.0), "fl", "nl"), 4), (("corner", C(46.0), E(33.0), "fr", "nr"), 2)],
+        "ways": [
+            {**out_, "at": [E(0.0)], "only": ("fr", "nr"), "w": 14.5, "rows": (0, 7), "door": 8.2, "deep": 12.0},
+            {**out_, "at": [E(0.0)], "only": ("fl", "nl"), "w": 14.5, "rows": (4, 7), "door": 8.2, "deep": 12.0},
+            {**out_, "at": [C(_BYU_OUT)], "w": 6.6, "rows": (2, 7), "door": 8.2, "deep": 14.0},
+        ],
+        "aisles": [
+            {"at": S(18.6), "w": 4.0}, {"at": S(54.4), "rows": (12, 27), "w": 3.8}, {"at": on(c0, _BYU_T), "w": 3.6}, {"at": on(c1, _BYU_S), "w": 3.6},
+            {"line": [(80.0, 34.2), (140.0, 34.2)], "rows": (10, 27), "w": 3.6}, {"at": E(0.0), "rows": (7, 27), "w": 3.8},
+        ],
+    }
+    way = {"w": 12.0, "rows": (0, 8), "proud": 9.3, "foot": _BYU_WALK, "door": 7.1, "sign": 2.4, "lip": 0.0, "h0": 2.4, "h1": 0.0, "accent": "slab", "signMat": "ribbon", "stairs": (), "exit": False}
+    v = 146.0
+    c = lambda a, t: _byu_cor(a, t, v)  # noqa: E731
+    up = {
+        "span": ("ring",), "front": U["v"] - 25.0, "rows": 23, "rd": U["rd"], "z0": U["z"], "rise": (U["rise"], 0.0), "wall": "slab", "foot": _BYU_WALK, "seatW": 1.5, **steps,
+        "ways": [{**way, "at": [S(18.6), S(54.4), C(_BYU_T), C(_BYU_S), E(34.2), E(0.0)]}],
+        "aisles": [
+            {"at": S(10.0), "only": ("fl", "fr")}, {"at": S(27.0), "only": ("nl", "nr")},
+            S(46.0), _byu_side(62.8, v), c(_BYU_T, 8.5), c(_BYU_T, -8.5), c(_BYU_S, 8.5), c(_BYU_S, -8.5), _byu_end(42.6, v), E(25.8), E(8.4),
+        ],
+        "aisleW": 3.6,
+        # (The rows under the platforms' floor are the platforms'; the near
+        # side's middle is the cameras'.)
+        "kinds": [(("ring",), 0, 3, "none"), (("side", S(11.8), "near"), 4, 15, "none")],
+        "pens": [
+            *({"from": a, "to": b, "only": q, "rows": (0, 3), "z": 40.0, "lip": 1.9, "wall": "boxFront"} for a, b, q in _byu_pens()),
+            {"from": S(-11.6), "to": S(11.6), "only": ("nr",), "rows": (0, 3), "z": 40.0, "lip": 1.9, "wall": "boxFront", "bare": True},
+        ],
+    }
+    return [low, up]
+
+
+def _byu_strips():
+    out = []
+    # The walk; the platforms' backs, pale, up over them to the rows behind.
+    out.append({"mat": "concreteL", "span": ("ring",), "pts": [(_byu_low(27)[0] - 25.0, _BYU_WALK), (_BYU_UP["v"] - 25.0, _BYU_WALK)]})
+    D = _byu_up(3)[0] - 25.0 + 0.9
+    z = _byu_up(3)[1]
+    for a, b, q in [*_byu_pens(), (S(-11.6), S(11.6), ("nr",))]:
+        out.append({"mat": "boxFront", "span": ("corner", a, b, *q), "pts": [(D, 40.0), (D, 44.2)]})
+        out.append({"mat": "cream", "span": ("corner", a, b, *q), "pts": [(D - 0.05, 44.2), (D - 0.05, 45.2), (D + 0.5, 45.2), (D + 0.5, z)], "ends": "cream"})
+    # The wall behind the last row, dark up to the roof; the rim.
+    B = _BYU_BACK - 25.0
+    out.append({"mat": "black", "span": ("ring",), "pts": [(B, _byu_up(22)[1] - 1.0), (B, _BYU_ROOF)], "n": 2})
+    v, z0, z1 = _BYU_RIM
+    D = v - 25.0
+    out.append({"mat": "slab", "span": ("ring",), "pts": [(D + 1.4, z0), (D, z0), (D, z1), (D + 1.4, z1)]})
+    # The boards behind the baskets.
+    X = lambda u: u - 20.15 - 25.0  # noqa: E731
+    out.append({"mat": "ribbon", "span": ("corner", E(33.0), E(7.9), "fr", "nr"), "pts": [(X(57.15), 2.8), (X(57.15), 5.6)]})
+    out.append({"mat": "ribbon", "span": ("corner", E(33.0), E(7.9), "fl", "nl"), "pts": [(X(68.85), 4.6), (X(68.85), 7.9)]})
+    return out
+
+
+def _byu_blocks():
+    # The chairs on the floor: three rows behind the near side's first, four each
+    # side of the way out behind the left basket.
+    b = {"rows": 3, "pitch": 2.75, "z0": 0.5, "rise": 0.6, "kind": "dark", "mats": ("tread", "riser"), "stepMat": "tread", "seatW": 1.8, "aisles": ()}
+    out = [{**b, "at": (47.0, 25.0 + 34.0), "face": -90.0, "w": 92.0}]
+    for sy in (-1.0, 1.0):
+        out.append({**b, "at": (47.0 - 57.9, 25.0 + sy * 21.0), "face": 0.0, "w": 26.0, "rows": 4, "pitch": 2.65, "z0": 0.0})
+    # The press along the far wall, up on a step behind their table.
+    out.append({**b, "at": (47.0, 25.0 - 40.2), "face": 90.0, "w": 88.0, "rows": 1, "pitch": 2.4, "z0": 0.6})
+    return out
+
+
+def _byu_panels(own):
+    out = []
+    X = 57.15
+    for sy in (-1.0, 1.0):
+        # ---- Under the right end's boards a cloth; the boards' own tops and backs.
+        up = lambda mat, a, b, z0, z1, o, sy=sy: out.append(_moo_up(mat, (a[0], a[1] * sy), (b[0], b[1] * sy), z0, z1, (o[0], o[1] * sy)))  # noqa: E731
+        up("trim", (X, 7.9), (X, 33.0), 0.1, 2.7, (-1, 0))
+        up("black", (X + 0.3, 7.9), (X + 0.3, 33.0), 1.9, 5.6, (1, 0))
+        out.append(_moo_flat("black", [(X, 7.9), (X, 33.0), (X + 0.3, 33.0), (X + 0.3, 7.9)], 5.6, (1.0, sy)))
+        for y, o in ((7.9, -1), (33.0, 1)):
+            up("black", (X, y), (X + 0.3, y), 0.0, 5.6, (0, o))
+    # The cloth along the far wall, on its rail.
+    y = -(_byu_low(2)[0] - 0.12)
+    out.append(_moo_up("trim", (-46.0, y), (46.0, y), 4.2, 5.8, (0, 1)))
+    # ---- The cameras' platforms over the near side's middle: three steps of floor.
+    x = 11.6
+    for v0, v1, z, zb in ((128.3, 137.1, 43.6, 42.4), (137.1, 145.9, 48.2, 43.6), (145.9, 154.7, 52.7, 48.2)):
+        out += [_moo_flat("concreteL", [(-x, v0), (x, v0), (x, v1), (-x, v1)], z), _moo_up("slab", (-x, v0), (x, v0), zb, z + (0.0 if v0 < 130 else 1.2), (0, -1))]
+        if v0 > 130:
+            out += [_moo_flat("slab", [(-x, v0), (x, v0), (x, v0 + 0.4), (-x, v0 + 0.4)], z + 1.2), _moo_up("slab", (-x, v0 + 0.4), (x, v0 + 0.4), z, z + 1.2, (0, 1))]
+        for s in (-1.0, 1.0):
+            zt = _byu_up(int((v1 - _BYU_UP["v"]) / _BYU_UP["rd"]))[1] + 1.4
+            out += [_moo_up("slab", (s * x, v0), (s * x, v1), z - 5.0, max(z + 1.2, zt), (s, 0)), _moo_up("slab", (s * (x - 0.1), v0), (s * (x - 0.1), v1), z, max(z + 1.2, zt), (-s, 0))]
+    out.append(_moo_up("slab", (-x, 154.7), (x, 154.7), 52.7, 58.6, (0, -1)))
+    return out
+
+
+def _byu_boxes():
+    box = lambda mat, x0, x1, y0, y1, z0, z1: {"mat": mat, "x": (47.0 + min(x0, x1), 47.0 + max(x0, x1)), "y": (25.0 + min(y0, y1), 25.0 + max(y0, y1)), "z": (z0, z1)}  # noqa: E731
+    out = []
+    # The press's table on the floor's far side: its cloth, its top.
+    out += [box("black", -44.0, 44.0, -38.7, -38.8, 0.1, 3.05), box("panel", -44.1, 44.1, -38.6, -40.1, 3.05, 3.15)]
+    # The roof's frame, its lower bars every thirty feet or so.
+    for i in range(-5, 6):
+        x = 32.0 * i
+        out.append(box("steel", x - 0.4, x + 0.4, -160.0, 160.0, 83.6, 84.4))
+    for i in range(-4, 5):
+        y = 32.0 * i
+        out.append(box("steel", -180.0, 180.0, y - 0.4, y + 0.4, 83.6, 84.4))
+    return out
+
+
+def _byu_cables():
+    out = []
+    pipe = lambda mat, r, *line, n=3: out.append({"mat": mat, "line": [_moo_p(*p) for p in line], "r": r, "n": n})  # noqa: E731
+    # The frame of light trusses hung round over the floor.
+    x, y, z = 84.0, 58.0, 71.0
+    for sx in (-1.0, 1.0):
+        for dx, dz in ((0.0, 0.0), (1.6, 0.0), (0.8, 1.5)):
+            pipe("alum", 0.12, (sx * (x + dx), -y, z + dz), (sx * (x + dx), y, z + dz))
+        for i in range(20):
+            a, b = -y + 2 * y * i / 20, -y + 2 * y * (i + 1) / 20
+            pipe("alum", 0.07, (sx * x, a, z), (sx * (x + 0.8), (a + b) / 2, z + 1.5), (sx * x, b, z))
+        for b in (-y, 0.0, y):
+            pipe("steel", 0.08, (sx * x, b, z + 1.5), (sx * x, b, 84.0))
+    for sy in (-1.0, 1.0):
+        for dy, dz in ((0.0, 0.0), (1.6, 0.0), (0.8, 1.5)):
+            pipe("alum", 0.12, (-50.0, sy * (22.0 + dy), z + dz), (50.0, sy * (22.0 + dy), z + dz))
+        for b in (-50.0, 50.0):
+            pipe("steel", 0.08, (b, sy * 22.0, z + 1.5), (b, sy * 22.0, 84.0))
+    return out
+
+
+def _marriott(own):
+    # own: Brigham Young's words on its walls.
+    return {
+        "SIDE_BACK": _BYU_C[1] + 3.0 - 25.0,
+        "END_BACK": _BYU_C[0] + 3.0 - 47.0,
+        "RC": 3.0,
+        "SEAT_W": 1.87,
+        "WALL": "plain",
+        "SEAT": "#16233f",
+        "SEAT_UPPER": "#16233f",
+        "SEAT_DARK": "#17181b",
+        "TREAD": "#827e70",
+        "RISER_L": "#77736a",
+        "STEPS": "#a09a86",
+        "SLAB": "#7c7a72",
+        "CREAM": "#c9c1a8",
+        "TRIM": "#002e5d",
+        "BOX_FRONT": "#14264d",
+        "PANEL": "#cfccc5",
+        "TUNNEL_WALL": "#8f897a",
+        "STEEL": "#26282d",
+        "FLOOR_RING": {"mat": "plaster", "r": 108.0, "under": 6.0},
+        "PLASTER": "#a08d6d",
+        "ROOF": "closed",
+        "ROOF_Z": _BYU_ROOF,
+        "CATWALK_Z": 80.0,
+        "SPEAKERS": [(47.0 + sx * 46.4, 25.0 + sy * 31.5, sx * 0.55, sy * 0.85, 72.5, 10) for sx in (-1, 1) for sy in (-1, 1)],
+        "CLOSED": {
+            "across": [(0.0, _BYU_ROOF), (_BYU_BACK, _BYU_ROOF)],
+            "to": (_BYU_BACK + 20.15, _BYU_BACK),
+            "houseUp": 0.1,
+            "lit": [(0.0, 128.0, 78.0, 130.0, 20.0, 0.08), (142.0, 0.0, 78.0, 20.0, 100.0, 0.08)],
+            "lamps": [(x, 22.0, 70.6) for x in (3.0, 13.0, 23.0, 33.0, 45.0)] + [(84.0, y, 70.6) for y in (10.0, 30.0, 50.0)],
+        },
+        "WASHES": [],
+        "BANNERS_BACK": 20.0,
+        "BANNERS_Z": 74.0,
+        "BANNERS_FAR": 84.0,
+        "DECKS": {
+            "at": {"ribbon": 86.0, "ribbons": [(45.7, 45.7), (45.7, 45.7)], "upper": (_byu_up(4)[0] - 25.0, _byu_up(4)[1]), "top": (_BYU_BACK - 25.0, _byu_up(22)[1])},
+            "aisleW": 3.6,
+            "railMat": "alum",
+            "stepLights": False,
+            "bends": True,
+            "decks": _byu_decks(),
+            "blocks": _byu_blocks(),
+            "strips": _byu_strips(),
+            "panels": _byu_panels(own) + (own_art("PRO") if own else []),
+            "boxes": _byu_boxes(),
+            "cables": _byu_cables(),
+        },
+    }
+
+
+# (Grey: any school's of its size.)
+_BYU_GREY = {"SEAT": NEUTRAL_SEAT, "SEAT_UPPER": NEUTRAL_SEAT, "SEAT_DARK": "#1e2025", "BOX_FRONT": "#2b2f37", "TRIM": "#656d77"}
+ARENAS["marriott"] = {**_marriott(False), **_BYU_GREY}
+ARENAS["school-PRO"] = _marriott(True)
