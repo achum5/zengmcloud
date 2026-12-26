@@ -656,6 +656,10 @@ BANNERS_NEAR = bool(SPEC.get("BANNERS_NEAR"))
 # (BANNERS_FAR: how much of the far side its pipe is along, where a small hall's
 # walls are nearer than the 150 ft of one.)
 BANNERS_FAR = SPEC.get("BANNERS_FAR", 0.0)
+# (BANNERS_ASIDE: how far toward the near side the middle of the titles' pipe over an
+# end is, and of the retired numbers' (BANNERS_NEXT) toward the far one: either side of
+# a board there.)
+BANNERS_ASIDE = SPEC.get("BANNERS_ASIDE", 0.0)
 
 
 def fan_z(x, y):
@@ -1017,7 +1021,7 @@ MATS = {
     "suiteWall": mat_diffuse("suiteWall", hexrgb(SPEC.get("SUITE_WALL", "#b89a74"))),
     "suiteFloor": mat_diffuse("suiteFloor", hexrgb("#6a5847")),
     "suiteCeil": mat_diffuse("suiteCeil", hexrgb("#d8d0c4")),
-    "suiteLight": mat_emit("suiteLight", (1.0, 0.72, 0.45, 1), float(os.environ.get("SUITE_POWER", "2.0"))),
+    "suiteLight": mat_emit("suiteLight", (1.0, 0.72, 0.45, 1), float(os.environ.get("SUITE_POWER", SPEC.get("SUITE_POWER", 2.0)))),
     "suiteAccent": mat_diffuse("suiteAccent", hexrgb(SPEC.get("SUITE_ACCENT", "#7a2b25"))),
     "counter": mat_diffuse("counter", hexrgb(SPEC.get("COUNTER", "#3b2a20"))),
     "counterTop": mat_diffuse("counterTop", hexrgb("#cfc8bb")),
@@ -3330,10 +3334,10 @@ def hang_banners(up_at):
                 pipe("steel", (*a, BANNERS_END_Z), (*b, BANNERS_END_Z), 0.2, 6)
                 if i % 3 == 1:
                     pipe("steel", (*a, BANNERS_END_Z), (*a, up_at(*a)), 0.06, 4)
-    for end_x, end_z in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z), (BANNERS_NEXT, BANNERS_NEXT_Z or BANNERS_END_Z or BATTEN_Z)):
+    for end_x, end_z, aside in ((BANNERS_END, BANNERS_END_Z or BATTEN_Z, BANNERS_ASIDE), (BANNERS_NEXT, BANNERS_NEXT_Z or BANNERS_END_Z or BATTEN_Z, -BANNERS_ASIDE)):
         if not end_x or BANNERS_ROUND:
             continue
-        y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
+        y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1 + aside, (Y0 + Y1 + BANNERS_LONG) / 2 + 1 + aside
         pipe("steel", (end_x, y0, end_z), (end_x, y1, end_z), 0.2, 8, step=12)
         for y in np.linspace(y0 + 1, y1 - 1, 7):
             pipe("steel", (end_x, y, end_z), (end_x, y, up_at(end_x, y)), 0.06, 4)
@@ -4629,6 +4633,13 @@ elif ROOF == "closed":
     # [(feet from the middle, half as wide), ...]; halfway between two the
     # plates meet in a crease so far over the line, "crease": [(feet from the
     # middle, up), ...].
+    #   Or one in flat slopes of any plan, held up by its steel (the O'Connell
+    # Center's): "dome" with "rings", each its outline that far up, [(x, y, z),
+    # ...] from the middle all the way round, as many corners in every one, the
+    # foot's first, the last closed; under it a second layer of nodes "deep" feet
+    # down, one to each of its cells, struts from each to its cell's corners and
+    # the next ones ("r": how thick, "mat"), "bay": about how long a cell is at the
+    # foot (a ring, a row of them).
     #   And one of four peaks (the Finneran Pavilion's): "peaks", a square roof
     # turned 45 degrees to the floor, in four pieces of twisted plane that meet
     # over center court. {"pier": (x, y, z), the low corners, on the diagonals;
@@ -4652,6 +4663,23 @@ elif ROOF == "closed":
             a, b = sorted((abs(x) / PK_["pier"][0], abs(y) / PK_["pier"][1]), reverse=True)
             m, t = min(1.0, (a + b) / 2), min(1.0, (a - b) / 2)
             return PK_["crown"] * (1 - m) * (1 - t) + PK_["pier"][2] * (m * (1 - t) + t * (1 - m)) + PK_["tip"] * m * t
+
+    elif DM_ and "rings" in DM_:
+
+        def closed_at(x, y):
+            # (Under which of its pieces.)
+            for out, inn in zip(DM_["rings"], DM_["rings"][1:]):
+                for i in range(len(out)):
+                    j = (i + 1) % len(out)
+                    for a, b, c in ((out[i], out[j], inn[j]), (out[i], inn[j], inn[i])):
+                        d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+                        if abs(d) < 1e-9:
+                            continue
+                        u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d
+                        v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d
+                        if min(u, v, 1 - u - v) > -1e-6:
+                            return u * a[2] + v * b[2] + (1 - u - v) * c[2]
+            return DM_["rings"][0][0][2] if math.hypot(x, y) > 60 else DM_["rings"][-1][0][2]
 
     elif DM_ and "line" in DM_:
         closed_at = lambda x, y: float(np.interp(-math.hypot(x, y), [-r for r, _ in DM_["line"]], [z for _, z in DM_["line"]]))
@@ -4749,6 +4777,53 @@ elif ROOF == "closed":
         z = min(p[2] for p in rings[-1])
         face("ceiling", [(x, y, z) for x, y, _ in rings[-1]], (0, 0, -1))
 
+    def trussed_dome(d):
+        # (Its foot cut into cells about as long as each other, alike on every
+        # one of its rings.)
+        foot, bay = d["rings"][0], d.get("bay", 20.0)
+        cuts = []
+        for k, a in enumerate(foot):
+            m = max(1, round(math.dist(a[:2], foot[(k + 1) % len(foot)][:2]) / bay))
+            m += m % 2 if m > 2 else 0
+            cuts += [(k, i / m) for i in range(m)]
+        n = len(cuts)
+        rings = [[tuple(o + a + (b - a) * f for o, a, b in zip((CX, CY, 0.0), r[k], r[(k + 1) % len(r)])) for k, f in cuts] for r in d["rings"]]
+        for out, inn in zip(rings, rings[1:]):
+            for i in range(n):
+                j = (i + 1) % n
+                # (In two: its corners are in no one plane.)
+                face("ceiling", [out[i], out[j], inn[j]], (0, 0, -1))
+                face("ceiling", [out[i], inn[j], inn[i]], (0, 0, -1))
+        if max(p[1] for p in rings[-1]) - min(p[1] for p in rings[-1]) > 0.5:
+            face("ceiling", list(rings[-1]), (0, 0, -1))
+        mat, r, sides = d.get("mat", "steel"), d.get("r", 0.2), d.get("sides", 3)
+        rod = lambda a, b, k=1.0: pipe(mat, a, b, r * k, sides)
+        # (Fewer cells toward the crown: two to one along a side where they get
+        # narrow. A row: [(its first corner, its last)], and which each corner is in.)
+        rows = []
+        for out, inn in zip(rings, rings[1:]):
+            cells, k = [], 0
+            while k < n:
+                m = sum(e == cuts[k][0] for e, _ in cuts)
+                step = 1
+                while m % (step * 2) == 0 and math.dist(inn[k], inn[(k + m) % n]) / m * step < bay * 0.45:
+                    step *= 2
+                cells += [(i, (i + step) % n) for i in range(k, k + m, step)]
+                k += m
+            nodes = []
+            for i, j in cells:
+                cell = (out[i], out[j], inn[j], inn[i])
+                nodes.append(tuple(sum(p[c] for p in cell) / 4 - (d["deep"] if c == 2 else 0.0) for c in range(3)))
+                for p in dict.fromkeys(cell):
+                    rod(nodes[-1], (p[0], p[1], p[2] - 0.2), 0.7)
+            for a, b in zip(nodes, [*nodes[1:], nodes[0]]):
+                rod(a, b)
+            of = [max(c for c, (i, _) in enumerate(cells) if i <= q) for q in range(n)]
+            rows.append((cells, nodes, of))
+        for (cells, a, _), (_, b, of) in zip(rows, rows[1:]):
+            for (i, _), p in zip(cells, a):
+                rod(p, b[of[i]])
+
     def four_peaks(p):
         # (Each piece between two piers, a and b, the crown and the wall's
         # corner; m along the crown's beam to a, t along the one to b: a line
@@ -4814,7 +4889,7 @@ elif ROOF == "closed":
     if PK_:
         four_peaks(PK_)
     if DM_:
-        (folded_dome if "line" in DM_ else triangle_dome)(DM_)
+        (trussed_dome if "rings" in DM_ else folded_dome if "line" in DM_ else triangle_dome)(DM_)
     if "along" in CL:
         _n = math.ceil(_ty / 24.0)
         _rows = [_ty * (2 * i / (2 * _n) - 1) for i in range(2 * _n + 1)]
@@ -7336,7 +7411,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z, 1.0 if BANNERS_NEAR else 0.0, BANNERS_NEXT_Z, BANNERS_FAR]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0, BANNERS_END_Z, BANNERS_NEXT, BANNERS_ROUND, BANNERS_Z, 1.0 if BANNERS_NEAR else 0.0, BANNERS_NEXT_Z, BANNERS_FAR, BANNERS_ASIDE]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

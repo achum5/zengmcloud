@@ -62,11 +62,31 @@ export const worksOn = (x: number, y: number): number => {
 // tenths). Stood by the line, that is a step at two and a half; in front of the
 // rim, off at a second and a half.
 export const COUNT = 26;
-// (And the shot up just short of three seconds, he may stay for it: the count ends with it.
-// Let off only if it was up by COUNT, men left the rim as the shot they were
-// there for came: mates there 1.2 s before a jumper were there still for 43 of
-// 100, NBA 62.)
-export const COUNT_AT_SHOT = 29;
+// (And the shot up just short of three seconds, he may stay for it: the count
+// ends with it. Let off only if it was up by COUNT, men left the rim as the
+// shot they were there for came: mates there 1.2 s before a jumper were there
+// still for 43 of 100, NBA 62.)
+const AT_SHOT = 3;
+export const COUNT_AT_SHOT = COUNT + AT_SHOT;
+export const countAtShot = (stays: number): number => stays + AT_SHOT;
+// HOW LONG THEY REALLY STAY. No referee counts in tenths, and every man knows
+// it: he looks for the whistle to come, one of them longer than the next. Of
+// the NBA's in there 2.6 s with nothing to excuse them, 74 of 100 were still in
+// there at 3, 52 at 3.5, 38 at 4, 20 at 5 (SportVU, 81 games; their shoes in the
+// lane 3 s or more 76 times each 1,000 s of half court, hardly a
+// whistle for it). Every one of ours gone by COUNT, they were on their way out from
+// under the rim after 1.2 s: 58 of 100 NBA men within 8 ft of it were there a
+// second later, 43 of ours, and too few were there as a shot went up. So a man
+// has his own count each time he comes in (tenths): COUNT, and as much longer as
+// his draw u (0..1) has him, never past STAYS_MOST - or, there `so far` tenths
+// already, as much longer than that.
+const STAYS_ON = 15;
+export const STAYS_MOST = 50;
+export const staysFor = (u: number, soFar = 0): number =>
+	Math.min(
+		STAYS_MOST,
+		Math.round(Math.max(COUNT, soFar) - STAYS_ON * Math.log(1 - u)),
+	);
 // (Where one part of a game takes over from another in the middle of it, nobody
 // can say how long whoever is in there has been: half of that, for both.)
 export const IN_ALREADY = COUNT / 2;

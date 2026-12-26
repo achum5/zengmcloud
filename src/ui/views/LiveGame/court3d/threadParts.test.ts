@@ -50,8 +50,36 @@ describe("3D: a game said to a court on a thread of its own", () => {
 	const { events, players } = fakeGame("thread-parts", 50);
 	const input = { events, players, gid: 71, step: false, possession: false };
 
+	// (Built before there was to be a court on a thread: the parts in by then
+	// cross as one, each after them alone.)
+	test("a game begun before its court: no part of it crosses twice", async () => {
+		keepParts(() => false);
+		Builder.without = undefined;
+		const said: PartsSaid[] = [];
+		const tell = partsTeller((m) => said.push(m));
+		await new Promise<void>((resolve) => {
+			let n = 0;
+			const more = (tl: Staged) => {
+				n += 1;
+				if (n === 2) {
+					tell(tl);
+					keepParts(() => true);
+				} else if (n > 2) {
+					tell(tl);
+				}
+				if (tl.upTo === undefined) {
+					resolve();
+				}
+			};
+			void stageCourt({ ...input, gid: 73 }, { more }).then(more);
+		});
+		assert.lengthOf(said, partsOf(events).length - 1);
+		assert.isTrue(said[0]!.again);
+		assert.isTrue(said.slice(1).every((m) => !m.again && m.parts.length === 1));
+	}, 60_000);
+
 	test("each part crosses once, and the game there is the game here", async () => {
-		keepParts();
+		keepParts(() => true);
 		const parts = partsOf(events);
 		assert.isAbove(parts.length, 3);
 		Builder.without = parts[2]!.from;
@@ -76,21 +104,16 @@ describe("3D: a game said to a court on a thread of its own", () => {
 			};
 			void stageCourt(input, { more }).then(more);
 		});
-		// (Each part's strides come after it, in their own time.)
-		await vi.waitFor(
-			() =>
-				assert.lengthOf(
-					said.filter((m) => m.t === "strides"),
-					parts.length,
-				),
-			{ timeout: 20_000 },
-		);
-
-		const crossed = said.flatMap((m) => (m.t === "parts" ? m.parts : []));
+		const crossed = said.flatMap((m) => m.parts);
 		assert.strictEqual(crossed.length, parts.length);
+		// (Each with its strides, but for the one's not to be had.)
 		assert.deepEqual(
-			said.flatMap((m) => (m.t === "strides" ? [[m.k, !!m.s]] : [])).sort(),
-			parts.map((_, k) => [k, k !== 2]),
+			crossed.map((part) => part.ball.every((b) => b.faces !== undefined)),
+			parts.map((_, k) => k !== 2),
+		);
+		assert.deepEqual(
+			said.flatMap((m) => m.parts.map((_, k) => m.left.includes(k))),
+			parts.map((_, k) => k === 2),
 		);
 		assert.strictEqual(there.length, parts.length);
 		for (const tl of there) {
@@ -120,7 +143,7 @@ describe("3D: a game said to a court on a thread of its own", () => {
 		tell(undefined);
 		tell(next);
 		const [first] = said;
-		assert.isTrue(first?.t === "parts" && first.again);
+		assert.isTrue(first?.again);
 		assert.isFalse(goesOn(last, there.at(-1)!));
 	}, 120_000);
 });

@@ -6,7 +6,7 @@
 // 0.3 s after that to 1.5 s, at his own draws among them, the same draws all
 // the way (they keep their place among the others) - and the man already on
 // his way in, or across, as it goes up goes on that way, as theirs did
-// (GLASS_KEPT), and a better rebounder goes nearer in
+// (glassPace.ts), and a better rebounder goes nearer in
 // (GLASS_REB). Ours held their distance, or drifted out: of the defenders
 // 10-14 ft out as it went up, NBA ones were a median 7.6 ft from the rim
 // 0.6 s after it got there, ours 12.7; the shooter's nearest man in 9 ->
@@ -25,6 +25,7 @@ import {
 	CLOSE_ROUND,
 	CLOSE_TAB,
 } from "./glassClose.ts";
+import { atPace, GLASS_GOES, GLASS_OWN, paceOf } from "./glassPace.ts";
 import { normalCdf } from "./learned/closeouts.ts";
 
 // (From this far out (feet) a shot is a jumper, as fitted; in closer, the
@@ -203,8 +204,9 @@ export const GLASS_ROUND: number[][][][] = [
 	],
 	...CLOSE_ROUND,
 ];
-// HIS PLACE AMONG THEM GOING ON AS HE IS: where he would be at a moment of the
-// table if what he is going now carried him ever less from there (COAST, s) -
+// HIS PLACE AMONG THEM, how far in: by how fast he was going in as it went up,
+// see glassPace.ts. How far round, GOING ON AS HE IS: where he would be at a
+// moment of the table if what he is going now carried him ever less from there (COAST, s) -
 // as a place in the table's row - so much of it kept, the rest his own. NBA
 // men half a second on were all but where that had them.
 const COAST = 1.5;
@@ -227,57 +229,8 @@ const keptAt = (
 	there: number,
 	mine: number,
 ): number => normalCdf(goes![k]! + on![k]! * scoreOf(there) + own![k]! * mine);
-// GLASS_KEPT[row][b], GLASS_KEPT_ROUND[row][b]: the same, in and round, for a
-// man KEPT_FROM[b] ft from the rim (between two of them, between the two).
+// GLASS_KEPT_ROUND[row][b]: the same, for a man KEPT_FROM[b] ft from the rim (between two of them, between the two).
 const KEPT_FROM = [5, 14, 24] as const;
-// prettier-ignore
-export const GLASS_KEPT: readonly (readonly Kept[])[] = [
-	[
-		[[-0.08, -0.11, -0.09, -0.03, -0.01, 0.15, 0.21], [0.9, 0.72, 0.63, 0.58, 0.55, 0.53, 0.47], [0.45, 0.7, 0.77, 0.77, 0.82, 0.82, 0.88]],
-		[[-0.2, -0.31, -0.33, -0.28, -0.19, -0.11, 0.01], [1.06, 1.04, 1.02, 1, 0.99, 0.95, 0.89], [0.41, 0.62, 0.73, 0.78, 0.8, 0.81, 0.83]],
-		[[-0.01, 0.1, 0.19, 0.25, 0.34, 0.39, 0.5], [1.02, 0.97, 0.93, 0.9, 0.87, 0.85, 0.9], [0.71, 0.93, 0.97, 1, 1.01, 1.02, 1]],
-	],
-	[
-		[[0.08, -0.1, -0.26, -0.53, -0.6, -0.41, -0.09], [0.9, 0.78, 0.76, 0.71, 0.69, 0.64, 0.69], [1.47, 1.5, 1.5, 1.5, 1.5, 1.5, 0.89]],
-		[[0.74, 0.37, 0.06, 0.17, 0.16, -0.11, 0.13], [1.06, 1.1, 1.13, 1.11, 1.06, 1.02, 0.98], [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5]],
-		[[-0.18, -0.26, -0.13, -0.13, 0.08, 0.13, -0.26], [1.1, 1.15, 1.17, 1.14, 1.11, 1.08, 1.08], [0.86, 0.92, 0.83, 1.32, 0.77, 0.93, 0.74]],
-	],
-	[
-		[[-0.01, -0.19, -0.32, -0.24, -0.21, -0.21, -0.27], [1.08, 1.11, 1.14, 1.13, 1.08, 0.97, 0.99], [0.53, 0.71, 0.75, 0.84, 0.96, 0.79, 0.79]],
-		[[0.11, 0.12, 0.16, 0.13, 0.12, 0.16, 0.14], [1.1, 1.12, 1.1, 1.09, 1.09, 1.04, 0.99], [0.36, 0.57, 0.62, 0.65, 0.7, 0.72, 0.79]],
-		[[0.04, 0.08, 0.06, 0.11, 0.19, 0.23, 0.28], [1.08, 1.1, 1.09, 1.11, 1.12, 1.09, 1.06], [0.31, 0.52, 0.64, 0.71, 0.71, 0.85, 0.72]],
-	],
-	[
-		[[-0.02, -0.01, -0.05, -0.06, 0.01, -0.12, 0.06], [0.98, 0.98, 0.93, 0.83, 0.79, 0.75, 0.76], [0.16, 0.21, 0.45, 0.68, 0.71, 0.69, 0.62]],
-		[[-0.02, -0.03, -0.03, -0.03, -0.1, 0.09, 0.08], [1.01, 1.01, 1.06, 1.05, 1.02, 0.98, 0.96], [0.14, 0.18, 0.38, 0.63, 0.64, 0.76, 1.06]],
-		[[0.01, 0, 0.05, 0.16, 0.27, 0.35, 0.45], [0.99, 0.99, 0.99, 0.95, 0.88, 0.84, 0.87], [0.21, 0.42, 0.53, 0.72, 0.89, 0.98, 0.93]],
-	],
-	[
-		[[-0.02, -0.02, -0.08, -0.09, 0.01, 0.06, 0.21], [0.98, 0.98, 0.95, 0.87, 0.77, 0.65, 0.5], [0.16, 0.21, 0.47, 0.52, 0.58, 0.65, 0.76]],
-		[[-0.02, -0.03, -0.03, 0.01, 0.04, 0.05, 0.02], [1, 1, 1.02, 1.03, 0.99, 0.93, 0.82], [0.15, 0.22, 0.48, 0.67, 0.8, 0.84, 0.83]],
-		[[0, 0, 0.05, 0.21, 0.33, 0.3, 0.23], [1, 1, 1.03, 1.07, 1.12, 1.21, 1.37], [0.14, 0.27, 0.42, 0.71, 0.8, 0.86, 0.84]],
-	],
-	[
-		[[0.01, 0.02, 0.02, -0.02, -0.04, -0.02, 0], [0.97, 0.97, 0.89, 0.74, 0.61, 0.55, 0.48], [0.16, 0.2, 0.48, 0.69, 0.78, 0.79, 0.87]],
-		[[0.02, 0.04, -0.08, 0.04, 0.34, 0.16, 0.16], [0.97, 0.97, 0.93, 0.83, 0.68, 0.6, 0.6], [0.16, 0.22, 0.41, 0.99, 1.11, 0.85, 0.85]],
-		[[0.02, 0.04, -0.08, 0.04, 0.34, 0.16, 0.16], [0.97, 0.97, 0.93, 0.83, 0.68, 0.6, 0.6], [0.16, 0.22, 0.41, 0.99, 1.11, 0.85, 0.85]],
-	],
-	[
-		[[-0.11, -0.13, -0.18, -0.16, -0.07, -0.05, 0.14], [0.79, 0.79, 0.67, 0.57, 0.51, 0.48, 0.47], [0.48, 0.67, 0.85, 0.87, 0.97, 0.96, 0.95]],
-		[[-0.14, -0.16, -0.23, -0.22, -0.13, -0.23, -0.15], [1.02, 1.02, 0.98, 0.93, 0.88, 0.88, 0.89], [0.38, 0.52, 0.7, 0.69, 0.68, 0.77, 0.82]],
-		[[0.04, -0.01, 0.08, 0.15, 0.2, 0.31, 0.28], [0.95, 0.95, 0.9, 0.8, 0.73, 0.69, 0.7], [0.47, 0.82, 0.91, 1, 1.13, 1.11, 1.08]],
-	],
-	[
-		[[-0.18, -0.22, -0.26, -0.27, -0.09, -0.11, 0.11], [0.82, 0.82, 0.69, 0.56, 0.49, 0.47, 0.4], [0.51, 0.69, 0.82, 0.95, 0.96, 0.85, 0.79]],
-		[[-0.18, -0.2, -0.22, -0.19, -0.19, -0.07, -0.08], [1.03, 1.03, 1.01, 0.97, 0.92, 0.86, 0.75], [0.39, 0.51, 0.62, 0.71, 0.76, 0.81, 0.84]],
-		[[-0.03, 0.14, 0.21, 0.33, 0.41, 0.53, 0.04], [1.04, 1.04, 1.06, 1.11, 1.13, 1.11, 1.01], [0.36, 0.47, 0.73, 0.69, 0.86, 0.94, 1.19]],
-	],
-	[
-		[[-0.06, -0.05, -0.1, -0.13, -0.11, -0.15, -0.06], [0.84, 0.84, 0.73, 0.64, 0.58, 0.5, 0.45], [0.47, 0.53, 0.66, 0.78, 0.86, 0.86, 0.82]],
-		[[-0.06, -0.08, -0.09, -0.05, -0.11, 0.05, -0.25], [0.93, 0.93, 0.86, 0.77, 0.71, 0.64, 0.53], [0.41, 0.61, 0.81, 0.79, 0.9, 1.09, 1.25]],
-		[[-0.06, -0.08, -0.09, -0.05, -0.11, 0.05, -0.25], [0.93, 0.93, 0.86, 0.77, 0.71, 0.64, 0.53], [0.41, 0.61, 0.81, 0.79, 0.9, 1.09, 1.25]],
-	],
-];
 // prettier-ignore
 export const GLASS_KEPT_ROUND: readonly (readonly Kept[])[] = [
 	[
@@ -615,7 +568,7 @@ export const glassMoments = (
 
 // His draws in the table's columns: his own (u in, w round, 0..1 - his
 // rebounding taken into u, see GLASS_REB) with where he is going (V, ft/s) from
-// P as it is let go at R, the ball at the rim at A, see GLASS_KEPT.
+// P as it is let go at R, the ball at the rim at A, see glassPace.ts.
 export const glassDraws = (
 	row: number,
 	P: { x: number; y: number },
@@ -632,6 +585,7 @@ export const glassDraws = (
 	const ownW = scoreOf(w);
 	const d0 = Math.hypot(P.x - H.x, P.y - H.y);
 	const a0 = roundOf(P, H);
+	const pace = paceOf(P, V, H);
 	const us: GlassDraws = { out: Array(7).fill(0.5), round: Array(7).fill(0.5) };
 	const { ts, ks } = glassMoments(R, A, flightOf(row));
 	for (const [j, k] of ks.entries()) {
@@ -639,24 +593,17 @@ export const glassDraws = (
 			continue;
 		}
 		const Q = goingOn(P, V, ts[j]! - R);
-		const out = Math.hypot(Q.x - H.x, Q.y - H.y) - d0;
 		const round = ((a0 >= 0 ? 1 : -1) * (roundOf(Q, H) - a0) * 180) / Math.PI;
-		const at = (tab: number[][][][], v: number) =>
-			between(d0, (g) => drawOf(tab[row]![g]![k]!, v));
-		us.out[k] = keptFrom(
-			GLASS_KEPT[row]!,
-			KEPT_FROM,
-			d0,
-			k,
-			at(GLASS_TAB, out * 10),
-			own,
+		us.out[k] = normalCdf(
+			atPace(GLASS_GOES[row]![k]!, pace) +
+				atPace(GLASS_OWN[row]![k]!, pace) * own,
 		);
 		us.round[k] = keptFrom(
 			GLASS_KEPT_ROUND[row]!,
 			KEPT_FROM,
 			d0,
 			k,
-			at(GLASS_ROUND, round),
+			between(d0, (g) => drawOf(GLASS_ROUND[row]![g]![k]!, round)),
 			ownW,
 		);
 	}

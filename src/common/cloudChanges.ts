@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2259,
+		date: "2026-12-26",
+		text: "Faces: a new real players league keeps the faces Player Photos lists for real players exactly as they are, instead of aging them on the way in. Hair you color brown on a made-up player stays that color. And Face aging in the Danger Zone starts on the players your Face Aging setting is for.",
+	},
+	{
+		n: 2258,
+		date: "2026-12-26",
+		text: "3D games no longer freeze for seconds while your phone is still building them. They also come up to a second sooner, and Key Plays sits on a black screen less while it waits for the next play.",
+	},
+	{
+		n: 2257,
+		date: "2026-12-26",
+		text: "3D games: the Rockets now play their 1976 to 2003 seasons in their old home, the Summit (the Compaq Center from 1998), built to real size from photos and its own seating chart: orange, red, gold and plum seats that turn navy in 1999, a scoreboard and three screens at each end instead of one over the floor, the lit signs along the upper level, the sky boxes and the cage of speakers over center court.",
+	},
+	{
+		n: 2256,
+		date: "2026-12-26",
+		text: "In 3D games, more of the shooter's teammates go in to the rim for the rebound as a shot goes up, close to as many as in the NBA. On fast breaks they now run in with the ball instead of pulling up behind it.",
+	},
+	{
+		n: 2255,
+		date: "2026-12-26",
+		text: "Florida plays its 3D home games in the O'Connell Center, Tower Hill Arena this season, built to its real sizes: eight straight sides under a high folded roof, blue seats, red ways in all the way round between the two decks, and the club's long red wall. The hanging scoreboard is in at its real size and height, with the arena's name standing on top, and so are the video screens in the corners. The real section numbers and rows are used. In seven older arenas, rows in a few sections round a corner are now numbered right too.",
+	},
+	{
 		n: 2254,
 		date: "2026-12-26",
 		text: "Three new advanced stats: RAPM, EPM and DARKO, each split into offense and defense, on Player Stats, League Leaders, player pages and Compare Players. All are points per 100 possessions better than an average player, worked out from who was on the floor together all season. RAPM uses only the scoreboard, EPM adds the box score, and DARKO uses a player's whole career and age to say how good he is right now. They start with this season.",

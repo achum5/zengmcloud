@@ -396,15 +396,21 @@ const blockRows = (at: At[], seats: number[]) => {
 	});
 };
 
+// (As the one faces, and as the two of them do between them: the next seat round
+// a sharp bend is more back than along as one of them does alone.)
 const isBehind = (at: At[], a: number[], b: number[]) =>
 	a.some((s) => {
-		const { x, y, fx, fy } = at[s]!;
+		const p = at[s]!;
 		return b.some((t) => {
-			const dx = at[t]!.x - x;
-			const dy = at[t]!.y - y;
+			const q = at[t]!;
+			const dx = q.x - p.x;
+			const dy = q.y - p.y;
+			const back = (fx: number, fy: number) =>
+				Math.abs(dx * fx + dy * fy) > Math.abs(dx * fy - dy * fx);
 			return (
 				Math.hypot(dx, dy) < RIGHT_BEHIND &&
-				Math.abs(dx * fx + dy * fy) > Math.abs(dx * fy - dy * fx)
+				back(p.fx, p.fy) &&
+				back(p.fx + q.fx, p.fy + q.fy)
 			);
 		});
 	});

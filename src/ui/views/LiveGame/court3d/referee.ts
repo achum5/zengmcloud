@@ -23,6 +23,7 @@ import {
 import { liveBall } from "./liveBall.ts";
 import { type Body, bodyOf, MESH_BUILD, skeleton } from "./poses.ts";
 import { travels } from "./refereeFeet.ts";
+import { STAYS_MOST } from "./rules.ts";
 
 // THE REFEREE. A game staged, read back the way an official watches it: every
 // time somebody does what the rulebook has him call - and the play-by-play has
@@ -284,12 +285,10 @@ const touches = (
 	// The team with it in play: since when (the game clock then), and whether
 	// it is over half court.
 	let has:
-		| { team: Side; t0: number; front: boolean; over: boolean }
-		| undefined;
+		{ team: Side; t0: number; front: boolean; over: boolean } | undefined;
 	// The last man to have it, how he had it, and whether he has dribbled.
 	let man:
-		| { pid: number; bounced: boolean; picked: boolean; t: number }
-		| undefined;
+		{ pid: number; bounced: boolean; picked: boolean; t: number } | undefined;
 	let threw: { pid: number; t: number; kind: "pass" | "shot" } | undefined;
 	const clock = (t: number) => gameClockAt(clocks, t);
 	const eight = (t: number, pid: number | undefined) => {
@@ -653,6 +652,9 @@ const throwsIn = (
 	}
 };
 
+// (How long he lets a man stay in the lane without the ball, ms, as the NBA's
+// do: see rules.ts staysFor.)
+const LET_STAY = STAYS_MOST * 100;
 // THE BIG COUNTS: everybody on the floor, a tenth at a time.
 const inTheLane = (eyes: Eyes, call: Call) => {
 	const { tl } = eyes;
@@ -728,7 +730,7 @@ const inTheLane = (eyes: Eyes, call: Call) => {
 						m,
 						pid,
 						t,
-						3000,
+						m === since ? LET_STAY : 3000,
 						m === alone || pid === had,
 					);
 				}
@@ -822,7 +824,7 @@ const inTheLane = (eyes: Eyes, call: Call) => {
 							since.set(pid, t);
 						}
 					} else {
-						done("threeSeconds", since, pid, t, 3000);
+						done("threeSeconds", since, pid, t, LET_STAY);
 					}
 				} else {
 					const guards =

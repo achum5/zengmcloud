@@ -150,7 +150,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // over them, both square with bowed sides, two more in under it tipped down (its
 // build_brim); the CHI Health Center's one screen right round a bowed square with
 // very round corners, a lit band under it, four small ones in under that and the
-// building's name standing on its top (its build_pillow).
+// building's name standing on its top (its build_pillow); the O'Connell Center's
+// four leaning in at their feet under a square box of the score, a round ring under
+// them, the name standing round its top (its build_hopper).
 // Before there were screens: the Boston Garden's funnel of digits between two painted signs, 1970
 // to 1995 (its build_funnel), and the four panels of dials it had till then, a
 // clock with the time of day standing on each (its build_dials); Chicago
@@ -233,6 +235,7 @@ export const BUILDING_BOARDS = [
 	"ribs",
 	"brim",
 	"pillow",
+	"hopper",
 	"sails",
 	"taper",
 	"billow",
@@ -273,6 +276,9 @@ export const BUILDING_BOARDS = [
 	"reunionVideo",
 	"marketLamps",
 	"marketVideo",
+	"summitLamps",
+	"summitVideo",
+	"compaqVideo",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // The ones that list the five men on the floor.
@@ -290,6 +296,9 @@ export const LISTS_MEN: ReadonlySet<string | undefined> =
 		"reunionLamps",
 		"reunionVideo",
 		"marketVideo",
+		"summitLamps",
+		"summitVideo",
+		"compaqVideo",
 	]);
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
@@ -543,6 +552,7 @@ const FILES: Record<BoardFile, number> = {
 	ribs: 1,
 	brim: 1,
 	pillow: 1,
+	hopper: 1,
 	sails: 1,
 	taper: 1,
 	billow: 1,
@@ -579,6 +589,9 @@ const FILES: Record<BoardFile, number> = {
 	reunionVideo: 1,
 	marketLamps: 1,
 	marketVideo: 1,
+	summitLamps: 1,
+	summitVideo: 1,
+	compaqVideo: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };
 type Load = {

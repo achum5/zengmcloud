@@ -41,9 +41,7 @@ import { applyRealTeamInfo } from "../../../common/applyRealTeamInfo.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { choice, randInt, uniform } from "../../../common/random.ts";
 import { env } from "../../util/env.ts";
-import {
-	agePlayerFace,
-} from "../player/agePlayerFace.ts";
+import { agePlayerFace } from "../player/agePlayerFace.ts";
 import { SPORTSBOOK_PRESEASON_GRANT } from "../../../common/sportsbook.ts";
 import { collegePreseasonFill } from "../college/portal.ts";
 import { collegeSigningDay } from "../college/recruiting.ts";

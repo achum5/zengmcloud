@@ -277,6 +277,20 @@ const NAMES = new Set([
 	"marketScreenUnderB",
 	"marketGate",
 	"marketWay",
+	// (The Summit's.)
+	"summitEnd",
+	"summitScreen",
+	"summitSlideA",
+	"summitSlideB",
+	"summitStripA",
+	"summitStripB",
+	"summitGate",
+	"summitTeam",
+	"summitBlock",
+	"summitZone",
+	"summitRed",
+	"summitBlue",
+	"summitDim",
 ]);
 
 // How much of each region's screens (sq ft) reads right, and backwards: how
@@ -404,6 +418,7 @@ describe("the boards over center court built in Blender", () => {
 		"ribs",
 		"brim",
 		"pillow",
+		"hopper",
 		"sails",
 		"taper",
 		"billow",

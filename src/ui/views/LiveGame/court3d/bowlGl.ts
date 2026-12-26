@@ -2337,11 +2337,11 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 	const midY = (a.y0 + a.y1) / 2;
 	const along = Math.max(30, (a.y1 - a.y0) * 0.7);
 	// (Across the building at x, facing the floor's middle.)
-	const across = (x: number, z: number): BannerRun => {
+	const across = (x: number, z: number, aside = 0): BannerRun => {
 		const side = x < COURT_W / 2 ? -1 : 1;
 		return {
 			x,
-			y: midY,
+			y: midY + aside,
 			z,
 			dx: 0,
 			dy: side,
@@ -2354,13 +2354,19 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 		...(a.bannersEnd
 			? [
 					{
-						...across(a.bannersEnd, a.bannersEndZ || z),
+						...across(a.bannersEnd, a.bannersEndZ || z, a.bannersAside),
 						titles: !!(a.bannersNext || a.bannersZ),
 					},
 				]
 			: []),
 		...(a.bannersNext
-			? [across(a.bannersNext, a.bannersNextZ || a.bannersEndZ || z)]
+			? [
+					across(
+						a.bannersNext,
+						a.bannersNextZ || a.bannersEndZ || z,
+						-a.bannersAside,
+					),
+				]
 			: []),
 		// (Curved round one end: round the other too.)
 		...(a.bannersRound

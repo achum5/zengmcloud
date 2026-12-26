@@ -46,6 +46,7 @@ describe("3D: the home team's bench", () => {
 			"arco89",
 			"arco92",
 			"chicago",
+			"compaq99",
 			"forum",
 			"forum68",
 			"forum85",
@@ -72,6 +73,8 @@ describe("3D: the home team's bench", () => {
 			"sacramento",
 			"seattleColiseum",
 			"seattleColiseum86",
+			"summit",
+			"summit87",
 		]);
 		// (A school's own copy of a building, as the building.)
 		assert.isTrue(homeBenchLeft("cameron|https://example.com/x.bin"));

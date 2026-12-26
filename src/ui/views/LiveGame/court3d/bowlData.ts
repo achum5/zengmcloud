@@ -184,6 +184,10 @@ const ANCHORS = [
 	// How much of the far side they hang along, in a hall whose end walls are
 	// nearer than a big building's 150 ft (0: that).
 	"bannersFar",
+	// How far toward the near side the middle of the titles' run over an end is,
+	// and of the retired numbers' toward the far one: either side of a board there
+	// (0: both over the middle).
+	"bannersAside",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -677,6 +681,27 @@ const MARKET_BLUE = {
 	trim: "#2a3150",
 };
 const MARKET_FLOOR = { side: 6, end: 8, color: "#8b8477" };
+// The Summit: cream fronts, white boards round the floor as for hockey.
+const SUMMIT = {
+	cream: "#c6bd9c",
+	plaster: "#a39a80",
+	pilaster: "#57524a",
+	panel: "#dbd9d1",
+	gold: "#c79f33",
+	trim: "#2c55ab",
+	tread: "#6f6a62",
+	riser: "#5d5952",
+	slab: "#7f7c74",
+	concreteL: "#4a4c40",
+	tunnelWall: "#262426",
+	steel: "#494c50",
+	ceiling: "#2a2c2f",
+};
+const COMPAQ = { ...SUMMIT, concreteL: "#9a8d62" };
+const SUMMIT_FLOOR = { side: 6, end: 8, color: "#8a8983" };
+const rocketsFrom = (from: number, to: number) => [
+	{ abbrev: "HOU", region: "Houston", from, to },
+];
 const pacersFrom = (from: number, to: number) => [
 	{ abbrev: "IND", region: "Indiana", from, to },
 ];
@@ -1589,6 +1614,42 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3f3e40",
 		},
 		board: "lantern",
+	},
+	// The Summit (the Rockets' from its first fall, 1975, to the spring of 2003; the
+	// Compaq Center from 1998), off photos of games and of the empty hall of 1990,
+	// 1994 and about 2000, its own seating chart and stills of 1978 to 2003: no board
+	// over the floor, one of lamps at either end; three screens over it, signs and a
+	// small score along both long sides' fronts, a cage of loudspeakers over the
+	// middle (seen from 1990 on); then its seats all navy, its steps' edges yellow,
+	// other signs, a ring of lights over the middle.
+	summit: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		homes: rocketsFrom(1976, 1986),
+		colors: SUMMIT,
+		floor: SUMMIT_FLOOR,
+		board: "summitLamps",
+	},
+	summit87: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		file: "summit",
+		homes: rocketsFrom(1987, 1998),
+		colors: SUMMIT,
+		floor: SUMMIT_FLOOR,
+		board: "summitVideo",
+	},
+	compaq99: {
+		v: 1,
+		homeBench: "right",
+		old: true,
+		file: "summit",
+		homes: rocketsFrom(1999, 2003),
+		colors: COMPAQ,
+		floor: SUMMIT_FLOOR,
+		board: "compaqVideo",
 	},
 	// Market Square Arena (the Pacers' from its first fall, 1974, to the spring of
 	// 1999), off a dozen photos and stills of games of the late 1970s to 1999: a
@@ -2827,6 +2888,36 @@ export const COLLEGE_BOWLS: Record<
 			tunnelWall: "#3d3f44",
 			steel: "#1d1f24",
 			ceiling: "#6f6c68",
+		},
+	},
+	// The O'Connell Center's (fifty-nine photos from its seats, arenas/college/
+	// 5-mid-oconnell): an octagon under a low dome of steel, ten rows pulled out all
+	// round, sixteen fixed ones over a walk with ways in through them, a third ring
+	// of nine; a club behind loge seats along the near side, a screen over each
+	// corner. Its real scorer's table and benches are on that side, the game's
+	// across from it.
+	oconnell: {
+		v: 1,
+		tier: 4,
+		board: "hopper",
+		homeBench: "right",
+		floor: { side: 9, end: 12.3, color: "#77787a" },
+		colors: {
+			concrete: "#77787a",
+			tread: "#6d6d70",
+			riserL: "#77777a",
+			concreteL: "#8c8b88",
+			slab: "#86858a",
+			cream: "#a19c92",
+			panel: "#a3a2a4",
+			suiteWall: "#2c2a2c",
+			suiteAccent: "#a88a62",
+			boxFront: "#4a4e56",
+			slats: "#d9d4c6",
+			ceiling: "#b9b4a6",
+			green: "#1c2238",
+			tunnelWall: "#26272b",
+			steel: "#1d1f24",
 		},
 	},
 };
