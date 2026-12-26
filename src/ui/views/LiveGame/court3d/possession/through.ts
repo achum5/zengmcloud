@@ -4607,19 +4607,28 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				}
 				const exit = v1 ?? 0;
 				const duration = runMs(len(leg), Math.max(FAST_DRIVE, exit), 0, 1, exit);
-				const fit = runShape(len(leg), duration / 1000, 0, exit);
-				const earlier = t1 - duration;
-				if (earlier <= leg.t0 + DRIVE_SLACK || earlier >= starts[q]! ||
-					fit.v1 !== exit || fit.vc < FAST_DRIVE - 1e-6) {
+				// A late possession or plant can rule out the slowest fast
+				// drive while still leaving a faster path between rotations.
+				const earliest = leg.t0 + DRIVE_SLACK;
+				const fastStart = t1 - duration;
+				// Preserve a previously selected launch at the fast-drive boundary.
+				if (Math.abs(fastStart - leg.t0) < 1e-6) {
 					return false;
 				}
-				// Help can close both ends of the launch window. Search
-				// between them without borrowing time from the next cut.
-				const launch = launchClear(earlier) ? earlier : findDriveLaunch(
-					len(leg), 0, exit, t1, earlier, starts[q]!,
-					t => runShape(len(leg), (t1 - t) / 1000, 0, exit).vc >= FAST_DRIVE - 1e-6 &&
-						launchClear(t),
-				);
+				const lower = Math.max(earliest, fastStart);
+				if (lower >= starts[q]!) {
+					return false;
+				}
+				const fit = runShape(len(leg), duration / 1000, 0, exit);
+				if (fit.v1 !== exit || fit.vc < FAST_DRIVE - 1e-6) {
+					return false;
+				}
+				const launch = fastStart > earliest && launchClear(fastStart)
+					? fastStart
+					: findDriveLaunch(len(leg), 0, exit, t1, lower, starts[q]!,
+						t => t > earliest &&
+							runShape(len(leg), (t1 - t) / 1000, 0, exit).vc >= FAST_DRIVE - 1e-6 &&
+							launchClear(t));
 				if (launch === undefined) {
 					return false;
 				}

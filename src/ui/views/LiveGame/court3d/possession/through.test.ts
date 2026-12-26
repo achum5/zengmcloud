@@ -4963,6 +4963,14 @@ for (const exit of [0, 4.8, 5.7]) {
 			}
 		}
 		assert.strictEqual(throughDrives(pressure), 0);
+		// With possession starting after the early launch, the same gap remains.
+		const late = create();
+		late.moves[0]!.t0 = move.t0 + 50;
+		assert.isAbove(stride.t0 - late.moves[0]!.t0, 150);
+		pressure.set(1, late);
+		assert.strictEqual(throughDrives(pressure), 1);
+		assert.deepEqual(late.moves, split.moves);
+		assert.strictEqual(throughDrives(pressure), 0);
 	});
 }
 
