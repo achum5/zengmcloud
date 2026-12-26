@@ -2,20 +2,22 @@
 // the ball was won gets it off the man pushing it, and where that man throws it
 // from.
 //
-// Mostly not from way back: of 798 such NBA shots off a pass (81 SportVU games of
-// 2015-16, up 4.5 to 9 s after the ball was won), half were passed from under 22
-// ft from the rim - pushed in and given up there, to a man cutting in or spotting
-// up - and one in four from over 40, ahead to a man on the run. Ours all were from
-// as far back as could be, twice as many as theirs, and the more of them caught in
-// the middle of the floor for it.
+// How far back it is thrown from goes with how quick the break is: in the NBA (81
+// SportVU games of 2015-16) three in four of the layups off a pass let go within
+// 3.5 s of the ball being won were thrown 35 ft or more from the rim, ahead to a man
+// on the run - under half of those at 5 s, one in five at 7: the rest pushed in
+// and given up there, to a man cutting in or spotting up. Ours were thrown the
+// length of the floor however long there was, half again as many as theirs, and the
+// more of them caught in the middle of the floor for it.
 //
-// So he gets it as one of them did, thrown from where that one was - of those
-// there is time for: the man with it that far up by then.
-// (Tools: /mnt/project-files/threads/passes-ahead/, mkahead.py.)
+// So he gets it as one of them did who had about as long, thrown from where that
+// one was - of those there is time for: the man with it that far up by then.
+// (Tools: /mnt/project-files/threads/fast-breaks-nba-level/, mkahead2.py.)
 
 export type AheadKind = "rim" | "mid" | "three";
 
-// Each: how far from the rim it is thrown from, along the floor, and how far off
+// Each: how long after the ball was won he let the shot go (tenths of a second);
+// how far from the rim it is thrown from, along the floor, and how far off
 // the middle; how far from it he caught it, and how far off the middle (ft); and
 // how long he had it till he let it go (tenths of a second). By what he shot: in
 // by the rim (under 10 ft), a two from farther out, a three. As many from each

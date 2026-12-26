@@ -21,6 +21,7 @@ import {
 } from "./learned/dribbleMoves.ts";
 import { steerAlong } from "./routeSteering.ts";
 import { OVER_HALF, PULLS_UP_FROM, pullUpShort } from "./rules.ts";
+import { wonBy } from "./runOut.ts";
 import type { BallSeg, CourtTimeline, Move, Sep, Track } from "./director.ts";
 import {
 	beatClock,
@@ -138,6 +139,9 @@ const REACT_SEE = 150;
 // (From this long before a shot leaves his hand (ms) to this long after it
 // comes down off the rim, no beat to it: see stepTimeline.)
 const SHOT_BEFORE = 300;
+// (Nor for this long (ms) from when a man wins the ball off the other team, for
+// him.)
+const WON_MS = 1500;
 const SHOT_AFTER = 1500;
 // Fastest anybody goes (feet a second).
 const TOP = 30;
@@ -4061,6 +4065,11 @@ export const stepTimeline = <T extends Stepped>(
 		return bounced ? [] : [[s.t0 - SHOT_BEFORE, s.t1 + SHOT_AFTER] as const];
 	});
 	const sharp = spansAt(shots);
+	// The ball won off the other team: whoever has it now is off with it as the
+	// play has him off - as soon as NBA men are, all told (see runOut.ts) - no
+	// beat to it on top. It is his to go with, nobody else's move he waits on.
+	const teams = new Map(men.map((tr) => [tr.pid, tr.team]));
+	const wonIt = wonBy(tl.ball, (pid) => teams.get(pid));
 	// Each man stepped after what he wants, over his stretches on the floor
 	// - those of them from `lo` till `hi` (ms), on into `samples`.
 	// When each has the ball over half court in the play - from a second before he
@@ -4125,7 +4134,11 @@ export const stepTimeline = <T extends Stepped>(
 				post.push([m.t0 - STEP_MS, m.t1] as const);
 			}
 		}
-		const his = post.length > 0 ? spansAt([...shots, ...post]) : sharp;
+		const won = (wonIt.get(tr.pid) ?? []).map((t) => [t, t + WON_MS] as const);
+		const his =
+			post.length + won.length > 0
+				? spansAt([...shots, ...post, ...won])
+				: sharp;
 		const overAt = overHalf.has(tr.pid)
 			? (t: number) => keepsOver(tr.pid, t)
 			: undefined;
