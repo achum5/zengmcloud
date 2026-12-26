@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2276,
+		date: "2026-12-26",
+		text: "The test movement learned from game film, off unless you turn on 3D Movement from Film (Test) in Global Settings, is much smoother: the ball leaves a shooter's hands in one motion, passes are wound up and thrown the way NBA players throw them, legs hang under a player in the air, and knees, feet and shoulders jerk far less.",
+	},
+	{
 		n: 2275,
 		date: "2026-12-26",
 		text: "Jerseys in 3D fit like real ones on every team: the straps are wider and lie on the shoulders instead of standing off them, the collar goes round the neck in one clean line with no ragged edges, the trim is even, and the cloth has some thickness to it.",
