@@ -4487,8 +4487,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				? driveTurn(e, pickup) : undefined;
 			const entry = pickup && turn !== undefined
 				? paceAlong(moveShape(pickup, len(pickup)), 0) : 0;
-			const pickupSpeed = turn !== undefined && entry !== e.v1 && entry <= driveTurnLimit(turn) &&
-				entry <= DRIVE_PACE ? entry : 0;
+			const fitsPickup = turn !== undefined && entry > 0 &&
+				entry <= driveTurnLimit(turn) && entry <= DRIVE_PACE;
+			const pickupSpeed = fitsPickup && entry !== e.v1 ? entry : 0;
 			speeds.push(pickupSpeed || (e.v1 ?? 0));
 			for (let q = legs.length - 1; q > 0; q--) {
 				speeds[q] = Math.min(
@@ -4693,7 +4694,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// If help rules out a later launch, try the original clock.
 				// A moving cut needs a mark on only one side, but both
 				// strides must support it. Leave plants to the restart below.
-				if (delayStart && pickupSpeed) {
+				// A matching pickup can still have a missing cut speed upstream.
+				if (delayStart && fitsPickup && (pickupSpeed || legs.some((leg, q) =>
+					q >= blocked && q + 1 < legs.length && speeds[q + 1]! > 0 &&
+					(leg.v1 === undefined || legs[q + 1]!.v0 === undefined),
+				))) {
 					const clear = legs.slice(blocked).every((leg, offset) => {
 						const q = blocked + offset;
 						const next = legs[q + 1];

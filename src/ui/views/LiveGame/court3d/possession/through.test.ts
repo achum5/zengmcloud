@@ -4894,25 +4894,33 @@ test("help at the first step keeps a clear moving cut connected to the pull-up",
 	assert.closeTo(incoming, 5.7, 0.01);
 	// A cut pace can be supplied by either stride. Keep the original
 	// clock and check both paths before filling any missing speeds.
-	for (const side of ["arrival", "departure", "both"] as const) {
-		const partial = create();
-		if (side === "arrival") {
-			delete partial.moves[1]!.v0;
-		} else if (side === "departure") {
-			delete partial.moves[0]!.v1;
-		}
-		const before = structuredClone(partial);
-		tracks.set(1, partial);
-		assert.strictEqual(throughDrives(tracks), 1);
-		assert.deepEqual(partial.moves, expected.moves);
-		assert.strictEqual(throughDrives(tracks), 0);
-		for (const t of [900, 3400]) {
-			const blocked = structuredClone(before);
-			tracks.set(1, blocked);
-			tracks.set(3, crossing(3, spotAt(expected, t).x, t));
+	// The same cut must work when the pickup already matches.
+	for (const marked of [false, true]) {
+		for (const side of ["arrival", "departure", "both"] as const) {
+			const partial = marked ? structuredClone(expected) : create();
+			if (side === "arrival") {
+				delete partial.moves[1]!.v0;
+			} else if (side === "departure") {
+				delete partial.moves[0]!.v1;
+			}
+			const before = structuredClone(partial);
+			tracks.set(1, partial);
+			assert.strictEqual(throughDrives(tracks), marked && side === "both" ? 0 : 1);
+			assert.deepEqual(partial.moves, expected.moves);
+			const cut = spotAt(partial, 2300);
+			for (const t of [2299.9, 2300.1]) {
+				const point = spotAt(partial, t);
+				assert.closeTo(Math.hypot(point.x - cut.x, point.y - cut.y) * 10000, 5.7, 0.01);
+			}
 			assert.strictEqual(throughDrives(tracks), 0);
-			assert.deepEqual(blocked.moves, before.moves);
-			tracks.delete(3);
+			for (const t of [900, 3400]) {
+				const blocked = structuredClone(before);
+				tracks.set(1, blocked);
+				tracks.set(3, crossing(3, spotAt(expected, t).x, t));
+				assert.strictEqual(throughDrives(tracks), 0);
+				assert.deepEqual(blocked.moves, before.moves);
+				tracks.delete(3);
+			}
 		}
 	}
 });
