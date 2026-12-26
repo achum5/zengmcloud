@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2270,
+		date: "2026-12-26",
+		text: "After a missed shot in 3D games, the shooting team gets back on defense the way NBA teams do: players come out of the corners and up the floor as soon as they see the other team has the ball, and keep running, so fast breaks meet more defenders.",
+	},
+	{
 		n: 2269,
 		date: "2026-12-26",
 		text: "Every draft prospect in college has a scouting report: his strengths and weaknesses with his ratings, his shooting by zone, a pro comparison, and his own plays that show each one, in 3D from the games he played. It's on his page, and in Draft Scouting under the arrow by his name. Plays are kept from the games played from now on.",
