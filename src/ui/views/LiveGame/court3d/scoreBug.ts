@@ -127,7 +127,13 @@ export const scoreBy = (
 // THE MEN ON THE FLOOR, for the scoreboards with their numbers up: each side's
 // five (home first, as they came on), the fouls and points of each so far - as the
 // box score counts them, up as the line they come with is.
-export type ManLine = { pid: number; pf: number; pts: number };
+// (`last`: the last of his side called for a foul.)
+export type ManLine = {
+	pid: number;
+	pf: number;
+	pts: number;
+	last?: true;
+};
 // What each side has of the rest of the box score, for a board that adds it up.
 const SUMMED = [
 	"fg",
@@ -158,6 +164,11 @@ export const buildMen = (
 	const line = new Map<number, ManLine>();
 	const of = (pid: number): ManLine => line.get(pid) ?? { pid, pf: 0, pts: 0 };
 	let sums: MenMark["sums"] = [NO_SUMS, NO_SUMS];
+	const called: [number?, number?] = [];
+	const lines = (side: 0 | 1) =>
+		five[side].map((pid): ManLine =>
+			pid === called[side] ? { ...of(pid), last: true } : of(pid),
+		);
 	let k = 0;
 	for (const [i, e] of events.entries()) {
 		if (e.t !== 0 && e.t !== 1) {
@@ -170,6 +181,9 @@ export const buildMen = (
 			} else if (e.s === "pts" || e.s === "pf") {
 				const was = of(e.pid);
 				line.set(e.pid, { ...was, [e.s]: was[e.s as "pts"] + (e.amt ?? 1) });
+				if (e.s === "pf") {
+					called[side] = e.pid;
+				}
 			} else if ((SUMMED as readonly string[]).includes(e.s)) {
 				const s = e.s as keyof SideSums;
 				const mine = { ...sums[side], [s]: sums[side][s] + (e.amt ?? 1) };
@@ -197,7 +211,7 @@ export const buildMen = (
 		}
 		const mark: MenMark = {
 			t: e.s === "gs" ? 0 : beat.actionStart,
-			men: [five[0].map(of), five[1].map(of)],
+			men: [lines(0), lines(1)],
 			sums,
 		};
 		if (marks.at(-1)?.t === mark.t) {

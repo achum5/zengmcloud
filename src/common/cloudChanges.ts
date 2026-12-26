@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2265,
+		date: "2026-12-26",
+		text: "The Bucks' first home is in 3D: the Milwaukee Arena, later the MECCA, in every Bucks home game of the 1968-69 to 1987-88 seasons, with its own scoreboard over the middle, its stepped arch roof, its real section numbers, and the painted MECCA floor from 1977-78 on.",
+	},
+	{
 		n: 2264,
 		date: "2026-12-26",
 		text: "3D games use less of a phone's memory: each part of a game used to leave a copy of the game's own code behind once it was built, more and more of them as the game went on. That means fewer slow spells and page reloads late in a game.",
