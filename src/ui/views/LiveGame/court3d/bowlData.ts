@@ -564,6 +564,27 @@ const PALACE = {
 	ceiling: "#5b574f",
 };
 const PALACE_FLOOR = { side: 6, end: 9, color: "#9b9d92" };
+// Arco Arena: pale concrete and plaster, dark blue trusses under a white roof,
+// wood in its suites.
+const ARCO = {
+	cream: "#aeaca4",
+	plaster: "#8f8d86",
+	slab: "#85837c",
+	tread: "#6f6d67",
+	riser: "#4a4a4c",
+	boxFront: "#20305c",
+	suiteWall: "#8f6238",
+	tunnelWall: "#4b4a48",
+	steel: "#425689",
+	// (The lower stand: plywood between its rows, its steps' edges yellow.)
+	gold: "#c3b246",
+	woodLight: "#a58448",
+	ceiling: "#a3a29e",
+};
+const ARCO_FLOOR = { side: 6, end: 8, color: "#8f8d86" };
+const kingsFrom = (from: number, to: number) => [
+	{ abbrev: "SAC", region: "Sacramento", from, to },
+];
 const pistonsFrom = (from: number, to: number) => [
 	{ abbrev: "DET", region: "Detroit", from, to },
 ];
@@ -1461,6 +1482,43 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			ceiling: "#3f3e40",
 		},
 		board: "lantern",
+	},
+	// Arco Arena (the Kings' from the fall of 1988 to the spring of 2016; Power
+	// Balance Pavilion in 2011-12, Sleep Train Arena after; torn down since), off
+	// its photos of 1992 to 2013. The stands stayed as they were, over the court
+	// hung one board all along: two men a side on it at first, all five from 1991,
+	// a lit screen in place of its LCD from about 2001. The signs along the upper
+	// level hang with it: its front is bare between them.
+	arco89: {
+		v: 1,
+		file: "arco",
+		homeBench: "right",
+		old: true,
+		homes: kingsFrom(1989, 1991),
+		colors: ARCO,
+		floor: ARCO_FLOOR,
+		fronts: "#a3a199",
+		board: "arcoTwo",
+	},
+	arco92: {
+		v: 1,
+		file: "arco",
+		homeBench: "right",
+		old: true,
+		homes: kingsFrom(1992, 2001),
+		colors: ARCO,
+		floor: ARCO_FLOOR,
+		fronts: "#a3a199",
+		board: "arcoLcd",
+	},
+	arco: {
+		v: 1,
+		homeBench: "right",
+		homes: kingsFrom(2002, 2016),
+		colors: ARCO,
+		floor: ARCO_FLOOR,
+		fronts: "#a3a199",
+		board: "arcoLed",
 	},
 	// Golden 1 Center (tools/court3d-arena/arenas.py's SACRAMENTO), Sacramento's
 	// since 2016.

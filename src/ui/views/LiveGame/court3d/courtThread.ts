@@ -3,11 +3,13 @@ import { uncarried } from "./carry.ts";
 import { makeCourt } from "./court.ts";
 import { makeScreen } from "./far/aheadOfScreen.ts";
 import { type FarCard, makeFarCard } from "./far/farCard.ts";
+import { loadFilm } from "./film/load.ts";
 import type { FromScreen, ToScreen } from "./far/screenWire.ts";
 import { headsLineBy } from "./headWorker.ts";
 import { courtBeside } from "./far/besides.ts";
 import { coarseHere, tellHere } from "./here.ts";
 import { watchMemory } from "./memory.ts";
+import { loadFinishes } from "./moves/finish.ts";
 import { declareFonts } from "./pictureFonts.ts";
 import { logFailed, logLine, logTo, pageAway } from "./runLog.ts";
 import { partsHearer } from "./threadParts.ts";
@@ -53,6 +55,10 @@ export const serveCourt = (
 		`the court's thread draws it as ${coarseHere() ? "a phone" : "a computer"} does`,
 	);
 	declareFonts(make.fonts);
+	// (The film its men go by, and their finishes at the rim: the page's own are
+	// the page's - see film/load.ts, moves/finish.ts.)
+	loadFilm().catch(() => undefined);
+	loadFinishes().catch(() => undefined);
 	// A drawing in SVG: painted by the page, asked of it (see canvases.ts) -
 	// its pixels.
 	let asked = 0;

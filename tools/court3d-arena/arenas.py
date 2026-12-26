@@ -21897,6 +21897,284 @@ ARENAS["hilton"] = {**_hilton(False), **_AME_GREY}
 ARENAS["school-AME"] = _hilton(True)
 
 
+# ARCO ARENA (Sacramento, 1988; Power Balance Pavilion in 2011, Sleep Train Arena
+# from the fall of 2012): the Kings' home from the fall of 1988 to the spring of
+# 2016 (bowlData.ts ARENA_BOWLS `homes`). Measured (2026-12-26) off nine photos of
+# it, empty in the 1990s and full in April 2011, their cameras solved together with
+# the court's lines as the ruler, each stand then laid flat and read off in feet,
+# and held against a hundred more (arenas/arco/measure). Right to about a foot, the
+# roof to three. The sections' numbers and the benches are its old seating chart's
+# (113 to 116 across from TV's side, 101 to 104 on it).
+#   Eight sides, one flat across each corner at 45 degrees, every row the same
+# distance out from the one in front. One lower stand all round from just off the
+# floor, twenty-three rows, the first nine red, the rest blue, a last row of chairs
+# behind a brass rail; suites behind it with a way out between each two at the head
+# of every stair; an upper level of fifteen blue rows over them, its front a run of
+# lit signs, boxes of red chairs down at its front between the ways in, a walk
+# behind its last row under a pale ceiling; a white quilted roof on blue trusses set
+# cornerwise. On the floor rows pulled out along the sides, more of them on TV's.
+_ARC_LOW = {"front": 32.6, "rows": 23, "rd": 2.84, "z0": 2.67, "rise": (0.837, 0.0)}
+_ARC_LAST = 32.6 + 23 * 2.84  # the row behind the rail
+_ARC_FLOOR = 21.9  # the ways out's, behind the lower rows
+_ARC_SUITE = 103.4  # the suites' front
+_ARC_FRONT = 99.8  # the upper level's
+_ARC_UP = {"front": 101.6, "rows": 18, "rd": 2.84, "z0": 32.6, "rise": (1.715, 0.0)}
+_ARC_BACK = 101.6 + 18 * 2.84  # where its last row ends
+_ARC_TOP = 32.6 + 17 * 1.715
+_ARC_WALL = 159.8
+_ARC_LIP = 147.8  # the ceiling's edge, in over the last rows
+_ARC_CEIL = 73.2
+_ARC_ROOF = 103.4
+_ARC_FACETS = [(40.7, 57.6), (56.9, 41.4)]
+_ARC_STAIR = 4.2
+_ARC_TV, _ARC_ACROSS = ("nl", "nr"), ("fl", "fr")
+
+
+def _arc_v(i, D):
+    # Bend i (0 a side's end, 1 an end's) on the plan, that far out.
+    t = (D - 32.6) * math.tan(math.radians(22.5))
+    x, y = _ARC_FACETS[i]
+    return (x + t, y + D - 32.6) if not i else (x + D - 32.6, y + t)
+
+
+def _arc_p(i, D, ft=0.0):
+    # A station so many feet from that bend, on the corner's flat.
+    x, y = _arc_v(i, D)
+    s = ft * 0.7071 * (1 if not i else -1)
+    return ("P", round(x + s, 2), round(y - s, 2))
+
+
+# The lower stairs: along the sides, by the bends, on the corners' flats, at the
+# ends (not the same on both sides of an end's middle).
+_ARC_BENDS = [[(43.2, 57.6), (66.6, 122.3)], [(56.9, 41.4), (121.6, 68.2)]]
+_ARC_STAIRS = [
+    S(0.0),
+    S(29.0),
+    F(3.2, 60.0),
+    {"at": E(28.0), "only": _ARC_ACROSS},
+    {"at": E(7.8), "only": _ARC_ACROSS},
+    {"at": E(30.2), "only": _ARC_TV},
+    {"at": E(9.4), "only": _ARC_TV},
+]
+# Upstairs: the stairs, and the ways in beside them, each on the same side of its
+# stair as you go round.
+_ARC_UPSTAIRS = (S(0.0), S(29.0), S(57.7), F(31.3, 110.0), F(3.0, 110.0), F(-27.5, 110.0), E(59.0), E(29.6), E(0.0))
+_ARC_WAYS = [
+    ([S(34.2), S(63.4), E(34.6), E(64.7)], None),
+    ([S(6.0), F(-3.0, 110.0)], ("fl", "nr")),
+    ([E(6.0), F(6.4, 110.0)], ("fr", "nl")),
+]
+# The boxes of chairs at its front: from, to, the quarters.
+_ARC_LOGES = [
+    ("side", (2.6, 26.4), ("fr", "nl")),
+    ("side", (9.4, 26.4), ("fl", "nr")),
+    ("side", (37.6, 55.2), None),
+    ("end", (9.4, 27.0), ("fr", "nl")),
+    ("end", (2.6, 27.0), ("fl", "nr")),
+    ("end", (38.0, 56.4), None),
+    ("corner", (28.8, 9.6), ("fr", "nl")),
+    ("corner", (0.4, -24.9), ("fr", "nl")),
+    ("corner", (28.8, 5.6), ("fl", "nr")),
+    ("corner", (-6.2, -24.9), ("fl", "nr")),
+]
+
+
+def _arc_loge_spans():
+    out = []
+    for where, (a, b), only in _ARC_LOGES:
+        st = {"side": lambda v: S(v), "end": lambda v: E(v), "corner": lambda v: F(v, 104.0)}[where]
+        # (From the side's middle on toward the end's.)
+        a, b = (st(a), st(b)) if where != "end" else (st(b), st(a))
+        out.append(("corner", a, b, *(only or ("fl", "fr", "nl", "nr"))))
+    return out
+
+
+def _arc_decks():
+    seats = {"mats": ("tread", "slab", "concreteL"), "seatW": 1.72, "handrails": False}
+    low, up = _ARC_LOW, _ARC_UP
+    lines = [{"line": _ARC_BENDS[0]}, {"line": _ARC_BENDS[1]}]
+    way = {"foot": _ARC_UP["z0"], "door": 6.7, "stairs": (), "accent": "plaster", "wayMat": "plaster", "endMat": "tunnelWall", "signMat": "trim", "h0": 1.8, "h1": 2.4, "lip": 2.4, "sign": 1.5, "exit": True}
+    loges = _arc_loge_spans()
+    return [
+        {
+            **seats, **low, "mats": ("woodLight", "slab", "concreteL"), "stepEdge": "gold", "kind": "lower", "span": ("ring",), "wall": "black", "foot": 0.0, "lip": 0.0, "rail": 2.6, "aisleW": _ARC_STAIR,
+            "aisles": [*_ARC_STAIRS, *lines],
+            # (The first three on TV's side were the pulled-out rows' blue in the
+            # 1990s; the block beside an end's way out is blue.)
+            "kinds": [
+                (("ring",), 9, 23, "upper"),
+                (("side", S(41.0), "near"), 0, 3, "fourth"),
+                (("corner", E(7.0), E(0.6), "fr", "nl"), 0, 8, "upper"),
+            ],
+            # The players' way out under each end.
+            "ways": [{"at": [E(4.2)], "only": ("nr", "fl"), "w": 6.4, "rows": (0, 8), "foot": 0.0, "door": 7.4, "stairs": (), "accent": "black", "wayMat": "tunnelWall", "endMat": "black", "signMat": "black", "h0": 0.6, "h1": 0.6, "lip": 0.3, "exit": False, "rail": 2.4}],
+        },
+        # The row behind the brass rail.
+        {**seats, "front": _ARC_LAST, "rows": 1, "rd": 2.7, "z0": _ARC_FLOOR, "rise": (0.0, 0.0), "kind": "upper", "span": ("ring",), "wall": "slab", "foot": 20.0, "lip": 0.0, "rail": 0.0, "aisleW": _ARC_STAIR + 1.4, "aisles": [*_ARC_STAIRS, *lines], "stepLow": False},
+        # The upper level, down to its front only where no box or way in is.
+        {
+            **seats, **up, "kind": "upper", "span": ("ring",), "wall": None, "aisleW": 4.4, "aisles": list(_ARC_UPSTAIRS),
+            "late": [(sp, 3) for sp in loges],
+            "ways": [{**way, "at": at, "w": 5.2, "rows": (0, 3), **({"only": only} if only else {})} for at, only in _ARC_WAYS],
+        },
+        # The boxes: two rows of red chairs.
+        *({**seats, "front": 102.4, "rows": 2, "rd": 3.3, "z0": 32.7, "rise": (0.5, 0.0), "kind": "fifth", "span": sp, "wall": "black", "foot": 32.5, "lip": 0.0, "rail": 0.0, "aisles": []} for sp in loges),
+    ]
+
+
+def _arc_heads(D):
+    # The ways out at the heads of the lower stairs, that far out.
+    return [*({**({"only": st["only"]} if isinstance(st, dict) else {}), "st": st["at"] if isinstance(st, dict) else st} for st in _ARC_STAIRS), *({"st": ("P", *[a + (b - a) * (D - 32.6) / 64.7 for a, b in zip(*ln)])} for ln in _ARC_BENDS)]
+
+
+def _arc_gaps(D, half):
+    return [("at", h["st"], half, *h.get("only", ())) for h in _arc_heads(D)]
+
+
+def _arc_strips():
+    out = []
+    put = lambda mat, pts, span=("ring",), **kw: out.append({"span": span, "mat": mat, "pts": pts, **kw})
+    s, f = _ARC_SUITE, _ARC_FRONT
+    gaps = _arc_gaps(s, 2.9)
+    # Behind the last lower row: a rail, the suites' white fronts, the floor of the
+    # ways out between them.
+    put("slab", [(_ARC_LAST + 2.7, _ARC_FLOOR), (122.0, _ARC_FLOOR)], step=24.0)
+    put("cream", [(s, _ARC_FLOOR), (s, 26.0), (s + 0.5, 26.0), (s + 0.5, 23.4)], gaps=gaps, ends="cream")
+    put("boxFront", [(122.0, _ARC_FLOOR), (122.0, 30.6)], step=24.0)
+    # The upper level's front: its underside, a pale lip, the run of signs, the cap
+    # with a low rail.
+    put("plaster", [(122.0, 30.6), (f + 0.5, 30.1)], step=24.0)
+    put("cream", [(f + 0.5, 30.1), (f, 30.1), (f, 30.9)])
+    put("ribbon", [(f, 30.9), (f, 34.5)])
+    put("cream", [(f, 34.5), (f, 35.3), (f + 0.7, 35.3), (f + 0.7, 32.6), (_ARC_UP["front"] + 0.9, 32.6)], rail=1.2)
+    # The numbers' red plates over the ways out.
+    for h in _arc_heads(f):
+        put("trim", [(f - 0.08, 30.0), (f - 0.08, 30.85)], ("at", h["st"], 1.9, *h.get("only", ())))
+    # The boxes' black backs, up in front of the rows behind them.
+    for sp in _arc_loge_spans():
+        put("black", [(109.4, 32.6), (109.4, 40.0), (110.0, 40.0), (110.0, 37.7)], sp, ends="black")
+    # Behind the last row: the walk, the wall (dark blue, a lit counter along the
+    # middle of each side), the ceiling in over the rows with its lamps, its lip.
+    b, z, w = _ARC_BACK, _ARC_TOP, _ARC_WALL
+    put("slab", [(b, z), (w, z)], step=24.0)
+    put("boxFront", [(w, z), (w, z + 7.6)], step=24.0)
+    put("cream", [(w, z + 7.6), (w, _ARC_CEIL)], step=24.0)
+    put("plaster", [(w, _ARC_CEIL), (_ARC_LIP, _ARC_CEIL)], spots=14.0)
+    put("cream", [(_ARC_LIP, _ARC_CEIL), (_ARC_LIP, 74.5)])
+    put("boxFront", [(_ARC_LIP + 0.3, 74.5), (_ARC_LIP + 0.3, 79.0)], step=24.0)
+    put("black", [(w, 79.0), (w, _ARC_ROOF)], step=24.0)
+    # The big blue duct round under the trusses.
+    d = 133.0
+    put("boxFront", [(d, 75.6), (d, 79.6), (d + 4.4, 79.6), (d + 4.4, 75.6), (d, 75.6)], step=24.0)
+    return out
+
+
+def _arc_rooms():
+    return [
+        {
+            "span": ("ring",), "D": (_ARC_SUITE + 0.5, 117.0), "z": (23.4, 30.3), "every": 14.5, "gaps": _arc_gaps(_ARC_SUITE, 3.2), "rows": 2, "step": 0.6, "kind": "dark", "ceilD": _ARC_FRONT + 0.5, "mats": ("suiteWall", "suiteWall", "slab"), "postW": 0.5, "ends": "plaster", "lights": 2, "lit": 0.8, "counter": False,
+        },
+    ]
+
+
+def _arc_blocks():
+    chair = {"seatW": 1.72, "mats": ("riser", "black"), "stepMat": "concreteL", "foot": 0.0, "aisles": (-29.0, 0.0, 29.0), "aisleW": 4.0}
+
+    def cut(front, rows, pitch):
+        # (Its rows as wide as the corners' flats leave room for.)
+        out = []
+        for r in range(rows + 1):
+            y = front + r * pitch
+            w = min(47.0, 98.3 - y - 1.2)
+            out.append((r * pitch, -w, w))
+        return out
+
+    out = [
+        # Across from TV's side: six rows, behind the table and the benches.
+        {**chair, "at": (47.0, 25.0 - 38.9), "face": 90, "w": 94.0, "ends": cut(38.9, 6, 2.62), "rows": 6, "pitch": 2.62, "z0": 0.3, "rise": 0.36, "kind": "third"},
+        # On it: three nearly level, then five as steep as the stand's own.
+        {**chair, "at": (47.0, 25.0 + 36.2), "face": 270, "w": 94.0, "ends": cut(36.2, 3, 2.68), "rows": 3, "pitch": 2.68, "z0": 0.3, "rise": 0.1, "kind": "third"},
+        {**chair, "at": (47.0, 25.0 + 44.24), "face": 270, "w": 94.0, "ends": cut(44.24, 5, 2.66), "rows": 5, "pitch": 2.66, "z0": 0.62, "rise": 0.42, "kind": "fourth"},
+    ]
+    # Two rows behind each basket, a way through the middle for the players.
+    for s in (-1, 1):
+        for a, b in ((-35.0, -8.4), (8.4, 32.0)):
+            y = 25.0 + s * (a + b) / 2
+            out.append({**chair, "at": (47.0 + s * 52.2, y), "face": 180.0 if s > 0 else 0.0, "w": b - a, "rows": 2, "pitch": 2.6, "z0": 0.25, "rise": 0.35, "kind": "third", "aisles": ()})
+    return out
+
+
+def _arc_plan(D):
+    a, b = _arc_v(0, D), _arc_v(1, D)
+    return [(0.0, a[1]), a, b]
+
+
+ARCO = {
+    "SIDE_BACK": 32.6,
+    "END_BACK": 9.9,
+    "RC": 20.0,
+    "FACETS": _ARC_FACETS,
+    "SEAT_W": 1.72,
+    "WALL": "plain",
+    "SEAT": "#6b1f22",
+    "SEAT_UPPER": "#24408f",
+    "SEAT_THIRD": "#2c4068",
+    "SEAT_FOURTH": "#2c4068",
+    "SEAT_FIFTH": "#8f2418",
+    "TRIM": "#7a1a1e",
+    "CREAM": "#aeaca4",
+    "PLASTER": "#8f8d86",
+    "SLAB": "#85837c",
+    "TREAD": "#6f6d67",
+    "RISER": "#4a4a4c",
+    "STEPS": "#98948a",
+    "BOX_FRONT": "#20305c",
+    "SUITE_WALL": "#8f6238",
+    "TUNNEL_WALL": "#4b4a48",
+    "STEEL": "#425689",
+    "GOLD": "#c3b246",
+    "WOOD_LIGHT": "#a58448",
+    "CEIL": "#a3a29e",
+    "HOUSE": 0.12,
+    "ROOF": "grid",
+    "ROOF_Z": _ARC_ROOF,
+    "CATWALK_Z": 77.0,
+    "GRID": {
+        "x": (), "y": (), "out": (_arc_v(1, _ARC_WALL)[0], _arc_v(0, _ARC_WALL)[1]), "plan": _arc_plan(_ARC_WALL),
+        "foot": 84.5, "top": 101.0, "chord": (1.3, 1.3), "web": (0.6, 0.6), "webMat": "steel", "purlins": (15.2, 0.4, 0.8, 95.0), "piece": 62.0,
+        "skew": {"every": 29.0, "post": (0.8, 0.8)},
+        "walks": [
+            *(((-75.0, s * 72.0), (75.0, s * 72.0), 77.4, 84.0, 4.0, 11.0) for s in (-1, 1)),
+            *(((s * 75.0, -72.0), (s * 75.0, 72.0), 77.4, 84.0, 4.0, 11.0) for s in (-1, 1)),
+            *(((sx * 75.0, sy * 72.0), (sx * 9.0, sy * 8.6), 77.4, 81.0, 3.4, 12.0) for sx in (-1, 1) for sy in (-1, 1)),
+            # (Another across each corner, over the upper level's front.)
+            *(((sx * 124.0, sy * 63.0), (sx * 69.0, sy * 124.0), 77.4, 82.6, 3.4, 11.0) for sx in (-1, 1) for sy in (-1, 1)),
+        ],
+        "floods": {"at": [(58.0, 74.5, 77.5, 4, 6.5), (30.0, 74.5, 77.5, 2, 6.0), (50.0, 120.0, 78.5, 6, 6.5), (108.0, 20.0, 78.5, 1, 0.0), (108.0, 56.0, 78.5, 1, 0.0)], "power": 1.0},
+        "glow": (70.0, 230.0, 220.0, 4.0),
+        "lamps": (), "lampZ": 80.0,
+    },
+    "SPEAKERS": [],
+    "FLOOR_RING": "riser",
+    "FLOOR_OUT": 8.0,
+    "BANNERS_BACK": 0.0,
+    "BANNERS_END": 47.0 + 70.0,
+    "BANNERS_END_Z": 74.0,
+    "BANNERS_NEXT": 47.0 - 70.0,
+    "DECKS": {
+        "at": {"ribbon": _ARC_FRONT, "ribbons": [(30.9, 34.5), (30.9, 34.5)], "upper": (_ARC_UP["front"], 32.6), "top": (_ARC_WALL, 73.0)},
+        "bends": True,
+        "aisleW": 4.2,
+        "stepLights": False,
+        "decks": _arc_decks(),
+        "rooms": _arc_rooms(),
+        "strips": _arc_strips(),
+        "blocks": _arc_blocks(),
+    },
+}
+ARENAS["arco"] = ARCO
+
+
 # COLEMAN COLISEUM, Tuscaloosa (1968), the University of Alabama's - and, in
 # grey, one of the buildings a school with 15,000 to 18,000 seats plays in
 # (bowlData.ts COLLEGE_BOWLS). Measured (2026-12-26) off ten photos from its
