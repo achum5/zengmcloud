@@ -816,9 +816,8 @@ export const finishFor = (
 //
 // (How much of it is his own man, at the least and the most.)
 const MADE_OWN: [number, number] = [0.5, 0.78];
-// (The arm let go of its own way so long after the ball, over so long, ms.)
+// (The arm let go of its own way so long after the ball, ms.)
 const ARM_AFTER = 50;
-const ARM_OVER = 150;
 // (The ball brought up as late as men do: his arm there this long behind the
 // shot's keys, at the most, this long before it goes - half as much by twice
 // that - ms.)
@@ -826,12 +825,18 @@ const ARM_LATE = 90;
 const ARM_LATE_AT = 200;
 const SHOT_ARM: (keyof Pose)[] = ["shN", "elN", "abN", "wrN", "elbowN"];
 const OFF_ARM: (keyof Pose)[] = ["shF", "elF", "abF", "wrF", "elbowF"];
+const ARMS = [...SHOT_ARM, ...OFF_ARM];
 // (Which shots are made this way: which of a man's arms are the shot's own up
 // to its going - a hook's other one held up between the ball and his man - and
-// how late they come up.)
-type Made = { arms: (keyof Pose)[]; late: number };
-const MADE_FLOAT: Made = { arms: SHOT_ARM, late: ARM_LATE };
-const MADE_HOOK: Made = { arms: [...SHOT_ARM, ...OFF_ARM], late: 0 };
+// how late they come up; and over how long they go over to the filmed men's
+// after it, ms.)
+type Made = { arms: (keyof Pose)[]; late: number; over: number };
+const MADE_FLOAT: Made = { arms: SHOT_ARM, late: ARM_LATE, over: 150 };
+const MADE_HOOK: Made = {
+	arms: [...ARMS, "free"],
+	late: 0,
+	over: 230,
+};
 export const MADE = new Map<AnimName, Made>([
 	["floater", MADE_FLOAT],
 	["floaterKick", MADE_FLOAT],
@@ -889,11 +894,26 @@ const madeFrom = (
 		);
 	};
 	const fall = span.down / Math.max(1e-6, land - release);
-	const mixed = (m: Keys, n: Keys, u: number): Pose => {
+	// (His arms come down as quick as the filmed men's did, however long he is
+	// up there after it: how far on that is.)
+	const armsOn = (fin: Finish, u: number): number => {
+		const ms = ((fin.marks.land - fin.marks.release) * 1000) / fin.fps;
+		return Math.min(
+			1,
+			u + Math.max(0, u - release) * Math.max(0, span.down / ms - 1),
+		);
+	};
+	const mixed = (
+		m: Keys,
+		n: Keys,
+		u: number,
+		v = u,
+		out = { ...between(m, u)[0] },
+		fields = SAYS,
+	): Pose => {
 		const [p0, p1, pw] = between(m, u);
-		const [q0, q1, qw] = between(n, u);
-		const out = { ...p0 };
-		for (const f of SAYS) {
+		const [q0, q1, qw] = between(n, v);
+		for (const f of fields) {
 			out[f] =
 				(p0[f] + (p1[f] - p0[f]) * pw) * share +
 				(q0[f] + (q1[f] - q0[f]) * qw) * (1 - share);
@@ -902,8 +922,11 @@ const madeFrom = (
 	};
 	const at = (u: number): Pose => {
 		const out = mixed(x.keys, y.keys, u);
+		if (u > release) {
+			mixed(x.keys, y.keys, armsOn(a, u), armsOn(b, u), out, ARMS);
+		}
 		const w =
-			u <= release ? 0 : smooth(((u - release) * fall - ARM_AFTER) / ARM_OVER);
+			u <= release ? 0 : smooth(((u - release) * fall - ARM_AFTER) / made.over);
 		if (w < 1) {
 			const arm = keyedSmooth(own, u < release ? late(u) : u);
 			for (const f of made.arms) {

@@ -277,6 +277,9 @@ export type Settings = {
 	legsW?: number;
 	closeBand?: number;
 	closeKeep?: number;
+	// (Whether each defender steps by what he has seen so far, by his ratings: 0,
+	// all of it as it happens - reads.ts.)
+	reads?: number;
 	// (How hard the man on the man with it is kept to staying on him as NBA
 	// ones did - onBall.ts; ON_BALL_W if unsaid, 0 off - and his band.)
 	onBallW?: number;

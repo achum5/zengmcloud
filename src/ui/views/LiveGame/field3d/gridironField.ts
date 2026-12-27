@@ -1,38 +1,18 @@
 import { bowlMatrix } from "../court3d/bowlData.ts";
 import type { PicSource } from "../court3d/canvases.ts";
-import type { Lamps } from "../court3d/lamps.ts";
 import type { Venue } from "../court3d/scene.ts";
 import type { FieldStyle } from "./fieldPaint.ts";
 import type { GridironBall } from "./gridiron.ts";
 import { type GridironBowl, makeBowl } from "./gridironBowl.ts";
 import { type GridironGear, makeGear } from "./gridironGear.ts";
+import { CASTS, LIGHTS } from "./gridironLights.ts";
+import type { Sticks } from "./gridironSticks.ts";
 import { makeTurf, type Turf } from "./gridironTurf.ts";
 
 // WHERE FOOTBALL IS PLAYED, as the court's engine takes a place that isn't its
 // arena (see court3d/scene.ts Venue): the field and the stadium drawn first,
 // on the graphics card, how near each of it is kept; then the men on it, lit
 // by its lights, their shadows lying on the grass.
-
-// The banks of lights over both sidelines: every man lit from high on the
-// camera's side, and from behind by the ones across the field - along his
-// helmet and his shoulders - with the green of the grass coming up at him.
-const LIGHTS: Lamps = {
-	lamps: [
-		{ way: [-0.42, 0.62, 0.72], color: [0.75, 0.76, 0.78] },
-		{ way: [0.5, -0.66, 0.6], color: [0.5, 0.53, 0.58] },
-	],
-	roof: [0.29, 0.31, 0.35],
-	floor: [0.14, 0.18, 0.1],
-	front: [0.14, 0.14, 0.15],
-};
-// ... and so his shadows: away from each, longer the lower it is.
-const CASTS = {
-	ways: [
-		[0.46, -0.62],
-		[-0.5, 0.52],
-	],
-	alpha: 0.52,
-} as const;
 
 export type GridironPlace = {
 	style: FieldStyle;
@@ -46,6 +26,8 @@ export const gridironVenue = (
 	place: GridironPlace,
 	// (The ball this frame: in a man's hands, or on its own.)
 	ballNow: () => GridironBall | undefined,
+	// (The chain crew's poles, where they are.)
+	sticksNow?: () => Sticks | undefined,
 ): Venue => {
 	const made = new WeakMap<
 		WebGL2RenderingContext,
@@ -73,7 +55,7 @@ export const gridironVenue = (
 			return (
 				m.bowl.behind(cam) &&
 				m.turf.draw(gl, cam, view, ball?.at) &&
-				m.gear.draw(cam, view) &&
+				m.gear.draw(cam, view, sticksNow?.()) &&
 				m.bowl.draw(cam, view, H, t, ball)
 			);
 		},

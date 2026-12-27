@@ -260,6 +260,7 @@ import {
 	JUMPER,
 	v3,
 } from "./poses.ts";
+import type { HandGrip } from "./sculpt.ts";
 import {
 	type Brace,
 	type FootPlanner,
@@ -574,6 +575,8 @@ export type PlayerState = {
 	// His pose worked out already, by whoever moves him (another sport's
 	// men - see field3d gridiron.ts): what he is doing no matter here.
 	posed?: Posed;
+	// (And how each hand is held, with it: his right, his left.)
+	grips?: readonly [HandGrip, HandGrip];
 	// Where his feet are, as planned step by step (the new possession sim's
 	// men - see footsteps): on the floor, how far up, which way each points,
 	// how far up onto its toes. His legs reach for them (see poses.ts
@@ -6536,6 +6539,14 @@ const SPIN_OUT = 0.9;
 // (Of a 360: from his takeoff to the ball going up over his head - see the
 // dunk360's keys.)
 const SPIN_360: [number, number] = [0.15, 0.42];
+// (How far round he still is, down out of a finish: see Film round.)
+const roundYet = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const down = cameDown(tl, tr, t);
+	const round = (down?.film.round ?? 0) * (down?.w ?? 0);
+	return down?.act.mirror === true || down?.act.oneHand === "L"
+		? -round
+		: round;
+};
 const spinYawAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -6558,7 +6569,8 @@ const spinYawAt = (
 	}
 	const fell = fallOn(tr, t);
 	if (fell) {
-		return fallYaw(tl, tr, fell, t);
+		// (Down out of a finish into it, still as far round as that left him.)
+		return wrapAngle(fallYaw(tl, tr, fell, t) + roundYet(tl, tr, t));
 	}
 	// (A finish at the rim from film: his hips round as the filmed man's
 	// went - see moves/finish.ts.)
@@ -6574,13 +6586,9 @@ const spinYawAt = (
 						(a.mirror === true || a.oneHand === "L" ? -turn : turn),
 				);
 	}
-	const down = a?.anim === "spinMove" ? undefined : cameDown(tl, tr, t);
-	if (down?.film.round) {
-		const round = down.film.round * down.w;
-		return wrapAngle(
-			yawAt(tl, tr, t) +
-				(down.act.mirror === true || down.act.oneHand === "L" ? -round : round),
-		);
+	const round = a?.anim === "spinMove" ? 0 : roundYet(tl, tr, t);
+	if (round !== 0) {
+		return wrapAngle(yawAt(tl, tr, t) + round);
 	}
 	if (a?.anim !== "spinMove") {
 		return undefined;

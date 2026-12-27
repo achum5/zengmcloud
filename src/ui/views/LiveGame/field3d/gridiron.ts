@@ -11,10 +11,11 @@ import {
 	skeleton,
 } from "../court3d/poses.ts";
 import type { PicCanvas } from "../court3d/canvases.ts";
+import type { HandGrip } from "../court3d/sculpt.ts";
 import type { FieldMoment } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
 import type { FieldGear, FieldKit } from "./kit.ts";
-import { CHOPS, moveKind, type Move, poseOfMove } from "./poses.ts";
+import { CHOPS, gripsOf, moveKind, type Move, poseOfMove } from "./poses.ts";
 import {
 	ballOfMan,
 	type BlockStep,
@@ -135,6 +136,21 @@ const planted = (st: FieldPlayerState, body: Body, q: Pose): Posed => {
 	return { ...q, feetAt: [foot(sk.legR), foot(sk.legL)] };
 };
 
+// HIS HANDS as what he is doing has them (see poses.ts gripsOf): fists on the
+// run, open to block and to catch, loose stood about - and round a pole, the
+// chain crew's, their fingers closed on it.
+const handsOf = (st: FieldPlayerState): [HandGrip, HandGrip] =>
+	st.move === "holdPole" || st.arms?.move === "holdPole"
+		? ["hook", "hook"]
+		: gripsOf(
+				st.move,
+				st.ball,
+				st.arms?.move,
+				st.mirrored,
+				st.phase,
+				st.arms?.phase,
+			);
+
 // He as the engine has him: where he is, which way he faces, and his pose as
 // football's own moves have it, exactly as this moment is.
 export const gridironState = (
@@ -153,6 +169,7 @@ export const gridironState = (
 	moving: false,
 	holding: false,
 	posed: planted(st, body, poseOf(st)),
+	grips: handsOf(st),
 	...(st.mouth === undefined ? {} : { mouth: st.mouth }),
 });
 
