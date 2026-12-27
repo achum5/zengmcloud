@@ -7,8 +7,17 @@ import {
 } from "./director.ts";
 import { makeCamera, project, REPLAY_RIG } from "./camera.ts";
 import { ballSpot } from "./crewSense.ts";
-import { cameraCuts, whereIs } from "./evaluate.ts";
+import { ballDrawn } from "./ballTrue.ts";
+import {
+	armsDrawn,
+	bodyPoint,
+	cameraCuts,
+	evalPlayer,
+	whereIs,
+	withBody,
+} from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt, type Pt3, TOSS } from "./geometry.ts";
+import { bodyOf } from "./poses.ts";
 import { tipView } from "./tipOff.ts";
 
 const game = (gid: number): CourtTimeline => {
@@ -85,7 +94,7 @@ describe("the opening tip", () => {
 				),
 			);
 			assert.isAtLeast(clear.length, 1, `${gid}`);
-			const top = onPicture(at(toss + 520), {
+			const top = onPicture(at(tl.beats[0]!.actionStart), {
 				x: COURT_W / 2,
 				y: COURT_H / 2,
 				z: 10.8,
@@ -97,6 +106,77 @@ describe("the opening tip", () => {
 			const has = onPicture(at(won), ball);
 			assert.isAbove(has.x, 0.08);
 			assert.isBelow(has.x, 0.92);
+		}
+	});
+
+	// (Alex 2026-12-27: "The tip off is currently broken". The ball went from
+	// the official straight over to the man it was tipped to, both of them up
+	// under it with nothing in their hands.)
+	test("thrown up out of the official's hand, tipped off the hand of the man who wins it, and up to nobody else", () => {
+		for (const gid of [3, 8, 21]) {
+			const tl = game(gid);
+			const { toss } = shotOf(tl);
+			const tipped = tl.beats[0]!.actionStart;
+			const bodyFor = () => bodyOf();
+			const ballAt = (t: number) => ballDrawn(tl, t, bodyFor);
+			const gap = (pid: number, t: number) => {
+				const st = withBody(evalPlayer(tl, pid, t), bodyOf());
+				const sk = armsDrawn(st, bodyOf());
+				const b = ballAt(t);
+				return Math.min(
+					...[sk.armR, sk.armL].map((arm) => {
+						const p = bodyPoint(st, arm.end);
+						return Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z);
+					}),
+				);
+			};
+			// (His wrist: his palm is on the ball, half a foot nearer.)
+			assert.isBelow(gap(5, tipped), 0.75, `${gid}`);
+			assert.isAbove(gap(15, tipped), gap(5, tipped));
+			// Straight up over the middle till then, over the top of it, and no
+			// lower on its way than a hand has to go up for.
+			for (let t = toss + 40; t < tipped; t += 40) {
+				const b = ballAt(t);
+				assert.isBelow(Math.hypot(b.x - COURT_W / 2, b.y - COURT_H / 2), 0.1);
+			}
+			assert.isAbove(ballAt(tipped - 80).z, ballAt(tipped).z);
+			assert.isAbove(ballAt(tipped).z, 10);
+			// And back to a man of his own behind him.
+			const has = tl.ball.find((s) => s.kind === "hold")!;
+			assert.isTrue(has.kind === "hold" && has.pid < 10 && has.pid !== 5);
+		}
+	});
+
+	test("two of each team on the circle, a man of either side by side, and two back in their own half", () => {
+		for (const gid of [3, 8, 21]) {
+			const tl = game(gid);
+			const { toss } = shotOf(tl);
+			const men = [...tl.tracks.values()]
+				.filter(
+					({ pid }) =>
+						!JUMPERS.includes(pid) && evalPlayer(tl, pid, toss).shown,
+				)
+				.map(({ pid, team }) => ({ team, ...whereIs(tl, pid, toss) }));
+			const out = (p: Pt) => Math.hypot(p.x - COURT_W / 2, p.y - COURT_H / 2);
+			for (const team of [0, 1]) {
+				const his = men.filter((m) => m.team === team);
+				const near = his.filter((m) => out(m) < 9.5);
+				assert.lengthOf(near, 2);
+				assert.isAbove(Math.abs(near[0]!.y - near[1]!.y), 13);
+				const back = his.filter((m) => out(m) > 11);
+				assert.lengthOf(back, 2);
+				assert.isAbove(Math.abs(back[0]!.x - back[1]!.x), 7);
+			}
+			for (const edge of [-1, 1]) {
+				const pair = men.filter(
+					(m) => out(m) < 9.5 && Math.sign(m.y - COURT_H / 2) === edge,
+				);
+				assert.sameMembers(
+					pair.map((m) => m.team),
+					[0, 1],
+				);
+				assert.isBelow(Math.abs(pair[0]!.x - pair[1]!.x), 5.5);
+			}
 		}
 	});
 

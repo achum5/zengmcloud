@@ -1,6 +1,5 @@
 import type { Shot } from "./camera.ts";
 import { ballSpot } from "./crewSense.ts";
-import { tossedOut } from "./officials.ts";
 import type { ArenaShot, CourtTimeline } from "./director.ts";
 import { BALL_R, whereIs } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt, type Pt3, TOSS } from "./geometry.ts";
@@ -39,9 +38,8 @@ const OFF_FLOOR = 2;
 const MAN = 1.4;
 const BY = 3;
 // The moments it is judged by: so far through the way in (shares of it), the
-// later ones more - and the ball up, at the top of it.
+// later ones more - and as it is tipped.
 const LOOKS = [0.25, 0.5, 0.75, 0.9, 1];
-const APEX_MS = 520;
 // What it costs not to be side on to the two of them (square across the
 // floor: none), to have the better seen of the two hidden, the other one,
 // and the ball in the official's hands.
@@ -56,10 +54,6 @@ const ease = (u: number) => {
 	return v * v * (3 - 2 * v);
 };
 const mix = (from: number, to: number, u: number) => from + (to - from) * u;
-const halfway = (a: Pt, b: Pt): Pt => ({
-	x: (a.x + b.x) / 2,
-	y: (a.y + b.y) / 2,
-});
 
 const lensAt = (round: number, share: number): Pt3 & { tall: number } => {
 	const u = ease(share);
@@ -151,15 +145,16 @@ const lookOf = (tl: CourtTimeline, s: ArenaShot): TipLook => {
 		share,
 		them: jumpers.map((pid) => whereIs(tl, pid, t)),
 		men: [
-			// (Halfway out of there by the top of it.)
-			held ? TOSS : halfway(TOSS, tossedOut(tl, toss)),
+			// (Where he threw it up from still as they go up for it.)
+			TOSS,
 			...rest.map((pid) => whereIs(tl, pid, t)),
 		],
 		held,
 	});
+	const tipped = tl.beats[0]?.actionStart ?? toss;
 	const seen = [
 		...LOOKS.map((share) => at(mix(s.t0, toss - SET_MS, share), share, true)),
-		at(toss + APEX_MS, 1, false),
+		at(tipped, 1, false),
 	];
 	let round = 0;
 	let least = Infinity;
@@ -173,7 +168,7 @@ const lookOf = (tl: CourtTimeline, s: ArenaShot): TipLook => {
 	const look = {
 		round,
 		toss,
-		tipped: tl.beats[0]?.actionStart ?? toss,
+		tipped,
 		won: ballSpot(tl, s.t1),
 	};
 	looks.set(s, look);
