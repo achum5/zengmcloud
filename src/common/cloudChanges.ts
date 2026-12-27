@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2312,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: when a player catches a pass or takes a handoff and goes into a jump shot, he now plays all of it the way one real player did, from his run to the ball to his landing, instead of being put together from bits of several players. About 8 in 10 of those shots do so far.",
+	},
+	{
 		n: 2311,
 		date: "2026-12-27",
 		text: "Missed shots in 3D games come off the rim more like real ones. Long threes bounce out farther, a ball knocked loose in a crowd goes out to the teammate it was tipped to instead of him running in for it, and offensive rebounders keep moving away from the basket with it. Who gets each rebound is still decided by the game itself.",
