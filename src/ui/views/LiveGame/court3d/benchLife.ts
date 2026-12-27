@@ -26,6 +26,7 @@
 // at the same moment however it is got to (a replay, a seek, the frame
 // made ahead - see momentAt).
 
+import { clipFrom } from "./withinShot.ts";
 import type { CourtTimeline, Fx } from "./director.ts";
 import type { Blend } from "./evaluate.ts";
 import { switchedAt } from "./geometry.ts";
@@ -864,6 +865,11 @@ const reactionAt = (
 	let k0 = k1;
 	while (k0 > 0 && t - list[k0 - 1]!.t < RUN_BACK) {
 		k0--;
+	}
+	// (Of this clip's plays: see withinShot.ts clipFrom.)
+	const from = clipFrom(tl.clips, t);
+	while (k0 >= 0 && k0 <= k1 && list[k0]!.t < from) {
+		k0++;
 	}
 	let on: BenchDoing | undefined;
 	let busy = -Infinity;
