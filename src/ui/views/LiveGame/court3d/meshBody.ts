@@ -2987,6 +2987,10 @@ const stoodOf = (m: Mesh, local: Float32Array, bone: Uint8Array) => {
 		}
 	}
 	stoodIn.set(m, off);
+	// (Done with: some 2.4 MB, and on the card's court nobody else asks for
+	// it. Worked out again for whoever does.)
+	chestRest = undefined;
+	chestRestLocal = undefined;
 	return off;
 };
 // (And where his trunk alone carries each point - see skinned: for each of
