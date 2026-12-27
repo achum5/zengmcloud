@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2318,
+		date: "2026-12-27",
+		text: "Players in 3D games no longer freeze for a split second in the middle of a run and then jump ahead. A player who catches a pass on the run now slows down over his last steps and runs on out of it, instead of stopping dead on the spot.",
+	},
+	{
 		n: 2317,
 		date: "2026-12-27",
 		text: "Defenders contest jump shots in 3D games more like NBA players do. A defender's hand goes up sooner and right at the ball as the shooter lets it go, with a small, well-timed hop instead of a late, high jump. Makes, fouls and blocks are the same as before.",
