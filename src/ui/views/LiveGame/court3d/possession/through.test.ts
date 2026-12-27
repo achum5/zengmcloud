@@ -4950,52 +4950,61 @@ test("help on either stride keeps a clear moving cut connected to the pull-up", 
 	}
 });
 
-test("advance a moving cut to beat help on the next stride without moving pickup", () => {
-	const create = () => track([
-		{ ...run(0, 2100, 58, 48), from: { x: 58, y: 22 }, anim: "dribble", v1: 5.7 },
-		{ ...run(2100, 5200, 48, 22), anim: "dribble", v0: 5.7, v1: 4.8 },
-	]);
-	const free = create();
-	throughDrives(new Map([[1, free]]));
-	const crossing = free.moves[1]!.t0 + 400;
-	const x = spotAt(free, crossing).x;
-	const help = track([{
-		...run(crossing - 600, crossing + 600, x, x), anim: "shuffle",
-		from: { x, y: 14 }, to: { x, y: 26 },
-	}]);
-	help.team = 1;
-	help.pid = 2;
-	const drive = create();
-	const tracks = new Map([[1, drive], [2, help]]);
-	assert.strictEqual(throughDrives(tracks), 1);
-	const [first, last] = drive.moves;
-	assert.isAbove(first!.t0, 150);
-	assert.isBelow(last!.t0, free.moves[1]!.t0);
-	assert.strictEqual(first!.t1, last!.t0);
-	assert.strictEqual(last!.t1, 5200);
-	assert.strictEqual(last!.v1, 4.8);
-	assert.isAtLeast(runShape(26, (5200 - last!.t0) / 1000, last!.v0, last!.v1).vc, 11 - 1e-6);
-	for (let t = crossing - 600; t <= crossing + 600; t++) {
-		const a = spotAt(drive, t);
-		const b = spotAt(help, t);
-		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
-	}
-	assert.strictEqual(throughDrives(tracks), 0);
+for (const speed of [5.7, 16]) {
+	test(`advance a ${speed} ft/s cut to beat rotating help without moving pickup`, () => {
+		const create = () => track([
+			{ ...run(0, 2100, 58, 48), from: { x: 58, y: 22 }, anim: "dribble", v1: speed },
+			{ ...run(2100, 5200, 48, 22), anim: "dribble", v0: speed, v1: 4.8 },
+		]);
+		const free = create();
+		throughDrives(new Map([[1, free]]));
+		const crossing = free.moves[1]!.t0 + 400;
+		const x = spotAt(free, crossing).x;
+		const help = track([{
+			...run(crossing - 600, crossing + 600, x, x), anim: "shuffle",
+			from: { x, y: 14 }, to: { x, y: 26 },
+		}]);
+		help.team = 1;
+		help.pid = 2;
+		const drive = create();
+		const tracks = new Map([[1, drive], [2, help]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		const [first, last] = drive.moves;
+		assert.isAbove(first!.t0, 150);
+		assert.isBelow(last!.t0, free.moves[1]!.t0);
+		assert.strictEqual(first!.t1, last!.t0);
+		assert.strictEqual(last!.t1, 5200);
+		assert.strictEqual(first!.v1, speed);
+		assert.strictEqual(last!.v0, speed);
+		assert.strictEqual(last!.v1, 4.8);
+		if (speed > 11) {
+			// A longer brake than a sprint at the entry speed allows.
+			assert.isAbove(5200 - last!.t0, runMs(26, speed, speed, 1, 4.8));
+			assert.isAbove(26000 / (5200 - last!.t0), 11);
+		}
+		assert.isAtLeast(runShape(26, (5200 - last!.t0) / 1000, last!.v0, last!.v1).vc, 11 - 1e-6);
+		for (let t = crossing - 600; t <= crossing + 600; t++) {
+			const a = spotAt(drive, t);
+			const b = spotAt(help, t);
+			assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+		}
+		assert.strictEqual(throughDrives(tracks), 0);
 
-	// The earlier approach also needs a clear lane.
-	const at = (first!.t0 + first!.t1) / 2;
-	const trap = track([{
-		...run(at - 600, at + 600, 58, 58), anim: "shuffle",
-		from: { x: spotAt(drive, at).x, y: 15 }, to: { x: spotAt(drive, at).x, y: 27 },
-	}]);
-	trap.team = 1;
-	trap.pid = 3;
-	const blocked = create();
-	tracks.set(1, blocked);
-	tracks.set(3, trap);
-	assert.strictEqual(throughDrives(tracks), 0);
-	assert.deepEqual(blocked.moves, create().moves);
-});
+		// The earlier approach also needs a clear lane.
+		const at = (first!.t0 + first!.t1) / 2;
+		const trap = track([{
+			...run(at - 600, at + 600, 58, 58), anim: "shuffle",
+			from: { x: spotAt(drive, at).x, y: 15 }, to: { x: spotAt(drive, at).x, y: 27 },
+		}]);
+		trap.team = 1;
+		trap.pid = 3;
+		const blocked = create();
+		tracks.set(1, blocked);
+		tracks.set(3, trap);
+		assert.strictEqual(throughDrives(tracks), 0);
+		assert.deepEqual(blocked.moves, create().moves);
+	});
+}
 
 test("drive through late help at the actual entry pace of a fixed pickup", () => {
 	for (const duration of [1000, 1500]) {

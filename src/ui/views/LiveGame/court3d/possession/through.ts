@@ -4669,7 +4669,10 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					const room = starts[base]! - legs[base]!.t0 - DRIVE_SLACK - 1;
 					const distance = len(leg);
 					const exit = v1 ?? 0;
-					const duration = runMs(distance, Math.max(FAST_DRIVE, v0, exit), v0, 1, exit);
+					// A fast entry can brake gradually into pickup. Use the
+					// tracked bin edge to bound the search, then verify each
+					// candidate with its actual (unclamped) endpoint speeds.
+					const duration = runMs(distance, FAST_DRIVE, v0, 1, exit);
 					const lower = Math.max(starts[q]! - room, t1 - duration);
 					if (lower >= starts[q]!) {
 						return false;
