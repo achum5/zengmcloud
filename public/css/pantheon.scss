@@ -1,0 +1,259 @@
+// The Pantheon (views/Pantheon.tsx): blocks as wide as their rows of seats,
+// one on top of the other.
+.pantheon {
+	container-type: inline-size;
+	padding-bottom: 1rem;
+}
+.pantheon-level {
+	// A seat on the bottom level, and this level's next to it.
+	--pantheon-unit: min(4.4rem, (100cqi - 16px) / 7);
+	--pantheon-seat: calc(var(--pantheon-unit) * var(--pantheon-scale));
+	width: calc(var(--pantheon-seat) * var(--pantheon-across) + 16px);
+	margin: 0 auto -1px;
+	padding: 6px 0 8px;
+	background: var(--bs-tertiary-bg);
+	border: 1px solid var(--bs-border-color);
+	border-top-color: var(--bs-secondary-color);
+}
+.pantheon-level-0 {
+	--pantheon-across: 3;
+	--pantheon-scale: 1.4;
+}
+.pantheon-level-1 {
+	--pantheon-across: 4;
+	--pantheon-scale: 1.24;
+}
+.pantheon-level-2 {
+	--pantheon-across: 5;
+	--pantheon-scale: 1.16;
+}
+.pantheon-level-3 {
+	--pantheon-across: 6;
+	--pantheon-scale: 1.08;
+}
+.pantheon-level-4 {
+	--pantheon-across: 7;
+	--pantheon-scale: 1;
+}
+.pantheon-level-head {
+	display: flex;
+	justify-content: space-between;
+	padding: 0 8px;
+	font-size: 0.75rem;
+	b {
+		color: var(--bs-emphasis-color);
+	}
+	span {
+		color: var(--bs-secondary-color);
+	}
+}
+.pantheon-seats {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+}
+.pantheon-break {
+	flex-basis: 100%;
+	height: 0;
+}
+.pantheon-break-wide {
+	display: none;
+}
+.pantheon-seat {
+	flex: none;
+	width: var(--pantheon-seat);
+	padding: 5px 1px 1px;
+	font-size: 0.625rem;
+	line-height: 1.15;
+	text-align: center;
+	color: var(--bs-secondary-color);
+	text-decoration: none;
+	.pantheon-face {
+		width: 62%;
+		margin: 0 auto;
+	}
+	&:hover {
+		color: var(--bs-emphasis-color);
+	}
+}
+.pantheon-face {
+	aspect-ratio: 2 / 3;
+	overflow: hidden;
+	> * {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	img {
+		object-fit: contain;
+	}
+}
+.pantheon-active {
+	color: var(--bs-emphasis-color);
+	.pantheon-name {
+		font-weight: 700;
+	}
+}
+.pantheon-empty {
+	// As tall as one with a name and a rank under it.
+	padding-bottom: calc(2.3em + 1px);
+	color: var(--bs-border-color);
+	fill: currentcolor;
+	&:hover {
+		color: var(--bs-border-color);
+	}
+}
+.pantheon-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pantheon-rank {
+	color: var(--bs-secondary-color);
+}
+// With room for it the levels are twice as wide.
+@container (min-width: 820px) {
+	.pantheon-level {
+		--pantheon-unit: min(4.9rem, (100cqi - 28px) / 14);
+		width: calc(var(--pantheon-seat) * var(--pantheon-across) + 28px);
+	}
+	.pantheon-level-0 {
+		--pantheon-across: 5;
+		--pantheon-scale: 1.56;
+	}
+	.pantheon-level-1 {
+		--pantheon-across: 6;
+		--pantheon-scale: 1.56;
+	}
+	.pantheon-level-2 {
+		--pantheon-across: 10;
+		--pantheon-scale: 1.12;
+	}
+	.pantheon-level-3 {
+		--pantheon-across: 12;
+		--pantheon-scale: 1.06;
+	}
+	.pantheon-level-4 {
+		--pantheon-across: 14;
+		--pantheon-scale: 1;
+	}
+	.pantheon-level-head {
+		padding: 0 12px;
+	}
+	.pantheon-seat {
+		padding: 6px 3px 2px;
+		font-size: 0.72rem;
+	}
+	.pantheon-break-wide {
+		display: block;
+	}
+	.pantheon-break-narrow {
+		display: none;
+	}
+}
+
+// His place on it, on a player's page.
+.pantheon-player {
+	max-width: 66rem;
+	margin-bottom: 1rem;
+	container-type: inline-size;
+}
+.pantheon-place {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0.25rem 1rem;
+	margin-bottom: 0.25rem;
+}
+.pantheon-bar {
+	margin: 0 0.6rem;
+	border-left: 1px solid var(--bs-secondary-color);
+}
+.pantheon-table {
+	margin: 0;
+	td {
+		vertical-align: middle;
+		white-space: normal;
+	}
+}
+.pantheon-worth td {
+	white-space: normal;
+}
+.pantheon-num {
+	width: 1%;
+	text-align: right;
+	white-space: nowrap !important;
+}
+.pantheon-why {
+	display: flex;
+	flex-direction: column;
+	span {
+		font-size: 0.8rem;
+		color: var(--bs-secondary-color);
+	}
+}
+.pantheon-seasons {
+	display: flex;
+	gap: 2px;
+	max-width: 100%;
+	margin-top: 0.75rem;
+}
+.pantheon-season {
+	flex: 1 1 0;
+	min-width: 0;
+	max-width: 4rem;
+	display: flex;
+	flex-direction: column;
+	font-size: 0.7rem;
+	text-align: center;
+}
+.pantheon-season-bar {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	line-height: 1.15;
+	white-space: nowrap;
+}
+.pantheon-fill {
+	width: 100%;
+	min-height: 1px;
+	background: var(--bs-secondary);
+}
+.pantheon-fill-title {
+	background: var(--bs-link-color);
+}
+.pantheon-year {
+	color: var(--bs-secondary-color);
+}
+.pantheon-seasons-many .pantheon-season {
+	font-size: 0.55rem;
+}
+// (A long career's are too narrow for the words side by side.)
+.pantheon-seasons-many .pantheon-label {
+	writing-mode: vertical-rl;
+	rotate: 180deg;
+	padding-top: 2px;
+}
+@container (min-width: 700px) {
+	.pantheon-why {
+		display: grid;
+		grid-template-columns: 14rem 1fr;
+		span {
+			font-size: inherit;
+			color: inherit;
+		}
+	}
+	.pantheon-seasons {
+		gap: 8px;
+	}
+	.pantheon-seasons-many .pantheon-season {
+		font-size: 0.7rem;
+	}
+	.pantheon-seasons-many .pantheon-label {
+		writing-mode: horizontal-tb;
+		rotate: none;
+		padding: 0;
+	}
+}

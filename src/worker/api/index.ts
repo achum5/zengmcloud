@@ -599,6 +599,7 @@ import {
 	clearSpeedLog,
 } from "../core/collegeLevel/speedLog.ts";
 import { getPlayerAllTime } from "../util/allTimeRanks.ts";
+import { getPlayerPantheon } from "../util/pantheonPlayer.ts";
 import { getTradeTrees } from "../util/tradeTree.ts";
 import { getSeasonReview } from "../util/seasonReview.ts";
 import {
@@ -9673,6 +9674,7 @@ const api = {
 		getProspectReport,
 		getNightlyRecap,
 		getPlayerAllTime,
+		getPlayerPantheon,
 		getTradeTrees,
 		getSeasonReview,
 		getTeamColorsUI,

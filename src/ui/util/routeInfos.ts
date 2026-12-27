@@ -49,6 +49,8 @@ export const routeInfos = {
 	"/l/:lid/history/:season/:type": "history",
 	"/l/:lid/hall_of_fame": "hallOfFame",
 	"/l/:lid/hall_of_fame/:type": "hallOfFame",
+	"/l/:lid/pantheon": "pantheon",
+	"/l/:lid/pantheon/:season": "pantheon",
 	"/l/:lid/trading_cards": "cardSet",
 	"/l/:lid/trading_cards/:team": "cardSet",
 	"/l/:lid/trading_cards/:team/:season": "cardSet",
@@ -142,6 +144,8 @@ export const routeInfos = {
 	"/l/:lid/league_stats/:team/:teamOpponent/:playoffs": "leagueStats",
 	"/l/:lid/player/:pid": "player",
 	"/l/:lid/player/:pid/:level": "player",
+	// (His page at its Pantheon section: "current", or after a past season.)
+	"/l/:lid/player/:pid/pantheon/:pantheon": "player",
 	"/l/:lid/player_game_log/:pid": "playerGameLog",
 	"/l/:lid/player_game_log/:pid/:season": "playerGameLog",
 	"/l/:lid/player_game_log/:pid/:season/:page": "playerGameLog",
