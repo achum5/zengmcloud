@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2301,
+		date: "2026-12-27",
+		text: "3D players' heads are slightly smaller, about 8%, everywhere players are shown in 3D. Everybody still stands at his listed height, so the rest of him is a touch bigger, and long hair still falls on the shoulders the way it did.",
+	},
+	{
 		n: 2300,
 		date: "2026-12-27",
 		text: "3D Movement from Film (Test), still off by default: players no longer jerk their head and chest around. Defenders standing in their stance did it over 100 times a minute, real players about 5 times. A real player's upper body stays put while his hips turn under him, and now theirs does too.",

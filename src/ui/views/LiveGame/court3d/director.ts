@@ -45197,8 +45197,20 @@ const laidHere = <R>(
 		}
 		// (Played out by another builder, maybe: see KEPT OF HIS RUNS.)
 		forgetRuns(tl.tracks.values());
+		// (Nor anything else worked out of its men on the way here - as they
+		// were then, a hair off where they end up: men of its own, as another
+		// builder has them. Else the two halves on one builder come out a hair
+		// off the same two on two.)
 		const own = takeOff({
-			tl,
+			tl: {
+				...tl,
+				tracks: new Map(
+					[...tl.tracks].map(([pid, tr]): [number, Track] => [
+						pid,
+						trackOf(tr),
+					]),
+				),
+			},
 			from,
 			upTo: last ? undefined : lastLineOf(input, part) + 1,
 			...(input.handOn ? { goneOn: how } : {}),

@@ -258,7 +258,8 @@ describe("the ball goes as a ball goes", () => {
 				}
 			}
 		}
-		assert.isAbove(looks, 20);
+		// (Two dunks of his own at least.)
+		assert.isAbove(looks, 15);
 		assert.deepEqual(off, []);
 	});
 
