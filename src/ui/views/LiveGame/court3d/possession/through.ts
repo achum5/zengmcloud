@@ -4806,13 +4806,19 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						const a = legs[q - 1]!;
 						const b = legs[q]!;
 						if (a.v1 === undefined && b.v0 === undefined) {
-							// Reserve the braking stride's pickup speed before
-							// choosing the cut, even if only the pickup marked it.
-							const exitPeak = q === legs.length - 1 && pickupSpeed
-								? runShape(len(b), (b.t1 - b.t0) / 1000, 0, pickupSpeed).vc
+							// A neighboring pace belongs to both strides, even when
+							// marked only on the far side of the join.
+							const entry = q - 1 > first ? legs[q - 2]!.v1 : undefined;
+							const exit = q === legs.length - 1 ? pickupSpeed : legs[q + 1]!.v0;
+							const entryPeak = entry && a.v0 === undefined
+								? runShape(len(a), (a.t1 - a.t0) / 1000, entry, 0).vc
+								: Infinity;
+							const exitPeak = exit && b.v1 !== exit
+								? runShape(len(b), (b.t1 - b.t0) / 1000, 0, exit).vc
 								: Infinity;
 							speeds[q] = Math.min(
-								speeds[q]!, moveShape(a, len(a)).vc, moveShape(b, len(b)).vc, exitPeak,
+								speeds[q]!, moveShape(a, len(a)).vc, moveShape(b, len(b)).vc,
+								entryPeak, exitPeak,
 							);
 						}
 					}

@@ -6053,3 +6053,37 @@ test("straight pickup fallback respects both original stride peaks", () => {
 	assert.strictEqual(throughDrives(tracks), 0);
 	assert.deepEqual(blocked.moves, before);
 });
+
+test("a defended drive reads adjacent cut speeds from either stride", () => {
+	const help = track([{
+		...run(250, 1450, 52, 52), anim: "shuffle",
+		from: { x: 52, y: 14 }, to: { x: 52, y: 26 },
+	}]);
+	help.team = 1;
+	help.pid = 2;
+	for (const cut of [0, 1]) {
+		const drive = track([
+			{ ...run(0, 1300, 52, 42), anim: "dribble" },
+			{ ...run(1300, 2900, 42, 32), anim: "dribble" },
+			{ ...run(2900, 4400, 32, 22), anim: "dribble" },
+			{ ...run(4400, 4600, 22, 20.95), anim: "dribble", steady: true, v0: 5.7, v1: 4.8 },
+		]);
+		drive.moves[cut]!.v1 = 5.7;
+		drive.moves[cut + 1]!.v0 = 5.7;
+		const expected = structuredClone(drive);
+		assert.strictEqual(throughDrives(new Map([[1, expected], [2, help]])), 1);
+		assert.isAbove(expected.moves[1 - cut]!.v1!, 0);
+		for (const arrival of [true, false]) {
+			const partial = structuredClone(drive);
+			if (arrival) {
+				delete partial.moves[cut + 1]!.v0;
+			} else {
+				delete partial.moves[cut]!.v1;
+			}
+			const tracks = new Map([[1, partial], [2, help]]);
+			assert.strictEqual(throughDrives(tracks), 1);
+			assert.deepEqual(partial.moves, expected.moves);
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});
