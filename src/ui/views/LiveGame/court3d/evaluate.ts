@@ -398,6 +398,7 @@ import {
 	finishFor,
 	finishesNow,
 	filmTurnAt,
+	SAYS as SAID,
 	overAt,
 	finishesVersion,
 } from "./moves/finish.ts";
@@ -639,6 +640,9 @@ export type PlayerState = {
 	chest?: [number, number, number];
 	// Impulse in body coordinates during a contested finish (forward, left).
 	finishHit?: [number, number];
+	// Down out of a finish at the rim from film: how the filmed man has him,
+	// and how much (see downOf).
+	comesDown?: { q: Pose; w: number };
 	// How far up off the floor he is for his legs to hang loose under him (0
 	// on it, to 1 - see hanging): worked out from how high he is, if not said
 	// (his picture is made standing on the floor, and told).
@@ -3261,6 +3265,8 @@ const filmedKeys = (
 							ms,
 							before: off * ms,
 							after: (1 - land) * ms,
+							up: (release - off) * ms,
+							down: (land - release) * ms,
 							...(free !== undefined ? { free: p(free) } : {}),
 						},
 						Math.hypot(then.x - was.x, then.y - was.y) /
@@ -3283,6 +3289,48 @@ const filmedKeys = (
 // (How he comes in to it: his pace over this long before he leaves the
 // floor, ms.)
 const FINISH_PACE_MS = 250;
+// DOWN OUT OF A FINISH. A man comes down on legs that give, his arms on their
+// way down after the ball, and is a step or two getting back to what he does
+// next. So as his act ends the filmed man's landing goes on (see Film tail),
+// what he does next coming in over it over DOWN_MS: his feet his own steps'.
+// The film, how long since (ms) and how much of it there is still.
+const DOWN_MS = 420;
+type Down = { film: Film; act: Act; since: number; w: number };
+// (Off into something else before it is done, the rest of it goes over this
+// long, ms: not all at once.)
+const DOWN_CUT_MS = 180;
+const cameDown = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): Down | undefined => {
+	let cut = 1;
+	for (let k = lastT0(tr.acts, t); k >= 0; k--) {
+		const act = tr.acts[k]!;
+		if (act.flash || act.quiet) {
+			continue;
+		}
+		const since = t - act.t1;
+		if (since >= DOWN_MS) {
+			return undefined;
+		}
+		if (!filmable(act)) {
+			cut *= 1 - smooth01((t - act.t0) / DOWN_CUT_MS);
+			if (cut <= 0) {
+				return undefined;
+			}
+			continue;
+		}
+		if (since < 0) {
+			return undefined;
+		}
+		const film = filmedKeys(tl, tr, act, actAnimOf(tl, tr.pid, act));
+		return film?.tail
+			? { film, act, since, w: cut * (1 - smooth01(since / DOWN_MS)) }
+			: undefined;
+	}
+	return undefined;
+};
 // LOSING HIS FEET, from film (see moves/falls.ts): his poses through it,
 // worked out once an act; and how he has gone since it began.
 const fallen = new WeakMap<Act, ActKeys>();
@@ -6347,6 +6395,14 @@ const spinYawAt = (
 					yawAt(tl, tr, t) +
 						(a.mirror === true || a.oneHand === "L" ? -turn : turn),
 				);
+	}
+	const down = a?.anim === "spinMove" ? undefined : cameDown(tl, tr, t);
+	if (down?.film.round) {
+		const round = down.film.round * down.w;
+		return wrapAngle(
+			yawAt(tl, tr, t) +
+				(down.act.mirror === true || down.act.oneHand === "L" ? -round : round),
+		);
 	}
 	if (a?.anim !== "spinMove") {
 		return undefined;
@@ -20432,6 +20488,14 @@ const playerAt = (
 		moving: here.moving,
 		...now,
 	};
+	const down = shown && !plain ? cameDown(tl, tr, t) : undefined;
+	if (down) {
+		const q = keyedSmooth(down.film.tail!, down.since);
+		out.comesDown = {
+			q: down.act.mirror === true || down.act.oneHand === "L" ? mirror(q) : q,
+			w: down.w,
+		};
+	}
 	if (leap?.rim && now.z > 0) {
 		// (Drawn from film, his hand over the rim as the game has it: see
 		// moves/finish.ts Over.)
@@ -25554,6 +25618,15 @@ const heldTo = (p: Pose, on: HoldOn | undefined): Posed =>
 		: p;
 // (He is on his way off a foot from this far through its time down.)
 const LEAVE_FROM = 0.4;
+// (Down out of a finish as the filmed man - see cameDown: all that film says of
+// him. How far he is tipped over his feet, and the like, is his own still.)
+const downInto = (p: Pose, to: Pose, w: number): Pose => {
+	const q = { ...p };
+	for (const k of SAID) {
+		q[k] += (to[k] - q[k]) * w;
+	}
+	return q;
+};
 const ownPoseOf = (st: PlayerState): Posed => {
 	const gone = st.carry ? { by: 0 } : undefined;
 	let own = gone || plain ? undefined : movePoses.get(st);
@@ -25562,6 +25635,9 @@ const ownPoseOf = (st: PlayerState): Posed => {
 			hanging(poseFor(st, gone), st.aloft ?? aloftAt(st.z)),
 			st,
 		);
+		if (st.comesDown) {
+			own = downInto(own, st.comesDown.q, st.comesDown.w);
+		}
 		if (!gone && !plain) {
 			movePoses.set(st, own);
 		}
