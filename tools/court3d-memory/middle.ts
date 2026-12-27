@@ -15,8 +15,8 @@
 // themselves are as they were.
 export type Held = { holder: string; most: number; line: number };
 
-// How near its line is too near to go by one game: this share of it (40 MB of
-// the plain 3D's 730 - a little more than one game is from the next).
+// How near its line is too near to go by one game: this share of it (37 MB of
+// the plain 3D's 680 - a little more than one game is from the next).
 const NEAR = 0.055;
 export const GAMES_MOST = 3;
 

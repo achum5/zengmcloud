@@ -37,6 +37,30 @@ describe("how a man goes up at the rim", () => {
 		}
 	});
 
+	test("a layup: up as long as NBA men are, the middle one and either side of it", () => {
+		// (Off film: 0.33 to 0.71 s, 0.57 the middle one.)
+		const airs: number[] = [];
+		for (const pace of [3, 9, 15]) {
+			for (const met of [0, 0.5, 1]) {
+				for (const inches of [74, 79, 83]) {
+					for (const leap of [0.2, 0.45, 0.8]) {
+						for (const a of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+							airs.push(
+								goesUp(man({ pace, met, inches, leap, draw: [a, 0.5, 0.5] }))
+									.air,
+							);
+						}
+					}
+				}
+			}
+		}
+		airs.sort((x, y) => x - y);
+		const at = (q: number) => airs[Math.floor(q * (airs.length - 1))]!;
+		assert.closeTo(at(0.5), 570, 40);
+		assert.isAbove(at(0.02), 330);
+		assert.isBelow(at(0.98), 760);
+	});
+
 	test("his move keeps its order, whatever its time", () => {
 		for (const kind of ["layup", "floater", "hook"] as const) {
 			for (const met of [0, 1]) {

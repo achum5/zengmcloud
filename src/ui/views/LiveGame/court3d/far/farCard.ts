@@ -234,8 +234,10 @@ export const makeFarCard = (
 	const made = new Set<number>();
 	const broken = new Set<number>();
 	const waits = new Map<Made, { buf: unknown; bytes: number }[]>();
-	const back = new Map<number, Uint8Array<ArrayBuffer>>();
-	const read = new Map<unknown, Uint8Array<ArrayBuffer>>();
+	// (What was read off the card: held only till it is taken, or as long as
+	// whoever asked for it holds what it was read into.)
+	const back = new WeakSet<Made>();
+	const read = new WeakMap<object, Uint8Array<ArrayBuffer>>();
 	let reads: { buf: unknown; bytes: number }[] = [];
 	const syncs = new Map<number, Made>();
 	const timing: ((ms: number) => void)[] = [];
@@ -874,12 +876,13 @@ export const makeFarCard = (
 		I[at + 7] = 0;
 		return s;
 	};
-	gl.getSyncParameter = (s: Made) => (back.has(s.id) ? SIGNALED : UNSIGNALED);
+	gl.getSyncParameter = (s: Made) => (back.has(s) ? SIGNALED : UNSIGNALED);
 	gl.getBufferSubData = (target: number, from: number, to: Uint8Array) => {
-		const data = read.get(buffers.get(target));
+		const buf = buffers.get(target) as object | undefined;
+		const data = buf && read.get(buf);
 		if (data) {
 			to.set(data.subarray(from, from + to.length));
-			read.delete(buffers.get(target));
+			read.delete(buf);
 		}
 	};
 
@@ -1015,9 +1018,9 @@ export const makeFarCard = (
 				const s = syncs.get(m.read.id);
 				syncs.delete(m.read.id);
 				if (s && !s.gone) {
-					back.set(s.id, m.read.data);
+					back.add(s);
 					const w = waits.get(s)?.[0];
-					if (w) {
+					if (w?.buf) {
 						read.set(w.buf, m.read.data);
 					}
 					waits.delete(s);

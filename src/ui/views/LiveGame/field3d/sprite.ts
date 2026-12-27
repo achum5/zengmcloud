@@ -634,6 +634,18 @@ const liftFor = (st: FieldPlayerState, s: Stepped): number => {
 };
 export const drawnLift = (st: FieldPlayerState, fine = false): number =>
 	liftFor(st, stepped(st, fine ? FINE : COARSE));
+// (Exactly, and a man no bigger than life - as the court's engine has him:
+// see gridiron.ts.)
+export const liftOfMan = (st: FieldPlayerState): number =>
+	liftFor(st, stepped(st, EXACT)) / FIGURE_SCALE;
+// The ball with a man of this build, exactly the way he has it (his own
+// frame), posed as poseOf has him.
+export const ballOfMan = (
+	st: FieldPlayerState,
+	body: Body,
+	pose: Pose,
+): HeldBall | undefined =>
+	st.ball ? ballFor(st, body, pose, stepped(st, EXACT), st.ball) : undefined;
 
 // The ball with him, the way he has it - just after he changed how, still
 // partway from the way he had it.

@@ -81,6 +81,7 @@ import {
 	shoeShapeOf,
 	TEE_HEM,
 } from "./meshBody.ts";
+import { OWN_KIT } from "./ownKit.ts";
 import { fingersOn, IN_HAND, palmDown } from "./bounce.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
 import { skinOf } from "./bodyShape.ts";
@@ -922,6 +923,7 @@ export const bigSheet = (
 	ppf0: number,
 	waist: number,
 ): BigSheet | undefined => {
+	const own = look.outfit || look.street ? undefined : look.own;
 	const warmup = look.outfit?.plain === true;
 	if (
 		(!look.jerseyNumber && !(warmup && (look.wordmark || look.crest))) ||
@@ -949,14 +951,23 @@ export const bigSheet = (
 		};
 	};
 	if (!mine.big) {
-		const cv = letterSheet(look, body, sizeOf(SHEET_BIG), aS, u0, warmup);
+		// (Another sport's uniform, lettered its own way: see ownKit.ts.)
+		const lay = () =>
+			own
+				? OWN_KIT?.letters(
+						own,
+						look.jerseyNumber,
+						look.lastName,
+						{ ...sizeOf(SHEET_BIG), H: body.H },
+						sheetCanvas,
+					)
+				: letterSheet(look, body, sizeOf(SHEET_BIG), aS, u0, warmup);
+		const cv = lay();
 		if (!cv) {
 			return undefined;
 		}
 		mine.big = cv;
-		relaid.set(cv, () =>
-			letterSheet(look, body, sizeOf(SHEET_BIG), aS, u0, warmup),
-		);
+		relaid.set(cv, lay);
 	}
 	const step = Math.round(Math.log(Math.max(6, ppf0)) / Math.log(1.25));
 	return {

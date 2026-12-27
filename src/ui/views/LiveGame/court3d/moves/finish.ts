@@ -30,7 +30,7 @@ import {
 import type { V3 } from "../poses.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=7";
+export const FINISHES_URL = "/img/moves/finishes.bin?v=8";
 // (What a filmed one is: a dunk, a man running another down from behind to
 // block it - the ball "let go" as his hand gets to it - or laid in.)
 export const DUNK = "dunk";
@@ -45,6 +45,12 @@ export type Film = {
 	turn: [number, number][];
 	// (A dunk: see overRim.)
 	over?: Over;
+	// DOWN OUT OF IT: his poses on from the end of the act, each so long after
+	// it (ms), and how far round he still is as it ends - as the filmed man
+	// went on out of his landing, whatever he does next coming in over it (see
+	// evaluate.ts comesDown).
+	tail?: Keys;
+	round?: number;
 };
 // OVER THE RIM. The game sends a man up at the rim where his own way of it
 // has the ball over it as he throws it down; the filmed man had his arm his
@@ -95,6 +101,10 @@ export type Marks = {
 export type Finish = {
 	name: string;
 	kind: string;
+	// Read off film whole, how he leans and all (see balancedAs).
+	whole?: true;
+	// (What he went up off, if it is known for sure.)
+	feet?: "two" | "left" | "right";
 	fps: number;
 	marks: Marks;
 	// How fast he came in to it (feet a second, our man's legs).
@@ -107,23 +117,38 @@ export type Finish = {
 	at: number[];
 	rows: Float32Array;
 };
-const PER = FIT.length + 1;
-export const poseAt = (fin: Finish, k: number): Pose =>
-	poseFrom(Array.from(fin.rows.subarray(k * PER, k * PER + FIT.length)));
+// What a frame says of him: his bones' angles (fit.ts), and the rest of how he
+// carries himself - his hips tipped, his ribs bent over on them, his neck.
+export const SAYS: (keyof Pose)[] = [
+	...FIT,
+	"hipTilt",
+	"sideBend",
+	"neckOn",
+	"neckBy",
+];
+const PER = SAYS.length + 1;
+export const poseAt = (fin: Finish, k: number): Pose => {
+	const o = k * PER;
+	const q = poseFrom(Array.from(fin.rows.subarray(o, o + FIT.length)));
+	for (let i = FIT.length; i < SAYS.length; i++) {
+		q[SAYS[i]!] = fin.rows[o + i]!;
+	}
+	return q;
+};
 export const turnedAt = (fin: Finish, k: number): number =>
-	fin.rows[k * PER + FIT.length]!;
+	fin.rows[k * PER + SAYS.length]!;
 
 // THE FILE (gzipped): a little JSON saying what is in it, then every pose's
 // numbers as whole ones (angles to a tenth of a degree, the rest to a
 // thousandth), each as it differs from the pose before - the low bytes of
 // all of them, then the high: as small as it squeezes.
 const FINE = new Set<string>(["wideN", "wideF", "toeN", "toeF"]);
-const SCALES = [...FIT.map((k) => (FINE.has(k) ? 1000 : 10)), 1000];
+const SCALES = [...SAYS.map((k) => (FINE.has(k) ? 1000 : 10)), 1000];
 export const packFinishes = (all: readonly Finish[]): Uint8Array => {
 	const head = new TextEncoder().encode(
 		JSON.stringify({
-			v: 1,
-			fit: FIT,
+			v: 2,
+			fit: SAYS,
 			finishes: all.map(({ rows, ...what }) => what),
 		}),
 	);
@@ -156,7 +181,7 @@ export const unpackFinishes = (bytes: Uint8Array): Finish[] => {
 	const head = JSON.parse(
 		new TextDecoder().decode(bytes.subarray(4, 4 + len)),
 	) as { v: number; fit: string[]; finishes: Omit<Finish, "rows">[] };
-	if (head.v !== 1 || head.fit.join() !== FIT.join()) {
+	if (head.v !== 2 || head.fit.join() !== SAYS.join()) {
 		throw new Error("finishes: not this one");
 	}
 	const lo = 4 + len;
@@ -220,6 +245,9 @@ export type Span = {
 	// act does not go through it evenly (see Act.clock).
 	before?: number;
 	after?: number;
+	// How long he really is up before it goes, and after it (ms).
+	up: number;
+	down: number;
 };
 // (Whether a filmed one hangs on the rim: his hands let go of it some
 // while after the ball went down - see Marks.)
@@ -235,6 +263,8 @@ const nearest = (fin: Finish, m = -Infinity): number => {
 	});
 	return k;
 };
+// (No further round than this as he lands, radians.)
+const ROUND_MOST = 0.7;
 // (No two poses nearer one another than this, ms.)
 const POSE_MS = 28;
 
@@ -274,6 +304,17 @@ export const keysOver = (fin: Finish, span: Span): Film => {
 							((i - land) / Math.max(1e-6, after)) * (1 - span.land);
 	const keys: Keys = [];
 	const turn: [number, number][] = [[0, 0]];
+	// (A whole one lands as far round as he did, no further than ROUND_MOST:
+	// the rest of it turned back before he is down.)
+	const down = fin.whole ? turnedAt(fin, nearest(fin, land)) : 0;
+	const back = down - Math.min(ROUND_MOST, Math.max(-ROUND_MOST, down));
+	const turnedBy = (k: number, i: number): number => {
+		const w = clamp((i - release) / Math.max(1, land - release));
+		const by = turnedAt(fin, k) - back * w * w * (3 - 2 * w);
+		return fin.whole && i >= land
+			? Math.min(ROUND_MOST, Math.max(-ROUND_MOST, by))
+			: by;
+	};
 	// (Where the act goes through it quicker than the film did, no more
 	// poses than it has time for.)
 	const least = POSE_MS / span.ms;
@@ -292,10 +333,11 @@ export const keysOver = (fin: Finish, span: Span): Film => {
 			// (Come round into it from square over his time on the floor,
 			// from the way the game has him facing as he goes into it.)
 			const w = Math.min(1, u / Math.max(1e-6, span.off));
-			turn.push([u, turnedAt(fin, k) * w * w * (3 - 2 * w)]);
+			turn.push([u, turnedBy(k, i) * w * w * (3 - 2 * w)]);
 		}
 	});
-	turn.push([1, 0]);
+	const round = fin.whole ? turn.at(-1)![1] : 0;
+	turn.push([1, round]);
 	// (From 0 to 1 whole: the first and last as they are at either end.)
 	const at = (u: number): Pose => {
 		for (let k = 1; k < keys.length; k++) {
@@ -304,7 +346,7 @@ export const keysOver = (fin: Finish, span: Span): Film => {
 				const [u1, p1] = keys[k]!;
 				const w = u1 > u0 ? Math.min(1, Math.max(0, (u - u0) / (u1 - u0))) : 1;
 				const out = { ...p0 };
-				for (const f of FIT) {
+				for (const f of SAYS) {
 					out[f] = p0[f] + (p1[f] - p0[f]) * w;
 				}
 				return out;
@@ -313,7 +355,18 @@ export const keysOver = (fin: Finish, span: Span): Film => {
 		return keys.at(-1)![1];
 	};
 	const inside = keys.filter(([u]) => u > 0 && u < 1);
-	return { keys: [[0, at(0)], ...inside, [1, at(1)]], turn };
+	const laid: Film = { keys: [[0, at(0)], ...inside, [1, at(1)]], turn };
+	if (fin.whole) {
+		const end = land + after;
+		laid.round = round;
+		laid.tail = [
+			[0, at(1)],
+			...fin.at.flatMap((i, k): Keys =>
+				i > end + 0.5 ? [[((i - end) * 1000) / fps, poseAt(fin, k)]] : [],
+			),
+		];
+	}
+	return laid;
 };
 
 // WHAT A FINISH IS, as either its own keys or a filmed one has it: off
@@ -401,7 +454,14 @@ const shapeOf = (at: (u: number) => Pose, span: Span, dunk: boolean): Shape => {
 };
 // (A filmed one's, worked out the first time it is wanted: laid over a
 // finish as the game has them - see poses.ts THE FINISH AT THE RIM.)
-const SPAN: Span = { off: 0.24, release: 0.6, land: 0.93, ms: 1009 };
+const SPAN: Span = {
+	off: 0.24,
+	release: 0.6,
+	land: 0.93,
+	ms: 1009,
+	up: 363,
+	down: 333,
+};
 const filmShapes = new WeakMap<Finish, Shape>();
 const shapeOfFilm = (fin: Finish): Shape => {
 	let s = filmShapes.get(fin);
@@ -409,6 +469,10 @@ const shapeOfFilm = (fin: Finish): Shape => {
 		const span = hangs(fin) ? { ...SPAN, free: 0.8 } : SPAN;
 		const { keys } = keysOver(fin, span);
 		s = shapeOf((u) => keyedAt(keys, u), span, fin.kind === DUNK);
+		if (fin.feet) {
+			s.two = fin.feet === "two";
+			s.left = fin.feet === "left";
+		}
 		filmShapes.set(fin, s);
 	}
 	return s;
@@ -585,7 +649,10 @@ const laidOver = (
 	const id = `${version} ${fin.name} ${anim} ${at.map((u) => u.toFixed(4)).join(" ")}`;
 	let film = laid.get(id);
 	if (!film) {
-		film = balancedAs(keysOver(fin, span), own);
+		film = keysOver(fin, span);
+		if (!fin.whole) {
+			film = balancedAs(film, own);
+		}
 		if (dunk) {
 			film.over = overRim(film, own, span, anim);
 		}
@@ -620,12 +687,32 @@ const PLAIN_DUNKS = new Set<AnimName>([
 	"dunk1Wing",
 ]);
 const PLAIN = new Set<AnimName>(["layup", "layupHop", "powerLayup"]);
+// (And those any whole one will do for: how he got it there is his own.)
+const WHOLE_ANY = new Set<AnimName>([...PLAIN, "layupClutch"]);
 // How much a man's pace in, against the filmed man's, counts beside that
 // (feet a second, for as much as a foot of the hands' way).
 const PACE_FOR = 15;
+// A whole one is played as near its own time as there is one for: how long he
+// is up before it goes, and after, against how long the filmed man was - so
+// much of a stretch or a squeeze of either (its logarithm), and so much of
+// a difference in his pace in (feet a second), for as much as a foot.
+const TIME_FOR = 0.35;
+const WHOLE_PACE_FOR = 7;
+// (None that came in this much faster or slower than he does, feet a second:
+// no fast break's layup for a man stood under the rim.)
+const WHOLE_PACE_OFF = 11;
+const offTime = (fin: Finish, span: Span): number => {
+	const { off, release, land } = fin.marks;
+	const ms = 1000 / fin.fps;
+	const up = Math.log(span.up / Math.max(1, (release - off) * ms));
+	const down = Math.log(span.down / Math.max(1, (land - release) * ms));
+	return (up / TIME_FOR) ** 2 + (down / TIME_FOR) ** 2;
+};
 // (Off the foot on the side of the hand he lays it in with, "the wrong
 // foot": men do now and then.)
 const INSIDE_FOOT = 0.7;
+// (Off both feet from one who went up off one, or the other way.)
+const OTHER_FEET = 1;
 
 // A finish of his (its anim, as it is drawn - his own way of it) over
 // `span`, come in at `pace`; `draw` (0-1) his luck of the draw, the same
@@ -663,13 +750,17 @@ export const finishFor = (
 		if (
 			fin.kind === BLOCK ||
 			(fin.kind === DUNK) !== dunk ||
-			hangs(fin) !== (span.free !== undefined)
+			hangs(fin) !== (span.free !== undefined) ||
+			(fin.whole === true && Math.abs(pace - fin.pace) > WHOLE_PACE_OFF)
 		) {
 			continue;
 		}
 		const s = shapeOfFilm(fin);
+		// (A whole one is a layup as a man laid it in, however he did: there
+		// is no wrong way for a plain one to go.)
+		const free = fin.whole === true && WHOLE_ANY.has(anim);
 		if (
-			s.two !== want.two ||
+			(s.two !== want.two && !free) ||
 			(dunk &&
 				(s.both !== want.both ||
 					Math.hypot(s.way[0] - want.way[0], s.way[1] - want.way[1]) >
@@ -682,13 +773,18 @@ export const finishFor = (
 			d += (s.hand[k]! - want.hand[k]!) ** 2;
 		}
 		const off = Math.sqrt(d / s.hand.length);
-		if (off > most) {
+		if (off > most && !free) {
 			continue;
 		}
 		const odds = Math.exp(
 			-((off / most) ** 2) -
-				((pace - fin.pace) / PACE_FOR) ** 2 -
-				(s.two || s.left === want.left ? 0 : INSIDE_FOOT),
+				((pace - fin.pace) / (fin.whole ? WHOLE_PACE_FOR : PACE_FOR)) ** 2 -
+				(fin.whole ? offTime(fin, span) : 0) -
+				(s.two !== want.two
+					? OTHER_FEET
+					: s.two || s.left === want.left
+						? 0
+						: INSIDE_FOOT),
 		);
 		fits.push([fin, odds]);
 		sum += odds;

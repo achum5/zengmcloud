@@ -46,6 +46,7 @@ import {
 	meshTurns,
 	turnNeck,
 	OVER_KIT_WEAR,
+	OWN_WEAR,
 	STREET_WEAR,
 	SHOE_PANEL,
 	SHOE_PART,
@@ -60,6 +61,7 @@ import { type Lamps, LIT_FLOATS, litBy } from "../lamps.ts";
 import {
 	KIT_CLOTH_OPT,
 	MESH_PAINT,
+	OWN_KIT_OPT,
 	meshFaceOf,
 	meshPaintOf,
 	REAL_CLOTH,
@@ -82,6 +84,7 @@ import {
 import { LOOK } from "./look.ts";
 import type { Body } from "../poses.ts";
 import type { ShoeArt } from "../shoeArt.ts";
+import { OWN_GARB, OWN_KIT } from "../ownKit.ts";
 import { STAFF_GARB, STAFF_WEAR, staffOpt } from "../staffWear.ts";
 import {
 	LAP_UNDER,
@@ -170,8 +173,10 @@ const FLAT_LIT = 0.8;
 // height): the lights over a floor are rows of lamps, not one - what is
 // near the floor keeps all of them off it, what is further up only some of
 // them, further apart. So much darker at his feet than CAST_ALPHA.
-const CAST_NEAR = 2.2;
-const CAST_TOP = 0.62;
+// (Out on a football field the lights are banks of them, far off to its sides:
+// all of him keeps them off the grass, his shadow as long as he is.)
+const CAST_NEAR = OWN_KIT ? 1.25 : 2.2;
+const CAST_TOP = OWN_KIT ? 1.9 : 0.62;
 // (The kinds of face that are his legs, hip to ankle: his trousers, when he
 // is in them.)
 const LEG_KINDS = MESH_KINDS.flatMap((k, i) =>
@@ -279,6 +284,9 @@ const CLOTH_UNDER = {
 	// arm further in - all of it down to where a short sleeve ends, none by
 	// his elbow: so far out to his side at rest, his arms out from it.)
 	loose: 0.03,
+	own: 0.022,
+	neck: 0.055,
+	collar: [0.742, 0.765],
 	arm: [0.165, 0.195],
 	in: 0.008,
 	thigh: 0.016,
@@ -940,7 +948,22 @@ ${out(modes, "	if (uMode <= 1) {\n")}	if (int(aMisc.x + 0.5) == ${NECK_K}) {
 			smoothstep(0.0, ${CLOTH_UNDER.in} * 100.0, face.z),
 			1.0 - smoothstep(${CLOTH_UNDER.waist[0]} * H, ${CLOTH_UNDER.waist[1]} * H, y.z)));
 	}
-	if (wears > 1.5 && (face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
+${
+	OWN_KIT
+		? `	// (In a sport's own top, all of his trunk, right up to its neck: that
+	// stands on pads, and his chest swells under it.)
+	if (abs(wears - ${OWN_WEAR}.0) < 0.5 && (face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
+		(${KIT_ON.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")})) {
+		under = max(under, mix(${CLOTH_UNDER.own}, ${CLOTH_UNDER.neck}, smoothstep(0.68 * H, 0.7 * H, y.z)));
+	}
+	if (abs(wears - ${OWN_WEAR}.0) < 0.5 && int(aMisc.x + 0.5) == ${NECK_K}) {
+		// (And the foot of his neck, inside its collar.)
+		under = max(under, ${CLOTH_UNDER.neck} *
+			(1.0 - smoothstep(${CLOTH_UNDER.collar[0]} * H, ${CLOTH_UNDER.collar[1]} * H, y.z)));
+	}
+`
+		: ""
+}	if (wears > 1.5 && (face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
 		(${SLEEVE_KINDS.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")})) {
 		// (His shoulders and his arms down the sleeves of whatever else he
 		// wears.)
@@ -1054,7 +1077,7 @@ uniform int uReal;
 out vec4 oCol;
 // The color of his garb g from inside (see drawMan).
 vec3 insideOf(int g) {
-	return g == ${GARB.shorts} || g == ${STAFF_GARB.trousers}
+	return g == ${GARB.shorts} || g == ${STAFF_GARB.trousers}${OWN_KIT ? ` || g == ${OWN_GARB.legs}` : ""}
 		|| (g >= ${STREET_BOTTOM_GARB[0]} && g < ${STREET_BOTTOM_GARB[1]})
 		? uP[C_SHORTS].rgb
 		: g == ${GARB.thigh}
@@ -2893,12 +2916,14 @@ const printOf = (m: Mesh): Int16Array => {
 // A PLAYER'S STREET CLOTHES ONTO THE CARD (see StreetPoints): a top and a
 // bottom of them, the first time a man is in them - his body in them at
 // its finest, his coarser bodies in them to come (see streetSoon).
+// (And a sport's own uniform the same way: see ownKit.ts.)
+const putOnLate = (wear: number) => inStreetWear(wear) || wear === OWN_WEAR;
 const streetReady = (gl: WebGL2RenderingContext, g: MenGl, wear: number) => {
-	if (g.wears[wear] || !inStreetWear(wear)) {
+	if (g.wears[wear] || !putOnLate(wear)) {
 		return;
 	}
 	const m = meshData();
-	if (!m?.street) {
+	if (!(wear === OWN_WEAR ? m?.own : m?.street) || !m) {
 		return;
 	}
 	const s = g.street ?? {
@@ -2961,7 +2986,7 @@ const streetSent = (
 	}
 	if (size !== was) {
 		for (let w = 0; w < g.wears.length; w++) {
-			if (inStreetWear(w)) {
+			if (putOnLate(w)) {
 				for (const l of g.wears[w] ?? []) {
 					l.at = (l.at / was) * size;
 					l.clothAt = (l.clothAt / was) * size;
@@ -3021,7 +3046,7 @@ const streetSoon = (gl: WebGL2RenderingContext, g: MenGl) => {
 // (The points a man in this is drawn with: a player's street clothes' once
 // they are on the card - see streetReady.)
 const setOf = (g: MenGl, wear: number): PointSet =>
-	g.street && inStreetWear(wear) && g.wears[wear] ? g.street : g;
+	g.street && putOnLate(wear) && g.wears[wear] ? g.street : g;
 // THE REST OF HIM ONTO THE CARD: his finest body and his reflection, the
 // first time either is drawn. A phone's game never does - his finest is for a
 // man who all but fills the picture (see LOD_TALL), its floor reflects nobody
@@ -3883,7 +3908,9 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 				? streetOpt(look)
 				: man.wear === 1
 					? KIT_CLOTH_OPT
-					: face.opt,
+					: man.wear === OWN_WEAR
+						? OWN_KIT_OPT
+						: face.opt,
 	);
 	put("uSee", man.see, 3);
 	put("uLamps", man.lit);
