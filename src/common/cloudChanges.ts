@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2306,
+		date: "2026-12-27",
+		text: "Highlight stories are now saved. Every game's Story button keeps working for as long as its box score is saved, instead of disappearing after a week. Choose which games keep theirs with Auto-Save Stories in League Settings, next to Auto-Save Replays, with separate choices for college. Stories already gone can't come back. Also fixed: some highlight clips failing in their first second.",
+	},
+	{
 		n: 2305,
 		date: "2026-12-27",
 		text: "3D Movement from Film (Test), still off by default: under the basket, players box out and fight for position the way real ones do, up on their feet with their hands on the man in front, instead of throwing an arm in the air and folding over. They also go straight from what they were doing into a box out or a screen, without standing up in between.",
