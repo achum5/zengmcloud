@@ -15,6 +15,8 @@ import {
 	finishesNow,
 	finishFor,
 	keysOver,
+	MADE,
+	madeFor,
 	poseAt,
 	setFinishes,
 	turnedAt,
@@ -96,6 +98,36 @@ describe("finishes at the rim from film", () => {
 			seen.add(a!.turn.map(([, x]) => x.toFixed(3)).join());
 		}
 		expect(seen.size).toBeGreaterThan(5);
+	});
+
+	// A floater or a hook, there being no film of one: a body made for him out
+	// of two filmed men's, a new one each time, the arm he shoots with the
+	// shot's own as it goes - and down again after it, not held up there.
+	test("one made for a shot there is no film of", () => {
+		for (const anim of MADE.keys()) {
+			const move = ANIMS[anim];
+			const own = move.kind === "act" ? move.keys : [];
+			const atRelease = keyedSmooth(own, SPAN.release);
+			const seen = new Set<string>();
+			let dropped = 0;
+			let n = 0;
+			for (let d = 0.01; d < 1; d += 0.02) {
+				const film = madeFor(anim, SPAN, 12, 0.4, d)!;
+				expect(film).toEqual(madeFor(anim, SPAN, 12, 0.4, d));
+				seen.add(film.turn.map(([, x]) => x.toFixed(3)).join());
+				expect(film.keys[0]![0]).toBe(0);
+				expect(film.keys.at(-1)![0]).toBe(1);
+				const q = film.keys.find(([u]) => Math.abs(u - SPAN.release) < 1e-9)!;
+				expect(q[1].shN).toBeCloseTo(atRelease.shN, 0);
+				expect(q[1].elN).toBeCloseTo(atRelease.elN, 0);
+				const handAt = (u: number) =>
+					skeleton(body, keyedSmooth(film.keys, u)).armR.end.u;
+				dropped += handAt(SPAN.land) < handAt(SPAN.release) - 1 ? 1 : 0;
+				n += 1;
+			}
+			expect(seen.size).toBeGreaterThan(40);
+			expect(dropped / n).toBeGreaterThan(0.8);
+		}
 	});
 
 	// Laid over an act: the whole of it, start to end, turned from the way

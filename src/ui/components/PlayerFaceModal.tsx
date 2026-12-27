@@ -840,6 +840,8 @@ export const FaceEditorModal = ({
 	name,
 	onHide,
 	onSave,
+	season,
+	tid,
 }: {
 	colors: [string, string, string] | undefined;
 	// The photo currently set on the player, if any. Shown beside the face so
@@ -849,6 +851,9 @@ export const FaceEditorModal = ({
 	// The player's current face, or undefined if he only ever had an image.
 	initialFace: FaceConfig | undefined;
 	jersey: string | undefined;
+	// Whose uniform that is and from when (see PlayerPicture), if anybody's.
+	season?: number;
+	tid?: number;
 	name: string;
 	onHide: () => void;
 	// Whether it went in - if not, this stays open to try again.
@@ -880,7 +885,13 @@ export const FaceEditorModal = ({
 						<div className="d-flex d-md-block gap-3 justify-content-center">
 							<div className="player-face-preview">
 								{face ? (
-									<PlayerPicture colors={colors} face={face} jersey={jersey} />
+									<PlayerPicture
+										colors={colors}
+										face={face}
+										jersey={jersey}
+										season={season}
+										tid={tid}
+									/>
 								) : null}
 							</div>
 							{imgURL ? (

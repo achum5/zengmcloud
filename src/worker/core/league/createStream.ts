@@ -98,6 +98,7 @@ import createCollegePlayers from "../college/createCollegePlayers.ts";
 import getRealTeamPlayerData from "./create/getRealTeamPlayerData.ts";
 import createGameAttributes from "./createGameAttributes.ts";
 import initRandomDebutsForRandomPlayersLeague from "./initRandomDebutsForRandomPlayersLeague.ts";
+import { putPastLooks } from "./realTeamInfoNow.ts";
 import setRepeatSeason from "./setRepeatSeason.ts";
 import processPlayerNewLeague from "./processPlayerNewLeague.ts";
 import { getCurrentContract } from "../../../common/contracts.ts";
@@ -2240,6 +2241,8 @@ const afterDBStream = async ({
 				realTeamLooks(realTeamInfo, t.srID, gameAttributes.season),
 			);
 		}
+		// And the seasons gone by, in theirs.
+		await putPastLooks(realTeamInfo);
 		// And the national networks, trophy and shoes it lists (see
 		// applyRealNational, applyRealTrophy, applyRealShoes).
 		await applyRealNational(await getMetaAttribute("realNational"), (x) =>

@@ -90,6 +90,8 @@ const Lineups = ({
 							pics={pics}
 							colors={colors}
 							jersey={jersey}
+							season={season}
+							tid={tid}
 							scale={0.9}
 						/>
 					),

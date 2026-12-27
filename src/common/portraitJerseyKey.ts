@@ -18,6 +18,10 @@ export const portraitJerseyKey = (
 		: key;
 };
 
+// In the book in a picture's place: the team wore something else that season,
+// and no picture of it is known - the plain jersey, never today's.
+export const NO_PICTURE = -1;
+
 // Which pictures a face in this look (in this season, if not today's) wears
 // (worker/util/portraitJerseys.ts): its team's, if the face says which
 // (tid), or else the look's - an index into the book's skins.
@@ -29,5 +33,6 @@ export const portraitJerseyFor = (
 ): number | undefined => {
 	const at = (k: string) =>
 		(season === undefined ? undefined : byKey[`${k}@${season}`]) ?? byKey[k];
-	return (tid === undefined ? undefined : at(`${key}#${tid}`)) ?? at(key);
+	const i = (tid === undefined ? undefined : at(`${key}#${tid}`)) ?? at(key);
+	return i === NO_PICTURE ? undefined : i;
 };

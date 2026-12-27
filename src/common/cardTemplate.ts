@@ -195,10 +195,17 @@ export type CardSubject = {
 		imgURL?: string;
 		jersey?: string;
 		colors?: [string, string, string];
+		// The team whose uniform that is, and the season.
+		tid?: number;
+		season?: number;
 	};
 	// The uniform he is drawn in when it is not the one he wore last that
 	// season: the team that drafted him, or the team he left.
-	wear?: { colors: [string, string, string]; jersey?: string };
+	wear?: {
+		colors: [string, string, string];
+		jersey?: string;
+		tid?: number;
+	};
 	// The card's number in its set, when it has one.
 	card?: number;
 	// What makes it a special card, said on it ("2016 Most Valuable Player").

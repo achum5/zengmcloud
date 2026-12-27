@@ -78,8 +78,16 @@ export type HeldSpan =
 	| readonly [set: number, to: number, from: number, steps: number, on: number];
 
 // A time he plants himself to be run into: when he is, and how far each foot
-// is out from under him then (feet, for a man 6 ft 6 in).
-export type Brace = { at: number; wide: number };
+// is out from under him then (feet, for a man 6 ft 6 in). (Or sits into it to
+// throw his weight over with the ball: only so long about then, ms, neither
+// foot ever further out from under him than `reach`, feet - see
+// moves/thrown.ts.)
+export type Brace = {
+	at: number;
+	wide: number;
+	about?: number;
+	reach?: number;
+};
 // SET ON BOTH FEET, for a while: where he has them, the way he is turned on
 // them, when he should be on them and the latest he can come down on them -
 // and till when he stays on them.
@@ -2077,7 +2085,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const o0 = Math.min(box[2]!, on);
 				const o1 = Math.max(box[3]!, on);
 				const o = (o1 - o0) / 2;
-				if (o > BRACE_ON || Math.hypot(w + (a1 - a0) / 2, o) > BRACE_REACH) {
+				if (
+					o > BRACE_ON ||
+					Math.hypot(w + (a1 - a0) / 2, o) > (b.reach ?? BRACE_REACH)
+				) {
 					return false;
 				}
 				box[0] = a0;
@@ -2092,17 +2103,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			let on = back;
 			while (back || on) {
 				back &&=
-					t0 - GRID >= Math.max(after, b.at - BRACE_BEFORE) && holds(t0 - GRID);
+					t0 - GRID >= Math.max(after, b.at - (b.about ?? BRACE_BEFORE)) &&
+					holds(t0 - GRID);
 				if (back) {
 					t0 -= GRID;
 				}
 				on &&=
-					t1 + GRID <= Math.min(to, b.at + BRACE_AFTER) && holds(t1 + GRID);
+					t1 + GRID <= Math.min(to, b.at + (b.about ?? BRACE_AFTER)) &&
+					holds(t1 + GRID);
 				if (on) {
 					t1 += GRID;
 				}
 			}
-			if (t1 - t0 < BRACE_LEAST) {
+			if (t1 - t0 < (b.about ?? BRACE_LEAST)) {
 				continue;
 			}
 			const a = ((box[0]! + box[1]!) / 2) * scale;

@@ -61,6 +61,15 @@ describe("how a man goes up at the rim", () => {
 		assert.isBelow(at(0.98), 760);
 	});
 
+	test("a floater: up about as long as a layup, gone soon after he leaves the floor", () => {
+		const f = goesUp(
+			man({ kind: "floater", pace: 9, met: 0.5, draw: [0.5, 0.5, 0.5] }),
+		);
+		assert.closeTo(f.air, 590, 50);
+		assert.isBelow(f.gone * f.air, 300);
+		assert.isAbove(f.loads, 300);
+	});
+
 	test("his move keeps its order, whatever its time", () => {
 		for (const kind of ["layup", "floater", "hook"] as const) {
 			for (const met of [0, 1]) {

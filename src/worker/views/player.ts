@@ -78,6 +78,7 @@ import {
 import type { ContractValueBreakdown } from "../../common/contractValue.ts";
 import { getGroupPrefix } from "../core/awards/prefixes.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
+import { getPlayerPantheon } from "../util/pantheonPlayer.ts";
 import type { LeagueUrlParts } from "../../ui/router/types.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import {
@@ -96,9 +97,21 @@ export const processInputs = (
 		"level" in params && (params.level === "college" || params.level === "pro")
 			? params.level
 			: undefined;
+	// (Opened from the Pantheon, today's or a past season's.)
+	const pantheonSeason =
+		"pantheon" in params && params.pantheon !== undefined
+			? Number.parseInt(params.pantheon)
+			: undefined;
+	const pantheon =
+		pantheonSeason === undefined
+			? undefined
+			: Number.isNaN(pantheonSeason)
+				? ("current" as const)
+				: pantheonSeason;
 	return {
 		pid: params.pid !== undefined ? Number.parseInt(params.pid) : undefined,
-		level,
+		level: pantheon === undefined ? level : ("pro" as const),
+		pantheon,
 	};
 };
 
@@ -628,11 +641,12 @@ export const getCommon = async (
 		);
 		if (teamJerseyNumberInfos.length > 0) {
 			const info = choice(teamJerseyNumberInfos);
-			if (info.t) {
-				teamColors = info.t.colors;
-				teamJersey = info.t.jersey;
+			const look = await getTeamInfoBySeason(legacyTid, info.end);
+			if (look) {
+				teamColors = look.colors;
+				teamJersey = look.jersey;
 				teamLookSeason = info.end;
-				teamLookTid = info.t.tid;
+				teamLookTid = legacyTid;
 			}
 		}
 	} else {
@@ -1185,7 +1199,8 @@ export default defineView({
 			updateEvents.has("playerMovement") ||
 			!prevOutput.retired ||
 			prevInputs?.pid !== inputs.pid ||
-			prevInputs?.level !== inputs.level
+			prevInputs?.level !== inputs.level ||
+			prevInputs?.pantheon !== inputs.pantheon
 		) {
 			const topStuff = await getCommon(inputs.pid, undefined, "player");
 
@@ -1345,6 +1360,16 @@ export default defineView({
 				recruitments,
 				events,
 				level: inputs.level,
+				// Opened from the Pantheon, the page comes with its section, to
+				// open at it. (Any other time that asks for it once it's open.)
+				pantheonSeason: inputs.pantheon,
+				pantheon:
+					inputs.pantheon === undefined
+						? undefined
+						: await getPlayerPantheon({
+								pid: p.pid,
+								season: inputs.pantheon,
+							}),
 				feats,
 				leaders,
 				ratings: RATINGS,

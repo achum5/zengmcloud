@@ -116,20 +116,22 @@ export const callCoverage = ({
 // safeties and corners, the rest under them: a flat out by the sideline, a
 // curl-to-flat by the numbers, a hook inside them - each `deep` or not, and
 // best suited to whom. (`mid` the middle of the field across, `half` from
-// there to a sideline; `u` the play's random numbers, for how deep.)
+// there to a sideline; `u` the play's random numbers, for how deep;
+// `deeper` the deep ones, feet.)
 export type ZoneSpot = { at: OPt; deep: boolean; by: string[] };
 export const zoneSpots = (
 	c: Coverage,
 	mid: number,
 	half: number,
 	u: () => number,
+	deeper = 0,
 ): ZoneSpot[] => {
 	const at = (d: [number, number], a: number): OPt => ({
 		d: d[0] + (d[1] - d[0]) * u(),
 		a: mid + a,
 	});
 	const deep = (d: [number, number], a: number, by: string[]): ZoneSpot => ({
-		at: at(d, a),
+		at: at([d[0] + deeper, d[1] + deeper], a),
 		deep: true,
 		by,
 	});

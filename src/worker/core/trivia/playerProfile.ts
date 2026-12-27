@@ -2,6 +2,7 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { getTeamInfoBySeason } from "../../util/getTeamInfoBySeason.ts";
+import { playerLook } from "../../util/playerLook.ts";
 import type { PlayerStatAttr } from "../../../common/types.ts";
 import { player } from "../index.ts";
 
@@ -97,7 +98,7 @@ export const getTriviaPlayerProfile = async (pid: number) => {
 		}
 		cardTid = best;
 	}
-	const team = cardTid >= 0 ? await idb.cache.teams.get(cardTid) : undefined;
+	const look = await playerLook({ ...p, stats }, cardTid);
 
 	// Awards collapsed to "5x All-Star", newest first within a type, ordered by
 	// how much the honor is worth rather than alphabetically.
@@ -149,8 +150,10 @@ export const getTriviaPlayerProfile = async (pid: number) => {
 		jerseyNumber: p.jerseyNumber as string | undefined,
 		face: p.face,
 		imgURL: p.imgURL as string | undefined,
-		colors: team?.colors,
-		jersey: team?.jersey,
+		colors: look.colors,
+		jersey: look.jersey,
+		lookSeason: look.season,
+		lookTid: look.tid,
 		teamName: currentTeam
 			? `${currentTeam.region} ${currentTeam.name}`
 			: undefined,

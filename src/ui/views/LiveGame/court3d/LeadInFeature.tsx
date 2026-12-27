@@ -296,6 +296,7 @@ export const LeadInFeature = ({
 							colors={star.colors ?? t?.colors}
 							jersey={star.jersey}
 							tid={star.tid}
+							season={star.season}
 						/>
 					</div>
 				)}

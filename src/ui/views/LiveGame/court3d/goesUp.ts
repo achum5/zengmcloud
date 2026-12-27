@@ -46,8 +46,9 @@ export type GoesUp = {
 const TALL = 79;
 // How high each takes an ordinary man, nobody near him (feet) - a shorter
 // man that much more an inch, as far as that goes. (A layup at 1.5 had ours
-// up 0.68 s at the middle, a fifth longer than the men on film: floating.)
-const TAKES = { layup: 0.9, floater: 1.25, hook: 1.15 } as const;
+// up 0.68 s at the middle, a fifth longer than the men on film: floating. A
+// floater at 1.25 the same, 0.67.)
+const TAKES = { layup: 0.9, floater: 0.85, hook: 1.15 } as const;
 const AN_INCH = 0.065;
 const INCHES_MOST = 0.45;
 // Higher with a man there to get it over; and off the one foot, his pace in
@@ -75,9 +76,9 @@ const GONE_BY = 0.07;
 const GONE_IN = [0.27, 0.67] as const;
 // How long he loads (ms): his last step in quicker the faster he comes, both
 // feet down under him longer, turning his shoulder into a hook longer yet.
-// (A layup at 285 went from the last bounce to gone in 0.9 s, NBA men in 1.1
+// (A layup at 285, a floater at 275 went from the last bounce to gone in 0.9 s, NBA men in 1.1
 // to 1.3, and the ball was whipped up to get there.)
-const LOADS = { layup: 365, floater: 275, hook: 290 } as const;
+const LOADS = { layup: 365, floater: 365, hook: 290 } as const;
 const LOADS_PACE = 85;
 const LOADS_TWO = 45;
 const LOADS_BY = 25;

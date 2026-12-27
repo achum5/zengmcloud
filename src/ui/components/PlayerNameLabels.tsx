@@ -223,7 +223,7 @@ export const PlayerNameLabels = (props: Props) => {
 				jersey={faceData.jersey}
 				tid={faceData.tid}
 				lazy
-				season={props.season}
+				season={faceData.season}
 			/>
 		) : null;
 	const faceEl =
