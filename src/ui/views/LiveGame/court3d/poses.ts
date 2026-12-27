@@ -196,6 +196,10 @@ export type Pose = {
 	shake: number;
 	// His head bowed on his neck (degrees; back, looking up, under 0).
 	nod: number;
+	// His neck as a man's on film goes with what he does (degrees): on forward
+	// past where his lean has it, and over to his left - his face with it.
+	neckOn: number;
+	neckBy: number;
 	// Each hand up at his face (0 to 1): over his mouth (`faceHi` 0) or up
 	// over his eyes (1) - both, his face in his hands.
 	faceN: number;
@@ -309,6 +313,8 @@ const BASE: Pose = {
 	hugPat: 0,
 	shake: 0,
 	nod: 0,
+	neckOn: 0,
+	neckBy: 0,
 	faceN: 0,
 	faceF: 0,
 	faceHi: 0,
@@ -461,6 +467,8 @@ export const lerpPose = (a: Pose, b: Pose, f: number): Pose => {
 		hugPat: a.hugPat + (b.hugPat - a.hugPat) * f,
 		shake: a.shake + (b.shake - a.shake) * f,
 		nod: a.nod + (b.nod - a.nod) * f,
+		neckOn: a.neckOn + (b.neckOn - a.neckOn) * f,
+		neckBy: a.neckBy + (b.neckBy - a.neckBy) * f,
 		faceN: a.faceN + (b.faceN - a.faceN) * f,
 		faceF: a.faceF + (b.faceF - a.faceF) * f,
 		faceHi: a.faceHi + (b.faceHi - a.faceHi) * f,
@@ -18955,11 +18963,13 @@ const trunkOf = (
 		(L > 0
 			? L - Math.min(L * NECK_BACK, NECK_BACK_MOST * rad) * upright + down
 			: L) +
-		q.nod * rad;
+		(q.nod + q.neckOn) * rad;
+	const over = q.neckBy * rad;
+	const tall = up * Math.cos(over);
 	const head = v3(
-		chest.f + Math.sin(N) * up + b.headR * 0.12,
-		0,
-		chest.u + Math.cos(N) * up,
+		chest.f + Math.sin(N) * tall + b.headR * 0.12,
+		up * Math.sin(over),
+		chest.u + Math.cos(N) * tall,
 	);
 	return { pelvis, chest, head };
 };
@@ -19004,13 +19014,26 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 // How far his head is bowed (to 1) or tipped back (to -1) for his face: as
 // far as his neck has it - and, bowing it, as far over as all of him is with
 // it (bent forward in his chair, his head down too).
-export const bowed = (q: Pick<Pose, "nod">, sk: Skeleton): number => {
+export const bowed = (
+	q: Pick<Pose, "nod" | "neckOn">,
+	sk: Skeleton,
+): number => {
+	const on = q.neckOn * NECK_BOWS;
 	if (q.nod <= 0) {
-		return Math.max(-1, q.nod / BOW_MOST);
+		return Math.max(-1, Math.min(1, q.nod / BOW_MOST + on));
 	}
 	const over = Math.atan2(sk.head.f - sk.chest.f, sk.head.u - sk.chest.u) / RAD;
-	return Math.min(1, Math.max(0, over / BOW_MOST)) * Math.min(1, q.nod / 10);
+	return Math.max(
+		-1,
+		Math.min(
+			1,
+			Math.min(1, Math.max(0, over / BOW_MOST)) * Math.min(1, q.nod / 10) + on,
+		),
+	);
 };
+// (On film a man's face goes down and up with his neck, .85 as far: this much of
+// a bow for each degree of it, past what his neck alone tips it - see neck.ts.)
+const NECK_BOWS = 0.55 / 42;
 // (His head bowed this far - degrees - shows the crown of it all it does,
 // his face tipped down under it.)
 const BOW_MOST = 50;

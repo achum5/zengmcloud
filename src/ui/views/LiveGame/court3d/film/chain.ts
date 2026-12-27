@@ -90,7 +90,15 @@ export const onFilm = (ch: FilmChain, s: number, x: number): number =>
 export const SEAM = { limbs: 2.5, trunk: 6 };
 const TWO_PI = 2 * Math.PI;
 const TRUNK = new Uint8Array(READS);
-for (const k of ["lean", "twist", "tilt", "sideBend", "hipTilt"] as const) {
+for (const k of [
+	"lean",
+	"twist",
+	"tilt",
+	"sideBend",
+	"hipTilt",
+	"neckOn",
+	"neckBy",
+] as const) {
 	TRUNK[AT[k]] = 1;
 }
 // (How much of what is between the two of them is his, `by` frames past it.)

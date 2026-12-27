@@ -17801,6 +17801,8 @@ const filmBears = (
 		elbowF: on(from.elbowF, FILM_AT.elbowF, h),
 		hipTilt: on(from.hipTilt, FILM_AT.hipTilt, k),
 		sideBend: on(from.sideBend, FILM_AT.sideBend, k),
+		neckOn: on(from.neckOn, FILM_AT.neckOn, k),
+		neckBy: on(from.neckBy, FILM_AT.neckBy, k),
 	};
 	if (shot) {
 		q.wrN += (shot.wrN - q.wrN) * shot.w * h;

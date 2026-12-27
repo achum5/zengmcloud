@@ -10,7 +10,8 @@ export const FILM_HZ = 15;
 // How he carries himself, in order: the pose's own numbers (see poses.ts,
 // degrees), how high his hips ride and how far they sway off his path, forward
 // and to his left (a typical man's feet), his pelvis tipped, how far round
-// each knee is about the line from hip to ankle (radians), his trunk bent to the side.
+// each knee is about the line from hip to ankle (radians), his trunk bent to the side,
+// and his neck: on forward of where his lean has it, and over to his left.
 export const SAID = [
 	"legs",
 	"lean",
@@ -43,6 +44,8 @@ export const SAID = [
 	"kneeOutN",
 	"kneeOutF",
 	"sideBend",
+	"neckOn",
+	"neckBy",
 ] as const;
 export const SAID_N = SAID.length;
 export const AT = Object.fromEntries(SAID.map((n, i) => [n, i])) as Record<
@@ -398,5 +401,7 @@ export const SAID_MIRROR = SAID.map((n) =>
 	),
 );
 export const SAID_SIGN = SAID.map((n) =>
-	/^(legs|twist|tilt|spin|swayS|hipTilt|sideBend|kneeOut)/.test(n) ? -1 : 1,
+	/^(legs|twist|tilt|spin|swayS|hipTilt|sideBend|kneeOut|neckBy)/.test(n)
+		? -1
+		: 1,
 );
