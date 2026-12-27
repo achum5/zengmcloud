@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2314,
+		date: "2026-12-27",
+		text: "The opening tip in 3D games is redone to look like a real one. The referee tosses the ball straight up between the two centers, they jump and one of them really tips it, and it goes back to a teammate who comes to meet it. The other players line up around the circle and behind it the way NBA teams do, and everybody gets moving once it is tipped. Overtime tips too.",
+	},
+	{
 		n: 2313,
 		date: "2026-12-27",
 		text: "Players no longer float sideways with their legs out behind them at the start of a clip in 3D highlights, recaps, game stories and scouting film. Each clip now begins with everybody on their feet where the play has them, instead of being flung there from wherever the last clip left them.",

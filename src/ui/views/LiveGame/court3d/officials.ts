@@ -320,10 +320,15 @@ const TOSS_THERE = 550;
 // goes where he is to be.
 const TOSS_OUT = { x: COURT_W / 2, y: COURT_H / 2 + 5 };
 const TOSS_ASIDE = 4.5;
-const TOSS_BACK_MS = 1300;
-// (His throw, start to end, and how far into it the ball leaves his hands, ms.)
-const TOSS_ARM = 600;
-const TOSS_WIND = 210;
+// (Stood where he is till the ball is away from there, as they come down round
+// him - NBA officials on film: 1.3 to 2 seconds - and then back.)
+const TOSS_STAYS_MS = 1300;
+const TOSS_BACK_MS = 2500;
+// (His throw, start to end, and how far into it the ball leaves his hand: up
+// onto his palm by his head first, his other arm straight up, and held there
+// most of a second. See poses.ts `toss`.)
+const TOSS_ARM = 2000;
+const TOSS_WIND = 1300;
 // (Off to the side the ball isn't tipped to.)
 export const tossedOut = (tl: CourtTimeline, toss: number): Pt => {
 	const away = ballSpot(tl, toss + 1000).x < COURT_W / 2 ? 1 : -1;
@@ -334,7 +339,7 @@ const atCenter = (p: BallEnd) =>
 	!("pid" in p) &&
 	p.z < TOSS_HELD &&
 	Math.hypot(p.x - COURT_W / 2, p.y - COURT_H / 2) < 0.6;
-const TOSS_HELD = 7;
+const TOSS_HELD = 8;
 // When the ball is given to him out there, if it is (from `t0` on).
 const tossBallSent = (tl: CourtTimeline, t0: number): number | undefined => {
 	for (let i = lastIndex(tl.ball, t0, (b) => b.t0); i < tl.ball.length; i++) {
@@ -936,7 +941,7 @@ const goalOf = (tl: CourtTimeline, plan: Plan, r: Ref, t: number): Goal => {
 	}
 	if (type === "jumpBall") {
 		const toss = nextFx(tl, beat!.preStart, "toss");
-		if (toss && t < toss.t + 150) {
+		if (toss && t < toss.t + (r === TOSSER ? TOSS_STAYS_MS : 150)) {
 			// Out to the circle once they are there and the ball is coming out
 			// to him. (The game's opening tip: out there with it from the
 			// first.) The other two by a sideline each, one up toward either
@@ -1550,9 +1555,9 @@ const inHisHands = (
 		return { x: h.x - at.x, y: h.y - at.y, z: h.z - at.z };
 	}
 	// (A bounce pass out of them: over as it gets to the man it is for, on up off the
-	// floor.)
+	// floor. Tipped on from up in the air: over by there.)
 	let till = seg;
-	if (is === "out" && seg) {
+	if (is === "out" && seg && seg.by === undefined) {
 		const k = lastIndex(tl.ball, t, (b) => b.t0);
 		const next = tl.ball[k] === seg ? tl.ball[k + 1] : tl.ball[k];
 		till = next?.kind === "fly" && next.t0 <= seg.t1 + 1 ? next : seg;
@@ -1914,17 +1919,27 @@ export const refStates = (
 			has(near);
 		}
 		if (toss && r === TOSSER && t < toss.t - TOSS_WIND + TOSS_ARM + EASE) {
-			if (t < toss.t - TOSS_WIND) {
+			const into = t - toss.t + TOSS_WIND;
+			if (into < 0) {
 				has(atCenter);
 			} else {
 				stay = stayOf(atCenter);
 				doing.length = 0;
+				// (His till it leaves his hand: out of both, up onto the one.)
+				const his = t < toss.t ? ({ held: true } as const) : {};
+				if (t < toss.t) {
+					doing.push({
+						anim: "hold",
+						phase: loopPhase("hold", t, 0),
+						w: 1,
+						...his,
+					});
+				}
 				doing.push({
 					anim: "toss",
-					phase: clamp((t - toss.t + TOSS_WIND) / TOSS_ARM, 0, 1),
-					w:
-						smooth01((t - toss.t + TOSS_WIND) / TOSS_WIND) *
-						(1 - smooth01((t - toss.t + TOSS_WIND - TOSS_ARM) / EASE)),
+					phase: clamp(into / TOSS_ARM, 0, 1),
+					w: smooth01(into / EASE) * (1 - smooth01((into - TOSS_ARM) / EASE)),
+					...his,
 				});
 				watching = false;
 			}
