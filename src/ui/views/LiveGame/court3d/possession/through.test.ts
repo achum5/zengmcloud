@@ -1713,6 +1713,21 @@ describe("on through the catch", () => {
 				if (pickup === 1650 || v0) {
 					assert.strictEqual(direct[0]!.t0, 500);
 				}
+				// A moving start pins the clock. Filling the missing arrival
+				// still reduces the peak on the rushed eight-foot approach.
+				if (v0 === 5.7) {
+					const x = 22 + (pickup - 1500) * 5.7 / 1000;
+					const split: Move[] = [
+						{ ...run(500, 1100, 38, 30), anim: "dribble", v0 },
+						{ ...run(1100, 1500, 30, x), anim: "dribble", v0, v1: 5.7 },
+						{ ...run(1500, pickup, x, 22), anim: "dribble", v0 },
+					];
+					const partial = fit(structuredClone(split));
+					split[0]!.v1 = v0;
+					assert.deepEqual(partial, fit(split));
+					assert.strictEqual(partial[0]!.v1, v0);
+					assert.isBelow(runShape(8, 0.6, v0, v0).vc, runShape(8, 0.6, v0).vc);
+				}
 				// Include markers just before the 400 ms approach lookback.
 				for (const waypoint of [1350, 1400, 1429, 1430, 1500, 1550]) {
 					const x = 22 + (pickup - waypoint) * 5.7 / 1000;

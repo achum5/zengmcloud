@@ -4030,8 +4030,8 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			// If no split fits the cap, discarding the whole plan can
 			// leave a much faster burst. Only accept an over-cap fallback
 			// when every step beats the original worst playback speed.
-			for (const { move } of steps) {
-				const original = moveShape(move, len(move));
+			for (const { source } of steps) {
+				const original = moveShape(source, len(source));
 				originalPeak = Math.max(originalPeak, original.vc);
 			}
 			const clock = launch - first;
