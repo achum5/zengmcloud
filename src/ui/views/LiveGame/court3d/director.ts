@@ -25593,6 +25593,11 @@ class Director {
 				if (h < hands.u + 0.3 && (out || tip || h < STAND_LOW)) {
 					break;
 				}
+				// (Let come down to where his hands are for it: not bent down to
+				// them out of the air.)
+				if (low && h > handsFor(low).u + 0.2) {
+					continue;
+				}
 				// He takes it out in front of him, facing the rim.
 				const c = { x: from.x + vel.x * tau, y: from.y + vel.y * tau };
 				// (A hand to it while it is still over the floor.)

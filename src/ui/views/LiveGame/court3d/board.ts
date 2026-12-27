@@ -174,6 +174,9 @@ const HOP_COST = 1;
 // costly as this, up to so many: among them he goes up and gets it.
 const STAND_COST = 0.3;
 const STAND_MOST = 3;
+// (And so much for each foot it comes over his hands or under them, drawn in
+// to them out of the air.)
+const OFF_HANDS = 1;
 // How high he goes up for it (ft off the floor, his feet): as the director
 // has it, between these.
 const PEAK = [0.3, 2.6] as const;
@@ -634,7 +637,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 			const from = ask.ways ? ask.ways[0]!(A) : ask.P;
 			const u0 = { x: from.x - B.x, y: from.y - B.y };
 			const ul = Math.hypot(u0.x, u0.y) || 1;
-			const f = handsFor(low).f;
+			const { u, f } = handsFor(low);
 			spot = { x: B.x + (u0.x / ul) * f, y: B.y + (u0.y / ul) * f };
 			peak = 0;
 			let crowd = 0;
@@ -642,7 +645,9 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 				const q = atOf(m, top);
 				crowd += Math.hypot(q.x - spot.x, q.y - spot.y) < CROWD ? 1 : 0;
 			}
-			cost = STAND_COST * Math.min(crowd, STAND_MOST);
+			cost =
+				STAND_COST * Math.min(crowd, STAND_MOST) +
+				OFF_HANDS * Math.abs(B.z - u);
 		} else {
 			// Down on the floor first, and up off it into his hands on the hop.
 			const fall =
