@@ -13,6 +13,8 @@ import {
 } from "./savedParts.ts";
 import {
 	dropStagedCourt,
+	isLight,
+	keepParts,
 	leftToBuild,
 	pagePlaying,
 	quietPicture,
@@ -22,7 +24,9 @@ import {
 	stageSoon,
 	stagingWantsMore,
 } from "./stageCourt.ts";
+import { shotSpots } from "./shotSpots.ts";
 import { startsOf } from "./starts.ts";
+import { partsHearer, partsTeller } from "./threadParts.ts";
 
 // A stand-in for the court's worker: stages what it is asked for, a moment
 // later - sent a copy, as a worker's is, then each man's strides through it.
@@ -40,7 +44,8 @@ class StagingWorker {
 		}
 		StagingWorker.asked.push(input);
 		setTimeout(() => {
-			const tl = compileStaged(input);
+			const tl: Staged = compileStaged(input);
+			tl.spots = shotSpots(tl);
 			this.onmessage?.({
 				data: { id: msg.id, timeline: structuredClone(tl), later: true },
 			});
@@ -146,6 +151,68 @@ describe("3D: a game's parts saved on the device", () => {
 			(tl as Staged & { staging?: number }).staging;
 		assert.notStrictEqual(staging(again), staging(first));
 		assert.deepEqual(bare(again), bare(first));
+	}, 120_000);
+
+	test("said to a court on a thread of its own: let go of here, whole again for the next court", async () => {
+		keepParts(() => true);
+		try {
+			const game = { ...input, gid: 74 };
+			const page = new AbortController();
+			const seen: Staged[] = [];
+			const hearing = () => {
+				const there: Staged[] = [];
+				const hear = partsHearer((tl) => there.push(tl));
+				return { there, tell: partsTeller((m) => hear(structuredClone(m))) };
+			};
+			const a = hearing();
+			const more = (tl: Staged) => {
+				seen.push(tl);
+				a.tell(tl);
+			};
+			void stageCourt(game, {
+				more,
+				wants: () => ({ at: 0 }),
+				signal: page.signal,
+			}).then(more);
+			await until(
+				() =>
+					a.there.at(-1)?.end !== undefined && seen.at(-1)!.upTo === undefined,
+			);
+			const here = seen.at(-1)!;
+			await until(() => isLight(here));
+			assert.strictEqual(here.tracks.size, 0);
+			const whole = partByPart(game);
+			const { spots: _, ...there } = bare(a.there.at(-1)!);
+			assert.deepEqual(there.beats, whole.beats);
+			assert.deepEqual(here.beats, whole.beats);
+
+			// (Its page's next court, one on the page: all of it, and the same.)
+			StagingWorker.asked = [];
+			const again = await stageCourt(game, {
+				more: () => {},
+				wants: () => ({ at: 0 }),
+			});
+			page.abort();
+			assert.strictEqual(asked(74), 0);
+			assert.isFalse(isLight(again));
+			assert.strictEqual(again.staging, here.staging);
+			const { spots: _s, ...rest } = bare(again);
+			assert.deepEqual(rest, there);
+
+			// (And one on another thread, said it from its first part.)
+			const b = hearing();
+			b.tell(again);
+			assert.deepEqual(bare(b.there.at(-1)!).tracks, there.tracks);
+			await until(() => isLight(again));
+			// (Said what was let go of: read back first.)
+			const c = hearing();
+			c.tell(again);
+			await until(() => c.there.length > 0);
+			assert.deepEqual(bare(c.there.at(-1)!).tracks, there.tracks);
+		} finally {
+			keepParts(() => false);
+			dropStagedCourt(74);
+		}
 	}, 120_000);
 
 	test("staged ahead: all of it saved and let go of, then read back with no worker", async () => {

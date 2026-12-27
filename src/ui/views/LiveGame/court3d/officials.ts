@@ -325,10 +325,12 @@ const TOSS_ASIDE = 4.5;
 const TOSS_STAYS_MS = 1300;
 const TOSS_BACK_MS = 2500;
 // (His throw, start to end, and how far into it the ball leaves his hand: up
-// onto his palm by his head first, his other arm straight up, and held there
-// most of a second. See poses.ts `toss`.)
-const TOSS_ARM = 2000;
+// over his forehead in both of them first, and held there more than half a
+// second. See poses.ts `toss`.)
+const TOSS_ARM = 2150;
 const TOSS_WIND = 1300;
+// (Stood still for it, his legs in it too: no quicker than this, ft/s.)
+const STOOD_FTPS = 0.4;
 // (Off to the side the ball isn't tipped to.)
 export const tossedOut = (tl: CourtTimeline, toss: number): Pt => {
 	const away = ballSpot(tl, toss + 1000).x < COURT_W / 2 ? 1 : -1;
@@ -1828,6 +1830,8 @@ type Doing = {
 	mirror?: true;
 	// The ball in his hands in it.
 	held?: true;
+	// His legs in it too, stood for it: not only his arms.
+	legs?: true;
 };
 // The ball, told by one of them having it, or having it coming - see
 // inHisHands: `off`, set to how far it is from where the play has it. `had`:
@@ -1939,6 +1943,7 @@ export const refStates = (
 					anim: "toss",
 					phase: clamp(into / TOSS_ARM, 0, 1),
 					w: smooth01(into / EASE) * (1 - smooth01((into - TOSS_ARM) / EASE)),
+					...(walk.pace < STOOD_FTPS ? { legs: true as const } : {}),
 					...his,
 				});
 				watching = false;
@@ -1955,6 +1960,7 @@ export const refStates = (
 		let now = phase;
 		let mirror: true | undefined;
 		let held: true | undefined;
+		let legged = false;
 		for (const x of doing) {
 			if (x.w <= 0) {
 				continue;
@@ -1964,7 +1970,7 @@ export const refStates = (
 				phase: now,
 				w: 1 - x.w,
 				paced: true,
-				...(anim === base ? {} : { stride: legs }),
+				...(anim === base || legged ? {} : { stride: legs }),
 				...(mirror ? { mirror } : {}),
 				...(held ? { held } : {}),
 				...(from ? { from } : {}),
@@ -1974,6 +1980,7 @@ export const refStates = (
 			anim = x.anim;
 			now = x.phase;
 			mirror = x.mirror;
+			legged = x.legs === true;
 		}
 		// His head round to what he looks at, as far as a neck goes.
 		const rel = wrap(eyes - yaw);
@@ -1998,7 +2005,7 @@ export const refStates = (
 				? { feet: walk.feet, ride: walk.ride, goes: walk.goes }
 				: {}),
 			...(walk.clock ? { clock: walk.clock } : {}),
-			...(anim === base ? {} : { stride: legs }),
+			...(anim === base || legged ? {} : { stride: legs }),
 			...(mirror ? { mirror } : {}),
 			...(Math.abs(look) > 0.5 ? { look } : {}),
 			...(from ? { from } : {}),

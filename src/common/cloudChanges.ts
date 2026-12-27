@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2324,
+		date: "2026-12-27",
+		text: "Defenders away from the ball in 3D games now know whom they are guarding. They stand open between their man and the ball with their back to the basket, the way NBA players do, and glance over at their man instead of only staring at the ball. Teammates waiting for a pass stand open to the ball and the rim.",
+	},
+	{
+		n: 2323,
+		date: "2026-12-27",
+		text: "Steadier 3D is now on for everybody watching 3D games on a phone, and its switch in Global Settings is gone. It now takes about as much of a phone's memory as 3D games did without it.",
+	},
+	{
+		n: 2322,
+		date: "2026-12-27",
+		text: "The referee's toss at the start of a 3D game now looks like a real one. He lifts the ball in both hands to just above his forehead, holds it still between the two centers, then pushes it straight up with one hand and gets out of the way.",
+	},
+	{
 		n: 2321,
 		date: "2026-12-27",
 		text: "3D players running in for a layup, floater or dunk now push off a planted foot. Before, about 1 in 3 shots at the rim went up off nothing, with both legs trailing out behind. A slow layup from right under the rim also no longer uses a fast-break finish, and players no longer float or rush on layups: the gather and the time in the air are close to an NBA player's.",

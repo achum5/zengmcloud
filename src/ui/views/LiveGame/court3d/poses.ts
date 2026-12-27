@@ -888,17 +888,23 @@ const TIP_READY = pose({
 	nod: -14,
 	wide: 0.55,
 });
-// The official's, the ball up on his palm (see toss).
+// The official's, the ball up over his forehead in both hands (see toss).
 const TOSS_UP = {
-	shN: 104,
-	elN: 108,
-	abN: 6,
-	wrN: 60,
-	shF: 174,
-	elF: 2,
-	abF: 6,
-	lean: 1,
-	nod: -6,
+	shN: 112,
+	elN: 84,
+	abN: -20,
+	wrN: 66,
+	shF: 108,
+	elF: 84,
+	abF: -2,
+	wrF: 16,
+	tuck: 0.8,
+	nod: -12,
+	free: 0,
+	kneeN: 6,
+	kneeF: 6,
+	hipN: 3,
+	hipF: 3,
 };
 // (Up off the one foot, his other knee brought up: see passDump.)
 const DUMP_LEGS = { hipN: 78, kneeN: 92, hipF: -10, kneeF: 22, toe: 1 };
@@ -12853,11 +12859,14 @@ export const ANIMS = animsMade(() => ({
 			});
 		},
 	},
-	// THE JUMP BALL, thrown up as NBA officials do: out of both hands up onto
-	// his palm beside his head, his other arm straight up over him, held so
-	// most of a second - a little give, and straight up off his fingers, his
-	// arm on up after it; then both of them down, and his head out of the way
-	// of theirs. (In seconds, it leaving his hand 1.3 in: see officials.ts
+	// THE JUMP BALL, thrown up as NBA officials do (on film):
+	// lifted from in front of him in both hands to just over his forehead,
+	// between the two men, and held there dead still for more than half a
+	// second, his eyes on it; a little give in his arms and his knees, and up
+	// - one hand under it pushing it straight up to the end of his arm, the
+	// other coming off the side of it. That arm up after it a moment, his hand
+	// open, then both down in front of him as he sinks out of the way of
+	// theirs. (In seconds, it leaving his hand 1.3 in: see officials.ts
 	// TOSS_WIND.)
 	toss: {
 		kind: "act",
@@ -12865,20 +12874,156 @@ export const ANIMS = animsMade(() => ({
 		keys: (
 			[
 				[0, { shN: 26, elN: 92, abN: 6, shF: 26, elF: 92, abF: 6 }],
-				[0.25, { shN: 48, elN: 118, abN: 14, wrN: 40, shF: 96, elF: 40 }],
-				[0.5, TOSS_UP],
-				[1, { ...TOSS_UP, shN: 107 }],
-				[1.16, { ...TOSS_UP, shN: 90, elN: 114, lean: 4 }],
-				[1.3, { ...TOSS_UP, shN: 146, elN: 36, wrN: 30, lean: 0 }],
-				[1.4, { ...TOSS_UP, shN: 174, elN: 4, wrN: 4, lean: -2 }],
-				[1.62, { ...TOSS_UP, shN: 168, elN: 12, wrN: -10, shF: 150, elF: 30 }],
 				[
-					1.85,
-					{ shN: 60, elN: 84, abN: 12, shF: 52, elF: 92, abF: 12, lean: 8 },
+					0.18,
+					{
+						...TOSS_UP,
+						shN: 36,
+						elN: 104,
+						abN: -12,
+						wrN: 30,
+						shF: 36,
+						elF: 104,
+						abF: 2,
+						nod: 0,
+					},
 				],
-				[2, { shN: 14, elN: 34, abN: 6, shF: 12, elF: 34, abF: 6, lean: 3 }],
+				[
+					0.36,
+					{
+						...TOSS_UP,
+						shN: 74,
+						elN: 114,
+						abN: -24,
+						wrN: 56,
+						shF: 72,
+						elF: 108,
+						nod: -6,
+					},
+				],
+				[0.52, { ...TOSS_UP, shN: 106, elN: 90, shF: 103, elF: 88 }],
+				[0.64, TOSS_UP],
+				[1.04, { ...TOSS_UP, shN: 113 }],
+				[
+					1.16,
+					{
+						...TOSS_UP,
+						shN: 106,
+						elN: 91,
+						shF: 102,
+						elF: 90,
+						kneeN: 24,
+						kneeF: 24,
+						hipN: 13,
+						hipF: 13,
+					},
+				],
+				[
+					1.25,
+					{
+						...TOSS_UP,
+						shN: 140,
+						elN: 46,
+						abN: -24,
+						shF: 118,
+						elF: 72,
+						free: 0.5,
+						kneeN: 8,
+						kneeF: 8,
+					},
+				],
+				[
+					1.3,
+					{
+						...TOSS_UP,
+						shN: 163,
+						elN: 14,
+						abN: -27,
+						shF: 114,
+						elF: 78,
+						abF: 8,
+						free: 1,
+						nod: -20,
+						kneeN: 2,
+						kneeF: 2,
+					},
+				],
+				[
+					1.42,
+					{
+						...TOSS_UP,
+						shN: 170,
+						elN: 6,
+						abN: -24,
+						wrN: 54,
+						shF: 88,
+						elF: 96,
+						abF: 14,
+						free: 1,
+						nod: -22,
+						kneeN: 2,
+						kneeF: 2,
+					},
+				],
+				[
+					1.62,
+					{
+						...TOSS_UP,
+						shN: 146,
+						elN: 46,
+						abN: -12,
+						wrN: 46,
+						shF: 48,
+						elF: 98,
+						abF: 12,
+						free: 1,
+						nod: -18,
+						lean: 4,
+						kneeN: 16,
+						kneeF: 16,
+						hipN: 10,
+						hipF: 10,
+					},
+				],
+				[
+					1.88,
+					{
+						shN: 66,
+						elN: 94,
+						abN: 4,
+						wrN: 16,
+						shF: 24,
+						elF: 70,
+						abF: 9,
+						free: 1,
+						nod: -12,
+						lean: 9,
+						kneeN: 28,
+						kneeF: 28,
+						hipN: 18,
+						hipF: 18,
+					},
+				],
+				[
+					2.15,
+					{
+						shN: 14,
+						elN: 40,
+						abN: 6,
+						shF: 10,
+						elF: 34,
+						abF: 6,
+						free: 1,
+						nod: -8,
+						lean: 6,
+						kneeN: 18,
+						kneeF: 18,
+						hipN: 11,
+						hipF: 11,
+					},
+				],
 			] as const
-		).map(([at, q]): [number, Pose] => [at / 2, pose(q)]),
+		).map(([at, q]): [number, Pose] => [at / 2.15, pose(q)]),
 	},
 
 	// Stood with his hands behind him, one holding the other's wrist.
@@ -19064,7 +19209,15 @@ export const headOf = (b: Body, q: Posed): V3 => {
 // headsPut) - all of him made and thrown away each time, on a phone
 // clearing it all away again. (A pose, once made, and a body are never
 // changed; nor is what is worked out from them - each change a copy.)
+//
+// Only the last so many made: a pose is kept for as long as its play is round
+// (see keepRound.ts), and its skeleton with it was thirty objects more for
+// each of some thousands of them - 5 MB of a phone's memory 40 s into a game,
+// asked for again by nobody: 98 of 100 asked for again are of the last 512.
 const skeletons = new WeakMap<Posed, { b: Body; sk: Skeleton }>();
+const SKELETONS_KEPT = 512;
+const madeLast: Posed[] = [];
+let madeAt = 0;
 export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	const was = skeletons.get(q0);
 	if (was && was.b === b) {
@@ -19073,6 +19226,12 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	const q = waistWithin(q0);
 	const sk0 = withinJoints(b, q, skeletonOf(b, q));
 	const sk = q0.holdOn ? holding(b, sk0, q0.holdOn) : sk0;
+	const oldest = madeLast[madeAt];
+	if (oldest) {
+		skeletons.delete(oldest);
+	}
+	madeLast[madeAt] = q0;
+	madeAt = (madeAt + 1) % SKELETONS_KEPT;
 	skeletons.set(q0, { b, sk });
 	return sk;
 };
@@ -21463,7 +21622,7 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	dunk360: "two",
 	hook: "palm",
 	hookSky: "palm",
-	toss: "palm",
+	toss: "shot",
 	reverseLayup: "palm",
 	boardOne: "rip",
 	passPush: "push",

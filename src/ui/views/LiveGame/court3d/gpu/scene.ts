@@ -210,6 +210,17 @@ import { heatNow } from "../skin.ts";
 import { faceFrame } from "../faceLife.ts";
 import { hairDraw, type HairGl, hairOnto } from "./hair3d.ts";
 import {
+	farCasts,
+	farDraw,
+	farDrop,
+	type FarFrame,
+	type FarGl,
+	farOnto,
+	farSend,
+	farTaken,
+	FAR_FINER,
+} from "./farMen.ts";
+import {
 	drawAllHands,
 	drawCast,
 	drawCasts,
@@ -235,6 +246,7 @@ import {
 	BLURRED_HEADS,
 	CAST_SHEET,
 	PHONE_FACES,
+	lodAt,
 	shareFaces,
 	STAGE_FACES,
 	menUnknown,
@@ -485,6 +497,10 @@ type Scene = {
 	// see prepGpu `side`.)
 	targetFor?: string;
 	soft?: Soft;
+	// Those far off, each a picture of himself (see farMen.ts) - and those
+	// drawn for theirs, made ready one after another in the same few.
+	far?: FarGl;
+	farReady: ManReady[];
 	// Each man as last made ready, by pid (see readied) - and those of a
 	// close-up's man drawn apart, his own (see Frame.apart).
 	ready: Map<number, Readied>;
@@ -691,6 +707,7 @@ export const gpuScene = (
 		headsAt: -Infinity,
 		pen: new Pen(),
 		ready: new Map(),
+		farReady: [],
 		ms: {},
 		faces: {},
 		menCount: { made: 0, seen: 0, fresh: 0 },
@@ -738,6 +755,9 @@ const ownOff = (sc: Scene) => {
 	if (soft) {
 		gl.deleteFramebuffer(soft.fb);
 		gl.deleteRenderbuffer(soft.stencil);
+	}
+	if (sc.far) {
+		farDrop(gl, sc.far);
 	}
 };
 export const gpuLost = (sc: GpuScene): boolean =>
@@ -1179,9 +1199,26 @@ export const prepGpu = (
 	// (Each man's head with depth, those out of sight too - see heads3d.ts
 	// headsAhead.)
 	const deeps = new Set<HeadDeep>();
+	// Those far off (see farMen.ts): the near ones among the rest, the others
+	// their pictures - some of them to be drawn this frame. (Not in a pass of
+	// its own: their pictures are the frame's.)
+	let far: FarFrame | undefined;
+	const taken: ManReady[] = [];
 	if (sc.on.men) {
 		const players = f.moment.players;
 		const onFloor = new Set(players.map((p) => p.pid));
+		if (f.far && f.far.length > 0 && !side && !f.shot && !f.apart) {
+			sc.far ??= farOnto(gl);
+			far = sc.far.men.next(
+				f.far,
+				cam,
+				f.moment.t,
+				players.filter((st) => inSight(cam, st, f.bodyFor(st.pid), false))
+					.length,
+				MEN_MAX - players.length - (f.crew?.length ?? 0),
+				!!f.warm,
+			);
+		}
 		const all = [
 			...players.map((st) => {
 				const look = f.lookFor(st.pid);
@@ -1213,6 +1250,14 @@ export const prepGpu = (
 				look: gearGl ? heldOff(c.look) : c.look,
 				table: atTable(c.st.pid),
 				slow: !isOfficial(c.st.pid),
+				plays: false,
+			})),
+			...(far?.near ?? []).map((man) => ({
+				st: man.st(),
+				body: man.body,
+				look: man.look,
+				table: false,
+				slow: false,
 				plays: false,
 			})),
 		];
@@ -1329,6 +1374,37 @@ export const prepGpu = (
 		}
 		men.sort((a, b) => a.depth - b.depth);
 		men.length = Math.min(men.length, MEN_MAX);
+		for (const [i, { st, body, look, cam: at, kept }] of (far?.takes ?? [])
+			.slice(0, MEN_MAX - men.length)
+			.entries()) {
+			const deep = deepNow(look);
+			if (deep) {
+				deeps.add(deep);
+				if (sc.on.deep === undefined && LOOK.head3d) {
+					sc.on.deep = headsOnto(gl) ?? null;
+				}
+			}
+			// (Made ready in the place of whoever was before him, nothing of that
+			// one's kept: not how big he was, his cloth, his face.)
+			const into = sc.farReady[i];
+			if (into) {
+				into.own = -1;
+				into.lod = -1;
+				into.castLod = -1;
+				delete into.cloth;
+				delete into.face;
+			}
+			const r = readyMan(at, st, body, look, into, undefined, f.venue?.lamps);
+			sc.farReady[i] = r;
+			lodAt(r, kept.k * body.H);
+			r.shift = [0, 0];
+			r.castA = 0;
+			r.heat = 0;
+			r.ground = f.venue?.ground?.(st.x, st.y) ?? 0;
+			placed(r, st);
+			sc.menCount.made += 1;
+			taken.push(r);
+		}
 	}
 	// Where each piece of the gear is: each camera in its man's hands (those
 	// drawn), and what each photographer keeps on the floor behind him in
@@ -1770,6 +1846,76 @@ export const prepGpu = (
 				menUnknown(sc.on.men, true);
 			}
 		}
+		// Their heads with depth, those that have one (see heads3d.ts). (`finer`:
+		// drawn so many times as big as they are kept - see farMen.ts.)
+		const headsOf = (of: readonly ManReady[], finer = 1) =>
+			of.flatMap((man): HeadDrawn[] => {
+				const deep = deepHere(sc, man);
+				return deep && man.row >= 0
+					? [
+							{
+								deep,
+								row: man.row,
+								at: man.here,
+								pose: man.face?.pose ?? man.head,
+								see: man.see,
+								lit: man.lit,
+								skin: css(man.look.skin),
+								r: (man.headR * (f.blurred ? BLURRED_HEADS : 1)) / finer,
+								heat: man.heat,
+								...(man.marks ? { marks: man.marks } : {}),
+								...(man.look.champCap ? { cap: man.look.champCap } : {}),
+								...(man.face && { face: man.face.face }),
+								...(man.look.own && { own: man.look.own }),
+							},
+						]
+					: [];
+			});
+		// (`again`: more of the same frame's - see farMen.ts. Whether all that is
+		// on them is there to be drawn yet.)
+		const drawHeads = (
+			on: HeadsGl,
+			g: MenGl,
+			heads: readonly HeadDrawn[],
+			view: Float32Array,
+			again = false,
+		): boolean => {
+			on.hold = sc.holdClose;
+			const tint = f.venue?.tint ?? WHITE;
+			const bones = LOOK.shade && !g.unshaded ? g.bones : null;
+			headsDeepDraw(
+				gl,
+				on,
+				heads,
+				view,
+				tint,
+				LOOK.light,
+				bones,
+				(marks) => marksOn(gl, g, marks),
+				coarseHere()
+					? PHONE_HEADS - (OWN_KIT?.facesOnHeads(heads) ?? 0)
+					: Infinity,
+				again,
+			);
+			const worn =
+				OWN_KIT?.onHeads(
+					gl,
+					heads,
+					view,
+					tint,
+					LOOK.light,
+					bones,
+					coarseHere(),
+				) ?? true;
+			// Their hair, for those whose heads were built bald for it (see
+			// hair3d.ts).
+			if (HAIR3D.on && cut !== "hair") {
+				sc.on.hair ??= hairOnto(gl);
+				hairDraw(gl, sc.on.hair, heads, view, tint, LOOK.light);
+			}
+			menUnknown(g, true);
+			return worn;
+		};
 		// THE MEN'S PART AHEAD OF THE PICTURE: their numbers for this frame
 		// sent (see menRows) and - lit as a render has them - their
 		// reflections and the shadows they cast drawn on the small sheet laid
@@ -1836,8 +1982,56 @@ export const prepGpu = (
 							: PHONE_FACES
 						: Infinity,
 			);
-			const rows = menRows(gl, g, men, cut !== "rows");
+			const ordered = menRows(
+				gl,
+				g,
+				taken.length > 0 ? [...men, ...taken] : men,
+				cut !== "rows",
+			);
+			const rows =
+				taken.length > 0
+					? ordered.filter((man) => !taken.includes(man))
+					: ordered;
 			lap("under", "rows");
+			// Those far off whose pictures are to be drawn anew, drawn (see
+			// farMen.ts): each as any man is, he alone.
+			if (far && sc.far) {
+				if (taken.length > 0) {
+					menTint(gl, g, f.venue?.tint ?? WHITE);
+					farTaken(gl, sc.far, far.takes.slice(0, taken.length), (i) => {
+						const man = taken[i]!;
+						const { cam: at, kept, on: strip } = far!.takes[i]!;
+						const view = bowlMatrix(at);
+						menUnknown(g, true);
+						menCamera(gl, g, view);
+						menPaint(gl, g, 0);
+						gl.enable(gl.CULL_FACE);
+						gl.cullFace(BODY_CULL);
+						drawMen(gl, g, [man]);
+						gl.disable(gl.CULL_FACE);
+						const heads = headsOf([man], FAR_FINER);
+						const on = sc.on.deep;
+						const all =
+							heads.length > 0 && on
+								? drawHeads(on, g, heads, view, true)
+								: !LOOK.head3d;
+						gl.enable(gl.BLEND);
+						gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+						drawAllHands(gl, g, [man], strip.w, strip.h);
+						gl.disable(gl.BLEND);
+						gl.bindVertexArray(null);
+						if (!all) {
+							// (What draws them, or his own, still to come.)
+							sc.far!.men.drop(kept);
+						}
+					});
+					gl.bindFramebuffer(gl.FRAMEBUFFER, sc.target ?? null);
+					gl.viewport(0, 0, W, H);
+					menUnknown(g, true);
+				}
+				farSend(gl, sc.far, far.n);
+				lap("under", "far");
+			}
 			menCamera(gl, g, m);
 			// What is laid over the floor under them - their reflections in it,
 			// soft pools of shadow round their feet, the shadows they cast - each
@@ -1889,6 +2083,10 @@ export const prepGpu = (
 						rows,
 						plain && cut !== "shine" ? SHINE_SOFT * (f.venue?.shine ?? 1) : 0,
 					);
+				}
+				if (far && sc.far && open) {
+					farCasts(gl, sc.far, m, cam, open);
+					menUnknown(g, true);
 				}
 				gl.depthFunc(gl.LEQUAL);
 				gl.disable(gl.BLEND);
@@ -2394,64 +2592,10 @@ export const prepGpu = (
 			gl.disable(gl.CULL_FACE);
 			// Their heads with depth, those that have one (see heads3d.ts).
 			if (LOOK.head3d && cut !== "heads") {
-				const heads = men.flatMap((man): HeadDrawn[] => {
-					const deep = deepHere(sc, man);
-					return deep && man.row >= 0
-						? [
-								{
-									deep,
-									row: man.row,
-									at: man.here,
-									pose: man.face?.pose ?? man.head,
-									see: man.see,
-									lit: man.lit,
-									skin: css(man.look.skin),
-									r: man.headR * (f.blurred ? BLURRED_HEADS : 1),
-									heat: man.heat,
-									...(man.marks ? { marks: man.marks } : {}),
-									...(man.look.champCap ? { cap: man.look.champCap } : {}),
-									...(man.face && { face: man.face.face }),
-									...(man.look.own && { own: man.look.own }),
-								},
-							]
-						: [];
-				});
+				const heads = headsOf(men);
 				if (heads.length > 0) {
 					if (sc.on.deep) {
-						sc.on.deep.hold = sc.holdClose;
-						headsDeepDraw(
-							gl,
-							sc.on.deep,
-							heads,
-							m,
-							f.venue?.tint ?? WHITE,
-							LOOK.light,
-							LOOK.shade && !g.unshaded ? g.bones : null,
-							(marks) => marksOn(gl, g, marks),
-							coarseHere() ? PHONE_HEADS : Infinity,
-						);
-						OWN_KIT?.onHeads(
-							gl,
-							heads,
-							m,
-							f.venue?.tint ?? WHITE,
-							LOOK.light,
-							LOOK.shade && !g.unshaded ? g.bones : null,
-						);
-						// Their hair, for those whose heads were built bald for
-						// it (see hair3d.ts).
-						if (HAIR3D.on && cut !== "hair") {
-							sc.on.hair ??= hairOnto(gl);
-							hairDraw(
-								gl,
-								sc.on.hair,
-								heads,
-								m,
-								f.venue?.tint ?? WHITE,
-								LOOK.light,
-							);
-						}
-						menUnknown(g, true);
+						drawHeads(sc.on.deep, g, heads, m);
 						lap("bodies", "heads");
 					}
 				}
@@ -2470,6 +2614,11 @@ export const prepGpu = (
 			}
 			gl.disable(gl.BLEND);
 			lap("bodies", "hands");
+			if (far && sc.far) {
+				farDraw(gl, sc.far, m, cam);
+				menUnknown(g, true);
+				lap("bodies", "far");
+			}
 			// (Unbound, so nothing after can touch it.)
 			gl.bindVertexArray(null);
 			menUnknown(g, false);

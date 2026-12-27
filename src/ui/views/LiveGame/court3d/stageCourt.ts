@@ -636,6 +636,8 @@ type Staging = {
 	// A whole game's: its parts, each saved on this device as it comes in
 	// (see letGoOnceSaved).
 	saves?: readonly CourtPart[];
+	// (What was let go of of it being read back: see readBack.)
+	readingBack?: Promise<void>;
 };
 
 // THE STAGED GAME, COUNTED for the log (see held.ts): the game so far, as
@@ -713,7 +715,7 @@ const leftAhead = (
 		(s) => {
 			leftUnstrided.delete(tl);
 			if (keep) {
-				savePart(keep, part, "starts", s, sizeOf(s));
+				void savePart(keep, part, "starts", s, sizeOf(s));
 			}
 			countStaged(st, sizeOf(s));
 		},
@@ -777,6 +779,115 @@ const madeWith = (sofar: Staged, was: Staged | undefined, tl: Staged) => {
 };
 const leftUnstrided = new WeakSet<Staged>();
 export const stridesLeft = (part: Staged): boolean => leftUnstrided.has(part);
+
+// SAID TO A COURT ON A THREAD OF ITS OWN, AND LET GO OF HERE. That court has
+// the game then, and all this page goes by itself is which lines are in, where
+// they start and its shots. Kept here too, a whole game was held twice, some 19
+// MB more of a phone's memory by its end (2026-12-27) - and every part put on
+// the end of it went through all of it again for nobody. So once each of its
+// parts is saved on this device, what of them the page has no use for goes -
+// and is read back from there, the very same, if a court asks for the game
+// again: another one on the page, its thread gone wrong. (Of a whole game, the
+// one page watching it told by its thread: see courtHost.ts.)
+const savedAs = new WeakMap<
+	Staged,
+	{ game: SavedGame; part: CourtPart; ok: Promise<boolean> }
+>();
+const stagingOf = new WeakMap<CourtTimeline, Staging>();
+const lightened = new WeakSet<Staged>();
+export const isLight = (tl: Staged): boolean => lightened.has(tl);
+const lighten = (tl: Staged) => {
+	lightened.add(tl);
+	tl.tracks = new Map();
+	tl.ball = [];
+	tl.tights = [];
+	delete tl.moves;
+	delete tl.keptSteps;
+	delete tl.dribbleLow;
+	delete tl.passEyes;
+	delete tl.tires;
+	delete tl.gaits;
+};
+const oneThreadHasIt = (st: Staging, sofar: Staged) =>
+	!st.off && st.sofar === sofar && st.watching.size === 1;
+export const handedOver = async (sofar: Staged): Promise<void> => {
+	const st = stagingOf.get(sofar);
+	if (!st?.saves || !sofar.spots || !oneThreadHasIt(st, sofar)) {
+		return;
+	}
+	const parts = partsIn(sofar);
+	const oks = await Promise.all(
+		parts.map((part) => savedAs.get(part)?.ok ?? false),
+	);
+	if (!oks.every(Boolean) || !oneThreadHasIt(st, sofar)) {
+		return;
+	}
+	if (!parts.some((part) => lightened.has(part))) {
+		logLine("staging: the game is the court's own thread's, let go of here");
+	}
+	for (const tl of [sofar, ...parts]) {
+		if (!lightened.has(tl)) {
+			lighten(tl);
+		}
+	}
+	st.ahead.length = 0;
+};
+// All of it here again, as it was: its parts read back, and the game so far
+// put together of them. (Not to be had: it rejects.)
+const readBack = async (st: Staging) => {
+	const from = performance.now();
+	let n = 0;
+	for (;;) {
+		const part = partsIn(st.sofar!).find((tl) => lightened.has(tl));
+		if (!part) {
+			break;
+		}
+		const as = savedAs.get(part)!;
+		const had = await savedPart(as.game, as.part);
+		if (!had || st.off) {
+			throw abandoned();
+		}
+		Object.assign(part, had.tl as Staged);
+		delete part.handOn;
+		delete part.goneOn;
+		roomForStarts(part);
+		if (had.starts) {
+			withStarts(part, had.starts as Starts);
+		} else {
+			leftAhead(st, part, as.game, as.part);
+		}
+		lightened.delete(part);
+		n += 1;
+	}
+	const was = st.sofar!;
+	if (lightened.has(was)) {
+		const parts = partsIn(was);
+		const sofar = parts.reduce(mergeCourt);
+		sofar.staging = was.staging;
+		aheadOf.set(sofar, st.ahead);
+		madeOf.set(sofar, parts);
+		stagingOf.set(sofar, st);
+		st.sofar = sofar;
+		st.first = Promise.resolve(sofar);
+		countStaged(st, 0);
+	}
+	logLine(
+		`staging: ${n} parts read back from this device in ${((performance.now() - from) / 1000).toFixed(1)} s, let go of when a court's own thread had them`,
+	);
+};
+const wholeAgain = (st: Staging): Promise<void> =>
+	(st.readingBack ??= readBack(st).finally(() => {
+		st.readingBack = undefined;
+	}));
+// (The game so far `sofar` is of, whole.)
+export const wholeOf = async (sofar: Staged): Promise<Staged | undefined> => {
+	const st = stagingOf.get(sofar);
+	if (!st) {
+		return undefined;
+	}
+	await wholeAgain(st);
+	return st.sofar;
+};
 
 // THE LAST GAME STAGED, KEPT A WHILE. A whole game takes a phone the better
 // part of a minute to stage, and it was thrown away whenever the page let go
@@ -1064,6 +1175,7 @@ const run = async (
 			// (A clip waits for its strides: not without them.)
 			if (had && !st.off && (had.starts || !only)) {
 				const tl = had.tl as Staged;
+				savedAs.set(tl, { game: saved, part, ok: Promise.resolve(true) });
 				sizedAs(tl, had.bytes);
 				roomForStarts(tl);
 				const s = had.starts as Starts | undefined;
@@ -1215,9 +1327,13 @@ const run = async (
 		// is another game: not saved.)
 		const keep = save && step === full.step ? saved : undefined;
 		if (keep) {
-			savePart(keep, part, "tl", tl, sizeCarried(tl));
+			savedAs.set(tl, {
+				game: keep,
+				part,
+				ok: savePart(keep, part, "tl", tl, sizeCarried(tl)),
+			});
 			if (handOn) {
-				savePart(keep, part, "goOn", handOn, handOn.bytes.byteLength);
+				void savePart(keep, part, "goOn", handOn, handOn.bytes.byteLength);
 			}
 		}
 		const done = performance.now();
@@ -1242,7 +1358,12 @@ const run = async (
 			st.asked.delete(staging!);
 			if (s) {
 				if (keep) {
-					savePart(keep, part, "starts", s, sizeCarried(s));
+					const as = savedAs.get(got)!;
+					const both = [
+						as.ok,
+						savePart(keep, part, "starts", s, sizeCarried(s)),
+					];
+					as.ok = Promise.all(both).then((oks) => oks.every(Boolean));
 				}
 				withStarts(got, s);
 			} else {
@@ -1484,6 +1605,7 @@ const run = async (
 		const sofar = st.sofar ? mergeCourt(st.sofar, tl) : tl;
 		sofar.staging = id;
 		aheadOf.set(sofar, st.ahead);
+		stagingOf.set(sofar, st);
 		madeWith(sofar, st.sofar, tl);
 		// (The first part in, told already, let go of once there is more: a
 		// quarter of a game's moves kept for nothing - and on a phone gone
@@ -1869,7 +1991,20 @@ export const stageCourt = (
 			`staging game ${full.gid ?? "?"}: ${kept.sofar ? `kept, staged to line ${kept.sofar.upTo ?? "end"}` : "already under way"}`,
 		);
 		keepFor(kept);
-		return answerOf(kept, watch(kept, w));
+		const had = kept;
+		if (had.sofar && isLight(had.sofar)) {
+			return wholeAgain(had).then(
+				() => answerOf(had, watch(had, w)),
+				() => {
+					if (kept === had) {
+						kept = undefined;
+					}
+					giveUp(had);
+					return stageCourt(input, w, lines, start);
+				},
+			);
+		}
+		return answerOf(had, watch(had, w));
 	}
 	if (lines) {
 		logLine(

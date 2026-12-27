@@ -138,16 +138,16 @@ const touched = new Set<string>();
 // comes after it - its strides, see starts.ts). Copied by the database
 // there and then - so called straight as it comes from the worker, before
 // the page has touched it. (Not saved, the database not open yet: staged
-// again next time, that is all.)
+// again next time, that is all.) Whether it is there, once it is.
 export const savePart = (
 	game: SavedGame,
 	part: CourtPart,
 	which: "tl" | "starts" | "goOn",
 	value: unknown,
 	bytes: number,
-) => {
+): Promise<boolean> => {
 	if (!db) {
-		return;
+		return Promise.resolve(false);
 	}
 	try {
 		const tx = db.transaction([PARTS, GAMES], "readwrite");
@@ -159,18 +159,20 @@ export const savePart = (
 		tx.objectStore(GAMES).put(row);
 		const first = !touched.has(game.id);
 		touched.add(game.id);
-		done(tx).then(
+		return done(tx).then(
 			() => {
 				if (first) {
 					void letGoOfOld(game);
 				}
+				return true;
 			},
-			() => undefined,
+			() => false,
 		);
 	} catch (error) {
 		// (Too big for what the browser lets it keep, say: staged again next
 		// time.)
 		console.error("3D: a staged part not saved", error);
+		return Promise.resolve(false);
 	}
 };
 
