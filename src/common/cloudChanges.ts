@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2320,
+		n: 2321,
 		date: "2026-12-27",
 		text: "3D players running in for a layup, floater or dunk now push off a planted foot. Before, about 1 in 3 shots at the rim went up off nothing, with both legs trailing out behind. A slow layup from right under the rim also no longer uses a fast-break finish, and players no longer float or rush on layups: the gather and the time in the air are close to an NBA player's.",
+	},
+	{
+		n: 2320,
+		date: "2026-12-27",
+		text: "Steadier 3D is now on for everybody on a phone, and its switch in Global Settings is gone. Every frame of a 3D game is worked out a moment before it's due, so a slow one no longer shows as a stutter. It also takes much less of the phone's memory than it did.",
 	},
 	{
 		n: 2319,

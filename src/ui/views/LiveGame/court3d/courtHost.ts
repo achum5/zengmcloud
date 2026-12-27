@@ -1,12 +1,12 @@
 import { pen2d, svgForCourt } from "./canvases.ts";
 import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
+import { aheadRoom } from "./far/room.ts";
 import {
 	noScreenThread,
 	openScreen,
 	screenThreadHere,
 	type Showing,
 } from "./far/screenHost.ts";
-import { aheadTrial } from "./far/trial.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import { coarseHere, pageHere, workerScript } from "./here.ts";
 import { pageFontsHere } from "./pictureFonts.ts";
@@ -35,7 +35,7 @@ import { glForced } from "./sculptGl.ts";
 // nothing the page does (its own drawing, a part of a game read back) holds
 // any of them up.
 //
-// Any other court: on a phone that asks for it (see far/trial.ts), its frames
+// Any other court: on a phone (see far/room.ts), its frames
 // worked out there AHEAD OF THE SCREEN, the card on another thread again, with
 // nothing to do but show them (see far/farCard.ts, far/screenHost.ts).
 //
@@ -104,14 +104,14 @@ export const threadBroke = (why: string) => {
 	}
 };
 
-// ASKED FOR ON THIS DEVICE, a game on its own (see above).
+// WANTED ON THIS DEVICE, a game on its own (see above).
 export const courtThreadAsked = (): boolean => {
 	const set = threadSetting();
 	return (
 		set === "on" ||
 		set === "own" ||
 		set === "force" ||
-		(set !== "off" && coarseHere() && aheadTrial.now())
+		(set !== "off" && coarseHere() && aheadRoom.now())
 	);
 };
 // (Its card there with it: several games up at once - or on this device's
