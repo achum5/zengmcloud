@@ -70,6 +70,7 @@ const Avatar = ({ pid, season }: { pid: number; season: number }) => {
 					colors={face.colors}
 					jersey={face.jersey}
 					tid={face.tid}
+					season={face.season}
 					lazy
 				/>
 			) : null}

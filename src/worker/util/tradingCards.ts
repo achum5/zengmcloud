@@ -615,7 +615,7 @@ const buildCards = async (
 					abbrev: old.abbrev,
 					colors: old.colors,
 				},
-				wear: { colors: old.colors, jersey: old.jersey },
+				wear: { colors: old.colors, jersey: old.jersey, tid: ledTid },
 			});
 		}
 
@@ -745,7 +745,11 @@ const buildCards = async (
 							abbrev: drafter.abbrev,
 							colors: drafter.colors,
 						},
-						wear: { colors: drafter.colors, jersey: drafter.jersey },
+						wear: {
+							colors: drafter.colors,
+							jersey: drafter.jersey,
+							tid: raw.draft.tid,
+						},
 					},
 				);
 			}
@@ -784,7 +788,7 @@ const buildCards = async (
 					abbrev: old.abbrev,
 					colors: old.colors,
 				},
-				wear: { colors: old.colors, jersey: old.jersey },
+				wear: { colors: old.colors, jersey: old.jersey, tid: row.tid },
 			});
 		}
 	}

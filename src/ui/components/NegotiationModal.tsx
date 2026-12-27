@@ -85,6 +85,7 @@ const HeaderLayout = ({
 	challengeNoRatings,
 	colors,
 	jersey,
+	tid,
 	kind,
 	moodSchool,
 	p,
@@ -93,6 +94,7 @@ const HeaderLayout = ({
 	challengeNoRatings: boolean;
 	colors: [string, string, string];
 	jersey?: string;
+	tid?: number;
 	kind: ReactNode;
 	moodSchool?: { abbrev: string; signText?: string };
 	p: {
@@ -122,6 +124,8 @@ const HeaderLayout = ({
 				imgURL={p.imgURL}
 				colors={colors}
 				jersey={jersey}
+				season={undefined}
+				tid={tid}
 				lazy
 			/>
 		</div>
@@ -221,6 +225,7 @@ const NegotiationHeader = ({
 			challengeNoRatings={challengeNoRatings}
 			colors={t.colors}
 			jersey={t.jersey}
+			tid={t.tid}
 			kind={
 				<>
 					{resigning ? "Re-signing" : "Free Agent"}

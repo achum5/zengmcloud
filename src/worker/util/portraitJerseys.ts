@@ -1,10 +1,17 @@
 import fastDeepEqual from "fast-deep-equal";
 import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
-import { portraitJerseyKey } from "../../common/portraitJerseyKey.ts";
+import {
+	NO_PICTURE,
+	portraitJerseyKey,
+} from "../../common/portraitJerseyKey.ts";
 import type { JerseySkinIds, Team, TeamSeason } from "../../common/types.ts";
 import { isSchoolTid } from "../../common/college.ts";
 import { realLooksThen } from "./realLooksThen.ts";
+import { firstRow, lookBefore } from "./looksBefore.ts";
+
+// Real basketball's first season: nobody's career goes further back.
+const FIRST_SEASON = 1947;
 
 // THE JERSEY PICTURES A PLAYER'S PORTRAIT WEARS, by the look it is drawn in
 // (portraitJerseyKey: a team's colors and jersey style - all a face is told)
@@ -26,7 +33,7 @@ export type PortraitJerseys = {
 	// By look key, and by `${key}@${season}` where that season's differ from
 	// the key's own; for a look more than one team wears, by
 	// `${key}#${tid}` (and `${key}#${tid}@${season}`) only: an index into
-	// skins.
+	// skins (or NO_PICTURE: what it wore then isn't known).
 	byKey: Record<string, number>;
 };
 
@@ -42,15 +49,18 @@ export const portraitJerseys = async (): Promise<PortraitJerseys> => {
 	type Wearer = {
 		now?: JerseySkinIds;
 		then?: { season: number; skins: JerseySkinIds };
-		// What it wore each season it was worn.
-		seasons: Map<number, JerseySkinIds>;
+		// What it wore each season it was worn (undefined: no picture known).
+		seasons: Map<number, JerseySkinIds | undefined>;
 	};
 	const looks = new Map<string, Map<number, Wearer>>();
 	const wearerOf = (key: string, tid: number) => {
 		const look = looks.getOrInsertComputed(key, () => new Map());
 		return look.getOrInsertComputed(tid, () => ({ seasons: new Map() }));
 	};
-	const teams: Pick<Team, "tid" | "colors" | "jersey" | "jerseySkins">[] = [
+	const teams: Pick<
+		Team,
+		"tid" | "colors" | "jersey" | "jerseySkins" | "srID"
+	>[] = [
 		...(await idb.cache.teams.getAll()),
 		...(await idb.cache.schools.getAll()),
 	];
@@ -108,6 +118,32 @@ export const portraitJerseys = async (): Promise<PortraitJerseys> => {
 				}
 			}
 		}
+
+		// The seasons before the league began, which its players from then were
+		// drawn in: as the first row keeps them (see looksBefore.ts), or in the
+		// plain jersey where nothing was kept - not in one made since.
+		const first = t.srID === undefined ? undefined : firstRow(rows);
+		if (first) {
+			for (
+				let season = first.looksBefore?.[0]?.season ?? FIRST_SEASON;
+				season < first.season;
+				season++
+			) {
+				const look = lookBefore(first, season);
+				const key = look
+					? portraitJerseyKey(look.colors, look.jersey)
+					: portraitJerseyKey(first.colors, first.jersey);
+				if (key === undefined) {
+					continue;
+				}
+				const skins = look?.jerseySkins;
+				const wearer = wearerOf(key, t.tid);
+				wearer.seasons.set(season, has(skins) ? skins : undefined);
+				if (has(skins) && (!wearer.then || season > wearer.then.season)) {
+					wearer.then = { season, skins };
+				}
+			}
+		}
 	}
 	const indexOf = (skins: JerseySkinIds) => {
 		let i = out.skins.findIndex((x) => fastDeepEqual(x, skins));
@@ -126,7 +162,7 @@ export const portraitJerseys = async (): Promise<PortraitJerseys> => {
 			}
 			for (const [season, wore] of wearer.seasons) {
 				if (!fastDeepEqual(wore, skins)) {
-					out.byKey[`${at}@${season}`] = indexOf(wore);
+					out.byKey[`${at}@${season}`] = wore ? indexOf(wore) : NO_PICTURE;
 				}
 			}
 		}

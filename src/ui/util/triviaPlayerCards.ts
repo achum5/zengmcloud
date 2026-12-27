@@ -14,6 +14,9 @@ export type TriviaPlayerCard = {
 	imgURL?: string;
 	colors?: [string, string, string];
 	jersey?: string;
+	// The team whose look that is, and the season.
+	tid?: number;
+	season?: number;
 };
 
 const cache = new Map<number, TriviaPlayerCard>();
@@ -62,8 +65,14 @@ export const fetchTriviaCard = (
 // before costs nothing.
 export const primeTriviaFaces = async (
 	pids: number[],
-	team: { colors?: [string, string, string]; jersey?: string },
+	{
+		colors,
+		jersey,
+		tid,
+		season,
+	}: Pick<TriviaPlayerCard, "colors" | "jersey" | "tid" | "season">,
 ): Promise<Record<number, TriviaPlayerCard>> => {
+	const look = { colors, jersey, tid, season };
 	const missing = pids.filter((pid) => !cache.has(pid));
 	if (missing.length > 0) {
 		const faces = await toWorker("main", "triviaFaces", { pids: missing });
@@ -72,8 +81,7 @@ export const primeTriviaFaces = async (
 				pid: face.pid,
 				face: face.face,
 				imgURL: face.imgURL,
-				colors: team.colors,
-				jersey: team.jersey,
+				...look,
 			});
 		}
 	}
@@ -84,7 +92,7 @@ export const primeTriviaFaces = async (
 		if (card) {
 			// A pid already cached from another game carries that game's colors, so
 			// re-dress it in this round's jersey without disturbing the cache.
-			out[pid] = { ...card, colors: team.colors, jersey: team.jersey };
+			out[pid] = { ...card, ...look };
 		}
 	}
 	return out;

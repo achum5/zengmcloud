@@ -54,8 +54,22 @@ describe("a pass taken", () => {
 	test("on the run his arms are his stride's till it gets near", () => {
 		const stood = catchOf(pass({ caught: 1000 }));
 		const running = catchOf(pass({ caught: 1000, on: 15 }));
-		assert.isBelow(stood.up, 200);
-		assert.isAbove(running.up, 550);
+		assert.isBelow(stood.up, 550);
+		assert.isAbove(running.up, stood.up + 100);
+	});
+
+	test("stood waiting, his hands come up to it as it comes, not held out for it", () => {
+		const c = catchOf(pass({ caught: 1000 }));
+		const at = (t: number) => {
+			const h = handsAt(c, t)!;
+			// (How far up they are, by how much of his arms it is.)
+			return { w: h?.w ?? 0, u: h?.u ?? c.wait.u };
+		};
+		// (Film: a fifth of the way up 363 ms before, four fifths 132 before.)
+		assert.isBelow(at(500).w, 0.1);
+		assert.isAbove(at(780).w, 0.9);
+		assert.isBelow(at(700).u, c.meet.u - 0.5);
+		assert.isAbove(at(940).u, c.meet.u - 0.3);
 	});
 
 	test("his hands never jump: there as it comes, none further in a frame than hands go", () => {

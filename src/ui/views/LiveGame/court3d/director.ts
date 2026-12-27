@@ -445,6 +445,7 @@ import {
 	runTo,
 	upPace,
 } from "./runOut.ts";
+import { throwsHisWeight } from "./moves/thrown.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
 import { clipTill, PUT_MS } from "./withinShot.ts";
 import {
@@ -841,6 +842,9 @@ export type Nudge = {
 	dx: number;
 	dy: number;
 	ramp?: number;
+	// His own weight, thrown over that way and back to take the ball across, and
+	// how hard (0 to 1: see moves/thrown.ts) - not a step aside.
+	thrown?: number;
 };
 // Acts with nothing on the ball that can be cut down to a moment (see
 // finish).
@@ -45430,6 +45434,11 @@ const playedOut = (
 		// what he goes into off it.)
 		backToTheBasket(tl, level, from, laid.goesOn ? tl.end : undefined);
 		delete tl.posts;
+		// (His weight over with the ball each time he takes it across: see
+		// moves/thrown.ts.)
+		if (step && possession) {
+			throwsHisWeight(tl, (pid) => level(pid, ["drb"]), from);
+		}
 		// (Who goes up at each shot, by where they all are now: nobody from way
 		// off it, everybody right there. And a hand up on the way out at a man
 		// who has just caught it.)

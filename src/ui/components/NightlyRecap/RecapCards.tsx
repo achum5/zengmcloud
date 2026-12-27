@@ -386,6 +386,8 @@ const Headshot = ({ p, team }: { p: RecapLeader; team: RecapCardTeam }) => {
 						face={p.face}
 						colors={team.colors}
 						jersey={team.jersey}
+						season={team.season}
+						tid={team.tid}
 					/>
 				</div>
 			) : null}

@@ -10,6 +10,7 @@ import {
 } from "../util/processInputs.ts";
 import { seasonLineups } from "../util/gameTimeline.ts";
 import { lineupPictures } from "../util/lineupPictures.ts";
+import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { getSchoolGames } from "../core/collegeLevel/read.ts";
 
@@ -67,10 +68,8 @@ export default defineView({
 
 		const { names, lineups } = seasonLineups(games as any, tid);
 		const pics = await lineupPictures(lineups.flatMap((line) => line.pids));
-		// (In his team's uniform. Schools have none.)
-		const t = isSchoolTid(tid)
-			? await idb.cache.schools.get(sidOfTid(tid))
-			: await idb.cache.teams.get(tid);
+		// (In his team's uniform that season.)
+		const look = await getTeamInfoBySeason(tid, season);
 
 		return {
 			abbrev,
@@ -81,8 +80,8 @@ export default defineView({
 			names,
 			lineups,
 			pics,
-			colors: t?.colors,
-			jersey: t && "jersey" in t ? t.jersey : undefined,
+			colors: look?.colors,
+			jersey: look?.jersey,
 		};
 	},
 });

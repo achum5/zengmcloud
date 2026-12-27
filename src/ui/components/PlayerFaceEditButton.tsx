@@ -45,6 +45,8 @@ export const PlayerFaceEditButton = ({
 					imgURL={faceData?.imgURL}
 					initialFace={faceData?.face}
 					jersey={faceData?.jersey}
+					season={faceData?.season}
+					tid={faceData?.tid}
 					// Remount when the face arrives, so the editor opens on the player's
 					// real config instead of the random one it starts with while the
 					// fetch is in flight.

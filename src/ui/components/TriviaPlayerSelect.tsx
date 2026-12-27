@@ -32,10 +32,7 @@ const MAX_RESULTS = 8;
 
 // Diacritic-insensitive, so "jokic" finds "Jokić".
 const normalize = (s: string) =>
-	s
-		.normalize("NFD")
-		.replace(/[̀-ͯ]/g, "")
-		.toLowerCase();
+	s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 // Rank: a word starting with the query beats a mid-word hit, and a hit on the
 // last word (the surname, usually) beats one on a first name - typing "james"
@@ -67,6 +64,8 @@ const Face = ({ card }: { card: TriviaPlayerCard | undefined }) => (
 				imgURL={card.imgURL}
 				colors={card.colors}
 				jersey={card.jersey}
+				season={card.season}
+				tid={card.tid}
 				lazy
 			/>
 		) : null}
