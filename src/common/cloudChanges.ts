@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2322,
+		date: "2026-12-27",
+		text: "The referee's toss at the start of a 3D game now looks like a real one. He lifts the ball in both hands to just above his forehead, holds it still between the two centers, then pushes it straight up with one hand and gets out of the way.",
+	},
+	{
 		n: 2321,
 		date: "2026-12-27",
 		text: "3D players running in for a layup, floater or dunk now push off a planted foot. Before, about 1 in 3 shots at the rim went up off nothing, with both legs trailing out behind. A slow layup from right under the rim also no longer uses a fast-break finish, and players no longer float or rush on layups: the gather and the time in the air are close to an NBA player's.",
