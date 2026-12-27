@@ -53,3 +53,15 @@ test("frames of next to nothing, a break in the game: no list made for them", ()
 	expect(any.lists.length).toBeLessThanOrEqual(27 + 40);
 	expect(any.lists.reduce((a, b) => a + b, 0) * 4).toBeLessThan(40 * K * K);
 });
+
+test("many in hand for a moment, few after: the lists of that moment let go of", () => {
+	const spare = makeSpare<List>();
+	for (let k = 0; k < 27; k++) {
+		spare.give(list(55 * K));
+	}
+	expect(spare.all.length).toBeGreaterThan(20);
+	for (let k = 0; k < 100; k++) {
+		spare.give(spare.take(55 * K)!);
+	}
+	expect(spare.all.length).toBeLessThanOrEqual(1);
+});

@@ -64,6 +64,52 @@ const SLIP_GOOD = 0.08;
 const DARK_STEP_MS = 50;
 const DARK_MOST_MS = 1000;
 
+// ONLY THE FRAMES THE SCREEN GETS TO. Where what shows them takes several of its
+// turns to each - a slow card, one short of memory -, the ones between went by
+// unseen: worked out all the same, sent, kept till their turn was over and
+// cleared up after, fifteen for each one seen at worst, and the device the
+// slower for it. So once most of the last few seen had others gone by before
+// them, the next are only as often as they are seen - and a little oftener each
+// time none was missed, till they are as often as ever again. (One stop now and
+// then: nothing to go by.)
+const TAKEN_LAST = 4;
+const TAKEN_MISSED = 3;
+const TAKEN_MOST_MS = 1000;
+const TAKEN_SOONER = 0.95;
+export const makeTaken = () => {
+	const missed: boolean[] = [];
+	let was = Number.NaN;
+	const taken = {
+		// How far apart they are to be (ms), so the screen gets to each: 0, as
+		// often as ever.
+		every: 0,
+		// (The one to be seen at `at` was, `unseen` before it gone by since the
+		// last.)
+		seen: (at: number, unseen: number) => {
+			const on = Math.min(TAKEN_MOST_MS, at - was);
+			was = at;
+			if (!(on > 0)) {
+				return;
+			}
+			missed.push(unseen > 0);
+			if (missed.length > TAKEN_LAST) {
+				missed.shift();
+			}
+			if (unseen === 0) {
+				taken.every *= TAKEN_SOONER;
+				if (taken.every < USUAL_BEAT_MS) {
+					taken.every = 0;
+				}
+			} else if (taken.every > 0) {
+				taken.every += (on - taken.every) / 2;
+			} else if (missed.filter(Boolean).length >= TAKEN_MISSED) {
+				taken.every = on;
+			}
+		},
+	};
+	return taken;
+};
+
 // What the court makes of a frame once it was seen (this thread's clock): how
 // evenly they come, how fine a picture there is time for.
 export type Came = (at: number, how: Pick<ScreenSays, "work" | "late">) => void;
@@ -78,6 +124,7 @@ export type Screen = {
 	// `came`, of the one being worked out.)
 	sent: { at: number; came?: Came }[];
 	came: Came | undefined;
+	taken: { readonly every: number };
 	// (The last one worked out as good as black.)
 	dark: boolean;
 	// (Frames enough in hand for more than the next one to be seen to.)
@@ -86,11 +133,13 @@ export type Screen = {
 	beatIs: ((ms: number, now: number) => void) | undefined;
 };
 export const makeScreen = (): Screen => {
+	const taken = makeTaken();
 	const screen: Screen = {
 		at: Number.NaN,
 		beat: makeScreenBeat(),
 		sent: [],
 		came: undefined,
+		taken,
 		dark: false,
 		ready: false,
 		beatIs: undefined,
@@ -107,9 +156,13 @@ export const makeScreen = (): Screen => {
 			}
 			// (Those before it: their turns gone by, never seen.)
 			const seen = m.seen + fromPage;
+			let unseen = 0;
 			while (sent.length > 0 && sent[0]!.at < seen + 1) {
 				const f = sent.shift()!;
-				if (f.at > seen - 1) {
+				if (f.at <= seen - 1) {
+					unseen += 1;
+				} else {
+					taken.seen(f.at, unseen);
 					f.came?.(screen.at, m);
 				}
 			}
@@ -269,7 +322,8 @@ export const runAhead = ({
 		}
 		const paused = still();
 		const beat = screen.beat.ms;
-		const gap = Math.max(beat, 1000 / rateOf(pacing, paused));
+		const usual = Math.max(beat, 1000 / rateOf(pacing, paused));
+		const gap = Math.max(usual, screen.taken.every);
 		// (The one before it: nothing seen since.)
 		const { dark } = screen;
 		const hand = paused && !dark ? IN_HAND_STILL_MS : inHand.wanted(now);
@@ -298,7 +352,7 @@ export const runAhead = ({
 		}
 		last = t;
 		screen.sent.push({ at: t, came: screen.came });
-		send(t, gap);
+		send(t, usual);
 		drawn(pacing, t, took, paused);
 		// (Then what is done a little at a time between frames: as much of it
 		// as there is time for before the next is wanted, to have as many in

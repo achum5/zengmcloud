@@ -4,6 +4,7 @@ import { makePace } from "../pace.ts";
 import {
 	makeHand,
 	makeScreen,
+	makeTaken,
 	nextSeen,
 	runAhead,
 	slipAfter,
@@ -69,6 +70,37 @@ test("a frame seen told of, those before it never seen", () => {
 	expect(came[2]!.mock.calls[0]![1].late).toBe(true);
 	expect(screen.sent.map((f) => f.at)).toEqual([150]);
 	expect(screen.at).toBe(136);
+});
+
+test("one stop, however many went by in it: as often as ever", () => {
+	const taken = makeTaken();
+	for (let k = 0; k < 200; k++) {
+		// (A stop of a third of a second, every couple of seconds.)
+		taken.seen(k * BEAT + Math.floor(k / 60) * 300, k % 60 === 0 ? 18 : 0);
+		expect(taken.every).toBe(0);
+	}
+});
+
+test("a screen that gets to one in a while: hardly any worked out for nothing, and as often as ever once it is quick again", () => {
+	const taken = makeTaken();
+	let at = 0;
+	// (`takes`: how long it is at each. The frames in between go by unseen.)
+	const show = (takes: number) => {
+		const every = Math.max(BEAT, taken.every);
+		const n = Math.max(1, Math.ceil(takes / every - 1e-6));
+		at += n * every;
+		taken.seen(at, n - 1);
+		return n - 1;
+	};
+	const shown = (many: number, takes: number) =>
+		Array.from({ length: many }, () => show(takes)).reduce((a, b) => a + b, 0);
+	expect(shown(4, 300)).toBeGreaterThan(50);
+	// (Seen about as often as it can.)
+	const from = at;
+	expect(shown(40, 300)).toBeLessThan(30);
+	expect((at - from) / 40).toBeLessThan(300 * 1.6);
+	shown(80, 1);
+	expect(taken.every).toBe(0);
 });
 
 test("how often the screen comes: told as it changes", () => {

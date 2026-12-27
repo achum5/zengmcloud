@@ -62,7 +62,7 @@ type Kept = {
 const PICTURE_BYTES = 60_000;
 
 // THE LISTS DONE WITH, used again: for a frame of so many words, the shortest
-// there is with room for them - none with: the longest, to be made longer.
+// there is with room for them (the last done with, of those) - none with: the longest, to be made longer.
 // Never one more than twice as long as it needs (and longer than a list is made
 // at the least): that is one of the few for a frame sent whole (three times the
 // rest: see follow.ts) - taken for any, all of them were soon that long.
@@ -70,12 +70,17 @@ const PICTURE_BYTES = 60_000;
 // No more of them than the frames ever in hand at once: over that, the one
 // longest without a frame let go of. (Frames of next to nothing - a break, a
 // court under black - took none of the lists there were, each a new one: 60 a
-// second, 64 KB each, all of them kept.)
+// second, 64 KB each, all of them kept.) Nor one no frame has wanted in the last
+// so many: those of a moment with many in hand, or of longer ones than now.
 const SPARE_MOST = 40;
+const SPARE_FOR = 60;
 type Listed = { words: { i: { length: number } } };
 export const makeSpare = <K extends Listed>() => {
 	// (The one done with last at the end.)
 	const spare: K[] = [];
+	// (How many had been given back as each was.)
+	const since: number[] = [];
+	let given = 0;
 	return {
 		all: spare as readonly K[],
 		take: (n: number): K | undefined => {
@@ -84,17 +89,24 @@ export const makeSpare = <K extends Listed>() => {
 			let was = -1;
 			for (const [j, { words }] of spare.entries()) {
 				const has = words.i.length;
-				if (has <= most && (was < n ? has > was : has >= n && has < was)) {
+				if (has <= most && (was < n ? has >= was : has >= n && has <= was)) {
 					best = j;
 					was = has;
 				}
 			}
-			return best < 0 ? undefined : spare.splice(best, 1)[0];
+			if (best < 0) {
+				return undefined;
+			}
+			since.splice(best, 1);
+			return spare.splice(best, 1)[0];
 		},
 		give: (k: K) => {
 			spare.push(k);
-			if (spare.length > SPARE_MOST) {
+			given += 1;
+			since.push(given);
+			while (spare.length > SPARE_MOST || since[0]! < given - SPARE_FOR) {
 				spare.shift();
+				since.shift();
 			}
 		},
 	};
