@@ -3013,6 +3013,7 @@ class Director {
 			t1,
 			parts,
 			before: this.chainSpots,
+			...(this.nfl ? { nfl: true } : {}),
 		});
 		this.chainSpots = chains.spots;
 		// The home side's quarterback over the tablet as the visitors' drive

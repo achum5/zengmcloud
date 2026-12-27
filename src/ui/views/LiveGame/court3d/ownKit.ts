@@ -3,7 +3,6 @@ import type { PicCanvas } from "./canvases.ts";
 import type { HeadDrawn } from "./gpu/heads3d.ts";
 import type { BODY_LODS } from "./bodyLods.data.ts";
 import type { ClothData, STAFF_CLOTHS } from "./staffWear.ts";
-import type { StreetBottom, StreetTop } from "./streetWear.ts";
 
 // A SPORT'S OWN UNIFORM. One engine draws every sport's men: the same body,
 // skin, head, hands and shoes, under the same lights. What another sport
@@ -24,14 +23,12 @@ export type OwnKit = {
 	// outfit, of all of them.
 	mesh: () => Promise<ClothData>;
 	// Who else is in its games, by what they wear: which of the officials' and
-	// the coaches' clothes, which tops with which bottoms (see meshBody.ts
-	// wearOf) - nobody in any other, none of those made ready.
-	also: {
-		staff: readonly (typeof STAFF_CLOTHS)[number][];
-		street: readonly (readonly [StreetTop, StreetBottom])[];
-	};
-	// All of those men's coarser bodies, made once (see gpu/men.ts coarserWith):
-	// from the mesh with this uniform on it, not a basketball build's.
+	// the coaches' clothes (see meshBody.ts wearOf) - nobody in any other, none
+	// of those made ready. (In clothes of their own, any of them: put on as a
+	// man in them comes - see streetLods.ts.)
+	also: { staff: readonly (typeof STAFF_CLOTHS)[number][] };
+	// All of those men's coarser bodies, and his in this uniform, made once
+	// (see gpu/men.ts coarserWith).
 	lods: () => Promise<typeof BODY_LODS>;
 	// How it is painted: the body of `bool ownKit(int kind, vec3 q)` - `q` a
 	// point of it as made, at rest (heights: f forward, s his left, u up),
