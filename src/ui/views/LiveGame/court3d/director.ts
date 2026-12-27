@@ -635,6 +635,9 @@ export type Act = {
 	// the act how far his hand is on its way to it (0 to 1).
 	// (Of a man this tall, inches: his jump worked out for that.)
 	tap?: { at: Pt3; w: [number, number][]; inches: number };
+	// Up at a shot out on the floor: when it is let go of (ms). His hand goes
+	// at where the ball leaves the shooter's (see contestOnto in evaluate.ts).
+	aim?: number;
 	// Losing his feet, from film (see balance.ts): how he goes, the way he
 	// faced as it began.
 	fell?: Fell;
