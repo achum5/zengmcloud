@@ -1,4 +1,5 @@
 import { idb } from "../../db/index.ts";
+import { playerLook } from "../../util/playerLook.ts";
 import {
 	buildCareerAchievements,
 	buildSeasonContext,
@@ -631,17 +632,11 @@ export const getTriviaPlayerCard = async (pid: number, tid?: number) => {
 		}
 	}
 
-	const t =
-		cardTid !== undefined && cardTid >= 0
-			? await idb.cache.teams.get(cardTid)
-			: undefined;
-
 	return {
 		pid,
 		face: p.face,
 		imgURL: p.imgURL,
-		colors: t?.colors,
-		jersey: t?.jersey,
+		...(await playerLook(p, cardTid)),
 	};
 };
 

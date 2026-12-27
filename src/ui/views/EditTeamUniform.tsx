@@ -280,6 +280,8 @@ const EditTeamUniform = ({
 										face={face}
 										jersey={previewJersey}
 										plainJersey
+										season={undefined}
+										tid={undefined}
 									/>
 								</div>
 								{/* The jersey up close - it's a sliver of the full face. */}
@@ -299,6 +301,8 @@ const EditTeamUniform = ({
 											face={face}
 											jersey={previewJersey}
 											plainJersey
+											season={undefined}
+											tid={undefined}
 										/>
 									</div>
 								</div>

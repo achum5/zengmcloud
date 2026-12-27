@@ -21,10 +21,11 @@ export const PlayerPicture = ({
 	imgURL?: string;
 	jersey?: string;
 	lazy?: boolean;
-	// The season it's drawn for, if not today's: its team's jersey then.
-	season?: number;
-	// The team whose look it's drawn in, where known (see MyFace).
-	tid?: number;
+	// The season `colors` and `jersey` are his team's look in, and the team:
+	// its real jersey then on him (see MyFace). Undefined: today's, or a look
+	// no team has. Always said, so nobody is put in today's by leaving it out.
+	season: number | undefined;
+	tid: number | undefined;
 }) => {
 	// (A link that doesn't load - an old photo gone from wherever it was - and
 	// he is drawn as his face, not as a broken picture.)

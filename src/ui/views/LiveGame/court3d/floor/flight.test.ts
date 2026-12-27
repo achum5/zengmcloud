@@ -19,6 +19,18 @@ test("a man coming hard goes up further out and keeps most of his pace", () => {
 	assert.isAbove(fly.at.x - spot.x, 2.5);
 });
 
+test("a man at a sprint leaves some of it on the floor, up for a floater more of it", () => {
+	// (Far enough off that his pace alone would have him keep all of it.)
+	const run = { x: 80, y: 25 };
+	const spot = { x: 89, y: 25 };
+	const on = (pullsUp: boolean) =>
+		flightOf(run, 21, spot, 0.25, undefined, false, pullsUp).v.x;
+	assert.isBelow(on(false), 17);
+	assert.isAbove(on(false), 14);
+	assert.isBelow(on(true), 15);
+	assert.isAbove(on(true), 12);
+});
+
 test("a man walking in goes up in close, hardly moving", () => {
 	const run = { x: 6, y: 25 };
 	const fly = flightOf(run, 3, spot, 0.3);

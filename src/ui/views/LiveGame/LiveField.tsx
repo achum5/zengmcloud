@@ -444,6 +444,7 @@ const BodyOnField = ({
 					colors={faceData?.colors}
 					jersey={faceData?.jersey}
 					tid={faceData?.tid}
+					season={faceData?.season}
 				/>
 				<div
 					style={{

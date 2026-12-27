@@ -554,6 +554,8 @@ export const ContestantProfiles = ({
 								imgURL={p.imgURL}
 								colors={p.colors}
 								jersey={p.jersey}
+								season={season}
+								tid={p.lookTid}
 								lazy
 							/>
 						</div>

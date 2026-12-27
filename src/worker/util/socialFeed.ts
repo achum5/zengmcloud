@@ -588,7 +588,8 @@ export const picturesFor = async (
 				out[account.id] = {
 					face: p.face,
 					imgURL: p.imgURL,
-					jersey: p.stats?.at(-1)?.jerseyNumber ?? p.jerseyNumber,
+					jersey: team?.jersey,
+					tid: team?.tid,
 					colors,
 				};
 				continue;

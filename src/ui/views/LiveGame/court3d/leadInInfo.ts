@@ -145,6 +145,7 @@ export const leadInInfoOf = ({
 				imgURL: f?.imgURL,
 				colors: f?.colors,
 				jersey: f?.jersey,
+				season: f?.season,
 				...(f?.tid !== undefined ? { tid: f.tid } : {}),
 			};
 		});
@@ -217,6 +218,7 @@ export const leadInInfoOf = ({
 			imgURL: f?.imgURL,
 			colors: f?.colors,
 			jersey: f?.jersey,
+			season: f?.season,
 			...(f?.tid !== undefined ? { tid: f.tid } : {}),
 		};
 	};
