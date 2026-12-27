@@ -4438,6 +4438,14 @@ export const gaitOf = (m: Move): AnimName | undefined =>
 		? (m as AnimName)
 		: undefined;
 
+// (In a block his feet keep going under him even when the two of them get
+// nowhere - and sat in his set in pass protection, light on them - no
+// slower round than this a second.)
+export const CHOPS = new Map<Move, number>([
+	["drive", 1.4],
+	["engage", 1.4],
+	["passSet", 0.9],
+]);
 // The beat a gait's strides keep going slowly (strides a second - see
 // court3d/poses.ts shortSteps); none, for steps that keep none.
 export const beatOf = (m: Move): number =>

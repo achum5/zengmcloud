@@ -696,6 +696,19 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				collegePath: ["hall_of_fame", "college"],
 				text: "Hall of Fame",
 			},
+			...(__SPORT === "basketball"
+				? ([
+						{
+							type: "link",
+							active: (pageID) => pageID === "pantheon",
+							league: true,
+							commandPalette: true,
+							proSide: true,
+							path: ["pantheon"],
+							text: "Pantheon",
+						},
+					] as MenuItemLink[])
+				: []),
 			...((TRADING_CARDS_SHOWN
 				? [
 						{
