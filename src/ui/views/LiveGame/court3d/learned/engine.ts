@@ -13439,14 +13439,10 @@ export const playLearned = (
 				}
 				// (Where m is at tenth f, for all he has seen of it.)
 				const [late, lateRest] = lateFor(i, t, u);
+				const lateOf = (m: number): number =>
+					m === i || !off[m] ? 0 : S.MU[t * 10 + m] === i ? late : lateRest;
 				const seen = (m: number, f: number, c: 0 | 1): number =>
-					whereSeen(
-						gen,
-						m,
-						f,
-						c,
-						m === i || !off[m] ? 0 : S.MU[t * 10 + m] === i ? late : lateRest,
-					);
+					whereSeen(gen, m, f, c, lateOf(m));
 				const from = (m: number, k: number, f = t): [number, number] => [
 					seen(m, f, 0) - seen(k, f, 0),
 					seen(m, f, 1) - seen(k, f, 1),
@@ -13455,11 +13451,15 @@ export const playLearned = (
 					RIM_X - seen(u, f, 0),
 					RIM_Y - seen(u, f, 1),
 				];
-				// (How m has gone over the 0.2 s to tenth f.)
-				const went = (m: number, f = t): [number, number] => [
-					(seen(m, f, 0) - seen(m, f - 2, 0)) * 5,
-					(seen(m, f, 1) - seen(m, f - 2, 1)) * 5,
-				];
+				// (How m has gone over the 0.2 s to tenth f. Ahead of it, as he goes
+				// now: how he will go next, guessed too, shook the man who guessed.)
+				const went = (m: number, f = t): [number, number] => {
+					const by = Math.max(0, lateOf(m));
+					return [
+						(whereSeen(gen, m, f, 0, by) - whereSeen(gen, m, f - 2, 0, by)) * 5,
+						(whereSeen(gen, m, f, 1, by) - whereSeen(gen, m, f - 2, 1, by)) * 5,
+					];
+				};
 				// (Off the likeliest: from step to step, and his own way of it.)
 				const on = guardFor[i] === t - 2;
 				guardFor[i] = t;

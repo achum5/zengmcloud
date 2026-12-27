@@ -118,15 +118,17 @@ const BACK: Record<Read["what"], number> = {
 // 5.8 | 4.6 | 6.2 ft.)
 type Odds = Partial<Record<Read["what"], [share: number, long: number]>>;
 const CAUGHT: { made: Odds; missed: Odds } = {
-	made: { lost: [1, 12], help: [0.5, 10] },
+	made: { lost: [1, 16], help: [0.8, 12] },
 	missed: { lost: [0.25, 9], help: [1, -6] },
 };
 const OWN_WAY: { made: Odds; missed: Odds } = {
-	made: { beaten: [0.3, 6], help: [0.6, 10] },
+	made: { beaten: [0.3, 6], help: [0.8, 12] },
 	missed: { help: [1, -6] },
 };
 // (By his ratings: so much seldomer and shorter with each spread better, as a
-// power of e.)
+// power of e. On a basket at the rim his man is 1.35 ft farther off a defender
+// for each spread worse he is; real defenders differ there by a spread of 1.41,
+// each against himself in other games.)
 const BY = 0.3;
 const LONGEST = 20;
 const SOONEST = -8;
