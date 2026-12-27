@@ -56,7 +56,7 @@ export type FilmChain = {
 	give?: Int16Array;
 	// (How far round from the way he is told to face he faces, at each of its
 	// frames, TURN_ONE of a radian each: none anywhere, not there - see
-	// turnsOver.)
+	// turnsLaid.)
 	turn?: Int16Array;
 };
 // How far ahead of his frames the film is at the frame `x`.
@@ -86,7 +86,7 @@ export const onFilm = (ch: FilmChain, s: number, x: number): number =>
 // The film changes over this many frames either side: a trunk, heavy, over more
 // of them than arms and legs (come over as quick as they do, how far he leans
 // jolts - more than any man's on film).
-export const SEAM = { limbs: 2.5, trunk: 6, faces: 6 };
+export const SEAM = { limbs: 2.5, trunk: 6 };
 const TWO_PI = 2 * Math.PI;
 const TRUNK = new Uint8Array(READS);
 for (const k of ["lean", "twist", "tilt", "sideBend", "hipTilt"] as const) {
@@ -260,7 +260,7 @@ export const chainAt = (
 // WHICH WAY HE FACES ON HIS DRIBBLE, at the frame `x` of it (radians, as the
 // game turns): so far round from the way to the hoop he goes at (`goal`, there)
 // as the man on film is - or, film of a man without the ball, as he is told to
-// (`told`) - come round from the one film to the next as they change.
+// (`told`).
 const faceOf = (
 	lib: FilmLib,
 	film: number,
@@ -277,35 +277,23 @@ const faceOf = (
 		? told(x)
 		: goal(x) + (mir ? FACE : -FACE) * lib.face[j]!;
 };
-export const facesAt = (
+// (By the film he is on at the frame `x`: which stretch of it that is, in
+// faceBy.at.)
+export const faceBy = (
 	lib: FilmLib,
-	ch: FilmChain,
+	{ at, film }: FilmChain,
 	x: number,
 	goal: (x: number) => number,
 	told: (x: number) => number,
 ): number => {
-	const { at, film } = ch;
 	let i = at.length - 1;
 	while (i > 0 && at[i]! > x) {
 		i--;
 	}
-	let yaw = faceOf(lib, film[i]!, x - at[i]!, x, goal, told);
-	for (let s = Math.max(1, i - 3); s < at.length; s++) {
-		const by = x - at[s]!;
-		if (by <= -SEAM.faces) {
-			break;
-		}
-		if (by < SEAM.faces) {
-			const on = at[s]!;
-			const gap = wrap(
-				faceOf(lib, film[s - 1]!, on - at[s - 1]!, on, goal, told) -
-					faceOf(lib, film[s]!, 0, on, goal, told),
-			);
-			yaw += gap * seamAt(by, SEAM.faces);
-		}
-	}
-	return yaw;
+	faceBy.at = i;
+	return faceOf(lib, film[i]!, x - at[i]!, x, goal, told);
 };
+faceBy.at = 0;
 
 // HIS JUMP SHOT ON FILM: where along it - frames of the library, and parts of
 // one - he leaves the floor, lets go of the ball and is down again, the frame
@@ -720,85 +708,81 @@ export const givesRead = (
 	return out;
 };
 
-// HOW FAR ROUND FROM THE WAY HE IS TOLD HE FACES, on his dribble: as the man on
-// film does (`gap`, radians, his at each frame) wherever he is `free` to - 0 to
-// 1, at a frame before the first and one after the last too. He comes round to
-// that as he is let, and is back as he was told by the time he has to be: over
-// TURN_EASE of his frames at the least, and never faster than TURN_TOP - the shorter
-// way round, whichever that is about half way into it.
+// HOW HE TURNS WITH THE BALL. The game has him face one way and then another: the
+// man he gets the ball from, the hoop, the man he throws it to. A real man knows
+// where he is going to face next, and is on his way round to it before he has to
+// be: catching it he comes round at 170 degrees a second for a turn of 60 to 90 and
+// at 220 for one of 90 to 130 (36 catches off film), the start of it before the ball
+// is in his hands. Turned as each came up, ours came round at 300 and 410. So the whole of his turning
+// is laid at once, all he will be told known: as near as he can be to the way he is
+// to face at every frame (`to`, by how much it counts there: `firm`), and turned no
+// more sharply than he has to be for it - next to how the man on film turns, where
+// that is whom he faces as (`own`: the film's turn, frame to frame, sharpening).
+// (TURN_EASY: how much a sharp turn counts. A turn of 110 degrees comes out at 200 a
+// second.)
 const TURN_ONE = 1 / 4096;
-const TURN_EASE = 4;
-const TURN_TOP = 7 / FILM_HZ;
-export const turnsOver = (
+const TURN_EASY = 90;
+export const turnsLaid = (
+	to: Float64Array,
+	firm: Float64Array,
+	own: Float64Array,
+): Float64Array => {
+	// (The least of all that: five numbers to a row either side of the middle, taken
+	// out from the first on and put back from the last.)
+	const n = to.length;
+	const mid = Float64Array.from(firm);
+	const one = new Float64Array(n);
+	const two = new Float64Array(n);
+	const out = to.map((v, i) => v * firm[i]!);
+	for (let i = 1; i < n - 1; i++) {
+		const by = TURN_EASY * own[i]!;
+		mid[i - 1]! += TURN_EASY;
+		mid[i]! += 4 * TURN_EASY;
+		mid[i + 1]! += TURN_EASY;
+		one[i - 1]! -= 2 * TURN_EASY;
+		one[i]! -= 2 * TURN_EASY;
+		two[i - 1]! += TURN_EASY;
+		out[i - 1]! += by;
+		out[i]! -= 2 * by;
+		out[i + 1]! += by;
+	}
+	for (let i = 0; i < n; i++) {
+		const a = one[i]! / mid[i]!;
+		const b = two[i]! / mid[i]!;
+		if (i + 1 < n) {
+			mid[i + 1]! -= a * one[i]!;
+			one[i + 1]! -= a * two[i]!;
+			out[i + 1]! -= a * out[i]!;
+		}
+		if (i + 2 < n) {
+			mid[i + 2]! -= b * two[i]!;
+			out[i + 2]! -= b * out[i]!;
+		}
+		one[i] = a;
+		two[i] = b;
+	}
+	for (let i = n - 1; i >= 0; i--) {
+		out[i] =
+			out[i]! / mid[i]! -
+			(i + 1 < n ? one[i]! * out[i + 1]! : 0) -
+			(i + 2 < n ? two[i]! * out[i + 2]! : 0);
+	}
+	return out;
+};
+// (How far round that is from the way he is told to, each frame: none anywhere, not
+// there. Less than TURN_LEAST of it, nobody sees.)
+const TURN_LEAST = 0.004;
+export const turnsOff = (
 	n: number,
-	free: (x: number) => number,
-	gap: (x: number) => number,
-	// (The way he is told to: how fast he is turned already.)
-	told: (x: number) => number,
+	off: (x: number) => number,
 ): Int16Array | undefined => {
 	let out: Int16Array | undefined;
-	for (let a = 0; a < n; a++) {
-		if (free(a) <= 0) {
-			continue;
+	for (let x = 0; x < n; x++) {
+		const by = wrap(off(x));
+		if (Math.abs(by) > TURN_LEAST) {
+			out ??= new Int16Array(n);
+			out[x] = Math.round(by / TURN_ONE);
 		}
-		let b = a;
-		while (b + 1 < n && free(b + 1) > 0) {
-			b++;
-		}
-		// (His all the way round, from the one frame to the next.)
-		const by = new Float64Array(b - a + 1);
-		for (let x = a; x <= b; x++) {
-			const g = gap(x);
-			by[x - a] = x === a ? g : by[x - a - 1]! + wrap(g - by[x - a - 1]!);
-		}
-		// (Into it, and out: how far round he has to come, and over how long.)
-		const over = (from: number, way: 1 | -1) => {
-			const g = by[from + way * Math.min(TURN_EASE, (b - a) >> 1) - a]!;
-			const far = wrap(g);
-			const on = Math.max(a, Math.min(b, from + 2 * way * TURN_EASE));
-			const all = Math.max(
-				Math.abs(far),
-				Math.abs(far + told(on) - told(from)),
-			);
-			return {
-				off: far - g,
-				long: Math.max(TURN_EASE, (1.5 * all) / TURN_TOP),
-			};
-		};
-		const into = a > 0 || free(-1) <= 0 ? over(a, 1) : undefined;
-		const back = b < n - 1 || free(n) <= 0 ? over(b, -1) : undefined;
-		const much = (x: number) =>
-			free(x) *
-			(into ? smooth((x - a) / into.long) : 1) *
-			(back ? smooth((b - x) / back.long) : 1);
-		// (From the one way round to the other somewhere he faces all as the man on
-		// film does: the same there. Nowhere, and it is the one way for all of it.)
-		let till = b;
-		let one = into ?? back;
-		if (into && back) {
-			const mid = (a + b) >> 1;
-			till = -1;
-			for (let x = a; x < b; x++) {
-				if (
-					Math.abs(x - mid) < Math.abs(till - mid) &&
-					much(x) === 1 &&
-					much(x + 1) === 1
-				) {
-					till = x;
-				}
-			}
-			if (till < 0) {
-				const g = by[mid - a]!;
-				one = { off: wrap(g) - g, long: 0 };
-				till = b;
-			}
-		}
-		out ??= new Int16Array(n);
-		for (let x = a; x <= b; x++) {
-			const off = (x <= till ? one : back)?.off ?? 0;
-			out[x] = Math.round((much(x) * (by[x - a]! + off)) / TURN_ONE);
-		}
-		a = b;
 	}
 	return out;
 };

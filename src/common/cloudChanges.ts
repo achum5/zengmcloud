@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2301,
+		n: 2302,
 		date: "2026-12-27",
 		text: "3D players' heads are slightly smaller, about 8%, everywhere players are shown in 3D. Everybody still stands at his listed height, so the rest of him is a touch bigger, and long hair still falls on the shoulders the way it did.",
+	},
+	{
+		n: 2301,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: players no longer whip around as they catch a pass. They know where they are going to face next and start turning before the ball gets there, as fast as real players do. Overhead passes go by real players' arms now, and a ball handler with a man on him gets down lower.",
 	},
 	{
 		n: 2300,
