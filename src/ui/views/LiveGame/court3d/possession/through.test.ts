@@ -6003,3 +6003,46 @@ test("early help preserves momentum through an unmarked angled cut into pickup",
 	assert.strictEqual(throughDrives(tracks), 0);
 	assert.deepEqual(blocked.moves, before);
 });
+
+test("straight pickup fallback respects both original stride peaks", () => {
+	const drive = track([
+		{ ...run(0, 1500, 42, 32), anim: "dribble" },
+		{ ...run(1500, 3000, 32, 22), anim: "dribble" },
+		{ ...run(3000, 3200, 22, 20.95), anim: "dribble", steady: true, v0: 5.7, v1: 4.8 },
+	]);
+	const help = track([{
+		...run(250, 1450, 42, 42), anim: "shuffle",
+		from: { x: 42, y: 14 }, to: { x: 42, y: 26 },
+	}]);
+	help.team = 1;
+	help.pid = 2;
+	const blocked = structuredClone(drive);
+	const tracks = new Map([[1, drive], [2, help]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const [first, last] = drive.moves;
+	assert.strictEqual(first!.t0, 0);
+	assert.strictEqual(first!.t1, 1500);
+	assert.strictEqual(first!.v1, last!.v0);
+	assert.isAbove(first!.v1!, 0);
+	assert.isAtMost(first!.v1!, runShape(10, 1.5).vc);
+	assert.strictEqual(last!.v1, 5.7);
+	assert.strictEqual(throughDrives(tracks), 0);
+
+	for (let t = 250; t <= 1450; t++) {
+		const a = spotAt(drive, t);
+		const b = spotAt(help, t);
+		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+	}
+	const x = spotAt(drive, 2200).x;
+	const rotation = track([{
+		...run(1600, 2800, x, x), anim: "shuffle",
+		from: { x, y: 14 }, to: { x, y: 26 },
+	}]);
+	rotation.team = 1;
+	rotation.pid = 3;
+	tracks.set(1, blocked);
+	tracks.set(3, rotation);
+	const before = structuredClone(blocked.moves);
+	assert.strictEqual(throughDrives(tracks), 0);
+	assert.deepEqual(blocked.moves, before);
+});

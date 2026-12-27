@@ -4799,6 +4799,17 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					q >= first && q + 1 < legs.length && speeds[q + 1]! > 0 &&
 					(leg.v1 === undefined || legs[q + 1]!.v0 === undefined),
 				))) {
+					// The proposed cut assumes a faster launch. On the original
+					// clock an unmarked join must fit both strides' peak speeds,
+					// including when playback puts the peak at the join itself.
+					for (let q = first + 1; q < legs.length; q++) {
+						const a = legs[q - 1]!;
+						const b = legs[q]!;
+						if (a.v1 === undefined && b.v0 === undefined) {
+							speeds[q] = Math.min(speeds[q]!,
+								moveShape(a, len(a)).vc, moveShape(b, len(b)).vc);
+						}
+					}
 					const clear = legs.slice(first).every((leg, offset) => {
 						const q = first + offset;
 						const next = legs[q + 1];
