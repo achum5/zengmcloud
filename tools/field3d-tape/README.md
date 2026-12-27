@@ -56,5 +56,18 @@ repo root:
    `VARIETY_LINE=catch` for completed passes; `VARIETY_BY=throw,catch` also
    counts just how those parts go together.
 
+5. **Beside the NFL.** The tapes against the NFL's own player tracking, both
+   measured by the same lines: 320 numbers a list, worst first (how fast,
+   how hard they start and stop, how soon off the ball, where each position
+   is after 1, 2 and 3 s, spacing, the throw, the run). Needs pandas and
+   pyarrow, and the tracking (see `../court3d-football/nfl-movement-targets.md`):
+
+   ```
+   python nflCompare.py NFL_DIR /tmp/compare.md /tmp/tape/tape_*.json
+   ```
+
+   Six games' tapes and a week of the NFL's: a minute and a half in all. The
+   average at the top of it is the one number to bring down.
+
 `PLAYS.md` takes the lines one at a time: their parts, how many ways each
 comes out today, and what is next.

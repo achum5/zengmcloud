@@ -12,15 +12,15 @@ every figure here is already converted to ft and ft/s to compare against
 
 ## Top running speed, ft/s (peak per player per play)
 
-| Role | p50 | p90 | p99 | fastest | `action.ts` TOP |
-|------|----:|----:|----:|--------:|----------------:|
-| WR   | 19.5 | 25.1 | 28.9 | 35.4 | 30 (X, Z) |
-| CB   | 16.1 | 23.1 | 27.8 | 38.4 | 30 |
-| RB   | 17.0 | 22.8 | 27.2 | 31.0 | 29 |
-| TE   | 15.9 | 22.1 | 26.0 | 29.2 | 26.5 |
-| QB   | 11.0 | 17.8 | 26.3 | 30.1 | 24.5 |
-| DL   | 12.0 | 17.6 | 22.5 | 28.2 | DE 25 / DT 22.5 / NT 21.5 |
-| OL   |  9.6 | 14.2 | 19.3 | 24.0 | (none -> default 20) |
+| Role |  p50 |  p90 |  p99 | fastest |           `action.ts` TOP |
+| ---- | ---: | ---: | ---: | ------: | ------------------------: |
+| WR   | 19.5 | 25.1 | 28.9 |    35.4 |                 30 (X, Z) |
+| CB   | 16.1 | 23.1 | 27.8 |    38.4 |                        30 |
+| RB   | 17.0 | 22.8 | 27.2 |    31.0 |                        29 |
+| TE   | 15.9 | 22.1 | 26.0 |    29.2 |                      26.5 |
+| QB   | 11.0 | 17.8 | 26.3 |    30.1 |                      24.5 |
+| DL   | 12.0 | 17.6 | 22.5 |    28.2 | DE 25 / DT 22.5 / NT 21.5 |
+| OL   |  9.6 | 14.2 | 19.3 |    24.0 |      (none -> default 20) |
 
 `TOP` is a role's base; `Actor` scales it by the player's speed rating
 (`this.top = topOf(role) * speed`), so a fast player passes the base and the
@@ -32,12 +32,14 @@ NFL OL p99 (a pulling guard) with room to spare.
 
 Real peak per play: p50 ~12, p90 ~18, p99 ~24 (ignoring tracking spikes).
 Engine: `RAMP_ACCEL = 18` (= NFL p90), `STOP_ACCEL = 20`, `CUT_LAT`/`BEND_LAT = 50`
-(lateral, in a plant). All inside the real range.
+(lateral, in a plant). Inside the real range as limits - but every man goes at
+his limit every time, and harder (`RELEASE_ACCEL`, `RAMP_HARD`, `STOP_HARD`):
+see below for what the plays come to.
 
 ## Get-off: snap to moving (> 1 yd/s), seconds, median
 
-| OL | DL | WR | RB | CB |
-|---:|---:|---:|---:|---:|
+|   OL |   DL |   WR |   RB |   CB |
+| ---: | ---: | ---: | ---: | ---: |
 | 0.40 | 0.40 | 0.50 | 0.60 | 0.80 |
 
 **Gap.** The men front vs back get off in a clear order (linemen fire first,
@@ -48,7 +50,7 @@ timeline, not one constant. This is a learned-movement target, not a knob.
 ## Turning, deg/s
 
 - Travel direction, while moving: p50 18, p90 62, p99 151, p99.9 **271**.
-  So the way a man is *going* almost never swings faster than ~270 deg/s.
+  So the way a man is _going_ almost never swings faster than ~270 deg/s.
 - Facing (where the body points): p50 14, p99 224, p99.9 **804** (a whip of the
   shoulders off the snap).
 
@@ -63,3 +65,35 @@ swings for facing alone.
 
 Nearest neighbour among the 22 men: mean 3.2 yd (9.5 ft), including the tight
 offensive-line cluster. A grading check for formations and alignment.
+
+## Our plays beside theirs (2026-12-27)
+
+729 of our plays (six test games) and 1,860 of the NFL's, measured alike by
+`../field3d-tape/nflCompare.py`. `off`: 0 the same spread of numbers, 1 nothing in
+common. The average of 321 numbers: **0.41 off**; one half of the NFL's plays
+against the other: 0.04. Medians:
+
+| What                                              |                NFL |        Ours |
+| ------------------------------------------------- | -----------------: | ----------: |
+| Pass rusher's hardest start / stop, ft/s^2        |             12 / 8 |     26 / 27 |
+| Receiver's hardest start, ft/s^2                  |                 17 |          24 |
+| Run blocker's hardest start / stop, ft/s^2        |              9 / 6 |     17 / 18 |
+| Cornerback a foot off his spot, on a run, s       |                0.8 |         0.4 |
+| Receiver up the field a second in, pass / run, ft |          4.6 / 3.0 |   8.2 / 7.3 |
+| Running sideways on or back first, share of it    | a fifth to a third | almost none |
+| Ball carrier over the line, s                     |                2.6 |         2.0 |
+| Ball carrier's top speed, ft/s                    |               17.5 |        23.6 |
+| Snap to the end of a run / a pass, s              |          4.3 / 5.0 |   2.9 / 4.1 |
+| Snap to throw, s                                  |                2.6 |         2.2 |
+| Quarterback's depth at the throw, ft              |               21.7 |        17.9 |
+
+Near already: yards won, time in the air, how open the receiver is at the throw
+(11.0 ft, ours 9.5) and as it gets there (8.8, ours 10.0).
+
+What it is: a real man builds up over a second and a half to two, at a different
+time from the man beside him, and never quite stands still while the play is on;
+ours go to the pace they are given in half a second, hold it, and stop dead. Our
+paths smoothed as a tracker would (0.2 s) leave the rusher's start at 20 and his
+stop at 19: it is not how it is measured. Two things to mend: how a man moves
+(the learned mover's), and when the director asks him to be where - all of a run
+over a second too soon.
