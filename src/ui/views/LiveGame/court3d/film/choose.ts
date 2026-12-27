@@ -7,6 +7,8 @@ import {
 	FILM_HZ,
 	isBare,
 	isLeap,
+	isRim,
+	codeOf,
 	FREE_FROM,
 	FREE_PER,
 	isFree,
@@ -16,7 +18,7 @@ import {
 	shotBeat,
 	type FilmLib,
 } from "./library.ts";
-import { FINER, KF, KQ, type Picker, pickerOf, ROUND } from "./pick.ts";
+import { FINER, KF, KQ, type Picker, pickerOf, ROOM, ROUND } from "./pick.ts";
 
 // WHICH FILM CARRIES HIM. His whole way over a stretch is known before any of
 // it is shown: so the frames of film that carry him along all of it for the
@@ -94,6 +96,9 @@ export const PARAM = {
 	job: 2,
 	// (And of one set for a screen, for one who is not, or the other way round.)
 	screen: 12,
+	// (And of one with the ball dead, for one in the middle of a play; or the
+	// other way round.)
+	calm: 12,
 	// (And of one set for one, for a man holding another off under the hoop, or
 	// between him and it for one behind him: so much a beat between them, squared.
 	// See HOLDS.)
@@ -131,37 +136,43 @@ export const PARAM = {
 };
 // (Film of a man with the ball as `film` for one with it as `his`: see BALL.)
 const ballCost = (his: number, film: number): number =>
-	his >= BALL.guards || film >= BALL.guards
-		? isBare(his) && isBare(film)
-			? his === film
-				? 0
-				: his === BALL.screens || film === BALL.screens
-					? PARAM.screen
-					: PARAM.job
-			: ballCost(bareOf(his), bareOf(film))
-		: his === film
+	isRim(his) || isRim(film)
+		? his === film
 			? 0
-			: isLeap(his) && isLeap(film)
-				? his === BALL.board || film === BALL.board
-					? PARAM.board
-					: PARAM.leap
-				: his === BALL.none ||
-					  isShot(his) ||
-					  isShot(film) ||
-					  isFree(his) ||
-					  isFree(film) ||
-					  isLeap(his) ||
-					  isLeap(film)
-					? PARAM.never
-					: his >= BALL.comes || film >= BALL.comes
-						? film === BALL.none || film === BALL.held || his === BALL.held
-							? PARAM.pass
-							: PARAM.pass + PARAM.noBall
-						: film === BALL.none
-							? PARAM.noBall
-							: his === BALL.held || film === BALL.held
-								? PARAM.held
-								: PARAM.hand;
+			: PARAM.never
+		: his >= BALL.guards || film >= BALL.guards
+			? isBare(his) && isBare(film)
+				? his === film
+					? 0
+					: his === BALL.screens || film === BALL.screens
+						? PARAM.screen
+						: his === BALL.calm || film === BALL.calm
+							? PARAM.calm
+							: PARAM.job
+				: ballCost(bareOf(his), bareOf(film))
+			: his === film
+				? 0
+				: isLeap(his) && isLeap(film)
+					? his === BALL.board || film === BALL.board
+						? PARAM.board
+						: PARAM.leap
+					: his === BALL.none ||
+						  isShot(his) ||
+						  isShot(film) ||
+						  isFree(his) ||
+						  isFree(film) ||
+						  isLeap(his) ||
+						  isLeap(film)
+						? PARAM.never
+						: his >= BALL.comes || film >= BALL.comes
+							? film === BALL.none || film === BALL.held || his === BALL.held
+								? PARAM.pass
+								: PARAM.pass + PARAM.noBall
+							: film === BALL.none
+								? PARAM.noBall
+								: his === BALL.held || film === BALL.held
+									? PARAM.held
+									: PARAM.hand;
 const FREE_WAY = BEATS * FREE_PER;
 const TWO_PI = 2 * Math.PI;
 // THE FILM TO CARRY HIM: from which frame of his path each stretch of it, and
@@ -211,39 +222,44 @@ const pickerFor = (lib: FilmLib): Picker => {
 				sgF: head.sgF,
 				sgQ: head.sgQ.slice(0, KQ),
 				mirror: BALL_MIRROR,
+				codes: Uint8Array.from({ length: ROOM * BEATS }, (_, i) =>
+					codeOf(Math.floor(i / BEATS), i % BEATS),
+				),
 			},
 			simd.on,
 		);
 		const P = PARAM;
 		const unit = (head.qf * head.qf * P.per) / (FINER * FINER);
-		const other = new Int32Array(256);
-		const kind = new Uint8Array(256);
+		const other = new Int32Array(ROOM * ROOM).fill(Math.round(P.never / unit));
+		const kind = new Uint8Array(ROOM * ROOM);
 		for (let his = 0; his < BALLS; his++) {
 			for (let film = 0; film < BALLS; film++) {
 				const cost = ballCost(his, film);
-				other[his * 16 + film] = Math.round(cost / unit);
-				kind[his * 16 + film] =
-					film >= BALL.guards || his >= BALL.guards
-						? film === BALL.screens && his === BALL.screens
-							? 5
-							: 0
-						: film >= BALL.shot || his >= BALL.shot
-							? cost === 0 || (isLeap(his) && isLeap(film))
-								? isShot(film) || isFree(film)
-									? 2
-									: isLeap(film)
-										? 3
-										: 4
+				other[his * ROOM + film] = Math.round(cost / unit);
+				kind[his * ROOM + film] =
+					isRim(his) && his === film
+						? 3
+						: film >= BALL.guards || his >= BALL.guards
+							? film === BALL.screens && his === BALL.screens
+								? 5
 								: 0
-							: his !== BALL.held && his * film > 0 && film !== BALL.held
-								? 1
-								: 0;
+							: film >= BALL.shot || his >= BALL.shot
+								? cost === 0 || (isLeap(his) && isLeap(film))
+									? isShot(film) || isFree(film)
+										? 2
+										: isLeap(film)
+											? 3
+											: 4
+									: 0
+								: his !== BALL.held && his * film > 0 && film !== BALL.held
+									? 1
+									: 0;
 			}
 		}
 		const aloft: number[] = [];
-		for (let his = 0; his < 16; his++) {
+		for (let his = 0; his < ROOM; his++) {
 			aloft.push(
-				...(isLeap(his)
+				...(isLeap(his) || isRim(his)
 					? [(LEAP_FROM - 2) / BEATS, (LEAP_DOWN + 1) / BEATS]
 					: isShot(his)
 						? [shotBeat(-5) / BEATS, shotBeat(4) / BEATS]

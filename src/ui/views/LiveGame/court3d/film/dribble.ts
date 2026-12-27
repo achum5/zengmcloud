@@ -67,7 +67,7 @@ const beatsOf = (
 ): FilmBeats | undefined => {
 	const film = ch.film[i]!;
 	const first = film >= lib.n ? film - lib.n : film;
-	if (lib.down[first]! >> 4 === 0) {
+	if (lib.has[first]! === 0) {
 		return undefined;
 	}
 	const long = (ch.at[i + 1] ?? ch.n) - ch.at[i]!;
@@ -169,7 +169,7 @@ export const handsOnFilm = (
 			if (b < on[0]! - 0.25 || b > on.at(-1)! + 0.25) {
 				return 0;
 			}
-			const hand = lib.down[from + Math.round(frameAt(f, b))]! >> 4;
+			const hand = lib.has[from + Math.round(frameAt(f, b))]!;
 			return (mir ? BALL_MIRROR[hand as 0 | 1 | 2] : hand) ===
 				his.handAfter(beat)
 				? 1
@@ -210,7 +210,7 @@ export const handsOnFilm = (
 // (Up in his jump shot, or a pass, till he lets it go; once one has come; and a
 // board, once he has it.)
 const has = (lib: FilmLib, j: number): boolean => {
-	const what = lib.down[j]! >> 4;
+	const what = lib.has[j]!;
 	const beat = (lib.beat[j]! * BEATS) / 256;
 	return (
 		what === BALL.held ||

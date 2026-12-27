@@ -332,7 +332,7 @@ describe("3D: men as filmed", () => {
 					return j % lib.n;
 				};
 				const his = lib.end[at(go)]!;
-				assert.isTrue(isFree(lib.down[at(go)]! >> 4));
+				assert.isTrue(isFree(lib.has[at(go)]!));
 				assert.strictEqual(lib.end[at(go + 500)], his);
 				assert.strictEqual(by.get(tr.pid) ?? his, his);
 				by.set(tr.pid, his);

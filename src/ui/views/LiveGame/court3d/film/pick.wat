@@ -89,8 +89,8 @@
     (local.set $th (f64.promote_f32 (f32.load (i32.add (local.get $off) (local.get $at)))))
     (local.set $c (f64.promote_f32 (f32.load (local.get $turn))))
     (local.set $s (f64.promote_f32 (f32.load offset=4 (local.get $turn))))
-    (local.set $col (i32.const 4176))
-    (local.set $l (i32.const 11120))
+    (local.set $col (i32.const 8928))
+    (local.set $l (i32.const 15872))
     (loop $look
       (local.set $then (i32.add (local.get $at)
         (i32.shl (i32.trunc_f64_s (f64.load (local.get $l))) (i32.const 2))))
@@ -122,7 +122,7 @@
       (local.set $a2 (f32x4.add (local.get $a2) (f32x4.mul (v128.load offset=128 (local.get $col)) (local.get $v))))
       (local.set $col (i32.add (local.get $col) (i32.const 144)))
       (br_if $look (i32.lt_u
-        (local.tee $l (i32.add (local.get $l) (i32.const 24))) (i32.const 11312))))
+        (local.tee $l (i32.add (local.get $l) (i32.const 24))) (i32.const 16064))))
     (if (local.get $hoop) (then
       (local.set $v (v128.load32_splat (i32.add (global.get $w_hoopF) (local.get $at))))
       (local.set $a0 (f32x4.add (local.get $a0) (f32x4.mul (v128.load (local.get $col)) (local.get $v))))
@@ -144,18 +144,18 @@
         (v128.const i32x4 0 0 0 0)))))
     (v128.store (local.get $to) (local.get $a0))
     (v128.store offset=16 (local.get $to) (local.get $a2))
-    (v128.store offset=32 (local.get $to) (i16x8.mul (local.get $a0) (v128.load (i32.const 4096))))
-    (v128.store offset=48 (local.get $to) (i16x8.mul (local.get $a2) (v128.load (i32.const 4112)))))
+    (v128.store offset=32 (local.get $to) (i16x8.mul (local.get $a0) (v128.load (i32.const 8320))))
+    (v128.store offset=48 (local.get $to) (i16x8.mul (local.get $a2) (v128.load (i32.const 8336)))))
 
   ;; What having the ball as he does counts for each way of having it.
   (func $table (param $has i32) (param $beat f64)
     (local $k i32) (local $u i32) (local $other i32) (local $way i32) (local $mir i32)
     (local $nearest i32) (local $off f64) (local $by f64) (local $more f64) (local $cost i32)
-    (local.set $has (i32.shl (local.get $has) (i32.const 4)))
+    (local.set $has (i32.shl (local.get $has) (i32.const 5)))
     (loop $each
-      (local.set $other (i32.load offset=640 (i32.shl (i32.add (local.get $has) (local.get $k)) (i32.const 2))))
-      (local.set $way (i32.load8_u offset=1664 (i32.add (local.get $has) (local.get $k))))
-      (local.set $mir (i32.load8_u offset=4160 (local.get $k)))
+      (local.set $other (i32.load offset=896 (i32.shl (i32.add (local.get $has) (local.get $k)) (i32.const 2))))
+      (local.set $way (i32.load8_u offset=4992 (i32.add (local.get $has) (local.get $k))))
+      (local.set $mir (i32.load8_u offset=8384 (local.get $k)))
       (local.set $by (f64.load offset=320 (i32.shl (local.get $way) (i32.const 3))))
       (local.set $nearest (i32.const 0x7fffffff))
       (local.set $u (i32.const 0))
@@ -171,20 +171,22 @@
             (else (f64.mul (f64.mul (local.get $by) (local.get $off)) (local.get $off)))))))
         (local.set $cost (i32.add (local.get $other)
           (i32.trunc_sat_f64_s (call $nearest (f64.div (local.get $more) (global.get $unit))))))
-        (i32.store offset=1920
-          (i32.shl (i32.add (i32.shl (local.get $k) (i32.const 4)) (local.get $u)) (i32.const 2))
+        (i32.store offset=6016
+          (i32.shl (i32.load8_u offset=8416
+            (i32.add (i32.shl (local.get $k) (i32.const 4)) (local.get $u))) (i32.const 2))
           (local.get $cost))
-        (i32.store offset=2944
-          (i32.shl (i32.add (i32.shl (local.get $mir) (i32.const 4)) (local.get $u)) (i32.const 2))
+        (i32.store offset=7040
+          (i32.shl (i32.load8_u offset=8416
+            (i32.add (i32.shl (local.get $mir) (i32.const 4)) (local.get $u))) (i32.const 2))
           (local.get $cost))
         (if (i32.lt_s (local.get $cost) (local.get $nearest))
           (then (local.set $nearest (local.get $cost))))
         (br_if $beats (i32.lt_u
           (local.tee $u (i32.add (local.get $u) (i32.const 1))) (i32.const 16))))
-      (i32.store offset=3968 (i32.shl (local.get $k) (i32.const 2)) (local.get $nearest))
-      (i32.store offset=4032 (i32.shl (local.get $mir) (i32.const 2)) (local.get $nearest))
+      (i32.store offset=8064 (i32.shl (local.get $k) (i32.const 2)) (local.get $nearest))
+      (i32.store offset=8192 (i32.shl (local.get $mir) (i32.const 2)) (local.get $nearest))
       (br_if $each (i32.lt_u
-        (local.tee $k (i32.add (local.get $k) (i32.const 1))) (i32.const 16)))))
+        (local.tee $k (i32.add (local.get $k) (i32.const 1))) (i32.const 32)))))
 
   ;; How far the $j'th film frame (as they are looked through) goes from the way
   ;; he goes; $mir 1 its mirror image.
@@ -194,7 +196,7 @@
     (local.set $at (i32.add (global.get $w_film) (i32.shl (local.get $j) (i32.const 4))))
     (local.set $ball (i32.load8_u offset=10 (local.get $at)))
     (local.set $d (i32.add
-      (i32.load offset=1920
+      (i32.load offset=6016
         (i32.shl (i32.add (i32.shl (local.get $mir) (i32.const 8)) (local.get $ball)) (i32.const 2)))
       (i32.add
         (i32.shr_s (i32.mul (i32.load8_u offset=13 (local.get $at)) (global.get $dear)) (i32.const 8))
@@ -206,7 +208,7 @@
     (if (i32.ge_u (local.get $ball) (i32.const 16)) (then
       (local.set $face (i32.load8_s offset=12 (local.get $at)))
       (if (local.get $mir) (then (local.set $face (i32.sub (i32.const 0) (local.get $face)))))
-      (if (i32.ge_u (local.get $ball) (i32.const 96))
+      (if (i32.ge_u (local.get $ball) (i32.const 128))
         (then
           (if (i32.gt_s (global.get $lineBy) (i32.const 0)) (then
             (local.set $d (i32.add (local.get $d) (i32.shr_s (i32.mul
@@ -235,9 +237,9 @@
     (local.set $row (i32.shl (local.get $row) (i32.const 5)))
     (local.set $v (v128.and (v128.load (local.get $at))
       (v128.const i8x16 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 0 0 0 0 0 0)))
-    (local.set $lo (i16x8.sub (v128.load offset=5424 (local.get $row))
+    (local.set $lo (i16x8.sub (v128.load offset=10176 (local.get $row))
       (i16x8.shl (i16x8.extend_low_i8x16_s (local.get $v)) (i32.const 2))))
-    (local.set $hi (i16x8.sub (v128.load offset=5440 (local.get $row))
+    (local.set $hi (i16x8.sub (v128.load offset=10192 (local.get $row))
       (i16x8.shl (i16x8.extend_high_i8x16_s (local.get $v)) (i32.const 2))))
     (i32.add (local.get $d) (call $sum (i32x4.add
       (i32x4.dot_i16x8_s (local.get $lo) (local.get $lo))
@@ -252,38 +254,38 @@
     (local $m i32) (local $mir i32) (local $j i32) (local $to i32) (local $i i32) (local $c i32)
     (local.set $last (i32.shl (i32.sub (global.get $near) (i32.const 1)) (i32.const 2)))
     (loop $far
-      (i32.store offset=10480 (local.get $r) (i32.const 0x7fffffff))
+      (i32.store offset=15232 (local.get $r) (i32.const 0x7fffffff))
       (br_if $far (i32.le_u
         (local.tee $r (i32.add (local.get $r) (i32.const 4))) (local.get $last))))
     (loop $both
       (local.set $g (i32.const 0))
       (loop $group
         (local.set $kind (i32.load8_u (i32.add (global.get $w_group) (local.get $g))))
-        (local.set $d (i32.load offset=3968
-          (i32.shl (i32.add (i32.shl (local.get $x) (i32.const 4)) (local.get $kind)) (i32.const 2))))
+        (local.set $d (i32.load offset=8064
+          (i32.shl (i32.add (i32.shl (local.get $x) (i32.const 5))
+            (i32.and (local.get $kind) (i32.const 31))) (i32.const 2))))
         (block $no
           (br_if $no (i32.ge_s (local.get $d) (global.get $never)))
           (local.set $row (i32.shl (i32.add (local.get $x)
-            (select (i32.const 0) (i32.const 2) (i32.or (i32.eqz (local.get $kind))
-              (i32.ge_u (local.get $kind) (i32.const 6))))) (i32.const 5)))
+            (i32.shr_u (local.get $kind) (i32.const 6))) (i32.const 5)))
           (local.set $r (i32.add (global.get $w_centers) (i32.shl (local.get $g) (i32.const 5))))
-          (local.set $lo (i16x8.sub (v128.load offset=5424 (local.get $row)) (v128.load (local.get $r))))
-          (local.set $hi (i16x8.sub (v128.load offset=5440 (local.get $row)) (v128.load offset=16 (local.get $r))))
+          (local.set $lo (i16x8.sub (v128.load offset=10176 (local.get $row)) (v128.load (local.get $r))))
+          (local.set $hi (i16x8.sub (v128.load offset=10192 (local.get $row)) (v128.load offset=16 (local.get $r))))
           (local.set $d (i32.add (local.get $d) (call $sum (i32x4.add
             (i32x4.dot_i16x8_s (local.get $lo) (local.get $lo))
             (i32x4.dot_i16x8_s (local.get $hi) (local.get $hi))))))
-          (br_if $no (i32.ge_s (local.get $d) (i32.load offset=10480 (local.get $last))))
+          (br_if $no (i32.ge_s (local.get $d) (i32.load offset=15232 (local.get $last))))
           (local.set $r (local.get $last))
           (block $there
             (loop $up
               (br_if $there (i32.eqz (local.get $r)))
-              (br_if $there (i32.le_s (i32.load offset=10476 (local.get $r)) (local.get $d)))
-              (i32.store offset=10480 (local.get $r) (i32.load offset=10476 (local.get $r)))
-              (i32.store offset=10416 (local.get $r) (i32.load offset=10412 (local.get $r)))
+              (br_if $there (i32.le_s (i32.load offset=15228 (local.get $r)) (local.get $d)))
+              (i32.store offset=15232 (local.get $r) (i32.load offset=15228 (local.get $r)))
+              (i32.store offset=15168 (local.get $r) (i32.load offset=15164 (local.get $r)))
               (local.set $r (i32.sub (local.get $r) (i32.const 4)))
               (br $up)))
-          (i32.store offset=10480 (local.get $r) (local.get $d))
-          (i32.store offset=10416 (local.get $r)
+          (i32.store offset=15232 (local.get $r) (local.get $d))
+          (i32.store offset=15168 (local.get $r)
             (i32.add (i32.mul (local.get $x) (global.get $groups)) (local.get $g))))
         (br_if $group (i32.lt_u
           (local.tee $g (i32.add (local.get $g) (i32.const 1))) (global.get $groups))))
@@ -293,8 +295,8 @@
     (block $done
       (loop $nearest
         (br_if $done (i32.gt_u (local.get $r) (local.get $last)))
-        (br_if $done (i32.eq (i32.load offset=10480 (local.get $r)) (i32.const 0x7fffffff)))
-        (local.set $g (i32.load offset=10416 (local.get $r)))
+        (br_if $done (i32.eq (i32.load offset=15232 (local.get $r)) (i32.const 0x7fffffff)))
+        (local.set $g (i32.load offset=15168 (local.get $r)))
         (local.set $mir (i32.ge_u (local.get $g) (global.get $groups)))
         (local.set $g (i32.add (global.get $w_start) (i32.shl
           (i32.sub (local.get $g) (i32.mul (local.get $mir) (global.get $groups))) (i32.const 2))))
@@ -315,15 +317,15 @@
                       (br_if $there (i32.eqz (local.get $i)))
                       (local.set $c (i32.shr_u (i32.sub (local.get $i) (i32.const 1)) (i32.const 1)))
                       (br_if $there (i32.ge_s
-                        (i32.load offset=10032 (i32.shl (local.get $c) (i32.const 2))) (local.get $d)))
-                      (i32.store offset=10032 (i32.shl (local.get $i) (i32.const 2))
-                        (i32.load offset=10032 (i32.shl (local.get $c) (i32.const 2))))
-                      (i32.store offset=9648 (i32.shl (local.get $i) (i32.const 2))
-                        (i32.load offset=9648 (i32.shl (local.get $c) (i32.const 2))))
+                        (i32.load offset=14784 (i32.shl (local.get $c) (i32.const 2))) (local.get $d)))
+                      (i32.store offset=14784 (i32.shl (local.get $i) (i32.const 2))
+                        (i32.load offset=14784 (i32.shl (local.get $c) (i32.const 2))))
+                      (i32.store offset=14400 (i32.shl (local.get $i) (i32.const 2))
+                        (i32.load offset=14400 (i32.shl (local.get $c) (i32.const 2))))
                       (local.set $i (local.get $c))
                       (br $rise))))
                 (else
-                  (br_if $no (i32.ge_s (local.get $d) (i32.load (i32.const 10032))))
+                  (br_if $no (i32.ge_s (local.get $d) (i32.load (i32.const 14784))))
                   (local.set $i (i32.const 0))
                   (block $there
                     (loop $sink
@@ -331,19 +333,19 @@
                       (br_if $there (i32.ge_u (local.get $c) (local.get $m)))
                       (if (i32.lt_u (i32.add (local.get $c) (i32.const 1)) (local.get $m)) (then
                         (if (i32.gt_s
-                          (i32.load offset=10036 (i32.shl (local.get $c) (i32.const 2)))
-                          (i32.load offset=10032 (i32.shl (local.get $c) (i32.const 2))))
+                          (i32.load offset=14788 (i32.shl (local.get $c) (i32.const 2)))
+                          (i32.load offset=14784 (i32.shl (local.get $c) (i32.const 2))))
                           (then (local.set $c (i32.add (local.get $c) (i32.const 1)))))))
                       (br_if $there (i32.le_s
-                        (i32.load offset=10032 (i32.shl (local.get $c) (i32.const 2))) (local.get $d)))
-                      (i32.store offset=10032 (i32.shl (local.get $i) (i32.const 2))
-                        (i32.load offset=10032 (i32.shl (local.get $c) (i32.const 2))))
-                      (i32.store offset=9648 (i32.shl (local.get $i) (i32.const 2))
-                        (i32.load offset=9648 (i32.shl (local.get $c) (i32.const 2))))
+                        (i32.load offset=14784 (i32.shl (local.get $c) (i32.const 2))) (local.get $d)))
+                      (i32.store offset=14784 (i32.shl (local.get $i) (i32.const 2))
+                        (i32.load offset=14784 (i32.shl (local.get $c) (i32.const 2))))
+                      (i32.store offset=14400 (i32.shl (local.get $i) (i32.const 2))
+                        (i32.load offset=14400 (i32.shl (local.get $c) (i32.const 2))))
                       (local.set $i (local.get $c))
                       (br $sink)))))
-              (i32.store offset=10032 (i32.shl (local.get $i) (i32.const 2)) (local.get $d))
-              (i32.store offset=9648 (i32.shl (local.get $i) (i32.const 2))
+              (i32.store offset=14784 (i32.shl (local.get $i) (i32.const 2)) (local.get $d))
+              (i32.store offset=14400 (i32.shl (local.get $i) (i32.const 2))
                 (i32.add
                   (i32.load16_u (i32.add (global.get $w_order) (i32.shl (local.get $j) (i32.const 1))))
                   (i32.mul (local.get $mir) (global.get $N)))))
@@ -360,7 +362,7 @@
       (i32.load16_u (i32.add (global.get $w_place) (i32.shl (local.get $own) (i32.const 1))))
       (i32.const 4))))
     (local.set $ball (i32.load8_u offset=10 (local.get $at)))
-    (if (i32.or (i32.lt_u (local.get $ball) (i32.const 16)) (i32.ge_u (local.get $ball) (i32.const 96)))
+    (if (i32.or (i32.lt_u (local.get $ball) (i32.const 16)) (i32.ge_u (local.get $ball) (i32.const 128)))
       (then (return (i32.const 0))))
     (local.set $face (i32.load8_s offset=12 (local.get $at)))
     (if (local.get $mir) (then (local.set $face (i32.sub (i32.const 0) (local.get $face)))))
@@ -378,29 +380,29 @@
       (loop $first
         (br_if $done (i32.ge_s (local.get $a) (i32.add (local.get $row) (local.get $k))))
         (local.set $b (local.get $a))
-        (local.set $c (f64.load offset=7600 (i32.shl (local.get $a) (i32.const 3))))
+        (local.set $c (f64.load offset=12352 (i32.shl (local.get $a) (i32.const 3))))
         (local.set $x (i32.add (local.get $a) (i32.const 1)))
         (block $all
           (loop $next
             (br_if $all (i32.ge_s (local.get $x) (local.get $end)))
-            (local.set $t (f64.load offset=7600 (i32.shl (local.get $x) (i32.const 3))))
+            (local.set $t (f64.load offset=12352 (i32.shl (local.get $x) (i32.const 3))))
             (if (f64.lt (local.get $t) (local.get $c)) (then
               (local.set $c (local.get $t))
               (local.set $b (local.get $x))))
             (local.set $x (i32.add (local.get $x) (i32.const 1)))
             (br $next)))
         (if (i32.ne (local.get $a) (local.get $b)) (then
-          (f64.store offset=7600 (i32.shl (local.get $b) (i32.const 3))
-            (f64.load offset=7600 (i32.shl (local.get $a) (i32.const 3))))
-          (f64.store offset=7600 (i32.shl (local.get $a) (i32.const 3)) (local.get $c))
+          (f64.store offset=12352 (i32.shl (local.get $b) (i32.const 3))
+            (f64.load offset=12352 (i32.shl (local.get $a) (i32.const 3))))
+          (f64.store offset=12352 (i32.shl (local.get $a) (i32.const 3)) (local.get $c))
           (local.set $i (i32.shl (local.get $a) (i32.const 2)))
           (local.set $j (i32.shl (local.get $b) (i32.const 2)))
-          (local.set $q (i32.load offset=5552 (local.get $i)))
-          (i32.store offset=5552 (local.get $i) (i32.load offset=5552 (local.get $j)))
-          (i32.store offset=5552 (local.get $j) (local.get $q))
-          (local.set $q (i32.load offset=6576 (local.get $i)))
-          (i32.store offset=6576 (local.get $i) (i32.load offset=6576 (local.get $j)))
-          (i32.store offset=6576 (local.get $j) (local.get $q))))
+          (local.set $q (i32.load offset=10304 (local.get $i)))
+          (i32.store offset=10304 (local.get $i) (i32.load offset=10304 (local.get $j)))
+          (i32.store offset=10304 (local.get $j) (local.get $q))
+          (local.set $q (i32.load offset=11328 (local.get $i)))
+          (i32.store offset=11328 (local.get $i) (i32.load offset=11328 (local.get $j)))
+          (i32.store offset=11328 (local.get $j) (local.get $q))))
         (local.set $a (i32.add (local.get $a) (i32.const 1)))
         (br $first)))
     (local.get $k))
@@ -427,18 +429,18 @@
         (br_if $done (i32.ge_u (local.get $p) (local.get $end)))
         (if (i32.or (i32.eq (local.get $seg) (i32.const 0xffff))
           (i32.lt_s (local.get $then) (local.get $since))) (then
-          (i32.store offset=11312 (local.get $p) (i32.const 1))
-          (i32.store offset=11316 (local.get $p) (i32.const 0)))
+          (i32.store offset=16064 (local.get $p) (i32.const 1))
+          (i32.store offset=16068 (local.get $p) (i32.const 0)))
         (else
           (local.set $s (i32.add (global.get $w_seg) (i32.mul (local.get $seg) (i32.const 6))))
           (local.set $at (i32.load16_u (local.get $s)))
           (local.set $film (i32.load16_u offset=2 (local.get $s)))
           (local.set $from (select (local.get $at) (local.get $since)
             (i32.gt_s (local.get $at) (local.get $since))))
-          (i32.store offset=11312 (local.get $p) (i32.sub
+          (i32.store offset=16064 (local.get $p) (i32.sub
             (i32.add (local.get $film) (i32.sub (local.get $from) (local.get $at)))
             (global.get $beside)))
-          (i32.store offset=11316 (local.get $p) (i32.add
+          (i32.store offset=16068 (local.get $p) (i32.add
             (i32.add (local.get $film) (i32.sub (local.get $then) (local.get $at)))
             (global.get $beside)))
           (local.set $then (local.get $at))
@@ -450,8 +452,8 @@
     (local.set $p (i32.shl (local.get $i) (i32.const 6)))
     (local.set $end (i32.add (local.get $p) (i32.const 64)))
     (loop $next
-      (if (i32.and (i32.ge_s (local.get $w) (i32.load offset=11312 (local.get $p)))
-        (i32.le_s (local.get $w) (i32.load offset=11316 (local.get $p))))
+      (if (i32.and (i32.ge_s (local.get $w) (i32.load offset=16064 (local.get $p)))
+        (i32.le_s (local.get $w) (i32.load offset=16068 (local.get $p))))
         (then (return (i32.const 1))))
       (local.set $p (i32.add (local.get $p) (i32.const 8)))
       (br_if $next (i32.lt_u (local.get $p) (local.get $end))))
@@ -471,9 +473,9 @@
     (block $done
       (loop $best
         (br_if $done (i32.ge_s (local.get $i) (local.get $from)))
-        (local.set $w (i32.load offset=5552
+        (local.set $w (i32.load offset=10304
           (i32.shl (i32.add (local.get $now) (local.get $i)) (i32.const 2))))
-        (call $shown (local.get $i) (i32.load offset=6576
+        (call $shown (local.get $i) (i32.load offset=11328
           (i32.shl (i32.add (local.get $now) (local.get $i)) (i32.const 2)))
           (local.get $then))
         (local.set $mir (i32.ge_u (local.get $w) (global.get $N)))
@@ -488,11 +490,11 @@
         (local.set $p (i32.add (i32.shl (local.get $mir) (i32.const 8)) (i32.shl (local.get $i) (i32.const 5))))
         (local.set $q (i32.add (i32.shl (i32.sub (i32.const 1) (local.get $mir)) (i32.const 8))
           (i32.shl (local.get $i) (i32.const 5))))
-        (v128.store offset=10544 (local.get $p) (local.get $lo))
-        (v128.store offset=10560 (local.get $p) (local.get $hi))
-        (v128.store offset=10544 (local.get $q) (i16x8.mul (local.get $lo) (v128.load (i32.const 4128))))
-        (v128.store offset=10560 (local.get $q) (i16x8.mul (local.get $hi) (v128.load (i32.const 4144))))
-        (i32.store offset=11056 (i32.shl (local.get $i) (i32.const 2))
+        (v128.store offset=15296 (local.get $p) (local.get $lo))
+        (v128.store offset=15312 (local.get $p) (local.get $hi))
+        (v128.store offset=15296 (local.get $q) (i16x8.mul (local.get $lo) (v128.load (i32.const 8352))))
+        (v128.store offset=15312 (local.get $q) (i16x8.mul (local.get $hi) (v128.load (i32.const 8368))))
+        (i32.store offset=15808 (i32.shl (local.get $i) (i32.const 2))
           (if (result i32) (local.get $has)
             (then (call $facing (local.get $own) (local.get $mir)))
             (else (i32.const 0))))
@@ -502,7 +504,7 @@
     (block $all
       (loop $film
         (br_if $all (i32.ge_s (local.get $c) (local.get $m)))
-        (local.set $w (i32.load offset=9648 (i32.shl (local.get $c) (i32.const 2))))
+        (local.set $w (i32.load offset=14400 (i32.shl (local.get $c) (i32.const 2))))
         (local.set $mir (i32.ge_u (local.get $w) (global.get $N)))
         (local.set $own (i32.sub (local.get $w) (i32.mul (local.get $mir) (global.get $N))))
         (if (local.get $has) (then
@@ -515,14 +517,14 @@
           (loop $of
             (br_if $tried (i32.ge_s (local.get $i) (local.get $from)))
             (local.set $p (i32.add (i32.shl (local.get $mir) (i32.const 8)) (i32.shl (local.get $i) (i32.const 5))))
-            (local.set $lo (i16x8.sub (v128.load offset=10544 (local.get $p)) (i16x8.extend_low_i8x16_s (local.get $v))))
-            (local.set $hi (i16x8.sub (v128.load offset=10560 (local.get $p)) (i16x8.extend_high_i8x16_s (local.get $v))))
+            (local.set $lo (i16x8.sub (v128.load offset=15296 (local.get $p)) (i16x8.extend_low_i8x16_s (local.get $v))))
+            (local.set $hi (i16x8.sub (v128.load offset=15312 (local.get $p)) (i16x8.extend_high_i8x16_s (local.get $v))))
             (local.set $so (f64.add (f64.add (f64.add
-              (f64.load offset=7600 (i32.shl (i32.add (local.get $now) (local.get $i)) (i32.const 3)))
+              (f64.load offset=12352 (i32.shl (i32.add (local.get $now) (local.get $i)) (i32.const 3)))
               (local.get $change))
               (f64.mul (local.get $turns) (f64.convert_i32_s (call $off2 (call $round
                 (i32.sub (local.get $faces)
-                  (i32.load offset=11056 (i32.shl (local.get $i) (i32.const 2)))))))))
+                  (i32.load offset=15808 (i32.shl (local.get $i) (i32.const 2)))))))))
               (f64.mul (f64.convert_i32_s (call $sum (i32x4.add
                 (i32x4.dot_i16x8_s (local.get $lo) (local.get $lo))
                 (i32x4.dot_i16x8_s (local.get $hi) (local.get $hi))))) (f64.load (i32.const 136)))))
@@ -534,11 +536,11 @@
             (local.set $i (i32.add (local.get $i) (i32.const 1)))
             (br $of)))
         (local.set $p (i32.add (local.get $to) (local.get $made)))
-        (i32.store offset=5552 (i32.shl (local.get $p) (i32.const 2)) (local.get $w))
-        (f64.store offset=7600 (i32.shl (local.get $p) (i32.const 3))
+        (i32.store offset=10304 (i32.shl (local.get $p) (i32.const 2)) (local.get $w))
+        (f64.store offset=12352 (i32.shl (local.get $p) (i32.const 3))
           (f64.add (local.get $least) (f64.mul (f64.convert_i32_s
-            (i32.load offset=10032 (i32.shl (local.get $c) (i32.const 2)))) (global.get $unit))))
-        (i32.store offset=6576 (i32.shl (local.get $p) (i32.const 2))
+            (i32.load offset=14784 (i32.shl (local.get $c) (i32.const 2)))) (global.get $unit))))
+        (i32.store offset=11328 (i32.shl (local.get $p) (i32.const 2))
           (i32.sub (i32.const -1) (local.get $which)))
         (local.set $made (i32.add (local.get $made) (i32.const 1)))
         (local.set $c (i32.add (local.get $c) (i32.const 1)))
@@ -603,7 +605,7 @@
           (then (local.set $then (i32.sub (local.get $n) (i32.const 1)))))
         (local.set $at (i32.add (local.get $then) (i32.const 15)))
         (local.set $turn (i32.add (global.get $w_turns) (i32.shl (local.get $b) (i32.const 4))))
-        (call $says (local.get $at) (global.get $w_yaw) (local.get $turn) (i32.const 5424) (i32.const 1))
+        (call $says (local.get $at) (global.get $w_yaw) (local.get $turn) (i32.const 10176) (i32.const 1))
         (local.set $p (i32.shl (local.get $at) (i32.const 2)))
         (global.set $low (i32.trunc_sat_f64_s (call $nearest (f64.mul
           (f64.promote_f32 (f32.load (i32.add (global.get $w_low) (local.get $p))))
@@ -617,7 +619,7 @@
         (local.set $turns (f64.const 0))
         (if (local.get $has) (then
           (call $says (local.get $at) (global.get $w_goal) (i32.add (local.get $turn) (i32.const 8))
-            (i32.const 5488) (i32.const 0))
+            (i32.const 10240) (i32.const 0))
           (local.set $yaw (f64.promote_f32 (f32.load (i32.add (global.get $w_yaw) (local.get $p)))))
           (local.set $f (f64.promote_f32 (f32.load (i32.add (global.get $w_told) (local.get $p)))))
           (global.set $goal (call $round (i32.trunc_sat_f64_s (call $nearest (f64.div (f64.sub
@@ -649,13 +651,13 @@
             (block $all
               (loop $first
                 (br_if $all (i32.ge_s (local.get $i) (local.get $count)))
-                (local.set $w (i32.load offset=9648 (i32.shl (local.get $i) (i32.const 2))))
+                (local.set $w (i32.load offset=14400 (i32.shl (local.get $i) (i32.const 2))))
                 (local.set $p (i32.add (local.get $to) (local.get $i)))
-                (i32.store offset=5552 (i32.shl (local.get $p) (i32.const 2)) (local.get $w))
-                (f64.store offset=7600 (i32.shl (local.get $p) (i32.const 3))
-                  (f64.mul (f64.convert_i32_s (i32.load offset=10032 (i32.shl (local.get $i) (i32.const 2))))
+                (i32.store offset=10304 (i32.shl (local.get $p) (i32.const 2)) (local.get $w))
+                (f64.store offset=12352 (i32.shl (local.get $p) (i32.const 3))
+                  (f64.mul (f64.convert_i32_s (i32.load offset=14784 (i32.shl (local.get $i) (i32.const 2))))
                     (global.get $unit)))
-                (i32.store offset=6576 (i32.shl (local.get $p) (i32.const 2))
+                (i32.store offset=11328 (i32.shl (local.get $p) (i32.const 2))
                   (call $keep (i32.const 0) (local.get $w) (i32.const 0xffff)))
                 (local.set $i (i32.add (local.get $i) (i32.const 1)))
                 (br $first)))
@@ -671,7 +673,7 @@
             (loop $way
               (br_if $all (i32.ge_s (local.get $i) (local.get $count)))
               (local.set $p (i32.add (local.get $now) (local.get $i)))
-              (local.set $w (i32.load offset=5552 (i32.shl (local.get $p) (i32.const 2))))
+              (local.set $w (i32.load offset=10304 (i32.shl (local.get $p) (i32.const 2))))
               (local.set $mir (i32.ge_u (local.get $w) (global.get $N)))
               (local.set $own (i32.sub (local.get $w) (i32.mul (local.get $mir) (global.get $N))))
               (if (i32.ge_u (i32.load8_u (i32.add (global.get $w_left) (local.get $own))) (i32.const 3)) (then
@@ -679,13 +681,13 @@
                   (i32.load16_u offset=4 (i32.add (global.get $w_place) (i32.shl (local.get $own) (i32.const 1))))
                   (local.get $mir))) (global.get $unit)))
                 (local.set $c (f64.add
-                  (f64.load offset=7600 (i32.shl (local.get $p) (i32.const 3))) (local.get $u)))
+                  (f64.load offset=12352 (i32.shl (local.get $p) (i32.const 3))) (local.get $u)))
                 (local.set $made (i32.add (local.get $to) (local.get $alive)))
-                (i32.store offset=5552 (i32.shl (local.get $made) (i32.const 2))
+                (i32.store offset=10304 (i32.shl (local.get $made) (i32.const 2))
                   (i32.add (local.get $w) (i32.const 2)))
-                (f64.store offset=7600 (i32.shl (local.get $made) (i32.const 3)) (local.get $c))
-                (i32.store offset=6576 (i32.shl (local.get $made) (i32.const 2))
-                  (i32.load offset=6576 (i32.shl (local.get $p) (i32.const 2))))
+                (f64.store offset=12352 (i32.shl (local.get $made) (i32.const 3)) (local.get $c))
+                (i32.store offset=11328 (i32.shl (local.get $made) (i32.const 2))
+                  (i32.load offset=11328 (i32.shl (local.get $p) (i32.const 2))))
                 (local.set $worst (f64.max (local.get $worst) (local.get $c)))
                 (if (f64.lt (local.get $c) (local.get $best)) (then
                   (local.set $best (local.get $c))
@@ -707,7 +709,7 @@
                 (if (result i32) (i32.lt_s (local.get $alive) (global.get $beam))
                   (then (i32.const 0x7fffffff))
                   (else (i32.trunc_sat_f64_s (f64.div (f64.sub (f64.sub (local.get $worst)
-                    (f64.load offset=7600 (i32.shl (local.get $now) (i32.const 3)))) (local.get $change))
+                    (f64.load offset=12352 (i32.shl (local.get $now) (i32.const 3)))) (local.get $change))
                     (global.get $unit)))))
                 (local.get $then)))))
           (local.set $count (call $least (local.get $made) (local.get $to)))
@@ -716,17 +718,17 @@
             (loop $new
               (br_if $kept (i32.ge_s (local.get $i) (local.get $count)))
               (local.set $p (i32.shl (i32.add (local.get $to) (local.get $i)) (i32.const 2)))
-              (local.set $w (i32.load offset=6576 (local.get $p)))
+              (local.set $w (i32.load offset=11328 (local.get $p)))
               (if (i32.lt_s (local.get $w) (i32.const 0)) (then
-                (i32.store offset=6576 (local.get $p) (call $keep (local.get $then)
-                  (i32.load offset=5552 (local.get $p))
-                  (i32.load offset=6576 (i32.shl (i32.sub (i32.sub (local.get $now) (i32.const 1))
+                (i32.store offset=11328 (local.get $p) (call $keep (local.get $then)
+                  (i32.load offset=10304 (local.get $p))
+                  (i32.load offset=11328 (i32.shl (i32.sub (i32.sub (local.get $now) (i32.const 1))
                     (local.get $w)) (i32.const 2)))))))
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
               (br $new))))
         (local.set $now (local.get $to))
         (local.set $b (i32.add (local.get $b) (i32.const 1)))
         (br $on)))
-    (local.set $w (i32.load offset=6576 (i32.shl (local.get $now) (i32.const 2))))
-    (f64.store (i32.const 7600) (f64.load offset=7600 (i32.shl (local.get $now) (i32.const 3))))
+    (local.set $w (i32.load offset=11328 (i32.shl (local.get $now) (i32.const 2))))
+    (f64.store (i32.const 12352) (f64.load offset=12352 (i32.shl (local.get $now) (i32.const 3))))
     (local.get $w)))

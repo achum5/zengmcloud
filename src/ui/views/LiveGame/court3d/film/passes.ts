@@ -44,9 +44,9 @@ export const passFilms = (lib: FilmLib, comes: boolean): PassFilm[] => {
 	if (!all) {
 		all = [[], []];
 		known.set(lib, all);
-		const { n, down, beat, end, spot, face } = lib;
+		const { n, has, beat, end, spot, face } = lib;
 		for (let j = 0; j < n; j++) {
-			const kind = down[j]! >> 4;
+			const kind = has[j]!;
 			if (kind !== BALL.comes && kind !== BALL.goes) {
 				continue;
 			}
@@ -63,8 +63,7 @@ export const passFilms = (lib: FilmLib, comes: boolean): PassFilm[] => {
 			if (before < LEAST[0] || after < LEAST[1]) {
 				continue;
 			}
-			const was =
-				before >= MOST[0] ? bareOf(down[j - MOST[0]]! >> 4) : BALL.none;
+			const was = before >= MOST[0] ? bareOf(has[j - MOST[0]]!) : BALL.none;
 			const says = spot[2 * j + 1]!;
 			const hand = (says % 3) - 1;
 			const line = FACE * face[j]!;

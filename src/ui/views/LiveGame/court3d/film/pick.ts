@@ -30,10 +30,18 @@ const PAD = 15;
 const LOOKS = [-15, -10, -6, -3, 3, 6, 10, 15];
 const FACINGS = 24;
 const HZ = 15;
-// (How he has the ball: see library.ts BALL.)
-const BALLS = 16;
+// (How he has the ball: see library.ts BALL - room for so many ways of it.)
+export const ROOM = 32;
 const BEATS = 16;
 const COMES = 6;
+// HOW EACH FRAME OF FILM HAS THE BALL, in one byte: which of those it is, and how
+// far on in it by so many BEATS, where that says anything (see library.ts codeOf).
+// Nothing in his hands, and what he does without it, before WITH; then all with
+// it whose way he faces is told off the hoop; from OTHER on the rest.
+export const WITH = 16;
+export const OTHER = 128;
+// (And of a group of like frames: whether it is one of those told off the hoop.)
+export const OFF_HOOP = 128;
 const TOP = 0x7f_ff_ff_ff;
 // (Room for so many ways at once, and so many of those gone on from: a beam of
 // WAYS less the most found. And so many changes of film a beat.)
@@ -93,37 +101,39 @@ export const AT = {
 	aloft: 384,
 	// (What film of a man with the ball so counts for one with it so, and which
 	// way each beat off it does: none 0.)
-	other: 640,
-	kind: 1664,
+	other: 896,
+	kind: 4992,
 	// (Worked out for him as he is now: the same by the beat of the film's, as
 	// filmed and in a mirror, and the least of each.)
-	costs: 1920,
-	kinds: 3968,
+	costs: 6016,
+	kinds: 8064,
 	// (Which way round each is in a mirror; how a path is summed up.)
-	signs: 4096,
-	signsQ: 4128,
-	mirror: 4160,
-	sums: 4176,
+	signs: 8320,
+	signsQ: 8352,
+	mirror: 8384,
+	// (Each way of having it, at each beat of it, as it is told in a byte.)
+	codes: 8416,
+	sums: 8928,
 	// (His path so: as filmed, in a mirror; and again told off the hoop.)
-	path: 5424,
+	path: 10_176,
 	// (The ways of getting this far, and the next: the frame each is on, its
 	// last change of film, what it has cost.)
-	ways: 5552,
-	segs: 6576,
-	cost: 7600,
+	ways: 10_304,
+	segs: 11_328,
+	cost: 12_352,
 	// (The film that goes his way best, how far; the nearest groups, how far.)
-	found: 9648,
-	far: 10_032,
-	nearest: 10_416,
-	nearestBy: 10_480,
+	found: 14_400,
+	far: 14_784,
+	nearest: 15_168,
+	nearestBy: 15_232,
 	// (The best few a beat on, as filmed and in a mirror; how each faces.)
-	on: 10_544,
-	faces: 11_056,
+	on: 15_296,
+	faces: 15_808,
 	// (Each look either side: how far, and what each it tells is by.)
-	looks: 11_120,
+	looks: 15_872,
 	// (What film each of the best few has only just shown: from which to which.)
-	shown: 11_312,
-	end: 11_824,
+	shown: 16_064,
+	end: 16_576,
 } as const;
 const FILM = [
 	"film",
@@ -181,6 +191,7 @@ export type PickFrom = {
 	sgF: number[];
 	sgQ: number[];
 	mirror: readonly number[];
+	codes: Uint8Array;
 };
 export type PickPath = {
 	n: number;
@@ -280,9 +291,10 @@ export const pickerOf = (from: PickFrom, simd = true) => {
 	new Int16Array(buf, AT.signs, KF).set(from.sgF);
 	new Int16Array(buf, AT.signsQ, KQ).set(from.sgQ);
 	// (Those that are nothing yet: each its own.)
-	new Uint8Array(buf, AT.mirror, BALLS).set(
-		Uint8Array.from({ length: BALLS }, (_, k) => from.mirror[k] ?? k),
+	new Uint8Array(buf, AT.mirror, ROOM).set(
+		Uint8Array.from({ length: ROOM }, (_, k) => from.mirror[k] ?? k),
 	);
+	new Uint8Array(buf, AT.codes, ROOM * BEATS).set(from.codes);
 	const looks = new Float64Array(buf, AT.looks, 3 * LOOKS.length);
 	for (const [i, l] of LOOKS.entries()) {
 		const by = Math.abs(l) / HZ;
@@ -307,10 +319,10 @@ export const pickerOf = (from: PickFrom, simd = true) => {
 			new Int32Array(b, AT.counts, COUNTS.length).set(
 				COUNTS.map((q) => all[q]),
 			);
-			new Int32Array(b, AT.other, BALLS * BALLS).set(other);
-			new Uint8Array(b, AT.kind, BALLS * BALLS).set(kind);
+			new Int32Array(b, AT.other, ROOM * ROOM).set(other);
+			new Uint8Array(b, AT.kind, ROOM * ROOM).set(kind);
 			new Float64Array(b, AT.beats, beats.length).set(beats);
-			new Float64Array(b, AT.aloft, 2 * BALLS).set(aloft);
+			new Float64Array(b, AT.aloft, 2 * ROOM).set(aloft);
 		},
 		// The film to carry him: from which frame of his each stretch of it, and
 		// which of the library's it is there (n more for its mirror image).
@@ -448,9 +460,9 @@ const runPlain = (mem: ArrayBuffer, n: number, beats: number): number => {
 	};
 	// What having the ball as he does counts for each way of having it.
 	const table = (has: number, beat: number) => {
-		for (let k = 0; k < BALLS; k++) {
-			const other = i32[AT.other / 4 + has * BALLS + k]!;
-			const way = u8[AT.kind + has * BALLS + k]!;
+		for (let k = 0; k < ROOM; k++) {
+			const other = i32[AT.other / 4 + has * ROOM + k]!;
+			const way = u8[AT.kind + has * ROOM + k]!;
 			const mir = u8[AT.mirror + k]!;
 			let nearest = TOP;
 			for (let u = 0; u < BEATS; u++) {
@@ -463,12 +475,12 @@ const runPlain = (mem: ArrayBuffer, n: number, beats: number): number => {
 							? each * Math.min(off, 1 - off)
 							: each * off * off;
 				const cost = other + top(near(more / by.unit));
-				i32[AT.costs / 4 + k * BEATS + u] = cost;
-				i32[AT.costs / 4 + 256 + mir * BEATS + u] = cost;
+				i32[AT.costs / 4 + u8[AT.codes + k * BEATS + u]!] = cost;
+				i32[AT.costs / 4 + 256 + u8[AT.codes + mir * BEATS + u]!] = cost;
 				nearest = Math.min(nearest, cost);
 			}
 			i32[AT.kinds / 4 + k] = nearest;
-			i32[AT.kinds / 4 + BALLS + mir] = nearest;
+			i32[AT.kinds / 4 + ROOM + mir] = nearest;
 		}
 	};
 	// (Him as he is now: how low and how much that counts, the row his room to
@@ -511,11 +523,11 @@ const runPlain = (mem: ArrayBuffer, n: number, beats: number): number => {
 		let way = 0;
 		let row = mir;
 		const face = mir ? -i8[at + 12]! : i8[at + 12]!;
-		if (ball >= COMES * BEATS) {
+		if (ball >= OTHER) {
 			if (lineBy > 0) {
 				d += (off2(round(line + face)) * lineBy) >> 8;
 			}
-		} else if (ball >= BEATS) {
+		} else if (ball >= WITH) {
 			const a = round(goal + face);
 			d += (off2(a) * told) >> 8;
 			way = (FACINGS - Math.floor((a + 5) / 10)) % FACINGS;
@@ -543,11 +555,11 @@ const runPlain = (mem: ArrayBuffer, n: number, beats: number): number => {
 		for (let x = 0; x < 2; x++) {
 			for (let g = 0; g < C.groups; g++) {
 				const kind = u8[W.group + g]!;
-				let d = i32[AT.kinds / 4 + x * BALLS + kind]!;
+				let d = i32[AT.kinds / 4 + x * ROOM + (kind & (ROOM - 1))]!;
 				if (d >= never) {
 					continue;
 				}
-				const row = x + (kind === 0 || kind >= COMES ? 0 : 2);
+				const row = x + (kind & OFF_HOOP ? 2 : 0);
 				d += dot(AT.path + 32 * row, W.centers + 32 * g, false);
 				if (d >= i32[D + last]!) {
 					continue;
@@ -615,7 +627,7 @@ const runPlain = (mem: ArrayBuffer, n: number, beats: number): number => {
 	const facing = (own: number, mir: number): number => {
 		const at = W.film + 16 * u16[W.place / 2 + own]!;
 		const ball = u8[at + 10]!;
-		return ball < BEATS || ball >= COMES * BEATS
+		return ball < WITH || ball >= OTHER
 			? 0
 			: round(goal + (mir ? -i8[at + 12]! : i8[at + 12]!));
 	};

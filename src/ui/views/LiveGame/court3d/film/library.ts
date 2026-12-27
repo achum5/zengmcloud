@@ -6,6 +6,8 @@
 // two: as filmed, and its mirror image, worked out as it is read.
 //
 // Written by tools/court3d-film (see its README): do not edit, bake it again.
+import { OFF_HOOP, OTHER, WITH } from "./pick.ts";
+
 export const FILM_HZ = 15;
 // How he carries himself, in order: the pose's own numbers (see poses.ts,
 // degrees), how high his hips ride and how far they sway off his path, forward
@@ -88,15 +90,19 @@ export type FilmHead = {
 	tall?: number[];
 	// (How much one of `go` is, feet.)
 	go: number;
+	// (Frames of a way to have the ball past the sixteen `down` has room for: from
+	// which on, how many, and which.)
+	more?: [number, number, number][];
 };
 export type FilmLib = {
 	head: FilmHead;
 	n: number;
 	say: Int8Array;
 	foot: Int16Array;
-	// (Each foot down or not, each half of the frame: a bit each - and, over
-	// those, the ball: see `ball`.)
+	// (Each foot down or not, each half of the frame: a bit each.)
 	down: Uint8Array;
+	// (And how he has the ball: see BALL.)
+	has: Uint8Array;
 	// (The last frame of the stretch each is in.)
 	end: Uint16Array;
 	// The frames a chain may go over to, a group of like ones after another -
@@ -112,13 +118,12 @@ export type FilmLib = {
 	// (What each costs to go by, over how far it goes from a man's way: the film
 	// that suits nearly everybody more, so that no few of it carry them all.)
 	dear: Uint16Array;
-	// (And whether he has the ball in it, and how far on it is from the floor to
-	// the floor again: a number for each hand and BEATS of the way - see BALL.)
+	// (And how he has the ball in it, and how far on in that he is: see codeOf.)
 	ball: Uint8Array;
 	// (And how far over his chest is, degrees.)
 	lean: Int8Array;
-	// (Each group's men alike in that: the ball in the one hand, or the other, or
-	// held, or none.)
+	// (Each group's men alike in that: which of BALL, and OFF_HOOP on it if they
+	// are among those facing the hoop in some way.)
 	kind: Uint8Array;
 	// (And whose film each is.)
 	of: Uint16Array;
@@ -140,6 +145,9 @@ export type FilmLib = {
 	screens: boolean;
 	// (Men holding each other off under the hoop: see HOLDS.)
 	boxes: boolean;
+	// (Men finishing at the rim, and men while the ball is dead.)
+	rims: boolean;
+	calm: boolean;
 	// (The men on film shooting one.)
 	frees: number[];
 	// And how far round he faces from the way to the hoop he goes at (see
@@ -176,26 +184,37 @@ export const BALL = {
 	// (Without it, his body on another man's: set for a mate's man to run into, a
 	// screen - or see HOLDS.)
 	screens: 15,
+	// (A finish at the rim: up off the floor with the ball in his hands and it out
+	// of them at the hoop, off his right hand or his left.)
+	rim: 16,
+	rimLeft: 17,
+	// (The ball dead, and he has nothing to do.)
+	calm: 18,
 } as const;
 // (And told by the beat of it, as the ball is by its: set for a screen; under the
 // hoop as a shot goes up, a man between him and it, his hands on him; or him
 // between the man and it, holding him off with his back.)
 export const HOLDS = { screen: 0, fights: 8 / 16, boxes: 12 / 16 } as const;
 export const BALL_MIRROR = [
-	0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11, 13, 12, 14, 15,
+	0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11, 13, 12, 14, 15, 17, 16, 18,
 ] as const;
 export const BALLS = BALL_MIRROR.length;
 // (Nothing in his hands, and up to nothing with them.)
 export const isBare = (ball: number): boolean =>
-	ball === BALL.none || ball >= BALL.guards;
+	ball === BALL.none ||
+	ball === BALL.guards ||
+	ball === BALL.screens ||
+	ball === BALL.calm;
 export const bareOf = (ball: number): number =>
-	ball >= BALL.guards ? BALL.none : ball;
+	isBare(ball) ? BALL.none : ball;
 export const isShot = (ball: number): boolean =>
 	ball === BALL.shot || ball === BALL.shotLeft;
 export const isFree = (ball: number): boolean =>
 	ball === BALL.free || ball === BALL.freeLeft;
 export const isLeap = (ball: number): boolean =>
 	ball >= BALL.up && ball <= BALL.board;
+export const isRim = (ball: number): boolean =>
+	ball === BALL.rim || ball === BALL.rimLeft;
 export const isPass = (ball: number): boolean =>
 	ball === BALL.comes || ball === BALL.goes;
 // (His jump shot, and a pass out of his hands or into them: from so many frames
@@ -255,6 +274,55 @@ export const leapBeat = (x: number, air: number): number =>
 		: x < air
 			? LEAP_FROM + ((LEAP_DOWN - LEAP_FROM) * x) / air
 			: LEAP_DOWN + x - air;
+// (Each way of having it, and so many BEATS on in it, in one byte: how what film
+// fits him is looked for. First those with nothing in his hands; then those with
+// it that he faces the hoop in some way for, from WITH; then the rest, from
+// OTHER - see pick.ts. The ways told by no beat, or few, have that many.)
+const BY_BEAT = [
+	BALL.right,
+	BALL.left,
+	BALL.shot,
+	BALL.shotLeft,
+	BALL.rim,
+	BALL.rimLeft,
+] as const;
+const BY_BEAT_ON = [
+	BALL.comes,
+	BALL.goes,
+	BALL.up,
+	BALL.upLeft,
+	BALL.upBoth,
+	BALL.board,
+	BALL.free,
+	BALL.freeLeft,
+] as const;
+const HELD_BEATS = Object.values(HOLDS).map((on) => on * BEATS);
+// (None of them.)
+const NO_CODE = WITH - 1;
+export const codeOf = (ball: number, beat: number): number => {
+	const at = BY_BEAT.indexOf(ball as (typeof BY_BEAT)[number]);
+	if (at >= 0) {
+		return WITH + BEATS * at + beat;
+	}
+	const on = BY_BEAT_ON.indexOf(ball as (typeof BY_BEAT_ON)[number]);
+	if (on >= 0) {
+		return OTHER + BEATS * on + beat;
+	}
+	if (ball === BALL.held) {
+		return WITH + BEATS * BY_BEAT.length;
+	}
+	if (ball === BALL.screens) {
+		const held = HELD_BEATS.indexOf(beat);
+		return held < 0 ? NO_CODE : 3 + held;
+	}
+	return ball === BALL.none
+		? 0
+		: ball === BALL.guards
+			? 1
+			: ball === BALL.calm
+				? 2
+				: NO_CODE;
+};
 // (How much one of `spot` is, feet.)
 export const SPOT = 0.04;
 // (And one of `face`, radians.)
@@ -302,7 +370,15 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 	const lows = read(new Int16Array(n), 1);
 	const goes = read(new Int8Array(n * kf), kf);
 	const q = read(new Int8Array(n * kq), kq);
-	const down = bytes.slice(o, o + n);
+	const down = new Uint8Array(n);
+	const has = new Uint8Array(n);
+	for (let i = 0; i < n; i++) {
+		down[i] = bytes[o + i]! & 15;
+		has[i] = bytes[o + i]! >> 4;
+	}
+	for (const [from, many, what] of head.more ?? []) {
+		has.fill(what, from, from + many);
+	}
 	const group = bytes.subarray(o + n, o + 2 * n);
 	const costs = bytes.subarray(o + 2 * n, o + 3 * n);
 	const beat = bytes.slice(o + 3 * n, o + 4 * n);
@@ -343,7 +419,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		low[m] = lows[j]!;
 		dear[m] = (costs[j] ?? 0) * head.qdear;
 		of[m] = whose[j]!;
-		ball[m] = (down[j]! >> 4) * BEATS + ((beat[j]! * BEATS) >> 8);
+		ball[m] = codeOf(has[j]!, (beat[j]! * BEATS) >> 8);
 		lean[m] = Math.round(upright + say[j * SAID_N + AT.lean]! * leans);
 		for (let k = 0; k < kf; k++) {
 			f[m * kf + k] = goes[j * kf + k]!;
@@ -357,7 +433,11 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 				put(j);
 			}
 		}
-		kind[g] = m > start[g]! ? Math.floor(ball[start[g]!]! / BEATS) : 0;
+		if (m > start[g]!) {
+			const code = ball[start[g]!]!;
+			kind[g] =
+				has[order[start[g]!]!]! | (code >= WITH && code < OTHER ? OFF_HOOP : 0);
+		}
 	}
 	start[kc] = m;
 	for (let j = 0; j < n; j++) {
@@ -371,6 +451,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		say,
 		foot,
 		down,
+		has,
 		end,
 		order,
 		place,
@@ -389,13 +470,15 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		spot,
 		face,
 		go,
-		shots: down.some((d) => d >> 4 === BALL.shot),
-		leaps: down.some((d) => isLeap(d >> 4)),
-		boards: down.some((d) => d >> 4 === BALL.board),
-		guards: down.some((d) => d >> 4 === BALL.guards),
-		screens: down.some((d) => d >> 4 === BALL.screens),
-		boxes: ball.some((b) => b >= (BALL.screens + HOLDS.fights) * BEATS),
-		frees: [...new Set(whose.filter((_, i) => isFree(down[i]! >> 4)))],
+		shots: has.includes(BALL.shot),
+		leaps: has.some(isLeap),
+		boards: has.includes(BALL.board),
+		guards: has.includes(BALL.guards),
+		screens: has.includes(BALL.screens),
+		boxes: has.some((b, i) => b === BALL.screens && beat[i]! > 0),
+		rims: has.some(isRim),
+		calm: has.includes(BALL.calm),
+		frees: [...new Set(whose.filter((_, i) => isFree(has[i]!)))],
 	};
 };
 // Which number of his mirror image each is, and which way round.

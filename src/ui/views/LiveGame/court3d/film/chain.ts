@@ -281,7 +281,7 @@ const faceOf = (
 	const mir = film >= lib.n;
 	const first = mir ? film - lib.n : film;
 	const j = Math.min(first + u, lib.end[first]!);
-	const has = lib.down[j]! >> 4;
+	const has = lib.has[j]!;
 	return has === BALL.none || has >= BALL.comes
 		? told(x)
 		: goal(x) + (mir ? FACE : -FACE) * lib.face[j]!;
@@ -312,8 +312,8 @@ export const shotOn = (
 	film: number,
 ): { off: number; go: number; land: number } | undefined => {
 	const j = film >= lib.n ? film - lib.n : film;
-	const { down, beat, end } = lib;
-	if (!isShot(down[j]! >> 4)) {
+	const { down, has, beat, end } = lib;
+	if (!isShot(has[j]!)) {
 		return undefined;
 	}
 	const last = end[j]!;
@@ -400,7 +400,7 @@ export const shotBends = (
 // (His free throw: as he lets it go.)
 export const freeBends = (lib: FilmLib, ch: FilmChain, go: number): Bend[] => {
 	const { j, on } = filmThen(lib, ch, go);
-	return isFree(lib.down[j]! >> 4)
+	return isFree(lib.has[j]!)
 		? [
 				[
 					go,
@@ -417,13 +417,12 @@ const leapOn = (
 	lib: FilmLib,
 	film: number,
 ): { off: number; land: number } | undefined => {
-	const { down, beat, end } = lib;
-	if (!isLeap(down[film]! >> 4)) {
+	const { has, beat, end } = lib;
+	if (!isLeap(has[film]!)) {
 		return undefined;
 	}
 	const on = (j: number) => (beat[j]! * BEATS) / 256;
-	const near = (j: number) =>
-		j >= 0 && end[j] === end[film] && isLeap(down[j]! >> 4);
+	const near = (j: number) => j >= 0 && end[j] === end[film] && isLeap(has[j]!);
 	let a = film;
 	while (on(a) > LEAP_FROM && near(a - 1) && on(a - 1) < on(a)) {
 		a--;
@@ -470,7 +469,7 @@ export const passOn = (
 	comes: boolean,
 ): number | undefined => {
 	const { j, on } = filmThen(lib, ch, x);
-	return lib.down[j]! >> 4 === (comes ? BALL.comes : BALL.goes)
+	return lib.has[j]! === (comes ? BALL.comes : BALL.goes)
 		? keep(j + SHOT_FROM - (lib.beat[j]! * BEATS) / 256 - on, BEND_MOST)
 		: undefined;
 };
@@ -1140,8 +1139,9 @@ export const stepsOn = (
 		for (let h = a * 2; h < to * 2; h++) {
 			const on = Math.round(2 * onFilm(ch, s, h / 2));
 			const q = Math.max(0, Math.min(end, j + (on >> 1)));
-			const bits = lib.down[lib.end[q] === end ? q : j]!;
-			leaps[h] = isShot(bits >> 4) || isLeap(bits >> 4) ? 1 : 0;
+			const at = lib.end[q] === end ? q : j;
+			const bits = lib.down[at]!;
+			leaps[h] = isShot(lib.has[at]!) || isLeap(lib.has[at]!) ? 1 : 0;
 			for (const foot of [0, 1] as const) {
 				const b = (mir ? 1 - foot : foot) * 2 + (on & 1);
 				downs[foot][h] = (bits >> b) & 1;
