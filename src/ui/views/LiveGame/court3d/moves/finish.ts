@@ -687,6 +687,8 @@ const PLAIN_DUNKS = new Set<AnimName>([
 	"dunk1Wing",
 ]);
 const PLAIN = new Set<AnimName>(["layup", "layupHop", "powerLayup"]);
+// (And those any whole one will do for: how he got it there is his own.)
+const WHOLE_ANY = new Set<AnimName>([...PLAIN, "layupClutch"]);
 // How much a man's pace in, against the filmed man's, counts beside that
 // (feet a second, for as much as a foot of the hands' way).
 const PACE_FOR = 15;
@@ -696,6 +698,9 @@ const PACE_FOR = 15;
 // a difference in his pace in (feet a second), for as much as a foot.
 const TIME_FOR = 0.35;
 const WHOLE_PACE_FOR = 7;
+// (None that came in this much faster or slower than he does, feet a second:
+// no fast break's layup for a man stood under the rim.)
+const WHOLE_PACE_OFF = 11;
 const offTime = (fin: Finish, span: Span): number => {
 	const { off, release, land } = fin.marks;
 	const ms = 1000 / fin.fps;
@@ -745,14 +750,15 @@ export const finishFor = (
 		if (
 			fin.kind === BLOCK ||
 			(fin.kind === DUNK) !== dunk ||
-			hangs(fin) !== (span.free !== undefined)
+			hangs(fin) !== (span.free !== undefined) ||
+			(fin.whole === true && Math.abs(pace - fin.pace) > WHOLE_PACE_OFF)
 		) {
 			continue;
 		}
 		const s = shapeOfFilm(fin);
 		// (A whole one is a layup as a man laid it in, however he did: there
 		// is no wrong way for a plain one to go.)
-		const free = fin.whole === true && PLAIN.has(anim);
+		const free = fin.whole === true && WHOLE_ANY.has(anim);
 		if (
 			(s.two !== want.two && !free) ||
 			(dunk &&

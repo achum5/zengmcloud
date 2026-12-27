@@ -15,6 +15,7 @@ import {
 	steppedBack,
 } from "../learned/shotRuns.ts";
 import type { ShotSaid } from "../../../../../common/shotKinds.ts";
+import { withAims } from "../aims.ts";
 import { apart } from "../apart.ts";
 import type {
 	Act,
@@ -88,6 +89,15 @@ import {
 	thereForIt,
 	thereToPickUp,
 } from "./thereForIt.ts";
+import {
+	layTaken,
+	netWayOf,
+	offHands,
+	reachedAt,
+	type Taking,
+	takenAt,
+	takesIt,
+} from "./offTheNet.ts";
 import {
 	dribbleBeat,
 	beatsOnFloor,
@@ -4369,6 +4379,13 @@ const CAST_AFTER = 60;
 // goes through, ms: NBA men are 6.9 ft from the rim a second before, 3.7 as it
 // does.)
 const TAKES_FROM = 700;
+// (With it, not thrown in yet: on as the director has him by so long after, ms.)
+const TAKES_ON = 3000;
+// (There for it no farther off it than this, ft - or, on his way, than he makes
+// up by then at this much of flat out. Looked at again so often at the most.)
+const TAKES_NEAR = 0.4;
+const TAKES_FLAT = 0.9;
+const LOOKS_MOST = 12;
 
 // Who of theirs, `team`, has the ball as it goes over half court, won at t: as
 // the director has it. Never over it - fouled, or lost, on the way - the last of
@@ -5262,7 +5279,8 @@ export const spliceFloor = (
 	// (Till so long after he is down - or, a miss of theirs now, till it is had:
 	// from then on he gets back with the rest.)
 	const afterIt = (():
-		{ down: number; at: (t: number) => Pt; till: number } | undefined => {
+		| { down: number; at: (t: number) => Pt; till: number }
+		| undefined => {
 		const k = pids.indexOf(win.shooter);
 		const tr = tl.tracks.get(win.shooter);
 		const up = upOf(tr);
@@ -5681,6 +5699,111 @@ export const spliceFloor = (
 			}
 		}
 	}
+	// (And when he has it, where: as soon as he gets to it from where the floor
+	// has him, wherever it has bounced to by then - see offTheNet.ts.)
+	let takes: (Taking & { from: number; at: Pt; out?: Pt }) | undefined;
+	apart(() => {
+		const way =
+			win.made && shotA !== undefined ? netWayOf(tl.ball, shotA) : undefined;
+		const s = way && tl.ball[way.hold];
+		const k = s?.kind === "hold" ? pids.indexOf(s.pid) : -1;
+		const tr = tl.tracks.get(pids[k] ?? -1);
+		if (!way || s?.kind !== "hold" || !tr || tr.team === win.team) {
+			return;
+		}
+		const as = cast.get(tr.pid)?.as ?? tr;
+		const next = tl.ball[way.hold + 1]?.t0 ?? Infinity;
+		if (s.t0 >= Math.min(next, cutAfter(tl, R))) {
+			return;
+		}
+		const { p, v } = startOf(k, tr);
+		// (Not while he is still at something: up at the shot, say.)
+		const go = Math.max(
+			R,
+			shotA! - TAKES_FROM,
+			...tr.acts
+				.filter((a) => a.t0 < shotA! && a.t1 < s.t0 && !(a.flash || a.quiet))
+				.map((a) => a.t1),
+		);
+		const out = next < Infinity ? runSpotOf(as, next) : undefined;
+		const on = BOARD_COAST * (1 - Math.exp(-(go - R) / 1000 / BOARD_COAST));
+		const off = Math.exp(-(go - R) / 1000 / BOARD_COAST);
+		const got = takesIt(
+			way,
+			tr.pid,
+			s.t0,
+			go,
+			{ x: p.x + v.x * on, y: p.y + v.y * on },
+			{ x: v.x * off, y: v.y * off },
+			Math.min(next, cutAfter(tl, R)),
+			out,
+		);
+		if (got) {
+			const from = reachedAt(tr, way, s.t0);
+			takes = { ...got, from, at: runSpotOf(as, from), out };
+			layTaken(tl, tr, s.t0, got);
+		}
+	});
+	// (Where he goes with it from there, and by when: as the director has him from
+	// where he had it.)
+	const takesTill = (): number => Math.min(takes!.next, takes!.t + TAKES_ON);
+	const takesTo = (as: Track, t: number, to: Pt): void => {
+		const { from, at, spot } = takes!;
+		const had = takes!.t;
+		const till = takesTill();
+		const u = Math.max(0, (t - had) / (till - had));
+		runSpotTo(as, t < had ? Math.min(t, from) : from + (till - from) * u, to);
+		const w = 1 - ease(u);
+		to.x += (spot.x - at.x) * w;
+		to.y += (spot.y - at.y) * w;
+	};
+	// (Going after it at t, `c`, and not to be there when he was to be: it has
+	// bounced on, and he goes for it where he can have it from here.)
+	let looks = 0;
+	const goesOn = (c: Chaser, t: number): void => {
+		const was = takes!;
+		const left = (was.t - t) / 1000;
+		const off =
+			left > 0
+				? Math.hypot(c.p.x - was.spot.x, c.p.y - was.spot.y)
+				: offHands(c.p, c.v, was.way.at(was.t), was.how.reach);
+		if (
+			looks >= LOOKS_MOST ||
+			off <= TAKES_NEAR + Math.max(0, left) * c.body.run * TAKES_FLAT
+		) {
+			looks = left > 0 ? looks : LOOKS_MOST;
+			return;
+		}
+		const got = takesIt(
+			was.way,
+			was.pid,
+			was.from,
+			t,
+			c.p,
+			c.v,
+			was.next,
+			was.out,
+		);
+		if (!got || got.t <= was.t) {
+			return;
+		}
+		looks += 1;
+		takes = { ...was, ...got };
+		layTaken(tl, c.tr, was.t, got);
+		c.glass = Math.max(c.glass, takesTill());
+		const k = Math.round((was.t - R) / STEP);
+		const k2 = Math.round((got.t - R) / STEP);
+		c.meets = c.meets.map((m) => (m === k ? k2 : m)).sort((x, y) => x - y);
+		c.carries = c.carries.map(([x, y]) => [x === k ? k2 : x, y]);
+		c.cut = undefined;
+		for (let j = Math.round((t - R) / STEP); j < c.path.length; j++) {
+			const q = c.spotAt(R + j * STEP);
+			const o = c.path[j - 1];
+			c.path[j] = q;
+			c.len[j] =
+				(c.len[j - 1] ?? 0) + (o ? Math.hypot(q.x - o.x, q.y - o.y) : 0);
+		}
+	};
 	const lanes = basket !== undefined || after?.turn.quick !== undefined;
 	const plays = lanes && after!.plays;
 	const wonAt = basket ? shotA! : (after?.turn.t ?? Infinity);
@@ -5950,7 +6073,12 @@ export const spliceFloor = (
 			let dirY = 0;
 			const dirP: Pt = { x: 0, y: 0 };
 			const dirTo = (t: number): void => {
-				runSpotTo(as && t > R && t <= as.till ? as.as : tr, t, dirP);
+				const by = as && t > R && t <= as.till ? as.as : tr;
+				if (takes?.pid === pid && t > R && t < takesTill()) {
+					takesTo(by, t, dirP);
+				} else {
+					runSpotTo(by, t, dirP);
+				}
 				const k2 = movedBy(t);
 				if (moved && k2 > 0) {
 					dirX = dirP.x + moved.x * k2;
@@ -6693,14 +6821,20 @@ export const spliceFloor = (
 						? Math.round(
 								((board?.glass && pid === board.r
 									? board.go
-									: pid === basket?.by
+									: pid === (takes?.pid ?? basket?.by)
 										? Math.min(holdTill, shotA! - TAKES_FROM)
 										: holdTill) -
 									R) /
 									STEP,
 							)
 						: -1,
-				glass: leadTill,
+				// (Nor where the director has him go with it, not him, till he does:
+				// taking it out in another man's place, or from farther on.)
+				glass: Math.max(
+					leadTill,
+					as?.till ?? -Infinity,
+					takes?.pid === pid ? takesTill() : -Infinity,
+				),
 				behind: false,
 				leave,
 				left: false,
@@ -7137,6 +7271,9 @@ export const spliceFloor = (
 					}
 					if (c.done) {
 						continue;
+					}
+					if (takes?.pid === c.tr.pid && t > shotA!) {
+						goesOn(c, t - STEP);
 					}
 					if (t > c.end) {
 						const D = runSpotOf(c.tr, t - STEP);
@@ -7676,6 +7813,20 @@ export const spliceFloor = (
 			}
 		}
 	});
+	// THE BALL OUT OF THE NET, his where he really gets to it.
+	apart(() => {
+		const c = takes && chasers.get(takes.pid);
+		if (takes && c) {
+			const got = takenAt(takes, (t) => {
+				const q = whereAt(c, (t - R) / STEP);
+				offTo(c.tr, t);
+				return { x: q.x + offX, y: q.y + offY };
+			});
+			if (got.t !== takes.t) {
+				layTaken(tl, c.tr, takes.t, got);
+			}
+		}
+	});
 	// THE PASSES ON THE WAY UP, to where the men are, not where the director had
 	// them: a man farther off by then is thrown it that much sooner, to be there
 	// when he is, as hard as it would have been - not in the same time, at him
@@ -8128,7 +8279,8 @@ export const spliceFloor = (
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
 	let flyFrom:
-		{ pid: number; t: number; go: number; plain?: number } | undefined;
+		| { pid: number; t: number; go: number; plain?: number }
+		| undefined;
 	// (Let go as the window begins - its first pass thrown on its first
 	// tick: from the man the director has it with then. Not left in his
 	// hands the length of the window, and then up from the shooter's.)
@@ -9260,6 +9412,13 @@ export const withFloor = (
 							turns.findLast((x) => x.t <= ta && x.def !== first.team)?.men,
 						)
 					: undefined;
+			// (Whom each of them has, for as long as it plays: see aims.ts.)
+			for (const [pid, own] of got?.aims ?? []) {
+				const tr = tl.tracks.get(pid);
+				if (tr) {
+					tr.aims = withAims(tr.aims, own, ta, first.release);
+				}
+			}
 			if (first.letUp) {
 				letsUp(
 					tl,

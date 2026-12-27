@@ -33,6 +33,7 @@ import {
 	STAFF_WEAR,
 	staffOf,
 } from "./staffWear.ts";
+import { OWN_KIT } from "./ownKit.ts";
 import { STREET_LODS, streetPair } from "./streetLods.ts";
 import {
 	STREET_BOTTOMS,
@@ -181,6 +182,9 @@ export type Mesh = {
 	streetFrom: number;
 	street?: StreetMesh;
 	streetWorn: Map<number, ReturnType<typeof streetFaces>>;
+	// A sport's own uniform (see ownKit.ts): its points, after all of those,
+	// and his faces in it.
+	own?: { tris: Uint16Array; kind: Uint8Array; shown: Uint8Array };
 	// Where the points of the T-shirt baked under his jersey start (see WEAR:
 	// nobody in it) - after the rest of his uniform's (none: staffFrom).
 	teeFrom: number;
@@ -208,8 +212,9 @@ export const loadMesh = (): Promise<void> =>
 		import("./streetMesh.data.ts"),
 		import("./bodyLods.data.ts"),
 		import("./clothMoves.data.ts"),
+		OWN_KIT?.mesh(),
 	]).then(async (got) => {
-		const [{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }, SD, L, CM] =
+		const [{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }, SD, L, CM, OD] =
 			got;
 		// (Made in a few pieces, the page's thread let go between them: on a
 		// phone, all of it at once is a long moment of the page held up.)
@@ -237,16 +242,23 @@ export const loadMesh = (): Promise<void> =>
 					counts: bodyCounts,
 				})
 			: undefined;
+		const om = OD
+			? staffOf(OD, {
+					tris: all0.tris,
+					local: bodyLq,
+					counts: bodyCounts,
+				})
+			: undefined;
 		await breath();
 		// (The officials' and the coaches' clothes' points after the body's
 		// and his uniform's; a player's street clothes' after theirs.)
 		const bodyBone = unpack(D.bone, (b) => new Uint8Array(b));
 		const bodyWq = unpack(D.weight, (b) => new Uint8Array(b));
 		const body = {
-			counts: joinedAll(bodyCounts, sm?.counts, st?.counts),
-			bone: joinedAll(bodyBone, sm?.bone, st?.bone),
-			weight: joinedAll(bodyWq, sm?.weightQ, st?.weightQ),
-			local: joinedAll(bodyLq, sm?.localQ, st?.localQ),
+			counts: joinedAll(bodyCounts, sm?.counts, st?.counts, om?.counts),
+			bone: joinedAll(bodyBone, sm?.bone, st?.bone, om?.bone),
+			weight: joinedAll(bodyWq, sm?.weightQ, st?.weightQ, om?.weightQ),
+			local: joinedAll(bodyLq, sm?.localQ, st?.localQ, om?.localQ),
 			step: BODY_META.localStep,
 		};
 		const worn: Record<string, string> = D;
@@ -271,6 +283,11 @@ export const loadMesh = (): Promise<void> =>
 		for (let i = 0; i < (st?.n ?? 0); i++) {
 			shade0[(BODY_META.points + smN + i) * 2] = st!.shade[i]!;
 			shade0[(BODY_META.points + smN + i) * 2 + 1] = st!.shade[i]!;
+		}
+		const omAt = smN + (st?.n ?? 0);
+		for (let i = 0; i < (om?.n ?? 0); i++) {
+			shade0[(BODY_META.points + omAt + i) * 2] = om!.shade[i]!;
+			shade0[(BODY_META.points + omAt + i) * 2 + 1] = om!.shade[i]!;
 		}
 		const bodyFace = unpack(D.face, (b) => new Int16Array(b));
 		await breath();
@@ -300,7 +317,7 @@ export const loadMesh = (): Promise<void> =>
 			body,
 			all0,
 			wear0,
-			joinedAll(bodyFace, sm?.face, st?.face),
+			joinedAll(bodyFace, sm?.face, st?.face, om?.face),
 			shade0,
 			{
 				counts: unpack(HD.counts, (b) => new Uint8Array(b)),
@@ -312,7 +329,7 @@ export const loadMesh = (): Promise<void> =>
 				face: unpack(HD.face, (b) => new Int16Array(b)),
 				shade: unpack(HD.shade, (b) => new Uint8Array(b)),
 			},
-			[sm?.hide, st?.hide],
+			[sm?.hide, st?.hide, om?.hide],
 		);
 		const { all, wear, face, shade } = hands;
 		const { counts, start, bone, weight, local } = jointed(collared(hands));
@@ -321,6 +338,9 @@ export const loadMesh = (): Promise<void> =>
 		}
 		if (st && hands.hides[1]) {
 			st.hide = hands.hides[1] as Uint32Array;
+		}
+		if (om && hands.hides[2]) {
+			om.hide = hands.hides[2] as Uint8Array;
 		}
 		await breath();
 		const n = counts.length;
@@ -351,6 +371,12 @@ export const loadMesh = (): Promise<void> =>
 				paint[streetFrom * 3 + i] = st.paintQ[i]! * BODY_META.localStep;
 			}
 		}
+		const ownFrom = staffFrom + omAt;
+		if (om) {
+			for (let i = 0; i < om.paintQ.length; i++) {
+				paint[ownFrom * 3 + i] = om.paintQ[i]! * BODY_META.localStep;
+			}
+		}
 		// (Each of their outfits: the body's faces out of his uniform it
 		// leaves showing, and its own.)
 		const staff = sm
@@ -364,6 +390,16 @@ export const loadMesh = (): Promise<void> =>
 					),
 				)
 			: undefined;
+		const own =
+			om &&
+			outfitFaces(
+				om,
+				Object.keys(om.outfits)[0]!,
+				all,
+				(t) => SHOWN[0]!.includes(wear[t]!),
+				ownFrom,
+				st?.kind.length,
+			);
 		// (Their faces drawn among every face of the mesh, once - see
 		// gpu/men.ts menOnto - a player's street clothes' last: see
 		// streetWear.ts streetFaces.)
@@ -371,13 +407,12 @@ export const loadMesh = (): Promise<void> =>
 			all.tris,
 			sm?.tris.map((v) => v + staffFrom),
 			st?.tris.map((v) => v + streetFrom),
+			om?.tris.map((v) => v + ownFrom),
 		);
-		all.kind = joinedAll(all.kind, sm?.kind, st?.kind);
+		all.kind = joinedAll(all.kind, sm?.kind, st?.kind, om?.kind);
 		const wearAll = joinedAll(
 			wear,
-			new Uint8Array((sm?.kind.length ?? 0) + (st?.kind.length ?? 0)).fill(
-				WEAR.staff,
-			),
+			new Uint8Array(all.kind.length - wear.length).fill(WEAR.staff),
 		);
 		// (His shoes' other cuts - see tools/court3d-body/shoes.py.)
 		const cutOf = (b64: string | undefined) => {
@@ -464,6 +499,7 @@ export const loadMesh = (): Promise<void> =>
 			streetFrom,
 			street: st,
 			streetWorn: new Map(),
+			own,
 			lods: L.BODY_LODS,
 			cloth,
 			clothPoint,
@@ -521,7 +557,7 @@ export const CLOTH_ON = (() => {
 	}
 })();
 export const inUniform = (look: Look) =>
-	CLOTH_ON && !look.outfit && !look.street;
+	CLOTH_ON && !look.outfit && !look.street && !look.own;
 // What he is drawn in (gpu/men.ts: 0 none of his own, 1 his uniform, from
 // 2 an official's or a coach's clothes made as cloth - see staffWear.ts -
 // and after those, a player's street clothes made as cloth, each top with
@@ -536,13 +572,17 @@ export const OVER_KIT_WEAR =
 export const WEARS = OVER_KIT_WEAR + STREET_KIT_TOPS.length;
 export const inStreetWear = (wear: number) =>
 	wear >= STREET_WEAR && wear < WEARS;
+// (And a sport's own uniform: see ownKit.ts.)
+export const OWN_WEAR = WEARS;
 const overKit = (wear: number) => wear >= OVER_KIT_WEAR && wear < WEARS;
 // (Clothes of his own made as cloth on him as he is, not his uniform: an
 // official's or a coach's, or his street clothes.)
 // (Not a top over his uniform's shorts: those are his, as long as his
 // season's.)
 export const inOwnCloth = (wear: number) =>
-	inStaffWear(wear) || (inStreetWear(wear) && !overKit(wear));
+	inStaffWear(wear) ||
+	(inStreetWear(wear) && !overKit(wear)) ||
+	wear === OWN_WEAR;
 const streetWearOf = (fit: StreetFit) =>
 	STREET_WEAR +
 	STREET_TOPS.indexOf(fit.top) * STREET_BOTTOMS.length +
@@ -633,6 +673,9 @@ export const wearOf = (look: Look): number => {
 	if (inUniform(look)) {
 		return 1;
 	}
+	if (look.own && !look.outfit && !look.street) {
+		return mesh?.own ? OWN_WEAR : 0;
+	}
 	// A top of his own over his uniform's shorts - his warm-up top - made
 	// as cloth hanging on him, as a shirt does: not painted on his skin,
 	// every bend of his back in it (see streetIn).
@@ -657,7 +700,9 @@ export const facesIn = (
 		? m.uniform
 		: inStaffWear(wear)
 			? (m.staff?.[wear - 2] ?? m)
-			: (streetIn(m, wear) ?? m);
+			: wear === OWN_WEAR
+				? (m.own ?? m)
+				: (streetIn(m, wear) ?? m);
 // His faces worn in one of `shown`.
 const wornIn = (
 	all: { tris: Uint16Array; kind: Uint8Array },

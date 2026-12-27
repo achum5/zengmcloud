@@ -5,6 +5,7 @@
 // the game has, off the same man's pass. Laid out as the floor lays its
 // frames (floor/floor.ts's TapeFrame), so the floor's splice puts it in.
 
+import { type Aim, aimsOnFloor, screensOnFloor } from "../aims.ts";
 import { boardBall } from "../board.ts";
 import type { BallSeg, CourtPlayer, CourtTimeline } from "../director.ts";
 import { floorSpotOf } from "../evaluate.ts";
@@ -390,23 +391,35 @@ const wordsOf = (
 // hands, no bounce, is planted where he lets it go (the game's spot), eased
 // onto it through his gather. A man going on with it, past his gather, bounces it -
 // see inHand.ts and noCarry.ts.
+//
+// He pulls up onto that foot, he is not nailed to it: from as late in his
+// gather as stops him there no harder than PULL_UP ft/s/s, or from the catch -
+// so letting it go before he has stopped, he throws it in his stride. And off
+// again he gets going from the pace he is going at, no harder than PUSH_OFF.
+// (He used to be stood on the spot from one tenth to the next, whatever he
+// came at, and up to the engine's pace for him in the one after he threw it:
+// 15 ft/s, nothing, and 15 ft/s again inside a third of a second, three or
+// four times a game - 2026-12-27.)
 // (Steps counted as noCarry.ts counts them; slower than STOOD_PACE ft/s, he
 // has stopped.)
 const EASE_BACK = 5;
 const EASE_TOP = 18;
+const PULL_UP = 25;
+const PUSH_OFF = 40;
 // (The man it starts with, had it this long already (tenths): stopped.)
 const HAD_STOPPED = 5;
 // (A pass thrown hard, of all those that far: see passRoll in passAir.ts.)
 const QUICK_PASS = 0.85;
 
-// (The tenth his gather is done, of a touch from tenth c to tenth e.)
+// (The tenth his gather is done, of a touch from tenth c to tenth e - if it is
+// by then: rid of it or off on his dribble sooner, he never stopped for it.)
 const gatheredBy = (
 	way: readonly ArrayLike<number>[],
 	m: number,
 	c: number,
 	e: number,
 	height: number | undefined,
-): number => {
+): number | undefined => {
 	const inches = inchesOf(height);
 	let steps = 0;
 	// (His first step with it down: over that, till it leaves his hands.)
@@ -433,7 +446,65 @@ const gatheredBy = (
 			on ??= [b[2 * m]!, b[2 * m + 1]!];
 		}
 	}
-	return e;
+	return undefined;
+};
+
+// How he pulls up, along the way he came: from which tenth, where he is at
+// each from it on, and how far he goes in the next (ft).
+type PullUp = {
+	from: number;
+	at: (k: number) => readonly [number, number];
+	goes: (k: number) => readonly [number, number];
+};
+const pullUp = (
+	way: readonly ArrayLike<number>[],
+	m: number,
+	c: number,
+	g: number,
+): PullUp => {
+	const x = (k: number) => way[k]![2 * m]!;
+	const y = (k: number) => way[k]![2 * m + 1]!;
+	const between = (j: number, k: number) =>
+		Math.hypot(x(k) - x(j), y(k) - y(j));
+	// (How far there is to go from each tenth: his way's own length.)
+	const rest: number[] = [];
+	rest[g] = 0;
+	for (let k = g - 1; k >= c; k--) {
+		rest[k] = rest[k + 1]! + between(k, k + 1);
+	}
+	// (As fast as he came to it, ft/s.)
+	const paceAt = (k: number) =>
+		k > 0 ? between(k - 1, k) * 10 : k < g ? between(k, k + 1) * 10 : 0;
+	let from = g;
+	while (from > c && paceAt(from) ** 2 > 2 * PULL_UP * rest[from]!) {
+		from--;
+	}
+	const v = paceAt(from);
+	const far = rest[from]!;
+	// (Slowing evenly, over this long (s).)
+	const over = v > 0 ? (2 * far) / v : 0;
+	const at = (k: number): readonly [number, number] => {
+		const s = (k - from) / 10;
+		let go = s >= over ? far : v * s * (1 - s / (2 * over));
+		for (let j = from; j < g; j++) {
+			const d = rest[j]! - rest[j + 1]!;
+			if (go < d) {
+				const u = go / d;
+				return [x(j) + (x(j + 1) - x(j)) * u, y(j) + (y(j + 1) - y(j)) * u];
+			}
+			go -= d;
+		}
+		return [x(g), y(g)];
+	};
+	return {
+		from,
+		at,
+		goes: (k) => {
+			const a = at(k);
+			const b = at(k + 1);
+			return [b[0] - a[0], b[1] - a[1]];
+		},
+	};
 };
 
 const plantHolds = (
@@ -460,24 +531,26 @@ const plantHolds = (
 		}
 	};
 	// (Whether man m goes no faster than EASE_TOP from tenth a to tenth b,
-	// put off the engine's way for him by (ox, oy) as much as w says - or no
-	// faster than it had him going anyway.)
+	// put off the engine's way for him by what `by` says - or no faster than it
+	// had him going anyway.)
 	const easy = (
 		m: number,
 		a: number,
 		b: number,
-		ox: number,
-		oy: number,
-		w: (k: number) => number,
+		by: (k: number) => readonly [number, number],
 	): boolean => {
 		let top = EASE_TOP;
 		let goes = 0;
 		for (let k = a; k < b; k++) {
 			const dx = eng[k + 1]![2 * m]! - eng[k]![2 * m]!;
 			const dy = eng[k + 1]![2 * m + 1]! - eng[k]![2 * m + 1]!;
-			const d = w(k + 1) - w(k);
+			const p = by(k);
+			const q = by(k + 1);
 			top = Math.max(top, Math.hypot(dx, dy) * 10);
-			goes = Math.max(goes, Math.hypot(dx + ox * d, dy + oy * d) * 10);
+			goes = Math.max(
+				goes,
+				Math.hypot(dx + q[0] - p[0], dy + q[1] - p[1]) * 10,
+			);
 		}
 		return goes <= top;
 	};
@@ -501,11 +574,36 @@ const plantHolds = (
 			e++;
 		}
 		const shot = shoots && m === shooter && e === n - 1;
-		// His gather: to where he has stopped, or taken his steps with it.
-		let g =
+		// (Thrown, it leaves his hands when the floor throws it, at tenth r: no
+		// sooner than an NBA pass that far, thrown hard, is in the air before the
+		// catch - see passAir.ts - however long the engine had it in the air.)
+		let r = e + 1;
+		if (r < n && frames[r]!.holder < 0) {
+			let c2 = r;
+			while (c2 < n && frames[c2]!.holder < 0) {
+				c2++;
+			}
+			const j = c2 < n ? frames[c2]!.holder : -1;
+			if (j >= 0) {
+				const d = Math.hypot(
+					eng[c2]![2 * j]! - eng[e]![2 * m]!,
+					eng[c2]![2 * j + 1]! - eng[e]![2 * m + 1]!,
+				);
+				const need = passAirMs("straight", d, QUICK_PASS);
+				r = Math.max(r, c2 - Math.round(need / 100));
+			}
+		}
+		// His gather: to where he has stopped, or taken his steps with it. (Not
+		// done with it as it leaves his hands: he goes on as he was.)
+		const done =
 			c === 0 && had >= HAD_STOPPED
 				? c
-				: gatheredBy(eng, m, c, e, inchesFor(m));
+				: gatheredBy(eng, m, c, r - 1, inchesFor(m));
+		if (done === undefined && !shot) {
+			f = e + 1;
+			continue;
+		}
+		let g = done ?? e;
 		// (Planted at P from g; the shooter at his spot, eased onto it - no
 		// faster than EASE_TOP ft/s, his plant put off till then where the
 		// engine had him catch it far from it - or start with it, stopped,
@@ -518,7 +616,10 @@ const plantHolds = (
 				const oy = py - eng[g]![2 * m + 1]!;
 				return g === c
 					? ox !== 0 || oy !== 0
-					: !easy(m, c, g, ox, oy, (k) => (k - c) / (g - c));
+					: !easy(m, c, g, (k) => [
+							(ox * (k - c)) / (g - c),
+							(oy * (k - c)) / (g - c),
+						]);
 			};
 			while (g < e && late()) {
 				g++;
@@ -532,47 +633,47 @@ const plantHolds = (
 				move(k, m, ox * u, oy * u);
 			}
 		}
-		for (let k = g; k <= e; k++) {
-			move(k, m, px - eng[k]![2 * m]!, py - eng[k]![2 * m + 1]!);
+		const pull = shot ? undefined : pullUp(eng, m, c, g);
+		const put = (k: number) => {
+			const at = pull?.at(k) ?? [px, py];
+			move(k, m, at[0] - eng[k]![2 * m]!, at[1] - eng[k]![2 * m + 1]!);
+		};
+		// (Till it leaves his hands.)
+		for (let k = pull?.from ?? g; k < r; k++) {
+			put(k);
 		}
-		// (Thrown, it leaves his hands when the floor throws it: no sooner
-		// than an NBA pass that far, thrown hard, is in the air before the
-		// catch - see passAir.ts - however long the engine had it in the air.
-		// Planted till then.)
-		let r = e + 1;
-		if (r < n && frames[r]!.holder < 0) {
-			let c2 = r;
-			while (c2 < n && frames[c2]!.holder < 0) {
-				c2++;
-			}
-			const j = c2 < n ? frames[c2]!.holder : -1;
-			if (j >= 0) {
-				const d = Math.hypot(eng[c2]![2 * j]! - px, eng[c2]![2 * j + 1]! - py);
-				const need = passAirMs("straight", d, QUICK_PASS);
-				r = Math.max(r, c2 - Math.round(need / 100));
-			}
+		if (r >= n) {
+			break;
 		}
-		for (let k = e + 1; k < r; k++) {
-			move(k, m, px - eng[k]![2 * m]!, py - eng[k]![2 * m + 1]!);
-		}
-		// (Back onto the engine's way for him from there.)
-		const ox = px - eng[r - 1]![2 * m]!;
-		const oy = py - eng[r - 1]![2 * m + 1]!;
-		// (A smoothstep's top pace is 1.5 times its mean.)
+		// (Back onto the engine's way for him from there, on from as fast as he is
+		// going: how far off it he is, and how much slower he goes than it has
+		// him, both eased out.)
+		const last = frames[r - 1]!.xy;
+		const ox = last[2 * m]! - eng[r - 1]![2 * m]!;
+		const oy = last[2 * m + 1]! - eng[r - 1]![2 * m + 1]!;
+		const goes = pull?.goes(r - 1) ?? [0, 0];
+		const wx = goes[0] - (eng[r]![2 * m]! - eng[r - 1]![2 * m]!);
+		const wy = goes[1] - (eng[r]![2 * m + 1]! - eng[r - 1]![2 * m + 1]!);
+		// (A smoothstep's top pace is 1.5 times its mean. And he gets going
+		// hardest as he sets off: 4 times what he is short of over how long.)
 		let back = Math.max(
 			EASE_BACK,
 			Math.ceil((15 * Math.hypot(ox, oy)) / EASE_TOP) - 1,
+			Math.min(Math.ceil((400 * Math.hypot(wx, wy)) / PUSH_OFF) - 1, n - 1 - r),
 		);
-		const left = (k: number): number => {
+		const left = (k: number): readonly [number, number] => {
 			const u = Math.min(1, (k - r + 1) / (back + 1));
-			return 1 - u * u * (3 - 2 * u);
+			const a = 1 - u * u * (3 - 2 * u);
+			const b = u * (1 - u) * (1 - u) * (back + 1);
+			return [ox * a + wx * b, oy * a + wy * b];
 		};
-		while (r + back < n && !easy(m, r - 1, r + back, ox, oy, left)) {
+		while (r + back < n && !easy(m, r - 1, r + back, left)) {
 			back++;
 		}
 		for (let k = r; k < n && k < r + back; k++) {
-			const x = eng[k]![2 * m]! + ox * left(k);
-			const y = eng[k]![2 * m + 1]! + oy * left(k);
+			const by = left(k);
+			const x = eng[k]![2 * m]! + by[0];
+			const y = eng[k]![2 * m + 1]! + by[1];
 			move(k, m, x - eng[k]![2 * m]!, y - eng[k]![2 * m + 1]!);
 			eng[k]![2 * m] = x;
 			eng[k]![2 * m + 1] = y;
@@ -672,6 +773,8 @@ export const learnedFrames = (
 			hisRun?: number;
 			// (Played as a post-up: postUp.ts.)
 			post?: true;
+			// What each of them is after through it (see ../aims.ts).
+			aims: Map<number, Aim[]>;
 	  }
 	| undefined => {
 	const ta = learnedTa(win);
@@ -995,5 +1098,32 @@ export const learnedFrames = (
 		...(gotOut ? { out: { pid: pids[gotOut.m]!, run: gotOut.run } } : {}),
 		...(hisRun === undefined ? {} : { hisRun }),
 		...(post ? { post: true as const } : {}),
+		aims: new Map(
+			men.map((man, m): [number, Aim[]] => [
+				man.pid,
+				man.off
+					? screensOnFloor(
+							// (In the way of whoever has the man it is for, as he
+							// gets there.)
+							gotSets.flatMap((s) => {
+								const f = got[Math.min(n, Math.max(0, s.a))]!;
+								const whom =
+									s.m === m && s.u !== undefined && s.u >= 0
+										? pids[f.mu[s.u]!]
+										: undefined;
+								return whom === undefined || s.b < 0
+									? []
+									: [{ a: Math.max(0, s.a), b: s.b, whom }];
+							}),
+							ta,
+							FRAME,
+						)
+					: aimsOnFloor(
+							got.map((fr) => pids[fr.mu[m]!] ?? -1),
+							ta,
+							FRAME,
+						),
+			]),
+		),
 	};
 };

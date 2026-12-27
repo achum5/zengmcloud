@@ -431,6 +431,36 @@ const OFF_BOTH = 80;
 const DOWN_LEAST = 110;
 // (Set on both feet at least this long before he goes up off them, ms.)
 const UP_SET = 90;
+// UP OFF A STEP. On the run a man is off the floor between his steps: going up
+// - a layup, a dunk, a block, a board - he goes up off one, never from the
+// air between two. So over his last few he times them to it, each a little
+// longer or quicker than his own, as a jumper finds his mark: the last comes
+// down out in front of him, he goes over it, and he is up off it as he is well
+// past - his hips going OFF_OVER feet over it while it is down (a man 6 ft 6
+// in; no quicker than a sprinter's foot, no longer than a slow plant's, ms), the
+// first OFF_UNDER of them before he is over it. (Ours went up wherever his
+// stride had him: in 4 of 10 finishes at the rim nothing under him for up to
+// a quarter of a second before, both legs trailing.)
+const OFF_OVER = 3.2;
+const OFF_DOWN = [130, 260] as const;
+const OFF_UNDER = 0.5;
+// (Timed over this many steps, each this much quicker or longer at the most;
+// one already down does, that he is no more than so far over by then, feet.)
+const OFF_STEPS = 4;
+// (One more of them, quicker, rather than each longer - at a run his strides
+// are as long as they go - but for so much of one left over.)
+const OFF_SPARE = 0.12;
+const OFF_QUICK = 0.7;
+const OFF_LONG = 1.35;
+const OFF_ON = 4.8;
+// (Nor any longer down than this; and not one with less time down left than
+// this, ms.)
+const OFF_MOST = 400;
+const OFF_LEAST = 80;
+// (Going at least this fast as he goes up, feet a second.)
+const OFF_FROM = 5;
+// (Another step first, if there is this much of one's time for it.)
+const OFF_ROOM = 0.6;
 // SET FOR HIS JUMP. A man goes down into a jump off both feet - a jump
 // shot's dip - with both of them down, where the jump has them: square
 // under him, about as far apart as his shoulders, the ball of one a few
@@ -1995,6 +2025,36 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		}
 		return beat;
 	};
+	// How long before he goes up the last of his steps comes down (see UP OFF A
+	// STEP), and the longest one can have been down as he does.
+	// (Slowed to a walk by then, he is never off both feet between two steps.)
+	const endPace = x.off && !x.up ? paceAt(to - 2 * GRID) : 0;
+	const offPace = endPace >= OFF_FROM ? endPace : 0;
+	const offDown = Math.min(
+		OFF_DOWN[1],
+		Math.max(OFF_DOWN[0], (OFF_OVER * scale * 1000) / Math.max(1, offPace)),
+	);
+	const offMost = Math.min(
+		OFF_MOST,
+		Math.max(offDown, (OFF_ON * scale * 1000) / Math.max(1, offPace)),
+	);
+	// His beat from the step he is on, so that one of his steps is that one.
+	const beatOff = (at: number, beat: number): number => {
+		const left = to - offDown - at;
+		if (offPace === 0 || left <= 0 || left > beat * (OFF_STEPS + 0.5)) {
+			return beat;
+		}
+		let m = Math.max(1, Math.ceil(left / beat - OFF_SPARE));
+		// (No more of them than he has left with the ball in his hands: each
+		// longer then, or what his own beat has.)
+		for (let k = 0; k < held.length; k++) {
+			const h = held[k]!;
+			if (h.length === 5 && h[2] <= at && h[1] >= to - GRID && !pivots[k]) {
+				m = Math.min(m, Math.max(1, GATHER_LANDS - lands[k]!));
+			}
+		}
+		return beat * Math.min(OFF_LONG, Math.max(OFF_QUICK, left / m / beat));
+	};
 	// His base for a time he is run into (see SET TO BE RUN INTO), from no
 	// sooner than `after` - if he is ever set for it.
 	const bracedFor = (b: Brace, after: number): SetOn | undefined => {
@@ -3136,7 +3196,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			// far past a foot as a runner goes.)
 			const strides = held.length > 0 && gathering(landed);
 			const trail = (strides ? TRAIL_RUN : trailOf(mode)) * scale;
-			const beat =
+			const beat1 =
 				held.length > 0
 					? beatInto(
 							landed,
@@ -3145,6 +3205,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 								: own,
 						)
 					: own;
+			// (Going up off the run: see UP OFF A STEP.)
+			const ups = offPace > 0 && mode === "run";
+			const beat = ups ? beatOff(landed, beat1) : beat1;
 			// (Off both feet between the two: running - or sliding or going back
 			// quick, as long as his beat leaves between one foot's time down and
 			// the next.)
@@ -3162,6 +3225,23 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				L.t1 = upFrom(L, L.t1);
 			}
 			const setOff = R.t1 === Infinity && L.t1 === Infinity;
+			// (On the step he goes up off already: down till he does, the other
+			// leg on through.)
+			if (ups && !setOff) {
+				const on = L.t0 > R.t0 ? L : R;
+				const o = on === R ? L : R;
+				if (
+					on.t1 > t &&
+					to - on.t0 <= offMost &&
+					to - offDown - on.t0 < beat1 * OFF_ROOM &&
+					outrun(on, Math.max(t, on.t0), trail) >= to
+				) {
+					on.t1 = Infinity;
+					beyond(o.foot, o, o.t1, on.t0 + beat, mode, downNext);
+					t = to;
+					break;
+				}
+			}
 			if (setOff && paceAt(t) < STOOD / 2 && t + GRID < to) {
 				// (Set off as he gets going - not a foot up a moment before he
 				// moves, to come down as he only starts to.)
@@ -3658,10 +3738,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				continue;
 			}
 			const foot = next;
+			// (The one he goes up off: see UP OFF A STEP.)
+			const plants =
+				ups && to - land >= OFF_LEAST && to - land <= offMost && !setOff;
+			const under = plants ? ((to - land) * OFF_UNDER) / UNDER_RUN : down;
 			let at =
-				spot0 && spotLand === land
+				spot0 && spotLand === land && !plants
 					? spot0
-					: spotFor(foot, land, land + down, mode);
+					: spotFor(foot, land, land + under, mode);
 			// (Stood before the next would come: this one's his last going - out
 			// in front of where he pulls up, a short stagger, out to its side.)
 			// (Not if that is further out in front of him than such a step goes:
@@ -3853,12 +3937,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			put({
 				foot,
 				t0: land,
-				t1: Math.min(land + down, outrun(spot, land, trail)),
+				t1: plants
+					? Infinity
+					: Math.min(land + down, outrun(spot, land, trail)),
 				...spot,
 			});
 			landed = land;
 			next = foot === 0 ? 1 : 0;
 			t = land;
+			if (plants) {
+				beyond(o.foot, o, o.t1, land + beat, mode, downOther);
+				t = to;
+				break;
+			}
 		}
 	};
 	return { steps, feet, through, done: () => done };

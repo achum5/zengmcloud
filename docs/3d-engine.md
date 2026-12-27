@@ -104,6 +104,34 @@ reading a moment off it, where the camera looks, the venue and its
 markings, uniforms, the sport's own moves, its crew, the score bug's
 extras.
 
+## Football on the court's own renderer
+
+The live football game still draws its own pixel look. Its men, field and
+stadium are now also drawn by basketball's graphics-card renderer (bodies,
+3D heads, lighting, shadows), shown nowhere yet:
+
+- **ownKit.ts** (court3d) is the one door a sport's uniform comes through: its
+  mesh, how it is painted, its lettering, what goes on the heads. `OWN_KIT` is
+  there only in a build of that sport, so basketball's programs and body data
+  are the same to the byte with it as without it.
+- **gridiron.ts** turns a football man of a moment into a court `PlayerState`,
+  his pose worked out by football's own moves (`posed`); **gridironContact.ts**
+  has men locked up with each other. Everything there comes and goes a little
+  at a time: a hand let go of in one frame is a hand that jumps.
+- **gridironKit.ts**, **helmetGl.ts**: his uniform's paint, his helmet. Made in
+  Blender by `tools/court3d-football/`.
+- **gridironField.ts** makes a court `Venue` of the field (gridironTurf.ts)
+  and its stadium (gridironBowl.ts); `Venue.casts` is for shadows out of
+  doors.
+
+How a football man moves is graded against real NFL player tracking, the way
+basketball is graded against the NBA's numbers: top speeds, acceleration,
+get-off, turn rates and spacing measured from the league's own data, with the
+engine's current values beside them, in
+`tools/court3d-football/nfl-movement-targets.md`. The movement physics already
+sits inside the real ranges; the human-looking gaps left (the order men get off
+the ball in, facing that snaps instead of swinging) are for the learned mover.
+
 ## A sport, plugged in
 
 What a sport supplies, once the engine is whole:

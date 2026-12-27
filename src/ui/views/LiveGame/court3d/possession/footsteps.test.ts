@@ -463,6 +463,31 @@ describe("3D possession sim: where his feet come down", () => {
 		}
 	});
 
+	test("running into a take-off: up off a foot, whatever his stride", () => {
+		for (const v of [9, 13, 17, 21]) {
+			// (Going up at every moment of a stride there is.)
+			for (let to = 2400; to < 2900; to += 25) {
+				const at = pathOf({ x: 0, y: 25 }, to, () => [v, 0]);
+				const steps = footsteps({ ...inOf(at, to, () => 0), off: true });
+				const what = `${v} ft/s, up at ${to}`;
+				const on = steps.filter((s) => s.t0 < to && s.t1 >= to);
+				assert.strictEqual(on.length, 1, what);
+				// (Down out in front of him, and he is past it as he goes.)
+				const down = to - on[0]!.t0;
+				assert.isAtLeast(down, 80, what);
+				assert.isAtMost(down, 400, what);
+				assert.isAbove(on[0]!.x, at(on[0]!.t0).x, what);
+				assert.isBelow(on[0]!.x, at(to).x, what);
+				assert.isAtLeast(on[0]!.x, at(to).x - 3, what);
+				// (No step before it hurried or hung on by much.)
+				const lands = steps.map((s) => s.t0).filter((t) => t > 800 && t < to);
+				for (const [i, t] of lands.slice(1).entries()) {
+					assert.isAtLeast(t - lands[i]!, 200, what);
+					assert.isAtMost(t - lands[i]!, 560, what);
+				}
+			}
+		}
+	});
 	test("bursting off his feet, or lunging and pulling up: no foot held down out behind him", () => {
 		// (Stood, then off as hard as he goes; and a lunge across, stopped.)
 		const paths: [

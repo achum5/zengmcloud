@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2322,
+		date: "2026-12-27",
+		text: "The referee's toss at the start of a 3D game now looks like a real one. He lifts the ball in both hands to just above his forehead, holds it still between the two centers, then pushes it straight up with one hand and gets out of the way.",
+	},
+	{
+		n: 2321,
+		date: "2026-12-27",
+		text: "3D players running in for a layup, floater or dunk now push off a planted foot. Before, about 1 in 3 shots at the rim went up off nothing, with both legs trailing out behind. A slow layup from right under the rim also no longer uses a fast-break finish, and players no longer float or rush on layups: the gather and the time in the air are close to an NBA player's.",
+	},
+	{
+		n: 2320,
+		date: "2026-12-27",
+		text: "Steadier 3D (Test) takes much less of a phone's memory than it did, and every 3D game on a phone takes a little less.",
+	},
+	{
+		n: 2319,
+		date: "2026-12-27",
+		text: "Players in 3D games no longer freeze for a split second in the middle of a run and then jump ahead. A player who catches a pass on the run now slows down over his last steps and runs on out of it, instead of stopping dead on the spot.",
+	},
+	{
+		n: 2318,
+		date: "2026-12-27",
+		text: "In 3D games, a made shot no longer shoots across the court after it goes through the hoop. The ball drops out of the net, bounces and slows down the way a real one does, and the player taking it out goes and gets it where it really is.",
+	},
+	{
 		n: 2317,
 		date: "2026-12-27",
 		text: "Defenders contest jump shots in 3D games more like NBA players do. A defender's hand goes up sooner and right at the ball as the shooter lets it go, with a small, well-timed hop instead of a late, high jump. Makes, fouls and blocks are the same as before.",

@@ -71,7 +71,7 @@ export const buildSw = async () => {
 		dontCacheBustURLsMatching: /gen\/.*\.(js|css)/,
 		manifestTransforms: [addIntegrity],
 		// (The 3D players' mesh: fetched only by whoever turns them on.)
-		globIgnores: ["gen/real-player-*.json", "upgrade-50/*", "gen/*-mesh-*.js"],
+		globIgnores: ["gen/real-player-*.json", "upgrade-50/*", "gen/data-*.json"],
 
 		// Changing default is only needed for unminified versions from watch-js
 		maximumFileSizeToCacheInBytes: 100 * 1024 * 1024,
