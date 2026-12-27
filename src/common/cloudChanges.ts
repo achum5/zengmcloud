@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2297,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: players no longer crouch, grab at their heads and fold over again and again at the free throw line and after whistles. While the ball is dead they stand easy, and go back to moving like the game film once it is live.",
+	},
+	{
 		n: 2296,
 		date: "2026-12-27",
 		text: "3D Movement from Film (Test), still off by default: players standing around are calmer. They were shuffling their feet half again as often as real players do; now a planted foot stays put as long as a real player's does while his weight moves over it, and they step only as often as in real game film.",

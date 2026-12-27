@@ -16334,12 +16334,19 @@ const FILM_ON_OVER = 400;
 const FILM_EASE = 260;
 // (Stood easy, or doing something with his hands as he goes - a catch, a pass,
 // a hand at the ball: his feet are the film's.)
+// (And never stood easy, the ball dead: all of the film is of the ball in play,
+// men down in their stance and at each other. Going by it at the line and after a
+// whistle, they were down and up again for nobody, over and over - so till he is
+// back down in it for the next ball he goes as he does without film, but for
+// what it has of just that: his free throw.)
 const filmedAt = (tl: CourtTimeline, tr: Track, t: number): boolean => {
 	const act = actAt(tr, t);
+	const does = act !== undefined && filmDoes(tl, tr, act);
 	return (
 		(!act ||
 			((easesIn(act.anim) || HANDS_ONLY.has(act.anim)) && !legsOwn(act)) ||
-			filmDoes(tl, tr, act)) &&
+			does) &&
+		(does || easeAt(tl, tr.pid, t) === undefined) &&
 		backedAt(tr.backs, t) === 0
 	);
 };
@@ -16426,7 +16433,7 @@ const filmShotsOf = (tl: CourtTimeline, tr: Track): FilmShot[] => {
 			clear =
 				si >= 0 &&
 				tr.shown[si]![1] &&
-				((t >= act.t0 && t < till) || filmedAt(tl, tr, t));
+				(free || (t >= act.t0 && t < till) || filmedAt(tl, tr, t));
 		}
 		if (clear) {
 			const left = act.mirror === true || act.oneHand === "L";
