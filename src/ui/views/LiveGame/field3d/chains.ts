@@ -63,6 +63,8 @@ export type ChainInput = {
 	// The men in the play, for the chain crew to keep out of their way.
 	parts: Part[];
 	before: ChainSpots | undefined;
+	// Staged for the new 3D (see director.ts FieldInput.nfl).
+	nfl?: boolean;
 };
 
 // Off the sideline: the poles' line (the box's and the rods'), where a man
@@ -79,6 +81,7 @@ const LEAVE_MS: Record<ChainMan, number> = {
 	aux: 400,
 };
 const THERE_BY = 500;
+const BESIDE = 2.6;
 const JOG = 9;
 const WALK = 4.6;
 const WALK_ONLY = 12;
@@ -106,25 +109,31 @@ export const stageChains = (
 		input.before?.quarter === input.quarter ? input.before : undefined;
 	const boxUp = input.scrimmage;
 	const up = input.scrimmage && input.gainX !== undefined;
-	const boxX = boxUp ? losX : (was?.at.box.x ?? losX);
+	const line = boxUp ? losX : (was?.at.box.x ?? losX);
 	// (With the goal to go, the rods are laid down behind the box.)
 	const rearX =
 		input.gainX !== undefined && up
 			? input.gainX - dir * 10 * YD
 			: boxUp
-				? boxX - dir * 10
+				? line - dir * 10
 				: (was?.at.rear.x ?? losX - dir * 10);
 	const frontX =
 		input.gainX !== undefined && up
 			? input.gainX
 			: boxUp
-				? boxX - dir * 19
+				? line - dir * 19
 				: (was?.at.front.x ?? losX - dir * 19);
+	// (The rear rod on the line, too, on a first down: the two of them side by
+	// side at it, not in each other.)
+	const boxX =
+		input.nfl && boxUp && up && Math.abs(rearX - line) < BESIDE
+			? rearX - dir * BESIDE
+			: line;
 	const to: Record<ChainMan, Pt> = {
 		box: { x: boxX, y: yOf(side, boxUp ? MAN_OFF : BACK_OFF) },
 		rear: { x: rearX, y: yOf(side, up ? MAN_OFF : BACK_OFF) },
 		front: { x: frontX, y: yOf(side, up ? MAN_OFF : BACK_OFF) },
-		aux: { x: boxX, y: yOf(other, boxUp ? MAN_OFF : BACK_OFF) },
+		aux: { x: line, y: yOf(other, boxUp ? MAN_OFF : BACK_OFF) },
 	};
 	const sideOf = (c: ChainMan) => (c === "aux" ? other : side);
 	const parts = CHAIN.map((c): CrewPart => {

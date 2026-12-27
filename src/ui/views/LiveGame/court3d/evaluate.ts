@@ -260,6 +260,7 @@ import {
 	JUMPER,
 	v3,
 } from "./poses.ts";
+import type { HandGrip } from "./sculpt.ts";
 import {
 	type Brace,
 	type FootPlanner,
@@ -574,6 +575,8 @@ export type PlayerState = {
 	// His pose worked out already, by whoever moves him (another sport's
 	// men - see field3d gridiron.ts): what he is doing no matter here.
 	posed?: Posed;
+	// (And how each hand is held, with it: his right, his left.)
+	grips?: readonly [HandGrip, HandGrip];
 	// Where his feet are, as planned step by step (the new possession sim's
 	// men - see footsteps): on the floor, how far up, which way each points,
 	// how far up onto its toes. His legs reach for them (see poses.ts

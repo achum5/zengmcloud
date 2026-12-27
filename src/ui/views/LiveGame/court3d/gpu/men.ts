@@ -1795,16 +1795,17 @@ function* coarserWith(
 	const kind = Uint8Array.from(kept);
 	const T = kind.length;
 	const targets = COARSER.map((f) => Math.min(T, f));
+	const n = lodPoints(m, wear);
 	// (A player's street clothes', put on in the middle of a frame: by how
 	// many points and faces he has alone - what they were made from held to
 	// all of it by the test.)
 	const quick =
 		baked && inStreetWear(wear)
 			? m.lods.find(
-					(l) => l.wear === wear && l.key.startsWith(`${m.n}-${kind.length}-`),
+					(l) => l.wear === wear && l.key.startsWith(`${n}-${kind.length}-`),
 				)?.key
 			: undefined;
-	const key = quick ?? (yield* lodKeySteps(m, tris, kind, targets));
+	const key = quick ?? (yield* lodKeySteps(m, n, tris, kind, targets));
 	const was = baked ? bakedLods(m, key) : undefined;
 	if (was) {
 		return { key, made: was };
@@ -1879,36 +1880,49 @@ const LODS_MADE = 3;
 // to the bit (where he is at rest, and how much he stays with his trunk,
 // are worked out from them with sines and the like, which may not be). The
 // mesh's own, once (see `meshKeys`).
-const meshKeys = new WeakMap<Mesh, Uint32Array>();
+const meshKeys = new WeakMap<Mesh, Map<number, Uint32Array>>();
+// (Told by the mesh there is of him in every sport, in anything but a sport's
+// own uniform: the points of that, after all the rest, are none of his then,
+// and his coarser bodies are the same ones - see streetLods.ts, whose are
+// kept once.)
+const lodPoints = (m: Mesh, wear: number) =>
+	wear === OWN_WEAR ? m.n : m.ownFrom;
 function* lodKeySteps(
 	m: Mesh,
+	n: number,
 	tris: Uint32Array,
 	kind: Uint8Array,
 	targets: readonly number[],
 ): Generator<undefined, string, undefined> {
-	let of = meshKeys.get(m);
+	let keys = meshKeys.get(m);
+	if (!keys) {
+		keys = new Map();
+		meshKeys.set(m, keys);
+	}
+	let of = keys.get(n);
 	if (!of) {
 		of = Uint32Array.of(0x9747b28c, 0x811c9dc5);
-		hashInto(of, Uint32Array.of(m.n));
+		hashInto(of, Uint32Array.of(n));
+		const held = m.start[n]!;
 		for (const a of [
-			m.start,
-			m.bone,
-			m.weight,
-			m.local,
-			m.arm,
-			m.pitSide,
-			m.face,
+			m.start.subarray(0, n + 1),
+			m.bone.subarray(0, held),
+			m.weight.subarray(0, held),
+			m.local.subarray(0, held * 3),
+			m.arm.subarray(0, n),
+			m.pitSide.subarray(0, n),
+			m.face.subarray(0, n * 4),
 		]) {
 			yield* hashSteps(of, a);
 		}
-		meshKeys.set(m, of);
+		keys.set(n, of);
 	}
 	const h = of.slice();
 	yield* hashSteps(h, tris);
 	yield* hashSteps(h, kind);
 	hashInto(h, Uint32Array.from([LODS_MADE, ...targets]));
 	const hex = (v: number) => v.toString(16).padStart(8, "0");
-	return `${m.n}-${kind.length}-${hex(h[0]!)}${hex(h[1]!)}`;
+	return `${n}-${kind.length}-${hex(h[0]!)}${hex(h[1]!)}`;
 }
 // (Its bytes into the two runs, a piece at a time: see hashInto.)
 function* hashSteps(
@@ -1980,7 +1994,7 @@ const bakedLods = (m: Mesh, key: string): Coarser[] | undefined => {
 // without it, its men in another's.)
 const ownLods = (m: Mesh, w: number) =>
 	!(
-		(m.only && !m.only.includes(w)) ||
+		(m.only && !putOnLate(w) && !m.only.includes(w)) ||
 		(w === 1 && !CLOTH_ON) ||
 		(inStaffWear(w) && !m.staff?.[w - 2]) ||
 		(w >= OVER_KIT_WEAR && (!m.street || !CLOTH_ON))
