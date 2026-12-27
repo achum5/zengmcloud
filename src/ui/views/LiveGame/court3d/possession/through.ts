@@ -4741,8 +4741,22 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// Search from an admissible endpoint. The delay threshold is
 				// exclusive and the launch solver resolves to one millisecond.
 				const lower = fastStart > earliest ? fastStart : earliest + 1;
+				// If no size-up fits, a moving cut can still be reached
+				// directly from the catch. Validate the longer acceleration.
+				const launchNow = () => {
+					if (t1 === leg.t1 || !speeds[q + 1]) {
+						return false;
+					}
+					const shape = runShape(len(leg), (t1 - leg.t0) / 1000, 0, exit);
+					if (shape.v0 !== 0 || shape.v1 !== exit || shape.vc > TOP_RUN ||
+						!fastDriveShape(shape) || !launchClear(leg.t0)) {
+						return false;
+					}
+					starts[q] = leg.t0;
+					return true;
+				};
 				if (lower >= starts[q]!) {
-					return false;
+					return launchNow();
 				}
 				const fit = runShape(len(leg), duration / 1000, 0, exit);
 				const launch = exit <= FAST_DRIVE && fastStart > earliest &&
@@ -4753,7 +4767,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 							fastDriveShape(runShape(len(leg), (t1 - t) / 1000, 0, exit)) &&
 							launchClear(t));
 				if (launch === undefined) {
-					return false;
+					return launchNow();
 				}
 				starts[q] = launch;
 				return true;

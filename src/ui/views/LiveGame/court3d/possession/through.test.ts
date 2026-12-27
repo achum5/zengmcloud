@@ -4983,6 +4983,14 @@ test("build speed through a cut before help arrives, then brake into pickup", ()
 	assert.deepEqual(drive.moves[1], free.moves[1]);
 	assert.strictEqual(throughDrives(tracks), 0);
 
+	// Receiving the ball at the last clear launch leaves no time to wait.
+	const onCatch = create();
+	onCatch.moves[0]!.t0 = first.t0;
+	tracks.set(1, onCatch);
+	assert.strictEqual(throughDrives(tracks), 1);
+	assert.deepEqual(onCatch.moves, drive.moves);
+	assert.strictEqual(throughDrives(tracks), 0);
+
 	// A second rotation requires braking immediately after the cut.
 	const late = structuredClone(help);
 	late.pid = 3;
