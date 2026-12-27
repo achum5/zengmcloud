@@ -25,32 +25,33 @@ export const DROP_Z = 8.5;
 // Each row's shares: the 2nd, 10th, 20th .. 90th, 98th of a hundred.
 const SHARES = [0.02, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98];
 // How far from the rim's middle (ft), the man who gets it this far from it
-// (ft) as the ball gets there: jumpers, off the rim and to him with no other
-// hand on it (81 games, 2,606 the other side got), a shot from 20 ft. Its own
-// flight off the rim, on down to here if a hand got to it sooner.
+// (ft) as the ball gets there: jumpers, off the rim and to him through the air
+// with no other hand on it (81 games, 2,065 the other side got, free throws
+// left out), a shot from 20 ft. Its own flight off the rim, on down to here if
+// a hand got to it sooner.
 const HIS = [3, 5, 7, 9, 12, 16, 22];
 // prettier-ignore
 const FAR = [
-	[1.2, 1.6, 2.1, 2.5, 3, 3.3, 3.8, 4.3, 5, 6.1, 8.2],
-	[1.2, 1.8, 2.2, 2.7, 3.1, 3.6, 4.2, 4.8, 5.8, 6.9, 8.9],
-	[1.4, 2, 2.5, 3.1, 3.7, 4.3, 5, 5.9, 6.9, 8.1, 10],
-	[1.4, 2.2, 3, 3.8, 4.5, 5.2, 6, 7.2, 7.9, 9.2, 11.3],
-	[1.6, 2.8, 3.8, 4.9, 5.8, 6.8, 7.7, 8.5, 9.5, 11, 13],
-	[1.7, 3.4, 4.8, 5.9, 7.2, 8.1, 8.8, 9.5, 10.6, 11.8, 13.8],
-	[1.7, 3.4, 4.8, 6.1, 7.6, 8.2, 9.1, 10.2, 11, 12.2, 14.9],
+	[1.2, 1.6, 2.2, 2.6, 3.1, 3.3, 3.9, 4.4, 4.9, 6, 8],
+	[1.3, 1.9, 2.5, 3, 3.3, 3.8, 4.3, 4.9, 5.7, 6.8, 8.8],
+	[1.6, 2.3, 2.9, 3.4, 4, 4.6, 5.3, 6.1, 6.9, 8, 10],
+	[1.6, 2.9, 3.7, 4.3, 5.2, 5.9, 6.6, 7.5, 8.2, 9.6, 11.3],
+	[2.6, 3.8, 5, 6.1, 7.1, 7.9, 8.6, 9.5, 10.7, 11.8, 13.8],
+	[4.8, 6.4, 7.5, 8.8, 9.4, 9.9, 10.4, 11.1, 11.9, 13, 13.9],
+	[4.8, 7.6, 8.4, 9.1, 9.5, 10.1, 10.7, 11.1, 11.9, 13.1, 14.8],
 ];
-// One of the shooter's own side (547): a little farther out than one of
+// One of the shooter's own side (401): a little farther out than one of
 // theirs as far from the rim as he is. Theirs are in there first, and he gets
 // the ones that come out to him, or over them.
 // prettier-ignore
 const FAR_OWN = [
-	[1.2, 1.6, 2.1, 2.5, 3, 3.3, 4, 4.6, 5.4, 6.3, 8.2],
-	[1.2, 2, 2.6, 3.1, 3.7, 4.2, 4.9, 5.6, 6.6, 7.9, 10.2],
-	[1.4, 2.4, 3, 3.5, 4.5, 5.4, 6.1, 7.2, 8, 9.2, 10.9],
-	[1.5, 2.9, 3.8, 5, 5.7, 6.5, 7.1, 7.7, 8.6, 9.9, 11.6],
-	[1.6, 3.3, 4.6, 5.5, 6.4, 7, 7.8, 8.7, 9.9, 11, 13],
-	[1.9, 3.5, 5.2, 6.7, 7.5, 9, 9.7, 10.3, 11, 12, 13.9],
-	[1.9, 3.5, 5.2, 6.9, 8.9, 9.4, 9.9, 10.7, 11.7, 12.2, 14.9],
+	[1, 1.7, 2.3, 2.6, 3, 3.5, 4.1, 4.6, 5.6, 6.3, 8.2],
+	[1.4, 2.3, 2.6, 3.2, 3.7, 4.3, 4.9, 5.5, 6.5, 7.5, 10.2],
+	[1.5, 2.5, 2.8, 3.5, 4.2, 5.2, 5.8, 6.8, 8.2, 9.8, 10.9],
+	[2, 3.3, 4.1, 5, 5.8, 6.5, 7.2, 7.7, 8.6, 10.2, 12.4],
+	[2.1, 3.5, 4.7, 5.8, 6.7, 7.4, 8.3, 9.1, 10.2, 11, 12.7],
+	[3.8, 5.7, 7.4, 8.5, 9.1, 9.7, 10.2, 11.1, 11.8, 12.3, 14],
+	[4.4, 7.6, 8.4, 9.1, 9.5, 10.1, 10.7, 11.1, 11.8, 13.1, 14.8],
 ];
 // Knocked loose by a hand before he has it (1,244, see fight.ts): where the
 // hands are, wherever he is. It is the hand that gets it out to a man 20 ft
@@ -59,6 +60,9 @@ const FAR_OWN = [
 // as they were, a man out there had a miss drawn 11 ft out, or 20, that no
 // rim throws, and ran in for the longest there was.)
 const LOOSE = [1.2, 2.1, 2.8, 3.4, 4, 4.5, 5.1, 6.1, 7.4, 9.2, 11.9];
+// (Those hands a little farther out themselves the farther out he is: so many
+// times as far, by that.)
+const LOOSE_HIS = [0.88, 0.9, 0.95, 1, 1.07, 1.2, 1.4];
 // The longer the shot, the harder it comes in and the farther it comes off:
 // from this far out (ft), so many times as far as one from 20 ft.
 const FROM = [12, 16, 20, 24, 28];
@@ -121,11 +125,13 @@ export const caromDrawn = (
 	const long =
 		FROM_FAR[n]! +
 		(FROM_FAR[Math.min(n + 1, FROM.length - 1)]! - FROM_FAR[n]!) * w;
+	const [k, f] = between(HIS, his);
 	if (loose) {
-		return { far: at(LOOSE, u) * long, down };
+		const out = LOOSE_HIS[k]!;
+		const more = (LOOSE_HIS[Math.min(k + 1, HIS.length - 1)]! - out) * f;
+		return { far: at(LOOSE, u) * (out + more) * long, down };
 	}
 	const TAB = own ? FAR_OWN : FAR;
-	const [k, f] = between(HIS, his);
 	const near = at(TAB[k]!, u);
 	const next = at(TAB[Math.min(k + 1, HIS.length - 1)]!, u);
 	return { far: (near + (next - near) * f) * long, down };

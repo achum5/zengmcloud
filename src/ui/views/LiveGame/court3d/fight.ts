@@ -74,7 +74,7 @@ export const LEG_LEAST = 0.2;
 // goes 14 and 24 ft. By how far out he is (ft), so many times as long. And
 // not out of his own hands, that far from where it comes down.
 const LASTS_HIS = [12, 16, 22];
-const LASTS_LONGER = [1, 1.35, 2.1];
+const LASTS_LONGER = [1, 1.5, 2.5];
 const SELF_FAR = 14;
 // How it goes off a hand (ft/s): up, and across the floor. The same rows of
 // a hundred, NBA hands it was in the air off for 0.24 s or more.
