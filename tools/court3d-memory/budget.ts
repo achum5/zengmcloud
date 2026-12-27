@@ -1062,8 +1062,11 @@ const report = (file: string): boolean => {
 // 1051 left out, so 920 and 730. (Its rest built beside its picture, as every
 // phone does since: 571-597 and 625-657 over four runs in a row.)
 // Down again by what WebKit's inspector kept, as that was left out in its turn
-// (2026-12-27, see keepsCopies), no looser than they were: some 50 MB of the
-// plain 3D's, 35 of the building's. 920 and 730 till then.
+// (2026-12-27, see keepsCopies), no looser than they were: 52 MB of the plain
+// 3D's, read out of the tab's memory at 115 s of a game, and 35 of the
+// building's (558-585 with it counted, 506-571 without, on GitHub's machine),
+// off the 730 and 920 till then. The plain 3D's reads 573-667 without it, 11
+// games, a machine that gets further with the game's parts the higher.
 export const PLAIN_LINES = {
 	card: 92,
 	canvases: 50,

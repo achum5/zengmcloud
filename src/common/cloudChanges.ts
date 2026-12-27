@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2320,
+		date: "2026-12-27",
+		text: "Steadier 3D is now on for everybody on a phone, and its switch in Global Settings is gone. Every frame of a 3D game is worked out a moment before it's due, so a slow one no longer shows as a stutter. It also takes much less of the phone's memory than it did.",
+	},
+	{
 		n: 2319,
 		date: "2026-12-27",
 		text: "Players in 3D games no longer freeze for a split second in the middle of a run and then jump ahead. A player who catches a pass on the run now slows down over his last steps and runs on out of it, instead of stopping dead on the spot.",
