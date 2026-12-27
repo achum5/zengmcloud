@@ -6,6 +6,7 @@ import { REAL_CLOTH, REAL_LEATHER, REAL_LIT } from "../court3d/meshGl.ts";
 import { HEAD_OF } from "../court3d/meshOcclude.ts";
 import { seenPx } from "../court3d/resolution.ts";
 import { parseColor } from "./color.ts";
+import { capLods } from "./helmetCap.ts";
 import type { MaskStyle } from "./kit.ts";
 
 // HIS HELMET ON THE GRAPHICS CARD: made in Blender round the players' own
@@ -39,6 +40,37 @@ const FINE_R = [30, 11] as const;
 const LOGO_UNIT = 0;
 
 type Data = typeof import("./helmet.data.ts").HELMET_DATA;
+
+// A phone's share for all the helmets, in faces (triangles). On a bigger
+// machine there is no cap: see helmetsDraw's `coarse`.
+export const PHONE_HELMETS = 30_000;
+
+// Which level each helmet is drawn at, its size on screen cut down to fit the
+// phone's share (helmetCap.ts). Every head that has a helmet, in order.
+export const helmetLods = (
+	heads: readonly HeadDrawn[],
+	d: Data,
+	most: number,
+): number[] =>
+	capLods(
+		heads.map((head) => {
+			const fit = head.own!.helmet!;
+			const px = seenPx(head.r);
+			return {
+				px,
+				at: px > FINE_R[0] ? 0 : px > FINE_R[1] ? 1 : 2,
+				faces: d.lods.map(
+					(L) =>
+						(L.parts.base[1] +
+							L.parts[fit.style][1] +
+							(fit.visor !== undefined ? L.parts.visor[1] : 0)) /
+						3,
+				),
+			};
+		}),
+		most,
+	);
+
 let data: Data | undefined;
 export const loadHelmet = async () => {
 	data ??= (await import("./helmet.data.ts")).HELMET_DATA;
@@ -274,6 +306,7 @@ export const helmetsDraw = (
 	tint: readonly number[],
 	real: boolean,
 	bones: WebGLTexture | null,
+	coarse: boolean,
 ) => {
 	const heads = every.filter(({ own }) => own?.helmet);
 	const d = data;
@@ -311,12 +344,12 @@ export const helmetsDraw = (
 			gl.uniform3f(u(name), r / 255, g / 255, b / 255);
 		}
 	};
+	const pick = helmetLods(heads, d, coarse ? PHONE_HELMETS : Infinity);
 	const shields: (() => void)[] = [];
-	for (const head of heads) {
+	for (const [i, head] of heads.entries()) {
 		const { at, pose, see } = head;
 		const fit = head.own!.helmet!;
-		const r = seenPx(head.r);
-		const lod = h.lods[r > FINE_R[0] ? 0 : r > FINE_R[1] ? 1 : 2]!;
+		const lod = h.lods[pick[i]!]!;
 		const place = () => {
 			gl.uniform4f(u("uAt"), at[0], at[1], at[2], at[3]);
 			gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);

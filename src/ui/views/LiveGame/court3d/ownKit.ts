@@ -59,6 +59,9 @@ export type OwnKit = {
 		tint: readonly number[],
 		real: boolean,
 		bones: WebGLTexture | null,
+		// Whether the phone's coarse mode is on, so a sport can share a face
+		// budget among what it draws on the heads (see field3d helmetCap.ts).
+		coarse: boolean,
 	) => void;
 };
 // Where its paint keeps its numbers: those only a suit, a warm-up top or a
