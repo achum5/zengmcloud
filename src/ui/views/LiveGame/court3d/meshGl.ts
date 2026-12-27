@@ -37,6 +37,7 @@ import {
 	MESH_SHELLS,
 	meshRig,
 	NECK,
+	SHORTS,
 	rgb,
 	TAPE,
 	TAPE_RGB,
@@ -47,6 +48,7 @@ import {
 	UPPER,
 } from "./sculpt.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
+import { OWN_GARB, OWN_KIT } from "./ownKit.ts";
 import { STAFF_GARB, staffOpt } from "./staffWear.ts";
 import { STREET_BOTTOM_GARB, STREET_CODE, streetOpt } from "./streetWear.ts";
 
@@ -193,6 +195,16 @@ void main() {
 	);
 }`;
 
+// A SPORT'S OWN UNIFORM (see ownKit.ts; nothing of it in a basketball
+// build's program): its garments painted its own way; what of his trunk
+// shows at its neck and its sleeves, his skin.
+const OWN_PAINTS = OWN_KIT
+	? `if (ownOn && garb >= ${OWN_GARB.top} && ownKit(k, wornRest / uP[MISC].w)) {
+	} else if (ownOn && garb < 0 && ownUnder(mKind(mi), wornRest / uP[MISC].w)) {
+	} else if (ownOn && garb < 0 && (k == ${NECK_K} || mKind(mi) == ${TORSO} || mKind(mi) == ${SHORTS})) {
+		ink = uP[C_SKIN].rgb;
+	} else `
+	: "";
 // What a point of the mesh is painted, and how it is lit - here, and in the
 // game drawn all in one picture (see gpu/men.ts). (After the sculptor's
 // head and shared paint - see sculptGl.ts.)
@@ -401,7 +413,7 @@ void faceOn(vec4 at) {
 // round his fingers.
 const vec3 HJ[20] = vec3[20](${HAND_JOINTS.join(", ")});
 const vec3 HPAD[5] = vec3[5](${HAND_PADS.join(", ")});
-void handPaint(vec4 face, int side) {
+${OWN_KIT ? "// (Whether he is in his sport's own uniform.)\nbool ownOn = false;\n" + OWN_KIT.glsl({ f1, arms: [UPPER_R_K, UPPER_L_K], trunk: TORSO, neck: NECK, hips: SHORTS }) : ""}void handPaint(vec4 face, int side) {
 	vec3 r = vec3(face.y * 0.001, face.z * 0.0025, face.w * 0.0025);
 	// The bone of his thumb or a finger it is nearest, how far along that
 	// (0 where it leaves his palm, 1 its next joint ... 3 its tip) and which
@@ -480,7 +492,7 @@ void handPaint(vec4 face, int side) {
 		}
 		ink = mix(ink, uP[MORE].x > 0.0 ? rgbOf(uP[MORE].x - 1.0) : ${v3(TAPE_RGB)}, on);
 		cloth = on > 0.5;
-	}
+	}${OWN_KIT ? "\n\tif (ownOn) {\n\t\townHand(palm, side);\n\t}" : ""}
 }
 float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	along = 0.0;
@@ -507,7 +519,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	staff = int(uOpt.y + 0.5);
 	staffA = uOpt.z;
 	staffB = uOpt.w;
-	kitCloth = staff == 0 && uOpt.w > 0.5;
+${OWN_KIT ? "\townOn = staff == 0 && staffA > 0.5;\n" : ""}	kitCloth = staff == 0 && uOpt.w > 0.5;
 	kitIn = garb < 0 && (
 		k == ${TORSO_K} || k == ${NECK_K} || k == ${UPPER_R_K} || k == ${UPPER_L_K}
 	) ? face.z * 0.01 : 9.0;
@@ -548,7 +560,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 #endif
 	Hit h = Hit(0.0, 0.0, 0.0, 0.0, 1.0, clamp(along, 0.0, 1.0), 1.0);
 	float group = uMK[mi * 2 + 1].w;
-	paint(
+	${OWN_PAINTS}paint(
 		vec4(1.0, group, float(mKind(mi)), mSide(mi)),
 		h,
 		P,
@@ -1064,6 +1076,8 @@ const lifts = new Float32Array(MESH_LIFT);
 // (Or, in his uniform made as cloth, that he is - see sculptGl.ts
 // kitCloth.)
 export const KIT_CLOTH_OPT: readonly number[] = [0, 0, 0, 1];
+// (And in a sport's own uniform - see ownKit.ts.)
+export const OWN_KIT_OPT: readonly number[] = [0, 0, 1, 0];
 const CUTS = { bald: 1, long: 2, big: 3 } as const;
 export const meshFaceOf = (look: Look, faced: boolean) => {
 	const ft = look.faceTex ?? look.head?.tex;
