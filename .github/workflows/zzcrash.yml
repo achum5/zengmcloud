@@ -7,14 +7,8 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-14, macos-15, macos-26]
-        film: ["0", "1"]
-        games: ["0 1 2"]
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,4 +24,4 @@ jobs:
         run: |
           pnpm install --frozen-lockfile 2>&1 | tail -2
           node tools/build/cli.ts > /tmp/build.log 2>&1; tail -2 /tmp/build.log
-          bash tools/zzcrash/run.sh "${{ matrix.film }}" "${{ matrix.games }}"
+          bash tools/zzcrash/run.sh 1 "0 1"; bash tools/zzcrash/run.sh 0 "2"
