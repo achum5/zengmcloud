@@ -75,7 +75,9 @@ const GONE_BY = 0.07;
 const GONE_IN = [0.27, 0.67] as const;
 // How long he loads (ms): his last step in quicker the faster he comes, both
 // feet down under him longer, turning his shoulder into a hook longer yet.
-const LOADS = { layup: 285, floater: 275, hook: 290 } as const;
+// (A layup at 285 went from the last bounce to gone in 0.9 s, NBA men in 1.1
+// to 1.3, and the ball was whipped up to get there.)
+const LOADS = { layup: 365, floater: 275, hook: 290 } as const;
 const LOADS_PACE = 85;
 const LOADS_TWO = 45;
 const LOADS_BY = 25;
