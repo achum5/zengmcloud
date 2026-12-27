@@ -16,7 +16,8 @@
 // round to square as he comes down. A dunk is played from a filmed dunk -
 // one he hangs on, from one the filmed man hung on. One for the other hand
 // is the same turned round (as every finish is: see poses.ts mirror). None
-// that suits it, or none in yet: its own keys, as ever.
+// that suits it, or none in yet: its own keys, as ever. And a floater or a
+// hook, none of them on film, is made out of two of them (see madeFor).
 //
 // Only the picture: where the ball goes, and when, is the game's.
 
@@ -24,6 +25,7 @@ import {
 	ANIMS,
 	type AnimName,
 	holdBall,
+	keyedSmooth,
 	type Pose,
 	skeleton,
 } from "../poses.ts";
@@ -801,7 +803,7 @@ export const finishFor = (
 	return undefined;
 };
 
-// A MAN'S OWN, OUT OF REAL ONES. A floater there is no film of: what is known
+// A MAN'S OWN, OUT OF REAL ONES. A floater, a hook: no film of either. What is known
 // of one is how the ball goes up - on the one hand, pushed soft and high.
 // The rest of him does what any man's body does going up and coming down off
 // a finish: his trunk leans and turns through it, his other arm comes off the
@@ -815,8 +817,8 @@ export const finishFor = (
 // (How much of it is his own man, at the least and the most.)
 const MADE_OWN: [number, number] = [0.5, 0.78];
 // (The arm let go of its own way so long after the ball, over so long, ms.)
-const ARM_AFTER = 60;
-const ARM_OVER = 170;
+const ARM_AFTER = 50;
+const ARM_OVER = 150;
 // (The ball brought up as late as men do: his arm there this long behind the
 // shot's keys, at the most, this long before it goes - half as much by twice
 // that - ms.)
@@ -848,6 +850,18 @@ const smooth = (x: number) => {
 	const w = clamp(x);
 	return w * w * (3 - 2 * w);
 };
+// (The keys either side of `u`, and how far from the one to the other.)
+const between = (keys: Keys, u: number): [Pose, Pose, number] => {
+	for (let k = 1; k < keys.length; k++) {
+		const [u1, p1] = keys[k]!;
+		if (u1 >= u) {
+			const [u0, p0] = keys[k - 1]!;
+			return [p0, p1, u1 > u0 ? clamp((u - u0) / (u1 - u0)) : 1];
+		}
+	}
+	const last = keys.at(-1)![1];
+	return [last, last, 0];
+};
 const madeFrom = (
 	a: Finish,
 	b: Finish,
@@ -875,19 +889,23 @@ const madeFrom = (
 		);
 	};
 	const fall = span.down / Math.max(1e-6, land - release);
-	const mixed = (p: Pose, q: Pose): Pose => {
-		const out = { ...p };
+	const mixed = (m: Keys, n: Keys, u: number): Pose => {
+		const [p0, p1, pw] = between(m, u);
+		const [q0, q1, qw] = between(n, u);
+		const out = { ...p0 };
 		for (const f of SAYS) {
-			out[f] = p[f] * share + q[f] * (1 - share);
+			out[f] =
+				(p0[f] + (p1[f] - p0[f]) * pw) * share +
+				(q0[f] + (q1[f] - q0[f]) * qw) * (1 - share);
 		}
 		return out;
 	};
 	const at = (u: number): Pose => {
-		const out = mixed(keyedAt(x.keys, u), keyedAt(y.keys, u));
+		const out = mixed(x.keys, y.keys, u);
 		const w =
 			u <= release ? 0 : smooth(((u - release) * fall - ARM_AFTER) / ARM_OVER);
 		if (w < 1) {
-			const arm = keyedAt(own, u < release ? late(u) : u);
+			const arm = keyedSmooth(own, u < release ? late(u) : u);
 			for (const f of made.arms) {
 				out[f] = arm[f] + (out[f] - arm[f]) * w;
 			}
@@ -914,10 +932,7 @@ const madeFrom = (
 		keys: times.map((u) => [u, at(u)]),
 		turn: times.map((u) => [u, turnAt(u)]),
 		round: x.round! * share + y.round! * (1 - share),
-		tail: tails.map((ms) => [
-			ms,
-			mixed(keyedAt(x.tail!, ms), keyedAt(y.tail!, ms)),
-		]),
+		tail: tails.map((ms) => [ms, mixed(x.tail!, y.tail!, ms)]),
 	};
 };
 // (Which of `from`, each as likely as its odds, by `draw`.)
@@ -952,20 +967,21 @@ export const madeFor = (
 	const fits = ready.flatMap((fin): [Finish, number][] => {
 		if (
 			!fin.whole ||
+			!fin.feet ||
 			fin.kind === DUNK ||
 			fin.kind === BLOCK ||
 			Math.abs(pace - fin.pace) > WHOLE_PACE_OFF
 		) {
 			return [];
 		}
-		const s = shapeOfFilm(fin);
+		const two = fin.feet === "two";
 		const odds = Math.exp(
 			-(((pace - fin.pace) / WHOLE_PACE_FOR) ** 2) -
 				offTime(fin, span) -
 				(roundAt(fin, fin.marks.release) / MADE_FACES) ** 2 -
-				(s.two !== want.two
+				(two !== want.two
 					? OTHER_FEET
-					: s.two || s.left === want.left
+					: two || (fin.feet === "left") === want.left
 						? 0
 						: INSIDE_FOOT),
 		);
@@ -975,13 +991,11 @@ export const madeFor = (
 	if (!a) {
 		return undefined;
 	}
-	const s = shapeOfFilm(a);
 	const down = roundAt(a, a.marks.land);
 	const b =
 		drawn(
 			fits.flatMap(([fin, odds]): [Finish, number][] => {
-				const o = shapeOfFilm(fin);
-				if (fin === a || o.two !== s.two || (!o.two && o.left !== s.left)) {
+				if (fin === a || fin.feet !== a.feet) {
 					return [];
 				}
 				const off = (roundAt(fin, fin.marks.land) - down) / MADE_ROUND;

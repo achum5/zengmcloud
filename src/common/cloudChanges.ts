@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2325,
+		date: "2026-12-27",
+		text: "Floaters and hook shots in 3D games look like a real player's now. He used to go up stiff as a board with his arm stuck in the air until he was back on the floor, the same way every time. Now his body leans and turns as he shoots, his other arm drops off the ball and his shooting arm comes down after it goes, a little different every time. Floaters are also shot a bit lower and with a longer gather, and everybody pushes off the floor with their legs when they jump.",
+	},
+	{
 		n: 2324,
 		date: "2026-12-27",
 		text: "Defenders away from the ball in 3D games now know whom they are guarding. They stand open between their man and the ball with their back to the basket, the way NBA players do, and glance over at their man instead of only staring at the ball. Teammates waiting for a pass stand open to the ball and the rim.",
