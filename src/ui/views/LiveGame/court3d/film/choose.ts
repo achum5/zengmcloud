@@ -13,7 +13,7 @@ import {
 	isShot,
 	LEAP_DOWN,
 	LEAP_FROM,
-	SHOT_FROM,
+	shotBeat,
 	type FilmLib,
 } from "./library.ts";
 import { FINER, KF, KQ, type Picker, pickerOf, ROUND } from "./pick.ts";
@@ -240,7 +240,7 @@ const pickerFor = (lib: FilmLib): Picker => {
 				...(isLeap(his)
 					? [(LEAP_FROM - 2) / BEATS, (LEAP_DOWN + 1) / BEATS]
 					: isShot(his)
-						? [(SHOT_FROM - 5) / BEATS, (SHOT_FROM + 4) / BEATS]
+						? [shotBeat(-5) / BEATS, shotBeat(4) / BEATS]
 						: isFree(his)
 							? [(FREE_FROM - 6) / FREE_WAY, 1]
 							: [9, 9]),

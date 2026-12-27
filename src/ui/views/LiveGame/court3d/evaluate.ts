@@ -354,7 +354,9 @@ import {
 	leapBeat,
 	FREE_FROM,
 	FREE_PER,
+	shotBeat,
 	SHOT_FROM,
+	SHOT_ON,
 } from "./film/library.ts";
 import {
 	type FilmBeats,
@@ -373,12 +375,10 @@ import {
 	followsBy,
 	GIVE_MOST,
 	givesBy,
-	LOADED,
 	ridesBy,
+	sentBy,
 	type Throw,
-	throwOf,
 	THROW_MOST,
-	pushedBy,
 	type Vec,
 } from "./film/throw.ts";
 import { CUT_DRIBBLE, CUT_MS, type CutBy, cutBy, cutOn } from "./film/cut.ts";
@@ -12244,13 +12244,13 @@ export type Throws = {
 	came?: { ms: number; v: Vec };
 };
 type Flown = {
-	// Him as he lets it go, how long he has had it by then (ms), and how far back
-	// of there his hands push it from, as a man's do.
+	// Him as he lets it go, and how long he has had it by then (ms).
 	st: PlayerState;
 	had: number;
-	loaded: number;
-	// Off him, and into the hands it goes to (feet a second).
+	// Off him, how much of that his arms by themselves had yet to go, and into the
+	// hands it goes to (feet a second).
 	v: Vec;
+	snap: Vec;
 	into: Vec | undefined;
 	// (By whose size this was worked out: how he throws it; where his hands are as
 	// it leaves them, and how much on it.)
@@ -12304,13 +12304,8 @@ const thrownBy = (tl: CourtTimeline, seg: FlySeg): Flown | undefined => {
 	const me = goingAt(tl, st, seg.t0 - BEFORE);
 	const him = to && goingAt(tl, to, seg.t1);
 	const v = [x - me[0], y - me[1], z - me[2]] as const;
-	const loaded =
-		(to
-			? LOADED.pass
-			: /^(shoot|setShot|ftShot|fade|stepBack)/.test(st.anim) || st.goes?.shot
-				? LOADED.shot
-				: LOADED.soft) *
-		((tl.gaits?.get(pid)?.inches ?? THROWER) / THROWER);
+	const was = his(evalPlayer(tl, pid, seg.t0 - BEFORE - GOES_OVER));
+	const k = 1000 / GOES_OVER;
 	const i = ballIndexAt(tl, seg.t0 - BEFORE);
 	let since = tl.ball[i]?.t0 ?? seg.t0;
 	for (let j = i - 1; j >= 0 && seg.t0 - since < THROW_MOST; j--) {
@@ -12323,8 +12318,8 @@ const thrownBy = (tl: CourtTimeline, seg: FlySeg): Flown | undefined => {
 	const out: Flown = {
 		st,
 		had: seg.t0 - since,
-		loaded,
 		v,
+		snap: [x - (a.x - was.x) * k, y - (a.y - was.y) * k, z - (a.z - was.z) * k],
 		into: him && [x - him[0], y - him[1], z - GRAVITY * T - him[2]],
 	};
 	thrown.set(seg, out);
@@ -12431,15 +12426,14 @@ const howThrown = (fly: Flown, body: Body): Throw => {
 			onBallShare(arm, ball) > 0.5 ? reachesOut(arm, way) : -1,
 		) as [number, number];
 		fly.body = body;
-		fly.how = throwOf(
-			{ armR, armL, ball },
-			v3(...way),
-			pace,
-			L > R,
-			Math.max(0, R, L),
-			fly.loaded,
-			fly.had,
-		);
+		const far = Math.max(0, R, L);
+		const snap = inFrame(st, ...fly.snap);
+		fly.how = {
+			left: L > R,
+			far: v3(way[0] * far, way[1] * far, way[2] * far),
+			snap: v3(snap[0] * KEEP_STEP, snap[1] * KEEP_STEP, snap[2] * KEEP_STEP),
+			had: fly.had,
+		};
 		const then = handsThrown({ sk: { ...own, armR, armL }, ball }, fly.how, 0);
 		fly.on = [
 			onBallShare(then.sk.armR, then.ball),
@@ -12507,37 +12501,27 @@ const handsThrown = (
 	ms: number,
 	gives: readonly [number, number, number] = [0, 0, 0],
 ): HeldBall => {
-	const [along, w] = pushedBy(how, ms);
+	const by = sentBy(how, ms);
 	const { armR, armL } = h.sk;
-	const { way, left } = how;
+	const { left } = how;
 	const eased = smooth01(1 - ms / THROW_MOST);
-	// (From where his move has each of them over to there, off its shoulder.)
-	const over = (p: V3, to: V3, { root }: Limb, k: "f" | "s" | "u"): number =>
-		(to[k] + way[k] * along - (p[k] - root[k])) * w;
-	const hand = (arm: Limb, to: V3): Limb => {
+	const goes = (k: "f" | "s" | "u", i: 0 | 1 | 2): number =>
+		by[k] + gives[i] * KEEP_STEP;
+	const [f, s, u] = [goes("f", 0), goes("s", 1), goes("u", 2)];
+	const hand = (arm: Limb): Limb => {
 		const on = onBallShare(arm, h.ball);
-		return armSent(
-			arm,
-			v3(
-				(over(arm.end, to, arm, "f") + gives[0] * KEEP_STEP) * on,
-				(over(arm.end, to, arm, "s") + gives[1] * KEEP_STEP) * on,
-				(over(arm.end, to, arm, "u") + gives[2] * KEEP_STEP) * on,
-			),
-			eased * on,
-		);
+		return armSent(arm, v3(f * on, s * on, u * on), eased * on);
 	};
-	const R = hand(armR, how.endR);
-	const L = hand(armL, how.endL);
+	const R = hand(armR);
+	const L = hand(armL);
 	// (The ball with the hand it goes off, as far as that is on it.)
 	const [was, now] = left ? [armL, L] : [armR, R];
 	const on = onBallShare(was, h.ball);
-	const goes = (k: "f" | "s" | "u", i: 0 | 1 | 2): number =>
-		h.ball[k] +
-		(over(h.ball, how.ball, was, k) + gives[i] * KEEP_STEP) * (1 - on) +
-		(now.end[k] - was.end[k]) * on;
+	const carried = (k: "f" | "s" | "u", by: number): number =>
+		h.ball[k] + by * (1 - on) + (now.end[k] - was.end[k]) * on;
 	return {
 		sk: { ...h.sk, armR: R, armL: L },
-		ball: v3(goes("f", 0), goes("s", 1), goes("u", 2)),
+		ball: v3(carried("f", f), carried("s", s), carried("u", u)),
 	};
 };
 // (His arms on after it, gone: those of his hands that were on it.)
@@ -16352,7 +16336,8 @@ const FILM_EASE = 260;
 // what it has of just that: his free throw.)
 const filmedAt = (tl: CourtTimeline, tr: Track, t: number): boolean => {
 	const act = actAt(tr, t);
-	const does = act !== undefined && filmDoes(tl, tr, act);
+	const does =
+		(act !== undefined && filmDoes(tl, tr, act)) || freeFilmAt(tl, tr, t);
 	return (
 		(!act ||
 			((easesIn(act.anim) || HANDS_ONLY.has(act.anim)) && !legsOwn(act)) ||
@@ -16361,6 +16346,18 @@ const filmedAt = (tl: CourtTimeline, tr: Track, t: number): boolean => {
 		backedAt(tr.backs, t) === 0
 	);
 };
+// (At the line his film is on from as far back in it as it goes, eased into while
+// he stands there with it - and on till his arms are down again after: not in and
+// out of it in the shot itself, his arms down and up again on the way.)
+const FREE_IN = 400;
+const FREE_OUT = 600;
+const freeFilmAt = (tl: CourtTimeline, tr: Track, t: number): boolean =>
+	filmShotsOf(tl, tr).some(
+		(s) =>
+			s.free &&
+			t >= s.go - FREE_FROM * FILM_MS - FREE_IN &&
+			t < s.till + FREE_OUT,
+	);
 // HIS JUMP SHOT, AS FILMED: a jumper off both feet, out of catching it or off
 // his dribble, all of it film of a man shooting his - his legs down into it and
 // up, his arms, how he comes down and what his hands do after - run so that he
@@ -16665,6 +16662,26 @@ const passesOf = (tl: CourtTimeline, pid: number): Passed[] => {
 	return p.by.get(pid) ?? NO_PASSES;
 };
 const NO_PASSES: Passed[] = [];
+// (Done with a shot of his, nothing else yet for him to do: the ball not his
+// again, or on its way to him, no other jump of his begun, his side still on
+// offence.)
+const shotStill = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	shot: FilmShot,
+): boolean => {
+	if (t - shot.go >= SHOT_ON * FILM_MS || sideAt(tl, tr, t) !== tr.team) {
+		return false;
+	}
+	const seg = tl.ball[ballIndexAt(tl, t)];
+	const soon = t + SHOT_FROM * FILM_MS;
+	return (
+		!(seg?.kind === "hold" && seg.pid === tr.pid) &&
+		!filmShotsOf(tl, tr).some((s) => s.go > shot.go && s.off <= soon) &&
+		!passesOf(tl, tr.pid).some(([at]) => at > shot.go + 1 && at <= soon)
+	);
+};
 const ballIn = (
 	tl: CourtTimeline,
 	pid: number,
@@ -16676,11 +16693,20 @@ const ballIn = (
 	out.hand = BALL.none;
 	out.beat = 0;
 	for (const s of filmShotsOf(tl, tl.tracks.get(pid)!)) {
+		// (His hand still up after it - till there is anything else for him.)
+		if (
+			s.up === undefined &&
+			!s.free &&
+			t > s.till &&
+			!shotStill(tl, tl.tracks.get(pid)!, t, s)
+		) {
+			continue;
+		}
 		const on =
 			(s.free
 				? ((t - s.go) / FILM_MS + FREE_FROM) / FREE_PER
 				: s.up === undefined
-					? (t - s.go) / FILM_MS + SHOT_FROM
+					? shotBeat((t - s.go) / FILM_MS)
 					: leapBeat((t - s.off) / FILM_MS, (s.land - s.off) / FILM_MS)) /
 			BEATS;
 		if (on >= 0 && on < 1 && (!s.free || t < s.till)) {

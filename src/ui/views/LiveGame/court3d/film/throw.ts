@@ -1,110 +1,53 @@
 import type { Limb, V3 } from "../poses.ts";
-import { pow } from "../sameMath.ts";
 
 // THE BALL THROWN, AND CAUGHT, BY HIS HANDS. A ball leaves a man's hands going
 // as fast as they have brought it to, the way they were going: so the last of
-// what his hands do with it is the way it flies, run back - from where they
-// have it loaded, slowly at first, faster and faster, up to its own speed as it
-// leaves them - and then on after it, till his arms are out. And caught, it
-// goes on the way it came a little, his hands giving with it.
+// what his hands do with it is the way it flies - his arms bringing it up as
+// they do on film, and quicker and quicker at the very end, up to its own speed
+// as it leaves them - and then on after it, till his arms are out. And caught,
+// it goes on the way it came a little, his hands giving with it.
 //
 // (Read off film fifteen times a second, the snap of a throw is all gone: his
 // arms were out and still long before, and the ball took off by itself, from
-// rest.)
+// rest. Only the snap, though: all the way up to it is his arms' own. Pushed a
+// foot and a half along the line it flew instead, a free throw went from over
+// his forehead back down through his face first, and up again from there in a
+// tenth of a second.)
 //
 // All of it in the way he moves himself (feet, seconds, his own speed taken
 // out).
 
 export type Vec = readonly [x: number, y: number, z: number];
 
-// How far back of where it leaves his hands they push it from (typical feet), as
-// long as he has had it that long - and how it comes up to speed from there
-// (from rest, by this power of the time gone).
-export const LOADED = { pass: 1.5, shot: 1.45, soft: 1 } as const;
-const PUSH = 2.4;
-// (No less than this of it.)
-const LOADED_LEAST = 0.45;
-// (Never longer than this, however slow it leaves him: a lob, a finger roll.)
-const PUSH_MOST = 260;
-// And back there from wherever his move has it, over this long (ms).
-const LOADS = 190;
+// How long the snap of it is: the speed his arms had yet to go comes on over
+// about this long, twice as long before that hardly any (ms).
+export const SNAP = 48;
 export const THROW_MOST = 500;
-// (No nearer the middle of him than this, his head and his chest: a ball thrown
-// from over his head goes from in front of his face, not through it.)
-const CLEAR = 0.8;
+// And his arm out as far as it goes by then, over this long (ms).
+const OUT_OVER = 260;
 
 // What he has it in: each arm, and the ball, his own frame.
 export type Hold = { armR: Limb; armL: Limb; ball: V3 };
 export type Throw = {
 	left: boolean;
-	way: V3;
-	pace: number;
-	// How much further than his move he lets it go, his arm out.
-	far: number;
-	// From how far back he pushes it.
-	back: number;
+	// How much further than his move he lets it go, his arm out (feet).
+	far: V3;
+	// How much faster it leaves him than his arms by themselves have it going
+	// (feet a second).
+	snap: V3;
 	// How long he has had it by then (ms).
 	had: number;
-	// Where his hands and the ball are as it leaves them, as his move has them,
-	// off the shoulder of each arm - the ball, off the one's that it goes from.
-	endR: V3;
-	endL: V3;
-	ball: V3;
 };
-const off = (p: V3, { root }: Limb): V3 => ({
-	f: p.f - root.f,
-	s: p.s - root.s,
-	u: p.u - root.u,
-});
-// (`hold`: him as it leaves him; `had`: how long he has had it by then, ms.)
-export const throwOf = (
-	{ armR, armL, ball }: Hold,
-	way: V3,
-	pace: number,
-	left: boolean,
-	far: number,
-	loaded: number,
-	had: number,
-): Throw => {
-	// (Off the middle of his shoulders, along the way it goes till it is as near
-	// him as it may be.)
-	const f = ball.f + way.f * far - (armR.root.f + armL.root.f) / 2;
-	const s = ball.s + way.s * far - (armR.root.s + armL.root.s) / 2;
-	const flat = way.f * way.f + way.s * way.s;
-	const along = f * way.f + s * way.s;
-	const room = along * along - flat * (f * f + s * s - CLEAR * CLEAR);
-	const clear =
-		room > 0 && along > 0 ? (along - Math.sqrt(room)) / flat : Infinity;
-	const time = had / (pushFor(pace, loaded) + LOADS);
+// WHERE HIS HANDS HAVE IT `ms` BEFORE IT LEAVES HIM: on from where his arms have
+// it by themselves by so much (feet).
+export const sentBy = ({ far, snap, had }: Throw, ms: number): V3 => {
+	const out = 1 - ease(ms / Math.max(1, Math.min(OUT_OVER, had)));
+	const back = (ms / 1000) * Math.exp(-ms / SNAP) * out;
 	return {
-		left,
-		way,
-		pace,
-		far,
-		had: Math.min(had, THROW_MOST),
-		back: loaded * Math.max(LOADED_LEAST, Math.min(1, time, clear / loaded)),
-		endR: off(armR.end, armR),
-		endL: off(armL.end, armL),
-		ball: off(ball, left ? armL : armR),
+		f: far.f * out - snap.f * back,
+		s: far.s * out - snap.s * back,
+		u: far.u * out - snap.u * back,
 	};
-};
-// How long he pushes it, leaving at `v` (ms).
-const pushFor = (v: number, back: number): number =>
-	Math.min(PUSH_MOST, (1000 * PUSH * back) / Math.max(1, v));
-// WHERE HIS HANDS HAVE IT `ms` BEFORE IT LEAVES HIM: straight back along the way
-// it flies from there (feet) - and how much of them is there by then, not as his
-// move has them. (His move's own way there was up, or round, or back, read off
-// film fifteen times a second: the ball turned off it in the one frame.)
-export const pushedBy = (
-	th: Throw,
-	ms: number,
-): readonly [along: number, w: number] => {
-	const D = pushFor(th.pace, th.back);
-	const d = (th.pace * D) / (1000 * PUSH);
-	const push = ms >= D ? d : d * (1 - pow(1 - ms / D, PUSH));
-	// (None of them yet as he comes to have it.)
-	const over = Math.min(LOADS, Math.max(1, th.had - D));
-	return [th.far - push, 1 - ease((ms - D) / over)];
 };
 
 // `ms` after: how far on after it his hands go from where they were as it left

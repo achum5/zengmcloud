@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2303,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: shooters hold their hand up after a jump shot for as long as real ones do, often a full second, instead of dropping it the moment the ball is gone. Free throw shooters bring the ball up past the forehead in one smooth motion, with no more dropping or flailing arms before and after. And players contesting a shot jump as high as real players do, not as high as they can.",
+	},
+	{
 		n: 2302,
 		date: "2026-12-27",
 		text: "3D players' heads are slightly smaller, about 8%, everywhere players are shown in 3D. Everybody still stands at his listed height, so the rest of him is a touch bigger, and long hair still falls on the shoulders the way it did.",

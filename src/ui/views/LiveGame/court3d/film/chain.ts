@@ -19,6 +19,7 @@ import {
 	SAID_N,
 	SAID_SIGN,
 	SHOT_FROM,
+	shotFrame,
 } from "./library.ts";
 
 // A MAN GOING AS FILMED MEN DID: stretches of film one after another (see
@@ -308,7 +309,7 @@ export const shotOn = (
 		return undefined;
 	}
 	const last = end[j]!;
-	const go = j + SHOT_FROM - (beat[j]! * BEATS) / 256;
+	const go = j - shotFrame((beat[j]! * BEATS) / 256);
 	// (Up, by half frames, round about then.)
 	const up = (h: number) => {
 		const i = h >> 1;

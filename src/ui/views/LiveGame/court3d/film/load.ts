@@ -5,7 +5,7 @@ import type { StageInput } from "../director.ts";
 import { holdSize, sizeOf } from "../held.ts";
 import { type FilmLib, readFilm } from "./library.ts";
 
-export const FILM_URL = "/img/moves/motion.bin?v=9";
+export const FILM_URL = "/img/moves/motion.bin?v=10";
 
 let loading: Promise<FilmLib> | undefined;
 let loaded: FilmLib | undefined;

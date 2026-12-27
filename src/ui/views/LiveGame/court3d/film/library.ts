@@ -194,6 +194,38 @@ export const isPass = (ball: number): boolean =>
 // not: how high he is then is the game's to say.)
 export const SHOT_FROM = 10;
 export const BEATS = 16;
+// (And a jump shot on till long after: men hold their hand up there, half of them
+// for well over a second. The later the coarser: from so many frames after it
+// leaves his hand, up to so far on - and the beat before each of them.)
+const SHOT_AFTER = [
+	[2, 12],
+	[4, 13],
+	[7, 14],
+	[12, 15],
+	[20, 16],
+] as const;
+export const SHOT_ON = SHOT_AFTER.at(-1)![0];
+export const shotBeat = (x: number): number => {
+	let [x0, b0] = [-SHOT_FROM, 0];
+	for (const [x1, b1] of SHOT_AFTER) {
+		if (x < x1) {
+			return b0 + ((x - x0) * (b1 - b0)) / (x1 - x0);
+		}
+		[x0, b0] = [x1, b1];
+	}
+	return BEATS + x - x0;
+};
+// (And so far on in it, how many frames after that he is.)
+export const shotFrame = (on: number): number => {
+	let [x0, b0] = [-SHOT_FROM, 0];
+	for (const [x1, b1] of SHOT_AFTER) {
+		if (on < b1) {
+			return x0 + ((on - b0) * (x1 - x0)) / (b1 - b0);
+		}
+		[x0, b0] = [x1, b1];
+	}
+	return x0;
+};
 // (His free throw, his feet on the floor all through it: from so many frames
 // before he lets it go, so many of them a beat - down into his legs, up, and the
 // follow-through held.)
