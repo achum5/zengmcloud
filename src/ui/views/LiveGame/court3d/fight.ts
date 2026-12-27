@@ -33,9 +33,9 @@ const BALL_LOW = 0.39;
 // that sends it on out to him: by that (ft), the other side's and the
 // shooter's own (SportVU 2015-16, 81 games, 4,397 misses from 10 ft and out:
 // 11% and 12% with him in under it, 48% and 65% with him 22 ft out, 27 and 35
-// in all). (Four in ten more than that here, a fifth of the far ones: so
-// many have nobody near enough under them, or no time left, and come down as
-// they would have, or are hardly turned by it.)
+// in all). (An eighth more than that here: so many have nobody near enough
+// under them, or no time left, and come down as they would have. More still
+// drawn gets no more of them.)
 // Where he will be the director cannot say - the floor's men are worked out
 // after it (learned/), told how long it was till he had it (creepIn,
 // floor/inGame.ts) - so that is drawn too, as NBA ones were (HIS, ft: the
@@ -46,8 +46,8 @@ const HIS = [
 ];
 const FOUGHT_HIS = [3, 5, 7, 9, 12, 16, 22];
 const FOUGHT = [
-	[0.16, 0.27, 0.38, 0.44, 0.5, 0.56, 0.62],
-	[0.17, 0.28, 0.4, 0.47, 0.53, 0.68, 0.8],
+	[0.13, 0.21, 0.3, 0.35, 0.41, 0.47, 0.54],
+	[0.14, 0.22, 0.32, 0.38, 0.43, 0.58, 0.7],
 ];
 // Two hands on it before his: of those up for grabs this long (s), this many.
 const TWICE_LEAST = 0.55;

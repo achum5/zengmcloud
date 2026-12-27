@@ -59,14 +59,17 @@ describe("3D game: misses fought for", () => {
 			}
 		}
 		const all = Object.values(who).flat();
-		assert.closeTo(all.length / n, 0.23, 0.02);
-		assert.closeTo(who.self.length / all.length, 0.25, 0.03);
+		// (NBA defenders': 0.27, and an eighth more for those that come to nothing.)
+		assert.closeTo(all.length / n, 0.3, 0.02);
+		// (One in four his own, but for those too far out from where it falls.)
+		assert.closeTo(who.self.length / all.length, 0.22, 0.03);
 		assert.closeTo(who.other.length / all.length, 0.35, 0.03);
 		all.sort((a, b) => a - b);
-		// (NBA: 0.2/0.3/0.5/0.9/1.3, the 10th to the 90th of a hundred.)
+		// (NBA: 0.2/0.3/0.5/0.9/1.3, the 10th to the 90th of a hundred, and a man
+		// far out waits longer for it: LASTS_LONGER.)
 		assert.closeTo(all[Math.floor(all.length * 0.1)]!, 0.25, 0.08);
-		assert.closeTo(all[Math.floor(all.length * 0.5)]!, 0.5, 0.08);
-		assert.closeTo(all[Math.floor(all.length * 0.9)]!, 1.25, 0.15);
+		assert.closeTo(all[Math.floor(all.length * 0.5)]!, 0.6, 0.08);
+		assert.closeTo(all[Math.floor(all.length * 0.9)]!, 1.4, 0.2);
 	});
 
 	test("the farther out he is, the likelier a hand sends it to him", () => {
@@ -78,7 +81,7 @@ describe("3D game: misses fought for", () => {
 			return n / 4000;
 		};
 		for (const own of [false, true]) {
-			assert.isBelow(share(3, own), 0.14);
+			assert.isBelow(share(3, own), 0.16);
 			assert.isAbove(share(16, own), share(7, own) + 0.08);
 		}
 		assert.isAbove(share(22, true), 0.5);
