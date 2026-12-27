@@ -139,6 +139,7 @@ export const playInput = (
 	staged: {
 		keyPlan: PlayInput["keyPlan"];
 		keyMore: boolean | undefined;
+		through: PlayInput["through"];
 		fp: string | undefined;
 		staged: PlayInput["staged"];
 		stopAt: number | undefined;
@@ -154,6 +155,7 @@ export const playInput = (
 	p.along = c.along;
 	p.keyPlan = staged.keyPlan;
 	p.keyMore = staged.keyMore;
+	p.through = staged.through;
 	// (How many of the page's lines the picture has staged: the rest still
 	// to come in - see parts.ts - the page held at the last of them
 	// meanwhile.)
@@ -191,7 +193,8 @@ export const followCursor = (
 	if (tl) {
 		const s = play.current;
 		const { t, prevCursor } = s;
-		onCursor(s, tl, m);
+		const { keyPlan, through } = h.input;
+		onCursor(s, tl, { ...m, keyPlan, through });
 		// (A jump of the page's - fast-forward, the next play, a rewind -
 		// told in the log: what comes after it on the picture is a cut.)
 		if (prevCursor >= 0 && Math.abs(s.t - t) > CUT_JUMP) {

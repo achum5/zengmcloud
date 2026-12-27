@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2290,
+		n: 2293,
 		date: "2026-12-26",
 		text: "In 3D games, jump shots leave the hand higher, the way NBA players shoot them. The ball rolls up the fingers and off the fingertips with the arm up over the shooter, instead of coming off the palm out in front of him. Players also jump about as high as in the NBA: around 9 inches on a three and 14 on a long two, some more and some less, instead of nearly the same on every shot.",
+	},
+	{
+		n: 2292,
+		date: "2026-12-26",
+		text: "Oregon's arena is in 3D: Matthew Knight Arena in Eugene as it is this season, with the students' benches on their wall behind one basket, the open round scoreboard with the big O's standing in it and the yellow O under it, all at their real sizes, and its real section numbers. The Kilkenny Court floor is redrawn off pictures of the real one: every tree, the birds, and the lettering.",
+	},
+	{
+		n: 2291,
+		date: "2026-12-26",
+		text: "Hawks home games in the 1973 to 1997 seasons are now played in the Omni in 3D: the roof of steel pyramids, the ring of orange seats, and the scoreboards it had, the old cube until 1984, the eight-sided one after it, and the cloths and black corner stands of its last two seasons.",
+	},
+	{
+		n: 2290,
+		date: "2026-12-26",
+		text: "In 3D games, Key Plays and the Condensed game no longer cut to black between plays: the game speeds through what's in between at up to 100 times normal speed, players, clock and score included, and slows back down into the next play, so you can see how much time went by.",
 	},
 	{
 		n: 2289,

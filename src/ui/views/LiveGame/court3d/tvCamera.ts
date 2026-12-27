@@ -2,7 +2,7 @@ import { broadcastFocus, type Cover, type Shot, WIDE_FROM } from "./camera.ts";
 import { OWN_FRAMING, type Stand, standFrame } from "./cameraView.ts";
 import type { CourtTimeline } from "./director.ts";
 import { offenseAt } from "./evaluate.ts";
-import { COURT_H, COURT_W, rimX } from "./geometry.ts";
+import { COURT_H, COURT_W, endX, rimX } from "./geometry.ts";
 import { LINE_Y } from "./handshake.ts";
 import { ballWatchedAt, deadBallAt, type Moment, playAhead } from "./scene.ts";
 
@@ -78,7 +78,19 @@ export type TvPlay = {
 	attack?: number;
 	// A free throw, or the tip.
 	at?: "line" | "tip";
+	// The game run through, too quick to go with anybody (see lapse.ts): as much
+	// of the floor as he ever has - or, all but over, on to where the ball is as
+	// it is (along the floor).
+	through?: { lands?: number };
 };
+
+// THE GAME RUN THROUGH, he all but leaves his camera alone too: turned with the
+// ball from end to end no further than it takes to have it in the picture, this
+// much of half of it to a side of where he looks. (How far over from the middle
+// of the floor, a share of how far the ball is.)
+const THROUGH_SIDE = 0.86;
+export const throughLean = (width: number): number =>
+	Math.max(0, 1 - ((width / 2) * THROUGH_SIDE) / (COURT_W / 2 - endX(0)));
 
 const ease = (u: number) => {
 	const v = Math.min(1, Math.max(0, u));
@@ -160,6 +172,7 @@ export const tvShot = (
 		hi += Math.max(0, end - hi) * set;
 	}
 
+	const { through } = play;
 	// How far in: as far as a real one goes, out for all of them to be in it -
 	// and for the men's feet and the top of the board both to be.
 	const least =
@@ -185,8 +198,11 @@ export const tvShot = (
 			halfOf(least),
 			halfOf(MOST_WIDTH),
 		);
-	const wants = halfFor(SIDE_ROOM);
+	const wants = through
+		? halfOf(through.lands === undefined ? MOST_WIDTH : st.width)
+		: halfFor(SIDE_ROOM);
 	const half =
+		!through &&
 		was !== undefined &&
 		was >= Math.min(wants, halfFor(HELD_ROOM)) &&
 		was <= wants * HELD_WIDE
@@ -204,7 +220,14 @@ export const tvShot = (
 			: play0 * PLAY_SHARE + middle * (1 - PLAY_SHARE) + lead * (1 - set);
 	const room = half * (1 - 2 * SIDE_ROOM);
 	let look = between(want, hi - room, lo + room);
-	if (attack !== undefined) {
+	if (through) {
+		const over =
+			through.lands ??
+			COURT_W / 2 +
+				(ball.x - COURT_W / 2) * throughLean((MOST_WIDTH * closer) / lens);
+		const side = Math.abs(turn(END_X, COURT_H / 2)) - half;
+		look = between(turn(over, COURT_H / 2), -side, side);
+	} else if (attack !== undefined) {
 		const keep = half * (1 - 2 * BALL_ROOM);
 		look = between(look, ballTurn - keep, ballTurn + keep);
 	}
@@ -288,10 +311,12 @@ export const tvPlayAt = (
 	moment: Moment,
 	tl: CourtTimeline,
 	span: { lo: number; hi: number } | undefined,
+	through?: TvPlay["through"],
 ): TvPlay => {
 	const { ball } = moment;
 	const play = {
 		ball,
+		through,
 		focus: broadcastFocus(moment),
 		ahead: playAhead(tl, moment.t),
 	};
@@ -303,6 +328,9 @@ export const tvPlayAt = (
 				{ x: span.hi, y: LINE_Y },
 			],
 		};
+	}
+	if (through) {
+		return { ...play, men: [] };
 	}
 	return {
 		...play,
