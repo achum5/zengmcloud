@@ -15,6 +15,7 @@ import {
 	steppedBack,
 } from "../learned/shotRuns.ts";
 import type { ShotSaid } from "../../../../../common/shotKinds.ts";
+import { withAims } from "../aims.ts";
 import { apart } from "../apart.ts";
 import type {
 	Act,
@@ -9411,6 +9412,13 @@ export const withFloor = (
 							turns.findLast((x) => x.t <= ta && x.def !== first.team)?.men,
 						)
 					: undefined;
+			// (Whom each of them has, for as long as it plays: see aims.ts.)
+			for (const [pid, own] of got?.aims ?? []) {
+				const tr = tl.tracks.get(pid);
+				if (tr) {
+					tr.aims = withAims(tr.aims, own, ta, first.release);
+				}
+			}
 			if (first.letUp) {
 				letsUp(
 					tl,

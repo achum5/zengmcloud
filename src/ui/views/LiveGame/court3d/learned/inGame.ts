@@ -5,6 +5,7 @@
 // the game has, off the same man's pass. Laid out as the floor lays its
 // frames (floor/floor.ts's TapeFrame), so the floor's splice puts it in.
 
+import { type Aim, aimsOnFloor, screensOnFloor } from "../aims.ts";
 import { boardBall } from "../board.ts";
 import type { BallSeg, CourtPlayer, CourtTimeline } from "../director.ts";
 import { floorSpotOf } from "../evaluate.ts";
@@ -772,6 +773,8 @@ export const learnedFrames = (
 			hisRun?: number;
 			// (Played as a post-up: postUp.ts.)
 			post?: true;
+			// What each of them is after through it (see ../aims.ts).
+			aims: Map<number, Aim[]>;
 	  }
 	| undefined => {
 	const ta = learnedTa(win);
@@ -1095,5 +1098,32 @@ export const learnedFrames = (
 		...(gotOut ? { out: { pid: pids[gotOut.m]!, run: gotOut.run } } : {}),
 		...(hisRun === undefined ? {} : { hisRun }),
 		...(post ? { post: true as const } : {}),
+		aims: new Map(
+			men.map((man, m): [number, Aim[]] => [
+				man.pid,
+				man.off
+					? screensOnFloor(
+							// (In the way of whoever has the man it is for, as he
+							// gets there.)
+							gotSets.flatMap((s) => {
+								const f = got[Math.min(n, Math.max(0, s.a))]!;
+								const whom =
+									s.m === m && s.u !== undefined && s.u >= 0
+										? pids[f.mu[s.u]!]
+										: undefined;
+								return whom === undefined || s.b < 0
+									? []
+									: [{ a: Math.max(0, s.a), b: s.b, whom }];
+							}),
+							ta,
+							FRAME,
+						)
+					: aimsOnFloor(
+							got.map((fr) => pids[fr.mu[m]!] ?? -1),
+							ta,
+							FRAME,
+						),
+			]),
+		),
 	};
 };

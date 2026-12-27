@@ -22,6 +22,7 @@ import {
 	looksAt,
 	type Look,
 } from "./atEase.ts";
+import { type Aim, aimAt } from "./aims.ts";
 import type { Tended } from "./embrace.ts";
 import { signalArm } from "./signalArms.ts";
 import {
@@ -4297,6 +4298,16 @@ const ballWatched = (tl: CourtTimeline, t: number): Pt => {
 	}
 	return ball;
 };
+// WAITING ON IT. Off the ball on offense, a man stood where he would shoot it
+// from is turned as much to the rim as to the ball, open to the both of them;
+// going somewhere, more to the ball. (How much of him is to the ball, the
+// rest to the rim, up to and from so many feet a second: 66 seconds of NBA men
+// spotting up off film .48 to .51, and moving .29 to .15 - and so much of his
+// own way of standing to it, see standsOwn.)
+const WAITS_BALL = 0.48;
+const GOES_BALL = 0.65;
+const WAITS_PACE = [2, 4] as const;
+const WAITS_OWN = 0.6;
 // What he faces stood there: what he was told to look at since he set off,
 // or - the ball his own - the rim; on the offense the ball and a little of
 // the rim, on the defense the ball.
@@ -4328,9 +4339,18 @@ const watchYaw = (
 		const bx = rx - here.x;
 		const by = 25 - here.y;
 		const bl = Math.hypot(bx, by) || 1;
-		return Math.atan2(
-			(ay / al) * 0.65 + (by / bl) * 0.35,
-			(ax / al) * 0.65 + (bx / bl) * 0.35,
+		const w =
+			WAITS_BALL +
+			(GOES_BALL - WAITS_BALL) *
+				smooth01(
+					(watchPace(tl, tr, t) - WAITS_PACE[0]) /
+						(WAITS_PACE[1] - WAITS_PACE[0]),
+				);
+		return (
+			Math.atan2(
+				(ay / al) * w + (by / bl) * (1 - w),
+				(ax / al) * w + (bx / bl) * (1 - w),
+			) + (tr.aims ? WAITS_OWN * standsOwn(tl, tr, t) : 0)
 		);
 	}
 	return (
@@ -4346,11 +4366,12 @@ const watchYaw = (
 // face is .76 of the way out from the rim and .61 of the way to the ball; .51
 // from the rim stood and .66 going, the ball no more than .54 in front of him.
 // Ours .95 in front of him, and the rim as often as not.) The ball coming at
-// him, he turns to it; it his to guard, all the way. (By film only: a man by
-// hand stands as he did.)
-const GUARDS_OUT = 0.76;
+// him, he turns to it; it his to guard, all the way. And a man told whom he
+// guards does it (see aims.ts), as long as it is a man without the ball: one
+// told nothing turns to the ball, as anybody watching it does.
+const GUARDS_OUT = 0.62;
 const GUARDS_BALL = 0.61;
-const GUARDS_NEAR = [5, 12] as const;
+const GUARDS_NEAR = [4, 9] as const;
 // (Right under the rim, out from it is no way at all.)
 const GUARDS_RIM = 6;
 const guardsFacing = (
@@ -4363,7 +4384,8 @@ const guardsFacing = (
 ): number => {
 	const to = angleTo(here, ball, fallback);
 	const side = sideAt(tl, tr, t);
-	if (!filmFor(tl) || side === undefined || side === tr.team) {
+	const his = filmFor(tl) ? 1 : side === tr.team ? 0 : guardsOff(tl, tr, t);
+	if (his <= 0 || side === undefined || side === tr.team) {
 		return to;
 	}
 	const { x, y } = here;
@@ -4376,13 +4398,101 @@ const guardsFacing = (
 	// (The rim behind him: the one the others go at.)
 	const ox = x - rimXAt(tl, side, t);
 	const oy = y - COURT_H / 2;
-	const w = ((1 - on) * GUARDS_OUT) / Math.max(GUARDS_RIM, Math.hypot(ox, oy));
+	const w =
+		(his * (1 - on) * GUARDS_OUT) / Math.max(GUARDS_RIM, Math.hypot(ox, oy));
 	return w <= 0 || far < 1e-3
 		? to
 		: Math.atan2(
 				oy * w + (by / far) * GUARDS_BALL,
 				ox * w + (bx / far) * GUARDS_BALL,
-			);
+			) +
+				his * (1 - on) * standsOwn(tl, tr, t);
+};
+// Whom he is told he is to guard, or screen, at t (see aims.ts): a pid, -1
+// nobody.
+const whomAt = (tr: Track, t: number, what: Aim[1]): number => {
+	const aims = tr.aims;
+	const k = aims ? aimAt(aims, t) : -1;
+	return k >= 0 && aims![k]![1] === what ? aims![k]![2] : -1;
+};
+// How much he is at guarding a man without the ball, 0 to 1: told whom, and
+// the ball theirs - in the hands of one of them, or on its way from one to
+// another. (A shot gone up, a ball loose: that is what he turns to, out of it
+// and back into it over GUARDS_LET ms.)
+const GUARDS_LET = 350;
+const guardsOff = (tl: CourtTimeline, tr: Track, t: number): number => {
+	if (whomAt(tr, t, "guard") < 0) {
+		return 0;
+	}
+	return smooth01(ballLately(tl, tr, t, GUARDS_LET));
+};
+// (How much of the last `ms` the ball was live and one of theirs' - or, nobody
+// said, in anybody's hands: from none of it to all, a little at a time, however
+// quickly it goes from one thing to the next.)
+const ballLately = (
+	tl: CourtTimeline,
+	tr: Track | undefined,
+	t: number,
+	ms: number,
+): number => {
+	let of = 0;
+	let till = t;
+	for (let i = ballIndexAt(tl, t); i >= 0 && till > t - ms; i--) {
+		const s = tl.ball[i]!;
+		const from = Math.max(t - ms, Math.min(till, s.t0));
+		if (tr ? theirBall(tl, tr, i) > 0 : s.kind === "hold") {
+			of += till - from;
+		}
+		till = from;
+	}
+	return of / ms;
+};
+// (Whether the ball is live and one of theirs' at its i'th segment, 1 or 0.)
+const theirBall = (tl: CourtTimeline, tr: Track, i: number): number => {
+	const pid = i < 0 || !liveSeg(tl.ball, i) ? -1 : whoseAt(tl, i, true);
+	const team = tl.tracks.get(pid)?.team;
+	return team !== undefined && team !== tr.team ? 1 : 0;
+};
+// (Whose it is at its i'th segment, a pid: whoever has it, or - on its way
+// between two of them, off the floor or straight there - whoever it is from,
+// or to. -1: nobody's.)
+const whoseAt = (tl: CourtTimeline, i: number, from: boolean): number => {
+	const s = tl.ball[i];
+	if (s?.kind === "hold") {
+		return s.dead ? -1 : s.pid;
+	}
+	if (s?.kind !== "fly") {
+		return -1;
+	}
+	const end = from ? s.from : s.to;
+	if ("pid" in end) {
+		return end.pid;
+	}
+	const next = tl.ball[from ? i - 1 : i + 1];
+	const there = next?.kind === "fly" ? (from ? next.from : next.to) : undefined;
+	return there && "pid" in there ? there.pid : -1;
+};
+// HIS OWN WAY OF STANDING TO IT. No two of them stand to the same ball alike, nor
+// one of them to two balls: a little more open, a little more closed (radians)
+// - his for as long as one man has it, and as it goes to the next he sets
+// himself anew while it is in the air: he moves his feet because the ball
+// moved. (The same men off film: half of them within 20 degrees of where the
+// ball and the rim have him, a fifth more than 42 off it.)
+const STANDS_OWN = 16 * DEG;
+const standsOwn = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const i = ballIndexAt(tl, t);
+	const s = tl.ball[i];
+	const own = (pid: number) =>
+		pid < 0 ? 0 : STANDS_OWN * bellOf(tr.pid + 0.37 * pid, 147);
+	const a = own(whoseAt(tl, i, true));
+	if (s?.kind !== "fly") {
+		return a;
+	}
+	const b = own(whoseAt(tl, i, false));
+	// (Off the floor on its way: set by the time it bounced.)
+	return "pid" in s.from
+		? a + (b - a) * smooth01((t - s.t0) / Math.max(1, s.t1 - s.t0))
+		: b;
 };
 // ANGLED TO HIS MAN. A man guarding the ball is hardly ever square to it: he
 // stands with his chest turned off it, one side of his man taken away - and
@@ -22077,6 +22187,14 @@ const EYES_LEAD = [1, 3, 5, 7, 9, 11, 13, 15] as const;
 // (His head's turn for that alone, nothing to look at, degrees: written by
 // lookToward.)
 let eyesRound = 0;
+// (How far his head comes round to what is `rel` degrees off the way his body
+// faces: as far as it goes, and less and less of it past his shoulder.)
+const headTo = (rel: number): number => {
+	const off = Math.abs(rel);
+	const reach =
+		off <= LOOK_BACK ? 1 : Math.max(0, (180 - off) / (180 - LOOK_BACK));
+	return Math.sign(rel) * Math.min(off, LOOK_MOST) * reach;
+};
 // His head's turn to the ball, as far as it goes (degrees).
 const lookToward = (
 	tl: CourtTimeline,
@@ -22109,6 +22227,8 @@ const lookToward = (
 	};
 	let was = ahead ? turned(0) : 0;
 	const n = ahead ? EYES_LEAD.length : 1;
+	const minds = ahead ? mindsHisMan(tl, tr, t, here) : 0;
+	const manYaw = mindsYaw;
 	for (let i = 0; i < n; i++) {
 		if (ahead) {
 			// (Turn on turn: spun round on it, further than half round, it is
@@ -22121,11 +22241,14 @@ const lookToward = (
 		eyesRound += Math.max(-LOOK_MOST, Math.min(LOOK_MOST, to)) / n;
 		if (b) {
 			const rel = (wrapAngle(b.yaw - yaw - round) * 180) / Math.PI;
-			const off = Math.abs(rel);
-			const reach =
-				off <= LOOK_BACK ? 1 : Math.max(0, (180 - off) / (180 - LOOK_BACK));
-			to += Math.sign(rel) * Math.min(off, LOOK_MOST) * reach * b.near;
-			a += off / n;
+			const ball = headTo(rel) * b.near;
+			to +=
+				minds > 0
+					? ball +
+						(headTo((wrapAngle(manYaw - yaw - round) * 180) / Math.PI) - ball) *
+							minds
+					: ball;
+			a += Math.abs(rel) / n;
 		}
 		front += Math.max(-LOOK_MOST, Math.min(LOOK_MOST, to)) / n;
 	}
@@ -22151,6 +22274,79 @@ const lookToward = (
 	return w > 0
 		? front + (side * GLANCE_MOST * b.near - front) * g * Math.min(back, w)
 		: front;
+};
+// HIS MAN, AND THE BALL. Guarding a man without it he has the two of them to
+// keep in sight: his eyes on the ball, and every so often - each man on his own
+// beat, never the same twice - over to his man to see he is still there
+// (MINDS_ON ms of it, over and back in MINDS_EASE each), and on him as he
+// picks up to go somewhere (MINDS_GOES, feet a second), MINDS_MOST of the way.
+// The ball on its way through the air, he watches that. Written to mindsYaw,
+// which way his man is (radians); said back, how much he looks there, 0 to 1.
+const MINDS_EVERY = 3200;
+const MINDS_ON = 1250;
+const MINDS_EASE = 450;
+const MINDS_GOES = [6, 12] as const;
+const MINDS_MOST = 0.7;
+const MINDS_PASS = 500;
+const MINDS_NEAR = [6, 16] as const;
+const MINDS_KEY = 43;
+let mindsYaw = 0;
+const mindsHisMan = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+): number => {
+	const screens = whomAt(tr, t, "screen");
+	const his =
+		screens >= 0 ? 1 : guardsOff(tl, tr, t) * (1 - guardsBall(tl, tr, t));
+	const man =
+		his > 0
+			? tl.tracks.get(screens >= 0 ? screens : whomAt(tr, t, "guard"))
+			: undefined;
+	if (!man) {
+		return 0;
+	}
+	whereAt(man, t);
+	mindsYaw = Math.atan2(wY - here.y, wX - here.x);
+	// (Told of him just now, or done with him in a moment: his head comes round
+	// to him, and off him, not thrown there.)
+	const aims = tr.aims!;
+	const on = aimAt(aims, t);
+	const told = Math.min(
+		smooth01((t - aims[on]![0]) / MINDS_EASE),
+		smooth01(((aims[on + 1]?.[0] ?? Infinity) - t) / MINDS_EASE),
+	);
+	if (screens >= 0) {
+		// (Off to screen him, it is him he looks at, as he gets near.)
+		const far = Math.hypot(wX - here.x, wY - here.y);
+		return (
+			MINDS_MOST *
+			told *
+			smooth01((MINDS_NEAR[1] - far) / (MINDS_NEAR[1] - MINDS_NEAR[0]))
+		);
+	}
+	const at = t / MINDS_EVERY + hash01(tr.pid, MINDS_KEY);
+	const k = Math.floor(at);
+	const ph =
+		(at - k) * MINDS_EVERY -
+		hash01(tr.pid, MINDS_KEY + 0.37 * k) * (MINDS_EVERY - MINDS_ON);
+	const look =
+		ph > 0 && ph < MINDS_ON
+			? smooth01(ph / MINDS_EASE) * smooth01((MINDS_ON - ph) / MINDS_EASE)
+			: 0;
+	const v = pacedOver(man, t, WATCH_DT);
+	const goes =
+		v < TIP_JUMP
+			? MINDS_MOST *
+				smooth01((v - MINDS_GOES[0]) / (MINDS_GOES[1] - MINDS_GOES[0]))
+			: 0;
+	const w = Math.max(look, goes);
+	if (w <= 0) {
+		return 0;
+	}
+	const free = smooth01(ballLately(tl, undefined, t, MINDS_PASS));
+	return w * free * his * told;
 };
 type Glance = { side: number; w: number };
 const glances = new WeakMap<Track, Map<number, Glance>>();
