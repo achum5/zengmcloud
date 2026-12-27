@@ -386,12 +386,15 @@ const rankOf = (j: DeepJob) => (j.turn?.first ? 0 : j.rank);
 const isCast = (j: DeepJob) => !!j.ask.castOnly;
 const firstJob = (casts: boolean, held = false) => {
 	let best: DeepJob | undefined;
+	// (Made beside a game being built, the heads' worker up already - but not
+	// before the casts it is up for: see smallAhead.)
+	const castsLeft = [...deepJobs, ...going].some((j) => isCast(j) && !j.ahead);
 	for (const j of deepJobs) {
 		if (
 			isCast(j) !== casts ||
 			j.signal?.aborted ||
 			(holds > 0 && !casts && rankOf(j) > 0) ||
-			(held && !j.turn?.first) ||
+			(held && !j.turn?.first && (castsLeft || j.ahead !== "beside")) ||
 			(j.ahead === "idle" && (buildingNow() || (casts && headsAheadHeldNow())))
 		) {
 			continue;
@@ -554,7 +557,11 @@ const begin = (job: DeepJob) => {
 			going.delete(job);
 			job.resolve(deep);
 			deepNext();
-			if (going.size === 0 && (deepJobs.length === 0 || heldHere())) {
+			if (
+				going.size === 0 &&
+				!deepJobs.some((j) => j.ahead === "beside") &&
+				(deepJobs.length === 0 || heldHere())
+			) {
 				headsDone();
 			}
 		});
