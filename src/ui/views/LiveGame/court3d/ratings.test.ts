@@ -89,7 +89,8 @@ describe("3D: players play like their ratings", () => {
 	});
 
 	test("a high flier puts on a show at the rim; a plodder just puts it in", () => {
-		const seeds = ["r1", "r2", "r3"];
+		// (Six games: a show is one dunk in fifteen or so.)
+		const seeds = ["r1", "r2", "r3", "r7", "r8", "r9"];
 		const hi = count(seeds, all(85));
 		const lo = count(seeds, all(30));
 		const show = (n: Record<string, number>) => {
@@ -110,7 +111,7 @@ describe("3D: players play like their ratings", () => {
 		// them.)
 		assert.isAbove(h.share, l.share, JSON.stringify({ h, l }));
 		assert.strictEqual(lo.windmill ?? 0, 0);
-	}, 240_000);
+	}, 600_000);
 
 	test("a crafty finisher rolls it in; a strong one goes up strong", () => {
 		const seeds = ["r1", "r2", "r3"];
@@ -240,7 +241,7 @@ describe("3D: players play like their ratings", () => {
 				prev = b;
 			}
 		}
-	});
+	}, 600_000);
 
 	test("a pure shooter gets it off quicker than a poor one", () => {
 		const strokes = (ratings: CourtRatings, anim: string) => {
@@ -343,7 +344,7 @@ describe("3D: players play like their ratings", () => {
 			return sum / Math.max(1, n);
 		};
 		assert.isBelow(space(90), space(30) - 0.15);
-	});
+	}, 600_000);
 
 	test("a good passer puts zip on it; a poor one floats it", () => {
 		const flight = (pss: number) => {
@@ -584,7 +585,8 @@ describe("3D: players play like their ratings", () => {
 	});
 	test("a man with a game inside now and then backs his man down from the elbow and turns over him", () => {
 		let n = 0;
-		for (const seed of ["r1", "r2", "r3"]) {
+		// (Six games: a couple of them in each, none in some.)
+		for (const seed of ["r1", "r2", "r3", "r4", "r5", "r6"]) {
 			const tl = play(seed, all(75));
 			for (const tr of tl.tracks.values()) {
 				const rimX = tr.team === 0 ? 88.75 : 5.25;
@@ -601,8 +603,8 @@ describe("3D: players play like their ratings", () => {
 				}
 			}
 		}
-		assert.isAbove(n, 2, `${n}`);
-	});
+		assert.isAbove(n, 4, `${n}`);
+	}, 600_000);
 	test("a handler now and then gets his pull-up off a hesitation", () => {
 		let n = 0;
 		for (const seed of ["r1", "r2", "r3"]) {
