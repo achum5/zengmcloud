@@ -93,6 +93,7 @@ import { FACE_LIFT } from "../sculpt.ts";
 import { CARD_LOOK_MS, lookAfter } from "../resolution.ts";
 import { type Lamps, LIT_FACE } from "../lamps.ts";
 import { keyWay } from "../meshOcclude.ts";
+import { OWN_KIT } from "../ownKit.ts";
 import { BufRing } from "./bufRing.ts";
 import { glForced } from "../sculptGl.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
@@ -1168,7 +1169,8 @@ export const prepGpu = (
 	// Who shows in the floor (his shadows, his reflection) - not a man sat
 	// down, nor the four at the table - and who has a pool of shadow round
 	// his feet (not those four).
-	const matte = !!f.venue?.room && !f.venue.court;
+	const open = f.venue?.casts;
+	const matte = !!f.venue?.room && !f.venue.court && !open;
 	const shines = new Set<ManReady>();
 	const pooled = new Set<ManReady>();
 	// (One of a scene's crowd of its own - see CrewMember.extra - whose head
@@ -1807,11 +1809,14 @@ export const prepGpu = (
 				// (Under a room's rows of lamps, none to speak of: the pool
 				// round his feet alone.)
 				man.castA =
-					shines.has(man) && lift < 1 && !f.venue?.room
-						? CAST_ALPHA * (1 - lift)
+					shines.has(man) && lift < 1 && (!f.venue?.room || open)
+						? (open?.alpha ?? CAST_ALPHA) * (1 - lift)
 						: 0;
 				for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
-					man.cast.set(castOf(cam, man.here, man.ground, lean, run), k * 2);
+					man.cast.set(
+						open?.ways[k] ?? castOf(cam, man.here, man.ground, lean, run),
+						k * 2,
+					);
 				}
 			}
 			shareFaces(
@@ -1867,7 +1872,7 @@ export const prepGpu = (
 				);
 				gl.enable(gl.DEPTH_TEST);
 				// (Under test, neither: see bench.ts.)
-				if (cut !== "under" && !plain && shines.size > 0) {
+				if (cut !== "under" && !plain && shines.size > 0 && !open) {
 					shineOn(g, true, onceOf());
 				}
 				lap("under", "shine");
@@ -1876,7 +1881,7 @@ export const prepGpu = (
 				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 				gl.depthMask(true);
 				gl.depthFunc(gl.NOTEQUAL);
-				if (!f.venue?.room && cut !== "under") {
+				if ((!f.venue?.room || open) && cut !== "under") {
 					// (A game drawn plainly, their reflections with them.)
 					drawCasts(
 						gl,
@@ -2272,7 +2277,7 @@ export const prepGpu = (
 				gl.clearStencil(0);
 				gl.clear(gl.STENCIL_BUFFER_BIT);
 				// (Not over the heads in front, if he is sat among them.)
-				if (!matte && !plain && !among) {
+				if (!matte && !plain && !among && !open) {
 					shineOn(g, false, once);
 				}
 				lap("under", "shine");
@@ -2291,7 +2296,7 @@ export const prepGpu = (
 					// (Cleared only where the depth may be written.)
 					gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 					gl.depthFunc(gl.NOTEQUAL);
-					if (!f.venue?.room) {
+					if (!f.venue?.room || open) {
 						drawCasts(gl, g, rows);
 					}
 					gl.depthMask(false);
@@ -2406,6 +2411,7 @@ export const prepGpu = (
 									...(man.marks ? { marks: man.marks } : {}),
 									...(man.look.champCap ? { cap: man.look.champCap } : {}),
 									...(man.face && { face: man.face.face }),
+									...(man.look.own && { own: man.look.own }),
 								},
 							]
 						: [];
@@ -2423,6 +2429,14 @@ export const prepGpu = (
 							LOOK.shade && !g.unshaded ? g.bones : null,
 							(marks) => marksOn(gl, g, marks),
 							coarseHere() ? PHONE_HEADS : Infinity,
+						);
+						OWN_KIT?.onHeads(
+							gl,
+							heads,
+							m,
+							f.venue?.tint ?? WHITE,
+							LOOK.light,
+							LOOK.shade && !g.unshaded ? g.bones : null,
 						);
 						// Their hair, for those whose heads were built bald for
 						// it (see hair3d.ts).

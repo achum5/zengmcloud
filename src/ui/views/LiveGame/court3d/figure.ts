@@ -23,6 +23,7 @@ import type {
 	Profile,
 } from "./faces.ts";
 import type { KitArt } from "./kitArt.ts";
+import type { OwnFit } from "./ownKit.ts";
 import { capBack, capSide, type Cap } from "./cap.ts";
 import { cutTo, type Cut } from "./cut.ts";
 import {
@@ -239,6 +240,9 @@ export type Look = {
 	kitArt?: KitArt;
 	gear?: Gear;
 	outfit?: Outfit;
+	// Another sport's uniform, made as cloth of its own (see ownKit.ts), in
+	// place of a jersey and shorts.
+	own?: OwnFit;
 	skin: string;
 	hair: string;
 	// How his hair sits on the back of his head (short, if unsaid), and its

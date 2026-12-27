@@ -72,6 +72,7 @@ import {
 import type { ShoeArt } from "../shoeArt.ts";
 import { wearDrop, wearsDraw, type WearsGl, wearsOnto } from "./headWear.ts";
 import { HEAD_OF } from "../meshOcclude.ts";
+import type { OwnFit } from "../ownKit.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import {
 	attrib,
@@ -2225,6 +2226,8 @@ export type HeadDrawn = {
 	cap?: HeadDeep["cap"];
 	// The marks on his headband (see gearMarks.ts).
 	marks?: ShoeArt;
+	// His sport's own uniform, what goes on his head with it (see ownKit.ts).
+	own?: OwnFit;
 };
 const capOf = (head: HeadDrawn) => head.cap ?? head.deep.cap;
 // (Which of his meshes so big round a head is drawn with: one made small has
@@ -2637,7 +2640,7 @@ export const headsDeepDraw = (
 		ownOne(own, k, "uHeat", head.heat);
 		ownPut(own, k, "uRig", head.face ?? rigAtRest(head.deep.rig));
 		ownInt(own, k, "uMRow", head.row);
-		ownInt(own, k, "uCap", capOf(head) ? 1 : 0);
+		ownInt(own, k, "uCap", capOf(head) || head.own?.helmet ? 1 : 0);
 		draws.push({
 			k,
 			vao: lod.vao,

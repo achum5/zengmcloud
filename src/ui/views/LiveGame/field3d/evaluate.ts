@@ -1491,8 +1491,9 @@ const BLEND_MOST_MS = Math.max(SETTLE_MS, STOOD_MS);
 const SCOOP_IN_MS = 100;
 // (Up out of his stance at the snap and off: quickly - not slow to come
 // up, swung round still down in it - most of the way up at once, and
-// settled into his stride at the last; see intoOf.)
-const UP_MS = 240;
+// settled into his stride at the last; see intoOf. No quicker than a man can:
+// in 240, till 2026-12-27, his helmet came up at 27 feet a second.)
+const UP_MS = 400;
 const offTheSnap = (l: Leg, prev: Leg | undefined) =>
 	prev !== undefined &&
 	DOWN.has(prev.move as Move) &&

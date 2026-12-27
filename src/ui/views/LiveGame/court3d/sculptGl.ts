@@ -65,6 +65,7 @@ import {
 } from "./shoeArt.ts";
 import { SHOE_LONG } from "./shoeLook.ts";
 import { SHOE_GLSL } from "./shoeLook.ts";
+import { OWN_KIT } from "./ownKit.ts";
 import { STAFF_GARB, STAFF_PAINT, STAFF_TIE } from "./staffWear.ts";
 import {
 	STREET_BOTTOM_GARB,
@@ -3172,6 +3173,9 @@ export const paintParams = (
 	col(U.C_STRIPES, pal.stripes);
 	col(U.C_SIDES, pal.sides);
 	col(U.C_LAPEL, pal.lapel);
+	if (look.own && !outfit && !look.street) {
+		OWN_KIT?.params(look.own, (name, a, b1, c, d) => set(U[name], a, b1, c, d));
+	}
 	set(U.PN_R, b.pn[0].f, b.pn[0].s, b.pn[0].u);
 	set(U.PN_L, b.pn[1].f, b.pn[1].s, b.pn[1].u);
 
