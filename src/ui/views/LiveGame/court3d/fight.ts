@@ -194,6 +194,14 @@ export const ACROSS_MOST = 20.3;
 // costly as a kick NBA hands seldom give it.)
 const GOES = 6.5;
 const GOES_OFF = 3;
+// IT GOES TO HIM, NOT HE TO IT. It is his because a hand sent it his way: the
+// farther out he is, the harder it came - 3.7 ft/s of ground at the median to
+// a man of the shooter's side inside 8 ft, 7.6 to one 12-18 ft out, 13.5 to
+// one farther (251 of them, SportVU 2015-16, 81 games) - and he comes in for
+// it 0 to 2 ft at the median from any of those. (With every hand knocking it
+// alike, ours ran in 9 ft from out there.) The softer the hand, the more of
+// this he comes (ft).
+const COMES = 4;
 // The time it takes him at the least (s): up off the floor for it (with the
 // rest of them, a beat behind), or only his hands up to it. And how high he
 // goes (ft).
@@ -315,6 +323,7 @@ export const looseTo = (
 	const d = Math.sqrt(dx * dx + dy * dy);
 	const ux = d > 0.1 ? dx / d : 1;
 	const uy = d > 0.1 ? dy / d : 0;
+	const comes = COMES * (1 - tap.across / ACROSS_MOST);
 	let best: Loose | undefined;
 	// Knocked this fast across, and up: where that has him, and the cost.
 	const look = (
@@ -330,11 +339,16 @@ export const looseTo = (
 		if (vz < VZ[0] || vz > VZ[1]) {
 			return;
 		}
-		// As far toward him as NBA hands knock it, if he is that far off - at
-		// the least far enough that he gets to it.
+		// As far toward him as NBA hands knock it, if he is that far off - and
+		// all but the last few feet to him however far off he is, as hard as a
+		// hand can (see COMES) - at the least far enough that he gets to it.
 		const near = Math.max(0.6, d - f);
+		const hard = Math.max(
+			tap.across,
+			Math.min(ACROSS_MOST, (near - comes) / over),
+		);
 		const far = Math.max(
-			Math.min(near, tap.across * over),
+			Math.min(near, hard * over),
 			Math.min(near, near - GOES * s),
 		);
 		const v = far / over;
@@ -353,7 +367,7 @@ export const looseTo = (
 		const goes = Math.abs(d - far - f) / s;
 		let cost =
 			Math.abs(vz - tap.up) / UP_OFF +
-			Math.abs(v - tap.across) / ACROSS_OFF +
+			Math.abs(v - hard) / ACROSS_OFF +
 			Math.max(0, goes - GOES) / GOES_OFF;
 		if (best && cost >= best.cost) {
 			return;

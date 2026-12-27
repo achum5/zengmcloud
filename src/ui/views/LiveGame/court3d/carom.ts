@@ -40,18 +40,19 @@ const FAR = [
 	[4.8, 6.4, 7.5, 8.8, 9.4, 9.9, 10.4, 11.1, 11.9, 13, 13.9],
 	[4.8, 7.6, 8.4, 9.1, 9.5, 10.1, 10.7, 11.1, 11.9, 13.1, 14.8],
 ];
-// One of the shooter's own side (401): a little farther out than one of
+// One of the shooter's own side who does not go straight back
+// up with it (323; those are FAR_UP's): a little farther out than one of
 // theirs as far from the rim as he is. Theirs are in there first, and he gets
 // the ones that come out to him, or over them.
 // prettier-ignore
 const FAR_OWN = [
-	[1, 1.7, 2.3, 2.6, 3, 3.5, 4.1, 4.6, 5.6, 6.3, 8.2],
-	[1.4, 2.3, 2.6, 3.2, 3.7, 4.3, 4.9, 5.5, 6.5, 7.5, 10.2],
-	[1.5, 2.5, 2.8, 3.5, 4.2, 5.2, 5.8, 6.8, 8.2, 9.8, 10.9],
-	[2, 3.3, 4.1, 5, 5.8, 6.5, 7.2, 7.7, 8.6, 10.2, 12.4],
-	[2.1, 3.5, 4.7, 5.8, 6.7, 7.4, 8.3, 9.1, 10.2, 11, 12.7],
-	[3.8, 5.7, 7.4, 8.5, 9.1, 9.7, 10.2, 11.1, 11.8, 12.3, 14],
-	[4.4, 7.6, 8.4, 9.1, 9.5, 10.1, 10.7, 11.1, 11.8, 13.1, 14.8],
+	[1, 1.6, 2.3, 2.6, 3.1, 3.5, 4.1, 4.7, 5.7, 6.5, 8.5],
+	[1.2, 2.3, 2.6, 3.4, 3.8, 4.6, 5.4, 5.7, 7.1, 8.2, 10.9],
+	[1.5, 2.4, 2.8, 3.5, 5.1, 5.7, 6.7, 7.3, 8.7, 10, 11.3],
+	[2.3, 3, 4.5, 5.4, 5.9, 6.6, 7.1, 8.2, 9.2, 10.4, 12.8],
+	[2.6, 3.4, 4.6, 5.7, 7.2, 7.9, 8.4, 9.4, 10.4, 11, 12.9],
+	[4.1, 5.5, 7.3, 8.6, 9.1, 9.7, 10.4, 11.1, 11.8, 12.8, 14.1],
+	[4.2, 7.4, 8.3, 9.1, 9.4, 9.9, 10.6, 11.1, 11.8, 13.2, 14.9],
 ];
 // Knocked loose by a hand before he has it (1,244, see fight.ts): where the
 // hands are, wherever he is. It is the hand that gets it out to a man 20 ft
