@@ -4950,6 +4950,40 @@ test("help on either stride keeps a clear moving cut connected to the pull-up", 
 	}
 });
 
+test("build speed through a cut before help arrives, then brake into pickup", () => {
+	const create = () => track([
+		{ ...run(0, 3500, 58, 32), anim: "dribble", v1: 16 },
+		{ ...run(3500, 5200, 32, 22), anim: "dribble", v0: 16, v1: 4.8 },
+	]);
+	const free = create();
+	throughDrives(new Map([[1, free]]));
+	const crossing = free.moves[0]!.t0 + 600;
+	const x = spotAt(free, crossing).x;
+	const help = track([{
+		...run(crossing - 600, crossing + 600, x, x), anim: "shuffle",
+		from: { x, y: 14 }, to: { x, y: 26 },
+	}]);
+	help.team = 1;
+	help.pid = 2;
+	const drive = create();
+	const tracks = new Map([[1, drive], [2, help]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const first = drive.moves[0]!;
+	assert.strictEqual(first.t1, free.moves[0]!.t1);
+	assert.strictEqual(first.v1, 16);
+	const duration = first.t1 - first.t0;
+	assert.isAbove(duration, runMs(26, 16, 0, 1, 16));
+	assert.isAbove(26000 / duration, 11);
+	for (let t = crossing - 600; t <= crossing + 600; t++) {
+		const a = spotAt(drive, t);
+		const b = spotAt(help, t);
+		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+	}
+	assert.isBelow(first.t0, free.moves[0]!.t0);
+	assert.deepEqual(drive.moves[1], free.moves[1]);
+	assert.strictEqual(throughDrives(tracks), 0);
+});
+
 for (const speed of [5.7, 16]) {
 	test(`advance a ${speed} ft/s cut to beat rotating help without moving pickup`, () => {
 		const create = () => track([

@@ -4709,7 +4709,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					return false;
 				}
 				const exit = v1 ?? 0;
-				const duration = runMs(len(leg), Math.max(FAST_DRIVE, exit), 0, 1, exit);
+				// The cut speed is an endpoint, not a minimum cruising speed.
+				// Search for the latest clear acceleration into a fast cut.
+				const duration = runMs(len(leg), FAST_DRIVE, 0, 1, exit);
 				// A late possession or plant can rule out the slowest fast
 				// drive while still leaving a faster path between rotations.
 				const earliest = leg.t0 + DRIVE_SLACK;
@@ -4725,10 +4727,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					return false;
 				}
 				const fit = runShape(len(leg), duration / 1000, 0, exit);
-				if (fit.v1 !== exit || fit.vc < FAST_DRIVE - 1e-6) {
-					return false;
-				}
-				const launch = fastStart > earliest && launchClear(fastStart)
+				const launch = exit <= FAST_DRIVE && fastStart > earliest &&
+					fit.v1 === exit && fit.vc >= FAST_DRIVE - 1e-6 && launchClear(fastStart)
 					? fastStart
 					: findDriveLaunch(len(leg), 0, exit, t1, lower, starts[q]!,
 						t =>
