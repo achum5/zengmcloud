@@ -84,8 +84,10 @@ const LEAST = 350;
 // as far off as it ever does. And this near as he leaves the floor, up off it.
 const HAND_FT = 8;
 const HAND_SURE = 5.5;
+// (On the run out at him it is on its way up from this far off.)
+const HAND_FROM = 11.5;
 const HAND_FAR = 0.5;
-const HAND_NEAR = 0.88;
+const HAND_NEAR = 0.84;
 const LEAP_FT = 6.5;
 // (Or he will be, going as he is, this much on, ms: no more than this, ft,
 // farther off.)
@@ -96,13 +98,18 @@ const ON_HIM_FT = 4;
 // The share who leave the floor (a poor defender, and that much more a sharp
 // one), how high, and the arm on its way up this long before (ms): at a run,
 // reached up at the ball as he comes.
-const OUT_LEAP: [number, number] = [0.5, 0.35];
-const OUT_FT = 1.15;
+const OUT_LEAP: [number, number] = [0.74, 0.22];
+const OUT_FT = 0.55;
 const OUT_BEFORE = 280;
 // The latest he goes up at it, after it has gone, and has a hand up at it (ms).
 const LEAP_LATE = 160;
 // (And this much sooner than he would be, if his way is evener then, ms.)
 const LEAP_EARLY = 100;
+// (Off his best moment for it by this, ms, is as bad as his way turned or braked
+// by 1 ft/s. The top of his leap, this long after the ball goes, ms.)
+const LEAP_OFF = 40;
+const LESS = 0.6;
+const LEAP_TOP: [number, number] = [-70, 60];
 const HAND_LATE = 330;
 // Up in the air a man goes on as he was: his way there turned or braked more
 // than this (ft/s) while he would be up, he stays on his feet.
@@ -111,7 +118,14 @@ const AIR_TURN = 4.5;
 const LOOK_ON = 5;
 // (Looked at this often, ms, from this long before it goes.)
 const LOOK_MS = 40;
-const LOOK_FROM = 420;
+const LOOK_FROM = 640;
+// OUT AT THE BALL (see contestOnto in evaluate.ts), a hand goes from this far
+// from the rim on (feet): any nearer, a man in the way goes straight up.
+const AIM_FROM = 8;
+// His hand is on its way up by this long before it is let go of (ms) if he is
+// near enough by then, whenever he leaves the floor: a sharp defender's, and
+// that much less a poor one's.
+const HAND_BY: [number, number] = [480, 110];
 // What is left of a box-out after, to be worth going back to (ms).
 const LEAST_LEFT = 300;
 
@@ -210,7 +224,8 @@ const upInClose = (tr: Track, f: Finish, iq: number, jmp: number) => {
 		return undefined;
 	}
 	const beat = Math.round(release / 11);
-	if (hash01(tr.pid * 7 + 3, beat) > HANDS_UP) {
+	const hands = gone(S, rim) >= AIM_FROM ? HAND_NEAR : HANDS_UP;
+	if (hash01(tr.pid * 7 + 3, beat) > hands) {
 		return undefined;
 	}
 	const chasing = isChasing(P0, S0, rim);
@@ -264,7 +279,7 @@ const upOut = (
 		}
 		const d = gone(P, S);
 		near = Math.min(near, d);
-		if (d <= HAND_FT) {
+		if (d <= HAND_FROM) {
 			hand ??= t;
 		}
 		if (leap === undefined && d <= LEAP_FT + LEAP_RUN) {
@@ -279,7 +294,7 @@ const upOut = (
 			}
 		}
 	}
-	if (hand === undefined || (!nearest && near > ON_HIM_FT)) {
+	if (hand === undefined || near > HAND_FT || (!nearest && near > ON_HIM_FT)) {
 		return undefined;
 	}
 	const beat = Math.round(release / 11);
@@ -293,32 +308,43 @@ const upOut = (
 	const his = hash01(tr.pid * 7 + 2, beat);
 	// (With him, or as he gets there.)
 	const late = up + BEAT[0] + (BEAT[1] - BEAT[0]) * his + (1 - iq) * POOR_LATE;
+	const by0 = release - HAND_BY[0] + HAND_BY[1] * (1 - iq);
 	const share =
 		(OUT_LEAP[0] + OUT_LEAP[1] * iq) * (chasing ? CHASING_SHARE : 1);
 	if (leap !== undefined && hash01(tr.pid * 7 + 1, beat) < share) {
-		const high =
+		const most =
 			OUT_FT * (0.7 + 0.6 * jmp) * (0.8 + 0.35 * hash01(tr.pid * 7 + 4, beat));
-		// (Off the floor where his way is straightest and most even for as long
-		// as he is up: a man going up at a shot does it out of his run, and
-		// pulls up or turns once he is down.)
-		let at: number | undefined;
-		let least = AIR_TURN;
+		// (At the top of it as the ball goes, a poor defender a beat after - and
+		// near then, off the floor where his way is straightest and most even
+		// for as long as he is up: a man going up at a shot does it out of his
+		// run, and pulls up or turns once he is down.)
+		// (His way too uneven for all of that, a smaller hop.)
+		const top = LEAP_TOP[0] + (LEAP_TOP[1] - LEAP_TOP[0]) * his;
 		const last = release + LEAP_LATE;
-		for (let t = Math.max(late - LEAP_EARLY, leap); t <= last; t += LOOK_MS) {
-			const v0 = goingAt(tr, t);
-			const v1 = goingAt(tr, t + airOf(high));
-			const turn = v0 && v1 ? gone(v0, v1) : Infinity;
-			if (turn < least) {
-				least = turn;
-				at = t;
+		for (const high of [most, most * LESS, most * LESS * LESS]) {
+			const air = airOf(high);
+			const best = release + top + (1 - iq) * POOR_LATE - air / 2;
+			let at: number | undefined;
+			let least = Infinity;
+			for (let t = Math.max(best - LEAP_EARLY, leap); t <= last; t += LOOK_MS) {
+				const v0 = goingAt(tr, t);
+				const v1 = goingAt(tr, t + air);
+				const turn = v0 && v1 ? gone(v0, v1) : Infinity;
+				const cost = turn + Math.abs(t - best) / LEAP_OFF;
+				if (turn < AIR_TURN && cost < least) {
+					least = cost;
+					at = t;
+				}
+			}
+			if (at !== undefined) {
+				const before = Math.max(OUT_BEFORE, at - Math.max(by0, hand));
+				return { at, high, before, chasing };
 			}
 		}
-		if (at !== undefined) {
-			return { at, high, before: OUT_BEFORE, chasing };
-		}
 	}
+	const from = Math.min(late - OUT_BEFORE, by0);
 	return {
-		at: Math.max(late, hand + OUT_BEFORE),
+		at: Math.max(from, hand) + OUT_BEFORE,
 		high: 0,
 		before: OUT_BEFORE,
 		chasing,
@@ -358,27 +384,28 @@ const goUp = (
 	}
 	const iq = level(tr.pid, ["diq"]) ?? 0.5;
 	const jmp = level(tr.pid, ["jmp"]) ?? 0.5;
-	const his = out ? upOut(tr, f, iq, jmp, nearest) : upInClose(tr, f, iq, jmp);
-	if (!his) {
-		return;
-	}
-	// (Already up at it, or on his way down from it as it goes.)
+	// (Up at it already, or on his way down from it as it goes.)
 	const old = tr.acts.filter(
 		(a) => CONTESTS.has(a.anim) && a.t1 > release - 500 && a.t0 < release + 700,
 	);
+	const his = out ? upOut(tr, f, iq, jmp, nearest) : upInClose(tr, f, iq, jmp);
+	if (!his) {
+		// (Out on the floor, who does is settled here: a man laid out to go up
+		// at it, who after all is not one to, stands and watches it.)
+		if (out && old.length > 0) {
+			tr.acts = tr.acts.filter((a) => !old.includes(a));
+		}
+		return;
+	}
+	const aim = gone(S, rim) >= AIM_FROM ? { aim: release } : undefined;
 	if (
+		!out &&
 		old.some((a) => {
 			const at = a.jump && a.t0 + a.jump[0] * (a.t1 - a.t0);
 			return at !== undefined && at > up - 200 && at < up + 100;
 		})
 	) {
-		if (out) {
-			tr.acts = tr.acts.map((a) =>
-				old.includes(a) && a.look
-					? { ...a, look: lookOut(tr, S, release, a.t1) }
-					: a,
-			);
-		}
+		tr.acts = tr.acts.map((a) => (old.includes(a) ? { ...a, ...aim } : a));
 		return;
 	}
 	const beat = Math.round(release / 11);
@@ -459,6 +486,7 @@ const goUp = (
 				}
 			: {}),
 		...(left ? { mirror: true as const } : {}),
+		...aim,
 	});
 	acts.sort((a, b) => a.t0 - b.t0);
 	tr.acts = acts;

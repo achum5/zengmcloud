@@ -258,6 +258,7 @@ import {
 	skeleton,
 	type Skeleton,
 	standingReach,
+	STRETCH,
 	type AnimName,
 	type DribbleMove,
 	EMBRACE,
@@ -442,7 +443,7 @@ import {
 	upPace,
 } from "./runOut.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
-import { PUT_MS } from "./withinShot.ts";
+import { clipTill, PUT_MS } from "./withinShot.ts";
 import {
 	overBy,
 	overPace,
@@ -628,9 +629,13 @@ export type Act = {
 	// made dunk's hang on the rim over only as long as his swing under it
 	// lets him hold on.
 	clock?: [number, number][];
-	// A tip: the ball his hand goes up to meet, and over the act how far
-	// his hand is on its way to it (0 to 1).
-	tap?: { at: Pt3; w: [number, number][] };
+	// A tip: where his wrist is as his hand meets the ball up there, and over
+	// the act how far his hand is on its way to it (0 to 1).
+	// (Of a man this tall, inches: his jump worked out for that.)
+	tap?: { at: Pt3; w: [number, number][]; inches: number };
+	// Up at a shot out on the floor: when it is let go of (ms). His hand goes
+	// at where the ball leaves the shooter's (see contestOnto in evaluate.ts).
+	aim?: number;
 	// Losing his feet, from film (see balance.ts): how he goes, the way he
 	// faced as it began.
 	fell?: Fell;
@@ -930,6 +935,9 @@ export type BallSeg = (
 			// Whom it goes off as it gets there, until he is where he ends up
 			// (see knockedOff.ts).
 			off?: OffHim;
+			// Up in the air there, whose hand is on it: tipped on from there,
+			// not going on by.
+			by?: number;
 	  }
 	| {
 			kind: "bounce";
@@ -1836,16 +1844,37 @@ const BOARD_CARRY = 150;
 const BOARD_PACE = 7.5;
 // (Up off the floor at so much of what it hit it at.)
 const FLOOR_BACK = 0.7;
-// The jump ball: round the circle a step outside it (feet from the middle),
-// at these angles (degrees, from along the floor, the near sideline side
-// left open for the official, who throws it up facing the table) - the two
-// teams in turn - and one of each back this far, behind his own jumper.
-const TIP_RING = 8.2;
-const TIP_SLOTS: Record<Side, readonly number[]> = {
-	0: [40, -70, -155],
-	1: [-25, -110, 140],
-};
-const TIP_BACK = 13;
+// THE JUMP BALL, as NBA teams line up for it (measured off three tips on film).
+// The two who go up stand this far either side of the middle (feet), turned
+// about TIP_TURN from square to each other (degrees), each with the shoulder of
+// the hand he tips with to the ball, and that shoulder in line with it.
+const TIP_STANDS = 1.2;
+const TIP_TURN = [34, 50] as const;
+const TIP_SHOULDER = 0.4;
+// Two of each team wait on the circle, a man of either side by side at the near
+// edge of it and at the far edge: so far out, and so far to his own side.
+const TIP_PAIRS = 7.7;
+const TIP_BESIDE = { near: 2.1, far: 1.55 };
+// And its two smallest are back in their own half for it, one behind the
+// other: so far back, and so far off the middle of the floor.
+const TIP_GUARDS = [
+	{ back: 14, off: -2.2 },
+	{ back: 24.5, off: 2.6 },
+] as const;
+// (Give or take this much each, feet.)
+const TIP_ABOUT = 0.35;
+// Set out there, all of them, this long before it goes up (ms) - and the
+// official has had it in his hands this long.
+const TIP_SET = 1000;
+const TIP_HAS = 1750;
+// How long after they are out there each is down in his stance, and out of it
+// again as it is tipped.
+const TIP_DOWN = [150, 1100] as const;
+const TIP_UP = [-140, 60] as const;
+// And how long after that each is off, whichever way that sends him: no hurry
+// about it, the ball watched into the hands of the man it is going to first
+// (most of them a second or so after it, on film).
+const TIP_OFF = [450, 1600] as const;
 // These places, one for each of these men, in their order: the way round
 // that has them walk the least between them.
 const nearestPlaces = (men: Pt[], places: Pt[]): Pt[] => {
@@ -1869,26 +1898,58 @@ const nearestPlaces = (men: Pt[], places: Pt[]): Pt[] => {
 	}
 	return best?.to ?? [];
 };
-// THE TOSS: as high as the ball goes (its middle, feet) - where the man
-// who wins it meets it, his hand on it just under its middle (TIP_UNDER)
-// and this far round it from its middle (TIP_HAND), away from where he
-// sends it; how high a typical player jumps to get his hand there, and how
-// much less the man who loses it gets up. Over the tip, how far his hand
-// is on its way to it.
-const TIP_TOP = 10.4;
-const TIP_UNDER = 0.6;
-const TIP_HAND = 0.55;
-const TIP_LEAP = (() => {
-	const b = bodyOf();
-	return TIP_TOP - TIP_UNDER - (standingReach(b) - b.handR * 2.2) + 0.15;
-})();
-const TIP_SHORT = 0.5;
+// THE TOSS: out of the official's hand at TIP_HELD (the ball's middle, feet)
+// straight up, and just over the top of it, TIP_MS on, the man who wins it has
+// his hand on it at TIP_TOP - his wrist TIP_WRIST under its middle, on the side
+// away from where he sends it (TIP_FAR). Up off the floor as high as his own
+// reach needs for that; the other man, no better a jumper than TIP_BEST, his
+// hand TIP_SHORT short of it.
+const TIP_HELD = 7;
+const TIP_MS = 560;
+const TIP_TOP = 10.2;
+const TIP_WRIST = 0.45;
+const TIP_FAR = 0.15;
+const TIP_BEST = 2.8;
+const TIP_SHORT = 0.4;
+// (How far into the move he is then: see poses.ts `tip`.)
+const TIP_TOPS = 0.49;
+// How high a man of this height has to go for his hand to be there: the
+// shoulder of it so far under it that his arm just gets there, straight - him
+// stood at `P`, turned that way (radians), his left hand's if that is his.
+const tipLeapOf = (
+	inches: number,
+	P: Pt,
+	yaw: number,
+	left: boolean,
+	to: Pt3,
+): number => {
+	const b = bodyOf(inches);
+	const sh = skeleton(b, poseAt("tip", TIP_TOPS)).armR.root;
+	const s = left ? -sh.s : sh.s;
+	const c = Math.cos(yaw);
+	const n = Math.sin(yaw);
+	const across = dist(to, {
+		x: P.x + sh.f * c + s * n,
+		y: P.y + sh.f * n - s * c,
+	});
+	const arm = (b.upper + b.fore) * (1 + STRETCH);
+	return to.z - sh.u - Math.sqrt(Math.max(0.1, arm * arm - across * across));
+};
+// He dips and pushes off for so long, and takes so long down in his legs as he
+// lands (ms) - up as long in between as gravity has him there. Over it, how far
+// his hand is on its way to the ball.
+const TIP_LOADS = 240;
+const TIP_LANDS = 260;
 const TIP_TAP: [number, number][] = [
-	[0.3, 0],
-	[0.46, 1],
-	[0.58, 1],
-	[0.74, 0],
+	[0.24, 0],
+	[0.42, 1],
+	[0.53, 1],
+	[0.68, 0],
 ];
+// Tipped back to the nearer of the two behind him, over so long (ms): he comes
+// this far over to it (feet).
+const TIP_PASS = 800;
+const TIP_MEETS = 2.2;
 // The man of theirs who goes up with him for it: from this near where he goes
 // up (feet) he goes up where he is; from as far as RIVAL_IN, he gets in a step
 // or two first - seeing it coming this long before (ms).
@@ -4361,6 +4422,7 @@ const WIDE_OPEN = 8;
 // as often as not on his left (see shootsLeft).
 const OWN_HAND = new Set<AnimName>([
 	"tip",
+	"tipSet",
 	"shoot",
 	"setShot",
 	"follow",
@@ -6203,9 +6265,13 @@ class Director {
 
 	// When the ball was won live, on a trip that starts at t.
 	private wonAt(team: Side, t: number): number {
+		// (A tip, as his hand was on it: not once it is caught.)
+		const b = this.beats.at(-1);
 		return Math.max(
 			t - RUN_OUT_STARTS + 1,
-			t - this.sinceChange(team, t) * 1000,
+			b?.type === "jumpBall"
+				? b.actionStart
+				: t - this.sinceChange(team, t) * 1000,
 		);
 	}
 
@@ -6220,13 +6286,17 @@ class Director {
 	// at the rim (`seen`), the ball gone the other way.
 	private offUp(
 		pid: number,
-		how: "board" | "steal",
+		how: "board" | "steal" | "tip",
 		who: "run" | "back",
 		// The team that has it now, whose way they all go.
 		team: Side,
 		won: number,
 		seen = won,
 	): number {
+		// (A tip they stood and watched, all of them: see TIP_OFF.)
+		if (how === "tip") {
+			return won + ownTime(pid, won, ...TIP_OFF, 2);
+		}
 		return Math.max(
 			seen,
 			won +
@@ -6253,7 +6323,7 @@ class Director {
 		team: Side,
 		t: number,
 		gap: number | undefined,
-		how: "board" | "steal",
+		how: "board" | "steal" | "tip",
 		seen: number | undefined,
 	) {
 		const won = this.wonAt(team, t);
@@ -9704,6 +9774,7 @@ class Director {
 		to: BallEnd,
 		dead = false,
 		off?: OffHim,
+		by?: number,
 	) {
 		this.pushBall({
 			kind: "fly",
@@ -9713,6 +9784,7 @@ class Director {
 			to,
 			...(dead ? { dead } : {}),
 			...(off ? { off } : {}),
+			...(by === undefined ? {} : { by }),
 		});
 		if ("pid" in to) {
 			this.holder = to.pid;
@@ -12645,7 +12717,7 @@ class Director {
 		t: number,
 		flatOut: boolean,
 		// (How it was won, if it was live.)
-		how: "board" | "steal" | undefined,
+		how: "board" | "steal" | "tip" | undefined,
 		// (How quick a trip up the floor it is, won in their own end - see
 		// runBack.)
 		u: number | undefined,
@@ -14056,11 +14128,20 @@ class Director {
 			// read off the rim: see getBack.)
 			// (Stopped since it was won, to bring somebody on: nobody's run out,
 			// and the men getting back all off as it is played again.)
-			if (phase === "loose") {
+			// (And off a tip, from as it is tipped - see TIP_OFF.)
+			if (phase === "loose" || phase === "tip") {
 				const b = this.beats.at(-1);
 				const live =
-					b?.type === "drb" || b?.type === "stl" || b?.type === "tov";
-				const how = b?.type === "drb" ? "board" : "steal";
+					b?.type === "drb" ||
+					b?.type === "stl" ||
+					b?.type === "tov" ||
+					b?.type === "jumpBall";
+				const how =
+					b?.type === "drb"
+						? "board"
+						: b?.type === "jumpBall"
+							? "tip"
+							: "steal";
 				const missed = b?.type === "drb" ? this.missedAt() : undefined;
 				const out = live && this.inBackcourt(team, handler);
 				this.getBack(
@@ -31671,47 +31752,64 @@ class Director {
 		let out = T;
 		let ready = T;
 		const there = new Map<number, number>();
+		const faces = new Map<number, Pt>();
+		const pairs: [pid: number, arrived: number][] = [];
+		let receiver = jumper;
 		for (const t of [0, 1] as const) {
 			const j0 = t === winnerTeam ? jumper : loser;
-			const atCircle = this.go(
-				j0,
-				{ x: c.x + side(t) * 1.3, y: c.y },
-				T,
-				WALK,
-				"walk",
-				attackDir(t),
-			);
-			this.lookAt(j0, atCircle, c);
+			const dir = attackDir(t);
+			// (His tipping hand's shoulder nearer the ball: turned to his left,
+			// a right-hander, the middle of him that much off the line.)
+			const hand = this.lefty(j0) ? -1 : 1;
+			const spot = {
+				x: c.x + side(t) * TIP_STANDS,
+				y: c.y - dir * hand * TIP_SHOULDER,
+			};
+			const atCircle = this.go(j0, spot, T, WALK, "walk", dir);
+			const [least, most] = TIP_TURN;
+			const turn =
+				((least + (most - least) * hash01(j0 * 13 + 5, 1)) * Math.PI) / 180;
+			faces.set(j0, {
+				x: spot.x + dir * Math.cos(turn) * 10,
+				y: spot.y - dir * hand * Math.sin(turn) * 10,
+			});
+			this.lookAt(j0, atCircle, faces.get(j0)!);
 			there.set(j0, atCircle);
 			ready = Math.max(ready, atCircle);
 			if (j0 === carrier) {
 				out = atCircle;
 			}
-			// Round the circle, a step outside it, the two teams in turn - the
-			// way the official backs out after the toss left clear - and the
-			// smallest man back behind his own jumper, in case it is lost.
+			// The two smallest back in their own half, one behind the other, and
+			// the two others on the circle, a man of theirs beside each of them.
 			const rest = this.slots(t)
 				.filter((p) => p !== j0)
 				.sort(
 					(a, b) => (this.rank.get(a) ?? 4) - (this.rank.get(b) ?? 4) || a - b,
 				);
+			const about = (pid: number, k: number) =>
+				(hash01(pid * 17 + k, 2) * 2 - 1) * TIP_ABOUT;
+			const guards = TIP_GUARDS.map(({ back, off }) => ({
+				x: c.x + side(t) * back,
+				y: c.y + dir * off,
+			}));
 			// (Each to the place nearest him, as they stand: nobody walks through
 			// the middle of it to one the other side.)
 			const places = [
-				{
-					x: c.x + side(t) * TIP_BACK,
-					y: c.y + (attacks(t) === 0 ? 2.5 : -2.5),
-				},
+				...guards.slice(0, rest.length),
 				...nearestPlaces(
-					rest.slice(1).map((pid) => this.posAt(pid, T)),
-					TIP_SLOTS[attacks(t)].map((a) => ({
-						x: c.x + Math.cos((a * Math.PI) / 180) * TIP_RING,
-						y: c.y + Math.sin((a * Math.PI) / 180) * TIP_RING,
-					})),
+					rest.slice(guards.length).map((pid) => this.posAt(pid, T)),
+					[
+						{ x: c.x + side(t) * TIP_BESIDE.near, y: c.y + TIP_PAIRS },
+						{ x: c.x + side(t) * TIP_BESIDE.far, y: c.y - TIP_PAIRS },
+					],
 				),
 			];
 			rest.forEach((pid, j) => {
-				const target = places[j]!;
+				const place = places[j]!;
+				const target = {
+					x: place.x + about(pid, 1),
+					y: place.y + about(pid, 2),
+				};
 				const arrived = this.go(
 					pid,
 					target,
@@ -31722,12 +31820,18 @@ class Director {
 				);
 				this.lookAt(pid, arrived, c);
 				ready = Math.max(ready, arrived);
+				if (j >= guards.length) {
+					pairs.push([pid, arrived]);
+				}
 				if (pid === carrier) {
 					out = arrived;
 				}
 			});
+			if (t === winnerTeam) {
+				receiver = rest[0] ?? j0;
+			}
 		}
-		const held = { x: c.x, y: c.y, z: 5 };
+		const held = { x: c.x, y: c.y, z: TIP_HELD };
 		let handed = T;
 		if (carrier !== undefined) {
 			handed = this.tossTo(held, out + 150);
@@ -31738,85 +31842,94 @@ class Director {
 		}
 		const toss = Math.max(
 			T + 600,
-			ready + 200,
-			opening && !this.intro ? T + 3000 : 0,
-			handed + 800,
+			ready + TIP_SET,
+			opening && !this.intro ? T + 3400 : 0,
+			carrier === undefined ? 0 : handed + TIP_HAS,
 		);
+		const tipped = toss + TIP_MS;
+		const won = tipped + TIP_PASS;
 		if (opening && !this.intro) {
 			// One shot from the floor: them taking their places, the toss, and
 			// the ball to the man who has won it.
 			this.shots.push({
 				t0: T,
-				t1: toss + 1000 + TIP_WON_MS,
+				t1: won + TIP_WON_MS,
 				kind: "tip",
 				stretch: false,
 			});
 		}
-		const apex = { x: c.x, y: c.y, z: TIP_TOP };
+		const top = { x: c.x, y: c.y, z: TIP_TOP };
 		this.effect("toss", toss);
-		this.fly(toss, toss + 520, held, apex);
-		// Each up as long as gravity has a man in the air for that height,
-		// at the top of it as the ball is (the winner a touch before) - down
-		// in his legs for it, set, from when he gets to the circle.
-		const upFor = (h: number, top: number): [number, number] => {
-			const d = (2 * Math.sqrt((2 * h) / GRAVITY) * 1000) / 0.8;
-			return [top - d / 2, top + d / 2];
-		};
-		const receiver = this.slots(winnerTeam).find((p) => p !== jumper) ?? jumper;
-		// The winner's hand on the ball on the side away from where he sends
-		// it, just under its middle; the loser's up at it from his side - a
-		// jump short of it.
-		const R = this.posAt(receiver, toss + 520);
-		const away = unitVec(R, apex);
-		const [w0, w1] = upFor(TIP_LEAP, toss + 510);
-		const [l0, l1] = upFor(TIP_LEAP - TIP_SHORT, toss + 550);
-		for (const [pid, t0, t1, leap, at] of [
-			[
-				jumper,
-				w0,
-				w1,
-				TIP_LEAP,
-				{
-					x: apex.x + away.x * TIP_HAND,
-					y: apex.y + away.y * TIP_HAND,
-					z: apex.z - TIP_UNDER,
-				},
-			],
-			[
-				loser,
-				l0,
-				l1,
-				TIP_LEAP - TIP_SHORT,
-				(() => {
-					const u = unitVec(apex, this.posOf(loser));
-					return {
-						x: apex.x + u.x * TIP_HAND,
-						y: apex.y + u.y * TIP_HAND,
-						z: apex.z - TIP_UNDER,
-					};
-				})(),
-			],
-		] as const) {
+		// Those on the circle down in their stance till it is tipped.
+		for (const [pid, arrived] of pairs) {
+			this.act(
+				pid,
+				"laneSet",
+				Math.min(arrived + ownTime(pid, toss, ...TIP_DOWN), toss - LANE_LEAST),
+				tipped + ownTime(pid, toss, ...TIP_UP, 1),
+				{ look: c },
+			);
+		}
+		this.fly(toss, tipped, held, top, false, undefined, jumper);
+		// He comes over a step or two to where it is coming down.
+		const R = this.posAt(receiver, tipped);
+		if (receiver !== jumper) {
+			const a = hash01(receiver * 29 + 3, Math.round(toss)) * 2 - 1;
+			const meet = {
+				x: R.x - side(winnerTeam) * TIP_MEETS * 0.6,
+				y: R.y + (a < 0 ? -1 : 1) * TIP_MEETS * (0.5 + 0.5 * Math.abs(a)),
+			};
+			this.go(receiver, meet, tipped + 60, JOG);
+		}
+		// Each up as long as gravity has a man in the air for that height, at
+		// the top of it as his hand gets there (the winner a touch before) -
+		// down in his legs for it, set, from when he gets to the circle.
+		const away = unitVec(R, top);
+		const goesUp = (pid: number, peak: number, far: Pt, short: number) => {
+			const look = faces.get(pid)!;
+			const P = this.posOf(pid);
+			const at = {
+				x: top.x + far.x * TIP_FAR,
+				y: top.y + far.y * TIP_FAR,
+				z: top.z - TIP_WRIST,
+			};
+			const inches = inchesOf(this.rated.get(pid)?.hgt);
+			const needs = tipLeapOf(
+				inches,
+				P,
+				Math.atan2(look.y - P.y, look.x - P.x),
+				this.lefty(pid),
+				at,
+			);
+			const leap = short > 0 ? Math.min(TIP_BEST, needs) - short : needs;
+			const up = Math.sqrt((2 * leap) / GRAVITY) * 1000;
+			const t0 = peak - up - TIP_LOADS;
+			const t1 = peak + up + TIP_LANDS;
 			const set =
 				Math.max(this.free.get(pid) ?? 0, there.get(pid) ?? ready) + 100;
 			if (t0 - set > 150) {
-				this.act(pid, "tipSet", set, t0, { look: c });
+				this.act(pid, "tipSet", set, t0, { look });
 			}
 			this.act(pid, "tip", t0, t1, {
-				face: attackDir(this.teamOf(pid)),
-				jump: [0.1, 0.9, leap],
-				tap: { at, w: TIP_TAP },
+				look,
+				jump: [TIP_LOADS / (t1 - t0), 1 - TIP_LANDS / (t1 - t0), leap],
+				tap: { at, w: TIP_TAP, inches },
 			});
-		}
-		this.jumps.push([Math.min(T, this.lineupsFrom ?? T), toss + 520]);
+			// (Off anywhere once he is down.)
+			this.free.set(pid, t1);
+		};
+		goesUp(jumper, tipped - 15, away, 0);
+		// (His hand up at it from his own side: a jump short of it.)
+		goesUp(loser, tipped + 25, unitVec(top, this.posOf(loser)), TIP_SHORT);
+		this.jumps.push([Math.min(T, this.lineupsFrom ?? T), tipped]);
 		this.lineupsFrom = undefined;
-		this.fly(toss + 520, toss + 1000, apex, { pid: receiver });
-		this.act(receiver, "catch", toss + 900, toss + 1080);
-		this.hold(receiver, toss + 1000, "hold");
-		this.setOffense(toss + 520, winnerTeam);
+		this.fly(tipped, won, top, { pid: receiver });
+		this.act(receiver, "catch", won - 100, won + 80);
+		this.hold(receiver, won, "hold");
+		this.setOffense(tipped, winnerTeam);
 		this.phase = "tip";
 		this.motionTeam = undefined;
-		this.beat(i, e.type, toss + 520, toss + 1300);
+		this.beat(i, e.type, tipped, won + 300);
 	}
 
 	// UP OFF THE BENCH, at t: shown on the floor from then on, out of his chair
@@ -43111,11 +43224,20 @@ class Director {
 			}
 			const its = showing(what, pid, line, hearts, more);
 			const from = t + its.wait;
+			// (Over by the cut to the next clip: see endAtCut.)
+			const till = clipTill(this.clips, t);
+			if (from + OUTBURST_LEAST > till) {
+				return false;
+			}
 			let way: Way | undefined = its.way && WAYS[its.way];
 			let at = from;
 			let ms = way ? lasts(way, pid, line) : 0;
 			if (way?.arm) {
-				const free = spare(tr, from, ms);
+				const open = spare(tr, from, ms);
+				const free =
+					open && open[0] + OUTBURST_LEAST <= till
+						? ([open[0], Math.min(open[1], till)] as const)
+						: undefined;
 				const P = free && this.posAt(pid, free[0]);
 				const pace =
 					free && P ? dist(P, this.posAt(pid, free[0] + 400)) / 0.4 : 0;
@@ -43166,7 +43288,7 @@ class Director {
 			const cut = (v: number) => Math.round(v * 100) / 100;
 			put(tr, {
 				t0: Math.round(at),
-				t1: Math.round(at + Math.max(ms + 300, lingers(its))),
+				t1: Math.min(till, Math.round(at + Math.max(ms + 300, lingers(its)))),
 				joy: cut(its.joy),
 				fire: cut(its.fire),
 				...(to === undefined
