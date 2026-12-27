@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2290,
+		date: "2026-12-26",
+		text: "In 3D games, jump shots leave the hand higher, the way NBA players shoot them. The ball rolls up the fingers and off the fingertips with the arm up over the shooter, instead of coming off the palm out in front of him. Players also jump about as high as in the NBA: around 9 inches on a three and 14 on a long two, some more and some less, instead of nearly the same on every shot.",
+	},
+	{
 		n: 2289,
 		date: "2026-12-26",
 		text: "In 3D games, hands meet what they go for. A dunker's hand stays on the ball until it is down in the rim, then grabs the iron, and his arm never goes up through the hoop. Fast-break dunks no longer sail past the rim or get thrown down from far away, a loose ball is picked up with both hands on it, and nobody reaches or hacks at the air anymore.",

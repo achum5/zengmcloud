@@ -16,8 +16,8 @@ const DEG = 180 / Math.PI;
 test("off the catch, a jump shooter is square to the rim before he goes down into it", () => {
 	let turned = 0;
 	let off = 0;
-	// (Three games of it: a game has four to nine of them.)
-	for (const seed of ["square", "square2", "square3"]) {
+	// (Four games of it: a game has two to nine of them.)
+	for (const seed of ["square", "square2", "square3", "square4"]) {
 		const { events, players } = fakeGame(seed, 90);
 		const tl = compileCourt({
 			events,

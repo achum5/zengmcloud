@@ -110,9 +110,13 @@ export type JumperRelease = {
 	setEl: number;
 	setAb: number;
 	setWr: number;
-	// Let go: when, the arm up and out at the rim (shoulder, elbow) - the
-	// guide hand off it then, or pushing it along with the shooting hand.
+	// Let go: when, his arm all but up (shoulder, elbow) - his elbow still
+	// opening, his forearm under the ball, not out behind it - and then out
+	// at the rim, straight; the guide hand off it as it goes, or pushing it
+	// along with the shooting hand.
 	release: number;
+	goSh: number;
+	goEl: number;
 	relSh: number;
 	relEl: number;
 	push: boolean;
@@ -261,6 +265,8 @@ const PURE: JumperRelease = {
 	setAb: -12,
 	setWr: 72,
 	release: 0.47,
+	goSh: 158,
+	goEl: 14,
 	relSh: 152,
 	relEl: 6,
 	push: false,
@@ -288,6 +294,8 @@ export const RELEASES: Record<ReleaseId, JumperRelease> = {
 		...PURE,
 		setSh: 136,
 		setEl: 64,
+		goSh: 167,
+		goEl: 8,
 		relSh: 166,
 		relEl: 3,
 		guideSh: 120,
@@ -311,6 +319,8 @@ export const RELEASES: Record<ReleaseId, JumperRelease> = {
 		setAb: 4,
 		setWr: 64,
 		release: 0.52,
+		goSh: 134,
+		goEl: 16,
 		relSh: 130,
 		relEl: 12,
 		push: true,
@@ -574,18 +584,18 @@ export const releaseKeys = (
 		[
 			going,
 			{
-				shN: (r.setSh + r.relSh) / 2 + 3,
+				shN: (r.setSh + r.goSh) / 2 + 3,
 				elN: (r.setEl + r.relEl) / 2 - 6,
 				wrN: r.setWr - 18,
 				free: 0,
 			},
 		],
-		// Let go: up and out at the rim.
+		// Let go: up over him, and on out at the rim.
 		[
 			r.release,
 			{
-				shN: r.relSh,
-				elN: r.relEl,
+				shN: r.goSh,
+				elN: r.goEl,
 				abN: r.setAb * 0.6,
 				wrN: 14,
 				free: r.push ? 0.4 : 1,

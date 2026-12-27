@@ -2936,7 +2936,7 @@ const JUMPER_ARMS: [number, Partial<Pose>][] = [
 	// Up and out at the rim - the guide hand still on it until the last
 	// instant - and gone.
 	[0.51, { shN: 139, elN: 21, wrN: 50, free: 0 }],
-	[0.55, { shN: 153, elN: 1, abN: -12, wrN: 12, free: 1 }],
+	[0.55, { shN: 158, elN: 12, abN: -12, wrN: 12, free: 1 }],
 	// The snap, and the gooseneck held - the guide hand left up where it
 	// came off the ball, its arm all but straight up beside the shooting
 	// arm (as NBA 2K's shooters hold it), not dropped to his forehead.
@@ -22111,6 +22111,30 @@ const ballFrom = (lies: number, hand: number): { f: number; u: number } => {
 // the hand is either side of it (of his height).
 const PALM_AT = 0.044;
 const PALM_THICK = 0.016;
+// THE BALL OFF HIS FINGERS. Set to shoot it lies on the palm, his wrist
+// cocked back under it. As his arm goes up straight and his wrist comes
+// through, it goes up his fingers and off the end of them: on the pads of
+// them by the time he lets it go (PADS_AT of his height out from the wrist),
+// and up over the tips, not out in front of the palm (OFF_TIPS: how far it
+// has gone round that way, the tangent of it) - his hand under it and behind
+// it, driving it up. (Left on the palm till it was gone, it sank as his wrist
+// came over, and left his hand half a foot lower than a man's does.)
+const PADS_AT = 0.072;
+const OFF_TIPS = 0.9;
+// His elbow and his wrist where it starts up his fingers, and where it is
+// off them (degrees bent - see jumpers.ts, SET_SHOT).
+const ROLLS_FROM = 60;
+const ROLLS_TO = 14;
+const offFingers = (q: Pose): number => {
+	const x = Math.min(
+		1,
+		Math.max(
+			0,
+			(ROLLS_FROM - Math.max(q.elN, q.wrN)) / (ROLLS_FROM - ROLLS_TO),
+		),
+	);
+	return x * x * (3 - 2 * x);
+};
 // Meet a blocked shot on the forward face of the raised palm. Project
 // forward onto the plane perpendicular to the fingers, so a cocked wrist
 // moves the contact with it. Both flights share this ball center.
@@ -22395,6 +22419,9 @@ export const holdBall = (
 	// Done with his left (his move the other way round - see mirror): a
 	// right-hander's hold of it, turned back the other way.
 	left = false,
+	// (On his palm to the end: a man going by film has the ball off his hand
+	// as that film had it - see evaluate.ts heldThrown - not his fingers.)
+	palmed = false,
 ): { sk: Skeleton; ball: V3 } => {
 	if (left) {
 		// (His planned feet the other way round with him: his right foot's
@@ -22412,7 +22439,7 @@ export const holdBall = (
 		const q1: Posed = feet
 			? { ...mirror(q0), feetAt: [flip(feet[1]), flip(feet[0])] }
 			: mirror(q0);
-		const h = holdBall(b, q1, anim, carry);
+		const h = holdBall(b, q1, anim, carry, false, palmed);
 		return { sk: mirrorSkeleton(h.sk), ball: flipV(h.ball) };
 	}
 	const q = carry ? carried(q0, anim) : q0;
@@ -22561,14 +22588,14 @@ export const holdBall = (
 		);
 	} else if (grip === "shot" || grip === "push") {
 		const n = Math.hypot(d.u, d.f) || 1;
-		const pf = d.u / n;
-		const pu = -d.f / n;
-		const along = b.H * PALM_AT;
-		const out = R + b.H * PALM_THICK;
+		const gone = grip === "shot" && !palmed ? offFingers(q) : 0;
+		const along = b.H * (PALM_AT + (PADS_AT - PALM_AT) * gone);
+		const over = OFF_TIPS * gone;
+		const out = (R + b.H * PALM_THICK) / Math.sqrt(1 + over * over);
 		one = v3(
-			r.end.f + d.f * along + pf * out,
-			r.end.s + d.s * along,
-			r.end.u + d.u * along + pu * out,
+			r.end.f + d.f * along + (d.u / n + d.f * over) * out,
+			r.end.s + d.s * along + d.s * over * out,
+			r.end.u + d.u * along + (-d.f / n + d.u * over) * out,
 		);
 	} else {
 		one = v3(

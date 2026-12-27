@@ -21,6 +21,7 @@ import {
 	pickFinish,
 } from "./finishes.ts";
 import { clockOf as upClock, goesUp, TURNS } from "./goesUp.ts";
+import { jumpShotAir } from "./jumpShot.ts";
 import {
 	inboundCaught,
 	lastCutIn,
@@ -202,6 +203,7 @@ import {
 	jumperFor,
 	jumperTiming,
 	jumperTimingOf,
+	type JumperTiming,
 	type JumperAnim,
 	type JumperStyle,
 } from "./jumpers.ts";
@@ -19033,16 +19035,38 @@ class Director {
 		return shoot ? Math.max(t, this.hold(shooter, t, "hold")) : t;
 	}
 
+	// How he goes up on a jumper from the start of his dip at `t`, `ms` long,
+	// his move off the floor, letting it go and down when `J` has it (see
+	// jumpShot.ts).
+	private jumpShot(
+		pid: number,
+		t: number,
+		three: boolean,
+		ms: number,
+		J: JumperTiming,
+	) {
+		return jumpShotAir({
+			three,
+			own: hash01(pid, 7803),
+			now: hash01(pid * 5 + 2, Math.round(t)),
+			leap: this.level(pid, "jmp"),
+			ms,
+			...J,
+		});
+	}
+
 	// A shot let go too late (see lateShot): a heave, or his own jumper -
 	// how long it takes, and when it leaves his hand through it.
 	private lateForm(
 		pid: number,
 		heave: boolean,
+		t: number,
 	): {
 		anim: AnimName;
 		dur: number;
 		letGo: number;
 		jump: [number, number, number];
+		clock?: [number, number][];
 		arms?: ShotArms;
 		form?: JumperAnim;
 	} {
@@ -19059,23 +19083,28 @@ class Director {
 			};
 		}
 		const dur = 1000 * this.stroke(pid, "tp", "fg");
+		const three = dist(this.posOf(pid), rimPt(this.teamOf(pid))) >= 22;
 		const style = this.jumperOf(pid);
 		if (style) {
 			const J = jumperTiming(style);
+			const { jump, clock } = this.jumpShot(pid, t, three, dur, J);
 			return {
 				anim: "shoot",
 				dur,
 				letGo: J.release,
-				jump: [J.off, J.land, hopFor(dur, J.land - J.off)],
+				jump,
+				clock,
 				form: jumperAnim(style),
 			};
 		}
 		const arms = this.armsOf(pid);
+		const { jump, clock } = this.jumpShot(pid, t, three, dur, JUMPER);
 		return {
 			anim: "shoot",
 			dur,
 			letGo: JUMPER.release,
-			jump: [JUMPER.off, JUMPER.land, hopFor(dur, JUMPER.land - JUMPER.off)],
+			jump,
+			clock,
 			...(arms ? { arms } : {}),
 		};
 	}
@@ -19106,7 +19135,7 @@ class Director {
 		const P1 = this.posOf(shooter);
 		const toRim = unitVec(P1, rim);
 		const faceRim = (rim.x >= P1.x ? 1 : -1) as 1 | -1;
-		const { anim, dur, letGo, jump, arms, form: own } = form;
+		const { anim, dur, letGo, jump, clock, arms, form: own } = form;
 		if (anim === "heave") {
 			this.carry(
 				shooter,
@@ -19125,6 +19154,7 @@ class Director {
 			face: faceRim,
 			look: { x: rim.x, y: rim.y },
 			jump,
+			...(clock ? { clock } : {}),
 			...(arms ? { arms } : {}),
 			...(own ? { form: own } : {}),
 		});
@@ -21822,6 +21852,8 @@ class Director {
 				landed = gather + dur;
 				pushed = push;
 			}
+			// (How high he goes up on one, and when: see jumpShot.ts.)
+			const up = this.jumpShot(shooter, gather, zone === "three", dur, J);
 			// (Where a jumper of his comes down, if not where he went up.)
 			let lands: Pt | undefined;
 			if (anim === "fade") {
@@ -21834,8 +21866,8 @@ class Director {
 						x: P1.x - (toRim.x / len) * back,
 						y: P1.y - (toRim.y / len) * back,
 					}),
-					gather + dur * J.off - 40,
-					library ? dur * (J.land - J.off) : 350,
+					gather + dur * up.off - 40,
+					library ? dur * (up.land - up.off) : 350,
 					"run",
 					faceRim,
 				);
@@ -21874,8 +21906,8 @@ class Director {
 					this.carry(
 						shooter,
 						lands,
-						gather + dur * J.off,
-						dur * (J.land - J.off),
+						gather + dur * up.off,
+						dur * (up.land - up.off),
 						"run",
 						faceRim,
 					);
@@ -21888,12 +21920,16 @@ class Director {
 						hopFor(dur, HEAVE_HOP.land - HEAVE_HOP.off),
 					]
 				: jumper
-					? [J.off, J.land, hopFor(dur, J.land - J.off)]
+					? up.jump
 					: goes
 						? [goes.loads / dur, (goes.loads + goes.air) / dur, peak]
 						: [0.24, 0.93, peak];
 			this.act(shooter, anim, gather, gather + dur, {
-				...(goes && laid ? { clock: upClock(laid, goes) } : {}),
+				...(goes && laid
+					? { clock: upClock(laid, goes) }
+					: jumper
+						? { clock: up.clock }
+						: {}),
 				face: faceRim,
 				look: reverse
 					? { x: far.x + going.x * 8, y: far.y + going.y * 8 }
@@ -27941,11 +27977,13 @@ class Director {
 				// (His own jumper - see jumperOf.)
 				const style = this.jumperOf(pid);
 				const J = style ? jumperTiming(style) : JUMPER;
-				const hop = style ? hopFor(1000, J.land - J.off) : 1.4;
+				const { jump, clock } = this.jumpShot(pid, T, true, 1000, J);
+				const [off, land, hop] = jump;
 				this.act(pid, "shoot", T + 100, T + 1100, {
 					face: 1,
 					look: { x: rimX(1), y: 25 },
-					jump: [J.off, J.land, hop],
+					jump,
+					clock,
 					...(style ? { form: jumperAnim(style) } : {}),
 				});
 				const release = T + 100 + 1000 * J.release;
@@ -27960,7 +27998,7 @@ class Director {
 						? { x: rimX(1) - 2.6, y: 25 + this.rand(-1, 1), z: RIM_Z - 1.5 }
 						: edge;
 				// (Up off his fingers as high as his jump has them.)
-				const up = (J.release - J.off) / (J.land - J.off);
+				const up = (J.release - off) / (land - off);
 				const flight = shotFlightMs(
 					releaseAt(style ? jumperAnim(style) : "shoot", J.release).u +
 						(up > 0 && up < 1 ? 4 * hop * up * (1 - up) : 0),
@@ -31351,7 +31389,7 @@ class Director {
 			if (late && hash01(pid * 5 + 1, Math.round(t)) < LATE_HEAVE) {
 				// (Up with it as a heave goes - see stageShot - and the horn a
 				// beat before it is out of his hands.)
-				const form = this.lateForm(pid, true);
+				const form = this.lateForm(pid, true, t);
 				const lift = form.dur * form.letGo;
 				const by = this.lateBy(pid, t);
 				let horn = t;
@@ -31436,7 +31474,7 @@ class Director {
 				hash01(pid * 5 + 1, Math.round(t)) < LATE_HEAVE
 			) {
 				const far = dist(this.posOf(pid), rimPt(team)) >= HEAVE_FROM;
-				const form = this.lateForm(pid, far);
+				const form = this.lateForm(pid, far, t);
 				const by = this.lateBy(pid, t);
 				const gather = Math.max(
 					this.hold(
@@ -31554,7 +31592,7 @@ class Director {
 		const S = this.posOf(pid);
 		const horn = t + gap * 1000;
 		const back = this.inBackcourt(team, S);
-		const form = this.lateForm(pid, back || dist(S, rim) >= HEAVE_FROM);
+		const form = this.lateForm(pid, back || dist(S, rim) >= HEAVE_FROM, t);
 		const by = this.lateBy(pid, horn);
 		// (Up with it so it is out of his hands a beat after the horn - if
 		// there is the time for that: never before it.)
@@ -32206,7 +32244,7 @@ class Director {
 			return undefined;
 		}
 		if (way === "shoots") {
-			const form = this.lateForm(h, false);
+			const form = this.lateForm(h, false, has);
 			busyTill(has + form.dur + 150);
 			this.lateShot(team, h, has, T, form, true);
 			return undefined;

@@ -174,7 +174,20 @@ describe("3D poses", () => {
 				// The shooting hand under it, or palming it - and in a two-hand
 				// hold the other hand on its side too. (Up on a jumper the guide
 				// hand only gets as close as a cartoon's short arm reaches.)
-				assert.isBelow(d(sk.armR.end), 0.75, `${anim} ${k}`);
+				// (Going off a shooter's fingers, it is as near his hand, all the
+				// way out to the tips of them - see offFingers.)
+				const from = sk.armR.end;
+				const tip = gripOf(anim) === "shot" ? (sk.armR.tip ?? from) : from;
+				const near = Math.min(
+					...[0, 0.25, 0.5, 0.75, 1].map((w) =>
+						d({
+							f: from.f + (tip.f - from.f) * w,
+							s: from.s + (tip.s - from.s) * w,
+							u: from.u + (tip.u - from.u) * w,
+						}),
+					),
+				);
+				assert.isBelow(near, 0.75, `${anim} ${k}`);
 				if (gripOf(anim) === "two" || gripOf(anim) === "hip") {
 					assert.isBelow(d(sk.armL.end), 0.75, `${anim} ${k}`);
 				}
