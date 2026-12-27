@@ -1,0 +1,699 @@
+import type { CourtTimeline, Track } from "../director.ts";
+import type { Skeleton, V3 } from "../poses.ts";
+import { facingOf, LEG, N3, toLength } from "./body.ts";
+import {
+	FRAME_MS,
+	framesIn,
+	lastNext,
+	LEAST,
+	newStretch,
+	PAST,
+	putFrame,
+	type Says,
+	stepsOf,
+	type Stretch,
+	windowsLeft,
+	windowStep,
+} from "./mover.ts";
+import { FRAMES, type Net } from "./net.ts";
+
+// WHO MOVES BY HIMSELF, AND WHEN. A man without the ball, the ball live, with
+// nothing of the game's own to do - no catch coming, no screen to set, nobody to
+// box out - gets where the game wants him in a body that learned how (mover.ts).
+// He goes into it out of the game's own man and back out into him: the first and
+// the last half second of each stretch are the game's, the network makes what
+// comes between, so there is nothing to see of the one becoming the other.
+//
+// Worked out as the game is watched, a second or two ahead of the picture, in
+// steps of a third of a millisecond (see ahead) - never as a game is staged,
+// which knows nothing of it. Not there in time: the game's own man, as ever.
+
+// What is asked of the game about a man (see evaluate.ts).
+export type Game = {
+	spot: (tr: Track, t: number) => { x: number; y: number };
+	yaw: (tl: CourtTimeline, tr: Track, t: number) => number;
+	ball: (tl: CourtTimeline, t: number) => { x: number; y: number } | undefined;
+	// (The ball dead, run through quick, or a break: when, in order.)
+	off: (tl: CourtTimeline) => readonly (readonly [number, number])[];
+	// Him as the game itself has him: a typical man's bones, how long his own
+	// legs are, and where he and each point of him is on the floor.
+	him: (
+		tl: CourtTimeline,
+		pid: number,
+		t: number,
+	) =>
+		| {
+				sk: Skeleton;
+				on: (p: V3) => { x: number; y: number; z: number };
+				down: readonly [boolean, boolean];
+				// (How high his ankles are, standing.)
+				ankle: number;
+				leg: number;
+		  }
+		| undefined;
+	// How long his legs are (feet).
+	leg: (tl: CourtTimeline, pid: number) => number;
+	hoopX: number;
+};
+
+let net: Net | undefined;
+export const setNet = (is: Net | undefined): void => {
+	net = is;
+	under = undefined;
+};
+
+// WHEN HE IS FREE: from one thing of the game's to the next. (Before the ball
+// gets to him, his hands are up for it; and a moment after it is gone.)
+const CATCH_BEFORE = 550;
+const GONE_AFTER = 350;
+// (On the man with the ball - within so many feet of him - is a thing of its
+// own: not taught it yet.)
+const ON_BALL = 11;
+const CHECK_MS = 200;
+type Span = readonly [number, number];
+// All he is busy with over so much of the game at a time, in order: worked out
+// once.
+const PIECE_MS = 8000;
+const busy = new WeakMap<Track, Map<number, Span[]>>();
+const busyIn = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	piece: number,
+): Span[] => {
+	let kept = busy.get(tr);
+	if (!kept) {
+		kept = new Map();
+		busy.set(tr, kept);
+	}
+	let out = kept.get(piece);
+	if (out) {
+		return out;
+	}
+	out = [];
+	const [t0, t1] = [piece * PIECE_MS, (piece + 1) * PIECE_MS];
+	const put = (a: number, b: number) => {
+		if (b > t0 && a < t1) {
+			out!.push([a, b]);
+		}
+	};
+	for (const a of tr.acts) {
+		if (!a.flash && !a.quiet) {
+			put(a.t0, a.t1);
+		}
+	}
+	for (const [a, b] of game.off(tl)) {
+		put(a, b);
+	}
+	put(-Infinity, tr.shown[0]?.[0] ?? Infinity);
+	for (const [k, [a, on]] of tr.shown.entries()) {
+		if (!on) {
+			put(a, tr.shown[k + 1]?.[0] ?? Infinity);
+		}
+	}
+	put(tl.end, Infinity);
+	for (const s of tr.backs ?? []) {
+		put(s.t0, s.t1);
+	}
+	for (const [k, s] of tl.ball.entries()) {
+		const end = tl.ball[k + 1]?.t0 ?? tl.end;
+		if (end + GONE_AFTER < t0 || s.t0 - CATCH_BEFORE > t1) {
+			continue;
+		}
+		if (
+			(s.kind === "hold" && s.pid === tr.pid) ||
+			(s.kind === "fly" && s.by === tr.pid)
+		) {
+			put(s.t0 - CATCH_BEFORE, end + GONE_AFTER);
+		}
+		// (On the ball, while he is up on him.)
+		const man = s.kind === "hold" ? tl.tracks.get(s.pid) : undefined;
+		for (const [i, [from, what, whom]] of (tr.aims ?? []).entries()) {
+			if (what !== "guard" || whom !== man?.pid) {
+				continue;
+			}
+			const a = Math.max(from, s.t0, t0);
+			const b = Math.min(tr.aims![i + 1]?.[0] ?? tl.end, end, t1);
+			let since: number | undefined;
+			for (let q = a; q < b; q += CHECK_MS) {
+				const x = game.spot(tr, q);
+				const y = game.spot(man, q);
+				if ((x.x - y.x) ** 2 + (x.y - y.y) ** 2 < ON_BALL * ON_BALL) {
+					since ??= q;
+				} else if (since !== undefined) {
+					put(since, q);
+					since = undefined;
+				}
+			}
+			if (since !== undefined) {
+				put(since, b);
+			}
+		}
+	}
+	kept.set(piece, out);
+	return out;
+};
+// From when to when, round `t`, or not at all: no further than a few seconds.
+const freeAt = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): Span | undefined => {
+	const p = Math.floor(t / PIECE_MS);
+	let from = (p - 1) * PIECE_MS;
+	let till = (p + 2) * PIECE_MS;
+	for (let k = p - 1; k <= p + 1; k++) {
+		for (const [a, b] of busyIn(game, tl, tr, k)) {
+			if (b <= t) {
+				from = Math.max(from, b);
+			} else if (a > t) {
+				till = Math.min(till, a);
+			} else {
+				return undefined;
+			}
+		}
+	}
+	return [from, till];
+};
+
+// HIS STRETCHES: made and being made.
+type Chain = {
+	tl: CourtTimeline;
+	tr: Track;
+	st: Stretch;
+	seed: number;
+	// How far on it is: frames of the game's own put in, then steps of a window.
+	put: number;
+	k: number;
+	// (His own feet to the network's, and the court's middle: see says.)
+	by: number;
+	says: Says;
+};
+const chains = new WeakMap<CourtTimeline, Map<number, Chain[]>>();
+const KEPT_MS = 45_000;
+const KEPT = 10;
+const MID = { x: 47, y: 25 };
+const chainsOf = (tl: CourtTimeline, pid: number): Chain[] => {
+	let byPid = chains.get(tl);
+	if (!byPid) {
+		byPid = new Map();
+		chains.set(tl, byPid);
+	}
+	let list = byPid.get(pid);
+	if (!list) {
+		list = [];
+		byPid.set(pid, list);
+	}
+	return list;
+};
+const endOf = (c: Chain) => c.st.t0 + (c.st.most - 1) * FRAME_MS;
+// (All of him the network's from here to there: the game's own frames either
+// side but for what it takes to go over.)
+const OVER_IN = [2, 6] as const;
+const OVER_OUT = [1, 5] as const;
+const shareAt = (c: Chain, f: number): number => {
+	const u = (f - OVER_IN[0]) / (OVER_IN[1] - OVER_IN[0]);
+	const last = c.st.most - PAST;
+	const v = (last + OVER_OUT[1] - f) / (OVER_OUT[1] - OVER_OUT[0]);
+	const w = Math.max(0, Math.min(1, u, v));
+	return w * w * (3 - 2 * w);
+};
+const chainAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): Chain | undefined =>
+	chains
+		.get(tl)
+		?.get(pid)
+		?.find((c) => t >= c.st.t0 && t < endOf(c));
+
+// The game's man at a frame of his, as the network knows men.
+const FRAME = new Float64Array(N3);
+// (Where his heel is off his ankle in his foot's own frame, as long as film's
+// feet are; and how much further down a film's foot looks from its ankle.)
+const HEEL = [-0.0514, -0.2025] as const;
+const FOOT = 0.6328;
+const DOWN_MORE = (16 * Math.PI) / 180;
+const ANKLE = 0.325;
+const put = (game: Game, c: Chain, i: number): boolean => {
+	const him = game.him(c.tl, c.tr.pid, c.st.t0 + i * FRAME_MS);
+	if (!him) {
+		return false;
+	}
+	const { sk, on, down, ankle, leg } = him;
+	const k = LEG / leg;
+	const hip = on({
+		f: (sk.legL.root.f + sk.legR.root.f) / 2,
+		s: (sk.legL.root.s + sk.legR.root.s) / 2,
+		u: 0,
+	});
+	const X = FRAME;
+	const at = (p: number, v: V3) => {
+		const w = on(v);
+		X[p * 3] = (hip.x - MID.x) * c.by + (w.x - hip.x) * k;
+		X[p * 3 + 1] = (MID.y - hip.y) * c.by - (w.y - hip.y) * k;
+		X[p * 3 + 2] = (w.z - ankle) * k + ANKLE;
+	};
+	for (const [s, arm, l] of [
+		[0, sk.armL, sk.legL],
+		[1, sk.armR, sk.legR],
+	] as const) {
+		at(s, arm.root);
+		at(2 + s, arm.mid);
+		at(4 + s, arm.end);
+		at(6 + s, l.root);
+		at(8 + s, l.mid);
+		at(10 + s, l.end);
+		at(12 + s, l.tip ?? l.end);
+		at(18 + s, arm.tip ?? arm.end);
+	}
+	at(17, sk.head);
+	for (let q = 0; q < 3; q++) {
+		X[48 + q] = (X[q]! + X[3 + q]!) / 2;
+	}
+	const yaw = facingOf(X, 0);
+	X[60] = X[51]! + Math.cos(yaw);
+	X[61] = X[52]! + Math.sin(yaw);
+	X[62] = X[53]! - 0.17;
+	for (const s of [0, 1]) {
+		const a = 30 + s * 3;
+		const b = 36 + s * 3;
+		const h = 42 + s * 3;
+		const x = X[b]! - X[a]!;
+		const y = X[b + 1]! - X[a + 1]!;
+		const flat = Math.sqrt(x * x + y * y);
+		const pitch = Math.atan2(X[b + 2]! - X[a + 2]!, flat) - DOWN_MORE;
+		const [ux, uy] =
+			flat > 1e-3 ? [x / flat, y / flat] : [Math.cos(yaw), Math.sin(yaw)];
+		const cos = Math.cos(pitch);
+		const sin = Math.sin(pitch);
+		X[b] = X[a]! + ux * cos * FOOT;
+		X[b + 1] = X[a + 1]! + uy * cos * FOOT;
+		X[b + 2] = X[a + 2]! + sin * FOOT;
+		const back = HEEL[0] * cos - HEEL[1] * sin;
+		X[h] = X[a]! + ux * back;
+		X[h + 1] = X[a + 1]! + uy * back;
+		X[h + 2] = X[a + 2]! + HEEL[0] * sin + HEEL[1] * cos;
+	}
+	// (On his own feet: his legs' lengths are a hair off film's.)
+	const z = Math.min(X[32]!, X[35]!);
+	toLength(X, 0);
+	const up = z - Math.min(X[32]!, X[35]!);
+	for (let p = 0; p < N3; p += 3) {
+		X[p + 2] = X[p + 2]! + up;
+	}
+	putFrame(c.st, i, X, down[0], down[1]);
+	return true;
+};
+
+// (Not every one of them asked for: those between two are on the way from the
+// one to the other.)
+const TOLD = [
+	[0, 2, 4, 6, 7],
+	[0, 1, 3, 5, 7],
+] as const;
+const TOLDS = TOLD[0].length;
+const between = (st: Stretch, end: 0 | 1): void => {
+	const at = TOLD[end];
+	const base = end ? st.most - PAST : 0;
+	const { X, down } = st;
+	for (let i = 1; i < at.length; i++) {
+		const a = at[i - 1]!;
+		const b = at[i]!;
+		if (b - a < 2) {
+			continue;
+		}
+		const o = at[i - 2] ?? a;
+		const e = at[i + 1] ?? b;
+		const [O, A, B, E] = [o, a, b, e].map((x) => (base + x) * N3) as [
+			number,
+			number,
+			number,
+			number,
+		];
+		for (let t = a + 1; t < b; t++) {
+			const u = (t - a) / (b - a);
+			const h = u * u * (3 - 2 * u);
+			const ha = u * (1 - u) * (1 - u) * (b - a);
+			const hb = -u * u * (1 - u) * (b - a);
+			const T = (base + t) * N3;
+			for (let q = 0; q < N3; q++) {
+				const va = (X[B + q]! - X[O + q]!) / (b - o);
+				const vb = (X[E + q]! - X[A + q]!) / (e - a);
+				FRAME[q] = X[A + q]! * (1 - h) + X[B + q]! * h + va * ha + vb * hb;
+			}
+			toLength(FRAME, 0);
+			X.set(FRAME, T);
+			for (const k of [0, 1]) {
+				down[(base + t) * 2 + k] =
+					down[(base + a) * 2 + k]! && down[(base + b) * 2 + k]! ? 1 : 0;
+			}
+		}
+	}
+};
+
+const HELD_Z = 3;
+const FLOWN_Z = 8;
+const begun = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	t0: number,
+	frames: number,
+): Chain => {
+	const by = LEG / game.leg(tl, tr.pid);
+	const X = (x: number) => (x - MID.x) * by;
+	const Y = (y: number) => (MID.y - y) * by;
+	const says: Says = {
+		spot: (t) => {
+			const s = game.spot(tr, t);
+			return [X(s.x), Y(s.y)];
+		},
+		facing: (t) => -game.yaw(tl, tr, t),
+		ball: (t) => {
+			const b = game.ball(tl, t);
+			if (!b) {
+				return undefined;
+			}
+			let k = 0;
+			while (k + 1 < tl.ball.length && tl.ball[k + 1]!.t0 <= t) {
+				k++;
+			}
+			return [
+				X(b.x),
+				Y(b.y),
+				(tl.ball[k]?.kind === "hold" ? HELD_Z : FLOWN_Z) * by,
+			];
+		},
+		hoop: (side) => side * game.hoopX * by,
+		seed: (tr.pid * 7919 + Math.round(t0)) | 0,
+	};
+	return {
+		tl,
+		tr,
+		st: newStretch(t0, frames),
+		seed: says.seed,
+		put: 0,
+		k: 0,
+		by,
+		says,
+	};
+};
+
+// The next bit of him made: a third of a millisecond, about. (One window is
+// made at a time: `under`, whose.)
+let under: Chain | undefined;
+const letGo = (c: Chain) => {
+	const list = chainsOf(c.tl, c.tr.pid);
+	const i = list.indexOf(c);
+	if (i >= 0) {
+		list.splice(i, 1);
+	}
+	if (under === c) {
+		under = undefined;
+	}
+};
+const bit = (game: Game, c: Chain): void => {
+	const { st } = c;
+	// (The first of the game's own frames, then - before the last window - the
+	// last.)
+	if (c.put < TOLDS || (c.put < 2 * TOLDS && c.k === 0 && lastNext(st))) {
+		const end = c.put < TOLDS ? 0 : 1;
+		const i = TOLD[end][c.put - end * TOLDS]!;
+		c.put++;
+		if (!put(game, c, end ? st.most - PAST + i : i)) {
+			letGo(c);
+		} else if (i === PAST - 1) {
+			between(st, end);
+		}
+		return;
+	}
+	under = c;
+	windowStep(net!, st, c.says, c.k++);
+	if (c.k >= stepsOf(net!)) {
+		c.k = 0;
+		under = undefined;
+	}
+};
+const doneAt = (c: Chain): number =>
+	c.st.n >= c.st.most ? Infinity : c.st.t0 + (c.st.n - 3) * FRAME_MS;
+
+// HIM AT A MOMENT, if it is one of those: his joints as captured men's are read
+// (see moves/library.ts), in the frame of `x`, `y`, `yaw` - or in his own, none
+// given - and how much of him is.
+export type Self = {
+	j: Float32Array;
+	w: number;
+	x: number;
+	y: number;
+	yaw: number;
+};
+export const shareOf = (tl: CourtTimeline, pid: number, t: number): number => {
+	const c = net && chainAt(tl, pid, t);
+	if (!c) {
+		return 0;
+	}
+	const f = (t - c.st.t0) / FRAME_MS;
+	return f + 2 < c.st.n ? shareAt(c, f) : 0;
+};
+// (Which of his points each of a captured man's joints is; the two on his spine
+// are so far up it: see library.ts.)
+const JOINTS = [
+	6, 7, 8, 9, 10, 11, 12, 13, -1, -2, 17, 0, 1, 2, 3, 4, 5, 18, 19,
+] as const;
+const SPINE = [0.2, 0.75] as const;
+const NOW = new Float64Array(N3);
+export const selfAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	frame?: { x: number; y: number; yaw: number },
+): Self | undefined => {
+	const c = net && chainAt(tl, pid, t);
+	if (!c) {
+		return undefined;
+	}
+	const { st } = c;
+	const f = (t - st.t0) / FRAME_MS;
+	if (f + 2 >= st.n) {
+		return undefined;
+	}
+	const w = shareAt(c, f);
+	if (w <= 0) {
+		return undefined;
+	}
+	// (Eased through its frames.)
+	const i = Math.floor(f);
+	const u = f - i;
+	const [a, b, d] = [Math.max(0, i - 1) * N3, i * N3, (i + 1) * N3];
+	const e = Math.min(st.n - 1, i + 2) * N3;
+	const wa = ((-u + 2) * u - 1) * u * 0.5;
+	const wb = ((3 * u - 5) * u * u + 2) * 0.5;
+	const wd = ((-3 * u + 4) * u + 1) * u * 0.5;
+	const we = (u - 1) * u * u * 0.5;
+	const X = NOW;
+	for (let q = 0; q < N3; q++) {
+		X[q] =
+			wa * st.X[a + q]! +
+			wb * st.X[b + q]! +
+			wd * st.X[d + q]! +
+			we * st.X[e + q]!;
+	}
+	// (His feet as the game's men have theirs: see put.)
+	for (const s of [0, 3]) {
+		const x = X[36 + s]! - X[30 + s]!;
+		const y = X[37 + s]! - X[31 + s]!;
+		const z = X[38 + s]! - X[32 + s]!;
+		const flat = Math.max(1e-3, Math.sqrt(x * x + y * y));
+		const long = Math.sqrt(x * x + y * y + z * z);
+		const p = Math.atan2(z, flat) + DOWN_MORE;
+		const on = (long * Math.cos(p)) / flat;
+		X[36 + s] = X[30 + s]! + x * on;
+		X[37 + s] = X[31 + s]! + y * on;
+		X[38 + s] = X[32 + s]! + long * Math.sin(p);
+	}
+	const hx = (X[18]! + X[21]!) / 2;
+	const hy = (X[19]! + X[22]!) / 2;
+	const hz = (X[20]! + X[23]!) / 2;
+	const yaw = frame ? -frame.yaw : facingOf(X, 0);
+	const x0 = frame ? (frame.x - MID.x) * c.by : hx;
+	const y0 = frame ? (MID.y - frame.y) * c.by : hy;
+	const cos = Math.cos(yaw);
+	const sin = Math.sin(yaw);
+	const j = new Float32Array(JOINTS.length * 3);
+	for (const [k, p] of JOINTS.entries()) {
+		let x = X[p * 3]!;
+		let y = X[p * 3 + 1]!;
+		let z = X[p * 3 + 2]!;
+		if (p < 0) {
+			const v = SPINE[-1 - p]!;
+			x = hx + ((X[0]! + X[3]!) / 2 - hx) * v;
+			y = hy + ((X[1]! + X[4]!) / 2 - hy) * v;
+			z = hz + ((X[2]! + X[5]!) / 2 - hz) * v;
+		}
+		x -= x0;
+		y -= y0;
+		j[k * 3] = (y * cos - x * sin) / LEG;
+		j[k * 3 + 1] = (z - ANKLE) / LEG;
+		j[k * 3 + 2] = (x * cos + y * sin) / LEG;
+	}
+	return {
+		j,
+		w,
+		x: hx / c.by + MID.x,
+		y: MID.y - hy / c.by,
+		yaw: -yaw,
+	};
+};
+
+// WORKED OUT AHEAD. How far ahead of the picture each is begun and kept (ms),
+// and the shortest stretch worth it.
+const LEAD = 1500;
+const SHORT = 1000;
+// (So much of the game at a time, and the most bits that go into it: ten men
+// free at once, as the ball is put in play, are each begun as there is time.)
+const STEP_MS = 80;
+const BITS_MOST = 16;
+const SOON = 160;
+// How many bits till all of him that is wanted by `t` is made.
+const bitsTill = (c: Chain, t: number): number => {
+	const { st } = c;
+	if (doneAt(c) >= t) {
+		return 0;
+	}
+	const more = (t - doneAt(c)) / FRAME_MS;
+	const windows = Math.min(windowsLeft(st), Math.ceil(more / (FRAMES - PAST)));
+	const ends = windows >= windowsLeft(st);
+	return (
+		Math.max(0, TOLDS - c.put) +
+		(ends ? 2 * TOLDS - Math.max(TOLDS, c.put) : 0) +
+		windows * stepsOf(net!) -
+		c.k
+	);
+};
+const alive = (
+	tl: CourtTimeline,
+	pids: readonly number[],
+	t: number,
+): Chain[] =>
+	pids
+		.flatMap((pid) => chains.get(tl)?.get(pid) ?? [])
+		.filter((c) => endOf(c) > t && doneAt(c) < t + LEAD)
+		.sort((a, b) => doneAt(a) - doneAt(b));
+// (`busy`: bits to do before his.)
+const wanted = (
+	game: Game,
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	before: number,
+	cut: boolean,
+): Chain | undefined => {
+	const tr = tl.tracks.get(pid);
+	if (!tr) {
+		return undefined;
+	}
+	const soon = cut
+		? -4 * FRAME_MS
+		: Math.max(
+				SOON,
+				((before + TOLDS + stepsOf(net!)) / BITS_MOST) * STEP_MS + 2 * STEP_MS,
+			);
+	const list = chainsOf(tl, pid);
+	// (The next moment he has none, within LEAD of now.)
+	let q = t + soon;
+	for (const c of list) {
+		if (q >= c.st.t0 && q < endOf(c)) {
+			q = endOf(c);
+		}
+	}
+	for (; q < t + LEAD; q += CHECK_MS) {
+		const on = freeAt(game, tl, tr, q);
+		if (!on) {
+			continue;
+		}
+		const was = list.reduce(
+			(m, c) => (endOf(c) <= q ? Math.max(m, endOf(c)) : m),
+			-Infinity,
+		);
+		const t0 = Math.max(on[0] - 4 * FRAME_MS, t + soon, was);
+		const next = list.reduce(
+			(m, c) => (c.st.t0 > q ? Math.min(m, c.st.t0) : m),
+			Infinity,
+		);
+		const frames = framesIn(Math.min(on[1] + PAST * FRAME_MS, next) - t0);
+		if (frames >= 2 * PAST + LEAST && on[1] - Math.max(t0, on[0]) >= SHORT) {
+			if (list.length >= KEPT || (list[0] && endOf(list[0]) < t - KEPT_MS)) {
+				const old = list.reduce((m, c) => (endOf(c) < endOf(m) ? c : m));
+				if (endOf(old) < t) {
+					letGo(old);
+				}
+			}
+			const c = begun(game, tl, tr, t0, frames);
+			list.push(c);
+			list.sort((a, b) => a.st.t0 - b.st.t0);
+			return c;
+		}
+		q = Math.max(q, on[1]);
+	}
+	return undefined;
+};
+// What is to do for the men `pids` over the next step of the game from `t`, as
+// bits, so many a picture: none, most steps, but what keeps each of them ahead.
+// (`cut`: just cut to then - all there is of them there, at once.)
+export const moverAhead = (
+	game: Game,
+	tl: CourtTimeline,
+	pids: readonly number[],
+	t: number,
+	cut = false,
+): (() => void)[] => {
+	if (!net) {
+		return [];
+	}
+	// (Not there in time: let go of, and begun again further on.)
+	if (!cut) {
+		for (const c of alive(tl, pids, t)) {
+			if (c.st.t0 <= t && doneAt(c) < t) {
+				letGo(c);
+			}
+		}
+	}
+	const list = alive(tl, pids, t);
+	const till = t + LEAD;
+	let all = list.reduce((n, c) => n + bitsTill(c, till), 0);
+	for (const pid of pids) {
+		const c = wanted(game, tl, pid, t, all, cut);
+		if (c) {
+			list.push(c);
+			all += bitsTill(c, till);
+		}
+	}
+	list.sort((a, b) => doneAt(a) - doneAt(b));
+	// (As many as have to be done in this step for all to be in time.)
+	let bits = 0;
+	if (cut) {
+		bits = list.reduce((n, c) => n + bitsTill(c, t + STEP_MS * 4), 0);
+	} else {
+		let n = 0;
+		for (const c of list) {
+			n += bitsTill(c, till);
+			const steps = Math.max(1, (doneAt(c) - t) / STEP_MS - 1);
+			bits = Math.max(bits, Math.ceil(n / steps));
+		}
+		bits = Math.min(BITS_MOST, bits);
+	}
+	return Array.from({ length: bits }, () => () => {
+		if (!net) {
+			return;
+		}
+		const c =
+			under ??
+			list.find((x) => doneAt(x) < till && chainsOf(tl, x.tr.pid).includes(x));
+		if (c) {
+			bit(game, c);
+		}
+	});
+};

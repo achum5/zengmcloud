@@ -176,6 +176,7 @@ import {
 	ballIndexAt,
 	evalBall,
 	evalPlayer,
+	selvesAhead,
 	quickMoment,
 	onFeetAt,
 	handWorld,
@@ -705,6 +706,8 @@ export const cutAhead = (
 ): (() => void)[] => {
 	const on = roster.filter((p) => shownAt(tl, p.pid, t)).map((p) => p.pid);
 	return [
+		// (Those who move by themselves there, before anybody asks after them.)
+		...selvesAhead(tl, on, t, true),
 		// (Its own step's, and the next one's.)
 		...stepsOver(tl, on, t, t + over, bodyFor),
 		// (Those who work it: see officials.ts.)
