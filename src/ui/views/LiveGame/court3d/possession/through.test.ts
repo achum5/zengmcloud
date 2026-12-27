@@ -2689,6 +2689,11 @@ describe("closing out through the shot", () => {
 			const man = defender([closeout()], [contest]);
 			man.pid = pid;
 			checkMovingContest(shooter, man, 1700, quick);
+			// A clip can start at the catch with no incoming flight.
+			const clipped = defender([closeout()], [contest]);
+			clipped.pid = pid;
+			checkMovingContest(shooter, clipped, 1700, quick.slice(1));
+			assert.deepEqual(clipped.moves, man.moves);
 		}
 	});
 	const nearestTo = (

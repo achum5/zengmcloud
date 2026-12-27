@@ -1861,7 +1861,11 @@ export const throughContests = (
 		// A receiver cutting into a catch-and-shoot can cross the closeout
 		// before the pass arrives, just like a driver before pickup.
 		const approachOpponent = lastDribbleBefore(ball, k, shooter.pid) >= 0 ||
-			receptionAt(ball, k, shooter.pid) !== undefined
+			receptionAt(ball, k, shooter.pid) !== undefined ||
+			// A clip can start with a hold. Check actual ground movement
+			// before lift even when the incoming pass isn't in the clip.
+			shooter.moves.some(m => m.t0 < (lift ?? r) &&
+				m.t1 > (lift ?? r) - CLOSE_BACK && len(m) >= STOOD)
 			? new Map([[shooter.pid, shooter]])
 			: undefined;
 		for (const tr of tracks.values()) {
