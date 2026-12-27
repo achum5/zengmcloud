@@ -45,20 +45,24 @@ export type GoesUp = {
 
 const TALL = 79;
 // How high each takes an ordinary man, nobody near him (feet) - a shorter
-// man that much more an inch, as far as that goes.
-const TAKES = { layup: 1.5, floater: 1.25, hook: 1.15 } as const;
+// man that much more an inch, as far as that goes. (A layup at 1.5 had ours
+// up 0.68 s at the middle, a fifth longer than the men on film: floating.)
+const TAKES = { layup: 0.9, floater: 1.25, hook: 1.15 } as const;
 const AN_INCH = 0.065;
 const INCHES_MOST = 0.45;
 // Higher with a man there to get it over; and off the one foot, his pace in
 // goes up with him some - from the one to the other (feet a second).
-const OVER_HIM = 0.55;
+const OVER_HIM = 0.45;
 const PACE_UP = 0.3;
 const PACE = [4, 15] as const;
-const BY = 0.35;
+// Better legs take him up more, poorer ones less.
+const SPRING = 0.25;
+// Either side of that, one time to the next.
+const BY = { layup: 0.6, floater: 0.35, hook: 0.35 } as const;
 // No higher than his legs have in them, nor lower than gets him off the
 // floor at all.
 const LEGS = [1.5, 1.25] as const;
-const LEAST = 0.8;
+const LEAST = { layup: 0.5, floater: 0.8, hook: 0.8 } as const;
 // How far through it he lets it go; before he is met, one in so many - the
 // rest hang there with it till he has gone by; and either side of that.
 const GONE = { layup: 0.42, floater: 0.4, hook: 0.45 } as const;
@@ -89,8 +93,12 @@ export const goesUp = (g: GoesUpIn): GoesUp => {
 		Math.min(INCHES_MOST, Math.max(-INCHES_MOST, (TALL - g.inches) * AN_INCH)) +
 		OVER_HIM * g.met +
 		(g.two ? 0 : PACE_UP * quick) +
-		BY * (2 * a - 1);
-	const peak = Math.max(LEAST, Math.min(needs, LEGS[0] + LEGS[1] * g.leap));
+		SPRING * (2 * g.leap - 1) +
+		BY[g.kind] * (2 * a - 1);
+	const peak = Math.max(
+		LEAST[g.kind],
+		Math.min(needs, LEGS[0] + LEGS[1] * g.leap),
+	);
 	const held =
 		g.met *
 		(b < BEFORE ? -SOONER : HANGS) *

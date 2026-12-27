@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2316,
+		date: "2026-12-27",
+		text: "3D players running in for a layup, floater or dunk now always push off a planted foot. Before, about 1 in 3 shots at the rim went up off nothing, with both legs trailing out behind. A slow layup from right under the rim also no longer uses a fast-break finish, and players no longer float on layups: they're in the air as long as NBA players are.",
+	},
+	{
 		n: 2314,
 		date: "2026-12-27",
 		text: "Layups in 3D games now look like real ones: each is one real NBA layup from start to finish, from the last steps through the finish to coming back down, picked to fit how the player is driving. There are 16 of them.",
