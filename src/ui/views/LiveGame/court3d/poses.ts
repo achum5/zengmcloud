@@ -19064,7 +19064,15 @@ export const headOf = (b: Body, q: Posed): V3 => {
 // headsPut) - all of him made and thrown away each time, on a phone
 // clearing it all away again. (A pose, once made, and a body are never
 // changed; nor is what is worked out from them - each change a copy.)
+//
+// Only the last so many made: a pose is kept for as long as its play is round
+// (see keepRound.ts), and its skeleton with it was thirty objects more for
+// each of some thousands of them - 5 MB of a phone's memory 40 s into a game,
+// asked for again by nobody: 98 of 100 asked for again are of the last 512.
 const skeletons = new WeakMap<Posed, { b: Body; sk: Skeleton }>();
+const SKELETONS_KEPT = 512;
+const madeLast: Posed[] = [];
+let madeAt = 0;
 export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	const was = skeletons.get(q0);
 	if (was && was.b === b) {
@@ -19073,6 +19081,12 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	const q = waistWithin(q0);
 	const sk0 = withinJoints(b, q, skeletonOf(b, q));
 	const sk = q0.holdOn ? holding(b, sk0, q0.holdOn) : sk0;
+	const oldest = madeLast[madeAt];
+	if (oldest) {
+		skeletons.delete(oldest);
+	}
+	madeLast[madeAt] = q0;
+	madeAt = (madeAt + 1) % SKELETONS_KEPT;
 	skeletons.set(q0, { b, sk });
 	return sk;
 };
