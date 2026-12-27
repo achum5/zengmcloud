@@ -33,6 +33,7 @@ import {
 	BOARD_UP_MS,
 	type BoardMan,
 	type BoardPick,
+	ballsWay,
 	boardBall,
 	boardOnBall,
 	evenRun,
@@ -6155,6 +6156,7 @@ export const spliceFloor = (
 				const { by } = board;
 				let { go } = board;
 				const hop = !!board.pick.hop;
+				const goes = ballsWay(board.pick, by);
 				// (Off the floor, on the hop: stopped over it. In the air: up for it
 				// on the run.)
 				const legFrom = (p: Pt, v: Pt, t0: number, go: number) => {
@@ -6171,7 +6173,14 @@ export const spliceFloor = (
 					}
 					// (On as he was going till he goes.)
 					const on = Math.exp(-(go - t0) / 1000 / BOARD_COAST);
-					const up = upTo(run(go), { x: v.x * on, y: v.y * on }, go, by, spot);
+					const up = upTo(
+						run(go),
+						{ x: v.x * on, y: v.y * on },
+						go,
+						by,
+						spot,
+						goes,
+					);
 					return (t: number) => (t <= go ? run(t) : up.at(t));
 				};
 				const way = board.glass ? glassWayOf : undefined;

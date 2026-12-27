@@ -109,6 +109,16 @@ describe("3D game: the man who gets the board goes up for it on the run", () => 
 	const spot = { x: 8, y: 24 };
 	const { at, v1 } = upTo(p, v, 1000, 1850, spot);
 
+	test("on his way with the ball already as he takes it, there all the same", () => {
+		const ball = { x: 8, y: 0 };
+		const run = upTo(p, v, 1000, 1850, spot, ball);
+		assert.closeTo(run.at(1850).x, spot.x, 1e-9);
+		assert.closeTo(run.at(1850).y, spot.y, 1e-9);
+		assert.closeTo(run.v1.x, 0.86 * v1.x + 0.09 * ball.x, 1e-9);
+		assert.closeTo(run.v1.y, 0.86 * v1.y, 1e-9);
+		assert.closeTo((run.at(1850).x - run.at(1849).x) / 0.001, run.v1.x, 0.05);
+	});
+
 	test("off his box-out as he was going, under the ball as it comes down, never stopped", () => {
 		assert.closeTo(at(1000).x, p.x, 1e-9);
 		assert.closeTo(at(1000).y, p.y, 1e-9);

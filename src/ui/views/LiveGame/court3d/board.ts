@@ -337,14 +337,38 @@ export const evenRun = (u: number): number => {
 // it, as he had it, he was still running in at the rim as he took it, and
 // stood under it with it.) (`v1` how he is going as he takes it, ft/s; not on
 // past the lines.)
+// AND WITH THE BALL. Off the rim it goes out over the floor at 6 to 9 ft/s, and
+// he is on his way with it already as it comes into his hands: of 3,491 taken
+// over 8 ft up, his way is that much (HIS_WAY) of the above and that much
+// (BALLS_WAY) of the ball's (`ball`, ft/s). Going out from the rim at .8 ft/s,
+// the shooter's own, and off with it from there; ours were still coming in at
+// 1.5, and stood where they came down with it.
+const HIS_WAY = 0.86;
+const BALLS_WAY = 0.09;
 export const BOARD_COAST = 0.35;
 export type UpTo = { v1: Pt; at: (t: number) => Pt };
-export const upTo = (p: Pt, v: Pt, t0: number, top: number, spot: Pt): UpTo => {
+export const upTo = (
+	p: Pt,
+	v: Pt,
+	t0: number,
+	top: number,
+	spot: Pt,
+	ball?: Pt,
+): UpTo => {
 	const T = Math.max(0.15, (top - t0) / 1000);
 	const x = spot.x - p.x;
 	const y = spot.y - p.y;
 	const push = { x: hardest(x, v.x, T), y: hardest(y, v.y, T) };
 	const v1 = { x: v.x + (push.x * T) / 2, y: v.y + (push.y * T) / 2 };
+	// (As much the faster or slower by then, there all the same.)
+	const more = ball
+		? {
+				x: (HIS_WAY - 1) * v1.x + BALLS_WAY * ball.x,
+				y: (HIS_WAY - 1) * v1.y + BALLS_WAY * ball.y,
+			}
+		: { x: 0, y: 0 };
+	v1.x += more.x;
+	v1.y += more.y;
 	const room = Math.min(
 		v1.x > 0 ? (COURT_W - IN_FROM - spot.x) / v1.x : Infinity,
 		v1.x < 0 ? (IN_FROM - spot.x) / v1.x : Infinity,
@@ -362,9 +386,26 @@ export const upTo = (p: Pt, v: Pt, t0: number, top: number, spot: Pt): UpTo => {
 			}
 			const u = Math.max(0, s);
 			const k = (u * u) / 2 - (u * u * u) / (6 * T);
-			return { x: p.x + v.x * u + push.x * k, y: p.y + v.y * u + push.y * k };
+			const m = (u * u * (u - T)) / (T * T);
+			return {
+				x: p.x + v.x * u + push.x * k + more.x * m,
+				y: p.y + v.y * u + push.y * k + more.y * m,
+			};
 		},
 	};
+};
+// (How the ball goes over the floor into his hands at `top` (ms), ft/s, as he
+// takes it out of the air: off the rim, or the last hand on it.)
+export const ballsWay = (pick: BoardPick, top: number): Pt | undefined => {
+	if (pick.hop || pick.upAt !== undefined) {
+		return undefined;
+	}
+	const tip = pick.tips?.at(-1);
+	const from = tip ? tip.at : pick.found.play.end.p;
+	const s = (top - (tip ? tip.t : pick.out)) / 1000;
+	return s > 0.1
+		? { x: (pick.C.x - from.x) / s, y: (pick.C.y - from.y) / s }
+		: undefined;
 };
 // (How hard he pushes off, ft/s a second, to be `d` ft on in T s, going v.)
 const hardest = (d: number, v: number, T: number): number =>
