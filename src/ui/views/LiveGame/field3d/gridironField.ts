@@ -5,6 +5,7 @@ import type { Venue } from "../court3d/scene.ts";
 import type { FieldStyle } from "./fieldPaint.ts";
 import type { GridironBall } from "./gridiron.ts";
 import { type GridironBowl, makeBowl } from "./gridironBowl.ts";
+import { type GridironGear, makeGear } from "./gridironGear.ts";
 import { makeTurf, type Turf } from "./gridironTurf.ts";
 
 // WHERE FOOTBALL IS PLAYED, as the court's engine takes a place that isn't its
@@ -30,7 +31,7 @@ const CASTS = {
 		[0.46, -0.62],
 		[-0.5, 0.52],
 	],
-	alpha: 0.36,
+	alpha: 0.52,
 } as const;
 
 export type GridironPlace = {
@@ -48,7 +49,7 @@ export const gridironVenue = (
 ): Venue => {
 	const made = new WeakMap<
 		WebGL2RenderingContext,
-		{ turf: Turf; bowl: GridironBowl }
+		{ turf: Turf; bowl: GridironBowl; gear: GridironGear }
 	>();
 	return {
 		floor: () => {},
@@ -59,6 +60,7 @@ export const gridironVenue = (
 				m = {
 					turf: makeTurf(gl, place.style, place.seed, place.logo),
 					bowl: makeBowl(gl, place.home, place.away),
+					gear: makeGear(gl, [place.away.colors[0], place.home.colors[0]]),
 				};
 				made.set(gl, m);
 			}
@@ -71,6 +73,7 @@ export const gridironVenue = (
 			return (
 				m.bowl.behind(cam) &&
 				m.turf.draw(gl, cam, view, ball?.at) &&
+				m.gear.draw(cam, view) &&
 				m.bowl.draw(cam, view, H, t, ball)
 			);
 		},

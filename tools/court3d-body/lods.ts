@@ -12,10 +12,16 @@ import { pathToFileURL } from "node:url";
 // make them again where they are not the mesh's (see build.ts); the tools
 // here run it last.
 //
-//   node tools/court3d-body/lods.ts
+// A sport of its own uniform (see ownKit.ts) has its own: the mesh with that
+// uniform on it is another one, and only what is worn in its games is made.
+//
+//   node tools/court3d-body/lods.ts [football]
 const ROOT = path.join(import.meta.dirname, "../..");
 const COURT = path.join(ROOT, "src/ui/views/LiveGame/court3d");
-const OUT = path.join(COURT, "bodyLods.data.ts");
+const OUTS: Partial<Record<string, string>> = {
+	basketball: path.join(COURT, "bodyLods.data.ts"),
+	football: path.join(COURT, "../field3d/gridironLods.data.ts"),
+};
 
 // (The game's own code, not this project's to check: see tsconfig.node.json.)
 const load = (name: string) =>
@@ -39,7 +45,13 @@ const rewrite = async (file: string, mark: string, rows: string) => {
 };
 
 // Whether they had to be made again.
-export const keepBodyLods = async (): Promise<boolean> => {
+export const keepBodyLods = async (sport = "basketball"): Promise<boolean> => {
+	const out = OUTS[sport];
+	if (!out) {
+		return false;
+	}
+	// (Read as the mesh is loaded: whose uniform is on it. See ownKit.ts.)
+	(globalThis as { __SPORT?: string }).__SPORT = sport;
 	const { loadMesh, meshData, STREET_LOD_WEARS } = await load("meshBody.ts");
 	const { lodsKept, lodsToKeep, streetLodsKept, streetPairOf } =
 		await load("gpu/keptLods.ts");
@@ -50,8 +62,15 @@ export const keepBodyLods = async (): Promise<boolean> => {
 		const rows = (lodsToKeep(mesh) as Record<string, unknown>[]).map(
 			(row) => `\t${rowOf(row, "\t")},\n`,
 		);
-		await rewrite(OUT, "}[] = ", `[\n${rows.join("")}]`);
+		await rewrite(
+			out,
+			sport === "football" ? "typeof BODY_LODS = " : "}[] = ",
+			`[\n${rows.join("")}]`,
+		);
 		again = true;
+	}
+	if (sport !== "basketball") {
+		return again;
 	}
 	// (And in the street clothes most are in, a file each.)
 	for (const [i, kept] of (await streetLodsKept(mesh)).entries()) {
@@ -71,7 +90,7 @@ export const keepBodyLods = async (): Promise<boolean> => {
 
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {
 	console.log(
-		(await keepBodyLods())
+		(await keepBodyLods(process.argv[2]))
 			? "coarser bodies: made again"
 			: "coarser bodies: as the mesh is",
 	);

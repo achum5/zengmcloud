@@ -1,38 +1,48 @@
 import { describe, expect, test } from "vitest";
-import {
-	BENCH_LEN,
-	BENCH_SEAT_Z,
-	BENCH_SIDES,
-	BENCH_X,
-} from "./gridironBowl.ts";
+import { gearMesh, SEAT_D, SEAT_Z } from "./gridironGear.ts";
 import { BENCH_OFF, FIELD_L, FIELD_W, SIDE_ROOM } from "./geometry.ts";
 import { BENCHES } from "./sideline.ts";
 
-describe("the team benches in the 3D venue", () => {
-	test("match the sideline model: three 24 ft benches at its centres", () => {
-		expect(BENCH_X.length).toBe(BENCHES.length);
-		for (const [i, [x0, x1]] of BENCHES.entries()) {
-			expect(BENCH_X[i]).toBeCloseTo((x0 + x1) / 2, 6); // centred on it
-			expect(x1 - x0).toBeCloseTo(BENCH_LEN, 6); // and as long
+const mesh = gearMesh(["#aa0000", "#0000aa"]);
+const corners = Array.from({ length: mesh.v.length / 10 }, (_, i) => {
+	const [x, y, z, nx, ny, nz, r, g, b, a] = mesh.v.slice(i * 10, i * 10 + 10);
+	return { x, y, z, nx, ny, nz, r, g, b, a } as Record<string, number>;
+});
+
+describe("what stands on the sidelines in 3D", () => {
+	test("a seat under every place the men sit, as high as they sit", () => {
+		for (const [x0, x1] of BENCHES) {
+			for (const y of [
+				[-BENCH_OFF - SEAT_D, -BENCH_OFF],
+				[FIELD_W + BENCH_OFF, FIELD_W + BENCH_OFF + SEAT_D],
+			]) {
+				const seat = corners.filter(
+					(c) =>
+						c.nz === 1 &&
+						c.a === 1 &&
+						Math.abs(c.z! - SEAT_Z) < 1e-6 &&
+						[x0, x1].includes(c.x!) &&
+						y.some((v) => Math.abs(v - c.y!) < 1e-6),
+				);
+				expect(seat.length).toBe(4);
+			}
 		}
 	});
 
-	test("sit just off each sideline, inside the apron", () => {
-		const [far, near] = BENCH_SIDES;
-		expect(far).toBeCloseTo(-BENCH_OFF, 6);
-		expect(near).toBeCloseTo(FIELD_W + BENCH_OFF, 6);
-		// clear of the field and short of the wall
-		expect(-far).toBeGreaterThan(0);
-		expect(-far).toBeLessThan(SIDE_ROOM);
-		expect(near - FIELD_W).toBeLessThan(SIDE_ROOM);
+	test("all of it between the field and the wall, on the turf", () => {
+		for (const { x, y, z } of corners) {
+			const off = y! < FIELD_W / 2 ? -y! : y! - FIELD_W;
+			expect(off).toBeGreaterThan(20);
+			expect(off).toBeLessThan(SIDE_ROOM + 1.7);
+			expect(x!).toBeGreaterThan(0);
+			expect(x!).toBeLessThan(FIELD_L);
+			expect(z!).toBeGreaterThanOrEqual(-0.1);
+		}
 	});
 
-	test("stay within the field's length, seat at a sensible height", () => {
-		for (const cx of BENCH_X) {
-			expect(cx - BENCH_LEN / 2).toBeGreaterThan(0);
-			expect(cx + BENCH_LEN / 2).toBeLessThan(FIELD_L);
-		}
-		expect(BENCH_SEAT_Z).toBeGreaterThan(1);
-		expect(BENCH_SEAT_Z).toBeLessThan(2);
+	test("few enough for a phone, all of them real numbers", () => {
+		expect((mesh.solid.length + mesh.clear.length) / 3).toBeLessThan(5000);
+		expect(corners.length).toBeLessThan(65536);
+		expect(mesh.v.every(Number.isFinite)).toBe(true);
 	});
 });
