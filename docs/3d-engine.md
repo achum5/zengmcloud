@@ -104,6 +104,26 @@ reading a moment off it, where the camera looks, the venue and its
 markings, uniforms, the sport's own moves, its crew, the score bug's
 extras.
 
+## Football on the court's own renderer
+
+The live football game still draws its own pixel look. Its men, field and
+stadium are now also drawn by basketball's graphics-card renderer (bodies,
+3D heads, lighting, shadows), shown nowhere yet:
+
+- **ownKit.ts** (court3d) is the one door a sport's uniform comes through: its
+  mesh, how it is painted, its lettering, what goes on the heads. `OWN_KIT` is
+  there only in a build of that sport, so basketball's programs and body data
+  are the same to the byte with it as without it.
+- **gridiron.ts** turns a football man of a moment into a court `PlayerState`,
+  his pose worked out by football's own moves (`posed`); **gridironContact.ts**
+  has men locked up with each other. Everything there comes and goes a little
+  at a time: a hand let go of in one frame is a hand that jumps.
+- **gridironKit.ts**, **helmetGl.ts**: his uniform's paint, his helmet. Made in
+  Blender by `tools/court3d-football/`.
+- **gridironField.ts** makes a court `Venue` of the field (gridironTurf.ts)
+  and its stadium (gridironBowl.ts); `Venue.casts` is for shadows out of
+  doors.
+
 ## A sport, plugged in
 
 What a sport supplies, once the engine is whole:

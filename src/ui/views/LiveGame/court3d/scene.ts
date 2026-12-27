@@ -1233,6 +1233,14 @@ export type Venue = {
 	};
 	// How high the floor under a spot is (a stage, its steps - feet).
 	ground?: (x: number, y: number) => number;
+	// (Or not a room: ground in the open, everybody's shadow lying on it -
+	// see `casts`: under a sun, or a stadium's banks of lamps. One or two of
+	// them each: so far over the ground, x and y, for each foot up he is; and
+	// how dark, both.)
+	casts?: {
+		ways: readonly [readonly [number, number], readonly [number, number]];
+		alpha: number;
+	};
 	// Not in the building at all: a room of its own in place of it (the
 	// team plane - see teamDay/room.ts), drawn on the graphics card first,
 	// how near each of it is kept so the men go behind what is in front of

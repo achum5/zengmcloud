@@ -1,5 +1,4 @@
 import type { Look, StaffCloth } from "./figure.ts";
-import type { STAFF_DATA } from "./staffMesh.data.ts";
 
 // THE OFFICIALS' AND THE HEAD COACHES' CLOTHES, MADE AS CLOTH: an
 // official's shirt and trousers, a coach's suit (its jacket, his shirt's
@@ -95,8 +94,26 @@ export const staffOpt = (look: Look): number[] => {
 
 // THEIR POINTS AND FACES, UNPACKED (none if the body was baked again since
 // they were: they are made for its points and faces as they were).
-type Data = typeof STAFF_DATA;
-export type Garment = Data["garments"][number];
+// (The same of any set of clothes baked the same way: see ownKit.ts.)
+export type ClothData = {
+	body: { points: number; faces: number; sum: number };
+	garments: readonly string[];
+	outfits: Record<string, readonly string[]>;
+	ranges: Record<
+		string,
+		{ points: readonly number[]; faces: readonly number[] }
+	>;
+	counts: string;
+	bone: string;
+	weight: string;
+	local: string;
+	tris: string;
+	kind: string;
+	face: string;
+	paint: string;
+	shade: string;
+	hide: string;
+};
 export type StaffMesh = {
 	n: number;
 	counts: Uint8Array;
@@ -113,9 +130,9 @@ export type StaffMesh = {
 	hide: Uint8Array;
 	tris: Uint16Array;
 	kind: Uint8Array;
-	garments: readonly Garment[];
-	ranges: Data["ranges"];
-	outfits: Record<StaffCloth, readonly Garment[]>;
+	garments: ClothData["garments"];
+	ranges: ClothData["ranges"];
+	outfits: ClothData["outfits"];
 };
 const unpack = <T>(b64: string, make: (buf: ArrayBuffer) => T): T => {
 	const bin = atob(b64);
@@ -136,7 +153,7 @@ const sumOf = (h: number, a: ArrayLike<number>, n: number) => {
 	return h;
 };
 export const staffOf = (
-	D: Data,
+	D: ClothData,
 	body: { tris: Uint16Array; local: Int16Array; counts: Uint8Array },
 ): StaffMesh | undefined => {
 	const { points, faces, sum } = D.body;
@@ -171,15 +188,17 @@ export const staffOf = (
 };
 // The faces of him in an outfit: those of the body in `bare` (each face of
 // it, in all the mesh's faces: not his uniform's own) the outfit leaves
-// showing, and its garments' own - their points from `from` on.
+// showing, and its garments' own - their points from `from` on, their faces
+// so many (`after`) after the body's.
 export const outfitFaces = (
 	s: StaffMesh,
-	cloth: StaffCloth,
+	cloth: string,
 	all: { tris: Uint16Array; kind: Uint8Array },
 	bare: (t: number) => boolean,
 	from: number,
+	after = 0,
 ): { tris: Uint16Array; kind: Uint8Array; shown: Uint8Array } => {
-	const worn = s.outfits[cloth];
+	const worn = s.outfits[cloth]!;
 	let bits = 0;
 	for (const g of worn) {
 		bits |= 1 << s.garments.indexOf(g);
@@ -194,13 +213,13 @@ export const outfitFaces = (
 		n += seen(t) ? 1 : 0;
 	}
 	for (const g of worn) {
-		n += s.ranges[g].faces[1];
+		n += s.ranges[g]!.faces[1]!;
 	}
 	const tris = new Uint16Array(n * 3);
 	const kind = new Uint8Array(n);
 	// (And each face of the mesh - the body's, then theirs - shown in it or
 	// not: see meshBody.ts meshPoints.)
-	const shown = new Uint8Array(T + s.kind.length);
+	const shown = new Uint8Array(T + after + s.kind.length);
 	let k = 0;
 	for (let t = 0; t < T; t++) {
 		if (seen(t)) {
@@ -211,8 +230,8 @@ export const outfitFaces = (
 		}
 	}
 	for (const g of worn) {
-		const [a, c] = s.ranges[g].faces;
-		shown.fill(1, T + a, T + a + c);
+		const [a, c] = s.ranges[g]!.faces as [number, number];
+		shown.fill(1, T + after + a, T + after + a + c);
 		for (let t = a; t < a + c; t++) {
 			for (let j = 0; j < 3; j++) {
 				tris[k * 3 + j] = s.tris[t * 3 + j]! + from;
