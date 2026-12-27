@@ -327,8 +327,9 @@ type DeepJob = {
 	// (Whether before any other, which it may turn out to be while it waits its
 	// turn: see closeHead.)
 	turn?: { first: boolean };
-	// (Made only to be kept on the device: see wholeAhead, headAhead.)
-	ahead?: boolean;
+	// (Made only to be kept on the device: once nothing is being built - see
+	// wholeAhead, headAhead - or beside it, see smallAhead.)
+	ahead?: "idle" | "beside";
 	// (Where it is kept, once that is known; looked for there, and not there.)
 	place?: HeadPlace;
 	looked?: boolean;
@@ -391,7 +392,7 @@ const firstJob = (casts: boolean, held = false) => {
 			j.signal?.aborted ||
 			(holds > 0 && !casts && rankOf(j) > 0) ||
 			(held && !j.turn?.first) ||
-			(j.ahead && (buildingNow() || (casts && headsAheadHeldNow())))
+			(j.ahead === "idle" && (buildingNow() || (casts && headsAheadHeldNow())))
 		) {
 			continue;
 		}
@@ -616,6 +617,9 @@ const withClose = (
 	if (job.near === "whole" && job.rank <= 1 && place) {
 		wholeAhead(job);
 	}
+	if (job.near === "small" && job.rank === 0 && place) {
+		smallAhead(job);
+	}
 	return cast;
 };
 const pushJob = (job: DeepJob) => {
@@ -651,8 +655,8 @@ const closeHead = async (
 			ask,
 			far: false,
 			turn,
+			// (Looked for again as its turn comes: made ahead by then, maybe.)
 			place,
-			looked: true,
 			resolve,
 		});
 	});
@@ -675,7 +679,31 @@ const wholeAhead = ({
 		ask,
 		signal,
 		far: false,
-		ahead: true,
+		ahead: "idle",
+		resolve: () => undefined,
+	});
+};
+// AND ON A PHONE, THE SMALL ONE OF WHO STARTS: the pregame show goes from one of
+// them to the next, close, some seconds apart. Made only as each came up, the
+// heads' worker was started afresh for every one of them - six times in twenty
+// seconds, its code read and made again each time, beside the game's builder at
+// its most: a spike of 40 MB and more (2026-12-27). So they are made one after
+// another as the casts are done, by the worker that is up, and kept on the
+// device; as each is close, his is read back.
+const smallAhead = ({
+	ask: { castOnly: _, ...ask },
+	signal,
+}: Pick<DeepJob, "ask" | "signal">) => {
+	if (signal?.aborted) {
+		return;
+	}
+	pushJob({
+		rank: 2,
+		at: deepAsked++,
+		ask,
+		signal,
+		far: false,
+		ahead: "beside",
 		resolve: () => undefined,
 	});
 };
@@ -788,7 +816,7 @@ export const headAhead = (
 			at: deepAsked++,
 			ask: askOf(face, colors, { cast: true }),
 			far: false,
-			ahead: true,
+			ahead: "idle",
 			resolve: () => resolve(),
 		});
 	});
