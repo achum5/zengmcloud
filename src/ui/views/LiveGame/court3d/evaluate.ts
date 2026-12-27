@@ -4303,10 +4303,15 @@ const ballWatched = (tl: CourtTimeline, t: number): Pt => {
 // going somewhere, more to the ball. (How much of him is to the ball, the
 // rest to the rim, up to and from so many feet a second: 66 seconds of NBA men
 // spotting up off film .48 to .51, and moving .29 to .15 - and so much of his
-// own way of standing to it, see standsOwn.)
+// own way of standing to it, see standsOwn. Between the two of them, the rim one
+// way and the ball the other, he can't be open to both, and it is the ball he
+// turns to: more and more of it the further apart they are past a quarter turn,
+// WAITS_APART the cosine it is all of it at. Half to each he would stand with
+// his back to the ball, or spin about on next to nothing.)
 const WAITS_BALL = 0.48;
 const GOES_BALL = 0.65;
 const WAITS_PACE = [2, 4] as const;
+const WAITS_APART = 0.87;
 const WAITS_OWN = 0.6;
 // What he faces stood there: what he was told to look at since he set off,
 // or - the ball his own - the rim; on the offense the ball and a little of
@@ -4342,15 +4347,19 @@ const watchYaw = (
 		const w =
 			WAITS_BALL +
 			(GOES_BALL - WAITS_BALL) *
-				smooth01(
-					(watchPace(tl, tr, t) - WAITS_PACE[0]) /
-						(WAITS_PACE[1] - WAITS_PACE[0]),
+				Math.max(
+					smooth01(-(ax * bx + ay * by) / (al * bl) / WAITS_APART),
+					smooth01(
+						(watchPace(tl, tr, t) - WAITS_PACE[0]) /
+							(WAITS_PACE[1] - WAITS_PACE[0]),
+					),
 				);
 		return (
 			Math.atan2(
 				(ay / al) * w + (by / bl) * (1 - w),
 				(ax / al) * w + (bx / bl) * (1 - w),
-			) + (tr.aims ? WAITS_OWN * standsOwn(tl, tr, t) : 0)
+			) +
+			WAITS_OWN * standsOwn(tl, tr, t)
 		);
 	}
 	return (
@@ -22195,6 +22204,21 @@ const headTo = (rel: number): number => {
 		off <= LOOK_BACK ? 1 : Math.max(0, (180 - off) / (180 - LOOK_BACK));
 	return Math.sign(rel) * Math.min(off, LOOK_MOST) * reach;
 };
+// His head turned to his man, but never so far that the ball is out of the
+// corner of his eye (EYES_KEEP degrees off where he looks): his man and the
+// ball, both of them in sight. As far as he can look to the ball at all
+// (`ball`), and with it straight behind him he looks for that alone.
+const EYES_KEEP = 85;
+const bothSeen = (man: number, ball: number, rel: number): number => {
+	const off = Math.abs(rel);
+	const seen = Math.max(
+		Math.min(ball, rel - EYES_KEEP),
+		Math.min(Math.max(ball, rel + EYES_KEEP), man),
+	);
+	return off <= LOOK_BACK
+		? seen
+		: ball + (seen - ball) * smooth01((180 - off) / (180 - LOOK_BACK));
+};
 // His head's turn to the ball, as far as it goes (degrees).
 const lookToward = (
 	tl: CourtTimeline,
@@ -22245,7 +22269,12 @@ const lookToward = (
 			to +=
 				minds > 0
 					? ball +
-						(headTo((wrapAngle(manYaw - yaw - round) * 180) / Math.PI) - ball) *
+						(bothSeen(
+							headTo((wrapAngle(manYaw - yaw - round) * 180) / Math.PI),
+							ball,
+							rel,
+						) -
+							ball) *
 							minds
 					: ball;
 			a += Math.abs(rel) / n;
