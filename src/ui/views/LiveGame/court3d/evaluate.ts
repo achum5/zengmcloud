@@ -445,6 +445,7 @@ import {
 	pickHandler,
 	playHandler,
 } from "./moves/handler.ts";
+import { thrownAt } from "./moves/thrown.ts";
 import {
 	bellOf,
 	POISE_READS,
@@ -2315,7 +2316,12 @@ const nudgedAt = (tr: Track, t: number, heading = true): Spot => {
 };
 // (How far he is nudged at t, written here - offX, offY - and true if at
 // all.)
-const nudgeOf = (list: Track["nudges"], t: number): boolean => {
+const nudgeOf = (
+	list: Track["nudges"],
+	t: number,
+	// (Only his own weight thrown: see moves/thrown.ts.)
+	thrown = false,
+): boolean => {
 	if (!list || list.length === 0) {
 		return false;
 	}
@@ -2327,7 +2333,7 @@ const nudgeOf = (list: Track["nudges"], t: number): boolean => {
 		if (t - n.t0 > NUDGE_LONGEST) {
 			break;
 		}
-		if (t >= n.t1) {
+		if (t >= n.t1 || (thrown && n.thrown === undefined)) {
 			continue;
 		}
 		const r = Math.min(n.ramp ?? NUDGE_RAMP, (n.t1 - n.t0) / 2);
@@ -3656,12 +3662,15 @@ const carriedHeading = (tr: Track, t: number): number | undefined => {
 	if (v2 < OFFSET_BACK_FTPS * OFFSET_BACK_FTPS) {
 		return undefined;
 	}
+	// (His own weight thrown over to take the ball across is his own way too.)
 	placeAt(tr, t - OFFSET_DT, false);
-	const pax = atX;
-	const pay = atY;
+	const threw = nudgeOf(tr.nudges, t - OFFSET_DT, true);
+	const pax = atX + (threw ? offX : 0);
+	const pay = atY + (threw ? offY : 0);
 	placeAt(tr, t + OFFSET_DT, false);
-	const px = ((atX - pax) * 1000) / (2 * OFFSET_DT);
-	const py = ((atY - pay) * 1000) / (2 * OFFSET_DT);
+	const throws = nudgeOf(tr.nudges, t + OFFSET_DT, true);
+	const px = ((atX + (throws ? offX : 0) - pax) * 1000) / (2 * OFFSET_DT);
+	const py = ((atY + (throws ? offY : 0) - pay) * 1000) / (2 * OFFSET_DT);
 	const ox = vx - px;
 	const oy = vy - py;
 	if (ox * ox + oy * oy <= px * px + py * py) {
@@ -8768,7 +8777,19 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 	}
 	const a = spotAt(tr, t - SIDE_PACE_DT, false);
 	const b = spotAt(tr, t + SIDE_PACE_DT, false);
-	const pace = Math.hypot(b.x - a.x, b.y - a.y) / ((2 * SIDE_PACE_DT) / 1000);
+	// (His weight thrown over and back with the ball takes him nowhere: stood
+	// with it all the same.)
+	let gx = b.x - a.x;
+	let gy = b.y - a.y;
+	if (nudgeOf(tr.nudges, t - SIDE_PACE_DT, true)) {
+		gx += offX;
+		gy += offY;
+	}
+	if (nudgeOf(tr.nudges, t + SIDE_PACE_DT, true)) {
+		gx -= offX;
+		gy -= offY;
+	}
+	const pace = Math.hypot(gx, gy) / ((2 * SIDE_PACE_DT) / 1000);
 	const slow = clamp01((SIDE_QUICK - pace) / (SIDE_QUICK - SIDE_SLOW));
 	if (slow <= 0) {
 		return 0;
@@ -14416,6 +14437,13 @@ const HANDLES = {
 	on: [0, 0] as [number, number],
 };
 const HANDLED = new Float32Array(HANDLER_SAYS);
+// (His weight thrown as hard as men throw it, taking the ball across: his chest
+// that much further over, degrees, his hips that much lower, feet of a typical
+// man's - see moves/thrown.ts.)
+const THROWN_LEAN = 12;
+const THROWN_DOWN = 0.15;
+const DOES_LEAN = PIECE_AT.indexOf(SAYS.indexOf("lean"));
+const DOES_HIPS = PIECE_AT.indexOf(SAYS.indexOf("hips"));
 const HANDLES_ARMS = new Float32Array(8);
 const HANDS_KEYS = [
 	["shN", "elN", "abN", "elbowN"],
@@ -15009,6 +15037,12 @@ const borneSays = (
 		}
 		for (const [k, to] of TRUNK_AT) {
 			DOES[to] = DOES[to]! + HANDLES.trunk[k]! * HANDLES.w;
+		}
+		// (Taking it across, down into it and his chest over it: see moves/thrown.ts.)
+		const thrown = thrownAt(tr.nudges, t) * HANDLES.w;
+		if (thrown > 0) {
+			DOES[DOES_LEAN]! += THROWN_LEAN * thrown;
+			DOES[DOES_HIPS]! -= THROWN_DOWN * thrown;
 		}
 		for (const [m, share] of easedOutOf(st)) {
 			if (share > 0 && SELLS.has(m.anim)) {
@@ -18236,6 +18270,11 @@ const stepsIn = (
 const BRACE_STEP = 50;
 const BRACE_WIDE = 1.6;
 const BRACE_OWN = 0.3;
+const THROWN_WIDE = [0.85, 1.4] as const;
+const THROWN_ABOUT = 160;
+const THROWN_RUN = 750;
+const THROWN_PACE = 400;
+const THROWN_STOOD = 6.5;
 const bracesIn = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -18274,7 +18313,40 @@ const bracesIn = (
 			wide: BRACE_WIDE + BRACE_OWN * (2 * styleUnit(tr.pid, 151) - 1),
 		});
 	}
-	return out;
+	// (And his feet out wide under him as he throws his weight over with the
+	// ball - one base for a run of them, his weight over and back on it: see
+	// moves/thrown.ts.)
+	let last: { a: number; b: number; wide: number } | undefined;
+	const setFor = () => {
+		if (last) {
+			const { a, b, wide } = last;
+			out.push({ at: (a + b) / 2, wide, about: THROWN_ABOUT + (b - a) / 2 });
+		}
+	};
+	for (const n of tr.nudges ?? []) {
+		const at = (n.t0 + n.t1) / 2;
+		if (!n.thrown || at <= from || at >= to) {
+			continue;
+		}
+		// (Going somewhere, he does it in his stride, off the one foot.)
+		whereAt(tr, at - THROWN_PACE);
+		const x = wX;
+		const y = wY;
+		whereAt(tr, at + THROWN_PACE);
+		if (Math.hypot(wX - x, wY - y) * 1000 > THROWN_STOOD * 2 * THROWN_PACE) {
+			continue;
+		}
+		const wide = THROWN_WIDE[0] + (THROWN_WIDE[1] - THROWN_WIDE[0]) * n.thrown;
+		if (last && at - last.b < THROWN_RUN) {
+			last.b = at;
+			last.wide = Math.max(last.wide, wide);
+			continue;
+		}
+		setFor();
+		last = { a: at, b: at, wide };
+	}
+	setFor();
+	return out.sort((a, b) => a.at - b.at);
 };
 // When he is set on his pivot foot with the ball in his hands (as the
 // travel rule has him - see noCarry.ts), over [from, to]: till it leaves
