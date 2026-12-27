@@ -14438,12 +14438,11 @@ const HANDLES = {
 };
 const HANDLED = new Float32Array(HANDLER_SAYS);
 // (His weight thrown as hard as men throw it, taking the ball across: his chest
-// that much further over, degrees, his hips that much lower, feet of a typical
-// man's - see moves/thrown.ts.)
+// that much further over, degrees, and down in his legs at least this far, as
+// moves/level.ts has it - see moves/thrown.ts.)
 const THROWN_LEAN = 12;
-const THROWN_DOWN = 0.15;
+const THROWN_LOW = -0.75;
 const DOES_LEAN = PIECE_AT.indexOf(SAYS.indexOf("lean"));
-const DOES_HIPS = PIECE_AT.indexOf(SAYS.indexOf("hips"));
 const HANDLES_ARMS = new Float32Array(8);
 const HANDS_KEYS = [
 	["shN", "elN", "abN", "elbowN"],
@@ -15025,6 +15024,7 @@ const borneSays = (
 		clearOfLegs(tl, tr, plan, inches, handles, t);
 	}
 	doesAt(tl, tr, plan, size, t);
+	let thrown = 0;
 	if (st && handles) {
 		handlesAt(tl, tr, plan, size, handles, t);
 		// (His trunk goes over to it as he gets on his dribble, as much as he is
@@ -15038,12 +15038,9 @@ const borneSays = (
 		for (const [k, to] of TRUNK_AT) {
 			DOES[to] = DOES[to]! + HANDLES.trunk[k]! * HANDLES.w;
 		}
-		// (Taking it across, down into it and his chest over it: see moves/thrown.ts.)
-		const thrown = thrownAt(tr.nudges, t) * HANDLES.w;
-		if (thrown > 0) {
-			DOES[DOES_LEAN]! += THROWN_LEAN * thrown;
-			DOES[DOES_HIPS]! -= THROWN_DOWN * thrown;
-		}
+		// (Taking it across, his chest over it: see moves/thrown.ts.)
+		thrown = thrownAt(tr.nudges, t) * HANDLES.w;
+		DOES[DOES_LEAN]! += THROWN_LEAN * thrown;
 		for (const [m, share] of easedOutOf(st)) {
 			if (share > 0 && SELLS.has(m.anim)) {
 				sellsAt(m, share);
@@ -15069,6 +15066,7 @@ const borneSays = (
 		DOES,
 		poise + Math.max(0, POISE_FACED - poise) * up,
 		handles !== undefined,
+		thrown,
 	)
 		? easy
 		: undefined;
@@ -15356,6 +15354,9 @@ const goingSays = (
 	poise = 0,
 	// On his dribble (see handlesAt).
 	handles = false,
+	// How far into taking the ball across, his weight thrown over with it (see
+	// moves/thrown.ts).
+	thrown = 0,
 ): boolean => {
 	const body = ownBody(inches);
 	const size = (body.thigh + body.shin) / LEG;
@@ -15540,9 +15541,12 @@ const goingSays = (
 			COURT_H / 2 - hereY,
 			yaw,
 		);
+		// (Taking it across he is down in his legs for all of it: over, stopped and
+		// pushed back, not up out of them between the one push and the next.)
+		const level = WEIGHS[9]! + thrown * Math.min(0, THROWN_LOW - WEIGHS[9]!);
 		tellLow(
 			told,
-			WEIGHS[9]! +
+			level +
 				(does ? does[PIECE_LOW]! * (1 - WAIT_HELD * slow) : 0) -
 				down -
 				poiseLow(poise) * slow,
@@ -18272,6 +18276,7 @@ const BRACE_WIDE = 1.6;
 const BRACE_OWN = 0.3;
 const THROWN_WIDE = [0.85, 1.4] as const;
 const THROWN_ABOUT = 160;
+const THROWN_REACH = 2;
 const THROWN_RUN = 750;
 const THROWN_PACE = 400;
 const THROWN_STOOD = 6.5;
@@ -18320,7 +18325,12 @@ const bracesIn = (
 	const setFor = () => {
 		if (last) {
 			const { a, b, wide } = last;
-			out.push({ at: (a + b) / 2, wide, about: THROWN_ABOUT + (b - a) / 2 });
+			out.push({
+				at: (a + b) / 2,
+				wide,
+				about: THROWN_ABOUT + (b - a) / 2,
+				reach: THROWN_REACH,
+			});
 		}
 	};
 	for (const n of tr.nudges ?? []) {

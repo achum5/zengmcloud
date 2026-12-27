@@ -252,9 +252,9 @@ const wayAt = (tr: Track, t: number) => {
 };
 
 // How far into it he is at t (0 to 1), for how low he sits and how far over
-// his chest is: down into it a little before he is all the way over, up out
-// of it as he goes.
-const SITS = [520, 90, 560] as const;
+// his chest is: down into it before he is all the way over, down in it till he
+// is pushed off and away, up out of it as he goes.
+const SITS = [560, 280, 640] as const;
 export const thrownAt = (list: Track["nudges"], t: number): number => {
 	let most = 0;
 	if (!list) {

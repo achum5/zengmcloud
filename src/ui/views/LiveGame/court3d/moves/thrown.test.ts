@@ -64,7 +64,7 @@ test("he sits into it and comes up again", () => {
 	];
 	assert.strictEqual(thrownAt(list, 500), 0);
 	assert.approximately(thrownAt(list, 1420), 0.8, 1e-9);
-	assert.strictEqual(thrownAt(list, 2300), 0);
+	assert.strictEqual(thrownAt(list, 2500), 0);
 	assert.strictEqual(thrownAt([{ t0: 1000, t1: 1800, dx: 0, dy: 1 }], 1420), 0);
 });
 

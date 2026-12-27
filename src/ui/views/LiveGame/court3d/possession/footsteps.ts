@@ -79,9 +79,15 @@ export type HeldSpan =
 
 // A time he plants himself to be run into: when he is, and how far each foot
 // is out from under him then (feet, for a man 6 ft 6 in). (Or sits into it to
-// throw his weight over with the ball: only so long about then, ms - see
+// throw his weight over with the ball: only so long about then, ms, neither
+// foot ever further out from under him than `reach`, feet - see
 // moves/thrown.ts.)
-export type Brace = { at: number; wide: number; about?: number };
+export type Brace = {
+	at: number;
+	wide: number;
+	about?: number;
+	reach?: number;
+};
 // SET ON BOTH FEET, for a while: where he has them, the way he is turned on
 // them, when he should be on them and the latest he can come down on them -
 // and till when he stays on them.
@@ -2079,7 +2085,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const o0 = Math.min(box[2]!, on);
 				const o1 = Math.max(box[3]!, on);
 				const o = (o1 - o0) / 2;
-				if (o > BRACE_ON || Math.hypot(w + (a1 - a0) / 2, o) > BRACE_REACH) {
+				if (
+					o > BRACE_ON ||
+					Math.hypot(w + (a1 - a0) / 2, o) > (b.reach ?? BRACE_REACH)
+				) {
 					return false;
 				}
 				box[0] = a0;
