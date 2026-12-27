@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2324,
+		date: "2026-12-27",
+		text: "3D games on a phone take less memory while the rest of the game is still being built, and the starters' detailed faces come up sooner in close-ups during the pregame show.",
+	},
+	{
 		n: 2323,
 		date: "2026-12-27",
 		text: "Steadier 3D is now on for everybody watching 3D games on a phone, and its switch in Global Settings is gone. It now takes about as much of a phone's memory as 3D games did without it.",

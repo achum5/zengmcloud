@@ -585,7 +585,12 @@ const made = async (job: DeepJob): Promise<HeadDeep | undefined> => {
 	deepMade += 1;
 	if (!cast) {
 		nextAt =
-			performance.now() + (waitedOn > 0 && job.rank === 0 ? 0 : HEAD_GAP_MS);
+			performance.now() +
+			(job.ahead === "beside"
+				? READ_GAP_MS
+				: waitedOn > 0 && job.rank === 0
+					? 0
+					: HEAD_GAP_MS);
 	}
 	// (Kept as it was made, before anything here touches it.)
 	if (deep && place) {
