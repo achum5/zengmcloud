@@ -434,6 +434,8 @@ import {
 	playPiece,
 } from "./moves/pieces.ts";
 import {
+	CROSS_IN,
+	CROSS_OUT,
 	HANDLER_AT,
 	HANDLER_SAYS,
 	HANDLER_TOLD,
@@ -441,7 +443,6 @@ import {
 	NEAR_MOST,
 	pickHandler,
 	playHandler,
-	spotHandled,
 } from "./moves/handler.ts";
 import {
 	bellOf,
@@ -14105,7 +14106,7 @@ type Dribbled = {
 const dribbles = new WeakMap<readonly BallSeg[], Map<number, Dribbled>>();
 const DRIBBLES_KEPT = 12;
 // (No more bounces than this as one of them.)
-const PART_MOST = 8;
+const PART_MOST = 6;
 // (No beat known of a dribble with one bounce or none: this long, ms.)
 const BEAT_MS = 500;
 const onDribbleOf = (s: BallSeg | undefined, pid: number): boolean =>
@@ -14174,7 +14175,7 @@ const dribbledIn = (
 	return it;
 };
 // How he goes from bounce `a` of it on, as those men are matched on it - each
-// half of a bounce, whatever hands it is in - and the one he does as.
+// half of a bounce, as long as it is in the one hand - and the one he does as.
 const PART_TOLD = new Float32Array(HANDLER_TOLD * (PART_MOST * 2 + 1));
 const PART_TURN = 200;
 const handlerWorked = (
@@ -14186,14 +14187,16 @@ const handlerWorked = (
 	a: number,
 ): HandlerPiece => {
 	const { hits, hands } = his;
-	const b = Math.min(hits.length - 1, a + PART_MOST);
+	let b = a + 1;
+	while (b < hits.length - 1 && b - a < PART_MOST && hands[b] === hands[a]) {
+		b++;
+	}
 	const beats = b - a;
 	const n = beats * 2 + 1;
-	const inHands: number[] = [];
-	for (let k = a - 1; k <= b; k++) {
-		const hand = hands[k];
-		inHands.push(hand === undefined ? -1 : hand === "L" ? 1 : 0);
-	}
+	const cross =
+		(a > 0 && hands[a - 1] !== hands[a] ? CROSS_IN : 0) +
+		(b < hits.length - 1 && hands[b] !== hands[a] ? CROSS_OUT : 0);
+	const left = his.hands[a] === "L" ? 1 : -1;
 	const [from, to] = clearRound(tl, tr, (hits[a]! + hits[b]!) / 2);
 	const within = (at: number) => Math.max(from, Math.min(to - 1, at));
 	const pace = 1 / Math.sqrt(size);
@@ -14242,9 +14245,9 @@ const handlerWorked = (
 		const w = Math.sin(yaw);
 		const o = k * HANDLER_TOLD;
 		PART_TOLD[o] = jumps ? 0 : (vx * c + vy * w) * pace;
-		PART_TOLD[o + 1] = jumps ? 0 : (vx * w - vy * c) * pace;
+		PART_TOLD[o + 1] = jumps ? 0 : (vx * w - vy * c) * pace * left;
 		PART_TOLD[o + 2] =
-			((wrapAngle(before - yaw) + wrapAngle(yaw - after)) * 1000) /
+			((wrapAngle(before - yaw) + wrapAngle(yaw - after)) * 1000 * left) /
 			(2 * PART_TURN);
 		PART_TOLD[o + 3] = facesHoop(
 			endX(x < COURT_W / 2 ? 0 : 1) - x,
@@ -14252,12 +14255,13 @@ const handlerWorked = (
 			yaw,
 		);
 		for (let i = 0; i < 2; i++) {
-			const foot = feet[i]!;
+			// (The one on the ball's side first.)
+			const foot = feet[left > 0 ? 1 - i : i]!;
 			const dx = (foot[0]! - x) / size;
 			const dy = (foot[1]! - y) / size;
 			PART_TOLD[o + 4 + i] = foot[2]!;
 			PART_TOLD[o + 8 + i * 2] = dx * c + dy * w;
-			PART_TOLD[o + 9 + i * 2] = dx * w - dy * c;
+			PART_TOLD[o + 9 + i * 2] = (dx * w - dy * c) * left;
 		}
 		let near = NEAR_MOST;
 		let manX = c * NEAR_MOST;
@@ -14274,12 +14278,12 @@ const handlerWorked = (
 			}
 		}
 		PART_TOLD[o + 6] = manX * c + manY * w;
-		PART_TOLD[o + 7] = manX * w - manY * c;
+		PART_TOLD[o + 7] = (manX * w - manY * c) * left;
 	}
 	return pickHandler(
 		PART_TOLD,
 		ms,
-		inHands,
+		cross,
 		styleUnit(tr.pid, 152),
 		styleUnit(tr.pid + 0.0013 * hits[a]!, 153),
 	);
@@ -14289,16 +14293,18 @@ const handlerWorked = (
 // HANDLER_SAYS there is, his own right and left - and of each arm, how much
 // lies on top of what bearing.ts says of it.
 const ARM_KEYS = ["sh", "el", "ab", "elbow"] as const;
-// (Which of what a handler's trunk does is which of what his own does.)
+// (Which of what a handler's trunk does is which of what his own does, and
+// which of it is the other way about with the ball in his left.)
 const TRUNK_AT = (
 	["lean", "twist", "tilt", "hipTilt", "sideBend", "hips", "low"] as const
-).map((k): readonly [number, number] => [
+).map((k): readonly [number, number, boolean] => [
 	HANDLER_AT[k],
 	k === "low"
 		? PIECE_LOW
 		: k === "sideBend"
 			? PIECE_SAYS
 			: PIECE_AT.indexOf(SAYS.indexOf(k)),
+	k === "twist" || k === "tilt" || k === "hipTilt" || k === "sideBend",
 ]);
 // HIS BODY GOES WITH HIS FEET, THE BALL WITH HIS HAND. Stood with it, or
 // working at his man, a handler's trunk is all in the dribble. Off on it he is
@@ -14307,11 +14313,10 @@ const TRUNK_AT = (
 // man on film did there went with HIS steps - and read here by the bounce, on
 // another man's feet, it came at some other moment of them: his chest thrown
 // forward and back and his hips dropped once every bounce, two to three times
-// as far as film has a handler's, a gallop over legs that ran. So what his
-// trunk does that quick is that man's all of it up to the first of these paces
-// (ft/s), none of it from the second. How he holds himself under it - down and
-// over for a move he is about to make, and still so as he goes off it - is
-// that man's at any pace: it is what his move is (see handler.ts).
+// as far as film has a handler's, a gallop over legs that ran. So his trunk is
+// that man's all of it up to the first of these paces (ft/s), none of it from
+// the second: film's handlers are 12 degrees further over than bearing.ts has
+// a man at a stand, 6 at 3 ft/s, 4 at 6 and level with it from 8.
 const HANDLES_STOOD = [1, 8] as const;
 // (His pace over so long either side, ms: a step and more, not what one step
 // makes of it.)
@@ -14326,8 +14331,6 @@ const HANDLES = {
 	on: [0, 0] as [number, number],
 };
 const HANDLED = new Float32Array(HANDLER_SAYS);
-const HANDLED_FREE: [number, number] = [0, 0];
-const HANDLED_SPOT: [number, number] = [0, 0];
 const HANDLES_ARMS = new Float32Array(8);
 const HANDS_KEYS = [
 	["shN", "elN", "abN", "elbowN"],
@@ -14440,26 +14443,21 @@ const handlesAt = (
 		}
 		const arms = over(since, DOES_EASE) - over(till, DOES_EASE);
 		const trunk = over(since, DOES_SWAY) - over(till, DOES_SWAY);
-		playHandler(
-			part.piece,
-			beat - part.a,
-			HANDLES.stood,
-			HANDLED,
-			HANDLED_FREE,
-		);
-		for (const [q] of TRUNK_AT) {
-			HANDLES.trunk[q]! += HANDLED[q]! * trunk;
+		HANDLED.fill(0);
+		playHandler(part.piece, beat - part.a, 1, HANDLED);
+		const left = hands[part.a] === "L";
+		for (const [q, , other] of TRUNK_AT) {
+			HANDLES.trunk[q]! +=
+				HANDLED[q]! * trunk * HANDLES.stood * (left && other ? -1 : 1);
 		}
-		for (const arm of [0, 1] as const) {
-			const at = arm === 0 ? HANDLER_AT.shN : HANDLER_AT.shF;
-			for (let q = 0; q < 4; q++) {
-				HANDLES.arms[arm][q]! += HANDLED[at + q]! * arms;
-			}
-			HANDLES.free[arm] += HANDLED_FREE[arm] * arms;
+		const on = left ? 1 : 0;
+		for (let q = 0; q < 4; q++) {
+			HANDLES.arms[on][q]! += HANDLED[HANDLER_AT.shN + q]! * arms;
+			HANDLES.arms[1 - on]![q]! += HANDLED[HANDLER_AT.shF + q]! * arms;
 		}
-		spotHandled(part.piece, beat - part.a, HANDLED_SPOT);
-		HANDLES.spot[0] += HANDLED_SPOT[0] * arms;
-		HANDLES.spot[1] += HANDLED_SPOT[1] * arms;
+		HANDLES.free[1 - on]! += arms;
+		HANDLES.spot[0] += HANDLED[HANDLER_AT.spotF]! * arms;
+		HANDLES.spot[1] += HANDLED[HANDLER_AT.spotS]! * arms;
 	}
 	// (Clear of his leg while he has it, and in between two such as much as
 	// both are.)
@@ -14916,8 +14914,9 @@ const borneSays = (
 	doesAt(tl, tr, plan, size, t);
 	if (st && handles) {
 		handlesAt(tl, tr, plan, size, handles, t);
-		// (His trunk goes over to it as he gets on his dribble.)
-		const his = HANDLES.w;
+		// (His trunk goes over to it as he gets on his dribble, as much as he is
+		// stood with it.)
+		const his = HANDLES.w * HANDLES.stood;
 		for (let k = 0; k < PIECE_SAYS; k++) {
 			if (!PIECE_ARMS[k]) {
 				DOES[k] = DOES[k]! * (1 - his);

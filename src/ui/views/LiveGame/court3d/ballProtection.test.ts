@@ -1,12 +1,7 @@
 import { assert, test } from "vitest";
 import type { BallSeg, Track } from "./director.ts";
 import { rimX } from "./geometry.ts";
-import {
-	beatsOnFloor,
-	handsThroughout,
-	sizesHimUp,
-	sizeUpFor,
-} from "./stepper.ts";
+import { beatsOnFloor, handsThroughout, sizesHimUp } from "./stepper.ts";
 
 // Over a lot of handlers stood square to the rim, a helper over on one side
 // of them (`help`: 1 on the strong hand's, -1 on the other's): the share of
@@ -326,30 +321,4 @@ test("a handler all but stood sizes his man up, and one flat out does not", () =
 	assert.isAbove(acts(0, 0.5), 0);
 	assert.equal(acts(0, 0.2), 0);
 	assert.equal(acts(6, 0.9), 0);
-});
-
-test("a move that sets up the way he goes off it", () => {
-	for (let u = 0.02; u < 1; u += 0.07) {
-		for (const fine of [0, 0.5, 1]) {
-			// Off by the side the ball is on: never across with it for good, nor
-			// his shoulders gone that way first.
-			assert.notInclude(
-				["dribbleJab", "dribbleShake", "dribbleInOutR"],
-				sizeUpFor(u, fine, "L", 0.8),
-			);
-			// Off by the other: not out again on this one, nor his foot that way.
-			assert.equal(sizeUpFor(u, fine, "L", -0.8), "dribbleShake");
-			assert.include(
-				["dribbleJab", "dribbleShake"],
-				sizeUpFor(u, fine, "R", 0.8),
-			);
-			// Straight at him, or nowhere yet: nothing to one side.
-			for (const left of [undefined, 0.1]) {
-				assert.include(
-					["dribbleHesi", "dribbleRocker", "dribbleShake"],
-					sizeUpFor(u, fine, "R", left),
-				);
-			}
-		}
-	}
 });

@@ -6,42 +6,34 @@
 // after the ball, the other held as a picture of a dribble holds it - each
 // goes to a time of its own, and he looked like nobody who can play.
 //
-// AND A MOVE IS ALL OF IT, from what sets it up to what it was for. A man gets
-// down into his crossover because he is about to go, and stays down as he
-// goes: 62 NBA men off a slow dribble into a burst had their hips and heads
-// lowest as they went, still there most of a second on. So this keeps handlers
-// as they were for whole stretches of a dribble (handlerFilm.ts) - trunk, both
-// arms, how low he is, where the ball came down by him, for as long as he
-// was seen with it, the times he took it across in the middle of them - and a
-// man in the game goes through one of them for as many bounces as it is like
-// his own: his pace and way at each, his turn, the hoop, his feet, where his
-// man was, his beat, and the hand it is in. All of what he is going to do in
-// those bounces is asked for at the first of them. (One man for each stretch
-// in the one hand, he was another man after every crossover: nobody's move led
-// to anything.)
+// So this keeps handlers as they were: stretches of NBA men on their dribble
+// (handlerFilm.ts), all of each one together - trunk, both arms, how low he
+// is, where the ball came down by him - bounce by bounce. A man in the game
+// dribbles as one of them did for some bounces, one who was going as he is:
+// his pace and way, his turn, the hoop, his feet, where his man was, his
+// beat. It is read by the BOUNCE, not by the clock: the ball is on the floor
+// for him when it was for the man on film, whatever each one's beat, so his
+// arms and his shoulders are always with the ball. Then as another, eased
+// over as the ball is down - and where he takes it across to his other hand,
+// as men who did.
 //
-// It is read by the BOUNCE, not by the clock: the ball is on the floor for him
-// when it was for the man on film, whatever each one's beat, so his arms and
-// his shoulders are always with the ball. Then as another, eased over as the
-// ball is down.
+// His trunk and his free arm are laid on what bearing.ts says of his own path
+// and feet (that arm swings with his legs, and they are his own); the arm
+// that has the ball goes with the ball, and is as it was.
+// (His trunk only as far as he is stood with it: running with the ball his
+// chest and hips go with his own steps, not with that man's - see HIS BODY
+// GOES WITH HIS FEET in evaluate.ts.)
 //
-// His trunk is laid on what bearing.ts says of his own path and feet, and so is
-// the arm that hasn't the ball (it swings with his legs, and they are his own);
-// the one that has goes with the ball, and is as it was. How he holds himself
-// through it is that man's at any pace. What is quicker than that - his chest
-// and hips going with each bounce and step - only as far as he is stood with
-// it: running with the ball it goes with his own steps, not with that man's
-// (see HIS BODY GOES WITH HIS FEET in evaluate.ts).
-//
-// (In a mirror, the other way round, where that man had it in the other hand.)
+// (The ball in his right hand, all of it. In his left, the other way round.)
 
 import { sameEverywhere } from "../sameMath.ts";
 import { HANDLERS } from "./handlerFilm.ts";
 
 // What they say of him, in this order: his trunk, his hips' line and height
-// and how low he is for his pace (see tellLow), on top of what bearing.ts
-// says; and his right arm and his left (see `armsOwn`).
-const TRUNK = [
+// and how low he is for his pace (see tellLow), on top of what bearing.ts says; his free
+// arm, on top of it too; the arm with the ball; and where it hits the floor
+// (feet from his hips, out in front of him and out to its side).
+const PARTS = [
 	"lean",
 	"twist",
 	"tilt",
@@ -49,52 +41,31 @@ const TRUNK = [
 	"sideBend",
 	"hips",
 	"low",
-] as const;
-const PARTS = [
-	...TRUNK,
-	"shN",
-	"elN",
-	"abN",
-	"elbowN",
 	"shF",
 	"elF",
 	"abF",
 	"elbowF",
+	"shN",
+	"elN",
+	"abN",
+	"elbowN",
+	"spotF",
+	"spotS",
 ] as const;
 export const HANDLER_SAYS = PARTS.length;
-export const HANDLER_TRUNK = TRUNK.length;
 export const HANDLER_AT = Object.fromEntries(
 	PARTS.map((k, i) => [k, i]),
 ) as Record<(typeof PARTS)[number], number>;
-// (Which each is in a mirror, and which way round.)
-const MIRROR = PARTS.map((k) =>
-	PARTS.indexOf(
-		(k.endsWith("N")
-			? `${k.slice(0, -1)}F`
-			: k.endsWith("F")
-				? `${k.slice(0, -1)}N`
-				: k) as (typeof PARTS)[number],
-	),
-);
-const MIRROR_SIGN = PARTS.map((k) =>
-	k === "twist" || k === "tilt" || k === "hipTilt" || k === "sideBend" ? -1 : 1,
-);
 
-// How he is going, as he is matched on it: ahead and to his left (feet a
-// second, a typical man's), how fast he turns to his left (radians a second),
-// how squarely he faces the hoop (see tellHoop), where his right foot and his
-// left are in their steps (see stoodAt; not a number where he has none), where
-// the nearest of theirs is off him, ahead and to his left (feet, no further
-// than NEAR_MOST: he keeps it from that man), and where those two feet are off
-// his hips, the same way.
+// How he is going, as he is matched on it: ahead and to the side the ball is
+// on (feet a second, a typical man's), how fast he turns to that side
+// (radians a second), how squarely he faces the hoop (see tellHoop), where the
+// foot on the ball's side and the other are in their steps (see stoodAt; not
+// a number where he has none), where the nearest of theirs is off him, out in
+// front and to the side the ball is on (feet, no further than NEAR_MOST: he
+// keeps it from that man), and where those two feet are off his hips, the same
+// way.
 export const HANDLER_TOLD = 12;
-// (And, of those on film, where the ball came down.)
-const FILM_TOLD = HANDLER_TOLD + 2;
-const TOLD_SCALE = [5, 5, 20, 127, 127, 127, 10, 10, 25, 25, 25, 25, 25, 25];
-const UNKNOWN = -128;
-// (Which of those each is in a mirror, and which way round.)
-const TOLD_MIRROR = [0, 1, 2, 3, 5, 4, 6, 7, 10, 11, 8, 9] as const;
-const TOLD_SIGN = [1, -1, -1, 1, 1, 1, 1, -1, 1, -1, 1, -1] as const;
 export const NEAR_MOST = 12;
 const PACE_ALIKE = 1.3;
 const PACE_MORE = 0.18;
@@ -113,109 +84,69 @@ const BEAT_ALIKE = sameEverywhere(() => Math.log(4 / 3));
 const PICK = 0.1;
 const HABIT = 0.4;
 const ALIKE_ALL = 2.5;
-// (What of his trunk goes quicker than this, in looks, is his bounces' and his
-// steps', not how he holds himself.)
-const HOLDS = 7;
 
 type Men = {
 	told: Float32Array;
-	// How he was, look by look; and of his trunk, how he held himself.
-	says: Float32Array;
-	holds: Float32Array;
+	says: Int8Array;
+	scale: Float32Array;
+	mid: Float32Array;
 	// Each stretch's first look, how many it has, its bounces' first in `hits`,
-	// how many of those, and its first in `told`.
+	// how many of those.
 	of: Int32Array;
 	hits: Float32Array;
-	// The hand before each stretch's first bounce, from each to the next, and
-	// after its last: 0 his right, 1 his left, -1 nobody can tell. (One more
-	// than it has bounces: each stretch's first, its first bounce's and its
-	// place among them.)
-	hands: Int8Array;
 };
-const OF = 5;
 let men: Men | undefined;
 const menNow = (): Men => {
 	if (men) {
 		return men;
 	}
-	const { lens, hands, scales, mids } = HANDLERS;
+	const { lens, counts } = HANDLERS;
 	const bytes = Uint8Array.from(atob(HANDLERS.data), (c) => c.charCodeAt(0));
 	const film = new Int8Array(bytes.buffer);
 	const n = lens.length;
-	const of = new Int32Array(n * OF);
+	const of = new Int32Array(n * 4);
 	let looks = 0;
 	let hit = 0;
-	let halves = 0;
 	for (let s = 0; s < n; s++) {
-		const bounces = hands[s]!.length - 1;
-		of.set([looks, lens[s]!, hit, bounces, halves], s * OF);
+		of[s * 4] = looks;
+		of[s * 4 + 1] = lens[s]!;
+		of[s * 4 + 2] = hit;
+		of[s * 4 + 3] = counts[s]!;
 		looks += lens[s]!;
-		hit += bounces;
-		halves += bounces * 2 - 1;
+		hit += counts[s]!;
 	}
-	const told = new Float32Array(halves * FILM_TOLD);
-	for (let i = 0; i < told.length; i++) {
-		const v = film[i]!;
-		told[i] = v === UNKNOWN ? Number.NaN : v / TOLD_SCALE[i % FILM_TOLD]!;
-	}
-	const says = new Float32Array(looks * HANDLER_SAYS);
-	for (let i = 0; i < says.length; i++) {
-		const k = i % HANDLER_SAYS;
-		says[i] = mids[k]! + film[told.length + i]! * scales[k]!;
-	}
-	const holds = new Float32Array(looks * HANDLER_TRUNK);
-	const far = HOLDS * 3;
-	const by = Array.from({ length: far * 2 + 1 }, (_, i) =>
-		Math.exp(-(((i - far) / HOLDS) ** 2) / 2),
-	);
-	const all = by.reduce((sum, w) => sum + w, 0);
-	for (let s = 0; s < n; s++) {
-		const first = of[s * OF]!;
-		const last = first + of[s * OF + 1]! - 1;
-		for (let k = 0; k < HANDLER_TRUNK; k++) {
-			const at = (i: number) => says[i * HANDLER_SAYS + k]!;
-			for (let i = first; i <= last; i++) {
-				let v = 0;
-				for (let j = -far; j <= far; j++) {
-					// (On past either end of it as it was going there.)
-					const x = i + j;
-					v +=
-						by[j + far]! *
-						(x < first
-							? 2 * at(first) - at(Math.min(last, 2 * first - x))
-							: x > last
-								? 2 * at(last) - at(Math.max(first, 2 * last - x))
-								: at(x));
-				}
-				holds[i * HANDLER_TRUNK + k] = v / all;
-			}
+	const told = new Float32Array(looks * HANDLER_TOLD);
+	for (let i = 0; i < looks; i++) {
+		const o = i * HANDLER_TOLD;
+		told[o] = film[o]! / 5;
+		told[o + 1] = film[o + 1]! / 5;
+		told[o + 2] = film[o + 2]! / 20;
+		told[o + 3] = film[o + 3]! / 127;
+		told[o + 4] = film[o + 4]! / 127;
+		told[o + 5] = film[o + 5]! / 127;
+		told[o + 6] = film[o + 6]! / 10;
+		told[o + 7] = film[o + 7]! / 10;
+		for (let k = 8; k < 12; k++) {
+			told[o + k] = film[o + k]! / 25;
 		}
 	}
 	men = {
 		told,
-		says,
-		holds,
+		says: film.slice(looks * HANDLER_TOLD),
+		scale: Float32Array.from(HANDLERS.scales),
+		mid: Float32Array.from(HANDLERS.mids),
 		of,
 		hits: Float32Array.from(HANDLERS.hits),
-		hands: Int8Array.from(hands.join(""), (h) =>
-			h === "R" ? 0 : h === "L" ? 1 : -1,
-		),
 	};
 	return men;
 };
 
-// Which stretch, from which bounce of it, how many of them, and whether in a
-// mirror.
-export type HandlerPiece = {
-	of: number;
-	from: number;
-	beats: number;
-	mirror: boolean;
-};
+// Which stretch, from which bounce of it, and how many of them.
+export type HandlerPiece = { of: number; from: number; beats: number };
 // (Which look of it `beat` bounces on from that one is - on past its first or
 // last, at the pace of the one there.)
 const lookAt = (m: Men, piece: HandlerPiece, beat: number): number => {
-	const o = piece.of * OF;
+	const o = piece.of * 4;
 	const n = m.of[o + 3]!;
 	const h = m.of[o + 2]!;
 	const b = piece.from + beat;
@@ -230,115 +161,78 @@ const unit = (x: number): number => {
 	const s = Math.sin(x * 127.1 + 311.7) * 43758.5453;
 	return s - Math.floor(s);
 };
-// (What it costs going over from one man to another, over all the bounces of
-// it: the longer he goes on as the one, the less. And one who takes it across
-// where he does not, or does not where he does, at either end of it - his arm
-// swung over in front of him for a ball that stays, or by his side as it goes
-// over: as much as each of those.)
-// And going over just as he takes it across, or the bounce after, that much
-// more: it is the middle of his move.
-const GOES_OVER = 20;
-const GOES_ACROSS = 30;
+// Taken across to the hand that has it, on the first bounce; out of it, on the
+// last.
+export const CROSS_IN = 1;
+export const CROSS_OUT = 2;
+// (What it costs going over from one man to another, and one who takes it
+// across where he does not or does not where he does - his arm swung over in
+// front of him for a ball that stays, or by his side as it goes over: as much
+// as each of those, over all the bounces of it.)
+const GOES_OVER = 1.6;
 const CROSS_ALIKE = 9;
-const MIRRORED = new Float32Array(HANDLER_TOLD * 64);
 // The one he dribbles as next: `told`, HANDLER_TOLD numbers for each half of a
-// bounce, from the first of the bounces ahead of him on; `ms`, how long each
-// of those is; `hands`, the hand he has it in (0 his right, 1 his left) before
-// the first of them, through each, and after the last (-1: he hasn't it);
-// `his` and `now`, numbers from 0 to 1, his own all game and this time's. (As
-// many of them as that man had it in the same hands.)
+// bounce, from the first of the bounces he has in this hand on; `ms`, how long
+// each of those is; `cross`, whether he takes it across into them and out of
+// them; `his` and `now`, numbers from 0 to 1, his own all game and this
+// time's. (As many of them as that man has.)
 export const pickHandler = (
 	told: Float32Array,
 	ms: readonly number[],
-	hands: readonly number[],
+	cross: number,
 	his: number,
 	now: number,
 ): HandlerPiece => {
 	const m = menNow();
 	const all = ms.length;
-	for (let i = 0; i < (all * 2 + 1) * HANDLER_TOLD; i++) {
-		const k = i % HANDLER_TOLD;
-		MIRRORED[i] = told[i - k + TOLD_MIRROR[k]!]! * TOLD_SIGN[k]!;
-	}
-	const stretches = m.of.length / OF;
-	const piece = { of: 0, from: 0, beats: 1, mirror: false };
+	const stretches = m.of.length / 4;
+	const piece = { of: 0, from: 0, beats: 1 };
 	let best = Number.POSITIVE_INFINITY;
+	const at = { of: 0, from: 0, beats: 1 };
 	for (let s = 0; s < stretches; s++) {
-		const o = s * OF;
-		const hit = m.of[o + 2]!;
+		at.of = s;
+		const o = s * 4;
 		const last = m.of[o + 3]! - 1;
-		// (Its hands: from the one before its first bounce.)
-		const had = hit + s;
+		const his0 = HANDLERS.cross[s]!;
 		const kin = luck(unit(his * 97 + s * 1.37), PICK * HABIT * 3);
 		for (let from = 0; from < last; from++) {
-			const first = m.hands[had + from + 1]!;
-			const mirror = first !== hands[1];
-			const flip = mirror ? 1 : 0;
-			let beats = 1;
-			while (
-				beats < all &&
-				from + beats < last &&
-				(m.hands[had + from + beats + 1]! ^ flip) === hands[beats + 1]
-			) {
-				beats++;
-			}
+			at.from = from;
+			const beats = Math.min(all, last - from);
 			const n = beats * 2 + 1;
 			const rather = kin * luck(unit(now * 89 + s * 2.11 + from * 7.3), PICK);
 			const most = (best / rather - ALIKE_ALL) * n;
-			// (Taken across into the first of them, and out of the last, or not.)
-			const before = m.hands[had + from]!;
-			const after = m.hands[had + from + beats + 1]!;
+			const into = from === 0 ? his0 & CROSS_IN : 0;
+			const outOf = from + beats === last ? his0 & CROSS_OUT : 0;
 			const odd =
-				(before >= 0 && hands[0]! >= 0 && (before ^ flip) !== hands[0]
-					? 1
-					: 0) +
-				(after >= 0 &&
-				hands[beats + 1]! >= 0 &&
-				(after ^ flip) !== hands[beats + 1]
-					? 1
-					: 0);
-			const across =
-				hands[beats + 1]! >= 0 &&
-				(hands[beats + 1] !== hands[beats] ||
-					(hands[beats - 1]! >= 0 && hands[beats - 1] !== hands[beats]));
-			let far =
-				((GOES_OVER + (across ? GOES_ACROSS : 0) + CROSS_ALIKE * odd) * n) /
-				beats;
+				(into === (cross & CROSS_IN) ? 0 : 1) +
+				(outOf === (beats === all ? cross & CROSS_OUT : 0) ? 0 : 1);
+			let far = ((GOES_OVER + CROSS_ALIKE * odd) * n) / beats;
 			for (let k = 0; k < beats && far < most; k++) {
-				const long =
-					(m.hits[hit + from + k + 1]! - m.hits[hit + from + k]!) *
-					HANDLERS.every;
+				const h = m.of[o + 2]! + from + k;
+				const long = (m.hits[h + 1]! - m.hits[h]!) * HANDLERS.every;
 				const d = Math.log(long / ms[k]!) / BEAT_ALIKE;
 				far += (d * d * n) / beats;
 			}
-			const he = mirror ? MIRRORED : told;
-			const f0 = (m.of[o + 4]! + from * 2) * FILM_TOLD;
 			for (let k = 0; k < n && far < most; k++) {
-				const f = f0 + k * FILM_TOLD;
+				const f = (m.of[o]! + Math.round(lookAt(m, at, k / 2))) * HANDLER_TOLD;
 				const u = k * HANDLER_TOLD;
-				const pace = Math.hypot(he[u]!, he[u + 1]!);
+				const pace = Math.hypot(told[u]!, told[u + 1]!);
 				const alike = PACE_ALIKE + PACE_MORE * pace;
-				const d0 = (m.told[f]! - he[u]!) / alike;
-				const d1 = (m.told[f + 1]! - he[u + 1]!) / alike;
-				const d2 = (m.told[f + 2]! - he[u + 2]!) / TURN_ALIKE;
-				const d3 = (m.told[f + 3]! - he[u + 3]!) / HOOP_ALIKE;
-				far += d0 * d0 + d1 * d1 + d2 * d2 + d3 * d3;
-				// (A man twice as far off is as much further off at any distance.
-				// Where nobody can tell where his was, as far off as most are.)
-				const nearF = m.told[f + 6]!;
-				if (Number.isNaN(nearF)) {
-					far += NEAR_NOT;
-				} else {
-					const nearS = m.told[f + 7]!;
-					const off =
-						(Math.hypot(nearF, nearS) + Math.hypot(he[u + 6]!, he[u + 7]!)) / 2;
-					const near = NEAR_ALIKE / (1 + off / 2);
-					const d6 = near * (nearF - he[u + 6]!);
-					const d7 = near * (nearS - he[u + 7]!);
-					far += Math.min(NEAR_FAR, d6 * d6 + d7 * d7);
-				}
+				const d0 = (m.told[f]! - told[u]!) / alike;
+				const d1 = (m.told[f + 1]! - told[u + 1]!) / alike;
+				const d2 = (m.told[f + 2]! - told[u + 2]!) / TURN_ALIKE;
+				const d3 = (m.told[f + 3]! - told[u + 3]!) / HOOP_ALIKE;
+				// (A man twice as far off is as much further off at any distance.)
+				const off =
+					(Math.hypot(m.told[f + 6]!, m.told[f + 7]!) +
+						Math.hypot(told[u + 6]!, told[u + 7]!)) /
+					2;
+				const near = NEAR_ALIKE / (1 + off / 2);
+				const d6 = near * (m.told[f + 6]! - told[u + 6]!);
+				const d7 = near * (m.told[f + 7]! - told[u + 7]!);
+				far += d0 * d0 + d1 * d1 + d2 * d2 + d3 * d3 + d6 * d6 + d7 * d7;
 				for (let foot = 8; foot < 12; foot++) {
-					const d8 = (m.told[f + foot]! - he[u + foot]!) / FOOT_ALIKE;
+					const d8 = (m.told[f + foot]! - told[u + foot]!) / FOOT_ALIKE;
 					far += Number.isNaN(d8) ? 0 : d8 * d8;
 				}
 				const steps = Math.min(
@@ -346,10 +240,11 @@ export const pickHandler = (
 					Math.max(0, (pace - FEET_FROM) / (FEET_ALL - FEET_FROM)),
 				);
 				for (let foot = 4; foot < 6 && steps > 0; foot++) {
-					if (!Number.isNaN(he[u + foot]!)) {
+					if (!Number.isNaN(told[u + foot]!)) {
 						far +=
 							(steps *
-								(1 - Math.cos(Math.PI * (m.told[f + foot]! - he[u + foot]!)))) /
+								(1 -
+									Math.cos(Math.PI * (m.told[f + foot]! - told[u + foot]!)))) /
 							(FEET_ALIKE * FEET_ALIKE);
 					}
 				}
@@ -359,73 +254,28 @@ export const pickHandler = (
 				piece.of = s;
 				piece.from = from;
 				piece.beats = beats;
-				piece.mirror = mirror;
 			}
 		}
 	}
 	return piece;
 };
-const NEAR_NOT = 2;
-const NEAR_FAR = 12;
 
-// HOW MUCH OF AN ARM IS THE BALL'S, `u` of the way from one bounce to the next
-// (0 to 1) in the hand `now`, `was` the one before and `next` the one after (0
-// his right, 1 his left): all of it while it has it, and over from the one to
-// the other as it comes across. The rest of it is his own, swinging as
-// bearing.ts has it. (The film's were taken apart so too: see phr2.py.)
-const COMES_OVER = 0.4;
-const over = (x: number): number => {
-	const u = Math.min(1, Math.max(0, x));
-	return u * u * (3 - 2 * u);
-};
-export const armIsBalls = (
-	arm: 0 | 1,
-	u: number,
-	was: number,
-	now: number,
-	next: number,
-): number =>
-	now === arm
-		? 1
-		: Math.max(
-				was === arm ? 1 - over(u / COMES_OVER) : 0,
-				next === arm ? over(1 - (1 - u) / COMES_OVER) : 0,
-			);
-
-// How he was, `beat` bounces on from the first of it: HANDLER_SAYS numbers of
-// it into `out`, `stood` how much of what his trunk does quicker than he holds
-// himself; and into `free`, how much of his right arm and of his left lies on
-// top of what bearing.ts says of it.
+// How he was, `beat` bounces on from the first of it: `w` of it more in `out`,
+// HANDLER_SAYS numbers.
 export const playHandler = (
 	piece: HandlerPiece,
 	beat: number,
-	stood: number,
+	w: number,
 	out: Float32Array,
-	free: [number, number],
 ) => {
 	const m = menNow();
-	const bounce = Math.max(
-		0,
-		Math.min(m.of[piece.of * OF + 3]! - 2, Math.floor(piece.from + beat)),
-	);
-	const had = m.of[piece.of * OF + 2]! + piece.of + bounce;
-	for (const arm of [0, 1] as const) {
-		free[piece.mirror ? 1 - arm : arm] =
-			1 -
-			armIsBalls(
-				arm,
-				piece.from + beat - bounce,
-				m.hands[had]!,
-				m.hands[had + 1]!,
-				m.hands[had + 2]!,
-			);
-	}
-	const first = m.of[piece.of * OF]!;
-	const last = m.of[piece.of * OF + 1]! - 1;
+	const first = m.of[piece.of * 4]!;
+	const last = m.of[piece.of * 4 + 1]! - 1;
 	const x = lookAt(m, piece, beat);
 	const i = Math.max(0, Math.min(last - 1, Math.floor(x)));
 	const u = x - i;
-	const look = (k: number) => first + Math.min(last, Math.max(0, k));
+	const look = (k: number) =>
+		(first + Math.min(last, Math.max(0, k))) * HANDLER_SAYS;
 	const o0 = look(i - 1);
 	const o1 = look(i);
 	const o2 = look(i + 1);
@@ -434,53 +284,13 @@ export const playHandler = (
 	const w1 = ((3 * u - 5) * u * u + 2) * 0.5;
 	const w2 = ((4 - 3 * u) * u + 1) * u * 0.5;
 	const w3 = (u - 1) * u * u * 0.5;
-	const { says, holds } = m;
+	const { says, scale, mid } = m;
 	for (let k = 0; k < HANDLER_SAYS; k++) {
-		let v =
-			says[o0 * HANDLER_SAYS + k]! * w0 +
-			says[o1 * HANDLER_SAYS + k]! * w1 +
-			says[o2 * HANDLER_SAYS + k]! * w2 +
-			says[o3 * HANDLER_SAYS + k]! * w3;
-		if (k < HANDLER_TRUNK) {
-			const held =
-				holds[o0 * HANDLER_TRUNK + k]! * w0 +
-				holds[o1 * HANDLER_TRUNK + k]! * w1 +
-				holds[o2 * HANDLER_TRUNK + k]! * w2 +
-				holds[o3 * HANDLER_TRUNK + k]! * w3;
-			v = held + (v - held) * stood;
-		}
-		if (piece.mirror) {
-			out[MIRROR[k]!] = v * MIRROR_SIGN[k]!;
-		} else {
-			out[k] = v;
-		}
+		const v =
+			says[o0 + k]! * w0 +
+			says[o1 + k]! * w1 +
+			says[o2 + k]! * w2 +
+			says[o3 + k]! * w3;
+		out[k] = out[k]! + (mid[k]! + v * scale[k]!) * w;
 	}
-};
-// And where the ball came down by him, ahead and out to the side of the hand it
-// was in (feet), as it went from the one bounce to the next. (Where it came
-// across, it was down in front of him, between the two: out to his side as at
-// the other end of that bounce.)
-const spotAt = (m: Men, s: number, bounce: number, end: 0 | 1, c: 0 | 1) =>
-	m.told[
-		(m.of[s * OF + 4]! + (bounce + end) * 2) * FILM_TOLD + HANDLER_TOLD + c
-	]!;
-export const spotHandled = (
-	piece: HandlerPiece,
-	beat: number,
-	out: [number, number],
-) => {
-	const m = menNow();
-	const s = piece.of;
-	const b = piece.from + beat;
-	const i = Math.max(0, Math.min(m.of[s * OF + 3]! - 2, Math.floor(b)));
-	const u = Math.max(0, Math.min(1, b - i));
-	const had = m.of[s * OF + 2]! + s + i;
-	const hand = m.hands[had + 1]!;
-	const came = m.hands[had]! === 1 - hand;
-	const goes = m.hands[had + 2]! === 1 - hand;
-	const f0 = spotAt(m, s, i, 0, 0);
-	const s0 = spotAt(m, s, i, came && !goes ? 1 : 0, 1);
-	const s1 = spotAt(m, s, i, goes && !came ? 0 : 1, 1);
-	out[0] = f0 + (spotAt(m, s, i, 1, 0) - f0) * u;
-	out[1] = (s0 + (s1 - s0) * u) * (hand === 1 ? 1 : -1);
 };
