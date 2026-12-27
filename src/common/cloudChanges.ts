@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2310,
+		date: "2026-12-27",
+		text: "The scouting report that opens under a prospect on Draft Scouting (and on his own page) is redone, easier to read and with much more in it: his odds of becoming a superstar, an All-Star, a starter or less, three pros he plays like, his last 5 games, his games against Top 25 teams, where he ranks among the draft's prospects, and how each of his skills compares with prospects his size. The 3D film is still there, behind the play buttons.",
+	},
+	{
 		n: 2309,
 		date: "2026-12-27",
 		text: "On computers, if one tab of the game freezes, opening the game in a new tab works again after a few seconds, without quitting the browser. Before, it stayed on Loading backend for as long as the frozen tab was open.",
