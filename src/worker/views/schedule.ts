@@ -176,7 +176,8 @@ export const getUpcoming = async ({
 	const calendar = calendarPlayThrough(schedule, injuryClock);
 
 	let cidFilter:
-		((game: { awayTid: number; homeTid: number }) => boolean) | undefined;
+		| ((game: { awayTid: number; homeTid: number }) => boolean)
+		| undefined;
 	if (cid !== undefined) {
 		const tids = new Set(
 			(college
@@ -434,6 +435,10 @@ export const getUpcoming = async ({
 			playoffs: !!roundSeries,
 		});
 
+	const onNeutralSite = (finals: boolean | undefined) =>
+		(neutralSiteSetting === "finals" && !!finals) ||
+		(neutralSiteSetting === "playoffs" && phase === PHASE.PLAYOFFS);
+
 	const getSpread = ({
 		finals,
 		ovr0,
@@ -451,15 +456,11 @@ export const getUpcoming = async ({
 		homeTid?: number;
 		awayTid?: number;
 	}) => {
-		const neutralSite =
-			(neutralSiteSetting === "finals" && !!finals) ||
-			(neutralSiteSetting === "playoffs" && phase === PHASE.PLAYOFFS);
-
 		const margin = getGameSpread({
 			ovr0,
 			ovr1,
 			homeCourtAdvantage,
-			neutralSite,
+			neutralSite: onNeutralSite(finals),
 			numPeriods,
 			quarterLength,
 			synergyDiff:
@@ -502,7 +503,8 @@ export const getUpcoming = async ({
 			: {};
 	const scoringOf = (tid: number) => {
 		const s = scoring[tid]?.stats as
-			{ gp?: number; pts?: number; oppPts?: number } | undefined;
+			| { gp?: number; pts?: number; oppPts?: number }
+			| undefined;
 		return { gp: s?.gp ?? 0, pts: s?.pts ?? 0, oppPts: s?.oppPts ?? 0 };
 	};
 	const leagueAvgTotal =
@@ -575,6 +577,8 @@ export const getUpcoming = async ({
 		national?: NationalTag;
 		// A playoff game's: the wins its series takes.
 		numGamesToWinSeries?: number;
+		// On nobody's own floor.
+		neutralSite?: true;
 		season: number;
 		spread?: number;
 		live?: true;
@@ -597,6 +601,7 @@ export const getUpcoming = async ({
 				...(liveGids.has(gid) ? { live: true as const } : {}),
 				season: g.get("season"),
 				...collegeLine(game),
+				...(game.neutralSite ? { neutralSite: true as const } : {}),
 				teams,
 			};
 		}
@@ -614,6 +619,7 @@ export const getUpcoming = async ({
 			teams[1].playoffs
 				? { numGamesToWinSeries }
 				: {}),
+			...(onNeutralSite(finals) ? { neutralSite: true as const } : {}),
 			season: g.get("season"),
 			spread:
 				homeTid >= 0 && awayTid >= 0

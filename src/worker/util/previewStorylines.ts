@@ -1,130 +1,55 @@
-import { formatGameDate } from "../../common/calendarDates.ts";
+import { menStorylines } from "./previewMen.ts";
 import type {
 	PreviewGame,
-	PreviewMan,
 	PreviewMeeting,
 	PreviewSide,
 } from "./gamePreviews.ts";
-import { shortNames } from "./recapNames.ts";
 import {
-	aNumWord,
-	cap,
-	gbText,
-	lowerInjury,
-	numWord,
-	ordinal,
-	placeName,
-	poss,
-} from "./recapText.ts";
+	allOf,
+	avg,
+	confShort,
+	count,
+	ENOUGH_GAMES,
+	gamesOf,
+	gamesText,
+	lineText,
+	LONG_STREAK,
+	pct,
+	rec,
+	scoreOf,
+	SETTLED_GAMES,
+	whenOf,
+	wordsOf,
+	type Storyline,
+	type Words,
+} from "./previewWords.ts";
+import { cap, numWord, ordinal, poss } from "./recapText.ts";
 
 // EVERYTHING THERE IS TO SAY OF A GAME TO COME. Each storyline is one thing
 // true of the game going in (first place on the line, a man back at his old
 // club, the best offense at the best defense), with the headlines that could
-// tell it, the sentence that tells it under another's headline, and a weight:
-// how much more of a story it is than the game's others. gamePreviews.ts
-// picks. Nothing is guessed: a storyline whose facts aren't there isn't told.
+// tell it, the ways a preview could open with it, a sentence for when it
+// follows another, and a weight: how much more of a story it is than the
+// game's others. gamePreviews.ts picks and puts them together. Nothing is
+// guessed: a storyline whose facts aren't there isn't told, and nobody is
+// said to feel or think anything.
+//
+// (The players' storylines are in previewMen.ts, a playoff series' in
+// previewSeries.ts.)
 
-export type Storyline = {
-	kind: string;
-	// What it's about: a preview says one thing of each.
-	topic: string;
-	weight: number;
-	// Whose it is, and which of his men: the one shown.
-	side?: PreviewSide;
-	man?: PreviewMan;
-	// Ways to headline it. None: only ever said under another's.
-	heads: string[];
-	// It in a sentence, under another's headline.
-	says?: string;
-	// What backs it up, under its own.
-	more?: string;
-	// As true a night from now, whatever happens before it.
-	keeps?: true;
-	// Only who plays whom.
-	plain?: true;
-};
-
-// Before this many games, a record or an average says little.
-const ENOUGH_GAMES = 5;
-const LONG_STREAK = 4;
-// Ten games in, the league's bests are its bests.
-const SETTLED_GAMES = 10;
-const BIG_SCORER = 25;
 // A line this long and a ranked school's night is a formality.
 const ROUT = 25;
 const UNDERDOG = 9;
 
-export const gamesOf = (t: PreviewSide) => t.won + t.lost + (t.others ?? 0);
-const pct = (t: PreviewSide) => (gamesOf(t) > 0 ? t.won / gamesOf(t) : 0);
-const rec = (t: { won: number; lost: number; others?: number }) =>
-	`${t.won}-${t.lost}${t.others ? `-${t.others}` : ""}`;
-const avg = (x: number) => x.toFixed(1);
-const allOf = (n: number) => (n === 2 ? "both" : `all ${numWord(n)}`);
-const gamesText = (gb: number) => (gb === 1 ? "a game" : gbText(gb));
-
-// "goes" of a school, "go" of a club: a school is one, a club's nickname
-// many.
-const IRREGULAR: Record<string, string> = { have: "has", are: "is" };
-const third = (verb: string) =>
-	IRREGULAR[verb] ??
-	(/(?:[osxz]|sh|ch)$/.test(verb)
-		? `${verb}es`
-		: /[^aeiou]y$/.test(verb)
-			? `${verb.slice(0, -1)}ies`
-			: `${verb}s`);
-
-// "the East" for "Eastern Conference", as anybody says it.
-const confShort = (name: string, college: boolean): string => {
-	const m = /^(east|west|north|south)(?:ern)? conference$/i.exec(name.trim());
-	return m
-		? `the ${cap(m[1]!.toLowerCase())}`
-		: college || !/conference|division|league/i.test(name)
-			? `the ${name.replace(/^the /i, "")}`
-			: `the ${name}`;
-};
-
-const MARK_NAMES = {
-	pts: "points",
-	reb: "rebounds",
-	ast: "assists",
-	tp: "threes",
-} as const;
-
 export const storylinesOf = (game: PreviewGame): Storyline[] => {
+	const words = wordsOf(game);
+	const { college, city, inCity, league, across, nm, the, v, vs, at } = words;
+	const { result, resultNoun, last } = words;
 	const { home, away } = game;
-	const college = !!game.college;
 	const out: Storyline[] = [];
 	const add = (s: Storyline) => {
 		out.push(s);
 	};
-
-	// ------------------------------------------------------------ the words
-	const men = [home, away].flatMap((t) => [
-		...(t.man ? [t.man] : []),
-		...(t.men ?? []),
-		...(t.out ?? []),
-	]);
-	const surnames = shortNames(
-		men.map((m) => m.name),
-		[home, away].map((t) => ({
-			name: t.nickname ?? t.name,
-			region: t.region ?? "",
-		})),
-	);
-	// A man in a headline: by his surname, unless there's another here.
-	const last = (m: { name: string }) => surnames.get(m.name.trim()) ?? m.name;
-	const v = (verb: string) => (college ? third(verb) : verb);
-	// As a headline names it: a school with its place in the Top 25.
-	const nm = (t: PreviewSide) =>
-		college && t.poll !== undefined ? `No. ${t.poll} ${t.name}` : t.name;
-	// As a sentence does.
-	const the = (t: PreviewSide) => (college ? t.name : `the ${t.name}`);
-	const The = (t: PreviewSide) => cap(the(t));
-	const across = (t: PreviewSide) => (t === home ? away : home);
-	const vs = (t: PreviewSide) =>
-		`${t === away ? "at" : "against"} ${nm(across(t))}`;
-	const city = college ? undefined : placeName(home.region);
-	const inCity = city ? ` in ${city}` : "";
 	const enough = gamesOf(home) >= ENOUGH_GAMES && gamesOf(away) >= ENOUGH_GAMES;
 	const settled =
 		gamesOf(home) >= SETTLED_GAMES && gamesOf(away) >= SETTLED_GAMES;
@@ -133,14 +58,17 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 		1,
 		Math.min(gamesOf(home), gamesOf(away)) / (game.numGames ?? 82),
 	);
+	const leftOf = (t: PreviewSide) =>
+		game.numGames === undefined ? undefined : game.numGames - gamesOf(t);
 	const sides = [
 		[away, home],
 		[home, away],
 	] as const;
 	const playoffs = game.toWin !== undefined;
-	const league = college ? "country" : "league";
 	// A series past its first game is told by its games.
 	const underWay = playoffs && (home.series ?? 0) + (away.series ?? 0) > 0;
+	const where = (t: PreviewSide) =>
+		t.conf === undefined ? undefined : confShort(t.conf, college);
 
 	// ------------------------------------------------------- WHERE THEY STAND
 	if (
@@ -155,32 +83,51 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 			Math.max(home.rank, away.rank),
 		];
 		const gap = (next.gb ?? 0) - (top.gb ?? 0);
+		const records = ["record:h", "record:a"];
 		if (home.conf !== undefined && home.conf === away.conf) {
-			const where = confShort(home.conf, college);
+			const conf = where(home)!;
+			const left = leftOf(next);
+			const withLeft =
+				left !== undefined && left <= 25 && left >= 2
+					? ` with ${count(left, "game")} left`
+					: "";
 			// (A win makes up a game: first place can change hands.)
 			if (hi === 1 && lo === 2 && gap <= 1) {
 				add({
 					kind: "firstPlace",
 					topic: "standing",
+					uses: records,
 					weight: 50 + far * 30,
 					side: top,
 					heads: [
-						`${nm(away)} at ${nm(home)} with first place in ${where} at stake`,
+						`First place in ${conf} is on the line${inCity}`,
 						gap <= 0
-							? `Level atop ${where}, ${nm(away)} and ${nm(home)} settle it${inCity}`
+							? `${nm(away)}, ${nm(home)} play for sole possession of first`
 							: gap < 1
-								? `${nm(next)} can take over first in ${where} with win ${vs(next)}`
-								: `${nm(next)} can catch ${nm(top)} for first in ${where}`,
-						`Top spot in ${where} on the line as ${nm(away)} ${v("visit")} ${nm(home)}`,
+								? `${nm(next)} can take over first in ${conf} with a win`
+								: `${nm(next)} can catch ${nm(top)} for first in ${conf}`,
+						`Top spot in ${conf} at stake as ${nm(away)} ${v("visit")} ${nm(home)}`,
 					],
-					says:
+					opens:
 						gap <= 0
-							? `They are level at the top of ${where}`
-							: `${The(top)} ${v("lead")} ${where} by ${gamesText(gap)} over ${the(next)}`,
-					more:
+							? [
+									`Nothing separates {h} and {a} at the top of ${conf}, and only one of them stays there after {tonight}.`,
+									`Two teams are tied for the lead in ${conf}, and they get each other {tonight}. {h} {h:are} ${rec(home)}, {a} ${rec(away)}.`,
+								]
+							: gap < 1
+								? [
+										`{t} {t:have} the lead in ${conf}, but only by half a game. If {o} {o:win} {tonight}, it belongs to {othem}.`,
+										`Half a game is all {t} {t:have} on {o} in ${conf}. A loss {tonight} and first place is gone.`,
+									]
+								: [
+										`{t} {t:lead} ${conf} by one game, and the team chasing {them} is on the other bench {tonight}.`,
+										`{o} {o:have} been looking up at {t} in ${conf}. One win {tonight} and the two are even.`,
+									],
+					says: [
 						gap <= 0
-							? `They are ${rec(top)} and ${rec(next)}, nothing between them`
-							: `${The(top)} ${v("lead")} by ${gamesText(gap)}`,
+							? `the two teams are level at the top of ${conf}`
+							: `{t} {t:lead} ${conf} by ${gamesText(gap)} over {o}`,
+					],
 				});
 			} else if (
 				game.cuts?.some((c) => hi === c.place && lo === c.place + 1) &&
@@ -191,150 +138,226 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 				add({
 					kind: "cutLine",
 					topic: "standing",
+					uses: records,
 					weight: 24 + far * 34,
 					side: next,
 					heads: [
-						`${nm(next)} ${v("chase")} ${nm(top)} for ${cut.name} in ${where}`,
-						`${cap(cut.name)} in ${where} up for grabs as ${nm(away)} ${v("visit")} ${nm(home)}`,
+						`${nm(next)} ${v("chase")} ${nm(top)} for ${cut.name} in ${conf}`,
+						`${cap(cut.name)} in ${conf} is up for grabs${inCity}`,
 						`${nm(top)} ${v("try")} to hold off ${nm(next)} for ${cut.name}`,
 					],
-					says:
+					opens:
 						gap <= 0
-							? `They are tied for ${cut.name} in ${where}`
-							: `${The(top)} ${v("hold")} ${cut.name} in ${where}, ${gamesText(gap)} up on ${the(next)}`,
+							? [
+									`There is one spot and two teams for it. {h} and {a} are tied for the ${cut.name} in ${conf}${withLeft}.`,
+									`{t} and {o} have the same claim to the ${cut.name} in ${conf}. By the end of {tonight}, one of them has the better one.`,
+								]
+							: [
+									`{o} {o:hold} the ${cut.name} in ${conf}, and the team trying to take it is {t}, ${gamesText(gap)} back${withLeft}.`,
+									`The ${cut.name} in ${conf} belongs to {o} for now. {t} {t:are} ${gamesText(gap)} behind${withLeft} and {t:get} to do something about it {tonight}.`,
+								],
+					says: [
+						gap <= 0
+							? `the two teams are tied for the ${cut.name} in ${conf}`
+							: `{o} {o:hold} the ${cut.name} in ${conf}, ${gamesText(gap)} up on {t}`,
+					],
 				});
 			} else if (lo - hi <= 2 && lo <= 8 && gap <= 1.5 && settled) {
-				const places = `${ordinal(hi)} and ${ordinal(lo)}`;
 				add({
 					kind: "closeRace",
 					topic: "standing",
 					weight: 13 + far * 20 + (hi <= 3 ? 6 : 0),
 					side: top,
 					heads: [
+						gap <= 0
+							? `Nothing between ${nm(away)} and ${nm(home)} in ${conf}`
+							: `${nm(next)} ${v("close")} in on ${nm(top)} in ${conf}`,
 						`${cap(ordinal(away.rank))}-place ${nm(away)} ${v("visit")} ${ordinal(home.rank)}-place ${nm(home)}`,
-						gap <= 0
-							? `Nothing between ${nm(away)} and ${nm(home)} in ${where} going in`
-							: `${nm(next)} ${v("eye")} ${nm(top)}, just ${gamesText(gap)} ahead in ${where}`,
-						`${nm(away)}, ${nm(home)} jockey for position in ${where}`,
+						`${nm(away)}, ${nm(home)} jockey for position in ${conf}`,
 					],
-					says:
+					opens:
 						gap <= 0
-							? `They are level in ${where}, ${places}`
-							: `They are ${gamesText(gap)} apart in ${where}, ${places}`,
+							? [
+									`{t} and {o} are dead even in ${conf}, which makes this one count double.`,
+									`Look at the standings in ${conf} and {t} and {o} are side by side. {tonight} breaks the tie.`,
+								]
+							: [
+									`Only ${gamesText(gap)} ${gap > 1 ? "separate" : "separates"} {t}, ${ordinal(hi)} in ${conf}, from {o} in ${ordinal(lo)}, so this one counts double.`,
+									`{t} {t:sit} ${ordinal(hi)} in ${conf} and {o} ${ordinal(lo)}, ${gamesText(gap)} apart. A win {tonight} goes a long way for either.`,
+								],
+					says: [
+						gap <= 0
+							? `the two teams are even in ${conf}`
+							: `only ${gamesText(gap)} ${gap > 1 ? "separate" : "separates"} the two teams in ${conf}`,
+					],
 				});
 			}
 		} else if (hi === 1 && lo === 1) {
-			const lead = (t: PreviewSide) =>
-				/^the (East|West|North|South)$/.test(confShort(t.conf!, college))
-					? `${confShort(t.conf!, college).slice(4)}-leading ${nm(t)}`
-					: `${nm(t)}, tops in ${confShort(t.conf!, college)},`;
+			const lead = (t: PreviewSide) => {
+				const conf = where(t)!;
+				return /^the (East|West|North|South)$/.test(conf)
+					? `${conf.slice(4)}-leading ${nm(t)}`
+					: nm(t);
+			};
 			add({
 				kind: "leadersMeet",
 				topic: "standing",
+				uses: records,
 				weight: 48 + far * 16,
 				side: pct(away) > pct(home) ? away : home,
 				heads: [
-					`${nm(away)} at ${nm(home)} in a meeting of conference leaders`,
-					`${cap(lead(away))} ${v("visit")} ${lead(home).replace(/,$/, "")}`,
-					`Conference leaders collide as ${nm(away)} ${v("visit")} ${nm(home)}`,
+					`${lead(away)} ${v("visit")} ${lead(home)}`,
+					`Conference leaders meet as ${nm(away)} ${v("visit")} ${nm(home)}`,
+					`Best of ${where(away)}, best of ${where(home)} meet${inCity}`,
 				],
-				says: "Both lead their conferences",
+				opens: [
+					`The best team in ${where(away)} so far meets the best in ${where(home)}. {a} {a:are} ${rec(away)}, {h} ${rec(home)}.`,
+					`{a} {a:lead} ${where(away)} at ${rec(away)}. {h} {h:lead} ${where(home)} at ${rec(home)}. They get each other {tonight}.`,
+				],
+				says: ["both lead their conferences"],
 			});
 		}
 	}
 
 	for (const [t, opp] of sides) {
-		const where = t.conf !== undefined ? confShort(t.conf, college) : undefined;
+		const own = {
+			side: t,
+			topic: `record:${at(t)}`,
+		};
+		const conf = where(t);
 		// What a win tonight settles, or a loss.
 		if (t.clinch) {
 			const what =
 				t.clinch === "top"
-					? `the top seed${where && game.cuts ? ` in ${where}` : ""}`
+					? `the top seed${conf && game.cuts ? ` in ${conf}` : ""}`
 					: t.clinch === "playoffs"
 						? "a playoff spot"
 						: "at least a play-in spot";
 			add({
 				kind: "clinch",
 				topic: "standing",
+				uses: [own.topic],
 				weight: t.clinch === "top" ? 70 : t.clinch === "playoffs" ? 58 : 34,
 				side: t,
+				good: true,
 				heads: [
 					`${nm(t)} can clinch ${what} with win ${vs(t)}`,
 					`${nm(t)} one win from clinching ${what}`,
 					`${cap(what)} there for ${nm(t)} to clinch ${vs(t)}`,
 				],
-				says: `${The(t)} can clinch ${what} with a win`,
+				opens: [
+					`One more win and ${what} belongs to {t!}, {who} can finish the job {tonight} against {o}.`,
+					`{t} {t:are} ${rec(t)} and a win away from locking up ${what}. {o}, ${rec(opp)}, {o:are} all that is in the way {tonight}.`,
+					`{t} can wrap up ${what} {tonight}. All it takes is a win over {o}.`,
+				],
+				says: [`{t} can clinch ${what} with a win`],
 			});
 		} else if (t.lastStand) {
 			add({
 				kind: "lastStand",
 				topic: "standing",
+				uses: [own.topic],
 				weight: 44,
 				side: t,
+				good: false,
 				heads: [
 					`${nm(t)}, a loss from elimination, ${v("make")} last stand ${vs(t)}`,
 					`Season on the line for ${nm(t)} ${vs(t)}`,
 					`${nm(t)} ${v("try")} to stay in playoff race ${vs(t)}`,
 				],
-				says: `A loss would knock ${the(t)} out of the playoff race`,
+				opens: [
+					`The math is simple for {t} now. One more loss and the playoffs are out of reach.`,
+					`{t} {t:are} ${rec(t)} and out of room. A loss {tonight} would end the playoff chase for good.`,
+				],
+				says: [`a loss would knock {t} out of the playoff race`],
 			});
 		}
 
 		// Round numbers of wins.
-		if (!college && t.won + 1 >= 50 && (t.won + 1) % 10 === 0) {
+		const nextWin = t.won + 1;
+		if (!college && !playoffs && nextWin >= 50 && nextWin % 10 === 0) {
+			const first = game.mostWins === t.won;
 			add({
+				...own,
 				kind: "roundWins",
-				topic: "record",
-				weight: 26 + (t.won - 49) * 0.8 + (game.mostWins === t.won ? 6 : 0),
-				side: t,
+				weight: 26 + (t.won - 49) * 0.8 + (first ? 6 : 0),
+				good: true,
 				heads: [
-					`${nm(t)} ${v("go")} for win No. ${t.won + 1} ${vs(t)}`,
-					`${nm(t)} one win from ${t.won + 1} going into game ${vs(t)}`,
+					`${nm(t)} ${v("go")} for win No. ${nextWin} ${vs(t)}`,
+					`${nm(t)} one win from ${nextWin}${inCity}`,
 				],
-				says: `${The(t)} ${v("are")} a win from ${t.won + 1}`,
+				opens: [
+					first
+						? `Nobody in the ${league} has won ${nextWin} games yet. {t} can change that {tonight}.`
+						: `{t} {t:are} one win from ${nextWin}, and {o} {o:are} next up.`,
+					`Win No. ${nextWin} is there for {t} {tonight}, with ${leftOf(t) ? `${count(leftOf(t)!, "game")} still to play` : "games to spare"}.`,
+				],
+				says: [`{t} {t:are} a win from ${nextWin}`],
 			});
 		} else if (
 			!college &&
-			t.won + 1 >= 20 &&
-			(t.won + 1) % 10 === 0 &&
+			!playoffs &&
+			nextWin >= 20 &&
+			nextWin % 10 === 0 &&
 			game.mostWins === t.won &&
 			game.soleLeader === t.tid
 		) {
 			add({
+				...own,
 				kind: "firstTo",
-				topic: "record",
 				weight: 28,
-				side: t,
+				good: true,
 				heads: [
-					`${nm(t)} can be first to ${t.won + 1} wins with victory ${vs(t)}`,
-					`${nm(t)} ${v("aim")} to be first in league to ${t.won + 1} wins`,
+					`${nm(t)} can be first to ${nextWin} wins`,
+					`${nm(t)} ${v("aim")} to beat everyone to ${nextWin} wins`,
 				],
-				says: `${The(t)} can be the first team to ${t.won + 1} wins`,
+				opens: [
+					`Nobody in the ${league} has ${nextWin} wins yet. {t}, ${rec(t)}, can get there first {tonight}.`,
+					`The first team to ${nextWin} wins could be decided {tonight}. {t} {t:have} ${t.won}, as many as anyone.`,
+				],
+				says: [`{t} can be the first team to ${nextWin} wins`],
 			});
 		}
 
 		// The best record there is.
 		if (
 			settled &&
+			!playoffs &&
 			game.soleLeader === t.tid &&
 			!(t.lost + (t.others ?? 0) === 0)
 		) {
 			add({
+				...own,
 				kind: "bestRecord",
-				topic: "record",
 				weight: 20 + far * 6,
-				side: t,
+				good: true,
 				heads: [
 					t === away
 						? `${nm(t)} ${v("bring")} ${league}'s best record to ${city ?? nm(opp)}`
-						: `${nm(opp)} ${v("get")} crack at ${nm(t)}, owners of ${league}'s best record`,
+						: `${nm(opp)} ${v("get")} their shot at the ${league}'s best team`,
 					`${nm(opp)} ${v("measure")} up against ${league}-best ${nm(t)}`,
+				].map((x) => (college ? x.replace(" their ", " its ") : x)),
+				opens: [
+					...(pct(opp) < 0.4
+						? [
+								{
+									s: `On paper this is a mismatch. {t} {t:own} the best record in the ${league} at ${rec(t)}, and {o} {o:are} ${rec(opp)}.`,
+									uses: [`record:${at(opp)}`],
+								},
+							]
+						: []),
+					...(pct(opp) >= 0.55
+						? [
+								{
+									s: `{o} {o:find} out where {othey} {o:stand} {tonight}. {t} {t:have} the best record in the ${league} at ${rec(t)}; {o} {o:are} ${rec(opp)}.`,
+									uses: [`record:${at(opp)}`],
+								},
+							]
+						: []),
+					`No team in the ${league} has a better record than {t} at ${rec(t)}. {o} {o:get} the job of doing something about it.`,
+					`The road to the best record in the ${league} runs through {t}, ${rec(t)} and still in front of everyone.`,
 				],
-				says: `${The(t)} ${v("own")} the best record in the ${league} at ${rec(t)}`,
-				more:
-					pct(opp) < 0.5
-						? `${The(t)} ${v("are")} ${rec(t)}; ${the(opp)} ${v("are")} still under .500 at ${rec(opp)}`
-						: `${The(t)} ${v("are")} ${rec(t)}, ${the(opp)} ${rec(opp)}`,
+				says: [`{t} {t:own} the best record in the ${league} at ${rec(t)}`],
 			});
 		}
 
@@ -342,64 +365,104 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 		const was = t.lastYear;
 		if (was && was.won + was.lost >= 20 && !underWay) {
 			const wasPct = was.won / (was.won + was.lost);
+			const wasRec = `${was.won}-${was.lost}`;
 			if (gamesOf(t) >= SETTLED_GAMES && pct(t) - wasPct >= 0.25) {
 				add({
+					...own,
 					kind: "turnaround",
-					topic: "record",
 					weight: (17 + (pct(t) - wasPct - 0.25) * 40) * (1.1 - far * 0.7),
-					side: t,
+					good: true,
 					heads: [
-						`From ${was.won}-${was.lost} to ${rec(t)}: ${poss(nm(t))} turnaround rolls into game ${vs(t)}`,
-						`${nm(t)}, ${was.won}-${was.lost} a year ago, ${v("take")} ${rec(t)} mark into game ${vs(t)}`,
-						`Reborn ${nm(t)} ${v("look")} to keep climbing ${vs(t)}`,
+						`From ${wasRec} to ${rec(t)}, ${nm(t)} ${v("keep")} climbing`,
+						`${nm(t)}, ${wasRec} a year ago, ${v("take")} ${rec(t)} mark ${t === away ? "to" : "into game against"} ${t === away ? (city ?? nm(opp)) : nm(opp)}`,
+						`${poss(nm(t))} turnaround gets a test from ${nm(opp)}`,
 					],
-					says: `${The(t)} ${v("are")} ${rec(t)} after going ${was.won}-${was.lost} last season`,
+					opens: [
+						`{t} finished ${wasRec} last season. This is not that team: {they} {t:are} ${rec(t)}.`,
+						...(t.won > was.won
+							? [
+									`{t} {t:have} already won more games than {they} did all of last season. The record is ${rec(t)}, up from ${wasRec}.`,
+								]
+							: []),
+						...(wasPct <= 0.4
+							? [
+									`A year ago a night like this was usually a loss for {t!}, {who} went ${wasRec}. Now {they} {t:come} in at ${rec(t)}.`,
+								]
+							: []),
+					],
+					says: [`{t} {t:are} ${rec(t)} after going ${wasRec} last season`],
 				});
 			} else if (gamesOf(t) >= SETTLED_GAMES && wasPct - pct(t) >= 0.25) {
 				add({
+					...own,
 					kind: "falloff",
-					topic: "record",
 					weight: (11 + (wasPct - pct(t) - 0.25) * 30) * (1.1 - far * 0.7),
-					side: t,
+					good: false,
 					heads: [
-						`${nm(t)}, winners of ${was.won} last season, ${v("search")} for answers ${vs(t)}`,
-						`Far from last season's ${was.won} wins, ${nm(t)} ${v("look")} for spark ${vs(t)}`,
+						`${nm(t)}, winners of ${was.won} last season, still ${v("search")} for answers`,
+						`Last season's ${was.won} wins feel far away for ${nm(t)}`,
+						`What happened to ${nm(t)}? ${was.won} wins last season, ${rec(t)} now`,
 					],
-					says: `${The(t)} won ${was.won} last season and ${v("are")} ${rec(t)} now`,
+					opens: [
+						`{t} won ${was.won} games last season. This season {they} {t:are} ${rec(t)}, and the losses keep coming.`,
+						`It has been a long way down for {t}, from ${was.won} wins last season to ${rec(t)} in this one.`,
+						`The team that won ${was.won} games last season has not shown up much. {t} {t:are} ${rec(t)}.`,
+						`{t} went ${wasRec} last season. Nothing about ${rec(t)} looks like the same team.`,
+					],
+					says: [
+						`{t} won ${was.won} games last season and {t:are} ${rec(t)} in this one`,
+					],
 				});
-			} else if (t.won === was.won && far >= 0.3) {
+			} else if (t.won === was.won && far >= 0.3 && !playoffs) {
+				const left = leftOf(t);
 				add({
+					...own,
 					kind: "passLastYear",
-					topic: "record",
 					weight: 24 * Math.min(1.2, 1.7 - far),
-					side: t,
+					good: true,
 					heads: [
 						`One more win tops all of last season for ${nm(t)}`,
 						`${nm(t)} can pass last season's win total ${vs(t)}`,
 					],
-					says: `One more win beats ${poss(the(t))} total from last season, ${was.won}`,
+					opens: [
+						`{t} won ${was.won} games all of last season. {they} can top that {tonight}${left !== undefined && left >= 6 ? `, with ${numWord(left - 1)} games still to come` : ""}.`,
+					],
+					says: [
+						`one more win gives {t} more than {they} had all of last season`,
+					],
 				});
 			}
 			if (was.champion) {
+				const opening = gamesOf(t) === 0;
 				add({
 					kind: "champions",
-					topic: "champions",
-					weight: gamesOf(t) === 0 ? 46 : 11,
+					topic: `champions`,
+					...(opening ? { uses: [own.topic] } : {}),
+					weight: opening ? 46 : 11,
 					side: t,
+					good: true,
 					keeps: true,
-					heads:
-						gamesOf(t) === 0
-							? [
-									`Champion ${nm(t)} open title defense ${vs(t)}`,
-									`${poss(nm(t))} title defense begins ${vs(t)}`,
-								]
-							: [
-									t === away
-										? `Champion ${nm(t)} come to ${city ?? nm(opp)}`
-										: `${nm(opp)} ${v("get")} a shot at the champion ${nm(t)}`,
-									`${nm(opp)} ${v("test")} themselves against defending champion ${nm(t)}`,
-								],
-					says: `${The(t)} ${v("are")} the defending champions`,
+					heads: opening
+						? [
+								`Champion ${nm(t)} ${v("open")} title defense ${vs(t)}`,
+								`${poss(nm(t))} title defense begins ${vs(t)}`,
+							]
+						: [
+								t === away
+									? `Champion ${nm(t)} ${v("come")} to ${city ?? nm(opp)}`
+									: `${nm(opp)} ${v("get")} a shot at the champion ${nm(t)}`,
+								`${nm(opp)} ${v("measure")} up against the champions`,
+							],
+					opens: opening
+						? [
+								`{t} won it all last season. Now everybody gets a turn at knocking {them} off, starting with {o}.`,
+								`The title defense starts here. {t} went ${wasRec} on the way to last season's championship, and {o} {o:are} first in line to spoil the encore.`,
+							]
+						: [
+								`{t!} {t:are} the champions until somebody says otherwise, and beating {them} still means something.`,
+								`Everybody saves a good effort for the champions. {o} {o:get} to show {t} what {otheir} looks like.`,
+							],
+					says: [`{t!} {t:are} the defending champions`],
 				});
 			}
 		}
@@ -407,14 +470,21 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 		// The first night.
 		if (gamesOf(t) === 0 && !playoffs) {
 			const both = gamesOf(opp) === 0;
+			const exit = was && was.won + was.lost >= 20 ? was.exit : undefined;
+			const wasSays =
+				was && was.won + was.lost >= 20
+					? `{t} went ${was.won}-${was.lost} last season${exit ? ` and ${exit}` : ""}`
+					: undefined;
+			const round = exit?.startsWith("lost in ")
+				? exit.slice("lost in ".length)
+				: undefined;
 			add({
+				...own,
 				kind: "opener",
-				topic: "record",
 				weight:
 					9 +
 					(was ? (was.won / Math.max(1, was.won + was.lost)) * 14 : 0) +
 					(t === home ? 1 : 0),
-				side: t,
 				heads: [
 					both
 						? `${nm(away)}, ${nm(home)} open the season${inCity}`
@@ -424,14 +494,29 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 						? [`${last(t.man)}, ${nm(t)} begin new season ${vs(t)}`]
 						: []),
 				],
-				says:
-					was && was.won + was.lost >= 20
-						? `${The(t)} went ${was.won}-${was.lost} last season${was.exit ? ` and ${was.exit}` : ""}`
-						: undefined,
-				more:
-					was && was.won + was.lost >= 20
-						? `${The(t)} went ${was.won}-${was.lost} last season${was.exit ? ` and ${was.exit}` : ""}`
-						: undefined,
+				opens: [
+					...(round
+						? [
+								`Last season ended in ${round} for {t}, ${was!.won} wins and all. The next one starts {tonight}.`,
+								`{t} got as far as ${round} last season. The way back starts {tonight} against {o}.`,
+							]
+						: exit === "missed the playoffs"
+							? [
+									`{t} watched last season's playoffs from home after going ${was!.won}-${was!.lost}. The climb back starts {tonight}.`,
+									`Last season got away from {t}, ${was!.won}-${was!.lost} and out of the playoffs. Everybody is even again {tonight}.`,
+								]
+							: wasSays
+								? [`${wasSays}. It all goes back to zero {tonight}.`]
+								: []),
+					...(round || wasSays
+						? []
+						: [
+								both
+									? `Everybody is even on the first night, and {a} and {h} get to break the tie.`
+									: `{t} {t:get} going {tonight} against {o}.`,
+							]),
+				],
+				...(wasSays ? { says: [wasSays] } : {}),
 			});
 		}
 
@@ -444,10 +529,9 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 		) {
 			const climb = t.won === t.lost;
 			add({
+				...own,
 				kind: "even",
-				topic: "record",
 				weight: 5 + pct(opp) * 4,
-				side: t,
 				heads: climb
 					? [
 							`${nm(t)}, ${rec(t)}, ${v("try")} to get over .500 ${vs(t)}`,
@@ -457,47 +541,127 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 							`${nm(t)} can get back to .500 with win ${vs(t)}`,
 							`${nm(t)}, a game under, ${v("aim")} for .500 ${vs(t)}`,
 						],
-				says: climb
-					? `A win puts ${the(t)} over .500`
-					: `A win gets ${the(t)} to .500`,
+				opens: climb
+					? [
+							`It could go either way for {t}: ${rec(t)}, with a winning record or a losing one waiting {tonight}.`,
+							`{t} {t:have} won ${t.won} and lost ${t.lost}. {tonight} tips it one way or the other.`,
+						]
+					: [
+							`{t} {t:are} ${rec(t)}, one win from being back to even.`,
+							`A win {tonight} squares the books for {t} at ${t.lost}-${t.lost}.`,
+						],
+				says: [
+					climb
+						? `a win would put {t} over .500`
+						: `a win would get {t} back to .500`,
+				],
 			});
+		}
+
+		// By how much it beats them, or is beaten.
+		if (!playoffs && settled && t.net && game.numTeams) {
+			const { per, rank } = t.net;
+			if (rank === 1 && per > 0) {
+				add({
+					kind: "bestNet",
+					topic: "style",
+					weight: 12,
+					side: t,
+					good: true,
+					keeps: true,
+					heads: [`${nm(opp)} ${v("try")} to keep up with ${nm(t)}`],
+					opens: [
+						`{t} {t:have} been winning by an average of ${avg(per)} points a night. No team in the ${league} does it by more.`,
+					],
+					says: [
+						`{t} {t:are} beating teams by ${avg(per)} points a game, the widest margin in the ${league}`,
+					],
+				});
+			} else if (rank === game.numTeams && per < 0) {
+				add({
+					kind: "worstNet",
+					topic: "style",
+					weight: 6,
+					side: t,
+					good: false,
+					keeps: true,
+					heads: [],
+					says: [
+						`{t} {t:have} been outscored by ${avg(-per)} points a game, the most in the ${league}`,
+					],
+				});
+			}
 		}
 	}
 	if (settled && !playoffs && pct(home) <= 0.35 && pct(away) <= 0.35) {
-		const same = home.won === away.won && home.lost === away.lost;
 		add({
 			kind: "cellar",
-			topic: "record",
+			topic: "record:h",
+			uses: ["record:a"],
 			weight: 12,
 			heads: [
-				same
-					? `${nm(away)}, ${nm(home)}, both ${rec(home)}, look for a way up`
-					: `Something has to give as struggling ${nm(away)} ${v("visit")} struggling ${nm(home)}`,
-				`${rec(away)} ${nm(away)} and ${rec(home)} ${nm(home)} badly need this one`,
+				`${rec(away)} ${nm(away)} and ${rec(home)} ${nm(home)} both need this one`,
+				`Wins have been hard to find for ${nm(away)}, ${nm(home)}`,
 				`${nm(away)}, ${nm(home)} meet in search of a turnaround`,
 			],
-			says: `They have ${home.won + away.won} wins between them`,
-			more: `They have ${home.won + away.won} wins in ${gamesOf(home) + gamesOf(away)} games between them`,
+			opens: [
+				`Wins have been scarce for both of them. {a} {a:have} ${numWord(away.won)}, {h} {h:have} ${numWord(home.won)}, and somebody gets another {tonight}.`,
+				`There are ${home.won + away.won} wins between these two in ${gamesOf(home) + gamesOf(away)} games. One of them is about to feel better.`,
+				`Neither {h} at ${rec(home)} nor {a} at ${rec(away)} can afford to be picky, and each will see this as one to win.`,
+			],
+			says: [`the two have ${home.won + away.won} wins between them`],
 		});
 	}
-	if (enough && !playoffs && pct(home) >= 0.6 && pct(away) >= 0.6) {
+	const good = settled ? 0.64 : 0.75;
+	if (enough && !playoffs && pct(home) >= good && pct(away) >= good) {
 		add({
 			kind: "goodTeams",
-			topic: "record",
+			topic: "record:h",
+			uses: ["record:a"],
 			weight: 15 + (pct(home) + pct(away) - 1.2) * 40,
 			side: pct(away) > pct(home) ? away : home,
 			heads: [
-				`${rec(away)} ${nm(away)} visit ${rec(home)} ${nm(home)}`,
+				`${rec(away)} ${nm(away)} ${v("visit")} ${rec(home)} ${nm(home)}`,
 				`Heavyweights meet${inCity}: ${nm(away)}, ${rec(away)}, at ${nm(home)}, ${rec(home)}`,
-				`${nm(away)}, ${nm(home)} put strong starts on the line`,
-			]
-				.filter((_, i) => i !== 2 || far < 0.35)
-				.map((h) => (college ? h.replace(" visit ", " visits ") : h)),
+				...(far < 0.35
+					? [`${nm(away)}, ${nm(home)} put strong starts on the line`]
+					: [`Good teams, good test: ${nm(away)} at ${nm(home)}`]),
+			],
+			opens: [
+				`{a} {a:are} ${rec(away)} and {h} {h:are} ${rec(home)}, and there is no better way to find out how real a record is.`,
+				...(Math.min(pct(home), pct(away)) >= 0.7
+					? [
+							`Two teams that have not lost much get each other {tonight}. {a} {a:bring} a ${rec(away)} record, {h} {h:are} ${rec(home)}.`,
+						]
+					: []),
+				`Good records meet good records only so often. {h} {h:are} ${rec(home)}, {a} ${rec(away)}.`,
+			],
 		});
 	}
 
 	// ------------------------------------------------------------- THE STREAKS
 	const [as, hs] = [away.streak, home.streak];
+	if (
+		!playoffs &&
+		home.won + away.won === 0 &&
+		gamesOf(home) >= 2 &&
+		gamesOf(away) >= 2
+	) {
+		add({
+			kind: "bothWinless",
+			topic: "streak:h",
+			uses: ["streak:a", "record:h", "record:a"],
+			weight: 30 + home.lost + away.lost,
+			heads: [
+				`Winless ${nm(away)}, winless ${nm(home)}: one gets off the mark`,
+				`First win waits for ${nm(away)} or ${nm(home)}`,
+			],
+			opens: [
+				`Somebody is getting a first win {tonight}. {a} {a:are} ${rec(away)}, {h} {h:are} ${rec(home)}, and the loser goes back to waiting.`,
+				`Neither of these teams has won yet, which guarantees good news for one of them. {a} {a:are} ${rec(away)} and {h} {h:are} ${rec(home)}.`,
+			],
+		});
+	}
 	if (
 		!playoffs &&
 		as?.won &&
@@ -507,102 +671,230 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 	) {
 		add({
 			kind: "streaksMeet",
-			topic: "streak",
+			topic: "streak:h",
+			uses: ["streak:a", "lastGame:h", "lastGame:a"],
 			weight: 32 + (as.count + hs.count) * 1.5,
 			side: as.count > hs.count ? away : home,
 			heads: [
-				`Something has to give: ${nm(away)} have won ${numWord(as.count)} straight, ${nm(home)} ${numWord(hs.count)}`,
 				`One streak ends when ${nm(away)} ${v("visit")} ${nm(home)}`,
 				`${poss(nm(away))} ${numWord(as.count)}-game streak meets ${poss(nm(home))} ${numWord(hs.count)}-game run`,
-			].map((h) => (college ? h.replace(" have won ", " has won ") : h)),
-			says: `${The(away)} ${v("have")} won ${numWord(as.count)} straight, ${the(home)} ${numWord(hs.count)}`,
+				`Two hot teams, one streak left after ${nm(away)} ${v("meet")} ${nm(home)}`,
+			],
+			opens: [
+				`{a} {a:have} won ${numWord(as.count)} straight. {h} {h:have} won ${numWord(hs.count)}. One of those numbers goes back to zero {tonight}.`,
+				`Neither of these teams has lost lately. {a} {a:have} won ${numWord(as.count)} in a row and {h} ${numWord(hs.count)}, and both runs cannot last the night.`,
+			],
 		});
 	}
 	for (const [t, opp] of playoffs ? [] : sides) {
 		const s = t.streak;
-		if (t.lost + (t.others ?? 0) === 0 && t.won >= ENOUGH_GAMES) {
+		const own = {
+			side: t,
+			topic: `streak:${at(t)}`,
+		};
+		const o = at(opp);
+		// How long ago the last one that went the other way was.
+		const since =
+			t.since && whenOf(t.since) && t.since.opp
+				? { ...t.since, when: whenOf(t.since)!, opp: the(t.since.opp) }
+				: undefined;
+		const lastOne = resultNoun(t);
+		if (t.lost + (t.others ?? 0) === 0 && t.won >= 3) {
+			const early = t.won < ENOUGH_GAMES;
+			const p = t.prev;
+			const rested = opp.prev?.days !== undefined && opp.prev.days >= 2;
 			add({
+				...own,
 				kind: "unbeaten",
-				topic: "streak",
-				weight: 45 + t.won,
-				side: t,
+				uses: [`record:${at(t)}`],
+				weight: early ? 14 + t.won * 5 : 45 + t.won,
+				good: true,
 				heads: [
 					`${nm(t)} ${v("put")} ${t.won}-0 start on the line ${vs(t)}`,
 					`Can ${nm(opp)} hand ${nm(t)} a first loss?`,
-					`Perfect at ${t.won}-0, ${nm(t)} ${v("take")} on ${nm(opp)}`,
+					t === away
+						? `Unbeaten ${nm(t)} ${v("take")} ${t.won}-0 start to ${city ?? nm(opp)}`
+						: `${nm(opp)} get first look at unbeaten ${nm(t)}`.replace(
+								" get ",
+								` ${v("get")} `,
+							),
 				],
-				says: `${The(t)} ${v("are")} still unbeaten at ${t.won}-0`,
+				opens: [
+					...(t.secondNight && rested && p?.opp
+						? [
+								{
+									s: `{t} {t:have} yet to lose, but the schedule is about to make it harder. {they} beat ${the(p.opp)} last night, while {o} {o:have} been off since ${whenOf(opp.prev!)!.replace(/^on /, "")}.`,
+									uses: [
+										"schedule",
+										`lastGame:${at(t)}`,
+										`lastGame:${o}`,
+										"flip",
+									],
+								},
+							]
+						: []),
+					...(lastOne
+						? [
+								{
+									s: `Nobody has figured out {t} yet. The latest to try and fail: ${the(p!.opp!)}, ${scoreOf(p!.pts, p!.oppPts)}${whenOf(p!) ? ` ${whenOf(p!)}` : ""}.`,
+									uses: [`lastGame:${at(t)}`],
+								},
+							]
+						: []),
+					`{t} {t:have} played ${numWord(t.won)} and won ${numWord(t.won)}. {o} {o:get} the next chance to put a mark in the other column.`,
+					{
+						s: `The start could not be better for {t}, ${t.won}-0. {o}, ${rec(opp)}, would like to be the first to dent it.`,
+						uses: [
+							`record:${at(opp)}`,
+							...(opp.won === 0 || opp.lost === 0 ? [`streak:${at(opp)}`] : []),
+						],
+					},
+				],
+				says: [`{t} {t:are} still unbeaten at ${t.won}-0`],
 			});
 		} else if (t.won === 0 && gamesOf(t) >= 2) {
 			add({
+				...own,
 				kind: "winless",
-				topic: "streak",
-				weight: gamesOf(t) >= ENOUGH_GAMES ? 25 + t.lost : 8 + t.lost * 2,
-				side: t,
+				uses: [`record:${at(t)}`],
+				weight: gamesOf(t) >= ENOUGH_GAMES ? 25 + t.lost : 8 + t.lost * 3,
+				good: false,
 				heads: [
 					`${nm(t)}, 0-${t.lost}, ${v("look")} for first win ${vs(t)}`,
 					`Still winless at 0-${t.lost}, ${nm(t)} ${v("try")} ${nm(opp)}`,
-					`First win still eludes ${nm(t)} going into game ${vs(t)}`,
+					`First win still eludes ${nm(t)}`,
 				],
-				says: `${The(t)} ${v("are")} still without a win at 0-${t.lost}`,
+				opens: [
+					...(t.lost <= 4
+						? [
+								`An 0-${t.lost} start is not what {t} had in mind.${lastOne ? ` The latest was ${lastOne}.` : ""}`,
+							]
+						: []),
+					`{t} {t:are} still waiting on win No. 1, ${numWord(t.lost)} games in.`,
+					`The first win is supposed to be the easy part. {t} {t:are} 0-${t.lost} and still looking for it.`,
+				].map((x) => ({
+					s: x,
+					...(x.includes("latest") ? { uses: [`lastGame:${at(t)}`] } : {}),
+				})),
+				says: [`{t} {t:are} still without a win at 0-${t.lost}`],
 			});
 		} else if (s && s.count >= LONG_STREAK) {
 			const n = numWord(s.count);
 			add(
 				s.won
 					? {
+							...own,
 							kind: "winStreak",
-							topic: "streak",
+							uses: [`lastGame:${at(t)}`],
 							weight: 23 + s.count * 2,
-							side: t,
+							good: true,
 							heads: [
 								`${nm(t)} ${v("go")} for ${ordinal(s.count + 1)} straight win ${vs(t)}`,
-								`Winners of ${n} straight, ${nm(t)} ${v("take")} on ${nm(opp)}`,
+								`${nm(opp)} next in line to try to stop ${nm(t)}`,
 								t === away
 									? `Surging ${nm(t)} ${v("take")} ${n}-game win streak to ${city ?? nm(opp)}`
 									: `${nm(opp)} ${v("try")} to cool off ${nm(t)}, winners of ${n} straight`,
 								`Can ${nm(opp)} stop ${nm(t)}? Streak stands at ${s.count}`,
 							],
-							says: `${The(t)} ${v("have")} won ${n} straight`,
+							opens: [
+								...(since
+									? [
+											`Nobody has beaten {t} since ${since.opp} did it ${since.when}. That was ${n} wins ago.`,
+											`{t} last lost ${since.when}, to ${since.opp}. {they} {t:have} won ${n} in a row since.`,
+										]
+									: []),
+								`{t} {t:have} won ${n} straight, and {o} {o:are} next.`,
+								...(lastOne
+									? [
+											`{t} made it ${n} in a row with ${lastOne}. {o} {o:get} a turn at ending it {tonight}.`,
+										]
+									: []),
+								`${cap(n)} games, ${n} wins. That is the run {t} {t:are} on as {they} {t:get} ready for {o}.`,
+							],
+							says: [
+								`{t} {t:have} won ${n} straight`,
+								...(since ? [`{t} {t:have} not lost since ${since.when}`] : []),
+							].map((x) => x.replace("since on ", "since ")),
 						}
 					: {
+							...own,
 							kind: "skid",
-							topic: "streak",
+							uses: [`lastGame:${at(t)}`],
 							weight: 12 + s.count * 2,
-							side: t,
+							good: false,
 							heads: [
 								`${nm(t)} ${v("try")} to end ${s.count}-game skid ${vs(t)}`,
 								`Losers of ${n} straight, ${nm(t)} ${v("need")} an answer ${vs(t)}`,
-								`${nm(t)} ${v("look")} to stop the slide at ${n} ${vs(t)}`,
+								`${nm(t)} ${v("look")} to stop the slide at ${n}`,
 							],
-							says: `${The(t)} ${v("have")} dropped ${n} in a row`,
+							opens: [
+								...(since
+									? [
+											`{t} {t:have} not won since beating ${since.opp} ${since.when}. The losing streak is up to ${n}.`,
+											`It has been ${n} losses in a row for {t}, going back to a win over ${since.opp} ${since.when}.`,
+										]
+									: []),
+								...(pct(opp) >= 0.6 && enough
+									? [
+											{
+												s: `{t} {t:have} dropped ${n} in a row, and this is a hard place to look for relief: {o} {o:are} ${rec(opp)}.`,
+												uses: [`record:${o}`],
+											},
+										]
+									: []),
+								...(pct(opp) <= 0.4 && enough
+									? [
+											{
+												s: `If {t} {t:are} going to stop a ${n}-game slide, this looks like the night for it. {o} {o:are} ${rec(opp)}.`,
+												uses: [`record:${o}`, "flip"],
+											},
+										]
+									: []),
+								`{t} {t:have} dropped ${n} straight${lastOne ? `, the latest ${lastOne}` : ""}.`,
+							],
+							says: [
+								`{t} {t:have} dropped ${n} in a row`,
+								...(since ? [`{t} {t:have} not won since ${since.when}`] : []),
+							].map((x) => x.replace("since on ", "since ")),
 						},
 			);
 		} else if (t.last10 && t.last10.won + t.last10.lost === 10) {
 			const { won } = t.last10;
 			if (won >= 8) {
 				add({
+					...own,
 					kind: "hot",
-					topic: "streak",
 					weight: 9 + (won - 8) * 5,
-					side: t,
+					good: true,
 					heads: [
 						`Red-hot ${nm(t)}, ${won}-${10 - won} in last 10, ${v("face")} ${nm(opp)}`,
-						`${nm(t)} ${v("bring")} ${numWord(won)} wins in 10 games into matchup ${t === away ? "at" : "with"} ${nm(opp)}`,
+						`${nm(t)}, rolling along, ${v("draw")} ${nm(opp)} next`,
 					],
-					says: `${The(t)} ${v("have")} won ${numWord(won)} of 10`,
+					opens: [
+						`{t} {t:have} lost ${won === 10 ? "none of" : won === 9 ? "once in" : "twice in"} {their} last 10 games. Not many teams are playing better.`,
+						`{t} {t:have} won ${won === 10 ? "10 in a row" : `${numWord(won)} of 10`}, and {o} {o:get} {them} right in the middle of it.`,
+					],
+					says: [
+						won === 10
+							? `{t} {t:have} not lost in {their} last 10 games`
+							: `{t} {t:have} won ${numWord(won)} of {their} last 10`,
+					],
 				});
 			} else if (won <= 2) {
 				add({
+					...own,
 					kind: "cold",
-					topic: "streak",
 					weight: 7 + (2 - won) * 4,
-					side: t,
+					good: false,
 					heads: [
 						`${nm(t)}, ${won}-${10 - won} in last 10, ${v("try")} to turn it around ${vs(t)}`,
-						`Reeling ${nm(t)} ${v("look")} to steady themselves ${vs(t)}`,
-					].map((h) => (college ? h.replace("themselves", "itself") : h)),
-					says: `${The(t)} ${v("have")} lost ${numWord(10 - won)} of 10`,
+						`${nm(t)} still looking for a way out of rough stretch`,
+					],
+					opens: [
+						`Not much has gone right lately for {t}. {they} {t:have} won ${won === 0 ? "none" : numWord(won)} of the last 10.`,
+						`{t} {t:have} lost ${numWord(10 - won)} of {their} last 10, and the hole is getting deeper.`,
+					],
+					says: [`{t} {t:have} lost ${numWord(10 - won)} of {their} last 10`],
 				});
 			}
 		}
@@ -616,58 +908,89 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 		const lost = a && a.lost >= 5 && a.won / (a.won + a.lost) <= 0.15;
 		const roadMen =
 			a && a.won >= 5 && a.won / (a.won + a.lost) >= 0.75 ? a : undefined;
-		if (!playoffs && fortress) {
+		const awayHome = away.atHome;
+		const betterAtHome =
+			a &&
+			awayHome &&
+			awayHome.won / Math.max(1, awayHome.won + awayHome.lost) -
+				a.won / Math.max(1, a.won + a.lost) >=
+				0.2;
+		if (!playoffs && !game.neutral && fortress) {
 			add({
 				kind: "fortress",
 				topic: "place",
 				weight: (h.lost === 0 ? 14 : 8) + Math.min(10, h.won * 0.6),
 				side: home,
+				good: true,
 				heads: [
 					h.lost === 0
-						? `${nm(home)} ${v("put")} perfect ${rec(h)} home record on the line against ${nm(away)}`
-						: `${nm(away)} ${v("walk")} into tough building: ${nm(home)} are ${rec(h)} at home`.replace(
-								" are ",
-								` ${v("are")} `,
-							),
+						? `${nm(home)} ${v("put")} perfect ${rec(h)} home record on the line`
+						: `${nm(away)} ${v("walk")} into a tough building against ${nm(home)}`,
 					h.lost === 0
 						? `No visitor has beaten ${nm(home)} yet. ${nm(away)} ${v("try")} next`
 						: `${nm(home)}, ${rec(h)} at home, ${v("host")} ${nm(away)}`,
 				],
-				says:
+				opens: [
 					h.lost === 0
-						? `${The(home)} ${v("are")} unbeaten at home, ${rec(h)}`
-						: `${The(home)} ${v("are")} ${rec(h)} at home`,
-				...(lost
-					? { more: `${The(away)} ${v("are")} ${rec(a)} on the road` }
-					: {}),
+						? `Teams have come into {h's} building ${numWord(h.won)} times this season and left it with ${numWord(h.won)} losses.`
+						: `Winning in {h's} building is not something many teams have managed. {h} {h:are} ${rec(h)} there.`,
+					...(lost
+						? [
+								`Everything about the location favors {h}, ${rec(h)} at home. {a} {a:are} ${rec(a)} on the road.`,
+							]
+						: []),
+				],
+				says: [
+					h.lost === 0
+						? `nobody has beaten {h} at home yet in ${numWord(h.won)} tries`
+						: `{h} {h:are} ${rec(h)} at home`,
+				],
 			});
-		} else if (!playoffs && lost) {
+		} else if (!playoffs && !game.neutral && lost) {
 			add({
 				kind: "roadWoes",
 				topic: "place",
 				weight: (a.won === 0 ? 13 : 6) + Math.min(10, a.lost * 0.6),
 				side: away,
+				good: false,
 				heads: [
 					a.won === 0
-						? `${nm(away)}, 0-${a.lost} away from home, still ${v("seek")} first road win at ${nm(home)}`
-						: `Road woes follow ${nm(away)}, ${rec(a)} away, to ${city ?? nm(home)}`,
+						? `${nm(away)}, 0-${a.lost} away from home, still ${v("seek")} first road win`
+						: `Road woes follow ${nm(away)} to ${city ?? nm(home)}`,
 				],
-				says:
+				opens: [
 					a.won === 0
-						? `${The(away)} ${v("have")} yet to win on the road, 0-${a.lost}`
-						: `${The(away)} ${v("are")} ${rec(a)} on the road`,
+						? `{a} {a:have} played ${numWord(a.lost)} road games and lost every one. The next is against {h}.`
+						: betterAtHome
+							? [
+									`Put {a} on a plane and everything changes. {a} {a:are} ${rec(a)} on the road, against ${rec(awayHome)} at home.`,
+									`{a} {a:are} a different team at home, where {they} {a:are} ${rec(awayHome)}. This one is on the road, where it is ${rec(a)}.`,
+									`Home has been fine for {a} at ${rec(awayHome)}. Everywhere else has been the problem: ${rec(a)} on the road.`,
+								][game.gid % 3]!
+							: `The road has been no kinder than anywhere else to {a}, ${rec(a)} away from home.`,
+				],
+				says: [
+					a.won === 0
+						? `{a} {a:have} yet to win on the road in ${numWord(a.lost)} tries`
+						: `{a} {a:are} just ${rec(a)} on the road`,
+				],
 			});
-		} else if (!playoffs && roadMen) {
+		} else if (!playoffs && !game.neutral && roadMen) {
 			add({
 				kind: "roadMen",
 				topic: "place",
 				weight: 9 + Math.min(8, roadMen.won * 0.5),
 				side: away,
+				good: true,
 				heads: [
-					`Road warriors: ${nm(away)}, ${rec(roadMen)} away, ${v("visit")} ${nm(home)}`,
+					`Road has been kind to ${nm(away)}, ${rec(roadMen)} away from home`,
 					`${nm(away)} ${v("take")} ${rec(roadMen)} road record to ${city ?? nm(home)}`,
-				].slice(/warriors/i.test(`${home.name} ${away.name}`) ? 1 : 0),
-				says: `${The(away)} ${v("are")} ${rec(roadMen)} on the road`,
+				],
+				opens: [
+					`Playing away has not bothered {a} one bit. {they} {a:are} ${rec(roadMen)} on the road.`,
+					`Some teams dread the road. {a} {a:are} ${rec(roadMen)} on it.`,
+				],
+				says: [`{a} {a:are} ${rec(roadMen)} on the road`],
 			});
 		}
 	}
@@ -684,95 +1007,138 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 		const mine = t === home ? wins.home : wins.away;
 		const theirs = t === home ? wins.away : wins.home;
 		const margin = Math.abs(met.home - met.away);
-		const score = `${Math.max(met.home, met.away)}-${Math.min(met.home, met.away)}`;
-		const when = met.date ? ` on ${formatGameDate(met.date, "monthDay")}` : "";
+		const score = scoreOf(met.home, met.away);
+		const when = met.date ? ` on ${dateOf(met)}` : "";
 		const star = met.star;
-		const starSays = star
-			? `${last(star)} had ${star.pts} in the last meeting`
-			: undefined;
-		const lastSays = `${The(opp)} won the last one ${score}${when}${met.ot ? " in overtime" : ""}`;
+		// The man who did the most to win it for them.
+		const hurt =
+			star &&
+			star.tid === opp.tid &&
+			star.pts >= 25 &&
+			!opp.out?.some((m) => m.pid === star.pid)
+				? star
+				: undefined;
+		const lastSays = `{o} won the last meeting ${score}${when}`;
 		const known = meetings.length > 0;
+		const topics = { topic: "series", side: t };
 		if (known && game.meetingsLeft === 0 && theirs >= 2 && mine === 0) {
 			add({
+				...topics,
 				kind: "sweep",
-				topic: "series",
 				weight: 16 + theirs * 2,
-				side: opp,
+				good: false,
 				heads: [
 					`${nm(opp)} ${v("go")} for season sweep of ${nm(t)}`,
 					`Last chance for ${nm(t)} to avoid season sweep by ${nm(opp)}`,
 				],
-				says: `${The(opp)} ${v("have")} won ${allOf(theirs)} meetings this season`,
-				more: lastSays,
+				opens: [
+					`{o} {o:have} won ${allOf(theirs)} meetings this season, and {t} {t:get} one last try.`,
+					`This is the last time {t} {t:see} {o} this season, and {they} {t:have} yet to beat {othem}. It is ${theirs}-0 so far.`,
+				],
+				says: [`{o} {o:have} won ${allOf(theirs)} meetings this season`],
 			});
 		} else if (known && game.meetingsLeft === 0 && mine === theirs) {
 			add({
+				...topics,
 				kind: "rubber",
-				topic: "series",
 				weight: 15,
-				side: t,
 				heads: [
-					`Rubber match: ${nm(away)}, ${nm(home)} settle season series${inCity}`,
+					`${nm(away)}, ${nm(home)} settle season series${inCity}`,
 					`Season series up for grabs as ${nm(away)} ${v("visit")} ${nm(home)}`,
 				],
-				says: `The season series is tied ${mine}-${theirs}, and this is the last meeting`,
-				more: starSays ?? lastSays,
+				opens: [
+					`They have split ${mine === 1 ? "the first two meetings" : `the first ${numWord(mine * 2)} meetings`}. The last one settles the season series, and it is {tonight}.`,
+					`{t} and {o} are ${mine}-${theirs} against each other with one to play. {o} won the last one ${score}${when}.`,
+				],
+				says: [
+					`the season series is tied ${mine}-${theirs} with this one to go`,
+				],
 			});
 		} else if (met.ot || margin <= 3) {
 			add({
+				...topics,
 				kind: "thriller",
-				topic: "series",
 				weight: met.ot ? 17 : 14,
-				side: star ? sideOfMan(star, home, away) : t,
-				...(star ? { man: manOf(star, home, away) } : {}),
 				heads: [
 					met.ot
 						? `${nm(away)}, ${nm(home)} meet again after overtime battle`
 						: `${nm(away)}, ${nm(home)} run it back after ${score} nail-biter`,
-					`${nm(t)}, ${met.ot ? "beaten in overtime" : `edged ${score}`} last time, get another go at ${nm(opp)}`.replace(
-						" get ",
-						` ${v("get")} `,
-					),
+					`${nm(t)}, ${met.ot ? "beaten in overtime" : `edged ${score}`} last time, ${v("get")} another go at ${nm(opp)}`,
 				],
-				says: `The last meeting went ${met.ot ? "to overtime" : "down to the wire"}, ${score} to ${the(opp)}${when}`,
-				more: `${The(opp)} won that one ${score}${when}`,
+				opens: [
+					met.ot
+						? `The last time they played, regulation was not enough. {o} won it ${score} in overtime${when}.`
+						: `The last time they played it came down to ${margin === 1 ? "a single point" : `${numWord(margin)} points`}. {o} got it, ${score}${when}.`,
+					`{t} came up just short against {o} last time, ${score}${met.ot ? " in overtime" : ""}${when}. Here is another try.`,
+				],
+				says: [
+					`{o} won the last meeting ${score}${met.ot ? " in overtime" : ""}${when}`,
+				],
 			});
 		} else {
 			const even = known && mine + 1 === theirs;
 			const shy = theirs >= 2 && mine === 0;
+			const rout = margin >= 20;
 			add({
+				...topics,
 				kind: "payback",
-				topic: "series",
 				weight: 6 + Math.min(9, margin / 4) + (shy ? theirs * 2 : 0),
-				side: t,
+				good: false,
 				keeps: true,
 				heads: [
 					shy
 						? `${nm(t)}, 0-${theirs} against ${nm(opp)} this season, ${v("try")} again`
-						: margin >= 20
+						: rout
 							? `${nm(t)} ${v("seek")} payback for ${margin}-point loss to ${nm(opp)}`
-							: `${nm(t)} ${v("look")} to turn the tables on ${nm(opp)}`,
-					...(margin >= 20
+							: `${nm(t)} ${v("want")} a different result against ${nm(opp)}`,
+					...(rout
 						? [
-								`${nm(t)} ${v("have")} not forgotten: ${nm(opp)} won last meeting by ${margin}`,
+								`${nm(t)} ${v("have")} a ${margin}-point loss to ${nm(opp)} to answer for`,
 							]
 						: []),
-					...(even
+					...(even && !shy
 						? [`${nm(t)} ${v("try")} to even season series with ${nm(opp)}`]
 						: []),
-					...(star && star.tid === opp.tid && star.pts >= 30
+					...(hurt && hurt.pts >= 30
 						? [
-								`${nm(t)} ${v("get")} another look at ${last(star)}, who dropped ${star.pts} on them`,
-							].map((h) => (college ? h.replace("on them", "last time") : h))
+								`${nm(t)} ${v("get")} another look at ${last(hurt)}, who scored ${hurt.pts} last time`,
+							]
 						: []),
 				],
-				says: shy
-					? `${The(opp)} ${v("have")} won ${allOf(theirs)} meetings this season`
-					: `${The(opp)} won the last meeting ${score}${when}`,
-				more:
-					star && star.pts >= 28
-						? `${lastSays}, ${star.tid === opp.tid ? "with" : "despite"} ${star.pts} from ${last(star)}`
-						: lastSays,
+				opens: [
+					...(shy
+						? [
+								`{t} {t:have} played {o} ${theirs === 2 ? "twice" : `${numWord(theirs)} times`} this season and lost ${theirs === 2 ? "both" : "every one"}, the last of them ${score}${when}.`,
+							]
+						: []),
+					...(rout
+						? [
+								`{t} would rather not see a repeat of the last meeting. {o} won it by ${margin}, ${score}${when}.`,
+								`It was not close the last time these two played. {o} won ${score}${when}.`,
+							]
+						: []),
+					...(hurt
+						? [
+								`{t} already {t:know} what {p${hurt.pid}} can do. He had ${hurt.pts} points when {o} won the last meeting ${score}${when}.`,
+								`{o} won the last meeting ${score}${when}, and {p${hurt.pid}} did the most damage with ${hurt.pts} points.`,
+							]
+						: []),
+					...(rout || shy || hurt
+						? []
+						: [
+								`{o} took the last meeting ${score}${when}. {t} {t:get} the chance to answer.`,
+								even
+									? `{o} {o:have} the edge in the season series after winning ${score}${when}, and {t} can wipe it out {tonight}.`
+									: `The last one went to {o}, ${score}${when}, and {t} {t:have} not had a chance to return the favor until now.`,
+							]),
+				],
+				says: [
+					shy
+						? `{o} {o:have} won ${allOf(theirs)} meetings this season`
+						: hurt
+							? `{o} won the last meeting ${score}${when} behind ${hurt.pts} points from {p${hurt.pid}}`
+							: lastSays,
+				],
 			});
 		}
 	}
@@ -780,10 +1146,11 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 	if (rematch) {
 		const [w, l] = rematch.winnerTid === home.tid ? [home, away] : [away, home];
 		const first = meetings.length === 0;
-		const what = rematch.finals ? "the finals" : "last season's playoffs";
 		add({
 			kind: "rematch",
-			topic: "series",
+			topic: "rematch",
+			// (That they haven't met this season is part of it.)
+			...(first ? { uses: ["series"] } : {}),
 			weight: playoffs
 				? 14
 				: rematch.finals
@@ -793,23 +1160,35 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 					: first
 						? 24
 						: 9,
-			side: playoffs ? l : w,
+			side: w,
 			keeps: true,
 			heads: playoffs
 				? []
 				: rematch.finals
 					? [
 							`Finals rematch: ${nm(away)} at ${nm(home)}`,
-							`${nm(l)} ${v("get")} another crack at team that beat them in the finals`,
+							`${nm(l)} ${v("get")} another crack at the team that beat them in the finals`,
 							`${nm(w)}, ${nm(l)} meet ${first ? "for first time since" : "again after"} last season's finals`,
 						]
 					: [
 							`${nm(l)} ${v("see")} ${nm(w)} ${first ? "for first time since" : "again after"} playoff exit`,
 							`Playoff rematch: ${nm(away)} at ${nm(home)}`,
-							`${nm(l)} ${v("face")} team that ended their season`,
+							`${nm(l)} ${v("face")} the team that ended their season`,
 						],
-			says: `${The(w)} beat ${the(l)} ${rematch.score} in ${rematch.finals ? "last season's finals" : what}`,
-			more: `${The(w)} won ${rematch.finals ? "the title" : "that series"} ${rematch.score}`,
+			opens: rematch.finals
+				? [
+						first
+							? `The last time these two were on the floor together, {t} walked off it as champions. It took ${count(wonIn(rematch.score), "game")}.`
+							: `{t} beat {o} ${rematch.score} for last season's title, and nobody on either side needs reminding.`,
+						`{o} got all the way to the finals last season before losing to {t}, ${rematch.score}. ${first ? "This is the first meeting since." : "They know each other well by now."}`,
+					]
+				: [
+						`{t} ended {o's} season last spring, ${rematch.score} in the playoffs. ${first ? "They have not met since." : "The teams have met since, but that one still counts for more."}`,
+						`Last spring's playoff series between these two went to {t} in ${numWord(wonIn(rematch.score))} games${first ? ", and this is the first time they have seen each other since" : ""}.`,
+					],
+			says: [
+				`{t} beat {o} ${rematch.score} in ${rematch.finals ? "last season's finals" : "last season's playoffs"}`,
+			],
 		});
 	}
 
@@ -819,43 +1198,139 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 			continue;
 		}
 		const margin = p.pts - p.oppPts;
-		const to = p.opp ? `${college ? "" : "the "}${p.opp}` : undefined;
-		if (margin <= -20) {
+		const beaten = p.opp ? the(p.opp) : undefined;
+		const when = whenOf(p) ?? "last time out";
+		const own = {
+			side: t,
+			topic: `lastGame:${at(t)}`,
+		};
+		const swing = p.swing;
+		const atPoint =
+			swing?.at === "half" ? "at halftime" : "after three quarters";
+		if (swing && beaten && margin < 0 && swing.by >= 12) {
 			add({
-				kind: "bounceBack",
-				topic: "lastGame",
-				weight: 7 + Math.min(12, (-margin - 20) * 0.6),
-				side: t,
-				heads: playoffs
-					? []
-					: [
-							`${nm(t)} ${v("look")} to bounce back from ${-margin}-point rout ${vs(t)}`,
-							`Humbled by ${-margin} last time out, ${nm(t)} ${v("regroup")} ${vs(t)}`,
-						],
-				says: `${The(t)} lost by ${-margin} last time out${to && !playoffs ? `, to ${to}` : ""}`,
-			});
-		} else if (margin >= 25 && !playoffs) {
-			add({
-				kind: "afterRout",
-				topic: "lastGame",
-				weight: 6 + Math.min(10, (margin - 25) * 0.5),
-				side: t,
+				...own,
+				kind: "collapse",
+				weight: 9 + (swing.by - 12) * 0.8,
+				good: false,
 				heads: [
-					`Fresh off ${margin}-point win, ${nm(t)} ${v("take")} on ${nm(opp)}`,
+					`${nm(t)} ${v("try")} to shake off blown ${swing.by}-point lead ${vs(t)}`,
+					`After letting one get away, ${nm(t)} ${v("draw")} ${nm(opp)}`,
+				],
+				opens: [
+					`{t} led ${beaten} by ${swing.by} ${atPoint} ${when} and still lost, ${scoreOf(p.pts, p.oppPts)}. That kind of loss is best followed by another game.`,
+					`The last one was sitting there for {t}, up ${swing.by} on ${beaten} ${atPoint}. {they} lost it ${scoreOf(p.pts, p.oppPts)}.`,
+				],
+				says: [`{t} blew a ${swing.by}-point lead against ${beaten} ${when}`],
+			});
+		} else if (swing && beaten && margin > 0 && swing.by >= 12) {
+			add({
+				...own,
+				kind: "comeback",
+				weight: 9 + (swing.by - 12) * 0.8,
+				good: true,
+				heads: [
+					`${nm(t)} ${v("follow")} up ${swing.by}-point comeback ${vs(t)}`,
+					`Fresh off a rally, ${nm(t)} ${v("draw")} ${nm(opp)}`,
+				],
+				opens: [
+					`{t} trailed ${beaten} by ${swing.by} ${atPoint} ${when} and won anyway, ${scoreOf(p.pts, p.oppPts)}. An easier night would be welcome.`,
+					`No lead is safe against {t}, or at least it was not ${when}. Down ${swing.by} to ${beaten} ${atPoint}, {they} won ${scoreOf(p.pts, p.oppPts)}.`,
+				],
+				says: [`{t} came back from ${swing.by} down to beat ${beaten} ${when}`],
+			});
+		} else if (margin <= -20) {
+			add({
+				...own,
+				kind: "bounceBack",
+				weight: 7 + Math.min(12, (-margin - 20) * 0.6),
+				good: false,
+				heads: [
+					`${nm(t)} ${v("look")} to bounce back from ${-margin}-point rout ${vs(t)}`,
+					`Humbled by ${-margin} last time out, ${nm(t)} ${v("regroup")} ${vs(t)}`,
+				],
+				opens: [
+					...(p.days === 1
+						? [
+								{
+									s: `There was no time for {t} to dwell on a ${-margin}-point loss${beaten ? ` to ${beaten}` : ""}. {they} {t:are} right back at it a night later.`,
+									uses: ["schedule"],
+								},
+							]
+						: []),
+					...(p.days !== undefined && p.days >= 3
+						? [
+								`{t} {t:have} had ${numWord(p.days - 1)} days off to think about a ${-margin}-point loss${beaten ? ` to ${beaten}` : ""}.`,
+							]
+						: []),
+					`The good news for {t} is that there is another game to play. The last one was a ${-margin}-point loss${beaten ? ` to ${beaten}` : ""}.`,
+					`{t} ${p.opp ? result(t) : `lost by ${-margin}`}. There is nowhere to go from there but up.`,
+					`It got ugly for {t} ${when} in a ${-margin}-point loss${beaten ? ` to ${beaten}` : ""}. The answer is supposed to come {tonight}.`,
+				],
+				says: [
+					`{t} lost by ${-margin}${beaten ? ` to ${beaten}` : ""} ${when}`,
+				],
+			});
+		} else if (margin >= 25) {
+			add({
+				...own,
+				kind: "afterRout",
+				weight: 6 + Math.min(10, (margin - 25) * 0.5),
+				good: true,
+				heads: [
+					`Fresh off ${margin}-point win, ${nm(t)} ${v("draw")} ${nm(opp)}`,
 					`${nm(t)} ${v("follow")} up ${margin}-point romp ${vs(t)}`,
 				],
-				says: `${The(t)} won ${to ? `by ${margin} over ${to}` : `by ${margin}`} last time out`,
-			});
-		} else if (p.pts >= 140 && !playoffs) {
-			add({
-				kind: "bigScore",
-				topic: "lastGame",
-				weight: 10 + (p.pts - 140) * 0.5,
-				side: t,
-				heads: [
-					`After hanging ${p.pts} on ${p.opp ?? "last opponent"}, ${nm(t)} ${v("take")} on ${nm(opp)}`,
+				opens: [
+					`{t} did not have to sweat the last one, a ${margin}-point win${beaten ? ` over ${beaten}` : ""}.`,
+					`Everything worked for {t} ${when} in a ${margin}-point win${beaten ? ` over ${beaten}` : ""}. The trick is doing it twice.`,
 				],
-				says: `${The(t)} put up ${p.pts} last time out`,
+				says: [
+					`{t} {t:are} coming off a ${margin}-point win${beaten ? ` over ${beaten}` : ""}`,
+				],
+			});
+		} else if (p.pts >= 140 && margin > 0) {
+			add({
+				...own,
+				kind: "bigScore",
+				weight: 10 + (p.pts - 140) * 0.5,
+				good: true,
+				heads: [
+					`After hanging ${p.pts} on ${p.opp ?? "last opponent"}, ${nm(t)} ${v("draw")} ${nm(opp)}`,
+				],
+				opens: [
+					`{t} put up ${p.pts} points${beaten ? ` on ${beaten}` : ""} ${when}. {o} will settle for a good deal fewer.`,
+				],
+				says: [
+					`{t} put up ${p.pts} points${beaten ? ` on ${beaten}` : ""} ${when}`,
+				],
+			});
+		} else if (margin !== 0 && result(t)) {
+			const top = p.top;
+			const big =
+				top &&
+				(top.pts >= 25 || (top.pts >= 18 && (top.reb >= 10 || top.ast >= 10)));
+			const won = margin > 0;
+			add({
+				...own,
+				kind: won ? "afterWin" : "afterLoss",
+				...(big ? { uses: [`man${top.pid}`] } : {}),
+				weight: 5 + (big ? 2.5 : 0) + (p.ot ? 3 : 0),
+				good: won,
+				heads: [],
+				says: [
+					...(big
+						? won
+							? [
+									`{p${top.pid}} had ${lineText(top)} when {t} beat ${beaten} ${when}`,
+									`{t} beat ${beaten} ${when} behind ${lineText(top)} from {p${top.pid}}`,
+								]
+							: [
+									`{t} lost to ${beaten} ${when} despite ${lineText(top)} from {p${top.pid}}`,
+									`{p${top.pid}} had ${lineText(top)} ${when}, but {t} lost to ${beaten}`,
+								]
+						: [`{t} ${result(t)}`]),
+				],
 			});
 		}
 	}
@@ -863,25 +1338,61 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 	// ----------------------------------------------------------- THE SCHEDULE
 	const [ha, hh] = [away.secondNight, home.secondNight];
 	if (!playoffs && (ha || hh)) {
-		const t = ha ? away : home;
-		const opp = across(t);
-		add({
-			kind: "backToBack",
-			topic: "schedule",
-			weight: ha && hh ? 4 : 6,
-			side: ha && hh ? undefined : opp,
-			heads:
-				ha && hh
-					? []
-					: [
-							`Rested ${nm(opp)} ${v(opp === home ? "host" : "visit")} ${nm(t)} on second night of back-to-back`,
-							`No rest for ${nm(t)}: second game in two nights is ${vs(t)}`,
-						],
-			says:
-				ha && hh
-					? "Both played last night"
-					: `${The(t)} played last night; ${the(opp)} did not`,
-		});
+		if (ha && hh) {
+			add({
+				kind: "bothTired",
+				topic: "schedule",
+				weight: 3,
+				heads: [],
+				says: ["neither team had last night off"],
+			});
+		} else {
+			const t = ha ? away : home;
+			const opp = across(t);
+			const off =
+				opp.prev?.days !== undefined && opp.prev.days >= 2 && opp.prev.days <= 6
+					? whenOf(opp.prev)!.replace(/^on /, "")
+					: undefined;
+			const noun = resultNoun(t);
+			const from =
+				t === away && t.prev?.in && city && t.prev.in !== home.region
+					? t.prev.in
+					: undefined;
+			add({
+				kind: "backToBack",
+				topic: "schedule",
+				weight: 8,
+				side: t,
+				good: false,
+				heads: [
+					`Rested ${nm(opp)} ${v(opp === home ? "host" : "visit")} ${nm(t)} on second night of back-to-back`,
+					`No rest for ${nm(t)}, playing a second night in a row`,
+				],
+				opens: [
+					...(from
+						? [
+								{
+									s: `{t} played in ${from} last night and {t:are} in {place} {tonight}.${off ? ` {o} {o:have} been off since ${off}.` : ""}`,
+									uses: ["trip", `lastGame:${at(t)}`],
+								},
+							]
+						: []),
+					...(noun
+						? [
+								{
+									s: `{t} had less than a day to ${t.prev!.pts > t.prev!.oppPts ? "enjoy" : "get over"} ${noun}. {o} had last night off.`,
+									uses: [`lastGame:${at(t)}`],
+								},
+							]
+						: []),
+					`Fresh legs could matter here. {t} played last night and {o} did not.`,
+				],
+				says: [
+					`{t} {t:are} playing for the second night in a row`,
+					`{t} played last night and {o} did not`,
+				],
+			});
+		}
 	}
 	for (const [t, opp] of playoffs ? [] : sides) {
 		const s = t.stretch;
@@ -891,26 +1402,23 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 		const what = s.home ? "homestand" : "road trip";
 		const n = `${numWord(s.games)}-game ${what}`;
 		const ending = s.game === s.games;
+		const own = { side: t, topic: "trip" };
 		if (s.game !== 1 && !ending) {
 			if (s.games >= 5 && s.game >= 3) {
 				add({
+					...own,
 					kind: "trip",
-					topic: "schedule",
 					weight: 4,
 					heads: [],
-					says: `It is stop ${numWord(s.game)} of ${aNumWord(s.games)}-game ${what} for ${the(t)}, ${s.won}-${s.lost} on it so far`.replace(
-						"stop",
-						s.home ? "game" : "stop",
-					),
+					says: [`{t} {t:are} ${s.won}-${s.lost} so far on a ${n}`],
 				});
 			}
 			continue;
 		}
 		add({
+			...own,
 			kind: "trip",
-			topic: "schedule",
-			weight: (s.home ? 5 : 8) + s.games,
-			side: t,
+			weight: (s.home ? 4 : 7) + s.games,
 			heads: ending
 				? [
 						`${nm(t)} ${v("wrap")} up ${n} ${vs(t)}`,
@@ -923,12 +1431,35 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 				: [
 						`${nm(t)} ${v("open")} ${n} ${vs(t)}`,
 						s.home
-							? `Home cooking: ${nm(t)} ${v("start")} ${n} against ${nm(opp)}`
-							: `Long road starts at ${nm(opp)} for ${nm(t)}`,
+							? `${nm(t)} ${v("settle")} in at home, starting with ${nm(opp)}`
+							: `Long road trip starts here for ${nm(t)}`,
 					],
-			says: ending
-				? `${The(t)} ${v("are")} ${s.won}-${s.lost} on ${aNumWord(s.games)}-game ${what} that ends here`
-				: `It is the first of ${numWord(s.games)} straight ${s.home ? "at home" : "on the road"} for ${the(t)}`,
+			opens: ending
+				? s.home
+					? [
+							`{t} {t:are} ${s.won}-${s.lost} on a ${n} that ends {tonight}.`,
+							`This is the last home game for a bit for {t}, ${s.won}-${s.lost} on the ${n}.`,
+						]
+					: [
+							`One more stop and {t} {t:get} to go home. {they} {t:are} ${s.won}-${s.lost} on a ${n}.`,
+							`${cap(numWord(s.games))} games on the road come down to the last one for {t}, ${s.won}-${s.lost} on the trip.`,
+						]
+				: s.home
+					? [
+							`{t} {t:have} ${numWord(s.games)} straight at home, and {o} {o:are} the first one in the door.`,
+							`The schedule is about to be kind to {t!}, {who} will not leave home for ${numWord(s.games)} games.`,
+						]
+					: [
+							`{t} will be living out of suitcases for a while. This is the first of ${numWord(s.games)} straight on the road.`,
+							`{t} {t:have} ${numWord(s.games)} in a row away from home, and the trip starts with {o}.`,
+						],
+			says: [
+				ending
+					? `{t} {t:are} ${s.won}-${s.lost} on a ${n} that ends here`
+					: s.home
+						? `it is the first of ${numWord(s.games)} straight at home for {t}`
+						: `it is the first of ${numWord(s.games)} straight on the road for {t}`,
+			],
 		});
 	}
 
@@ -947,7 +1478,10 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 				([a, b], [c, d]) =>
 					a.offense!.rank + b.defense!.rank - c.offense!.rank - d.defense!.rank,
 			);
-		const place = (rank: number) => (rank === 1 ? "" : `${ordinal(rank)}-`);
+		const most = (rank: number) =>
+			rank === 1 ? "the most" : `${ordinal(rank)} most`;
+		const fewest = (rank: number) =>
+			rank === 1 ? "the fewest" : `${ordinal(rank)} fewest`;
 		if (clash) {
 			const [t, opp] = clash;
 			const [o, d] = [t.offense!, opp.defense!];
@@ -960,16 +1494,18 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 				keeps: true,
 				heads: [
 					sum === 2
-						? `${cap(league)}'s top offense meets its stingiest defense: ${nm(away)} at ${nm(home)}`
+						? `${cap(league)}'s top offense meets its stingiest defense`
 						: `High-scoring ${nm(t)} ${v("run")} into stingy ${nm(opp)} defense`,
-					`Can ${nm(opp)} slow down ${nm(t)}? Elite defense meets elite offense`,
-					`${poss(nm(t))} ${avg(o.per)} points a game meet ${poss(nm(opp))} wall`,
+					`Can ${nm(opp)} slow down ${nm(t)}?`,
+					`${poss(nm(t))} offense against ${poss(nm(opp))} defense: something gives`,
 				],
-				says: `${The(t)} ${v("are")} ${place(o.rank)}best in scoring at ${avg(o.per)} a game and ${the(opp)} ${place(d.rank)}best in points allowed at ${avg(d.per)}`.replace(
-					"second-best in scoring",
-					"second in scoring",
-				),
-				more: `${The(t)} ${v("score")} ${avg(o.per)} a game, ${ordinal(o.rank)} in the ${league}; ${the(opp)} ${v("allow")} ${avg(d.per)}, ${d.rank === 1 ? "the" : ordinal(d.rank)} fewest`,
+				opens: [
+					`{t} {t:score} ${avg(o.per)} points a game, ${most(o.rank)} in the ${league}. {o} {o:give} up ${avg(d.per)}, ${fewest(d.rank)}. Both cannot get their way.`,
+					`One of the ${league}'s best offenses meets one of its best defenses. {t} {t:put} up ${avg(o.per)} points a night, and {o} {o:hold} teams to ${avg(d.per)}.`,
+				],
+				says: [
+					`{t} {t:score} ${avg(o.per)} points a game and {o} {o:allow} only ${avg(d.per)}`,
+				],
 			});
 		} else if (
 			home.offense &&
@@ -984,11 +1520,14 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 				side: home.offense.rank < away.offense.rank ? home : away,
 				keeps: true,
 				heads: [
-					`Points in the forecast as high-scoring ${nm(away)} ${v("visit")} ${nm(home)}`,
-					`${nm(away)}, ${nm(home)} bring two of ${league}'s top offenses to ${city ?? nm(home)}`,
+					`Points in the forecast as ${nm(away)} ${v("visit")} ${nm(home)}`,
+					`Two of ${league}'s top offenses meet${inCity}`,
 				],
-				says: `Both are among the ${league}'s top ${numWord(few)} in scoring`,
-				more: `${The(away)} ${v("score")} ${avg(away.offense.per)} a game, ${the(home)} ${avg(home.offense.per)}`,
+				opens: [
+					`Do not expect a low score. {a} {a:average} ${avg(away.offense.per)} points a game and {h} ${avg(home.offense.per)}, both among the ${league}'s top ${numWord(few)}.`,
+					`Two teams that can score get a chance to trade baskets all night: {a} at ${avg(away.offense.per)} points a game, {h} at ${avg(home.offense.per)}.`,
+				],
+				says: [`both are among the ${league}'s top ${numWord(few)} in scoring`],
 			});
 		} else if (
 			home.defense &&
@@ -1003,11 +1542,16 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 				side: home.defense.rank < away.defense.rank ? home : away,
 				keeps: true,
 				heads: [
-					`Points at a premium when stingy ${nm(away)} ${v("visit")} ${nm(home)}`,
+					`Points at a premium when ${nm(away)} ${v("visit")} ${nm(home)}`,
 					`Two of ${league}'s best defenses dig in${inCity}`,
 				],
-				says: `Both are among the ${league}'s top ${numWord(few)} in points allowed`,
-				more: `${The(away)} ${v("allow")} ${avg(away.defense.per)} a game, ${the(home)} ${avg(home.defense.per)}`,
+				opens: [
+					`Every basket will have to be earned. {h} {h:allow} ${avg(home.defense.per)} points a game and {a} ${avg(away.defense.per)}, both in the ${league}'s top ${numWord(few)}.`,
+					`This one could be a grind. {a} {a:hold} teams to ${avg(away.defense.per)} points a game, {h} to ${avg(home.defense.per)}.`,
+				],
+				says: [
+					`both are among the ${league}'s ${numWord(few)} stingiest defenses`,
+				],
 			});
 		} else {
 			for (const [t] of sides) {
@@ -1017,11 +1561,18 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 						topic: "style",
 						weight: 9,
 						side: t,
+						good: true,
 						keeps: true,
 						heads: [
 							`${nm(across(t))} ${v("try")} to slow ${nm(t)}, ${league}'s top-scoring team`,
 						],
-						says: `${The(t)} ${v("lead")} the ${league} in scoring at ${avg(t.offense.per)} a game`,
+						opens: [
+							`Nobody in the ${league} scores more than {t}, ${avg(t.offense.per)} points a game. {o} {o:get} the assignment {tonight}.`,
+							`Slowing down {t} has been too much for most. {they} {t:average} ${avg(t.offense.per)} points, the most in the ${league}.`,
+						],
+						says: [
+							`nobody in the ${league} scores more than {t}, ${avg(t.offense.per)} points a game`,
+						],
 					});
 				} else if (t.defense?.rank === 1) {
 					add({
@@ -1029,11 +1580,17 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 						topic: "style",
 						weight: 9,
 						side: t,
+						good: true,
 						keeps: true,
 						heads: [
-							`${nm(across(t))} ${v("take")} on ${nm(t)}, ${league}'s stingiest defense`,
+							`${nm(across(t))} ${v("try")} to crack ${nm(t)}, ${league}'s stingiest defense`,
 						],
-						says: `Nobody allows fewer points than ${the(t)}, ${avg(t.defense.per)} a game`,
+						opens: [
+							`Nobody in the ${league} is harder to score on than {t}. The average night against {them} ends with ${avg(t.defense.per)} points.`,
+						],
+						says: [
+							`nobody in the ${league} allows fewer points than {t}, ${avg(t.defense.per)} a game`,
+						],
 					});
 				}
 			}
@@ -1050,411 +1607,59 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 				topic: "line",
 				weight: 5 + Math.min(4, (line - UNDERDOG) / 3),
 				side: dog,
+				good: false,
 				heads: [
 					`${nm(dog)}, ${line}-point underdogs, ${v("chase")} upset ${vs(dog)}`,
 					`${nm(dog)} ${v("hope")} to spring a surprise on heavily favored ${nm(fav)}`,
 				].map((h) => (college ? h.replace("underdogs", "underdog") : h)),
-				says: `${The(fav)} ${v("are")} favored by ${line}`,
+				opens: [
+					`The oddsmakers do not give {t} much of a chance. {o} {o:are} favored by ${line}.`,
+					`{o} {o:are} favored by ${line}, which leaves {t} with nothing to lose.`,
+				],
+				says: [`{o} {o:are} favored by ${line}`],
 			});
 		} else if (line <= 1) {
 			add({
 				kind: "pickEm",
 				topic: "line",
-				weight: 4,
+				weight: 5,
 				heads: [],
-				says: "It is as close to a coin flip as the line gets",
+				says: ["the line has it as close to a coin flip as it gets"],
 			});
 		}
 	}
 
-	// ----------------------------------------------------------------- THE MEN
-	const [h, a] = [home.man, away.man];
-	const both = `${a ? last(a) : ""} and ${h ? last(h) : ""}`;
-	if (enough && h && a && h.pts >= BIG_SCORER && a.pts >= BIG_SCORER) {
-		const oneTwo =
-			(h.ptsRank === 1 && a.ptsRank === 2) ||
-			(h.ptsRank === 2 && a.ptsRank === 1);
-		const topFive = (h.ptsRank ?? 99) <= 5 && (a.ptsRank ?? 99) <= 5;
-		const star = a.pts > h.pts ? away : home;
-		add({
-			kind: "duel",
-			topic: "stars",
-			weight:
-				(oneTwo ? 40 : topFive ? 26 : 17) +
-				(h.pts + a.pts - 2 * BIG_SCORER) * 0.8,
-			side: star,
-			keeps: true,
-			heads: [
-				oneTwo
-					? `${cap(league)}'s top two scorers square off: ${last(a)} meets ${last(h)}`
-					: `${last(a)}, at ${avg(a.pts)} a game, meets ${last(h)}, at ${avg(h.pts)}`,
-				`Star power${inCity}: ${last(a)} against ${last(h)}`,
-				`${last(a)}, ${last(h)} go head to head as ${nm(away)} ${v("visit")} ${nm(home)}`,
-			],
-			says: `${cap(both)} are ${oneTwo ? `first and second in the ${league} in scoring` : topFive ? `both in the ${league}'s top five in scoring` : `both over ${Math.floor(Math.min(h.pts, a.pts))} a game`}`,
-			more: `${last(a)} is ${a.ptsRank && a.ptsRank <= 10 ? `${ordinal(a.ptsRank)} in the ${league} at` : "at"} ${avg(a.pts)} a game, ${last(h)} ${h.ptsRank && h.ptsRank <= 10 ? `${ordinal(h.ptsRank)} at` : "at"} ${avg(h.pts)}`,
-		});
-	}
-	const rookies = [away, home].map((t) =>
-		(t.men ?? []).find((m) => m.rookiePick !== undefined && m.rookiePick <= 5),
+	out.push(
+		...menStorylines(game, words, { enough, playoffs, underWay }),
+		...formStorylines(game, words, playoffs),
 	);
-	if (!playoffs && rookies[0] && rookies[1]) {
-		const [ra, rh] = [rookies[0], rookies[1]];
-		const [hi, lo] = ra.rookiePick! < rh.rookiePick! ? [ra, rh] : [rh, ra];
-		add({
-			kind: "rookies",
-			topic: "stars",
-			weight:
-				(hi.rookiePick === 1 && lo.rookiePick === 2 ? 32 : 17) -
-				(meetings.length > 0 ? 12 : 0) +
-				Math.min(6, (hi.pts + lo.pts) / 8),
-			side: sideOfMan(hi, home, away),
-			man: hi,
-			keeps: true,
-			heads: [
-				`No. ${hi.rookiePick} pick ${last(hi)} meets No. ${lo.rookiePick} pick ${last(lo)}`,
-				`Prized rookies ${last(ra)}, ${last(rh)} meet${inCity}`,
-			],
-			says: `It matches No. ${hi.rookiePick} pick ${last(hi)} and No. ${lo.rookiePick} pick ${last(lo)}`,
-			more:
-				gamesOf(home) > 0 && hi.pts > 0
-					? `${last(hi)} is averaging ${avg(hi.pts)} points as a rookie, ${last(lo)} ${avg(lo.pts)}`
-					: undefined,
-		});
-	}
-
-	for (const [t, opp] of sides) {
-		const isStar = (m: PreviewMan) => m.pid === t.man?.pid;
-		for (const m of t.men ?? (t.man ? [t.man] : [])) {
-			const n = last(m);
-			const own = { side: t, man: m, topic: `man${m.pid}` };
-			const level = m.level ?? m.pts;
-			// Back where he used to play, or new here.
-			if (m.former && level >= 10) {
-				const via = m.former.via === "trade" ? "trade" : "leaving";
-				add({
-					...own,
-					kind: "former",
-					weight: 16 + Math.min(18, level * 0.7),
-					keeps: true,
-					heads: [
-						t === away
-							? `${n} returns to face former team as ${nm(t)} ${v("visit")} ${nm(opp)}`
-							: `${n} sees former team for first time as ${nm(t)} ${v("host")} ${nm(opp)}`,
-						`${n} meets old teammates when ${nm(t)} ${v("play")} ${nm(opp)}`,
-						`${n} faces ${opp.name} for first time since ${via}`,
-					],
-					says: `${n} faces ${the(opp)} for the first time since ${via === "trade" ? "they made the trade" : "leaving"}`,
-					more:
-						m.pts > 0
-							? `${n} is averaging ${avg(m.pts)} points for ${the(t)}`
-							: undefined,
-				});
-			}
-			if (m.debut && m.debut.pts >= 10) {
-				add({
-					...own,
-					kind: "debut",
-					topic: "debut",
-					weight: 18 + Math.min(18, m.debut.pts * 0.7),
-					heads: [
-						`${n} in line for ${t.name} debut ${vs(t)}`,
-						`${nm(t)} set to unveil ${n} ${vs(t)}`,
-					],
-					says: `${n} is in line for a first game with ${the(t)}`,
-					more: m.debut.from
-						? `${n} averaged ${avg(m.debut.pts)} points for the ${m.debut.from}`
-						: undefined,
-				});
-			}
-			if (m.back && level >= 12) {
-				add({
-					...own,
-					kind: "back",
-					weight:
-						10 + Math.min(16, level * 0.5) + Math.min(8, m.back.games / 3),
-					heads: [
-						`${n} due back for ${nm(t)} ${vs(t)}`,
-						`${nm(t)} ${v("expect")} ${n} back after ${numWord(m.back.games)} games out`,
-					],
-					says: `${n} is due back after missing ${numWord(m.back.games)} games`,
-				});
-			}
-			if (m.mark) {
-				const { stat, at, need } = m.mark;
-				const name = MARK_NAMES[stat];
-				const big =
-					stat === "pts" ? at / 1000 : stat === "tp" ? at / 160 : at / 500;
-				add({
-					...own,
-					kind: "mark",
-					weight: 6 + Math.min(34, big * 1.6),
-					heads: [
-						`${n} ${need} ${need === 1 ? name.slice(0, -1) : name} shy of ${at.toLocaleString("en-US")} going into game ${vs(t)}`,
-						`${n} closes in on ${at.toLocaleString("en-US")} career ${name} ${vs(t)}`,
-					],
-					says: `${n} needs ${need} for ${at.toLocaleString("en-US")} career ${name}`,
-					more: `${n} averages ${avg(m[stat === "tp" ? "tp" : stat] ?? 0)} ${name} a game`,
-				});
-			}
-			if (playoffs || gamesOf(t) < 3) {
-				continue;
-			}
-			// What he's been doing lately.
-			const lg = m.lastGame;
-			if (lg && lg.pts >= 40) {
-				add({
-					...own,
-					kind: "bigNight",
-					weight: 14 + (lg.pts - 40) * 0.9,
-					heads: [
-						`What does ${n} do for an encore? ${lg.pts} last time, ${nm(opp)} next`,
-						`${n} follows up ${lg.pts}-point night ${vs(t)}`,
-						`Coming off ${lg.pts} points, ${n} leads ${nm(t)} ${t === away ? "into" : "against"} ${t === away ? (city ?? nm(opp)) : nm(opp)}`,
-					],
-					says: `${n} went for ${lg.pts} last time out`,
-				});
-			} else if (lg && lg.pts >= 10 && lg.reb >= 10 && lg.ast >= 10) {
-				add({
-					...own,
-					kind: "tripleDouble",
-					weight: isStar(m) ? 11 : 13,
-					heads: [
-						`${n} brings triple-double form into game ${vs(t)}`,
-						`Fresh off a triple-double, ${n} faces ${nm(opp)}`,
-					],
-					says: `${n} is coming off a triple-double: ${lg.pts} points, ${lg.reb} rebounds, ${lg.ast} assists`,
-				});
-			}
-			if ((m.thirties ?? 0) >= 3) {
-				add({
-					...own,
-					kind: "thirties",
-					weight: 15 + m.thirties! * 3,
-					heads: [
-						`${n} goes for ${ordinal(m.thirties! + 1)} straight 30-point game ${vs(t)}`,
-						`${n} is on a tear, and ${nm(opp)} ${v("are")} next`,
-					],
-					says: `${n} has scored 30 or more in ${numWord(m.thirties!)} straight`,
-				});
-			} else if (
-				gamesOf(t) >= SETTLED_GAMES &&
-				m.last5 !== undefined &&
-				m.last5 >= 24 &&
-				m.last5 - m.pts >= 4.5
-			) {
-				add({
-					...own,
-					kind: "heating",
-					weight: 9 + (m.last5 - m.pts) * 1.3 + (m.last5 - 24) * 0.4,
-					heads: [
-						`${nm(opp)} ${v("catch")} ${n} at a bad time: ${avg(m.last5)} a game over last five`,
-						`Red-hot ${n} leads ${nm(t)} ${vs(t)}`,
-						`${n} is heating up as ${nm(t)} ${v(t === away ? "visit" : "host")} ${nm(opp)}`,
-					],
-					says: `${n} is averaging ${avg(m.last5)} points over the last five`,
-				});
-			} else if ((m.doubles ?? 0) >= 8) {
-				add({
-					...own,
-					kind: "doubles",
-					weight: 6 + m.doubles! * 0.4,
-					heads: [
-						`${n} takes streak of ${m.doubles} double-doubles into game ${vs(t)}`,
-					],
-					says: `${n} has ${numWord(m.doubles!)} double-doubles in a row`,
-				});
-			}
-			if (gamesOf(t) >= SETTLED_GAMES) {
-				const tops = [
-					m.ptsRank === 1 ? ("pts" as const) : undefined,
-					m.rebRank === 1 ? ("reb" as const) : undefined,
-					m.astRank === 1 ? ("ast" as const) : undefined,
-				].filter((x) => x !== undefined);
-				const stat = tops[0];
-				if (stat) {
-					const word = { pts: "scorer", reb: "rebounder", ast: "passer" }[stat];
-					const unit = { pts: "points", reb: "rebounds", ast: "assists" }[stat];
-					add({
-						...own,
-						kind: `lead-${stat}`,
-						weight: stat === "pts" ? 15 : 8,
-						keeps: true,
-						heads: [
-							`${nm(opp)} ${v("get")} their turn against ${n}, ${league}'s top ${word}`.replace(
-								"their",
-								college ? "its" : "their",
-							),
-							`${n}, ${league}'s leading ${word}, ${t === away ? `comes to ${city ?? nm(opp)}` : `hosts ${nm(opp)}`}`,
-						],
-						says: `${n} leads the ${league} in ${unit} at ${avg(m[stat])} a game`,
-						more: `${n} averages ${avg(m[stat])} ${unit} a game`,
-					});
-				}
-			}
-			if (
-				gamesOf(t) >= SETTLED_GAMES &&
-				m.pts >= BIG_SCORER &&
-				m.ptsRank !== undefined &&
-				m.ptsRank >= 2 &&
-				m.ptsRank <= 5
-			) {
-				add({
-					...own,
-					kind: "topScorer",
-					weight: 7 + (m.pts - BIG_SCORER) * 0.7,
-					keeps: true,
-					heads: [
-						`${nm(opp)} ${v("try")} to contain ${n}, averaging ${avg(m.pts)}`,
-						`${n} and ${avg(m.pts)} points a game ${t === away ? `come to ${city ?? nm(opp)}` : `await ${nm(opp)}`}`,
-						`High-scoring ${n} leads ${nm(t)} ${vs(t)}`,
-					],
-					says: `${n} is ${ordinal(m.ptsRank)} in the ${league} in scoring at ${avg(m.pts)} a game`,
-				});
-			}
-			if (m.mvp) {
-				add({
-					...own,
-					kind: "mvp",
-					weight: 9 + (gamesOf(t) < ENOUGH_GAMES ? 5 : 0),
-					keeps: true,
-					heads: [
-						t === away
-							? `Reigning MVP ${n} comes to ${city ?? nm(opp)} with ${nm(t)}`
-							: `Reigning MVP ${n}, ${nm(t)} host ${nm(opp)}`,
-					],
-					says: `${n} is the reigning MVP`,
-				});
-			}
-			if (
-				m.versus &&
-				m.versus.games >= 2 &&
-				m.versus.avg >= 28 &&
-				m.versus.avg - m.pts >= 4
-			) {
-				add({
-					...own,
-					kind: "versus",
-					weight: 9 + (m.versus.avg - m.pts) * 0.8,
-					keeps: true,
-					heads: [
-						`${n} has owned ${nm(opp)}: ${avg(m.versus.avg)} a game this season`,
-						`${nm(opp)} still ${v("search")} for answer to ${n}`,
-					],
-					says: `${n} is averaging ${avg(m.versus.avg)} against ${the(opp)} this season`,
-				});
-			}
-		}
-		// The man who won't be there.
-		const missing = t.out?.[0];
-		if (missing && missing.pts >= 15) {
-			const n = last(missing);
-			add({
-				kind: "missing",
-				topic: "health",
-				weight:
-					2 +
-					(missing.pts - 15) * 0.7 +
-					(missing.fresh ? 9 : 0) +
-					(playoffs ? 12 : 0),
-				side: t,
-				heads: playoffs
-					? []
-					: missing.fresh
-						? [
-								`${nm(t)} ${v("begin")} life without ${n} ${vs(t)}`,
-								`Down ${n}, ${nm(t)} ${v("turn")} to ${t.man ? last(t.man) : "bench"} ${vs(t)}`,
-							]
-						: [
-								`Short-handed ${nm(t)} ${v("carry")} on without ${n} ${vs(t)}`,
-								`${nm(t)} still without ${n} ${vs(t)}`,
-							],
-				says: `${The(t)} ${v("are")} without ${n}, ${avg(missing.pts)} points a game`,
-				more: `${n} (${lowerInjury(missing.type)}) averages ${avg(missing.pts)} points`,
-			});
-		}
-	}
 
 	// ------------------------------------------------------ ONLY EVER UNDER ONE
-	const under = (topic: string, weight: number, says: string) => {
-		add({ kind: topic, topic, weight, heads: [], says, keeps: true });
-	};
-	if (playoffs) {
-		const inSeries = [away, home].map((t) =>
-			(t.men ?? [])
-				.filter((m) => m.inSeries !== undefined)
-				.reduce<PreviewMan | undefined>(
-					(best, m) => (m.inSeries! > (best?.inSeries ?? 0) ? m : best),
-					undefined,
-				),
-		);
-		if (meetings.length >= 2 && inSeries[0] && inSeries[1]) {
-			const [sa, sh] = [inSeries[0], inSeries[1]];
-			under(
-				"seriesMen",
-				18,
-				`${last(sa)} is averaging ${avg(sa.inSeries!)} in the series, ${last(sh)} ${avg(sh.inSeries!)}`,
-			);
-		}
-		const close = meetings.filter((m) => Math.abs(m.home - m.away) <= 5).length;
-		if (meetings.length >= 3 && close >= 3) {
-			under(
-				"seriesClose",
-				14,
-				`${cap(numWord(close))} of the ${numWord(meetings.length)} games have been decided by five points or fewer`,
-			);
-		}
-		const met = game.regularSeries;
-		if (!underWay && met && met.home + met.away > 0) {
-			const [most, few, t] =
-				met.home >= met.away
-					? [met.home, met.away, home]
-					: [met.away, met.home, away];
-			under(
-				"regularSeries",
-				12,
-				most === few
-					? `They split ${numWord(most + few)} games in the regular season`
-					: few === 0 && most === 1
-						? `${The(t)} won their only regular-season meeting`
-						: few === 0
-							? `${The(t)} won ${allOf(most)} regular-season meetings`
-							: `${The(t)} won ${numWord(most)} of ${numWord(most + few)} in the regular season`,
-			);
-		}
-	} else if (enough) {
-		if (game.meetings?.length === 0) {
-			under(
-				"firstMeeting",
-				2,
+	if (!playoffs && enough && game.meetings?.length === 0) {
+		add({
+			kind: "firstMeeting",
+			topic: "series",
+			weight: 2,
+			heads: [],
+			keeps: true,
+			says: [
 				game.meetingsLeft === 0
-					? "It is their only meeting of the season"
-					: `It is the first of ${numWord(game.meetingsLeft! + 1)} meetings this season`,
-			);
-		}
-		if (settled && home.last10 && away.last10) {
-			under(
-				"streak",
-				1.5,
-				`${The(away)} ${v("are")} ${rec(away.last10)} in ${college ? "the" : "their"} last 10, ${the(home)} ${rec(home.last10)}`,
-			);
-		}
-	}
-	if (h && a && h.pts > 0 && a.pts > 0 && !underWay) {
-		under(
-			"leadingMen",
-			1,
-			`${last(a)} averages ${avg(a.pts)} points for ${the(away)}, ${last(h)} ${avg(h.pts)} for ${the(home)}`,
-		);
+					? "it is their only meeting of the season"
+					: `it is the first of ${numWord(game.meetingsLeft! + 1)} meetings this season`,
+			],
+		});
 	}
 
 	// ------------------------------------------------------------ NOTHING ELSE
+	const [h, a] = [home.man, away.man];
 	const best = (h?.pts ?? 0) > (a?.pts ?? 0) ? home : away;
 	const anyPoll = home.poll !== undefined || away.poll !== undefined;
+	const played = gamesOf(home) > 0 && gamesOf(away) > 0;
+	const [ahead, behind] = pct(home) > pct(away) ? ["h", "a"] : ["a", "h"];
 	add({
 		kind: "plain",
 		topic: "plain",
-		weight: college ? 5 : (pct(home) + pct(away)) * 4,
+		weight: college ? 5 : 4,
 		keeps: true,
 		...(anyPoll ? {} : { plain: true as const }),
 		side: college
@@ -1462,47 +1667,211 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 				? away
 				: home
 			: best,
-		heads: college
-			? [`${nm(away)} at ${nm(home)}`, `${nm(away)} visits ${nm(home)}`]
-			: enough && h && a
+		heads: game.neutral
+			? [`${nm(away)}, ${nm(home)} meet on neutral floor`]
+			: college
+				? [`${nm(away)} at ${nm(home)}`, `${nm(away)} visits ${nm(home)}`]
+				: enough && h && a
+					? [
+							`${last(a)} and ${away.name} visit ${last(h)} and ${home.name}`,
+							`${home.name} host ${last(a)} and ${away.name}`,
+							`${last(h)}, ${home.name} welcome ${away.name}`,
+						]
+					: [
+							`${away.name} visit ${home.name}`,
+							`${home.name} host ${away.name}`,
+						],
+		// (A night ahead, the records are still to change.)
+		opens: game.ahead
+			? h && a && h.pts > 0 && a.pts > 0
 				? [
-						`${last(a)} and ${away.name} visit ${last(h)} and ${home.name}`,
-						`${home.name} host ${last(a)} and ${away.name}`,
-						`${last(h)}, ${home.name} welcome ${away.name}`,
+						`{p${a.pid}} leads {a} into this one at ${avg(a.pts)} points a game. {p${h.pid}} does the same for {h} at ${avg(h.pts)}.`,
 					]
-				: [`${away.name} visit ${home.name}`, `${home.name} host ${away.name}`],
+				: [`{h} and {a} meet with plenty of season still in front of them.`]
+			: played
+				? [
+						...(h && a && h.pts >= 8 && a.pts >= 8 && gamesOf(home) >= 3
+							? [
+									{
+										s: `{p${a.pid}} leads {a} into this one at ${avg(a.pts)} points a game. {p${h.pid}} does the same for {h} at ${avg(h.pts)}.`,
+										uses: [`man${a.pid}`, `man${h.pid}`],
+									},
+									{
+										s: `The scoring starts with {p${a.pid}} for {a} and {p${h.pid}} for {h}. One averages ${avg(a.pts)} points, the other ${avg(h.pts)}.`,
+										uses: [`man${a.pid}`, `man${h.pid}`],
+									},
+								]
+							: []),
+						...(Math.abs(pct(home) - pct(away)) >= 0.25
+							? [
+									`{${ahead}} {${ahead}:have} the better record at ${rec(ahead === "h" ? home : away)}. {${behind}} {${behind}:are} ${rec(ahead === "h" ? away : home)} and could use this one.`,
+									`The records say {${ahead}}, ${rec(ahead === "h" ? home : away)}. {${behind}} {${behind}:are} ${rec(ahead === "h" ? away : home)}${ahead === "a" ? " but {h:have} the home floor" : " and on the road"}.`,
+								]
+							: [
+									`There is not much to choose between {a} at ${rec(away)} and {h} at ${rec(home)}.`,
+									`{a} {a:come} in at ${rec(away)} and {h} at ${rec(home)}, about as even as two records get.`,
+								]),
+					]
+				: [`The season is still brand new for {h} and {a}.`],
 	});
 
 	if (college) {
-		rankedStorylines(game, nm, add);
+		rankedStorylines(game, words, add);
 	}
 	return out;
 };
 
-const sideOfMan = (m: { tid: number }, home: PreviewSide, away: PreviewSide) =>
-	m.tid === home.tid ? home : away;
-const manOf = (
-	m: { pid: number; tid: number },
-	home: PreviewSide,
-	away: PreviewSide,
-) => {
-	const t = sideOfMan(m, home, away);
-	return (t.men ?? []).find((x) => x.pid === m.pid);
+const dateOf = ({ date }: PreviewMeeting) =>
+	whenOf({ date })!.replace(/^on /, "");
+// "4-2" took six games.
+const wonIn = (score: string) =>
+	score.split("-").reduce((sum, x) => sum + Number(x), 0);
+
+// HOW THEY COME IN: each side's last game, together. There's always one (but
+// for the first night), so no preview has nothing to say.
+const formStorylines = (
+	game: PreviewGame,
+	{ nm, v, vs, result, resultNoun, at, city, across, the }: Words,
+	playoffs: boolean,
+): Storyline[] => {
+	const { home, away } = game;
+	if (playoffs) {
+		return [];
+	}
+	const out: Storyline[] = [];
+	const [h, a] = [result(home), result(away)];
+	const wonLast = (t: PreviewSide) => t.prev!.pts > t.prev!.oppPts;
+	const big = (t: PreviewSide) => {
+		const top = t.prev?.top;
+		return top &&
+			(top.pts >= 28 || (top.pts >= 20 && (top.reb >= 10 || top.ast >= 10)))
+			? top
+			: undefined;
+	};
+	// One man's night is the way in, where he had one.
+	const stars = [away, home]
+		.filter((t) => big(t) && result(t))
+		.sort((x, y) => big(y)!.pts - big(x)!.pts);
+	const [t] = stars;
+	if (t) {
+		const top = big(t)!;
+		const opp = across(t);
+		const won = wonLast(t);
+		const p = t.prev!;
+		const when = whenOf(p) ?? "last time out";
+		const oppWon = opp.prev && result(opp) ? wonLast(opp) : undefined;
+		out.push({
+			kind: "starLast",
+			topic: `lastGame:${at(t)}`,
+			uses: [`man${top.pid}`],
+			weight: 9 + (top.pts - 28) * 0.35 + (won ? 1 : 0),
+			side: t,
+			...(t.men?.some((m) => m.pid === top.pid)
+				? { man: t.men.find((m) => m.pid === top.pid) }
+				: {}),
+			good: won,
+			heads: won
+				? [
+						`${nameOf(top, game)} ${t === away ? `takes hot hand to ${city ?? nm(opp)}` : `and ${nm(t)} await ${nm(opp)}`}`,
+						`After beating ${p.opp}, ${nameOf(top, game)} and ${nm(t)} turn to ${nm(opp)}`,
+					]
+				: [
+						`${nameOf(top, game)}, ${nm(t)} look to turn big numbers into a win`,
+						`${nm(t)} ${v("need")} more help for ${nameOf(top, game)} ${vs(t)}`,
+					],
+			opens: won
+				? [
+						oppWon === false
+							? {
+									s: `{p${top.pid}} had ${lineText(top)} ${when} and {t} beat ${the(p.opp!)} ${scoreOf(p.pts, p.oppPts)}. It went the other way for {o!}, {owho} ${result(opp)}.`,
+									uses: [`lastGame:${at(opp)}`],
+								}
+							: `{p${top.pid}} had ${lineText(top)} ${when} and {t} beat ${the(p.opp!)} ${scoreOf(p.pts, p.oppPts)}. Doing it again {tonight} is the hard part.`,
+						`{t} leaned on {p${top.pid}} ${when}. He had ${lineText(top)} in ${resultNoun(t)}.`,
+					]
+				: [
+						`{p${top.pid}} did about all he could ${when}. He had ${lineText(top)}, and {t} still lost to ${the(p.opp!)} ${scoreOf(p.pts, p.oppPts)}.`,
+						`{p${top.pid}} had ${lineText(top)} ${when}, but {t} lost to ${the(p.opp!)} ${scoreOf(p.pts, p.oppPts)}.`,
+					],
+		});
+	}
+	if (h && a) {
+		const [hw, aw] = [wonLast(home), wonLast(away)];
+		const both = hw === aw;
+		const [good, bad] = hw ? [home, away] : [away, home];
+		// (The same night for both is said once.)
+		const night = whenOf(home.prev!);
+		const same = night !== undefined && night === whenOf(away.prev!);
+		const [ra, rh] = same
+			? [result(away, false)!, result(home, false)!]
+			: [a, h];
+		const on = same ? `${cap(night)}, ` : "";
+		out.push({
+			kind: "form",
+			topic: "lastGame:h",
+			uses: ["lastGame:a", "schedule"],
+			weight: 6.5,
+			...(both ? {} : { side: good, good: true }),
+			heads: both
+				? hw
+					? [
+							`Both off wins, ${nm(away)} and ${nm(home)} meet${city ? ` in ${city}` : ""}`,
+							`${nm(away)}, ${nm(home)} both try to make it two in a row`,
+						].slice(
+							0,
+							(home.streak?.count ?? 1) === 1 && (away.streak?.count ?? 1) === 1
+								? 2
+								: 1,
+						)
+					: [
+							`${nm(away)}, ${nm(home)} both look to shake off a loss`,
+							`One of ${nm(away)}, ${nm(home)} gets back on track${city ? ` in ${city}` : ""}`,
+						]
+				: [
+						`${nm(bad)} ${v("look")} to regroup ${vs(bad)}`,
+						`${nm(good)}, off a win over ${good.prev!.opp}, ${v(good === away ? "visit" : "host")} ${nm(bad)}`,
+						`${nm(good)} ${v("try")} to keep it going ${vs(good)}`,
+					],
+			opens: both
+				? hw
+					? [
+							`Both come in off a win. ${on}{a} ${ra} and {h} ${rh}.`,
+							`{a} ${a}. {h} ${h}. Only one of them keeps it going.`,
+						]
+					: [
+							`Both could use a win. ${on}{a} ${ra} and {h} ${rh}.`,
+							`Neither one won last time out. ${on}{a} ${ra}, and {h} ${rh}.`,
+						]
+				: [
+						`{${at(good)}} ${result(good)}. {${at(bad)}} ${result(bad)}.`,
+						`One team is trying to keep it going and the other to start over. {${at(good)}} ${result(good)}; {${at(bad)}} ${result(bad)}.`,
+					],
+		});
+	}
+	return out;
 };
+const nameOf = (m: { name: string }, game: PreviewGame) =>
+	wordsOf(game).last(m);
 
 // A ranked school's night, by the two places in the Top 25.
 const rankedStorylines = (
-	{ home, away, spread }: PreviewGame,
-	nm: (t: PreviewSide) => string,
+	{ home, away, spread, tourney }: PreviewGame,
+	{ nm, at }: Words,
 	add: (s: Storyline) => void,
 ) => {
 	const [hp, ap] = [home.poll, away.poll];
-	if (hp === undefined && ap === undefined) {
+	// (In the national tournament it's the seeds that count.)
+	if (tourney?.kind === "ncaa" || (hp === undefined && ap === undefined)) {
 		return;
 	}
 	const both = hp !== undefined && ap !== undefined;
 	const better = (ap ?? Infinity) < (hp ?? Infinity) ? away : home;
 	const other = better === home ? away : home;
+	const played = gamesOf(home) > 0 && gamesOf(away) > 0;
+	const line = Math.abs(spread ?? 0);
+	const close = line <= 5;
+	const ranked = `No. ${better.poll}`;
+	const records = [`record:${at(better)}`, `record:${at(other)}`];
 	add({
 		kind: "ranked",
 		topic: "poll",
@@ -1511,13 +1880,13 @@ const rankedStorylines = (
 		keeps: true,
 		heads: both
 			? [
-					`${nm(away)} at ${nm(home)}`,
 					hp <= 10 && ap <= 10
 						? `Top-10 showdown: ${nm(away)} at ${nm(home)}`
 						: `Ranked foes meet as ${nm(away)} visits ${nm(home)}`,
 					`${nm(better)} gets a test from ${nm(other)}`,
+					`${nm(away)} at ${nm(home)}`,
 				]
-			: Math.abs(spread ?? 0) <= 5
+			: close
 				? [
 						other === home
 							? `${nm(better)} walks into a trap at ${nm(other)}`
@@ -1528,13 +1897,64 @@ const rankedStorylines = (
 						`${nm(away)} at ${nm(home)}`,
 						`Unranked ${nm(other)} takes its shot at ${nm(better)}`,
 					],
+		opens: both
+			? [
+					...(played
+						? [
+								{
+									s: `There is a number next to both names {tonight}. {t} {t:are} ${ranked} at ${rec(better)}, {o} No. ${other.poll} at ${rec(other)}.`,
+									uses: records,
+								},
+							]
+						: []),
+					`A win over a ranked team is worth a lot in March, and one of these two gets it {tonight}.`,
+					hp <= 10 && ap <= 10
+						? `Two of the 10 best teams in the country, according to the poll, get to settle it on the floor.`
+						: `{o} {o:have} the ranking of a good team. {t}, ${ranked}, is the chance to look like one.`,
+				]
+			: close
+				? [
+						`Rankings only say so much. {t} {t:are} ${ranked} and {o} {o:are} not ranked at all, and the line still has them ${line === 0 ? "even" : `within ${line} points`}.`,
+						other === home
+							? `This is the kind of trip that costs a ranked team. {t} {t:are} ${ranked}, but {o} at home will be no picnic.`
+							: `{o} {o:come} in without a ranking and with a real chance. The line has {othem} within ${line} points of ${ranked} {t!}.`,
+					]
+				: [
+						...(played
+							? [
+									{
+										s: `{o} {o:get} the kind of game a season can turn on: {t}, ${ranked} in the country and ${rec(better)}.`,
+										uses: records,
+									},
+								]
+							: []),
+						`Beating ${ranked} {t!} would be the kind of win {o} could hang on to all season.`,
+						`The number next to {t's} name is ${better.poll}. {o} would love to knock it down a few spots.`,
+						`Nobody will blame {o} for losing to ${ranked} {t!}. There are worse ways to walk into a game.`,
+						`Nights like this are supposed to be easy for the ${ordinal(better.poll!)}-ranked team in the country. {o} would like to make {t} work for it.`,
+						...(other === away
+							? [
+									`Most teams that visit ${ranked} {t!} leave with a loss. {o} {o:get} to find out if {othey} can be the exception.`,
+								]
+							: [
+									`${cap(ranked)} {t!} {t:do} not come to town every night. {o} {o:get} {them} on {otheir} own floor.`,
+								]),
+						`{t} {t:are} ranked ${ranked} and expected to win this one. {o} {o:have} a night to make everybody look twice.`,
+					],
+		// (Under another headline it goes unsaid: a school's number is in its
+		// name there.)
 	});
 };
 
 // How much of a story a school's game is on the night, by the poll: both
 // ranked first, and a rout in the making last.
-export const collegeWeight = ({ home, away, spread }: PreviewGame) => {
+export const collegeWeight = ({ home, away, spread, tourney }: PreviewGame) => {
 	let weight = 5;
+	if (tourney?.kind === "ncaa") {
+		weight += 40;
+	} else if (tourney?.left !== undefined && tourney.kind !== "event") {
+		weight += tourney.left === 0 ? 25 : 5;
+	}
 	for (const t of [home, away]) {
 		if (t.poll !== undefined) {
 			weight += 26 - t.poll;
@@ -1547,242 +1967,4 @@ export const collegeWeight = ({ home, away, spread }: PreviewGame) => {
 	return spread === undefined
 		? weight
 		: weight * Math.max(0.2, 1 - Math.abs(spread) / ROUT);
-};
-
-// ------------------------------------------------------------- THE PLAYOFFS
-
-const roundName = (game: PreviewGame): string | undefined => {
-	const { round, numRounds } = game;
-	if (game.finals) {
-		return "the finals";
-	}
-	if (round === undefined || numRounds === undefined) {
-		return undefined;
-	}
-	return round === numRounds - 1
-		? "the conference finals"
-		: round === numRounds - 2
-			? "the second round"
-			: undefined;
-};
-
-// A playoff game's storyline is its series: where it stands and what tonight
-// can do to it. (Their season's other storylines go under it.)
-export const seriesStoryline = (game: PreviewGame): Storyline | undefined => {
-	const { home, away, toWin } = game;
-	if (
-		toWin === undefined ||
-		home.series === undefined ||
-		away.series === undefined
-	) {
-		return undefined;
-	}
-	const v = (verb: string) => (game.college ? third(verb) : verb);
-	const the = (t: PreviewSide) => (game.college ? t.name : `the ${t.name}`);
-	const The = (t: PreviewSide) => cap(the(t));
-	const at = `${away.name} at ${home.name}`;
-	const city = game.college ? undefined : placeName(home.region);
-	const next = roundName({
-		...game,
-		round: game.round === undefined ? undefined : game.round + 1,
-		finals: game.round !== undefined && game.round + 1 === game.numRounds,
-	});
-	const base = { kind: "series", topic: "series" };
-	if (toWin <= 1) {
-		const p = game.playIn;
-		if (p) {
-			const seed = p.seed ? `No. ${p.seed} seed` : "playoff spot";
-			return p.kind === "first"
-				? {
-						...base,
-						weight: 74,
-						heads: [
-							`${at}, with the ${seed} going to the winner`,
-							`Win and in: ${away.name}, ${home.name} play for ${seed}`,
-						],
-						more: "The loser gets one more chance",
-					}
-				: p.kind === "second"
-					? {
-							...base,
-							weight: 78,
-							heads: [
-								`${at}, loser goes home`,
-								`Lose and out: ${away.name}, ${home.name} fight to extend season`,
-							],
-							more: "The winner plays once more for the last playoff spot",
-						}
-					: {
-							...base,
-							weight: 88,
-							heads: [
-								`${at}, for the last playoff spot`,
-								`One spot left, and ${away.name}, ${home.name} both want it`,
-							],
-							more: "The loser's season is over",
-						};
-		}
-		return {
-			...base,
-			weight: 90,
-			heads: game.finals
-				? [`${at}, one game for the title`]
-				: [`${at}, winner moves on`],
-		};
-	}
-	const number = home.series + away.series + 1;
-	const [lead, trail] =
-		home.series >= away.series ? [home, away] : [away, home];
-	const [hi, lo] = [lead.series!, trail.series!];
-	const so = game.meetings ?? [];
-	const lastOne = so.at(-1);
-	const score = lastOne
-		? `${Math.max(lastOne.home, lastOne.away)}-${Math.min(lastOne.home, lastOne.away)}`
-		: undefined;
-	const lastWinner = lastOne
-		? lastOne.home > lastOne.away
-			? home
-			: away
-		: undefined;
-	// How the last one went, for under the headline.
-	const lastSays =
-		lastWinner && score
-			? `${The(lastWinner)} won Game ${number - 1} ${score}${lastOne!.ot ? " in overtime" : ""}${lastOne!.star && lastOne!.star.pts >= 28 ? `, ${lastOne!.star.tid === lastWinner.tid ? "with" : "despite"} ${lastOne!.star.pts} from ${lastOne!.star.name}` : ""}`
-			: undefined;
-	// Straight wins, ending with the last game.
-	let run = 0;
-	for (const m of so.toReversed()) {
-		if ((m.home > m.away ? home : away) !== lastWinner) {
-			break;
-		}
-		run += 1;
-	}
-	const homeOnly = so.length >= 3 && so.every((m) => m.homeWon);
-	const seeds =
-		lead.seed !== undefined &&
-		trail.seed !== undefined &&
-		lead.seed - trail.seed >= 3;
-	const title = game.finals;
-	const drought = (t: PreviewSide) =>
-		t.titleDrought && t.titleDrought.years >= 8
-			? t.titleDrought.since
-				? `${The(t)} last won it all ${t.titleDrought.years} years ago`
-				: `${The(t)} ${v("have")} gone at least ${t.titleDrought.years} seasons without a title`
-			: undefined;
-
-	if (number === 2 * toWin - 1) {
-		return {
-			...base,
-			weight: 100,
-			heads: [
-				`${at} in a deciding Game ${number}`,
-				title
-					? `One game for the title: ${away.name}, ${home.name} reach Game ${number}`
-					: `Winner take all: ${away.name}, ${home.name} go to Game ${number}`,
-				...(next && !title
-					? [
-							`Spot in ${next} rides on Game ${number} ${city ? `in ${city}` : `at ${home.name}`}`,
-						]
-					: []),
-			],
-			more: homeOnly
-				? "The home team has won every game so far"
-				: run >= 2 && lastWinner
-					? `${The(lastWinner)} ${v("have")} won ${numWord(run)} straight to get here`
-					: lastSays,
-		};
-	}
-	if (hi === toWin - 1) {
-		const sweep = lo === 0;
-		const force = lo === hi - 1;
-		return {
-			...base,
-			weight: 80 + lo * 3 + (title ? 10 : 0),
-			side: lead,
-			heads: title
-				? [
-						`${lead.name} one win from the title, up ${hi}-${lo} on ${trail.name}`,
-						`${lead.name} can win it all in Game ${number} ${lead === home ? "at home" : `at ${home.name}`}`,
-						`${trail.name} ${v("try")} to keep ${lead.name} from the title in Game ${number}`,
-					]
-				: [
-						...(seeds
-							? [
-									`No. ${lead.seed} seed ${lead.name} one win from knocking out No. ${trail.seed} ${trail.name}`,
-								]
-							: []),
-						sweep
-							? `${lead.name} ${v("go")} for sweep of ${trail.name} in Game ${number}`
-							: `${lead.name} can finish off ${trail.name} in Game ${number}`,
-						force
-							? `${trail.name} ${v("try")} to force Game ${number + 1} ${trail === home ? "at home" : `at ${home.name}`}`
-							: `${trail.name} ${v("face")} elimination ${trail === home ? "at home" : `at ${home.name}`}, down ${hi}-${lo}`,
-						`${trail.name} ${v("try")} to keep season alive against ${lead.name}`,
-					],
-			more:
-				(title ? drought(lead) : undefined) ??
-				(run >= 2 && lastWinner && !sweep
-					? `${The(lastWinner)} ${v("have")} won ${numWord(run)} straight`
-					: lastSays),
-		};
-	}
-	if (hi === 0) {
-		const [hs, as] = [home.seed, away.seed];
-		return {
-			...base,
-			weight: 55 + (title ? 20 : 0),
-			side: home,
-			heads: [
-				title
-					? `${away.name} and ${home.name} open the finals`
-					: `${away.name} and ${home.name} open their series`,
-				...(title ? [`The finals begin: ${at}`] : []),
-				...(hs !== undefined && as !== undefined && hs !== as && !title
-					? [`No. ${as} ${away.name} at No. ${hs} ${home.name} in Game 1`]
-					: []),
-				`${home.name} ${v("host")} ${away.name} in Game 1${title ? " of the finals" : ""}`,
-			],
-			more: title ? (drought(away) ?? drought(home)) : undefined,
-		};
-	}
-	if (hi === lo) {
-		return {
-			...base,
-			weight: 65 + hi * 4 + (title ? 15 : 0),
-			heads: [
-				`${away.name}, ${home.name} tied ${hi}-${lo} going into Game ${number}`,
-				`Control of ${title ? "the finals" : "the series"} up for grabs in Game ${number} ${city ? `in ${city}` : `at ${home.name}`}`,
-				...(number === 2 * toWin - 3
-					? [
-							`Pivotal Game ${number}: ${away.name} at ${home.name}, ${hi}-${lo}`,
-						]
-					: []),
-			],
-			more: homeOnly
-				? "The home team has won every game so far"
-				: run >= 2 && lastWinner
-					? `${The(lastWinner)} ${v("have")} won ${numWord(run)} straight to tie it`
-					: lastSays,
-		};
-	}
-	return {
-		...base,
-		weight: 60 + hi * 3 + (title ? 15 : 0),
-		side: trail,
-		heads: [
-			`${trail.name} ${v("try")} to cut into ${poss(lead.name)} ${hi}-${lo} lead`,
-			hi === 1
-				? `${lead.name} ${v("aim")} for 2-0 lead ${lead === home ? "over" : "at"} ${trail.name}`
-				: `${lead.name} can go up ${hi + 1}-${lo} on ${trail.name} in Game ${number}`,
-			...(trail === home && lo === 0 && hi >= 2
-				? [`${trail.name} ${v("come")} home down ${hi}-0 to ${lead.name}`]
-				: lo === hi - 1
-					? [`${trail.name} can pull even with ${lead.name} in Game ${number}`]
-					: []),
-		],
-		more:
-			run >= 2 && lastWinner && lo > 0
-				? `${The(lastWinner)} ${v("have")} won ${numWord(run)} straight`
-				: lastSays,
-	};
 };

@@ -174,6 +174,10 @@ export type CollegeTourneyGame = {
 	name: string;
 	region?: string;
 	round: string;
+	// The rounds after it, and what the next one is called (not a placing
+	// game's).
+	left?: number;
+	next?: string;
 	// The round as the score bug's strip says it.
 	bugRound: string;
 	seeds?: Record<number, number>;
@@ -225,6 +229,12 @@ export const tourneyGameInRow = (
 			bugRound: collegeRoundName(info.kind, fromLast, numRounds, names, {
 				bug: true,
 			}),
+			left: fromLast,
+			...(fromLast > 0
+				? {
+						next: collegeRoundName(info.kind, fromLast - 1, numRounds, names),
+					}
+				: {}),
 		};
 		if (region !== undefined) {
 			out.region = region;

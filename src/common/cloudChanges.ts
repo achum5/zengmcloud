@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2306,
+		n: 2307,
 		date: "2026-12-27",
 		text: "Highlight stories are now saved. Every game's Story button keeps working for as long as its box score is saved, instead of disappearing after a week. Choose which games keep theirs with Auto-Save Stories in League Settings, next to Auto-Save Replays, with separate choices for college. Stories already gone can't come back. Also fixed: some highlight clips failing in their first second.",
+	},
+	{
+		n: 2306,
+		date: "2026-12-27",
+		text: "Game previews on the Daily Schedule are rewritten to read like a real writer's. Each one tells the story of that game in a few sentences: a streak and when it started, a big lead that got away last night, a star back from injury, a race for a playoff spot, where a series stands. Playoff games are told by their series, and college tournament games by what is at stake, from the first round to the title game.",
 	},
 	{
 		n: 2305,

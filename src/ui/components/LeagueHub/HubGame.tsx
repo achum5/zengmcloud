@@ -376,14 +376,7 @@ export const HubUpcomingGame = ({
 				preview ? (
 					<div>
 						<h3 className="hub-game-head">{preview.headline}</h3>
-						{preview.also ? (
-							<div className="hub-game-more">
-								{preview.also
-									.slice(0, 2)
-									.map((says) => `${says}.`)
-									.join(" ")}
-							</div>
-						) : null}
+						<div className="hub-game-more">{preview.text}</div>
 					</div>
 				) : null
 			}

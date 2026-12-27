@@ -4,6 +4,7 @@ import { headlinesOf, NUM_HEADLINES } from "./headlinesOf.ts";
 
 const game = (gid: number, headline = "Riots beat Lowriders") => ({
 	headline,
+	text: "",
 	home: { tid: gid * 10, pts: 100, record: "1-0" },
 	away: { tid: gid * 10 + 1, pts: 90, record: "0-1" },
 });
@@ -42,10 +43,7 @@ describe("ui/components/LeagueHub/headlinesOf", () => {
 			keys(
 				headlinesOf({
 					stories: [game(1, "Riots win ninth straight")],
-					previews: [
-						{ ...game(2), also: ["Riots are atop the East"] },
-						game(3),
-					],
+					previews: [{ ...game(2), text: "Riots are atop the East" }, game(3)],
 					news: [
 						news("final", 9, { ...streak, tids: [10] }),
 						news("toCome", 8, { topic: "first", tids: [21] }),
