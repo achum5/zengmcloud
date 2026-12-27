@@ -23,6 +23,9 @@ HAS = "legs lean twist tilt hipN kneeN hipF kneeF wideN wideF spinN spinF toeN t
 ONE = [1.5 if h.startswith(("sh", "el", "ab")) else 0.02 if h.startswith(("wide", "toe")) else 1 for h in HAS] + [1]
 
 
+OPEN = 32
+
+
 class Library:
     def __init__(self, path):
         b = gzip.open(path).read()
@@ -65,6 +68,19 @@ def move(lib, m):
     if left:
         say = say[:, MIRROR] * OTHER
         turn = -turn
+    # (He lets it go with his arm all but straight: told by eye to a frame at best, so
+    # as his elbow opens to OPEN, if that is a frame or so from there.)
+    if "go" in at:
+        el = say[:, SAID.index("elN")]
+        g = at["go"]
+        near = [g + d / 10 for d in range(-10, 16) if g + d / 10 <= len(el) - 1]
+        opened = [j for j in near if np.interp(j, range(len(el)), el) <= OPEN]
+        at["go"] = opened[0] if opened else near[-1]
+    # (Down into his legs the furthest, before he lets it go.)
+    if "go" in at:
+        g = int(round(at["go"]))
+        knee = (say[:, SAID.index("kneeN")] + say[:, SAID.index("kneeF")]) / 2
+        at["dip"] = max(0, g - 10) + int(np.argmax(knee[max(0, g - 10) : max(1, g - 1)]))
     all_ = np.column_stack([say[:, [SAID.index(h) for h in HAS]], turn])
     q = np.clip(np.round(all_ / ONE), -127, 127).astype(np.int8)
     return {"n": len(q), "at": {k: round(float(v), 1) for k, v in at.items()}, "q": base64.b64encode(q.tobytes()).decode()}

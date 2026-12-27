@@ -550,7 +550,6 @@ describe("3D poses", () => {
 			["dunk", ["dunkPump", "dunkKnee"], [0.445, 0.5, 0.66]],
 			["dunk1", ["dunkPump1", "dunk1Wing"], [0.445, 0.5, 0.66]],
 			["layup", ["layupClutch", "layupHop"], [0.6, 0.65, 0.72]],
-			["setShot", ["setShotDeep"], [0.45, 0.55, 0.6]],
 			// (A pass let go as late as six tenths of the way through it.)
 			["pass", ["passSnap"], [0.2, 0.4, 0.5, 0.6]],
 			["passBounce", ["passBounceSnap"], [0.2, 0.4, 0.5, 0.6]],

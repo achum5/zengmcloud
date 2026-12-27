@@ -230,7 +230,6 @@ import {
 	RUN_STYLE_MID,
 	runStyleOf,
 	type RunStyle,
-	guideHand,
 	ownWay,
 	tripleWith,
 	shotWith,
@@ -339,7 +338,7 @@ import {
 	turnsRead,
 } from "./film/chain.ts";
 import { filmBeside, filmLeg } from "./film/beside.ts";
-import { jumperTimingOf } from "./jumpers.ts";
+import { isJumperAnim, jumperTimingOf, shotTurn } from "./jumpers.ts";
 import {
 	AT as FILM_AT,
 	BALL,
@@ -3110,16 +3109,10 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 	// (A jumper - a fadeaway too - each man his own way of it.)
 	(act.anim === "shoot" || act.anim === "fade") && act.form
 		? act.lean
-			? (`${act.form}_${act.lean}` as const)
+			? (`${act.form}_${act.lean}` as AnimName)
 			: act.form
 		: act.anim === "shoot"
-			? act.push
-				? "shootPush"
-				: act.lean
-					? act.lean === "L"
-						? "shootLeanL"
-						: "shootLeanR"
-					: shotWith(pid, act.arms)
+			? shotWith(pid)
 			: act.anim === "catch" && act.catchAt
 				? CATCH_SHOWN[act.catchAt]
 				: act.anim === "pass" && act.outlet
@@ -4963,16 +4956,7 @@ const DRIVE_OPEN = (30 * Math.PI) / 180;
 const DRIVE_BACK = (100 * Math.PI) / 180;
 const PULLUP_OPEN_MS = 700;
 const PULLUP_OPEN_MOST = (75 * Math.PI) / 180;
-const PULLUP_SHOTS = new Set<AnimName>([
-	"shoot",
-	"setShot",
-	"setShotDeep",
-	"shootQuick",
-	"shootQuickKick",
-	"shootQuickSplit",
-	"fade",
-	"fadeOne",
-]);
+const PULLUP_SHOTS = new Set<AnimName>(["shoot", "setShot", "fade", "fadeOne"]);
 // Carried by an offset (see yawTarget): how fast (feet a second), read over
 // this long either side (ms).
 const OFFSET_GO_FTPS = 7;
@@ -6231,6 +6215,45 @@ const easedOf = (tl: CourtTimeline, tr: Track): Eased => {
 	}
 	return kept;
 };
+// ROUND TO HIS SHOT: nobody stands square to the hoop for one, his shooting side is
+// nearer it (see shotTurn): come round to that as he gathers it, and back out of it
+// once he is down again (ms).
+const SHOT_ROUND_IN = 320;
+const SHOT_ROUND_OUT = 420;
+const shotRound = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	yaw: number,
+): number => {
+	let y = yaw;
+	for (
+		let i = lastT0(tr.acts, t + SHOT_ROUND_IN);
+		i >= 0 && tr.acts[i]!.t0 > t - SHOT_ROUND_LONG;
+		i--
+	) {
+		const act = tr.acts[i]!;
+		if (!SHOT_ACTS.has(act.anim) || t > act.t1 + SHOT_ROUND_OUT) {
+			continue;
+		}
+		const anim = actAnimOf(tl, tr.pid, act);
+		if (!isJumperAnim(anim)) {
+			continue;
+		}
+		const w =
+			smooth01((t - act.t0 + SHOT_ROUND_IN) / SHOT_ROUND_IN) *
+			smooth01((act.t1 + SHOT_ROUND_OUT - t) / SHOT_ROUND_OUT);
+		const u = clamp01((t - act.t0) / (act.t1 - act.t0));
+		y -=
+			((shotTurn(anim, actClock(act, u)) * Math.PI) / 180) *
+			w *
+			(act.mirror ? -1 : 1);
+	}
+	return y;
+};
+// (Longer than any of them lasts, and the way out of it.)
+const SHOT_ROUND_LONG = 2000;
+const SHOT_ACTS = new Set<AnimName>(["shoot", "fade", "setShot"]);
 const yawEasedKept = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -6240,6 +6263,7 @@ const yawEasedKept = (
 	let y = kept.at.get(g / TURN_STEP);
 	if (Number.isNaN(y)) {
 		y = backedYaw(tr.backs, g, yawEased(tl, tr, g, kept));
+		y = shotRound(tl, tr, g, y);
 		if (tr.takes) {
 			y = takenYaw(filmFor(tl), tr.takes, g, y);
 		}
@@ -12569,8 +12593,7 @@ const handsThrown = (
 };
 // (How much of the snap his forearms go with: see film/throw.ts.)
 const wristsOf = (st: PlayerState): number =>
-	1 -
-	(1 - FOREARMS) * Math.max(st.goes?.pass?.w ?? 0, st.goes?.shot?.w ?? 0);
+	1 - (1 - FOREARMS) * Math.max(st.goes?.pass?.w ?? 0, st.goes?.shot?.w ?? 0);
 // (His arms on after it, gone: those of his hands that were on it.)
 const armsThrown = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 	const goes = st.throws?.goes;
@@ -23493,10 +23516,8 @@ const blendOwn = (
 		f.inHand,
 	);
 	const posedAs = legsOnClock(posedAs0, f.anim, f.phase, legClock);
-	const as =
-		pid === undefined ? posedAs : guideHand(posedAs, f.anim, f.phase, pid);
 	const short = shortSteps(
-		legsKept(as, f),
+		legsKept(posedAs, f),
 		f.anim,
 		f.stepLen,
 		f.phase,
@@ -25901,34 +25922,29 @@ const ownMove = (st: PlayerState, style: RunStyle, ownW: number): Pose => {
 		st.mirror && st.clock ? ([st.clock[1], st.clock[0]] as const) : st.clock;
 	// (His hands up for the ball laid on once his stride's arms are worked
 	// out - see targetHands.)
-	const own = guideHand(
-		legsOnClock(
-			posed(
-				st.anim,
-				st.phase,
-				swingsFree(st.anim) ? undefined : st.dribble,
-				st.dribbleHand,
-				0,
-				st.dribbleFrom,
-				st.tight,
-				st.low,
-				st.calm,
-				st.flair,
-				st.ready,
-				st.open,
-				st.bounceTo,
-				st.lift,
-				st.keys,
-				st.dribbleBy,
-				st.inHand,
-			),
+	const own = legsOnClock(
+		posed(
 			st.anim,
 			st.phase,
-			clock,
+			swingsFree(st.anim) ? undefined : st.dribble,
+			st.dribbleHand,
+			0,
+			st.dribbleFrom,
+			st.tight,
+			st.low,
+			st.calm,
+			st.flair,
+			st.ready,
+			st.open,
+			st.bounceTo,
+			st.lift,
+			st.keys,
+			st.dribbleBy,
+			st.inHand,
 		),
 		st.anim,
 		st.phase,
-		st.pid,
+		clock,
 	);
 	const short = shortSteps(
 		st.z > 0 ? own : legsKept(own, st),

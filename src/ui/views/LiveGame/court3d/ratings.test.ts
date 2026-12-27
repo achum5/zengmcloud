@@ -2,8 +2,8 @@ import { assert, describe, test } from "vitest";
 import { easedSink } from "./atEase.ts";
 import { compileCourt, dunkOf } from "./director.ts";
 import { evalBall, evalPlayer } from "./evaluate.ts";
-import { jumperTimingOf } from "./jumpers.ts";
-import { bodyOf, JUMPER, PUSH_JUMPER } from "./poses.ts";
+import { jumperAnim, jumperTimingOf, ROUGH } from "./jumpers.ts";
+import { bodyOf, JUMPER } from "./poses.ts";
 import type { CourtRatings } from "./ratings.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
@@ -463,15 +463,16 @@ describe("3D: players play like their ratings", () => {
 					if (a.anim !== "shoot") {
 						continue;
 					}
-					assert.strictEqual(a.push === true, poor, `${v} ${Math.round(a.t0)}`);
+					assert.strictEqual(
+						ROUGH.some((form) => a.form === jumperAnim({ form })),
+						poor,
+						`${v} ${Math.round(a.t0)}`,
+					);
 					if (!poor) {
 						continue;
 					}
 					pushed += 1;
-					const go =
-						a.t0 +
-						(a.t1 - a.t0) *
-							(a.form ? jumperTimingOf(a.form) : PUSH_JUMPER).release;
+					const go = a.t0 + (a.t1 - a.t0) * jumperTimingOf(a.form!).release;
 					const b0 = evalBall(tl, go - 8, () => body);
 					const b1 = evalBall(tl, go + 8, () => body);
 					assert.isBelow(
@@ -650,9 +651,7 @@ describe("3D: players play like their ratings", () => {
 			// (His own out of the library - see jumpers.ts - leaning away
 			// from a hand up at it or not.)
 			const his = new Set(
-				tr.acts
-					.filter((a) => a.anim === "shoot")
-					.map((a) => a.form ?? a.arms ?? "-"),
+				tr.acts.filter((a) => a.anim === "shoot").map((a) => a.form ?? "-"),
 			);
 			assert.isAtMost(his.size, 1, `${tr.pid}`);
 			for (const k of his) {

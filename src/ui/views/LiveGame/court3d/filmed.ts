@@ -101,23 +101,32 @@ export const frameAt = (when: FilmedWhen, u: number): number => {
 	const [u1, j1] = when[i]!;
 	return j0 + ((j1 - j0) * (Math.max(u0, Math.min(u1, u)) - u0)) / (u1 - u0);
 };
-// Its keys: one at each of those, and at every frame between (none all but on top of
-// another).
-const NEAR = 0.3;
+// Its keys: one at each of those, at every frame between, and at whatever other
+// moments there is something to say of him (none all but on top of another).
+const NEAR = 0.02;
 export const filmedKeys = (
 	m: FilmedMove,
 	when: FilmedWhen,
+	also: readonly number[] = [],
 ): [number, FilmedPose][] => {
-	const keys: [number, FilmedPose][] = [];
-	for (let i = 0; i < when.length; i++) {
-		const [u0, j0] = when[i]!;
-		keys.push([u0, filmedAt(m, j0)]);
-		if (i < when.length - 1) {
-			const [u1, j1] = when[i + 1]!;
-			for (let j = Math.ceil(j0 + NEAR); j < j1 - NEAR; j++) {
-				keys.push([u0 + ((u1 - u0) * (j - j0)) / (j1 - j0), filmedAt(m, j)]);
-			}
+	const at = when.map(([u]) => u);
+	const last = at.at(-1)!;
+	const add = (u: number) => {
+		if (u > 0 && u < last && at.every((x) => Math.abs(x - u) > NEAR)) {
+			at.push(u);
+		}
+	};
+	for (const u of also) {
+		add(u);
+	}
+	for (let i = 1; i < when.length; i++) {
+		const [u0, j0] = when[i - 1]!;
+		const [u1, j1] = when[i]!;
+		for (let j = Math.ceil(j0); j < j1; j++) {
+			add(u0 + ((u1 - u0) * (j - j0)) / (j1 - j0));
 		}
 	}
-	return keys;
+	return at
+		.sort((a, b) => a - b)
+		.map((u) => [u, filmedAt(m, frameAt(when, u))]);
 };

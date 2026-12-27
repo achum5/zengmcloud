@@ -47,15 +47,21 @@ import { armMoved } from "./contact.ts";
 import { HUNG_APART, HUNG_FLARE, hungWrist } from "./hungHold.ts";
 import { pow, sameEverywhere, sameLog, samePow } from "./sameMath.ts";
 import {
-	BASE_IDS,
-	BASES as JUMPER_BASES,
-	baseKeys,
+	BACKS,
+	FORM_IDS,
+	type FormId,
 	isJumperAnim,
-	jumperAnim,
-	RELEASE_IDS,
-	RELEASES as JUMPER_RELEASES,
-	releaseKeys,
 	type JumperAnim,
+	jumperAnim,
+	jumperKeys,
+	type JumperStyle,
+	type JumperTiming,
+	LINE_IDS,
+	type LineAnim,
+	lineHeld,
+	lineKeys,
+	type ShotKey,
+	shotTurn,
 } from "./jumpers.ts";
 import { type OnFloor, plantedAt as heldFeet } from "./moves/plant.ts";
 import type { FingerGrip } from "./handRig.ts";
@@ -2907,249 +2913,18 @@ const runPose = (ph: number, mode: RunMode): Pose => ({
 	plant: mode === "shuffle" || mode === "sideStep" ? 1.25 : 0,
 });
 
-// A PURE JUMPER.
+// A JUMP SHOT, each one a real man's off film (see jumpers.ts): down into his legs
+// with the ball, up through it all in one piece, let go just before the top of his
+// jump, the wrist snapping through - and held there all the way down.
 //
-// Down into his legs with the ball at his hip, then up through it all in one
-// piece - legs and ball together, the ball up the middle of him on the
-// shooting hand, the guide hand on its side - to a set point over his eyes:
-// the elbow under the ball, the wrist cocked back. The guide hand comes off.
-// He lets it go just before the top of his jump, the arm up and out at the
-// rim, the wrist snapping through - and holds it there, a gooseneck, all the
-// way down.
-//
-// When, through the act: off the floor, back down on it, and the ball gone.
-// (Off the floor for 0.59 of it: in a one-second act, as long as gravity
-// keeps a jump of about a foot and a half in the air.)
+// When, through the act, one with no man's own timing: off the floor, back down on
+// it, and the ball gone. (Off the floor for 0.59 of it: in a one-second act, as long
+// as gravity keeps a jump of about a foot and a half in the air.)
 export const JUMPER = { off: 0.28, land: 0.87, release: 0.55 };
-// His arms through it - anything a key leaves out goes on as it was.
-const JUMPER_ARMS: [number, Partial<Pose>][] = [
-	[0, { shN: 30, elN: 100, shF: 28, elF: 104 }],
-	// The dip: the ball at his hip.
-	[0.1, { shN: -6, elN: 112, shF: -8, elF: 116, abN: 8, abF: 8, wrN: 20 }],
-	// Up the middle of him, the shooting hand getting under it.
-	[0.25, { shN: 72, elN: 108, abN: -9, wrN: 52, shF: 62, elF: 112, abF: -4 }],
-	[0.32, { shN: 89, elN: 78, abN: -18, wrN: 60, shF: 110, elF: 70, abF: -10 }],
-	// The set point, the guide hand on the side of the ball.
-	[
-		0.4,
-		{
-			shN: 123,
-			elN: 46,
-			abN: -14,
-			wrN: 72,
-			shF: 118,
-			elF: 56,
-			abF: -10,
-			wrF: 25,
-			free: 0,
-		},
-	],
-	[0.47, { shN: 126, elN: 42 }],
-	// Up and out at the rim - the guide hand still on it until the last
-	// instant - and gone.
-	[0.51, { shN: 139, elN: 21, wrN: 50, free: 0 }],
-	[0.55, { shN: 158, elN: 12, abN: -12, wrN: 12, free: 1 }],
-	// The snap, and the gooseneck held - the guide hand left up where it
-	// came off the ball, its arm all but straight up beside the shooting
-	// arm (as NBA 2K's shooters hold it), not dropped to his forehead.
-	[0.6, { shN: 154, elN: 2, wrN: -85 }],
-	[0.66, { elN: 3, wrN: -108, shF: 136, elF: 28, abF: 10, wrF: 12 }],
-	[0.84, { shN: 151, elN: 5, shF: 130, elF: 32, abF: 10, wrF: 10 }],
-	// Down: the guide hand drops to his side; the shooting hand stays up.
-	[0.92, { shN: 148, elN: 6, wrN: -104, shF: 40, elF: 50, abF: 12, wrF: 0 }],
-	[1, { shN: 146, elN: 7, shF: 6, elF: 30, abF: 12 }],
-];
-const ARM_FIELDS: (keyof Pose)[] = [
-	"shN",
-	"elN",
-	"shF",
-	"elF",
-	"abN",
-	"abF",
-	"wrN",
-	"wrF",
-	"tuck",
-	"free",
-];
-// A POOR SHOOTER'S PUSH. Longer down in his legs and less of him off the
-// floor; the ball brought up in front of his face, not over his eyes, his
-// elbow out - a hitch there - and pushed out at the rim more than up, both
-// hands on it till late, no snap to speak of. And the arm comes straight
-// back down: nothing held.
-export const PUSH_JUMPER = { off: 0.36, land: 0.84, release: 0.58 };
-const PUSH_ARMS: [number, Partial<Pose>][] = [
-	[0, { shN: 30, elN: 100, shF: 28, elF: 104 }],
-	// The dip: the ball at his hip.
-	[0.14, { shN: -6, elN: 112, shF: -8, elF: 116, abN: 10, abF: 10, wrN: 20 }],
-	[
-		0.3,
-		{
-			shN: 60,
-			elN: 112,
-			abN: -2,
-			wrN: 45,
-			shF: 56,
-			elF: 114,
-			abF: 0,
-			tuck: 0.5,
-		},
-	],
-	[0.38, { shN: 84, elN: 92, abN: -4, wrN: 58, shF: 92, elF: 84, abF: -4 }],
-	// The set point in front of his face, his elbow out - and a hitch.
-	[
-		0.47,
-		{
-			shN: 100,
-			elN: 72,
-			abN: -2,
-			wrN: 66,
-			shF: 104,
-			elF: 66,
-			abF: -6,
-			wrF: 20,
-			free: 0,
-			tuck: 0.6,
-		},
-	],
-	[0.52, { shN: 106, elN: 62 }],
-	// Pushed out at the rim, the guide hand pushing with it.
-	[0.56, { shN: 120, elN: 30, wrN: 50, shF: 112, elF: 48, free: 0 }],
-	[0.58, { shN: 130, elN: 12, wrN: 30, free: 0.4 }],
-	[0.63, { shN: 132, elN: 10, wrN: -30, shF: 100, elF: 50, free: 1 }],
-	// And down.
-	[0.72, { shN: 118, elN: 22, wrN: -30, shF: 70, elF: 50 }],
-	[0.84, { shN: 74, elN: 40, wrN: -10, shF: 34, elF: 52, abF: 6 }],
-	[0.92, { shN: 40, elN: 50, wrN: 0, shF: 18, elF: 50, abF: 12, wrF: 0 }],
-	[1, { shN: 28, elN: 46, shF: 8, elF: 32, abF: 12 }],
-];
-// A HIGH RELEASE: the same jumper, the ball set and let go higher over his
-// head - the arm straight up at the top.
-const HIGH_ARMS: [number, Partial<Pose>][] = [
-	[0, { shN: 30, elN: 100, shF: 28, elF: 104 }],
-	[0.1, { shN: -6, elN: 112, shF: -8, elF: 116, abN: 8, abF: 8, wrN: 20 }],
-	[0.25, { shN: 76, elN: 108, abN: -9, wrN: 52, shF: 66, elF: 112, abF: -4 }],
-	[0.32, { shN: 96, elN: 82, abN: -16, wrN: 60, shF: 116, elF: 72, abF: -10 }],
-	[
-		0.4,
-		{
-			shN: 133,
-			elN: 54,
-			abN: -12,
-			wrN: 74,
-			shF: 134,
-			elF: 66,
-			abF: -8,
-			wrF: 25,
-			free: 0,
-		},
-	],
-	[0.47, { shN: 138, elN: 48 }],
-	[0.51, { shN: 156, elN: 26, wrN: 50, free: 0 }],
-	[0.55, { shN: 168, elN: 2, abN: -10, wrN: 12, free: 1 }],
-	[0.6, { shN: 168, elN: 2, wrN: -85 }],
-	[0.66, { elN: 3, wrN: -108, shF: 120, elF: 57, wrF: 22 }],
-	[0.84, { shN: 164, elN: 5, shF: 96, elF: 64, abF: -2, wrF: 12 }],
-	[0.92, { shN: 160, elN: 6, wrN: -104, shF: 18, elF: 52, abF: 12, wrF: 0 }],
-	[1, { shN: 156, elN: 7, shF: 6, elF: 30, abF: 12 }],
-];
-// A QUICK ONE: set lower, in front of his forehead, and up through it in
-// one motion - no pause at the top - the follow-through let down sooner.
-const QUICK_ARMS: [number, Partial<Pose>][] = [
-	[0, { shN: 30, elN: 100, shF: 28, elF: 104 }],
-	[0.1, { shN: -6, elN: 112, shF: -8, elF: 116, abN: 8, abF: 8, wrN: 20 }],
-	[0.25, { shN: 70, elN: 106, abN: -9, wrN: 52, shF: 60, elF: 110, abF: -4 }],
-	[0.32, { shN: 92, elN: 72, abN: -16, wrN: 62, shF: 108, elF: 66, abF: -10 }],
-	[
-		0.38,
-		{
-			shN: 112,
-			elN: 52,
-			abN: -14,
-			wrN: 70,
-			shF: 112,
-			elF: 56,
-			abF: -10,
-			wrF: 25,
-			free: 0,
-		},
-	],
-	[0.47, { shN: 132, elN: 30, wrN: 58, free: 0 }],
-	[0.55, { shN: 150, elN: 2, abN: -12, wrN: 12, free: 1 }],
-	[0.6, { shN: 151, elN: 2, wrN: -85 }],
-	[0.66, { elN: 3, wrN: -100, shF: 112, elF: 57, wrF: 22 }],
-	[0.8, { shN: 140, elN: 8, shF: 90, elF: 62, abF: -2, wrF: 12 }],
-	[0.92, { shN: 118, elN: 22, wrN: -70, shF: 18, elF: 52, abF: 12, wrF: 0 }],
-	[1, { shN: 98, elN: 32, shF: 6, elF: 30, abF: 12 }],
-];
-// Those arms over these legs, each on its own keys.
-const jumper = (
-	legs: [number, Partial<Pose>][],
-	keys: [number, Partial<Pose>][] = JUMPER_ARMS,
-): [number, Pose][] => {
-	let carry: Partial<Pose> = {};
-	const arms = keys.map(([u, a]): [number, Pose] => {
-		carry = {
-			...carry,
-			tuck: u < 0.2 ? 0 : u < 0.3 ? 0.65 : 1,
-			...a,
-		};
-		return [u, pose(carry)];
-	});
-	const feet = legs.map(([u, l]): [number, Pose] => [u, pose(l)]);
-	const times = [...new Set([...arms, ...feet].map(([u]) => u))].sort(
-		(a, b) => a - b,
-	);
-	return times.map((u) => {
-		const q = { ...keyedPose(feet, u) };
-		const a = keyedPose(arms, u);
-		for (const k of ARM_FIELDS) {
-			q[k] = a[k];
-		}
-		return [u, q];
-	});
-};
-// Up in the air his legs hang loose under him, not held out straight: his
-// heels drawn up (see Pose.curlN) by this much at the most, each leg - as he
-// floats up off the floor, and let back down for it as he comes down.
-const HANG_IN = 0.34;
-const HANG_OUT = 0.28;
-const hung = (
-	keys: [number, Pose][],
-	off: number,
-	land: number,
-	n: number,
-	f: number,
-	raise = 0,
-): [number, Pose][] => {
-	const air = land - off;
-	const full = off + air * HANG_IN;
-	const still = land - air * HANG_OUT;
-	const by = (u: number) =>
-		u <= off || u >= land
-			? 0
-			: u < full
-				? (u - off) / (full - off)
-				: u > still
-					? (land - u) / (land - still)
-					: 1;
-	const at = [...new Set([...keys.map(([u]) => u), full, still])].sort(
-		(a, c) => a - c,
-	);
-	return at.map((u) => {
-		const q = keyedPose(keys, u);
-		const k = by(u);
-		return [
-			u,
-			{
-				...q,
-				curlN: q.curlN + n * k,
-				curlF: q.curlF + f * k,
-				raiseN: q.raiseN + raise * k,
-				raiseF: q.raiseF + raise * k,
-			},
-		];
-	});
-};
+const shotPose = (k: ShotKey): Pose =>
+	pose({ ...k, plant: 0, lines: 1, neckOut: filmNeck(k.lean) });
+const shot = (s: JumperStyle, T?: JumperTiming): [number, Pose][] =>
+	jumperKeys(s, T).map(([u, k]) => [u, shotPose(k)]);
 // The same of any other jump, whose keys say when his toes are pointed (up
 // off the floor): his heels up as far as they are. (And only as far as the
 // play has him off the floor - see hanging in evaluate.ts.)
@@ -3169,75 +2944,6 @@ const hangs = (
 			raiseF: q.raiseF + raise * q.toe,
 		},
 	]);
-// A jump shot: straight up and straight down, his toes pointed in the air,
-// landing where he took off.
-const AIR = { hipN: 2, hipF: -2, wide: 0.18, toe: 1 };
-const SHOT_HANG = [15, 20] as const;
-const shotHung = (
-	keys: [number, Pose][],
-	n: number = SHOT_HANG[0],
-	f: number = SHOT_HANG[1],
-) => hung(keys, JUMPER.off, JUMPER.land, n, f);
-const JUMP_LEGS: [number, Partial<Pose>][] = [
-	[0, { hipN: -2, kneeN: 34, hipF: 4, kneeF: 36, lean: 8, wide: 0.2 }],
-	[0.1, { hipN: 0, kneeN: 56, hipF: -2, kneeF: 58, lean: 13, wide: 0.22 }],
-	[0.24, { hipN: 2, kneeN: 18, hipF: -2, kneeF: 20, lean: 4, wide: 0.2 }],
-	[0.28, { ...AIR, kneeN: 7, kneeF: 9, lean: 2, toe: 0 }],
-	[0.34, { ...AIR, kneeN: 6, kneeF: 8, lean: 1 }],
-	[0.8, { ...AIR, kneeN: 8, kneeF: 11, lean: 1 }],
-	[0.87, { ...AIR, hipN: 1, kneeN: 12, kneeF: 14, lean: 2, toe: 0 }],
-	[0.93, { hipN: 0, kneeN: 43, hipF: -2, kneeF: 45, lean: 9, wide: 0.22 }],
-	[1, { hipN: -2, kneeN: 26, hipF: 2, kneeF: 28, lean: 5, wide: 0.2 }],
-];
-const JUMP_SHOT = shotHung(jumper(JUMP_LEGS));
-// The same jumper, each man his own way of it (see shotForm in
-// evaluate.ts): his other leg kicked out in front of him at the top -
-// the leg under the ball straight, so the ball goes up just as high -
-// or his feet split a little, one ahead of the other, landing wide.
-const KICK_LEGS: [number, Partial<Pose>][] = [
-	[0, { hipN: -2, kneeN: 34, hipF: 4, kneeF: 36, lean: 8, wide: 0.2 }],
-	[0.1, { hipN: 0, kneeN: 56, hipF: -2, kneeF: 58, lean: 13, wide: 0.22 }],
-	[0.24, { hipN: 2, kneeN: 18, hipF: -2, kneeF: 20, lean: 4, wide: 0.2 }],
-	[0.28, { ...AIR, kneeN: 7, kneeF: 9, lean: 2, toe: 0 }],
-	[0.36, { ...AIR, kneeN: 6, hipF: 10, kneeF: 16, lean: 1 }],
-	[0.5, { ...AIR, kneeN: 5, hipF: 34, kneeF: 22, lean: 0, wide: 0.24 }],
-	[0.6, { ...AIR, kneeN: 6, hipF: 42, kneeF: 12, lean: -1, wide: 0.26 }],
-	[0.76, { ...AIR, kneeN: 8, hipF: 18, kneeF: 16, lean: 1 }],
-	[0.87, { ...AIR, hipN: 1, kneeN: 12, kneeF: 14, lean: 2, toe: 0 }],
-	[0.93, { hipN: 0, kneeN: 43, hipF: -2, kneeF: 45, lean: 9, wide: 0.22 }],
-	[1, { hipN: -2, kneeN: 26, hipF: 2, kneeF: 28, lean: 5, wide: 0.2 }],
-];
-const KICK_SHOT = shotHung(jumper(KICK_LEGS), 12, 0);
-const SPLIT_LEGS: [number, Partial<Pose>][] = [
-	[0, { hipN: -2, kneeN: 34, hipF: 4, kneeF: 36, lean: 8, wide: 0.2 }],
-	[0.1, { hipN: 0, kneeN: 56, hipF: -2, kneeF: 58, lean: 13, wide: 0.22 }],
-	[0.24, { hipN: 2, kneeN: 18, hipF: -2, kneeF: 20, lean: 4, wide: 0.22 }],
-	[0.28, { ...AIR, kneeN: 7, kneeF: 9, lean: 2, wide: 0.24, toe: 0 }],
-	[
-		0.4,
-		{ ...AIR, hipN: -6, kneeN: 10, hipF: 12, kneeF: 14, lean: 1, wide: 0.3 },
-	],
-	[
-		0.7,
-		{ ...AIR, hipN: -8, kneeN: 12, hipF: 14, kneeF: 16, lean: 1, wide: 0.32 },
-	],
-	[
-		0.87,
-		{
-			...AIR,
-			hipN: -4,
-			kneeN: 14,
-			hipF: 8,
-			kneeF: 16,
-			lean: 2,
-			wide: 0.3,
-			toe: 0,
-		},
-	],
-	[0.93, { hipN: -4, kneeN: 44, hipF: 6, kneeF: 46, lean: 9, wide: 0.3 }],
-	[1, { hipN: -4, kneeN: 28, hipF: 6, kneeF: 30, lean: 5, wide: 0.28 }],
-];
-const SPLIT_SHOT = shotHung(jumper(SPLIT_LEGS), 10, 14);
 // Leaning off balance as he goes up, to his left or his right - away from
 // a hand right up at it: tipped over at the top, and back up as he lands.
 const LEAN_TILT = 14;
@@ -3258,55 +2964,12 @@ const leaning = (keys: [number, Pose][], side: 1 | -1): [number, Pose][] => {
 		return [u, { ...q, tilt: q.tilt + side * LEAN_TILT * by(u) }];
 	});
 };
-const LEAN_L_SHOT = leaning(JUMP_SHOT, 1);
-const LEAN_R_SHOT = leaning(JUMP_SHOT, -1);
-// Each with a high release, and each a quick one (see shotWith).
-const HIGH_SHOT = shotHung(jumper(JUMP_LEGS, HIGH_ARMS));
-const HIGH_KICK_SHOT = shotHung(jumper(KICK_LEGS, HIGH_ARMS), 12, 0);
-const HIGH_SPLIT_SHOT = shotHung(jumper(SPLIT_LEGS, HIGH_ARMS), 10, 14);
-const QUICK_SHOT = shotHung(jumper(JUMP_LEGS, QUICK_ARMS));
-const QUICK_KICK_SHOT = shotHung(jumper(KICK_LEGS, QUICK_ARMS), 12, 0);
-const QUICK_SPLIT_SHOT = shotHung(jumper(SPLIT_LEGS, QUICK_ARMS), 10, 14);
-const PUSH_SHOT = hung(
-	jumper(
-		[
-			[0, { hipN: -2, kneeN: 34, hipF: 4, kneeF: 36, lean: 8, wide: 0.22 }],
-			[0.14, { hipN: 0, kneeN: 58, hipF: -2, kneeF: 60, lean: 14, wide: 0.24 }],
-			[0.31, { hipN: 2, kneeN: 18, hipF: -2, kneeF: 20, lean: 5, wide: 0.22 }],
-			[0.36, { ...AIR, kneeN: 8, kneeF: 10, lean: 3, toe: 0 }],
-			[0.42, { ...AIR, kneeN: 7, kneeF: 9, lean: 2 }],
-			[0.78, { ...AIR, kneeN: 9, kneeF: 12, lean: 2 }],
-			[0.84, { ...AIR, hipN: 1, kneeN: 13, kneeF: 15, lean: 3, toe: 0 }],
-			[0.91, { hipN: 0, kneeN: 44, hipF: -2, kneeF: 46, lean: 9, wide: 0.24 }],
-			[1, { hipN: -2, kneeN: 26, hipF: 2, kneeF: 28, lean: 5, wide: 0.22 }],
-		],
-		PUSH_ARMS,
-	),
-	0.36,
-	0.84,
-	12,
-	16,
-);
-// THE JUMPER LIBRARY (see jumpers.ts): every base under every release, and
+// THE JUMPER LIBRARY: every man's there is, the same going back from his man, and
 // each leaning off balance to his left and to his right - as an act's keys.
-const libraryShot = (
-	b: (typeof BASE_IDS)[number],
-	r: (typeof RELEASE_IDS)[number],
-): [number, Pose][] => {
-	const base = JUMPER_BASES[b];
-	return hung(
-		jumper(baseKeys(base), releaseKeys(JUMPER_RELEASES[r], base)),
-		base.off,
-		base.land,
-		base.curlN,
-		base.curlF,
-	);
-};
-type LibraryAnim = JumperAnim | `${JumperAnim}_L` | `${JumperAnim}_R`;
+// (Each made as somebody first shoots it: a game has a dozen or two of these - each
+// man his own - of a hundred, and all of them would be a third of every pose there
+// is, held everywhere a game is staged or drawn.)
 type LibraryAct = { kind: "act"; n: number; keys: [number, Pose][] };
-// (Each made as somebody first shoots it: a game has a dozen or two of these -
-// each man his own - of a hundred, and all of them were a third of every pose
-// there is, held everywhere a game is staged or drawn.)
 const shotLater = (make: () => [number, Pose][]): LibraryAct => {
 	let keys: [number, Pose][] | undefined;
 	return {
@@ -3317,94 +2980,62 @@ const shotLater = (make: () => [number, Pose][]): LibraryAct => {
 		},
 	};
 };
-const JUMPER_LIBRARY = Object.fromEntries(
-	BASE_IDS.flatMap((b) =>
-		RELEASE_IDS.flatMap((r) => {
-			const name = jumperAnim({ base: b, release: r });
-			const shot = shotLater(() => libraryShot(b, r));
+const JUMPER_LIBRARY = Object.fromEntries([
+	...FORM_IDS.flatMap((form) =>
+		[undefined, ...BACKS].flatMap((back) => {
+			const style = { form, back };
+			const name = jumperAnim(style);
+			const own = shotLater(() => shot(style));
 			return [
-				[name, shot],
-				[`${name}_L`, shotLater(() => leaning(shot.keys, 1))],
-				[`${name}_R`, shotLater(() => leaning(shot.keys, -1))],
+				[name, own],
+				[`${name}_L`, shotLater(() => leaning(own.keys, 1))],
+				[`${name}_R`, shotLater(() => leaning(own.keys, -1))],
 			];
 		}),
 	),
-) as Record<LibraryAnim, LibraryAct>;
-
-// A fadeaway: the same arms, but leaning back away from his man as he
-// rises, his legs out in front of him, landing a step back.
-const BACK = { plant: 0.3, toe: 1 };
-const FADEAWAY = jumper([
-	[0, { hipN: -2, kneeN: 34, hipF: 4, kneeF: 36, lean: 8, wide: 0.2 }],
-	[0.1, { hipN: 0, kneeN: 56, hipF: -2, kneeF: 58, lean: 11, wide: 0.22 }],
-	[0.24, { hipN: 6, kneeN: 18, hipF: 10, kneeF: 22, lean: -2, wide: 0.2 }],
-	[0.28, { hipN: 10, kneeN: 12, hipF: 16, kneeF: 20, lean: -5 }],
-	[0.36, { hipN: 20, kneeN: 18, hipF: 30, kneeF: 34, lean: -12, ...BACK }],
-	[0.5, { hipN: 26, kneeN: 22, hipF: 38, kneeF: 44, lean: -16, ...BACK }],
-	[0.7, { hipN: 24, kneeN: 23, hipF: 36, kneeF: 45, lean: -14, ...BACK }],
-	[
-		0.82,
-		{
-			hipN: 12,
-			kneeN: 18,
-			hipF: 20,
-			kneeF: 30,
-			lean: -7,
-			plant: 0.5,
-			toe: 0.6,
-		},
-	],
-	[0.87, { hipN: 2, kneeN: 16, hipF: 8, kneeF: 22, lean: -2 }],
-	[0.93, { hipN: -4, kneeN: 34, hipF: 10, kneeF: 38, lean: 2, wide: 0.24 }],
-	[1, { hipN: -4, kneeN: 28, hipF: 6, kneeF: 30, lean: 4, wide: 0.22 }],
-]);
-// The one-legged fade: the same lean back away from his man, but up off
-// the one foot, the knee on his shooting side driven up in front of him -
-// and down on the foot he went up off. (His arms just as the fadeaway's.)
-const FADE_ONE_LEG = jumper([
-	[0, { hipN: -2, kneeN: 34, hipF: 4, kneeF: 36, lean: 8, wide: 0.2 }],
-	[0.1, { hipN: 0, kneeN: 56, hipF: -2, kneeF: 58, lean: 11, wide: 0.22 }],
-	[0.24, { hipN: 16, kneeN: 32, hipF: 6, kneeF: 18, lean: -2, wide: 0.16 }],
-	[0.28, { hipN: 30, kneeN: 46, hipF: 8, kneeF: 14, lean: -6 }],
-	[0.36, { hipN: 52, kneeN: 74, hipF: 12, kneeF: 18, lean: -12, ...BACK }],
-	[0.5, { hipN: 60, kneeN: 82, hipF: 14, kneeF: 20, lean: -16, ...BACK }],
-	[0.7, { hipN: 56, kneeN: 80, hipF: 14, kneeF: 22, lean: -14, ...BACK }],
-	[
-		0.82,
-		{
-			hipN: 34,
-			kneeN: 56,
-			hipF: 10,
-			kneeF: 22,
-			lean: -7,
-			plant: 0.5,
-			toe: 0.6,
-		},
-	],
-	[0.87, { hipN: 14, kneeN: 32, hipF: 6, kneeF: 22, lean: -2 }],
-	[0.93, { hipN: -4, kneeN: 34, hipF: 10, kneeF: 38, lean: 2, wide: 0.24 }],
-	[1, { hipN: -4, kneeN: 28, hipF: 6, kneeF: 30, lean: 4, wide: 0.22 }],
-]);
-// A free throw: the same stroke off the floor - a bend of the knees, up
-// straight through them, the follow-through held.
-const SET_SHOT = jumper([
-	[0, { kneeN: 24, kneeF: 26, lean: 5, wide: 0.24 }],
-	[0.12, { kneeN: 44, kneeF: 46, lean: 9, wide: 0.24 }],
-	[0.3, { kneeN: 14, kneeF: 16, lean: 3, wide: 0.24 }],
-	[0.42, { kneeN: 4, kneeF: 6, lean: 0, wide: 0.24 }],
-	[0.75, { kneeN: 6, kneeF: 8, lean: 0, wide: 0.24 }],
-	[1, { kneeN: 10, kneeF: 12, lean: 1, wide: 0.24 }],
-]);
-// The same, a man who sits down deep into it first (the same as it goes:
-// see ownWay).
-const SET_SHOT_DEEP = jumper([
-	[0, { kneeN: 26, kneeF: 28, lean: 6, wide: 0.26 }],
-	[0.14, { kneeN: 62, kneeF: 64, hipN: 10, hipF: 10, lean: 15, wide: 0.28 }],
-	[0.3, { kneeN: 22, kneeF: 24, lean: 5, wide: 0.25 }],
-	[0.42, { kneeN: 4, kneeF: 6, lean: 0, wide: 0.24 }],
-	[0.75, { kneeN: 6, kneeF: 8, lean: 0, wide: 0.24 }],
-	[1, { kneeN: 10, kneeF: 12, lean: 1, wide: 0.24 }],
-]);
+	...LINE_IDS.map((id) => [
+		`jumper_line${id}`,
+		shotLater(() => lineKeys(id).map(([u, k]) => [u, shotPose(k)])),
+	]),
+]) as Record<
+	JumperAnim | `${Exclude<JumperAnim, LineAnim>}_${"L" | "R"}`,
+	LibraryAct
+>;
+// AT THE LINE, THE BALL GONE: his follow-through held till it gets there, and down -
+// out to his side, the elbow giving, not swung down straight out in front of him.
+const LINE_HELD = Object.fromEntries(
+	LINE_IDS.map((id) => [
+		`follow${id}`,
+		shotLater(() => {
+			const own = JUMPER_LIBRARY[`jumper_line${id}`].keys.at(-1)![1];
+			const held = shotPose(lineHeld(id));
+			return [
+				[0, own],
+				[0.3, held],
+				[0.7, { ...held, shN: held.shN - 6, wrN: held.wrN + 14 }],
+				[
+					0.86,
+					{
+						...held,
+						shN: 86,
+						elN: 64,
+						abN: 48,
+						wrN: -24,
+						shF: 30,
+						elF: 44,
+						abF: 30,
+						elbowN: 0,
+						elbowF: 0,
+					},
+				],
+				[1, P.ready],
+			];
+		}),
+	]),
+) as Record<`follow${(typeof LINE_IDS)[number]}`, LibraryAct>;
+// (One of them by another name, at the timing of a man with none of his own.)
+const stock = (form: FormId, T: JumperTiming = JUMPER) =>
+	shotLater(() => shot({ form }, T));
 
 // DRIBBLE MOVES - one bounce each, keyed through it: 0 the ball in the hand
 // it leaves, about 0.42 on the floor, 1 up in the other hand. Written for the
@@ -7282,20 +6913,10 @@ export const ANIMS = animsMade(() => ({
 		pose: (i) => runPose(i / 6, "closeout"),
 	},
 	...JUMPER_LIBRARY,
-	shoot: { kind: "act", n: 12, keys: JUMP_SHOT },
-	shootKick: { kind: "act", n: 12, keys: KICK_SHOT },
-	shootSplit: { kind: "act", n: 12, keys: SPLIT_SHOT },
-	shootPush: { kind: "act", n: 12, keys: PUSH_SHOT },
-	shootLeanL: { kind: "act", n: 12, keys: LEAN_L_SHOT },
-	shootLeanR: { kind: "act", n: 12, keys: LEAN_R_SHOT },
-	shootHigh: { kind: "act", n: 12, keys: HIGH_SHOT },
-	shootHighKick: { kind: "act", n: 12, keys: HIGH_KICK_SHOT },
-	shootHighSplit: { kind: "act", n: 12, keys: HIGH_SPLIT_SHOT },
-	shootQuick: { kind: "act", n: 12, keys: QUICK_SHOT },
-	shootQuickKick: { kind: "act", n: 12, keys: QUICK_KICK_SHOT },
-	shootQuickSplit: { kind: "act", n: 12, keys: QUICK_SPLIT_SHOT },
-	setShot: { kind: "act", n: 12, keys: SET_SHOT },
-	setShotDeep: { kind: "act", n: 12, keys: SET_SHOT_DEEP },
+	shoot: stock(18),
+	shootKick: stock(15),
+	shootSplit: stock(33),
+	setShot: JUMPER_LIBRARY.jumper_line0,
 	layup: {
 		kind: "act",
 		n: 10,
@@ -7529,8 +7150,8 @@ export const ANIMS = animsMade(() => ({
 		],
 	},
 	// A turnaround fadeaway: up and drifting back, legs out in front.
-	fade: { kind: "act", n: 12, keys: FADEAWAY },
-	fadeOne: { kind: "act", n: 12, keys: FADE_ONE_LEG },
+	fade: shotLater(() => shot({ form: 31, back: "back" }, JUMPER)),
+	fadeOne: shotLater(() => shot({ form: 31, back: "one" }, JUMPER)),
 	// Arms up and bent: the flex after a big finish.
 	flex: {
 		kind: "act",
@@ -11538,32 +11159,8 @@ export const ANIMS = animsMade(() => ({
 		pose: (i) => DANCE[i % DANCE.length]!,
 	},
 
-	// Holding the follow-through - arm up, wrist snapped down - until the
-	// ball gets there, then down.
-	follow: {
-		kind: "act",
-		n: 5,
-		keys: [
-			[0, SET_SHOT.at(-1)![1]],
-			[0.7, { ...SET_SHOT.at(-1)![1], shN: 140, elN: 10, wrN: -96 }],
-			// Down out to his side, the elbow giving - not swung down
-			// straight out in front of him.
-			[
-				0.86,
-				{
-					...SET_SHOT.at(-1)![1],
-					shN: 86,
-					elN: 64,
-					abN: 48,
-					wrN: -30,
-					shF: 30,
-					elF: 44,
-					abF: 30,
-				},
-			],
-			[1, P.ready],
-		],
-	},
+	...LINE_HELD,
+	follow: LINE_HELD.follow0,
 	// A slap of the hands with a teammate.
 	highFive: {
 		kind: "act",
@@ -21391,17 +20988,7 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	shoot: "shot",
 	shootKick: "shot",
 	shootSplit: "shot",
-	shootPush: "shot",
-	shootLeanL: "shot",
-	shootLeanR: "shot",
-	shootHigh: "shot",
-	shootHighKick: "shot",
-	shootHighSplit: "shot",
-	shootQuick: "shot",
-	shootQuickKick: "shot",
-	shootQuickSplit: "shot",
 	setShot: "shot",
-	setShotDeep: "shot",
 	fade: "shot",
 	fadeOne: "shot",
 	shotFake: "shot",
@@ -21466,8 +21053,7 @@ export const gripOf = (anim: AnimName): Grip =>
 // hard, another carries them low and loose; one runs tall, another leans on
 // into it, his shoulders rolling more or less with his stride - and down in
 // his stance, one sits right down in it, wide, another plays it taller -
-// each his own way, the same every game (by who he is, as his jumper - see
-// shotForm).
+// each his own way, the same every game (by who he is, as his jumper is).
 export type RunStyle = {
 	// His arms' swing, for a typical man's; how much more bent at the elbows
 	// (degrees); how far further out from his sides (degrees); how much more
@@ -21688,12 +21274,10 @@ export const styledRun = (q: Pose, anim: AnimName, s0: RunStyle): Pose => {
 	};
 };
 
-// Each man's own jumper, the same every game: most straight up and down,
-// some with a kick of the leg, some landing split (see KICK_SHOT).
-export const shotForm = (pid: number): AnimName => {
-	const x = Math.sin(pid * 91.7 + 13.1) * 43758.5453;
-	const r = x - Math.floor(x);
-	return r < 0.6 ? "shoot" : r < 0.8 ? "shootKick" : "shootSplit";
+// Each man's own jumper, with nothing of his ratings known, the same every game.
+export const shotWith = (pid: number): AnimName => {
+	const r = styleUnit(pid, 36);
+	return r < 0.4 ? "shoot" : r < 0.7 ? "shootKick" : "shootSplit";
 };
 // Each man's own way of going at the ball, the same every game: most poke
 // at it, some swipe up through it, some chop down on it.
@@ -21802,46 +21386,12 @@ export const laneWith = (pid: number): AnimName => {
 	const r = styleUnit(pid, 28);
 	return r < 0.78 ? "laneSet" : r < 0.93 ? "laneSetUp" : "laneSetHips";
 };
-// And his own stroke at the line: some sit down deep into it.
-export const setShotWith = (pid: number): AnimName =>
-	styleUnit(pid, 30) < 0.35 ? "setShotDeep" : "setShot";
-// HIS GUIDE HAND, once the ball is gone off the other (a jumper's, at the
-// line's): most keep it up a beat and let it down as they land; some drop
-// it to their side straight off; some hold both up through the landing.
-// (The ball's hand as the shot has it, so the shot goes where it goes.)
-const GUIDE_FROM = 0.62;
-const GUIDE_DOWN = { shF: 24, elF: 34, abF: 22, wrF: 0 };
-const GUIDE_UP = { shF: 142, elF: 22, abF: 10, wrF: -40 };
-const isJumper = (anim: AnimName): boolean =>
-	anim.startsWith("shoot") ||
-	anim === "setShot" ||
-	anim === "setShotDeep" ||
-	anim === "fade" ||
-	anim === "fadeOne";
-export const guideHand = (
-	q: Pose,
-	anim: AnimName,
-	phase: number,
-	pid: number,
-): Pose => {
-	if (phase <= GUIDE_FROM || !isJumper(anim)) {
-		return q;
-	}
-	const r = styleUnit(pid, 31);
-	const to = r < 0.3 ? GUIDE_DOWN : r > 0.8 ? GUIDE_UP : undefined;
-	if (!to) {
-		return q;
-	}
-	const x = Math.min(1, (phase - GUIDE_FROM) / 0.12);
-	const w = x * x * (3 - 2 * x);
-	return {
-		...q,
-		shF: q.shF + (to.shF - q.shF) * w,
-		elF: q.elF + (to.elF - q.elF) * w,
-		abF: q.abF + (to.abF - q.abF) * w,
-		wrF: q.wrF + (to.wrF - q.wrF) * w,
-	};
-};
+// And his own stroke at the line, and how he holds it there after.
+const lineOf = (pid: number) =>
+	LINE_IDS[Math.floor(styleUnit(pid, 30) * LINE_IDS.length)]!;
+export const setShotWith = (pid: number): LineAnim =>
+	`jumper_line${lineOf(pid)}`;
+export const followWith = (pid: number): AnimName => `follow${lineOf(pid)}`;
 // And his own one-handed dunk: some fling the free arm up.
 export const dunk1With = (pid: number): AnimName =>
 	styleUnit(pid, 32) < 0.4 ? "dunk1Wing" : "dunk1";
@@ -21930,7 +21480,8 @@ const WAYS: Partial<Record<AnimName, AnimName[]>> = {
 	headHands: ["headHip", "headDown"],
 	postUp: ["postUpSeal", "postUpTarget"],
 	laneSet: ["laneSetUp", "laneSetHips"],
-	setShot: ["setShotDeep"],
+	setShot: LINE_IDS.map((id) => `jumper_line${id}` as const),
+	follow: LINE_IDS.map((id) => `follow${id}` as const),
 	dunk1: ["dunk1Wing"],
 	thanks: ["thanksBoth"],
 	tomahawk: ["tomahawkTwo"],
@@ -22027,6 +21578,8 @@ export const ownWay = (anim: AnimName, pid: number, t0: number): AnimName => {
 			return laneWith(pid);
 		case "setShot":
 			return setShotWith(pid);
+		case "follow":
+			return followWith(pid);
 		case "dunk1":
 			return dunk1With(pid);
 		case "thanks":
@@ -22099,19 +21652,6 @@ export const protestWith = (pid: number, t: number): AnimName => {
 		? own
 		: PROTESTS[Math.floor(((r - 0.6) / 0.4) * PROTESTS.length)]!;
 };
-// And his arms through it: a high release, or a quick one (see HIGH_ARMS),
-// over those legs of his.
-export type ShotArms = "high" | "quick";
-export const shotWith = (pid: number, arms?: ShotArms): AnimName => {
-	const legs = shotForm(pid);
-	if (arms === undefined) {
-		return legs;
-	}
-	const k =
-		legs === "shootKick" ? "Kick" : legs === "shootSplit" ? "Split" : "";
-	return `shoot${arms === "high" ? "High" : "Quick"}${k}` as AnimName;
-};
-
 // A basketball's radius, feet.
 const BALL_RADIUS = 0.39;
 // (Where the top of a bounce has the ball under his wrist, of how long his
@@ -22174,15 +21714,18 @@ const PALM_THICK = 0.016;
 const PADS_AT = 0.072;
 const OFF_TIPS = 0.9;
 // His elbow and his wrist where it starts up his fingers, and where it is
-// off them (degrees bent - see jumpers.ts, SET_SHOT).
+// off them (degrees bent - his elbow with that much of it to go: off film, he lets
+// it go with his arm not quite straight).
 const ROLLS_FROM = 60;
-const ROLLS_TO = 14;
+const ROLLS_TO = 28;
+const ELBOW_LEFT = 6;
 const offFingers = (q: Pose): number => {
 	const x = Math.min(
 		1,
 		Math.max(
 			0,
-			(ROLLS_FROM - Math.max(q.elN, q.wrN)) / (ROLLS_FROM - ROLLS_TO),
+			(ROLLS_FROM - Math.max(q.elN - ELBOW_LEFT, q.wrN)) /
+				(ROLLS_FROM - ROLLS_TO),
 		),
 	);
 	return x * x * (3 - 2 * x);
@@ -22491,11 +22034,7 @@ export const holdBetween = (
 		const z = ball.u - nu * out + sgn * h * xu;
 		return putHand(
 			arm,
-			v3(
-				f + (end.f - f) * on,
-				s + (end.s - s) * on,
-				z + (end.u - z) * on,
-			),
+			v3(f + (end.f - f) * on, s + (end.s - s) * on, z + (end.u - z) * on),
 		);
 	};
 	return {
@@ -22737,8 +22276,17 @@ export const holdBall = (
 
 // Where the ball is on his fingers that far through a shot (`at`, 0 to 1) -
 // a typical player's: in front of him, to his left, up from his feet.
-export const releaseAt = (anim: AnimName, at: number, b = bodyOf()): V3 =>
-	holdBall(b, poseAt(anim, at), anim).ball;
+// (And round as far as he is turned for it - see shotTurn - as the hoop is ahead.)
+export const releaseAt = (anim: AnimName, at: number, b = bodyOf()): V3 => {
+	const { ball } = holdBall(b, poseAt(anim, at), anim);
+	if (!isJumperAnim(anim)) {
+		return ball;
+	}
+	const turn = (shotTurn(anim, at) * Math.PI) / 180;
+	const c = Math.cos(turn);
+	const s = Math.sin(turn);
+	return v3(ball.f * c - ball.s * s, ball.f * s + ball.s * c, ball.u);
+};
 
 // The dribbling hand through one bounce: on the ball at the top (0),
 // pushing it down until it leaves him, then back up to meet it (1). With the

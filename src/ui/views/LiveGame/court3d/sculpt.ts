@@ -110,6 +110,7 @@ import {
 	type Skeleton,
 	type V3,
 	wristTo,
+	waysOf,
 } from "./poses.ts";
 import {
 	BRACE_TOP,
@@ -1976,6 +1977,7 @@ const RELAXED = new Set<string>([
 	"hurtArm",
 	"fall",
 	"follow",
+	...waysOf("follow"),
 	"screenWide",
 ]);
 // How far a thigh is from upright (0, upright, to 1, level) before the leg
@@ -2234,19 +2236,9 @@ const IN_PLAY = new Set<string>([
 	"screenChest",
 	"screenWide",
 	"setShot",
-	"setShotDeep",
 	"shimmy",
 	"shoot",
-	"shootHigh",
-	"shootHighKick",
-	"shootHighSplit",
 	"shootKick",
-	"shootLeanL",
-	"shootLeanR",
-	"shootPush",
-	"shootQuick",
-	"shootQuickKick",
-	"shootQuickSplit",
 	"shootSplit",
 	"shotFake",
 	"shotFakeBig",
