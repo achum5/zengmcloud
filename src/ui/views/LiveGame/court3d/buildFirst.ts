@@ -1,5 +1,5 @@
 import { detailAt, onDetailChange } from "./detail.ts";
-import { aheadTrial } from "./far/trial.ts";
+import { aheadRoom } from "./far/room.ts";
 import { onWorkersUp, workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
 import { logLine } from "./runLog.ts";
@@ -36,7 +36,7 @@ import { makeRoom } from "./trial.ts";
 // it (see detail.ts: none of it kept) - and whether a builder was up beside
 // the picture: no room for the two at once (see above) - or several games'
 // pictures: one at a time then, for a day (see severalGames.ts) - or its frames
-// worked out on a thread of their own: on the page's, for a day (far/trial.ts).
+// worked out on a thread of their own: on the page's, for a day (far/room.ts).
 const UP_KEY = "court3dUp";
 // (What builds before 2026-12-20 kept of a phone found to have run out:
 // read no more, and taken off the device once.)
@@ -82,7 +82,7 @@ const lookForGone = () => {
 			if (several) {
 				twoGames.noRoom();
 			} else if (note.ahead) {
-				aheadTrial.noRoom();
+				aheadRoom.none();
 			} else if (note.building) {
 				besideRoom.none();
 			}
