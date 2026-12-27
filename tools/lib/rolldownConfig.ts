@@ -7,6 +7,7 @@ import { jsonUrlsDefine, type JsonHashes } from "./jsonUrls.ts";
 import blacklist from "rollup-plugin-blacklist";
 import { visualizer } from "rollup-plugin-visualizer";
 import { entryAlone } from "./rolldownPlugins/entryAlone.ts";
+import { dataFiles } from "./rolldownPlugins/dataFiles.ts";
 import { headsMade } from "./rolldownPlugins/headsMade.ts";
 import { keepOut } from "./rolldownPlugins/keepOut.ts";
 import { loopsApart } from "./rolldownPlugins/loopsApart.ts";
@@ -108,6 +109,7 @@ export const rolldownConfig = (
 	} else if (envOptions.nodeEnv === "production") {
 		plugins.push(
 			blacklist(envOptions.blacklistOptions),
+			dataFiles(FOLDER),
 			loopsApart(),
 			modulepreload(envOptions.onModulepreloadFilenames),
 		);
@@ -130,15 +132,7 @@ export const rolldownConfig = (
 				envOptions.nodeEnv === "production"
 					? `${name}-${envOptions.versionNumber}.js`
 					: `${name}.js`,
-			// (The players' mesh on its own, so it is never fetched ahead of
-			// its being wanted - see src/ui/views/LiveGame/court3d/meshBody.ts
-			// and buildSw.ts. And his coarser bodies in each pair of street
-			// clothes: see streetLods.ts.)
-			chunkFileNames: (chunk) =>
-				chunk.name === "bodyMesh.data" ||
-				chunk.facadeModuleId?.includes("/streetLods/")
-					? `${name}-mesh-[hash].js`
-					: `${name}-chunk-[hash].js`,
+			chunkFileNames: `${name}-chunk-[hash].js`,
 			dir: path.join("build", FOLDER),
 			sourcemap: true,
 			externalLiveBindings: false,
