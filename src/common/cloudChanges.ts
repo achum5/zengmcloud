@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2317,
+		date: "2026-12-27",
+		text: "In 3D games, a made shot no longer shoots across the court after it goes through the hoop. The ball drops out of the net, bounces and slows down the way a real one does, and the player taking it out goes and gets it where it really is.",
+	},
+	{
 		n: 2316,
 		date: "2026-12-27",
 		text: "The opening tip in 3D games is redone to look like a real one. The referee tosses the ball straight up between the two centers, they jump and one of them really tips it, and it goes back to a teammate who comes to meet it. The other players line up around the circle and behind it the way NBA teams do, and everybody gets moving once it is tipped. Overtime tips too.",
