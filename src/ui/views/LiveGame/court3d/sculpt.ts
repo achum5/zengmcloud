@@ -2375,6 +2375,9 @@ const gripFor = (
 	q?: Pose,
 	raised = false,
 ): Grip => {
+	if (st.grips) {
+		return st.grips[which === "R" ? 0 : 1];
+	}
 	// (With an act's arms, on the move: that act's hands - see evaluate.ts
 	// ArmPose `as`.)
 	const on = st.arm;

@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2330,
+		n: 2331,
 		date: "2026-12-27",
 		text: "Defenders in 3D games now play to their ratings. A good one reacts sooner and stays in front of his man more often, and a weak one gets beaten more. When a layup or dunk goes in you can often see why: a defender watched the ball and lost his man, or the help came late, and weak defenders make those mistakes more often. Results don't change.",
+	},
+	{
+		n: 2330,
+		date: "2026-12-27",
+		text: "Players move more smoothly through floaters, hook shots and falls in 3D games: a man knocked down after a floater or layup no longer snaps around in an instant, the off hand no longer whips away from the ball on a hook, his foot no longer jumps as he turns and goes up, and his arm comes down after a shot as quickly as a real player's.",
 	},
 	{
 		n: 2329,

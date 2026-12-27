@@ -4,6 +4,7 @@ import type { Body } from "../court3d/poses.ts";
 import { dress, inCloth } from "../court3d/crew.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { gridironState } from "./gridiron.ts";
+import type { ChainMan } from "./chains.ts";
 import type { FieldKit } from "./kit.ts";
 import { loopRate, moveKind } from "./poses.ts";
 import { type FieldPlayerState, liftOfMan } from "./sprite.ts";
@@ -56,6 +57,28 @@ export const cap = (
 // An official's: black, its piping white - the referee's the other way round.
 export const officialCap = (referee: boolean) =>
 	referee ? cap("#f2f2ef", "#16161a") : cap("#16161a", "#f2f2ef");
+
+// THE CHAIN CREW: a white shirt under a bright vest - the man with the box in
+// red - black trousers, a black cap.
+export const chainDress = (
+	c: ChainMan,
+): Pick<Look, "kit" | "gear" | "outfit" | "champCap"> => {
+	const worn = dress(
+		c === "box" ? "#c4202b" : "#f4581c",
+		DARK,
+		{ sleeves: "long", trousers: true, plain: true },
+		"#141416",
+	);
+	return {
+		...worn,
+		outfit: {
+			...worn.outfit,
+			street: { top: "vest", bottom: "jeans", bottomStyle: "chinos" },
+			under: "#f2f2ef",
+		},
+		champCap: cap("#16161a", "#16161a"),
+	};
+};
 
 // How long a picture of him is good for (ms of the game's): stood or sat there,
 // till he turns or is at something else; clapping, jumping, on his way
