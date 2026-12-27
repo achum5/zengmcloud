@@ -327,9 +327,8 @@ type DeepJob = {
 	// (Whether before any other, which it may turn out to be while it waits its
 	// turn: see closeHead.)
 	turn?: { first: boolean };
-	// (Made only to be kept on the device: once nothing is being built - see
-	// wholeAhead, headAhead - or beside it, see smallAhead.)
-	ahead?: "idle" | "beside";
+	// (Made only to be kept on the device: see wholeAhead, headAhead.)
+	ahead?: boolean;
 	// (Where it is kept, once that is known; looked for there, and not there.)
 	place?: HeadPlace;
 	looked?: boolean;
@@ -386,16 +385,13 @@ const rankOf = (j: DeepJob) => (j.turn?.first ? 0 : j.rank);
 const isCast = (j: DeepJob) => !!j.ask.castOnly;
 const firstJob = (casts: boolean, held = false) => {
 	let best: DeepJob | undefined;
-	// (Made beside a game being built, the heads' worker up already - but not
-	// before the casts it is up for: see smallAhead.)
-	const castsLeft = [...deepJobs, ...going].some((j) => isCast(j) && !j.ahead);
 	for (const j of deepJobs) {
 		if (
 			isCast(j) !== casts ||
 			j.signal?.aborted ||
 			(holds > 0 && !casts && rankOf(j) > 0) ||
-			(held && !j.turn?.first && (castsLeft || j.ahead !== "beside")) ||
-			(j.ahead === "idle" && (buildingNow() || (casts && headsAheadHeldNow())))
+			(held && !j.turn?.first) ||
+			(j.ahead && (buildingNow() || (casts && headsAheadHeldNow())))
 		) {
 			continue;
 		}
@@ -557,11 +553,7 @@ const begin = (job: DeepJob) => {
 			going.delete(job);
 			job.resolve(deep);
 			deepNext();
-			if (
-				going.size === 0 &&
-				!deepJobs.some((j) => j.ahead === "beside") &&
-				(deepJobs.length === 0 || heldHere())
-			) {
+			if (going.size === 0 && (deepJobs.length === 0 || heldHere())) {
 				headsDone();
 			}
 		});
@@ -585,12 +577,7 @@ const made = async (job: DeepJob): Promise<HeadDeep | undefined> => {
 	deepMade += 1;
 	if (!cast) {
 		nextAt =
-			performance.now() +
-			(job.ahead === "beside"
-				? READ_GAP_MS
-				: waitedOn > 0 && job.rank === 0
-					? 0
-					: HEAD_GAP_MS);
+			performance.now() + (waitedOn > 0 && job.rank === 0 ? 0 : HEAD_GAP_MS);
 	}
 	// (Kept as it was made, before anything here touches it.)
 	if (deep && place) {
@@ -629,9 +616,6 @@ const withClose = (
 	if (job.near === "whole" && job.rank <= 1 && place) {
 		wholeAhead(job);
 	}
-	if (job.near === "small" && job.rank === 0 && place) {
-		smallAhead(job);
-	}
 	return cast;
 };
 const pushJob = (job: DeepJob) => {
@@ -667,8 +651,8 @@ const closeHead = async (
 			ask,
 			far: false,
 			turn,
-			// (Looked for again as its turn comes: made ahead by then, maybe.)
 			place,
+			looked: true,
 			resolve,
 		});
 	});
@@ -691,31 +675,7 @@ const wholeAhead = ({
 		ask,
 		signal,
 		far: false,
-		ahead: "idle",
-		resolve: () => undefined,
-	});
-};
-// AND ON A PHONE, THE SMALL ONE OF WHO STARTS: the pregame show goes from one of
-// them to the next, close, some seconds apart. Made only as each came up, the
-// heads' worker was started afresh for every one of them - six times in twenty
-// seconds, its code read and made again each time, beside the game's builder at
-// its most: a spike of 40 MB and more (2026-12-27). So they are made one after
-// another as the casts are done, by the worker that is up, and kept on the
-// device; as each is close, his is read back.
-const smallAhead = ({
-	ask: { castOnly: _, ...ask },
-	signal,
-}: Pick<DeepJob, "ask" | "signal">) => {
-	if (signal?.aborted) {
-		return;
-	}
-	pushJob({
-		rank: 2,
-		at: deepAsked++,
-		ask,
-		signal,
-		far: false,
-		ahead: "beside",
+		ahead: true,
 		resolve: () => undefined,
 	});
 };
@@ -828,7 +788,7 @@ export const headAhead = (
 			at: deepAsked++,
 			ask: askOf(face, colors, { cast: true }),
 			far: false,
-			ahead: "idle",
+			ahead: true,
 			resolve: () => resolve(),
 		});
 	});
