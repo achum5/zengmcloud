@@ -1724,7 +1724,10 @@ describe("on through the catch", () => {
 					];
 					// Borrow from the final run without moving takeoff or
 					// losing the cut pace, with either endpoint encoding.
-					for (const cut of [1050, 1100]) {
+					// Possession can pin a launch from rest just as tightly.
+					for (const [cut, initial] of [[1050, v0], [1100, v0], [1050, 0]] as const) {
+						ball[0]!.t0 = initial ? 0 : 500;
+						split[0]!.v0 = initial;
 						split[0]!.t1 = cut;
 						split[1]!.t0 = cut;
 						const partial = fit(structuredClone(split));
@@ -1732,6 +1735,7 @@ describe("on through the catch", () => {
 						marked[0]!.v1 = v0;
 						assert.deepEqual(partial, fit(marked));
 						const [lead, stride] = partial;
+						assert.strictEqual(lead!.v0, initial);
 						assert.strictEqual(lead!.t0, 500);
 						assert.strictEqual(lead!.t1, stride!.t0);
 						assert.strictEqual(stride!.t1, 1830);
@@ -1742,6 +1746,7 @@ describe("on through the catch", () => {
 							assert.isAtMost(runShape(8, seconds, leg.v0, leg.v1).vc, 18);
 						}
 					}
+					ball[0]!.t0 = 0;
 					assert.isBelow(runShape(8, 0.6, v0, v0).vc, runShape(8, 0.6, v0).vc);
 				}
 				// Include markers just before the 400 ms approach lookback.

@@ -3368,12 +3368,13 @@ export const throughJumpers = (
 				const approach = withCutSpeed(drive, index);
 				const lead = driveLead(tr, index, approach, start);
 				if (lead) {
-					// A pinned moving start can leave the incoming cut over
+					// A possession boundary or moving start can leave the incoming cut over
 					// the cap even when the final run has time to spare.
 					// Delay only the cut, checking both paths up to takeoff.
-					if (!pullUp && !lead.fromRest && lead.earliest > drive.t0 &&
+					if (!pullUp && lead.earliest > drive.t0 &&
 						approach.v0 && !drive.steady && drive.face === undefined &&
-						!pinned(tr.acts, c, drive.t0, off) && !lead.fit(drive.t0, 1)) {
+						!pinned(tr.acts, c, drive.t0, off) && !lead.fit(drive.t0, 1) &&
+						(!lead.fromRest || !lead.fit(drive.t0, 1, "compress"))) {
 						const latest = Math.min(lead.earliest, ball[b + 1]!.t0,
 							off - 1000 * len(drive) / TOP_RUN);
 						if (latest > drive.t0) {
