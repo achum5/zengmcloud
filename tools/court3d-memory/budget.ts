@@ -557,7 +557,7 @@ const logOf = (page: Page): Promise<Run3d[]> =>
 
 // (A clean-up of all of the page's memory, asked of WebKit's inspector -
 // what is still held after it is held, not garbage yet to go.)
-const cleanUp = async (page: Page) => {
+const inspector = (page: Page) => {
 	const impl = (
 		page as unknown as {
 			_connection?: { toImpl?: (p: unknown) => unknown };
@@ -565,15 +565,27 @@ const cleanUp = async (page: Page) => {
 	)._connection?.toImpl?.(page) as
 		| { delegate?: { _session?: { send: (m: string) => Promise<unknown> } } }
 		| undefined;
-	await impl?.delegate?._session?.send("Heap.gc");
+	return impl?.delegate?._session;
 };
-const tryNet = async (page: Page) => {
-	const impl = (page as any)._connection?.toImpl?.(page);
-	await impl.delegate._session.send("Network.disable");
-	for (const [, s] of impl.delegate._workers?._workerSessions ?? []) {
-		await s.send("Network.disable").catch((e: unknown) => say(String(e)));
+const cleanUp = async (page: Page) => {
+	await inspector(page)?.send("Heap.gc");
+};
+
+// WEBKIT'S INSPECTOR KEEPS A COPY OF EVERY FILE THE PAGE AND ITS WORKERS
+// FETCH, in the tab's own memory, for whoever asks to see it - Playwright has
+// it do so. Nobody's phone does. It went up all through a game: each builder
+// started had the 3D's scripts kept once more, so the further a machine got
+// with a game's parts the more the same build "held" (52 MB of it at 115 s of
+// a game, the tab's memory read page by page, 2026-12-27: much of why one
+// build read 713 and 773 in two games of one deploy). So it is told not to
+// while a game is on: what it has kept goes with it. (Playwright waits on
+// what it hears of the network as a page is opened: on again for that.)
+const keepsCopies = async (page: Page, on: boolean) => {
+	const to = inspector(page);
+	if (!to) {
+		throw new Error("no way to WebKit's inspector: its copies would count");
 	}
-	say("NET OFF");
+	await to.send(on ? "Network.enable" : "Network.disable");
 };
 
 const run = async (
@@ -644,6 +656,7 @@ const run = async (
 	await goTo(page, `${URL0}/l/1/daily_schedule`);
 	await sleep(10_000);
 	await clearNotes(page);
+	await keepsCopies(page, false);
 	// (The button that says just that: a night's stories say "to watch" too.)
 	await page
 		.locator("button:visible")
@@ -653,15 +666,9 @@ const run = async (
 	const gameAt = Date.now();
 	say(`${stamp()} a game watched`);
 	let lastSay = 0;
-	let netOff = false;
 	while (Date.now() - gameAt < gameSecs * 1000) {
 		await sleep(2000);
 		const s = (Date.now() - gameAt) / 1000;
-		if (process.env.NET_OFF && !netOff && s > Number(process.env.NET_OFF)) {
-			netOff = true;
-			await tryNet(page).catch((e) => say(String(e)));
-			console.log("NETOFF", Date.now() / 1000);
-		}
 		if (s - lastSay >= 20) {
 			lastSay = s;
 			say(`${stamp()} game +${Math.round(s)} s: tab ${Math.round(tabMb())} MB`);
@@ -680,9 +687,11 @@ const run = async (
 			},
 			opt("length", "medium"),
 		);
+		await keepsCopies(page, true);
 		await goTo(page, `${URL0}/l/1/daily_schedule/${opt("night", "2026/2")}`);
 		await sleep(8000);
 		await clearNotes(page);
+		await keepsCopies(page, false);
 		await page
 			.getByRole("button", { name: /play the recap/i })
 			.first()
@@ -1052,6 +1061,9 @@ const report = (file: string): boolean => {
 // 1501 at the plain 3D of 1740 and 1780, WebKit's own 602 and 450 - 819 and
 // 1051 left out, so 920 and 730. (Its rest built beside its picture, as every
 // phone does since: 571-597 and 625-657 over four runs in a row.)
+// Down again by what WebKit's inspector kept, as that was left out in its turn
+// (2026-12-27, see keepsCopies), no looser than they were: some 50 MB of the
+// plain 3D's, 35 of the building's. 920 and 730 till then.
 export const PLAIN_LINES = {
 	card: 92,
 	canvases: 50,
@@ -1059,8 +1071,8 @@ export const PLAIN_LINES = {
 	heads: PHONE_PAGE_MB.heads,
 	staged: 40,
 	counted: 185,
-	"own building": 920,
-	"own plain 3D": 730,
+	"own building": 885,
+	"own plain 3D": 680,
 } as const;
 // (Where WebKit's own can't be told apart - see ownMb: the whole tab, this
 // machine's graphics and all, on the lines it had before.)
@@ -1160,7 +1172,7 @@ const reportPlain = (file: string): boolean => {
 // The gate: a league set up if there is none yet, a game watched (--game,
 // 150 s - no recap), judged on the line.
 const gate = async () => {
-	// (Before anything loads Playwright: it reads what to log once.)
+	// (Before anything loads Playwright: it reads what it is to log only then.)
 	hearGcs();
 	if (!existsSync(BASE)) {
 		await setup();

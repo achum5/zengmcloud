@@ -15,7 +15,7 @@ import type { RolldownPlugin } from "rolldown";
 // So import("./x.data.ts") here is a fetch of the same exports as JSON. (Not
 // in tests or in development, where it is the file itself: the same either
 // way.)
-const ASKED = /\bimport\(\s*(["'])([^"'\n]+\.data\.ts)\1\s*\)/g;
+const ASKED = /\bimport\(\s*(["'])([^\n"']+\.data\.ts)\1\s*\)/g;
 
 export const dataFile = (name: string, exports: Record<string, unknown>) => {
 	const json = JSON.stringify(exports);
