@@ -567,6 +567,14 @@ const cleanUp = async (page: Page) => {
 		| undefined;
 	await impl?.delegate?._session?.send("Heap.gc");
 };
+const tryNet = async (page: Page) => {
+	const impl = (page as any)._connection?.toImpl?.(page);
+	await impl.delegate._session.send("Network.disable");
+	for (const [, s] of impl.delegate._workers?._workerSessions ?? []) {
+		await s.send("Network.disable").catch((e: unknown) => say(String(e)));
+	}
+	say("NET OFF");
+};
 
 const run = async (
 	outFile = opt("out", path.join(DIR, "run.json")),
@@ -645,9 +653,15 @@ const run = async (
 	const gameAt = Date.now();
 	say(`${stamp()} a game watched`);
 	let lastSay = 0;
+	let netOff = false;
 	while (Date.now() - gameAt < gameSecs * 1000) {
 		await sleep(2000);
 		const s = (Date.now() - gameAt) / 1000;
+		if (process.env.NET_OFF && !netOff && s > Number(process.env.NET_OFF)) {
+			netOff = true;
+			await tryNet(page).catch((e) => say(String(e)));
+			console.log("NETOFF", Date.now() / 1000);
+		}
 		if (s - lastSay >= 20) {
 			lastSay = s;
 			say(`${stamp()} game +${Math.round(s)} s: tab ${Math.round(tabMb())} MB`);
@@ -1146,6 +1160,8 @@ const reportPlain = (file: string): boolean => {
 // The gate: a league set up if there is none yet, a game watched (--game,
 // 150 s - no recap), judged on the line.
 const gate = async () => {
+	// (Before anything loads Playwright: it reads what to log once.)
+	hearGcs();
 	if (!existsSync(BASE)) {
 		await setup();
 	}
