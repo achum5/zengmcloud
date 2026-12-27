@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2296,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: players standing around are calmer. They were shuffling their feet half again as often as real players do; now a planted foot stays put as long as a real player's does while his weight moves over it, and they step only as often as in real game film.",
+	},
+	{
 		n: 2295,
 		date: "2026-12-26",
 		text: "3D Movement from Film (Test), still off by default: players set screens the way real ones do, learned from 43 screens in real game film, and defenders get around them the same way. Knees give on every landing and push off on every jump instead of stopping dead, walking players no longer lift their feet too high, they bend down to a loose ball instead of dropping to it, and a hand no longer folds up beside the head when somebody is close.",

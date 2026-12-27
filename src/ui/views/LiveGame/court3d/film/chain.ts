@@ -1076,12 +1076,13 @@ const tidy = (d: Uint8Array): void => {
 // then up: a step on its way sooner, a man stood where he is with small steps
 // after himself, a foot at a time.
 export const STAYS = {
-	off: 0.6,
-	// (Or, his weight going over it, as long as his hips are no further off it
+	off: 0.8,
+	// (Or, his weight going over it, as long as his hips are no further off it -
+	// 1 man in 20 stood on film has them so far off a foot -
 	// than this, or than so much more than they are as filmed: so far on, all told.)
-	reach: 1.4,
-	more: 0.2,
-	far: 1.8,
+	reach: 1.7,
+	more: 0.35,
+	far: 2.4,
 	// (And no further than his leg goes, up on his toes, his hips let down so
 	// much for it: see oneDown.)
 	down: 0.1,
@@ -1089,7 +1090,7 @@ export const STAYS = {
 	// so much further up: see notDrawn.)
 	drawn: 0.06,
 	heel: 0.15,
-	turn: 0.9,
+	turn: 1.2,
 	// (Up on its toes, less flat on the floor than so much: that far. And at
 	// least so long down, half frames; a step after himself so long, looked for
 	// so far back; and a stand from so long on.)
