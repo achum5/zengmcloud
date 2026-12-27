@@ -221,8 +221,19 @@ export const passFor = (
 	return w > 0 ? { film: best, turn: (turn * 180) / Math.PI, w } : undefined;
 };
 
-// (Over so many frames into it and out of it.)
+// (Over so many frames into it and out of it: his arms are up and out on it, and
+// down by him or on the ball either side - real men bring them there no quicker.
+// What film there is after it stops mostly a third of a second on: he slows to a
+// stop on the last STOPS frames of that, his arms on their way down by then.)
 const EASE = 4;
+const INTO = 8;
+const OUT_OF = 9;
+const LONGER = 5;
+const STOPS = 2;
+const filmOn = (p: PassFilm, x: number): number => {
+	const u = Math.min(2 * STOPS, x - p.after + STOPS);
+	return u <= 0 ? x : p.after - STOPS + u - (u * u) / (4 * STOPS);
+};
 // (As far round as his chest goes over his hips, degrees.)
 const TWIST = 45;
 const FREE = 18;
@@ -230,7 +241,8 @@ const FREE = 18;
 const UPRIGHT = 30;
 // How much that pass has his arms, `x` frames of film on from it.
 export const passShare = (p: PassFilm, x: number): number =>
-	smooth((x + p.before) / EASE) * smooth((p.after - x) / EASE);
+	smooth((x + p.before) / Math.min(INTO, p.before)) *
+	smooth((p.after + LONGER - x) / OUT_OF);
 // (`till`: over by then, whatever film there is - into his shot, on film of one
 // that has his arms from there on. `turn`: his chest so much further round to
 // his left than that man's, degrees.)
@@ -284,7 +296,7 @@ export const passesOver = (
 		ONE.fill(0, PASS_A, PASS_B);
 		ONE[AT.lean] = 0;
 		const from = p.film - p.before;
-		const by = p.before + p.at + x - at;
+		const by = p.before + p.at + filmOn(p, on);
 		addFilm(lib, from, by, PASS_A, PASS_B, 1, ONE);
 		addFilm(lib, from, by, AT.lean, AT.lean + 1, 1, ONE);
 		ONE[AT.twist] = Math.max(-TWIST, Math.min(TWIST, ONE[AT.twist]! + turn));
