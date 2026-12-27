@@ -49,7 +49,9 @@ test("up on a man in front of him, stood with it, he turns side on to him", () =
 	});
 	const body = bodyOf();
 	const STEP = 50;
-	const PACE = 150;
+	// (Over long enough that his weight going over and back with the ball, his
+	// feet where they are, isn't him going anywhere - see moves/thrown.ts.)
+	const PACE = 400;
 	// Round away from his man (degrees: the ball on the far side positive),
 	// his hips and his shoulders; his head round from his shoulders (back
 	// toward the man negative).

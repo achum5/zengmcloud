@@ -445,6 +445,7 @@ import {
 	runTo,
 	upPace,
 } from "./runOut.ts";
+import { throwsHisWeight } from "./moves/thrown.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
 import { clipTill, PUT_MS } from "./withinShot.ts";
 import {
@@ -841,6 +842,9 @@ export type Nudge = {
 	dx: number;
 	dy: number;
 	ramp?: number;
+	// His own weight, thrown over that way and back to take the ball across, and
+	// how hard (0 to 1: see moves/thrown.ts) - not a step aside.
+	thrown?: number;
 };
 // Acts with nothing on the ball that can be cut down to a moment (see
 // finish).
@@ -3097,16 +3101,17 @@ const MISS_DOWN: readonly (readonly [number, number])[] = [
 const fallMs = (feet: number): number =>
 	1000 * Math.sqrt((2 * Math.max(0, feet)) / UP_G);
 // When each part of his move comes (ms from when he gathers it), a dunk he
-// `hangs` on or not, loaded for `loads` and `up` till it is thrown down.
+// `hangs` on or not, loaded for `loads` and `up` till it is thrown down, `from`
+// that high up (feet: his own jump, a tall man's a small one and soon over).
 type DunkClock = readonly (readonly [number, number])[];
 const dunkClock = (
 	loads: number,
 	up: number,
 	hangs: boolean,
-	leap: number,
+	from: number,
 ): DunkClock => {
 	const slam = loads + up;
-	const lands = slam + fallMs(leap);
+	const lands = slam + fallMs(from);
 	return [
 		[0, 0],
 		[DUNK_OFF, loads],
@@ -24225,16 +24230,17 @@ class Director {
 	): DunkClock {
 		const lob = how === "lob";
 		const at = lob ? 0 : Math.round(t);
+		const needs =
+			dunkLeapOf(inchesOf(this.rated.get(shooter)?.hgt)) + leap - DUNK_LEAP;
 		const { loads, up } = dunkUp({
 			one,
 			show: how === "show",
 			lob,
 			pace: lob ? 0 : this.paceInto(shooter, t),
-			needs:
-				dunkLeapOf(inchesOf(this.rated.get(shooter)?.hgt)) + leap - DUNK_LEAP,
+			needs,
 			draw: [hash01(shooter * 43 + 17, at), hash01(shooter * 47 + 19, at)],
 		});
-		return dunkClock(loads, up, hangs, leap);
+		return dunkClock(loads, up, hangs, needs);
 	}
 
 	private layupFor(shooter: number, t: number, plan: ShotPlan): FinishName {
@@ -45430,6 +45436,11 @@ const playedOut = (
 		// what he goes into off it.)
 		backToTheBasket(tl, level, from, laid.goesOn ? tl.end : undefined);
 		delete tl.posts;
+		// (His weight over with the ball each time he takes it across: see
+		// moves/thrown.ts.)
+		if (step && possession) {
+			throwsHisWeight(tl, (pid) => level(pid, ["drb"]), from);
+		}
 		// (Who goes up at each shot, by where they all are now: nobody from way
 		// off it, everybody right there. And a hand up on the way out at a man
 		// who has just caught it.)

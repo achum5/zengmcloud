@@ -3186,7 +3186,7 @@ const ontoHisSide = (
 };
 
 // UP AT THE RIM OFF HIS RUN, HE FLIES ON AS HE LEFT THE FLOOR. A finish at
-// the rim - a dunk, a layup - goes up off the run in to it, and once his
+// the rim - a dunk, a layup, a floater - goes up off the run in to it, and once his
 // feet leave the floor nothing he does speeds him up or slows him: from his
 // take-off (the act's jump) to the moment it leaves his hands, on the spot
 // the director has it go up from, he goes in a straight line at one pace -
@@ -3206,11 +3206,12 @@ const ontoHisSide = (
 const FLY_LEAST = 0.6;
 const FLY_MOST = 0.9;
 const FLY_STILL = 1.5;
-// (Coming in at a sprint to throw it down, no more than this over what they
-// kept at the middle of them, ft/s: not through the rim at the pace of a man
-// running by under it, no hand that could stay on it. And to hang on it, no faster
-// than it holds him - see the director's dunkTravel: up to it off a harder
-// plant, or he swings on by under it with his hand still up there.)
+// (Coming in at a sprint, no more than this over what they kept at the middle
+// of them, ft/s: not through the rim at the pace of a man running by under it,
+// no hand that could stay on it; and up for a floater, pulled up short of the
+// big man, no more than that middle. To hang on it, no faster than it holds
+// him - see the director's dunkTravel: up to it off a harder plant, or he
+// swings on by under it with his hand still up there.)
 const FLY_OVER = 1.8;
 const FLY_HANGS = 9;
 // (His pace read this long before he goes up, over this long - ms.)
@@ -3229,6 +3230,7 @@ export const flightOf = (
 	air: number,
 	way?: Pt,
 	hangs = false,
+	pullsUp = false,
 ): { at: Pt; v: Pt } => {
 	const dx = spot.x - run.x;
 	const dy = spot.y - run.y;
@@ -3238,9 +3240,7 @@ export const flightOf = (
 	const fits = (D - (pace * plant) / 2) / (plant / 2 + air);
 	const most = hangs
 		? FLY_HANGS
-		: way
-			? FLY_LEAST * pace + FLY_STILL + FLY_OVER
-			: Number.POSITIVE_INFINITY;
+		: FLY_LEAST * pace + FLY_STILL + (pullsUp ? 0 : FLY_OVER);
 	const keep = Math.min(
 		most,
 		Math.max(FLY_LEAST * pace, Math.min(fits, FLY_MOST * pace + FLY_STILL)),
@@ -3293,7 +3293,7 @@ const intoHisFlight = (
 				a.t1 > R &&
 				!a.flash &&
 				!a.quiet &&
-				(a.rim !== undefined || LAYUPS.has(a.anim)),
+				(a.rim !== undefined || LAYUPS.has(a.anim) || a.anim === "floater"),
 		);
 	const air = act ? airOf(act) : undefined;
 	const first = at(inWin[0]!);
@@ -3329,6 +3329,7 @@ const intoHisFlight = (
 			? { x: (rim.x - hands.x) / reach, y: (rim.y - hands.y) / reach }
 			: undefined,
 		(act?.rim?.grip.length ?? 0) > 0,
+		act?.anim === "floater",
 	);
 	// (The floor's own take-off: where, how fast - and what is off.)
 	const F = spot(up);
