@@ -4777,6 +4777,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			};
 			const blocked = legs.findIndex((leg, q) => !strideClear(leg, q));
 			if (blocked >= 0) {
+				const beforeFallback = n;
 				// A rotation can veto the new cut clock while leaving the
 				// running catch clear on its original first stride.
 				if (entryChanged) {
@@ -4786,11 +4787,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// Recheck the original route from the start of the connected
 				// cut so a rotation cannot strand a missing arrival speed.
 				let first = blocked;
-				while (delayStart && fitsPickup && first > 0 && speeds[first]! > 0 &&
+				while (fitsPickup && first > 0 && speeds[first]! > 0 &&
 					(legs[first - 1]!.v1 ?? legs[first]!.v0)) {
 					first--;
 				}
-				if (delayStart && fitsPickup && (pickupSpeed || legs.some((leg, q) =>
+				if (fitsPickup && (pickupSpeed || legs.some((leg, q) =>
 					q >= first && q + 1 < legs.length && speeds[q + 1]! > 0 &&
 					(leg.v1 === undefined || legs[q + 1]!.v0 === undefined),
 				))) {
@@ -4817,7 +4818,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 							}
 							legs[q]!.v1 = speeds[q + 1]!;
 						}
-						n++;
+						n = beforeFallback + 1;
 					}
 				}
 				i = resumeAfterPlant(i + blocked);

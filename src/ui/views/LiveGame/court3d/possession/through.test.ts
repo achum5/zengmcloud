@@ -5873,3 +5873,49 @@ test("help blocking a retimed cut still permits a continuous catch on the origin
 		assert.strictEqual(throughDrives(tracks), 0);
 	}
 });
+
+test("running drive keeps pickup speed when help blocks the faster cut", () => {
+	const drive = track([
+		{ ...run(1000, 1900, 42, 32), anim: "dribble", v0: 4.8, v1: 4.8 },
+		{ ...run(1900, 2600, 32, 22), anim: "dribble", v0: 4.8 },
+		{ ...run(2600, 3600, 22, 16), anim: "dribble", steady: true, v0: 5.7, v1: 4.8 },
+	]);
+	const blocked = structuredClone(drive);
+	const expected = structuredClone(drive.moves);
+	expected[1]!.v1 = 5.7;
+	const free = structuredClone(drive);
+	throughDrives(new Map([[1, free]]));
+	const help = track([{
+		...run(1450, 2650, 28, 28), anim: "shuffle",
+		from: { x: 28, y: 14 }, to: { x: 28, y: 26 },
+	}]);
+	help.team = 1;
+	help.pid = 2;
+	const gap = (player: Track) => {
+		let closest = Infinity;
+		for (let t = 1000; t <= 2600; t++) {
+			const a = spotAt(player, t);
+			const b = spotAt(help, t);
+			closest = Math.min(closest, Math.hypot(a.x - b.x, a.y - b.y));
+		}
+		return closest;
+	};
+	assert.isBelow(gap(free), 1.5);
+	const tracks = new Map([[1, drive], [2, help]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	assert.isAbove(gap(drive), 1.5);
+	const incoming = (spotAt(drive, 2599.9).x - spotAt(drive, 2600).x) * 10000;
+	const outgoing = (spotAt(drive, 2600).x - spotAt(drive, 2600.1).x) * 10000;
+	assert.closeTo(incoming, outgoing, 0.01);
+	assert.deepEqual(drive.moves, expected);
+	assert.strictEqual(throughDrives(tracks), 0);
+
+	// A later rotation covers both routes.
+	help.moves[0]!.t0 += 60;
+	help.moves[0]!.t1 += 60;
+	assert.isBelow(gap(free), 1.5);
+	assert.isBelow(gap(drive), 1.5);
+	tracks.set(1, blocked);
+	assert.strictEqual(throughDrives(tracks), 0);
+	assert.strictEqual(blocked.moves[1]!.v1, undefined);
+});
