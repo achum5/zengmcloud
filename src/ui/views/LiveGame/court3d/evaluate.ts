@@ -26472,25 +26472,30 @@ const armRidden = (arm: Limb, by: V3, w: number): Limb =>
 	w > 0
 		? armMoved(arm, withinArm(arm, { f: by.f * w, s: by.s * w, u: by.u * w }))
 		: arm;
-// (No farther than his arm is long.)
+// (No farther than his arm is long: past that it swings round with it, as straight as
+// it goes. Only stopped where it got to the end of itself, an arm already straight didn't
+// go with it at all.)
 const withinArm = (arm: Limb, by: V3): V3 => {
-	const { root, mid, end } = arm;
-	const f = end.f - root.f;
-	const s = end.s - root.s;
-	const u = end.u - root.u;
-	const all =
-		(Math.hypot(mid.f - root.f, mid.s - root.s, mid.u - root.u) +
-			Math.hypot(end.f - mid.f, end.s - mid.s, end.u - mid.u)) *
-		0.999;
-	const room = Math.max(0, all * all - (f * f + s * s + u * u));
-	const out = f * by.f + s * by.s + u * by.u;
-	const far = by.f * by.f + by.s * by.s + by.u * by.u;
-	if (far <= 0 || 2 * out + far <= room) {
+	const { root, end } = arm;
+	const f = end.f + by.f - root.f;
+	const s = end.s + by.s - root.s;
+	const u = end.u + by.u - root.u;
+	const far = Math.hypot(f, s, u);
+	const all = armLong(arm);
+	if (far <= all) {
 		return by;
 	}
-	const k = Math.max(0, (Math.sqrt(out * out + far * room) - out) / far);
-	return { f: by.f * k, s: by.s * k, u: by.u * k };
+	const k = all / far;
+	return {
+		f: root.f + f * k - end.f,
+		s: root.s + s * k - end.s,
+		u: root.u + u * k - end.u,
+	};
 };
+const armLong = ({ root, mid, end }: Limb): number =>
+	(Math.hypot(mid.f - root.f, mid.s - root.s, mid.u - root.u) +
+		Math.hypot(end.f - mid.f, end.s - mid.s, end.u - mid.u)) *
+	0.999;
 
 // A world point in his own frame - forward, to his left, up from his feet.
 export const toBody = (st: PlayerState, p: Pt3): V3 => {

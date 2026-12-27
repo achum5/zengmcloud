@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2299,
+		date: "2026-12-27",
+		text: "In 3D games, the ball stays in a dunker's hand all the way into the rim. For a moment before a one-handed dunk it went on ahead of his hand.",
+	},
+	{
 		n: 2298,
 		date: "2026-12-27",
 		text: "In 3D games, the ball now moves only by physics or by whatever touches it. In the air it only falls, off the floor, the rim and the glass it bounces the way it came, and it no longer turns, darts or stops on its own. Passes are really thrown, hands reach for a pass and give with it, dribbles go down and up under the hand, and on a handoff the ball goes straight from one player's hands to the other's. The same goes for replays, warm-ups and referees.",
