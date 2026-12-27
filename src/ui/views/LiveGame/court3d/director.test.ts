@@ -988,9 +988,9 @@ describe("3D director", () => {
 	// the shooter's line to the rim; 83% now).
 	test("a contested jumper is met from in front, either side of the floor", () => {
 		const off: { far: number[]; near: number[] } = { far: [], near: [] };
-		// (Eight games: in three, a side is ~40 of them, either side of the line
-		// as they come out.)
-		for (const seed of "abcdefgh") {
+		// (Twelve games: over eight, a side is ~90 of them and comes out anywhere
+		// from 74% to 89%; over sixteen, 80 to 84%.)
+		for (const seed of "abcdefghijkl") {
 			const { tl } = compile(seed);
 			const tracks = [...tl.tracks.values()];
 			for (const tr of tracks) {

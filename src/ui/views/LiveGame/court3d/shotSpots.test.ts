@@ -90,10 +90,11 @@ describe("the shot chart's spots", () => {
 				continue;
 			}
 			checked += 1;
-			// (A jumper right there; one in close, from the spot he got to,
+			// (A jumper right there - or a fadeaway in one of them, on his way
+			// back from it as it goes; one in close, from the spot he got to,
 			// carried on in by his move a step or two.)
 			const close = Math.hypot(s.x - rimX(s.side), s.y - COURT_H / 2) < 10;
-			if (Math.hypot(got.x - s.x, got.y - s.y) > (close ? 6 : 1.5)) {
+			if (Math.hypot(got.x - s.x, got.y - s.y) > (close ? 6 : 1.75)) {
 				off += 1;
 			}
 		}

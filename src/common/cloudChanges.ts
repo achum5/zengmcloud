@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2294,
+		date: "2026-12-27",
+		text: "In 3D games, a player who gets his own team's rebound comes away from the basket with it more like NBA players do, instead of charging in under it and standing there: misses bounce farther out to the players outside, who catch them on their feet or off the floor as often as in the NBA.",
+	},
+	{
 		n: 2293,
 		date: "2026-12-26",
-		text: "In 3D games, a player who gets his own team's rebound comes away from the basket with it more like NBA players do, instead of charging in under it and standing there: misses bounce farther out to the players outside, who catch them on their feet or off the floor as often as in the NBA.",
+		text: "In 3D games, jump shots leave the hand higher, the way NBA players shoot them. The ball rolls up the fingers and off the fingertips with the arm up over the shooter, instead of coming off the palm out in front of him. Players also jump about as high as in the NBA: around 9 inches on a three and 14 on a long two, some more and some less, instead of nearly the same on every shot.",
 	},
 	{
 		n: 2292,

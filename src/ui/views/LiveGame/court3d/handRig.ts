@@ -130,6 +130,8 @@ const THUMB_ROUND: Thumb = {
 	turn: -0.3,
 	bend: [0.1, 0.15],
 };
+// (Out of the way of a ball going up off his fingers.)
+const THUMB_OFF: Thumb = { across: 0, out: 0.05, turn: 0, bend: [0.05, 0.05] };
 export const HELD: Record<FingerGrip, Held> = {
 	// (Open, not stretched out: nobody's fingers are straight at rest.)
 	open: {
@@ -397,6 +399,9 @@ export type FingersOn = {
 	near?: boolean;
 	// (Coming onto it or off it: that much on it, 0 to 1 - all, not given.)
 	on?: number;
+	// (Rolling up off the ends of a shooter's fingers: his thumb only kept
+	// out of it.)
+	rolling?: boolean;
 	// Or somebody's body his hand is on or by - another man's, his own: they
 	// are kept out of it, lying on it. The skin nearest a point (feet, as his
 	// skeleton has it), into SKIN - false, none near it (see bodyShape.ts
@@ -606,7 +611,7 @@ export const poseFingers = (
 			mulTo(mp, FROM[b]!, T1);
 			let bend: number;
 			if (c === 0) {
-				const t = held.thumb;
+				const t = on?.rolling ? THUMB_OFF : held.thumb;
 				if (k === 0) {
 					// (Across his palm about its normal, out of it about his hand,
 					// turned about itself.)
@@ -636,7 +641,7 @@ export const poseFingers = (
 			if (ball) {
 				const lim =
 					c > 0 ? ON_BALL[k]! : k === 0 ? THUMB_ROOT_ON_BALL : THUMB_ON_BALL;
-				if (near) {
+				if (near || (c === 0 && on?.rolling)) {
 					// (Only kept out of it.)
 					bend = offBall(h, T1, LEN[b]!, ball, ballR + ends[c]![k]!, lim, bend);
 					mulTo(T1, bentTo(bend, BENT), m);

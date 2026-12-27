@@ -47,6 +47,7 @@ import { offGlass, ontoWay } from "../offGlass.ts";
 import { foughtAs } from "../fight.ts";
 import {
 	BALL_R,
+	atClock,
 	DOWN,
 	floorSpotOf,
 	offRunsTo,
@@ -4032,9 +4033,17 @@ export const upAgain = (acts: Act[], act: Act): Act[] => {
 	}
 	const down = airOf(was)![1];
 	const up = airOf(act)?.[0] ?? down;
-	const cut = was.jump && !was.zKeys && !was.rim && !was.tap && !was.clock;
+	// (A jumper goes by a clock of its own - see jumpShot.ts - cut short or
+	// brought on with the rest of it.)
+	const jumper = (a: Act) => a.anim === "shoot" || a.anim === "fade";
+	const cut =
+		was.jump &&
+		!was.zKeys &&
+		!was.rim &&
+		!was.tap &&
+		(!was.clock || jumper(was));
 	const over = cut ? Math.min(was.t1, (down + up) / 2) : was.t1;
-	if (!act.jump || act.clock || over >= up) {
+	if (!act.jump || (act.clock && !jumper(act)) || over >= up) {
 		// (No time to: he stays with what he is at.)
 		return [...rest, was];
 	}
@@ -4047,7 +4056,10 @@ export const upAgain = (acts: Act[], act: Act): Act[] => {
 		jump: [off, 1 - (1 - act.jump[1]) * k, act.jump[2]],
 		clock: [
 			[0, 0],
-			[off, act.jump[0]],
+			[off, act.clock ? atClock(act.clock, act.jump[0]) : act.jump[0]],
+			...(act.clock ?? [])
+				.filter(([u]) => u > act.jump![0] && u < 1)
+				.map(([u, p]): [number, number] => [1 - (1 - u) * k, p]),
 			[1, 1],
 		],
 	};
@@ -4064,7 +4076,10 @@ export const upAgain = (acts: Act[], act: Act): Act[] => {
 			jump: [was.jump![0] / got, was.jump![1] / got, was.jump![2]],
 			clock: [
 				[0, 0],
-				[1, got],
+				...(was.clock ?? [])
+					.filter(([u]) => u > 0 && u < got)
+					.map(([u, p]): [number, number] => [u / got, p]),
+				[1, was.clock ? atClock(was.clock, got) : got],
 			],
 		},
 		next,

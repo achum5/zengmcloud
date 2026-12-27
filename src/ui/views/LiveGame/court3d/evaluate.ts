@@ -26368,7 +26368,7 @@ const heldThrough = (
 			const { on, left, guide } = goes.shot;
 			// (The ball set on his hand as a shooter's is - his elbows out as far as
 			// that man had them, not under the ball one moment and out the next.)
-			const set = holdBall(body, pose, "shoot", false, left);
+			const set = holdBall(body, pose, "shoot", false, left, true);
 			const { armR, armL } = now.sk;
 			now = holdOver(
 				now,

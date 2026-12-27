@@ -1,0 +1,87 @@
+import { assert, test } from "vitest";
+import { jumpShotAir } from "./jumpShot.ts";
+import { jumperTiming } from "./jumpers.ts";
+import { holdBall, poseAt, releaseAt, bodyOf } from "./poses.ts";
+
+const J = jumperTiming({ base: "square", release: "pure" });
+const N = 40;
+// How high he is as he lets it go (inches), every man and every time of his.
+const ups = (three: boolean) => {
+	const out: number[] = [];
+	for (let i = 0; i < N; i++) {
+		for (let k = 0; k < N; k++) {
+			const own = (i + 0.5) / N;
+			const s = jumpShotAir({
+				three,
+				own,
+				now: (k + 0.5) / N,
+				leap: undefined,
+				ms: 950,
+				...J,
+			});
+			const [off, land, peak] = s.jump;
+			const u = (J.release - off) / (land - off);
+			out.push(12 * 4 * peak * u * (1 - u));
+		}
+	}
+	return out;
+};
+const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+
+test("as high as the NBA's on twos and on threes", () => {
+	// (14.4 and 8.6 inches: see jumpShot.ts.)
+	assert.closeTo(mean(ups(false)), 13.6, 1.2);
+	assert.closeTo(mean(ups(true)), 8.6, 0.8);
+});
+
+test("up as long as gravity takes, his move turned to it", () => {
+	for (const own of [0, 0.3, 0.9, 1]) {
+		for (const ms of [800, 950, 1100]) {
+			for (const now of [0, 1]) {
+				const s = jumpShotAir({
+					three: now > 0,
+					own,
+					now,
+					leap: 1 - own,
+					ms,
+					...J,
+				});
+				const up = ((s.land - s.off) * ms) / 1000;
+				assert.closeTo(s.jump[2], (32.2 * up * up) / 8, 1e-9);
+				assert.isAtLeast(s.off, 0.2 - 1e-9);
+				assert.isAtMost(s.land, 0.92 + 1e-9);
+				// (And the ball gone when it always is.)
+				assert.deepEqual(s.clock[2], [J.release, J.release]);
+				for (let i = 1; i < s.clock.length; i++) {
+					assert.isAbove(s.clock[i]![0], s.clock[i - 1]![0]);
+					assert.isAbove(s.clock[i]![1], s.clock[i - 1]![1]);
+				}
+				// (His arm at its own pace, a low jump or a high one.)
+				for (const i of [2, 3]) {
+					const [u0, p0] = s.clock[i - 1]!;
+					const [u1, p1] = s.clock[i]!;
+					assert.isAtMost((p1 - p0) / (u1 - u0), 1.15 + 1e-9);
+				}
+			}
+		}
+	}
+});
+
+test("the ball goes up all the way out of his hand, off his fingertips", () => {
+	const b = bodyOf(78);
+	for (const [anim, gone] of [
+		["jumper_square_pure", J.release],
+		["jumper_square_high", J.release],
+		["setShot", 0.55],
+	] as const) {
+		let was = -Infinity;
+		for (let k = 6; k >= 0; k--) {
+			const { ball } = holdBall(b, poseAt(anim, gone - k * 0.01), anim);
+			assert.isAbove(ball.u, was, `${anim} ${k}`);
+			was = ball.u;
+		}
+		// (As a man of that height lets it go stood on his toes: 1.2 times
+		// his own height up, off film.)
+		assert.isAbove(releaseAt(anim, gone, b).u / 6.5, 1.17, anim);
+	}
+});

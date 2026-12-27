@@ -2489,6 +2489,9 @@ const SEAT_OFF = 0.08;
 // much the way his palm would face counts, his hand pointing at the ball.)
 const PALM_AT = 0.04;
 const PALM_COS_MOST = 0.9;
+// (Gone further out along a shooter's hand than this - heights - it is
+// rolling off his fingers: his thumb is no more than out of its way.)
+const ROLLING = 0.048;
 const PALM_TURN_BACK = 0.35;
 // (His skin no further than this from the middle of his palm for any of his
 // fingers to get to it, and from a finger for that one to: feet - see hisOwn.)
@@ -3842,6 +3845,7 @@ export const build = (
 		// cartoon shows it; raised, toward what is in front of him; on the
 		// ball, onto the ball.
 		const inward = v3(0, -sgn, 0);
+		let rolling = false;
 		let palmN = unit(
 			square(addV(inward, fwd, -0.75 + 1.9 * Math.max(0, h.u)), h),
 			inward,
@@ -3864,7 +3868,12 @@ export const build = (
 					addV(square(h0, vh), square(palmN, vh), -PALM_TURN_BACK),
 					square(h, vh),
 				);
-				const c = Math.min(PALM_COS_MOST, (H * PALM_AT) / L);
+				// (Going up a shooter's fingers and off them - see poses.ts
+				// offFingers - over them that far along: his hand under it as
+				// his move points it, not turned to keep it on his palm.)
+				const far = shooting && !filmed ? dotV(v, h0) : 0;
+				rolling = far > H * ROLLING;
+				const c = Math.min(PALM_COS_MOST, Math.max(H * PALM_AT, far) / L);
 				h = unit(
 					addV(v3(vh.f * c, vh.s * c, vh.u * c), w, Math.sqrt(1 - c * c)),
 					h,
@@ -3996,7 +4005,7 @@ export const build = (
 			palmN = unit(square(palmN, way), palmN);
 			h = way;
 		}
-		return { which, sgn, wrist, h, mic, grip, cup, palmN, touch };
+		return { which, sgn, wrist, h, mic, grip, cup, palmN, touch, rolling };
 	};
 	// HIS HAND ON THE BALL, NOT IN IT (see contact.ts): with the ball in his
 	// hands, each hand put back out of it as far as any of its palm was in
@@ -4070,11 +4079,8 @@ export const build = (
 				};
 	};
 	const hand = (limb: Limb, side: 0 | 1, foreDir: V3) => {
-		const { which, sgn, wrist, h, mic, grip, cup, palmN, touch } = handSet(
-			limb,
-			side,
-			foreDir,
-		);
+		const { which, sgn, wrist, h, mic, grip, cup, palmN, touch, rolling } =
+			handSet(limb, side, foreDir);
 		const thumbSide = unit(cross(palmN, h), fwd);
 		const ts = v3(thumbSide.f * sgn, thumbSide.s * sgn, thumbSide.u * sgn);
 		const g = G_HAND + side;
@@ -4095,6 +4101,7 @@ export const build = (
 					ball: cup,
 					ballR: HELD_BALL_R,
 					...(touch > 0 && touch < 1 ? { on: touch } : {}),
+					...(rolling ? { rolling } : {}),
 				}
 			: {
 					...(held
