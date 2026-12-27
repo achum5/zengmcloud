@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2325,
+		n: 2326,
 		date: "2026-12-27",
 		text: "Crossovers in 3D games now move like an NBA player's. The man with the ball gets low, plants his outside foot wide, throws his weight one way and pushes off the other, instead of tapping the ball across standing up. How hard he does it depends on how fast he is going, how close his defender is and how well he handles the ball.",
+	},
+	{
+		n: 2325,
+		date: "2026-12-27",
+		text: "Players about to be passed the ball in 3D games now bring their hands up to it as it gets to them, the way NBA players do. Before, they stuck both arms straight out more than half a second early and froze like that until it came.",
 	},
 	{
 		n: 2324,
