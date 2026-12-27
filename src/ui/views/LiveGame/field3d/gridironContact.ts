@@ -52,9 +52,12 @@ const HEADS = 1.16;
 const UPRIGHT = 3;
 // Where his hands go: so far up the man's trunk from his hips to his
 // shoulders, off the middle of him to his front, and out to each side - and
-// from how far off he starts to reach for it.
+// from how far off, and how far round to the side of him (of the way), he
+// starts to reach for it, and has it. (A little at a time, all of it: a man
+// let go of, gone past or put on the ground leaves his hands as they were.)
 const CHEST = { up: 0.74, out: 0.56, side: 0.33 };
-const REACH = [3.9, 3.1] as const;
+const REACH: readonly [number, number] = [4.2, 3];
+const AHEAD: readonly [number, number] = [-0.15, 0.9];
 
 const ease = (a: number, b: number, x: number) => {
 	const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -83,17 +86,15 @@ const own = (st: PlayerState, p: Pt3): V3 => {
 
 export const lockedUp = (men: readonly OnField[]): OnField[] => {
 	const out = men.map((m) => ({ ...m }));
-	const pairs: [number, number][] = [];
+	// (And how much each pair is on its feet, both of them.)
+	const pairs: [number, number, number][] = [];
 	for (let i = 0; i < out.length; i++) {
 		for (let j = i + 1; j < out.length; j++) {
 			const a = out[i]!;
 			const b = out[j]!;
-			if (
-				Math.hypot(a.st.x - b.st.x, a.st.y - b.st.y) < NEAR &&
-				at(a.of, DOWN) === 0 &&
-				at(b.of, DOWN) === 0
-			) {
-				pairs.push([i, j]);
+			const up = 1 - Math.max(at(a.of, DOWN), at(b.of, DOWN));
+			if (up > 0 && Math.hypot(a.st.x - b.st.x, a.st.y - b.st.y) < NEAR) {
+				pairs.push([i, j, up]);
 			}
 		}
 	}
@@ -115,7 +116,7 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 			: { ...m, st: { ...m.st, posed: { ...posed, lean } } };
 	};
 	for (let round = 0; round < 3; round++) {
-		for (const [i, j] of pairs) {
+		for (const [i, j, up] of pairs) {
 			const a = headOf(out[i]!);
 			const b = headOf(out[j]!);
 			const d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
@@ -124,7 +125,7 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 			}
 			const flat = Math.hypot(b.x - a.x, b.y - a.y) || 1e-3;
 			const way = { x: (b.x - a.x) / flat, y: (b.y - a.y) / flat, z: 0 };
-			const by = (HEADS - d) / 2;
+			const by = ((HEADS - d) / 2) * up;
 			out[i] = stoodUp(out[i]!, way, by);
 			out[j] = stoodUp(out[j]!, { x: -way.x, y: -way.y, z: 0 }, by);
 		}
@@ -136,47 +137,54 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 		if (hands <= 0) {
 			continue;
 		}
-		let on: OnField | undefined;
-		let best = REACH[0];
-		for (const [a, b] of pairs) {
-			const k = a === i ? b : b === i ? a : -1;
-			const him = stood[k];
+		// (Between two men as he goes from one to the other: his hands go
+		// from one to the other too.)
+		let w = 0;
+		let all = 0;
+		const R = { x: 0, y: 0, z: 0 };
+		const L = { x: 0, y: 0, z: 0 };
+		for (const [a, b, up] of pairs) {
+			const him = stood[a === i ? b : b === i ? a : -1];
 			if (!him || him.st.team === me.st.team) {
 				continue;
 			}
-			const d = Math.hypot(him.st.x - me.st.x, him.st.y - me.st.y);
-			const ahead =
-				own(me.st, { x: him.st.x, y: him.st.y, z: me.st.z }).f / (d || 1);
-			if (d < best && ahead > 0.45) {
-				best = d;
-				on = him;
+			const d = Math.hypot(him.st.x - me.st.x, him.st.y - me.st.y) || 1;
+			const ahead = own(me.st, { x: him.st.x, y: him.st.y, z: me.st.z }).f / d;
+			const held = up * ease(...REACH, d) * ease(...AHEAD, ahead);
+			if (held <= 0) {
+				continue;
 			}
+			const sk = skeleton(him.body, him.st.posed);
+			const mid = bodyPoint(him.st, mix(sk.pelvis, sk.chest, CHEST.up));
+			const flat = Math.hypot(me.st.x - mid.x, me.st.y - mid.y) || 1;
+			// (Heavier men, deeper through the chest.)
+			const out_ = (CHEST.out * (him.body.depth / 0.62) ** 0.5) / flat;
+			const share = held * held;
+			for (const [to, side] of [
+				[R, -CHEST.side],
+				[L, CHEST.side],
+			] as const) {
+				const s = Math.sin(me.st.yaw);
+				const c = Math.cos(me.st.yaw);
+				to.x += share * (mid.x + (me.st.x - mid.x) * out_ + side * s);
+				to.y += share * (mid.y + (me.st.y - mid.y) * out_ - side * c);
+				to.z += share * mid.z;
+			}
+			w = Math.max(w, held);
+			all += share;
 		}
-		if (!on) {
+		if (all <= 0) {
 			continue;
 		}
-		const w = hands * ease(REACH[0], REACH[1], best);
-		const sk = skeleton(on.body, on.st.posed);
-		const mid = bodyPoint(on.st, mix(sk.pelvis, sk.chest, CHEST.up));
-		const flat = Math.hypot(me.st.x - mid.x, me.st.y - mid.y) || 1;
-		const n = { x: (me.st.x - mid.x) / flat, y: (me.st.y - mid.y) / flat };
-		// (Heavier men, deeper through the chest.)
-		const out_ = CHEST.out * (on.body.depth / 0.62) ** 0.5;
-		const hand = (side: 1 | -1): HandOn => {
-			const c = Math.cos(me.st.yaw);
-			const s = Math.sin(me.st.yaw);
-			const p = own(me.st, {
-				x: mid.x + n.x * out_ + side * CHEST.side * s,
-				y: mid.y + n.y * out_ - side * CHEST.side * c,
-				z: mid.z,
-			});
+		const hand = (to: Pt3, side: 1 | -1): HandOn => {
+			const p = own(me.st, { x: to.x / all, y: to.y / all, z: to.z / all });
 			// (His wrist, under and behind his palm.)
 			return {
 				at: v3(p.f - 0.12, p.s, p.u - 0.2),
 				fingers: unit(0.35, side * 0.12, 0.9),
 				palm: unit(1, 0, -0.1),
 				elbow: unit(-0.25, side * 0.6, -0.75),
-				w,
+				w: w * hands,
 			};
 		};
 		out[i] = {
@@ -185,7 +193,7 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 				...me.st,
 				posed: {
 					...me.st.posed,
-					holdOn: { lean: 0, knee: 0, nod: 0, R: hand(-1), L: hand(1) },
+					holdOn: { lean: 0, knee: 0, nod: 0, R: hand(R, -1), L: hand(L, 1) },
 				},
 			},
 		};

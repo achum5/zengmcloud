@@ -559,10 +559,26 @@ const pylons = (): Solid => {
 	const half = 2 / 12;
 	const box = (x: number, y: number) => {
 		const faces: [Pt3, Pt3, Pt3][] = [
-			[{ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }],
-			[{ x: -1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }],
-			[{ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }],
-			[{ x: 0, y: -1, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }],
+			[
+				{ x: 1, y: 0, z: 0 },
+				{ x: 0, y: 1, z: 0 },
+				{ x: 0, y: 0, z: 1 },
+			],
+			[
+				{ x: -1, y: 0, z: 0 },
+				{ x: 0, y: 1, z: 0 },
+				{ x: 0, y: 0, z: 1 },
+			],
+			[
+				{ x: 0, y: 1, z: 0 },
+				{ x: 1, y: 0, z: 0 },
+				{ x: 0, y: 0, z: 1 },
+			],
+			[
+				{ x: 0, y: -1, z: 0 },
+				{ x: 1, y: 0, z: 0 },
+				{ x: 0, y: 0, z: 1 },
+			],
 		];
 		const put = (p: Pt3, n: Pt3) => {
 			s.v.push(x + p.x * half, y + p.y * half, p.z, n.x, n.y, n.z);

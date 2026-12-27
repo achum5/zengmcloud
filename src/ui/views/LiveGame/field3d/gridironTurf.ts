@@ -276,7 +276,7 @@ export const picTexture = (
 		gl.RGBA,
 		gl.RGBA,
 		gl.UNSIGNED_BYTE,
-		pic as TexImageSource,
+		pic as HTMLCanvasElement,
 	);
 	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 	gl.generateMipmap(gl.TEXTURE_2D);
