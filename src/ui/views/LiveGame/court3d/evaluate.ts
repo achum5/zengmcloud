@@ -510,7 +510,7 @@ import {
 } from "./keepBall.ts";
 import { keepIn, PLAYS_KEPT } from "./keepRound.ts";
 import { heldClear, newSolid, solidInto } from "./ownBody.ts";
-import { PUT_MS } from "./withinShot.ts";
+import { clipFrom, PUT_MS } from "./withinShot.ts";
 
 // WHERE EVERYTHING IS AT A MOMENT.
 //
@@ -29547,7 +29547,7 @@ export const recentFx = (
 	rim?: Side,
 ): Fx | undefined => {
 	const i = lastIndex(tl.fx, t, (f) => f.t);
-	const from = tl.clips?.findLast((c) => c <= t) ?? -Infinity;
+	const from = clipFrom(tl.clips, t);
 	for (let k = i; k >= 0; k--) {
 		const f = tl.fx[k]!;
 		if (t - f.t > windowMs || f.t < from) {

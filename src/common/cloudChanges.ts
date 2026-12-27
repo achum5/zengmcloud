@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2314,
+		date: "2026-12-27",
+		text: "In 3D highlights, recaps and game stories, the crowd now starts each clip fresh. Fans, benches and the crowd noise no longer carry their cheering over from the clip before; they sit back down and react to the play you're watching.",
+	},
+	{
 		n: 2313,
 		date: "2026-12-27",
 		text: "Players no longer float sideways with their legs out behind them at the start of a clip in 3D highlights, recaps, game stories and scouting film. Each clip now begins with everybody on their feet where the play has them, instead of being flung there from wherever the last clip left them.",

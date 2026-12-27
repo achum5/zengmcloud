@@ -1,5 +1,6 @@
 import { inboundCaught } from "../clock.ts";
 import type { CourtTimeline } from "../director.ts";
+import { clipTill } from "../withinShot.ts";
 
 // PLAY STOPPED: from a whistle to the ball back in a man's hands off the
 // throw-in, or off the shooter's at the line - whoever holds it in between.
@@ -39,7 +40,12 @@ export const stopsOf = (tl: CourtTimeline): Stop[] => {
 		if (was && b < was[1]) {
 			continue;
 		}
-		let end = Math.min(last, inboundCaught(tl.ball, b, Infinity) ?? tl.end);
+		// (Nor into the next clip of a reel: the ball is live there.)
+		let end = Math.min(
+			last,
+			clipTill(tl.clips, b),
+			inboundCaught(tl.ball, b, Infinity) ?? tl.end,
+		);
 		// (At the line before it is thrown in: till the last of them is up.)
 		let line: number | undefined;
 		for (const l of tl.beats) {
