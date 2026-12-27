@@ -2437,6 +2437,7 @@ export const prepGpu = (
 							f.venue?.tint ?? WHITE,
 							LOOK.light,
 							LOOK.shade && !g.unshaded ? g.bones : null,
+							coarseHere(),
 						);
 						// Their hair, for those whose heads were built bald for
 						// it (see hair3d.ts).
