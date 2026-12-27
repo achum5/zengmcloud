@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2326,
+		date: "2026-12-27",
+		text: "Retired players now wear the jersey from their own time everywhere they are drawn, not their old team's jersey of today: Bill Russell is in the 1960s Celtics jersey. In a league you already have, press Apply Team Info in League Settings once to bring in the old jerseys from before it began. Until then those players wear a plain one in their team's colors.",
+	},
+	{
 		n: 2325,
 		date: "2026-12-27",
 		text: "Players about to be passed the ball in 3D games now bring their hands up to it as it gets to them, the way NBA players do. Before, they stuck both arms straight out more than half a second early and froze like that until it came.",

@@ -90,8 +90,10 @@ export type LeadInStarter = {
 	head?: string;
 	colors?: [string, string, string];
 	jersey?: string;
-	// The team whose look those are (its jersey picture, see MyFace).
+	// The team whose look those are, and the season (its jersey picture then,
+	// see MyFace).
 	tid?: number;
+	season?: number;
 	// A side's star's, on his own card (see LeadInStar).
 	portrait?: string;
 	sub?: string;
@@ -111,6 +113,7 @@ export type LeadInStar = Pick<
 	| "colors"
 	| "jersey"
 	| "tid"
+	| "season"
 > & {
 	// His position, his class.
 	sub?: string;
@@ -630,6 +633,7 @@ const Starters = ({
 											colors={p.colors ?? t?.colors}
 											jersey={p.jersey}
 											tid={p.tid}
+											season={p.season}
 										/>
 									</div>
 								)}

@@ -111,6 +111,8 @@ const FaceAvatar = ({
 				face={picture.face as any}
 				imgURL={picture.imgURL}
 				jersey={picture.jersey}
+				season={undefined}
+				tid={picture.tid}
 				lazy
 			/>
 		</div>

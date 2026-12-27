@@ -435,7 +435,7 @@ const TriviaTeam = (props: View<"triviaTeam">) => {
 		setCards({});
 		void primeTriviaFaces(
 			round.roster.map((p) => p.pid),
-			round.team,
+			{ ...round.team, season: round.season },
 		).then((next) => {
 			if (!stale) {
 				setCards(next);
@@ -732,6 +732,8 @@ const TriviaTeam = (props: View<"triviaTeam">) => {
 									imgURL={card.imgURL}
 									colors={card.colors}
 									jersey={card.jersey}
+									season={card.season}
+									tid={card.tid}
 									lazy
 								/>
 							) : null}

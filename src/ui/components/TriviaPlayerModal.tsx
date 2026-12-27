@@ -88,6 +88,8 @@ export const TriviaPlayerModal = ({
 									imgURL={profile.imgURL}
 									colors={profile.colors}
 									jersey={profile.jersey}
+									season={profile.lookSeason}
+									tid={profile.lookTid}
 								/>
 							</div>
 							<div className="flex-grow-1" style={{ minWidth: 0 }}>
