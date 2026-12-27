@@ -1722,10 +1722,26 @@ describe("on through the catch", () => {
 						{ ...run(1100, 1500, 30, x), anim: "dribble", v0, v1: 5.7 },
 						{ ...run(1500, pickup, x, 22), anim: "dribble", v0 },
 					];
-					const partial = fit(structuredClone(split));
-					split[0]!.v1 = v0;
-					assert.deepEqual(partial, fit(split));
-					assert.strictEqual(partial[0]!.v1, v0);
+					// Borrow from the final run without moving takeoff or
+					// losing the cut pace, with either endpoint encoding.
+					for (const cut of [1050, 1100]) {
+						split[0]!.t1 = cut;
+						split[1]!.t0 = cut;
+						const partial = fit(structuredClone(split));
+						const marked = structuredClone(split);
+						marked[0]!.v1 = v0;
+						assert.deepEqual(partial, fit(marked));
+						const [lead, stride] = partial;
+						assert.strictEqual(lead!.t0, 500);
+						assert.strictEqual(lead!.t1, stride!.t0);
+						assert.strictEqual(stride!.t1, 1830);
+						assert.strictEqual(lead!.v1, v0);
+						assert.strictEqual(stride!.v0, v0);
+						for (const leg of [lead!, stride!]) {
+							const seconds = (leg.t1 - leg.t0) / 1000;
+							assert.isAtMost(runShape(8, seconds, leg.v0, leg.v1).vc, 18);
+						}
+					}
 					assert.isBelow(runShape(8, 0.6, v0, v0).vc, runShape(8, 0.6, v0).vc);
 				}
 				// Include markers just before the 400 ms approach lookback.
