@@ -56,6 +56,12 @@ test("up as long as gravity takes, his move turned to it", () => {
 					assert.isAbove(s.clock[i]![0], s.clock[i - 1]![0]);
 					assert.isAbove(s.clock[i]![1], s.clock[i - 1]![1]);
 				}
+				// (His arm at its own pace, a low jump or a high one.)
+				for (const i of [2, 3]) {
+					const [u0, p0] = s.clock[i - 1]!;
+					const [u1, p1] = s.clock[i]!;
+					assert.isAtMost((p1 - p0) / (u1 - u0), 1.15 + 1e-9);
+				}
 			}
 		}
 	}

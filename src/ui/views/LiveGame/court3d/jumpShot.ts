@@ -38,6 +38,12 @@ const LEAST = 4;
 // this far.
 const DIPS = 0.2;
 const DOWN = 0.92;
+// His arm lets it go at its own pace however little he gets up: never more
+// than this much quicker than his move has it, from off the floor till his
+// wrist has snapped (that long after it is gone). Barely off the floor, he is
+// still on his toes as it starts up, not whipped through it in the air.
+const QUICKEST = 1.15;
+const SNAP = 0.05;
 
 // (He lets it go when he always does, as far through his time in the air as
 // his move has it: off the floor that much sooner the higher he goes, and
@@ -64,14 +70,19 @@ export const jumpShotAir = (
 	const off = s.release - gone * air;
 	const land = off + air;
 	const up = (air * s.ms) / 1000;
+	const starts = Math.max(s.off, s.release - (s.release - off) * QUICKEST);
+	const snaps = (s.land - s.release) / (land - s.release) > QUICKEST;
 	return {
 		off,
 		land,
 		jump: [off, land, (GRAVITY * up * up) / 8],
 		clock: [
 			[0, 0],
-			[off, s.off],
+			[off, starts],
 			[s.release, s.release],
+			...(snaps
+				? [[s.release + SNAP, s.release + SNAP * QUICKEST] as [number, number]]
+				: []),
 			[land, s.land],
 			[1, 1],
 		],
