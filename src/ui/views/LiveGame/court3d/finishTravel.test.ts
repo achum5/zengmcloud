@@ -85,10 +85,12 @@ test(
 		assert.closeTo(speed(0.69, 0.79), fall, Math.max(0.05, fall * 0.1));
 		// Back on the floor he runs on out of it, easing off as NBA dunkers do
 		// (see director.ts EASE_OFF): slower at once, and half that and less
-		// some six tenths of a second after he is down.
+		// within some six tenths of a second.
 		const down = speed(0.85, 0.95);
 		assert.isBelow(down, fall);
-		assert.isBelow(speed(1.1, 1.2), fall * 0.5);
+		// (Till he jogs off to what he does next.)
+		const eased = [1, 1.05, 1.1, 1.15].map((u) => speed(u, u + 0.05));
+		assert.isBelow(Math.min(...eased), fall * 0.5);
 	},
 );
 

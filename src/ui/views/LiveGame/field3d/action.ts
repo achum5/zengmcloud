@@ -126,6 +126,9 @@ export type ActInput = {
 	// Who a name in a line is, on a side (a flag the sim gives no stat line
 	// for - declined - names the man).
 	pidOf?: (side: Side, name: string) => number | undefined;
+	// To be put on the NFL's own time (see nflTime.ts), and where the NFL's
+	// tracking has men by then.
+	nfl?: boolean;
 };
 
 export type Acted = {
@@ -473,7 +476,7 @@ const keptTo = (square: number, yaw: number): number => {
 		yaw - square - Math.round((yaw - square) / (2 * Math.PI)) * 2 * Math.PI;
 	return square + Math.max(-FACED_KEEP, Math.min(FACED_KEEP, d));
 };
-const faced = (
+export const faced = (
 	move: Move,
 	yaw: number | undefined,
 	from: Pt,
@@ -4471,6 +4474,14 @@ const COVER_LEAST_FPS = 10;
 
 // ---- the play ----------------------------------------------------------------
 
+// The handoff made, the quarterback on with his fake: this far back and away
+// from the run (feet), over so long (ms) - and as far as the NFL's go with
+// it (see ActInput.nfl).
+const FAKE_ON = { back: 6, away: 9, ms: 1400 } as const;
+const FAKE_ON_NFL = { back: 13, away: 15, ms: 2200 } as const;
+// (The deep zones as much deeper for it as theirs are, feet.)
+const DEEPER_NFL = 9;
+
 // The blocking on a run: zone (outside zone, to the edge), a power play
 // this often, or a sneak; a blocker this far off his man (feet), in beside
 // another on a double team this far over; a linebacker over to fill this
@@ -7735,7 +7746,7 @@ class Action {
 			const legs = m.legs;
 			let yaw = legs[0]?.yaw ?? 0;
 			const faced = legs.map((l) => (yaw = yawOf(l, yaw)));
-			for (let i = 0; i < legs.length; ) {
+			for (let i = 0; i < legs.length;) {
 				if (!still(legs[i]!)) {
 					i++;
 					continue;
@@ -8280,7 +8291,7 @@ class Action {
 			// (A run of them together the one way, at the one pace: not
 			// swaying on with the push he had into nobody, a step a walk and
 			// the next a jog.)
-			for (let i = 0; i < m.legs.length; ) {
+			for (let i = 0; i < m.legs.length;) {
 				let j = i + 1;
 				while (
 					air[i] &&
@@ -9059,7 +9070,7 @@ class Action {
 					fixed.push(b.t0, this.ball[k + 1]?.t0 ?? Infinity);
 				}
 			});
-			for (let i = 0; i < m.legs.length; ) {
+			for (let i = 0; i < m.legs.length;) {
 				if (!free(m, m.legs[i]!)) {
 					i++;
 					continue;
@@ -19305,15 +19316,16 @@ class Action {
 		// middle (see coverage.ts).
 		const mid = (this.bounds.left + this.bounds.right) / 2;
 		const half = (this.bounds.right - this.bounds.left) / 2;
+		const deeper = this.input.nfl ? DEEPER_NFL : 0;
 		const drops = dropTo(
 			free
 				.filter((m) => !pairs.has(m))
 				.map((m) => ({ m, role: m.role, at: set(m) })),
 			isZone(call)
-				? zoneSpots(call, mid, half, r)
+				? zoneSpots(call, mid, half, r, deeper)
 				: call === "c2man"
-					? zoneSpots("c2", mid, half, r).filter((z) => z.deep)
-					: zoneSpots("c3", mid, half, r).filter(
+					? zoneSpots("c2", mid, half, r, deeper).filter((z) => z.deep)
+					: zoneSpots("c3", mid, half, r, deeper).filter(
 							(z) => z.deep && z.at.a === mid,
 						),
 			mid,
@@ -20315,16 +20327,17 @@ class Action {
 				);
 				qb.hold(mesh + 1600, "pocket", this.ahead);
 			} else {
+				const on = this.input.nfl ? FAKE_ON_NFL : FAKE_ON;
 				qb.go(
 					this.w({
-						d: this.of(qbMesh).d - 6,
-						a: this.of(qbMesh).a - flow * 9,
+						d: this.of(qbMesh).d - on.back,
+						a: this.of(qbMesh).a - flow * on.away,
 					}),
-					mesh + 1400,
+					mesh + on.ms,
 					"run",
 				);
 			}
-			qb.hold(mesh + 2400, "stand");
+			qb.hold(Math.max(mesh + 2400, qb.t + 300), "stand");
 			this.done.add(qb.pid);
 			let drawGo = 0;
 			if (draw) {

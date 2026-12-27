@@ -26,7 +26,8 @@ repo root:
    `/tmp/tape/tape_real_7.txt` has the counts and every flag (play, time from
    the snap, what); `tape_real_7.json` is the whole tape. A seed (`23`) works
    as a game too. `TAPE_SPAN=pre|after|all` looks at the rest of each play
-   instead of snap to whistle.
+   instead of snap to whistle. `TAPE_NFL=1`: on the NFL's time, as the new 3D
+   plays them (`field3d/nflTime.ts`), not as today's field does.
 
 3. **Look.** Needs Python with Pillow.
 

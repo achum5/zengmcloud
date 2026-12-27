@@ -52,6 +52,7 @@ import {
 } from "./pace.ts";
 import {
 	beatOf,
+	CHOPS,
 	gaitOf,
 	liftOf,
 	loopRate,
@@ -63,7 +64,7 @@ import {
 	tucked,
 	type Move,
 } from "./poses.ts";
-import type { FieldPlayerState } from "./sprite.ts";
+import type { BlockStep, FieldPlayerState } from "./sprite.ts";
 
 // THE FIELD AT ONE MOMENT: where everybody is and what each is doing, read
 // off the staged game (see director.ts) - nothing kept from one frame to the
@@ -677,14 +678,6 @@ const LEN_RATE = 6;
 // quicker than this a second: on into one still at a run, his feet not a
 // blur, but sliding the last of it.)
 const SHUFFLE_MOST = 3.5;
-// (In a block his feet keep going under him even when the two of them get
-// nowhere - and sat in his set in pass protection, light on them - no
-// slower round than this a second.)
-const CHOPS = new Map<Move, number>([
-	["drive", 1.4],
-	["engage", 1.4],
-	["passSet", 0.9],
-]);
 type Strides = {
 	t0: number;
 	ph: Float32Array;
@@ -1587,6 +1580,53 @@ const driveOf = (tr: Track, t: number): number =>
 // see poses.ts TALKS.)
 const MIC_TALK = 0.55;
 
+// HIS FEET IN A BLOCK, for the new 3D (see gridiron.ts planted): the two of
+// them go any way at all across the turf - back, driven, round to the side -
+// his feet stepping after him, each down where he was over it halfway
+// through its time down, not run in place under him and slid along. By his
+// strides, as his pose has them (see poses.ts chop): the one up through
+// this much of a round of them, and the other through the same half a
+// round later. (No further off in time than this, ms, for one he comes
+// into out of a stand.)
+const STEP_UP = 0.46;
+const STEP_FAR_MS = 450;
+const blockSteps = (
+	s: Strides,
+	q: number,
+	offset: number,
+	now: number,
+	placeThen: (t: number) => { x: number; y: number },
+	yawThen: (t: number) => number,
+): [BlockStep, BlockStep] => {
+	const at = placeThen(now);
+	const foot = (mid: number): BlockStep => {
+		const down = (k: number): BlockStep => {
+			const t = strideTime(s, k + mid - offset) ?? now;
+			const then = Math.min(now + STEP_FAR_MS, Math.max(now - STEP_FAR_MS, t));
+			const p = placeThen(then);
+			return { x: p.x - at.x, y: p.y - at.y, yaw: yawThen(then) };
+		};
+		const k = Math.floor(q - mid + 0.5);
+		const d = q - mid - k;
+		const half = (1 - STEP_UP) / 2;
+		if (Math.abs(d) <= half) {
+			return down(k);
+		}
+		// (Through from where it was to where it comes down.)
+		const up = d > 0 ? (d - half) / STEP_UP : 1 + (d + half) / STEP_UP;
+		const a = down(d > 0 ? k : k - 1);
+		const b = down(d > 0 ? k + 1 : k);
+		const e = up * up * (3 - 2 * up);
+		return {
+			x: a.x + (b.x - a.x) * e,
+			y: a.y + (b.y - a.y) * e,
+			yaw: a.yaw + wrapAngle(b.yaw - a.yaw) * e,
+			up,
+		};
+	};
+	return [foot(0.75), foot(0.25)];
+};
+
 // Where one man is at t and what he is doing.
 const stateOf = (
 	part: { pid: number; team: Side; legs: Leg[] },
@@ -1654,7 +1694,7 @@ const stateOf = (
 	// so on back, as far as the court's go: see its BLEND_DEPTH. Each the leg
 	// it changed into, and how much of what he was before it was left.)
 	const chain: { j: number; left: number }[] = [];
-	for (let j = c; chain.length < BLEND_DEPTH - 1; ) {
+	for (let j = c; chain.length < BLEND_DEPTH - 1;) {
 		const next = j > 1 ? changedAt(j - 1, legs[j]!.t0) : 0;
 		const left = leftOf(j, next);
 		if (left <= 0) {
@@ -1851,6 +1891,36 @@ const stateOf = (
 		!pivot && z <= 0 && gait && strides
 			? strideLock(strides, gait, stride.ph, footAt, now, under)
 			: undefined;
+	// (As much as he is in a block, or still partly is.)
+	const inBlock = (m: string) => (CHOPS.has(m as Move) ? 1 : 0);
+	const blocks = from
+		? inBlock(l.move) * (1 - from.w) + inBlock(from.move) * from.w
+		: inBlock(l.move);
+	const spans = apart.get(part.pid);
+	const steps =
+		play.nfl && blocks > 0 && strides && z <= 0
+			? {
+					feet: blockSteps(
+						strides,
+						stride.ph + offset,
+						offset,
+						now,
+						(u) => {
+							const p =
+								smoothAt(track, u) ??
+								placeAt(
+									legs,
+									lastStarted(legs, u, (x) => x.t0),
+									u,
+								);
+							const by = apartAt(spans, u);
+							return by ? { x: p.x + by.x, y: p.y + by.y } : p;
+						},
+						(u) => yawAt(legs, lagged(legs, u)),
+					),
+					w: blocks,
+				}
+			: undefined;
 	// (Short steps, if he is striding - or just was.)
 	const short =
 		Math.min(stride.len[0], stride.len[1]) < LEN_FULL &&
@@ -1870,6 +1940,7 @@ const stateOf = (
 		...(pivot ? { pivot } : {}),
 		...(lock ? { lock } : {}),
 		...(under ? { legs: under } : {}),
+		...(steps ? { steps } : {}),
 		...(from ? { from } : {}),
 		...(l.ball ? { ball: l.ball } : {}),
 		...(l.arms ? { arms: { move: l.arms, phase: armsPhaseOf(l, t) } } : {}),
