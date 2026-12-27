@@ -2615,7 +2615,10 @@ describe("closing out through the shot", () => {
 		to: { x: 60, y: 25 },
 		anim: "closeout",
 	});
-	const checkDriveContest = (shooter: Track, man: Track, until = 1700) => {
+	const checkMovingContest = (
+		shooter: Track, man: Track, until = 1700,
+		play: BallSeg[] = [{ kind: "hold", t0: 0, pid: 1, style: "dribble" }, shot[1]!],
+	) => {
 		const gap = () => {
 			let min = Infinity;
 			for (let t = 200; t <= until; t++) {
@@ -2626,8 +2629,7 @@ describe("closing out through the shot", () => {
 			return min;
 		};
 		assert.isAbove(gap(), 1.5);
-		const pullUp: BallSeg[] = [{ kind: "hold", t0: 0, pid: 1, style: "dribble" }, shot[1]!];
-		assert.strictEqual(throughContests(new Map([[1, shooter], [man.pid, man]]), pullUp), 1);
+		assert.strictEqual(throughContests(new Map([[1, shooter], [man.pid, man]]), play), 1);
 		assert.isAtLeast(gap(), 1.5);
 	};
 
@@ -2642,7 +2644,7 @@ describe("closing out through the shot", () => {
 		const man = defender([closeout()], [
 			act(1400, 2400, "contest", { jump: [0.1, 0.9, 1.46] }),
 		]);
-		checkDriveContest(shooter, man, 2300);
+		checkMovingContest(shooter, man, 2300);
 	});
 
 	test("a delayed closeout must vacate the lane before the drive crosses", () => {
@@ -2657,7 +2659,7 @@ describe("closing out through the shot", () => {
 			{ ...closeout(), from: { x: 60, y: 30 }, t1: 1000 },
 		], [contest]);
 		man.pid = 7;
-		checkDriveContest(shooter, man);
+		checkMovingContest(shooter, man);
 	});
 	test("a closeout respects the drive before lift", () => {
 		const shooter = shooterAt(48, 28.5);
@@ -2668,7 +2670,26 @@ describe("closing out through the shot", () => {
 		}];
 		shooter.acts.push(act(1500, 2500, "shoot", { jump: [0.2, 0.8, 1.4] }));
 		const man = defender([closeout()], [contest]);
-		checkDriveContest(shooter, man);
+		checkMovingContest(shooter, man);
+	});
+	test("a closeout clears a moving receiver before a quick jumper", () => {
+		const shooter = shooterAt(48, 28.5);
+		shooter.moves = [{
+			...run(200, 1700, 48, 66),
+			from: { x: 48, y: 28.5 }, to: { x: 66, y: 28.5 },
+			steady: true, v0: 12, v1: 12,
+		}];
+		shooter.acts.push(act(1500, 2500, "shoot", { jump: [0.2, 0.8, 1.4] }));
+		const quick: BallSeg[] = [
+			{ kind: "fly", t0: 900, t1: 1300, from: { pid: 3 }, to: { pid: 1 } },
+			{ kind: "hold", t0: 1300, pid: 1, style: "hold" },
+			shot[1]!,
+		];
+		for (const pid of [2, 11]) {
+			const man = defender([closeout()], [contest]);
+			man.pid = pid;
+			checkMovingContest(shooter, man, 1700, quick);
+		}
 	});
 	const nearestTo = (
 		tr: Track,

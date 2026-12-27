@@ -1858,7 +1858,10 @@ export const throughContests = (
 		// (How long he had it: off a quick catch, or held.)
 		const j = controlStartIndex(ball, k, f.from.pid);
 		const quick = r - (ball[j]?.t0 ?? r) < QUICK;
-		const approachOpponent = lastDribbleBefore(ball, k, shooter.pid) >= 0
+		// A receiver cutting into a catch-and-shoot can cross the closeout
+		// before the pass arrives, just like a driver before pickup.
+		const approachOpponent = lastDribbleBefore(ball, k, shooter.pid) >= 0 ||
+			receptionAt(ball, k, shooter.pid) !== undefined
 			? new Map([[shooter.pid, shooter]])
 			: undefined;
 		for (const tr of tracks.values()) {
