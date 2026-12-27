@@ -9,6 +9,7 @@
 import { GRAVITY } from "../bounce.ts";
 import type { Act, CourtTimeline } from "../director.ts";
 import type { AnimName } from "../poses.ts";
+import type { FilmLib } from "./library.ts";
 import { filmFor } from "./load.ts";
 
 const AT_NOTHING = new Set<AnimName>([
@@ -40,11 +41,29 @@ export const realLeap = (act: Act): Act => {
 	);
 	return { ...act, jump: [top - half, top + half, peak] };
 };
-export const realLeaps = (tl: CourtTimeline): void => {
-	if (!filmFor(tl)?.leaps) {
+// AND WHAT FILM SHOWS BY ITSELF, whoever staged it: his body on another man's or
+// round it - set for a screen, getting over one, holding a man off under the hoop
+// or him held off - all of him as men who did it on film, nothing of its own in the
+// picture (see Act.quiet).
+const shownBy = (lib: FilmLib): Set<AnimName> =>
+	new Set<AnimName>([
+		...(lib.guards ? (["getOver"] as const) : []),
+		...(lib.screens ? (["screen"] as const) : []),
+		...(lib.boxes ? (["fight", "boxOut"] as const) : []),
+	]);
+export const realBodies = (tl: CourtTimeline): void => {
+	const lib = filmFor(tl);
+	if (!lib) {
 		return;
 	}
+	const shown = shownBy(lib);
 	for (const tr of tl.tracks.values()) {
-		tr.acts = tr.acts.map(realLeap);
+		tr.acts = tr.acts.map((act) =>
+			shown.has(act.anim) && !act.flash
+				? { ...act, quiet: true }
+				: lib.leaps
+					? realLeap(act)
+					: act,
+		);
 	}
 };

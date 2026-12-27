@@ -342,6 +342,7 @@ import { jumperTimingOf } from "./jumpers.ts";
 import {
 	AT as FILM_AT,
 	BALL,
+	HOLDS,
 	BEATS,
 	type FilmLib,
 	bareOf,
@@ -3369,13 +3370,19 @@ const actAt = (tr: Track, t: number): Act | undefined => {
 	return undefined;
 };
 
-// (Set for a screen as men on film were, nothing of his own in the picture for
-// it: see byFilm in film/load.ts.)
-const screensAt = (tr: Track, t: number): Act | undefined => {
+// (His body on another man's as men on film had theirs - set for a screen, or
+// holding one off under the hoop - nothing of his own in the picture for it: see
+// realBodies in film/leaps.ts.)
+const HELD_AS: Partial<Record<AnimName, number>> = {
+	screen: HOLDS.screen,
+	fight: HOLDS.fights,
+	boxOut: HOLDS.boxes,
+};
+const holdsAt = (tr: Track, t: number): Act | undefined => {
 	const ai = lastT0(tr.acts, t);
 	for (let k = ai; k >= 0 && k >= ai - 3; k--) {
 		const a = tr.acts[k]!;
-		if (t < a.t1 && a.quiet && a.anim === "screen") {
+		if (t < a.t1 && a.quiet && HELD_AS[a.anim] !== undefined) {
 			return a;
 		}
 	}
@@ -3935,9 +3942,9 @@ const plannedYawOf = (
 			return base + Math.max(-SET_TURN, Math.min(SET_TURN, to)) * set.w;
 		}
 	}
-	const screen = act ? undefined : screensAt(tr, t);
-	if (screen?.look) {
-		return angleTo(here, screen.look, fallback);
+	const holds = act ? undefined : holdsAt(tr, t);
+	if (holds?.look) {
+		return angleTo(here, holds.look, fallback);
 	}
 	if (act?.look) {
 		// (Up for a finish at the rim - a layup, a dunk - he faces as he went
@@ -16323,9 +16330,15 @@ const FILM_LEAST = 700;
 // (Down out of a jump, or on his way up into one, his own steps so long.)
 const FILM_LANDED = 500;
 const FILM_JUMPS = 800;
-// (On this far either side of it, to ease into it and out of - and over this
-// long.)
+// (On this far either side of it, to ease into it and out of. And how: OVER THE
+// MOVE NEXT TO IT, as he eases into that or out of it - so long past where it
+// begins, FILM_LAP, the last FILM_EASE of it over to his own steps, no further than
+// halfway to the next of it - not before he gets to it. Eased out of by then, he
+// stood up straight as he goes by no film for a fifth of a second between the
+// stance he was in and the man he goes to put his body on: up, over and down again,
+// three ways in a second.)
 const FILM_ON_OVER = 400;
+const FILM_LAP = 380;
 const FILM_EASE = 260;
 // (Stood easy, or doing something with his hands as he goes - a catch, a pass,
 // a hand at the ball: his feet are the film's.)
@@ -16738,8 +16751,10 @@ const ballIn = (
 		if (out.hand === BALL.none) {
 			const lib = filmFor(tl)!;
 			const him = tl.tracks.get(pid)!;
-			if (lib.screens && screensAt(him, t)) {
+			const holds = lib.screens ? holdsAt(him, t) : undefined;
+			if (holds) {
 				out.hand = BALL.screens;
+				out.beat = HELD_AS[holds.anim]!;
 			} else if (lib.guards && sideAt(tl, him, t) !== him.team) {
 				out.hand = BALL.guards;
 			}
@@ -16969,8 +16984,7 @@ const filmFirm = (
 	);
 	const has = p.ball[PAD + x]!;
 	const over =
-		(ch.from > span.t0 && t < ch.from + FILM_EASE) ||
-		(ch.to < span.t1 && t > ch.to - FILM_EASE);
+		(ch.from > span.t0 && t < ch.from) || (ch.to < span.t1 && t > ch.to);
 	return (
 		1 +
 		FIRM.near * by +
@@ -17231,11 +17245,7 @@ const filmedThrough = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 	const over =
 		plan!.films?.[k]?.chains.map((c): [number, number] => [c.from, c.to]) ??
 		((plan!.ranges ??= [])[k] ??= filmRanges(tl, tr, span));
-	return over.some(
-		([from, to]) =>
-			run.s0 >= (from <= span.t0 ? from : from + FILM_EASE) &&
-			run.s1 <= (to >= span.t1 ? to : to - FILM_EASE),
-	);
+	return over.some(([from, to]) => run.s0 >= from && run.s1 <= to);
 };
 // (How long his legs are, next to a typical man's on film.)
 const legsLong = (inches: number): number => {
@@ -17434,14 +17444,30 @@ function* filmedIn(
 		beats: new Map(),
 	};
 }
-// How much of him goes as filmed at `t` - and by which film.
-const filmShare = (ch: FilmChain, span: FootSpan, t: number): number =>
-	smooth01(
-		Math.min(
-			ch.from <= span.t0 ? 1 : (t - ch.from) / FILM_EASE,
-			ch.to >= span.t1 ? 1 : (ch.to - t) / FILM_EASE,
-		),
+// How much of him goes as filmed at `t`, by the i'th film of his stretch.
+const filmShare = (
+	chains: readonly FilmChain[],
+	i: number,
+	span: FootSpan,
+	t: number,
+): number => {
+	const { from, to } = chains[i]!;
+	if (t >= from && t <= to) {
+		return 1;
+	}
+	const next = t < from ? chains[i - 1]?.to : chains[i + 1]?.from;
+	const by = t < from ? from - t : t - to;
+	if (t < from ? from <= span.t0 : to >= span.t1) {
+		return 0;
+	}
+	const lap = Math.min(
+		FILM_LAP,
+		next === undefined ? FILM_LAP : Math.abs(next - (t < from ? from : to)) / 2,
 	);
+	return smooth01((lap - by) / Math.min(FILM_EASE, lap));
+};
+// And by which film that is, and how much of him (FILM_SHARE).
+let FILM_SHARE = 0;
 const filmOf = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -17467,7 +17493,20 @@ const filmOf = (
 		return undefined;
 	}
 	stepsIn(tl, tr, plan, k, t);
-	return plan.films?.[k]?.chains.find((c) => t >= c.from && t <= c.to);
+	const chains = plan.films?.[k]?.chains;
+	if (!chains) {
+		return undefined;
+	}
+	for (let i = 0; i < chains.length; i++) {
+		const c = chains[i]!;
+		if (t >= c.from - FILM_LAP && t <= c.to + FILM_LAP) {
+			FILM_SHARE = filmShare(chains, i, plan.spans[k]!, t);
+			if (FILM_SHARE > 0) {
+				return c;
+			}
+		}
+	}
+	return undefined;
 };
 // (And all that is read off it then: how he carries himself, each foot, how
 // much further down his hips are for them.)
@@ -17583,10 +17622,7 @@ const filmNow = (
 	}
 	const k = lastT0(plan!.spans, t);
 	const span = plan!.spans[k]!;
-	const w = filmShare(ch, span, t);
-	if (w <= 0) {
-		return undefined;
-	}
+	const w = FILM_SHARE;
 	const of = plan!.films![k]!;
 	const now = (plan!.now ??= {
 		t: 0,
@@ -18799,7 +18835,7 @@ const offPath = (
 		footingAt(tl, tr, plan, t);
 		const ch = filmOf(tl, tr, plan, t);
 		if (ch) {
-			const off = 1 - filmShare(ch, plan.spans[lastT0(plan.spans, t)]!, t);
+			const off = 1 - FILM_SHARE;
 			FOOTING.x *= off;
 			FOOTING.y *= off;
 		}
