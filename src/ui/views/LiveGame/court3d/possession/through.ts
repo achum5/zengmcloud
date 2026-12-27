@@ -4631,7 +4631,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				waits.add(0);
 			}
 			// Each plant owns its wait. Spend only that time to beat a trap
-			// or rotating help, keeping every fitted turn and pickup fixed.
+			// or rotating help, keeping turn speeds and pickup time fixed.
 			const strideClear = (leg: Move, q: number) => {
 				const t1 = ends[q]!;
 				const v0 = speeds[q] || leg.v0;
@@ -4653,6 +4653,53 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					return driveStrideClear(tracks, tr, { ...leg, t0, t1, v0, v1 });
 				};
 				if (launchClear(starts[q]!)) {
+					return true;
+				}
+				// Help can close the lane after a moving cut. Spend time from
+				// the last size-up to reach that cut earlier, keeping all prior
+				// stride durations and the pickup clock intact.
+				if (delayStart && !waiting && v0 && speeds[q]) {
+					let base = q;
+					while (base > 0 && speeds[base] && !waits.has(base)) {
+						base--;
+					}
+					if (!waits.has(base)) {
+						return false;
+					}
+					const room = starts[base]! - legs[base]!.t0 - DRIVE_SLACK - 1;
+					const distance = len(leg);
+					const exit = v1 ?? 0;
+					const duration = runMs(distance, Math.max(FAST_DRIVE, v0, exit), v0, 1, exit);
+					const lower = Math.max(starts[q]! - room, t1 - duration);
+					if (lower >= starts[q]!) {
+						return false;
+					}
+					const cut = findDriveLaunch(distance, v0, exit, t1, lower, starts[q]!, t => {
+						const delta = t - starts[q]!;
+						if (runShape(distance, (t1 - t) / 1000, v0, exit).vc < FAST_DRIVE - 1e-6 ||
+							!launchClear(t) || !driveWaitClear(tracks, tr, legs[base]!, starts[base]! + delta)) {
+							return false;
+						}
+						for (let k = base; k < q; k++) {
+							const step = legs[k]!;
+							if (!driveStrideClear(tracks, tr, {
+								...step, t0: starts[k]! + delta, t1: ends[k]! + delta,
+								v0: speeds[k] || step.v0, v1: speeds[k + 1] || step.v1,
+							})) {
+								return false;
+							}
+						}
+						return true;
+					});
+					if (cut === undefined) {
+						return false;
+					}
+					const delta = cut - starts[q]!;
+					for (let k = base; k < q; k++) {
+						starts[k] = starts[k]! + delta;
+						ends[k] = ends[k]! + delta;
+					}
+					starts[q] = cut;
 					return true;
 				}
 				if (!delayStart || !waiting || v0) {
