@@ -52,6 +52,7 @@ import { splitPlayerNote } from "../../../common/seasonNote.ts";
 import { buildPlayerNoteLinks } from "../../util/linkifyRecap.ts";
 import { wrappedSeasonAwards } from "./SeasonAwards.tsx";
 import Milestones from "./Milestones.tsx";
+import { PlayerPantheon } from "./PlayerPantheon.tsx";
 import { last, orderBy } from "../../../common/utils.ts";
 import { ratingsAreCoarse } from "../../components/RatingsStatsPopover/ratingsGradientStyle.ts";
 import { ratingChangeClass } from "./ratingChangeClass.ts";
@@ -143,6 +144,8 @@ const Player2 = ({
 	jerseyNumberInfos,
 	leaders,
 	noteTeammates,
+	pantheon,
+	pantheonSeason,
 	player,
 	randomDebutsForeverPids,
 	ratings,
@@ -665,6 +668,14 @@ const Player2 = ({
 					})}
 				/>
 			</HideableSection>
+
+			{__SPORT === "basketball" && !collegeSide ? (
+				<PlayerPantheon
+					pid={player.pid}
+					opened={pantheonSeason}
+					first={pantheon}
+				/>
+			) : null}
 
 			<div className="row">
 				<div className="col-6 col-md-3">

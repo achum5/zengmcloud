@@ -65,6 +65,10 @@ const rosterOf = (events: any[]): RosterMan[] =>
 		})),
 	);
 
+// (TAPE_NFL=1: the plays on the NFL's own time, as the new 3D has them - see
+// field3d/nflTime.ts.)
+const nfl = process.env.TAPE_NFL ? { nfl: true as const } : {};
+
 const load = async (game: string): Promise<FieldTimeline> => {
 	const gidOf = (n: number) => Number(process.env.TAPE_GID ?? n);
 	if (game.endsWith(".json")) {
@@ -72,13 +76,14 @@ const load = async (game: string): Promise<FieldTimeline> => {
 		const events = Array.isArray(raw) ? raw : raw.events;
 		const players = Array.isArray(raw) ? rosterOf(events) : raw.roster;
 		const n = Number(/(\d+)\.json$/.exec(game)?.[1] ?? 1);
-		return compileField({ events, players, gid: gidOf(n) });
+		return compileField({ events, players, gid: gidOf(n), ...nfl });
 	}
 	const [sim] = await simGames([Number(game)]);
 	return compileField({
 		events: sim!.events,
 		players: sim!.roster,
 		gid: gidOf(Number(game)),
+		...nfl,
 	});
 };
 

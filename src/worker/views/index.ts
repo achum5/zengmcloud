@@ -98,6 +98,7 @@ export { default as newLeague } from "./newLeague.ts";
 export { default as newTeam } from "./newTeam.ts";
 export { default as news } from "./news.ts";
 export { default as notes } from "./notes.ts";
+export { default as pantheon } from "./pantheon.ts";
 export { default as player } from "./player.ts";
 export { default as playerBios } from "./playerBios.ts";
 export { default as playerFeats } from "./playerFeats.ts";

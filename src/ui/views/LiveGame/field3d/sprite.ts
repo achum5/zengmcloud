@@ -87,6 +87,9 @@ export type FieldPlayerState = {
 	// His legs turned under him from the way he faces (degrees - see
 	// evaluate.ts legsUnder): going one way, looking another.
 	legs?: number;
+	// Locked up in a block, for the new 3D: where each foot is, right then
+	// left (see evaluate.ts blockSteps), and how much his legs go there.
+	steps?: { feet: [BlockStep, BlockStep]; w: number };
 	// Just after a change - of move, of what his arms are doing, of how he
 	// has the ball: the last as it was when it changed, and how much of his
 	// pose is still that (1 all, 0 none).
@@ -104,6 +107,11 @@ export type FieldPlayerState = {
 	// drawn on its own, not in his (see evaluate.ts).
 	unseen?: true;
 };
+
+// A foot in a block: under where he was - so far from where he is now, feet,
+// the field's - and facing (radians) as he was, as it came down; `up`,
+// through a step, how far (0 to 1).
+export type BlockStep = { x: number; y: number; yaw: number; up?: number };
 
 type Blend = {
 	move: Move;

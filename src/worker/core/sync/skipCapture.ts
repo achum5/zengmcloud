@@ -201,6 +201,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"getRosterComposition",
 	"getSeasonReview",
 	"getPlayerAllTime",
+	"getPlayerPantheon",
 	"getTradeTrees",
 	"getTradeMood",
 	"getLeagueTrophy",

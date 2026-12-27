@@ -112,6 +112,7 @@ export { default as PlayerRatings } from "./PlayerRatings.tsx";
 export { default as PlayerStatDists } from "./PlayerStatDists.tsx";
 export { default as PlayerGraphs } from "./PlayerGraphs/index.tsx";
 export { default as PlayerStats } from "./PlayerStats.tsx";
+export { default as Pantheon } from "./Pantheon.tsx";
 export { default as Playoffs } from "./Playoffs.tsx";
 export { default as PlayoffSeries } from "./PlayoffSeries.tsx";
 export { default as PowerRankings } from "./PowerRankings.tsx";
