@@ -7,7 +7,11 @@ import {
 	schoolTid,
 } from "../../../common/college.ts";
 import type { CollegeScheduleGame } from "../../../common/collegeTypes.ts";
-import { PLAYER } from "../../../common/constants.ts";
+import {
+	COLLEGE_SAVE_STORIES_RECAP,
+	PLAYER,
+	SAVE_STORIES_ALL,
+} from "../../../common/constants.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -151,4 +155,32 @@ test("the last few college nights are kept, apart from the pros'", async () => {
 		days,
 		Array.from({ length: RECAP_NIGHTS }, (_, i) => i + 3),
 	);
+});
+
+test("every college game's story, when Auto-Save Stories asks for them all", async () => {
+	await setUp();
+	g.setWithoutSavingToDB("collegeSaveStoriesTids", [SAVE_STORIES_ALL]);
+	const games = night(1);
+	await simCollegeGames(games, undefined, collegeReelPicks(games));
+
+	// The night's recap its 12 as ever; the rest kept at once, on their own.
+	const reels = new Set(
+		(await idb.cache.recapReels.getAll()).map((row) => row.gid),
+	);
+	assert.strictEqual(reels.size, COLLEGE_REELS_A_NIGHT);
+	const stories = await idb.cache.gameStories.getAll();
+	assert.deepEqual(
+		stories.map((story) => story.gid).sort((a, b) => a - b),
+		games.map((game) => game.gid).filter((gid) => !reels.has(gid)),
+	);
+	for (const story of stories) {
+		assert.isTrue(story.alone);
+		assert.isAbove(story.numPlays, 0);
+		// Its box score whole: the story plays on it.
+		const game = await idb.cache.games.get(story.gid);
+		assert.isAbove(game!.teams[0].players.length, 0);
+	}
+	g.setWithoutSavingToDB("collegeSaveStoriesTids", [
+		COLLEGE_SAVE_STORIES_RECAP,
+	]);
 });

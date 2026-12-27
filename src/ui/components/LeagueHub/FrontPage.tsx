@@ -159,7 +159,11 @@ export const PlayCourt = ({ play }: { play: HubPlay }) => {
 	const [feed, setFeed] = useState<any>();
 	useEffect(() => {
 		let live = true;
-		toWorker("main", "getRecapFeed", { gid: play.gid, whole: false })
+		toWorker("main", "getRecapFeed", {
+			gid: play.gid,
+			whole: false,
+			year: play.year,
+		})
 			.then((got: any) => {
 				if (live) {
 					setFeed(got && got.plays?.length > 0 ? got : null);
@@ -173,7 +177,7 @@ export const PlayCourt = ({ play }: { play: HubPlay }) => {
 		return () => {
 			live = false;
 		};
-	}, [play.gid]);
+	}, [play.gid, play.year]);
 	const clip = useMemo(
 		() =>
 			feed

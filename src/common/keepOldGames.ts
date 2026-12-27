@@ -5,10 +5,12 @@ import {
 	COLLEGE_SAVE_REPLAYS_NATIONAL,
 	COLLEGE_SAVE_REPLAYS_PROSPECTS,
 	COLLEGE_SAVE_REPLAYS_SECOND,
+	COLLEGE_SAVE_STORIES_RECAP,
 	KEEP_BOX_SCORES_YOUR_TEAM,
 	SAVE_REPLAYS_ALL_PLAYOFFS,
 	SAVE_REPLAYS_ALL_STAR,
 	SAVE_REPLAYS_DRAMATIC,
+	SAVE_STORIES_ALL,
 } from "./constants.ts";
 import { isAllStarGame } from "./specialGames.ts";
 import type { CollegeGameKind } from "./collegeTypes.ts";
@@ -190,7 +192,25 @@ export const replayPicksOf = (
 	return out;
 };
 
-// A saved replay, by the picks its game falls under: "box" goes with its box
+// Auto-Save Stories' picks a game's story falls under: the same, every
+// game, and (college) the games on their night's recap.
+export const storyPicksOf = (
+	level: KeepLevel,
+	picks: ReadonlySet<number>,
+	game: KeepGame,
+	{ alone, prospectsTop }: { alone?: boolean; prospectsTop?: number } = {},
+) => {
+	const out = replayPicksOf(level, picks, game, prospectsTop);
+	if (picks.has(SAVE_STORIES_ALL)) {
+		out.push(SAVE_STORIES_ALL);
+	}
+	if (level === "college" && !alone && picks.has(COLLEGE_SAVE_STORIES_RECAP)) {
+		out.push(COLLEGE_SAVE_STORIES_RECAP);
+	}
+	return out;
+};
+
+// A saved replay (or story), by the picks its game falls under: "box" goes with its box
 // score (no pick with seasons of its own, or one without: as long as the
 // box score), "keep" is kept and keeps its box score, "delete" is past the
 // seasons of every pick it falls under.

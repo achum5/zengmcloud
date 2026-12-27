@@ -922,6 +922,7 @@ export const getSeasonReview = async (
 			);
 			return {
 				...play,
+				...(rowOf.get(c.gid)!.year ? { year: true as const } : {}),
 				colors: reviewTeam(play.tid)?.colors,
 				abbrevs: [abbrevOf(play.home.tid), abbrevOf(play.away.tid)],
 				playoffs: c.playoffs,

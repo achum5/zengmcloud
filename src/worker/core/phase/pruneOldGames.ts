@@ -14,13 +14,17 @@ import {
 	type KeepLevel,
 	replayFate,
 	replayPicksOf,
+	storyPicksOf,
 } from "../../../common/keepOldGames.ts";
+import { pruneCollegeReels } from "../collegeLevel/recapReels.ts";
+import { storyRulesOf } from "../game/gameStories.ts";
+import { pruneLastSeasonsReels } from "../game/saveRecapReels.ts";
 import { userSidIn } from "../collegeLevel/userSidHistory.ts";
 
-// OLD BOX SCORES AND REPLAYS, deleted as a new season starts (pros at
-// newPhaseRegularSeason, college games when the college season starts):
-// what Save Old Box Scores and Auto-Save Replays keep stays, each pick for
-// its past seasons (common/keepOldGames.ts). Deleted through the cache, so
+// OLD BOX SCORES, REPLAYS AND STORIES, deleted as a new season starts (pros
+// at newPhaseRegularSeason, college games when the college season starts):
+// what Save Old Box Scores, Auto-Save Replays and Auto-Save Stories keep
+// stays, each pick for its past seasons (common/keepOldGames.ts). Deleted through the cache, so
 // a shared league's other devices delete them too.
 
 const rulesOf = (level: KeepLevel) => {
@@ -70,39 +74,97 @@ const yourTest = (level: KeepLevel) => {
 	};
 };
 
+// What's saved of a level's games besides their box scores - their replays,
+// their stories: by gid, and how long its setting keeps each (replayFate).
+type Kept = {
+	store: "liveGamePlayByPlay" | "gameStories";
+	gids: Set<number>;
+	fate: (game: KeepGame) => "box" | "keep" | "delete";
+	// Do any of its picks have seasons of their own?
+	ownSeasons: boolean;
+};
+
+const keptOf = async (level: KeepLevel, now: number): Promise<Kept[]> => {
+	const { replayPicks, replaySeasons, prospectsTop } = rulesOf(level);
+	const story = storyRulesOf(level);
+	const gidsOf = async (store: Kept["store"]) =>
+		new Set(
+			((await idb.league.getAllKeys(store)) as number[]).filter(
+				(gid) => isCollegeGid(gid) === (level === "college"),
+			),
+		);
+
+	// (The college stories that weren't on their night's recap: only looked
+	// for when the recap's games have seasons of their own.)
+	const alone = new Set<number>();
+	if (level === "college" && Object.keys(story.seasons).length > 0) {
+		for await (const { value } of idb.league.transaction("gameStories").store) {
+			if (value.alone) {
+				alone.add(value.gid);
+			}
+		}
+	}
+
+	return [
+		{
+			store: "liveGamePlayByPlay",
+			gids: await gidsOf("liveGamePlayByPlay"),
+			fate: (game) =>
+				replayFate(
+					replayPicksOf(level, replayPicks, game, prospectsTop),
+					replaySeasons,
+					game.season,
+					now,
+				),
+			ownSeasons: Object.keys(replaySeasons).length > 0,
+		},
+		{
+			store: "gameStories",
+			gids: await gidsOf("gameStories"),
+			fate: (game) =>
+				replayFate(
+					storyPicksOf(level, story.picks, game, {
+						alone: alone.has(game.gid),
+						prospectsTop: story.prospectsTop,
+					}),
+					story.seasons,
+					game.season,
+					now,
+				),
+			ownSeasons: Object.keys(story.seasons).length > 0,
+		},
+	];
+};
+
 export const pruneOldGames = async (level: KeepLevel) => {
 	const now = g.get("season");
-	const { box, replayPicks, replaySeasons, prospectsTop } = rulesOf(level);
+	const { box } = rulesOf(level);
 	const isYour = yourTest(level);
+
+	// The last season's last nights, still on hand for their recap: their
+	// stories put away with the rest.
+	try {
+		await (level === "pro" ? pruneLastSeasonsReels() : pruneCollegeReels());
+	} catch (error) {
+		console.error("Failed to put away the last nights' stories", error);
+	}
 
 	// Games in memory (a note added, a replay saved) on disk first, as the
 	// games are read from there.
-	await idb.cache.flush(["games", "liveGamePlayByPlay"]);
+	await idb.cache.flush(["games", "liveGamePlayByPlay", "gameStories"]);
 
-	const replayGids = new Set(
-		((await idb.league.getAllKeys("liveGamePlayByPlay")) as number[]).filter(
-			(gid) => isCollegeGid(gid) === (level === "college"),
-		),
-	);
+	const kept = await keptOf(level, now);
 
 	// Box scores: every past season's, except what Save Old Box Scores
-	// keeps, or a replay that keeps its game. (Read first, deleted after:
+	// keeps, or a replay or story that keeps its game. (Read first, deleted after:
 	// readonly cursors, and deleting by key is quick.)
 	const deleteGids: number[] = [];
-	const checked = new Set<number>();
 	const check = (game: KeepGame) => {
-		checked.add(game.gid);
 		if (boxScoreKept(level, box, game, now, isYour)) {
 			return;
 		}
 		if (
-			replayGids.has(game.gid) &&
-			replayFate(
-				replayPicksOf(level, replayPicks, game, prospectsTop),
-				replaySeasons,
-				game.season,
-				now,
-			) === "keep"
+			kept.some(({ gids, fate }) => gids.has(game.gid) && fate(game) === "keep")
 		) {
 			return;
 		}
@@ -152,46 +214,37 @@ export const pruneOldGames = async (level: KeepLevel) => {
 		}
 	}
 
-	// Replays: with their box scores, and those past every pick's seasons.
-	const deleteReplays: number[] = [];
-	const unread: number[] = [];
-	for (const gid of replayGids) {
-		if (deleted.has(gid)) {
-			deleteReplays.push(gid);
-		} else if (!checked.has(gid)) {
-			unread.push(gid);
-		}
-	}
-	// A kept box score's replay, past its own seasons (only picks with
-	// seasons of their own end before their box scores).
-	if (Object.keys(replaySeasons).length > 0) {
-		const store = idb.league.transaction("games").store;
-		for (const gid of [...checked, ...unread]) {
-			if (!replayGids.has(gid) || deleted.has(gid)) {
-				continue;
-			}
-			if (level === "college" && Math.floor(gid / 100000) >= now) {
-				continue;
-			}
-			const game = (await store.get(gid)) as KeepGame | undefined;
-			if (!game || game.season >= now) {
+	// Replays and stories: with their box scores, and those past every pick's
+	// seasons (only picks with seasons of their own end before their box
+	// scores).
+	const numDeleted = { liveGamePlayByPlay: 0, gameStories: 0 };
+	for (const { store, gids, fate, ownSeasons } of kept) {
+		const going: number[] = [];
+		for (const gid of gids) {
+			if (deleted.has(gid)) {
+				going.push(gid);
 				continue;
 			}
 			if (
-				replayFate(
-					replayPicksOf(level, replayPicks, game, prospectsTop),
-					replaySeasons,
-					game.season,
-					now,
-				) === "delete"
+				!ownSeasons ||
+				(level === "college" && Math.floor(gid / 100000) >= now)
 			) {
-				deleteReplays.push(gid);
+				continue;
+			}
+			const game = (await idb.league.get("games", gid)) as KeepGame | undefined;
+			if (game && game.season < now && fate(game) === "delete") {
+				going.push(gid);
 			}
 		}
-	}
-	for (const gid of deleteReplays) {
-		await idb.cache.liveGamePlayByPlay.delete(gid);
+		for (const gid of going) {
+			await idb.cache[store].delete(gid);
+		}
+		numDeleted[store] = going.length;
 	}
 
-	return { boxScores: deleteGids.length, replays: deleteReplays.length };
+	return {
+		boxScores: deleteGids.length,
+		replays: numDeleted.liveGamePlayByPlay,
+		stories: numDeleted.gameStories,
+	};
 };

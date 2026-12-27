@@ -539,7 +539,10 @@ const NightlyRecap = ({
 	const onGamesRef = useRef(onGames);
 	onGamesRef.current = onGames;
 	useEffect(() => {
-		onGamesRef.current?.(night?.games.map((game) => game.gid) ?? []);
+		onGamesRef.current?.([
+			...(night?.games.map((game) => game.gid) ?? []),
+			...(night?.alone ?? []),
+		]);
 	}, [night]);
 	// (A night's own.)
 	// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -724,13 +727,30 @@ const NightlyRecap = ({
 	const onNoneRef = useRef(onNone);
 	onNoneRef.current = onNone;
 	useEffect(() => {
-		if (night && night.games.length === 0) {
+		if (night && night.games.length === 0 && !night.alone) {
 			onNoneRef.current?.();
 		}
 	}, [night]);
 
+	const storyUp = story ? (
+		<RecapStory
+			season={season}
+			day={day}
+			college={college}
+			startGid={story.gid}
+			toCome={toCome}
+			onFull={() => {
+				setStory(undefined);
+				setVideo(true);
+				go(0);
+			}}
+			onClose={closeStory}
+		/>
+	) : null;
+
 	if (!night || night.games.length === 0) {
-		return null;
+		// (No recap, but maybe a game of its own: see RecapNight.alone.)
+		return night?.alone ? storyUp : null;
 	}
 
 	// A new length: the same game over at it.
@@ -804,21 +824,7 @@ const NightlyRecap = ({
 
 	return (
 		<>
-			{story ? (
-				<RecapStory
-					season={season}
-					day={day}
-					college={college}
-					startGid={story.gid}
-					toCome={toCome}
-					onFull={() => {
-						setStory(undefined);
-						setVideo(true);
-						go(0);
-					}}
-					onClose={closeStory}
-				/>
-			) : null}
+			{storyUp}
 			{video ? (
 				<VideoPop
 					onClose={() => {

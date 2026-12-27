@@ -3,6 +3,8 @@ import {
 	DEFAULT_DIVS,
 	DEFAULT_POINTS_FORMULA,
 	DEFAULT_STADIUM_CAPACITY,
+	COLLEGE_SAVE_STORIES_RECAP,
+	SAVE_STORIES_ALL,
 } from "./constants.ts";
 import { registerGlobal } from "./registerGlobal.ts";
 import { bySport } from "./sportFunctions.ts";
@@ -910,6 +912,12 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	saveReplaysSeasons: {},
 	collegeSaveReplaysSeasons: {},
 	collegeSaveReplaysProspects: 10,
+	// Auto-Save Stories: every pro game's, and the college games' on a night's recap
+	saveStoriesTids: [SAVE_STORIES_ALL],
+	collegeSaveStoriesTids: [COLLEGE_SAVE_STORIES_RECAP],
+	saveStoriesSeasons: {},
+	collegeSaveStoriesSeasons: {},
+	collegeSaveStoriesProspects: 10,
 	// Save Old Box Scores' college box; none: collegeBoxScoreSeasons
 	collegeSaveOldBoxScores: undefined,
 	// Days the sim pauses on, as a comma-separated list that may include the

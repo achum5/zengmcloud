@@ -48,6 +48,7 @@ import {
 	collegeReplayKept,
 	collegeReplayPlays,
 	collegeReplayRules,
+	collegeStoryRules,
 	type CollegeReplayRules,
 } from "./replays.ts";
 import {
@@ -55,10 +56,11 @@ import {
 	prospectSchoolRanks,
 	prospectsKept,
 } from "./prospects.ts";
-import type { FrozenRatings } from "../../../common/types.ts";
+import type { FrozenRatings, RecapReelRow } from "../../../common/types.ts";
 import { getGameSpread } from "../../../common/getGameSpread.ts";
 import {
 	type CollegeReelGame,
+	collegeReelOf,
 	cutCollegeReels,
 	saveCollegeRecapReels,
 } from "./recapReels.ts";
@@ -68,6 +70,7 @@ import {
 	scoutedGame,
 	scoutWants,
 } from "./scouting.ts";
+import { keepStories } from "../game/gameStories.ts";
 import type { RecapReel } from "../../../common/recapReel.ts";
 import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
 
@@ -193,6 +196,7 @@ export const gameDetail = (
 type NightGame = {
 	site: Awaited<ReturnType<typeof siteOfGame>>;
 	keepReplay: boolean;
+	keepStory: boolean;
 };
 
 // THE COLLEGE LEAGUE, as BBGM's writers save its games (game/
@@ -212,6 +216,8 @@ const collegeLeague = (
 		shown,
 		replayRules,
 		withReplay,
+		storyRules,
+		withStory,
 		prospectRanks,
 		fenceDay,
 	}: {
@@ -221,6 +227,9 @@ const collegeLeague = (
 		shown: ReadonlySet<number>;
 		replayRules: CollegeReplayRules;
 		withReplay: Set<number>;
+		// (Auto-Save Stories', not on the recap video.)
+		storyRules: CollegeReplayRules;
+		withStory: Set<number>;
 		prospectRanks: ReadonlyMap<number, number> | undefined;
 		fenceDay: number | undefined;
 	},
@@ -326,20 +335,24 @@ const collegeLeague = (
 			// Auto-Save Replays' (replays.ts): its box score whole, as the
 			// watched game's. (Every line was checked for feats, slim box
 			// score or not: writePlayerStats, before this.)
+			const drama = {
+				feats: collegeGame.teams.some((t) => t.playerFeat) ? 1 : 0,
+				clutchPlays: result.clutchPlays.length,
+			};
 			const keepReplay =
 				scheduled.gid !== live &&
 				withReplay.has(scheduled.gid) &&
-				collegeReplayKept(replayRules, scheduled, {
-					feats: collegeGame.teams.some((t) => t.playerFeat) ? 1 : 0,
-					clutchPlays: result.clutchPlays.length,
-				});
+				collegeReplayKept(replayRules, scheduled, drama);
+			const keepStory =
+				withStory.has(scheduled.gid) &&
+				collegeReplayKept(storyRules, scheduled, drama);
 			// (Every line for the recap video's and a prospect's tape: their
 			// cards and court show them.)
 			const detail =
 				scheduled.gid === live || shown.has(scheduled.gid)
 					? "full"
 					: gameDetail(scheduled);
-			if (detail === "slim" && !keepReplay) {
+			if (detail === "slim" && !keepReplay && !keepStory) {
 				for (const t of collegeGame.teams) {
 					t.players = [];
 				}
@@ -357,7 +370,7 @@ const collegeLeague = (
 					delete collegeGame[key];
 				}
 			}
-			nights.set(scheduled.gid, { site, keepReplay });
+			nights.set(scheduled.gid, { site, keepReplay, keepStory });
 		},
 	};
 };
@@ -396,8 +409,18 @@ export const simCollegeGames = async (
 			.filter((game) => collegeReplayPlays(replayRules, game))
 			.map((game) => game.gid),
 	);
+	// And the ones whose story Auto-Save Stories keeps.
+	const storyRules = await collegeStoryRules(schedule[0]!.day);
+	const withStory = new Set(
+		schedule
+			.filter((game) => collegeReplayPlays(storyRules, game))
+			.map((game) => game.gid),
+	);
 	const keepsPlays = (gid: number) =>
-		gid === live || !!reels?.has(gid) || withReplay.has(gid);
+		gid === live ||
+		!!reels?.has(gid) ||
+		withReplay.has(gid) ||
+		withStory.has(gid);
 	// The draft prospects' games, for their scouting reports' tapes
 	// (scouting.ts): played with every play kept too, but only their own plays
 	// ever looked at.
@@ -541,6 +564,8 @@ export const simCollegeGames = async (
 		shown: new Set([...cut.keys(), ...scout.tapes.keys()]),
 		replayRules,
 		withReplay,
+		storyRules,
+		withStory: withStory.difference(cut),
 		prospectRanks,
 		fenceDay,
 	});
@@ -613,6 +638,38 @@ export const simCollegeGames = async (
 		);
 	} catch (error) {
 		console.error("Failed to save recap plays", error);
+	}
+	// And the stories of the other games picked (Auto-Save Stories): cut the
+	// same way, and put away at once.
+	const stories: RecapReelRow[] = [];
+	for (const { game, result } of withPlays) {
+		if (!nights.get(game.gid)?.keepStory) {
+			continue;
+		}
+		try {
+			const reel = collegeReelOf({
+				game,
+				result,
+				spread: collegeSpread(result),
+			});
+			const ratings = tipOffs.get(game.gid);
+			if (reel) {
+				stories.push({
+					gid: game.gid,
+					season,
+					day: game.day,
+					reel,
+					...(ratings ? { ratings } : {}),
+				});
+			}
+		} catch (error) {
+			console.error("Failed to cut a game's story", error);
+		}
+	}
+	try {
+		await keepStories(stories, { alone: true });
+	} catch (error) {
+		console.error("Failed to save games' stories", error);
 	}
 	try {
 		await saveScoutTapes(schedule[0]!.day, scout.tapes, scout.pushed);

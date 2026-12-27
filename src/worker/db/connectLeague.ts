@@ -47,6 +47,7 @@ import type {
 	SavedTradingBlock,
 	LiveGamePlayByPlay,
 	RecapReelRow,
+	GameStoryRow,
 	FaDayResults,
 	Image,
 	JerseySkin,
@@ -179,6 +180,15 @@ export interface LeagueDB extends DBSchema {
 	recapReels: {
 		key: number;
 		value: RecapReelRow;
+	};
+	// Games' stories, kept past their nights (Auto-Save Stories, keyed by gid -
+	// see core/game/gameStories.ts). Synced like any other store.
+	gameStories: {
+		key: number;
+		value: GameStoryRow;
+		indexes: {
+			"season, day": [number, number];
+		};
 	};
 	// Transparent results of multiplayer free-agency board days (keyed by
 	// `${season}-${daysLeft}`). Synced like any other store.
@@ -805,6 +815,14 @@ const create = (db: IDBPDatabase<LeagueDB>) => {
 	db.createObjectStore("recapReels", {
 		keyPath: "gid",
 	});
+
+	createGameStories(db);
+};
+
+const createGameStories = (db: IDBPDatabase<LeagueDB>) => {
+	db.createObjectStore("gameStories", {
+		keyPath: "gid",
+	}).createIndex("season, day", ["season", "day"]);
 };
 
 // A school's games (its schedule page): the ones it won and the ones it
@@ -2595,6 +2613,11 @@ const migrate = async ({
 			cursor = await cursor.continue();
 		}
 		loadLog(`v109 college players' draft numbers from their ratings: ${fixed}`);
+	}
+
+	// Games' stories, kept past their nights (Auto-Save Stories).
+	if (oldVersion < 110 && !db.objectStoreNames.contains("gameStories")) {
+		createGameStories(db);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

@@ -18,7 +18,11 @@ import type {
 	PlayedCollegeGame,
 } from "./simGame.ts";
 import { noteAhead } from "./speedLog.ts";
-import { collegeReplayPlays, collegeReplayRules } from "./replays.ts";
+import {
+	collegeReplayPlays,
+	collegeReplayRules,
+	collegeStoryRules,
+} from "./replays.ts";
 import { collegeReelPicks } from "./recapReels.ts";
 import { scoutedGame, scoutWants } from "./scouting.ts";
 
@@ -254,9 +258,10 @@ export const sendAhead = async (
 	const schoolSeasons = await schoolSeasonsOf(sids);
 	const loaded = await loadSchools(toSend);
 	// (The nights' recap video's with every play kept - recapReels.ts - and
-	// Auto-Save Replays' - replays.ts.)
+	// Auto-Save Replays' and Stories' - replays.ts.)
 	const reels = collegeReelPicks(games);
 	const replayRules = await collegeReplayRules(toSend[0]!.day);
+	const storyRules = await collegeStoryRules(toSend[0]!.day);
 	// (And the draft prospects', for their scouting reports - scouting.ts.)
 	const wants = await scoutWants(toSend[0]!.day);
 	const job: CollegeSimJob = {
@@ -268,6 +273,7 @@ export const sendAhead = async (
 				loaded,
 				reels.has(game.gid) ||
 					collegeReplayPlays(replayRules, game) ||
+					collegeReplayPlays(storyRules, game) ||
 					scoutedGame(wants, game),
 			),
 		),

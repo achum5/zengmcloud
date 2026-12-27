@@ -12,6 +12,7 @@ export const draftLotteryResults = new MergedStore("draftLotteryResults", {
 export { default as draftPicks } from "./draftPicks.ts";
 export { default as events } from "./events.ts";
 export { default as games } from "./games.ts";
+export { default as gameStories } from "./gameStories.ts";
 export const headToHeads = new MergedStore("headToHeads", {
 	currentSeasonInCache: true,
 });

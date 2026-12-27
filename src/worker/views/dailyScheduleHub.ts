@@ -13,6 +13,7 @@ import { whoPlaysThrough } from "../core/game/whoSits.ts";
 import { g } from "../util/index.ts";
 import { awardRacesNow } from "../core/awards/awardRacePulses.ts";
 import { formatEventText } from "../util/formatEventText.ts";
+import { recapRowOf } from "../core/game/gameStories.ts";
 import { pickRecapPlays } from "../../common/recapLength.ts";
 import type { RecapPlay, RecapPlayKind } from "../../common/recapReel.ts";
 import helpers from "../util/helpers.ts";
@@ -273,6 +274,9 @@ export type HubPlay = {
 	gid: number;
 	// Its line in the game's recap reel.
 	i: number;
+	// Of the plays of the year (common/yearPlays.ts), whose reel is a cut of
+	// their own.
+	year?: true;
 	kind: RecapPlayKind;
 	// What the recap calls it: "dunk", "hook shot", "three".
 	word: string;
@@ -872,7 +876,7 @@ export const buildFront = async ({
 const NUM_GAME_PLAYS = 4;
 
 export const topPlaysOf = async (gid: number): Promise<HubPlay[]> => {
-	const row = await idb.cache.recapReels.get(gid);
+	const row = await recapRowOf(gid);
 	const plays = row?.reel.plays ?? [];
 	if (plays.length === 0) {
 		return [];

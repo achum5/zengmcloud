@@ -1,4 +1,5 @@
 import type { CourtSwitches, FrozenRatings } from "../../common/types.ts";
+import { storyOf } from "../core/game/gameStories.ts";
 import { idb } from "../db/index.ts";
 
 // The ratings the 3D game plays each man by - how fast he is, how high he
@@ -165,7 +166,8 @@ export const ratingsAtTipOff = async (
 	return out;
 };
 
-// The ones a game kept (its replay's, or its recap plays'), if it kept any.
+// The ones a game kept (its replay's, its recap plays' or its story's), if it
+// kept any.
 export const frozenRatingsOf = async (
 	gid: number,
 ): Promise<FrozenRatings | undefined> => {
@@ -178,7 +180,7 @@ export const frozenRatingsOf = async (
 		}
 		// (A replay not in memory: on disk.)
 		const replay = await (idb.league as any).get("liveGamePlayByPlay", gid);
-		return replay?.ratings;
+		return replay?.ratings ?? (await storyOf(gid))?.ratings;
 	} catch {
 		return undefined;
 	}

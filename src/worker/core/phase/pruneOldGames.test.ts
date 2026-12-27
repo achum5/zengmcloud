@@ -3,8 +3,10 @@ import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
 import {
 	COLLEGE_SAVE_REPLAYS_NATIONAL,
 	COLLEGE_SAVE_REPLAYS_PROSPECTS,
+	COLLEGE_SAVE_STORIES_RECAP,
 	KEEP_BOX_SCORES_YOUR_TEAM,
 	SAVE_REPLAYS_ALL_PLAYOFFS,
+	SAVE_STORIES_ALL,
 } from "../../../common/constants.ts";
 import { schoolTid } from "../../../common/college.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
@@ -338,4 +340,127 @@ test("college: top prospects' games, box scores and replays", async () => {
 		[...replays].sort((x, y) => x - y),
 		[cgid(2028, 1), cgid(2029, 2)],
 	);
+});
+
+const putStories = async (gids: number[], alone: number[] = []) => {
+	const tx = idb.league.transaction(["games", "gameStories"], "readwrite");
+	for (const gid of [...gids, ...alone]) {
+		const game = (await tx.objectStore("games").get(gid))!;
+		await tx.objectStore("gameStories").put({
+			gid,
+			season: game.season,
+			day: 1,
+			numPlays: 1,
+			packed: "",
+			...(alone.includes(gid) ? { alone: true as const } : {}),
+		});
+	}
+	await tx.done;
+};
+const storiesLeft = async () => {
+	await idb.cache.flush();
+	return (await idb.league.getAllKeys("gameStories")) as number[];
+};
+
+test("stories go with their box scores, or stay a pick's own seasons", async () => {
+	g.setWithoutSavingToDB("saveOldBoxScores", {
+		pastSeasons: 2,
+		pastSeasonsType: "all",
+	});
+	g.setWithoutSavingToDB("saveStoriesTids", [
+		SAVE_STORIES_ALL,
+		SAVE_REPLAYS_ALL_PLAYOFFS,
+	]);
+	g.setWithoutSavingToDB("saveStoriesSeasons", {
+		[SAVE_REPLAYS_ALL_PLAYOFFS]: 5,
+	});
+	await put(
+		[
+			{ gid: 1, season: 2029, tids: [1, 2] },
+			{ gid: 2, season: 2027, tids: [1, 2] },
+			{ gid: 3, season: 2026, tids: [1, 2], playoffs: true },
+			{ gid: 4, season: 2024, tids: [1, 2], playoffs: true },
+		],
+		[],
+	);
+	await putStories([1, 2, 3, 4]);
+	const out = await pruneOldGames("pro");
+	const { games } = await left();
+	assert.deepEqual([...games], [1, 3]);
+	assert.deepEqual(await storiesLeft(), [1, 3]);
+	assert.strictEqual(out.stories, 2);
+});
+
+test("a pick's seasons end its stories before their box scores", async () => {
+	g.setWithoutSavingToDB("saveOldBoxScores", {
+		pastSeasons: "all",
+		pastSeasonsType: "all",
+	});
+	g.setWithoutSavingToDB("saveStoriesTids", [SAVE_STORIES_ALL]);
+	g.setWithoutSavingToDB("saveStoriesSeasons", { [SAVE_STORIES_ALL]: 1 });
+	await put(
+		[
+			{ gid: 1, season: 2029, tids: [1, 2] },
+			{ gid: 2, season: 2028, tids: [1, 2] },
+		],
+		[],
+	);
+	await putStories([1, 2]);
+	await pruneOldGames("pro");
+	assert.deepEqual([...(await left()).games], [1, 2]);
+	assert.deepEqual(await storiesLeft(), [1]);
+});
+
+test("the last nights of last season put their stories away", async () => {
+	g.setWithoutSavingToDB("saveOldBoxScores", {
+		pastSeasons: 1,
+		pastSeasonsType: "all",
+	});
+	await put([{ gid: 1, season: 2029, tids: [1, 2] }], []);
+	const play = { i: 0, from: 0, to: 1, w: 1, kind: "dunk", pid: 1, t: 0 };
+	await idb.cache.recapReels.put({
+		gid: 1,
+		season: 2029,
+		day: 165,
+		reel: { events: [{ type: "x" }], plays: [play] },
+	} as any);
+	await pruneOldGames("pro");
+	assert.deepEqual(await storiesLeft(), [1]);
+	assert.strictEqual((await idb.merged.gameStories.get(1))!.day, 165);
+	assert.lengthOf(
+		await idb.merged.gameStories.getAll({ season: 2029, day: 165 }),
+		1,
+	);
+	assert.lengthOf(
+		await idb.merged.gameStories.getAll({ season: 2029, day: 164 }),
+		0,
+	);
+});
+
+test("college: the recap games' seasons aren't the others'", async () => {
+	g.setWithoutSavingToDB("collegeSaveOldBoxScores", {
+		pastSeasons: "all",
+		pastSeasonsType: "all",
+	});
+	g.setWithoutSavingToDB("collegeSaveStoriesTids", [
+		COLLEGE_SAVE_STORIES_RECAP,
+		schoolTid(3),
+	]);
+	g.setWithoutSavingToDB("collegeSaveStoriesSeasons", {
+		[COLLEGE_SAVE_STORIES_RECAP]: 5,
+		[String(schoolTid(3))]: 1,
+	});
+	const gids = [2027 * 100000 + 1, 2027 * 100000 + 2];
+	await put(
+		gids.map((gid) => ({
+			gid,
+			season: 2027,
+			tids: [schoolTid(3), schoolTid(4)],
+			kind: "conf",
+		})),
+		[],
+	);
+	await putStories([gids[0]!], [gids[1]!]);
+	await pruneOldGames("college");
+	assert.deepEqual(await storiesLeft(), [gids[0]]);
 });

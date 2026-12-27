@@ -814,9 +814,9 @@ export type RecapReelRow = {
 	reel: RecapReel;
 	// (See LiveGamePlayByPlay.ratings.)
 	ratings?: FrozenRatings;
-	// The whole game's play-by-play, slim and packed (see recapGame.ts): each
-	// play shown as it happened in the game. (A row saved before: its plays
-	// staged from the reel alone.)
+	// The whole game's play-by-play, slim and packed (see recapGame.ts), on
+	// rows saved before 2026-12-27: three times the reel, and no recap plays
+	// it (NightlyRecap EXACT_CLIPS).
 	game?: string;
 	// Kept past its night for the plays of the year (common/yearPlays.ts): its
 	// reel only those, no whole game, and no night's recap.
@@ -827,6 +827,21 @@ export type RecapReelRow = {
 	// (collegeLevel/scouting.ts), kept through the season. A game with nothing
 	// but these is marked `year`, with no recap plays: no night's recap.
 	scout?: ScoutTape;
+};
+
+// A GAME'S STORY, KEPT (Auto-Save Stories, see core/game/gameStories.ts): its
+// recap plays packed, once its night is past the recap's last few. Read from
+// disk when it's opened, never held in memory.
+export type GameStoryRow = {
+	gid: number;
+	season: number;
+	day: number;
+	numPlays: number;
+	// {reel, ratings} (see RecapReelRow), as JSON, packed.
+	packed: string;
+	// A college game that wasn't on its night's recap, only picked in the
+	// setting: on its own page, not in its night's story.
+	alone?: true;
 };
 
 // HOW A GAME LOOKED THE NIGHT IT WAS PLAYED.
@@ -1933,6 +1948,14 @@ export type GameAttributesLeague = {
 	// How many of the top prospects' schools' games COLLEGE_SAVE_REPLAYS_PROSPECTS
 	// saves.
 	collegeSaveReplaysProspects?: number;
+	// Auto-Save Stories, the same way: the games whose story is kept once its
+	// night is past the recap's (game/gameStories.ts), by team and kind
+	// (constants.ts SAVE_STORIES_*).
+	saveStoriesTids: number[];
+	collegeSaveStoriesTids: number[];
+	saveStoriesSeasons?: Record<string, number>;
+	collegeSaveStoriesSeasons?: Record<string, number>;
+	collegeSaveStoriesProspects?: number;
 	// Comma-separated days the sim pauses before playing, optionally including
 	// "deadline". See common/simStopDays.ts.
 	simStopDays: string;

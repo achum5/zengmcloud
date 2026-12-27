@@ -279,3 +279,22 @@ describe("the ball goes as a ball goes", () => {
 		assert.isAtMost(within / looks, 0.01);
 	});
 });
+
+// (A clip out of a game comes in on somebody having it, an official since for ever
+// before that: two ends of a piece of the ball's at one time, no number apart.)
+test("in an official's hands till a clip's first man has it", () => {
+	const { tl } = compile("a", 8);
+	const k = tl.ball.findIndex((b, i) => i > 5 && b.kind === "hold");
+	const clip: CourtTimeline = {
+		...tl,
+		ball: [
+			{ kind: "rest", t0: -Infinity, at: { x: 47, y: 25, z: 4 } },
+			...tl.ball.slice(k),
+		],
+	};
+	const till = tl.ball[k]!.t0;
+	for (let t = till - 1000; t < till + 300; t += 20) {
+		const p = ballDrawn(clip, t, () => body);
+		assert.isTrue(Number.isFinite(p.x + p.y + p.z), `at ${t - till}`);
+	}
+});

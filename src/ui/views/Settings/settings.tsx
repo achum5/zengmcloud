@@ -3,6 +3,8 @@ import {
 	GAME_NAME,
 	isValidSaveReplaysTid,
 	isValidCollegeSaveReplaysTid,
+	isValidCollegeSaveStoriesTid,
+	isValidSaveStoriesTid,
 	REAL_DRAFT_RATINGS,
 	REAL_PLAYERS_INFO,
 	TIEBREAKERS,
@@ -3863,6 +3865,96 @@ export const settings: Setting[] = (
 			category: "General",
 			key: "collegeSaveReplaysSeasons",
 			name: "Auto-Save Replays Seasons (College)",
+			type: "jsonString",
+			hidden: true,
+			stringify: replaySeasonsTextOf,
+			parse: replaySeasonsOf,
+		},
+		{
+			category: "General",
+			key: "saveStoriesTids",
+			name: "Auto-Save Stories",
+			type: "jsonString",
+			maxWidth: true,
+			showOnlyIf: () => __SPORT === "basketball",
+			descriptionLong:
+				"Keeps the Story of these games, its 3D highlights included. A story takes about a third as much space as its box score. They're deleted along with old box scores.",
+			customForm: ({ disabled, handleChangeRaw, state }) => {
+				return (
+					<SaveReplaysTeams
+						stories
+						disabled={disabled}
+						value={state.saveStoriesTids}
+						onChange={handleChangeRaw("saveStoriesTids")}
+						collegeValue={state.collegeSaveStoriesTids}
+						onCollegeChange={handleChangeRaw("collegeSaveStoriesTids")}
+						seasonsValue={state.saveStoriesSeasons}
+						onSeasonsChange={handleChangeRaw("saveStoriesSeasons")}
+						collegeSeasonsValue={state.collegeSaveStoriesSeasons}
+						onCollegeSeasonsChange={handleChangeRaw(
+							"collegeSaveStoriesSeasons",
+						)}
+						prospectsValue={state.collegeSaveStoriesProspects}
+						onProspectsChange={handleChangeRaw("collegeSaveStoriesProspects")}
+						nationalName={state.collegeTourneyName}
+						secondName={state.collegeSecondTourneyName}
+						boxScores={state.saveOldBoxScores}
+						collegeBoxScores={state.collegeSaveOldBoxScores}
+					/>
+				);
+			},
+			partners: [
+				"collegeSaveStoriesTids",
+				"saveStoriesSeasons",
+				"collegeSaveStoriesSeasons",
+				"collegeSaveStoriesProspects",
+			],
+			validator: (value) => {
+				if (!Array.isArray(value) || !value.every(isValidSaveStoriesTid)) {
+					throw new Error("Must be a list of team IDs");
+				}
+			},
+		},
+		{
+			category: "General",
+			key: "collegeSaveStoriesTids",
+			name: "Auto-Save Stories (College)",
+			type: "jsonString",
+			hidden: true,
+			validator: (value) => {
+				if (
+					!Array.isArray(value) ||
+					!value.every(isValidCollegeSaveStoriesTid)
+				) {
+					throw new Error("Must be a list of school IDs");
+				}
+			},
+		},
+		{
+			category: "General",
+			key: "saveStoriesSeasons",
+			name: "Auto-Save Stories Seasons",
+			type: "jsonString",
+			hidden: true,
+			stringify: replaySeasonsTextOf,
+			parse: replaySeasonsOf,
+		},
+		{
+			category: "General",
+			key: "collegeSaveStoriesProspects",
+			name: "Auto-Save Stories Top Prospects",
+			type: "int",
+			hidden: true,
+			validator: (value) => {
+				if (!Number.isInteger(value) || value < 1) {
+					throw new Error("Top prospects should be a whole number");
+				}
+			},
+		},
+		{
+			category: "General",
+			key: "collegeSaveStoriesSeasons",
+			name: "Auto-Save Stories Seasons (College)",
 			type: "jsonString",
 			hidden: true,
 			stringify: replaySeasonsTextOf,

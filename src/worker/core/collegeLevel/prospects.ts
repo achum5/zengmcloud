@@ -39,12 +39,15 @@ export const prospectSchoolRanks = async (day: number) => {
 	return ranks;
 };
 
-// Do Save Old Box Scores' or Auto-Save Replays' college boxes keep top
+// Do Save Old Box Scores', Auto-Save Replays' or Stories' college boxes keep top
 // prospects' games (so games need their prospectRank)?
 export const prospectsKept = () =>
 	!inCollegeHistory() &&
 	(g.get("collegeSaveOldBoxScores")?.topProspects !== undefined ||
 		(g.get("collegeSaveReplaysTids") ?? []).includes(
+			COLLEGE_SAVE_REPLAYS_PROSPECTS,
+		) ||
+		(g.get("collegeSaveStoriesTids") ?? []).includes(
 			COLLEGE_SAVE_REPLAYS_PROSPECTS,
 		));
 
