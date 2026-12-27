@@ -20,14 +20,12 @@ export const build = async (sport: Sport, versionNumber: string) => {
 
 	// (The 3D players' coarser bodies those of the players as they are now:
 	// not to be had, the game makes them itself, only later.)
-	if (sport === "basketball") {
-		try {
-			if (await keepBodyLods()) {
-				console.log("3D players' coarser bodies made again");
-			}
-		} catch (error) {
-			console.warn("3D players' coarser bodies not looked at:", error);
+	try {
+		if (await keepBodyLods(sport)) {
+			console.log("3D players' coarser bodies made again");
 		}
+	} catch (error) {
+		console.warn("3D players' coarser bodies not looked at:", error);
 	}
 
 	const { jsonHashes, uiPaths, workerPaths } = await buildJs(

@@ -6,7 +6,7 @@ import { REAL_CLOTH, REAL_LEATHER, REAL_LIT } from "../court3d/meshGl.ts";
 import { HEAD_OF } from "../court3d/meshOcclude.ts";
 import { seenPx } from "../court3d/resolution.ts";
 import { parseColor } from "./color.ts";
-import { capLods } from "./helmetCap.ts";
+import { capLods, type HelmetItem } from "./helmetCap.ts";
 import type { MaskStyle } from "./kit.ts";
 
 // HIS HELMET ON THE GRAPHICS CARD: made in Blender round the players' own
@@ -47,29 +47,27 @@ export const PHONE_HELMETS = 30_000;
 
 // Which level each helmet is drawn at, its size on screen cut down to fit the
 // phone's share (helmetCap.ts). Every head that has a helmet, in order.
+const itemsOf = (heads: readonly HeadDrawn[], d: Data): HelmetItem[] =>
+	heads.map((head) => {
+		const fit = head.own!.helmet!;
+		const px = seenPx(head.r);
+		return {
+			px,
+			at: px > FINE_R[0] ? 0 : px > FINE_R[1] ? 1 : 2,
+			faces: d.lods.map(
+				(L) =>
+					(L.parts.base[1] +
+						L.parts[fit.style][1] +
+						(fit.visor !== undefined ? L.parts.visor[1] : 0)) /
+					3,
+			),
+		};
+	});
 export const helmetLods = (
 	heads: readonly HeadDrawn[],
 	d: Data,
 	most: number,
-): number[] =>
-	capLods(
-		heads.map((head) => {
-			const fit = head.own!.helmet!;
-			const px = seenPx(head.r);
-			return {
-				px,
-				at: px > FINE_R[0] ? 0 : px > FINE_R[1] ? 1 : 2,
-				faces: d.lods.map(
-					(L) =>
-						(L.parts.base[1] +
-							L.parts[fit.style][1] +
-							(fit.visor !== undefined ? L.parts.visor[1] : 0)) /
-						3,
-				),
-			};
-		}),
-		most,
-	);
+): number[] => capLods(itemsOf(heads, d), most);
 
 let data: Data | undefined;
 export const loadHelmet = async () => {
@@ -299,6 +297,20 @@ const PADS = 50;
 const wideOf = (d: Data, fat = 0.5) =>
 	(123 + 30 * fat + PADS) / (d.wide + PADS);
 
+// (Whether they could be: their mesh in, what draws them made.)
+// (What a phone's come to between them: see ownKit.ts facesOnHeads.)
+export const helmetFaces = (every: readonly HeadDrawn[]): number => {
+	const d = data;
+	const heads = d ? every.filter(({ own }) => own?.helmet) : [];
+	if (!d || heads.length === 0) {
+		return 0;
+	}
+	const items = itemsOf(heads, d);
+	return capLods(items, PHONE_HELMETS).reduce(
+		(sum, li, i) => sum + items[i]!.faces[li]!,
+		0,
+	);
+};
 export const helmetsDraw = (
 	gl: WebGL2RenderingContext,
 	every: readonly HeadDrawn[],
@@ -307,11 +319,11 @@ export const helmetsDraw = (
 	real: boolean,
 	bones: WebGLTexture | null,
 	coarse: boolean,
-) => {
+): boolean => {
 	const heads = every.filter(({ own }) => own?.helmet);
 	const d = data;
 	if (heads.length === 0 || !d) {
-		return;
+		return heads.length === 0;
 	}
 	let h = made.get(gl);
 	if (!h) {
@@ -320,7 +332,7 @@ export const helmetsDraw = (
 	}
 	const prog = h.prog();
 	if (!prog) {
-		return;
+		return false;
 	}
 	const { u } = prog;
 	const shade = real && bones !== null;
@@ -404,4 +416,5 @@ export const helmetsDraw = (
 		gl.disable(gl.BLEND);
 	}
 	gl.bindVertexArray(null);
+	return true;
 };

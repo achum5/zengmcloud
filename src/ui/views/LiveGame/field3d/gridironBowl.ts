@@ -4,7 +4,6 @@ import { compileSoon, type ProgSoon } from "../court3d/gpu/gl.ts";
 import { luminance, shade } from "./color.ts";
 import {
 	CROSSBAR_Z,
-	BENCH_OFF,
 	BORDER,
 	END_ROOM,
 	FIELD_L,
@@ -12,7 +11,6 @@ import {
 	GOAL_L,
 	GOAL_R,
 	HASH_IN,
-	MID_X,
 	MID_Y,
 	POST_BACK,
 	POST_W,
@@ -525,61 +523,6 @@ const tube = (s: Solid, a: Pt3, b: Pt3, r: number, round = 14) => {
 		}
 	}
 };
-// A box, its six faces each with their own outward normal (the solid program
-// lights by normal and draws both sides, so winding is free).
-const box = (
-	s: Solid,
-	c: readonly [number, number, number],
-	h: readonly [number, number, number],
-) => {
-	const v = (sx: number, sy: number, sz: number) =>
-		[c[0] + sx * h[0], c[1] + sy * h[1], c[2] + sz * h[2]] as const;
-	const face = (
-		n: readonly [number, number, number],
-		a: readonly [number, number, number],
-		b: readonly [number, number, number],
-		d: readonly [number, number, number],
-		e: readonly [number, number, number],
-	) => {
-		const base = s.v.length / 6;
-		for (const p of [a, b, d, e]) {
-			s.v.push(p[0], p[1], p[2], n[0], n[1], n[2]);
-		}
-		s.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-	};
-	face([0, 0, 1], v(-1, -1, 1), v(1, -1, 1), v(1, 1, 1), v(-1, 1, 1));
-	face([0, 0, -1], v(-1, 1, -1), v(1, 1, -1), v(1, -1, -1), v(-1, -1, -1));
-	face([1, 0, 0], v(1, -1, -1), v(1, 1, -1), v(1, 1, 1), v(1, -1, 1));
-	face([-1, 0, 0], v(-1, 1, -1), v(-1, -1, -1), v(-1, -1, 1), v(-1, 1, 1));
-	face([0, 1, 0], v(1, 1, -1), v(-1, 1, -1), v(-1, 1, 1), v(1, 1, 1));
-	face([0, -1, 0], v(-1, -1, -1), v(1, -1, -1), v(1, -1, 1), v(-1, -1, 1));
-};
-
-// The team benches: three long ones end to end along the middle of each team
-// area, BENCH_OFF back off the sideline. Centres and length mirror sideline.ts
-// BENCHES (each 24 ft, from MID_X - 52 out to MID_X + 28). Backless, so one
-// shape serves both sidelines. A seat slab on three supports.
-export const BENCH_X = [MID_X - 40, MID_X - 12, MID_X + 16] as const;
-export const BENCH_SIDES = [-BENCH_OFF, FIELD_W + BENCH_OFF] as const;
-export const BENCH_LEN = 24;
-export const BENCH_SEAT_Z = 1.45;
-const benches = (): Solid => {
-	const s: Solid = { v: [], idx: [] };
-	const half = BENCH_LEN / 2;
-	for (const y of BENCH_SIDES) {
-		for (const cx of BENCH_X) {
-			box(s, [cx, y, BENCH_SEAT_Z], [half, 0.8, 0.13]);
-			for (const dx of [-half + 1, 0, half - 1]) {
-				box(
-					s,
-					[cx + dx, y, (BENCH_SEAT_Z - 0.13) / 2],
-					[0.3, 0.7, (BENCH_SEAT_Z - 0.13) / 2],
-				);
-			}
-		}
-	}
-	return s;
-};
 
 const posts = (): Solid => {
 	const s: Solid = { v: [], idx: [] };
@@ -804,7 +747,6 @@ export const makeBowl = (
 	const lamps = buffer(gl, banks(), [4, 2]);
 	const goals = solid(gl, posts());
 	const corners = solid(gl, pylons());
-	const seats = solid(gl, benches());
 	const pig = solid(gl, football());
 	const [first, second, third] = home.colors;
 	const back = luminance(first) > 0.55 ? shade(first, -0.35) : first;
@@ -898,9 +840,6 @@ export const makeBowl = (
 			gl.uniform3f(hard.u("uColor"), 0.95, 0.36, 0.06);
 			gl.bindVertexArray(corners.vao);
 			gl.drawElements(gl.TRIANGLES, corners.many, gl.UNSIGNED_SHORT, 0);
-			gl.uniform3f(hard.u("uColor"), 0.12, 0.13, 0.15);
-			gl.bindVertexArray(seats.vao);
-			gl.drawElements(gl.TRIANGLES, seats.many, gl.UNSIGNED_SHORT, 0);
 			if (ball) {
 				const l = Math.hypot(ball.axis.x, ball.axis.y, ball.axis.z) || 1;
 				const a = [ball.axis.x / l, ball.axis.y / l, ball.axis.z / l] as const;

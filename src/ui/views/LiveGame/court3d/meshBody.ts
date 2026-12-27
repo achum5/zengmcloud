@@ -33,7 +33,7 @@ import {
 	STAFF_WEAR,
 	staffOf,
 } from "./staffWear.ts";
-import { OWN_KIT } from "./ownKit.ts";
+import { OWN_KIT, type OwnKit } from "./ownKit.ts";
 import { STREET_LODS, streetPair } from "./streetLods.ts";
 import {
 	STREET_BOTTOMS,
@@ -192,6 +192,9 @@ export type Mesh = {
 	// gpu/men.ts coarserWith, bodyLods.data.ts): not made again on each
 	// device.
 	lods: typeof BODY_LODS;
+	// All that anybody wears in a sport of its own uniform (see ownKit.ts
+	// `also`; none: any of it).
+	only?: readonly number[];
 	// How his jersey and his shorts go as cloth as he moves (see
 	// clothMoves.ts), and which point of them each point of the mesh is
 	// (from nBare on; from 1, 0 none) - none if the body was baked again
@@ -210,7 +213,9 @@ export const loadMesh = (): Promise<void> =>
 		import("./staffMesh.data.ts"),
 		import("./handMesh.data.ts"),
 		import("./streetMesh.data.ts"),
-		import("./bodyLods.data.ts"),
+		OWN_KIT
+			? OWN_KIT.lods()
+			: import("./bodyLods.data.ts").then((L) => L.BODY_LODS),
 		import("./clothMoves.data.ts"),
 		OWN_KIT?.mesh(),
 	]).then(async (got) => {
@@ -500,7 +505,8 @@ export const loadMesh = (): Promise<void> =>
 			street: st,
 			streetWorn: new Map(),
 			own,
-			lods: L.BODY_LODS,
+			lods: L,
+			...(OWN_KIT ? { only: wornBySport(OWN_KIT) } : {}),
 			cloth,
 			clothPoint,
 		};
@@ -574,6 +580,14 @@ export const inStreetWear = (wear: number) =>
 	wear >= STREET_WEAR && wear < WEARS;
 // (And a sport's own uniform: see ownKit.ts.)
 export const OWN_WEAR = WEARS;
+// (All that is worn in that sport's games: out of any of it, its officials' and
+// its coaches', and its own.)
+const wornBySport = ({ also }: OwnKit): number[] => [
+	0,
+	...also.staff.map((cloth) => 2 + STAFF_CLOTHS.indexOf(cloth)),
+	...also.street.map(([top, bottom]) => streetWearOf({ top, bottom })),
+	OWN_WEAR,
+];
 const overKit = (wear: number) => wear >= OVER_KIT_WEAR && wear < WEARS;
 // (Clothes of his own made as cloth on him as he is, not his uniform: an
 // official's or a coach's, or his street clothes.)

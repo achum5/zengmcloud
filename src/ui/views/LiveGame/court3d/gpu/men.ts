@@ -1594,6 +1594,12 @@ const levelAt = (tall: number, steps: readonly number[] = LOD_TALL) => {
 	}
 	return k;
 };
+// (One drawn bigger than he is kept - see farMen.ts -: his body as coarse as
+// it is for so tall a man as he is there.)
+export const lodAt = (man: ManReady, px: number) => {
+	man.own = levelAt(seenPx(px));
+	man.lod = man.own;
+};
 const lodFor = (tall: number, was: number, steps?: readonly number[]) => {
 	const now = levelAt(tall, steps);
 	if (was < 0 || now === was) {
@@ -1974,6 +1980,7 @@ const bakedLods = (m: Mesh, key: string): Coarser[] | undefined => {
 // without it, its men in another's.)
 const ownLods = (m: Mesh, w: number) =>
 	!(
+		(m.only && !m.only.includes(w)) ||
 		(w === 1 && !CLOTH_ON) ||
 		(inStaffWear(w) && !m.staff?.[w - 2]) ||
 		(w >= OVER_KIT_WEAR && (!m.street || !CLOTH_ON))
@@ -1996,7 +2003,7 @@ const KEPT_WEARS = [
 export const coarserMadeHere = (
 	m: Mesh,
 	baked = false,
-	wears: readonly number[] = KEPT_WEARS,
+	wears: readonly number[] = m.only ?? KEPT_WEARS,
 	posed?: PosedAs,
 ) => {
 	const rest = restOf(m);

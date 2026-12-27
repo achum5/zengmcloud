@@ -295,9 +295,12 @@ export const GRIDIRON: OwnKit = {
 		helmets = gl;
 		return GRIDIRON_DATA;
 	},
-	onHeads: (...on) => {
-		helmets?.helmetsDraw(...on);
-	},
+	// (The officials; the coaches; the staff, in a polo and chinos: see
+	// gridironSideline.ts.)
+	also: { staff: ["ref", "quarterZip"], street: [["tee", "jeans"]] },
+	lods: async () => (await import("./gridironLods.data.ts")).GRIDIRON_LODS,
+	onHeads: (...on) => helmets?.helmetsDraw(...on) ?? false,
+	facesOnHeads: (heads) => helmets?.helmetFaces(heads) ?? 0,
 	glsl,
 	params: (fit, set) => {
 		const col = (name: Parameters<typeof set>[0], c: string | undefined) => {
