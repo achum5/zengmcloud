@@ -43,6 +43,15 @@ const drawn = (tl: CourtTimeline, t: number) => {
 	return st.holding ? bodyPoint(st, holdOf(st, body, poseOf(st)).ball) : b;
 };
 
+const SPAN = {
+	off: 0.24,
+	release: 0.6,
+	land: 0.93,
+	ms: 1009,
+	up: 363,
+	down: 333,
+};
+
 describe("finishes at the rim from film", () => {
 	beforeAll(async () => {
 		setFinishes(unpackFinishes(await bytesOf("public/img/moves/finishes.bin")));
@@ -57,7 +66,8 @@ describe("finishes at the rim from film", () => {
 		const film = unpack(
 			(await bytesOf("tools/court3d-finishes/film.bin")).buffer as ArrayBuffer,
 		);
-		const now = finishesNow();
+		// (Those fitted whole are kept as they are: tools/court3d-finishes.)
+		const now = finishesNow().filter((f) => !f.whole);
 		expect(now.map((f) => f.name)).toEqual(film.map((m) => m.name));
 		expect(now.length).toBeGreaterThan(0);
 		for (const k of [0, now.length - 1]) {
@@ -77,7 +87,7 @@ describe("finishes at the rim from film", () => {
 	// more than a few of the filmed ones - and one of his is the same every
 	// time it is drawn.
 	test("a different one from one time to the next", () => {
-		const span = { off: 0.24, release: 0.6, land: 0.93, ms: 1009 };
+		const span = SPAN;
 		const seen = new Set<string>();
 		for (let d = 0.01; d < 1; d += 0.02) {
 			const a = finishFor("layup", span, 12, d);
@@ -91,7 +101,7 @@ describe("finishes at the rim from film", () => {
 	// Laid over an act: the whole of it, start to end, turned from the way
 	// he went in to it and back round to square by the time he is down.
 	test("laid over the act, square at either end", () => {
-		const span = { off: 0.24, release: 0.6, land: 0.93, ms: 1009 };
+		const span = SPAN;
 		for (const fin of finishesNow()) {
 			const film = keysOver(fin, span);
 			expect(film.keys[0]![0]).toBe(0);
@@ -100,8 +110,13 @@ describe("finishes at the rim from film", () => {
 				expect(film.keys[k]![0]).toBeGreaterThan(film.keys[k - 1]![0]);
 			}
 			expect(filmTurnAt(film, 0)).toBe(0);
-			expect(Math.abs(filmTurnAt(film, span.land))).toBeLessThan(0.15);
-			expect(filmTurnAt(film, (span.land + 1) / 2)).toBe(0);
+			// (A whole one a little way round yet, and that let go of as he goes
+			// on out of it: see Film round.)
+			const round = fin.whole ? 0.75 : 0;
+			expect(Math.abs(filmTurnAt(film, span.land))).toBeLessThan(0.15 + round);
+			expect(filmTurnAt(film, 1)).toBe(film.round ?? 0);
+			expect(Math.abs(film.round ?? 0)).toBeLessThanOrEqual(round);
+			expect(film.tail !== undefined).toBe(fin.whole === true);
 			// (And turned as he lets it go as far as the filmed man was.)
 			const k = fin.at.findIndex((i) => i >= fin.marks.release);
 			expect(
@@ -120,6 +135,8 @@ describe("finishes at the rim from film", () => {
 			free: 0.62,
 			land: 0.85,
 			ms: 1750,
+			up: 499,
+			down: 709,
 		};
 		const dunks = finishesNow().filter(
 			(f) => f.kind === "dunk" && f.marks.free !== undefined,
@@ -159,13 +176,11 @@ describe("finishes at the rim from film", () => {
 		}
 	});
 
-	// He leans over his hips as the act's own keys have him, not as far back
-	// as the filmed man's lean had him (turned in the air, a lean to his side
-	// is a lean back from the rim - Alex 12-11: "every player leans back every
-	// layup"): his spine, the way he went in to it, within a few degrees of
-	// the act's own all the way up and down.
-	test("leans as the act's own keys do", () => {
-		const span = { off: 0.24, release: 0.6, land: 0.93, ms: 1009 };
+	// His spine over his hips, the way he went in to it: every filmed man his
+	// own way - and all of them together as the act's own keys have it, not
+	// back from the rim (Alex 12-11: "every player leans back every layup").
+	test("leans his own way, not everybody back", () => {
+		const span = SPAN;
 		const spine = (
 			keys: Parameters<typeof keyedSmooth>[0],
 			u: number,
@@ -180,16 +195,23 @@ describe("finishes at the rim from film", () => {
 				Math.PI
 			);
 		};
-		for (const anim of ["layup", "powerLayup", "fingerRoll"] as const) {
-			const own = ANIMS[anim];
-			const film = finishFor(anim, span, 10, 0.5);
-			if (own.kind !== "act" || !film) {
-				continue;
-			}
-			for (let u = span.off; u <= span.land; u += 0.05) {
+		const own = ANIMS.layup;
+		if (own.kind !== "act") {
+			throw new Error("a layup is an act");
+		}
+		const whole = finishesNow().filter((f) => f.whole);
+		expect(whole.length).toBeGreaterThan(5);
+		for (let u = span.off; u <= span.land; u += 0.05) {
+			let sum = 0;
+			for (const fin of whole) {
+				const film = keysOver(fin, span);
 				const mine = spine(film.keys, u, filmTurnAt(film, u));
-				expect(Math.abs(mine - spine(own.keys, u, 0))).toBeLessThan(5);
+				expect(mine).toBeGreaterThan(-20);
+				sum += mine;
 			}
+			expect(Math.abs(sum / whole.length - spine(own.keys, u, 0))).toBeLessThan(
+				6,
+			);
 		}
 	});
 

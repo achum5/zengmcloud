@@ -18,7 +18,7 @@
 // "finish", "dunk" - and whose shot's camera could not be
 // followed round, `turn: false`. DROP_FINISHES=a,b leaves those out.)
 import { expect, test } from "vitest";
-import { packFinishes, unpackFinishes } from "./finish.ts";
+import { type Finish, packFinishes, unpackFinishes } from "./finish.ts";
 import { FIT_OFF, finishOf } from "./finishBake.ts";
 import {
 	measured,
@@ -37,6 +37,9 @@ const env =
 		}
 	).process?.env ?? {};
 const FILM = "tools/court3d-finishes/film.bin";
+// (Those fitted whole, how he leans and all: put in as they are, in place of
+// one of the same name - see tools/court3d-finishes/README.md.)
+const WHOLE = "tools/court3d-finishes/whole.json.gz";
 const SERVED = "public/img/moves/finishes.bin";
 
 // Kept of each, either side of its time in the air (seconds, real time):
@@ -123,7 +126,14 @@ test.skipIf(!env.BAKE_FINISHES)(
 		const bytes: Uint8Array = gunzipSync(readFileSync(FILM));
 		const kept = unpack(new Uint8Array(bytes).buffer);
 		const more = env.FILM_MOVES ? movesIn(env.FILM_MOVES, readFileSync) : [];
+		const whole = (
+			JSON.parse(gunzipSync(readFileSync(WHOLE)).toString()) as (Omit<
+				Finish,
+				"rows"
+			> & { rows: number[][] })[]
+		).map((f): Finish => ({ ...f, rows: new Float32Array(f.rows.flat()) }));
 		const out = new Set([
+			...whole.map((f) => f.name),
 			...more.map((m) => m.name),
 			...(env.DROP_FINISHES ?? "").split(","),
 		]);
@@ -139,7 +149,7 @@ test.skipIf(!env.BAKE_FINISHES)(
 				return fit <= FIT_OFF;
 			});
 		expect(good.length).toBeGreaterThan(0);
-		const fins = good.map(({ fin }) => fin);
+		const fins = [...good.map(({ fin }) => fin), ...whole];
 		const raw = packFinishes(fins);
 		// (Read back as the game will, just so.)
 		const back = unpackFinishes(raw);

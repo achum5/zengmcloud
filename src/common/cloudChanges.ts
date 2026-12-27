@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2314,
+		n: 2315,
 		date: "2026-12-27",
 		text: "In 3D highlights, recaps and game stories, the crowd now starts each clip fresh. Fans, benches and the crowd noise no longer carry their cheering over from the clip before; they sit back down and react to the play you're watching.",
+	},
+	{
+		n: 2314,
+		date: "2026-12-27",
+		text: "Layups in 3D games now look like real ones: each is one real NBA layup from start to finish, from the last steps through the finish to coming back down, picked to fit how the player is driving. There are 16 of them.",
 	},
 	{
 		n: 2313,
