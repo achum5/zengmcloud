@@ -2730,18 +2730,44 @@ type SizeUp =
 	| "dribbleJab"
 	| "dribbleRocker"
 	| "dribbleShake";
-const sizeUpFor = (u: number, alt: number, fine: number, hand: Hand): SizeUp =>
-	u < 0.3
-		? "dribbleHesi"
-		: u < 0.6 + 0.2 * fine
-			? alt < 0.3
-				? "dribbleShake"
-				: hand === "L"
-					? "dribbleInOutL"
-					: "dribbleInOutR"
-			: alt < 0.3 + 0.25 * fine
+// WHAT IT IS FOR. A move sets up the way he goes off it, and he makes it as he
+// is about to: up and down again, or rocked back, and straight at the man it
+// had up out of his stance; across in front of him and out again, and off by
+// the side the ball never left; his shoulders or his foot one way, and off the
+// other. So it is told from where he goes next - `left`, how far off to the left of the
+// man he has in front of him (a share of one), none where he goes nowhere
+// soon: then only what keeps that man guessing - and by `u` which of those
+// that do.
+// (Going: this quick, feet a second, within so long after it, ms; and off to a
+// side from this much over it.)
+const SIZE_GOES = 7;
+const SIZE_LEADS = 900;
+const SIZE_ASIDE = 0.4;
+export const sizeUpFor = (
+	u: number,
+	fine: number,
+	hand: Hand,
+	left: number | undefined,
+): SizeUp => {
+	if (left === undefined || Math.abs(left) < SIZE_ASIDE) {
+		return u < 0.55 - 0.2 * fine
+			? "dribbleHesi"
+			: u < 0.8 - 0.1 * fine
 				? "dribbleRocker"
-				: "dribbleJab";
+				: "dribbleShake";
+	}
+	const goes: Hand = left > 0 ? "L" : "R";
+	return goes === hand
+		? u < 0.75
+			? hand === "L"
+				? "dribbleInOutL"
+				: "dribbleInOutR"
+			: "dribbleHesi"
+		: // (It is his right foot he jabs with.)
+			goes === "L" && u < 0.65
+			? "dribbleJab"
+			: "dribbleShake";
+};
 export const sizesHimUp = (
 	tl: Stepped,
 	handle: (pid: number) => number | undefined,
@@ -2894,27 +2920,56 @@ export const sizesHimUp = (
 				i++;
 				continue;
 			}
-			const on = ball.slice(first, j).findLast((x) => x.t0 <= q.t + 1) as
-				{ hand?: Hand } | undefined;
+			const rest = Math.ceil(
+				((SIZE_REST[0] + SIZE_REST[1] * hash01(pid * 7 + 4, key)) *
+					(1 - 0.5 * fine)) /
+					SIZE_STEP,
+			);
+			// (How long he could be at it, and when he goes: the last there is room
+			// for before he does, right before it.)
+			let e = i + n;
+			while (
+				go[e + 1] &&
+				slow(go[e + 1]!) &&
+				clear(q.t, go[e + 1]!.t) &&
+				e - i < 3 * n + 2 * rest
+			) {
+				e++;
+			}
+			const goesAt = (from: number): number => {
+				let m = from;
+				while (go[m] && go[m]!.t - go[from]!.t <= SIZE_LEADS) {
+					if (go[m]!.pace >= SIZE_GOES && go[m]!.pace < Infinity) {
+						return m;
+					}
+					m++;
+				}
+				return -1;
+			};
+			const at = e - i < 2 * n + rest && goesAt(e) >= 0 ? e - n : i;
+			const here = go[at]!;
+			const m = goesAt(at + n);
+			let off: number | undefined;
+			if (m >= 0) {
+				const mx = here.man!.x - xs[at + SIZE_SPAN]!;
+				const my = here.man!.y - ys[at + SIZE_SPAN]!;
+				const vx = xs[m + 2 * SIZE_SPAN]! - xs[m]!;
+				const vy = ys[m + 2 * SIZE_SPAN]! - ys[m]!;
+				const all = Math.hypot(mx, my) * Math.hypot(vx, vy) || 1;
+				// (His left, facing that man: see crossesWithHim.)
+				off = (vx * my - vy * mx) / all;
+			}
+			const on = ball.slice(first, j).findLast((x) => x.t0 <= here.t + 1) as
+				| { hand?: Hand }
+				| undefined;
 			put(
-				q.t,
-				q.t + ms,
-				sizeUpFor(
-					hash01(pid * 7 + 2, key),
-					hash01(pid * 7 + 3, key),
-					fine,
-					on?.hand ?? "R",
-				),
-				q.man!,
+				here.t,
+				here.t + ms,
+				sizeUpFor(hash01(pid * 7 + 2, key), fine, on?.hand ?? "R", off),
+				here.man!,
 			);
 			left--;
-			i +=
-				n +
-				Math.ceil(
-					((SIZE_REST[0] + SIZE_REST[1] * hash01(pid * 7 + 4, key)) *
-						(1 - 0.5 * fine)) /
-						SIZE_STEP,
-				);
+			i = at + n + rest;
 		}
 	}
 };
