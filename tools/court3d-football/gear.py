@@ -256,7 +256,7 @@ def sleeve_r(a):
 # His collar, lying on his pads: how wide the hole for his neck is (each way
 # out from its middle), where its middle is, and the V in front: its point's
 # height, and how far up it is at the hole's sides.
-NECK = dict(s=0.0615, f=0.054, at=-0.006, v=0.7, rise=0.052)
+NECK = dict(s=0.0595, f=0.053, at=-0.006, v=0.7225, rise=0.0295)
 
 
 def neck_cut(X):

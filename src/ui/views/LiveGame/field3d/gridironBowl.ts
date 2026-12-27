@@ -94,7 +94,7 @@ vec4 hash4(vec2 p) {
 	return fract((q.xxyz + q.yzzw) * q.zywx);
 }
 // Where on the way round the stadium: how far out from the wall, how far
-// round it, which way is out.
+// round it - to the right, looking out from the field - and which way is out.
 void place(vec2 p, out float d, out float round, out vec2 out_, out float bend) {
 	vec2 c = vec2(${f((X0 + X1) / 2)}, ${f((Y0 + Y1) / 2)});
 	vec2 half_ = vec2(${f((X1 - X0) / 2 - ROUND)}, ${f((Y1 - Y0) / 2 - ROUND)});
@@ -114,11 +114,11 @@ void place(vec2 p, out float d, out float round, out vec2 out_, out float bend) 
 	} else if (e.x > e.y) {
 		d = e.x - ${f(ROUND)};
 		out_ = vec2(sg.x, 0.0);
-		round = p.y;
+		round = p.y * sg.x;
 	} else {
 		d = e.y - ${f(ROUND)};
 		out_ = vec2(0.0, sg.y);
-		round = p.x;
+		round = -p.x * sg.y;
 	}
 }
 const float D0[3] = float[3](${DECKS.map((k) => f(k.d)).join(", ")});
@@ -191,12 +191,11 @@ vec3 stand(vec3 from, vec3 V, int k, float w) {
 	float d, round, bend;
 	vec2 out_;
 	place(from.xy, d, round, out_, bend);
-	vec2 side = vec2(-out_.y, out_.x);
 	float Vd = dot(V.xy, out_);
 	if (Vd < 0.03) {
 		discard;
 	}
-	float Vs = dot(V.xy, abs(out_.x) > abs(out_.y) ? vec2(0.0, 1.0) : vec2(1.0, 0.0));
+	float Vs = dot(V.xy, vec2(-out_.y, out_.x));
 	float row = max(0.0, ceil((d - D0[k]) / DEEP[k] - 0.55));
 	vec3 c = vec3(0.0);
 	float left = 1.0;
@@ -225,7 +224,7 @@ vec3 stand(vec3 from, vec3 V, int k, float w) {
 		// An aisle up through them every so often, his step then.
 		float block = s / 34.0;
 		float aisle = abs(fract(block) - 0.5) * 34.0;
-		if (aisle > 1.7 && h < 6.6) {
+		if (aisle > 1.35 && h < 6.6) {
 			float seat = floor(s / 1.75);
 			vec4 him = fan(vec2(seat + float(k) * 531.0, row + 13.0 * floor(block)), s - (seat + 0.5) * 1.75, h, w);
 			// (Behind the ones in front, and down among them, darker.)
@@ -239,7 +238,7 @@ vec3 stand(vec3 from, vec3 V, int k, float w) {
 		row += 1.0;
 	}
 	// What is behind them: their seats and the steps.
-	c += left * mix(uTeam[0] * 0.16, vec3(0.07, 0.07, 0.075), 0.6);
+	c += left * mix(uTeam[0] * 0.22, vec3(0.13, 0.13, 0.135), 0.65);
 	return c;
 }
 void main() {
@@ -250,7 +249,8 @@ void main() {
 	if (vK < 3) {
 		c = stand(vW, V, vK, w);
 		// (The field's lights fall on the lowest of them most.)
-		c *= vK == 0 ? 0.92 : vK == 1 ? 0.78 : 0.7;
+		c *= vK == 0 ? 0.64 : vK == 1 ? 0.55 : 0.5;
+		c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.78);
 		c *= 1.0 - 0.25 * smoothstep(${f(DECKS[0]!.z)}, ${f(topOf(DECKS[0]!).z)}, vW.z) * float(vK == 0);
 	} else {
 		float d, round, bend;
@@ -263,8 +263,8 @@ void main() {
 			round = round * (${f(ROUND)} + d);
 		}
 		if (vK == ${WALL}) {
-			vec2 at = vec2(round / 64.0, 1.0 - vW.z / ${f(WALL_Z)});
-			c = texture(uBoard, at).rgb * (0.72 + 0.2 * smoothstep(0.0, 6.0, vW.z));
+			vec2 at = vec2(round / 176.0, 1.0 - vW.z / ${f(WALL_Z)});
+			c = texture(uBoard, at).rgb * (0.6 + 0.16 * smoothstep(0.0, 6.0, vW.z));
 			c = mix(c, vec3(0.62), smoothstep(${f(WALL_Z - 0.35)}, ${f(WALL_Z - 0.25)}, vW.z));
 			c *= smoothstep(-0.6, 0.9, vW.z) * 0.6 + 0.4;
 		} else if (vK == ${RIBBON}) {
@@ -460,19 +460,14 @@ const words = (
 	g.fillStyle = back;
 	g.fillRect(0, 0, w, h);
 	for (let i = 0; i < many; i++) {
-		const x = ((i + 0.5) * w) / many;
-		if (i % 2 === 1) {
-			g.fillStyle = second;
-			g.fillRect((i * w) / many, 0, w / many, h);
-		}
-		g.fillStyle = i % 2 === 1 ? back : ink;
-		g.font = `italic 900 ${h * 0.62}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
+		g.fillStyle = i % 2 === 1 ? second : ink;
+		g.font = `italic 900 ${h * 0.5}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
 		g.textAlign = "center";
 		g.textBaseline = "middle";
 		const wide = g.measureText(name).width;
-		const k = Math.min(1, (w / many) * (0.86 / wide));
+		const k = Math.min(1, (w / many) * (0.7 / wide));
 		g.save();
-		g.translate(x, h * 0.53);
+		g.translate(((i + 0.5) * w) / many, h * 0.53);
 		g.scale(k, 1);
 		g.fillText(name, 0, 0);
 		g.restore();
@@ -734,7 +729,7 @@ export const makeBowl = (
 			gl.uniform3f(stand.u("uEye"), ...way(cam.pos));
 			// (How many feet a pixel is, a foot off.)
 			gl.uniform1f(stand.u("uPx"), 1 / cam.f);
-			gl.uniform1f(stand.u("uSoft"), 0.7 * (H / 720));
+			gl.uniform1f(stand.u("uSoft"), 1.5 * (H / 720));
 			gl.uniform1f(stand.u("uT"), (t / 1000) % 3600);
 			gl.uniform1f(stand.u("uUp"), 0.12);
 			gl.uniform3fv(stand.u("uTeam"), [first, second, third].flatMap(rgb1));

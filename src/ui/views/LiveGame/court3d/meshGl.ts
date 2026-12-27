@@ -199,8 +199,9 @@ void main() {
 // build's program): its garments painted its own way; what of his trunk
 // shows at its neck and its sleeves, his skin.
 const OWN_PAINTS = OWN_KIT
-	? `if (staff == 0 && staffA > 0.5 && garb >= ${OWN_GARB.top} && ownKit(k, wornRest / uP[MISC].w)) {
-	} else if (staff == 0 && staffA > 0.5 && garb < 0 && (k == ${NECK_K} || mKind(mi) == ${TORSO} || mKind(mi) == ${SHORTS})) {
+	? `if (ownOn && garb >= ${OWN_GARB.top} && ownKit(k, wornRest / uP[MISC].w)) {
+	} else if (ownOn && garb < 0 && ownUnder(mKind(mi), wornRest / uP[MISC].w)) {
+	} else if (ownOn && garb < 0 && (k == ${NECK_K} || mKind(mi) == ${TORSO} || mKind(mi) == ${SHORTS})) {
 		ink = uP[C_SKIN].rgb;
 	} else `
 	: "";
@@ -412,7 +413,7 @@ void faceOn(vec4 at) {
 // round his fingers.
 const vec3 HJ[20] = vec3[20](${HAND_JOINTS.join(", ")});
 const vec3 HPAD[5] = vec3[5](${HAND_PADS.join(", ")});
-void handPaint(vec4 face, int side) {
+${OWN_KIT ? "// (Whether he is in his sport's own uniform.)\nbool ownOn = false;\n" + OWN_KIT.glsl({ f1, arms: [UPPER_R_K, UPPER_L_K], trunk: TORSO, hips: SHORTS }) : ""}void handPaint(vec4 face, int side) {
 	vec3 r = vec3(face.y * 0.001, face.z * 0.0025, face.w * 0.0025);
 	// The bone of his thumb or a finger it is nearest, how far along that
 	// (0 where it leaves his palm, 1 its next joint ... 3 its tip) and which
@@ -491,9 +492,9 @@ void handPaint(vec4 face, int side) {
 		}
 		ink = mix(ink, uP[MORE].x > 0.0 ? rgbOf(uP[MORE].x - 1.0) : ${v3(TAPE_RGB)}, on);
 		cloth = on > 0.5;
-	}
+	}${OWN_KIT ? "\n\tif (ownOn) {\n\t\townHand(palm, side);\n\t}" : ""}
 }
-${OWN_KIT ? OWN_KIT.glsl({ f1, arms: [UPPER_R_K, UPPER_L_K] }) : ""}float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
+float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	along = 0.0;
 	int mi;
 	// (Which garment of his uniform, and how far from its open edges - see
@@ -518,7 +519,7 @@ ${OWN_KIT ? OWN_KIT.glsl({ f1, arms: [UPPER_R_K, UPPER_L_K] }) : ""}float meshPa
 	staff = int(uOpt.y + 0.5);
 	staffA = uOpt.z;
 	staffB = uOpt.w;
-	kitCloth = staff == 0 && uOpt.w > 0.5;
+${OWN_KIT ? "\townOn = staff == 0 && staffA > 0.5;\n" : ""}	kitCloth = staff == 0 && uOpt.w > 0.5;
 	kitIn = garb < 0 && (
 		k == ${TORSO_K} || k == ${NECK_K} || k == ${UPPER_R_K} || k == ${UPPER_L_K}
 	) ? face.z * 0.01 : 9.0;

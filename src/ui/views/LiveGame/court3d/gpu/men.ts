@@ -173,8 +173,10 @@ const FLAT_LIT = 0.8;
 // height): the lights over a floor are rows of lamps, not one - what is
 // near the floor keeps all of them off it, what is further up only some of
 // them, further apart. So much darker at his feet than CAST_ALPHA.
-const CAST_NEAR = 2.2;
-const CAST_TOP = 0.62;
+// (Out on a football field the lights are banks of them, far off to its sides:
+// all of him keeps them off the grass, his shadow as long as he is.)
+const CAST_NEAR = OWN_KIT ? 1.25 : 2.2;
+const CAST_TOP = OWN_KIT ? 1.9 : 0.62;
 // (The kinds of face that are his legs, hip to ankle: his trousers, when he
 // is in them.)
 const LEG_KINDS = MESH_KINDS.flatMap((k, i) =>

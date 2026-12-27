@@ -1,10 +1,20 @@
 import { bodyPoint, type PlayerState } from "../court3d/evaluate.ts";
 import type { Look } from "../court3d/figure.ts";
-import { bodyOf, MESH_BUILD, type Body } from "../court3d/poses.ts";
+import {
+	bodyOf,
+	type FootAt,
+	type Limb,
+	MESH_BUILD,
+	type Body,
+	type Pose,
+	type Posed,
+	skeleton,
+} from "../court3d/poses.ts";
 import type { PicCanvas } from "../court3d/canvases.ts";
 import type { FieldMoment } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
 import type { FieldGear, FieldKit } from "./kit.ts";
+import { moveKind, type Move } from "./poses.ts";
 import {
 	ballOfMan,
 	liftOfMan,
@@ -27,9 +37,48 @@ export const gridironBody = (
 	strength = 0.75,
 ): Body => bodyOf(hgt, weight, MESH_BUILD, { strength, athletic: 0.6 });
 
+// BOTH HIS FEET ON THE TURF as he stands in a stance: one foot up, one back,
+// his hips where the longer of his legs has them - and the other leg going
+// down to where its own foot is (see poses.ts reachFeet), not held just off
+// the grass. Nothing of it on his strides; over to it as he comes to a stop.
+const OFF_TURF = 0.5;
+const standing = (m: Move) => {
+	const kind = moveKind(m);
+	return kind === "still" || kind === "loop";
+};
+const planted = (st: FieldPlayerState, body: Body, q: Pose): Posed => {
+	const { from } = st;
+	const w =
+		(standing(st.move) ? 1 - (from?.w ?? 0) : 0) +
+		(from && standing(from.move) ? from.w : 0);
+	if (w <= 0 || st.z > 0) {
+		return q;
+	}
+	const sk = skeleton(body, q);
+	const up = [sk.legR, sk.legL].map((l) =>
+		Math.min(l.end.u - body.ankleH, (l.tip ?? l.end).u - body.ankleR),
+	);
+	if (Math.abs(up[0]! - up[1]!) < 0.01 || Math.max(...up) > OFF_TURF) {
+		return q;
+	}
+	const foot = (l: Limb): FootAt => ({
+		f: l.end.f,
+		s: l.end.s,
+		lift: 0,
+		yaw: l.tip ? Math.atan2(l.tip.s - l.end.s, l.tip.f - l.end.f) : 0,
+		roll: 0,
+		w,
+		down: true,
+	});
+	return { ...q, feetAt: [foot(sk.legR), foot(sk.legL)] };
+};
+
 // He as the engine has him: where he is, which way he faces, and his pose as
 // football's own moves have it, exactly as this moment is.
-export const gridironState = (st: FieldPlayerState): PlayerState => ({
+export const gridironState = (
+	st: FieldPlayerState,
+	body: Body,
+): PlayerState => ({
 	pid: st.id,
 	team: st.team,
 	shown: true,
@@ -41,7 +90,7 @@ export const gridironState = (st: FieldPlayerState): PlayerState => ({
 	phase: 0,
 	moving: false,
 	holding: false,
-	posed: poseOf(st),
+	posed: planted(st, body, poseOf(st)),
 	...(st.mouth === undefined ? {} : { mouth: st.mouth }),
 });
 
@@ -120,13 +169,17 @@ export const gridironLook = (
 		...(kit.sockStripes.length > 0 ? { sockStripes: kit.sockStripes } : {}),
 		...(gear.sleeve
 			? { sleeve: { ...gear.sleeve, elbow: false } }
-			: gear.wrist
-				? { wrist: gear.wrist }
-				: {}),
+			: gear.glove
+				? // (Its cuff.)
+					{ wrist: { arms: gear.glove.hands, color: gear.glove.color } }
+				: gear.wrist
+					? { wrist: gear.wrist }
+					: {}),
 	},
 	own: {
 		...kit,
 		...(who.belt ? { belt: who.belt } : {}),
+		...(gear.glove ? { glove: gear.glove } : {}),
 		helmet: {
 			shell: kit.helmet,
 			...(kit.helmetStripe ? { stripe: kit.helmetStripe } : {}),

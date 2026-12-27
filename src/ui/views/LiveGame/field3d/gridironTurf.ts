@@ -305,6 +305,17 @@ export const rgb1 = (c: string): [number, number, number] => {
 	return [r / 255, g / 255, b / 255];
 };
 
+// (Grass as a camera has it: the field's own green, less of a paint pot's.)
+const grown = ([r, g, b]: readonly [number, number, number]) => {
+	const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	const k = 0.62;
+	return [
+		(l + (r - l) * k) * 1.02,
+		(l + (g - l) * k) * 0.93,
+		(l + (b - l) * k) * 0.84,
+	] as const;
+};
+
 export const makeTurf = (
 	gl: WebGL2RenderingContext,
 	style: FieldStyle,
@@ -355,9 +366,9 @@ export const makeTurf = (
 	for (const m of paintNumbers(style)) {
 		lay(m.plane, m.img);
 	}
-	const [turf, around, line] = [style.turf, style.surround, style.lines].map(
-		rgb1,
-	) as [number, number, number][];
+	const turf = grown(rgb1(style.turf));
+	const around = grown(rgb1(style.surround));
+	const line = rgb1(style.lines);
 	return {
 		draw: (_, cam, view, ball) => {
 			const ground = progs[0]!();
@@ -383,9 +394,9 @@ export const makeTurf = (
 			};
 			both(ground);
 			gl.uniform4f(ground.u("uOn"), -140, -130, FIELD_L + 280, FIELD_W + 260);
-			gl.uniform3f(ground.u("uTurf"), ...turf!);
-			gl.uniform3f(ground.u("uAround"), ...around!);
-			gl.uniform3f(ground.u("uLine"), ...line!);
+			gl.uniform3f(ground.u("uTurf"), ...turf);
+			gl.uniform3f(ground.u("uAround"), ...around);
+			gl.uniform3f(ground.u("uLine"), ...line);
 			gl.uniform1f(ground.u("uStripe"), style.stripe);
 			gl.enable(gl.DEPTH_TEST);
 			gl.depthMask(true);

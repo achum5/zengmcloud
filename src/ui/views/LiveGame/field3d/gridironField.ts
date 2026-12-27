@@ -17,12 +17,12 @@ import { makeTurf, type Turf } from "./gridironTurf.ts";
 // helmet and his shoulders - with the green of the grass coming up at him.
 const LIGHTS: Lamps = {
 	lamps: [
-		{ way: [-0.42, 0.62, 0.72], color: [0.92, 0.94, 0.98] },
-		{ way: [0.5, -0.66, 0.6], color: [0.62, 0.66, 0.74] },
+		{ way: [-0.42, 0.62, 0.72], color: [0.75, 0.76, 0.78] },
+		{ way: [0.5, -0.66, 0.6], color: [0.5, 0.53, 0.58] },
 	],
-	roof: [0.33, 0.35, 0.39],
-	floor: [0.17, 0.22, 0.13],
-	front: [0.2, 0.2, 0.21],
+	roof: [0.29, 0.31, 0.35],
+	floor: [0.14, 0.18, 0.1],
+	front: [0.14, 0.14, 0.15],
 };
 // ... and so his shadows: away from each, longer the lower it is.
 const CASTS = {
@@ -30,7 +30,7 @@ const CASTS = {
 		[0.46, -0.62],
 		[-0.5, 0.52],
 	],
-	alpha: 0.3,
+	alpha: 0.36,
 } as const;
 
 export type GridironPlace = {

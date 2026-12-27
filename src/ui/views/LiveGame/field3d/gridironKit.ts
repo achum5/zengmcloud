@@ -3,7 +3,7 @@ import type { OwnKit } from "../court3d/ownKit.ts";
 import { blockText } from "./blockLetters.ts";
 import { parseColor } from "./color.ts";
 import type { HelmetFit } from "./helmetGl.ts";
-import type { FieldKit } from "./kit.ts";
+import type { FieldGear, FieldKit } from "./kit.ts";
 
 // A FOOTBALL PLAYER'S UNIFORM ON THE COURT'S ENGINE (see court3d/ownKit.ts):
 // his jersey over his shoulder pads and his pants over their own, made in
@@ -26,6 +26,8 @@ export type GridironFit = Pick<
 	belt?: string;
 	// (His helmet, while he has it on.)
 	helmet?: HelmetFit;
+	// His gloves: their color, their palms', on which hands.
+	glove?: FieldGear["glove"];
 };
 
 // WHERE EACH THING IS on them (heights of him, as he stands at rest: f
@@ -42,13 +44,19 @@ const AT = {
 	cap: { s: 0.123, u: 0.741, size: 0.082 },
 	// His sleeves' stripes: from so far down his arm, each so wide; his pants'
 	// down the outside of his leg: all of them so wide.
-	sleeve: { from: 0.036, wide: 0.0085, gap: 0.003, under: -0.006 },
+	sleeve: { from: 0.0455, wide: 0.0072, gap: 0.0024, under: -0.006 },
 	leg: 0.026,
 	belt: 0.0135,
 	collar: 0.0075,
 } as const;
 // (Its neck, as it is cut: gear.py NECK.)
-const NECK = { s: 0.0615, f: 0.054, at: -0.006, v: 0.7, rise: 0.052 } as const;
+const NECK = {
+	s: 0.0595,
+	f: 0.053,
+	at: -0.006,
+	v: 0.7225,
+	rise: 0.0295,
+} as const;
 // ... and where on his sheet (of all of it: x, y, wide, tall).
 const ON_SHEET = {
 	front: [0, 0, 0.375, 1],
@@ -106,7 +114,7 @@ const letters: OwnKit["letters"] = (fit, number, name, { w, h }, canvas) => {
 
 // (Read as fine as he is big in the picture: `ft` how much of him the
 // panel's height is, feet.)
-const glsl: OwnKit["glsl"] = ({ f1, arms }) => {
+const glsl: OwnKit["glsl"] = ({ f1, arms, trunk, hips }) => {
 	const panel = (
 		name: keyof typeof ON_SHEET,
 		x: string,
@@ -245,6 +253,27 @@ bool ownKit(int kind, vec3 q) {
 	}
 	return false;
 }
+// (What of him is under his jersey is its color, up to its neck: leant right
+// over, his chest comes at it from inside.)
+bool ownUnder(int part, vec3 q) {
+	if (part == ${trunk} && q.z < 0.77 && gridNeck(q) > 0.006) {
+		ink = uP[C_JERSEY].rgb;
+	} else if (part == ${hips}) {
+		ink = uP[C_SHORTS].rgb;
+	} else {
+		return false;
+	}
+	tone = -0.3;
+	cloth = true;
+	return true;
+}
+void ownHand(float palm, int side) {
+	if (((int(uP[WJ0].w + 0.5) >> side) & 1) == 1) {
+		ink = mix(uP[WJ0].rgb, uP[WJ1].rgb, palm);
+		tone = 0.0;
+		cloth = true;
+	}
+}
 `;
 };
 
@@ -275,6 +304,14 @@ export const GRIDIRON: OwnKit = {
 		col("C_SIDES", fit.sleeveStripes[1]);
 		col("C_TIE", fit.pantsStripes[0]);
 		col("C_LAPEL", fit.pantsStripes[1]);
+		const { glove } = fit;
+		set(
+			"WJ0",
+			...parseColor(glove?.color ?? "#000000"),
+			(glove?.hands.includes("R") ? 1 : 0) +
+				(glove?.hands.includes("L") ? 2 : 0),
+		);
+		set("WJ1", ...parseColor(glove?.palm ?? "#000000"), 0);
 	},
 	letters,
 };
