@@ -1,0 +1,280 @@
+import { assert, beforeAll, describe, test } from "vitest";
+import { ballDrawn, type BallDrawn } from "./ballTrue.ts";
+import { crewAt, crewFor } from "./crew.ts";
+import type { CourtTimeline } from "./director.ts";
+import {
+	armsDrawn,
+	BALL_R,
+	ballIndexAt,
+	bodyPoint,
+	cameraCuts,
+	fastAtIn,
+	GRAVITY,
+	type PlayerState,
+	poseOf,
+	shownAt,
+	whereIs,
+} from "./evaluate.ts";
+import { COURT_H, COURT_W, endX, type Pt3, withEndsAt } from "./geometry.ts";
+import { type Body, bodyOf } from "./poses.ts";
+import { momentAt } from "./scene.ts";
+import { compile, gidOf } from "./testGame.ts";
+
+// NOTHING MOVES THE BALL BUT WHAT TOUCHES IT (see ballTrue.ts): out of everybody's
+// hands it goes straight over the floor and falls, till the floor, the iron, the
+// glass, the net or a man is there to turn it; and it goes into hands and out of
+// them as it was going, never put there.
+const body = bodyOf();
+const HZ = 120;
+const H = 1000 / HZ;
+const s = H / 1000;
+
+const toLine = (p: Pt3, a: Pt3, b: Pt3): number => {
+	const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+	const l = d.x ** 2 + d.y ** 2 + d.z ** 2 || 1e-9;
+	const u = Math.max(
+		0,
+		Math.min(
+			1,
+			((p.x - a.x) * d.x + (p.y - a.y) * d.y + (p.z - a.z) * d.z) / l,
+		),
+	);
+	return Math.hypot(
+		p.x - a.x - d.x * u,
+		p.y - a.y - d.y * u,
+		p.z - a.z - d.z * u,
+	);
+};
+
+// Anything that stands there with the ball on it: floor, iron, glass, net.
+const onSomething = (p: Pt3): boolean => {
+	if (p.z < BALL_R + 0.25) {
+		return true;
+	}
+	const rim = { x: endX(p.x < COURT_W / 2 ? 0 : 1), y: COURT_H / 2 };
+	const out = Math.hypot(p.x - rim.x, p.y - rim.y);
+	const back = Math.abs(p.x - rim.x);
+	return (
+		(out < 1.4 && p.z > 7.7 && p.z < 10.7) ||
+		(back > 0.6 && back < 2.4 && Math.abs(p.y - rim.y) < 3.6 && p.z > 8.7)
+	);
+};
+// How far its middle is from the nearest of a man's hands, and from the rest of him
+// (his skin: arms, legs, trunk and head as thick as these) - the officials too, who
+// have it with play stopped.
+const ARM = 0.12;
+const THIGH = 0.27;
+const SHIN = 0.2;
+const FOOT = 0.15;
+const TRUNK = 0.45;
+const HEAD = 0.4;
+const refs = crewFor(gidOf("a"), undefined, undefined).filter(
+	(m) => m.role === "ref",
+);
+const fromMen = (tl: CourtTimeline, t: number, p: Pt3, officials = refs) => {
+	let hand = Infinity;
+	let man = Infinity;
+	const roster = [...tl.tracks.keys()]
+		.filter((pid) => {
+			const at = whereIs(tl, pid, t);
+			return Math.hypot(at.x - p.x, at.y - p.y) < 6 && shownAt(tl, pid, t);
+		})
+		.map((pid) => ({ pid }));
+	const men: [PlayerState, Body][] = [
+		...withEndsAt(tl, t, () => momentAt(tl, t, roster, () => body)).players.map(
+			(st): [PlayerState, Body] => [st, body],
+		),
+		...crewAt(tl, t, officials).states.map((st, i): [PlayerState, Body] => [
+			st,
+			bodyOf(officials[i]!.hgt, officials[i]!.weight),
+		]),
+	];
+	for (const [st, bd] of men) {
+		const sk = armsDrawn(st, bd, poseOf(st));
+		const on = (q: { f: number; s: number; u: number }) => bodyPoint(st, q);
+		for (const { root, mid, end, tip = end } of [sk.armR, sk.armL]) {
+			hand = Math.min(hand, toLine(p, on(end), on(tip)));
+			man = Math.min(
+				man,
+				toLine(p, on(mid), on(end)) - ARM,
+				toLine(p, on(root), on(mid)) - ARM,
+			);
+		}
+		for (const { root, mid, end, tip = end } of [sk.legR, sk.legL]) {
+			man = Math.min(
+				man,
+				toLine(p, on(root), on(mid)) - THIGH,
+				toLine(p, on(mid), on(end)) - SHIN,
+				toLine(p, on(end), on(tip)) - FOOT,
+			);
+		}
+		man = Math.min(
+			man,
+			toLine(p, on(sk.pelvis), on(sk.chest)) - TRUNK,
+			toLine(p, on(sk.head), on(sk.head)) - HEAD,
+		);
+	}
+	return { hand, man };
+};
+
+// What turned it, looked at 120 times a second: how much of its way it changed all
+// at once (ft/s), falling aside.
+type Turn = { t: number; dv: number; held: boolean; p: Pt3 };
+const turnsOf = (
+	tl: CourtTimeline,
+	ballAt: (t: number) => BallDrawn | Pt3,
+	from: number,
+	to: number,
+) => {
+	const cuts = cameraCuts(tl);
+	const turns: Turn[] = [];
+	let looks = 0;
+	let was: Pt3 | undefined;
+	let now: Pt3 | undefined;
+	for (let t = from; t < to; t += H) {
+		if (
+			fastAtIn(tl.fast, t) > 1.05 ||
+			cuts.some((c) => c > t - 2 * H - 1 && c <= t + 1)
+		) {
+			was = now = undefined;
+			continue;
+		}
+		const { x, y, z } = ballAt(t);
+		const next = { x, y, z };
+		if (was && now) {
+			looks += 1;
+			const dv = Math.hypot(
+				(next.x - 2 * now.x + was.x) / s,
+				(next.y - 2 * now.y + was.y) / s,
+				(next.z - 2 * now.z + was.z) / s + GRAVITY * s,
+			);
+			if (dv > 0.5) {
+				const held = tl.ball[ballIndexAt(tl, t - H)]?.kind === "hold";
+				turns.push({ t: t - H, dv, held, p: now });
+			}
+		}
+		was = now;
+		now = next;
+	}
+	return { turns, looks };
+};
+
+describe("the ball goes as a ball goes", () => {
+	let tl: CourtTimeline;
+	// (Every time nobody has it: a pass, a shot, a miss, a loose ball.)
+	let free: { t0: number; t1: number }[];
+	beforeAll(() => {
+		({ tl } = compile("a"));
+		free = tl.ball
+			.map(({ kind, t0 }, i) => ({ kind, t0, t1: tl.ball[i + 1]?.t0 ?? t0 }))
+			.filter(
+				({ kind, t0, t1 }) =>
+					(kind === "fly" || kind === "path") &&
+					t1 - t0 > 150 &&
+					t1 - t0 < 4000,
+			);
+	}, 240_000);
+
+	test("out of everybody's hands it only falls, till something is there to turn it", () => {
+		assert.isAbove(free.length, 100);
+		let looks = 0;
+		const bad: string[] = [];
+		for (const { t0, t1 } of free.slice(0, 160)) {
+			const way = turnsOf(tl, (t) => ballDrawn(tl, t, () => body), t0, t1);
+			looks += way.looks;
+			for (const { t, dv, held, p } of way.turns) {
+				if (held || onSomething(p)) {
+					continue;
+				}
+				const { hand, man } = fromMen(tl, t, p);
+				if (hand > BALL_R + 0.45 && man > BALL_R + 0.3) {
+					bad.push(`${dv.toFixed(1)} ft/s at ${(t / 1000).toFixed(2)} s`);
+				}
+			}
+		}
+		assert.isAbove(looks, 5000);
+		assert.isAtMost(bad.length / looks, 0.002, bad.slice(0, 12).join(", "));
+	});
+
+	test("into hands and out of them as it goes, never put there", () => {
+		const roster = [...tl.tracks.keys()]
+			.filter((pid) => pid >= 0)
+			.map((pid) => ({ pid }));
+		const from = tl.ball.find((b) => b.kind === "fly" && b.t0 > 60_000)!.t0;
+		const { turns, looks } = turnsOf(
+			tl,
+			(t) => withEndsAt(tl, t, () => momentAt(tl, t, roster, () => body)).ball,
+			from,
+			from + 25_000,
+		);
+		const hard = turns.filter(({ dv, p }) => dv > 8 && !onSomething(p));
+		assert.isAbove(looks, 1500);
+		assert.isAtMost(
+			hard.length,
+			8,
+			hard
+				.map(({ t, dv }) => `${dv.toFixed(0)} at ${(t / 1000).toFixed(2)}`)
+				.join(", "),
+		);
+	});
+
+	// (A straight arm goes round with it: only stopped, the ball went on ahead of it.)
+	test("in the hand of whoever throws it down, all the way to the ring", () => {
+		const off: string[] = [];
+		let looks = 0;
+		for (const { pid, acts } of tl.tracks.values()) {
+			for (const { rim, t0, t1 } of acts) {
+				// (His to throw down: not one still on its way to him, as the game has it.)
+				const down =
+					rim &&
+					tl.ball.find(
+						(b, i) =>
+							b.kind === "fly" &&
+							"pid" in b.from &&
+							b.from.pid === pid &&
+							b.t0 > t0 &&
+							b.t0 < t1 &&
+							tl.ball[i - 1]?.kind === "hold",
+					);
+				if (!down) {
+					continue;
+				}
+				for (let ms = -100; ms < 34; ms += 1000 / 60) {
+					const t = down.t0 + ms;
+					const { players, ball } = withEndsAt(tl, t, () =>
+						momentAt(tl, t, [{ pid }], () => body),
+					);
+					const st = players[0]!;
+					const sk = armsDrawn(st, body, poseOf(st));
+					const far = Math.min(
+						...[sk.armR, sk.armL].map(({ end, tip = end }) =>
+							toLine(ball, bodyPoint(st, end), bodyPoint(st, tip)),
+						),
+					);
+					looks += 1;
+					if (far > BALL_R + 0.25) {
+						off.push(`${far.toFixed(2)} at ${ms.toFixed(0)} of ${pid}`);
+					}
+				}
+			}
+		}
+		assert.isAbove(looks, 20);
+		assert.deepEqual(off, []);
+	});
+
+	test("round whoever stands in its way, not through him", () => {
+		let looks = 0;
+		let within = 0;
+		for (const { t0, t1 } of free.slice(0, 60)) {
+			for (let t = t0 + 60; t < t1 - 60; t += 50) {
+				const p = ballDrawn(tl, t, () => body);
+				looks += 1;
+				if (fromMen(tl, t, p, []).man < BALL_R - 0.15) {
+					within += 1;
+				}
+			}
+		}
+		assert.isAbove(looks, 400);
+		assert.isAtMost(within / looks, 0.01);
+	});
+});

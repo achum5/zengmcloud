@@ -133,13 +133,9 @@ import { huddleTake } from "./huddleTakes.ts";
 import { arenaTake } from "./arenaTakes.ts";
 import { refTake } from "./refTakes.ts";
 import { reviewAt, wordAt } from "./reviews.ts";
-import { ballOffBodies } from "./ballApart.ts";
-import {
-	bonesFor,
-	handsKeptOff,
-	handsOffBodies,
-	handsOffOver,
-} from "./handsOff.ts";
+import { type BallDrawn, ballDrawn, ballOver } from "./ballTrue.ts";
+import { handOnIt, handsRide } from "./handsRide.ts";
+import { bonesFor, handsOffBodies, handsOffOver } from "./handsOff.ts";
 import { SECOND_ROW_BOX } from "./farFloor.ts";
 import {
 	COUNTER_TOP,
@@ -178,7 +174,6 @@ import {
 	stepOf,
 	ballIndexAt,
 	evalBall,
-	floorSpotOf,
 	evalPlayer,
 	quickMoment,
 	onFeetAt,
@@ -187,10 +182,8 @@ import {
 	inOnePicture,
 	shownAt,
 	offenseAt,
-	warmBall,
 	recentFx,
 	seatsAt,
-	pushOnto,
 	downTo,
 	slammed,
 	swipeOnto,
@@ -618,7 +611,7 @@ export const ballAlone = (
 	return !seg || (seg.kind === "hold" && seg.style === "hold")
 		? undefined
 		: inOnePicture(() => ({
-				...evalBall(tl, t, bodyFor),
+				...ballDrawn(tl, t, bodyFor),
 				face: ballFaceAt(tl, t),
 			}));
 };
@@ -696,6 +689,8 @@ const QUICK_ON = 400;
 // out one man at `t` as that frame would (or the ball), and keeps it, so
 // done between the frames before the cut (see betweenFrames.ts), that frame
 // finds it all there already.
+// (The ball's in so many: all of it that is to be there.)
+const CUT_BALL = 80;
 export const cutAhead = (
 	tl: CourtTimeline,
 	t: number,
@@ -714,11 +709,13 @@ export const cutAhead = (
 		...on.map((pid) => () => {
 			inOnePicture(() => evalPlayer(tl, pid, t));
 		}),
+		...ballOver(tl, t, t + over, bodyFor, CUT_BALL).map((piece) => () => {
+			inOnePicture(piece);
+		}),
 		() => {
 			inOnePicture(() => {
-				evalBall(tl, t, bodyFor);
+				ballDrawn(tl, t, bodyFor);
 				ballFaceAt(tl, t);
-				warmBall(tl, t, bodyFor);
 			});
 		},
 	].map((piece) => () => {
@@ -737,47 +734,6 @@ const momentNow = (
 	const quick = look !== undefined && ranQuick(look.rate);
 	const worked = () => momentOf(tl, t, roster, bodyFor, look, quick);
 	return quick ? quickMoment(t, worked) : worked();
-};
-// The ball in the air, or loose: how it goes (ft/s), and how long since it was in a
-// man's hands or till it is, whichever is less (ms).
-const WAY_MS = 8;
-const ballFreeAt = (
-	tl: CourtTimeline,
-	t: number,
-	bodyFor: (pid: number) => Body,
-): { v: Pt3; free: number } | undefined => {
-	const i = ballIndexAt(tl, t);
-	const seg = tl.ball[i];
-	if (!seg || seg.kind === "hold" || seg.kind === "rest") {
-		return undefined;
-	}
-	const next = tl.ball[i + 1];
-	const t1 = Math.min(next?.t0 ?? Infinity, "t1" in seg ? seg.t1 : Infinity);
-	let free = Infinity;
-	if (tl.ball[i - 1]?.kind === "hold") {
-		free = t - seg.t0;
-	}
-	if (next?.kind === "hold") {
-		free = Math.min(free, next.t0 - t);
-	}
-	const a = Math.max(seg.t0, t - WAY_MS);
-	const b = Math.min(t1 - 0.01, t + WAY_MS);
-	if (b - a < 1) {
-		return undefined;
-	}
-	const p = evalBall(tl, a, bodyFor);
-	const q = evalBall(tl, b, bodyFor);
-	const s = 1000 / (b - a);
-	return {
-		v: { x: (q.x - p.x) * s, y: (q.y - p.y) * s, z: (q.z - p.z) * s },
-		free,
-	};
-};
-const goingAt = (tl: CourtTimeline, pid: number, t: number) => {
-	const tr = tl.tracks.get(pid);
-	const p = tr && floorSpotOf(tr, t - 50);
-	const q = tr && floorSpotOf(tr, t + 50);
-	return p && q ? { x: (q.x - p.x) * 10, y: (q.y - p.y) * 10 } : { x: 0, y: 0 };
 };
 const momentOf = (
 	tl: CourtTimeline,
@@ -809,17 +765,15 @@ const momentOf = (
 			);
 		}
 	}
-	const ball = { ...evalBall(tl, t, bodyFor), face: ballFaceAt(tl, t) };
-	warmBall(tl, t, bodyFor);
+	const ball: BallDrawn & { face: number } = {
+		...(quick ? evalBall : ballDrawn)(tl, t, bodyFor),
+		face: ballFaceAt(tl, t),
+	};
+	(quick ? handOnIt : handsRide)(tl, t, players, ball, bodyFor);
 	// (Whoever has his hands near it, not holding it, has them on it.)
 	for (const p of players) {
 		if (p.pid === ball.holder) {
 			p.ballFace = ball.face - p.yaw;
-			// (The first bounce out of his hands, his hand on it.)
-			const push = pushOnto(tl, t, p, ball, bodyFor(p.pid));
-			if (push) {
-				p.push = push;
-			}
 		}
 		const dz = ball.z - p.z;
 		if (
@@ -845,7 +799,7 @@ const momentOf = (
 	// (Throwing it down: his hand down into the ring with it, and on the iron.)
 	for (const p of players) {
 		if (p.dunk) {
-			Object.assign(p, slammed(tl, t, p, bodyFor));
+			Object.assign(p, slammed(tl, t, p, ball, bodyFor));
 		}
 	}
 	const bonesOf = bonesFor(bodyFor);
@@ -868,21 +822,6 @@ const momentOf = (
 		ball,
 		quick ? undefined : { tl, t },
 	);
-	// (Nor the ball in anybody, in nobody's hands.)
-	if (ball.holder === undefined && !quick) {
-		const way = ballFreeAt(tl, t, bodyFor);
-		if (way && way.free > 0) {
-			ballOffBodies(
-				ball,
-				way.v,
-				way.free,
-				players,
-				(pid) => goingAt(tl, pid, t),
-				bodyFor,
-				(st) => handsKeptOff(bonesOf(st), st),
-			);
-		}
-	}
 	return { t, players, ball };
 };
 // A hand of his on another man's body - a hand check, an arm bar, boxing
@@ -3619,8 +3558,9 @@ export const hoopsAndBalls = (
 								? low
 								: b === f.moment.ball &&
 									  !f.moment.warm &&
-									  evalBall(f.tl, f.moment.t - 15, f.bodyFor).z > b.z + 0.02 &&
-									  evalBall(f.tl, f.moment.t + 15, f.bodyFor).z > b.z + 0.02
+									  ballDrawn(f.tl, f.moment.t - 15, f.bodyFor).z >
+											b.z + 0.02 &&
+									  ballDrawn(f.tl, f.moment.t + 15, f.bodyFor).z > b.z + 0.02
 									? low
 									: 0;
 					drawBall(

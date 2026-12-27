@@ -1526,9 +1526,10 @@ const thrownFrom = (
 	return undefined;
 };
 // How far his hands have it from the spot the game has it at, as it gets to
-// him by a throw, and as it leaves him by one: worked out once each.
+// him by a throw, and as it leaves him by one: worked out once each. (By the game:
+// how he has it as it leaves him goes by how long he has had it.)
 type Hands = { in?: Pt3; out?: Pt3 };
-const handsAt = new WeakMap<BallSeg, Hands>();
+const handsAt = new WeakMap<CourtTimeline, WeakMap<BallSeg, Hands>>();
 const NOT_OFF: Pt3 = { x: 0, y: 0, z: 0 };
 // How far the ball is from where the game has it at t: all the way in his
 // hands (`st`, him then) while he has it; thrown to him, over to them as it
@@ -1548,13 +1549,26 @@ const inHisHands = (
 		const h = heldBall({ ...st, holding: true }, bodyOf(m.hgt, m.weight));
 		return { x: h.x - at.x, y: h.y - at.y, z: h.z - at.z };
 	}
-	if (!seg || t >= seg.t1) {
+	// (A bounce pass out of them: over as it gets to the man it is for, on up off the
+	// floor.)
+	let till = seg;
+	if (is === "out" && seg) {
+		const k = lastIndex(tl.ball, t, (b) => b.t0);
+		const next = tl.ball[k] === seg ? tl.ball[k + 1] : tl.ball[k];
+		till = next?.kind === "fly" && next.t0 <= seg.t1 + 1 ? next : seg;
+	}
+	if (!seg || !till || t >= till.t1) {
 		return undefined;
 	}
-	let kept = handsAt.get(seg);
+	let game = handsAt.get(tl);
+	if (!game) {
+		game = new WeakMap();
+		handsAt.set(tl, game);
+	}
+	let kept = game.get(seg);
 	if (!kept) {
 		kept = {};
-		handsAt.set(seg, kept);
+		game.set(seg, kept);
 	}
 	let off = kept[is];
 	if (!off) {
@@ -1566,7 +1580,7 @@ const inHisHands = (
 		off = ball.off ?? NOT_OFF;
 		kept[is] = off;
 	}
-	const u = (t - seg.t0) / (seg.t1 - seg.t0);
+	const u = (t - seg.t0) / (till.t1 - seg.t0);
 	const w = is === "in" ? u : 1 - u;
 	return { x: off.x * w, y: off.y * w, z: off.z * w };
 };
@@ -1579,6 +1593,9 @@ const closedAt = (stay: Stay, t: number): number =>
 // starts, and how long after he is through with it (ms).
 const PASS_WIND = 120;
 const PASS_OUT = 200;
+// (Into it out of how he held it, and into how he holds it once caught: ms.)
+const PASS_EASE = 200;
+const CATCH_EASE = 220;
 // (Straight out of his hands, no load to it: see quickPass in passHands.ts.)
 const flicked = (u: number) => atClock(quickPass(), u);
 // An official with the ball where `near` says: catching it, holding it,
@@ -1588,55 +1605,64 @@ const handing = (
 	tl: CourtTimeline,
 	t: number,
 	near: (p: BallEnd) => boolean,
-): { anim: AnimName; phase: number; out?: number } | undefined => {
+): { anim: AnimName; phase: number; out?: number }[] => {
 	const throwOf = (s: { to: BallEnd }): AnimName =>
 		"pid" in s.to ? "pass" : "passBounce";
 	const k = lastIndex(tl.ball, t, (b) => b.t0);
 	const seg = tl.ball[k];
 	if (!seg) {
-		return undefined;
+		return [];
 	}
 	for (let j = k; j >= Math.max(0, k - 2); j--) {
 		// (Back past its bounce on the way in: his arms out after it, and
 		// down.)
 		const off = tl.ball[j]!;
 		if (off.kind === "fly" && near(off.from) && t < off.t0 + PASS_OUT + EASE) {
-			return {
-				anim: throwOf(off),
-				phase: flicked((Math.min(PASS_OUT, t - off.t0) + PASS_WIND) / 300),
-				out: 1 - smooth01((t - off.t0 - PASS_OUT) / EASE),
-			};
+			return [
+				{
+					anim: throwOf(off),
+					phase: flicked((Math.min(PASS_OUT, t - off.t0) + PASS_WIND) / 300),
+					out: 1 - smooth01((t - off.t0 - PASS_OUT) / EASE),
+				},
+			];
 		}
+	}
+	const next = tl.ball[k + 1];
+	const his =
+		(seg.kind === "fly" && near(seg.to)) ||
+		(seg.kind === "rest" && near(seg.at));
+	if (!his) {
+		return [];
+	}
+	const out: ReturnType<typeof handing> = [];
+	const has = seg.kind === "fly" ? t - seg.t1 : Infinity;
+	if (has > 0) {
+		out.push({ anim: "hold", phase: loopPhase("hold", t, 0) });
+	}
+	if (has < CATCH_EASE) {
+		out.push({
+			anim: "catch",
+			phase: clamp((has + 200) / 350, 0, 1),
+			out:
+				smooth01((has + 200 + EASE) / EASE) * (1 - smooth01(has / CATCH_EASE)),
+		});
 	}
 	// (Still in his hands, the bounce pass under way a moment before it
 	// leaves them - not begun half done as it goes.)
-	const next = tl.ball[k + 1];
-	const holding =
-		(seg.kind === "fly" && near(seg.to) && t >= seg.t1 + 150) ||
-		(seg.kind === "rest" && near(seg.at));
 	if (
-		holding &&
+		has > 0 &&
 		next?.kind === "fly" &&
 		near(next.from) &&
-		next.t0 - t < PASS_WIND
+		next.t0 - t < PASS_WIND + PASS_EASE
 	) {
-		return {
+		const to = next.t0 - t;
+		out.push({
 			anim: throwOf(next),
-			phase: flicked((t - next.t0 + PASS_WIND) / 300),
-		};
+			phase: flicked(Math.max(0, PASS_WIND - to) / 300),
+			out: smooth01((PASS_WIND + PASS_EASE - to) / PASS_EASE),
+		});
 	}
-	if (seg.kind === "fly" && near(seg.to)) {
-		return t < seg.t1 + 150
-			? {
-					anim: "catch",
-					phase: clamp((t - seg.t1 + 200) / 350, 0, 1),
-					out: smooth01((t - seg.t1 + 200 + EASE) / EASE),
-				}
-			: { anim: "hold", phase: loopPhase("hold", t, 0) };
-	}
-	return seg.kind === "rest" && near(seg.at)
-		? { anim: "hold", phase: loopPhase("hold", t, 0) }
-		: undefined;
+	return out;
 };
 
 // ---- all of him ------------------------------------------------------------------------------
@@ -1795,6 +1821,8 @@ type Doing = {
 	phase: number;
 	w: number;
 	mirror?: true;
+	// The ball in his hands in it.
+	held?: true;
 };
 // The ball, told by one of them having it, or having it coming - see
 // inHisHands: `off`, set to how far it is from where the play has it. `had`:
@@ -1877,9 +1905,8 @@ export const refStates = (
 				: stayAt(tl, t, near);
 		const has = (near: (q: BallEnd) => boolean) => {
 			stay ??= stayOf(near);
-			const hand = handing(tl, t, near);
-			if (hand) {
-				doing.push({ anim: hand.anim, phase: hand.phase, w: hand.out ?? 1 });
+			for (const { anim, phase, out } of handing(tl, t, near)) {
+				doing.push({ anim, phase, w: out ?? 1, held: true });
 				watching = false;
 			}
 		};
@@ -1912,6 +1939,7 @@ export const refStates = (
 		let anim: AnimName = base;
 		let now = phase;
 		let mirror: true | undefined;
+		let held: true | undefined;
 		for (const x of doing) {
 			if (x.w <= 0) {
 				continue;
@@ -1923,8 +1951,10 @@ export const refStates = (
 				paced: true,
 				...(anim === base ? {} : { stride: legs }),
 				...(mirror ? { mirror } : {}),
+				...(held ? { held } : {}),
 				...(from ? { from } : {}),
 			};
+			held = x.held;
 			from = x.w < 1 ? under : undefined;
 			anim = x.anim;
 			now = x.phase;
