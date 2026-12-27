@@ -12368,9 +12368,12 @@ const pushesUp = (
 			continue;
 		}
 		// (Up still from another as this one starts: no floor to push off.)
-		if (
-			tr.acts.some((b) => b !== a && !b.flash && !b.quiet && upOver(b, up[0]))
-		) {
+		let still = false;
+		for (let j = Math.max(0, k - 4); j <= k + 4 && !still; j++) {
+			const b = tr.acts[j];
+			still = !!b && b !== a && !b.flash && !b.quiet && upOver(b, up[0]);
+		}
+		if (still) {
 			continue;
 		}
 		// (As fast as it has him go up, feet a ms.)

@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2325,
 		date: "2026-12-27",
-		text: "Floaters and hook shots in 3D games look like a real player's now. He used to go up stiff as a board with his arm stuck in the air until he was back on the floor, the same way every time. Now his body leans and turns as he shoots, his other arm drops off the ball and his shooting arm comes down after it goes, a little different every time. Floaters are also shot a bit lower and with a longer gather, and everybody pushes off the floor with their legs when they jump.",
+		text: "Floaters and hook shots in 3D games look like a real player's now. He used to go up stiff as a board with his arm stuck in the air until he was back on the floor, the same way every time. Now his body leans and turns as he shoots, his other arm drops off the ball and his shooting arm comes down after it goes, a little different every time. Floaters also come off a longer gather and a lower jump.",
 	},
 	{
 		n: 2324,
