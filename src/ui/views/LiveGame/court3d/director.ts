@@ -443,6 +443,7 @@ import {
 	upPace,
 } from "./runOut.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
+import { PUT_MS } from "./withinShot.ts";
 import {
 	overBy,
 	overPace,
@@ -5312,7 +5313,7 @@ class Director {
 				return t;
 			}
 		}
-		const start = Math.max(t0, this.free.get(pid) ?? 0);
+		const start = this.thisClip(Math.max(t0, this.free.get(pid) ?? 0));
 		const d = dist(from, to);
 		if (d < 0.3) {
 			if (face !== undefined) {
@@ -5734,6 +5735,7 @@ class Director {
 	// Whatever run he is on at t, he stops it there - to go somewhere else -
 	// and any he was to go on after it, he never does.
 	private cutShort(pid: number, t: number) {
+		t = this.thisClip(t);
 		const tr = this.track(pid);
 		if (!tr) {
 			return;
@@ -24257,7 +24259,7 @@ class Director {
 	// go had he not had it, he took it over half court and threw it back.)
 	private dropFrom(pid: number, from: number) {
 		const tr = this.track(pid);
-		let at = from;
+		let at = this.thisClip(from);
 		for (let k = this.ball.length - 1; k >= 0 && this.ball[k]!.t0 > at; k--) {
 			const s = this.ball[k]!;
 			if (s.kind === "fly" && "pid" in s.from && s.from.pid === pid) {
@@ -33477,8 +33479,6 @@ class Director {
 		}
 		const T = this.T;
 		const offense = /^blk|^stl$|^drb$/.test(e.type) ? other(own) : own;
-		this.cuts.push(T);
-		this.clips.push(T);
 		// Whatever anybody was on with in the last clip - a run back the
 		// floor after its basket, a fist pumped, a look - over at the cut:
 		// none of it carries on into this one (see endAtCut).
@@ -33487,6 +33487,8 @@ class Director {
 				this.endAtCut(q, T);
 			}
 		}
+		this.cuts.push(T);
+		this.clips.push(T);
 		this.guarding.clear();
 		this.setOffense(T, offense);
 		const spots = this.setSpots(offense, 0);
@@ -33502,6 +33504,10 @@ class Director {
 				from: { ...this.posOf(q) },
 				to: { ...to },
 				anim: "run",
+				// (Put there, not run there: nothing of it goes on into his
+				// next run.)
+				v0: 0,
+				v1: 0,
 			});
 			tr.faces.push([T, face]);
 			this.pos.set(q, { ...to });
@@ -33520,6 +33526,14 @@ class Director {
 		this.motion = 0;
 		this.inboundAt = undefined;
 		this.lastClock = undefined;
+	}
+
+	// No sooner than the clip being staged began (see newClip): a man sent on
+	// his way in time for what is coming sets off from where it put him, as it
+	// did - never back in the last one.
+	private thisClip(t: number): number {
+		const at = this.clips.at(-1);
+		return at === undefined ? t : Math.max(t, at + PUT_MS);
 	}
 
 	// The stretch of the picture t is in, between its cuts (see newClip):
@@ -33875,8 +33889,13 @@ class Director {
 				m.from = { ...from };
 				const need = runMs(dist(from, m.to), RUN, 0, BURST);
 				if (m.t1 - m.t0 > 1 && m.t1 - m.t0 < need) {
-					// (Nor in the middle of something he is doing there.)
-					let t0 = Math.max(there + 60, m.t1 - need);
+					// (Nor in the middle of something he is doing there, nor before
+					// the picture cut to where it starts.)
+					let t0 = Math.max(
+						there + 60,
+						m.t1 - need,
+						this.clipSpan(m.t0)[0],
+					);
 					for (const a of tr.acts) {
 						if (a.t1 > t0 && a.t0 < m.t0) {
 							t0 = Math.max(t0, a.t1);
@@ -43819,8 +43838,8 @@ class Director {
 		// for in time: see possession/through.ts.)
 		if (this.step && this.possession) {
 			// (A clip of a highlight reel at a time: see byClip.)
-			byClip(this.tracks, this.ball, this.clips, (tracks, ball) => {
-				throughPasses(tracks, ball, this.spacing);
+			byClip(this.tracks, this.ball, this.clips, (tracks, ball, since) => {
+				throughPasses(tracks, ball, this.spacing, since);
 				throughPullUps(tracks, ball, this.spacing);
 				throughJumpers(tracks, ball);
 				throughContests(tracks, ball);

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2312,
+		date: "2026-12-27",
+		text: "Players no longer float sideways with their legs out behind them at the start of a clip in 3D highlights, recaps, game stories and scouting film. Each clip now begins with everybody on their feet where the play has them, instead of being flung there from wherever the last clip left them.",
+	},
+	{
 		n: 2311,
 		date: "2026-12-27",
 		text: "Missed shots in 3D games come off the rim more like real ones. Long threes bounce out farther, a ball knocked loose in a crowd goes out to the teammate it was tipped to instead of him running in for it, and offensive rebounders keep moving away from the basket with it. Who gets each rebound is still decided by the game itself.",

@@ -24,7 +24,11 @@ const man = (to: Pt, acts: Act[] = []): Track => ({
 	shown: [[0, true]],
 });
 const game = (tr: Track, ball: BallSeg[]) =>
-	({ tracks: new Map([[1, tr]]), ball }) as unknown as CourtTimeline;
+	({
+		tracks: new Map([[1, tr]]),
+		ball,
+		cuts: [],
+	}) as unknown as CourtTimeline;
 const gap = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 // (Left 12 ft back of where the director had him, all of it.)
 const left = (tr: Track) => {

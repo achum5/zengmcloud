@@ -28,6 +28,7 @@ import {
 } from "./moves/falls.ts";
 import { bodyOf } from "./poses.ts";
 import { type Sample, STEP_MS, toMoves } from "./stepper.ts";
+import { PUT_MS, shotSince } from "./withinShot.ts";
 
 type Pt = { x: number; y: number };
 
@@ -1022,9 +1023,14 @@ export const fallsOn = (
 	at: number,
 	how: Falling,
 	lost = howHeFalls(tl, tr, at, how),
-): number | undefined => (lost ? goesOff(tr, at, lost) : undefined);
+): number | undefined => (lost ? goesOff(tl, tr, at, lost) : undefined);
 // (However he goes: laid into his play from `at`.)
-export const goesOff = (tr: Track, at: number, lost: Lost): number => {
+export const goesOff = (
+	tl: CourtTimeline,
+	tr: Track,
+	at: number,
+	lost: Lost,
+): number => {
 	const { act, way } = lost;
 	// Laid from the start of the run he is on then to the end of the one he
 	// comes back into - and of any ease aside he is on at either end: what
@@ -1050,6 +1056,10 @@ export const goesOff = (tr: Track, at: number, lost: Lost): number => {
 			hold(q.t0, q.t0 + (q.dx.length - 1) * SEP_MS);
 		}
 	}
+	// (In the shot of the picture it is in: whatever has him aside past either
+	// end of that is the next one's to say.)
+	from = Math.max(from, shotSince(tl.cuts, at));
+	to = Math.min(to, (tl.cuts.find((c) => c >= lost.back) ?? Infinity) - PUT_MS);
 	const was = tr.moves;
 	const s: Sample[] = [];
 	const asWas = (t0: number, t1: number) => {

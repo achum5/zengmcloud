@@ -60,9 +60,32 @@ const onBeat = (s: BallSeg, next: BallSeg | undefined, t0: number) => {
 		? { rate: (whole * 1000) / (next.t0 - t0) }
 		: {};
 };
+// When he begins what he does with it while it is his - his move off the
+// dribble, his shot, whether he had it yet or not: he has to have it by then.
+// (Not a throw: that goes off later with it. Nor how he took it.)
+const doesBy = (
+	tl: CourtTimeline,
+	s: BallSeg & { kind: "hold" },
+	ends: number,
+): number => {
+	let by = Infinity;
+	for (const a of tl.tracks.get(s.pid)?.acts ?? []) {
+		if (
+			!a.quiet &&
+			!a.flash &&
+			!a.anim.startsWith("pass") &&
+			a.t0 < ends &&
+			(a.t0 > s.t0 || (a.t1 > ends && a.anim !== "catch"))
+		) {
+			by = Math.min(by, Math.max(a.t0, s.t0));
+		}
+	}
+	return by;
+};
 // What the ball does from its `j`th stretch on, that one put off by `by`: each
 // one after it only as much later as the one before makes it, that one as short
-// as it can be, till one is on time again. Nothing if none is. (In his hands
+// as it can be, till one is on time again. Nothing if none is, or a man would
+// be at what he does with it before he has it, or a shot go up late. (In his hands
 // before he throws it over the top as long as his arms take to go up with it.)
 const putOff = (
 	tl: CourtTimeline,
@@ -79,6 +102,13 @@ const putOff = (
 		const own = ends - s.t0;
 		if (t0 <= s.t0 + 1) {
 			return out;
+		}
+		if (
+			s.kind === "hold"
+				? t0 > doesBy(tl, s, ends)
+				: s.kind === "fly" && "pid" in s.from && !isPassed(ball, k)
+		) {
+			return undefined;
 		}
 		const t1 = Math.max(
 			ends,
@@ -162,11 +192,12 @@ export const waitsToThrow = (tl: CourtTimeline, from = -Infinity): number => {
 			continue;
 		}
 		// (And whoever throws it on after that, his arms with it.)
-		const later: [Act, number][] = [];
+		const later: [Act, number, number][] = [];
 		for (let k = last - j + 1; k < put.length; k++) {
-			const a = throwOf(tl, ball[j + k]);
-			if (a) {
-				later.push([a, put[k]!.t0 - ball[j + k]!.t0]);
+			const was = ball[j + k]!;
+			const a = throwOf(tl, was);
+			if (a && was.kind === "fly" && "pid" in was.from) {
+				later.push([a, put[k]!.t0 - was.t0, was.from.pid]);
 			}
 		}
 		// (The hands of the two of them go with it.)
@@ -184,6 +215,9 @@ export const waitsToThrow = (tl: CourtTimeline, from = -Infinity): number => {
 		for (const [a, d] of later) {
 			a.t0 += d;
 			a.t1 += d;
+		}
+		for (const pid of [tr.pid, got.pid, ...later.map(([, , by]) => by)]) {
+			tl.tracks.get(pid)?.acts.sort((a, b) => a.t0 - b.t0);
 		}
 		ball.splice(j, put.length, ...put);
 		n += 1;

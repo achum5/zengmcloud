@@ -509,6 +509,7 @@ import {
 } from "./keepBall.ts";
 import { keepIn, PLAYS_KEPT } from "./keepRound.ts";
 import { heldClear, newSolid, solidInto } from "./ownBody.ts";
+import { PUT_MS } from "./withinShot.ts";
 
 // WHERE EVERYTHING IS AT A MOMENT.
 //
@@ -1158,6 +1159,11 @@ const joinOf = (
 	// (Not one his path has him pull up at the end of, or set off on from a
 	// standstill.)
 	if (!a || !b || a.v1 === 0 || b.v0 === 0) {
+		return undefined;
+	}
+	// (Nor the moment the picture cuts, that puts him somewhere else: nobody
+	// runs that - see withinShot.ts.)
+	if (a.t1 - a.t0 <= PUT_MS || b.t1 - b.t0 <= PUT_MS) {
 		return undefined;
 	}
 	const gap = b.t0 - a.t1;
@@ -12142,7 +12148,7 @@ const cutBefore = (
 	const ai = lastT0(tr.acts, t);
 	for (let k = ai; k >= 0 && k >= ai - 3; k--) {
 		const a = tr.acts[k]!;
-		if (!(a.flash || a.quiet)) {
+		if (a.t0 <= t && !(a.flash || a.quiet)) {
 			b = Math.max(b, a.t1 <= t ? a.t1 : a.t0);
 		}
 	}
@@ -16035,7 +16041,20 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 		if (last && last[1] === w && tl.liveJoins?.at.includes(w) && shown) {
 			last[1] = b;
 		} else if (shown && b > a) {
-			on.push([a, b]);
+			// (A shot of the picture at a time: just cut to, he has his feet
+			// under him where it has him - no step of his is begun on one side
+			// of a cut and comes down on the other.)
+			let since = a;
+			for (const c of tl.cuts) {
+				if (c < since || c >= b) {
+					continue;
+				}
+				if (c > since) {
+					on.push([since, c]);
+				}
+				since = c + PUT_MS;
+			}
+			on.push([since, b]);
 		}
 	});
 	// (His legs not his steps': up in a jump, or in a move of their own.)

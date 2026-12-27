@@ -33,6 +33,7 @@ import { levelOf, type RatingKey } from "../ratings.ts";
 import { passAirMs } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 import { ARMS_LENGTH, COUNT, IN_ALREADY, toLeaveLane } from "../rules.ts";
+import { shotSince } from "../withinShot.ts";
 import { deeper, outMore } from "./spacing.ts";
 import { systemsOf } from "./systems.ts";
 
@@ -706,13 +707,17 @@ export const learnedFrames = (
 		return undefined;
 	}
 	// (How each got there: where the director had him each tenth of the 2 s
-	// before - or, where he has none, the nearest he has.)
+	// before - or, where he has none, the nearest he has; none from before the
+	// picture cut to this.)
+	const since = shotSince(tl.cuts, ta);
 	const hist: [number, number][][] = [];
 	for (let k = 0; k <= 20; k++) {
 		hist.push(
 			pids.map((pid, m) => {
 				const tr = tl.tracks.get(pid);
-				const p = tr ? floorSpotOf(tr, ta - k * FRAME) : undefined;
+				const p = tr
+					? floorSpotOf(tr, Math.max(since, ta - k * FRAME))
+					: undefined;
 				return p ? toE(p) : (hist[k - 1]?.[m] ?? toE(ten.get(pid)!.at));
 			}),
 		);
@@ -738,7 +743,11 @@ export const learnedFrames = (
 	const over = overSince(tl, win.team, ta);
 	const joined = tl.liveJoins?.from ?? -Infinity;
 	for (const [m, man] of men.entries()) {
-		for (let k = 0; k <= COUNT && ta - k * FRAME >= over; k++) {
+		for (
+			let k = 0;
+			k <= COUNT && ta - k * FRAME >= Math.max(over, since);
+			k++
+		) {
 			const at = (pid: number, else_: Pt): [number, number] => {
 				const tr = tl.tracks.get(pid);
 				return toE((tr && floorSpotOf(tr, ta - k * FRAME)) ?? else_);

@@ -2,7 +2,14 @@ import type { BallSeg, CourtTimeline, Move, Track } from "./director.ts";
 import { floorSpotOf, forgetTurns, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { liveBall } from "./liveBall.ts";
-import { type Sample, STEP_MS, toMoves } from "./stepper.ts";
+import {
+	cutSpans,
+	type Sample,
+	type Spans,
+	STEP_MS,
+	toMoves,
+} from "./stepper.ts";
+import { PUT_MS } from "./withinShot.ts";
 
 // BOTH FEET IN WITH IT. A man with the ball live in his hands - holding it or
 // on his dribble - never has a foot on a line or over it: that is the ball
@@ -93,6 +100,7 @@ export const liveHolds = (
 // (the part just staged). How many it eased in.
 export const keepInBounds = (tl: CourtTimeline, from = -Infinity): number => {
 	let n = 0;
+	const cut = cutSpans(tl.cuts);
 	for (const h of liveHolds(tl, from)) {
 		const tr = tl.tracks.get(h.pid);
 		// (Kept further in on his dribble than with it in his hands.)
@@ -108,8 +116,20 @@ export const keepInBounds = (tl: CourtTimeline, from = -Infinity): number => {
 				? BOUNDS_DRIBBLE_IN
 				: BOUNDS_IN;
 		};
-		if (tr && boundsEasedIn(tr, h.t0, h.t1, from, keptIn)) {
-			n += 1;
+		// (A shot of the picture at a time: at a cut he is put where the next
+		// has him.)
+		let t0 = h.t0;
+		for (const c of [...tl.cuts, Infinity]) {
+			if (c <= t0) {
+				continue;
+			}
+			if (tr && boundsEasedIn(tr, t0, Math.min(h.t1, c), from, keptIn, cut)) {
+				n += 1;
+			}
+			if (c + PUT_MS >= h.t1) {
+				break;
+			}
+			t0 = c + PUT_MS;
 		}
 	}
 	return n;
@@ -123,6 +143,7 @@ const boundsEasedIn = (
 	t1: number,
 	from: number,
 	keptIn: (t: number) => number,
+	cut: Spans,
 ): boolean => {
 	const over: { t: number; x: number; y: number }[] = [];
 	const add = (t: number, o: Pt) => {
@@ -148,7 +169,7 @@ const boundsEasedIn = (
 	// (And on from there while his way still has him out there.)
 	if (over.at(-1)!.t >= t1 - STEP_MS) {
 		for (let t = t1 + STEP_MS; t <= t1 + BOUNDS_AFTER; t += STEP_MS) {
-			const P = floorSpotOf(tr, t);
+			const P = cut.hit(t1, t) ? undefined : floorSpotOf(tr, t);
 			if (!P || !add(t, boundsOver(P))) {
 				break;
 			}
@@ -173,7 +194,7 @@ const boundsEasedIn = (
 		let ny = 0;
 		for (const o of over) {
 			const d = Math.abs(t - o.t);
-			if (d >= ease) {
+			if (d >= ease || cut.hit(Math.min(t, o.t), Math.max(t, o.t))) {
 				continue;
 			}
 			const w = boundsSmooth(1 - d / ease);
@@ -222,10 +243,11 @@ const boundsEasedIn = (
 		raw.push({ x: r.x + d.x, y: r.y + d.y });
 	}
 	const samples: Sample[] = raw.map((p, i) => {
-		const a = raw[Math.max(0, i - 1)]!;
-		const b = raw[Math.min(raw.length - 1, i + 1)]!;
-		const dt =
-			(ts[Math.min(raw.length - 1, i + 1)]! - ts[Math.max(0, i - 1)]!) / 1000;
+		const ia = i > 0 && !cut.hit(ts[i - 1]!, ts[i]!) ? i - 1 : i;
+		const ib = i + 1 < raw.length && !cut.hit(ts[i]!, ts[i + 1]!) ? i + 1 : i;
+		const a = raw[ia]!;
+		const b = raw[ib]!;
+		const dt = (ts[ib]! - ts[ia]!) / 1000;
 		return {
 			t: ts[i]!,
 			x: p.x,
@@ -247,7 +269,7 @@ const boundsEasedIn = (
 			? { anim: m.anim, ...(m.face ? { face: m.face } : {}) }
 			: undefined;
 	};
-	const fresh = toMoves(samples, animAt, undefined, true);
+	const fresh = toMoves(samples, animAt, undefined, true, undefined, cut);
 	tr.moves = [
 		...old.filter((m) => m.t1 <= L + 1e-6),
 		...fresh,

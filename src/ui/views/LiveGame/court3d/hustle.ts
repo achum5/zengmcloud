@@ -633,9 +633,9 @@ export const goesAfterIt = (
 			}
 			c ??= chanceOf(tl, tr, l, level, "dive", about);
 			if (c) {
-				goesOff(tr, c.dive.from, c.lost);
+				goesOff(tl, tr, c.dive.from, c.lost);
 				if (c.up) {
-					goesOff(c.up.mate, c.up.from, c.up.his);
+					goesOff(tl, c.up.mate, c.up.from, c.up.his);
 				}
 				out.push(c);
 				if (l.out) {

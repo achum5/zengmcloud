@@ -385,8 +385,8 @@ const goesDown = (
 			seenThrough(tl, at, (helps?.him ?? lost).up);
 		}
 		if (helps) {
-			goesOff(tr, at, helps.him);
-			goesOff(helps.mate, helps.from, helps.his);
+			goesOff(tl, tr, at, helps.him);
+			goesOff(tl, helps.mate, helps.from, helps.his);
 			return { how: how.bad, back: helps.him.back, helped: helps.mate.pid };
 		}
 		return { how: how.bad, back: fallsOn(tl, tr, at, how, lost)! };

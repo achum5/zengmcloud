@@ -323,7 +323,7 @@ const easeOff = (moves: Move[], i: number): boolean => {
 // Stood for the pass he catches at `tc`, and off a long way straight after
 // it (see SET_OFF_RUN): off on that run already, the catch a few steps
 // along it, going. Whether he was.
-const setOffInto = (tr: Track, tc: number): boolean => {
+const setOffInto = (tr: Track, tc: number, since: number): boolean => {
 	const moves = tr.moves;
 	// His run after it.
 	let j = -1;
@@ -345,7 +345,7 @@ const setOffInto = (tr: Track, tc: number): boolean => {
 		return false;
 	}
 	// Stood since his last run (or all along), long enough to be off first.
-	let stood = 0;
+	let stood = since;
 	for (let i = 0; i < j; i++) {
 		const m = moves[i]!;
 		if (len(m) >= STOOD) {
@@ -447,6 +447,8 @@ export const carryThrough = (
 	caught = false,
 	shot?: Act,
 	receptionTime?: number,
+	// Since when he has been there (see byClip): nothing of it before then.
+	since = 0,
 ): boolean => {
 	// A quick catch can arrive after the shooting dip has started.
 	// Use the same plant deadline as a live dribble pickup, and never
@@ -463,7 +465,7 @@ export const carryThrough = (
 		}
 		activePlant = Math.min(activePlant, setAt(a));
 	}
-	if (caught && activePlant === Infinity && setOffInto(tr, tc)) {
+	if (caught && activePlant === Infinity && setOffInto(tr, tc, since)) {
 		return true;
 	}
 	const moves = tr.moves;
@@ -754,6 +756,7 @@ export const throughPasses = (
 	tracks: ReadonlyMap<number, Track>,
 	ball: readonly BallSeg[],
 	spacing?: Set<Move>,
+	since = 0,
 ): number => {
 	let n = 0;
 	const thrown: [number, number][] = [];
@@ -784,7 +787,7 @@ export const throughPasses = (
 			s?.kind === "hold" &&
 			s.pid === to &&
 			tr &&
-			carryThrough(tr, s.t0, spacing, true)
+			carryThrough(tr, s.t0, spacing, true, undefined, undefined, since)
 		) {
 			n++;
 		}

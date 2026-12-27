@@ -16,6 +16,7 @@ import type { CourtTimeline, Move } from "../director.ts";
 import { forgetTurns, runSpotOf } from "../evaluate.ts";
 import type { Pt } from "../geometry.ts";
 import { STEP_MS, type Sample, toMoves } from "../stepper.ts";
+import { shotSince } from "../withinShot.ts";
 
 // (Nothing to make up, no farther off it than this as it goes, ft.)
 const NEAR = 1;
@@ -113,14 +114,20 @@ export const thereForIt = (
 			had = Math.max(had, s.t0);
 		}
 	}
-	const from = Math.max(
+	const eased = Math.max(
 		had,
 		run.gather - Math.min(MOST, Math.max(LEAST, (gap / ADDS) * 1000)),
 	);
+	// (Nor before the picture cut to it: cut to later than that, he is on his
+	// way there as it does.)
+	const cutTo = shotSince(tl.cuts, run.gather);
+	const from = Math.max(eased, cutTo);
 	const last = run.t0 + (run.at.length - 1) * STEP_MS;
 	const after = off(last);
-	const till =
-		last + Math.max(OFF_LEAST, Math.hypot(after.x, after.y) * OFF_FT);
+	const till = Math.min(
+		tl.cuts.find((c) => c > run.gather) ?? Infinity,
+		last + Math.max(OFF_LEAST, Math.hypot(after.x, after.y) * OFF_FT),
+	);
 	const old = tr.moves;
 	const i = old.findIndex((m) => m.t1 > from);
 	if (i < 0) {
@@ -137,7 +144,9 @@ export const thereForIt = (
 		const p = runSpotOf(tr, t);
 		const w =
 			t < run.gather
-				? ease((t - from) / Math.max(1, run.gather - from))
+				? from === cutTo
+					? 1
+					: ease((t - from) / Math.max(1, run.gather - from))
 				: 1 - ease((t - last) / (till - last));
 		const d = t < run.gather ? G : after;
 		return { x: p.x + d.x * w, y: p.y + d.y * w };

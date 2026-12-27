@@ -184,6 +184,7 @@ import {
 	learnedTa,
 } from "../learned/inGame.ts";
 import { type Job, legsOf } from "../legs.ts";
+import { shotSince } from "../withinShot.ts";
 import type { Nets } from "../learned/nets.ts";
 import { stagingBeat } from "../stagingTick.ts";
 import {
@@ -1184,9 +1185,10 @@ export const startOf = (
 	}
 	const pos = new Map(players.map((p) => [p.pid, posOf(p.pos)]));
 	const men: Start["men"] = [];
+	const before = Math.max(win.ta - 100, shotSince(tl.cuts, win.ta));
 	for (const [pid, { team, at }] of ten) {
 		const tr = tl.tracks.get(pid)!;
-		const was = floorSpotOf(tr, win.ta - 100) ?? at;
+		const was = floorSpotOf(tr, before) ?? at;
 		men.push({
 			pid,
 			off: team === win.team,
@@ -5260,8 +5262,7 @@ export const spliceFloor = (
 	// (Till so long after he is down - or, a miss of theirs now, till it is had:
 	// from then on he gets back with the rest.)
 	const afterIt = (():
-		| { down: number; at: (t: number) => Pt; till: number }
-		| undefined => {
+		{ down: number; at: (t: number) => Pt; till: number } | undefined => {
 		const k = pids.indexOf(win.shooter);
 		const tr = tl.tracks.get(win.shooter);
 		const up = upOf(tr);
@@ -8127,8 +8128,7 @@ export const spliceFloor = (
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
 	let flyFrom:
-		| { pid: number; t: number; go: number; plain?: number }
-		| undefined;
+		{ pid: number; t: number; go: number; plain?: number } | undefined;
 	// (Let go as the window begins - its first pass thrown on its first
 	// tick: from the man the director has it with then. Not left in his
 	// hands the length of the window, and then up from the shooter's.)
@@ -9055,10 +9055,11 @@ const letsUp = (
 		return q && { x: q[1], y: q[2] };
 	};
 	const start = last ? ta + last.t : t0;
+	const from0 = Math.max(t0 - 200, shotSince(tl.cuts, t0));
 	const men = to.flatMap(([pid]): Stroller[] => {
 		const tr = tl.tracks.get(pid);
 		const at = last ? spotOf(last, pid) : tr && floorSpotOf(tr, t0);
-		const was = last ? spotOf(prev, pid) : tr && floorSpotOf(tr, t0 - 200);
+		const was = last ? spotOf(prev, pid) : tr && floorSpotOf(tr, from0);
 		const secs = last && prev && last !== prev ? (last.t - prev.t) / 1000 : 0.2;
 		return tr && at
 			? [

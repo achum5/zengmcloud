@@ -23,6 +23,7 @@ import { steerAlong } from "../routeSteering.ts";
 import { COURT_H, COURT_W, type Pt } from "../geometry.ts";
 import { pullUpShort } from "../rules.ts";
 import type { Sample, Spans, WantTo } from "../stepper.ts";
+import { withinShot } from "../withinShot.ts";
 import type { Body } from "./body.ts";
 import { type Goal, type Mover, STEP_S, stepTo } from "./movement.ts";
 
@@ -311,7 +312,10 @@ export const followWith = (body: Body): Follow => {
 			take,
 			bells,
 		);
-		const go = takenTo;
+		// (All of it read no further than the shot he is in.)
+		const shot = withinShot(want, cut);
+		const taken = withinShot(takenTo, cut);
+		const go = taken.want;
 		const m = fMan;
 		let hasM = before !== undefined;
 		if (before) {
@@ -330,13 +334,15 @@ export const followWith = (body: Body): Follow => {
 		// (How hard he is being pulled along, feet a second.)
 		let pull = 0;
 		for (let t = t0; t <= t1; t += STEP_MS) {
+			shot.from(t);
+			taken.from(t);
 			const W = fW;
 			if (!want(t, W)) {
 				hasM = false;
 				hasWas = false;
 				continue;
 			}
-			const W1 = want(t + STEP_MS, fW1) ? fW1 : W;
+			const W1 = shot.want(t + STEP_MS, fW1) ? fW1 : W;
 			const wx = (W1.x - W.x) / dt;
 			const wy = (W1.y - W.y) / dt;
 			const jumped = !hasWas || Math.hypot(W.x - was.x, W.y - was.y) > JUMP;
@@ -446,7 +452,7 @@ export const followWith = (body: Body): Follow => {
 							: lagAt(t) * Math.min(1, REACT_PACE / Math.max(going, 2));
 					const from = Math.hypot(gx, gy) > SET_OFF ? t : t + REACT_SEE;
 					off =
-						held.next(t) - from > lag + REACT_ROOM
+						shot.next(held, t) - from > lag + REACT_ROOM
 							? { t: from, lag }
 							: { t: from, lag: 0 };
 				}
@@ -475,7 +481,7 @@ export const followWith = (body: Body): Follow => {
 			// Too far behind the play: pulled along - and less and less
 			// behind it as something of his comes. (His own going kept as it
 			// was: the pull is on top of it, and shown in how fast he goes.)
-			const due = held.next(t);
+			const due = shot.next(held, t);
 			const slack = SLACK * clamp01((due - t - ONTO_MS) / COMMIT_MS);
 			let px = 0;
 			let py = 0;

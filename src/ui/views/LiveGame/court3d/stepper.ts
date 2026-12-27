@@ -60,6 +60,7 @@ import { alongShape, pushFrom, runShape } from "./motion.ts";
 import { stagingBeat, stagingTick } from "./stagingTick.ts";
 import { StepRows } from "./stepRows.ts";
 import { sameCos } from "./sameMath.ts";
+import { PUT_MS, withinShot } from "./withinShot.ts";
 import {
 	type Attacking,
 	type Defending,
@@ -300,6 +301,13 @@ const spansAt = (list: (readonly [number, number])[]): Spans => {
 	};
 };
 
+// The moments the picture cuts (see withinShot.ts) - each in one step, the one
+// that begins with it or before it and ends after: he is put where the next
+// shot has him once, and goes on from there on his own legs.
+const CUT_NOW = 1e-6;
+export const cutSpans = (cuts: readonly number[]): Spans =>
+	spansAt(cuts.map((c) => [c, c + CUT_NOW] as const));
+
 // Where the play wants a man at t, written into `out` - false where he is
 // nowhere on the floor then. (Numbers, not a spot made each time it is
 // asked: it is asked of every man many times a step - see follow, and
@@ -326,7 +334,13 @@ type Corner = { t: number; at: Pt; cos: number };
 let cornerXY = new Float64Array(512);
 let cornerOn = new Uint8Array(256);
 const cornerSpot: Pt = { x: 0, y: 0 };
-const cornersOf = (want: WantTo, t0: number, t1: number): Corner[] => {
+const cornersOf = (
+	want: WantTo,
+	t0: number,
+	t1: number,
+	// (Put somewhere else as the picture cuts: no turn of his.)
+	cut: Spans,
+): Corner[] => {
 	const k = Math.round(CORNER_MS / STEP_MS);
 	const from = t0 - CORNER_MS;
 	let n = 0;
@@ -356,7 +370,12 @@ const cornersOf = (want: WantTo, t0: number, t1: number): Corner[] => {
 		const a = i - k;
 		const b = i + k;
 		let cos = 1;
-		if (on[a] === 1 && on[i] === 1 && on[b] === 1) {
+		if (
+			on[a] === 1 &&
+			on[i] === 1 &&
+			on[b] === 1 &&
+			!cut.hit(from + a * STEP_MS, from + b * STEP_MS)
+		) {
 			const ix = xy[2 * i]! - xy[2 * a]!;
 			const iy = xy[2 * i + 1]! - xy[2 * a + 1]!;
 			const ox = xy[2 * b]! - xy[2 * i]!;
@@ -422,7 +441,7 @@ const fSoon: Pt = { x: 0, y: 0 };
 const fQ: Pt = { x: 0, y: 0 };
 const fQ1: Pt = { x: 0, y: 0 };
 export const follow = (
-	want: WantTo,
+	wanted: WantTo,
 	t0: number,
 	t1: number,
 	// Doing something there: on it, eased onto it over the moment before.
@@ -447,6 +466,8 @@ export const follow = (
 	overAt?: (t: number) => number | undefined,
 ): Sample[] => {
 	const out: Sample[] = [];
+	const shot = withinShot(wanted, cut);
+	const { want } = shot;
 	let p: Pt | undefined = before && { x: before.x, y: before.y };
 	let vx = before?.vx ?? 0;
 	let vy = before?.vy ?? 0;
@@ -461,13 +482,15 @@ export const follow = (
 	// over how long.)
 	let onto: { due: number; window: number } | undefined;
 	// (The cuts in his way, and the next he is coming to.)
-	const corners = cornersOf(want, t0, t1);
+	const corners = cornersOf(wanted, t0, t1, cut);
 	let ci = 0;
 	for (let t = t0; t <= t1; t += STEP_MS) {
+		shot.from(t);
 		const next = W;
 		W = ahead;
 		ahead = next;
-		const hasW = hasAhead;
+		// (Just after a cut: not where the last shot left him.)
+		const hasW = cut.hit(t - STEP_MS, t) ? want(t, W) : hasAhead;
 		hasAhead = want(t + STEP_MS, ahead);
 		if (!hasW) {
 			p = undefined;
@@ -538,7 +561,9 @@ export const follow = (
 		}
 		let plant = TOP;
 		const C = corners[ci];
-		if (C && look > 0 && C.t < t + look * 1000) {
+		const turns =
+			C !== undefined && look > 0 && C.t < t + look * 1000 && !cut.hit(t, C.t);
+		if (turns) {
 			L = C.at;
 			L1 = C.at;
 			reach = Math.max(LOOK_LEAST, (C.t - t) / 1000);
@@ -547,7 +572,7 @@ export const follow = (
 				Math.sqrt(2 * BRAKE * Math.hypot(C.at.x - p.x, C.at.y - p.y));
 		}
 		const aim =
-			look > 0 && !(C && C.t < t + look * 1000) && !cut.hit(t, t + look * 1000)
+			look > 0 && !turns && !cut.hit(t, t + look * 1000)
 				? steerAlong(want, t, W, L, look, TURN, fAim)
 				: L;
 		let cx = (aim.x - p.x) / reach + (look > 0 ? 0 : wx);
@@ -576,7 +601,7 @@ export const follow = (
 		// Stood, and the play sets him off: a beat to react first - his own
 		// - unless something of his is coming up soon that he has to be in
 		// time for.
-		const due0 = held.next(t);
+		const due0 = shot.next(held, t);
 		// (How fast the play has him going over the moment to come: setting
 		// off, it eases him in - the first step of it is not yet going.)
 		const soon = want(t + REACT_SEE, fSoon) ? fSoon : W;
@@ -614,7 +639,7 @@ export const follow = (
 		// coming and is easing up into it in time - no faster, with the room
 		// left, than he can comfortably pull up to the pace he does it at.
 		let cap = TOP;
-		const due = held.next(t);
+		const due = shot.next(held, t);
 		if (due - t < ARRIVE_MS) {
 			const Q = fQ;
 			const Q1 = fQ1;
@@ -768,15 +793,11 @@ const wholeRun = (
 	pinned: Spans,
 	// (For each sample, the next he stands at or is put at - see toMoves.)
 	stand: Int32Array,
+	putAt: (k: number) => boolean,
 ): number => {
 	const a = s[i]!;
 	const e = stand[i]!;
-	if (
-		e >= s.length ||
-		e - i < 3 ||
-		s[e]!.t - a.t > WHOLE_MOST ||
-		s[e]!.t - s[e - 1]!.t > STEP_MS + 1
-	) {
+	if (e >= s.length || e - i < 3 || s[e]!.t - a.t > WHOLE_MOST || putAt(e)) {
 		return i;
 	}
 	const b = s[e]!;
@@ -820,14 +841,22 @@ export const toMoves = (
 	// feet - see KNOT_TOL: the see-and-decide floor's men, whose ways curve,
 	// laid as they went.)
 	knotTol = KNOT_TOL,
+	// (The picture's cuts: put where the next shot has him as it cuts, not
+	// on his first step after it.)
+	cut?: Spans,
 ): Move[] => {
 	const moves: Move[] = [];
 	const pace = (q: Sample) => Math.hypot(q.vx, q.vy);
+	// (Put at sample k, not run to it from the one before: back on the floor
+	// after a gap, or the picture cut between them.)
+	const putAt = (k: number): boolean =>
+		s[k]!.t - s[k - 1]!.t > STEP_MS + 1 ||
+		cut?.hit(s[k - 1]!.t, s[k]!.t) === true;
 	// (Each sample's next stood one, or one put down after a gap.)
 	const stand = new Int32Array(s.length);
 	for (let k = s.length - 1, next = s.length; k >= 0; k--) {
 		stand[k] = next;
-		if (pace(s[k]!) < STILL || (k > 0 && s[k]!.t - s[k - 1]!.t > STEP_MS + 1)) {
+		if (pace(s[k]!) < STILL || (k > 0 && putAt(k))) {
 			next = k;
 		}
 	}
@@ -862,11 +891,16 @@ export const toMoves = (
 	};
 	// (Stood somewhere else than his last run left him - back on the floor,
 	// the picture cut: put there, a run that goes nowhere.)
+	// (And put there at a cut wherever it left him - whatever he is relaid to
+	// before it, the next shot begins where it has him.)
 	const place = (q: Sample) => {
-		if (offLast(q) > SAME_SPOT) {
+		const at = cut?.next(q.t - STEP_MS) ?? q.t;
+		const cutTo = at < q.t && at > (moves.at(-1)?.t0 ?? -Infinity);
+		if (cutTo || offLast(q) > SAME_SPOT) {
+			const t0 = cutTo ? at : q.t;
 			moves.push({
-				t0: q.t,
-				t1: q.t + 1,
+				t0,
+				t1: t0 + PUT_MS,
 				from: { x: q.x, y: q.y },
 				to: { x: q.x, y: q.y },
 				anim: animAt(q.t)?.anim ?? "walk",
@@ -886,7 +920,7 @@ export const toMoves = (
 			while (
 				j + 1 < s.length &&
 				pace(s[j + 1]!) < CREEP &&
-				s[j + 1]!.t - s[j]!.t <= STEP_MS + 1 &&
+				!putAt(j + 1) &&
 				!pinned.hit(s[j + 1]!.t, s[j + 1]!.t + 1)
 			) {
 				j += 1;
@@ -932,7 +966,7 @@ export const toMoves = (
 		// (Not across a jump - the picture cutting: he is just there - nor
 		// a gap, off the floor between: he is back, there.)
 		if (
-			s[i + 1]!.t - s[i]!.t > STEP_MS + 1 ||
+			putAt(i + 1) ||
 			Math.hypot(s[i + 1]!.x - s[i]!.x, s[i + 1]!.y - s[i]!.y) /
 				((s[i + 1]!.t - s[i]!.t) / 1000) >
 				TOP * 1.2
@@ -946,7 +980,7 @@ export const toMoves = (
 		// pulling up: see runShape), if that has him where the steps do.
 		// (Not the new possession sim's men: their runs go the way their
 		// steps had them - see evenShape.)
-		const whole = calm ? i : wholeRun(s, i, pinned, stand);
+		const whole = calm ? i : wholeRun(s, i, pinned, stand, putAt);
 		if (whole > i) {
 			// (Turned on the way to face somebody - a defender sliding in on
 			// his man - not run over: cut where the play turns him, so he gets
@@ -982,7 +1016,7 @@ export const toMoves = (
 		let trend = 0;
 		while (
 			j + 1 < s.length &&
-			s[j + 1]!.t - s[j]!.t <= STEP_MS + 1 &&
+			!putAt(j + 1) &&
 			s[j + 1]!.t - s[i]!.t <= RUN_MOST
 		) {
 			const a = s[i]!;
@@ -1403,16 +1437,25 @@ type Path = {
 	n: number;
 	// Each step's spot, x then y - NaN where he is nowhere on the floor.
 	pieces: (Float64Array | undefined)[];
+	// (The steps the picture cuts in the middle of, and when: nobody is ever
+	// part way from where one shot left him to where the next has him.)
+	cuts: Map<number, number> | undefined;
 	// (A piece worked out as it is asked for, if it is not in: see pathAsked.)
 	ask: ((piece: number) => Float64Array) | undefined;
 	at: (t: number) => Pt | undefined;
 	// (The same as numbers: see WantTo.)
 	to: WantTo;
 };
-const pathIn = (from: number, n: number, ask: Path["ask"]): Path => {
+const pathIn = (
+	from: number,
+	n: number,
+	cuts: Path["cuts"],
+	ask: Path["ask"],
+): Path => {
 	const L: Path = {
 		from,
 		n,
+		cuts,
 		pieces: new Array<Float64Array | undefined>(Math.ceil(n / PIECE)).fill(
 			undefined,
 		),
@@ -1435,9 +1478,10 @@ const nowhere = () => new Float64Array(2 * PIECE).fill(Number.NaN);
 const pathOf = (
 	from: number,
 	n: number,
+	cuts: Path["cuts"],
 	spotTo: (k: number, out: Pt) => boolean,
 ): Path => {
-	const L = pathIn(from, n, undefined);
+	const L = pathIn(from, n, cuts, undefined);
 	const p: Pt = { x: 0, y: 0 };
 	for (let k = 0; k < n; k++) {
 		if (spotTo(k, p)) {
@@ -1455,11 +1499,12 @@ const PIECES_KEPT = 4;
 const pathAsked = (
 	from: number,
 	n: number,
+	cuts: Path["cuts"],
 	spotTo: (k: number, out: Pt) => boolean,
 ): Path => {
 	const p: Pt = { x: 0, y: 0 };
 	const kept: number[] = [];
-	const L = pathIn(from, n, (piece) => {
+	const L = pathIn(from, n, cuts, (piece) => {
 		const old = kept.length === PIECES_KEPT ? kept.shift() : undefined;
 		const xy = (old === undefined ? undefined : L.pieces[old]) ?? nowhere();
 		if (old !== undefined) {
@@ -1522,7 +1567,8 @@ const pathAt = (L: Path, t: number): boolean => {
 		}
 		return false;
 	}
-	const u = f - k;
+	const cut = L.cuts?.get(k);
+	const u = cut === undefined ? f - k : t > cut ? 1 : 0;
 	pathX = ax + (stepX - ax) * u;
 	pathY = ay + (stepY - ay) * u;
 	return true;
@@ -2849,8 +2895,7 @@ export const sizesHimUp = (
 				continue;
 			}
 			const on = ball.slice(first, j).findLast((x) => x.t0 <= q.t + 1) as
-				| { hand?: Hand }
-				| undefined;
+				{ hand?: Hand } | undefined;
 			put(
 				q.t,
 				q.t + ms,
@@ -3886,7 +3931,9 @@ export const stepTimeline = <T extends Stepped>(
 	// handsThroughout): none of it here, then.
 	handsAfter = false,
 ): T => {
-	const cut = spansAt(tl.cuts.map((c) => [c - STEP_MS, c] as const));
+	// (The moment of each - see withinShot.ts: a step that ends after it is his
+	// first in the next shot.)
+	const cut = cutSpans(tl.cuts);
 	// (Those of them long enough, each cut short of where it plays at its
 	// pace again - in order, none overlapping.)
 	const skips: [number, number][] = [];
@@ -3959,13 +4006,25 @@ export const stepTimeline = <T extends Stepped>(
 			for (let t = from; t <= until; t += STEP_MS) {
 				n += 1;
 			}
+			const cutIn = new Map<number, number>();
+			for (const c of tl.cuts) {
+				if (c >= from && c < until) {
+					cutIn.set(Math.floor((c - from) / STEP_MS), c);
+				}
+			}
 			// (Each step's time gone on to as it always was, a step added at a
 			// time.)
 			let t = from;
 			laid.set(
 				tr.pid,
-				pathOf(from, n, (_k, out) => {
-					const on = floorSpotTo(tr, t, out);
+				pathOf(from, n, cutIn.size > 0 ? cutIn : undefined, (k, out) => {
+					// (Right as the picture cuts: once it has.)
+					const was = cutIn.get(k - 1);
+					const on = floorSpotTo(
+						tr,
+						was === undefined ? t : Math.max(t, was + PUT_MS),
+						out,
+					);
 					for (const e of eased) {
 						const u = 1 - Math.abs(t - e.t) / JOIN_EASE;
 						if (on && u > 0) {
@@ -4186,15 +4245,16 @@ export const stepTimeline = <T extends Stepped>(
 				// (Something of his about to start: there for it, stood, a beat
 				// before - as stepping has him, not arriving as it starts. And
 				// just over: still there a beat after, not off as it ends.)
+				const shot = withinShot(want, cut);
 				const target = (t: number, out: Pt): boolean => {
-					const due = held.next(t);
+					const due = shot.next(held, t);
 					const was = held.last(t);
 					return (
 						(due > t && due - t <= 2 * STEP_MS
-							? want(due, out)
-							: was < t && t - was <= 2 * STEP_MS
-								? want(was, out)
-								: false) || want(t, out)
+							? shot.want(due, out)
+							: was < t && t - was <= 2 * STEP_MS && !cut.hit(was, t)
+								? shot.want(was, out)
+								: false) || shot.want(t, out)
 					);
 				};
 				const dt = STEP_MS / 1000;
@@ -4208,10 +4268,11 @@ export const stepTimeline = <T extends Stepped>(
 				let T: Pt = { x: 0, y: 0 };
 				let hasT = target(a, T);
 				for (let t = a; t <= b; t += STEP_MS) {
+					shot.from(t);
 					const next = W;
 					W = T;
 					T = next;
-					const hasW = hasT;
+					const hasW = cut.hit(t - STEP_MS, t) ? target(t, W) : hasT;
 					hasT = target(t + STEP_MS, T);
 					if (!hasW) {
 						p = undefined;
@@ -4246,7 +4307,7 @@ export const stepTimeline = <T extends Stepped>(
 					} else {
 						// (Something of his coming: there for it by then, however
 						// hard that takes - not put there as it starts.)
-						const due = held.next(t) - t;
+						const due = shot.next(held, t) - t;
 						const settle =
 							due < ONTO_MS ? Math.max(dt, due / 1000 - dt) : SKIP_SETTLE;
 						let gx = wx + (W.x - p.x) / settle;
@@ -4513,8 +4574,18 @@ export const stepTimeline = <T extends Stepped>(
 				? { anim: "drift" as const }
 				: undefined;
 		};
-		// (Off the floor, where it had him: the runs it laid there stay.)
-		const off = old.filter((m) => !floorSpotOf(tr, (m.t0 + m.t1) / 2));
+		// (Off the floor, where it had him: the runs it laid there stay - one
+		// he was on as he went out of sight, from there.)
+		const off = old.flatMap((m) => {
+			const mid = (m.t0 + m.t1) / 2;
+			if (floorSpotOf(tr, mid)) {
+				return [];
+			}
+			const gone = tr.shown.find(([t, on]) => !on && t > m.t0 && t <= mid)?.[0];
+			return gone === undefined || !floorSpotOf(tr, m.t0)
+				? [m]
+				: [{ ...m, t0: gone, from: runSpotOf(tr, gone) }];
+		});
 		// (A run of his ends, and the next begins, right at a join.)
 		const stretches: Sample[][] = [];
 		let k = 0;
@@ -4528,7 +4599,14 @@ export const stepTimeline = <T extends Stepped>(
 		stretches.push(samples.slice(k));
 		tr.moves = [
 			...stretches.flatMap((list) =>
-				toMoves(list, animAt, helds.get(tr.pid)!, own !== undefined),
+				toMoves(
+					list,
+					animAt,
+					helds.get(tr.pid)!,
+					own !== undefined,
+					undefined,
+					cut,
+				),
 			),
 			...off,
 		].sort((a, b) => a.t0 - b.t0);
@@ -4545,7 +4623,7 @@ export const stepTimeline = <T extends Stepped>(
 			GUARD_LAG[0] + (GUARD_LAG[1] - GUARD_LAG[0]) * hash01(tr.pid * 13 + 5, 1);
 		const onTime = spansAt([
 			...tr.acts.map((x) => [x.t0, x.t1] as const),
-			...tl.cuts.map((c) => [c - STEP_MS, c] as const),
+			...tl.cuts.map((c) => [c, c + PUT_MS] as const),
 			...tl.poss.map(([at]) => [at, at] as const),
 			...tr.shown.map(([at]) => [at, at] as const),
 		]);
@@ -4672,7 +4750,7 @@ export const stepTimeline = <T extends Stepped>(
 			out.y = inP ? inPlayY(qy) : qy;
 			return true;
 		};
-		const want = pathAsked(L.from, L.n, (k, out) =>
+		const want = pathAsked(L.from, L.n, L.cuts, (k, out) =>
 			wantNow(L.from + k * STEP_MS, out),
 		).to;
 		const seeAt = (t: number) => (behind(t) > 0 || tossed(t) ? 0 : LOOK_MOST);
