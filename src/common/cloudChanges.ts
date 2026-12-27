@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2306,
+		date: "2026-12-27",
+		text: "Game previews on the Daily Schedule are rewritten to read like a real writer's. Each one tells the story of that game in a few sentences: a streak and when it started, a big lead that got away last night, a star back from injury, a race for a playoff spot, where a series stands. Playoff games are told by their series, and college tournament games by what is at stake, from the first round to the title game.",
+	},
+	{
 		n: 2305,
 		date: "2026-12-27",
 		text: "3D Movement from Film (Test), still off by default: under the basket, players box out and fight for position the way real ones do, up on their feet with their hands on the man in front, instead of throwing an arm in the air and folding over. They also go straight from what they were doing into a box out or a screen, without standing up in between.",
