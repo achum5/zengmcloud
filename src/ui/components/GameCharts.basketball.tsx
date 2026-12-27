@@ -765,10 +765,12 @@ const RotationTable = ({
 // defended per 100 possessions.
 const LineupTable = ({
 	t,
+	season,
 	lines,
 	pics,
 }: {
 	t: any;
+	season: number | undefined;
 	lines: LineupLine[];
 	pics: BoxScoreFlow["pics"];
 }) => {
@@ -806,6 +808,8 @@ const LineupTable = ({
 										pics={pics}
 										colors={t.colors}
 										jersey={t.jersey}
+										season={season}
+										tid={t.tid}
 										scale={0.62}
 										slot={52}
 									/>
@@ -971,6 +975,7 @@ export const GameCharts = ({
 			)}
 			{charts && !leadOnly ? (
 				<GameFlowRest
+					season={boxScore.season}
 					charts={charts}
 					teams={teams}
 					order={order}
@@ -1109,11 +1114,13 @@ const flip = (x: Stretch): Stretch => ({
 // floor and off it.
 const OnOffTable = ({
 	t,
+	season,
 	side,
 	charts,
 	theirs,
 }: {
 	t: any;
+	season: number | undefined;
 	side: Side;
 	charts: BoxScoreFlow;
 	theirs: boolean;
@@ -1184,6 +1191,8 @@ const OnOffTable = ({
 											pic={charts.pics?.[p.pid]}
 											colors={t.colors}
 											jersey={t.jersey}
+											season={season}
+											tid={t.tid}
 											scale={0.55}
 											label={label}
 											dim={label === "OFF"}
@@ -1237,10 +1246,12 @@ const OnOffTable = ({
 };
 
 const OnOff = ({
+	season,
 	charts,
 	teams,
 	order,
 }: {
+	season: number | undefined;
 	charts: BoxScoreFlow;
 	teams: [any, any];
 	order: [Side, Side];
@@ -1266,6 +1277,7 @@ const OnOff = ({
 				{order.map((side) => (
 					<div key={side} className="col-xl-6">
 						<OnOffTable
+							season={season}
 							t={teams[side]}
 							side={side}
 							charts={charts}
@@ -1280,6 +1292,7 @@ const OnOff = ({
 
 // Who was on the floor when, and how each five did: once it is over.
 const GameFlowRest = ({
+	season,
 	charts,
 	teams,
 	order,
@@ -1287,6 +1300,7 @@ const GameFlowRest = ({
 	numPeriods,
 	lineups,
 }: {
+	season: number | undefined;
 	charts: BoxScoreFlow;
 	teams: [any, any];
 	order: [Side, Side];
@@ -1334,6 +1348,7 @@ const GameFlowRest = ({
 						{order.map((side) => (
 							<div key={side} className="col-xl-6">
 								<LineupTable
+									season={season}
 									t={teams[side]}
 									lines={groups[side]!}
 									pics={charts.pics}
@@ -1344,7 +1359,7 @@ const GameFlowRest = ({
 				</Section>
 			) : null}
 			{charts.onCourt ? (
-				<OnOff charts={charts} teams={teams} order={order} />
+				<OnOff season={season} charts={charts} teams={teams} order={order} />
 			) : null}
 		</>
 	);

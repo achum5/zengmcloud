@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2326,
+		n: 2327,
 		date: "2026-12-27",
 		text: "Crossovers in 3D games now move like an NBA player's. The man with the ball gets low, plants his outside foot wide, throws his weight one way and pushes off the other, instead of tapping the ball across standing up. How hard he does it depends on how fast he is going, how close his defender is and how well he handles the ball.",
+	},
+	{
+		n: 2326,
+		date: "2026-12-27",
+		text: "Retired players now wear the jersey from their own time everywhere they are drawn, not their old team's jersey of today: Bill Russell is in the 1960s Celtics jersey. In a league you already have, press Apply Team Info in League Settings once to bring in the old jerseys from before it began. Until then those players wear a plain one in their team's colors.",
 	},
 	{
 		n: 2325,

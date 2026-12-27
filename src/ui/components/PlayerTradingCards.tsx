@@ -26,6 +26,8 @@ const useCardSubject = (card: CardNoLook): CardSubject => {
 			imgURL: face?.imgURL,
 			jersey: card.wear ? card.wear.jersey : face?.jersey,
 			colors: card.wear?.colors ?? face?.colors,
+			tid: card.wear ? card.wear.tid : face?.tid,
+			season: card.wear ? card.season : face?.season,
 		},
 	};
 };

@@ -3,6 +3,7 @@ import { applyRealTeamInfo } from "../../../common/applyRealTeamInfo.ts";
 import { realTeamLooks } from "../../../common/realTeamLooks.ts";
 import type {
 	LiveGamePlayByPlay,
+	LookBefore,
 	RealTeamInfo,
 	ReplayLooks,
 	Team,
@@ -21,6 +22,7 @@ import {
 	lookPictureIds,
 	prunePictures,
 	putRealLooks,
+	seasonPictureIds,
 } from "../../util/courtPictures.ts";
 import g from "../../util/g.ts";
 import { applyRealGear } from "../../util/realGear.ts";
@@ -33,7 +35,8 @@ import {
 	uploadedCourt,
 	uploadedSkins,
 } from "../../util/replayRealLooks.ts";
-import { realTeamThen } from "../realRosters/realTeamLineage.ts";
+import { firstRow } from "../../util/looksBefore.ts";
+import { realFranchise, realTeamThen } from "../realRosters/realTeamLineage.ts";
 import { getTeamInfoCache } from "../team/getTeamInfoCache.ts";
 import setGameAttributes from "./setGameAttributes.ts";
 import updateMeta from "./updateMeta.ts";
@@ -171,6 +174,105 @@ const realLooksThen = async (
 	return out;
 };
 
+// A past season's row given the season's look, in place. Whether it changed.
+const putSeasonLooks = async (
+	ts: TeamSeason,
+	info: RealTeamInfo,
+	srID: string,
+) => {
+	const realLooks = await realLooksThen(info, srID, ts.season);
+	if (fastDeepEqual(realLooks, ts.realLooks)) {
+		return false;
+	}
+	ts.realLooks = realLooks;
+	return true;
+};
+
+// A team's first row given the looks its franchise (`srID` today) wore before
+// it (see looksBefore.ts), in place. Whether it changed.
+const putLooksBefore = async (
+	ts: TeamSeason,
+	info: RealTeamInfo,
+	srID: string,
+) => {
+	const seasons = new Set<number>();
+	for (const was of realFranchise(srID)) {
+		seasons.add(was.from);
+		for (const x of Object.keys(info[was.srID]?.seasons ?? {})) {
+			seasons.add(Number.parseInt(x));
+		}
+	}
+	const looks: LookBefore[] = [];
+	for (const season of [...seasons].sort((a, b) => a - b)) {
+		const real =
+			season < ts.season ? realTeamThen(srID, season)?.srID : undefined;
+		if (real === undefined || !info[real]) {
+			continue;
+		}
+		const named: Named = {};
+		applyRealTeamInfo(named, info, season, { srIDOverride: real });
+		if (!named.colors) {
+			continue;
+		}
+		const worn: Pick<LookBefore, "jerseySkins"> = {};
+		const jerseySkins = realTeamLooks(info, real, season)?.jerseySkins;
+		if (jerseySkins) {
+			await putRealLooks(worn, { jerseySkins });
+		}
+		const look: LookBefore = {
+			season,
+			colors: named.colors,
+			...(named.jersey ? { jersey: named.jersey } : {}),
+			...worn,
+		};
+		// (Only where it changes.)
+		if (!fastDeepEqual({ ...looks.at(-1), season }, look)) {
+			looks.push(look);
+		}
+	}
+	const next = looks.length > 0 ? looks : undefined;
+	if (fastDeepEqual(next, ts.looksBefore)) {
+		return false;
+	}
+	if (next) {
+		ts.looksBefore = next;
+	} else {
+		delete ts.looksBefore;
+	}
+	return true;
+};
+
+// A NEW LEAGUE'S SEASONS GONE BY in the looks they were played in: those it
+// was made with rows for, and those before them its players were in. (Its
+// teams today, and what each season is called, are put on as it is made - see
+// createStream.ts.)
+export const putPastLooks = async (info: RealTeamInfo) => {
+	const season = g.get("season");
+	const abbrevs = new Map<string, string | undefined>();
+	for (const t of await idb.cache.teams.getAll()) {
+		if (t.srID === undefined || !info[t.srID]) {
+			continue;
+		}
+		const rows = await idb.merged.teamSeasons.getAll({ tid: t.tid });
+		const first = firstRow(rows);
+		for (const ts of rows) {
+			let changed = false;
+			if (ts.season < season) {
+				const srID = srIDThen(info, t.srID, ts.abbrev, ts.season, abbrevs);
+				if (srID !== undefined) {
+					changed = await putSeasonLooks(ts, info, srID);
+				}
+			}
+			if (ts === first) {
+				changed = (await putLooksBefore(ts, info, t.srID)) || changed;
+			}
+			if (changed) {
+				await idb.cache.teamSeasons.put(ts);
+			}
+		}
+	}
+};
+
 // A title's banner as the team was that season (see takeArenaLooks).
 const bannerLook = (ts: TeamSeason | undefined, t: Team | undefined) => {
 	const imgURL = ts?.imgURL || ts?.imgURLSmall || t?.imgURL || t?.imgURLSmall;
@@ -233,13 +335,12 @@ export const applyRealTeamInfoNow = async (): Promise<{
 	const rowsByTid = new Map<number, Map<number, TeamSeason>>();
 	for (const t of listed) {
 		const rows = await idb.merged.teamSeasons.getAll({ tid: t.tid });
+		const first = firstRow(rows);
 		const bySeason = new Map<number, TeamSeason>();
 		for (const ts of rows) {
 			bySeason.set(ts.season, ts);
-			if (ts.realLooks) {
-				for (const id of lookPictureIds(ts.realLooks)) {
-					before.add(id);
-				}
+			for (const id of seasonPictureIds(ts)) {
+				before.add(id);
 			}
 			let changed = false;
 			if (ts.season === season) {
@@ -257,14 +358,13 @@ export const applyRealTeamInfoNow = async (): Promise<{
 				const srID = srIDThen(info, t.srID, ts.abbrev, ts.season, abbrevs);
 				if (srID !== undefined) {
 					changed = nameThen(ts, info, srID, ts.season);
-					const realLooks = await realLooksThen(info, srID, ts.season);
-					if (!fastDeepEqual(realLooks, ts.realLooks)) {
-						ts.realLooks = realLooks;
-						changed = true;
-					}
+					changed = (await putSeasonLooks(ts, info, srID)) || changed;
 				}
 			}
-			for (const id of lookPictureIds(ts.realLooks ?? {})) {
+			if (ts === first) {
+				changed = (await putLooksBefore(ts, info, t.srID)) || changed;
+			}
+			for (const id of seasonPictureIds(ts)) {
 				used.add(id);
 			}
 			if (changed) {

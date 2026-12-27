@@ -757,6 +757,8 @@ export const LeadInBar = ({
 								imgURL={man.imgURL}
 								colors={man.colors ?? teamOf(p)?.colors}
 								jersey={man.jersey}
+								tid={man.tid}
+								season={man.season}
 							/>
 						</div>
 					)}
@@ -785,6 +787,7 @@ export const LeadInBar = ({
 						colors={man.colors ?? teamOf(p)?.colors}
 						jersey={man.jersey}
 						tid={man.tid}
+						season={man.season}
 					/>
 				</div>
 			);

@@ -8,6 +8,8 @@ import {
 	portraitJerseyFor,
 	portraitJerseyKey,
 } from "../../common/portraitJerseyKey.ts";
+import { lookBefore } from "./looksBefore.ts";
+import { playerLook } from "./playerLook.ts";
 import { schoolTid } from "../../common/college.ts";
 import { schoolTeamRow } from "../../common/collegeSchoolRow.ts";
 
@@ -143,6 +145,64 @@ describe("portraitJerseys", () => {
 		});
 	});
 
+	// Its players' careers from before it began: a Hall of Famer long retired.
+	test("a season before the league began wears what was worn then, never what came after", async () => {
+		const season = g.get("season");
+		const bos = (await idb.cache.teams.get(0))!;
+		bos.srID = "BOS";
+		const phi = (await idb.cache.teams.get(1))!;
+		phi.srID = "PHI";
+		const first = (await idb.cache.teamSeasons.indexGet(
+			"teamSeasonsByTidSeason",
+			[0, season - 5],
+		))!;
+		first.looksBefore = [
+			{ season: 1957, colors: GREEN, jersey: "jersey3" },
+			{
+				season: 1960,
+				colors: GREEN,
+				jersey: "jersey3",
+				jerseySkins: { home: "russell" },
+			},
+			{
+				season: 1970,
+				colors: OLD,
+				jersey: "jersey4",
+				jerseySkins: { home: "cowens" },
+			},
+		];
+		const out = await portraitJerseys();
+		const wears = (
+			colors: [string, string, string],
+			jersey: string,
+			year: number,
+			tid: number,
+		) => {
+			const i = portraitJerseyFor(
+				out.byKey,
+				portraitJerseyKey(colors, jersey)!,
+				year,
+				tid,
+			);
+			return i === undefined ? undefined : out.skins[i];
+		};
+		assert.deepEqual(wears(GREEN, "jersey3", 1960, 0), { home: "russell" });
+		assert.deepEqual(wears(GREEN, "jersey3", 1969, 0), { home: "russell" });
+		assert.deepEqual(wears(OLD, "jersey4", 1970, 0), { home: "cowens" });
+		// No picture of it known, or nothing kept at all: the plain jersey.
+		assert.isUndefined(wears(GREEN, "jersey3", 1958, 0));
+		assert.isUndefined(wears(OLD, "jersey3", 1965, 1));
+		// Its own seasons as before, today's too.
+		assert.deepEqual(wears(GREEN, "jersey3", season - 5, 0), { home: "chp" });
+		assert.deepEqual(wears(GREEN, "jersey3", season, 0), {
+			home: "h0",
+			away: "a0",
+		});
+		// And the colors of it, for his face.
+		assert.deepEqual(lookBefore(first, 1975)?.colors, OLD);
+		assert.isUndefined(lookBefore(first, season - 5));
+	});
+
 	test("a school dressed by School Info: its look wears its pictures", async () => {
 		const out = await portraitJerseys();
 		assert.deepEqual(
@@ -169,5 +229,31 @@ describe("portraitJerseys", () => {
 			],
 			{ home: "s8" },
 		);
+	});
+});
+
+describe("playerLook", () => {
+	beforeEach(setup);
+
+	test("a retired man wears his team's look from his own time", async () => {
+		const season = g.get("season");
+		const p = {
+			tid: -3,
+			retiredYear: season - 1,
+			stats: [
+				{ tid: 1, season: season - 1 },
+				{ tid: 0, season: season - 1 },
+			],
+		} as any;
+		const look = await playerLook(p, 1);
+		assert.strictEqual(look.season, season - 1);
+		assert.strictEqual(look.tid, 1);
+		assert.deepEqual(look.colors, OLD);
+		// On the team today: today's.
+		const now = await playerLook({ ...p, tid: 1, retiredYear: Infinity }, 1);
+		assert.strictEqual(now.season, season);
+		assert.deepEqual(now.colors, PURPLE);
+		// No team: no look.
+		assert.deepEqual(await playerLook(p, -1), {});
 	});
 });

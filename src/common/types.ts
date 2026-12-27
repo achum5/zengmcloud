@@ -5911,8 +5911,22 @@ export type TeamSeasonWithoutKey = {
 		teamInfo?: true;
 	};
 
+	// On a team's first row only: the looks it wore before the league began, as
+	// Real Team Info has them (its franchise's earlier cities too), oldest
+	// first, each worn from its season until the next one's - for the players
+	// who came into the league with a career behind them (see looksBefore.ts).
+	// `jerseySkins` not there: no picture known.
+	looksBefore?: LookBefore[];
+
 	// Only used in historical leagues when realStats="all"
 	srID?: string;
+};
+
+export type LookBefore = {
+	season: number;
+	colors: [string, string, string];
+	jersey?: string;
+	jerseySkins?: JerseySkinIds;
 };
 
 export type TeamSeason = TeamSeasonWithoutKey & {

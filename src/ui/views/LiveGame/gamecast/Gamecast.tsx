@@ -166,6 +166,7 @@ export const Headshot = ({
 						colors={face.colors}
 						jersey={face.jersey}
 						tid={face.tid}
+						season={face.season}
 						lazy
 					/>
 				</div>

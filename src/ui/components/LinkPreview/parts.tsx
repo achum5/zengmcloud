@@ -31,7 +31,7 @@ export const Face = ({
 					colors={face.colors}
 					jersey={face.jersey}
 					tid={face.tid}
-					season={season}
+					season={face.season}
 				/>
 			) : null}
 		</span>

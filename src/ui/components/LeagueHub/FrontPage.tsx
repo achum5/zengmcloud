@@ -80,7 +80,8 @@ export const Picture = ({
 			imgURL={imgURL}
 			colors={face.colors}
 			jersey={face.jersey}
-			tid={tid ?? face.tid}
+			tid={face.tid ?? tid}
+			season={face.season}
 			lazy={lazy}
 		/>
 	) : null;

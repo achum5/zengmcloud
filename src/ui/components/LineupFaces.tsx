@@ -17,6 +17,8 @@ export const LineupFace = ({
 	pic,
 	colors,
 	jersey,
+	season,
+	tid,
 	scale = 1,
 	slot,
 	label,
@@ -26,6 +28,9 @@ export const LineupFace = ({
 	pic: LineupPic | undefined;
 	colors?: [string, string, string];
 	jersey?: string;
+	// The season that uniform is from, and whose it is (see PlayerPicture).
+	season: number | undefined;
+	tid: number | undefined;
 	scale?: number;
 	slot?: number;
 	label?: string;
@@ -64,6 +69,8 @@ export const LineupFace = ({
 							imgURL={pic.imgURL}
 							colors={colors}
 							jersey={jersey}
+							season={season}
+							tid={tid}
 							lazy
 						/>
 					) : null}
@@ -89,6 +96,8 @@ export const LineupFaces = ({
 	pics,
 	colors,
 	jersey,
+	season,
+	tid,
 	scale = 1,
 	slot,
 }: {
@@ -96,6 +105,9 @@ export const LineupFaces = ({
 	pics: Record<number, LineupPic> | undefined;
 	colors?: [string, string, string];
 	jersey?: string;
+	// The season that uniform is from, and whose it is (see PlayerPicture).
+	season: number | undefined;
+	tid: number | undefined;
 	scale?: number;
 	slot?: number;
 }) => (
@@ -107,6 +119,8 @@ export const LineupFaces = ({
 				pic={pics?.[pid]}
 				colors={colors}
 				jersey={jersey}
+				season={season}
+				tid={tid}
 				scale={scale}
 				slot={slot}
 			/>

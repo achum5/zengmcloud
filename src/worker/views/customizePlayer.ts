@@ -29,6 +29,7 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { leagueGearBrands, leagueGearFor } from "../util/realGear.ts";
 import { leagueShoeFor } from "../util/realShoes.ts";
 import { realLooksThen } from "../util/realLooksThen.ts";
+import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import {
 	cleanPlayerGear,
 	type GearSeason,
@@ -347,7 +348,7 @@ export default defineView({
 				);
 				const [ts, t] = row
 					? await Promise.all([
-							idb.merged.teamSeasons.getByTidSeason(row.tid, season),
+							getTeamInfoBySeason(row.tid, season),
 							idb.cache.teams.get(row.tid),
 						])
 					: [];
