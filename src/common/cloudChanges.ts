@@ -23,7 +23,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2320,
 		date: "2026-12-27",
-		text: "Steadier 3D is now on for everybody on a phone, and its switch in Global Settings is gone. Every frame of a 3D game is worked out a moment before it's due, so a slow one no longer shows as a stutter. It also takes much less of the phone's memory than it did.",
+		text: "Steadier 3D (Test) takes much less of a phone's memory than it did, and every 3D game on a phone takes a little less.",
 	},
 	{
 		n: 2319,
