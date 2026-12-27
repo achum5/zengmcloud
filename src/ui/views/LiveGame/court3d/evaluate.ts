@@ -12210,7 +12210,22 @@ const SPRING_TOES = 0.22;
 const SPRING_OFF = 0.8;
 // (Under this, feet a second, it is no jump: a hop as he sets his feet.)
 const SPRING_LEAST = 2.5;
+// (The stretch of his steps he goes up off the end of into it: none, and there is
+// no floor under feet of his own to push off.)
+const stepsInto = (
+	tl: CourtTimeline,
+	tr: Track,
+	off: number,
+): readonly [FootPlan, number] | undefined => {
+	const plan = footPlanOf(tl, tr);
+	if (!plan || plan.spans.length === 0) {
+		return undefined;
+	}
+	const k = lastT0(plan.spans, off - 1);
+	return plan.spans[k]?.t1 === off ? [plan, k] : undefined;
+};
 const pushesUp = (
+	tl: CourtTimeline,
 	tr: Track,
 	t: number,
 ): readonly [number, number] | undefined => {
@@ -12235,6 +12250,9 @@ const pushesUp = (
 		const D = a.t1 - a.t0;
 		const v = jumpZ(a, (up[0] + 25 - a.t0) / D) / 25 + GRAVITY_MS * 12.5;
 		if (v < SPRING_LEAST / 1000) {
+			continue;
+		}
+		if (!stepsInto(tl, tr, up[0])) {
 			continue;
 		}
 		const toes = SPRING_TOES * Math.min(1, v / 0.007);
@@ -12344,12 +12362,11 @@ const legsOff = (
 		if (!up || t > up[1] || t < up[0] - LEAP_FROM_MS) {
 			continue;
 		}
-		const plan = footPlanOf(tl, tr);
-		const n = plan ? plan.spans.findIndex((x) => x.t1 === up[0]) : -1;
-		if (n < 0) {
+		const into = stepsInto(tl, tr, up[0]);
+		if (!into) {
 			return undefined;
 		}
-		const steps = stepsIn(tl, tr, plan!, n, up[0]);
+		const steps = stepsIn(tl, tr, ...into, up[0]);
 		// (Since when each has been up off the floor as he goes, if it is.)
 		const off = steps.map((f) => {
 			let i = f.length - 1;
@@ -12416,7 +12433,7 @@ const pushing = (
 	let on = pushOn.get(st);
 	if (!on) {
 		const tr = tl.tracks.get(pid)!;
-		const springs = pushesUp(tr, t);
+		const springs = pushesUp(tl, tr, t);
 		const leap =
 			springs || st.z > 0 ? legsOff(tl, tr, t, !!st.keys) : undefined;
 		on = springs || leap ? { ...st, springs, leap } : st;
