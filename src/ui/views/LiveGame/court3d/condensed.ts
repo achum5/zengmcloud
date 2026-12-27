@@ -12,7 +12,8 @@ import {
 // misses and the turnovers as much as the baskets, every free throw - and
 // none of the time in between: no ball walked up, no timeout, no sub. Each
 // trip from a couple of seconds before what ends it to the ball coming
-// down, then straight on to the next. (A game takes about 20 minutes at 1x,
+// down, then the rest run through quick (see between.ts), on to the next. (A
+// game takes about 20 minutes at 1x,
 // 16 at 1.25x, 13 at 1.5x, 11 at 1.75x, 10 at 2x.)
 //
 // Planned as the key plays are (see keyPlays.ts) - stretches of the
@@ -68,7 +69,8 @@ const WHISTLE_MS = 1200;
 // (no later than FT_MAX after it goes up).
 const FT_LEAD = 700;
 const FT_MAX = 1800;
-// From one trip on to the next, a quick dip to black (screen ms): down over
+// On the league's clock, where what is left out is cut past (see
+// clockReel.ts): from one trip on to the next, a quick dip to black (screen ms): down over
 // the last CONDENSED_OUT_MS of the one, up over CONDENSED_IN_MS into the
 // next - quicker than the key plays' (see keyOutAt), a cut every few
 // seconds.

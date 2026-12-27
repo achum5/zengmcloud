@@ -80,6 +80,12 @@ import {
 	overheadHeights,
 } from "../poses.ts";
 import {
+	hisRunTo,
+	pickUpsOf,
+	thereForIt,
+	thereToPickUp,
+} from "./thereForIt.ts";
+import {
 	dribbleBeat,
 	beatsOnFloor,
 	hash01,
@@ -3166,6 +3172,13 @@ const ontoHisSide = (
 const FLY_LEAST = 0.6;
 const FLY_MOST = 0.9;
 const FLY_STILL = 1.5;
+// (Coming in at a sprint to throw it down, no more than this over what they
+// kept at the middle of them, ft/s: not through the rim at the pace of a man
+// running by under it, no hand that could stay on it. And to hang on it, no faster
+// than it holds him - see the director's dunkTravel: up to it off a harder
+// plant, or he swings on by under it with his hand still up there.)
+const FLY_OVER = 1.8;
+const FLY_HANGS = 9;
 // (His pace read this long before he goes up, over this long - ms.)
 const RUN_IN = 200;
 const RUN_IN_OVER = 200;
@@ -3181,6 +3194,7 @@ export const flightOf = (
 	spot: Pt,
 	air: number,
 	way?: Pt,
+	hangs = false,
 ): { at: Pt; v: Pt } => {
 	const dx = spot.x - run.x;
 	const dy = spot.y - run.y;
@@ -3188,9 +3202,14 @@ export const flightOf = (
 	const plant = RUN_IN / 1000;
 	// (Just what carries him onto it: covered in the plant and the air.)
 	const fits = (D - (pace * plant) / 2) / (plant / 2 + air);
-	const keep = Math.max(
-		FLY_LEAST * pace,
-		Math.min(fits, FLY_MOST * pace + FLY_STILL),
+	const most = hangs
+		? FLY_HANGS
+		: way
+			? FLY_LEAST * pace + FLY_STILL + FLY_OVER
+			: Number.POSITIVE_INFINITY;
+	const keep = Math.min(
+		most,
+		Math.max(FLY_LEAST * pace, Math.min(fits, FLY_MOST * pace + FLY_STILL)),
 	);
 	const v = way
 		? { x: way.x * keep, y: way.y * keep }
@@ -3275,6 +3294,7 @@ const intoHisFlight = (
 		hands && reach > 1e-3
 			? { x: (rim.x - hands.x) / reach, y: (rim.y - hands.y) / reach }
 			: undefined,
+		(act?.rim?.grip.length ?? 0) > 0,
 	);
 	// (The floor's own take-off: where, how fast - and what is off.)
 	const F = spot(up);
@@ -9142,8 +9162,17 @@ export const withFloor = (
 				}
 			: undefined;
 	};
+	// (Each of the shots as the director has him come to it, for one the floor
+	// does not play: see thereForIt.ts.)
+	const runs = wins.map((w) =>
+		nets && !w.lose && !w.letUp
+			? hisRunTo(tl, w.shooter, w.release)
+			: undefined,
+	);
+	const picks = nets ? pickUpsOf(tl) : [];
 	for (const [n, first] of wins.entries()) {
 		if (nets) {
+			thereToPickUp(tl, picks, first.ta, played.at(-1)?.[1] ?? -Infinity);
 			// (From where it was found - or, with a window before it laid in
 			// since, the ball in the air there now, or his dribble picked up,
 			// from as soon after as it is in a man's hands to do with as he
@@ -9220,6 +9249,15 @@ export const withFloor = (
 				played.push([ta, first.release]);
 			} else {
 				ahead?.undo();
+				if (runs[n]) {
+					thereForIt(
+						tl,
+						first.shooter,
+						first.release,
+						runs[n],
+						played.at(-1)?.[1] ?? -Infinity,
+					);
+				}
 			}
 			stagingBeat();
 			continue;
@@ -9271,6 +9309,7 @@ export const withFloor = (
 		spliceFloor(tl, win, s.frames, rebOf, finishAt(win), undefined, laneSets);
 		played.push([win.ta, win.release]);
 	}
+	thereToPickUp(tl, picks, Infinity, played.at(-1)?.[1] ?? -Infinity);
 	return { played, tried: wins.length };
 };
 // A turnover as the game has it: the thief with it on the tick, off a

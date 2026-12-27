@@ -232,6 +232,41 @@ describe("the TV camera", () => {
 		}
 	});
 
+	test("the game run through: all but still, the ball in it from rim to rim, no more under it than ever", () => {
+		for (const [name, aspect, bug] of PICTURES) {
+			const foot = tvFoot(ST, 1, aspect, bug);
+			let lo = Infinity;
+			let hi = -Infinity;
+			for (let x = 5; x <= 89; x += 4) {
+				const ball = { x, y: 25 };
+				const play = {
+					men: [],
+					ball,
+					focus: ball,
+					ahead: x,
+					attack: 88.75,
+					through: {},
+				};
+				const s = tvShot(play, ST, 1, 1, aspect, bug);
+				lo = Math.min(lo, s.x);
+				hi = Math.max(hi, s.x);
+				const cam = camOf(play, aspect, bug);
+				const p = at(cam, ball, 0);
+				assert.isAtLeast(p.x, 0.01, `${name} ${x}`);
+				assert.isAtMost(p.x, 0.99, `${name} ${x}`);
+				for (const edge of [0, cam.viewW]) {
+					const u = (edge - cam.cx) / cam.f;
+					const v = (cam.viewH - cam.cy) / cam.f;
+					const way = (k: "y" | "z") =>
+						cam.fwd[k] + cam.right[k] * u - cam.up[k] * v;
+					const y = cam.pos.y - (cam.pos.z * way("y")) / way("z");
+					assert.isAtMost(y - COURT_H, foot, `${name} ${x}`);
+				}
+			}
+			assert.isBelow(hi - lo, 45, name);
+		}
+	});
+
 	test("in close at the line and on the tip", () => {
 		const line = setPlay(0);
 		const ball = { x: COURT_W - 19, y: 25 };

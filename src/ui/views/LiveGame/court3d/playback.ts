@@ -1,7 +1,15 @@
 import { joyOver } from "./afterHorn.ts";
+import {
+	betweenAt,
+	betweenSpeed,
+	downTo,
+	LAPSE_FROM,
+	type Through,
+} from "./between.ts";
 import type { Chase, CourtTimeline, Fx } from "./director.ts";
 import { cameraCuts, fastAt } from "./evaluate.ts";
 import type { Follow } from "./follow.ts";
+import { type KeySegment, segmentAt } from "./keyPlays.ts";
 import { chaseShown, chaseSpan } from "./lens.ts";
 import { tightAt } from "./coverage.ts";
 import { inBreak } from "./reviews.ts";
@@ -26,8 +34,9 @@ export type { PlayInput, Wipe } from "./show.ts";
 // THE 3D COURT'S CLOCK, frame by frame (the engine's: see show.ts): how far
 // along the timeline the picture is, run on toward the page's cursor (see
 // Court3D) - fast through the dead stretches, a big dunk shown again, the
-// plays a reel of key plays leaves out cut past - and, watching along with
-// another device's court, kept a steady moment behind it (see follow.ts).
+// plays a reel of key plays leaves out run through (see between.ts) - and,
+// watching along with another device's court, kept a steady moment behind it
+// (see follow.ts).
 
 // A dunk's replay: from just before he takes off to just after, in slow
 // motion, once its own play is over. (A big basket's from his gather -
@@ -272,8 +281,54 @@ const afterTheLook = (tl: CourtTimeline, list: Shown[]): Shown[] => {
 		return cue === x.cue ? x : { ...x, cue };
 	});
 };
+// (With a reel of it that runs `through` what it leaves out: see between.ts.)
+type Reel = Pick<PlayInput, "keyPlan" | "through">;
+const reelShows = new WeakMap<
+	KeySegment[],
+	{ tl: CourtTimeline; through: Through; show: Show<Replay> }
+>();
+const reelShow = (
+	tl: CourtTimeline,
+	plan: KeySegment[],
+	through: Through,
+): Show<Replay> => {
+	const had = reelShows.get(plan);
+	if (had && had.tl === tl && had.through === through) {
+		return had.show;
+	}
+	const show: Show<Replay> = {
+		...courtShow(tl),
+		fastAt: (t) => {
+			const out = betweenAt(plan, t);
+			return out
+				? betweenSpeed(through, t - out.from, out.to - t)
+				: fastAt(tl, t);
+		},
+		through: {
+			endsAt: (t, base) => {
+				const { at, next } = segmentAt(plan, t);
+				const to = at ? plan[plan.indexOf(at) + 1] : next;
+				if (!to) {
+					return undefined;
+				}
+				const end = to.t0 - downTo(through, LAPSE_FROM / base);
+				const { from } = betweenAt(plan, to.t0 - 1e-3)!;
+				return end > t &&
+					base * betweenSpeed(through, end - from, to.t0 - end) >=
+						LAPSE_FROM - 0.1
+					? end
+					: undefined;
+			},
+		},
+	};
+	reelShows.set(plan, { tl, through, show });
+	return show;
+};
 const shows = new WeakMap<CourtTimeline, Show<Replay>>();
-export const courtShow = (tl: CourtTimeline): Show<Replay> => {
+export const courtShow = (tl: CourtTimeline, reel?: Reel): Show<Replay> => {
+	if (reel?.keyPlan && reel.through) {
+		return reelShow(tl, reel.keyPlan, reel.through);
+	}
 	let show = shows.get(tl);
 	if (!show) {
 		const gaps = gapsOf(tl);
@@ -346,9 +401,14 @@ export const clipStopAt = (tl: CourtTimeline, cursor: number): number => {
 export const onCursor = (
 	s: PlayClock,
 	timeline: CourtTimeline,
-	input: { cursor: number; paused: boolean; skips: number; follower: boolean },
+	input: {
+		cursor: number;
+		paused: boolean;
+		skips: number;
+		follower: boolean;
+	} & Partial<Reel>,
 ) => {
-	onShowCursor(s, timeline, courtShow(timeline), input);
+	onShowCursor(s, timeline, courtShow(timeline, input as Reel), input);
 };
 
 // One frame: the clock run on to `now` (ms; `wall` is Date.now()) - the
@@ -370,7 +430,7 @@ export const stepPlay = (
 	// end - as long as it takes.
 	stagingFor = WARMUP_MS,
 ): { dt: number; rate: number; cut: number | undefined } => {
-	const show = courtShow(tl);
+	const show = courtShow(tl, staging ? undefined : p);
 	const { dt, rate, ran } = stepShow(
 		s,
 		p,

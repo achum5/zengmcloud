@@ -1,0 +1,222 @@
+// THERE FOR HIS SHOT. A shot the floor does not play itself - a break off a
+// steal, two seconds long, nobody can get to it from where they are - is the
+// director's: the run in, the gather, the ball off his hand at the rim. But
+// where the man who takes it is by then is the floor's doing: after the shot
+// before he went back up the floor his own way, 20 feet from where the director
+// had him, and came after it from there. So he was still 12 to 17 feet out as he
+// threw it down (2 dunks in 12), the ball gone from his hand to the rim in a
+// frame.
+//
+// So he makes it up on his way: over his run to it, as much sooner as he has to
+// be off for it, at no more than a man running anyway can add - and from his
+// gather on he is where the director has him, up and down again and a moment
+// after. Whatever he does with the ball on the way he does from where he is.
+
+import type { CourtTimeline, Move } from "../director.ts";
+import { forgetTurns, runSpotOf } from "../evaluate.ts";
+import type { Pt } from "../geometry.ts";
+import { STEP_MS, type Sample, toMoves } from "../stepper.ts";
+
+// (Nothing to make up, no farther off it than this as it goes, ft.)
+const NEAR = 1;
+// His run as the director has it, kept from this long before he lets it go to
+// this long after (ms) - his gather this long before it at the least.
+const FROM = 1500;
+const TILL = 800;
+const GATHER = 600;
+// Made up at this much quicker than he was going, ft/s, evenly - on and off it
+// eased, half as much again at the middle - over this long at the least and at
+// the most, ms; and off it again after over this long a foot.
+const ADDS = 5;
+const LEAST = 900;
+const MOST = 7000;
+const OFF_FT = 130;
+const OFF_LEAST = 600;
+
+export type HisRun = { t0: number; gather: number; at: Pt[] };
+
+// (Asked before the floor has laid anything.)
+export const hisRunTo = (
+	tl: CourtTimeline,
+	pid: number,
+	R: number,
+): HisRun | undefined => {
+	const tr = tl.tracks.get(pid);
+	if (!tr) {
+		return undefined;
+	}
+	const act = tr.acts.find((a) => a.t0 < R && a.t1 > R && !a.flash && !a.quiet);
+	const t0 = R - FROM;
+	const at: Pt[] = [];
+	for (let t = t0; t <= R + TILL; t += STEP_MS) {
+		const p = runSpotOf(tr, t);
+		at.push({ x: p.x, y: p.y });
+	}
+	return {
+		t0,
+		gather: Math.max(t0, Math.min(R - GATHER, act?.t0 ?? R)),
+		at,
+	};
+};
+
+const ease = (u: number): number => {
+	const x = Math.min(1, Math.max(0, u));
+	return x * x * (3 - 2 * x);
+};
+
+// (`since`: the floor's own till then, ms.)
+export const thereForIt = (
+	tl: CourtTimeline,
+	pid: number,
+	R: number,
+	run: HisRun,
+	since: number,
+): boolean => {
+	const tr = tl.tracks.get(pid);
+	if (!tr) {
+		return false;
+	}
+	const his = (t: number): Pt => {
+		const f = Math.min(run.at.length - 1, Math.max(0, (t - run.t0) / STEP_MS));
+		const a = run.at[Math.floor(f)]!;
+		const b = run.at[Math.min(run.at.length - 1, Math.floor(f) + 1)]!;
+		return {
+			x: a.x + (b.x - a.x) * (f % 1),
+			y: a.y + (b.y - a.y) * (f % 1),
+		};
+	};
+	const off = (t: number): Pt => {
+		const p = runSpotOf(tr, t);
+		const q = his(t);
+		return { x: q.x - p.x, y: q.y - p.y };
+	};
+	const G = off(run.gather);
+	const E = off(R);
+	const gap = Math.max(Math.hypot(G.x, G.y), Math.hypot(E.x, E.y));
+	if (gap <= NEAR) {
+		return false;
+	}
+	// (Not before he has it off the floor or the glass, there where it is.)
+	let had = since;
+	for (const [i, s] of tl.ball.entries()) {
+		if (s.t0 >= run.gather) {
+			break;
+		}
+		const was = tl.ball[i - 1];
+		if (
+			s.kind === "hold" &&
+			s.pid === pid &&
+			was !== undefined &&
+			was.kind !== "hold" &&
+			!(was.kind === "fly" && "pid" in was.to)
+		) {
+			had = Math.max(had, s.t0);
+		}
+	}
+	const from = Math.max(
+		had,
+		run.gather - Math.min(MOST, Math.max(LEAST, (gap / ADDS) * 1000)),
+	);
+	const last = run.t0 + (run.at.length - 1) * STEP_MS;
+	const after = off(last);
+	const till =
+		last + Math.max(OFF_LEAST, Math.hypot(after.x, after.y) * OFF_FT);
+	const old = tr.moves;
+	const i = old.findIndex((m) => m.t1 > from);
+	if (i < 0) {
+		return false;
+	}
+	let j = i;
+	while (j + 1 < old.length && old[j + 1]!.t0 < till) {
+		j++;
+	}
+	const spot = (t: number): Pt => {
+		if (t >= run.gather && t <= last) {
+			return his(t);
+		}
+		const p = runSpotOf(tr, t);
+		const w =
+			t < run.gather
+				? ease((t - from) / Math.max(1, run.gather - from))
+				: 1 - ease((t - last) / (till - last));
+		const d = t < run.gather ? G : after;
+		return { x: p.x + d.x * w, y: p.y + d.y * w };
+	};
+	const a = Math.min(from, old[i]!.t0);
+	const b = Math.max(till, old[j]!.t1);
+	const samples: Sample[] = [];
+	for (let t = a; t <= b + 1e-6; t += STEP_MS) {
+		const p = spot(t);
+		samples.push({ t, x: p.x, y: p.y, vx: 0, vy: 0 });
+	}
+	const n = samples.length;
+	for (const [k, q] of samples.entries()) {
+		const q0 = samples[Math.max(0, k - 1)]!;
+		const q1 = samples[Math.min(n - 1, k + 1)]!;
+		const dt = (q1.t - q0.t) / 1000;
+		q.vx = dt > 0 ? (q1.x - q0.x) / dt : 0;
+		q.vy = dt > 0 ? (q1.y - q0.y) / dt : 0;
+	}
+	const animAt = (t: number): Pick<Move, "anim" | "face"> | undefined => {
+		const m = old.findLast((x) => x.t0 <= t && x.t1 + STEP_MS >= t);
+		return m && { anim: m.anim, ...(m.face ? { face: m.face } : {}) };
+	};
+	tr.moves = [
+		...old.slice(0, i),
+		...toMoves(samples, animAt, undefined, true),
+		...old.slice(j + 1),
+	];
+	forgetTurns([tr]);
+	return true;
+};
+
+// AND FOR A BALL HE PICKS UP. Loose on the floor, it is the director's: who
+// goes to get it, and when he has it. But he can be anywhere the floor has
+// left him by then - 13 and 23 feet from it, the ball gone from the floor into
+// his hands across the court - so he makes that up on his way to it the same.
+// (As the director has him, this near it at the most, ft - or it is not the
+// ball he had him go to: the floor moved it.)
+const PICKS_FROM = 4;
+type PickUp = { pid: number; t: number; run: HisRun };
+// (Asked before the floor has laid anything.)
+export const pickUpsOf = (tl: CourtTimeline & { from?: number }): PickUp[] => {
+	const picks: PickUp[] = [];
+	for (const [i, s] of tl.ball.entries()) {
+		const was = tl.ball[i - 1];
+		if (
+			s.kind !== "hold" ||
+			(was?.kind !== "rest" && was?.kind !== "bounce") ||
+			s.t0 <= (tl.from ?? -Infinity)
+		) {
+			continue;
+		}
+		const run = hisRunTo(tl, s.pid, s.t0);
+		if (run) {
+			picks.push({ pid: s.pid, t: s.t0, run });
+		}
+	}
+	return picks;
+};
+// (Those of them before `till`, what the floor lays next; `since` as above.)
+export const thereToPickUp = (
+	tl: CourtTimeline,
+	picks: PickUp[],
+	till: number,
+	since: number,
+): void => {
+	while (picks[0] && picks[0].t < till) {
+		const { pid, t, run } = picks.shift()!;
+		const i = tl.ball.findIndex(
+			(s) => s.kind === "hold" && s.pid === pid && s.t0 === t,
+		);
+		const was = tl.ball[i - 1];
+		if (t <= since || (was?.kind !== "rest" && was?.kind !== "bounce")) {
+			continue;
+		}
+		const at = was.kind === "rest" ? was.at : was.to;
+		const his = run.at[Math.round(FROM / STEP_MS)]!;
+		if (Math.hypot(his.x - at.x, his.y - at.y) < PICKS_FROM) {
+			thereForIt(tl, pid, t, run, since);
+		}
+	}
+};

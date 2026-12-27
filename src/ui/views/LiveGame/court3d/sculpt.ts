@@ -2069,6 +2069,11 @@ const SHOTS_SHOWN: Partial<Record<string, Grip>> = {
 };
 // Hung on the rim this far (see onRim): his hands hooked over it.
 const HOOK_ON = 0.5;
+const hooks = (st: PlayerState, which: "R" | "L"): boolean =>
+	((st.dunk?.grip ?? 0) > HOOK_ON &&
+		(!oneOnRim(st) || which === (st.mirror ? "L" : "R"))) ||
+	((st.slam?.lip ?? 0) > HOOK_ON &&
+		(gripOf(st.anim) === "two" || which === (st.mirror ? "L" : "R")));
 // Hands clasped with another man's, from when to when, and which: a dap's
 // right hand; both, pulling a man up off the floor or being pulled up.
 const CLASP = new Map<string, readonly [number, number, "R" | "RL"]>([
@@ -3807,8 +3812,7 @@ export const build = (
 										? gripFor(st, which, !off, q)
 										: // Hung on the rim: fingers hooked over the iron
 											// (the hand on it).
-											(st.dunk?.grip ?? 0) > HOOK_ON &&
-											  (!oneOnRim(st) || which === (st.mirror ? "L" : "R"))
+											hooks(st, which)
 											? "hook"
 											: splayed(st, which, h)
 												? "splay"

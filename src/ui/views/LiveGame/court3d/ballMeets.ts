@@ -30,12 +30,18 @@ const LOOSE_MOST = 32;
 const HANDS_OFF = 1.6;
 // Picked up off the floor, it is no further from his feet than this (ft).
 const PICK_REACH = 2.4;
+// (On the move faster than this, ft/s, over this long before it, ms, he takes
+// it in stride: it comes to be out ahead of him, not behind his heels.)
+const IN_STRIDE = 4;
+const STRIDE_MS = 100;
 // Looked for every this often (ms), no later than this before the ball's
 // next move (ms).
 const STEP = 20;
 const SPARE = 60;
 // (Lost off his hands, it has this long at least to bounce away, ms.)
 const BOUNCE_LEAST = 400;
+// (Where he was to bend for it is right by it, this near, ft.)
+const NEAR_ENOUGH = 0.3;
 // Gone out of bounds, it lies at least this far past the line (feet).
 const PAST_LINE = 0.4;
 
@@ -106,6 +112,55 @@ export const offTheFloor = (
 		down.t1 === s.t0 &&
 		team(down.from.pid) === team(s.to.pid)
 	);
+};
+
+// The loose ball he picks up at `t0`, the piece at i, brought on to him.
+const rollsTo = (
+	ball: BallSeg[],
+	i: number,
+	tr: Track,
+	t0: number,
+): boolean => {
+	// (Where it lies as he takes it: the last bounce's end, and the rest
+	// after it.)
+	let j = i - 1;
+	while (j > 0 && ball[j]!.kind === "rest") {
+		j--;
+	}
+	const b = ball[j]!;
+	if (b.kind !== "bounce" || b.free) {
+		return false;
+	}
+	const Q = where(tr, t0);
+	const d = flat(b.to, Q);
+	if (d <= PICK_REACH) {
+		return false;
+	}
+	const k = (d - HANDS_OFF) / d;
+	let to = { x: b.to.x + (Q.x - b.to.x) * k, y: b.to.y + (Q.y - b.to.y) * k };
+	const P = where(tr, t0 - STRIDE_MS);
+	const step = flat(P, Q);
+	if (
+		(step * 1000) / STRIDE_MS > IN_STRIDE &&
+		(to.x - Q.x) * (Q.x - P.x) + (to.y - Q.y) * (Q.y - P.y) < 0
+	) {
+		to = {
+			x: Q.x + ((Q.x - P.x) / step) * HANDS_OFF,
+			y: Q.y + ((Q.y - P.y) / step) * HANDS_OFF,
+		};
+	}
+	// (Gone out of bounds, it stays out - rolled on to him as far as just
+	// past the line, and he reaches over it for it: not back in to lie on
+	// the floor as the whistle goes.)
+	if (out(b.to) && !out(to)) {
+		to = pastLine(to);
+	}
+	const off = { x: to.x - b.to.x, y: to.y - b.to.y };
+	b.to = to;
+	for (let r = j + 1; r < i; r++) {
+		moved(ball[r]!, off);
+	}
+	return true;
 };
 
 export const ballMeetsHands = (tl: CourtTimeline, from = -Infinity): number => {
@@ -193,35 +248,20 @@ export const ballMeetsHands = (tl: CourtTimeline, from = -Infinity): number => {
 		if (!tr) {
 			continue;
 		}
-		// (Where it lies as he takes it: the last bounce's end, and the rest
-		// after it.)
-		let j = i - 1;
-		while (j > 0 && ball[j]!.kind === "rest") {
-			j--;
+		if (rollsTo(ball, i, tr, h.t0)) {
+			changed++;
 		}
-		const b = ball[j]!;
-		if (b.kind !== "bounce" || b.free) {
-			continue;
+		// (And he bends to it where it is by then, not to where it was to be:
+		// with his back to it, he picked it up off the floor behind him.)
+		const s = ball[i - 1]!;
+		const lies =
+			s.kind === "rest" ? s.at : s.kind === "bounce" ? s.to : undefined;
+		const down = tr.acts.find(
+			(a) => a.anim === "pickup" && a.t0 <= h.t0 && a.t1 >= h.t0,
+		);
+		if (lies && down?.look && flat(down.look, lies) > NEAR_ENOUGH) {
+			down.look = { x: lies.x, y: lies.y };
 		}
-		const Q = where(tr, h.t0);
-		const d = flat(b.to, Q);
-		if (d <= PICK_REACH) {
-			continue;
-		}
-		const k = (d - HANDS_OFF) / d;
-		let to = { x: b.to.x + (Q.x - b.to.x) * k, y: b.to.y + (Q.y - b.to.y) * k };
-		// (Gone out of bounds, it stays out - rolled on to him as far as just
-		// past the line, and he reaches over it for it: not back in to lie on
-		// the floor as the whistle goes.)
-		if (out(b.to) && !out(to)) {
-			to = pastLine(to);
-		}
-		const off = { x: to.x - b.to.x, y: to.y - b.to.y };
-		b.to = to;
-		for (let r = j + 1; r < i; r++) {
-			moved(ball[r]!, off);
-		}
-		changed++;
 	}
 	return changed;
 };
