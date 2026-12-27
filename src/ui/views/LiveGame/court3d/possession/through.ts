@@ -3883,6 +3883,12 @@ const DRIVE_PACE = 18;
 const FAST_DRIVE = 11;
 const DRIVE_SLACK = 150;
 
+// On a single ramp the cruise can be at the slower end. Count the
+// fast endpoint too, but never qualify a dip between two bursts.
+const fastDriveShape = ({ v0, vc, v1 }: ReturnType<typeof runShape>) =>
+	vc >= FAST_DRIVE - 1e-6 ||
+	((vc === v0 || vc === v1) && Math.max(v0, v1) >= FAST_DRIVE);
+
 // A speed specified on either side belongs to the same continuous cut.
 const driveTurn = (a: Move, b: Move) => {
 	const da = len(a);
@@ -4679,7 +4685,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					}
 					const cut = findDriveLaunch(distance, v0, exit, t1, lower, starts[q]!, t => {
 						const delta = t - starts[q]!;
-						if (runShape(distance, (t1 - t) / 1000, v0, exit).vc < FAST_DRIVE - 1e-6 ||
+						if (!fastDriveShape(runShape(distance, (t1 - t) / 1000, v0, exit)) ||
 							!launchClear(t) || !driveWaitClear(tracks, tr, legs[base]!, starts[base]! + delta)) {
 							return false;
 						}
@@ -4732,7 +4738,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					? fastStart
 					: findDriveLaunch(len(leg), 0, exit, t1, lower, starts[q]!,
 						t =>
-							runShape(len(leg), (t1 - t) / 1000, 0, exit).vc >= FAST_DRIVE - 1e-6 &&
+							fastDriveShape(runShape(len(leg), (t1 - t) / 1000, 0, exit)) &&
 							launchClear(t));
 				if (launch === undefined) {
 					return false;

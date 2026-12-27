@@ -4982,6 +4982,32 @@ test("build speed through a cut before help arrives, then brake into pickup", ()
 	assert.isBelow(first.t0, free.moves[0]!.t0);
 	assert.deepEqual(drive.moves[1], free.moves[1]);
 	assert.strictEqual(throughDrives(tracks), 0);
+
+	// A second rotation requires braking immediately after the cut.
+	const late = structuredClone(help);
+	late.pid = 3;
+	const t = first.t1 + 150;
+	late.moves[0]!.t0 = t - 600;
+	late.moves[0]!.t1 = t + 600;
+	late.start.x = late.moves[0]!.from.x = late.moves[0]!.to.x = spotAt(drive, t).x;
+	const split = create();
+	tracks.set(1, split);
+	tracks.set(3, late);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const brake = split.moves[1]!;
+	assert.isBelow(brake.t0, first.t1);
+	assert.strictEqual(brake.t1, 5200);
+	const shape = runShape(10, (brake.t1 - brake.t0) / 1000, brake.v0, brake.v1);
+	assert.closeTo(paceAlong(shape, 0), 16, 1e-6);
+	assert.closeTo(paceAlong(shape, shape.T), 4.8, 1e-6);
+	for (let ms = 0; ms <= 5200; ms++) {
+		const a = spotAt(split, ms);
+		for (const guard of [help, late]) {
+			const b = spotAt(guard, ms);
+			assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+		}
+	}
+	assert.strictEqual(throughDrives(tracks), 0);
 });
 
 for (const speed of [5.7, 16]) {
