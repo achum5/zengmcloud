@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2318,
+		date: "2026-12-27",
+		text: "In 3D games, a made shot no longer shoots across the court after it goes through the hoop. The ball drops out of the net, bounces and slows down the way a real one does, and the player taking it out goes and gets it where it really is.",
+	},
+	{
 		n: 2317,
 		date: "2026-12-27",
 		text: "Defenders contest jump shots in 3D games more like NBA players do. A defender's hand goes up sooner and right at the ball as the shooter lets it go, with a small, well-timed hop instead of a late, high jump. Makes, fouls and blocks are the same as before.",
