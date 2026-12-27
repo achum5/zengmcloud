@@ -4570,6 +4570,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// A running catch has no time to size up. Keep its launch fixed
 			// and share only time already inside the drive.
 			const delayStart = !m.v0 && !carry && delay > DRIVE_SLACK;
+			let peakExceeded = false;
 			if (!delayStart) {
 				for (const group of groups) {
 					for (let q = group.start; q <= group.end; q++) {
@@ -4604,7 +4605,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					(q > 0 && speeds[q]! > 0 &&
 						(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
 				);
-				if (!carries || !fits || !changed || fittedPeak > originalPeak) {
+				peakExceeded = fittedPeak > originalPeak;
+				if (!carries || !fits || !changed || (peakExceeded && !pickupSpeed)) {
 					matchEntry();
 					i = j;
 					continue;
@@ -4775,7 +4777,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				starts[q] = launch;
 				return true;
 			};
-			const blocked = legs.findIndex((leg, q) => !strideClear(leg, q));
+			// A faster peak vetoes the whole retiming. Recheck pickup on
+			// the original clock just as for a defender blocking the launch.
+			const blocked = peakExceeded ? 0 : legs.findIndex((leg, q) => !strideClear(leg, q));
 			if (blocked >= 0) {
 				const beforeFallback = n;
 				// A rotation can veto the new cut clock while leaving the

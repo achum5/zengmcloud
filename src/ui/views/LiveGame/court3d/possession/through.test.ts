@@ -5919,3 +5919,32 @@ test("running drive keeps pickup speed when help blocks the faster cut", () => {
 	assert.strictEqual(throughDrives(tracks), 0);
 	assert.strictEqual(blocked.moves[1]!.v1, undefined);
 });
+
+test("a peak speed veto preserves the original cut into a clear pickup", () => {
+	const drive = track([
+		{ ...run(0, 800, 42, 32), anim: "dribble", v0: 4.8, v1: 4.8 },
+		{ ...run(800, 1800, 32, 22), anim: "dribble", v0: 4.8 },
+		{ ...run(1800, 2800, 22, 16), anim: "dribble", steady: true, v0: 5.7, v1: 4.8 },
+	]);
+	const blocked = structuredClone(drive);
+	const expected = structuredClone(drive.moves);
+	expected[1]!.v1 = 5.7;
+	const tracks = new Map([[1, drive]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	assert.deepEqual(drive.moves, expected);
+	const incoming = (spotAt(drive, 1799.9).x - spotAt(drive, 1800).x) * 10000;
+	const outgoing = (spotAt(drive, 1800).x - spotAt(drive, 1800.1).x) * 10000;
+	assert.closeTo(incoming, outgoing, 0.01);
+	assert.strictEqual(throughDrives(tracks), 0);
+
+	const x = spotAt(drive, 1300).x;
+	const help = track([{
+		...run(700, 1900, x, x), anim: "shuffle",
+		from: { x, y: 14 }, to: { x, y: 26 },
+	}]);
+	help.team = 1;
+	help.pid = 2;
+	const before = structuredClone(blocked.moves);
+	assert.strictEqual(throughDrives(new Map([[1, blocked], [2, help]])), 0);
+	assert.deepEqual(blocked.moves, before);
+});
