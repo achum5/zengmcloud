@@ -12,6 +12,7 @@ import {
 	RECAP_REELS_ON,
 	starsOf,
 } from "../game/saveRecapReels.ts";
+import { keepStories } from "../game/gameStories.ts";
 import { scoutOnlyRow } from "./scouting.ts";
 import type { PlayedCollegeGame } from "./simGame.ts";
 import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
@@ -136,6 +137,24 @@ const turnedOut = (
 	return n;
 };
 
+// A game cut to its recap plays, if its plays were kept and it has any.
+export const collegeReelOf = ({
+	result,
+	spread,
+}: CollegeReelGame): RecapReel | undefined => {
+	if (result.playByPlay === undefined) {
+		return undefined;
+	}
+	const reel = makeRecapReel(result.playByPlay, {
+		numPeriods: 2,
+		...(spread === undefined ? {} : { spread }),
+		stars: starsOf(result),
+		gid: result.gid,
+		gender: g.get("gender"),
+	});
+	return reel.plays.length > 0 ? reel : undefined;
+};
+
 // The picked games just played, cut to their recap plays (their plays'
 // shot spots already picked - shotSpots.ts): the night's biggest, up to
 // what's left of its 12 (a school's games always). By gid.
@@ -158,17 +177,8 @@ export const cutCollegeReels = async (
 	}
 	const cut: { gid: number; day: number; n: number; reel: RecapReel }[] = [];
 	for (const x of played) {
-		if (x.result.playByPlay === undefined) {
-			continue;
-		}
-		const reel = makeRecapReel(x.result.playByPlay, {
-			numPeriods: 2,
-			...(x.spread === undefined ? {} : { spread: x.spread }),
-			stars: starsOf(x.result),
-			gid: x.result.gid,
-			gender: g.get("gender"),
-		});
-		if (reel.plays.length === 0) {
+		const reel = collegeReelOf(x);
+		if (reel === undefined) {
 			continue;
 		}
 		cut.push({
@@ -192,9 +202,7 @@ export const cutCollegeReels = async (
 };
 
 // Saves the cut games' reels (their box scores saved), and keeps this
-// season's last RECAP_NIGHTS college nights' only. (The whole game isn't
-// kept with them as a pro game's is: the recap stages each play from its
-// own possession - NightlyRecap EXACT_CLIPS.)
+// season's last RECAP_NIGHTS college nights' only.
 export const saveCollegeRecapReels = async (
 	rows: {
 		gid: number;
@@ -216,6 +224,13 @@ export const saveCollegeRecapReels = async (
 			...(ratings ? { ratings } : {}),
 		});
 	}
+	await pruneCollegeReels();
+};
+
+// This season's nights past the last RECAP_NIGHTS let go, and every past
+// season's, their games' stories kept first (game/gameStories.ts).
+export const pruneCollegeReels = async () => {
+	const season = g.get("season");
 	// (Not the rows with only a prospect's plays: scouting.ts keeps those.)
 	const college = (await idb.cache.recapReels.getAll()).filter(
 		(row) => isCollegeGid(row.gid) && !row.year,
@@ -229,15 +244,17 @@ export const saveCollegeRecapReels = async (
 			.sort((a, b) => b - a)
 			.slice(0, RECAP_NIGHTS),
 	);
-	for (const row of college) {
-		if (row.season !== season || !kept.has(row.day)) {
-			if (row.scout) {
-				await idb.cache.recapReels.put(
-					scoutOnlyRow({ ...row, scout: row.scout }),
-				);
-			} else {
-				await idb.cache.recapReels.delete(row.gid);
-			}
+	const going = college.filter(
+		(row) => row.season !== season || !kept.has(row.day),
+	);
+	await keepStories(going);
+	for (const row of going) {
+		if (row.scout) {
+			await idb.cache.recapReels.put(
+				scoutOnlyRow({ ...row, scout: row.scout }),
+			);
+		} else {
+			await idb.cache.recapReels.delete(row.gid);
 		}
 	}
 };

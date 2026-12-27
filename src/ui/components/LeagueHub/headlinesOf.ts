@@ -18,7 +18,7 @@ export const headlinesOf = ({
 	// The night's finals.
 	stories: Pick<HubStory, "home" | "away" | "headline">[];
 	// Its games to come: what their cards say.
-	previews: Pick<HubPreview, "home" | "away" | "headline" | "also">[];
+	previews: Pick<HubPreview, "home" | "away" | "headline" | "text">[];
 	// (In order already.)
 	news: HubNews[];
 }): HubNews[] => {
@@ -26,7 +26,7 @@ export const headlinesOf = ({
 		...stories.map((x) => ({ ...x, says: x.headline })),
 		...previews.map((x) => ({
 			...x,
-			says: [x.headline, ...(x.also ?? [])].join(". "),
+			says: `${x.headline}. ${x.text}`,
 		})),
 	];
 	return news

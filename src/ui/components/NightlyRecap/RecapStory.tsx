@@ -1118,6 +1118,7 @@ const RecapStory = ({
 					season,
 					day,
 					...(college ? { college } : {}),
+					...(startGid === undefined ? {} : { gid: startGid }),
 				})) as RecapNight | undefined;
 				if (live) {
 					setNight(got ?? { when: "", games: [] });
@@ -1132,7 +1133,7 @@ const RecapStory = ({
 		return () => {
 			live = false;
 		};
-	}, [season, day, college]);
+	}, [season, day, college, startGid]);
 	// (The night's own.)
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	const feeds = useMemo((): Feeds => new Map(), [season, day, college]);

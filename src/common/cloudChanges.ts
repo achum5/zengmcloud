@@ -16,6 +16,41 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2309,
+		date: "2026-12-27",
+		text: "On computers, if one tab of the game freezes, opening the game in a new tab works again after a few seconds, without quitting the browser. Before, it stayed on Loading backend for as long as the frozen tab was open.",
+	},
+	{
+		n: 2308,
+		date: "2026-12-27",
+		text: "3D games with 3D Movement from Film (Test) turned on no longer lock up the page. It happened where one built piece of the game runs into the next, about a minute or two in.",
+	},
+	{
+		n: 2307,
+		date: "2026-12-27",
+		text: "Highlight stories are now saved. Every game's Story button keeps working for as long as its box score is saved, instead of disappearing after a week. Choose which games keep theirs with Auto-Save Stories in League Settings, next to Auto-Save Replays, with separate choices for college. Stories already gone can't come back. Also fixed: some highlight clips failing in their first second.",
+	},
+	{
+		n: 2306,
+		date: "2026-12-27",
+		text: "Game previews on the Daily Schedule are rewritten to read like a real writer's. Each one tells the story of that game in a few sentences: a streak and when it started, a big lead that got away last night, a star back from injury, a race for a playoff spot, where a series stands. Playoff games are told by their series, and college tournament games by what is at stake, from the first round to the title game.",
+	},
+	{
+		n: 2305,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: under the basket, players box out and fight for position the way real ones do, up on their feet with their hands on the man in front, instead of throwing an arm in the air and folding over. They also go straight from what they were doing into a box out or a screen, without standing up in between.",
+	},
+	{
+		n: 2304,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: players' heads move on their necks the way real ones do. They nod and tip a little to either side as a player runs, cuts and gets down in a stance, instead of sitting stiff on top of the shoulders.",
+	},
+	{
+		n: 2303,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: shooters hold their hand up after a jump shot for as long as real ones do, often a full second, instead of dropping it the moment the ball is gone. Free throw shooters bring the ball up past the forehead in one smooth motion, with no more dropping or flailing arms before and after. And players contesting a shot jump as high as real players do, not as high as they can.",
+	},
+	{
 		n: 2302,
 		date: "2026-12-27",
 		text: "3D players' heads are slightly smaller, about 8%, everywhere players are shown in 3D. Everybody still stands at his listed height, so the rest of him is a touch bigger, and long hair still falls on the shoulders the way it did.",

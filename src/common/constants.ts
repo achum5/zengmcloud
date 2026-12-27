@@ -40,7 +40,7 @@ export const DRAFT_BY_TEAM_OVR = bySport({
 	hockey: true,
 });
 
-export const LEAGUE_DATABASE_VERSION = 109;
+export const LEAGUE_DATABASE_VERSION = 110;
 
 // imgbb image-hosting API key, used by the in-app image uploader (see
 // src/ui/util/uploadToImgbb.ts). imgbb keys are client-side upload keys (like
@@ -613,6 +613,20 @@ export const isValidCollegeSaveReplaysTid = (value: unknown): boolean =>
 		COLLEGE_SAVE_REPLAYS_SENTINELS.includes(
 			value as (typeof COLLEGE_SAVE_REPLAYS_SENTINELS)[number],
 		));
+
+// AUTO-SAVE STORIES (saveStoriesTids, collegeSaveStoriesTids): the same teams
+// and kinds as Auto-Save Replays', and these.
+export const SAVE_STORIES_ALL = -101; // every game
+// College: the games on a night's recap (collegeLevel/recapReels.ts), which
+// have a story whatever is picked here.
+export const COLLEGE_SAVE_STORIES_RECAP = -102;
+
+export const isValidSaveStoriesTid = (value: unknown): boolean =>
+	value === SAVE_STORIES_ALL || isValidSaveReplaysTid(value);
+export const isValidCollegeSaveStoriesTid = (value: unknown): boolean =>
+	value === SAVE_STORIES_ALL ||
+	value === COLLEGE_SAVE_STORIES_RECAP ||
+	isValidCollegeSaveReplaysTid(value);
 
 // In Save Old Box Scores' tids (pro or college), beside real team/school
 // IDs: every game of the user's team (school) in its season.

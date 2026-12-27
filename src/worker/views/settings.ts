@@ -225,6 +225,11 @@ const gameAttributeKeys = [
 	"saveReplaysSeasons",
 	"collegeSaveReplaysSeasons",
 	"collegeSaveReplaysProspects",
+	"saveStoriesTids",
+	"collegeSaveStoriesTids",
+	"saveStoriesSeasons",
+	"collegeSaveStoriesSeasons",
+	"collegeSaveStoriesProspects",
 	"currencyFormat",
 	"overtimeLength",
 	"overtimeLengthPlayoffs",
@@ -258,12 +263,18 @@ export type NewLeagueSettings = Omit<
 	| "saveReplaysSeasons"
 	| "collegeSaveReplaysSeasons"
 	| "collegeSaveReplaysProspects"
+	| "saveStoriesSeasons"
+	| "collegeSaveStoriesSeasons"
+	| "collegeSaveStoriesProspects"
 > & {
 	// (Filled in where a league has none: keepOldGames.ts.)
 	collegeSaveOldBoxScores: SaveOldBoxScores;
 	saveReplaysSeasons: Record<string, number>;
 	collegeSaveReplaysSeasons: Record<string, number>;
 	collegeSaveReplaysProspects: number;
+	saveStoriesSeasons: Record<string, number>;
+	collegeSaveStoriesSeasons: Record<string, number>;
+	collegeSaveStoriesProspects: number;
 	repeatSeason:
 		| NonNullable<GameAttributesLeague["repeatSeason"]>["type"]
 		| "disabled";
@@ -319,6 +330,11 @@ export const getSettingsFromGameAttributes = (
 			getGameAttribute("collegeSaveReplaysSeasons") ?? {},
 		collegeSaveReplaysProspects:
 			getGameAttribute("collegeSaveReplaysProspects") ?? 10,
+		saveStoriesSeasons: getGameAttribute("saveStoriesSeasons") ?? {},
+		collegeSaveStoriesSeasons:
+			getGameAttribute("collegeSaveStoriesSeasons") ?? {},
+		collegeSaveStoriesProspects:
+			getGameAttribute("collegeSaveStoriesProspects") ?? 10,
 		repeatSeason: getGameAttribute("repeatSeason")?.type ?? "disabled",
 		realDraftRatings:
 			getGameAttribute("realDraftRatings") ?? DEFAULT_REAL_DRAFT_RATINGS,

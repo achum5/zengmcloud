@@ -6,6 +6,7 @@ import * as db from "./db/index.ts";
 import * as util from "./util/index.ts";
 import * as random from "../common/random.ts";
 import { promiseWorker } from "./util/promiseWorker.ts";
+import { listenForHandover } from "./util/handover.ts";
 import { changeTracker } from "./db/changeTracker.ts";
 import { afterAction } from "./core/sync/afterAction.ts";
 import { beginEdit } from "./core/sync/editTurns.ts";
@@ -648,3 +649,15 @@ promiseWorker.register(async (message: any, hostID) => {
 	}
 	return handleCall(message, hostID);
 });
+
+// (Under a page that is stuck, no other page can reach a shared worker.)
+if ("onconnect" in self) {
+	listenForHandover({
+		path: self.location.pathname,
+		name: self.name,
+		save: core.league.close,
+		shutDown: () => {
+			self.close();
+		},
+	});
+}

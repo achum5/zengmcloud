@@ -174,6 +174,7 @@ export const PIECE_LIMITS: PieceLimits = {
 // changeset.ts noticeLiveResults - so it goes with the result.)
 const isKeepsake = (change: SyncChange) =>
 	(change.store as string) === "recapReels" ||
+	(change.store as string) === "gameStories" ||
 	(change.store === "liveGamePlayByPlay" &&
 		(change.type === "delete" ||
 			(change.value as { liveAt?: number } | undefined)?.liveAt === undefined));

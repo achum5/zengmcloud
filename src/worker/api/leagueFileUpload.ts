@@ -55,6 +55,7 @@ export const parseJSON = () => {
 		jerseySkins: undefined,
 		liveGamePlayByPlay: undefined,
 		recapReels: undefined,
+		gameStories: undefined,
 		schools: undefined,
 		schoolSeasons: undefined,
 		collegeSchedule: undefined,

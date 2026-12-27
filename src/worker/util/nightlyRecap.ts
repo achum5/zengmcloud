@@ -207,6 +207,9 @@ export type RecapNight = {
 	games: RecapNightGame[];
 	// Its games still to be played, or still going.
 	left?: number;
+	// Games of the night with a story of their own that aren't in the night's
+	// (a college game kept by Auto-Save Stories, not on its recap).
+	alone?: number[];
 };
 
 // This season's games still to be played. (The college level's are its own:
@@ -247,6 +250,7 @@ export const nightlyRecap = async ({
 	season,
 	day,
 	college = false,
+	gid: asked,
 }: {
 	season: number;
 	// A college day as the college Daily Schedule shows it: a night's own
@@ -254,6 +258,8 @@ export const nightlyRecap = async ({
 	// (collegeLevel/proDays.ts).
 	day: number;
 	college?: boolean;
+	// One of the night's alone, wanted with it.
+	gid?: number;
 }): Promise<RecapNight> => {
 	const when = `Day ${day}`;
 	const nights = college ? collegeDaysShownAs(season, day) : [day];
@@ -274,6 +280,8 @@ export const nightlyRecap = async ({
 				(game) => isCollegeGid(game.gid) === college && onNight(game.day),
 			).length;
 	}
+	// How many plays each game has: the recent nights' from memory, an older
+	// one's stories from disk (core/game/gameStories.ts).
 	const reels = new Map(
 		(await idb.cache.recapReels.getAll())
 			.filter(
@@ -285,10 +293,33 @@ export const nightlyRecap = async ({
 					nights.includes(row.day) &&
 					!hidden?.has(row.gid),
 			)
-			.map((row) => [row.gid, row.reel.plays]),
+			.map((row) => [row.gid, row.reel.plays.length]),
 	);
+	const alone: number[] = [];
+	if (idb.league) {
+		for (const night of nights) {
+			for (const row of await idb.merged.gameStories.getAll({
+				season,
+				day: night,
+			})) {
+				if (
+					isCollegeGid(row.gid) !== college ||
+					reels.has(row.gid) ||
+					hidden?.has(row.gid)
+				) {
+					continue;
+				}
+				if (row.alone && row.gid !== asked) {
+					alone.push(row.gid);
+				} else {
+					reels.set(row.gid, row.numPlays);
+				}
+			}
+		}
+	}
+	const others = alone.length > 0 ? { alone } : {};
 	if (reels.size === 0) {
-		return { when, games: [] };
+		return { when, games: [], ...others };
 	}
 
 	// (The night's biggest first, as its written recap has them.)
@@ -297,6 +328,10 @@ export const nightlyRecap = async ({
 	// dailyScheduleHub.ts's buildFront.)
 	const headlines = new Map<number, string>();
 	const notes = new Map<number, string>();
+	// (An older season's box scores are read from disk: once.)
+	let played: Game[] | undefined;
+	const seasonGames = async () =>
+		(played ??= (await idb.merged.games.getAll({ season })) as Game[]);
 	try {
 		let recapGames;
 		if (college) {
@@ -312,7 +347,12 @@ export const nightlyRecap = async ({
 				notes.set(Number(gid), note);
 			}
 		} else {
-			recapGames = await recapGamesForDay({ season, day, heldBack });
+			recapGames = await recapGamesForDay({
+				season,
+				day,
+				heldBack,
+				games: await seasonGames(),
+			});
 			for (const game of recapGames) {
 				if (!game.allStar) {
 					headlines.set(
@@ -351,7 +391,6 @@ export const nightlyRecap = async ({
 	// (Each game's line - the box score banner's - cosmetic: none rather
 	// than in the way of the recap. The pros' over/under off the season's
 	// games, as totalAsOf quotes it; a college game's, its efficiency line.)
-	let played: Game[] | undefined;
 	let prior: Awaited<ReturnType<typeof getTotalsPrior>> | undefined;
 	const lineOf = async (
 		game: Game,
@@ -361,7 +400,7 @@ export const nightlyRecap = async ({
 				const line = await collegeGameLine(game);
 				return line ? { spread: line.spread, total: line.total } : {};
 			}
-			played ??= (await idb.merged.games.getAll({ season })) as Game[];
+			const played = await seasonGames();
 			prior ??= await getTotalsPrior(season);
 			const gpAtTip = game.teams.map((t) =>
 				t.won === undefined || t.lost === undefined
@@ -393,7 +432,7 @@ export const nightlyRecap = async ({
 
 	const out: RecapNightGame[] = [];
 	let date: string | undefined;
-	for (const [gid, reelPlays] of reels) {
+	for (const [gid, numPlays] of reels) {
 		const game = await idb.merged.games.get(gid);
 		if (!game) {
 			continue;
@@ -417,7 +456,7 @@ export const nightlyRecap = async ({
 				: undefined;
 		out.push({
 			gid,
-			numPlays: reelPlays.length,
+			numPlays,
 			teams: [await cardTeam(game, 0, seeds), await cardTeam(game, 1, seeds)],
 			overtimes: game.overtimes ?? 0,
 			// (A college tournament game's cards show the seasons' records.)
@@ -443,6 +482,7 @@ export const nightlyRecap = async ({
 		when: date === undefined ? when : formatGameDate(date, "long"),
 		games: out,
 		...(left > 0 ? { left } : {}),
+		...others,
 	};
 };
 

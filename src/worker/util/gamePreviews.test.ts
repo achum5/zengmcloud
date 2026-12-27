@@ -82,7 +82,7 @@ describe("a game to come's headline", () => {
 					),
 				),
 			)
-				.flatMap((p) => [p.headline, ...(p.also ?? [])])
+				.flatMap((p) => [p.headline, p.text])
 				.join("\n");
 		assert.match(told(2), /in the East/);
 		assert.notMatch(told(3), /in the (East|West)|apart|jockey/);
@@ -105,8 +105,8 @@ describe("a game to come's headline", () => {
 				last: { home: 98, away: 110 },
 			}),
 		);
-		assert.strictEqual(p.headline, "Rivers look to turn the tables on Bankers");
-		assert.strictEqual(p.also?.[0], "The Bankers won the last one 110-98");
+		assert.match(p.headline, /^Rivers .*Bankers$/);
+		assert.match(p.text, /Bankers.*110-98/);
 	});
 
 	test("the playoffs: the series going in, first and always", () => {
@@ -122,7 +122,7 @@ describe("a game to come's headline", () => {
 		assert.match(at(1, 1), /tied 1-1|Control of the series/);
 		assert.match(at(2, 1), /2-1 lead|3-1|pull even/);
 		assert.match(at(1, 3), /Game 5|elimination|season alive/);
-		assert.match(at(3, 3), /Game 7/);
+		assert.match(at(3, 3), /Game 7|one game left/);
 		assert.match(at(3, 1, { finals: true }), /title|win it all/);
 		assert.strictEqual(
 			at(0, 0, { toWin: 1 }),
@@ -177,6 +177,68 @@ describe("a game to come's headline", () => {
 			),
 		);
 		assert.isTrue(p.plain);
+	});
+});
+
+describe("a college tournament's game", () => {
+	const told = (tourney: PreviewGame["tourney"], gid: number) =>
+		previewOf(
+			game(
+				side(0, "Duke", { poll: 2, seed: 1, conf: undefined }),
+				side(1, "Vermont", { seed: 16, conf: undefined }),
+				{ gid, college: true, neutral: true, tourney },
+			),
+		);
+	const gids = Array.from({ length: 30 }, (_, i) => i);
+
+	test("the national one: win or go home, by seed", () => {
+		for (const gid of gids) {
+			const { headline, text } = told(
+				{
+					kind: "ncaa",
+					name: "NCAA Tournament",
+					region: "East",
+					round: "First Round",
+					left: 5,
+					next: "Second Round",
+				},
+				gid,
+			);
+			assert.match(headline, /No\. 1 Duke/);
+			assert.match(headline, /No\. 16 Vermont/);
+			assert.match(text, /second round|season|bracket/);
+			assert.notMatch(text, /[{}]|undefined|visit| at home/);
+		}
+	});
+
+	test("the title game says so, and an early event isn't the end", () => {
+		for (const gid of gids) {
+			assert.match(
+				told(
+					{
+						kind: "ncaa",
+						name: "NCAA Tournament",
+						round: "National Championship",
+						left: 0,
+					},
+					gid,
+				).headline,
+				/national title/,
+			);
+			assert.notMatch(
+				told(
+					{
+						kind: "event",
+						name: "Maui Invitational",
+						round: "Semifinals",
+						left: 1,
+						next: "Championship",
+					},
+					gid,
+				).text,
+				/season is over|last game/,
+			);
+		}
 	});
 });
 

@@ -3,6 +3,7 @@ import {
 	armsDrawn,
 	ballTold,
 	bodyPoint,
+	chainsOver,
 	evalBall,
 	evalPlayer,
 	filmTold,
@@ -14,7 +15,7 @@ import { compileStaged } from "../director.ts";
 import { partsOf } from "../parts.ts";
 import { startsOf, withStarts } from "../starts.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
-import { type FilmChain, FILM_MS, stepsOn } from "./chain.ts";
+import { type FilmChain, FILM_MS, stepsOn, turnedAt } from "./chain.ts";
 import { chosen, PAD } from "./choose.ts";
 import { filmForTests, wayOf } from "./forTests.ts";
 import {
@@ -239,6 +240,33 @@ describe("3D: men as filmed", () => {
 		}
 		assert.isAbove(n, 200);
 	}, 60_000);
+
+	// (The page locked up at the seams: the two parts' frames hardly ever fall
+	// together, and the way he turned past the last of them was no number.)
+	test("his film goes on from one part of a game into the next, whatever is between their frames", () => {
+		const chain = (t0: number, n: number, turn: number): FilmChain => ({
+			from: t0,
+			to: t0 + (n - 1) * FILM_MS,
+			t0,
+			n,
+			size: 1,
+			at: [0],
+			film: [0],
+			turn: new Int16Array(n).fill(turn),
+		});
+		const a = chain(1000, 40, 100);
+		for (const off of [0, 0.02, 0.4, 0.5, 0.97]) {
+			const b = chain(1000 + (30 + off) * FILM_MS, 50, 300);
+			const at = b.t0 + 2 * FILM_MS;
+			const [both, ...rest] = chainsOver([a], [b], at);
+			assert.strictEqual(rest.length, 0);
+			assert.isTrue(Number.isInteger(both!.n));
+			for (let t = a.from; t <= b.to + 200; t += 7) {
+				assert.isTrue(Number.isFinite(turnedAt(both!, t)), `${off} ${t}`);
+			}
+			assert.closeTo(turnedAt(both!, b.to), turnedAt(b, b.to), 1e-3);
+		}
+	});
 
 	test("his steps still on their way from the builder, everybody is shown all the same", () => {
 		const tl = structuredClone(opening());

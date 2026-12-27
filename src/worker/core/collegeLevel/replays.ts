@@ -5,6 +5,7 @@ import {
 	COLLEGE_SAVE_REPLAYS_NATIONAL,
 	COLLEGE_SAVE_REPLAYS_PROSPECTS,
 	COLLEGE_SAVE_REPLAYS_SECOND,
+	SAVE_STORIES_ALL,
 } from "../../../common/constants.ts";
 import type { CollegeGameKind } from "../../../common/collegeTypes.ts";
 import { g } from "../../util/index.ts";
@@ -14,7 +15,9 @@ import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
 // AUTO-SAVE REPLAYS for college games (League Settings, the college box
 // beside the pro one), as game/play.ts does for the pros' saveReplaysTids:
 // a game that will be kept gets its play-by-play generated, and is saved
-// as a rewatchable replay after it's played.
+// as a rewatchable replay after it's played. AUTO-SAVE STORIES the same way,
+// for the games not on their night's recap (recapReels.ts), cut to their
+// story once they're played (sim.ts).
 
 const KIND_RULE: Partial<Record<CollegeGameKind, number>> = {
 	confTourney: COLLEGE_SAVE_REPLAYS_CONF_TOURNEYS,
@@ -30,29 +33,44 @@ export type CollegeReplayRules = ReadonlySet<number> & {
 };
 
 // (day: the college day played, for the prospects' week.)
-export const collegeReplayRules = async (
+const rulesOf = async (
 	day: number,
+	tids: readonly number[],
+	prospectsTop: number,
 ): Promise<CollegeReplayRules> => {
 	// (None of College History's seasons, which nobody watched.)
-	const rules: CollegeReplayRules = new Set(
-		inCollegeHistory() ? [] : (g.get("collegeSaveReplaysTids") ?? []),
-	);
+	const rules: CollegeReplayRules = new Set(inCollegeHistory() ? [] : tids);
 	if (rules.has(COLLEGE_SAVE_REPLAYS_PROSPECTS)) {
 		rules.prospects = {
-			top: g.get("collegeSaveReplaysProspects") ?? 10,
+			top: prospectsTop,
 			ranks: await prospectSchoolRanks(day),
 		};
 	}
 	return rules;
 };
 
+export const collegeReplayRules = (day: number) =>
+	rulesOf(
+		day,
+		g.get("collegeSaveReplaysTids") ?? [],
+		g.get("collegeSaveReplaysProspects") ?? 10,
+	);
+
+export const collegeStoryRules = (day: number) =>
+	rulesOf(
+		day,
+		g.get("collegeSaveStoriesTids") ?? [],
+		g.get("collegeSaveStoriesProspects") ?? 10,
+	);
+
 type Game = { kind: CollegeGameKind; homeTid: number; awayTid: number };
 
-// Kept whatever happens in it: one of its schools is picked, or its kind,
+// Kept whatever happens in it: every game is, one of its schools, its kind,
 // or one of its schools has a top prospect.
 export const collegeReplayPicked = (rules: CollegeReplayRules, game: Game) => {
 	const kindRule = KIND_RULE[game.kind];
 	if (
+		rules.has(SAVE_STORIES_ALL) ||
 		rules.has(game.homeTid) ||
 		rules.has(game.awayTid) ||
 		(kindRule !== undefined && rules.has(kindRule))

@@ -19,6 +19,7 @@ import {
 	SAID_N,
 	SAID_SIGN,
 	SHOT_FROM,
+	shotFrame,
 } from "./library.ts";
 
 // A MAN GOING AS FILMED MEN DID: stretches of film one after another (see
@@ -89,7 +90,15 @@ export const onFilm = (ch: FilmChain, s: number, x: number): number =>
 export const SEAM = { limbs: 2.5, trunk: 6 };
 const TWO_PI = 2 * Math.PI;
 const TRUNK = new Uint8Array(READS);
-for (const k of ["lean", "twist", "tilt", "sideBend", "hipTilt"] as const) {
+for (const k of [
+	"lean",
+	"twist",
+	"tilt",
+	"sideBend",
+	"hipTilt",
+	"neckOn",
+	"neckBy",
+] as const) {
 	TRUNK[AT[k]] = 1;
 }
 // (How much of what is between the two of them is his, `by` frames past it.)
@@ -308,7 +317,7 @@ export const shotOn = (
 		return undefined;
 	}
 	const last = end[j]!;
-	const go = j + SHOT_FROM - (beat[j]! * BEATS) / 256;
+	const go = j - shotFrame((beat[j]! * BEATS) / 256);
 	// (Up, by half frames, round about then.)
 	const up = (h: number) => {
 		const i = h >> 1;
@@ -794,7 +803,8 @@ export const turnedAt = ({ turn, t0, n }: FilmChain, t: number): number => {
 	const x = Math.max(0, Math.min(n - 1, (t - t0) / FILM_MS));
 	const i = Math.floor(x);
 	const f = x - i;
-	const at = (j: number) => turn[Math.max(0, Math.min(n - 1, j))]! * TURN_ONE;
+	const last = turn.length - 1;
+	const at = (j: number) => turn[Math.max(0, Math.min(last, j))]! * TURN_ONE;
 	const b = at(i);
 	if (f === 0) {
 		return b;

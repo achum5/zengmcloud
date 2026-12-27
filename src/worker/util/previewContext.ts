@@ -2,7 +2,7 @@ import { daysBetween } from "../../common/calendarDates.ts";
 import { isCollegeGid, isSchoolTid, sidOfTid } from "../../common/college.ts";
 import type { Game, LiveShown, Player } from "../../common/types.ts";
 import { whoPlaysThrough } from "../core/game/whoSits.ts";
-import { getSchoolGames } from "../core/collegeLevel/read.ts";
+import { getSchoolGames, getSchools } from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { raceRulesFor, type RecapDayStandings } from "./getDayGamesForRecap.ts";
 import type {
@@ -140,6 +140,12 @@ export const inContext = (
 	};
 };
 
+const streakOf = (tid: number, games: { won: { tid: number } }[]) => {
+	const won = games.at(-1)!.won.tid === tid;
+	const other = games.findLastIndex((game) => (game.won.tid === tid) !== won);
+	return { won, count: games.length - 1 - other };
+};
+
 export const previewContext = async ({
 	college,
 	games: given,
@@ -224,8 +230,12 @@ export const previewContext = async ({
 				per.map((t) => [t.tid, t.opp]),
 				true,
 			);
+	const net = college
+		? undefined
+		: placesOf(per.map((t) => [t.tid, t.pts - t.opp]));
 
-	const league: Partial<PreviewGame> = {};
+	const league: Partial<PreviewGame> =
+		g.get("gender") === "female" ? { women: true } : {};
 	let groups: RaceRow[][] = [];
 	let race: Awaited<ReturnType<typeof raceRulesFor>>;
 	if (!college) {
@@ -329,8 +339,24 @@ export const previewContext = async ({
 			)?.winner[0];
 	const mvpPid = mvp && "pid" in mvp ? mvp.pid : undefined;
 	const startingSeason = g.get("startingSeason");
+	const schools = college ? await getSchools() : undefined;
 	const nameOf = (tid: number) =>
-		college ? undefined : g.get("teamInfoCache")[tid]?.name;
+		schools
+			? schools.get(sidOfTid(tid))?.region
+			: g.get("teamInfoCache")[tid]?.name;
+
+	// How long before tonight a game was, on a calendar.
+	const daysAgo = (game: Game, date: string | undefined) =>
+		date !== undefined && game.date !== undefined
+			? { days: daysBetween(game.date, date), date: game.date }
+			: {};
+
+	// A team's record in its last few games.
+	const recordOver = (tid: number, num: number) => {
+		const all = (gamesByTid.get(tid) ?? []).slice(-num);
+		const won = all.filter((game) => game.won.tid === tid).length;
+		return { won, lost: all.length - won };
+	};
 
 	const menOf = (tid: number, oppTid: number) => {
 		const men: (PreviewMan & { level: number })[] = [];
@@ -374,7 +400,10 @@ export const previewContext = async ({
 				continue;
 			}
 			const lines = linesByPid.get(p.pid) ?? [];
-			const phase = lines.filter((l) => l.playoffs === playoffs);
+			// (A school's tournament games are its season's too.)
+			const phase = college
+				? lines
+				: lines.filter((l) => l.playoffs === playoffs);
 			const recent = phase.slice(-5).map((l) => totalsOf(l.row));
 			const last = phase.at(-1);
 			// (Not one from before he was hurt, or on another club.)
@@ -452,12 +481,18 @@ export const previewContext = async ({
 				...(debut
 					? {
 							debut: {
-								from: nameOf(debut.fromTid),
+								from:
+									isSchoolTid(debut.fromTid) === college
+										? nameOf(debut.fromTid)
+										: undefined,
 								pts: debut.midSeason ? now.pts : was.pts,
+								...(debut.midSeason ? { midSeason: true as const } : {}),
 							},
 						}
 					: {}),
-				...(back ? { back: { games: back.games } } : {}),
+				...(back
+					? { back: { games: back.games, ...recordOver(tid, back.games) } }
+					: {}),
 				...(!college && !playoffs && careerOnFile(p, season, startingSeason)
 					? markOf(p, season, now)
 					: {}),
@@ -524,7 +559,7 @@ export const previewContext = async ({
 		{ date, gid }: ToCome,
 	): Promise<Partial<PreviewSide>> => {
 		const mine = gamesByTid.get(tid) ?? [];
-		const regular = mine.filter((game) => !game.playoffs);
+		const regular = college ? mine : mine.filter((game) => !game.playoffs);
 		const last10 = regular.slice(-10);
 		const won = last10.filter((game) => game.won.tid === tid).length;
 		const prev = mine.at(-1);
@@ -537,6 +572,10 @@ export const previewContext = async ({
 		const side: Partial<PreviewSide> = {
 			...menOf(tid, oppTid),
 			last10: { won, lost: last10.length - won },
+			// (A school's standings don't keep one.)
+			...(!playoffs && regular.length > 0
+				? { streak: streakOf(tid, regular) }
+				: {}),
 			atHome: splits.home,
 			onRoad: splits.away,
 			...(lastYear ? { lastYear } : {}),
@@ -544,21 +583,28 @@ export const previewContext = async ({
 		if (scoring && offense && defense) {
 			side.offense = { per: scoring.pts, rank: offense.get(tid)! };
 			side.defense = { per: scoring.opp, rank: defense.get(tid)! };
+			side.net = { per: scoring.pts - scoring.opp, rank: net!.get(tid)! };
 		}
 		if (prev) {
-			const i = prev.teams[0].tid === tid ? 0 : 1;
-			const opp = prev.teams[1 - i]!;
-			side.prev = {
-				pts: prev.teams[i].pts,
-				oppPts: opp.pts,
-				...(nameOf(opp.tid) ? { opp: nameOf(opp.tid) } : {}),
-			};
+			side.prev = prevOf(prev, tid, date);
 			if (
 				date !== undefined &&
 				prev.date !== undefined &&
 				daysBetween(prev.date, date) === 1
 			) {
 				side.secondNight = true;
+			}
+		}
+		// The last game that went the other way: what a streak goes back to.
+		if (prev && !playoffs) {
+			const won = prev.won.tid === tid;
+			const other = regular.findLast((game) => (game.won.tid === tid) !== won);
+			if (other) {
+				const opp = other.teams.find((t) => t.tid !== tid)!;
+				side.since = {
+					...daysAgo(other, date),
+					...(nameOf(opp.tid) ? { opp: nameOf(opp.tid) } : {}),
+				};
 			}
 		}
 		if (stretch) {
@@ -600,6 +646,62 @@ export const previewContext = async ({
 		return side;
 	};
 
+	// Its last game: against whom, where, how it went, and who led the way.
+	const prevOf = (
+		game: Game,
+		tid: number,
+		date: string | undefined,
+	): NonNullable<PreviewSide["prev"]> => {
+		const i = game.teams[0].tid === tid ? 0 : 1;
+		const mine = game.teams[i];
+		const opp = game.teams[1 - i]!;
+		const won = game.won.tid === tid;
+		// The biggest lead that didn't hold, at halftime or before the last
+		// period.
+		let swing: { by: number; at: "half" | "last" } | undefined;
+		const [a, b] = [mine.ptsQtrs ?? [], opp.ptsQtrs ?? []];
+		const periods = game.numPeriods ?? 4;
+		if (periods === 4) {
+			for (const at of ["half", "last"] as const) {
+				const n = at === "half" ? 2 : 3;
+				const ahead = a
+					.slice(0, n)
+					.reduce((sum: number, x: number, j: number) => sum + x - b[j], 0);
+				const by = won ? -ahead : ahead;
+				if (by > (swing?.by ?? 0)) {
+					swing = { by, at };
+				}
+			}
+		}
+		const top = (mine.players ?? []).reduce(
+			(best: any, p: any) => ((p.pts ?? 0) > (best?.pts ?? 0) ? p : best),
+			undefined,
+		);
+		const region = college
+			? undefined
+			: g.get("teamInfoCache")[opp.tid]?.region;
+		return {
+			pts: mine.pts,
+			oppPts: opp.pts,
+			...(nameOf(opp.tid) ? { opp: nameOf(opp.tid) } : {}),
+			...(!game.neutralSite && i === 1 && region ? { in: region } : {}),
+			...(game.overtimes > 0 ? { ot: true as const } : {}),
+			...daysAgo(game, date),
+			...(swing ? { swing } : {}),
+			...(top && rosters.get(tid)?.some((p) => p.pid === top.pid)
+				? {
+						top: {
+							pid: top.pid,
+							name: top.name,
+							pts: top.pts,
+							reb: totalsOf(top).reb,
+							ast: top.ast ?? 0,
+						},
+					}
+				: {}),
+		};
+	};
+
 	const titleDrought = async (tid: number) => {
 		const rows = (await idb.merged.teamSeasons.getAll({ tid }))
 			.filter((ts) => ts.season < season)
@@ -621,7 +723,7 @@ export const previewContext = async ({
 		const meetings = (gamesByTid.get(homeTid) ?? [])
 			.filter(
 				(game) =>
-					!!game.playoffs === playoffs &&
+					(college || !!game.playoffs === playoffs) &&
 					isPair(game.teams[0].tid, game.teams[1].tid),
 			)
 			.map((game): PreviewMeeting => {

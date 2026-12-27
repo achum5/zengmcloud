@@ -10,7 +10,8 @@ export const FILM_HZ = 15;
 // How he carries himself, in order: the pose's own numbers (see poses.ts,
 // degrees), how high his hips ride and how far they sway off his path, forward
 // and to his left (a typical man's feet), his pelvis tipped, how far round
-// each knee is about the line from hip to ankle (radians), his trunk bent to the side.
+// each knee is about the line from hip to ankle (radians), his trunk bent to the side,
+// and his neck: on forward of where his lean has it, and over to his left.
 export const SAID = [
 	"legs",
 	"lean",
@@ -43,6 +44,8 @@ export const SAID = [
 	"kneeOutN",
 	"kneeOutF",
 	"sideBend",
+	"neckOn",
+	"neckBy",
 ] as const;
 export const SAID_N = SAID.length;
 export const AT = Object.fromEntries(SAID.map((n, i) => [n, i])) as Record<
@@ -135,6 +138,8 @@ export type FilmLib = {
 	// (Men told as on defence, and as set for a screen.)
 	guards: boolean;
 	screens: boolean;
+	// (Men holding each other off under the hoop: see HOLDS.)
+	boxes: boolean;
 	// (The men on film shooting one.)
 	frees: number[];
 	// And how far round he faces from the way to the hoop he goes at (see
@@ -168,9 +173,14 @@ export const BALL = {
 	// (Without it, and theirs: a man on defence. Any other without it is on
 	// offence, or running back, or nobody can tell.)
 	guards: 14,
-	// (Without it, and set for a mate's man to run into: a screen.)
+	// (Without it, his body on another man's: set for a mate's man to run into, a
+	// screen - or see HOLDS.)
 	screens: 15,
 } as const;
+// (And told by the beat of it, as the ball is by its: set for a screen; under the
+// hoop as a shot goes up, a man between him and it, his hands on him; or him
+// between the man and it, holding him off with his back.)
+export const HOLDS = { screen: 0, fights: 8 / 16, boxes: 12 / 16 } as const;
 export const BALL_MIRROR = [
 	0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11, 13, 12, 14, 15,
 ] as const;
@@ -194,6 +204,38 @@ export const isPass = (ball: number): boolean =>
 // not: how high he is then is the game's to say.)
 export const SHOT_FROM = 10;
 export const BEATS = 16;
+// (And a jump shot on till long after: men hold their hand up there, half of them
+// for well over a second. The later the coarser: from so many frames after it
+// leaves his hand, up to so far on - and the beat before each of them.)
+const SHOT_AFTER = [
+	[2, 12],
+	[4, 13],
+	[7, 14],
+	[12, 15],
+	[20, 16],
+] as const;
+export const SHOT_ON = SHOT_AFTER.at(-1)![0];
+export const shotBeat = (x: number): number => {
+	let [x0, b0] = [-SHOT_FROM, 0];
+	for (const [x1, b1] of SHOT_AFTER) {
+		if (x < x1) {
+			return b0 + ((x - x0) * (b1 - b0)) / (x1 - x0);
+		}
+		[x0, b0] = [x1, b1];
+	}
+	return BEATS + x - x0;
+};
+// (And so far on in it, how many frames after that he is.)
+export const shotFrame = (on: number): number => {
+	let [x0, b0] = [-SHOT_FROM, 0];
+	for (const [x1, b1] of SHOT_AFTER) {
+		if (on < b1) {
+			return x0 + ((on - b0) * (x1 - x0)) / (b1 - b0);
+		}
+		[x0, b0] = [x1, b1];
+	}
+	return x0;
+};
 // (His free throw, his feet on the floor all through it: from so many frames
 // before he lets it go, so many of them a beat - down into his legs, up, and the
 // follow-through held.)
@@ -352,6 +394,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		boards: down.some((d) => d >> 4 === BALL.board),
 		guards: down.some((d) => d >> 4 === BALL.guards),
 		screens: down.some((d) => d >> 4 === BALL.screens),
+		boxes: ball.some((b) => b >= (BALL.screens + HOLDS.fights) * BEATS),
 		frees: [...new Set(whose.filter((_, i) => isFree(down[i]! >> 4)))],
 	};
 };
@@ -366,5 +409,7 @@ export const SAID_MIRROR = SAID.map((n) =>
 	),
 );
 export const SAID_SIGN = SAID.map((n) =>
-	/^(legs|twist|tilt|spin|swayS|hipTilt|sideBend|kneeOut)/.test(n) ? -1 : 1,
+	/^(legs|twist|tilt|spin|swayS|hipTilt|sideBend|kneeOut|neckBy)/.test(n)
+		? -1
+		: 1,
 );

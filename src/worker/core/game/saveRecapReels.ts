@@ -1,6 +1,5 @@
 import { PHASE } from "../../../common/constants.ts";
 import { getBestPlayerBoxScore } from "../../../common/getBestPlayerBoxScore.ts";
-import { slimGame } from "../../../common/recapGame.ts";
 import { makeRecapReel, subReel } from "../../../common/recapReel.ts";
 import { clinchPlays, rankYearPlays } from "../../../common/yearPlays.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
@@ -12,11 +11,12 @@ import type {
 } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import { compressSerialized } from "../sync/serialize.ts";
+import { keepStories } from "./gameStories.ts";
 
 // THE NIGHTLY RECAP'S PLAYS: every game of a night is cut down to its recap
 // plays (common/recapReel.ts) right after it is simmed, while its play-by-play
-// is still at hand, and only the last few nights' are kept. Presentation
+// is still at hand, and only the last few nights' are kept here; a night past
+// that has its games' stories put away on disk (gameStories.ts). Presentation
 // only: generating play-by-play rolls no dice, so the games come out the same.
 
 // Saving them at all. They travel to every device in a shared league, and a
@@ -76,18 +76,12 @@ export const saveRecapReels = async (
 			gender: g.get("gender"),
 		});
 		const ratings = tipOff?.get(result.gid);
-		// (The whole game too, slim and packed: each play shown as it happened
-		// in it - see recapGame.ts.)
-		const game = await compressSerialized(
-			JSON.stringify(slimGame(result.playByPlay)),
-		);
 		await idb.cache.recapReels.put({
 			gid: result.gid,
 			season,
 			day: result.day,
 			reel,
 			...(ratings ? { ratings } : {}),
-			game,
 			...(g.get("phase") === PHASE.PLAYOFFS ? { playoffs: true as const } : {}),
 		});
 		lastDay = Math.max(lastDay ?? -Infinity, result.day);
@@ -99,8 +93,9 @@ export const saveRecapReels = async (
 };
 
 // Every night's but this season's last RECAP_NIGHTS (a schedule day is a
-// night with games) let go - but for the plays of the year (see
-// common/yearPlays.ts): a night past watching keeps the plays of it that are
+// night with games) let go, its games' stories kept first (gameStories.ts) -
+// and the plays of the year (see
+// common/yearPlays.ts) here: a night past watching keeps the plays of it that are
 // among its season's best, as a row marked `year`, its reel cut down to them
 // (and no whole game: they are staged from their own possessions, as a quick
 // recap's are). Each time nights go, the year is ranked again with them in it,
@@ -117,12 +112,19 @@ const pruneRecapReels = async (season: number, day: number) => {
 	if (going.length === 0) {
 		return;
 	}
+	await keepStories(going);
 	for (const s of new Set(going.map((row) => row.season))) {
 		const ranked = rows.filter(
 			(row) => row.season === s && (row.year || going.includes(row)),
 		);
 		await keepYearPlays(ranked, s < season);
 	}
+};
+
+// Past seasons' nights, as a new one starts: their stories are put away
+// before the old box scores are gone over (phase/pruneOldGames.ts).
+export const pruneLastSeasonsReels = async () => {
+	await pruneRecapReels(g.get("season"), -Infinity);
 };
 
 // Of these rows of one season, the plays of the year kept and the rest let

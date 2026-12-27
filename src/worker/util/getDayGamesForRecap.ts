@@ -2540,13 +2540,21 @@ export const recapGamesForDay = async ({
 	season,
 	day,
 	heldBack,
+	games: seasonGames,
 }: {
 	season: number;
 	day: number;
 	// Games still being played live on this screen (see liveGameGate.ts).
 	heldBack?: readonly Game[];
+	// The season's, if they've been read already.
+	games?: Game[];
 }): Promise<RecapGame[]> => {
-	const ctx = await createAutoRecapContext(season, undefined, false, heldBack);
+	const ctx = await createAutoRecapContext(
+		season,
+		seasonGames,
+		false,
+		heldBack,
+	);
 	const dayGames = ctx.allGames
 		.filter((game) => (game.day ?? 0) === day && game.won && game.lost)
 		.sort((a, b) => a.gid - b.gid);

@@ -218,7 +218,7 @@ beforeAll(async () => {
 				`\nDAY ${day}`,
 				...previews.map(
 					(p) =>
-						`${p.weight.toFixed(0).padStart(4)}  ${p.headline}${p.man ? `  [${p.man.name} ${p.man.pts.toFixed(1)}]` : ""}\n        ${(p.also ?? []).join(" | ")}`,
+						`${p.weight.toFixed(0).padStart(4)}  ${p.headline}${p.man ? `  [${p.man.name} ${p.man.pts.toFixed(1)}]` : ""}\n        ${p.text}`,
 				),
 			].join("\n"),
 		);
@@ -238,10 +238,12 @@ describe("a season's previews", () => {
 	test("every one reads as written", () => {
 		assert.isAbove(all().length, 60);
 		for (const p of all()) {
-			for (const text of [p.headline, ...(p.also ?? [])]) {
+			assert.notMatch(p.headline, /\.$/);
+			assert.match(p.text, /\.$/);
+			for (const text of [p.headline, p.text]) {
 				assert.notMatch(
 					text,
-					/undefined|NaN|Infinity|\[object| {2}|^[a-z]|\.$|\bthe the\b/,
+					/undefined|NaN|Infinity|\[object| {2}|^[a-z]|[{}]|(?<!No)\. [a-z]|\.\.|\bthe the\b/,
 				);
 			}
 			assert.isAtMost(p.headline.length, 100, p.headline);
@@ -250,7 +252,7 @@ describe("a season's previews", () => {
 
 	test("nothing said twice under one headline", () => {
 		for (const p of all()) {
-			const said = [p.headline, ...(p.also ?? [])];
+			const said = [p.headline, ...p.text.split(/(?<=\.) (?=[A-Z])/)];
 			assert.strictEqual(new Set(said).size, said.length, p.headline);
 		}
 	});

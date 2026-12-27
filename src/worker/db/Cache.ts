@@ -36,6 +36,7 @@ import type {
 	HeadToHead,
 	LiveGamePlayByPlay,
 	RecapReelRow,
+	GameStoryRow,
 	FaDayResults,
 	Image,
 	JerseySkin,
@@ -97,6 +98,7 @@ export type Store =
 	| "headToHeads"
 	| "liveGamePlayByPlay"
 	| "recapReels"
+	| "gameStories"
 	| "faDayResults"
 	| "images"
 	| "tradingCards"
@@ -137,6 +139,7 @@ export const STORES: Store[] = [
 	"headToHeads",
 	"liveGamePlayByPlay",
 	"recapReels",
+	"gameStories",
 	"faDayResults",
 	"images",
 	"tradingCards",
@@ -436,6 +439,14 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		// Fully loaded: only the last few nights' are kept (saveRecapReels.ts),
 		// a couple of MB at most.
 		getData: (tx) => tx.objectStore("recapReels").getAll(),
+	},
+	gameStories: {
+		pk: "gid",
+		pkType: "number",
+		autoIncrement: false,
+		// No getData on purpose, as liveGamePlayByPlay: every game's, season
+		// after season. Read from disk (game/gameStories.ts).
+		heldTillSaved: () => true,
 	},
 	faDayResults: {
 		pk: "key",
@@ -983,6 +994,7 @@ class Cache {
 
 	liveGamePlayByPlay: StoreAPI<LiveGamePlayByPlay, LiveGamePlayByPlay, number>;
 	recapReels: StoreAPI<RecapReelRow, RecapReelRow, number>;
+	gameStories: StoreAPI<GameStoryRow, GameStoryRow, number>;
 	faDayResults: StoreAPI<FaDayResults, FaDayResults, string>;
 	images: StoreAPI<Image, Image, string>;
 	tradingCards: StoreAPI<TradingCard, TradingCard, string>;
@@ -1064,6 +1076,7 @@ class Cache {
 		this.headToHeads = new StoreAPI(this, "headToHeads");
 		this.liveGamePlayByPlay = new StoreAPI(this, "liveGamePlayByPlay");
 		this.recapReels = new StoreAPI(this, "recapReels");
+		this.gameStories = new StoreAPI(this, "gameStories");
 		this.faDayResults = new StoreAPI(this, "faDayResults");
 		this.images = new StoreAPI(this, "images");
 		this.tradingCards = new StoreAPI(this, "tradingCards");

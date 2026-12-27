@@ -13,7 +13,7 @@ import {
 	isShot,
 	LEAP_DOWN,
 	LEAP_FROM,
-	SHOT_FROM,
+	shotBeat,
 	type FilmLib,
 } from "./library.ts";
 import { FINER, KF, KQ, type Picker, pickerOf, ROUND } from "./pick.ts";
@@ -94,6 +94,10 @@ export const PARAM = {
 	job: 2,
 	// (And of one set for a screen, for one who is not, or the other way round.)
 	screen: 12,
+	// (And of one set for one, for a man holding another off under the hoop, or
+	// between him and it for one behind him: so much a beat between them, squared.
+	// See HOLDS.)
+	holds: 56,
 	// (In his jump shot: each frame further on in it, or less, than he is,
 	// squared.)
 	shot: 0.25,
@@ -220,7 +224,9 @@ const pickerFor = (lib: FilmLib): Picker => {
 				other[his * 16 + film] = Math.round(cost / unit);
 				kind[his * 16 + film] =
 					film >= BALL.guards || his >= BALL.guards
-						? 0
+						? film === BALL.screens && his === BALL.screens
+							? 5
+							: 0
 						: film >= BALL.shot || his >= BALL.shot
 							? cost === 0 || (isLeap(his) && isLeap(film))
 								? isShot(film) || isFree(film)
@@ -240,7 +246,7 @@ const pickerFor = (lib: FilmLib): Picker => {
 				...(isLeap(his)
 					? [(LEAP_FROM - 2) / BEATS, (LEAP_DOWN + 1) / BEATS]
 					: isShot(his)
-						? [(SHOT_FROM - 5) / BEATS, (SHOT_FROM + 4) / BEATS]
+						? [shotBeat(-5) / BEATS, shotBeat(4) / BEATS]
 						: isFree(his)
 							? [(FREE_FROM - 6) / FREE_WAY, 1]
 							: [9, 9]),
@@ -276,7 +282,7 @@ const pickerFor = (lib: FilmLib): Picker => {
 			},
 			other,
 			kind,
-			[0, 2 * P.beat, P.shot * 256, P.leaps * 256, P.passes * 256],
+			[0, 2 * P.beat, P.shot * 256, P.leaps * 256, P.passes * 256, P.holds],
 			aloft,
 		);
 		pickers.set(lib, k);

@@ -4,8 +4,7 @@ import { PHASE } from "../../../common/constants.ts";
 import { ALL_STAR_GAME_TIDS } from "../../../common/specialGames.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import { slimGame } from "../../../common/recapGame.ts";
-import { decompressSerialized } from "../sync/serialize.ts";
+import { recapRowOf, storyOf } from "./gameStories.ts";
 import {
 	RECAP_NIGHTS,
 	saveRecapReels,
@@ -54,6 +53,15 @@ describe("saveRecapReels", () => {
 		const { result } = await simRealGame(5);
 		g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
 		const season = g.get("season");
+		for (let day = 1; day <= 10; day++) {
+			await idb.cache.games.put({
+				gid: 100 + day,
+				season,
+				day,
+				teams: [{ tid: 0 }, { tid: 1 }],
+			} as any);
+		}
+		let first: unknown;
 		// A game a night, nights 1 to 10 - and one from last season.
 		await idb.cache.recapReels.put({
 			gid: 900,
@@ -63,6 +71,9 @@ describe("saveRecapReels", () => {
 		});
 		for (let day = 1; day <= 10; day++) {
 			await saveRecapReels([{ ...result, gid: 100 + day, day }]);
+			if (day === 1) {
+				first = (await idb.cache.recapReels.get(101))!.reel;
+			}
 		}
 		const all = await idb.cache.recapReels.getAll();
 		const rows = all.filter((row) => !row.year);
@@ -97,13 +108,29 @@ describe("saveRecapReels", () => {
 		const row = rows.find((row) => row.gid === 110)!;
 		assert.strictEqual(row.season, season);
 		assert.isAbove(row.reel.plays.length, 10);
-		// The whole game kept with it, slim and packed: its plays shown as they
-		// happened in it (see common/recapGame.ts).
+		// (Only the reel: the whole game is three times its size.)
+		assert.isUndefined(row.game);
+
+		// The nights gone put their games' stories away, packed, the same
+		// plays in them - all but last season's, which had none.
+		const stories = await idb.cache.gameStories.getAll();
 		assert.deepEqual(
-			JSON.parse(await decompressSerialized(row.game!)),
-			JSON.parse(JSON.stringify(slimGame(result.playByPlay))),
+			stories.map((story) => [story.gid, story.day]),
+			[
+				[101, 1],
+				[102, 2],
+				[103, 3],
+			],
 		);
-		assert.isBelow(row.game!.length, JSON.stringify(row.reel).length * 2);
+		const story = (await storyOf(101))!;
+		assert.strictEqual(stories[0]!.numPlays, story.reel.plays.length);
+		assert.strictEqual(JSON.stringify(story.reel), JSON.stringify(first));
+		assert.isBelow(stories[0]!.packed.length, 10_000);
+		// The whole story, not what the plays of the year kept of the game; a
+		// recent night's still its own.
+		assert.isTrue((await idb.cache.recapReels.get(year[0]!.gid))!.year);
+		assert.isAbove((await recapRowOf(year[0]!.gid))!.reel.plays.length, 10);
+		assert.strictEqual(await recapRowOf(110), row);
 
 		// Each team's best player is one of its stars: their best plays are in.
 		const pids = new Set(row.reel.plays.map((p) => p.pid));

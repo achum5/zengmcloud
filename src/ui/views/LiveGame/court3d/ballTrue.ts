@@ -403,7 +403,9 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 	const goAt = (t: number) => onWay(tl, way, t, bodyFor);
 	const stop = (s: Stop) => {
 		const was = stops.at(-1);
-		if (was && s.t - was.t < 1) {
+		// (At the same time, too, where that is since for ever: a game begins with
+		// the ball in an official's hands.)
+		if (was && (s.t === was.t || s.t - was.t < 1)) {
 			// (One end of a piece and the start of the next: what is said of it
 			// last - but on the floor either way.)
 			if (was.kept || s.t <= was.t) {

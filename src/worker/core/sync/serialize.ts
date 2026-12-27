@@ -157,7 +157,9 @@ const GZIP_PREFIX = "GZ1:";
 //   9: a year of daily progs ends with the regular season
 //      (p.dailyProgs.ends). A build before that runs it on to the end of the
 //      playoffs, so a league mate simming on one would slow everyone's down.
-export const SYNC_FORMAT = 9;
+//  10: games' stories (the gameStories store, DB 110). A build before that has
+//      no such store to put them in.
+export const SYNC_FORMAT = 10;
 
 const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
 

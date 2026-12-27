@@ -1,3 +1,4 @@
+import { recapRowOf } from "../core/game/gameStories.ts";
 import { topPlaysOf } from "../views/dailyScheduleHub.ts";
 import { prospectReport } from "../util/prospectReport.ts";
 import { standingsThrough } from "../util/standingsThrough.ts";
@@ -1524,6 +1525,7 @@ const deleteOldData = async (options: {
 			"headToHeads",
 			"liveGamePlayByPlay",
 			"recapReels",
+			"gameStories",
 			"teams",
 			"teamSeasons",
 			"teamStats",
@@ -1538,6 +1540,7 @@ const deleteOldData = async (options: {
 		// belong to.
 		tx.objectStore("liveGamePlayByPlay").clear();
 		tx.objectStore("recapReels").clear();
+		tx.objectStore("gameStories").clear();
 	}
 
 	if (options.teamHistory) {
@@ -8974,17 +8977,22 @@ const getEarlierNews = ({
 // the way a replay is. (`whole`: and the whole game, if the row kept it -
 // for each play shown as it happened in it; a recap that stages each play
 // from its own possession has no use for it.)
+// (`year`: only what the plays of the year kept of it - common/yearPlays.ts.)
 // (`scout`: its plays for its draft prospects' reports instead - see
 // collegeLevel/scouting.ts.)
 const getRecapFeed = async (
-	ask: number | { gid: number; whole?: boolean; scout?: boolean },
+	ask:
+		| number
+		| { gid: number; whole?: boolean; year?: boolean; scout?: boolean },
 ) => {
 	const {
 		gid,
 		whole = true,
+		year = false,
 		scout = false,
 	} = typeof ask === "number" ? { gid: ask } : ask;
-	const row = await idb.cache.recapReels.get(gid);
+	const row =
+		year || scout ? await idb.cache.recapReels.get(gid) : await recapRowOf(gid);
 	if (!row) {
 		return undefined;
 	}
@@ -9016,12 +9024,15 @@ const getNightlyRecap = async ({
 	season,
 	day,
 	college,
+	gid,
 }: {
 	season: number;
 	day: number;
 	// The college level's night (the college Daily Schedule's day).
 	college?: boolean;
-}) => nightlyRecap({ season, day, college });
+	// This game's with them, if its story stands alone.
+	gid?: number;
+}) => nightlyRecap({ season, day, college, gid });
 
 // A game's play-by-play (all of it, or some) with the box score it plays
 // into in 3D: as everyone looked that night, in the building as it was, under
@@ -9204,16 +9215,17 @@ const getLiveGameChat = async (gid: number) => {
 
 // Cheap existence check for a saved replay (used to decide whether to show the
 // "Watch replay" button) - avoids loading the whole play-by-play payload.
-// The night a game's story is told in (nightlyRecap.ts), if it still has one:
-// a night let go keeps only its plays of the year, no story.
+// The night a game's story is told in (nightlyRecap.ts), if it has one: a
+// recent night's, or one Auto-Save Stories kept.
 const gameStoryNight = async (
 	gid: number,
 ): Promise<{ season: number; day: number; college: boolean } | undefined> => {
 	if (__SPORT !== "basketball") {
 		return undefined;
 	}
-	const row = await idb.cache.recapReels.get(gid);
-	if (!row || row.year || (await getLiveGate())?.hidden.has(gid)) {
+	const reel = await idb.cache.recapReels.get(gid);
+	const row = reel && !reel.year ? reel : await idb.merged.gameStories.get(gid);
+	if (!row || (await getLiveGate())?.hidden.has(gid)) {
 		return undefined;
 	}
 	const college = isCollegeGid(gid);

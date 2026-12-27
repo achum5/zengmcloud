@@ -322,8 +322,9 @@ const storesByKey = {
 	],
 	newsFeedTransactions: ["events"],
 	newsFeedOther: ["events"],
-	// (With the recent nights' recap plays, which are small and pruned.)
-	games: ["games", "recapReels"],
+	// (With their stories and the recent nights' recap plays, a fifth of the
+	// box scores' size.)
+	games: ["games", "recapReels", "gameStories"],
 	// Split out from box scores: a saved replay is the full play-by-play of a
 	// game, they are written for every auto-replay team's games and never
 	// pruned, and they dwarf everything else in the file. A 45 MB handoff that
