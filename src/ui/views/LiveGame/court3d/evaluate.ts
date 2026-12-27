@@ -3038,10 +3038,19 @@ const keptLeg = (a: ArrayLike<number>, len: number, up: number): StepLeg => {
 	return leg;
 };
 
-// Hands up for the ball: from a moment before it leaves the passer (or
-// comes off the floor on its way) until it gets to him.
+// Hands up for the ball, on their way as it is on its: they come up TO it, from
+// about TARGET_FROM ms before it gets to him over TARGET_RAMP - each catch its
+// own, up to TARGET_OWN either way - and are there as it is, not thrown up as it
+// leaves the passer and held out stiff till it comes. (29 catches off film,
+// marked by eye: his hands a fifth of the way up 363 ms before the ball is in
+// them, half of them 297 to 462, and four fifths 132 before. Ours were all the
+// way up 500 before.) No sooner than TARGET_LEAD before it leaves the passer (or
+// comes off the floor on its way), and done TARGET_DONE before it is there.
 const TARGET_LEAD = 240;
-const TARGET_RAMP = 180;
+const TARGET_FROM = 470;
+const TARGET_RAMP = 420;
+const TARGET_OWN = 90;
+const TARGET_DONE = 50;
 const CHAIN_GAP = 20;
 const targetAt = (tl: CourtTimeline, pid: number, t: number): number => {
 	if (!plain && !touchesIt(tl, pid, t)) {
@@ -3094,7 +3103,15 @@ const targetAt = (tl: CourtTimeline, pid: number, t: number): number => {
 				was?.kind === "fly" && was.t1 >= tl.ball[j]!.t0 - CHAIN_GAP
 					? 0
 					: TARGET_LEAD;
-			const u = clamp01((t - tl.ball[j]!.t0 + lead) / TARGET_RAMP);
+			const own = hash01(pid, s.t1 / 1000);
+			const start = Math.max(
+				tl.ball[j]!.t0 - lead,
+				s.t1 - TARGET_FROM + TARGET_OWN * (2 * own - 1),
+			);
+			const u = clamp01(
+				(t - start) /
+					Math.max(1, Math.min(TARGET_RAMP, s.t1 - TARGET_DONE - start)),
+			);
 			return u * u * (3 - 2 * u);
 		}
 	}

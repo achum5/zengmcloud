@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2325,
+		date: "2026-12-27",
+		text: "Players about to be passed the ball in 3D games now bring their hands up to it as it gets to them, the way NBA players do. Before, they stuck both arms straight out more than half a second early and froze like that until it came.",
+	},
+	{
 		n: 2324,
 		date: "2026-12-27",
 		text: "Defenders away from the ball in 3D games now know whom they are guarding. They stand open between their man and the ball with their back to the basket, the way NBA players do, and glance over at their man instead of only staring at the ball. Teammates waiting for a pass stand open to the ball and the rim.",
