@@ -2895,7 +2895,8 @@ export const sizesHimUp = (
 				continue;
 			}
 			const on = ball.slice(first, j).findLast((x) => x.t0 <= q.t + 1) as
-				{ hand?: Hand } | undefined;
+				| { hand?: Hand }
+				| undefined;
 			put(
 				q.t,
 				q.t + ms,
@@ -4242,21 +4243,10 @@ export const stepTimeline = <T extends Stepped>(
 			// gets going, pulls up or turns, no faster than he goes - on from
 			// where he was stepped to, going as he was going.)
 			const putOn = (a: number, b: number) => {
-				// (Something of his about to start: there for it, stood, a beat
-				// before - as stepping has him, not arriving as it starts. And
-				// just over: still there a beat after, not off as it ends.)
+				// (After where the play has him, right up to what he does next: put
+				// where that has him a beat early, he stood still that beat and
+				// then ran on - 2026-12-27.)
 				const shot = withinShot(want, cut);
-				const target = (t: number, out: Pt): boolean => {
-					const due = shot.next(held, t);
-					const was = held.last(t);
-					return (
-						(due > t && due - t <= 2 * STEP_MS
-							? shot.want(due, out)
-							: was < t && t - was <= 2 * STEP_MS && !cut.hit(was, t)
-								? shot.want(was, out)
-								: false) || shot.want(t, out)
-					);
-				};
 				const dt = STEP_MS / 1000;
 				const last = samples.last;
 				const going = last && a - last.t <= STEP_MS + 1;
@@ -4266,14 +4256,14 @@ export const stepTimeline = <T extends Stepped>(
 				// (Where he wants to be this step and the next, each in its own.)
 				let W: Pt = { x: 0, y: 0 };
 				let T: Pt = { x: 0, y: 0 };
-				let hasT = target(a, T);
+				let hasT = shot.want(a, T);
 				for (let t = a; t <= b; t += STEP_MS) {
 					shot.from(t);
 					const next = W;
 					W = T;
 					T = next;
-					const hasW = cut.hit(t - STEP_MS, t) ? target(t, W) : hasT;
-					hasT = target(t + STEP_MS, T);
+					const hasW = cut.hit(t - STEP_MS, t) ? shot.want(t, W) : hasT;
+					hasT = shot.want(t + STEP_MS, T);
 					if (!hasW) {
 						p = undefined;
 						continue;
@@ -4310,8 +4300,11 @@ export const stepTimeline = <T extends Stepped>(
 						const due = shot.next(held, t) - t;
 						const settle =
 							due < ONTO_MS ? Math.max(dt, due / 1000 - dt) : SKIP_SETTLE;
-						let gx = wx + (W.x - p.x) / settle;
-						let gy = wy + (W.y - p.y) / settle;
+						// (What is left once he has gone this step with it, as follow
+						// has it: the whole of it, and he is a step ahead of the play
+						// all the way, and stands that step still as he gets there.)
+						let gx = wx + (W.x - wx * dt - p.x) / settle;
+						let gy = wy + (W.y - wy * dt - p.y) / settle;
 						const g = Math.hypot(gx, gy);
 						const top =
 							due < ONTO_MS

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2319,
+		date: "2026-12-27",
+		text: "Players in 3D games no longer freeze for a split second in the middle of a run and then jump ahead. A player who catches a pass on the run now slows down over his last steps and runs on out of it, instead of stopping dead on the spot.",
+	},
+	{
 		n: 2318,
 		date: "2026-12-27",
 		text: "In 3D games, a made shot no longer shoots across the court after it goes through the hoop. The ball drops out of the net, bounces and slows down the way a real one does, and the player taking it out goes and gets it where it really is.",
