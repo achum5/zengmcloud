@@ -822,6 +822,9 @@ export const handedOver = async (sofar: Staged): Promise<void> => {
 	if (!oks.every(Boolean) || !oneThreadHasIt(st, sofar)) {
 		return;
 	}
+	if (!parts.some((part) => lightened.has(part))) {
+		logLine("staging: the game is the court's own thread's, let go of here");
+	}
 	for (const tl of [sofar, ...parts]) {
 		if (!lightened.has(tl)) {
 			lighten(tl);
