@@ -3946,8 +3946,9 @@ const findDriveLaunch = (
 	if (clear) {
 		// Different defenders can cover both ends of the launch window.
 		// Probe at the time two runners closing at the speed cap need to
-		// cover one clearance radius. Refine and verify the full path.
-		const step = 1000 * CLOSE_NEAR / (2 * TOP_RUN);
+		// cover half a clearance radius so a narrow split between
+		// rotations is less likely to fall between probes.
+		const step = 1000 * CLOSE_NEAR / (4 * TOP_RUN);
 		// Search away from the preferred time in either direction.
 		const probe = (t: number) => start > limit ? Math.min(start, t + step) : Math.max(start, t - step);
 		lo = probe(hi);

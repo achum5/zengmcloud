@@ -5204,6 +5204,28 @@ for (const exit of [0, 4.8, 5.7]) {
 			}
 		}
 		assert.strictEqual(throughDrives(pressure), 0);
+		if (exit === 5.7) {
+			// Move the second rotation closer. The previous split still
+			// clears both defenders, but the launch window is narrower.
+			const inside = structuredClone(help);
+			inside.start.x = inside.moves[0]!.from.x = inside.moves[0]!.to.x = help.start.x + 2.2;
+			const narrow = create();
+			narrow.moves[0]!.t0 = move.t0 + 50;
+			const lane = new Map([[1, narrow], [2, defender], [3, inside]]);
+			assert.strictEqual(throughDrives(lane), 1);
+			const burst = narrow.moves[0]!;
+			assert.strictEqual(burst.t1, move.t1);
+			assert.strictEqual(burst.v1, exit);
+			assert.isAtLeast(runShape(26, (burst.t1 - burst.t0) / 1000, 0, exit).vc, 11 - 1e-6);
+			for (let t = crossing - 600; t <= crossing + 600; t++) {
+				const a = spotAt(narrow, t);
+				for (const guard of [defender, inside]) {
+					const b = spotAt(guard, t);
+					assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+				}
+			}
+			assert.strictEqual(throughDrives(lane), 0);
+		}
 		// With possession starting after the early launch, the same gap remains.
 		const late = create();
 		late.moves[0]!.t0 = move.t0 + 50;
