@@ -1725,8 +1725,13 @@ describe("on through the catch", () => {
 					// Borrow from the final run without moving takeoff or
 					// losing the cut pace, with either endpoint encoding.
 					// Possession can pin a launch from rest just as tightly.
-					for (const [cut, initial] of [[1050, v0], [1100, v0], [1050, 0]] as const) {
+					for (const [cut, initial, start] of [
+						[1050, v0, 500], [1100, v0, 500], [1050, 0, 500],
+						// The shorter clock leaves a fit between traffic probes.
+						[1050, v0, 630],
+					] as const) {
 						ball[0]!.t0 = initial ? 0 : 500;
+						split[0]!.t0 = start;
 						split[0]!.v0 = initial;
 						split[0]!.t1 = cut;
 						split[1]!.t0 = cut;
@@ -1736,7 +1741,7 @@ describe("on through the catch", () => {
 						assert.deepEqual(partial, fit(marked));
 						const [lead, stride] = partial;
 						assert.strictEqual(lead!.v0, initial);
-						assert.strictEqual(lead!.t0, 500);
+						assert.strictEqual(lead!.t0, start);
 						assert.strictEqual(lead!.t1, stride!.t0);
 						assert.strictEqual(stride!.t1, 1830);
 						assert.strictEqual(lead!.v1, v0);

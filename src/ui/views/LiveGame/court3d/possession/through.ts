@@ -3378,10 +3378,15 @@ export const throughJumpers = (
 						const latest = Math.min(lead.earliest, ball[b + 1]!.t0,
 							off - 1000 * len(drive) / TOP_RUN);
 						if (latest > drive.t0) {
-							const launch = findDriveLaunch(len(drive), approach.v0, vd, off,
+							// Two compressed ramps can fit between traffic probes.
+							// Retry at playback resolution only if coarse sampling fails.
+							const entry = approach.v0;
+							const search = (step?: number) => findDriveLaunch(len(drive), entry, vd, off,
 								latest, drive.t0, t0 =>
 									lead.fitClear(t0, tracks) !== undefined &&
-									driveStrideClear(tracks, tr, { ...approach, t0, t1: off, v1: vd }));
+									driveStrideClear(tracks, tr, { ...approach, t0, t1: off, v1: vd }),
+								runShape, step);
+							const launch = search() ?? search(1);
 							if (launch !== undefined) {
 								drive.t0 = launch;
 							}
@@ -3967,6 +3972,7 @@ const findDriveLaunch = (
 	distance: number, entry: number, exit: number, off: number,
 	start: number, limit: number, clear?: (t: number) => boolean,
 	shape = runShape,
+	probeMs?: number,
 ) => {
 	const fits = (t: number) => {
 		const trial = shape(distance, (off - t) / 1000, entry, exit);
@@ -3980,7 +3986,7 @@ const findDriveLaunch = (
 		// Probe at the time two runners closing at the speed cap need to
 		// cover half a clearance radius so a narrow split between
 		// rotations is less likely to fall between probes.
-		const step = 1000 * CLOSE_NEAR / (4 * TOP_RUN);
+		const step = probeMs ?? 1000 * CLOSE_NEAR / (4 * TOP_RUN);
 		// Search away from the preferred time in either direction.
 		const probe = (t: number) => start > limit ? Math.min(start, t + step) : Math.max(start, t - step);
 		lo = probe(hi);
