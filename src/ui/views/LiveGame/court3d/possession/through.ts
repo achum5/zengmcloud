@@ -4593,7 +4593,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					const v0 = speeds[q] || (o.v0 ?? 0);
 					const v1 = speeds[q + 1] || (o.v1 ?? 0);
 					const shape = runShape(len(o), (o.t1 - o.t0 - savings[q]!) / 1000, v0, v1);
-					if (m.v0 || carry || pickupSpeed) {
+					// A preset pickup constrains peak pace just like one we join here.
+					if (m.v0 || carry || fitsPickup) {
 						const original = runShape(len(o), (o.t1 - o.t0) / 1000, o.v0, o.v1);
 						originalPeak = Math.max(originalPeak, original.vc);
 						fittedPeak = Math.max(fittedPeak, shape.vc);

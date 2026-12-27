@@ -5948,3 +5948,20 @@ test("a peak speed veto preserves the original cut into a clear pickup", () => {
 	assert.strictEqual(throughDrives(new Map([[1, blocked], [2, help]])), 0);
 	assert.deepEqual(blocked.moves, before);
 });
+
+test("a preset pickup cannot bypass the peak speed check on a drive from rest", () => {
+	for (const exit of [undefined, 5.7]) {
+		const drive = track([
+			{ ...run(0, 1000, 42, 32), anim: "dribble", v0: 0, v1: 4.8 },
+			{ ...run(1000, 2200, 32, 22), anim: "dribble", v0: 4.8, v1: exit },
+			{ ...run(2200, 3200, 22, 16), anim: "dribble", steady: true, v0: 5.7, v1: 4.8 },
+		]);
+		const expected = structuredClone(drive.moves);
+		expected[1]!.v1 = 5.7;
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), exit === undefined ? 1 : 0);
+		assert.deepEqual(drive.moves, expected);
+		assert.strictEqual(throughDrives(tracks), 0);
+		assert.deepEqual(drive.moves, expected);
+	}
+});
