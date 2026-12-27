@@ -112,6 +112,18 @@ export const makeSpare = <K extends Listed>() => {
 	};
 };
 
+// LET GO OF NOW, not at the page's next clean-up: what came with a frame, once
+// it is read. New memory each frame, half a MB and more of it on a slow screen,
+// and a clean-up only every half a minute or so: some 100 MB of them had built
+// up by then on the page (2026-12-27). (A browser without the means keeps them
+// till its clean-up, as before.)
+export const doneWith = (what: unknown) => {
+	const buffer = ArrayBuffer.isView(what) ? what.buffer : what;
+	if (buffer instanceof ArrayBuffer && buffer.byteLength > 0) {
+		(buffer as { transfer?: (bytes: number) => ArrayBuffer }).transfer?.(0);
+	}
+};
+
 export type OnScreen = {
 	here: CardHere;
 	frame: (f: CardFrame, says: CourtSays[]) => void;
@@ -283,9 +295,13 @@ export const makeOnScreen = (
 	const letGo = (k: Kept) => {
 		k.ready = false;
 		k.work = 0;
+		for (const x of k.big) {
+			doneWith(x);
+		}
 		k.big = [];
 		k.says = [];
 		if (k.words.i.length * 4 > ROOM_MOST_BYTES * 1.5) {
+			doneWith(k.words.i);
 			k.words = wordsOn(new ArrayBuffer(ROOM_BYTES));
 		}
 		spare.give(k);
@@ -459,6 +475,7 @@ export const makeOnScreen = (
 			// the rest of the page's memory.)
 			if (!long) {
 				k.words.i.set(new Int32Array(f.words, 0, f.n));
+				doneWith(f.words);
 			}
 			tally.bytes += f.n * 4;
 			for (const x of f.big) {
