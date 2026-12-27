@@ -4806,8 +4806,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						const a = legs[q - 1]!;
 						const b = legs[q]!;
 						if (a.v1 === undefined && b.v0 === undefined) {
-							speeds[q] = Math.min(speeds[q]!,
-								moveShape(a, len(a)).vc, moveShape(b, len(b)).vc);
+							// Reserve the braking stride's pickup speed before
+							// choosing the cut, even if only the pickup marked it.
+							const exitPeak = q === legs.length - 1 && pickupSpeed
+								? runShape(len(b), (b.t1 - b.t0) / 1000, 0, pickupSpeed).vc
+								: Infinity;
+							speeds[q] = Math.min(
+								speeds[q]!, moveShape(a, len(a)).vc, moveShape(b, len(b)).vc, exitPeak,
+							);
 						}
 					}
 					const clear = legs.slice(first).every((leg, offset) => {

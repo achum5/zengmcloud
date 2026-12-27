@@ -6017,6 +6017,8 @@ test("straight pickup fallback respects both original stride peaks", () => {
 	help.team = 1;
 	help.pid = 2;
 	const blocked = structuredClone(drive);
+	const preset = structuredClone(drive);
+	preset.moves[1]!.v1 = 5.7;
 	const tracks = new Map([[1, drive], [2, help]]);
 	assert.strictEqual(throughDrives(tracks), 1);
 	const [first, last] = drive.moves;
@@ -6033,6 +6035,11 @@ test("straight pickup fallback respects both original stride peaks", () => {
 		const b = spotAt(help, t);
 		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
 	}
+	tracks.set(1, preset);
+	assert.strictEqual(throughDrives(tracks), 1);
+	assert.deepEqual(preset.moves, drive.moves);
+	assert.isAtMost(first!.v1!, runShape(10, 1.5, 0, 5.7).vc);
+	assert.strictEqual(throughDrives(tracks), 0);
 	const x = spotAt(drive, 2200).x;
 	const rotation = track([{
 		...run(1600, 2800, x, x), anim: "shuffle",
