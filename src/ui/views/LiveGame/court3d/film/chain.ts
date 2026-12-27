@@ -803,7 +803,8 @@ export const turnedAt = ({ turn, t0, n }: FilmChain, t: number): number => {
 	const x = Math.max(0, Math.min(n - 1, (t - t0) / FILM_MS));
 	const i = Math.floor(x);
 	const f = x - i;
-	const at = (j: number) => turn[Math.max(0, Math.min(n - 1, j))]! * TURN_ONE;
+	const last = turn.length - 1;
+	const at = (j: number) => turn[Math.max(0, Math.min(last, j))]! * TURN_ONE;
 	const b = at(i);
 	if (f === 0) {
 		return b;

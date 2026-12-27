@@ -7536,11 +7536,11 @@ const steppingAt = (tr: Track, t: number): boolean => {
 	}
 	const g = Math.floor(t / STEP_GRID) * STEP_GRID;
 	let last = g;
-	while (!fastAsideAt(tr, last)) {
+	while (last > g - STEP_HOLD_MS && !fastAsideAt(tr, last)) {
 		last -= STEP_GRID;
-		if (last <= g - STEP_HOLD_MS) {
-			return false;
-		}
+	}
+	if (!(last > g - STEP_HOLD_MS)) {
+		return false;
 	}
 	for (
 		let next = g + STEP_GRID;
@@ -17254,7 +17254,7 @@ const legsLong = (inches: number): number => {
 };
 // (Two parts' film, the one on from the other at `at`: he goes on from the one
 // stretch into the next as from any other.)
-const chainsOver = (
+export const chainsOver = (
 	before: FilmChain[],
 	after: FilmChain[],
 	at: number,
@@ -17271,7 +17271,9 @@ const chainsOver = (
 	const out: FilmChain = {
 		...a,
 		to: b.to,
-		n: b.n + by,
+		// (So many frames, whole: up to the other's last, wherever between two of
+		// the first one's that is.)
+		n: Math.ceil(b.n + by),
 		at: a.at.slice(0, has),
 		film: a.film.slice(0, has),
 	};
