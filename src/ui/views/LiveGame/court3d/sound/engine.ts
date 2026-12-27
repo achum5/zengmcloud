@@ -164,6 +164,8 @@ const SWELL_LOUD = -22;
 const SWELL_PAN = 0.95;
 // A sound cut short (see Heard's lasts) dies away over this long (s).
 const CUT_FADE = 0.03;
+// (A crowd's, where the picture cuts to another moment, over this long.)
+const CROWD_CUT_FADE = 0.2;
 
 // THE CROWD AS LOUD AS ITS LEVEL (0 to 1): evenly in dB from its quietest
 // up, by as much as a broadcast's is - play already loud, a basket some 3 dB
@@ -613,8 +615,9 @@ export class GameSound {
 		let keep: number | undefined;
 		if (lasts > 0 && lasts < sounds) {
 			// (Cut short where it ends - a squeak with the slide.)
-			keep = Math.max(CUT_FADE, lasts);
-			g.gain.setValueAtTime(g.gain.value, start + keep - CUT_FADE);
+			const fade = swell ? CROWD_CUT_FADE : CUT_FADE;
+			keep = Math.max(fade, lasts);
+			g.gain.setValueAtTime(g.gain.value, start + keep - fade);
 			g.gain.linearRampToValueAtTime(0, start + keep);
 		} else if (pace > 1.01 && sounds > LASTS_FROM) {
 			// (Faster than real time, one that lasts dies away within its

@@ -872,6 +872,34 @@ const CHAIR_LOWER = pose({
 	wide: 0.46,
 	plant: 0.5,
 });
+// Set to go up for the tip (see tipSet, tip).
+const TIP_READY = pose({
+	hipN: 30,
+	kneeN: 40,
+	hipF: 12,
+	kneeF: 40,
+	shN: 2,
+	elN: 52,
+	abN: 10,
+	shF: 12,
+	elF: 34,
+	abF: 20,
+	lean: 13,
+	nod: -14,
+	wide: 0.55,
+});
+// The official's, the ball up on his palm (see toss).
+const TOSS_UP = {
+	shN: 104,
+	elN: 108,
+	abN: 6,
+	wrN: 60,
+	shF: 174,
+	elF: 2,
+	abF: 6,
+	lean: 1,
+	nod: -6,
+};
 // (Up off the one foot, his other knee brought up: see passDump.)
 const DUMP_LEGS = { hipN: 78, kneeN: 92, hipF: -10, kneeF: 22, toe: 1 };
 const P = made(() => ({
@@ -8218,174 +8246,195 @@ export const ANIMS = animsMade(() => ({
 			[1, P.hold],
 		],
 	},
-	// THE TIP. Down in his legs under the toss, his arms swung back, then up
-	// off both feet with them: his tipping hand straight up to meet the ball
-	// at the top of his jump (see tap in evaluate.ts), his other arm out and
-	// down for his balance - and a flick of the wrist on it, and down.
+	// THE TIP, off three of them on film. Side on to the other man, the
+	// shoulder of his tipping hand to the ball: a dip as it leaves the
+	// official's hand, his arms back with it, and up off both feet - that arm
+	// all the way up and across to it (see tap in evaluate.ts), that shoulder
+	// up over the other; his other arm swung out at his side at the height of
+	// his shoulder for his balance, his back leg trailing, eyes up on it. The
+	// ball batted on back, his hand after it, and down in his legs. (Off the
+	// floor .19 of the way in, at the top at .49, down at .8: see director.ts
+	// TIP_LOADS.)
 	tip: {
 		kind: "act",
-		n: 11,
+		n: 14,
 		keys: [
+			[0, TIP_READY],
 			[
-				0,
+				0.1,
 				pose({
-					hipN: 26,
-					kneeN: 56,
-					hipF: 26,
-					kneeF: 58,
-					shN: -20,
-					elN: 16,
-					shF: -20,
-					elF: 16,
-					abN: 10,
-					abF: 10,
-					lean: 10,
-					toe: 0.2,
+					hipN: 50,
+					kneeN: 78,
+					hipF: 38,
+					kneeF: 84,
+					shN: -34,
+					elN: 34,
+					abN: 14,
+					shF: -30,
+					elF: 30,
+					abF: 22,
+					lean: 27,
+					nod: -30,
+					wide: 0.5,
 				}),
 			],
 			[
-				0.22,
+				0.19,
 				pose({
 					hipN: 6,
-					kneeN: 22,
-					hipF: 8,
-					kneeF: 26,
-					shN: 34,
-					elN: 18,
-					abN: 48,
-					shF: 26,
-					elF: 18,
-					abF: 48,
-					lean: 3,
-					toe: 0.9,
-				}),
-			],
-			[
-				0.29,
-				pose({
-					hipN: 2,
-					kneeN: 16,
-					hipF: 8,
-					kneeF: 25,
-					shN: 96,
-					elN: 26,
-					abN: 74,
-					shF: 24,
-					elF: 20,
-					abF: 46,
-					lean: 1,
-					toe: 1,
-				}),
-			],
-			[
-				0.36,
-				pose({
-					hipN: -2,
-					kneeN: 12,
-					hipF: 8,
-					kneeF: 24,
-					shN: 150,
-					elN: 24,
-					abN: 26,
-					shF: 22,
-					elF: 22,
-					abF: 44,
-					lean: 0,
-					toe: 1,
-				}),
-			],
-			[
-				0.46,
-				pose({
-					hipN: -4,
-					kneeN: 8,
-					hipF: 10,
-					kneeF: 26,
-					shN: 176,
-					elN: 2,
-					wrN: 24,
-					shF: 18,
-					elF: 24,
-					abF: 30,
-					lean: -2,
-					toe: 1,
-				}),
-			],
-			[
-				0.56,
-				pose({
-					hipN: -4,
-					kneeN: 8,
-					hipF: 10,
-					kneeF: 26,
-					shN: 172,
-					elN: 4,
-					wrN: -34,
-					shF: 18,
-					elF: 24,
-					abF: 30,
-					lean: -2,
-					toe: 1,
-				}),
-			],
-			[
-				0.68,
-				pose({
-					hipN: -2,
 					kneeN: 14,
-					hipF: 10,
-					kneeF: 28,
-					shN: 112,
-					elN: 26,
-					abN: 72,
-					shF: 18,
-					elF: 22,
-					abF: 34,
+					hipF: 0,
+					kneeF: 18,
+					shN: 62,
+					elN: 58,
+					abN: 16,
+					shF: 40,
+					elF: 40,
+					abF: 40,
+					lean: 6,
+					nod: -30,
+					wide: 0.4,
+					toe: 1,
+				}),
+			],
+			[
+				0.3,
+				pose({
+					hipN: 6,
+					kneeN: 14,
+					hipF: -8,
+					kneeF: 34,
+					shN: 142,
+					elN: 30,
+					abN: 10,
+					shF: 44,
+					elF: 34,
+					abF: 66,
+					lean: 0,
+					tilt: 6,
+					nod: -30,
+					wide: 0.35,
+					toe: 1,
+				}),
+			],
+			[
+				0.44,
+				pose({
+					hipN: 4,
+					kneeN: 12,
+					hipF: -16,
+					kneeF: 50,
+					shN: 176,
+					elN: 0,
+					wrN: 26,
+					shF: 30,
+					elF: 26,
+					abF: 78,
+					lean: -4,
+					tilt: 12,
+					nod: -28,
+					wide: 0.35,
+					toe: 1,
+				}),
+			],
+			[
+				0.52,
+				pose({
+					hipN: 4,
+					kneeN: 14,
+					hipF: -16,
+					kneeF: 52,
+					shN: 170,
+					elN: 6,
+					wrN: -40,
+					shF: 26,
+					elF: 26,
+					abF: 76,
+					lean: -4,
+					tilt: 11,
+					nod: -24,
+					wide: 0.35,
+					toe: 1,
+				}),
+			],
+			[
+				0.66,
+				pose({
+					hipN: 10,
+					kneeN: 22,
+					hipF: -4,
+					kneeF: 36,
+					shN: 118,
+					elN: 34,
+					abN: 14,
+					wrN: -20,
+					shF: 22,
+					elF: 34,
+					abF: 58,
 					lean: 2,
+					tilt: 4,
+					wide: 0.4,
 					toe: 0.8,
 				}),
 			],
 			[
 				0.8,
 				pose({
-					hipN: 0,
-					kneeN: 22,
-					hipF: 10,
-					kneeF: 30,
-					shN: 30,
-					elN: 22,
-					abN: 34,
-					shF: 16,
-					elF: 22,
-					abF: 30,
-					lean: 4,
-					toe: 0.6,
+					hipN: 18,
+					kneeN: 30,
+					hipF: 14,
+					kneeF: 34,
+					shN: 58,
+					elN: 50,
+					abN: 18,
+					shF: 20,
+					elF: 44,
+					abF: 38,
+					lean: 9,
+					wide: 0.5,
+					toe: 0.4,
+				}),
+			],
+			[
+				0.9,
+				pose({
+					hipN: 34,
+					kneeN: 56,
+					hipF: 32,
+					kneeF: 60,
+					shN: 24,
+					elN: 58,
+					abN: 18,
+					shF: 14,
+					elF: 52,
+					abF: 24,
+					lean: 18,
+					wide: 0.55,
 				}),
 			],
 			[1, P.land],
 		],
 	},
-	// Set for the tip, waiting on the toss: down in his legs, square to the
-	// other man, his arms loose and hanging, eyes up on the ball.
+	// Set for the tip, waiting on the toss: a little down in his legs, the foot
+	// of his tipping side up by the line, that arm bent at his waist, the other
+	// a hand out toward the man across from him, his eyes on the ball.
 	tipSet: {
 		kind: "loop",
-		n: 2,
-		fps: 0.8,
-		pose: (i) =>
-			pose({
-				hipN: 18 + i * 3,
-				kneeN: 38 + i * 4,
-				hipF: 20 + i * 3,
-				kneeF: 40 + i * 4,
-				shN: -6,
-				elN: 14,
-				shF: -6,
-				elF: 14,
-				abN: 14,
-				abF: 14,
-				lean: 5,
-				wide: 0.55,
-			}),
+		n: 4,
+		fps: 1.1,
+		pose: (i) => {
+			const a = (i / 4) * Math.PI * 2;
+			const down = Math.sin(a);
+			return {
+				...TIP_READY,
+				hipN: TIP_READY.hipN + 3 * down,
+				kneeN: TIP_READY.kneeN + 5 * down,
+				hipF: TIP_READY.hipF + 3 * down,
+				kneeF: TIP_READY.kneeF + 5 * down,
+				elN: TIP_READY.elN + 5 * Math.cos(a),
+				shF: TIP_READY.shF + 4 * Math.cos(a),
+			};
+		},
 	},
 	// A tip-in: up at it off both feet, the hand on it straight up, and a
 	// flick of it on at the rim (a block's old keys - see block).
@@ -12804,16 +12853,32 @@ export const ANIMS = animsMade(() => ({
 			});
 		},
 	},
-	// The jump ball: held out between the two of them, then thrown up.
+	// THE JUMP BALL, thrown up as NBA officials do: out of both hands up onto
+	// his palm beside his head, his other arm straight up over him, held so
+	// most of a second - a little give, and straight up off his fingers, his
+	// arm on up after it; then both of them down, and his head out of the way
+	// of theirs. (In seconds, it leaving his hand 1.3 in: see officials.ts
+	// TOSS_WIND.)
 	toss: {
 		kind: "act",
-		n: 6,
-		keys: [
-			[0, pose({ shN: 58, elN: 34, shF: 58, elF: 34, abN: 4, abF: 4 })],
-			[0.35, pose({ shN: 70, elN: 26, shF: 60, elF: 30, abN: 4, abF: 4 })],
-			[0.6, pose({ shN: 168, elN: 2, shF: 40, elF: 30, lean: -4 })],
-			[1, pose({ shN: 150, elN: 10, shF: 24, elF: 26, lean: -2 })],
-		],
+		n: 14,
+		keys: (
+			[
+				[0, { shN: 26, elN: 92, abN: 6, shF: 26, elF: 92, abF: 6 }],
+				[0.25, { shN: 48, elN: 118, abN: 14, wrN: 40, shF: 96, elF: 40 }],
+				[0.5, TOSS_UP],
+				[1, { ...TOSS_UP, shN: 107 }],
+				[1.16, { ...TOSS_UP, shN: 90, elN: 114, lean: 4 }],
+				[1.3, { ...TOSS_UP, shN: 146, elN: 36, wrN: 30, lean: 0 }],
+				[1.4, { ...TOSS_UP, shN: 174, elN: 4, wrN: 4, lean: -2 }],
+				[1.62, { ...TOSS_UP, shN: 168, elN: 12, wrN: -10, shF: 150, elF: 30 }],
+				[
+					1.85,
+					{ shN: 60, elN: 84, abN: 12, shF: 52, elF: 92, abF: 12, lean: 8 },
+				],
+				[2, { shN: 14, elN: 34, abN: 6, shF: 12, elF: 34, abF: 6, lean: 3 }],
+			] as const
+		).map(([at, q]): [number, Pose] => [at / 2, pose(q)]),
 	},
 
 	// Stood with his hands behind him, one holding the other's wrist.
@@ -16351,7 +16416,7 @@ const HANGS: Partial<Record<AnimName, [number, number, number?]>> = {
 	board: [16, 14],
 	boardOne: [16, 14],
 	boardHigh: [16, 14],
-	tip: [18, 12],
+	tip: [0, 12],
 	block: [18, 16],
 	tipShot: [18, 16],
 	blockSwat: [18, 16],
@@ -17399,7 +17464,7 @@ export const overheadHeights = (
 };
 
 // A raised arm's cartoon stretch, over its own length (see stretchOf).
-const STRETCH = 0.16;
+export const STRETCH = 0.16;
 
 // How high he reaches standing, arms straight up - shoulders, arms at a
 // raised arm's stretch, hand (feet).
@@ -21398,6 +21463,7 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	dunk360: "two",
 	hook: "palm",
 	hookSky: "palm",
+	toss: "palm",
 	reverseLayup: "palm",
 	boardOne: "rip",
 	passPush: "push",
