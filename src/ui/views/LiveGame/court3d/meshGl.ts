@@ -37,6 +37,7 @@ import {
 	MESH_SHELLS,
 	meshRig,
 	NECK,
+	SHORTS,
 	rgb,
 	TAPE,
 	TAPE_RGB,
@@ -47,6 +48,7 @@ import {
 	UPPER,
 } from "./sculpt.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
+import { OWN_GARB, OWN_KIT } from "./ownKit.ts";
 import { STAFF_GARB, staffOpt } from "./staffWear.ts";
 import { STREET_BOTTOM_GARB, STREET_CODE, streetOpt } from "./streetWear.ts";
 
@@ -193,6 +195,15 @@ void main() {
 	);
 }`;
 
+// A SPORT'S OWN UNIFORM (see ownKit.ts; nothing of it in a basketball
+// build's program): its garments painted its own way; what of his trunk
+// shows at its neck and its sleeves, his skin.
+const OWN_PAINTS = OWN_KIT
+	? `if (staff == 0 && staffA > 0.5 && garb >= ${OWN_GARB.top} && ownKit(k, wornRest / uP[MISC].w)) {
+	} else if (staff == 0 && staffA > 0.5 && garb < 0 && (k == ${NECK_K} || mKind(mi) == ${TORSO} || mKind(mi) == ${SHORTS})) {
+		ink = uP[C_SKIN].rgb;
+	} else `
+	: "";
 // What a point of the mesh is painted, and how it is lit - here, and in the
 // game drawn all in one picture (see gpu/men.ts). (After the sculptor's
 // head and shared paint - see sculptGl.ts.)
@@ -482,7 +493,7 @@ void handPaint(vec4 face, int side) {
 		cloth = on > 0.5;
 	}
 }
-float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
+${OWN_KIT ? OWN_KIT.glsl({ f1, arms: [UPPER_R_K, UPPER_L_K] }) : ""}float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	along = 0.0;
 	int mi;
 	// (Which garment of his uniform, and how far from its open edges - see
@@ -548,7 +559,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 #endif
 	Hit h = Hit(0.0, 0.0, 0.0, 0.0, 1.0, clamp(along, 0.0, 1.0), 1.0);
 	float group = uMK[mi * 2 + 1].w;
-	paint(
+	${OWN_PAINTS}paint(
 		vec4(1.0, group, float(mKind(mi)), mSide(mi)),
 		h,
 		P,
@@ -1064,6 +1075,8 @@ const lifts = new Float32Array(MESH_LIFT);
 // (Or, in his uniform made as cloth, that he is - see sculptGl.ts
 // kitCloth.)
 export const KIT_CLOTH_OPT: readonly number[] = [0, 0, 0, 1];
+// (And in a sport's own uniform - see ownKit.ts.)
+export const OWN_KIT_OPT: readonly number[] = [0, 0, 1, 0];
 const CUTS = { bald: 1, long: 2, big: 3 } as const;
 export const meshFaceOf = (look: Look, faced: boolean) => {
 	const ft = look.faceTex ?? look.head?.tex;

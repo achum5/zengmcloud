@@ -21,12 +21,17 @@
 #
 #   blender -b --factory-startup --python tools/court3d-body/staffwear.py -- \
 #     out/staff.npz src/ui/views/LiveGame/court3d/bodyMesh.data.ts \
-#     src/ui/views/LiveGame/court3d/staffMesh.data.ts
+#     src/ui/views/LiveGame/court3d/staffMesh.data.ts [spec.py]
+#
+# (Another set of clothes made the same way - a sport's own uniform: see
+# tools/court3d-football/gearwear.py - says in spec.py what is in it: any of
+# the names in SPEC below, in place of theirs.)
 import base64
 import json
 import math
 import os
 import re
+import runpy
 import sys
 
 import bpy  # noqa: F401 (mathutils comes with it)
@@ -48,12 +53,42 @@ Z = np.load(NPZ)
 HAVE = [str(n) for n in Z["names"]]
 # The garments, in this order (their bits in `hide`), and what each outfit
 # is made of (see meshBody.ts STAFF_WEAR).
-GARMENTS = ["trousers", "refShirt", "jacket", "collar", "quarterZip"]
-OUTFITS = {
-	"ref": ["trousers", "refShirt"],
-	"suit": ["trousers", "jacket", "collar"],
-	"quarterZip": ["trousers", "quarterZip"],
+SPEC = {
+	"GARMENTS": ["trousers", "refShirt", "jacket", "collar", "quarterZip"],
+	"OUTFITS": {
+		"ref": ["trousers", "refShirt"],
+		"suit": ["trousers", "jacket", "collar"],
+		"quarterZip": ["trousers", "quarterZip"],
+	},
+	# (Which of them is his legs', and which goes in under its waistband.)
+	"LEGS": "trousers",
+	"TUCKED": "refShirt",
+	# What each goes over: the body's kinds it can hide.
+	"UNDER": {
+		"trousers": {"torso", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"},
+		"refShirt": {"torso", "upperR", "upperL"},
+		"jacket": {"torso", "upperR", "upperL", "foreR", "foreL"},
+		"collar": set(),
+		"quarterZip": {"torso", "upperR", "upperL", "foreR", "foreL"},
+	},
+	# (All of a face of him this far under it, hidden: see below.)
+	"UNDER_IN": 0.01,
+	# Its own way of holding a garment's points, or of marking them for the
+	# paint (name, Z, W or None): what it gives back in place of what is
+	# worked out here (None, that).
+	"hold": lambda name, Z, W, B: None,
+	"mark": lambda name, Z, B: None,
+	"NAME": "STAFF_DATA",
+	"SAYS": (
+		"// THE OFFICIALS' AND THE COACHES' CLOTHES, BAKED by\n"
+		"// tools/court3d-body/staffwear.py - made in Blender as cloth by staff.py, on\n"
+		"// the players' body as baked (bodyMesh.data.ts: its points and faces so\n"
+		"// many, as `body` has them). Do not edit: bake it again.\n"
+	),
 }
+if len(argv) > 3:
+	SPEC.update({k: v for k, v in runpy.run_path(argv[3]).items() if k in SPEC})
+GARMENTS, OUTFITS, LEGS, TUCKED = (SPEC[k] for k in ("GARMENTS", "OUTFITS", "LEGS", "TUCKED"))
 for g in GARMENTS:
 	assert g in HAVE, f"{g} not in {NPZ}: make them all (staff.py, no ONLY)"
 BONES = B.BONES
@@ -101,12 +136,12 @@ for name in GARMENTS:
 				mine[v, LEG_TO.get(b, b)] += wc * wb
 	skin /= skin.sum(axis=1, keepdims=True)
 	mine /= mine.sum(axis=1, keepdims=True)
-	if name == "trousers":
+	if name == LEGS:
 		own = smooth((Z[name + "_made"][:, 2] - (BAND_U - BAND_OWN[0])) / (BAND_OWN[0] - BAND_OWN[1]))
 		W = own[:, None] * mine + (1 - own)[:, None] * skin
 	else:
 		W = mine
-	even = smooth((dist - EDGE_SKIN[0]) / (EDGE_SKIN[1] - EDGE_SKIN[0])) if name != "trousers" else np.ones(len(V))
+	even = smooth((dist - EDGE_SKIN[0]) / (EDGE_SKIN[1] - EDGE_SKIN[0])) if name != LEGS else np.ones(len(V))
 	nb = [set() for _ in V]
 	for t in T:
 		for k in range(3):
@@ -115,13 +150,14 @@ for name in GARMENTS:
 	for _ in range(EVEN[0]):
 		mean = np.stack([W[x].mean(axis=0) for x in nb])
 		W += (EVEN[1] * even)[:, None] * (mean - W)
-	HOLD[name] = W
-jv, tv = Z["refShirt_V"], Z["trousers_V"]
-ju = Z["refShirt_made"][:, 2]
+	own_way = SPEC["hold"](name, Z, W, B)
+	HOLD[name] = W if own_way is None else own_way
+jv, tv = Z[TUCKED + "_V"], Z[LEGS + "_V"]
+ju = Z[TUCKED + "_made"][:, 2]
 for v in np.where(ju < BAND_U + TUCK_AS)[0]:
 	k = smooth((BAND_U + TUCK_AS - ju[v]) / TUCK_AS)
 	near = int(((tv - jv[v]) ** 2).sum(axis=1).argmin())
-	HOLD["refShirt"][v] += k * (HOLD["trousers"][near] - HOLD["refShirt"][v])
+	HOLD[TUCKED][v] += k * (HOLD[LEGS][near] - HOLD[TUCKED][v])
 
 # ---- what is painted where (see meshBody.ts STAFF_MARK) --------------------------
 # A fourth number on each point (heights x 100000), for its paint: on his
@@ -185,7 +221,10 @@ for name in GARMENTS:
 	T = Z[name + "_T"]
 	mark = np.zeros(len(M))
 	segs = loops_of(T)
-	if name == "trousers":
+	own_way = SPEC["mark"](name, Z, B)
+	if own_way is not None:
+		mark = own_way
+	elif name == "trousers":
 		top = max(segs, key=lambda s: M[s.ravel(), 2].mean())
 		mark = np.maximum(0, M[top.ravel(), 2].mean() - M[:, 2])
 	elif name == "refShirt":
@@ -250,14 +289,8 @@ T_staff = np.array(T_out, np.int64)
 # that is from the cloth's open edges, less how far along the cloth the
 # point is from it (garments.py cover). A face of him all of it this far
 # under, hidden in it.
-UNDER_IN = 0.01
-UNDER = {
-	"trousers": {"torso", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"},
-	"refShirt": {"torso", "upperR", "upperL"},
-	"jacket": {"torso", "upperR", "upperL", "foreR", "foreL"},
-	"collar": set(),
-	"quarterZip": {"torso", "upperR", "upperL", "foreR", "foreL"},
-}
+UNDER = SPEC["UNDER"]
+UNDER_IN = SPEC["UNDER_IN"]
 
 
 def nearest(p, A, Bq, C):
@@ -295,7 +328,7 @@ def nearest(p, A, Bq, C):
 # (Anything this near his trousers, as they hang: in at their waist.)
 TUCK_NEAR = 0.012
 TROUSERS = BVHTree.FromPolygons(
-	[Vector(p) for p in Z["trousers_V"]], [tuple(int(i) for i in t) for t in Z["trousers_T"]]
+	[Vector(p) for p in Z[LEGS + "_V"]], [tuple(int(i) for i in t) for t in Z[LEGS + "_T"]]
 )
 
 
@@ -310,7 +343,7 @@ for gi, name in enumerate(GARMENTS):
 	if not UNDER[name]:
 		continue
 	V, T = Z[name + "_V"], Z[name + "_T"]
-	if name == "trousers":
+	if name == LEGS:
 		# (From its waist too: staff.py measures it from its hems alone, for
 		# its print - his shirt tucked in under it - but his chest above it
 		# is out from under it, in the V of a jacket.)
@@ -334,11 +367,11 @@ for gi, name in enumerate(GARMENTS):
 		along = math.sqrt(max(0.0, float(off @ off) - float(off @ nrm[f]) ** 2))
 		cover[i] = float(w[f] @ d[T[f]]) - along
 	covers[name] = cover
-	if name != "trousers":
+	if name != LEGS:
 		# (Under it or his trousers, each outfit having its trousers on.)
-		cover = np.maximum(cover, covers["trousers"])
+		cover = np.maximum(cover, covers[LEGS])
 	under = on & (cover[B.tris].min(axis=1) >= UNDER_IN)
-	if name == "trousers":
+	if name == LEGS:
 		# (The body's own shorts - out past any trousers - whatever.)
 		under |= BARE & np.isin(np.array(B.kind_name), ["shortsR", "shortsL"])
 	# (But none of him that can be seen in under it, in any outfit it is
@@ -498,13 +531,8 @@ def body_sum():
 
 b64 = lambda a: base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 with open(OUT, "w") as o:
-	o.write(
-		"// THE OFFICIALS' AND THE COACHES' CLOTHES, BAKED by\n"
-		"// tools/court3d-body/staffwear.py - made in Blender as cloth by staff.py, on\n"
-		"// the players' body as baked (bodyMesh.data.ts: its points and faces so\n"
-		"// many, as `body` has them). Do not edit: bake it again.\n"
-	)
-	o.write("export const STAFF_DATA = {\n")
+	o.write(SPEC["SAYS"])
+	o.write(f"export const {SPEC['NAME']} = {{\n")
 	o.write(f"\tbody: {{ points: {B.N}, faces: {len(B.tris)}, sum: {body_sum()} }},\n")
 	o.write(f"\tgarments: {json.dumps(GARMENTS)},\n")
 	o.write(f"\toutfits: {json.dumps(OUTFITS)},\n")

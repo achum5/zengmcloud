@@ -566,6 +566,9 @@ export type PlayerState = {
 	// Between two moments worked out (see poseBeat.ts): the one he is on his
 	// way to - what his body is posed as.
 	next?: PlayerState;
+	// His pose worked out already, by whoever moves him (another sport's
+	// men - see field3d gridiron.ts): what he is doing no matter here.
+	posed?: Posed;
 	// Where his feet are, as planned step by step (the new possession sim's
 	// men - see footsteps): on the floor, how far up, which way each points,
 	// how far up onto its toes. His legs reach for them (see poses.ts
@@ -25378,7 +25381,7 @@ export const poseOf = (st: PlayerState): Posed => {
 	}
 	let q = poses.get(st);
 	if (!q) {
-		q = poseOfState(st);
+		q = st.posed ?? poseOfState(st);
 		poses.set(st, q);
 	}
 	return q;
