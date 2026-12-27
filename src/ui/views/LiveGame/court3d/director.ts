@@ -118,6 +118,7 @@ import {
 } from "./mingle.ts";
 import { HELP_UP_FRONT, HELP_UP_MS } from "./balance.ts";
 import type { Backed } from "./backed.ts";
+import { type Taken, wholeTakes } from "./film/takes.ts";
 import { losesHisFeet } from "./beaten.ts";
 import { HUDDLE_BEAT, type Beat } from "./timeline.ts";
 import {
@@ -770,6 +771,9 @@ export type Track = {
 	// His back to the basket: how he is turned through it (see postGame.ts),
 	// in order.
 	backs?: Backed[];
+	// Shots he takes as one real man took one, all of him (see film/takes.ts), in
+	// order.
+	takes?: Taken[];
 };
 // (A man, laid out as every man is: all that reads him is compiled for it.)
 const trackOf = (t: Track): Track => ({
@@ -786,6 +790,7 @@ const trackOf = (t: Track): Track => ({
 	nudges: t.nudges,
 	sep: t.sep,
 	backs: t.backs,
+	takes: t.takes,
 });
 // From t0, how far over he is kept (feet), every SEP_MS - and how far that
 // has taken him all told.
@@ -45281,6 +45286,8 @@ const playedOut = (
 				sizesHimUp(tl, handle, from);
 			}
 		}
+		// (A catch into a jump shot, by film: as one real man did it, all of it.)
+		wholeTakes(tl, from);
 		keepInBounds(tl, from);
 		// (Everybody in his spot on the lane before the shooter has it, however
 		// all that has left him getting there.)

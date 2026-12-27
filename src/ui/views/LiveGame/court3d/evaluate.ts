@@ -368,6 +368,7 @@ import {
 	type OnBeats,
 } from "./film/dribble.ts";
 import { filmFor, filmIn } from "./film/load.ts";
+import { onTakes, takenAt, takenYaw, takesBend } from "./film/takes.ts";
 import {
 	armSent,
 	handTo,
@@ -6237,6 +6238,9 @@ const yawEasedKept = (
 	let y = kept.at.get(g / TURN_STEP);
 	if (Number.isNaN(y)) {
 		y = backedYaw(tr.backs, g, yawEased(tl, tr, g, kept));
+		if (tr.takes) {
+			y = takenYaw(filmFor(tl), tr.takes, g, y);
+		}
 		const chest = chestRound;
 		kept.at.set(g / TURN_STEP, 0, y);
 		kept.at.set(g / TURN_STEP, 1, chest);
@@ -16542,7 +16546,9 @@ const boardArms = (tl: CourtTimeline, tr: Track, t: number): number => {
 	}
 	return w * (1 - meets);
 };
-// (The film run to each of them that it is for.)
+// (The film run to each of them that it is for - and nothing else's this near one
+// that he goes through whole, see film/takes.ts, frames.)
+const BEND_NEAR = 7;
 const bent = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -16553,7 +16559,7 @@ const bent = (
 	const end = ch.t0 + (ch.n - 1) * FILM_MS;
 	const bends: [number, number][] = [];
 	for (const s of filmShotsOf(tl, tr)) {
-		if (s.act.t0 >= ch.t0 && s.act.t1 <= end) {
+		if (s.act.t0 >= ch.t0 && s.act.t1 <= end && !takenAt(tr.takes, s.go)) {
 			const when = { off: at(s.off), go: at(s.go), land: at(s.land) };
 			bends.push(
 				...(s.free
@@ -16564,13 +16570,26 @@ const bent = (
 	}
 	for (const [t, comes] of passesOf(tl, tr.pid)) {
 		const by =
-			t >= ch.t0 && t <= end ? passOn(lib, ch, at(t), comes) : undefined;
+			t >= ch.t0 && t <= end && !takenAt(tr.takes, t)
+				? passOn(lib, ch, at(t), comes)
+				: undefined;
 		if (by !== undefined) {
 			bends.push([at(t), by]);
 		}
 	}
+	const taken = takesBend(lib, tr.takes, ch);
 	if (bends.length > 0) {
 		ch.bend = bendThrough(bends);
+	}
+	if (taken.length > 0) {
+		// (A shot taken as one real man took it is bent for that alone.)
+		const near = BEND_NEAR * FILM_MS;
+		ch.bend = [
+			...(ch.bend ?? []).filter(
+				([x]) => !takenAt(tr.takes, ch.t0 + x * FILM_MS, near, near),
+			),
+			...taken,
+		].sort((a, b) => a[0] - b[0]);
 	}
 	return ch;
 };
@@ -17092,8 +17111,9 @@ function* filmOver(
 		const way = yaw - Math.atan2(hy, hx);
 		p.hoopF[i] = FILM_HOOP[0] * Math.cos(way) * near;
 		p.hoopS[i] = FILM_HOOP[1] * Math.sin(way) * near;
+		const taken = takenAt(tr.takes, at) !== undefined;
 		firm[i] =
-			t < from || t > to || !hasBallBy(tl, tr, at, TURNS_BALL)
+			t < from || t > to || taken || !hasBallBy(tl, tr, at, TURNS_BALL)
 				? TURNS.told
 				: upAt(tr, at) > FLIES
 					? TURNS.up
@@ -17138,7 +17158,7 @@ function* filmOver(
 					(1 - leapsBy(tl, tr, at));
 			}
 			const no = isBare(p.ball[i]!) || isLeap(p.ball[i]!);
-			p.told[i] = no ? 1 : 1 - facesFree(tl, tr, at);
+			p.told[i] = no || taken ? 1 : 1 - facesFree(tl, tr, at);
 			// (The film's left is to the left: round the other way.)
 			// (Asked for where one film can go over to another only.)
 			if (i >= PAD && i < PAD + n && (i - PAD) % BEAT === 0) {
@@ -17174,6 +17194,8 @@ function* filmOver(
 	p.yaw = turnsLaid(told, firm, own);
 	const { at, film } = chosen(lib, p);
 	const chain: FilmChain = { from, to, t0, n, size, at, film };
+	// (But a shot taken as one real man took it: his film, all of it.)
+	onTakes(lib, tr.takes, chain);
 	bent(tl, tr, lib, chain);
 	const faces = Float64Array.from(told);
 	const which = new Int32Array(m).fill(-1);
@@ -17271,6 +17293,8 @@ const legsLong = (inches: number): number => {
 	const body = ownBody(inches);
 	return (body.thigh + body.shin) / LEG;
 };
+export const legsSize = (tl: CourtTimeline, pid: number): number =>
+	legsLong(tl.gaits?.get(pid)?.inches ?? 79);
 // (Two parts' film, the one on from the other at `at`: he goes on from the one
 // stretch into the next as from any other.)
 export const chainsOver = (
@@ -17592,7 +17616,12 @@ const passesOn = (
 		chainPasses.set(ch, all);
 		const at = (t: number) => (t - ch.t0) / FILM_MS;
 		for (const [t, comes, line, held] of passesOf(tl, tr.pid)) {
-			if (t < ch.from - PASS_NEAR || t > ch.to + PASS_NEAR) {
+			// (Nor for one taken as a real man took it: his arms and all.)
+			if (
+				t < ch.from - PASS_NEAR ||
+				t > ch.to + PASS_NEAR ||
+				(comes && takenAt(tr.takes, t))
+			) {
 				continue;
 			}
 			whereAt(tr, t - PASS_PACE);

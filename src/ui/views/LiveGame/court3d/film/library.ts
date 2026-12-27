@@ -1,3 +1,5 @@
+import type { FilmTake } from "./takes.ts";
+
 // REAL MEN ON FILM, as the game holds them: stretches of NBA men with no ball
 // in their hands, read off game film as joints (never the film itself), 15
 // frames a second - each frame how he carries himself, where each foot is under
@@ -88,6 +90,8 @@ export type FilmHead = {
 	tall?: number[];
 	// (How much one of `go` is, feet.)
 	go: number;
+	// (Whole jump shots, from the run into them till after - see takes.ts.)
+	takes?: FilmTake[];
 };
 export type FilmLib = {
 	head: FilmHead;

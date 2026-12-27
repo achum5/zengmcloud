@@ -2731,7 +2731,7 @@ export const torsoOf = (body: Body, q: Pose, pel: V3) => {
 	const [sF, sU] = [spine.f * T, spine.u * T];
 	const [fF, fU] = [fwdT.f, fwdT.u];
 	const up = (t: number, s: number, f = 0): V3 => {
-		const p = v3(pel.f + sF * t + fF * f, s, pel.u + sU * t + fU * f);
+		const p = v3(pel.f + sF * t + fF * f, pel.s + s, pel.u + sU * t + fU * f);
 		// (Turned where it is: it is his alone.)
 		if (turned && turnSums(q, T * t, turnShare(t), false, UP_TURN)) {
 			turnInto(pel, UP_TURN, false, p.f, p.s, p.u, p);

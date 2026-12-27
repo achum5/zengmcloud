@@ -75,6 +75,23 @@ one before, a new name: a page still open on the build before asks for its own.
 (`joints.bin` is that one's: gone with the next.) Games staged before it was in
 are staged again: it is part of what a game is made of.
 
+## Whole shots (`takes`)
+
+Thirty-six jump shots off a catch or a handoff, each one man's from the run into
+it to his first steps after, in the library whole (`FilmTake` in `film/takes.ts`:
+its frames, and at what frame the ball gets to him, is on the floor, is held, he
+leaves the floor, it leaves his hand, he lands). With them his path and the way he
+faces at each frame, off where he lets go with the hoop straight ahead, in feet on
+a typical man's legs: smoothed as `bake.py` smooths them, or his feet slide.
+
+`wholeTakes` has a man of ours who shoots off a catch go one of them through, his
+path and time set down so that the game's catch and shot are his. Whether one fits
+is `FITS`; a shot no take comes near goes on as before. `film/takes.test.ts` says
+how many find one. To add some: whole on film (nothing hidden, no foot sliding),
+catch and release told by eye. Missing most: one dribble let go 1.2 to 1.5 s after
+the catch, 8 to 13 feet to the side or going back, and a quick catch (.5 s) while
+still going back to the line.
+
 ## Before a new one goes in
 
 - The judge (project files, `judge/`): a small net shown a real man and one of

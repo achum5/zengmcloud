@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2312,
+		n: 2313,
 		date: "2026-12-27",
 		text: "Players no longer float sideways with their legs out behind them at the start of a clip in 3D highlights, recaps, game stories and scouting film. Each clip now begins with everybody on their feet where the play has them, instead of being flung there from wherever the last clip left them.",
+	},
+	{
+		n: 2312,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: when a player catches a pass or takes a handoff and goes into a jump shot, he now plays all of it the way one real player did, from his run to the ball to his landing, instead of being put together from bits of several players. About 8 in 10 of those shots do so far.",
 	},
 	{
 		n: 2311,

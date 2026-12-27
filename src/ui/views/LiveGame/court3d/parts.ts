@@ -360,6 +360,8 @@ export const KEPT = new Set([
 	"gender",
 	"step",
 	"possession",
+	"film",
+	"missFought",
 	"made",
 	"lastFtShooter",
 	"outOffMiss",
@@ -626,6 +628,7 @@ const HIS_LISTS = [
 	"nudges",
 	"sep",
 	"backs",
+	"takes",
 ] as const;
 
 // The fields met that neither list names (see parts.test.ts).
@@ -980,6 +983,7 @@ const joinTrack = (
 			arms: [...t.arms],
 			...(t.felt ? { felt: [...t.felt] } : {}),
 			...(t.backs ? { backs: [...t.backs] } : {}),
+			...(t.takes ? { takes: [...t.takes] } : {}),
 			faces: [...t.faces],
 			looks: [...t.looks],
 			shown: [...t.shown],
@@ -1019,6 +1023,9 @@ const joinTrack = (
 	}
 	if (a.backs || b.backs) {
 		tr.backs = joined(a.backs, b.backs, at);
+	}
+	if (a.takes || b.takes) {
+		tr.takes = joined(a.takes, b.takes, at);
 	}
 	return tr;
 };
