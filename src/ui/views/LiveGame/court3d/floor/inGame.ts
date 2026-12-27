@@ -2178,7 +2178,11 @@ const creepIn = (
 						1,
 						Math.max(0, (manOut - SAG_MAN[0]) / (SAG_MAN[1] - SAG_MAN[0])),
 					))
-		: Math.min(creep.most, dR - creepTo(creep, dR, (bb.top - bb.A) / 1000), (creep.pace * span) / 1000);
+		: Math.min(
+				creep.most,
+				dR - creepTo(creep, dR, (bb.top - bb.A) / 1000),
+				(creep.pace * span) / 1000,
+			);
 	// (Straight in, or round to one side of the lane or the other.)
 	let u = { x: 0, y: 0 };
 	const toward = (S: number, round: number) => {

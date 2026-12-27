@@ -232,7 +232,9 @@ export const throwOutOf = (row: number[], ft: number): number =>
 // likelier a place, by how much farther from the rim than he got it (BOARD_FT,
 // ft) and how long till the catch (BOARD_AT, s). (256 boards of 81 SportVU
 // games over ours, from where our own games have him down with it, not from
-// where NBA men were: from there the engine takes him out as they went.)
+// where NBA men were: from there the engine takes him out as they went. Three
+// rounds more since the misses come off the rim as theirs do and he is in there
+// as they are: 2.2 and 4.9 ft were left of it, now 3 and 7.)
 const BOARD_AT = [0.6, 1.1, 1.7, 2.8];
 const BOARD_FT = [-5, -2.5, 0, 2.5, 5, 8, 12, 17];
 // prettier-ignore
