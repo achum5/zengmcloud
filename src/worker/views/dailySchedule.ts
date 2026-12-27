@@ -63,6 +63,7 @@ import {
 	collegeTourneyGames,
 	withTourney,
 } from "../core/collegeLevel/tourneyGames.ts";
+import type { CollegeTourneyGame } from "../../common/collegeTourneyNames.ts";
 import type { HubTeam } from "../../ui/components/LeagueHub/hubTeams.ts";
 import { PHASE } from "../../common/constants.ts";
 import { makeResponsiveDropdownOption } from "../../common/makeResponsiveDropdownOption.tsx";
@@ -160,6 +161,7 @@ const previewGame = ({
 	myTid,
 	standings,
 	topPlayers,
+	tourney,
 	ahead,
 }: {
 	// A night past tonight's.
@@ -167,6 +169,7 @@ const previewGame = ({
 	game: Awaited<ReturnType<typeof getUpcoming>>[number];
 	college: boolean;
 	last: { home: number; away: number } | undefined;
+	tourney: CollegeTourneyGame | undefined;
 	myTid: number | undefined;
 	standings: RecapDayStandings | undefined;
 	topPlayers: Awaited<ReturnType<typeof getTopPlayers>>;
@@ -174,7 +177,7 @@ const previewGame = ({
 	const side = (
 		t: (typeof game.teams)[number] & {
 			rank?: number;
-			branding?: { region: string };
+			branding?: { region: string; name?: string };
 		},
 	): PreviewGame["home"] => {
 		const conf = standings?.confs.find(
@@ -182,7 +185,13 @@ const previewGame = ({
 		);
 		const row = conf?.teams.find((x) => x.tid === t.tid);
 		// (A school's are its conference's records.)
-		const placed = !college || (row && row.won + row.lost >= ENOUGH_CONF_GAMES);
+		// (Not once its tournaments have begun.)
+		const placed =
+			!college ||
+			(row &&
+				row.won + row.lost >= ENOUGH_CONF_GAMES &&
+				(!tourney || tourney.kind === "event"));
+		const seed = tourney?.seeds?.[t.tid];
 		const info = college ? undefined : g.get("teamInfoCache")[t.tid];
 		const p =
 			topPlayers.type === "byTid"
@@ -192,6 +201,7 @@ const previewGame = ({
 			tid: t.tid,
 			name: college ? (t.branding?.region ?? "") : (info?.name ?? ""),
 			...(info ? { region: info.region } : {}),
+			...(college && t.branding?.name ? { nickname: t.branding.name } : {}),
 			won: t.won ?? 0,
 			lost: t.lost ?? 0,
 			others: (t.tied ?? 0) + (t.otl ?? 0),
@@ -201,6 +211,7 @@ const previewGame = ({
 				: {}),
 			...(t.rank !== undefined ? { poll: t.rank } : {}),
 			...(t.playoffs ? { series: t.playoffs.won } : {}),
+			...(seed !== undefined ? { seed } : {}),
 			...(p && !(p.injury?.gamesRemaining > 0)
 				? {
 						man: {
@@ -229,8 +240,10 @@ const previewGame = ({
 			? { toWin: game.numGamesToWinSeries }
 			: {}),
 		...(game.finals ? { finals: true } : {}),
+		...(tourney ? { tourney } : {}),
 		...(last ? { last } : {}),
 		...(ahead ? { ahead } : {}),
+		...(game.neutralSite ? { neutral: true } : {}),
 	};
 };
 
@@ -984,8 +997,9 @@ export default defineView({
 				}
 				// A tournament game's: its tournament, region and round, each
 				// side's seed.
+				let tourneys = new Map<number, CollegeTourneyGame>();
 				if (college) {
-					const tourneys = await collegeTourneyGames(inputs.season);
+					tourneys = await collegeTourneyGames(inputs.season);
 					if (tourneys.size > 0) {
 						for (const [i, game] of completed.entries()) {
 							completed[i] = withTourney(game, tourneys);
@@ -1323,6 +1337,7 @@ export default defineView({
 
 				return {
 					lastMeetings,
+					tourneys,
 					dayIsPlayoffs,
 					seasonGames,
 					cid,
@@ -1425,7 +1440,13 @@ export default defineView({
 					)
 				: await getTopPlayers(undefined, 1, info.day);
 
-			const { dayIsPlayoffs, lastMeetings, seasonGames, ...shownInfo } = info;
+			const {
+				dayIsPlayoffs,
+				lastMeetings,
+				seasonGames,
+				tourneys,
+				...shownInfo
+			} = info;
 			// Tonight's games still to come, told like its stories.
 			let previews: HubPreview[] = [];
 			if (__SPORT === "basketball") {
@@ -1439,6 +1460,7 @@ export default defineView({
 							game,
 							college,
 							last: lastMeetings.get(game.gid),
+							tourney: tourneys.get(game.gid),
 							myTid: college ? userSchoolTid : g.get("userTid"),
 							standings: info.hub.standings,
 							topPlayers,
@@ -1453,7 +1475,15 @@ export default defineView({
 								({ preview }) => collegeWeight(preview),
 							],
 							["desc", "desc"],
-						).slice(0, NUM_COLLEGE_PREVIEWS_READ)
+						).slice(
+							0,
+							// (And all of the national tournament's.)
+							Math.max(
+								NUM_COLLEGE_PREVIEWS_READ,
+								toCome.filter(({ preview }) => preview.tourney?.kind === "ncaa")
+									.length,
+							),
+						)
 					: toCome;
 				if (read.length > 0) {
 					const context = await previewContext({
