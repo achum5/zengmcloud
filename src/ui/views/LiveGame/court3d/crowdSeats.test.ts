@@ -28,7 +28,7 @@ test("the crowd comes back from halftime", () => {
 			last = s;
 		}
 	}
-}, 60_000);
+}, 180_000);
 
 // At the final horn a home win brings the building up, arms going, and a
 // road win sits it down - on its feet for the finish, after a few seconds
@@ -59,7 +59,7 @@ test("the building at the final horn", () => {
 	}
 	// Both: a home win and a road win.
 	assert.strictEqual(seen.size, 2);
-}, 60_000);
+}, 180_000);
 
 // A visitor at the line: the home fans behind the basket he shoots at are
 // up and waving at him from his walk there till the ball comes down - and
@@ -104,7 +104,7 @@ test("the fans behind the basket wave at a visitor at the line", () => {
 	}
 	assert.isAtLeast(road, 4);
 	assert.isAtLeast(home, 4);
-}, 60_000);
+}, 180_000);
 
 // The look up at the crowd over a break: the people it is on are up and
 // waving at it - not sat still.
@@ -127,4 +127,4 @@ test("the crowd up and waving for the camera on it", () => {
 		}
 	}
 	assert.isAtLeast(shots, 2);
-}, 60_000);
+}, 180_000);

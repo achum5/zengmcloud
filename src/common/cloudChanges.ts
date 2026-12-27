@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2317,
+		date: "2026-12-27",
+		text: "Defenders contest jump shots in 3D games more like NBA players do. A defender's hand goes up sooner and right at the ball as the shooter lets it go, with a small, well-timed hop instead of a late, high jump. Makes, fouls and blocks are the same as before.",
+	},
+	{
+		n: 2316,
+		date: "2026-12-27",
+		text: "The opening tip in 3D games is redone to look like a real one. The referee tosses the ball straight up between the two centers, they jump and one of them really tips it, and it goes back to a teammate who comes to meet it. The other players line up around the circle and behind it the way NBA teams do, and everybody gets moving once it is tipped. Overtime tips too.",
+	},
+	{
+		n: 2315,
+		date: "2026-12-27",
+		text: "In 3D highlights, recaps and game stories, the crowd now starts each clip fresh. Fans, benches and the crowd noise no longer carry their cheering over from the clip before; they sit back down and react to the play you're watching.",
+	},
+	{
+		n: 2314,
+		date: "2026-12-27",
+		text: "Layups in 3D games now look like real ones: each is one real NBA layup from start to finish, from the last steps through the finish to coming back down, picked to fit how the player is driving. There are 16 of them.",
+	},
+	{
 		n: 2313,
 		date: "2026-12-27",
 		text: "Players no longer float sideways with their legs out behind them at the start of a clip in 3D highlights, recaps, game stories and scouting film. Each clip now begins with everybody on their feet where the play has them, instead of being flung there from wherever the last clip left them.",

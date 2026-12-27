@@ -7,6 +7,7 @@ import { HOME, crowdOf, flightAt, possAt, runAt } from "./crowd.ts";
 import { TITLE_AT } from "../titleTimes.ts";
 import { hash01 } from "./mix.ts";
 import { stopAt, stopsOf } from "./stops.ts";
+import { clipTill } from "../withinShot.ts";
 
 // WHAT THE BUILDING PLAYS: the arena's own music, the way an NBA game
 // operations crew runs it. Loud in a timeout and between periods (and
@@ -281,6 +282,8 @@ const saidOf = (
 	out.sort((x, y) => x.a - y.a);
 	const kept: Said[] = [];
 	for (const s of out) {
+		// (Over with the clip it is said in.)
+		s.b = Math.min(s.b, clipTill(tl.clips, s.a));
 		const cut = breaks.find(([a, b]) => b > s.a && a + BREAK_IN < s.b);
 		if (cut) {
 			s.b = cut[0] + BREAK_IN;
