@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2309,
+		date: "2026-12-27",
+		text: "On computers, if one tab of the game freezes, opening the game in a new tab works again after a few seconds, without quitting the browser. Before, it stayed on Loading backend for as long as the frozen tab was open.",
+	},
+	{
 		n: 2308,
 		date: "2026-12-27",
 		text: "3D games with 3D Movement from Film (Test) turned on no longer lock up the page. It happened where one built piece of the game runs into the next, about a minute or two in.",

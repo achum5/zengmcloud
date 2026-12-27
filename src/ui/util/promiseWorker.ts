@@ -4,14 +4,16 @@ import { freshReloadWhenFree } from "./freshReload.ts";
 import { loadLogStep } from "./loadLog.ts";
 import { asksNow } from "./pendingAsks.ts";
 import { logLineNow } from "../views/LiveGame/court3d/runLog.ts";
+import { sharedWorkerName, watchForStuckWorker } from "./handover.ts";
 import { savedAnswers } from "../views/LiveGame/court3d/savedParts.ts";
 
 const workerPath =
 	__NODE_ENV === "production"
 		? `/gen/worker-${window.bbgmVersion}.js`
 		: "/gen/worker.js";
+const workerName = sharedWorkerName();
 const worker = window.useSharedWorker
-	? new SharedWorker(workerPath, { type: "module" })
+	? new SharedWorker(workerPath, { type: "module", name: workerName })
 	: new Worker(workerPath, { type: "module" });
 
 export const promiseWorker = new PWBHost(worker);
@@ -43,6 +45,17 @@ const onHello = (event: MessageEvent) => {
 if (window.useSharedWorker) {
 	(worker as SharedWorker).port.addEventListener("message", onHello, {
 		signal: helloHeard.signal,
+	});
+	watchForStuckWorker({
+		path: workerPath,
+		name: workerName,
+		heard: helloHeard.signal,
+		log: (text) => {
+			window.bootLog?.(text);
+		},
+		onGone: () => {
+			window.location.reload();
+		},
 	});
 } else {
 	(worker as Worker).addEventListener("message", onHello, {
