@@ -1,0 +1,32 @@
+# Temporary (this branch only): 3D games in real Chrome on a real Mac, looking for what crashes the tab.
+name: 3D crash hunt on a Mac (temporary)
+on:
+  push:
+    branches: [claude/project-thread-wm60x4]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        film: ["0", "1"]
+        games: ["0 1 2", "3 4 5"]
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24.x"
+      - name: Games
+        continue-on-error: true
+        env:
+          VERCEL: "1"
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: |
+          pnpm install --frozen-lockfile 2>&1 | tail -2
+          node tools/build/cli.ts > /tmp/build.log 2>&1; tail -2 /tmp/build.log
+          bash tools/zzcrash/run.sh "${{ matrix.film }}" "${{ matrix.games }}"
