@@ -186,6 +186,7 @@ import {
 	seatsAt,
 	downTo,
 	slammed,
+	contestOnto,
 	swipeOnto,
 	tensionAt,
 	whereIs,
@@ -808,7 +809,9 @@ const momentOf = (
 	const all = players.map((st) => ({ st, body: bodyFor(st.pid) }));
 	const teamOf = (pid: number) => players.find((q) => q.pid === pid)?.team;
 	for (const { st, body } of all) {
-		const tap = swipeOnto(st, body, ball, all, teamOf);
+		const tap =
+			contestOnto(tl, st, body, bodyFor) ??
+			swipeOnto(st, body, ball, all, teamOf);
 		if (tap) {
 			st.tap = tap;
 		}

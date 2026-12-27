@@ -774,7 +774,10 @@ export type PlayerState = {
 	// Up for the tip: the ball his hand goes to meet, how far on its way to
 	// it his hand is (0 to 1) - and, once his own jump is known (see
 	// withBody), where it is from his feet.
-	tap?: { at: Pt3; w: number; rel?: V3 };
+	// (`wr`: his hand bent back at the wrist, degrees, if not as for a tip.)
+	tap?: { at: Pt3; w: number; rel?: V3; wr?: number };
+	// Up at a shot out on the floor: when it is let go of (see contestOnto).
+	aim?: number;
 	// A finish caught on his way into it: how far his arms are out in front
 	// for the ball (0 to 1 - see caughtArms).
 	catching?: number;
@@ -7489,6 +7492,7 @@ type Doing = {
 	mirror?: boolean;
 	dunk?: PlayerState["dunk"];
 	tap?: PlayerState["tap"];
+	aim?: number;
 	catching?: number;
 	reach?: number;
 	holding: boolean;
@@ -9367,6 +9371,7 @@ const doingNow = (
 	let z = 0;
 	let dunk: PlayerState["dunk"];
 	let tap: PlayerState["tap"];
+	let aim: number | undefined;
 	let catching = 0;
 	let reach: number | undefined;
 	let mirrored = false;
@@ -9433,6 +9438,7 @@ const doingNow = (
 		if (act.caught !== undefined) {
 			catching = catchingAt(act.t0, act.caught, t);
 		}
+		aim = act.aim;
 		if (act.tap) {
 			const w = keyAt(act.tap.w, clamp01(u));
 			if (w > 0) {
@@ -9685,6 +9691,9 @@ const doingNow = (
 	}
 	if (tap) {
 		d.tap = tap;
+	}
+	if (aim !== undefined) {
+		d.aim = aim;
 	}
 	if (catching > 0) {
 		d.catching = catching;
@@ -25559,7 +25568,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	let own = gone || plain ? undefined : movePoses.get(st);
 	if (!own) {
 		own = absorbFinish(
-			hanging(poseFor(st, gone), st.aloft ?? aloftAt(st.z)),
+			reachesUp(hanging(poseFor(st, gone), st.aloft ?? aloftAt(st.z)), st),
 			st,
 		);
 		if (!gone && !plain) {
@@ -26985,7 +26994,7 @@ const onBall = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 		body,
 		sk,
 		{ f: sh.f + d.f * k, s: sh.s + d.s * k, u: sh.u + d.u * k },
-		20,
+		t.wr ?? 20,
 		side,
 	);
 	return right
@@ -27123,6 +27132,123 @@ export const swipeOnto = (
 	}
 	const at = { x: x / sum, y: y / sum, z: z / sum };
 	return { at, w: w * c, rel: toBody(st, at) };
+};
+
+// A HAND UP AT A JUMPER GOES AT THE BALL. Men on a shooter don't put an arm
+// straight up beside him: the hand is out over him, at where the ball leaves
+// his (this season's NBA tracking, 71 games: the nearest hand 27 inches from
+// the ball at the middle long two, 40 at the middle three). So, up at a shot
+// out on the floor (see Act.aim), that arm is steered from his shoulder at the
+// spot the ball is let go from, wherever he and the shooter really are - as far
+// as his arm goes, and no lower than AIM_LEAST however far off he is: from out
+// there it is a hand up in the ball's way, not one held out at the man. (In
+// close to the rim he goes straight up: see rimWall.ts.) For the picture, like
+// a swipe: nothing staged goes by it.
+const AIMS: [number, number][] = [
+	[0, 1],
+	[0.66, 1],
+	[0.9, 0],
+];
+// (Up from level at the least, and as far past the end of his arm as leaves it
+// all but straight.)
+const AIM_LEAST = 1.11;
+const AIM_LONG = 1.22;
+const AIM_WRIST = -6;
+// (Radians round from straight ahead of him.)
+const AIM_ROUND = 0.75;
+const AIM_ACROSS = 0.9;
+const AIM_GONE = 2.3;
+const AIM_TURNING = 1;
+// (How much of it he is doing: as much as his arms are up out of what he did
+// before.)
+const aiming = (st: PlayerState): number => {
+	const f = st.from;
+	return keyAt(AIMS, st.phase) * (1 - (f ? (f.arms ?? f.w) : 0));
+};
+// AND ALL OF HIM GOES WITH IT: out over his feet, the shoulder of the hand that
+// is up turned in at the ball and lifted, the other one back and down (degrees;
+// half the turn with both hands up).
+const AIM_LEAN = 9;
+const AIM_TURN = 26;
+const AIM_LIFT = 10;
+// (And up out of his stance for it, this much of the bend out of his legs.)
+const AIM_TALL = 0.5;
+const reachesUp = (p: Pose, st: PlayerState): Pose => {
+	const w = st.aim === undefined || plain ? 0 : aiming(st);
+	if (w <= 0) {
+		return p;
+	}
+	const side =
+		(st.mirror ? -w : w) *
+		(baseOf(st.anim) === "contest" && st.anim !== "contestTwo" ? 1 : 0.5);
+	const up = 1 - AIM_TALL * w;
+	return {
+		...p,
+		hipN: p.hipN * up,
+		hipF: p.hipF * up,
+		kneeN: p.kneeN * up,
+		kneeF: p.kneeF * up,
+		lean: p.lean + AIM_LEAN * w,
+		twist: p.twist + AIM_TURN * side,
+		tilt: p.tilt + AIM_LIFT * side,
+	};
+};
+// (Where each shot is let go from, worked out once for the man as he is built.)
+const letGoSpots = new WeakMap<BallSeg, { body: Body; at: Pt3 }>();
+const letGoSpot = (
+	tl: CourtTimeline,
+	release: number,
+	bodyFor: (pid: number) => Body,
+): Pt3 | undefined => {
+	const i = ballIndexAt(tl, release);
+	const seg = tl.ball[i];
+	if (seg?.kind !== "fly" || !("pid" in seg.from)) {
+		return undefined;
+	}
+	const body = bodyFor(seg.from.pid);
+	let spot = letGoSpots.get(seg);
+	if (spot?.body !== body) {
+		spot = { body, at: thrownFrom(tl, i, seg, bodyFor, 0) };
+		letGoSpots.set(seg, spot);
+	}
+	return spot.at;
+};
+export const contestOnto = (
+	tl: CourtTimeline,
+	st: PlayerState,
+	body: Body,
+	bodyFor: (pid: number) => Body,
+): PlayerState["tap"] => {
+	if (st.aim === undefined || st.holding || st.tap) {
+		return undefined;
+	}
+	const up = aiming(st);
+	const ball = up > 0 ? letGoSpot(tl, st.aim, bodyFor) : undefined;
+	if (!ball) {
+		return undefined;
+	}
+	const sk = skeleton(body, poseOf(st));
+	const sh = (st.mirror ? sk.armL : sk.armR).root;
+	const at = toBody(st, ball);
+	const d = { f: at.f - sh.f, s: at.s - sh.s, u: at.u - sh.u };
+	// (No farther round to that side of him than AIM_ROUND, or across him - and
+	// not at all at one well round behind him: he hasn't turned to it yet.)
+	const out = st.mirror ? 1 : -1;
+	const round = Math.atan2(out * d.s, d.f);
+	const w = up * smooth01((AIM_GONE - Math.abs(round)) / AIM_TURNING);
+	if (w <= 0) {
+		return undefined;
+	}
+	const way = Math.max(-AIM_ACROSS, Math.min(AIM_ROUND, round));
+	const far = Math.hypot(d.f, d.s);
+	d.f = far * Math.cos(way);
+	d.s = out * far * Math.sin(way);
+	d.u = Math.max(d.u, far * AIM_LEAST);
+	const L = Math.hypot(far, d.u);
+	const k =
+		Math.min(L, (body.upper + body.fore) * AIM_LONG + TAP_SHORT) / (L || 1);
+	const rel = { f: sh.f + d.f * k, s: sh.s + d.s * k, u: sh.u + d.u * k };
+	return { at: ball, w, rel, wr: AIM_WRIST };
 };
 
 // HIS HAND ON IT, WHEREVER THE BALL GOES. His dribble's hand is over the

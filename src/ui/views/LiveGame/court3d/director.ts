@@ -633,6 +633,9 @@ export type Act = {
 	// A tip: the ball his hand goes up to meet, and over the act how far
 	// his hand is on its way to it (0 to 1).
 	tap?: { at: Pt3; w: [number, number][] };
+	// Up at a shot out on the floor: when it is let go of (ms). His hand goes
+	// at where the ball leaves the shooter's (see contestOnto in evaluate.ts).
+	aim?: number;
 	// Losing his feet, from film (see balance.ts): how he goes, the way he
 	// faced as it began.
 	fell?: Fell;
@@ -33896,11 +33899,7 @@ class Director {
 				if (m.t1 - m.t0 > 1 && m.t1 - m.t0 < need) {
 					// (Nor in the middle of something he is doing there, nor before
 					// the picture cut to where it starts.)
-					let t0 = Math.max(
-						there + 60,
-						m.t1 - need,
-						this.clipSpan(m.t0)[0],
-					);
+					let t0 = Math.max(there + 60, m.t1 - need, this.clipSpan(m.t0)[0]);
 					for (const a of tr.acts) {
 						if (a.t1 > t0 && a.t0 < m.t0) {
 							t0 = Math.max(t0, a.t1);
