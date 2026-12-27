@@ -4,7 +4,6 @@
 	"moves": {
 		"shot0": { "take": 0 },
 		"shot5": { "take": 5 },
-		"shot7": { "take": 7 },
 		"shot10": { "take": 10 },
 		"shot14": { "take": 14 },
 		"shot15": { "take": 15 },
@@ -20,7 +19,6 @@
 		"shot31": { "take": 31 },
 		"shot32": { "take": 32 },
 		"shot33": { "take": 33 },
-		"shot34": { "take": 34 },
 		"free0": { "film": [8076, 8103], "at": { "go": 8090 } },
 		"free2": { "film": [8170, 8197], "at": { "go": 8184 } },
 		"free4": { "film": [8264, 8291], "at": { "go": 8278 }, "mirror": true },

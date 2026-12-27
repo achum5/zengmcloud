@@ -52,7 +52,7 @@ const HAS = [
 ] as const satisfies readonly (keyof Pose)[];
 export type FilmedPose = Pick<Pose, (typeof HAS)[number]>;
 const ONE = HAS.map((k) =>
-	/^(sh|el|ab)[NF]$/.test(k) ? 1.5 : /^(wide|toe)/.test(k) ? 0.02 : 1,
+	/^(sh|el|ab)[FN]$/.test(k) ? 1.5 : /^(wide|toe)/.test(k) ? 0.02 : 1,
 );
 const WIDE = HAS.length + 1;
 
@@ -103,12 +103,36 @@ export const frameAt = (when: FilmedWhen, u: number): number => {
 };
 // Its keys: one at each of those, at every frame between, and at whatever other
 // moments there is something to say of him (none all but on top of another).
+//
+// (An arm is swung, bent and turned out by so much each, and half way from one frame
+// to the next in all of those is not half way there: up past his shoulder, his elbow
+// went out round it and back in. So `between` says how he has his arms part of the
+// way from one to another, and there is a key half way wherever that is not it.)
 const NEAR = 0.02;
+export type FilmedArms = Pick<
+	Pose,
+	"shN" | "elN" | "abN" | "elbowN" | "shF" | "elF" | "abF" | "elbowF"
+>;
+export type ArmsBetween = (
+	a: FilmedPose,
+	b: FilmedPose,
+	w: number,
+) => FilmedArms;
+const OFF = 3;
 export const filmedKeys = (
 	m: FilmedMove,
 	when: FilmedWhen,
+	between: ArmsBetween,
 	also: readonly number[] = [],
 ): [number, FilmedPose][] => {
+	const poseIn = (u: number): FilmedPose => {
+		const j = frameAt(when, u);
+		const i = Math.max(0, Math.min(m.n - 2, Math.floor(j)));
+		const at = filmedAt(m, j);
+		return j <= i || j >= i + 1
+			? at
+			: { ...at, ...between(filmedAt(m, i), filmedAt(m, i + 1), j - i) };
+	};
 	const at = when.map(([u]) => u);
 	const last = at.at(-1)!;
 	const add = (u: number) => {
@@ -126,7 +150,21 @@ export const filmedKeys = (
 			add(u0 + ((u1 - u0) * (j - j0)) / (j1 - j0));
 		}
 	}
-	return at
+	const out = at
 		.sort((a, b) => a - b)
-		.map((u) => [u, filmedAt(m, frameAt(when, u))]);
+		.map((u): [number, FilmedPose] => [u, poseIn(u)]);
+	for (let i = out.length - 1; i > 0; i--) {
+		const [u0, a] = out[i - 1]!;
+		const [u1, b] = out[i]!;
+		const u = (u0 + u1) / 2;
+		const mid = poseIn(u);
+		const off = (k: keyof FilmedArms) => Math.abs(mid[k] - (a[k] + b[k]) / 2);
+		if (
+			Math.max(off("shN"), off("abN"), off("shF"), off("abF")) > OFF ||
+			Math.max(off("elN"), off("elF"), off("elbowN"), off("elbowF")) > 2 * OFF
+		) {
+			out.splice(i, 0, [u, mid]);
+		}
+	}
+	return out;
 };

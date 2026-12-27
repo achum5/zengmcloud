@@ -63,6 +63,7 @@ import {
 	type ShotKey,
 	shotTurn,
 } from "./jumpers.ts";
+import type { FilmedArms, FilmedPose } from "./filmed.ts";
 import { type OnFloor, plantedAt as heldFeet } from "./moves/plant.ts";
 import type { FingerGrip } from "./handRig.ts";
 import type { Moved } from "./moves/read.ts";
@@ -2924,7 +2925,7 @@ export const JUMPER = { off: 0.28, land: 0.87, release: 0.55 };
 const shotPose = (k: ShotKey): Pose =>
 	pose({ ...k, plant: 0, lines: 1, neckOut: filmNeck(k.lean) });
 const shot = (s: JumperStyle, T?: JumperTiming): [number, Pose][] =>
-	jumperKeys(s, T).map(([u, k]) => [u, shotPose(k)]);
+	jumperKeys(s, armsBetween, T).map(([u, k]) => [u, shotPose(k)]);
 // The same of any other jump, whose keys say when his toes are pointed (up
 // off the floor): his heels up as far as they are. (And only as far as the
 // play has him off the floor - see hanging in evaluate.ts.)
@@ -2995,7 +2996,9 @@ const JUMPER_LIBRARY = Object.fromEntries([
 	),
 	...LINE_IDS.map((id) => [
 		`jumper_line${id}`,
-		shotLater(() => lineKeys(id).map(([u, k]) => [u, shotPose(k)])),
+		shotLater(() =>
+			lineKeys(id, armsBetween).map(([u, k]) => [u, shotPose(k)]),
+		),
 	]),
 ]) as Record<
 	JumperAnim | `${Exclude<JumperAnim, LineAnim>}_${"L" | "R"}`,
@@ -20044,6 +20047,104 @@ const armTo = (
 	return buildArm(b, chest, sh / RAD, el / RAD, ab, reach, wrDeg, side);
 };
 
+// HIS ARMS PART OF THE WAY from one of his poses to another, the short way: his upper
+// arm swung straight from where it was to where it will be, and his forearm - not so
+// much of each of the angles that make them, which go round (see filmedKeys).
+const BETWEEN_CHEST = v3(0, 0, 4);
+export const armsBetween = (
+	a: FilmedPose,
+	c: FilmedPose,
+	w: number,
+): FilmedArms => {
+	const b = bodyOf(78);
+	const one = (side: 1 | -1) => {
+		const n = side === -1;
+		const said = (q: FilmedPose) =>
+			n
+				? { sh: q.shN, el: q.elN, ab: q.abN, elbow: q.elbowN }
+				: { sh: q.shF, el: q.elF, ab: q.abF, elbow: q.elbowF };
+		const from = said(a);
+		const to = said(c);
+		const made = (q: typeof from) =>
+			flared(
+				armLimb(b, BETWEEN_CHEST, q.sh, q.el, q.ab, 0, side),
+				q.elbow,
+				side,
+			);
+		const [A, C] = [made(from), made(to)];
+		const mix = {
+			sh: from.sh + (to.sh - from.sh) * w,
+			el: from.el + (to.el - from.el) * w,
+			ab: from.ab + (to.ab - from.ab) * w,
+			elbow: from.elbow + (to.elbow - from.elbow) * w,
+		};
+		// (So much of the way from one stretch of the arm to the other.)
+		const swung = (p0: V3, p1: V3, q0: V3, q1: V3): V3 => {
+			const [x, y] = [
+				v3(p1.f - p0.f, p1.s - p0.s, p1.u - p0.u),
+				v3(q1.f - q0.f, q1.s - q0.s, q1.u - q0.u),
+			];
+			const f = x.f + (y.f - x.f) * w;
+			const s = x.s + (y.s - x.s) * w;
+			const u = x.u + (y.u - x.u) * w;
+			const long =
+				Math.hypot(x.f, x.s, x.u) * (1 - w) + Math.hypot(y.f, y.s, y.u) * w;
+			const k = long / (Math.hypot(f, s, u) || 1);
+			return v3(f * k, s * k, u * k);
+		};
+		const up = swung(A.root, A.mid, C.root, C.mid);
+		const fore = swung(A.mid, A.end, C.mid, C.end);
+		const { root } = A;
+		const mid = v3(root.f + up.f, root.s + up.s, root.u + up.u);
+		const end = v3(mid.f + fore.f, mid.s + fore.s, mid.u + fore.u);
+		const aim = armAim(b, BETWEEN_CHEST, end, side);
+		const sh = aim.sh / RAD + 360 * Math.round((mix.sh - aim.sh / RAD) / 360);
+		const el = aim.el / RAD;
+		// (Raised, an arm is a little out from him already: see armLimb.)
+		const out = aim.ab / RAD;
+		const k = Math.min(0.9, reachOf(sh));
+		const ab = out >= 22 ? out : (out - 22 * k) / (1 - k);
+		// (And his elbow round the line from his shoulder to his hand.)
+		const plain = armLimb(b, BETWEEN_CHEST, sh, el, ab, 0, side);
+		const far = (q: V3) => Math.hypot(q.f - mid.f, q.s - mid.s, q.u - mid.u);
+		let elbow = 0;
+		let best = far(plain.mid);
+		const long = Math.hypot(end.f - root.f, end.s - root.s, end.u - root.u);
+		const along =
+			(up.f * (end.f - root.f) +
+				up.s * (end.s - root.s) +
+				up.u * (end.u - root.u)) /
+			(long * long || 1);
+		const round = Math.hypot(
+			up.f - along * (end.f - root.f),
+			up.s - along * (end.s - root.s),
+			up.u - along * (end.u - root.u),
+		);
+		if (round > 0.01) {
+			const deg = (2 * Math.asin(Math.min(1, best / (2 * round)))) / RAD;
+			const other = far(flared(plain, deg, side).mid);
+			if (other < best) {
+				elbow = deg;
+				best = other;
+			}
+		}
+		// (Nothing better than as it was said.)
+		return best < far(made(mix).mid) ? { sh, el, ab, elbow } : mix;
+	};
+	const n = one(-1);
+	const f = one(1);
+	return {
+		shN: n.sh,
+		elN: n.el,
+		abN: n.ab,
+		elbowN: n.elbow,
+		shF: f.sh,
+		elF: f.el,
+		abF: f.ab,
+		elbowF: f.elbow,
+	};
+};
+
 // The arm with its elbow swung `deg` degrees out about the line from his
 // shoulder to his hand - the hand where it was, the elbow out wide.
 const flared = (arm: Limb, deg: number, side: 1 | -1): Limb => {
@@ -21718,6 +21819,7 @@ const OFF_TIPS = 0.9;
 // it go with his arm not quite straight).
 const ROLLS_FROM = 60;
 const ROLLS_TO = 28;
+const ROLLS_OVER = 0.015;
 const ELBOW_LEFT = 6;
 const offFingers = (q: Pose): number => {
 	const x = Math.min(
@@ -22042,6 +22144,21 @@ export const holdBetween = (
 		ball,
 	};
 };
+// His other hand coming off the ball as he shoots it: past it, his fingers not
+// through it.
+const offBall = (arm: Limb, to: V3, ball: V3, far: number): Limb => {
+	const put = putHand(arm, to);
+	const tip = put.tip ?? put.end;
+	const f = tip.f - ball.f;
+	const s = tip.s - ball.s;
+	const u = tip.u - ball.u;
+	const d = Math.hypot(f, s, u);
+	if (d >= far || d < 1e-3) {
+		return put;
+	}
+	const k = (far - d) / d;
+	return putHand(arm, v3(to.f + f * k, to.s + s * k, to.u + u * k));
+};
 // Where the ball is while he holds it, and his skeleton with his hands put
 // on it the way the move holds it - so the ball is in his hands, not
 // floating somewhere between them.
@@ -22226,7 +22343,10 @@ export const holdBall = (
 		const gone = grip === "shot" && !palmed ? offFingers(q) : 0;
 		const along = b.H * (PALM_AT + (PADS_AT - PALM_AT) * gone);
 		const over = OFF_TIPS * gone;
-		const out = (R + b.H * PALM_THICK) / Math.sqrt(1 + over * over);
+		// (Rolling up them, over the roots of his fingers: they stand a little proud.)
+		const out =
+			(R + b.H * PALM_THICK + ROLLS_OVER * 4 * gone * (1 - gone)) /
+			Math.sqrt(1 + over * over);
 		one = v3(
 			r.end.f + d.f * along + (d.u / n + d.f * over) * out,
 			r.end.s + d.s * along + d.s * over * out,
@@ -22240,10 +22360,14 @@ export const holdBall = (
 		);
 	}
 	const ball = mix(two, one, w);
+	// (A shot off film has his elbows as he had them, only his hands put on the ball.)
+	const his = isJumperAnim(anim);
 	const armR =
 		w >= 0.999
 			? r
-			: armOff(b, sk, mix(side(two, -1), r.end, w), q.wrN, -1, q.tuck);
+			: his
+				? putHand(r, mix(side(two, -1), r.end, w))
+				: armOff(b, sk, mix(side(two, -1), r.end, w), q.wrN, -1, q.tuck);
 	// The other hand guides a jumper up - its palm flat on the side of the
 	// ball, fingers up - and comes off it in the instant before the shooting
 	// hand lets it go; on a layup or a dunk it lets go.
@@ -22252,6 +22376,10 @@ export const holdBall = (
 		ball.s + R + b.H * PALM_THICK,
 		ball.u - b.H * PALM_AT,
 	);
+	const guides =
+		grip === "shot"
+			? mix(mix(side(ball, 1), guide, w), l.end, q.free)
+			: mix(side(ball, 1), l.end, w);
 	const armL =
 		((grip === "palm" ||
 			grip === "push" ||
@@ -22261,16 +22389,9 @@ export const holdBall = (
 			w >= 0.999) ||
 		(grip === "shot" && q.free >= 0.999)
 			? l
-			: armOff(
-					b,
-					sk,
-					grip === "shot"
-						? mix(mix(side(ball, 1), guide, w), l.end, q.free)
-						: mix(side(ball, 1), l.end, w),
-					q.wrF,
-					1,
-					q.tuck,
-				);
+			: his
+				? offBall(l, guides, ball, q.free > 0 ? R + b.H * PALM_THICK : 0)
+				: armOff(b, sk, guides, q.wrF, 1, q.tuck);
 	return { sk: { ...sk, armR, armL }, ball };
 };
 

@@ -92,6 +92,26 @@ catch and release told by eye. Missing most: one dribble let go 1.2 to 1.5 s aft
 the catch, 8 to 13 feet to the side or going back, and a quick catch (.5 s) while
 still going back to the line.
 
+## A real man's move as an act (`filmed.py`)
+
+The movement with no film setting plays an act as keys: how a man has his joints at
+so many moments of it (`ANIMS` in `poses.ts`). `filmed.py LIST.json` writes one
+man's move out of the library as those keys' numbers (`court3d/*.data.ts`, about 1
+KB a move, read by `filmed.ts`): his trunk, hips, legs, arms and neck, 15 a second,
+and which way he faces. Where he goes, his steps, how high he jumps and the ball stay
+the game's; it is staged, eased and drawn as a hand-made act, for as little.
+
+A list says what file it writes and, for each move, its frames (`film`) or whole take
+(`take`), what happens at which (`at`), and `mirror` for a left-hander, turned into a
+right-hander. `shots.json` is the jump shots and free throws (`jumpers.ts`: who has
+which, when each part of it is, his wrists, which film doesn't tell). To add one:
+
+- Its elbows checked through it (`filmedKeys` puts a key half way where an arm goes
+  round): an arm that crosses his chest goes the wrong way about.
+- The ball in front of his head as he has it set, and going up till it is gone
+  (`jumpShot.test.ts`).
+- Looked at from the side and from the front in a real play, not by itself.
+
 ## Before a new one goes in
 
 - The judge (project files, `judge/`): a small net shown a real man and one of

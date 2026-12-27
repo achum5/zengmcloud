@@ -3,6 +3,7 @@ import { heightInAir } from "./bounce.ts";
 import { crossMs } from "./dribbleClock.ts";
 import { physiqueOf } from "./ratings.ts";
 import { BALL_R, holdOf, poseOf, type PlayerState } from "./evaluate.ts";
+import { LINE_IDS } from "./jumpers.ts";
 import {
 	ANIMS,
 	ATHLETE,
@@ -481,6 +482,19 @@ describe("3D poses", () => {
 
 	// Each man's own way of a move the play has him make (see ownWay) is
 	// his every time - and every way of it is somebody's.
+	test("each man at the line as one real shooter, every one somebody's", () => {
+		const seen = new Set<string>();
+		for (let pid = 0; pid < 400; pid++) {
+			const own = ownWay("setShot", pid, 0);
+			assert.strictEqual(ownWay("setShot", pid, 7000), own, `${pid}`);
+			seen.add(own);
+		}
+		assert.deepEqual(
+			[...seen].sort(),
+			LINE_IDS.map((id) => `jumper_line${id}`).sort(),
+		);
+	});
+
 	test("each man his own way of a move, the same every time", () => {
 		for (const anim of [
 			"board",
@@ -499,7 +513,6 @@ describe("3D poses", () => {
 			"headHands",
 			"postUp",
 			"laneSet",
-			"setShot",
 			"dunk1",
 			"thanks",
 			"tomahawk",

@@ -2100,21 +2100,26 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		if (by === end) {
 			low = (end + to) / 2;
 		}
-		const feetThen = ownAt(low) ?? [
+		// (Laid as he has them, and faces, going up off them, about his hips
+		// halfway there: his feet stay where they are as he goes on up through
+		// them, and leave the floor where his legs have them in the air. Still
+		// coming round to it at the bottom of his dip, they are already set to
+		// it.)
+		const yaw = yawAt(to);
+		const own = ownAt(end);
+		const as = own ? end : low;
+		const feetThen = own ?? [
 			spotFor(0, low, low + 400, "stand"),
 			spotFor(1, low, low + 400, "stand"),
 		];
-		// (Laid as he faces going up off them, about his hips then: still
-		// coming round to it at the bottom of his dip, his feet are already
-		// set square to it.)
-		const yaw = yawAt(to);
-		const turn = wrap(yaw - yawAt(low));
+		const turn = wrap(yaw - yawAt(as));
+		const c0 = posAt(as);
 		const c = posAt(low);
 		const cs = Math.cos(turn);
 		const sn = Math.sin(turn);
 		const feet = feetThen.map((p) => ({
-			x: c.x + (p.x - c.x) * cs - (p.y - c.y) * sn,
-			y: c.y + (p.x - c.x) * sn + (p.y - c.y) * cs,
+			x: c.x + (p.x - c0.x) * cs - (p.y - c0.y) * sn,
+			y: c.y + (p.x - c0.x) * sn + (p.y - c0.y) * cs,
 		})) as [Pt, Pt];
 		jump = { feet, yaw, by, end, till: to, reach: REACH_MOST * scale };
 		// (Never still planted for something else as he goes into it.)

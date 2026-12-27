@@ -13,6 +13,7 @@
 // ball leaves his fingers where releaseAt says, while the game is staged).
 
 import {
+	type ArmsBetween,
 	FILMED_HZ,
 	filmedAt,
 	filmedKeys,
@@ -34,9 +35,7 @@ export type FormId = FormOf<ShotName>;
 export const CLEAN = [
 	0, 5, 10, 15, 18, 19, 21, 22, 26, 30, 31, 32, 33,
 ] as const satisfies readonly FormId[];
-export const ROUGH = [
-	7, 14, 16, 17, 29, 34,
-] as const satisfies readonly FormId[];
+export const ROUGH = [14, 16, 17, 29] as const satisfies readonly FormId[];
 export const isRough = ({ form }: JumperStyle): boolean =>
 	(ROUGH as readonly FormId[]).includes(form);
 export const FORM_IDS: readonly FormId[] = [...CLEAN, ...ROUGH];
@@ -126,8 +125,8 @@ type Hands = { wrN: number; wrF: number; free: number };
 const HANDS: readonly (readonly [number, Hands])[] = [
 	[-0.45, { wrN: 18, wrF: 0, free: 0 }],
 	[-0.22, { wrN: 50, wrF: 15, free: 0 }],
-	[-0.1, { wrN: 62, wrF: 20, free: 0 }],
-	[-0.045, { wrN: 58, wrF: 20, free: 0 }],
+	[-0.08, { wrN: 62, wrF: 20, free: 0 }],
+	[-0.045, { wrN: 58, wrF: 20, free: 0.35 }],
 	[0, { wrN: 28, wrF: 15, free: 1 }],
 	[0.05, { wrN: -34, wrF: 5, free: 1 }],
 	[0.11, { wrN: -64, wrF: 0, free: 1 }],
@@ -161,18 +160,21 @@ const shotKeys = (
 	move: (typeof FILMED_SHOTS)[ShotName],
 	when: FilmedWhen,
 	release: number,
+	between: ArmsBetween,
 ): [number, ShotKey][] =>
 	filmedKeys(
 		move,
 		when,
+		between,
 		HANDS.map(([by]) => release + by),
 	).map(([u, k]) => [u, { ...k, ...handsAt(u - release) }]);
 export const jumperKeys = (
 	{ form, back }: JumperStyle,
+	between: ArmsBetween,
 	T = jumperTiming({ form }),
 ): [number, ShotKey][] => {
 	const move = shotOf(form);
-	const keys = shotKeys(move, whenOf(move.at, T), T.release);
+	const keys = shotKeys(move, whenOf(move.at, T), T.release, between);
 	if (!back) {
 		return keys;
 	}
@@ -203,9 +205,12 @@ const lineWhen = (go: number): FilmedWhen => [
 	[LINE.release, go],
 	[1, go + (1 - LINE.release) * FRAMES],
 ];
-export const lineKeys = (id: LineId): [number, ShotKey][] => {
+export const lineKeys = (
+	id: LineId,
+	between: ArmsBetween,
+): [number, ShotKey][] => {
 	const move = FILMED_SHOTS[`free${id}`];
-	return shotKeys(move, lineWhen(move.at.go), LINE.release);
+	return shotKeys(move, lineWhen(move.at.go), LINE.release, between);
 };
 // (His follow-through there, held till the ball gets to the rim: as he had it so
 // long after letting it go, ms.)
@@ -226,11 +231,15 @@ export const shotTurn = (anim: JumperAnim, u: number): number => {
 	let turn = TURNS.get(anim);
 	if (!turn) {
 		const { line, id } = moveIn(anim);
-		const move = FILMED_SHOTS[`${line ? "free" : "shot"}${id}` as ShotName];
-		const when = line
-			? lineWhen(move.at.go)
-			: whenOf(move.at, jumperTiming({ form: id as FormId }));
-		turn = (x) => filmedTurn(move, frameAt(when, x));
+		if (line) {
+			const move = FILMED_SHOTS[`free${id as LineId}`];
+			const when = lineWhen(move.at.go);
+			turn = (x) => filmedTurn(move, frameAt(when, x));
+		} else {
+			const move = shotOf(id as FormId);
+			const when = whenOf(move.at, jumperTiming({ form: id as FormId }));
+			turn = (x) => filmedTurn(move, frameAt(when, x));
+		}
 		TURNS.set(anim, turn);
 	}
 	return turn(u);

@@ -64,7 +64,7 @@ def move(lib, m):
         turn = lib.face[a : b + 1]
         at = {k: v - a for k, v in m["at"].items()}
         left = m.get("mirror", False)
-    say = lib.say[a : b + 1]
+    say = lib.say[a : b + 1].copy()
     if left:
         say = say[:, MIRROR] * OTHER
         turn = -turn
@@ -81,6 +81,10 @@ def move(lib, m):
         g = int(round(at["go"]))
         knee = (say[:, SAID.index("kneeN")] + say[:, SAID.index("kneeF")]) / 2
         at["dip"] = max(0, g - 10) + int(np.argmax(knee[max(0, g - 10) : max(1, g - 1)]))
+    # (An elbow so far out is so far out whichever its sign, and from one to the other is
+    # not by way of none.)
+    for h in ("elbowN", "elbowF"):
+        say[:, SAID.index(h)] = np.abs(say[:, SAID.index(h)])
     all_ = np.column_stack([say[:, [SAID.index(h) for h in HAS]], turn])
     q = np.clip(np.round(all_ / ONE), -127, 127).astype(np.int8)
     return {"n": len(q), "at": {k: round(float(v), 1) for k, v in at.items()}, "q": base64.b64encode(q.tobytes()).decode()}
