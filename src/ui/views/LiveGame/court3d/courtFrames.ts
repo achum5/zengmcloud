@@ -205,7 +205,9 @@ import {
 	showWhole,
 	stepOf,
 	warmFaces,
+	toBody,
 } from "./evaluate.ts";
+import { ballNext, officialsBy } from "./ballTrue.ts";
 import {
 	breakText,
 	periodText,
@@ -346,7 +348,8 @@ export const doingText = () =>
 // (The seat picked, in the building the game is in, and what he has to do to
 // see from it: looked for once.)
 let satIn:
-	{ bowl: Bowl; place: SeatPlace; seat: number; up: number } | undefined;
+	| { bowl: Bowl; place: SeatPlace; seat: number; up: number }
+	| undefined;
 const seatIn = (bowl: Bowl, place: SeatPlace) => {
 	if (satIn?.bowl !== bowl || satIn.place !== place) {
 		const seats = houseSeats(bowl);
@@ -1031,8 +1034,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// first of them was asked for and done with, when the last was shown,
 	// how many in a row since on time.)
 	let warming:
-		{ from?: number; first?: number; at?: number; onTime: number } | undefined =
-		gpu ? { onTime: 0 } : undefined;
+		| { from?: number; first?: number; at?: number; onTime: number }
+		| undefined = gpu ? { onTime: 0 } : undefined;
 	// (The lead-in before the arena still moving over them - see tick.)
 	const frontMoving = () => heard.controls.cover === "moving";
 	// (Their heads' pictures first meanwhile: see faces.ts.)
@@ -1308,6 +1311,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// see handsOff.ts - and then all the rest of him.)
 				...handsOffNext(tl, men, t, bodyOfPid),
 				...nextStepAhead(tl, men, t),
+				...ballNext(tl, t, bodyOfPid),
 			],
 			Math.floor((g + ROOM_STEP - t) / perFrame),
 			() => stepFor === wanted,
@@ -2244,6 +2248,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					y: staged.ball.y + ballOff.y,
 					z: staged.ball.z + ballOff.z,
 				};
+				// (His hands with it as he takes it and throws it.)
+				const by = officialsBy(tl, staged.t, bodyOfPid);
+				const his = by && works.states.find((q) => q.holding);
+				if (by && his) {
+					his.withBall = {
+						by: toBody({ ...his, x: 0, y: 0, z: 0 }, by),
+					};
+				}
 			}
 			const atEase = easedAt(tl, staged.t);
 			const eased = atEase || s.actors.any();

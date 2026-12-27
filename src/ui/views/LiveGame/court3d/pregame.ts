@@ -7,7 +7,6 @@ import type {
 } from "./director.ts";
 import {
 	BACKSPIN,
-	evalBall,
 	evalPlayer,
 	withBody,
 	type BallState,
@@ -33,7 +32,9 @@ import {
 } from "./physics.ts";
 import { quickPass } from "./passHands.ts";
 import { JUMPER, releaseAt, type Body } from "./poses.ts";
+import { ballDrawn } from "./ballTrue.ts";
 import type { CourtFit, Shot } from "./camera.ts";
+import { handsRide } from "./handsRide.ts";
 import type { Moment } from "./scene.ts";
 
 // THE WARM-UPS, while a game is still being staged: each team out at the
@@ -570,13 +571,17 @@ export const warmupAt = (
 	const players: PlayerState[] = [];
 	const balls: BallState[] = [];
 	for (const part of w.parts) {
+		const men: PlayerState[] = [];
 		for (const pid of part.tracks.keys()) {
 			const st = evalPlayer(part, pid, t);
 			if (st.shown) {
-				players.push(withBody(st, bodyFor(pid)));
+				men.push(withBody(st, bodyFor(pid)));
 			}
 		}
-		balls.push(evalBall(part, t, bodyFor));
+		const ball = ballDrawn(part, t, bodyFor);
+		handsRide(part, t, men, ball, bodyFor);
+		players.push(...men);
+		balls.push(ball);
 	}
 	return { players, balls };
 };

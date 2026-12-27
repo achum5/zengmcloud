@@ -14,6 +14,7 @@ import {
 	WIPE_MS,
 	wipeAt,
 } from "./leadIn.ts";
+import { bodyOf } from "./poses.ts";
 import { warmupMoment } from "./pregame.ts";
 import {
 	leadInTime,
@@ -23,6 +24,8 @@ import {
 	warmAt,
 } from "./pregameShow.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
+
+const body = bodyOf();
 
 const leadIn = (seed: string) => {
 	const { players } = fakeGame(seed, 30);
@@ -147,7 +150,7 @@ describe("the broadcast's lead-in", () => {
 				plan,
 				t,
 				false,
-				warmupMoment(plan.warm, warmAt(t), () => ({}) as any),
+				warmupMoment(plan.warm, warmAt(t), () => body),
 			);
 		const desk = aimAt(cutTo("desk0") + 1000);
 		assert.deepEqual(desk.focus, ON_AIR);
@@ -218,7 +221,7 @@ describe("the broadcast's lead-in", () => {
 			t += 100;
 		}
 		t += 2000;
-		const m = warmupMoment(plan.warm, warmAt(t), () => ({}) as any);
+		const m = warmupMoment(plan.warm, warmAt(t), () => body);
 		const aim = showAim(plan, t, false, m);
 		const man = m.players.find((p) => p.pid === plan.leadIn!.closeOn[1]);
 		assert.isTrue(aim.close);
@@ -346,7 +349,7 @@ describe("starters called out one by one", () => {
 		const m = warmupMoment(
 			plan.warm,
 			warmAt(coreMs({ calls: true }) - 100),
-			() => ({}) as any,
+			() => body,
 		);
 		assert.isOk(showAim(plan, coreMs({ calls: true }) - 100, false, m));
 	});
