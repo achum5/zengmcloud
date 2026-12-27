@@ -800,3 +800,203 @@ export const finishFor = (
 	}
 	return undefined;
 };
+
+// A MAN'S OWN, OUT OF REAL ONES. A floater there is no film of: what is known
+// of one is how the ball goes up - on the one hand, pushed soft and high.
+// The rest of him does what any man's body does going up and coming down off
+// a finish: his trunk leans and turns through it, his other arm comes off the
+// ball and drops, the arm he shot with falls after it. So that is made for
+// him, a new one each time, from two men filmed whole: one of them his own
+// (by who he is - he goes up much the same way every time), the other
+// whichever suits this one, so much of each, both off the feet the first
+// went up off. The arm he shoots with is the shot's up to letting it go, and
+// goes over to theirs once it has.
+//
+// (How much of it is his own man, at the least and the most.)
+const MADE_OWN: [number, number] = [0.5, 0.78];
+// (The arm let go of its own way so long after the ball, over so long, ms.)
+const ARM_AFTER = 60;
+const ARM_OVER = 170;
+// (The ball brought up as late as men do: his arm there this long behind the
+// shot's keys, at the most, this long before it goes - half as much by twice
+// that - ms.)
+const ARM_LATE = 90;
+const ARM_LATE_AT = 200;
+const SHOT_ARM: (keyof Pose)[] = ["shN", "elN", "abN", "wrN", "elbowN"];
+const OFF_ARM: (keyof Pose)[] = ["shF", "elF", "abF", "wrF", "elbowF"];
+// (Which shots are made this way: which of a man's arms are the shot's own up
+// to its going - a hook's other one held up between the ball and his man - and
+// how late they come up.)
+type Made = { arms: (keyof Pose)[]; late: number };
+const MADE_FLOAT: Made = { arms: SHOT_ARM, late: ARM_LATE };
+const MADE_HOOK: Made = { arms: [...SHOT_ARM, ...OFF_ARM], late: 0 };
+export const MADE = new Map<AnimName, Made>([
+	["floater", MADE_FLOAT],
+	["floaterKick", MADE_FLOAT],
+	["hook", MADE_HOOK],
+	["hookSky", MADE_HOOK],
+]);
+// (He puts it up in front of him: the further round from the rim a filmed man
+// was as his went, the less he suits it, and the two of them the same way
+// round as they come down - radians.)
+const MADE_FACES = 0.8;
+const MADE_ROUND = 0.8;
+const roundAt = (fin: Finish, m: number) => turnedAt(fin, nearest(fin, m));
+// (A pose for each of these, ms.)
+const MADE_EACH = 33;
+const smooth = (x: number) => {
+	const w = clamp(x);
+	return w * w * (3 - 2 * w);
+};
+const madeFrom = (
+	a: Finish,
+	b: Finish,
+	share: number,
+	span: Span,
+	own: Keys,
+	made: Made,
+): Film => {
+	const x = keysOver(a, span);
+	const y = keysOver(b, span);
+	const { off, release, land } = span;
+	// (How far through the act is so long before letting it go, or after.)
+	const late = (u: number): number => {
+		const rise = span.up / Math.max(1e-6, release - off);
+		const run = (span.before ?? off * span.ms) / Math.max(1e-6, off);
+		const ms = u >= off ? (release - u) * rise : span.up + (off - u) * run;
+		const lag =
+			made.late *
+			smooth(ms / ARM_LATE_AT) *
+			(1 - 0.5 * smooth(ms / ARM_LATE_AT - 1));
+		const at = ms + lag;
+		return Math.max(
+			0,
+			at <= span.up ? release - at / rise : off - (at - span.up) / run,
+		);
+	};
+	const fall = span.down / Math.max(1e-6, land - release);
+	const mixed = (p: Pose, q: Pose): Pose => {
+		const out = { ...p };
+		for (const f of SAYS) {
+			out[f] = p[f] * share + q[f] * (1 - share);
+		}
+		return out;
+	};
+	const at = (u: number): Pose => {
+		const out = mixed(keyedAt(x.keys, u), keyedAt(y.keys, u));
+		const w =
+			u <= release ? 0 : smooth(((u - release) * fall - ARM_AFTER) / ARM_OVER);
+		if (w < 1) {
+			const arm = keyedAt(own, u < release ? late(u) : u);
+			for (const f of made.arms) {
+				out[f] = arm[f] + (out[f] - arm[f]) * w;
+			}
+		}
+		return out;
+	};
+	const turnAt = (u: number) =>
+		filmTurnAt(x, u) * share + filmTurnAt(y, u) * (1 - share);
+	// (Its marks each a pose of its own, the rest evenly between them.)
+	const times: number[] = [];
+	const marks = [0, off, release, land, 1];
+	for (let k = 1; k < marks.length; k++) {
+		const [u0, u1] = [marks[k - 1]!, marks[k]!];
+		const n = Math.max(1, Math.round(((u1 - u0) * span.ms) / MADE_EACH));
+		for (let i = 0; i < n; i++) {
+			times.push(u0 + ((u1 - u0) * i) / n);
+		}
+	}
+	times.push(1);
+	const tails = [...new Set([...x.tail!, ...y.tail!].map(([ms]) => ms))].sort(
+		(m, n) => m - n,
+	);
+	return {
+		keys: times.map((u) => [u, at(u)]),
+		turn: times.map((u) => [u, turnAt(u)]),
+		round: x.round! * share + y.round! * (1 - share),
+		tail: tails.map((ms) => [
+			ms,
+			mixed(keyedAt(x.tail!, ms), keyedAt(y.tail!, ms)),
+		]),
+	};
+};
+// (Which of `from`, each as likely as its odds, by `draw`.)
+const drawn = (
+	from: readonly (readonly [Finish, number])[],
+	draw: number,
+): Finish | undefined => {
+	let x = draw * from.reduce((s, [, odds]) => s + odds, 0);
+	for (const [fin, odds] of from) {
+		x -= odds;
+		if (x <= 0) {
+			return fin;
+		}
+	}
+	return from.at(-1)?.[0];
+};
+// One of these of his: `who` (0-1) his own, the same all his life, `draw`
+// this one's.
+export const madeFor = (
+	anim: AnimName,
+	span: Span,
+	pace: number,
+	who: number,
+	draw: number,
+): Film | undefined => {
+	const own = ownKeysOf(anim);
+	const made = MADE.get(anim);
+	if (!own || !made) {
+		return undefined;
+	}
+	const want = shapeOfOwn(anim, own, span, false);
+	const fits = ready.flatMap((fin): [Finish, number][] => {
+		if (
+			!fin.whole ||
+			fin.kind === DUNK ||
+			fin.kind === BLOCK ||
+			Math.abs(pace - fin.pace) > WHOLE_PACE_OFF
+		) {
+			return [];
+		}
+		const s = shapeOfFilm(fin);
+		const odds = Math.exp(
+			-(((pace - fin.pace) / WHOLE_PACE_FOR) ** 2) -
+				offTime(fin, span) -
+				(roundAt(fin, fin.marks.release) / MADE_FACES) ** 2 -
+				(s.two !== want.two
+					? OTHER_FEET
+					: s.two || s.left === want.left
+						? 0
+						: INSIDE_FOOT),
+		);
+		return [[fin, odds]];
+	});
+	const a = drawn(fits, who);
+	if (!a) {
+		return undefined;
+	}
+	const s = shapeOfFilm(a);
+	const down = roundAt(a, a.marks.land);
+	const b =
+		drawn(
+			fits.flatMap(([fin, odds]): [Finish, number][] => {
+				const o = shapeOfFilm(fin);
+				if (fin === a || o.two !== s.two || (!o.two && o.left !== s.left)) {
+					return [];
+				}
+				const off = (roundAt(fin, fin.marks.land) - down) / MADE_ROUND;
+				return [[fin, odds * Math.exp(-(off ** 2))]];
+			}),
+			draw,
+		) ?? a;
+	// (Another draw out of the same luck: how much of each.)
+	const more = (draw * 97) % 1;
+	return madeFrom(
+		a,
+		b,
+		MADE_OWN[0] + (MADE_OWN[1] - MADE_OWN[0]) * more,
+		span,
+		own,
+		made,
+	);
+};

@@ -396,6 +396,8 @@ import {
 	BLOCK,
 	DUNK,
 	finishFor,
+	MADE,
+	madeFor,
 	finishesNow,
 	filmTurnAt,
 	SAYS as SAID,
@@ -3220,7 +3222,7 @@ const filmedLast: Act[] = [];
 const filmable = (act: Act): boolean =>
 	(act.jump !== undefined &&
 		act.lobbed === undefined &&
-		LAYUPS.has(act.anim)) ||
+		(LAYUPS.has(act.anim) || MADE.has(act.anim))) ||
 	(act.rim !== undefined &&
 		act.zKeys !== undefined &&
 		act.thrownUp === undefined) ||
@@ -3276,31 +3278,37 @@ const filmedKeys = (
 		const was = spotAt(tr, tOff - FINISH_PACE_MS, false);
 		const then = spotAt(tr, tOff, false);
 		const p = (u: number) => actClock(act, clamp01(u));
-		film =
+		if (
 			release !== undefined &&
 			release > off &&
 			release < land &&
 			(free === undefined || (free > release && free < land))
-				? finishFor(
+		) {
+			const span = {
+				off: p(off),
+				release: p(release),
+				land: p(land),
+				ms,
+				before: off * ms,
+				after: (1 - land) * ms,
+				up: (release - off) * ms,
+				down: (land - release) * ms,
+				...(free !== undefined ? { free: p(free) } : {}),
+			};
+			const pace =
+				Math.hypot(then.x - was.x, then.y - was.y) / (FINISH_PACE_MS / 1000);
+			const draw = hash01(tr.pid + 0.25, act.t0 / 1000);
+			film = MADE.has(act.anim)
+				? madeFor(anim, span, pace, hash01(tr.pid, 23.7), draw)
+				: finishFor(
 						anim,
-						{
-							off: p(off),
-							release: p(release),
-							land: p(land),
-							ms,
-							before: off * ms,
-							after: (1 - land) * ms,
-							up: (release - off) * ms,
-							down: (land - release) * ms,
-							...(free !== undefined ? { free: p(free) } : {}),
-						},
-						Math.hypot(then.x - was.x, then.y - was.y) /
-							(FINISH_PACE_MS / 1000),
-						hash01(tr.pid + 0.25, act.t0 / 1000),
+						span,
+						pace,
+						draw,
 						dunk ? DUNK : act.anim === "chaseDown" ? BLOCK : undefined,
 						dunk ? dunkKeysOf(anim, act.oneFoot, hungOn(act)) : undefined,
-					)
-				: undefined;
+					);
+		}
 	}
 	filmed.set(act, { v, film });
 	if (film) {
@@ -20391,7 +20399,11 @@ const followOf = (
 		) {
 			return undefined;
 		}
-		if (filmDoes(tl, tr, act)) {
+		// (Or gone up as the filmed men do, his arms down again as theirs.)
+		if (
+			filmDoes(tl, tr, act) ||
+			filmedKeys(tl, tr, act, actAnimOf(tl, tr.pid, act))
+		) {
 			return undefined;
 		}
 		const left = act.mirror === true || act.oneHand === "L";
