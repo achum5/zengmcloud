@@ -5,7 +5,7 @@ import type { StageInput } from "../director.ts";
 import { holdSize, sizeOf } from "../held.ts";
 import { type FilmLib, readFilm } from "./library.ts";
 
-export const FILM_URL = "/img/moves/motion.bin?v=6";
+export const FILM_URL = "/img/moves/motion.bin?v=7";
 
 let loading: Promise<FilmLib> | undefined;
 let loaded: FilmLib | undefined;
@@ -51,6 +51,18 @@ export const filmIn = (): FilmLib | undefined => loaded;
 // they did before it, whether it is in or not.
 export const filmFor = (tl: { film?: true }): FilmLib | undefined =>
 	tl.film ? loaded : undefined;
+// WHAT FILM SHOWS BY ITSELF: a man on defence getting round a screen, one set
+// for one - his whole body as men who did it on film, arms and all. Laid in the
+// game as ever, nothing of its own in the picture (see Act.quiet).
+export const byFilm = (
+	tl: { film?: true },
+	anim: "getOver" | "screen",
+): { quiet?: true } => {
+	const lib = filmFor(tl);
+	return lib && (anim === "getOver" ? lib.guards : lib.screens)
+		? { quiet: true }
+		: {};
+};
 // (For tests and tools: the file as it is unzipped - or none.)
 export const setFilm = (bytes: Uint8Array | undefined): void => {
 	loaded = bytes && readFilm(bytes);

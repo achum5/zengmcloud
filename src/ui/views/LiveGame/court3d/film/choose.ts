@@ -92,6 +92,8 @@ export const PARAM = {
 	// (Without it: film of a man on defence for one who is not, and the other way
 	// round.)
 	job: 2,
+	// (And of one set for a screen, for one who is not, or the other way round.)
+	screen: 12,
 	// (In his jump shot: each frame further on in it, or less, than he is,
 	// squared.)
 	shot: 0.25,
@@ -125,11 +127,13 @@ export const PARAM = {
 };
 // (Film of a man with the ball as `film` for one with it as `his`: see BALL.)
 const ballCost = (his: number, film: number): number =>
-	his === BALL.guards || film === BALL.guards
+	his >= BALL.guards || film >= BALL.guards
 		? isBare(his) && isBare(film)
 			? his === film
 				? 0
-				: PARAM.job
+				: his === BALL.screens || film === BALL.screens
+					? PARAM.screen
+					: PARAM.job
 			: ballCost(bareOf(his), bareOf(film))
 		: his === film
 			? 0
@@ -215,7 +219,7 @@ const pickerFor = (lib: FilmLib): Picker => {
 				const cost = ballCost(his, film);
 				other[his * 16 + film] = Math.round(cost / unit);
 				kind[his * 16 + film] =
-					film === BALL.guards || his === BALL.guards
+					film >= BALL.guards || his >= BALL.guards
 						? 0
 						: film >= BALL.shot || his >= BALL.shot
 							? cost === 0 || (isLeap(his) && isLeap(film))

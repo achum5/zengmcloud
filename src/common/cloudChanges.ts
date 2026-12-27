@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2295,
+		date: "2026-12-26",
+		text: "3D Movement from Film (Test), still off by default: players set screens the way real ones do, learned from 43 screens in real game film, and defenders get around them the same way. Knees give on every landing and push off on every jump instead of stopping dead, walking players no longer lift their feet too high, they bend down to a loose ball instead of dropping to it, and a hand no longer folds up beside the head when somebody is close.",
+	},
+	{
 		n: 2294,
 		date: "2026-12-27",
 		text: "In 3D games, a player who gets his own team's rebound comes away from the basket with it more like NBA players do, instead of charging in under it and standing there: misses bounce farther out to the players outside, who catch them on their feet or off the floor as often as in the NBA.",

@@ -405,6 +405,7 @@ import {
 } from "./reviews.ts";
 import { dunkSideFrom, outAt, SLAM_OWN_SIDE } from "./dunkSide.ts";
 import { LINE_LEAST, pickThrowIn } from "./throwIns.ts";
+import { byFilm } from "./film/load.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
@@ -1805,6 +1806,9 @@ const PICK_UP_FROM = 2.5;
 // How far through a pickup his hands are down on the ball, and it is his
 // (see the pickup in poses.ts).
 const PICKUP_TAKE = 0.58;
+// How long over it a man is by film, bending to it on his last steps and up with
+// it in them (ms): down in half a second, not a quarter.
+const PICKUP_FILM_MS = 850;
 // A ball bouncing on the floor keeps its middle this far off a man's
 // (feet): off him, not through him.
 const BOUNCE_CLEAR = 1.2;
@@ -8011,6 +8015,24 @@ class Director {
 		}
 	}
 
+	// DOWN FOR A BALL ON THE FLOOR: over [t0, t1], in his hands PICKUP_TAKE of the
+	// way through. (By film he takes his time over it, from as soon as he is done
+	// with what he was doing: in his hands no sooner or later for it.)
+	private stoop(pid: number, t0: number, t1: number, b: Pt) {
+		if (this.film) {
+			const take = t0 + (t1 - t0) * PICKUP_TAKE;
+			const done = Math.max(
+				...(this.track(pid)?.acts ?? [])
+					.filter((a) => a.t0 < t0)
+					.map((a) => a.t1),
+				take - PICKUP_FILM_MS * PICKUP_TAKE,
+			);
+			t0 = Math.min(t0, done);
+			t1 = t0 + (take - t0) / PICKUP_TAKE;
+		}
+		this.act(pid, "pickup", t0, t1, { look: { x: b.x, y: b.y } });
+	}
+
 	// How many times as often as most a man gets it going one-on-one for his
 	// own shot, his teammates cleared out of his way (see callShot): the
 	// better he creates for himself - reading it, and his handle - from
@@ -9672,7 +9694,7 @@ class Director {
 		// (Nowhere till he has it, there before it is still or not.)
 		this.free.set(pid, Math.max(this.free.get(pid) ?? 0, got));
 		// (Bending for it as he comes in on it - see the pickup in poses.ts.)
-		this.act(pid, "pickup", got - 200, got + 300, { look: { x: b.x, y: b.y } });
+		this.stoop(pid, got - 200, got + 300, b);
 		// (In his hands as they get down to it - up with them, not left lying
 		// as they come back up: see PICKUP_TAKE.)
 		this.hold(pid, got - 200 + 500 * PICKUP_TAKE, "hold");
@@ -16122,7 +16144,11 @@ class Director {
 				later?.t0 ?? Infinity,
 			);
 			if (until > p.t + 100) {
-				this.act(p.pid, p.anim, p.t, until, { look: p.look });
+				this.act(p.pid, p.anim, p.t, until, {
+					look: p.look,
+					...(p.anim === "screen" &&
+						byFilm({ film: this.film || undefined }, p.anim)),
+				});
 			}
 		}
 		this.clearTheRim(run, next);
@@ -25947,9 +25973,7 @@ class Director {
 						look: { x: B.x, y: B.y },
 					});
 				} else {
-					this.act(r, "pickup", tc - 350, tc + 150, {
-						look: { x: B.x, y: B.y },
-					});
+					this.stoop(r, tc - 350, tc + 150, B);
 				}
 				if (inAir) {
 					this.fly(land, tc, F, B);
@@ -25972,7 +25996,7 @@ class Director {
 				}
 				this.fly(land, tc, F, { pid: r });
 			} else {
-				this.act(r, "pickup", tc - 350, tc + 150, { look: { x: B.x, y: B.y } });
+				this.stoop(r, tc - 350, tc + 150, B);
 				this.bounce(land, tc, F, B, 1, h0);
 			}
 			this.hold(r, inAir ? tc : tc - 350 + 500 * PICKUP_TAKE, "hold");
@@ -30536,9 +30560,7 @@ class Director {
 					this.fly(release, tI, { pid: victim }, I3);
 					this.act(thief, "reach", tI - 150, tI + 250, { look: A });
 					this.bounce(tI, carry.tc, I3, carry.B2, 1, 2);
-					this.act(thief, "pickup", carry.tc - 350, carry.tc + 150, {
-						look: carry.B2,
-					});
+					this.stoop(thief, carry.tc - 350, carry.tc + 150, carry.B2);
 					const got = carry.tc - 350 + 500 * PICKUP_TAKE;
 					this.hold(thief, got, "hold");
 					this.hold(thief, got + GATHER_MS, "dribble");

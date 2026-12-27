@@ -1107,11 +1107,14 @@ const SWINGS = {
 	low: 0.12,
 	turn: 0.3,
 	// (At least so long up, half frames, and no quicker than so fast past his own
-	// hips, feet a second. Up so high for so far, no more than that.)
+	// hips, feet a second.)
 	least: 4,
 	pace: 14,
-	by: 0.08,
-	high: 0.3,
+	// (One not on film goes as high as half of film's own do - so high and for so
+	// far, no more than that - and film's own never under half of that.)
+	up: 0.1,
+	by: 0.025,
+	high: 0.2,
 };
 type Stand = {
 	a: number;
@@ -1544,8 +1547,8 @@ export const stepsOn = (
 				const far = Math.sqrt((x - s.x) * (x - s.x) + (y - s.y) * (y - s.y));
 				up = Math.max(
 					0,
-					Math.min(SWINGS.high, SWINGS.low + SWINGS.by * (far / size)) * size -
-						peak,
+					Math.min(SWINGS.high, SWINGS.up + SWINGS.by * (far / size)) * size -
+						2 * peak,
 				);
 			}
 			steps.push({

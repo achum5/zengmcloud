@@ -580,6 +580,9 @@ export type PlayerState = {
 	// holds himself.
 	apart?: readonly [number, number];
 	carry?: readonly [number, number];
+	// (Just down out of a jump: how far his legs give to it, feet - see
+	// givesDown.)
+	gives?: number;
 	// How he carries himself going the way he goes, as men on film do, and
 	// how much of him that is (see bearsAt).
 	goes?: Bears;
@@ -3361,6 +3364,19 @@ const actAt = (tr: Track, t: number): Act | undefined => {
 	return undefined;
 };
 
+// (Set for a screen as men on film were, nothing of his own in the picture for
+// it: see byFilm in film/load.ts.)
+const screensAt = (tr: Track, t: number): Act | undefined => {
+	const ai = lastT0(tr.acts, t);
+	for (let k = ai; k >= 0 && k >= ai - 3; k--) {
+		const a = tr.acts[k]!;
+		if (t < a.t1 && a.quiet && a.anim === "screen") {
+			return a;
+		}
+	}
+	return undefined;
+};
+
 // Roughly where the ball is - a holder's spot rather than his hands - for
 // deciding which way people look. (The hands depend on which way he looks.)
 // (Where a ball's end is: a man's spot, or a place.)
@@ -3913,6 +3929,10 @@ const plannedYawOf = (
 			);
 			return base + Math.max(-SET_TURN, Math.min(SET_TURN, to)) * set.w;
 		}
+	}
+	const screen = act ? undefined : screensAt(tr, t);
+	if (screen?.look) {
+		return angleTo(here, screen.look, fallback);
 	}
 	if (act?.look) {
 		// (Up for a finish at the rim - a layup, a dunk - he faces as he went
@@ -11517,11 +11537,15 @@ const armNow = (
 								: "both",
 				)
 			: undefined;
-	return (
-		(said ? { ...said, say: true } : undefined) ??
-		denyArm(tl, tr, t, here, yaw, now.anim) ??
-		engageArm(tl, tr, t, here, yaw, now)
-	);
+	if (said) {
+		return { ...said, say: true };
+	}
+	// (By film his arms are that man's, who had men on him too: one more laid
+	// over them came up beside his head for a second, and down again.)
+	return filmFor(tl) && filmedAt(tl, tr, t)
+		? undefined
+		: (denyArm(tl, tr, t, here, yaw, now.anim) ??
+				engageArm(tl, tr, t, here, yaw, now));
 };
 // Each of those comes and goes on its own reasons - his man close enough,
 // his pace, the ball in a man's hands - and never snaps up or drops in a
@@ -11964,10 +11988,105 @@ export const evalPlayer = (
 	return on;
 };
 const cutStates = new WeakMap<PlayerState, PlayerState>();
+// UP INTO A JUMP AND DOWN OUT OF IT, HIS LEGS UNDER HIM. NBA men come down on
+// legs all but straight and go on down into them, half a foot and more, slower
+// and slower for a tenth of a second or two, and up out of it again in a third
+// of one - and go up the same way: down into them, and up off the floor already
+// going as fast as they leave it (50 of the one off film, 75 of the other).
+// Stopped at the floor in a frame, on straight legs, he came down like a post,
+// and went up as if shot off it. So from the floor on he goes on down as fast as
+// he came, stops over GIVES_BY feet for one up as long as GIVES_AIR ms, and comes
+// up - and before it, over PUSHES_BY, the same the other way round. (A jump that
+// is film has the film's own.)
+const GIVES_BY = 0.55;
+const PUSHES_BY = 0.6;
+const GIVES_AIR = 680;
+const GIVES_UP = 380;
+const PUSHES_DOWN = 260;
+// (Feet a ms, for each ms he was up: half of what the ground pulls.)
+const GIVES_V = 32.2 / 2 / 1e6;
+const givesDown = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): number | undefined => {
+	const ai = lastT0(tr.acts, t);
+	let most = 0;
+	const last = Math.min(tr.acts.length - 1, ai + 2);
+	for (let k = Math.max(0, ai - 3); k <= last; k++) {
+		const a = tr.acts[k]!;
+		const up = a.flash || a.quiet ? undefined : airOf(a);
+		if (!up) {
+			continue;
+		}
+		if (t > up[0] && t < up[1]) {
+			return undefined;
+		}
+		const lands = t >= up[1];
+		const air = up[1] - up[0];
+		const v = GIVES_V * air;
+		const long = Math.min(1.2, air / GIVES_AIR);
+		const by = (lands ? GIVES_BY : PUSHES_BY) * long * Math.sqrt(long);
+		const down = (2 * by) / v;
+		const over = lands ? GIVES_UP : PUSHES_DOWN;
+		const s = lands ? t - up[1] : up[0] - t;
+		if (s < down + over && !filmDoes(tl, tr, a)) {
+			most = Math.max(
+				most,
+				s < down
+					? v * s - (v * v * s * s) / (4 * by)
+					: by * (1 - smooth01((s - down) / over)),
+			);
+		}
+	}
+	return most || undefined;
+};
+// (That much under stood up straight - and no more than a little for whatever
+// else has his hips down already: the further of the two, near enough.)
+const givenDown = (q: Posed, st: PlayerState, by: number): number => {
+	const had = q.carried ?? 0;
+	const under = Math.max(0, -(hipsRest(q, st.ride) + had));
+	return (
+		had +
+		under -
+		Math.sqrt(Math.sqrt(under * under * under * under + by * by * by * by))
+	);
+};
+const givesOn = new WeakMap<PlayerState, PlayerState>();
+const legsGive = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	st: PlayerState,
+): PlayerState => {
+	if (
+		!filmFor(tl) ||
+		staging ||
+		making ||
+		plain ||
+		!st.shown ||
+		st.moved ||
+		!st.feet
+	) {
+		return st;
+	}
+	let on = givesOn.get(st);
+	if (!on) {
+		const gives = givesDown(tl, tl.tracks.get(pid)!, t);
+		on = gives ? { ...st, gives } : st;
+		givesOn.set(st, on);
+	}
+	return on;
+};
 const evalUncut = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 	// (Asked first: what it is of another moment is worked out by then.)
 	const throws = throwsAt(tl, pid, t);
-	const plainly = hipsCarried(tl, pid, t, evalPlain(tl, pid, t));
+	const plainly = legsGive(
+		tl,
+		pid,
+		t,
+		hipsCarried(tl, pid, t, evalPlain(tl, pid, t)),
+	);
 	const st = throws && plainly.shown ? { ...plainly, throws } : plainly;
 	if (!st.shown || !onHim(st)) {
 		return st;
@@ -16567,9 +16686,12 @@ const ballIn = (
 				out.held = held;
 			}
 		}
-		if (out.hand === BALL.none && filmFor(tl)!.guards) {
+		if (out.hand === BALL.none) {
+			const lib = filmFor(tl)!;
 			const him = tl.tracks.get(pid)!;
-			if (sideAt(tl, him, t) !== him.team) {
+			if (lib.screens && screensAt(him, t)) {
+				out.hand = BALL.screens;
+			} else if (lib.guards && sideAt(tl, him, t) !== him.team) {
 				out.hand = BALL.guards;
 			}
 		}
@@ -25258,7 +25380,8 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const p = borne(p0, st, turnedTwist(st), st.breath ?? 0);
 	const q1: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	const q2 = st.taking ? { ...q1, taken: st.taking.w } : q1;
-	const q = gone ? { ...q2, carried: carriedBy(q2, st, gone.by) } : q2;
+	const q3 = gone ? { ...q2, carried: carriedBy(q2, st, gone.by) } : q2;
+	const q = st.gives ? { ...q3, carried: givenDown(q3, st, st.gives) } : q3;
 	if (!st.feet) {
 		return headKept(
 			st.z === 0 ? q : { ...q, up: st.z },

@@ -43,6 +43,7 @@ import {
 	BOARD_JUMP_MS,
 	SNATCH_MS,
 } from "../board.ts";
+import { byFilm } from "../film/load.ts";
 import { offGlass, ontoWay } from "../offGlass.ts";
 import { foughtAs } from "../fight.ts";
 import {
@@ -2402,6 +2403,7 @@ const takeHits = (tl: CourtTimeline, hits: ScreenHit[]): void => {
 				anim: "getOver",
 				look: { ...to },
 				...(left ? { mirror: true } : {}),
+				...byFilm(tl, "getOver"),
 			});
 		}
 	}
@@ -8063,6 +8065,7 @@ export const spliceFloor = (
 							t1: t,
 							anim: "screen",
 							...(met ? { look: { x: met.x, y: met.y } } : {}),
+							...byFilm(tl, "screen"),
 						};
 						tr.acts.push(act);
 						sets.push(act);

@@ -132,8 +132,9 @@ export type FilmLib = {
 	shots: boolean;
 	leaps: boolean;
 	boards: boolean;
-	// (Men told as on defence.)
+	// (Men told as on defence, and as set for a screen.)
 	guards: boolean;
+	screens: boolean;
 	// (The men on film shooting one.)
 	frees: number[];
 	// And how far round he faces from the way to the hoop he goes at (see
@@ -167,16 +168,18 @@ export const BALL = {
 	// (Without it, and theirs: a man on defence. Any other without it is on
 	// offence, or running back, or nobody can tell.)
 	guards: 14,
+	// (Without it, and set for a mate's man to run into: a screen.)
+	screens: 15,
 } as const;
 export const BALL_MIRROR = [
-	0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11, 13, 12, 14,
+	0, 2, 1, 3, 5, 4, 6, 7, 9, 8, 10, 11, 13, 12, 14, 15,
 ] as const;
 export const BALLS = BALL_MIRROR.length;
 // (Nothing in his hands, and up to nothing with them.)
 export const isBare = (ball: number): boolean =>
-	ball === BALL.none || ball === BALL.guards;
+	ball === BALL.none || ball >= BALL.guards;
 export const bareOf = (ball: number): number =>
-	ball === BALL.guards ? BALL.none : ball;
+	ball >= BALL.guards ? BALL.none : ball;
 export const isShot = (ball: number): boolean =>
 	ball === BALL.shot || ball === BALL.shotLeft;
 export const isFree = (ball: number): boolean =>
@@ -348,6 +351,7 @@ export const readFilm = (bytes: Uint8Array): FilmLib => {
 		leaps: down.some((d) => isLeap(d >> 4)),
 		boards: down.some((d) => d >> 4 === BALL.board),
 		guards: down.some((d) => d >> 4 === BALL.guards),
+		screens: down.some((d) => d >> 4 === BALL.screens),
 		frees: [...new Set(whose.filter((_, i) => isFree(down[i]! >> 4)))],
 	};
 };
