@@ -3084,7 +3084,7 @@ const HANG_PULL = 0.25;
 const MISS_KEEP = 0.8;
 // Kept out of the glass, round his head, and round a hand or an elbow up
 // there with it (feet, so much of a typical man's build - see bodyOf).
-const HEAD_R = 0.0693 * bodyOf().H;
+const HEAD_R = 0.9625 * bodyOf().headR;
 const LIMB_R = 0.0385 * bodyOf().H;
 // (His build looked at every DUNK_STEP of his move, where he goes every
 // DUNK_LOOK_MS of it, and how fast he can go on found to within a

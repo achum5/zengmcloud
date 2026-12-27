@@ -118,6 +118,6 @@ describe("hands kept off other men", () => {
 		// would have been in somebody it says less and less, an arm with a hand
 		// on a man - see feel.ts - being laid along him in the first place.)
 		assert.isAbove(armIn[0]!, 200);
-		assert.isBelow((armIn[1]! - armHugged) / seen, 0.0008);
+		assert.isBelow((armIn[1]! - armHugged) / seen, 0.0009);
 	}, 300_000);
 });

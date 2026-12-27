@@ -363,7 +363,7 @@ describe("3D poses", () => {
 		assert.isAbove(top, 6.3);
 	});
 
-	test("his head a little under a fifth of him: bigger than life, not a child's", () => {
+	test("his head about a sixth of him: bigger than life, not a child's", () => {
 		for (const hgt of [72, 78, 84]) {
 			const b = bodyOf(hgt);
 			const sk = skeleton(b, poseAt("easy", 0));
@@ -372,8 +372,8 @@ describe("3D poses", () => {
 			const crown = sk.head.u + b.headR * 1.375;
 			const chin = sk.head.u - b.headR * 1.075;
 			const share = (crown - chin) / crown;
-			assert.isAbove(share, 0.17, `${hgt}`);
-			assert.isBelow(share, 0.2, `${hgt}`);
+			assert.isAbove(share, 0.155, `${hgt}`);
+			assert.isBelow(share, 0.18, `${hgt}`);
 		}
 	});
 
@@ -620,7 +620,7 @@ describe("3D poses", () => {
 					sk.armR.end.f - prev.armR.end.f,
 					sk.armR.end.u - prev.armR.end.u,
 				);
-				assert.isBelow(d, 0.45, `${anim} ${k}`);
+				assert.isBelow(d, 0.0645 * body.H, `${anim} ${k}`);
 				prev = sk;
 			}
 		}

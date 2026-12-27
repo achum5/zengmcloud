@@ -17200,7 +17200,7 @@ export const CARTOON: Proportions = {
 	hand: 0.036,
 };
 // A BASKETBALL PLAYER: nearer a real one's build. His head, crown to chin,
-// is a little under a fifth of him (a real man's is an eighth) - bigger than
+// is about a sixth of him (a real man's is an eighth) - bigger than
 // life, the game's own look, so his face reads from up in the stands. His
 // shoulders are as high as the cartoon's, his legs and arms longer (below):
 // where his hands meet another man's, the ball, the rim or his own knees is
@@ -17217,7 +17217,7 @@ export const ATHLETE: Proportions = {
 	// his long hair's fall and his shade follow this head - see
 	// neck.ts neckPieces, tools/hair/groom_long.py.)
 	neck: 0.056,
-	head: 0.072,
+	head: 0.066,
 	// (LONG IN THE LEG AND THE ARM, as pros are, his head and his shoulders
 	// where they were: his legs 7% longer than the cartoon's out of his
 	// trunk, his arms 11%. A real one's are longer still, but under a head
@@ -17227,9 +17227,9 @@ export const ATHLETE: Proportions = {
 	torso: 0.241,
 	upper: 0.155,
 	fore: 0.1275,
-	// (Drawn flat, as big as every man's head was before - a little over a
-	// fifth of him: Alex 2026-12-17.)
-	drawnHead: 0.084,
+	// (Drawn flat, a sixth bigger than one with depth, so his face reads:
+	// Alex 2026-12-17.)
+	drawnHead: 0.077,
 	shoulderW: 0.101,
 	depth: 0.104,
 	thighR: 0.047,

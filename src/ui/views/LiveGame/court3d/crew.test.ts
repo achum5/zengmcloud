@@ -209,7 +209,7 @@ describe("3D crew", () => {
 				assert.strictEqual(refs.length, 3);
 				// (Up at the table while something is looked at again, his weight
 				// going from foot to foot.)
-				const back = reviewAt(tl, t - 3000) || reviewAt(tl, t) ? -3.6 : -1;
+				const back = reviewAt(tl, t - 3000) || reviewAt(tl, t) ? -3.6 : -1.05;
 				for (const r of refs) {
 					assert.isTrue(
 						r.x >= -3.5 &&

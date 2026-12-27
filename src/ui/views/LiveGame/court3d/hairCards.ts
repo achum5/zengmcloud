@@ -491,17 +491,17 @@ export const CARD_FILES: Record<
 		lift: [0.04, 0.5],
 	},
 	// (Long: hanging down - tools/hair/groom_long.py.)
-	longHair: { v: 5, atlas: "lock", hang: true },
-	female1: { v: 5, atlas: "lock", hang: true },
-	female2: { v: 5, atlas: "lock", hang: true },
-	female3: { v: 5, atlas: "lock", hang: true, tied: true },
-	female4: { v: 5, atlas: "lock", hang: true },
-	female5: { v: 5, atlas: "lock", hang: true },
-	female6: { v: 5, atlas: "lock", hang: true },
-	female7: { v: 5, atlas: "lock", hang: true },
-	female9: { v: 5, atlas: "lock", hang: true },
-	female10: { v: 5, atlas: "lock", hang: true },
-	female12: { v: 5, atlas: "lock", hang: true },
+	longHair: { v: 6, atlas: "lock", hang: true },
+	female1: { v: 6, atlas: "lock", hang: true },
+	female2: { v: 6, atlas: "lock", hang: true },
+	female3: { v: 6, atlas: "lock", hang: true, tied: true },
+	female4: { v: 6, atlas: "lock", hang: true },
+	female5: { v: 6, atlas: "lock", hang: true },
+	female6: { v: 6, atlas: "lock", hang: true },
+	female7: { v: 6, atlas: "lock", hang: true },
+	female9: { v: 6, atlas: "lock", hang: true },
+	female10: { v: 6, atlas: "lock", hang: true },
+	female12: { v: 6, atlas: "lock", hang: true },
 	female11: { v: 1, atlas: "lock" },
 };
 export const cardsUrl = (id: string, ext: string) =>
@@ -726,7 +726,12 @@ export const EDGE = 0.45;
 // (A short cut's cards go on down a fade, thinner and shorter as it thins
 // out - see gpu/hairCards.ts - to where so little grows; as long as they
 // are where so much grows, and so much of that at the least.)
-export const THIN = { root: 0.14, edge: 0.1, full: [0.1, 0.8], least: 0.25 } as const;
+export const THIN = {
+	root: 0.14,
+	edge: 0.1,
+	full: [0.1, 0.8],
+	least: 0.25,
+} as const;
 
 // EACH SPAN OF A CARD AS FAR OFF HIS SKULL AS ITS ENDS: a card is laid
 // point by point round his skull, each point so far off it, and the card
@@ -898,8 +903,7 @@ export const fullOf = (
 ): Float32Array => {
 	const drawn = outlineAt(scalp, scalp.silAt);
 	const skull = outlineAt(scalp, scalp.headAt);
-	const least =
-		CARD_FILES[id]?.atlas === "spiky" ? FULL.spikes : FULL.least;
+	const least = CARD_FILES[id]?.atlas === "spiky" ? FULL.spikes : FULL.least;
 	const raw = new Float32Array(FULLS).fill(1);
 	for (let i = 0; i < FULLS; i++) {
 		const off = groomed[i]!;
