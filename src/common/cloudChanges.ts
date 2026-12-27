@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2330,
+		date: "2026-12-27",
+		text: "Players move more smoothly through floaters, hook shots and falls in 3D games: a man knocked down after a floater or layup no longer snaps around in an instant, the off hand no longer whips away from the ball on a hook, his foot no longer jumps as he turns and goes up, and his arm comes down after a shot as quickly as a real player's.",
+	},
+	{
 		n: 2329,
 		date: "2026-12-27",
 		text: "Every league now has a Pantheon, under Players > Pantheon: its 96 best players ever on a pyramid of five levels, after Bill Simmons's Book of Basketball. It updates as you play and can be looked at as of any past season. Tap a player to open their page at its new Pantheon section, with where their points come from: titles, MVPs, their peak, the 42 Club and more.",
