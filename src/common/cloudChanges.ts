@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2311,
+		date: "2026-12-27",
+		text: "Missed shots in 3D games come off the rim more like real ones. Long threes bounce out farther, a ball knocked loose in a crowd goes out to the teammate it was tipped to instead of him running in for it, and offensive rebounders keep moving away from the basket with it. Who gets each rebound is still decided by the game itself.",
+	},
+	{
 		n: 2310,
 		date: "2026-12-27",
 		text: "The scouting report that opens under a prospect on Draft Scouting (and on his own page) is redone, easier to read and with much more in it: his odds of becoming a superstar, an All-Star, a starter or less, three pros he plays like, his last 5 games, his games against Top 25 teams, where he ranks among the draft's prospects, and how each of his skills compares with prospects his size. The 3D film is still there, behind the play buttons.",

@@ -1340,9 +1340,9 @@ describe("3D director", () => {
 	// (Off a defensive board he is off up the floor as soon as he is down with
 	// it, as NBA men are - see downWithIt: in both hands from there till he is.)
 	test("a rebounder comes down with it in both hands before he goes anywhere with it", () => {
+		let boards = 0;
 		for (const seed of ["a", "b"]) {
 			const { tl } = compile(seed);
-			let boards = 0;
 			for (const [pid, tr] of tl.tracks) {
 				for (const a of tr.acts) {
 					if (a.anim !== "board") {
@@ -1363,7 +1363,8 @@ describe("3D director", () => {
 					}
 				}
 			}
-			assert.isAbove(boards, 10);
 		}
+		// (Nearly one miss in three is off somebody's hand before it is his.)
+		assert.isAbove(boards, 15);
 	}, 240_000);
 });
