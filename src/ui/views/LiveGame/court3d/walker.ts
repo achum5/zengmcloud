@@ -29,9 +29,10 @@ export type Walker = Goer & {
 	plan?: FootPlanner;
 	from: number;
 	to: number;
-	// The last moment they were wanted for, and the picture's next cut after
-	// it.
+	// The last moment they were wanted for, and the picture's cuts either side
+	// of it.
 	at?: number;
+	since: number;
 	until: number;
 	// How he carries himself at the two moments either side (see carriedAt).
 	carried?: {
@@ -41,16 +42,19 @@ export type Walker = Goer & {
 	};
 };
 // (Short of the picture's next cut, always: a step he is on as it comes is to
-// where he was going - on the far side of it he is somewhere else.)
+// where he was going - on the far side of it he is somewhere else. And past
+// its last one: a step he was on already as it came began from where he is
+// now, not from where he was before it, his leg all the way out to that.)
 export const walkerOf = (
 	who: Pick<Walker, "pid" | "inches" | "spot" | "yaw">,
 ): Walker => {
 	const w: Walker = {
 		...who,
-		spot: (t, out) => who.spot(Math.min(t, w.until), out),
-		yaw: (t) => who.yaw(Math.min(t, w.until)),
+		spot: (t, out) => who.spot(Math.max(w.since, Math.min(t, w.until)), out),
+		yaw: (t) => who.yaw(Math.max(w.since, Math.min(t, w.until))),
 		from: 0,
 		to: -1,
+		since: -Infinity,
 		until: -1,
 	};
 	return w;
@@ -139,6 +143,7 @@ const stepsOf = (tl: CourtTimeline, w: Walker, t: number): FootPlanner => {
 	// is not all worked out.)
 	const jumped = t - (w.at ?? t) > STEPS_BACK;
 	if (t > w.until || t < (w.at ?? 0)) {
+		w.since = lastCut(tl, t);
 		w.until = cutAfter(tl, t);
 	}
 	w.at = t;

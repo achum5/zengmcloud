@@ -124,6 +124,14 @@ stadium are now also drawn by basketball's graphics-card renderer (bodies,
   and its stadium (gridironBowl.ts); `Venue.casts` is for shadows out of
   doors.
 
+How a football man moves is graded against real NFL player tracking, the way
+basketball is graded against the NBA's numbers: top speeds, acceleration,
+get-off, turn rates and spacing measured from the league's own data, with the
+engine's current values beside them, in
+`tools/court3d-football/nfl-movement-targets.md`. The movement physics already
+sits inside the real ranges; the human-looking gaps left (the order men get off
+the ball in, facing that snaps instead of swinging) are for the learned mover.
+
 ## A sport, plugged in
 
 What a sport supplies, once the engine is whole:
