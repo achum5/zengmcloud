@@ -3410,6 +3410,7 @@ export const playLearned = (
 		seeing && cfg.rt ? witsOf(S.RT, m, cfg.rt) : ORDINARY,
 	);
 	const readRng = rngOf((seed ^ 0x62e2ac2b) >>> 0);
+	const lates = new Float64Array(10);
 	let reads: Read[] | undefined;
 	// (How late defender i sees his own man at t, and the rest of them, tenths,
 	// with u on the ball or it on its way to him.)
@@ -13440,10 +13441,12 @@ export const playLearned = (
 				}
 				// (Where m is at tenth f, for all he has seen of it.)
 				const [late, lateRest] = lateFor(i, t, u);
-				const lateOf = (m: number): number =>
-					m === i || !off[m] ? 0 : S.MU[t * 10 + m] === i ? late : lateRest;
+				for (let m = 0; m < 10; m++) {
+					lates[m] =
+						m === i || !off[m] ? 0 : S.MU[t * 10 + m] === i ? late : lateRest;
+				}
 				const seen = (m: number, f: number, c: 0 | 1): number =>
-					whereSeen(gen, m, f, c, lateOf(m));
+					whereSeen(gen, m, f, c, lates[m]!);
 				const from = (m: number, k: number, f = t): [number, number] => [
 					seen(m, f, 0) - seen(k, f, 0),
 					seen(m, f, 1) - seen(k, f, 1),
@@ -13455,7 +13458,7 @@ export const playLearned = (
 				// (How m has gone over the 0.2 s to tenth f. Ahead of it, as he goes
 				// now: how he will go next, guessed too, shook the man who guessed.)
 				const went = (m: number, f = t): [number, number] => {
-					const by = Math.max(0, lateOf(m));
+					const by = Math.max(0, lates[m]!);
 					return [
 						(whereSeen(gen, m, f, 0, by) - whereSeen(gen, m, f - 2, 0, by)) * 5,
 						(whereSeen(gen, m, f, 1, by) - whereSeen(gen, m, f - 2, 1, by)) * 5,

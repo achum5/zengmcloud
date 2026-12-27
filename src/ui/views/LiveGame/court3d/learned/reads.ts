@@ -10,8 +10,7 @@
 // HIS OWN WAY. A man who reads the game sees it coming, one who does not sees
 // it late, and by it goes where he would have had to a moment ago: nothing else
 // is told apart, and what comes of it - beaten off the dribble, a step behind
-// his man, a late second man - comes of it by itself. An ordinary man is
-// neither, so a league's worth of them play as they did. How much, from how
+// his man, a late second man - comes of it by itself. How much, from how
 // much real men differ (81 SportVU games of 2015-16, each man against himself
 // in other games): a drive gets by one defender more than by another with a
 // spread of 10 in 100, and one driver gets by more than another with as much; a
@@ -82,9 +81,9 @@ export const witsOf = (
 const OWN_ON = 0.65;
 const OWN_GOES = 0.6;
 const OWN_OFF = 2;
-// (And an ordinary man, a tenth ahead of it: he knows what is coming as often as
-// not. As late as it happens a drive got by him 66 times in 100, with whoever
-// loses his man on top; NBA 57.)
+// (And an ordinary man a tenth ahead of it: he knows what is coming as often as
+// not. Going by it as it happens a drive got by him 66 times in 100, so 62; NBA
+// 57. And with nobody in the way at the end of it 31, so 21; NBA 15.)
 const EARLY = 1;
 
 // How late he sees them, tenths (less than 0: ahead of it): `ball`, the man with
@@ -115,11 +114,12 @@ const BACK: Record<Read["what"], number> = {
 	help: 0.1,
 };
 // How often, and for how long, an ordinary man: on a basket he catches it for,
-// on one he makes his own way to, and on their misses. (Fitted to who is where
-// as it goes up, NBA | before | now, 8 games twice over. Off a catch and in:
-// nobody in the way 55 | 44 | 56 in 100, nobody within 4 ft 25 | 15 | 24, his own
-// man 6.4 | 3.6 | 6.1 ft off. His own way and in: 43 | 40 | 44, 13 | 6 | 13,
-// 5.8 | 4.6 | 6.2 ft.)
+// on one he makes his own way to, and on their misses. (Fitted on every layup of
+// 8 games played again twice over, told by the 8 whole: nobody in the way as it
+// goes up, baskets and misses, NBA | before | now. Off a catch 55 and 30 in 100
+// | 37 and 30 | 43 and 29, his own man 6.4 and 5.4 ft off | 3.9 and 3.7 | 6.2
+// and 4.0. On his own way 43 and 26 | 32 and 31 | 34 and 24, 5.8 and 5.6 ft |
+// 4.8 and 4.6 | 6.3 and 4.4.)
 type Odds = Partial<Record<Read["what"], [share: number, long: number]>>;
 const CAUGHT: { made: Odds; missed: Odds } = {
 	made: { lost: [1, 16], help: [0.8, 12] },
@@ -130,7 +130,7 @@ const OWN_WAY: { made: Odds; missed: Odds } = {
 	missed: { help: [1, -6] },
 };
 // (By his ratings: so much seldomer and shorter with each spread better, as a
-// power of e. On a basket at the rim his man is 1.35 ft farther off a defender
+// power of e. On a basket at the rim his man is 1 to 1.35 ft farther off a defender
 // for each spread worse he is; real defenders differ there by a spread of 1.41,
 // each against himself in other games.)
 const BY = 0.3;

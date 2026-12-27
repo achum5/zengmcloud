@@ -491,9 +491,12 @@ the rim somebody does not see it (`readsOf`): the man of the one it is thrown to
 watches the ball and loses him, the man on a drive is a beat late, or the help
 never comes - a weak defender more often and for longer; on a miss there the
 help sees it early. Who and when comes back as `reads`, and his body is told of
-a man lost (`lost`, ../aims.ts). Left: misses still have nobody in the way more
-often than the NBA's (38 v 30 in 100 off a catch, 35 v 26 on his own), as nobody
-comes over to a man another has lost; threes, passes and boards.
+a man lost (`lost`, ../aims.ts). Eight whole games, NBA | before | now: nobody in
+the way of a basket at the rim off a catch 55 | 37 | 43 in 100 and of a miss 30 |
+30 | 29, on his own way in 43 | 32 | 34 and 26 | 31 | 24; beaten off the dribble
+57 | 66 | 62, with nobody in the way at the end of it 15 | 31 | 21. Left: the
+passer has beaten his man half as often as the NBA's as he finds the man at the
+rim; threes, passes and boards.
 
 **Who he is says how long he keeps it** (`patience.ts`, `settings.patience`).
 NBA men who run a team keep the ball far longer than the men who play off them,
