@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2323,
+		date: "2026-12-27",
+		text: "Steadier 3D is now on for everybody watching 3D games on a phone, and its switch in Global Settings is gone. It now takes about as much of a phone's memory as 3D games did without it.",
+	},
+	{
 		n: 2322,
 		date: "2026-12-27",
 		text: "The referee's toss at the start of a 3D game now looks like a real one. He lifts the ball in both hands to just above his forehead, holds it still between the two centers, then pushes it straight up with one hand and gets out of the way.",

@@ -1,9 +1,12 @@
 import { mergeCourt, type Staged } from "./parts.ts";
 import {
+	handedOver,
+	isLight,
 	leftIn,
 	partsIn,
 	strideAhead,
 	stridesLeft,
+	wholeOf,
 	type StridesAhead,
 } from "./stageCourt.ts";
 
@@ -32,13 +35,26 @@ export type PartsSaid = {
 // new game coming).
 export const partsTeller = (send: (m: PartsSaid) => void) => {
 	let told: readonly Staged[] = [];
-	return (tl: Staged | undefined) => {
+	const tell = (tl: Staged | undefined) => {
 		const now = tl ? partsIn(tl) : [];
 		const again =
 			told.length === 0 ||
 			now.length < told.length ||
 			told.some((part, k) => now[k] !== part);
 		const parts = now.slice(again ? 0 : told.length);
+		// (Said to another court's thread before this one's: see stageCourt.ts's
+		// handedOver.)
+		if (tl && parts.some(isLight)) {
+			void wholeOf(tl).then(
+				(whole) => {
+					if (whole) {
+						tell(whole);
+					}
+				},
+				() => undefined,
+			);
+			return;
+		}
 		told = now;
 		if (tl && parts.length > 0) {
 			send({
@@ -48,8 +64,10 @@ export const partsTeller = (send: (m: PartsSaid) => void) => {
 				parts,
 				left: parts.flatMap((part, k) => (stridesLeft(part) ? [k] : [])),
 			});
+			void handedOver(tl);
 		}
 	};
+	return tell;
 };
 
 // THE COURT'S SIDE: `more`, the game so far there.
