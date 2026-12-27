@@ -779,8 +779,8 @@ export type PlayerState = {
 	// Up for the tip: the ball his hand goes to meet, how far on its way to
 	// it his hand is (0 to 1) - and, once his own jump is known (see
 	// withBody), where it is from his feet.
-	// (`up`, jumping for one: `at` is where his wrist is to be for it, not the
-	// ball - the jump as it was worked out, for a man of that reach.)
+	// (`up`, jumping for one: the jump as it was worked out, for a man of that
+	// reach. `wrist`: `at` is where his wrist is to be for it, not the ball.)
 	// (`wr`: his hand bent back at the wrist, degrees, if not as for a tip.)
 	tap?: {
 		at: Pt3;
@@ -788,6 +788,7 @@ export type PlayerState = {
 		rel?: V3;
 		wr?: number;
 		up?: { reach: number; leap: number };
+		wrist?: true;
 	};
 	// Up at a shot out on the floor: when it is let go of (see contestOnto).
 	aim?: number;
@@ -9532,10 +9533,15 @@ const doingNow = (
 		}
 		aim = act.aim;
 		if (act.tap) {
+			const { at, w, inches } = act.tap;
 			tap = {
-				at: act.tap.at,
-				w: keyAt(act.tap.w, clamp01(u)),
-				up: { reach: standsTo(act.tap.inches), leap: act.jump![2] },
+				at,
+				w: keyAt(w, clamp01(u)),
+				up: {
+					reach: inches === undefined ? TYPICAL_REACH : standsTo(inches),
+					leap: act.jump![2],
+				},
+				...(inches === undefined ? {} : { wrist: true as const }),
 			};
 		}
 		if (act.rim && act.zKeys) {
@@ -27158,7 +27164,8 @@ const gripChanges = (
 
 // Up for the tip, as high as his own reach needs to get his hand to the ball
 // (his jump worked out by his height as the game goes by it: see director.ts
-// tipLeapOf) - and where the ball is from his feet up there.
+// tipLeapOf - or a typical player's, for a block) - and where the ball is from
+// his feet up there.
 const reaches = new Map<number, number>();
 const standsTo = (inches: number): number => {
 	let r = reaches.get(inches);
@@ -27197,7 +27204,7 @@ const onBall = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 		u: at.u - sh.u,
 	};
 	const L = Math.hypot(d.f, d.s, d.u) || 1;
-	const k = Math.max(0, L - (t.up ? 0 : TAP_SHORT)) / L;
+	const k = Math.max(0, L - (t.wrist ? 0 : TAP_SHORT)) / L;
 	const hand = armOff(
 		body,
 		sk,
