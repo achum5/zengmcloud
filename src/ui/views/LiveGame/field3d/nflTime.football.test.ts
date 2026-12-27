@@ -1,0 +1,215 @@
+import { assert, beforeAll, describe, test } from "vitest";
+import { compileField, type FieldTimeline, type Play } from "./director.ts";
+import { momentAt } from "./evaluate.ts";
+import { dist, type Pt } from "./geometry.ts";
+import { gridironBody, gridironState } from "./gridiron.ts";
+import { simGames } from "./testGames.ts";
+
+// The same game twice: as today's live field stages it, and on the NFL's own
+// time (see nflTime.ts).
+let plain: FieldTimeline;
+let timed: FieldTimeline;
+
+beforeAll(async () => {
+	const [game] = await simGames([41]);
+	const input = { events: game!.events, players: game!.roster, gid: 0 };
+	plain = compileField(input);
+	timed = compileField({ ...input, nfl: true });
+}, 60_000);
+
+const posAt = (play: Play, pid: number, t: number): Pt => {
+	const { legs } = play.parts.find((p) => p.pid === pid)!;
+	const l = legs.findLast((x) => x.t0 <= t) ?? legs[0]!;
+	const u =
+		l.t1 > l.t0 ? Math.min(1, Math.max(0, (t - l.t0) / (l.t1 - l.t0))) : 1;
+	return {
+		x: l.from.x + (l.to.x - l.from.x) * u,
+		y: l.from.y + (l.to.y - l.from.y) * u,
+	};
+};
+const fromScrimmage = (f: (now: Play, was: Play) => void) => {
+	timed.plays.forEach((play, k) => {
+		if (play.kind === "run" || play.kind === "pass") {
+			f(play, plain.plays[k]!);
+		}
+	});
+};
+const median = (all: number[]) =>
+	all.toSorted((a, b) => a - b)[all.length >> 1]!;
+const holder = (play: Play) => {
+	const s = play.ball.findLast((b) => b.t0 <= play.whistle);
+	return s?.kind === "held" ? s.pid : undefined;
+};
+
+describe("plays on the NFL's own time", () => {
+	test("only when asked for", () => {
+		assert.isTrue(plain.plays.every((p) => p.nfl === undefined));
+		assert.isTrue(timed.plays.every((p) => p.nfl === true));
+		assert.deepEqual(
+			timed.plays.map((p) => [p.i, p.kind]),
+			plain.plays.map((p) => [p.i, p.kind]),
+		);
+	});
+
+	test("everybody on from where he was, at a man's speed", () => {
+		fromScrimmage((play) => {
+			for (const part of play.parts) {
+				part.legs.forEach((l, k) => {
+					const prev = part.legs[k - 1];
+					if (prev) {
+						assert.closeTo(l.t0, prev.t1, 1e-6, `${part.role} on ${play.i}`);
+						if (!timed.cuts.includes(l.t0)) {
+							assert.isBelow(
+								dist(l.from, prev.to),
+								1e-6,
+								`${part.role} jumps on ${play.i}`,
+							);
+						}
+					}
+					const secs = (l.t1 - l.t0) / 1000;
+					if (secs > 0.05) {
+						assert.isAtMost(
+							dist(l.from, l.to) / secs,
+							36,
+							`${part.role} in ${l.move} on ${play.i}`,
+						);
+					}
+				});
+			}
+		});
+	});
+
+	test("a run takes as long as a real one, a pass is thrown when a real one is", () => {
+		const secs = (tl: FieldTimeline, kind: string) =>
+			median(
+				tl.plays
+					.filter((p) => p.kind === kind)
+					.map((p) => (p.whistle - p.snap) / 1000),
+			);
+		// (The NFL's 4.3 and 5.0; 2.9 and 4.1 as laid out.)
+		assert.isAbove(secs(timed, "run"), secs(plain, "run") + 0.8);
+		assert.isAbove(secs(timed, "pass"), secs(plain, "pass") + 0.4);
+		const thrown = (tl: FieldTimeline) =>
+			median(
+				tl.plays.flatMap((p) => {
+					const s =
+						p.kind === "pass"
+							? p.ball.find(
+									(b) =>
+										b.kind === "fly" &&
+										b.spiral === true &&
+										b.t0 > p.snap + 700,
+								)
+							: undefined;
+					return s ? [(s.t0 - p.snap) / 1000] : [];
+				}),
+			);
+		assert.closeTo(thrown(timed), 2.6, 0.35);
+		assert.isAbove(thrown(timed), thrown(plain));
+	});
+
+	test("over where the sim has it over, with the man it has it with", () => {
+		fromScrimmage((play, was) => {
+			const pid = holder(play);
+			assert.equal(pid, holder(was), `on ${play.i}`);
+			if (pid !== undefined) {
+				assert.closeTo(
+					posAt(play, pid, play.whistle).x,
+					posAt(was, pid, was.whistle).x,
+					3,
+					`on ${play.i}`,
+				);
+			}
+		});
+	});
+
+	test("the ball goes from hands to hands", () => {
+		fromScrimmage((play) => {
+			play.ball.forEach((b, k) => {
+				const a = play.ball[k - 1];
+				if (a?.kind !== "held" || b.t0 > play.whistle || b.t0 <= play.snap) {
+					return;
+				}
+				const at = posAt(play, a.pid, b.t0);
+				if (b.kind === "held") {
+					assert.isBelow(dist(at, posAt(play, b.pid, b.t0)), 9, `${play.i}`);
+				} else if (b.kind === "fly") {
+					assert.isBelow(dist(at, b.from), 4, `let go on ${play.i}`);
+					const to = play.ball[k + 1];
+					if (to?.kind === "held") {
+						assert.isBelow(
+							dist(posAt(play, to.pid, b.t1), b.to),
+							5,
+							`caught on ${play.i}`,
+						);
+					}
+				}
+			});
+		});
+	});
+
+	test("what takes as long as it takes, still does", () => {
+		const long = (tl: FieldTimeline, move: string) =>
+			tl.plays.flatMap((p) =>
+				p.kind === "run" || p.kind === "pass"
+					? p.parts.flatMap((q) =>
+							q.legs
+								.filter((l) => l.move === move && l.t0 > p.snap && !l.span)
+								.map((l) => l.t1 - l.t0),
+						)
+					: [],
+			);
+		for (const move of ["tackled", "dive", "getUp", "throwFollow"]) {
+			assert.closeTo(
+				median(long(timed, move)),
+				median(long(plain, move)),
+				median(long(plain, move)) * 0.1,
+				move,
+			);
+		}
+	});
+
+	test("in a block, a foot down on the turf stays where it is", () => {
+		const body = gridironBody(76, 305);
+		let down = 0;
+		for (const play of timed.plays
+			.filter((p) => p.kind === "run")
+			.slice(0, 6)) {
+			const last = new Map<string, Pt>();
+			for (let t = play.snap; t < play.whistle; t += 30) {
+				const seen = new Set<string>();
+				for (const st of momentAt(timed, t).players) {
+					const { posed } = gridironState(st, body);
+					if (!st.steps || st.from || !posed?.feetAt) {
+						continue;
+					}
+					posed.feetAt.forEach((foot, i) => {
+						if (!foot.down) {
+							return;
+						}
+						const c = Math.cos(st.yaw);
+						const s = Math.sin(st.yaw);
+						const at = {
+							x: st.x + foot.f * c + foot.s * s,
+							y: st.y + foot.f * s - foot.s * c,
+						};
+						const key = `${st.id} ${i}`;
+						seen.add(key);
+						const was = last.get(key);
+						if (was) {
+							down++;
+							assert.isBelow(dist(at, was), 0.35, `${st.id} on ${play.i}`);
+						}
+						last.set(key, at);
+					});
+				}
+				for (const key of last.keys()) {
+					if (!seen.has(key)) {
+						last.delete(key);
+					}
+				}
+			}
+		}
+		assert.isAbove(down, 500);
+	});
+});
