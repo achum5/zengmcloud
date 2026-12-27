@@ -66,7 +66,7 @@ describe("3D game: misses fought for", () => {
 		assert.closeTo(who.other.length / all.length, 0.35, 0.03);
 		all.sort((a, b) => a - b);
 		// (NBA: 0.2/0.3/0.5/0.9/1.3, the 10th to the 90th of a hundred, and a man
-		// far out waits longer for it: LASTS_LONGER.)
+		// far out waits longer for it: LASTS_FAR.)
 		assert.closeTo(all[Math.floor(all.length * 0.1)]!, 0.25, 0.08);
 		assert.closeTo(all[Math.floor(all.length * 0.5)]!, 0.6, 0.08);
 		assert.closeTo(all[Math.floor(all.length * 0.9)]!, 1.4, 0.2);
@@ -137,6 +137,22 @@ describe("3D game: misses fought for", () => {
 		}
 		assert.isAtLeast(seen, 40);
 		assert.isAtLeast(past / seen, 0.75);
+	});
+
+	// (A man of the shooter's side 18 ft out or farther, 1.5 s: the ball goes 19
+	// ft to him at the median and he is a foot farther out than he was.)
+	test("off a hand, it goes to him, not he to it", () => {
+		const at = { x: 8, y: 25, z: 9.5 };
+		const by = { spot: { x: 7, y: 25 }, peak: 1 };
+		for (const d of [10, 14, 18, 22]) {
+			const P = { x: at.x + d, y: 27 };
+			for (const across of [4, 10.5, 19]) {
+				const to = looseTo(at, 1.4, P, { up: 2.5, across }, by);
+				assert(to);
+				const comes = Math.hypot(to.spot.x - P.x, to.spot.y - P.y);
+				assert(comes < 5, `${d} ft off, ${across} ft/s: ${comes}`);
+			}
+		}
 	});
 
 	test("the man the game gives the rebound to has it off the last of the hands on it", () => {

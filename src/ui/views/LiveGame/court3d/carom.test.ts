@@ -31,8 +31,9 @@ describe("how a miss comes off", () => {
 		assert(caromDrawn(20, 8, 0.5, 0.2).down < caromDrawn(20, 8, 0.5, 0.8).down);
 	});
 
-	// (SportVU 2015-16, 81 games: his side's man 12 ft out as it gets there, 7.8
-	// ft at the median where one of theirs has it at 6.6; 23 ft out, 10.8.)
+	// (SportVU 2015-16, 81 games: a man of his side's who plays on with it, 7 ft
+	// out as it gets there, 5.7 ft at the median where one of theirs has it at
+	// 4.6. From 12 ft out they are alike.)
 	test("comes out farther to one of the shooter's own", () => {
 		for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) {
 			let last = 0;
@@ -42,8 +43,8 @@ describe("how a miss comes off", () => {
 				last = own;
 			}
 			assert(
-				caromDrawn(20, 14, u, 0.5, undefined, true).far >
-					caromDrawn(20, 14, u, 0.5).far,
+				caromDrawn(20, 7, u, 0.5, undefined, true).far >
+					caromDrawn(20, 7, u, 0.5).far,
 			);
 		}
 	});

@@ -69,12 +69,13 @@ const LASTS: Record<Hand, readonly number[]> = {
 };
 export const LEG_LEAST = 0.2;
 // Farther out it takes longer to get to him, down on the floor first more
-// often than not: 0.7 s at the median to a man anywhere inside 12 ft, 0.9
-// one 16 ft out, 1.2 (theirs) to 1.5 (the shooter's own) one 22 ft out - it
-// goes 14 and 24 ft. By how far out he is (ft), so many times as long. And
-// not out of his own hands, that far from where it comes down.
-const LASTS_HIS = [12, 16, 22];
-const LASTS_LONGER = [1, 1.5, 2.5];
+// often than not: that many ft out, 1.5 s at the median to one of the
+// shooter's own and 1.3 to one of theirs (127 of them), whoever's hand it was,
+// and as they were inside of 12 ft. (Up off the floor the once and past his
+// hands, it is on the floor again: none longer than this.) And not out of his
+// own hands, that far from where it comes down.
+const LASTS_HIS = [12, 22];
+const LASTS_FAR = [0.5, 0.7, 1.05, 1.4, 1.7, 1.85, 1.9];
 const SELF_FAR = 14;
 // How it goes off a hand (ft/s): up, and across the floor. The same rows of
 // a hundred, NBA hands it was in the air off for 0.24 s or more.
@@ -147,12 +148,11 @@ export const fightOver = (
 	}
 	const drawn = whoseAt(hash01(r * 41 + 7, at));
 	const whose = drawn === "self" && his > SELF_FAR ? "mate" : drawn;
-	const [n, u] = between(LASTS_HIS, his);
-	const longer =
-		LASTS_LONGER[n]! + (LASTS_LONGER[n + 1]! - LASTS_LONGER[n]!) * u;
+	const [, far] = between(LASTS_HIS, his);
+	const v = hash01(r * 53 + 19, at);
 	return {
 		whose,
-		lasts: rowAt(LASTS[whose], hash01(r * 53 + 19, at)) * longer,
+		lasts: rowAt(LASTS[whose], v) * (1 - far) + rowAt(LASTS_FAR, v) * far,
 	};
 };
 
@@ -213,7 +213,7 @@ const WAYS: { how: Taking; least: number; peaks: readonly number[] }[] = [
 // (Off the floor as fast as this of how it came down, as board.ts has it.)
 const FLOOR_UP = 0.7;
 const FLOOR_ON = 0.75;
-const DOWN_AT = [-6, -2, 1, 4, 7, 10] as const;
+const DOWN_AT = [-6, -4, -2, -0.5, 1, 2.5, 4, 5.5, 7, 8.5, 10, 11.5] as const;
 const IN = 1;
 
 // His hands doing each (see poses.ts), over his feet and out in front of him.
