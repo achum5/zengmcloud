@@ -67,6 +67,9 @@ const HARD = 0.7;
 // the quicker he goes (feet a second).
 const MAN = [5, 11] as const;
 const PACE = [9, 17] as const;
+// (None of it flat out, feet a second: nobody on film takes it across so, and
+// no push of his has him going any faster than he can.)
+const FLAT_OUT = [14, 20] as const;
 
 const falls = (x: number, [a, b]: readonly [number, number]): number => {
 	const u = Math.max(0, Math.min(1, (b - x) / (b - a)));
@@ -182,7 +185,10 @@ export const throwsHisWeight = (
 				gap = Math.min(gap, Math.abs(o.at - at));
 			}
 		}
-		const goes = Math.min(MOST, far);
+		const goes = Math.min(MOST, far) * falls(Math.hypot(vx, vy), FLAT_OUT);
+		if (goes < LEAST) {
+			continue;
+		}
 		const over = Math.min(
 			OVER[1],
 			Math.max(OVER[0], Math.min(gap, 1000 * Math.sqrt((6 * goes) / PUSHES))),
