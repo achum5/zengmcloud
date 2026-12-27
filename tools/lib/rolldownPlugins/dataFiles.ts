@@ -3,6 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { RolldownPlugin } from "rolldown";
+import { parseAst } from "rolldown/parseAst";
 
 // A FILE OF NOTHING BUT DATA (*.data.ts: the players' bodies and clothes as
 // baked) IS FETCHED AS DATA, NOT RUN AS A SCRIPT. As a script the browser
@@ -15,7 +16,39 @@ import type { RolldownPlugin } from "rolldown";
 // So import("./x.data.ts") here is a fetch of the same exports as JSON. (Not
 // in tests or in development, where it is the file itself: the same either
 // way.)
-const ASKED = /\bimport\(\s*(["'])([^\n"']+\.data\.ts)\1\s*\)/g;
+type Node = {
+	type: string;
+	start: number;
+	end: number;
+	[key: string]: unknown;
+};
+const isNode = (x: unknown): x is Node =>
+	typeof (x as Node | null)?.type === "string";
+// (Where it is run, not where it is a type's name: read as code for that.)
+const asksIn = (code: string, id: string) => {
+	const out: { start: number; end: number; file: string }[] = [];
+	const look = (x: unknown) => {
+		if (Array.isArray(x)) {
+			for (const y of x) {
+				look(y);
+			}
+		} else if (isNode(x)) {
+			const source = x.source as { value?: unknown } | undefined;
+			if (
+				x.type === "ImportExpression" &&
+				typeof source?.value === "string" &&
+				source.value.endsWith(".data.ts")
+			) {
+				out.push({ start: x.start, end: x.end, file: source.value });
+			}
+			for (const y of Object.values(x)) {
+				look(y);
+			}
+		}
+	};
+	look(parseAst(code, { lang: id.endsWith(".tsx") ? "tsx" : "ts" }));
+	return out.sort((a, b) => b.start - a.start);
+};
 
 export const dataFile = (name: string, exports: Record<string, unknown>) => {
 	const json = JSON.stringify(exports);
@@ -37,20 +70,21 @@ export const dataFiles = (folder: string) =>
 		transform: {
 			filter: { code: ".data.ts" },
 			async handler(code, id) {
-				const asks = [...code.matchAll(ASKED)];
+				const asks = asksIn(code, id);
 				if (asks.length === 0) {
 					return;
 				}
+				// (The last first: where the rest are stays as it was.)
 				let out = code;
-				for (const [whole, , file] of asks) {
-					const from = path.resolve(path.dirname(id), file!);
+				for (const { start, end, file } of asks) {
+					const from = path.resolve(path.dirname(id), file);
 					const { fileName, json } = dataFile(
 						path.basename(from, ".data.ts"),
 						(await import(pathToFileURL(from).href)) as Record<string, unknown>,
 					);
 					this.addWatchFile(from);
 					this.emitFile({ type: "asset", fileName, source: json });
-					out = out.replace(whole, () => fetched(`/${folder}/${fileName}`));
+					out = `${out.slice(0, start)}${fetched(`/${folder}/${fileName}`)}${out.slice(end)}`;
 				}
 				return { code: out, map: null };
 			},

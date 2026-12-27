@@ -13,7 +13,7 @@ test("a file of data comes out as JSON beside the script that asks for it", asyn
 	);
 	writeFileSync(
 		path.join(dir, "index.ts"),
-		'export const get = () => import("./shoe.data.ts");\n',
+		'type Data = typeof import("./shoe.data.ts").SHOE;\nexport const get = () => import("./shoe.data.ts").then((x): Data => x.SHOE);\n',
 	);
 	const bundle = await rolldown({
 		input: path.join(dir, "index.ts"),
