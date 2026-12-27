@@ -2,6 +2,7 @@ import { assert, test } from "vitest";
 import { compileCourt } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { rimX } from "./geometry.ts";
+import { isJumperAnim, shotTurn } from "./jumpers.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -81,7 +82,12 @@ test("off the catch, a jump shooter is square to the rim before he goes down int
 				continue;
 			}
 			turned++;
-			if (Math.abs(wrap(me.yaw - toRim)) * DEG >= 30) {
+			// (Square for him: as far round as he stands to it for his own shot.)
+			const his =
+				act.form && isJumperAnim(act.form)
+					? shotTurn(act.form, 0) * (act.mirror ? -1 : 1)
+					: 0;
+			if (Math.abs(wrap(me.yaw - toRim) * DEG + his) >= 30) {
 				off++;
 			}
 		}
