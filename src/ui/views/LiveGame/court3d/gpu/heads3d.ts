@@ -2392,8 +2392,12 @@ export const headsDeepDraw = (
 	marksOn: (marks: ShoeArt) => void,
 	// (So many faces between them at most: see shareHeads.)
 	most = Infinity,
+	// (More of a frame's that has had its own: not another frame.)
+	again = false,
 ) => {
-	h.frame += 1;
+	if (!again) {
+		h.frame += 1;
+	}
 	// (Those made small, their casts, all at once - or his head as made, once
 	// he is close and it is in: see CAST_R.)
 	const small: { cast: HeadCast; head: HeadDrawn }[] = [];

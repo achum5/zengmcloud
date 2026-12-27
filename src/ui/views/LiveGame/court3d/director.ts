@@ -410,6 +410,7 @@ import { dunkSideFrom, outAt, SLAM_OWN_SIDE } from "./dunkSide.ts";
 import { LINE_LEAST, pickThrowIn } from "./throwIns.ts";
 import { realBodies } from "./film/leaps.ts";
 import { byFilm } from "./film/load.ts";
+import { type Aim, aimsOf } from "./aims.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
@@ -780,6 +781,8 @@ export type Track = {
 	// Shots he takes as one real man took one, all of him (see film/takes.ts), in
 	// order.
 	takes?: Taken[];
+	// What he is after, and whom, each till the next (see aims.ts).
+	aims?: Aim[];
 };
 // (A man, laid out as every man is: all that reads him is compiled for it.)
 const trackOf = (t: Track): Track => ({
@@ -797,6 +800,7 @@ const trackOf = (t: Track): Track => ({
 	sep: t.sep,
 	backs: t.backs,
 	takes: t.takes,
+	aims: t.aims,
 });
 // From t0, how far over he is kept (feet), every SEP_MS - and how far that
 // has taken him all told.
@@ -44219,6 +44223,12 @@ class Director {
 		if (this.possession) {
 			for (const [pid, r] of this.rated) {
 				gaits.set(pid, { sig: signatureOf(pid, r), inches: inchesOf(r.hgt) });
+			}
+		}
+		// (Whom each of them has, for his body to know: see aims.ts.)
+		if (this.possession) {
+			for (const tr of this.tracks.values()) {
+				tr.aims = aimsOf(this.guards.get(tr.pid));
 			}
 		}
 		// (Every part's laid out the same, with a place for all any part may

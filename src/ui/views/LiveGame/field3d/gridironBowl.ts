@@ -523,6 +523,7 @@ const tube = (s: Solid, a: Pt3, b: Pt3, r: number, round = 14) => {
 		}
 	}
 };
+
 const posts = (): Solid => {
 	const s: Solid = { v: [], idx: [] };
 	for (const [x, back] of [

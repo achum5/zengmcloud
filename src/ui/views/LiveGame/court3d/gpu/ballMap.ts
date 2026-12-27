@@ -155,6 +155,8 @@ export const ballMapOn = (gl: WebGL2RenderingContext): OnCard => {
 		gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		m = { tex, sent: 0, ready: false };
 		cards.set(gl, m);
+	}
+	if (!m.ready) {
 		load();
 	}
 	if (!m.ready && faces) {
@@ -184,6 +186,11 @@ export const ballMapOn = (gl: WebGL2RenderingContext): OnCard => {
 		} else {
 			gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
 			m.ready = true;
+			// (On the card, and let go of here: a megabyte and a half, on the
+			// page and on the court's thread each. A card made later has the
+			// file again, out of the browser's own cache.)
+			faces = undefined;
+			loading = undefined;
 		}
 	}
 	return m;

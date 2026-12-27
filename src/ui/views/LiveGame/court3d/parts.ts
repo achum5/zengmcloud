@@ -9,6 +9,7 @@ import type { ChairAt } from "./benchChairs.ts";
 import type { Tight } from "./coverage.ts";
 import { BREAK_BEAT, type Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
+import { withAims } from "./aims.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
 import { bothPacked, joinedRuns, movesOf, runFrom, runT0 } from "./runs.ts";
 
@@ -629,6 +630,7 @@ const HIS_LISTS = [
 	"sep",
 	"backs",
 	"takes",
+	"aims",
 ] as const;
 
 // The fields met that neither list names (see parts.test.ts).
@@ -984,6 +986,7 @@ const joinTrack = (
 			...(t.felt ? { felt: [...t.felt] } : {}),
 			...(t.backs ? { backs: [...t.backs] } : {}),
 			...(t.takes ? { takes: [...t.takes] } : {}),
+			...(t.aims ? { aims: [...t.aims] } : {}),
 			faces: [...t.faces],
 			looks: [...t.looks],
 			shown: [...t.shown],
@@ -1026,6 +1029,10 @@ const joinTrack = (
 	}
 	if (a.takes || b.takes) {
 		tr.takes = joined(a.takes, b.takes, at);
+	}
+	if (a.aims || b.aims) {
+		// (What the part has him after as it takes over, from there on.)
+		tr.aims = withAims(b.aims, before(a.aims, at), -Infinity, at);
 	}
 	return tr;
 };

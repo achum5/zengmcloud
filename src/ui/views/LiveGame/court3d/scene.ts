@@ -47,6 +47,7 @@ import { lapseAt } from "./lapse.ts";
 import { BENCH_UP, type LetUp } from "./letUp.ts";
 import { ownTime } from "./ownTime.ts";
 import type { Confetti } from "./gpu/confetti.ts";
+import type { FarMan } from "./gpu/farMen.ts";
 import type { PropsLook, StoodOut } from "./gpu/props.ts";
 import {
 	drawJumbotron,
@@ -1177,6 +1178,9 @@ export type Frame = {
 	// any of their cameras going off. (`extra`: one of a scene's crowd of
 	// its own - see CrewMember.)
 	crew?: { st: PlayerState; body: Body; look: Look; extra?: true }[];
+	// Those far off, a hundred of them maybe (a football team's sideline),
+	// each a picture of himself till he is near (see gpu/farMen.ts).
+	far?: readonly FarMan[];
 	// And all there are of them, out now or not (the dance team, the
 	// moppers): their heads on the card ahead, not kept on the page till
 	// they are first seen (see gpu/heads3d.ts headsAhead).
