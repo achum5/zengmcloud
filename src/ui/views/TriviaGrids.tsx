@@ -362,6 +362,8 @@ const HintFace = ({ pid }: { pid: number }) => {
 					imgURL={card.imgURL}
 					colors={card.colors}
 					jersey={card.jersey}
+					season={card.season}
+					tid={card.tid}
 					lazy
 				/>
 			) : null}
@@ -398,6 +400,8 @@ const AnswerFace = ({ pid }: { pid: number }) => {
 					imgURL={card.imgURL}
 					colors={card.colors}
 					jersey={card.jersey}
+					season={card.season}
+					tid={card.tid}
 					lazy
 				/>
 			) : null}
@@ -1261,6 +1265,8 @@ const TriviaGrids = (props: View<"triviaGrids">) => {
 																imgURL={card.imgURL}
 																colors={card.colors}
 																jersey={card.jersey}
+																season={card.season}
+																tid={card.tid}
 																lazy
 															/>
 														) : null}

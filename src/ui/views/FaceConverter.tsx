@@ -237,6 +237,8 @@ const Reviewer = ({
 										colors={player.colors}
 										face={face}
 										jersey={player.jersey}
+										season={player.season}
+										tid={player.tid}
 									/>
 								) : null}
 							</div>
@@ -1127,6 +1129,8 @@ const FaceConverter = () => {
 														colors={p.colors}
 														face={face}
 														jersey={p.jersey}
+														season={p.season}
+														tid={p.tid}
 														lazy
 													/>
 												) : null}

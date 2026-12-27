@@ -1,3 +1,4 @@
+import type { TriviaPlayerCard } from "../util/triviaPlayerCards.ts";
 import { useEffect, useRef, useState } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { toWorker } from "../util/toWorker.ts";
@@ -19,14 +20,6 @@ import type { View } from "../../common/types.ts";
 // demand so each matchup shows the real player.
 
 type HLPlayer = View<"triviaHigherLower">["players"][number];
-
-type PlayerCard = {
-	pid: number;
-	face?: any;
-	imgURL?: string;
-	colors?: [string, string, string];
-	jersey?: string;
-};
 
 type Category = {
 	key: string;
@@ -161,9 +154,9 @@ const pointsFor = (a: number, b: number, atStreak: number): number => {
 };
 
 // A face + name card. `hiddenValue` masks the stat until the guess is revealed.
-const cardCache = new Map<number, PlayerCard>();
-const inFlight = new Map<number, Promise<PlayerCard | undefined>>();
-const fetchCard = (pid: number): Promise<PlayerCard | undefined> => {
+const cardCache = new Map<number, TriviaPlayerCard>();
+const inFlight = new Map<number, Promise<TriviaPlayerCard | undefined>>();
+const fetchCard = (pid: number): Promise<TriviaPlayerCard | undefined> => {
 	const cached = cardCache.get(pid);
 	if (cached) {
 		return Promise.resolve(cached);
@@ -191,7 +184,7 @@ const fetchCard = (pid: number): Promise<PlayerCard | undefined> => {
 // render is a new type every render, so React tore down and rebuilt the face -
 // and PlayerPicture redraws its canvas on mount, so every guess flickered both
 // portraits.
-const Face = ({ card }: { card: PlayerCard | undefined }) => (
+const Face = ({ card }: { card: TriviaPlayerCard | undefined }) => (
 	<div
 		className="mx-auto"
 		style={{ height: 130, aspectRatio: "2 / 3", maxWidth: "100%" }}
@@ -202,6 +195,8 @@ const Face = ({ card }: { card: PlayerCard | undefined }) => (
 				imgURL={card.imgURL}
 				colors={card.colors}
 				jersey={card.jersey}
+				season={card.season}
+				tid={card.tid}
 				lazy
 			/>
 		) : null}
@@ -288,7 +283,7 @@ const TriviaHigherLower = ({ players }: View<"triviaHigherLower">) => {
 		() => seed?.wasCorrect,
 	);
 	const [revealNum, setRevealNum] = useState(() => seed?.revealNum ?? 0);
-	const [cards, setCards] = useState<Record<number, PlayerCard>>({});
+	const [cards, setCards] = useState<Record<number, TriviaPlayerCard>>({});
 	const [best, setBestState] = useState(0);
 	const [played, setPlayed] = useState(0);
 	const [newBest, setNewBest] = useState(false);

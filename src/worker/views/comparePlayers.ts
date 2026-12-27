@@ -404,6 +404,26 @@ export const getPlayer = async (
 		level: college ? "college" : "pro",
 	} as const;
 
+	// The uniform he wore in a season (`lookTid`'s in `lookSeason`): the team he
+	// ended it with, or else, on none, his team today.
+	const lookIn = async (year: number) => {
+		const lookTid =
+			pRaw.stats.findLast(
+				(row) =>
+					!row.playoffs &&
+					row.season === year &&
+					row.tid >= 0 &&
+					isCollegeTid(row.tid) === college,
+			)?.tid ?? pRaw.tid;
+		const info = await getTeamInfoBySeason(lookTid, year);
+		return {
+			colors: info?.colors,
+			jersey: info?.jersey,
+			lookSeason: year,
+			lookTid,
+		};
+	};
+
 	if (season === "career") {
 		const p = await player.format(pRaw, formatOptions);
 		if (!p) {
@@ -432,16 +452,14 @@ export const getPlayer = async (
 		// Peak ratings
 		const ratings = maxBy(allRatings, "ovr") ?? last(allRatings);
 
-		const teamInfo = await getTeamInfoBySeason(p.tid, ratings.season);
+		// (His team then, in its uniform then.)
+		const look = await lookIn(ratings.season);
 
 		return {
 			...rest,
 			ratings,
 			stats,
-			colors: teamInfo?.colors,
-			jersey: teamInfo?.jersey,
-			// (Whose look that is: his face wears that season's jersey.)
-			lookSeason: ratings.season,
+			...look,
 		};
 	}
 
@@ -453,14 +471,12 @@ export const getPlayer = async (
 		return;
 	}
 
-	const teamInfo = await getTeamInfoBySeason(p.tid, season);
+	const look = await lookIn(season);
 
 	return {
 		...p,
 		awards: p.awards.filter((award) => award.season === season),
-		colors: teamInfo?.colors,
-		jersey: teamInfo?.jersey,
-		lookSeason: season,
+		...look,
 	};
 };
 

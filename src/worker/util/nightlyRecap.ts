@@ -63,6 +63,7 @@ export type RecapCardTeam = {
 	colors: [string, string, string];
 	// The uniform its players' faces wear (a jersey style, for facesjs).
 	jersey?: string;
+	season: number;
 	imgURL?: string;
 	pts: number;
 	// The record going into the game and after it - in the playoffs, the
@@ -186,6 +187,7 @@ const cardTeam = async (
 		name: info?.name ?? "",
 		colors: info?.colors ?? ["#333", "#999", "#fff"],
 		...(info?.jersey ? { jersey: info.jersey } : {}),
+		season: game.season,
 		...((info as any)?.imgURL ? { imgURL: (info as any).imgURL } : {}),
 		pts: t.pts,
 		before: record(before, playoffs),

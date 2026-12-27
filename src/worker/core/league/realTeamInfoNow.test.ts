@@ -307,6 +307,51 @@ describe("Team Info put on an open league", () => {
 		puts.mockRestore();
 	});
 
+	test("a team's first row keeps the looks its franchise wore before the league began", async () => {
+		const home = PNG(5);
+		await setup({
+			realTeamInfo: {
+				...info,
+				SEA: {
+					...info.SEA,
+					colors: GREEN,
+					seasons: {
+						1967: { colors: OLD, jerseySkins: { home } },
+						// (Nothing new to wear.)
+						1970: { imgURL: "https://example.com/sea.png" },
+						1996: { jerseySkins: { home: "https://example.com/96.png" } },
+						// (After its first row here.)
+						2008: { colors: GREEN },
+					},
+				},
+			},
+		});
+		await applyRealTeamInfoNow();
+		const looks = (await rowOf(1, 2007))!.looksBefore!;
+		assert.deepStrictEqual(
+			looks.map((look) => [look.season, look.colors]),
+			[
+				[1968, OLD],
+				[1996, OLD],
+			],
+		);
+		assert.strictEqual(
+			looks[1]!.jerseySkins!.home,
+			"https://example.com/96.png",
+		);
+		assert.isUndefined((await rowOf(1, SEASON))!.looksBefore);
+		// Its picture is the league's own, and kept.
+		const id = looks[0]!.jerseySkins!.home!;
+		await prunePictures([id]);
+		assert.strictEqual((await idb.cache.jerseySkins.get(id))?.url, home);
+
+		// Pressed again: no row changes.
+		const puts = vi.spyOn(idb.cache.teamSeasons, "put");
+		await applyRealTeamInfoNow();
+		assert.strictEqual(puts.mock.calls.length, 0);
+		puts.mockRestore();
+	});
+
 	test("a picture a past season's look shows is kept", async () => {
 		const home = PNG(3);
 		await setup({

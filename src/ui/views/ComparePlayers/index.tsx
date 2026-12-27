@@ -493,6 +493,7 @@ const ComparePlayers = ({
 													colors={p.colors}
 													jersey={p.jersey}
 													season={p.lookSeason}
+													tid={p.lookTid}
 												/>
 											</div>
 											<PlayerNameLabels

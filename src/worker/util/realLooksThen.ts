@@ -1,4 +1,5 @@
 import { courtOf, stockCourt } from "../../common/stockCourts.ts";
+import { firstRow, lookBefore } from "./looksBefore.ts";
 import type { TeamGear } from "../../common/playerGear.ts";
 import type {
 	CourtStyle,
@@ -12,11 +13,16 @@ import type {
 // ended a season in before its next one came - see newPhasePreseason): that
 // season's own, or else the next later season's that has one, since a look
 // is worn until it changes. Undefined: nothing kept from then on, so today's.
+// A season before its first row is as that row has it (see looksBefore.ts).
 // (`rows`: the team's season rows, any order.)
 export const realLooksThen = (
-	rows: readonly Pick<TeamSeason, "season" | "realLooks">[],
+	rows: readonly Pick<TeamSeason, "season" | "realLooks" | "looksBefore">[],
 	season: number,
 ): TeamSeason["realLooks"] => {
+	const before = lookBefore(firstRow(rows), season);
+	if (before) {
+		return before.jerseySkins ? { jerseySkins: before.jerseySkins } : {};
+	}
 	let best: Pick<TeamSeason, "season" | "realLooks"> | undefined;
 	for (const row of rows) {
 		if (

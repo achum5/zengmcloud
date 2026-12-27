@@ -475,6 +475,8 @@ const TeamForm = ({
 								face={face}
 								jersey={t.jersey}
 								plainJersey
+								season={undefined}
+								tid={undefined}
 							/>
 						</div>
 						<JerseyNumber

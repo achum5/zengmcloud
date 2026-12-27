@@ -672,11 +672,9 @@ const shownInReplays = async (ids: Set<string>): Promise<Set<string>> => {
 const shownInSeasons = async (ids: Set<string>): Promise<Set<string>> => {
 	const shown = new Set<string>();
 	const check = (ts: TeamSeason | undefined) => {
-		if (ts?.realLooks) {
-			for (const id of lookPictureIds(ts.realLooks)) {
-				if (ids.has(id)) {
-					shown.add(id);
-				}
+		for (const id of ts ? seasonPictureIds(ts) : []) {
+			if (ids.has(id)) {
+				shown.add(id);
 			}
 		}
 	};
@@ -808,6 +806,15 @@ export const lookPictureIds = (look: {
 		...courtPictureIds(look.court),
 		...scoreBugPictureIds(look.scoreBug),
 	].filter((id): id is string => id !== undefined);
+
+// The pictures of ours a season row's looks show: the season's own, and those
+// from before the league (see looksBefore.ts).
+export const seasonPictureIds = (
+	ts: Pick<TeamSeason, "realLooks" | "looksBefore">,
+) =>
+	[ts.realLooks ?? {}, ...(ts.looksBefore ?? [])].flatMap((look) =>
+		lookPictureIds(look),
+	);
 
 // The parts of a real look put on whatever wears it (a team, or a team as a
 // saved replay shows it), its pictures kept - not saved, nothing let go.

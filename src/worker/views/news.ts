@@ -1,11 +1,12 @@
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import { g } from "../util/index.ts";
-import type { EventBBGM, LogEventType } from "../../common/types.ts";
+import type { EventBBGM, LogEventType, Player } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 import { PHASE } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
+import { playerLook } from "../util/playerLook.ts";
 import type { FaceConfig } from "facesjs";
 import type { NewsFilter } from "../../common/newsFilters.ts";
 import type { NewsKind } from "../util/leagueNews.ts";
@@ -247,6 +248,7 @@ export const processEvents = async (
 		};
 	});
 
+	const shown = new Map<object, Player>();
 	for (const event of eventsWithPlayers) {
 		if (event.pids && event.pids.length > 0) {
 			const players = [];
@@ -258,6 +260,7 @@ export const processEvents = async (
 			}
 			const player = players[0];
 			if (player) {
+				shown.set(event, player);
 				event.p = {
 					imgURL: player.imgURL,
 					face: player.imgURL ? undefined : player.face,
@@ -279,7 +282,19 @@ export const processEvents = async (
 		}
 	}
 
-	return eventsWithPlayers;
+	// Each face in its team's uniform, as he wore it (see playerLook.ts).
+	return Promise.all(
+		eventsWithPlayers.map(async (told) => {
+			const { faceTid, ...event } = told;
+			const player = shown.get(told);
+			return {
+				...event,
+				faceLook: player
+					? await playerLook(player, faceTid, event.season)
+					: undefined,
+			};
+		}),
+	);
 };
 
 // A story as the page has it. (Its weight is the feed's own business, and
