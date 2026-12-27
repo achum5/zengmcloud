@@ -46,6 +46,8 @@ export const TeamLogoJerseyInfo = ({
 							colors={brandedTeam.colors}
 							face={face}
 							jersey={brandedTeam.jersey}
+							season={undefined}
+							tid={undefined}
 						/>
 					) : null}
 				</div>

@@ -26,10 +26,10 @@ export const MyFace = ({
 	plainJersey?: boolean;
 	// The season it's drawn for, if not today's (or the page's, see
 	// PortraitSeason): its team's jersey then.
-	season?: number;
-	// The team whose look it's drawn in, where known: its jersey picture
-	// even when another team's colors are the same.
-	tid?: number;
+	season: number | undefined;
+	// The team whose look it's drawn in, if one's: its jersey picture even
+	// when another team's colors are the same.
+	tid: number | undefined;
 }) => {
 	// Face redraws the whole SVG, which is slow, whenever face or overrides is a new object. Data from the worker is a new object on every update even if nothing changed, so keep the previous face while its contents are the same.
 	const [stableFace, setStableFace] = useState(face);

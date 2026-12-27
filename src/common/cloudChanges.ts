@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2325,
+		n: 2328,
 		date: "2026-12-27",
 		text: "Floaters and hook shots in 3D games look like a real player's now. He used to go up stiff as a board with his arm stuck in the air until he was back on the floor, the same way every time. Now his body leans and turns as he shoots, his other arm drops off the ball and his shooting arm comes down after it goes, a little different every time. Floaters also come off a longer gather and a lower jump.",
+	},
+	{
+		n: 2327,
+		date: "2026-12-27",
+		text: "Crossovers in 3D games now move like an NBA player's. The man with the ball gets low, plants his outside foot wide, throws his weight one way and pushes off the other, instead of tapping the ball across standing up. How hard he does it depends on how fast he is going, how close his defender is and how well he handles the ball.",
+	},
+	{
+		n: 2326,
+		date: "2026-12-27",
+		text: "Retired players now wear the jersey from their own time everywhere they are drawn, not their old team's jersey of today: Bill Russell is in the 1960s Celtics jersey. In a league you already have, press Apply Team Info in League Settings once to bring in the old jerseys from before it began. Until then those players wear a plain one in their team's colors.",
+	},
+	{
+		n: 2325,
+		date: "2026-12-27",
+		text: "Players about to be passed the ball in 3D games now bring their hands up to it as it gets to them, the way NBA players do. Before, they stuck both arms straight out more than half a second early and froze like that until it came.",
 	},
 	{
 		n: 2324,
