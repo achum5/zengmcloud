@@ -200,6 +200,8 @@ export type Pose = {
 	// past where his lean has it, and over to his left - his face with it.
 	neckOn: number;
 	neckBy: number;
+	// (And on forward with his lean, his face held level: see filmNeck.)
+	neckOut: number;
 	// Each hand up at his face (0 to 1): over his mouth (`faceHi` 0) or up
 	// over his eyes (1) - both, his face in his hands.
 	faceN: number;
@@ -315,6 +317,7 @@ const BASE: Pose = {
 	nod: 0,
 	neckOn: 0,
 	neckBy: 0,
+	neckOut: 0,
 	faceN: 0,
 	faceF: 0,
 	faceHi: 0,
@@ -469,6 +472,7 @@ export const lerpPose = (a: Pose, b: Pose, f: number): Pose => {
 		nod: a.nod + (b.nod - a.nod) * f,
 		neckOn: a.neckOn + (b.neckOn - a.neckOn) * f,
 		neckBy: a.neckBy + (b.neckBy - a.neckBy) * f,
+		neckOut: a.neckOut + (b.neckOut - a.neckOut) * f,
 		faceN: a.faceN + (b.faceN - a.faceN) * f,
 		faceF: a.faceF + (b.faceF - a.faceF) * f,
 		faceHi: a.faceHi + (b.faceHi - a.faceHi) * f,
@@ -17778,8 +17782,11 @@ export type FootAt = {
 	// film/chain.ts fitStep.
 	film?: number;
 	knee?: number;
-	// (And how straight that leg is then, of all it could be: 1 dead straight.)
+	// (And how straight that leg is then, of all it could be: 1 dead straight.
+	// `hangs`: up off the floor in a jump, nothing for it to stand on, that is how
+	// far down his foot is - so far, 0 to 1.)
 	straight?: number;
+	hangs?: number;
 };
 // (And how high his hips ride over them - a typical man's, see
 // strideHips - and how much of that is so, rather than where his move's own
@@ -18527,6 +18534,20 @@ const reachFeet = (
 			d = reach;
 		}
 		d = Math.max(d, 1e-6);
+		// (Up in a jump, his legs hang down as straight as that man's: held to
+		// where his feet were off the floor then, he went up with his knees half
+		// bent under him.)
+		if (film > 0 && p.hangs && p.straight !== undefined) {
+			const long = Math.min(REACH_MOST, p.straight) * (b.thigh + b.shin);
+			if (long > d) {
+				const k = 1 + ((long - d) / d) * p.hangs * film;
+				dx *= k;
+				ds *= k;
+				du *= k;
+				d *= k;
+				E = v3(R.f + dx, R.s + ds, R.u + du);
+			}
+		}
 		const ux = dx / d;
 		const us = ds / d;
 		const uu = du / d;
@@ -18924,6 +18945,14 @@ const smoothIn = (x: number) => {
 	const c = Math.min(1, Math.max(0, x));
 	return c * c * (3 - 2 * c);
 };
+// (A MAN'S NECK ON FILM goes on the way his trunk leans, not back up off it: as far
+// over as he is up to some 25 degrees, his face held level at the end of it. So much
+// further on than ours is by its own lean, degrees: 36 whole jump shots, from the run
+// into them till after.)
+const FILM_NECK = 2;
+const FILM_NECK_LEANS = 24;
+export const filmNeck = (lean: number): number =>
+	FILM_NECK + NECK_BACK * Math.max(0, Math.min(FILM_NECK_LEANS, lean));
 // (skeleton's trunk, before any turn of his upper body or tip over his
 // feet: his hips `hipsU` up, his chest up his lean, his head on his neck.)
 const trunkOf = (
@@ -18963,7 +18992,7 @@ const trunkOf = (
 		(L > 0
 			? L - Math.min(L * NECK_BACK, NECK_BACK_MOST * rad) * upright + down
 			: L) +
-		(q.nod + q.neckOn) * rad;
+		(q.nod + q.neckOn + q.neckOut) * rad;
 	const over = q.neckBy * rad;
 	const tall = up * Math.cos(over);
 	const head = v3(
@@ -22387,11 +22416,19 @@ const putHand = (arm: Limb, to: V3): Limb => {
 	};
 };
 // THE BALL BETWEEN HIS HANDS, wherever his arms have them: as a man on film
-// holding it had his (see film/). In the `one` of them that he passes it off, or
-// takes it in, the further apart they are: the ball on that one, inside it - his
-// arms as they come.
-const HANDS_ON = 1.05 * BALL_RADIUS;
+// holding it had his (see film/). It lies on his palms, not on his wrists: out
+// in front of them, the way his forearms and his hands point, as far as leaves
+// each of them a palm's reach from its middle - so his wrists are where that man
+// had them, a foot or so apart, and only ever brought in when they were too far
+// off it to hold it. In the `one` of them that he passes it off, or takes it in,
+// the further apart they are: the ball on that one, inside it - his arms as they
+// come.
 const ONE_HAND = [1.3, 0.6] as const;
+// (As far to either side of it as they come round it, of that reach, eased in so
+// near it; and no nearer each other than this, feet from the middle.)
+const SIDE_MOST = 0.93;
+const SIDE_EASE = 0.12;
+const SIDE_LEAST = 0.33;
 export const holdBetween = (
 	b: Body,
 	q: Pose,
@@ -22405,23 +22442,59 @@ export const holdBetween = (
 	const df = l.f - r.f;
 	const ds = l.s - r.s;
 	const du = l.u - r.u;
-	const apart = Math.sqrt(df * df + ds * ds + du * du);
+	const apart = Math.max(1e-3, Math.sqrt(df * df + ds * ds + du * du));
+	const xf = df / apart;
+	const xs = ds / apart;
+	const xu = du / apart;
 	const u = one
 		? Math.max(0, Math.min(1, (apart - ONE_HAND[0]) / ONE_HAND[1]))
 		: 0;
 	const on = u * u * (3 - 2 * u) * share;
+	const skin = BALL_RADIUS + b.H * PALM_THICK;
+	const palm = b.H * PALM_AT;
+	const reach = Math.sqrt(skin * skin + palm * palm);
+	// (Out the way his hands go, square to the line between them.)
+	const rt = sk.armR.tip ?? r;
+	const lt = sk.armL.tip ?? l;
+	let nf = rt.f - sk.armR.mid.f + lt.f - sk.armL.mid.f + 0.3;
+	let ns = rt.s - sk.armR.mid.s + lt.s - sk.armL.mid.s;
+	let nu = rt.u - sk.armR.mid.u + lt.u - sk.armL.mid.u;
+	const along = nf * xf + ns * xs + nu * xu;
+	nf -= along * xf;
+	ns -= along * xs;
+	nu -= along * xu;
+	const n = Math.max(0.05, Math.sqrt(nf * nf + ns * ns + nu * nu));
+	const most = reach * SIDE_MOST;
+	const ease = reach * SIDE_EASE;
+	const over = apart / 2 - most;
+	const h = Math.max(
+		SIDE_LEAST,
+		over <= -ease
+			? apart / 2
+			: over >= ease
+				? most
+				: most + over - (over + ease) ** 2 / (4 * ease),
+	);
+	const out = Math.sqrt(Math.max(0, reach * reach - h * h)) / n;
 	// (From his right hand to his left: half the way, or that far in off the one.)
-	const in1 = HANDS_ON / Math.max(apart, 1e-3);
+	const in1 = h / apart;
 	const k = 0.5 + ((one === "L" ? 1 - in1 : in1) - 0.5) * on;
-	const ball = v3(r.f + df * k, r.s + ds * k, r.u + du * k);
+	const ball = v3(
+		r.f + df * k + nf * out,
+		r.s + ds * k + ns * out,
+		r.u + du * k + nu * out,
+	);
 	const hand = (arm: Limb, sgn: 1 | -1) => {
 		const { end } = arm;
+		const f = ball.f - nf * out + sgn * h * xf;
+		const s = ball.s - ns * out + sgn * h * xs;
+		const z = ball.u - nu * out + sgn * h * xu;
 		return putHand(
 			arm,
 			v3(
-				ball.f - 0.06 + (end.f - ball.f + 0.06) * on,
-				ball.s + sgn * HANDS_ON + (end.s - ball.s - sgn * HANDS_ON) * on,
-				ball.u + (end.u - ball.u) * on,
+				f + (end.f - f) * on,
+				s + (end.s - s) * on,
+				z + (end.u - z) * on,
 			),
 		);
 	};
