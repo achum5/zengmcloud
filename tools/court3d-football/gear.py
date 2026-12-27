@@ -24,9 +24,11 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "court3d-body"))
+sys.path.insert(0, HERE)
 import clothkit as ck  # noqa: E402
 import cut  # noqa: E402
 import rest  # noqa: E402
+from collar import neck_cut  # noqa: E402
 from clothkit import THS, hull2, hull_round, smax, smin, smooth01  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1 :]
@@ -251,25 +253,6 @@ def shoulder_pads(X):
 
 def sleeve_r(a):
 	return np.interp(a, [0.0, 0.2, 0.35, 0.5, 0.7], [0.044, 0.0445, 0.041, 0.0355, 0.034])
-
-
-# His collar, lying on his pads: how wide the hole for his neck is (each way
-# out from its middle), where its middle is, and the V in front: its point's
-# height, and how far up it is at the hole's sides.
-NECK = dict(s=0.0595, f=0.053, at=-0.006, v=0.7225, rise=0.0295)
-
-
-def neck_cut(X):
-	"""How far outside his neck's hole each of X is (heights; below 0, in
-	it)."""
-	f, s, u = X[:, 0] - NECK["at"], np.abs(X[:, 1]), X[:, 2]
-	hole = (np.hypot(s / NECK["s"], f / NECK["f"]) - 1) * 0.057
-	hole = np.where(u > 0.66, hole, 1.0)
-	wide = np.minimum(1, s / NECK["s"])
-	line = NECK["v"] + NECK["rise"] * wide**1.35
-	slope = NECK["rise"] / NECK["s"] * 1.2
-	v = np.where((f > 0) & (s < NECK["s"]), (line - u) / np.sqrt(1 + slope * slope), 1.0)
-	return np.minimum(hole, v)
 
 
 def jersey():

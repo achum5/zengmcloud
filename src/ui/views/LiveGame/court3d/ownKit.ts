@@ -26,13 +26,14 @@ export type OwnKit = {
 	// `kind` which part of him (sculpt.ts kinds) - on its garments; false,
 	// painted as any man is. (`arms`: which of him his upper arms are.) And
 	// what of his trunk itself shows by them, `bool ownUnder(int part, vec3 q)`
-	// (`part`: `trunk`, `hips`) - false, his skin; and his hands, over them as
+	// (`part`: `trunk`, `neck`, `hips`) - false, his skin; and his hands, over them as
 	// they are, `void ownHand(float palm, int side)` (`palm` how much of it is
 	// the inside of his hand, 0 to 1; `side` 0 his right).
 	glsl: (names: {
 		f1: (n: number) => string;
 		arms: readonly [number, number];
 		trunk: number;
+		neck: number;
 		hips: number;
 	}) => string;
 	// What that is told for him: its colors (0 - 255, and a fourth number of

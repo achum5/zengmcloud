@@ -4,9 +4,13 @@ import { compileSoon, type ProgSoon } from "../court3d/gpu/gl.ts";
 import { luminance, shade } from "./color.ts";
 import {
 	CROSSBAR_Z,
+	BORDER,
 	END_ROOM,
 	FIELD_L,
 	FIELD_W,
+	GOAL_L,
+	GOAL_R,
+	HASH_IN,
 	MID_Y,
 	POST_BACK,
 	POST_W,
@@ -34,6 +38,11 @@ const X1 = FIELD_L + END_ROOM;
 const Y0 = -SIDE_ROOM;
 const Y1 = FIELD_W + SIDE_ROOM;
 const ROUND = 48;
+// (Half of each straight side of it, a corner's length, and all the way round.)
+const HX = (X1 - X0) / 2 - ROUND;
+const HY = (Y1 - Y0) / 2 - ROUND;
+const QUARTER = (ROUND * Math.PI) / 2;
+const AROUND = 4 * (HX + HY + QUARTER);
 const WALL_Z = 8;
 // Each deck: how far back from the wall and how high its first row is; how
 // many rows, how deep and how high each.
@@ -95,9 +104,11 @@ vec4 hash4(vec2 p) {
 }
 // Where on the way round the stadium: how far out from the wall, how far
 // round it - to the right, looking out from the field - and which way is out.
-void place(vec2 p, out float d, out float round, out vec2 out_, out float bend) {
+// (Start: how far round the foot of the wall the middle of that side of it
+// is - from the middle of the side across from the cameras.)
+void place(vec2 p, out float d, out float round, out vec2 out_, out float bend, out float start) {
 	vec2 c = vec2(${f((X0 + X1) / 2)}, ${f((Y0 + Y1) / 2)});
-	vec2 half_ = vec2(${f((X1 - X0) / 2 - ROUND)}, ${f((Y1 - Y0) / 2 - ROUND)});
+	vec2 half_ = vec2(${f(HX)}, ${f(HY)});
 	vec2 q = p - c;
 	vec2 sg = vec2(q.x < 0.0 ? -1.0 : 1.0, q.y < 0.0 ? -1.0 : 1.0);
 	vec2 e = abs(q) - half_;
@@ -107,18 +118,21 @@ void place(vec2 p, out float d, out float round, out vec2 out_, out float bend) 
 		d = r - ${f(ROUND)};
 		out_ = e / r * sg;
 		bend = 1.0;
-		round = atan(e.y, e.x);
+		round = atan(e.y, e.x) - 0.7854;
+		start = sg.x * (sg.y < 0.0 ? ${f(HX + QUARTER / 2)} : ${f(HX + QUARTER * 1.5 + 2 * HY)});
 		if (sg.x * sg.y < 0.0) {
 			round = -round;
 		}
 	} else if (e.x > e.y) {
 		d = e.x - ${f(ROUND)};
 		out_ = vec2(sg.x, 0.0);
-		round = p.y * sg.x;
+		round = q.y * sg.x;
+		start = sg.x * ${f(HX + QUARTER + HY)};
 	} else {
 		d = e.y - ${f(ROUND)};
 		out_ = vec2(0.0, sg.y);
-		round = -p.x * sg.y;
+		round = -q.x * sg.y;
+		start = sg.y < 0.0 ? 0.0 : ${f(2 * HX + 2 * HY + 2 * QUARTER)};
 	}
 }
 const float D0[3] = float[3](${DECKS.map((k) => f(k.d)).join(", ")});
@@ -188,9 +202,9 @@ vec4 fan(vec2 seat, float x, float h, float w) {
 	return vec4(c, a);
 }
 vec3 stand(vec3 from, vec3 V, int k, float w) {
-	float d, round, bend;
+	float d, round, bend, start;
 	vec2 out_;
-	place(from.xy, d, round, out_, bend);
+	place(from.xy, d, round, out_, bend, start);
 	float Vd = dot(V.xy, out_);
 	if (Vd < 0.03) {
 		discard;
@@ -214,9 +228,9 @@ vec3 stand(vec3 from, vec3 V, int k, float w) {
 		if (bend > 0.5) {
 			// (Round a corner: as wide as it is that far out.)
 			vec2 p = from.xy + V.xy * t;
-			float d2, r2, b2;
+			float d2, r2, b2, s2;
 			vec2 o2;
-			place(p, d2, r2, o2, b2);
+			place(p, d2, r2, o2, b2, s2);
 			s = b2 > 0.5 ? r2 * (${f(ROUND)} + at) : r2;
 		} else {
 			s = round + Vs * t;
@@ -253,23 +267,24 @@ void main() {
 		c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.78);
 		c *= 1.0 - 0.25 * smoothstep(${f(DECKS[0]!.z)}, ${f(topOf(DECKS[0]!).z)}, vW.z) * float(vK == 0);
 	} else {
-		float d, round, bend;
+		float d, round, bend, start;
 		vec2 out_;
-		place(vW.xy, d, round, out_, bend);
+		place(vW.xy, d, round, out_, bend, start);
 		if (dot(V.xy, out_) < 0.0) {
 			discard;
 		}
 		if (bend > 0.5) {
-			round = round * (${f(ROUND)} + d);
+			round = round * (${f(ROUND)} + (vK == ${WALL} ? 0.0 : d));
 		}
+		round += start;
 		if (vK == ${WALL}) {
-			vec2 at = vec2(round / 176.0, 1.0 - vW.z / ${f(WALL_Z)});
+			vec2 at = vec2(round / ${f(AROUND / 7)}, 1.0 - vW.z / ${f(WALL_Z)});
 			c = texture(uBoard, at).rgb * (0.6 + 0.16 * smoothstep(0.0, 6.0, vW.z));
 			c = mix(c, vec3(0.62), smoothstep(${f(WALL_Z - 0.35)}, ${f(WALL_Z - 0.25)}, vW.z));
 			c *= smoothstep(-0.6, 0.9, vW.z) * 0.6 + 0.4;
 		} else if (vK == ${RIBBON}) {
 			float z = vW.z < 80.0 ? (vW.z - 60.0) / 6.0 : (vW.z - 92.0) / 6.0;
-			c = texture(uRibbon, vec2(round / 96.0 - uT * 0.01, 1.0 - z)).rgb * 1.15;
+			c = texture(uRibbon, vec2(round / ${f(AROUND / 13)} - uT * 0.01, 1.0 - z)).rgb * 1.15;
 		} else {
 			c = vec3(0.03, 0.032, 0.04) + vec3(0.2, 0.16, 0.1) * exp(-abs(vW.z - 55.0) * 0.4) * step(vW.z, 60.0);
 		}
@@ -537,6 +552,57 @@ const posts = (): Solid => {
 	}
 	return s;
 };
+// THE PYLONS: orange, a foot and a half tall, at the corners of the end zones
+// and behind them at the hash marks.
+const pylons = (): Solid => {
+	const s: Solid = { v: [], idx: [] };
+	const half = 2 / 12;
+	const box = (x: number, y: number) => {
+		const faces: [Pt3, Pt3, Pt3][] = [
+			[{ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }],
+			[{ x: -1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }],
+			[{ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }],
+			[{ x: 0, y: -1, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }],
+		];
+		const put = (p: Pt3, n: Pt3) => {
+			s.v.push(x + p.x * half, y + p.y * half, p.z, n.x, n.y, n.z);
+		};
+		for (const [n, a] of faces) {
+			const at = s.v.length / 6;
+			for (const [k, z] of [
+				[-1, 0.02],
+				[1, 0.02],
+				[-1, 1.5],
+				[1, 1.5],
+			] as const) {
+				put({ x: n.x + a.x * k, y: n.y + a.y * k, z }, n);
+			}
+			s.idx.push(at, at + 1, at + 2, at + 2, at + 1, at + 3);
+		}
+		const at = s.v.length / 6;
+		for (const [a, b] of [
+			[-1, -1],
+			[1, -1],
+			[-1, 1],
+			[1, 1],
+		] as const) {
+			put({ x: a, y: b, z: 1.5 }, { x: 0, y: 0, z: 1 });
+		}
+		s.idx.push(at, at + 1, at + 2, at + 2, at + 1, at + 3);
+	};
+	for (const side of [-1, 1]) {
+		const goal = side < 0 ? GOAL_L - 0.2 : GOAL_R + 0.2;
+		const back = side < 0 ? -0.2 : FIELD_L + 0.2;
+		for (const y of [-0.2, FIELD_W + 0.2]) {
+			box(goal, y);
+			box(back, y);
+		}
+		for (const y of [HASH_IN, FIELD_W - HASH_IN]) {
+			box(back + side * (BORDER + 3), y);
+		}
+	}
+	return s;
+};
 // (The rule book's: 11 to 11 1/4 inches long, 21 round the middle.)
 const BALL_HALF = 0.463;
 const BALL_ROUND = 0.279;
@@ -663,6 +729,7 @@ export const makeBowl = (
 	);
 	const lamps = buffer(gl, banks(), [4, 2]);
 	const goals = solid(gl, posts());
+	const corners = solid(gl, pylons());
 	const pig = solid(gl, football());
 	const [first, second, third] = home.colors;
 	const back = luminance(first) > 0.55 ? shade(first, -0.35) : first;
@@ -753,6 +820,9 @@ export const makeBowl = (
 			gl.uniform3f(hard.u("uColor"), 0.93, 0.76, 0.12);
 			gl.bindVertexArray(goals.vao);
 			gl.drawElements(gl.TRIANGLES, goals.many, gl.UNSIGNED_SHORT, 0);
+			gl.uniform3f(hard.u("uColor"), 0.95, 0.36, 0.06);
+			gl.bindVertexArray(corners.vao);
+			gl.drawElements(gl.TRIANGLES, corners.many, gl.UNSIGNED_SHORT, 0);
 			if (ball) {
 				const l = Math.hypot(ball.axis.x, ball.axis.y, ball.axis.z) || 1;
 				const a = [ball.axis.x / l, ball.axis.y / l, ball.axis.z / l] as const;

@@ -285,6 +285,8 @@ const CLOTH_UNDER = {
 	// his elbow: so far out to his side at rest, his arms out from it.)
 	loose: 0.03,
 	own: 0.022,
+	neck: 0.055,
+	collar: [0.742, 0.765],
 	arm: [0.165, 0.195],
 	in: 0.008,
 	thigh: 0.016,
@@ -952,7 +954,12 @@ ${
 	// stands on pads, and his chest swells under it.)
 	if (abs(wears - ${OWN_WEAR}.0) < 0.5 && (face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
 		(${KIT_ON.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")})) {
-		under = max(under, ${CLOTH_UNDER.own});
+		under = max(under, mix(${CLOTH_UNDER.own}, ${CLOTH_UNDER.neck}, smoothstep(0.68 * H, 0.7 * H, y.z)));
+	}
+	if (abs(wears - ${OWN_WEAR}.0) < 0.5 && int(aMisc.x + 0.5) == ${NECK_K}) {
+		// (And the foot of his neck, inside its collar.)
+		under = max(under, ${CLOTH_UNDER.neck} *
+			(1.0 - smoothstep(${CLOTH_UNDER.collar[0]} * H, ${CLOTH_UNDER.collar[1]} * H, y.z)));
 	}
 `
 		: ""

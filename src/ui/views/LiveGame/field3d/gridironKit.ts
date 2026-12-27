@@ -49,13 +49,15 @@ const AT = {
 	belt: 0.0135,
 	collar: 0.0075,
 } as const;
-// (Its neck, as it is cut: gear.py NECK.)
+// (Its neck, as it is cut: tools/court3d-football collar.py.)
 const NECK = {
 	s: 0.0595,
 	f: 0.053,
 	at: -0.006,
 	v: 0.7225,
 	rise: 0.0295,
+	back: 0.739,
+	side: 0.768,
 } as const;
 // ... and where on his sheet (of all of it: x, y, wide, tall).
 const ON_SHEET = {
@@ -114,7 +116,7 @@ const letters: OwnKit["letters"] = (fit, number, name, { w, h }, canvas) => {
 
 // (Read as fine as he is big in the picture: `ft` how much of him the
 // panel's height is, feet.)
-const glsl: OwnKit["glsl"] = ({ f1, arms, trunk, hips }) => {
+const glsl: OwnKit["glsl"] = ({ f1, arms, trunk, neck, hips }) => {
 	const panel = (
 		name: keyof typeof ON_SHEET,
 		x: string,
@@ -148,7 +150,9 @@ float gridNeck(vec3 q) {
 	float hole = (length(n) - 1.0) * 0.057;
 	float line = ${f1(NECK.v)} + ${f1(NECK.rise)} * pow(min(1.0, n.x), 1.35);
 	float v = n.y > 0.0 && n.x < 1.0 ? (line - q.z) / ${f1(Math.hypot(1, (NECK.rise / NECK.s) * 1.2))} : 1.0;
-	return max(0.0, min(hole, v));
+	float top = n.y > 0.0 ? ${f1(NECK.side)} : mix(${f1(NECK.back)}, ${f1(NECK.side)}, min(1.0, n.x * n.x));
+	top += max(0.0, length(n) - 1.1) * 0.25;
+	return max(0.0, min(min(hole, v), top - q.z));
 }
 void gridJersey(vec3 q, bool sleeve) {
 	float sg = q.y < 0.0 ? -1.0 : 1.0;
@@ -183,8 +187,9 @@ void gridJersey(vec3 q, bool sleeve) {
 	}
 	// Its collar, and what is sewn: its hems turned under, a seam over each
 	// shoulder from his neck to the end of his sleeve and down each side.
-	if (out_ < 0.085 && q.z > 0.68) {
-		float e = gridNeck(q);
+	// (How far from its neck, baked with it: his own neck may be longer.)
+	if (out_ < 0.085 && q.z > 0.66) {
+		float e = garbMark;
 		ink = mix(ink, uP[C_TRIM].rgb, inkIn((${f1(AT.collar)} - e) * uP[MISC].w));
 		tone -= 0.16 * gridLine(e - ${f1(AT.collar)}, 0.0016);
 	} else {
@@ -256,7 +261,7 @@ bool ownKit(int kind, vec3 q) {
 // (What of him is under his jersey is its color, up to its neck: leant right
 // over, his chest comes at it from inside.)
 bool ownUnder(int part, vec3 q) {
-	if (part == ${trunk} && q.z < 0.77 && gridNeck(q) > 0.006) {
+	if ((part == ${trunk} || part == ${neck}) && gridNeck(q) > 0.004) {
 		ink = uP[C_JERSEY].rgb;
 	} else if (part == ${hips}) {
 		ink = uP[C_SHORTS].rgb;

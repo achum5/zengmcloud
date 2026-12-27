@@ -7,7 +7,13 @@
 #     out/gear.npz src/ui/views/LiveGame/court3d/bodyMesh.data.ts \
 #     src/ui/views/LiveGame/field3d/gridironMesh.data.ts \
 #     tools/court3d-football/gearwear.py
+import os
+import sys
+
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from collar import neck_cut  # noqa: E402
 
 GARMENTS = ["pants", "jersey"]
 OUTFITS = {"gridiron": ["pants", "jersey"]}
@@ -87,20 +93,14 @@ def hold(name, Z, W, B):
 
 
 def neck_off(V):
-	"""How far each point is from his jersey's neck, over it (gear.py
-	NECK)."""
-	f, s, u = V[:, 0] + 0.006, np.abs(V[:, 1]), V[:, 2]
-	hole = np.where(u > 0.6, (np.hypot(s / 0.0615, f / 0.054) - 1) * 0.057, 1.0)
-	line = 0.7 + 0.052 * np.minimum(1, s / 0.0615) ** 1.35
-	v = np.where((f > 0) & (s < 0.0615), line - u, 1.0)
-	return np.maximum(0, np.minimum(hole, v))
+	"""How far each point is from his jersey's neck, over it."""
+	return np.maximum(0, neck_cut(V))
 
 
 def mark(name, Z, B):
 	"""For the paint: on his pants, how far under their top (his belt); on
-	his jersey, how far down his arm from the point of his shoulder (its
-	sleeve's stripes) - heights."""
+	his jersey, how far from the edge of its neck (its collar) - heights."""
 	M = Z[name + "_made"]
 	if name == "pants":
 		return np.maximum(0, M[:, 2].max() - M[:, 2])
-	return np.zeros(len(M))
+	return np.minimum(0.3, neck_off(M))

@@ -413,7 +413,7 @@ void faceOn(vec4 at) {
 // round his fingers.
 const vec3 HJ[20] = vec3[20](${HAND_JOINTS.join(", ")});
 const vec3 HPAD[5] = vec3[5](${HAND_PADS.join(", ")});
-${OWN_KIT ? "// (Whether he is in his sport's own uniform.)\nbool ownOn = false;\n" + OWN_KIT.glsl({ f1, arms: [UPPER_R_K, UPPER_L_K], trunk: TORSO, hips: SHORTS }) : ""}void handPaint(vec4 face, int side) {
+${OWN_KIT ? "// (Whether he is in his sport's own uniform.)\nbool ownOn = false;\n" + OWN_KIT.glsl({ f1, arms: [UPPER_R_K, UPPER_L_K], trunk: TORSO, neck: NECK, hips: SHORTS }) : ""}void handPaint(vec4 face, int side) {
 	vec3 r = vec3(face.y * 0.001, face.z * 0.0025, face.w * 0.0025);
 	// The bone of his thumb or a finger it is nearest, how far along that
 	// (0 where it leaves his palm, 1 its next joint ... 3 its tip) and which
