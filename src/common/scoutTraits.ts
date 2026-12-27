@@ -92,8 +92,10 @@ export type ScoutRated = {
 
 export type ScoutRead = {
 	trait: ScoutTrait;
-	// Better than this many in 100 prospects around his size.
-	pctl: number;
+	// Where he ranks at it among this many prospects around his size, him
+	// included.
+	rank: number;
+	of: number;
 };
 
 // How many of the pool nearest his height he is held up against.
@@ -140,7 +142,12 @@ const ahead = (value: number, among: readonly number[]) => {
 export const readProspect = (
 	p: ScoutRated,
 	pool: readonly ScoutRated[],
-): { strengths: ScoutRead[]; weaknesses: ScoutRead[] } => {
+): {
+	strengths: ScoutRead[];
+	weaknesses: ScoutRead[];
+	// What's asked of a man his size and is neither, best first.
+	others: ScoutRead[];
+} => {
 	const others = pool.filter((x) => x.pid !== p.pid);
 	const peers = [...others]
 		.sort(
@@ -161,6 +168,8 @@ export const readProspect = (
 		return [
 			{
 				trait,
+				rank: 1 + near.filter((x) => x > value).length,
+				of: near.length + 1,
 				pctl: percentile(value, near),
 				near: ahead(value, near),
 				all: ahead(value, all),
@@ -168,9 +177,10 @@ export const readProspect = (
 			},
 		];
 	});
-	const read = ({ trait, pctl }: { trait: ScoutTrait; pctl: number }) => ({
+	const read = ({ trait, rank, of }: ScoutRead): ScoutRead => ({
 		trait,
-		pctl: Math.min(99, Math.max(1, Math.round(pctl))),
+		rank,
+		of,
 	});
 
 	const strengths = reads
@@ -185,5 +195,11 @@ export const readProspect = (
 	return {
 		strengths: strengths.map(read),
 		weaknesses: weaknesses.map(read),
+		others: reads
+			.filter(
+				(r) => r.asked && !strengths.includes(r) && !weaknesses.includes(r),
+			)
+			.sort((a, b) => a.rank - b.rank)
+			.map(read),
 	};
 };

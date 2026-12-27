@@ -72,8 +72,12 @@ export type ScoutView = {
 };
 
 // A prospect's ratings as the scouts have them.
-export const shownRatingsOf = (p: Player, coarse: boolean) => {
-	const row = last(p.ratings) as unknown as Record<string, number>;
+export const shownRatingsOf = (
+	p: Player,
+	coarse: boolean,
+	ratings: Player["ratings"][number] = last(p.ratings),
+) => {
+	const row = ratings as unknown as Record<string, number>;
 	const fuzz = getFuzz(row.fuzz ?? 0);
 	return (key: string) => {
 		const value = key === "hgt" ? row[key]! : applyFuzz(row[key]!, fuzz);
@@ -108,6 +112,24 @@ export const scoutLineOf = (
 	return out;
 };
 
+// His ratings to work with, on the scale the sim's are (a coarse one: the
+// middle of what it may be).
+export const scoutedRatingsOf = (p: Player, view: ScoutView) => {
+	const row = last(p.ratings);
+	const rating = shownRatingsOf(p, view.coarse);
+	const shown: any = { ...row, fuzz: 0 };
+	for (const key of Object.keys(row)) {
+		if (
+			key.length <= 4 &&
+			key !== "pos" &&
+			typeof (row as any)[key] === "number"
+		) {
+			shown[key] = view.coarse ? 10 * rating(key) + 5 : rating(key);
+		}
+	}
+	return shown as typeof row;
+};
+
 // How good he's been at each, by his play alone: percentages pulled toward
 // the average till there are enough shots to go by.
 const shrunk = (made = 0, att = 0, mean: number, n: number) =>
@@ -132,21 +154,10 @@ const playedTraits = (line: ScoutLine | undefined): ScoutRated["traits"] => {
 };
 
 export const scoutRatedOf = (p: Player, view: ScoutView): ScoutRated => {
-	const row = last(p.ratings);
 	if (view.noRatings) {
 		return { pid: p.pid, hgt: p.hgt, traits: playedTraits(scoutLineOf(p)) };
 	}
-	const rating = shownRatingsOf(p, view.coarse);
-	const shown: any = { ...row, fuzz: 0 };
-	for (const key of Object.keys(row)) {
-		if (
-			key.length <= 4 &&
-			key !== "pos" &&
-			typeof (row as any)[key] === "number"
-		) {
-			shown[key] = view.coarse ? 10 * rating(key) + 5 : rating(key);
-		}
-	}
+	const shown = scoutedRatingsOf(p, view);
 	const traits: ScoutRated["traits"] = {};
 	for (const trait of SCOUT_TRAIT_KEYS) {
 		const { ratings, weights } = (COMPOSITE_WEIGHTS as any)[

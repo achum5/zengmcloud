@@ -54,7 +54,7 @@ test("a guard is held up against guards, for what's asked of guards", () => {
 		pool,
 	);
 	assert.strictEqual(strengths[0]!.trait, "three");
-	assert.strictEqual(strengths[0]!.pctl, 99);
+	assert.strictEqual(strengths[0]!.rank, 1);
 	const weak = weaknesses.map((r) => r.trait);
 	assert.include(weak, "handle");
 	// The worst rim protector of them all, and no guard's report says so.
@@ -73,9 +73,9 @@ test("everybody has a strength and a weakness, never the same one", () => {
 		assert.isAtMost(strengths.length, 4);
 		assert.isAtLeast(weaknesses.length, 1);
 		assert.isAtMost(weaknesses.length, 3);
-		for (const { trait, pctl } of [...strengths, ...weaknesses]) {
-			assert.isAtLeast(pctl, 1);
-			assert.isAtMost(pctl, 99);
+		for (const { trait, rank, of } of [...strengths, ...weaknesses]) {
+			assert.isAtLeast(rank, 1);
+			assert.isAtMost(rank, of);
 			assert.isBelow(
 				[...strengths, ...weaknesses].filter((r) => r.trait === trait).length,
 				2,

@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import { putTestSchools } from "../../../test/college/schoolSeasons.ts";
-import { resetCache, resetG } from "../../../test/helpers.ts";
+import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
 import {
 	COLLEGE_GID_MIN,
 	isCollegeGid,
@@ -17,6 +17,7 @@ import { player } from "../index.ts";
 import { placeCollegePlayer } from "./players.ts";
 import { clearScoutWants, scoutWants } from "./scouting.ts";
 import { simCollegeGames } from "./sim.ts";
+import { collegeLineOf } from "./stats.ts";
 
 // PROSPECTS' TAPES: their own plays from the games they play, the best few of
 // each thing their report is about, kept however many games they play.
@@ -120,10 +121,22 @@ test("a prospect's tape: his own plays, of what his report is about, the best fe
 
 test("his report: strengths and weaknesses with their ratings, plays and numbers", async () => {
 	await setUp();
+	// (The pros he's held up against.)
+	for (let i = 0; i < 60; i++) {
+		const pro: any = player.generate(i % 4, 25, season - 6, true, 0);
+		await player.develop(pro, 0);
+		pro.pid = 10000 + i;
+		await idb.cache.players.put(pro);
+	}
 	for (let day = 1; day <= 3; day++) {
 		await simCollegeGames(night(day));
 	}
 	const pid = (await rowsWithTape())[0]!.scout!.plays[0]!.pid;
+	// (No games but the cache's.)
+	idb.league = {
+		...mockIDBLeague(),
+		getAllFromIndex: async () => [],
+	};
 	const report = (await prospectReport(pid))!;
 	assert.isDefined(report);
 	assert.isAbove(report.strengths.length, 0);
@@ -136,10 +149,37 @@ test("his report: strengths and weaknesses with their ratings, plays and numbers
 		0,
 	);
 
+	// Each level's odds, all of them together 100%, and no worse at his best
+	// than as a rookie.
+	assert.strictEqual(report.outlook.length, 5);
+	for (const when of ["rookie", "best"] as const) {
+		assert.approximately(
+			report.outlook.reduce((sum, level) => sum + level[when], 0),
+			1,
+			1e-9,
+		);
+	}
+	assert.isAtMost(report.outlook.at(-1)!.best, report.outlook.at(-1)!.rookie);
+	assert.strictEqual(report.comps.length, 3);
+
+	// His season as his stats have it, his games against ranked teams out of it.
+	const his = (await idb.cache.players.get(pid))!;
+	const line = collegeLineOf(his, season)!;
+	const now = report.seasons.at(-1)!;
+	assert.strictEqual(now.stats.gp, line.gp);
+	assert.approximately(now.stats.pts, line.pts / line.gp, 1e-9);
+	assert.isAtMost(report.ranked?.gp ?? 0, line.gp);
+	assert.isAtMost(report.ranks!.stats.pts!, report.ranks!.of);
+
+	// The same report every time it's opened.
+	assert.deepStrictEqual(await prospectReport(pid), report);
+
 	// No visible ratings: none in it.
 	g.setWithoutSavingToDB("challengeNoRatings", true);
 	const blind = (await prospectReport(pid))!;
-	assert.isUndefined(blind.comp);
+	assert.strictEqual(blind.comps.length, 0);
+	assert.strictEqual(blind.outlook.length, 0);
+	assert.isTrue(blind.seasons.every((x) => x.ovr === undefined));
 	for (const trait of [...blind.strengths, ...blind.weaknesses]) {
 		assert.strictEqual(trait.ratings.length, 0);
 	}
