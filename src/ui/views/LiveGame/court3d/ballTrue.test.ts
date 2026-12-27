@@ -218,6 +218,51 @@ describe("the ball goes as a ball goes", () => {
 		);
 	});
 
+	// (A straight arm goes round with it: only stopped, the ball went on ahead of it.)
+	test("in the hand of whoever throws it down, all the way to the ring", () => {
+		const off: string[] = [];
+		let looks = 0;
+		for (const { pid, acts } of tl.tracks.values()) {
+			for (const { rim, t0, t1 } of acts) {
+				// (His to throw down: not one still on its way to him, as the game has it.)
+				const down =
+					rim &&
+					tl.ball.find(
+						(b, i) =>
+							b.kind === "fly" &&
+							"pid" in b.from &&
+							b.from.pid === pid &&
+							b.t0 > t0 &&
+							b.t0 < t1 &&
+							tl.ball[i - 1]?.kind === "hold",
+					);
+				if (!down) {
+					continue;
+				}
+				for (let ms = -100; ms < 34; ms += 1000 / 60) {
+					const t = down.t0 + ms;
+					const { players, ball } = withEndsAt(tl, t, () =>
+						momentAt(tl, t, [{ pid }], () => body),
+					);
+					const st = players[0]!;
+					const sk = armsDrawn(st, body, poseOf(st));
+					const far = Math.min(
+						...[sk.armR, sk.armL].map(({ end, tip = end }) =>
+							toLine(ball, bodyPoint(st, end), bodyPoint(st, tip)),
+						),
+					);
+					looks += 1;
+					if (far > BALL_R + 0.25) {
+						off.push(`${far.toFixed(2)} at ${ms.toFixed(0)} of ${pid}`);
+					}
+				}
+			}
+		}
+		// (Two dunks of his own at least.)
+		assert.isAbove(looks, 15);
+		assert.deepEqual(off, []);
+	});
+
 	test("round whoever stands in its way, not through him", () => {
 		let looks = 0;
 		let within = 0;

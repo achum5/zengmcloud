@@ -55,8 +55,8 @@ def azim(p):
 # down; his shoulders and back, a rounded box under it. Its numbers (and the
 # cuts' lengths below his chin) are as first laid on the court's old build,
 # his head 0.084 of his height (OLD); `on_body` takes them onto the body
-# the game draws now (NOW: poses.ts ATHLETE `head` and `neck`, meshBody.ts
-# neckGirth, read from the code): a smaller head on the same body, so in
+# the game draws now (NOW: poses.ts ATHLETE `head` and `neck`, neck.ts
+# HEAD_MADE, read from the code): a smaller head on the same body, so in
 # these units his neck and shoulders bigger and further down. Groom the long
 # cuts again (and bump their CARD_FILES `v`) when those change.
 import os, re
@@ -67,8 +67,10 @@ _ATH = r'export const ATHLETE: Proportions = \{.*?\n\t%s: ([0-9.]+),'
 _NOW_HEAD = _num('poses.ts', _ATH % 'head')
 _NOW_NECK = _num('poses.ts', _ATH % 'neck')
 def _girth(head):
-    return _num('meshBody.ts', r'NECK_OWN = ([0-9.]+);') + _num('meshBody.ts', r'NECK_PER_HEAD = ([0-9.]+);') * head
-OLD = dict(head=0.084, neck=0.056, girth=_girth(0.084))
+    # (As thick at its foot as his body's, at its top as his head is big: see
+    # neck.ts neckPieces. 1.105 as baked, under a head of HEAD_MADE.)
+    return 1.105 * (1 + head / _num('neck.ts', r'HEAD_MADE = ([0-9.]+);')) / 2
+OLD = dict(head=0.084, neck=0.056, girth=1.2)
 NOW = dict(head=_NOW_HEAD, neck=_NOW_NECK, girth=_girth(_NOW_HEAD))
 UNIT = 400.0 / 2.45  # (units a head radius: crown to chin 400, 2.45 of them)
 JOINT = 0.15 * UNIT  # (his head's joint so far under its middle)

@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2302,
+		date: "2026-12-27",
+		text: "3D players' heads are slightly smaller, about 8%, everywhere players are shown in 3D. Everybody still stands at his listed height, so the rest of him is a touch bigger, and long hair still falls on the shoulders the way it did.",
+	},
+	{
+		n: 2301,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: players no longer whip around as they catch a pass. They know where they are going to face next and start turning before the ball gets there, as fast as real players do. Overhead passes go by real players' arms now, and a ball handler with a man on him gets down lower.",
+	},
+	{
+		n: 2300,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: players no longer jerk their head and chest around. Defenders standing in their stance did it over 100 times a minute, real players about 5 times. A real player's upper body stays put while his hips turn under him, and now theirs does too.",
+	},
+	{
+		n: 2299,
+		date: "2026-12-27",
+		text: "In 3D games, the ball stays in a dunker's hand all the way into the rim. For a moment before a one-handed dunk it went on ahead of his hand.",
+	},
+	{
 		n: 2298,
 		date: "2026-12-27",
 		text: "In 3D games, the ball now moves only by physics or by whatever touches it. In the air it only falls, off the floor, the rim and the glass it bounces the way it came, and it no longer turns, darts or stops on its own. Passes are really thrown, hands reach for a pass and give with it, dribbles go down and up under the hand, and on a handoff the ball goes straight from one player's hands to the other's. The same goes for replays, warm-ups and referees.",

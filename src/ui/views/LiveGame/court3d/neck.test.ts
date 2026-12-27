@@ -13,6 +13,7 @@ const RAD = Math.PI / 180;
 const v = (f: number, s: number, u: number): V3 => ({ f, s, u });
 const dot = (a: V3, b: V3) => a.f * b.f + a.s * b.s + a.u * b.u;
 const H = 6.5;
+// (The head his body was made under: see neck.ts HEAD_MADE.)
 const HEAD_R = 0.072 * H;
 const LONG = 0.12829 * H;
 // (His trunk leant so far forward, his neck so far - as they come: a neck

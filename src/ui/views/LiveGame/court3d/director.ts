@@ -3087,7 +3087,7 @@ const HANG_PULL = 0.25;
 const MISS_KEEP = 0.8;
 // Kept out of the glass, round his head, and round a hand or an elbow up
 // there with it (feet, so much of a typical man's build - see bodyOf).
-const HEAD_R = 0.0693 * bodyOf().H;
+const HEAD_R = 0.9625 * bodyOf().headR;
 const LIMB_R = 0.0385 * bodyOf().H;
 // (His build looked at every DUNK_STEP of his move, where he goes every
 // DUNK_LOOK_MS of it, and how fast he can go on found to within a
@@ -45208,8 +45208,20 @@ const laidHere = <R>(
 		}
 		// (Played out by another builder, maybe: see KEPT OF HIS RUNS.)
 		forgetRuns(tl.tracks.values());
+		// (Nor anything else worked out of its men on the way here - as they
+		// were then, a hair off where they end up: men of its own, as another
+		// builder has them. Else the two halves on one builder come out a hair
+		// off the same two on two.)
 		const own = takeOff({
-			tl,
+			tl: {
+				...tl,
+				tracks: new Map(
+					[...tl.tracks].map(([pid, tr]): [number, Track] => [
+						pid,
+						trackOf(tr),
+					]),
+				),
+			},
 			from,
 			upTo: last ? undefined : lastLineOf(input, part) + 1,
 			...(input.handOn ? { goneOn: how } : {}),
