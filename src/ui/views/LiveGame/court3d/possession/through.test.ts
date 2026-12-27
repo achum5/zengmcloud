@@ -5026,12 +5026,30 @@ test("build speed through a cut before help arrives, then brake into pickup", ()
 	assert.deepEqual(immediate.moves, split.moves);
 	assert.strictEqual(throughDrives(tracks), 0);
 
+	// A later catch can still reach the same cut by accelerating harder.
 	const delayed = create();
-	delayed.moves[0]!.t0 = split.moves[0]!.t0 + 100;
-	const before = structuredClone(delayed.moves);
+	const catchAt = split.moves[0]!.t0 + 100;
+	delayed.moves[0]!.t0 = catchAt;
 	tracks.set(1, delayed);
+	assert.strictEqual(throughDrives(tracks), 1);
+	assert.strictEqual(delayed.moves[0]!.t0, catchAt);
+	assert.strictEqual(delayed.moves[0]!.t1, delayed.moves[1]!.t0);
+	assert.deepEqual(delayed.moves[1], brake);
+	for (let ms = 0; ms <= 5200; ms++) {
+		const a = spotAt(delayed, ms);
+		for (const guard of [help, late]) {
+			const b = spotAt(guard, ms);
+			assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+		}
+	}
 	assert.strictEqual(throughDrives(tracks), 0);
-	assert.deepEqual(delayed.moves, before);
+
+	const blocked = create();
+	blocked.moves[0]!.t0 = split.moves[0]!.t0 + 300;
+	const before = structuredClone(blocked.moves);
+	tracks.set(1, blocked);
+	assert.strictEqual(throughDrives(tracks), 0);
+	assert.deepEqual(blocked.moves, before);
 });
 
 for (const speed of [5.7, 16]) {

@@ -4662,8 +4662,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					return true;
 				}
 				// Help can close the lane after a moving cut. Spend time from
-				// the last size-up to reach that cut earlier, keeping all prior
-				// stride durations and the pickup clock intact.
+				// the last size-up, then accelerate a slowed first stride up
+				// to drive pace. Keep intermediate strides and pickup fixed.
 				if (delayStart && !waiting && v0 && speeds[q]) {
 					let base = q;
 					while (base > 0 && speeds[base] && !waits.has(base)) {
@@ -4674,6 +4674,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					}
 					const origin = legs[base]!.t0;
 					const room = starts[base]! - origin;
+					const approach = legs[base]!;
+					const reserve = Math.max(0, ends[base]! - starts[base]! -
+						runMs(len(approach), DRIVE_PACE, 0, 1, speeds[base + 1]));
 					// Spend the whole wait if a short remainder cannot support
 					// a size-up. Check the longer first stride on that clock.
 					const launchAt = (delta: number) =>
@@ -4684,7 +4687,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					// tracked bin edge to bound the search, then verify each
 					// candidate with its actual (unclamped) endpoint speeds.
 					const duration = runMs(distance, FAST_DRIVE, v0, 1, exit);
-					const lower = Math.max(starts[q]! - room, t1 - duration);
+					const lower = Math.max(starts[q]! - room - reserve, t1 - duration);
 					if (lower >= starts[q]!) {
 						return false;
 					}
