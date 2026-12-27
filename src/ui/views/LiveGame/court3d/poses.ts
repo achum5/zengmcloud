@@ -7433,6 +7433,7 @@ export const ANIMS = animsMade(() => ({
 			[
 				0.3,
 				pose({
+					free: 0.9,
 					hipN: 34,
 					kneeN: 70,
 					hipF: -4,
@@ -7450,6 +7451,7 @@ export const ANIMS = animsMade(() => ({
 			[
 				0.55,
 				pose({
+					free: 1,
 					hipN: 42,
 					kneeN: 82,
 					hipF: -2,
@@ -7467,6 +7469,7 @@ export const ANIMS = animsMade(() => ({
 			[
 				0.8,
 				pose({
+					free: 1,
 					hipN: 20,
 					kneeN: 40,
 					hipF: 0,
@@ -7493,6 +7496,7 @@ export const ANIMS = animsMade(() => ({
 			[
 				0.3,
 				pose({
+					free: 0.9,
 					hipN: 34,
 					kneeN: 70,
 					hipF: -4,
@@ -7510,6 +7514,7 @@ export const ANIMS = animsMade(() => ({
 			[
 				0.55,
 				pose({
+					free: 1,
 					hipN: 42,
 					kneeN: 82,
 					hipF: -2,
@@ -7527,6 +7532,7 @@ export const ANIMS = animsMade(() => ({
 			[
 				0.67,
 				pose({
+					free: 1,
 					hipN: 64,
 					kneeN: 104,
 					hipF: -1,
@@ -7544,6 +7550,7 @@ export const ANIMS = animsMade(() => ({
 			[
 				0.8,
 				pose({
+					free: 1,
 					hipN: 30,
 					kneeN: 54,
 					hipF: 0,
@@ -18127,7 +18134,7 @@ export const pastBack = (out: number, to: number, mid: number): number => {
 	return to + (mid - to) * u * u * (3 - 2 * u);
 };
 // (Over this much of its swing, at each end of it - see turnedOn.)
-const PIVOT_ENDS = 0.3;
+const PIVOT_ENDS = 0.5;
 const pivotEnds = (u: number): number => {
 	const e = Math.min(u, 1 - u) / PIVOT_ENDS;
 	return e >= 1 ? 0 : e <= 0 ? 1 : 1 - e * e * (3 - 2 * e);
@@ -18171,9 +18178,11 @@ const turnedOn = (
 		// (Round on its ball: its toes stay put. And a foot just up off the
 		// floor, or coming down onto it, as near where it is as it would be
 		// down so: easing on from round its ball as it gets going, not jumped
-		// back from there the moment it is up - nor onto it as it lands.)
+		// back from there the moment it is up - nor onto it as it lands. Up in
+		// the air with him in his jump, where it was as he left the floor and
+		// will be as he lands on it.)
 		const k =
-			p.down || (p.round && p.swing === undefined)
+			p.down || ((p.air || p.round) && p.swing === undefined)
 				? 1
 				: p.swing === undefined
 					? 0
@@ -22791,10 +22800,15 @@ export const holdBall = (
 	// hand's the whole way.)
 	// Underhand finishes leave the guide hand while the ball is low.
 	// The authored hand separation can lead the normal height trigger.
+	// (A hook's swings out to his side and up quicker than the other hand
+	// could come off it: that is off it as it starts.)
 	// (Caught up over his head in both, off a lob: his other hand's till he
 	// takes it off, however high they are.)
 	const take =
-		anim === "scoop" || anim === "fingerRoll"
+		anim === "scoop" ||
+		anim === "fingerRoll" ||
+		anim === "hook" ||
+		anim === "hookSky"
 			? Math.max(up, q.free)
 			: anim === "lobLayup" || anim === "lobLayupTwo"
 				? q.free
