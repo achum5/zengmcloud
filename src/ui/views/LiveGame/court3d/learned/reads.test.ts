@@ -1,0 +1,138 @@
+import { beforeAll, describe, expect, test } from "vitest";
+import {
+	type LearnedResult,
+	type LearnedStart,
+	playLearned,
+} from "./engine.ts";
+import fx from "./engine.fixture.json" with { type: "json" };
+import { type Nets, parseNets } from "./nets.ts";
+import {
+	lateBy,
+	ORDINARY,
+	ownLate,
+	type Read,
+	readsOf,
+	whereSeen,
+	type Wits,
+	witsOf,
+} from "./reads.ts";
+
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+let N: Nets;
+beforeAll(async () => {
+	const fs = await importNode("node:fs");
+	const buf: Uint8Array = fs.readFileSync("public/img/possessions/engine.bin");
+	N = parseNets(
+		buf.buffer.slice(
+			buf.byteOffset,
+			buf.byteOffset + buf.byteLength,
+		) as ArrayBuffer,
+	);
+});
+
+const cases = fx as unknown as {
+	start: LearnedStart;
+	result: LearnedResult;
+}[];
+
+// One man, every rating the same.
+const rated = (v: number): number[] => {
+	const { keys, mu, sd } = N.settings.rt!;
+	return [...keys.map((_, k) => (v - mu[k]!) / sd[k]!), 1];
+};
+
+describe("what a defender sees, and when", () => {
+	test("the better he guards the sooner, an ordinary man as it happens", () => {
+		const at = (v: number) => witsOf(rated(v), 0, N.settings.rt!);
+		expect(ownLate(at(80))).toBeLessThan(ownLate(at(52)));
+		expect(ownLate(at(52))).toBeLessThan(ownLate(at(30)));
+		expect(Math.abs(ownLate(at(52)))).toBeLessThan(0.5);
+		expect(ownLate(ORDINARY)).toBeCloseTo(0);
+		// (A man nobody has ratings for is an ordinary one.)
+		expect(witsOf(rated(80).fill(0), 0, N.settings.rt!)).toEqual(ORDINARY);
+		// On the ball it goes by who has it, too - and nobody is late by more
+		// than an eye can follow.
+		expect(ownLate(at(52), at(80))).toBeGreaterThan(ownLate(at(52), at(40)));
+		expect(Math.abs(ownLate(at(0), at(100)))).toBeLessThan(4);
+	});
+
+	test("he goes by where they were, or by where they are on their way to", () => {
+		// (One man, a foot a tenth along the floor.)
+		const gen = Array.from({ length: 400 }, (_, k) =>
+			k % 20 === 0 ? k / 20 : 25,
+		);
+		expect(whereSeen(gen, 0, 10, 0, 0)).toBeCloseTo(10);
+		expect(whereSeen(gen, 0, 10, 0, 3.5)).toBeCloseTo(6.5);
+		expect(whereSeen(gen, 0, 10, 0, -2)).toBeCloseTo(12);
+		expect(whereSeen(gen, 0, 10, 1, 3.5)).toBeCloseTo(25);
+	});
+
+	test("he looks away, sees nothing new, and is late when he looks again", () => {
+		const lost: Read = { who: 6, what: "lost", at: 30, long: 10 };
+		expect(lateBy(lost, 29)).toBeCloseTo(0);
+		expect(lateBy(lost, 35)).toBeCloseTo(5);
+		expect(lateBy(lost, 40)).toBeCloseTo(10);
+		expect(lateBy(lost, 50)).toBeCloseTo(5);
+		expect(lateBy(lost, 90)).toBeCloseTo(0);
+		expect(lateBy({ ...lost, what: "help", long: -6 }, 60)).toBeCloseTo(-6);
+	});
+
+	test("a basket at the rim is somebody's doing, a weak defender's more often", () => {
+		let k = 0;
+		const draw = () => ((k += 0.618034), k % 1);
+		const often = (his: Wits) => {
+			let all = 0;
+			for (let n = 0; n < 500; n++) {
+				const got = readsOf(
+					{ kind: "rim", made: true },
+					true,
+					100,
+					6,
+					7,
+					Array.from({ length: 10 }, (_, m) => (m === 6 ? his : ORDINARY)),
+					draw,
+				);
+				all += got.find((q) => q.who === 6)?.long ?? 0;
+			}
+			return all / 500;
+		};
+		const weak = often({ on: -1.5, off: -1.5, goes: 0 });
+		const strong = often({ on: 1.5, off: 1.5, goes: 0 });
+		expect(weak).toBeGreaterThan(1.8 * strong);
+		expect(strong).toBeGreaterThan(2);
+		// (No more than the rim's, for now, and nothing of a play with no shot.)
+		const ten = Array.from({ length: 10 }, () => ORDINARY);
+		expect(
+			readsOf({ kind: "three", made: true }, true, 90, 6, 7, ten, draw),
+		).toEqual([]);
+		expect(readsOf({ kind: "rim" }, true, 90, 6, 7, ten, draw)).toEqual([]);
+	});
+
+	test("played: on a layup that goes in his man is farther off him than on a miss", () => {
+		const off = { made: 0, missed: 0 };
+		let n = 0;
+		for (const [q, { start, result }] of cases.entries()) {
+			if (result.kind !== "rim" || result.on !== undefined) {
+				continue;
+			}
+			for (let seed = 1; seed <= 14; seed++) {
+				for (const made of [true, false]) {
+					const g = playLearned(N, start, { ...result, made }, q * 37 + seed);
+					const last = g.frames.at(-1)!;
+					const m = last.mu[result.shooter]!;
+					off[made ? "made" : "missed"] += Math.min(
+						15,
+						Math.hypot(
+							last.xy[2 * m]! - last.xy[2 * result.shooter]!,
+							last.xy[2 * m + 1]! - last.xy[2 * result.shooter + 1]!,
+						),
+					);
+				}
+				n++;
+			}
+		}
+		expect(n).toBeGreaterThan(0);
+		// (NBA men, 81 games: a foot more; 910 of ours, 1.9.)
+		expect(off.made / n - off.missed / n).toBeGreaterThan(0.6);
+	}, 240_000);
+});

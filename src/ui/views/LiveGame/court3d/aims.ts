@@ -10,9 +10,14 @@
 import type { Guard } from "./possession/defense.ts";
 
 // From when (ms), what - "guard", keeping a man of theirs from the ball and
-// the basket; "screen", on his way to put himself in a man of theirs' way, and
+// the basket; "lost", his still, but he is watching the ball and has not seen
+// him go (learned/reads.ts); "screen", on his way to put himself in a man of theirs' way, and
 // stood in it; "none", nothing anybody has told him - and whom (pid).
-export type Aim = [t0: number, what: "guard" | "screen" | "none", whom: number];
+export type Aim = [
+	t0: number,
+	what: "guard" | "lost" | "screen" | "none",
+	whom: number,
+];
 
 // (Let go of no longer than this, ms, he had him all the while.)
 const HELD_ON = 400;
@@ -62,6 +67,30 @@ export const aimsOnFloor = (
 		}
 		if (out.length === 0 || n * every >= LEAST) {
 			out.push([t0 + k * every, man < 0 ? "none" : "guard", man]);
+		}
+	}
+	return out;
+};
+
+// The same, with his man lost to him over some of it (tenths, from the start):
+// till he looks for him again he watches the ball.
+export const lostOnFloor = (
+	aims: Aim[],
+	lost: readonly { at: number; long: number }[],
+	t0: number,
+	every: number,
+): Aim[] => {
+	let out = aims;
+	for (const { at, long } of lost) {
+		const from = t0 + at * every;
+		const had = out[aimAt(out, from)];
+		if (had?.[1] === "guard" && long * every >= LEAST) {
+			out = withAims(
+				out,
+				[[from, "lost", had[2]]],
+				from,
+				from + Math.round(long) * every,
+			);
 		}
 	}
 	return out;
