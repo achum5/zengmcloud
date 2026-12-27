@@ -97,10 +97,17 @@ test("a man on the floor sets off from where his last run left him, and never fl
 // man getting back on defense was hurried 40 feet at 35 ft/s (e12)
 // (2026-12-23). In the breaks between periods, where the clock itself skips,
 // nobody is looked at.
+//
+// NOR FREEZES. On the run one frame, stood still for one to six of them, and on
+// the run again the same way: a few times a game, men hurried on after the play
+// got a step ahead of it and stood that step as they reached what they did next
+// (2026-12-27).
 const FASTEST = 32;
 const FRAME = 1000 / 60;
+const ON_THE_RUN = (7 * FRAME) / 1000;
+const STOOD = (1 * FRAME) / 1000;
 test.each(["e3", "h6", "e12"])(
-	"no man goes further in a frame than a man can run (%s)",
+	"no man goes further in a frame than a man can run, nor freezes on the run (%s)",
 	(seed) => {
 		const { events, players } = fakeGame(seed, 160);
 		const tl = inParts({
@@ -113,6 +120,7 @@ test.each(["e3", "h6", "e12"])(
 		});
 		const gaps = tl.gaps ?? [];
 		const far: string[] = [];
+		const froze: string[] = [];
 		let frames = 0;
 		for (const [pid, tr] of tl.tracks) {
 			// (Not the referees.)
@@ -120,6 +128,9 @@ test.each(["e3", "h6", "e12"])(
 				continue;
 			}
 			let was: { x: number; y: number } | undefined;
+			// (How he last went on the run, and for how many frames he has stood.)
+			let ran: { x: number; y: number } | undefined;
+			let stood = 0;
 			for (let t = 0; t < tl.end; t += FRAME) {
 				const at = floorSpotOf(tr, t);
 				if (
@@ -132,12 +143,31 @@ test.each(["e3", "h6", "e12"])(
 					if (went * 1000 > FASTEST * FRAME) {
 						far.push(`${pid} ${went.toFixed(2)} ft at ${Math.round(t)}`);
 					}
+					const goes = { x: at.x - was.x, y: at.y - was.y };
+					if (went < STOOD) {
+						stood += 1;
+					} else {
+						if (
+							ran &&
+							stood > 0 &&
+							stood <= 6 &&
+							went > ON_THE_RUN &&
+							goes.x * ran.x + goes.y * ran.y > 0
+						) {
+							froze.push(`${pid} ${stood} frames at ${Math.round(t)}`);
+						}
+						ran = went > ON_THE_RUN ? goes : undefined;
+						stood = 0;
+					}
+				} else {
+					ran = undefined;
 				}
 				was = at;
 			}
 		}
 		assert.isAbove(frames, 1_000_000);
 		assert.deepEqual(far, []);
+		assert.deepEqual(froze, []);
 	},
 	300_000,
 );

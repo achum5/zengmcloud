@@ -12,9 +12,10 @@
 // gather on he is where the director has him, up and down again and a moment
 // after. Whatever he does with the ball on the way he does from where he is.
 
-import type { CourtTimeline, Move } from "../director.ts";
+import type { BallSeg, CourtTimeline, Move } from "../director.ts";
 import { forgetTurns, runSpotOf } from "../evaluate.ts";
-import type { Pt } from "../geometry.ts";
+import { COURT_H, type Pt, RIM_R, RIM_Z, rimX } from "../geometry.ts";
+import { NET_DEPTH } from "../physics.ts";
 import { STEP_MS, type Sample, toMoves } from "../stepper.ts";
 import { shotSince } from "../withinShot.ts";
 
@@ -187,14 +188,49 @@ export const thereForIt = (
 // ball he had him go to: the floor moved it.)
 const PICKS_FROM = 4;
 type PickUp = { pid: number; t: number; run: HisRun };
+// (Where it is loose, last before he has it: lying there, or off the floor or out
+// of the net to him - not off the rim, that is a rebound's: see board.ts.)
+const looseAt = (ball: readonly BallSeg[], i: number): Pt | undefined => {
+	const s = ball[i];
+	return s?.kind === "rest"
+		? s.at
+		: s?.kind === "bounce"
+			? s.to
+			: s?.kind === "fly" &&
+				  "pid" in s.to &&
+				  !("pid" in s.from) &&
+				  wentIn(ball[i - 1])
+				? s.from
+				: undefined;
+};
+const wentIn = (s: BallSeg | undefined): boolean => {
+	if (s?.kind !== "path") {
+		return false;
+	}
+	const { pts } = s;
+	const under = RIM_Z - NET_DEPTH / 2;
+	for (let j = 3; j < pts.length; j += 3) {
+		const x = pts[j]!;
+		if (
+			pts[j + 2]! < under &&
+			pts[j - 1]! >= under &&
+			Math.hypot(
+				Math.min(Math.abs(x - rimX(0)), Math.abs(x - rimX(1))),
+				pts[j + 1]! - COURT_H / 2,
+			) < RIM_R
+		) {
+			return true;
+		}
+	}
+	return false;
+};
 // (Asked before the floor has laid anything.)
 export const pickUpsOf = (tl: CourtTimeline & { from?: number }): PickUp[] => {
 	const picks: PickUp[] = [];
 	for (const [i, s] of tl.ball.entries()) {
-		const was = tl.ball[i - 1];
 		if (
 			s.kind !== "hold" ||
-			(was?.kind !== "rest" && was?.kind !== "bounce") ||
+			!looseAt(tl.ball, i - 1) ||
 			s.t0 <= (tl.from ?? -Infinity)
 		) {
 			continue;
@@ -218,11 +254,10 @@ export const thereToPickUp = (
 		const i = tl.ball.findIndex(
 			(s) => s.kind === "hold" && s.pid === pid && s.t0 === t,
 		);
-		const was = tl.ball[i - 1];
-		if (t <= since || (was?.kind !== "rest" && was?.kind !== "bounce")) {
+		const at = looseAt(tl.ball, i - 1);
+		if (t <= since || !at) {
 			continue;
 		}
-		const at = was.kind === "rest" ? was.at : was.to;
 		const his = run.at[Math.round(FROM / STEP_MS)]!;
 		if (Math.hypot(his.x - at.x, his.y - at.y) < PICKS_FROM) {
 			thereForIt(tl, pid, t, run, since);

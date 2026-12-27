@@ -52,7 +52,9 @@ describe("3D game: THE BOARD, a miss off the rim to where the rebounder is", () 
 			const boards = new Map<number, { r: number; top: number }>();
 			for (const w of wins) {
 				const b = boardBall(tl.ball, w.team, w.release, w.shooter);
-				if (b) {
+				// (A miss: one that goes in is whoever takes it out's, once he gets to
+				// it, see floor/offTheNet.ts.)
+				if (b && !w.made) {
 					boards.set(w.release, { r: b.r, top: b.top });
 				}
 			}
