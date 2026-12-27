@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2329,
+		date: "2026-12-27",
+		text: "Every league now has a Pantheon, under Players > Pantheon: its 96 best players ever on a pyramid of five levels, after Bill Simmons's Book of Basketball. It updates as you play and can be looked at as of any past season. Tap a player to open their page at its new Pantheon section, with where their points come from: titles, MVPs, their peak, the 42 Club and more.",
+	},
+	{
 		n: 2328,
 		date: "2026-12-27",
 		text: "Floaters and hook shots in 3D games look like a real player's now. He used to go up stiff as a board with his arm stuck in the air until he was back on the floor, the same way every time. Now his body leans and turns as he shoots, his other arm drops off the ball and his shooting arm comes down after it goes, a little different every time. Floaters also come off a longer gather and a lower jump.",
