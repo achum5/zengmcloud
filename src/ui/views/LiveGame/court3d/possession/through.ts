@@ -4672,7 +4672,12 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					if (!waits.has(base)) {
 						return false;
 					}
-					const room = starts[base]! - legs[base]!.t0 - DRIVE_SLACK - 1;
+					const origin = legs[base]!.t0;
+					const room = starts[base]! - origin;
+					// Spend the whole wait if a short remainder cannot support
+					// a size-up. Check the longer first stride on that clock.
+					const launchAt = (delta: number) =>
+						room + delta > DRIVE_SLACK ? starts[base]! + delta : origin;
 					const distance = len(leg);
 					const exit = v1 ?? 0;
 					// A fast entry can brake gradually into pickup. Use the
@@ -4686,13 +4691,20 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					const cut = findDriveLaunch(distance, v0, exit, t1, lower, starts[q]!, t => {
 						const delta = t - starts[q]!;
 						if (!fastDriveShape(runShape(distance, (t1 - t) / 1000, v0, exit)) ||
-							!launchClear(t) || !driveWaitClear(tracks, tr, legs[base]!, starts[base]! + delta)) {
+							!launchClear(t) || !driveWaitClear(tracks, tr, legs[base]!, launchAt(delta))) {
 							return false;
 						}
 						for (let k = base; k < q; k++) {
 							const step = legs[k]!;
+							const start = k === base ? launchAt(delta) : starts[k]! + delta;
+							if (k === base && start === origin) {
+								const fit = runShape(len(step), (ends[k]! + delta - start) / 1000, 0, speeds[k + 1]);
+								if (fit.v0 !== 0 || fit.v1 !== speeds[k + 1] || fit.vc > TOP_RUN || !fastDriveShape(fit)) {
+									return false;
+								}
+							}
 							if (!driveStrideClear(tracks, tr, {
-								...step, t0: starts[k]! + delta, t1: ends[k]! + delta,
+								...step, t0: start, t1: ends[k]! + delta,
 								v0: speeds[k] || step.v0, v1: speeds[k + 1] || step.v1,
 							})) {
 								return false;
@@ -4705,7 +4717,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					}
 					const delta = cut - starts[q]!;
 					for (let k = base; k < q; k++) {
-						starts[k] = starts[k]! + delta;
+						starts[k] = k === base ? launchAt(delta) : starts[k]! + delta;
 						ends[k] = ends[k]! + delta;
 					}
 					starts[q] = cut;
@@ -4787,6 +4799,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					}
 				}
 				i = resumeAfterPlant(i + blocked);
+				continue;
+			}
+			// An immediate launch can reproduce the existing route exactly.
+			if (delayStart && !pickupSpeed && legs.every((leg, q) =>
+				Math.abs(starts[q]! - leg.t0) < 1e-6 && Math.abs(ends[q]! - leg.t1) < 1e-6 &&
+				(q === 0 || !speeds[q] || (leg.v0 === speeds[q] && legs[q - 1]!.v1 === speeds[q])),
+			)) {
+				i = j;
 				continue;
 			}
 			if (pickupSpeed > 0) {

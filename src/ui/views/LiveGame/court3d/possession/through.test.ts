@@ -5008,6 +5008,22 @@ test("build speed through a cut before help arrives, then brake into pickup", ()
 		}
 	}
 	assert.strictEqual(throughDrives(tracks), 0);
+
+	// With possession starting at the successful launch, there is no
+	// time for a size-up. The same cut and pickup are still reachable.
+	const immediate = create();
+	immediate.moves[0]!.t0 = split.moves[0]!.t0;
+	tracks.set(1, immediate);
+	assert.strictEqual(throughDrives(tracks), 1);
+	assert.deepEqual(immediate.moves, split.moves);
+	assert.strictEqual(throughDrives(tracks), 0);
+
+	const delayed = create();
+	delayed.moves[0]!.t0 = split.moves[0]!.t0 + 100;
+	const before = structuredClone(delayed.moves);
+	tracks.set(1, delayed);
+	assert.strictEqual(throughDrives(tracks), 0);
+	assert.deepEqual(delayed.moves, before);
 });
 
 for (const speed of [5.7, 16]) {
