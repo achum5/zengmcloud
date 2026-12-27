@@ -21,8 +21,9 @@ const SET_BEFORE = 150;
 const MOST = 1500;
 const LOOK = 25;
 // (The man it is for has it in his hands this long at least before he is off
-// with it.)
-const IN_HAND = 110;
+// with it or throws it on: as long as after any other catch - see AIR_AFTER in
+// floor/inGame.ts.)
+const IN_HAND = 150;
 // (Thrown a little harder, or run down a little sooner, to make some of it up:
 // down to this share of its time in the air. And given up on past this many
 // stretches of what the ball does.)
