@@ -4792,8 +4792,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// Recheck the original route from the start of the connected
 				// cut so a rotation cannot strand a missing arrival speed.
 				let first = blocked;
-				while (fitsPickup && first > 0 && speeds[first]! > 0 &&
-					(legs[first - 1]!.v1 ?? legs[first]!.v0)) {
+				while (fitsPickup && first > 0 && speeds[first]! > 0) {
 					first--;
 				}
 				if (fitsPickup && (pickupSpeed || legs.some((leg, q) =>
@@ -4805,7 +4804,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						const next = legs[q + 1];
 						const v0 = offset === 0 ? leg.v0 : speeds[q]!;
 						const v1 = speeds[q + 1]!;
-						if (next && (!v1 || (leg.v1 ?? next.v0) !== v1 ||
+						if (next && (!v1 || (leg.v1 !== undefined && leg.v1 !== v1) ||
 							(next.v0 !== undefined && next.v0 !== v1))) {
 							return false;
 						}

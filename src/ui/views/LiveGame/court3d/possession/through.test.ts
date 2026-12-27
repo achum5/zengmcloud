@@ -5965,3 +5965,41 @@ test("a preset pickup cannot bypass the peak speed check on a drive from rest", 
 		assert.deepEqual(drive.moves, expected);
 	}
 });
+
+test("early help preserves momentum through an unmarked angled cut into pickup", () => {
+	const drive = track([
+		{ ...run(0, 1500, 38, 32), from: { x: 38, y: 28 }, anim: "dribble" },
+		{ ...run(1500, 3000, 32, 22), anim: "dribble" },
+		{ ...run(3000, 3200, 22, 20.95), anim: "dribble", steady: true, v0: 5.7, v1: 4.8 },
+	]);
+	const help = track([{
+		...run(250, 1450, 38, 38), anim: "shuffle",
+		from: { x: 38, y: 22 }, to: { x: 38, y: 34 },
+	}]);
+	help.team = 1;
+	help.pid = 2;
+	const blocked = structuredClone(drive);
+	const tracks = new Map([[1, drive], [2, help]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const [first, last] = drive.moves;
+	assert.strictEqual(first!.t0, 0);
+	assert.strictEqual(first!.t1, 1500);
+	assert.strictEqual(last!.t0, 1500);
+	assert.strictEqual(last!.t1, 3000);
+	assert.isAbove(first!.v1!, 0);
+	assert.strictEqual(first!.v1, last!.v0);
+	assert.strictEqual(last!.v1, 5.7);
+	for (let t = 250; t <= 1450; t++) {
+		const a = spotAt(drive, t);
+		const b = spotAt(help, t);
+		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+	}
+	assert.strictEqual(throughDrives(tracks), 0);
+
+	help.moves[0]!.t0 = 0;
+	help.moves[0]!.t1 = 1200;
+	tracks.set(1, blocked);
+	const before = structuredClone(blocked.moves);
+	assert.strictEqual(throughDrives(tracks), 0);
+	assert.deepEqual(blocked.moves, before);
+});
