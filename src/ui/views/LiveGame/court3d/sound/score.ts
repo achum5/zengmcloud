@@ -15,6 +15,7 @@ import {
 	stepsIn,
 	type Cue,
 } from "./cues.ts";
+import { clipTill } from "../withinShot.ts";
 import { crowdOf, levelAt, type CrowdNight, type Reaction } from "./crowd.ts";
 import {
 	CROWD_BUS,
@@ -400,6 +401,7 @@ export class SoundScorer {
 			this.reaction++
 		) {
 			const r = reactions[this.reaction]!;
+			const till = clipTill(tl.clips, r.t);
 			if (r.t < from || rate > ANY_MOST) {
 				continue;
 			}
@@ -427,6 +429,9 @@ export class SoundScorer {
 				r.t + 0.5,
 				CROWD_BUS,
 				false,
+				1,
+				// (No longer than the clip of a reel it is in: s.)
+				Number.isFinite(till) ? (till - r.t) / 1000 : 0,
 			);
 		}
 		// The organist: a riff into a long dead ball.

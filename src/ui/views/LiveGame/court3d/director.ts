@@ -445,7 +445,7 @@ import {
 	upPace,
 } from "./runOut.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
-import { PUT_MS } from "./withinShot.ts";
+import { clipTill, PUT_MS } from "./withinShot.ts";
 import {
 	overBy,
 	overPace,
@@ -43289,11 +43289,20 @@ class Director {
 			}
 			const its = showing(what, pid, line, hearts, more);
 			const from = t + its.wait;
+			// (Over by the cut to the next clip: see endAtCut.)
+			const till = clipTill(this.clips, t);
+			if (from + OUTBURST_LEAST > till) {
+				return false;
+			}
 			let way: Way | undefined = its.way && WAYS[its.way];
 			let at = from;
 			let ms = way ? lasts(way, pid, line) : 0;
 			if (way?.arm) {
-				const free = spare(tr, from, ms);
+				const open = spare(tr, from, ms);
+				const free =
+					open && open[0] + OUTBURST_LEAST <= till
+						? ([open[0], Math.min(open[1], till)] as const)
+						: undefined;
 				const P = free && this.posAt(pid, free[0]);
 				const pace =
 					free && P ? dist(P, this.posAt(pid, free[0] + 400)) / 0.4 : 0;
@@ -43344,7 +43353,7 @@ class Director {
 			const cut = (v: number) => Math.round(v * 100) / 100;
 			put(tr, {
 				t0: Math.round(at),
-				t1: Math.round(at + Math.max(ms + 300, lingers(its))),
+				t1: Math.min(till, Math.round(at + Math.max(ms + 300, lingers(its)))),
 				joy: cut(its.joy),
 				fire: cut(its.fire),
 				...(to === undefined
