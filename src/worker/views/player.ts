@@ -641,11 +641,12 @@ export const getCommon = async (
 		);
 		if (teamJerseyNumberInfos.length > 0) {
 			const info = choice(teamJerseyNumberInfos);
-			if (info.t) {
-				teamColors = info.t.colors;
-				teamJersey = info.t.jersey;
+			const look = await getTeamInfoBySeason(legacyTid, info.end);
+			if (look) {
+				teamColors = look.colors;
+				teamJersey = look.jersey;
 				teamLookSeason = info.end;
-				teamLookTid = info.t.tid;
+				teamLookTid = legacyTid;
 			}
 		}
 	} else {

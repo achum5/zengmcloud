@@ -93,6 +93,7 @@ export default defineView({
 						...p,
 						colors: ts?.colors,
 						jersey: ts?.jersey,
+						lookTid: info?.tid,
 						abbrev: ts?.abbrev,
 					};
 				}),

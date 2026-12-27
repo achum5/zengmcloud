@@ -94,6 +94,10 @@ const PAIR_QUIET_MS = 12_000;
 // after the other. (WHOLE_MOST such and no more: 207 MB at its most for one
 // piece, 245 for two, where a turn of twelve laid out is 272 - bun, one game.)
 const TURN_PER = 4;
+// (However many it has in hand: what is laid out is held here till it is
+// played out, half a MB and more a piece. A fast phone laid out all the rest of
+// a game in the one turn, 37 of them, with the picture up: 2026-12-27.)
+const TURN_MOST = 12;
 const WHOLE_MOST = 2;
 // (The next on its way as the last is laid out - being looked for on this
 // device first, say: waited for this long before they are played out.)
@@ -307,7 +311,7 @@ export const makeStager = <I, T>({
 			turn = "laid";
 			return;
 		}
-		const most = Math.max(1, TURN_PER * soonest);
+		const most = Math.max(1, Math.min(TURN_MOST, TURN_PER * soonest));
 		if (
 			turn === "laid" &&
 			next.laid.many === 0 &&

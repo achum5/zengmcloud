@@ -325,6 +325,8 @@ const PicturePiece = ({
 					face={subject.look.face as FaceConfig | undefined}
 					imgURL={subject.look.imgURL}
 					jersey={subject.look.jersey}
+					season={subject.look.season}
+					tid={subject.look.tid}
 				/>
 			</div>
 		</div>

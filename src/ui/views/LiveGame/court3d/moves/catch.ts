@@ -91,18 +91,24 @@ const OUT_LEAST = 1.35;
 const OUT_MOST = 2.05;
 const SOFT = 14;
 const HARD = 40;
-// His hands up for it this long before it is thrown (ms) - on the run only
-// as it gets near, his arms his stride's till then - and up over this long.
+// His hands come up TO it, as it comes: from this long before he has it (ms) -
+// on the run later, his arms his stride's till then - each time a little sooner
+// or later (UP_OWN), over UP_OVER, and no sooner than UP_BEFORE before it is
+// thrown. (29 catches off film, marked by eye: his hands a fifth of the way up
+// 363 ms before it is in them, half of the men 297 to 462, and four fifths 132
+// before. Ours were up 900 before, or as soon as it was thrown, and held out
+// stiff in front of his chest till it came.)
 const UP_BEFORE = 240;
-const UP_STOOD = 900;
+const UP_STOOD = 540;
 const UP_RUNNING = 380;
 const UP_PACE = [4, 12] as const;
-const UP_OVER = 200;
+const UP_OWN = 45;
+const UP_OVER = 320;
 // He goes out to it over this long before he has it (ms), and more the
 // further from where he waits it comes (for each foot).
-const GOES_LEAST = 130;
-const GOES_FAR = 70;
-const GOES_MOST = 290;
+const GOES_LEAST = 150;
+const GOES_FAR = 80;
+const GOES_MOST = 320;
 // Brought where he wants it over this long (ms), and more the further that is
 // (by its root: a long way down is gone quicker over).
 const BRING = 115;
@@ -157,13 +163,13 @@ export const catchOf = (p: Pass): Catch => {
 		Math.sqrt(Math.max(0.5, 2.15 * 2.15 - u * u)),
 	);
 	const meet = { f, s, u };
-	// (Waiting for it, his hands are up in front of his chest, some of the way
-	// to where it is coming - a man about to shoot it has them lower, in
-	// where he will.)
+	// (On their way up his hands are in front of his belt, not held out at his
+	// chest, half of the way to where it is coming - a man about to shoot it has
+	// them lower, in where he will.)
 	const wait = {
-		f: 1.25 + 0.35 * quick,
+		f: 1.05 + 0.3 * quick,
 		s: s * 0.25,
-		u: (p.next === "shot" ? -0.45 : -0.25) + 0.3 * u,
+		u: (p.next === "shot" ? -0.95 : -0.75) + 0.3 * u,
 	};
 	const goes = Math.min(
 		air * 0.75 + 40,
@@ -175,7 +181,10 @@ export const catchOf = (p: Pass): Catch => {
 	);
 	const up = Math.max(
 		p.thrown - UP_BEFORE,
-		p.caught - UP_STOOD + (UP_STOOD - UP_RUNNING) * along(pace, ...UP_PACE),
+		p.caught -
+			UP_STOOD +
+			(UP_STOOD - UP_RUNNING) * along(pace, ...UP_PACE) +
+			UP_OWN * clamp(p.luck[1], -2, 2),
 	);
 	// Moved straight on, it hardly comes down at all.
 	const kept = p.next === "pass" ? along(p.within, 60, 420) : 1;
@@ -291,7 +300,8 @@ export const armsFor = (h: Held): Taking => {
 		// (Fingers up behind one at his chest or over it, down behind a low
 		// one.)
 		wr: clamp(24 + 16 * h.u, -14, 40),
-		ab: 6 + 11 * h.open,
+		// (His hands a ball and a half apart, closing on it.)
+		ab: 1 + 5 * h.open,
 		twist: -Math.atan2(h.s, Math.max(0.6, h.f)) * RAD,
 		tilt: 4 * h.s,
 		lean: 7 * low - 4 * high,

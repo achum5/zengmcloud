@@ -143,11 +143,6 @@ export const NewsBlock = ({
 		);
 	}
 
-	// The face wears his own team's jersey (a rumor's player: his, not the
-	// team after him).
-	const faceTeam =
-		event.faceTid !== undefined ? teams[event.faceTid] : undefined;
-
 	return (
 		<div className="card">
 			<div
@@ -191,8 +186,10 @@ export const NewsBlock = ({
 						<PlayerPicture
 							face={event.p.face}
 							imgURL={event.p.imgURL}
-							colors={faceTeam?.colors}
-							jersey={faceTeam?.jersey}
+							colors={event.faceLook?.colors}
+							jersey={event.faceLook?.jersey}
+							season={event.faceLook?.season}
+							tid={event.faceLook?.tid}
 							lazy
 						/>
 					</div>

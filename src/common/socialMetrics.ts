@@ -23,7 +23,9 @@ export type AccountPicture = {
 	// has no business depending on the face library.
 	face?: unknown;
 	imgURL?: string;
+	// The jersey he is drawn in (a style, for facesjs), and the team whose it is.
 	jersey?: string;
+	tid?: number;
 	colors?: [string, string, string];
 	logoURL?: string;
 };

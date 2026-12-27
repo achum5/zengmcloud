@@ -6,6 +6,7 @@ import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
 import { clockGamesWritten, liveClockGame } from "../util/clockGames.ts";
 import { replayBuilding, replayTeamBugs } from "../util/replayRealLooks.ts";
 import { coarseRules, collegeLine } from "../util/proCollege.ts";
+import { lookBefore } from "../util/looksBefore.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import { playThroughCalendar } from "../core/game/classicDays.ts";
 import { getTeamDay, getTeamDayScene } from "../util/teamDay.ts";
@@ -2764,9 +2765,10 @@ const getPlayerFaces = async (
 			imgURL?: string;
 			colors?: [string, string, string];
 			jersey?: string; // uniform STYLE id (for facesjs), not the number
-			// The team whose look colors and jersey are (its jersey picture
-			// on the face, see MyFace).
+			// The team whose look colors and jersey are, and the season (its
+			// jersey picture then on the face, see MyFace).
 			tid?: number;
+			season?: number;
 			jerseyNumber?: string; // the player's actual number, e.g. "3", "44"
 			// Real height (inches) and weight (lbs), so a viewer can size a player
 			// by his actual build - e.g. the live-game court scales each body.
@@ -2796,6 +2798,7 @@ const getPlayerFaces = async (
 			colors?: [string, string, string];
 			jersey?: string;
 			tid?: number;
+			season?: number;
 			jerseyNumber?: string;
 			hgt?: number;
 			weight?: number;
@@ -2855,7 +2858,9 @@ const getPlayerFaces = async (
 			}
 			const t = ts ?? (await idb.cache.teams.get(tid));
 			if (t) {
-				value = { colors: t.colors ?? DEFAULT_TEAM_COLORS, jersey: t.jersey };
+				// (Before the league began: its look then.)
+				const { colors, jersey } = lookBefore(ts, season) ?? t;
+				value = { colors: colors ?? DEFAULT_TEAM_COLORS, jersey };
 			}
 		}
 
@@ -2942,7 +2947,7 @@ const getPlayerFaces = async (
 			imgURL: p.imgURL === "" ? undefined : p.imgURL,
 			colors,
 			jersey,
-			...(lookTid !== undefined ? { tid: lookTid } : {}),
+			...(lookTid !== undefined ? { tid: lookTid, season: jerseySeason } : {}),
 			jerseyNumber,
 			hgt: p.hgt,
 			weight: p.weight,
@@ -3282,7 +3287,7 @@ const getNegotiationProps = async (pid: number) => {
 
 	const t = await team.getFormatted({
 		tid: g.get("userTid"),
-		attrs: ["colors", "jersey"],
+		attrs: ["tid", "colors", "jersey"],
 	});
 	assertDefined(t);
 
@@ -6999,6 +7004,9 @@ export type FaceConverterPlayer = {
 	face: FaceConfig;
 	colors?: [string, string, string];
 	jersey?: string;
+	// Whose look that is, and from when (see getPlayerFaces).
+	tid?: number;
+	season?: number;
 	draftRound: number;
 	draftPick: number;
 };
@@ -7025,6 +7033,8 @@ const faceConverterClass = async ({
 				face: p.face,
 				colors: look?.colors,
 				jersey: look?.jersey,
+				tid: look?.tid,
+				season: look?.season,
 				draftRound: p.draft.round,
 				draftPick: p.draft.pick,
 			};

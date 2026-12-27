@@ -2041,15 +2041,17 @@ const P = made(() => ({
 	}),
 }));
 
-// Hands up as a target for a pass on its way: out in front of his chest,
-// fingers up, palms to the ball.
+// Hands up as a target for a pass on its way: out in front of him over his
+// belt, fingers up, palms to the ball, a ball and a half apart. (The catches off
+// film - see targetAt: 19 inches in front of his hips, 10 to 14 over them, 16
+// apart. Ours were 30 apart and as high as his chest.)
 const TARGET: Partial<Pose> = {
-	shN: 50,
-	elN: 70,
-	shF: 46,
-	elF: 74,
-	abN: 18,
-	abF: 18,
+	shN: 44,
+	elN: 74,
+	shF: 38,
+	elF: 78,
+	abN: 6,
+	abF: 6,
 	wrN: 50,
 	wrF: 50,
 };

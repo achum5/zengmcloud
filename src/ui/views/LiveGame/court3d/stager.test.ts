@@ -902,8 +902,11 @@ describe("3D staging: a piece shared out between two workers", () => {
 				[0, 0, 1],
 				[4, 0, 0],
 				[0, 4, 0],
-				[13, 0, 0],
-				[0, 13, 0],
+				// (No more than TURN_MOST, however many are in hand.)
+				[12, 0, 0],
+				[0, 12, 0],
+				[1, 0, 0],
+				[0, 1, 0],
 			],
 		);
 		assert.deepEqual(
@@ -911,7 +914,7 @@ describe("3D staging: a piece shared out between two workers", () => {
 			letters.slice(1),
 		);
 		// (The game told once to each.)
-		assert.strictEqual(did.filter((d) => d.endsWith("(G)")).length, 2);
+		assert.strictEqual(did.filter((d) => d.endsWith("(G)")).length, 3);
 		assert.isTrue(up.every((w) => w.down));
 	});
 

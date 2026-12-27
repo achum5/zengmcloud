@@ -139,3 +139,7 @@ export const realTeamThen = (
 	const was = byID.get(srID)?.findLast(([from]) => from <= season);
 	return was ? { srID: was[1], abbrev: was[2] } : undefined;
 };
+
+// Every real team the franchise of `srID` has been, and from when.
+export const realFranchise = (srID: string) =>
+	(byID.get(srID) ?? []).map(([from, id]) => ({ from, srID: id }));

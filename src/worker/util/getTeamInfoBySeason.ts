@@ -7,6 +7,8 @@ import {
 } from "../../common/specialGames.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { schoolLogo } from "../../common/collegeLogo.ts";
+import type { LookBefore } from "../../common/types.ts";
+import { lookBefore } from "./looksBefore.ts";
 
 export const getTeamInfoBySeason = async (tid: number, season: number) => {
 	// Belt and braces: the types say number, but callers feed this from loosely
@@ -53,6 +55,8 @@ export const getTeamInfoBySeason = async (tid: number, season: number) => {
 				jersey?: string;
 				name: string;
 				region: string;
+				season?: number;
+				looksBefore?: LookBefore[];
 		  }
 		| undefined = await idb.merged.teamSeasons.getByTidSeason(tid, season);
 	if (!ts) {
@@ -72,14 +76,19 @@ export const getTeamInfoBySeason = async (tid: number, season: number) => {
 	}
 
 	if (ts) {
+		// (Before the league began: in its colors then.)
+		const before =
+			ts.season === undefined
+				? undefined
+				: lookBefore({ ...ts, season: ts.season }, season);
 		return {
 			abbrev: ts.abbrev,
-			colors: ts.colors ?? DEFAULT_TEAM_COLORS,
+			colors: before?.colors ?? ts.colors ?? DEFAULT_TEAM_COLORS,
 			// The logo AS IT WAS that season, same as the colors - a franchise that
 			// has since rebranded had a different mark then.
 			imgURL: ts.imgURL,
 			imgURLSmall: ts.imgURLSmall,
-			jersey: ts.jersey,
+			jersey: before ? before.jersey : ts.jersey,
 			name: ts.name,
 			region: ts.region,
 		};
