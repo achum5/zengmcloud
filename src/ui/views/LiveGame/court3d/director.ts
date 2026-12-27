@@ -405,7 +405,7 @@ import {
 } from "./reviews.ts";
 import { dunkSideFrom, outAt, SLAM_OWN_SIDE } from "./dunkSide.ts";
 import { LINE_LEAST, pickThrowIn } from "./throwIns.ts";
-import { realLeaps } from "./film/leaps.ts";
+import { realBodies } from "./film/leaps.ts";
 import { byFilm } from "./film/load.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
@@ -45336,8 +45336,9 @@ const bodiesOf = (
 			for (const [pid, tr] of own.tracks) {
 				own.tracks.set(pid, trackOf(tr));
 			}
-			// (By film, up at a shot as high as real men get.)
-			realLeaps(own);
+			// (By film, up at a shot as high as real men get, their bodies on each
+			// other as real men have them.)
+			realBodies(own);
 			if (handOn) {
 				own.handOn = handOn;
 			}

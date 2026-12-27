@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2305,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: under the basket, players box out and fight for position the way real ones do, up on their feet with their hands on the man in front, instead of throwing an arm in the air and folding over. They also go straight from what they were doing into a box out or a screen, without standing up in between.",
+	},
+	{
+		n: 2304,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: players' heads move on their necks the way real ones do. They nod and tip a little to either side as a player runs, cuts and gets down in a stance, instead of sitting stiff on top of the shoulders.",
+	},
+	{
 		n: 2303,
 		date: "2026-12-27",
 		text: "3D Movement from Film (Test), still off by default: shooters hold their hand up after a jump shot for as long as real ones do, often a full second, instead of dropping it the moment the ball is gone. Free throw shooters bring the ball up past the forehead in one smooth motion, with no more dropping or flailing arms before and after. And players contesting a shot jump as high as real players do, not as high as they can.",
