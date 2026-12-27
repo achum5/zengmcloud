@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2300,
+		date: "2026-12-27",
+		text: "3D Movement from Film (Test), still off by default: players no longer jerk their head and chest around. Defenders standing in their stance did it over 100 times a minute, real players about 5 times. A real player's upper body stays put while his hips turn under him, and now theirs does too.",
+	},
+	{
 		n: 2299,
 		date: "2026-12-27",
 		text: "In 3D games, the ball stays in a dunker's hand all the way into the rim. For a moment before a one-handed dunk it went on ahead of his hand.",
