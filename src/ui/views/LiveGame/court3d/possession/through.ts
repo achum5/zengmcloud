@@ -4777,6 +4777,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			};
 			const blocked = legs.findIndex((leg, q) => !strideClear(leg, q));
 			if (blocked >= 0) {
+				// A rotation can veto the new cut clock while leaving the
+				// running catch clear on its original first stride.
+				if (entryChanged) {
+					matchEntry();
+				}
 				// Rejecting the faster route discards its earlier strides too.
 				// Recheck the original route from the start of the connected
 				// cut so a rotation cannot strand a missing arrival speed.

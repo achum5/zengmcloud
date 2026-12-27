@@ -5837,3 +5837,39 @@ test("an unmarked retreat into a downhill reversal keeps the setup on both ends"
 		}
 	}
 });
+
+test("help blocking a retimed cut still permits a continuous catch on the original clock", () => {
+	for (const side of [-8, 8]) {
+		const from = { x: 38, y: 20 + side };
+		const drive = track([
+			{ ...run(0, 1000, 44, 38), from: { x: 44, y: 20 + 2 * side }, to: from, v1: 4.8 },
+			{ ...run(1000, 1900, 38, 32), from, anim: "dribble", v1: 4.8 },
+			{ ...run(1900, 2600, 32, 22), anim: "dribble", v0: 4.8, v1: 4.8 },
+		], [act(800, 1000, "catch")]);
+		const expected = structuredClone(drive.moves);
+		expected[1]!.v0 = 4.8;
+		const free = structuredClone(drive);
+		throughDrives(new Map([[1, free]]));
+		const help = track([{
+			...run(1450, 2650, 28, 28), anim: "shuffle",
+			from: { x: 28, y: 14 }, to: { x: 28, y: 26 },
+		}]);
+		help.team = 1;
+		help.pid = 2;
+		const clearance = (player: Track) => {
+			let gap = Infinity;
+			for (let t = 1000; t <= 2600; t++) {
+				const a = spotAt(player, t);
+				const b = spotAt(help, t);
+				gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
+			}
+			return gap;
+		};
+		assert.isBelow(clearance(free), 1.5);
+		const tracks = new Map([[1, drive], [2, help]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		assert.deepEqual(drive.moves, expected);
+		assert.isAbove(clearance(drive), 1.5);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
