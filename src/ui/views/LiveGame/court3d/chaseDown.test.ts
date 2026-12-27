@@ -1,8 +1,15 @@
 import { assert, describe, test } from "vitest";
 import { runsHimDown } from "./chaseDown.ts";
 import type { BallSeg, CourtTimeline, Fx, Track } from "./director.ts";
-import { runSpotOf } from "./evaluate.ts";
+import {
+	armsDrawn,
+	bodyPoint,
+	evalPlayer,
+	runSpotOf,
+	withBody,
+} from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
+import { bodyOf } from "./poses.ts";
 import { compile } from "./testGame.ts";
 
 // RUN DOWN FROM BEHIND (see chaseDown.ts): a man after the ball on a break
@@ -143,6 +150,20 @@ describe("run down from behind", () => {
 		);
 		assert.strictEqual(tl.fx.length, 1);
 		assert.strictEqual(tl.fx[0]!.on, 1);
+	});
+
+	test("his palm on the near side of the ball, a short man or a tall one", () => {
+		const { tl, him } = blocked(16, 5);
+		const { mirror, tap } = him.acts.find((a) => a.anim === "chaseDown")!;
+		const { at } = tap!;
+		for (const inches of [75, 79, 84]) {
+			const body = bodyOf(inches);
+			const st = withBody(evalPlayer(tl, him.pid, AT), body);
+			const sk = armsDrawn(st, body);
+			const wrist = bodyPoint(st, (mirror ? sk.armL : sk.armR).end);
+			const off = Math.hypot(wrist.x - at.x, wrist.y - at.y, wrist.z - at.z);
+			assert.approximately(off, 0.54, 0.04, `${inches} in`);
+		}
 	});
 
 	test("not by a man who isn't after him, nor one the ball needs too soon", () => {

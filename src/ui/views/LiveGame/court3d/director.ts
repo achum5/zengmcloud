@@ -631,10 +631,11 @@ export type Act = {
 	// made dunk's hang on the rim over only as long as his swing under it
 	// lets him hold on.
 	clock?: [number, number][];
-	// A tip: where his wrist is as his hand meets the ball up there, and over
-	// the act how far his hand is on its way to it (0 to 1).
-	// (Of a man this tall, inches: his jump worked out for that.)
-	tap?: { at: Pt3; w: [number, number][]; inches: number };
+	// A hand up to the ball in the air, a tip or a block run down from behind:
+	// the ball, and over the act how far his hand is on its way to it (0 to 1).
+	// (`inches`, a tip: his jump worked out for a man this tall, and `at` is
+	// where his wrist is for it. Without it, a jump for anybody.)
+	tap?: { at: Pt3; w: [number, number][]; inches?: number };
 	// Up at a shot out on the floor: when it is let go of (ms). His hand goes
 	// at where the ball leaves the shooter's (see contestOnto in evaluate.ts).
 	aim?: number;
