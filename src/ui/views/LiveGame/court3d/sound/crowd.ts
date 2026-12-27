@@ -5,6 +5,7 @@ import { hash01 } from "./mix.ts";
 import { rimPt, type Side, withEndsAt } from "../geometry.ts";
 import { inBreak } from "../reviews.ts";
 import { TITLE_AT } from "../titleTimes.ts";
+import { clipFrom, clipTill } from "../withinShot.ts";
 import { downsOf, intoSeatsHard } from "./contact.ts";
 import { LINE_LET_GO, stopAt } from "./stops.ts";
 
@@ -687,10 +688,17 @@ export const crowdOf = (tl: CourtTimeline): Crowd => {
 		const won = wonOf(tl, flights);
 		const run: { t: number; n: number }[] = [];
 		let n = 0;
+		let till = -Infinity;
 		const sunk: Crowd["sunk"] = [];
 		for (const f of tl.fx) {
 			if (f.kind !== "cheer" || f.team === undefined) {
 				continue;
+			}
+			// (A reel's clips are no run: each from another part of the game,
+			// what came between them not in it.)
+			if (f.t >= till) {
+				n = 0;
+				till = clipTill(tl.clips, f.t);
 			}
 			if (f.team !== HOME) {
 				const big = flights.some(
@@ -759,14 +767,16 @@ const lastAt = <T>(list: T[], t: number, key: (x: T) => number): number => {
 export const runAt = (tl: CourtTimeline, t: number): number => {
 	const c = crowdOf(tl);
 	const r = lastAt(c.run, t, (x) => x.t);
-	return r >= 0 ? c.run[r]!.n : 0;
+	return r >= 0 && c.run[r]!.t >= clipFrom(tl.clips, t) ? c.run[r]!.n : 0;
 };
 
 // The last shot let go at or before t.
 export const flightAt = (tl: CourtTimeline, t: number): Flight | undefined => {
 	const c = crowdOf(tl);
 	const k = lastAt(c.flights, t, (x) => x.t0);
-	return k >= 0 ? c.flights[k] : undefined;
+	return k >= 0 && c.flights[k]!.t0 >= clipFrom(tl.clips, t)
+		? c.flights[k]
+		: undefined;
 };
 
 // AT THE LINE (see Crowd's lines): the building comes round to it over so
@@ -829,8 +839,10 @@ const stirAt = (tl: CourtTimeline, t: number): [number, number] => {
 	const [from, side] = tl.poss[k]!;
 	const now = stirred(t - from);
 	const back = Math.min(1, (t - from) / STIR_BACK_MS);
-	const was = k > 0 && back < 1 ? stirred(from - tl.poss[k - 1]![0]) : 0;
-	const turned = k > 0 && tl.poss[k - 1]![1] !== side;
+	// (The one before it, in the same clip.)
+	const on = k > 0 && tl.poss[k - 1]![0] >= clipFrom(tl.clips, t);
+	const was = on && back < 1 ? stirred(from - tl.poss[k - 1]![0]) : 0;
+	const turned = on && tl.poss[k - 1]![1] !== side;
 	return [
 		was > now ? was + (now - was) * back : now,
 		side === HOME ? (turned ? 1 - back : 0) : turned ? back : 1,
@@ -871,6 +883,9 @@ export const levelAt = (
 	night: CrowdNight,
 ): number => {
 	const c = crowdOf(tl);
+	// (Nothing of the clip before a reel's this one, nor of the next.)
+	const since = clipFrom(tl.clips, t);
+	const till = clipTill(tl.clips, t);
 	const late = tensionAt(tl, t);
 	const [stir, defense] = stirAt(tl, t);
 	let base =
@@ -879,7 +894,7 @@ export const levelAt = (
 		(night.playoffs ? PLAYOFFS : 0);
 	// Sat back over a break.
 	for (const [a, b] of c.breaks) {
-		if (t >= a && t <= b) {
+		if (a >= since && t >= a && t <= b) {
 			const sat = Math.min(base, SAT + SAT_LATE * late);
 			base += (sat - base) * Math.min(1, (t - a) / SIT_MS);
 			break;
@@ -909,8 +924,8 @@ export const levelAt = (
 			: base + (LOST_LEVEL - base) * Math.min(1, e / LOST_MS);
 	}
 	// A man at the line.
-	const ln = lastAt(c.lines, t + LINE_EASE, (x) => x.a);
-	if (ln >= 0) {
+	const ln = lastAt(c.lines, Math.min(till - 1, t + LINE_EASE), (x) => x.a);
+	if (ln >= 0 && c.lines[ln]!.a >= since) {
 		const l = c.lines[ln]!;
 		const k = Math.min(
 			1,
@@ -924,15 +939,12 @@ export const levelAt = (
 		}
 	}
 	// A run going.
-	const r = lastAt(c.run, t, (x) => x.t);
-	if (r >= 0) {
-		base += Math.min(RUN_MOST, RUN_STEP * Math.max(0, c.run[r]!.n - 1));
-	}
+	base += Math.min(RUN_MOST, RUN_STEP * Math.max(0, runAt(tl, t) - 1));
 	// Something coming: a shot going up...
 	let coming = 0;
 	for (
-		let k = lastAt(c.flights, t + RISE_LEAD, (x) => x.t0);
-		k >= 0 && c.flights[k]!.t0 > t - RISE_REACH;
+		let k = lastAt(c.flights, Math.min(till - 1, t + RISE_LEAD), (x) => x.t0);
+		k >= 0 && c.flights[k]!.t0 >= Math.max(since, t - RISE_REACH);
 		k--
 	) {
 		const f = c.flights[k]!;
@@ -948,7 +960,7 @@ export const levelAt = (
 	}
 	// ...or out on the break, nobody back.
 	const ru = lastAt(c.rushes, t, (x) => x[0]);
-	if (ru >= 0) {
+	if (ru >= 0 && c.rushes[ru]![0] >= since) {
 		const [a, b] = c.rushes[ru]!;
 		const k = Math.min((t - a) / RUSH_EASE, 1 - (t - b) / RUSH_EASE);
 		coming = Math.max(coming, RUSH_LIFT * Math.min(1, k));
@@ -956,7 +968,7 @@ export const levelAt = (
 	base += coming;
 	// The road team's last basket: quieter for a few seconds.
 	const h = lastAt(c.sunk, t, (x) => x.t);
-	if (h >= 0 && !(c.won && t >= c.won.t)) {
+	if (h >= 0 && c.sunk[h]!.t >= since && !(c.won && t >= c.won.t)) {
 		const e = t - c.sunk[h]!.t - SUNK_AFTER;
 		const [down, stay, back] = SUNK_MS;
 		base -=
@@ -967,7 +979,7 @@ export const levelAt = (
 	let lift = 0;
 	for (let k = lastAt(c.reactions, t, (x) => x.t); k >= 0; k--) {
 		const x = c.reactions[k]!;
-		if (t - x.t > REACH_MS) {
+		if (x.t < since || t - x.t > REACH_MS) {
 			break;
 		}
 		if (x.home && !x.at) {

@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2316,
+		n: 2318,
 		date: "2026-12-27",
 		text: "3D players running in for a layup, floater or dunk now always push off a planted foot. Before, about 1 in 3 shots at the rim went up off nothing, with both legs trailing out behind. A slow layup from right under the rim also no longer uses a fast-break finish, and players no longer float on layups: they're in the air as long as NBA players are.",
+	},
+	{
+		n: 2317,
+		date: "2026-12-27",
+		text: "Defenders contest jump shots in 3D games more like NBA players do. A defender's hand goes up sooner and right at the ball as the shooter lets it go, with a small, well-timed hop instead of a late, high jump. Makes, fouls and blocks are the same as before.",
+	},
+	{
+		n: 2316,
+		date: "2026-12-27",
+		text: "The opening tip in 3D games is redone to look like a real one. The referee tosses the ball straight up between the two centers, they jump and one of them really tips it, and it goes back to a teammate who comes to meet it. The other players line up around the circle and behind it the way NBA teams do, and everybody gets moving once it is tipped. Overtime tips too.",
+	},
+	{
+		n: 2315,
+		date: "2026-12-27",
+		text: "In 3D highlights, recaps and game stories, the crowd now starts each clip fresh. Fans, benches and the crowd noise no longer carry their cheering over from the clip before; they sit back down and react to the play you're watching.",
 	},
 	{
 		n: 2314,

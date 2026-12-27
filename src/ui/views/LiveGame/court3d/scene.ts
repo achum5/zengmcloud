@@ -186,6 +186,7 @@ import {
 	seatsAt,
 	downTo,
 	slammed,
+	contestOnto,
 	swipeOnto,
 	tensionAt,
 	whereIs,
@@ -241,6 +242,7 @@ import type { CrewMember } from "./crew.ts";
 import { officialsAhead, officialsAt } from "./officials.ts";
 import type { Replay } from "./playback.ts";
 import { flightAt, runAt } from "./sound/crowd.ts";
+import { clipFrom } from "./withinShot.ts";
 import {
 	drawTexturedLayers,
 	drawTexturedPlane,
@@ -808,7 +810,9 @@ const momentOf = (
 	const all = players.map((st) => ({ st, body: bodyFor(st.pid) }));
 	const teamOf = (pid: number) => players.find((q) => q.pid === pid)?.team;
 	for (const { st, body } of all) {
-		const tap = swipeOnto(st, body, ball, all, teamOf);
+		const tap =
+			contestOnto(tl, st, body, bodyFor) ??
+			swipeOnto(st, body, ball, all, teamOf);
 		if (tap) {
 			st.tap = tap;
 		}
@@ -1793,8 +1797,10 @@ export const crowdLagAt = (
 	now: number,
 	out = newCrowdLag(),
 ): Float32Array => {
+	// (Slow as he is, nobody is still up for the clip before.)
+	const from = clipFrom(tl.clips, t);
 	for (let k = 0; k < CROWD_LAG_N; k++) {
-		const at = t - k * CROWD_LAG_MS;
+		const at = Math.max(from, t - k * CROWD_LAG_MS);
 		const c = crowdAt(tl, at, now);
 		standCode(c, out, k * 4);
 		standCode(endStand(c, 0), out, (CROWD_LAG_N + k) * 4);
@@ -2025,11 +2031,13 @@ export const benchMoodAt = (
 	own = 0,
 ): { now: BenchMood; from?: BenchEase } => {
 	const now = benchMood(tl, t, team, plays, own);
-	if (depth === 0 || benchMood(tl, t - BENCH_EASE, team, plays, own) === now) {
+	// (Nor eased out of how it was in the clip before.)
+	const back = Math.max(clipFrom(tl.clips, t), t - BENCH_EASE);
+	if (depth === 0 || benchMood(tl, back, team, plays, own) === now) {
 		return { now };
 	}
 	// (When it changed: halved down to a few ms.)
-	let lo = t - BENCH_EASE;
+	let lo = back;
 	let hi = t;
 	for (let k = 0; k < 7; k++) {
 		const mid = (lo + hi) / 2;
@@ -2881,7 +2889,7 @@ export const confettiOf = (
 	if (all.length === 0) {
 		return out;
 	}
-	const from = f.tl.clips?.findLast((c) => c <= t) ?? -Infinity;
+	const from = clipFrom(f.tl.clips, t);
 	for (let k = all.length - 1; k >= 0; k--) {
 		const i = all[k]!;
 		const fx = f.tl.fx[i]!;

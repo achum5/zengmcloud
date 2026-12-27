@@ -30,6 +30,20 @@ export const shotSince = (cuts: readonly number[], t: number): number => {
 	return lo === 0 ? -Infinity : Math.min(t, cuts[lo - 1]! + PUT_MS);
 };
 
+// THE CLIP OF A REEL t IS IN, from when to when (see CourtTimeline's clips; a
+// game that is no reel, all of it): each is another moment of the game. What
+// the building, the benches, the men are still up about, and what is still
+// ringing in it, came of something in this one - whatever looks back (or
+// ahead) for it looks no further than these.
+export const clipFrom = (
+	clips: readonly number[] | undefined,
+	t: number,
+): number => clips?.findLast((c) => c <= t) ?? -Infinity;
+export const clipTill = (
+	clips: readonly number[] | undefined,
+	t: number,
+): number => clips?.find((c) => c > t) ?? Infinity;
+
 export type WithinShot = {
 	// Stepping him at t now.
 	from: (t: number) => void;

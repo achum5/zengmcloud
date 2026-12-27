@@ -1,4 +1,5 @@
 import { generate, type FaceConfig } from "facesjs";
+import { clipFrom } from "./withinShot.ts";
 import type { Race } from "../../../../common/types.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import {
@@ -1365,7 +1366,11 @@ const coachState = (
 	// (as it was when it changed, so much of it still showing) - and
 	// stopping, out of his walk.
 	let changed: Blend | undefined;
-	const back = Math.max(j * PACE_MS + walkMs, t - COACH_EASE);
+	const back = Math.max(
+		j * PACE_MS + walkMs,
+		t - COACH_EASE,
+		clipFrom(tl.clips, t),
+	);
 	if (standing(back).anim !== anim) {
 		let lo = back;
 		let hi = t;

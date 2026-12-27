@@ -463,9 +463,11 @@ const wayOf = (tl: CourtTimeline, i: number, bodyFor: BodyFor): Way => {
 				continue;
 			}
 			// (In the air with nobody there, it goes on by: only where the next
-			// piece of it takes over.)
+			// piece of it takes over - or somebody's hand is said to be on it.)
 			if (to.z < ON_FLOOR) {
 				stop({ t: end, p: { ...to, z: BALL_R }, floor: true });
+			} else if (seg.by !== undefined) {
+				stop({ t: end, p: to, pid: seg.by });
 			} else if (
 				next?.kind !== "path" &&
 				(!isFree(next) ||
