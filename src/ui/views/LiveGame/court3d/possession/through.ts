@@ -1848,11 +1848,11 @@ export const throughContests = (
 						// The brake ends at rest or at the speed carried into the
 						// next run. Only reserve the actual braking interval.
 						(m) =>
-							m.t0 === land &&
+							Math.abs(m.t0 - land) < 1e-6 &&
 							m.v0 !== undefined &&
 							m.v1 !== undefined &&
 							m.v1 < m.v0 &&
-							m.t1 <= land + (1000 * m.v0) / LAND_BRAKE,
+							m.t1 <= m.t0 + (1000 * m.v0) / LAND_BRAKE,
 					)
 				: undefined;
 		// (How long he had it: off a quick catch, or held.)

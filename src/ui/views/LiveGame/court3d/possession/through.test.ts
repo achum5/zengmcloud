@@ -2903,18 +2903,20 @@ describe("closing out through the shot", () => {
 		checkLateralBrake(true, true, "crossing");
 	});
 
-	const checkLanding = (exitSpeed: number) => {
+	const checkLanding = (exitSpeed: number, start = 1600) => {
 		const shooter = shooterAt(60, 20.5);
-		shooter.acts.push(act(1600, 2600, "shoot", { jump: [0.2, 0.8, 1.4] }));
+		shooter.acts.push(act(start, start + 1000, "shoot", { jump: [0.2, 0.8, 1.4] }));
 		// Upper decile off-dribble drift, then the usual landing brake.
 		const speed = 4.5;
-		const land = 2400;
+		// Interpolating the same touchdown from the two action endpoints
+		// can differ by one floating-point step from start + 0.8 * duration.
+		const land = 0.2 * start + 0.8 * (start + 1000);
 		const stop = land + (1000 * (speed - exitSpeed)) / 15;
 		const at = (t: number) => ({ x: 60, y: 20.5 + (speed * (t - 2000)) / 1000 });
 		shooter.moves = [
 			{
-				...run(1800, land, 60, 60),
-				from: at(1800),
+				...run(start + 200, land, 60, 60),
+				from: at(start + 200),
 				to: at(land),
 				v0: speed,
 				v1: speed,
@@ -2951,10 +2953,12 @@ describe("closing out through the shot", () => {
 
 	test("a closeout clears the drifting shooter through both landing steps", () => {
 		checkLanding(0);
+		checkLanding(0, 1599);
 	});
 
 	test("a closeout clears the landing brake into the next run", () => {
 		checkLanding(1.5);
+		checkLanding(1.5, 1599);
 	});
 
 	test("an explicit wait before the final shuffle preserves the same closeout as a gap", () => {
