@@ -14,6 +14,7 @@ import { waitIn, WAIT_KEEP, WAIT_LAST } from "./awaitScreen.ts";
 import { pow } from "../sameMath.ts";
 import { apart } from "../apart.ts";
 import {
+	LEGS_KEEP,
 	STEP_KEEP,
 	STEP_NEAR,
 	STEP_ON,
@@ -13567,6 +13568,8 @@ export const playLearned = (
 						offAcross,
 					);
 				}
+				const [onX, onY] = went(i);
+				v = [v[0] + (onX - v[0]) * LEGS_KEEP, v[1] + (onY - v[1]) * LEGS_KEEP];
 				stW = w;
 				[stX, stY] = offItsWay(
 					x0 + (v[0] * STEP_ON) / 10,

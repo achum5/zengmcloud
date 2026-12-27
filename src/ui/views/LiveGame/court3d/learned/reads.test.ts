@@ -42,12 +42,12 @@ const rated = (v: number): number[] => {
 };
 
 describe("what a defender sees, and when", () => {
-	test("the better he guards the sooner, an ordinary man as it happens", () => {
+	test("the better he guards the sooner, an ordinary man a tenth ahead", () => {
 		const at = (v: number) => witsOf(rated(v), 0, N.settings.rt!);
 		expect(ownLate(at(80))).toBeLessThan(ownLate(at(52)));
 		expect(ownLate(at(52))).toBeLessThan(ownLate(at(30)));
-		expect(Math.abs(ownLate(at(52)))).toBeLessThan(0.5);
-		expect(ownLate(ORDINARY)).toBeCloseTo(0);
+		expect(ownLate(ORDINARY)).toBeCloseTo(-1);
+		expect(ownLate(at(52)) - ownLate(ORDINARY)).toBeCloseTo(0, 0);
 		// (A man nobody has ratings for is an ordinary one.)
 		expect(witsOf(rated(80).fill(0), 0, N.settings.rt!)).toEqual(ORDINARY);
 		// On the ball it goes by who has it, too - and nobody is late by more

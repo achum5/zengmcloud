@@ -82,11 +82,15 @@ export const witsOf = (
 const OWN_ON = 0.65;
 const OWN_GOES = 0.6;
 const OWN_OFF = 2;
+// (And an ordinary man, a tenth ahead of it: he knows what is coming as often as
+// not. As late as it happens a drive got by him 66 times in 100, with whoever
+// loses his man on top; NBA 57.)
+const EARLY = 1;
 
 // How late he sees them, tenths (less than 0: ahead of it): `ball`, the man with
 // it, if he is the one on him.
 export const ownLate = (his: Wits, ball?: Wits): number =>
-	ball ? OWN_GOES * ball.goes - OWN_ON * his.on : -OWN_OFF * his.off;
+	(ball ? OWN_GOES * ball.goes - OWN_ON * his.on : -OWN_OFF * his.off) - EARLY;
 
 // One of them who does not see it - or, less than 0 `long`, sees it early.
 export type Read = {
@@ -122,7 +126,7 @@ const CAUGHT: { made: Odds; missed: Odds } = {
 	missed: { lost: [0.25, 9], help: [1, -6] },
 };
 const OWN_WAY: { made: Odds; missed: Odds } = {
-	made: { beaten: [0.3, 6], help: [0.8, 12] },
+	made: { beaten: [0.6, 7], help: [0.9, 13] },
 	missed: { help: [1, -6] },
 };
 // (By his ratings: so much seldomer and shorter with each spread better, as a
