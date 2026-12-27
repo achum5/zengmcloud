@@ -1,9 +1,11 @@
 import { assert, describe, test } from "vitest";
 import { GRAVITY } from "./bounce.ts";
 import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
-import { floorSpotOf } from "./evaluate.ts";
+import { armsDrawn, bodyPoint, floorSpotOf } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
+import { type Body, bodyOf, MESH_BUILD } from "./poses.ts";
 import { upAtTheShot } from "./rimWall.ts";
+import { momentAt } from "./scene.ts";
 import { compile } from "./testGame.ts";
 
 // UP WITH HIM AT THE RIM (see rimWall.ts): whoever is really right there as a
@@ -161,7 +163,61 @@ describe("up with him at the rim", () => {
 		for (const a of up) {
 			assert.isBelow(a.t0, 2000);
 			assert.isAbove(a.t1, 2100);
+			// (At where the ball is let go of, his jump on its way up or near the
+			// top of it by then, and no great leap.)
+			assert.strictEqual(a.aim, 2000);
+			if (a.jump) {
+				const at = a.t0 + a.jump[0] * (a.t1 - a.t0);
+				assert.isBelow(at, 2000);
+				assert.isBelow(a.jump[2], 1.5);
+			}
 		}
+	});
+
+	test("a jumper: his hand goes at the ball", () => {
+		const { tl } = compile("a", 100);
+		const bodies = new Map<number, Body>();
+		const bodyFor = (pid: number) => {
+			const body =
+				bodies.get(pid) ??
+				bodyOf(tl.gaits?.get(pid)?.inches ?? 79, 215, MESH_BUILD);
+			bodies.set(pid, body);
+			return body;
+		};
+		const roster = [...tl.tracks.keys()].map((pid) => ({ pid }));
+		const near: number[] = [];
+		const without: number[] = [];
+		for (const tr of tl.tracks.values()) {
+			for (const { aim, anim, t0, t1 } of tr.acts) {
+				if (aim === undefined) {
+					continue;
+				}
+				assert.include(CONTESTS, anim);
+				assert.isBelow(t0, aim);
+				assert.isAbove(t1, aim);
+				const m = momentAt(tl, aim - 1, roster as never, bodyFor);
+				const st = m.players.find((p) => p.pid === tr.pid);
+				if (!st?.tap || !m.ball) {
+					continue;
+				}
+				const { ball } = m;
+				const body = bodyFor(tr.pid);
+				const gap = (as: typeof st) => {
+					const { armL, armR } = armsDrawn(as, body);
+					return Math.min(
+						...[armL, armR].map(({ end }) => {
+							const p = bodyPoint(as, end);
+							return Math.hypot(p.x - ball.x, p.y - ball.y, p.z - ball.z);
+						}),
+					);
+				};
+				near.push(gap(st));
+				without.push(gap({ ...st, tap: undefined }));
+			}
+		}
+		const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+		assert.isAbove(near.length, 10);
+		assert.isBelow(mean(near), mean(without) - 0.1);
 	});
 
 	test("a jumper: nobody from across the floor", () => {

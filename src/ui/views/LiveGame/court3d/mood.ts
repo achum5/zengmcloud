@@ -4,6 +4,7 @@ import type { CourtTimeline } from "./director.ts";
 import type { Side } from "./geometry.ts";
 import type { DraftMood } from "./draftStage.ts";
 import { feltAt } from "./outburst.ts";
+import { clipFrom } from "./withinShot.ts";
 import { isFinal } from "./scoreBug.ts";
 import { hash01 } from "./stepper.ts";
 
@@ -230,7 +231,7 @@ export const coachMood = (m: Mood, out: Mood): Mood => {
 // outburst.ts.)
 const OWN = { most: 0.85, holds: 2500, fades: 9000 } as const;
 type Floor = Pick<CourtTimeline, "beats" | "board"> &
-	Partial<Pick<CourtTimeline, "tracks">>;
+	Partial<Pick<CourtTimeline, "tracks" | "clips">>;
 export const makeFloorMoods = () => {
 	const his: Mood = mood(0, 0);
 	let sides: readonly [Mood, Mood] | undefined;
@@ -241,7 +242,7 @@ export const makeFloorMoods = () => {
 			const theirs = sides?.[st.team];
 			const felt = on?.tracks?.get(st.pid)?.felt;
 			const f = felt && feltAt(felt, at, OWN.holds + OWN.fades);
-			if (!theirs || !f) {
+			if (!theirs || !f || f.t0 < clipFrom(on?.clips, at)) {
 				return theirs;
 			}
 			const k = OWN.most * clamp01(1 - (at - f.t1 - OWN.holds) / OWN.fades);

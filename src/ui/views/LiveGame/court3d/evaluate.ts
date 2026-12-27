@@ -398,6 +398,7 @@ import {
 	finishFor,
 	finishesNow,
 	filmTurnAt,
+	SAYS as SAID,
 	overAt,
 	finishesVersion,
 } from "./moves/finish.ts";
@@ -510,7 +511,7 @@ import {
 } from "./keepBall.ts";
 import { keepIn, PLAYS_KEPT } from "./keepRound.ts";
 import { heldClear, newSolid, solidInto } from "./ownBody.ts";
-import { PUT_MS } from "./withinShot.ts";
+import { clipFrom, PUT_MS } from "./withinShot.ts";
 
 // WHERE EVERYTHING IS AT A MOMENT.
 //
@@ -642,6 +643,9 @@ export type PlayerState = {
 	chest?: [number, number, number];
 	// Impulse in body coordinates during a contested finish (forward, left).
 	finishHit?: [number, number];
+	// Down out of a finish at the rim from film: how the filmed man has him,
+	// and how much (see downOf).
+	comesDown?: { q: Pose; w: number };
 	// How far up off the floor he is for his legs to hang loose under him (0
 	// on it, to 1 - see hanging): worked out from how high he is, if not said
 	// (his picture is made standing on the floor, and told).
@@ -777,7 +781,18 @@ export type PlayerState = {
 	// Up for the tip: the ball his hand goes to meet, how far on its way to
 	// it his hand is (0 to 1) - and, once his own jump is known (see
 	// withBody), where it is from his feet.
-	tap?: { at: Pt3; w: number; rel?: V3 };
+	// (`up`, jumping for one: `at` is where his wrist is to be for it, not the
+	// ball - the jump as it was worked out, for a man of that reach.)
+	// (`wr`: his hand bent back at the wrist, degrees, if not as for a tip.)
+	tap?: {
+		at: Pt3;
+		w: number;
+		rel?: V3;
+		wr?: number;
+		up?: { reach: number; leap: number };
+	};
+	// Up at a shot out on the floor: when it is let go of (see contestOnto).
+	aim?: number;
 	// A finish caught on his way into it: how far his arms are out in front
 	// for the ball (0 to 1 - see caughtArms).
 	catching?: number;
@@ -1017,9 +1032,11 @@ const sideAt = (tl: CourtTimeline, tr: Track, t: number): Side => {
 		: side;
 };
 
-// A jump ball not yet tipped: nobody's ball.
+// A jump ball not yet tipped, or on its way still to whoever it is tipped to:
+// nobody's ball, and nobody down in a stance for it.
+const TIPPED_MS = 800;
 const jumpBallAt = (tl: CourtTimeline, t: number): boolean =>
-	tl.jumps?.some(([t0, tip]) => t >= t0 && t < tip) ?? false;
+	tl.jumps?.some(([t0, tip]) => t >= t0 && t < tip + TIPPED_MS) ?? false;
 
 // (The ball's segment at t is asked of it many times a frame, each a little
 // after or before the last: the one found the time before looked at first -
@@ -3264,6 +3281,8 @@ const filmedKeys = (
 							ms,
 							before: off * ms,
 							after: (1 - land) * ms,
+							up: (release - off) * ms,
+							down: (land - release) * ms,
 							...(free !== undefined ? { free: p(free) } : {}),
 						},
 						Math.hypot(then.x - was.x, then.y - was.y) /
@@ -3286,6 +3305,48 @@ const filmedKeys = (
 // (How he comes in to it: his pace over this long before he leaves the
 // floor, ms.)
 const FINISH_PACE_MS = 250;
+// DOWN OUT OF A FINISH. A man comes down on legs that give, his arms on their
+// way down after the ball, and is a step or two getting back to what he does
+// next. So as his act ends the filmed man's landing goes on (see Film tail),
+// what he does next coming in over it over DOWN_MS: his feet his own steps'.
+// The film, how long since (ms) and how much of it there is still.
+const DOWN_MS = 420;
+type Down = { film: Film; act: Act; since: number; w: number };
+// (Off into something else before it is done, the rest of it goes over this
+// long, ms: not all at once.)
+const DOWN_CUT_MS = 180;
+const cameDown = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): Down | undefined => {
+	let cut = 1;
+	for (let k = lastT0(tr.acts, t); k >= 0; k--) {
+		const act = tr.acts[k]!;
+		if (act.flash || act.quiet) {
+			continue;
+		}
+		const since = t - act.t1;
+		if (since >= DOWN_MS) {
+			return undefined;
+		}
+		if (!filmable(act)) {
+			cut *= 1 - smooth01((t - act.t0) / DOWN_CUT_MS);
+			if (cut <= 0) {
+				return undefined;
+			}
+			continue;
+		}
+		if (since < 0) {
+			return undefined;
+		}
+		const film = filmedKeys(tl, tr, act, actAnimOf(tl, tr.pid, act));
+		return film?.tail
+			? { film, act, since, w: cut * (1 - smooth01(since / DOWN_MS)) }
+			: undefined;
+	}
+	return undefined;
+};
 // LOSING HIS FEET, from film (see moves/falls.ts): his poses through it,
 // worked out once an act; and how he has gone since it began.
 const fallen = new WeakMap<Act, ActKeys>();
@@ -6351,6 +6412,14 @@ const spinYawAt = (
 						(a.mirror === true || a.oneHand === "L" ? -turn : turn),
 				);
 	}
+	const down = a?.anim === "spinMove" ? undefined : cameDown(tl, tr, t);
+	if (down?.film.round) {
+		const round = down.film.round * down.w;
+		return wrapAngle(
+			yawAt(tl, tr, t) +
+				(down.act.mirror === true || down.act.oneHand === "L" ? -round : round),
+		);
+	}
 	if (a?.anim !== "spinMove") {
 		return undefined;
 	}
@@ -7492,6 +7561,7 @@ type Doing = {
 	mirror?: boolean;
 	dunk?: PlayerState["dunk"];
 	tap?: PlayerState["tap"];
+	aim?: number;
 	catching?: number;
 	reach?: number;
 	holding: boolean;
@@ -9370,6 +9440,7 @@ const doingNow = (
 	let z = 0;
 	let dunk: PlayerState["dunk"];
 	let tap: PlayerState["tap"];
+	let aim: number | undefined;
 	let catching = 0;
 	let reach: number | undefined;
 	let mirrored = false;
@@ -9436,11 +9507,13 @@ const doingNow = (
 		if (act.caught !== undefined) {
 			catching = catchingAt(act.t0, act.caught, t);
 		}
+		aim = act.aim;
 		if (act.tap) {
-			const w = keyAt(act.tap.w, clamp01(u));
-			if (w > 0) {
-				tap = { at: act.tap.at, w };
-			}
+			tap = {
+				at: act.tap.at,
+				w: keyAt(act.tap.w, clamp01(u)),
+				up: { reach: standsTo(act.tap.inches), leap: act.jump![2] },
+			};
 		}
 		if (act.rim && act.zKeys) {
 			dunk = {
@@ -9688,6 +9761,9 @@ const doingNow = (
 	}
 	if (tap) {
 		d.tap = tap;
+	}
+	if (aim !== undefined) {
+		d.aim = aim;
 	}
 	if (catching > 0) {
 		d.catching = catching;
@@ -20435,6 +20511,14 @@ const playerAt = (
 		moving: here.moving,
 		...now,
 	};
+	const down = shown && !plain ? cameDown(tl, tr, t) : undefined;
+	if (down) {
+		const q = keyedSmooth(down.film.tail!, down.since);
+		out.comesDown = {
+			q: down.act.mirror === true || down.act.oneHand === "L" ? mirror(q) : q,
+			w: down.w,
+		};
+	}
 	if (leap?.rim && now.z > 0) {
 		// (Drawn from film, his hand over the rim as the game has it: see
 		// moves/finish.ts Over.)
@@ -21623,6 +21707,8 @@ const FREE_HEAD = new Set<AnimName>([
 	"laneSet",
 	"laneSetUp",
 	"laneSetHips",
+	"tip",
+	"tipSet",
 	"boxOut",
 	"boxOutHigh",
 	"boxOutWide",
@@ -25557,14 +25643,26 @@ const heldTo = (p: Pose, on: HoldOn | undefined): Posed =>
 		: p;
 // (He is on his way off a foot from this far through its time down.)
 const LEAVE_FROM = 0.4;
+// (Down out of a finish as the filmed man - see cameDown: all that film says of
+// him. How far he is tipped over his feet, and the like, is his own still.)
+const downInto = (p: Pose, to: Pose, w: number): Pose => {
+	const q = { ...p };
+	for (const k of SAID) {
+		q[k] += (to[k] - q[k]) * w;
+	}
+	return q;
+};
 const ownPoseOf = (st: PlayerState): Posed => {
 	const gone = st.carry ? { by: 0 } : undefined;
 	let own = gone || plain ? undefined : movePoses.get(st);
 	if (!own) {
 		own = absorbFinish(
-			hanging(poseFor(st, gone), st.aloft ?? aloftAt(st.z)),
+			reachesUp(hanging(poseFor(st, gone), st.aloft ?? aloftAt(st.z)), st),
 			st,
 		);
+		if (st.comesDown) {
+			own = downInto(own, st.comesDown.q, st.comesDown.w);
+		}
 		if (!gone && !plain) {
 			movePoses.set(st, own);
 		}
@@ -26954,18 +27052,30 @@ const gripChanges = (
 	return false;
 };
 
-// Up for the tip, as high as his own reach needs to get his hand to the
-// ball - a typical player's jump less for a seven-footer, more for a
-// shorter man - and the ball, from his feet up there.
+// Up for the tip, as high as his own reach needs to get his hand to the ball
+// (his jump worked out by his height as the game goes by it: see director.ts
+// tipLeapOf) - and where the ball is from his feet up there.
+const reaches = new Map<number, number>();
+const standsTo = (inches: number): number => {
+	let r = reaches.get(inches);
+	if (r === undefined) {
+		r = standingReach(bodyOf(inches));
+		reaches.set(inches, r);
+	}
+	return r;
+};
 const tapFor = (st: PlayerState, body: Body): PlayerState => {
 	const t = st.tap!;
-	const short = TYPICAL_REACH - standingReach(body);
-	const z = st.z > 0 ? Math.max(st.z * 0.4, st.z + short * t.w) : st.z;
-	const up = { ...st, z };
-	return { ...up, tap: { ...t, rel: toBody(up, t.at) } };
+	const { up } = t;
+	const z = up
+		? st.z * Math.max(0.4, 1 + (up.reach - standingReach(body)) / up.leap)
+		: st.z;
+	const at = { ...st, z };
+	return { ...at, tap: { ...t, rel: toBody(at, t.at) } };
 };
-// His tipping hand up to the ball: the palm under it and on its near side,
-// a ball's width short of its middle.
+// His tipping hand up to where it meets the ball; a hand going at a ball or at
+// an arm (see SWIPES), its palm on the near side of it, a ball's width short of
+// its middle.
 const TAP_SHORT = 0.42;
 const onBall = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 	const t = st.tap;
@@ -26983,12 +27093,12 @@ const onBall = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 		u: at.u - sh.u,
 	};
 	const L = Math.hypot(d.f, d.s, d.u) || 1;
-	const k = Math.max(0, L - TAP_SHORT) / L;
+	const k = Math.max(0, L - (t.up ? 0 : TAP_SHORT)) / L;
 	const hand = armOff(
 		body,
 		sk,
 		{ f: sh.f + d.f * k, s: sh.s + d.s * k, u: sh.u + d.u * k },
-		20,
+		t.wr ?? 20,
 		side,
 	);
 	return right
@@ -27126,6 +27236,123 @@ export const swipeOnto = (
 	}
 	const at = { x: x / sum, y: y / sum, z: z / sum };
 	return { at, w: w * c, rel: toBody(st, at) };
+};
+
+// A HAND UP AT A JUMPER GOES AT THE BALL. Men on a shooter don't put an arm
+// straight up beside him: the hand is out over him, at where the ball leaves
+// his (this season's NBA tracking, 71 games: the nearest hand 27 inches from
+// the ball at the middle long two, 40 at the middle three). So, up at a shot
+// out on the floor (see Act.aim), that arm is steered from his shoulder at the
+// spot the ball is let go from, wherever he and the shooter really are - as far
+// as his arm goes, and no lower than AIM_LEAST however far off he is: from out
+// there it is a hand up in the ball's way, not one held out at the man. (In
+// close to the rim he goes straight up: see rimWall.ts.) For the picture, like
+// a swipe: nothing staged goes by it.
+const AIMS: [number, number][] = [
+	[0, 1],
+	[0.66, 1],
+	[0.9, 0],
+];
+// (Up from level at the least, and as far past the end of his arm as leaves it
+// all but straight.)
+const AIM_LEAST = 1.11;
+const AIM_LONG = 1.22;
+const AIM_WRIST = -6;
+// (Radians round from straight ahead of him.)
+const AIM_ROUND = 0.75;
+const AIM_ACROSS = 0.9;
+const AIM_GONE = 2.3;
+const AIM_TURNING = 1;
+// (How much of it he is doing: as much as his arms are up out of what he did
+// before.)
+const aiming = (st: PlayerState): number => {
+	const f = st.from;
+	return keyAt(AIMS, st.phase) * (1 - (f ? (f.arms ?? f.w) : 0));
+};
+// AND ALL OF HIM GOES WITH IT: out over his feet, the shoulder of the hand that
+// is up turned in at the ball and lifted, the other one back and down (degrees;
+// half the turn with both hands up).
+const AIM_LEAN = 9;
+const AIM_TURN = 26;
+const AIM_LIFT = 10;
+// (And up out of his stance for it, this much of the bend out of his legs.)
+const AIM_TALL = 0.5;
+const reachesUp = (p: Pose, st: PlayerState): Pose => {
+	const w = st.aim === undefined || plain ? 0 : aiming(st);
+	if (w <= 0) {
+		return p;
+	}
+	const side =
+		(st.mirror ? -w : w) *
+		(baseOf(st.anim) === "contest" && st.anim !== "contestTwo" ? 1 : 0.5);
+	const up = 1 - AIM_TALL * w;
+	return {
+		...p,
+		hipN: p.hipN * up,
+		hipF: p.hipF * up,
+		kneeN: p.kneeN * up,
+		kneeF: p.kneeF * up,
+		lean: p.lean + AIM_LEAN * w,
+		twist: p.twist + AIM_TURN * side,
+		tilt: p.tilt + AIM_LIFT * side,
+	};
+};
+// (Where each shot is let go from, worked out once for the man as he is built.)
+const letGoSpots = new WeakMap<BallSeg, { body: Body; at: Pt3 }>();
+const letGoSpot = (
+	tl: CourtTimeline,
+	release: number,
+	bodyFor: (pid: number) => Body,
+): Pt3 | undefined => {
+	const i = ballIndexAt(tl, release);
+	const seg = tl.ball[i];
+	if (seg?.kind !== "fly" || !("pid" in seg.from)) {
+		return undefined;
+	}
+	const body = bodyFor(seg.from.pid);
+	let spot = letGoSpots.get(seg);
+	if (spot?.body !== body) {
+		spot = { body, at: thrownFrom(tl, i, seg, bodyFor, 0) };
+		letGoSpots.set(seg, spot);
+	}
+	return spot.at;
+};
+export const contestOnto = (
+	tl: CourtTimeline,
+	st: PlayerState,
+	body: Body,
+	bodyFor: (pid: number) => Body,
+): PlayerState["tap"] => {
+	if (st.aim === undefined || st.holding || st.tap) {
+		return undefined;
+	}
+	const up = aiming(st);
+	const ball = up > 0 ? letGoSpot(tl, st.aim, bodyFor) : undefined;
+	if (!ball) {
+		return undefined;
+	}
+	const sk = skeleton(body, poseOf(st));
+	const sh = (st.mirror ? sk.armL : sk.armR).root;
+	const at = toBody(st, ball);
+	const d = { f: at.f - sh.f, s: at.s - sh.s, u: at.u - sh.u };
+	// (No farther round to that side of him than AIM_ROUND, or across him - and
+	// not at all at one well round behind him: he hasn't turned to it yet.)
+	const out = st.mirror ? 1 : -1;
+	const round = Math.atan2(out * d.s, d.f);
+	const w = up * smooth01((AIM_GONE - Math.abs(round)) / AIM_TURNING);
+	if (w <= 0) {
+		return undefined;
+	}
+	const way = Math.max(-AIM_ACROSS, Math.min(AIM_ROUND, round));
+	const far = Math.hypot(d.f, d.s);
+	d.f = far * Math.cos(way);
+	d.s = out * far * Math.sin(way);
+	d.u = Math.max(d.u, far * AIM_LEAST);
+	const L = Math.hypot(far, d.u);
+	const k =
+		Math.min(L, (body.upper + body.fore) * AIM_LONG + TAP_SHORT) / (L || 1);
+	const rel = { f: sh.f + d.f * k, s: sh.s + d.s * k, u: sh.u + d.u * k };
+	return { at: ball, w, rel, wr: AIM_WRIST };
 };
 
 // HIS HAND ON IT, WHEREVER THE BALL GOES. His dribble's hand is over the
@@ -29550,7 +29777,7 @@ export const recentFx = (
 	rim?: Side,
 ): Fx | undefined => {
 	const i = lastIndex(tl.fx, t, (f) => f.t);
-	const from = tl.clips?.findLast((c) => c <= t) ?? -Infinity;
+	const from = clipFrom(tl.clips, t);
 	for (let k = i; k >= 0; k--) {
 		const f = tl.fx[k]!;
 		if (t - f.t > windowMs || f.t < from) {

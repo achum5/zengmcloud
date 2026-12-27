@@ -21,7 +21,7 @@ import {
 	STEPS_FIRST,
 	TYPICAL,
 } from "./fit.ts";
-import type { Finish, Marks } from "./finish.ts";
+import { type Finish, type Marks, SAYS } from "./finish.ts";
 import { J, type Move } from "./library.ts";
 
 // One our man can't follow closely in the air - no more off than this on
@@ -253,7 +253,8 @@ export const finishOf = (m: Move): { fit: number; fin: Finish } => {
 	const { release, land } = marks;
 	const down = at.findIndex((i) => i >= land);
 	const back = round.at(down)!;
-	const rows = new Float32Array(at.length * (FIT.length + 1));
+	const per = SAYS.length + 1;
+	const rows = new Float32Array(at.length * per);
 	at.forEach((i, k) => {
 		const w = Math.min(
 			1,
@@ -261,10 +262,10 @@ export const finishOf = (m: Move): { fit: number; fin: Finish } => {
 		);
 		rows.set(
 			[
-				...FIT.map((f) => poses[k]![f]),
+				...SAYS.map((f) => poses[k]![f]),
 				i >= land ? 0 : round[k]! - back * w * w * (3 - 2 * w),
 			],
-			k * (FIT.length + 1),
+			k * per,
 		);
 	});
 	return {
