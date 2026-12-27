@@ -134,8 +134,8 @@ const KIND_COST = 0.3;
 const LEAST_OFF = 0.04;
 const TIP_COST = 1.4;
 const TIP_NEAR = 3.5;
-const TIP_FLY: [number, number] = [380, 1600];
-const TIP_FAR = 22;
+const TIP_FLY: [number, number] = [380, 2200];
+const TIP_FAR = 30;
 // (Off his fingertips no faster across the floor than a tap sends it: see
 // ACROSS_MOST in fight.ts. NBA misses, the ball over 5 ft up turning 60
 // degrees or more on its way down to the man who gets it, then on 4 ft or
@@ -549,6 +549,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		Math.hypot(his.x - rim.x, his.y - rim.y),
 		ask.up?.how,
 		ask.team === side,
+		!!ask.fought,
 	);
 	let best: BoardPick | undefined;
 	const tries: FoundShot[] = [];

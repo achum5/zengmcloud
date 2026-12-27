@@ -27360,8 +27360,10 @@ export type BallState = {
 	turn?: Quat;
 };
 
-// Turns a second of backspin on a ball thrown or shot.
-export const BACKSPIN = 2;
+// Turns a second of backspin on a ball shot (as physics.ts has it get to the
+// rim), and on one passed.
+export const BACKSPIN = 3;
+const PASS_SPIN = 2;
 
 // A basketball is 9.4 inches across.
 export const BALL_R = 0.39;
@@ -29251,7 +29253,7 @@ const ballOn = (
 				-Math.PI *
 				2 *
 				("pid" in seg.to && T > 0
-					? (Math.max(1, Math.round(BACKSPIN * T)) * tau) / T
+					? (Math.max(1, Math.round(PASS_SPIN * T)) * tau) / T
 					: BACKSPIN * tau),
 			rollWay:
 				next?.kind === "path" && next.t0 === seg.t1 && next.way !== undefined

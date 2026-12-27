@@ -209,6 +209,7 @@ import {
 } from "./jumpers.ts";
 import { type BackUp, caromFrom, caromOf, downCost, farCost } from "./carom.ts";
 import {
+	type Fight,
 	type Hand as WhoseHand,
 	fightOver,
 	handsFor,
@@ -2805,6 +2806,8 @@ const CAROM_UP = 0.4;
 // (ft) - no hand on it lower than this (ft) - and the man who gets it off
 // one has his hands up to it this long before and after (ms).
 const FOUGHT_FAR = 9;
+// (Off the rim no longer after he lets it go than this, ms.)
+const MISS_MOST = 5000;
 const FOUGHT_UP = 1.4;
 const FOUGHT_LOW = 6.5;
 const FOUGHT_HANDS_MS = 240;
@@ -4819,6 +4822,12 @@ class Director {
 	// When the last shot played out at the rim first got there (ms): its
 	// first touch of the iron or the glass (see missedAt).
 	private rimFirst = -Infinity;
+	// Whether the last miss from out is fought for before the man who gets it
+	// has it, drawn as it is thrown: it drops where those do (see caromFor,
+	// foughtOver).
+	private missFought:
+		| { r: number; release: number; fight: Fight | undefined }
+		| undefined;
 	// The shooter's men set up top for the last free throw, and when it got
 	// to the rim (see getBack).
 	private upTop: { at: number; men: number[] } | undefined;
@@ -22765,14 +22774,11 @@ class Director {
 			return { x: rim.x + (Q.x - rim.x) * k, y: rim.y + (Q.y - rim.y) * k };
 		});
 		const his = dist(R, rim) * (this.teamOf(r) === d ? CAROM_CRASH : 1);
-		const drawn = caromFrom(
-			shooter,
-			release,
-			shot,
-			his,
-			up,
-			this.teamOf(r) !== d,
-		);
+		const own = this.teamOf(r) !== d;
+		const fight =
+			up === "tip" ? undefined : fightOver(r, Math.round(release), own);
+		this.missFought = { r, release, fight };
+		const drawn = caromFrom(shooter, release, shot, his, up, own, !!fight);
 		return (f, down) => {
 			const is = caromOf(f.play, rim);
 			const me = dist(R, down);
@@ -24624,7 +24630,12 @@ class Director {
 		team: Side,
 		latest: number | undefined,
 	): number | undefined {
-		const fight = fightOver(r, t);
+		// (As it was drawn for the shot, if it was.)
+		const shot = this.missFought;
+		const fight =
+			shot?.r === r && t > shot.release && t - shot.release < MISS_MOST
+				? shot.fight
+				: fightOver(r, t, this.teamOf(r) === team);
 		if (!fight) {
 			return undefined;
 		}

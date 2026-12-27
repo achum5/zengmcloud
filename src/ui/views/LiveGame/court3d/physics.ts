@@ -40,11 +40,21 @@ const RING = RIM_R + BAR;
 const TOUCH = BALL_R + BAR;
 // How much of its speed into the rim (or the glass) it keeps coming off it.
 // (Coming in slower than SETTLE, it doesn't bounce at all: it stays on the
-// iron and rolls along it - no hopping on the spot. The rim's as NBA misses
-// come off it: thrown with an NBA shooter's spread, down through 8.5 ft
-// again 0.8 s after they got there, 1 s or more for a tenth of them, as
-// far out as theirs (SportVU 2015-16, 21 games) - at 0.55, hardly any.)
-const RIM_BOUNCE = 0.66;
+// iron and rolls along it - no hopping on the spot.)
+//
+// THE IRON IS NOT AS STIFF ALL ROUND. It is bolted to the glass at the back
+// and hangs out over the floor from there: right in front of the bracket it
+// hardly gives and the ball comes off it hard, out at the front it dips and
+// takes the pace off it. RIM_BACK is how much more it keeps right at the back
+// than at the sides, and how much less at the front. Long rebounds are that:
+// NBA misses from three (SportVU 2015-16, 81 games, 3,900 jumpers) come down
+// through 8.5 ft past 12 ft from the rim 12% of the time off a shot from
+// straight on, into the back of it, and 1% from the corner. With the iron the
+// same all round (0.66) ours did 2% and 0%, and dropped short less often too.
+// Fitted, with the spin and the grips, to where, when, how high and how fast
+// those misses come off, shots thrown as those were.
+const RIM_BOUNCE = 0.64;
+const RIM_BACK = 0.14;
 const BOARD_BOUNCE = 0.62;
 const SETTLE = 1.2;
 // The grip of the leather on the iron (and, smoother, the glass): it drags
@@ -52,12 +62,13 @@ const SETTLE = 1.2;
 // over, as far as it can - till the ball rolls on the iron rather than
 // slides.
 const GRIP = 0.6;
-const GLASS_GRIP = 0.15;
+const GLASS_GRIP = 0.3;
 // A basketball is a hollow shell: its spin weighs this much of what its
 // mass at its skin would (2/3 for a thin shell).
 const SHELL = 2 / 3;
-// Turns a second of backspin off a shooter's fingers (evaluate.ts BACKSPIN).
-const SHOT_SPIN = 2;
+// Turns a second of backspin off a shooter's fingers (evaluate.ts BACKSPIN):
+// about three, a real jump shot's.
+const SHOT_SPIN = 3;
 // The glass: its face fifteen inches behind the middle of the hoop, six feet
 // across and from nine and a half feet up to thirteen.
 export const BOARD_BACK = 1.25;
@@ -341,7 +352,10 @@ const playOut = (
 				// Off it: the speed into it turned round (and some of it lost),
 				// dragged along it by the grip, its spin with it - or, slow
 				// into it, held on it rolling.
-				contact(nx, ny, nz, vn, RIM_BOUNCE, GRIP);
+				// (How near the bracket it is hit: 1 right at the back, -1 out at
+				// the front.)
+				const back = (dir * (qx - cx)) / RING;
+				contact(nx, ny, nz, vn, RIM_BOUNCE + RIM_BACK * back, GRIP);
 				if (t - lastTouch > 30) {
 					touches.push({
 						t,
@@ -866,7 +880,7 @@ export function* shotTries(
 			aim = {
 				x: bx - dir * (BALL_R + 0.02),
 				y: from.y + (cy - from.y) * k2 + u2 * 0.3,
-				z: RIM_Z + 1.1 + rand() * 0.7,
+				z: RIM_Z + 1.6 + rand() * 0.7,
 			};
 		}
 		// The flight there: straight on across the floor, up and down under

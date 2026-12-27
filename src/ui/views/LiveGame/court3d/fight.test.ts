@@ -53,7 +53,7 @@ describe("3D game: misses fought for", () => {
 		const n = 20_000;
 		const who: Record<Hand, number[]> = { self: [], mate: [], other: [] };
 		for (let k = 0; k < n; k++) {
-			const f = fightOver(k % 97, 10_000 + k * 137);
+			const f = fightOver(k % 97, 10_000 + k * 137, false);
 			if (f) {
 				who[f.whose].push(f.lasts);
 			}
@@ -67,6 +67,22 @@ describe("3D game: misses fought for", () => {
 		assert.closeTo(all[Math.floor(all.length * 0.1)]!, 0.25, 0.08);
 		assert.closeTo(all[Math.floor(all.length * 0.5)]!, 0.5, 0.08);
 		assert.closeTo(all[Math.floor(all.length * 0.9)]!, 1.25, 0.15);
+	});
+
+	test("the farther out he is, the likelier a hand sends it to him", () => {
+		const share = (his: number, own: boolean) => {
+			let n = 0;
+			for (let k = 0; k < 4000; k++) {
+				n += fightOver(k % 97, 10_000 + k * 137, own, his) ? 1 : 0;
+			}
+			return n / 4000;
+		};
+		for (const own of [false, true]) {
+			assert.isBelow(share(3, own), 0.14);
+			assert.isAbove(share(16, own), share(7, own) + 0.08);
+		}
+		assert.isAbove(share(22, true), 0.5);
+		assert.isAbove(share(22, true), share(22, false) + 0.08);
 	});
 
 	test("off a hand, it goes as a tapped ball does: under gravity, no faster than a hand knocks one, to where he can be", () => {

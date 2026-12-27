@@ -29,9 +29,26 @@ type Pt3 = { x: number; y: number; z: number };
 const FALL = 32.2;
 const BALL_LOW = 0.39;
 
-// (Of ours a few have nobody near enough under them: those come down as they
-// would have.)
-const FOUGHT = 0.23;
+// The farther from the rim he is as it gets there, the likelier it is a hand
+// that sends it on out to him: by that (ft), the other side's and the
+// shooter's own (SportVU 2015-16, 81 games, 4,397 misses from 10 ft and out:
+// 11% and 12% with him in under it, 48% and 65% with him 22 ft out, 27 and 35
+// in all). (Four in ten more than that here, a fifth of the far ones: so
+// many have nobody near enough under them, or no time left, and come down as
+// they would have, or are hardly turned by it.)
+// Where he will be the director cannot say - the floor's men are worked out
+// after it (learned/), told how long it was till he had it (creepIn,
+// floor/inGame.ts) - so that is drawn too, as NBA ones were (HIS, ft: the
+// 0th, 10th, 25th, 50th, 75th, 90th of a hundred, and the most of it).
+const HIS = [
+	[1, 3.8, 5.4, 7.2, 9.6, 12.7, 26],
+	[1, 3.2, 4.9, 8.4, 13, 21.4, 32],
+];
+const FOUGHT_HIS = [3, 5, 7, 9, 12, 16, 22];
+const FOUGHT = [
+	[0.16, 0.27, 0.38, 0.44, 0.5, 0.56, 0.62],
+	[0.17, 0.28, 0.4, 0.47, 0.53, 0.68, 0.8],
+];
 // Two hands on it before his: of those up for grabs this long (s), this many.
 const TWICE_LEAST = 0.55;
 const TWICE = 0.5;
@@ -51,6 +68,14 @@ const LASTS: Record<Hand, readonly number[]> = {
 	other: [0.26, 0.34, 0.44, 0.7, 1, 1.4, 1.6],
 };
 export const LEG_LEAST = 0.2;
+// Farther out it takes longer to get to him, down on the floor first more
+// often than not: 0.7 s at the median to a man anywhere inside 12 ft, 0.9
+// one 16 ft out, 1.2 (theirs) to 1.5 (the shooter's own) one 22 ft out - it
+// goes 14 and 24 ft. By how far out he is (ft), so many times as long. And
+// not out of his own hands, that far from where it comes down.
+const LASTS_HIS = [12, 16, 22];
+const LASTS_LONGER = [1, 1.35, 2.1];
+const SELF_FAR = 14;
 // How it goes off a hand (ft/s): up, and across the floor. The same rows of
 // a hundred, NBA hands it was in the air off for 0.24 s or more.
 export type Tap = { up: number; across: number };
@@ -71,6 +96,9 @@ const rowAt = (row: readonly number[], v: number): number => {
 	const f = (v - SHARES[k - 1]!) / (SHARES[k]! - SHARES[k - 1]!);
 	return row[k - 1]! + (row[k]! - row[k - 1]!) * f;
 };
+
+const hisAt = (r: number, t: number, own: boolean): number =>
+	rowAt(HIS[own ? 1 : 0]!, hash01(r * 89 + 23, Math.round(t)));
 
 const whoseAt = (v: number): Hand => {
 	let w = v;
@@ -101,14 +129,31 @@ export type Fight = {
 	lasts: number;
 };
 
-// Is the miss off the rim at t (ms) to r fought for, and how.
-export const fightOver = (r: number, t: number): Fight | undefined => {
+// Is the miss let go at t (ms), to r, his own side's or not, fought for, and
+// how.
+export const fightOver = (
+	r: number,
+	t: number,
+	own: boolean,
+	// (How far from the rim he is as it gets there.)
+	his = hisAt(r, t, own),
+): Fight | undefined => {
 	const at = Math.round(t);
-	if (hash01(r * 29 + 13, at) >= FOUGHT) {
+	const row = FOUGHT[own ? 1 : 0]!;
+	const [k, w] = between(FOUGHT_HIS, his);
+	const share = row[k]! + (row[k + 1]! - row[k]!) * w;
+	if (hash01(r * 29 + 13, at) >= share) {
 		return undefined;
 	}
-	const whose = whoseAt(hash01(r * 41 + 7, at));
-	return { whose, lasts: rowAt(LASTS[whose], hash01(r * 53 + 19, at)) };
+	const drawn = whoseAt(hash01(r * 41 + 7, at));
+	const whose = drawn === "self" && his > SELF_FAR ? "mate" : drawn;
+	const [n, u] = between(LASTS_HIS, his);
+	const longer =
+		LASTS_LONGER[n]! + (LASTS_LONGER[n + 1]! - LASTS_LONGER[n]!) * u;
+	return {
+		whose,
+		lasts: rowAt(LASTS[whose], hash01(r * 53 + 19, at)) * longer,
+	};
 };
 
 // One the director left the time for (`lasts` ms, till he has it at `top`),

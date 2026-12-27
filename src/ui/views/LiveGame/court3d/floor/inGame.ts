@@ -2026,17 +2026,24 @@ const animOf = (floor: string, v: number, off: boolean): AnimName => {
 type Creep = {
 	at: readonly number[];
 	to: readonly number[];
+	longer?: readonly number[];
 	most: number;
 	ms: number;
 	pace: number;
 };
 const CREEP: Creep = {
 	at: [0, 8.4, 15.5, 23.5, 28.4, 32.9, 42],
-	to: [0, 4.7, 6.7, 11.7, 21.8, 25.3, 34],
+	to: [0, 4.6, 7.1, 9.7, 15, 20.5, 33],
+	longer: [0, 5.8, 10.5, 20, 24.8, 28.2, 38],
 	most: 12,
 	ms: 2000,
 	pace: 7,
 };
+// (One he has so soon after it is on the rim (s) went to a man already near
+// it; one up for grabs so much longer, off hands and the floor, to a man out
+// there as often as not: 10 ft from the rim at the median as it goes up, had
+// within 1.4 s, and 20, had after 2.2. That is `to` and `longer`.)
+const HAD = [1.2, 2.3] as const;
 const CREEP_LEAST = 600;
 const CREEP_AFTER = 300;
 // (Not for less than this, ft.)
@@ -2045,6 +2052,7 @@ const CREEP_FEET = 0.75;
 const CREEP_UP: Creep = {
 	...CREEP,
 	to: [0, 3.5, 5.2, 8.2, 13, 22.8, 32],
+	longer: undefined,
 	most: 18,
 	ms: 2400,
 	pace: 9,
@@ -2066,9 +2074,15 @@ const SAG_LEAST = 0.4;
 // (Up to his pace over the first half of it, and still going at it as the ball
 // leaves the shooter's hand: on in for the board, not stopped there.)
 const goingIn = (u: number): number => (u < 0.5 ? u * u : u - 0.25) / 0.75;
-const creepTo = ({ at, to }: Creep, d: number): number => {
+const creepTo = ({ at, to, longer }: Creep, d: number, had: number): number => {
 	const [k, w] = between(at, d);
-	return to[k]! + (to[k + 1]! - to[k]!) * w;
+	const near = to[k]! + (to[k + 1]! - to[k]!) * w;
+	const by = longer
+		? Math.min(1, Math.max(0, (had - HAD[0]) / (HAD[1] - HAD[0])))
+		: 0;
+	return longer && by > 0
+		? near + (longer[k]! + (longer[k + 1]! - longer[k]!) * w - near) * by
+		: near;
 };
 const creepIn = (
 	tl: CourtTimeline,
@@ -2164,7 +2178,7 @@ const creepIn = (
 						1,
 						Math.max(0, (manOut - SAG_MAN[0]) / (SAG_MAN[1] - SAG_MAN[0])),
 					))
-		: Math.min(creep.most, dR - creepTo(creep, dR), (creep.pace * span) / 1000);
+		: Math.min(creep.most, dR - creepTo(creep, dR, (bb.top - bb.A) / 1000), (creep.pace * span) / 1000);
 	// (Straight in, or round to one side of the lane or the other.)
 	let u = { x: 0, y: 0 };
 	const toward = (S: number, round: number) => {
