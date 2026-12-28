@@ -7,8 +7,9 @@ import { readNet, sumsSoon } from "./net.ts";
 // men.
 const MOVER_URL = "/img/moves/mover.bin?v=3";
 let loading: Promise<void> | undefined;
-export const loadMover = (): Promise<void> => {
-	loading ??= fetch(MOVER_URL)
+// (`url`: another sport's.)
+export const loadMover = (url = MOVER_URL): Promise<void> => {
+	loading ??= fetch(url)
 		.then((r) => {
 			if (!r.ok) {
 				throw new Error(`mover: ${r.status}`);

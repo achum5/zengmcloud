@@ -93,5 +93,13 @@ repo root:
    `TACKLES_KICKS=1`: those of kick and punt returns instead (the NFL's are
    still those of its runs and passes, all its tracking has).
 
+8. **Which way they face.** `facing/teach.py` teaches the way a man faces as he
+   goes from the same tracking (`field3d/nflFacing.data.ts`), and says how far
+   off real men it is on plays kept back. Needs torch too:
+
+   ```
+   python facing/teach.py NFL_DIR ../../src/ui/views/LiveGame/field3d/nflFacing.data.ts
+   ```
+
 `PLAYS.md` takes the lines one at a time: their parts, how many ways each
 comes out today, and what is next.
