@@ -198,6 +198,16 @@ test("weeks of a season", async () => {
 			weeks.length,
 		);
 	}
+	// Each waits for every game it's news of, its team's own first of all.
+	for (const { targetTids, onceId, gids } of of("week")) {
+		const [, , , tid] = onceId!.split("-");
+		assert.include(targetTids!, Number(tid));
+		const row = await Promise.all(gids!.map((gid) => idb.cache.games.get(gid)));
+		const own = row.filter((game) =>
+			game?.teams.some((t) => t.tid === Number(tid)),
+		);
+		assert.isAtLeast(own.length, 2);
+	}
 	// Every team's in the league's Discord, and "you" are nobody there.
 	const teams = new Set(posts.flatMap((post) => post.teams ?? []));
 	assert.strictEqual(teams.size, g.get("numActiveTeams"));

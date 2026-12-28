@@ -619,11 +619,20 @@ export interface SyncTransport {
 	// The room's member docs (uid, tid, sid), for pushes that are about each
 	// member's own school.
 	readMembers?(): Promise<
-		{ uid: string; tid?: unknown; sid?: unknown; holding?: boolean }[]
+		{
+			uid: string;
+			tid?: unknown;
+			sid?: unknown;
+			// It takes notifications.
+			phone?: boolean;
+			holding?: boolean;
+			// The team whose GM is on it, where it's holding.
+			holdingTid?: unknown;
+		}[]
 	>;
 	// This device is in the middle of a live game: hold its pushes till it
-	// isn't (see liveHoldLease.ts) - `fresh`, a hold just begun.
-	setLiveHold?(held: boolean, fresh?: boolean): Promise<void>;
+	// isn't (see liveHoldLease.ts) - `fresh`, a game known to be on right now.
+	setLiveHold?(held: boolean, fresh?: boolean, tid?: number): Promise<void>;
 	// False: a push with the same onceId was already sent (by any device).
 	publishNotification?(
 		notification: SyncNotification & { authorId: string; authorName: string },

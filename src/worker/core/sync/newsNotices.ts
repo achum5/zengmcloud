@@ -48,15 +48,17 @@ export type NoticeTeam = {
 	disabled?: boolean;
 };
 
-// Waiting for the last of the games it's news of to be over.
+// Waiting for the last of the games it's news of to be over (lateNotices.ts).
 export const waitingFor = (
 	notification: SyncNotification,
 	games: readonly { gid: number }[],
 ): SyncNotification => {
 	const ends = games.flatMap(({ gid }) => liveClockGame(gid)?.endsAt ?? []);
-	return ends.length === 0
-		? notification
-		: { ...notification, notBefore: Math.max(...ends) };
+	return {
+		...notification,
+		gids: games.map(({ gid }) => gid),
+		...(ends.length === 0 ? {} : { notBefore: Math.max(...ends) }),
+	};
 };
 
 // A team in a sentence: by where it's from ("Charlotte gets ..."), or by its
@@ -328,7 +330,6 @@ const WEEK_MIN_GAMES = 2;
 export const weekNotices = async (
 	tids: readonly number[],
 	latest: Game,
-	dayGames: readonly Game[],
 ): Promise<SyncNotification[]> => {
 	const weekNumber = weekOf(latest);
 	const { byTid, first } = await upcomingGames();
@@ -424,7 +425,8 @@ export const weekNotices = async (
 						teams: [tid],
 					},
 				},
-				dayGames,
+				// (Its record, and its place among everybody's.)
+				weekGames,
 			),
 		);
 	}
