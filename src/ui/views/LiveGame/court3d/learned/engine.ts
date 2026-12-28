@@ -13674,7 +13674,10 @@ export const playLearned = (
 				) {
 					// (Off to where he will shoot his three from: DRIFT_W, oneWay.ts.)
 					kpN = Math.min(AHEAD, rel - SPOT_UP_HAS - t);
-					const [a, b, miss] = toSpotUp((rel - SPOT_UP_HAS - t) / 10);
+					const [a, b, miss] = toSpotUp(
+						(rel - SPOT_UP_HAS - t) / 10,
+						Math.hypot(spot[0] - x0, spot[1] - y0),
+					);
 					kpX = x0 + (spot[0] - x0) * a + tx * AHEAD * b;
 					kpY = y0 + (spot[1] - y0) * a + ty * AHEAD * b;
 					kpW = driftW / (miss * miss);
@@ -13730,7 +13733,12 @@ export const playLearned = (
 						rSpot > SHOT_KEY_THREE &&
 						rel - plan.c <= SPOT_UP &&
 						cfg.spotUp !== 0;
-					const [a, b, miss] = (up ? toSpotUp : toCatch)((plan.c - t) / 10);
+					const [a, b, miss] = up
+						? toSpotUp(
+								(plan.c - t) / 10,
+								Math.hypot(goal[0] - x0, goal[1] - y0),
+							)
+						: toCatch((plan.c - t) / 10);
 					kpX = x0 + (goal[0] - x0) * a + tx * AHEAD * b;
 					kpY = y0 + (goal[1] - y0) * a + ty * AHEAD * b;
 					kpW = toCatchW / (miss * miss);

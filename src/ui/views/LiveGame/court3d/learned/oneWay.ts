@@ -355,8 +355,22 @@ export const SPOT_UP_HAS = 8;
 // NBA men 14, and ran for it at the last. How hard he is held to it (that is all
 // the give and take there was; the rest of what he sees has its say too).
 export const DRIFT_W = 8;
-export const toSpotUp = (T: number): [number, number, number] =>
-	wayOf(TO_SPOT_UP, T);
+// (A man far off it is on a run, and keeps more of it up: a share so much more
+// for each foot past so many, at the most so much; less, the nearer.)
+const RUN_FT = 0.0025;
+const RUN_OVER = 16;
+const RUN_MOST = 0.04;
+export const toSpotUp = (
+	T: number,
+	off = RUN_OVER,
+): [number, number, number] => {
+	const [a, b, miss] = wayOf(TO_SPOT_UP, T);
+	const run = Math.max(
+		-RUN_MOST,
+		Math.min(RUN_MOST, RUN_FT * (off - RUN_OVER)),
+	);
+	return [a, T >= 2.5 ? b + run : b, miss];
+};
 
 // AND TO WHERE HE THROWS IT. The man with it had his place by his mate's catch
 // (throwFrom.ts) as a hint alone, and with it in his hands was let go where the
