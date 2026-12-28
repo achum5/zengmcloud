@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { evalPlayer, fastAt, floorSpotOf } from "./evaluate.ts";
+import { evalPlayer, fastAt, floorSpotOf, weightSpotOf } from "./evaluate.ts";
 import { rimX } from "./geometry.ts";
 import { compileCourt } from "./director.ts";
 import { follow, meetAtJoins, toMoves, wantFrom } from "./stepper.ts";
@@ -139,8 +139,8 @@ describe("3D: the ten stepped", () => {
 				const st = stepped.tracks.get(tr.pid)!;
 				for (const a of tr.acts) {
 					const t = (a.t0 + a.t1) / 2;
-					const A = floorSpotOf(tr, t);
-					const B = floorSpotOf(st, t);
+					const A = weightSpotOf(tr, t);
+					const B = weightSpotOf(st, t);
 					if (!A || !B) {
 						continue;
 					}
@@ -183,8 +183,8 @@ describe("3D: the ten stepped", () => {
 			}
 			const st = stepped.tracks.get(tr.pid)!;
 			for (let t = 0; t < laid.end; t += 250) {
-				const A = floorSpotOf(tr, t);
-				const B = floorSpotOf(st, t);
+				const A = weightSpotOf(tr, t);
+				const B = weightSpotOf(st, t);
 				if (A && B) {
 					off.push(Math.hypot(A.x - B.x, A.y - B.y));
 				}
@@ -242,10 +242,10 @@ describe("3D: the ten stepped", () => {
 				}
 				const st = stepped.tracks.get(tr.pid)!;
 				for (let t = 0; t < laid.end; t += 200) {
-					const A = floorSpotOf(tr, t);
-					const B = floorSpotOf(st, t);
-					const A0 = floorSpotOf(tr, t - 300);
-					const A1 = floorSpotOf(tr, t + 300);
+					const A = weightSpotOf(tr, t);
+					const B = weightSpotOf(st, t);
+					const A0 = weightSpotOf(tr, t - 300);
+					const A1 = weightSpotOf(tr, t + 300);
 					const ball = laid.ball.findLast((s) => s.t0 <= t);
 					if (
 						!A ||
@@ -271,7 +271,7 @@ describe("3D: the ten stepped", () => {
 						if (o.pid < 0 || o.team === tr.team) {
 							continue;
 						}
-						const Q = floorSpotOf(o, t);
+						const Q = weightSpotOf(o, t);
 						if (Q && Math.hypot(Q.x - A.x, Q.y - A.y) < nd) {
 							nd = Math.hypot(Q.x - A.x, Q.y - A.y);
 							near = o.pid;
@@ -280,8 +280,8 @@ describe("3D: the ten stepped", () => {
 					if (near === undefined) {
 						continue;
 					}
-					const C = floorSpotOf(laid.tracks.get(near)!, t + 300);
-					const D = floorSpotOf(stepped.tracks.get(near)!, t + 300);
+					const C = weightSpotOf(laid.tracks.get(near)!, t + 300);
+					const D = weightSpotOf(stepped.tracks.get(near)!, t + 300);
 					if (
 						C &&
 						D &&
@@ -633,7 +633,7 @@ describe("3D: the ten stepped", () => {
 					return false;
 				};
 				for (const tr of tl.tracks.values()) {
-					const H = evalPlayer(tl, tr.pid, t);
+					const H = { ...evalPlayer(tl, tr.pid, t), ...weightSpotOf(tr, t) };
 					if (
 						!H.shown ||
 						H.dribbleHand === undefined ||
@@ -644,7 +644,7 @@ describe("3D: the ten stepped", () => {
 					}
 					// (The way he faces: the way he is going, going; else the
 					// rim.)
-					const H1 = evalPlayer(tl, tr.pid, t + 150);
+					const H1 = weightSpotOf(tr, t + 150) ?? H;
 					const vx = (H1.x - H.x) / 0.15;
 					const vy = (H1.y - H.y) / 0.15;
 					const sp = Math.hypot(vx, vy);
@@ -656,7 +656,7 @@ describe("3D: the ten stepped", () => {
 						if (o.pid < 0 || o.team === tr.team) {
 							continue;
 						}
-						const D = evalPlayer(tl, o.pid, t);
+						const D = { ...evalPlayer(tl, o.pid, t), ...weightSpotOf(o, t) };
 						const dx = D.x - H.x;
 						const dy = D.y - H.y;
 						const d = Math.hypot(dx, dy);
