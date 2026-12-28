@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2420,
+		n: 2421,
 		date: "2026-12-28",
 		text: "3D shooters go straight up and land over their feet now. Since this afternoon everybody leaned back as he shot and came down with his feet out in front of him.",
+	},
+	{
+		n: 2420,
+		date: "2026-12-28",
+		text: "Made-up players are left-handed in 3D games as often as real NBA players are: about 9 in 100, instead of 10.",
 	},
 	{
 		n: 2419,

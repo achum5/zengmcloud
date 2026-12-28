@@ -4448,7 +4448,7 @@ const STROKE_PURE = 0.87;
 // (feet): he was left alone for it.
 const WIDE_OPEN = 8;
 
-// LEFT-HANDERS. About one man in ten shoots it with his left - the same
+// LEFT-HANDERS (see lefty.ts). Some men shoot it with their left - the same
 // men every game. A jumper, a hook, a one-handed dunk go up with his own
 // hand; a layup with the outside hand, the one on the side of the rim he
 // comes in on: a left-hander's own nearly always, a right-hander's left

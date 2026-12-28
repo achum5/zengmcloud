@@ -862,7 +862,7 @@ export const loadLiveGame = async ({
 		try {
 			await putHands(out.initialBoxScore as any, looksThen, boxScore.season);
 		} catch (error) {
-			// Cosmetic: without them, one man in ten a left-hander.
+			// Cosmetic: without them, everybody's by chance.
 			console.error("Failed to load hands", error);
 		}
 	}
