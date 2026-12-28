@@ -26,7 +26,9 @@ import { smartTradeWindow } from "../smartCpu/market.ts";
 import { planPlayThrough } from "../smartCpu/playThrough.ts";
 
 const save = async () => {
-	if (idb.cache.dirty) {
+	// (An online league's is saved once it is queued for the room, and filled for
+	// the new season then: savesWait in db/Cache.ts.)
+	if (idb.cache.dirty && !idb.cache.savesWait) {
 		await updateStatus("Saving...");
 		await idb.cache.flush();
 	}

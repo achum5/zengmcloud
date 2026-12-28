@@ -192,7 +192,9 @@ export const setTips = async ({ nextNight }: { nextNight?: boolean } = {}) => {
 		const nights = rows.filter((s) => wanted.has(nightKey(s)));
 		const tips = await tipsFor(nights);
 		const changed: ScheduleGame[] = [];
-		for (const s of nights) {
+		// (As the schedule is now: a game played meanwhile, here or on a league
+		// mate's device, is off it, and must not be put back.)
+		for (const s of (await idb.cache.schedule.getAll()).filter(isGame)) {
 			const tip = tips.get(s.gid);
 			if (
 				tip !== undefined &&

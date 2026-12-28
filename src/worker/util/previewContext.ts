@@ -3,6 +3,7 @@ import { isCollegeGid, isSchoolTid, sidOfTid } from "../../common/college.ts";
 import type { Game, LiveShown, Player } from "../../common/types.ts";
 import { whoPlaysThrough } from "../core/game/whoSits.ts";
 import { getSchoolGames, getSchools } from "../core/collegeLevel/read.ts";
+import { glimpse } from "../db/foldedRows.ts";
 import { idb } from "../db/index.ts";
 import { raceRulesFor, type RecapDayStandings } from "./getDayGamesForRecap.ts";
 import type {
@@ -309,7 +310,7 @@ export const previewContext = async ({
 	}
 	for (const game of games) {
 		for (const [i, t] of game.teams.entries()) {
-			for (const p of t.players ?? []) {
+			for (const p of glimpse(t, "players") ?? []) {
 				const lines = linesByPid.get(p.pid);
 				if (lines && (p.min ?? 0) > 0) {
 					lines.push({

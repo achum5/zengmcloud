@@ -27,6 +27,18 @@ describe("how a man goes up at the rim", () => {
 		assert(goesUp(man({ met: 1, draw: [0.5, 0.9, 0.5] })).gone > free);
 	});
 
+	test("two of his own strides with it on the run, one gather off both feet or stood", () => {
+		for (const kind of ["layup", "floater"] as const) {
+			// (Last bounce to off the floor, NBA: 0.84 s at 15 ft/s and over, 1.1
+			// at 5 to 10 - a quarter of a second of it the ball's way up to him.)
+			assert.closeTo(goesUp(man({ kind, pace: 17 })).loads, 700, 60);
+			assert.closeTo(goesUp(man({ kind, pace: 7.5 })).loads, 820, 70);
+			assert.isBelow(goesUp(man({ kind, pace: 1 })).loads, 420);
+		}
+		assert.isBelow(goesUp(man({ pace: 12, two: true })).loads, 450);
+		assert.isBelow(goesUp(man({ pace: 12, kind: "hook" })).loads, 320);
+	});
+
 	test("in the air as long as a man that high is", () => {
 		for (const kind of ["layup", "floater", "hook"] as const) {
 			for (const leap of [0, 0.5, 1]) {

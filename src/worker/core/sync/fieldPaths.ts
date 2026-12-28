@@ -219,6 +219,26 @@ export const patchOf = (
 	});
 };
 
+// What takes the record with `patch` on it back to `base`, which the patch was
+// made from: the same fields, as they were. An array the patch made longer goes
+// back whole (no path says "gone" of an item).
+export const undoOf = (base: unknown, patch: PatchSet[]): PatchSet[] => {
+	const out = new Map<string, PatchSet>();
+	for (const [path] of patch) {
+		const last = path.at(-1);
+		const parent = path.slice(0, -1);
+		const list = typeof last === "number" ? valueAt(base, parent) : undefined;
+		const back =
+			Array.isArray(list) && typeof last === "number" && last >= list.length
+				? parent
+				: path;
+		const v = valueAt(base, back);
+		out.set(JSON.stringify(back), v === undefined ? [back] : [back, clone(v)]);
+	}
+	// (An array that goes back whole last, over any of its items.)
+	return [...out.values()].sort((a, b) => b[0].length - a[0].length);
+};
+
 export class PatchMismatchError extends Error {}
 
 // A copy of one level of a record: an array's items or an object's fields,

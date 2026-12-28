@@ -10,6 +10,7 @@ import {
 	completeClaimedSimDayFence,
 	completeDeferredSimDayFence,
 	fencedGamesIn,
+	giveBackSimDaySlices,
 	lastSimDayRejection,
 	releaseUnplayedSlices,
 	renewSimDaySlices,
@@ -424,13 +425,15 @@ describe("revalidateQueuedSingleGame", () => {
 		assert.deepEqual(me.asked, []);
 	});
 
-	// THE PHONE PUT AWAY MID-SIM, past its lease. Its result used to go up
-	// unasked, on top of the one the room had by then.
+	// THE PHONE PUT AWAY MID-SIM, past its lease. (Whether its result still
+	// counts is for the version that brings the other one to say: v2/moves.ts.)
 	test("a first attempt that took longer than the lease is asked about", async () => {
 		await playGame(77, sim());
+		me.asked.length = 0;
 		vi.advanceTimersByTime(5 * MIN);
 		await otherPlays("simmer", 12, [77]);
-		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
+		assert.lengthOf(me.asked, 1);
 	});
 
 	test("...and holds the game again while it goes up", async () => {
@@ -446,9 +449,9 @@ describe("revalidateQueuedSingleGame", () => {
 
 	// THE RESTARTED PHONE: the result was queued in an earlier session, so this
 	// session has no record of it - and the room has since played on.
-	test("a result queued before a restart is dropped if the room played on", async () => {
+	test("a result queued before a restart holds nothing if the room played on", async () => {
 		await otherPlays("simmer", 30, [200]);
-		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
 	});
 
 	test("a result queued before a restart publishes if still ours to give", async () => {
@@ -462,11 +465,11 @@ describe("revalidateQueuedSingleGame", () => {
 
 	// THE REPLAYED GAME, from the other side: the room simmed it while we were
 	// away. Our result is now a second sim of a game the room already has.
-	test("a game the room completed elsewhere is dropped", async () => {
+	test("a game the room completed elsewhere is not ours to complete", async () => {
 		await queueOne();
 		vi.advanceTimersByTime(5 * MIN);
 		await otherPlays("simmer", 12, [77, 78, 79]);
-		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
 		// And nothing left to complete later.
 		completeDeferredSimDayFence();
 		await settled();
@@ -485,14 +488,14 @@ describe("revalidateQueuedSingleGame", () => {
 			completedGids: [77],
 		};
 		vi.advanceTimersByTime(60 * MIN);
-		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
 	});
 
-	test("a day the room has moved past is dropped", async () => {
+	test("...nor one of a day the room has moved past", async () => {
 		await queueOne();
 		vi.advanceTimersByTime(5 * MIN);
 		assert.isTrue(other("simmer", 14, [90]).granted);
-		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
 	});
 
 	test("somebody mid-sim on these games means wait", async () => {
@@ -566,6 +569,35 @@ describe("revalidateQueuedSingleGame", () => {
 // slot), that entry was then refused as "games-already-simmed" on the very
 // device that simmed it, and the game never reached anyone else.
 describe("overlapping single-game sims", () => {
+	// Simmed on top of a game the room had already (v2/moves.ts): nobody has it.
+	test("a game taken back is anybody's again, and never marked done", async () => {
+		const [first, second] = [sim(), sim()];
+		await playGame(77, first);
+		await playGame(78, second);
+		completeClaimedSimDayFence({ synced: false, owner: first });
+		assert.isFalse(other("simmer", 12, [77]).granted);
+		giveBackSimDaySlices({ gids: [77], advance: false });
+		await settled();
+		assert.isTrue(other("simmer", 12, [77]).granted);
+		assert.isFalse(other("simmer", 12, [78]).granted, "the other still ours");
+		completeDeferredSimDayFence();
+		completeClaimedSimDayFence({ synced: true, owner: first });
+		await settled();
+		assert.deepEqual(me.done, []);
+	});
+
+	test("...and a day, with its end", async () => {
+		const day = sim();
+		assert.isTrue(await claimSimDayFence(40, [1, 2, 3], { owner: day }));
+		sliceBeingWritten(day);
+		slicePlayed(day);
+		giveBackSimDaySlices({ gids: [], advance: true });
+		completeClaimedSimDayFence({ synced: true, owner: day });
+		await settled();
+		assert.deepEqual(me.done, []);
+		assert.isTrue(other("simmer", 40, [1, 2, 3]).granted);
+	});
+
 	test("each game closes its own claim, and the swept game still publishes", async () => {
 		const [first, second] = [sim(), sim()];
 		await playGame(21995, first, 92);

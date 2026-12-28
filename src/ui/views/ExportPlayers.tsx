@@ -65,7 +65,10 @@ export const exportPlayers = async (
 		return;
 	}
 
-	const fileStream = await downloadFileStream(false, filename, false);
+	const fileStream = await downloadFileStream(filename, {
+		gzip: false,
+		pick: false,
+	});
 
 	if (abortSignal?.aborted) {
 		return;

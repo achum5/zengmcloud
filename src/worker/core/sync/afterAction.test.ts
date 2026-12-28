@@ -5,7 +5,12 @@ import { g } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { afterAction } from "./afterAction.ts";
-import { beginSingleGameSim, resetSingleGameSims } from "./afterActionHook.ts";
+import {
+	beginSingleGameSim,
+	queueSoFar,
+	resetSingleGameSims,
+	setAfterActionHook,
+} from "./afterActionHook.ts";
 import { setSyncEngine } from "./engineHolder.ts";
 import {
 	beginLiveSimNotificationHold,
@@ -62,6 +67,7 @@ describe("afterAction silent publishing", () => {
 		changeTracker.disable();
 		changeTracker.reset();
 		setSyncEngine(undefined);
+		setAfterActionHook(undefined);
 		// Never let one test's hold leak into the next.
 		releaseLiveSimNotifications();
 		resetSingleGameSims();
@@ -98,6 +104,54 @@ describe("afterAction silent publishing", () => {
 			notifications.length >= 1,
 			"a normal sim should push at least one notification",
 		);
+	});
+
+	test("nothing of a sim is saved until it is queued", async () => {
+		const { engine } = makeEngine();
+		const waits: boolean[] = [];
+		setSyncEngine({
+			...engine,
+			onLocalChangeset: async (
+				_changeset: any,
+				_label: string,
+				_notifications: any,
+				onQueued: () => void,
+			) => {
+				waits.push(idb.cache.savesWait);
+				onQueued();
+				waits.push(idb.cache.savesWait);
+				return "queued" as const;
+			},
+		} as any);
+		changeTracker.setCanary(true);
+		try {
+			await seedOneGame();
+			assert.isTrue(idb.cache.savesWait);
+			await afterAction("playMenu", "sim");
+			assert.deepStrictEqual(waits, [true, false]);
+			assert.isFalse(idb.cache.savesWait);
+		} finally {
+			changeTracker.setCanary(false);
+		}
+	});
+
+	test("a long sim that goes up in parts tells its news once, when it is over", async () => {
+		const { engine, published, notifications } = makeEngine();
+		setSyncEngine(engine as any);
+		setAfterActionHook(afterAction);
+
+		await seedOneGame();
+		await queueSoFar();
+		assert.strictEqual(published.length, 1);
+		assert.strictEqual(notifications.length, 0);
+
+		changeTracker.beginSim();
+		await idb.cache.teams.put((await idb.cache.teams.get(1))!);
+		changeTracker.endSim();
+		await afterAction("playMenu", "sim");
+		assert.strictEqual(published.length, 2);
+		assert.isAtLeast(notifications.length, 1);
+		assert.include(JSON.stringify(notifications), "110");
 	});
 
 	test("a silent sim still publishes but pushes NO notification", async () => {

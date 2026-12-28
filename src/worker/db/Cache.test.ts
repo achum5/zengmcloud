@@ -2,6 +2,7 @@ import { assert, beforeAll, beforeEach, describe, test } from "vitest";
 import { resetCache, resetG } from "../../test/helpers.ts";
 import { player, team } from "../core/index.ts";
 import { g, helpers } from "../util/index.ts";
+import { changeTracker } from "./changeTracker.ts";
 import { idb } from "./index.ts";
 import { DEFAULT_LEVEL } from "../../common/budgetLevels.ts";
 
@@ -170,6 +171,42 @@ describe("flush", () => {
 			assert.deepStrictEqual(fills, [2030]);
 		} finally {
 			idb.cache.fill = fill;
+		}
+	});
+
+	test("an online league's changes are saved once they are queued for its room, not before", async () => {
+		changeTracker.reset();
+		changeTracker.enable();
+		changeTracker.setCanary(true);
+		try {
+			const info = mockLeague({});
+			await changeTracker.runCaptured(async () => {
+				await idb.cache.messages.put({ mid: 7 } as any);
+			});
+			assert.isFalse(await idb.cache.flush());
+			// On its way from here to the queue: in neither.
+			changeTracker.beginQueue();
+			assert.lengthOf(changeTracker.drain(), 1);
+			assert.isFalse(await idb.cache.flush());
+			assert.deepStrictEqual(info.puts, []);
+			assert(idb.cache.dirty);
+			changeTracker.endQueue();
+			assert.isTrue(await idb.cache.flush());
+			assert.deepStrictEqual(
+				info.puts.map((record) => record.mid),
+				[7],
+			);
+			// A league of one's own has no room to wait for.
+			changeTracker.setCanary(false);
+			await changeTracker.runCaptured(async () => {
+				await idb.cache.messages.put({ mid: 8 } as any);
+			});
+			assert.isTrue(await idb.cache.flush());
+			assert.lengthOf(info.puts, 2);
+		} finally {
+			changeTracker.setCanary(false);
+			changeTracker.disable();
+			changeTracker.reset();
 		}
 	});
 

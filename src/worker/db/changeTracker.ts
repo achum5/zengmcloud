@@ -46,12 +46,22 @@ type PendingChange = {
 	simBase?: string;
 	// The whole row before the first write still waiting here, whatever store
 	// it is in: null for one that wasn't there, absent when unknown. What a
-	// move is taken back to if the room had it otherwise first
-	// (sync/v2/moves.ts).
+	// move, or what a sim played, is taken back to if the room had it
+	// otherwise first (sync/v2/moves.ts). A sim's is JSON (`simWas`), unless
+	// `simBase` already says it.
 	was?: unknown;
-	// A league mate's version gave this player or pick to somebody else while
-	// the call that wrote it was running: the move can't stand.
+	simWas?: string;
+	// The same, being read from disk: a sim's of a store the cache doesn't hold
+	// all of. Undefined: it couldn't be.
+	wasOnDisk?: Promise<{ row: unknown } | undefined>;
+	// A league mate's version gave this player or pick to somebody else, or
+	// brought this very game, while the call that wrote it was running: it
+	// can't stand.
 	lost?: boolean;
+	// Written by a sim.
+	bySim?: boolean;
+	// Part of a sim whose earlier part has been taken back.
+	gone?: boolean;
 };
 
 // Store names are fixed lowercase identifiers with no colon, so a colon cleanly
@@ -127,6 +137,10 @@ const canaryCheck = (store: string, id: number | string, type: ChangeType) => {
 		)}) happened outside any capture window in a synced league. This write will NEVER reach the other devices - the code path that made it must run as a cloud-tracked action instead of (e.g.) a view load. This device may now be diverged.`,
 	);
 };
+// How many captures are on their way from here to the room's queue: drained, and
+// in neither place yet (beginQueue).
+let queueing = 0;
+let queueWaiting: (() => Promise<void>) | undefined;
 // How many sims are currently capturing. A sim runs fire-and-forget, so its
 // writes interleave (across awaits) with any runSuppressed call that happens
 // concurrently - a read-only view load, a cloud-only broadcast heartbeat, etc.
@@ -198,6 +212,18 @@ const simBases = new Map<string, string | typeof NO_BASE>();
 const takingSimBases = (store: string) =>
 	enabled && simDepth > 0 && applyDepth === 0 && SIM_BASE_STORES.has(store);
 
+// AND WHAT ELSE A SIM EDITS IN PLACE, only to be able to take the sim back
+// (PendingChange.was): these go up as they always have.
+const SIM_WAS_STORES = new Set(["teams", "draftPicks", "schedule"]);
+// The JSON of a record as the room was last sent it, or had it, in this
+// window: of one with no base any more (dropSimBase), and of SIM_WAS_STORES.
+const simWas = new Map<string, string>();
+const takingSimWas = (store: string) =>
+	enabled && simDepth > 0 && applyDepth === 0 && SIM_WAS_STORES.has(store);
+// The games that came in while this window was open: one it goes on to play is
+// the room's already.
+const landedGames = new Set<number | string>();
+
 // Note `value` (as read, or as it was before a put - NO_BASE when that's
 // unknown) as the base of whichever window is open.
 const noteBase = (
@@ -214,6 +240,11 @@ const noteBase = (
 		const k = key(store, id);
 		if (!simBases.has(k) && simBases.size < MAX_SIM_BASES) {
 			simBases.set(k, value === NO_BASE ? NO_BASE : serializeChangeset(value));
+		}
+	} else if (takingSimWas(store) && value !== NO_BASE) {
+		const k = key(store, id);
+		if (!simWas.has(k) && simWas.size < MAX_SIM_BASES) {
+			simWas.set(k, serializeChangeset(value));
 		}
 	}
 };
@@ -274,30 +305,66 @@ const recordBases = (
 };
 
 // What the row was before the write being recorded now (PendingChange.was),
-// noted in an ordinary window only, and not for a call that rewrites the
-// league by the thousand. The same object put back was edited in place: only a
-// base says what it was.
+// not for a call that rewrites the league by the thousand. The same object put
+// back was edited in place: only a base says what it was.
 const MAX_WAS = 2000;
-type Replaced = { prev: unknown; next: unknown };
+type Replaced = {
+	prev: unknown;
+	next: unknown;
+	isNew?: boolean;
+	onDisk?: () => Promise<unknown>;
+};
+type Was = Pick<
+	PendingChange,
+	"was" | "simWas" | "wasOnDisk" | "lost" | "bySim" | "gone"
+>;
 const recordWas = (
+	store: string,
+	id: number | string,
 	k: string,
 	type: ChangeType,
 	waiting: PendingChange | undefined,
 	deletedRow: unknown,
 	replaced: Replaced | undefined,
-): { was?: unknown; lost?: boolean } => {
-	const out: { was?: unknown; lost?: boolean } = {};
+): Was => {
+	const out: Was = {};
+	if (simDepth > 0 || waiting?.bySim) {
+		out.bySim = true;
+	}
 	const landed = landedUnder.get(k);
 	if (landed !== undefined) {
-		return { was: landed, lost: true };
+		return { ...out, was: landed, lost: true };
+	}
+	if (store === "games" && type === "put" && landedGames.has(id)) {
+		out.lost = true;
 	}
 	if (waiting !== undefined) {
 		if (waiting.was !== undefined) {
 			out.was = waiting.was;
+		} else if (waiting.simWas !== undefined) {
+			out.simWas = waiting.simWas;
+		} else if (waiting.simBase !== undefined) {
+			// (Kept apart from it: what is recorded now may not go up against it.)
+			out.simWas = waiting.simBase;
+		} else if (waiting.wasOnDisk !== undefined) {
+			out.wasOnDisk = waiting.wasOnDisk;
+		}
+		if (waiting.lost) {
+			out.lost = true;
+		}
+		if (waiting.gone) {
+			out.gone = true;
 		}
 		return out;
 	}
-	if (captureDepth === 0 || simDepth > 0 || pending.size >= MAX_WAS) {
+	if (simDepth > 0) {
+		const noted = simBases.get(k);
+		const json = typeof noted === "string" ? noted : simWas.get(k);
+		if (json !== undefined) {
+			out.simWas = json;
+			return out;
+		}
+	} else if (captureDepth === 0 || pending.size >= MAX_WAS) {
 		return out;
 	}
 	const read = bases.get(k);
@@ -310,7 +377,20 @@ const recordWas = (
 		// there was one.)
 		out.was = deletedRow ?? null;
 	} else if (replaced !== undefined && replaced.prev !== replaced.next) {
-		out.was = replaced.prev ?? null;
+		if (
+			simDepth > 0 &&
+			replaced.prev === undefined &&
+			!replaced.isNew &&
+			replaced.onDisk
+		) {
+			// (Asked for before this write can be saved, so it is what was there.)
+			out.wasOnDisk = replaced.onDisk().then(
+				(row) => ({ row: row ?? null }),
+				() => undefined,
+			);
+		} else {
+			out.was = replaced.prev ?? null;
+		}
 	}
 	return out;
 };
@@ -325,6 +405,12 @@ const ownerOf = (row: unknown) =>
 // that had read them was running (land below): whatever it goes on to write to
 // them is of a league that is no more.
 const landedUnder = new Map<string, unknown>();
+
+const clearSimWindow = () => {
+	simBases.clear();
+	simWas.clear();
+	landedGames.clear();
+};
 
 export const changeTracker = {
 	enable() {
@@ -373,7 +459,7 @@ export const changeTracker = {
 			type,
 			value,
 			...against,
-			...recordWas(k, type, waiting, value, replaced),
+			...recordWas(store, id, k, type, waiting, value, replaced),
 		});
 	},
 
@@ -405,6 +491,33 @@ export const changeTracker = {
 		if (!armed) {
 			canaryReported.clear();
 		}
+	},
+
+	// What is drained from here is queued for the room by whoever drained it.
+	// Until endQueue it is nowhere but in memory.
+	beginQueue() {
+		queueing += 1;
+	},
+
+	endQueue() {
+		queueing = Math.max(0, queueing - 1);
+	},
+
+	// Puts what waits here in line (queueSoFar in sync/afterActionHook.ts). It is
+	// handed over by the sync layer, which the database can't import: that is a
+	// circle, and the worker of a real build doesn't start with it.
+	setQueueSoFar(queue: (() => Promise<void>) | undefined) {
+		queueWaiting = queue;
+	},
+
+	async queueSoFar() {
+		await queueWaiting?.();
+	},
+
+	// Whether a connected league has changes that aren't in line for its room yet
+	// (Cache.savesWait).
+	unqueued() {
+		return canaryArmed && (pending.size > 0 || queueing > 0);
 	},
 
 	// Bracket applyChangeset's writes: they are uncaptured on purpose (the
@@ -472,21 +585,54 @@ export const changeTracker = {
 
 		// The rest of a sim window goes up against that. (One with no base keeps
 		// none.)
-		const simBase = simBases.get(k);
-		if (typeof simBase === "string") {
-			simBases.set(
-				k,
-				landed.type === "put"
-					? serializeChangeset(inRoom(deserializeChangeset(simBase)))
-					: NO_BASE,
-			);
+		let simRead: unknown;
+		for (const noted of [simWas, simBases]) {
+			const json = noted.get(k);
+			if (typeof json === "string") {
+				simRead = deserializeChangeset(json);
+				if (landed.type === "put") {
+					noted.set(k, serializeChangeset(inRoom(simRead)));
+				} else if (noted === simBases) {
+					simBases.set(k, NO_BASE);
+				} else {
+					simWas.delete(k);
+				}
+			}
 		}
-
 		const waiting = pending.get(k);
+		// The game being played here has a result in the room: this one is not
+		// the league's.
+		if (store === "games" && landed.type === "put") {
+			if (
+				waiting?.bySim &&
+				(waiting.was === null || waiting.wasOnDisk !== undefined)
+			) {
+				waiting.lost = true;
+			} else if (simDepth > 0 && mine === undefined) {
+				landedGames.add(id);
+			}
+		}
 		// A move in the making here starts from what the room has now - unless
 		// that is somebody else's.
 		const read = bases.get(k);
-		const was = waiting ? waiting.was : read === NO_BASE ? undefined : read;
+		const waitingJson = waiting?.simWas ?? waiting?.simBase;
+		const was = waiting
+			? waiting.was !== undefined
+				? waiting.was
+				: waitingJson === undefined
+					? undefined
+					: deserializeChangeset(waitingJson)
+			: read === NO_BASE || read === undefined
+				? simRead
+				: read;
+		if (
+			was === undefined &&
+			waiting?.wasOnDisk !== undefined &&
+			!landed.fields
+		) {
+			waiting.was = landed.type === "delete" ? null : landed.value;
+			delete waiting.wasOnDisk;
+		}
 		if (was !== undefined) {
 			const now =
 				landed.type === "delete"
@@ -499,6 +645,8 @@ export const changeTracker = {
 			}
 			if (waiting) {
 				waiting.was = now;
+				delete waiting.simWas;
+				delete waiting.wasOnDisk;
 				waiting.lost ||= landedUnder.has(k);
 			}
 		}
@@ -556,7 +704,8 @@ export const changeTracker = {
 		// looked at row by row: a big action reads millions.)
 		return (
 			(takingBases(store) && bases.size < MAX_BASES) ||
-			(takingSimBases(store) && simBases.size < MAX_SIM_BASES)
+			(takingSimBases(store) && simBases.size < MAX_SIM_BASES) ||
+			(takingSimWas(store) && simWas.size < MAX_SIM_BASES)
 		);
 	},
 
@@ -575,11 +724,19 @@ export const changeTracker = {
 		noteBase(store, id, prev === undefined || prev === next ? NO_BASE : prev);
 	},
 
-	// The record went up, or a league mate's version just landed on it: no
-	// patch against an older copy for the rest of this sim window.
-	dropSimBase(store: string, id: number | string) {
-		if (simDepth > 0 && SIM_BASE_STORES.has(store)) {
-			simBases.set(key(store, id), NO_BASE);
+	// The record went up (as `now`), or a league mate's version just landed on
+	// it: no patch against an older copy for the rest of this sim window.
+	dropSimBase(store: string, id: number | string, now?: unknown) {
+		if (simDepth > 0) {
+			const k = key(store, id);
+			if (SIM_BASE_STORES.has(store)) {
+				simBases.set(k, NO_BASE);
+			}
+			if (now === undefined) {
+				simWas.delete(k);
+			} else if (SIM_BASE_STORES.has(store) || SIM_WAS_STORES.has(store)) {
+				simWas.set(k, serializeChangeset(now));
+			}
 		}
 		// A change of ours still waiting on it: the copy its patch was to be
 		// made against is no longer what the room has.
@@ -594,6 +751,27 @@ export const changeTracker = {
 		return change.simBase === undefined
 			? undefined
 			: deserializeChangeset(change.simBase);
+	},
+
+	// What a sim had already sent of itself was taken back: what of it waits here
+	// was simmed on top of that.
+	simTakenBack() {
+		for (const waiting of pending.values()) {
+			if (waiting.bySim) {
+				waiting.gone = true;
+			}
+		}
+	},
+
+	// What a waiting sim change is taken back to, if known (PendingChange.was).
+	async wasOf(change: PendingChange): Promise<unknown> {
+		if (change.was !== undefined) {
+			return change.was;
+		}
+		if (change.simWas !== undefined) {
+			return deserializeChangeset(change.simWas);
+		}
+		return (await change.wasOnDisk)?.row;
 	},
 
 	clearBases() {
@@ -617,7 +795,7 @@ export const changeTracker = {
 	// under - the same one passed to endSim (see advanceLabel).
 	beginSim(advance?: string) {
 		if (simDepth === 0) {
-			simBases.clear();
+			clearSimWindow();
 		}
 		simDepth += 1;
 		if (advance !== undefined) {
@@ -628,7 +806,7 @@ export const changeTracker = {
 	endSim(advance?: string) {
 		simDepth = Math.max(0, simDepth - 1);
 		if (simDepth === 0) {
-			simBases.clear();
+			clearSimWindow();
 		}
 		if (advance !== undefined) {
 			const n = (advances.get(advance) ?? 0) - 1;

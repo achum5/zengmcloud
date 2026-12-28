@@ -9,6 +9,7 @@ import {
 	collegeNightsDated,
 	shownCollegeDay,
 } from "../core/collegeLevel/proDays.ts";
+import { glimpse } from "../db/foldedRows.ts";
 import { idb } from "../db/index.ts";
 import {
 	collegeDayDate,
@@ -405,7 +406,7 @@ const seasonFacts = async (
 			if (regular) {
 				push(facts.records, t.tid, { day: d, record: trends.record(t.tid) });
 			}
-			for (const p of t.players) {
+			for (const p of glimpse(t, "players")) {
 				const injury = p.injury as
 					| {
 							type: string;

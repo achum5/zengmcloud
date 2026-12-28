@@ -7,12 +7,109 @@ import {
 	recordKey,
 	turnedDownMoves,
 	turnedDownText,
+	turnsOf,
 } from "./moves.ts";
 
 // Which of this device's waiting moves can still stand once the room has given
 // one of their players or picks to somebody else.
 
 type Entry = Omit<ChangesetEntry, "seq">;
+
+describe("a game the room already has", () => {
+	const played = (
+		id: string,
+		gid: number,
+		pid: number,
+		{ gp = 1, action = "playMenu.simGame" } = {},
+	): Entry => ({
+		id,
+		authorId: "me",
+		action,
+		changeset: {
+			changes: [
+				{ store: "games", id: gid, type: "put", value: { gid } },
+				{
+					store: "players",
+					id: pid,
+					type: "put",
+					value: { pid, tid: 1, gp },
+					patch: [[["gp"], gp]],
+				},
+			] as SyncChange[],
+		},
+		before: { [recordKey("games", gid)]: null },
+		undo: { [recordKey("players", pid)]: [[["gp"], gp - 1]] },
+	});
+	const turns = (...gids: number[]) =>
+		turnsOf(
+			gids.map((gid) => ({
+				store: "games",
+				id: gid,
+				type: "put",
+				value: { gid },
+			})),
+			"playMenu.simGame",
+		);
+	const out = (entries: Entry[], room: Map<string, any>) =>
+		turnedDownMoves(entries, new Map(), room).out.map(({ entry }) => entry.id);
+
+	test("goes, with whatever was simmed on top of it", () => {
+		const entries = [
+			played("a", 1, 10),
+			played("b", 2, 20),
+			played("c", 3, 10, { gp: 2 }),
+		];
+		assert.deepEqual(out(entries, turns(1)), ["a", "c"]);
+		assert.deepEqual(out(entries, turns(2)), ["b"]);
+		assert.deepEqual(out(entries, turns(4)), []);
+	});
+
+	test("stays if part of it is in the room", () => {
+		const rest = { ...played("a", 1, 10), continues: true };
+		assert.deepEqual(out([rest], turns(1)), []);
+	});
+
+	test("a note on a game is no game played", () => {
+		const note: Entry = {
+			...played("a", 1, 10),
+			action: "main.updateGameNote",
+			undo: undefined,
+			before: undefined,
+		};
+		assert.deepEqual(out([note], turns(1)), []);
+		const old = played("b", 1, 10);
+		old.before = { [recordKey("games", 1)]: { gid: 1 } };
+		assert.deepEqual(out([old], turns(1)), []);
+	});
+
+	test("every piece of a day goes, and a day's end is only run once", () => {
+		const day = { action: "playMenu.sim" };
+		const pieces = [
+			{ ...played("night~0", 1, 10, day) },
+			{ ...played("night", 2, 20, day), continues: true },
+		];
+		assert.deepEqual(out(pieces, turns(2)), ["night~0", "night"]);
+		const close: Entry = {
+			id: "close",
+			authorId: "me",
+			action: "playMenu.sim",
+			changeset: {
+				changes: [
+					{ store: "gameAttributes", id: "dayCloseDue", type: "delete" },
+				],
+			},
+			before: { "gameAttributes:dayCloseDue": { key: "dayCloseDue" } },
+			undo: {},
+		};
+		const theirs = turnsOf(close.changeset.changes, "playMenu.day");
+		assert.deepEqual(out([close], theirs), ["close"]);
+		// (A single game only says that the day is due to end.)
+		assert.strictEqual(
+			turnsOf(close.changeset.changes, "playMenu.simGame").size,
+			0,
+		);
+	});
+});
 
 const entry = (
 	id: string,
