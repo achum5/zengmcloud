@@ -15,9 +15,9 @@
 // the way he is on: PUSHES of them, the pace of it straight on in between, from
 // exactly as he goes as it leaves the hand. What he sees: himself, the
 // shooter, the shot (how far, how long in the air, whether it falls, who has it
-// after and when), his own man and how that one goes, who is in there before
-// him - and three numbers of his own, for what NBA men in the same place did
-// differently. Learned from 13,900 shots of 105 SportVU games of 2015-16 by how
+// after and when), his own man and how that one goes, the nearest of his own
+// side, who is in there before him - and three numbers of his own, for what NBA
+// men in the same place did differently. Learned from 13,900 shots of 105 SportVU games of 2015-16 by how
 // near a handful of his ways come to the one the man took, and how far apart
 // they are (the energy score): neither all the same nor off anywhere no man
 // went. On four games kept out of it: the share of the shooter's men within 8 ft
