@@ -1,8 +1,28 @@
-import { assert, test } from "vitest";
+import { assert, beforeAll, test } from "vitest";
+import {
+	type LearnedResult,
+	type LearnedStart,
+	playLearned,
+} from "./engine.ts";
+import fx from "./engine.fixture.json" with { type: "json" };
+import { type Nets, parseNets } from "./nets.ts";
 import { throwOutOf, throwOutRow } from "./throwFrom.ts";
 import { runTo, runWithIt, slowTo, upCourt, upWithIt } from "./upCourt.ts";
 
-test("a man out toward half court goes no farther out on his own", () => {
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+let N: Nets;
+beforeAll(async () => {
+	const fs = await importNode("node:fs");
+	const buf: Uint8Array = fs.readFileSync("public/img/possessions/engine.bin");
+	N = parseNets(
+		buf.buffer.slice(
+			buf.byteOffset,
+			buf.byteOffset + buf.byteLength,
+		) as ArrayBuffer,
+	);
+});
+
+test("a man out toward half court toward half court goes no farther out on his own", () => {
 	// Standing there, his middle draw has him stay or come back in.
 	for (const x of [38, 41, 44, 48]) {
 		assert.isAtMost(upCourt(x, 0, 0.5), 0);
@@ -66,3 +86,40 @@ test("thrown from far out of where he got it less than from as far in", () => {
 		1e-9,
 	);
 });
+
+test("a mate out by half court comes into the play", () => {
+	const cases = fx as unknown as {
+		start: LearnedStart;
+		result: LearnedResult;
+	}[];
+	// Each mate in turn standing 44 ft out as it starts: how much of the time
+	// from 3 s on he is out past 40.
+	const out = (settings: Partial<Nets["settings"]>) => {
+		const nets = { ...N, settings: { ...N.settings, ...settings } };
+		let far = 0;
+		let n = 0;
+		for (const [q, c] of cases.entries()) {
+			for (const [i, man] of c.start.men.entries()) {
+				if (!man.off || i === c.start.holder || i === c.result.shooter) {
+					continue;
+				}
+				const hist = c.start.hist.map((men) =>
+					men.map((at, k): [number, number] => (k === i ? [44, at[1]] : at)),
+				);
+				const F = playLearned(
+					nets,
+					{ ...c.start, hist },
+					c.result,
+					q + 1,
+				).frames;
+				for (let f = 30; f < F.length; f++) {
+					far += F[f]!.xy[2 * i]! > 40 ? 1 : 0;
+					n += 1;
+				}
+			}
+		}
+		return far / n;
+	};
+	// (0.10; at 48, as it was, 0.12; not held to it at all, 0.27.)
+	assert.isBelow(out({}), 0.45 * out({ upW: 0 }));
+}, 300_000);
