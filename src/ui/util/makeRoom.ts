@@ -1,14 +1,14 @@
 import { storageLeft } from "../../common/storageRoom.ts";
 
 // How much room a league takes up in each browser's IndexedDB, for each byte
-// of it in a file without white space (measured with a 1 GB one, 2026-12-28).
+// of it in a file without white space (measured with one of 11 GB, 2026-12-28).
 // Chrome compresses it.
 const FIREFOX = navigator.userAgent.includes("Firefox/");
 const ROOM_PER_BYTE = FIREFOX
 	? 1
 	: navigator.userAgent.includes("Chrome/")
-		? 0.45
-		: 1.25;
+		? 0.5
+		: 1.3;
 
 const inGB = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 

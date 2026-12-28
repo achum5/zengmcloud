@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2362,
+		date: "2026-12-28",
+		text: "Exporting and importing work for leagues of any size now, 10 GB and up included, on phones too. The page no longer runs out of memory on a big file. If a device doesn't have room for a league it says so, and an import that gets cut off never harms the leagues already there. Keep the game open on your screen until a big one is done.",
+	},
+	{
 		n: 2361,
 		date: "2026-12-28",
 		text: "Shared leagues: everybody ends up with the same league, whatever happens to a phone in the middle of it. If two devices play the same game or day, the first one in the league counts and the other takes its own back whole, its players' stats and injuries too. An app closed right after a sim no longer keeps a result nobody else has. And a college game left over from a past date no longer keeps you from watching your own school's next one.",
