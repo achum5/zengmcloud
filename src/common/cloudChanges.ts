@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2401,
+		date: "2026-12-28",
+		text: "College: Daily Schedule opens again when the next game up is a tournament game on a later night, such as the national title game. It could fail to load.",
+	},
+	{
 		n: 2400,
 		date: "2026-12-28",
 		text: "Leagues with their own server and college: a school's game can be simmed or watched on its own again (the server took it back and said it couldn't be played), and Auto-recruit can be switched on, not only off. In every league with its own server, a former player's number can be pre-retired wherever he plays now.",
