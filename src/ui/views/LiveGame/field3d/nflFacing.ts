@@ -1,4 +1,4 @@
-import type { Leg, Part, Play } from "./director.ts";
+import type { BallSeg, Leg, Part, Play } from "./director.ts";
 import type { Role } from "./formations.ts";
 import type { Pt } from "./geometry.ts";
 import { FACING_NET } from "./nflFacing.data.ts";
@@ -117,6 +117,20 @@ type Told = {
 	men: Map<number, { g: number; off: boolean; xy: Float32Array }>;
 };
 const tolds = new WeakMap<Play, Told | undefined>();
+// (Where the ball is over the field, nobody having it.)
+export const ballOnItsOwn = (
+	b: Exclude<BallSeg, { kind: "held" }>,
+	t: number,
+): Pt => {
+	if (b.kind !== "fly") {
+		return b.at;
+	}
+	const u = Math.min(1, (t - b.t0) / (b.t1 - b.t0));
+	return {
+		x: b.from.x + (b.to.x - b.from.x) * u,
+		y: b.from.y + (b.to.y - b.from.y) * u,
+	};
+};
 const toldOf = (
 	play: Play,
 	spot: (part: Part, t: number) => Pt,
@@ -156,12 +170,9 @@ const toldOf = (
 				ball[k * 2] = man?.xy[k * 2] ?? 0;
 				ball[k * 2 + 1] = man?.xy[k * 2 + 1] ?? 0;
 			} else if (b) {
-				const u =
-					b.kind === "fly" ? Math.min(1, (t - b.t0) / (b.t1 - b.t0)) : 0;
-				const from = b.kind === "fly" ? b.from : b.at;
-				const to = b.kind === "fly" ? b.to : b.at;
-				ball[k * 2] = (from.x + (to.x - from.x) * u - losX) * dir;
-				ball[k * 2 + 1] = (from.y + (to.y - from.y) * u - ballY) * dir;
+				const at = ballOnItsOwn(b, t);
+				ball[k * 2] = (at.x - losX) * dir;
+				ball[k * 2 + 1] = (at.y - ballY) * dir;
 			}
 		}
 		const thrown = play.ball.find(
@@ -296,10 +307,10 @@ const isOwn = (l: Leg | undefined): boolean =>
 	l !== undefined && OWN.has(l.move) && !l.turn && !l.arms && !l.on;
 // (Not for less than this; something else for less than this in the middle of
 // it, on through it, ms.)
-const LEAST_MS = 400;
+const LEAST_MS = 1000;
 const THROUGH_MS = 200;
 // (When he goes so, from the snap to the end of it.)
-const freeOf = (play: Play, part: Part): [number, number][] => {
+export const freeOf = (play: Play, part: Part): [number, number][] => {
 	const { snap, whistle } = play;
 	// (Dropping back, he has the field to look at: see poses.ts.)
 	const from =

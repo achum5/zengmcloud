@@ -2029,6 +2029,12 @@ const stateOf = (
 		...(mouth > 0 ? { mouth } : {}),
 	};
 };
+// One man of a play, by himself: where he is, and all of him.
+export const spotIn = (play: Play, part: Part, t: number) =>
+	spotOf(part, t, apartOf(play), play);
+export const manAt = (play: Play, part: Part, t: number) =>
+	stateOf(part, t, apartOf(play), play);
+
 export const momentAt = (
 	tl: FieldTimeline,
 	t: number,

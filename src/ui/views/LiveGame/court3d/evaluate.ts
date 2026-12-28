@@ -13697,7 +13697,7 @@ const plainNow = (
 // carries himself are all in it.)
 const NO_SEG = { keys: [], plants: [] } as unknown as Moved["seg"];
 const NOT_OFF = { x: 0, y: 0, yaw: 0 };
-const movedSelf = (j: Float32Array, w: number): Moved => ({
+export const movedSelf = (j: Float32Array, w: number): Moved => ({
 	j,
 	w,
 	seg: NO_SEG,
@@ -26671,7 +26671,14 @@ const poseMoved = (st: PlayerState): Posed => {
 		return ownPoseOf(st);
 	}
 	// (All of him the captured man's: his own feet not worked out.)
-	const q = ownPoseOf(m.w >= 1 ? { ...st, feet: undefined } : st);
+	return movedOnto(
+		ownPoseOf(m.w >= 1 ? { ...st, feet: undefined } : st),
+		m,
+		st,
+	);
+};
+// `q`, moved as `m` has him, as much as it does.
+export const movedOnto = (q: Posed, m: Moved, st: PlayerState): Posed => {
 	// His trunk leant, tipped and turned as the captured man's - as the
 	// skeleton has it, so his body is drawn round it - and none of him
 	// tipped over his feet: the capture has that in it already.

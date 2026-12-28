@@ -55,7 +55,8 @@ export type Game = {
 	apart: (tl: CourtTimeline, tr: Track, t: number) => number;
 	// How long his legs are (feet).
 	leg: (tl: CourtTimeline, pid: number) => number;
-	hoopX: number;
+	// (No baskets, on a field.)
+	hoopX?: number;
 };
 
 let net: Net | undefined;
@@ -460,6 +461,7 @@ const begun = (
 	frames: number,
 ): Chain => {
 	const by = LEG / game.leg(tl, tr.pid);
+	const { hoopX } = game;
 	const X = (x: number) => (x - MID.x) * by;
 	const Y = (y: number) => (MID.y - y) * by;
 	const says: Says = {
@@ -484,7 +486,9 @@ const begun = (
 				(ball[k]?.kind === "hold" ? HELD_Z : FLOWN_Z) * by,
 			];
 		},
-		hoop: (side) => side * game.hoopX * by,
+		...(hoopX === undefined
+			? {}
+			: { hoop: (side: 1 | -1) => side * hoopX * by }),
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);
@@ -578,13 +582,15 @@ export type Self = {
 	y: number;
 	yaw: number;
 };
+// (Nothing of him before all of the frames he comes in on are there: see put.)
+const isMade = (st: Stretch, f: number) => st.n >= PAST && f + 2 < st.n;
 export const shareOf = (tl: CourtTimeline, pid: number, t: number): number => {
 	const c = net && chainAt(tl, pid, t);
 	if (!c) {
 		return 0;
 	}
 	const f = (t - c.st.t0) / FRAME_MS;
-	return f + 2 < c.st.n ? shareAt(c, f) : 0;
+	return isMade(c.st, f) ? shareAt(c, f) : 0;
 };
 // (Which of his points each of a captured man's joints is; the two on his spine
 // are so far up it: see library.ts.)
@@ -593,6 +599,12 @@ const JOINTS = [
 ] as const;
 const SPINE = [0.2, 0.75] as const;
 const NOW = new Float64Array(N3);
+const STAYS = 0.35;
+// (His right leg's knee, ankle, toes and heel, and his left's.)
+const LEGS = [
+	[9, 11, 13, 15],
+	[8, 10, 12, 14],
+] as const;
 // The points `X` of him as those joints, in the frame of a man at `x0`, `y0`
 // facing `yaw`, all of it film's way of the floor. (`X`'s feet written over.)
 export const jointsOf = (
@@ -641,7 +653,7 @@ export const selfAt = (
 	}
 	const { st } = c;
 	const f = (t - st.t0) / FRAME_MS;
-	if (f + 2 >= st.n) {
+	if (!isMade(st, f)) {
 		return undefined;
 	}
 	c.seen = Math.max(c.seen, t);
@@ -665,6 +677,33 @@ export const selfAt = (
 			wb * st.X[b + q]! +
 			wd * st.X[d + q]! +
 			we * st.X[e + q]!;
+	}
+	// (A foot down is still: stood till STAYS of a frame past the last it is down
+	// in, and that long before the first, and eased between there and where it goes
+	// - not swung on past it by the stride either side of it. His knee with it.)
+	for (const [s, [knee, ...foot]] of LEGS.entries()) {
+		const from = st.down[i * 2 + s]!;
+		const to = st.down[(i + 1) * 2 + s]!;
+		if (!from && !to) {
+			continue;
+		}
+		const long = from && to ? 1 : 1 - STAYS;
+		const v = Math.max(0, Math.min(1, (u - (from ? 1 - long : 0)) / long));
+		const at = v * v * (3 - 2 * v);
+		const out = from ? 0 : v * (1 - v) * (1 - v) * 0.5 * long;
+		const into = to ? 0 : -v * v * (1 - v) * 0.5 * long;
+		const is = (q: number) =>
+			st.X[b + q]! * (1 - at) +
+			st.X[d + q]! * at +
+			(st.X[d + q]! - st.X[a + q]!) * out +
+			(st.X[e + q]! - st.X[b + q]!) * into;
+		for (let c = 0; c < 3; c++) {
+			const q = foot[0] * 3 + c;
+			X[knee * 3 + c] = X[knee * 3 + c]! + (is(q) - X[q]!) / 2;
+			for (const p of foot) {
+				X[p * 3 + c] = is(p * 3 + c);
+			}
+		}
 	}
 	const hx = (X[18]! + X[21]!) / 2;
 	const hy = (X[19]! + X[22]!) / 2;
@@ -741,13 +780,16 @@ const wanted = (
 			);
 	const list = chainsOf(tl, pid);
 	// (The next moment he has none, within LEAD of now.)
-	let q = t + soon;
-	for (const c of list) {
-		if (q >= c.st.t0 && q < endOf(c)) {
-			q = endOf(c);
+	const none = (from: number): number => {
+		let q = from;
+		for (const c of list) {
+			if (q >= c.st.t0 && q < endOf(c)) {
+				q = endOf(c);
+			}
 		}
-	}
-	for (; q < t + LEAD; q += CHECK_MS) {
+		return q;
+	};
+	for (let q = none(t + soon); q < t + LEAD; q = none(q + CHECK_MS)) {
 		const on = freeAt(game, tl, tr, q);
 		if (!on) {
 			continue;
