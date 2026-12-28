@@ -1,0 +1,273 @@
+import { assert, describe, test } from "vitest";
+import { evalPlayer, inOnePicture, selvesAhead, shownAt } from "../evaluate.ts";
+import type { Staged } from "../parts.ts";
+import { compile } from "../testGame.ts";
+import { feetHeld, N3 } from "./body.ts";
+import { setNet } from "./men.ts";
+import { framesIn, newStretch, PAST, putFrame, windowMade } from "./mover.ts";
+import { FRAMES, NC, type Net, NX, readNet } from "./net.ts";
+
+// MEN MOVING BY THEMSELVES (see men.ts), with a network that has learned
+// nothing but how men stand: all of it round that is here.
+
+// A man stood up, square: every point where film's men have it on average.
+const STOOD = [
+	[0, 0.55, 4.9],
+	[0, -0.55, 4.9],
+	[0.1, 0.75, 3.95],
+	[0.1, -0.75, 3.95],
+	[0.6, 0.65, 3.3],
+	[0.6, -0.65, 3.3],
+	[0, 0.28, 3.2],
+	[0, -0.28, 3.2],
+	[0.35, 0.4, 1.75],
+	[0.35, -0.4, 1.75],
+	[0, 0.45, 0.33],
+	[0, -0.45, 0.33],
+	[0.58, 0.45, 0.08],
+	[0.58, -0.45, 0.08],
+	[-0.13, 0.45, 0.16],
+	[-0.13, -0.45, 0.16],
+	[0.1, 0, 4.9],
+	[0.2, 0, 5.4],
+	[0.85, 0.6, 3.2],
+	[0.85, -0.6, 3.2],
+	[0.65, 0, 5.3],
+];
+const stood = (): Net => {
+	const mu = [0, 0, 0.75, 1, 0, ...STOOD.flat(), 1, 1];
+	const [D, FF, H, N] = [32, 32, 1, 1];
+	const wide = (n: number) => Math.ceil(n / 16) * 16;
+	const nin = 2 * (NX + NC);
+	const nout = 2 * NX;
+	const parts = [
+		D * nin,
+		D,
+		D,
+		8 * D + FF + D,
+		wide(3 * D) * D,
+		D * D,
+		FF * D,
+		D * FF,
+		D + wide(nout),
+		wide(nout) * D,
+	].map((n, i) => [n, [1, 2, 3, 8].includes(i) ? 0 : 1e-9]);
+	const head = new TextEncoder().encode(
+		JSON.stringify({
+			v: 1,
+			D,
+			N,
+			FF,
+			H,
+			TM: 0.6,
+			mu,
+			sd: mu.map(() => 1),
+			parts,
+		}),
+	);
+	const file = new Uint8Array(
+		4 +
+			head.length +
+			parts.reduce((a, [n, one]) => a + (one === 0 ? 4 : 1) * n!, 0),
+	);
+	new DataView(file.buffer).setUint32(0, head.length, true);
+	file.set(head, 4);
+	return readNet(file);
+};
+const at = (x: number, y: number): Float64Array =>
+	Float64Array.from(STOOD.flatMap(([a, b, z]) => [a! + x, b! + y, z!]));
+
+describe("a man moving by himself", () => {
+	test("goes where he is told, out of the game's own man and back into him", () => {
+		const net = stood();
+		const n = framesIn(5000);
+		assert.strictEqual(n % 2, 0);
+		const st = newStretch(0, n);
+		const way = (t: number) => [t * 0.004, Math.sin(t / 900) * 3] as const;
+		for (let i = 0; i < PAST; i++) {
+			putFrame(st, i, at(...way((i * 1000) / 15)), true, true);
+			const k = n - PAST + i;
+			putFrame(st, k, at(...way((k * 1000) / 15)), true, true);
+		}
+		const was = st.X.slice();
+		const says = {
+			spot: way,
+			facing: () => 0,
+			ball: () => undefined,
+			hoop: (side: number) => side * 40,
+			seed: 7,
+		};
+		let windows = 0;
+		while (st.n < st.most) {
+			windowMade(net, st, says);
+			windows += 1;
+		}
+		assert(windows * FRAMES >= n);
+		for (const [a, b] of [
+			[0, PAST * N3],
+			[(n - PAST) * N3, n * N3],
+		]) {
+			assert.deepEqual(st.X.slice(a, b), was.slice(a, b));
+		}
+		for (let i = 0; i < n; i++) {
+			const o = i * N3;
+			const [x, y] = way((i * 1000) / 15);
+			const hx = (st.X[o + 18]! + st.X[o + 21]!) / 2;
+			const hy = (st.X[o + 19]! + st.X[o + 22]!) / 2;
+			assert.isBelow(Math.hypot(hx - x, hy - y), 0.6, `frame ${i}`);
+		}
+		// (The same every time.)
+		const again = newStretch(0, n);
+		again.X.set(was);
+		again.down.fill(1);
+		again.n = PAST;
+		while (again.n < again.most) {
+			windowMade(net, again, says);
+		}
+		assert.deepEqual(again.X, st.X);
+		// (Somebody near him all the while: right where the game has him.)
+		const kept = newStretch(0, n);
+		kept.X.set(was);
+		kept.down.fill(1);
+		kept.n = PAST;
+		while (kept.n < kept.most) {
+			windowMade(net, kept, { ...says, near: () => 1 });
+		}
+		for (let i = 2 * PAST; i < n; i++) {
+			const o = i * N3;
+			const [x, y] = way((i * 1000) / 15);
+			const hx = (kept.X[o + 18]! + kept.X[o + 21]!) / 2;
+			const hy = (kept.X[o + 19]! + kept.X[o + 22]!) / 2;
+			assert.isBelow(Math.hypot(hx - x, hy - y), 0.05, `frame ${i}`);
+		}
+	});
+
+	test("a foot down stays where it came down", () => {
+		const n = 24;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2);
+		for (let i = 0; i < n; i++) {
+			X.set(at(i * 0.03, 0), i * N3);
+			down[i * 2] = i >= 10 && i < 18 ? 1 : 0;
+			down[i * 2 + 1] = i < 9 ? 1 : 0;
+		}
+		const was = X.slice(0, 8 * N3);
+		feetHeld(X, down, n, 8);
+		assert.deepEqual(X.slice(0, 8 * N3), was);
+		const ankle = (i: number, p: number) =>
+			X.slice(i * N3 + p * 3, i * N3 + p * 3 + 3);
+		for (let i = 11; i < 18; i++) {
+			for (let c = 0; c < 3; c++) {
+				assert.closeTo(ankle(i, 11)[c]!, ankle(10, 11)[c]!, 0.02, `right ${i}`);
+			}
+		}
+	});
+
+	test("the game's men without the ball, and only they; none once it is let go of", () => {
+		const { tl } = compile("mover", 24);
+		const pids = [...tl.tracks.keys()];
+		const from = tl.end * 0.3;
+		const watch = () => {
+			let self = 0;
+			for (let i = 0; i < 240; i++) {
+				const t = from + i * 50;
+				const on = pids.filter((pid) => shownAt(tl, pid, t));
+				for (const bit of selvesAhead(tl, on, t, i === 0)) {
+					bit();
+				}
+				inOnePicture(() => {
+					for (const pid of on) {
+						const st = evalPlayer(tl, pid, t);
+						if (!st.moved) {
+							continue;
+						}
+						self += 1;
+						assert(!st.holding && st.dribble === undefined);
+						assert(Number.isFinite(st.x + st.y + st.yaw));
+						assert(st.moved.j.every(Number.isFinite));
+					}
+				});
+			}
+			return self;
+		};
+		setNet(undefined);
+		assert.strictEqual(watch(), 0);
+		setNet(stood());
+		try {
+			assert.isAbove(watch(), 200);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (The game so far, and the same with its next part on the end: another
+	// timeline - see parts.ts mergeCourt.)
+	test("the next part of the game in, each goes on as he was; what it changed, or not made in time, is gone back out of a little at a time", () => {
+		const first = compile("mover", 24).tl as Staged;
+		first.staging = 1;
+		const pids = [...first.tracks.keys()];
+		const from = first.end * 0.3;
+		const watch = (
+			staging: number,
+			swap: number,
+			since: number,
+			stop = Infinity,
+		) => {
+			let tl: Staged = { ...first, staging };
+			const shares: Map<number, number>[] = [];
+			for (let i = 0; i < 400; i++) {
+				const t = from + (i * 1000) / 60;
+				if (i === swap) {
+					tl = {
+						...tl,
+						tracks: new Map(
+							[...tl.tracks].map(([pid, tr]): [number, typeof tr] => [
+								pid,
+								{ ...tr },
+							]),
+						),
+						seams: [{ at: t + since, since: t + since }],
+					};
+				}
+				const on = pids.filter((pid) => shownAt(tl, pid, t));
+				if (i % 5 === 0) {
+					for (const bit of selvesAhead(tl, on, t, i === 0)) {
+						if (i < stop) {
+							bit();
+						}
+					}
+				}
+				shares.push(
+					inOnePicture(
+						() =>
+							new Map(
+								on.map((pid) => [pid, evalPlayer(tl, pid, t).moved?.w ?? 0]),
+							),
+					),
+				);
+			}
+			return shares;
+		};
+		const most = (shares: Map<number, number>[]) => {
+			let d = 0;
+			for (let i = 1; i < shares.length; i++) {
+				for (const [pid, w] of shares[i]!) {
+					d = Math.max(d, (shares[i - 1]!.get(pid) ?? w) - w);
+				}
+			}
+			return d;
+		};
+		setNet(stood());
+		try {
+			const was = watch(2, -1, 0);
+			assert(was[200]!.values().some((w) => w === 1));
+			assert.deepEqual(watch(3, 200, 1e9), was);
+			const changed = watch(4, 200, 0);
+			assert(changed[230]!.values().every((w) => w < 1));
+			assert.isBelow(most(changed), 0.2);
+			assert.isBelow(most(watch(5, -1, 0, 100)), 0.2);
+		} finally {
+			setNet(undefined);
+		}
+	});
+});

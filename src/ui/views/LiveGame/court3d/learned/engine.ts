@@ -284,12 +284,15 @@ import {
 	USES_FROM,
 } from "./goOn.ts";
 import {
+	ARC_OVER,
+	STEADY_ARC,
 	STEADY_ON,
 	STEADY_RUN,
 	STEADY_STILL,
 	STEADY_W,
 	atARun,
 	atAStand,
+	roundWith,
 } from "./steady.ts";
 import { carried, carriesOf } from "./bodyCarries.ts";
 import { legsOf, spared } from "../legs.ts";
@@ -2204,6 +2207,9 @@ type Scoring = {
 	seW: number;
 	seOn: number;
 	lnR: number;
+	// (The way he goes on, round the bend he is in: steady.ts roundWith.)
+	arX: number;
+	arY: number;
 	cH: number;
 	cX: number;
 	cY: number;
@@ -2428,14 +2434,23 @@ const scoreGoOn = (m: Scoring): void => {
 const scoreSteady = (m: Scoring): void => {
 	const n = m.AHEAD;
 	const on = n * m.seOn;
-	m.sums.band(n, HIS_FRAME, on * m.ux, on * m.uy, -Infinity, 0, m.seW, m.gVar2);
+	m.sums.band(
+		n,
+		HIS_FRAME,
+		on * m.arX,
+		on * m.arY,
+		-Infinity,
+		0,
+		m.seW,
+		m.gVar2,
+	);
 };
 // (And off the line he runs on, how far to either side of it.)
 const scoreKeepsLine = (m: Scoring): void => {
 	const { K, l, C4, lnR } = m;
-	const pace = Math.sqrt(m.ux * m.ux + m.uy * m.uy);
-	const x = m.ux / pace;
-	const y = m.uy / pace;
+	const pace = Math.sqrt(m.arX * m.arX + m.arY * m.arY);
+	const x = m.arX / pace;
+	const y = m.arY / pace;
 	const w = lnR / m.gVar2;
 	for (let k = 0, at = 2 * (m.AHEAD - 1); k < K; k++, at += 8) {
 		const off = C4[at + 1]! * x - C4[at]! * y;
@@ -13919,6 +13934,20 @@ export const playLearned = (
 			const lnR =
 				seBy * more * atARun(going, (cfg.steadyRun ?? STEADY_RUN)[seOf]!);
 			const seOn = (cfg.steadyOn ?? STEADY_ON)[seOf]!;
+			const way = (k: number, xy: number) =>
+				gen[(k * 10 + i) * 2 + xy]! - gen[((k - 2) * 10 + i) * 2 + xy]!;
+			const [arX, arY] =
+				t < ARC_OVER + 2
+					? [ux, uy]
+					: roundWith(
+							ux,
+							uy,
+							way(t - ARC_OVER, 0) / 2,
+							way(t - ARC_OVER, 1) / 2,
+							way(t, 0) / 2,
+							way(t, 1) / 2,
+							(cfg.steadyArc ?? STEADY_ARC)[seOf]!,
+						);
 			scoreMoves({
 				sums,
 				K,
@@ -13937,6 +13966,8 @@ export const playLearned = (
 				seW,
 				seOn,
 				lnR,
+				arX,
+				arY,
 				cH,
 				cX,
 				cY,

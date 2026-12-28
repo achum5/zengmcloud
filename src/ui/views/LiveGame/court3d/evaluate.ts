@@ -393,6 +393,7 @@ import {
 	type PassTold,
 } from "./film/passes.ts";
 import { libraryNow } from "./moves/load.ts";
+import { type Game, moverAhead, selfAt, shareOf } from "./mover/men.ts";
 import {
 	type Film,
 	BLOCK,
@@ -564,6 +565,20 @@ const lastFirst = (
 	return ans;
 };
 
+// WHAT IS OFF HIS HEAD: the point `by` of it (his head's own units - across
+// his face, down it, out of it: see gpu/heads3d.ts headPose) is at `at` (feet,
+// his frame), its `down` and its `out` ways square to each other there.
+export type OffHead = {
+	by: readonly [number, number, number];
+	at: V3;
+	down: V3;
+	out: V3;
+	// The hand it is in (not shaded by it: none, set down).
+	hand?: "L";
+	// How far off his head it is, being taken off it (0 on it, 1 there: all of
+	// the way, if not said).
+	far?: number;
+};
 // An act's keys (see poses.ts ANIMS): each fraction of it, and the pose.
 export type PlayerState = {
 	pid: number;
@@ -577,6 +592,9 @@ export type PlayerState = {
 	posed?: Posed;
 	// (And how each hand is held, with it: his right, his left.)
 	grips?: readonly [HandGrip, HandGrip];
+	// What goes on his head in his sport (see ownKit.ts onHeads), off it: in
+	// his hand, or set down by him.
+	offHead?: OffHead;
 	// Where his feet are, as planned step by step (the new possession sim's
 	// men - see footsteps): on the floor, how far up, which way each points,
 	// how far up onto its toes. His legs reach for them (see poses.ts
@@ -9309,6 +9327,12 @@ export const GRIP_MS = 110;
 // GRIP_MS his hands went a foot and more a tenth of a second, the arms'
 // sharpest jolt after a pass.)
 const GATHER_MS = 200;
+// (And picked up to go straight up with it, it has the farthest to come: off
+// the bounce at one hip, across him and up by his head. So it takes this long,
+// or this share of the time till it goes if that is less: in a fifth of a second
+// it shot across him in two or three frames, at up to 89 ft/s.)
+const UP_WITH_MS = 340;
+const UP_WITH_SHARE = 0.6;
 // (Never past when it goes, though: picked up and passed on in a tenth and
 // a half, his hands on it by then - over the time he has, no quicker than
 // GRIP_MS.)
@@ -9324,8 +9348,14 @@ const gatherMs = (tl: CourtTimeline, k: number): number => {
 			break;
 		}
 	}
-	const goes = tl.ball[j]?.t0 ?? Infinity;
-	return Math.min(GATHER_MS, Math.max(GRIP_MS, goes - first.t0));
+	const next = tl.ball[j];
+	const has = (next?.t0 ?? Infinity) - first.t0;
+	// (Straight on up with it to shoot: see UP_WITH_MS.)
+	const most =
+		next?.kind === "fly" && !("pid" in next.to)
+			? Math.min(UP_WITH_MS, Math.max(GATHER_MS, has * UP_WITH_SHARE))
+			: GATHER_MS;
+	return Math.min(most, Math.max(GRIP_MS, has));
 };
 const GRIP_FLOOR_MS = 50;
 // TAKEN INTO HIS HANDS - up off his dribble, off the floor, out of a move -
@@ -13239,7 +13269,7 @@ const nearStep = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
 const nearNow = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
 	const { pid } = tr;
 	const bare = withWay(tl, bareAtStep(tl, tr, h).st, h);
-	if (!bare.shown) {
+	if (!bare.shown || bare.moved) {
 		return bare;
 	}
 	// (One copy of him, as he is bare kept: the rest set on it.)
@@ -13386,6 +13416,13 @@ const plainNow = (
 	// (See playerAt.)
 	bare = false,
 ): PlayerState => {
+	// (Moving by himself: see mover/men.ts.)
+	const self = bare ? 0 : selfShare(tl, pid, t);
+	const alone = self >= 1 ? byHimself(tl, pid, t) : undefined;
+	if (alone) {
+		const off = apartAt(tl, tl.tracks.get(pid)!, t);
+		return off ? leantOff(alone, off) : alone;
+	}
 	// (Nobody else's yet: what follows is put on him as it is worked out, not
 	// all of him made over again for each of it.)
 	const st = playerAt(tl, pid, t, bare);
@@ -13591,14 +13628,16 @@ const plainNow = (
 	}
 	// (Real movement on him, as staged - see moves/: up and down as the
 	// captured man went, not as his stride's picture has him.)
-	const mv = st.shown
-		? movedAt(
-				(tl as CourtTimeline & { moves?: Moves }).moves,
-				libraryNow(),
-				pid,
-				t,
-			)
-		: undefined;
+	const mv = !st.shown
+		? undefined
+		: self > 0
+			? himselfOn(tl, st, t)
+			: movedAt(
+					(tl as CourtTimeline & { moves?: Moves }).moves,
+					libraryNow(),
+					pid,
+					t,
+				);
 	if (mv) {
 		// (His eyes where they were, on the ball or the way he goes:
 		// his head turned back for his shoulders turned as the captured
@@ -13618,6 +13657,156 @@ const plainNow = (
 	}
 	return st;
 };
+// MOVING BY HIMSELF (see mover/men.ts): a man without the ball, the network's all
+// through, but for his eyes - on the ball, as anybody's are - and what he says
+// with an arm. (Nothing else of him worked out: his steps, his arms and how he
+// carries himself are all in it.)
+const NO_SEG = { keys: [], plants: [] } as unknown as Moved["seg"];
+const NOT_OFF = { x: 0, y: 0, yaw: 0 };
+const movedSelf = (j: Float32Array, w: number): Moved => ({
+	j,
+	w,
+	seg: NO_SEG,
+	lib: [],
+	k: 0,
+	off: NOT_OFF,
+});
+const himselfOn = (
+	tl: CourtTimeline,
+	st: PlayerState,
+	t: number,
+): Moved | undefined => {
+	const me = selfAt(tl, st.pid, t, st);
+	return me && movedSelf(me.j, me.w);
+};
+const selfShare = (tl: CourtTimeline, pid: number, t: number): number =>
+	plain || staging || making ? 0 : shareOf(tl, pid, t);
+const selfNow = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): PlayerState | undefined =>
+	selfShare(tl, pid, t) >= 1 ? byHimself(tl, pid, t) : undefined;
+// (The men on the floor with anything to keep their hands off: not one moving
+// by himself - his arms are a real man's, never through his own body - with
+// nobody within ALONE feet of him.)
+const ALONE = 4.2;
+export const standingNear = (tl: CourtTimeline, t: number) => {
+	const all = standingAt(tl, t);
+	return all.filter(
+		(p) =>
+			all.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < ALONE) ||
+			selfShare(tl, p.pid, t) < 1,
+	);
+};
+const byHimself = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): PlayerState | undefined => {
+	const tr = tl.tracks.get(pid)!;
+	const g = tr.arms[lastT0(tr.arms, t)];
+	if (g && t < g.t1 + ARM_AFTER) {
+		return undefined;
+	}
+	const me = selfAt(tl, pid, t);
+	if (!me) {
+		return undefined;
+	}
+	const { x, y, yaw, j } = me;
+	const moving = spotAt(tr, t).moving;
+	const look = lookToward(tl, t, me, yaw, tr) + trunkOf(j).twist;
+	return {
+		pid,
+		team: tr.team,
+		shown: true,
+		x,
+		y,
+		z: 0,
+		yaw,
+		anim: moving ? "jog" : "ready",
+		phase: 0,
+		moving,
+		look: Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look)),
+		moved: movedSelf(j, 1),
+	};
+};
+// (An arm on its way back down.)
+const ARM_AFTER = 400;
+const offSpans = new WeakMap<CourtTimeline, (readonly [number, number])[]>();
+const bodyFor = (tl: CourtTimeline, pid: number): Body =>
+	ownBody(tl.gaits?.get(pid)?.inches ?? 78);
+const TURNS_IN = [40, 200, 360] as const;
+const GAME: Game = {
+	spot: (tr, t) => spotAt(tr, t),
+	// (The way he has meant to face over the moments before: a man takes some
+	// time to come round to it, his own way.)
+	yaw: (tl, tr, t) => {
+		let x = 0;
+		let y = 0;
+		for (const back of TURNS_IN) {
+			const at = Math.floor((t - back) / TURN_STEP) * TURN_STEP;
+			const yaw = targetOnBeat(tl, tr, at);
+			x += Math.cos(yaw);
+			y += Math.sin(yaw);
+		}
+		return Math.atan2(y, x);
+	},
+	ball: (tl, t) => ballSpot(tl, t),
+	off: (tl) => {
+		let on = offSpans.get(tl);
+		if (!on) {
+			on = [
+				...deadSpansOf(tl).map(([a, b]) => [a, b] as const),
+				...shownFast(tl),
+				...(tl.jumps ?? []).map(([a, tip]) => [a, tip + TIPPED_MS] as const),
+			].sort((a, b) => a[0] - b[0]);
+			offSpans.set(tl, on);
+		}
+		return on;
+	},
+	him: (tl, pid, t) => {
+		const st = plainNow(tl, pid, t, true);
+		if (!st.shown) {
+			return undefined;
+		}
+		const b = bodyFor(tl, pid);
+		return {
+			sk: armsDrawn(st, b, poseOf(st)),
+			on: (p) => bodyPoint(st, p),
+			down: [st.feet?.[0].down ?? true, st.feet?.[1].down ?? true],
+			ankle: b.ankleH,
+			leg: b.thigh + b.shin,
+		};
+	},
+	apart: (tl, tr, t) => {
+		const me = spotAt(tr, t);
+		let d = Infinity;
+		for (const o of tl.tracks.values()) {
+			if (o.pid >= 0 && o.pid !== tr.pid && shownAt(tl, o.pid, t)) {
+				const s = spotAt(o, t);
+				d = Math.min(d, (s.x - me.x) ** 2 + (s.y - me.y) ** 2);
+			}
+		}
+		return Math.sqrt(d);
+	},
+	leg: (tl, pid) => {
+		const b = bodyFor(tl, pid);
+		return b.thigh + b.shin;
+	},
+	hoopX: 41.75,
+};
+// The men on the floor made ahead, a little at a time: over the next step of
+// the game's - or, just cut to, all there is of them then.
+export const selvesAhead = (
+	tl: CourtTimeline,
+	pids: readonly number[],
+	t: number,
+	cut = false,
+): (() => void)[] =>
+	moverAhead(GAME, tl, pids, t, cut).map((bit) => () => {
+		inOnePicture(bit);
+	});
 
 // HIS FEET, STEP BY STEP (the new possession sim's men - see
 // possession/footsteps.ts): planned a stretch at a time - all his time on
@@ -21222,7 +21411,11 @@ const openAtStep = (tl: CourtTimeline, tr: Track, t: number): Open => {
 	const steps = perTrack(openSteps, tr);
 	let o = steps.get(t);
 	if (!o) {
-		o = { st: playerAt(tl, tr.pid, t, true) };
+		// (Moving by himself, that is him: nothing of the game's own of him is
+		// worked out for the men round him.)
+		o = {
+			st: selfNow(tl, tr.pid, t) ?? playerAt(tl, tr.pid, t, true),
+		};
 		keepIn(steps, t, o, STEPS_KEPT);
 	}
 	return o;
@@ -21712,9 +21905,10 @@ const bareAtStep = (tl: CourtTimeline, tr: Track, t: number): Bare => {
 	if (!b) {
 		const open = openAtStep(tl, tr, t);
 		b = { st: open.st, open };
-		const rooms = open.st.shown
-			? roomsFor(tl, tr, t, open.st, open.st.from)
-			: undefined;
+		const rooms =
+			open.st.shown && !open.st.moved
+				? roomsFor(tl, tr, t, open.st, open.st.from)
+				: undefined;
 		if (rooms) {
 			b.st = { ...open.st };
 			roomed(b.st, rooms);
@@ -22184,7 +22378,7 @@ export const nextStepAhead = (
 			inOnePicture(() => {
 				for (const pid of pids) {
 					const tr = tl.tracks.get(pid);
-					if (tr) {
+					if (tr && selfShare(tl, pid, g) < 1) {
 						tuckAt(tl, tr, g);
 						roomAt(tl, tr, g);
 						keepAt(tl, pid, g);
@@ -26180,6 +26374,9 @@ const poseOfState = (st: PlayerState): Posed => {
 const leantPose = (q: Posed, off: readonly [number, number]): Posed => {
 	q.pitch += off[0];
 	q.roll += off[1];
+	if (q.moved) {
+		q.moved = { ...q.moved, tip: off };
+	}
 	return q;
 };
 const poseMoved = (st: PlayerState): Posed => {

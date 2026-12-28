@@ -15,6 +15,12 @@ import {
 	under,
 } from "./gridironSolids.ts";
 import { sticksKey, sticksMesh, type Sticks } from "./gridironSticks.ts";
+import {
+	type Things,
+	thingsKey,
+	thingsMesh,
+	thingsSeen,
+} from "./gridironThings.ts";
 import { BENCHES, NET_OFF, NET_W, netX, sidelineOf } from "./sideline.ts";
 
 // WHAT STANDS ON THE SIDELINES (the men on them, see gridironSideline.ts):
@@ -292,7 +298,12 @@ void main() {
 }`;
 
 export type GridironGear = {
-	draw: (cam: Camera, view?: Float32Array, poles?: Sticks) => boolean;
+	draw: (
+		cam: Camera,
+		view?: Float32Array,
+		poles?: Sticks,
+		things?: Things,
+	) => boolean;
 };
 export const makeGear = (
 	gl: WebGL2RenderingContext,
@@ -335,24 +346,39 @@ export const makeGear = (
 	};
 	const still = loaded();
 	still.load(gearMesh(colors), gl.STATIC_DRAW);
-	// (The chain crew's, made again only as any of it is somewhere else.)
-	const carried = loaded();
-	let carriedAs = "";
+	// (What goes about the field, made again only as any of it is somewhere
+	// else.)
+	const moving = <T>(keyOf: (of: T) => string, meshOf: (of: T) => Mesh) => {
+		const { on, load } = loaded();
+		let as = "";
+		return (of: T | undefined) => {
+			if (of === undefined) {
+				return [];
+			}
+			const now = keyOf(of);
+			if (now !== as) {
+				load(meshOf(of), gl.DYNAMIC_DRAW);
+				as = now;
+			}
+			return on.solid > 0 ? [on] : [];
+		};
+	};
+	const polesOn = moving(sticksKey, sticksMesh);
+	const thingsOn = moving(thingsKey, thingsMesh);
 	return {
-		draw: (cam, view = bowlMatrix(cam), poles) => {
+		draw: (cam, view = bowlMatrix(cam), poles, things) => {
 			const pr = soon();
 			if (!pr) {
 				return false;
 			}
-			const as = poles ? sticksKey(poles) : carriedAs;
-			if (poles && as !== carriedAs) {
-				carried.load(sticksMesh(poles), gl.DYNAMIC_DRAW);
-				carriedAs = as;
-			}
+			const all = [
+				still.on,
+				...polesOn(poles),
+				...thingsOn(things && thingsSeen(things, cam)),
+			];
 			gl.useProgram(pr.p);
 			gl.uniformMatrix4fv(pr.u("uView"), false, view);
 			gl.uniform3f(pr.u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
-			const all = poles ? [still.on, carried.on] : [still.on];
 			for (const { vao, solid } of all) {
 				gl.bindVertexArray(vao);
 				gl.drawElements(gl.TRIANGLES, solid, gl.UNSIGNED_SHORT, 0);

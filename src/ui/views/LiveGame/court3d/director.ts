@@ -1809,6 +1809,24 @@ const BLOCK_CARRY = 4;
 const FINISH_FRONT = 1;
 // ...and at least this far (feet) out from the middle of it.
 const FINISH_OUT = 2.2;
+// HOW FAR OUT HE LAYS IT IN FROM (feet from the middle of the rim, the nearest,
+// a quarter of them, half, three quarters, and nearly the farthest): where the
+// game has the shot, if it says - each is an NBA one's place, and he is this
+// much farther in as it goes (LAID_IN: so ours come out theirs) - or else one of
+// these. NBA men (1,493 layups off a drive, a run or a cut, 2026-27) let one go
+// in three from 4 ft out and more, still coming; ours every one 2.4 to 3.4 ft
+// out, whatever the game said, and from 4 to 8 ft there were only floaters and
+// hooks. He gathers it this far (feet) short of there, at the least.
+const LAYS_FROM = [FINISH_OUT, 2.4, 3.1, 4.4, 6.1] as const;
+const LAID_IN = 0.7;
+const LAST_STRIDE = 2.5;
+// (And so long at his pace, s, as he goes up.)
+const CARRIES_ON = 0.3;
+const laysFrom = (u: number): number => {
+	const q = u * (LAYS_FROM.length - 1);
+	const k = Math.min(LAYS_FROM.length - 2, Math.floor(q));
+	return LAYS_FROM[k]! + (LAYS_FROM[k + 1]! - LAYS_FROM[k]!) * (q - k);
+};
 // And let go from there, the ball goes up this far (feet) over the rim,
 // and down onto it.
 const LAYUP_LOFT = 1;
@@ -21340,6 +21358,14 @@ class Director {
 		// carry) - not right under the rim, pulled up there and gone up from
 		// a standstill.
 		const slam = close && dunkFinish;
+		// (Where he lays it in from: see LAYS_FROM.)
+		const laidFrom = at
+			? Math.max(FINISH_OUT, dist(at, rim) - LAID_IN)
+			: laysFrom(hash01(shooter, t));
+		const gathersAt = Math.max(
+			gatherRadius(slam),
+			slam ? 0 : laidFrom + LAST_STRIDE,
+		);
 		const drive = this.track(shooter)?.moves.at(-1);
 		// (When it is in his hands from, if it is: a pass to him still in
 		// the air as he gets there, he takes it as it comes, not before.)
@@ -21360,7 +21386,7 @@ class Director {
 			const la = dist(drive.from, drive.to);
 			const near = dist(drive.to, rim);
 			const ms = drive.t1 - drive.t0;
-			const trim = Math.min(gatherRadius(slam) - near, la * 0.5);
+			const trim = Math.min(gathersAt - near, la * 0.5);
 			const gatherRun =
 				ms > 0 && la >= 4 && dist(drive.from, rim) - near >= 2 && trim > 0.3
 					? gatherOnRun(ms, la, trim, inHands - drive.t0, drive.anim)
@@ -22156,9 +22182,23 @@ class Director {
 				// finish off the block, from the stride out his move took him.)
 				const out = floater
 					? 5.5
-					: zone === "lowPost"
+					: postMove !== undefined
 						? POST_FINISH_OUT
-						: 2.4 + 0.7 * hash01(shooter, gather);
+						: at
+							? laidFrom
+							: // (Gathered nearer than that, on in as far as his pace
+								// carries him.)
+								Math.min(
+									laidFrom,
+									Math.max(
+										FINISH_OUT,
+										len -
+											Math.min(
+												LAST_STRIDE,
+												this.paceInto(shooter, gather) * CARRIES_ON,
+											),
+									),
+								);
 				const step = Math.max(
 					0,
 					Math.min(floater ? 1.4 : LAYUP_STRIDE, len - out),
@@ -22219,7 +22259,9 @@ class Director {
 				const travel = finishTravel(
 					Math.min(
 						floater ? FLOAT_AIR : reverse ? REVERSE_AIR : LAYUP_AIR,
-						rise / up,
+						// (Up to it as he loads, and on at it: with no more than a
+						// step to go, no quicker in the air than off the floor.)
+						rise / (up + Math.max(0, tOff - gather - 40) / 2000),
 					),
 					after,
 					room,
