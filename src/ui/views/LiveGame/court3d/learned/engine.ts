@@ -145,7 +145,13 @@ import {
 	type PostWork,
 } from "./postUp.ts";
 import { shotCatchLog } from "./shotCatch.ts";
-import { ownCatchRank, RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
+import {
+	ownCatchFar,
+	type OwnRated,
+	ownRate,
+	RIM_CATCH_W,
+	rimCatchRank,
+} from "./rimCatch.ts";
 import {
 	LINE_FROM,
 	LINE_TO,
@@ -1310,6 +1316,8 @@ export type LearnedResult = {
 	// He steps back for it (the game says so: shotKinds.ts) - his own work, in or
 	// not, and one of theirs is his way to it (shotRuns.ts).
 	stepsBack?: true;
+	// (What the man who shoots it is rated, for his own touch - rimCatch.ts.)
+	rated?: OwnRated;
 	// A post-up, thrown to him for it (postUp.ts).
 	post?: true;
 	// Missed, the mate who comes down with it (index into men): where he is as
@@ -3780,7 +3788,7 @@ export const playLearned = (
 		DQ![Math.min(DQ!.length - 1, Math.max(0, Math.round(tau * 10) - 1))]!;
 	// (Nearer than the nearest twentieth of NBA men: under 0, as a share of
 	// it - he keeps his own nearness, not sent back out to theirs. See
-	// rimCatch.ts OWN_CATCH_RANK.)
+	// rimCatch.ts ownCatchFar.)
 	const below = (cfg.ownCatch ?? 1) !== 0;
 	const rankOf = (tau: number, dist: number): number => {
 		const row = driveRow(tau);
@@ -3889,7 +3897,7 @@ export const playLearned = (
 	// pass, the planner's way and jumpHold.ts, as before. Infinity: he keeps
 	// it from the start; -1: no word.
 	let ownL = -1;
-	// (Where his last catch for it is: OWN_CATCH_RANK, its own stream.)
+	// (Where his last catch for it is: rimCatch.ts ownCatchFar, its own stream.)
 	const ownCatchRng = rngOf((seed ^ 0x7f4a7c15) >>> 0);
 	// (Holding it first - holds.ts: the man it starts with and his mates, the
 	// tallest first, where each stands, and when the play begins, tenths before
@@ -3986,7 +3994,8 @@ export const playLearned = (
 					lastF,
 					lg,
 					cornerThree(spot[0], spot[1], RIM_X, RIM_Y),
-					shotRate(patience[shooter]!, alone ? "alone" : "miss", kind, PT[1]),
+					shotRate(patience[shooter]!, alone ? "alone" : "miss", kind, PT[1]) *
+						(jumper ? 1 : ownRate(r.rated)),
 					r.stepsBack,
 				);
 				ownL = lastF + pickFrom(lg, ownRng);
@@ -5019,11 +5028,11 @@ export const playLearned = (
 		// catching theirs that long before such a shot, drawn - see
 		// rimCatch.ts.)
 		const rimW = cfg.rimCatchW ?? RIM_CATCH_W;
-		// (And his last catch before his own touch at the rim: as far out as
-		// NBA ones caught theirs, that long before - OWN_CATCH_RANK.)
+		// (And his last catch before his own touch, in the lane: as far out as
+		// NBA men rated as he is caught theirs, that long before - ownCatchFar.)
 		const ownAt =
 			j === shooter &&
-			rimShot &&
+			!jumper &&
 			Number.isFinite(ownL) &&
 			ownL >= 0 &&
 			below &&
@@ -5031,10 +5040,13 @@ export const playLearned = (
 		const rimAt =
 			timed && rimW > 0 && DQ && DQ.length > 0
 				? rankAt(Math.max(0, rem - dtf) / 10, rimCatchRank(rng.next()))
-				: ownAt && rimW > 0 && DQ && DQ.length > 0
-					? rankAt(
+				: ownAt && rimW > 0
+					? ownCatchFar(
 							Math.max(0, rem - dtf) / 10,
-							ownCatchRank(ownCatchRng.next()),
+							rimShot,
+							r.made === true,
+							ownCatchRng.next(),
+							r.rated,
 						)
 					: undefined;
 		// (His nearest other mate as it comes - not the passer - as each is

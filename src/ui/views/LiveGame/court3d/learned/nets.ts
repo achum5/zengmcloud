@@ -176,7 +176,7 @@ export type Settings = {
 	// unsaid, 0 off.)
 	jumpHold?: number;
 	// (The rim shooter's own touch caught as far out as NBA ones caught
-	// theirs - rimCatch.ts OWN_CATCH_RANK; on if unsaid, 0 off. With it, a
+	// theirs - rimCatch.ts ownCatchFar; on if unsaid, 0 off. With it, a
 	// man nearer his spot than the nearest NBA one keeps his own nearness
 	// - engine.ts rankOf - not sent back out to theirs.)
 	ownCatch?: number;

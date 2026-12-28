@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2417,
+		date: "2026-12-28",
+		text: "3D games: big men score inside the way big men do. They post up and back their man down, catch it near the lane and go in, or run to the rim for it, and far less often dribble it all the way up the floor to dunk. How often each comes depends on a player's ratings.",
+	},
+	{
 		n: 2416,
 		date: "2026-12-28",
 		text: "Plays opened in 3D from the play-by-play, the shot chart or a highlight now start before the shot instead of after it, and wait until you can see them. In Game Flow you can step to any play, watch it right there, or press Start here to open the 3D replay from that spot.",

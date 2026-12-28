@@ -173,6 +173,22 @@ const ALIKE_PART = 0.35;
 // (Late with it counts too, by this much of how late: he is in a hurry.)
 const LATE = 0.5;
 
+// WHO HE IS. A big man running the floor is thrown it by the rim and goes right
+// up, a guard out on the wing and takes it in: of those quick twos off a mate's
+// pass, half of the men rated 63 and up in height had it from inside 7 ft, .8 s
+// before they shot it, of those under 45 from inside 19 ft, 1.4 s before (558 of
+// them, each with his BBGM ratings that season). By the root of how far out, by
+// how long before, sd .97 about it: so much nearer a rating point. Each of
+// theirs counts for him as much more or less as a man of his height is found
+// there.
+const TALL = { at: 3.55, had: 1.07, sd: 0.97, hgt: -0.031, usual: 52 };
+const likeHim = (c: AheadCatch, hgt: number): number => {
+	const more = TALL.hgt * (hgt - TALL.usual);
+	const off =
+		Math.sqrt(c.out) - TALL.at - TALL.had * Math.log(Math.max(0.1, c.had));
+	return Math.exp((more * (off - more / 2)) / (TALL.sd * TALL.sd));
+};
+
 // Where he gets it, for a shot of this `kind`, `u`, 0 to 1: which of theirs.
 // `late`: how long after he is to be up with it (ms) he would be, brought up to
 // where it is thrown from first; `due`: how long after the ball was won he is to
@@ -189,6 +205,8 @@ export const aheadCatch = (
 	late: (c: AheadCatch) => number,
 	due: number,
 	ball: number,
+	// (His height rating, if known.)
+	hgt?: number,
 ): AheadCatch => {
 	const ahead = CAUGHT[kind].filter((c) => c.from <= ball);
 	const all = (ahead.length > 0 ? ahead : CAUGHT[kind]).map((c) => {
@@ -206,5 +224,16 @@ export const aheadCatch = (
 		Math.max(ALIKE, Math.round(fit.length * ALIKE_PART)),
 	);
 	fit.sort((a, b) => a.off - b.off);
-	return fit[Math.min(n - 1, Math.floor(u * n))]!.c;
+	if (hgt === undefined || kind === "three") {
+		return fit[Math.min(n - 1, Math.floor(u * n))]!.c;
+	}
+	const odds = fit.slice(0, n).map((a) => likeHim(a.c, hgt));
+	let left = u * odds.reduce((a, b) => a + b, 0);
+	for (const [k, w] of odds.entries()) {
+		left -= w;
+		if (left < 0) {
+			return fit[k]!.c;
+		}
+	}
+	return fit[n - 1]!.c;
 };

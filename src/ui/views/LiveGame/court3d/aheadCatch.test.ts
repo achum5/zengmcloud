@@ -67,3 +67,12 @@ test("never farther off the middle than he is out", () => {
 		expect(c.wide).toBeLessThanOrEqual(c.out);
 	}
 });
+
+test("a big man is thrown it nearer the rim than a guard, and either now and then the other's way", () => {
+	const far = (hgt: number) =>
+		DRAWS.map((u) => aheadCatch("rim", u, () => 0, 5500, 90, hgt).out);
+	const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
+	expect(mean(far(72))).toBeLessThan(mean(far(30)) - 4);
+	expect(Math.max(...far(72))).toBeGreaterThan(18);
+	expect(Math.min(...far(30))).toBeLessThan(8);
+});
