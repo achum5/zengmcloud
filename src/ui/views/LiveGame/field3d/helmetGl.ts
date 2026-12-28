@@ -3,7 +3,7 @@ import { compileSoon, type Prog } from "../court3d/gpu/gl.ts";
 import type { HeadDrawn } from "../court3d/gpu/heads3d.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "../court3d/gpu/men.ts";
 import { REAL_CLOTH, REAL_LEATHER, REAL_LIT } from "../court3d/meshGl.ts";
-import { HEAD_OF } from "../court3d/meshOcclude.ts";
+import { HAND_OF, HEAD_OF } from "../court3d/meshOcclude.ts";
 import { seenPx } from "../court3d/resolution.ts";
 import { parseColor } from "./color.ts";
 import { capLods, type HelmetItem } from "./helmetCap.ts";
@@ -91,6 +91,7 @@ uniform vec3 uMid;
 uniform mat3 uTurn;
 uniform float uWide;
 uniform int uShade;
+uniform int uOf;
 out vec3 vN;
 out vec3 vP;
 flat out int vOf;
@@ -101,7 +102,7 @@ void main() {
 	vec3 p = uMid + uTurn * (vP * vec3(uWide, 1.0, 1.0));
 	vN = uTurn * (aNor * vec3(1.0 / uWide, 1.0, 1.0));
 	vOf = int(aOf.x + 0.5);
-	vShade = uShade == 1 ? manShade(p, normalize(vN), ${HEAD_OF}) : vec2(1.0);
+	vShade = uShade == 1 ? manShade(p, normalize(vN), uOf) : vec2(1.0);
 	float lit = aOf.y / 255.0;
 	vShade *= vec2(lit, smoothstep(0.1, 0.62, lit));
 	float c = cos(uAt.w);
@@ -359,7 +360,8 @@ export const helmetsDraw = (
 	const pick = helmetLods(heads, d, coarse ? PHONE_HELMETS : Infinity);
 	const shields: (() => void)[] = [];
 	for (const [i, head] of heads.entries()) {
-		const { at, pose, see } = head;
+		const { at, see, off } = head;
+		const pose = off ?? head.pose;
 		const fit = head.own!.helmet!;
 		const lod = h.lods[pick[i]!]!;
 		const place = () => {
@@ -369,6 +371,7 @@ export const helmetsDraw = (
 			gl.uniformMatrix3fv(u("uSee"), false, see);
 			gl.uniform4fv(u("uLamps"), head.lit);
 			gl.uniform1i(u("uMRow"), head.row);
+			gl.uniform1i(u("uOf"), off ? (head.offHand ? HAND_OF[1] : 0) : HEAD_OF);
 			gl.uniform1f(u("uWide"), wideOf(d, fit.fat));
 			gl.bindVertexArray(lod.vao);
 		};

@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2332,
+		n: 2333,
 		date: "2026-12-27",
 		text: "Players without the ball in 3D games now run around corners at speed the way NBA players do, curling and bending their runs. Before, they ran in straight lines and often stopped dead to go back the other way.",
+	},
+	{
+		n: 2332,
+		date: "2026-12-27",
+		text: "The Pantheon now fits on the screen: on a computer all five levels show at once, where the faces were far too big before. On a phone it is much shorter too.",
 	},
 	{
 		n: 2331,

@@ -199,6 +199,7 @@ import {
 	deepDrawable,
 	headsFineLetGo,
 	headsOnto,
+	offPose,
 	PHONE_HEADS,
 	headsCloseIn,
 	type HeadDrawn,
@@ -1867,6 +1868,10 @@ export const prepGpu = (
 								...(man.look.champCap ? { cap: man.look.champCap } : {}),
 								...(man.face && { face: man.face.face }),
 								...(man.look.own && { own: man.look.own }),
+								...(man.st.offHead && {
+									off: offPose(man.st.offHead, man.face?.pose ?? man.head),
+									offHand: man.st.offHead.hand,
+								}),
 							},
 						]
 					: [];

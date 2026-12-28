@@ -72,7 +72,9 @@ import {
 import type { ShoeArt } from "../shoeArt.ts";
 import { wearDrop, wearsDraw, type WearsGl, wearsOnto } from "./headWear.ts";
 import { HEAD_OF } from "../meshOcclude.ts";
+import type { OffHead } from "../evaluate.ts";
 import type { OwnFit } from "../ownKit.ts";
+import type { V3 } from "../poses.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import {
 	attrib,
@@ -155,6 +157,50 @@ export const headPose = (
 	out.set([l.f * S, l.s * S, l.u * S], 3);
 	out.set([-a.f * S, -a.s * S, -a.u * S], 6);
 	out.set([f.f * S, f.s * S, f.u * S], 9);
+};
+
+// WHERE WHAT GOES ON HIS HEAD IS, OFF IT (see evaluate.ts OffHead), as that
+// has it: as big as it is on his head, held as `pose`.
+export const offPose = (
+	{ by, at, down: d, out: o, far = 1 }: OffHead,
+	pose: Float32Array,
+): Float32Array => {
+	const S = Math.hypot(pose[9]!, pose[10]!, pose[11]!);
+	// (Across his face from the way it is down and out of it: his left, as he
+	// has it on.)
+	const x = {
+		f: o.s * d.u - o.u * d.s,
+		s: o.u * d.f - o.f * d.u,
+		u: o.f * d.s - o.s * d.f,
+	};
+	const off = (k: keyof V3) =>
+		at[k] - S * (by[0] * x[k] + by[1] * d[k] + by[2] * o[k]);
+	const there = Float32Array.of(
+		off("f"),
+		off("s"),
+		off("u"),
+		x.f * S,
+		x.s * S,
+		x.u * S,
+		d.f * S,
+		d.s * S,
+		d.u * S,
+		o.f * S,
+		o.s * S,
+		o.u * S,
+	);
+	if (far < 1) {
+		for (let i = 0; i < 12; i++) {
+			there[i] = pose[i]! + (there[i]! - pose[i]!) * far;
+		}
+		for (let i = 3; i < 12; i += 3) {
+			const k = S / (Math.hypot(there[i]!, there[i + 1]!, there[i + 2]!) || 1);
+			for (let j = 0; j < 3; j++) {
+				there[i + j]! *= k;
+			}
+		}
+	}
+	return there;
 };
 
 // Which of his head's meshes (see headGeo.ts HEAD_CELLS: the finest first)
@@ -2226,8 +2272,12 @@ export type HeadDrawn = {
 	cap?: HeadDeep["cap"];
 	// The marks on his headband (see gearMarks.ts).
 	marks?: ShoeArt;
-	// His sport's own uniform, what goes on his head with it (see ownKit.ts).
+	// His sport's own uniform, what goes on his head with it (see ownKit.ts) -
+	// and where that is, as `pose`, off his head (see offPose), in his hand
+	// (`offHand`) or not.
 	own?: OwnFit;
+	off?: Float32Array;
+	offHand?: OffHead["hand"];
 };
 const capOf = (head: HeadDrawn) => head.cap ?? head.deep.cap;
 // (Which of his meshes so big round a head is drawn with: one made small has
@@ -2644,7 +2694,12 @@ export const headsDeepDraw = (
 		ownOne(own, k, "uHeat", head.heat);
 		ownPut(own, k, "uRig", head.face ?? rigAtRest(head.deep.rig));
 		ownInt(own, k, "uMRow", head.row);
-		ownInt(own, k, "uCap", capOf(head) || head.own?.helmet ? 1 : 0);
+		ownInt(
+			own,
+			k,
+			"uCap",
+			capOf(head) || (head.own?.helmet && !head.off) ? 1 : 0,
+		);
 		draws.push({
 			k,
 			vao: lod.vao,
