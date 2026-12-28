@@ -395,6 +395,7 @@ export class SyncEngineV2 {
 	// the room is mid-sim. Nothing is wrong; the caller uses it to say so rather
 	// than reporting a connection problem.
 	private heldForSim = false;
+	private saidHeld: string | undefined;
 	// This device stamped the room busy and has not cleared it yet; and a
 	// count of marks and clears, so a retried clear knows it is stale.
 	private busyMarked = false;
@@ -3731,15 +3732,21 @@ export class SyncEngineV2 {
 		) {
 			const pendingCount = await this.pendingUploadCount();
 			if (pendingCount > 0) {
-				this.heldForSim = true;
 				// Who holds it, and for how much longer if nobody clears it: an
 				// overlong hold reads as a lease that ran out rather than a
-				// clear.
-				syncDebugLog("v2:publish-held-for-sim", {
-					pending: pendingCount,
-					holder: this.authority?.holderName,
-					busyForMs: Math.round((this.authority?.busyUntil ?? 0) - Date.now()),
-				});
+				// clear. (Said once for a hold, not at every kick: the log keeps
+				// only so many lines.)
+				const { holderName: holder, busyUntil = 0 } = this.authority ?? {};
+				const hold = `${holder} ${busyUntil} ${pendingCount}`;
+				if (!this.heldForSim || this.saidHeld !== hold) {
+					this.saidHeld = hold;
+					syncDebugLog("v2:publish-held-for-sim", {
+						pending: pendingCount,
+						holder,
+						busyForMs: Math.round(busyUntil - Date.now()),
+					});
+				}
+				this.heldForSim = true;
 			}
 			return false;
 		}

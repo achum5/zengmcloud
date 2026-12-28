@@ -450,6 +450,7 @@ export const leagueFileRows = async function* (
 	);
 
 	const reader = stream.getReader();
+	let atEnd = false;
 	try {
 		while (true) {
 			const { done, value } = await readChunk(reader);
@@ -459,9 +460,12 @@ export const leagueFileRows = async function* (
 			yield* parser.write(value);
 		}
 		parser.end();
-	} catch (error) {
-		await reader.cancel(error).catch(() => {});
-		throw error;
+		atEnd = true;
+	} finally {
+		// (Something's wrong with it, or nobody wants the rest.)
+		if (!atEnd) {
+			await reader.cancel().catch(() => {});
+		}
 	}
 
 	if (keyBytes) {

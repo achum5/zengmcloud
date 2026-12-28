@@ -87,6 +87,11 @@ import {
 	leagueFileRows,
 } from "../core/league/leagueFileRows.ts";
 import { leagueFileStream } from "../core/league/leagueFileStream.ts";
+import type {
+	PickedPlayer,
+	PlayersFile,
+} from "../core/league/pickedPlayers.ts";
+import { getImportSeason } from "../../common/playerList.ts";
 import {
 	makeLeague,
 	removeUnfinishedLeagues,
@@ -4449,17 +4454,12 @@ const importPlayers = async ({
 	players,
 	watch,
 }: {
+	// (Those of a file have been read from it by now, see worker/index.ts.)
+	from?: PlayersFile;
+
 	includeStats: boolean;
 	leagueFileVersion: number | undefined;
-	players: {
-		p: any;
-		contractAmount: string;
-		contractExp: string;
-		draftYear: string;
-		season: number;
-		seasonOffset: number;
-		tid: number;
-	}[];
+	players: PickedPlayer[];
 
 	// 0 means don't add to watch list
 	watch: number;
@@ -4471,15 +4471,33 @@ const importPlayers = async ({
 		throw new Error("Invalid watch list");
 	}
 
-	for (const {
-		p,
-		contractAmount,
-		contractExp,
-		draftYear,
-		season,
-		seasonOffset,
-		tid,
-	} of players) {
+	// Before any of them is added: with one of them wrong, none are
+	for (const { draftYear, tid } of players) {
+		const year = Number.parseInt(draftYear);
+		if (
+			tid === PLAYER.UNDRAFTED &&
+			(Number.isNaN(year) ||
+				year < currentSeason ||
+				(currentPhase > PHASE.DRAFT && year === currentSeason))
+		) {
+			throw new Error("Invalid draft year");
+		}
+	}
+
+	for (const picked of players) {
+		if (!("p" in picked)) {
+			throw new Error("Should never happen");
+		}
+		const {
+			p,
+			contractAmount,
+			contractExp,
+			draftYear,
+			season,
+			seasonOffset,
+			tid,
+		} = picked;
+
 		const stats = (p.stats && includeStats ? p.stats : []) as any[];
 		for (const row of stats) {
 			// Not worth trying to match up tids - even with srID it's not the same league so those aren't actually the same teams
@@ -4548,14 +4566,8 @@ const importPlayers = async ({
 			(p2 as any).watch = watch;
 		}
 
-		// Only add injury if the season wasn't changed by the user. These variables copied from ImportPlayers init
-		const exportedSeason: number | undefined =
-			typeof p.exportedSeason === "number" ? p.exportedSeason : undefined;
-		const season2 =
-			(exportedSeason !== undefined
-				? p.exportedSeason
-				: p.ratings.at(-1).season) + seasonOffset;
-		if (season === season2) {
+		// Only add injury if the season wasn't changed by the user
+		if (season === getImportSeason(p) + seasonOffset) {
 			(p2 as any).injury = p.injury;
 		}
 
@@ -4586,13 +4598,6 @@ const importPlayers = async ({
 
 		if (tid === PLAYER.UNDRAFTED) {
 			const draftYearInt = Number.parseInt(draftYear);
-			if (
-				Number.isNaN(draftYearInt) ||
-				draftYearInt < currentSeason ||
-				(currentPhase > PHASE.DRAFT && draftYearInt === currentSeason)
-			) {
-				throw new Error("Invalid draft year");
-			}
 
 			const ratingsSeason = season - seasonOffset;
 			const ageAtDraft = ratingsSeason - p2.born.year;

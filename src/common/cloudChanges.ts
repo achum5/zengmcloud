@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2369,
+		date: "2026-12-28",
+		text: "3D: dunks don't all look alike any more. Players learned 18 more dunks from NBA film (off one foot or two, one hand or both, reverses, pumps, big swings, long hangs on the rim), and every dunk except alley-oops and 360s is now a mix of two real ones, one of them the player's own way of dunking.",
+	},
+	{
 		n: 2368,
 		date: "2026-12-28",
-		text: "3D: no two dunks look alike any more. Players learned 18 more dunks from NBA film (off one foot or two, one hand or both, reverses, pumps, big swings, long hangs on the rim), and every dunk is now a mix of two real ones, one of them the player's own way of dunking.",
+		text: "Import Players opens league files of any size now, on phones too. A big one used to run the page out of memory. It also opens the real-player roster files people share, which used to crash it.",
 	},
 	{
 		n: 2367,
