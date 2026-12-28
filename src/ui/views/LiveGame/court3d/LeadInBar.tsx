@@ -186,7 +186,17 @@ const fill = (
 							: row?.note) ?? ""
 				);
 			},
-		);
+		)
+		.replaceAll("{lately}", man?.lately?.label ?? "")
+		.replaceAll("{more}", man?.lately?.note ?? "")
+		.replaceAll(
+			"{figs}",
+			(man?.lately?.figs ?? []).map((g) => `${g.v} ${g.label}`).join(", "),
+		)
+		.replace(/{(fig|of)(\d)}/g, (_, what: "fig" | "of", n: string) => {
+			const g = man?.lately?.figs[Number(n)];
+			return (what === "fig" ? g?.v : g?.label) ?? "";
+		});
 	return out;
 };
 // A logo's or picture's `shadow`, written as a text's is ("x y blur color",
@@ -433,6 +443,12 @@ export const LeadInBar = ({
 					}
 					a.cancel();
 				}
+			} else {
+				// (Out of sight by now, or coming in again: nothing of its going
+				// left on it.)
+				for (const a of running) {
+					a.cancel();
+				}
 			}
 		};
 	}, [state, style]);
@@ -510,6 +526,11 @@ export const LeadInBar = ({
 			: p.align === "center"
 				? "center"
 				: "flex-start";
+
+	const there = (p: LeadInBarPiece) =>
+		p.needs === undefined ||
+		fill(p.needs, teamOf(p), { title, site, man: manOf(p), teams }).trim() !==
+			"";
 
 	const words = (p: LeadInBarPiece): ReactNode => {
 		const t = teamOf(p);
@@ -900,7 +921,9 @@ export const LeadInBar = ({
 			}}
 		>
 			{style.pieces.map((p, i) =>
-				!full || !!p.bleeds === (which === "bleeds") ? piece(p, i) : null,
+				there(p) && (!full || !!p.bleeds === (which === "bleeds"))
+					? piece(p, i)
+					: null,
 			)}
 		</div>
 	);

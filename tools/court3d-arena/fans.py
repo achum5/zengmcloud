@@ -1,3 +1,6 @@
+# (THE CROWD'S PICTURES ARE fansPeople.py'S NOW: this makes the plainer
+# people SET=courtside asks for, that tools/team-day/draft_people.py uses.)
+#
 # A TOOL, not part of the game: the crowd's pictures - real 3D people,
 # rendered by Cycles in Blender, for the fans in the bowl's seats (see
 # src/ui/views/LiveGame/court3d/bowlFans.ts, bowlGl.ts).

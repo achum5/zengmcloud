@@ -101,6 +101,10 @@ export type CourtSays =
 	// THE GAME STANDS STILL FOR MORE OF IT: played up to the end of what is
 	// staged of it, the next part not in yet - or on again.
 	| { k: "waits"; on: boolean }
+	// THE COURT HARDLY KEEPS UP (see far/aheadOfScreen.ts's makeLow), and what is
+	// staged of the game has so much more for it to show (ms of the picture's
+	// own time) - said every so often while it does; none: it keeps up.
+	| { k: "low"; left: number | undefined }
 	| { k: "tip"; on: boolean }
 	// The building's name up over it, before the opening tip (see scene.ts
 	// arenaNamedAt).

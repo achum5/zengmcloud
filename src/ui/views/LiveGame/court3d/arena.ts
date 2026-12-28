@@ -1972,7 +1972,7 @@ export const courtsideFor = (
 						staff === undefined
 							? [homeC[0]!, homeC[1]!]
 							: [teamColor(crew, 0, "#2d3a55"), teamColor(crew, 1, "#f2f2f0")],
-					hair: fanHair(realRng(), female, false),
+					hair: fanHair(realRng(), female, false, skin),
 					shoes: FAN_SHOES[Math.floor(realRng() * FAN_SHOES.length)]!,
 					cap: staff === undefined && realRng() < 0.09,
 					phone: holding === "phone",

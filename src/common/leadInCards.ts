@@ -1,6 +1,7 @@
 // THE LEAD-IN'S STORY CARDS: what a broadcast's pregame puts up about the
-// game while it is still coming - this season's meetings and all the ones
-// before, who is out, who leads them, how they come in. All of it the league's own numbers as they stood at the
+// game that's coming - how the two come in, this season's meetings and all the
+// ones before, where they stand, who is out, who leads them - whichever there
+// is most to say about first. All of it the league's own numbers as they stood at the
 // tip (the worker's leadInStories.ts - a live game is watched after it was
 // played, so nothing of it, or of its day, gets in), and every word on them
 // a fixed label or a number: no writing about the game.
@@ -43,12 +44,22 @@ export type StoryMeeting = {
 // figures going in and what they are of ("This season" - none: who he is),
 // each with its place among everybody's.
 export type StarRow = { label: string; v: string; rank?: number };
+// WHAT HE HAS DONE LATELY, under his name as he warms up: whatever of his is
+// worth the most saying - back from injury, his last game, his last few,
+// his others against these - `label` what it is, a figure each of it, and one
+// more thing about him.
+export type StarLately = {
+	label: string;
+	figs: { v: string; label: string }[];
+	note?: string;
+};
 export type StarLine = {
 	tid: number;
 	pid: number;
 	name: string;
 	label?: string;
 	rows: StarRow[];
+	lately?: StarLately;
 };
 
 export type LeadInStoryData = {
@@ -66,10 +77,26 @@ export type LeadInStoryData = {
 	playoffs?: boolean;
 };
 
-// WHAT A CARD SHOWS, in one of two shapes every skin draws: side by side,
+// A CONFERENCE AS IT STOOD (the worker's gamecast.standings), best first.
+export type StoryStandings = {
+	name: string;
+	teams: {
+		tid: number;
+		rank: number;
+		region: string;
+		name: string;
+		won: number;
+		lost: number;
+		tied: number;
+		gb: number;
+	}[];
+};
+
+// WHAT A CARD SHOWS, in one of the shapes every skin draws: side by side,
 // a row at a time (`compare`: a figure each side, a label between, the one
-// ahead lit, a bar under them sharing it out); or each side's own list
-// (`lists`).
+// ahead lit, a bar under them sharing it out); each side's own list
+// (`lists`); a line a side along the foot of the picture (`facts`); or the
+// table (`table`), the two of them in it lit.
 export type CardRow = {
 	label: string;
 	v: [string, string];
@@ -88,7 +115,20 @@ export type CardLine = {
 	mark?: "W" | "L";
 	pid?: number;
 };
-export type LeadInCardId = "series" | "injuries" | "leaders" | "form";
+export type CardPlace = {
+	rank: number;
+	name: string;
+	wl: string;
+	gb: string;
+	side?: 0 | 1;
+};
+export type LeadInCardId =
+	| "facts"
+	| "series"
+	| "standings"
+	| "injuries"
+	| "leaders"
+	| "form";
 export type LeadInCard = {
 	id: LeadInCardId;
 	title: string;
@@ -101,10 +141,11 @@ export type LeadInCard = {
 } & (
 	| { shape: "compare"; rows: CardRow[] }
 	| { shape: "lists"; lists: [CardLine[], CardLine[]]; empty?: string }
+	| { shape: "facts"; facts: [string[], string[]] }
+	| { shape: "table"; places: CardPlace[] }
 );
-
-// The order they're put up in.
-const ORDER: LeadInCardId[] = ["series", "injuries", "leaders", "form"];
+// A card and how much there is to say with it: the most goes up first.
+type Made = { card: LeadInCard; worth: number } | undefined;
 
 const one = (n: number) => n.toFixed(1);
 const wl = (w: number, l: number, t = 0) =>
@@ -128,7 +169,7 @@ export const leadLine = (
 const seriesCard = (
 	data: LeadInStoryData,
 	names: readonly [string, string],
-): LeadInCard | undefined => {
+): Made => {
 	const met = data.meetings;
 	const w = met.filter((m) => m.pts[0] > m.pts[1]).length;
 	const l = met.filter((m) => m.pts[1] > m.pts[0]).length;
@@ -155,7 +196,7 @@ const seriesCard = (
 	if (met.length === 0 && foot.length === 0) {
 		return undefined;
 	}
-	return {
+	const card: LeadInCard = {
 		id: "series",
 		shape: "compare",
 		title: data.playoffs ? "The Series" : "Season Series",
@@ -176,14 +217,16 @@ const seriesCard = (
 		})),
 		...(foot.length > 0 ? { foot } : {}),
 	};
+	return {
+		card,
+		worth: data.playoffs ? 100 : met.length > 0 ? 50 + 4 * met.length : 25,
+	};
 };
 
 // (A long list cut to what a card has room for.)
 const MAX_LINES = 5;
 
-const injuriesCard = (
-	sides: readonly [StorySide, StorySide],
-): LeadInCard | undefined => {
+const injuriesCard = (sides: readonly [StorySide, StorySide]): Made => {
 	const lists = sides.map((s) =>
 		(s.out ?? []).slice(0, MAX_LINES).map((o): CardLine => ({
 			main: o.name,
@@ -198,12 +241,19 @@ const injuriesCard = (
 	if (lists[0].length + lists[1].length === 0) {
 		return undefined;
 	}
+	// (One of a side's leaders out is the first thing said of the game.)
+	const led = sides.some((s) =>
+		s.out?.some((o) => s.leaders?.some((l) => l.pid === o.pid)),
+	);
 	return {
-		id: "injuries",
-		shape: "lists",
-		title: "Injury Report",
-		lists,
-		empty: "No injuries",
+		card: {
+			id: "injuries",
+			shape: "lists",
+			title: "Injury Report",
+			lists,
+			empty: "No injuries",
+		},
+		worth: led ? 85 : 30 + 4 * (lists[0].length + lists[1].length),
 	};
 };
 
@@ -211,7 +261,7 @@ const CATS = { pts: "Points", trb: "Rebounds", ast: "Assists" } as const;
 const leadersCard = (
 	sides: readonly [StorySide, StorySide],
 	playoffs: boolean,
-): LeadInCard | undefined => {
+): Made => {
 	const lists = sides.map((s) =>
 		(s.leaders ?? []).map((l): CardLine => ({
 			main: l.name,
@@ -224,20 +274,21 @@ const leadersCard = (
 		return undefined;
 	}
 	return {
-		id: "leaders",
-		shape: "lists",
-		title: "Team Leaders",
-		sub: playoffs ? "Playoffs, per game" : "Per game",
-		lists,
+		card: {
+			id: "leaders",
+			shape: "lists",
+			title: "Team Leaders",
+			sub: playoffs ? "Playoffs, per game" : "Per game",
+			lists,
+		},
+		worth: 28,
 	};
 };
 
 const streakWords = (n: number | undefined) =>
 	!n ? undefined : n > 0 ? `Won ${n}` : `Lost ${-n}`;
 
-const formCard = (
-	sides: readonly [StorySide, StorySide],
-): LeadInCard | undefined => {
+const formCard = (sides: readonly [StorySide, StorySide]): Made => {
 	const lists = sides.map((s) =>
 		(s.recent ?? []).slice(0, MAX_LINES).map((g): CardLine => ({
 			main: `${g.home ? "vs" : "at"} ${g.opp}`,
@@ -260,28 +311,123 @@ const formCard = (
 			.filter(Boolean)
 			.join(" · ") || undefined;
 	return {
-		id: "form",
-		shape: "lists",
-		title: "Last 5 Games",
-		heads: [head(sides[0], "on the road"), head(sides[1], "at home")],
-		lists,
+		card: {
+			id: "form",
+			shape: "lists",
+			title: "Last 5 Games",
+			heads: [head(sides[0], "on the road"), head(sides[1], "at home")],
+			lists,
+		},
+		worth: 27,
 	};
 };
 
-// THE CARDS, in the order they go up: those there's something to show on.
+// HOW THEY COME IN, a line a side: a streak, a record at home or on the road
+// far from even, the last game it played.
+const STREAK_LEAST = 3;
+const PLACE_LEAST = 6;
+const PLACE_FAR = 0.25;
+const factsCard = (sides: readonly [StorySide, StorySide]): Made => {
+	let worth = 0;
+	const facts = sides.map((s, side) => {
+		const out: string[] = [];
+		const n = Math.abs(s.streak ?? 0);
+		if (n >= STREAK_LEAST) {
+			out.push(`${s.streak! > 0 ? "Won" : "Lost"} ${n} straight`);
+			worth = Math.max(worth, 34 + 6 * n);
+		}
+		const [w, l] = s.place ?? [0, 0];
+		if (w + l >= PLACE_LEAST && Math.abs(w / (w + l) - 0.5) >= PLACE_FAR) {
+			out.push(`${wl(w, l)} ${side === 1 ? "at home" : "on the road"}`);
+			worth = Math.max(worth, 48);
+		}
+		const last = s.recent?.[0];
+		if (out.length < 2 && last && last.pts[0] !== last.pts[1]) {
+			out.push(
+				`Last game: ${last.pts[0] > last.pts[1] ? "beat" : "lost to"} ${last.opp} ${Math.max(...last.pts)}-${Math.min(...last.pts)}`,
+			);
+		}
+		return out;
+	}) as [string[], string[]];
+	return worth > 0
+		? {
+				card: { id: "facts", shape: "facts", title: "Coming In", facts },
+				worth,
+			}
+		: undefined;
+};
+
+// WHERE THEY STAND: the two of them in one conference, and those round them.
+const TABLE_ROWS = 6;
+const TABLE_LEAST = 10;
+const standingsCard = (
+	sides: readonly [StorySide, StorySide],
+	standings: readonly StoryStandings[] | undefined,
+): Made => {
+	const both = standings?.find((c) =>
+		sides.every((s) => c.teams.some((t) => t.tid === s.tid)),
+	);
+	if (!both) {
+		return undefined;
+	}
+	const { teams } = both;
+	const at = sides.map((s) => teams.findIndex((t) => t.tid === s.tid));
+	const [top, low] = [Math.min(...at), Math.max(...at)];
+	const gp = (k: number) => teams[k]!.won + teams[k]!.lost + teams[k]!.tied;
+	if (gp(top) < TABLE_LEAST || low - top >= TABLE_ROWS) {
+		return undefined;
+	}
+	// (From the top, if the lower of them is that high up; else down to it,
+	// one more under it.)
+	const from =
+		low < TABLE_ROWS
+			? 0
+			: Math.max(
+					0,
+					Math.min(top, low + 2 - TABLE_ROWS, teams.length - TABLE_ROWS),
+				);
+	return {
+		card: {
+			id: "standings",
+			shape: "table",
+			title: `${both.name} Standings`,
+			places: teams.slice(from, from + TABLE_ROWS).map((t) => {
+				const side = sides.findIndex((s) => s.tid === t.tid);
+				return {
+					rank: t.rank,
+					name: t.region || t.name,
+					wl: wl(t.won, t.lost, t.tied),
+					gb: t.gb === 0 ? "-" : String(t.gb),
+					...(side >= 0 ? { side: side as 0 | 1 } : {}),
+				};
+			}),
+		},
+		worth: (low - top <= 2 ? 62 : 44) - (top < 4 ? 0 : 12),
+	};
+};
+
+// THE CARDS there's something to show on, those with the most to say first.
 // `names`: each side's name as the cards write it ("Celtics", "Duke").
+// (`standings`: a pro game's. In the playoffs neither those nor how the two
+// came in over the regular season.)
 export const leadInCardsOf = (
 	data: LeadInStoryData | undefined,
 	names: readonly [string, string],
+	standings?: readonly StoryStandings[],
 ): LeadInCard[] => {
 	if (!data) {
 		return [];
 	}
-	const made: Record<LeadInCardId, LeadInCard | undefined> = {
-		series: seriesCard(data, names),
-		injuries: injuriesCard(data.sides),
-		leaders: leadersCard(data.sides, !!data.playoffs),
-		form: formCard(data.sides),
-	};
-	return ORDER.flatMap((id) => (made[id] ? [made[id]] : []));
+	const { sides, playoffs } = data;
+	return [
+		seriesCard(data, names),
+		playoffs ? undefined : factsCard(sides),
+		playoffs ? undefined : standingsCard(sides, standings),
+		injuriesCard(sides),
+		leadersCard(sides, !!playoffs),
+		formCard(sides),
+	]
+		.flatMap((m) => (m ? [m] : []))
+		.sort((a, b) => b.worth - a.worth)
+		.map((m) => m.card);
 };

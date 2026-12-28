@@ -1,5 +1,9 @@
 import { isSchoolTid } from "../../common/college.ts";
-import type { StarLine, StarRow } from "../../common/leadInCards.ts";
+import type {
+	StarLately,
+	StarLine,
+	StarRow,
+} from "../../common/leadInCards.ts";
 import type { Game, Player } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
 import { helpers } from "../util/index.ts";
@@ -126,6 +130,125 @@ export const averagesOf = (
 	return [...MAIN, fourth].map(row);
 };
 
+// WHAT HE HAS DONE LATELY (see StarLately): his games this season before
+// this one, latest first - `sat`: how many his team has played since the last
+// of them - and which stretch of them says the most of him.
+export type HisGame = Omit<Sum, "gp"> & {
+	opp: number;
+	home: boolean;
+	playoffs: boolean;
+};
+const SAT_LEAST = 3;
+const BIG = 30;
+const FEW = 5;
+const FEW_OF = 10;
+const HOT = 4;
+const doubles = (p: HisGame) =>
+	[p.pts, p.trb, p.ast, p.stl, p.blk].filter((v) => v >= 10).length;
+const figsOf = (men: readonly HisGame[]): StarLately["figs"] => {
+	const n = men.length;
+	const total = (k: keyof Omit<Sum, "gp">) =>
+		men.reduce((sum, p) => sum + p[k], 0);
+	const each = (k: keyof Omit<Sum, "gp">) =>
+		n === 1 ? String(total(k)) : (total(k) / n).toFixed(1);
+	const [fg, fga, tp, tpa] = [
+		total("fg"),
+		total("fga"),
+		total("tp"),
+		total("tpa"),
+	];
+	return [
+		{ v: each("pts"), label: "PTS" },
+		{ v: each("trb"), label: "REB" },
+		{ v: each("ast"), label: "AST" },
+		...(n === 1
+			? tp >= 4
+				? [{ v: `${tp}/${tpa}`, label: "3PT" }]
+				: [{ v: `${fg}/${fga}`, label: "FG" }]
+			: fga > 0
+				? [{ v: `${Math.round((100 * fg) / fga)}%`, label: "FG" }]
+				: []),
+	];
+};
+// (One more thing: a run of high games, his best of the season, how many of
+// a kind he has had.)
+const noteOf = (all: readonly HisGame[]): string | undefined => {
+	const run = (least: number) => {
+		const k = all.findIndex((p) => p.pts < least);
+		return k < 0 ? all.length : k;
+	};
+	for (const [pts, least] of [
+		[40, 2],
+		[30, 3],
+		[20, 5],
+	] as const) {
+		if (run(pts) >= least) {
+			return `${pts}+ points in ${run(pts)} straight games`;
+		}
+	}
+	const count = (is: (p: HisGame) => boolean) => all.filter(is).length;
+	for (const [what, n, least] of [
+		["40-point games", count((p) => p.pts >= 40), 3],
+		["triple-doubles", count((p) => doubles(p) >= 3), 3],
+		["30-point games", count((p) => p.pts >= 30), 6],
+		["double-doubles", count((p) => doubles(p) >= 2), 10],
+	] as const) {
+		if (n >= least) {
+			return `${n} ${what} this season`;
+		}
+	}
+	return undefined;
+};
+export const latelyOf = (
+	all: readonly HisGame[],
+	sat: number,
+	opp: number,
+	abbrevOf: (tid: number) => string | undefined,
+): StarLately | undefined => {
+	const last = all[0];
+	if (!last) {
+		return undefined;
+	}
+	const note = noteOf(all);
+	const line = (
+		label: string,
+		of: readonly HisGame[],
+		more = note,
+	): StarLately => ({
+		label,
+		figs: figsOf(of),
+		...(more ? { note: more } : {}),
+	});
+	if (sat >= SAT_LEAST) {
+		return line("This season", all, `Returns after missing ${sat} games`);
+	}
+	const mean = (of: readonly HisGame[]) =>
+		of.reduce((sum, p) => sum + p.pts, 0) / of.length;
+	const most = Math.max(...all.map((p) => p.pts));
+	const where = abbrevOf(last.opp);
+	if (last.pts >= BIG || doubles(last) >= 3) {
+		return line(
+			where ? `Last game ${last.home ? "vs" : "at"} ${where}` : "Last game",
+			[last],
+			doubles(last) >= 3
+				? "Triple-double"
+				: all.length >= FEW && last.pts === most
+					? "Season high"
+					: note,
+		);
+	}
+	const few = all.slice(0, FEW);
+	if (all.length >= FEW_OF && mean(few) >= mean(all) + HOT) {
+		return line(`Last ${FEW} games`, few);
+	}
+	const them = all.filter((p) => p.opp === opp);
+	const their = abbrevOf(opp);
+	if (them.length > 0 && their) {
+		return line(`vs ${their} this season`, them);
+	}
+	return all.length >= FEW_OF ? line(`Last ${FEW} games`, few) : undefined;
+};
+
 const bioOf = (p: Known, season: number, school: boolean): StarRow[] => {
 	const inches = Math.round(p.hgt);
 	const { round, pick, year } = p.draft;
@@ -155,6 +278,7 @@ export const starsOf = (
 	known: (pid: number) => Known | undefined,
 	// Everybody's games are among `played`, to place him among them.
 	ranked: boolean,
+	abbrevOf: (tid: number) => string | undefined = () => undefined,
 ): [StarLine | undefined, StarLine | undefined] => {
 	const sums = [new Map<number, Sum>(), new Map<number, Sum>()] as const;
 	// (Among the men of his level: the pros, or the schools.)
@@ -180,6 +304,48 @@ export const starsOf = (
 			}
 		}
 	}
+	// (His team's games so far, latest first.)
+	const gamesOf = (tid: number) =>
+		played
+			.filter(
+				(gm) =>
+					gm.gid !== game.gid &&
+					before(gm, game) &&
+					gm.teams.some((t) => t.tid === tid),
+			)
+			.sort((a, b) => (before(a, b) ? 1 : -1));
+	const hisLately = (
+		t: Played["teams"][number],
+		pid: number,
+	): StarLately | undefined => {
+		const all: HisGame[] = [];
+		let sat = 0;
+		for (const gm of gamesOf(t.tid)) {
+			const us = gm.teams[0].tid === t.tid ? 0 : 1;
+			const p: any = gm.teams[us].players?.find((m: any) => m.pid === pid);
+			if ((p?.min ?? 0) > 0) {
+				const s = none();
+				add(s, p, 1);
+				all.push({
+					...s,
+					opp: gm.teams[us === 0 ? 1 : 0].tid,
+					home: us === 0,
+					playoffs: !!gm.playoffs,
+				});
+			} else if (all.length === 0) {
+				sat += 1;
+			}
+		}
+		// (In the playoffs, theirs alone once he has played there.)
+		const theirs = game.playoffs ? all.filter((p) => p.playoffs) : [];
+		const them = game.teams.find((o) => o.tid !== t.tid);
+		return latelyOf(
+			theirs.length > 0 ? theirs : all,
+			sat,
+			them?.tid ?? -1,
+			abbrevOf,
+		);
+	};
 	const one = (t: Played["teams"][number]): StarLine | undefined => {
 		const men = t.players ?? [];
 		const five = men.filter((p) => p.gs > 0);
@@ -200,12 +366,14 @@ export const starsOf = (
 			return undefined;
 		}
 		const { pid } = star;
+		const lately = hisLately(t, pid);
 		const line = (label: string | undefined, rows: StarRow[]): StarLine => ({
 			tid: t.tid,
 			pid,
 			name: star.name ?? "",
 			...(label ? { label } : {}),
 			rows,
+			...(lately ? { lately } : {}),
 		});
 		for (const k of game.playoffs ? ([1, 0] as const) : ([0] as const)) {
 			const s = sums[k].get(pid);
@@ -242,6 +410,7 @@ export const starsGoingIn = async (
 	game: Game,
 	played: readonly Played[],
 	ranked: boolean,
+	abbrevOf: (tid: number) => string | undefined,
 ) => {
 	const known = new Map<number, Known>();
 	for (const t of game.teams) {
@@ -252,5 +421,5 @@ export const starsGoingIn = async (
 			}
 		}
 	}
-	return starsOf(game, played, (pid) => known.get(pid), ranked);
+	return starsOf(game, played, (pid) => known.get(pid), ranked, abbrevOf);
 };

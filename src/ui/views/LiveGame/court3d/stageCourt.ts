@@ -135,6 +135,35 @@ const SECOND_WHY: Record<LostMate, string> = {
 	down: "was put down",
 };
 
+// THE PICTURE HARDLY KEEPS UP (see the wall's `low`): what is staged of its
+// game has so much more to show, as last said by the court (`left`; ms, the
+// picture's own time) - how much of that there still is. None: it keeps up.
+const LOW_FOR_MS = 1500;
+let lowSaid: { at: number; left: number } | undefined;
+export const pictureLow = (left: number | undefined) => {
+	lowSaid = left === undefined ? undefined : { at: performance.now(), left };
+};
+const pictureLeft = (): number => {
+	const on = lowSaid ? performance.now() - lowSaid.at : Infinity;
+	return on < LOW_FOR_MS ? lowSaid!.left - on : 0;
+};
+// So much of it, for its builder to give way to it (see stager.ts GIVES WAY):
+// playing out what is laid out, a part is in every second or two - laying out,
+// there is all the rest of that to do first, a fresh builder started, and as
+// much again.
+const GIVE_LEFT_MS = { played: 15_000, laid: 30_000 };
+const GAVE_WAY_SAID_MS = 10_000;
+let gaveWayAt = -Infinity;
+const gaveWay = () => {
+	const now = performance.now();
+	if (now - gaveWayAt > GAVE_WAY_SAID_MS) {
+		gaveWayAt = now;
+		logLine(
+			`staging: gives way to the picture, ${(pictureLeft() / 1000).toFixed(0)} s of it in hand`,
+		);
+	}
+};
+
 const SHORT_IDLE_MS = 50;
 const staged = makeStagerPool<StageInput, Staged>(
 	{
@@ -189,6 +218,13 @@ const staged = makeStagerPool<StageInput, Staged>(
 			},
 		},
 		moreInTurn: () => partsToAsk(),
+		givesWay: (which) => {
+			const gives = pictureLeft() > GIVE_LEFT_MS[which];
+			if (gives) {
+				gaveWay();
+			}
+			return gives;
+		},
 		turned: (n, ms) => {
 			logLine(
 				`staging: ${n} part${n === 1 ? "" : "s"} laid out in ${(ms / 1000).toFixed(1)} s, played out by a fresh builder now`,
@@ -276,6 +312,8 @@ export type StagingWatch = {
 // urgent as what the picture is about to run out of.
 // `whole`: all there is of it built before its picture is up, and nothing
 // beside it (see stageFirst, STRIDES AHEAD).
+// `seen`: whether anybody is to be seen in part `k` any closer than run through
+// - if not, it is only laid out (see director.ts's ROUGH).
 export type Wants = {
 	at: number;
 	held?: boolean;
@@ -284,6 +322,7 @@ export type Wants = {
 	hand?: (k: number) => number;
 	soon?: boolean;
 	whole?: boolean;
+	seen?: (k: number) => boolean;
 };
 const SOON_HAND = 1;
 
@@ -434,7 +473,8 @@ export const gameComing = (): (() => void) => {
 // made ready on warm-ups, shown for a tenth of a second, then cut to the game
 // with all the game's own pictures still to send to the card: a third of a
 // second stood still, and the start a second or two longer. Alex's iPhone,
-// 2026-12-23.) The parts after it, once the start is over.
+// 2026-12-23.) The parts after it, once the start is over - but for those the
+// league's clock is in before long.
 //
 // What the game's watchers want staged now: the part the first of them is
 // in - and whether any of their pages' own start is still under way. With
@@ -478,6 +518,12 @@ const wantsOf = (
 		whole,
 	};
 };
+// Whether part `k` is to be staged to be seen: by any who want it, or nobody
+// having said.
+const toBeSeen = (st: Staging, k: number): boolean => {
+	const all = wantedBy(st);
+	return k === 0 || all.length === 0 || all.some((w) => w.seen?.(k) ?? true);
+};
 // The part to stage next, of `n`, the game so far parts `first` to `last`
 // (none staged: `last` < `first`) - `fresh`, a game staged afresh from it,
 // what was staged let go of. Undefined: none wanted yet. Null: all staged.
@@ -496,8 +542,18 @@ const nextPart = (
 	if (want !== undefined && (want < first || want > last + 1)) {
 		return { k: want, fresh: true };
 	}
+	// (One only laid out wanted to be seen after all, from here on - the reel
+	// off, or another one: from the part it is in, those staged whole read back
+	// from this device.)
+	if (want !== undefined) {
+		for (const k of st.rough) {
+			if (k >= want && k <= last && toBeSeen(st, k)) {
+				return { k: want, fresh: true };
+			}
+		}
+	}
 	if (last + 1 >= n) {
-		return first === 0 ? null : undefined;
+		return first === 0 && st.rough.size === 0 ? null : undefined;
 	}
 	// (Nor on from its first while that is under way - but for a picture stood
 	// still for it.)
@@ -643,6 +699,8 @@ type Staging = {
 	// A whole game's: its parts, each saved on this device as it comes in
 	// (see letGoOnceSaved).
 	saves?: readonly CourtPart[];
+	// Which of its parts are only laid out (see Wants' `seen`).
+	rough: Set<number>;
 	// (What was let go of of it being read back: see readBack.)
 	readingBack?: Promise<void>;
 };
@@ -815,6 +873,7 @@ const lighten = (tl: Staged) => {
 	delete tl.tires;
 	delete tl.gaits;
 };
+const roughOf = (game: SavedGame): SavedGame => ({ ...game, rough: true });
 const oneThreadHasIt = (st: Staging, sofar: Staged) =>
 	!st.off && st.sofar === sofar && st.watching.size === 1;
 export const handedOver = async (sofar: Staged): Promise<void> => {
@@ -860,7 +919,7 @@ const readBack = async (st: Staging) => {
 		roomForStarts(part);
 		if (had.starts) {
 			withStarts(part, had.starts as Starts);
-		} else {
+		} else if (!part.rough) {
 			leftAhead(st, part, as.game, as.part);
 		}
 		lightened.delete(part);
@@ -989,7 +1048,16 @@ const letGoOnceSaved = (st: Staging) => {
 	const unwatched = () => !st.off && kept === st && st.watching.size === 0;
 	void once(st, () => !unwatched() || (st.done && st.asked.size === 0)).then(
 		async () => {
-			if (!unwatched() || !(await allSaved(savedGameOf(key, st.gid), parts))) {
+			const game = savedGameOf(key, st.gid);
+			const isRough = (_: CourtPart, k: number) => st.rough.has(k);
+			if (
+				!unwatched() ||
+				!(await allSaved(
+					game,
+					parts.filter((part, k) => !isRough(part, k)),
+				)) ||
+				!(await allSaved(roughOf(game), parts.filter(isRough)))
+			) {
 				return;
 			}
 			if (unwatched()) {
@@ -1173,23 +1241,31 @@ const run = async (
 			k > (wantsOf(st).at ?? Infinity) &&
 			wantsOf(st).whole &&
 			pairedHere();
+		// (Nobody to be seen in it: see Wants' `seen`.)
+		const rough = paced && k !== undefined && !toBeSeen(st, k);
+		const savedRough = saved && roughOf(saved);
 		// SAVED ON THIS DEVICE (see savedParts.ts): read back, no worker.
 		if (saved && step === full.step) {
 			const from = performance.now();
 			reading += 1;
-			const had = await savedPart(saved, part);
+			let as = saved;
+			let had = await savedPart(as, part);
+			if (!had && rough) {
+				as = savedRough!;
+				had = await savedPart(as, part);
+			}
 			reading -= 1;
 			// (A clip waits for its strides: not without them.)
 			if (had && !st.off && (had.starts || !only)) {
 				const tl = had.tl as Staged;
-				savedAs.set(tl, { game: saved, part, ok: Promise.resolve(true) });
+				savedAs.set(tl, { game: as, part, ok: Promise.resolve(true) });
 				sizedAs(tl, had.bytes);
 				roomForStarts(tl);
 				const s = had.starts as Starts | undefined;
 				if (s) {
 					sizedAs(s, had.startsBytes);
 					withStarts(tl, s);
-				} else {
+				} else if (!tl.rough) {
 					leftAhead(st, tl, saved, part);
 				}
 				if (had.goOn && !only) {
@@ -1236,7 +1312,8 @@ const run = async (
 					last,
 					...(only || onPage ? {} : { handOn: true }),
 					...(goOn ? { goOn } : {}),
-					...(unstrided ? { unstrided: true } : {}),
+					...(unstrided || rough ? { unstrided: true } : {}),
+					...(rough ? { rough: true } : {}),
 				},
 				(s) => {
 					told(s as Starts | undefined);
@@ -1332,7 +1409,8 @@ const run = async (
 		// (Saved as the worker sent it, before anything here touches it: see
 		// savedParts.ts. Staged the plain way, after a worker died twice, it
 		// is another game: not saved.)
-		const keep = save && step === full.step ? saved : undefined;
+		const keep =
+			save && step === full.step ? (rough ? savedRough : saved) : undefined;
 		if (keep) {
 			savedAs.set(tl, {
 				game: keep,
@@ -1354,7 +1432,7 @@ const run = async (
 						? ", its period gone through from the start to get to it"
 						: "";
 		logLine(
-			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${how}${packed > 0 ? `, ${packed} runs packed` : ""}${sizeCarried(tl) > 0 ? `, ${(sizeCarried(tl) / 2 ** 20).toFixed(1)} MB as sent` : ""}`,
+			`${rough ? "laid out only" : "staged"} part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${how}${packed > 0 ? `, ${packed} runs packed` : ""}${sizeCarried(tl) > 0 ? `, ${(sizeCarried(tl) / 2 ** 20).toFixed(1)} MB as sent` : ""}`,
 		);
 		tellAlong(st, part);
 		// Its strides, once they are in - or not to be had from its builder,
@@ -1373,10 +1451,10 @@ const run = async (
 					as.ok = Promise.all(both).then((oks) => oks.every(Boolean));
 				}
 				withStarts(got, s);
-			} else {
+			} else if (!rough) {
 				leftAhead(st, got, keep, part);
 			}
-			if (!unstrided) {
+			if (!unstrided && !rough) {
 				logLine(
 					`part ${n}: strides ${s ? "in" : "not to be had"} ${((performance.now() - done) / 1000).toFixed(1)} s on`,
 				);
@@ -1466,6 +1544,16 @@ const run = async (
 			`staging ${parts.length} parts at once, ${staged.most()} at a time`,
 		);
 	}
+	// (Whether the clock is in the next part within a part's time, its page's own
+	// start still under way: looked for on this device, once.)
+	let lookedFor = -1;
+	const clockSoon = () =>
+		last >= first &&
+		last + 1 < parts.length &&
+		last + 1 !== lookedFor &&
+		wantsOf(st).held &&
+		last + 1 <= wantsOf(st).through &&
+		wantedBy(st).some((w) => (w.hand?.(last + 1) ?? Infinity) < 1);
 	for (;;) {
 		if (st.off) {
 			throw abandoned();
@@ -1483,6 +1571,20 @@ const run = async (
 				const at = Math.min(wantsOf(st).at ?? 0, parts.length - 1);
 				if (await allSaved(saved, [parts[at]!])) {
 					next = { k: at, fresh: true };
+				}
+				if (st.off) {
+					throw abandoned();
+				}
+			}
+			// (Nor its next, on the league's clock and soon in it: the clock goes
+			// on meanwhile, and the picture is made ready on what will be on as it
+			// comes up. Alex's iPhone, 2026-12-28: read back only once the start was
+			// over, it was made ready on nothing, then cut to a play it had never
+			// seen.)
+			if (next === undefined && clockSoon() && saved) {
+				lookedFor = last + 1;
+				if (await allSaved(saved, [parts[last + 1]!])) {
+					next = { k: last + 1, fresh: false };
 				}
 				if (st.off) {
 					throw abandoned();
@@ -1516,6 +1618,7 @@ const run = async (
 						st,
 						() =>
 							nextPart(st, first, last, parts.length) !== undefined ||
+							clockSoon() ||
 							about() !== was,
 					);
 				} finally {
@@ -1577,6 +1680,10 @@ const run = async (
 		if (st.off) {
 			throw abandoned();
 		}
+		// (Somebody to be seen in it, since it was asked for: again, whole.)
+		if (tl.rough && toBeSeen(st, k)) {
+			continue;
+		}
 		// A clip from a period's first moments: the period before it staged
 		// too, and the clip's on the end of it - the game played on into it,
 		// as it was (see CLIP_LEAD_IN).
@@ -1601,11 +1708,15 @@ const run = async (
 		const again = fresh && last >= first;
 		if (fresh) {
 			first = k;
+			st.rough.clear();
 			if (again) {
 				st.sofar = undefined;
 				st.ahead = st.ahead.filter((x) => x.tl === tl);
 				id = ++stagings;
 			}
+		}
+		if (tl.rough) {
+			st.rough.add(k);
 		}
 		last = k;
 		st.from = first;
@@ -1642,7 +1753,8 @@ const run = async (
 			told = true;
 			firstIn(sofar);
 		}
-		if (final) {
+		// (Any of it only laid out: gone on with if that is wanted whole.)
+		if (final && st.rough.size === 0) {
 			return;
 		}
 	}
@@ -1718,6 +1830,7 @@ const begin = (
 		leadIn: false,
 		ahead: [],
 		bytes: 0,
+		rough: new Set(),
 		...(start ? { start } : {}),
 	};
 	let settled = false;

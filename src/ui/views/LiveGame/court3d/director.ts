@@ -44892,13 +44892,63 @@ export type StageInput = CourtInput & {
 	// Its men's strides not to be worked out where it is staged, after it: the
 	// page's to do (see starts.ts's startsBy).
 	unstrided?: boolean;
+	// Nobody to be seen any closer in it than run through (see ROUGH).
+	rough?: boolean;
 };
 // (Everything worked out for its men by the beat kept while it is: see
 // beatGrid.ts.)
-export const compileStaged = ({ part, last, ...input }: StageInput): Staged =>
+export const compileStaged = ({
+	part,
+	last,
+	rough,
+	...input
+}: StageInput): Staged =>
 	keepingAll(() =>
-		part ? compileCourtPart(input, part, last ?? true) : compileCourt(input),
+		part
+			? rough
+				? compileRough(input, part, last ?? true)
+				: compileCourtPart(input, part, last ?? true)
+			: compileCourt(input),
 	);
+// ROUGH: only laid out (see THE TWO HALVES OF A STAGING, below). What a reel of
+// the key plays leaves out is run through a hundred times as fast as it was
+// played, and all that is drawn of it is where everybody is and who has the
+// ball (see lapse.ts): laid out, a piece has that, every line of it at the
+// very moment it is at played out. The rest - each man's hands, everybody kept
+// off everybody else, his strides - is most of what a piece takes to stage, and
+// two pieces in three of a two-minute reel's game had nobody to see it: built
+// all the same beside the picture, on a phone with no time to spare for it.
+const compileRough = (
+	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
+	part: CourtPart,
+	last: boolean,
+): Staged => {
+	const { tl, from, upTo, goneOn, handOn } = staging(input.players, () =>
+		laidHere(input, input.learned === true, itself, part, last),
+	);
+	return withEndsOf(tl, () => {
+		tl.joins = undefined;
+		delete tl.posts;
+		const own: Staged = copyOf(tl);
+		for (const [pid, tr] of own.tracks) {
+			own.tracks.set(pid, trackOf(tr));
+		}
+		if (upTo !== undefined) {
+			own.upTo = upTo;
+			if (from === undefined) {
+				own.opening = own.end;
+			}
+		}
+		if (goneOn !== undefined) {
+			own.goneOn = goneOn;
+		}
+		if (handOn) {
+			own.handOn = handOn;
+		}
+		own.rough = [part];
+		return own;
+	});
+};
 // THE TWO HALVES OF A STAGING. A piece LAID OUT: its lines gone through, each
 // trip played out, every man stepped through it (the director, and his
 // finish). Then PLAYED OUT: the learned floor's plays laid in it, the ball in
