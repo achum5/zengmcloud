@@ -113,17 +113,17 @@ import {
 	BOX_FROM,
 	BOX_LEAST,
 	boxOutsOf,
-	GLASS_FROM,
 	GLASS_LAST,
 	GLASS_LATEST,
-	GLASS_ON,
-	type GlassSide,
-	glassDraws,
-	type GlassHad,
-	glassRow,
-	glassWay,
 } from "../glass.ts";
-import { pairsOf, pairWay } from "../glassPair.ts";
+import {
+	GLASS_ON,
+	GLASS_TRIES,
+	type GlassMan,
+	type GlassShot,
+	glassGoes,
+	glassPairs,
+} from "../glassGoes.ts";
 import {
 	type Greet,
 	LET_UP_STEP,
@@ -4128,13 +4128,15 @@ type BoardGoer = {
 	from?: number;
 	act?: Act;
 };
-// (The ways to the glass he may as well have taken: the table's draws, how
-// deep and how far across, a third of the way apart.)
-const BOARD_DRAWS: (readonly [number, number])[] = [
-	1 / 2,
-	1 / 6,
-	5 / 6,
-].flatMap((u) => [1 / 2, 1 / 6, 5 / 6].map((w) => [u, w] as const));
+// (From this far out, ft, a shot is a jumper: the man on him goes out at it and on
+// past him, see flyBy.ts.)
+const JUMPER_FROM = 10;
+// (The ways to the glass he may as well have taken: his draws, the nearest in
+// first.)
+const BOARD_DRAWS: number[] = Array.from(
+	{ length: GLASS_TRIES },
+	(_, i) => (i + 0.5) / GLASS_TRIES,
+);
 
 // When the director has the man down with a board at `land` off with it, or
 // off without it (ms): his first run after that at more than WITH_PACE (ft/s)
@@ -5093,9 +5095,9 @@ export const spliceFloor = (
 		// each, as they are asked for - see whereAt.)
 		after: Pt[];
 	};
-	// THE GLASS, a jumper up (see glass.ts): from the release, each man not
+	// THE GLASS, a shot up (see glassGoes.ts): from the release, each man not
 	// in on the ball (the shooter, the man who gets it, a man after it, a
-	// man in on a turnover) where NBA men were from where he is, till it is
+	// man in on a turnover) as NBA men went from where he is, till it is
 	// had off the rim - and then eased back onto where the director has him.
 	const rim = { x: rimX(win.team), y: COURT_H / 2 };
 	const shot =
@@ -5125,22 +5127,12 @@ export const spliceFloor = (
 			},
 		};
 	};
-	// (Up at the rim: the nine to the glass, see below - and where the table
-	// has each, the ball at the rim at A. A jumper: theirs on their men, see
-	// glassPair.ts; a shot from in close, each by his own place.)
+	// (Up at the rim: the nine to the glass, see below.)
 	const shotFar = Math.hypot(win.at.x - rim.x, win.at.y - rim.y);
-	const far = shotA !== undefined && shotFar >= GLASS_FROM;
+	const far = shotA !== undefined && shotFar >= JUMPER_FROM;
 	const reads = readsAt(shotFar);
-	const sideOf = (tr: Track, p: Pt): GlassSide =>
-		tr.team === win.team
-			? 0
-			: Math.hypot(p.x - win.at.x, p.y - win.at.y) < GLASS_ON
-				? 2
-				: 1;
-	const drawsOf = (pid: number): readonly [number, number] => [
-		hash01(pid * 53 + 29, Math.round(R)),
-		hash01(pid * 59 + 31, Math.round(R)),
-	];
+	const drawOf = (pid: number): number =>
+		hash01(pid * 53 + 29, Math.round(R));
 	// THE MAN ON THE SHOOTER, on the way he was coming and on past him: see
 	// flyBy.ts. (Who: the one on a run out at him already, and the nearest of
 	// theirs to where it went up; and the way of each, once he has one.)
@@ -5180,22 +5172,30 @@ export const spliceFloor = (
 		}
 		return from;
 	};
-	// (Who has it after the shot, and when: see glassDraws.)
-	const hadBy = ((): GlassHad | undefined => {
+	// (Who has it after the shot, and when: see glassGoes.ts.)
+	const hadBy = ((): GlassShot["had"] => {
 		const had = tl.ball.find((b) => b.kind === "hold" && b.t0 > (shotA ?? R));
 		return had?.kind === "hold"
 			? { t: had.t0, ours: tl.tracks.get(had.pid)?.team === win.team }
 			: undefined;
 	})();
-	// (A man of theirs off the shooter on his own man, where he has him going
-	// - `man`: see glassPair.ts.)
+	// (All ten as it goes up, and each one's own man then.)
+	const glassMen: GlassMan[] = [];
+	for (const [k, pid] of shotA === undefined ? [] : pids.entries()) {
+		const tr = tl.tracks.get(pid);
+		if (tr) {
+			glassMen.push({ pid, ours: tr.team === win.team, ...startOf(k, tr) });
+		}
+	}
+	const glassPair = glassPairs(glassMen);
+	// (Where his own man is going: `man`.)
 	const glassOf = (
 		pid: number,
 		k: number,
 		tr: Track,
 		A2: number,
 		man: ((t: number) => Pt) | undefined,
-		[u, w] = drawsOf(pid),
+		u?: number,
 	): ((t: number) => Pt) => {
 		const { p, v } = startOf(k, tr);
 		if (flyers.has(pid)) {
@@ -5210,7 +5210,7 @@ export const spliceFloor = (
 					p,
 					v,
 					afterIt?.at ?? ((t) => (shooter ? runSpotOf(shooter, t) : win.at)),
-					u,
+					drawOf(pid),
 					pid === win.out?.pid ? win.out.run : undefined,
 				);
 			if (flyWay) {
@@ -5218,23 +5218,40 @@ export const spliceFloor = (
 				return flyWay;
 			}
 		}
-		const reb = levels?.(pid, "reb");
-		const goes = legs?.(pid, "loose");
+		const his = glassMen.find((m) => m.pid === glassPair.get(pid));
 		const from = (p: Pt, v: Pt): ((t: number) => Pt) => {
-			const side = sideOf(tr, p);
-			if (side === 1 && man) {
-				return pairWay(man, rim, p, v, R, A2, u, w, reb, goes);
-			}
-			const row = glassRow(side, shotFar);
-			const draws = glassDraws(row, p, v, rim, u, w, reb, R, A2, hadBy);
-			return glassWay(row, p, v, rim, draws, R, A2, goes);
+			const me: GlassMan = { pid, ours: tr.team === win.team, p, v };
+			return glassGoes(
+				{ rim, at: win.at, R, A: A2, made: win.made, had: hadBy },
+				glassMen.map((m) => (m.pid === pid ? me : m)),
+				me,
+				win.shooter,
+				his && {
+					at: his,
+					goes:
+						(his.pid === win.shooter ? afterIt?.at : man) ??
+						((t) => {
+							const s =
+								BOARD_COAST * (1 - Math.exp(-(t - R) / 1000 / BOARD_COAST));
+							return { x: his.p.x + his.v.x * s, y: his.p.y + his.v.y * s };
+						}),
+				},
+				u ?? drawOf(pid),
+				[
+					hash01(pid * 59 + 31, Math.round(R)),
+					hash01(pid * 67 + 37, Math.round(R)),
+					hash01(pid * 71 + 41, Math.round(R)),
+				],
+				u === undefined ? levels?.(pid, "reb") : undefined,
+				legs?.(pid, "loose"),
+			);
 		};
 		const way = from(p, v);
 		if (readsFrom(pid, k) === undefined) {
 			return way;
 		}
-		// (Going as he is by when it leaves the hand, having read it: NBA men's
-		// places in the tables are by how they were going then.)
+		// (Going as he is by when it leaves the hand, having read it: NBA men
+		// went on from how they were going then.)
 		const read = readIt((i) => way(R + i * STEP), p, v, reads);
 		const by = read.by.at(-1)!;
 		return from(
@@ -5249,23 +5266,10 @@ export const spliceFloor = (
 			Number(tl.tracks.get(b)?.team === win.team) -
 			Number(tl.tracks.get(a)?.team === win.team),
 	);
-	const manOf = (() => {
-		const os: { pid: number; p: Pt }[] = [];
-		const ds: { pid: number; p: Pt }[] = [];
-		if (far) {
-			for (const [k, pid] of order) {
-				const tr = tl.tracks.get(pid);
-				if (tr) {
-					(tr.team === win.team ? os : ds).push({ pid, p: startOf(k, tr).p });
-				}
-			}
-		}
-		const pairs = pairsOf(os, ds);
-		return (pid: number): number | undefined => {
-			const m = pairs.get(pid);
-			return m === win.shooter ? undefined : m;
-		};
-	})();
+	const manOf = (pid: number): number | undefined => {
+		const m = glassPair.get(pid);
+		return m === win.shooter ? undefined : m;
+	};
 	// THE SHOOTER, down from it and off as NBA ones went (see afterShot.ts):
 	// on through the air as he went up, then a way of his own from where he
 	// comes down. (Hung on the rim, or up in one that has no jump to it: the
@@ -5319,7 +5323,7 @@ export const spliceFloor = (
 			v,
 			rim,
 			down,
-			drawsOf(win.shooter)[0],
+			drawOf(win.shooter),
 			others,
 		);
 		return {
@@ -5384,7 +5388,7 @@ export const spliceFloor = (
 					const his = man === undefined ? undefined : ways.get(man);
 					return [
 						ways.get(bb.r)!,
-						...BOARD_DRAWS.map((uw) => glassOf(bb.r, kr, trR, A0, his, uw)),
+						...BOARD_DRAWS.map((u) => glassOf(bb.r, kr, trR, A0, his, u)),
 					];
 				};
 				// (Up at the time - at the shot, say: after it once he is down.)
@@ -5652,7 +5656,7 @@ export const spliceFloor = (
 								-Infinity,
 						),
 					);
-	const glassed = new Map<number, { till: number; side: GlassSide }>();
+	const glassed = new Map<number, number>();
 	const laned: Lane[] = [];
 	// (Who of theirs has it over half court, won live, and when the floor plays
 	// it from there.)
@@ -6131,7 +6135,6 @@ export const spliceFloor = (
 			let manAt: ((t: number) => Pt) | undefined;
 			let glassEnd = -Infinity;
 			let holdTill = glassTill;
-			const side = sideOf(tr, p);
 			const man = manOf(pid);
 			const glassWayOf =
 				pid === win.shooter
@@ -6239,7 +6242,7 @@ export const spliceFloor = (
 					const settled = till + ms;
 					glassEnd = settled;
 					holdTill = till;
-					glassed.set(pid, { till: settled, side });
+					glassed.set(pid, settled);
 					const leads =
 						off <= till + SETTLE_MOST
 							? leadsOf(
@@ -7914,10 +7917,12 @@ export const spliceFloor = (
 				board?.glass && chasers.get(board.r)!.tr.team !== win.team
 					? [board.r]
 					: [];
-			const theirs = [...glassed].filter(([, g]) => g.side !== 0);
+			const theirs = [...glassed.keys()].filter(
+				(pid) => chasers.get(pid)!.tr.team !== win.team,
+			);
 			const downOver = upOf(tl.tracks.get(win.shooter))?.t1 ?? R;
 			const { boxes, fights } = boxOutsOf(
-				[...theirs.map(([pid]) => pid), ...boards],
+				[...theirs, ...boards],
 				[...chasers.keys()].filter(
 					(pid) => chasers.get(pid)!.tr.team === win.team,
 				),
@@ -7941,7 +7946,7 @@ export const spliceFloor = (
 				if (!mine && !glassed.has(pid)) {
 					return;
 				}
-				const till = Math.min(t1, mine ? board!.go : glassed.get(pid)!.till);
+				const till = Math.min(t1, mine ? board!.go : glassed.get(pid)!);
 				if (till - t0 >= (mine ? BOX_LEAST : 0)) {
 					const { tr } = chasers.get(pid)!;
 					tr.acts.push({ t0, t1: till, anim, look: { ...rim } });
@@ -8135,13 +8140,11 @@ export const spliceFloor = (
 				}
 				// (To the glass: at his pace - the way he faces his own, eyes on
 				// it, see evaluate.ts shownSteps.)
-				const gl =
+				const glTill =
 					board?.r === pid
-						? {
-								till: board.by - (board.pick.hop ? SNATCH_MS[0] : BOARD_UP_MS),
-							}
+						? board.by - (board.pick.hop ? SNATCH_MS[0] : BOARD_UP_MS)
 						: glassed.get(pid);
-				if (gl && t > R && t <= gl.till) {
+				if (glTill !== undefined && t > R && t <= glTill) {
 					const i = Math.min(
 						samples.length - 1,
 						Math.max(0, Math.round((t - L) / STEP)),
