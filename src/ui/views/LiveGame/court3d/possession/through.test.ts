@@ -1743,26 +1743,29 @@ describe("on through the catch", () => {
 						marked[0]!.v1 = v0;
 						if (cut === 1100) {
 							// Cross the first stride at the measured quick closeout median.
-							const defender: Track = {
-								...track([{
-									...run(0, 2000, 34, 34),
-									from: { x: 34, y: 20 - 0.64 * 7.9 },
-									to: { x: 34, y: 20 + 1.36 * 7.9 },
-									v0: 7.9, v1: 7.9,
-								}]),
-								pid: 2, team: 1,
-							};
-							const covered = structuredClone(marked);
-							covered[0]!.t1 = covered[1]!.t0 = 1150;
-							const handler = track(fit(covered, defender));
-							assert.strictEqual(handler.moves[1]!.t1, 1830);
-							let gap = Infinity;
-							for (let t = 500; t <= 1830; t++) {
-								gap = Math.min(gap, Math.hypot(
-									spotAt(handler, t).x - 34, spotAt(defender, t).y - 20,
-								));
+							for (const [crossing, at] of [[0.64, 1150], [1.03, 1210]] as const) {
+								const defender: Track = {
+									...track([{
+										...run(0, 2000, 34, 34),
+										from: { x: 34, y: 20 - crossing * 7.9 },
+										to: { x: 34, y: 20 + (2 - crossing) * 7.9 },
+										v0: 7.9, v1: 7.9,
+									}]),
+									pid: 2, team: 1,
+								};
+								const covered = structuredClone(marked);
+								covered[0]!.t1 = covered[1]!.t0 = at;
+								const handler = track(fit(covered, defender));
+								assert.strictEqual(handler.moves[0]!.t1, handler.moves[1]!.t0);
+								assert.strictEqual(handler.moves[1]!.t1, 1830);
+								let gap = Infinity;
+								for (let t = 500; t <= 1830; t++) {
+									gap = Math.min(gap, Math.hypot(
+										spotAt(handler, t).x - 34, spotAt(defender, t).y - 20,
+									));
+								}
+								assert.isAtLeast(gap, 1.5);
 							}
-							assert.isAtLeast(gap, 1.5);
 						}
 						assert.deepEqual(partial, fit(marked));
 						const [lead, stride] = partial;

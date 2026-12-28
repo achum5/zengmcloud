@@ -3370,26 +3370,35 @@ export const throughJumpers = (
 				if (lead) {
 					// A possession boundary or moving start can leave the incoming cut over
 					// the cap even when the final run has time to spare.
-					// Delay only the cut, checking both paths up to takeoff.
-					if (!pullUp && lead.earliest > drive.t0 &&
+					// Shift only the cut, checking both paths up to takeoff.
+					const incoming = moves[index - 1]!;
+					const blocked = !pullUp && !driveStrideClear(tracks, tr, incoming);
+					if (!pullUp && drive.t0 <= ball[b + 1]!.t0 &&
 						approach.v0 && !drive.steady && drive.face === undefined &&
 						!pinned(tr.acts, c, drive.t0, off) && (
 							// Even a legal cut can run into a rotating defender.
-							!driveStrideClear(tracks, tr, moves[index - 1]!) ||
-							(!lead.fit(drive.t0, 1) && (!lead.fromRest || !lead.fit(drive.t0, 1, "compress")))
+							blocked ||
+							(lead.earliest > drive.t0 && !lead.fit(drive.t0, 1) &&
+								(!lead.fromRest || !lead.fit(drive.t0, 1, "compress")))
 						)) {
 						const latest = Math.min(lead.earliest, ball[b + 1]!.t0,
 							off - 1000 * len(drive) / TOP_RUN);
-						if (latest > drive.t0) {
+						// Beat late help before the crossing instead of waiting for it.
+						const earliest = !blocked
+							? drive.t0 : incoming.t0 + 1000 * len(incoming) / TOP_RUN;
+						if (latest > drive.t0 || earliest < drive.t0) {
 							// Two compressed ramps can fit between traffic probes.
 							// Retry at playback resolution only if coarse sampling fails.
 							const entry = approach.v0;
-							const search = (step?: number) => findDriveLaunch(len(drive), entry, vd, off,
-								latest, drive.t0, t0 =>
+							const search = (bound: number, step?: number) => findDriveLaunch(len(drive), entry, vd, off,
+								bound, drive.t0, t0 =>
 									lead.fitClear(t0, tracks) !== undefined &&
 									driveStrideClear(tracks, tr, { ...approach, t0, t1: off, v1: vd }),
 								runShape, step);
-							const launch = search() ?? search(1);
+							const tryBoth = (step?: number) =>
+								(latest > drive.t0 ? search(latest, step) : undefined) ??
+								(earliest < drive.t0 ? search(earliest, step) : undefined);
+							const launch = tryBoth() ?? tryBoth(1);
 							if (launch !== undefined) {
 								drive.t0 = launch;
 							}
