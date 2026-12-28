@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2339,
-		date: "2026-12-27",
+		n: 2340,
+		date: "2026-12-28",
 		text: "Defenders in 3D games now react to a pass one by one, each at his own moment, the good ones sooner. Before, all five of them jumped into motion the instant the ball left the passer's hands.",
+	},
+	{
+		n: 2339,
+		date: "2026-12-28",
+		text: "Ball handlers in 3D games attack more like NBA players do. They change direction and go at the basket at full speed more often, turn the corner harder off a screen, and wait up top until it's time to go instead of creeping in toward the hoop.",
 	},
 	{
 		n: 2338,
