@@ -203,6 +203,76 @@ const onBallIn = (
 	kept.set(piece, out);
 	return out;
 };
+// ON THE RUN WITH IT, he is the game's own man. What the network makes of a man running
+// with the ball is a limp: a long step and then a short one, his hips lowest on the long
+// one and up as his feet pass, a walk's rise and fall at a run's pace. The game's own
+// man has his steps planned for him (see footsteps.ts), as even as men with markers on
+// them take theirs, and is lowest over the foot he is on. So from the first of his run
+// to the last: as quick as this, ft/s, asked every so often, slower for no longer than
+// that between - and on till he is slower than a jog.
+const RUNS = 7;
+const RUNS_DOWN = 4.5;
+const RUNS_MS = 200;
+const RUNS_ON_MS = 2500;
+const RUNS_LEAST = 400;
+const runsWithIt = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	t0: number,
+	t1: number,
+): Span[] => {
+	const out: Span[] = [];
+	const add = (a: number, b: number) => {
+		const was = out.at(-1);
+		if (was && a - was[1] < RUNS_ON_MS) {
+			out[out.length - 1] = [was[0], b];
+		} else {
+			out.push([a, b]);
+		}
+	};
+	// (Since when he has had it on his dribble.)
+	let down = Infinity;
+	for (const [k, s] of tl.ball.entries()) {
+		if (!isHis(s, tr.pid) || s.kind !== "hold" || s.style === "hold") {
+			down = Infinity;
+			continue;
+		}
+		down = Math.min(down, s.t0);
+		const end = tl.ball[k + 1]?.t0 ?? tl.end;
+		if (end < t0) {
+			continue;
+		}
+		if (s.t0 > t1) {
+			break;
+		}
+		// (The same moments whichever piece of the game asks.)
+		let since: number | undefined;
+		let was: { x: number; y: number } | undefined;
+		for (
+			let t = Math.floor(s.t0 / RUNS_MS) * RUNS_MS;
+			t < end + RUNS_MS;
+			t += RUNS_MS
+		) {
+			const at = game.spot(tr, t);
+			if (was) {
+				const pace = (Math.hypot(at.x - was.x, at.y - was.y) / RUNS_MS) * 1000;
+				if (pace >= (since === undefined ? RUNS : RUNS_DOWN)) {
+					// (Off on it as he puts it down: all of it, the first step too.)
+					since ??= t - down < RUNS_ON_MS ? down : Math.max(s.t0, t - RUNS_MS);
+				} else if (since !== undefined) {
+					add(since, Math.min(end, t));
+					since = undefined;
+				}
+			}
+			was = at;
+		}
+		if (since !== undefined) {
+			add(since, end);
+		}
+	}
+	return out.filter(([a, b]) => b - a >= RUNS_LEAST);
+};
 let busy = new WeakMap<Track, Map<number, Span[]>>();
 // UP AT A SHOT (see rimWall.ts), his whole body goes: the run at the shooter,
 // the last long step, up off the one foot, a hand out at the ball, down on the
@@ -506,6 +576,17 @@ const busyIn = (
 		}
 	}
 	put(tl.end, Infinity);
+	if (withBall) {
+		for (const [a, b] of runsWithIt(
+			game,
+			tl,
+			tr,
+			t0 - RUNS_ON_MS,
+			t1 + RUNS_ON_MS,
+		)) {
+			put(a, b);
+		}
+	}
 	for (const s of tr.backs ?? []) {
 		put(s.t0, s.t1);
 	}

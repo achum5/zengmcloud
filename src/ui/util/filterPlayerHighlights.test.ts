@@ -3,6 +3,8 @@ import {
 	countPlayerHighlights,
 	filterPlayerHighlights,
 	isPositivePlayForPid,
+	lineBefore,
+	spanOfPlay,
 } from "./filterPlayerHighlights.ts";
 
 // A stored play-by-play with several possessions. pid 7 = our target, pid 9 =
@@ -167,4 +169,28 @@ describe("filterPlayerHighlights", () => {
 		const out = filterPlayerHighlights(sample(), 123);
 		assert.strictEqual(out.filter(DESCRIPTIVE).length, 0);
 	});
+});
+
+// A play opened on its own begins with its own first line still to come: what
+// the game notes between two lines comes with the second of them, and stepped
+// past it a shot was over before it was seen.
+test("nothing of a play is gone by where it starts", () => {
+	const events: any[] = [
+		{ type: "init" },
+		{ type: "tp", pid: 1, clock: 100 },
+		{ type: "stat", s: "min" },
+		{ type: "stat", s: "fga" },
+		{ type: "fgaLowPost", pid: 7, clock: 82 },
+		{ type: "stat", s: "pts" },
+		{ type: "fgLowPost", pid: 7, clock: 80 },
+	];
+	// (Its row begins where the line before it was done with.)
+	const { start, end } = spanOfPlay(events, 2, 7);
+	assert.strictEqual(events[start].type, "fgaLowPost");
+	assert.strictEqual(end, 7);
+	// The line before it is still to be gone through ...
+	assert.isTrue(lineBefore(events.slice(1), events.length, start));
+	// ... and then nothing more is, short of its own.
+	assert.isFalse(lineBefore(events.slice(2), events.length, start));
+	assert.isTrue(lineBefore(events.slice(2), events.length, end));
 });

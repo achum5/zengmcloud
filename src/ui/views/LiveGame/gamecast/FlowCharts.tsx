@@ -2,15 +2,24 @@
 // each side had of winning at every moment (the line above the middle the
 // visitors', below it the home team's), and the two scores climbing side
 // by side. Touch or point at it for where it stood then - tapped or
-// clicked, it stays there.
+// clicked, it stays there, on to the play before it or after it from there -
+// that play watched right under it, or the whole game from it on.
 
 import clsx from "clsx";
-import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import {
+	useContext,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+	type PointerEvent,
+} from "react";
 import { helpers } from "../../../util/helpers.ts";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { liveLead } from "../../../components/GameCharts.basketball.tsx";
 import { flowChance, GAME_S, HOME_EDGE } from "../winProb.ts";
-import { playAt, type FeedRow } from "./playFeed.ts";
+import { FeedContext, PlayRow } from "./Gamecast.tsx";
+import { playAt, timedPlays, type FeedRow } from "./playFeed.ts";
 
 type Flow = {
 	scores: [number, number, number][];
@@ -69,22 +78,27 @@ export const FlowCharts = ({
 	colors,
 	live,
 	plays,
-	say,
+	onStart,
 }: {
 	boxScore: any;
 	// The two teams' colors, box score order (0 home, 1 away).
 	colors: [string, string];
 	live?: boolean;
-	// The game's plays, where it has them (newest first - see playFeed), and
-	// how to say one: the play at the moment picked goes under it.
+	// The game's plays, where it has them (newest first - see playFeed): the
+	// play at the moment picked goes under it.
 	plays?: readonly FeedRow[];
-	say?: (row: FeedRow) => string | undefined;
+	// The replay opened at a play, the game on from there.
+	onStart?: (row: FeedRow) => void;
 }) => {
 	const [view, setView] = useState<"win" | "flow">("win");
 	// The moment under the mouse, and the one picked (tapped, clicked or
 	// dragged to): kept once the finger is up or the mouse gone.
 	const [hover, setHover] = useState<number | undefined>();
-	const [pin, setPin] = useState<number | undefined>();
+	// (`key`: that very play, stepped to - more than one can be at a moment.)
+	const [pin, setPin] = useState<{ t: number; key?: number } | undefined>();
+	// The play open under it, in 3D (see PlayRow).
+	const [opened, setOpened] = useState<number | undefined>();
+	const { clip } = useContext(FeedContext);
 	const { ref, width } = useWidth();
 	const id = useId().replace(/:/g, "");
 	const flow = flowOf(boxScore, !!live);
@@ -93,6 +107,7 @@ export const FlowCharts = ({
 	}
 	const numPeriods = boxScore.numPeriods ?? 4;
 	const { scores, periodEnds, total, upTo } = flow;
+	const timed = plays ? timedPlays(plays, periodEnds, !live) : [];
 	const home = boxScore.teams[0];
 	const away = boxScore.teams[1];
 
@@ -134,7 +149,7 @@ export const FlowCharts = ({
 				? "OT"
 				: `${k - numPeriods + 1}OT`;
 
-	const sel = hover ?? pin;
+	const sel = hover ?? pin?.t;
 	const at = sel ?? upTo;
 	const sNow = scoreAt(at);
 	const pHome = homeChance(at);
@@ -144,8 +159,22 @@ export const FlowCharts = ({
 	);
 	const clock = Math.max(0, Math.round((periodEnds[period] ?? total) - at));
 	const when = `${Math.floor(clock / 60)}:${String(clock % 60).padStart(2, "0")} - ${periodName(period)}`;
-	const play = plays ? playAt(plays, at, periodEnds, !live) : undefined;
-	const playText = play ? (say?.(play) ?? play.title) : undefined;
+	// (One open stays, whatever is pointed at meanwhile.)
+	const byKey = opened ?? (hover === undefined ? pin?.key : undefined);
+	const play =
+		(byKey === undefined
+			? undefined
+			: timed.find((p) => p.row.key === byKey)?.row) ?? playAt(timed, at);
+	const playI = play ? timed.findIndex((p) => p.row === play) : -1;
+	// (On to another play - open, if this one was.)
+	const stepTo = (i: number) => {
+		const to = timed[i];
+		if (to) {
+			setPin({ t: Math.min(to.t, upTo), key: to.row.key });
+			setHover(undefined);
+			setOpened(opened === undefined ? undefined : to.row.key);
+		}
+	};
 
 	// Win probability: away above the middle, home below.
 	const yP = (pAway: number) => PAD_T + (1 - pAway) * plotH;
@@ -208,8 +237,9 @@ export const FlowCharts = ({
 	// (Picked past the end - or, live, at now - back to the end, or now. A
 	// finished game's last seconds can be picked: a close one's matter most.)
 	const pick = (px: number) => {
-		setPin(px >= x(upTo) - (live ? END_PX : 0) ? undefined : tOf(px));
+		setPin(px >= x(upTo) - (live ? END_PX : 0) ? undefined : { t: tOf(px) });
 		setHover(undefined);
+		setOpened(undefined);
 	};
 	const onMove = (e: PointerEvent<SVGSVGElement>) => {
 		if (e.pointerType === "mouse" && e.buttons === 0) {
@@ -372,13 +402,30 @@ export const FlowCharts = ({
 							</>
 						)}
 						{sel !== undefined ? (
-							<line
-								x1={x(sel)}
-								x2={x(sel)}
-								y1={PAD_T}
-								y2={PAD_T + plotH}
-								className="flow-cursor"
-							/>
+							<>
+								<line
+									x1={x(sel)}
+									x2={x(sel)}
+									y1={PAD_T}
+									y2={PAD_T + plotH}
+									className="flow-cursor"
+								/>
+								{(view === "win"
+									? [[yP(1 - pHome), colors[pHome >= 0.5 ? 0 : 1]] as const]
+									: ([2, 1] as const).map(
+											(side) => [yS(sNow[side]), colors[side - 1]!] as const,
+										)
+								).map(([y, color], i) => (
+									<circle
+										key={i}
+										cx={x(sel)}
+										cy={y}
+										r={4}
+										fill={color}
+										className="flow-dot"
+									/>
+								))}
+							</>
 						) : null}
 					</svg>
 				) : null}
@@ -401,10 +448,61 @@ export const FlowCharts = ({
 					{away.abbrev} {sNow[2]} - {sNow[1]} {home.abbrev}
 				</span>
 			</div>
-			{playText ? (
-				<div className="small text-truncate" title={playText}>
-					{playText}
-				</div>
+			{play ? (
+				<>
+					<div className={clsx("flow-play", { open: opened !== undefined })}>
+						<PlayRow
+							key={play.key}
+							row={play}
+							teams={boxScore.teams}
+							season={boxScore.season}
+							numPeriods={numPeriods}
+							opened={opened === play.key}
+							onOpen={
+								clip
+									? (key) => {
+											// (Kept there, open or closed again.)
+											setPin({ t: at, key: play.key });
+											setOpened(key);
+										}
+									: undefined
+							}
+						/>
+					</div>
+					<div className="d-flex gap-2 mt-2">
+						<button
+							type="button"
+							className="btn btn-sm btn-light-bordered"
+							title="Previous play"
+							aria-label="Previous play"
+							disabled={playI >= timed.length - 1}
+							onClick={() => stepTo(playI + 1)}
+						>
+							<span className="glyphicon glyphicon-menu-left" />
+						</button>
+						<button
+							type="button"
+							className="btn btn-sm btn-light-bordered"
+							title="Next play"
+							aria-label="Next play"
+							disabled={playI <= 0}
+							onClick={() => stepTo(playI - 1)}
+						>
+							<span className="glyphicon glyphicon-menu-right" />
+						</button>
+						{onStart ? (
+							<button
+								type="button"
+								className="btn btn-sm btn-primary ms-auto"
+								title="Watch the replay from this play on"
+								disabled={pin === undefined}
+								onClick={() => onStart(play)}
+							>
+								Start here
+							</button>
+						) : null}
+					</div>
+				</>
 			) : null}
 		</div>
 	);

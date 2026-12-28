@@ -6,6 +6,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { helpers } from "../../../util/helpers.ts";
+import { intoView } from "./HighlightClip.tsx";
 import { periodLabel, type FeedEntry, type FeedRow } from "./playFeed.ts";
 import type { ShotSpot } from "./shots.ts";
 import { isSchoolTid } from "../../../../common/college.ts";
@@ -323,7 +324,11 @@ const ShotTip = ({
 					{teams[1]?.abbrev} {play.pts[1]} - {play.pts[0]} {teams[0]?.abbrev}
 				</div>
 			) : null}
-			{clip ? <div className="shot-tip-play">{clip}</div> : null}
+			{clip ? (
+				<div className="shot-tip-play" ref={intoView}>
+					{clip}
+				</div>
+			) : null}
 		</div>
 	);
 };

@@ -3676,6 +3676,15 @@ export class SyncEngineV2 {
 		);
 	}
 
+	// Whether a change to any of these records (recordKey) is.
+	async isWaitingOn(records: ReadonlySet<string>): Promise<boolean> {
+		return (await this.pendingEntries()).some(({ changeset }) =>
+			changeset.changes.some(({ store, id }) =>
+				records.has(recordKey(store, id)),
+			),
+		);
+	}
+
 	private async reportPending() {
 		try {
 			this.onPendingChange?.(await this.pendingUploadCount());

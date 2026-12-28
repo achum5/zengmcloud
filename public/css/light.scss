@@ -2579,6 +2579,16 @@ tr.table-warning:hover > td {
 	stroke: var(--bs-body-color);
 	stroke-width: 1;
 }
+.flow-dot {
+	stroke: var(--bs-body-bg);
+	stroke-width: 1.5;
+}
+// The play at the moment picked: a line of it, till it is opened.
+.flow-play:not(.open) .gamecast-play-text {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
 .flow-moment {
 	display: flex;
 	align-items: baseline;
@@ -6332,6 +6342,11 @@ body.has-league-ticker-collapsed {
 }
 .gamecast-clip {
 	padding-bottom: 0.25rem;
+}
+// (Brought into view: clear of the dock and the scores along the foot.)
+.gamecast-clip,
+.shot-tip-play {
+	scroll-margin-bottom: 7.5rem;
 }
 .gamecast-clip-again {
 	position: absolute;

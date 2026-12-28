@@ -192,6 +192,25 @@ export const isLine = (event: any): boolean =>
 	event.type !== "timeouts" &&
 	!(event.type === "sub" && event.silent);
 
+// Whether the next of the play-by-play still to come (`queue`, what is left of
+// `total` events) comes before event `to`: a line to be played to get there.
+// (What the game notes between two lines - minutes, points, subs - comes with
+// the second of them, so a play begins further on than the line before it
+// ends: stepped till `to` events are gone, its own first line went by too.)
+export const lineBefore = (
+	queue: readonly any[],
+	total: number,
+	to: number,
+): boolean => {
+	const at = total - queue.length;
+	for (let i = 0; i < queue.length && at + i < to; i++) {
+		if (isLine(queue[i])) {
+			return true;
+		}
+	}
+	return false;
+};
+
 // The most lines of its own possession a single play is shown after.
 const CLIP_LEAD_MOST = 3;
 // A play shown with the steal it came off: no more than this long after it
