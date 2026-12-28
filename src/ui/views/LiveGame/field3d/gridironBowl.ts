@@ -19,6 +19,7 @@ import {
 	type Pt3,
 } from "./geometry.ts";
 import type { GridironBall } from "./gridiron.ts";
+import { BALL } from "./gridironSolids.ts";
 import { picTexture, rgb1 } from "./gridironTurf.ts";
 
 // THE STADIUM ROUND THE FIELD, AT NIGHT, ON THE GRAPHICS CARD: the wall and
@@ -620,25 +621,22 @@ const pylons = (): Solid => {
 	}
 	return s;
 };
-// (The rule book's: 11 to 11 1/4 inches long, 21 round the middle.)
-const BALL_HALF = 0.463;
-const BALL_ROUND = 0.279;
 const football = (): Solid => {
 	const s: Solid = { v: [], idx: [] };
 	const long = 28;
 	const round = 28;
 	const r = (t: number) =>
-		BALL_ROUND * Math.max(0, 1 - Math.abs(t) ** 2.02) ** 0.73;
+		BALL.round * Math.max(0, 1 - Math.abs(t) ** 2.02) ** 0.73;
 	for (let i = 0; i <= long; i++) {
 		const t = Math.sin(((i / long) * 2 - 1) * (Math.PI / 2));
 		const e = 1e-3;
 		const slope =
-			(r(Math.min(1, t + e)) - r(Math.max(-1, t - e))) / (2 * e * BALL_HALF);
+			(r(Math.min(1, t + e)) - r(Math.max(-1, t - e))) / (2 * e * BALL.half);
 		for (let k = 0; k <= round; k++) {
 			const a = (k / round) * 2 * Math.PI;
 			const n = 1 / Math.hypot(1, slope);
 			s.v.push(
-				t * BALL_HALF,
+				t * BALL.half,
 				r(t) * Math.sin(a),
 				r(t) * Math.cos(a),
 				-slope * n,
@@ -848,7 +846,7 @@ export const makeBowl = (
 				let u = [q.x - on * a[0], q.y - on * a[1], q.z - on * a[2]] as const;
 				let ul = Math.hypot(...u);
 				if (ul < 1e-3) {
-					u = [-a[1], a[0], 0.01];
+					u = Math.abs(a[2]) > 0.9 ? [a[2], 0, -a[0]] : [-a[1], a[0], 0];
 					ul = Math.hypot(...u);
 				}
 				const n = [u[0] / ul, u[1] / ul, u[2] / ul] as const;

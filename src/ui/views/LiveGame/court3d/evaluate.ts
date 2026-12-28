@@ -565,6 +565,20 @@ const lastFirst = (
 	return ans;
 };
 
+// WHAT IS OFF HIS HEAD: the point `by` of it (his head's own units - across
+// his face, down it, out of it: see gpu/heads3d.ts headPose) is at `at` (feet,
+// his frame), its `down` and its `out` ways square to each other there.
+export type OffHead = {
+	by: readonly [number, number, number];
+	at: V3;
+	down: V3;
+	out: V3;
+	// The hand it is in (not shaded by it: none, set down).
+	hand?: "L";
+	// How far off his head it is, being taken off it (0 on it, 1 there: all of
+	// the way, if not said).
+	far?: number;
+};
 // An act's keys (see poses.ts ANIMS): each fraction of it, and the pose.
 export type PlayerState = {
 	pid: number;
@@ -578,6 +592,9 @@ export type PlayerState = {
 	posed?: Posed;
 	// (And how each hand is held, with it: his right, his left.)
 	grips?: readonly [HandGrip, HandGrip];
+	// What goes on his head in his sport (see ownKit.ts onHeads), off it: in
+	// his hand, or set down by him.
+	offHead?: OffHead;
 	// Where his feet are, as planned step by step (the new possession sim's
 	// men - see footsteps): on the floor, how far up, which way each points,
 	// how far up onto its toes. His legs reach for them (see poses.ts
@@ -9310,6 +9327,12 @@ export const GRIP_MS = 110;
 // GRIP_MS his hands went a foot and more a tenth of a second, the arms'
 // sharpest jolt after a pass.)
 const GATHER_MS = 200;
+// (And picked up to go straight up with it, it has the farthest to come: off
+// the bounce at one hip, across him and up by his head. So it takes this long,
+// or this share of the time till it goes if that is less: in a fifth of a second
+// it shot across him in two or three frames, at up to 89 ft/s.)
+const UP_WITH_MS = 340;
+const UP_WITH_SHARE = 0.6;
 // (Never past when it goes, though: picked up and passed on in a tenth and
 // a half, his hands on it by then - over the time he has, no quicker than
 // GRIP_MS.)
@@ -9325,8 +9348,14 @@ const gatherMs = (tl: CourtTimeline, k: number): number => {
 			break;
 		}
 	}
-	const goes = tl.ball[j]?.t0 ?? Infinity;
-	return Math.min(GATHER_MS, Math.max(GRIP_MS, goes - first.t0));
+	const next = tl.ball[j];
+	const has = (next?.t0 ?? Infinity) - first.t0;
+	// (Straight on up with it to shoot: see UP_WITH_MS.)
+	const most =
+		next?.kind === "fly" && !("pid" in next.to)
+			? Math.min(UP_WITH_MS, Math.max(GATHER_MS, has * UP_WITH_SHARE))
+			: GATHER_MS;
+	return Math.min(most, Math.max(GRIP_MS, has));
 };
 const GRIP_FLOOR_MS = 50;
 // TAKEN INTO HIS HANDS - up off his dribble, off the floor, out of a move -

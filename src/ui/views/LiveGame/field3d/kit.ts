@@ -484,8 +484,8 @@ export const trainerLook = (kit: FieldKit, seed: string): FieldLook => {
 
 // A PHOTOGRAPHER: the tan vest over a dark shirt, sleeves to the wrist,
 // dark or khaki pants, a cap.
-const SHIRTS = ["#1d1e22", "#2b3040", "#3b3d42", "#45392f"];
-const CAPS = [INK, "#2b3040", "#5b5d62", WHITE];
+export const SHIRTS = ["#1d1e22", "#2b3040", "#3b3d42", "#45392f"];
+export const CAPS = [INK, "#2b3040", "#5b5d62", WHITE];
 export const photographerLook = (seed: string): FieldLook => {
 	const rng = makeCourtRng(`photographer|${seed}`);
 	const pick = (from: string[]) => from[Math.floor(rng() * from.length)]!;
@@ -600,7 +600,7 @@ export const cheerLook = (kit: FieldKit, seed: string): FieldLook => {
 // THE SIDELINE REPORTER, out for the interview after the game: a blazer
 // with its sleeves to the wrist over a pale blouse, dark slacks and shoes -
 // her hair tied back.
-const BLAZERS = ["#1f2d4d", "#7a2230", "#202125", "#2c5b5e", "#5a2e5c"];
+export const BLAZERS = ["#1f2d4d", "#7a2230", "#202125", "#2c5b5e", "#5a2e5c"];
 export const reporterLook = (seed: string): FieldLook => {
 	const rng = makeCourtRng(`reporter|${seed}`);
 	const blazer = BLAZERS[Math.floor(rng() * BLAZERS.length)]!;

@@ -7,6 +7,7 @@ import { type GridironBowl, makeBowl } from "./gridironBowl.ts";
 import { type GridironGear, makeGear } from "./gridironGear.ts";
 import { CASTS, LIGHTS } from "./gridironLights.ts";
 import type { Sticks } from "./gridironSticks.ts";
+import type { Things } from "./gridironThings.ts";
 import { makeTurf, type Turf } from "./gridironTurf.ts";
 
 // WHERE FOOTBALL IS PLAYED, as the court's engine takes a place that isn't its
@@ -28,6 +29,8 @@ export const gridironVenue = (
 	ballNow: () => GridironBall | undefined,
 	// (The chain crew's poles, where they are.)
 	sticksNow?: () => Sticks | undefined,
+	// (The flags and what the men have in their hands: see gridironThings.ts.)
+	thingsNow?: () => Things | undefined,
 ): Venue => {
 	const made = new WeakMap<
 		WebGL2RenderingContext,
@@ -55,7 +58,7 @@ export const gridironVenue = (
 			return (
 				m.bowl.behind(cam) &&
 				m.turf.draw(gl, cam, view, ball?.at) &&
-				m.gear.draw(cam, view, sticksNow?.()) &&
+				m.gear.draw(cam, view, sticksNow?.(), thingsNow?.()) &&
 				m.bowl.draw(cam, view, H, t, ball)
 			);
 		},

@@ -137,6 +137,23 @@ const shooting = (s: Photographer, m: FieldMoment) => {
 	);
 };
 
+// How far up to his eye he has it (0 to 1), brought up and down in so long
+// (ms), so near the edge of how far off he shoots (feet).
+const RAISE_MS = 380;
+const REACH_EDGE = 14;
+export const cameraUpAt = (s: Photographer, m: FieldMoment): number => {
+	const { play, focus: ball } = m;
+	if (!play || !ball) {
+		return 0;
+	}
+	const up = (m.t - (play.snap - UP_BEFORE + s.delay)) / RAISE_MS;
+	const down = (play.whistle + UP_AFTER + s.delay - m.t) / RAISE_MS;
+	const near =
+		(s.reach - Math.hypot(ball.x - s.at.x, ball.y - s.at.y)) / REACH_EDGE;
+	const w = Math.max(0, Math.min(1, up, down, near));
+	return w * w * (3 - 2 * w);
+};
+
 // Which way he faces: his own way, turned after the ball as far as he
 // turns.
 const yawOf = (s: Photographer, ball: Pt | undefined): number => {

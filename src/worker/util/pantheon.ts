@@ -11,6 +11,7 @@ import { orderBy } from "../../common/utils.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import goatFormula from "./goatFormula.ts";
+import { rowValue } from "./knownFor.ts";
 import { getPhaseShown } from "./liveGameGate.ts";
 
 // THE LEAGUE'S PANTHEON: its best players ever on five levels, the pyramid
@@ -196,12 +197,6 @@ export type PantheonCareer = {
 	playoffs: Line[];
 	honors: (FoundHonor & { season: number })[];
 };
-
-type StatsRow = Player["stats"][number];
-
-// What a season was worth: the Hall of Fame's measure (madeHof).
-const rowValue = (row: StatsRow) =>
-	((row.ows ?? 0) + (row.dws ?? 0) + (row.ewa ?? 0)) / 2;
 
 export const pantheonCareer = (
 	pRaw: Pick<

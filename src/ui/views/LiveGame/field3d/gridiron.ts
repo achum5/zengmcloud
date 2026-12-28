@@ -1,4 +1,8 @@
-import { bodyPoint, type PlayerState } from "../court3d/evaluate.ts";
+import {
+	bodyPoint,
+	type OffHead,
+	type PlayerState,
+} from "../court3d/evaluate.ts";
 import type { Look } from "../court3d/figure.ts";
 import {
 	bodyOf,
@@ -6,7 +10,6 @@ import {
 	type Limb,
 	MESH_BUILD,
 	type Body,
-	type Pose,
 	type Posed,
 	skeleton,
 } from "../court3d/poses.ts";
@@ -14,6 +17,9 @@ import type { PicCanvas } from "../court3d/canvases.ts";
 import type { HandGrip } from "../court3d/sculpt.ts";
 import type { FieldMoment } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
+import { withDrink } from "./gridironDrink.ts";
+import { helmetOff, withHelmet } from "./gridironHeld.ts";
+import { BALL, TEE_H } from "./gridironSolids.ts";
 import type { FieldGear, FieldKit } from "./kit.ts";
 import { CHOPS, gripsOf, moveKind, type Move, poseOfMove } from "./poses.ts";
 import {
@@ -106,7 +112,7 @@ const stepping = (st: FieldPlayerState, body: Body): [FootAt, FootAt] => {
 	};
 	return [at(feet[0], 0), at(feet[1], 1)];
 };
-const planted = (st: FieldPlayerState, body: Body, q: Pose): Posed => {
+const planted = (st: FieldPlayerState, body: Body, q: Posed): Posed => {
 	const { from } = st;
 	const w =
 		(standing(st.move) ? 1 - (from?.w ?? 0) : 0) +
@@ -137,41 +143,67 @@ const planted = (st: FieldPlayerState, body: Body, q: Pose): Posed => {
 };
 
 // HIS HANDS as what he is doing has them (see poses.ts gripsOf): fists on the
-// run, open to block and to catch, loose stood about - and round a pole, the
-// chain crew's, their fingers closed on it.
-const handsOf = (st: FieldPlayerState): [HandGrip, HandGrip] =>
-	st.move === "holdPole" || st.arms?.move === "holdPole"
-		? ["hook", "hook"]
-		: gripsOf(
-				st.move,
-				st.ball,
-				st.arms?.move,
-				st.mirrored,
-				st.phase,
-				st.arms?.phase,
-			);
+// run, open to block and to catch, loose stood about - and round what they have
+// in them, a pole, a bottle, a camera, their fingers closed on it.
+// (And his left round the bars of his helmet, off his head in it.)
+const ROUND_IT: Partial<Record<Move, [boolean, boolean]>> = {
+	holdPole: [true, true],
+	carryWater: [true, false],
+	drink: [true, false],
+	shoulderCam: [true, true],
+	shoot: [true, true],
+	tablet: [true, true],
+	micAsk: [true, false],
+	micOut: [true, false],
+};
+const handsOf = (
+	st: FieldPlayerState,
+	offHead: OffHead | undefined,
+): [HandGrip, HandGrip] => {
+	const [right, left] = gripsOf(
+		st.move,
+		st.ball,
+		st.arms?.move,
+		st.mirrored,
+		st.phase,
+		st.arms?.phase,
+	);
+	const round = ROUND_IT[st.arms?.move ?? st.move] ?? ROUND_IT[st.move];
+	const [a, b] = round && st.mirrored ? [round[1], round[0]] : (round ?? []);
+	return [a ? "hook" : right, b || offHead?.hand ? "hook" : left];
+};
 
 // He as the engine has him: where he is, which way he faces, and his pose as
 // football's own moves have it, exactly as this moment is.
 export const gridironState = (
 	st: FieldPlayerState,
 	body: Body,
-): PlayerState => ({
-	pid: st.id,
-	team: st.team,
-	shown: true,
-	x: st.x,
-	y: st.y,
-	z: liftOfMan(st),
-	yaw: st.faces ?? st.yaw,
-	anim: "easy",
-	phase: 0,
-	moving: false,
-	holding: false,
-	posed: planted(st, body, poseOf(st)),
-	grips: handsOf(st),
-	...(st.mouth === undefined ? {} : { mouth: st.mouth }),
-});
+): PlayerState => {
+	const z = liftOfMan(st);
+	const posed = planted(
+		st,
+		body,
+		withDrink(st, withHelmet(st, poseOf(st), body), body),
+	);
+	const offHead = helmetOff(st, posed, body, z);
+	return {
+		pid: st.id,
+		team: st.team,
+		shown: true,
+		x: st.x,
+		y: st.y,
+		z,
+		yaw: st.faces ?? st.yaw,
+		anim: "easy",
+		phase: 0,
+		moving: false,
+		holding: false,
+		posed,
+		grips: handsOf(st, offHead),
+		...(offHead && { offHead }),
+		...(st.mouth === undefined ? {} : { mouth: st.mouth }),
+	};
+};
 
 // THE BALL, wherever it is: its middle, the way its points go, and the way
 // its laces face (feet, the field's) - in a man's hands where his body has
@@ -183,11 +215,22 @@ export const gridironBall = (
 	men: ReadonlyMap<number, { st: PlayerState; body: Body }>,
 ): GridironBall | undefined => {
 	if (m.ball) {
-		const { at, axis, lies, stood } = m.ball;
+		const { at, lies, stood } = m.ball;
+		const axis = stood ? UP : (m.ball.axis ?? lies ?? { x: 1, y: 0, z: 0 });
+		// (On the turf, or its tee: never down in it, however it lies.)
+		const l = Math.hypot(axis.x, axis.y, axis.z) || 1;
+		const under = Math.hypot(
+			(BALL.half * axis.z) / l,
+			(BALL.round * Math.hypot(axis.x, axis.y)) / l,
+		);
 		return {
-			at,
-			axis: stood ? UP : (axis ?? lies ?? { x: 1, y: 0, z: 0 }),
-			laces: UP,
+			at: {
+				...at,
+				z: Math.max(at.z, under + (stood === "tee" ? TEE_H : 0)),
+			},
+			axis,
+			// (Stood up to be kicked: the laces away from the kicker.)
+			laces: stood ? { x: m.play?.dir ?? 1, y: 0, z: 0 } : UP,
 		};
 	}
 	for (const st of m.players) {

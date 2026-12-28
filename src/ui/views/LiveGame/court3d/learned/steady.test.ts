@@ -7,6 +7,7 @@ import {
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
+import { roundWith } from "./steady.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let N: Nets;
@@ -64,4 +65,67 @@ test("so do mates off the ball, asked for what they can do", () => {
 	const before = hard({ asCan: 0, toCatchW: 0, steadyW: [8, 8, 0, 0] }, true);
 	const now = hard({}, true);
 	expect(now).toBeLessThan(before * 0.85);
+}, 300_000);
+
+test("a man running round a bend is held to the bend, not to the straight line out of it", () => {
+	const way = (deg: number, pace: number): [number, number] => [
+		(pace / 10) * Math.cos((deg * Math.PI) / 180),
+		(pace / 10) * Math.sin((deg * Math.PI) / 180),
+	];
+	const round = (from: number, to: number, pace: number) => {
+		const [x, y] = roundWith(
+			...way(to, pace),
+			...way(from, pace),
+			...way(to, pace),
+			1,
+		);
+		expect(Math.hypot(x, y)).toBeCloseTo(pace / 10, 6);
+		return (Math.atan2(y, x) * 180) / Math.PI - to;
+	};
+	// On round the way he was turning, either way, more so the faster he goes.
+	expect(round(0, 20, 14)).toBeGreaterThan(15);
+	expect(round(0, -20, 14)).toBeLessThan(-15);
+	expect(round(0, 20, 6)).toBeLessThan(0.6 * round(0, 20, 14));
+	expect(round(0, 20, 6)).toBeGreaterThan(5);
+	// Straight on, straight on; and turned right about, as he now goes.
+	expect(round(30, 30, 14)).toBeCloseTo(0, 6);
+	expect(round(0, 120, 9)).toBeCloseTo(0, 6);
+});
+
+test("mates run round corners, not only up to them and back", () => {
+	// Runs turned a right angle or more inside 1.2 s, never under 6 ft/s.
+	const bends = (set: Partial<Nets["settings"]>) => {
+		const nets = { ...N, settings: { ...N.settings, ...set } };
+		let n = 0;
+		for (const [q, c] of cases.entries()) {
+			for (let seed = 1; seed <= 8; seed++) {
+				const F = playLearned(nets, c.start, c.result, q * 37 + seed).frames;
+				for (const [i, man] of c.start.men.entries()) {
+					if (!man.off) {
+						continue;
+					}
+					const way = (f: number) => [
+						(F[f + 1]!.xy[2 * i]! - F[f - 1]!.xy[2 * i]!) * 5,
+						(F[f + 1]!.xy[2 * i + 1]! - F[f - 1]!.xy[2 * i + 1]!) * 5,
+					];
+					for (let f = 1; f + 13 < F.length; f++) {
+						const [ax, ay] = way(f) as [number, number];
+						let least = Math.hypot(ax, ay);
+						for (let d = 1; d <= 12 && least >= 6; d++) {
+							const [bx, by] = way(f + d) as [number, number];
+							least = Math.min(least, Math.hypot(bx, by));
+							if (least >= 6 && ax * bx + ay * by < 0) {
+								n++;
+								f += d;
+								break;
+							}
+						}
+					}
+				}
+			}
+		}
+		return n;
+	};
+	const straight = { steadyArc: [0, 0, 0, 0], steadyRun: [0, 0, 3.5, 6] };
+	expect(bends({})).toBeGreaterThan(1.3 * bends(straight));
 }, 300_000);
