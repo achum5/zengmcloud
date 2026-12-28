@@ -32,6 +32,7 @@ import {
 	evalBall,
 	evalPlayer,
 	GRAVITY,
+	knocksLooked,
 	ownLegs,
 	outOfMen,
 	type PlayerState,
@@ -138,10 +139,22 @@ const aLittle = (tl: CourtTimeline, todo: (() => void)[]): void => {
 // (evalBall's, and whoever it is with then.)
 const ballOf = (tl: CourtTimeline, t: number, bodyFor: BodyFor): BallState => {
 	if (few) {
-		const seg = tl.ball[ballIndexAt(tl, t)];
+		const i = ballIndexAt(tl, t);
+		const seg = tl.ball[i];
+		// (Down off his hand and back up to it: him as it leaves it, as it is on
+		// the floor and as he has it again, too.)
+		const b = bounceTimes(tl, i, t);
+		const down = b && t > b.off && t < b.on ? b : undefined;
 		const men: [pid: number, t: number][] =
 			seg?.kind === "hold"
-				? [[seg.pid, t]]
+				? [
+						[seg.pid, t],
+						...(down
+							? [down.off, down.floor, Math.min(down.on, down.over)].map(
+									(at): [number, number] => [seg.pid, at],
+								)
+							: []),
+					]
 				: seg?.kind === "fly"
 					? ([
 							...("pid" in seg.from ? [[seg.from.pid, seg.t0]] : []),
@@ -151,6 +164,8 @@ const ballOf = (tl: CourtTimeline, t: number, bodyFor: BodyFor): BallState => {
 		for (const [pid, at] of men) {
 			himAt(tl, pid, at, true);
 		}
+		// (Loose, whoever is in its way: every man near it since it was.)
+		knocksLooked(tl, t, bodyFor, lookAt);
 	}
 	return evalBall(tl, t, bodyFor);
 };
@@ -1862,6 +1877,7 @@ export const handsBy = (
 // comes into, and how it leaves them -, a moment of it to a piece. (No more of them
 // than this: most of the time there are two or three to do.)
 const NEXT_PIECES = 20;
+const FREE_ON = [300, 600];
 export const ballNext = (
 	tl: CourtTimeline,
 	t: number,
@@ -1931,6 +1947,23 @@ export const ballOver = (
 				if (now && !("p" in now)) {
 					inHand(now);
 				}
+			}
+		});
+	}
+	// (And what his hands do about it, just before he has it and just after.)
+	for (const m of [from, to]) {
+		todo.push(() => {
+			if (m < tl.end) {
+				handsBy(tl, m, bodyFor);
+			}
+		});
+	}
+	// (Then, time left for it, on where it is free further on: every man in its way
+	// on all of that is worked out before it is anywhere on it.)
+	for (const m of FREE_ON) {
+		todo.push(() => {
+			if (to + m < tl.end && isFree(tl.ball[ballIndexAt(tl, to + m)])) {
+				heldOrFree(tl, to + m, bodyFor);
 			}
 		});
 	}

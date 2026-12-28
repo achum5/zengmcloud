@@ -414,6 +414,15 @@ const takes = (
 	}
 	return ms;
 };
+// THE REEL OVER AT `t`, the game gone on into its next part there: where what
+// comes next in that is run through to, too fast till then for anybody to be made
+// out - none: he is straight on into a play of it, or it is never that fast.
+export const runsOnTo = (
+	{ show, plan }: Showing,
+	t: number,
+	base: number,
+): number | undefined =>
+	plan && !segmentAt(plan, t).at ? show.through?.endsAt(t, base) : undefined;
 // (Two cuts closer together than this, ms of the game: as good as one.)
 const CUTS_AS_ONE = 40;
 export const nextCut = (
@@ -431,16 +440,24 @@ export const nextCut = (
 	const plan = through ? undefined : here.plan;
 	const reel = here.plan;
 	if (through && reel && !s.replay) {
-		// (On into the next part of the game from the end of the last of them.)
+		// (On into the next part of the game from the end of the last of them:
+		// run on through what is next there, to where that ends - nobody worked
+		// out on it till then, see lapse.ts - or, none of it run through so
+		// fast, there and then.)
 		const last = further && reel.at(-1)?.t1;
 		const lands = through.endsAt(s.t, base);
-		const on =
-			last !== undefined && last > s.t && (lands ?? Infinity) >= last
-				? { t: last, onward: true as const }
-				: lands === undefined
-					? undefined
-					: { t: lands };
-		const ms = on && takes(show, base, s.t, on.t, most);
+		const over =
+			last !== undefined && last > s.t && (lands ?? Infinity) >= last;
+		const on = over
+			? { t: runsOnTo(further!, last, base) ?? last, onward: true as const }
+			: lands === undefined
+				? undefined
+				: { t: lands };
+		let ms = on && takes(show, base, s.t, over ? last : on.t, most);
+		if (over && ms !== undefined && on!.t > last) {
+			const rest = takes(further!.show, base, last, on!.t, most - ms);
+			ms = rest === undefined ? undefined : ms + rest;
+		}
 		// (Unless there is a cut before it, in the one shown and to further on in
 		// it.)
 		const { at } = segmentAt(reel, s.t);

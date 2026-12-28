@@ -307,6 +307,19 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				collegePath: ["news", "college"],
 				text: "News Feed",
 			},
+			...(__SPORT === "basketball"
+				? ([
+						{
+							type: "link",
+							active: (pageID) => pageID === "seasonSoFar",
+							league: true,
+							commandPalette: true,
+							proSide: true,
+							path: ["season_so_far"],
+							text: "Season So Far",
+						},
+					] as MenuItemLink[])
+				: []),
 			{
 				type: "link",
 				active: (pageID) =>

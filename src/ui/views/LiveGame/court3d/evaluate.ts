@@ -28999,6 +28999,8 @@ const menNear = (
 	return out;
 };
 
+// (Told a man, and when, before he is worked out then.)
+type LooksAt = (tl: CourtTimeline, pid: number, t: number) => void;
 // Whoever is there for the ball to come off at t: a hand of his, his head, his
 // body or a leg within `reach` of p. (`looks`: told each man before he is worked out -
 // see ballTrue.ts asksFor.)
@@ -29008,7 +29010,7 @@ export const someoneAt = (
 	p: Pt3,
 	reach: number,
 	bodyFor: (pid: number) => Body,
-	looks?: (tl: CourtTimeline, pid: number, t: number) => void,
+	looks?: LooksAt,
 ): boolean =>
 	menNear(tl, t, p, 4).some((tr) => {
 		looks?.(tl, tr.pid, t);
@@ -29037,7 +29039,7 @@ export const outOfMen = (
 	p: Pt3,
 	but: (pid: number) => boolean,
 	bodyFor: (pid: number) => Body,
-	looks?: (tl: CourtTimeline, pid: number, t: number) => void,
+	looks?: LooksAt,
 ): Pt | undefined => {
 	let at: Pt3 = p;
 	for (const tr of menNear(tl, t, p, IN_HIM)) {
@@ -29094,6 +29096,7 @@ const knocksTo = (
 	i: number,
 	upTo: number,
 	bodyFor: (pid: number) => Body,
+	looks?: LooksAt,
 ): Knocks => {
 	const seg = tl.ball[i]!;
 	let memo = knocksMemo.get(tl);
@@ -29149,7 +29152,7 @@ const knocksTo = (
 		oy = 0;
 		const prev = tl.ball[i - 1];
 		if (i > 0 && prev && LOOSE.has(prev.kind)) {
-			const p = knocksTo(tl, i - 1, Infinity, bodyFor);
+			const p = knocksTo(tl, i - 1, Infinity, bodyFor, looks);
 			ox = p.dx.at(-1)!;
 			oy = p.dy.at(-1)!;
 		}
@@ -29163,6 +29166,7 @@ const knocksTo = (
 				if (tr.pid === k.taker && t > k.taken - KNOCK_TAKER) {
 					continue;
 				}
+				looks?.(tl, tr.pid, t);
 				for (const [a, b, thick] of limbsOf(
 					playerAt(tl, tr.pid, t),
 					bodyFor(tr.pid),
@@ -29183,6 +29187,21 @@ const knocksTo = (
 		k.dy.push(oy);
 	}
 	return k;
+};
+// (As far as t, `looks` told each man before he is worked out: left off at any of
+// them, it goes on from there. See ballTrue.ts asksFor.)
+export const knocksLooked = (
+	tl: CourtTimeline,
+	t: number,
+	bodyFor: (pid: number) => Body,
+	looks: LooksAt,
+): void => {
+	const i = ballIndexAt(tl, t);
+	const seg = tl.ball[i];
+	if (seg && LOOSE.has(seg.kind)) {
+		const at = Math.max(0, (t - seg.t0) / KNOCK_STEP);
+		knocksTo(tl, i, Math.floor(at) + 1, bodyFor, looks);
+	}
 };
 // Where the knocks have it (see knocksTo), from where its own way has it.
 const knockAt = (

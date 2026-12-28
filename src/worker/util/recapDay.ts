@@ -715,6 +715,11 @@ const headOrd = (n: number): string => {
 	return `${n}${suffix}`;
 };
 
+// ("Harden's late free throws lift Jazz", every other shot "lifts" them.)
+const isPlural = (what: string) => what.endsWith("s");
+const headLifts = (what: string) =>
+	`${what} ${isPlural(what) ? "lift" : "lifts"}`;
+
 // "3-pointer", "3-point play": the wire's figures.
 export const headShot = (shot: string): string =>
 	shot
@@ -1012,7 +1017,7 @@ const headlinesOf = (
 			`${W} top ${L} ${sc}, ${tail}`,
 			...(s.shot
 				? [
-						`${poss(nm(s.shot.name))} ${headShot(s.shot.shot)} lifts ${W} past ${L}, ${tail}`,
+						`${poss(nm(s.shot.name))} ${headLifts(headShot(s.shot.shot))} ${W} past ${L}, ${tail}`,
 					]
 				: []),
 			...(star && star.pts >= 25
@@ -1077,7 +1082,7 @@ const headlinesOf = (
 										? `to cut series deficit to ${b}-${a}`
 										: `for ${a}-${b} series lead`;
 				options.push(
-					`${poss(nm(s.shot.name))} ${headShot(s.shot.shot)} lifts ${W} past ${L} ${tail}`,
+					`${poss(nm(s.shot.name))} ${headLifts(headShot(s.shot.shot))} ${W} past ${L} ${tail}`,
 				);
 			}
 			// The game's own story comes with the series': "Hawks rally from
@@ -1122,20 +1127,20 @@ const headlinesOf = (
 					doubleCategories(star).length >= 3
 						? `${nm(star.name)} has ${doubleWord(doubleCategories(star).length)}`
 						: `${nm(star.name)} scores ${star.pts}`;
-				const both = `${big}, ${poss(nm(sh.name))} ${what} lifts ${Wt} past ${Lt}`;
+				const both = `${big}, ${poss(nm(sh.name))} ${headLifts(what)} ${Wt} past ${Lt}`;
 				if (both.length <= HEAD_MAX) {
 					options.push(both);
 					break;
 				}
 			}
 			options.push(
-				`${poss(nm(sh.name))} ${what}${when} lifts ${Wt} past ${Lt} ${sc}`,
-				`${poss(nm(sh.name))} ${what}${when} gives ${Wt} ${SCORE_ADJ} win over ${Lt}`,
+				`${poss(nm(sh.name))} ${what}${when} ${isPlural(what) ? "lift" : "lifts"} ${Wt} past ${Lt} ${sc}`,
+				`${poss(nm(sh.name))} ${what}${when} ${isPlural(what) ? "give" : "gives"} ${Wt} ${SCORE_ADJ} win over ${Lt}`,
 			);
 			// Shorter, for when the clock does not fit: "Ingram's late 3-point
 			// play lifts Cavaliers past Pelicans 103-100".
 			if (when && !sh.buzzer) {
-				const short = `${poss(nm(sh.name))} late ${what} lifts ${Wt} past ${Lt} ${sc}`;
+				const short = `${poss(nm(sh.name))} late ${headLifts(what)} ${Wt} past ${Lt} ${sc}`;
 				if (options.every((o) => len(o) > HEAD_MAX)) {
 					options.push(short);
 				}
@@ -1146,7 +1151,7 @@ const headlinesOf = (
 			const who = s.late!.name;
 			const what = headShot(s.late!.what);
 			options.push(
-				`${poss(nm(who))} late ${what} lifts ${Wt} past ${Lt} ${sc}`,
+				`${poss(nm(who))} late ${headLifts(what)} ${Wt} past ${Lt} ${sc}`,
 				`${Wt} edge ${Lt} ${sc} on ${poss(nm(who))} late ${what}`,
 			);
 			break;
@@ -2608,7 +2613,7 @@ const headClause = (
 									: sr!.state === "cut"
 										? ` to cut series deficit to ${b}-${a}`
 										: ` for ${a}-${b} series lead`;
-				return `${poss(s.shot.name)} ${headShot(s.shot.shot)} lifts ${W}${short ? "" : tail}`;
+				return `${poss(s.shot.name)} ${headLifts(headShot(s.shot.shot))} ${W}${short ? "" : tail}`;
 			}
 			result = `${W} ${headState(sr!)}`;
 			break;
@@ -2621,7 +2626,7 @@ const headClause = (
 					: sh.buzzer
 						? `${what} at buzzer`
 						: `late ${what}`;
-			return `${poss(sh.name)} ${shot} lifts ${W}${short ? "" : ` past ${L}`}`;
+			return `${poss(sh.name)} ${shot} ${isPlural(what) ? "lift" : "lifts"} ${W}${short ? "" : ` past ${L}`}`;
 		}
 		case "lateGoAhead":
 			return `${W} edge ${L} late`;
