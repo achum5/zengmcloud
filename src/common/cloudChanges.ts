@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2406,
+		date: "2026-12-28",
+		text: "College: a device could show All-Star Sunday as today while the league was still on the Friday before it, with that night's college games to play. Every device is on the same day now. Auto Play Scheduler has a new switch, Sim college-only days right away: days without NBA games, like the All-Star break, no longer take a turn of their own.",
+	},
+	{
 		n: 2405,
 		date: "2026-12-28",
 		text: "Game previews on the Daily Schedule read as one story now, pro and college: everything under the headline has to do with it, streaks are told plainly, and a fact that doesn't fit is left out.",
