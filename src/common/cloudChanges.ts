@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2398,
+		date: "2026-12-28",
+		text: "Shared leagues: tapping Sim or Watch on a game the league has just played now tells you it has been played, not that it isn't yours. And where a league has its own server, you can sim and watch the game of the school you follow, also when you don't coach it.",
+	},
+	{
 		n: 2397,
 		date: "2026-12-28",
 		text: "3D: jump shots and free throws now follow real NBA players' own, filmed and tracked, from the gather to the follow-through: shoulders, elbows, guide hand and all.",

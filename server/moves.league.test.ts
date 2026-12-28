@@ -6,8 +6,13 @@ import {
 	describe,
 	test,
 } from "vitest";
+import { COLLEGE_GID_MIN, schoolTid } from "../src/common/college.ts";
 import { PHASE, PLAYER } from "../src/common/constants.ts";
-import type { OrderAnswer, ServerCall } from "../src/common/leagueServer.ts";
+import type {
+	OrderAnswer,
+	OwnAttributes,
+	ServerCall,
+} from "../src/common/leagueServer.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
 import { createArenaLeague } from "../src/test/arena/runLeague.ts";
 import api from "../src/worker/api/index.ts";
@@ -466,6 +471,43 @@ describe("a GM's own team", () => {
 		assert(await idb.cache.games.get(game.gid));
 		assert(!(await press()).answer.ok);
 	});
+});
+
+test("the school a GM coaches, or coaching none follows, plays when they say", async () => {
+	const schools = g.get("schoolInfoCache");
+	const gid = COLLEGE_GID_MIN + 1;
+	g.setWithoutSavingToDB("schoolInfoCache", { 3: {}, 4: {}, 5: {} } as any);
+	await idb.cache.schedule.put({
+		gid,
+		homeTid: schoolTid(3),
+		awayTid: schoolTid(4),
+		day: 1,
+	});
+	const press = (own: OwnAttributes) =>
+		asUser({ tid: 1, own }, async () => {
+			try {
+				return await CHECKS["actions.simGame"]!(gid);
+			} catch (error) {
+				return (error as Error).message;
+			}
+		});
+	try {
+		assert.equal((await press({ userSid: 3 })).value, gid);
+		assert.equal((await press({ followSid: 4 })).value, gid);
+		for (const own of [{}, { followSid: 5 }, { userSid: 5, followSid: 3 }]) {
+			assert.equal(
+				(await press(own)).value,
+				"You can only sim your own team's game.",
+			);
+		}
+		await idb.cache.schedule.delete(gid);
+		assert.equal(
+			(await press({ userSid: 3 })).value,
+			"That game has already been played.",
+		);
+	} finally {
+		g.setWithoutSavingToDB("schoolInfoCache", schools);
+	}
 });
 
 const userTidOf = async () => {
