@@ -466,7 +466,8 @@ export const gameComing = (): (() => void) => {
 // made ready on warm-ups, shown for a tenth of a second, then cut to the game
 // with all the game's own pictures still to send to the card: a third of a
 // second stood still, and the start a second or two longer. Alex's iPhone,
-// 2026-12-23.) The parts after it, once the start is over.
+// 2026-12-23.) The parts after it, once the start is over - but for those the
+// league's clock is in before long.
 //
 // What the game's watchers want staged now: the part the first of them is
 // in - and whether any of their pages' own start is still under way. With
@@ -1536,6 +1537,16 @@ const run = async (
 			`staging ${parts.length} parts at once, ${staged.most()} at a time`,
 		);
 	}
+	// (Whether the clock is in the next part within a part's time, its page's own
+	// start still under way: looked for on this device, once.)
+	let lookedFor = -1;
+	const clockSoon = () =>
+		last >= first &&
+		last + 1 < parts.length &&
+		last + 1 !== lookedFor &&
+		wantsOf(st).held &&
+		last + 1 <= wantsOf(st).through &&
+		wantedBy(st).some((w) => (w.hand?.(last + 1) ?? Infinity) < 1);
 	for (;;) {
 		if (st.off) {
 			throw abandoned();
@@ -1553,6 +1564,20 @@ const run = async (
 				const at = Math.min(wantsOf(st).at ?? 0, parts.length - 1);
 				if (await allSaved(saved, [parts[at]!])) {
 					next = { k: at, fresh: true };
+				}
+				if (st.off) {
+					throw abandoned();
+				}
+			}
+			// (Nor its next, on the league's clock and soon in it: the clock goes
+			// on meanwhile, and the picture is made ready on what will be on as it
+			// comes up. Alex's iPhone, 2026-12-28: read back only once the start was
+			// over, it was made ready on nothing, then cut to a play it had never
+			// seen.)
+			if (next === undefined && clockSoon() && saved) {
+				lookedFor = last + 1;
+				if (await allSaved(saved, [parts[last + 1]!])) {
+					next = { k: last + 1, fresh: false };
 				}
 				if (st.off) {
 					throw abandoned();
@@ -1586,6 +1611,7 @@ const run = async (
 						st,
 						() =>
 							nextPart(st, first, last, parts.length) !== undefined ||
+							clockSoon() ||
 							about() !== was,
 					);
 				} finally {

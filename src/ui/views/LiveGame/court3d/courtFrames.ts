@@ -171,6 +171,7 @@ import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
 import {
 	clockReelAt,
 	clockPast,
+	clockReelLeft,
 	clockReelOn,
 	stepClock,
 	wholeOn,
@@ -564,6 +565,8 @@ const OTHER_LATE_MS = 3;
 const WARM_ON_TIME = 2;
 const WARM_GAP_MS = 100;
 const WARM_MOST_MS = 1500;
+// (How long all of it takes a phone, about: see clockReel.ts nearlyOver.)
+const WARM_TAKES_MS = 3000;
 // (Longer, if it is the crowd's faces - the building painted again with
 // them.)
 const WARM_FACES_MS = 3000;
@@ -1820,17 +1823,22 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			say({ k: "waits", on: waits });
 		}
 		// (Hardly keeping up, how long what there is of it lasts: the rest of it
-		// can be built the slower meanwhile - see stager.ts GIVES WAY. On the
-		// league's clock it is built only so far ahead as it is.)
-		const low = !staging && !reel && !!screen?.low.on;
+		// can be built the slower meanwhile - see stager.ts GIVES WAY.)
+		const low = !staging && !!screen?.low.on;
 		if (low ? now - s.lowAt >= LOW_SAID_MS : s.lowAt > -Infinity) {
 			s.lowAt = low ? now : -Infinity;
 			const last = more ?? p.timeline!;
 			say({
 				k: "low",
-				left: low
-					? shownFor(more ? nextPlan : p.keyPlan, s.t, last.end) / pc.rate
-					: undefined,
+				left: !low
+					? undefined
+					: reel
+						? clockReelLeft(further ?? reel, room)
+						: shownFor(
+								(more ? nextPlan : p.keyPlan) as KeySegment[] | undefined,
+								s.t,
+								last.end,
+							) / pc.rate,
 			});
 		}
 		// (The next of the key plays past there: gone on into before it is cut
@@ -1984,6 +1992,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				now,
 				room,
 				heard.liveSaid,
+				// (How much longer its first picture takes: see warming.)
+				warming && gpu
+					? Math.max(0, WARM_TAKES_MS - (now - (warming.from ?? now)))
+					: undefined,
 			);
 			clockSeg = step.seg;
 			if (!staging) {

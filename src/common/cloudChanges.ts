@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2347,
+		date: "2026-12-28",
+		text: "3D games on phones should stay smoother while the rest of the game is still being built. In Key Plays, the stretches nobody will see are built a much lighter way, and when the picture starts to fall behind, the building waits for it. Live games come up ready for the play that is on, instead of stuttering through their first seconds.",
+	},
+	{
 		n: 2346,
 		date: "2026-12-28",
 		text: "The lead-in before a 3D game is now that broadcast's own pregame show. With Real Team Info on, every local broadcast and national night puts up its own graphics about this game: who's hurt, who's hot, streaks, the standings, team leaders, and each star's name with what he's done lately. Dallas, Phoenix, Portland and Utah have their real titles now, and the announcers who stood there without talking are gone.",

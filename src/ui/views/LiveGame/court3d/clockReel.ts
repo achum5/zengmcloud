@@ -624,6 +624,15 @@ export const clockReelAt = (
 	return { seg, t: a.t + (now - a.at) * rate, rate };
 };
 
+// How long what there is of it lasts from `now`, ms.
+export const clockReelLeft = (
+	list: readonly ClockSegment[],
+	now: number,
+): number => {
+	const last = list.at(-1);
+	return !last ? 0 : last.over ? Infinity : Math.max(0, last.endsAt - now);
+};
+
 // WHAT IS ON NEXT, once what is on at `now` is over: the moment of the game it
 // is then, and when - on a further picture of the game (`on`: its list), if it
 // is gone on into there. (Only as far as it was staged, what is on goes on
@@ -709,6 +718,28 @@ export const wholeOn = (
 			x.t1 === seg.t1,
 	);
 
+// NOT COME IN ON AS IT ENDS. A play is on for some four seconds, and a phone
+// takes three to make its first picture ready: made ready on the play that was
+// on as that began, it was up for the last moment of it, or not at all, and cut
+// to the next with nothing of that one ready (Alex's iPhone, 2026-12-28: two
+// games of a night, 19 and 22 frames a second for their first ten seconds, one
+// picture two thirds of a second). So one not on yet with less than this of it
+// to see, `making` ms from now, is left for the next, if that is near.
+const SEE_LEAST_MS = 1500;
+const NEXT_NEAR_MS = 4000;
+const nearlyOver = (
+	list: readonly ClockSegment[],
+	seg: ClockSegment,
+	room: number,
+	making: number,
+): boolean => {
+	if (seg.over || seg.rest || seg.endsAt - room >= making + SEE_LEAST_MS) {
+		return false;
+	}
+	const next = list[list.indexOf(seg) + 1];
+	return !!next && !next.rest && next.startsAt - seg.endsAt <= NEXT_NEAR_MS;
+};
+
 // THE PICTURE'S CLOCK, frame by frame, on the league's (in place of show.ts
 // stepShow, which runs it on from the frame before): where the reel is at
 // `room` (the room's time as of this frame), wherever it was before. The
@@ -745,13 +776,21 @@ export const stepClock = (
 	now: number,
 	room: number,
 	leads: boolean,
+	making?: number,
 ): ClockStep => {
 	const dt = s.last === undefined ? 0 : Math.min(100, now - s.last);
 	s.last = now;
 	if (s.jumpTo >= 0 && p.cursor >= s.jumpTo) {
 		s.jumpTo = -1;
 	}
-	const on = clockReelAt(list, room);
+	let on = clockReelAt(list, room);
+	if (
+		on &&
+		(making !== undefined || s.clockAt !== on.seg.startsAt) &&
+		nearlyOver(list, on.seg, room, making ?? 0)
+	) {
+		on = undefined;
+	}
 	if (!on) {
 		s.clockAt = undefined;
 		s.keyHold = now;
