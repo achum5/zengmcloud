@@ -14,13 +14,13 @@ import {
 	query,
 	runTransaction,
 	serverTimestamp,
-	setDoc,
 	Timestamp,
 	updateDoc,
 	where,
 	writeBatch,
 	type DocumentData,
 } from "firebase/firestore";
+import { putDoc } from "./roomWrites.ts";
 import { readGmAlerts, type GmAlerts } from "../../../common/gmAlerts.ts";
 import type { OnlinePeople } from "../../../common/leaguePeople.ts";
 import {
@@ -238,7 +238,7 @@ export const openRoom = async (
 			return aboutOf(await read(ABOUT));
 		},
 		async writeAbout(about: OnlineAbout) {
-			await setDoc(control(ABOUT), {
+			await putDoc(control(ABOUT), {
 				holderId: uid,
 				json: JSON.stringify(about),
 				updatedAt: serverTimestamp(),
@@ -350,7 +350,7 @@ export const openRoom = async (
 		},
 		// (In place of the last one, whose posts a new one has none of.)
 		async putDiscord({ forum, channel, threads, lost }: RoomDiscord) {
-			await setDoc(control(DISCORD), {
+			await putDoc(control(DISCORD), {
 				holderId: uid,
 				forum: forum ?? null,
 				channel: channel ?? null,
@@ -359,7 +359,7 @@ export const openRoom = async (
 			});
 		},
 		async dropDiscord() {
-			await setDoc(control(DISCORD), { holderId: uid });
+			await putDoc(control(DISCORD), { holderId: uid });
 		},
 		async loseDiscord(hook: DiscordHook) {
 			await runTransaction(db(), async (transaction) => {
@@ -412,7 +412,7 @@ export const openRoom = async (
 
 		// "I'm in the game", and when each team's GM last was.
 		async sayHere(tid: number, name: string) {
-			await setDoc(
+			await putDoc(
 				doc(db(), "leagues", code, "members", uid),
 				{ tid, name, seenAt: serverTimestamp() },
 				{ merge: true },
@@ -421,7 +421,7 @@ export const openRoom = async (
 		// The same in a league with a server, where whoever gives out its teams
 		// finds a newcomer by the ID of their device.
 		async sayWhoIsHere(id: string, name: string, isViewer: boolean) {
-			await setDoc(
+			await putDoc(
 				doc(db(), "leagues", code, "members", uid),
 				{
 					id,
@@ -501,7 +501,7 @@ export const openRoom = async (
 			return data instanceof Bytes ? data.toUint8Array() : undefined;
 		},
 		async writePiece(generation: string, i: number, piece: Uint8Array) {
-			await setDoc(control(pieceId(generation, i)), {
+			await putDoc(control(pieceId(generation, i)), {
 				holderId: uid,
 				data: Bytes.fromUint8Array(piece),
 			});
@@ -544,7 +544,7 @@ export const openRoom = async (
 			});
 		},
 		async endCopyTurn() {
-			await setDoc(control(COPY_TURN), { holderId: uid, until: 0 });
+			await putDoc(control(COPY_TURN), { holderId: uid, until: 0 });
 		},
 
 		// Somebody at the door with nothing to download.
@@ -554,7 +554,7 @@ export const openRoom = async (
 				await callServer(getFirebaseApp(config), code, its.url);
 				return;
 			}
-			await setDoc(control(COPY_WANTED), {
+			await putDoc(control(COPY_WANTED), {
 				holderId: uid,
 				at: serverTimestamp(),
 			});

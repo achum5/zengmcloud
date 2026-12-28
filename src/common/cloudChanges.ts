@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2374,
+		date: "2026-12-28",
+		text: 'Shared leagues: a Ready you tapped while your connection was down could be lost for good, with the button grayed out until you reloaded and the league waiting for you. The same went for a chat message, a free agent offer or "Sim here". They now go out as soon as the connection is back.',
+	},
+	{
 		n: 2373,
 		date: "2026-12-28",
 		text: "Shared leagues: when moving on to the next phase (or a sim) breaks off halfway with an error, the league is put back as it was before it, on every device, and can be tried again. The half that was done used to go out to the whole league.",
