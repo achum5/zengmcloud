@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2362,
+		date: "2026-12-28",
+		text: "Leagues with their own server: if your connection drops right as you press something like One day, the game checks whether the server got it before trying again, so it's no longer called failed when it went through, and no day is simmed twice because of it.",
+	},
+	{
 		n: 2361,
 		date: "2026-12-28",
 		text: "Shared leagues: everybody ends up with the same league, whatever happens to a phone in the middle of it. If two devices play the same game or day, the first one in the league counts and the other takes its own back whole, its players' stats and injuries too. An app closed right after a sim no longer keeps a result nobody else has. And a college game left over from a past date no longer keeps you from watching your own school's next one.",
