@@ -69,6 +69,13 @@ export const followsBy = (
 const RIDES = 160;
 export const ridesBy = (ms: number): number => ease(ms / RIDES);
 
+// THE SNAP IS IN HIS WRISTS. His arms a filmed man's, they are already going as they
+// throw it: what is left to bring it up to its own speed is his hands laid back under
+// it and coming over, the ball up his fingers and off them. So much of it his forearms
+// go with, no more - not drawn back down half a foot under him and flung up again in a
+// twentieth of a second.
+export const FOREARMS = 0.3;
+
 // (His wrists over by then, how far: 0 as it leaves them.)
 const SNAPS = 90;
 export const snapsBy = (ms: number): number => ease(ms / SNAPS);

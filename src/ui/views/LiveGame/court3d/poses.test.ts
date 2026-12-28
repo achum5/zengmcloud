@@ -3,6 +3,7 @@ import { heightInAir } from "./bounce.ts";
 import { crossMs } from "./dribbleClock.ts";
 import { physiqueOf } from "./ratings.ts";
 import { BALL_R, holdOf, poseOf, type PlayerState } from "./evaluate.ts";
+import { CLEAN } from "./jumpers.ts";
 import {
 	ANIMS,
 	ATHLETE,
@@ -481,6 +482,19 @@ describe("3D poses", () => {
 
 	// Each man's own way of a move the play has him make (see ownWay) is
 	// his every time - and every way of it is somebody's.
+	test("each man at the line as one real shooter, every one somebody's", () => {
+		const seen = new Set<string>();
+		for (let pid = 0; pid < 400; pid++) {
+			const own = ownWay("setShot", pid, 0);
+			assert.strictEqual(ownWay("setShot", pid, 7000), own, `${pid}`);
+			seen.add(own);
+		}
+		assert.deepEqual(
+			[...seen].sort(),
+			CLEAN.map((id) => `jumper_line${id}`).sort(),
+		);
+	});
+
 	test("each man his own way of a move, the same every time", () => {
 		for (const anim of [
 			"board",
@@ -499,7 +513,6 @@ describe("3D poses", () => {
 			"headHands",
 			"postUp",
 			"laneSet",
-			"setShot",
 			"dunk1",
 			"thanks",
 			"tomahawk",
@@ -550,7 +563,6 @@ describe("3D poses", () => {
 			["dunk", ["dunkPump", "dunkKnee"], [0.445, 0.5, 0.66]],
 			["dunk1", ["dunkPump1", "dunk1Wing"], [0.445, 0.5, 0.66]],
 			["layup", ["layupClutch", "layupHop"], [0.6, 0.65, 0.72]],
-			["setShot", ["setShotDeep"], [0.45, 0.55, 0.6]],
 			// (A pass let go as late as six tenths of the way through it.)
 			["pass", ["passSnap"], [0.2, 0.4, 0.5, 0.6]],
 			["passBounce", ["passBounceSnap"], [0.2, 0.4, 0.5, 0.6]],

@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { HANG_Z, poseOf, type PlayerState } from "./evaluate.ts";
+import { FORM_IDS, jumperAnim, jumperTimingOf } from "./jumpers.ts";
 import { type AnimName, bodyOf, poseAt, skeleton } from "./poses.ts";
 
 // UP IN THE AIR HIS LEGS HANG LOOSE UNDER HIM (see Pose.curlN): his heels
@@ -38,14 +39,17 @@ describe("3D: legs hanging in the air", () => {
 		assert.isBelow(up.legL.end.f, down.legL.end.f);
 	});
 
-	test("a jump shot's knees are soft at the top, straight off the floor and onto it", () => {
-		const top = poseOf(man("shoot", 0.55, 2));
-		assert.isAbove(top.curlN, 10);
-		assert.isAbove(top.curlF, 10);
-		for (const phase of [0, 0.2, 0.28, 0.87, 0.95, 1]) {
-			const q = poseOf(man("shoot", phase, 2));
-			assert.strictEqual(q.curlN, 0, `${phase}`);
-			assert.strictEqual(q.curlF, 0, `${phase}`);
+	test("a jump shot's knees are soft at the top, as the man on film had them", () => {
+		for (const form of FORM_IDS) {
+			const anim = jumperAnim({ form });
+			const { off, land } = jumperTimingOf(anim);
+			const top = poseOf(man(anim, (off + land) / 2, 2));
+			assert.isAbove(Math.max(top.kneeN, top.kneeF), 8, anim);
+			for (const phase of [0, off, (off + land) / 2, land, 1]) {
+				const q = poseOf(man(anim, phase, 2));
+				assert.strictEqual(q.curlN, 0, `${anim} ${phase}`);
+				assert.strictEqual(q.curlF, 0, `${anim} ${phase}`);
+			}
 		}
 	});
 
@@ -69,7 +73,6 @@ describe("3D: legs hanging in the air", () => {
 
 	test("nobody's feet come up while he stands on the floor", () => {
 		for (const anim of [
-			"shoot",
 			"dunk",
 			"tomahawk",
 			"rebound",

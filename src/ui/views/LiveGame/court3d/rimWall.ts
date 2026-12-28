@@ -44,10 +44,7 @@ const CLOSE = new Set<AnimName>([
 // (And a jumper. A free throw, a "setShot", nobody goes up at; a heave is the
 // director's.)
 const isJumper = (anim: string): boolean =>
-	anim.startsWith("shoot") ||
-	anim === "setShotDeep" ||
-	anim === "fadeOne" ||
-	isJumperAnim(anim);
+	anim.startsWith("shoot") || anim === "fadeOne" || isJumperAnim(anim);
 
 // (Faded away from this far out (feet), a jumper too.)
 const FADE_OUT = 10;

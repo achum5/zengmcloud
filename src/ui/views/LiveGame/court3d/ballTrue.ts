@@ -44,6 +44,7 @@ import {
 	withBody,
 } from "./evaluate.ts";
 import { smooth01 } from "./crewSense.ts";
+import { FOREARMS } from "./film/throw.ts";
 import { floorRollAt } from "./floorRoll.ts";
 import type { Pt3 } from "./geometry.ts";
 import { playAt, SAMPLE_MS } from "./physics.ts";
@@ -1110,6 +1111,10 @@ type Spell = {
 	out?: Off | null;
 	take?: Give;
 	send?: Give;
+	// (How much his arms are a filmed man's as he takes it, and as he sends it: see
+	// IN HIS FINGERS.)
+	took?: number;
+	sent?: number;
 	clear: Map<number, Pt3 | null>;
 };
 const wayTurn = (
@@ -1385,6 +1390,12 @@ const ownAt = (
 	if (!st.holding && st.dribble === undefined) {
 		outOfHim(withBody(st, bodyFor(s.pid)), bodyFor(s.pid), p);
 	}
+	if (k === 0) {
+		s.took = st.goes?.pass?.w ?? 0;
+	}
+	if (k === Math.round((s.t1 - s.t0) / s.step)) {
+		s.sent = Math.max(st.goes?.pass?.w ?? 0, st.goes?.shot?.w ?? 0);
+	}
 	s.own.set(k, { p, st });
 	const past = s.own.get(k - HIM_KEPT);
 	if (past) {
@@ -1492,18 +1503,32 @@ const offBy = (turn: Turn, own: Going): Off => ({
 	},
 });
 const NOWHERE: Off = { p: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 } };
+// IN HIS FINGERS. A man on film taking a pass has his hands up in front of where he
+// has it, and they hardly move as it hits them: it comes through his fingers to his
+// palms and has stopped there a frame later. And as he throws it the last of its speed
+// is his wrists coming over, not his arms. So as filmed, his arms that man's, it is the
+// ball that goes on, from where he meets it (see caughtAt) to where his hands have it,
+// slowing down all the way, and that is brought up to its speed just as it leaves him -
+// never his hands with it, a foot out and back in a tenth of a second.
+const FINGERS = 90;
+const FLICKS = 30;
 const giveOf = (
 	long: number,
 	{ p: p0, v: v0 }: Off = NOWHERE,
 	{ p: p1, v: v1 }: Off = NOWHERE,
+	filmed = 0,
 ): Give => {
-	const a = Math.max(
+	const own = Math.max(
 		SETTLES[0],
 		Math.min(
 			SETTLES[1],
 			FARTHEST * Math.max(speedOf(v0) / GIVES, speedOf(v1) / SENDS),
 		),
 	);
+	const came = speedOf(v0);
+	const quick =
+		came > 0 ? Math.min(FINGERS, came / Math.max(0.01, speedOf(p0))) : FLICKS;
+	const a = filmed > 0 ? own + Math.max(0, quick - own) * filmed : own;
 	const E = Math.exp(-a * long);
 	const C = E * Math.cos(a * long);
 	const S = E * Math.sin(a * long);
@@ -1568,21 +1593,21 @@ const giveAt = (
 ): void => {
 	const long = Math.max(0.01, (s.t1 - s.t0) / 1000);
 	const at = (t - s.t0) / 1000;
-	if (s.t1 - s.t0 < APART_MS) {
-		s.take ??= giveOf(
-			long,
-			cameIn(tl, s, bodyFor) ?? undefined,
-			goesOut(tl, s, bodyFor) ?? undefined,
-		);
+	const come = t - s.t0 < APART_MS ? cameIn(tl, s, bodyFor) : undefined;
+	const go = s.t1 - t < APART_MS ? goesOut(tl, s, bodyFor) : undefined;
+	const took = come ? (s.took ?? 0) : 0;
+	const sent = go ? (s.sent ?? 0) : 0;
+	if (s.t1 - s.t0 < APART_MS && took <= 0 && sent <= 0) {
+		s.take ??= giveOf(long, come ?? undefined, go ?? undefined);
 		givenAt(s.take, at, out);
 		return;
 	}
 	if (t - s.t0 < APART_MS) {
-		s.take ??= giveOf(long, cameIn(tl, s, bodyFor) ?? undefined);
+		s.take ??= giveOf(long, come ?? undefined, undefined, took);
 		givenAt(s.take, at, out);
 	}
 	if (s.t1 - t < APART_MS) {
-		s.send ??= giveOf(long, undefined, goesOut(tl, s, bodyFor) ?? undefined);
+		s.send ??= giveOf(long, undefined, go ?? undefined, sent);
 		givenAt(s.send, at, out);
 	}
 };
@@ -1654,8 +1679,9 @@ const carried = (
 
 // THE BALL AS IT IS DRAWN, at t: evalBall's, on the way it really goes. (`ride`:
 // in somebody's hands, how far off where his move has it they and it are, feet; and
-// whose they are.)
-export type BallDrawn = BallState & { ride?: Pt3; rider?: number };
+// whose they are. `alone`: how much of that is the ball in his fingers, his hands
+// where they are.)
+export type BallDrawn = BallState & { ride?: Pt3; rider?: number; alone?: Pt3 };
 export const ballDrawn = (
 	tl: CourtTimeline,
 	t: number,
@@ -1684,7 +1710,21 @@ export const ballDrawn = (
 		z: Math.max(BALL_R, p.z),
 		rider: now.pid,
 		ride: { x: p.x - his.x, y: p.y - his.y, z: p.z - his.z },
+		...inFingers(now, t),
 	};
+};
+const inFingers = (s: Spell, t: number): { alone: Pt3 } | undefined => {
+	let alone: Pt3 | undefined;
+	const add = (g: Give | undefined, near: number, w: number): void => {
+		if (g && w > 0 && (near / 1000) * g.a < 8) {
+			const p = { x: 0, y: 0, z: 0 };
+			givenAt(g, (t - s.t0) / 1000, p);
+			add3((alone ??= { x: 0, y: 0, z: 0 }), p, w);
+		}
+	};
+	add(s.in ? s.take : undefined, t - s.t0, s.took ?? 0);
+	add(s.out ? s.send : undefined, s.t1 - t, (s.sent ?? 0) * (1 - FOREARMS));
+	return alone && { alone };
 };
 
 // PUT IN A TEAMMATE'S HANDS, no farther than the two of them reach and no faster than
@@ -1828,15 +1868,21 @@ export const handsBy = (
 		if (go) {
 			const u = (FOLLOWS * (t - s.t1)) / 1000;
 			const e = Math.exp(-u);
-			add3(p, go.p, e * (Math.cos(u) + Math.sin(u)));
-			add3(p, go.v, (e * Math.sin(u)) / FOLLOWS);
+			const his = 1 - (s.sent ?? 0) * (1 - FOREARMS);
+			add3(p, go.p, e * (Math.cos(u) + Math.sin(u)) * his);
+			add3(p, go.v, ((e * Math.sin(u)) / FOLLOWS) * his);
 		} else if (come) {
 			// (Going back with it already as it gets there.)
 			const u = 1 - (s.t0 - t) / REACHES_MS;
 			const T = REACHES_MS / 1000;
 			const far = (speedOf(come.v) * T * 4) / 27;
-			add3(p, come.p, u * u * (3 - 2 * u));
-			add3(p, come.v, u * u * (u - 1) * T * Math.min(1, REACHES / (far || 1)));
+			const his = 1 - (s.took ?? 0);
+			add3(p, come.p, u * u * (3 - 2 * u) * his);
+			add3(
+				p,
+				come.v,
+				u * u * (u - 1) * T * Math.min(1, REACHES / (far || 1)) * his,
+			);
 		}
 		if (p.x !== 0 || p.y !== 0 || p.z !== 0) {
 			out.push({ pid, by: p, at: leaves ? s.t1 : s.t0, leaves });
