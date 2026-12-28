@@ -564,6 +564,20 @@ const lastFirst = (
 	return ans;
 };
 
+// WHAT IS OFF HIS HEAD: the point `by` of it (his head's own units - across
+// his face, down it, out of it: see gpu/heads3d.ts headPose) is at `at` (feet,
+// his frame), its `down` and its `out` ways square to each other there.
+export type OffHead = {
+	by: readonly [number, number, number];
+	at: V3;
+	down: V3;
+	out: V3;
+	// The hand it is in (not shaded by it: none, set down).
+	hand?: "L";
+	// How far off his head it is, being taken off it (0 on it, 1 there: all of
+	// the way, if not said).
+	far?: number;
+};
 // An act's keys (see poses.ts ANIMS): each fraction of it, and the pose.
 export type PlayerState = {
 	pid: number;
@@ -577,6 +591,9 @@ export type PlayerState = {
 	posed?: Posed;
 	// (And how each hand is held, with it: his right, his left.)
 	grips?: readonly [HandGrip, HandGrip];
+	// What goes on his head in his sport (see ownKit.ts onHeads), off it: in
+	// his hand, or set down by him.
+	offHead?: OffHead;
 	// Where his feet are, as planned step by step (the new possession sim's
 	// men - see footsteps): on the floor, how far up, which way each points,
 	// how far up onto its toes. His legs reach for them (see poses.ts
