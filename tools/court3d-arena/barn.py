@@ -18,6 +18,15 @@ UPPER = (
 )
 
 
+# Midcourt chair pattern from the balcony and refinish views (barn.md).
+# Read upward from the first plain row. Intervals include both ends,
+# in chairs from the center line, reflected across that line.
+ACCENT = (
+    ((3, 8),), ((3, 8),), ((4, 7), (0, 2)), ((4, 7), (0, 1)),
+    ((3, 6), (0, 0)), ((1, 5),), ((1, 5),),
+)
+
+
 def outline(t, upper):
     # Mitres recede with the banks. The second deck returns square on
     # the student end. Its outside corners have no numbered seats there.
@@ -50,10 +59,7 @@ def building():
             first = (2, 2, 1, 2, 2, 8, 1, 8)[i]
         # Section widths from the seating map, normalized along each flat.
         div = [j/len(sections) for j in range(len(sections)+1)] if sections else [0, 1]
-        if not upper and i == 0:
-            div = [0, .17, .45, .73, 1]
-        if not upper and i == 4:
-            div = [0, .27, .55, .83, 1]
+        sideline = not upper and i in (0, 4)
         if not upper and i == 2:
             div = [0, .34, .66, 1]
         if not upper and i == 6:
@@ -102,6 +108,11 @@ def building():
             w = dist(*ends(t))
             row = first+r
             sit = back - .5/(rows+extra)
+            if sideline:
+                # Aisles flank the midcourt block. Ticket sections meet
+                # inside it, with no stair at the half-court line.
+                half = (21*1.75 + 2*1.9) / (2*w)
+                div = [0, .5-half, .5+half, 1]
             for j, (a, b) in enumerate(zip(div, div[1:])):
                 section = sections[j] if sections else None
                 # Stairs flank each block. Portal mouths widen the stairs
@@ -155,10 +166,15 @@ def building():
                     spans = [(lo, hi)]
                 for start, stop in spans:
                     n = int((stop-start)*w / (1.55 if kind == "bench" else 1.75))
+                    center = sideline and j == 1 and not mouth and kind == "lower"
+                    if center:
+                        n = 21
                     for k in range(n):
                         u = start+(stop-start)*(k+.5)/n
                         x, y, height = at(sit, u, z+1.45)
-                        seats.append((x, y, height, fx, fy, kind))
+                        accent = (center and 1 <= r <= len(ACCENT) and
+                                  any(l <= abs(k-10) <= h for l, h in ACCENT[r-1]))
+                        seats.append((x, y, height, fx, fy, "dark" if accent else kind))
                 if upper and row >= 5 and not mouth and j and row < rows:
                     pipe([at(t, a, z), at(t, a, z+2.7),
                           at(back, a, z+2.7+18/rows)])

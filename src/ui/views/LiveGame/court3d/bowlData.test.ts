@@ -85,6 +85,32 @@ const load = async (file = "bowl.bin") => {
 };
 
 describe("The Barn", () => {
+	test("both midcourt blocks span the center line between the aisles", async () => {
+		const bowl = await load("bowl-barn.bin");
+		const rows = [new Map<number, Set<number>>(), new Map<number, Set<number>>()];
+		for (let i = 0; i < bowl.seats; i++) {
+			if (bowl.seatLight[4 * i + 3] !== 3) {
+				continue;
+			}
+			const x = bowl.seat[4 * i]! * bowl.unit - 47;
+			const y = bowl.seat[4 * i + 1]! * bowl.unit - 25;
+			const z = bowl.seat[4 * i + 2]!;
+			const bank = rows[y < 0 ? 0 : 1]!;
+			const row = bank.get(z) ?? new Set<number>();
+			row.add(x);
+			bank.set(z, row);
+		}
+		for (const bank of rows) {
+			assert.strictEqual(bank.size, 7);
+			assert.isTrue([...bank.values()].some((row) => row.has(0)));
+			for (const row of bank.values()) {
+				for (const x of row) {
+					assert.isTrue(row.has(-x));
+				}
+			}
+		}
+	});
+
 	test("the seat picker and game fetch the revised student end together", async () => {
 		const fs = await import(/* @vite-ignore */ "node:fs" as string);
 		const key = arenaBowlKey({ abbrev: "MIN", region: "Minnesota" }, 2026, {
@@ -100,7 +126,7 @@ describe("The Barn", () => {
 			const picker = await loadBowlSeats(key);
 			const game = await loadBowl(key);
 			const version = COLLEGE_BOWLS.barn!.v;
-			assert.isAbove(version, 1);
+			assert.isAbove(version, 2);
 			const bin = `/img/arena/bowl-barn.bin?v=${version}`;
 			assert.deepEqual(asked, [bin, bin]);
 			assert.strictEqual(

@@ -1,6 +1,6 @@
 # The Barn, Minneapolis — working game build
 
-December 28, 2026. This is an integrated neutral copy for review. The
+December 28, 2026. This is an integrated home build for review. The
 2026–27 identity, floor and elevations still need visual acceptance.
 The old Williams Arena name remains useful when looking up seating.
 
@@ -114,3 +114,24 @@ edge alone would leave the table on top. A bench-side game view must resolve
 the table recess or setback before moving its collision box, people, screen
 and reflection together. The [Wisconsin account](https://uwbadgers.com/news/2022/2/24/mens-basketball-lucas-jordans-turn)
 confirms the two-foot height in 2022 but does not locate the edge.
+
+## Sideline banks, version 3
+
+The [Golden Gopher Fund balcony view](https://goldengopherfund.com/assets/media/pages/tickets-and-parking/premium-seating/williams-arena/balcony-club/balcony-club-2.webp)
+and [refinish view](https://www.woodfloorbusiness.com/news/article/15133982/wood-floor-of-the-week-court-at-storied-university-of-minnesota-venue-gets-rustic-refinish)
+show a continuous chair block behind midcourt. The two central ticket
+sections share that block. In the 512 px square refinish crop the inner
+stair edges at the front are near x=182 and 332, center line x=257,
+chair pitch about 7 px. Model 21 chairs between these stairs and seven
+accent rows over the plain front row. The opposing bank and exact
+individual chair positions are approximations. The two flanking runs
+simplify the outer stair breaks. The upper deck and student end are
+unchanged. The two colors use the existing lower and dark seat channels.
+
+The [Dec 16 game photo in the Dec 17 report](https://gophersports.com/news/2026/12/17/mens-basketball-crocker-johnson-scores-21-to-lead-gophers-to-win)
+shows maroon seating and the live score ribbon. It does not establish
+the chair pattern or table depth. The [school palette](https://brand.carlsonschool.umn.edu/look-like/colors)
+supplies maroon and gold for Minnesota home games, not measured chair
+reflectance. School Info and neutral games retain their own palettes.
+Neither the cropped action shot nor the earlier empty-building images
+verify 2026–27 floor signage or the platform edge beside the scorer.

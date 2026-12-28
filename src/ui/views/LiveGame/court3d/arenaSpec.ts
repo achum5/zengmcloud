@@ -1008,11 +1008,14 @@ export const arenaSpecFor = (
 	}
 	if (home?.sid !== undefined) {
 		const own = home.own;
+		// The built-in Minnesota home uses the second chair color for
+		// the midcourt blocks. School Info and neutral sites keep their paint.
+		const barn = !own && building === "barn" && home.abbrev === "MIN";
 		spec.courtside.chair = SCHOOL_NEUTRAL.chair;
 		spec.stands = {
 			...spec.stands,
-			seat: own?.seat ?? SCHOOL_NEUTRAL.seat,
-			seatDark: own?.seatDark ?? SCHOOL_NEUTRAL.seatDark,
+			seat: own?.seat ?? (barn ? "#7a0019" : SCHOOL_NEUTRAL.seat),
+			seatDark: own?.seatDark ?? (barn ? "#ffcc33" : SCHOOL_NEUTRAL.seatDark),
 			...(own?.seatThird ? { seatThird: own.seatThird } : {}),
 			...(own?.bench ? { bench: own.bench } : {}),
 			// (Its own building's: the file's, or the school's color.)

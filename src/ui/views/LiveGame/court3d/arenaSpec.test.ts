@@ -5,6 +5,22 @@ import { arenaBowlKey, DEFAULT_ARENA } from "./bowlData.ts";
 import { linear } from "./bowlGl.ts";
 
 describe("arenaSpecFor", () => {
+	test("Minnesota's midcourt seats are gold only for its college home", () => {
+		const home = { sid: 3, abbrev: "MIN" };
+		const key = arenaBowlKey(home, 2026, { sid: home.sid, seats: 14625 });
+		const { stands } = arenaSpecFor(home, key);
+		assert.strictEqual(stands.seat, "#7a0019");
+		assert.strictEqual(stands.seatDark, "#ffcc33");
+		for (const other of [
+			arenaSpecFor({ ...home, neutral: true }, key),
+			arenaSpecFor({ ...home, abbrev: "OTH" }, key),
+			arenaSpecFor(home, "knight"),
+			arenaSpecFor({ abbrev: "MIN" }, "minnesota"),
+		]) {
+			assert.notStrictEqual(other.stands.seatDark, stands.seatDark);
+		}
+	});
+
 	// (A color the card could not read came out as solid white seats, all
 	// round the building, for every team whose seats are a shade of its own.)
 	test("every team's seats and chairs are colors the card can read", () => {

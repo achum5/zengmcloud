@@ -3232,7 +3232,7 @@ export const COLLEGE_BOWLS: Record<
 	// Minnesota, The Barn. Keep the raised-floor building out of the
 	// rotating pool so existing schools keep their assigned venues.
 	barn: {
-		v: 2,
+		v: 3,
 		tier: 3,
 		homeBench: "left",
 		board: "barn",
