@@ -10,7 +10,6 @@ import { entryAlone } from "./rolldownPlugins/entryAlone.ts";
 import { dataFiles } from "./rolldownPlugins/dataFiles.ts";
 import { headsMade } from "./rolldownPlugins/headsMade.ts";
 import { keepOut } from "./rolldownPlugins/keepOut.ts";
-import { listsByNumber } from "./rolldownPlugins/listsByNumber.ts";
 import { loopsApart } from "./rolldownPlugins/loopsApart.ts";
 import { modulepreload } from "./rolldownPlugins/modulepreload.ts";
 import { sportFunctions } from "./rolldownPlugins/sportFunctions.ts";
@@ -112,7 +111,6 @@ export const rolldownConfig = (
 			blacklist(envOptions.blacklistOptions),
 			dataFiles(FOLDER),
 			loopsApart(),
-			...(process.env.LISTS === "off" ? [] : [listsByNumber()]),
 			modulepreload(envOptions.onModulepreloadFilenames),
 		);
 		if (process.env.VISUALIZE) {
