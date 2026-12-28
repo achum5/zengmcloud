@@ -236,7 +236,63 @@ const FRAME = new Float64Array(N3);
 const HEEL = [-0.0514, -0.2025] as const;
 const FOOT = 0.6328;
 const DOWN_MORE = (16 * Math.PI) / 180;
+const TOES_COS = Math.cos(DOWN_MORE);
+const TOES_SIN = Math.sin(DOWN_MORE);
 const ANKLE = 0.325;
+// A foot's toes turned up by so much (its sine: down, less than none) - about
+// the line across it, as his hips have it: swung up behind him it goes on past
+// straight down, and forward of it is up behind him then. (Flat on the floor
+// it is turned about its own, whichever way he stands.) `foot`: made as long as
+// that, his heel where a foot's is - or, not told, as long as it was, his heel
+// let be.
+const toesTurned = (
+	X: Float64Array,
+	s: number,
+	sin: number,
+	foot?: number,
+): void => {
+	const a = 30 + s * 3;
+	const b = 36 + s * 3;
+	let x = X[b]! - X[a]!;
+	let y = X[b + 1]! - X[a + 1]!;
+	let z = X[b + 2]! - X[a + 2]!;
+	const long = Math.max(1e-3, Math.sqrt(x * x + y * y + z * z));
+	x /= long;
+	y /= long;
+	z /= long;
+	// (Across it, to his left.)
+	let ax = -y;
+	let ay = x;
+	let az = 0;
+	if (X[b + 2]! > TOES_LOW || Math.abs(z) > 0.6) {
+		const lx = X[18]! - X[21]!;
+		const ly = X[19]! - X[22]!;
+		const on = lx * x + ly * y;
+		ax = lx - on * x;
+		ay = ly - on * y;
+		az = -on * z;
+	}
+	const size = Math.max(1e-3, Math.sqrt(ax * ax + ay * ay + az * az));
+	ax /= size;
+	ay /= size;
+	az /= size;
+	// (Up off it.)
+	const ux = y * az - z * ay;
+	const uy = z * ax - x * az;
+	const uz = x * ay - y * ax;
+	const to = (l: number, u: number, at: number) => {
+		const p = l * TOES_COS - u * sin;
+		const q = l * sin + u * TOES_COS;
+		X[at] = X[a]! + x * p + ux * q;
+		X[at + 1] = X[a + 1]! + y * p + uy * q;
+		X[at + 2] = X[a + 2]! + z * p + uz * q;
+	};
+	to(foot ?? long, 0, b);
+	if (foot !== undefined) {
+		to(HEEL[0], HEEL[1], 42 + s * 3);
+	}
+};
+const TOES_LOW = 0.3;
 const put = (game: Game, c: Chain, i: number): boolean => {
 	const him = game.him(c.tl, c.tr.pid, c.st.t0 + i * FRAME_MS);
 	if (!him) {
@@ -278,24 +334,7 @@ const put = (game: Game, c: Chain, i: number): boolean => {
 	X[61] = X[52]! + Math.sin(yaw);
 	X[62] = X[53]! - 0.17;
 	for (const s of [0, 1]) {
-		const a = 30 + s * 3;
-		const b = 36 + s * 3;
-		const h = 42 + s * 3;
-		const x = X[b]! - X[a]!;
-		const y = X[b + 1]! - X[a + 1]!;
-		const flat = Math.sqrt(x * x + y * y);
-		const pitch = Math.atan2(X[b + 2]! - X[a + 2]!, flat) - DOWN_MORE;
-		const [ux, uy] =
-			flat > 1e-3 ? [x / flat, y / flat] : [Math.cos(yaw), Math.sin(yaw)];
-		const cos = Math.cos(pitch);
-		const sin = Math.sin(pitch);
-		X[b] = X[a]! + ux * cos * FOOT;
-		X[b + 1] = X[a + 1]! + uy * cos * FOOT;
-		X[b + 2] = X[a + 2]! + sin * FOOT;
-		const back = HEEL[0] * cos - HEEL[1] * sin;
-		X[h] = X[a]! + ux * back;
-		X[h + 1] = X[a + 1]! + uy * back;
-		X[h + 2] = X[a + 2]! + HEEL[0] * sin + HEEL[1] * cos;
+		toesTurned(X, s, -TOES_SIN, FOOT);
 	}
 	// (On his own feet: his legs' lengths are a hair off film's.)
 	const z = Math.min(X[32]!, X[35]!);
@@ -465,6 +504,42 @@ const JOINTS = [
 ] as const;
 const SPINE = [0.2, 0.75] as const;
 const NOW = new Float64Array(N3);
+// The points `X` of him as those joints, in the frame of a man at `x0`, `y0`
+// facing `yaw`, all of it film's way of the floor. (`X`'s feet written over.)
+export const jointsOf = (
+	X: Float64Array,
+	x0: number,
+	y0: number,
+	yaw: number,
+): Float32Array => {
+	// (His feet as the game's men have theirs: see put.)
+	for (const s of [0, 1]) {
+		toesTurned(X, s, TOES_SIN);
+	}
+	const hx = (X[18]! + X[21]!) / 2;
+	const hy = (X[19]! + X[22]!) / 2;
+	const hz = (X[20]! + X[23]!) / 2;
+	const cos = Math.cos(yaw);
+	const sin = Math.sin(yaw);
+	const j = new Float32Array(JOINTS.length * 3);
+	for (const [k, p] of JOINTS.entries()) {
+		let x = X[p * 3]!;
+		let y = X[p * 3 + 1]!;
+		let z = X[p * 3 + 2]!;
+		if (p < 0) {
+			const v = SPINE[-1 - p]!;
+			x = hx + ((X[0]! + X[3]!) / 2 - hx) * v;
+			y = hy + ((X[1]! + X[4]!) / 2 - hy) * v;
+			z = hz + ((X[2]! + X[5]!) / 2 - hz) * v;
+		}
+		x -= x0;
+		y -= y0;
+		j[k * 3] = (y * cos - x * sin) / LEG;
+		j[k * 3 + 1] = (z - ANKLE) / LEG;
+		j[k * 3 + 2] = (x * cos + y * sin) / LEG;
+	}
+	return j;
+};
 export const selfAt = (
 	tl: CourtTimeline,
 	pid: number,
@@ -501,44 +576,12 @@ export const selfAt = (
 			wd * st.X[d + q]! +
 			we * st.X[e + q]!;
 	}
-	// (His feet as the game's men have theirs: see put.)
-	for (const s of [0, 3]) {
-		const x = X[36 + s]! - X[30 + s]!;
-		const y = X[37 + s]! - X[31 + s]!;
-		const z = X[38 + s]! - X[32 + s]!;
-		const flat = Math.max(1e-3, Math.sqrt(x * x + y * y));
-		const long = Math.sqrt(x * x + y * y + z * z);
-		const p = Math.atan2(z, flat) + DOWN_MORE;
-		const on = (long * Math.cos(p)) / flat;
-		X[36 + s] = X[30 + s]! + x * on;
-		X[37 + s] = X[31 + s]! + y * on;
-		X[38 + s] = X[32 + s]! + long * Math.sin(p);
-	}
 	const hx = (X[18]! + X[21]!) / 2;
 	const hy = (X[19]! + X[22]!) / 2;
-	const hz = (X[20]! + X[23]!) / 2;
 	const yaw = frame ? -frame.yaw : facingOf(X, 0);
 	const x0 = frame ? (frame.x - MID.x) * c.by : hx;
 	const y0 = frame ? (MID.y - frame.y) * c.by : hy;
-	const cos = Math.cos(yaw);
-	const sin = Math.sin(yaw);
-	const j = new Float32Array(JOINTS.length * 3);
-	for (const [k, p] of JOINTS.entries()) {
-		let x = X[p * 3]!;
-		let y = X[p * 3 + 1]!;
-		let z = X[p * 3 + 2]!;
-		if (p < 0) {
-			const v = SPINE[-1 - p]!;
-			x = hx + ((X[0]! + X[3]!) / 2 - hx) * v;
-			y = hy + ((X[1]! + X[4]!) / 2 - hy) * v;
-			z = hz + ((X[2]! + X[5]!) / 2 - hz) * v;
-		}
-		x -= x0;
-		y -= y0;
-		j[k * 3] = (y * cos - x * sin) / LEG;
-		j[k * 3 + 1] = (z - ANKLE) / LEG;
-		j[k * 3 + 2] = (x * cos + y * sin) / LEG;
-	}
+	const j = jointsOf(X, x0, y0, yaw);
 	return {
 		j,
 		w,

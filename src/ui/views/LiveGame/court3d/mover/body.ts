@@ -79,6 +79,8 @@ const EASE = 4;
 // (One that goes further than this is not one stand but two.)
 const TRAVELS = 1;
 const SOLE = 0.08;
+// (His knee so far ahead of the line from his hip to his ankle, at the least.)
+const KNEE_AHEAD = 0.12;
 const SIDES = [
 	[7, 9, 11, 13, 15],
 	[6, 8, 10, 12, 14],
@@ -264,6 +266,26 @@ export const feetHeld = (
 			px -= on * ux;
 			py -= on * uy;
 			pz -= on * uz;
+			// (A knee bends one way, however nearly straight: ahead, the way his
+			// hips and his toes go.)
+			const face = facingOf(X, at);
+			const toes = [Q[f + 3]! - Q[f]!, Q[f + 4]! - Q[f + 1]!] as const;
+			const flat = Math.max(
+				0.2,
+				Math.sqrt(toes[0] * toes[0] + toes[1] * toes[1]),
+			);
+			const wx = Math.cos(face) + toes[0] / flat;
+			const wy = Math.sin(face) + toes[1] / flat;
+			const up = wx * ux + wy * uy;
+			const [ax, ay, az] = [wx - up * ux, wy - up * uy, -up * uz];
+			const ahead = Math.sqrt(ax * ax + ay * ay + az * az);
+			if (ahead > 0.3) {
+				const is = (px * ax + py * ay + pz * az) / ahead;
+				const more = Math.max(0, KNEE_AHEAD - is) / ahead;
+				px += ax * more;
+				py += ay * more;
+				pz += az * more;
+			}
 			const pl = Math.max(1e-4, Math.sqrt(px * px + py * py + pz * pz));
 			X[k] = X[h]! + ux * along + (px / pl) * out;
 			X[k + 1] = X[h + 1]! + uy * along + (py / pl) * out;

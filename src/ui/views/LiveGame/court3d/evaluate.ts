@@ -13094,7 +13094,8 @@ const plainNow = (
 	const self = bare ? 0 : selfShare(tl, pid, t);
 	const alone = self >= 1 ? byHimself(tl, pid, t) : undefined;
 	if (alone) {
-		return alone;
+		const off = apartAt(tl, tl.tracks.get(pid)!, t);
+		return off ? leantOff(alone, off) : alone;
 	}
 	// (Nobody else's yet: what follows is put on him as it is worked out, not
 	// all of him made over again for each of it.)
@@ -13409,12 +13410,22 @@ const ARM_AFTER = 400;
 const offSpans = new WeakMap<CourtTimeline, (readonly [number, number])[]>();
 const bodyFor = (tl: CourtTimeline, pid: number): Body =>
 	ownBody(tl.gaits?.get(pid)?.inches ?? 78);
-const TURNS_IN = 160;
+const TURNS_IN = [40, 200, 360] as const;
 const GAME: Game = {
 	spot: (tr, t) => spotAt(tr, t),
-	// (The way he means to face, a moment before: he turns to it his own way.)
-	yaw: (tl, tr, t) =>
-		targetOnBeat(tl, tr, Math.floor((t - TURNS_IN) / TURN_STEP) * TURN_STEP),
+	// (The way he has meant to face over the moments before: a man takes some
+	// time to come round to it, his own way.)
+	yaw: (tl, tr, t) => {
+		let x = 0;
+		let y = 0;
+		for (const back of TURNS_IN) {
+			const at = Math.floor((t - back) / TURN_STEP) * TURN_STEP;
+			const yaw = targetOnBeat(tl, tr, at);
+			x += Math.cos(yaw);
+			y += Math.sin(yaw);
+		}
+		return Math.atan2(y, x);
+	},
 	ball: (tl, t) => ballSpot(tl, t),
 	off: (tl) => {
 		let on = offSpans.get(tl);
@@ -26022,6 +26033,9 @@ const poseOfState = (st: PlayerState): Posed => {
 const leantPose = (q: Posed, off: readonly [number, number]): Posed => {
 	q.pitch += off[0];
 	q.roll += off[1];
+	if (q.moved) {
+		q.moved = { ...q.moved, tip: off };
+	}
 	return q;
 };
 const poseMoved = (st: PlayerState): Posed => {
