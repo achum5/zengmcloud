@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2440,
+		date: "2026-12-28",
+		text: "NBA shorts from the 1970s match the real ones in 3D games too, wherever photos of them could be found. Logos and letters on short shorts are no longer squashed for any team in any season. The seasons before 1970 follow.",
+	},
+	{
 		n: 2439,
 		date: "2026-12-28",
 		text: 'Watching four live 3D games at a time on a computer takes much less out of the browser. On some computers, Macs above all, the page could crash after a few minutes ("Aw, Snap!").',

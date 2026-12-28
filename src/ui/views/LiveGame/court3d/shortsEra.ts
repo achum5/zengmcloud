@@ -44,6 +44,38 @@ export const shortsHemFor = (season: number | undefined): number => {
 	return ERAS.at(-1)![1];
 };
 
+// WHAT IS PRINTED ON THEM, AT ANY LENGTH. A team's picture (see kitArt.ts)
+// is of shorts as long as today's. Shorter ones are made with less cloth, not
+// smaller print: the bands round their hem, the logo by it and their
+// waistband are as big as on any, and what is missing is missing from
+// between them - longer ones, more of it there. (Till 2026-12-28 the whole
+// picture was squeezed or stretched to fit: a round logo was flat in every
+// season of the eighties.)
+//
+// `up` is how far up from their hem a point is and `length` how long they
+// are, waistband and all, both of today's length; out, how far up the
+// picture it is (0 its foot, 1 its top).
+const PRINT_FOOT = 0.33;
+const PRINT_WAIST = 0.1;
+export const shortsPrintUp = (up: number, length: number): number => {
+	if (up <= PRINT_FOOT) {
+		return Math.max(0, up);
+	}
+	const waist = length - PRINT_WAIST;
+	if (up >= waist) {
+		return Math.min(1, 1 - (length - up));
+	}
+	// (From the one to the other with no kink at either end.)
+	const wide = waist - PRINT_FOOT;
+	const t = (up - PRINT_FOOT) / wide;
+	const rise = 1 - PRINT_WAIST - PRINT_FOOT;
+	return (
+		PRINT_FOOT +
+		wide * (t * (1 - t) * (1 - t) - t * t * (1 - t)) +
+		rise * t * t * (3 - 2 * t)
+	);
+};
+
 // How loose the leg of his shorts is at its hem, for a hem this long (1:
 // today's) - the short shorts tight round his thigh, the long ones baggy.
 export const shortsFlareFor = (hem: number): number =>

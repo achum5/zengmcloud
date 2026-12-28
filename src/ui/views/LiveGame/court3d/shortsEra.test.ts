@@ -7,6 +7,7 @@ import {
 	shortsFlareFor,
 	shortsHemFor,
 	shortsHemOf,
+	shortsPrintUp,
 	shortsWorn,
 } from "./shortsEra.ts";
 
@@ -111,5 +112,33 @@ describe("a player's own shorts", () => {
 		expect(shortsWorn("above", 2026)).toBe(true);
 		expect(shortsWorn("mid", 2026)).toBe(false);
 		expect(shortsWorn("above", undefined)).toBe(true);
+	});
+});
+
+// ONE PICTURE ON SHORTS OF ANY LENGTH (see shortsPrintUp).
+describe("what is printed on them", () => {
+	const LENGTHS = [0.625, 0.7, 0.85, 1, 1.107];
+
+	test("today's as they are", () => {
+		for (let up = 0; up <= 1; up += 0.05) {
+			expect(shortsPrintUp(up, 1)).toBeCloseTo(up, 9);
+		}
+	});
+
+	test("all of it, by their hem and round his waist as big as on any", () => {
+		for (const length of LENGTHS) {
+			expect(shortsPrintUp(0, length)).toBe(0);
+			expect(shortsPrintUp(length, length)).toBeCloseTo(1, 9);
+			expect(shortsPrintUp(0.3, length)).toBeCloseTo(0.3, 9);
+			expect(shortsPrintUp(length - 0.05, length)).toBeCloseTo(0.95, 9);
+			let last = 0;
+			for (let k = 1; k <= 200; k++) {
+				const at = shortsPrintUp((length * k) / 200, length);
+				// (Never back on itself, nor a jump.)
+				expect(at).toBeGreaterThan(last);
+				expect(at - last).toBeLessThan((4.6 * length) / 200);
+				last = at;
+			}
+		}
 	});
 });
