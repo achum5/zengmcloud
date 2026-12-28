@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2436,
+		n: 2437,
 		date: "2026-12-28",
 		text: "In 3D games players going up for a rebound jump as high as their jumping rating says, as they already did on shots and blocks. They all used to jump the same.",
+	},
+	{
+		n: 2436,
+		date: "2026-12-28",
+		text: "NBA shorts from the 1990s match the real ones in 3D games too, for every team: front, back and both sides. Pairs a team already wore in the 1970s and 1980s are fixed back to when it first wore them. The older seasons follow.",
 	},
 	{
 		n: 2435,
