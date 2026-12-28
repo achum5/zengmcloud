@@ -2549,6 +2549,16 @@ export class FirebaseTransport implements SyncTransport {
 			if ((error as Error)?.message === "cas-conflict") {
 				return false;
 			}
+			// Somebody else's version got in after this one was made ready: the
+			// rules are asked first, and to them a second version of the same
+			// number is one nobody may write (versionStepsByOne).
+			if ((error as { code?: unknown })?.code === "permission-denied") {
+				const head = this.parseV2State((await askCloud(this.db, ref)).data());
+				if (head !== undefined && head.version !== expectedVersion) {
+					lostTo?.(head);
+					return false;
+				}
+			}
 			throw error;
 		}
 	}

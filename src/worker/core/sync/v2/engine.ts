@@ -270,7 +270,11 @@ const NETWORK_REMEDY_TIMEOUT_MS = 8_000;
 // See readMemberSchools.
 const MEMBERS_WAIT_MS = 2_000;
 
-type QueueTurnHere = Pick<QueueTurn, "takeBack"> & { onQueued: () => void };
+type QueueTurnHere = Pick<QueueTurn, "takeBack"> & {
+	onQueued: () => void;
+	// A GM made it, and is told how it went.
+	asked?: boolean;
+};
 
 const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
 	new Promise((resolve, reject) => {
@@ -401,6 +405,8 @@ export class SyncEngineV2 {
 	// The moves whose call is still waiting to hear how they went, and what to
 	// tell those that the room got ahead of (v2/moves.ts).
 	private movesAwaited = new Set<string>();
+	// And what GMs did while a step ran here, which goes the step's way.
+	private askedInHold = new Set<string>();
 	private movesTurnedDown = new Map<string, string>();
 
 	// Set while this device is deliberately sitting on queued changes because
@@ -3078,9 +3084,42 @@ export class SyncEngineV2 {
 				await this.removePending(entry.id);
 				await this.takeNotifications(entry.id);
 				dropped += 1;
+				// (What a GM did meanwhile was done to the league as the step left
+				// it, and goes with it.)
+				const changeId = changeIdOf(entry.id);
+				if (this.askedInHold.delete(changeId)) {
+					this.sayTurnedDown(
+						changeId,
+						"The league moved on before this got there, so it didn't go through. Try it again.",
+					);
+				}
 			}
 		}
 		return dropped;
+	}
+
+	// The room has gone on from where the step began, so it can't take it any
+	// more: said by whatever finds that out first. The step's own version does
+	// when it goes up - but something else may be ahead of it in line, or
+	// another device may have taken the step over, and then it never got there.
+	// Nothing is applied under a step, so the device stayed where it was, for
+	// good (12-28, a test draft: a lineup changed in the second its phone
+	// started the next pick, and a league mate's change in first).
+	private async stepOvertaken(): Promise<boolean> {
+		const hold = currentStepHold(this.code ?? "");
+		if (!hold || hold.settling) {
+			return false;
+		}
+		const applied = Math.max(
+			await readAppliedVersion(),
+			hold.accepted ?? 0,
+			this.takenUnsaved,
+		);
+		if (applied >= this.roomVersion) {
+			return false;
+		}
+		await this.doomStepHold(hold, "room-moved");
+		return true;
 	}
 
 	private async settleStepHold(): Promise<void> {
@@ -3141,8 +3180,46 @@ export class SyncEngineV2 {
 			version: hold.accepted,
 			saved,
 		});
+		this.askedInHold.clear();
 		endHold(hold, hold.accepted === undefined ? "none" : "accepted");
 		void this.catchUp();
+	}
+
+	// The league in memory as the database has it: without whatever isn't in line
+	// for the room (none of it is saved till it is: savesWait in db/Cache.ts).
+	private async readBack(): Promise<void> {
+		changeTracker.reset();
+		idb.cache.releaseWrites();
+		await league.loadGameAttributes();
+		idb.cache.discardForRestore();
+		await idb.cache.fill();
+		// What is in line may not have been saved yet, and is put back. What the
+		// room took meanwhile comes back from there.
+		this.takenUnsaved = 0;
+		for (const entry of await this.pendingEntries()) {
+			await reapplyOwnChangesLocally(entry.changeset.changes);
+		}
+		this.appliedMirror = await readAppliedVersion();
+	}
+
+	// A sim or a phase change broke off with an error: the half it had done is
+	// dropped, so that nobody gets it and it can be done again. (It used to go
+	// up with whatever was sent next: a new phase begun, its players' contracts
+	// run out, and the league still in the phase before.)
+	async dropUnsent(what: string): Promise<void> {
+		const hold = currentStepHold(this.code ?? "");
+		if (hold) {
+			// (Read back once the step has stopped running.)
+			await this.doomStepHold(hold, "failed");
+			return;
+		}
+		if (changeTracker.size() === 0 || !checkApplyGuard()) {
+			return;
+		}
+		syncDebugLog("v2:unsent-dropped", { what, records: changeTracker.size() });
+		await landBetweenEdits(() => this.readBack());
+		await this.afterRemoteApply("checkpoint");
+		void this.catchUp().then(() => this.drainOutbox());
 	}
 
 	// Back to the league as the database has it - as it was before the step,
@@ -3151,15 +3228,10 @@ export class SyncEngineV2 {
 	private async revertStepHold(hold: StepHold): Promise<void> {
 		this.revertingStep = true;
 		try {
-			await this.dropHeldEntries(hold.id);
-			// Whatever the step left in memory uncaptured is of the league
-			// being dropped.
-			changeTracker.reset();
-			idb.cache.releaseWrites();
-			await league.loadGameAttributes();
-			idb.cache.discardForRestore();
-			await idb.cache.fill();
-			this.appliedMirror = await readAppliedVersion();
+			await landBetweenEdits(async () => {
+				await this.dropHeldEntries(hold.id);
+				await this.readBack();
+			});
 			syncDebugLog("v2:step-dropped", {
 				stageKey: hold.stageKey,
 				step: hold.step,
@@ -3171,9 +3243,10 @@ export class SyncEngineV2 {
 		} finally {
 			this.revertingStep = false;
 		}
+		this.askedInHold.clear();
 		endHold(hold, "discarded");
 		await this.afterRemoteApply("checkpoint");
-		void this.catchUp();
+		void this.catchUp().then(() => this.drainOutbox());
 	}
 
 	// What an earlier start of the game on this device left queued. A step
@@ -3338,6 +3411,9 @@ export class SyncEngineV2 {
 				entry.undo = undo;
 			}
 			this.movesAwaited.add(entry.id);
+		} else if (turn?.asked && hold !== undefined) {
+			this.askedInHold.add(entry.id);
+			this.movesAwaited.add(entry.id);
 		}
 		const entries = pieceEntries(entry, pieces);
 		if (pieces.length > 1) {
@@ -3405,7 +3481,10 @@ export class SyncEngineV2 {
 		if (move.more) {
 			return;
 		}
-		const changeId = changeIdOf(entry.id);
+		this.sayTurnedDown(changeIdOf(entry.id), text);
+	}
+
+	private sayTurnedDown(changeId: string, text: string) {
 		if (this.movesAwaited.has(changeId)) {
 			this.movesTurnedDown.set(changeId, text);
 			return;
@@ -3817,6 +3896,7 @@ export class SyncEngineV2 {
 				}
 				this.heldForSim = true;
 			}
+			await this.stepOvertaken();
 			return false;
 		}
 		this.heldForSim = false;
@@ -4044,6 +4124,9 @@ export class SyncEngineV2 {
 				// goes by.)
 				if (hold) {
 					await this.doomStepHold(hold, "room-moved");
+					return false;
+				}
+				if (await this.stepOvertaken()) {
 					return false;
 				}
 				if (

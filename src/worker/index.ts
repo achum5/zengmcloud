@@ -533,8 +533,9 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 	const turn =
 		syncEngineForBusy && !simAuthorityLocked ? await beginEdit() : undefined;
 
+	const act = () => Promise.resolve(call());
 	return changeTracker
-		.runCaptured(() => Promise.resolve(call()))
+		.runCaptured(simAuthorityLocked ? () => changeTracker.runAdvance(act) : act)
 		.then(
 			async (value) => {
 				if (turn && !turn.done()) {
@@ -570,9 +571,11 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 						// and every one of them would grind recovery against a gap
 						// that is not there to download. The outbox drain that finally
 						// lands the upload restamps (SyncEngine.doDrain).
-						const position = synced
-							? await getLeaguePosition().catch(() => undefined)
-							: undefined;
+						// Nor while the sim it started goes on: that sends its own.
+						const position =
+							synced && !changeTracker.midway()
+								? await getLeaguePosition().catch(() => undefined)
+								: undefined;
 						syncEngineForBusy!.endAdvance(position);
 						// (Reconnected meanwhile: the engine now connected clears it.)
 						const current = getSyncEngine();
@@ -612,6 +615,16 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 						void afterAction(type, name);
 					}
 					turn.end();
+				}
+				// What it had done of it (half a draft's picks) is dropped with it: it
+				// went up with the next edit. Not under a sim still going on here,
+				// whose day is waiting to be sent as well.
+				if (
+					simAuthorityLocked &&
+					changeTracker.size() > 0 &&
+					!changeTracker.midway()
+				) {
+					void afterAction(type, name, { failed: true });
 				}
 				// The advance threw, so nothing will publish - drop the lease now rather
 				// than making followers wait it out. No position: nothing moved.

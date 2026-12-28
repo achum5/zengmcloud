@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2373,
+		date: "2026-12-28",
+		text: "Shared leagues: when moving on to the next phase (or a sim) breaks off halfway with an error, the league is put back as it was before it, on every device, and can be tried again. The half that was done used to go out to the whole league.",
+	},
+	{
+		n: 2372,
+		date: "2026-12-28",
+		text: "Shared leagues: a phone could get stuck for the rest of the draft, or of free agency, when its GM changed something in the same second it started the next step. That can't happen any more.",
+	},
+	{
 		n: 2371,
 		date: "2026-12-28",
 		text: "Shared leagues: a day with college games in it, simmed on a bad connection, is saved and lined up for the league right away. It used to wait for the cloud first, and a signing a league mate made in that time could leave the same free agent on two different teams on two devices.",
