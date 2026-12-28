@@ -13,6 +13,7 @@ const page: PageBeside = {
 	bytes: 0,
 	short: false,
 	clip: false,
+	bare: false,
 };
 beforeEach(() => {
 	vi.useFakeTimers();

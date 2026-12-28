@@ -169,6 +169,11 @@ describe("how he goes up for a dunk", () => {
 		assert.strictEqual(letGoBy([{ t0: 1100, t1: 1500 }], 1000), 1800);
 		assert.strictEqual(letGoBy([{ t0: 1200, t1: 2500, rim: {} }], 1000), 2500);
 		assert.strictEqual(letGoBy([{ t0: 2000, t1: 3000, rim: {} }], 1000), 1800);
+		// (Two strides into a layup, and up.)
+		assert.strictEqual(
+			letGoBy([{ t0: 1100, t1: 2300, jump: [0.5, 0.9, 1] }], 1000),
+			2300,
+		);
 	});
 });
 

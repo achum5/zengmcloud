@@ -132,6 +132,17 @@ export const LEAN_STEP: DetailStep = {
 	close: "small",
 	aslant: 4,
 };
+// AND THE BAREST, UNDER ALL OF THEM: a phone whose game had to be let go of
+// for want of memory with nothing built beside it, at the lean step already
+// (see buildFirst.ts A BREATHER). What is round the game a quarter of the lean
+// step's pictures, the frame two thirds of its pixels; the court and the men
+// as they were. For as long as the page is open: what it was short of the room
+// for - the league it has open, mostly - is there till then.
+export const BARE_STEP: DetailStep = {
+	...LEAN_STEP,
+	pictures: 256,
+	frame: 0.4e6,
+};
 export const PHONE_STEPS: readonly DetailStep[] = [
 	LEAN_STEP,
 	{
@@ -176,7 +187,7 @@ const aboveLean = (l: Ladder) => (l.steps[0]!.lean ? 1 : 0);
 // (Several games up at once on a phone: all of them at the step they begin
 // on, the plainest - see poseBeat.ts.)
 const topOf = (l: Ladder) =>
-	l.needs && gamesUp > 1 ? begunAt(l) : Math.min(l.cardTop, l.memTop);
+	l.needs && (gamesUp > 1 || bare) ? begunAt(l) : Math.min(l.cardTop, l.memTop);
 // (A computer's: its lean step only ever a clip's - see CLIPS - and one
 // top step, as it always drew.)
 export const COMPUTER_STEPS: readonly DetailStep[] = [
@@ -349,10 +360,25 @@ export const clipsUp = () => clips > 0;
 // (Whether there is a lean step to go to, and a clip on it.)
 const clipNow = (l: Ladder) => clips > 0 && l.steps[0]!.lean;
 
+// (At the barest from now on, or not: see BARE_STEP.)
+let bare = false;
+export const detailBare = (on: boolean) => {
+	if (on === bare) {
+		return;
+	}
+	bare = on;
+	const l = ladderHere();
+	if (l.needs) {
+		moveTo(l, 0, performance.now(), on ? "as bare as it gets" : "as it was");
+	}
+};
+// (For a court on a thread of its own to be told: see far/besides.ts.)
+export const detailBareNow = () => bare;
+
 // The step now.
 export const detailNow = (): DetailStep => {
 	const l = ladderHere();
-	return l.steps[l.at]!;
+	return bare && l.needs ? BARE_STEP : l.steps[l.at]!;
 };
 // The top step, here (what is made once and kept, whatever the step - see
 // gpu/cardSize.ts pictureMostTop).
@@ -454,7 +480,7 @@ function moveTo(l: Ladder, at: number, now: number, why: string) {
 	// nothing to judge it on.)
 	l.cardTrial = undefined;
 	logLine(
-		`detail step ${at + 1} of ${l.steps.length} (${describe(l.steps[at]!)}): ${why}`,
+		`detail step ${at + 1} of ${l.steps.length} (${describe(bare && l.needs ? BARE_STEP : l.steps[at]!)}): ${why}`,
 	);
 	for (const fn of onChange.slice()) {
 		fn();

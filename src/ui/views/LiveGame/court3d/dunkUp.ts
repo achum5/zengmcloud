@@ -118,15 +118,20 @@ export const meetsLob = (
 };
 
 // A SHOT BEGUN AT `start` IS OFF HIS HANDS BY THEN (ms): soon after, or up for
-// a dunk, however long that takes him, before he is done with it.
+// it - a dunk, his two strides into a layup - however long that takes him,
+// before he is done with it.
 const LET_GO_BY = 800;
 export const letGoBy = (
-	acts: readonly { t0: number; t1: number; rim?: unknown }[],
+	acts: readonly { t0: number; t1: number; rim?: unknown; jump?: unknown }[],
 	start: number,
 ): number => {
 	let by = start + LET_GO_BY;
 	for (const a of acts) {
-		if (a.rim !== undefined && a.t0 <= by && a.t1 > start) {
+		if (
+			(a.rim !== undefined || (a.jump && a.t0 <= start + LET_GO_BY)) &&
+			a.t0 <= by &&
+			a.t1 > start
+		) {
 			by = Math.max(by, a.t1);
 		}
 	}

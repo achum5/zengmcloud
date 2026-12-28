@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2359,
+		n: 2361,
 		date: "2026-12-28",
 		text: "Shared leagues: everybody ends up with the same league, whatever happens to a phone in the middle of it. If two devices play the same game or day, the first one in the league counts and the other takes its own back whole, its players' stats and injuries too. An app closed right after a sim no longer keeps a result nobody else has. And a college game left over from a past date no longer keeps you from watching your own school's next one.",
+	},
+	{
+		n: 2360,
+		date: "2026-12-28",
+		text: "3D games on phones: if a phone stays short of memory for half a minute with the whole game ready, the game takes a short break, clears the 3D out and comes back at the same play, with a plainer crowd and building.",
+	},
+	{
+		n: 2359,
+		date: "2026-12-28",
+		text: "3D: on layups and floaters players now pick the ball up, take two real strides with it and go up off the second, like NBA players do. They used to jump off the very next step, still bent over their dribble.",
 	},
 	{
 		n: 2358,
