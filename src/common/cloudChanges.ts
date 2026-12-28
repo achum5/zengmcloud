@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2345,
+		date: "2026-12-28",
+		text: "Ball handlers in 3D games carry their bodies like NBA players do. With a defender close, or going at the basket, they get down low with the chest out over the ball. Bringing it up alone they run up tall. Before, they were in the same half crouch all game.",
+	},
+	{
+		n: 2344,
+		date: "2026-12-28",
+		text: "A number that is only pre-retired now looks like any other number on the player's page. The gold border is only for numbers that are really retired.",
+	},
+	{
+		n: 2343,
+		date: "2026-12-28",
+		text: "The Pantheon has no more empty spots: each level shows only the players who have earned it, and grows as more do.",
+	},
+	{
 		n: 2342,
 		date: "2026-12-28",
 		text: "Dribbling in 3D games looks more like the NBA's. The ball comes up as high as real players bring it: low with a defender close, up by the chest with nobody near, where before it was the same low bounce every time. Behind the back, the hand now wraps around the hip with the ball. On a hesitation he stands up tall as he slows, then drops down and goes, and players with better hands sell it more.",

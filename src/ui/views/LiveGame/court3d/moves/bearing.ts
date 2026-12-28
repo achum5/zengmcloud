@@ -137,13 +137,14 @@ export const facesHoop = (x: number, y: number, yaw: number): number => {
 		? ((x * Math.cos(yaw) + y * Math.sin(yaw)) / off) * hoopCounts(off)
 		: 0;
 };
+export const TOLD_HOOP = TOLD - 2;
 export const tellHoop = (
 	told: Float64Array,
 	x: number,
 	y: number,
 	yaw: number,
 ) => {
-	told[TOLD - 2] = facesHoop(x, y, yaw);
+	told[TOLD_HOOP] = facesHoop(x, y, yaw);
 };
 // How low he is for the pace he goes at (0 as men mostly are, less the
 // further down in his legs).
@@ -175,7 +176,7 @@ type Net = {
 const byFours = (w: Float32Array, nin: number, nout: number): Float32Array => {
 	const out = new Float32Array(w.length);
 	let o = 0;
-	for (let j = 0; j < nout; ) {
+	for (let j = 0; j < nout;) {
 		const many = j + 3 < nout ? 4 : 1;
 		for (let i = 0; i < nin; i++) {
 			for (let r = 0; r < many; r++) {
@@ -216,14 +217,12 @@ const netNow = (): Net => {
 	const most = take(n);
 	const zm = take(OWN);
 	const zc = take(OWN * OWN);
-	const layers = NET.layers.map(
-		([nin, nout]): Layer => ({
-			nin,
-			nout,
-			w: byFours(take(nin * nout), nin, nout),
-			b: take(nout),
-		}),
-	);
+	const layers = NET.layers.map(([nin, nout]): Layer => ({
+		nin,
+		nout,
+		w: byFours(take(nin * nout), nin, nout),
+		b: take(nout),
+	}));
 	net = {
 		fm,
 		fs,

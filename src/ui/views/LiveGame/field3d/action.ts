@@ -5900,6 +5900,7 @@ const TACKLED_MOST = 4.5;
 // for it.)
 const TACKLED_DECEL = 75;
 const TACKLED_FAST_MOST = 7;
+const SLOWED_NFL = 0.45;
 // A safety: brought down this far (feet) into his own end zone, and as
 // much as this more - the ball still in it as he goes down forward with
 // it, carried on (see TACKLED_MOST).
@@ -13966,7 +13967,11 @@ class Action {
 			y: p.y + Math.sin(fall) * f + Math.cos(fall) * s,
 		});
 		const l = carrier.last;
-		const pace = GAITS.has(l.move) ? legPace(l) : 0;
+		// (On the NFL's time he is slowed into it before he goes: see nflTime.ts
+		// END.)
+		const pace = GAITS.has(l.move)
+			? legPace(l) * (this.input.nfl ? SLOWED_NFL : 1)
+			: 0;
 		let carried = clamp(pace * TACKLED_CARRY_S, TACKLED_LEAST, TACKLED_MOST);
 		const fast = Math.min(
 			TACKLED_FAST_MOST,
