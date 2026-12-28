@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2416,
+		date: "2026-12-28",
+		text: "Plays opened in 3D from the play-by-play, the shot chart or a highlight now start before the shot instead of after it, and wait until you can see them. In Game Flow you can step to any play, watch it right there, or press Start here to open the 3D replay from that spot.",
+	},
+	{
 		n: 2415,
 		date: "2026-12-28",
 		text: 'Shared leagues: a device getting a result it missed is done with it much sooner, on a bad connection too, and never stays stuck on "still getting a result it missed". A sim tapped meanwhile waits for it and goes ahead.',

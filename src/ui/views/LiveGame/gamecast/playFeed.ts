@@ -285,15 +285,16 @@ const NOT_PLAYS = new Set([
 	"gameOver",
 ]);
 
-// The play at t seconds into the game: the last one by then. (A finished
-// game's scores are kept to the second, so its plays are timed to the
-// second too - a basket and the score it makes, together.)
-export const playAt = (
+// The game's plays, each with when it was, seconds into the game (newest first,
+// as they are). (A finished game's scores are kept to the second, so its plays
+// are timed to the second too - a basket and the score it makes, together.)
+export type TimedPlay = { row: FeedRow; t: number };
+export const timedPlays = (
 	plays: readonly FeedRow[],
-	t: number,
 	periodEnds: readonly number[],
 	whole: boolean,
-): FeedRow | undefined => {
+): TimedPlay[] => {
+	const out: TimedPlay[] = [];
 	for (const row of plays) {
 		if (row.textOnly || row.pending || NOT_PLAYS.has(row.type ?? "")) {
 			continue;
@@ -310,10 +311,13 @@ export const playAt = (
 		if (end === undefined || clock === undefined) {
 			continue;
 		}
-		const when = whole ? Math.round(end - clock) : end - clock;
-		if (when <= t) {
-			return row;
-		}
+		out.push({ row, t: whole ? Math.round(end - clock) : end - clock });
 	}
-	return undefined;
+	return out;
 };
+
+// The play at t seconds into the game: the last one by then.
+export const playAt = (
+	plays: readonly TimedPlay[],
+	t: number,
+): FeedRow | undefined => plays.find((p) => p.t <= t)?.row;

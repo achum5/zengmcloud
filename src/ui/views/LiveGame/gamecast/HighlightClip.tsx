@@ -1,5 +1,9 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
-import { isLine, spanOfPlay } from "../../../util/filterPlayerHighlights.ts";
+import {
+	isLine,
+	lineBefore,
+	spanOfPlay,
+} from "../../../util/filterPlayerHighlights.ts";
 import { helpers } from "../../../util/helpers.ts";
 import processLiveGameEventsBasketball from "../../../util/processLiveGameEvents.basketball.tsx";
 import { PictureSpace } from "../../../components/pictureControls.tsx";
@@ -178,8 +182,13 @@ export const ClipCourt = ({
 	const [Court3D] = useState(() => courtCode?.default ?? LazyCourt3D);
 	const [picked] = useCourt3DSpeed();
 	const total = events.length;
-	// (A reel's stretches cut out marked: see common/recapReel.ts's cutReel.)
+	// (A reel's stretches cut out marked: see common/recapReel.ts's cutReel -
+	// and whether any of the game is cut out of it at all.)
 	const marked = useMemo(() => events.some((e) => e?.gap === true), [events]);
+	const cut = useMemo(
+		() => marked || events.some((e) => e?.clipStart === true),
+		[events, marked],
+	);
 	const run = useMemo((): Run => {
 		const r: Run = {
 			box: helpers.deepCopy(initialBoxScore),
@@ -187,16 +196,21 @@ export const ClipCourt = ({
 			overtimes: 0,
 			quarters: [],
 		};
-		while (r.queue.length > 0 && total - r.queue.length < start) {
+		// (To where its first line is the next one, never past it: the picture
+		// begins from there - see show.ts onCursor.)
+		while (lineBefore(r.queue, total, start)) {
 			step(r);
 		}
 		// (And what is kept between there and its first play - the points,
 		// the subs since the period began: the score as it was when it
 		// starts, not as of the period's start. A reel's, as far as the
-		// stretch cut out goes: its first line's own points as it happens.)
-		catchUp(r, marked);
+		// stretch cut out goes: its first line's own points as it happens. The
+		// whole game's: all of it is that line's own.)
+		if (cut) {
+			catchUp(r, marked);
+		}
 		return r;
-	}, [events, start, total, initialBoxScore, marked]);
+	}, [events, start, total, initialBoxScore, marked, cut]);
 	const [cursor, setCursor] = useState(() => total - run.queue.length);
 	const [done, setDone] = useState(false);
 	const onDoneRef = useRef(onDone);
@@ -345,6 +359,12 @@ export const PlayClip = ({
 	);
 };
 
+// Opened by a tap, what a play shows in is brought into view - past the foot
+// of the page, it would be somewhere to scroll to first.
+export const intoView = (el: HTMLElement | null) => {
+	el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
+
 // A HIGHLIGHT PLAYED RIGHT THERE, under its row: the 3D court on just that
 // play (see spanOfPlay) - from `first` to `last`, the game's events
 // consumed - as it happened in the game: the period it is in staged just as
@@ -381,6 +401,8 @@ export const HighlightClip = ({
 	}
 	return (
 		<PlayClip
+			// (Another play picked in its place: from its own start.)
+			key={`${clip.start}-${clip.end}`}
 			events={clip.events}
 			start={clip.start}
 			end={clip.end}

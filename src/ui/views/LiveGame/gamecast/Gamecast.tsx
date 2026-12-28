@@ -48,7 +48,7 @@ import { recordText, seriesWins } from "./seriesLine.ts";
 import { FlowCharts } from "./FlowCharts.tsx";
 import { playSentence } from "./sentence.ts";
 import { ShotChart } from "./ShotChart.tsx";
-import { HighlightClip, type ClipGame } from "./HighlightClip.tsx";
+import { HighlightClip, intoView, type ClipGame } from "./HighlightClip.tsx";
 import type { ShotSpot } from "./shots.ts";
 import { CourtFrame } from "./CourtFrame.tsx";
 import { feedBegins, feedEnds, renderLong } from "../court3d/renderTime.ts";
@@ -453,7 +453,11 @@ export const PlayRow = memo(
 		return (
 			<div className="gamecast-unit">
 				{head}
-				{opened ? <div className="gamecast-clip">{clip(row)}</div> : null}
+				{opened ? (
+					<div className="gamecast-clip" ref={intoView}>
+						{clip(row)}
+					</div>
+				) : null}
 			</div>
 		);
 	},
@@ -1771,13 +1775,7 @@ export const LiveGamecast = ({
 					label: "Game Flow",
 					icon: DOCK_ICONS.flow,
 					body: (
-						<FlowCharts
-							boxScore={boxScore}
-							colors={colors}
-							live
-							plays={rows}
-							say={feed.say}
-						/>
+						<FlowCharts boxScore={boxScore} colors={colors} live plays={rows} />
 					),
 				},
 				...(shotChart
@@ -2007,7 +2005,6 @@ export const LiveGamecast = ({
 										colors={colors}
 										live
 										plays={rows}
-										say={feed.say}
 									/>
 								</Section>
 								{shotChart}
@@ -2058,7 +2055,6 @@ export const LiveGamecast = ({
 								colors={colors}
 								live
 								plays={rows}
-								say={feed.say}
 							/>
 						</Section>
 					)}
