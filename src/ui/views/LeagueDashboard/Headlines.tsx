@@ -108,7 +108,12 @@ const Headlines = ({
 					))}
 				</AnimatePresence>
 			</div>
-			<a href={href}>» News Feed</a>
+			<a className="me-3" href={href}>
+				» News Feed
+			</a>
+			{college ? null : (
+				<a href={helpers.leagueUrl(["season_so_far"])}>» Season So Far</a>
+			)}
 		</HubTeamsContext.Provider>
 	);
 };

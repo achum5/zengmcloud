@@ -596,6 +596,7 @@ export const seasonTrends = ({
 				weight: (decider ? 44 : 22) + (left === 0 ? 16 : left === 1 ? 6 : 0),
 				tids: [W, L],
 				link,
+				lasts: 0.15,
 				stands: true,
 			});
 		}
