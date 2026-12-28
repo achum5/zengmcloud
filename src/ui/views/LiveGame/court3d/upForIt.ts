@@ -28,7 +28,7 @@ export type Up = { off: number; down: number; peak: number; left: boolean };
 // How often he goes: right under it, and less and less out to where nobody does
 // (ft). A good man on the glass so much more often than a poor one, and one with a
 // back in front of him so much less.
-const GOES = 0.75;
+const GOES = 0.9;
 const GOES_NEAR = 1.5;
 const GOES_FAR = 6.5;
 const GOES_REB = [0.55, 1.45] as const;
