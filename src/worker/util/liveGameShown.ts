@@ -52,6 +52,7 @@ import {
 	type SchoolPolls,
 	type SchoolSeason,
 } from "../../common/collegeTypes.ts";
+import { isAllStarGame } from "../../common/specialGames.ts";
 import type {
 	Game,
 	HeadToHead,
@@ -984,8 +985,38 @@ export const buildLiveShown = ({
 	// given yet, and a player who retired at it still on the team he finished
 	// the season with.
 	const seasonEnded = phase === PHASE.PLAYOFFS;
+	const allStarGame = games.find((game) =>
+		isAllStarGame(game.teams[0].tid, game.teams[1].tid),
+	);
+	const allStars: LiveShown["allStars"] = (row) => {
+		if (!allStarGame || row.gid !== allStarGame.gid) {
+			return row;
+		}
+		const out = { ...row };
+		delete out.gid;
+		delete out.mvp;
+		delete out.overtimes;
+		delete out.score;
+		delete out.sPts;
+		return out;
+	};
 	const player: LiveShown["player"] = (p) => {
 		let shown = playerFromGames(p);
+		if (allStarGame) {
+			const { awards } = shown as { awards?: Player["awards"] };
+			if (
+				awards?.some(
+					(award) => award.season === season && award.type === "All-Star MVP",
+				)
+			) {
+				shown = {
+					...shown,
+					awards: awards.filter(
+						(award) => award.season !== season || award.type !== "All-Star MVP",
+					),
+				};
+			}
+		}
 		// (A tournament's MVP, on the player himself: finishTournament.)
 		const mvpOf = undecided.filter((row) => row.college.mvp?.pid === p.pid);
 		const own = (shown as { awards?: Player["awards"] }).awards;
@@ -1017,6 +1048,7 @@ export const buildLiveShown = ({
 		playoffSeries: playoffSeriesShown,
 		awards,
 		schoolPolls: schoolPollsShown,
+		allStars,
 		events,
 		hides,
 		seasonEnd: seasonEnded,

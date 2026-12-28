@@ -32,7 +32,7 @@ import {
 } from "../util/dailyScheduleUiState.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
-import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
+import { isTradeDeadline } from "../../common/specialGames.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { WeekStrip } from "../components/LeagueHub/WeekStrip.tsx";
 import { LeadStory } from "../components/LeagueHub/LeadStory.tsx";
@@ -631,8 +631,9 @@ const Night = ({
 						})()
 					: undefined;
 
-		// (On the hub's cards, but for the All-Star Game.)
-		const card = hubOn && game.teams[0].tid >= 0 && game.teams[1].tid >= 0;
+		// (On the hub's cards, but for the trade deadline.)
+		const card =
+			hubOn && !isTradeDeadline(game.teams[0].tid, game.teams[1].tid);
 
 		let playersUpcoming: [any, any] | undefined;
 		if (topPlayers.type === "byGid") {
@@ -727,17 +728,14 @@ const Night = ({
 	);
 	// (The live ones the page's own picture and list have: LiveNow.tsx.)
 	const cardsLive = tonight
-		? liveNow.filter((game) => !whosLive.has(game.gid) || game.teams[0].tid < 0)
+		? liveNow.filter((game) => !whosLive.has(game.gid))
 		: liveNow;
 
 	const finalGame = (game: (typeof completed)[number]) => {
 		const liveHere = game.gid === liveBroadcastGid || whosLive.has(game.gid);
 		// In the hub, a played game as NBA.com's scoreboard
 		// shows one.
-		const card =
-			hubOn &&
-			!liveHere &&
-			!isAllStarGame(game.teams[0].tid, game.teams[1].tid);
+		const card = hubOn && !liveHere;
 		const note =
 			game.note && !card ? (
 				<GameNote

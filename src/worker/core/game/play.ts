@@ -348,7 +348,9 @@ const playDays = async (
 				(await allStar.nextGameIsAllStar(schedule)) &&
 				(await collegeOnlyToday()) === undefined;
 
-			if (allStarNext && slice === undefined) {
+			// (Nor when the league's clock ended the day: nothing opens by
+			// itself then, and that game tips like any other.)
+			if (allStarNext && slice === undefined && !roomClockEndsDay()) {
 				toUIWithoutWaiting(
 					"realtimeUpdate",
 					[

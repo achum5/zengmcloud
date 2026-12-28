@@ -1,6 +1,5 @@
 import clsx from "clsx";
 import { memo, useState } from "react";
-import { teamInfoByTid } from "../../common/college.ts";
 import { statusLines } from "../../common/liveGameStatus.ts";
 import type { MpLiveGame } from "../../common/types.ts";
 import {
@@ -9,6 +8,7 @@ import {
 	liveOfLevel,
 	useLiveGame,
 	useLiveOrder,
+	useLiveTeams,
 } from "../hooks/useLiveGames.ts";
 import { useWheelScrollsSideways } from "../hooks/useWheelScrollsSideways.ts";
 import { helpers } from "../util/helpers.ts";
@@ -144,14 +144,11 @@ export const LiveScoreButton = ({
 	onClick: (() => void) | undefined;
 	story?: string;
 }) => {
-	const { mpLiveGamesGoingIn, ownLiveSim, schoolInfoCache, teamInfoCache } =
-		useLocal([
-			"mpLiveGamesGoingIn",
-			"ownLiveSim",
-			"schoolInfoCache",
-			"teamInfoCache",
-		]);
-	const { tids } = game;
+	const { mpLiveGamesGoingIn, ownLiveSim } = useLocal([
+		"mpLiveGamesGoingIn",
+		"ownLiveSim",
+	]);
+	const teams = useLiveTeams(game);
 	const records = mpLiveGamesGoingIn[game.gid]?.records;
 	const pts = game.score?.pts ?? [0, 0];
 	// (Not while playing your own live: leaving it would end it.)
@@ -175,13 +172,10 @@ export const LiveScoreButton = ({
 				}
 			}}
 		>
-			{tids ? (
+			{teams ? (
 				<span className="live-score-teams">
 					{([1, 0] as const).map((i) => {
-						const t = teamInfoByTid(tids[i], {
-							schoolInfoCache,
-							teamInfoCache,
-						});
+						const t = teams[i];
 						return (
 							<LiveScoreTeam
 								key={i}
@@ -208,7 +202,10 @@ export const LiveScoreButton = ({
 				{statusLines(game).map((line) => (
 					<span key={line}>{line}</span>
 				))}
-				{story === undefined || game.gameOver || ownLiveSim ? null : (
+				{story === undefined ||
+				game.gameOver ||
+				ownLiveSim ||
+				!game.tids ? null : (
 					<BetCoin gid={game.gid} />
 				)}
 			</span>

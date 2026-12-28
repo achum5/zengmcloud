@@ -8,7 +8,7 @@ import {
 	type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { isCollegeGid, teamInfoByTid } from "../../../common/college.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 import {
 	createLiveDirector,
 	heatOf,
@@ -25,8 +25,9 @@ import {
 	useLiveGame,
 	useLiveOfLevel,
 	useLiveOrder,
+	useLiveTeams,
 } from "../../hooks/useLiveGames.ts";
-import { local, localActions, useLocal } from "../../util/local.ts";
+import { local, localActions } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { watchedHere, watchHere } from "../../util/watchedHere.ts";
@@ -474,19 +475,10 @@ const Game = ({
 	on?: boolean;
 	onClick?: () => void;
 }) => {
-	const { schoolInfoCache, teamInfoCache } = useLocal([
-		"schoolInfoCache",
-		"teamInfoCache",
-	]);
-	const caches = { schoolInfoCache, teamInfoCache };
-	const [home, away] = game.tids ?? [];
-	const story =
-		home !== undefined && away !== undefined
-			? liveStory(game, [
-					teamInfoByTid(home, caches)?.abbrev ?? "",
-					teamInfoByTid(away, caches)?.abbrev ?? "",
-				])
-			: undefined;
+	const teams = useLiveTeams(game);
+	const story = teams
+		? liveStory(game, [teams[0]?.abbrev ?? "", teams[1]?.abbrev ?? ""])
+		: undefined;
 	return (
 		<LiveScoreButton
 			game={game}

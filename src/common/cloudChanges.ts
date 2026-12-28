@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2409,
+		date: "2026-12-28",
+		text: "With games on the real clock, the All-Star Game is shown like every other game: a card with its tip time, both sides in their own colors, a live score at the top of every page, and a final with its story. Who won and who's MVP stay hidden till it's over.",
+	},
+	{
 		n: 2408,
 		date: "2026-12-28",
 		text: 'Live games: a game no longer stays on "Loading..." when its plays are slow to arrive or a step goes missing on the way. It is asked for again within seconds, and Auto switch shows another game meanwhile.',

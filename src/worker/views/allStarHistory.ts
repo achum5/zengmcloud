@@ -1,4 +1,5 @@
 import { idb } from "../db/index.ts";
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { g, helpers } from "../util/index.ts";
 import type { AllStars } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
@@ -85,8 +86,13 @@ export default defineView({
 	load: async ({ updateEvents }) => {
 		if (updateEvents.has("firstRun") || updateEvents.has("gameSim")) {
 			const allAllStars = await idb.merged.allStars.getAll();
+			const liveShown = await getLiveShown();
 			return {
-				allAllStars: augment(allAllStars),
+				allAllStars: augment(
+					liveShown
+						? allAllStars.map((row) => liveShown.allStars(row))
+						: allAllStars,
+				),
 			};
 		}
 	},

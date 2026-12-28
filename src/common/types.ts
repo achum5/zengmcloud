@@ -2606,9 +2606,21 @@ export type LiveBox = {
 	teams: [LiveBoxLine[], LiveBoxLine[]];
 };
 
+// A side of the All-Star Game, as a team is shown (worker/util/allStarSides.ts).
+export type AllStarSide = {
+	region: string;
+	name: string;
+	abbrev: string;
+	imgURL: string;
+	imgURLSmall?: string;
+	colors: [string, string, string];
+};
+
 // What a live game went in with, for the header's live scores: each team's
 // record (or seed) and colors, its network.
 export type LiveGameGoingIn = {
+	// The All-Star Game's two sides, which are no teams of the league's.
+	sides?: [AllStarSide, AllStarSide];
 	colors?: [string[] | undefined, string[] | undefined];
 	records?: [string, string];
 	quality?: MpLiveGame["quality"];
@@ -3698,6 +3710,8 @@ export type LiveShown = {
 	awards: (row: Awards) => Awards;
 	// The Top 25 polls that were out before them.
 	schoolPolls: (polls: SchoolPolls | undefined) => SchoolPolls | undefined;
+	// The All-Star Game's season row, before its game: no score, no MVP.
+	allStars: (row: AllStars) => AllStars;
 	// News stories that don't give one of these games away: the game's own
 	// stories, a series it ended, an injury picked up in it.
 	events: <

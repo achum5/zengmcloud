@@ -1,9 +1,9 @@
 import isEqual from "fast-deep-equal";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { isCollegeGid } from "../../common/college.ts";
+import { isCollegeGid, teamInfoByTid } from "../../common/college.ts";
 import { createLiveOrder } from "../../common/liveDirector.ts";
 import type { LiveBox, LiveGameFacts, MpLiveGame } from "../../common/types.ts";
-import { local } from "../util/local.ts";
+import { local, useLocal } from "../util/local.ts";
 import { toWorker } from "../util/toWorker.ts";
 
 // THE GAMES BEING PLAYED LIVE (mpLiveGames), for what shows them. On a league
@@ -91,6 +91,19 @@ export const useLiveGoingIn = (gid: number | undefined) =>
 	local((state) =>
 		gid === undefined ? undefined : state.mpLiveGamesGoingIn[gid],
 	);
+
+// Its two teams, home's first, as its score names them: the league's or the
+// schools' by tid, the All-Star Game's sides as they went in. Undefined: not
+// known.
+export const useLiveTeams = (
+	game: Pick<MpLiveGame, "gid" | "tids"> | undefined,
+) => {
+	const caches = useLocal(["schoolInfoCache", "teamInfoCache"]);
+	const sides = useLiveGoingIn(game?.gid)?.sides;
+	return game?.tids
+		? game.tids.map((tid) => teamInfoByTid(tid, caches))
+		: sides;
+};
 
 // THE ORDER THEY'RE LISTED IN, everywhere the same: the most exciting first
 // (common/liveDirector.ts). A list of them has LIVE_LIST on it: they don't

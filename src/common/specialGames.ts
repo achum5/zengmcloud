@@ -1,6 +1,14 @@
 // The All-Star Game and the trade deadline are stored in the schedule as games between these placeholder tids, as [homeTid, awayTid]
 export const ALL_STAR_GAME_TIDS = [-1, -2] as const;
 export const ALL_STAR_GAME_ABBREV = "ASG";
+// Its two sides' colors, home's first: blue and red, as their uniforms are.
+export const ALL_STAR_COLORS: [
+	[string, string, string],
+	[string, string, string],
+] = [
+	["#1d428a", "#ffffff", "#c8102e"],
+	["#c8102e", "#ffffff", "#1d428a"],
+];
 export const TRADE_DEADLINE_TIDS = [-3, -3] as const;
 // A date with no games at all, as a schedule row of its own - only in a
 // season built while the NBA calendar made those dates days (Nov 24-29,

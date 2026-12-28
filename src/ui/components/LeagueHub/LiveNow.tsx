@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
-import { teamInfoByTid } from "../../../common/college.ts";
 import { statusLines } from "../../../common/liveGameStatus.ts";
 import {
 	useLiveGame,
 	useLiveGoingIn,
+	useLiveTeams,
 	useNumLiveOfLevel,
 } from "../../hooks/useLiveGames.ts";
-import { useLocal } from "../../util/local.ts";
 import type { AllLive } from "../../views/LiveGame/AllLive.tsx";
 import { LivePicture } from "../../views/LiveGame/index.tsx";
 import {
@@ -29,9 +28,8 @@ import { PlayIcon } from "./UpcomingCard.tsx";
 const Score = ({ gid }: { gid: number }) => {
 	const game = useLiveGame(gid);
 	const goingIn = useLiveGoingIn(gid);
-	const caches = useLocal(["schoolInfoCache", "teamInfoCache"]);
-	const { tids } = game ?? {};
-	if (!game || !tids) {
+	const teams = useLiveTeams(game);
+	if (!game || !teams) {
 		return null;
 	}
 	const pts = game.score?.pts ?? [0, 0];
@@ -39,7 +37,7 @@ const Score = ({ gid }: { gid: number }) => {
 		<span className="hub-live-score">
 			<span className="hub-live-clock">{statusLines(game).join(" ")}</span>
 			{([1, 0] as const).map((i) => {
-				const t = teamInfoByTid(tids[i], caches);
+				const t = teams[i];
 				return (
 					<LiveScoreTeam
 						key={i}
