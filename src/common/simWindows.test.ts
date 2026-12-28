@@ -229,6 +229,20 @@ describe("simWindows", () => {
 		});
 		assert.strictEqual(byDay.get(41)!.end, at("2026-01-07T14:00:00"));
 		assert.strictEqual(byDay.get(42)!.end, at("2026-01-07T14:15:00"));
+
+		// Simmed as the day before it ends, when the schedule says so.
+		const quick = simWindowsByDate(
+			dayWindows({
+				now: new Date("2026-01-07T13:20:00"),
+				preview: p,
+				rules: [{ ...every15, collegeAtOnce: true }],
+			}),
+		);
+		assert.strictEqual(quick.get("2026-12-11")!.end, at("2026-01-07T13:30:00"));
+		assert.deepStrictEqual(quick.get("2026-12-12"), {
+			start: at("2026-01-07T13:30:00"),
+			end: at("2026-01-07T13:45:00"),
+		});
 	});
 });
 

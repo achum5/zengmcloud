@@ -9,11 +9,13 @@ import { PHASE, PHASE_TEXT } from "../src/common/constants.ts";
 import {
 	clockBlockAt,
 	clockReaches,
+	goesAtOnce,
 	planClock,
 	type ClockTurn,
 	type LeagueClock,
 } from "../src/common/leagueClock.ts";
 import {
+	collegeAtOnce,
 	nextFireForRule,
 	pastDeadline,
 	summarizeRule,
@@ -395,8 +397,11 @@ const lookAtDay = async (
 	const { rules } = autoPlay;
 	const phase = g.get("phase");
 	const afterDeadline = pastDeadline(phase);
-	const day = onRealClock(autoPlay) ? await getClockDay() : undefined;
-	if (!day) {
+	const realClock = onRealClock(autoPlay);
+	const day =
+		realClock || collegeAtOnce(rules) ? await getClockDay() : undefined;
+	const atOnce = !!day && goesAtOnce(day, rules);
+	if (!day || (!realClock && !atOnce)) {
 		// A countdown: the fire waited for, once its moment comes.
 		const fire = nextFire(rules, now, afterDeadline);
 		const at = autoPlay.nextRunAt ?? fire?.at;
@@ -450,12 +455,17 @@ const lookAtDay = async (
 		now,
 		day,
 		turn: autoPlay.turn,
+		atOnce,
 		blockAt: (at) => clockBlockAt(rules, at, afterDeadline),
 	});
-	const planned = { ...autoPlay, turn, nextRunAt: undefined };
+	const planned = {
+		...autoPlay,
+		turn,
+		nextRunAt: realClock ? undefined : autoPlay.nextRunAt,
+	};
 	const shown = shownAs(planned, {
 		nextRunAt: clock?.closesAt,
-		...(clock ? { clock } : {}),
+		...(clock && realClock ? { clock } : {}),
 		...(day.waits ? { waitsFor: day.waits.tids } : {}),
 	});
 	if (step.type === "wait") {
@@ -476,7 +486,7 @@ const lookAtDay = async (
 			...after,
 			due: {
 				key: `close:${day.key}`,
-				at: clock?.closesAt ?? now,
+				at: atOnce ? now : (clock?.closesAt ?? now),
 				run: () => closeClockDay(day.key, conditions),
 				after,
 			},

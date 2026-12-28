@@ -1,12 +1,13 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
-import { sidOfTid } from "../src/common/college.ts";
+import { collegeDayDate, sidOfTid } from "../src/common/college.ts";
 import { PHASE } from "../src/common/constants.ts";
 import type { OrderAnswer, OwnAttributes } from "../src/common/leagueServer.ts";
 import { makeSeededRandom } from "../src/common/random.ts";
+import { newRule, type ScheduleRule } from "../src/common/scheduleTime.ts";
 import { conditions, createLeague } from "../src/test/college/proCollegeRun.ts";
 import { collegeDayMap } from "../src/worker/core/collegeLevel/proDays.ts";
 import { collegeGidsTonight } from "../src/worker/core/collegeLevel/season.ts";
-import { league, phase } from "../src/worker/core/index.ts";
+import { league, phase, season } from "../src/worker/core/index.ts";
 import { setAfterActionHook } from "../src/worker/core/sync/afterActionHook.ts";
 import {
 	setClockGamesSimmedHook,
@@ -22,6 +23,7 @@ import { changeTracker } from "../src/worker/db/changeTracker.ts";
 import { connectMeta, idb } from "../src/worker/db/index.ts";
 import { env } from "../src/worker/util/env.ts";
 import { g } from "../src/worker/util/index.ts";
+import { look } from "./autoPlay.ts";
 import { Boards, hear, playOrder, type Turn } from "./calls.ts";
 import { hashOfKey } from "./key.ts";
 import { openCopy, packCopy, play, takeOverHooks } from "./league.ts";
@@ -136,3 +138,53 @@ test("a GM has the next game of their school played, to watch or not", async () 
 	});
 	assert.equal(why, "You can only sim your own team's game.");
 }, 60_000);
+
+test("a date only college plays on is simmed as it comes, when auto play says so", async () => {
+	// (The pros' next night is two dates after college's.)
+	const year = g.get("season");
+	const night = Math.min(
+		...(await idb.cache.collegeSchedule()).map((row) => row.day),
+	);
+	const schedule = await idb.cache.schedule.getAll();
+	const next = Math.min(...schedule.map((row) => row.day));
+	for (const row of schedule) {
+		await idb.cache.schedule.put({
+			...row,
+			date: collegeDayDate(year, night + 2 + row.day - next),
+		});
+	}
+	await league.setGameAttributes({
+		nbaCalendar: true,
+		collegeDayMaps: {
+			[year]: {
+				dated: true,
+				days: collegeDayMap(year)!.days.map((_, i) =>
+					i + 1 < night ? next - 1 : next + Math.max(0, i + 1 - night - 2),
+				),
+			},
+		},
+	});
+	const now = new Date(2026, 11, 21, 12, 5).getTime();
+	const on = (rule: Partial<ScheduleRule>) =>
+		look(
+			{
+				enabled: true,
+				rules: [{ ...newRule(), everyMinutes: 60, ...rule }],
+				timeZone: "America/New_York",
+			},
+			now,
+		);
+	for (const mode of ["every", "clock"] as const) {
+		const waits = (await on({ mode }))!;
+		assert.isUndefined(waits.due);
+		const goes = (await on({ mode, collegeAtOnce: true }))!;
+		assert.strictEqual(goes.due!.at, now);
+		assert.strictEqual(goes.shown.clock !== undefined, mode === "clock");
+	}
+	const before = (await idb.cache.collegeSchedule()).length;
+	await (await on({ mode: "every", collegeAtOnce: true }))!.due!.run();
+	const left = await idb.cache.collegeSchedule();
+	assert.isBelow(left.length, before);
+	assert.isTrue(left.every((row) => row.day > night));
+	assert.strictEqual((await season.getSchedule())[0]!.day, next);
+}, 120_000);

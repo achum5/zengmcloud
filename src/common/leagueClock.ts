@@ -1,5 +1,6 @@
 import {
 	clockBlock,
+	collegeAtOnce,
 	nextFireForRule,
 	prevFireForRule,
 	type ClockBlock,
@@ -153,6 +154,8 @@ export type ClockDay = {
 	due: boolean;
 	// In front of a stop the room has to ready up for.
 	atStop: boolean;
+	// A date only college plays on.
+	collegeOnly?: boolean;
 	fromEt: number;
 	toEt?: number;
 	// The tips of its games still to be simmed by the clock.
@@ -160,6 +163,11 @@ export type ClockDay = {
 	// A playoff night.
 	waits?: ClockWaits;
 };
+
+// Whether the schedule has the day simmed as soon as it comes, with no time of
+// its own.
+export const goesAtOnce = (day: ClockDay, rules: readonly ScheduleRule[]) =>
+	day.collegeOnly === true && !day.atStop && collegeAtOnce(rules);
 
 // The day the clock is on, and its stretch of real time. done: it ended
 // before its time was up (somebody simmed the day), and the next one starts
@@ -274,11 +282,14 @@ export const planClock = ({
 	now,
 	day,
 	turn,
+	atOnce = false,
 	blockAt,
 }: {
 	now: number;
 	day: ClockDay;
 	turn: ClockTurn | undefined;
+	// See goesAtOnce.
+	atOnce?: boolean;
 	blockAt: (now: number) => ClockBlock | undefined;
 }): ClockPlan => {
 	const block = blockAt(now);
@@ -288,6 +299,15 @@ export const planClock = ({
 	if (turn && turn.key !== day.key) {
 		// Its day has ended.
 		turn = { ...turn, done: true };
+	}
+	if (atOnce && block !== undefined) {
+		// (The stretch on now is the next day's - unless the day before this one
+		// ended in the middle of it.)
+		return {
+			turn: turn?.done ? turn : undefined,
+			step: { type: "close" },
+			clock: turnClock(newTurn(block, day), day),
+		};
 	}
 	if (turn) {
 		if (now < turn.closesAt - ARRIVED_MS) {

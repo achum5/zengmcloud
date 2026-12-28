@@ -428,6 +428,17 @@ export const collegeDaysShownAs = (season: number, shown: number) => {
 	return out;
 };
 
+// THE COLLEGE NIGHTS OVER BY A PRO DAY: the ones that go with the days before
+// it, through which one (all of them past the map's last pro day: a night
+// made later goes with that one). A game of theirs still on the schedule
+// says nothing of what day it is.
+const nightsOverBy = ({ days }: CollegeDayMap, proDay: number) => {
+	const lastProDay = days.at(-1);
+	return lastProDay === undefined || proDay > lastProDay
+		? Infinity
+		: days.findLastIndex((day) => day < proDay) + 1;
+};
+
 // THE CLOCK: the next pro day to play, the college nights already played
 // with the days before it (through playedThrough), and the ones that go with
 // it (through tonightThrough) - or, today being a date only college plays
@@ -463,37 +474,25 @@ export const collegeClock = async ({
 			await saveCollegeDayMap(map);
 		}
 	}
-	let playedThrough = 0;
-	let tonightThrough = 0;
-	for (const [i, proDay] of map.days.entries()) {
-		if (proDay < proToday) {
-			playedThrough = i + 1;
-		}
-		if (proDay <= proToday) {
-			tonightThrough = i + 1;
-		}
-	}
-	// (Nights past the map, made late, go with the last pro day.)
-	const lastProDay = map.days.at(-1);
-	if (lastProDay === undefined || proToday > lastProDay) {
-		playedThrough = Infinity;
-	}
-	if (lastProDay === undefined || proToday >= lastProDay) {
-		tonightThrough = Infinity;
-	}
+	const playedThrough = nightsOverBy(map, proToday);
+	let tonightThrough = nightsOverBy(map, proToday + 1);
 	// A DATE ONLY COLLEGE PLAYS ON, before the pros' next night (the
 	// All-Star break, a holiday): today is that date, its night alone
 	// (collegeOnlyDates). Alex 2026-12-08: the date said Sun Feb 15 (All-Star
-	// Sunday) with Saturday's 155 college games still to play. (A night of
-	// a pro day already played isn't one: it's played with that day's end,
-	// playCollegeDay.)
+	// Sunday) with Saturday's 155 college games still to play. The first of
+	// the nights not over yet: a game of an earlier one left behind here holds
+	// nothing back (Alex 2026-12-28: one did, and that device alone had
+	// All-Star Sunday as today on the Friday). It is played or swept with
+	// the next night.
 	let collegeOnly: { night: number; date: string } | undefined;
 	if (map.dated && proDate !== undefined && !due) {
 		let first = Infinity;
 		for (const game of await idb.cache.collegeSchedule()) {
-			first = Math.min(first, game.day);
+			if (game.day > playedThrough) {
+				first = Math.min(first, game.day);
+			}
 		}
-		if (Number.isFinite(first) && first > playedThrough) {
+		if (Number.isFinite(first)) {
 			const date = collegeDayDate(season, first);
 			if (date < proDate) {
 				collegeOnly = { night: first, date };
@@ -537,15 +536,18 @@ const onTheClock = () =>
 // the pros' next night - One day stops on them, and the days to a stop count
 // them (season.getDaysLeftSchedule, proDaysBefore). Before `before` (a date)
 // only; never past the pros' last night, whose day takes whatever college
-// is left (playCollegeDay). None on numbered days.
+// is left (playCollegeDay), and not the night of a pro day played but not
+// ended yet, which is played with its end. None on numbered days.
 export const collegeOnlyDates = async (before?: string) => {
 	const season = g.get("season");
-	if (!onTheClock() || collegeDayMap(season)?.dated !== true) {
+	const map = collegeDayMap(season);
+	if (!onTheClock() || map?.dated !== true) {
 		return [];
 	}
 	const proDates = new Set<string>();
 	let last: string | undefined;
-	for (const game of await seasonCore.getSchedule()) {
+	const schedule = await seasonCore.getSchedule();
+	for (const game of schedule) {
 		if (game.date !== undefined) {
 			proDates.add(game.date);
 			if (last === undefined || game.date > last) {
@@ -557,10 +559,11 @@ export const collegeOnlyDates = async (before?: string) => {
 		return [];
 	}
 	const limit = before !== undefined && before < last ? before : last;
+	const over = nightsOverBy(map, schedule[0]!.day);
 	const dates = new Set<string>();
 	for (const game of await idb.cache.collegeSchedule()) {
 		const date = collegeDayDate(season, game.day);
-		if (date < limit && !proDates.has(date)) {
+		if (game.day > over && date < limit && !proDates.has(date)) {
 			dates.add(date);
 		}
 	}

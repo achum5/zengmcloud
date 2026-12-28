@@ -134,6 +134,7 @@ export const getClockDay = async (): Promise<ClockDay | undefined> => {
 			begun: false,
 			due,
 			atStop,
+			...(day.collegeOnly ? { collegeOnly: true } : {}),
 			fromEt: clockFrom([]),
 			tips: [],
 			...(playoffs ? { waits: await nightWaits([]) } : {}),

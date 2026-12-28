@@ -39,6 +39,7 @@ class Room {
 		left: FakeGame[];
 		stop: boolean;
 		playoffs: boolean;
+		collegeOnly: boolean;
 	}[];
 	snapshot: SyncedAutoPlay | undefined;
 	phase: number = PHASE.REGULAR_SEASON;
@@ -63,6 +64,7 @@ class Room {
 			left: [...games],
 			stop: false,
 			playoffs: i >= days.length,
+			collegeOnly: false,
 		}));
 		if (days.length === 0) {
 			this.phase = PHASE.PLAYOFFS;
@@ -99,8 +101,9 @@ class Room {
 		return {
 			key: day.key,
 			begun: day.left.length < day.all.length,
-			due: day.left.length === 0,
+			due: day.left.length === 0 && !day.collegeOnly,
 			atStop: day.stop,
+			...(day.collegeOnly ? { collegeOnly: true } : {}),
 			fromEt: clockFrom(tips),
 			...(day.playoffs ? { toEt: playoffClockTo(tips) } : {}),
 			tips: this.toTip().map(({ tip }) => tip),
@@ -403,6 +406,53 @@ const tipped = (room: Room, clock: LeagueClock, gid: number, tip: number) => {
 	const late = at! - clockReaches(clock, tip);
 	assert.isTrue(late >= -250 && late < 3000, `game ${gid} was ${late} ms late`);
 };
+
+describe("days only college plays on, simmed right away", () => {
+	const setUp = async (realClock: boolean) => {
+		const room = new Room([NIGHT(1), [], [], NIGHT(11), NIGHT(21)]);
+		room.days[1]!.collegeOnly = true;
+		room.days[2]!.collegeOnly = true;
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const dom = await connect(room, "Dom");
+		everyTwenty(alex);
+		alex.scheduler.setRealClock(realClock);
+		alex.scheduler.setCollegeAtOnce(true);
+		alex.scheduler.start();
+		return { room, alex, dom };
+	};
+	const endedAt = (room: Room) =>
+		room.ended.map(({ at }) => Math.round((at - NOON) / MIN));
+
+	test("on the real clock: the next day takes the very next stretch, on every device", async () => {
+		const { room, alex, dom } = await setUp(true);
+		await until(NOON + 21 * MIN);
+		assert.deepStrictEqual(endedAt(room), [20, 20, 20]);
+		assert.strictEqual(alex.header(), dom.header());
+		assert.match(alex.header()!, /PM ET$/);
+		await until(NOON + 41 * MIN);
+		assert.deepStrictEqual(endedAt(room), [20, 20, 20, 40]);
+		tipped(room, clockOf(NOON + 20 * MIN), 14, 20 * 60);
+	});
+
+	test("on a countdown: they go with the sim before them", async () => {
+		const { room, alex, dom } = await setUp(false);
+		await until(NOON + 21 * MIN);
+		assert.deepStrictEqual(endedAt(room), [20, 20, 20]);
+		assert.isUndefined(alex.scheduler.state.clock);
+		assert.strictEqual(alex.header(), dom.header());
+		assert.isDefined(alex.header());
+		await until(NOON + 41 * MIN);
+		assert.deepStrictEqual(endedAt(room), [20, 20, 20, 40]);
+	});
+
+	test("off: each takes a turn of its own", async () => {
+		const { room, alex } = await setUp(true);
+		alex.scheduler.setCollegeAtOnce(false);
+		assert.notProperty(alex.scheduler.settings.rules[0], "collegeAtOnce");
+		await until(NOON + 81 * MIN);
+		assert.deepStrictEqual(endedAt(room), [20, 40, 60, 80]);
+	});
+});
 
 describe("the real clock in a cloud league", () => {
 	test("four devices: the same time on every header, each game simmed as it tips", async () => {
