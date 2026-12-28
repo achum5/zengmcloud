@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2441,
+		date: "2026-12-28",
+		text: "NBA shorts from before 1970 match the real ones in 3D games too, wherever photos of them could be found: the Lakers' name down the side, the Knicks' NY, the Royals' crown, the Celtics' shamrock and more. That was the last batch, so every season has now been gone over.",
+	},
+	{
 		n: 2440,
 		date: "2026-12-28",
 		text: "NBA shorts from the 1970s match the real ones in 3D games too, wherever photos of them could be found. Logos and letters on short shorts are no longer squashed for any team in any season. The seasons before 1970 follow.",
