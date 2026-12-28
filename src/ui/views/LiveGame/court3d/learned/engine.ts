@@ -13703,7 +13703,9 @@ export const playLearned = (
 					takenIn(
 						(t - at) / 10,
 						i === S.MU[t * 10 + to]
-							? "his"
+							? to === shooter && rSpot >= SHOT_OUT
+								? "rest"
+								: "his"
 							: i === S.MU[t * 10 + from]
 								? "passer"
 								: "rest",

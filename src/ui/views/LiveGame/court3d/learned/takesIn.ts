@@ -12,16 +12,22 @@
 // bit: his step is still the one for the passer as the ball leaves, more and
 // more the one for the man it goes to, and by then only that. His own man is
 // about to get it: he is on his way before it leaves, as NBA ones are (they
-// push off hard 24 times in 100 from .4 s before). He was on the passer: he
-// has no hurry. And who reads the game sooner is there sooner (reads.ts).
+// push off hard 24 times in 100 from .4 s before) - but for a jumper: he was off
+// helping, one of the rest, or the shot would not be there. He was on the
+// passer: he has no hurry. And who reads the game sooner is there sooner
+// (reads.ts).
 //
-// (SportVU 2015-16, four games, half court, nobody of it in here. Eight games'
-// plays staged again, before -> now (NBA): help pushing over 12 ft/s2 as the
-// ball leaves 20 -> 11% (9), the man on the passer 34 -> 28% (13).)
+// (Beside four SportVU games of 2015-16, half court. 96 pieces of 8 games staged
+// without it and with it (NBA): help pushing over 12 ft/s2 as the ball leaves 19
+// -> 10% (9), the man on the passer 37 -> 27% (12), the man on whom it goes to 37
+// -> 27% (19); setting off just before it leaves, beside their usual, 2.3 -> 1.1
+// (1.0). Nobody in the way in 4.8 -> 5.1% (3.8), as near at catches and shots.
+// The rest .2 s and the passer's .3 s after it left: somebody late on the whole,
+// the way in open 5.7%.)
 
 // The middle of it, s from the ball being let go: the man on whom it goes to,
 // the man on the passer, the rest.
-export const TAKES = { his: -0.25, passer: 0.3, rest: 0.2 };
+export const TAKES = { his: -0.25, passer: 0.1, rest: 0 };
 // How far each pass of his is off that, s; and how long he is over it, s.
 export const TAKES_OFF = 0.35;
 export const TAKES_OVER = 1.1;
