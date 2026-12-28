@@ -90,9 +90,36 @@ export type UpMan = {
 	pid: number;
 	// POS_RANK of his position (0..8; 4 if not known).
 	rank: number;
-	// His pss rating, if known.
+	// His pss, hgt and drb ratings, if known.
 	pss?: number;
+	hgt?: number;
+	drb?: number;
 	skills?: readonly string[];
+};
+
+// TAKING IT ALL THE WAY HIMSELF, by who he is. The odds above were fitted on
+// the word of an NBA play-by-play, and there a man who scores off no pass
+// seconds after a change is a guard or a wing: of the baskets NBA big men made
+// that soon, one in sixteen was off no pass (81 games of 2015-16) - of the
+// ones the sim gives its own, two in five, and five times as many a game. Read
+// as that word, a center rated 40 to dribble took it the length of the floor on
+// one in four of his baskets off no pass inside, theirs one in twenty.
+//
+// So of the man who shoots it, how often men rated as he is had brought it over
+// half court for a two of their own (1,277 baskets off no pass, 3,115 misses,
+// each with his 2016 ratings: by height rating under 45 / 45-56 / 57-62 / 63 up
+// 71 / 42 / 16 / 3 in 100 of the baskets, 55 / 20 / 10 / 2 of the misses): what
+// it takes on top of the odds above, on 100 of the sim's games, to come to
+// theirs. [itself, hgt, drb, pss - each (rating - 45) / 20]
+// Tools: /mnt/project-files/threads/big-men-inside/.
+const SELF_OWN = [-0.28, -1.34, -0.22, 0.48];
+const SELF_MISS = [-1.07, -1.03, 0.42, 0.54];
+const himself = (m: UpMan, made: boolean): number => {
+	if (m.hgt === undefined || m.drb === undefined || m.pss === undefined) {
+		return 0;
+	}
+	const [a, h, d, p] = made ? SELF_OWN : SELF_MISS;
+	return a! + (h! * (m.hgt - 45) + d! * (m.drb - 45) + p! * (m.pss - 45)) / 20;
 };
 
 export type TripWord = {
@@ -100,6 +127,8 @@ export type TripWord = {
 	// A basket; a basket off a credited pass (its passer); else a miss.
 	made: boolean;
 	passer?: number;
+	// A three (his own way with it is another: not read above).
+	three?: boolean;
 	// The clock since the line before the shot's, s.
 	gap?: number;
 	// Who won the ball the line before: the board, the steal.
@@ -145,6 +174,7 @@ export const upOdds = (five: readonly UpMan[], w: TripWord): number[] => {
 			(m.skills?.includes("B") ? B.skillB : 0);
 		if (m.pid === w.shooter) {
 			s += part(!w.made ? B.shotMiss : ast ? B.shotAst : B.shotOwn);
+			s += ast || w.three ? 0 : himself(m, w.made);
 		}
 		if (ast && m.pid === w.passer) {
 			s += part(B.passer);
@@ -210,7 +240,9 @@ export const raceOdds = (five: readonly UpMan[], w: RaceWord): number[] => {
 		five.map(
 			(m) =>
 				rank * (m.rank / 8) +
-				(m.pid === w.shooter ? shot : 0) +
+				(m.pid === w.shooter
+					? shot + (ast || w.three ? 0 : himself(m, w.made === true))
+					: 0) +
 				(ast && m.pid === w.passer ? W_RACE.passer : 0) +
 				(m.pid === w.won ? won + (w.stole ? stole : 0) : 0),
 		),

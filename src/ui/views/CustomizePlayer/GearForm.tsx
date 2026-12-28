@@ -3,24 +3,31 @@ import {
 	type ChangeEvent,
 	lazy,
 	Suspense,
+	useEffect,
+	useEffectEvent,
 	useMemo,
+	useRef,
 	useState,
 	type ReactNode,
 } from "react";
 import { OverlayTrigger, Popover } from "react-bootstrap";
 import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
+import type { Hurt } from "../../../common/hurtGear.ts";
 import {
 	BRANDED_PIECES,
 	type BrandedPiece,
+	GEAR_BLACK,
 	GEAR_ROLES,
 	GEAR_WHITE,
 	gearHex,
 	type GearColor,
+	type GearFrom,
 	type GearTeam,
 	type GearRole,
 	type GearShoe,
 	type GearSide,
 	type Hand,
+	HANDS,
 	KNEE_STYLES,
 	type KneeStyle,
 	MASK_KINDS,
@@ -33,6 +40,7 @@ import {
 	type SockStripes,
 	TIGHTS_LENGTHS,
 	type TightsLength,
+	UNIFORM,
 	WRIST_WIDTHS,
 	type WristWidth,
 } from "../../../common/playerGear.ts";
@@ -68,6 +76,8 @@ const ROLE_NAMES: Record<GearRole, string> = {
 	black: "Black",
 	white: "White",
 };
+
+const randomSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 const isRole = (c: GearColor): c is GearRole =>
 	(GEAR_ROLES as readonly string[]).includes(c);
@@ -130,31 +140,38 @@ const Pick = ({
 	</select>
 );
 
+// What a piece with no color of its own is in (see common/playerGear.ts).
+const MATCH = "Match uniform";
+
 // A color: one of his team's, black, white, or one of its own - or, where
-// `auto` is given, his own (undefined: `autoHex`, where it is known). Shown
-// as itself, and picked from the colors themselves.
+// `unset` says what that is, none of these (undefined: `unsetHex`, where it
+// is known). Shown as itself, and picked from the colors themselves.
 export const ColorPick = ({
 	id,
 	value,
 	onChange,
 	colors,
 	label,
-	auto,
-	autoHex,
+	unset,
+	unsetHex,
 }: {
 	id?: string;
 	value: GearColor | undefined;
 	onChange: (value: GearColor | undefined) => void;
 	colors: [string, string, string];
 	label: string;
-	auto?: boolean;
-	autoHex?: string;
+	unset?: string;
+	unsetHex?: string;
 }) => {
 	const [show, setShow] = useState(false);
-	const hex = value === undefined ? autoHex : gearHex(value, colors);
+	const hex = value === undefined ? unsetHex : gearHex(value, colors);
 	const custom = value !== undefined && !isRole(value);
 	const name =
-		value === undefined ? "Auto" : isRole(value) ? ROLE_NAMES[value] : "Custom";
+		value === undefined
+			? (unset ?? "None")
+			: isRole(value)
+				? ROLE_NAMES[value]
+				: "Custom";
 	const pick = (to: GearColor | undefined) => {
 		onChange(to);
 		setShow(false);
@@ -169,7 +186,7 @@ export const ColorPick = ({
 			overlay={
 				<Popover>
 					<Popover.Body className="gear-colors" aria-label={label}>
-						{auto ? (
+						{unset ? (
 							<button
 								type="button"
 								className={`btn btn-sm ${value === undefined ? "btn-secondary" : "btn-light-bordered"}`}
@@ -177,7 +194,7 @@ export const ColorPick = ({
 									pick(undefined);
 								}}
 							>
-								Auto
+								{unset}
 							</button>
 						) : null}
 						{GEAR_ROLES.map((role) => (
@@ -238,7 +255,7 @@ export const Row = ({
 }: {
 	id: string;
 	label: string;
-	// (Set, not left on Auto: its name stands out.)
+	// (Set, where it need not be: its name stands out.)
 	picked?: boolean;
 	note?: ReactNode;
 	children: ReactNode;
@@ -369,35 +386,36 @@ const SOCK_NAMES: Record<SockHeight, string> = {
 	high: "To the knee",
 };
 
-// Stripes round the top of the socks: Auto (undefined), none (null), or two
-// or three, in colors of their own or Auto. (`worn`: the ones he has on.)
+// Stripes round the top of the socks: none (null), or two or three, in colors
+// of their own or the team's - or not said (undefined), where `unset` says
+// what that is. (`worn`: the ones he has on.)
 export const SockStripesPick = ({
 	id,
 	value,
 	colors,
 	worn,
-	autoText = "Auto",
+	unset,
 	onChange,
 }: {
 	id: string;
 	value: SockStripes | null | undefined;
 	colors: [string, string, string];
 	worn?: readonly string[];
-	autoText?: string;
+	unset?: string;
 	onChange: (value: SockStripes | null | undefined) => void;
 }) => (
 	<>
 		<Pick
 			id={id}
-			value={value === null ? "none" : value ? String(value.n) : "auto"}
+			value={value === null ? "none" : value ? String(value.n) : "unset"}
 			options={[
-				["auto", autoText],
+				...(unset ? [["unset", unset] as const] : []),
 				["none", "None"],
 				["2", "Two"],
 				["3", "Three"],
 			]}
 			onChange={(to) => {
-				if (to === "auto") {
+				if (to === "unset") {
 					onChange(undefined);
 				} else if (to === "none") {
 					onChange(null);
@@ -413,9 +431,9 @@ export const SockStripesPick = ({
 		/>
 		{value ? (
 			<ColorPick
-				auto
+				unset={MATCH}
 				value={value.color}
-				autoHex={worn?.[0]}
+				unsetHex={worn?.[0]}
 				colors={colors}
 				label="Sock stripes color"
 				onChange={(c) => {
@@ -426,9 +444,9 @@ export const SockStripesPick = ({
 		) : null}
 		{value?.n === 3 ? (
 			<ColorPick
-				auto
+				unset={MATCH}
 				value={value.middle}
-				autoHex={worn?.[1]}
+				unsetHex={worn?.[1]}
 				colors={colors}
 				label="Middle stripe color"
 				onChange={(c) => {
@@ -553,11 +571,9 @@ const KINDS: Partial<
 	tape: {
 		key: "fingers",
 		label: "Fingers taped",
-		unset: "auto",
-		options: [
-			["auto", "Auto"],
-			...TAPED_NAMES.map(([bits, text]) => [String(bits), text] as const),
-		],
+		// (Not said: his own - see figure.ts tapeFingers.)
+		unset: "",
+		options: TAPED_NAMES.map(([bits, text]) => [String(bits), text] as const),
 	},
 	tights: {
 		key: "length",
@@ -573,14 +589,13 @@ const KINDS: Partial<
 	},
 };
 
-const nameOf = (
-	options: readonly (readonly [string, string])[],
-	value: string,
-) => options.find(([option]) => option === value)?.[1];
-const autoOf = (text: string | undefined) => (text ? `Auto (${text})` : "Auto");
+// The color of a piece he has on for an injury, as it would be picked.
+const plainColor = (hex: string | undefined): GearColor | undefined =>
+	hex === GEAR_WHITE ? "white" : hex === GEAR_BLACK ? "black" : undefined;
 
-// THE GEAR HE WEARS IN THE 3D GAME: each piece his own (Auto) unless picked
-// here (see common/playerGear.ts), shown on him as it is picked.
+// THE GEAR HE WEARS IN THE 3D GAME: every piece as he has it on, each of them
+// his to change. Any of it changed, all of it is saved (see
+// common/playerGear.ts `whole`), and that is what he wears.
 export const GearForm = ({
 	pid,
 	faceJSON,
@@ -595,6 +610,7 @@ export const GearForm = ({
 	realShoe,
 	realGear,
 	age,
+	hurt,
 	realShoeList,
 	realShoesCommon,
 	shoeMaker,
@@ -620,21 +636,21 @@ export const GearForm = ({
 		options: number[];
 		onChange: (event: ChangeEvent<HTMLSelectElement>) => void;
 	};
-	// The real shoes Real Team Info has him in (his own, on Auto), and those
-	// it lists to pick from (see common/realShoes.ts).
+	// The real shoes Real Team Info has him in, and those it lists to pick
+	// from (see common/realShoes.ts).
 	realShoe: string | undefined;
-	// What the real man wore this season, from Real Team Info (his own, on
-	// Auto).
+	// What the real man wore this season, from Real Team Info.
 	realGear?: PlayerGear;
 	age?: number;
+	hurt?: Hurt[];
 	realShoeList: Record<string, RealShoe>;
 	// And what the league wore of them, and whose he is known to wear.
 	realShoesCommon: ShoesCommon;
 	shoeMaker?: string;
 	// The makers the rest of it can be picked from (see common/realGear.ts).
 	realGearBrands: GearBrands;
-	// Whose gear his can be copied from: the players with picks of their own.
-	copyFrom?: { pid: number; name: string; gear: PlayerGear }[];
+	// Whose gear his can be copied from.
+	copyFrom?: GearFrom[];
 	// Under the pieces.
 	footer?: ReactNode;
 	onChange: (gear: PlayerGear | undefined) => void;
@@ -657,49 +673,82 @@ export const GearForm = ({
 	const [close, setClose] = useState(false);
 	const [pose, setPose] = useState<GearPose>("stand");
 	const colors = gearTeam?.colors ?? DEFAULT_TEAM_COLORS;
-	const picks = gear ?? {};
-	// WHAT HE HAS ON, as the preview dresses him: what Auto comes to for him.
-	// (A player being made has none of his own yet.)
-	const [wornNow, setWorn] = useState<Worn>();
-	const worn = pid === undefined ? undefined : wornNow;
+	// WHAT HE HAS ON, as the preview dresses him - and all of it as it would be
+	// saved, what he wears for an injury left out (see court3d/ownGear.ts).
+	const [worn, setWorn] = useState<Worn>();
+	const his: PlayerGear = gear?.whole ? gear : (worn?.whole ?? gear ?? {});
 	const maskOn =
 		worn?.onFace === "clear" || worn?.onFace === "black"
 			? worn.onFace
 			: undefined;
-	// The hand he has on Auto: the real man's, or by chance (see lefty.ts).
-	const autoHand: Hand | undefined =
-		realGear?.hand ??
-		(pid === undefined ? undefined : leftyByChance(pid) ? "L" : "R");
+	// The hand he was born with: the real man's, or by chance (see lefty.ts).
+	const bornHand: Hand =
+		realGear?.hand ?? (leftyByChance(pid ?? 0) ? "L" : "R");
+	const hand = gear?.hand ?? bornHand;
 
+	const put = (next: PlayerGear) => {
+		onChange(Object.keys(next).length > 0 ? next : undefined);
+	};
+	// (Undefined: left out.)
 	const set = <K extends keyof PlayerGear>(
 		key: K,
-		value: PlayerGear[K] | "auto",
+		value: PlayerGear[K] | undefined,
 	) => {
-		const next: PlayerGear = { ...picks };
-		if (value === "auto") {
-			delete next[key];
-		} else {
-			next[key] = value;
-		}
-		onChange(Object.keys(next).length > 0 ? next : undefined);
+		const { [key]: _, ...next } = his;
+		put(value === undefined ? next : { ...next, [key]: value });
+	};
+	// (His hand is no piece of gear: the rest isn't saved with it.)
+	const setHand = (to: Hand) => {
+		const { hand: _, ...rest } = gear ?? {};
+		put(pid !== undefined && to === bornHand ? rest : { ...rest, hand: to });
 	};
 
 	// Gear he could really have on (see court3d/randomGear.ts).
-	const randomize = async () => {
+	const randomize = async (withHand = gear?.hand) => {
 		const { randomGear } = await import("../LiveGame/court3d/randomGear.ts");
 		onChange(
-			randomGear(Math.floor(Math.random() * 2 ** 31), {
+			randomGear(randomSeed(), {
 				pid: pid ?? 0,
 				dress: gearTeam,
 				colors,
 				season,
 				age,
-				hand: picks.hand,
+				hand: withHand,
 				real: realGear,
 				shoes: { list: realShoeList, common: realShoesCommon },
 				maker: shoeMaker,
 			}),
 		);
+	};
+	// A player being made has gear from the start too, and a hand.
+	const dressed = useRef(false);
+	const dressNew = useEffectEvent(() => {
+		if (pid === undefined && gear === undefined && !dressed.current) {
+			dressed.current = true;
+			void randomize(leftyByChance(randomSeed()) ? "L" : "R");
+		}
+	});
+	useEffect(() => {
+		dressNew();
+	}, []);
+
+	const copy = async (from: GearFrom) => {
+		let all = from.gear;
+		if (!all.whole) {
+			const [{ wholeGear }, { kitsFor }] = await Promise.all([
+				import("../LiveGame/court3d/ownGear.ts"),
+				import("../LiveGame/court3d/figure.ts"),
+			]);
+			all = wholeGear(from.pid, kitsFor(gearTeam, gearTeam), {
+				colors,
+				picks: from.gear,
+				realShoe: from.realShoe,
+				season,
+				real: from.realGear,
+				age: from.age,
+			});
+		}
+		put({ ...piecesOf(all), ...(gear?.hand ? { hand: gear.hand } : {}) });
 	};
 
 	// The real shoes to pick from, by brand.
@@ -713,29 +762,21 @@ export const GearForm = ({
 		return [...byBrand].sort(([a], [b]) => a.localeCompare(b));
 	}, [realShoeList]);
 
-	// His sleeve - as picked, or, on Auto, as he has it on.
-	const sleeve = picks.sleeve;
-	const hand = picks.hand ?? autoHand ?? (leftyByChance(pid ?? 0) ? "L" : "R");
-	const sleeveOn: Sleeve | undefined =
-		sleeve ??
-		(sleeve === undefined && worn?.gear.sleeve
-			? {
-					arm:
-						worn.gear.sleeve.arms === "RL"
-							? "both"
-							: worn.gear.sleeve.arms === hand
-								? "shoot"
-								: "other",
-					length: worn.gear.sleeve.upper
-						? "upper"
-						: worn.gear.sleeve.elbow
-							? "forearm"
-							: "full",
-				}
-			: undefined);
+	// His sleeve: his own, or on for an injury.
+	const injurySleeve = his.sleeve === undefined ? worn?.gear.sleeve : undefined;
+	const sleeve: Sleeve | null | undefined =
+		his.sleeve ??
+		(injurySleeve && {
+			arm:
+				injurySleeve.arms === "RL"
+					? "both"
+					: injurySleeve.arms === hand
+						? "shoot"
+						: "other",
+			length: injurySleeve.elbow ? "forearm" : "full",
+		});
 
-	// A piece on a side of him, or both. One he has on by himself shows its
-	// kind and its color too: changing either picks it for him as it is.
+	// A piece on a side of him, or both.
 	const sided = (
 		key: SidedKey,
 		id: string,
@@ -745,77 +786,69 @@ export const GearForm = ({
 	) => {
 		const which = SIDE_KEY[key];
 		const kind = KINDS[key];
-		const v = picks[key] as Sided | null | undefined;
-		const own = worn?.gear[key] as
+		const saved = his[key] as Sided | null | undefined;
+		const drawn = worn?.gear[key] as
 			| (Omit<Sided, "color"> & { color?: string })
 			| undefined;
-		let on: Sided | undefined = v ?? undefined;
-		if (v === undefined && own) {
-			const { color: _, ...rest } = own;
-			on = rest;
-		}
-		const put = (to: Sided) => {
-			set(key, to as PlayerGear[typeof key]);
+		// (On for an injury: as it is drawn.)
+		const injury = saved === undefined ? drawn : undefined;
+		const color = plainColor(injury?.color);
+		const on: Sided | null | undefined =
+			saved ??
+			(injury && { ...injury, color: undefined, ...(color && { color }) });
+		const putOn = (to: Sided) => {
+			// (Nothing in it that isn't said.)
+			const said = Object.fromEntries(
+				Object.entries(to).filter(([, value]) => value !== undefined),
+			);
+			set(key, said as PlayerGear[typeof key]);
 		};
 		return (
 			<Row
 				id={id}
 				label={label}
-				picked={v !== undefined}
-				note={v ? <NotWorn worn={inSeason} season={season} /> : null}
+				note={saved ? <NotWorn worn={inSeason} season={season} /> : null}
 			>
 				<Pick
 					id={id}
-					value={v === null ? "none" : v === undefined ? "auto" : v[which]!}
-					options={[
-						[
-							"auto",
-							v === undefined && worn
-								? autoOf(own ? nameOf(SIDES, own[which]!) : "None")
-								: "Auto",
-						],
-						["none", "None"],
-						...SIDES,
-					]}
+					value={on ? on[which]! : "none"}
+					options={[["none", "None"], ...SIDES]}
 					onChange={(to) => {
-						if (to === "auto") {
-							set(key, "auto");
-						} else if (to === "none") {
+						if (to === "none") {
 							set(key, null);
 						} else {
-							put({ ...on, [which]: to as GearSide });
+							putOn({ ...on, [which]: to as GearSide });
 						}
 					}}
 				/>
 				{on && kind ? (
 					<Pick
 						label={kind.label}
-						value={String(on[kind.key] ?? kind.unset)}
+						value={String(on[kind.key] ?? drawn?.[kind.key] ?? kind.unset)}
 						options={kind.options}
 						onChange={(to) => {
-							const { [kind.key]: _, ...rest } = on;
-							put({
-								...rest,
-								...(to === kind.unset
-									? {}
-									: { [kind.key]: kind.key === "fingers" ? Number(to) : to }),
+							putOn({
+								...on,
+								[kind.key]:
+									to === kind.unset
+										? undefined
+										: kind.key === "fingers"
+											? Number(to)
+											: to,
 							});
 						}}
 					/>
 				) : null}
 				{on ? (
 					<ColorPick
-						auto
-						value={on.color}
-						// (Tape with no color of its own is white.)
-						autoHex={own?.color ?? (key === "tape" ? GEAR_WHITE : undefined)}
+						// (Tape is white, whatever the uniform.)
+						unset={key === "tape" ? undefined : MATCH}
+						value={on.color ?? (key === "tape" ? "white" : undefined)}
+						unsetHex={drawn?.color}
 						colors={colors}
 						label={`${label} color`}
 						onChange={(c) => {
-							const { color: _, ...rest } = on;
-							if (c || v) {
-								put({ ...rest, ...(c ? { color: c } : {}) });
-							}
+							putOn({ ...on, color: c });
 						}}
 					/>
 				) : null}
@@ -823,42 +856,53 @@ export const GearForm = ({
 		);
 	};
 
-	// One of a few, or Auto.
-	const oneOf = <K extends "hand" | "shorts" | "cut" | "sockTop">(
+	// One of a few: `on`, the one he has on.
+	const oneOf = <K extends "shorts" | "cut" | "sockTop">(
 		key: K,
 		id: string,
 		names: Record<string, string>,
-		own: string | undefined,
+		on: string | undefined,
 	) => (
 		<Pick
 			id={id}
-			value={picks[key] ?? "auto"}
-			options={[
-				[
-					"auto",
-					autoOf(
-						own === undefined || picks[key] !== undefined
-							? undefined
-							: names[own],
-					),
-				],
-				...Object.entries(names),
-			]}
+			value={his[key] ?? on ?? ""}
+			options={Object.entries(names)}
 			onChange={(to) => {
-				set(key, to as PlayerGear[K] | "auto");
+				set(key, to as PlayerGear[K]);
 			}}
 		/>
 	);
 
-	// A pair of shoes: his own, the road pair the same as the first.
+	// A pair of shoes: the ones he wears, and those he wears on the road, if
+	// they are others.
+	const putShoe = (key: "shoe" | "shoeRoad", to: GearShoe | undefined) => {
+		const next: PlayerGear = { ...his };
+		if (to) {
+			next[key] = to;
+		} else {
+			delete next[key];
+		}
+		if (key === "shoe" && to && his.shoe?.art === his.shoeRoad?.art) {
+			// (The same shoes on the road, in other colors: the new ones too.)
+			delete next.shoeRoad;
+		}
+		// (A real shoe is cut as it is.)
+		if (next.shoe?.art !== undefined && readShoe(next.shoe.art).cut) {
+			delete next.cut;
+		} else {
+			next.cut ??= worn?.gear.cut ?? "mid";
+		}
+		put(next);
+	};
 	const shoes = (
 		key: "shoe" | "shoeRoad",
 		id: string,
 		label: string,
-		unset: string,
+		// What he is in with none of his own: his team's, or the same.
+		none: string,
 	) => {
-		const pick = picks[key];
-		const art = pick?.art;
+		const pair = his[key];
+		const art = pair?.art;
 		const realId =
 			art === undefined
 				? undefined
@@ -866,42 +910,40 @@ export const GearForm = ({
 						(i) => wornShoe(realShoeList[i]!) === art,
 					);
 		const value =
-			pick === undefined
-				? "auto"
+			pair === undefined
+				? "none"
 				: art === undefined
-					? "picked"
+					? "plain"
 					: realId !== undefined
 						? `real:${realId}`
 						: "art";
+		const { color, sole, stripe } = pair ??
+			his.shoe ?? { color: "black", sole: "white", stripe: "team1" };
 		return (
 			<>
-				<Row id={id} label={label} picked={pick !== undefined}>
+				<Row id={id} label={label}>
 					<select
 						id={id}
 						className="form-select form-select-sm"
 						value={value}
 						onChange={(event) => {
 							const to = event.target.value;
-							if (to === "auto") {
-								set(key, "auto");
-							} else if (to === "picked") {
-								set(key, { color: "black", sole: "white", stripe: "team1" });
+							if (to === "none") {
+								putShoe(key, undefined);
+							} else if (to === "plain") {
+								putShoe(key, { color, sole, stripe });
 							} else if (to.startsWith("real:")) {
 								const shoe = realShoeList[to.slice(5)];
 								if (shoe) {
-									// (In the colors he has on, if they are picked.)
-									set(key, {
-										color: pick?.color ?? "white",
-										sole: pick?.sole ?? "white",
-										stripe: pick?.stripe ?? "team1",
-										art: wornShoe(shoe),
-									});
+									putShoe(key, { color, sole, stripe, art: wornShoe(shoe) });
 								}
 							}
 						}}
 					>
-						<option value="auto">{unset}</option>
-						<option value="picked">Custom</option>
+						{key === "shoeRoad" || pair === undefined ? (
+							<option value="none">{none}</option>
+						) : null}
+						<option value="plain">No brand</option>
 						{value === "art" ? <option value="art">Picture</option> : null}
 						{brands.map(([brand, list]) => (
 							<optgroup key={brand} label={brand}>
@@ -914,9 +956,9 @@ export const GearForm = ({
 						))}
 					</select>
 				</Row>
-				{pick && (art === undefined || readShoe(art).paint) ? (
+				{pair && (art === undefined || readShoe(art).paint) ? (
 					<ShoeColors
-						value={pick}
+						value={pair}
 						colors={colors}
 						label={label}
 						onChange={(to) => {
@@ -934,29 +976,27 @@ export const GearForm = ({
 	);
 	const brandRow = (piece: BrandedPiece | undefined) => {
 		const id = `customize-player-gear-brand-${piece ?? "all"}`;
-		const his = (piece ? [piece] : BRANDED_PIECES).map(
-			(x) => picks.brands?.[x],
+		// (Not said: the one the whole league wears that season, if it has one.)
+		const league = realGear?.marks !== undefined;
+		const brands = { ...realGear?.brands, ...his.brands };
+		const marks = (piece ? [piece] : BRANDED_PIECES).map((x) =>
+			brands[x] === undefined && !league ? null : brands[x],
 		);
-		const same = his.every((mark) => mark === his[0]);
-		const mark = his[0];
+		const mark = marks[0];
+		const same = marks.every((other) => other === mark);
 		const value = !same
 			? "mixed"
 			: mark === undefined
-				? "auto"
+				? "league"
 				: (mark ?? "none");
 		return (
-			<Row
-				key={id}
-				id={id}
-				label={piece ? BRANDED_NAMES[piece] : "All"}
-				picked={piece !== undefined && mark !== undefined}
-			>
+			<Row key={id} id={id} label={piece ? BRANDED_NAMES[piece] : "All"}>
 				<Pick
 					id={id}
 					value={value}
 					options={[
 						...(same ? [] : [["mixed", "Mixed"] as const]),
-						["auto", "Auto"],
+						...(league ? [["league", "League's"] as const] : []),
 						["none", "None"],
 						...gearBrands.map((brand) => [brand.mark, brand.name] as const),
 						// (Picked before the list changed.)
@@ -970,22 +1010,30 @@ export const GearForm = ({
 						if (to === "mixed") {
 							return;
 						}
-						const next = { ...picks.brands };
+						const next = { ...his.brands };
 						for (const x of piece ? [piece] : BRANDED_PIECES) {
-							if (to === "auto") {
+							if (to === "league") {
 								delete next[x];
 							} else {
 								next[x] = to === "none" ? null : to;
 							}
 						}
-						set("brands", Object.keys(next).length > 0 ? next : "auto");
+						set("brands", Object.keys(next).length > 0 ? next : undefined);
 					}}
 				/>
 			</Row>
 		);
 	};
 
-	const teeOn = picks.tee ?? (picks.tee === undefined && worn?.gear.tee);
+	const teeOn = his.tee ?? (his.tee === undefined && worn?.gear.tee);
+	const stripes =
+		his.sockStripes !== undefined
+			? his.sockStripes
+			: worn?.gear.sockStripes
+				? {
+						n: worn.gear.sockStripes.length === 3 ? (3 as const) : (2 as const),
+					}
+				: null;
 
 	return (
 		<GearLayout
@@ -998,6 +1046,7 @@ export const GearForm = ({
 						realShoe={realShoe}
 						real={realGear}
 						age={age}
+						hurt={hurt}
 						dress={gearTeam}
 						skins={gearTeam?.jerseySkins}
 						side={side}
@@ -1070,10 +1119,7 @@ export const GearForm = ({
 									(other) => String(other.pid) === event.target.value,
 								);
 								if (from) {
-									onChange({
-										...piecesOf(from.gear),
-										...(picks.hand ? { hand: picks.hand } : {}),
-									});
+									void copy(from);
 								}
 							}}
 						>
@@ -1089,22 +1135,10 @@ export const GearForm = ({
 						type="button"
 						className="btn btn-light-bordered btn-sm"
 						title="Realistic random gear"
-						onClick={randomize}
+						onClick={() => randomize()}
 					>
 						Random
 					</button>
-					{piecesOf(gear) ? (
-						<button
-							type="button"
-							className="btn btn-light-bordered btn-sm"
-							onClick={() => {
-								// (His hand stays his own.)
-								onChange(picks.hand ? { hand: picks.hand } : undefined);
-							}}
-						>
-							Reset to auto
-						</button>
-					) : null}
 				</>
 			}
 		>
@@ -1129,345 +1163,252 @@ export const GearForm = ({
 				))}
 			</ul>
 
-			{part === "upper" ? (
-				<>
-					<Row
-						id="customize-player-gear-hand"
-						label="Shooting hand"
-						picked={picks.hand !== undefined}
-					>
-						{oneOf("hand", "customize-player-gear-hand", HAND_NAMES, autoHand)}
-					</Row>
-					<Row
-						id="customize-player-gear-sleeve"
-						label="Arm sleeve"
-						picked={sleeve !== undefined}
-						note={
-							sleeve ? (
-								<NotWorn worn={gearWorn("sleeve", season)} season={season} />
-							) : null
-						}
-					>
-						<Pick
-							id="customize-player-gear-sleeve"
-							value={
-								sleeve === null
-									? "none"
-									: sleeve === undefined
-										? "auto"
-										: sleeve.arm
-							}
-							options={[
-								[
-									"auto",
-									sleeve === undefined && worn
-										? autoOf(
-												sleeveOn ? nameOf(SLEEVE_ARMS, sleeveOn.arm) : "None",
-											)
-										: "Auto",
-								],
-								["none", "None"],
-								...SLEEVE_ARMS,
-							]}
-							onChange={(to) => {
-								if (to === "auto") {
-									set("sleeve", "auto");
-								} else if (to === "none") {
-									set("sleeve", null);
-								} else {
-									set("sleeve", {
-										length: "full",
-										...sleeveOn,
-										arm: to as Sleeve["arm"],
-									});
-								}
-							}}
-						/>
-						{sleeveOn ? (
-							<>
-								<Pick
-									label="Arm sleeve length"
-									value={sleeveOn.length}
-									options={SLEEVE_LENGTHS}
-									onChange={(to) => {
-										set("sleeve", {
-											...sleeveOn,
-											length: to as Sleeve["length"],
-										});
-									}}
-								/>
-								<ColorPick
-									auto
-									value={sleeveOn.color}
-									autoHex={worn?.gear.sleeve?.color}
-									colors={colors}
-									label="Arm sleeve color"
-									onChange={(c) => {
-										const { color: _, ...rest } = sleeveOn;
-										if (c || sleeve) {
-											set("sleeve", { ...rest, ...(c ? { color: c } : {}) });
-										}
-									}}
-								/>
-							</>
-						) : null}
-					</Row>
-					{sided(
-						"wrist",
-						"customize-player-gear-wrist",
-						"Wristband",
-						gearWorn("wrist", season),
-					)}
-					{sided("elbow", "customize-player-gear-elbow", "Elbow pad")}
-					{sided("tape", "customize-player-gear-tape", "Finger tape")}
-					<Row
-						id="customize-player-gear-tee"
-						label="Undershirt"
-						picked={picks.tee !== undefined}
-						note={
-							picks.tee ? (
-								<NotWorn worn={gearWorn("tee", season)} season={season} />
-							) : null
-						}
-					>
-						<Pick
-							id="customize-player-gear-tee"
-							value={
-								picks.tee === null
-									? "none"
-									: picks.tee === undefined
-										? "auto"
-										: "worn"
-							}
-							options={[
-								[
-									"auto",
-									picks.tee === undefined && worn
-										? autoOf(teeOn ? "Worn" : "None")
-										: "Auto",
-								],
-								["none", "None"],
-								["worn", "Worn"],
-							]}
-							onChange={(to) => {
-								set(
-									"tee",
-									to === "auto" ? "auto" : to === "none" ? null : "white",
-								);
-							}}
-						/>
-						{teeOn ? (
-							<ColorPick
-								auto={!picks.tee}
-								value={picks.tee ?? undefined}
-								autoHex={worn?.gear.tee}
-								colors={colors}
-								label="Undershirt color"
-								onChange={(c) => {
-									set("tee", c ?? "auto");
+			<fieldset disabled={!worn}>
+				{part === "upper" ? (
+					<>
+						<Row id="customize-player-gear-hand" label="Shooting hand">
+							<Pick
+								id="customize-player-gear-hand"
+								value={hand}
+								options={HANDS.map((h) => [h, HAND_NAMES[h]] as const)}
+								onChange={(to) => {
+									setHand(to as Hand);
 								}}
 							/>
-						) : null}
-					</Row>
-					<Row
-						id="customize-player-gear-mask"
-						label="Face mask"
-						picked={picks.mask !== undefined}
-					>
-						<Pick
-							id="customize-player-gear-mask"
-							value={
-								picks.mask === undefined
-									? "auto"
-									: picks.mask === false
-										? "none"
-										: picks.mask === true
-											? (maskOn ?? "clear")
-											: picks.mask
+						</Row>
+						<Row
+							id="customize-player-gear-sleeve"
+							label="Arm sleeve"
+							note={
+								his.sleeve ? (
+									<NotWorn worn={gearWorn("sleeve", season)} season={season} />
+								) : null
 							}
-							options={[
-								[
-									"auto",
-									picks.mask === undefined && worn
-										? autoOf(maskOn ? MASK_NAMES[maskOn] : "None")
-										: "Auto",
-								],
-								["none", "None"],
-								...MASK_KINDS.map((kind) => [kind, MASK_NAMES[kind]] as const),
-							]}
-							onChange={(to) => {
-								set(
-									"mask",
-									to === "auto"
-										? "auto"
-										: to === "none"
-											? false
-											: (to as MaskKind),
-								);
-							}}
-						/>
-					</Row>
-					<Row
-						id="customize-player-gear-goggles"
-						label="Goggles"
-						picked={picks.goggles !== undefined}
-					>
-						<Pick
-							id="customize-player-gear-goggles"
-							value={
-								picks.goggles === undefined
-									? "auto"
-									: picks.goggles
-										? "worn"
-										: "none"
+						>
+							<Pick
+								id="customize-player-gear-sleeve"
+								value={sleeve?.arm ?? "none"}
+								options={[["none", "None"], ...SLEEVE_ARMS]}
+								onChange={(to) => {
+									set(
+										"sleeve",
+										to === "none"
+											? null
+											: { length: "full", ...sleeve, arm: to as Sleeve["arm"] },
+									);
+								}}
+							/>
+							{sleeve ? (
+								<>
+									<Pick
+										label="Arm sleeve length"
+										value={sleeve.length}
+										options={SLEEVE_LENGTHS}
+										onChange={(to) => {
+											set("sleeve", {
+												...sleeve,
+												length: to as Sleeve["length"],
+											});
+										}}
+									/>
+									<ColorPick
+										unset={MATCH}
+										value={sleeve.color}
+										unsetHex={worn?.gear.sleeve?.color}
+										colors={colors}
+										label="Arm sleeve color"
+										onChange={(c) => {
+											const { color: _, ...rest } = sleeve;
+											set("sleeve", { ...rest, ...(c ? { color: c } : {}) });
+										}}
+									/>
+								</>
+							) : null}
+						</Row>
+						{sided(
+							"wrist",
+							"customize-player-gear-wrist",
+							"Wristband",
+							gearWorn("wrist", season),
+						)}
+						{sided("elbow", "customize-player-gear-elbow", "Elbow pad")}
+						{sided("tape", "customize-player-gear-tape", "Finger tape")}
+						<Row
+							id="customize-player-gear-tee"
+							label="Undershirt"
+							note={
+								his.tee ? (
+									<NotWorn worn={gearWorn("tee", season)} season={season} />
+								) : null
 							}
-							options={[
-								[
-									"auto",
-									picks.goggles === undefined && worn
-										? autoOf(worn.onFace === "goggles" ? "Worn" : "None")
-										: "Auto",
-								],
-								["none", "None"],
-								["worn", "Worn"],
-							]}
-							onChange={(to) => {
-								set("goggles", to === "auto" ? "auto" : to === "worn");
-							}}
-						/>
-					</Row>
-				</>
-			) : part === "lower" ? (
-				<>
-					<Row
-						id="customize-player-gear-shorts"
-						label="Shorts"
-						picked={picks.shorts !== undefined}
-						note={
-							picks.shorts ? (
-								<NotWorn
-									worn={shortsWorn(picks.shorts, season)}
-									season={season}
+						>
+							<Pick
+								id="customize-player-gear-tee"
+								value={teeOn ? "worn" : "none"}
+								options={[
+									["none", "None"],
+									["worn", "Worn"],
+								]}
+								onChange={(to) => {
+									set("tee", to === "none" ? null : UNIFORM);
+								}}
+							/>
+							{teeOn ? (
+								<ColorPick
+									unset={MATCH}
+									value={his.tee && his.tee !== UNIFORM ? his.tee : undefined}
+									unsetHex={worn?.gear.tee}
+									colors={colors}
+									label="Undershirt color"
+									onChange={(c) => {
+										set("tee", c ?? UNIFORM);
+									}}
 								/>
-							) : null
-						}
-					>
-						{oneOf(
-							"shorts",
-							"customize-player-gear-shorts",
-							SHORTS_NAMES,
-							worn && nearestLength(worn.hem),
+							) : null}
+						</Row>
+						<Row id="customize-player-gear-mask" label="Face mask">
+							<Pick
+								id="customize-player-gear-mask"
+								value={maskOn ?? "none"}
+								options={[
+									["none", "None"],
+									...MASK_KINDS.map(
+										(kind) => [kind, MASK_NAMES[kind]] as const,
+									),
+								]}
+								onChange={(to) => {
+									set("mask", to === "none" ? false : (to as MaskKind));
+								}}
+							/>
+						</Row>
+						<Row id="customize-player-gear-goggles" label="Goggles">
+							<Pick
+								id="customize-player-gear-goggles"
+								value={worn?.onFace === "goggles" ? "worn" : "none"}
+								options={[
+									["none", "None"],
+									["worn", "Worn"],
+								]}
+								onChange={(to) => {
+									set("goggles", to === "worn");
+								}}
+							/>
+						</Row>
+					</>
+				) : part === "lower" ? (
+					<>
+						<Row
+							id="customize-player-gear-shorts"
+							label="Shorts"
+							note={
+								his.shorts ? (
+									<NotWorn
+										worn={shortsWorn(his.shorts, season)}
+										season={season}
+									/>
+								) : null
+							}
+						>
+							{oneOf(
+								"shorts",
+								"customize-player-gear-shorts",
+								SHORTS_NAMES,
+								worn && nearestLength(worn.hem),
+							)}
+						</Row>
+						{sided(
+							"tights",
+							"customize-player-gear-tights",
+							"Tights",
+							gearWorn("tights", season),
 						)}
-					</Row>
-					{sided(
-						"tights",
-						"customize-player-gear-tights",
-						"Tights",
-						gearWorn("tights", season),
-					)}
-					{sided(
-						"knee",
-						"customize-player-gear-knee",
-						"Knee sleeve",
-						gearWorn("knee", season),
-					)}
-					{sided(
-						"calf",
-						"customize-player-gear-calf",
-						"Calf sleeve",
-						season >= CALF_SLEEVES_FROM,
-					)}
-				</>
-			) : part === "brands" ? (
-				<>
-					{brandRow(undefined)}
-					{BRANDED_PIECES.map((piece) => brandRow(piece))}
-				</>
-			) : (
-				<>
-					{shoes("shoe", "customize-player-gear-shoes", "Shoes", "Auto")}
-					{shoes(
-						"shoeRoad",
-						"customize-player-gear-shoes-road",
-						"Road shoes",
-						"Same",
-					)}
-					<Row
-						id="customize-player-gear-cut"
-						label="Shoe cut"
-						picked={picks.cut !== undefined}
-						note={
-							picks.cut ? (
-								<NotWorn
-									worn={shoeCutWorn(picks.cut, season)}
-									season={season}
-								/>
-							) : null
-						}
-					>
-						{oneOf(
-							"cut",
-							"customize-player-gear-cut",
-							CUT_NAMES,
-							worn && (worn.gear.cut ?? "mid"),
+						{sided(
+							"knee",
+							"customize-player-gear-knee",
+							"Knee sleeve",
+							gearWorn("knee", season),
 						)}
-					</Row>
-					<Row
-						id="customize-player-gear-sock-top"
-						label="Socks"
-						picked={picks.sockTop !== undefined || picks.sock !== undefined}
-					>
-						{oneOf(
-							"sockTop",
-							"customize-player-gear-sock-top",
-							SOCK_NAMES,
-							worn && nearestSock(worn.gear.sockTop),
+						{sided(
+							"calf",
+							"customize-player-gear-calf",
+							"Calf sleeve",
+							season >= CALF_SLEEVES_FROM,
 						)}
-						<ColorPick
-							auto
-							value={picks.sock}
-							autoHex={worn?.gear.sock}
-							colors={colors}
-							label="Socks color"
-							onChange={(c) => {
-								set("sock", c ?? "auto");
-							}}
-						/>
-					</Row>
-					<Row
-						id="customize-player-gear-sock-stripes"
-						label="Sock stripes"
-						picked={picks.sockStripes !== undefined}
-						note={
-							picks.sockStripes ? (
-								<NotWorn worn={sockStripeShare(season) > 0} season={season} />
-							) : null
-						}
-					>
-						<SockStripesPick
+					</>
+				) : part === "brands" ? (
+					<>
+						{brandRow(undefined)}
+						{BRANDED_PIECES.map((piece) => brandRow(piece))}
+					</>
+				) : (
+					<>
+						{shoes("shoe", "customize-player-gear-shoes", "Shoes", "Team's")}
+						{shoes(
+							"shoeRoad",
+							"customize-player-gear-shoes-road",
+							"Road shoes",
+							"Same",
+						)}
+						<Row
+							id="customize-player-gear-cut"
+							label="Shoe cut"
+							note={
+								his.cut ? (
+									<NotWorn
+										worn={shoeCutWorn(his.cut, season)}
+										season={season}
+									/>
+								) : null
+							}
+						>
+							{oneOf(
+								"cut",
+								"customize-player-gear-cut",
+								CUT_NAMES,
+								worn && (worn.gear.cut ?? "mid"),
+							)}
+						</Row>
+						<Row id="customize-player-gear-sock-top" label="Socks">
+							{oneOf(
+								"sockTop",
+								"customize-player-gear-sock-top",
+								SOCK_NAMES,
+								worn && nearestSock(worn.gear.sockTop),
+							)}
+							<ColorPick
+								unset={MATCH}
+								value={his.sock}
+								unsetHex={worn?.gear.sock}
+								colors={colors}
+								label="Socks color"
+								onChange={(c) => {
+									set("sock", c);
+								}}
+							/>
+						</Row>
+						<Row
 							id="customize-player-gear-sock-stripes"
-							value={picks.sockStripes}
-							colors={colors}
-							worn={worn?.gear.sockStripes}
-							autoText={
-								picks.sockStripes === undefined && worn
-									? autoOf(
-											worn.gear.sockStripes
-												? worn.gear.sockStripes.length === 3
-													? "Three"
-													: "Two"
-												: "None",
-										)
-									: "Auto"
+							label="Sock stripes"
+							note={
+								his.sockStripes ? (
+									<NotWorn worn={sockStripeShare(season) > 0} season={season} />
+								) : null
 							}
-							onChange={(v) => {
-								set("sockStripes", v === undefined ? "auto" : v);
-							}}
-						/>
-					</Row>
-					{sided("ankle", "customize-player-gear-ankle", "Ankle brace")}
-				</>
-			)}
+						>
+							<SockStripesPick
+								id="customize-player-gear-sock-stripes"
+								value={stripes}
+								colors={colors}
+								worn={worn?.gear.sockStripes}
+								onChange={(v) => {
+									set("sockStripes", v);
+								}}
+							/>
+						</Row>
+						{sided("ankle", "customize-player-gear-ankle", "Ankle brace")}
+					</>
+				)}
+			</fieldset>
 			{footer}
 		</GearLayout>
 	);

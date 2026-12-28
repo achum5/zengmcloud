@@ -26,16 +26,17 @@ import { defineView } from "../util/defineView.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { upgradeFace } from "../util/face.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
+import { hurtsOf } from "../../common/hurtGear.ts";
 import { leagueGearBrands, leagueGearFor } from "../util/realGear.ts";
 import { leagueShoeFor } from "../util/realShoes.ts";
 import { realLooksThen } from "../util/realLooksThen.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import {
 	cleanPlayerGear,
+	type GearFrom,
 	type GearSeason,
 	type GearTeam,
 	piecesOf,
-	type PlayerGear,
 } from "../../common/playerGear.ts";
 
 const newCollegeYear0 = (bornYear: number) =>
@@ -376,12 +377,13 @@ export default defineView({
 						: {}),
 					...(realShoe !== undefined ? { realShoe } : {}),
 					...(realGear ? { realGear } : {}),
+					hurt: hurtsOf(p, season),
 				};
 			}
 
-			// Whose gear his can be copied from: the players with picks of
-			// their own.
-			const gearFrom: { pid: number; name: string; gear: PlayerGear }[] = [];
+			// Whose gear his can be copied from: the players somebody has
+			// changed it for.
+			const gearFrom: GearFrom[] = [];
 			for (const other of await idb.cache.players.getAll()) {
 				const gear =
 					other.pid === p.pid
@@ -392,6 +394,14 @@ export default defineView({
 						pid: other.pid,
 						name: `${other.firstName} ${other.lastName}`,
 						gear,
+						// (Only some of it saved: what the rest is worked out from.)
+						...(gear.whole
+							? {}
+							: {
+									age: g.get("season") - other.born.year,
+									realShoe: leagueShoeFor(other, g.get("season")),
+									realGear: leagueGearFor(other, g.get("season")),
+								}),
 					});
 				}
 			}
@@ -426,6 +436,8 @@ export default defineView({
 				realShoe: leagueShoeFor(p, g.get("season")),
 				// And what the real man wore this season (common/realGear.ts).
 				realGear: leagueGearFor(p, g.get("season")),
+				// And what he has been hurt lately, for what he wears for it.
+				hurt: hurtsOf(p, g.get("season")),
 				realGearBrands: leagueGearBrands(),
 				realShoeList: Object.hasOwn(g, "realShoeList")
 					? g.get("realShoeList")

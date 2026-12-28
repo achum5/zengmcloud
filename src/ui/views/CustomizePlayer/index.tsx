@@ -252,7 +252,7 @@ const copyValidValues = (
 	// wipe his history.
 	target.appearances = source.appearances;
 
-	// His gear in the 3D game (common/playerGear.ts): only what was picked.
+	// His gear in the 3D game (common/playerGear.ts), if any was changed.
 	const gear = cleanPlayerGear(source.gear);
 	if (gear) {
 		target.gear = gear;
@@ -1789,6 +1789,7 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 									realShoe={gearThen ? gearThen.realShoe : props.realShoe}
 									realGear={gearThen ? gearThen.realGear : props.realGear}
 									age={gearSeason - Number(p.born?.year)}
+									hurt={gearThen ? gearThen.hurt : props.hurt}
 									realShoeList={props.realShoeList}
 									realShoesCommon={props.realShoesCommon}
 									shoeMaker={makerFor(

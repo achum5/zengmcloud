@@ -10,6 +10,23 @@
 // All in the engine's own frame: attacking the rim at (5.25, 25), ft, a
 // frame every tenth of a second.
 
+import {
+	limitsOf,
+	OWN_QUICK,
+	OWN_QUICK_AT,
+	placeOnWay,
+	OWN_WAY_FROM,
+	OWN_WAY_HOLD,
+	OWN_WAY_ON,
+	OWN_WAY_LAST,
+	OWN_WAY_MIND,
+	OWN_WAY_MOST,
+	OWN_WAY_OUT,
+	OWN_WAY_SET,
+	OWN_WAY_SHOT,
+	wayAt as wayFt,
+	type Limits,
+} from "./limits.ts";
 import { waitIn, WAIT_KEEP, WAIT_LAST } from "./awaitScreen.ts";
 import { pow } from "../sameMath.ts";
 import { apart } from "../apart.ts";
@@ -145,7 +162,13 @@ import {
 	type PostWork,
 } from "./postUp.ts";
 import { shotCatchLog } from "./shotCatch.ts";
-import { ownCatchRank, RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
+import {
+	ownCatchFar,
+	type OwnRated,
+	ownRate,
+	RIM_CATCH_W,
+	rimCatchRank,
+} from "./rimCatch.ts";
 import {
 	LINE_FROM,
 	LINE_TO,
@@ -1310,6 +1333,8 @@ export type LearnedResult = {
 	// He steps back for it (the game says so: shotKinds.ts) - his own work, in or
 	// not, and one of theirs is his way to it (shotRuns.ts).
 	stepsBack?: true;
+	// (What the man who shoots it is rated, for his own touch - rimCatch.ts.)
+	rated?: OwnRated;
 	// A post-up, thrown to him for it (postUp.ts).
 	post?: true;
 	// Missed, the mate who comes down with it (index into men): where he is as
@@ -3324,6 +3349,12 @@ export const playLearned = (
 	const guardFor = new Int32Array(10).fill(-9);
 	const stepRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
 	let stepU = 0;
+	// (And his own way in, by what he can do: limits.ts.)
+	const wayW = cfg.wayW ?? OWN_WAY_HOLD;
+	const quickU = cfg.quickU ?? OWN_QUICK;
+	const quickAt = cfg.quickAt ?? OWN_QUICK_AT;
+	const wayRng = rngOf((seed ^ 0x6c44198c) >>> 0);
+	const hisWay = { at: Number.NaN, out: 0, aim: Number.NaN };
 	// (And for which way he goes by it.)
 	const inRng = rngOf((seed ^ 0xa54ff53a) >>> 0);
 	const waitRng = rngOf((seed ^ 0x71374491) >>> 0);
@@ -3575,6 +3606,18 @@ export const playLearned = (
 			patience[m] = each[k]!;
 		}
 	}
+	// (What each man can do, by his own ratings: limits.ts.)
+	const limits = st.men.map((_, m): Limits | undefined => {
+		if (!cfg.rt || S.RT[(m + 1) * S.NR - 1] !== 1) {
+			return undefined;
+		}
+		const { keys, mu, sd } = cfg.rt;
+		const of = (key: RatingKey) => {
+			const k = keys.indexOf(key);
+			return mu[k]! + sd[k]! * S.RT[m * S.NR + k]!;
+		};
+		return limitsOf(of("hgt"), of("spd"), of("drb"));
+	});
 	// (How hard each defender goes off the ball, next to the four with him:
 	// ../legs.ts.)
 	const legsW = cfg.legsW ?? LEGS_W;
@@ -3788,7 +3831,7 @@ export const playLearned = (
 		DQ![Math.min(DQ!.length - 1, Math.max(0, Math.round(tau * 10) - 1))]!;
 	// (Nearer than the nearest twentieth of NBA men: under 0, as a share of
 	// it - he keeps his own nearness, not sent back out to theirs. See
-	// rimCatch.ts OWN_CATCH_RANK.)
+	// rimCatch.ts ownCatchFar.)
 	const below = (cfg.ownCatch ?? 1) !== 0;
 	const rankOf = (tau: number, dist: number): number => {
 		const row = driveRow(tau);
@@ -3897,7 +3940,7 @@ export const playLearned = (
 	// pass, the planner's way and jumpHold.ts, as before. Infinity: he keeps
 	// it from the start; -1: no word.
 	let ownL = -1;
-	// (Where his last catch for it is: OWN_CATCH_RANK, its own stream.)
+	// (Where his last catch for it is: rimCatch.ts ownCatchFar, its own stream.)
 	const ownCatchRng = rngOf((seed ^ 0x7f4a7c15) >>> 0);
 	// (Holding it first - holds.ts: the man it starts with and his mates, the
 	// tallest first, where each stands, and when the play begins, tenths before
@@ -3994,7 +4037,8 @@ export const playLearned = (
 					lastF,
 					lg,
 					cornerThree(spot[0], spot[1], RIM_X, RIM_Y),
-					shotRate(patience[shooter]!, alone ? "alone" : "miss", kind, PT[1]),
+					shotRate(patience[shooter]!, alone ? "alone" : "miss", kind, PT[1]) *
+						(jumper ? 1 : ownRate(r.rated)),
 					r.stepsBack,
 				);
 				ownL = lastF + pickFrom(lg, ownRng);
@@ -5027,11 +5071,11 @@ export const playLearned = (
 		// catching theirs that long before such a shot, drawn - see
 		// rimCatch.ts.)
 		const rimW = cfg.rimCatchW ?? RIM_CATCH_W;
-		// (And his last catch before his own touch at the rim: as far out as
-		// NBA ones caught theirs, that long before - OWN_CATCH_RANK.)
+		// (And his last catch before his own touch, in the lane: as far out as
+		// NBA men rated as he is caught theirs, that long before - ownCatchFar.)
 		const ownAt =
 			j === shooter &&
-			rimShot &&
+			!jumper &&
 			Number.isFinite(ownL) &&
 			ownL >= 0 &&
 			below &&
@@ -5039,10 +5083,13 @@ export const playLearned = (
 		const rimAt =
 			timed && rimW > 0 && DQ && DQ.length > 0
 				? rankAt(Math.max(0, rem - dtf) / 10, rimCatchRank(rng.next()))
-				: ownAt && rimW > 0 && DQ && DQ.length > 0
-					? rankAt(
+				: ownAt && rimW > 0
+					? ownCatchFar(
 							Math.max(0, rem - dtf) / 10,
-							ownCatchRank(ownCatchRng.next()),
+							rimShot,
+							r.made === true,
+							ownCatchRng.next(),
+							r.rated,
 						)
 					: undefined;
 		// (His nearest other mate as it comes - not the passer - as each is
@@ -12795,7 +12842,9 @@ export const playLearned = (
 							: inRng.normal();
 						useZ.who = i;
 						useZ.t = t;
-						const to = screenGround(at, z);
+						// (And quicker or slower than that by who he is: limits.ts.)
+						const zq = z + quickAt * (limits[i]?.quick ?? 0);
+						const to = screenGround(at, zq);
 						// (By him, or none planned for him, his next step has the way.)
 						if (by || (tau < 0 && ts === 0)) {
 							if (tau <= USE_OFF_TAU) {
@@ -12803,8 +12852,8 @@ export const playLearned = (
 							}
 						} else {
 							const b = cfg.useBand ?? USE_BAND;
-							usA = (screenGround(at, z - b) * AHEAD) / 4;
-							usB = (screenGround(at, z + b) * AHEAD) / 4;
+							usA = (screenGround(at, zq - b) * AHEAD) / 4;
+							usB = (screenGround(at, zq + b) * AHEAD) / 4;
 							// (That quick the way he is going he would be off the floor: he
 							// may slow for the line.)
 							const now = Math.hypot(tx, ty);
@@ -13178,7 +13227,10 @@ export const playLearned = (
 									: handOnPlace(since, 4 * Math.hypot(tx, ty))) +
 							Math.sqrt(1 - keep * keep) * handURng.normal(),
 					};
-					offGround = handOnGo(since, handOnZ.z);
+					offGround = handOnGo(
+						since,
+						handOnZ.z + quickAt * (limits[i]?.quick ?? 0),
+					);
 				}
 			});
 			// (A MATE'S MAN RUN INTO HIM, offScreen.ts: off the ball and no
@@ -13465,7 +13517,7 @@ export const playLearned = (
 									}
 								: {}),
 						},
-						normalCdf(stepU),
+						normalCdf(stepU + quickU * (limits[i]?.quick ?? 0)),
 						normalCdf(stepRng.normal()),
 					);
 					// (Just off a screen, or a handoff, as quick as men are off one:
@@ -13554,6 +13606,77 @@ export const playLearned = (
 				stW = driveStepW;
 				stX = x0 + (vx * STEP_ON) / 10;
 				stY = y0 + (vy * STEP_ON) / 10;
+				stTurn =
+					STEP_TURN *
+					Math.hypot(stX - x0 - STEP_ON * tx, stY - y0 - STEP_ON * ty);
+			});
+			// HIS OWN WAY IN (limits.ts): that step, put toward where a man who can do
+			// what he can has himself by then.
+			apart(() => {
+				if (i !== holder || flight) {
+					return;
+				}
+				if (hisWay.at !== gotAt) {
+					hisWay.at = gotAt;
+					hisWay.out = 0;
+					hisWay.aim = Number.NaN;
+				}
+				hisWay.out = Math.max(hisWay.out, rimFrom(t, i));
+				const who = limits[i];
+				const left = (rel - t) / 10;
+				if (
+					wayW <= 0 ||
+					!who ||
+					stW <= 0 ||
+					i !== shooter ||
+					(plan && plan.j !== i) ||
+					inHand ||
+					usOn ||
+					onShot ||
+					onPost ||
+					posting(t) ||
+					rSpot > OWN_WAY_SHOT ||
+					hisWay.out < OWN_WAY_OUT ||
+					left > OWN_WAY_FROM ||
+					left <= OWN_WAY_LAST
+				) {
+					return;
+				}
+				const now = Math.max(
+					-3,
+					Math.min(
+						3,
+						placeOnWay(who, left, Math.hypot(spot[0] - x0, spot[1] - y0)),
+					),
+				);
+				// (By the next OWN_WAY_ON s, or till it is his layup's.)
+				const by = Math.min(OWN_WAY_ON, left - OWN_WAY_LAST);
+				const chance = wayRng.normal();
+				if (Number.isNaN(hisWay.aim)) {
+					hisWay.aim =
+						OWN_WAY_MIND * now +
+						Math.sqrt(1 - OWN_WAY_MIND * OWN_WAY_MIND) * chance;
+				}
+				const place =
+					left > OWN_WAY_SET
+						? now + ((hisWay.aim - now) * by) / (left - OWN_WAY_SET + by)
+						: now;
+				// (So fast in at it from here to there, next to his step's.)
+				const d0 = Math.hypot(spot[0] - x0, spot[1] - y0);
+				const x = stX - spot[0];
+				const y = stY - spot[1];
+				const ft = Math.max(0.1, Math.hypot(x, y));
+				const step = STEP_ON / 10;
+				const off = Math.max(
+					-OWN_WAY_MOST,
+					Math.min(
+						OWN_WAY_MOST,
+						wayW *
+							(d0 - ft - ((d0 - wayFt(who, left - by, place)) * step) / by),
+					),
+				);
+				stX += (x / ft) * off;
+				stY += (y / ft) * off;
 				stTurn =
 					STEP_TURN *
 					Math.hypot(stX - x0 - STEP_ON * tx, stY - y0 - STEP_ON * ty);
