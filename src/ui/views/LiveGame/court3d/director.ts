@@ -11603,6 +11603,10 @@ class Director {
 	): (Shoots & { at: Pt }) | undefined {
 		for (let i = this.onLine; i < this.events.length; i++) {
 			const e = this.events[i]!;
+			// (A line a recap's game leaves out: see recapGame.ts.)
+			if (!e?.type) {
+				continue;
+			}
 			const pid = typeof e.pid === "number" ? e.pid : -1;
 			const theirs = pid >= 0 && this.teamOf(pid) === team;
 			if (e.type.startsWith("fga") && (theirs || i > this.onLine)) {
