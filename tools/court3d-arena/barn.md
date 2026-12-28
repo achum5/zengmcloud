@@ -102,3 +102,15 @@ finished. The live game supplies banner content and court graphics.
 No sponsor artwork, retired numbers or current floor marks are inferred
 from earlier seasons. A full browser game and the full Vitest suite
 remain to be checked.
+
+## Runtime check, December 28, 2026
+
+Version 2 invalidates both cached bowl files after the student-end rebuild.
+The game and seat chart agree on all 12,842 positions and orientations after
+accounting for draw order. The scorer's table still spans y = −7.2 to −5 ft
+(TABLE_Y and TABLE_D in geometry.ts), entirely on the court side of the
+estimated −7.5 ft edge. BENCH_Y is −8.6 ft. Lowering everything past the
+edge alone would leave the table on top. A bench-side game view must resolve
+the table recess or setback before moving its collision box, people, screen
+and reflection together. The [Wisconsin account](https://uwbadgers.com/news/2022/2/24/mens-basketball-lucas-jordans-turn)
+confirms the two-foot height in 2022 but does not locate the edge.

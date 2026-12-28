@@ -85,6 +85,42 @@ const load = async (file = "bowl.bin") => {
 };
 
 describe("The Barn", () => {
+	test("the seat picker and game fetch the revised student end together", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		const key = arenaBowlKey({ abbrev: "MIN", region: "Minnesota" }, 2026, {
+			seats: 14625,
+		});
+		const asked: string[] = [];
+		vi.stubGlobal("fetch", async (url: string) => {
+			asked.push(url);
+			const bytes = fs.readFileSync(`public${url.split("?")[0]}`);
+			return { ok: true, arrayBuffer: async () => new Uint8Array(bytes).buffer };
+		});
+		try {
+			const picker = await loadBowlSeats(key);
+			const game = await loadBowl(key);
+			const version = COLLEGE_BOWLS.barn!.v;
+			assert.isAbove(version, 1);
+			const bin = `/img/arena/bowl-barn.bin?v=${version}`;
+			assert.deepEqual(asked, [bin, bin]);
+			assert.strictEqual(
+				game?.light,
+				`/img/arena/bowl-barn-light.webp?v=${version}`,
+			);
+			assert.strictEqual(game?.seats, picker.seats);
+			// The game groups seats into draw chunks. Compare locations
+			// and directions independently of the order on the card.
+			const places = (seat: Int16Array) =>
+				Array.from({ length: seat.length / 4 }, (_, i) =>
+					seat.subarray(i * 4, i * 4 + 4).join(","),
+				).sort();
+			assert.deepEqual(places(game!.seat), places(picker.seat));
+			assert.isTrue(game?.homeLeft);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	test("limits the last two student rows to the outer wedges", async () => {
 		const bowl = await load("bowl-barn.bin");
 		const rows = new Set<number>();
