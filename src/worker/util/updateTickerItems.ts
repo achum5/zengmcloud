@@ -1,3 +1,4 @@
+import { allStarSides } from "./allStarSides.ts";
 import { getLiveShown } from "./liveGameShown.ts";
 import { idb } from "../db/index.ts";
 import {
@@ -15,6 +16,7 @@ import { isTickerNews } from "./tickerNews.ts";
 import { types } from "../../common/transactionInfo.ts";
 import { formatAmerican } from "../../common/sportsbook.ts";
 import { PHASE } from "../../common/constants.ts";
+import { ALL_STAR_GAME_TIDS } from "../../common/specialGames.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import {
 	TICKER_LIMITS,
@@ -64,16 +66,17 @@ import {
 const abbrevOf = (tid: number): string =>
 	(isSchoolTid(tid)
 		? g.get("schoolInfoCache")[sidOfTid(tid)]?.abbrev
-		: g.get("teamInfoCache")[tid]?.abbrev) ?? "???";
+		: g.get("teamInfoCache")[tid]?.abbrev) ??
+	markByTid.get(tid)?.abbrev ??
+	"???";
 
 // Franchise marks are not in teamInfoCache, so they are read once per refresh
 // and passed down. Cheap - the teams store is small and already in the cache.
 // The logo is what gets drawn beside the abbreviation; the colour is the flash
 // a team with no logo falls back to.
-let markByTid = new Map<
-	number,
-	{ logo?: string; color: string; rank?: number }
->();
+// (`abbrev`: of an All-Star side, in none of the caches.)
+type Mark = { abbrev?: string; logo?: string; color: string; rank?: number };
+let markByTid = new Map<number, Mark>();
 
 // A league running its college level has a college side, with its own ticker.
 const collegeSideOn = () =>
@@ -84,10 +87,7 @@ const collegeSideOn = () =>
 const loadTeamMarks = async () => {
 	try {
 		const teams = await idb.cache.teams.getAll();
-		markByTid = new Map<
-			number,
-			{ logo?: string; color: string; rank?: number }
-		>(
+		markByTid = new Map<number, Mark>(
 			teams.map((t) => [
 				t.tid,
 				{
@@ -96,6 +96,16 @@ const loadTeamMarks = async () => {
 				},
 			]),
 		);
+		const allStars = await idb.cache.allStars.get(g.get("season"));
+		if (allStars) {
+			for (const [i, side] of allStarSides(allStars).entries()) {
+				markByTid.set(ALL_STAR_GAME_TIDS[i]!, {
+					abbrev: side.abbrev,
+					logo: side.imgURL,
+					color: side.colors[0],
+				});
+			}
+		}
 		// (And the schools', with their Top 25 rank.)
 		if (collegeSideOn()) {
 			const ranks = schoolRanksNow(await getLiveShown());

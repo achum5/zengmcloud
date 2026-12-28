@@ -930,7 +930,11 @@ export const followedLiveGame = async () => {
 		boxScore: helpers.deepCopy(payload.boxScore),
 	});
 	const watch = followedClockWatch();
-	return { game, watch: watch?.gid === payload.gid ? watch : undefined };
+	return {
+		gid: payload.gid,
+		game,
+		watch: watch?.gid === payload.gid ? watch : undefined,
+	};
 };
 
 export default defineView({

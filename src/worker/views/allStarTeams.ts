@@ -138,10 +138,16 @@ export default defineView({
 				return returnValue;
 			}
 
-			const augmented = await augment(allStars);
+			// (Live, it's not over yet: there to be watched, as before its tip.)
+			const liveShown = await getLiveShown();
+			const augmented = await augment(
+				liveShown ? liveShown.allStars(allStars) : allStars,
+			);
+			const live = allStars.gid !== undefined && augmented.gid === undefined;
 
 			const nextGameIsAllStar =
-				season === g.get("season") && (await allStar.nextGameIsAllStar());
+				season === g.get("season") &&
+				(live || (await allStar.nextGameIsAllStar()));
 
 			const godMode = g.get("godMode");
 

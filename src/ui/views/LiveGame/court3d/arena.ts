@@ -1663,8 +1663,11 @@ export const courtsideSeats = (cs: {
 			}
 		}
 	}
-	// The assistants, the trainers, the video staff, behind their bench.
-	for (const t of [0, 1] as const) {
+	// The assistants, the trainers, the video staff, behind their bench: laid
+	// out by the end (the chairs and coolers built there stand still), whose
+	// they are by whose bench is there.
+	for (const end of [0, 1] as const) {
+		const t = benchEnd(end);
 		const x0 = benchStart(t) + 1.5;
 		const x1 = benchStart(t) + BENCH_LEN - 1.5;
 		steps.push({
@@ -1675,7 +1678,7 @@ export const courtsideSeats = (cs: {
 			z: STAFF_Z,
 		});
 		for (let k = 0; k < STAFF_N; k++) {
-			if (COOLER_AT.includes(t === 0 ? k : STAFF_N - 1 - k)) {
+			if (COOLER_AT.includes(end === 0 ? k : STAFF_N - 1 - k)) {
 				continue;
 			}
 			seats.push({
@@ -1685,7 +1688,7 @@ export const courtsideSeats = (cs: {
 					z: STAFF_Z,
 				},
 				face: { x: 0, y: 1 },
-				staff: benchEnd(t),
+				staff: t,
 			});
 		}
 	}
@@ -1986,11 +1989,11 @@ export const courtsideFor = (
 	// Each bench's two coolers, side by side in its second row; the towels,
 	// a stack on the floor at each end of the table.
 	const props: Courtside["props"] = [];
-	for (const t of [0, 1] as const) {
-		const x0 = benchStart(t) + 1.5;
-		const x1 = benchStart(t) + BENCH_LEN - 1.5;
+	for (const end of [0, 1] as const) {
+		const x0 = benchStart(benchEnd(end)) + 1.5;
+		const x1 = benchStart(benchEnd(end)) + BENCH_LEN - 1.5;
 		const slot = (k: number) =>
-			x0 + ((x1 - x0) * (t === 0 ? k : STAFF_N - 1 - k)) / (STAFF_N - 1);
+			x0 + ((x1 - x0) * (end === 0 ? k : STAFF_N - 1 - k)) / (STAFF_N - 1);
 		const mid = (slot(COOLER_AT[0]!) + slot(COOLER_AT[1]!)) / 2;
 		for (const side of [-1, 1]) {
 			props.push({
@@ -1999,7 +2002,7 @@ export const courtsideFor = (
 			});
 		}
 		props.push({
-			at: { x: t === 0 ? TABLE_X0 - 0.75 : TABLE_X1 + 0.75, y: -5.9, z: 0 },
+			at: { x: end === 0 ? TABLE_X0 - 0.75 : TABLE_X1 + 0.75, y: -5.9, z: 0 },
 			kind: "towels",
 		});
 	}

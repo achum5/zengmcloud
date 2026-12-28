@@ -270,6 +270,46 @@ describe("a game's play-by-play, for the room", () => {
 		assert.deepEqual(await mate.get(1), again);
 	});
 
+	test("is fetched once for all that want it at the same time, and again if that didn't work", async () => {
+		let asked = 0;
+		let answer: () => Promise<string | undefined> = async () => {
+			throw new Error("timeout");
+		};
+		const mate = createClockGamePlays({
+			transport: () => ({
+				fetchClockGame: () => {
+					asked += 1;
+					return answer();
+				},
+			}),
+			endsAt: () => 100,
+			now: () => 0,
+		});
+		const both = await Promise.allSettled([mate.get(1), mate.get(1)]);
+		assert.deepStrictEqual(
+			both.map(({ status }) => status),
+			["rejected", "rejected"],
+		);
+		assert.strictEqual(asked, 1);
+		// (Not up yet.)
+		answer = async () => undefined;
+		assert.strictEqual(await mate.get(1), undefined);
+		const room = makeRoom();
+		const simmer = createClockGamePlays({
+			transport: () => room.transport,
+			endsAt: () => 100,
+			now: () => 0,
+		});
+		await simmer.add(1, plays);
+		await simmer.share();
+		answer = async () => room.docs.get(1)?.data;
+		assert.deepEqual(await Promise.all([mate.get(1), mate.get(1)]), [
+			plays,
+			plays,
+		]);
+		assert.strictEqual(asked, 3);
+	});
+
 	test("goes up once the connection is back", async () => {
 		vi.useRealTimers();
 		const room = makeRoom();

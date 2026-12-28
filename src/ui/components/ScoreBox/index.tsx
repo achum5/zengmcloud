@@ -355,7 +355,10 @@ export const ScoreBox = memo(
 										href={helpers.leagueUrl(["all_star", "teams"])}
 										className={!small ? "fw-bold" : undefined}
 									>
-										{small ? `AS${i}` : `All-Stars ${i}`}
+										{small
+											? `AS${i}`
+											: (game.teams[i === 1 ? 1 : 0].branding?.name ??
+												`All-Stars ${i}`)}
 									</a>
 								</div>
 							</div>

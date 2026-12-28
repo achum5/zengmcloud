@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import type { CSSProperties, ReactNode } from "react";
+import { isAllStarGame } from "../../../common/specialGames.ts";
 import getWinner from "../../../common/getWinner.ts";
 import { processPlayerStats } from "../../../common/processPlayerStats.ts";
 import { getBestPlayerBoxScore } from "../../../common/getBestPlayerBoxScore.ts";
@@ -66,6 +67,16 @@ export type GameCardGame = {
 	tourneyPage?: string;
 	teams: [GameCardTeam, GameCardTeam];
 };
+
+// The All-Star Game: its sides' page is the All-Star teams, it has no odds, and
+// its card says what it is where a playoff game's says which one.
+export const isAllStarCard = ({
+	teams: [home, away],
+}: {
+	teams: readonly [{ tid: number }, { tid: number }];
+}) => isAllStarGame(home.tid, away.tid);
+export const allStarTeamsUrl = (season: number) =>
+	helpers.leagueUrl(["all_star", "teams", season]);
 
 export const useBrand = (t: {
 	tid: number;

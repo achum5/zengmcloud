@@ -19,6 +19,7 @@ import {
 	Side,
 	tourneyUrl,
 	useBrand,
+	type GameCardTeam,
 	type PhonePlayer,
 } from "./GameCard.tsx";
 import { seriesLine } from "./seriesLine.ts";
@@ -35,6 +36,8 @@ import { useHubContext } from "./hubTeams.ts";
 
 export type UpcomingCardTeam = {
 	tid: number;
+	// (An All-Star side's, no team of the league's.)
+	branding?: GameCardTeam["branding"];
 	ovr?: number;
 	won?: number;
 	lost?: number;

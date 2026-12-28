@@ -5,6 +5,8 @@ import {
 	COLLEGE_BOWLS,
 	homeBenchLeft,
 } from "./bowlData.ts";
+import { courtsideFor, courtsideSeats } from "./arena.ts";
+import { arenaSpecFor } from "./arenaSpec.ts";
 import { chairsFor } from "./benchChairs.ts";
 import { compileCourtPart } from "./director.ts";
 import {
@@ -101,6 +103,80 @@ describe("3D: the home team's bench", () => {
 					}
 				});
 			}
+		}
+	});
+
+	test("the staff in the row behind each bench its own team's", () => {
+		const cs = arenaSpecFor(undefined).courtside;
+		const spots = (left: boolean) =>
+			withEnds(left, false, () =>
+				courtsideSeats(cs).seats.filter((s) => s.staff !== undefined),
+			);
+		for (const left of [false, true]) {
+			for (const second of [false, true]) {
+				withEnds(left, second, () => {
+					const staff = courtsideSeats(cs).seats.filter(
+						(s) => s.staff !== undefined,
+					);
+					assert.lengthOf(staff, 20);
+					for (const s of staff) {
+						assert.strictEqual(
+							s.at.x < COURT_W / 2,
+							seatSpot(s.staff!, 0).x < COURT_W / 2,
+						);
+					}
+				});
+			}
+		}
+		// (In the same chairs whoever's they are, clear of the coolers.)
+		assert.deepEqual(
+			spots(true).map((s) => s.at),
+			spots(false).map((s) => s.at),
+		);
+		const coolers = (left: boolean) =>
+			withEnds(left, false, () =>
+				courtsideFor(undefined, undefined, arenaSpecFor(undefined))
+					.props.filter((p) => p.kind === "cooler")
+					.map((p) => p.at),
+			);
+		assert.deepEqual(coolers(true), coolers(false));
+	});
+
+	test("in the team's own colors, in a building of each kind", () => {
+		const team = (abbrev: string, region: string, color: string) => ({
+			abbrev,
+			region,
+			colors: [color, "#ffffff", "#000000"] as [string, string, string],
+		});
+		const lakers = team("LAL", "Los Angeles", "#fdb927");
+		const homes = [
+			team("BOS", "Boston", "#007a33"),
+			team("CHI", "Chicago", "#ce1141"),
+		];
+		for (const home of homes) {
+			const left = homeBenchLeft(arenaBowlKey(home, 2026));
+			const spec = arenaSpecFor(home);
+			withEnds(left, false, () => {
+				const { seats } = courtsideSeats(spec.courtside);
+				const { fans } = courtsideFor(home, lakers, spec);
+				let staff = 0;
+				for (const fan of fans) {
+					const seat = seats.find(
+						(s) =>
+							s.at === fan.at || (s.at.x === fan.at.x && s.at.y === fan.at.y),
+					)!;
+					if (seat.staff === undefined) {
+						continue;
+					}
+					staff++;
+					const atLeft = fan.at.x < COURT_W / 2;
+					assert.strictEqual(fan.home, atLeft === left);
+					const worn = JSON.stringify(fan.who.colors);
+					const theirs = fan.home ? lakers : home;
+					assert.notInclude(worn, theirs.colors[0]);
+				}
+				assert.strictEqual(staff, 20);
+			});
 		}
 	});
 

@@ -20,6 +20,8 @@ import {
 	useColorsOf,
 } from "./FrontPage.tsx";
 import {
+	allStarTeamsUrl,
+	isAllStarCard,
 	Logo,
 	RankTag,
 	seriesUrl,
@@ -71,6 +73,9 @@ const useSeries = (
 	const [home, away] = game.teams;
 	const h = { tid: home.tid, abbrev: useBrand(home).abbrev };
 	const a = { tid: away.tid, abbrev: useBrand(away).abbrev };
+	if (isAllStarCard(game)) {
+		return { number: "All-Star Game" };
+	}
 	if (game.tourney) {
 		return { text: game.tourney, href: tourneyUrl(season, game.tourneyPage) };
 	}
@@ -104,7 +109,7 @@ const Line = ({ game, played }: { game: AnyGame; played: boolean }) => {
 		useBrand(home).abbrev,
 		useBrand(away).abbrev,
 	);
-	const bet = !played && !game.planned;
+	const bet = !played && !game.planned && !isAllStarCard(game);
 	if (!line && game.total === undefined && !bet) {
 		return null;
 	}
@@ -177,12 +182,14 @@ const Foot = ({
 type CardMan = { pid: number; name: string; cols: [string, string][] };
 
 const Half = ({
+	allStars,
 	home,
 	lost,
 	man,
 	season,
 	t,
 }: {
+	allStars: boolean;
 	home: boolean;
 	lost?: boolean;
 	man: CardMan | undefined;
@@ -194,7 +201,8 @@ const Half = ({
 		"hideTeamRatings",
 	]);
 	const brand = useBrand(t);
-	const colors = useColorsOf()(t.tid);
+	const colorsOf = useColorsOf();
+	const colors = t.branding?.colors ?? colorsOf(t.tid);
 	const conf = t.playoffs ? undefined : schoolConfRecord(t);
 	const played = t.pts !== undefined;
 	return (
@@ -221,7 +229,11 @@ const Half = ({
 			)}
 			<a
 				className="hub-game-words"
-				href={helpers.leagueUrl(["roster", `${brand.abbrev}_${t.tid}`, season])}
+				href={
+					allStars
+						? allStarTeamsUrl(season)
+						: helpers.leagueUrl(["roster", `${brand.abbrev}_${t.tid}`, season])
+				}
 			>
 				<span className="hub-game-region">
 					<RankTag rank={t.rank} seed={t.seed} />
@@ -285,6 +297,7 @@ const Card = ({
 	season: number;
 }) => {
 	const [home, away] = game.teams;
+	const allStars = isAllStarCard(game);
 	const winner =
 		home.pts !== undefined && away.pts !== undefined
 			? getWinner([{ pts: home.pts }, { pts: away.pts }])
@@ -302,12 +315,20 @@ const Card = ({
 			<div className="hub-game-band">
 				<Half
 					t={away}
+					allStars={allStars}
 					home={false}
 					lost={winner === 0}
 					man={awayMan}
 					season={season}
 				/>
-				<Half t={home} home lost={winner === 1} man={homeMan} season={season} />
+				<Half
+					t={home}
+					allStars={allStars}
+					home
+					lost={winner === 1}
+					man={homeMan}
+					season={season}
+				/>
 				{mid}
 			</div>
 			<div className="hub-game-body">
@@ -445,7 +466,11 @@ export const HubFinalGame = ({
 					{short ? <div className="hub-game-more">{short}</div> : null}
 				</div>
 			}
-			href={boxUrl(homeAbbrev, home.tid, season, game.gid)}
+			href={
+				isAllStarCard(game)
+					? helpers.leagueUrl(["game_log", "special", season, game.gid])
+					: boxUrl(homeAbbrev, home.tid, season, game.gid)
+			}
 			men={[manOf(home), manOf(away)]}
 			mid={
 				<>

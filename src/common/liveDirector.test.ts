@@ -284,12 +284,24 @@ describe("createLiveDirector", () => {
 		assert.strictEqual(director.next(over, 510 * s, { stay: true }), 2);
 	});
 
-	test("one that wouldn't load is let be for a while", () => {
+	test("one that wouldn't load is tried again soon, then less often", () => {
 		const director = createLiveDirector();
 		const games = [{ gid: 1, heat: 20 }];
-		director.failed(1, 0);
-		assert.strictEqual(director.next(games, 5 * s), undefined);
-		assert.strictEqual(director.next(games, 10 * s), 1);
+		// How long it's let be after it fails at `at`.
+		const letBe = (at: number) => {
+			director.failed(1, at * s);
+			let wait = 0;
+			while (director.next(games, (at + wait) * s) === undefined) {
+				wait += 1;
+			}
+			return wait;
+		};
+		assert.deepStrictEqual(
+			[0, 100, 200, 300, 400, 500].map(letBe),
+			[2, 4, 8, 16, 30, 30],
+		);
+		director.loaded(1);
+		assert.strictEqual(letBe(600), 2);
 	});
 });
 

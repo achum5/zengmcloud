@@ -17,6 +17,7 @@ import {
 	type ViewArgs,
 	type ViewInput,
 } from "../util/defineView.ts";
+import { allStarSides } from "../util/allStarSides.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
 import { DEFAULT_TEAM_COLORS, PHASE } from "../../common/constants.ts";
 import { getProcessedGames } from "../util/getProcessedGames.ts";
@@ -134,25 +135,13 @@ export const setTeamInfo = async (
 	} else if (allStars) {
 		const ind = t.tid === ALL_STAR_GAME_TIDS[0] ? 0 : 1;
 
-		if (allStars.type === "byConf" || allStars.type === "top") {
-			t.region = "";
+		Object.assign(t, allStarSides(allStars)[ind]);
+		if (allStars.type === "byConf") {
 			t.name = allStars.teamNames[ind];
-		} else {
-			// Covers type==="draft" and undefined type, from when draft was the only option
-			t.region = "Team";
-			t.name = allStars.teamNames[ind].replace("Team ", "");
 		}
-
-		if (allStars.type === "top") {
-			t.abbrev = `AS${i === 0 ? 2 : 1}`;
-		} else {
-			t.abbrev = t.name.slice(0, 3).toUpperCase();
-			if (i === 1 && t.abbrev === game.teams[0].abbrev) {
-				t.abbrev = `${t.abbrev.slice(0, 2)}2`;
-			}
-		}
-
-		t.imgURL = "";
+		// (Its one win is no record.)
+		delete t.won;
+		delete t.lost;
 
 		for (const p of t.players) {
 			const entry = allStars.teams[ind].find((p2) => p2.pid === p.pid);

@@ -16,7 +16,10 @@ export const parseStory = (note: string) => {
 	}
 	const lines = text.split("\n");
 	const hi = lines.findIndex((line) => line.trim() !== "");
-	const headline = lines[hi]!.replace(/^#+\s*/, "").trim();
+	// (Set as a headline wherever it's shown: its own bold off.)
+	const headline = lines[hi]!.replace(/^#+\s*/, "")
+		.replaceAll("**", "")
+		.trim();
 	const rest = lines
 		.slice(hi + 1)
 		.join("\n")

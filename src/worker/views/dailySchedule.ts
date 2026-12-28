@@ -72,6 +72,12 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { orderBy } from "../../common/utils.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import {
+	allStarsToWatch,
+	isAllStarRow,
+	withAllStarSides,
+} from "../util/allStarSides.ts";
+import {
+	ALL_STAR_GAME_TIDS,
 	isAllStarGame,
 	isNoGameDay,
 	isTradeDeadline,
@@ -629,9 +635,7 @@ export default defineView({
 						liveDay !== undefined &&
 						(today === undefined ||
 							(liveDay < today &&
-								liveRows.some(
-									(game) => game.day === liveDay && !game.onClock,
-								)))
+								liveRows.some((game) => game.day === liveDay && !game.onClock)))
 					) {
 						today = liveDay;
 					}
@@ -1036,6 +1040,7 @@ export default defineView({
 							.map(liveScheduleRow),
 						...upcoming,
 					];
+					upcoming = await withAllStarSides(upcoming);
 				}
 
 				const cids = showCids
@@ -1450,6 +1455,14 @@ export default defineView({
 						watchScope?.pids,
 					)
 				: await getTopPlayers(undefined, 1, info.day);
+			info.completed = await withAllStarSides(info.completed);
+			if (topPlayers.type === "byTid" && info.upcoming.some(isAllStarRow)) {
+				for (const [i, p] of (await allStarsToWatch(inputs.season)).entries()) {
+					if (p) {
+						topPlayers.playersByTid[ALL_STAR_GAME_TIDS[i]!] = [p];
+					}
+				}
+			}
 
 			const {
 				dayIsPlayoffs,

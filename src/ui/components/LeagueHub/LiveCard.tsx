@@ -19,7 +19,9 @@ import { BetLink } from "../Sportsbook/BetLink.tsx";
 import { useAllTeamColors } from "../TeamBanner.tsx";
 import { Watchers } from "../Watchers.tsx";
 import {
+	allStarTeamsUrl,
 	colorwayVars,
+	isAllStarCard,
 	PhonePlayers,
 	SeriesTag,
 	seriesUrl,
@@ -94,10 +96,12 @@ const LiveClock = ({ gid }: { gid: number }) => {
 // how exciting it is, over who's watching.
 const LiveLine = ({
 	gid,
+	bet,
 	pregame,
 	abbrevs,
 }: {
 	gid: number;
+	bet: boolean;
 	pregame: number | undefined;
 	abbrevs: [string, string];
 }) => {
@@ -106,13 +110,17 @@ const LiveLine = ({
 	return (
 		<>
 			<div className="lh-gc-line lh-gc-line-live">
-				<BetLink gid={gid}>
-					{line ? (
-						<span title={live === undefined ? "Pregame spread" : "Live spread"}>
-							{line}
-						</span>
-					) : null}
-				</BetLink>
+				{bet ? (
+					<BetLink gid={gid}>
+						{line ? (
+							<span
+								title={live === undefined ? "Pregame spread" : "Live spread"}
+							>
+								{line}
+							</span>
+						) : null}
+					</BetLink>
+				) : null}
 				<Excitement gid={gid} />
 			</div>
 			<Watchers gid={gid} />
@@ -309,24 +317,30 @@ export const LiveCard = ({
 	const homeBrand = useBrand(home);
 	const awayBrand = useBrand(away);
 	const abbrevs: [string, string] = [homeBrand.abbrev, awayBrand.abbrev];
+	const allStars = isAllStarCard(game);
 	const colorsOf = (tid: number, i: Side01) =>
-		hub?.teams[tid]?.colors ?? goingIn?.colors?.[i] ?? allColors?.[tid];
+		game.teams[i].branding?.colors ??
+		hub?.teams[tid]?.colors ??
+		goingIn?.colors?.[i] ??
+		allColors?.[tid];
 	const homeColors = colorsOf(home.tid, 0);
 	const awayColors = colorsOf(away.tid, 1);
 	const national: NationalTagType | undefined =
 		game.national ?? goingIn?.national;
-	const series = game.tourney
-		? game.tourney
-		: home.playoffs?.won !== undefined && away.playoffs?.won !== undefined
-			? seriesLine({
-					won: [home.playoffs.won, away.playoffs.won],
-					abbrevs,
-					toWin: game.numGamesToWinSeries,
-					upcoming: true,
-				})
-					?.filter((part) => part !== undefined)
-					.join(" · ")
-			: undefined;
+	const series = allStars
+		? "All-Star Game"
+		: game.tourney
+			? game.tourney
+			: home.playoffs?.won !== undefined && away.playoffs?.won !== undefined
+				? seriesLine({
+						won: [home.playoffs.won, away.playoffs.won],
+						abbrevs,
+						toWin: game.numGamesToWinSeries,
+						upcoming: true,
+					})
+						?.filter((part) => part !== undefined)
+						.join(" · ")
+				: undefined;
 
 	return (
 		<div className="lh-gc lh-gc-live">
@@ -365,17 +379,25 @@ export const LiveCard = ({
 							<SeriesTag
 								text={series}
 								href={
-									game.tourney
-										? tourneyUrl(season, game.tourneyPage)
-										: seriesLink
-											? seriesUrl(
-													season,
-													{ tid: home.tid, abbrev: homeBrand.abbrev },
-													{ tid: away.tid, abbrev: awayBrand.abbrev },
-												)
+									allStars
+										? allStarTeamsUrl(season)
+										: game.tourney
+											? tourneyUrl(season, game.tourneyPage)
+											: seriesLink
+												? seriesUrl(
+														season,
+														{ tid: home.tid, abbrev: homeBrand.abbrev },
+														{ tid: away.tid, abbrev: awayBrand.abbrev },
+													)
+												: undefined
+								}
+								title={
+									allStars
+										? "All-Star teams"
+										: game.tourney
+											? "Bracket"
 											: undefined
 								}
-								title={game.tourney ? "Bracket" : undefined}
 							/>
 						) : null}
 						<div
@@ -387,7 +409,12 @@ export const LiveCard = ({
 								</div>
 							) : null}
 							<LiveClock gid={gid} />
-							<LiveLine gid={gid} pregame={game.spread} abbrevs={abbrevs} />
+							<LiveLine
+								gid={gid}
+								bet={!allStars}
+								pregame={game.spread}
+								abbrevs={abbrevs}
+							/>
 						</div>
 						<LiveWords gid={gid} t={home} i={0} />
 						<Side

@@ -2,6 +2,7 @@ import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import type { Game, LiveGameGoingIn } from "../../common/types.ts";
 import { idb } from "../db/index.ts";
 import { nationalTagsPlayed } from "../views/nationalBroadcast.ts";
+import { allStarSides, isAllStarRow } from "./allStarSides.ts";
 import { liveScheduleRow } from "./liveGameGate.ts";
 import { shrunkWinp } from "./getStrengthOfSchedule.ts";
 import helpers from "./helpers.ts";
@@ -30,7 +31,11 @@ export const gamesGoingIn = async (
 		const tag = national.get(game.gid);
 		const recordOf = (t: typeof home) =>
 			t.playoffs ? `No. ${t.playoffs.seed}` : helpers.formatRecord(t);
+		const sides = isAllStarRow(game)
+			? allStarSides(await idb.merged.allStars.get(game.season))
+			: undefined;
 		out.set(game.gid, {
+			...(sides ? { sides, colors: [sides[0].colors, sides[1].colors] } : {}),
 			...(home.tid >= 0 && away.tid >= 0
 				? {
 						colors: [await colorsOf(home.tid), await colorsOf(away.tid)],
