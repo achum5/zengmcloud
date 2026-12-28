@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2417,
+		n: 2418,
 		date: "2026-12-28",
 		text: "Real players shoot with their real hand in 3D games: lefties like James Harden, Jalen Brunson and De'Aaron Fox are lefties. New real players leagues have it from the start. For a league you already have, press Apply Real Shooting Hands at the top of League Settings.",
+	},
+	{
+		n: 2417,
+		date: "2026-12-28",
+		text: "3D players running with the ball, bringing it up the court above all, run with even steps now. Before, they took a long step and then a short one, over and over, like a limp, and their bodies bobbed up and down with it.",
 	},
 	{
 		n: 2416,
