@@ -76,6 +76,23 @@ const PIECE_MS = 8000;
 // When he is on the man with the ball, within so many feet of him.
 const ON_BALL = 11;
 const CHECK_MS = 200;
+// (And in front of him: between him and the basket at his end, or no further off
+// that line than so. Behind him he is a man on the run after another.)
+const FRONT = Math.cos((80 * Math.PI) / 180);
+const fronts = (
+	game: Game,
+	me: { x: number; y: number },
+	man: { x: number; y: number },
+): boolean => {
+	const [x, y] = [me.x - man.x, me.y - man.y];
+	const d = Math.hypot(x, y);
+	if (d >= ON_BALL) {
+		return false;
+	}
+	const hx = MID.x + (me.x > MID.x ? 1 : -1) * game.hoopX - man.x;
+	const hy = MID.y - man.y;
+	return x * hx + y * hy >= FRONT * d * Math.hypot(hx, hy);
+};
 const onBall = new WeakMap<Track, Map<number, Span[]>>();
 const onBallIn = (
 	game: Game,
@@ -108,9 +125,7 @@ const onBallIn = (
 			const b = Math.min(tr.aims![i + 1]?.[0] ?? tl.end, end, t1);
 			let since: number | undefined;
 			for (let q = a; q < b; q += CHECK_MS) {
-				const x = game.spot(tr, q);
-				const y = game.spot(man, q);
-				if ((x.x - y.x) ** 2 + (x.y - y.y) ** 2 < ON_BALL * ON_BALL) {
+				if (fronts(game, game.spot(tr, q), game.spot(man, q))) {
 					since ??= q;
 				} else if (since !== undefined) {
 					out.push([since, q]);
@@ -482,8 +497,8 @@ const between = (st: Stretch, end: 0 | 1): void => {
 // (Another man so near, hip to hip, he begins to keep to his place, and has to.)
 const NEAR_FROM = 4.5;
 const NEAR_ALL = 2.5;
-const HELD_Z = 3;
-const FLOWN_Z = 8;
+// (Where the ball is over the floor: with whoever has it. How high says nothing.)
+const BALL_Z = 3;
 const begun = (
 	game: Game,
 	tl: CourtTimeline,
@@ -505,16 +520,7 @@ const begun = (
 			if (!b) {
 				return undefined;
 			}
-			const { ball } = c.tl;
-			let k = 0;
-			while (k + 1 < ball.length && ball[k + 1]!.t0 <= t) {
-				k++;
-			}
-			return [
-				X(b.x),
-				Y(b.y),
-				(ball[k]?.kind === "hold" ? HELD_Z : FLOWN_Z) * by,
-			];
+			return [X(b.x), Y(b.y), BALL_Z * by];
 		},
 		hoop: (side) => side * game.hoopX * by,
 		guards: (t) =>
