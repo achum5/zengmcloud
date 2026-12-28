@@ -413,6 +413,7 @@ export const resolveFaBoards = async (): Promise<boolean> => {
 		};
 		await idb.cache.faDayResults.put(results);
 	} finally {
+		await changeTracker.savesStarted();
 		changeTracker.endSim();
 	}
 

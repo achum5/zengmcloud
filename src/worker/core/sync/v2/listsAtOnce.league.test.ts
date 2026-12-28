@@ -9,6 +9,9 @@ import {
 } from "../../../../test/twoDevices.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
 import { connectLeague, idb } from "../../../db/index.ts";
+import { g } from "../../../util/index.ts";
+import { firstPick } from "../../collegeLevel/carousel.ts";
+import { schoolTaken } from "../../collegeLevel/schoolTaken.ts";
 import { league } from "../../index.ts";
 import { captureChangeset } from "../changeset.ts";
 import { decompressSerialized, deserializeChangeset } from "../serialize.ts";
@@ -28,6 +31,12 @@ const SECOND = 9943;
 
 type Entry = Omit<ChangesetEntry, "seq">;
 type Doing = { by: "gm" | "sim"; act: () => Promise<unknown> };
+
+const openLeague = async (lid: number) => {
+	// (What a league has no row of stays in g from the one before.)
+	g.setWithoutSavingToDB("collegeUserSids", undefined);
+	await loadLeague(lid);
+};
 
 beforeAll(async () => {
 	await importNode("fake-indexeddb/auto");
@@ -79,22 +88,25 @@ const asVersion = async (entry: Entry) => {
 	};
 };
 
-// `one` is the room's first, and `two` was done without it. `check` in both
-// leagues, which are the same.
-const race = async (one: Doing, two: Doing, check: () => Promise<void>) => {
+const freshPair = async () => {
 	for (const lid of [FIRST, SECOND]) {
-		await loadLeague(START);
+		await openLeague(START);
 		const other = await connectLeague(lid);
 		await copyInto(idb.league, other);
 		other.close();
 	}
+};
 
-	await loadLeague(FIRST);
+// `one` is the room's first, and `two` was done without it. `check` in both
+// leagues, which are the same.
+const race = async (one: Doing, two: Doing, check: () => Promise<void>) => {
+	await freshPair();
+	await openLeague(FIRST);
 	const first = await inLine("one", one);
 	const firstVersion = await asVersion(first);
 	await idb.cache.flush();
 
-	await loadLeague(SECOND);
+	await openLeague(SECOND);
 	let waiting = await inLine("two", two);
 	await applyVersionedChangeset(firstVersion, undefined, {
 		entries: [waiting],
@@ -107,7 +119,7 @@ const race = async (one: Doing, two: Doing, check: () => Promise<void>) => {
 	await idb.cache.flush();
 	const onSecond = await dump(idb.league);
 
-	await loadLeague(FIRST);
+	await openLeague(FIRST);
 	await idb.league.put("gameAttributes", {
 		key: APPLIED_VERSION_KEY,
 		value: firstVersion.version,
@@ -117,7 +129,9 @@ const race = async (one: Doing, two: Doing, check: () => Promise<void>) => {
 	await idb.cache.flush();
 	assert.deepEqual(
 		differences(await dump(idb.league), onSecond).filter(
-			(line) => !line.includes(APPLIED_VERSION_KEY),
+			// (Each device's own.)
+			(line) =>
+				!line.includes(APPLIED_VERSION_KEY) && !line.includes("userSid"),
 		),
 		[],
 	);
@@ -128,27 +142,88 @@ const both = async (one: Doing, two: Doing, check: () => Promise<void>) => {
 	await race(two, one, check);
 };
 
-test("two GMs each pick a school", async () => {
-	await league.setGameAttributes({ collegeUserSids: [3] });
+// (As coaching a school does: collegeLevel/recruiting.ts.)
+const pick = (sid: number): Doing => ({
+	by: "gm",
+	act: () =>
+		league.setGameAttributes({
+			collegeUserSids: [...(g.get("collegeUserSids") ?? []), sid],
+			userSid: sid,
+			userSidHistory: [{ start: g.get("season"), sid }],
+		}),
+});
+const coached = async () =>
+	(await idb.cache.gameAttributes.get("collegeUserSids"))!.value as number[];
+
+// The schools coached before (undefined: nothing was ever saved of it).
+const startWith = async (before: number[] | undefined) => {
+	await openLeague(START);
+	await idb.cache.gameAttributes.delete("collegeUserSids");
+	if (before) {
+		await idb.cache.gameAttributes.put({
+			key: "collegeUserSids",
+			value: before,
+		});
+	}
 	await idb.cache.flush();
-	const pick = (sid: number): Doing => ({
-		by: "gm",
-		act: async () => {
-			const row = await idb.cache.gameAttributes.get("collegeUserSids");
-			await idb.cache.gameAttributes.put({
-				key: "collegeUserSids",
-				value: [...(row!.value as number[]), sid],
-			});
+	await openLeague(START);
+};
+
+test("two GMs each pick a school", async () => {
+	// The league's first two, and two more.
+	for (const before of [undefined, [3]]) {
+		await startWith(before);
+		await both(pick(8), pick(11), async () => {
+			assert.sameMembers(await coached(), [...(before ?? []), 8, 11]);
+			assert.sameMembers(g.get("collegeUserSids")!, [...(before ?? []), 8, 11]);
+		});
+	}
+}, 60_000);
+
+test("one picked as soon as a league mate's has come in", async () => {
+	await startWith([3]);
+	await freshPair();
+	await openLeague(FIRST);
+	const version = await asVersion(await inLine("one", pick(8)));
+	await openLeague(SECOND);
+	await applyVersionedChangeset(version);
+	// (Before the screen has been told.)
+	await pick(11).act();
+	assert.sameMembers(await coached(), [3, 8, 11]);
+}, 60_000);
+
+test("two GMs pick the same school: it is the first one's", async () => {
+	await startWith([3]);
+	await freshPair();
+	await openLeague(FIRST);
+	const version = await asVersion(await inLine("one", pick(8)));
+	await openLeague(SECOND);
+	let waiting = await inLine("two", pick(8));
+	assert.strictEqual(g.get("userSid"), 8);
+	const taken: number[] = [];
+	await applyVersionedChangeset(version, undefined, {
+		entries: [waiting],
+		save: async (entry) => {
+			waiting = structuredClone(entry);
+		},
+		schoolTaken: async (sid) => {
+			taken.push(sid);
+			await schoolTaken(sid);
 		},
 	});
-	await both(pick(8), pick(11), async () => {
-		const row = await idb.cache.gameAttributes.get("collegeUserSids");
-		assert.sameMembers(row!.value as number[], [3, 8, 11]);
-	});
+	assert.deepEqual(taken, [8]);
+	assert.isUndefined(g.get("userSid"));
+	assert.isTrue(firstPick());
+	assert.sameMembers(await coached(), [3, 8]);
+	// What it still sends takes nothing from the first one.
+	const own = waiting.changeset.changes.find(
+		({ id }) => id === "collegeUserSids",
+	);
+	assert.sameMembers((own!.value as { value: number[] }).value, [3, 8]);
 }, 60_000);
 
 test("two coaches after the same recruit", async () => {
-	await loadLeague(START);
+	await openLeague(START);
 	const pid = (await idb.cache.players.getAll())[0]!.pid;
 	const p = (await idb.cache.players.get(pid))!;
 	(p as any).recruit = { suitors: [{ sid: 1, interest: 5 }] };
@@ -174,7 +249,7 @@ test("two coaches after the same recruit", async () => {
 }, 60_000);
 
 test("a bet placed as a game pays out that team's other one", async () => {
-	await loadLeague(START);
+	await openLeague(START);
 	const bet = (betID: number, stake: number) =>
 		({ betID, placedAt: betID, stake, decimalOdds: 3 }) as any;
 	const t = (await idb.cache.teams.get(2))!;

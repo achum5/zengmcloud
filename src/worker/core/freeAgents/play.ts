@@ -130,6 +130,7 @@ const play = async (numDays: number, conditions: Conditions) => {
 			await playDays(run, numDays, conditions);
 			failed = false;
 		} finally {
+			await changeTracker.savesStarted();
 			changeTracker.endSim("playMenu.day");
 			endRoomAdvance();
 			if (failed) {

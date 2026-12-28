@@ -26,6 +26,20 @@ export const ALWAYS_WRAP = [
 	"userTid",
 ] as const satisfies (keyof GameAttributesLeague)[];
 
+// One of them as it is saved, to g.
+export const settingToG = (key: any, value: any) => {
+	if (gameAttributesKeysOtherSports.has(key)) {
+		return;
+	}
+	g.setWithoutSavingToDB(
+		key,
+		// Wrap on load to avoid IndexedDB upgrade
+		ALWAYS_WRAP.includes(key) && !gameAttributeHasHistory(value)
+			? [{ start: -Infinity, value }]
+			: value,
+	);
+};
+
 /**
  * Load game attributes from the database and update the global variable g.
  *
@@ -35,21 +49,7 @@ const loadGameAttributes = async () => {
 	const gameAttributes = await idb.cache.gameAttributes.getAll();
 
 	for (const { key, value } of gameAttributes) {
-		if (gameAttributesKeysOtherSports.has(key)) {
-			continue;
-		}
-
-		if (ALWAYS_WRAP.includes(key) && !gameAttributeHasHistory(value)) {
-			// Wrap on load to avoid IndexedDB upgrade
-			g.setWithoutSavingToDB(key, [
-				{
-					start: -Infinity,
-					value,
-				},
-			]);
-		} else {
-			g.setWithoutSavingToDB(key, value);
-		}
+		settingToG(key, value);
 	}
 
 	// Shouldn't be necessary, but some upgrades fail http://www.reddit.com/r/BasketballGM/comments/2zwg24/cant_see_any_rosters_on_any_teams_in_any_of_my/cpn0j6w

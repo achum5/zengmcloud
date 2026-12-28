@@ -87,6 +87,7 @@ export const initAutoPlay = (
 				} catch (error) {
 					console.error("autoPlay failed", error);
 				} finally {
+					await changeTracker.savesStarted();
 					changeTracker.endSim("playMenu.day");
 				}
 				await runAfterActionHook("playMenu", "day").catch(() => {});

@@ -1,3 +1,4 @@
+import { changeTracker } from "../db/changeTracker.ts";
 import { idb } from "../db/index.ts";
 import { clockGamesLiveTill } from "./clockGames.ts";
 import { env } from "./env.ts";
@@ -51,14 +52,17 @@ const logEvent = async <SaveToDb extends boolean = true>(
 			throw new Error("Saved event must include pids or tids");
 		}
 
-		const date = event.date ?? (await eventDate());
-		const liveTill = clockGamesLiveTill();
-		result = await idb.cache.events.add({
-			...event,
-			season: g.get("season"),
-			...(date === undefined ? {} : { date }),
-			...(liveTill === undefined ? {} : { liveTill }),
-		});
+		const save = async () => {
+			const date = event.date ?? (await eventDate());
+			const liveTill = clockGamesLiveTill();
+			return idb.cache.events.add({
+				...event,
+				season: g.get("season"),
+				...(date === undefined ? {} : { date }),
+				...(liveTill === undefined ? {} : { liveTill }),
+			});
+		};
+		result = await changeTracker.noteSave(save());
 	}
 
 	// (A league's own server has no screen: what the one it does this for is to

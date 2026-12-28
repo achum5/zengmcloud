@@ -330,6 +330,7 @@ export const settleFaBoards = async (boards: FaBoardEntry[]) => {
 		});
 		tellTeams(items);
 	} finally {
+		await changeTracker.savesStarted();
 		changeTracker.endSim();
 	}
 };
