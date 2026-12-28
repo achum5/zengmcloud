@@ -45,7 +45,13 @@ import {
 } from "./personnel.ts";
 import { moveKind, type Move } from "./poses.ts";
 import { actOut, HERO_CAM_FT, type Acted } from "./action.ts";
-import { nflDefense, nflOffense, roomOf, SPLIT_FT } from "./nflSpots.ts";
+import {
+	nflDefense,
+	nflOffense,
+	nflSet,
+	roomOf,
+	SPLIT_FT,
+} from "./nflSpots.ts";
 import { onNflTime } from "./nflTime.ts";
 import {
 	anyBall,
@@ -3618,6 +3624,11 @@ class Director {
 				(g) => slots.filter((s) => s.pos === g).length >= (need[g] ?? 0),
 			);
 		};
+		// (In the new 3D, as often as the NFL is in each: see nflSpots.ts.)
+		const sunday = this.nfl ? nflSet(situation, u, fits) : undefined;
+		if (sunday) {
+			return sunday;
+		}
 		if (fits(pick)) {
 			return pick;
 		}

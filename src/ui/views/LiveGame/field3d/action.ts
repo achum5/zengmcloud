@@ -4322,6 +4322,15 @@ const flightOf = (from: Pt, to: Pt, arm = 0): { ms: number; peak: number } => {
 // field, turned this far (radians, the way he opens to throw), for this
 // share of it and this share of the time - backpedalling the rest.
 const QB_DROP_FPS = 11;
+// (From the gun, as deep as the NFL's go, by the share of them: READ_AT.)
+const GUN_DROP_NFL = [2, 4.5, 6.5, 9, 11.5, 14, 16] as const;
+// Up to pace and down out of it again as easily as they do (ft/s/s, in the
+// gun and from under center).
+const DROP_EASE_NFL = { gun: 14, under: 18 } as const;
+const easedDropMs = (ft: number, gun: boolean) =>
+	2000 * Math.sqrt(ft / DROP_EASE_NFL[gun ? "gun" : "under"]);
+const DROP_EASE_STEP_MS = 150;
+const DROP_OFF_LAST_MS = 150;
 const DROP_TURN_FT = 18;
 const DROP_TURN = 1.2;
 const DROP_TURNED = 0.75;
@@ -5442,6 +5451,51 @@ const MATCH_PACE = 0.85;
 const ZONE_STIR_FT = 1.5;
 const ZONE_SIT_MS = 300;
 const ZONE_EASE_LEAST_MS = 200;
+// THE NFL'S DROPS (see dropNfl), by the share of men (READ_AT): how far back
+// from where they lined up their spots are (feet), how much of the way over to
+// the call's own spot, reading it how long after the snap (ms), at what pace
+// after (ft/s) and up to it how hard; how much of the way from there to the man
+// they have their eyes on they are drawn, and how far at most (feet).
+const DROPS_NFL = {
+	under: {
+		gives: [-6, -3, 0, 4, 9, 14, 18],
+		over: 0.5,
+		reads: [300, 450, 600, 800, 1000, 1200, 1400],
+		fps: [5, 7, 9, 11, 14, 17, 19],
+		up: 9,
+		lean: 0.6,
+		reach: 20,
+	},
+	deep: {
+		gives: [-8, -2, 6, 14, 21, 27, 32],
+		over: 0.35,
+		reads: [200, 300, 450, 600, 800, 1000, 1200],
+		fps: [8, 10, 12, 14, 16, 18, 20],
+		up: 9,
+		lean: 0.4,
+		reach: 18,
+	},
+	corner: {
+		gives: [0, 6, 14, 22, 30, 36, 42],
+		over: 0.25,
+		reads: [150, 250, 350, 500, 650, 800, 1000],
+		fps: [10, 12, 14, 16, 18.5, 21, 23],
+		up: 11,
+		lean: 0.65,
+		reach: 22,
+	},
+} as const;
+const DEEP_ZONE_FT = 30;
+const UNDER_LEAST_FT = 6;
+const UNDER_OUT_FT = 10;
+const DEEP_OVER_FT = 6;
+const DROP_STEP_MS = 300;
+const DROP_LOOK_MS = 700;
+const DROP_READING_FPS = 3;
+const DROP_TURNS_FPS = 8;
+const EYES_BEFORE_MS = 300;
+const EYES_UP = 0.6;
+const EYES_FT = 45;
 // At the mesh, the quarterback this far to the side of the back's way
 // through it (feet): the two of them drawn the size they are (see body.ts),
 // his hands out to the ball, and not into each other. (Turned to it as he
@@ -5611,6 +5665,31 @@ const COUNTER_FREE_UP = 3.5;
 // The line gives no ground nearer than this to where the quarterback sets
 // (feet).
 const POCKET_ROOM = 7;
+// THE NFL'S POCKET (see pocketNfl), so long after the snap (ms): how far back
+// from where he lined up and out from the middle a man on the line is (feet) -
+// by the play, this share of it (by READ_AT) - and the line over to one side
+// together by up to so much (feet, by READ_AT), this much of it by then. No
+// nearer the quarterback than this (feet): a man in front of him, a tackle.
+const POCKET_MS = [600, 1000, 1500, 2000, 2500, 3200, 4500] as const;
+const POCKET_NFL = {
+	tackle: {
+		back: [2.2, 5.4, 9, 12.4, 15.5, 18, 20],
+		out: [0.3, 1.2, 1.6, 0.9, -0.3, -1.5, -2],
+	},
+	guard: {
+		back: [1.4, 3.6, 6.3, 8.9, 11.2, 13, 14.5],
+		out: [0.1, 0.6, 0.9, 1, 1, 1, 1],
+	},
+	center: {
+		back: [1.5, 4, 6.9, 9.2, 10.8, 12.3, 13.5],
+		out: [0, 0, 0, 0, 0, 0, 0],
+	},
+} as const;
+const POCKET_SHARE = [0.35, 0.55, 0.75, 1, 1.2, 1.35, 1.5] as const;
+const POCKET_SLIDE = [0, 0.8, 2, 3.7, 5.6, 7.5, 9] as const;
+const POCKET_SLID = [0.1, 0.45, 0.8, 1, 1.1, 1.15, 1.2] as const;
+const POCKET_AHEAD_FT = 7;
+const POCKET_BESIDE_FT = 3;
 // A back kept in to block sets up this far in front of where the
 // quarterback sets and this far to his side of him - no nearer the ball
 // than this (feet).
@@ -5652,6 +5731,12 @@ const SCAN_OUT_FT: [number, number] = [0.4, 0.9];
 const CHECK_OUT = 0.7;
 const CHECK_MS = [1300, 1900] as const;
 const CHECK_LEAST_MS = 900;
+// (The NFL's: only one back in seven still in there three seconds in, the rest
+// out sooner and wider.)
+const CHECK_OUT_NFL = 0.85;
+const BACK_OUT_NFL = 0.6;
+const CHECK_MS_NFL = [300, 1100] as const;
+const CHECK_WIDE_NFL = [3, 6, 10, 16, 24, 32, 38] as const;
 const CHECK_UP_FT = 2;
 const CHECK_BEHIND_FT = [3, 6] as const;
 const CHECK_NEAR_MS = 500;
@@ -5675,6 +5760,10 @@ const SCAN_STILL_FT = 2;
 // step or two, not a lunge).
 const PA_SHARE = 0.4;
 const PA_AIR = 8;
+// (The NFL's: 83% of its passes from under center, 15% from the gun - of those
+// it is staged on, thrown this far or more.)
+const PA_SHARE_NFL = { gun: 0.22, under: 0.95 } as const;
+const PA_AIR_NFL = 2;
 const PA_MS = 400;
 const PA_PAST = 5;
 // (In the gun, across the quarterback's face to the fake and on past it
@@ -5699,6 +5788,7 @@ const PA_BITE_FPS = 8;
 // from the fake round the edge, this far out (feet), at this pace (feet a
 // second), and the throw on the run - as soon as he is most of the way.
 const BOOT = 0.4;
+const BOOT_NFL = 0.28;
 const BOOT_OUT = 30;
 const BOOT_FPS = 16;
 // (No time for the walk on after a throw on the run, under this long (ms):
@@ -6245,6 +6335,7 @@ const HELP_REACT_MS = 250;
 const HELP_REACT_SPREAD = 200;
 const HELP_ON_FPS = 6;
 const HELP_OUT = 2.4;
+const HELP_OUT_NFL = 3.6;
 const HELP_BACK = 0.5;
 // (No further than this off his spot by the man he helps, feet, as he goes
 // - not back across the pocket, round or through the rusher, to a back
@@ -10239,6 +10330,24 @@ class Action {
 
 	// ---- a pass play --------------------------------------------------------------
 
+	// The quarterback back to `to` from `t0` in `ms`: up to pace and down out of
+	// it as easily - `turned`, side on most of the way.
+	private dropBack(qb: Actor, to: Pt, t0: number, ms: number, turned: boolean) {
+		const from = qb.at;
+		const n = Math.max(2, Math.round(ms / DROP_EASE_STEP_MS));
+		for (let k = 1; k <= n; k++) {
+			const u = k / n;
+			const w = u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
+			const side = turned && w <= DROP_TURNED;
+			qb.go(
+				{ x: from.x + (to.x - from.x) * w, y: from.y + (to.y - from.y) * w },
+				t0 + ms * u,
+				side ? "slide" : "back",
+				side ? this.ahead + DROP_TURN : this.ahead,
+			);
+		}
+	}
+
 	pass(drop: number) {
 		const { snap, events } = this.input;
 		const r = this.r;
@@ -10263,6 +10372,20 @@ class Action {
 
 		// Who stays in to block, who goes out.
 		const kept = new Set(this.statPids("pba", "pbw"));
+		// (A back the sim keeps in, out on a route all the same as often as the
+		// NFL's are - but not the one it says gave up the sack.)
+		if (this.input.nfl) {
+			const gave = this.statPids("skAlw");
+			for (const m of this.o) {
+				if (
+					(m.role === "RB" || m.role === "FB") &&
+					!gave.includes(m.pid) &&
+					countOf(m, this.input.key, 188) < BACK_OUT_NFL
+				) {
+					kept.delete(m.pid);
+				}
+			}
+		}
 		const named = this.man(this.statPids("tgt")[0]);
 		// (A two-point try's man read off his name - one the passer shares,
 		// say: thrown to a man out on a route all the same.)
@@ -10476,6 +10599,7 @@ class Action {
 			thrown && target && targetName ? runners.indexOf(target) : -1,
 			thrown ? targetName : undefined,
 			r,
+			this.input.nfl,
 		);
 		// (Deep routes called - fifteen yards and more - and the ball to a man
 		// sat down underneath them: the drop for the deep ones, looked off
@@ -10515,9 +10639,15 @@ class Action {
 					: gun
 						? airYds <= 0
 							? 0
-							: airYds <= 8 && !checkedDown
-								? 4
-								: 8
+							: this.input.nfl
+								? between(
+										countOf(qb, this.input.key, 189),
+										READ_AT,
+										GUN_DROP_NFL,
+									)
+								: airYds <= 8 && !checkedDown
+									? 4
+									: 8
 						: airYds <= 0
 							? 3
 							: airYds <= 8 && !checkedDown
@@ -10529,12 +10659,16 @@ class Action {
 		const dropMs =
 			dropD === 0
 				? 0
-				: Math.max(300 + dropD * 55, (dropD / QB_DROP_FPS) * 1000 + 150);
+				: this.input.nfl
+					? easedDropMs(dropD, gun)
+					: Math.max(300 + dropD * 55, (dropD / QB_DROP_FPS) * 1000 + 150);
 		// Now and then a fake to a back first - play action: out to him as
 		// on a run, the ball into his belly and back out, the back on
 		// through the line with his arms shut round nothing; then the drop.
 		const backs =
-			thrown && airYds >= PA_AIR && r() < PA_SHARE
+			thrown &&
+			airYds >= (this.input.nfl ? PA_AIR_NFL : PA_AIR) &&
+			r() < (this.input.nfl ? PA_SHARE_NFL[gun ? "gun" : "under"] : PA_SHARE)
 				? this.o.filter(
 						(m) =>
 							(m.role === "RB" || m.role === "FB") &&
@@ -10552,7 +10686,7 @@ class Action {
 			targetLaid &&
 			!gun &&
 			Math.abs(targetLaid.catchAt.a) >= 8 &&
-			r() < BOOT
+			r() < (this.input.nfl ? BOOT_NFL : BOOT)
 				? Math.sign(targetLaid.catchAt.a)
 				: 0;
 		if (faker) {
@@ -10618,12 +10752,16 @@ class Action {
 				// QB_DROP_FPS - and pulled up into his set: not flat out off it
 				// and stopped dead in his set.)
 				const far = dist(qb.at, setAt);
-				qb.go(
-					setAt,
-					qb.t + Math.max(300 + far * 55, (far / QB_DROP_FPS) * 1000 + 150),
-					"back",
-					this.ahead,
-				);
+				if (this.input.nfl) {
+					this.dropBack(qb, setAt, qb.t, easedDropMs(far, gun), false);
+				} else {
+					qb.go(
+						setAt,
+						qb.t + Math.max(300 + far * 55, (far / QB_DROP_FPS) * 1000 + 150),
+						"back",
+						this.ahead,
+					);
+				}
 			}
 			const fakeFrom = faker.at;
 			faker.hold(fakeT - reach);
@@ -10725,6 +10863,8 @@ class Action {
 				}
 			}
 			faker.arms("fakeCarry", fakeT - 200, fakeT + 300);
+		} else if (this.input.nfl && dropD > 0) {
+			this.dropBack(qb, setAt, has, dropMs, dropD >= DROP_TURN_FT && !gun);
 		} else if (dropD >= DROP_TURN_FT && !gun) {
 			// (Five or seven steps: turned and away most of it, side on, then
 			// round to the field for the last of it.)
@@ -10742,9 +10882,12 @@ class Action {
 		} else if (dropD > 0) {
 			qb.go(setAt, has + dropMs, "back", this.ahead);
 		}
-		const ready = bootSide ? bootReady : qb.t + 150;
+		// (The NFL's throw off the last of the drop, as often as not.)
+		const ready = bootSide
+			? bootReady
+			: qb.t + (this.input.nfl ? -DROP_OFF_LAST_MS : 150);
 		if (!bootSide) {
-			qb.hold(ready, "pocket", this.ahead);
+			qb.hold(Math.max(ready, qb.t), "pocket", this.ahead);
 		}
 
 		// A back's screen: up beside the quarterback as if to block, a beat.
@@ -18910,6 +19053,48 @@ class Action {
 		return best;
 	}
 
+	// A lineman back in his set as the NFL's go: giving ground all the while,
+	// the tackles deepest, the whole line sliding over the one way together -
+	// so far by so long after the snap (see POCKET_NFL), and never back into
+	// the quarterback.
+	private pocketNfl(b: Actor, s: OPt, qb: Actor, end: number, edge: number) {
+		const { snap, key } = this.input;
+		const tackle = /T/.test(b.role);
+		const gives =
+			POCKET_NFL[tackle ? "tackle" : b.role === "C" ? "center" : "guard"];
+		const share =
+			between(countOf(qb, key, 190), READ_AT, POCKET_SHARE) *
+			(0.85 + 0.3 * countOf(b, key, 191)) *
+			(1 + RUSH_GIVE * edge);
+		const slides =
+			(countOf(qb, key, 192) < 0.5 ? -1 : 1) *
+			between(countOf(qb, key, 193), READ_AT, POCKET_SLIDE) *
+			(0.7 + 0.6 * countOf(b, key, 194));
+		for (const [k, ms] of POCKET_MS.entries()) {
+			const t = Math.min(end, snap + ms);
+			if (t - b.t < FLICK_MS) {
+				continue;
+			}
+			const q = this.of(qb.posAt(t));
+			const d = Math.max(
+				s.d - gives.back[k]! * share,
+				q.d + (tackle ? POCKET_BESIDE_FT : POCKET_AHEAD_FT),
+			);
+			b.go(
+				this.w({
+					d: Math.min(d, this.of(b.at).d),
+					a: s.a + Math.sign(s.a) * gives.out[k]! + slides * POCKET_SLID[k]!,
+				}),
+				t,
+				"passSet",
+				this.ahead,
+			);
+		}
+		if (b.t < end) {
+			b.hold(end, "passSet", this.ahead);
+		}
+	}
+
 	// Each rusher on a blocker (`pair`, the one the sim says got home on the
 	// one who gave it up): off the ball, into him, the two of them giving
 	// ground a step at a time back toward the quarterback - the pocket -
@@ -19132,6 +19317,10 @@ class Action {
 							}
 						: { d: Math.max(pocket.d + 4, s.d - back), a: s.a + out };
 			const far = dist(b.at, this.w(setPt));
+			if (this.input.nfl && !inBack) {
+				this.pocketNfl(b, s, qb, endFor(b), this.rushEdge(b, engaged));
+				continue;
+			}
 			if (inBack && far > BACK_STEP_FT) {
 				// (Up out of his stance and pulled up into it - see
 				// RELEASE_ACCEL, STOP_HARD.)
@@ -19635,7 +19824,10 @@ class Action {
 			const side = Math.sign(fa - aAt(lock.b)) || 1;
 			const spot = (t: number) => {
 				const p = lock.b.posAt(t);
-				return { x: p.x - dir * HELP_BACK, y: p.y + dir * side * HELP_OUT };
+				return {
+					x: p.x - dir * HELP_BACK,
+					y: p.y + dir * side * (this.input.nfl ? HELP_OUT_NFL : HELP_OUT),
+				};
 			};
 			// (Over there no quicker than HELP_ON_FPS - or not at all.)
 			const from = f.posAt(go);
@@ -19699,14 +19891,19 @@ class Action {
 		if (
 			(b.role !== "RB" && b.role !== "FB") ||
 			this.done.has(b.pid) ||
-			countOf(b, this.input.key, 149) >= CHECK_OUT
+			countOf(b, this.input.key, 149) >=
+				(this.input.nfl ? CHECK_OUT_NFL : CHECK_OUT)
 		) {
 			return;
 		}
+		const checks = this.input.nfl ? CHECK_MS_NFL : CHECK_MS;
 		const go =
 			snap +
-			CHECK_MS[0] +
-			(CHECK_MS[1] - CHECK_MS[0]) * countOf(b, this.input.key, 150);
+			checks[0] +
+			(checks[1] - checks[0]) * countOf(b, this.input.key, 150);
+		const wide = this.input.nfl
+			? between(countOf(b, this.input.key, 187), READ_AT, CHECK_WIDE_NFL)
+			: CHECK_FLAT_OUT;
 		if (
 			end - go < CHECK_LEAST_MS ||
 			b.t < end - 1 ||
@@ -19742,7 +19939,7 @@ class Action {
 			});
 			const flat = this.w({
 				d: CHECK_FLAT_D,
-				a: side * (edge + CHECK_FLAT_OUT),
+				a: side * (edge + wide),
 			});
 			const first = dist(at, round);
 			const L = first + dist(round, flat);
@@ -19785,6 +19982,148 @@ class Action {
 			"settle",
 			this.toward(b.at, qb.posAt(b.t)),
 		);
+	}
+
+	// A linebacker up a step or two to a fake at `fake`, and stood reading it:
+	// till when - if there is one, and he is one.
+	private bite(
+		m: Actor,
+		start: OPt,
+		fake: number | undefined,
+	): number | undefined {
+		const { snap } = this.input;
+		if (fake === undefined || !LB.has(m.role)) {
+			return undefined;
+		}
+		// (Stood reading it only if for long enough to be: on with the step up
+		// to then, if not.)
+		const biteT = Math.max(
+			Math.min(snap + 600, fake),
+			m.t + stepMs(PA_BITE, PA_BITE_FPS, RELEASE_ACCEL, STOP_ACCEL * STOP_HARD),
+		);
+		const readT = fake + 100;
+		m.go(
+			this.w({ d: start.d - PA_BITE, a: start.a }),
+			readT - biteT < FLICK_MS ? Math.max(biteT, readT) : biteT,
+			"slide",
+			this.behind,
+		);
+		m.hold(readT, "backerStance", this.behind);
+		return readT;
+	}
+
+	// Which receiver each man back in a zone has his eyes on: the one nearest
+	// his spot by the time it is thrown, no two of them on one while there is
+	// another.
+	private eyesOn(drops: Map<Actor, OPt>, runners: Actor[], upTo: number) {
+		const eyes = new Map<Actor, Actor>();
+		const by = Math.max(this.input.snap, upTo - EYES_BEFORE_MS);
+		const all = [...drops].flatMap(([m, spot]) =>
+			runners.map((rec) => {
+				const p = this.of(rec.posAt(by));
+				return {
+					m,
+					rec,
+					far: Math.hypot(p.a - spot.a, (p.d - spot.d) * EYES_UP),
+				};
+			}),
+		);
+		all.sort((x, y) => x.far - y.far);
+		const seen = new Set<Actor>();
+		for (const { m, rec, far } of all) {
+			if (!eyes.has(m) && !seen.has(rec) && far < EYES_FT) {
+				eyes.set(m, rec);
+				seen.add(rec);
+			}
+		}
+		return eyes;
+	}
+
+	// Back into his zone as the NFL's go (their tracking, 1,153 passes):
+	// reading it on his feet most of a second, then off toward his spot no
+	// quicker than he has to be, turned and running with the man coming into
+	// it - still on the move as it is thrown, not sat on a mark.
+	private dropNfl(
+		m: Actor,
+		start: OPt,
+		zone: OPt = { d: 0, a: start.a },
+		until: number,
+		rec: Actor | undefined,
+		mid: number,
+	) {
+		const { snap, key } = this.input;
+		const count = (i: number) => countOf(m, key, i);
+		const deep = zone.d >= DEEP_ZONE_FT;
+		const how =
+			DROPS_NFL[deep ? (m.role === "CB" ? "corner" : "deep") : "under"];
+		// His spot: as deep as theirs, and more where he lined up than on the
+		// one mark.
+		const gives = between(count(183), READ_AT, how.gives);
+		const spot = {
+			d: Math.max(start.d + gives, deep ? DEEP_ZONE_FT : UNDER_LEAST_FT),
+			a:
+				start.a +
+				(zone.a - start.a) * how.over +
+				Math.sign(start.a - mid) * (deep ? 0 : UNDER_OUT_FT * count(184)),
+		};
+		const reads = snap + between(count(185), READ_AT, how.reads);
+		const most = Math.min(
+			between(count(186), READ_AT, how.fps),
+			m.top * MATCH_PACE,
+		);
+		while (until - m.t >= FLICK_MS) {
+			let c = m.t + DROP_STEP_MS;
+			if (until - c < DROP_STEP_MS / 2) {
+				c = until;
+			}
+			const secs = (c - m.t) / 1000;
+			let to = spot;
+			let turned = false;
+			if (rec) {
+				const p = this.of(rec.posAt(c - PURSUIT_SEES_MS));
+				const far = Math.hypot(p.a - spot.a, p.d - spot.d);
+				const u =
+					clamp((c - reads) / DROP_LOOK_MS, 0, 1) *
+					Math.min(how.lean, how.reach / Math.max(far, 0.1));
+				// (Over the top of him, deep.)
+				const over = deep ? DEEP_OVER_FT : 0;
+				to = {
+					d:
+						Math.max(spot.d, p.d + over) * (deep ? u : 0) +
+						(deep ? spot.d : spot.d + (p.d - spot.d) * u) * (deep ? 1 - u : 1),
+					a: spot.a + (p.a - spot.a) * u,
+				};
+				turned = u > 0;
+			}
+			const pt = onField(this.w(to), m.roam);
+			const left = dist(m.at, pt);
+			const fps = Math.min(
+				c < reads ? DROP_READING_FPS : most,
+				legPace(m.last) + how.up * secs,
+				Math.max(left / Math.max(secs, 0.1), 0),
+			);
+			if (fps < CRAWL_FPS) {
+				m.hold(c, "backerReady", this.behind);
+				continue;
+			}
+			const back = !(turned && fps > DROP_TURNS_FPS) && fps <= BACK_TOP;
+			const o = this.of(m.at);
+			m.chase(
+				pt,
+				c,
+				fps,
+				back
+					? Math.abs(to.a - o.a) > Math.abs(to.d - o.d)
+						? fps <= SHUFFLE_MOST
+							? "slide"
+							: undefined
+						: to.d > o.d
+							? "back"
+							: undefined
+					: undefined,
+				back && fps <= SHUFFLE_MOST ? this.behind : undefined,
+			);
+		}
 	}
 
 	// The coverage until `until`: each man on a receiver going out - a
@@ -19888,6 +20227,9 @@ class Action {
 						),
 			mid,
 		);
+		const eyes = this.input.nfl
+			? this.eyesOn(drops, runners, upTo)
+			: new Map<Actor, Actor>();
 		const closing: Pt[] = [];
 		for (const m of free) {
 			const rec = pairs.get(m);
@@ -20054,6 +20396,10 @@ class Action {
 						front ? this.behind : undefined,
 					);
 				}
+			} else if (this.input.nfl) {
+				this.offSnap(m, ZONE_OFF_MS, ZONE_OFF_SPREAD_MS);
+				this.bite(m, start, fake);
+				this.dropNfl(m, start, drops.get(m), until, eyes.get(m), mid);
 			} else {
 				// Back into his zone: deep middle, a deep half, third or quarter,
 				// a flat, a curl, a hook - see coverage.ts. (A deep man aligned
@@ -20065,32 +20411,8 @@ class Action {
 				};
 				const matching = m.role === "CB" && dropped.d >= 30;
 				this.offSnap(m, ZONE_OFF_MS, ZONE_OFF_SPREAD_MS);
-				// (Up a step or two to the fake first, a linebacker, and stood
-				// reading it.)
-				let drop = snap + 1500;
-				if (fake !== undefined && LB.has(m.role)) {
-					// (Stood reading it only if for long enough to be: on with
-					// the step up to then, if not.)
-					const biteT = Math.max(
-						Math.min(snap + 600, fake),
-						m.t +
-							stepMs(
-								PA_BITE,
-								PA_BITE_FPS,
-								RELEASE_ACCEL,
-								STOP_ACCEL * STOP_HARD,
-							),
-					);
-					const readT = fake + 100;
-					m.go(
-						this.w({ d: start.d - PA_BITE, a: start.a }),
-						readT - biteT < FLICK_MS ? Math.max(biteT, readT) : biteT,
-						"slide",
-						this.behind,
-					);
-					m.hold(readT, "backerStance", this.behind);
-					drop = Math.max(drop, fake + 1300);
-				}
+				const bitten = this.bite(m, start, fake);
+				const drop = Math.max(snap + 1500, (bitten ?? 0) + 1200);
 				// (A few read steps back at least, lined up deep already - and
 				// there at a backpedal's pace, not stepping in place. No further
 				// back than the end line: not timed to get past it, turned and
