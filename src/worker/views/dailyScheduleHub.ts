@@ -762,7 +762,13 @@ export const buildFront = async ({
 	if (!college) {
 		// (Through tonight: see core/awards/awardRacePulses.ts.)
 		const kept = (g.get("awardRacePulses") ?? [])
-			.filter((p) => p.season === season && p.day <= through)
+			.filter(
+				(p) =>
+					p.season === season &&
+					p.day <= through &&
+					// (An old stop is kept only for its favorites.)
+					Object.keys(p.races).length > 0,
+			)
 			.sort((a, b) => a.day - b.day);
 		// (A week before, or the oldest kept before tonight.)
 		const weekAgo =

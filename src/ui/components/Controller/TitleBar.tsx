@@ -2,7 +2,7 @@ import { Dropdown } from "../Dropdown.tsx";
 import DropdownLinks from "../DropdownLinks.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
-import type { MenuItemHeader } from "../../../common/types.ts";
+import type { MenuItemHeader, MenuItemLink } from "../../../common/types.ts";
 import { useCallback } from "react";
 import type { LeagueUrlParts } from "../../router/types.ts";
 
@@ -121,6 +121,16 @@ export const TitleBar = () => {
 					path: ["news", "all", season],
 					text: "News Feed",
 				},
+				...((__SPORT === "basketball"
+					? [
+							{
+								type: "link",
+								league: true,
+								path: ["season_so_far", season],
+								text: "Season So Far",
+							},
+						]
+					: []) as MenuItemLink[]),
 				{
 					type: "link",
 					league: true,

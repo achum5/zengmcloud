@@ -1,0 +1,122 @@
+// The Season So Far (views/SeasonSoFar.tsx): the year in a few sentences, its
+// biggest stories as the News Feed's cards, and plain tables for the rest.
+.sofar {
+	h2 {
+		margin-bottom: 0.4rem;
+		font-size: 1rem;
+		font-weight: 700;
+	}
+}
+.sofar-open,
+.sofar-lists {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+	gap: 0 1.5rem;
+	align-items: start;
+}
+.sofar-open {
+	@include media-breakpoint-up(lg) {
+		grid-template-columns: minmax(0, 3fr) minmax(340px, 2fr);
+	}
+}
+.sofar-words {
+	max-width: 70ch;
+	margin-bottom: 0.5rem;
+	line-height: 1.55;
+	p {
+		margin-bottom: 0.7rem;
+	}
+	a {
+		color: var(--bs-emphasis-color);
+		font-weight: 600;
+		text-decoration: none;
+		@include hover-color;
+	}
+}
+.sofar-list {
+	min-width: 0;
+	margin-bottom: 1.25rem;
+}
+.sofar-top {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+	gap: 0.35rem 1rem;
+	margin: 0 0 1.25rem;
+	padding: 0;
+	list-style: none;
+	li {
+		display: grid;
+		grid-template-columns: 1.5rem minmax(0, 1fr);
+		align-items: center;
+	}
+}
+.sofar-rank {
+	color: var(--bs-secondary-color);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+.sofar-new {
+	color: var(--bs-danger);
+}
+.sofar-table {
+	margin: 0;
+	font-size: 0.875rem;
+	th {
+		padding-top: 0;
+		color: var(--bs-secondary-color);
+		font-size: 0.75rem;
+		font-weight: 400;
+	}
+	td {
+		vertical-align: middle;
+	}
+	small {
+		display: block;
+		font-size: 0.75rem;
+		line-height: 1.25;
+	}
+}
+.sofar-num {
+	width: 1%;
+	text-align: right;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.sofar-day {
+	color: var(--bs-secondary-color);
+	font-size: 0.75rem;
+}
+.sofar-who {
+	white-space: normal;
+	> div {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+	}
+	small {
+		color: var(--bs-secondary-color);
+	}
+}
+.sofar-pic {
+	display: flex;
+	flex: 0 0 2.3rem;
+	align-items: flex-end;
+	justify-content: center;
+	height: 2.3rem;
+	overflow: hidden;
+	border-radius: var(--bs-border-radius-sm);
+	background: var(--fp-bg);
+	> * {
+		max-height: 100%;
+	}
+}
+.sofar-name {
+	min-width: 0;
+	line-height: 1.25;
+	> a {
+		color: var(--bs-body-color);
+		font-weight: 600;
+		text-decoration: none;
+		@include hover-color;
+	}
+}

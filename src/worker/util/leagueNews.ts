@@ -61,6 +61,9 @@ export type HubNews = {
 	until?: number;
 	// The day it happened, on a calendar.
 	date?: string;
+	// How much of its weight it still has when the season is looked back on
+	// (yearNews.ts), where its kind alone doesn't say.
+	lasts?: number;
 };
 
 // (`value`: how good he is; `fame`: how big his news is, newsFame.ts.)
@@ -178,7 +181,10 @@ export const dealNews = (deal: NewsDeal): HubNews | undefined => {
 		key: `trade${deal.eid}`,
 		kind: "trade",
 		headline: `${to.team} get ${best.p.name} from ${from.team}${forWhat}`,
-		detail: `${to.team} get ${got(to)}. ${from.team} get ${got(from)}.`,
+		// (A list that ends in "Jr." has its period.)
+		detail: [to, from]
+			.map((side) => `${side.team} get ${got(side)}.`.replace(/\.\.$/, "."))
+			.join(" "),
 		weight: 16 + best.p.fame + n,
 		tids: [to.tid, from.tid],
 		man: { pid: best.p.pid, name: best.p.name, tid: to.tid },
@@ -217,6 +223,8 @@ export const injuryNews = (x: NewsInjury): HubNews | undefined =>
 				tids: [x.tid],
 				man: { pid: x.pid, name: x.name, tid: x.tid },
 				link: { type: "player", pid: x.pid },
+				// (A year remembers the months lost, not the weeks.)
+				lasts: Math.min(1, x.games / 45),
 			};
 
 export const raceNews = (r: NewsRace): HubNews => ({

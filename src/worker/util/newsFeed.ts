@@ -152,7 +152,7 @@ const GAMES_A_NIGHT = 4;
 const GAME_NEWS = 62;
 const COLLEGE_GAMES_A_NIGHT = 5;
 
-const AFTER_SEASON = 1e6;
+export const AFTER_SEASON = 1e6;
 export const DATE_ORDER = (date: string) =>
 	Math.round(Date.parse(date) / 86400000);
 
@@ -598,6 +598,7 @@ export const newsFeed = async ({
 	liveShown,
 	kinds,
 	since,
+	gamesTold,
 	floor,
 	nights = college ? COLLEGE_NIGHTS : NIGHTS,
 }: {
@@ -617,6 +618,9 @@ export const newsFeed = async ({
 	kinds?: ReadonlySet<NewsKind>;
 	// Only the days from this one on, however few their stories.
 	since?: number;
+	// Only these games (a whole season's news, where writing up every night of
+	// it would take too long): a series it settled is then still told as one.
+	gamesTold?: ReadonlySet<number>;
 	// What makes a story news (NEWS, where nothing is said).
 	floor?: number;
 	nights?: number;
@@ -662,18 +666,20 @@ export const newsFeed = async ({
 	);
 	const events = liveShown ? liveShown.events(stored) : stored;
 
-	const proGames = college
-		? []
-		: (await idb.merged.games.getAll({ season }))
-				.filter(
-					(x) =>
-						!gate?.hidden.has(x.gid) &&
-						x.won !== undefined &&
-						x.lost !== undefined &&
-						x.teams[0].tid >= 0 &&
-						x.teams[1].tid >= 0,
-				)
-				.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid);
+	// (Between seasons there is nothing to tell from them.)
+	const proGames =
+		college || (since !== undefined && since >= AFTER_SEASON)
+			? []
+			: (await idb.merged.games.getAll({ season }))
+					.filter(
+						(x) =>
+							!gate?.hidden.has(x.gid) &&
+							x.won !== undefined &&
+							x.lost !== undefined &&
+							x.teams[0].tid >= 0 &&
+							x.teams[1].tid >= 0,
+					)
+					.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid);
 	const schoolGames =
 		college && tid !== undefined
 			? (await getSchoolGames(sidOfTid(tid), season)).filter(
@@ -883,7 +889,11 @@ export const newsFeed = async ({
 		}
 
 		const byNight = (withGames ? page : []).flatMap((slot) =>
-			slot.gameDays.map((day) => gamesByDay.get(day) ?? []),
+			slot.gameDays.map((day) =>
+				(gamesByDay.get(day) ?? []).filter(
+					(x) => !gamesTold || gamesTold.has(x.gid),
+				),
+			),
 		);
 		const gameStories = college
 			? new Map<number, NewsStory>()
@@ -929,6 +939,7 @@ export const newsFeed = async ({
 					if (
 						mine ||
 						playoffs ||
+						gamesTold ||
 						(n < (college ? COLLEGE_GAMES_A_NIGHT : GAMES_A_NIGHT) &&
 							(college || story.weight >= GAME_NEWS))
 					) {
@@ -968,13 +979,14 @@ export const newsFeed = async ({
 				// game's story.)
 				for (const { story, fame } of facts.trends.get(day) ?? []) {
 					if (
-						(withGames && story.topic === "series") ||
-						stories.some(
-							(s) =>
-								s.kind === "game" &&
-								s.tids.includes(story.tids[0]!) &&
-								tells(s.headline, story),
-						)
+						story.topic === "series"
+							? withGames && !gamesTold
+							: stories.some(
+									(s) =>
+										s.kind === "game" &&
+										s.tids.includes(story.tids[0]!) &&
+										tells(s.headline, story),
+								)
 					) {
 						continue;
 					}
