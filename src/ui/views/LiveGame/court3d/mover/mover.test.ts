@@ -173,6 +173,48 @@ describe("a man moving by himself", () => {
 		}
 	});
 
+	test("a ball higher than his hands get to he jumps for, and comes down again", () => {
+		const net = stood({ reaches: true, passes: true });
+		const n = framesIn(5000);
+		const st = newStretch(0, n);
+		for (let i = 0; i < PAST; i++) {
+			putFrame(st, i, at(0, 0), true, true);
+			putFrame(st, n - PAST + i, at(0, 0), true, true);
+		}
+		const t = 1800;
+		const gets = 5;
+		const says = {
+			spot: () => [0, 0] as const,
+			facing: () => 0,
+			ball: () => undefined,
+			plays: (from: number, to: number) =>
+				t >= from && t < to
+					? [
+							{
+								t,
+								at: [0.6, 0, gets] as const,
+								left: false,
+								both: true as const,
+								gets,
+							},
+						]
+					: [],
+			seed: 7,
+		};
+		while (st.n < st.most) {
+			windowMade(net, st, says);
+		}
+		const foot = (i: number) => st.X[i * N3 + 11 * 3 + 2]!;
+		const wrists = (i: number) =>
+			(st.X[i * N3 + 4 * 3 + 2]! + st.X[i * N3 + 5 * 3 + 2]!) / 2;
+		assert.approximately(wrists(27), gets, 0.25);
+		assert.strictEqual(st.down[27 * 2], 0);
+		// (1.7 ft up: .33 s before it and after it he is on the floor.)
+		for (const i of [20, 34]) {
+			assert.isBelow(foot(i), 0.5, `frame ${i}`);
+		}
+	});
+
 	test("both his hands to one place, and told closer together where he is round so quick, only as a sport asks for it", () => {
 		const net = stood({ reaches: true });
 		const told = (more: Partial<Says>) => {
@@ -331,15 +373,17 @@ describe("a man moving by himself", () => {
 		assert.isAbove(dribbled, 10);
 	});
 
-	test("taught to catch and throw, he does both himself, and the ball is between his own hands", () => {
+	test("taught to catch and throw, he does both himself, and a board, and the ball is between his own hands", () => {
 		const { tl } = compile("mover", 24);
 		setNet(stood({ handles: true, passes: true }));
 		const body = bodyOf(78);
+		const kinds = new Set<string>();
 		let his = 0;
 		let all = 0;
 		try {
 			for (const [pid, plays] of playsOf(tl)) {
 				for (const { kind, t } of plays) {
+					kinds.add(kind);
 					for (let q = t - 1500; q <= t; q += 50) {
 						for (const bit of selvesAhead(tl, [pid], q, false)) {
 							bit();
@@ -347,7 +391,7 @@ describe("a man moving by himself", () => {
 					}
 					all += 1;
 					inOnePicture(() => {
-						const st = evalPlayer(tl, pid, kind === "catch" ? t + 1 : t - 1);
+						const st = evalPlayer(tl, pid, kind === "throw" ? t - 1 : t + 1);
 						if ((st.moved?.holds ?? 0) < 0.99) {
 							return;
 						}
@@ -366,6 +410,7 @@ describe("a man moving by himself", () => {
 		}
 		assert.isAbove(all, 10);
 		assert.isAbove(his / all, 0.6);
+		assert(kinds.has("board"), "no board of theirs");
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {

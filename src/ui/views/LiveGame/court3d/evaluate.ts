@@ -3300,16 +3300,18 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 					? "passOutlet"
 					: act.anim === "board" && act.oneHand
 						? "boardOne"
-						: // (A pass held on to longer than a quick one is let go
-							// later in it than his own way's snap allows for - and
-							// one handed on with the ball dead is no time for it.)
-							(act.anim === "pass" || act.anim === "passBounce") &&
-							  ((!act.clock && act.t1 - act.t0 > PASS_OWN_MS) ||
-									stoppageAt(tl, act.t0) !== undefined)
-							? act.anim
-							: act.lobbed === undefined
-								? ownWay(act.anim, pid, act.t0)
-								: lobbedShown(act.anim);
+						: act.anim === "rebound" && act.oneHand
+							? "contest"
+							: // (A pass held on to longer than a quick one is let go
+								// later in it than his own way's snap allows for - and
+								// one handed on with the ball dead is no time for it.)
+								(act.anim === "pass" || act.anim === "passBounce") &&
+								  ((!act.clock && act.t1 - act.t0 > PASS_OWN_MS) ||
+										stoppageAt(tl, act.t0) !== undefined)
+								? act.anim
+								: act.lobbed === undefined
+									? ownWay(act.anim, pid, act.t0)
+									: lobbedShown(act.anim);
 
 // Sat on his chair in the huddle, his own way of listening (see
 // benchLife.ts huddleWays) - all five's worked out once a huddle.

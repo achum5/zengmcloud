@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2392,
+		n: 2393,
 		date: "2026-12-28",
 		text: "Shared leagues: what you do in the first seconds after opening the league now waits until it is connected, and then gets done. It used to be dropped without a word. And when something can't be done, you are told every time.",
+	},
+	{
+		n: 2392,
+		date: "2026-12-28",
+		text: "3D games: rebounds look like real ones. Most of the time only one or two players jump for the ball, each at his own moment and usually with one hand, while the others hold their man off with a wide stance.",
 	},
 	{
 		n: 2391,
