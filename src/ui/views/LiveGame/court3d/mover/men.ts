@@ -62,21 +62,70 @@ let net: Net | undefined;
 export const setNet = (is: Net | undefined): void => {
 	net = is;
 	under = undefined;
+	busy = new WeakMap();
 };
 
 // WHEN HE IS FREE: from one thing of the game's to the next. (Before the ball
 // gets to him, his hands are up for it; and a moment after it is gone.)
 const CATCH_BEFORE = 550;
 const GONE_AFTER = 350;
-// (On the man with the ball - within so many feet of him - is a thing of its
-// own: not taught it yet.)
-const ON_BALL = 11;
-const CHECK_MS = 200;
 type Span = readonly [number, number];
 // All he is busy with over so much of the game at a time, in order: worked out
 // once.
 const PIECE_MS = 8000;
-const busy = new WeakMap<Track, Map<number, Span[]>>();
+// When he is on the man with the ball, within so many feet of him.
+const ON_BALL = 11;
+const CHECK_MS = 200;
+const onBall = new WeakMap<Track, Map<number, Span[]>>();
+const onBallIn = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	piece: number,
+): Span[] => {
+	let kept = onBall.get(tr);
+	if (!kept) {
+		kept = new Map();
+		onBall.set(tr, kept);
+	}
+	let out = kept.get(piece);
+	if (out) {
+		return out;
+	}
+	out = [];
+	const [t0, t1] = [piece * PIECE_MS, (piece + 1) * PIECE_MS];
+	for (const [k, s] of tl.ball.entries()) {
+		const end = tl.ball[k + 1]?.t0 ?? tl.end;
+		if (s.kind !== "hold" || end < t0 || s.t0 > t1) {
+			continue;
+		}
+		const man = tl.tracks.get(s.pid);
+		for (const [i, [from, what, whom]] of (tr.aims ?? []).entries()) {
+			if (what !== "guard" || whom !== man?.pid) {
+				continue;
+			}
+			const a = Math.max(from, s.t0, t0);
+			const b = Math.min(tr.aims![i + 1]?.[0] ?? tl.end, end, t1);
+			let since: number | undefined;
+			for (let q = a; q < b; q += CHECK_MS) {
+				const x = game.spot(tr, q);
+				const y = game.spot(man, q);
+				if ((x.x - y.x) ** 2 + (x.y - y.y) ** 2 < ON_BALL * ON_BALL) {
+					since ??= q;
+				} else if (since !== undefined) {
+					out.push([since, q]);
+					since = undefined;
+				}
+			}
+			if (since !== undefined) {
+				out.push([since, b]);
+			}
+		}
+	}
+	kept.set(piece, out);
+	return out;
+};
+let busy = new WeakMap<Track, Map<number, Span[]>>();
 const busyIn = (
 	game: Game,
 	tl: CourtTimeline,
@@ -128,28 +177,11 @@ const busyIn = (
 		) {
 			put(s.t0 - CATCH_BEFORE, end + GONE_AFTER);
 		}
-		// (On the ball, while he is up on him.)
-		const man = s.kind === "hold" ? tl.tracks.get(s.pid) : undefined;
-		for (const [i, [from, what, whom]] of (tr.aims ?? []).entries()) {
-			if (what !== "guard" || whom !== man?.pid) {
-				continue;
-			}
-			const a = Math.max(from, s.t0, t0);
-			const b = Math.min(tr.aims![i + 1]?.[0] ?? tl.end, end, t1);
-			let since: number | undefined;
-			for (let q = a; q < b; q += CHECK_MS) {
-				const x = game.spot(tr, q);
-				const y = game.spot(man, q);
-				if ((x.x - y.x) ** 2 + (x.y - y.y) ** 2 < ON_BALL * ON_BALL) {
-					since ??= q;
-				} else if (since !== undefined) {
-					put(since, q);
-					since = undefined;
-				}
-			}
-			if (since !== undefined) {
-				put(since, b);
-			}
+	}
+	// (On the man with the ball: a thing of its own, if the network was taught it.)
+	if (!net?.guards) {
+		for (const [a, b] of onBallIn(game, tl, tr, piece)) {
+			put(a, b);
 		}
 	}
 	kept.set(piece, out);
@@ -485,6 +517,10 @@ const begun = (
 			];
 		},
 		hoop: (side) => side * game.hoopX * by,
+		guards: (t) =>
+			onBallIn(game, c.tl, c.tr, Math.floor(t / PIECE_MS)).some(
+				([a, b]) => t >= a && t < b,
+			),
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);
