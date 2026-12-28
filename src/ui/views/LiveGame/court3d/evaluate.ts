@@ -23,6 +23,7 @@ import {
 	type Look,
 } from "./atEase.ts";
 import { type Aim, aimAt } from "./aims.ts";
+import { facesLike } from "./facing.ts";
 import type { Tended } from "./embrace.ts";
 import { signalArm } from "./signalArms.ts";
 import {
@@ -4259,6 +4260,38 @@ const plannedYawOf = (
 			return angleTo(here, nx.look, fallback);
 		}
 	}
+	// Without the ball, the play on: as NBA men do (see LEARNED FROM FILM) - all
+	// but the man on the ball, whose stance is its own.
+	const nba =
+		own && !act && gaitNow(tl, tr, here, mv) !== "post"
+			? facesLearned(tl, tr, t, here, mv)
+			: undefined;
+	const on =
+		nba === undefined || sideAt(tl, tr, t) === tr.team
+			? 0
+			: guardsBall(tl, tr, t);
+	if (nba !== undefined && on <= 0) {
+		return nba;
+	}
+	const told = goingYaw(tl, tr, t, here, mv, own, fallback, yawNow);
+	return nba === undefined ? told : nba + wrapAngle(told - nba) * on;
+};
+const gaitNow = (
+	tl: CourtTimeline,
+	tr: Track,
+	here: Spot,
+	mv: Track["moves"][number] | undefined,
+) => (here.run ? heldPace(tl, tr, here.run) : mv?.anim);
+const goingYaw = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Spot,
+	mv: Track["moves"][number] | undefined,
+	own: boolean,
+	fallback: number,
+	yawNow: number | undefined,
+): number => {
 	// How he is going: a slide too fast to be one is a run, say. (Or held
 	// up on his feet through a moment's slide - see stepsOf: opened up the
 	// same.)
@@ -4428,6 +4461,158 @@ const plannedYawOf = (
 		}
 	}
 	return watchYaw(tl, tr, t, here, mv, fallback);
+};
+// LEARNED FROM FILM (see facing.ts): which way a man without the ball faces, the
+// play on - or nothing, where it has nothing to say: the ball his, or loose with
+// no shot up, a stoppage, a pass on its way to him (he turns to it), something he
+// was told to look at.
+//
+// Which of the two ways he takes, watching the ball or going, and how far off it
+// he stands are his own, and he makes up his mind to them over and over: FACES_MIND
+// from one to the next (ms). (On film a man who watches when he might as well have
+// turned to go is as likely to be at it still half as much after half a second, a
+// quarter after a second, and after two it says nothing any more.)
+const FACES_MIND = 1300;
+const FACES_GOING = 267;
+const FACES_GOES = 800;
+// (How much of the spread NBA men have about those ways is his own - the rest is
+// what the reading of a broadcast's picture puts there.)
+const FACES_OWN = 0.85;
+const FACES_FAST = 32;
+const facesLearned = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+	mv: Track["moves"][number] | undefined,
+): number | undefined => {
+	const i = ballIndexAt(tl, t);
+	const seg = tl.ball[i];
+	if (
+		!seg ||
+		(seg.kind === "hold" && (seg.dead || seg.pid === tr.pid)) ||
+		hisStoppageAt(tl, tr.pid, t) !== undefined ||
+		jumpBallAt(tl, t)
+	) {
+		return undefined;
+	}
+	const li = lastFirst(tr.looks, t);
+	const told = li >= 0 ? tr.looks[li]! : undefined;
+	if (told?.[1] && (!mv || told[0] >= mv.t0)) {
+		return undefined;
+	}
+	// In a man's hands, on its way from one to another, or shot.
+	let ball: 0 | 1 | 2 | 3 = 0;
+	let since = 0;
+	if (seg.kind !== "hold") {
+		const to = whoseAt(tl, i, false);
+		if (to === tr.pid) {
+			return undefined;
+		}
+		ball = 1;
+		if (to < 0 || whoseAt(tl, i, true) < 0) {
+			const shot = tl.ball[shotLastUp(tl, i)];
+			if (shot?.kind !== "fly") {
+				return undefined;
+			}
+			ball = t < shot.t1 ? 2 : 3;
+			since = (t - shot.t0) / 1000;
+		}
+	}
+	const side = sideAt(tl, tr, t);
+	if (side === undefined) {
+		return undefined;
+	}
+	const { x, y } = here;
+	const rx = rimXAt(tl, side, t) - x;
+	const ry = COURT_H / 2 - y;
+	const rim = Math.hypot(rx, ry);
+	if (rim < 0.5) {
+		return undefined;
+	}
+	// How he goes, and will be going.
+	const t0 = readFrom(tl, t, FACES_GOING);
+	whereAt(tr, t0);
+	let ax = wX;
+	let ay = wY;
+	whereAt(tr, t0 + 2 * FACES_GOING);
+	const vx = ((wX - ax) * 500) / FACES_GOING;
+	const vy = ((wY - ay) * 500) / FACES_GOING;
+	whereAt(tr, t);
+	ax = wX;
+	ay = wY;
+	whereAt(tr, t + FACES_GOES);
+	const ux = ((wX - ax) * 1000) / FACES_GOES;
+	const uy = ((wY - ay) * 1000) / FACES_GOES;
+	if (Math.max(Math.hypot(vx, vy), Math.hypot(ux, uy)) > FACES_FAST) {
+		return undefined;
+	}
+	const at = ball === 3 ? { x: x + rx, y: y + ry } : ballWatched(tl, t);
+	// (The rim straight ahead of him, as he sees it.)
+	const c = rx / rim;
+	const s = ry / rim;
+	const seen = (px: number, py: number): [number, number] => [
+		px * c + py * s,
+		py * c - px * s,
+	];
+	const pid =
+		side === tr.team ? guardOf(tl, tr.pid, t) : whomAt(tr, t, "guard");
+	const man = pid < 0 ? undefined : tl.tracks.get(pid);
+	if (man) {
+		whereAt(man, t);
+	}
+	const f = facesLike({
+		rim,
+		ball: seen(at.x - x, at.y - y),
+		man: man ? seen(wX - x, wY - y) : undefined,
+		going: seen(vx, vy),
+		goes: seen(ux, uy),
+		offense: side === tr.team,
+		whose: ball,
+		since,
+	});
+	// (How many are below a normal score, to one in a hundred.)
+	const watches = 1 / (1 + Math.exp(-1.7 * facesOwn(tr.pid, t, 211))) < f.watch;
+	return (
+		Math.atan2(ry, rx) +
+		(watches ? f.to : f.way) +
+		(FACES_OWN * facesOwn(tr.pid, t, 217)) /
+			Math.sqrt(Math.max(1, watches ? f.toK : f.wayK))
+	);
+};
+// (A normal score of his own that wanders, no moment of it likelier to be far out
+// than another.)
+const facesOwn = (pid: number, t: number, k: number): number => {
+	const at = t / FACES_MIND + styleUnit(pid, k);
+	const i = Math.floor(at);
+	const w = smooth01(at - i);
+	const a = bellOf(pid + 0.37 * i, k);
+	const b = bellOf(pid + 0.37 * (i + 1), k);
+	return (a + (b - a) * w) / Math.sqrt(1 - 2 * w * (1 - w));
+};
+// (The last shot up and nobody has had it since: which of the ball's segments,
+// -1 none.)
+const SHOT_Z = 8.5;
+const shotLastUp = (tl: CourtTimeline, i: number): number => {
+	for (let j = i; j >= 0; j--) {
+		const s = tl.ball[j]!;
+		if (s.kind === "hold") {
+			return -1;
+		}
+		if (s.kind === "fly" && "pid" in s.from) {
+			return !("pid" in s.to) && s.to.z > SHOT_Z ? j : -1;
+		}
+	}
+	return -1;
+};
+// (Who of theirs has him, a pid: -1 nobody.)
+const guardOf = (tl: CourtTimeline, pid: number, t: number): number => {
+	for (const tr of tl.tracks.values()) {
+		if (tr.aims && whomAt(tr, t, "guard") === pid) {
+			return tr.pid;
+		}
+	}
+	return -1;
 };
 // (Where the ball is, for a man watching it: while nobody moves - see
 // whileStill - every man on the floor asks it of the same beats, one man after
@@ -13824,7 +14009,7 @@ const plainNow = (
 // carries himself are all in it.)
 const NO_SEG = { keys: [], plants: [] } as unknown as Moved["seg"];
 const NOT_OFF = { x: 0, y: 0, yaw: 0 };
-const movedSelf = (j: Float32Array, w: number): Moved => ({
+export const movedSelf = (j: Float32Array, w: number): Moved => ({
 	j,
 	w,
 	seg: NO_SEG,
@@ -26893,7 +27078,14 @@ const poseMoved = (st: PlayerState): Posed => {
 		return ownPoseOf(st);
 	}
 	// (All of him the captured man's: his own feet not worked out.)
-	const q = ownPoseOf(m.w >= 1 ? { ...st, feet: undefined } : st);
+	return movedOnto(
+		ownPoseOf(m.w >= 1 ? { ...st, feet: undefined } : st),
+		m,
+		st,
+	);
+};
+// `q`, moved as `m` has him, as much as it does.
+export const movedOnto = (q: Posed, m: Moved, st: PlayerState): Posed => {
 	// His trunk leant, tipped and turned as the captured man's - as the
 	// skeleton has it, so his body is drawn round it - and none of him
 	// tipped over his feet: the capture has that in it already.

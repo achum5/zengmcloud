@@ -392,6 +392,10 @@ const outOf = (st: Staging): boolean => {
 				on.to < (st.saves?.[st.from]?.from ?? 0)))
 	);
 };
+export const seenOfKept = (): boolean[] => {
+	const st = kept;
+	return (st?.saves ?? []).map((_, k) => toBeSeen(st!, k));
+};
 export const besideNoMore = (
 	ranOut: (seen: readonly boolean[]) => void,
 ): (() => void) => {
@@ -402,8 +406,7 @@ export const besideNoMore = (
 	const stop = whenever(
 		() => kept !== undefined && !kept.done && outOf(kept),
 		() => {
-			const st = kept!;
-			ranOut((st.saves ?? []).map((_, k) => toBeSeen(st, k)));
+			ranOut(seenOfKept());
 		},
 	);
 	return () => {

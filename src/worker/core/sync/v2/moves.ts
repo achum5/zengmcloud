@@ -8,6 +8,11 @@ import {
 } from "../fieldPaths.ts";
 import type { SyncChange } from "../changeset.ts";
 import type { ChangesetEntry } from "../types.ts";
+import {
+	isSingleGameSimLabel,
+	isTimelineAdvanceLabel,
+} from "../actionLabels.ts";
+import { changeIdOf } from "../outbox.ts";
 
 // A MOVE THE ROOM GOT AHEAD OF.
 //
@@ -26,8 +31,17 @@ import type { ChangesetEntry } from "../types.ts";
 // wrote goes back to what the room has - and the GM is told who has him now.
 // Whatever this device did after it that still makes sense stays.
 //
-// For that, a waiting move keeps each record as it was before it
-// (ChangesetEntry.before), brought up to date as versions land underneath.
+// AND SO IS A GAME THE ROOM ALREADY HAS. A phone sims its GM's game and loses
+// its line; the league can't wait for it, and plays the game itself. Whichever
+// result gets to the room first is the game. The other used to stay for good on
+// the device that played it, his players' stats and his team's record with it,
+// and go up with whatever he did next; and a whole day simmed twice went up a
+// second time, over the first. A sim's result is taken back like a move: all of
+// it, and whatever this device went on to sim from it.
+//
+// For that, a waiting move or sim keeps each record as it was before it
+// (ChangesetEntry.before, and undo), brought up to date as versions land
+// underneath.
 
 type PendingEntry = Omit<ChangesetEntry, "seq">;
 type Row = Record<string, any> | null;
@@ -39,6 +53,22 @@ const OWNED_STORES = new Set(["players", "draftPicks"]);
 const isOwned = (change: SyncChange) => OWNED_STORES.has(String(change.store));
 
 const ownerOf = (row: Row | undefined): number | undefined => row?.tid;
+
+// Whether this device knows what an entry's record was before it, and what.
+type KeptBefore = Pick<PendingEntry, "before" | "undo">;
+const knowsBefore = (entry: KeptBefore, k: string): boolean =>
+	(entry.before !== undefined && Object.hasOwn(entry.before, k)) ||
+	(entry.undo !== undefined && Object.hasOwn(entry.undo, k));
+export const rowBefore = (
+	entry: KeptBefore,
+	k: string,
+	change: SyncChange | undefined,
+): Row | undefined => {
+	const undo = entry.undo?.[k];
+	return undo !== undefined && change?.type === "put"
+		? applyPatch(change.value, undo, { loose: true })
+		: (entry.before?.[k] as Row | undefined);
+};
 
 // Whether a change gives a player or a pick to somebody, takes him from
 // somebody, or signs him: what can't stand on somebody else's.
@@ -88,19 +118,92 @@ export const inRoomAfter = (
 	return change.value;
 };
 
-// What the room has of every record a waiting move keeps: as it was before the
-// first of them in line.
-export const roomRowsOf = (entries: PendingEntry[]): Map<string, Row> => {
-	const rows = new Map<string, Row>();
+// What the room has of every record a waiting move or sim keeps: as it was
+// before the first of them in line. (A sim's are worked out when they are asked
+// for: a day's are thousands.)
+export type RoomRows = {
+	size: number;
+	has: (k: string) => boolean;
+	get: (k: string) => Row | undefined;
+};
+export const roomRowsOf = (entries: PendingEntry[]): RoomRows => {
+	const first = new Map<string, [PendingEntry, SyncChange | undefined]>();
 	for (const entry of entries) {
-		for (const [k, row] of Object.entries(entry.before ?? {})) {
-			if (!rows.has(k)) {
-				rows.set(k, row as Row);
+		if (entry.before === undefined && entry.undo === undefined) {
+			continue;
+		}
+		for (const change of entry.changeset.changes) {
+			const k = recordKey(change.store, change.id);
+			if (!first.has(k) && knowsBefore(entry, k)) {
+				first.set(k, [entry, change]);
+			}
+		}
+		for (const k of Object.keys(entry.before ?? {})) {
+			if (!first.has(k)) {
+				first.set(k, [entry, undefined]);
 			}
 		}
 	}
-	return rows;
+	const rows = new Map<string, Row | undefined>();
+	return {
+		size: first.size,
+		has: (k) => first.has(k),
+		get: (k) => {
+			const found = first.get(k);
+			if (found && !rows.has(k)) {
+				rows.set(k, rowBefore(found[0], k, found[1]));
+			}
+			return rows.get(k);
+		},
+	};
 };
+
+// The settings that say where the league is: a day of free agents gone, a day's
+// end run, a phase begun.
+const TURNS = new Set<unknown>(["phase", "daysLeft", "dayCloseDue"]);
+
+// What a change to the league played, or moved it on by: what the league can
+// only do once.
+export const turnsOf = (
+	changes: readonly SyncChange[],
+	action: string,
+): Map<string, Row> => {
+	const turns = new Map<string, Row>();
+	const advance = isTimelineAdvanceLabel(action);
+	for (const change of changes) {
+		if (change.store === "games" && change.type === "put") {
+			turns.set(recordKey("games", change.id), change.value);
+		} else if (
+			advance &&
+			change.store === "gameAttributes" &&
+			TURNS.has(change.id)
+		) {
+			turns.set(recordKey("gameAttributes", change.id), null);
+		}
+	}
+	return turns;
+};
+
+// The same of a waiting entry. (A game it only wrote something on - a note - is
+// not one it played. One an older build queued says nothing of what was before
+// it: a game's label does.)
+const playedBy = (entry: PendingEntry): string[] => {
+	const { action, changeset } = entry;
+	if (
+		entry.before === undefined &&
+		entry.undo === undefined &&
+		!isSingleGameSimLabel(action)
+	) {
+		return [];
+	}
+	return [...turnsOf(changeset.changes, action).keys()].filter(
+		(k) => !k.startsWith("games:") || !entry.before?.[k],
+	);
+};
+
+// What a sim adds to: anything simmed on top of a game that is taken back has
+// that game in it.
+const TALLIES = new Set(["players", "teamSeasons", "teamStats"]);
 
 // Fields of a player that only mean something on the team he was on.
 const TEAM_FIELDS = new Set<string | number>([
@@ -113,20 +216,24 @@ const ofHisTeam = (path: FieldPath) => TEAM_FIELDS.has(path[0]!);
 export type TurnedDown = {
 	entry: PendingEntry;
 	// The player or pick somebody else has now: his row before the move, and as
-	// the room has it.
+	// the room has it. Of a sim: the game, as the room has it, or the setting
+	// that says the league has moved on.
 	store: string;
 	before: Row;
 	now: Row;
+	// Another piece of a change already given here.
+	more?: boolean;
 };
 
 // Which of the waiting entries can't stand once the room has `room` (the rows
-// a version just changed, by record). In line: what one that is taken back had
-// moved isn't there for those after it. The ones that stay lose what they
-// still had to say about a player who isn't theirs any more (their changes are
-// cut in place, and they are given in `cut`).
+// a version just changed, by record) and has played `turns` (turnsOf). In line:
+// what one that is taken back had moved isn't there for those after it. The ones
+// that stay lose what they still had to say about a player who isn't theirs any
+// more (their changes are cut in place, and they are given in `cut`).
 export const turnedDownMoves = (
 	entries: PendingEntry[],
 	room: ReadonlyMap<string, Row>,
+	turns: ReadonlyMap<string, Row> = new Map(),
 ): { out: TurnedDown[]; cut: Set<PendingEntry> } => {
 	const out: TurnedDown[] = [];
 	const cut = new Set<PendingEntry>();
@@ -134,32 +241,85 @@ export const turnedDownMoves = (
 	// not as they were made.
 	const found = new Map(room);
 	const takenBack = new Set<string>();
-	for (const entry of entries) {
-		const { before } = entry;
-		const lost = before
-			? entry.changeset.changes.find((change) => {
-					const k = recordKey(change.store, change.id);
-					const row = before[k] as Row;
-					return (
-						moves(change, row) &&
-						found.has(k) &&
-						ownerOf(found.get(k)) !== ownerOf(row)
-					);
-				})
-			: undefined;
-		if (lost) {
-			const k = recordKey(lost.store, lost.id);
-			out.push({
-				entry,
-				store: String(lost.store),
-				before: before![k] as Row,
-				now: found.get(k)!,
-			});
+	// The last sim taken back, for one made on top of it.
+	let simGone: TurnedDown | undefined;
+
+	// Why a change (all its pieces) can't stand.
+	const lostOf = (
+		pieces: PendingEntry[],
+	): Omit<TurnedDown, "entry"> | undefined => {
+		// (Its first piece is the room's: so is the rest of it.)
+		if (pieces[0]!.continues) {
+			return undefined;
+		}
+		if (turns.size > 0) {
+			for (const piece of pieces) {
+				for (const k of playedBy(piece)) {
+					if (turns.has(k)) {
+						return {
+							store: k.split(":")[0]!,
+							before: null,
+							now: turns.get(k)!,
+						};
+					}
+				}
+			}
+		}
+		for (const entry of pieces) {
 			for (const change of entry.changeset.changes) {
-				const key = recordKey(change.store, change.id);
-				takenBack.add(key);
-				if (!found.has(key)) {
-					found.set(key, (before![key] ?? null) as Row);
+				const k = recordKey(change.store, change.id);
+				if (
+					simGone !== undefined &&
+					entry.undo !== undefined &&
+					takenBack.has(k) &&
+					TALLIES.has(String(change.store))
+				) {
+					return { store: simGone.store, before: null, now: simGone.now };
+				}
+				if (!isOwned(change) || !found.has(k) || !knowsBefore(entry, k)) {
+					continue;
+				}
+				const before = rowBefore(entry, k, change);
+				if (
+					moves(change, before) &&
+					ownerOf(found.get(k)) !== ownerOf(before)
+				) {
+					return {
+						store: String(change.store),
+						before: before!,
+						now: found.get(k)!,
+					};
+				}
+			}
+		}
+	};
+
+	let gone: { changeId: string; lost?: Omit<TurnedDown, "entry"> } | undefined;
+	for (const [i, entry] of entries.entries()) {
+		const changeId = changeIdOf(entry.id);
+		if (gone?.changeId !== changeId) {
+			gone = {
+				changeId,
+				lost: lostOf(
+					entries.filter(
+						(other, j) => j >= i && changeIdOf(other.id) === changeId,
+					),
+				),
+			};
+		} else if (gone.lost) {
+			gone.lost = { ...gone.lost, more: true };
+		}
+		if (gone.lost) {
+			const turnedDown = { ...gone.lost, entry };
+			out.push(turnedDown);
+			if (entry.undo !== undefined) {
+				simGone = turnedDown;
+			}
+			for (const change of entry.changeset.changes) {
+				const k = recordKey(change.store, change.id);
+				takenBack.add(k);
+				if (!found.has(k) && isOwned(change) && knowsBefore(entry, k)) {
+					found.set(k, rowBefore(entry, k, change) ?? null);
 				}
 			}
 			continue;
@@ -171,12 +331,21 @@ export const turnedDownMoves = (
 				return true;
 			}
 			const now = found.get(k)!;
-			if (before && moves(change, before[k] as Row)) {
+			if (knowsBefore(entry, k) && moves(change, rowBefore(entry, k, change))) {
 				found.set(k, change.type === "delete" ? null : change.value);
 				return true;
 			}
-			if (change.type === "delete" || ownerOf(change.value) === ownerOf(now)) {
+			if (change.type === "delete") {
 				return true;
+			}
+			if (ownerOf(change.value) === ownerOf(now)) {
+				// (Whole, on a game that was taken back: that game is in it.)
+				return !(
+					simGone !== undefined &&
+					takenBack.has(k) &&
+					change.paths === undefined &&
+					change.patch === undefined
+				);
 			}
 			// Not a move, but to a player who was ours. (Whole, it has the move
 			// that was taken back in it.)
@@ -203,6 +372,17 @@ export const turnedDownText = (
 	{ store, before, now }: Omit<TurnedDown, "entry">,
 	teamName: (tid: number) => string | undefined,
 ): string => {
+	if (store === "games") {
+		const [home, away] = ((now?.teams ?? []) as { tid: number }[]).map(
+			({ tid }) => teamName(tid),
+		);
+		return home === undefined || away === undefined
+			? "The league had already played this game, so the one from this device doesn't count."
+			: `The league had already played ${away} at ${home}, so the one from this device doesn't count.`;
+	}
+	if (store === "gameAttributes") {
+		return "The league had already moved on from another device, so this sim doesn't count.";
+	}
 	const tid = ownerOf(now);
 	const team = tid === undefined || tid < 0 ? undefined : teamName(tid);
 	if (store === "draftPicks") {

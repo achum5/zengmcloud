@@ -14,6 +14,7 @@ import { schoolTeamRow } from "../../common/collegeSchoolRow.ts";
 import { collegePlayoffKeyRange } from "../../common/collegePlayoffSeries.ts";
 import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
+import { queueSoFar } from "../core/sync/afterActionHook.ts";
 import type { FieldPath } from "../core/sync/fieldPaths.ts";
 import { changeTracker } from "./changeTracker.ts";
 import { roomEventId } from "./roomEventId.ts";
@@ -1373,10 +1374,10 @@ class Cache {
 		season?: number,
 		{ collegeHistory = false }: { collegeHistory?: boolean } = {},
 	) {
-		// (Refilling would throw away what the hold keeps from disk: what's in
-		// memory stays, rows the refill would have left out included, and the
-		// refill is done once the hold's writes are saved.)
-		if (this._writesHeld && this._status === "full") {
+		// (Refilling would throw away what isn't saved: what's in memory stays, rows
+		// the refill would have left out included, and the refill is done once it
+		// is.)
+		if (this.savesWait && this._status === "full") {
 			this._fillHeld = { season, collegeHistory };
 			return;
 		}
@@ -1474,29 +1475,56 @@ class Cache {
 		this._writesHeld = false;
 	}
 
-	get writesHeld() {
-		return this._writesHeld;
+	// AN ONLINE LEAGUE'S CHANGES ARE IN LINE FOR ITS ROOM BEFORE THEY ARE SAVED.
+	//
+	// The line (sync/outbox.ts) and the league are two databases, so an app that
+	// dies between the two writes leaves only the first one done, and only one way
+	// round can be put right. In line and not saved, a change is put in the league
+	// when it is next opened (settleEarlierRuns in sync/v2/engine.ts). Saved and
+	// not in line, it is a game that was played on this device and nowhere else:
+	// the league plays it again, and what this one made of it stays here for good.
+	// A sim used to be saved as it ended, and only then captured for the room - a
+	// second or more on a phone with the college level on - and a save that a
+	// league mate's change set off in the middle of a day saved half of it.
+	//
+	// So a save asked for meanwhile does nothing. The one that counts comes as soon
+	// as the changes are queued (sync/afterAction.ts).
+	get savesWait() {
+		return this._writesHeld || changeTracker.unqueued();
 	}
 
-	// A refill asked for while writes were held (a new season's preseason
-	// fills the cache for its season), done now that they are saved.
+	// A refill asked for while saves wait (a new season's preseason fills the
+	// cache for its season), done once they are saved.
 	private _fillHeld:
 		| { season: number | undefined; collegeHistory: boolean }
 		| undefined;
 
 	async fillHeldBack() {
 		const held = this._fillHeld;
-		if (!held || this._writesHeld || this._status !== "full") {
+		if (!held || this.savesWait || this._status !== "full") {
 			return;
 		}
-		await this.flush();
+		if (!(await this.flush()) || this._dirty || this.savesWait) {
+			return;
+		}
 		this._fillHeld = undefined;
 		await this.fill(held.season, { collegeHistory: held.collegeHistory });
 	}
 
-	async flush(storesToCheck = STORES) {
-		if (!local.autoSave || this._writesHeld) {
-			return;
+	// Between the steps of a run that goes on (a long sim's days, auto play's
+	// phases): what it has made so far is queued, then saved.
+	async flushSoFar() {
+		if (this.savesWait && !this._writesHeld) {
+			await queueSoFar();
+		}
+		await this.flush();
+		await this.fillHeldBack();
+	}
+
+	// Says whether all there was to save when it was called is saved.
+	async flush(storesToCheck = STORES): Promise<boolean> {
+		if (!local.autoSave || this.savesWait) {
+			return false;
 		}
 
 		this._validateStatus("full");
@@ -1516,7 +1544,7 @@ class Cache {
 			this._dirty = this._hasPendingWrites();
 
 			// Skip making any transaction if possible
-			return;
+			return true;
 		}
 
 		const updateLastPlayed = this._dirty;
@@ -1593,6 +1621,7 @@ class Cache {
 				lastPlayed: new Date(),
 			});
 		}
+		return true;
 	}
 
 	// These rows are in the database: the ones held only till then (see heldTillSaved) leave memory, unless they've been written again since.
@@ -1622,9 +1651,11 @@ class Cache {
 			}
 		}
 		if (held > maxHeld) {
-			await this.flush();
+			await this.flushSoFar();
 		}
 	}
+
+	private _ticksUnsent = 0;
 
 	async _autoFlush() {
 		if (this._stopAutoFlush) {
@@ -1640,7 +1671,20 @@ class Cache {
 				!!local.autoPlayUntil;
 
 			if (!skipFlush) {
-				await this.flush();
+				// (Changes no call is left to send, which nothing could be saved for:
+				// sent now.)
+				if (changeTracker.unqueued() && !changeTracker.isCapturing()) {
+					this._ticksUnsent += 1;
+				} else {
+					this._ticksUnsent = 0;
+				}
+				if (this._ticksUnsent > 1) {
+					this._ticksUnsent = 0;
+					await this.flushSoFar();
+				} else {
+					await this.flush();
+					await this.fillHeldBack();
+				}
 			}
 		}
 
@@ -1867,8 +1911,9 @@ class Cache {
 		{ owed = true, landed = false }: { owed?: boolean; landed?: boolean } = {},
 	): Promise<number | string> {
 		const pk = storeInfos[store].pk;
+		const isNew = !Object.hasOwn(obj, pk);
 
-		if (Object.hasOwn(obj, pk)) {
+		if (!isNew) {
 			// This only checks primary key against the cache. Checking against IndexedDB would be slow. Alternatively, we could just not allow objects including the primary key with add, but I'm worried that could break something in the current code
 			if (type === "add" && this._rowsOf(store, obj[pk])[obj[pk]]) {
 				throw new Error(
@@ -1946,6 +1991,8 @@ class Cache {
 			changeTracker.record(store, obj[pk], "put", undefined, {
 				prev: prevObj,
 				next: obj,
+				isNew: type === "add" || isNew,
+				onDisk: async () => (idb.league as any).get(store, idParsed),
 			});
 		}
 

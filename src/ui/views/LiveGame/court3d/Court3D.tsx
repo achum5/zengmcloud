@@ -76,6 +76,7 @@ import {
 import { clipLean } from "./detail.ts";
 import {
 	besideNoMore,
+	seenOfKept,
 	pagePlaying,
 	nothingUpYet,
 	pageStarting,
@@ -102,9 +103,11 @@ import {
 } from "./joinTime.ts";
 import {
 	buildFirstHere,
+	breathe,
 	buildsBesideHere,
 	joinBuildLine,
 	watchPageGone,
+	whenBreather,
 	whenNoRoomBeside,
 } from "./buildFirst.ts";
 import { buildingAhead, courtInputOf } from "./prestage.ts";
@@ -2045,23 +2048,33 @@ const useBuiltFirst = (
 	const seen = useRef<{ gid: number | undefined; of: readonly boolean[] }>(
 		undefined,
 	);
+	// (Let go of for a breather: nothing begun till it is over.)
+	const resting = useRef(false);
 	useEffect(() => {
 		if (!wanted()) {
 			return;
 		}
 		let letGo: (() => void) | undefined;
+		const anew = (of: readonly boolean[]) => {
+			seen.current = { gid, of };
+			setSt({ gid, at: 0 });
+			setAgain((n) => n + 1);
+		};
+		const stopBreather = whenBreather(() => {
+			resting.current = true;
+			anew(seenOfKept());
+		});
 		const stop = whenNoRoomBeside(() => {
 			letGo ??= besideNoMore((of) => {
-				seen.current = { gid, of };
 				logLine(
 					`game ${gid}: at the end of what is built of it, its picture let go of while the rest is`,
 				);
-				setSt({ gid, at: 0 });
-				setAgain((n) => n + 1);
+				anew(of);
 			});
 		});
 		return () => {
 			stop();
+			stopBreather();
 			letGo?.();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2204,15 +2217,22 @@ const useBuiltFirst = (
 			});
 		};
 		fresh.current = true;
-		if (join) {
-			void found().then((left) =>
-				inLine.turn(() => Promise.resolve(left)).then(() => begin(left)),
-			);
-		} else {
-			void inLine
-				.turn(() => leftToBuild(input, partOn()).catch(() => 1))
-				.then(() => begin(1));
-		}
+		const rested = resting.current ? breathe(ac.signal) : Promise.resolve();
+		resting.current = false;
+		void rested.then(() => {
+			if (ac.signal.aborted) {
+				return;
+			}
+			if (join) {
+				void found().then((left) =>
+					inLine.turn(() => Promise.resolve(left)).then(() => begin(left)),
+				);
+			} else {
+				void inLine
+					.turn(() => leftToBuild(input, partOn()).catch(() => 1))
+					.then(() => begin(1));
+			}
+		});
 		return () => {
 			theCourtsNow.current = undefined;
 			goesOn.current = undefined;

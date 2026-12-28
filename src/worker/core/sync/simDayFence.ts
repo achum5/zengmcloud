@@ -497,23 +497,45 @@ export const fencedGamesIn = (
 	return { day, gids };
 };
 
-export type QueuedResultVerdict = "publish" | "drop" | "wait";
+// What a sim here played was taken back: the room had the game, or the day, from
+// somebody else first (v2/moves.ts). None of it is done, and any of it the room
+// doesn't have is anybody's to play.
+export const giveBackSimDaySlices = ({
+	gids,
+	advance,
+}: {
+	gids: number[];
+	advance: boolean;
+}) => {
+	const over = own.filter(
+		(slice) =>
+			(advance && !slice.single) ||
+			slice.gids.some((gid) => gids.includes(gid)),
+	);
+	own = own.filter((slice) => !over.includes(slice));
+	for (const slice of over) {
+		void Promise.resolve(slice.renewing).then(() => release(slice));
+	}
+};
+
+export type QueuedResultVerdict = "publish" | "wait";
 
 // IS A RESULT WAITING IN THE OUTBOX STILL THE ROOM'S TO RECEIVE?
 //
-// Asked by the sync engine before it publishes an entry. Only a single game's
-// result can be superseded: a device sims its own game, is put away before the
-// upload lands, and while it is away the lease on its fence slice lapses and
-// the room's scheduled sim plays the game as crash recovery. When the device
-// comes back, its result is a second sim of a game the room already has, and
-// publishing it would put two games' worth of aggregates on top of each other -
-// the very thing the fence exists to prevent. So the fence is asked again, for
-// a claim that holds while the upload goes up:
+// Asked by the sync engine before it publishes an entry. A device sims its own
+// game, is put away before the upload lands, and while it is away the lease on
+// its fence slice lapses and the room's scheduled sim plays the game as crash
+// recovery. When the device comes back, its result is a second sim of a game
+// the room already has, or is about to have. So the fence is asked again, for a
+// claim that holds while the upload goes up:
 //
 //   - granted:              our slice is still ours (or recoverable) - publish.
 //   - lease held elsewhere: someone is mid-sim on these games - wait.
-//   - completed elsewhere, or the day is history - drop, and re-sync to what
-//                           the room has.
+//   - completed elsewhere, or the day is history - the version that has the
+//                           game takes ours back as it lands (v2/moves.ts), and
+//                           no version is published over one that hasn't. If
+//                           there is no such version, nobody ever played it, and
+//                           ours is the result the league has been without.
 //
 // Not asked of a claim made moments ago, which is nearly every one: that can't
 // have been taken over. But a phone put away between its claim and its result,
@@ -594,13 +616,7 @@ export const revalidateQueuedSingleGame = async (
 	if (answer.reason === "lease-held") {
 		return "wait";
 	}
-	// day-already-run or games-already-simmed: the room has these games from
-	// someone else. This result is stale.
+	// day-already-run or games-already-simmed.
 	own = own.filter((other) => !mine.includes(other));
-	syncDebugLog("simDayFence:stale-result-dropped", {
-		day,
-		gids,
-		reason: answer.reason,
-	});
-	return "drop";
+	return "publish";
 };

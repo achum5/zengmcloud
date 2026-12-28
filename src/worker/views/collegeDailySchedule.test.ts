@@ -38,6 +38,7 @@ import {
 import type { View } from "../../common/types.ts";
 import dailySchedule from "./dailySchedule.ts";
 import scheduleView, { getUpcoming } from "./schedule.ts";
+import { dropPlayedScheduleRows } from "../core/sync/v2/applyVersion.ts";
 import gameLogView from "./gameLog.ts";
 import { getCalendarIfDated } from "./calendar.ts";
 import {
@@ -909,6 +910,26 @@ test("a league mate's own college game: only it, claimed on tonight's pro day", 
 	assert.isUndefined(await idb.cache.games.get(gid(2)));
 	// The rest of the night still goes with the pro day (and its claim).
 	assert.deepEqual(await collegeGidsTonight(), [gid(2)]);
+
+	// Its row back with the result in: never played twice.
+	const row = (n: number, day: number) =>
+		({
+			gid: gid(n),
+			day,
+			homeTid: schoolTid(2),
+			awayTid: schoolTid(3),
+			kind: "reg",
+		}) as CollegeScheduleGame;
+	await idb.cache.schedule.put(row(1, 14));
+	asked.length = 0;
+	assert.isUndefined(await playOwnCollegeGame(gid(1), false, fence(true)));
+	assert.deepEqual(asked, []);
+	assert.deepEqual(await collegeGidsTonight(), [gid(2)]);
+
+	// A game of a night already over left behind on this device holds nobody's
+	// game up tonight (Alex 2026-12-28).
+	await idb.cache.schedule.put(row(4, 8));
+	assert.isDefined(await playOwnCollegeGame(gid(2), false, fence(true)));
 });
 
 // As a pro day after one of its games is watched: the rest of tonight's
@@ -1140,5 +1161,26 @@ test("Watch List only: the college night, the scores bar and the ticker as if th
 	assert.deepStrictEqual(
 		bar.map((game) => game.barTid),
 		[schoolTid(2), schoolTid(6), schoolTid(6)],
+	);
+});
+
+// Alex 2026-12-28: a college night over with one of its games still to come on
+// one device. (Its games are on disk only, its rows a list of their own.)
+test("a connect takes played college games off the schedule", async () => {
+	const gid = (n: number) => SEASON * 100000 + n;
+	for (const n of [1, 2]) {
+		await idb.cache.schedule.put({
+			gid: gid(n),
+			day: 14,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "reg",
+		} as CollegeScheduleGame);
+	}
+	await idb.league.put("games", { ...makeGame(1, 14, 0, 1, 70, 60) });
+	assert.strictEqual(await dropPlayedScheduleRows(), 1);
+	assert.deepEqual(
+		(await idb.cache.collegeSchedule()).map((row) => row.gid),
+		[gid(2)],
 	);
 });

@@ -3421,9 +3421,12 @@ const upForALob = (
 	) {
 		return undefined;
 	}
-	const { t0, t1, jump } = act;
+	const { t0, t1, jump, clock } = act;
 	const inOrder = () => tr.acts.sort((a, b) => a.t0 - b.t0);
 	Object.assign(act, up);
+	// (His way up for it is as long as the picture's: none of the clock that
+	// had his strides into a layup of his own.)
+	delete act.clock;
 	inOrder();
 	// (Spinning as long as it is in the air.)
 	const was = shot.t0;
@@ -3433,7 +3436,7 @@ const upForALob = (
 		play.roll0 = (-Math.PI * 2 * BACKSPIN * (play.t0 - go)) / 1000;
 	}
 	const undo = () => {
-		Object.assign(act, { t0, t1, jump });
+		Object.assign(act, { t0, t1, jump, ...(clock ? { clock } : {}) });
 		shot.t0 = was;
 		if (play?.kind === "path") {
 			play.roll0 = roll0;

@@ -2,6 +2,7 @@ import type { ClaimBeatTarget } from "../../../common/stepBeat.ts";
 import type { AdvanceClaimDoc } from "./advanceClaimPolicy.ts";
 import type { SimDayAnswer, SimDayRequest } from "./simDayClaimPolicy.ts";
 import type { Changeset } from "./changeset.ts";
+import type { PatchSet } from "./fieldPaths.ts";
 import type {
 	LiveScore,
 	LiveSync3D,
@@ -100,12 +101,16 @@ export type ChangesetEntry = {
 	// this device is this entry, and it is never published a second time.
 	// This device's queue only.
 	sent?: { version: number; at: number };
-	// A move of players or picks: every record it wrote as it was before it
-	// (null: not there), by "store:id" - what it was made from, kept up to date
-	// as versions land under it. If the room gives one of them to somebody else
-	// first, the move is taken back to these (v2/moves.ts). This device's queue
-	// only.
+	// A move of players or picks, or a sim: every record it wrote as it was
+	// before it (null: not there), by "store:id" - what it was made from, kept
+	// up to date as versions land under it. If the room gives one of them to
+	// somebody else first, or has played the same game, it is taken back to
+	// these (v2/moves.ts). This device's queue only.
 	before?: Record<string, unknown>;
+	// The same of a sim's records, where it is known what the sim changed in
+	// them: what sets those fields back (fieldPaths.ts undoOf). Present, empty or
+	// not, on every sim that can be taken back. This device's queue only.
+	undo?: Record<string, PatchSet[]>;
 	// Being taken back with this version, which it lost to: off the queue once
 	// that version is here. Written before it is applied, so an app closed
 	// between the two doesn't put the move back. This device's queue only.

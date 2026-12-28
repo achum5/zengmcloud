@@ -270,18 +270,50 @@ const ROUND_MOST = 0.7;
 // (No two poses nearer one another than this, ms.)
 const POSE_MS = 28;
 
+// THE BALL GOES UP ONCE. A man on film may have had it up over his head before
+// his last steps - caught there, or swung over somebody - and down again: that is
+// what he did about that man, and here there is none. So a layup is his from the
+// last he had it low: the frame it is from. (Up: his arm this far up, and this
+// much higher than it is then, degrees.)
+const WAS_UP = 60;
+const lows = new WeakMap<Finish, number>();
+const takenLow = (fin: Finish): number => {
+	let from = lows.get(fin);
+	if (from === undefined) {
+		from = lastLow(fin);
+		lows.set(fin, from);
+	}
+	return from;
+};
+const lastLow = (fin: Finish): number => {
+	let low = Infinity;
+	let from = 0;
+	for (let k = nearest(fin, fin.marks.off); k >= 0; k--) {
+		const { shN, shF } = poseAt(fin, k);
+		const up = Math.max(shN, shF);
+		if (up < low) {
+			low = up;
+			from = fin.at[k]!;
+		} else if (up > WAS_UP && up > low + WAS_UP) {
+			return from;
+		}
+	}
+	return fin.at[0]!;
+};
+
 // A filmed finish laid over a span: its frames before he leaves the floor
 // played as fast as the film's own (as much of the gather as there is
-// time for), its time in the air stretched or squeezed to the span's - off
-// the floor, the ball gone and down again just as the span has them - and
-// as much of its landing as is left, at its own pace.
+// time for, and with more than it has, as it begins till then), its time in
+// the air stretched or squeezed to the span's - off the floor, the ball gone
+// and down again just as the span has them - and as much of its landing as is
+// left, at its own pace.
 export const keysOver = (fin: Finish, span: Span): Film => {
 	const { off, release, land, free } = fin.marks;
 	const { fps } = fin;
-	const before = Math.min(
-		off,
-		((span.before ?? span.off * span.ms) * fps) / 1000,
-	);
+	const has = ((span.before ?? span.off * span.ms) * fps) / 1000;
+	const laid = fin.whole && fin.kind !== DUNK;
+	const from = laid ? takenLow(fin) : 0;
+	const before = laid ? has : Math.min(off, has);
 	const after = ((span.after ?? (1 - span.land) * span.ms) * fps) / 1000;
 	// (Hung on the rim, the film's hands off it as the act's are; or none
 	// to go by: from the ball let go straight down to the floor.)
@@ -323,6 +355,9 @@ export const keysOver = (fin: Finish, span: Span): Film => {
 	const marks = [off, release, land, free].map((m) => nearest(fin, m));
 	let last = -Infinity;
 	fin.at.forEach((i, k) => {
+		if (i < from) {
+			return;
+		}
 		const u = uOf(i);
 		if (u > 0 && u < 1 && u - last < least && !marks.includes(k)) {
 			return;
@@ -357,18 +392,18 @@ export const keysOver = (fin: Finish, span: Span): Film => {
 		return keys.at(-1)![1];
 	};
 	const inside = keys.filter(([u]) => u > 0 && u < 1);
-	const laid: Film = { keys: [[0, at(0)], ...inside, [1, at(1)]], turn };
+	const film: Film = { keys: [[0, at(0)], ...inside, [1, at(1)]], turn };
 	if (fin.whole) {
 		const end = land + after;
-		laid.round = round;
-		laid.tail = [
+		film.round = round;
+		film.tail = [
 			[0, at(1)],
 			...fin.at.flatMap((i, k): Keys =>
 				i > end + 0.5 ? [[((i - end) * 1000) / fps, poseAt(fin, k)]] : [],
 			),
 		];
 	}
-	return laid;
+	return film;
 };
 
 // WHAT A FINISH IS, as either its own keys or a filmed one has it: off
@@ -700,6 +735,9 @@ const PACE_FOR = 15;
 // a difference in his pace in (feet a second), for as much as a foot.
 const TIME_FOR = 0.35;
 const WHOLE_PACE_FOR = 7;
+// (So much of his strides in it ought to have, and so much of that missing, ms.)
+const STRIDES_HAD = 400;
+const STRIDES_FOR = 200;
 // (None that came in this much faster or slower than he does, feet a second:
 // no fast break's layup for a man stood under the rim.)
 const WHOLE_PACE_OFF = 11;
@@ -708,7 +746,13 @@ const offTime = (fin: Finish, span: Span): number => {
 	const ms = 1000 / fin.fps;
 	const up = Math.log(span.up / Math.max(1, (release - off) * ms));
 	const down = Math.log(span.down / Math.max(1, (land - release) * ms));
-	return (up / TIME_FOR) ** 2 + (down / TIME_FOR) ** 2;
+	// (And how much of his last strides it has: from the last he had it low - see
+	// takenLow - or, cut off short of that, stood as it begins till then.)
+	const strides = Math.min(STRIDES_HAD, span.before ?? 0);
+	const short = Math.max(0, strides - (off - takenLow(fin)) * ms);
+	return (
+		(up / TIME_FOR) ** 2 + (down / TIME_FOR) ** 2 + (short / STRIDES_FOR) ** 2
+	);
 };
 // (Off the foot on the side of the hand he lays it in with, "the wrong
 // foot": men do now and then.)
@@ -823,6 +867,8 @@ const ARM_AFTER = 50;
 // that - ms.)
 const ARM_LATE = 90;
 const ARM_LATE_AT = 200;
+// (How long before he leaves the floor the shot's own arm starts up, ms.)
+const OWN_LOADS = 365;
 const SHOT_ARM: (keyof Pose)[] = ["shN", "elN", "abN", "wrN", "elbowN"];
 const OFF_ARM: (keyof Pose)[] = ["shF", "elF", "abF", "wrF", "elbowF"];
 const ARMS = [...SHOT_ARM, ...OFF_ARM];
@@ -878,10 +924,14 @@ const madeFrom = (
 	const x = keysOver(a, span);
 	const y = keysOver(b, span);
 	const { off, release, land } = span;
-	// (How far through the act is so long before letting it go, or after.)
+	// (How far through the act is so long before letting it go, or after. The
+	// shot's own arm comes up in the last OWN_LOADS on the floor: with two strides
+	// to go first, the ball is carried low through them.)
 	const late = (u: number): number => {
 		const rise = span.up / Math.max(1e-6, release - off);
 		const run = (span.before ?? off * span.ms) / Math.max(1e-6, off);
+		const comes =
+			Math.min(OWN_LOADS, run * Math.max(1e-6, off)) / Math.max(1e-6, off);
 		const ms = u >= off ? (release - u) * rise : span.up + (off - u) * run;
 		const lag =
 			made.late *
@@ -890,7 +940,7 @@ const madeFrom = (
 		const at = ms + lag;
 		return Math.max(
 			0,
-			at <= span.up ? release - at / rise : off - (at - span.up) / run,
+			at <= span.up ? release - at / rise : off - (at - span.up) / comes,
 		);
 	};
 	const fall = span.down / Math.max(1e-6, land - release);

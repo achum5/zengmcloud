@@ -333,6 +333,7 @@ const makeLeagueDb = (initial: Record<string, any[]>) => {
 			}[] = [];
 			return {
 				objectStore: (name: string) => ({
+					get: async (key: any) => stores.get(name)?.get(key),
 					clear: () => buffered.push({ store: name, op: "clear" }),
 					put: (row: any) => buffered.push({ store: name, op: "put", row }),
 					delete: (key: any) =>
@@ -362,7 +363,7 @@ const stubCacheLifecycle = () => {
 		fill: idb.cache.fill,
 		discardForRestore: idb.cache.discardForRestore,
 	};
-	idb.cache.flush = async () => {};
+	idb.cache.flush = async () => true;
 	idb.cache.fill = (async () => {}) as any;
 	idb.cache.discardForRestore = (() => {}) as any;
 	return () => {
@@ -764,6 +765,37 @@ describe("SyncEngineV2", () => {
 		assert.strictEqual(await readAppliedVersion(), 1);
 	});
 
+	// The room took it while this device was in the middle of something else, so
+	// it wasn't saved: the marker doesn't say so either, and catches up with the
+	// next save (it used to stay one behind until the next version).
+	test("a version the room took before it could be saved here is marked with the save", async () => {
+		const room = new Room();
+		initRoom(room);
+		room.setAuthority({ holderId: "A", holderName: "Alex" });
+		(idb as any).league = makeLeagueDb({ players: [{ pid: 4, tid: 1 }] });
+		const engine = new SyncEngineV2(new V2Transport("B", room));
+		engine.start();
+
+		let canSave = false;
+		idb.cache.flush = async () => canSave;
+		assert.strictEqual(
+			await engine.onLocalChangeset(
+				changesetOf(tradePut(4, 1)),
+				"main.updatePlayingTime",
+			),
+			"confirmed",
+		);
+		assert.strictEqual(room.state!.version, 1);
+		assert.strictEqual(await readAppliedVersion(), 0);
+		await engine.saveTaken();
+		assert.strictEqual(await readAppliedVersion(), 0, "still not saved");
+
+		canSave = true;
+		await engine.saveTaken();
+		assert.strictEqual(await readAppliedVersion(), 1);
+		engine.stop();
+	});
+
 	// The v1-fork preventer, kept: a timeline advance authored on a world the
 	// room has moved past is DISCARDED, and the device snaps back to the
 	// chain's truth via the checkpoint - it is never republished.
@@ -943,7 +975,7 @@ describe("SyncEngineV2", () => {
 	});
 
 	// A result that waited in the outbox can be answered for before it goes up.
-	test("beforePublish can drop or hold a queued entry", async () => {
+	test("beforePublish can hold a queued entry", async () => {
 		const room = new Room();
 		initRoom(room);
 		(idb as any).league = makeLeagueDb({
@@ -951,7 +983,7 @@ describe("SyncEngineV2", () => {
 			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
 		});
 		const transport = new V2Transport("A", room);
-		let verdict: "publish" | "drop" | "wait" = "wait";
+		let verdict: "publish" | "wait" = "wait";
 		const asked: string[] = [];
 		const engine = new SyncEngineV2(transport, {
 			beforePublish: async (entry) => {
@@ -973,27 +1005,12 @@ describe("SyncEngineV2", () => {
 		assert.strictEqual(await engine.pendingUploadCount(), 1);
 		assert.strictEqual(room.state!.version, 0);
 
-		// Dropped: leaves the outbox without minting, and the drain reports
-		// success so anything behind it still goes.
-		verdict = "drop";
+		// Allowed: goes up, and whatever is behind it.
+		verdict = "publish";
 		assert.isTrue(await engine.drainOutbox());
 		assert.strictEqual(await engine.pendingUploadCount(), 0);
-		assert.strictEqual(room.state!.version, 0, "never published");
-		assert.deepEqual(asked, ["playMenu.simGame", "playMenu.simGame"]);
-
-		// Allowed: publishes as normal.
-		verdict = "publish";
-		assert.strictEqual(
-			await engine.onLocalChangeset(
-				changesetOf(tradePut(1, 6)),
-				"playMenu.simGame",
-			),
-			"confirmed",
-		);
 		assert.strictEqual(room.state!.version, 1);
-		// The drop kicked a checkpoint recovery; let it settle before the next
-		// test swaps the league DB out from under it.
-		await engine.catchUp();
+		assert.deepEqual(asked, ["playMenu.simGame", "playMenu.simGame"]);
 		engine.stop();
 	});
 
@@ -4030,13 +4047,76 @@ describe("SyncEngineV2", () => {
 			next.stop();
 		});
 
-		test("a night the room will never have takes its replays with it", async () => {
-			const { room, engine } = await setUp({
-				beforePublish: async () => "drop",
+		test("a night the room already had is taken back, every piece of it", async () => {
+			const takenBack: unknown[] = [];
+			const { room, transport, engine } = await setUp({
+				onSimTakenBack: (sim: unknown) => {
+					takenBack.push(sim);
+				},
 			});
-			await engine.onLocalChangeset(changesetOf(...NIGHT), "playMenu.day");
+			const game = (pts: number) => ({
+				store: "games" as any,
+				id: 1,
+				type: "put" as const,
+				value: { gid: 1, teams: [{ tid: 9 }, { tid: 9 }], pts },
+			});
+			const night = [...NIGHT, game(100)];
+			// As it stands here once simmed.
+			const simmed = (idb as any).league.transaction([]);
+			for (const { store, value } of night) {
+				simmed.objectStore(store).put(value);
+			}
+			await simmed.done;
+			const publish = transport.publishAndCommitV2Version.bind(transport);
+			transport.publishAndCommitV2Version = async () => {
+				throw new Error("offline");
+			};
+			const before = {
+				"players:1": { pid: 1, tid: 0 },
+				"players:2": { pid: 2, tid: 0 },
+				"gameAttributes:season": { key: "season", value: 2025 },
+				"games:1": null,
+				"liveGamePlayByPlay:1": null,
+				"liveGamePlayByPlay:2": null,
+				"liveGamePlayByPlay:3": null,
+			};
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					{ ...changesetOf(...night), before, undo: {} },
+					"playMenu.day",
+				),
+				"queued",
+			);
+			assert.isAbove(await engine.pendingUploadCount(), 1);
+			transport.publishAndCommitV2Version = publish;
+			const theirs = {
+				version: 1,
+				authorId: "C",
+				byName: "C",
+				at: 1,
+				action: "playMenu.simGame",
+			};
+			await new V2Transport("C", room).publishAndCommitV2Version(
+				theirs,
+				serializeChangeset(changesetOf(game(90))),
+				0,
+			);
+			assert.isTrue(await engine.catchUp());
+			assert.isTrue(await engine.drainOutbox());
 			assert.strictEqual(await engine.pendingUploadCount(), 0);
-			assert.strictEqual(room.state!.version, 0, "nothing of it went up");
+			assert.strictEqual(room.state!.version, 1, "nothing of it went up");
+			const { league } = idb as any;
+			assert.deepStrictEqual(await league.get("players", 1), {
+				pid: 1,
+				tid: 0,
+			});
+			assert.strictEqual((await league.get("games", 1)).pts, 90);
+			assert.isUndefined(await league.get("liveGamePlayByPlay", 2));
+			assert.strictEqual(
+				(await league.get("gameAttributes", "season")).value,
+				2025,
+			);
+			assert.deepInclude(takenBack, { gids: [1], advance: true });
 			engine.stop();
 		});
 
@@ -4088,10 +4168,11 @@ describe("SyncEngineV2", () => {
 			const saves: number[] = [];
 			idb.cache.flush = async () => {
 				saves.push(await readAppliedVersion());
+				return true;
 			};
 
 			const hold = engine.beginStepHold("2027-8", 980);
-			assert.isTrue(idb.cache.writesHeld);
+			assert.isTrue(idb.cache.savesWait);
 			assert.strictEqual(
 				await engine.onLocalChangeset(
 					changesetOf(tradePut(1, 5)),
@@ -4111,7 +4192,7 @@ describe("SyncEngineV2", () => {
 			assert.strictEqual(await engine.awaitStepHold(hold, 5_000), "accepted");
 			assert.deepStrictEqual(saves, [0], "saved, with the marker still behind");
 			assert.strictEqual(await readAppliedVersion(), 1);
-			assert.isFalse(idb.cache.writesHeld);
+			assert.isFalse(idb.cache.savesWait);
 			engine.stop();
 		});
 
@@ -4147,7 +4228,7 @@ describe("SyncEngineV2", () => {
 			engine.stepHoldRan();
 			assert.strictEqual(await engine.awaitStepHold(hold, 5_000), "discarded");
 			assert.deepStrictEqual(reads, ["discard", "fill"]);
-			assert.isFalse(idb.cache.writesHeld);
+			assert.isFalse(idb.cache.savesWait);
 			assert.ok(await engine.catchUp());
 			assert.strictEqual(await readAppliedVersion(), 1);
 			assert.strictEqual(
@@ -4320,6 +4401,7 @@ describe("SyncEngineV2", () => {
 			const saves: number[] = [];
 			idb.cache.flush = async () => {
 				saves.push(await readAppliedVersion());
+				return true;
 			};
 			assert.strictEqual(
 				await engine.onLocalChangeset(

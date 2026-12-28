@@ -1,5 +1,12 @@
 import { assert, describe, test } from "vitest";
-import { applyPaths, deepEqual, diffPaths } from "./fieldPaths.ts";
+import {
+	applyPatch,
+	applyPaths,
+	deepEqual,
+	diffPaths,
+	patchOf,
+	undoOf,
+} from "./fieldPaths.ts";
 
 const player = () => ({
 	pid: 7,
@@ -64,6 +71,24 @@ describe("fieldPaths", () => {
 		edited.ratings[0]!.skills = ["3"];
 		const paths = diffPaths(base, edited)!;
 		assert.isTrue(deepEqual(applyPaths(base, edited, paths), edited));
+	});
+
+	test("what a sim changed is undone by the fields it set", () => {
+		const base = player();
+		const simmed = player();
+		simmed.injury = { type: "Sprained Ankle", gamesRemaining: 4 };
+		simmed.stats[0]!.gp = 11;
+		(simmed as any).emptySince = 3;
+		// A first game for another team, and two more rows behind it.
+		simmed.stats.push({ season: 2026, tid: 9, gp: 1, pts: 8 });
+		simmed.transactions.push({ season: 2026 }, { season: 2027 });
+		const patch = patchOf(base, simmed)!;
+		const undo = undoOf(base, patch);
+		assert.deepEqual(applyPatch(simmed, undo), base);
+		// Over a record somebody else has since changed too.
+		const theirs = { ...player(), tid: 12 };
+		const both = applyPatch(theirs, patch);
+		assert.deepEqual(applyPatch(both, undoOf(theirs, patch)), theirs);
 	});
 
 	test("a shrunk array travels whole", () => {
