@@ -11275,7 +11275,7 @@ const seenOnScreen = (tl: CourtTimeline, g: Gesture): boolean => {
 	return seen;
 };
 // A jumper's follow-through as he lands, held on after.
-const FOLLOW = poseNow("shoot", 1);
+const FOLLOW = sameEverywhere(() => poseNow("shoot", 1));
 const smooth01 = (u: number) => {
 	const v = clamp01(u);
 	return v * v * (3 - 2 * v);

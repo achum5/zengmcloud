@@ -3010,7 +3010,8 @@ const leaning = (keys: [number, Pose][], side: 1 | -1): [number, Pose][] => {
 // (Each made as somebody shoots it, and only the last few held on to: a game has
 // thirty or so of them - each man his own - and one is made again in a fraction of a
 // millisecond, where all of them would be more than every other jump there is, held
-// everywhere a game is staged or drawn.)
+// everywhere a game is staged or drawn. In the shared math whoever asks first, the
+// picture or the staging: see sameMath.ts.)
 type LibraryAct = { kind: "act"; n: number; keys: [number, Pose][] };
 const SHOTS_HELD = 8;
 const shotsHeld: { keys: [number, Pose][] | undefined }[] = [];
@@ -3021,7 +3022,7 @@ const shotLater = (make: () => [number, Pose][]): LibraryAct => {
 		n: 12,
 		get keys() {
 			if (shotsHeld[0] !== own) {
-				own.keys ??= make();
+				own.keys ??= sameEverywhere(make);
 				const at = shotsHeld.indexOf(own);
 				if (at > 0) {
 					shotsHeld.splice(at, 1);
