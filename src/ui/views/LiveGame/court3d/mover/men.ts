@@ -162,11 +162,11 @@ const reachesIn = (a: Act): boolean =>
 // typical man's body): his wrist so high for one who stays on his feet, and so
 // much more the higher he goes; so far out ahead of his hips at the ball, from
 // right by the shooter to well short of him, and across him.
-const WRIST_UP = 7.3;
+const WRIST_UP = 7.7;
 const WRIST_LEAP = 0.75;
 const WRIST_NEAR = [0.6, 5] as const;
-const WRIST_MOST = 8.2;
-const WRIST_OUT = [0.8, 0.12, 1.2] as const;
+const WRIST_MOST = 8.5;
+const WRIST_OUT = [1.2, 0.2, 1.0] as const;
 const WRIST_OUT_MOST = 2.6;
 const WRIST_ACROSS = [0.7, 0.9] as const;
 // (He goes on at the ball the way he runs, not turned back at it as he passes:
