@@ -924,3 +924,45 @@ test("a GM has their own team's next game played, and it's there to watch", asyn
 	assert.isUndefined(room.why(day));
 	assert.equal(await differing(room, await sharedRows()), 0);
 }, 60_000);
+
+test("all that is done to a player in one wake is on every device", async () => {
+	const room = await quietRoom();
+	await openCopy(first);
+	const [mine] = await season.getSchedule(true);
+	const { gid, homeTid, awayTid } = mine!;
+	const byValue = async (tid: number) =>
+		(await idb.cache.players.indexGetAll("playersByTid", tid))
+			.toSorted((a, b) => b.value - a.value)
+			.map(({ pid }) => pid);
+	const pids = await byValue(homeTid);
+	const [pid] = pids;
+	const [theirs] = await byValue(awayTid);
+	const note = (pid: number, editedNote: string) => ({
+		type: "player",
+		pid,
+		editedNote,
+	});
+	const asked = [
+		room.move(homeTid, "main.setNote", note(pid!, "Before")),
+		room.move(homeTid, "main.updatePlayingTime", { pid, ptModifier: 1.25 }),
+		room.move(homeTid, "actions.simGame", gid),
+		room.move(homeTid, "main.setNote", note(pid!, "After")),
+		room.move(homeTid, "main.reorderRosterDrag", pids.toReversed()),
+		room.move(awayTid, "main.setNote", note(theirs!, "Theirs")),
+		room.move(awayTid, "main.updatePlayingTime", {
+			pid: theirs,
+			ptModifier: 0.75,
+		}),
+	];
+	await server(room).wake();
+	for (const id of asked) {
+		assert.isUndefined(room.why(id));
+	}
+	assert.equal(room.versions.length, 1);
+	assert.equal(await differing(room, await sharedRows()), 0);
+	const p = (await idb.cache.players.get(pid!))!;
+	assert.equal(p.stats.at(-1)!.gp, 1);
+	assert.equal(p.ptModifier, 1.25);
+	assert.equal(p.note, "After");
+	assert.equal(p.rosterOrder, pids.length - 1);
+});

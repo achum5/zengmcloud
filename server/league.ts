@@ -90,6 +90,7 @@ import {
 	serializeChangeset,
 } from "../src/worker/core/sync/serialize.ts";
 import { applyVersionedChangeset } from "../src/worker/core/sync/v2/applyVersion.ts";
+import { onePerRecord } from "../src/worker/core/sync/v2/onePerRecord.ts";
 import {
 	firstPart,
 	queuePieces,
@@ -520,8 +521,9 @@ export const play = async (
 	await gather("playMenu.day");
 	await idb.cache.flush();
 
-	const payloads = await payloadsOf(captured);
-	const records = captured.length;
+	const changes = onePerRecord(captured);
+	const payloads = await payloadsOf(changes);
+	const records = changes.length;
 
 	const live = new Map(liveClockGames().map((game) => [game.gid, game]));
 	const games: Played["games"] = [];

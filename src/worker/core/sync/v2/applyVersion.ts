@@ -10,6 +10,7 @@ import {
 	validateRoomSnapshotPayload,
 } from "../roomSnapshot.ts";
 import { noteLanded } from "./noteLanded.ts";
+import { onePerRecord } from "./onePerRecord.ts";
 import {
 	APPLIED_VERSION_KEY,
 	REPLAY_THROUGH_KEY,
@@ -683,6 +684,9 @@ export const stageVersion = async (
 		});
 		return decision.type;
 	}
+
+	// (A league's own server used to send some of them twice.)
+	vcs.changeset.changes = onePerRecord(vcs.changeset.changes);
 
 	const advance = isTimelineAdvanceLabel(vcs.action);
 	// This device's copy - or, of a record a waiting move of ours wrote, what

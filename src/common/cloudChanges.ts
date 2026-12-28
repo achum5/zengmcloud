@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2402,
+		date: "2026-12-28",
+		text: "Leagues with their own server: when two things happened to the same player or team in the same moment (a game was played and the lineup was changed, say), the first of them never reached anybody's screen. Now everything gets there.",
+	},
+	{
 		n: 2401,
 		date: "2026-12-28",
 		text: "College: Daily Schedule opens again when the next game up is a tournament game on a later night, such as the national title game. It could fail to load.",
