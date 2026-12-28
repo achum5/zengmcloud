@@ -17,7 +17,7 @@
 //
 // And 12.8 times that since: every pull put on a defender after it is so much
 // stronger that two were within 3 ft of each other 7.2% of the time again, NBA
-// 5.6; 5.9 with it (1,494 possessions of 8 games played again). All of what was
+// 5.6; 6.0 with it (1,494 possessions of 8 games played again). All of what was
 // too much was the man on the ball and a helper, on a drive.
 // prettier-ignore
 export const DEF_ROOM: number[] = [

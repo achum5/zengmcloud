@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2372,
+		date: "2026-12-28",
+		text: "3D: passes go to open men the way NBA passes do. Defenders help toward the ball and leave the man it goes to next, shooters are already set up out at the arc when it comes, and teammates and defenders bunch up less.",
+	},
+	{
 		n: 2371,
 		date: "2026-12-28",
 		text: "Shared leagues: a day with college games in it, simmed on a bad connection, is saved and lined up for the league right away. It used to wait for the cloud first, and a signing a league mate made in that time could leave the same free agent on two different teams on two devices.",
