@@ -1,6 +1,7 @@
-import { assert, beforeAll, describe, test } from "vitest";
+import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import {
 	compileCourt,
+	compileStaged,
 	type CourtTimeline,
 } from "../../../ui/views/LiveGame/court3d/director.ts";
 import {
@@ -8,6 +9,9 @@ import {
 	fastAt,
 } from "../../../ui/views/LiveGame/court3d/evaluate.ts";
 import { COURT_H, rimX } from "../../../ui/views/LiveGame/court3d/geometry.ts";
+import { setNets } from "../../../ui/views/LiveGame/court3d/learned/load.ts";
+import { parseNets } from "../../../ui/views/LiveGame/court3d/learned/nets.ts";
+import { partsOf } from "../../../ui/views/LiveGame/court3d/parts.ts";
 import { simRealGame } from "./realGameForTests.ts";
 
 // A game the real sim played, as the 3D court plays it: at real speed (not
@@ -16,11 +20,13 @@ import { simRealGame } from "./realGameForTests.ts";
 const STEP = 100;
 const RUNS = new Set(["run", "jog", "sprint", "walk"]);
 // A dart: this much quicker or slower (feet a second) from one tenth of a
-// second to the next - and no more of them than this in the game. (37,
+// second to the next - and no more of them than this in a game. (37,
 // when a closeout put in off a man he was shuffling along with could go
 // five feet in a third of a second from next to standing.)
 const DART = 10;
 const DARTS_MOST = 33;
+// (A whole game of looks at a man, every tenth of a second.)
+const LOOKS = 258_000;
 
 let tl: CourtTimeline;
 let lines: any[];
@@ -34,10 +40,6 @@ describe("3D court, a real game", () => {
 	test("at real speed nobody jumps from one spot to another, or runs backward at a run", () => {
 		const jumps: string[] = [];
 		const backward: string[] = [];
-		// (And darts - from next to standing to a run, or back, in a tenth
-		// of a second - are few.)
-		const darts: string[] = [];
-		const pace = new Map<number, number>();
 		let frames = 0;
 		const tracks = [...tl.tracks.values()].filter((t) => t.pid >= 0);
 		const end = tl.beats.at(-1)!.end;
@@ -47,19 +49,15 @@ describe("3D court, a real game", () => {
 			if (fastAt(tl, t) > 1.2) {
 				prev.clear();
 				since.clear();
-				pace.clear();
 				continue;
 			}
 			const cut = tl.cuts.some((c) => c > t - STEP - 1 && c <= t + 1);
-			// (A dart is over two steps: either side of a cut, neither.)
-			const nearCut = tl.cuts.some((c) => c > t - 2 * STEP - 1 && c <= t + 1);
 			for (const tr of tracks) {
 				const q = evalPlayer(tl, tr.pid, t);
 				const p = prev.get(tr.pid);
 				prev.set(tr.pid, q.shown ? q : undefined);
 				if (!q.shown || !p || cut) {
 					since.delete(tr.pid);
-					pace.delete(tr.pid);
 					continue;
 				}
 				frames += 1;
@@ -69,11 +67,6 @@ describe("3D court, a real game", () => {
 				// (The quickest anybody runs flat out here is a little over 30.)
 				if (v > 32) {
 					jumps.push(`${tr.pid} ${(v / 10).toFixed(1)} ft at ${t}`);
-				}
-				const was = pace.get(tr.pid);
-				pace.set(tr.pid, v);
-				if (was !== undefined && !nearCut && Math.abs(v - was) > DART) {
-					darts.push(`${tr.pid} ${was.toFixed(0)} to ${v.toFixed(0)} at ${t}`);
 				}
 				const back =
 					v > 4 &&
@@ -93,8 +86,92 @@ describe("3D court, a real game", () => {
 		assert.isAbove(frames, 100_000);
 		assert.deepEqual(jumps, []);
 		assert.deepEqual(backward, []);
-		assert.isAtMost(darts.length, DARTS_MOST, darts.join("; "));
 	}, 900_000);
+
+	// And darts - from next to standing to a run, or back, in a tenth of a
+	// second - are few. Out of a few games, a part here and there all through
+	// each, played by the learned plays as every device has them: one game's are
+	// a handful, and which plays it had.
+	describe("as every device plays it", () => {
+		beforeAll(async () => {
+			const fs = await import(/* @vite-ignore */ "node:fs" as string);
+			const buf: Uint8Array = fs.readFileSync(
+				"public/img/possessions/engine.bin",
+			);
+			setNets(
+				parseNets(
+					buf.buffer.slice(
+						buf.byteOffset,
+						buf.byteOffset + buf.byteLength,
+					) as ArrayBuffer,
+				),
+			);
+		});
+		afterAll(() => {
+			setNets(undefined);
+		});
+
+		test("hardly anybody darts", async () => {
+			const darts: string[] = [];
+			let looks = 0;
+			for (const seed of [22, 23, 24]) {
+				const { events, players } = await simRealGame(seed);
+				const parts = partsOf(events);
+				for (let k = 2; k < parts.length; k += 9) {
+					const tl = compileStaged({
+						events,
+						players,
+						gid: 1,
+						step: true,
+						possession: true,
+						learned: true,
+						part: parts[k],
+						last: k === parts.length - 1,
+					});
+					const men = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
+					const prev = new Map<number, { x: number; y: number }>();
+					const pace = new Map<number, number>();
+					for (let t = Math.ceil(tl.from ?? 0); t < tl.end; t += STEP) {
+						// (Over two steps: either side of a cut, neither.)
+						const cut = tl.cuts.some((c) => c > t - 2 * STEP - 1 && c <= t + 1);
+						if (cut || fastAt(tl, t) > 1.2) {
+							prev.clear();
+							pace.clear();
+							continue;
+						}
+						for (const { pid } of men) {
+							const q = evalPlayer(tl, pid, t);
+							const p = prev.get(pid);
+							if (!q.shown || !p) {
+								pace.delete(pid);
+							} else {
+								looks += 1;
+								const v = (Math.hypot(q.x - p.x, q.y - p.y) * 1000) / STEP;
+								const was = pace.get(pid);
+								pace.set(pid, v);
+								if (was !== undefined && Math.abs(v - was) > DART) {
+									darts.push(
+										`${seed}: ${pid} ${was.toFixed(0)} to ${v.toFixed(0)} at ${t}`,
+									);
+								}
+							}
+							if (q.shown) {
+								prev.set(pid, q);
+							} else {
+								prev.delete(pid);
+							}
+						}
+					}
+				}
+			}
+			assert.isAbove(looks, LOOKS / 4);
+			assert.isAtMost(
+				(darts.length * LOOKS) / looks,
+				DARTS_MOST,
+				darts.join("; "),
+			);
+		}, 900_000);
+	});
 
 	// Backed his man down on the block, a set's drop step or up-and-under to
 	// the rim: round him or under him - not turned round to face him and

@@ -22,10 +22,7 @@ const HUGS = new Set(["dapHug", "dapPat"]);
 
 describe("hands kept off other men", () => {
 	test("hardly ever is a hand drawn inside another man", () => {
-		const { tl } = compile("hands", 80);
 		const body = bodyOf();
-		const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
-		const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
 		let near = 0;
 		let seen = 0;
 		const into = [0, 0];
@@ -33,74 +30,81 @@ describe("hands kept off other men", () => {
 		// (His elbow and along his forearm as well.)
 		const armIn = [0, 0];
 		let armHugged = 0;
-		for (let t = 0; t < tl.end; t += 100) {
-			if (fast(t)) {
-				continue;
-			}
-			const sts: PlayerState[] = pids
-				.map((pid) => evalPlayer(tl, pid, t))
-				.filter((st) => st.shown)
-				.map((st) => withBody(st, body));
-			handsOffBodies(
-				sts,
-				() => body,
-				undefined,
-				evalBall(tl, t, () => body),
-				{
-					tl,
-					t,
-				},
-			);
-			const torsos = sts.map((q) =>
-				torsoOf(q, body, skeleton(body, poseOf(q))),
-			);
-			for (const [k, kept] of [
-				[0, false],
-				[1, true],
-			] as const) {
-				for (const p of sts) {
-					if (p.holding || p.grip !== undefined || p.dribble !== undefined) {
-						continue;
-					}
-					const sk0 = pushedOn(onRim(skeleton(body, poseOf(p)), p, body), p);
-					const sk = kept ? handsKeptOff(sk0, p) : sk0;
-					if (!kept) {
-						seen += 1;
-					}
-					for (const [hand, arm] of [
-						["R", sk.armR],
-						["L", sk.armL],
-					] as const) {
-						if (p.push?.[hand]) {
+		// (Over three games, each looked at a third as often: how much of it there
+		// is in one of them is mostly which plays it happened to have.)
+		for (const seed of ["hands", "h1", "h2"]) {
+			const { tl } = compile(seed, 80);
+			const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
+			const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
+			for (let t = 0; t < tl.end; t += 300) {
+				if (fast(t)) {
+					continue;
+				}
+				const sts: PlayerState[] = pids
+					.map((pid) => evalPlayer(tl, pid, t))
+					.filter((st) => st.shown)
+					.map((st) => withBody(st, body));
+				handsOffBodies(
+					sts,
+					() => body,
+					undefined,
+					evalBall(tl, t, () => body),
+					{
+						tl,
+						t,
+					},
+				);
+				const torsos = sts.map((q) =>
+					torsoOf(q, body, skeleton(body, poseOf(q))),
+				);
+				for (const [k, kept] of [
+					[0, false],
+					[1, true],
+				] as const) {
+					for (const p of sts) {
+						if (p.holding || p.grip !== undefined || p.dribble !== undefined) {
 							continue;
 						}
-						const pts = (a: Limb) => [a.end, a.tip ?? a.end];
-						const fore = (a: Limb) =>
-							[0, 0.35, 0.7].map((u) => ({
-								f: a.mid.f + (a.end.f - a.mid.f) * u,
-								s: a.mid.s + (a.end.s - a.mid.s) * u,
-								u: a.mid.u + (a.end.u - a.mid.u) * u,
-							}));
-						sts.forEach((q, j) => {
-							if (q === p || Math.hypot(q.x - p.x, q.y - p.y) > 3) {
-								return;
+						const sk0 = pushedOn(onRim(skeleton(body, poseOf(p)), p, body), p);
+						const sk = kept ? handsKeptOff(sk0, p) : sk0;
+						if (!kept) {
+							seen += 1;
+						}
+						for (const [hand, arm] of [
+							["R", sk.armR],
+							["L", sk.armL],
+						] as const) {
+							if (p.push?.[hand]) {
+								continue;
 							}
-							if (k === 0) {
-								near += 1;
-							}
-							const isIn = (v: V3) => {
-								const w = bodyPoint(p, v);
-								return inside(torsos[j]!, w.x, w.y, w.z);
-							};
-							if (pts(arm).some(isIn)) {
-								into[k]! += 1;
-								hugged[k]! += HUGS.has(p.anim) ? 1 : 0;
-							}
-							if (fore(arm).some(isIn)) {
-								armIn[k]! += 1;
-								armHugged += kept && HUGS.has(p.anim) ? 1 : 0;
-							}
-						});
+							const pts = (a: Limb) => [a.end, a.tip ?? a.end];
+							const fore = (a: Limb) =>
+								[0, 0.35, 0.7].map((u) => ({
+									f: a.mid.f + (a.end.f - a.mid.f) * u,
+									s: a.mid.s + (a.end.s - a.mid.s) * u,
+									u: a.mid.u + (a.end.u - a.mid.u) * u,
+								}));
+							sts.forEach((q, j) => {
+								if (q === p || Math.hypot(q.x - p.x, q.y - p.y) > 3) {
+									return;
+								}
+								if (k === 0) {
+									near += 1;
+								}
+								const isIn = (v: V3) => {
+									const w = bodyPoint(p, v);
+									return inside(torsos[j]!, w.x, w.y, w.z);
+								};
+								if (pts(arm).some(isIn)) {
+									into[k]! += 1;
+									hugged[k]! += HUGS.has(p.anim) ? 1 : 0;
+								}
+								if (fore(arm).some(isIn)) {
+									armIn[k]! += 1;
+									armHugged += kept && HUGS.has(p.anim) ? 1 : 0;
+								}
+							});
+						}
 					}
 				}
 			}
