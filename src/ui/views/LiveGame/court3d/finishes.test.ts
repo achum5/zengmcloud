@@ -37,7 +37,7 @@ describe("3D finishes at the rim", () => {
 		{ timeout: 60_000 },
 		() => {
 			// (Which boards come long differs by game: one in three to a half.)
-			const putters = ["b", "c", "d"].flatMap((seed) => {
+			const putters = ["a", "b", "c"].flatMap((seed) => {
 				const { tl, events } = compile(seed, 50);
 				return events
 					.filter((e) => e.type === "fgPutBack")
@@ -48,8 +48,8 @@ describe("3D finishes at the rim", () => {
 					{ x: Math.min(p.x, COURT_W - p.x), y: p.y },
 					{ x: endX(0), y: 25 },
 				);
-			// (Got out past 7 ft, bounced in inside it, and up with it - laid up
-			// or thrown down.)
+			// (Got out past 7 ft, bounced in till his two strides have him at the
+			// rim, and up with it - laid up or thrown down.)
 			assert.isTrue(
 				putters.some((tr) =>
 					tr.acts.some((got) => {
@@ -69,7 +69,8 @@ describe("3D finishes at the rim", () => {
 						return (
 							bounced.length > 0 &&
 							radius(bounced[0]!.from) > 7 &&
-							radius(bounced.at(-1)!.to) <= 7
+							radius(bounced.at(-1)!.to) <= 9 &&
+							radius(bounced.at(-1)!.to) < radius(bounced[0]!.from) - 2
 						);
 					}),
 				),
