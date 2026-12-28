@@ -8,6 +8,7 @@
 // any meeting after it, is listed without a score, and the two teams'
 // records and streaks are taken back to before it.
 
+import { glimpse } from "../db/foldedRows.ts";
 import { idb } from "../db/index.ts";
 import { season as seasonCore } from "../core/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -425,7 +426,7 @@ export const menSums = (
 			continue;
 		}
 		for (const t of gm.teams) {
-			for (const p of t.players ?? []) {
+			for (const p of glimpse(t, "players") ?? []) {
 				if (!ours.has(p.pid) || !((p.min ?? 0) > 0)) {
 					continue;
 				}

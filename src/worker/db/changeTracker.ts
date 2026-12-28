@@ -140,6 +140,7 @@ const canaryCheck = (store: string, id: number | string, type: ChangeType) => {
 // How many captures are on their way from here to the room's queue: drained, and
 // in neither place yet (beginQueue).
 let queueing = 0;
+let queueWaiting: (() => Promise<void>) | undefined;
 // How many sims are currently capturing. A sim runs fire-and-forget, so its
 // writes interleave (across awaits) with any runSuppressed call that happens
 // concurrently - a read-only view load, a cloud-only broadcast heartbeat, etc.
@@ -500,6 +501,17 @@ export const changeTracker = {
 
 	endQueue() {
 		queueing = Math.max(0, queueing - 1);
+	},
+
+	// Puts what waits here in line (queueSoFar in sync/afterActionHook.ts). It is
+	// handed over by the sync layer, which the database can't import: that is a
+	// circle, and the worker of a real build doesn't start with it.
+	setQueueSoFar(queue: (() => Promise<void>) | undefined) {
+		queueWaiting = queue;
+	},
+
+	async queueSoFar() {
+		await queueWaiting?.();
 	},
 
 	// Whether a connected league has changes that aren't in line for its room yet

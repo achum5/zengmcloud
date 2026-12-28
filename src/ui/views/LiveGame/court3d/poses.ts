@@ -17646,6 +17646,9 @@ export type Posed = Pose & {
 			arm?: { hand: Hand; w: number; both?: boolean };
 			// (Leant off a man he would be in: see PlayerState.apart.)
 			tip?: readonly [number, number];
+			// (The game's own of him, the ball in his hands: they stay where they
+			// are in it.)
+			was?: Pose;
 		};
 	// (How far the floor is below him, up in the air, feet - or, less than
 	// none, how much higher it is than his feet would be, sat down in a chair
@@ -18652,6 +18655,7 @@ const movedSkeleton = (
 			arms?: boolean;
 			arm?: { hand: Hand; w: number; both?: boolean };
 			tip?: readonly [number, number];
+			was?: Pose;
 		},
 ): Skeleton => {
 	const stood = heldFeet(
@@ -18705,18 +18709,63 @@ const movedSkeleton = (
 					: sk.armL,
 		};
 	}
-	if (!own || m.w >= 1) {
-		return sk;
+	if (own && m.w < 1) {
+		sk = {
+			pelvis: mixV(own.pelvis, sk.pelvis, m.w),
+			chest: mixV(own.chest, sk.chest, m.w),
+			head: mixV(own.head, sk.head, m.w),
+			legR: mixLimb(own.legR, sk.legR, m.w, -1),
+			legL: mixLimb(own.legL, sk.legL, m.w, 1),
+			armR: mixLimb(own.armR, sk.armR, m.w, -1),
+			armL: mixLimb(own.armL, sk.armL, m.w, 1),
+			lines: (own.lines ?? 0) * (1 - m.w),
+		};
 	}
+	if (m.hands && m.was && (m.hands[0] > 0 || m.hands[1] > 0)) {
+		const had = skeleton(b, m.was);
+		sk = {
+			...sk,
+			armR: handWhere(sk.armR, had.armR, m.hands[0]),
+			armL: handWhere(sk.armL, had.armL, m.hands[1]),
+		};
+	}
+	return sk;
+};
+// (An arm with its hand where another's is, `w` of the way - as far as it is long -
+// and lying as that one's does.)
+const handWhere = (arm: Limb, at: Limb, w: number): Limb => {
+	if (w <= 0) {
+		return arm;
+	}
+	const { root, mid, end } = arm;
+	const long =
+		(Math.hypot(mid.f - root.f, mid.s - root.s, mid.u - root.u) +
+			Math.hypot(end.f - mid.f, end.s - mid.s, end.u - mid.u)) *
+		0.999;
+	const f = end.f + (at.end.f - end.f) * w - root.f;
+	const s = end.s + (at.end.s - end.s) * w - root.s;
+	const u = end.u + (at.end.u - end.u) * w - root.u;
+	const k = Math.min(1, long / Math.max(1e-6, Math.hypot(f, s, u)));
+	const to = armMoved(
+		arm,
+		v3(root.f + f * k - end.f, root.s + s * k - end.s, root.u + u * k - end.u),
+	);
+	if (!to.tip || !at.tip) {
+		return to;
+	}
+	const [tf, ts, tu] = [
+		to.tip.f - to.end.f,
+		to.tip.s - to.end.s,
+		to.tip.u - to.end.u,
+	];
+	const size = Math.hypot(tf, ts, tu);
+	const hf = tf + (at.tip.f - at.end.f - tf) * w;
+	const hs = ts + (at.tip.s - at.end.s - ts) * w;
+	const hu = tu + (at.tip.u - at.end.u - tu) * w;
+	const n = size / Math.max(1e-6, Math.hypot(hf, hs, hu));
 	return {
-		pelvis: mixV(own.pelvis, sk.pelvis, m.w),
-		chest: mixV(own.chest, sk.chest, m.w),
-		head: mixV(own.head, sk.head, m.w),
-		legR: mixLimb(own.legR, sk.legR, m.w, -1),
-		legL: mixLimb(own.legL, sk.legL, m.w, 1),
-		armR: mixLimb(own.armR, sk.armR, m.w, -1),
-		armL: mixLimb(own.armL, sk.armL, m.w, 1),
-		lines: (own.lines ?? 0) * (1 - m.w),
+		...to,
+		tip: v3(to.end.f + hf * n, to.end.s + hs * n, to.end.u + hu * n),
 	};
 };
 

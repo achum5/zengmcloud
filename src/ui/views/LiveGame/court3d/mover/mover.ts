@@ -39,6 +39,9 @@ export type Says = {
 	// How far from the middle the basket on that side is (1 or -1): none, on a
 	// field.
 	hoop?: (side: 1 | -1) => number;
+	// What he has in his hands then (see men.ts Game). The ball on his dribble or in
+	// both: where it is (see ball) is all the more to him, at his hand, on the floor.
+	hands?: (t: number) => number;
 	// Whether he is on the man with the ball then.
 	guards?: (t: number) => boolean;
 	// Where a hand of his (his wrist) is to be, and when: the next of those from
@@ -172,6 +175,9 @@ const smooth = (u: number) => u * u * (3 - 2 * u);
 // are wanted by then. And how many are left.
 export const lastNext = (st: Stretch): boolean =>
 	st.n - PAST + longOf(st) >= st.most;
+// (When the next one ends.)
+export const windowEnd = (st: Stretch): number =>
+	st.t0 + (st.n - PAST + longOf(st)) * FRAME_MS;
 export const windowsLeft = (st: Stretch): number =>
 	Math.max(0, Math.ceil((st.most - Math.max(st.n, PAST)) / NEW));
 
@@ -296,8 +302,8 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			C[c + 15] = (inX(hoopAt, 0) - P[t * 2]!) / 20;
 			C[c + 16] = (inY(hoopAt, 0) - P[t * 2 + 1]!) / 20;
 		}
-		// (Nothing in his hands.)
-		C[c + 17] = 1;
+		// (What he has in his hands.)
+		C[c + 17 + (says.hands?.(ms(t)) ?? 0)] = 1;
 		C[c + 23] = says.guards?.(ms(t)) ? 1 : 0;
 	}
 	const reach = says.reach?.(ms(PAST - 1), ms(n + REACH_ON));
