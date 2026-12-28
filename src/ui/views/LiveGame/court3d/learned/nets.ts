@@ -463,6 +463,9 @@ export type Settings = {
 	// theirs, and a driver to his in to a shot close in - guardStep.ts,
 	// helpStep.ts, driveStep.ts: as stepW if unsaid, 0 off.)
 	guardW?: number;
+	// (Whether each defender takes a pass in at a moment of his own - takesIn.ts;
+	// on if unsaid, 0 off.)
+	takesIn?: number;
 	helpStepW?: number;
 	driveStepW?: number;
 	// (How many times as often as passScreen.ts has it a ball screen comes with
