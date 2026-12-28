@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2422,
+		date: "2026-12-28",
+		text: "3D players with the ball move more like what their ratings say. A slow big man takes a drive at his own pace instead of flying down the lane, and quick guards get to top speed more often. Now and then somebody still surprises you.",
+	},
+	{
 		n: 2421,
 		date: "2026-12-28",
 		text: "3D shooters go straight up and land over their feet now. Since this afternoon everybody leaned back as he shot and came down with his feet out in front of him.",
