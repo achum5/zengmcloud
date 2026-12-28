@@ -46,14 +46,20 @@ const heard = (told: Told): StageInput => {
 	return { ...rest, ...heardOf! };
 };
 
+// (Rough, none of what it needs loaded for the rest of it: see director.ts's
+// ROUGH.)
+const whole = withNetsAsked(
+	withFilmAsked(
+		withMovesAsked((input: StageInput) => withSpots(compileStaged(input))),
+	),
+);
+const compiled = (input: StageInput) =>
+	input.rough ? withSpots(compileStaged(input)) : whole(input);
+
 // (Listening from here on: see index.ts.)
 export const serve = () => {
 	serveStaging(
-		withNetsAsked(
-			withFilmAsked(
-				withMovesAsked((input: StageInput) => withSpots(compileStaged(input))),
-			),
-		),
+		compiled,
 		farmHand((msg, transfer) => {
 			self.postMessage(msg, { transfer });
 		}),
@@ -79,7 +85,8 @@ export const serve = () => {
 				learned && !(netsNow() && (filmIn() || !film))
 					? Promise.all([loadNets(), film && loadFilm()])
 					: undefined,
-			laid: (input) => (input.moves ? undefined : compileLaid(input)),
+			laid: (input) =>
+				input.moves || input.rough ? undefined : compileLaid(input),
 			heard,
 			played: (input, laid) => withSpots(compilePlayed(input, laid)),
 			handed: ({ sealed }) => [sealed],

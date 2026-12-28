@@ -1,6 +1,6 @@
 import { FAN_MODELS } from "./bowlFanModels.ts";
 
-// THE CROWD'S PEOPLE RENDERED IN BLENDER (tools/court3d-arena/fans.py): who
+// THE CROWD'S PEOPLE RENDERED IN BLENDER (tools/court3d-arena/fansPeople.py): who
 // of them a fan is - drawn from their sheet on the graphics card (bowlGl.ts).
 
 // Who he is among them: a boy or not, a woman or not (her hair long, or
@@ -15,10 +15,7 @@ export type FanWho = {
 const womanHair = (hair: string) => hair === "long" || hair === "bun";
 export const fanModelOf = (who: FanWho, r: number): number => {
 	type Model = (typeof FAN_MODELS)[number];
-	const wear = (m: Model) =>
-		who.outfit === "jersey"
-			? m.outfit === "jersey" || m.outfit === "jerseyTee"
-			: m.outfit === who.outfit;
+	const wear = (m: Model) => m.outfit === who.outfit;
 	const kid = (m: Model) => (m.build === "kid") === who.kid;
 	const tries: ((m: Model) => boolean)[] = [
 		(m) =>
@@ -45,9 +42,10 @@ export const FAN_HAIRS = [
 	"#16120f",
 	"#1f1712",
 	"#2b1f16",
+	"#33241a",
 	"#3d2b1c",
-	"#5a4029",
-	"#7a5a3a",
+	"#4f3825",
+	"#6b4c2f",
 	"#a8834f",
 	"#6e6a66",
 ];
@@ -58,14 +56,32 @@ export const FAN_SHOES = [
 	"#1b1c20",
 	"#5a5f69",
 ];
-// (Light hair on more of the women; grey on none of the boys.)
-export const fanHair = (r: number, female: boolean, kid: boolean) =>
-	FAN_HAIRS[
-		Math.min(
-			FAN_HAIRS.length - (kid ? 2 : 1),
-			Math.floor((female ? 0.25 + r * 0.75 : r) * FAN_HAIRS.length),
-		)
+// (Light hair on more of the women, grey on fewer, grey on none of the boys;
+// and on dark skin black or as good as, or grey.)
+const DARK_SKIN = 115;
+const DARK_HAIRS = 4;
+const darkSkin = (skin: string) => {
+	const [r, g, b] = [1, 3, 5].map((i) =>
+		Number.parseInt(skin.slice(i, i + 2), 16),
+	);
+	return 0.3 * r! + 0.59 * g! + 0.11 * b! < DARK_SKIN;
+};
+export const fanHair = (
+	r: number,
+	female: boolean,
+	kid: boolean,
+	skin: string,
+) => {
+	const grey = FAN_HAIRS.length - 1;
+	const share = female ? 0.25 + r * 0.69 : r;
+	const k = Math.floor(share * FAN_HAIRS.length);
+	if (k >= grey && !kid) {
+		return FAN_HAIRS[grey]!;
+	}
+	return FAN_HAIRS[
+		darkSkin(skin) ? Math.floor(r * DARK_HAIRS) : Math.min(grey - 1, k)
 	]!;
+};
 
 // The light on them as rendered, its shadows softened: lit as much from all
 // round as people in a building are, not from the one side Blender lit

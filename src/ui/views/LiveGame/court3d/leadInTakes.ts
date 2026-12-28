@@ -1,9 +1,3 @@
-import {
-	ANALYST_PID,
-	HOST_PID,
-	onAirSpots,
-	THEIR_CAMERA_PID,
-} from "./broadcasters.ts";
 import type { Track } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
 import {
@@ -44,7 +38,7 @@ const STEPS = Math.floor(WARMUP_MS / STEP_MS);
 type Man = {
 	pid: number;
 	// (Neither's: somebody stood there who isn't playing.)
-	team: Side | undefined;
+	team: Side;
 	x: Float32Array;
 	y: Float32Array;
 	// The way he faces (a unit vector on the floor).
@@ -117,34 +111,11 @@ function* closeMan(warm: Warmup, plain: Man): Generator<void, Man> {
 	}
 	return man;
 }
-// Those on the air out on the floor among them (see broadcasters.ts), and
-// their camera: in a shot's way like anybody.
-const onAirThere = (): [number, Pt][] => {
-	const { host, analyst, cameraman } = onAirSpots();
-	return [
-		[HOST_PID, host],
-		[ANALYST_PID, analyst],
-		[THEIR_CAMERA_PID, cameraman],
-	];
-};
-const stoodThere = ([pid, at]: [number, Pt]): Man => ({
-	pid,
-	team: undefined,
-	x: new Float32Array(STEPS).fill(at.x),
-	y: new Float32Array(STEPS).fill(at.y),
-	fx: new Float32Array(STEPS),
-	fy: new Float32Array(STEPS),
-	going: new Uint8Array(STEPS),
-	shots: [],
-});
 const menKept = new WeakMap<Warmup, Man[]>();
 const menOf = (warm: Warmup): Man[] => {
 	let men = menKept.get(warm);
 	if (!men) {
-		men = [
-			...[...warm.tl.tracks.values()].map(manOf),
-			...onAirThere().map(stoodThere),
-		];
+		men = [...warm.tl.tracks.values()].map(manOf);
 		menKept.set(warm, men);
 	}
 	return men;

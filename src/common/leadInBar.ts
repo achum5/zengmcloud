@@ -62,6 +62,7 @@ const PIECE_NUMBERS = new Set([
 ]);
 const PIECE_STRINGS = new Set([
 	"text",
+	"needs",
 	"color",
 	"background",
 	"font",

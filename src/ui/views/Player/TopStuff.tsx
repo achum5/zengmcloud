@@ -978,7 +978,7 @@ const TopStuff = ({
 											});
 										};
 										extraText = info.preRetired
-											? "click to undo"
+											? "click to undo pre-retiring jersey"
 											: "click to pre-retire jersey";
 									} else if (!isCurrentTeamAndNumber) {
 										// Don't allow retiring current number, cause it behaves weirdly

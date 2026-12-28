@@ -1,5 +1,4 @@
 import { assert, describe, test } from "vitest";
-import { ON_AIR, onAirSpots } from "./broadcasters.ts";
 import {
 	CALL_MS,
 	calledAt,
@@ -91,7 +90,7 @@ describe("the broadcast's lead-in", () => {
 		assert.strictEqual(showEndsAt(0, plan), 9000 + CORE_MS);
 	});
 
-	test("no story card till it goes round, the warm-ups clear; those up before the arena not up again first", () => {
+	test("a story card over each look at the warm-ups, the first of them first; those up before the arena not up again till it goes round", () => {
 		const ups = (upYet?: number) => {
 			const order: string[] = [];
 			for (let t = 0; t < CORE_MS + LOOP_MS; t += 50) {
@@ -102,14 +101,25 @@ describe("the broadcast's lead-in", () => {
 			}
 			return order;
 		};
-		const rest = ["key0", "key1", "feat0", "feat1", "starters0", "starters1"];
-		assert.deepEqual(ups(), ["matchup", ...rest, "matchup", "card0", "card1"]);
-		assert.deepEqual(ups(2), ["matchup", ...rest, "matchup", "card2", "card0"]);
-		for (let t = 0; t < CORE_MS; t += 100) {
-			if (segAt(t).kind === "floor") {
-				assert.isUndefined(graphicAt(t, { cards: 3 }));
-			}
-		}
+		const keys = ["key0", "key1", "feat0"];
+		const last = ["feat1", "starters0", "starters1", "matchup"];
+		assert.deepEqual(ups(), [
+			"matchup",
+			"card0",
+			...keys,
+			"card1",
+			...last,
+			"card2",
+			"card0",
+		]);
+		assert.deepEqual(ups(2), [
+			"matchup",
+			"card2",
+			...keys,
+			...last,
+			"card1",
+			"card2",
+		]);
 
 		// (The matchup bar up already, over the city: not over the building too.)
 		const core = new Set<string | undefined>();
@@ -117,7 +127,7 @@ describe("the broadcast's lead-in", () => {
 			core.add(graphicAt(t, { cards: 2, matchupUp: true }));
 		}
 		assert.isFalse(core.has("matchup"));
-		assert.isFalse(core.has("card0"));
+		assert.isTrue(core.has("card0"));
 	});
 
 	test("wiped to and from each star's card, in his side's colors, all of it covered at the cut", () => {
@@ -133,7 +143,7 @@ describe("the broadcast's lead-in", () => {
 			[...cuts],
 			[
 				[cutTo("feat0"), 0],
-				[cutTo("desk1"), 0],
+				[cutTo("corner"), 0],
 				[cutTo("feat1"), 1],
 				[cutTo("starters0"), 1],
 			],
@@ -143,22 +153,11 @@ describe("the broadcast's lead-in", () => {
 		}
 	});
 
-	test("in close on the two on the air, everything else out of focus; and none of it sharp under a star's card", () => {
-		const plan = leadIn("lead-desk");
-		const aimAt = (t: number) =>
-			showAim(
-				plan,
-				t,
-				false,
-				warmupMoment(plan.warm, warmAt(t), () => body),
-			);
-		const desk = aimAt(cutTo("desk0") + 1000);
-		assert.deepEqual(desk.focus, ON_AIR);
-		const { host, analyst } = onAirSpots();
-		for (const at of [host, analyst]) {
-			assert.isBelow(Math.hypot(desk.shot.x - at.x, desk.shot.y - at.y), 2);
-		}
-		assert.deepEqual(aimAt(cutTo("feat0") + 1000).focus, []);
+	test("none of it sharp under a star's card", () => {
+		const plan = leadIn("lead-soft");
+		const t = cutTo("feat0") + 1000;
+		const m = warmupMoment(plan.warm, warmAt(t), () => body);
+		assert.deepEqual(showAim(plan, t, false, m).focus, []);
 	});
 
 	test("their close-up heads wanted just before they are cut to, never all of them at once", () => {
@@ -167,15 +166,12 @@ describe("the broadcast's lead-in", () => {
 		assert.deepEqual(closeSoon(cast, 0), []);
 		assert.deepEqual(closeSoon(cast, cutTo("close0") - 1000), [road]);
 		assert.include(closeSoon(cast, cutTo("close1") - 1000), home);
-		for (const pid of ON_AIR) {
-			assert.include(closeSoon(cast, cutTo("desk0") - 1000), pid);
-		}
 		for (let t = 0; t < CORE_MS; t += 500) {
-			assert.isAtMost(closeSoon(cast, t).length, 3);
+			assert.isAtMost(closeSoon(cast, t).length, 2);
 		}
 	});
 
-	test("a brief one: the same looks in the same order, less those down among the warm-ups, the two on the air and the cards", () => {
+	test("a brief one: the same looks in the same order, less those at the warm-ups and the stars' cards", () => {
 		for (const calls of [false, true]) {
 			const kinds = (brief: boolean) => {
 				const order: string[] = [];
@@ -189,7 +185,7 @@ describe("the broadcast's lead-in", () => {
 			};
 			assert.deepEqual(
 				kinds(true),
-				kinds(false).filter((k) => !/^(floor|desk|feat)/.test(k)),
+				kinds(false).filter((k) => !/^(floor|corner|feat)/.test(k)),
 			);
 			const at = startersAt({ calls, brief: true });
 			assert.strictEqual(segAt(at, { calls, brief: true }).kind, "starters0");

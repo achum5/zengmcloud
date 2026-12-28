@@ -25,8 +25,9 @@ export type Says = {
 	spot: (t: number) => readonly [number, number];
 	facing: (t: number) => number;
 	ball: (t: number) => readonly [number, number, number] | undefined;
-	// How far from the middle the basket on that side is (1 or -1).
-	hoop: (side: 1 | -1) => number;
+	// How far from the middle the basket on that side is (1 or -1): none, on a
+	// field.
+	hoop?: (side: 1 | -1) => number;
 	// Whether he is on the man with the ball then.
 	guards?: (t: number) => boolean;
 	// How much he has to keep to his very place then, somebody else being as near
@@ -257,7 +258,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 				? F(t) - F(t - 1)
 				: (F(t + 1) - F(t - 1)) / 2) * HZ;
 	const hoop = side > 0 ? 1 : -1;
-	const hoopAt = says.hoop(hoop);
+	const hoopAt = says.hoop?.(hoop);
 	for (let t = 0; t < n; t++) {
 		const c = t * NC + 1 + NX;
 		for (let q = 0; q < 2; q++) {
@@ -276,9 +277,11 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			);
 			C[c + 13] = b[2] / 8;
 		}
-		C[c + 14] = 1;
-		C[c + 15] = (inX(hoopAt, 0) - P[t * 2]!) / 20;
-		C[c + 16] = (inY(hoopAt, 0) - P[t * 2 + 1]!) / 20;
+		if (hoopAt !== undefined) {
+			C[c + 14] = 1;
+			C[c + 15] = (inX(hoopAt, 0) - P[t * 2]!) / 20;
+			C[c + 16] = (inY(hoopAt, 0) - P[t * 2 + 1]!) / 20;
+		}
 		// (Nothing in his hands.)
 		C[c + 17] = 1;
 		C[c + 23] = says.guards?.(ms(t)) ? 1 : 0;
