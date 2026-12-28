@@ -98,11 +98,14 @@ const easedNow = () => {
 // (Short on the other side of the wall - a court on a thread of its own and
 // its page are one tab: see far/besides.ts. Short here with it.)
 let shortThere = false;
+// (When it was last short, as it stopped being so.)
+let lastShort = -Infinity;
 export const tellMemoryShort = (on: boolean) => {
 	if (on === shortThere) {
 		return;
 	}
 	shortThere = on;
+	lastShort = performance.now();
 	if (!short) {
 		if (on) {
 			becameShort();
@@ -160,6 +163,7 @@ const judge = (now: number) => {
 			shareIn(now, EASED_SPAN_MS, countIn(now, EASED_SPAN_MS)) < SHARE_EASED)
 	) {
 		short = false;
+		lastShort = now;
 		logLine(
 			`memory no longer short after ${((now - shortSince) / 1000).toFixed(1)} s`,
 		);
@@ -240,6 +244,7 @@ export const watchMemory = (how: By = "count"): (() => void) => {
 			alls.length = 0;
 			// (Nobody watching: nothing held for it.)
 			if (short) {
+				lastShort = performance.now();
 				short = false;
 				if (!shortThere) {
 					easedNow();
@@ -250,6 +255,10 @@ export const watchMemory = (how: By = "count"): (() => void) => {
 };
 
 export const memoryShort = () => short || shortThere;
+// Short of it now, or in the last `ms` - told also once nobody watches any more
+// (one picture gone, the next not up yet).
+export const shortLately = (ms: number) =>
+	memoryShort() || performance.now() - lastShort < ms;
 
 // `fn` now, or once the page is no longer short.
 export const whenMemoryEases = (fn: () => void) => {

@@ -10,6 +10,7 @@ import {
 import { gpuHere } from "./gpu/setting.ts";
 import { coarseHere, pageHere, workerScript } from "./here.ts";
 import { pageFontsHere } from "./pictureFonts.ts";
+import { goesOut } from "./oneAtATime.ts";
 import { logFailed, logLine, logLineAt } from "./runLog.ts";
 import { keepParts } from "./stageCourt.ts";
 import { partsTeller } from "./threadParts.ts";
@@ -45,6 +46,8 @@ import { glForced } from "./sculptGl.ts";
 //
 // (When how its drawings are going is told: ms after it is opened.)
 const DRAWINGS_TOLD_AFTER = [3500, 8500, 20500];
+// (Told to stop: put down by then, whatever it says.)
+const OUT_MS = 1000;
 const THREAD_KEY = "court3dThreadAs";
 const threadSetting = (): "on" | "own" | "force" | "off" | undefined => {
 	try {
@@ -422,6 +425,7 @@ export const openCourtThread = ({
 				broke(m.why);
 				return;
 			case "probed":
+			case "stopped":
 				return;
 		}
 	};
@@ -498,18 +502,23 @@ export const openCourtThread = ({
 			gone = true;
 			besideIt.stop();
 			showing?.stop();
-			w.onmessage = null;
 			w.onerror = null;
 			// (A moment for it to let go of the card, then put down - all it
-			// held with it.)
-			setTimeout(() => {
+			// held with it, and the next court begun: see oneAtATime.ts.)
+			const out = goesOut(() => {
+				w.onmessage = null;
 				line.port1.close();
 				workerDown(w);
 				w.terminate();
 				for (const n of workers.keys()) {
 					endWorker(n);
 				}
-			}, 1000);
+			}, OUT_MS);
+			w.onmessage = (e: MessageEvent<FromThread>) => {
+				if (e.data.t === "stopped") {
+					out();
+				}
+			};
 		},
 	};
 };

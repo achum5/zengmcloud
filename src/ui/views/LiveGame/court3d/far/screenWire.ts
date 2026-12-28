@@ -44,4 +44,6 @@ export type FromShows =
 	| { t: "says"; says: CourtSays[] }
 	// (When, ms since 1970: see runLog.ts logTo.)
 	| { t: "log"; at: number; text: string }
-	| { t: "broke"; why: string };
+	| { t: "broke"; why: string }
+	// (Told to stop, the card let go of: to be put down. The worker's own way.)
+	| { t: "stopped" };

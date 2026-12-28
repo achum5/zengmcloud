@@ -54,6 +54,7 @@ export const serveScreen = () => {
 				onScreen = undefined;
 				frames.close();
 				line.close();
+				self.postMessage({ t: "stopped" } satisfies FromShows);
 			}
 		};
 		// (What the court said with a frame: the page told in one go.)
