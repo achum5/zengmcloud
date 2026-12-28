@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2414,
+		date: "2026-12-28",
+		text: "3D ball handlers move like athletes too: on crossovers, drives, gathers and layups, and bringing the ball up or getting back on defense, players stand up out of their hunch, on straighter legs, with their arms swinging in time with their steps.",
+	},
+	{
 		n: 2413,
 		date: "2026-12-28",
 		text: "3D games: players without the ball no longer hang back by half court while their team runs its play. They come in and take part, as often as NBA players do.",

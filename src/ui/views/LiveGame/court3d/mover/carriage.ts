@@ -1,12 +1,23 @@
+import {
+	ABDUCTED,
+	byPace,
+	FULL,
+	HIS_OWN,
+	LONGER,
+	LONGER_GUARDING,
+	readLow,
+	readOut,
+	readOver,
+	straightOn,
+	swungAhead,
+	swungBent,
+	swungRound,
+} from "../moves/reader.ts";
 import { facingOf } from "./body.ts";
 
-// HOW HE CARRIES HIMSELF. The network's men are the ones a reader saw on film, from
-// a hundred feet off and thirty-five up, and that reader has a lean to it, the same for
-// everybody: men bent forward who stand up straight, knees bent that are straight, elbows
-// held out and bent that hang, and the arms of a man on the run nearly as they come. Set
-// beside men who shot the same free throw under many cameras he has them 8 degrees too
-// far over; in the air on a jump shot their legs never get straight. The network, made
-// small, has made more of it: a man just walking up the floor went 17 degrees over on
+// HOW HE CARRIES HIMSELF. The network's men are the ones a reader saw on film, and that
+// reader has a lean to it, the same for everybody (see moves/reader.ts, which puts
+// right all that comes off that film). The network, made small, has made more of it: a man just walking up the floor went 17 degrees over on
 // knees bent 50, his feet a foot and a half apart and his arms in no time with them.
 //
 // So what it makes is read back here to how men are, by men with markers on them in a
@@ -15,39 +26,19 @@ import { facingOf } from "./body.ts";
 // the network's own man (see mover.ts Stretch). Where he goes, when each foot comes down
 // and when, what his hands are at, all of that stays his.
 
-// Of a man on his way straight on, by how quick (feet a second): his upper arm behind
-// straight down at the middle of its swing, how much it swings a foot of his feet apart,
-// how bent his elbow is there and how that goes with it, and how far in front of him or
-// across his forearm goes (degrees all); how far apart his feet go (feet), and how much
-// taller he goes than the network has him, over the reader's own.
-const PACES = [2, 4.5, 7, 10, 13, 17] as const;
-const BACK = [4, 7, 15, 24, 27, 30] as const;
-const SWINGS = [3.5, 5.5, 6.2, 7, 7.6, 8] as const;
-const BENT = [32, 38, 68, 92, 96, 98] as const;
-const BENDS = [1.7, 3.5, 4, 3.5, 3.2, 3.5] as const;
+// Of a man on his way straight on, by how quick (see moves/reader.ts): how far in front
+// of him or across his forearm goes (degrees); how much further back and how much taller
+// he goes than the network has him, over the reader's own.
 const OUT = [7, 7, 3, -5, -7, -8] as const;
 const LEANS = [6, 6, 5, 4, 3, 2] as const;
 const TALLER = [0.035, 0.04, 0.05, 0.05, 0.045, 0.035] as const;
-const TWISTS = [2, 2.6, 3, 3.2, 3.2, 3] as const;
-// (His elbow off his side.)
-const ABDUCTED = 7;
-// The reader's lean, and what is left of it for a man bent well over; how much longer
-// his legs are than it has them.
-const OVER = 8;
-const OVER_FROM = 25;
-const OVER_TO = 55;
-const LONGER = 0.05;
-const LONGER_GUARDING = 0.03;
 // (Stood about with nothing in his hands and nobody to guard: this much more, if he
 // isn't down already for something.)
 const AT_EASE = 0.045;
 const DOWN_FOR_IT = 0.8;
-const FULL = 0.985;
 // How much of his feet's way out to the sides goes, straight on, and of his toes'.
 const NARROWER = 0.62;
 const TOES_IN = 0.4;
-// (His own arms, still: so much of them, on the run.)
-const HIS_OWN = 0.22;
 // (Stood about, or going no way in particular: how much they hang, and how.)
 const HANGS = 0.6;
 const HANGING = [0, 20, 9] as const;
@@ -94,17 +85,6 @@ const step = (v: number): number => {
 	const x = Math.max(0, Math.min(1, v));
 	return x * x * (3 - 2 * x);
 };
-const by = (of: readonly number[], pace: number): number => {
-	let i = 0;
-	while (i + 2 < PACES.length && pace > PACES[i + 1]!) {
-		i++;
-	}
-	const u = Math.max(
-		0,
-		Math.min(1, (pace - PACES[i]!) / (PACES[i + 1]! - PACES[i]!)),
-	);
-	return of[i]! + (of[i + 1]! - of[i]!) * u;
-};
 const to = (from: number, at: number, most: number): number =>
 	from + Math.max(-most, Math.min(most, at - from));
 
@@ -140,11 +120,7 @@ export const carried = (
 	const ay = Math.sin(face);
 	const pace = Math.sqrt(vx * vx + vy * vy);
 	const along = pace > 0.5 ? (vx * ax + vy * ay) / pace : 0;
-	is.on = to(
-		is.on,
-		guards ? 0 : step((pace - 1.2) / 1.6) * step((along - 0.55) / 0.35),
-		TURNS,
-	);
+	is.on = to(is.on, guards ? 0 : straightOn(pace, along), TURNS);
 	is.kept = to(is.kept, kept, 2 * TURNS);
 	for (let c = 0; c < 6; c++) {
 		is.off[c] = to(is.off[c]!, off[c]! * all, REACHES);
@@ -172,17 +148,17 @@ export const carried = (
 					(p(a, 1) - p(b, 1)) ** 2 +
 					(p(a, 2) - p(b, 2)) ** 2,
 			);
-		const full = FULL * (leg(hip, knee) + leg(knee, ank));
-		const flat = (p(hip, 0) - p(ank, 0)) ** 2 + (p(hip, 1) - p(ank, 1)) ** 2;
+		const long = leg(hip, knee) + leg(knee, ank);
+		const flat = Math.sqrt(
+			(p(hip, 0) - p(ank, 0)) ** 2 + (p(hip, 1) - p(ank, 1)) ** 2,
+		);
 		const z = p(hip, 2) - p(ank, 2);
-		const was = Math.sqrt(flat + z * z);
-		const long =
-			1 +
+		const straight = Math.sqrt(flat * flat + z * z) / (FULL * long);
+		const more =
 			(guards ? LONGER_GUARDING : LONGER) +
-			on * by(TALLER, pace) +
-			AT_EASE * ease * step((was / full - DOWN_FOR_IT) / 0.1);
-		const now = Math.min(Math.max(was, full), was * long);
-		up = Math.min(up, Math.sqrt(Math.max(0, now * now - flat)) - z);
+			on * byPace(TALLER, pace) +
+			AT_EASE * ease * step((straight - DOWN_FOR_IT) / 0.1);
+		up = Math.min(up, readLow(flat, z, long, more));
 	}
 	// (Off the floor, as he left it.)
 	if (up < Infinity) {
@@ -225,13 +201,7 @@ export const carried = (
 	const uy = (p(0, 1) + p(1, 1)) / 2 - hy;
 	const uz = (p(0, 2) + p(1, 2)) / 2 - hz;
 	const lean = Math.atan2(ux * ax + uy * ay, uz) / RAD;
-	const bent = step((lean - OVER_FROM) / (OVER_TO - OVER_FROM));
-	const back =
-		(OVER + on * by(LEANS, pace)) *
-		(1 - 0.6 * bent) *
-		step((lean + 6) / 14) *
-		all *
-		RAD;
+	const back = readOver(lean, on * byPace(LEANS, pace)) * all * RAD;
 	const [bc, bs] = [Math.cos(back), Math.sin(back)];
 	// (His feet apart along his way, his right ahead: his left arm goes ahead with it.)
 	const apart =
@@ -245,7 +215,7 @@ export const carried = (
 	const twist = Math.atan2(bx * sy - byy * sx, bx * sx + byy * sy);
 	// (Left shoulder ahead is round to the right: less than none.)
 	const round =
-		(-apart * by(TWISTS, pace) * RAD - twist) *
+		(swungRound(pace, apart) * RAD - twist) *
 		on *
 		(1 - HIS_OWN) *
 		(1 - is.kept) *
@@ -300,11 +270,7 @@ export const carried = (
 		// (His elbow in to him, wherever he goes.)
 		if (!guards) {
 			const out = Math.atan2(upper[1], upper[2]);
-			const less =
-				-Math.min(9 * RAD, Math.max(0, out - ABDUCTED * RAD)) *
-				hangs *
-				all *
-				0.9;
+			const less = -readOut(out / RAD) * RAD * hangs * all;
 			const [c, z] = [Math.cos(less), Math.sin(less)];
 			for (const v of [upper, fore]) {
 				const o = v[1];
@@ -353,10 +319,10 @@ export const carried = (
 			const goes = apart * side;
 			held(
 				w,
-				-by(BACK, pace) + goes * by(SWINGS, pace),
-				by(BENT, pace) + goes * by(BENDS, pace),
+				swungAhead(pace, goes),
+				swungBent(pace, goes),
 				ABDUCTED,
-				by(OUT, pace),
+				byPace(OUT, pace),
 			);
 		}
 		const put = (

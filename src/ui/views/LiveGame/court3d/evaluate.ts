@@ -494,6 +494,19 @@ import {
 	weightOver,
 } from "./moves/poise.ts";
 import { levelOf, paceLean, setLean } from "./moves/level.ts";
+import {
+	ABDUCTED,
+	HIS_OWN,
+	LONGER,
+	LONGER_GUARDING,
+	readLow,
+	readOut,
+	readOver,
+	straightOn,
+	swungAhead,
+	swungBent,
+	swungRound,
+} from "./moves/reader.ts";
 import { ridesLean, ridesLow } from "./moves/rides.ts";
 import {
 	backStopping,
@@ -16888,6 +16901,85 @@ const LEG_HIP = 9;
 // (How far his weight has him from where his path does, x and y: with SAYS'
 // numbers in BEAR_SAYS, all goingSays leaves.)
 const GOING_ON = new Float64Array(2);
+// PUT RIGHT. All of BEAR_SAYS (and HANDLES_ARMS) is off film, and its reader has a
+// lean to it: see moves/reader.ts. Going `vx`, `vy` (feet a second, `c` and `s` the way
+// he faces), `on` the man with the ball so much; `wide`, how far each foot is from
+// under his hip (feet, a man with legs LEG long), and where each is in its step
+// STROLL_FEET says.
+// (A foot counts that has been down this long, ms, and is for as long; and how much it
+// counts that he is over one, whatever they do.)
+const STOOD_IN = 120;
+const EITHER = 0.15;
+const HIP_OUT = 0.35;
+const FEET_WIDE = [0, 0];
+// (How far ahead of his hips or behind them a foot told to be `x` really gets, his leg
+// no longer than it is, feet.)
+const REACHES = 1.45;
+const reachesTo = (x: number): number => REACHES * Math.tanh(x / REACHES);
+const putRight = (
+	vx: number,
+	vy: number,
+	c: number,
+	s: number,
+	on: number,
+	handles: boolean,
+): void => {
+	const says = BEAR_SAYS;
+	const { lean, hips, twist } = SAYS_AT;
+	says[lean]! -= readOver(says[lean]!);
+	const z = says[hips]! - FILM_ANKLE;
+	const more = LONGER + (LONGER_GUARDING - LONGER) * Math.min(1, on);
+	let up = EITHER * readLow(0, z, LEG, more);
+	let all = EITHER;
+	for (const foot of [0, 1] as const) {
+		const { since, until } = STROLL_FEET[foot];
+		const w = smooth01(since / STOOD_IN) * smooth01(until / STOOD_IN);
+		if (w > 0) {
+			up += w * readLow(FEET_WIDE[foot]!, z, LEG, more);
+			all += w;
+		}
+	}
+	says[hips]! += up / all;
+	const pace = Math.hypot(vx, vy);
+	const straight =
+		(1 - Math.min(1, on)) *
+		straightOn(pace, pace > 0 ? (vx * c + vy * s) / pace : 0) *
+		(1 - HIS_OWN);
+	const apart =
+		reachesTo(STROLL_FEET[0].ahead) - reachesTo(STROLL_FEET[1].ahead);
+	says[twist]! += (swungRound(pace, apart) - says[twist]!) * straight;
+	for (const foot of [0, 1] as const) {
+		// (His left foot ahead takes his right arm with it.)
+		const goes = foot === 0 ? -apart : apart;
+		const ahead = swungAhead(pace, goes);
+		const bent = swungBent(pace, goes);
+		const n = foot === 0 ? "N" : "F";
+		const [sh, el, ab] = [
+			SAYS_AT[`sh${n}`],
+			SAYS_AT[`el${n}`],
+			SAYS_AT[`ab${n}`],
+		];
+		const put = (
+			arm: Float32Array,
+			sh: number,
+			el: number,
+			ab: number,
+			free: number,
+		) => {
+			arm[ab]! -= readOut(arm[ab]!) * free * (1 - on);
+			const w = straight * free;
+			arm[sh]! += (ahead - arm[sh]!) * w;
+			arm[el]! += (bent - arm[el]!) * w;
+			arm[ab]! += (ABDUCTED - arm[ab]!) * w;
+		};
+		put(says, sh, el, ab, 1);
+		if (handles) {
+			const o = foot * 4;
+			// (Not the arm that has the ball: that one is out at it, as it was.)
+			put(HANDLES_ARMS, o, o + 1, o + 2, HANDLES.free[foot]!);
+		}
+	}
+};
 // (The middle of a foot down, its ankle put down at (x, y) pointing `toes`, as
 // he has it now facing `yaw`: turned with him on its ball - into MID_FOOT.)
 const MID_FOOT: Pt = { x: 0, y: 0 };
@@ -17086,6 +17178,10 @@ const goingSays = (
 		const toes = toesOff(foot, yaw - NOW_STEPS[o + 2]!);
 		const now = offHim(NOW_STEPS[o]! - hereX, NOW_STEPS[o + 1]! - hereY, c, s);
 		const ahead = now[0];
+		FEET_WIDE[foot] = Math.hypot(
+			(ahead - shiftOn) / size,
+			(now[1] - shiftBy) / size + (foot === 0 ? HIP_OUT : -HIP_OUT),
+		);
 		tellFoot(
 			told,
 			foot,
@@ -17188,6 +17284,7 @@ const goingSays = (
 				doesMore(does, says, on * DOES_ON * hands, 0);
 			}
 		}
+		putRight(nowX, nowY, c, s, on, handles);
 	}
 	if (easy > 0) {
 		strolls(STROLL_FEET, FILM_ANKLE, (i) => styleUnit(pid, 150 + i), STROLL);

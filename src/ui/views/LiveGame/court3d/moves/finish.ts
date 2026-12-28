@@ -31,6 +31,7 @@ import {
 } from "../poses.ts";
 import type { V3 } from "../poses.ts";
 import { FIT, poseFrom, TYPICAL } from "./fit.ts";
+import { readBent, readOver } from "./reader.ts";
 
 export const FINISHES_URL = "/img/moves/finishes.bin?v=9";
 // (What a filmed one is: a dunk, a man running another down from behind to
@@ -186,7 +187,34 @@ export const packFinishes = (all: readonly Finish[]): Uint8Array => {
 	}
 	return out;
 };
-export const unpackFinishes = (bytes: Uint8Array): Finish[] => {
+// THE WAY IN, AND OUT OF IT. Those read whole have the reader's lean to them (see
+// reader.ts): put right on the floor, and gone by the time he is up in the air, where
+// he goes as he left it - most of those were filmed off the floor behind the rim, and
+// up there a man is upright on them as he is. (Over so long either side, seconds.)
+const UPRIGHT = 0.2;
+const AT_LEAN = SAYS.indexOf("lean");
+const LEGS_AT = (["N", "F"] as const).map(
+	(k) => [SAYS.indexOf(`hip${k}`), SAYS.indexOf(`knee${k}`)] as const,
+);
+const readRight = ({ whole, at, marks, fps, rows }: Finish): void => {
+	if (!whole) {
+		return;
+	}
+	for (const [k, i] of at.entries()) {
+		const off = Math.max(marks.off - i, i - marks.land) / fps / UPRIGHT;
+		const u = clamp(off);
+		const w = u * u * (3 - 2 * u);
+		const o = k * PER;
+		rows[o + AT_LEAN]! -= readOver(rows[o + AT_LEAN]!) * w;
+		for (const [hip, knee] of LEGS_AT) {
+			const less = readBent(rows[o + knee]!) * w;
+			rows[o + knee]! -= less;
+			rows[o + hip]! -= less / 2;
+		}
+	}
+};
+// (`asRead`: as they are in the file, nothing of that.)
+export const unpackFinishes = (bytes: Uint8Array, asRead = false): Finish[] => {
 	const len = new DataView(
 		bytes.buffer,
 		bytes.byteOffset,
@@ -214,6 +242,9 @@ export const unpackFinishes = (bytes: Uint8Array): Finish[] => {
 				o++;
 			}
 		}
+	}
+	if (!asRead) {
+		all.forEach(readRight);
 	}
 	return all;
 };
