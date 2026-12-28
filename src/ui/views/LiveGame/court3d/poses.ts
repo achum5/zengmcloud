@@ -18942,6 +18942,15 @@ const skeletons = new WeakMap<Posed, { b: Body; sk: Skeleton }>();
 const SKELETONS_KEPT = 512;
 const madeLast: Posed[] = [];
 let madeAt = 0;
+const keepMade = (b: Body, q: Posed, sk: Skeleton): void => {
+	const oldest = madeLast[madeAt];
+	if (oldest) {
+		skeletons.delete(oldest);
+	}
+	madeLast[madeAt] = q;
+	madeAt = (madeAt + 1) % SKELETONS_KEPT;
+	skeletons.set(q, { b, sk });
+};
 export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	const was = skeletons.get(q0);
 	if (was && was.b === b) {
@@ -18950,14 +18959,17 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	const q = waistWithin(q0);
 	const sk0 = withinJoints(b, q, skeletonOf(b, q));
 	const sk = q0.holdOn ? holding(b, sk0, q0.holdOn) : sk0;
-	const oldest = madeLast[madeAt];
-	if (oldest) {
-		skeletons.delete(oldest);
-	}
-	madeLast[madeAt] = q0;
-	madeAt = (madeAt + 1) % SKELETONS_KEPT;
-	skeletons.set(q0, { b, sk });
+	keepMade(b, q0, sk);
 	return sk;
+};
+// Him with his hands on a man as well, nothing else of him any other way: what is
+// made of him already is not made over, only his arms.
+export const holdingToo = (b: Body, q0: Posed, on: HoldOn): Posed => {
+	const q = { ...q0, holdOn: on };
+	if (!q0.holdOn) {
+		keepMade(b, q, holding(b, skeleton(b, q0), on));
+	}
+	return q;
 };
 // How far his head is bowed (to 1) or tipped back (to -1) for his face: as
 // far as his neck has it - and, bowing it, as far over as all of him is with
@@ -19070,17 +19082,20 @@ const footLies = (
 	const dF = tip.f - e.f;
 	const dS = tip.s - e.s;
 	const dU = tip.u - e.u;
-	const foot = Math.hypot(dF, dS, dU);
-	const wF = m.f - e.f;
-	const wS = m.s - e.s;
-	const wU = m.u - e.u;
 	const clear = tip.u - floor - b.ankleR;
 	const heel = e.u - floor - b.ankleH;
 	const leaves = SOLE_LEAVES * b.H;
 	const low = Math.min(clear, heel);
-	if (low >= leaves || foot < 1e-6) {
+	if (low >= leaves) {
 		return;
 	}
+	const foot = Math.hypot(dF, dS, dU);
+	if (foot < 1e-6) {
+		return;
+	}
+	const wF = m.f - e.f;
+	const wS = m.s - e.s;
+	const wU = m.u - e.u;
 	// (Which way the top of his foot faces: his shin's, square to his foot.)
 	const wd = (wF * dF + wS * dS + wU * dU) / (foot * foot);
 	const nF = wF - dF * wd;

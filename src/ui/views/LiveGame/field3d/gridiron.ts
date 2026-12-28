@@ -21,7 +21,16 @@ import { withDrink } from "./gridironDrink.ts";
 import { helmetOff, withHelmet } from "./gridironHeld.ts";
 import { BALL, TEE_H } from "./gridironSolids.ts";
 import type { FieldGear, FieldKit } from "./kit.ts";
-import { CHOPS, gripsOf, moveKind, type Move, poseOfMove } from "./poses.ts";
+import type { BallHold } from "./director.ts";
+import {
+	CHOPS,
+	gripsOf,
+	moveKind,
+	type Move,
+	poseOfMove,
+	tuckBent,
+} from "./poses.ts";
+import { BALL_LEN } from "./sculpt.ts";
 import {
 	ballOfMan,
 	type BlockStep,
@@ -142,6 +151,47 @@ const planted = (st: FieldPlayerState, body: Body, q: Posed): Posed => {
 	return { ...q, feetAt: [foot(sk.legR), foot(sk.legL)] };
 };
 
+// THE BALL TUCKED AWAY, as a real body has it: his upper arm down by his ribs, his
+// forearm along under the ball and in across him, his fingers over its nose. So
+// much further round than his pose for it has them (degrees), that being all the
+// figures drawn without hands have use for; and the ball so much further on along
+// his forearm (of its length), into his hand.
+const TUCKED = { sh: -23, el: 4, ab: -14, wr: 26 };
+const INTO_HAND = 0.18;
+const IN_ARM = {
+	R: new Set<BallHold | undefined>(["carry", "cover"]),
+	L: new Set<BallHold | undefined>(["carryL", "coverL"]),
+};
+// (How much it is, under that arm of his: a little at a time, from one way of
+// having it to another.)
+const tuckedIn = (st: FieldPlayerState, arm: "R" | "L"): number => {
+	if (tuckBent(st.arms?.move)) {
+		return 0;
+	}
+	const was = st.from?.w ?? 0;
+	return (
+		(IN_ARM[arm].has(st.ball) ? 1 - was : 0) +
+		(IN_ARM[arm].has(st.from?.ball) ? was : 0)
+	);
+};
+const withTuck = (st: FieldPlayerState, q: Posed): Posed => {
+	const r = tuckedIn(st, "R");
+	const l = tuckedIn(st, "L");
+	return r > 0 || l > 0
+		? {
+				...q,
+				shN: q.shN + TUCKED.sh * r,
+				elN: q.elN + TUCKED.el * r,
+				abN: q.abN + TUCKED.ab * r,
+				wrN: q.wrN + TUCKED.wr * r,
+				shF: q.shF + TUCKED.sh * l,
+				elF: q.elF + TUCKED.el * l,
+				abF: q.abF + TUCKED.ab * l,
+				wrF: q.wrF + TUCKED.wr * l,
+			}
+		: q;
+};
+
 // HIS HANDS as what he is doing has them (see poses.ts gripsOf): fists on the
 // run, open to block and to catch, loose stood about - and round what they have
 // in them, a pole, a bottle, a camera, their fingers closed on it.
@@ -170,7 +220,10 @@ const handsOf = (
 	);
 	const round = ROUND_IT[st.arms?.move ?? st.move] ?? ROUND_IT[st.move];
 	const [a, b] = round && st.mirrored ? [round[1], round[0]] : (round ?? []);
-	return [a ? "hook" : right, b || offHead?.hand ? "hook" : left];
+	return [
+		a || tuckedIn(st, "R") > 0.5 ? "hook" : right,
+		b || offHead?.hand || tuckedIn(st, "L") > 0.5 ? "hook" : left,
+	];
 };
 
 // He as the engine has him: where he is, which way he faces, and his pose as
@@ -183,7 +236,7 @@ export const gridironState = (
 	const posed = planted(
 		st,
 		body,
-		withDrink(st, withHelmet(st, poseOf(st), body), body),
+		withDrink(st, withHelmet(st, withTuck(st, poseOf(st)), body), body),
 	);
 	const offHead = helmetOff(st, posed, body, z);
 	return {
@@ -237,6 +290,10 @@ export const gridironBall = (
 		const man = st.ball && !st.unseen ? men.get(st.id) : undefined;
 		const held = man && ballOfMan(st, man.body, man.st.posed!);
 		if (held) {
+			const on = (tuckedIn(st, "R") + tuckedIn(st, "L")) * INTO_HAND * BALL_LEN;
+			held.at.f += held.axis.f * on;
+			held.at.s += held.axis.s * on;
+			held.at.u += held.axis.u * on;
 			const at = bodyPoint(man.st, held.at);
 			const way = (v: typeof held.axis): Pt3 => {
 				const p = bodyPoint(man.st, {

@@ -14,6 +14,7 @@ export const FRAME_MS = 1000 / HZ;
 // is (frames).
 export const PAST = 8;
 const TOLD_EACH = 9;
+const TOLD_CLOSE = 2;
 const NEW = FRAMES - PAST;
 // Feet, hips over it, where nothing is said of it: see tools/court3d-mover.
 const OFF = 0.5;
@@ -31,6 +32,8 @@ export type Reach = {
 	t: number;
 	at: readonly [number, number, number];
 	left: boolean;
+	// Both hands to it, and there is how his wrists are, the middle of them.
+	both?: true;
 };
 export type Says = {
 	spot: (t: number) => readonly [number, number];
@@ -47,6 +50,10 @@ export type Says = {
 	// Where a hand of his (his wrist) is to be, and when: the next of those from
 	// `t0` on, before `t1`.
 	reach?: (t0: number, t1: number) => Reach | undefined;
+	// Whether where he is, and which way he faces, is told him closer together
+	// then (TOLD_CLOSE): he is round, or off another way, before the next time he
+	// would be told.
+	close?: (t: number) => boolean;
 	// How much he has to keep to his very place then, somebody else being as near
 	// as that to him (0 to 1).
 	near?: (t: number) => number;
@@ -218,14 +225,19 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 	const inY = (x: number, y: number) => (y - r0[1]) * cos - (x - r0[0]) * sin;
 	const at = [0, PAST / 2, PAST - 1];
 	const end = Math.min(last, n - 1);
-	for (let t = PAST + 3; t < end - 3; t++) {
-		if ((a + t) % TOLD_EACH === 0) {
+	const ms = (t: number) => st.t0 + (a + t) * FRAME_MS;
+	for (let t = PAST + 1; t < end - 1; t++) {
+		if (
+			((a + t) % TOLD_EACH === 0 && t >= PAST + 3 && t < end - 3) ||
+			// (Right up to either end of the window: half round already, he has to be
+			// told which way on.)
+			((a + t) % TOLD_CLOSE === 0 && says.close?.(ms(t)))
+		) {
 			at.push(t);
 		}
 	}
 	at.push(...(last < n ? [last, n - 1 - PAST / 2, n - 1] : [n - 1]));
 	const xy = new Float64Array(at.length * 2);
-	const ms = (t: number) => st.t0 + (a + t) * FRAME_MS;
 	let side = 0;
 	for (const [i, t] of at.entries()) {
 		const [x, y] = known(t)
@@ -325,7 +337,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			C[c + 2] = dy;
 			C[c + 3] = rz - REACH_UP;
 			C[c + 4] = Math.max(-2, Math.min(2, (reach.t - ms(t)) / 1000));
-			C[c + 5] = reach.left ? -1 : 1;
+			C[c + 5] = reach.both ? 0 : reach.left ? -1 : 1;
 			C[c + 6] = Math.max(
 				0,
 				1 - Math.abs(reach.t - ms(t)) / FRAME_MS / REACH_WIDE,
