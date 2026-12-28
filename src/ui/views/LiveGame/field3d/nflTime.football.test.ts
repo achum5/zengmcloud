@@ -213,3 +213,85 @@ describe("plays on the NFL's own time", () => {
 		assert.isAbove(down, 500);
 	});
 });
+
+describe("a loose ball in the new 3D", () => {
+	let games: {
+		was: FieldTimeline;
+		now: FieldTimeline;
+		picked: (play: Play) => Set<number>;
+	}[];
+
+	beforeAll(async () => {
+		// (Seven fumbles a game: a league's own have hardly one in four.)
+		games = (await simGames([301, 302], { fumbleFactor: 25 })).map((g) => {
+			const input = { events: g.events, players: g.roster, gid: 0 };
+			const now = compileField({ ...input, nfl: true });
+			return {
+				was: compileField(input),
+				now,
+				picked: (play: Play) => {
+					const next = now.plays[now.plays.indexOf(play) + 1];
+					return new Set(
+						g.events
+							.slice(play.i, next?.i)
+							.filter((e) => e.type === "stat" && e.s === "defFmbRec")
+							.map((e) => e.pid),
+					);
+				},
+			};
+		});
+	}, 60_000);
+
+	// When it comes out of a man's hands, and who has it next - who the sim
+	// says picked it up.
+	const spells = ({ now, picked }: (typeof games)[number]) =>
+		now.plays.flatMap((play) =>
+			play.kind === "run" || play.kind === "pass"
+				? play.ball.flatMap((b, k) => {
+						const has = play.ball.slice(k).find((x) => x.kind === "held");
+						return b.kind === "fly" &&
+							!b.spiral &&
+							!b.down &&
+							play.ball[k - 1]?.kind === "held" &&
+							has?.kind === "held" &&
+							picked(play).has(has.pid)
+							? [{ play, t0: b.t0, t1: has.t0, pid: has.pid }]
+							: [];
+					})
+				: [],
+		);
+
+	test("somebody has it as soon as an NFL man has", () => {
+		const all = games.flatMap(spells);
+		assert.isAbove(all.length, 5);
+		// (The NFL's: 1.4 s, half of them between 0.9 and 1.8.)
+		assert.closeTo(median(all.map((s) => (s.t1 - s.t0) / 1000)), 1.4, 0.5);
+	});
+
+	test("the same man has it as the sim says, and he is there", () => {
+		for (const game of games) {
+			const { was, now } = game;
+			now.plays.forEach((play, k) => {
+				assert.equal(holder(play), holder(was.plays[k]!), `on ${play.i}`);
+			});
+			for (const { play, t1, pid } of spells(game)) {
+				const m = momentAt(now, t1 + 1);
+				const man = m.players.find((q) => q.id === pid)!;
+				assert.isBelow(dist(man, m.focus!), 5, `on ${play.i}`);
+			}
+		}
+	});
+
+	test("men go down after it instead of standing round it", () => {
+		const all = games.flatMap(spells);
+		const DOWN = ["smother", "smothered", "lunge", "pile", "dive", "fallOn"];
+		const dove = all.filter(({ play, t0, t1 }) =>
+			play.parts.some((p) =>
+				p.legs.some(
+					(l) => DOWN.includes(l.move) && l.t1 > t0 && l.t0 < t1 + 600,
+				),
+			),
+		);
+		assert.isAbove(dove.length, all.length / 2);
+	});
+});

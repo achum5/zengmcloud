@@ -44,10 +44,10 @@ const SLIGHT = 0.02;
 const LIE_BACK = 0.6;
 const LIE_HEAD = 3;
 const LIE_APART = 1.3;
-const ON_FRONT = new Set<Move>(["prone", "hurtProne"]);
+const ON_FRONT = new Set<Move>(["prone", "smothered", "hurtProne"]);
 const ON_BACK = new Set<Move>(["supine", "hurt"]);
 // (Or on his way down, from this far through it.)
-const FALLING_FRONT = new Set<Move>(["tackled", "dive"]);
+const FALLING_FRONT = new Set<Move>(["tackled", "dive", "smother"]);
 const FALLING_BACK = new Set<Move>(["tackledBack"]);
 const DOWN_FROM = 0.6;
 // The ball after the whistle - held out in a man's hands, tossed down,
@@ -103,6 +103,8 @@ const TOUCH = new Set<Move>([
 	"tackled",
 	"tackledBack",
 	"dive",
+	"smother",
+	"smothered",
 	"prone",
 	"supine",
 	"getUp",

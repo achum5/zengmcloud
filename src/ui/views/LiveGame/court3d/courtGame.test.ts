@@ -228,8 +228,23 @@ describe("the game as the court has it", () => {
 		game.turn();
 		assert.strictEqual(game.nextTl, sofar[1]);
 		assert.strictEqual(game.live.timeline, first);
+		// (And one more in by the time what comes next is being worked out on
+		// that: after it, not instead of it.)
+		game.nextHeld = game.nextTl;
+		say({ k: "staged", tl: sofar[2] });
+		game.turn();
+		assert.strictEqual(game.nextTl, sofar[1]);
+		assert.deepEqual(
+			game.nextPlan,
+			planKeyPlays(sofar[1]!, events, keyPlays.settings, {
+				rate: 1,
+				numPeriods: 4,
+				gid: 3,
+			}),
+		);
 		game.nextTl = undefined;
 		game.onTl(sofar[1]!);
+		assert.strictEqual(game.nextTl, sofar[2]);
 		game.turn();
 		assert.strictEqual(game.live.timeline, sofar[1]);
 		assert.isFalse(play.current.snapCam);

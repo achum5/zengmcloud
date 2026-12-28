@@ -189,6 +189,8 @@ const DOWN = new Set<Move>([
 	"tackled",
 	"tackledBack",
 	"dive",
+	"smother",
+	"smothered",
 	"diveCatch",
 	"prone",
 	"supine",

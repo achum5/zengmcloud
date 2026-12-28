@@ -149,6 +149,9 @@ export type Acted = {
 	qbRue?: { pid: number; t0: number; t1: number };
 	// Where the man with it went out of bounds.
 	out?: Pt;
+	// The ball loose on the turf, each time: from when until somebody has it
+	// (told only on the NFL's time: see ActInput.nfl).
+	loose?: { t0: number; t1: number }[];
 };
 
 // Where a carry ends: the spot, how far downfield, a score - or over a
@@ -4171,6 +4174,8 @@ const IN_HANDS = new Set<Move>([
 	"basket",
 	"leapCatch",
 	"diveCatch",
+	"smother",
+	"smothered",
 	"toeTap",
 	"scoop",
 	"back",
@@ -4272,6 +4277,8 @@ const OVER_FROM = 0.06;
 const OVER_MOST = 4;
 const OVER_NOT = new Set<Move>([
 	"dive",
+	"smother",
+	"smothered",
 	"prone",
 	"supine",
 	"tackled",
@@ -5995,8 +6002,12 @@ const FALL_ON_FT = 4;
 // (And no nearer him than he can go down on it from, plus this - feet.)
 const FALL_ON_ROOM = 0.5;
 // (Where he comes down, facing `yaw`, for it to be in that hand.)
-const fallOn = (at: Pt, yaw: number): Pt => {
-	const h = PRONE_HANDS;
+const SMOTHER_HANDS = heldBall(
+	footballBody(),
+	poseOfMove("smothered", 0),
+	"hands",
+).at;
+const fallOn = (at: Pt, yaw: number, h = PRONE_HANDS): Pt => {
 	const c = Math.cos(yaw);
 	const s = Math.sin(yaw);
 	return { x: at.x - h.f * c - h.s * s, y: at.y - h.f * s + h.s * c };
@@ -6490,6 +6501,86 @@ const GATHER_DOWN_CLEAR = 2.5;
 const GATHER_DOWN_STAY_MS = 800;
 const GATHER_LEAST_MS = 400;
 const GATHER_FALLEN_MS = 1400;
+// A LOOSE BALL AS THE NFL'S ARE (the new 3D: see ActInput.nfl) - off the
+// league's own tracking of 31 of them, a week of it (see
+// tools/field3d-tape/looseBalls.py). It is on the turf this long, ms: one in
+// ten of them less than the first of these, a quarter less than the next,
+// half, three quarters, nine in ten - and the man who comes up with it was
+// on his way in to it already when it came out, ten feet off as often as not:
+// so he leaves what he was doing for the man with the ball that much sooner
+// (see bring) - no sooner than BRING_EARLY_MS before it comes out, or
+// BRING_AFTER_MS after the snap - at BRING_PACE of his top speed.
+const LOOSE_MS = [600, 900, 1350, 1800, 2300];
+const LOOSE_AT = [0.1, 0.25, 0.5, 0.75, 0.9];
+const BRING_EARLY_MS = 2600;
+const BRING_AFTER_MS = 900;
+const BRING_PACE = 0.85;
+const BRING_TURN_MS = 350;
+const BRING_STEP_MS = 50;
+// Where it ends up across the field, tried this far either side of where he
+// would have it (feet): the first of them he is to at least this much sooner
+// (ms) than anybody else - or the one with the least of it for the rest.
+const LOOSE_ACROSS = [0, 3, -3, 6, -6, 9, -9, 12, -12];
+const LOOSE_FIRST_MS = 150;
+// (That side of it no further than this much of what a ball of the old field
+// goes; and no quicker there than this, all told, ft/s.)
+const LOOSE_ASIDE = 0.55;
+const LOOSE_FPS = 10;
+// (Knocked on by a man who can be at it this long before he is, ms.)
+const LOOSE_BAT_MS = 450;
+// EVERYBODY ELSE GOES FOR IT: this long after it is out (ms, and up to this
+// much more). Who can be on it no later than LOOSE_DIVE_MS after the man who
+// has it is, off his feet at it, LOOSE_DIVERS of them at the most (the other
+// side's first); the next, up to LOOSE_HEAP of them, no later than
+// LOOSE_HEAP_MS after, down onto the heap of them (see pileUp).
+const LOOSE_REACT_MS = 80;
+const LOOSE_REACT_SPREAD = 220;
+const LOOSE_DIVERS = 2;
+const LOOSE_DIVE_MS = 350;
+const LOOSE_DIVE_GAP_MS = 130;
+const LOOSE_HEAP = 3;
+const LOOSE_HEAP_MS = 1100;
+// (Off his feet from this far short of where he lands, feet; and run in at
+// it to this far short of it, till he goes down on the heap.)
+const LOOSE_DIVE_FT = 4.5;
+const LOOSE_HEAP_FT = 5;
+// And the rest of them in toward it, still going when somebody has it: from
+// so far off, this much of the way left between them and it a second after
+// (and up to so much either side of that) - no nearer it than LOOSE_NEAR_FT -
+// at no less than LOOSE_JOG ft/s, no more than this much of his top speed.
+const LOOSE_LEFT: readonly (readonly [number, number])[] = [
+	[0, 1],
+	[8, 0.75],
+	[15, 0.64],
+	[25, 0.48],
+	[35, 0.65],
+	[50, 0.72],
+	[75, 0.86],
+	[110, 0.95],
+];
+const LOOSE_LEFT_SPREAD = 0.25;
+const LOOSE_NEAR_FT = 5.5;
+const LOOSE_JOG = 7.5;
+const LOOSE_PACE = 0.75;
+// (Round it no further than this, radians, as he goes.)
+const LOOSE_ROUND = 1.8;
+// (The ball, off each bounce of it, at this much of the pace along the ground
+// it came down at.)
+const HOP_DRAG = 0.7;
+const LOOSE_AFTER_MS = [900, 700] as const;
+// (So far through `at`, what `by` is there: straight from one to the next.)
+const between = (
+	x: number,
+	at: readonly number[],
+	by: readonly number[],
+): number => {
+	const k = at.findIndex((q) => q >= x);
+	if (k <= 0) {
+		return k === 0 ? by[0]! : by.at(-1)!;
+	}
+	const u = (x - at[k - 1]!) / (at[k]! - at[k - 1]!);
+	return by[k - 1]! + (by[k]! - by[k - 1]!) * u;
+};
 // Up off the turf with the play still going (see upAgain): back in after it
 // a beat after he is up (ms, soonest and latest - see countOf), at this
 // much of his top speed, to round where it ends up this far off (feet, and
@@ -6570,7 +6661,14 @@ const BAT_SQUIRT_FPS = 9;
 const BAT_ROLL_MS = [600, 90, 1200] as const;
 // Down on the turf, the length of him along the way he faces - or, on his
 // back, the other way.
-const LIE_FACING = new Set<Move>(["prone", "dive", "tackled", "hurtProne"]);
+const LIE_FACING = new Set<Move>([
+	"prone",
+	"dive",
+	"smother",
+	"smothered",
+	"tackled",
+	"hurtProne",
+]);
 const LIE_BACKWARD = new Set<Move>([
 	"supine",
 	"tackledBack",
@@ -6583,6 +6681,8 @@ const DOWN = new Set<Move>([
 	"tackled",
 	"tackledBack",
 	"dive",
+	"smother",
+	"smothered",
 	"prone",
 	"supine",
 	"getUp",
@@ -6630,7 +6730,13 @@ const DOWN_ACROSS_FPS = 10;
 const DOWN_PINCH = 1.5;
 // (And no quicker than this on his way for it, all told, ft/s.)
 const DOWN_TOP_FPS = 31;
-const DOWN_ON = new Set<Move>(["prone", "hurtProne", "supine", "hurt"]);
+const DOWN_ON = new Set<Move>([
+	"prone",
+	"smothered",
+	"hurtProne",
+	"supine",
+	"hurt",
+]);
 // (Down there on the turf, the length of his legs behind his hips too,
 // feet - not stood on - till he is getting up.)
 const DOWN_LEGS = 3.2;
@@ -7023,6 +7129,8 @@ class Action {
 	// one.
 	until = 0;
 	outAt?: Pt;
+	// (See Acted.loose.)
+	readonly looseFor: { t0: number; t1: number }[] = [];
 	// The stats said of what is being acted out: those of its lines from
 	// just after `lo` through `hi` - the play up to the first time the ball
 	// is out, then each recovery in turn.
@@ -7507,6 +7615,7 @@ class Action {
 			...(this.party && this.until > 0 ? { party: this.party } : {}),
 			...(this.qbRue ? { qbRue: this.qbRue } : {}),
 			...(this.outAt ? { out: this.outAt } : {}),
+			...(this.looseFor.length > 0 ? { loose: this.looseFor } : {}),
 		};
 	}
 
@@ -14062,11 +14171,15 @@ class Action {
 	// who put him down, one after another, onto their knees over the heap -
 	// and off it again from the top, the last in the first up, the men under
 	// it then, him the last of them.
-	pileUp(carrier: Actor, at: Pt, t: number, most: number) {
+	// (`who`: on a loose ball, these men, whatever they play.)
+	pileUp(carrier: Actor, at: Pt, t: number, most: number, who?: Actor[]) {
 		const r = this.r;
 		const near = this.men
 			.filter(
-				(m) => m !== carrier && !this.done.has(m.pid) && PILERS.has(m.role),
+				(m) =>
+					m !== carrier &&
+					!this.done.has(m.pid) &&
+					(who ? who.includes(m) : PILERS.has(m.role)),
 			)
 			.map((m) => ({ m, from: m.posAt(t) }))
 			.filter((x) => dist(x.from, at) < PILE_NEAR)
@@ -17524,6 +17637,12 @@ class Action {
 		) {
 			hitters = [forcer, ...hitters.filter((m) => m !== forcer)].slice(0, 2);
 		}
+		const looseMs = this.input.nfl
+			? between(this.r(), LOOSE_AT, LOOSE_MS)
+			: undefined;
+		if (looseMs !== undefined && rec && rec !== carrier) {
+			this.bring(rec, carrier, pt, t, looseMs);
+		}
 		this.tackle(
 			carrier,
 			hitters,
@@ -17538,7 +17657,233 @@ class Action {
 			hitters,
 			carrier,
 		);
-		this.loose(fumI, recI, rec, carrier, t + POP_MS);
+		this.loose(fumI, recI, rec, carrier, t + POP_MS, looseMs);
+	}
+
+	// The man who will come up with the ball, on his way to it as it comes
+	// out (at `pt`, at t): off what he was doing for the man who has it, as
+	// late as gets him to it `ms` after.
+	bring(m: Actor, carrier: Actor, pt: Pt, t: number, ms: number) {
+		const { snap } = this.input;
+		if (this.done.has(m.pid)) {
+			return;
+		}
+		const least = Math.max(t - BRING_EARLY_MS, snap + BRING_AFTER_MS);
+		const spare = (c: number) =>
+			t +
+			ms -
+			c -
+			BRING_TURN_MS -
+			rampedMs(
+				Math.max(0, dist(m.posAt(c), pt) - FALL_ON_FT),
+				m.top * BRING_PACE,
+				0,
+			);
+		// (Not out of the middle of something: off his feet, down, a jump.)
+		const free = (c: number) => {
+			const l = legAt(m, c);
+			return !DOWN.has(l.move) && moveKind(l.move) !== "act";
+		};
+		let from: number | undefined;
+		let most = -Infinity;
+		for (let c = t; c >= least; c -= BRING_STEP_MS) {
+			if (!free(c)) {
+				continue;
+			}
+			const s = spare(c);
+			if (s >= 0) {
+				from = c;
+				break;
+			}
+			if (s > most) {
+				most = s;
+				from = c;
+			}
+		}
+		if (from === undefined || from >= t - 2 * BRING_STEP_MS) {
+			return;
+		}
+		m.cut(from);
+		m.hold(from);
+		this.pursue([m], pt, t, [], carrier);
+	}
+
+	// When `m` could be to `q`, less the last `short` feet of it, off for it
+	// from what he is doing at `since` - up off the turf first, if he is down.
+	soonestTo(m: Actor, q: Pt, since: number, short: number): number {
+		let from = since;
+		for (const l of m.legs) {
+			if (l.t1 > from && l.t0 <= from + 1 && DOWN.has(l.move)) {
+				from = l.t1;
+			}
+		}
+		const was = m.posAt(from);
+		const l = m.legs.findLast((x) => x.t0 < from && x.t1 > x.t0);
+		const plant = l ? plantOn(l, was, q) : { T: 0, on: 0, ve: 0 };
+		const v = l ? legPace(l) : 0;
+		const v0 =
+			l && RAMPS.has(l.move) && v > 0 ? (paceOn(l, was, q) * plant.ve) / v : 0;
+		return (
+			from +
+			plant.T * 1000 +
+			rampedMs(
+				Math.max(0, dist(was, q) + plant.on - short),
+				m.top * FLAT_OUT,
+				v0,
+				v0 > 0 ? RAMP_ACCEL : RELEASE_ACCEL,
+			)
+		);
+	}
+
+	// Everybody but `rec` (and the man it came off) after a loose ball, out at
+	// t, that `rec` has at `takeT` where it is by then, `at` (see LOOSE_MS):
+	// the soonest to it off their feet for it, the next down onto the heap of
+	// them, if there is one (`heap`), and the rest in toward it. Those in on
+	// the heap or off their feet for it.
+	allAfterIt(
+		men: Actor[],
+		rec: Actor,
+		at: Pt,
+		t: number,
+		takeT: number,
+		heap: boolean,
+		first: Actor[],
+	): { divers: Actor[]; near: Actor[] } {
+		const r = this.r;
+		const off = men
+			.filter((m) => !this.done.has(m.pid) && m.t < takeT + LOOSE_HEAP_MS)
+			.map((m) => {
+				const since = t + LOOSE_REACT_MS + r() * LOOSE_REACT_SPREAD;
+				return { m, since, on: this.soonestTo(m, at, since, LOOSE_DIVE_FT) };
+			});
+		// (Those the sim says touched him down, first; the other side's before
+		// his own.)
+		const by = (x: (typeof off)[number]) =>
+			first.includes(x.m)
+				? -Infinity
+				: x.on + (x.m.team === rec.team ? 250 : 0);
+		off.sort((x, y) => by(x) - by(y));
+		const divers = heap
+			? off
+					.filter((x) => x.on + 250 <= takeT + LOOSE_DIVE_MS)
+					.slice(0, LOOSE_DIVERS)
+			: [];
+		const heaped = heap
+			? off
+					.filter(
+						(x) => !divers.includes(x) && x.on <= takeT + LOOSE_HEAP_MS - 200,
+					)
+					.slice(0, LOOSE_HEAP)
+			: [];
+		// (Each down in a place of his own by it - from the side he comes in
+		// from, as near as there is room.)
+		const lies = [rec.at];
+		divers.forEach((x, k) => {
+			const { m, since } = x;
+			m.cut(since);
+			m.carryOn(since);
+			const hit = Math.max(
+				x.on + 300,
+				takeT + LOOSE_DIVE_GAP_MS * (k + 0.5) + r() * 80,
+			);
+			const came = Math.atan2(m.at.y - at.y, m.at.x - at.x);
+			const spot = (a: number) => ({
+				x: at.x + Math.cos(a) * BAT_HANDS.f * 0.8,
+				y: at.y + Math.sin(a) * BAT_HANDS.f * 0.8,
+			});
+			const room = (a: number) =>
+				Math.min(...lies.map((p) => dist(p, spot(a))));
+			const turns = PILE_ON_ROUND.map((d) => came + d);
+			const a =
+				turns.find((q) => room(q) >= PILE_ON_APART) ??
+				turns.reduce((p, q) => (room(q) > room(p) ? q : p));
+			const lands = spot(a);
+			lies.push(lands);
+			const inward = a + Math.PI;
+			const back = Math.min(LOOSE_DIVE_FT, dist(m.at, lands));
+			const short = {
+				x: lands.x + Math.cos(a) * back,
+				y: lands.y + Math.sin(a) * back,
+			};
+			m.plantFor(short);
+			if (dist(m.at, short) > TURN_IN_FT) {
+				m.chase(short, hit - 300, m.top * FLAT_OUT, "sprint");
+			}
+			m.lunge("dive", Math.max(hit, m.t + 200), inward, lands, true);
+			m.last.arms = "grabAt";
+			m.hold(m.t + 1300 + r() * 400, "prone");
+			m.last.arms = "grabbed";
+			m.act("getUp", m.t + GET_UP_MS);
+			this.done.add(m.pid);
+		});
+		for (const x of off) {
+			if (divers.includes(x)) {
+				continue;
+			}
+			const { m, since } = x;
+			const on = Math.max(m.t, since);
+			m.cut(since);
+			m.carryOn(on);
+			const far = dist(m.at, at);
+			const way = Math.atan2(m.at.y - at.y, m.at.x - at.x);
+			if (heaped.includes(x)) {
+				// (On his way in still as he has it: down on them off that.)
+				const to = {
+					x: at.x + Math.cos(way) * LOOSE_HEAP_FT,
+					y: at.y + Math.sin(way) * LOOSE_HEAP_FT,
+				};
+				if (far > LOOSE_HEAP_FT + 0.5) {
+					m.plantFor(to);
+					m.chaseUp(to, Math.max(takeT + 250, x.on), m.top * FLAT_OUT);
+				}
+				continue;
+			}
+			const until = takeT + LOOSE_AFTER_MS[0] + r() * LOOSE_AFTER_MS[1];
+			const left = between(
+				far,
+				LOOSE_LEFT.map((q) => q[0]),
+				LOOSE_LEFT.map((q) => q[1]),
+			);
+			const ring = Math.min(
+				far,
+				Math.max(
+					LOOSE_NEAR_FT + r() * 3,
+					far * clamp(left + (r() + r() - 1) * LOOSE_LEFT_SPREAD * 1.6, 0.2, 1),
+				),
+			);
+			const secs = Math.max(0.1, (until - m.t) / 1000);
+			const pace = clamp((far - ring) / secs, LOOSE_JOG, m.top * LOOSE_PACE);
+			// (Near it already: round it, looking for a way in - not stood.)
+			const side = r() < 0.5 ? -1 : 1;
+			let turn = (r() - 0.5) * GATHER_TURN;
+			const spot = (q: number) => ({
+				x: at.x + Math.cos(way + q) * ring,
+				y: at.y + Math.sin(way + q) * ring,
+			});
+			const goes = LOOSE_JOG * secs;
+			for (let q = 0.1; q <= LOOSE_ROUND; q += 0.1) {
+				if (dist(m.at, spot(turn)) >= goes) {
+					break;
+				}
+				turn = side * q;
+			}
+			const to = spot(turn);
+			const there = m.t + (dist(m.at, to) / pace) * 1000 + 200;
+			if (!heap && there > takeT) {
+				// (Picked up and gone with: after him from there.)
+				if (m.t < takeT) {
+					m.chaseUp(to, takeT, pace);
+				}
+				continue;
+			}
+			m.plantFor(to);
+			m.chaseUp(to, Math.min(until, there), pace);
+			m.easeOff(EASE_OFF_FT, at);
+		}
+		return {
+			divers: divers.map((x) => x.m),
+			near: heaped.map((x) => x.m),
+		};
 	}
 
 	// The ball loose from the man who had it, at t: off the turf, and the
@@ -17554,6 +17899,8 @@ class Action {
 		rec: Actor | undefined,
 		from: Actor,
 		t: number,
+		// On the turf this long, as the NFL's are (see LOOSE_MS).
+		looseMs?: number,
 	) {
 		const r = this.r;
 		const pt = from.posAt(t);
@@ -17593,6 +17940,9 @@ class Action {
 		if (rec) {
 			a += clamp((this.of(rec.posAt(t)).a - a) * 0.5, -15, 15);
 		}
+		if (looseMs !== undefined) {
+			a = spot.a + (a - spot.a) * LOOSE_ASIDE;
+		}
 		a = clamp(a, this.bounds.left + 3, this.bounds.right - 3);
 		const restD = !scoop
 			? endD
@@ -17615,10 +17965,37 @@ class Action {
 				);
 			}
 		}
+		// (As the NFL's: bounced somewhere he is first to, if there is one -
+		// see LOOSE_ACROSS.)
+		if (looseMs !== undefined && rec) {
+			const rest = this.men.filter(
+				(m) => m !== rec && m !== from && !DOWN.has(legAt(m, t + 200).move),
+			);
+			const late = (at: number) => {
+				const q = this.w({ d: restD, a: at });
+				const his = this.soonestTo(rec, q, t + 150, FALL_ON_FT);
+				const theirs = Math.min(
+					Infinity,
+					...rest.map((m) => this.soonestTo(m, q, t + 150, FALL_ON_FT)),
+				);
+				return (
+					Math.max(0, his + LOOSE_FIRST_MS - theirs) +
+					Math.max(0, his - t - looseMs)
+				);
+			};
+			const all = LOOSE_ACROSS.map((x) =>
+				clamp(a + x, this.bounds.left + 3, this.bounds.right - 3),
+			).map((at) => ({ at, late: late(at) }));
+			a = (all.find((q) => q.late === 0) ??
+				all.reduce((p, q) => (q.late < p.late - 50 ? q : p)))!.at;
+		}
 		const restPt = this.w({ d: restD, a });
 		// (Loose long enough to be called loose before anyone has it - the
 		// line before it said just before.)
-		const restT = t + clamp((dist(pt, restPt) / 15) * 1000, 600, 1500);
+		const restT =
+			looseMs === undefined
+				? t + clamp((dist(pt, restPt) / 15) * 1000, 600, 1500)
+				: t + clamp((dist(pt, restPt) / LOOSE_FPS) * 1000, 450, looseMs);
 		const others = this.men.filter((m) => m !== rec);
 		if (!rec) {
 			this.hops({ ...pt, z: 3 }, { ...restPt, z: 0 }, t, restT);
@@ -17690,18 +18067,33 @@ class Action {
 								1000
 							: 0),
 				)
-			: Math.max(restT + 100, reach + 350);
-		this.gather(
-			others.filter((m) => m !== from),
-			restPt,
-			t,
-			scoop ? takeT : takeT + GATHER_FALLEN_MS,
-		);
+			: Math.max(restT + (looseMs === undefined ? 100 : 0), reach + 350);
+		if (looseMs === undefined) {
+			this.gather(
+				others.filter((m) => m !== from),
+				restPt,
+				t,
+				scoop ? takeT : takeT + GATHER_FALLEN_MS,
+			);
+		} else {
+			this.looseFor.push({ t0: t, t1: takeT });
+		}
 		// It stops (or is in his hands) - batted on by the first men at it,
 		// if he has a long way to go for it, one after another.
-		const upTo = scoop ? takeT : takeT - 300;
-		const batted = upTo - restT > 700;
-		const stopT = batted ? upTo : restT;
+		// (As the NFL's: rolling yet as he gets to it, unless somebody else is
+		// to it well before him - see LOOSE_BAT_MS.)
+		const upTo = scoop ? takeT : takeT - (looseMs === undefined ? 300 : 120);
+		const batted =
+			looseMs === undefined
+				? upTo - restT > 700
+				: others.some(
+						(m) =>
+							m !== from &&
+							!this.done.has(m.pid) &&
+							this.soonestTo(m, restPt, t + 250, BAT_ROOM) + 300 <
+								takeT - LOOSE_BAT_MS,
+					);
+		const stopT = batted || looseMs !== undefined ? upTo : restT;
 		const stopZ = scoop && takeT - stopT < 50 ? 1.2 : 0;
 		// (Fallen on: the men in on the pile - see batIt.)
 		let piled: Actor[] = [];
@@ -17852,6 +18244,9 @@ class Action {
 				m.hold(at - 300, undefined, yaw);
 			}
 			m.lunge("dive", at, yaw, lands);
+			if (looseMs !== undefined) {
+				m.last.arms = "grabAt";
+			}
 			m.hold(at + BAT_DOWN_MS, "prone");
 			m.act("getUp", at + BAT_DOWN_MS + GET_UP_MS);
 			this.done.add(m.pid);
@@ -18022,7 +18417,13 @@ class Action {
 						);
 			way.push({ at: { ...restPt, z: stopZ }, t: end });
 			for (let k = 1; k < way.length; k++) {
-				this.hops(way[k - 1]!.at, way[k]!.at, way[k - 1]!.t, way[k]!.t);
+				this.hops(
+					way[k - 1]!.at,
+					way[k]!.at,
+					way[k - 1]!.t,
+					way[k]!.t,
+					looseMs !== undefined,
+				);
 			}
 			if (takeT > end + 1) {
 				this.ball.push({ kind: "spot", t0: end, at: { ...restPt, z: 0 } });
@@ -18033,7 +18434,8 @@ class Action {
 
 		if (!scoop) {
 			// Fallen on, and everybody near in on top.
-			const lands = fallOn(restPt, yaw);
+			const round = looseMs !== undefined;
+			const lands = fallOn(restPt, yaw, round ? SMOTHER_HANDS : PRONE_HANDS);
 			if (runFt > 0) {
 				const short = {
 					x: lands.x - Math.cos(yaw) * FALL_ON_FT,
@@ -18043,8 +18445,8 @@ class Action {
 			} else if (takeT - 350 > rec.t) {
 				rec.hold(takeT - 350, undefined, yaw);
 			}
-			rec.lunge("dive", takeT, yaw, lands);
-			rec.hold(takeT + 1400, "prone");
+			rec.lunge(round ? "smother" : "dive", takeT, yaw, lands);
+			rec.hold(takeT + 1400, round ? "smothered" : "prone");
 			rec.act("getUp", takeT + 1400 + GET_UP_MS);
 			this.done.add(rec.pid);
 			this.whistle = takeT + 500;
@@ -18055,6 +18457,20 @@ class Action {
 					(m): m is Actor =>
 						!!m && m.team !== rec.team && !this.done.has(m.pid),
 				);
+			if (looseMs !== undefined) {
+				batIt();
+				const { near } = this.allAfterIt(
+					others.filter((m) => m !== from),
+					rec,
+					restPt,
+					t,
+					takeT,
+					true,
+					touched,
+				);
+				this.pileUp(rec, restPt, takeT, LOOSE_HEAP, near);
+				return;
+			}
 			const pile = [
 				...touched,
 				...this.nearest(
@@ -18142,6 +18558,17 @@ class Action {
 			});
 		}
 		rec.last.span = [up, 1];
+		if (looseMs !== undefined) {
+			this.allAfterIt(
+				others.filter((m) => m !== from),
+				rec,
+				restPt,
+				t,
+				takeT,
+				false,
+				[],
+			);
+		}
 		const tEnd =
 			dist(rec.at, endPt) > 2
 				? rec.run(endPt, rec.top * 0.88, "sprint")
@@ -24899,16 +25326,19 @@ class Action {
 
 	// A ball off the turf from `from` at t0 to `to` at t1, in hops - each a
 	// little shorter than the last, as high as that long in the air goes.
-	hops(from: Pt3, to: Pt3, t0: number, t1: number) {
-		const n = Math.max(1, Math.ceil((t1 - t0) / 550));
+	// (`drags`: slower along the ground off each of them, too.)
+	hops(from: Pt3, to: Pt3, t0: number, t1: number, drags = false) {
+		const n = Math.max(1, Math.ceil((t1 - t0) / (drags ? 400 : 550)));
 		const w = Array.from({ length: n }, (_, k) => 0.75 ** k);
 		const sum = w.reduce((a, b) => a + b, 0);
+		const along = w.map((x, k) => (drags ? x * HOP_DRAG ** k : x));
+		const all = along.reduce((a, b) => a + b, 0);
 		let t = t0;
 		let p = from;
 		let u = 0;
 		for (const [k, x] of w.entries()) {
 			const ms = ((t1 - t0) * x) / sum;
-			u += x / sum;
+			u += along[k]! / all;
 			const q: Pt3 =
 				k === n - 1
 					? to
@@ -28219,7 +28649,7 @@ const legIndexAt = (legs: readonly Leg[], t: number): number => {
 const stayDown = (m: Actor, until: number) => {
 	const legs = m.legs;
 	const k = legs.findLastIndex(
-		(l) => l.move === "prone" || l.move === "supine",
+		(l) => l.move === "prone" || l.move === "supine" || l.move === "smothered",
 	);
 	const l = legs[k];
 	if (!l || l.t1 >= until) {
@@ -28570,6 +29000,8 @@ const TAUNT_TURN_MS = 300;
 // (Down on the turf to be stood over: lying there, or going down.)
 const TAUNT_LIES = new Set<Move>([
 	"prone",
+	"smother",
+	"smothered",
 	"supine",
 	"tackled",
 	"tackledBack",
