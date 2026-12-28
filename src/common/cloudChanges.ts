@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2345,
+		date: "2026-12-28",
+		text: "3D: when a shot goes up, players no longer stop dead. They go on the way NBA players do, learned from 14,000 real shots: teammates turn and jog back or crash in, defenders close in on the rim, and once the rebound is had everybody runs up the floor from however he was already going.",
+	},
+	{
 		n: 2344,
 		date: "2026-12-28",
 		text: "A number that is only pre-retired now looks like any other number on the player's page. The gold border is only for numbers that are really retired.",
