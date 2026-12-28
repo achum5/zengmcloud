@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2415,
+		date: "2026-12-28",
+		text: 'Shared leagues: a device getting a result it missed is done with it much sooner, on a bad connection too, and never stays stuck on "still getting a result it missed". A sim tapped meanwhile waits for it and goes ahead.',
+	},
+	{
 		n: 2414,
 		date: "2026-12-28",
 		text: "3D ball handlers move like athletes too: on crossovers, drives, gathers and layups, and bringing the ball up or getting back on defense, players stand up out of their hunch, on straighter legs, with their arms swinging in time with their steps.",

@@ -18,9 +18,14 @@ import { changeTracker } from "../../db/changeTracker.ts";
 import { connectLeague, idb } from "../../db/index.ts";
 import { collegeGidsTonight } from "../collegeLevel/season.ts";
 import { game, phase, season } from "../index.ts";
-import { createMissedGames, findMissedGames } from "./missedGames.ts";
+import {
+	createMissedGames,
+	findMissedGames,
+	type MissedGamesEngine,
+} from "./missedGames.ts";
 import { decompressSerialized, deserializeChangeset } from "./serialize.ts";
 import { applyVersionedChangeset } from "./v2/applyVersion.ts";
+import { recordKey } from "./v2/moves.ts";
 import { APPLIED_VERSION_KEY } from "./v2/protocol.ts";
 
 // A PHONE WHOSE MARKER IS PAST A VERSION IT NEVER HAD. It sent its GM's college
@@ -85,13 +90,14 @@ const apart = async () =>
 		(line) => !line.includes(APPLIED_VERSION_KEY),
 	);
 
-const missedGames = (waiting = 0) =>
+const missedGames = (more: Partial<MissedGamesEngine> = {}) =>
 	createMissedGames(
 		{
 			transport,
 			isCaughtUp: () => true,
 			getPersistedSeq: () => room.length,
-			pendingUploadCount: async () => waiting,
+			isWaitingOn: async () => false,
+			...more,
 		},
 		() => true,
 	);
@@ -185,15 +191,35 @@ test("the results are fetched, and all they did, whatever was done since", async
 	const before = await apart();
 	assert.isAbove(before.length, 10);
 
-	// Not under a change of its own that is still to go up.
+	// Not under a change of its own to the same players that is still to go up,
+	// and not on a line that breaks off at every few versions. What came is kept.
 	await loadLeague(PHONE);
-	assert.isFalse(await missedGames(1).settle(60_000));
+	reads = 0;
+	let waiting = true;
+	let calls = 0;
+	const onBadLine = missedGames({
+		transport: {
+			...transport,
+			fetchV2Delta: async (version) => {
+				calls += 1;
+				if (calls % 5 === 0) {
+					throw new Error("line dropped");
+				}
+				return transport.fetchV2Delta(version);
+			},
+		},
+		isWaitingOn: async (records) => {
+			assert.isTrue(records.has(recordKey("games", missedGids[0]!)));
+			return waiting;
+		},
+	});
+	assert.isFalse(await onBadLine.settle(3000));
 	assert.deepStrictEqual(await missed(), [missedGids[0]!]);
 
-	reads = 0;
+	waiting = false;
 	changeTracker.enable();
 	changeTracker.reset();
-	assert.isTrue(await missedGames().settle(60_000));
+	assert.isTrue(await onBadLine.settle(60_000));
 	assert.strictEqual(changeTracker.size(), 0, "nothing goes up");
 	changeTracker.disable();
 	assert.lengthOf(await findMissedGames(), 0);
@@ -229,4 +255,63 @@ test("a game nobody has played stays, one the room keeps nothing of any more goe
 	assert.isTrue(await missedGames().settle(60_000));
 	assert.isFalse(await isThere());
 	keptFrom = 1;
+}, 60_000);
+
+test("a night nobody has played yet is asked about once, however many games", async () => {
+	await loadLeague(PHONE);
+	const rows = (await idb.cache.collegeSchedule()).slice(0, 30);
+	const gids = new Set<number>();
+	for (const row of rows) {
+		const gid = row.gid + 90_000;
+		gids.add(gid);
+		await idb.cache.schedule.put({ ...row, gid, day: 1 });
+	}
+	reads = 0;
+	const games = missedGames();
+	assert.isTrue(await games.settle(60_000));
+	assert.isBelow(reads, 2 * room.length);
+	reads = 0;
+	assert.isTrue(await games.settle(60_000));
+	assert.strictEqual(reads, 0);
+	for (const gid of gids) {
+		await idb.cache.schedule.delete(gid);
+	}
+}, 60_000);
+
+test("a game the room has as played and as to be played is no reason to wait", async () => {
+	await loadLeague(PHONE);
+	const [other] = await idb.cache.collegeSchedule();
+	const row = { ...other!, gid: other!.gid + 90_000, day: 1 };
+	const before = room.length;
+	await publish("computer", "playMenu.day", () => idb.cache.schedule.put(row));
+	await publish("computer", "playMenu.day", () =>
+		idb.cache.schedule.delete(row.gid),
+	);
+	await publish("gm", "main.other", () => idb.cache.schedule.put(row));
+	assert.strictEqual(room.length, before + 3);
+	await setMarker(room.length);
+	assert.isTrue(await missedGames().settle(20_000));
+	assert.isTrue(
+		(await idb.cache.collegeSchedule()).some(({ gid }) => gid === row.gid),
+	);
+	await idb.cache.schedule.delete(row.gid);
+	room.length = before;
+	await setMarker(before);
+}, 60_000);
+
+test("a version that can't be used doesn't hold the device for good", async () => {
+	await loadLeague(PHONE);
+	const [other] = await idb.cache.collegeSchedule();
+	const row = { ...other!, gid: other!.gid + 90_000, day: 1 };
+	await idb.cache.schedule.put(row);
+	const broken = missedGames({
+		transport: {
+			fetchV2Delta: async () => undefined,
+			isV2DeltaGone: async () => false,
+		},
+	});
+	assert.isTrue(await broken.settle(20_000));
+	assert.isFalse(
+		(await idb.cache.collegeSchedule()).some(({ gid }) => gid === row.gid),
+	);
 }, 60_000);
