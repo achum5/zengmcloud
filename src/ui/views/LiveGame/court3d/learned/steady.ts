@@ -31,12 +31,14 @@
 // and keep to both sides of the floor (balance.ts): 8.4 to 7.9. And twice that
 // again once they come in from half court for a man who throws it from nearer
 // (oneWay.ts keyMost): 9.2 to 8.6, NBA mates 6.8 (2,102 trips replayed), as many
-// screens, cuts and passes as before.
+// screens, cuts and passes as before. A fifth more once a bend is no longer
+// counted against him (STEADY_ARC): with that, stopped dead and back at a run .70
+// times a minute to .57, NBA mates .47.
 
 // (Off the ball, the man on the one with it, a mate, the man with it - how hard he
 // who is to shoot, too: at a mate's he was late to his shot, and the man to
 // contest it late to him - : how hard, and how much of going on.)
-export const STEADY_W = [8, 8, 30, 8];
+export const STEADY_W = [8, 8, 36, 8];
 export const STEADY_ON = [0.85, 0.7, 0.97, 0.85];
 
 // AND A MAN AT A RUN KEEPS HIS LINE. Going 5 ft/s or more both before and
@@ -46,11 +48,51 @@ export const STEADY_ON = [0.85, 0.7, 0.97, 0.85];
 // either side of his line counts so many times as much more (STEADY_RUN), from
 // RUN_FROM ft/s, all of it at RUN_ALL. Only that: held to his pace as well he
 // set off a fifth too seldom, and ran past where he was to stop.
-export const STEADY_RUN = [0, 0, 3.5, 6];
+export const STEADY_RUN = [0, 0, 3, 5];
 const RUN_FROM = 3;
 const RUN_ALL = 6;
 export const atARun = (v: number, more: number): number =>
 	more * Math.max(0, Math.min(1, (v - RUN_FROM) / (RUN_ALL - RUN_FROM)));
+// AND HIS LINE IS THE ONE HE IS ON, bent if it is bent. Held to the straight
+// one, he was through with every bend as soon as he had begun it, and to go back
+// the other way he had to stop: mates went round a corner at a run - turned a
+// right angle or more inside a second and a half, never under 6 ft/s - .29 times
+// a minute, NBA mates .56, the man with it .62 to 1.27. An NBA man who is turning
+// goes on turning: 0.4 s on, .57 of what he had just turned at 6 ft/s, .81 at 14.
+// So what he is held to, his line and his going on alike, comes round with him,
+// by so much of what he turned over ARC_OVER tenths (STEADY_ARC: a defender goes
+// by his own next step instead - guardStep.ts, helpStep.ts).
+//
+// 48 pieces of 8 games it was not set on, without it and with it, beside 4
+// SportVU games: mates round a corner .34 and .46 times a minute (NBA .56), the
+// man with it .67 and .97 (1.27); turned sharply at a run 2.46 and 2.33 (2.22);
+// how far a mate turns in 0.4 s at a run at the 75th percentile 11 and 13 degrees
+// (14); as many screens, passes and shots.
+export const STEADY_ARC = [0, 0, 0.85, 0.9];
+export const ARC_OVER = 3;
+// (The faster he goes the more of it, all of it from here on, ft/s.)
+const ARC_ALL = 12;
+// (The way (x, y), brought round by `by` of the turn from (wx, wy) to (nx, ny):
+// none of it turned about, or slower than a run.)
+export const roundWith = (
+	x: number,
+	y: number,
+	wx: number,
+	wy: number,
+	nx: number,
+	ny: number,
+	by: number,
+): readonly [number, number] => {
+	const was = Math.sqrt(wx * wx + wy * wy);
+	const now = Math.sqrt(nx * nx + ny * ny);
+	const run = by * Math.min(1, (10 * Math.min(was, now)) / ARC_ALL);
+	if (run <= 0 || wx * nx + wy * ny <= 0) {
+		return [x, y];
+	}
+	const turn = (run * (wx * ny - wy * nx)) / (was * now);
+	const long = Math.sqrt(1 + turn * turn);
+	return [(x - turn * y) / long, (y + turn * x) / long];
+};
 // (AND ONE STANDING STAYS, till something has him go: so many times as much
 // more at a stand, none of it from STILL_TO ft/s on.)
 export const STEADY_STILL = [0, 0, 2, 0];

@@ -10,6 +10,7 @@ import standings from "../views/standings.ts";
 import teamHistory from "../views/teamHistory.ts";
 import tradeSummary from "../views/tradeSummary.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
+import { knownFor } from "../util/knownFor.ts";
 import { popoverLevel } from "./ratingsStatsPopoverInfo.ts";
 import { collegeLine } from "../util/proCollege.ts";
 import { getCommon } from "../views/player.ts";
@@ -537,10 +538,14 @@ const playerPreview = async (
 			? line
 			: undefined;
 
+	// (Retired: his face in the team he is known for, not his last.)
+	const level = popoverLevel(raw, side);
+	const known = common.retired ? knownFor(raw, level) : undefined;
+
 	return {
 		kind: "player",
 		pid,
-		season,
+		season: known?.season ?? season,
 		name: p.name,
 		jerseyNumber: p.jerseyNumber,
 		pos: common.bestPos,

@@ -415,6 +415,8 @@ export type Settings = {
 	// STEADY_STILL if unsaid.)
 	steadyRun?: number[];
 	steadyStill?: number[];
+	// (How much of a bend he is in his line comes round with: STEADY_ARC.)
+	steadyArc?: number[];
 	// (How much a man's body carries him - bodyCarries.ts: CARRIES if unsaid.)
 	carries?: { near: number; far: number; mate: number; has: number };
 	// (How hard the man on the one a pass goes to next is kept to going back

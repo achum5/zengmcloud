@@ -41,12 +41,9 @@ const Face = ({ pid, season }: { pid: number; season: number }) => {
 	);
 };
 
-// Where the top level's rows end: 1, 2, 4 and 5 across with room, 1, 2, 3, 3
-// and 3 without. The other levels are as wide as their rows.
-const TOP_ROWS = {
-	wide: new Set([1, 3, 7]),
-	narrow: new Set([1, 3, 6, 9]),
-};
+// Where the top level's rows end: 1, 2, 4 and 5 across. The other levels are
+// as wide as their rows.
+const TOP_ROWS = new Set([1, 3, 7]);
 
 const LevelBlock = ({
 	level,
@@ -57,7 +54,7 @@ const LevelBlock = ({
 	index: number;
 	season: Props["season"];
 }) => (
-	<section className={`pantheon-level pantheon-level-${index}`}>
+	<section className="pantheon-level">
 		<div className="pantheon-level-head">
 			<b>{level.name}</b>
 			<span title={`${level.points} points or more`}>{level.points}+</span>
@@ -89,11 +86,8 @@ const LevelBlock = ({
 								</div>
 							</div>
 						)}
-						{index === 0 && TOP_ROWS.wide.has(i + 1) ? (
-							<div className="pantheon-break pantheon-break-wide" />
-						) : null}
-						{index === 0 && TOP_ROWS.narrow.has(i + 1) ? (
-							<div className="pantheon-break pantheon-break-narrow" />
+						{index === 0 && TOP_ROWS.has(i + 1) ? (
+							<div className="pantheon-break" />
 						) : null}
 					</Fragment>
 				);
