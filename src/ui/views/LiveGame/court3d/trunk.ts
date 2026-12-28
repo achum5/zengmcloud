@@ -129,6 +129,33 @@ const GIRDLE = {
 	behind: 0.028,
 	in: 0.007,
 } as const;
+// (How far his arm is up, 0 to 1, for as far as his shoulder goes with it - `down`: how
+// much of the way his upper arm points is down his trunk, 1 to -1 - and how far that
+// has his shoulder up, heights.)
+const armUp = (down: number): number =>
+	smooth(
+		(Math.acos(Math.max(-1, Math.min(1, down))) - GIRDLE.upFrom) /
+			(GIRDLE.upTo - GIRDLE.upFrom),
+	);
+export const shoulderRise = (down: number): number => GIRDLE.up * armUp(down);
+// (Where his shoulders are on his trunk, not up with his arms: see Skeleton.risen.)
+export const shouldersSet = (
+	sk: Pick<Skeleton, "pelvis" | "chest" | "armL" | "armR" | "risen">,
+): readonly [R: V3, L: V3] => {
+	const [r, l] = [sk.armR.root, sk.armL.root];
+	if (!sk.risen) {
+		return [r, l];
+	}
+	const [p, c] = [sk.pelvis, sk.chest];
+	const [f, s, u] = [c.f - p.f, c.s - p.s, c.u - p.u];
+	const long = Math.hypot(f, s, u) || 1;
+	const down = (v: V3, by: number): V3 => ({
+		f: v.f - (f * by) / long,
+		s: v.s - (s * by) / long,
+		u: v.u - (u * by) / long,
+	});
+	return [down(r, sk.risen[0]), down(l, sk.risen[1])];
+};
 // (His elbow bent no more by it than this past what his pose has - and an arm
 // held out straight stays straight: no more again than it was.)
 const ELBOW_GIVES = 12 * RAD;
@@ -296,7 +323,7 @@ const pieceAt = (
 export const trunkOf = (
 	sk: Pick<
 		Skeleton,
-		"pelvis" | "chest" | "legL" | "legR" | "armL" | "armR" | "lines"
+		"pelvis" | "chest" | "legL" | "legR" | "armL" | "armR" | "lines" | "risen"
 	>,
 	torso: number,
 	out: Trunk = newTrunk(),
@@ -346,8 +373,7 @@ export const trunkOf = (
 	set(pelvis.h, P.f, P.s, P.u);
 	// His shoulders' line; and his back over to a side as far as his ribs are
 	// square to it, told how it lies.
-	const la = sk.armL.root;
-	const ra = sk.armR.root;
+	const [ra, la] = shouldersSet(sk);
 	unitInto(across, la.f - ra.f, la.s - ra.s, la.u - ra.u, left);
 	squareInto(block, line, across, UP);
 	let over = worked;
@@ -451,7 +477,8 @@ const elbow = newV();
 // HIS ARM ON HIS SHOULDER BLADE, into `out`: his shoulder where his ribs
 // have it, and his collarbone and his shoulder blade as his arm is raised -
 // his hand where it is, his elbow bent to it on the side it was. `upper` and
-// `fore`: how long his arm is (feet); `side`: 1 his left, -1 his right.
+// `fore`: how long his arm is (feet); `side`: 1 his left, -1 his right; `risen`: how far
+// up his skeleton has that shoulder already (feet: see Skeleton.risen).
 export const armOnBlade = (
 	l: Limb,
 	trunk: Trunk,
@@ -461,6 +488,7 @@ export const armOnBlade = (
 	upper: number,
 	fore: number,
 	out: Limb,
+	risen = 0,
 ): Limb => {
 	const { chest } = trunk;
 	const root = out.root;
@@ -493,10 +521,7 @@ export const armOnBlade = (
 	const down = -dot(hangs, chest.a);
 	const ahead = dot(hangs, chest.f);
 	const out1 = dot(hangs, chest.s) * side;
-	const up = smooth(
-		(Math.acos(Math.max(-1, Math.min(1, down))) - GIRDLE.upFrom) /
-			(GIRDLE.upTo - GIRDLE.upFrom),
-	);
+	const up = armUp(down);
 	set(reach, l.end.f - root.f, l.end.s - root.s, l.end.u - root.u);
 	const far = Math.sqrt(dot(reach, reach));
 	const inv = far > 1e-6 ? 1 / far : 0;
@@ -513,7 +538,7 @@ export const armOnBlade = (
 		GIRDLE.across * across -
 		GIRDLE.behind * Math.max(0, -ahead) -
 		GIRDLE.back * up * (1 - GIRDLE.frontLess * front);
-	const rise = GIRDLE.up * up;
+	const rise = GIRDLE.up * up - risen / H;
 	const inTo = -GIRDLE.in * up * side;
 	set(
 		goes,

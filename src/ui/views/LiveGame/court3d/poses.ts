@@ -71,6 +71,7 @@ import {
 import { type OnFloor, plantedAt as heldFeet } from "./moves/plant.ts";
 import type { FingerGrip } from "./handRig.ts";
 import type { Moved } from "./moves/read.ts";
+import { shoulderRise, shouldersSet } from "./trunk.ts";
 import { carriedOn } from "./moves/retarget.ts";
 
 export type Pose = {
@@ -160,6 +161,10 @@ export type Pose = {
 	// moves/bearing.ts - and not worked out from his back's lean to a side,
 	// as in a pose made by hand, 0 to 1: see trunk.ts.)
 	lines: number;
+	// (How much his shoulders go up with his arms, as a real man's do, and his arms
+	// are only as long as they are - see shoulderRise - 0 to 1: in place of a raised
+	// arm drawn out longer, see stretchOf.)
+	girdle: number;
 	// All of him leaning over his feet (degrees): forward (getting going
 	// hard: his weight out ahead of them; back, pulling up, they out ahead of
 	// it), and over to his left (into a turn to his left). Round the foot
@@ -303,6 +308,7 @@ const BASE: Pose = {
 	hipTilt: 0,
 	sideBend: 0,
 	lines: 0,
+	girdle: 0,
 	pitch: 0,
 	roll: 0,
 	layF: 0,
@@ -458,6 +464,7 @@ export const lerpPose = (a: Pose, b: Pose, f: number): Pose => {
 		hipTilt: a.hipTilt + (b.hipTilt - a.hipTilt) * f,
 		sideBend: a.sideBend + (b.sideBend - a.sideBend) * f,
 		lines: a.lines + (b.lines - a.lines) * f,
+		girdle: a.girdle + (b.girdle - a.girdle) * f,
 		pitch: a.pitch + (b.pitch - a.pitch) * f,
 		roll: a.roll + (b.roll - a.roll) * f,
 		layF: a.layF + (b.layF - a.layF) * f,
@@ -2963,7 +2970,7 @@ const runPose = (ph: number, mode: RunMode): Pose => ({
 // as gravity keeps a jump of about a foot and a half in the air.)
 export const JUMPER = { off: 0.28, land: 0.87, release: 0.55 };
 const shotPose = (k: ShotKey): Pose =>
-	pose({ ...k, plant: 0, lines: 1, neckOut: filmNeck(k.lean) });
+	pose({ ...k, plant: 0, lines: 1, girdle: 1, neckOut: filmNeck(k.lean) });
 const shot = (s: JumperStyle, T?: JumperTiming): [number, Pose][] =>
 	jumperKeys(s, armsTold, T).map(([u, k]) => [u, shotPose(k)]);
 // The same of any other jump, whose keys say when his toes are pointed (up
@@ -17278,6 +17285,9 @@ export type Skeleton = {
 	armL: Limb;
 	// (See Pose.lines.)
 	lines?: number;
+	// (How far up his shoulders are with his arms already, his right and his left, feet:
+	// see Pose.girdle.)
+	risen?: readonly [number, number];
 };
 
 export const v3 = (f: number, s: number, u: number): V3 => ({ f, s, u });
@@ -17303,6 +17313,7 @@ export const mirrorSkeleton = (sk: Skeleton): Skeleton => ({
 	armR: flipLimb(sk.armL),
 	armL: flipLimb(sk.armR),
 	lines: sk.lines,
+	risen: sk.risen && [sk.risen[1], sk.risen[0]],
 });
 
 // His upper body turned on his hips (see Pose): a point of it carried round
@@ -18654,11 +18665,8 @@ const trunkFrame = (sk: Skeleton) => {
 			sk.chest.u - sk.pelvis.u,
 		),
 	);
-	const a = v3(
-		sk.armL.root.f - sk.armR.root.f,
-		sk.armL.root.s - sk.armR.root.s,
-		sk.armL.root.u - sk.armR.root.u,
-	);
+	const [r, l] = shouldersSet(sk);
+	const a = v3(l.f - r.f, l.s - r.s, l.u - r.u);
 	const d = a.f * up.f + a.s * up.s + a.u * up.u;
 	const across = n(v3(a.f - up.f * d, a.s - up.s * d, a.u - up.u * d));
 	const fwd = v3(
@@ -18674,7 +18682,12 @@ const trunkFrame = (sk: Skeleton) => {
 const armsOnto = (from: Skeleton, to: Skeleton): Skeleton => {
 	const F = trunkFrame(from);
 	const T = trunkFrame(to);
-	const arm = (a: Limb, root: V3): Limb => {
+	const arm = (a: Limb, set: V3, by = 0): Limb => {
+		const root = v3(
+			set.f + T.up.f * by,
+			set.s + T.up.s * by,
+			set.u + T.up.u * by,
+		);
 		const on = (p: V3): V3 => {
 			const d = v3(p.f - a.root.f, p.s - a.root.s, p.u - a.root.u);
 			const x = d.f * F.across.f + d.s * F.across.s + d.u * F.across.u;
@@ -18695,10 +18708,22 @@ const armsOnto = (from: Skeleton, to: Skeleton): Skeleton => {
 	};
 	return {
 		...to,
-		armR: arm(from.armR, to.armR.root),
-		armL: arm(from.armL, to.armL.root),
+		armR: arm(from.armR, to.armR.root, from.risen?.[0]),
+		armL: arm(from.armL, to.armL.root, from.risen?.[1]),
+		risen: from.risen,
 	};
 };
+const mixRisen = (
+	a: Skeleton["risen"],
+	b: Skeleton["risen"],
+	w: number,
+): Skeleton["risen"] =>
+	a || b
+		? [
+				(a?.[0] ?? 0) * (1 - w) + (b?.[0] ?? 0) * w,
+				(a?.[1] ?? 0) * (1 - w) + (b?.[1] ?? 0) * w,
+			]
+		: undefined;
 const movedSkeleton = (
 	b: Body,
 	q: Posed,
@@ -18795,6 +18820,7 @@ const movedSkeleton = (
 			armR: mixLimb(own.armR, sk.armR, m.w, -1),
 			armL: mixLimb(own.armL, sk.armL, m.w, 1),
 			lines: (own.lines ?? 0) * (1 - m.w),
+			risen: mixRisen(own.risen, sk.risen, m.w),
 		};
 	}
 	if (m.hands && m.was && (m.hands[0] > 0 || m.hands[1] > 0)) {
@@ -19931,15 +19957,34 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		smoothIn(
 			((q.hipN + q.hipF) / 2 - NECK_SAT[0]) / (NECK_SAT[1] - NECK_SAT[0]),
 		);
-	let armR = shapedArm(
+	const upR = armRisen(
 		b,
 		chest,
 		pelvis,
 		flared(
-			armLimb(b, chest, q.shN, q.elN, q.abN, q.wrN, -1, q.tuck),
+			armLimb(b, chest, q.shN, q.elN, q.abN, q.wrN, -1, q.tuck, q.girdle),
 			q.elbowN,
 			-1,
 		),
+		q.girdle,
+	);
+	const upL = armRisen(
+		b,
+		chest,
+		pelvis,
+		flared(
+			armLimb(b, chest, q.shF, q.elF, q.abF, q.wrF, 1, q.tuck, q.girdle),
+			q.elbowF,
+			1,
+		),
+		q.girdle,
+	);
+	const risen = q.girdle === 0 ? undefined : ([upR.by, upL.by] as const);
+	let armR = shapedArm(
+		b,
+		chest,
+		pelvis,
+		upR.arm,
 		-1,
 		q.onHipN,
 		q.foldN,
@@ -19954,11 +19999,7 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		b,
 		chest,
 		pelvis,
-		flared(
-			armLimb(b, chest, q.shF, q.elF, q.abF, q.wrF, 1, q.tuck),
-			q.elbowF,
-			1,
-		),
+		upL.arm,
 		1,
 		q.onHipF,
 		q.foldF,
@@ -19995,6 +20036,7 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 			armR: offFloor(armR, -1),
 			armL: offFloor(armL, 1),
 			lines,
+			risen,
 		});
 	}
 	// His shoulders, arms and head turned on his hips.
@@ -20008,6 +20050,7 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 		armR: offFloor(limbUpperTurned(pelvis, turns, armR), -1),
 		armL: offFloor(limbUpperTurned(pelvis, turns, armL), 1),
 		lines,
+		risen,
 	});
 };
 // (skeleton's turn of his upper body - see turnUpper - its sums worked out
@@ -20063,6 +20106,7 @@ const overFeet = (b: Body, q: Pose, sk0: Skeleton): Skeleton => {
 		armR: limbTippedOver(t, sk.armR),
 		armL: limbTippedOver(t, sk.armL),
 		lines: sk.lines,
+		risen: sk.risen,
 	};
 };
 // ALL OF HIM OVER ONTO THE FLOOR. A man lying down is the man stood up,
@@ -20298,6 +20342,35 @@ const stretchOf = (shDeg: number, tuck: number): number => {
 
 const shoulderOf = (b: Body, chest: V3, side: 1 | -1): V3 =>
 	v3(chest.f, side * b.shoulderW, chest.u - b.shoulderDrop);
+// HIS SHOULDER GONE UP WITH HIS ARM, his whole arm with it (see Pose.girdle, and
+// trunk.ts, where every raised arm drawn has it): how far, feet, and it there.
+const armRisen = (
+	b: Body,
+	chest: V3,
+	pelvis: V3,
+	arm: Limb,
+	girdle: number,
+): { arm: Limb; by: number } => {
+	if (girdle === 0) {
+		return { arm, by: 0 };
+	}
+	const { root, mid } = arm;
+	const f = (chest.f - pelvis.f) / b.torso;
+	const u = (chest.u - pelvis.u) / b.torso;
+	const l = Math.hypot(mid.f - root.f, mid.s - root.s, mid.u - root.u) || 1;
+	const down = -((mid.f - root.f) * f + (mid.u - root.u) * u) / l;
+	const by = girdle * shoulderRise(down) * b.H;
+	const on = (p: V3): V3 => v3(p.f + f * by, p.s, p.u + u * by);
+	return {
+		arm: {
+			root: on(root),
+			mid: on(mid),
+			end: on(arm.end),
+			...(arm.tip ? { tip: on(arm.tip) } : {}),
+		},
+		by,
+	};
+};
 
 // An arm built from its angles - the upper arm swung `shDeg`, the elbow
 // bent `elDeg` more, the whole arm `abRad` out from his side (already
@@ -20352,6 +20425,7 @@ const armLimb = (
 	wrDeg: number,
 	side: 1 | -1,
 	tuck = 0,
+	girdle = 0,
 ): Limb => {
 	const up = reachOf(shDeg);
 	return buildArm(
@@ -20360,7 +20434,7 @@ const armLimb = (
 		shDeg,
 		elDeg,
 		(abDeg + Math.max(0, 22 - abDeg) * up * (1 - tuck)) * RAD,
-		stretchOf(shDeg, tuck),
+		1 + (stretchOf(shDeg, tuck) - 1) * (1 - girdle),
 		wrDeg,
 		side,
 	);
@@ -20604,8 +20678,7 @@ export const armOff = (
 	out = 0,
 ): Limb => {
 	const c = sk.chest;
-	const r = sk.armR.root;
-	const l = sk.armL.root;
+	const [r, l] = shouldersSet(sk);
 	const wide = 2 * b.shoulderW;
 	const acF = (l.f - r.f) / wide;
 	const acS = (l.s - r.s) / wide;
@@ -22239,6 +22312,10 @@ const PALM_THICK = 0.016;
 // came over, and left his hand half a foot lower than a man's does.)
 const PADS_AT = 0.072;
 const OFF_TIPS = 0.9;
+// (That far over the tips makes up for a hand that is too low. With his shoulder up
+// with his arm his hand is where a tracked man's is, and it goes off the pads: the ball
+// .6 ft over his wrist, not .9, and as high as the NBA's is let go - see Pose.girdle.)
+const OFF_PADS = 0.1;
 // His elbow and his wrist where it starts up his fingers, and where it is
 // off them (degrees bent - his elbow with that much of it to go: off film, he lets
 // it go with his arm not quite straight).
@@ -22361,7 +22438,8 @@ export const carryAt = (
 ): { sk: Skeleton; ball: V3 } => {
 	const { sk, ball } = held;
 	const k = b.H / TYPICAL_H;
-	const top = (sk.armR.root.u + sk.armL.root.u) / 2;
+	const [r, l] = shouldersSet(sk);
+	const top = (r.u + l.u) / 2;
 	const u = Math.min(up * k, top + WAY_UP * k);
 	// (His middle at that height: up his trunk from his hips to his chest, and
 	// on up over it.)
@@ -22584,6 +22662,61 @@ const offBall = (arm: Limb, to: V3, ball: V3, far: number): Limb => {
 	const k = (far - d) / d;
 	return putHand(arm, v3(to.f + f * k, to.s + s * k, to.u + u * k));
 };
+// HIS GUIDE HAND, a filmed man's: his fingers on the side of the ball his arm has it on,
+// his wrist back off it by as much as they are long - not his arm reaching
+// round to a place on the ball no man's is. (Never in front of it, nor under it.
+// GUIDES_AT: how far out on his hand it is, heights.)
+const GUIDES_AT = 0.066;
+// (And his arm out to it hardly further than he had it, feet.)
+const GUIDE_REACHES = 0.1;
+const guideHand = (b: Body, ball: V3, { root, end: at }: Limb): V3 => {
+	const f = Math.min(-0.12, at.f - ball.f);
+	const s = Math.max(0.3, at.s - ball.s);
+	const u = Math.max(-0.45, Math.min(-0.05, at.u - ball.u));
+	const far =
+		Math.hypot(BALL_RADIUS + b.H * PALM_THICK, b.H * GUIDES_AT) /
+		Math.hypot(f, s, u);
+	const to = v3(ball.f + f * far, ball.s + s * far, ball.u + u * far);
+	const most =
+		Math.hypot(at.f - root.f, at.s - root.s, at.u - root.u) + GUIDE_REACHES;
+	const [xf, xs, xu] = [to.f - root.f, to.s - root.s, to.u - root.u];
+	const over = xf * xf + xs * xs + xu * xu - most * most;
+	if (over <= 0) {
+		return to;
+	}
+	const [df, ds, du] = [at.f - to.f, at.s - to.s, at.u - to.u];
+	const a = df * df + ds * ds + du * du;
+	const h = xf * df + xs * ds + xu * du;
+	const back = (-h - Math.sqrt(Math.max(0, h * h - a * over))) / a;
+	return v3(to.f + df * back, to.s + ds * back, to.u + du * back);
+};
+// (And his fingers along the side of it, up and out: past it, not into it.)
+const guideFingers = (b: Body, ball: V3, arm: Limb, w: number): Limb => {
+	const { end } = arm;
+	const tip = arm.tip ?? end;
+	const long = Math.hypot(tip.f - end.f, tip.s - end.s, tip.u - end.u);
+	const x = v3(ball.f - end.f, ball.s - end.s, ball.u - end.u);
+	const far = Math.hypot(x.f, x.s, x.u);
+	if (w <= 0 || long < 1e-3 || far < 1e-3) {
+		return arm;
+	}
+	const sin = Math.min(1, (BALL_RADIUS + b.H * PALM_THICK) / far);
+	const cos = Math.sqrt(1 - sin * sin);
+	// (Square to the way to it: out to his side, and up.)
+	const on = (0.8 * x.s + 0.6 * x.u) / (far * far);
+	const n = v3(-x.f * on, 0.8 - x.s * on, 0.6 - x.u * on);
+	const l = Math.hypot(n.f, n.s, n.u) || 1;
+	const k = (long * cos) / far;
+	const m = (long * sin) / l;
+	return {
+		...arm,
+		tip: v3(
+			tip.f + (end.f + x.f * k + n.f * m - tip.f) * w,
+			tip.s + (end.s + x.s * k + n.s * m - tip.s) * w,
+			tip.u + (end.u + x.u * k + n.u * m - tip.u) * w,
+		),
+	};
+};
 // Where the ball is while he holds it, and his skeleton with his hands put
 // on it the way the move holds it - so the ball is in his hands, not
 // floating somewhere between them.
@@ -22772,7 +22905,7 @@ export const holdBall = (
 		const n = Math.hypot(d.u, d.f) || 1;
 		const gone = grip === "shot" && !palmed ? offFingers(q) : 0;
 		const along = b.H * (PALM_AT + (PADS_AT - PALM_AT) * gone);
-		const over = OFF_TIPS * gone;
+		const over = (OFF_TIPS + (OFF_PADS - OFF_TIPS) * q.girdle) * gone;
 		// (Rolling up them, over the roots of his fingers: they stand a little proud.)
 		const out =
 			(R + b.H * PALM_THICK + ROLLS_OVER * 4 * gone * (1 - gone)) /
@@ -22806,8 +22939,9 @@ export const holdBall = (
 		ball.s + R + b.H * PALM_THICK,
 		ball.u - b.H * PALM_AT,
 	);
-	const guides =
-		grip === "shot"
+	const guides = his
+		? mix(mix(side(ball, 1), guideHand(b, ball, l), w), l.end, q.free)
+		: grip === "shot"
 			? mix(mix(side(ball, 1), guide, w), l.end, q.free)
 			: mix(side(ball, 1), l.end, w);
 	const armL =
@@ -22820,7 +22954,12 @@ export const holdBall = (
 		(grip === "shot" && q.free >= 0.999)
 			? l
 			: his
-				? offBall(l, guides, ball, q.free > 0 ? R + b.H * PALM_THICK : 0)
+				? guideFingers(
+						b,
+						ball,
+						offBall(l, guides, ball, q.free > 0 ? R + b.H * PALM_THICK : 0),
+						w * (1 - q.free),
+					)
 				: armOff(b, sk, guides, q.wrF, 1, q.tuck);
 	return { sk: { ...sk, armR, armL }, ball };
 };

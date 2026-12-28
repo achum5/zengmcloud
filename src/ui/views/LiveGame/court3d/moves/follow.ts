@@ -33,10 +33,23 @@ export type Shot = {
 	// how long after it goes his wrist is through (ms).
 	arms: Arms;
 	through: number;
+	// A real man's shot, all of it off film, his follow-through and his other hand
+	// coming down too (see jumpers.ts): only what is after that is worked out here.
+	filmed: boolean;
 };
 type Arms = Pick<
 	Pose,
-	"shN" | "elN" | "abN" | "wrN" | "shF" | "elF" | "abF" | "wrF" | "tuck"
+	| "shN"
+	| "elN"
+	| "abN"
+	| "wrN"
+	| "elbowN"
+	| "shF"
+	| "elF"
+	| "abF"
+	| "wrF"
+	| "elbowF"
+	| "tuck"
 >;
 export type Follow = {
 	arms: Arms;
@@ -75,6 +88,8 @@ const SINKS = 15;
 const WRIST_EASES = 0.35;
 // His elbow gives first as it comes down (degrees, half way).
 const FOLDS = 42;
+// His arm is up still, raised this far (degrees from hanging).
+const STILL_UP = 100;
 
 const smooth = (x: number): number => {
 	const u = x < 0 ? 0 : x > 1 ? 1 : x;
@@ -92,22 +107,22 @@ export const followFor = (s: Shot): Follow => {
 	const down = Math.max(s.release + LEAST, Math.min(looks, most, called));
 	// (Wanted for something, they are there for it.)
 	const over = called <= down ? QUICK : mix(QUICK, EASY, 0.4 + 0.6 * s.own);
-	const both = s.both < BOTH && !s.falling;
+	const both = s.both < BOTH && !s.falling && !s.filmed;
 	const off = both
 		? // (Not the two of them together as one: one goes, then the other.)
 			down + (s.draw < 0.5 ? -170 : 110) * (called <= down ? 0.4 : 1)
 		: Math.min(down, s.landed + mix(...OFF_LAND, s.draw));
 	return {
 		arms: s.arms,
-		from: s.release + s.through * 0.5,
+		from: s.release + s.through * (s.filmed ? 0.8 : 0.5),
 		full: s.release + s.through,
-		shoots: [down, down + over],
+		// (Down in what the film has of it, it is not put up again.)
+		shoots: s.filmed && s.arms.shN < STILL_UP ? [0, 0] : [down, down + over],
 		most: 1,
 		sinks: SINKS,
-		guides: [
-			Math.max(off, s.release + s.through),
-			off + over * (both ? 1 : 1.15),
-		],
+		guides: s.filmed
+			? [0, 0]
+			: [Math.max(off, s.release + s.through), off + over * (both ? 1 : 1.15)],
 	};
 };
 
@@ -175,10 +190,12 @@ export const followAt = (f: Follow, t: number): Following | undefined => {
 		elN: a.elN + f.sinks * 0.6 * held + FOLDS * smooth(n * 2),
 		abN: a.abN,
 		wrN: a.wrN * (1 - WRIST_EASES * smooth(held)),
+		elbowN: a.elbowN,
 		shF: a.shF - f.sinks * 1.3 * held,
 		elF: a.elF + f.sinks * 1.8 * held + FOLDS * smooth(o * 2),
 		abF: a.abF,
 		wrF: a.wrF,
+		elbowF: a.elbowF,
 		tuck: a.tuck,
 		wN,
 		wF,
@@ -189,9 +206,9 @@ export const followAt = (f: Follow, t: number): Following | undefined => {
 export const followed = (q: Pose, f: Following): Pose => {
 	const [n, o] = f.left ? (["F", "N"] as const) : (["N", "F"] as const);
 	const out = { ...q };
-	for (const [arm, w, sh, el, ab, wr] of [
-		[n, f.wN, f.shN, f.elN, f.abN, f.wrN],
-		[o, f.wF, f.shF, f.elF, f.abF, f.wrF],
+	for (const [arm, w, sh, el, ab, wr, elbow] of [
+		[n, f.wN, f.shN, f.elN, f.abN, f.wrN, f.elbowN],
+		[o, f.wF, f.shF, f.elF, f.abF, f.wrF, f.elbowF],
 	] as const) {
 		if (w <= 0) {
 			continue;
@@ -200,7 +217,7 @@ export const followed = (q: Pose, f: Following): Pose => {
 		out[`el${arm}`] = mix(q[`el${arm}`], el, w);
 		out[`ab${arm}`] = mix(q[`ab${arm}`], ab, w);
 		out[`wr${arm}`] = mix(q[`wr${arm}`], wr, w);
-		out[`elbow${arm}`] = mix(q[`elbow${arm}`], 0, w);
+		out[`elbow${arm}`] = mix(q[`elbow${arm}`], elbow, w);
 		out[`onHip${arm}`] = mix(q[`onHip${arm}`], 0, w);
 		out[`onKnee${arm}`] = mix(q[`onKnee${arm}`], 0, w);
 		out[`fold${arm}`] = mix(q[`fold${arm}`], 0, w);

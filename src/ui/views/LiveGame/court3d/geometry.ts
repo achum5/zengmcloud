@@ -386,7 +386,7 @@ export const FT_LINE_WIDTH = 2 / 12;
 // The shooter toes the line from behind it: his front foot, out in front of
 // him with the ball low on his dribble, a couple of inches short of it (a
 // tall man's longer stride too).
-export const FT_SHOOTER_DEPTH = FT_LINE_DEPTH + FT_LINE_WIDTH + 1.5;
+export const FT_SHOOTER_DEPTH = FT_LINE_DEPTH + FT_LINE_WIDTH + 1.58;
 // The lane spaces up each side of the lane (see courtMarks.ts: an NBA floor
 // lines up below the block and above it, a college one above it). A man in
 // one stands side on to the lane, his toes just short of its line: NBA men

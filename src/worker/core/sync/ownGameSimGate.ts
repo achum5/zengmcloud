@@ -31,6 +31,8 @@ import { maySim, simmedByServer } from "./leagueServer.ts";
 import { onlyWatches } from "./partHere.ts";
 import { getRoomAutoPlay } from "./roomAutoPlayClock.ts";
 
+export const ALREADY_PLAYED = "That game has already been played.";
+
 const OWN_GAME_ACTIONS = new Set(["simGame", "liveGame"]);
 
 // Is this the kind of call the exception could ever apply to? Cheap and
@@ -47,7 +49,7 @@ export const isOwnGameSimCall = (type: string, name: string): boolean =>
 // A college game: the school this device coaches, or coaching none, follows
 // (shownSchoolSid - per device, as userTid), as a pro spectator's team is
 // his to watch (Alex 12-08).
-const isOwnGame = ({
+export const isOwnGame = ({
 	gid,
 	homeTid,
 	awayTid,
@@ -74,7 +76,7 @@ export const decideOwnGameSimCall = async (
 	if (!game) {
 		// (The day went on between the page and the tap, or while the tap waited
 		// for the connection.)
-		return { allow: false, reason: "That game has already been played." };
+		return { allow: false, reason: ALREADY_PLAYED };
 	}
 
 	const engine = getSyncEngine();

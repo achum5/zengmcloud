@@ -15,6 +15,10 @@ import type { NoteInfo } from "../src/ui/views/Player/Note.tsx";
 import api from "../src/worker/api/index.ts";
 import { draft, season, trade } from "../src/worker/core/index.ts";
 import { draftHeld, pickOf } from "../src/worker/core/sync/draftNight.ts";
+import {
+	ALREADY_PLAYED,
+	isOwnGame,
+} from "../src/worker/core/sync/ownGameSimGate.ts";
 import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 
@@ -117,15 +121,10 @@ const ownGame = async (gid: unknown) => {
 		...(await season.getSchedule(true)),
 		...(await idb.cache.collegeSchedule()),
 	].find((game) => game.gid === gid);
-	const isMine = [game?.homeTid, game?.awayTid].some((tid) => {
-		try {
-			mine(tid);
-			return true;
-		} catch {
-			return false;
-		}
-	});
-	need(isMine, "That isn't a game of yours that's still to be played.");
+	if (!game) {
+		throw new Refused(ALREADY_PLAYED);
+	}
+	need(isOwnGame(game), "You can only sim your own team's game.");
 	return gid;
 };
 

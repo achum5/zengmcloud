@@ -12828,6 +12828,10 @@ const legsGive = (
 const SPRING_MS = 270;
 const SPRING_LOW = 240;
 const SPRING_DEEP = 0.92;
+// (On a jump shot he sits down into it deeper than that, and is longer coming up out of
+// it: the middle of 37 off film, his hips 13 inches lower than as he leaves the floor.)
+const SHOT_MS = 310;
+const SHOT_DEEP = 1.08;
 const SPRING_TOES = 0.22;
 const SPRING_OFF = 0.8;
 // (Under this, feet a second, it is no jump: a hop as he sets his feet.)
@@ -12859,7 +12863,8 @@ const pushesUp = (
 			continue;
 		}
 		const up = airOf(a);
-		if (!up || t >= up[1] || t < up[0] - SPRING_MS - SPRING_LOW) {
+		const most = a.form ? SHOT_MS : SPRING_MS;
+		if (!up || t >= up[1] || t < up[0] - most - SPRING_LOW) {
 			continue;
 		}
 		// (Up still from another as this one starts: no floor to push off.)
@@ -12885,7 +12890,7 @@ const pushesUp = (
 			const s = (t - up[0]) / ((up[1] - up[0]) * 0.5 * SPRING_OFF);
 			return s < 1 ? [toes, 1 - smooth01(s)] : undefined;
 		}
-		const over = Math.min(SPRING_MS, (2 * SPRING_DEEP) / v);
+		const over = Math.min(most, (2 * (a.form ? SHOT_DEEP : SPRING_DEEP)) / v);
 		const s = up[0] - t;
 		return s <= over
 			? [toes - v * s + (v * s * s) / (2 * over), 1]
@@ -21814,8 +21819,10 @@ const followOf = (
 		) {
 			return undefined;
 		}
-		// (Or gone up as the filmed men do, his arms down again as theirs.)
+		// (Or gone up as the filmed men do, his arms down again as theirs - or a free
+		// throw, held there till it is at the rim: see LINE_HELD in poses.ts.)
 		if (
+			actAnimOf(tl, tr.pid, act).startsWith("jumper_line") ||
 			filmDoes(tl, tr, act) ||
 			filmedKeys(tl, tr, act, actAnimOf(tl, tr.pid, act))
 		) {
@@ -21859,7 +21866,9 @@ const followNow = (
 	const landed = act.jump ? act.t0 + act.jump[1] * ms : release + 250;
 	// (His wrist through, as the picture of it has it: see jumpers.ts.)
 	const at = clamp01((release - act.t0) / ms);
-	const through = Math.min(0.09, 1 - at);
+	const anim = actAnimOf(tl, tr.pid, act);
+	const filmed = isJumperAnim(anim);
+	const through = filmed ? 0.97 - at : Math.min(0.09, 1 - at);
 	const last = release + FOLLOWS_FOR;
 	let runs = Infinity;
 	for (let t = landed + 60; t < last; t += 80) {
@@ -21887,8 +21896,9 @@ const followNow = (
 		own: hash01(tr.pid, 41.3),
 		both: hash01(tr.pid, 57.9),
 		draw: hash01(tr.pid + 0.5, release / 1000),
-		arms: poseNow(actAnimOf(tl, tr.pid, act), at + through),
+		arms: poseNow(anim, at + through),
 		through: through * ms,
+		filmed,
 	});
 };
 // (On to something else of his after it has gone, at `t`; and the ball on its
@@ -25136,6 +25146,7 @@ export const UPPER: (keyof Pose)[] = [
 	"tilt",
 	"sideBend",
 	"lines",
+	"girdle",
 	"onHipN",
 	"onHipF",
 	"foldN",

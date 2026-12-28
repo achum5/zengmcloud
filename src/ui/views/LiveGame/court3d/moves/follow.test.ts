@@ -16,6 +16,8 @@ const arms = {
 	elF: 30,
 	abF: 10,
 	wrF: 12,
+	elbowN: 0,
+	elbowF: 0,
 	tuck: 1,
 };
 const shot = (s: Partial<Shot> = {}): Shot => ({
@@ -27,6 +29,7 @@ const shot = (s: Partial<Shot> = {}): Shot => ({
 	ball: Infinity,
 	made: false,
 	falling: false,
+	filmed: false,
 	own: 0.5,
 	both: 0.9,
 	draw: 0.5,
