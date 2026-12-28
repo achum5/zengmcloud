@@ -85,7 +85,7 @@ const WAY_DRB = [
 
 // (Out of so much, he makes up his mind to go from this far off, s before.)
 export const OWN_WAY_FROM = 8;
-export const OWN_WAY_SET = 1.4;
+export const OWN_WAY_SET = 0.8;
 // (The last of it is his layup's, or the net's: no more said of it, s.)
 export const OWN_WAY_LAST = 0.3;
 // (How much of where he happens to be is in what he sets his mind on, the rest
@@ -93,9 +93,12 @@ export const OWN_WAY_LAST = 0.3;
 export const OWN_WAY_MIND = 0.2;
 // (He goes as fast as has him there so much later, s: so much of it each 0.2 s,
 // so far at most, ft.)
-export const OWN_WAY_ON = 1;
-export const OWN_WAY_HOLD = 0.5;
-export const OWN_WAY_MOST = 0.5;
+export const OWN_WAY_ON = 0.4;
+export const OWN_WAY_HOLD = 1;
+export const OWN_WAY_MOST = 2;
+// (Farther out than he meant, he hurries only so much more: a man who is late
+// for his own way in is late, he finds no other man's pace.)
+export const OWN_WAY_HURRY = 0.5;
 // (Inside this, ft from the rim, he shoots off his way in; and he was so far
 // out with it.)
 export const OWN_WAY_SHOT = 14;
@@ -120,8 +123,8 @@ const QUICK_HGT = -1.95;
 const QUICK_SPD = 2.2;
 // (At a screen or off one, off a handoff: each look goes on from how he has been
 // going, so less of it.)
-export const OWN_QUICK_AT = 0.15;
-export const OWN_QUICK = 0.2;
+export const OWN_QUICK_AT = 0.24;
+export const OWN_QUICK = 0.32;
 
 export const limitsOf = (hgt: number, spd: number, drb: number): Limits => ({
 	hgt: (hgt - 50) / 50,

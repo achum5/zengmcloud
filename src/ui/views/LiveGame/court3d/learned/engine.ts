@@ -17,6 +17,7 @@ import {
 	placeOnWay,
 	OWN_WAY_FROM,
 	OWN_WAY_HOLD,
+	OWN_WAY_HURRY,
 	OWN_WAY_ON,
 	OWN_WAY_LAST,
 	OWN_WAY_MIND,
@@ -13644,9 +13645,11 @@ export const playLearned = (
 						OWN_WAY_MIND * now +
 						Math.sqrt(1 - OWN_WAY_MIND * OWN_WAY_MIND) * chance;
 				}
+				// (Farther out than most his like already, he waits no farther out.)
+				const aim = now > 0 ? Math.min(hisWay.aim, now) : hisWay.aim;
 				const place =
 					left > OWN_WAY_SET
-						? now + ((hisWay.aim - now) * by) / (left - OWN_WAY_SET + by)
+						? now + ((aim - now) * by) / (left - OWN_WAY_SET + by)
 						: now;
 				// (So fast in at it from here to there, next to his step's.)
 				const d0 = Math.hypot(spot[0] - x0, spot[1] - y0);
@@ -13655,7 +13658,7 @@ export const playLearned = (
 				const ft = Math.max(0.1, Math.hypot(x, y));
 				const step = STEP_ON / 10;
 				const off = Math.max(
-					-OWN_WAY_MOST,
+					-OWN_WAY_HURRY,
 					Math.min(
 						OWN_WAY_MOST,
 						wayW *
@@ -13664,6 +13667,14 @@ export const playLearned = (
 				);
 				stX += (x / ft) * off;
 				stY += (y / ft) * off;
+				// (No harder a change than a man can make: nextStep.ts asHeCan.)
+				const was = (t - 2) * 10 + i;
+				const [vx, vy] = asHeCan(
+					[(x0 - gen[was * 2]!) * 5, (y0 - gen[was * 2 + 1]!) * 5],
+					[(stX - x0) / step, (stY - y0) / step],
+				);
+				stX = x0 + vx * step;
+				stY = y0 + vy * step;
 				stTurn =
 					STEP_TURN *
 					Math.hypot(stX - x0 - STEP_ON * tx, stY - y0 - STEP_ON * ty);
