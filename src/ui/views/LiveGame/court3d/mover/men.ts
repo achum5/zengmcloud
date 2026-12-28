@@ -57,6 +57,8 @@ export type Game = {
 	leg: (tl: CourtTimeline, pid: number) => number;
 	// (No baskets, on a field.)
 	hoopX?: number;
+	// Whether he is there to stop the other side (a field's).
+	guards?: (tr: Track) => boolean;
 };
 
 let net: Net | undefined;
@@ -489,6 +491,7 @@ const begun = (
 		...(hoopX === undefined
 			? {}
 			: { hoop: (side: 1 | -1) => side * hoopX * by }),
+		guards: () => game.guards?.(c.tr) ?? false,
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);

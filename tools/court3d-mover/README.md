@@ -30,4 +30,12 @@ The film's joints, the teaching and the tests are in the project's files,
 5. `judgew.py`, `trkw.py`, `rough.py`: can it be told from real men, on the
    game's own body; are its ways the NBA's; how its feet go.
 
+**Football's** (`public/img/moves/moverFootball.bin`, `field3d/nflMover.ts`) is
+the same small one, taught on from basketball's by the same big one, on ways out
+of the NFL's own tracking and our own plays'. Its lessons are in
+`threads/fbgm-3d/learned-movement/` (README there). One thing in them the big one
+does not know by itself: a defender playing the pass backs off, slides and waits
+bent low, as measured on NFL film. He is told apart by the last number of what a
+man is told (`Game.guards`).
+
 No man's name, and no film, is in any of it.

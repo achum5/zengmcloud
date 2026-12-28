@@ -112,6 +112,7 @@ const GAME: Game = {
 		return who && spotIn(play, who, t);
 	},
 	off: () => [],
+	guards: (tr) => (tr as Man).team !== (tr as Man).play.offense,
 	him: (tl, pid, t) => {
 		const { part, play } = tl.tracks.get(pid) as Man;
 		const of = manAt(play, part, t);
