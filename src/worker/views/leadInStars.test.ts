@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { starsOf } from "./leadInStars.ts";
+import { latelyOf, starsOf, type HisGame } from "./leadInStars.ts";
 
 const man = (pid: number, pts: number, more: object = {}) => ({
 	pid,
@@ -111,5 +111,59 @@ describe("the lead-in's stars", () => {
 			{ label: "College", v: "Duke" },
 			{ label: "From", v: "Akron, OH" },
 		]);
+	});
+});
+
+describe("what a star has done lately", () => {
+	const g = (pts: number, more: Partial<HisGame> = {}): HisGame => ({
+		pts,
+		trb: 5,
+		ast: 4,
+		stl: 1,
+		blk: 0,
+		fg: 8,
+		fga: 16,
+		tp: 2,
+		tpa: 6,
+		opp: 7,
+		home: true,
+		playoffs: false,
+		...more,
+	});
+	const abbrev = (tid: number) => (tid === 7 ? "MIA" : "BOS");
+	const of = (all: HisGame[], sat = 0) => latelyOf(all, sat, 3, abbrev);
+
+	test("his last game, a big one", () => {
+		const late = of([g(41, { home: false }), ...Array(6).fill(g(20))])!;
+		assert.strictEqual(late.label, "Last game at MIA");
+		assert.strictEqual(late.note, "Season high");
+		assert.deepEqual(
+			late.figs.map((f) => `${f.v} ${f.label}`),
+			["41 PTS", "5 REB", "4 AST", "8/16 FG"],
+		);
+		assert.strictEqual(
+			of([g(18, { trb: 11, ast: 12 }), g(20)])!.note,
+			"Triple-double",
+		);
+	});
+	test("back after missing games", () => {
+		assert.strictEqual(
+			of([g(20), g(22)], 9)!.note,
+			"Returns after missing 9 games",
+		);
+	});
+	test("a hot few, his games against these, else his last five", () => {
+		const cool = Array(10).fill(g(14));
+		assert.strictEqual(
+			of([...Array(5).fill(g(26)), ...cool])!.label,
+			"Last 5 games",
+		);
+		assert.strictEqual(
+			of([g(14), g(19, { opp: 3 }), ...cool])!.label,
+			"vs BOS this season",
+		);
+		assert.strictEqual(of(cool)!.label, "Last 5 games");
+		assert.isUndefined(of([g(14), g(12)]));
+		assert.isUndefined(of([]));
 	});
 });

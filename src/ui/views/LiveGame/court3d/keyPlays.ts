@@ -284,7 +284,7 @@ type KeyPick = {
 	i: number;
 	what: "play" | "shot" | "close" | "tip" | "final" | "horn";
 };
-type KeyOpts = {
+export type KeyOpts = {
 	rate: number;
 	numPeriods: number;
 	// The raw box score team (0, 1) of the viewer's own team, if playing.
@@ -297,6 +297,54 @@ type KeyOpts = {
 	// The game's, and the league's: which makes are dunks (see finishOf).
 	gid?: number;
 	gender?: "male" | "female";
+};
+
+// As a court has it of the game it is on.
+export const keyOptsOf = ({
+	rate,
+	numPeriods = 4,
+	gender,
+	gid,
+	mine,
+	spread,
+	neutralSite,
+}: {
+	rate: number;
+	numPeriods: number | undefined;
+	gender: "male" | "female";
+	gid: number | undefined;
+	mine: 0 | 1 | undefined;
+	spread: unknown;
+	neutralSite: boolean;
+}): KeyOpts => ({
+	rate,
+	numPeriods,
+	gender,
+	...(gid === undefined ? {} : { gid }),
+	...(mine === undefined ? {} : { mine }),
+	// (Who was expected to win, by how much - see winProb.ts. No home team on a
+	// neutral floor.)
+	...(typeof spread === "number" ? { spread } : {}),
+	...(neutralSite ? { edge: 0 } : {}),
+});
+
+// Its lines, and when in the game each is (ms, on the game's own clock).
+const linesAt = (
+	events: any[],
+	before: GameMoment[],
+	numPeriods: number,
+): { i: number; type: string; at: number }[] => {
+	const lines: { i: number; type: string; at: number }[] = [];
+	const { regS, otS } = lengthsOf(events, numPeriods);
+	events.forEach((e, i) => {
+		if (isLine(e)) {
+			const { period: q, clock } = before[i]!;
+			const over =
+				Math.min(q, numPeriods) * regS + Math.max(0, q - numPeriods) * otS;
+			lines.push({ i, type: e.type, at: (over - clock) * 1000 });
+		}
+	});
+	return lines;
 };
 
 // How long a play takes to see, from the clock's word for when it and the
@@ -319,16 +367,8 @@ export const pickKeyPlays = (
 		...(spread === undefined ? {} : { spread }),
 		...(edge === undefined ? {} : { edge }),
 	});
-	const lines: { i: number; type: string; at: number }[] = [];
+	const lines = linesAt(events, before, numPeriods);
 	const { regS, otS } = lengthsOf(events, numPeriods);
-	events.forEach((e, i) => {
-		if (isLine(e)) {
-			const { period: q, clock } = before[i]!;
-			const over =
-				Math.min(q, numPeriods) * regS + Math.max(0, q - numPeriods) * otS;
-			lines.push({ i, type: e.type, at: (over - clock) * 1000 });
-		}
-	});
 	if (lines.length === 0) {
 		return [];
 	}
@@ -558,6 +598,59 @@ const picksOf = (
 	pickedOf.set(events, { key, picks });
 	return picks;
 };
+// WHICH OF THE GAME'S PARTS THE REEL HAS ANYBODY TO BE SEEN IN: those its plays
+// are in, and as much round each as is seen of it, or gone by to work it out -
+// slowing down to it, what led to it, the ball down after. The rest only run
+// through (see between.ts), and staged for no more than that (see director.ts's
+// ROUGH). Undefined, as many as there are: all of them.
+const SEEN_BEFORE = { lines: 6, ms: 12_000 };
+const SEEN_AFTER = { lines: 3, ms: 8000 };
+export const partsSeen = (
+	events: any[],
+	parts: readonly { from: number; to: number }[],
+	settings: KeyPlaySettings,
+	opts: KeyOpts,
+	// (The game so far, if its start is in: what comes before the tip.)
+	tl: CourtTimeline | undefined,
+): boolean[] | undefined => {
+	if (!tl) {
+		return undefined;
+	}
+	const lines = linesAt(
+		events,
+		momentsOf(events, { numPeriods: opts.numPeriods }),
+		opts.numPeriods,
+	);
+	const kOf = new Map(lines.map(({ i }, k) => [i, k]));
+	const seen = parts.map(() => false);
+	for (const { i } of picksOf(
+		events,
+		settings,
+		opts,
+		costOf(tl, 0, tl.intro?.t1 ?? 0),
+	)) {
+		const k = kOf.get(i);
+		if (k === undefined) {
+			return undefined;
+		}
+		const { at } = lines[k]!;
+		let a = Math.max(0, k - SEEN_BEFORE.lines);
+		while (a > 0 && at - lines[a]!.at < SEEN_BEFORE.ms) {
+			a -= 1;
+		}
+		let b = Math.min(lines.length - 1, k + SEEN_AFTER.lines);
+		while (b < lines.length - 1 && lines[b]!.at - at < SEEN_AFTER.ms) {
+			b += 1;
+		}
+		parts.forEach((part, n) => {
+			if (part.from <= lines[b]!.i && part.to >= lines[a]!.i) {
+				seen[n] = true;
+			}
+		});
+	}
+	return seen;
+};
+
 // The line a play's clip starts on: before the shot it came of, if it is
 // what came of one - and a putback from the miss, the board and all.
 const leadsFrom = (
@@ -851,6 +944,17 @@ export const segmentAt = (
 // gone on into as it comes in (see courtFrames.ts): both by this.
 export const reelOver = (plan: KeySegment[], t: number): boolean =>
 	plan.length === 0 || t >= plan.at(-1)!.t1 - 1;
+
+// How much there is still to be seen of it from t on (game ms), what it leaves
+// out as good as nothing - or, no reel, of the game up to `end`.
+export const shownFor = (
+	plan: KeySegment[] | undefined,
+	t: number,
+	end: number,
+): number =>
+	plan
+		? plan.reduce((ms, s) => ms + Math.max(0, s.t1 - Math.max(t, s.t0)), 0)
+		: Math.max(0, end - t);
 
 // From one stretch shown on to the next, cut past what is left out (not run
 // through it: see between.ts), the picture dips to black - down

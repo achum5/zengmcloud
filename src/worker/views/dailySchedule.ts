@@ -606,19 +606,19 @@ export default defineView({
 						}
 					}
 
-					// Today: the first day with games still to play - or, on the
-					// college side, the day the top bar is on (the pros' date, or
-					// their day) once its games have all been played one at a time
-					// while the pro day they go with is still to play.
+					// Today: the first day with games still to play. On the college
+					// side the one calendar says (the top bar's date, or the pros'
+					// day): that day if it has games, played or not, else the next
+					// with some. A game of a day already over that hasn't been played
+					// (it goes with the next day's end, playCollegeDay) doesn't hold
+					// today back on its day.
 					let today = schedule[0]?.day;
 					if (college) {
 						const onDay = await collegeShownToday(await collegeClock());
-						if (
-							onDay !== undefined &&
-							(today === undefined || onDay < today) &&
-							(await collegeShownDays()).has(onDay)
-						) {
-							today = onDay;
+						if (onDay !== undefined) {
+							today = (await collegeShownDays()).has(onDay)
+								? onDay
+								: (schedule.find((game) => game.day! >= onDay)?.day ?? today);
 						}
 					}
 					if (day === -1) {

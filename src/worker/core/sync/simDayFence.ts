@@ -2,14 +2,24 @@
 // simDayClaimPolicy.ts for the rule and FirebaseTransport.claimSimDay for the
 // transaction). Outside a sync room - or on a transport without the fence -
 // every claim is granted locally, so single-player behavior is untouched.
+//
+// THE LIFE OF A CLAIM. A sim claims its games (claimSimDayFence); says so when
+// it begins to write what they came to (sliceBeingWritten) and when they are in
+// the league (slicePlayed); and once the room has them the games are marked
+// done for good (completeClaimedSimDayFence). A sim that ends any other way -
+// an error, a stop, a roster that isn't legal - hands back what it claimed and
+// wrote nothing of (releaseUnplayedSlices). Only a device that dies holding a
+// claim leaves it to its lease, and the app opened again on that same device
+// takes it back at once.
 
 import { g } from "../../util/index.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import { isSingleGameSimLabel } from "./actionLabels.ts";
-import { decideSimDayClaim } from "./simDayClaimPolicy.ts";
+import type { SimDayAnswer, SimDayRequest } from "./simDayClaimPolicy.ts";
 import { advanceLeaseMs } from "./advanceLease.ts";
 import { syncRunId } from "./instanceOwner.ts";
+import { runIsGone } from "./runAlive.ts";
 import type { ChangesetEntry, SyncTransport } from "./types.ts";
 import { isCollegeGid } from "../../../common/college.ts";
 
@@ -19,6 +29,18 @@ import { isCollegeGid } from "../../../common/college.ts";
 // minutes within one day (advanceLease.ts).
 const SIM_DAY_LEASE_MS = 90_000;
 const simDayLeaseMs = () => advanceLeaseMs(SIM_DAY_LEASE_MS);
+
+// Games of the day on their own - a league mate's own, the ones that have
+// tipped - with no day's end in them: seconds, on any phone. It is renewed for
+// as long as it is needed (renewSimDaySlices), and asked about again before a
+// result that took longer goes up (revalidateQueuedSingleGame), so it need not
+// be long to be safe.
+const GAMES_LEASE_MS = 2 * 60_000;
+
+// A claim is renewed once this much of its lease is gone.
+const RENEW_AFTER = 1 / 3;
+// A first upload this far into its lease is asked about before it goes.
+const FRESH_FOR = 1 / 2;
 
 // See claimSimDayFence: a hung claim must fail, not freeze the sim.
 const CLAIM_TIMEOUT_MS = 10_000;
@@ -42,57 +64,49 @@ const withClaimTimeout = <T>(promise: Promise<T>): Promise<T> =>
 
 let currentTransport: SyncTransport | undefined;
 
-// The most recent DAY this device claimed, so the end-of-sim publish can close
-// its crash-recovery window. Module-level because a multi-day sim recurses
-// through fresh play() closures; safe because only one day sim chain runs at a
-// time (the gameSim lock). Intermediate days of a multi-day sim don't need
-// completing - each newer-day claim supersedes them via the high-water mark.
-// Single-game claims never touch it (see ownClaims).
-let lastClaimedDay: number | undefined;
-// ...and the games that claim covered, because completion is per gid: marking
-// anything broader permanently fences games this sim never touched (see
-// simDayClaimPolicy.ts).
-let lastClaimedGids: number[] | undefined;
-
-// Every slice this session claimed and has not yet closed, by gid. Single games
-// can overlap: the gameSim lock is released before a game's upload finishes, so
-// a quick second "Sim game" claims while the first is still publishing. With
-// one shared slot, the first game's completion closed the SECOND game's claim -
-// stamping that game simmed before its result had gone anywhere - and the
-// second game's own result was then refused as stale on this very device and
-// never published. Each sim now closes exactly the gids it claimed.
-const ownClaims = new Map<number, number>();
+// What this session holds of the day. Single games can overlap: the gameSim
+// lock is released before a game's upload finishes, so a quick second "Sim
+// game" claims while the first is still publishing. Each sim (`owner`) closes
+// exactly what it claimed itself, and only what it played.
+type OwnSlice = {
+	id: string;
+	day: number;
+	gids: number[];
+	leaseMs: number;
+	// By this device's clock.
+	claimedAt: number;
+	owner: object | undefined;
+	// Games on their own, not a day.
+	single: boolean;
+	// claimed: nothing written yet. writing: some of it may be. played: all of
+	// it is in the league here. queued: and it is waiting to go up, whatever
+	// became of the sim (completeDeferredSimDayFence).
+	state: "claimed" | "writing" | "played" | "queued";
+	renewing?: Promise<unknown>;
+};
+let own: OwnSlice[] = [];
 
 // Gids whose slices THIS session closed. Their results are this device's own:
 // the room cannot hold a different copy, because nobody can claim a gid after
 // it is completed.
 const ownCompleted = new Map<number, number>();
 
-// SINGLE games whose results are durably queued but not yet confirmed in the
-// room - their completion waits for the upload to land.
-//
-// A day sim in that state is left to its lease on purpose: completing a slice
-// whose results might never arrive could fence the day forever. But the two
-// cases are not alike. A single game's result cannot be discarded by the sync
-// engine (it rebases like an edit - see isTimelineAdvanceLabel), so a queued
-// one WILL publish, the only question being when: a phone that was put away a
-// beat after "Sim my game" holds it until the app comes back. Leaving that to a
-// 90-second lease meant the room's next scheduled sim treated the game as a
-// crashed slice and played it again, and the phone's result then landed on top
-// of that. So the completion is held here and fired by the drain that finally
-// confirms the upload (completeDeferredSimDayFence, from onUploadComplete).
-const deferred = new Map<number, number>();
-
-// Why the most recent claim was refused, for the message the sim shows.
-let lastRejection: string | undefined;
+// Why the most recent claim was refused, for the message the sim shows: what
+// the policy said, or that the room didn't answer, or that the game's result
+// is on this device already, still on its way up.
+export type SimDayRejection = {
+	reason:
+		| Extract<SimDayAnswer, { granted: false }>["reason"]
+		| "no-answer"
+		| "waiting-here";
+	until?: number;
+};
+let lastRejection: SimDayRejection | undefined;
 export const lastSimDayRejection = () => lastRejection;
 
 const resetState = () => {
-	lastClaimedDay = undefined;
-	lastClaimedGids = undefined;
-	ownClaims.clear();
+	own = [];
 	ownCompleted.clear();
-	deferred.clear();
 	lastRejection = undefined;
 };
 
@@ -136,15 +150,87 @@ export const setServerFence = (fence: ServerFence | undefined) => {
 	serverFence = fence;
 };
 
+const newClaimId = () =>
+	`${syncRunId()}-${Math.random().toString(36).slice(2, 10)}`;
+
+const request = (
+	slice: Pick<OwnSlice, "id" | "day" | "gids" | "leaseMs">,
+	more?: Pick<SimDayRequest, "goneRuns" | "hasResult">,
+): SimDayRequest => ({
+	id: slice.id,
+	stageKey: stageKey(),
+	day: slice.day,
+	gids: slice.gids,
+	leaseMs: slice.leaseMs,
+	oldLeaseMs: simDayLeaseMs(),
+	run: syncRunId(),
+	...more,
+});
+
+const release = ({ id, day }: Pick<OwnSlice, "id" | "day">) => {
+	syncDebugLog("simDayFence:released", { day, id });
+	void currentTransport
+		?.releaseSimDay?.({ stageKey: stageKey(), day, id, run: syncRunId() })
+		.catch(() => undefined);
+};
+
+// The room's copy of a claim made anew, its lease with it.
+const renew = (slice: OwnSlice, transport: SyncTransport): Promise<unknown> => {
+	const now = Date.now();
+	slice.renewing ??= transport.claimSimDay!(
+		request(slice, { hasResult: slice.state === "queued" || undefined }),
+	)
+		.then(
+			(answer) => {
+				if (answer.granted) {
+					slice.claimedAt = now;
+				}
+			},
+			() => undefined,
+		)
+		.finally(() => {
+			slice.renewing = undefined;
+		});
+	return slice.renewing;
+};
+
+// Games somebody holds, refused to this device: if every one of them is held by
+// an earlier run of the app on this very device that is gone, and left no
+// result of them waiting to go up, they are this run's to take (runAlive.ts).
+const goneOwnRuns = async (
+	answer: Extract<SimDayAnswer, { granted: false }>,
+	clientId: string,
+): Promise<string[] | undefined> => {
+	const runs = new Set<string>();
+	for (const { holderId, holderRun } of answer.heldBy ?? []) {
+		if (
+			holderId !== clientId ||
+			holderRun === undefined ||
+			!(await runIsGone(holderRun))
+		) {
+			return undefined;
+		}
+		runs.add(holderRun);
+	}
+	return runs.size > 0 ? [...runs] : undefined;
+};
+
 // Claim the right to sim these games. Returns true when the sim may proceed:
 // always outside a sync room, and for exactly one device per (season, day,
 // games) inside one. A false return means another device already simmed (or is
 // simming) some of these games - the caller must skip the day and catch up
 // instead of simming, or its results would double-apply on the whole room.
+//
+// owner: the sim it is for. endsDay: a single game whose sim runs the day's end
+// as well, front offices and all.
 export const claimSimDayFence = async (
 	day: number,
 	gids: number[],
-	options?: { singleGame?: boolean },
+	{
+		singleGame = false,
+		endsDay = !singleGame,
+		owner,
+	}: { singleGame?: boolean; endsDay?: boolean; owner?: object } = {},
 ): Promise<boolean> => {
 	if (serverFence) {
 		return serverFence({
@@ -160,144 +246,216 @@ export const claimSimDayFence = async (
 		return true;
 	}
 
+	lastRejection = undefined;
+	const slice: OwnSlice = {
+		id: newClaimId(),
+		day,
+		gids,
+		leaseMs: endsDay ? simDayLeaseMs() : GAMES_LEASE_MS,
+		claimedAt: Date.now(),
+		owner,
+		single: singleGame,
+		state: "claimed",
+	};
 	// TIMED: the claim is a cloud transaction, and an unbounded hang here is a
 	// sim that freezes silently mid-click. A timeout counts as "not granted" -
-	// the safe direction (skip and catch up; if the claim actually landed
-	// server-side, its lease expires on its own).
-	let granted = false;
-	lastRejection = undefined;
-	try {
-		granted = await withClaimTimeout(
-			transport.claimSimDay(
-				stageKey(),
-				day,
-				gids,
-				simDayLeaseMs(),
-				syncRunId(),
-			),
-		);
-	} catch (error) {
-		syncDebugLog("simDayFence:claim-failed", { day, error: String(error) });
+	// the safe direction. One that turns out to have landed is handed back: it
+	// used to hold the game for its whole lease, for a sim that never ran.
+	const ask = async (more?: Pick<SimDayRequest, "goneRuns">) => {
+		slice.claimedAt = Date.now();
+		const claim = transport.claimSimDay!(request(slice, more));
+		try {
+			return await withClaimTimeout(claim);
+		} catch (error) {
+			syncDebugLog("simDayFence:claim-failed", { day, error: String(error) });
+			void claim.then(
+				async (answer) => {
+					if (!answer.granted || currentTransport !== transport) {
+						return;
+					}
+					// (Asked for again since, it took the game from this run's newer
+					// claim, which has it back first.)
+					await Promise.all(
+						own
+							.filter((other) => other.gids.some((gid) => gids.includes(gid)))
+							.map((other) => renew(other, transport)),
+					);
+					release(slice);
+				},
+				() => undefined,
+			);
+			return undefined;
+		}
+	};
+
+	let answer = await ask();
+	if (answer && !answer.granted && answer.reason === "lease-held") {
+		const goneRuns = await goneOwnRuns(answer, transport.clientId);
+		if (goneRuns) {
+			if (await engine.hasGameWaiting(gids)) {
+				syncDebugLog("simDayFence:waiting-here", { day, gids });
+				lastRejection = { reason: "waiting-here" };
+				void engine.drainOutbox().catch(() => undefined);
+				return false;
+			}
+			syncDebugLog("simDayFence:gone-run-claim", { day, gids, goneRuns });
+			answer = await ask({ goneRuns });
+		}
+	}
+
+	if (!answer) {
+		lastRejection = { reason: "no-answer" };
 		return false;
 	}
-	if (granted) {
-		for (const gid of gids) {
-			ownClaims.set(gid, day);
-			deferred.delete(gid);
-			ownCompleted.delete(gid);
-		}
-		if (!options?.singleGame) {
-			// The previous day of a multi-day sim is superseded by this one (see
-			// lastClaimedDay); it is no longer a slice this session holds open.
-			for (const gid of lastClaimedGids ?? []) {
-				if (!gids.includes(gid)) {
-					ownClaims.delete(gid);
-				}
-			}
-			lastClaimedDay = day;
-			lastClaimedGids = gids;
-		}
-	} else {
-		lastRejection = transport.lastSimDayClaimRejection;
-		syncDebugLog("simDayFence:rejected", { day, gids, reason: lastRejection });
+	if (!answer.granted) {
+		const { reason, until } = answer;
+		lastRejection = { reason, until };
+		syncDebugLog("simDayFence:rejected", { day, gids, reason, until });
 		// The natural cause of a rejection is that this device is behind the
 		// room's real history; pull it in rather than leaving stale state up.
 		void engine.catchUp().catch(() => undefined);
+		return false;
 	}
-	return granted;
+
+	own = own.flatMap((other) => {
+		// The day before of a multi-day sim is superseded by this one: it needs
+		// no completing, its high-water mark passed.
+		if (!singleGame && !other.single && other.day !== day) {
+			return [];
+		}
+		const left = other.gids.filter((gid) => !gids.includes(gid));
+		return left.length > 0 ? [{ ...other, gids: left }] : [];
+	});
+	own.push(slice);
+	for (const gid of gids) {
+		ownCompleted.delete(gid);
+	}
+	return true;
 };
 
-const complete = (day: number, gids: number[], how: string) => {
-	for (const gid of gids) {
-		ownClaims.delete(gid);
-		deferred.delete(gid);
-		ownCompleted.set(gid, day);
+const slicesFor = (owner: object | undefined) =>
+	own.filter((slice) => slice.owner === owner && slice.state !== "queued");
+
+// What this sim claimed is being written into the league: from here on it can't
+// be handed back, only finished, or left to its lease.
+export const sliceBeingWritten = (owner?: object) => {
+	for (const slice of slicesFor(owner)) {
+		if (slice.state === "claimed") {
+			slice.state = "writing";
+		}
 	}
+};
+
+// ...and is in it, all of it.
+export const slicePlayed = (owner?: object) => {
+	for (const slice of slicesFor(owner)) {
+		slice.state = "played";
+	}
+};
+
+// This sim is over. Whatever it claimed and hasn't written anything of is
+// anybody's again at once; whatever it left half done is left to its lease.
+export const releaseUnplayedSlices = (owner: object) => {
+	const over = slicesFor(owner);
+	own = own.filter((slice) => !over.includes(slice));
+	for (const slice of over) {
+		if (slice.state === "claimed") {
+			// (After a renewal still on its way, which would put it back.)
+			void Promise.resolve(slice.renewing).then(() => release(slice));
+		}
+	}
+};
+
+// While a claim is still needed - its sim running, or its result waiting to go
+// up - it doesn't run out. Called every half minute (connect.ts).
+export const renewSimDaySlices = () => {
 	const transport = currentTransport;
-	if (!transport?.completeSimDay) {
+	if (!transport?.claimSimDay) {
 		return;
 	}
-	syncDebugLog("simDayFence:completed", { day, gids, how });
-	void transport.completeSimDay(stageKey(), day, gids).catch(() => undefined);
+	const now = Date.now();
+	for (const slice of own) {
+		if (now - slice.claimedAt >= slice.leaseMs * RENEW_AFTER) {
+			void renew(slice, transport);
+		}
+	}
 };
 
-// Close a claimed slice's crash-recovery window.
-//
-// `gids` names the slice: a single game passes its own gid, so overlapping
-// single-game sims each close their own claim. Without it, the most recent day
-// claim is closed.
+const complete = (slices: OwnSlice[], how: string) => {
+	own = own.filter((slice) => !slices.includes(slice));
+	const byDay = new Map<number, number[]>();
+	for (const { day, gids } of slices) {
+		byDay.set(day, [...(byDay.get(day) ?? []), ...gids]);
+		for (const gid of gids) {
+			ownCompleted.set(gid, day);
+		}
+	}
+	for (const [day, gids] of byDay) {
+		syncDebugLog("simDayFence:completed", { day, gids, how });
+		void currentTransport
+			?.completeSimDay?.({
+				stageKey: stageKey(),
+				day,
+				gids,
+				oldLeaseMs: simDayLeaseMs(),
+				run: syncRunId(),
+			})
+			.catch(() => undefined);
+	}
+};
+
+// Close what this sim claimed and played: nobody may ever sim those games
+// again. Never what it claimed and didn't play, nor what it was refused.
 //
 // `synced` means the results are confirmed in the room: complete now. Not
 // synced means they are durably queued but not yet confirmed. A whole day in
-// that state is left to its lease - completing it could wedge the room on a
-// crash (day fenced forever, results never published), and a day advance can
-// still be discarded by the engine if it lost a race. A single game is
-// different, for the reasons on `deferred`: it cannot be discarded, so its
-// completion is only postponed, to the drain that lands it. Best-effort
+// that state is left to its lease on purpose - completing it could wedge the
+// room on a crash (day fenced forever, results never published), and a day
+// advance can still be discarded by the engine if it lost a race.
+//
+// A single game is different: its result cannot be discarded by the sync engine
+// (it rebases like an edit - see isTimelineAdvanceLabel), so a queued one WILL
+// publish, the only question being when: a phone that was put away a beat after
+// "Sim my game" holds it until the app comes back. Left to its lease, the
+// room's next scheduled sim treated the game as a crashed slice and played it
+// again, and the phone's result then landed on top of that. So its completion
+// is held here and fired by the drain that finally confirms the upload
+// (completeDeferredSimDayFence, from onUploadComplete). Best-effort
 // throughout: a failure just leaves the lease to expire.
 export const completeClaimedSimDayFence = ({
 	synced,
-	singleGame,
-	gids: sliceGids,
+	owner,
 }: {
 	synced: boolean;
-	singleGame: boolean;
-	gids?: number[];
+	owner?: object;
 }) => {
-	let day: number | undefined;
-	let gids: number[];
-	if (sliceGids !== undefined) {
-		gids = sliceGids.filter((gid) => ownClaims.has(gid));
-		day = gids.length > 0 ? ownClaims.get(gids[0]!) : undefined;
-		gids = gids.filter((gid) => ownClaims.get(gid) === day);
-		if (
-			lastClaimedGids !== undefined &&
-			lastClaimedGids.length === sliceGids.length &&
-			lastClaimedGids.every((gid) => sliceGids.includes(gid))
-		) {
-			lastClaimedDay = undefined;
-			lastClaimedGids = undefined;
-		}
-	} else {
-		day = lastClaimedDay;
-		gids = lastClaimedGids ?? [];
-		lastClaimedDay = undefined;
-		lastClaimedGids = undefined;
-	}
-	if (day === undefined) {
+	const played = slicesFor(owner).filter(({ state }) => state === "played");
+	if (played.length === 0) {
 		return;
 	}
 	if (synced) {
-		complete(day, gids, "synced");
+		complete(played, "synced");
 		return;
 	}
-	if (singleGame) {
-		for (const gid of gids) {
-			ownClaims.delete(gid);
-			deferred.set(gid, day);
-		}
-		syncDebugLog("simDayFence:completion-deferred", { day, gids });
-	} else {
-		for (const gid of gids) {
-			ownClaims.delete(gid);
+	for (const slice of played) {
+		if (slice.single) {
+			slice.state = "queued";
+			syncDebugLog("simDayFence:completion-deferred", {
+				day: slice.day,
+				gids: slice.gids,
+			});
 		}
 	}
+	own = own.filter((slice) => slice.single || !played.includes(slice));
 };
 
 // A full drain just confirmed everything that was queued - the deferred single
 // games included. Idempotent; a completion for a day the fence has moved past
 // is a no-op server-side.
 export const completeDeferredSimDayFence = () => {
-	if (deferred.size === 0) {
-		return;
-	}
-	const byDay = new Map<number, number[]>();
-	for (const [gid, day] of deferred) {
-		byDay.set(day, [...(byDay.get(day) ?? []), gid]);
-	}
-	deferred.clear();
-	for (const [day, gids] of byDay) {
-		complete(day, gids, "deferred-upload-landed");
+	const queued = own.filter(({ state }) => state === "queued");
+	if (queued.length > 0) {
+		complete(queued, "deferred-upload-landed");
 	}
 };
 
@@ -341,127 +499,108 @@ export const fencedGamesIn = (
 
 export type QueuedResultVerdict = "publish" | "drop" | "wait";
 
-// IS A RESULT THAT WAITED IN THE OUTBOX STILL THE ROOM'S TO RECEIVE?
+// IS A RESULT WAITING IN THE OUTBOX STILL THE ROOM'S TO RECEIVE?
 //
-// Asked by the sync engine before it publishes an entry that did not go up on
-// its first attempt. Only a single game's result can be superseded this way: a
-// device sims its own game, is put away before the upload lands, and while it
-// is away the lease on its fence slice lapses and the room's scheduled sim
-// plays the game as crash recovery. When the device comes back, its result is
-// a second sim of a game the room already has, and publishing it would put
-// two games' worth of aggregates on top of each other - the very thing the
-// fence exists to prevent. So the fence is asked again, with the same pure
-// policy the claim transaction uses:
+// Asked by the sync engine before it publishes an entry. Only a single game's
+// result can be superseded: a device sims its own game, is put away before the
+// upload lands, and while it is away the lease on its fence slice lapses and
+// the room's scheduled sim plays the game as crash recovery. When the device
+// comes back, its result is a second sim of a game the room already has, and
+// publishing it would put two games' worth of aggregates on top of each other -
+// the very thing the fence exists to prevent. So the fence is asked again, for
+// a claim that holds while the upload goes up:
 //
 //   - granted:              our slice is still ours (or recoverable) - publish.
 //   - lease held elsewhere: someone is mid-sim on these games - wait.
 //   - completed elsewhere, or the day is history - drop, and re-sync to what
 //                           the room has.
 //
-// Never asked of a first attempt: the slice this session's sim claimed moments
-// ago and is publishing right now (the policy would read our own live lease as
-// "held" - and another device claiming a disjoint slice of the same day takes
-// the holder field, so the own-claim check below can't cover it). Never of
-// anything but a single-game entry either.
+// Not asked of a claim made moments ago, which is nearly every one: that can't
+// have been taken over. But a phone put away between its claim and its result,
+// for longer than the lease, had its game played by somebody else meanwhile,
+// and its own went up on top of that unasked.
 //
 // EVERYTHING ELSE IS ASKED - including an entry this session never claimed.
-// That used to be waved through: the only marker of "queued, not first
-// attempt" was `deferred`, which is module state, so an app restart erased it
-// and the queued result published blind on the next launch. That is exactly
-// the phone put away mid-season and opened again in the playoffs: its stale
-// regular-season game landed on top of a room that had long since played that
-// day.
+// That used to be waved through, on the word of module state that an app
+// restart erased, and the queued result published blind on the next launch.
+// That is exactly the phone put away mid-season and opened again in the
+// playoffs: its stale regular-season game landed on top of a room that had long
+// since played that day.
 export const revalidateQueuedSingleGame = async (
 	entry: Pick<ChangesetEntry, "action" | "changeset">,
 ): Promise<QueuedResultVerdict> => {
 	const transport = currentTransport;
-	if (!transport?.readSimDayClaim || !transport.claimSimDay) {
+	if (!transport?.claimSimDay) {
 		return "publish";
 	}
 	const games = fencedGamesIn(entry);
 	if (!games) {
 		return "publish";
 	}
-	// This session's own result: a slice it claimed and has not closed (the
-	// publish in flight right now), or one it closed itself.
+	const { day, gids } = games;
+	const now = Date.now();
+	const mine = own.filter(
+		(slice) =>
+			slice.day === day && slice.gids.some((gid) => gids.includes(gid)),
+	);
 	if (
-		games.gids.every(
+		gids.every(
 			(gid) =>
-				ownClaims.get(gid) === games.day || ownCompleted.get(gid) === games.day,
+				ownCompleted.get(gid) === day ||
+				mine.some(
+					(slice) =>
+						slice.gids.includes(gid) &&
+						now - slice.claimedAt < slice.leaseMs * FRESH_FOR,
+				),
 		)
 	) {
 		return "publish";
 	}
 
-	let existing;
+	const slice: OwnSlice = {
+		id: newClaimId(),
+		day,
+		gids,
+		leaseMs: Math.max(GAMES_LEASE_MS, ...mine.map(({ leaseMs }) => leaseMs)),
+		claimedAt: now,
+		owner: undefined,
+		single: true,
+		state: "queued",
+	};
+	let answer: SimDayAnswer;
 	try {
-		existing = await withClaimTimeout(transport.readSimDayClaim());
+		answer = await withClaimTimeout(
+			transport.claimSimDay(request(slice, { hasResult: true })),
+		);
 	} catch (error) {
-		syncDebugLog("simDayFence:revalidate-read-failed", {
-			error: String(error),
-		});
+		syncDebugLog("simDayFence:revalidate-failed", { error: String(error) });
 		// Cannot tell; the entry stays queued for the next kick.
 		return "wait";
 	}
-
-	// Our own live claim, nobody else's since: the policy would call it held,
-	// but it is held by us. Publish.
-	if (
-		existing &&
-		existing.holderId === transport.clientId &&
-		existing.stageKey === stageKey() &&
-		existing.day === games.day &&
-		games.gids.every((gid) => existing!.gids.includes(gid)) &&
-		!games.gids.some((gid) => existing!.completedGids?.includes(gid))
-	) {
+	syncDebugLog("simDayFence:revalidate", { day, gids, ...answer });
+	if (answer.granted) {
+		// (A sim of this session's still holding it goes on holding it.)
+		for (const other of mine) {
+			other.claimedAt = now;
+		}
+		const left = gids.filter(
+			(gid) => !mine.some((other) => other.gids.includes(gid)),
+		);
+		if (left.length > 0) {
+			own.push({ ...slice, gids: left });
+		}
 		return "publish";
 	}
-
-	const decision = decideSimDayClaim(existing, {
-		stageKey: stageKey(),
-		day: games.day,
-		gids: games.gids,
-		now: Date.now(),
-		leaseMs: simDayLeaseMs(),
-		holderId: transport.clientId,
-		holderRun: syncRunId(),
-	});
-	syncDebugLog("simDayFence:revalidate", {
-		day: games.day,
-		gids: games.gids,
-		grant: decision.grant,
-		reason: decision.grant ? undefined : decision.reason,
-	});
-	if (decision.grant) {
-		// Take it back for real (the lease may have lapsed), so the room sees a
-		// live holder again while the upload goes up.
-		try {
-			const granted = await withClaimTimeout(
-				transport.claimSimDay(
-					stageKey(),
-					games.day,
-					games.gids,
-					simDayLeaseMs(),
-					syncRunId(),
-				),
-			);
-			return granted ? "publish" : "wait";
-		} catch {
-			return "wait";
-		}
-	}
-	if (decision.reason === "lease-held") {
+	if (answer.reason === "lease-held") {
 		return "wait";
 	}
 	// day-already-run or games-already-simmed: the room has these games from
 	// someone else. This result is stale.
-	for (const gid of games.gids) {
-		deferred.delete(gid);
-	}
+	own = own.filter((other) => !mine.includes(other));
 	syncDebugLog("simDayFence:stale-result-dropped", {
-		day: games.day,
-		gids: games.gids,
-		reason: decision.reason,
+		day,
+		gids,
+		reason: answer.reason,
 	});
 	return "drop";
 };

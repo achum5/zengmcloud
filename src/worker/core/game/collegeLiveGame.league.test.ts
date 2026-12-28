@@ -137,11 +137,11 @@ test(
 		const claims: { day: number; gids: number[] }[] = [];
 		const completed: number[][] = [];
 		setupSimDayFence({
-			claimSimDay: async (_stage: string, day: number, gids: number[]) => {
+			claimSimDay: async ({ day, gids }: { day: number; gids: number[] }) => {
 				claims.push({ day, gids });
-				return true;
+				return { granted: true };
 			},
-			completeSimDay: async (_stage: string, _day: number, gids: number[]) => {
+			completeSimDay: async ({ gids }: { gids: number[] }) => {
 				completed.push(gids);
 			},
 		} as any);

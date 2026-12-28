@@ -451,9 +451,11 @@ describe("3D staging: a piece shared out between two workers", () => {
 	const poolOf = (
 		paired: () => boolean = () => true,
 		memory: Partial<Parameters<typeof makeStagerPool>[3]> = {},
+		givesWay?: (which: "laid" | "played") => boolean,
 	) =>
 		makeStagerPool<Piece, string>(
 			{
+				...(givesWay ? { givesWay } : {}),
 				compile: ({ name }) => name,
 				later: (tl) => `after ${tl}`,
 				spawn: () => new Two() as unknown as Worker,
@@ -916,6 +918,51 @@ describe("3D staging: a piece shared out between two workers", () => {
 		// (The game told once to each.)
 		assert.strictEqual(did.filter((d) => d.endsWith("(G)")).length, 3);
 		assert.isTrue(up.every((w) => w.down));
+	});
+
+	test("in turn: gives way to the picture between pieces, as long as each took - never with the next one waited for", async () => {
+		const took = async (
+			givesWay: (which: "laid" | "played") => boolean,
+			soon: (i: number) => number,
+		) => {
+			const from = Date.now();
+			let at = 0;
+			const n = up.length;
+			const all = inTurn(
+				poolOf(() => false, {}, givesWay),
+				letters.slice(0, 8),
+				undefined,
+				undefined,
+				soon,
+			);
+			void Promise.all(all).then(() => {
+				at = Date.now() - from;
+			});
+			await go(2000);
+			assert.deepEqual(await Promise.all(all), letters.slice(0, 8));
+			return { ms: at, builders: up.length - n };
+		};
+		const asEver = await took(
+			() => false,
+			() => 5,
+		);
+		const gives = await took(
+			() => true,
+			() => 5,
+		);
+		// (The same builders, none put down for it.)
+		assert.strictEqual(gives.builders, asEver.builders);
+		assert.isAbove(gives.ms, asEver.ms * 1.4);
+		assert.isBelow(gives.ms, asEver.ms * 2.1);
+		const waited = await took(
+			() => true,
+			() => 0,
+		);
+		const waitedAsEver = await took(
+			() => false,
+			() => 0,
+		);
+		assert.strictEqual(waited.ms, waitedAsEver.ms);
 	});
 
 	test("in turn: one after another waited for, each whole, two to a builder", async () => {

@@ -1,37 +1,103 @@
-import { afterEach, assert, beforeEach, describe, test } from "vitest";
+import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
+import { SimDayRoom } from "../../../test/simDayRoom.ts";
 import { g } from "../../util/index.ts";
 import { setSyncEngine } from "./engineHolder.ts";
+import { syncRunId } from "./instanceOwner.ts";
+import { holdRunLock } from "./runAlive.ts";
 import {
 	claimSimDayFence,
 	completeClaimedSimDayFence,
 	completeDeferredSimDayFence,
 	fencedGamesIn,
 	lastSimDayRejection,
+	releaseUnplayedSlices,
+	renewSimDaySlices,
 	revalidateQueuedSingleGame,
 	setupSimDayFence,
+	sliceBeingWritten,
+	slicePlayed,
 	teardownSimDayFence,
 } from "./simDayFence.ts";
-import type { SimDayClaimDoc } from "./simDayClaimPolicy.ts";
 
-// A transport that is only the fence: what was claimed, what was completed,
-// and whatever document the test says the room holds.
-const makeTransport = (clientId = "me") => {
-	const claims: { day: number; gids: number[] }[] = [];
-	const completions: { day: number; gids: number[] }[] = [];
-	const state: { doc: SimDayClaimDoc | undefined } = { doc: undefined };
-	const transport = {
-		clientId,
-		claimSimDay: async (_stage: string, day: number, gids: number[]) => {
-			claims.push({ day, gids });
-			return true;
-		},
-		completeSimDay: async (_stage: string, day: number, gids: number[]) => {
-			completions.push({ day, gids });
-		},
-		readSimDayClaim: async () => state.doc,
-	};
-	return { transport, claims, completions, state };
+// THIS DEVICE ("me") IN A ROOM WITH OTHERS, over one real fence document
+// (test/simDayRoom.ts). The others ask the room directly.
+
+const MIN = 60_000;
+const stage = "sim:2026";
+const START = 1_784_169_868_841;
+
+let room: SimDayRoom;
+let me: ReturnType<SimDayRoom["device"]>;
+// Games whose result is waiting on this device to go up.
+let waiting: number[];
+
+const settled = async () => {
+	for (let i = 0; i < 10; i++) {
+		await Promise.resolve();
+	}
+};
+
+const other = (
+	who: string,
+	day: number,
+	gids: number[],
+	more: Partial<Parameters<SimDayRoom["claim"]>[1]> = {},
+) =>
+	room.claim(who, {
+		id: `${who}-${day}-${gids.join()}-${Date.now()}`,
+		stageKey: stage,
+		day,
+		gids,
+		leaseMs: 2 * MIN,
+		run: `${who}-run`,
+		...more,
+	});
+
+// Another device that claimed and simmed games, and the room has them.
+const otherPlays = async (who: string, day: number, gids: number[]) => {
+	assert.isTrue(other(who, day, gids).granted);
+	await room.device(who).transport.completeSimDay!({
+		stageKey: stage,
+		day,
+		gids,
+		oldLeaseMs: 2 * MIN,
+		run: `${who}-run`,
+	});
+};
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	vi.setSystemTime(START);
+	resetG();
+	g.setWithoutSavingToDB("season", 2026);
+	g.setWithoutSavingToDB("smartCpu", true);
+	waiting = [];
+	setSyncEngine({
+		catchUp: async () => true,
+		drainOutbox: async () => true,
+		hasGameWaiting: async (gids: number[]) =>
+			gids.some((gid) => waiting.includes(gid)),
+	} as any);
+	room = new SimDayRoom();
+	me = room.device("me");
+	setupSimDayFence(me.transport);
+});
+afterEach(() => {
+	teardownSimDayFence();
+	setSyncEngine(undefined);
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
+
+// A sim of this device's, as game/play.ts runs one.
+const sim = () => ({});
+const claimGame = (gid: number, owner: object, day = 12) =>
+	claimSimDayFence(day, [gid], { singleGame: true, owner });
+const playGame = async (gid: number, owner: object, day = 12) => {
+	assert.isTrue(await claimGame(gid, owner, day));
+	sliceBeingWritten(owner);
+	slicePlayed(owner);
 };
 
 const gameEntry = (action: string, games: { gid: number; day: number }[]) => ({
@@ -46,151 +112,281 @@ const gameEntry = (action: string, games: { gid: number; day: number }[]) => ({
 	},
 });
 
-describe("simDayFence completion", () => {
-	beforeEach(() => {
-		resetG();
-		g.setWithoutSavingToDB("season", 2026);
-		setSyncEngine({ catchUp: async () => true } as any);
-	});
-	afterEach(() => {
-		teardownSimDayFence();
-		setSyncEngine(undefined);
+describe("a game claimed and never played", () => {
+	// THE FIELD FAILURE (2026-12-28, CLE at CHA): one game nobody could sim, on
+	// any device, and the day it was on with it. The first try had claimed the
+	// game and died; a claim on another game made the next try a refusal; and
+	// the sim that was refused, on its way out, closed "its" claim - marking a
+	// game nobody had played as done, for good.
+	test("REGRESSION: a sim that is refused marks nothing done", async () => {
+		const first = sim();
+		assert.isTrue(await claimGame(77, first));
+		// Its lease lapses and someone else is on the game when it is tried
+		// again here.
+		vi.advanceTimersByTime(3 * MIN);
+		assert.isTrue(other("dom", 12, [77]).granted);
+		assert.isFalse(await claimGame(77, first));
+		assert.strictEqual(lastSimDayRejection()?.reason, "lease-held");
+		completeClaimedSimDayFence({ synced: true, owner: first });
+		await settled();
+		assert.deepEqual(me.done, []);
+		assert.isUndefined(room.doc!.completedGids);
 	});
 
+	test("a sim that fails hands its game back at once", async () => {
+		const failing = sim();
+		assert.isTrue(await claimGame(77, failing));
+		assert.isFalse(other("dom", 12, [77]).granted);
+		releaseUnplayedSlices(failing);
+		await settled();
+		assert.isTrue(other("dom", 12, [77]).granted);
+	});
+
+	test("...but not one it had begun to write", async () => {
+		const failing = sim();
+		assert.isTrue(await claimGame(77, failing));
+		sliceBeingWritten(failing);
+		releaseUnplayedSlices(failing);
+		await settled();
+		assert.deepEqual(me.released, []);
+		completeClaimedSimDayFence({ synced: true, owner: failing });
+		await settled();
+		assert.deepEqual(me.done, [], "nor is it done");
+		// (Its lease is what frees it, and nothing here keeps that going.)
+		vi.advanceTimersByTime(1.5 * MIN);
+		renewSimDaySlices();
+		await settled();
+		vi.advanceTimersByTime(MIN);
+		assert.isTrue(other("dom", 12, [77]).granted);
+	});
+
+	test("one sim ending never hands back another's game", async () => {
+		const [first, second] = [sim(), sim()];
+		await playGame(77, first);
+		assert.isTrue(await claimGame(78, second));
+		completeClaimedSimDayFence({ synced: true, owner: first });
+		releaseUnplayedSlices(first);
+		await settled();
+		assert.deepEqual(me.done, [{ day: 12, gids: [77] }]);
+		assert.isFalse(other("dom", 12, [78]).granted);
+	});
+
+	// A phone on a bad connection: the claim got there, the answer didn't come
+	// back in time, and the player was told somebody else had the game. It was
+	// his own claim that then kept everybody out.
+	test("a claim that times out here and lands anyway is handed back", async () => {
+		const { claimSimDay } = me.transport;
+		me.transport.claimSimDay = async (ask) => {
+			await new Promise((resolve) => {
+				setTimeout(resolve, 15_000);
+			});
+			return claimSimDay!(ask);
+		};
+		const claiming = claimGame(77, sim());
+		await vi.advanceTimersByTimeAsync(10_000);
+		assert.isFalse(await claiming);
+		assert.deepEqual(lastSimDayRejection(), { reason: "no-answer" });
+		await vi.advanceTimersByTimeAsync(5_000);
+		assert.strictEqual(me.released.length, 1);
+		assert.isTrue(other("dom", 12, [77]).granted);
+	});
+
+	test("...unless it was asked for again meanwhile, and is being played", async () => {
+		const { claimSimDay } = me.transport;
+		let slow = 15_000;
+		me.transport.claimSimDay = async (ask) => {
+			const ms = slow;
+			slow = 0;
+			await new Promise((resolve) => {
+				setTimeout(resolve, ms);
+			});
+			return claimSimDay!(ask);
+		};
+		const claiming = claimGame(77, sim());
+		await vi.advanceTimersByTimeAsync(10_000);
+		assert.isFalse(await claiming);
+		const again = claimGame(77, sim());
+		await vi.advanceTimersByTimeAsync(0);
+		assert.isTrue(await again);
+		// The first one, landing now, hands back only itself.
+		await vi.advanceTimersByTimeAsync(5_001);
+		assert.strictEqual(me.released.length, 1);
+		assert.isFalse(other("dom", 12, [77]).granted);
+	});
+
+	test("the room not answering isn't somebody else having the game", async () => {
+		me.transport.claimSimDay = async () => {
+			throw new Error("unavailable");
+		};
+		assert.isFalse(await claimGame(77, sim()));
+		assert.deepEqual(lastSimDayRejection(), { reason: "no-answer" });
+	});
+});
+
+describe("the app closed in the middle of a sim", () => {
+	const locks = (alive: string[]) => {
+		const held = [syncRunId(), ...alive].map((run) => ({
+			name: `zengm-sync-run:${run}`,
+		}));
+		vi.stubGlobal("navigator", {
+			locks: {
+				request: () => new Promise(() => {}),
+				query: async () => ({ held }),
+			},
+		});
+		holdRunLock();
+	};
+
+	test("opened again on the same device, it has its game back at once", async () => {
+		assert.isTrue(other("me", 12, [77], { run: "before" }).granted);
+		locks([]);
+		assert.isTrue(await claimGame(77, sim()));
+	});
+
+	test("not while that copy is still open, in another tab", async () => {
+		assert.isTrue(other("me", 12, [77], { run: "before" }).granted);
+		locks(["before"]);
+		assert.isFalse(await claimGame(77, sim()));
+		assert.strictEqual(lastSimDayRejection()?.reason, "lease-held");
+	});
+
+	test("not if it left the game's result waiting to go up", async () => {
+		assert.isTrue(other("me", 12, [77], { run: "before" }).granted);
+		locks([]);
+		waiting = [77];
+		assert.isFalse(await claimGame(77, sim()));
+		assert.deepEqual(lastSimDayRejection(), { reason: "waiting-here" });
+	});
+
+	test("another device waits for the game's own lease, and no longer", async () => {
+		assert.isTrue(other("ben", 12, [77]).granted);
+		vi.advanceTimersByTime(MIN);
+		// The device in charge plays the rest of the night meanwhile.
+		assert.isTrue(other("simmer", 12, [80, 81], { leaseMs: 10 * MIN }).granted);
+		assert.isFalse(await claimGame(77, sim()));
+		assert.deepEqual(lastSimDayRejection(), {
+			reason: "lease-held",
+			until: START + 2 * MIN,
+		});
+		vi.advanceTimersByTime(MIN);
+		assert.isTrue(await claimGame(77, sim()));
+	});
+});
+
+describe("completion", () => {
 	test("a confirmed publish completes the slice at once", async () => {
-		const { transport, completions } = makeTransport();
-		setupSimDayFence(transport as any);
-		assert.isTrue(await claimSimDayFence(12, [77]));
-		completeClaimedSimDayFence({ synced: true, singleGame: true });
-		await Promise.resolve();
-		assert.deepEqual(completions, [{ day: 12, gids: [77] }]);
+		const owner = sim();
+		await playGame(77, owner);
+		completeClaimedSimDayFence({ synced: true, owner });
+		await settled();
+		assert.deepEqual(me.done, [{ day: 12, gids: [77] }]);
+		assert.deepEqual(room.doc!.verifiedGids, [77]);
+		vi.advanceTimersByTime(60 * MIN);
+		assert.deepInclude(other("dom", 12, [77]), {
+			granted: false,
+			reason: "games-already-simmed",
+		});
 	});
 
 	// THE PHONE PUT AWAY. "Sim my game", pocket the phone before the upload
 	// lands: the result is durably queued and WILL go up when the app comes
-	// back, so the slice must not be left to a 90-second lease that hands the
-	// game to the room's next scheduled sim as crash recovery.
+	// back, so the slice must not be handed to the room's next scheduled sim as
+	// crash recovery.
 	test("a queued single game completes when its upload lands, not before", async () => {
-		const { transport, completions } = makeTransport();
-		setupSimDayFence(transport as any);
-		assert.isTrue(await claimSimDayFence(12, [77]));
-		completeClaimedSimDayFence({ synced: false, singleGame: true });
-		await Promise.resolve();
-		assert.deepEqual(completions, [], "nothing confirmed yet");
+		const owner = sim();
+		await playGame(77, owner);
+		completeClaimedSimDayFence({ synced: false, owner });
+		releaseUnplayedSlices(owner);
+		await settled();
+		assert.deepEqual(me.done, [], "nothing confirmed yet");
 
 		completeDeferredSimDayFence();
-		await Promise.resolve();
-		assert.deepEqual(completions, [{ day: 12, gids: [77] }]);
+		await settled();
+		assert.deepEqual(me.done, [{ day: 12, gids: [77] }]);
 		// Once only.
 		completeDeferredSimDayFence();
-		await Promise.resolve();
-		assert.strictEqual(completions.length, 1);
+		await settled();
+		assert.strictEqual(me.done.length, 1);
+	});
+
+	test("...and stays this device's while the app waits to upload it", async () => {
+		const owner = sim();
+		await playGame(77, owner);
+		completeClaimedSimDayFence({ synced: false, owner });
+		releaseUnplayedSlices(owner);
+		for (let i = 0; i < 20; i++) {
+			await vi.advanceTimersByTimeAsync(MIN / 2);
+			renewSimDaySlices();
+			await settled();
+			assert.isFalse(other("simmer", 12, [77]).granted, `${i / 2} minutes`);
+		}
 	});
 
 	test("a queued whole DAY is left to its lease, as before", async () => {
 		// A day advance can still be discarded by the engine if it lost a race;
 		// completing it on a later unrelated upload would fence games the room
 		// never received.
-		const { transport, completions } = makeTransport();
-		setupSimDayFence(transport as any);
-		assert.isTrue(await claimSimDayFence(12, [70, 71, 72]));
-		completeClaimedSimDayFence({ synced: false, singleGame: false });
+		const owner = sim();
+		assert.isTrue(await claimSimDayFence(12, [70, 71, 72], { owner }));
+		sliceBeingWritten(owner);
+		slicePlayed(owner);
+		completeClaimedSimDayFence({ synced: false, owner });
 		completeDeferredSimDayFence();
-		await Promise.resolve();
-		assert.deepEqual(completions, []);
+		await settled();
+		assert.deepEqual(me.done, []);
+	});
+
+	test("a sim of several days closes its last", async () => {
+		const owner = sim();
+		for (const day of [12, 13, 14]) {
+			assert.isTrue(await claimSimDayFence(day, [day * 10], { owner }));
+			sliceBeingWritten(owner);
+			slicePlayed(owner);
+		}
+		completeClaimedSimDayFence({ synced: true, owner });
+		await settled();
+		assert.deepEqual(me.done, [{ day: 14, gids: [140] }]);
 	});
 });
 
 // With the smart CPU, one day's front offices can hold the worker for
-// minutes: a day still being simmed must not read as a crashed one.
-describe("claim lease", () => {
-	beforeEach(() => {
-		resetG();
-		g.setWithoutSavingToDB("season", 2026);
-		setSyncEngine({ catchUp: async () => true } as any);
-	});
-	afterEach(() => {
-		teardownSimDayFence();
-		setSyncEngine(undefined);
-	});
-
-	test("90 seconds, or ten minutes with the smart CPU on", async () => {
-		const leases: number[] = [];
-		const transport = {
-			clientId: "me",
-			claimSimDay: async (
-				_stage: string,
-				_day: number,
-				_gids: number[],
-				leaseMs: number,
-			) => {
-				leases.push(leaseMs);
-				return true;
-			},
-		};
-		setupSimDayFence(transport as any);
-		g.setWithoutSavingToDB("smartCpu", false);
-		assert.isTrue(await claimSimDayFence(12, [77]));
-		g.setWithoutSavingToDB("smartCpu", true);
-		assert.isTrue(await claimSimDayFence(13, [78]));
-		g.setWithoutSavingToDB("smartCpu", false);
-		assert.deepEqual(leases, [90_000, 10 * 60_000]);
-	});
+// minutes: a day still being simmed must not read as a crashed one. A game on
+// its own has none of that in it.
+test("how long a claim holds", async () => {
+	const leases = async (smartCpu: boolean) => {
+		g.setWithoutSavingToDB("smartCpu", smartCpu);
+		me.asked.length = 0;
+		const day = smartCpu ? 13 : 12;
+		await claimSimDayFence(day, [day * 10]);
+		await claimSimDayFence(day, [day * 10 + 1], { singleGame: true });
+		await claimSimDayFence(day, [day * 10 + 2], {
+			singleGame: true,
+			endsDay: true,
+		});
+		return me.asked.map(({ leaseMs }) => leaseMs);
+	};
+	assert.deepEqual(await leases(false), [90_000, 2 * MIN, 90_000]);
+	assert.deepEqual(await leases(true), [10 * MIN, 2 * MIN, 10 * MIN]);
 });
 
-describe("claim rejection reason", () => {
-	beforeEach(() => {
-		resetG();
-		g.setWithoutSavingToDB("season", 2026);
-		setSyncEngine({ catchUp: async () => true } as any);
-	});
-	afterEach(() => {
-		teardownSimDayFence();
-		setSyncEngine(undefined);
-	});
-
-	test("the transport's reason is kept for the message, and cleared by a grant", async () => {
-		const t = makeTransport();
-		let grant = false;
-		const transport = {
-			...t.transport,
-			lastSimDayClaimRejection: undefined as string | undefined,
-			claimSimDay: async () => {
-				transport.lastSimDayClaimRejection = grant
-					? undefined
-					: "day-already-run";
-				return grant;
-			},
-		};
-		setupSimDayFence(transport as any);
-		assert.isFalse(await claimSimDayFence(79, [21828]));
-		assert.strictEqual(lastSimDayRejection(), "day-already-run");
-		grant = true;
-		assert.isTrue(await claimSimDayFence(90, [30000]));
-		assert.isUndefined(lastSimDayRejection());
-	});
+test("why a claim was refused is kept for the message, and cleared by a grant", async () => {
+	await otherPlays("simmer", 90, [30_000]);
+	assert.isFalse(await claimGame(21_828, sim(), 79));
+	assert.strictEqual(lastSimDayRejection()?.reason, "day-already-run");
+	assert.isTrue(await claimGame(30_001, sim(), 90));
+	assert.isUndefined(lastSimDayRejection());
 });
 
 describe("revalidateQueuedSingleGame", () => {
-	beforeEach(() => {
-		resetG();
-		g.setWithoutSavingToDB("season", 2026);
-		setSyncEngine({ catchUp: async () => true } as any);
-	});
-	afterEach(() => {
-		teardownSimDayFence();
-		setSyncEngine(undefined);
-	});
-
-	const stage = "sim:2026";
 	const entry = gameEntry("playMenu.simGame", [{ gid: 77, day: 12 }]);
 
-	// Claim, publish attempt fails, completion deferred - the state every
-	// re-validation starts from.
-	const queueOne = async (t: ReturnType<typeof makeTransport>) => {
-		setupSimDayFence(t.transport as any);
-		assert.isTrue(await claimSimDayFence(12, [77]));
-		completeClaimedSimDayFence({ synced: false, singleGame: true });
+	// Claimed, played, publish attempt failed, completion deferred.
+	const queueOne = async () => {
+		const owner = sim();
+		await playGame(77, owner);
+		completeClaimedSimDayFence({ synced: false, owner });
+		releaseUnplayedSlices(owner);
+		me.asked.length = 0;
 	};
 
 	test("reads the fenced games off the changeset", () => {
@@ -219,146 +415,67 @@ describe("revalidateQueuedSingleGame", () => {
 		assert.isUndefined(fencedGamesIn(entry));
 	});
 
-	test("a first attempt is never re-validated", async () => {
-		const t = makeTransport();
-		setupSimDayFence(t.transport as any);
-		assert.isTrue(await claimSimDayFence(12, [77]));
-		// Another device took the holder field with a disjoint slice; our own
-		// in-flight publish must still go up without asking.
-		t.state.doc = {
-			holderId: "someone",
-			stageKey: stage,
-			day: 12,
-			gids: [77, 78],
-			at: Date.now(),
-			maxDay: 12,
-			completedGids: [],
-		};
+	test("a result just played goes up without asking", async () => {
+		await playGame(77, sim());
+		me.asked.length = 0;
+		// (Another device claiming a slice of the same day changes nothing.)
+		assert.isTrue(other("dom", 12, [78]).granted);
 		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
+		assert.deepEqual(me.asked, []);
+	});
+
+	// THE PHONE PUT AWAY MID-SIM, past its lease. Its result used to go up
+	// unasked, on top of the one the room had by then.
+	test("a first attempt that took longer than the lease is asked about", async () => {
+		await playGame(77, sim());
+		vi.advanceTimersByTime(5 * MIN);
+		await otherPlays("simmer", 12, [77]);
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
+	});
+
+	test("...and holds the game again while it goes up", async () => {
+		const owner = sim();
+		await playGame(77, owner);
+		vi.advanceTimersByTime(5 * MIN);
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
+		assert.isFalse(other("simmer", 12, [77]).granted);
+		completeClaimedSimDayFence({ synced: true, owner });
+		await settled();
+		assert.deepEqual(me.done, [{ day: 12, gids: [77] }]);
 	});
 
 	// THE RESTARTED PHONE: the result was queued in an earlier session, so this
 	// session has no record of it - and the room has since played on.
-	test("a result queued before a restart is still re-validated", async () => {
-		const t = makeTransport("me");
-		setupSimDayFence(t.transport as any);
-		t.state.doc = {
-			holderId: "simmer",
-			stageKey: stage,
-			day: 30,
-			gids: [200],
-			at: Date.now(),
-			maxDay: 30,
-			completedGids: [200],
-		};
+	test("a result queued before a restart is dropped if the room played on", async () => {
+		await otherPlays("simmer", 30, [200]);
 		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
 	});
 
 	test("a result queued before a restart publishes if still ours to give", async () => {
-		const t = makeTransport("me");
-		setupSimDayFence(t.transport as any);
-		const claimsBefore = t.claims.length;
-		t.state.doc = {
-			holderId: "old-session",
-			stageKey: stage,
-			day: 12,
-			gids: [77],
-			at: Date.now() - 10 * 60_000,
-			maxDay: 12,
-			completedGids: [],
-		};
+		assert.isTrue(other("me", 12, [77], { run: "before" }).granted);
 		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
-		assert.strictEqual(t.claims.length, claimsBefore + 1, "re-claimed");
-	});
-
-	test("our own live claim publishes", async () => {
-		const t = makeTransport("me");
-		await queueOne(t);
-		t.state.doc = {
-			holderId: "me",
-			stageKey: stage,
-			day: 12,
-			gids: [77],
-			at: Date.now() - 10_000,
-			maxDay: 12,
-			completedGids: [],
-		};
-		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
+		assert.isFalse(other("simmer", 12, [77]).granted, "held while it goes up");
+		completeDeferredSimDayFence();
+		await settled();
+		assert.deepEqual(room.doc!.verifiedGids, [77], "and done once it's up");
 	});
 
 	// THE REPLAYED GAME, from the other side: the room simmed it while we were
 	// away. Our result is now a second sim of a game the room already has.
 	test("a game the room completed elsewhere is dropped", async () => {
-		const t = makeTransport("me");
-		await queueOne(t);
-		t.state.doc = {
-			holderId: "simmer",
-			stageKey: stage,
-			day: 12,
-			gids: [77, 78, 79],
-			at: Date.now() - 5_000,
-			maxDay: 12,
-			completedGids: [77, 78, 79],
-		};
+		await queueOne();
+		vi.advanceTimersByTime(5 * MIN);
+		await otherPlays("simmer", 12, [77, 78, 79]);
 		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
-		// And nothing left to complete later - completing it would re-fence a
-		// game that is not ours.
+		// And nothing left to complete later.
 		completeDeferredSimDayFence();
-		await Promise.resolve();
-		assert.deepEqual(t.completions, []);
+		await settled();
+		assert.deepEqual(me.done, []);
 	});
 
-	test("a day the room has moved past is dropped", async () => {
-		const t = makeTransport("me");
-		await queueOne(t);
-		t.state.doc = {
-			holderId: "simmer",
-			stageKey: stage,
-			day: 14,
-			gids: [90],
-			at: Date.now(),
-			maxDay: 14,
-			completedGids: [],
-		};
-		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
-	});
-
-	test("somebody mid-sim on these games means wait", async () => {
-		const t = makeTransport("me");
-		await queueOne(t);
-		t.state.doc = {
-			holderId: "simmer",
-			stageKey: stage,
-			day: 12,
-			gids: [77],
-			at: Date.now() - 1_000,
-			maxDay: 12,
-			completedGids: [],
-		};
-		assert.strictEqual(await revalidateQueuedSingleGame(entry), "wait");
-	});
-
-	test("a lapsed lease is re-taken and the result publishes", async () => {
-		const t = makeTransport("me");
-		await queueOne(t);
-		const claimsBefore = t.claims.length;
-		t.state.doc = {
-			holderId: "simmer",
-			stageKey: stage,
-			day: 12,
-			gids: [77, 78],
-			at: Date.now() - 10 * 60_000,
-			maxDay: 12,
-			completedGids: [78],
-		};
-		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
-		assert.strictEqual(t.claims.length, claimsBefore + 1, "re-claimed");
-	});
-
-	test("an entry that is not a single game is never questioned", async () => {
-		const t = makeTransport("me");
-		await queueOne(t);
-		t.state.doc = {
+	test("...even marked so by an older build, however long ago", async () => {
+		await queueOne();
+		room.doc = {
 			holderId: "simmer",
 			stageKey: stage,
 			day: 12,
@@ -367,6 +484,71 @@ describe("revalidateQueuedSingleGame", () => {
 			maxDay: 12,
 			completedGids: [77],
 		};
+		vi.advanceTimersByTime(60 * MIN);
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
+	});
+
+	test("a day the room has moved past is dropped", async () => {
+		await queueOne();
+		vi.advanceTimersByTime(5 * MIN);
+		assert.isTrue(other("simmer", 14, [90]).granted);
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "drop");
+	});
+
+	test("somebody mid-sim on these games means wait", async () => {
+		await queueOne();
+		vi.advanceTimersByTime(5 * MIN);
+		assert.isTrue(other("simmer", 12, [77]).granted);
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "wait");
+		vi.advanceTimersByTime(5 * MIN);
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
+	});
+
+	// THE FIELD FAILURE (2026-12-28, ORL at BOS): simmed on a phone while the
+	// device in charge simmed the games that had tipped, so its upload waited
+	// for that. By then that device's was the day's newest claim, the only one
+	// whose holder was written down: the phone was told its own game was
+	// somebody else's, for ten minutes from the latest claim, and there was one
+	// every few minutes all night. The day couldn't end meanwhile either.
+	test("REGRESSION: other games being simmed all night don't keep a result from going up", async () => {
+		await queueOne();
+		for (let gid = 80; gid < 90; gid++) {
+			assert.isTrue(other("simmer", 12, [gid], { leaseMs: 10 * MIN }).granted);
+			assert.strictEqual(
+				await revalidateQueuedSingleGame(entry),
+				"publish",
+				`with ${gid} claimed`,
+			);
+			vi.advanceTimersByTime(MIN);
+		}
+		// The day waits for it (its game isn't played again), and ends once it's
+		// up.
+		assert.deepInclude(other("simmer", 12, [77, 95]), {
+			granted: false,
+			reason: "lease-held",
+		});
+		completeDeferredSimDayFence();
+		await settled();
+		assert.isTrue(other("simmer", 12, [95]).granted);
+	});
+
+	test("...nor on the app opened again since", async () => {
+		assert.isTrue(other("me", 12, [77], { run: "before" }).granted);
+		assert.isTrue(other("simmer", 12, [80], { leaseMs: 10 * MIN }).granted);
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "publish");
+	});
+
+	test("no answer from the room means wait", async () => {
+		await queueOne();
+		vi.advanceTimersByTime(5 * MIN);
+		me.transport.claimSimDay = async () => {
+			throw new Error("offline");
+		};
+		assert.strictEqual(await revalidateQueuedSingleGame(entry), "wait");
+	});
+
+	test("an entry that is not a single game is never questioned", async () => {
+		await otherPlays("simmer", 12, [77]);
 		assert.strictEqual(
 			await revalidateQueuedSingleGame(
 				gameEntry("main.updatePlayingTime", [{ gid: 77, day: 12 }]),
@@ -384,82 +566,40 @@ describe("revalidateQueuedSingleGame", () => {
 // slot), that entry was then refused as "games-already-simmed" on the very
 // device that simmed it, and the game never reached anyone else.
 describe("overlapping single-game sims", () => {
-	beforeEach(() => {
-		resetG();
-		g.setWithoutSavingToDB("season", 2016);
-		setSyncEngine({ catchUp: async () => true } as any);
-	});
-	afterEach(() => {
-		teardownSimDayFence();
-		setSyncEngine(undefined);
-	});
-
-	const stage = "sim:2016";
-
 	test("each game closes its own claim, and the swept game still publishes", async () => {
-		const t = makeTransport("me");
-		setupSimDayFence(t.transport as any);
-		assert.isTrue(await claimSimDayFence(92, [21995], { singleGame: true }));
-		assert.isTrue(await claimSimDayFence(92, [21998], { singleGame: true }));
+		const [first, second] = [sim(), sim()];
+		await playGame(21995, first, 92);
+		await playGame(21998, second, 92);
 
 		// Game 1 lands and closes - only game 1.
-		completeClaimedSimDayFence({
-			synced: true,
-			singleGame: true,
-			gids: [21995],
-		});
-		await Promise.resolve();
-		assert.deepEqual(t.completions, [{ day: 92, gids: [21995] }]);
+		completeClaimedSimDayFence({ synced: true, owner: first });
+		await settled();
+		assert.deepEqual(me.done, [{ day: 92, gids: [21995] }]);
 
-		// Game 2's records went out under the generic label. Room doc as the
-		// transport would have it after game 1's completion.
-		t.state.doc = {
-			holderId: "me",
-			stageKey: stage,
-			day: 92,
-			gids: [21995, 21998],
-			at: Date.now(),
-			maxDay: 92,
-			completedGids: [21995],
-		};
+		// Game 2's records went out under the generic label.
 		const swept = gameEntry("actions.simGame", [{ gid: 21998, day: 92 }]);
 		assert.strictEqual(await revalidateQueuedSingleGame(swept), "publish");
 
 		// Game 2's own drain found nothing (already swept) while that entry was
 		// still on its way up: deferred, not closed.
-		completeClaimedSimDayFence({
-			synced: false,
-			singleGame: true,
-			gids: [21998],
-		});
-		await Promise.resolve();
-		assert.strictEqual(t.completions.length, 1);
-		// The deferred game is still recognised as ours by the room doc.
+		completeClaimedSimDayFence({ synced: false, owner: second });
+		await settled();
+		assert.strictEqual(me.done.length, 1);
+		// The deferred game is still ours.
 		assert.strictEqual(await revalidateQueuedSingleGame(swept), "publish");
 
 		completeDeferredSimDayFence();
-		await Promise.resolve();
-		assert.deepEqual(t.completions[1], { day: 92, gids: [21998] });
+		await settled();
+		assert.deepEqual(me.done[1], { day: 92, gids: [21998] });
 	});
 
 	test("a game this session closed itself is never dropped as someone else's", async () => {
-		const t = makeTransport("me");
-		setupSimDayFence(t.transport as any);
-		assert.isTrue(await claimSimDayFence(92, [21998], { singleGame: true }));
-		completeClaimedSimDayFence({
-			synced: true,
-			singleGame: true,
-			gids: [21998],
-		});
-		t.state.doc = {
-			holderId: "someone-else",
-			stageKey: stage,
-			day: 92,
-			gids: [21998, 21999],
-			at: Date.now(),
-			maxDay: 92,
-			completedGids: [21998],
-		};
+		const owner = sim();
+		await playGame(21998, owner, 92);
+		completeClaimedSimDayFence({ synced: true, owner });
+		await settled();
+		assert.isTrue(other("dom", 92, [21999]).granted);
+		vi.advanceTimersByTime(5 * MIN);
 		assert.strictEqual(
 			await revalidateQueuedSingleGame(
 				gameEntry("actions.simGame", [{ gid: 21998, day: 92 }]),
@@ -469,12 +609,13 @@ describe("overlapping single-game sims", () => {
 	});
 
 	test("a day sim's completion is not taken by a single game claimed after it", async () => {
-		const t = makeTransport("me");
-		setupSimDayFence(t.transport as any);
-		assert.isTrue(await claimSimDayFence(40, [1, 2, 3]));
-		assert.isTrue(await claimSimDayFence(40, [9], { singleGame: true }));
-		completeClaimedSimDayFence({ synced: true, singleGame: false });
-		await Promise.resolve();
-		assert.deepEqual(t.completions, [{ day: 40, gids: [1, 2, 3] }]);
+		const [day, game] = [sim(), sim()];
+		assert.isTrue(await claimSimDayFence(40, [1, 2, 3], { owner: day }));
+		sliceBeingWritten(day);
+		slicePlayed(day);
+		await playGame(9, game, 40);
+		completeClaimedSimDayFence({ synced: true, owner: day });
+		await settled();
+		assert.deepEqual(me.done, [{ day: 40, gids: [1, 2, 3] }]);
 	});
 });

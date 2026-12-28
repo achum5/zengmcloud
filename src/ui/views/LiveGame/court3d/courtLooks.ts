@@ -55,7 +55,6 @@ import type { RosterPlayer } from "./courtInput.ts";
 import type { Painted } from "./courtFrames.ts";
 import { changed, type CourtLook, type Deps, memoCell } from "./courtGame.ts";
 import type { CourtPicture } from "./courtTexture.ts";
-import { ON_AIR } from "./broadcasters.ts";
 import { crewBody, crewFor, type CrewMember } from "./crew.ts";
 import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import {
@@ -1922,8 +1921,8 @@ export const makeCourtLooks = ({
 				? crew.filter((m) => cast.has(m.pid) || roles(m.role))
 				: crew;
 			// (Those a scene is about first - see authored.ts leads; in a game,
-			// those the picture goes in close on: the officials, the coaches
-			// and the two on the air before it, the sideline reporter - then the rest of them, each lot's faces on
+			// those the picture goes in close on: the officials, the coaches,
+			// the sideline reporter - then the rest of them, each lot's faces on
 			// once it is in, not all of them blank till the last photographer's
 			// is.)
 			const leads = sc?.leads;
@@ -1935,9 +1934,7 @@ export const makeCourtLooks = ({
 						: 0
 					: m.role === "ref"
 						? 0
-						: m.role === "coach" ||
-							  m.pid === COMMISSIONER ||
-							  (ON_AIR as readonly number[]).includes(m.pid)
+						: m.role === "coach" || m.pid === COMMISSIONER
 							? 1
 							: m.role === "staff"
 								? 2
@@ -1960,8 +1957,6 @@ export const makeCourtLooks = ({
 			// (And the people at the back of a scene of its own - see crew.ts
 			// CrewMember `extra`.)
 			const back = headSet("the people at the back", () => touch(), true);
-			const onTheAir = (m: CrewMember) =>
-				(ON_AIR as readonly number[]).includes(m.pid);
 			const setOf = (m: CrewMember) =>
 				withMen(m) ? menSet : m.extra ? back : rest;
 			officialsLeft = wanted.filter(withMen).length;
@@ -1980,7 +1975,7 @@ export const makeCourtLooks = ({
 					// (The officials on the floor with the starters - and
 					// those a scene is about -, the coaches with the
 					// benches; the rest of the crew after them.)
-					m.role === "ref" || lead(m) ? 0 : withMen(m) || onTheAir(m) ? 1 : 2,
+					m.role === "ref" || lead(m) ? 0 : withMen(m) ? 1 : 2,
 					signal,
 					setOf(m),
 				);

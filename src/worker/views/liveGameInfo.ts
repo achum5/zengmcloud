@@ -739,7 +739,7 @@ export const gamecastInfo = async (
 	let stars: GamecastInfo["stars"];
 	if (!final) {
 		try {
-			stars = await starsGoingIn(game, played, !college);
+			stars = await starsGoingIn(game, played, !college, abbrevOf);
 		} catch (error) {
 			console.error(error);
 		}

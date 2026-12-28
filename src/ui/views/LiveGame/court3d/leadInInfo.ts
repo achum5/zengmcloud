@@ -23,6 +23,18 @@ import { bugTeamOf, standingOf } from "./Picture.tsx";
 // court to show (LeadInFront.tsx).
 
 const SHORT_NAME = 5;
+// (A figure's label under a man's name, where there's little room.)
+const SHORT: Record<string, string> = {
+	Points: "PTS",
+	Rebounds: "REB",
+	Assists: "AST",
+	"Field goal %": "FG%",
+	"Three-point %": "3P%",
+	Steals: "STL",
+	Blocks: "BLK",
+	Height: "HT",
+	Age: "AGE",
+};
 
 export type LeadInInputs = {
 	boxScore: any;
@@ -174,6 +186,33 @@ export const leadInInfoOf = ({
 		!college && leagueName && leagueName.length <= SHORT_NAME
 			? ` in ${leagueName}`
 			: "";
+	// (Where he stands highest of all, said in words: "Leads NBA in points",
+	// "3rd in NBA in rebounds".)
+	const HIGH = 10;
+	const placeWords = (rows: StarLine["rows"]) => {
+		const [best] = rows
+			.filter((r) => r.rank !== undefined && r.rank <= HIGH)
+			.sort((a, b) => a.rank! - b.rank!);
+		return best
+			? `${helpers.ordinal(best.rank!)}${among} in ${best.label.toLowerCase()}`
+			: undefined;
+	};
+	const lateOf = (line: StarLine): LeadInStar["lately"] => {
+		const note = line.lately?.note ?? placeWords(line.rows);
+		const figs =
+			line.lately?.figs ??
+			line.rows.flatMap(({ label, v }) =>
+				SHORT[label] ? [{ v, label: SHORT[label] }] : [],
+			);
+		const label = line.lately?.label ?? line.label;
+		return figs.length > 0 || note
+			? {
+					...(label ? { label } : {}),
+					figs,
+					...(note ? { note } : {}),
+				}
+			: undefined;
+	};
 	const starOf = (side: 0 | 1): LeadInStar | undefined => {
 		const pid = closeOn[side];
 		if (pid === undefined) {
@@ -182,6 +221,7 @@ export const leadInInfoOf = ({
 		const p = roster.find((r) => r.pid === pid);
 		const f = faceOf(pid);
 		const line = lines[side]?.pid === pid ? lines[side] : undefined;
+		const late = line ? lateOf(line) : undefined;
 		const cls = classes[pid];
 		const hgt = f?.hgt;
 		const jerseyNumber = f?.jerseyNumber ?? p?.jerseyNumber;
@@ -192,6 +232,7 @@ export const leadInInfoOf = ({
 			...(jerseyNumber ? { jerseyNumber } : {}),
 			sub: [pos, cls].filter(Boolean).join(" "),
 			...(line?.label ? { label: line.label } : {}),
+			...(late ? { lately: late } : {}),
 			rows: line
 				? line.rows.map(({ label, v, rank }) => ({
 						label,
@@ -230,10 +271,11 @@ export const leadInInfoOf = ({
 	// (The cards' names for the sides: a school's, a pro team's nickname.)
 	const nameOf = (t: LeadInTeam | undefined) =>
 		(college ? t?.region || t?.name : t?.name || t?.region) ?? t?.abbrev ?? "";
-	const cards = leadInCardsOf(boxScore?.gamecast?.stories, [
-		nameOf(teams[0]),
-		nameOf(teams[1]),
-	]);
+	const cards = leadInCardsOf(
+		info?.stories,
+		[nameOf(teams[0]), nameOf(teams[1])],
+		college ? undefined : info?.standings,
+	);
 	const bars = leadInBarsOf(boxScore, scoreBug);
 	const site = boxScore?.leadIn?.site;
 	return {

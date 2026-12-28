@@ -52,6 +52,7 @@ import type {
 	KeptSteps,
 	Move,
 	Sep,
+	Sits,
 	Track,
 } from "./director.ts";
 import {
@@ -432,6 +433,7 @@ import {
 	tellFoot,
 	hoopCounts,
 	tellHoop,
+	TOLD_HOOP,
 	tellLow,
 	tellPath,
 	TOLD,
@@ -479,6 +481,7 @@ import {
 	weightOver,
 } from "./moves/poise.ts";
 import { levelOf, paceLean, setLean } from "./moves/level.ts";
+import { ridesLean, ridesLow } from "./moves/rides.ts";
 import {
 	backStopping,
 	brakeLow,
@@ -1134,7 +1137,7 @@ const lastBallAt = (list: readonly BallSeg[], t: number): number => {
 };
 export const ballIndexAt = (tl: CourtTimeline, t: number): number =>
 	Math.max(0, lastBallAt(tl.ball, t));
-const ballSegAt = (tl: CourtTimeline, t: number): BallSeg | undefined =>
+export const ballSegAt = (tl: CourtTimeline, t: number): BallSeg | undefined =>
 	tl.ball[ballIndexAt(tl, t)];
 
 // The ball in play at the i'th of its segments: in a man's hands, or on
@@ -2040,6 +2043,11 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	}
 	const s = nudgedAt(tr, t, heading);
 	const out = tr.sep ? keptOff(tr.sep, s, t) : s;
+	// (His own, new for this: moved over, not copied.)
+	if (tr.sits && sitsOf(tr.sits, t)) {
+		out.x = out.x + offX;
+		out.y = out.y + offY;
+	}
 	if (frameFrom >= 0) {
 		kept ??= tableFor(tr);
 		kept.set(heading ? t : -1 - t, out);
@@ -2099,6 +2107,10 @@ const whereNow = (tr: Track, t: number): void => {
 		y = y + offY;
 	}
 	if (tr.sep && sepOf(tr.sep, t)) {
+		x = x + offX;
+		y = y + offY;
+	}
+	if (tr.sits && sitsOf(tr.sits, t)) {
 		x = x + offX;
 		y = y + offY;
 	}
@@ -2334,6 +2346,61 @@ const sepOf = (list: Sep[], t: number): boolean => {
 	catmullRom(dy, i, u);
 	offY = crAt;
 	return true;
+};
+// HIS HIPS BEHIND HIS WEIGHT, his weight on his spot (see sitsBack.ts): how far
+// behind it, every SITS_MS, eased round those (a cubic B-spline, nothing before
+// the first nor after the last of them) - so many to the foot.
+export const SITS_MS = 240;
+export const SITS_PER_FT = 100;
+const sitsOf = (list: Sits[], t: number): boolean => {
+	const k = lastT0(list, t);
+	if (k < 0) {
+		return false;
+	}
+	const { t0, by } = list[k]!;
+	const f = (t - t0) / SITS_MS;
+	const n = by.length / 2;
+	if (f >= n + 3) {
+		return false;
+	}
+	const i = Math.floor(f);
+	const u = f - i;
+	const v = 1 - u;
+	const uu = u * u;
+	const w3 = (uu * u) / 6;
+	const w2 = (1 + 3 * u + 3 * uu - 3 * uu * u) / 6;
+	const w1 = (4 - 6 * uu + 3 * uu * u) / 6;
+	const w0 = (v * v * v) / 6;
+	let x = 0;
+	let y = 0;
+	if (i < n) {
+		x += w3 * by[2 * i]!;
+		y += w3 * by[2 * i + 1]!;
+	}
+	if (i >= 1 && i - 1 < n) {
+		x += w2 * by[2 * i - 2]!;
+		y += w2 * by[2 * i - 1]!;
+	}
+	if (i >= 2 && i - 2 < n) {
+		x += w1 * by[2 * i - 4]!;
+		y += w1 * by[2 * i - 3]!;
+	}
+	if (i >= 3) {
+		x += w0 * by[2 * i - 6]!;
+		y += w0 * by[2 * i - 5]!;
+	}
+	offX = x / SITS_PER_FT;
+	offY = y / SITS_PER_FT;
+	return true;
+};
+// Where his weight is on the floor at t: where the play has him.
+export const weightSpotOf = (tr: Track, t: number): Pt | undefined => {
+	const p = floorSpotOf(tr, t);
+	if (p && tr.sits && sitsOf(tr.sits, t)) {
+		p.x -= offX;
+		p.y -= offY;
+	}
+	return p;
 };
 // How far over all of these have him at t, written into `out`.
 export const asideTo = (
@@ -7312,6 +7379,8 @@ export const deadSpansOf = (tl: CourtTimeline): Stoppage[] => {
 // The stoppage it is at t, if any, a moment into it.
 const stoppageAt = (tl: CourtTimeline, t: number): Stoppage | undefined =>
 	inStoppage(deadSpansOf(tl), t);
+export const deadAt = (tl: CourtTimeline, t: number): boolean =>
+	stoppageAt(tl, t) !== undefined;
 const inStoppage = (list: Stoppage[], t: number): Stoppage | undefined => {
 	const s = list[lastFirst(list, t)];
 	return s && t >= s[0] + DEAD_LAG && (t < s[1] - s[2] || s[2] === FOR_GOOD)
@@ -14409,6 +14478,10 @@ const ON_BALL_KEEP = 128 * PLAYS_KEPT;
 // each man's strides are worked out all through a part, one man after
 // another, and every one of the five guarding asks it of every beat.)
 let onBallStill: { tl: CourtTimeline; kept: Map<number, OnBall> } | undefined;
+// (Who guards the man with the ball at t, as they all are right then, and how
+// near him he is, 0 to 1.)
+export const onBallAt = (tl: CourtTimeline, t: number): OnBall =>
+	onBallWorked(tl, t);
 const onBallWorked = (tl: CourtTimeline, t: number): OnBall => {
 	const seg = ballSegAt(tl, t);
 	const man =
@@ -14926,6 +14999,8 @@ type Dribbled = {
 	out: number[];
 	// How high it comes up between each and the next (feet: see highBetween).
 	high: number[];
+	// How near the nearest of theirs is, every NEAR_EVERY of it (see howNear).
+	near: number[];
 	// Where he hesitates with it (see moves/hesitates.ts).
 	hesitates?: readonly Hesitation[];
 };
@@ -14999,7 +15074,16 @@ const dribbledIn = (
 	for (let k = 0; k < n; k++) {
 		hands.push(handOn(Math.min(t1 - 1, floors[k]! + 1)));
 	}
-	const it: Dribbled = { t0, t1, hits, hands, parts: [], out: [], high: [] };
+	const it: Dribbled = {
+		t0,
+		t1,
+		hits,
+		hands,
+		parts: [],
+		out: [],
+		high: [],
+		near: [],
+	};
 	keepIn(all, start, it, DRIBBLES_KEPT);
 	return it;
 };
@@ -15028,6 +15112,27 @@ const nearestTheirs = (tl: CourtTimeline, tr: Track, t: number): number => {
 		}
 	}
 	return near;
+};
+// (Worked out so often, ms, and in between those on the line from one to the
+// next: every frame there is, it was a twentieth of all it takes to pose ten
+// men.)
+const NEAR_EVERY = 100;
+const howNear = (
+	tl: CourtTimeline,
+	tr: Track,
+	his: Dribbled,
+	t: number,
+): number => {
+	const at = Math.max(0, Math.min(his.t1 - his.t0, t - his.t0)) / NEAR_EVERY;
+	const i = Math.floor(at);
+	const near = (k: number) =>
+		(his.near[k] ??= nearestTheirs(
+			tl,
+			tr,
+			Math.min(his.t1, his.t0 + k * NEAR_EVERY),
+		));
+	const a = near(i);
+	return a + (near(i + 1) - a) * (at - i);
 };
 const highBetween = (
 	tl: CourtTimeline,
@@ -15344,6 +15449,8 @@ const HANDLES_PACE = 250;
 const HANDLES = {
 	w: 0,
 	stood: 0,
+	// How near the nearest of theirs is (feet): see moves/rides.ts.
+	near: 0,
 	trunk: new Float32Array(TRUNK_AT.length),
 	arms: [new Float32Array(4), new Float32Array(4)] as const,
 	free: [0, 0] as [number, number],
@@ -15364,7 +15471,7 @@ const DOES_LEAN = PIECE_AT.indexOf(SAYS.indexOf("lean"));
 // best hands.)
 const HESITATES_UP = 9;
 const HESITATES_TALL = 0.25;
-const HESITATES_LOW = 0.75;
+const HESITATES_LOW = 0.5;
 const HESITATES_NEAR = [8, 14] as const;
 const HESITATES_FINE = [0.7, 0.3] as const;
 const HESITATES: [number, number] = [0, 0];
@@ -15489,6 +15596,7 @@ const handlesAt = (
 		smooth01((since + ease) / (2 * ease));
 	HANDLES.w = howHandled(his, t);
 	HANDLES.stood = stoodWithIt(tl, tr, size, t);
+	HANDLES.near = howNear(tl, tr, his, t);
 	HANDLES.trunk.fill(0);
 	HANDLES.arms[0].fill(0);
 	HANDLES.arms[1].fill(0);
@@ -15879,8 +15987,9 @@ const bearPace = (i: number, j: number): [number, number] => {
 // hips ride for it, how far on it has him (x, y) - feet, a man with legs LEG
 // long - how hard he is getting going (x, y - ft/s a second), at what pace,
 // how hard he is pulling up, and from what pace, how much of his pace he is
-// only now getting, and how tall and how far over that has him (degrees).
-const WEIGHS = new Float64Array(11);
+// only now getting, how tall and how far over that has him (degrees), his pace
+// all in all and how hard he is pushed across it.
+const WEIGHS = new Float64Array(13);
 const weighsOn = (
 	who: Goer,
 	feet: readonly [readonly FootStep[], readonly FootStep[]],
@@ -15927,14 +16036,10 @@ const weighsOn = (
 	WEIGHS[10] =
 		paceLean(pace, ahead) + setLean(on, go * Math.max(0, ahead), WEIGHS[8]!);
 	WEIGHS[0] = brakeLow(off, WEIGHS[6]!);
-	WEIGHS[9] = levelOf(
-		pace,
-		Math.max(on, off),
-		ahead,
-		go,
-		WEIGHS[6]!,
-		pace > 0 ? Math.abs(ax * uy - ay * ux) / pace : 0,
-	);
+	const across = pace > 0 ? Math.abs(ax * uy - ay * ux) / pace : 0;
+	WEIGHS[9] = levelOf(pace, Math.max(on, off), ahead, go, WEIGHS[6]!, across);
+	WEIGHS[11] = pace;
+	WEIGHS[12] = across;
 
 	const his = weighedOf(who);
 	for (const steps of feet) {
@@ -16511,7 +16616,23 @@ const goingSays = (
 		);
 		// (Taking it across he is down in his legs for all of it: over, stopped and
 		// pushed back, not up out of them between the one push and the next.)
-		const level = WEIGHS[9]! + thrown * Math.min(0, THROWN_LOW - WEIGHS[9]!);
+		// (On his dribble, as tall as men ride on theirs: see moves/rides.ts.)
+		const w = handles ? HANDLES.w : 0;
+		const hoop = told[TOLD_HOOP]!;
+		const rides =
+			w > 0
+				? WEIGHS[9]! * (1 - w) +
+					w *
+						ridesLow(
+							WEIGHS[11]!,
+							HANDLES.near,
+							hoop,
+							Math.hypot(WEIGHS[3]!, WEIGHS[4]!),
+							WEIGHS[6]!,
+							WEIGHS[12]!,
+						)
+				: WEIGHS[9]!;
+		const level = rides + thrown * Math.min(0, THROWN_LOW - rides);
 		tellLow(
 			told,
 			level +
@@ -16525,7 +16646,10 @@ const goingSays = (
 			DOES_MORE[SAYS_AT.lean]! *= 1 - WAIT_HELD * slow;
 			DOES_MORE[SAYS_AT.hips]! *= 1 - WAIT_HELD * slow;
 		}
-		DOES_MORE[SAYS_AT.lean]! += poiseLean(poise) * slow + WEIGHS[10]!;
+		DOES_MORE[SAYS_AT.lean]! +=
+			poiseLean(poise) * slow +
+			WEIGHS[10]! +
+			(w > 0 ? w * ridesLean(WEIGHS[11]!, HANDLES.near, hoop, WEIGHS[6]!) : 0);
 		bearing(told, ownBearing(pid), DOES_MORE, says);
 		if (handles) {
 			for (const foot of [0, 1] as const) {
@@ -21434,6 +21558,10 @@ const upNoMore = (b: Blend, up: number): Blend => {
 // of evalPlayer, at a part of what it costs.)
 export const turnedTo = (tl: CourtTimeline, tr: Track, t: number): number =>
 	spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
+// (Which way he would face at t - on a beat, see TURN_STEP - before his turning
+// comes into it: at a tenth of what that costs.)
+export const wouldFace = (tl: CourtTimeline, tr: Track, t: number): number =>
+	targetOnBeat(tl, tr, t);
 // (A shot wants his hands from his dip on: this long before it goes, ms.)
 const SHOT_WANTS = 300;
 // How much more of a breath a man run ragged takes, stood getting it back.

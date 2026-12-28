@@ -187,7 +187,7 @@ export const scorersTableFor = (
 					outfit: suit ? "suit" : dress.jacket ? "sweater" : "polo",
 					color: dress.jacket ?? dress.color,
 					team: [homeC, homeC2],
-					hair: fanHair(realRng(), female, false),
+					hair: fanHair(realRng(), female, false, skin),
 					shoes: "#1b1c20",
 					headset,
 					phone,
