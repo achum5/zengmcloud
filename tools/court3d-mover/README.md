@@ -106,3 +106,14 @@ behind: teach it on, or put in nothing (0) for the new numbers in its first matr
 `readNet` won't take a file that doesn't fit, and `mover.test.ts` reads them all.
 
 No man's name, and no film, is in any of it.
+
+## Rebounds
+
+- Who goes up with the man who gets it, when and how high: `upForIt.ts` (drawn as
+  the game is staged). His act carries `handTo` (where the ball is, and when), told
+  him as a reach with one hand (`ballReach` in `men.ts`).
+- The man who takes it in is a play of the kind `board` (`plays.ts`): both hands,
+  where the ball is as he gets to it (`boardAt`).
+- `Reach.gets`: how high his wrists have to be at a ball in the air. What the
+  network leaves short of that he jumps higher by, on gravity (`leapt` in
+  `mover.ts`). The network's own hands top out at about 8 ft.
