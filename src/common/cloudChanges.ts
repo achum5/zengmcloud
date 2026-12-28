@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2368,
+		date: "2026-12-28",
+		text: "3D: no two dunks look alike any more. Players learned 18 more dunks from NBA film (off one foot or two, one hand or both, reverses, pumps, big swings, long hangs on the rim), and every dunk is now a mix of two real ones, one of them the player's own way of dunking.",
+	},
+	{
 		n: 2367,
 		date: "2026-12-28",
 		text: "3D: defenders start out at a shooter before the pass to him is thrown, the way NBA defenders do. They used to wait until the ball was in the air. Help defenders on the far side also stand closer to the rim now.",
