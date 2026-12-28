@@ -4,15 +4,11 @@ import {
 	deleteField,
 	doc,
 	documentId,
-	getCountFromServer,
-	getDocFromServer,
-	getDocsFromServer,
 	getFirestore,
 	limit,
 	onSnapshot,
 	orderBy,
 	query,
-	runTransaction,
 	serverTimestamp,
 	Timestamp,
 	updateDoc,
@@ -20,6 +16,12 @@ import {
 	writeBatch,
 	type DocumentData,
 } from "firebase/firestore";
+import {
+	getCountFromServer,
+	getDocFromServer,
+	getDocsFromServer,
+	runTransaction,
+} from "./untilReplaced.ts";
 import { putDoc } from "./roomWrites.ts";
 import { readGmAlerts, type GmAlerts } from "../../../common/gmAlerts.ts";
 import type { OnlinePeople } from "../../../common/leaguePeople.ts";
