@@ -45,6 +45,7 @@ import {
 } from "./personnel.ts";
 import { moveKind, type Move } from "./poses.ts";
 import { actOut, HERO_CAM_FT, type Acted } from "./action.ts";
+import { onNflTime } from "./nflTime.ts";
 import {
 	anyBall,
 	CALL_FOR_MS,
@@ -195,6 +196,8 @@ export type BallSeg =
 export type Play = {
 	// The play's "clock" line.
 	i: number;
+	// Staged for the new 3D (see FieldInput.nfl).
+	nfl?: true;
 	kind: PlayKind;
 	quarter: number;
 	// The side with the ball - kicking it off, for a kickoff - and the way
@@ -382,6 +385,8 @@ export type FieldInput = {
 	// see court3d/director.ts) - celebrated accordingly at the end (see
 	// postgame.ts).
 	stakes?: Stakes;
+	// Its plays on the NFL's own time (see nflTime.ts): the new 3D's.
+	nfl?: true;
 };
 
 // ---- the lines -------------------------------------------------------------
@@ -1426,14 +1431,23 @@ class Director {
 	// says (see hurt.ts).
 	readonly injuries = new Map<number, { type: string; games: number }>();
 	readonly stakes: Stakes | undefined;
+	readonly nfl: boolean;
 	// What the clock read as each quarter started.
 	readonly opens = new Map<number, number>();
 
-	constructor({ events, players, gid, numPeriods = 4, stakes }: FieldInput) {
+	constructor({
+		events,
+		players,
+		gid,
+		numPeriods = 4,
+		stakes,
+		nfl,
+	}: FieldInput) {
 		this.events = events;
 		this.gid = gid ?? 0;
 		this.numPeriods = numPeriods;
 		this.stakes = stakes;
+		this.nfl = nfl === true;
 		const init = events.find((e) => e?.type === "init");
 		this.depth = depthCharts(init, players);
 		this.roster = [
@@ -2064,7 +2078,7 @@ class Director {
 						e?.safety === true,
 				);
 		// The play itself, from the snap - or, a flag before it, the foul.
-		const acted =
+		const laid =
 			ACTED.has(kind) || flagged
 				? actOut({
 						kind,
@@ -2093,8 +2107,21 @@ class Director {
 						r: this.rng(i0, "action"),
 						key: this.rng(i0, "count")(),
 						pidOf: (side, name) => this.byName[side].get(name),
+						...(this.nfl ? { nfl: true } : {}),
 					})
 				: undefined;
+		const acted =
+			laid && this.nfl
+				? onNflTime(laid, {
+						kind,
+						offense,
+						dir,
+						losX,
+						snap,
+						parts,
+						r: this.rng(i0, "nflTime"),
+					})
+				: laid;
 		if (acted) {
 			ball.push(...acted.ball);
 		}
@@ -2986,6 +3013,7 @@ class Director {
 			t1,
 			parts,
 			before: this.chainSpots,
+			...(this.nfl ? { nfl: true } : {}),
 		});
 		this.chainSpots = chains.spots;
 		// The home side's quarterback over the tablet as the visitors' drive
@@ -3124,6 +3152,7 @@ class Director {
 		const tense = this.tensionOf(quarter, minutes, i0);
 		const seats = this.seatsOf(quarter, minutes, i0);
 		this.plays.push({
+			...(this.nfl ? { nfl: true as const } : {}),
 			i: i0,
 			kind,
 			quarter,

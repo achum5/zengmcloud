@@ -11,12 +11,14 @@ import {
 	skeleton,
 } from "../court3d/poses.ts";
 import type { PicCanvas } from "../court3d/canvases.ts";
+import type { HandGrip } from "../court3d/sculpt.ts";
 import type { FieldMoment } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
 import type { FieldGear, FieldKit } from "./kit.ts";
-import { moveKind, type Move } from "./poses.ts";
+import { CHOPS, gripsOf, moveKind, type Move, poseOfMove } from "./poses.ts";
 import {
 	ballOfMan,
+	type BlockStep,
 	liftOfMan,
 	poseOf,
 	type FieldPlayerState,
@@ -46,11 +48,72 @@ const standing = (m: Move) => {
 	const kind = moveKind(m);
 	return kind === "still" || kind === "loop";
 };
+// How far up a foot comes through a step in a block (feet).
+const STEP_LIFT = 0.3;
+// (His feet in a block with neither of them up, off his own pose for it.)
+const blockFeet = new WeakMap<Body, Map<Move, [Limb, Limb]>>();
+const blockFeetOf = (body: Body, m: Move): [Limb, Limb] => {
+	const of = blockFeet.get(body) ?? new Map<Move, [Limb, Limb]>();
+	blockFeet.set(body, of);
+	let had = of.get(m);
+	if (!had) {
+		const sk = skeleton(body, poseOfMove(m, 0));
+		had = [sk.legR, sk.legL];
+		of.set(m, had);
+	}
+	return had;
+};
+const pointing = (l: Limb) =>
+	l.tip ? Math.atan2(l.tip.s - l.end.s, l.tip.f - l.end.f) : 0;
+// LOCKED UP IN A BLOCK, his feet where they came down on the turf, each
+// stepping after him as he goes (see evaluate.ts blockSteps).
+const stepping = (st: FieldPlayerState, body: Body): [FootAt, FootAt] => {
+	const { feet, w } = st.steps!;
+	const { from } = st;
+	const now = blockFeetOf(
+		body,
+		CHOPS.has(st.move) || !from ? st.move : from.move,
+	);
+	// (Out of one way of blocking into another, over from the one's to the
+	// other's.)
+	const was =
+		from && CHOPS.has(from.move) && CHOPS.has(st.move)
+			? blockFeetOf(body, from.move)
+			: undefined;
+	const c = Math.cos(st.yaw);
+	const s = Math.sin(st.yaw);
+	const at = (p: BlockStep, i: 0 | 1): FootAt => {
+		const l = now[i];
+		const o = was?.[i] ?? l;
+		const part = was ? from!.w : 0;
+		const f0 = l.end.f + (o.end.f - l.end.f) * part;
+		const s0 = l.end.s + (o.end.s - l.end.s) * part;
+		// (His left is (sin, -cos) of the way he faces: see bodyPoint.)
+		const pc = Math.cos(p.yaw);
+		const ps = Math.sin(p.yaw);
+		const x = p.x + f0 * pc + s0 * ps;
+		const y = p.y + f0 * ps - s0 * pc;
+		return {
+			f: x * c + y * s,
+			s: x * s - y * c,
+			lift: p.up === undefined ? 0 : STEP_LIFT * Math.sin(Math.PI * p.up),
+			yaw: pointing(l) + (st.yaw - p.yaw),
+			roll: 0,
+			w,
+			down: p.up === undefined,
+			...(p.up === undefined ? {} : { swing: p.up }),
+		};
+	};
+	return [at(feet[0], 0), at(feet[1], 1)];
+};
 const planted = (st: FieldPlayerState, body: Body, q: Pose): Posed => {
 	const { from } = st;
 	const w =
 		(standing(st.move) ? 1 - (from?.w ?? 0) : 0) +
 		(from && standing(from.move) ? from.w : 0);
+	if (st.steps) {
+		return { ...q, feetAt: stepping(st, body) };
+	}
 	if (w <= 0 || st.z > 0) {
 		return q;
 	}
@@ -65,13 +128,28 @@ const planted = (st: FieldPlayerState, body: Body, q: Pose): Posed => {
 		f: l.end.f,
 		s: l.end.s,
 		lift: 0,
-		yaw: l.tip ? Math.atan2(l.tip.s - l.end.s, l.tip.f - l.end.f) : 0,
+		yaw: pointing(l),
 		roll: 0,
 		w,
 		down: true,
 	});
 	return { ...q, feetAt: [foot(sk.legR), foot(sk.legL)] };
 };
+
+// HIS HANDS as what he is doing has them (see poses.ts gripsOf): fists on the
+// run, open to block and to catch, loose stood about - and round a pole, the
+// chain crew's, their fingers closed on it.
+const handsOf = (st: FieldPlayerState): [HandGrip, HandGrip] =>
+	st.move === "holdPole" || st.arms?.move === "holdPole"
+		? ["hook", "hook"]
+		: gripsOf(
+				st.move,
+				st.ball,
+				st.arms?.move,
+				st.mirrored,
+				st.phase,
+				st.arms?.phase,
+			);
 
 // He as the engine has him: where he is, which way he faces, and his pose as
 // football's own moves have it, exactly as this moment is.
@@ -91,6 +169,7 @@ export const gridironState = (
 	moving: false,
 	holding: false,
 	posed: planted(st, body, poseOf(st)),
+	grips: handsOf(st),
 	...(st.mouth === undefined ? {} : { mouth: st.mouth }),
 });
 

@@ -50,6 +50,10 @@ export const STEP_W = 1600;
 export const STEP_NEAR = 0.02;
 export const STEP_ON = 2;
 export const STEP_TURN = 4;
+// (And a defender's own step keeps so much of how he was going: a net's goes at
+// once where it should, legs do not. Seeing it sooner (reads.ts) had them push
+// off hard 16.4% of the time, as they did 15.7 and with this 15.0; NBA 10.8.)
+export const LEGS_KEEP = 0.2;
 // (The moves he knows are a fixed set of them, the nearest to a step of his
 // 0.05 ft off it and more: a quarter of a foot a second, and going on with it
 // a man at a stand never quite stood. So the one he makes is put right to his

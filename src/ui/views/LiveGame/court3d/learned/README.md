@@ -481,6 +481,23 @@ much of its own timing falls between the soonest and the latest it can be
 caught (`settings.planFit`), so with little time the ball goes where the time
 is.
 
+**Each defender goes by what he has seen so far** (`reads.ts`,
+`settings.reads`, 0 off). The steps of the five are an ordinary NBA man's for
+what is in front of him, so ratings came nowhere into it: with every defender's
+IQ at 80 and at 35 the same games were guarded alike. Now a man who reads the
+game sees the others a little ahead of time and one who does not a little late
+(`ownLate`), by how much real defenders and drivers differ. And on a basket at
+the rim somebody does not see it (`readsOf`): the man of the one it is thrown to
+watches the ball and loses him, the man on a drive is a beat late, or the help
+never comes - a weak defender more often and for longer; on a miss there the
+help sees it early. Who and when comes back as `reads`, and his body is told of
+a man lost (`lost`, ../aims.ts). Eight whole games, NBA | before | now: nobody in
+the way of a basket at the rim off a catch 55 | 37 | 43 in 100 and of a miss 30 |
+30 | 29, on his own way in 43 | 32 | 34 and 26 | 31 | 24; beaten off the dribble
+57 | 66 | 62, with nobody in the way at the end of it 15 | 31 | 21. Left: the
+passer has beaten his man half as often as the NBA's as he finds the man at the
+rim; threes, passes and boards.
+
 **Who he is says how long he keeps it** (`patience.ts`, `settings.patience`).
 NBA men who run a team keep the ball far longer than the men who play off them,
 whatever they do with it next. One number a man says how much: what he is rated

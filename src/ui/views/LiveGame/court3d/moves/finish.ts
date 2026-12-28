@@ -16,7 +16,8 @@
 // round to square as he comes down. A dunk is played from a filmed dunk -
 // one he hangs on, from one the filmed man hung on. One for the other hand
 // is the same turned round (as every finish is: see poses.ts mirror). None
-// that suits it, or none in yet: its own keys, as ever.
+// that suits it, or none in yet: its own keys, as ever. And a floater or a
+// hook, none of them on film, is made out of two of them (see madeFor).
 //
 // Only the picture: where the ball goes, and when, is the game's.
 
@@ -24,6 +25,7 @@ import {
 	ANIMS,
 	type AnimName,
 	holdBall,
+	keyedSmooth,
 	type Pose,
 	skeleton,
 } from "../poses.ts";
@@ -799,4 +801,239 @@ export const finishFor = (
 		}
 	}
 	return undefined;
+};
+
+// A MAN'S OWN, OUT OF REAL ONES. A floater, a hook: no film of either. What is known
+// of one is how the ball goes up - on the one hand, pushed soft and high.
+// The rest of him does what any man's body does going up and coming down off
+// a finish: his trunk leans and turns through it, his other arm comes off the
+// ball and drops, the arm he shot with falls after it. So that is made for
+// him, a new one each time, from two men filmed whole: one of them his own
+// (by who he is - he goes up much the same way every time), the other
+// whichever suits this one, so much of each, both off the feet the first
+// went up off. The arm he shoots with is the shot's up to letting it go, and
+// goes over to theirs once it has.
+//
+// (How much of it is his own man, at the least and the most.)
+const MADE_OWN: [number, number] = [0.5, 0.78];
+// (The arm let go of its own way so long after the ball, ms.)
+const ARM_AFTER = 50;
+// (The ball brought up as late as men do: his arm there this long behind the
+// shot's keys, at the most, this long before it goes - half as much by twice
+// that - ms.)
+const ARM_LATE = 90;
+const ARM_LATE_AT = 200;
+const SHOT_ARM: (keyof Pose)[] = ["shN", "elN", "abN", "wrN", "elbowN"];
+const OFF_ARM: (keyof Pose)[] = ["shF", "elF", "abF", "wrF", "elbowF"];
+const ARMS = [...SHOT_ARM, ...OFF_ARM];
+// (Which shots are made this way: which of a man's arms are the shot's own up
+// to its going - a hook's other one held up between the ball and his man - and
+// how late they come up; and over how long they go over to the filmed men's
+// after it, ms.)
+type Made = { arms: (keyof Pose)[]; late: number; over: number };
+const MADE_FLOAT: Made = { arms: SHOT_ARM, late: ARM_LATE, over: 150 };
+const MADE_HOOK: Made = {
+	arms: [...ARMS, "free"],
+	late: 0,
+	over: 230,
+};
+export const MADE = new Map<AnimName, Made>([
+	["floater", MADE_FLOAT],
+	["floaterKick", MADE_FLOAT],
+	["hook", MADE_HOOK],
+	["hookSky", MADE_HOOK],
+]);
+// (He puts it up in front of him: the further round from the rim a filmed man
+// was as his went, the less he suits it, and the two of them the same way
+// round as they come down - radians.)
+const MADE_FACES = 0.8;
+const MADE_ROUND = 0.8;
+const roundAt = (fin: Finish, m: number) => turnedAt(fin, nearest(fin, m));
+// (A pose for each of these, ms.)
+const MADE_EACH = 33;
+const smooth = (x: number) => {
+	const w = clamp(x);
+	return w * w * (3 - 2 * w);
+};
+// (The keys either side of `u`, and how far from the one to the other.)
+const between = (keys: Keys, u: number): [Pose, Pose, number] => {
+	for (let k = 1; k < keys.length; k++) {
+		const [u1, p1] = keys[k]!;
+		if (u1 >= u) {
+			const [u0, p0] = keys[k - 1]!;
+			return [p0, p1, u1 > u0 ? clamp((u - u0) / (u1 - u0)) : 1];
+		}
+	}
+	const last = keys.at(-1)![1];
+	return [last, last, 0];
+};
+const madeFrom = (
+	a: Finish,
+	b: Finish,
+	share: number,
+	span: Span,
+	own: Keys,
+	made: Made,
+): Film => {
+	const x = keysOver(a, span);
+	const y = keysOver(b, span);
+	const { off, release, land } = span;
+	// (How far through the act is so long before letting it go, or after.)
+	const late = (u: number): number => {
+		const rise = span.up / Math.max(1e-6, release - off);
+		const run = (span.before ?? off * span.ms) / Math.max(1e-6, off);
+		const ms = u >= off ? (release - u) * rise : span.up + (off - u) * run;
+		const lag =
+			made.late *
+			smooth(ms / ARM_LATE_AT) *
+			(1 - 0.5 * smooth(ms / ARM_LATE_AT - 1));
+		const at = ms + lag;
+		return Math.max(
+			0,
+			at <= span.up ? release - at / rise : off - (at - span.up) / run,
+		);
+	};
+	const fall = span.down / Math.max(1e-6, land - release);
+	// (His arms come down as quick as the filmed men's did, however long he is
+	// up there after it: how far on that is.)
+	const armsOn = (fin: Finish, u: number): number => {
+		const ms = ((fin.marks.land - fin.marks.release) * 1000) / fin.fps;
+		return Math.min(
+			1,
+			u + Math.max(0, u - release) * Math.max(0, span.down / ms - 1),
+		);
+	};
+	const mixed = (
+		m: Keys,
+		n: Keys,
+		u: number,
+		v = u,
+		out = { ...between(m, u)[0] },
+		fields = SAYS,
+	): Pose => {
+		const [p0, p1, pw] = between(m, u);
+		const [q0, q1, qw] = between(n, v);
+		for (const f of fields) {
+			out[f] =
+				(p0[f] + (p1[f] - p0[f]) * pw) * share +
+				(q0[f] + (q1[f] - q0[f]) * qw) * (1 - share);
+		}
+		return out;
+	};
+	const at = (u: number): Pose => {
+		const out = mixed(x.keys, y.keys, u);
+		if (u > release) {
+			mixed(x.keys, y.keys, armsOn(a, u), armsOn(b, u), out, ARMS);
+		}
+		const w =
+			u <= release ? 0 : smooth(((u - release) * fall - ARM_AFTER) / made.over);
+		if (w < 1) {
+			const arm = keyedSmooth(own, u < release ? late(u) : u);
+			for (const f of made.arms) {
+				out[f] = arm[f] + (out[f] - arm[f]) * w;
+			}
+		}
+		return out;
+	};
+	const turnAt = (u: number) =>
+		filmTurnAt(x, u) * share + filmTurnAt(y, u) * (1 - share);
+	// (Its marks each a pose of its own, the rest evenly between them.)
+	const times: number[] = [];
+	const marks = [0, off, release, land, 1];
+	for (let k = 1; k < marks.length; k++) {
+		const [u0, u1] = [marks[k - 1]!, marks[k]!];
+		const n = Math.max(1, Math.round(((u1 - u0) * span.ms) / MADE_EACH));
+		for (let i = 0; i < n; i++) {
+			times.push(u0 + ((u1 - u0) * i) / n);
+		}
+	}
+	times.push(1);
+	const tails = [...new Set([...x.tail!, ...y.tail!].map(([ms]) => ms))].sort(
+		(m, n) => m - n,
+	);
+	return {
+		keys: times.map((u) => [u, at(u)]),
+		turn: times.map((u) => [u, turnAt(u)]),
+		round: x.round! * share + y.round! * (1 - share),
+		tail: tails.map((ms) => [ms, mixed(x.tail!, y.tail!, ms)]),
+	};
+};
+// (Which of `from`, each as likely as its odds, by `draw`.)
+const drawn = (
+	from: readonly (readonly [Finish, number])[],
+	draw: number,
+): Finish | undefined => {
+	let x = draw * from.reduce((s, [, odds]) => s + odds, 0);
+	for (const [fin, odds] of from) {
+		x -= odds;
+		if (x <= 0) {
+			return fin;
+		}
+	}
+	return from.at(-1)?.[0];
+};
+// One of these of his: `who` (0-1) his own, the same all his life, `draw`
+// this one's.
+export const madeFor = (
+	anim: AnimName,
+	span: Span,
+	pace: number,
+	who: number,
+	draw: number,
+): Film | undefined => {
+	const own = ownKeysOf(anim);
+	const made = MADE.get(anim);
+	if (!own || !made) {
+		return undefined;
+	}
+	const want = shapeOfOwn(anim, own, span, false);
+	const fits = ready.flatMap((fin): [Finish, number][] => {
+		if (
+			!fin.whole ||
+			!fin.feet ||
+			fin.kind === DUNK ||
+			fin.kind === BLOCK ||
+			Math.abs(pace - fin.pace) > WHOLE_PACE_OFF
+		) {
+			return [];
+		}
+		const two = fin.feet === "two";
+		const odds = Math.exp(
+			-(((pace - fin.pace) / WHOLE_PACE_FOR) ** 2) -
+				offTime(fin, span) -
+				(roundAt(fin, fin.marks.release) / MADE_FACES) ** 2 -
+				(two !== want.two
+					? OTHER_FEET
+					: two || (fin.feet === "left") === want.left
+						? 0
+						: INSIDE_FOOT),
+		);
+		return [[fin, odds]];
+	});
+	const a = drawn(fits, who);
+	if (!a) {
+		return undefined;
+	}
+	const down = roundAt(a, a.marks.land);
+	const b =
+		drawn(
+			fits.flatMap(([fin, odds]): [Finish, number][] => {
+				if (fin === a || fin.feet !== a.feet) {
+					return [];
+				}
+				const off = (roundAt(fin, fin.marks.land) - down) / MADE_ROUND;
+				return [[fin, odds * Math.exp(-(off ** 2))]];
+			}),
+			draw,
+		) ?? a;
+	// (Another draw out of the same luck: how much of each.)
+	const more = (draw * 97) % 1;
+	return madeFrom(
+		a,
+		b,
+		MADE_OWN[0] + (MADE_OWN[1] - MADE_OWN[0]) * more,
+		span,
+		own,
+		made,
+	);
 };

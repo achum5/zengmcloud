@@ -182,8 +182,10 @@ export type Mesh = {
 	streetFrom: number;
 	street?: StreetMesh;
 	streetWorn: Map<number, ReturnType<typeof streetFaces>>;
-	// A sport's own uniform (see ownKit.ts): its points, after all of those,
-	// and his faces in it.
+	// A sport's own uniform (see ownKit.ts): its points, after all of those -
+	// from `ownFrom` on (none: n): what is before them the same mesh in every
+	// sport - and his faces in it.
+	ownFrom: number;
 	own?: { tris: Uint16Array; kind: Uint8Array; shown: Uint8Array };
 	// Where the points of the T-shirt baked under his jersey start (see WEAR:
 	// nobody in it) - after the rest of his uniform's (none: staffFrom).
@@ -192,8 +194,8 @@ export type Mesh = {
 	// gpu/men.ts coarserWith, bodyLods.data.ts): not made again on each
 	// device.
 	lods: typeof BODY_LODS;
-	// All that anybody wears in a sport of its own uniform (see ownKit.ts
-	// `also`; none: any of it).
+	// All that is made ready at the start of a game in a sport of its own
+	// uniform (see ownKit.ts `also`; none: any of it).
 	only?: readonly number[];
 	// How his jersey and his shorts go as cloth as he moves (see
 	// clothMoves.ts), and which point of them each point of the mesh is
@@ -504,6 +506,7 @@ export const loadMesh = (): Promise<void> =>
 			streetFrom,
 			street: st,
 			streetWorn: new Map(),
+			ownFrom,
 			own,
 			lods: L,
 			...(OWN_KIT ? { only: wornBySport(OWN_KIT) } : {}),
@@ -585,7 +588,6 @@ export const OWN_WEAR = WEARS;
 const wornBySport = ({ also }: OwnKit): number[] => [
 	0,
 	...also.staff.map((cloth) => 2 + STAFF_CLOTHS.indexOf(cloth)),
-	...also.street.map(([top, bottom]) => streetWearOf({ top, bottom })),
 	OWN_WEAR,
 ];
 const overKit = (wear: number) => wear >= OVER_KIT_WEAR && wear < WEARS;
