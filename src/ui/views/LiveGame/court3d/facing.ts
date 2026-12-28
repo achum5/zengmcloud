@@ -3,7 +3,7 @@
 // GOING. Which of the two, how far off it to the rim or to his man, and how
 // closely he keeps to it, all hang on where he is and how he is moving: a
 // defender running back is as often still turned to the ball as he is on his way,
-// a man of the ball's side at the same pace one time in five.
+// a man of the ball's side at the same pace one time in three.
 //
 // Told by hand once - so much to the ball and so much to the rim, less of it the
 // quicker he goes - every man of ours took the same way between the two, half
@@ -13,8 +13,9 @@
 // So what he sees goes in - the rim, the ball, his man, how he goes and will be
 // going, whose ball it is - and out come both ways, how likely the first is, and
 // how close to each men keep. Which he takes, and how far off it he stands, are
-// his own (see facesWay's draws). Learned from a whole championship game's
-// broadcast: ten men's hips about four times a second (tools/court3d-facing).
+// his own (LEARNED FROM FILM in evaluate.ts). Learned from a whole championship
+// game's broadcast, everybody's hips about four times a second
+// (tools/court3d-facing).
 
 import { FACING_NET } from "./facing.data.ts";
 
@@ -25,13 +26,14 @@ export type FaceSees = {
 	rim: number;
 	ball: readonly [number, number];
 	man: readonly [number, number] | undefined;
-	// How he goes now, and over the next half second.
+	// How he goes now, and over the next .8 s.
 	going: readonly [number, number];
 	goes: readonly [number, number];
 	offense: boolean;
-	// The ball in one of theirs' hands, on its way from one to another, shot, and
-	// off the rim with nobody having it yet (`since`, s: it left the hand).
-	ball_: 0 | 1 | 2 | 3;
+	// Whose the ball is: in somebody's hands (0), on its way from one man to
+	// another (1), shot (2), off the rim and nobody's yet (3) - these two `since`
+	// it left the hand (s).
+	whose: 0 | 1 | 2 | 3;
 	since: number;
 };
 
@@ -70,9 +72,9 @@ const seesInto = (s: FaceSees): void => {
 	seen[12] = s.goes[1] / 10;
 	seen[13] = s.offense ? 1 : 0;
 	for (let i = 0; i < 4; i++) {
-		seen[14 + i] = s.ball_ === i ? 1 : 0;
+		seen[14 + i] = s.whose === i ? 1 : 0;
 	}
-	seen[18] = s.ball_ >= 2 ? Math.min(3, Math.max(0, s.since)) / 2 : 0;
+	seen[18] = s.whose >= 2 ? Math.min(3, Math.max(0, s.since)) / 2 : 0;
 };
 
 const { a: A, b: B, c: C } = FACING_NET;

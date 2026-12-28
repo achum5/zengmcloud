@@ -4477,7 +4477,7 @@ const goingYaw = (
 // quarter after a second, and after two it says nothing any more.)
 const FACES_MIND = 1300;
 const FACES_GOING = 267;
-const FACES_GOES = 533;
+const FACES_GOES = 800;
 // (How much of the spread NBA men have about those ways is his own - the rest is
 // what the reading of a broadcast's picture puts there.)
 const FACES_OWN = 0.85;
@@ -4571,7 +4571,7 @@ const facesLearned = (
 		going: seen(vx, vy),
 		goes: seen(ux, uy),
 		offense: side === tr.team,
-		ball_: ball,
+		whose: ball,
 		since,
 	});
 	const watches = normalCdf(facesOwn(tr.pid, t, 211)) < f.watch;
