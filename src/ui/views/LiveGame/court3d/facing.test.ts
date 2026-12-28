@@ -1,5 +1,9 @@
 import { assert, describe, test } from "vitest";
+import { compileCourt } from "./director.ts";
+import { evalPlayer, facingAt, fastAt } from "./evaluate.ts";
 import { type FaceSees, facesLike } from "./facing.ts";
+import { COURT_H, rimX } from "./geometry.ts";
+import { fakeGame, gidOf } from "./testGame.ts";
 
 const D = 180 / Math.PI;
 const wrap = (a: number) => a - 360 * Math.round(a / 360);
@@ -66,3 +70,72 @@ describe("which way he faces", () => {
 		}
 	});
 });
+
+// A game of ours: defenders on their way back to their rim, 7 to 11 ft/s, the ball
+// behind them. (Theirs, 219 such on film: more than 120 degrees off the way they go,
+// so backward, 46 in 100. Ours before they learned it: 10.)
+test("half the time a defender on his way back goes backward", () => {
+	const seed = "facing";
+	const { events, players } = fakeGame(seed, 16);
+	const tl = compileCourt({
+		events,
+		// (With ratings, so each is the possession sim's - see CourtTimeline.gaits.)
+		players: players.map((p) => ({
+			...p,
+			ratings: {
+				hgt: 50,
+				spd: 55,
+				jmp: 55,
+				stre: 50,
+				diq: 50,
+				oiq: 50,
+				drb: 50,
+				pss: 50,
+			},
+		})),
+		gid: gidOf(seed),
+		step: true,
+		possession: true,
+	});
+	let all = 0;
+	let backward = 0;
+	for (let t = 300; t < tl.end - 300; t += 200) {
+		const seg = tl.ball.findLast((b) => b.t0 <= t);
+		if (seg?.kind !== "hold" || seg.dead || fastAt(tl, t) > 1.001) {
+			continue;
+		}
+		const h = evalPlayer(tl, seg.pid, t);
+		for (const tr of tl.tracks.values()) {
+			if (tr.pid < 0 || tr.team === h.team) {
+				continue;
+			}
+			const p = evalPlayer(tl, tr.pid, t);
+			const a = evalPlayer(tl, tr.pid, t - 270);
+			const b = evalPlayer(tl, tr.pid, t + 270);
+			const vx = (b.x - a.x) / 0.54;
+			const vy = (b.y - a.y) / 0.54;
+			const pace = Math.hypot(vx, vy);
+			const way = Math.atan2(vy, vx);
+			const at = (x: number, y: number) =>
+				off(Math.atan2(y - p.y, x - p.x), way);
+			if (
+				!p.shown ||
+				pace < 7 ||
+				pace > 11 ||
+				at(h.x, h.y) < 120 ||
+				at(rimX(h.team), COURT_H / 2) > 50 ||
+				Math.hypot(h.x - p.x, h.y - p.y) < 7
+			) {
+				continue;
+			}
+			all++;
+			if (off(facingAt(tl, tr.pid, t), way) > 120) {
+				backward++;
+			}
+		}
+	}
+	assert.isAbove(all, 100);
+	const share = backward / all;
+	assert.isAbove(share, 0.3, `${backward} of ${all}`);
+	assert.isBelow(share, 0.7, `${backward} of ${all}`);
+}, 300_000);

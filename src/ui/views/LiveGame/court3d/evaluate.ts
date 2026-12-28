@@ -24,7 +24,6 @@ import {
 } from "./atEase.ts";
 import { type Aim, aimAt } from "./aims.ts";
 import { facesLike } from "./facing.ts";
-import { normalCdf } from "./learned/closeouts.ts";
 import type { Tended } from "./embrace.ts";
 import { signalArm } from "./signalArms.ts";
 import {
@@ -4574,7 +4573,8 @@ const facesLearned = (
 		whose: ball,
 		since,
 	});
-	const watches = normalCdf(facesOwn(tr.pid, t, 211)) < f.watch;
+	// (How many are below a normal score, to one in a hundred.)
+	const watches = 1 / (1 + Math.exp(-1.7 * facesOwn(tr.pid, t, 211))) < f.watch;
 	return (
 		Math.atan2(ry, rx) +
 		(watches ? f.to : f.way) +

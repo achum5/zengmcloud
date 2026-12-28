@@ -77,35 +77,59 @@ const seesInto = (s: FaceSees): void => {
 	seen[18] = s.whose >= 2 ? Math.min(3, Math.max(0, s.since)) / 2 : 0;
 };
 
-const { a: A, b: B, c: C } = FACING_NET;
-const h1 = new Float64Array(A.length);
-const h2 = new Float64Array(B.length);
-const out = new Float64Array(C.length);
-const layer = (
-	w: readonly (readonly number[])[],
-	x: Float64Array,
-	n: number,
-	y: Float64Array,
-): void => {
-	for (let i = 0; i < w.length; i++) {
-		const row = w[i]!;
-		let v = row[n]!;
-		for (let k = 0; k < n; k++) {
-			v += row[k]! * x[k]!;
+// (Each one's own numbers in a row, the one by itself last: see facing.data.ts.)
+const flat = (w: readonly (readonly number[])[]) => Float64Array.from(w.flat());
+const { a, b, c } = FACING_NET;
+const A = flat(a);
+const B = flat(b);
+const C = flat(c);
+const WIDE = b.length;
+const OUT = c.length;
+// As good as a tanh, in a few sums.
+const bend = (x0: number): number => {
+	const x = x0 > 3 ? 3 : x0 < -3 ? -3 : x0;
+	const xx = x * x;
+	return (x * (27 + xx)) / (27 + 9 * xx);
+};
+// The same man, and the same in a mirror: what comes in of him is the same but for
+// the MIRRORED, so those are summed by themselves, once for both.
+const h1 = new Float64Array(WIDE);
+const m1 = new Float64Array(WIDE);
+const h2 = new Float64Array(WIDE);
+const said = new Float64Array(OUT);
+const mirrorSaid = new Float64Array(OUT);
+const on = (h: Float64Array, out: Float64Array): void => {
+	for (let i = 0, k = 0; i < WIDE; i++) {
+		let v = 0;
+		for (let j = 0; j < WIDE; j++, k++) {
+			v += B[k]! * h[j]!;
 		}
-		y[i] = v;
+		h2[i] = bend(v + B[k++]!);
+	}
+	for (let i = 0, k = 0; i < OUT; i++) {
+		let v = 0;
+		for (let j = 0; j < WIDE; j++, k++) {
+			v += C[k]! * h2[j]!;
+		}
+		out[i] = v + C[k++]!;
 	}
 };
 const through = (): void => {
-	layer(A, seen, FACE_INPUTS, h1);
-	for (let i = 0; i < h1.length; i++) {
-		h1[i] = Math.tanh(h1[i]!);
+	for (let i = 0; i < WIDE; i++) {
+		const row = i * (FACE_INPUTS + 1);
+		let v = A[row + FACE_INPUTS]!;
+		for (let j = 0; j < FACE_INPUTS; j++) {
+			v += A[row + j]! * seen[j]!;
+		}
+		let turns = 0;
+		for (const j of MIRRORED) {
+			turns += A[row + j]! * seen[j]!;
+		}
+		h1[i] = bend(v);
+		m1[i] = bend(v - 2 * turns);
 	}
-	layer(B, h1, h1.length, h2);
-	for (let i = 0; i < h2.length; i++) {
-		h2[i] = Math.tanh(h2[i]!);
-	}
-	layer(C, h2, h2.length, out);
+	on(h1, said);
+	on(m1, mirrorSaid);
 };
 
 export type Faces = {
@@ -121,28 +145,18 @@ const TOWARD = 3;
 const STOOD = 0.15;
 export const facesLike = (s: FaceSees): Faces => {
 	seesInto(s);
-	const bx = seen[1]!;
-	const by = seen[2]!;
+	through();
+	// (Seen in a mirror it says the very same, the other way round.)
+	const mean = (i: number, by: 1 | -1) => (said[i]! + by * mirrorSaid[i]!) / 2;
 	const vx = seen[8]!;
 	const vy = seen[9]!;
-	through();
-	const a0 = out[0]!;
-	const a1 = out[1]!;
-	const a2 = out[2]!;
-	const a3 = out[3]!;
-	const a4 = out[4]!;
-	// (Seen in a mirror it says the very same, the other way round.)
-	for (const i of MIRRORED) {
-		seen[i] = -seen[i]!;
-	}
-	through();
 	const v = Math.hypot(vx, vy) + STOOD;
-	const wx = (a0 + out[0]!) / 2 + TOWARD * bx;
-	const wy = (a1 - out[1]!) / 2 + TOWARD * by;
-	const gx = (a2 + out[2]!) / 2 + (TOWARD * vx) / v;
-	const gy = (a3 - out[3]!) / 2 + (TOWARD * vy) / v;
+	const wx = mean(0, 1) + TOWARD * seen[1]!;
+	const wy = mean(1, -1) + TOWARD * seen[2]!;
+	const gx = mean(2, 1) + (TOWARD * vx) / v;
+	const gy = mean(3, -1) + (TOWARD * vy) / v;
 	return {
-		watch: 1 / (1 + Math.exp(-(a4 + out[4]!) / 2)),
+		watch: 1 / (1 + Math.exp(-mean(4, 1))),
 		to: Math.atan2(wy, wx),
 		toK: Math.hypot(wx, wy),
 		way: Math.atan2(gy, gx),

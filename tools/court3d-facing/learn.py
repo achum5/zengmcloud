@@ -56,6 +56,12 @@ def sees(a):
     return x.astype(np.float32), wrap(a[:, 12] - ahead).astype(np.float32)
 
 
+def bend(x):
+    """As good as tanh, and the same few sums on a phone."""
+    x = x.clamp(-3, 3)
+    return x * (27 + x * x) / (27 + 9 * x * x)
+
+
 class Faces(torch.nn.Module):
     def __init__(self, inputs, hidden):
         super().__init__()
@@ -66,7 +72,7 @@ class Faces(torch.nn.Module):
         torch.nn.init.zeros_(self.c.bias)
 
     def raw(self, x):
-        return self.c(torch.tanh(self.b(torch.tanh(self.a(x)))))
+        return self.c(bend(self.b(bend(self.a(x)))))
 
     def forward(self, x):
         other = x.clone()
