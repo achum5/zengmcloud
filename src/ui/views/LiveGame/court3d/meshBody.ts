@@ -2477,7 +2477,7 @@ export const poseBones = (
 	const { upper, fore } = body;
 	const [R, L] = kept.arms;
 	limb(
-		armOnBlade(sk.armR, trunk, sk.chest, -1, H, upper, fore, R),
+		armOnBlade(sk.armR, trunk, sk.chest, -1, H, upper, fore, R, sk.risen?.[0]),
 		armR,
 		chest,
 		REST.chest!,
@@ -2485,7 +2485,7 @@ export const poseBones = (
 		foreG,
 	);
 	limb(
-		armOnBlade(sk.armL, trunk, sk.chest, 1, H, upper, fore, L),
+		armOnBlade(sk.armL, trunk, sk.chest, 1, H, upper, fore, L, sk.risen?.[1]),
 		armL,
 		chest,
 		REST.chest!,

@@ -46,6 +46,7 @@ import {
 import { smooth01 } from "./crewSense.ts";
 import { FOREARMS } from "./film/throw.ts";
 import { floorRollAt } from "./floorRoll.ts";
+import { isJumperAnim } from "./jumpers.ts";
 import type { Pt3 } from "./geometry.ts";
 import { playAt, SAMPLE_MS } from "./physics.ts";
 import type { Body } from "./poses.ts";
@@ -1394,7 +1395,11 @@ const ownAt = (
 		s.took = st.goes?.pass?.w ?? 0;
 	}
 	if (k === Math.round((s.t1 - s.t0) / s.step)) {
-		s.sent = Math.max(st.goes?.pass?.w ?? 0, st.goes?.shot?.w ?? 0);
+		s.sent = Math.max(
+			st.goes?.pass?.w ?? 0,
+			st.goes?.shot?.w ?? 0,
+			isJumperAnim(st.anim) ? 1 : 0,
+		);
 	}
 	s.own.set(k, { p, st });
 	const past = s.own.get(k - HIM_KEPT);

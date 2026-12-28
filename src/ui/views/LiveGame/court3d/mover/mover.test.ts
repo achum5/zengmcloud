@@ -96,6 +96,28 @@ const stood = (flags = {}): Net => {
 const at = (x: number, y: number): Float64Array =>
 	Float64Array.from(STOOD.flatMap(([a, b, z]) => [a! + x, b! + y, z!]));
 
+// Into the game, and the ball in play from there on at its own pace (not run through
+// quick, where nobody moves by himself): dribbled for half of the next eight seconds.
+const inPlay = (tl: Staged, pids: number[]): number => {
+	for (let t = tl.end * 0.3; t < tl.end; t += 1000) {
+		if (tl.fast?.some(([a, b]) => b > t && a < t + 8000)) {
+			continue;
+		}
+		let n = 0;
+		for (let at = t; at < t + 8000; at += 500) {
+			const his = pids.some(
+				(pid) =>
+					shownAt(tl, pid, at) && evalPlayer(tl, pid, at).dribble !== undefined,
+			);
+			n += his ? 1 : 0;
+		}
+		if (n >= 8) {
+			return t;
+		}
+	}
+	throw new Error("never in play");
+};
+
 describe("a man moving by himself", () => {
 	test("every network there is, football's too, is told what men are told now", () => {
 		const dir = "public/img/moves/";
@@ -348,11 +370,12 @@ describe("a man moving by himself", () => {
 	test("the man with the ball too, taught to be: his hands on it as the game has them", () => {
 		const { tl } = compile("mover", 24);
 		const pids = [...tl.tracks.keys()];
+		const from = inPlay(tl, pids);
 		setNet(stood({ handles: true }));
 		let held = 0;
 		let dribbled = 0;
 		for (let i = 0; i < 240; i++) {
-			const t = tl.end * 0.3 + i * 50;
+			const t = from + i * 50;
 			const on = pids.filter((pid) => shownAt(tl, pid, t));
 			for (const bit of selvesAhead(tl, on, t, i === 0)) {
 				bit();
@@ -488,7 +511,7 @@ describe("a man moving by himself", () => {
 		const first = compile("mover", 24).tl as Staged;
 		first.staging = 1;
 		const pids = [...first.tracks.keys()];
-		const from = first.end * 0.3;
+		const from = inPlay(first, pids);
 		const watch = (
 			staging: number,
 			swap: number,

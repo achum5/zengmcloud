@@ -8,9 +8,9 @@ neck and arms thirty times a second, every shot on one clock, right-handers all 
 and free throws. How it is read off film, and the file: see README.md.
 
 Out of them: the middle of them all at some moments of it, the WAYS that men most
-differ from it, and MEN - each so much of every way, drawn from between real ones
-and kept only where all of him is as real men's shots are (LIMITS). No one man's
-shot is in it.
+differ from it, and MEN - each so much of every way, as much as one real man has: a
+man of ours shoots as one real man does, from the gather to his hand coming down.
+The free throws the same, by themselves.
 """
 
 import base64
@@ -19,15 +19,21 @@ import sys
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-WAYS = 6
+WAYS = 12
+LINE_WAYS = 8
 CLEAN, ROUGH = 40, 8
 # The moments kept, seconds from the ball leaving his fingers.
 AT = np.array(
     [-0.55, -0.47, -0.4, -0.34, -0.28, -0.23, -0.19, -0.155, -0.125, -0.095, -0.065]
     + [-0.03, 0, 0.03, 0.06, 0.1, 0.15, 0.21, 0.3, 0.4, 0.5, 0.6]
 )
+# (So far outside LIMITS in all, of how wide they are, a shot is an odd one, or badly
+# read: nobody's.)
+ODD = 1.85
 # (Worked out in the game, not learned: his height, his toes.)
 SKIP = ("legs", "toeN", "toeF")
+# (Half a picture of film, seconds.)
+HALF = 0.017
 # His other arm let down by now, in the middle of them (seconds).
 LETS_DOWN = 0.47
 
@@ -40,35 +46,100 @@ LIMITS = dict(
     held=(0.72, 1), tilt=(-6, 8), side=(8, 31), gset=(60, 92), hands=(0.5, 0.92),
     near=(0.5, 1.1), front=(0.68, 1.2),
 )  # fmt: skip
-# ... and a poor shooter's: flatter, let down at once.
-ROUGH_LIMITS = dict(
-    LIMITS, raised=(40, 51), fore=(45, 80), held=(-1, 0.8), set=(80, 118),
-    rel=(0, 46), side=(5, 40), knee=(58, 100), apart=(0, 50), lean=(-12, 16),
-    back=(-14, 10), near=(0.42, 1.1), hands=(0.45, 0.98), air=(0, 45), gset=(50, 100),
-)  # fmt: skip
-
-
 def smooth(a, by):
     return np.stack(
         [gaussian_filter1d(a[:, j], by, mode="nearest") for j in range(a.shape[1])], 1
     )
 
 
-def hands_apart(Y, at, names):
-    """(One camera draws hands held up in front of him to the middle of him.)"""
-    by = np.interp(at, [-0.08, 0.05], [0, 1])
-    Y[:, names.index("foFs")] += 0.08 * by
-    Y[:, names.index("foNs")] -= 0.04 * by
-    Y[:, names.index("upNs")] -= 0.02 * by
+# How wide his shoulders are apart from the middle of him and how long his upper arm and
+# forearm are (feet, a man six and a half feet tall): the reader of the jump shots', the
+# free throws' tracking, and our players' (poses.ts ATHLETE).
+FILM = (0.6, 1.02, 0.92)
+TRACKED = (0.535, 1.1, 0.88)
+OURS = (0.684, 1.05, 0.863)
+
+
+def on_our_body(Y, names, his):
+    """Which way his arms point with our man's hands where his were, his elbows bent as
+    he had them and on the side he had them: ours is wider across the shoulders, and
+    pointed just the same his hands were a foot and a half apart round the ball."""
+    Y = Y.copy()
+    half, upper, fore = his
+    a, b = OURS[1:]
+    for arm, side in (("N", -1), ("F", 1)):
+        iu, jf = [[names.index(k + arm + c) for c in "fsu"] for k in ("up", "fo")]
+        up, fo = [Y[..., i] / np.linalg.norm(Y[..., i], axis=-1, keepdims=True)
+                  for i in (iu, jf)]  # fmt: skip
+        to = up * upper + fo * fore
+        bent = (up * fo).sum(-1, keepdims=True)
+        to = to + np.array([0, side * (half - OURS[0]), 0])
+        way = to / np.linalg.norm(to, axis=-1, keepdims=True)
+        # (His elbow bent as it was.)
+        far = np.sqrt(a * a + b * b + 2 * a * b * bent)
+        out = up - (up * way).sum(-1, keepdims=True) * way
+        out /= np.maximum(np.linalg.norm(out, axis=-1, keepdims=True), 1e-6)
+        along = (a * a - b * b + far * far) / (2 * far)
+        elbow = way * along + out * np.sqrt(np.maximum(0, a * a - along * along))
+        Y[..., iu] = elbow / a
+        Y[..., jf] = (way * far - elbow) / b
+    return Y
+
+
+def gone_rising(Y, names, at, dip):
+    """The ball leaves a hand still on its way up: off by a picture or two where his is on
+    its way down by then, that man's shot all that much later (`dip`, when he is lowest,
+    with it)."""
+    h = 1.05 * Y[:, :, names.index("upNu")] + 0.9 * Y[:, :, names.index("foNu")]
+    fine = np.linspace(-0.1, 0.05, 151)
+    out, dips = Y.copy(), np.array(dip, float)
+    for i, v in enumerate(h):
+        by = min(0, fine[np.interp(fine, at, v).argmax()] - HALF)
+        if by < 0:
+            out[i] = np.stack([np.interp(at + by, at, x) for x in Y[i].T], 1)
+            dips[i] -= by
+    return out, dips
+
+
+def ways_of(y, seen, dip, weight, many):
+    """The middle of some shots (shot, moment, number; one clock), the ways they most
+    differ and how much of each every one has."""
+    n, T, D = y.shape
+    y = np.c_[(y * weight).reshape(n, -1), dip * 600]
+    w = np.c_[seen.reshape(n, -1), np.ones(n)]
+    x = np.where(w > 0.3, y, np.nan)
+    mid = np.nanmean(x, 0)
+    # (A badly read shot counts no more than its share.)
+    for _ in range(4):
+        off = np.sqrt(np.nanmean((x - mid) ** 2, 1))
+        g = 1 / np.maximum(1, off / np.median(off))
+        has = np.where(np.isnan(x), 0, 1) * g[:, None]
+        mid = np.nansum(x * g[:, None], 0) / np.sum(has, 0)
+    # (What wasn't seen of a shot: as the rest of it says.)
+    x = np.where(np.isnan(x), mid, x)
+    for _ in range(40):
+        _, _, V = np.linalg.svd((x - mid) * g[:, None], full_matrices=False)
+        P = V[:many]
+        x = np.where(w > 0.3, y, mid + (x - mid) @ P.T @ P)
+    z = (x - mid) @ P.T
+    size = np.abs(z).max(0) / 4
+    left = ((x - mid - z @ P) ** 2).sum() / ((x - mid) ** 2).sum()
+    print(f"{n} shots, {many} ways: {100 * (1 - left):.0f}% of how they differ")
+    return dict(
+        mean=mid[:-1].reshape(T, D) / weight,
+        ways=P[:, :-1].reshape(many, T, D) * size[:, None, None] / weight,
+        men=z / size,
+        dip=mid[-1] / 600,
+        dips=P[:, -1] * size / 600,
+    )
 
 
 def learn(d):
-    """The middle shot, the ways men differ and how much of each every shot has."""
+    """The jump shots: the middle one, the ways men differ, and every man's own."""
     names = [str(n) for n in d["names"]]
     use = [i for i, n in enumerate(names) if n not in SKIP]
-    own = [names[i] for i in use]
-    at, W = d["at"], d["weight"]
-    Y = d["Y"].copy()
+    at = d["at"]
+    Y, dip = gone_rising(on_our_body(d["Y"], names, FILM), names, at, d["dip"])
     seen = np.repeat(d["seen"][:, :, None], Y.shape[2], 2)
     arm = {a: [i for i, n in enumerate(names) if n[:2] in ("up", "fo") and n[2:3] == a]
            for a in "NF"}  # fmt: skip
@@ -99,42 +170,28 @@ def learn(d):
             seen[i][np.ix_(at > 0.38, arm["F"])] = 0
 
     k = (at >= -0.6) & (at <= 0.62)
-    y = (Y[:, k] * W)[:, :, use]
-    n, T, D = y.shape
-    y = np.c_[y.reshape(n, -1), d["dip"] * 600]
-    w = np.c_[seen[:, k][:, :, use].reshape(n, -1), np.ones(n)]
-    x = np.where(w > 0.3, y, np.nan)
-    mid = np.nanmean(x, 0)
-    # (A badly read shot counts no more than its share.)
-    for _ in range(4):
-        off = np.sqrt(np.nanmean((x - mid) ** 2, 1))
-        g = 1 / np.maximum(1, off / np.median(off))
-        has = np.where(np.isnan(x), 0, 1) * g[:, None]
-        mid = np.nansum(x * g[:, None], 0) / np.sum(has, 0)
-    # (What wasn't seen of a shot: as the rest of it says.)
-    x = np.where(np.isnan(x), mid, x)
-    for _ in range(40):
-        _, _, V = np.linalg.svd((x - mid) * g[:, None], full_matrices=False)
-        P = V[:WAYS]
-        x = np.where(w > 0.3, y, mid + (x - mid) @ P.T @ P)
-    z = (x - mid) @ P.T
-    size = z.std(0)
+    L = ways_of(
+        Y[:, k][:, :, use], seen[:, k][:, :, use], dip, d["weight"][use], WAYS
+    )
 
     def kept(v, by):
-        a = smooth(v[:-1].reshape(T, D), by) / W[use]
-        return np.stack([np.interp(AT, at[k], a[:, j]) for j in range(D)], 1)
+        v = smooth(v, by)
+        return np.stack([np.interp(AT, at[k], x) for x in v.T], 1)
 
-    M = kept(mid, 0.5)
-    hands_apart(M, AT, own)
-    return dict(
-        names=own,
-        mean=M,
-        ways=np.stack([kept(P[j] * size[j], 1.1) for j in range(WAYS)]),
-        men=z / size,
-        dip=mid[-1] / 600,
-        dips=P[:, -1] * size / 600,
-        use=use,
-    )
+    L["mean"] = kept(L["mean"], 0.5)
+    L["ways"] = np.stack([kept(w, 0.8) for w in L["ways"]])
+    return dict(L, names=[names[i] for i in use])
+
+
+def learn_line(d, names):
+    """The free throws, the same: a man's legs and all, as he shoots them."""
+    had = [str(n) for n in d["lineNames"]]
+    use = [had.index(n) for n in names]
+    Y = on_our_body(d["line"], had, TRACKED)
+    Y, dip = gone_rising(Y, had, d["lineAt"], d["lineDip"])
+    weight = d["weight"][[[str(n) for n in d["names"]].index(n) for n in names]]
+    L = ways_of(Y[:, :, use], np.ones((*Y.shape[:2], len(use))), dip, weight, LINE_WAYS)
+    return dict(L, at=d["lineAt"])
 
 
 def measures(L, z):
@@ -159,8 +216,9 @@ def measures(L, z):
     elbow, other = bend(up, fore), bend(up2, fore2)
     kn, kf = of["kneeN"], of["kneeF"]
     # (His wrists from the middle of his shoulders, in upper arms.)
-    a = np.array([0, -0.55, 0]) + up + fore * 0.92
-    b = np.array([0, 0.55, 0]) + up2 + fore2 * 0.92
+    half, long = OURS[0] / OURS[1], OURS[2] / OURS[1]
+    a = np.array([0, -half, 0]) + up + fore * long
+    b = np.array([0, half, 0]) + up2 + fore2 * long
     gap = np.linalg.norm(a - b, axis=1)
     return dict(
         set=elbow[at(-0.23) : at(-0.095) + 1].max(),
@@ -184,44 +242,30 @@ def measures(L, z):
 
 
 def men(L):
-    """Men as far apart from each other as real ones are."""
+    """Whose shot each man of ours has: a real one's, all of it - the clean ones first,
+    then the flattest, a poor shooter's. Where there are more of ours than of them, one
+    that is most of the way one real man's, the rest another's."""
+    z = L["men"]
+    m = [measures(L, x) for x in z]
+
+    def off(m):
+        return sum(max(0, a - m[n], m[n] - b) / (b - a) for n, (a, b) in LIMITS.items())
+
+    good = [k for k in sorted(range(len(z)), key=lambda k: off(m[k])) if off(m[k]) < ODD]
+    rough = sorted(good, key=lambda k: m[k]["raised"])[:ROUGH]
+    clean = [k for k in good if k not in rough]
+    print(f"{len(clean)} clean, {ROUGH} rough of {len(z)}")
+    own = [z[k] for k in clean[:CLEAN]]
     rng = np.random.default_rng(12)
-
-    def fits(z, limits):
-        m = measures(L, z)
-        return all(a <= m[k] <= b for k, (a, b) in limits.items())
-
-    def draw():
-        # (Between three real ones, a little further out than the middle of them.)
-        w = rng.dirichlet([0.7] * 3)
-        z = w @ L["men"][rng.choice(len(L["men"]), 3, False)]
-        return z / np.sqrt((w**2).sum()) + rng.normal(0, 0.35, WAYS)
-
-    def spread(pool, first, many):
-        out = [first]
-        while len(out) < many:
-            c = pool[rng.choice(len(pool), 25, False)]
-            near = np.linalg.norm(c[:, None] - np.array(out)[None], axis=2).min(1)
-            out.append(c[np.argmax(near)])
-        return out
-
-    pool = []
-    while len(pool) < 900:
-        z = draw()
-        if fits(z, LIMITS) and np.linalg.norm(z) < 3.2:
-            pool.append(z)
-    pool = np.array(pool)
-    clean = spread(pool, pool[np.argmin(np.linalg.norm(pool, axis=1))], CLEAN)
-    pool = []
-    while len(pool) <= 120:
-        z = draw() * 1.15
-        if fits(z, ROUGH_LIMITS) and np.linalg.norm(z) < 4:
-            pool.append(z)
-    pool = np.array(pool)
-    return np.array(clean + spread(pool, pool[0], ROUGH))
+    while len(own) < CLEAN:
+        a, b = rng.choice(clean, 2, False)
+        x = 0.75 * z[a] + 0.35 * z[b]
+        if off(measures(L, x)) < 0.3:
+            own.append(x)
+    return np.array(own + [z[k] for k in rough])
 
 
-def written(L, who, free, free_at, free_dip):
+def written(L, who, F):
     names = L["names"]
     # (What one is in the numbers written: directions finest, degrees to a twentieth.)
     one = np.array(
@@ -238,7 +282,10 @@ def written(L, who, free, free_at, free_dip):
         s = [f"{v:.{places}f}".rstrip("0").rstrip(".") or "0" for v in a]
         return "[" + ", ".join(s) + "]"
 
-    step = np.abs(L["ways"]).reshape(-1, len(names)).max(0) / 127
+    def coarse(ways):
+        return np.maximum(1e-9, np.abs(ways).reshape(-1, len(names)).max(0) / 127)
+
+    step, line_step = coarse(L["ways"]), coarse(F["ways"])
     many = CLEAN + ROUGH
     return f"""// Written by tools/court3d-film/shotform.py (see its README): do not edit.
 export const SHOT_FORM = {{
@@ -251,14 +298,18 @@ export const SHOT_FORM = {{
 	step: {listed(step, 5)},
 	// The bottom of his dip: the middle one's, and what each way they differ is of that.
 	dip: {listed(np.r_[L["dip"], L["dips"]], 4)},
-	// A free throw, the middle of them.
-	lineAt: {listed(free_at, 3)},
-	line: "{packed(free / one, "<i2")}",
-	lineDip: {free_dip:.3f},
-	// Men, the clean ones first: so much of each way they differ (30 to one).
+	// A free throw, the same.
+	lineAt: {listed(F["at"], 3)},
+	line: "{packed(F["mean"] / one, "<i2")}",
+	lineWays: "{packed(F["ways"] / line_step, np.int8)}",
+	lineStep: {listed(line_step, 5)},
+	lineDip: {listed(np.r_[F["dip"], F["dips"]], 4)},
+	// Men, the clean ones first: so much of each way they differ (30 to one). And whose
+	// free throws they are.
 	many: {many},
 	clean: {CLEAN},
 	men: "{packed(np.clip(np.round(who * 30), -127, 127), np.int8)}",
+	lineMen: "{packed(np.clip(np.round(F["men"] * 30), -127, 127), np.int8)}",
 }};
 export type ManId = {" | ".join(str(i) for i in range(many))};
 """
@@ -267,10 +318,8 @@ export type ManId = {" | ".join(str(i) for i in range(many))};
 def main(shots, out):
     d = np.load(shots)
     L = learn(d)
-    free = d["free"].mean(0)
-    hands_apart(free, d["freeAt"], L["names"])
     with open(out, "w") as f:
-        f.write(written(L, men(L), free, d["freeAt"], float(d["freeDip"])))
+        f.write(written(L, men(L), learn_line(d, L["names"])))
 
 
 if __name__ == "__main__":

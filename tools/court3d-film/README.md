@@ -92,26 +92,33 @@ catch and release told by eye. Missing most: one dribble let go 1.2 to 1.5 s aft
 the catch, 8 to 13 feet to the side or going back, and a quick catch (.5 s) while
 still going back to the line.
 
-## The jump shot every man learned (`shotform.py`)
+## The jump shot and the free throw every man learned (`shotform.py`)
 
-Jumpers, fadeaways and free throws are no film played back: `shotform.py` learns one
-jump shot from forty NBA men's (the middle of them, and the six ways men most differ
-from it) and 48 men's own ways of it, spread as wide as real men are. It writes
-`court3d/shotForm.data.ts` (10 KB), `shotForm.ts` reads it and `jumpers.ts` lays it
-as an act's keys: how high he goes, where he goes and the ball stay the game's.
+`shotform.py` learns one jump shot from 37 filmed ones and one free throw from 14 NBA
+men's tracked at the line, each the middle of them and the ways men most differ from it
+(12, and 8). Of our 48 men 34 have ONE real man's jumper, whole, the other 14 three
+quarters of one and some of another; every free throw is one tracked man's. (A man half
+way between several is nobody.) It writes `court3d/shotForm.data.ts` (22 KB),
+`shotForm.ts` reads it and `jumpers.ts` lays it as an act's keys: how high he goes, where
+he goes and the ball stay the game's.
 
-`shots.npz` is the shots as numbers (project files, `threads/jump-shots/`, with what
-made it out of the joints read off film): every shot on one clock - the ball leaving
-his fingers, his dip, his legs straightening - a left-hander turned round, and the
-arms as the way each upper arm and forearm points, not as angles (those run through
-the back of him half way between two men). To add shots, add them there.
+`shots2.npz` is the shots as numbers (project files, `threads/jump-shots/`, with what
+made it): every shot on one clock - the ball leaving his fingers, his dip - a left-hander
+turned round, and the arms as the way each upper arm and forearm points, not as angles.
+`python shotform.py shots2.npz ../../src/ui/views/LiveGame/court3d/shotForm.data.ts`,
+then oxfmt.
 
-- Film doesn't tell wrists, fingers, toes and the other hand coming off the ball:
-  those are by hand, in `jumpers.ts`.
-- The reader never has a knee straighter than 20 degrees, nor hands held up in front
-  of a man apart: both put right as they are read.
-- `LIMITS` keeps out a man no real one is like. Look at all 48 after a change, from
-  the side and from the front, in a real play.
+- The readers' men are narrower across the shoulders than ours: `on_our_body` puts our
+  man's hands where the real one's were, his elbows bent just the same.
+- The ball leaves a hand still going up (`gone_rising`): some releases are read a
+  picture or two late.
+- His shoulder goes up with his arm (`Pose.girdle`), 4 inches, and his arm is only as long
+  as it is: shoulder over hips 1.93 ft, wrist over shoulder 1.71, tracked men's 1.92 and
+  1.74. The ball leaves off the pads of his fingers (`OFF_PADS`), as high as the NBA's.
+- Film doesn't tell wrists, fingers, toes and the other hand coming off the ball: by hand,
+  in `jumpers.ts`, and the guide hand in `poses.ts`.
+- `LIMITS` and `ODD` keep out a badly read one. Look at them after a change, from the
+  side and from the front, in a real play.
 
 ## Before a new one goes in
 

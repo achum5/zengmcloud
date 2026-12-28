@@ -84,8 +84,8 @@ const HANDS: readonly (readonly [number, Hands])[] = [
 	[-0.42, { wrN: 18, wrF: 0, free: 0 }],
 	[-0.23, { wrN: 50, wrF: 15, free: 0 }],
 	[-0.08, { wrN: 62, wrF: 20, free: 0 }],
-	[-0.045, { wrN: 58, wrF: 20, free: 0.35 }],
-	[0, { wrN: 28, wrF: 15, free: 1 }],
+	[-0.045, { wrN: 60, wrF: 20, free: 0.35 }],
+	[0, { wrN: 38, wrF: 15, free: 1 }],
 	[0.05, { wrN: -34, wrF: 5, free: 1 }],
 	[0.11, { wrN: -64, wrF: 0, free: 1 }],
 	[0.36, { wrN: -56, wrF: 0, free: 1 }],
@@ -192,18 +192,20 @@ const keyOf = (
 };
 
 // (From a little before the bottom of his dip, `T.release` of the act before the ball
-// is gone - a man slow about it a little quicker than he would be.)
+// is gone - a man slow about it quicker than he would be down there, never as he goes
+// up with it: the last of it, so many seconds, is on his own time.)
 const BEFORE_DIP = 0.09;
 const LINE_BEFORE = 0.17;
+const OWN_TIME = 0.27;
 type Keyed = { u: number; at: FormAt };
 const keyedForm = (
 	{ form, line }: { form: FormId; line: boolean },
 	T: JumperTiming,
 ): Keyed[] => {
 	const most = (line ? LINE_BEFORE : BEFORE_DIP) - dipOf(form, line);
-	const quick = Math.min(1, (T.release * LASTS) / most);
+	const quick = Math.min(1, (T.release * LASTS - OWN_TIME) / (most - OWN_TIME));
 	const all = formOf(form, line).map((at) => ({
-		u: T.release + (at.t * (at.t < 0 ? quick : 1)) / LASTS,
+		u: T.release + (at.t + Math.min(0, at.t + OWN_TIME) * (quick - 1)) / LASTS,
 		at,
 	}));
 	// (One at the very start of it, and one at the very end.)
