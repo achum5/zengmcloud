@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2333,
+		n: 2334,
 		date: "2026-12-27",
 		text: "A retired player's card now shows him in the jersey of the team he's known for, not the last one he played for. The Pantheon, the Hall of Fame and his own page all use the same one.",
+	},
+	{
+		n: 2333,
+		date: "2026-12-27",
+		text: "Layups in 3D games are let go from where the shot was really taken. About one in three now goes up from 4 feet out or more with the player still on the run, as in the NBA. Before, every layup was taken right up under the rim. The ball also comes up in his hands more smoothly as he picks up his dribble to shoot.",
 	},
 	{
 		n: 2332,
@@ -112,7 +117,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	},
 	{
 		n: 2314,
-		date: "2026-12-27",
+		date: "2026-12-28",
 		text: "Layups in 3D games now look like real ones: each is one real NBA layup from start to finish, from the last steps through the finish to coming back down, picked to fit how the player is driving. There are 16 of them.",
 	},
 	{
