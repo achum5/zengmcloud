@@ -254,12 +254,15 @@ const staged = makeStagerPool<StageInput, Staged>(
 			);
 		},
 		nowAlone: () => stagersHere() <= 2,
-		starting: () => startingNow.size > 0,
+		starting: () =>
+			startingNow.size > 0 || (noneBeside.size > 0 && buildingFirst === 0),
 		playing: () => playingNow.size > 0,
 		putOff: (why) => {
 			logLine(
 				why === "start"
-					? "staging: put off till the page's own start is over"
+					? startingNow.size > 0
+						? "staging: put off till the page's own start is over"
+						: "staging: put down, no room for it beside the picture"
 					: why === "playing"
 						? "staging: a game staged for later put off while the picture plays"
 						: why === "now"
@@ -365,6 +368,34 @@ export const pageStarting = (): (() => void) => {
 	staged.putDown();
 	return () => {
 		if (startingNow.delete(k)) {
+			staged.again();
+		}
+	};
+};
+// NO BUILDER BESIDE THIS PICTURE ANY MORE (see buildFirst.ts NO ROOM FOR THE
+// TWO): the one there is put down, what it was on put back in the queue, and
+// nothing begun till this is let go of or the rest is built with no picture up
+// (`buildingFirst`). `ranOut`: told once, as the picture stands still at the end
+// of what there is of its game - and which of its parts it wanted seen (see
+// Wants). The call that comes back lets go of it.
+const noneBeside = new Set<object>();
+export const besideNoMore = (
+	ranOut: (seen: readonly boolean[]) => void,
+): (() => void) => {
+	const k = {};
+	noneBeside.add(k);
+	staged.again();
+	staged.putDown();
+	const stop = whenever(
+		() => kept !== undefined && !kept.done && wantsOf(kept).waits,
+		() => {
+			const st = kept!;
+			ranOut((st.saves ?? []).map((_, k) => toBeSeen(st, k)));
+		},
+	);
+	return () => {
+		stop();
+		if (noneBeside.delete(k)) {
 			staged.again();
 		}
 	};
@@ -2188,6 +2219,8 @@ export const stageFirst = async (
 	through: () => number = () => Infinity,
 	// (Nothing of it to be built beside its picture: see Wants.)
 	whole = false,
+	// (Which of its parts are to be seen, if not all: see Wants.)
+	seen?: readonly boolean[],
 ): Promise<"saved" | "staged" | undefined> => {
 	const full = fullOf(input);
 	const key = keyOf(full);
@@ -2224,6 +2257,7 @@ export const stageFirst = async (
 			signal,
 			input,
 			whole,
+			seen,
 		);
 	} finally {
 		buildingFirst -= 1;
@@ -2256,6 +2290,7 @@ const builtFirst = async (
 	signal: AbortSignal,
 	input: CourtInput,
 	whole: boolean,
+	seen: readonly boolean[] | undefined,
 ): Promise<"staged" | undefined> => {
 	let far = 0;
 	const inSoFar = (n: number) => {
@@ -2284,7 +2319,12 @@ const builtFirst = async (
 					);
 				},
 				signal,
-				wants: () => ({ at, through: through(), whole }),
+				wants: () => ({
+					at,
+					through: through(),
+					whole,
+					seen: seen && ((k) => seen[k] !== false),
+				}),
 			}),
 			letGo,
 		]);

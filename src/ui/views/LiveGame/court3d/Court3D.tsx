@@ -75,6 +75,7 @@ import {
 } from "./broadcast.ts";
 import { clipLean } from "./detail.ts";
 import {
+	besideNoMore,
 	pagePlaying,
 	nothingUpYet,
 	pageStarting,
@@ -104,6 +105,7 @@ import {
 	buildsBesideHere,
 	joinBuildLine,
 	watchPageGone,
+	whenNoRoomBeside,
 } from "./buildFirst.ts";
 import { buildingAhead, courtInputOf } from "./prestage.ts";
 import { partsOf, type Staged } from "./parts.ts";
@@ -2025,6 +2027,7 @@ const useBuiltFirst = (
 	handOver: () => void;
 	goOn: () => void;
 	allBuilt: () => boolean;
+	again: number;
 } => {
 	// (All of it built here just now, none of it before.)
 	const fresh = useRef(true);
@@ -2036,6 +2039,33 @@ const useBuiltFirst = (
 	const [st, setSt] = useState<{ gid: number | undefined; at?: number }>(
 		() => ({ gid, at: wanted() ? 0 : undefined }),
 	);
+	// (Built first once more, the picture gone from the page meanwhile: this
+	// many times. See buildFirst.ts NO ROOM FOR THE TWO.)
+	const [again, setAgain] = useState(0);
+	const seen = useRef<{ gid: number | undefined; of: readonly boolean[] }>(
+		undefined,
+	);
+	useEffect(() => {
+		if (!wanted()) {
+			return;
+		}
+		let letGo: (() => void) | undefined;
+		const stop = whenNoRoomBeside(() => {
+			letGo ??= besideNoMore((of) => {
+				seen.current = { gid, of };
+				logLine(
+					`game ${gid}: at the end of what is built of it, its picture let go of while the rest is`,
+				);
+				setSt({ gid, at: 0 });
+				setAgain((n) => n + 1);
+			});
+		});
+		return () => {
+			stop();
+			letGo?.();
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [gid, again]);
 	useEffect(() => {
 		const why = wanted();
 		const ac = new AbortController();
@@ -2136,6 +2166,7 @@ const useBuiltFirst = (
 				ac.signal,
 				() => far,
 				whole,
+				seen.current && seen.current.gid === gid ? seen.current.of : undefined,
 			).then((how) => {
 				if (ac.signal.aborted) {
 					return;
@@ -2190,7 +2221,7 @@ const useBuiltFirst = (
 			unwatch();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [gid]);
+	}, [gid, again]);
 	const handOver = useCallback(() => {
 		theCourtsNow.current?.();
 		theCourtsNow.current = undefined;
@@ -2205,6 +2236,7 @@ const useBuiltFirst = (
 		handOver,
 		goOn,
 		allBuilt,
+		again,
 	};
 };
 
@@ -2214,6 +2246,8 @@ const useBuiltFirst = (
 // come to partway through. None on the league's clock, which won't wait.
 type FrontOn = {
 	gid: number | undefined;
+	// (How many times its picture had been let go of: see useBuiltFirst.)
+	again: number;
 	kind: "whole" | "plain" | undefined;
 	// Whether the court waits for its doors to shut: nothing of the 3D beside
 	// the city, nor beside the build (see buildFirst.ts).
@@ -2226,7 +2260,7 @@ type FrontOn = {
 	ready: boolean;
 	there: boolean;
 };
-const frontFor = (p: Props): FrontOn => {
+const frontFor = (p: Props, again: number): FrontOn => {
 	const alone = firstWanted(p) && !!buildFirstHere();
 	const kind =
 		!firstWanted(p) || p.clock
@@ -2238,6 +2272,7 @@ const frontFor = (p: Props): FrontOn => {
 					: undefined;
 	return {
 		gid: p.boxScore?.gid,
+		again,
 		kind,
 		alone,
 		gone: kind === undefined,
@@ -2262,7 +2297,10 @@ const Court3D = (props: Props) => {
 		() => (clock && events ? makeClockJoin(clock, events) : undefined),
 		[clock, events],
 	);
-	const { building, handOver, goOn, allBuilt } = useBuiltFirst(props, join);
+	const { building, handOver, goOn, allBuilt, again } = useBuiltFirst(
+		props,
+		join,
+	);
 	const gid: number | undefined = props.boxScore?.gid;
 	// (On the league's clock: how long it took to come up - its first part in
 	// and its picture up. See clockJoin.ts.)
@@ -2288,9 +2326,12 @@ const Court3D = (props: Props) => {
 			);
 		}
 	};
-	const [frontWas, setFront] = useState(() => frontFor(props));
+	const [frontWas, setFront] = useState(() => frontFor(props, again));
 	// (Another game: its own.)
-	const front = frontWas.gid === gid ? frontWas : frontFor(props);
+	const front =
+		frontWas.gid === gid && frontWas.again === again
+			? frontWas
+			: frontFor(props, again);
 	if (front !== frontWas) {
 		setFront(front);
 	}
@@ -2339,7 +2380,7 @@ const Court3D = (props: Props) => {
 					}
 				>
 					<LeadInFront
-						key={gid}
+						key={`${gid} ${again}`}
 						boxScore={props.boxScore}
 						scoreBug={props.scoreBug}
 						flush={props.flush}
