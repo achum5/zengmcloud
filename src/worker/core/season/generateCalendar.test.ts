@@ -5,6 +5,7 @@ import {
 	generateCalendar,
 } from "./generateCalendar.ts";
 import { teamLocation } from "../../../common/teamLocation.ts";
+import { daysBetween } from "../../../common/calendarDates.ts";
 
 const NBA_REGIONS = [
 	"Boston",
@@ -103,13 +104,14 @@ const checkHard = (
 };
 
 describe("generateCalendar", () => {
-	// The ranges are the NBA's from 2021-22 to 2023-24 (the study, "How the
-	// NBA schedule works"), with a little room.
+	// The ranges are the NBA's from 2023-24 to 2026-27, with a little room.
 	test("an NBA-shaped season measures like the NBA's", () => {
 		const random = seeded(7);
 		const teams = NBA_REGIONS.map((region, tid) => ({
 			tid,
 			location: teamLocation({ region }),
+			cid: Math.floor(tid / 15),
+			did: Math.floor(tid / 5),
 		}));
 		const games = nbaGames(random);
 		const out = generateCalendar({
@@ -145,8 +147,15 @@ describe("generateCalendar", () => {
 		assert.isUndefined(perNight.get("2026-11-26"), "no games on Thanksgiving");
 		assert.isUndefined(perNight.get("2026-12-24"), "no games on Christmas Eve");
 		assert.isUndefined(
-			perNight.get("2027-04-05"),
-			"no games on NCAA final night",
+			perNight.get("2027-04-10"),
+			"no games the day before the last",
+		);
+		assert.isAtMost(perNight.get("2027-04-05")!, 7, "few on NCAA final night");
+		assert.isAtMost(perNight.get("2027-02-14")!, 8, "few on Super Bowl Sunday");
+		assert.isAtLeast(
+			perNight.get("2026-12-23")!,
+			12,
+			"nearly everyone before Christmas Eve",
 		);
 		assert.strictEqual(
 			perNight.get("2026-12-25"),
@@ -160,9 +169,29 @@ describe("generateCalendar", () => {
 		);
 		assert.isAtLeast(
 			perNight.get(nights.at(-1)!)!,
-			13,
-			"nearly everyone on the last night",
+			15,
+			"everyone on the last night",
 		);
+		const conf = (t: number) => Math.floor(t / 15);
+		const inConf = (from: string, to: string) => {
+			const list = games.filter(
+				(_, i) => out.dates[i]! >= from && out.dates[i]! <= to,
+			);
+			return list.filter(([h, a]) => conf(h) === conf(a)).length / list.length;
+		};
+		assert.isAtLeast(inConf("2027-04-11", "2027-04-11"), 14 / 15);
+		assert.isAtLeast(inConf("2026-10-20", "2026-11-30"), 0.68);
+		assert.isAtMost(inConf("2026-12-20", "2027-01-31"), 0.63);
+		for (let t = 0; t < 30; t++) {
+			const opener = out.dates
+				.filter((_, i) => games[i]![0] === t)
+				.reduce((a, b) => (a < b ? a : b));
+			assert.isAtMost(
+				daysBetween("2026-10-20", opener),
+				9,
+				`team ${t} opens at home early`,
+			);
+		}
 
 		assert.strictEqual(
 			out.allStarDate,
@@ -186,12 +215,12 @@ describe("generateCalendar", () => {
 		for (const team of perTeam) {
 			assert.strictEqual(team.threeInThree, 0);
 			assert.strictEqual(team.fourInFive, 0);
-			assert.isAtLeast(team.b2b, 12);
-			assert.isAtMost(team.b2b, 17);
+			assert.isAtLeast(team.b2b, 11);
+			assert.isAtMost(team.b2b, 18);
 			assert.isAtMost(team.longestTrip, 9);
 		}
 		assert.isAtLeast(average("b2b"), 13);
-		assert.isAtMost(average("b2b"), 15);
+		assert.isAtMost(average("b2b"), 15.5);
 		assert.isAtLeast(average("threeInFour"), 18);
 		assert.isAtMost(average("threeInFour"), 22.5);
 		assert.isAtMost(average("fiveInSeven"), 2);
@@ -202,12 +231,11 @@ describe("generateCalendar", () => {
 		);
 		assert.isAtLeast(stats.restEdgeShare, 0.21);
 		assert.isAtMost(stats.restEdgeShare, 0.29);
-		assert.isAtLeast(stats.series, 23);
-		assert.isAtMost(stats.series, 60);
+		assert.isAtLeast(stats.series, 14);
+		assert.isAtMost(stats.series, 45);
 
-		// The NBA flies 41,600 to 43,900 a team, arena to arena; the old
-		// calendar 50,500, and the random order of classic days about 66,000.
-		assert.isBelow(average("miles"), 47_000);
+		// The NBA flies 42,800 to 44,300 a team, arena to arena.
+		assert.isBelow(average("miles"), 46_000);
 
 		// Mostly short trips, a few long ones.
 		let trips = 0;
@@ -222,9 +250,10 @@ describe("generateCalendar", () => {
 				long += count;
 			}
 		}
-		assert.isAbove(short / trips, 0.45);
+		assert.isAbove(short / trips, 0.58);
+		assert.isBelow(short / trips, 0.73);
 		assert.isAtLeast(long, 3);
-		assert.isAtMost(long, 30);
+		assert.isAtMost(long, 35);
 	});
 
 	test("a small league with a short season", () => {

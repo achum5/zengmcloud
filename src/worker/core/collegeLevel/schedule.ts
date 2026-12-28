@@ -648,7 +648,7 @@ export const showcaseOf = (
 // THE SCHEDULE: the college level's rules for BBGM's schedule maker
 // (season/newCalendarSchedule.ts), which hands its games to setSchedule as
 // it does the pros'. Each game comes with its night, as a real NBA season
-// comes with its dates (getRealSchedule).
+// comes with its dates (newCalendarSchedule).
 
 // Its teams: the schools (rows of the teams store), with what its rules go
 // by: conference, prestige, where they are.

@@ -7,18 +7,14 @@ import {
 	isAllStarGame,
 	isTradeDeadline,
 } from "../../../common/specialGames.ts";
-import {
-	addDays,
-	dayNumber,
-	weekdayOf,
-} from "../../../common/calendarDates.ts";
+import { addDays, weekdayOf } from "../../../common/calendarDates.ts";
 import newSchedule from "./newSchedule.ts";
-import { getRealSchedule } from "./getRealSchedule.basketball.ts";
-import { generateCalendar } from "./generateCalendar.ts";
+import { buildNights, generateCalendar } from "./generateCalendar.ts";
 import { teamLocation, type HomeCity } from "../../../common/teamLocation.ts";
 import { countClassicDays } from "../game/calendarTicks.ts";
-import { featureMarqueeNights, type MarqueeDraw } from "./marqueeNights.ts";
+import { planMarqueeNights, type MarqueeDraw } from "./marqueeNights.ts";
 import { rankRivalries } from "./rivalries.ts";
+import { countBy } from "../../../common/utils.ts";
 import type { CollegeScheduleRow } from "../../../common/collegeTypes.ts";
 import {
 	collegeSchedule,
@@ -27,9 +23,9 @@ import {
 } from "../collegeLevel/schedule.ts";
 
 // THE REGULAR SEASON ON REAL DATES (basketball): every game gets the night
-// it's played on, and each night is one sim day. A league shaped like the
-// NBA plays a real NBA season moved to its year; any other league gets a
-// generated NBA-style calendar of its usual matchups. Without the calendar
+// it's played on, and each night is one sim day: the league's usual matchups
+// on a calendar made the way the NBA makes its own today
+// (generateCalendar.ts), whatever the league's shape. Without the calendar
 // (setting off, college, series grouping, other sports) it's the classic
 // numbered days, exactly as before.
 // A pro league's college level gets its schedule here too, made by its own
@@ -66,9 +62,6 @@ type CalendarScheduleTeam = {
 	};
 };
 
-// Default All-Star placement. Close to it, a real season keeps its own break.
-const DEFAULT_ALL_STAR_GAME = 0.7;
-
 export const calendarOn = () =>
 	__SPORT === "basketball" &&
 	!g.get("college") &&
@@ -78,38 +71,6 @@ export const calendarOn = () =>
 const allStarFraction = () => {
 	const allStarGame = g.get("allStarGame");
 	return allStarGame !== null && allStarGame >= 0 ? allStarGame : undefined;
-};
-
-// The Sunday inside the longest stretch without games from mid-January to
-// mid-March: a real season's All-Star break.
-const realAllStarSunday = (dates: string[]) => {
-	const nights = Array.from(new Set(dates)).sort();
-	let best: { from: string; to: string } | undefined;
-	let bestGap = 0;
-	for (let i = 1; i < nights.length; i++) {
-		const month = Number(nights[i]!.slice(5, 7));
-		if (month !== 2 && month !== 3 && month !== 1) {
-			continue;
-		}
-		const gap = dayNumber(nights[i]!) - dayNumber(nights[i - 1]!);
-		if (gap > bestGap) {
-			bestGap = gap;
-			best = { from: nights[i - 1]!, to: nights[i]! };
-		}
-	}
-	if (!best || bestGap < 3) {
-		return;
-	}
-	for (
-		let date = addDays(best.from, 1);
-		date !== best.to;
-		date = addDays(date, 1)
-	) {
-		if (weekdayOf(date) === 0) {
-			return date;
-		}
-	}
-	return addDays(best.from, 1);
 };
 
 // BBGM's default trade deadline. Close to it, the calendar has the NBA's:
@@ -246,6 +207,10 @@ function newCalendarSchedule(
 	);
 }
 
+// The most games any team plays.
+const gamesPerTeam = (games: [number, number][]) =>
+	Math.max(0, ...Object.values(countBy(games.flat(), (tid) => tid)));
+
 const proCalendarSchedule = (
 	teams: CalendarScheduleTeam[],
 	conditions?: Conditions,
@@ -263,17 +228,17 @@ const proCalendarSchedule = (
 		teamLocation({ region: t.seasonAttrs.region, homeCity: t.homeCity });
 
 	const locations = new Map(teams.map((t) => [t.tid, locationOf(t)]));
-	let rivals: [number, number][] | undefined;
-	const featured = <
-		T extends { homeTid: number; awayTid: number; date: string },
-	>(
-		games: T[],
-	) => {
-		if (!marquee) {
-			return games;
-		}
-		const out = featureMarqueeNights(
-			games,
+	const classic = newSchedule(teams, conditions);
+	const regular = classic.filter(
+		([home, away]) =>
+			!isAllStarGame(home, away) && !isTradeDeadline(home, away),
+	);
+	// The nights everybody watches, first.
+	const plan =
+		marquee &&
+		planMarqueeNights(
+			regular,
+			buildNights(season, gamesPerTeam(regular), fraction).nights,
 			{
 				...marquee,
 				rivals: rankRivalries({
@@ -288,68 +253,34 @@ const proCalendarSchedule = (
 					playoffs: marquee.playoffs,
 				}),
 			},
-			locations,
 		);
-		rivals = out.rivals;
-		return out.games;
-	};
-
-	const real = getRealSchedule(
-		teams.map((t) => ({
-			tid: t.tid,
-			cid: t.seasonAttrs.cid,
-			did: t.seasonAttrs.did,
-			abbrev: t.seasonAttrs.abbrev,
-			location: locationOf(t),
-		})),
-		season,
-	);
-	if (real) {
-		let allStarDate: string | undefined;
-		if (fraction !== undefined) {
-			const dates = real.map((game) => game.date).sort();
-			allStarDate =
-				Math.abs(fraction - DEFAULT_ALL_STAR_GAME) <= 0.05
-					? realAllStarSunday(dates)
-					: dates[
-							Math.min(dates.length - 1, Math.round(fraction * dates.length))
-						];
-		}
-		return {
-			...assembleDatedSchedule(featured(real), allStarDate, tradeDeadline),
-			classicDays: countClassicDays(newSchedule(teams)),
-			rivals,
-		};
-	}
-
-	const classic = newSchedule(teams, conditions);
-	const regular = classic.filter(
-		([home, away]) =>
-			!isAllStarGame(home, away) && !isTradeDeadline(home, away),
-	);
 	const calendar = generateCalendar({
 		season,
-		teams: teams.map((t) => ({ tid: t.tid, location: locationOf(t) })),
+		teams: teams.map((t) => ({
+			tid: t.tid,
+			location: locations.get(t.tid),
+			cid: t.seasonAttrs.cid,
+			did: t.seasonAttrs.did,
+		})),
 		games: regular,
 		allStarFraction: fraction,
+		marquee: plan?.dates,
 	});
 	if (!calendar) {
 		return { tids: classic };
 	}
 	return {
 		...assembleDatedSchedule(
-			featured(
-				regular.map(([homeTid, awayTid], i) => ({
-					homeTid,
-					awayTid,
-					date: calendar.dates[i]!,
-				})),
-			),
+			regular.map(([homeTid, awayTid], i) => ({
+				homeTid,
+				awayTid,
+				date: calendar.dates[i]!,
+			})),
 			calendar.allStarDate,
 			tradeDeadline,
 		),
 		classicDays: countClassicDays(classic),
-		rivals,
+		rivals: plan?.rivals,
 	};
 };
 

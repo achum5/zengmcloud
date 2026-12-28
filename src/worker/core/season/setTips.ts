@@ -48,8 +48,9 @@ export const tipsFor = async (
 	const seasonOf = new Map(teamSeasons.map((ts) => [ts.tid, ts]));
 
 	// The season's first night (played or to come), for opening night and the
-	// weekdays of a league with no calendar.
+	// weekdays of a league with no calendar; and its last.
 	let openingDate: string | undefined;
+	let closingDate: string | undefined;
 	let openingDay: number | undefined;
 	const see = (p: { gid: number; day?: number; date?: string }) => {
 		if (isCollegeGid(p.gid)) {
@@ -60,6 +61,12 @@ export const tipsFor = async (
 			(openingDate === undefined || p.date < openingDate)
 		) {
 			openingDate = p.date;
+		}
+		if (
+			p.date !== undefined &&
+			(closingDate === undefined || p.date > closingDate)
+		) {
+			closingDate = p.date;
 		}
 		if (
 			p.day !== undefined &&
@@ -95,6 +102,7 @@ export const tipsFor = async (
 			return {
 				region: ts.region ?? t.region,
 				pop: ts.pop ?? t.pop ?? 1,
+				cid: ts.cid,
 				offset: offsetFromEt(
 					teamTimeZone({ region: ts.region ?? t.region, homeCity: t.homeCity }),
 					date,
@@ -114,6 +122,7 @@ export const tipsFor = async (
 				day,
 				weekday: nightOf({ date, day }, openingDay) ?? 2,
 				openingDate,
+				closingDate,
 				playoffs,
 			},
 			teamOf,

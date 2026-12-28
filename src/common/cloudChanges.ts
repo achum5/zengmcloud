@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2412,
+		date: "2026-12-28",
+		text: "The Real Calendar schedules games the way the NBA does now: fewer back-to-backs, no more four games in five nights, longer road trips, two games in a row at the same arena now and then, more games on Thursdays, mostly conference games in October and November, and all 30 teams on the last day, East first and West late. Matchups GMs picked for Rivals Week get their night. New schedules only: a season already under way keeps its games.",
+	},
+	{
 		n: 2411,
 		date: "2026-12-28",
 		text: "3D players carry themselves like athletes: they stand and run upright instead of hunched, their arms swing in time with their legs, passes come off the chest with a follow-through, and jump shots go up straighter.",

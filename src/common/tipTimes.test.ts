@@ -62,6 +62,26 @@ describe("tip times", () => {
 		expect(houseTip({ region: "Memphis", pop: 1.3 })).toBe(at(19));
 	});
 
+	test("the last day: the East at 6:00, the West at 8:30", () => {
+		const date = "2026-04-12";
+		const teamOf = (tid: number): TipTeam => ({
+			region: "Memphis",
+			pop: 1,
+			offset: tid % 2 === 0 ? 0 : -60 * (tid % 4),
+			cid: tid % 2,
+		});
+		const games = Array.from({ length: 14 }, (_, i) => ({
+			gid: i,
+			homeTid: i,
+			awayTid: i + 14,
+			national: i < 2,
+		}));
+		const tips = nightTips(games, night(date, { closingDate: date }), teamOf);
+		for (const { gid } of games) {
+			expect(tips.get(gid)).toBe(gid % 2 === 0 ? at(18) : at(20, 30));
+		}
+	});
+
 	test("a weeknight: each at its home's own evening", () => {
 		const teamOf = league(
 			[

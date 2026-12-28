@@ -65,7 +65,7 @@ describe("newCalendarSchedule", () => {
 		g.setWithoutSavingToDB("nbaCalendar", true);
 	});
 
-	test("an NBA-shaped league plays a real season", () => {
+	test("a full NBA-shaped season, with its All-Star Game and deadline", () => {
 		const { tids, dates } = newCalendarSchedule(teams());
 		assert.isDefined(dates);
 		const schedule = check(tids, dates!);
@@ -92,7 +92,7 @@ describe("newCalendarSchedule", () => {
 		assert.isAbove(next.day, deadline.day);
 	});
 
-	test("any other league gets a generated calendar", () => {
+	test("a shorter season", () => {
 		g.setWithoutSavingToDB("numGames", 60);
 		const { tids, dates } = newCalendarSchedule(teams());
 		assert.isDefined(dates);
