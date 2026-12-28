@@ -1730,6 +1730,8 @@ describe("on through the catch", () => {
 					// Possession can pin a launch from rest just as tightly.
 					for (const [cut, initial, start] of [
 						[1050, v0, 500], [1100, v0, 500], [1050, 0, 500],
+						// A late cut can rush the final stride even in an open lane.
+						[1210, v0, 500],
 						// The shorter clock leaves a fit between traffic probes.
 						[1050, v0, 630],
 					] as const) {

@@ -3180,7 +3180,7 @@ export const throughJumpers = (
 				fitStride(trial);
 				return driveStrideClear(tracks, tr, trial);
 			};
-			const covered: number[] = [];
+			const retrySpeeds: number[] = [];
 			let fallback: ReturnType<typeof landing>;
 			let fallbackSpeed = vd;
 			let lowestPeak = Infinity;
@@ -3201,8 +3201,11 @@ export const throughJumpers = (
 					if (stride.vc > TOP_RUN) {
 						// A shorter incoming ramp can buy a legal final stride
 						// even when every exit is too fast at the original cut.
-						if (drib && A.v0 && !A.steady && !clearApproach(A, A.t0, speed)) {
-							covered.push(speed);
+						if (drib && A.v0 && !A.steady && (
+							!clearApproach(A, A.t0, speed) ||
+							!tr.acts.some(act => act !== c && act.t0 < A.t0 && actionFreeAt(act) > dribbleStart(ball, b))
+						)) {
+							retrySpeeds.push(speed);
 						}
 						// If the original stride can land, improve its peak even
 						// when no measured drift can meet the limit. A slower
@@ -3218,7 +3221,7 @@ export const throughJumpers = (
 						continue;
 					}
 					if (drib && !clearApproach(A, A.t0, speed)) {
-						covered.push(speed);
+						retrySpeeds.push(speed);
 						continue;
 					}
 				}
@@ -3230,14 +3233,14 @@ export const throughJumpers = (
 			}
 			// Exhaust exits at the original start before spending idle time.
 			// A legal speed can still put the drive directly into a rotation.
-			if (!finish && covered.length && came && !reception &&
+			if (!finish && retrySpeeds.length && came && !reception &&
 				A.anim === "dribble" && A.face === undefined) {
 				// A moving start can only shift with a continuous incoming
 				// dribble that reaches the same cut at the same speed.
 				const start = dribbleStart(ball, b);
 				const lead = A.v0 ? driveLead(tr, approachIndex, A, start) : undefined;
 				const earliest = lead?.earliest ?? driveStart(tr, approachIndex, A, start);
-				for (const speed of covered) {
+				for (const speed of retrySpeeds) {
 					const candidate = landing(speed);
 					if (candidate) {
 						const trial = { ...A, t1: off, v1: speed };
