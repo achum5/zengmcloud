@@ -3842,7 +3842,7 @@ export const build = (
 			held && grip === "ball"
 				? held.ball
 				: touch > 0
-					? underPalm(limb)
+					? underPalm(limb, st.round?.[which === "R" ? 0 : 1])
 					: meets
 						? loose
 						: undefined;

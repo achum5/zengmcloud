@@ -36,10 +36,12 @@ import {
 } from "./inHands.ts";
 import {
 	handDepth,
+	handThrough,
 	handLies,
 	IN_HAND,
 	type InHand,
 	LIES_LOW,
+	LIES_TOP,
 	palmDown,
 	STROKE,
 } from "./bounce.ts";
@@ -22025,21 +22027,36 @@ export const palmOf = (arm: Limb): V3 => {
 		arm.end.u + (tip.u - arm.end.u) * PALM_ALONG,
 	);
 };
-export const underPalm = (arm: Limb): V3 => {
+// (`round` behind his back with it: down, back and in across behind him, the
+// way he pushes it there.)
+const ROUND_PALM = { f: -0.5, s: 0.6, u: -0.62 };
+export const underPalm = (arm: Limb, round = 0): V3 => {
 	const tip = arm.tip ?? arm.end;
 	const df = tip.f - arm.end.f;
 	const ds = tip.s - arm.end.s;
 	const du = tip.u - arm.end.u;
 	const l = Math.hypot(df, ds, du);
-	const x = du / (l || 1);
-	// (Down, less as much of it as is along his hand.)
+	let wf = 0;
+	let ws = 0;
+	let wu = -1;
+	if (round > 0) {
+		wf = ROUND_PALM.f * round;
+		ws = ROUND_PALM.s * round * (arm.root.s < 0 ? 1 : -1);
+		wu += (ROUND_PALM.u + 1) * round;
+		const n = Math.hypot(wf, ws, wu);
+		wf /= n;
+		ws /= n;
+		wu /= n;
+	}
+	const x = (wf * df + ws * ds + wu * du) / (l || 1);
+	// (That way, less as much of it as is along his hand.)
 	const across = Math.sqrt(Math.max(0, 1 - x * x));
 	const out = (BALL_RADIUS + l * PALM_OFF) / Math.max(across, 0.3);
 	const k = l > 0 ? (x * out) / l : 0;
 	return v3(
-		arm.end.f + df * (PALM_ALONG + k),
-		arm.end.s + ds * (PALM_ALONG + k),
-		arm.end.u + du * (PALM_ALONG + k) - out,
+		arm.end.f + df * (PALM_ALONG - k) + wf * out,
+		arm.end.s + ds * (PALM_ALONG - k) + ws * out,
+		arm.end.u + du * (PALM_ALONG - k) + wu * out,
 	);
 };
 // (Where that ball is from his wrist, his hand pointing `lies` degrees round
@@ -22888,8 +22905,8 @@ const dribbleUp = (calm: number, open: number, flair: number): number =>
 // as the ball came in by his hip.)
 const HAND_UNDER = 0.3;
 const HAND_EASE = 0.25;
-const underShoulder = (p: V3, shoulder: V3): V3 => {
-	const from = shoulder.u - HAND_UNDER - HAND_EASE;
+const underShoulder = (p: V3, shoulder: V3, under = HAND_UNDER): V3 => {
+	const from = shoulder.u - under - HAND_EASE;
 	return p.u <= from
 		? p
 		: { ...p, u: from + HAND_EASE * Math.tanh((p.u - from) / HAND_EASE) };
@@ -23510,19 +23527,143 @@ export const dribbleOver = (
 		: on;
 };
 
+// HIS HAND WHERE THE BALL IS. A handler on film has his hand out from him and
+// round him as his dribble goes, but how high it came is his bounce's, not
+// this one's: joint by joint his arm on another man left the ball at 2.8 feet
+// at the top of every bounce, somebody up on him or nobody near, a quick
+// bounce or a slow one. So the hand comes up as high as this bounce does
+// (`high`: see highNow in evaluate.ts), goes down with the ball and on after it
+// as the bounce has it (see handThrough), out no further than his arm is long,
+// and stays over the floor where that man had it - `w` of the way, his hips
+// `hips` up. Raised, it is out in front of his shoulder at the least, not in at
+// his chest with the arm folded double, and no further out to his side the
+// nearer it is under his shoulder; and his elbow is swung out, his forearm in
+// level over the ball, all of it by HANDLED_RAISED feet up from where the film
+// had it. (174 tops of real men's dribbles off film: the wrist .8 ft under the
+// shoulder, it was .55 in front of it and .3 further out; .4 under, 1.2 in front
+// and .5 out; the elbow swung out 45 to 50 degrees all along.)
+const HANDLED_UNDER = 0.1;
+const HANDLED_RAISED = 0.5;
+// (His arm no further out than this as he lets it go: it goes on after it.)
+const HANDLED_REACH = 0.9;
+const HANDLED_FRONT = 0.45;
+const HANDLED_OUT = [0.5, 1.3] as const;
+const HANDLED_DROP = [0.4, 0.8] as const;
+const HANDLED_ELBOW = 48;
+// (Behind his back with it as he lets it go: his wrist there, off the middle of
+// his hips - feet, forward, out to its side and up - and his hand hanging on
+// down and back from his forearm, not over it. Off men on film taking it
+// there: .4 to 1.3 behind, .4 to 1.2 out, about half a foot over their hips.)
+const ROUND_AT = { f: -0.8, s: 0.7, u: 0.65 };
+const ROUND_LIES = -25;
+const handHigh = (
+	q: Pose,
+	out: Pose,
+	hand: Hand,
+	x: { ph: number; inHand: InHand; high: number; hips: number },
+	w: number,
+	sk: Skeleton,
+	round = 0,
+): void => {
+	const b = DRIBBLER();
+	const side = hand === "L" ? 1 : -1;
+	const turn = turnUpper(q, sk.pelvis, b.torso);
+	const had = hand === "L" ? sk.armL : sk.armR;
+	const end = turn(had.end);
+	const shoulder = turn(had.root);
+	const handLong = b.handR * 2.2;
+	const now = ballFrom(handLies(x.ph, x.inHand), handLong);
+	const atTop = ballFrom(LIES_TOP, handLong);
+	const atLow = ballFrom(LIES_LOW, handLong);
+	// (In his own frame, his hips where his legs here would have them.)
+	const up = sk.pelvis.u - x.hips;
+	const floor = BALL_RADIUS + up;
+	const top =
+		underShoulder(
+			v3(end.f, end.s, x.high + up - atTop.u),
+			shoulder,
+			HANDLED_UNDER,
+		).u + atTop.u;
+	const reach = (b.upper + b.fore) * HANDLED_REACH;
+	const df = end.f - shoulder.f;
+	const ds = end.s - shoulder.s;
+	const long =
+		shoulder.u -
+		Math.sqrt(Math.max(0, reach * reach - df * df - ds * ds)) +
+		atLow.u;
+	const down = top - (top - floor) * STROKE;
+	const k = Math.max(0, ARM_EASE - Math.abs(down - long)) / ARM_EASE;
+	const low = Math.min(
+		top - 0.1,
+		Math.max(down, long) + (k * k * ARM_EASE) / 4,
+	);
+	const e = handThrough(x.ph, x.inHand);
+	const to = top + (low - top) * e - now.u;
+	const u = end.u + (to - end.u) * w;
+	const raised = w * smooth((to - end.u) / HANDLED_RAISED);
+	const drop = Math.max(
+		0,
+		Math.min(
+			1,
+			(shoulder.u - u - HANDLED_DROP[0]) / (HANDLED_DROP[1] - HANDLED_DROP[0]),
+		),
+	);
+	const by = ([high, low]: readonly [number, number]) =>
+		high + (low - high) * drop;
+	const f = df + Math.max(0, HANDLED_FRONT - df) * raised;
+	const s0 = side * ds;
+	const s1 = s0 - Math.max(0, s0 - by(HANDLED_OUT)) * raised;
+	const at = v3(shoulder.f + f, shoulder.s + side * s1, u);
+	if (round > 0) {
+		// (Round his hips from where it is to behind them, not through him.)
+		const g = at.f - sk.pelvis.f;
+		const o = side * (at.s - sk.pelvis.s);
+		const far = Math.hypot(g, o);
+		const a = Math.atan2(o, g);
+		const way = a + (Math.atan2(ROUND_AT.s, ROUND_AT.f) - a) * round * w;
+		const out = far + (Math.hypot(ROUND_AT.f, ROUND_AT.s) - far) * round * w;
+		at.f = sk.pelvis.f + Math.cos(way) * out;
+		at.s = sk.pelvis.s + side * Math.sin(way) * out;
+		at.u = u + (sk.pelvis.u + ROUND_AT.u - u) * round * w;
+	}
+	const back = turnUpper(q, sk.pelvis, b.torso, 1, true);
+	const arm = armAim(b, sk.chest, back(at), side);
+	const s = hand === "L" ? "F" : "N";
+	out[`sh${s}`] = arm.sh / RAD;
+	out[`el${s}`] = arm.el / RAD;
+	out[`ab${s}`] = arm.ab / RAD;
+	out[`elbow${s}`] += (HANDLED_ELBOW - out[`elbow${s}`]) * raised;
+};
 // HIS ARMS AS A HANDLER ON FILM HAD HIS (`q`: see moves/handler.ts), his hand on
-// the ball: laid over it as it lies through a bounce, whatever his arm does -
-// and taking it across, the one off it and the other onto it.
+// the ball: as high as his bounce has it (`on`: how much each is on it, his
+// right and his left), laid over it as it lies through a bounce, whatever his
+// arm does - and taking it across, the one off it and the other onto it.
 export const handled = (
 	q: Pose,
-	x: Parameters<typeof dribbleOver>[1],
+	x: Parameters<typeof dribbleOver>[1] & {
+		high?: number;
+		round?: readonly [number, number];
+	},
+	hips?: number,
+	on?: readonly [number, number],
 ): Pose => {
 	const ph = x.dribble ?? 0;
 	const inHand = x.inHand ?? IN_HAND;
 	const lies = handLies(ph, inHand);
 	const out = { ...q };
+	if (x.high !== undefined && hips !== undefined && on) {
+		const sk = skeleton(DRIBBLER(), unturned(q));
+		const at = { ph, inHand, high: x.high, hips };
+		for (const [i, hand] of (["R", "L"] as const).entries()) {
+			if (on[i]! > 0) {
+				handHigh(q, out, hand, at, on[i]!, sk, x.round?.[i]);
+			}
+		}
+	}
 	const palm = (side: "N" | "F", w: number) => {
-		const on = lies - q[`sh${side}`] - q[`el${side}`];
+		const round = x.round?.[side === "N" ? 0 : 1] ?? 0;
+		const on =
+			lies + (ROUND_LIES - lies) * round - out[`sh${side}`] - out[`el${side}`];
 		out[`wr${side}`] += (on - out[`wr${side}`]) * w;
 	};
 	const from = x.dribbleFrom;

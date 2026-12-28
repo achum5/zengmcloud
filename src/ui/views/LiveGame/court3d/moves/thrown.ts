@@ -50,6 +50,11 @@ const WAY_STEP = 80;
 const TURNS = 0.133;
 const LEANS = 0.18;
 const SELLS = 0.42;
+// (Behind his back, half of that: he slides the way the ball is, his body
+// between it and his man, and sells nothing. NBA tracking, a quarter of a
+// second before it is down: .09 to .11 ft over to the ball's side in front of
+// him and between his legs, .03 to .06 behind his back.)
+const BACK_LEANS = 0.45;
 // (A push over and back of a foot is that much of a foot off it.)
 const SHOWS = 0.58;
 const MOST = 1.35;
@@ -84,8 +89,14 @@ const luck = (a: number, b: number): number => {
 };
 
 // Each time he takes it across: whose, when it is on the floor, which hand it
-// is out of.
-export type Across = { pid: number; at: number; from: Hand; beat: number };
+// is out of - and whether it is behind his back.
+export type Across = {
+	pid: number;
+	at: number;
+	from: Hand;
+	beat: number;
+	back?: true;
+};
 export const takenAcross = (tl: Pick<Staged, "tracks" | "ball" | "end">) => {
 	// (Its beats read off it as it is now, not kept for it as it will be.)
 	const now = { tracks: tl.tracks, ball: tl.ball.slice(), end: tl.end };
@@ -101,7 +112,13 @@ export const takenAcross = (tl: Pick<Staged, "tracks" | "ball" | "end">) => {
 			const ms = crossMs(s);
 			let from = s.hand ?? "R";
 			for (let t = s.t0; t + ms * DOWN < end - 1; t += ms) {
-				out.push({ pid: s.pid, at: t + ms * DOWN, from, beat: ms });
+				out.push({
+					pid: s.pid,
+					at: t + ms * DOWN,
+					from,
+					beat: ms,
+					...(s.move === "back" ? { back: true as const } : {}),
+				});
 				from = otherHand(from);
 			}
 			continue;
@@ -128,7 +145,7 @@ export const throwsHisWeight = (
 	const till = Math.min(tl.end, tl.joins?.to?.t ?? Infinity);
 	const put = new Map<Track, Nudge[]>();
 	const all = takenAcross(tl);
-	for (const [k, { pid, at, from: hand }] of all.entries()) {
+	for (const [k, { pid, at, from: hand, back }] of all.entries()) {
 		const tr = tl.tracks.get(pid);
 		const top = at - PLANTED;
 		if (!tr || top - WAY < start || top + WAY > till) {
@@ -169,7 +186,7 @@ export const throwsHisWeight = (
 			falls(Math.hypot(vx, vy), PACE) *
 			(0.55 + 0.45 * able) *
 			(0.45 + 0.75 * luck(pid * 31 + 7, Math.round(at)));
-		const sells = LEANS + SELLS * works;
+		const sells = (LEANS + SELLS * works) * (back ? BACK_LEANS : 1);
 		// (How far off his way he should be there, and how far he is.)
 		const wantX = -TURNS * (after.x - before.x) + sx * sells;
 		const wantY = -TURNS * (after.y - before.y) + sy * sells;

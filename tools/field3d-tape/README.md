@@ -90,5 +90,8 @@ repo root:
    python tackles.py NFL_DIR /tmp/tackles.json
    ```
 
+   `TACKLES_KICKS=1`: those of kick and punt returns instead (the NFL's are
+   still those of its runs and passes, all its tracking has).
+
 `PLAYS.md` takes the lines one at a time: their parts, how many ways each
 comes out today, and what is next.

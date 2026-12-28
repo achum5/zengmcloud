@@ -416,11 +416,30 @@ type Piece = { leg: Leg; asked: number; yaw: number; free: number };
 // Where the ball changes hands, or is let go or caught.
 type Turn = { t: number; pid: number };
 
+// Whoever brings a man down in it, on him before he goes (see wrapUp.ts): to
+// him from when he has the ball - or it is on its way to him - and a moment to
+// see it.
+const bringDown = (
+	{ holds = [], ball, whistle }: Acted,
+	{ parts, r, snap }: NflTimeInput,
+) => {
+	wrapUp(
+		parts,
+		holds.map((h) => {
+			const k = ball.findLastIndex(
+				(s) => s.kind === "held" && s.pid === h.of && s.t0 < whistle,
+			);
+			const was = ball[k - 1];
+			const t0 = (was?.kind === "fly" ? was : ball[k])?.t0 ?? snap;
+			return { ...h, from: Math.max(snap, t0) + SEES_MS };
+		}),
+		r,
+	);
+};
+
 export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 	const { kind, offense, dir, losX, snap, parts, r } = input;
-	if (kind !== "run" && kind !== "pass") {
-		return acted;
-	}
+	const kick = kind !== "run" && kind !== "pass";
 	const since = (t: number) => t - snap;
 	const segs = acted.ball;
 	const heldAt = (t: number) => {
@@ -481,6 +500,12 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 		parts.some(
 			(p) => p.team !== carrier.team && dist(where(p, over), endAt) < DOWN_FT,
 		);
+	// (A kick is on the clock it is laid out on, but for how it ends: nobody
+	// brought down with it, all of it.)
+	if (kick && !down) {
+		bringDown(acted, input);
+		return acted;
+	}
 	const overAt = since(over);
 
 	// WHERE IT HAS TO BE as laid out, there and then: over, there; and before
@@ -534,13 +559,15 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 	// ---- the one clock -------------------------------------------------------
 
 	const steady = (u: number) =>
-		kind === "run" || u >= arriveAt
-			? kind === "run"
-				? RUN
-				: AWAY
-			: u >= throwAt
-				? AIR
-				: PASS;
+		kick
+			? 1
+			: kind === "run" || u >= arriveAt
+				? kind === "run"
+					? RUN
+					: AWAY
+				: u >= throwAt
+					? AIR
+					: PASS;
 	const slowest = carrier === undefined ? 1 : down ? END : OUT_END;
 	const base = new Float64Array(n + 1);
 	// (How much sooner by it, there and then, nobody slowed at the end of it.)
@@ -549,7 +576,7 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 	for (let j = 0; j < n; j++) {
 		const u = (j + 0.5) * STEP;
 		let k = steady(u);
-		if (u < throwAt) {
+		if (u < throwAt && !kick) {
 			k =
 				OFF +
 				(k - OFF) * eased(base[j]! / (kind === "run" ? RUN_OFF_MS : OFF_MS));
@@ -962,7 +989,7 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 	}
 	meets.sort((a, b) => a.t - b.t);
 	const clockOf = (p: Part): { own: Clock; free: Float64Array } => {
-		const [least, more] = LAG[GROUP[p.role] ?? "LB"]!;
+		const [least, more] = kick ? [0, 0] : LAG[GROUP[p.role] ?? "LB"]!;
 		const count = r();
 		const met = meets.filter((q) => q.of.includes(p.pid));
 		const legs = p.legs.filter((l) => l.t1 > snap);
@@ -1141,7 +1168,7 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 		...(thrown ? [{ at: thrown.to, t: clock.of(arriveAt), ms: EXACT_MS }] : []),
 		...musts.map((q) => ({ at: q.at, t: clock.of(q.t), ms: EXACT_END_MS })),
 	];
-	const waves = Array.from({ length: WAVES }, () => {
+	const waves = Array.from({ length: kick ? 0 : WAVES }, () => {
 		const way = r() * 2 * Math.PI;
 		const long = WAVE_LONG_FT[0] + (WAVE_LONG_FT[1] - WAVE_LONG_FT[0]) * r();
 		const k = (2 * Math.PI) / long;
@@ -1725,20 +1752,7 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 		return { x: p.x + by.x, y: p.y + by.y };
 	};
 	const whistle = then(acted.whistle);
-	// (To him from when he has it - or it is on its way to him - and a moment
-	// to see it.)
-	wrapUp(
-		parts,
-		(acted.holds ?? []).map((h) => {
-			const k = ball.findLastIndex(
-				(s) => s.kind === "held" && s.pid === h.of && s.t0 < whistle,
-			);
-			const was = ball[k - 1];
-			const t0 = (was?.kind === "fly" ? was : ball[k])?.t0 ?? snap;
-			return { ...h, from: Math.max(snap, t0) + SEES_MS };
-		}),
-		r,
-	);
+	bringDown({ ...acted, ball, whistle }, input);
 	return {
 		...acted,
 		at: new Map([...acted.at].map(([i, t]) => [i, then(t)])),
