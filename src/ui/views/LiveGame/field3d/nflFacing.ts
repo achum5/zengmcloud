@@ -303,8 +303,19 @@ export const OWN: ReadonlySet<Move> = new Set<Move>([
 	"slide",
 	"settle",
 ]);
+// (Nor with his arms out for the ball, on the run or off a cut: those men of the
+// league's are in there too.)
+const REACHES: ReadonlySet<Move> = new Set<Move>([
+	"catch",
+	"reachUp",
+	"callFor",
+]);
 const isOwn = (l: Leg | undefined): boolean =>
-	l !== undefined && OWN.has(l.move) && !l.turn && !l.arms && !l.on;
+	l !== undefined &&
+	(OWN.has(l.move) || l.move === "juke") &&
+	!l.turn &&
+	(!l.arms || REACHES.has(l.arms)) &&
+	!l.on;
 // (Not for less than this; something else for less than this in the middle of
 // it, on through it, ms.)
 const LEAST_MS = 1000;

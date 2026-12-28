@@ -1006,7 +1006,7 @@ const wayBefore = (segs: BallSeg[], k: number): Pt3 | undefined => {
 	return undefined;
 };
 // The ball in flight k, as it goes (see flying).
-const flightOf = (play: Play, k: number, t: number) => {
+export const flightOf = (play: Play, k: number, t: number) => {
 	const s = play.ball[k] as Fly;
 	return flying(
 		s,
@@ -1078,8 +1078,10 @@ const tumble = (play: Play, k: number): Spin => {
 // coordinates, as the ball's flight is - see drawnUp): for a ball thrown,
 // pitched or snapped to leave his hands, and get to the hands catching it;
 // and the way its points run there, as it is drawn (up drawn up).
+// (`gets`: the ball out of the air into them, in that play at that moment.)
 export type HandsOf = (
 	st: FieldPlayerState,
+	gets?: { play: Play; t: number },
 ) => (Pt3 & { axis?: Pt3 }) | undefined;
 
 type Fly = Extract<BallSeg, { kind: "fly" }>;
@@ -1110,7 +1112,10 @@ const handsMet = (
 		const st = part ? stateOf(part, t, apart, play) : undefined;
 		const hold =
 			seg?.kind === "held" ? holdNear(play, seg.pid, t, thrown) : undefined;
-		const at = st && hold ? handsOf({ ...st, ball: hold }) : undefined;
+		const at =
+			st && hold
+				? handsOf({ ...st, ball: hold }, thrown ? undefined : { play, t })
+				: undefined;
 		return at
 			? {
 					by: { x: at.x - end.x, y: at.y - end.y, z: at.z - end.z },

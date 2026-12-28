@@ -6,7 +6,14 @@ import type { Staged } from "../parts.ts";
 import { compile } from "../testGame.ts";
 import { feetHeld, N3 } from "./body.ts";
 import { setNet } from "./men.ts";
-import { framesIn, newStretch, PAST, putFrame, windowMade } from "./mover.ts";
+import {
+	framesIn,
+	newStretch,
+	PAST,
+	putFrame,
+	type Says,
+	windowMade,
+} from "./mover.ts";
 import { FRAMES, NC, type Net, NX, readNet } from "./net.ts";
 
 // MEN MOVING BY THEMSELVES (see men.ts), with a network that has learned
@@ -155,6 +162,39 @@ describe("a man moving by himself", () => {
 			const hy = (kept.X[o + 19]! + kept.X[o + 22]!) / 2;
 			assert.isBelow(Math.hypot(hx - x, hy - y), 0.05, `frame ${i}`);
 		}
+	});
+
+	test("both his hands to one place, and told closer together where he is round so quick, only as a sport asks for it", () => {
+		const net = stood({ reaches: true });
+		const told = (more: Partial<Says>) => {
+			const st = newStretch(0, framesIn(3000));
+			for (let i = 0; i < PAST; i++) {
+				putFrame(st, i, at(0, 0), true, true);
+				putFrame(st, st.most - PAST + i, at(0, 0), true, true);
+			}
+			windowMade(net, st, {
+				spot: () => [0, 0],
+				facing: () => 0,
+				ball: () => undefined,
+				seed: 7,
+				...more,
+			});
+			const frame = (t: number) =>
+				net.into.subarray((t >> 1) * 2 * (NX + NC) + (t & 1) * (NX + NC) + NX);
+			return Array.from({ length: FRAMES - 8 }, (_, t) =>
+				frame(t).slice(0, NC),
+			);
+		};
+		const spots = (c: Float32Array[]) => c.filter((x) => x[1 + NX + 6]).length;
+		const plain = told({});
+		const close = told({ close: (t) => t > 1000 && t < 2000 });
+		assert.isAbove(spots(close), spots(plain) + 2);
+		const reach = { t: 1600, at: [1, 0, 5] as const, left: true };
+		const side = (c: Float32Array[]) => c[10]!.slice(NC - 7, NC - 1);
+		assert.closeTo(side(told({ reach: () => reach }))[5]!, -1, 1e-6);
+		const both = side(told({ reach: () => ({ ...reach, both: true }) }));
+		assert.closeTo(both[0]!, 1, 1e-6);
+		assert.closeTo(both[5]!, 0, 1e-6);
 	});
 
 	test("a foot down stays where it came down", () => {

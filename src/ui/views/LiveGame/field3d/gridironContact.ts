@@ -2,6 +2,7 @@ import { bodyPoint, type PlayerState } from "../court3d/evaluate.ts";
 import {
 	type Body,
 	type HandOn,
+	holdingToo,
 	type Posed,
 	skeleton,
 	type V3,
@@ -184,10 +185,13 @@ const armsRound = (me: OnField, men: readonly OnField[]): Posed | undefined => {
 			w: held,
 		};
 	};
-	return {
-		...me.st.posed,
-		holdOn: { lean: 0, knee: 0, nod: 0, R: hand(-1), L: hand(1) },
-	};
+	return holdingToo(me.body, me.st.posed, {
+		lean: 0,
+		knee: 0,
+		nod: 0,
+		R: hand(-1),
+		L: hand(1),
+	});
 };
 
 // A man moving himself (see nflMover.ts), all of him from his hips up `deg` back
@@ -218,15 +222,21 @@ const leanOf = (j: Float32Array): number => {
 };
 
 export const lockedUp = (men: readonly OnField[]): OnField[] => {
-	const out = men.map((m) => ({ ...m }));
+	const out = [...men];
 	// (And how much each pair is on its feet, both of them.)
 	const pairs: [number, number, number][] = [];
 	for (let i = 0; i < out.length; i++) {
 		for (let j = i + 1; j < out.length; j++) {
 			const a = out[i]!;
 			const b = out[j]!;
+			// (Every two of them, every picture: most are nowhere near each other.)
+			const dx = a.st.x - b.st.x;
+			const dy = a.st.y - b.st.y;
+			if (dx * dx + dy * dy >= NEAR * NEAR) {
+				continue;
+			}
 			const up = 1 - Math.max(at(a.of, DOWN), at(b.of, DOWN));
-			if (up > 0 && Math.hypot(a.st.x - b.st.x, a.st.y - b.st.y) < NEAR) {
+			if (up > 0) {
 				pairs.push([i, j, up]);
 			}
 		}
@@ -353,10 +363,13 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 			...me,
 			st: {
 				...me.st,
-				posed: {
-					...me.st.posed,
-					holdOn: { lean: 0, knee: 0, nod: 0, R: hand(R, -1), L: hand(L, 1) },
-				},
+				posed: holdingToo(me.body, me.st.posed, {
+					lean: 0,
+					knee: 0,
+					nod: 0,
+					R: hand(R, -1),
+					L: hand(L, 1),
+				}),
 			},
 		};
 	}

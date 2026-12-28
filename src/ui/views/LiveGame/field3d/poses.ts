@@ -4973,6 +4973,16 @@ const ARMS = [
 // other as the rest of him has it.)
 const ARM_N = ["shN", "elN", "abN", "wrN", "flexN", "tuck", "onHeadN"] as const;
 const ARM_F = ["shF", "elF", "abF", "wrF", "flexF", "tuck", "onHeadF"] as const;
+// (Which of his arms are its own, his right and his left.)
+export const armsOf = (
+	move: Move,
+	mirrored = false,
+): readonly [R: boolean, L: boolean] =>
+	ONE_ARM.has(move)
+		? [!mirrored, mirrored]
+		: LEFT_ARM.has(move)
+			? [mirrored, !mirrored]
+			: [true, true];
 export const withArms = (
 	q: Pose,
 	arms: Pose,
