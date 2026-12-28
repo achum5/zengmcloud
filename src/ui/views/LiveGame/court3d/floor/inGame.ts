@@ -34,6 +34,7 @@ import {
 	BOARD_UP_MS,
 	type BoardMan,
 	type BoardPick,
+	type BoardTip,
 	ballsWay,
 	boardBall,
 	boardOnBall,
@@ -48,6 +49,7 @@ import {
 import { byFilm } from "../film/load.ts";
 import { offGlass, ontoWay } from "../offGlass.ts";
 import { foughtAs } from "../fight.ts";
+import { goesUp, heldOff } from "../upForIt.ts";
 import {
 	BALL_R,
 	atClock,
@@ -1736,17 +1738,14 @@ const BOARD_NEEDS = 0.8;
 const BOARD_RIVAL = 6;
 const BOARD_RIVAL_MS = 900;
 const BOARD_BESIDE = 2.6;
-const BOARD_LATE = 60;
-const RIVAL_MS = 700;
 const REACH_LEAD = 220;
 // (His hands up to it, not up for it: this long before and after, ms.)
 const HANDS_MS = 240;
-// The rest of them right under it, either side, up at it as the first hand
-// gets there: this near (ft), this many at the most, a beat apart (ms). NBA
-// men within 4 ft of it then: 1.8, two or more 58% of the time.
+// The rest of them right under it, either side, in at it as the first hand
+// gets there: this near (ft), this many at the most. NBA men within 4 ft of it
+// then: 1.8, two or more 58% of the time. (Up off the floor, few: upForIt.ts.)
 const WITH_NEAR = 4.5;
 const WITH_MOST = 2;
-const WITH_LATE = 90;
 // A loose ball (see THE BOARD): every man within this far of where it hits
 // the floor (ft) breaks for it as it comes down (this long before, ms), in
 // to this much of the way, no nearer than this (ft).
@@ -3993,6 +3992,43 @@ const upFor = (t: number, peak: number) => {
 		] as [number, number, number],
 	};
 };
+// UP AT IT WITH THE ONE HAND, not to come down with it: off the floor and down
+// again then (ms), so high, that hand at the ball at a moment (see Act.handTo) -
+// gathered for it this long, and as long over his landing.
+const HAND_GATHER = 240;
+const HAND_LAND = 200;
+const handUp = (
+	off: number,
+	down: number,
+	peak: number,
+	left: boolean,
+	handTo: NonNullable<Act["handTo"]>,
+): Act => {
+	const t0 = off - HAND_GATHER;
+	const t1 = down + HAND_LAND;
+	return {
+		t0,
+		t1,
+		anim: "rebound",
+		look: { x: handTo.at.x, y: handTo.at.y },
+		jump: [(off - t0) / (t1 - t0), (down - t0) / (t1 - t0), peak],
+		oneHand: left ? "L" : "R",
+		handTo,
+	};
+};
+// (A fingertip to it at the top of his jump: on the hand it is on the side of,
+// his face to the rim.)
+const tippedBy = ({ pid, at, t, spot, peak }: BoardTip, rim: Pt): Act => {
+	const half = Math.sqrt((2 * peak) / GRAVITY) * 1000;
+	const across =
+		(rim.x - spot.x) * (at.y - spot.y) - (rim.y - spot.y) * (at.x - spot.x);
+	const left =
+		Math.abs(across) > 0.3 ? across < 0 : hash01(pid, Math.round(t)) < 0.4;
+	return {
+		...handUp(t - half, t + half, peak, left, { at, t }),
+		reach: true,
+	};
+};
 // The same, up there with it out of his hands again: they stay up to it till
 // he has it at `till` (ms), and he rips it down then, or is off up for it
 // again (`off`, ms).
@@ -5516,12 +5552,7 @@ export const spliceFloor = (
 								pid: tip.pid,
 								to: tip.spot,
 								key: tip.t,
-								act: {
-									...upFor(tip.t, tip.peak),
-									anim: "rebound",
-									look: { ...rim },
-									reach: true,
-								},
+								act: tippedBy(tip, rim),
 							});
 						}
 					}
@@ -5545,19 +5576,34 @@ export const spliceFloor = (
 							})
 							.filter((x) => x.d < most)
 							.sort((a, b) => a.d - b.d);
-					const upWith = (key: number, late: number): Act => {
-						const t0 = key - BOARD_UP_MS + late;
-						return {
-							t0,
-							t1: t0 + RIVAL_MS,
-							anim: "rebound",
-							look: { ...rim },
-							jump: [
-								0.12,
-								0.93,
-								(GRAVITY * ((RIVAL_MS * 0.81) / 1000) ** 2) / 8,
-							],
-						};
+					// (Who of them goes up at it, and how, each by himself: see
+					// upForIt.ts. The rest are in there with him on their feet.)
+					const upWith = (
+						{ m, q, d }: ReturnType<typeof under>[number],
+						spot: Pt,
+						key: number,
+						ball: BoardTip["at"],
+					): Act | undefined => {
+						const up = goesUp(
+							{
+								pid: m.pid,
+								d,
+								reb: levels?.(m.pid, "reb"),
+								held: heldOff(
+									q,
+									spot,
+									others.filter((o) => o.team !== m.team).map((o) => o.at(key)),
+								),
+							},
+							key,
+						);
+						return (
+							up &&
+							handUp(up.off, up.down, up.peak, up.left, {
+								at: ball,
+								t: (up.off + up.down) / 2,
+							})
+						);
 					};
 					const first = pick.tips?.[0] ?? { spot: pick.spot, t: bb.top };
 					const up = pick.hop && !pick.tips;
@@ -5572,7 +5618,7 @@ export const spliceFloor = (
 								key: bb.top,
 								act:
 									how === "board"
-										? upWith(bb.top, BOARD_LATE)
+										? upWith(near, pick.spot, bb.top, pick.C)
 										: {
 												t0: bb.top - REACH_LEAD,
 												t1: bb.top + REACH_AFTER,
@@ -5583,14 +5629,20 @@ export const spliceFloor = (
 						}
 					}
 					if (!up) {
-						for (const [i, x] of under(first.spot, first.t, WITH_NEAR)
-							.slice(0, WITH_MOST)
-							.entries()) {
+						for (const x of under(first.spot, first.t, WITH_NEAR).slice(
+							0,
+							WITH_MOST,
+						)) {
 							goers.push({
 								pid: x.m.pid,
 								to: beside(first.spot, x.q, x.d),
 								key: first.t,
-								act: upWith(first.t, BOARD_LATE + WITH_LATE * i),
+								act: upWith(
+									x,
+									first.spot,
+									first.t,
+									pick.tips?.[0]?.at ?? pick.C,
+								),
 							});
 						}
 					}

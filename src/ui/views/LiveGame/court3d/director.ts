@@ -689,6 +689,9 @@ export type Act = {
 	// other coming in to it as he rips it down (see boardOne) - the same
 	// act, the ball just where it would be: only the picture differs.
 	oneHand?: "L" | "R";
+	// Up at a ball that is nobody's, that hand to it: where the ball is, and
+	// when his hand is there.
+	handTo?: { at: Pt3; t: number };
 	// Only for show, and in a stretch the picture runs through too fast to
 	// see more than a frame or two of it: left out of the picture (see
 	// flashes).

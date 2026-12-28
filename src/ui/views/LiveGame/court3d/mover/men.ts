@@ -192,10 +192,12 @@ let busy = new WeakMap<Track, Map<number, Span[]>>();
 // other and on by him. So it is no move of its own laid over his run, but the
 // same man on the same run, told where a hand of his is to be, and when.
 // (And one with a hand up at a man who has just caught it, on the way out to
-// him: see closeHands.ts.)
+// him: see closeHands.ts. And one up at a ball off the rim, not to come down with
+// it: see upForIt.ts.)
 const reachesIn = (a: Act): boolean =>
 	net?.reaches === true &&
 	(a.aim !== undefined ||
+		a.handTo !== undefined ||
 		(!a.jump && !!a.look && baseOf(a.anim) === "contest"));
 // How real men have it there (30 of them at jumpers, off film; feet, theirs a
 // typical man's body): his wrist so high for one who stays on his feet, and so
@@ -217,12 +219,50 @@ const WRIST_AFTER = [-20, 80] as const;
 // lower.)
 const WRIST_IN = 380;
 const WRIST_CATCH = 0.4;
+type Told = Omit<Reach, "at"> & { x: number; y: number; z: number };
+// UP AT A BALL OFF THE RIM: his wrist under it, as far from his hips as real men
+// have theirs there (the farthest, ft), as high as he gets on that jump - or, his
+// hand on it, as high as it is.
+const BALL_OUT = 2;
+const UNDER_BALL = 0.45;
+const BALL_UP = 7.3;
+const ballReach = (
+	game: Game,
+	tr: Track,
+	a: Act,
+	{ at, t }: NonNullable<Act["handTo"]>,
+	by: number,
+): Told => {
+	const me = game.spot(tr, t);
+	const dx = at.x - me.x;
+	const dy = at.y - me.y;
+	const k = Math.min(
+		1,
+		BALL_OUT / Math.max(1e-3, Math.sqrt(dx * dx + dy * dy)),
+	);
+	const top = (at.z - UNDER_BALL) * by;
+	const own =
+		BALL_UP +
+		WRIST_LEAP * (a.jump?.[2] ?? 0) +
+		0.6 * (hash01(tr.pid * 13 + 5, Math.round(t / 11)) - 0.5);
+	return {
+		t,
+		left: a.oneHand === "L",
+		x: me.x + dx * k,
+		y: me.y + dy * k,
+		z: a.reach ? top : Math.min(top, own),
+	};
+};
 const reachOf = (
 	game: Game,
 	tl: CourtTimeline,
 	tr: Track,
 	a: Act,
-): (Omit<Reach, "at"> & { x: number; y: number; z: number }) | undefined => {
+	by: number,
+): Told | undefined => {
+	if (a.handTo) {
+		return ballReach(game, tr, a, a.handTo, by);
+	}
 	const ball = a.aim === undefined ? a.look : game.ball(tl, a.aim);
 	if (!ball) {
 		return undefined;
@@ -836,15 +876,15 @@ const begun = (
 					!reachesIn(a) ||
 					a.t1 < t0 ||
 					a.t0 > t1 ||
-					(shot && a.aim === undefined)
+					(shot && a.aim === undefined && !a.handTo)
 				) {
 					continue;
 				}
 				if (!reaches.has(a)) {
-					reaches.set(a, reachOf(game, c.tl, c.tr, a));
+					reaches.set(a, reachOf(game, c.tl, c.tr, a, by));
 				}
 				const at = reaches.get(a);
-				const now = a.aim !== undefined;
+				const now = a.aim !== undefined || a.handTo !== undefined;
 				if (
 					at &&
 					at.t >= t0 &&
