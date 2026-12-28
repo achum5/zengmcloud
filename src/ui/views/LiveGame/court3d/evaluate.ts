@@ -27298,11 +27298,16 @@ const poseMoved = (st: PlayerState): Posed => {
 	);
 };
 // `q`, moved as `m` has him, as much as it does.
-export const movedOnto = (q: Posed, m: Moved, st: PlayerState): Posed => {
+// (`t`: how his trunk is, worked out already.)
+export const movedOnto = (
+	q: Posed,
+	m: Moved,
+	st: PlayerState,
+	t = trunkOf(m.j),
+): Posed => {
 	// His trunk leant, tipped and turned as the captured man's - as the
 	// skeleton has it, so his body is drawn round it - and none of him
 	// tipped over his feet: the capture has that in it already.
-	const t = trunkOf(m.j);
 	const w = m.w;
 	const turn = (a: number, b: number) =>
 		a + (((((b - a + 180) % 360) + 360) % 360) - 180) * w;

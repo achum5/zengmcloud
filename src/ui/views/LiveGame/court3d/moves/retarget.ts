@@ -38,30 +38,26 @@ const mid = (j: Float32Array, a: JointName, b: JointName): V3 => {
 	};
 };
 export const trunkOf = (j: Float32Array) => {
-	const P = (n: JointName) => {
-		const o = AT[n] * 3;
-		return { f: j[o + 2]!, s: j[o]!, u: j[o + 1]! };
-	};
-	const lb = mid(j, "lhipjoint", "rhipjoint");
-	const th = mid(j, "lclavicle", "rclavicle");
-	const d = { f: th.f - lb.f, s: th.s - lb.s, u: th.u - lb.u };
-	const n = Math.hypot(d.f, d.s, d.u) || 1;
-	const spine = { f: d.f / n, s: d.s / n, u: d.u / n };
-	const lean = Math.asin(Math.max(-1, Math.min(1, spine.f))) * DEG;
-	const tilt = Math.atan2(spine.s, spine.u) * DEG;
-	const la = P("lclavicle");
-	const ra = P("rclavicle");
-	const sl = { f: la.f - ra.f, s: la.s - ra.s, u: la.u - ra.u };
-	// (Untipped, then square to his leant spine.)
+	const lh = AT.lhipjoint * 3;
+	const rh = AT.rhipjoint * 3;
+	const la = AT.lclavicle * 3;
+	const ra = AT.rclavicle * 3;
+	// (Asked of every man of every picture: numbers, nothing made to hold them.)
+	const df0 = (j[la + 2]! + j[ra + 2]!) / 2 - (j[lh + 2]! + j[rh + 2]!) / 2;
+	const ds0 = (j[la]! + j[ra]!) / 2 - (j[lh]! + j[rh]!) / 2;
+	const du0 = (j[la + 1]! + j[ra + 1]!) / 2 - (j[lh + 1]! + j[rh + 1]!) / 2;
+	const n = Math.hypot(df0, ds0, du0) || 1;
+	const lean = Math.asin(Math.max(-1, Math.min(1, df0 / n))) * DEG;
+	const tilt = Math.atan2(ds0 / n, du0 / n) * DEG;
+	// (Across his shoulders: untipped, then square to his leant spine.)
+	const s = j[la]! - j[ra]!;
+	const u = j[la + 1]! - j[ra + 1]!;
 	const tr = -tilt / DEG;
-	const v = {
-		f: sl.f,
-		s: sl.s * Math.cos(tr) + sl.u * Math.sin(tr),
-		u: -sl.s * Math.sin(tr) + sl.u * Math.cos(tr),
-	};
+	const vs = s * Math.cos(tr) + u * Math.sin(tr);
+	const vu = -s * Math.sin(tr) + u * Math.cos(tr);
 	const df = Math.sin(lean / DEG);
 	const du = Math.cos(lean / DEG);
-	const twist = Math.atan2(v.f * -du + v.u * df, v.s) * DEG;
+	const twist = Math.atan2((j[la + 2]! - j[ra + 2]!) * -du + vu * df, vs) * DEG;
 	return { lean, twist, tilt };
 };
 

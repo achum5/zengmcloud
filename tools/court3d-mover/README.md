@@ -57,8 +57,22 @@ chest. What film shows is how a man stands; where he goes is the play's. Where t
 play has him is where his shoulder pads are, as in the league's tracking: blocking,
 his hips are nearly a foot behind that (`nflMover.ts` spotOf).
 
+Catches, handoffs, spins, jukes and leaps are the network's too. A ball on its way
+to him is a reach with both hands (`Reach.both`, told as side 0: the middle of his
+wrists is to be there then; `nflMover.ts` reachesOf says where, high, low or out
+ahead of him), and his palms are put on it over the last inches (onIt). Going
+round or cutting, and as a ball gets to him, he is told where he is and faces every
+2 frames, not 9 (`Says.close`). A high one he is short of by himself, he leaves the
+ground for (hopOf). The big one knows both from about 450 reaches and 110 spins and
+hard cuts on film; what it does not do all the way - the hands to the very place,
+up off the ground for a high one, all the way round in a spin - the lessons'
+answers are brought to (`threads/fbgm-3d/catches/`, README there). The arm with the
+ball in it, and one out at a man or up for the ball, are the play's own on his
+shoulders (armsBy). Still the play's own men: stances, throws, dives, tackles, and
+the kickers.
+
 Twenty-two men all begin at the snap: they are made while they line up
-(`Game.lead`, 4 s). A page that cuts to a play less than that before its snap has
+(`Game.lead`, 6 s). A page that cuts to a play less than that before its snap has
 some of them the play's own men for the first second or two.
 
 A change to what a man is told (`NC`, `NX`) leaves every other sport's network

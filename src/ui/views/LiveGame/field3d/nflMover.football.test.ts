@@ -9,7 +9,7 @@ import { compileField, type FieldTimeline, type Play } from "./director.ts";
 import { manAt, spotIn } from "./evaluate.ts";
 import { gridironBody, gridironState } from "./gridiron.ts";
 import { lockedUp, type OnField } from "./gridironContact.ts";
-import { nflAsWas, nflSelf, nflSelvesAhead } from "./nflMover.ts";
+import { nflAsWas, nflHandsOf, nflSelf, nflSelvesAhead } from "./nflMover.ts";
 import { simGames } from "./testGames.ts";
 
 // Football's men moving by themselves (see nflMover.ts), by the network that is
@@ -69,6 +69,30 @@ const watch = (
 };
 const fromScrimmage = (tl: FieldTimeline) =>
 	tl.plays.filter((p) => p.kind === "run" || p.kind === "pass");
+
+// Who catches a pass on it, and when.
+const caughtBy = (play: Play) =>
+	play.ball.flatMap((b, k) => {
+		const next = play.ball[k + 1];
+		const part =
+			b.kind === "fly" &&
+			b.t0 > play.snap + 500 &&
+			b.t1 < play.whistle &&
+			next?.kind === "held" &&
+			play.parts.find(
+				(p) =>
+					p.pid === next.pid &&
+					p.legs.some(
+						(l) =>
+							l.t0 <= b.t1 &&
+							l.t1 >= b.t1 &&
+							(l.arms === "catch" ||
+								l.move === "catch" ||
+								l.move === "leapCatch"),
+					),
+			);
+		return part ? [{ part, t: b.t1 }] : [];
+	});
 
 describe("football's men moving by themselves", () => {
 	test("everybody on it nearly all of the time, the line and the quarterback too, each of them where the play has him", () => {
@@ -134,6 +158,82 @@ describe("football's men moving by themselves", () => {
 		}
 		assert.isAbove(runs, 0);
 	});
+
+	test("out for a ball, spinning and cutting he is his own too: both hands on it as it gets there, high or low, all the way round", () => {
+		const up: number[] = [];
+		const round: number[] = [];
+		const handsOf = nflHandsOf(bodies);
+		const all = fromScrimmage(timed);
+		const plays = new Set([
+			...all.filter((p) => caughtBy(p).length > 0).slice(0, 5),
+			...all
+				.filter((p) =>
+					p.parts.some((q) =>
+						q.legs.some((l) => l.move === "spin" && l.t0 < p.whistle),
+					),
+				)
+				.slice(0, 2),
+		]);
+		for (const play of plays) {
+			const caught = caughtBy(play);
+			lineUp(play);
+			const spun = new Map<number, number>();
+			const last = new Map<number, number>();
+			for (let k = 0, t = play.snap - 1000; t < play.whistle; k++, t += 40) {
+				if (k % 2 === 0) {
+					for (const bit of nflSelvesAhead(play, bodies, t)) {
+						bit();
+					}
+				}
+				for (const { part, t: at } of caught) {
+					if (at < t || at >= t + 40) {
+						continue;
+					}
+					const st = manAt(play, part, at)!;
+					const body = bodies.get(part.pid)!;
+					const me = nflSelf(play, st, body, at);
+					assert.isAbove(me.moved?.w ?? 0, 0.9, part.role);
+					const ball = handsOf(st, { play, t: at })!;
+					const sk = skeleton(body, me.posed!);
+					// (The middle of his wrists: half a foot off it as he holds it.)
+					const [r, l] = [sk.armR, sk.armL].map((a) => bodyPoint(me, a.end));
+					assert.isBelow(
+						Math.hypot(
+							(r!.x + l!.x) / 2 - ball.x,
+							(r!.y + l!.y) / 2 - ball.y,
+							(r!.z + l!.z) / 2 - ball.z,
+						),
+						0.75,
+						`${part.role} at ${ball.z}`,
+					);
+					up.push(ball.z);
+				}
+				for (const part of play.parts) {
+					const l = part.legs.find((x) => x.t0 <= t && x.t1 > t);
+					const st = l?.move === "spin" && manAt(play, part, t);
+					if (!st) {
+						last.delete(part.pid);
+						continue;
+					}
+					const me = nflSelf(play, st, bodies.get(part.pid)!, t);
+					const was = last.get(part.pid);
+					if (was !== undefined && me.moved) {
+						const d = me.yaw - was;
+						spun.set(
+							part.pid,
+							(spun.get(part.pid) ?? 0) + Math.atan2(Math.sin(d), Math.cos(d)),
+						);
+					}
+					last.set(part.pid, me.yaw);
+				}
+			}
+			round.push(...[...spun.values()].map(Math.abs));
+		}
+		assert.isAbove(up.length, 3);
+		assert.isAbove(Math.max(...up) - Math.min(...up), 1);
+		assert.isAbove(round.length, 0);
+		assert.isAbove(Math.min(...round), Math.PI);
+	}, 20_000);
 
 	test("up against each other on the line, no helmet through another, hands on the man", () => {
 		let near = 0;
