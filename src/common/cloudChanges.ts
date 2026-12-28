@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2343,
+		n: 2344,
 		date: "2026-12-28",
 		text: "A number that is only pre-retired now looks like any other number on the player's page. The gold border is only for numbers that are really retired.",
+	},
+	{
+		n: 2343,
+		date: "2026-12-28",
+		text: "The Pantheon has no more empty spots: each level shows only the players who have earned it, and grows as more do.",
 	},
 	{
 		n: 2342,
