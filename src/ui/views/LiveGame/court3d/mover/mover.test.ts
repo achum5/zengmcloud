@@ -4,7 +4,7 @@ import { assert, describe, test } from "vitest";
 import { evalPlayer, inOnePicture, selvesAhead, shownAt } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
 import { compile } from "../testGame.ts";
-import { feetHeld, N3 } from "./body.ts";
+import { feetHeld, N3, pivotHeld } from "./body.ts";
 import { setNet } from "./men.ts";
 import {
 	framesIn,
@@ -216,6 +216,64 @@ describe("a man moving by himself", () => {
 				assert.closeTo(ankle(i, 11)[c]!, ankle(10, 11)[c]!, 0.02, `right ${i}`);
 			}
 		}
+	});
+
+	test("stood with the ball in both hands he turns on the one foot, and on that one still in the next window", () => {
+		const n = 30;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2).fill(1);
+		for (let i = 0; i < n; i++) {
+			X.set(at(i * 0.05, 0), i * N3);
+		}
+		// (His left foot steps, his right only slides.)
+		for (let i = 12; i < n; i++) {
+			down[i * 2 + 1] = i % 4 === 0 ? 1 : 0;
+			for (const p of [10, 12, 14]) {
+				X[i * N3 + p * 3] = X[i * N3 + p * 3]! + (i - 11) * 0.1;
+			}
+		}
+		const own = X.slice();
+		const holds = (t: number) => t >= 10 && t < 24;
+		const x = (Y: Float64Array, t: number, p: number) => Y[t * N3 + p * 3]!;
+		const foot = pivotHeld(X, down, n, 8, 20, holds, -1);
+		assert.strictEqual(foot, 0);
+		assert.strictEqual(pivotHeld(X, down, n, 20, n, holds, foot), -1);
+		for (let t = 10; t < 24; t++) {
+			assert.closeTo(x(X, t, 11), x(own, 9, 11), 1e-9, `right ${t}`);
+			assert.strictEqual(down[t * 2], 1);
+			assert.strictEqual(x(X, t, 10), x(own, t, 10), `left ${t}`);
+		}
+		// (Free of it, back to its own way.)
+		assert.isAbove(x(X, 25, 11), x(X, 23, 11));
+		assert.strictEqual(x(X, 29, 11), x(own, 29, 11));
+	});
+
+	test("the man with the ball too, taught to be: his hands on it as the game has them", () => {
+		const { tl } = compile("mover", 24);
+		const pids = [...tl.tracks.keys()];
+		setNet(stood({ handles: true }));
+		let held = 0;
+		let dribbled = 0;
+		for (let i = 0; i < 240; i++) {
+			const t = tl.end * 0.3 + i * 50;
+			const on = pids.filter((pid) => shownAt(tl, pid, t));
+			for (const bit of selvesAhead(tl, on, t, i === 0)) {
+				bit();
+			}
+			inOnePicture(() => {
+				for (const pid of on) {
+					const st = evalPlayer(tl, pid, t);
+					if (st.moved?.hands) {
+						held += st.holding ? 1 : 0;
+						dribbled += st.dribble === undefined ? 0 : 1;
+						assert(st.moved.j.every(Number.isFinite));
+					}
+				}
+			});
+		}
+		setNet(undefined);
+		assert.isAbove(held, 10);
+		assert.isAbove(dribbled, 10);
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {

@@ -1,7 +1,9 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
 import { BALL_R, floorSpotOf, runSpotOf } from "./evaluate.ts";
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
+import { LOB_WIND } from "./learned/lobs.ts";
 import { passReach } from "./learned/passAir.ts";
+import { QUICKER, throwOf } from "./waitsToThrow.ts";
 
 // THE BALL GOES TO WHERE HE IS. The director puts the ball into a man's
 // hands where it has him - off the rim to the rebounder, a pass to the man
@@ -163,6 +165,24 @@ const rollsTo = (
 	return true;
 };
 
+// Caught later than it was to be, the piece at i in his hands, and on up over the top
+// from there: thrown that much later too - his arms go up over his head with it
+// from when he has it, not before - if it still gets there in time.
+const upFirst = (tl: CourtTimeline, i: number, had: number): void => {
+	const own = tl.ball[i]!;
+	const on = tl.ball[i + 1];
+	const act = throwOf(tl, on);
+	if (on?.kind !== "fly" || act?.anim !== "passOverhead") {
+		return;
+	}
+	const late = Math.min(had, LOB_WIND) - (on.t0 - own.t0);
+	if (late > 0 && late <= (on.t1 - on.t0) * (1 - QUICKER)) {
+		on.t0 += late;
+		act.t0 += late;
+		act.t1 += late;
+	}
+};
+
 export const ballMeetsHands = (tl: CourtTimeline, from = -Infinity): number => {
 	const ball = tl.ball;
 	let changed = 0;
@@ -216,8 +236,12 @@ export const ballMeetsHands = (tl: CourtTimeline, from = -Infinity): number => {
 				}
 			}
 			if (t1 > s.t1) {
+				const had = (ball[i + 2]?.t0 ?? Infinity) - s.t1;
 				s.t1 = t1;
 				next!.t0 = t1;
+				if (held) {
+					upFirst(tl, i + 1, had);
+				}
 				changed++;
 			}
 		}

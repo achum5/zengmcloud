@@ -430,7 +430,7 @@ const chains = new WeakMap<CourtTimeline, Map<number, Chain[]>>();
 type Staging = { staging?: number; seams?: { since: number }[] };
 const furthest = new Map<number, WeakRef<CourtTimeline & Staging>>();
 const GAMES = 4;
-const KEPT_MS = 45_000;
+const KEPT_MS = 35_000;
 const KEPT = 10;
 const MID = { x: 47, y: 25 };
 // (The next part of the game on the end of it, it is another timeline, the same
