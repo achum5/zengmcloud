@@ -152,7 +152,7 @@ describe("messages", () => {
 			messages.map(({ content, embeds }) => ({ content, embeds })),
 			[
 				{
-					content: "**Tatum out 3 weeks**",
+					content: "Tatum out 3 weeks",
 					embeds: [
 						{
 							description: "Ankle.",
@@ -165,10 +165,10 @@ describe("messages", () => {
 					],
 				},
 				{
-					content: "**Celtics 110 vs. Lakers 86**",
+					content: "Celtics 110 vs. Lakers 86",
 					embeds: [{ description: "26-12", color: 0xff0000 }],
 				},
-				{ content: "**Tatum retired.**", embeds: undefined },
+				{ content: "Tatum retired.", embeds: undefined },
 			],
 		);
 		// (Discord draws no SVG, and a team's own post is about nobody else.)
@@ -189,7 +189,7 @@ describe("messages", () => {
 		});
 		assert.strictEqual(
 			discordMessages([pick(1)], teams, RESULTS)[0]!.content,
-			"**Pick 1.**",
+			"Pick 1.",
 		);
 		const messages = discordMessages(
 			[pick(1), pick(2), pick(3), { title: "Boston gets a first" }],
@@ -202,8 +202,8 @@ describe("messages", () => {
 				embeds?.[0]!.description,
 			]),
 			[
-				["**Draft picks**", "Pick 1.\nPick 2.\nThird."],
-				["**Boston gets a first**", undefined],
+				["Draft picks\nPick 1.\nPick 2.\nThird.", undefined],
+				["Boston gets a first", undefined],
 			],
 		);
 	});
@@ -222,7 +222,7 @@ describe("messages", () => {
 		// One buzz, which says what it's about.
 		assert.deepStrictEqual(
 			messages.map(({ content, flags }) => content ?? flags),
-			["**0 and 22 more**", ...messages.slice(1).map(() => 4096)],
+			["0 and 22 more", ...messages.slice(1).map(() => 4096)],
 		);
 		for (const { embeds } of messages) {
 			assert.isAtMost(embeds!.length, 10);
@@ -255,16 +255,61 @@ describe("messages", () => {
 		}
 	});
 
+	test("a day's scores are in what a phone shows, as far as there's room", () => {
+		const scores = (n: number) =>
+			Array.from({ length: n }, (_, i) => `Celtics ${i} vs. Lakers 86`);
+		const post = (n: number): ChannelPost => ({
+			title: "2/16/28 scores",
+			text: scores(n).join("\n"),
+			body: "Best games:\nBOS Tatum 41 pts",
+		});
+		const [day] = discordMessages([post(3)], teams, RESULTS);
+		assert.strictEqual(
+			day!.content,
+			["2/16/28 scores", ...scores(3)].join("\n"),
+		);
+		assert.strictEqual(day!.embeds![0]!.description, post(3).body);
+
+		const [long] = discordMessages([post(120)], teams, RESULTS);
+		assert.isAtMost(long!.content!.length, 2000);
+		assert.strictEqual(
+			`${long!.content}\n${long!.embeds![0]!.description}`,
+			[`2/16/28 scores`, ...scores(120), post(120).body].join("\n"),
+		);
+
+		// In cards, it's all there too.
+		const [cards] = discordMessages(
+			Array.from({ length: 4 }, () => post(2)),
+			teams,
+			RESULTS,
+		);
+		assert.strictEqual(
+			cards!.embeds![0]!.description,
+			`${post(2).text}\n\n${post(2).body}`,
+		);
+	});
+
+	test("nothing a phone would show as it is, unless Discord would read it", () => {
+		for (const [title, content] of [
+			["O'Neal_Jr (6-10) * | ~ 41 pts", undefined],
+			["+3 [G] <3 & 10 < 12", undefined],
+			["It starts <t:1798333200:F>", undefined],
+			["a_b_c", String.raw`a\_b\_c`],
+			["# Big", String.raw`\# Big`],
+			["<@&12> <#3>", String.raw`\<@&12> \<#3>`],
+		] as const) {
+			const [message] = discordMessages([{ title }], teams, RESULTS);
+			assert.strictEqual(message!.content, content ?? title);
+		}
+	});
+
 	test("a name is only letters", () => {
 		const [message] = discordMessages(
 			[{ title: "*J_R* [Smith](x) <@1>", body: "@everyone" }],
 			teams,
 			RESULTS,
 		);
-		assert.strictEqual(
-			message!.content,
-			String.raw`**\*J\_R\* \[Smith\](x) \<@1>**`,
-		);
+		assert.strictEqual(message!.content, String.raw`\*J_R\* \[Smith](x) \<@1>`);
 		assert.deepStrictEqual(message!.allowed_mentions, { parse: [] });
 	});
 });
@@ -374,7 +419,8 @@ describe("sending", () => {
 		discord.posts.set("1", { name: "Results", messages: [] });
 		const state = {
 			room: { forum: hook, channel: undefined, threads: made } as
-				DiscordRoom | undefined,
+				| DiscordRoom
+				| undefined,
 			league: 1,
 			claim: undefined as undefined | "busy",
 			board: "1-0",

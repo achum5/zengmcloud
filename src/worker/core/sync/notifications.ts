@@ -49,6 +49,9 @@ import {
 // reads that, so nobody is "you" in it.
 export type ChannelPost = {
 	title: string;
+	// What a phone should show under the title, where that alone isn't the news
+	// ("2/16/28 scores"). The body is for who opens Discord.
+	text?: string;
 	body?: string;
 	// The team it's about, named over it where the title doesn't say.
 	team?: number;
@@ -807,8 +810,10 @@ const buildSchoolGameNotifications = async (
 			: "standings";
 
 		let title: string;
-		let body: string;
+		let channelTitle: string;
+		let channelBody: string;
 		let path = logPath;
+		let body: string;
 		if (schoolGames.length === 1) {
 			const game = schoolGames[0]!;
 			const winner = await schoolOf(game.won.tid);
@@ -823,6 +828,14 @@ const buildSchoolGameNotifications = async (
 				pts: number,
 			) => `${schoolHeadlineName(s, rank)}${rec ? ` (${rec})` : ""} ${pts}`;
 			title = `${side(winner, rankIn(game, game.won.tid), winnerRec, game.won.pts)} ${separator} ${side(loser, rankIn(game, game.lost.tid), loserRec, game.lost.pts)}`;
+			// (Their records go under it there, as the pros' do.)
+			channelTitle = `${side(winner, rankIn(game, game.won.tid), "", game.won.pts)} ${separator} ${side(loser, rankIn(game, game.lost.tid), "", game.lost.pts)}`;
+			const records =
+				winnerRec !== "" && loserRec !== ""
+					? [
+							`${schoolHeadlineName(winner, undefined)} ${winnerRec}, ${schoolHeadlineName(loser, undefined)} ${loserRec}`,
+						]
+					: [];
 			if (schoolPart) {
 				path = `${logPath}/${game.gid}`;
 			}
@@ -845,6 +858,7 @@ const buildSchoolGameNotifications = async (
 				lines.length > 0
 					? lines.join("\n")
 					: `Final: ${schoolHeadlineName(winner, undefined)} ${game.won.pts} ${separator} ${schoolHeadlineName(loser, undefined)} ${game.lost.pts}.`;
+			channelBody = [...records, ...lines].join("\n");
 		} else {
 			const wins = schoolGames.filter((game) => game.won.tid === tid).length;
 			const losses = schoolGames.length - wins;
@@ -863,6 +877,8 @@ const buildSchoolGameNotifications = async (
 			if (schoolGames.length > MAX_DETAILED_GAMES) {
 				body += `\n…and ${schoolGames.length - MAX_DETAILED_GAMES} more.`;
 			}
+			channelTitle = title;
+			channelBody = body;
 		}
 
 		notifications.push(
@@ -873,8 +889,8 @@ const buildSchoolGameNotifications = async (
 					targetTids,
 					path,
 					post: {
-						title: withDate(gamesDateLabel(schoolGames), title),
-						body,
+						title: withDate(gamesDateLabel(schoolGames), channelTitle),
+						body: channelBody,
 						color: tid,
 					},
 				},
@@ -1105,6 +1121,7 @@ const buildSimNotifications = async (
 			body,
 			targetTids: null,
 			path: "free_agents",
+			post: { title: "Free agency day simmed", text: body },
 		});
 
 		return notifications;
@@ -1133,6 +1150,10 @@ const buildSimNotifications = async (
 						body: allStarBody(allStars),
 						targetTids: null,
 						path: "all_star/history",
+						post: {
+							title: withDate(gamesDateLabel(allStarGames), "All-Star Weekend"),
+							text: allStarBody(allStars),
+						},
 					},
 					allStarGames,
 				),
@@ -1185,6 +1206,10 @@ const buildSimNotifications = async (
 							body: seriesBody,
 							targetTids: null,
 							path: "playoffs",
+							post: {
+								title: withDate(gamesDateLabel(games), "Playoff scores"),
+								text: seriesBody,
+							},
 						},
 						games,
 					),
@@ -1480,11 +1505,17 @@ const scoreboards = (
 	teamById: Map<number, { abbrev?: string; name?: string }>,
 ): SyncNotification[] => {
 	const nameOf = (tid: number) => headlineName(teamById.get(tid));
+	// (A phone shows the first few: the friends' own games.)
+	const userTids = g.get("userTids");
+	const isFriends = ({ won, lost }: Game) =>
+		userTids.includes(won.tid) || userTids.includes(lost.tid);
 	const byDay = Map.groupBy(games, (game) => gamesDateLabel([game]));
 	// (After a long sim, its last week's.)
 	return [...byDay].slice(-7).map(([label, dayGames]) => {
 		const scores = [...dayGames]
-			.sort((a, b) => a.gid - b.gid)
+			.sort(
+				(a, b) => Number(isFriends(b)) - Number(isFriends(a)) || a.gid - b.gid,
+			)
 			.map(
 				(game) =>
 					`${nameOf(game.won.tid)} ${game.won.pts} ${scoreSeparator(game)} ${nameOf(game.lost.tid)} ${game.lost.pts}`,
@@ -1502,12 +1533,15 @@ const scoreboards = (
 				return line ? `${teamById.get(tid)?.abbrev ?? ""} ${line}`.trim() : [];
 			});
 		const title = label === undefined ? "Scores" : `${label} scores`;
-		const body = [
-			...scores,
-			...(best.length > 0 ? ["", "Best games:", ...best] : []),
-		].join("\n");
+		const text = scores.join("\n");
+		const body = ["Best games:", ...best].join("\n");
 		return waitingFor(
-			{ title, body, targetTids: [], post: { title, body } },
+			{
+				title,
+				body: text,
+				targetTids: [],
+				post: { title, text, ...(best.length > 0 ? { body } : {}) },
+			},
 			dayGames,
 		);
 	});
@@ -1909,15 +1943,14 @@ const describeLottery = (
 	const lines = ranked.map(
 		(x: any) => `${x.pick}. ${teamLabel(teamById, x.tid)}`,
 	);
+	const won = `The ${teamLabel(teamById, winner.tid)} won the #1 pick!`;
 	return [
 		{
 			title: `${season} draft lottery results`,
-			body: [
-				`The ${teamLabel(teamById, winner.tid)} won the #1 pick!`,
-				...lines,
-			].join("\n"),
+			body: [won, ...lines].join("\n"),
 			targetTids: null,
 			path: "draft_lottery",
+			post: { title: won, text: lines.join("\n") },
 		},
 	];
 };

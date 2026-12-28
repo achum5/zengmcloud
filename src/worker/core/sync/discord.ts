@@ -112,6 +112,8 @@ const MAX_TITLE = 256;
 const MAX_DESCRIPTION = 4096;
 const MAX_CONTENT = 2000;
 const MAX_MESSAGE = 6000;
+// (Of a message, for the names of who's mentioned.)
+const ROOM_FOR_MENTIONS = 200;
 const MAX_THREAD_NAME = 100;
 // Shown, but nobody's phone makes a sound.
 const QUIETLY = 1 << 12;
@@ -125,6 +127,16 @@ const plain = (text: string) =>
 	text.replaceAll(/<t:\d+:[FRt]>|[*<[\\\]_`|~]/g, (found) =>
 		found.length > 1 ? found : `\\${found}`,
 	);
+
+// The same for what a phone shows, which has Discord's marks and the backslashes
+// that undo them as they are: only what Discord would really read as a mark
+// gets one.
+const said = (text: string) =>
+	text
+		.replaceAll(/([*_`|~])(?=.*\1)|(?<=([*_`|~]).*)\2/gs, String.raw`\$&`)
+		.replaceAll(/<(?!t:\d+:[FRt]>)(?=[#/:@at]|https?:)/g, String.raw`\<`)
+		.replaceAll(/\[(?=[^\]]*]\()/g, String.raw`\[`)
+		.replaceAll(/^(?=(?:#{1,3}|-#|>{1,3}|[*+-]) )/gm, "\\");
 
 const cut = (text: string, max: number) =>
 	text.length <= max ? text : `${text.slice(0, max - 1)}…`;
@@ -159,7 +171,22 @@ export const newMessage = ({
 	};
 };
 
+const joined = (a: string | undefined, b: string | undefined, between = "\n") =>
+	[a, b].filter(Boolean).join(between);
+
 const bold = (text: string) => `**${cut(plain(text), MAX_CONTENT - 100)}**`;
+
+// The lines of a text that there's room for, and the others.
+const linesThatFit = (text: string, max: number): [string, string] => {
+	const lines = text.split("\n");
+	let length = 0;
+	let n = 0;
+	while (n < lines.length && length + said(lines[n]!).length + 1 <= max) {
+		length += said(lines[n]!).length + 1;
+		n += 1;
+	}
+	return [lines.slice(0, n).join("\n"), lines.slice(n).join("\n").trim()];
+};
 
 // The GMs these ask something of, by name: each once, in their team's own post
 // or, where there are none, in the channel.
@@ -240,7 +267,7 @@ const together = (posts: readonly ChannelPost[]) => {
 	}
 	// (Told as one, their lines are what it says.)
 	return out.map((post) =>
-		post.title === post.several ? { ...post, body: post.line } : post,
+		post.title === post.several ? { ...post, text: post.line } : post,
 	);
 };
 
@@ -258,8 +285,9 @@ export const notOvertaken = <T>(
 };
 
 // News as the messages it goes to a place in. The title is the message itself,
-// which is what a phone shows of it, and the rest a card under it. A lot at
-// once is all in cards, as few messages as it fits in, and one buzz.
+// with its text under it, which is what a phone shows of it (as it's written,
+// so nothing in it is bold), and the rest a card. A lot at once is all in
+// cards, as few messages as it fits in, and one buzz.
 export const discordMessages = (
 	news: readonly ChannelPost[],
 	teams: ReadonlyMap<number, PostTeam>,
@@ -268,9 +296,18 @@ export const discordMessages = (
 	const posts = together(news);
 	if (posts.length <= ONE_BY_ONE) {
 		return posts.map((post) => {
-			const details = detailsOf(post, teams, place);
+			const title = cut(said(post.title), MAX_TITLE);
+			const [text, more] = linesThatFit(
+				post.text ?? "",
+				MAX_CONTENT - MAX_TITLE - ROOM_FOR_MENTIONS,
+			);
+			const details = detailsOf(
+				{ ...post, body: joined(more, post.body) },
+				teams,
+				place,
+			);
 			return newMessage({
-				...mentioning(bold(post.title), [post], teams, place),
+				...mentioning(joined(title, said(text)), [post], teams, place),
 				...(details ? { embeds: [details] } : {}),
 			});
 		});
@@ -286,7 +323,7 @@ export const discordMessages = (
 					messages.length === 0
 						? {
 								...mentioning(
-									bold(`${posts[0]!.title} and ${posts.length - 1} more`),
+									`${cut(said(posts[0]!.title), MAX_TITLE)} and ${posts.length - 1} more`,
 									posts,
 									teams,
 									place,
@@ -303,7 +340,11 @@ export const discordMessages = (
 	for (const post of posts) {
 		const embed: Embed = {
 			title: cut(plain(post.title), MAX_TITLE),
-			...detailsOf(post, teams, place),
+			...detailsOf(
+				{ ...post, body: joined(post.text, post.body, "\n\n") },
+				teams,
+				place,
+			),
 		};
 		const size =
 			embed.title!.length +
@@ -510,7 +551,7 @@ export const tryDiscordLink = async (
 		await ask(hook, {
 			method: "POST",
 			message: newMessage({
-				content: `${bold(leagueName)}\nThe league's news gets posted here from now on.`,
+				content: `${said(leagueName)}\nThe league's news gets posted here from now on.`,
 			}),
 		});
 		return { hook, results: undefined };
