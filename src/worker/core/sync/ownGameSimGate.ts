@@ -21,6 +21,7 @@ import {
 } from "../../../common/ownGameSim.ts";
 import { isCollegeGid, schoolTid } from "../../../common/college.ts";
 import { roomNow } from "../../../common/roomClock.ts";
+import type { ScheduleGame } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import { g, local } from "../../util/index.ts";
@@ -46,27 +47,17 @@ export const isOwnGameSimCall = (type: string, name: string): boolean =>
 // A college game: the school this device coaches, or coaching none, follows
 // (shownSchoolSid - per device, as userTid), as a pro spectator's team is
 // his to watch (Alex 12-08).
-const gidIsOwnGame = async (gid: number): Promise<boolean> => {
+const isOwnGame = ({
+	gid,
+	homeTid,
+	awayTid,
+}: Pick<ScheduleGame, "gid" | "homeTid" | "awayTid">): boolean => {
+	let tid: number | undefined = g.get("userTid");
 	if (isCollegeGid(gid)) {
 		const sid = shownSchoolSid();
-		if (sid === undefined) {
-			return false;
-		}
-		const tid = schoolTid(sid);
-		const game = (await idb.cache.collegeSchedule()).find(
-			(row) => row.gid === gid,
-		);
-		return !!game && (game.homeTid === tid || game.awayTid === tid);
+		tid = sid === undefined ? undefined : schoolTid(sid);
 	}
-	const userTid = g.get("userTid");
-	const schedule = await idb.cache.schedule.getAll();
-	const game = schedule.find((row) => row.gid === gid);
-	if (game) {
-		return game.homeTid === userTid || game.awayTid === userTid;
-	}
-	// Not on the schedule any more - already played, or a stale click. Either
-	// way there is nothing here to grant.
-	return false;
+	return homeTid === tid || awayTid === tid;
 };
 
 export const decideOwnGameSimCall = async (
@@ -75,6 +66,15 @@ export const decideOwnGameSimCall = async (
 	const gid = typeof param === "number" ? param : undefined;
 	if (gid === undefined) {
 		return { allow: false, reason: "You can only sim your own team's game." };
+	}
+	const schedule = isCollegeGid(gid)
+		? await idb.cache.collegeSchedule()
+		: await idb.cache.schedule.getAll();
+	const game = schedule.find((row) => row.gid === gid);
+	if (!game) {
+		// (The day went on between the page and the tap, or while the tap waited
+		// for the connection.)
+		return { allow: false, reason: "That game has already been played." };
 	}
 
 	const engine = getSyncEngine();
@@ -88,7 +88,7 @@ export const decideOwnGameSimCall = async (
 		// (Whoever may have the league's server sim may have any game played, as
 		// whoever is in charge of simming may. Somebody who only watches has none
 		// of their own.)
-		isOwnGame: maySim() || (!onlyWatches() && (await gidIsOwnGame(gid))),
+		isOwnGame: maySim() || (!onlyWatches() && isOwnGame(game)),
 		isAuthority: engine?.isAuthority() ?? false,
 		connectedAndReady: engine !== undefined,
 		// Only a live sim already playing ON THIS DEVICE. A league-mate's
