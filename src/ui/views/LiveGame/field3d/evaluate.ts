@@ -1078,10 +1078,12 @@ const tumble = (play: Play, k: number): Spin => {
 // coordinates, as the ball's flight is - see drawnUp): for a ball thrown,
 // pitched or snapped to leave his hands, and get to the hands catching it;
 // and the way its points run there, as it is drawn (up drawn up).
-// (`gets`: the ball out of the air into them, in that play at that moment.)
+// (`gets`: the ball out of the air into them, in that play at that moment;
+// `gives`: out of them into it.)
 export type HandsOf = (
 	st: FieldPlayerState,
 	gets?: { play: Play; t: number },
+	gives?: { play: Play; t: number },
 ) => (Pt3 & { axis?: Pt3 }) | undefined;
 
 type Fly = Extract<BallSeg, { kind: "fly" }>;
@@ -1114,7 +1116,11 @@ const handsMet = (
 			seg?.kind === "held" ? holdNear(play, seg.pid, t, thrown) : undefined;
 		const at =
 			st && hold
-				? handsOf({ ...st, ball: hold }, thrown ? undefined : { play, t })
+				? handsOf(
+						{ ...st, ball: hold },
+						thrown ? undefined : { play, t },
+						thrown ? { play, t } : undefined,
+					)
 				: undefined;
 		return at
 			? {

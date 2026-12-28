@@ -9,7 +9,9 @@ import { compileField, type FieldTimeline, type Play } from "./director.ts";
 import { manAt, spotIn } from "./evaluate.ts";
 import { gridironBody, gridironState } from "./gridiron.ts";
 import { lockedUp, type OnField } from "./gridironContact.ts";
+import { fallsOf } from "./nflFalls.ts";
 import { nflAsWas, nflHandsOf, nflSelf, nflSelvesAhead } from "./nflMover.ts";
+import { lets, throwsOf } from "./nflThrows.ts";
 import { simGames } from "./testGames.ts";
 
 // Football's men moving by themselves (see nflMover.ts), by the network that is
@@ -233,6 +235,88 @@ describe("football's men moving by themselves", () => {
 		assert.isAbove(Math.max(...up) - Math.min(...up), 1);
 		assert.isAbove(round.length, 0);
 		assert.isAbove(Math.min(...round), Math.PI);
+	}, 20_000);
+
+	test("brought down, the two of them are their own till they are up again: down on the turf together, and up off it", () => {
+		const plays = fromScrimmage(timed)
+			.filter((p) =>
+				p.parts.some((q) => fallsOf(p, q).some((f) => f.hold < 0 && f.up)),
+			)
+			.slice(0, 4);
+		let both = 0;
+		for (const play of plays) {
+			lineUp(play);
+			const men = play.parts.flatMap((part) =>
+				fallsOf(play, part)
+					.filter((f) => f.up)
+					.map((f) => ({ part, f })),
+			);
+			const high = new Map<string, number>();
+			const end = Math.max(...men.map(({ f }) => f.up![1]));
+			for (let t = play.snap - 1000; t < end; t += 40) {
+				for (const bit of nflSelvesAhead(play, bodies, t)) {
+					bit();
+				}
+				for (const { part, f } of men) {
+					for (const [is, at] of [
+						["held", f.held[0]],
+						["down", f.t1 + 300],
+						["up", f.up![1] - 20],
+					] as const) {
+						if (at < t || at >= t + 40) {
+							continue;
+						}
+						const st = manAt(play, part, at)!;
+						const body = bodies.get(part.pid)!;
+						const me = nflSelf(play, st, body, at);
+						assert.isAbove(me.moved?.w ?? 0, 0.9, `${part.role} ${is}`);
+						const sk = skeleton(body, me.posed!);
+						high.set(`${part.pid} ${is}`, bodyPoint(me, sk.pelvis).z);
+					}
+				}
+			}
+			for (const { part } of men) {
+				both++;
+				assert.isAbove(high.get(`${part.pid} held`)!, 1.8, part.role);
+				assert.isBelow(high.get(`${part.pid} down`)!, 1.3, part.role);
+				assert.isAbove(high.get(`${part.pid} up`)!, 2.2, part.role);
+			}
+		}
+		assert.isAbove(both, 5);
+	}, 20_000);
+
+	test("a quarterback's throw is his own: his hand up over his shoulder as it goes, and it leaves from there", () => {
+		const handsOf = nflHandsOf(bodies);
+		let thrown = 0;
+		for (const play of timed.plays
+			.filter((p) => p.kind === "pass")
+			.slice(0, 6)) {
+			const part = play.parts.find((p) => throwsOf(play, p).length > 0);
+			if (!part) {
+				continue;
+			}
+			const [x] = throwsOf(play, part);
+			lineUp(play);
+			for (let t = play.snap - 1000; t < x!.t; t += 80) {
+				for (const bit of nflSelvesAhead(play, bodies, t)) {
+					bit();
+				}
+			}
+			const st = manAt(play, part, x!.t - 1)!;
+			const me = nflSelf(play, st, bodies.get(part.pid)!, x!.t - 1);
+			assert.isAbove(me.moved?.w ?? 0, 0.9);
+			const from = handsOf({ ...st, ball: "throw" }, undefined, {
+				play,
+				t: x!.t - 1,
+			})!;
+			const at = lets(x!, me);
+			assert.isBelow(
+				Math.hypot(from.x - at.x, from.y - at.y, from.z - at.z),
+				1.2,
+			);
+			thrown++;
+		}
+		assert.isAbove(thrown, 2);
 	}, 20_000);
 
 	test("up against each other on the line, no helmet through another, hands on the man", () => {

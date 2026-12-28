@@ -197,6 +197,52 @@ describe("a man moving by himself", () => {
 		assert.closeTo(both[5]!, 0, 1e-6);
 	});
 
+	test("held and brought down: whose hands, where the other is from him, how far down - and nothing of it in a sport that never says so", () => {
+		const net = stood({ reaches: true });
+		const told = (more: Partial<Says>) => {
+			const st = newStretch(0, framesIn(3000));
+			for (let i = 0; i < PAST; i++) {
+				putFrame(st, i, at(0, 0), true, true);
+				putFrame(st, st.most - PAST + i, at(0, 0), true, true);
+			}
+			windowMade(net, st, {
+				spot: () => [0, 0],
+				facing: () => 0,
+				ball: () => undefined,
+				seed: 7,
+				...more,
+			});
+			const o = 10 * (NX + NC) + NX + 1 + NX;
+			return [14, 15, 16, 18, 19, 20].map((k) => net.into[o + k]!);
+		};
+		assert.deepEqual(told({}), [0, 0, 0, 0, 0, 0]);
+		assert.deepEqual(told({ floor: () => undefined }), [0, 0, 0, 0, 0, 0]);
+		const held = told({
+			floor: () => ({
+				hold: -1,
+				x: 1.5,
+				y: 0,
+				down: 0.5,
+				front: 1,
+				rises: false,
+			}),
+		});
+		assert.strictEqual(held[0], -1);
+		assert.closeTo(Math.hypot(held[1]!, held[2]!), 0.5, 1e-6);
+		assert.deepEqual(held.slice(3), [0.5, 1, 0]);
+		const up = told({
+			floor: () => ({
+				hold: 0,
+				x: 9,
+				y: 9,
+				down: 0.25,
+				front: -1,
+				rises: true,
+			}),
+		});
+		assert.deepEqual(up, [0, 0, 0, 0.25, -1, 1]);
+	});
+
 	test("a foot down stays where it came down", () => {
 		const n = 24;
 		const X = new Float64Array(n * N3);
