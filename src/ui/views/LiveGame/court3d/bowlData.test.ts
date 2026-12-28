@@ -85,6 +85,28 @@ const load = async (file = "bowl.bin") => {
 };
 
 describe("The Barn", () => {
+	test("limits the last two student rows to the outer wedges", async () => {
+		const bowl = await load("bowl-barn.bin");
+		const rows = new Set<number>();
+		const rear = [new Set<number>(), new Set<number>()];
+		for (let i = 0; i < bowl.seats; i++) {
+			const x = bowl.seat[4 * i]! * bowl.unit;
+			const y = bowl.seat[4 * i + 1]! * bowl.unit - 25;
+			const z = bowl.seat[4 * i + 2]! * bowl.unit;
+			// Only the lower end bank faces straight back toward midcourt.
+			const angle = (bowl.seat[4 * i + 3]! / 32767) * Math.PI;
+			if (x > 94 && z < bowl.anchors.upperFront && Math.cos(angle) < -0.99) {
+				rows.add(Math.round(z * 10));
+				if (x > 47 + 129) {
+					assert.isAbove(Math.abs(y), 30);
+					rear[y < 0 ? 0 : 1]!.add(Math.round(z * 10));
+				}
+			}
+		}
+		assert.strictEqual(rows.size, 34);
+		assert.deepEqual(rear.map((bank) => bank.size), [2, 2]);
+	});
+
 	test("keeps Minnesota’s college building separate from the pro team and custom venues", () => {
 		const home = { abbrev: "MIN", region: "Minnesota" };
 		const school = { seats: 14625, sid: 3 };

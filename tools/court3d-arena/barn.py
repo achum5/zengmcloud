@@ -91,7 +91,7 @@ def building():
 
         # Leave a landing before the first bench row without deleting
         # an entire numbered row. Keep both decks within their footprints.
-        landing = (3 if upper else 22-first+1)
+        landing = (2 if i == 6 else 3) if upper else 22-first+1
         extra = 1 if sections and (upper or i in (0, 4)) else 0
         last = 31.5 if upper else 1.1
         for r in range(rows):
@@ -106,7 +106,7 @@ def building():
                 section = sections[j] if sections else None
                 # Stairs flank each block. Portal mouths widen the stairs
                 # into access wells at the recorded entry rows.
-                entry = (4 if i == 6 else 5) if upper else (6 if i == 2 else 12)
+                entry = (3 if i == 6 else 4) if upper else (6 if i == 2 else 12)
                 mouth = (not corner and (upper or i != 6)
                          and entry <= row < entry+4)
                 gap = (4.3 if mouth else 1.9)/w
@@ -163,6 +163,33 @@ def building():
                     pipe([at(t, a, z), at(t, a, z+2.7),
                           at(back, a, z+2.7+18/rows)])
             last = z
+
+        if i == 2 and not upper:
+            # The middle three blocks stop at 32. Continue only the
+            # outside halves of the split banks to 34 (109 and 113).
+            # Keep the return square and inside the end wall.
+            (x, y0), (_, y1) = ends(1)
+            width = y1-y0
+            run = (x-ends(0)[0][0])/rows
+            rise = z-(1.1+21*(rows-2)/rows+5*((rows-2)/rows)**2)
+            for side, edge in ((1, y0), (-1, y1)):
+                end_y = edge + side*width*div[1]/2
+                n = int((abs(end_y-edge)-1.9-1.8)/1.55)
+                for k in (1, 2):
+                    a, b = x+(k-1)*run, x+k*run
+                    h = last+k*rise
+                    face("riser", [(a, edge, h-rise), (a, end_y, h-rise),
+                                   (a, end_y, h), (a, edge, h)], inward)
+                    face("tread", [(a, edge, h), (a, end_y, h),
+                                   (b, end_y, h), (b, edge, h)], up)
+                    for y, normal in ((edge, -side), (end_y, side)):
+                        face("slab", [(a, y, 0), (b, y, 0), (b, y, h),
+                                      (a, y, h)], (0, normal, 0))
+                    for j in range(n):
+                        y = edge+side*(1.9+(j+.5)*(abs(end_y-edge)-3.7)/n)
+                        seats.append(((a+b)/2, y, h+1.45, fx, fy, "bench"))
+                face("slab", [(b, edge, 0), (b, end_y, 0),
+                              (b, end_y, h), (b, edge, h)], (1, 0, 0))
 
     for upper, banks in enumerate((LOWER, UPPER)):
         for i, sections in enumerate(banks):

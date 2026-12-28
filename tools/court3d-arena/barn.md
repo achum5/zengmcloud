@@ -50,11 +50,19 @@ paint normally arrive separately through the school's own data.
 | 211–215 | 1–15 |
 
 The 100-level side entrances are at 12 and 23, the student end's at 6.
-Upper entry rows are 3 or 4. Chairbacks generally run through 23 below
+The upper home end starts its entrances at 3 and the opposite end and
+straight sides at 4. See [201](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/201),
+[207](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/207)
+and [211](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/211).
+The row limits come from [109](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/109),
+[111](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/111)
+and [113](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/113).
+ Chairbacks generally run through 23 below
 and 3 above. The portal widths, stair runs and the transitions between
 seating types are estimates. The model splits the backs of 110 and 112
-for the student wedges. It still lacks their last two labels and the
-independent front landings, accessible platforms and full suite seating.
+for the student wedges. Only the outer halves continue past row 32.
+The last two treads repeat the preceding rise and run, with estimated
+widths. The model still lacks independent front landings, accessible platforms and full suite seating.
 The generated spectator points exclude courtside people. Do not equate
 their count to ticket capacity or fill the difference with extra rows.
 
@@ -66,7 +74,9 @@ their count to ticket capacity or fill the difference with extra rows.
   tapered scoreboard. The dated images are earlier-season references.
   Check the [December 20, 2026 game](https://www.youtube.com/watch?v=LbwtjBAp3mo)
   frame by frame before signing off current signs, colors and court art.
-  No measurements were taken from that video.
+  The [December 16 Texas Southern highlights](https://www.youtube.com/watch?v=cY7QslnTEa8)
+  are a second game reference. Neither video returned usable frames here.
+  No measurements were taken from either video.
 * The end photo at 768 × 433 gives about 194 px across the near baseline,
   104 across the far one, with y about 338 and 233. Extending the court
   edges gives a horizon near y=112. At center court the projected scale
