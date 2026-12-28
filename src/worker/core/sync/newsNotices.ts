@@ -189,11 +189,15 @@ export const injuryNotices = async (
 							? ` and be back around ${formatGameDate(addDays(game.date, days + 1), "monthDay")}`
 							: ""
 					}.`;
-			const title = `${p?.lastName ?? line.name} out ${
+			const out = `out ${
 				days !== undefined
 					? howLong(days)
 					: plural(injury.gamesRemaining, "game")
 			}`;
+			const title = `${p?.lastName ?? line.name} ${out}`;
+			const fullName = p ? `${p.firstName} ${p.lastName}` : line.name;
+			// (Not everybody knows whose he is.)
+			const channelTitle = `${fullName} (${teams.find((t) => t.tid === tid)?.name}) ${out}`;
 			const body = `${injury.type} in the ${won ? "win over" : "loss to"} ${opponent.text}. ${missed}`;
 			notices.push(
 				waitingFor(
@@ -204,16 +208,16 @@ export const injuryNotices = async (
 						path: `player/${line.pid}`,
 						onceId: `injury-${game.season}-${game.gid}-${line.pid}`,
 						post: {
-							title,
+							title: channelTitle,
 							body,
 							several: "Injuries",
-							line: `${title} (${teams.find((t) => t.tid === tid)?.name}, ${injury.type})`,
+							line: `${channelTitle}: ${injury.type}`,
 							team: tid,
 							teams: [tid],
 							players: [
 								{
 									pid: line.pid,
-									name: p ? `${p.firstName} ${p.lastName}` : line.name,
+									name: fullName,
 								},
 							],
 						},

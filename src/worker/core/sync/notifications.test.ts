@@ -871,8 +871,8 @@ describe("buildNotifications", () => {
 		const posts = withDiscord.flatMap((notif) => channelPost(notif) ?? []);
 		const scores = posts.filter(({ title }) => title === "Day 7 scores");
 		assert.lengthOf(scores, 1);
-		assert.include(scores[0]!.body, "Lakers 110 vs. Celtics 105");
-		assert.include(scores[0]!.body, "Bulls 98 @ Heat 90");
+		assert.include(scores[0]!.text, "Lakers 110 vs. Celtics 105");
+		assert.include(scores[0]!.text, "Bulls 98 @ Heat 90");
 		for (const tid of [0, 1, 2, 3]) {
 			assert.lengthOf(
 				posts.filter(

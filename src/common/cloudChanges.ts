@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2403,
+		date: "2026-12-28",
+		text: "Discord notifications read cleanly on a phone: no more ** around them, a day's scores show the scores themselves with your league's own games first, injuries say whose player it is, and college scores fit without being cut off.",
+	},
+	{
 		n: 2402,
 		date: "2026-12-28",
 		text: "Leagues with their own server: when two things happened to the same player or team in the same moment (a game was played and the lineup was changed, say), the first of them never reached anybody's screen. Now everything gets there.",
