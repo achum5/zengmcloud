@@ -1,4 +1,4 @@
-import type { Act, CourtTimeline, Track } from "../director.ts";
+import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf, type Skeleton, type V3 } from "../poses.ts";
 import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, toLength } from "./body.ts";
@@ -14,6 +14,7 @@ import {
 	type Says,
 	stepsOf,
 	type Stretch,
+	windowEnd,
 	windowsLeft,
 	windowStep,
 } from "./mover.ts";
@@ -61,6 +62,23 @@ export type Game = {
 	hoopX?: number;
 	// Whether he is there to stop the other side (a field's).
 	guards?: (tr: Track) => boolean;
+	// What a man has in his hands then: nothing (0), the ball on his dribble (1), in
+	// both (2) - up to 5, as his network was taught it.
+	hands?: (tl: CourtTimeline, tr: Track, t: number) => number;
+	// WITH THE BALL: when, from `a` to `b`, it is worth telling him where it is - on
+	// the floor (`floor`), at its highest in his hand, every so often held in both -
+	// and where it is at one of those but on the floor.
+	marks?: (
+		tl: CourtTimeline,
+		pid: number,
+		a: number,
+		b: number,
+	) => { t: number; floor?: true }[];
+	inHand?: (
+		tl: CourtTimeline,
+		pid: number,
+		t: number,
+	) => { x: number; y: number; z: number };
 };
 
 let net: Net | undefined;
@@ -74,6 +92,11 @@ export const setNet = (is: Net | undefined): void => {
 // gets to him, his hands are up for it; and a moment after it is gone.)
 const CATCH_BEFORE = 550;
 const GONE_AFTER = 350;
+// (Taught to go with the ball in his hands, he is free with it too, but for so
+// long after he has caught it; and once it is gone, his arm still out after it,
+// he is no longer busy with that than this.)
+const CAUGHT = 150;
+const LET_GO = 130;
 type Span = readonly [number, number];
 // All he is busy with over so much of the game at a time, in order: worked out
 // once.
@@ -231,6 +254,28 @@ const reachOf = (
 	};
 };
 const reaches = new WeakMap<Act, ReturnType<typeof reachOf>>();
+const handles = (game: Game): boolean =>
+	net?.handles === true && game.inHand !== undefined;
+const isHis = (s: BallSeg | undefined, pid: number): boolean =>
+	s?.kind === "hold" && s.pid === pid;
+// (A pass of his: over with as the ball is gone, and his hand has gone on after
+// it as far as LET_GO. What his arms do from there is his own.)
+const passGone = (tl: CourtTimeline, pid: number, a: Act): number => {
+	for (const s of tl.ball) {
+		if (s.t0 > a.t1) {
+			break;
+		}
+		if (
+			s.kind === "fly" &&
+			s.t0 >= a.t0 &&
+			"pid" in s.from &&
+			s.from.pid === pid
+		) {
+			return Math.min(a.t1, s.t0 + LET_GO);
+		}
+	}
+	return a.t1;
+};
 const busyIn = (
 	game: Game,
 	tl: CourtTimeline,
@@ -253,9 +298,15 @@ const busyIn = (
 			out!.push([a, b]);
 		}
 	};
+	const withBall = handles(game);
 	for (const a of tr.acts) {
 		if (!a.flash && !a.quiet && !reachesIn(a)) {
-			put(a.t0, a.t1);
+			put(
+				a.t0,
+				withBall && a.t1 > t0 && a.t0 < t1 && a.anim.startsWith("pass")
+					? passGone(tl, tr.pid, a)
+					: a.t1,
+			);
 		}
 	}
 	for (const [a, b] of game.off(tl)) {
@@ -276,7 +327,17 @@ const busyIn = (
 		if (end + GONE_AFTER < t0 || s.t0 - CATCH_BEFORE > t1) {
 			continue;
 		}
-		if (
+		if (withBall && s.kind === "hold" && s.pid === tr.pid) {
+			if (s.dead) {
+				put(s.t0, end);
+			}
+			if (!isHis(tl.ball[k - 1], tr.pid)) {
+				put(s.t0 - CATCH_BEFORE, s.t0 + CAUGHT);
+			}
+			if (!isHis(tl.ball[k + 1], tr.pid)) {
+				put(end, end + LET_GO);
+			}
+		} else if (
 			(s.kind === "hold" && s.pid === tr.pid) ||
 			(s.kind === "fly" && s.by === tr.pid)
 		) {
@@ -317,6 +378,13 @@ const freeAt = (
 };
 
 // HIS STRETCHES: made and being made.
+type Mark = {
+	t: number;
+	x: number;
+	y: number;
+	z: number;
+	floor?: true;
+};
 type Chain = {
 	tl: CourtTimeline;
 	tr: Track;
@@ -328,6 +396,10 @@ type Chain = {
 	// (His own feet to the network's, and the court's middle: see says.)
 	by: number;
 	says: Says;
+	// Where the ball is, at the moments he is told of it (see Game marks): the
+	// first `at` of them worked out.
+	marks: Mark[];
+	marked: number;
 	// When he was last seen in it; and, let go of while he was, from when on and
 	// how long he takes to be the game's own man again.
 	seen: number;
@@ -584,6 +656,64 @@ const between = (st: Stretch, end: 0 | 1): void => {
 	}
 };
 
+// THE BALL HE HAS, at a moment: on his dribble straight on across the floor from the
+// top of one bounce to the top of the next, down to the floor on the way and back up
+// by the one shape. (The way it is told of men on film too: how it goes to the inch
+// is nothing he need know.)
+const BALL_R = 0.39;
+const ballOf = (
+	marks: readonly Mark[],
+	n: number,
+	t: number,
+): Pick<Mark, "x" | "y" | "z"> | undefined => {
+	let i = 0;
+	while (i < n && marks[i]!.t <= t) {
+		i++;
+	}
+	let a = marks[i - 1] ?? marks[0];
+	let b = i < n ? marks[i]! : a;
+	const down = a?.floor ? a : b?.floor ? b : undefined;
+	if (a?.floor) {
+		a = marks[i - 2] ?? b;
+	}
+	if (b?.floor) {
+		b = i + 1 < n ? marks[i + 1]! : a;
+	}
+	if (!a || !b || n === 0) {
+		return undefined;
+	}
+	const share = (from: number, to: number) =>
+		to > from ? Math.max(0, Math.min(1, (t - from) / (to - from))) : 0;
+	const u = share(a.t, b.t);
+	let z = a.z + (b.z - a.z) * u;
+	if (down) {
+		const v = t < down.t ? share(a.t, down.t) : 1 - share(down.t, b.t);
+		z = BALL_R + ((t < down.t ? a.z : b.z) - BALL_R) * (1 - v * v);
+	}
+	return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z };
+};
+// (The next of them worked out: none, on the floor.)
+const markNext = (game: Game, c: Chain): void => {
+	const m = c.marks[c.marked++]!;
+	if (!m.floor) {
+		const p = game.inHand!(c.tl, c.tr.pid, m.t);
+		m.x = p.x;
+		m.y = p.y;
+		m.z = p.z;
+	}
+};
+// (Those of the window that is next, not worked out yet.)
+const markedTill = (c: Chain, till: number): number => {
+	let n = c.marked;
+	while (
+		n < c.marks.length &&
+		(n === 0 || c.marks[n - 1]!.t < till || c.marks[n - 1]!.floor)
+	) {
+		n++;
+	}
+	return n - c.marked;
+};
+
 // (Another man so near, hip to hip, he begins to keep to his place, and has to.)
 const NEAR_FROM = 4.5;
 const NEAR_ALL = 2.5;
@@ -607,12 +737,20 @@ const begun = (
 		},
 		facing: (t) => -game.yaw(c.tl, c.tr, t),
 		ball: (t) => {
+			const own = c.marked > 0 && says.hands!(t) > 0;
+			const at = own ? ballOf(c.marks, c.marked, t) : undefined;
+			if (at) {
+				return [X(at.x), Y(at.y), at.z * by];
+			}
 			const b = game.ball(c.tl, t);
 			if (!b) {
 				return undefined;
 			}
 			return [X(b.x), Y(b.y), BALL_Z * by];
 		},
+		// (Taught none of that: nothing.)
+		hands: (t) =>
+			game.inHand && !handles(game) ? 0 : (game.hands?.(c.tl, c.tr, t) ?? 0),
 		...(hoopX === undefined
 			? {}
 			: { hoop: (side: 1 | -1) => side * hoopX * by }),
@@ -668,6 +806,11 @@ const begun = (
 		k: 0,
 		by,
 		says,
+		marks: (handles(game)
+			? game.marks!(tl, tr.pid, t0, t0 + frames * FRAME_MS)
+			: []
+		).map((m) => ({ ...m, x: 0, y: 0, z: 0 })),
+		marked: 0,
 		seen: -Infinity,
 		left: Infinity,
 		over: 0,
@@ -720,6 +863,11 @@ const bit = (game: Game, c: Chain): void => {
 		} else if (i === PAST - 1) {
 			between(st, end);
 		}
+		return;
+	}
+	// (Where the ball is over it, first: one of them a bit.)
+	if (c.k === 0 && markedTill(c, windowEnd(st)) > 0) {
+		markNext(game, c);
 		return;
 	}
 	under = c;
@@ -904,7 +1052,8 @@ const bitsTill = (c: Chain, t: number): number => {
 		Math.max(0, TOLDS - c.put) +
 		(ends ? 2 * TOLDS - Math.max(TOLDS, c.put) : 0) +
 		windows * stepsOf(net!) -
-		c.k
+		c.k +
+		(c.marks.length > 0 ? markedTill(c, t + (FRAMES - PAST) * FRAME_MS) : 0)
 	);
 };
 // (How much of him there has to be past the picture, the steps looked at ahead of
