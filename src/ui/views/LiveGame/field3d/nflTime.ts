@@ -121,16 +121,63 @@ const EVEN = (() => {
 	return w.map((x) => x / all);
 })();
 
-// (See rounded.)
-const ROUND_MS = 200;
-const ROUND = (() => {
-	const w = Array.from({ length: 13 }, (_, k) => {
-		const z = (k / 12 - 0.5) * 4;
-		return Math.exp((-z * z) / 2);
-	});
-	const all = w.reduce((a, b) => a + b, 0);
-	return w.map((x) => x / all);
-})();
+// NO MAN GETS GOING, STOPS OR TURNS HARDER THAN HE HAS TO (see rounded): his
+// way over the field is the one that asks the least of his legs, all of it at
+// once, for how far it is off the way laid out for him - looked at this often
+// (ms), over about so long either way (ms) - and none off it at all where he
+// has to be somewhere on time: so much more held to it there.
+const ROUND_STEP = 40;
+const ROUND_MS = 300;
+const ROUND_BY = (ROUND_MS / ROUND_STEP) ** 4;
+const HELD_MOST = 1e5;
+// (The way nearest to `v` for how hard it bends: held to it by `hold` at each
+// step, against its second differences, squared, times `stiff`.)
+const eased4 = (
+	v: Float64Array,
+	hold: Float64Array,
+	stiff: number,
+): Float64Array => {
+	const m = v.length;
+	const d = new Float64Array(m);
+	const e = new Float64Array(m);
+	const f = new Float64Array(m);
+	const x = new Float64Array(m);
+	for (let i = 0; i < m; i++) {
+		d[i] = hold[i]!;
+		x[i] = hold[i]! * v[i]!;
+	}
+	for (let i = 0; i + 2 < m; i++) {
+		d[i] = d[i]! + stiff;
+		d[i + 1] = d[i + 1]! + 4 * stiff;
+		d[i + 2] = d[i + 2]! + stiff;
+		e[i] = e[i]! - 2 * stiff;
+		e[i + 1] = e[i + 1]! - 2 * stiff;
+		f[i] = f[i]! + stiff;
+	}
+	// (Five numbers a row, taken apart as they come.)
+	for (let i = 0; i < m; i++) {
+		if (i + 1 < m) {
+			const q = e[i]! / d[i]!;
+			d[i + 1] = d[i + 1]! - q * e[i]!;
+			e[i + 1] = e[i + 1]! - q * f[i]!;
+			x[i + 1] = x[i + 1]! - q * x[i]!;
+			e[i] = q;
+		}
+		if (i + 2 < m) {
+			const q = f[i]! / d[i]!;
+			d[i + 2] = d[i + 2]! - q * f[i]!;
+			x[i + 2] = x[i + 2]! - q * x[i]!;
+			f[i] = q;
+		}
+	}
+	for (let i = m - 1; i >= 0; i--) {
+		x[i] =
+			x[i]! / d[i]! -
+			(i + 1 < m ? e[i]! * x[i + 1]! : 0) -
+			(i + 2 < m ? f[i]! * x[i + 2]! : 0);
+	}
+	return x;
+};
 
 // A RUN FLOWS to the side it goes: all of them over with it, this far (feet)
 // three seconds in, more or less, up to it over so long (ms). Less of it for
@@ -411,7 +458,13 @@ class Clock {
 // A piece of what a man does, on his own time: how fast he was to go in it as
 // laid out (feet a second), the way he faces, and how free he is as it ends
 // (see eases).
-type Piece = { leg: Leg; asked: number; yaw: number; free: number };
+type Piece = {
+	leg: Leg;
+	asked: number;
+	yaw: number;
+	free: number;
+	loose: number;
+};
 
 // Where the ball changes hands, or is let go or caught.
 type Turn = { t: number; pid: number };
@@ -689,11 +742,16 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 			apartFromIt.set(p, w);
 		}
 	}
-	const eases = (p: Part, at: Float64Array): Float64Array => {
+	const eases = (
+		p: Part,
+		at: Float64Array,
+	): { free: Float64Array; loose: Float64Array } => {
 		// (How far he has gone, by the play's own time - and how free he is.)
 		const gone = new Float64Array(n + 1);
 		const free = new Float64Array(n + 1).fill(1);
-		const tied = (a: number, b: number) => {
+		// (And but for being in a block: the two of them bent alike there.)
+		const loose = new Float64Array(n + 1).fill(1);
+		const tied = (a: number, b: number, block = false) => {
 			const from = at[Math.min(n, Math.max(0, Math.round(a / STEP)))]!;
 			const till = at[Math.min(n, Math.max(0, Math.round(b / STEP)))]!;
 			// (Out from it either way, no further than it reaches.)
@@ -703,7 +761,11 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 				if (off >= TIED_MS) {
 					return false;
 				}
-				free[j] = Math.min(free[j]!, eased(off / TIED_MS));
+				const w = eased(off / TIED_MS);
+				free[j] = Math.min(free[j]!, w);
+				if (!block) {
+					loose[j] = Math.min(loose[j]!, w);
+				}
 				return true;
 			};
 			for (let j = j0; j >= 0 && tie(j); j--) {}
@@ -735,7 +797,7 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 				e++;
 			}
 			if ((e - i) * LOOK_MS > MEET_MS) {
-				tied(i * LOOK_MS + MEET_MS, (e - 1) * LOOK_MS);
+				tied(i * LOOK_MS + MEET_MS, (e - 1) * LOOK_MS, true);
 			}
 			i = e;
 		}
@@ -866,7 +928,7 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 				now[i]!,
 			);
 		}
-		return free;
+		return { free, loose };
 	};
 	// HAND TO HAND, the two of them at one time: by the clock - or as laid out,
 	// to a man on the run as the ball is snapped, who has nothing to build up
@@ -988,7 +1050,9 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 		}
 	}
 	meets.sort((a, b) => a.t - b.t);
-	const clockOf = (p: Part): { own: Clock; free: Float64Array } => {
+	const clockOf = (
+		p: Part,
+	): { own: Clock; free: Float64Array; loose: Float64Array } => {
 		const [least, more] = kick ? [0, 0] : LAG[GROUP[p.role] ?? "LB"]!;
 		const count = r();
 		const met = meets.filter((q) => q.of.includes(p.pid));
@@ -1123,8 +1187,8 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 		for (let j = 1; j <= n; j++) {
 			at[j] = Math.max(at[j - 1]! + STEP / HURRY, base[j]! + own[j]!);
 		}
-		const free = eases(p, at);
-		return { own: new Clock(at), free };
+		const ties = eases(p, at);
+		return { own: new Clock(at), ...ties };
 	};
 
 	// ---- where it all goes ---------------------------------------------------
@@ -1221,41 +1285,41 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 
 	// (Round his cuts, not off one line onto another: where he is evened out
 	// over ROUND_MS either side.)
-	const rounded = (out: { leg: Leg; free: number }[]) => {
-		const m = out.length;
-		if (m === 0) {
+	const rounded = (out: { leg: Leg; loose: number }[]) => {
+		const first = out[0]?.leg;
+		const last = out.at(-1)?.leg;
+		if (!first || !last) {
 			return;
 		}
-		const ts = [out[0]!.leg.t0, ...out.map((q) => q.leg.t1)];
-		const xs = [out[0]!.leg.from.x, ...out.map((q) => q.leg.to.x)];
-		const ys = [out[0]!.leg.from.y, ...out.map((q) => q.leg.to.y)];
-		let from = out[0]!.leg.from;
-		let k0 = 0;
+		// (Where he is, and how free, by the step.)
+		const m = Math.max(4, Math.ceil((last.t1 - first.t0) / ROUND_STEP) + 1);
+		const way = [new Float64Array(m), new Float64Array(m)] as const;
+		const hold = new Float64Array(m);
+		let k = 0;
 		for (let i = 0; i < m; i++) {
-			const { leg, free } = out[i]!;
+			const t = Math.min(last.t1, first.t0 + i * ROUND_STEP);
+			while (k + 1 < out.length && out[k]!.leg.t1 < t) {
+				k++;
+			}
+			const { leg, loose } = out[k]!;
+			const w = leg.t1 > leg.t0 ? clamp01((t - leg.t0) / (leg.t1 - leg.t0)) : 1;
+			way[0][i] = leg.from.x + (leg.to.x - leg.from.x) * w;
+			way[1][i] = leg.from.y + (leg.to.y - leg.from.y) * w;
+			const was = out[k - 1]?.loose ?? 0;
+			const f = was + (loose - was) * w;
+			hold[i] = f > 0 ? Math.min(HELD_MOST, 1 / (f * f)) : HELD_MOST;
+		}
+		hold[0] = HELD_MOST;
+		hold[m - 1] = HELD_MOST;
+		const ways = way.map((v) => eased4(v, hold, ROUND_BY));
+		let from = first.from;
+		for (const { leg, loose } of out) {
 			let to = leg.to;
-			if (free > 0) {
-				const t = leg.t1;
-				while (k0 < m && ts[k0 + 1]! < t - 2 * ROUND_MS) {
-					k0++;
-				}
-				let k = k0;
-				let x = 0;
-				let y = 0;
-				for (let q = 0; q < ROUND.length; q++) {
-					const at = t + (q / (ROUND.length - 1) - 0.5) * 4 * ROUND_MS;
-					while (k < m - 1 && ts[k + 1]! < at) {
-						k++;
-					}
-					const d = ts[k + 1]! - ts[k]!;
-					const w = d > 0 ? clamp01((at - ts[k]!) / d) : 1;
-					x += (xs[k]! * (1 - w) + xs[k + 1]! * w) * ROUND[q]!;
-					y += (ys[k]! * (1 - w) + ys[k + 1]! * w) * ROUND[q]!;
-				}
-				to = {
-					x: to.x + (x - to.x) * free,
-					y: to.y + (y - to.y) * free,
-				};
+			if (loose > 0) {
+				const u = (leg.t1 - first.t0) / ROUND_STEP;
+				const i = Math.min(m - 2, Math.floor(u));
+				const [x, y] = ways.map((v) => v[i]! + (v[i + 1]! - v[i]!) * (u - i));
+				to = { x: x!, y: y! };
 			}
 			leg.from = from;
 			leg.to = to;
@@ -1453,7 +1517,7 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 	// (`to`: and over from it, how far over that is, to a man on the turf.)
 	const owed = new Map<number, { t: number; by: Pt; to?: Pt }[]>();
 	const putOn = (p: Part): { before: Leg[]; out: Piece[] } => {
-		const { own: mine, free } = own.get(p)!;
+		const { own: mine, free, loose } = own.get(p)!;
 		const has =
 			owed.has(p.pid) ||
 			turns.some((q) => q.pid === p.pid) ||
@@ -1597,6 +1661,7 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 					asked: u1 > u0 ? (way * 1000) / (u1 - u0) : 0,
 					yaw: faces,
 					free: free[Math.min(n, Math.max(0, Math.round(at / STEP)))]!,
+					loose: loose[Math.min(n, Math.max(0, Math.round(at / STEP)))]!,
 				});
 				track.push({ t: t1 - snap, by });
 				was = u;
