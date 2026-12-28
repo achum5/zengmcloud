@@ -2116,5 +2116,8 @@ def build(k, spec):
             face(rd_["mat"], a, (0, 0, -1))
         for j, (m, r) in enumerate(rd_.get("top", ())):
             face(m, ring(r, z1 + 0.03 * (j + 1)), (0, 0, 1))
+    # Explicit points for stands that change pitch independently on
+    # each side of a mitre. Same (x,y,z,fx,fy,kind) as row_seats.
+    seats.extend(spec.get("placedSeats", ()))
     print("decks: seats", len(seats))
     return {"seats": seats, "exits": exits, "lamps": lamps, "portal_lamps": portal_lamps}

@@ -1445,6 +1445,10 @@ ARENAS["newyork"] = NEW_YORK
 
 
 def arena_spec(key):
+    if key == "barn":
+        # Generate the independent banks only for this bake.
+        from barn import building
+        return building()
     if not key:
         return {}
     if key not in ARENAS:

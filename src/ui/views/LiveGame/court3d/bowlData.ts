@@ -3229,13 +3229,29 @@ export const COLLEGE_BOWLS: Record<
 			steel: "#3e4148",
 		},
 	},
+	// Minnesota, The Barn. Keep the raised-floor building out of the
+	// rotating pool so existing schools keep their assigned venues.
+	barn: {
+		v: 1,
+		tier: 3,
+		homeBench: "left",
+		board: "barn",
+		// Edge of the wood from barn_deck.py. Courtside people still use z = 0.
+		floor: { side: 7.5, end: 7.5, color: "#646467" },
+		colors: {
+			steel: "#646c77",
+			cream: "#b9aa97",
+			tread: "#84817d",
+			ceiling: "#515862",
+		},
+	},
 };
 export const collegeBowlKey = (
 	seats: number | undefined,
 	sid?: number,
 ): string => {
 	const entries = Object.entries(COLLEGE_BOWLS).filter(
-		([, b]) => (seats ?? 0) >= (b.from ?? 0),
+		([key, b]) => key !== "barn" && (seats ?? 0) >= (b.from ?? 0),
 	);
 	const domes = entries.filter(([, b]) => b.from !== undefined);
 	if (domes.length > 0) {
@@ -3358,7 +3374,9 @@ export const arenaBowlKey = (
 	if (school) {
 		return (
 			(school.own ? ownBowlKey(school.own) : undefined) ??
-			collegeBowlKey(school.seats, school.sid)
+			(home?.abbrev === "MIN" && school.seats === 14625
+				? "barn"
+				: collegeBowlKey(school.seats, school.sid))
 		);
 	}
 	return (home && ownArena(ARENA_BOWLS, home, season)) ?? DEFAULT_ARENA;

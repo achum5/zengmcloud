@@ -1,0 +1,222 @@
+"""Williams Arena, Minnesota. Dimensions and sources in barn.md.
+
+Use bowl.py's court frame. The ends of the gallery reach farther back
+than the sides, with a media corner on the home end. The student end
+has three deep banks and two short wedges at their backs.
+"""
+from math import ceil, dist, hypot
+
+# Clockwise from the home end. Each straight bank and each corner owns
+# its rows. Rows behind the cross aisle change from chairs to benches.
+LOWER = (
+    (104, 105, 106, 107), (108,), (110, 111, 112), (114,),
+    (115, 116, 117, 118), (119,), (120, 101, 102), (103,),
+)
+UPPER = (
+    (205, 206, 207, 208, 209, 210), (), (211, 212, 213, 214, 215), (),
+    (216, 217, 218, 219, 220, 221), (222, 223), (224, 201, 202), (203, 204),
+)
+
+
+def outline(t, upper):
+    # Mitres recede with the banks. The second deck returns square on
+    # the student end. Its outside corners have no numbered seats there.
+    if upper:
+        x, y, left, right = 98+35*t, 70+29*t, 24+6*t, 6+4*t
+    else:
+        x, y, left, right = 63+66*t, 40+60*t, 14+37*t, 14+37*t
+    return [(47+a, 25+b) for a, b in (
+        (-x+left, -y), (x-right, -y), (x, -y+right), (x, y-right),
+        (x-right, y), (-x+left, y), (-x, y-left), (-x, -y+left))]
+
+
+def building():
+    seats, panels, cables = [], [], []
+
+    def face(mat, points, normal, **kwargs):
+        panels.append(dict(mat=mat, pts=points, out=normal, **kwargs))
+
+    def pipe(line, radius=0.06, mat="black"):
+        cables.append(dict(line=line, mat=mat, r=radius, n=4))
+
+    def bank(i, sections, upper):
+        end = i in (2, 6)
+        corner = i % 2
+        if upper:
+            rows = 16 if i == 6 else 15 if end or corner else 12
+            first = 1
+        else:
+            rows = (27, 29, 32, 28, 27, 22, 30, 22)[i]
+            first = (2, 2, 1, 2, 2, 8, 1, 8)[i]
+        # Section widths from the seating map, normalized along each flat.
+        div = [j/len(sections) for j in range(len(sections)+1)] if sections else [0, 1]
+        if not upper and i == 0:
+            div = [0, .17, .45, .73, 1]
+        if not upper and i == 4:
+            div = [0, .27, .55, .83, 1]
+        if not upper and i == 2:
+            div = [0, .34, .66, 1]
+        if not upper and i == 6:
+            div = [0, .32, .68, 1]
+
+        def ends(t):
+            pts = outline(t, upper)
+            return pts[i], pts[(i+1) % 8]
+
+        (ax, ay), (bx, by) = ends(0)
+        length = hypot(bx-ax, by-ay)
+        fx, fy = (ay-by)/length, (bx-ax)/length
+        inward = (fx, fy, 0)
+        up = (0, 0, 1)
+
+        def at(t, u, z):
+            (x, y), (xx, yy) = ends(t)
+            return (x+(xx-x)*u, y+(yy-y)*u, z)
+
+        def wall(mat, t, a, b, low, high, **kwargs):
+            face(mat, [at(t, a, low), at(t, b, low),
+                       at(t, b, high), at(t, a, high)], inward, **kwargs)
+
+        if upper:
+            wall("slab", 0, 0, 1, 27, 31.5)
+            wall("ribbon", -.002, 0, 1, 27.6, 30.5, along=(ax+bx)/2-47)
+            face("suiteCeil", [at(0, 0, 27), at(0, 1, 27),
+                               at(1, 1, 45), at(1, 0, 45)], (0, 0, -1))
+            pipe([at(0, 0, 32.7), at(0, 1, 32.7)])
+            for j in range(ceil(length/6)):
+                u = j/ceil(length/6)
+                pipe([at(0, u, 31.5), at(0, u, 32.7)])
+        else:
+            wall("fascia", 0, 0, 1, 0, 1.1)
+
+        # Leave a landing before the first bench row without deleting
+        # an entire numbered row. Keep both decks within their footprints.
+        landing = (3 if upper else 22-first+1)
+        extra = 1 if sections and (upper or i in (0, 4)) else 0
+        last = 31.5 if upper else 1.1
+        for r in range(rows):
+            t = (r + (extra if r > landing else 0))/(rows+extra)
+            back = (r+1 + (extra if r >= landing else 0))/(rows+extra)
+            frac = r/rows
+            z = 31.5+18*frac if upper else 1.1+21*frac+5*frac*frac
+            w = dist(*ends(t))
+            row = first+r
+            sit = back - .5/(rows+extra)
+            for j, (a, b) in enumerate(zip(div, div[1:])):
+                section = sections[j] if sections else None
+                # Stairs flank each block. Portal mouths widen the stairs
+                # into access wells at the recorded entry rows.
+                entry = (4 if i == 6 else 5) if upper else (6 if i == 2 else 12)
+                mouth = (not corner and (upper or i != 6)
+                         and entry <= row < entry+4)
+                gap = (4.3 if mouth else 1.9)/w
+                lo, hi = a+gap, b-gap
+                if hi <= lo:
+                    lo = hi = (a+b)/2
+                for l, h, mat in ((a, lo, "concrete"), (lo, hi, "tread"),
+                                  (hi, b, "concrete")):
+                    if h <= l:
+                        continue
+                    if mouth and mat == "concrete" and sections:
+                        # Recess the access floor and close its sides.
+                        foot = z-(row-entry+1)*(18 if upper else 26)/rows
+                        face("tunnelFloor", [at(t, l, foot), at(t, h, foot),
+                                             at(back, h, foot), at(back, l, foot)], up)
+                        u = h if l == a else l
+                        sign = 1 if l == a else -1
+                        face("tunnelWall", [at(t, u, foot), at(back, u, foot),
+                                            at(back, u, z+.8), at(t, u, z+.8)],
+                             (-fy*sign, fx*sign, 0))
+                        pipe([at(t, u, z+.8), at(back, u, z+.8)])
+                        if row == entry+3:
+                            wall("tunnelWall", back, l, h, foot, z+1.1)
+                        continue
+                    if r:
+                        wall("riser", t, l, h, last, z)
+                    face(mat, [at(t, l, z), at(t, h, z),
+                               at(back, h, z), at(back, l, z)], up)
+                if not section or (section == 120 and row < 2):
+                    continue
+                if row == 30 and section in (102, 120):
+                    continue
+                if section in (204, 222) and row > (13 if section == 204 else 12):
+                    continue
+                if upper and section in (203, 223) and row < 4:
+                    continue
+                kind = ("upper" if row <= 3 else "bench") if upper else (
+                    "bench" if row > 23 else "lower")
+                # The student corner sections split off from the backs
+                # of the 110 and 112 banks at the top of the diagonal.
+                if i == 2 and not upper and j != 1 and row >= (24 if j == 0 else 23):
+                    gap_u = 1.8/w
+                    mid = (lo+hi)/2
+                    spans = [(lo, mid-gap_u), (mid+gap_u, hi)]
+                else:
+                    spans = [(lo, hi)]
+                for start, stop in spans:
+                    n = int((stop-start)*w / (1.55 if kind == "bench" else 1.75))
+                    for k in range(n):
+                        u = start+(stop-start)*(k+.5)/n
+                        x, y, height = at(sit, u, z+1.45)
+                        seats.append((x, y, height, fx, fy, kind))
+                if upper and row >= 5 and not mouth and j and row < rows:
+                    pipe([at(t, a, z), at(t, a, z+2.7),
+                          at(back, a, z+2.7+18/rows)])
+            last = z
+
+    for upper, banks in enumerate((LOWER, UPPER)):
+        for i, sections in enumerate(banks):
+            bank(i, sections, upper)
+
+    # Barrel vault along the court, open steel trusses across it.
+    def roof(y):
+        return 94-32*(y/105)**2
+
+    ys = list(range(-105, 106, 15))
+    for x in range(-120, 121, 30):
+        def node(y, drop):
+            return (47+x, 25+y, roof(y)-drop)
+        for drop in (1, 7):
+            pipe([node(y, drop) for y in ys], .34, "steel")
+        for y in ys[:-1]:
+            pipe([node(y, 1), node(y, 7), node(y+15, 1)], .16, "steel")
+    for y in ys:
+        pipe([(47+x, 25+y, roof(y)-1.5) for x in (-135, 135)], .17, "steel")
+    for s in (-1, 1):
+        for a, b in zip(ys, ys[1:]):
+            x = 47+s*135
+            face("cream", [(x, 25+a, 0), (x, 25+b, 0),
+                           (x, 25+b, roof(b)), (x, 25+a, roof(a))], (-s, 0, 0))
+        y = 25+s*105
+        for a in range(-135, 135, 15):
+            face("cream", [(47+a, y, 0), (62+a, y, 0),
+                           (62+a, y, 62), (47+a, y, 62)], (0, -s, 0))
+        # Suite glazing and the solid fascia above the sideline gallery.
+        for j in range(-5, 5):
+            x = 47+17*j
+            for mat, z0, z1 in (("boxFront", 48, 52), ("glass", 52, 59),
+                                ("trim", 59, 60)):
+                y = 25+s*100
+                face(mat, [(x, y, z0), (x+17, y, z0), (x+17, y, z1),
+                           (x, y, z1)], (0, -s, 0))
+            pipe([(x, y, 52), (x, y, 59)], .13)
+        for x in (-73, 167):
+            pipe([(x, 25+s*67, 27), (x, 25+s*67, roof(67)-2)], .6, "steel")
+
+    return {
+        "SIDE_BACK": 15, "END_BACK": 16, "OCTAGON": 14,
+        "SEAT": "#3d4048", "SEAT_UPPER": "#3d4048",
+        "WALL": "plain", "ROOF": "closed", "ROOF_Z": 94,
+        "CATWALK_Z": 60, "BANNERS_BACK": 30, "BANNERS_NEAR": True,
+        "BANNERS_FAR": 148, "STEEL": "#646c77", "CEIL": "#515862",
+        "TREAD": "#84817d", "CREAM": "#b9aa97",
+        "FLOOR_RING": {"mat": "tunnelFloor", "r": 105, "under": 6,
+                       "steps": (0, .12, .3, .6, 1)},
+        "CLOSED": {"across": [(y, roof(y)) for y in ys if y >= 0],
+                   "to": (135, 105),
+                   "lamps": [(x, 45, roof(45)-8) for x in (5, 10, 15, 30, 35, 40, 55, 60, 65)],
+                   "up": [(50, 40, 60, 60, 20, .24)]},
+        "DECKS": {"at": {"ribbon": 45, "ribbons": [(27.6, 30.5)],
+                         "upper": (45, 31.5), "top": (74, 49.5)},
+                  "panels": panels, "cables": cables, "placedSeats": seats},
+    }

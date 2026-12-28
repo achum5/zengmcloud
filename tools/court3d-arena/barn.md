@@ -1,0 +1,94 @@
+# The Barn, Minneapolis — working game build
+
+December 28, 2026. This is an integrated neutral copy for review. The
+2026–27 identity, floor and elevations still need visual acceptance.
+The old Williams Arena name remains useful when looking up seating.
+
+## Rebuild
+
+From the repository root with Blender 4.3.2 and NumPy, run
+
+```sh
+ARENA=barn EXPORT=public/img/arena/bowl-barn.bin LM=1536 BAKE_SAMPLES=32 LM_SAMPLES=16 blender -b --factory-startup --python-exit-code 1 -P tools/court3d-arena/bowl.py -- . /tmp/barn
+STYLE=barn EXPORT=public/img/arena/board-barn.bin LM=1024 BAKE_SAMPLES=64 blender -b --factory-startup --python-exit-code 1 -P tools/court3d-arena/scoreboard.py -- /tmp/barn
+```
+
+Keep the bowl BIN and WebP and the board BIN and PNG. Leave the common tone
+table unchanged. The bowl's intermediate PNG can be left out. The game
+selects the building for the built-in MIN school at its 14,625-seat default
+or a School Info building of `barn`. Explicit school settings win. The
+rotating pool and the NBA's `minnesota` are separate. School art and
+paint normally arrive separately through the school's own data.
+
+## What the sources establish
+
+* [University facility history](https://gophersports.com/sports/2026/6/12/facilities-the-barn-blue-cross-blue-shield)
+  and [June 12, 2026 announcement](https://gophersports.com/news/2026/6/12/athletics-blue-cross-and-blue-shield-of-minnesota-and-the-university-of-minnesota-announce-collaboration-to-advance-health-statewide)
+  establish the new identity and describe the lofts and club. The historical
+  count of lofts added does not establish the current bay spacing.
+* [University ticket map](https://gophersports.com/sports/2025/3/27/minnesota-golden-gopher-mens-basketball-tickets)
+  and `barn_plan.py` give the numbering, student end (109–113), media
+  corner (203), and home bench on the left with benches across the court.
+  The chart is schematic. In bowl.py the bench side is negative y.
+* Row labels checked on December 28 at RateYourSeats. Replace the section
+  number in [106](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/106)
+  or [116](https://www.rateyourseats.com/williams-arena-minnesota/seating/sections/116)
+  for the other sections. Both URL forms were needed.
+
+| Sections | Published labels |
+| --- | --- |
+| 101, 102, 120 | 1–30, 1–29, 2–29 respectively |
+| 103, 119 | 8–29 |
+| 104–107, 115–118 | 2–28 |
+| 108, 114 | 2–30, 2–29 |
+| 109, 113 | 24–34, 23–34 |
+| 110–112 | 1–32 |
+| 201, 202, 224 | 1–16 |
+| 203, 223 | 4–15 |
+| 204 | 1–13 |
+| 205–210, 216–222 | 1–12 |
+| 211–215 | 1–15 |
+
+The 100-level side entrances are at 12 and 23, the student end's at 6.
+Upper entry rows are 3 or 4. Chairbacks generally run through 23 below
+and 3 above. The portal widths, stair runs and the transitions between
+seating types are estimates. The model splits the backs of 110 and 112
+for the student wedges. It still lacks their last two labels and the
+independent front landings, accessible platforms and full suite seating.
+The generated spectator points exclude courtside people. Do not equate
+their count to ticket capacity or fill the difference with extra rows.
+
+* [University end view, July 21, 2025](https://gophersports.com/news/2025/7/21/gopher-mens-basketball-announces-2025-26-nonconference-schedule)
+  shows the barrel vault across the short dimension, paired banner runs,
+  truss lighting, support columns, continuous balcony ribbon and the
+  squared-off gallery. [Golden Gopher Fund](https://goldengopherfund.com/tickets-and-parking/premium-seating/williams-arena/index.html)
+  and the MPR sideline view in `barn_board.py` show the overhang and
+  tapered scoreboard. The dated images are earlier-season references.
+  Check the [December 20, 2026 game](https://www.youtube.com/watch?v=LbwtjBAp3mo)
+  frame by frame before signing off current signs, colors and court art.
+  No measurements were taken from that video.
+* The end photo at 768 × 433 gives about 194 px across the near baseline,
+  104 across the far one, with y about 338 and 233. Extending the court
+  edges gives a horizon near y=112. At center court the projected scale
+  is roughly 2.7 px/ft. The bottom of the board near y=208 is about
+  60–70 pixels above the projected floor center. The resulting 25 ft lift
+  is provisional. Perspective, lens correction and the visible front
+  being nearer than the center all affect it. Only screen dimensions are
+  published. See `barn_board.py` for the housing trace. The game uses the
+  same geometry with live main screens, name strip and upper and lower LEDs.
+* The apron transition uses the 7.5 ft estimate from `barn_deck.py`.
+  The renderer still puts the court surround and people on one plane.
+  The two-foot drop must move together with benches, photographers and
+  scorer positions. Baking a second floor under that plane would hide it.
+
+## Limits on the reconstruction
+
+The model's setback, rake, individual seat pitch, portal depth, suite
+divisions, steel spacing, lamp distribution, roof curve and materials
+are approximations. The roof, banks and aisle profiles in `barn.py` are
+editable together. Check in-engine broadcast, baseline and spectator
+views, including lowered courtside sightlines, before treating it as
+finished. The live game supplies banner content and court graphics.
+No sponsor artwork, retired numbers or current floor marks are inferred
+from earlier seasons. A full browser game and the full Vitest suite
+remain to be checked.

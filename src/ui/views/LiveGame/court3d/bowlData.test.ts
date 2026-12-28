@@ -8,6 +8,9 @@ import {
 	builtAs,
 	COLLEGE_BOWLS,
 	buildingColors,
+	buildingBoard,
+	buildingFloor,
+	homeBenchLeft,
 	ceilingOver,
 	overCeiling,
 	collegeBowlKey,
@@ -80,6 +83,47 @@ const load = async (file = "bowl.bin") => {
 		) as ArrayBuffer,
 	);
 };
+
+describe("The Barn", () => {
+	test("keeps Minnesota’s college building separate from the pro team and custom venues", () => {
+		const home = { abbrev: "MIN", region: "Minnesota" };
+		const school = { seats: 14625, sid: 3 };
+		assert.strictEqual(arenaBowlKey(home, 2026, school), "barn");
+		assert.strictEqual(arenaBowlKey(home, 2026), "minnesota");
+		assert.strictEqual(
+			arenaBowlKey(home, 2026, {
+				...school,
+				own: { building: "knight", paint: { boxFront: "#164235" } },
+			}).split("|")[0],
+			"knight",
+		);
+		assert.notStrictEqual(collegeBowlKey(14625, 3), "barn");
+		assert.isTrue(homeBenchLeft("barn"));
+		assert.strictEqual(buildingBoard("barn"), "barn");
+		assert.strictEqual(buildingFloor("barn")?.side, 7.5);
+	});
+
+	test("loads both banks with room for the floor and gallery", async () => {
+		const bowl = await load("bowl-barn.bin");
+		const { x0, x1, y0, y1, corner, upperFront } = bowl.anchors;
+		let above = 0;
+		for (let i = 0; i < bowl.seats; i++) {
+			const x = bowl.seat[4 * i]! * bowl.unit;
+			const y = bowl.seat[4 * i + 1]! * bowl.unit;
+			const z = bowl.seat[4 * i + 2]! * bowl.unit;
+			if (z > upperFront) {
+				above++;
+			}
+			// The front turns around the four corners of the floor.
+			const dx = Math.max(x0 + corner - x, x - (x1 - corner), 0);
+			const dy = Math.max(y0 + corner - y, y - (y1 - corner), 0);
+			assert.isAtLeast(Math.hypot(dx, dy), corner);
+		}
+		assert.isAbove(above, 0);
+		assert.isBelow(above, bowl.seats);
+		assert.isAbove(ceilingOver(bowl), bowl.anchors.upperTop);
+	});
+});
 
 describe("the suites", () => {
 	test("lit from in them, every room as wide as a real one round the corners too", async () => {

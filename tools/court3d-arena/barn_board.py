@@ -46,12 +46,6 @@ def build(bottom):
         mat.diffuse_color = color
         materials[key] = mat
 
-    def point(side, x, depth, y):
-        angle = side * pi / 2
-        return (47 + DX * (x*cos(angle) + depth*sin(angle)),
-                25 + DX * (x*sin(angle) - depth*cos(angle)),
-                bottom + (370-y)*DZ)
-
     def mesh(name, vertices, faces, material):
         data = bpy.data.meshes.new(name)
         data.from_pydata(vertices, [], faces)
@@ -60,6 +54,17 @@ def build(bottom):
         data.materials.append(materials[material])
         obj = bpy.data.objects.new(name, data)
         collection.objects.link(obj)
+
+    geometry(bottom, mesh)
+    return collection
+
+
+def geometry(bottom, mesh):
+    def point(side, x, depth, y):
+        angle = side * pi / 2
+        return (47 + DX * (x*cos(angle) + depth*sin(angle)),
+                25 + DX * (x*sin(angle) - depth*cos(angle)),
+                bottom + (370-y)*DZ)
 
     def band(name, material, low, high):
         # Sections in bottom-to-top order. Each corner is clipped.
@@ -94,7 +99,41 @@ def build(bottom):
                      for x, y in ((-width, 209+h), (width, 209+h),
                                   (width, 209-h), (-width, 209-h))]
             mesh(f"{label} {side}", verts, [(0, 1, 2, 3)], mat)
-    return collection
+
+
+def live(face, region, sides, rod):
+    """The same profiles with the game's four live video and fascia feeds."""
+    from math import dist
+    from mathutils import Vector
+
+    def mesh(name, vertices, faces, material):
+        for i, indices in enumerate(faces):
+            pts = [vertices[j] for j in indices]
+            a, b, c = map(Vector, pts[:3])
+            out = tuple((b-a).cross(c-a))
+            # Caps and clipped corners stay metal. Each broad flat reads
+            # left to right in bowl.py's left-handed court coordinates.
+            slot = None
+            if material == "Video":
+                slot = ("mainEnd" if abs(out[0]) > abs(out[1]) else "mainLong", "main")
+            elif i >= 2 and i % 2 == 0:
+                slot = {"Lower LED": ("barLong", "bar"),
+                        "Upper LED": ("doorWide", "lower"),
+                        "Venue name": ("name", "name")}.get(name)
+            if slot:
+                label, kind = slot
+                region(label, dist(pts[0], pts[1]), dist(pts[1], pts[2]), kind)
+                uv = [(1, 1), (0, 1), (0, 0), (1, 0)]
+                sides.append((face(pts, "screen", out, uvs=uv), label))
+            else:
+                face(pts, "trim" if material == "Maroon" else "housing", out)
+
+    # Provisional lift from the baseline reference (barn.md).
+    bottom = 25
+    geometry(bottom, mesh)
+    for x in (41, 53):
+        for y in (19, 31):
+            rod((x, y, bottom+370*DZ), (x, y, 86), .055, "cable", 4)
 
 
 if __name__ == "__main__":
