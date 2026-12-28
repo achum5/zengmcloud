@@ -1579,6 +1579,23 @@ export class SyncEngineV2 {
 	// middle of a live game on another device. (That device's own are held for
 	// it: a team with no other has nothing to wait for.)
 	private async whoIsPlaying() {
+		// (A day's news is asked about one by one, and all at once.)
+		if (!this.playingRead || Date.now() - this.playingRead.at > 5000) {
+			this.playingRead = { at: Date.now(), who: this.readWhoIsPlaying() };
+		}
+		return this.playingRead.who;
+	}
+
+	private playingRead:
+		| { at: number; who: ReturnType<SyncEngineV2["readWhoIsPlaying"]> }
+		| undefined;
+
+	private async readWhoIsPlaying(): Promise<{
+		busy: Set<number>;
+		all: number[];
+		watched: Set<number>;
+	}> {
+		const watched = new Set<number>();
 		const busy = new Set<number>();
 		const all = new Set<number>();
 		const { clientId } = this.transport;
@@ -1589,7 +1606,11 @@ export class SyncEngineV2 {
 					? { ...member, holding: this.isPlayingLive() }
 					: member,
 			);
-			for (const { uid, tid, phone } of members) {
+			for (const { uid, tid, phone, holding, holdingGid } of members) {
+				// (This one's own: isLive.)
+				if (holding && uid !== clientId && typeof holdingGid === "number") {
+					watched.add(holdingGid);
+				}
 				if (!phone || typeof tid !== "number") {
 					continue;
 				}
@@ -1609,8 +1630,9 @@ export class SyncEngineV2 {
 			// (Told, then: nothing says that anybody is.)
 			syncDebugLog("v2:members-unread", { error: String(error) });
 			busy.clear();
+			watched.clear();
 		}
-		return { busy, all: [...all] };
+		return { busy, all: [...all], watched };
 	}
 
 	async registerMember(member: SyncMember) {

@@ -248,7 +248,7 @@ import { deviceSaves } from "../core/sync/deviceSaves.ts";
 import { startOnServer } from "../core/sync/serverStart.ts";
 import { inOnlineLeague } from "../core/sync/inOnlineLeague.ts";
 import { resetSingleGameSims } from "../core/sync/afterActionHook.ts";
-import { releaseLiveSimNotifications } from "../core/sync/liveSimNotificationHold.ts";
+import { endLiveSimNotificationHold } from "../core/sync/liveSimNotificationHold.ts";
 import { liveSimBlocksDaySim } from "../core/sync/liveSimDayCollision.ts";
 import { setSyncDebugLogging, syncDebugLog } from "../core/sync/debugLog.ts";
 import { decompressSerialized } from "../core/sync/serialize.ts";
@@ -6105,24 +6105,8 @@ const onLiveSimOver = async (report?: LiveOverReport) => {
 		resetSingleGameSims();
 	}
 
-	// And now the room can be told. These were built when the sim ran and held
-	// back so watching a game wouldn't broadcast its score mid-playback; the
-	// playback is over, so they go out. Fires on the final play AND on leaving
-	// the page, so bailing on a game still tells the room what happened in it.
-	const heldNotifications = releaseLiveSimNotifications();
-	if (heldNotifications.length > 0) {
-		const engine = getSyncEngine();
-		if (engine) {
-			for (const notification of heldNotifications) {
-				void engine.publishNotification(notification).catch((error) => {
-					console.error(
-						"[sync] Failed to publish held live sim notification",
-						error,
-					);
-				});
-			}
-		}
-	}
+	// (What tells of it goes out on the recheck below: lateNotices.ts.)
+	endLiveSimNotificationHold();
 
 	if (!heldForFollow) {
 		await toUI("updateLocal", [{ liveGameInProgress: false }]);

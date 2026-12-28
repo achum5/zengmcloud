@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2428,
+		n: 2429,
 		date: "2026-12-28",
 		text: "In 3D games you can now tell a slow big man from a quick guard by how he moves with the ball, all game long. Guards and wings get to the rim at full speed, big men keep to their own pace, and everybody in between goes by his height and speed ratings.",
+	},
+	{
+		n: 2428,
+		date: "2026-12-28",
+		text: "Discord waits for live games too. While somebody is still watching a game, whatever gives it away is posted once it's over. The day's other scores go out right away.",
 	},
 	{
 		n: 2427,

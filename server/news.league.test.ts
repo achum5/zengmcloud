@@ -7,7 +7,13 @@ import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
 import { openCopy, packCopy } from "./league.ts";
-import { asOne, longText, type Notice, sendToPhones } from "./news.ts";
+import {
+	asOne,
+	longText,
+	type Notice,
+	sendToPhones,
+	splitForDiscord,
+} from "./news.ts";
 import {
 	conditions,
 	first,
@@ -325,6 +331,31 @@ test("news of games waits for a game watched on another of their devices, and no
 	inGame.clear();
 	assert.deepEqual((await tell(later)).later, []);
 	assert.deepEqual(told, ["Your week: 3-1"]);
+});
+
+test("Discord waits for the game somebody is still watching, and has the others", async () => {
+	const rows = [7, 8].map((gid) => ({ gids: [gid], text: `Score ${gid}` }));
+	const scores: Notice = {
+		title: "Scores",
+		body: "",
+		targetTids: [],
+		gids: [7, 8],
+		rows,
+		post: { title: "Scores", text: "Score 7\nScore 8" },
+	};
+	const trade: Notice = { title: "Trade", body: "", targetTids: null };
+	const split = (news: Notice[], gid?: number) =>
+		splitForDiscord(peopleOn(GMS), news, async (uids) => ({
+			[uids[0]!]: { inGame: gid !== undefined, gid },
+		}));
+	const texts = (news: readonly Notice[]) =>
+		news.map(({ title, post }) => (post && post.text) || title);
+	const { posts, later } = await split([scores, trade], 7);
+	assert.deepEqual(texts(posts), ["Score 8", "Trade"]);
+	assert.deepEqual(texts(later), ["Score 7"]);
+	assert(later[0]!.notBefore! > Date.now());
+	assert.deepEqual(texts((await split(later, 7)).later), ["Score 7"]);
+	assert.deepEqual(texts((await split(later)).posts), ["Score 7"]);
 });
 
 test("one that is in the middle of a game hears later, and one that is gone never again", async () => {

@@ -106,6 +106,7 @@ import {
 	newsOfStep,
 	nextLate,
 	sendToPhones,
+	splitForDiscord,
 	splitNews,
 	stillNews,
 	withLate,
@@ -745,7 +746,15 @@ export class LeagueHost {
 			}
 			this.log("news", { news: news.length, phones: sent, gone: gone.length });
 			if (host.discord && !host.discord.lost) {
-				await this.discord.post(news, await this.room.discord());
+				const { posts, later } = await splitForDiscord(
+					host.people,
+					news,
+					(uids) => this.room.phones(uids),
+				);
+				if (later.length > 0) {
+					host.late = withLate(host.late, later);
+				}
+				await this.discord.post(posts, await this.room.discord());
 			}
 		} catch (error) {
 			// (It's all in the game too.)

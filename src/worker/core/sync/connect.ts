@@ -971,7 +971,13 @@ const liveGameIsOn = () => {
 	);
 };
 const syncLiveHold = () => {
-	liveHoldLease?.sync(PUSH_HOLD_ON && inALiveGame(), liveGameIsOn());
+	const f = followedBroadcast;
+	liveHoldLease?.sync(
+		PUSH_HOLD_ON && inALiveGame(),
+		liveGameIsOn(),
+		local.liveSimGid ??
+			(f && !f.over ? f.gid : [...liveResultWait.awaitedGids()][0]),
+	);
 };
 
 // Whether any of these games is being played live on a screen in the room, for
@@ -4268,8 +4274,8 @@ const doConnectSharedLeague = async ({
 	void roomClockCheck.connected();
 	engine.lateNotices.look();
 	liveHoldLease = createLiveHoldLease({
-		write: (held, fresh) =>
-			transport.setLiveHold?.(held, fresh, g.get("userTid")) ??
+		write: (held, fresh, gid) =>
+			transport.setLiveHold?.(held, fresh, g.get("userTid"), gid) ??
 			Promise.resolve(undefined),
 	});
 	autoPlayUnsub = transport.subscribeAutoPlay?.((autoPlay) => {

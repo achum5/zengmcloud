@@ -46,7 +46,7 @@ import {
 	type AdvanceClaimDoc,
 } from "./advanceClaimPolicy.ts";
 import { roomNow } from "../../../common/roomClock.ts";
-import { LIVE_HOLD_LEASE_MS } from "./liveHoldLease.ts";
+import { LIVE_HOLD_LEASE_MS, LIVE_HOLD_MOST_MS } from "./liveHoldLease.ts";
 import { claimBeatWatch } from "./claimBeat.ts";
 import type { ClaimBeatTarget } from "../../../common/stepBeat.ts";
 import {
@@ -737,6 +737,11 @@ export class FirebaseTransport implements SyncTransport {
 				sid: data.sid,
 				phone: typeof data.fcmToken === "string",
 				holdingTid: data.gameHoldTid,
+				holdingGid:
+					data.gameHoldSince instanceof Timestamp &&
+					roomNow() - data.gameHoldSince.toMillis() < LIVE_HOLD_MOST_MS
+						? data.gameHoldGid
+						: undefined,
 				// In the middle of a live game: its pushes wait for the end of it
 				// (setLiveHold).
 				holding:
@@ -752,7 +757,8 @@ export class FirebaseTransport implements SyncTransport {
 	// touching updatedAt, which says when the push registration was made.
 	// (And the team it's on: a device that takes no notifications says so
 	// nowhere else.)
-	async setLiveHold(held: boolean, fresh = false, tid?: number) {
+	// (The game too: what the league's Discord gets of it waits.)
+	async setLiveHold(held: boolean, fresh = false, tid?: number, gid?: number) {
 		await putDoc(
 			doc(this.db, "leagues", this.code, "members", this.clientId),
 			{
@@ -760,6 +766,7 @@ export class FirebaseTransport implements SyncTransport {
 				gameHoldAt: serverTimestamp(),
 				...(held && fresh ? { gameHoldSince: serverTimestamp() } : {}),
 				...(held && tid !== undefined ? { gameHoldTid: tid } : {}),
+				...(held ? { gameHoldGid: gid ?? null } : {}),
 			},
 			{ merge: true },
 		);
