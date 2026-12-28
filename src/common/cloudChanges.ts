@@ -16,6 +16,81 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2429,
+		date: "2026-12-28",
+		text: "NBA shorts from past seasons match the real ones in 3D games too: every team from 2017-18 on, front, back and both sides, plus the older Warriors, Lakers, Grizzlies, Rockets, Raptors, Jazz and Hornets pairs. The rest of the older seasons follow.",
+	},
+	{
+		n: 2428,
+		date: "2026-12-28",
+		text: "Discord waits for live games too. While somebody is still watching a game, whatever gives it away is posted once it's over. The day's other scores go out right away.",
+	},
+	{
+		n: 2427,
+		date: "2026-12-28",
+		text: "NBA shorts in 3D games match the real ones. The Celtics have one stripe on each side instead of two, and all 30 teams were redone from photos of the front, back and sides, along with every earlier season that wore the same shorts.",
+	},
+	{
+		n: 2426,
+		date: "2026-12-28",
+		text: "A 3D game is the same on a phone as on a computer again. Now and then a player stood a little off from where he was on the other one.",
+	},
+	{
+		n: 2425,
+		date: "2026-12-28",
+		text: "Notifications don't spoil the game you're watching live anymore. How your week went, the day's scores and other news of that game wait until it's over, on your phone too when you're watching on a computer.",
+	},
+	{
+		n: 2424,
+		date: "2026-12-28",
+		text: "Blocks in 3D games look like real blocks: the man who gets it comes in the way NBA shot blockers do, goes up in front of the shooter or beside him with one hand on the ball as it leaves his hand, and jumps only as high as it takes. Before, he often flew by and blocked it from behind the shooter's back.",
+	},
+	{
+		n: 2423,
+		date: "2026-12-28",
+		text: "Customize Player has no Auto for gear anymore. It shows what the player really has on, and you change any of it or press Random. Once you change something, his whole look is saved and stays that way. Only a new injury can add something, like a knee sleeve, unless you set that piece to None.",
+	},
+	{
+		n: 2422,
+		date: "2026-12-28",
+		text: "3D players with the ball move more like what their ratings say. A slow big man takes a drive at his own pace instead of flying down the lane, and quick guards get to top speed more often. Now and then somebody still surprises you.",
+	},
+	{
+		n: 2421,
+		date: "2026-12-28",
+		text: "3D shooters go straight up and land over their feet now. Since this afternoon everybody leaned back as he shot and came down with his feet out in front of him.",
+	},
+	{
+		n: 2420,
+		date: "2026-12-28",
+		text: "Made-up players are left-handed in 3D games as often as real NBA players are: about 9 in 100, instead of 10.",
+	},
+	{
+		n: 2419,
+		date: "2026-12-28",
+		text: "3D games: big men score inside the way big men do. They post up and back their man down, catch it near the lane and go in, or run to the rim for it, and far less often dribble it all the way up the floor to dunk. How often each comes depends on a player's ratings.",
+	},
+	{
+		n: 2418,
+		date: "2026-12-28",
+		text: "Real players shoot with their real hand in 3D games: lefties like James Harden, Jalen Brunson and De'Aaron Fox are lefties. New real players leagues have it from the start. For a league you already have, press Apply Real Shooting Hands at the top of League Settings.",
+	},
+	{
+		n: 2417,
+		date: "2026-12-28",
+		text: "3D players running with the ball, bringing it up the court above all, run with even steps now. Before, they took a long step and then a short one, over and over, like a limp, and their bodies bobbed up and down with it.",
+	},
+	{
+		n: 2416,
+		date: "2026-12-28",
+		text: "Plays opened in 3D from the play-by-play, the shot chart or a highlight now start before the shot instead of after it, and wait until you can see them. In Game Flow you can step to any play, watch it right there, or press Start here to open the 3D replay from that spot.",
+	},
+	{
+		n: 2415,
+		date: "2026-12-28",
+		text: 'Shared leagues: a device getting a result it missed is done with it much sooner, on a bad connection too, and never stays stuck on "still getting a result it missed". A sim tapped meanwhile waits for it and goes ahead.',
+	},
+	{
 		n: 2414,
 		date: "2026-12-28",
 		text: "3D ball handlers move like athletes too: on crossovers, drives, gathers and layups, and bringing the ball up or getting back on defense, players stand up out of their hunch, on straighter legs, with their arms swinging in time with their steps.",

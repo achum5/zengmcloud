@@ -2,15 +2,15 @@ import { assert, describe, test } from "vitest";
 import { isLefty, leftyByChance, leftyOf, withHands } from "./lefty.ts";
 
 describe("lefty", () => {
-	test("about one man in ten, the same men every time", () => {
+	test("as many as in the NBA, the same men every time", () => {
 		let lefties = 0;
-		for (let pid = 0; pid < 5000; pid++) {
+		for (let pid = 0; pid < 20000; pid++) {
 			if (isLefty(pid)) {
 				lefties += 1;
 			}
 			assert.strictEqual(isLefty(pid), leftyByChance(pid));
 		}
-		assert.closeTo(lefties / 5000, 0.1, 0.02);
+		assert.closeTo(lefties / 20000, 248 / 2790, 0.005);
 	});
 
 	test("his hand picked: that one, while the game is staged", () => {

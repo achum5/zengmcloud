@@ -16,14 +16,14 @@ import { landBetweenEdits } from "./editTurns.ts";
 import { setSyncEngine } from "./engineHolder.ts";
 import {
 	beginLiveSimNotificationHold,
-	releaseLiveSimNotifications,
+	endLiveSimNotificationHold,
 } from "./liveSimNotificationHold.ts";
 
 // A minimal stand-in for the connected SyncEngine, recording what afterAction
 // fans out to it.
 const makeEngine = () => {
 	const published: { label: string; count: number }[] = [];
-	const notifications: { title: string; body: string }[] = [];
+	const notifications: { title: string; body: string; gids?: number[] }[] = [];
 	const engine = {
 		// Notifications now ride INTO the engine with the changeset (third
 		// argument) instead of being published behind it - the engine holds them
@@ -71,7 +71,7 @@ describe("afterAction silent publishing", () => {
 		setSyncEngine(undefined);
 		setAfterActionHook(undefined);
 		// Never let one test's hold leak into the next.
-		releaseLiveSimNotifications();
+		endLiveSimNotificationHold();
 		resetSingleGameSims();
 	});
 
@@ -285,7 +285,8 @@ describe("afterAction silent publishing", () => {
 	// rather than delaying it, and the silent window closes seconds in (when the
 	// sim finishes COMPUTING), long before the playback ends. So nothing re-fired
 	// it. A playoff run watched game by game told the room nothing.
-	test("a live sim's push is held during playback, then sent", async () => {
+	// (The engine keeps it in the room till then: lateNotices.test.ts.)
+	test("a live sim's push goes up with its game, saying which it waits for", async () => {
 		const { engine, published, notifications } = makeEngine();
 		setSyncEngine(engine as any);
 
@@ -294,18 +295,11 @@ describe("afterAction silent publishing", () => {
 		await afterAction("actions", "liveGame");
 
 		assert.strictEqual(published.length, 1, "the game still syncs immediately");
-		assert.strictEqual(
-			notifications.length,
-			0,
-			"but nothing is pushed while the watcher is still watching",
-		);
-
-		// onLiveSimOver releases them.
-		const held = releaseLiveSimNotifications();
-		assert.ok(
-			held.length >= 1,
-			"the push must have been HELD, not dropped - this is the whole bug",
-		);
+		assert.isNotEmpty(notifications);
+		for (const { gids } of notifications) {
+			assert.isNotEmpty(gids);
+		}
+		endLiveSimNotificationHold();
 	});
 
 	test("'Sim one game' stays silent outright - it has no playback to wait for", async () => {
@@ -318,11 +312,6 @@ describe("afterAction silent publishing", () => {
 
 		assert.strictEqual(published.length, 1);
 		assert.strictEqual(notifications.length, 0);
-		assert.strictEqual(
-			releaseLiveSimNotifications().length,
-			0,
-			"and nothing is queued up to fire later either",
-		);
 	});
 
 	// The label the engine sees decides whether a lost race means "rebase" or

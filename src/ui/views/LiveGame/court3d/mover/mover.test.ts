@@ -376,7 +376,17 @@ describe("a man moving by himself", () => {
 		setNet(stood({ handles: true }));
 		let held = 0;
 		let dribbled = 0;
-		for (let i = 0; i < 480; i++) {
+		let ran = 0;
+		// (Quick on his dribble all of this long either side: well into a run.)
+		const running = (pid: number, t: number) =>
+			[-400, -200, 0, 200].every((d) => {
+				const a = evalPlayer(tl, pid, t + d);
+				const b = evalPlayer(tl, pid, t + d + 200);
+				return (
+					a.dribble !== undefined && Math.hypot(b.x - a.x, b.y - a.y) > 9 * 0.2
+				);
+			});
+		for (let i = 0; i < 960; i++) {
 			const t = from + i * 50;
 			const on = pids.filter((pid) => shownAt(tl, pid, t));
 			for (const bit of selvesAhead(tl, on, t, i === 0)) {
@@ -385,6 +395,11 @@ describe("a man moving by himself", () => {
 			inOnePicture(() => {
 				for (const pid of on) {
 					const st = evalPlayer(tl, pid, t);
+					// (On the run with it he is the game's own man: his steps even.)
+					if (st.dribble !== undefined && running(pid, t)) {
+						ran += 1;
+						assert.isUndefined(st.moved);
+					}
 					if (st.moved?.hands) {
 						held += st.holding ? 1 : 0;
 						dribbled += st.dribble === undefined ? 0 : 1;
@@ -396,6 +411,7 @@ describe("a man moving by himself", () => {
 		setNet(undefined);
 		assert.isAbove(held, 5);
 		assert.isAbove(dribbled, 10);
+		assert.isAbove(ran, 10);
 	});
 
 	test("taught to catch and throw, he does both himself, and a board, and the ball is between his own hands", () => {

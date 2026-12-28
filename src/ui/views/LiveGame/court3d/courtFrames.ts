@@ -1101,6 +1101,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	};
 	// (Its picture up out of black, told the page: see onShown.)
 	let saidShown = false;
+	// (A clip's play itself seen: its first picture up, out of black.)
+	let clipSeen = false;
 	// (Then settled, told the page: see SETTLED_ON_TIME.)
 	let saidSettled = false;
 	let upAt = 0;
@@ -1971,13 +1973,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// is. A clip's play, the warm-ups, a scene: begun as the picture comes
 		// up on them, not a second or more into them. (Not playing along with
 		// another device's picture, whose time is kept - see follow.ts -, nor
-		// out of sight, a game going on with nobody looking.) Nor while the
-		// lead-in before the arena is still on over it (see leadInFront.ts):
-		// on from the moment its doors open.
+		// out of sight, a game going on with nobody looking. A clip begins when
+		// it is seen, though: opened below the foot of the page, it was over
+		// before it was scrolled to.) Nor while the lead-in before the arena is
+		// still on over it (see leadInFront.ts): on from the moment its doors
+		// open.
 		if (
 			!pc.along &&
 			!pc.follower &&
 			(pc.cover ||
+				(p.clip && !clipSeen) ||
 				(gpu && warming && draw && (!p.authored || onCard(p.authored))))
 		) {
 			s.last = now;
@@ -3301,6 +3306,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 							`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making}${arena && arena !== making ? `, ${arena}` : ""} still being made)` : ""}`,
 						);
 					}
+				}
+				if (!warming && !staging && !warm) {
+					clipSeen = true;
 				}
 				if (!warming && !saidShown) {
 					saidShown = true;

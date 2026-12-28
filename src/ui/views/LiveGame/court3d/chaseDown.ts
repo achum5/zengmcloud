@@ -164,8 +164,8 @@ const blocksIn = (tl: CourtTimeline, from: number): Block[] => {
 
 // From P going V to Q going W in s seconds: where he is at each of its ticks,
 // the fastest he goes and the hardest he changes it.
-type Way = { at: (t: number) => Pt; fast: number; hard: number };
-const wayTo = (P: Pt, V: Pt, Q: Pt, W: Pt, s: number): Way => {
+export type Way = { at: (t: number) => Pt; fast: number; hard: number };
+export const wayTo = (P: Pt, V: Pt, Q: Pt, W: Pt, s: number): Way => {
 	const c = (p: number, v: number, q: number, w: number) => {
 		const d = q - p;
 		return [

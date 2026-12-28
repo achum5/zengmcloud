@@ -7,7 +7,13 @@ import { idb } from "../src/worker/db/index.ts";
 import { g } from "../src/worker/util/index.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
 import { openCopy, packCopy } from "./league.ts";
-import { asOne, longText, type Notice } from "./news.ts";
+import {
+	asOne,
+	longText,
+	type Notice,
+	sendToPhones,
+	splitForDiscord,
+} from "./news.ts";
 import {
 	conditions,
 	first,
@@ -268,6 +274,89 @@ test("a GM hears who their board got them while they were away", async () => {
 	);
 	assert(!toldTo(2).some((title) => title.includes("You signed")));
 }, 60_000);
+
+test("news of games waits for a game watched on another of their devices, and nothing else does", async () => {
+	const people = peopleOn(GMS);
+	for (const { devices } of people.list) {
+		devices[0]!.phone = true;
+	}
+	// (It takes no notifications.)
+	people.list
+		.find(({ team }) => team?.tid === 1)!
+		.devices.push({ uid: "computer" });
+	const inGame = new Set(["computer"]);
+	const tell = (news: Notice[]) =>
+		sendToPhones(people, news, {
+			phones: async (uids) =>
+				Object.fromEntries(
+					uids.map((uid) => [
+						uid,
+						{
+							push: devices.find((_, tid) => uid === `gm${tid}`)?.push,
+							inGame: inGame.has(uid),
+						},
+					]),
+				),
+			ownerKey: "",
+			site: "https://example.com",
+			send: async ({ title }) => {
+				told.push(title);
+				return "sent";
+			},
+		});
+	let told: string[] = [];
+	const week: Notice = {
+		title: "Your week: 3-1",
+		body: "",
+		targetTids: [1],
+		gids: [7],
+	};
+	const { later } = await tell([
+		week,
+		{ title: "Trade offer", body: "", targetTids: [1] },
+	]);
+	assert.deepEqual(told, ["Trade offer"]);
+	assert.deepEqual(
+		later.map(({ title, uids }) => ({ title, uids })),
+		[{ title: "Your week: 3-1", uids: ["gm1"] }],
+	);
+
+	// Everybody else hears at once.
+	told = [];
+	assert.deepEqual((await tell([{ ...week, targetTids: [2] }])).later, []);
+	assert.deepEqual(told, ["Your week: 3-1"]);
+
+	// And they do once the game is over.
+	told = [];
+	inGame.clear();
+	assert.deepEqual((await tell(later)).later, []);
+	assert.deepEqual(told, ["Your week: 3-1"]);
+});
+
+test("Discord waits for the game somebody is still watching, and has the others", async () => {
+	const rows = [7, 8].map((gid) => ({ gids: [gid], text: `Score ${gid}` }));
+	const scores: Notice = {
+		title: "Scores",
+		body: "",
+		targetTids: [],
+		gids: [7, 8],
+		rows,
+		post: { title: "Scores", text: "Score 7\nScore 8" },
+	};
+	const trade: Notice = { title: "Trade", body: "", targetTids: null };
+	const split = (news: Notice[], gid?: number) =>
+		splitForDiscord(peopleOn(GMS), news, async (uids) => ({
+			[uids[0]!]: { inGame: gid !== undefined, gid },
+		}));
+	const texts = (news: readonly Notice[]) =>
+		news.map(({ title, post }) => (post && post.text) || title);
+	const { posts, later } = await split([scores, trade], 7);
+	assert.deepEqual(texts(posts), ["Score 8", "Trade"]);
+	assert.deepEqual(texts(later), ["Score 7"]);
+	assert(later[0]!.notBefore! > Date.now());
+	assert.deepEqual(texts((await split(later, 7)).later), ["Score 7"]);
+	assert.deepEqual(texts((await split(later)).posts), ["Score 7"]);
+});
 
 test("one that is in the middle of a game hears later, and one that is gone never again", async () => {
 	const room = await roomAt(atReSigning);

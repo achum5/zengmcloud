@@ -17,6 +17,7 @@ import { last, orderBy, range } from "../../common/utils.ts";
 import { player, realRosters, team } from "../core/index.ts";
 import getRealTeamPlayerData from "../core/league/create/getRealTeamPlayerData.ts";
 import { applyRealPlayerPhotos } from "../core/league/processPlayerNewLeague.ts";
+import { putRealHand } from "../core/league/realHand.ts";
 import oldAbbrevTo2020BBGMAbbrev from "../core/realRosters/oldAbbrevTo2020BBGMAbbrev.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers, local, toUI } from "../util/index.ts";
@@ -457,6 +458,7 @@ const finalize = async (param: unknown, conditions: Conditions) => {
 
 		for (const p of playersToAdd) {
 			applyRealPlayerPhotos(realPlayerPhotos, p);
+			putRealHand(p);
 		}
 		await idb.cache.players.putAll(playersToAdd);
 		await team.rosterAutoSort(g.get("userTid"), false);

@@ -8,10 +8,12 @@ import { helpers } from "../../../common/helpers.ts";
 import { g } from "../../util/index.ts";
 import { clockGamesLiveTill } from "../../util/clockGames.ts";
 import { getPhaseShown } from "../../util/liveGameGate.ts";
+import { liveSpoilerGids } from "../../util/liveSpoilers.ts";
 import { idb } from "../../db/index.ts";
 import getOrder from "../draft/getOrder.ts";
 import type { Game, GameAttributesLeague } from "../../../common/types.ts";
 import type { Changeset } from "./changeset.ts";
+import { type GameRow, postOfRows } from "./gameRows.ts";
 import { championPosts, eventPosts } from "./leaguePosts.ts";
 import { draftHeld, isServed } from "./draftNight.ts";
 import { faBoardNews } from "./faBoardNews.ts";
@@ -99,9 +101,14 @@ export type SyncNotification = {
 	// under this id, which the rules let be created once and never rewritten,
 	// so the room sends one copy - the first device's.
 	onceId?: string;
-	// News of a game still being played out by the league's clock: when that
-	// is over, by the room's time (roomClock.ts). Till then it waits
-	// (lateNotices.ts).
+	// The games it's news of, or gives away: it waits for every one of them to
+	// be over, wherever it's being played live (lateNotices.ts).
+	gids?: number[];
+	// Its post, a row to a game: those that are over needn't wait for the rest
+	// (gameRows.ts).
+	rows?: GameRow[];
+	// Where that's by the league's clock: when, by the room's time
+	// (roomClock.ts).
 	notBefore?: number;
 	// What the league's Discord channel gets for it. Without one, what goes to
 	// everybody goes there as it is, and what's for some GMs only doesn't (nor
@@ -360,17 +367,15 @@ const buildPhaseChangeNotifications = async (
 
 	// (Every device shows the phase before for as long as a game of it is
 	// live: see liveGameGate.ts.)
-	const liveTill = clockGamesLiveTill();
-	const notBefore =
-		liveTill !== undefined && (await getPhaseShown()) !== phase
-			? liveTill
-			: undefined;
+	const early = (await getPhaseShown()) !== phase;
+	const notBefore = early ? clockGamesLiveTill() : undefined;
 	return [
 		{
 			title,
 			body,
 			targetTids: null,
 			path,
+			...(early ? { gids: [...liveSpoilerGids()] } : {}),
 			...(notBefore === undefined ? {} : { notBefore }),
 		},
 	];
@@ -586,7 +591,8 @@ const MAX_DETAILED_GAMES = 3;
 const playoffSeriesScores = (
 	playoffSeries: { currentRound: number; series: any[][] },
 	teamById: Map<number, { abbrev?: string }>,
-): string | undefined => {
+	games: readonly Game[],
+): { text: string; rows?: GameRow[] } | undefined => {
 	const round = playoffSeries.series[playoffSeries.currentRound];
 	if (!round || round.length === 0) {
 		return undefined;
@@ -595,7 +601,8 @@ const playoffSeriesScores = (
 	const abbrevOf = (t: { tid: number; abbrev?: string }): string =>
 		t.abbrev ?? teamById.get(t.tid)?.abbrev ?? "???";
 
-	const lines: string[] = [];
+	const rows: GameRow[] = [];
+	let told = 0;
 	for (const matchup of round) {
 		const { home, away } = matchup;
 		if (!away) {
@@ -604,10 +611,24 @@ const playoffSeriesScores = (
 		}
 		// Leader first for quick scanning; tie keeps home first.
 		const [a, b] = home.won >= away.won ? [home, away] : [away, home];
-		lines.push(`${abbrevOf(a)} ${a.won}-${b.won} ${abbrevOf(b)}`);
+		const tids = [a.tid, b.tid];
+		const its = games.filter(
+			({ won, lost }) => tids.includes(won.tid) && tids.includes(lost.tid),
+		);
+		told += its.length;
+		rows.push({
+			gids: its.map(({ gid }) => gid),
+			text: `${abbrevOf(a)} ${a.won}-${b.won} ${abbrevOf(b)}`,
+		});
 	}
-
-	return lines.length > 0 ? lines.join("\n") : undefined;
+	if (rows.length === 0) {
+		return undefined;
+	}
+	return {
+		text: postOfRows("", rows).text,
+		// (Past the round these were in, who is in the next one is news of any.)
+		...(told === games.length ? { rows } : {}),
+	};
 };
 
 // The completed games from this sim as a simple scoreboard, winner first, e.g.
@@ -1011,9 +1032,9 @@ const teamNews = async (tid: number, teamGames: Game[]) => {
 	}
 };
 
-const weekNews = async (tids: number[], latest: Game, dayGames: Game[]) => {
+const weekNews = async (tids: number[], latest: Game) => {
 	try {
-		return await weekNotices(tids, latest, dayGames);
+		return await weekNotices(tids, latest);
 	} catch (error) {
 		console.error("Week notifications failed", error);
 		return [];
@@ -1197,18 +1218,19 @@ const buildSimNotifications = async (
 				);
 			}
 		} else if (playoffSeries) {
-			const seriesBody = playoffSeriesScores(playoffSeries, teamById);
-			if (seriesBody) {
+			const series = playoffSeriesScores(playoffSeries, teamById, games);
+			if (series) {
 				notifications.push(
 					waitingFor(
 						{
 							title: withDate(gamesDateLabel(games), "Playoff scores"),
-							body: seriesBody,
+							body: series.text,
 							targetTids: null,
 							path: "playoffs",
+							...(series.rows ? { rows: series.rows } : {}),
 							post: {
 								title: withDate(gamesDateLabel(games), "Playoff scores"),
-								text: seriesBody,
+								text: series.text,
 							},
 						},
 						games,
@@ -1475,7 +1497,7 @@ const buildSimNotifications = async (
 	if (slateTeams.over) {
 		const latest = games.find((game) => game.day === slateDay);
 		if (latest) {
-			notifications.push(...(await weekNews(newsTids, latest, games)));
+			notifications.push(...(await weekNews(newsTids, latest)));
 		}
 	}
 
@@ -1512,36 +1534,31 @@ const scoreboards = (
 	const byDay = Map.groupBy(games, (game) => gamesDateLabel([game]));
 	// (After a long sim, its last week's.)
 	return [...byDay].slice(-7).map(([label, dayGames]) => {
-		const scores = [...dayGames]
+		const rows = [...dayGames]
 			.sort(
 				(a, b) => Number(isFriends(b)) - Number(isFriends(a)) || a.gid - b.gid,
 			)
-			.map(
-				(game) =>
-					`${nameOf(game.won.tid)} ${game.won.pts} ${scoreSeparator(game)} ${nameOf(game.lost.tid)} ${game.lost.pts}`,
-			);
-		const nights = dayGames.flatMap((game) =>
-			game.teams.flatMap((t) =>
-				topScorers(t.players, 1).map((p) => ({ p, tid: t.tid })),
-			),
+			.map((game) => ({
+				gids: [game.gid],
+				text: `${nameOf(game.won.tid)} ${game.won.pts} ${scoreSeparator(game)} ${nameOf(game.lost.tid)} ${game.lost.pts}`,
+				best: game.teams.flatMap((t) =>
+					topScorers(t.players, 1).flatMap((p) => {
+						const line = statLine(p);
+						return line
+							? {
+									score: helpers.gameScore(p),
+									line: `${teamById.get(t.tid)?.abbrev ?? ""} ${line}`.trim(),
+								}
+							: [];
+					}),
+				),
+			}));
+		const post = postOfRows(
+			label === undefined ? "Scores" : `${label} scores`,
+			rows,
 		);
-		const best = nights
-			.sort((a, b) => helpers.gameScore(b.p) - helpers.gameScore(a.p))
-			.slice(0, 3)
-			.flatMap(({ p, tid }) => {
-				const line = statLine(p);
-				return line ? `${teamById.get(tid)?.abbrev ?? ""} ${line}`.trim() : [];
-			});
-		const title = label === undefined ? "Scores" : `${label} scores`;
-		const text = scores.join("\n");
-		const body = ["Best games:", ...best].join("\n");
 		return waitingFor(
-			{
-				title,
-				body: text,
-				targetTids: [],
-				post: { title, text, ...(best.length > 0 ? { body } : {}) },
-			},
+			{ title: post.title, body: post.text, targetTids: [], post, rows },
 			dayGames,
 		);
 	});
@@ -2217,7 +2234,7 @@ export const buildNotifications = async (
 					news,
 					opts.told,
 				)),
-				...championPosts(changeset, opts.told),
+				...(await championPosts(changeset, opts.told)),
 			]
 		: [];
 

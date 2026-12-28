@@ -1,19 +1,24 @@
 // A PLAYER'S OWN GEAR, AS SOMEONE SET IT (Customize Player, Gear).
 //
-// The 3D game dresses every player in gear of his own, worked out the same
-// way on every device from who he is (see court3d figure.ts gearFor), and
-// never saved. Only what a user picks is saved, here: each piece set wins
-// over the automatic one, and a piece left out stays automatic - following
-// the era and his team. A piece set to null is none at all.
+// Every player has gear of his own from the start, worked out the same way
+// on every device from who he is and the season (see court3d figure.ts
+// gearFor), and not saved. Once somebody changes any of it, all he has on is
+// saved, here (`whole`), and stays as it is: a piece left out he doesn't
+// wear, but for an injury; one set to null he never does. (Saved before
+// `whole`: the pieces picked alone, each over his own; one left out his own.)
+//
+// What goes with the uniform still goes with it: the color of a piece that
+// has none of its own, his socks' color and stripes, his team's shoes.
 //
 // Colors are kept as roles - his team's three colors, black, white - so they
 // follow him to a new team and onto any uniform; or a color of its own. A
-// piece with no color is in the color of his gear that night: his team's,
-// as the automatic gear would have it.
+// piece with no color is in the color of his gear that night, to go with the
+// uniform.
 //
 // Each game's replay keeps the gear of that night (see ReplayLooks), so an
 // edit never changes a game already played.
 
+import type { Hurt } from "./hurtGear.ts";
 import type { JerseySkinIds } from "./types.ts";
 
 export const GEAR_ROLES = [
@@ -25,6 +30,7 @@ export const GEAR_ROLES = [
 ] as const;
 export type GearRole = (typeof GEAR_ROLES)[number];
 export type GearColor = GearRole | `#${string}`;
+export const UNIFORM = "uniform";
 
 // How far down tights come: to his ankle, the middle of his calf, just
 // under his knee - or compression shorts, a little of them showing under his
@@ -49,6 +55,8 @@ export const MASK_KINDS = ["clear", "black"] as const;
 export type MaskKind = (typeof MASK_KINDS)[number];
 
 export type PlayerGear = {
+	// All he has on, not a few pieces of it (see above).
+	whole?: true;
 	// A sleeve on his shooting arm (whichever hand he shoots with), the other
 	// arm, or both: wrist to biceps, wrist to elbow, or elbow to shoulder.
 	sleeve?: {
@@ -75,8 +83,9 @@ export type PlayerGear = {
 	sockStripes?: SockStripes | null;
 	// A sleeve on a calf, knee to ankle.
 	calf?: { legs: GearSide; color?: GearColor } | null;
-	// A T-shirt under his jersey, its sleeves showing.
-	tee?: GearColor | null;
+	// A T-shirt under his jersey, its sleeves showing (UNIFORM: the color his
+	// gear is that night).
+	tee?: GearColor | typeof UNIFORM | null;
 	// His shoes - and a second pair for the road, if he has one (`shoe` then
 	// worn at home only) - and their cut.
 	shoe?: GearShoe;
@@ -126,7 +135,7 @@ export type BrandedPiece = (typeof BRANDED_PIECES)[number];
 export const HANDS = ["R", "L"] as const;
 export type Hand = (typeof HANDS)[number];
 
-// The pieces picked for him, his hand left out: what a reset to Auto takes
+// The pieces saved for him, his hand left out: what Team Gear's reset takes
 // away and Copy from copies (his hand stays his own).
 export const piecesOf = (
 	gear: PlayerGear | undefined,
@@ -170,7 +179,7 @@ export type GearShoe = {
 	art?: string;
 };
 
-// (The same black and white the automatic gear wears.)
+// (The same black and white as in the gear worked out for him.)
 export const GEAR_BLACK = "#1b1b20";
 export const GEAR_WHITE = "#f4f1ea";
 
@@ -230,6 +239,9 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 		return undefined;
 	}
 	const out: PlayerGear = {};
+	if (raw.whole === true) {
+		out.whole = true;
+	}
 
 	if (raw.sleeve === null) {
 		out.sleeve = null;
@@ -287,7 +299,7 @@ export const cleanPlayerGear = (raw: unknown): PlayerGear | undefined => {
 	if (raw.tee === null) {
 		out.tee = null;
 	} else {
-		const tee = colorOf(raw.tee);
+		const tee = raw.tee === UNIFORM ? UNIFORM : colorOf(raw.tee);
 		if (tee) {
 			out.tee = tee;
 		}
@@ -415,6 +427,19 @@ export type GearTeam = {
 export type GearSeason = {
 	team?: GearTeam;
 	jerseyNumber?: string;
+	realShoe?: string;
+	realGear?: PlayerGear;
+	// What he had been hurt lately.
+	hurt?: Hurt[];
+};
+
+// A player whose gear can be copied: it, and - not all of it saved - what the
+// rest of it is worked out from.
+export type GearFrom = {
+	pid: number;
+	name: string;
+	gear: PlayerGear;
+	age?: number;
 	realShoe?: string;
 	realGear?: PlayerGear;
 };

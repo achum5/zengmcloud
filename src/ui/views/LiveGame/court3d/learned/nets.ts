@@ -176,7 +176,7 @@ export type Settings = {
 	// unsaid, 0 off.)
 	jumpHold?: number;
 	// (The rim shooter's own touch caught as far out as NBA ones caught
-	// theirs - rimCatch.ts OWN_CATCH_RANK; on if unsaid, 0 off. With it, a
+	// theirs - rimCatch.ts ownCatchFar; on if unsaid, 0 off. With it, a
 	// man nearer his spot than the nearest NBA one keeps his own nearness
 	// - engine.ts rankOf - not sent back out to theirs.)
 	ownCatch?: number;
@@ -480,6 +480,12 @@ export type Settings = {
 	takesIn?: number;
 	helpStepW?: number;
 	driveStepW?: number;
+	// (How much of his own way in, by what he can do, a man on his way to his
+	// shot is put to: limits.ts. 0 off.)
+	wayW?: number;
+	// (And how much quicker or slower than most he steps with it. 0 off.)
+	quickU?: number;
+	quickAt?: number;
 	// (How many times as often as passScreen.ts has it a ball screen comes with
 	// a pass, settled as it is thrown - 1 if unsaid, 0 none.)
 	passScreen?: number;

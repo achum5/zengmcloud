@@ -15,6 +15,7 @@ import { parseDraftTime } from "../src/common/draftTimes.ts";
 import { isSchoolTid } from "../src/common/college.ts";
 import { waitedForTids } from "../src/worker/core/sync/absentGms.ts";
 import {
+	channelPost,
 	createDiscordPoster,
 	DiscordError,
 	askDiscord,
@@ -30,6 +31,7 @@ import {
 	stepInFront,
 } from "../src/worker/core/sync/draftReady.ts";
 import { draftStartsBy } from "../src/worker/core/sync/draftNight.ts";
+import { splitPost } from "../src/worker/core/sync/gameRows.ts";
 import { alertsOf } from "../src/worker/core/sync/gmAlerts.ts";
 import { leagueBoards } from "../src/worker/core/sync/leaguePosts.ts";
 import { isTurnPast } from "../src/worker/core/sync/newsNotices.ts";
@@ -95,8 +97,8 @@ export const nextLate = (late: readonly Notice[] = []) =>
 // -------------------------------------------------------------------- PHONES
 
 // What is known of a device: what its notifications go by, and whether it's in
-// the middle of a game right now.
-export type Phone = { push?: PhonePush; inGame: boolean };
+// the middle of a game right now, and which.
+export type Phone = { push?: PhonePush; inGame: boolean; gid?: number };
 
 const MOST_TOGETHER = 8;
 const IN_FULL = 3;
@@ -176,7 +178,8 @@ export const phonesFor = (
 const IN_GAME_MS = 5 * MINUTE_MS;
 
 // Sent to all of them at once. What comes back is for those in the middle of a
-// game, later, and the devices that take none any more.
+// game, later (on another of their devices: only what's news of games), and the
+// devices that take none any more.
 export const sendToPhones = async (
 	people: People,
 	news: readonly Notice[],
@@ -199,18 +202,38 @@ export const sendToPhones = async (
 	);
 	const later: Notice[] = [];
 	const gone: string[] = [];
-	const known = byUid.size > 0 ? await phones([...byUid.keys()]) : {};
+	// (With the other devices of whoever is told of a game: they can be watching
+	// it on one that takes no notifications.)
+	const devicesOf = new Map<string, string[]>();
+	for (const { devices } of people.list) {
+		const uids = devices.flatMap(({ uid }) => uid ?? []);
+		for (const uid of uids) {
+			if (byUid.get(uid)?.some(({ gids }) => gids)) {
+				devicesOf.set(uid, uids);
+			}
+		}
+	}
+	const known =
+		byUid.size > 0
+			? await phones([
+					...new Set([...byUid.keys(), ...[...devicesOf.values()].flat()]),
+				])
+			: {};
 	let sent = 0;
 	await Promise.all(
-		[...byUid].map(async ([uid, its]) => {
+		[...byUid].map(async ([uid, all]) => {
 			const phone = known[uid];
 			if (!phone?.push) {
 				gone.push(uid);
 				return;
 			}
-			if (phone.inGame) {
+			const elsewhere = devicesOf.get(uid)?.some((id) => known[id]?.inGame);
+			const { waits = [], its = [] } = Object.groupBy(all, ({ gids }) =>
+				phone.inGame || (gids && elsewhere) ? "waits" : "its",
+			);
+			if (waits.length > 0) {
 				later.push(
-					...its.map(({ post: _, targetTids, ...notice }) => ({
+					...waits.map(({ post: _, targetTids, ...notice }) => ({
 						...notice,
 						targetTids: targetTids ?? (_ ? (_.teams ?? []) : []),
 						notBefore: now + IN_GAME_MS,
@@ -218,6 +241,8 @@ export const sendToPhones = async (
 						post: false as const,
 					})),
 				);
+			}
+			if (its.length === 0) {
 				return;
 			}
 			const tills = its.flatMap(({ till }) => till ?? []);
@@ -241,6 +266,43 @@ export const sendToPhones = async (
 };
 
 // ------------------------------------------------------------------- DISCORD
+
+// Everybody reads it: what gives a game away that anybody is still watching
+// waits till they're done.
+export const splitForDiscord = async (
+	people: People,
+	news: readonly Notice[],
+	phones: (uids: string[]) => Promise<Record<string, Phone>>,
+) => {
+	const uids = people.list.flatMap(({ devices }) =>
+		devices.flatMap(({ uid }) => uid ?? []),
+	);
+	if (
+		uids.length === 0 ||
+		!news.some((notice) => notice.gids && channelPost(notice))
+	) {
+		return { posts: [...news], later: [] };
+	}
+	const watched = new Set(
+		Object.values(await phones(uids)).map(({ gid }) => gid),
+	);
+	const posts: SyncNotification[] = [];
+	const later: Notice[] = [];
+	for (const notice of news) {
+		if (!notice.gids?.some((gid) => watched.has(gid))) {
+			posts.push(notice);
+			continue;
+		}
+		const split = splitPost(notice, (gid) => watched.has(gid));
+		if (split.now) {
+			posts.push(split.now);
+		}
+		for (const part of split.later) {
+			later.push({ ...part, notBefore: Date.now() + IN_GAME_MS });
+		}
+	}
+	return { posts, later };
+};
 
 // The league's Discord, posted to beside whatever else goes on: what a post
 // needs of the league is taken from it as it's given.

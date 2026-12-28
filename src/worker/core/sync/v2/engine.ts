@@ -629,6 +629,8 @@ export class SyncEngineV2 {
 	private publishTimeoutMs: number;
 	private partLimit: number;
 	private pieceLimits: PieceLimits;
+	private isLiveInRoom: (gids: readonly number[]) => boolean;
+	private isPlayingLive: () => boolean;
 	private onNotification:
 		| ((notification: SyncNotification) => (sent: boolean) => void)
 		| undefined;
@@ -676,6 +678,11 @@ export class SyncEngineV2 {
 			onNotification?: (
 				notification: SyncNotification,
 			) => (sent: boolean) => void;
+			// Whether any of these games is being played live on somebody's
+			// screen, here or in the room; and whether this device is in the
+			// middle of one.
+			isLiveInRoom?: (gids: readonly number[]) => boolean;
+			isPlayingLive?: () => boolean;
 			// Test hook: shrink the publish-attempt timeout.
 			publishTimeoutMs?: number;
 			// Test hooks: shrink the most one version carries, and one queued
@@ -696,6 +703,8 @@ export class SyncEngineV2 {
 		this.beforePublish = options.beforePublish;
 		this.onSimTakenBack = options.onSimTakenBack;
 		this.onNotification = options.onNotification;
+		this.isLiveInRoom = options.isLiveInRoom ?? (() => false);
+		this.isPlayingLive = options.isPlayingLive ?? (() => false);
 		this.publishTimeoutMs =
 			options.publishTimeoutMs ?? PUBLISH_ATTEMPT_TIMEOUT_MS;
 		this.partLimit = options.partLimit ?? PART_LIMIT;
@@ -1554,13 +1563,76 @@ export class SyncEngineV2 {
 	// for the end of it.
 	async readHoldingTids(): Promise<Set<number>> {
 		const tids = new Set<number>();
-		for (const { tid, holding } of (await this.transport.readMembers?.()) ??
-			[]) {
-			if (holding && typeof tid === "number") {
-				tids.add(tid);
+		for (const {
+			tid,
+			holding,
+			holdingTid = tid,
+		} of (await this.transport.readMembers?.()) ?? []) {
+			if (holding && typeof holdingTid === "number") {
+				tids.add(holdingTid);
 			}
 		}
 		return tids;
+	}
+
+	// The teams there are phones for, and of those, the ones whose GM is in the
+	// middle of a live game on another device. (That device's own are held for
+	// it: a team with no other has nothing to wait for.)
+	private async whoIsPlaying() {
+		// (A day's news is asked about one by one, and all at once.)
+		if (!this.playingRead || Date.now() - this.playingRead.at > 5000) {
+			this.playingRead = { at: Date.now(), who: this.readWhoIsPlaying() };
+		}
+		return this.playingRead.who;
+	}
+
+	private playingRead:
+		| { at: number; who: ReturnType<SyncEngineV2["readWhoIsPlaying"]> }
+		| undefined;
+
+	private async readWhoIsPlaying(): Promise<{
+		busy: Set<number>;
+		all: number[];
+		watched: Set<number>;
+	}> {
+		const watched = new Set<number>();
+		const busy = new Set<number>();
+		const all = new Set<number>();
+		const { clientId } = this.transport;
+		try {
+			const read = Promise.resolve(this.transport.readMembers?.() ?? []);
+			const members = (await withTimeout(read, MEMBERS_WAIT_MS)).map((member) =>
+				member.uid === clientId
+					? { ...member, holding: this.isPlayingLive() }
+					: member,
+			);
+			for (const { uid, tid, phone, holding, holdingGid } of members) {
+				// (This one's own: isLive.)
+				if (holding && uid !== clientId && typeof holdingGid === "number") {
+					watched.add(holdingGid);
+				}
+				if (!phone || typeof tid !== "number") {
+					continue;
+				}
+				all.add(tid);
+				if (
+					members.some(
+						(other) =>
+							other.uid !== uid &&
+							other.holding &&
+							(other.holdingTid ?? other.tid) === tid,
+					)
+				) {
+					busy.add(tid);
+				}
+			}
+		} catch (error) {
+			// (Told, then: nothing says that anybody is.)
+			syncDebugLog("v2:members-unread", { error: String(error) });
+			busy.clear();
+			watched.clear();
+		}
+		return { busy, all: [...all], watched };
 	}
 
 	async registerMember(member: SyncMember) {
@@ -1569,22 +1641,20 @@ export class SyncEngineV2 {
 	}
 
 	// False: one with the same onceId was already sent (see SyncNotification).
-	// One that waits for a game to be over is sent then (lateNotices.ts).
+	// One that would give a live game away is sent once that's over
+	// (lateNotices.ts).
 	async publishNotification(
 		notification: SyncNotification,
 	): Promise<boolean | undefined> {
-		const { notBefore, ...message } = notification;
-		if (notBefore !== undefined && notBefore > roomNow()) {
-			await this.lateNotices.hold({ ...message, notBefore });
-			return undefined;
-		}
-		return await this.sendNotification(message);
+		return await this.lateNotices.tell(notification);
 	}
 
 	readonly lateNotices = createLateNotices({
 		// (Read as it's asked: there's none yet as this is made.)
 		transport: () => this.transport,
 		send: (notification) => this.sendNotification(notification),
+		isLive: (gids) => this.isLiveInRoom(gids),
+		playing: () => this.whoIsPlaying(),
 	});
 
 	private async sendNotification(notification: SyncNotification) {
@@ -3672,6 +3742,15 @@ export class SyncEngineV2 {
 			changeset.changes.some(
 				({ store, type, id }) =>
 					store === "games" && type === "put" && gids.includes(id as number),
+			),
+		);
+	}
+
+	// Whether a change to any of these records (recordKey) is.
+	async isWaitingOn(records: ReadonlySet<string>): Promise<boolean> {
+		return (await this.pendingEntries()).some(({ changeset }) =>
+			changeset.changes.some(({ store, id }) =>
+				records.has(recordKey(store, id)),
 			),
 		);
 	}

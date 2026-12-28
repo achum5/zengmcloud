@@ -29,8 +29,7 @@ import {
 	stepsAt,
 } from "./inHand.ts";
 import type { Nets } from "./nets.ts";
-import { postOdds, postsOn } from "./postUp.ts";
-import { levelOf, type RatingKey } from "../ratings.ts";
+import { postOdds, postsHim } from "./postUp.ts";
 import { passAirMs } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 import type { Read } from "./reads.ts";
@@ -951,9 +950,8 @@ export const learnedFrames = (
 	}
 	// (Or where: the lane of a pass he jumps.)
 	const spot = win.lose?.on?.spot ? toE(win.lose.on.at) : undefined;
-	const level = (pid: number, keys: RatingKey[]) =>
-		levelOf(rated.get(pid), keys);
 	const holds = holdOf(win, n / 10, seed);
+	const his = rated.get(win.shooter);
 	const posts =
 		win.lose || win.ast !== undefined || holder === shooter
 			? 0
@@ -962,10 +960,12 @@ export const learnedFrames = (
 					shot?.anim ?? "",
 					Math.hypot(win.at.x - rimX(win.team), win.at.y - COURT_H / 2),
 					(holds?.go ?? n / 10) - 1,
-					postsOn(
-						level,
-						win.shooter,
-						pids.find((pid) => onWhom?.get(pid) === win.shooter),
+					win.made === true,
+					postsHim(
+						his,
+						rated.get(
+							pids.find((pid) => onWhom?.get(pid) === win.shooter) ?? -1,
+						),
 					),
 				);
 	// (Who comes down with the miss, one of his own.)
@@ -976,11 +976,15 @@ export const learnedFrames = (
 	const board = miss && idx.get(miss.r);
 	const result: LearnedResult = {
 		shooter,
+		...(typeof his?.hgt === "number" && typeof his.drb === "number"
+			? { rated: { hgt: his.hgt, drb: his.drb } }
+			: {}),
 		...(board !== undefined && men[board]!.off ? { board } : {}),
 		...(hash01(seed, 6607) < posts ? { post: true as const } : {}),
 		...(on !== undefined ? { on } : {}),
 		...(onTo !== shooter ? { onTo } : {}),
 		...(win.cut?.foul ? { onFoul: true as const } : {}),
+		...(win.cut && !win.cut.foul ? { onBlock: true as const } : {}),
 		...(spot ? { onAt: spot } : {}),
 		ast: ast >= 0 && men[ast]!.off ? ast : -1,
 		...(win.lose ? {} : { made: win.made }),

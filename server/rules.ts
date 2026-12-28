@@ -33,13 +33,16 @@ const ORDERS = `      // A room its league's server runs, from the moment that h
         let member = request.resource.data;
         return member.keys().hasOnly(['id', 'name', 'tid', 'sid', 'fcmToken',
             'updatedAt', 'seenAt', 'viewerAt', 'lastPingAt',
-            'gameHold', 'gameHoldAt', 'gameHoldSince'])
+            'gameHold', 'gameHoldAt', 'gameHoldSince', 'gameHoldTid',
+            'gameHoldGid'])
           && member.get('id', '') is string && member.get('id', '').size() < 20
           && member.get('name', '') is string && member.get('name', '').size() < 100
           && member.get('fcmToken', '') is string && member.get('fcmToken', '').size() < 1000
           && member.get('tid', 0) is int
           && (member.get('sid', null) == null || member.sid is int)
           && member.get('gameHold', false) is bool
+          && member.get('gameHoldTid', 0) is int
+          && (member.get('gameHoldGid', null) == null || member.gameHoldGid is int)
           && member.get('updatedAt', request.time) is timestamp
           && member.get('seenAt', request.time) is timestamp
           && member.get('viewerAt', request.time) is timestamp

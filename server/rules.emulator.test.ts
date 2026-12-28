@@ -291,7 +291,10 @@ describe.skipIf(!HOST)("the rules of a room with a server", () => {
 			lastPingAt: NOW,
 		};
 		assert.isTrue(await put(VIEWER, mine, said));
-		assert.isTrue(await put(VIEWER, mine, { ...said, gameHold: true }));
+		const held = { ...said, gameHold: true, gameHoldTid: 3 };
+		assert.isTrue(await put(VIEWER, mine, { ...held, gameHoldGid: 7 }));
+		assert.isTrue(await put(VIEWER, mine, { ...held, gameHoldGid: null }));
+		assert.isFalse(await put(VIEWER, mine, { ...held, gameHoldGid: "x" }));
 		for (const more of [
 			{ name: "x".repeat(100) },
 			{ name: 3 },

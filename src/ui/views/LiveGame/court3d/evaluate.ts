@@ -866,7 +866,8 @@ export type PlayerState = {
 	// withBody), where it is from his feet.
 	// (`up`, jumping for one: the jump as it was worked out, for a man of that
 	// reach. `wrist`: `at` is where his wrist is to be for it, not the ball.)
-	// (`wr`: his hand bent back at the wrist, degrees, if not as for a tip.)
+	// (`wr`: his hand bent back at the wrist, degrees, if not as for a tip. `hand`:
+	// the one it is, and his palm on the ball - a man moving by himself.)
 	tap?: {
 		at: Pt3;
 		w: number;
@@ -874,6 +875,7 @@ export type PlayerState = {
 		wr?: number;
 		up?: { reach: number; leap: number };
 		wrist?: true;
+		hand?: "L" | "R";
 	};
 	// Up at a shot out on the floor: when it is let go of (see contestOnto).
 	aim?: number;
@@ -14342,6 +14344,10 @@ const byHimself = (
 		look: Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look)),
 		moved: movedSelf(j, 1),
 	};
+	const tap = blockTap(tr, t);
+	if (tap) {
+		st.tap = tap;
+	}
 	const round = roundIt(tl, pid, t);
 	if (round !== undefined) {
 		st.grip = round;
@@ -14363,6 +14369,18 @@ const byHimself = (
 		selfPoses.set(tr, had);
 	}
 	return st;
+};
+// (Up to block it, moving by himself: the hand he goes at it with, the last of the way
+// onto the ball - see blocks.ts.)
+const blockTap = (tr: Track, t: number): PlayerState["tap"] => {
+	const a = tr.acts[lastT0(tr.acts, t)];
+	if (!a?.tap || !a.handTo || a.t1 <= t) {
+		return undefined;
+	}
+	const w = keyAt(a.tap.w, clamp01((t - a.t0) / (a.t1 - a.t0)));
+	return w > 0
+		? { at: a.tap.at, w, hand: a.oneHand === "L" ? "L" : "R" }
+		: undefined;
 };
 const selfPoses = new WeakMap<Track, (Pose | undefined)[]>();
 // (An arm on its way back down.)
@@ -29118,7 +29136,7 @@ const onBall = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 		return sk;
 	}
 	const at = t.rel ?? toBody(st, t.at);
-	const right = !st.mirror;
+	const right = t.hand ? t.hand === "R" : !st.mirror;
 	const arm = right ? sk.armR : sk.armL;
 	const side = right ? -1 : 1;
 	const sh = arm.root;
@@ -29128,7 +29146,7 @@ const onBall = (sk: Skeleton, st: PlayerState, body: Body): Skeleton => {
 		u: at.u - sh.u,
 	};
 	const L = Math.hypot(d.f, d.s, d.u) || 1;
-	const k = Math.max(0, L - (t.wrist ? 0 : TAP_SHORT)) / L;
+	const k = Math.max(0, L - (t.wrist ? 0 : t.hand ? ON_PALM : TAP_SHORT)) / L;
 	const hand = armOff(
 		body,
 		sk,
@@ -31362,6 +31380,15 @@ const inHands = (
 ): Pt3 => {
 	if (!("pid" in p)) {
 		return p;
+	}
+	// (Met up in the air by a hand of his, there: see blocks.ts.)
+	const up =
+		p.hand &&
+		tl.tracks
+			.get(p.pid)
+			?.acts.find((a) => a.handTo && Math.abs(a.handTo.t - at) < 1);
+	if (up) {
+		return up.handTo!.at;
 	}
 	const st = evalPlayer(tl, p.pid, at);
 	const which = p.hand ?? "both";

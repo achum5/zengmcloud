@@ -28,8 +28,7 @@ import type { GearPose, GearView } from "./LiveGame/court3d/GearPreview.tsx";
 const GearPreview = lazy(() => import("./LiveGame/court3d/GearPreview.tsx"));
 
 // What everybody wears with one of the team's uniforms: the color of their
-// gear, their socks, their shoes - each the players' own (Auto) unless
-// picked.
+// gear, their socks, their shoes - each the players' own unless picked.
 const SetForm = ({
 	id,
 	title,
@@ -65,7 +64,7 @@ const SetForm = ({
 			>
 				<ColorPick
 					id={`${id}-gear`}
-					auto
+					unset="Players' own"
 					value={set.gear}
 					colors={colors}
 					label={`${title} gear`}
@@ -77,7 +76,7 @@ const SetForm = ({
 			<Row picked={set.sock !== undefined} id={`${id}-socks`} label="Socks">
 				<ColorPick
 					id={`${id}-socks`}
-					auto
+					unset="Players' own"
 					value={set.sock}
 					colors={colors}
 					label={`${title} socks`}
@@ -95,6 +94,7 @@ const SetForm = ({
 					id={`${id}-sock-stripes`}
 					value={set.sockStripes}
 					colors={colors}
+					unset="Players' own"
 					onChange={(v) => {
 						put("sockStripes", v);
 					}}
@@ -231,6 +231,7 @@ const EditTeamGear = ({
 							realShoe={face?.realShoe}
 							real={face?.realGear}
 							age={face?.age}
+							hurt={face?.hurt}
 							dress={{ colors, ...(jersey ? { jersey } : {}), gear }}
 							skins={jerseySkins}
 							side={side}

@@ -28,7 +28,10 @@ import { readersOf } from "./people.ts";
 import { ttlAtMsFor } from "../src/common/syncRetention.ts";
 import type { DiscordRoom } from "../src/worker/core/sync/discord.ts";
 import { glanceIdOf } from "../src/worker/core/sync/glance.ts";
-import { LIVE_HOLD_LEASE_MS } from "../src/worker/core/sync/liveHoldLease.ts";
+import {
+	LIVE_HOLD_LEASE_MS,
+	LIVE_HOLD_MOST_MS,
+} from "../src/worker/core/sync/liveHoldLease.ts";
 import {
 	askForCall,
 	call,
@@ -55,7 +58,6 @@ const COMMIT_LIMIT = 8_000_000;
 const DELETES_AT_ONCE = 200;
 // (As functions/hold.js: a device that says for longer than this that it's in
 // the middle of a game has gone dark.)
-const HOLD_MOST_MS = 45 * 60_000;
 
 // Firestore's way of writing a value down.
 type Value = Record<string, any>;
@@ -360,15 +362,19 @@ export class GoogleRoom implements Room {
 		const phones: Record<string, Phone> = {};
 		for (const [i, uid] of uids.entries()) {
 			const push: PhonePush | undefined = found[i]?.data.push;
-			const { gameHold, gameHoldAt, gameHoldSince } =
+			const { gameHold, gameHoldAt, gameHoldSince, gameHoldGid } =
 				found[uids.length + i]?.data ?? {};
 			const now = Date.now();
+			const inGame =
+				gameHold === true &&
+				now - gameHoldAt < LIVE_HOLD_LEASE_MS &&
+				now - gameHoldSince < LIVE_HOLD_MOST_MS;
 			phones[uid] = {
 				push,
-				inGame:
-					gameHold === true &&
-					now - gameHoldAt < LIVE_HOLD_LEASE_MS &&
-					now - gameHoldSince < HOLD_MOST_MS,
+				inGame,
+				...(inGame && typeof gameHoldGid === "number"
+					? { gid: gameHoldGid }
+					: {}),
 			};
 		}
 		return phones;

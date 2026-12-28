@@ -1,0 +1,183 @@
+// THE HAND EACH REAL PLAYER SHOOTS WITH, as Basketball Reference lists it
+// ("Shoots: Left"), by the ids of real-player-data (srID): its left-handers
+// here, everybody else right-handed. This year's rookies and the prospects it
+// has no page for: from scouting reports.
+//
+// (Gathered 2026-12-28 for all 5,493 players in the data: 383 left-handed.)
+export const LEFT_HANDED = `
+	anderju01 anderke01 anthogr01 anthojo01 architi01 armstbr01 augmost01
+	augusja01 averibi01 babbilu01 baglema01 baileam01 barnedi01 barrerj01
+	barrmi01 basseti01 batises01 battlja01 battlke01 baumhfr01 bazemke01
+	bazleda01 beaslmi01 benneto01 bernaju01 berrywa01 besttr01 biasaha01
+	biedran01 blackna01 booketr01 boothca01 boshch01 boydfr01 brazdig01
+	bremejr01 bridgmi02 bristal01 brockiz01 broomjo01 brownde04 brownle02
+	brunsja01 brunsri01 bufkiko01 burkepa01 burtode02 byrnema01 cagemi01
+	caldwad01 camarto01 careyve01 carpebo01 cartema01 cartodj01 catchha01
+	cazalma01 cheanca01 clarkke01 claxtni01 cleamji01 closske01 coffeam01
+	colemde01 collija02 conlemi01 connoch01 conwery01 cottoja02 cowenda01
+	crottjo01 cunnibi01 dahleed01 danieer01 davised01 daviste01 dawkijo01
+	delarse01 delebi01 dennibl01 dickihu01 donalja01 dp_2026_keyshawn_hall
+	dp_2027_jaland_lowe dp_2027_jt_toppin dp_2027_stefan_joksimovic
+	dp_2028_anthony_thompson dp_2028_jason_crowe_jr dp_2028_marcus_spears_jr
+	dp_2029_boyuan_zhang dp_2029_jasper_johnson dragigo01 dragizo01 drollra01
+	eatonma01 eavesje01 edwarju01 ellebcj01 eskrija01 evansbr01 farmede01
+	feldeka01 finkeha01 fishede01 fishma01 fleisje01 fortsco01 foxde01
+	frazime01 fulleto02 fundela01 garcial01 gatlich01 gilmoar01 ginobma01
+	givenja01 goodrga01 graceri01 grayde01 greenjo01 greerly01 greveke01
+	griffad01 gudurma01 halimsh01 hallde01 hamilst01 hamilze01 hardeja01
+	harknje01 harpedy01 harriot01 harrish01 harteis01 harvedo01 hawkiju01
+	hawkiro01 hayeski01 hendrma01 henryaa01 henryal01 henryxa01 hillida01
+	hillst01 hitero01 hobsoda01 holcora01 hollawi01 hollili01 holliro01
+	holtaw01 holtomi01 hoodro01 howarst01 hudgitr01 hugheki01 hukpoar01
+	hustoge01 ikegr01 imhofda01 inglejo01 jackslu02 jacksph01 jackstr02
+	jamesbe01 jennibr01 jentch01 johnsar02 johnsav01 johnsbj01 johnsch04
+	johnsda03 johnsty01 jonesde02 joneshe01 joneska03 joneste01 jordade01
+	jordare01 karasse01 kennalu01 kennedj01 kingst01 knighto01 kolekty01
+	komivho01 krauthe01 kukocto01 lafrera01 langfke01 laniebo01 laudepr01
+	laureri01 lawac01 laytomo01 learha01 leeda02 leero01 lemonwa01 loftoke01
+	lohaubr01 lorthry01 lucasjo01 luckete01 lumppra01 magetjo01 mamuksa01
+	marcisa01 marinja01 marshke01 martida01 martije02 martini01 masonan01
+	maydo01 mccanbo01 mccreer01 mcgarmi01 mckinbi01 mcmilto01 mcnamma01
+	mcneibo01 mcqueco01 mcrobjo01 melchga01 mensana01 milescj01 milicda01
+	millebo01 millejo02 millele01 minayju01 minerha01 mitchaj01 mitchdi01
+	mixst01 moblecu01 moisoje01 monrogr01 mooreta02 morelja01 motiedo01
+	muhamsh01 mullich01 murphtr01 murraco01 murrakr01 nailole01 newelas01
+	nichoja01 nicksca01 norrimo01 norveza01 nunnke01 obanned01 odomla01
+	ogdenbu01 okoboel01 olivede01 othicma01 oubreke01 paigema01 papanko01
+	paspaza01 payneca01 payneke01 paytoga02 peelean01 pelkija01 perkisa01
+	perryel01 petermo01 petruri01 podzibr01 pondssh01 ponsyv01 portejo01
+	porteke02 princta01 randlju01 randoan01 randoza01 rautile01 reavejo02
+	reddmi01 reedwi01 rehfedo01 reynoca01 richaja02 riordmi01 robinbe01
+	robinbi01 robinda01 robinju01 robisda01 rodgegu01 rogerro01 romarlo01
+	roseja01 rothsc01 rulebo01 rushka01 russebi01 russeda01 sabondo01
+	sanchpe01 sarafbe01 schefst01 scheiba01 scrubja01 searsma01 selleja01
+	sesayan01 shannte01 simmobe01 sirvyde01 skinnal01 slokaur01 smithgr01
+	smithjo03 smithke03 smithmi02 smithty02 smithwi02 spencel01 sprigla01
+	stoudda01 stoudsa01 stricer01 tateja01 taylote01 thomais02 thompbr01
+	thompst01 thorjt01 tisdawa01 trepaje01 turneje01 udrihbe01 vandeja01
+	vanexni01 vezenal01 wadema01 walkne01 wallake01 wallaty01 waltere01
+	walthpa01 watanyu01 weissbo01 welpch01 westde01 wheelty01 wilkele01
+	williaa01 willibo01 williel01 willije02 willijo04 willima03 willimi03
+	willire02 willisl01 willitr01 willivi01 willizi01 windldy01 winslju01
+	wisemja01 wittelu01 wohlda01 wrighbr03 wrighju02 wroteto01 yonakri01
+	youngja01 youngja05 youngmi01 youngth01 yuesu01 zhizhwa01 zikarro01
+	zimmest01
+`;
+
+// Whose hand no source said: down as right-handers, as about 93 in 100 are,
+// till someone finds out. (Not read by the game.) Once known, a man comes off
+// this list, and goes on the one above if he is a left-hander.
+export const HAND_NOT_FOUND = `
+	acuffda01 ajayimi01 ajincme01 akinsja01 amentna01 antetal01 armstta02
+	awakato01 balad01 barnhbr01 batesta01 begarju01 bessohu01 biberta01
+	bilodty01 bittlna01 boozeca02 bosweky01 bradlja02 brazitr01 brownda04
+	brownma05 brownmi02 burribr01 burtoty01 cardwdy01 carrca01 cenacch01
+	cissemo01 cookeja01 coopeca02 copelqu01 cryerlj01 diallal01 diama01
+	diopkh01 dixjo01 dixoner01 djurini01 donaltr01 dp_2015_levi_randolph
+	dp_2015_sir'dominic_pointer dp_2016_cody_demps dp_2017_tarik_phillip
+	dp_2018_billy_preston dp_2018_justin_tillman dp_2018_keenan_evans
+	dp_2018_liangelo_ball dp_2018_terry_larrier dp_2019_ahmed_hill
+	dp_2019_aric_holman dp_2019_daulton_hommes dp_2019_jaylen_hands
+	dp_2019_jessie_govan dp_2019_joshua_obiesie dp_2019_kenny_wooten
+	dp_2019_kris_wilkes dp_2019_simisola_shittu dp_2019_vanja_marinkovic
+	dp_2019_william_mcdowell-white dp_2020_caleb_homesley
+	dp_2020_ej_montgomery dp_2020_justinian_jessup dp_2020_kahlil_whitney
+	dp_2020_lamine_diane dp_2020_malik_ellison dp_2020_paul_eboua
+	dp_2020_rayshaun_hammonds dp_2020_yam_madar dp_2021_chris_smith
+	dp_2021_dj_steward dp_2021_dj_stewart_jr dp_2021_john_petty_jr
+	dp_2021_kyree_walker dp_2022_jaylin_galloway dp_2022_jeenathan_williams
+	dp_2022_justin_lewis dp_2022_kai_sotto dp_2022_shareef_o'neal
+	dp_2023_azuolas_tubelis dp_2023_charles_bediako dp_2023_erik_stevenson
+	dp_2023_setric_millner_jr dp_2023_sir'jabari_rice dp_2024_boo_buie
+	dp_2024_gabe_wiznitzer dp_2024_keion_brooks dp_2025_jaxson_robinson
+	dp_2025_lamont_butler dp_2025_viktor_lakhin dp_2026_aaron_nkrumah
+	dp_2026_baye_ndongo dp_2026_darrion_williams dp_2026_derrion_reid
+	dp_2026_fletcher_loyer dp_2026_flory_bidunga dp_2026_hugo_facorat
+	dp_2026_ian_jackson dp_2026_isiah_harwell dp_2026_jaylen_martinez
+	dp_2026_joseph_tugler dp_2026_joson_sanon dp_2026_kam_williams
+	dp_2026_mackenzie_mgbako dp_2026_mark_mitchell dp_2026_milos_uzan
+	dp_2026_mohammad_amini dp_2026_moustapha_thiam dp_2026_noa_kouakou-heugue
+	dp_2026_peter_suder dp_2026_pj_haggerty dp_2026_rafael_castro
+	dp_2026_silas_demary_jr dp_2026_tamin_lipsey dp_2026_tobias_jensen
+	dp_2027_aaron_bradshaw dp_2027_alex_condon dp_2027_alex_constanza
+	dp_2027_alijah_arenas dp_2027_andrej_stojakovic dp_2027_baye_fall
+	dp_2027_berke_buyuktuncel dp_2027_brandon_garrison dp_2027_brandon_mccoy
+	dp_2027_braylon_mullins dp_2027_bruce_branch dp_2027_bryce_james
+	dp_2027_caleb_foster dp_2027_caleb_holt dp_2027_carey_booth
+	dp_2027_coen_carr dp_2027_dame_sarr dp_2027_dash_daniels dp_2027_dj_wagner
+	dp_2027_elliot_cadeau dp_2027_elmarko_jackson dp_2027_freddie_dilione_v
+	dp_2027_garwey_dual dp_2027_hugo_yimga_moukouri dp_2027_jakub_necas
+	dp_2027_jan_vide dp_2027_jarin_stevenson dp_2027_jason_asemota
+	dp_2027_jaylin_stewart dp_2027_johann_grunloh dp_2027_jordan_smith_jr
+	dp_2027_josiah_moseley dp_2027_julius_halaifonua dp_2027_kanaan_carlyle
+	dp_2027_khani_rooths dp_2027_kiyan_anthony dp_2027_kj_lewis
+	dp_2027_kwame_evans_jr dp_2027_layden_blocker dp_2027_luigi_suigo
+	dp_2027_marcis_ponder dp_2027_michael_ruzic dp_2027_milan_momcilovic
+	dp_2027_miles_byrd dp_2027_miro_little dp_2027_mookie_cook
+	dp_2027_motiejus_krivas dp_2027_mouhamed_faye dp_2027_omaha_biliew
+	dp_2027_paulius_murauskas dp_2027_scotty_middleton dp_2027_sean_stewart
+	dp_2027_simeon_wilcher dp_2027_thomas_haugh dp_2027_tj_power
+	dp_2027_tomislav_ivisic dp_2027_tounde_yessoufou dp_2027_tyran_stokes
+	dp_2027_xavier_booker dp_2027_zvonimir_ivisic dp_2028_adrian_wooley
+	dp_2028_aiden_sherrell dp_2028_amari_allen dp_2028_annor_boateng
+	dp_2028_baba_oladotun dp_2028_bassala_bagayoko dp_2028_billy_richmond_III
+	dp_2028_boogie_fland dp_2028_bryson_tucker dp_2028_caleb_gaskins
+	dp_2028_cameron_houindo dp_2028_cheickh_niang  dp_2028_christian_collins
+	dp_2028_cj_rosser dp_2028_daniel_jacobsen dp_2028_dennis_evans
+	dp_2028_donnie_freeman dp_2028_dylan_mingo dp_2028_fabian_kayser
+	dp_2028_gabe_nesmith dp_2028_godson_okokoh dp_2028_ikenna_alozie
+	dp_2028_ilane_fibleuil dp_2028_illan_pietrus dp_2028_isaiah_elohim
+	dp_2028_jahlil_bethea dp_2028_jaxon_richardson dp_2028_jaylan_mitchell
+	dp_2028_jeremy_fears_jr dp_2028_jj_andrews dp_2028_joaquim_boumtje_boumtje
+	dp_2028_john_bol dp_2028_kanon_catchings dp_2028_karter_knox
+	dp_2028_king_gibson dp_2028_lincoln_cosby dp_2028_magoon_gwath
+	dp_2028_mahamadou_landoure dp_2028_matthys_mahop dp_2028_messi_yangala
+	dp_2028_miikka_muurinen dp_2028_mohamed_diakite dp_2028_moustapha_diop
+	dp_2028_nathan_soliman dp_2028_nikola_kusturica dp_2028_obinna_ekezie_jr
+	dp_2028_patrick_ngongba_ii dp_2028_paul_osaruyi dp_2028_pavle_backo
+	dp_2028_ruben_prey dp_2028_ryan_hampton dp_2028_sadiq_white
+	dp_2028_sebastian_rancik dp_2028_solo_ball dp_2028_somto_cyril
+	dp_2028_tahaad_pettiford dp_2028_tajh_ariza dp_2028_tiefing_diawara
+	dp_2028_tita_aristode dp_2028_trent_perry dp_2028_vyctorius_miller
+	dp_2028_zacharie_perrin dp_2028_zz_clark dp_2029_abraham_juom_maker_bol
+	dp_2029_adam_atamna dp_2029_adam_oumiddoch dp_2029_aj_williams
+	dp_2029_alexandros_samodurov dp_2029_andrej_kostic dp_2029_andy_gemao
+	dp_2029_bamba_touray dp_2029_beckham_black dp_2029_bentley_lusakueno
+	dp_2029_bryson_tiller dp_2029_cam_scott dp_2029_cayden_boozer
+	dp_2029_colton_hiller dp_2029_dallas_thomas dp_2029_declan_duru
+	dp_2029_demarcus_henry dp_2029_elijah_williams dp_2029_elzie_harrington
+	dp_2029_erick_dampier_jr. dp_2029_gildas_gimenez
+	dp_2029_guillermo_del_pino dp_2029_hamad_mousa dp_2029_ian_lazarevski
+	dp_2029_isaiah_hamilton dp_2029_ismaila_diagne dp_2029_jacob_wilkins
+	dp_2029_jaden_toombs dp_2029_jahel_trefle dp_2029_jalen_haralson
+	dp_2029_jalen_montonati dp_2029_jan_cerdan dp_2029_jd_palm
+	dp_2029_kayden_allen dp_2029_killian_malwaya dp_2029_mario_saint-supery
+	dp_2029_mitar_bosnjakovic dp_2029_myles_hayes dp_2029_naas_cunningham
+	dp_2029_neoklis_avdalas dp_2029_nikolas_khamenia dp_2029_noah_washington
+	dp_2029_olavi_suutela dp_2029_olivier_rioux dp_2029_oscar_wembanyama
+	dp_2029_paul_ater_maker_bol dp_2029_quinton_wilson dp_2029_reese_alston
+	dp_2029_rhys_robinson dp_2029_savo_drezgic dp_2029_sayon_keita
+	dp_2029_shon_abaev dp_2029_sidi_gueye dp_2029_sinan_huan
+	dp_2029_soumalia_keita dp_2029_toni_garma dp_2029_yann_kamagate
+	dp_2030_avtandil_bakhtadze dp_2030_jeremy_gohier dp_2030_mohamed_dabone
+	dp_2030_parker_jefferson dp_anthony_robinson_ii dp_cameron_williams
+	dp_david_mirkovic dp_juke_harris dp_malachi_moreno dp_matt_able
+	dp_paul_mcneil dp_tyler_tanner dybanaj01 ejiofzu01 enarutr01 essenno01
+	evansis01 flemiki01 garcian01 gardnmy01 gilbeke01 gilleja02 goldivl01
+	graveal01 grayha01 hausejo01 hepbuch01 hinsobl01 hopkibr01 huntlcj01
+	ishchvs01 jakucka01 jeffejo01 johnsch06 johnsmo01 jokubro01 jonescu01
+	jonesda06 jonesla03 kalumar01 kamagis01 karabal01 kaufmtr01 kayilja01
+	kellymi02 kentja01 keyty01 kingmo01 kinseta02 kopriba01 lawalto01
+	lendeya01 lewisma06 lopezka01 loverla01 luisrj01 mangaky01 manonch01
+	maraad01 markobo01 martial01 mbengbe01 mccoyja01 mcgloga01 milesmi01
+	milleba01 mooreom01 moralal01 ndiayel01 nelsogr02 nelsoiz01 nembhry01
+	ngoyna01 niangsa01 nickety01 nnajija01 nunezju01 nzosaya01 odurojo01
+	okanito01 okereak01 okorieb01 okparfe01 olbrila01 omierno01 onyenug01
+	owehot01 peatko01 pedulse01 pendano01 peterda02 peterta01 philola01
+	pierrja01 poulajo01 prociga01 quainja01 reedjta01 reeseju01 richmka01
+	ryanco01 sallihu01 sandfpa01 saundri01 seemebo01 sharpem01 sharpja01
+	shulgma01 smithbr01 smithma02 sorbeth01 spagnma01 steinha02 stirtbe01
+	swainda01 telfoja01 thomame01 thompet01 thornbr01 tonjejo01 tooheal01
+	udehjer01 veesahe01 vildolu01 watkija01 william01 willilu01 wilsoca01
+	youngch01 zegarma01
+`;
