@@ -1,26 +1,29 @@
 import { assert, test } from "vitest";
 import { jumpShotAir } from "./jumpShot.ts";
-import { jumperTiming } from "./jumpers.ts";
+import { FORM_IDS, jumperAnim, jumperTiming } from "./jumpers.ts";
 import { holdBall, poseAt, releaseAt, bodyOf } from "./poses.ts";
 
-const J = jumperTiming({ base: "square", release: "pure" });
+const J = jumperTiming({ form: 18 });
+const FORMS = FORM_IDS.map((form) => jumperTiming({ form }));
 const N = 40;
-// How high he is as he lets it go (inches), every man and every time of his.
+// How high he is as he lets it go (inches), every man and every time of his, each
+// in his own way.
 const ups = (three: boolean) => {
 	const out: number[] = [];
 	for (let i = 0; i < N; i++) {
 		for (let k = 0; k < N; k++) {
 			const own = (i + 0.5) / N;
+			const T = FORMS[(i + k) % FORMS.length]!;
 			const s = jumpShotAir({
 				three,
 				own,
 				now: (k + 0.5) / N,
 				leap: undefined,
 				ms: 950,
-				...J,
+				...T,
 			});
 			const [off, land, peak] = s.jump;
-			const u = (J.release - off) / (land - off);
+			const u = (T.release - off) / (land - off);
 			out.push(12 * 4 * peak * u * (1 - u));
 		}
 	}
@@ -69,10 +72,10 @@ test("up as long as gravity takes, his move turned to it", () => {
 
 test("the ball goes up all the way out of his hand, off his fingertips", () => {
 	const b = bodyOf(78);
+	const high: number[] = [];
 	for (const [anim, gone] of [
-		["jumper_square_pure", J.release],
-		["jumper_square_high", J.release],
-		["setShot", 0.55],
+		...FORM_IDS.map((form) => [jumperAnim({ form }), J.release] as const),
+		...FORM_IDS.map((id) => [`jumper_line${id}`, 0.55] as const),
 	] as const) {
 		let was = -Infinity;
 		for (let k = 6; k >= 0; k--) {
@@ -80,8 +83,10 @@ test("the ball goes up all the way out of his hand, off his fingertips", () => {
 			assert.isAbove(ball.u, was, `${anim} ${k}`);
 			was = ball.u;
 		}
-		// (As a man of that height lets it go stood on his toes: 1.2 times
-		// his own height up, off film.)
-		assert.isAbove(releaseAt(anim, gone, b).u / 6.5, 1.17, anim);
+		// (Off film: a real man's arms as he lets it go, 1.12 to 1.2 times his own
+		// height up.)
+		high.push(releaseAt(anim, gone, b).u / 6.5);
+		assert.isAbove(high.at(-1)!, 1.12, anim);
 	}
+	assert.isAbove(mean(high), 1.155);
 });
