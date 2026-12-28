@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2345,
+		n: 2346,
 		date: "2026-12-28",
 		text: "3D: when a shot goes up, players no longer stop dead. They go on the way NBA players do, learned from 14,000 real shots: teammates turn and jog back or crash in, defenders close in on the rim, and once the rebound is had everybody runs up the floor from however he was already going.",
+	},
+	{
+		n: 2345,
+		date: "2026-12-28",
+		text: "Ball handlers in 3D games carry their bodies like NBA players do. With a defender close, or going at the basket, they get down low with the chest out over the ball. Bringing it up alone they run up tall. Before, they were in the same half crouch all game.",
 	},
 	{
 		n: 2344,
