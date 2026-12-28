@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2358,
+		date: "2026-12-28",
+		text: "3D games on phones: if a phone stays short of memory for half a minute with the whole game ready, the game takes a short break, clears the 3D out and comes back at the same play, with a plainer crowd and building.",
+	},
+	{
 		n: 2357,
 		date: "2026-12-28",
 		text: "Jump shots in 3D games look like NBA jump shots now. Every player has learned to shoot from forty real shots on film: the ball is up at his forehead while his knees are still bent, his legs and arm go off together, and he holds his follow-through. Every man has his own way of it, on threes, pull-ups, fadeaways and free throws.",
