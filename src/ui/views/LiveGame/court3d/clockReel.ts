@@ -724,21 +724,10 @@ export const wholeOn = (
 // to the next with nothing of that one ready (Alex's iPhone, 2026-12-28: two
 // games of a night, 19 and 22 frames a second for their first ten seconds, one
 // picture two thirds of a second). So one not on yet with less than this of it
-// to see, `making` ms from now, is left for the next, if that is near.
+// to see, `making` ms from now, is left for the next.
 const SEE_LEAST_MS = 1500;
-const NEXT_NEAR_MS = 4000;
-const nearlyOver = (
-	list: readonly ClockSegment[],
-	seg: ClockSegment,
-	room: number,
-	making: number,
-): boolean => {
-	if (seg.over || seg.rest || seg.endsAt - room >= making + SEE_LEAST_MS) {
-		return false;
-	}
-	const next = list[list.indexOf(seg) + 1];
-	return !!next && !next.rest && next.startsAt - seg.endsAt <= NEXT_NEAR_MS;
-};
+const nearlyOver = (seg: ClockSegment, room: number, making: number) =>
+	!seg.over && !seg.rest && seg.endsAt - room < making + SEE_LEAST_MS;
 
 // THE PICTURE'S CLOCK, frame by frame, on the league's (in place of show.ts
 // stepShow, which runs it on from the frame before): where the reel is at
@@ -787,7 +776,7 @@ export const stepClock = (
 	if (
 		on &&
 		(making !== undefined || s.clockAt !== on.seg.startsAt) &&
-		nearlyOver(list, on.seg, room, making ?? 0)
+		nearlyOver(on.seg, room, making ?? 0)
 	) {
 		on = undefined;
 	}
