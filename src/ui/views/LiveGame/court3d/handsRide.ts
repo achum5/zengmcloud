@@ -126,9 +126,12 @@ const handsCarry = (
 			rideDribble(tl, t, p, ball, ride, body);
 			return;
 		}
-		const by = toBody({ ...p, x: 0, y: 0, z: 0 }, ride);
+		const still = { ...p, x: 0, y: 0, z: 0 };
+		const all = toBody(still, ride);
+		// (But for how it goes in his fingers: see ballTrue.ts.)
+		const by = ball.alone ? toBody(still, less(ride, ball.alone)) : all;
 		if (p.holding) {
-			p.withBall = { by };
+			p.withBall = ball.alone ? { by: all, hands: by } : { by };
 			const at = heldBall(p, body);
 			ball.x = at.x;
 			ball.y = at.y;

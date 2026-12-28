@@ -91,7 +91,10 @@ const currentStats = async () => {
 	await idb.cache.flush();
 	const out: Record<number, unknown> = {};
 	for (const p of await idb.league.getAll("players")) {
-		out[p.pid] = { injury: p.injury, stats: p.stats.at(-1) };
+		// (As it goes over the wire, where -0 is 0.)
+		out[p.pid] = JSON.parse(
+			JSON.stringify({ injury: p.injury, stats: p.stats.at(-1) }),
+		);
 	}
 	return out as Record<number, { injury: any; stats: any }>;
 };

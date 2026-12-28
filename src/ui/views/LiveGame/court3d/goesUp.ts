@@ -15,6 +15,8 @@
 // Only numbers and plain arithmetic, the draws passed in: every device
 // stages the same one.
 
+import { stepsPerSecond } from "./possession/gait.ts";
+
 const GRAVITY = 32.2;
 
 export type GoesUpIn = {
@@ -82,6 +84,16 @@ const LOADS = { layup: 365, floater: 365, hook: 290 } as const;
 const LOADS_PACE = 85;
 const LOADS_TWO = 45;
 const LOADS_BY = 25;
+// TWO STEPS IN. A man on the run takes the ball up off his last bounce, then two
+// strides with it in his hands - rising out of his crouch as he does - and goes
+// up off the second: from the last bounce to leaving the floor 0.84 s going in at
+// 15 ft/s and over, 1.1 at 5 to 10, a quarter of a second of it the ball's way up
+// to him (tracking, 21 games). Ours took it up and were gone off the next foot
+// down, 0.3 s later, still bent over the dribble: no gather, no strides. So on the
+// run he loads as long as two of his own steps take; stood, or off both feet,
+// as above. (All of it from the second of these paces on, feet a second.)
+const STRIDES = 2;
+const STRIDES_PACE = [3.5, 7] as const;
 // Down on his feet, this long till he is on to the rest of it (ms).
 const DOWN = 70;
 
@@ -118,9 +130,15 @@ export const goesUp = (g: GoesUpIn): GoesUp => {
 				GONE_BY * (2 * c - 1),
 		),
 	);
+	const strides =
+		g.two || g.kind === "hook" ? 0 : along(g.pace, ...STRIDES_PACE);
+	const stood = LOADS[g.kind] - (g.two ? -LOADS_TWO : LOADS_PACE * quick);
 	const loads =
-		LOADS[g.kind] -
-		(g.two ? -LOADS_TWO : LOADS_PACE * quick) +
+		stood +
+		(strides > 0
+			? strides *
+				((STRIDES * 1000) / stepsPerSecond("run", g.pace, g.inches) - stood)
+			: 0) +
 		LOADS_BY * (a + c - 1) * 2;
 	const air = 2000 * Math.sqrt((2 * peak) / GRAVITY);
 	return { loads, air, ms: loads + air + DOWN, peak, gone };

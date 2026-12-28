@@ -71,28 +71,34 @@ offensive-line cluster. A grading check for formations and alignment.
 729 of our plays (six test games) and 1,860 of the NFL's, measured alike by
 `../field3d-tape/nflCompare.py`. `off`: 0 the same spread of numbers, 1 nothing in
 common. The average of 321 numbers: 0.41 off as the plays are laid out (today's
-live field), **0.20 off on the NFL's time** (`field3d/nflTime.ts`, the new 3D
+live field), **0.18 off on the NFL's time** (`field3d/nflTime.ts`, the new 3D
 only; line-ups from `nflSpots.ts`); one half of the NFL's plays against the other: 0.04. Medians:
 
-| What                                              |                NFL | As laid out | On its time |
-| ------------------------------------------------- | -----------------: | ----------: | ----------: |
-| Pass rusher's hardest start / stop, ft/s^2        |             12 / 8 |     26 / 27 |     16 / 13 |
-| Receiver's hardest start, ft/s^2                  |                 17 |          24 |          18 |
-| Run blocker's hardest start / stop, ft/s^2        |              9 / 6 |     17 / 18 |     13 / 12 |
-| Cornerback a foot off his spot, on a run, s       |                0.8 |         0.4 |         0.7 |
-| Receiver up the field a second in, pass / run, ft |          4.6 / 3.0 |   8.2 / 7.3 |   3.7 / 3.5 |
-| Running sideways on or back first, share of it    | a fifth to a third | almost none | almost none |
-| Ball carrier over the line, s                     |                2.6 |         2.0 |         2.6 |
-| Ball carrier's top speed, ft/s                    |               17.5 |        23.6 |        18.7 |
-| Snap to the end of a run / a pass, s              |          4.3 / 5.0 |   2.9 / 4.1 |   4.0 / 4.8 |
-| Snap to throw, s                                  |                2.6 |         2.2 |         2.5 |
-| Quarterback's depth at the throw, ft              |               21.7 |        17.9 |        20.8 |
+| What                                              |       NFL | As laid out | On its time |
+| ------------------------------------------------- | --------: | ----------: | ----------: |
+| Pass rusher's hardest start / stop, ft/s^2        |    12 / 8 |     26 / 27 |     16 / 13 |
+| Receiver's hardest start, ft/s^2                  |        17 |          24 |          18 |
+| Run blocker's hardest start / stop, ft/s^2        |     9 / 6 |     17 / 18 |     13 / 12 |
+| Cornerback a foot off his spot, on a run, s       |       0.8 |         0.4 |         0.7 |
+| Receiver up the field a second in, pass / run, ft | 4.6 / 3.0 |   8.2 / 7.3 |   3.7 / 3.5 |
+| Corner's running sideways on, pass, %             |        32 | almost none |          23 |
+| Safety's running sideways on, pass, %             |        24 | almost none |          20 |
+| Ball carrier over the line, s                     |       2.6 |         2.0 |         2.6 |
+| Ball carrier's top speed, ft/s                    |      17.5 |        23.6 |        18.7 |
+| Snap to the end of a run / a pass, s              | 4.3 / 5.0 |   2.9 / 4.1 |   4.0 / 4.8 |
+| Snap to throw, s                                  |       2.6 |         2.2 |         2.5 |
+| Quarterback's depth at the throw, ft              |      21.7 |        17.9 |        20.8 |
 
-What is left of it: the way a man faces as he runs (sideways on, back first) and
-how hard he stops - how a man moves, the learned mover's - and men a little too
-near each other: three seconds into a run the nearest man is 5.4 ft off (4.4
-before 2026-12-28; the NFL's 6.1), into a pass 7.4 (6.8;
-8.3). On passes since 2026-12-28 (NFL / before /
+Since 2026-12-28 which way a man faces as he goes is learned from their tracking
+(`field3d/nflFacing.ts`), and the men in the open move by themselves
+(`field3d/nflMover.ts`, `../court3d-mover/README.md`). What is left: men stop
+harder on passes than theirs (a corner's hardest 14 ft/s^2, theirs 9), a back on a
+run never goes sideways on (12% of his running), blockers dropping back do it too
+square - and men a little too near each other: three seconds into a run the
+nearest man is 5.4 ft off (4.4 before 2026-12-28; the NFL's 6.1), into a pass 7.4
+(6.8; 8.3).
+
+On passes since 2026-12-28 (NFL / before /
 now): quarterback under center 17 / 48 / 26%, tackles back after 2.5 s 16.5 /
 10.7 / 14.7 ft, linebackers' depth after 2 s 16.7 / 21.9 / 16.8 ft, a back kept
 in to block 14 / 31 / 20%, rushers still on a blocker a second after the throw

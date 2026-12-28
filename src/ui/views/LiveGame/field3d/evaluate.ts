@@ -25,12 +25,14 @@ import {
 	type Stretch,
 } from "../court3d/stepping.ts";
 import { apartAt, apartOf, type Sep } from "./apart.ts";
+import { nflFaces } from "./nflFacing.ts";
 import { restingZ } from "./ball.ts";
 import type {
 	BallHold,
 	BallSeg,
 	FieldTimeline,
 	Leg,
+	Part,
 	Play,
 } from "./director.ts";
 import type { Pt3, Side } from "./geometry.ts";
@@ -1676,6 +1678,43 @@ const holdOf = (
 	return w > 0 ? { id, w: w * w * (3 - 2 * w) } : undefined;
 };
 
+// (Where one man is at t, and no more of him.)
+const spotOf = (
+	part: Part,
+	t: number,
+	apart: Map<number, Sep[]>,
+	play: Play,
+): { x: number; y: number } => {
+	const { legs } = part;
+	const track = trackOf(legs, play.t0, trackLength(play.t0, play.t1));
+	const p =
+		smoothAt(track, t) ??
+		placeAt(
+			legs,
+			lastStarted(legs, t, (x) => x.t0),
+			t,
+		);
+	const by = apartAt(apart.get(part.pid), t);
+	return by ? { x: p.x + by.x, y: p.y + by.y } : p;
+};
+
+// Which way he faces at a moment: on his way somewhere, as the NFL's men do (see
+// nflFacing.ts), or as the play is laid out.
+const facesOf = (
+	part: { pid: number; legs: Leg[] },
+	apart: Map<number, Sep[]>,
+	play: Play,
+): ((t: number) => number) => {
+	const { legs } = part;
+	const laidAt = (t: number) => yawAt(legs, lagged(legs, t));
+	return play.nfl && "role" in part
+		? (t) =>
+				nflFaces(play, part as Part, t, laidAt, (p, at) =>
+					spotOf(p, at, apart, play),
+				)
+		: laidAt;
+};
+
 // Where one man is at t and what he is doing.
 const stateOf = (
 	part: { pid: number; team: Side; legs: Leg[] },
@@ -1765,7 +1804,9 @@ const stateOf = (
 			...(deeper ? { under: deeper } : {}),
 		};
 	};
-	const yaw = yawAt(legs, t);
+	const spans = apart.get(part.pid);
+	const facesAt = facesOf(part, apart, play);
+	const yaw = facesAt(now);
 	// Stood turning, a foot at a time (or not yet - or no longer - turning,
 	// each foot where he faced as he stood, or as it stood on the turf).
 	const pivots = (u: Leg) => PIVOTS.has(u.move as Move);
@@ -1882,7 +1923,7 @@ const stateOf = (
 		const kindNow = feetKind(c);
 		if (kindWas !== kindNow) {
 			const at = legs[c]!.t0;
-			const faced = yawAt(legs, at);
+			const faced = facesAt(at);
 			const had = kindWas ? feetOf(c - 1, at, faced) : undefined;
 			const by = had && !kindNow ? yaw - faced : 0;
 			if (had || kindNow) {
@@ -1931,7 +1972,7 @@ const stateOf = (
 	// (Which way his feet point at a moment of his strides: the way he faces
 	// then, his legs turned under him.)
 	const footAt = (u: number) => {
-		const faced = yawAt(legs, lagged(legs, u));
+		const faced = facesAt(u);
 		return gait
 			? faced - (legsUnder(track, u, gait, faced) * Math.PI) / 180
 			: faced;
@@ -1945,7 +1986,6 @@ const stateOf = (
 	const blocks = from
 		? inBlock(l.move) * (1 - from.w) + inBlock(from.move) * from.w
 		: inBlock(l.move);
-	const spans = apart.get(part.pid);
 	const steps =
 		play.nfl && blocks > 0 && strides && z <= 0
 			? {
@@ -1965,7 +2005,7 @@ const stateOf = (
 							const by = apartAt(spans, u);
 							return by ? { x: p.x + by.x, y: p.y + by.y } : p;
 						},
-						(u) => yawAt(legs, lagged(legs, u)),
+						facesAt,
 					),
 					w: blocks,
 				}
@@ -1999,10 +2039,25 @@ const stateOf = (
 		...(mouth > 0 ? { mouth } : {}),
 	};
 };
+// One man of a play, by himself: where he is, and all of him.
+export const spotIn = (play: Play, part: Part, t: number) =>
+	spotOf(part, t, apartOf(play), play);
+export const facesIn = (play: Play, part: Part, t: number) =>
+	facesOf(part, apartOf(play), play)(t);
+export const manAt = (play: Play, part: Part, t: number) =>
+	stateOf(part, t, apartOf(play), play);
+
+// (`himself`: a man who is his own just then, as he was a moment ago - what the
+// play has his body do not worked out for it to go unseen. See nflMover.ts.)
 export const momentAt = (
 	tl: FieldTimeline,
 	t: number,
 	handsOf?: HandsOf,
+	himself?: (
+		play: Play,
+		pid: number,
+		t: number,
+	) => FieldPlayerState | undefined,
 ): FieldMoment => {
 	const play = playAt(tl, t);
 	if (!play) {
@@ -2022,7 +2077,7 @@ export const momentAt = (
 		// (The sideline reporter, once she is out for the interview.)
 		...(reporter && t >= reporter.legs[0]!.t0 ? [reporter] : []),
 	]) {
-		const st = stateOf(part, t, apart, play);
+		const st = himself?.(play, part.pid, t) ?? stateOf(part, t, apart, play);
 		if (st) {
 			players.push(st);
 		}

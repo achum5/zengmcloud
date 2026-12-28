@@ -11,7 +11,7 @@ import { MOVER_WASM } from "./mover.wasm.ts";
 // numbers he is made of and told by at each: see mover.ts.
 export const FRAMES = 48;
 export const NX = 70;
-export const NC = 95;
+export const NC = 102;
 const TOKENS = FRAMES / 2;
 const NIN = 2 * (NX + NC);
 
@@ -28,6 +28,10 @@ type Head = {
 	// How many numbers each part of it is, and what one of each is: a byte a
 	// number, there too (mover.c) - or 0, as they are.
 	parts: [n: number, one: number][];
+	// Whether it was taught to guard the man with the ball.
+	guards?: true;
+	// Whether it was taught to get a hand up somewhere by a moment.
+	reaches?: true;
 };
 type Sums = {
 	memory: WebAssembly.Memory;
@@ -53,6 +57,8 @@ type Sums = {
 	end: (p: number, tokens: number, one: number) => void;
 };
 export type Net = {
+	guards: boolean;
+	reaches: boolean;
 	mu: Float32Array;
 	sd: Float32Array;
 	TM: number;
@@ -119,6 +125,8 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		mu: Float32Array.from(head.mu),
 		sd: Float32Array.from(head.sd),
 		TM: head.TM,
+		guards: head.guards === true,
+		reaches: head.reaches === true,
 		into: f32(into, TOKENS * NIN),
 		out: f32(e.outAt(), TOKENS * NOUT),
 		outWide: NOUT,

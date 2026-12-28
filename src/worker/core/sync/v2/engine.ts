@@ -71,14 +71,22 @@ import {
 	readReplayThrough,
 	reapplyOwnChangesLocally,
 } from "./applyVersion.ts";
-import { recordKey, type TurnedDown, turnedDownText } from "./moves.ts";
+import {
+	recordKey,
+	rowBefore,
+	type TurnedDown,
+	turnedDownText,
+} from "./moves.ts";
 import { landBetweenEdits } from "../editTurns.ts";
 import { catchUpPlan, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { CATCH_UP_BEATS_KEPT, versionBeat } from "./catchUpBeats.ts";
 import { REWIND_ACTION } from "../../../../common/leagueServer.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
 import type { MpCatchUp, MpCatchUpBeat } from "../../../../common/types.ts";
-import { isTimelineAdvanceLabel } from "../actionLabels.ts";
+import {
+	isSingleGameSimLabel,
+	isTimelineAdvanceLabel,
+} from "../actionLabels.ts";
 import type { AdvanceClaimDoc } from "../advanceClaimPolicy.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
 import { league } from "../../index.ts";
@@ -328,10 +336,21 @@ const pieceEntries = (
 		0,
 		pieces.filter((piece) => !piece.keepsakes).length - 1,
 	);
+	// (Each with its own records as they were.)
+	const own = <T>(rows: Record<string, T>, changes: SyncChange[]) =>
+		Object.fromEntries(
+			changes
+				.map((change) => recordKey(change.store, change.id))
+				.filter((k) => Object.hasOwn(rows, k))
+				.map((k) => [k, rows[k]!]),
+		);
+	const { before, undo } = entry;
 	return pieces.map(({ changes }, i) => ({
 		...entry,
 		id: i === lastResults ? entry.id : pieceId(entry.id, i),
 		changeset: { changes },
+		...(before && pieces.length > 1 ? { before: own(before, changes) } : {}),
+		...(undo && pieces.length > 1 ? { undo: own(undo, changes) } : {}),
 		cut: true,
 		...(entry.continues || i > 0 ? { continues: true } : {}),
 	}));
@@ -354,6 +373,10 @@ export class SyncEngineV2 {
 	private roomVersion = 0;
 	private roomState: V2StateDoc | undefined;
 	private appliedMirror = 0;
+	// The newest version of ours the room took while nothing could be saved here
+	// (savesWait in db/Cache.ts): in memory, and the database's marker is still
+	// behind it (saveTaken). An app closed now gets it from the room again.
+	private takenUnsaved = 0;
 
 	private catchUpChain: Promise<boolean> = Promise.resolve(true);
 	private catchingUp = false;
@@ -569,9 +592,10 @@ export class SyncEngineV2 {
 		| ((notification: SyncNotification) => (sent: boolean) => void)
 		| undefined;
 	private beforePublish:
-		| ((
-				entry: Omit<ChangesetEntry, "seq">,
-		  ) => Promise<"publish" | "drop" | "wait">)
+		| ((entry: Omit<ChangesetEntry, "seq">) => Promise<"publish" | "wait">)
+		| undefined;
+	private onSimTakenBack:
+		| ((sim: { gids: number[]; advance: boolean }) => void)
 		| undefined;
 
 	constructor(
@@ -596,14 +620,16 @@ export class SyncEngineV2 {
 			// After a league mate's change (or a full restore) landed here and
 			// the screens were refreshed.
 			onRemoteApplied?: (changeset: Changeset | "checkpoint") => void;
-			// Asked before an entry that did not go up on its first attempt is
-			// published. A result queued while this device was away may since
-			// have been superseded by the room (see revalidateQueuedSingleGame in
-			// simDayFence.ts): "drop" removes it and re-syncs the device to what
-			// the room has, "wait" leaves it queued for the next kick.
+			// Asked before an entry is published. Somebody else may be playing the
+			// same game right now (see revalidateQueuedSingleGame in
+			// simDayFence.ts): "wait" leaves it queued for the next kick. (One the
+			// room has played already is taken back as that version lands:
+			// v2/moves.ts.)
 			beforePublish?: (
 				entry: Omit<ChangesetEntry, "seq">,
-			) => Promise<"publish" | "drop" | "wait">;
+			) => Promise<"publish" | "wait">;
+			// Games simmed here that were taken back (v2/moves.ts).
+			onSimTakenBack?: (sim: { gids: number[]; advance: boolean }) => void;
 			// News on its way to the room. What comes back is told whether this
 			// device was the one to send it (another can have been first).
 			onNotification?: (
@@ -627,6 +653,7 @@ export class SyncEngineV2 {
 		this.onCatchUpProgress = options.onCatchUpProgress;
 		this.onRemoteApplied = options.onRemoteApplied;
 		this.beforePublish = options.beforePublish;
+		this.onSimTakenBack = options.onSimTakenBack;
 		this.onNotification = options.onNotification;
 		this.publishTimeoutMs =
 			options.publishTimeoutMs ?? PUBLISH_ATTEMPT_TIMEOUT_MS;
@@ -2180,7 +2207,9 @@ export class SyncEngineV2 {
 				this.roomState = state;
 				this.roomVersion = Math.max(this.roomVersion, state.version);
 
-				const applied = await readAppliedVersion();
+				const marker = await readAppliedVersion();
+				const applied =
+					this.takenUnsaved >= state.version ? state.version : marker;
 				this.appliedMirror = applied;
 
 				// A real walk (several versions, or a checkpoint restore) is worth
@@ -2970,14 +2999,13 @@ export class SyncEngineV2 {
 		idb.cache.releaseWrites();
 		let saved = false;
 		try {
-			await idb.cache.flush();
-			if (hold.accepted !== undefined) {
+			saved = await idb.cache.flush();
+			if (saved && hold.accepted !== undefined) {
 				const marker = await readAppliedVersion();
 				if (hold.accepted > marker) {
 					await this.writeMarker(hold.accepted);
 				}
 			}
-			saved = true;
 		} catch (error) {
 			// What is in memory is the room's; the periodic flush saves it, and
 			// with the marker left behind, the next catch-up applies the same
@@ -3153,7 +3181,7 @@ export class SyncEngineV2 {
 		onQueued?: () => void,
 	): Promise<"confirmed" | "queued" | { turnedDown: string }>;
 	async onLocalChangeset(
-		{ changes, before, lost }: CapturedChangeset,
+		{ changes, before, undo, lost }: CapturedChangeset,
 		action: string,
 		notifications?: SyncNotification[],
 		onQueued?: () => void,
@@ -3163,7 +3191,14 @@ export class SyncEngineV2 {
 		}
 		const changeset: Changeset = { changes };
 		if (before !== undefined && lost !== undefined) {
-			return { turnedDown: await this.takeBackNow(changes, before, lost) };
+			return {
+				turnedDown: await this.takeBackNow(
+					changes,
+					{ before, undo },
+					lost,
+					action,
+				),
+			};
 		}
 		const hold = currentStepHold(this.code ?? "");
 		const entry: Omit<ChangesetEntry, "seq"> = {
@@ -3179,15 +3214,12 @@ export class SyncEngineV2 {
 		// size limit too - the owner's 2026-11-30 capture, 5,842 replays refused
 		// every few seconds, never queued, gone on reload.)
 		const pieces = queuePieces(changeset.changes, this.pieceLimits);
-		// (Not a day's: one the room got ahead of is given up whole. Nor a held
-		// step's, which has nothing laid under it.)
-		const isMove =
-			before !== undefined &&
-			pieces.length === 1 &&
-			hold === undefined &&
-			!isTimelineAdvanceLabel(action);
-		if (isMove) {
+		// (Not a held step's, which has nothing laid under it.)
+		if (before !== undefined && hold === undefined) {
 			entry.before = before;
+			if (undo !== undefined) {
+				entry.undo = undo;
+			}
 			this.movesAwaited.add(entry.id);
 		}
 		const entries = pieceEntries(entry, pieces);
@@ -3228,7 +3260,7 @@ export class SyncEngineV2 {
 		}
 	}
 
-	// ---- A move the room got ahead of (v2/moves.ts) --------------------------
+	// ---- A move or a sim the room got ahead of (v2/moves.ts) -----------------
 
 	// Noted before the version it lost to is written.
 	private async takeBackMove(
@@ -3246,13 +3278,19 @@ export class SyncEngineV2 {
 		syncDebugLog("v2:move-taken-back", {
 			action: entry.action,
 			version: entry.takenBackAt,
-			lost: `${move.store}:${move.before?.pid ?? move.before?.dpid}`,
+			lost: `${move.store}:${move.before?.pid ?? move.before?.dpid ?? move.now?.gid}`,
 			to: move.now?.tid,
+			records: entry.changeset.changes.length,
 		});
 		await this.removePending(entry.id);
 		await this.takeNotifications(entry.id);
-		if (this.movesAwaited.has(entry.id)) {
-			this.movesTurnedDown.set(entry.id, text);
+		this.simTakenBack(entry);
+		if (move.more) {
+			return;
+		}
+		const changeId = changeIdOf(entry.id);
+		if (this.movesAwaited.has(changeId)) {
+			this.movesTurnedDown.set(changeId, text);
 			return;
 		}
 		// Its call has long returned.
@@ -3263,21 +3301,45 @@ export class SyncEngineV2 {
 		}
 	}
 
+	// What it simmed is anybody's to sim again, and nothing of it is done.
+	private simTakenBack({
+		undo,
+		action,
+		changeset: { changes },
+	}: Pick<ChangesetEntry, "undo" | "action" | "changeset">) {
+		if (undo === undefined && !isSingleGameSimLabel(action)) {
+			return;
+		}
+		changeTracker.simTakenBack();
+		this.onSimTakenBack?.({
+			gids: changes
+				.filter(({ store, type }) => store === "games" && type === "put")
+				.map(({ id }) => id as number),
+			advance: isTimelineAdvanceLabel(action),
+		});
+	}
+
 	// One that lost before it was even queued: a version that was written while
 	// it was being made (changeTracker.land).
 	private async takeBackNow(
 		changes: SyncChange[],
-		before: Record<string, unknown>,
+		{
+			before,
+			undo,
+		}: { before: Record<string, unknown> } & Pick<ChangesetEntry, "undo">,
 		lost: string,
+		action: string,
 	): Promise<string> {
-		const rows = changes.map(({ store, id }): SyncChange => {
-			const row = before[recordKey(store, id)];
+		const rows = changes.map((change): SyncChange => {
+			const { store, id } = change;
+			const row = rowBefore({ before, undo }, recordKey(store, id), change);
 			return row
 				? { store, id, type: "put", value: row }
 				: { store, id, type: "delete" };
 		});
 		await landBetweenEdits(() => reapplyOwnChangesLocally(rows));
-		syncDebugLog("v2:move-taken-back", { lost, queued: false });
+		syncDebugLog("v2:move-taken-back", { lost, action, queued: false });
+		this.simTakenBack({ undo, action, changeset: { changes } });
 		await this.afterRemoteApply({ changes: rows });
 		const now = before[lost] as Record<string, any> | null;
 		return turnedDownText(
@@ -3422,6 +3484,7 @@ export class SyncEngineV2 {
 		entry.continues = true;
 		// (Part of it is the room's: it can't be taken back any more.)
 		delete entry.before;
+		delete entry.undo;
 		delete entry.sent;
 		this.readAt.set(entry, rewrites);
 		if (this.code === undefined) {
@@ -3709,10 +3772,13 @@ export class SyncEngineV2 {
 	//   the new head - it is a whole-record statement of user intent, and it
 	//   survives a race. Bounded retries; on exhaustion the entry stays
 	//   durably queued for the next drain kick.
-	// - A TIMELINE ADVANCE whose base moved is DISCARDED, loudly, and the
-	//   device snaps back to the chain via checkpoint recovery. A sim day
-	//   derived from a world the room has moved past is exactly the artifact
-	//   that forked v1 leagues when it was merged late.
+	// - A SIM, one game or a day of them, whose games (or whose day's end, or
+	//   day of free agents) are in the room by then is taken back whole, loudly,
+	//   as they land (moves.ts): a sim day derived from a world the room has
+	//   moved past is exactly the artifact that forked v1 leagues when it was
+	//   merged late. Over anything else it goes up like an edit.
+	// - Any other TIMELINE ADVANCE whose base moved is DISCARDED, and the device
+	//   snaps back to the chain via checkpoint recovery, in a room that has one.
 	private async publishAsVersion(
 		entry: Omit<ChangesetEntry, "seq">,
 		// The entry after it in the queue.
@@ -3748,7 +3814,7 @@ export class SyncEngineV2 {
 		}
 
 		if (this.beforePublish) {
-			let verdict: "publish" | "drop" | "wait" = "publish";
+			let verdict: "publish" | "wait" = "publish";
 			try {
 				verdict = await this.beforePublish(entry);
 			} catch (error) {
@@ -3760,15 +3826,6 @@ export class SyncEngineV2 {
 			}
 			if (verdict === "wait") {
 				return false;
-			}
-			if (verdict === "drop") {
-				if (hold) {
-					await this.doomStepHold(hold, "superseded");
-					return true;
-				}
-				await this.discardSupersededEntry(entry);
-				// Handled, so the drain moves on to whatever else is queued.
-				return true;
 			}
 		}
 
@@ -3828,7 +3885,11 @@ export class SyncEngineV2 {
 			}
 			// (A held step's versions the room has taken are in memory, not in
 			// the database's marker yet.)
-			const applied = Math.max(await readAppliedVersion(), hold?.accepted ?? 0);
+			const applied = Math.max(
+				await readAppliedVersion(),
+				hold?.accepted ?? 0,
+				this.takenUnsaved,
+			);
 			if (applied < this.roomVersion) {
 				// A try whose answer was lost, landed after all.
 				if (await this.sentEntryLanded(entry, applied)) {
@@ -3981,12 +4042,13 @@ export class SyncEngineV2 {
 			if (hold) {
 				hold.accepted = Math.max(hold.accepted ?? 0, target);
 			} else {
-				// (Not while a step's writes are held: nothing is saved then.)
-				let saved = !idb.cache.writesHeld;
+				// (And nothing is saved while a step's writes are held, or this
+				// device is in the middle of something else: savesWait in
+				// db/Cache.ts. saveTaken, then, or a catch-up.)
+				let saved = false;
 				try {
-					await idb.cache.flush();
+					saved = await idb.cache.flush();
 				} catch (error) {
-					saved = false;
 					syncDebugLog("v2:save-before-marker-failed", {
 						version: target,
 						error: String(error),
@@ -3994,6 +4056,8 @@ export class SyncEngineV2 {
 				}
 				if (saved) {
 					await this.writeMarker(target);
+				} else {
+					this.takenUnsaved = target;
 				}
 			}
 			this.noteVersion({
@@ -4067,6 +4131,11 @@ export class SyncEngineV2 {
 		applied: number,
 		roomVersion: number,
 	): Promise<boolean> {
+		// A sim that can be taken back is, as the version it can't stand on lands
+		// (moves.ts). Over any other, it goes up like an edit.
+		if (entry.undo !== undefined) {
+			return true;
+		}
 		// A fresh read, because the loser of a CAS is by definition looking at a
 		// stale head - and this decides whether a whole day of games survives, so
 		// one round trip is cheap.
@@ -4213,17 +4282,6 @@ export class SyncEngineV2 {
 		syncDebugLog("v2:reapplied-pending-after-restore", {
 			entries: pending.length,
 		});
-	}
-
-	// A queued result the room has since overtaken (see beforePublish). Same
-	// second half as a discarded advance: the entry leaves the outbox, and the
-	// device snaps back to a checkpoint so the records the chain will never
-	// carry - a game the room played differently - are removed here too.
-	private async discardSupersededEntry(entry: Omit<ChangesetEntry, "seq">) {
-		syncDebugLog("v2:superseded-entry-dropped", { action: entry.action });
-		await this.dropChange(entry);
-		this.mustRecoverFromCheckpoint = true;
-		void this.catchUp();
 	}
 
 	// Not a single-flight re-entry (doDrain holds the drain lock; catchUp's
@@ -4454,6 +4512,30 @@ export class SyncEngineV2 {
 	}
 
 	// ---- Internals -----------------------------------------------------------
+
+	// What the room took of ours while nothing could be saved, saved now, and the
+	// marker with it. (After every action, and on the health tick for what the
+	// room took after the last one.)
+	async saveTaken() {
+		const version = this.takenUnsaved;
+		if (version === 0 || !(await idb.cache.flush())) {
+			return;
+		}
+		// (Only ever forward: a catch-up may have moved it meanwhile.)
+		const transaction = (idb.league as any).transaction(
+			"gameAttributes",
+			"readwrite",
+		);
+		const store = transaction.objectStore("gameAttributes");
+		const row = await store.get("syncV2AppliedVersion");
+		if (version > (row?.value ?? 0)) {
+			store.put({ key: "syncV2AppliedVersion", value: version });
+		}
+		await transaction.done;
+		if (this.takenUnsaved === version) {
+			this.takenUnsaved = 0;
+		}
+	}
 
 	// (`replayThrough`: a walk back over the room's versions starts here, in the
 	// same transaction - see REPLAY_THROUGH_KEY.)

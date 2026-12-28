@@ -57,6 +57,109 @@ describe("3D: room to build beside the picture", () => {
 		first.workerDown(builder);
 		assert.isTrue((await page()).buildsBesideHere());
 	});
+	test("gone with a builder and the frames' thread both up: the builder's doing - the thread's only where there was none", async () => {
+		const ahead = async () => (await import("./far/room.ts")).aheadRoom.now();
+		const first = await page();
+		first.watchPageGone("game 1");
+		first.workerUp({}, "court");
+		first.workerUp({}, "builder");
+		const next = await page();
+		assert.isFalse(next.buildsBesideHere());
+		assert.isTrue(await ahead());
+		// (Gone again with no builder: the thread's then.)
+		next.watchPageGone("game 2");
+		next.workerUp({}, "court");
+		assert.isFalse((await page()).buildsBesideHere());
+		assert.isFalse(await ahead());
+	});
+	// (See NO ROOM FOR THE TWO: told before the page is gone.)
+	test("short of memory for ten seconds with a builder beside the picture: told once, whole first from then on", async () => {
+		const p = await page();
+		const { tellMemoryShort } = await import("./memory.ts");
+		let told = 0;
+		p.whenNoRoomBeside(() => {
+			told += 1;
+		});
+		const left = p.watchPageGone("game 1");
+		const builder = {};
+		// (Short a moment at a time, or with no builder: not that.)
+		p.workerUp(builder, "builder");
+		for (let i = 0; i < 5; i++) {
+			tellMemoryShort(true);
+			vi.advanceTimersByTime(6000);
+			tellMemoryShort(false);
+			vi.advanceTimersByTime(2000);
+		}
+		p.workerDown(builder);
+		tellMemoryShort(true);
+		vi.advanceTimersByTime(60_000);
+		assert.strictEqual(told, 0);
+		assert.isTrue(p.buildsBesideHere());
+		// (One put down for a fresh one meanwhile: all the same.)
+		p.workerUp(builder, "builder");
+		vi.advanceTimersByTime(6000);
+		p.workerDown(builder);
+		vi.advanceTimersByTime(1500);
+		p.workerUp({}, "builder");
+		vi.advanceTimersByTime(6000);
+		assert.strictEqual(told, 1);
+		assert.isFalse(p.buildsBesideHere());
+		vi.advanceTimersByTime(60_000);
+		assert.strictEqual(told, 1);
+		left();
+		assert.isFalse((await page()).buildsBesideHere());
+	});
+	// (See A BREATHER.)
+	test("short of memory for half a minute with nothing built beside the picture: a breather, barer from then on, and none again soon", async () => {
+		const p = await page();
+		const { tellMemoryShort } = await import("./memory.ts");
+		const { detailNow, BARE_STEP, LEAN_STEP } = await import("./detail.ts");
+		let told = 0;
+		p.whenBreather(() => {
+			told += 1;
+		});
+		p.watchPageGone("game 1");
+		// (As long as any of the logs' games was, and eased: not that.)
+		tellMemoryShort(true);
+		vi.advanceTimersByTime(24_000);
+		tellMemoryShort(false);
+		vi.advanceTimersByTime(2000);
+		tellMemoryShort(true);
+		vi.advanceTimersByTime(24_000);
+		assert.strictEqual(told, 0);
+		assert.deepEqual(detailNow(), LEAN_STEP);
+		vi.advanceTimersByTime(8000);
+		assert.strictEqual(told, 1);
+		assert.deepEqual(detailNow(), BARE_STEP);
+		// (Over once it eases, and not before it has had a moment.)
+		let over = false;
+		void p.breathe(new AbortController().signal).then(() => {
+			over = true;
+		});
+		await vi.advanceTimersByTimeAsync(5000);
+		assert.isFalse(over);
+		tellMemoryShort(false);
+		await vi.advanceTimersByTimeAsync(10);
+		assert.isTrue(over);
+		tellMemoryShort(true);
+		vi.advanceTimersByTime(100_000);
+		assert.strictEqual(told, 1);
+		vi.advanceTimersByTime(30_000);
+		assert.strictEqual(told, 2);
+	});
+	test("a breather that never eases: over all the same", async () => {
+		const p = await page();
+		const { tellMemoryShort } = await import("./memory.ts");
+		tellMemoryShort(true);
+		let over = false;
+		void p.breathe(new AbortController().signal).then(() => {
+			over = true;
+		});
+		await vi.advanceTimersByTimeAsync(19_000);
+		assert.isFalse(over);
+		await vi.advanceTimersByTimeAsync(2000);
+		assert.isTrue(over);
+	});
 	test("a game left, a builder still up: nothing kept", async () => {
 		const first = await page();
 		const left = first.watchPageGone("game 1");

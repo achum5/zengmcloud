@@ -1,7 +1,8 @@
-import { detailAt, onDetailChange } from "./detail.ts";
+import { detailAt, detailBare, onDetailChange } from "./detail.ts";
 import { aheadRoom } from "./far/room.ts";
 import { onWorkersUp, workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
+import { memoryShort, watchMemory, whenMemoryEases } from "./memory.ts";
 import { logLine } from "./runLog.ts";
 import { twoGames } from "./severalGames.ts";
 import { makeRoom } from "./trial.ts";
@@ -37,6 +38,11 @@ import { makeRoom } from "./trial.ts";
 // the picture: no room for the two at once (see above) - or several games'
 // pictures: one at a time then, for a day (see severalGames.ts) - or its frames
 // worked out on a thread of their own: on the page's, for a day (far/room.ts).
+// ONE THING AT A TIME, THE BIGGEST FIRST: a builder is some 150-200 MB beside
+// the picture, the frames' thread next to nothing more than the page doing its
+// work (2026-12-27: 620-671 MB with it, 614-667 without) - so with both up it
+// was the builder. (Put down to the thread, it took nothing off a phone that
+// went as the rest of its game was built: Ben's iPhone 15, 2026-12-28.)
 const UP_KEY = "court3dUp";
 // (What builds before 2026-12-20 kept of a phone found to have run out:
 // read no more, and taken off the device once.)
@@ -81,13 +87,13 @@ const lookForGone = () => {
 			const several = (note.games ?? 1) > 1;
 			if (several) {
 				twoGames.noRoom();
-			} else if (note.ahead) {
-				aheadRoom.none();
 			} else if (note.building) {
 				besideRoom.none();
+			} else if (note.ahead) {
+				aheadRoom.none();
 			}
 			logLine(
-				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.ahead ? ", its frames worked out ahead: on the page for a day" : note.building ? ", a builder beside it: games built whole first for a day" : ""})`,
+				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built whole first for a day" : note.ahead ? ", its frames worked out ahead: on the page for a day" : ""})`,
 			);
 		}
 	} catch {
@@ -110,6 +116,123 @@ export const buildFirstHere = (): string | undefined => {
 export const buildsBesideHere = (): boolean => {
 	lookForGone();
 	return besideRoom.now();
+};
+
+// NO ROOM FOR THE TWO, SEEN WHILE THE PAGE IS STILL THERE. A phone's browser
+// says it is short of memory (see memory.ts) well before iOS lets go of the
+// page. For a few seconds that is a game's start, or a part come in - but a
+// phone short of it this long with a builder up beside the picture is not
+// going to ease while there is one: in the logs sent in 12-24 to 12-28, two
+// games of some fifty were short for over half a minute so (65 s and 73 s), and
+// both pages went. So it is taken for one whose page did: no builder beside a
+// picture for a day - and, right now, none beside this one. Its game is played
+// on as far as it is built, and then its picture let go of, the rest built
+// with nothing of the 3D on the page, and the picture back up where it was
+// (see stageCourt.ts besideNoMore, Court3D's useBuiltFirst).
+const TIGHT_MS = 10_000;
+const TIGHT_LOOK_MS = 1000;
+let tightFor = 0;
+let tightAt = 0;
+// (Said once for a picture, whether or not it was known before.)
+let tightSaid = false;
+const onNoRoom = new Set<() => void>();
+export const whenNoRoomBeside = (fn: () => void): (() => void) => {
+	onNoRoom.add(fn);
+	return () => {
+		onNoRoom.delete(fn);
+	};
+};
+// A BREATHER: SHORT OF IT WITH NOTHING BEING BUILT. Nothing to stop then, and
+// the picture as plain as a game's is drawn already (see detail.ts, back at the
+// lean step the moment the browser is short): what is left to let go of is the
+// picture itself, its thread and all it has compiled and made, and what is on
+// the card - a quarter of a gigabyte. So all of it goes, at once, till the
+// browser is no longer short, and it comes back where it was, its game kept on
+// this device: barer than before (detail.ts BARE_STEP), its thread a fresh one.
+// Only after so long short of it as no game of the logs was that went on: 24 s
+// the longest with nothing built beside it, eased as the step came down. And
+// not again till it has been back a while: with nothing more to let go of, a
+// game stopped every half minute is no game.
+const ALONE_MS = 30_000;
+const BREATH_APART_MS = 120_000;
+let aloneFor = 0;
+let breathAt = -Infinity;
+const onBreather = new Set<() => void>();
+export const whenBreather = (fn: () => void): (() => void) => {
+	onBreather.add(fn);
+	return () => {
+		onBreather.delete(fn);
+	};
+};
+const lookAlone = (now: number, since: number) => {
+	aloneFor += since;
+	if (
+		aloneFor < ALONE_MS ||
+		now - breathAt < BREATH_APART_MS ||
+		upNow !== 1 ||
+		onBreather.size === 0
+	) {
+		return;
+	}
+	logLine(
+		`short of memory for ${(aloneFor / 1000).toFixed(0)} s with nothing built beside the picture: all of it let go of till that eases`,
+	);
+	aloneFor = 0;
+	breathAt = now;
+	detailBare(true);
+	for (const fn of onBreather) {
+		fn();
+	}
+};
+// (How long it is gone at least, and at most, ms.)
+const BREATH_LEAST_MS = 3000;
+const BREATH_MOST_MS = 20_000;
+export const breathe = async (signal: AbortSignal) => {
+	const stop = watchMemory();
+	const wait = (ms: number) =>
+		new Promise<void>((resolve) => {
+			setTimeout(resolve, ms);
+		});
+	await wait(BREATH_LEAST_MS);
+	if (!signal.aborted) {
+		await Promise.race([
+			new Promise<void>((resolve) => {
+				whenMemoryEases(resolve);
+			}),
+			wait(BREATH_MOST_MS - BREATH_LEAST_MS),
+		]);
+	}
+	stop();
+	breathAt = Date.now();
+};
+
+const lookTight = () => {
+	const now = Date.now();
+	// (The page held a while itself: no more than a look's worth.)
+	const since = Math.min(now - tightAt, 2 * TIGHT_LOOK_MS);
+	tightAt = now;
+	if (!memoryShort()) {
+		tightFor = 0;
+		aloneFor = 0;
+		return;
+	}
+	// (Between two builders, one put down for a fresh one: as it was.)
+	if (workersUpAs("builder") === 0) {
+		lookAlone(now, since);
+		return;
+	}
+	aloneFor = 0;
+	tightFor += since;
+	if (tightFor >= TIGHT_MS && !tightSaid) {
+		tightSaid = true;
+		besideRoom.none();
+		logLine(
+			`short of memory for ${(tightFor / 1000).toFixed(0)} s with a builder beside the picture: no room for both on this phone, games built whole first for a day`,
+		);
+		for (const fn of onNoRoom) {
+			fn();
+		}
+	}
 };
 
 // SEVERAL GAMES ON A PHONE'S PAGE (see severalGames.ts): each built whole
@@ -231,7 +354,18 @@ export const watchPageGone = (what: string): (() => void) => {
 	noteUp();
 	lineMoved();
 	if (upNow === 1) {
-		offs = [onDetailChange(noteUp), onWorkersUp(noteUp)];
+		tightFor = 0;
+		aloneFor = 0;
+		tightSaid = false;
+		tightAt = Date.now();
+		const looks = setInterval(lookTight, TIGHT_LOOK_MS);
+		offs = [
+			onDetailChange(noteUp),
+			onWorkersUp(noteUp),
+			() => {
+				clearInterval(looks);
+			},
+		];
 		document.addEventListener("visibilitychange", noteUp);
 		window.addEventListener("pagehide", leaving);
 		window.addEventListener("pageshow", noteUp);

@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2361,
+		date: "2026-12-28",
+		text: "Shared leagues: everybody ends up with the same league, whatever happens to a phone in the middle of it. If two devices play the same game or day, the first one in the league counts and the other takes its own back whole, its players' stats and injuries too. An app closed right after a sim no longer keeps a result nobody else has. And a college game left over from a past date no longer keeps you from watching your own school's next one.",
+	},
+	{
+		n: 2360,
+		date: "2026-12-28",
+		text: "3D games on phones: if a phone stays short of memory for half a minute with the whole game ready, the game takes a short break, clears the 3D out and comes back at the same play, with a plainer crowd and building.",
+	},
+	{
+		n: 2359,
+		date: "2026-12-28",
+		text: "3D: on layups and floaters players now pick the ball up, take two real strides with it and go up off the second, like NBA players do. They used to jump off the very next step, still bent over their dribble.",
+	},
+	{
+		n: 2358,
+		date: "2026-12-28",
+		text: "3D: players without the ball face the way NBA players do, learned from a whole championship game. A defender running back turns to watch the ball and backpedals about as often as a real one, and turns to sprint when he has to. Teammates open up to the ball as they move instead of staying half turned.",
+	},
+	{
+		n: 2357,
+		date: "2026-12-28",
+		text: "Jump shots in 3D games look like NBA jump shots now. Every player has learned to shoot from forty real shots on film: the ball is up at his forehead while his knees are still bent, his legs and arm go off together, and he holds his follow-through. Every man has his own way of it, on threes, pull-ups, fadeaways and free throws.",
+	},
+	{
+		n: 2356,
+		date: "2026-12-28",
+		text: "3D: defenders run out at a shooter and contest the shot the way they learned from film of real players. They leap out of the run, stretch a hand at the ball, trail a leg, and land in stride, instead of a stiff little hop with one knee up.",
+	},
+	{
+		n: 2355,
+		date: "2026-12-28",
+		text: "3D games on phones: a phone that runs short of memory in the middle of a game no longer pushes on until the page closes. The game plays as far as it is ready, shows the loading screen while the rest gets ready, then comes back where it was. On the league's clock you see the 2D court meanwhile. For the next day that phone gets its games ready before they start.",
+	},
+	{
+		n: 2354,
+		date: "2026-12-28",
+		text: "3D: the man guarding the ball now moves by himself too, the way he learned from film of real NBA defenders: low, bent at the hips, feet wide, sliding and backing up with the dribbler. Players sprint and backpedal better for the same reason, and their feet slide less when they run.",
+	},
+	{
 		n: 2353,
 		date: "2026-12-28",
 		text: "3D games take less of a phone's memory while they are being built, and get built a little sooner.",

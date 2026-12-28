@@ -2,6 +2,8 @@ import {
 	clipLean,
 	clipsUp,
 	detailAt,
+	detailBare,
+	detailBareNow,
 	detailFromBottom,
 	onDetailChange,
 	tellDetail,
@@ -28,7 +30,11 @@ import { memoryShortHere, onMemoryShort, tellMemoryShort } from "../memory.ts";
 // how much it holds every so often.
 const EVERY_MS = 2000;
 
-export type PageBeside = Elsewhere & { short: boolean; clip: boolean };
+export type PageBeside = Elsewhere & {
+	short: boolean;
+	clip: boolean;
+	bare: boolean;
+};
 export type CourtBeside = {
 	held: WorkerHeld;
 	short: boolean;
@@ -63,6 +69,7 @@ export const pageBeside = (
 			bytes: countedHere(),
 			short: memoryShortHere(),
 			clip: clipsUp(),
+			bare: detailBareNow(),
 		});
 	}, [onWorkersUp, onMemoryShort]);
 	return {
@@ -94,6 +101,7 @@ export const courtBeside = (say: (m: CourtBeside) => void) => {
 		hear: (m: PageBeside) => {
 			tellElsewhere(m);
 			tellMemoryShort(m.short);
+			detailBare(m.bare);
 			if (m.clip) {
 				clipGone ??= clipLean();
 			} else {
