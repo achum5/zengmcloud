@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2406,
+		date: "2026-12-28",
+		text: "3D: the assistant coaches in the row behind each bench wear their own team's colors again. In every arena where the home team sits on the left (Boston, Los Angeles and most others), the two teams' were swapped.",
+	},
+	{
 		n: 2405,
 		date: "2026-12-28",
 		text: "Game previews on the Daily Schedule read as one story now, pro and college: everything under the headline has to do with it, streaks are told plainly, and a fact that doesn't fit is left out.",
