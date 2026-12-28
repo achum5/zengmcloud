@@ -2,7 +2,7 @@
 
 Needs the project's teaching files (small.py, f2.py) in the folder it is run
 from. What comes out is what mover/net.ts reads: see README.md. The flags say
-what it has learned besides: guards, reaches.
+what it has learned besides: guards, reaches, handles.
 """
 
 import json

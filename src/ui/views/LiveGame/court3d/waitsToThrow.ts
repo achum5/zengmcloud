@@ -27,14 +27,17 @@ const IN_HAND = 150;
 // (Thrown a little harder, or run down a little sooner, to make some of it up:
 // down to this share of its time in the air. And given up on past this many
 // stretches of what the ball does.)
-const QUICKER = 0.75;
+export const QUICKER = 0.75;
 const DEEP = 6;
 
 const outBy = (P: Pt): number =>
 	Math.max(-P.x, P.x - COURT_W, -P.y, P.y - COURT_H);
 
 // The throw a stretch in the air goes from, as his arms have it.
-const throwOf = (tl: CourtTimeline, s: BallSeg | undefined): Act | undefined =>
+export const throwOf = (
+	tl: CourtTimeline,
+	s: BallSeg | undefined,
+): Act | undefined =>
 	s?.kind === "fly" && "pid" in s.from
 		? tl.tracks
 				.get(s.from.pid)

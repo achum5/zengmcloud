@@ -150,7 +150,9 @@ describe("how fast", () => {
 describe("run through", () => {
 	for (const kind of ["reel", "condensed"] as const) {
 		test(`${kind}: all of the game goes by, on to each of them, never black`, () => {
-			const { plan, frames, show } = watch(kind, 60);
+			// (Long enough for more than the eight plays asked for below, however
+			// long this game's own are: some minutes of it have eight, some nine.)
+			const { plan, frames, show } = watch(kind, kind === "reel" ? 60 : 90);
 			// (But for what of a dead ball is never seen at any speed.)
 			const passed = (a: number, b: number) =>
 				(show.gaps ?? []).reduce(

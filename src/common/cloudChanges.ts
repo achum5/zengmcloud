@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2377,
+		n: 2378,
 		date: "2026-12-28",
 		text: "Shared leagues with college basketball: when two of you traded for the same player at the same moment, both trades could go through. Now the first one counts and the other is taken back. A trade made while one of the teams was playing can't undo that game in its record any more either.",
+	},
+	{
+		n: 2377,
+		date: "2026-12-28",
+		text: "3D: the player with the ball now moves by himself, the way everybody else on the floor already does, instead of playing set animations. He drives with longer strides and his back up, drops his arms after a pass, and keeps one foot down when he stands holding the ball.",
 	},
 	{
 		n: 2376,

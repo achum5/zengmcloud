@@ -14210,7 +14210,7 @@ const byHimself = (
 	const { x, y, yaw, j } = me;
 	const moving = spotAt(tr, t).moving;
 	const look = lookToward(tl, t, me, yaw, tr) + trunkOf(j).twist;
-	return {
+	const st: PlayerState = {
 		pid,
 		team: tr.team,
 		shown: true,
@@ -14224,7 +14224,20 @@ const byHimself = (
 		look: Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look)),
 		moved: movedSelf(j, 1),
 	};
+	// (What his move has him do, under what is his own: the same for him each time.)
+	const at = moving ? 1 : 0;
+	const had = selfPoses.get(tr) ?? [];
+	const own = had[at];
+	if (own) {
+		movePoses.set(st, own);
+	} else {
+		ownPoseOf(st);
+		had[at] = movePoses.get(st);
+		selfPoses.set(tr, had);
+	}
+	return st;
 };
+const selfPoses = new WeakMap<Track, (Pose | undefined)[]>();
 // (An arm on its way back down.)
 const ARM_AFTER = 400;
 const offSpans = new WeakMap<CourtTimeline, (readonly [number, number])[]>();
@@ -14265,6 +14278,9 @@ const GAME: Game = {
 			return undefined;
 		}
 		const b = bodyFor(tl, pid);
+		// (His arms on their way to the ball or off it: not all of him worked
+		// out again for where they come from.)
+		st.grip = undefined;
 		return {
 			sk: armsDrawn(st, b, poseOf(st)),
 			on: (p) => bodyPoint(st, p),
@@ -14334,13 +14350,14 @@ const GAME: Game = {
 		const i = ballIndexAt(tl, t);
 		const seg = tl.ball[i]!;
 		if (seg.kind !== "hold" || seg.style === "hold") {
-			return heldBall(st, body);
+			return { ...heldBall(st, body), hand: 0 };
 		}
-		return underHand(st, body, handsOf(tl, i, seg, t).from);
+		const { from } = handsOf(tl, i, seg, t);
+		return { ...underHand(st, body, from), hand: from === "R" ? 1 : -1 };
 	},
 };
 // (Held, how often it is worth it, ms.)
-const HELD_EACH = 220;
+const HELD_EACH = 330;
 // The men on the floor made ahead, a little at a time: over the next step of
 // the game's - or, just cut to, all there is of them then.
 export const selvesAhead = (
@@ -14349,7 +14366,7 @@ export const selvesAhead = (
 	t: number,
 	cut = false,
 ): (() => void)[] =>
-	moverAhead(GAME, tl, pids, t, cut).map((bit) => () => {
+	inOnePicture(() => moverAhead(GAME, tl, pids, t, cut)).map((bit) => () => {
 		inOnePicture(bit);
 	});
 
@@ -27290,13 +27307,20 @@ const poseMoved = (st: PlayerState): Posed => {
 	if (!m) {
 		return ownPoseOf(st);
 	}
-	// (All of him the captured man's: his own feet not worked out.)
-	return movedOnto(
-		ownPoseOf(m.w >= 1 ? { ...st, feet: undefined } : st),
-		m,
-		st,
-	);
+	// (All of him the captured man's: his own feet not worked out. But where the
+	// game has his hands, on the ball, goes by those: what his move has him do is
+	// worked out once for the two.)
+	const was = hasHandOn(m) ? ownPoseOf(st) : undefined;
+	const his = m.w >= 1 && st.feet ? { ...st, feet: undefined } : st;
+	const own = his !== st && movePoses.get(st);
+	if (own) {
+		movePoses.set(his, own);
+	}
+	return movedOnto(ownPoseOf(his), m, st, undefined, was);
 };
+// (Either of his hands on the ball now, at all.)
+const hasHandOn = (m: Moved): boolean =>
+	m.hands !== undefined && (m.hands[0] > 0 || m.hands[1] > 0);
 // `q`, moved as `m` has him, as much as it does.
 // (`t`: how his trunk is, worked out already.)
 export const movedOnto = (
@@ -27304,6 +27328,7 @@ export const movedOnto = (
 	m: Moved,
 	st: PlayerState,
 	t = trunkOf(m.j),
+	was?: Pose,
 ): Posed => {
 	// His trunk leant, tipped and turned as the captured man's - as the
 	// skeleton has it, so his body is drawn round it - and none of him
@@ -27329,7 +27354,9 @@ export const movedOnto = (
 			// (Himself, the ball in his hands: them on it as the game has them,
 			// all the rest of him his own.)
 			...(m.hands
-				? { was: ownPoseOf(st) }
+				? hasHandOn(m)
+					? { was: was ?? ownPoseOf(st) }
+					: {}
 				: { arms: st.dribble !== undefined }),
 			...(st.arm && st.arm.w > 0
 				? {

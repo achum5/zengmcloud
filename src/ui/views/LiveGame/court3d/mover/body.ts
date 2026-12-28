@@ -70,6 +70,86 @@ export const toLength = (X: Float64Array, at: number): void => {
 	}
 };
 
+// THE FOOT HE TURNS ON: stood with the ball in both hands he may step with the one
+// foot, not with both. From the first frame he is so (`on`), the foot that is down -
+// of two, the one that would go the least - stays there till he no longer is; then
+// over so many frames goes back to its own way. `was`: which one it was as the frames
+// before `past` ended, or -1. Which it is as the last of them ends.
+const FREED = 4;
+export const pivotHeld = (
+	X: Float64Array,
+	down: Uint8Array,
+	n: number,
+	past: number,
+	last: number,
+	on: (t: number) => boolean,
+	was: number,
+): number => {
+	const spot = (t: number, s: number, c: number) =>
+		X[t * N3 + SIDES[s]![2] * 3 + c]!;
+	const off = (a: number, b: number, s: number) =>
+		Math.sqrt(
+			(spot(a, s, 0) - spot(b, s, 0)) ** 2 +
+				(spot(a, s, 1) - spot(b, s, 1)) ** 2,
+		);
+	let foot = was;
+	for (let t = past; t < last; t++) {
+		if (!on(t)) {
+			foot = -1;
+			continue;
+		}
+		let end = t;
+		while (end + 1 < last && on(end + 1)) {
+			end++;
+		}
+		if (foot < 0) {
+			let least = Infinity;
+			for (const s of [0, 1]) {
+				if (!down[t * 2 + s] || !down[(t - 1) * 2 + s]) {
+					continue;
+				}
+				let far = 0;
+				for (let k = t; k <= end; k++) {
+					far += off(k, t - 1, s);
+				}
+				if (far < least) {
+					least = far;
+					foot = s;
+				}
+			}
+			if (foot < 0) {
+				continue;
+			}
+		}
+		const pts = SIDES[foot]!.slice(2);
+		const by = pts.map((p) =>
+			[0, 1, 2].map(
+				(c) => X[(t - 1) * N3 + p * 3 + c]! - X[end * N3 + p * 3 + c]!,
+			),
+		);
+		for (let k = t; k <= end; k++) {
+			down[k * 2 + foot] = 1;
+			for (const p of pts) {
+				for (let c = 0; c < 3; c++) {
+					X[k * N3 + p * 3 + c] = X[(t - 1) * N3 + p * 3 + c]!;
+				}
+			}
+		}
+		for (let k = end + 1; k < Math.min(last, end + 1 + FREED); k++) {
+			const u = (k - end) / (FREED + 1);
+			const w = 1 - u * u * (3 - 2 * u);
+			down[k * 2 + foot] = 0;
+			for (const [i, p] of pts.entries()) {
+				for (let c = 0; c < 3; c++) {
+					X[k * N3 + p * 3 + c] = X[k * N3 + p * 3 + c]! + by[i]![c]! * w;
+				}
+			}
+		}
+		t = end;
+	}
+	return last > past && on(last - 1) ? foot : -1;
+};
+
 // HIS FEET STAY WHERE THEY COME DOWN. The network says when each is down, and
 // has it stand still but for an inch or so: held where it stands, his leg bent
 // to it - his hips a little lower where it wouldn't reach - and let go over so
