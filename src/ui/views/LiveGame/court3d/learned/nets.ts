@@ -280,6 +280,9 @@ export type Settings = {
 	// (Whether each defender steps by what he has seen so far, by his ratings: 0,
 	// all of it as it happens - reads.ts.)
 	reads?: number;
+	// (How much of his helping off a man to shoot a three: helpsOff, all of it if
+	// unsaid, 0 off.)
+	helpsOff?: number;
 	// (How hard the man on the man with it is kept to staying on him as NBA
 	// ones did - onBall.ts; ON_BALL_W if unsaid, 0 off - and his band.)
 	onBallW?: number;
@@ -328,6 +331,13 @@ export type Settings = {
 	// (How near his spot the man who is to shoot is laid: shotKey.ts SHOT_KEY if
 	// unsaid.)
 	shotKey?: number[][][];
+	// (How far from there his mates catch it meanwhile: shotKey.ts MATE_HAS.)
+	mateHas?: number[][];
+	// (0: a man spotting up for three goes to it as to any catch: toSpotUp,
+	// oneWay.ts.)
+	spotUp?: number;
+	// (How hard he is held to it while a mate has it: DRIFT_W if unsaid, 0 off.)
+	driftW?: number;
 	// (The pass leads the man it is for - leadHim.ts: 0 off.)
 	lead?: number;
 	// (How much more a place on the side the ball is not on: spacing.ts

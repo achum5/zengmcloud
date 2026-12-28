@@ -24,6 +24,7 @@
 // shortest way, 5 ft closer together all the way up it.)
 import { laneOdds } from "./bringLane.ts";
 import { COURT_H } from "./geometry.ts";
+import { type Shoots, shootsComing, SHOOTS_MOST } from "./setUps.ts";
 
 // prettier-ignore
 const RUNS = [
@@ -440,13 +441,15 @@ const overMiddle = (from: number, to: number): number => {
 // Where the five, at `men` as it is won - the man who is to bring it up first -
 // are as the ball gets to 38 ft, `s` seconds on. `draw(k)`: 0 to 1, the trip's
 // own for each. `pace`: how fast (ft/s) he comes up with it, all told, that
-// says where across it he does (bringLane.ts).
+// says where across it he does (bringLane.ts). `shoots`: who of them takes a
+// three this trip, and from where (setUps.ts).
 export const pickRun = (
 	how: keyof typeof KINDS,
 	men: Man[],
 	draw: (k: number) => number,
 	s?: number,
 	pace?: number,
+	shoots?: Shoots,
 ): Spot[] => {
 	const kind = KINDS[how];
 	const headed = men.map((m) => ({
@@ -459,6 +462,17 @@ export const pickRun = (
 		flip: boolean;
 	};
 	let most = -Infinity;
+	// (How far up it one of them is by the end, in that place of theirs.)
+	const deep = (run: ReturnType<typeof read>, q: number, j: number): number =>
+		Math.max(
+			LEAST,
+			Math.min(
+				MOST,
+				run.to[q]![0] +
+					kind.told * (headed[j]!.depth - run.from[q]![0]) -
+					(s === undefined ? 0 : kind.longer[j === 1 ? 0 : 1] * (s - run.s)),
+			),
+		);
 	for (const [k, run] of kind.runs.entries()) {
 		const u = Math.min(1 - 1e-6, Math.max(1e-6, draw(k)));
 		const own =
@@ -488,16 +502,28 @@ export const pickRun = (
 				const to = off[j]!;
 				least += Math.min(to[1]!, to[2]!, to[3]!, to[4]!);
 			}
-			if (own - least / NEARER <= most) {
+			if (own + (shoots ? SHOOTS_MOST : 0) - least / NEARER <= most) {
 				continue;
 			}
+			const his =
+				shoots &&
+				run.to.map(([, to], q) =>
+					shootsComing(
+						shoots.clock,
+						Math.hypot(
+							deep(run, q, shoots.man) - shoots.depth,
+							(flip ? COURT_H - to : to) - shoots.across,
+						),
+					),
+				);
 			for (const round of kind.round) {
 				let feet = 0;
 				for (let j = 0; j < 5; j++) {
 					feet += off[j]![round[j]!]!;
 				}
-				if (own - feet / NEARER > most) {
-					most = own - feet / NEARER;
+				const odds = own - feet / NEARER + (his ? his[round[shoots.man]!]! : 0);
+				if (odds > most) {
+					most = odds;
 					best = { run, round, flip };
 				}
 			}
@@ -506,12 +532,9 @@ export const pickRun = (
 	const { run, round, flip } = best!;
 	return round.map((q, j) => {
 		const [depth, across] = run.to[q]!;
-		const more =
-			kind.told * (headed[j]!.depth - run.from[q]![0]) -
-			(s === undefined ? 0 : kind.longer[j === 1 ? 0 : 1] * (s - run.s));
 		return {
 			// (The man with it: where it is, by then.)
-			depth: j === 0 ? depth : Math.max(LEAST, Math.min(MOST, depth + more)),
+			depth: j === 0 ? depth : deep(run, q, j),
 			across: flip ? COURT_H - across : across,
 		};
 	});

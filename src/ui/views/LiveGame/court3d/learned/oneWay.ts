@@ -321,6 +321,42 @@ const wayOf = (
 };
 export const toCatch = (T: number): [number, number, number] =>
 	wayOf(TO_CATCH, T);
+// THE MAN SPOTTING UP. Going to the catch he takes a three off straight away he
+// is told the same, and NBA shooters did not go there as men go to any catch:
+// they were there sooner and eased in for longer. 2 s before it they had a third
+// more of what was left behind them by the next look, and at a run kept less of
+// it up - told as the rest, ours came to the ball at a run, 10 ft/s a second
+// before the shot (NBA 5), with his own man running beside him.
+//
+// (The same, of the 2,800 threes off the catch of 59 games: shot within 1.3 s.)
+const TO_SPOT_UP: [number, number, number, number][] = [
+	[0.4, 1, 0, 0.07],
+	[0.6, 0.554, 0.207, 0.07],
+	[0.8, 0.356, 0.352, 0.12],
+	[1, 0.25, 0.46, 0.16],
+	[1.2, 0.188, 0.531, 0.19],
+	[1.5, 0.122, 0.63, 0.21],
+	[2, 0.065, 0.747, 0.23],
+	[2.5, 0.041, 0.809, 0.24],
+	[3, 0.03, 0.836, 0.24],
+	[4, 0.022, 0.864, 0.23],
+	[5.1, 0.016, 0.892, 0.23],
+	[6.5, 0.012, 0.906, 0.23],
+	[8.3, 0.0095, 0.912, 0.21],
+	[11, 0.008, 0.9, 0.21],
+];
+// (How long before the shot he catches it, at the most, and as a rule: tenths.)
+export const SPOT_UP = 13;
+export const SPOT_UP_HAS = 8;
+// AND WHILE A MATE HAS IT. An NBA man drifts to where he will shoot his three
+// for as long as it is coming, whoever has it meanwhile: 11 s out, 8, 5, each
+// look made up the same small share of what was left, however far off he was. Ours
+// was only told to be able to get there still: 5 s before it he was 21 ft off,
+// NBA men 14, and ran for it at the last. How hard he is held to it (that is all
+// the give and take there was; the rest of what he sees has its say too).
+export const DRIFT_W = 8;
+export const toSpotUp = (T: number): [number, number, number] =>
+	wayOf(TO_SPOT_UP, T);
 
 // AND TO WHERE HE THROWS IT. The man with it had his place by his mate's catch
 // (throwFrom.ts) as a hint alone, and with it in his hands was let go where the

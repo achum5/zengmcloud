@@ -371,7 +371,14 @@ import {
 } from "../../../util/liveGameWording.basketball.ts";
 import type { ShotSaid } from "../../../../common/shotKinds.ts";
 import { pickRun } from "./runFives.ts";
-import { COMING, pickSetUp, type SetUp, SPOT_ORDERS } from "./setUps.ts";
+import {
+	COMING,
+	pickSetUp,
+	type SetUp,
+	type Shoots,
+	shootsAt,
+	SPOT_ORDERS,
+} from "./setUps.ts";
 import { TITLE_AT, type TitleStage } from "./titleTimes.ts";
 import { stagedEarly, stagingBeat } from "./stagingTick.ts";
 import { passHands } from "./passHands.ts";
@@ -2066,6 +2073,10 @@ const HOUSE_EVERY = 150;
 // (What play stops for.)
 const STOPS =
 	/^(timeout|sub|outOfBounds|pf(NonShooting|Bonus|FG|TP)|endOfPeriod|gameOver)$/;
+// (The trip's shooter taking the spot he shoots from - SHOOTS, setUps.ts - in
+// feet more or less for the rest to run: a set-up counts them at 15 ft across,
+// twice over.)
+const SHOOTS_COST = 30;
 // Where a shot is to be taken from, if its line says (`at`, feet on the
 // court: see the gamecast's withShotSpots) - a clip of a shot on the shot
 // chart taken where the chart has it - and it is a spot on his own end.
@@ -4905,8 +4916,7 @@ class Director {
 	// has it, drawn as it is thrown: it drops where those do (see caromFor,
 	// foughtOver).
 	private missFought:
-		| { r: number; release: number; fight: Fight | undefined }
-		| undefined;
+		{ r: number; release: number; fight: Fight | undefined } | undefined;
 	// The shooter's men set up top for the last free throw, and when it got
 	// to the rim (see getBack).
 	private upTop: { at: number; men: number[] } | undefined;
@@ -4957,14 +4967,15 @@ class Director {
 	// When the man bringing it up is where he has it as they come up to him
 	// (see comingSpot), if his way last went through there.
 	private viaAt: number | undefined;
+	// The line being staged (see shootsFrom).
+	private onLine = 0;
 	private lastClock: number | undefined;
 	// THE SIM'S OWN TIME (see onTime). The clock on screen as the last line
 	// that carried it left it: what the sim had there, how far ahead of that
 	// the picture's was (see clock.ts's lead), and from when it runs on, if
 	// the ball stayed live.
 	private shownClock:
-		| { last: number; lead: number; live: number | undefined }
-		| undefined;
+		{ last: number; lead: number; live: number | undefined } | undefined;
 	// A trip being staged again to come out on the sim's time: the time the
 	// sets are picked for instead of the sim's (less of it, less is run),
 	// how long the ball waits, up the floor, before anything is - or, the
@@ -9311,8 +9322,7 @@ class Director {
 		hand?: Hand,
 	): number {
 		let run:
-			| { move: DribbleMove; t0: number; hand: Hand; n: number }
-			| undefined;
+			{ move: DribbleMove; t0: number; hand: Hand; n: number } | undefined;
 		for (let i = 0; i < n; i++) {
 			const move = this.crossMove(legs, back);
 			if (run && move === run.move) {
@@ -11604,6 +11614,37 @@ class Director {
 			: undefined;
 	}
 
+	// Who shoots the three this trip of theirs ends in, and from where, if it
+	// does (see setUps.ts: SHOOTS) - not the man bringing it, who is told where
+	// to bring it, and not over a whistle: they set up again after that.
+	private shootsFrom(
+		team: Side,
+		men: number[],
+	): (Shoots & { at: Pt }) | undefined {
+		for (let i = this.onLine; i < this.events.length; i++) {
+			const e = this.events[i]!;
+			const pid = typeof e.pid === "number" ? e.pid : -1;
+			const theirs = pid >= 0 && this.teamOf(pid) === team;
+			if (e.type.startsWith("fga") && (theirs || i > this.onLine)) {
+				const at = theirs ? shotAtOf(e, team) : undefined;
+				const man = men.indexOf(pid);
+				return e.type === "fgaTp" && at && man > 0
+					? {
+							man,
+							at,
+							depth: attackDir(team) > 0 ? COURT_W - at.x : at.x,
+							across: at.y,
+							clock: e.shotClock ?? 12,
+						}
+					: undefined;
+			}
+			if (i > this.onLine && (e.type === "tov" || STOPS.test(e.type))) {
+				return undefined;
+			}
+		}
+		return undefined;
+	}
+
 	// WHERE THEY SET UP, AND THE SIDE HE IS ON. Coming up the floor the five
 	// come into a set-up of the trip's own (see setUps.ts) - and a man takes the
 	// spot on the side he is already on: the set is run to whichever side
@@ -11612,6 +11653,7 @@ class Director {
 	// floor across his teammates to get to his.
 	// (`lane`: where across it he brings the ball over half court.)
 	// (`by`: who brings it, if not the man who runs the team.)
+	// (And who shoots the three it ends in goes where he will: `shoots`.)
 	private fitSpots(team: Side, lane?: number, by?: number) {
 		const slots = this.slots(team);
 		const men =
@@ -11629,6 +11671,7 @@ class Director {
 		// they were as it was won: runFives.ts.)
 		const dir = attackDir(team);
 		const out = this.outOn(team, this.T);
+		const shoots = this.shootsFrom(team, men);
 		const runs =
 			men.length === 5 &&
 			out &&
@@ -11646,6 +11689,9 @@ class Director {
 							};
 						}),
 						(k) => hash01(k * 67 + men[0]!, Math.round(out.won)),
+						undefined,
+						undefined,
+						shoots,
 					).map((s) => clampPt(spot(team, s.depth, s.across)))
 				: undefined;
 		const from = men.map((pid, j) => runs?.[j] ?? this.posOf(pid));
@@ -11661,6 +11707,7 @@ class Director {
 						(k) => hash01(k * 61 + men[0]!, Math.round(drawn)),
 						this.era,
 						lane,
+						shoots,
 					)
 				: {
 						spots: MOTION_OFFENSE_SPOTS[0]!,
@@ -11684,6 +11731,9 @@ class Director {
 					// (Across the floor counts double: up it, everybody goes. And
 					// the men last off up it have the places of the last there.)
 					cost += dist(P, S) + Math.abs(P.y - S.y);
+					if (shoots?.man === j) {
+						cost -= SHOOTS_COST * shootsAt(shoots.clock, dist(shoots.at, S));
+					}
 					const c = j > 0 ? coming?.[order[j]!] : undefined;
 					if (c) {
 						cost +=
@@ -16193,13 +16243,11 @@ class Director {
 							: (b.type === "pass" || b.type === "handoff") &&
 								(b.to === a.who || b.who === a.who),
 					);
-				if (
-					!(
-						run.play.cat === "break" &&
-						(a.style === "jog" || behind()) &&
-						!forBall
-					)
-				) {
+				if (!(
+					run.play.cat === "break" &&
+					(a.style === "jog" || behind()) &&
+					!forBall
+				)) {
 					end = Math.max(end, done);
 				}
 			} else if (a.type === "pass") {
@@ -22100,8 +22148,7 @@ class Director {
 			// in carries him on a foot or so in the air (see below).
 			let drift: Pt | undefined;
 			let landing:
-				| { v: number; at: number; stop: Pt; brakeMs: number }
-				| undefined;
+				{ v: number; at: number; stop: Pt; brakeMs: number } | undefined;
 			if (close || floater) {
 				// The last strides in: up from a couple of feet out, where it
 				// can go up and over the front of the rim or off the glass - not
@@ -26530,6 +26577,7 @@ class Director {
 		// (Who brings it up, drawn again once it was staged: see below.)
 		up?: { team: Side; pid: number },
 	) {
+		this.onLine = i;
 		if (!this.timed(e)) {
 			this.handle(e, i);
 			this.readClock(e, i);
