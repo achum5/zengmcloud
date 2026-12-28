@@ -3353,6 +3353,7 @@ export const playLearned = (
 	let stepU = 0;
 	// (And his own way in, by what he can do: limits.ts.)
 	const wayW = cfg.wayW ?? OWN_WAY_HOLD;
+	const turnW = cfg.turnW ?? 1;
 	const quickU = cfg.quickU ?? OWN_QUICK;
 	const quickAt = cfg.quickAt ?? OWN_QUICK_AT;
 	const wayRng = rngOf((seed ^ 0x6c44198c) >>> 0);
@@ -13709,6 +13710,36 @@ export const playLearned = (
 					[(x0 - gen[was * 2]!) * 5, (y0 - gen[was * 2 + 1]!) * 5],
 					[(stX - x0) / step, (stY - y0) / step],
 				);
+				stX = x0 + vx * step;
+				stY = y0 + vy * step;
+				stTurn =
+					STEP_TURN *
+					Math.hypot(stX - x0 - STEP_ON * tx, stY - y0 - STEP_ON * ty);
+			});
+			// HOW SHARPLY HE CHANGES IT (limits.ts turn): on as he was going, but for
+			// so much of what that step asks of him. (Not one that holds it, nor
+			// over a line.)
+			apart(() => {
+				const turn = 1 + turnW * ((limits[i]?.turn ?? 1) - 1);
+				if (
+					i !== holder ||
+					flight ||
+					inHand ||
+					stW <= 0 ||
+					turn === 1 ||
+					t < 2
+				) {
+					return;
+				}
+				const was = (t - 2) * 10 + i;
+				const step = STEP_ON / 10;
+				const wx = (x0 - gen[was * 2]!) * 5;
+				const wy = (y0 - gen[was * 2 + 1]!) * 5;
+				const vx = wx + turn * ((stX - x0) / step - wx);
+				const vy = wy + turn * ((stY - y0) / step - wy);
+				if (offFloor(x0, y0, vx / 10, 0) || offFloor(x0, y0, 0, vy / 10)) {
+					return;
+				}
 				stX = x0 + vx * step;
 				stY = y0 + vy * step;
 				stTurn =

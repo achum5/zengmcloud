@@ -57,3 +57,13 @@ test("a slow big man far out has to go sooner than a quick guard", () => {
 		}
 	}
 });
+
+test("a big man turns and brakes less sharply than a guard", () => {
+	assert(SLOW_BIG.turn < WING.turn && WING.turn < QUICK_GUARD.turn);
+	for (const hgt of [0, 50, 100]) {
+		for (const spd of [0, 50, 100]) {
+			const { turn } = limitsOf(hgt, spd, 50);
+			assert(turn >= 0.6 && turn <= 1.05);
+		}
+	}
+});

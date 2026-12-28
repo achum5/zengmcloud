@@ -112,6 +112,9 @@ export type Limits = {
 	// (How quick he is with it next to other NBA men, in their spread, his size
 	// and his speed together: 0, as quick as most.)
 	quick: number;
+	// (How sharply he changes his pace or his way next to the net's man: 1, all
+	// he is asked.)
+	turn: number;
 };
 
 // HOW QUICK HE IS WITH IT. NBA men went over 12 ft/s with it inside 22 ft 4% of
@@ -126,7 +129,22 @@ const QUICK_SPD = 2.2;
 export const OWN_QUICK_AT = 0.24;
 export const OWN_QUICK = 0.32;
 
+// HOW SHARPLY HE CHANGES IT. At the same pace a big man with the ball changes
+// how fast or which way he goes about .7 as hard as a guard does (three times
+// in four under 10 ft/s/s where a guard's are under 14.5, 81 SportVU games).
+// Ours all did it as guards do, 13 and 14.5. Mostly his size.
+const TURN = { all: -0.1, hgt: -0.5, spd: 0.1, least: 0.6, most: 1.05 };
+const turnOf = (hgt: number, spd: number): number =>
+	Math.max(
+		TURN.least,
+		Math.min(
+			TURN.most,
+			Math.exp(TURN.all + (TURN.hgt * (hgt - 50) + TURN.spd * (spd - 50)) / 50),
+		),
+	);
+
 export const limitsOf = (hgt: number, spd: number, drb: number): Limits => ({
+	turn: turnOf(hgt, spd),
 	hgt: (hgt - 50) / 50,
 	spd: (spd - 50) / 50,
 	drb: (drb - 50) / 50,
