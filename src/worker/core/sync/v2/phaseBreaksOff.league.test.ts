@@ -71,7 +71,11 @@ test("none of it is left here, and none of it goes up", async () => {
 	} catch (error_) {
 		error = error_;
 	}
-	assert.strictEqual((error as Error).message, "The names file didn't load");
+	assert.strictEqual(
+		(error as Error).message,
+		"The names file didn't load",
+		(error as Error).stack,
+	);
 
 	assert.strictEqual(g.get("phase"), from);
 	assert.strictEqual(changeTracker.size(), 0);

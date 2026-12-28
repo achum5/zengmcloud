@@ -38,6 +38,7 @@ import {
 	fetchDocOverRest,
 	readDocOverRest,
 } from "./v2/restDelta.ts";
+import { v2DeltaDocId } from "./v2/protocol.ts";
 import {
 	claimAdvance,
 	settleAdvanceClaim,
@@ -331,8 +332,6 @@ const ROOM_SNAPSHOT_DOC_ID = "roomSnapshot";
 // All under the existing `control` collection so the current security rules
 // (holderId must be the writer's own uid) cover them without any rules change.
 const V2_STATE_DOC_ID = "v2state";
-const v2DeltaDocId = (version: number, index: number) =>
-	`v2delta_${version}_${index}`;
 // Generation-unique when a generation is given (every new publish), so two
 // publishes can never interleave chunk writes into the same documents - the
 // corruption that once made a room's checkpoint unreadable for every joiner.
@@ -1991,7 +1990,7 @@ export class FirebaseTransport implements SyncTransport {
 			// Firestore TTL policy on this field is enabled (see RETENTION.md), and
 			// ignored entirely by readers - a device that is too far behind is
 			// detected from the real contents of the log, not from this stamp.
-			ttlAt: Timestamp.fromMillis(ttlAtMsFor(Date.now())),
+			ttlAt: Timestamp.fromMillis(ttlAtMsFor(roomNow())),
 		};
 
 		// Retry transient failures (a network blip, a brief Firestore hiccup). A
@@ -2536,7 +2535,7 @@ export class FirebaseTransport implements SyncTransport {
 							// touches documents that HAVE the field, so the state pointer,
 							// the live broadcast and the chat sitting in this same
 							// collection are untouched.
-							ttlAt: Timestamp.fromMillis(ttlAtMsFor(Date.now())),
+							ttlAt: Timestamp.fromMillis(ttlAtMsFor(roomNow())),
 						},
 					);
 				}
@@ -2646,6 +2645,16 @@ export class FirebaseTransport implements SyncTransport {
 			action: typeof head.action === "string" ? head.action : "",
 			at: typeof head.at === "number" ? head.at : 0,
 		};
+	}
+
+	// (A version is written whole, together with the pointer to it: one that was
+	// there has its first part for as long as it is kept.)
+	async isV2DeltaGone(version: number): Promise<boolean> {
+		const first = await askCloud(
+			this.db,
+			doc(this.db, "leagues", this.code, "control", v2DeltaDocId(version, 0)),
+		);
+		return !first.exists();
 	}
 
 	// A room document read over plain HTTPS rather than the SDK's channel (see

@@ -121,11 +121,10 @@ export const loadSchools = async (games: CollegeScheduleGame[]) => {
 		postseason.set(game.awayTid, playoffs);
 	}
 	const tids = [...postseason.keys()];
-	await team.checkRosterSizes("user", tids);
-	await team.checkRosterSizes(
-		"other",
-		tids.filter((tid) => !postseason.get(tid)),
-	);
+	await team.checkRosterSizes("user", { only: tids });
+	await team.checkRosterSizes("other", {
+		only: tids.filter((tid) => !postseason.get(tid)),
+	});
 	// (Each in his number: see players.ts numberSchoolRosters.)
 	await numberSchoolRosters(tids);
 	const teams = await loadTeams(tids, {} as Conditions, (tid) =>

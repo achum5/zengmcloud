@@ -616,6 +616,7 @@ describe("SyncEngineV2", () => {
 			players.map((p: any) => p.pid),
 			[1],
 		);
+		engine.stop();
 	});
 
 	test("a device far behind restores the checkpoint, then walks the tail", async () => {
@@ -2704,6 +2705,61 @@ describe("SyncEngineV2", () => {
 	// THE BUILD GATE (serialize.ts SYNC_FORMAT). A version from a newer
 	// build is not applied, nothing after it is, and the engine stops trying
 	// until the page loads the new build.
+	test("a version the room no longer has: the device says it is too far behind, and stops asking", async () => {
+		const room = new Room();
+		await seedVersions(room, 3);
+		room.deltas.delete(1);
+		(idb as any).league = makeLeagueDb({ players: [] });
+		const transport = new V2Transport("B", room);
+		const fetched = vi.spyOn(transport, "fetchV2Delta");
+		(transport as any).isV2DeltaGone = async (version: number) =>
+			!room.deltas.has(version);
+		const progress: unknown[] = [];
+		const engine = new SyncEngineV2(transport, {
+			onCatchUpProgress: (now) => {
+				progress.push(now);
+			},
+		});
+		const tell = vi.fn();
+		engine.whenTooFarBehind(tell);
+		assert.isFalse(engine.isTooFarBehind());
+		assert.isFalse(await engine.catchUp());
+		assert.isTrue(engine.isTooFarBehind());
+		assert.strictEqual(tell.mock.calls.length, 1);
+		assert.isUndefined(progress.at(-1), "nothing is on its way");
+		// (Told to whoever asks later, too.)
+		engine.whenTooFarBehind(tell);
+		assert.strictEqual(tell.mock.calls.length, 2);
+
+		const times = fetched.mock.calls.length;
+		assert.isFalse(await engine.catchUp());
+		assert.strictEqual(fetched.mock.calls.length, times);
+		assert.strictEqual(await readAppliedVersion(), 0);
+		engine.stop();
+	});
+
+	test("a version that can't be read just now is asked for again", async () => {
+		const room = new Room();
+		await seedVersions(room, 2);
+		(idb as any).league = makeLeagueDb({ players: [] });
+		const transport = new V2Transport("B", room);
+		const realFetch = transport.fetchV2Delta.bind(transport);
+		let whole = false;
+		transport.fetchV2Delta = async (version: number) =>
+			whole || version !== 1 ? realFetch(version) : undefined;
+		(transport as any).isV2DeltaGone = async (version: number) =>
+			!room.deltas.has(version);
+		const engine = new SyncEngineV2(transport);
+		assert.isFalse(await engine.catchUp());
+		assert.isFalse(engine.isTooFarBehind());
+		assert.isDefined((engine as any).catchupRetryTimer, "a try is due");
+		whole = true;
+		(engine as any).lastCatchupFailureAt = 0;
+		assert.isTrue(await engine.catchUp());
+		assert.strictEqual(await readAppliedVersion(), 2);
+		engine.stop();
+	});
+
 	test("a version in a newer format stops the walk for good", async () => {
 		const room = new Room();
 		await seedVersions(room, 3);

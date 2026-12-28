@@ -16,7 +16,7 @@ import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
 import type { FieldPath } from "../core/sync/fieldPaths.ts";
 import { changeTracker } from "./changeTracker.ts";
-import { roomEventId } from "./roomEventId.ts";
+import { roomPid, roomTimeId } from "./roomIds.ts";
 import {
 	forgetClockGame,
 	noteClockGame,
@@ -900,6 +900,20 @@ export class SchoolsAPI {
 		return this.cache._delete("teams", schoolTid(sid));
 	}
 }
+
+// The number of a new row, the last one's given: one more, or in a shared league
+// one that no other device gives at the same moment (roomIds.ts).
+const nextId = (store: Store, last: number) => {
+	if (changeTracker.isEnabled()) {
+		if (store === "events" || store === "playerFeats") {
+			return roomTimeId(last);
+		}
+		if (store === "players") {
+			return roomPid(last, changeTracker.advanceLabel() !== undefined);
+		}
+	}
+	return last + 1;
+};
 
 class Cache {
 	_data: Record<Store, any>;
@@ -2027,10 +2041,7 @@ class Cache {
 				this._maxIds.schedule = this._maxIds.games;
 			}
 
-			this._maxIds[store] =
-				store === "events" && changeTracker.isEnabled()
-					? roomEventId(this._maxIds.events)
-					: this._maxIds[store] + 1;
+			this._maxIds[store] = nextId(store, this._maxIds[store]);
 			obj[pk] = this._maxIds[store];
 		}
 

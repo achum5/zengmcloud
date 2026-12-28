@@ -1,5 +1,6 @@
 import { isSchoolTid } from "../../../common/college.ts";
 import { LEAGUE_DATABASE_VERSION } from "../../../common/constants.ts";
+import { roomNow } from "../../../common/roomClock.ts";
 import {
 	gmOf,
 	isGm,
@@ -109,6 +110,8 @@ type Keeping = {
 	gms: OnlineGms | undefined;
 	seen: Record<number, number>;
 	copy: OnlineCopy | undefined;
+	// When somebody last asked for one, by the room's clock.
+	copyWantedAt: number | undefined;
 	copying: number | undefined;
 	makingCopy: Promise<boolean> | undefined;
 	tooFarBehind: boolean;
@@ -296,7 +299,7 @@ const makeCopy = async (keep: Keeping, room: Room) => {
 			since: keep.ownProject && last ? last.version + 1 : (last?.since ?? 1),
 			format: COPY_FORMAT,
 			database: LEAGUE_DATABASE_VERSION,
-			at: Date.now(),
+			at: roomNow(),
 		};
 		const about = await leagueAbout();
 		await room.writeAbout(about);
@@ -328,14 +331,21 @@ const makeCopy = async (keep: Keeping, room: Room) => {
 	}
 };
 
-const copyDue = (keep: Keeping, wantedAt?: number) => {
+const copyDue = (keep: Keeping) => {
 	const engine = getSyncEngine();
 	// (A league's server makes it itself.)
 	if (!engine || leagueServer()) {
 		return false;
 	}
-	if (wantedAt !== undefined) {
-		return keep.copy === undefined || keep.copy.at < wantedAt;
+	if (
+		keep.copyWantedAt !== undefined &&
+		(keep.copy === undefined ||
+			keep.copy.at < keep.copyWantedAt ||
+			// (No use to whoever is on this version of the game already.)
+			keep.copy.format < COPY_FORMAT ||
+			keep.copy.database < LEAGUE_DATABASE_VERSION)
+	) {
+		return true;
 	}
 	// (The game's own project's rooms are made one when somebody asks.)
 	if (!keep.ownProject) {
@@ -350,31 +360,37 @@ const copyDue = (keep: Keeping, wantedAt?: number) => {
 	return (
 		changes >= COPY_AFTER * patience ||
 		(changes >= COPY_AFTER_OLD &&
-			Date.now() - keep.copy.at > COPY_OLD_MS * patience)
+			roomNow() - keep.copy.at > COPY_OLD_MS * patience)
 	);
 };
 
-const renewCopyNow = async (keep: Keeping, room: Room, wantedAt?: number) => {
+const renewCopyNow = async (keep: Keeping, room: Room) => {
 	try {
 		// (Somebody else may have made one since this device last looked.)
 		keep.copy = await room.readCopy();
 		show(keep);
-		return copyDue(keep, wantedAt) ? await makeCopy(keep, room) : true;
+		if (!copyDue(keep)) {
+			return true;
+		}
+		// (Not taking a turn at it that a device with the whole league could
+		// have.)
+		return getSyncEngine()?.isCaughtUp() ? await makeCopy(keep, room) : false;
 	} catch (error) {
 		syncDebugLog("copy:failed", { error: String(error) });
 		return false;
 	}
 };
 
-const renewCopy = async (keep: Keeping, wantedAt?: number) => {
+// (One that is due and can't be made now is made by a later tick.)
+const renewCopy = async (keep: Keeping) => {
 	if (keep.makingCopy) {
 		return await keep.makingCopy;
 	}
 	const { room } = keep;
-	if (!room || !isCurrent(keep) || !copyDue(keep, wantedAt)) {
+	if (!room || !isCurrent(keep) || !copyDue(keep)) {
 		return true;
 	}
-	keep.makingCopy = renewCopyNow(keep, room, wantedAt);
+	keep.makingCopy = renewCopyNow(keep, room);
 	try {
 		return await keep.makingCopy;
 	} finally {
@@ -670,11 +686,21 @@ const seeIfTooFarBehind = async (keep: Keeping, room: Room) => {
 		keep.copy = await room.readCopy();
 	}
 	const next = (await readAppliedVersion()) + 1;
-	if (!isCurrent(keep) || !keep.copy || next >= keep.copy.since) {
+	if (
+		!isCurrent(keep) ||
+		!(
+			getSyncEngine()?.isTooFarBehind() ||
+			(keep.copy && next < keep.copy.since)
+		)
+	) {
 		return;
 	}
 	keep.tooFarBehind = true;
-	syncDebugLog("room-keeper:too-far-behind", { next, since: keep.copy.since });
+	syncDebugLog("room-keeper:too-far-behind", {
+		next,
+		since: keep.copy?.since,
+		copy: keep.copy?.version,
+	});
 	show(keep);
 	void toUI("realtimeUpdate", [[], helpers.leagueUrl(["multiplayer"])]);
 };
@@ -737,6 +763,12 @@ const tickSafely = async (keep: Keeping) => {
 	}
 };
 
+const listenForTooFarBehind = (keep: Keeping) => {
+	getSyncEngine()?.whenTooFarBehind(() => {
+		void tickSafely(keep);
+	});
+};
+
 const setDiscord = (keep: Keeping, room: Room, discord: RoomDiscord) => {
 	keep.discord = discord;
 	setDiscordRoom({ lid: keep.lid, room, discord });
@@ -765,6 +797,7 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 	if (keeping?.lid === lid && keeping.code === code) {
 		show(keeping);
 		void tickSafely(keeping);
+		listenForTooFarBehind(keeping);
 		return;
 	}
 	stopKeepingRoom();
@@ -780,6 +813,7 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		gms: undefined,
 		seen: {},
 		copy: undefined,
+		copyWantedAt: undefined,
 		copying: undefined,
 		makingCopy: undefined,
 		tooFarBehind: false,
@@ -807,6 +841,7 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 		keep.deviceId = await deviceIdOf(room.uid);
 		keep.copy = await room.readCopy();
 		show(keep);
+		listenForTooFarBehind(keep);
 		keep.stops.push(
 			onLeagueServerChange(() => {
 				show(keep);
@@ -844,10 +879,11 @@ export const keepRoom = async (code: string, config?: FirebaseConfig) => {
 				}
 			}),
 			room.onCopyWanted((at) => {
+				keep.copyWantedAt = at;
 				// (Whoever is in charge first: everybody hears it at once.)
 				setTimeout(
 					() => {
-						void renewCopy(keep, at);
+						void renewCopy(keep);
 					},
 					inChargeHere() ? 0 : 3_000 + Math.random() * 5_000,
 				);
@@ -880,7 +916,10 @@ export const readyForLink = async () => {
 	if (!keep?.room) {
 		return false;
 	}
-	return await renewCopy(keep, keep.copy ? undefined : Date.now());
+	if (!keep.copy) {
+		keep.copyWantedAt ??= roomNow();
+	}
+	return await renewCopy(keep);
 };
 
 export const letGoOfTeam = async (tid: number) => {

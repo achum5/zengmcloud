@@ -50,6 +50,7 @@ export const syncDebugLog = (
 	// stalled or timed out, the free agency boards settled: a few lines a
 	// step, and a room that sat still with everyone ready was untraceable
 	// without them. And the sim fence's - who was refused a game, and why.
+	// And the league's copy - who made one, and who had to take it again.
 	if (
 		!loggingEnabled &&
 		!event.startsWith("v2:") &&
@@ -57,7 +58,9 @@ export const syncDebugLog = (
 		!event.startsWith("apply:refresh") &&
 		!event.startsWith("phaseReady:") &&
 		!event.startsWith("faBoard:") &&
-		!event.startsWith("simDayFence:")
+		!event.startsWith("simDayFence:") &&
+		!event.startsWith("copy:") &&
+		!event.startsWith("room-keeper:")
 	) {
 		return;
 	}

@@ -85,6 +85,7 @@ import { REWIND_ACTION } from "../../../../common/leagueServer.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
 import type { MpCatchUp, MpCatchUpBeat } from "../../../../common/types.ts";
 import {
+	isRosterSizesLabel,
 	isSingleGameSimLabel,
 	isTimelineAdvanceLabel,
 } from "../actionLabels.ts";
@@ -194,6 +195,8 @@ const teamName = (tid: number): string | undefined =>
 // arms the network cycle below - instead of sitting on one hung read while
 // the user watches nothing happen.
 const CATCHUP_READ_TIMEOUT_MS = 8_000;
+// How often the cloud is asked whether a version that can't be read is gone.
+const ASK_IF_GONE_EVERY_MS = 30_000;
 
 // Payloads at or under this many serialized characters ride inside the
 // pointer document itself (Firestore's doc limit is 1 MB; this leaves lots of
@@ -471,6 +474,13 @@ export class SyncEngineV2 {
 	// A version in a format this build can't read (serialize.ts SYNC_FORMAT):
 	// nothing more is read or applied until the page loads the new build.
 	private needsNewerApp: number | undefined;
+	// The version this device needs next is gone from the room: they are kept
+	// for so long (common/syncRetention.ts), and it was away for longer. Nothing
+	// brings it up to date any more but the league's copy (roomKeeper.ts), so
+	// it stops trying.
+	private versionGone: number | undefined;
+	private askedIfGoneAt = 0;
+	private onVersionGone: (() => void) | undefined;
 	// The step (delta@N / state) the last failure died on, and how many times in
 	// a row it has died there. The SAME read failing twice is ~16s of proof the
 	// channel is wedged rather than blipping, which is what earns the faster
@@ -2247,11 +2257,46 @@ export class SyncEngineV2 {
 		return wait > 0 && Date.now() - this.lastCatchupFailureAt < wait;
 	}
 
+	// A version that couldn't be read: one being written over, or gone for good.
+	private async askIfGone(version: number) {
+		if (
+			!this.transport.isV2DeltaGone ||
+			Date.now() - this.askedIfGoneAt < ASK_IF_GONE_EVERY_MS
+		) {
+			return;
+		}
+		this.askedIfGoneAt = Date.now();
+		if (
+			(await withTimeout(
+				this.transport.isV2DeltaGone(version),
+				CATCHUP_READ_TIMEOUT_MS,
+			)) &&
+			!this.stopped
+		) {
+			this.versionGone = version;
+			syncDebugLog("v2:version-gone", { version, room: this.roomVersion });
+			this.clearCatchUpProgress();
+			this.onVersionGone?.();
+		}
+	}
+
+	isTooFarBehind(): boolean {
+		return this.versionGone !== undefined;
+	}
+
+	whenTooFarBehind(tell: () => void) {
+		this.onVersionGone = tell;
+		if (this.isTooFarBehind()) {
+			tell();
+		}
+	}
+
 	private async doCatchUp(hintState?: V2StateDoc): Promise<boolean> {
 		if (
 			this.stopped ||
 			!this.transport.fetchRoomV2State ||
-			this.needsNewerApp !== undefined
+			this.needsNewerApp !== undefined ||
+			this.versionGone !== undefined
 		) {
 			return false;
 		}
@@ -2739,7 +2784,11 @@ export class SyncEngineV2 {
 						const delta = fetched;
 						if (!delta) {
 							syncDebugLog("v2:delta-missing", { version });
-							return false;
+							await this.askIfGone(version);
+							if (this.versionGone !== undefined) {
+								return false;
+							}
+							throw new Error(`Version ${version} couldn't be read`);
 						}
 						// One of this device's own, still queued here: its answer was
 						// lost (or the app closed before it came). It is in the room
@@ -3478,7 +3527,7 @@ export class SyncEngineV2 {
 		await this.removePending(entry.id);
 		await this.takeNotifications(entry.id);
 		this.simTakenBack(entry);
-		if (move.more) {
+		if (move.more || isRosterSizesLabel(entry.action)) {
 			return;
 		}
 		this.sayTurnedDown(changeIdOf(entry.id), text);

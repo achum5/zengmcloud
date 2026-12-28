@@ -513,6 +513,9 @@ export interface SyncTransport {
 		  }
 		| undefined
 	>;
+	// Whether a version the room has been at is gone from it, by the cloud's own
+	// answer: they are kept for so long (common/syncRetention.ts).
+	isV2DeltaGone?(version: number): Promise<boolean>;
 	// The same read, around the SDK's channel rather than through it - for
 	// rescuing a read stuck on that channel (see v2/restDelta.ts).
 	fetchV2DeltaDirect?(
