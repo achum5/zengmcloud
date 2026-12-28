@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2347,
+		n: 2348,
 		date: "2026-12-28",
 		text: "3D games on phones should stay smoother while the rest of the game is still being built. In Key Plays, the stretches nobody will see are built a much lighter way, and when the picture starts to fall behind, the building waits for it. Live games come up ready for the play that is on, instead of stuttering through their first seconds.",
+	},
+	{
+		n: 2347,
+		date: "2026-12-28",
+		text: "The crowd in 3D games is made of real-looking people now: faces, beards, long hair, caps, jerseys with numbers, suits, folded arms. It runs just as fast as before, and phones have less to download.",
 	},
 	{
 		n: 2346,
