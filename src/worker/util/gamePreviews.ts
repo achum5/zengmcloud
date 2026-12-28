@@ -1,9 +1,10 @@
 import type { NationalTag } from "../../common/types.ts";
+import { follows } from "./previewFlow.ts";
 import { seriesStoryline } from "./previewSeries.ts";
 import { tourneyStorylines } from "./previewTourney.ts";
 import { collegeWeight, storylinesOf } from "./previewStorylines.ts";
 import { newVoice, surnamesOf, type Voice } from "./previewVoice.ts";
-import type { Opening, Storyline } from "./previewWords.ts";
+import { playedLast, type Opening, type Storyline } from "./previewWords.ts";
 import { inWomensLeague } from "./recapNames.ts";
 import { cap, fixArticles } from "./recapText.ts";
 
@@ -16,8 +17,8 @@ import { cap, fixArticles } from "./recapText.ts";
 // the season's games say (previewContext.ts).
 //
 // The text under the headline is written, not listed: it opens with that
-// storyline, told in full, and goes on to whatever else matters most, put the
-// way it bears on the first ("But the Knicks are 9-1 at home").
+// storyline, told in full, and goes on only to what bears on it
+// (previewFlow.ts), put the way it does ("But the Knicks are 9-1 at home").
 
 export type PreviewMan = {
 	pid: number;
@@ -226,7 +227,6 @@ const TEXT_LENGTH = 235;
 const SHORT_TEXT = 185;
 // From here on it doesn't need a small thing just to go on.
 const FILLED = 95;
-// An opponent's trouble that is good news for the other side's own.
 // What's as true of them next week: told on some of their nights, not on all.
 const STANDING = new Set([
 	"bestNet",
@@ -251,17 +251,6 @@ const STANDING = new Set([
 ]);
 const turnOf = (game: PreviewGame, s: Storyline) =>
 	STANDING.has(s.kind) && (game.gid + (s.side?.tid ?? 0)) % 3 !== 0 ? 0.5 : 1;
-
-const HELPS = new Set([
-	"backToBack",
-	"cold",
-	"missing",
-	"roadWoes",
-	"skid",
-	"slump",
-	"winless",
-	"worstNet",
-]);
 
 const recordOf = (t: PreviewSide) =>
 	t.series !== undefined
@@ -441,11 +430,20 @@ const favors = (game: PreviewGame, s: Storyline) =>
 				? game.away.tid
 				: game.home.tid;
 
-const topicsOf = (s: Storyline) => [s.topic, ...(s.uses ?? [])];
+// (Where the two played each other last time out, that game is their last
+// meeting too: one thing, told once.)
+const topicsOf = (game: PreviewGame, s: Storyline) => {
+	const topics = [s.topic, ...(s.uses ?? [])];
+	return playedLast(game) &&
+		topics.some((x) => x === "series" || x.startsWith("lastGame:"))
+		? [...topics, "series", "lastGame:h", "lastGame:a"]
+		: topics;
+};
 
-// The preview itself. It opens with the headline's storyline; then the best
-// of the others that it hasn't touched on, each joined to what's been said:
-// "But" where it cuts the other way.
+// The preview itself. It opens with the headline's storyline, and goes on
+// only to what bears on it (previewFlow.ts): what goes the same way, or what
+// stands against it, after a "But". It turns once at most, and whatever
+// follows the turn goes the way it turned.
 const textOf = (
 	game: PreviewGame,
 	top: Storyline,
@@ -462,95 +460,103 @@ const textOf = (
 			? wayOf(openings, (x) => x.s, top.kind, seed, night)
 			: { s: `${top.says?.[0] ?? "{h} and {a} meet again"}.` };
 
-	const told = new Set([...topicsOf(top), ...(opening.uses ?? [])]);
+	const told = new Set([
+		...topicsOf(game, top),
+		...topicsOf(game, { ...top, uses: opening.uses }),
+	]);
+	// Whom what's been said so far favors.
 	let favored = favors(game, top);
 	if (favored !== undefined && told.has("flip")) {
 		favored = favored === game.home.tid ? game.away.tid : game.home.tid;
 	}
+	let turned = told.has("flip");
+	// Whose side the last sentence took up.
+	let on = top.side;
 	let voice = newVoice(game);
 	let text = voice.write(opening.s, top);
-	const more = (joined: Voice, s: Storyline, first: boolean) => {
+
+	const turns = (s: Storyline) => {
+		const good = favors(game, s);
+		return good !== undefined && favored !== undefined && good !== favored;
+	};
+	// What joins it to what's been said.
+	const linkTo = (s: Storyline) => {
+		if (!turns(s)) {
+			return "";
+		}
+		// The other side's trouble, after this one's.
+		return s.side !== top.side && top.good === false && s.good === false
+			? "It helps that "
+			: "But ";
+	};
+	const more = (joined: Voice, s: Storyline) => {
 		const says = s.says!.filter((x) => !game.ahead || !x.includes("{tonight}"));
 		if (says.length === 0) {
 			return undefined;
 		}
 		const way = wayOf(says, (x) => x, `${s.kind}+`, seed, night);
-		// (Whose man he is, where he comes in from the other side.)
+		// (Whose man he is, the first time he's named.)
 		const whose =
 			s.man &&
 			s.side &&
-			s.side !== top.side &&
-			joined.last() !== s.side.tid &&
 			!joined.knows(s.man.pid) &&
 			way.startsWith("{m} ") &&
 			!/{t[!'}]/.test(way)
 				? "{t's} "
 				: "";
-		return joined.write(`${first ? linkTo(s) : ""}${whose}${way}.`, s);
-	};
-
-	// What joins the second sentence to the first.
-	const linkTo = (s: Storyline) => {
-		// (A new man's first game is for or against nobody.)
-		if (s.kind === "debut" && s.side !== top.side) {
-			return "";
-		}
-		const good = favors(game, s);
-		const across = !!s.side && !!top.side && s.side !== top.side;
-		if (good !== undefined && favored !== undefined) {
-			if (good !== favored) {
-				// Trouble, and then the other side's own.
-				return across && !s.good && voice.last() !== s.side!.tid
-					? HELPS.has(s.kind)
-						? "It helps that "
-						: ""
-					: "But ";
-			}
-			if (across && s.good && seed % 2 === 0) {
-				return "And ";
-			}
-		}
-		return "";
+		return joined.write(`${linkTo(s)}${whose}${way}.`, s);
 	};
 
 	// What bears on it most: the other side's story over more of the same
-	// one's, a man's over another number, and not what the night keeps saying.
-	const worth = (s: Storyline) =>
+	// one's, more of what the last sentence took up after that, and not what
+	// the night keeps saying.
+	const kinds = new Set([top.kind]);
+	const worth = (s: Storyline, num: number) =>
 		(s.weight +
-			(s.side && top.side && s.side !== top.side ? 4 : 0) +
-			(s.man && !top.man ? 3 : 0)) *
+			(s.side && s.side !== top.side && num === 0 ? 4 : 0) +
+			(s.side && s.side === on && num > 0 ? 4 : 0)) *
 		turnOf(game, s) *
 		0.8 ** (night.kinds.get(`${s.kind}+`) ?? 0);
-	const others = lines
-		.filter((s) => s !== top && s.says && s.says.length > 0)
-		.sort((a, b) => worth(b) - worth(a));
-	const kinds = new Set(top.man ? [top.kind] : []);
-	let num = 0;
-	for (const s of others) {
-		if (
-			num === 2 ||
-			kinds.has(s.kind) ||
-			topicsOf(s).some((topic) => told.has(topic)) ||
-			(s.weight < 5 && (num > 0 || text.length > FILLED))
-		) {
-			continue;
+	for (let num = 0; num < 2; num++) {
+		const others = lines
+			.filter(
+				(s) =>
+					s !== top &&
+					s.says &&
+					s.says.length > 0 &&
+					!kinds.has(s.kind) &&
+					follows(top, s) &&
+					!topicsOf(game, s).some((topic) => told.has(topic)) &&
+					!(turned && turns(s)) &&
+					(s.weight >= 5 || (num === 0 && text.length <= FILLED)),
+			)
+			.sort((a, b) => worth(b, num) - worth(a, num));
+		let added = false;
+		for (const s of others) {
+			const next = voice.copy();
+			const says = more(next, s);
+			if (
+				!says ||
+				text.length + 1 + says.length > (num === 0 ? TEXT_LENGTH : SHORT_TEXT)
+			) {
+				continue;
+			}
+			text = `${text} ${says}`;
+			voice = next;
+			turned ||= turns(s);
+			favored = favors(game, s) ?? favored;
+			on = s.side;
+			kinds.add(s.kind);
+			for (const topic of topicsOf(game, s)) {
+				told.add(topic);
+			}
+			night.kinds.set(`${s.kind}+`, (night.kinds.get(`${s.kind}+`) ?? 0) + 1);
+			added = true;
+			break;
 		}
-		const next = voice.copy();
-		const says = more(next, s, num === 0);
-		if (
-			!says ||
-			text.length + 1 + says.length > (num === 0 ? TEXT_LENGTH : SHORT_TEXT)
-		) {
-			continue;
+		if (!added) {
+			break;
 		}
-		text = `${text} ${says}`;
-		voice = next;
-		num += 1;
-		kinds.add(s.kind);
-		for (const topic of topicsOf(s)) {
-			told.add(topic);
-		}
-		night.kinds.set(`${s.kind}+`, (night.kinds.get(`${s.kind}+`) ?? 0) + 1);
 	}
 	return cap(text);
 };

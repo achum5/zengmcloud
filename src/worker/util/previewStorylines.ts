@@ -12,6 +12,7 @@ import {
 	ENOUGH_GAMES,
 	gamesOf,
 	gamesText,
+	playedLast,
 	lineText,
 	LONG_STREAK,
 	pct,
@@ -316,6 +317,28 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 					`The first team to ${nextWin} wins could be decided {tonight}. {t} {t:have} ${t.won}, as many as anyone.`,
 				],
 				says: [`{t} can be the first team to ${nextWin} wins`],
+			});
+		}
+
+		// How good it is, plainly: what the other side is up against.
+		// (A ranked school's ranking says it.)
+		const strong = pct(t) >= 0.63 && t.poll === undefined;
+		if (settled && !playoffs && (strong || pct(t) <= 0.38)) {
+			const place =
+				strong && !college && conf && t.rank !== undefined && t.rank <= 4
+					? `, ${t.rank === 1 ? "first" : ordinal(t.rank)} in ${conf}`
+					: "";
+			add({
+				...own,
+				kind: strong ? "strong" : "weak",
+				weight: 8 + Math.abs(pct(t) - 0.5) * 20,
+				good: strong,
+				heads: [],
+				says: [
+					strong
+						? `{t} {t:are} ${rec(t)}${place}`
+						: `{t} {t:have} won only ${numWord(t.won)} of ${gamesOf(t)} games`,
+				],
 			});
 		}
 
@@ -794,22 +817,19 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 								t === away
 									? `Surging ${nm(t)} ${v("take")} ${n}-game win streak to ${city ?? nm(opp)}`
 									: `${nm(opp)} ${v("try")} to cool off ${nm(t)}, winners of ${n} straight`,
-								`Can ${nm(opp)} stop ${nm(t)}? Streak stands at ${s.count}`,
+								`Can ${nm(opp)} end ${poss(nm(t))} ${n}-game win streak?`,
 							],
 							opens: [
 								...(since
 									? [
-											`Nobody has beaten {t} since ${since.opp} did it ${since.when}. That was ${n} wins ago.`,
-											`{t} last lost ${since.when}, to ${since.opp}. {they} {t:have} won ${n} in a row since.`,
+											`{t} {t:have} won ${n} straight since losing to ${since.opp} ${since.when}.`,
+											`{t} {t:have} won ${n} in a row. The last team to beat {them} was ${since.opp} ${since.when}.`,
 										]
 									: []),
 								`{t} {t:have} won ${n} straight, and {o} {o:are} next.`,
 								...(lastOne
-									? [
-											`{t} made it ${n} in a row with ${lastOne}. {o} {o:get} a turn at ending it {tonight}.`,
-										]
+									? [`{t} made it ${n} wins in a row with ${lastOne}.`]
 									: []),
-								`${cap(n)} games, ${n} wins. That is the run {t} {t:are} on as {they} {t:get} ready for {o}.`,
 							],
 							says: [
 								`{t} {t:have} won ${n} straight`,
@@ -830,8 +850,8 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 							opens: [
 								...(since
 									? [
-											`{t} {t:have} not won since beating ${since.opp} ${since.when}. The losing streak is up to ${n}.`,
-											`It has been ${n} losses in a row for {t}, going back to a win over ${since.opp} ${since.when}.`,
+											`{t} {t:have} lost ${n} straight since beating ${since.opp} ${since.when}.`,
+											`{t} {t:have} lost ${n} in a row. {their} last win came against ${since.opp} ${since.when}.`,
 										]
 									: []),
 								...(pct(opp) >= 0.6 && enough
@@ -1058,6 +1078,7 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 			add({
 				...topics,
 				kind: "thriller",
+				good: false,
 				weight: met.ot ? 17 : 14,
 				heads: [
 					met.ot
@@ -1322,12 +1343,10 @@ export const storylinesOf = (game: PreviewGame): Storyline[] => {
 					...(big
 						? won
 							? [
-									`{p${top.pid}} had ${lineText(top)} when {t} beat ${beaten} ${when}`,
 									`{t} beat ${beaten} ${when} behind ${lineText(top)} from {p${top.pid}}`,
 								]
 							: [
 									`{t} lost to ${beaten} ${when} despite ${lineText(top)} from {p${top.pid}}`,
-									`{p${top.pid}} had ${lineText(top)} ${when}, but {t} lost to ${beaten}`,
 								]
 						: [`{t} ${result(t)}`]),
 				],
@@ -1753,7 +1772,8 @@ const formStorylines = (
 		.filter((t) => big(t) && result(t))
 		.sort((x, y) => big(y)!.pts - big(x)!.pts);
 	const [t] = stars;
-	if (t) {
+	// (Against each other, it's their last meeting, told as that.)
+	if (t && !playedLast(game)) {
 		const top = big(t)!;
 		const opp = across(t);
 		const won = wonLast(t);
@@ -1795,7 +1815,7 @@ const formStorylines = (
 					],
 		});
 	}
-	if (h && a) {
+	if (h && a && !playedLast(game)) {
 		const [hw, aw] = [wonLast(home), wonLast(away)];
 		const both = hw === aw;
 		const [good, bad] = hw ? [home, away] : [away, home];

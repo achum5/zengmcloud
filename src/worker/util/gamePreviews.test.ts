@@ -335,3 +335,55 @@ test("the night's previews: the user's own game first, then the biggest", () => 
 	);
 	assert.isUndefined(noMan.man);
 });
+
+test("what follows bears on the headline, and turns once at most", () => {
+	const star = { pid: 9, name: "Ty Barnes", tid: 0, pts: 21, reb: 5, ast: 4 };
+	for (let gid = 0; gid < 40; gid++) {
+		const told = (extra: Partial<PreviewSide>) =>
+			previewOf(
+				game(
+					side(0, "Crabs", {
+						man: star,
+						men: [{ ...star, mark: { stat: "pts", at: 8000, need: 9 } }],
+						...extra,
+					}),
+					side(1, "Snipers", {
+						won: 41,
+						lost: 18,
+						streak: { won: true, count: 5 },
+						since: { opp: "Hornets", days: 12, date: "2027-02-06" },
+					}),
+					{ gid },
+				),
+			);
+		// A man's milestone says nothing of whether the streak ends.
+		const streak = told({ won: 34, lost: 26 });
+		assert.match(streak.headline, /Snipers/);
+		assert.notMatch(streak.text, /8,000|career/);
+		// How good the other side is at home does.
+		const { text } = told({
+			won: 38,
+			lost: 21,
+			atHome: { won: 26, lost: 3 },
+			last10: { won: 9, lost: 1 },
+		});
+		assert.match(text, /But .*(?:26-3|38-21|nine)/);
+		assert.strictEqual(text.match(/\b(?:But|It helps that)\b/g)!.length, 1);
+	}
+});
+
+test("a last game against each other is told once", () => {
+	const prev = (pts: number, oppPts: number, opp: string) => ({
+		prev: { pts, oppPts, opp, days: 2, date: "2027-01-18" },
+	});
+	for (let gid = 0; gid < 40; gid++) {
+		const { text } = previewOf(
+			game(
+				side(0, "Crabs", prev(97, 89, "Snipers")),
+				side(1, "Snipers", prev(89, 97, "Crabs")),
+				{ gid, last: { home: 97, away: 89 } },
+			),
+		);
+		assert.isAtMost(text.match(/97-89/g)?.length ?? 0, 1, text);
+	}
+});

@@ -265,7 +265,7 @@ export const aFigure = (s: string): string =>
 // pass over the finished text catches the rest - every figure said with an
 // "eight" first, and 11 and 18 standing alone.
 export const fixArticles = (text: string): string =>
-	text.replaceAll(/\b([Aa]) (?=8|1[18](?:\b|th\b))/g, "$1n ");
+	text.replaceAll(/\b([Aa]) (?=8|1[18](?:\b|th\b)|eight|eleven)/g, "$1n ");
 
 // An ordinal with its article: "an eighth", "an 18th", "a 22nd".
 export const aOrdinal = (n: number): string => {

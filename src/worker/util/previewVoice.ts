@@ -210,13 +210,15 @@ export const newVoice = (
 					const last = state.forms.get(team.tid);
 					const alt = otherName(team);
 					// (Only where nobody else could be meant.)
+					// (And "the Nets' Webb", never "their Webb".)
 					const they =
 						start &&
+						!(of && /^ {(?:m|p\d+)}/.test(text.slice(at + match.length))) &&
 						last !== undefined &&
 						mark !== "!" &&
 						(state.subject === id || state.only === team.tid) &&
 						!state.named.has(across.tid) &&
-						rng() < 0.7;
+						rng() < (last === "they" ? 0.5 : 0.92);
 					const form: Form = they
 						? "they"
 						: alt !== undefined &&
@@ -248,7 +250,9 @@ export const newVoice = (
 			state.only =
 				named.size === 1 &&
 				subject === undefined &&
-				!/\bthe [\dA-Z]|{(?:m|p\d+)/.test(text)
+				!/\bthe [\dA-Z]|{(?:m|p\d+)/.test(text) &&
+				// ("All it takes is a win over Miami. They ..." isn't Miami.)
+				!/\b(?:over|against|to|with|by|of|for|from) {[ahot]!?}/.test(text)
 					? [...named][0]
 					: undefined;
 			// ("... from Jaren Jackson Jr.." has one too many.)
