@@ -4576,6 +4576,24 @@ const RUSH_SEES_MS = 500;
 const LINE_TURN_MS = [150, 350] as const;
 const LINE_GO_LEAST_MS = 900;
 const LINE_AFTER_IT_MS = [100, 450] as const;
+// (The NFL's, off each other so soon after it goes - ms, and up to so much
+// more, the blockers up to so much after that - and after it at this pace by
+// the share of them (ft/s, by READ_AT), up to it at this, ft/s/s, till this
+// long after it is there.)
+const LET_GO_MS = [120, 380] as const;
+const LET_GO_AFTER_MS = 350;
+const LET_GO_FPS = {
+	rush: [4, 5, 7, 9.5, 12, 14, 16],
+	line: [2, 3, 4, 5.5, 7.5, 9, 10],
+} as const;
+const LET_GO_UP = 12;
+const LET_GO_ON_MS = 150;
+const LET_GO_LEAST_FT = 1;
+const rampedFt = (fps: number, secs: number, up: number) => {
+	const T = Math.max(0, secs);
+	const ta = Math.min(T, fps / up);
+	return (up * ta * ta) / 2 + fps * (T - ta);
+};
 // Out on a route it did not go to, his route run with this long (ms) or
 // more still to go before it comes down: off after it at a jog, as far as
 // this far (feet) from where it comes down, and this much further on his
@@ -5467,25 +5485,32 @@ const DROPS_NFL = {
 		reach: 20,
 	},
 	deep: {
-		gives: [-8, -2, 6, 14, 21, 27, 32],
+		gives: [-10, 0, 14, 28, 40, 48, 54],
 		over: 0.35,
-		reads: [200, 300, 450, 600, 800, 1000, 1200],
-		fps: [8, 10, 12, 14, 16, 18, 20],
-		up: 9,
+		reads: [100, 200, 300, 450, 650, 850, 1050],
+		fps: [8, 10.5, 13, 16, 18.5, 21, 23],
+		up: 11,
 		lean: 0.4,
 		reach: 18,
 	},
 	corner: {
-		gives: [0, 6, 14, 22, 30, 36, 42],
+		gives: [0, 7, 17, 27, 37, 44, 50],
 		over: 0.25,
 		reads: [150, 250, 350, 500, 650, 800, 1000],
-		fps: [10, 12, 14, 16, 18.5, 21, 23],
+		fps: [10, 12.5, 15, 17.5, 20, 22, 24],
 		up: 11,
 		lean: 0.65,
 		reach: 22,
 	},
 } as const;
 const DEEP_ZONE_FT = 30;
+// (Off it for the ball, thrown: how long after he could be (ms, by READ_AT), so
+// far from where it comes down - see leavesNfl.)
+const LEAVES_FT = [15, 45] as const;
+const LEAVES_MS = {
+	man: [300, 450, 650, 900, 1200, 1500, 1800],
+	zone: [100, 200, 300, 450, 650, 850, 1000],
+} as const;
 const UNDER_LEAST_FT = 6;
 const UNDER_OUT_FT = 10;
 const DEEP_OVER_FT = 6;
@@ -11190,7 +11215,11 @@ class Action {
 			);
 		}
 
-		if (thrown && catchPt && catchAt - throwAt > RUSH_LONG_MS) {
+		if (this.input.nfl) {
+			if (thrown && catchPt && tr?.name !== "screen" && !slip) {
+				this.lineLetsGo(rushers, blockers, throwAt, catchPt, catchAt);
+			}
+		} else if (thrown && catchPt && catchAt - throwAt > RUSH_LONG_MS) {
 			this.lineAfterIt(rushers, blockers, throwAt, catchPt, catchAt);
 		}
 
@@ -11458,6 +11487,87 @@ class Action {
 			const to = { x: m.at.x + ux * go, y: m.at.y + uy * go };
 			for (const p of this.wayRound(m.at, to, m.t).slice(0, -1)) {
 				m.run(p, fps);
+			}
+			m.runUp(to, fps);
+		}
+	}
+
+	// The same as the NFL's do it, however short the throw: the rush off the men
+	// on them as they see it go and round after it, the blockers a moment after
+	// them and in less of a hurry (see LET_GO_MS).
+	private lineLetsGo(
+		rushers: Actor[],
+		blockers: Actor[],
+		throwAt: number,
+		catchPt: Pt,
+		catchAt: number,
+	) {
+		const { key } = this.input;
+		const seen = throwAt + LET_GO_MS[0];
+		// (Still at it, and nothing else to do after - no hit on the
+		// quarterback, no hand up at it.)
+		const live = (m: Actor) =>
+			!this.done.has(m.pid) &&
+			m.t > seen + FLICK_MS &&
+			m.legs.every(
+				(l) => l.t1 <= seen || l.move === "engage" || l.move === "passSet",
+			);
+		const line = blockers.filter(live);
+		const rush = rushers.filter(live);
+		const men = [...line, ...rush];
+		if (men.length === 0) {
+			return;
+		}
+		const mid = {
+			x: men.reduce((a, b) => a + b.posAt(seen).x, 0) / men.length,
+			y: men.reduce((a, b) => a + b.posAt(seen).y, 0) / men.length,
+		};
+		for (const m of men) {
+			const blocks = line.includes(m);
+			const mate = blocks
+				? m
+				: (line
+						.filter((b) => dist(b.posAt(seen), m.posAt(seen)) < LINE_PAIR_FT)
+						.sort(
+							(x, y) =>
+								dist(x.posAt(seen), m.posAt(seen)) -
+								dist(y.posAt(seen), m.posAt(seen)),
+						)[0] ?? m);
+			const t =
+				seen +
+				LET_GO_MS[1] * countOf(mate, key, 3) +
+				(blocks ? LET_GO_AFTER_MS * countOf(m, key, 195) : 0);
+			if (t >= m.t) {
+				continue;
+			}
+			m.cut(t);
+			m.hold(
+				t +
+					LINE_TURN_MS[0] +
+					(LINE_TURN_MS[1] - LINE_TURN_MS[0]) * countOf(m, key, 148),
+				undefined,
+				this.toward(m.at, catchPt),
+			);
+			const fps = between(
+				countOf(m, key, 24),
+				READ_AT,
+				blocks ? LET_GO_FPS.line : LET_GO_FPS.rush,
+			);
+			// (All of them the one way, keeping their places.)
+			const far = dist(mid, catchPt);
+			const go = Math.min(
+				far - DOWNFIELD_SHORT_FT,
+				rampedFt(fps, (catchAt + LET_GO_ON_MS - m.t) / 1000, LET_GO_UP),
+			);
+			if (go < LET_GO_LEAST_FT) {
+				continue;
+			}
+			const to = {
+				x: m.at.x + ((catchPt.x - mid.x) / far) * go,
+				y: m.at.y + ((catchPt.y - mid.y) / far) * go,
+			};
+			for (const q of this.wayRound(m.at, to, m.t).slice(0, -1)) {
+				m.run(q, fps);
 			}
 			m.runUp(to, fps);
 		}
@@ -20039,6 +20149,33 @@ class Action {
 		return eyes;
 	}
 
+	// When the ball in the air takes him off his part of the coverage, as it
+	// does the NFL's: near where it comes down, at once; the further from it,
+	// the longer he goes on with his man, or on back in his zone, before he
+	// turns for it - and no later than it is there.
+	private leavesNfl(
+		m: Actor,
+		rec: Actor | undefined,
+		upTo: number,
+		catchPt: Pt,
+		catchAt: number,
+	) {
+		const { key } = this.input;
+		const u = clamp(
+			(dist((rec ?? m).posAt(rec ? upTo : m.t), catchPt) - LEAVES_FT[0]) /
+				(LEAVES_FT[1] - LEAVES_FT[0]),
+			0,
+			1,
+		);
+		const late =
+			u *
+			between(countOf(m, key, 196), READ_AT, LEAVES_MS[rec ? "man" : "zone"]);
+		return Math.max(
+			upTo + COVER_BREAK_SPREAD_MS * countOf(m, key, 5),
+			Math.min(upTo + late, catchAt),
+		);
+	}
+
 	// Back into his zone as the NFL's go (their tracking, 1,153 passes):
 	// reading it on his feet most of a second, then off toward his spot no
 	// quicker than he has to be, turned and running with the man coming into
@@ -20239,7 +20376,9 @@ class Action {
 			const until =
 				marked && m === marked[0]
 					? upTo
-					: upTo + COVER_BREAK_SPREAD_MS * countOf(m, this.input.key, 5);
+					: this.input.nfl && catchPt
+						? this.leavesNfl(m, rec, upTo, catchPt, catchAt)
+						: upTo + COVER_BREAK_SPREAD_MS * countOf(m, this.input.key, 5);
 			if (rec) {
 				// On his man: a step behind him and to the inside, until the
 				// ball is in the air - backpedaling out of his stance, then
