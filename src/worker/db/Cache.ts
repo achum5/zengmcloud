@@ -14,7 +14,6 @@ import { schoolTeamRow } from "../../common/collegeSchoolRow.ts";
 import { collegePlayoffKeyRange } from "../../common/collegePlayoffSeries.ts";
 import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
-import { queueSoFar } from "../core/sync/afterActionHook.ts";
 import type { FieldPath } from "../core/sync/fieldPaths.ts";
 import { changeTracker } from "./changeTracker.ts";
 import { roomEventId } from "./roomEventId.ts";
@@ -1575,7 +1574,7 @@ class Cache {
 	// phases): what it has made so far is queued, then saved.
 	async flushSoFar() {
 		if (this.savesWait && !this._writesHeld) {
-			await queueSoFar();
+			await changeTracker.queueSoFar();
 		}
 		await this.flush();
 		await this.fillHeldBack();
