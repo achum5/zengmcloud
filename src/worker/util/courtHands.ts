@@ -5,7 +5,7 @@ import { playersShown } from "./exhibitionPlayers.ts";
 
 // THE HAND EACH MAN SHOOTS AND DRIBBLES WITH in the 3D game (see court3d
 // lefty.ts), put on his line of the box score where it is known: picked for
-// him in Customize Player, or the real man's from Team Info. As it was that
+// him in Customize Player, or the real man's (Player.hand, or Team Info's). As it was that
 // night on a replay that kept how everyone looked, otherwise as he is now.
 // (Not known: about one man in ten a left-hander, by chance.)
 export const putHands = async (
@@ -25,7 +25,9 @@ export const putHands = async (
 		for (const p of await playersShown(want)) {
 			now.set(
 				p.pid,
-				cleanPlayerGear(p.gear)?.hand ?? realGearFor(p.realGear, season)?.hand,
+				cleanPlayerGear(p.gear)?.hand ??
+					p.hand ??
+					realGearFor(p.realGear, season)?.hand,
 			);
 		}
 	}
