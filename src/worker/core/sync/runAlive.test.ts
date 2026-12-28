@@ -1,6 +1,6 @@
-import { assert, describe, test } from "vitest";
+import { assert, describe, test, vi } from "vitest";
 import { syncRunId } from "./instanceOwner.ts";
-import { holdRunLock, runIsGone } from "./runAlive.ts";
+import { runIsGone } from "./runAlive.ts";
 
 // A device's held locks, as navigator.locks.query() lists them.
 const locksHolding = (...runs: string[]) => {
@@ -46,6 +46,10 @@ describe("runIsGone", () => {
 	});
 
 	test("holdRunLock takes this run's lock, and only once", async () => {
+		// (Another test file in the same process may have taken it.)
+		vi.resetModules();
+		const { holdRunLock, runIsGone } = await import("./runAlive.ts");
+		const { syncRunId } = await import("./instanceOwner.ts");
 		const names: string[] = [];
 		const locks = {
 			request: (name: string) => {

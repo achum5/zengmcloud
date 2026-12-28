@@ -53,6 +53,8 @@ import {
 	type SimDayClaimDoc,
 	type SimDayRequest,
 } from "./simDayClaimPolicy.ts";
+import { askCloud } from "./askCloud.ts";
+import { withRescue } from "./connectRescue.ts";
 import { syncDebugLog } from "./debugLog.ts";
 
 // Page size / cap for the whole-log read. 200 keeps each request small enough
@@ -336,11 +338,11 @@ const v2CheckpointDocId = (
 
 // If we've had confirmed contact with Firestore within this window, treat the
 // connection as live without a round-trip; otherwise verifyConnection() probes.
-// Sized to comfortably cover the 15s background catch-up poll (which does a
-// real server read and refreshes contact), so a healthy connection answers
+// Sized to comfortably cover the head probe, which asks the cloud every 30s in
+// a quiet room (v2/engine.ts HEAD_ASK_MS), so a healthy connection answers
 // non-forced checks instantly - otherwise every interactive worker call in an
 // idle room would pay a blocking probe.
-const CONNECTION_FRESH_MS = 20_000;
+const CONNECTION_FRESH_MS = 40_000;
 // A publish attempt that the server hasn't acked within this long counts as
 // failed. Critical: while offline, Firestore's setDoc does NOT reject - it
 // buffers the write and resolves only on server ack - so an untimed publish
@@ -445,11 +447,10 @@ export class FirebaseTransport implements SyncTransport {
 			return true;
 		}
 		try {
-			// getDocFromServer, not getDoc: a plain getDoc can be answered from
-			// Firestore's offline cache and falsely report "connected". We want a
-			// real server round-trip.
+			// A plain getDoc can be answered from Firestore's offline cache and
+			// falsely report "connected". We want a real server round-trip.
 			await withTimeout(
-				getDocFromServer(doc(this.db, "leagues", this.code)),
+				askCloud(this.db, doc(this.db, "leagues", this.code)),
 				CONNECTION_PROBE_TIMEOUT_MS,
 			);
 			this.markContact();
@@ -2119,19 +2120,27 @@ export class FirebaseTransport implements SyncTransport {
 	// version in the doc id and are never rewritten: publishing is always
 	// content first, pointer last, onto ids nobody else will ever write.
 
-	// Server-only by default. The pointer is the protocol: a cached read here
-	// made a device target an already-committed version 0.3s after its OWN
-	// commit (getDoc served the listener's not-yet-updated view), producing
-	// CAS-loss storms - and with a dead listener the cache never advances at
-	// all, so a cached answer let the 5s head probe "confirm" a stale head and
-	// go back to sleep while the room moved on. A probe must fail loudly, not
-	// lie comfortably. allowCache exists for exactly one caller: connect-time
-	// protocol detection, where a stale answer and no answer are equally
-	// harmless.
+	// The cloud's own answer by default. The pointer is the protocol: the
+	// listener's view of it made a device target an already-committed version
+	// 0.3s after its OWN commit, producing CAS-loss storms - and with a dead
+	// listener that view never advances at all, so it let the head probe
+	// "confirm" a stale head and go back to sleep while the room moved on. A
+	// probe must fail loudly, not lie comfortably. (And getDocFromServer gives
+	// the listener's view: askCloud.ts.)
+	//
+	// `listened` is for a caller that view will do for: it costs no read, and
+	// fails when the client knows it is offline. No contact, though.
+	//
+	// allowCache exists for exactly one caller: connect-time protocol
+	// detection, where a stale answer and no answer are equally harmless.
 	async fetchRoomV2State(options?: {
 		allowCache?: boolean;
+		listened?: boolean;
 	}): Promise<V2StateDoc | undefined> {
 		const ref = doc(this.db, "leagues", this.code, "control", V2_STATE_DOC_ID);
+		if (options?.listened) {
+			return this.parseV2State((await getDocFromServer(ref)).data());
+		}
 		let snap;
 		if (options?.allowCache) {
 			try {
@@ -2140,7 +2149,14 @@ export class FirebaseTransport implements SyncTransport {
 				snap = await getDoc(ref);
 			}
 		} else {
-			snap = await getDocFromServer(ref);
+			return withRescue(
+				askCloud(this.db, ref).then((there) => {
+					this.markContact();
+					return this.parseV2State(there.data());
+				}),
+				(signal) => this.fetchRoomV2StateDirect(signal),
+				"head",
+			);
 		}
 		this.markContact();
 		return this.parseV2State(snap.data());
@@ -2453,6 +2469,7 @@ export class FirebaseTransport implements SyncTransport {
 		},
 		serialized: string,
 		expectedVersion: number,
+		lostTo?: (head: V2StateDoc | undefined) => void,
 	): Promise<boolean> {
 		const chunks: string[] = [];
 		for (let i = 0; i < serialized.length; i += LIVE_BROADCAST_CHUNK_BYTES) {
@@ -2469,6 +2486,8 @@ export class FirebaseTransport implements SyncTransport {
 				const currentVersion =
 					current && typeof current.version === "number" ? current.version : 0;
 				if (currentVersion !== expectedVersion) {
+					this.markContact();
+					lostTo?.(this.parseV2State(current));
 					throw new Error("cas-conflict");
 				}
 				for (const [i, data] of chunks.entries()) {

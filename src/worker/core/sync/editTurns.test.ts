@@ -1,5 +1,5 @@
 import { afterEach, assert, test, vi } from "vitest";
-import { beginEdit, landBetweenEdits } from "./editTurns.ts";
+import { beginEdit, beginQueueing, landBetweenEdits } from "./editTurns.ts";
 
 // A league mate's version is written between this device's edits.
 
@@ -96,4 +96,75 @@ test("what two edits at once wrote is sent by the last to finish", async () => {
 	assert.isTrue(short.done());
 	short.end();
 	long.end();
+});
+
+test("what is on its way to the queue is waited for however long it takes", async () => {
+	vi.useFakeTimers();
+	const log: string[] = [];
+	const edit = await beginEdit();
+	const day = await beginQueueing();
+	const landing = landBetweenEdits(async () => {
+		log.push("landed");
+	});
+	await vi.advanceTimersByTimeAsync(40_000);
+	assert.deepEqual(log, []);
+	// (An edit that starts meanwhile is written under, as any that takes long.)
+	const late = await beginEdit();
+	log.push("queued");
+	day.end();
+	await landing;
+	assert.deepEqual(log, ["queued", "landed"]);
+	edit.end();
+	late.end();
+});
+
+test("nothing starts between the last edit's end and the version's landing", async () => {
+	let landing = false;
+	const during: boolean[] = [];
+	const first = await beginEdit();
+	const landed = landBetweenEdits(async () => {
+		landing = true;
+		await soon();
+		landing = false;
+	});
+	await soon();
+	// As one ends, the next is about to begin - however soon after.
+	first.end();
+	const starts = [];
+	for (let i = 0; i < 20; i++) {
+		starts.push(
+			(i % 2 === 0 ? beginEdit() : beginQueueing()).then(async (turn) => {
+				during.push(landing);
+				await soon();
+				during.push(landing);
+				turn.end();
+			}),
+		);
+		await Promise.resolve();
+	}
+	await Promise.all([landed, ...starts]);
+	assert.isFalse(during.includes(true));
+});
+
+test("what can't stand is taken back before anything else lands or is queued", async () => {
+	const log: string[] = [];
+	const day = await beginQueueing();
+	const landing = landBetweenEdits(async () => {
+		log.push("landed");
+	});
+	const next = beginQueueing().then((turn) => {
+		log.push("next");
+		turn.end();
+	});
+	await soon();
+	await day.takeBack(async () => {
+		log.push("starts");
+		await soon();
+		log.push("ends");
+	});
+	await soon();
+	assert.deepEqual(log, ["starts", "ends"]);
+	day.end();
+	await Promise.all([landing, next]);
+	assert.lengthOf(log, 4);
 });
