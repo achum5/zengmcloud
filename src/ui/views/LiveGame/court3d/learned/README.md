@@ -199,10 +199,9 @@ the plan had him. So does a screener
 off his screen as the ball is driven in. Not the man the ball is going to, one
 with a screen to set or a run to make, or the shooter near his shot. Fitted on
 SportVU mates who did not set off in at the rim (below).
-`settings.behindW` 0 turns it off. After the shot, `../glass.ts` (jumpers)
-and `../glassClose.ts` (shots let go inside 10 ft) take over. They go by the
-clock of the release while men are on their way in, by the rim's once they turn
-to go (`GLASS_SLIP`): a man runs in the same however long the ball is up there.
+`settings.behindW` 0 turns it off. From just before
+the shot on, `../glassGoes.ts` takes over: a small network of its own, how NBA men
+went as one goes up and after it (`tools/court3d-glass`).
 
 **In at the rim, all of it** (`cutRuns.ts`, `IN AT THE RIM, ALL OF IT` in
 `engine.ts`). An NBA mate who goes in off the ball sets off once and goes. So

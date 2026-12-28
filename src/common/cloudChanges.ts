@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2346,
+		n: 2349,
 		date: "2026-12-28",
 		text: "Players in 3D games keep their bodies apart like NBA players do. The man guarding the ball no longer stands belly to belly with the dribbler, and defenders going for a rebound spread out around the rim, where before they often ended up standing inside each other.",
+	},
+	{
+		n: 2348,
+		date: "2026-12-28",
+		text: "3D: when a shot goes up, players no longer stop dead. They go on the way NBA players do, learned from 14,000 real shots: teammates turn and jog back or crash in, defenders close in on the rim, and once the rebound is had everybody runs up the floor from however he was already going.",
+	},
+	{
+		n: 2347,
+		date: "2026-12-28",
+		text: "The crowd in 3D games is made of real-looking people now: faces, beards, long hair, caps, jerseys with numbers, suits, folded arms. It runs just as fast as before, and phones have less to download.",
+	},
+	{
+		n: 2346,
+		date: "2026-12-28",
+		text: "The lead-in before a 3D game is now that broadcast's own pregame show. With Real Team Info on, every local broadcast and national night puts up its own graphics about this game: who's hurt, who's hot, streaks, the standings, team leaders, and each star's name with what he's done lately. Dallas, Phoenix, Portland and Utah have their real titles now, and the announcers who stood there without talking are gone.",
 	},
 	{
 		n: 2345,

@@ -1,29 +1,32 @@
-// ROOM ON THE GLASS. As a shot goes up each of theirs has a way to the glass of
-// his own - by his man, by how far out he is and how he is going, at his own
-// draws among NBA men in his place (glassPair.ts, glass.ts) - and none of that
-// knows where the other four are off to. NBA men do: two of them went to one
-// spot a fifth as often. Sent there each by himself from where they were as
-// 2,790 NBA shots went up (22 SportVU games of 2015-16), .30 pairs of them a shot
-// were within 2 ft of each other .6 s after it got to the rim, theirs .05;
-// within 4 ft 1.03, theirs .53. In our games, two of a team stood in each other
-// under the rim, all three or four of them going up as one.
+// ROOM ON THE GLASS. As a shot goes up each of theirs has a way of his own from
+// it, learned from NBA men in his place (glassGoes.ts): he sees who of his own
+// is by him as it leaves the hand, and nothing of where that one is off to. NBA
+// men do: two of them went to one spot a fifth as often. Sent there each by
+// himself from where they were as 2,790 NBA shots went up (22 SportVU games of
+// 2015-16), .24 pairs of them a shot were within 2 ft of each other .9 s after
+// it got to the rim, theirs .05; within 4 ft .90, theirs .53. In our games, two
+// of a team stood in each other under the rim, three or four of them going up as
+// one.
 //
 // So all their ways are had together, and each pair kept as far apart as NBA
 // men: as near each other as they come by themselves, so far apart as many NBA
 // pairs were (GLASS_ROOM, every half a foot of it) - each of them half of it
 // over, or all of it one of them, off a man whose way is settled: the one who
-// gets it, the one out at the shooter. Fitted on 14 of those games, and on the
-// other 8 pairs under 2, 3, 4 and 6 ft as many as theirs, a tenth either way.
+// gets it, the one out at the shooter. What he is over is eased in on top of
+// his own way: with nobody near him it is his own way still. Fitted on 14 of
+// those games; on the other 8, pairs under 2, 3, 4 and 6 ft .07 .21 .56 1.63 a
+// shot, theirs .05 .19 .53 1.66.
 
 import { COURT_H, COURT_W } from "./geometry.ts";
-import { type GlassStops, onFloor } from "./glass.ts";
+import { smoothWay } from "./glass.ts";
 
 type Pt = { x: number; y: number };
+type Way = (t: number) => Pt;
 
 const GLASS_ROOM_STEP = 0.5;
 export const GLASS_ROOM = [
-	1.2, 1.5, 2.27, 2.82, 3.29, 3.71, 4.1, 4.52, 4.9, 5.3, 5.69, 6.09, 6.49, 6.88,
-	7.27, 7.65, 8.07, 8.5,
+	1.2, 1.4, 2.21, 2.67, 3.17, 3.55, 3.91, 4.28, 4.66, 5.03, 5.42, 5.79, 6.21,
+	6.56, 7, 7.5,
 ] as const;
 // (All of that from this long after it is let go, ms: the sooner, the nearer to
 // where they were as it was.)
@@ -52,27 +55,41 @@ const roomFor = (
 export const glassRoomFor = (apart: number): number =>
 	roomFor(apart, 1, GLASS_ROOM);
 
-// Where `men` go, with the room they give each other, and the men on ways of
-// their own (`held`).
+// (Worked out every so long, ms, till so long after they set out: over as far
+// as he is then from there on.)
+const GLASS_ROOM_EVERY = 150;
+const GLASS_ROOM_TILL = 3600;
+// (Nobody over a line for it, nor nearer one than this, ft, or than he was.)
+const FROM_LINE = 1;
+const inside = (alone: number, to: number, size: number): number =>
+	Math.max(
+		Math.min(FROM_LINE, alone),
+		Math.min(Math.max(size - FROM_LINE, alone), to),
+	);
+
+// Where `men` go, off on their ways from `from` (ms), with the room they give
+// each other, and the men on ways of their own (`held`).
 export const roomOnGlass = (
-	men: readonly GlassStops[],
-	held: readonly ((t: number) => Pt)[],
+	men: readonly Way[],
+	held: readonly Way[],
+	from: number,
 	tab: readonly number[] = GLASS_ROOM,
-): GlassStops[] => {
-	const ts = men[0]?.ts;
-	if (!ts) {
-		return [];
-	}
+): Way[] => {
 	const n = men.length;
-	const allAt = (j: number): Pt[] => [
-		...men.map((m) => ({ ...m.at[j]! })),
-		...held.map((at) => at(ts[j]!)),
+	const ts: number[] = [];
+	for (let t = 0; t <= GLASS_ROOM_TILL; t += GLASS_ROOM_EVERY) {
+		ts.push(from + t);
+	}
+	const allAt = (t: number): Pt[] => [
+		...men.map((way) => ({ ...way(t) })),
+		...held.map((way) => way(t)),
 	];
-	const out = men.map((m): GlassStops => ({ ...m, at: [m.at[0]!] }));
-	let was = allAt(0);
-	for (let j = 1; j < ts.length; j++) {
-		const all = Math.min(1, (ts[j]! - ts[0]!) / GLASS_ROOM_BY);
-		const alone = allAt(j);
+	const over = men.map((): Pt[] => [{ x: 0, y: 0 }]);
+	const moved = men.map(() => false);
+	let was = allAt(from);
+	for (const t of ts.slice(1)) {
+		const all = Math.min(1, (t - from) / GLASS_ROOM_BY);
+		const alone = allAt(t);
 		const at = alone.map((p) => ({ ...p }));
 		for (let round = 0; round < GLASS_ROOM_ROUNDS; round++) {
 			for (let a = 0; a < n; a++) {
@@ -84,31 +101,46 @@ export const roomOnGlass = (
 						all,
 						tab,
 					);
-					const over = room - Math.hypot(B.x - A.x, B.y - A.y);
-					if (over <= 0) {
+					const by = room - Math.hypot(B.x - A.x, B.y - A.y);
+					if (by <= 0) {
 						continue;
 					}
 					const x = B.x - A.x + GLASS_ROOM_WAS * (was[b]!.x - was[a]!.x);
 					const y = B.y - A.y + GLASS_ROOM_WAS * (was[b]!.y - was[a]!.y);
 					const l = Math.max(0.01, Math.hypot(x, y));
-					const his = b < n ? over / 2 : over;
+					const his = b < n ? by / 2 : by;
+					moved[a] = true;
 					A.x -= (x / l) * his;
 					A.y -= (y / l) * his;
 					if (b < n) {
+						moved[b] = true;
 						B.x += (x / l) * his;
 						B.y += (y / l) * his;
 					}
 				}
 			}
 		}
-		for (const [a, m] of out.entries()) {
-			const P = men[a]!.at[0]!;
-			m.at.push({
-				x: onFloor(P.x, at[a]!.x, COURT_W),
-				y: onFloor(P.y, at[a]!.y, COURT_H),
+		for (const [a, o] of over.entries()) {
+			const P = alone[a]!;
+			o.push({
+				x: inside(P.x, at[a]!.x, COURT_W) - P.x,
+				y: inside(P.y, at[a]!.y, COURT_H) - P.y,
 			});
 		}
 		was = at;
 	}
-	return out;
+	return men.map((way, a) => {
+		if (!moved[a]) {
+			return way;
+		}
+		const off = smoothWay(ts, over[a]!, { x: 0, y: 0 });
+		return (t) => {
+			const P = way(t);
+			if (t <= from) {
+				return P;
+			}
+			const O = off(t);
+			return { x: P.x + O.x, y: P.y + O.y };
+		};
+	});
 };

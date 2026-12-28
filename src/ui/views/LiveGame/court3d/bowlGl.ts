@@ -203,7 +203,7 @@ const LM_FADE = 1.5;
 // takes (their clothes are no lighter than the shell's concrete).
 const FAN_LIGHT = 1.5;
 // (The people rendered in Blender: their light as it is on them there, its
-// brightest 1 - see fans.py.)
+// brightest 1 - see fansPeople.py.)
 const FAN3D_LIGHT = 1.8;
 // (The seats' light, of that baked at each: an empty one in a crowd shows -
 // its back catches the floor's light, as the people in the next do.)
@@ -236,27 +236,25 @@ const sheetWanted = (): FanSheet =>
 // block for each - FAN_POSES, then sat (and clapping) as he is seen from
 // half way round to his side and off it, his legs out in front of him - his
 // cell in each as big as the biggest of his pictures in it (with his towel,
-// his phone), at this much of their size (up on his feet, a little less: he
-// is moving, a few seconds at a time); the light in it over this.
+// his phone), px for px as it is there; the light in it over this.
 type FanCell = (typeof FAN_SHEET.cells)[number]["cell"];
 const BAKE_WAYS: {
 	cell: FanCell;
 	towel?: FanCell;
 	phone?: FanCell;
-	size?: number;
 	back?: true;
 }[] = [
 	{ cell: "sat", phone: "satPhone" },
-	{ cell: "up", towel: "upTowel", size: 0.78 },
-	{ cell: "wave", towel: "waveTowel", size: 0.78 },
+	{ cell: "up", towel: "upTowel" },
+	{ cell: "wave", towel: "waveTowel" },
 	{ cell: "clap" },
-	{ cell: "still", size: 0.78 },
+	{ cell: "still" },
 	{ cell: "sat45", phone: "satPhone45" },
 	{ cell: "sat90", phone: "satPhone90" },
 	{ cell: "clap45" },
 	{ cell: "sat", back: true },
-	{ cell: "up", back: true, size: 0.78 },
-	{ cell: "still", back: true, size: 0.78 },
+	{ cell: "up", back: true },
+	{ cell: "still", back: true },
 ];
 const SAT_45 = 5;
 const SAT_90 = 6;
@@ -293,10 +291,9 @@ export const bakeLayout = (
 	const ways = from.map((way) => {
 		const names = [way.cell, way.towel, way.phone];
 		const cells = sheet.cells.filter((c) => names.includes(c.cell));
-		const scale = way.size ?? 1;
-		const bw = Math.ceil(Math.max(...cells.map((c) => c.wPx)) * scale);
-		const bh = Math.ceil(Math.max(...cells.map((c) => c.hPx)) * scale);
-		return { bw, bh, scale, cells };
+		const bw = Math.max(...cells.map((c) => c.wPx));
+		const bh = Math.max(...cells.map((c) => c.hPx));
+		return { bw, bh, cells };
 	});
 	const at = (w: number) => {
 		let y = 0;
@@ -705,9 +702,6 @@ const FAN3D_CELL = `
 const int CELL_OF[${3 * FAN3D_WAYS}] = int[${3 * FAN3D_WAYS}](${BAKE_WAYS.flatMap(
 	(w) => [w.cell, w.towel ?? w.cell, w.phone ?? w.cell].map(cellAt),
 ).join(", ")});
-const float WAY_SCALE[${FAN3D_WAYS}] = float[${FAN3D_WAYS}](${BAKE_WAYS.map(
-	(w) => (w.size ?? 1).toFixed(3),
-).join(", ")});
 int cellOf(int way, int holds) {
 	return CELL_OF[3 * way + ((holds & 1) != 0 ? 1 : (holds & 2) != 0 ? 2 : 0)];
 }
@@ -718,11 +712,9 @@ vec2 bakedAt(int fan, int way, vec4 px, vec2 corner) {
 	float cols = uBlockCols[way].x;
 	float gap = uBlockCols[way].y;
 	float f = float(fan);
-	float pw = px.z * WAY_SCALE[way];
-	float ph = px.w * WAY_SCALE[way];
-	float x = b.x + mod(f, cols) * (b.z + gap) + floor((b.z - pw) * 0.5);
-	float y = b.y + floor(f / cols) * (b.w + gap) + b.w - ph;
-	return vec2(x + corner.x * pw, y + (1.0 - corner.y) * ph);
+	float x = b.x + mod(f, cols) * (b.z + gap) + floor((b.z - px.z) * 0.5);
+	float y = b.y + floor(f / cols) * (b.w + gap) + b.w - px.w;
+	return vec2(x + corner.x * px.z, y + (1.0 - corner.y) * px.w);
 }`;
 const FANBAKE_VERT = `#version 300 es
 precision highp float;
@@ -1815,7 +1807,7 @@ const sheetsOf = (c: Card, sheet: FanSheet): WebGLTexture | undefined => {
 			at: performance.now(),
 			pics: [0, 1, 2].map((k) =>
 				fetchSource(
-					`/img/arena/${SHEET_FILES.get(sheet)}-${k}.png?v=${sheet.version}`,
+					`/img/arena/${SHEET_FILES.get(sheet)}-${k}.webp?v=${sheet.version}`,
 					{ raw: true },
 				),
 			),

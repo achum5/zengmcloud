@@ -246,7 +246,7 @@ export const fanLooks = (
 			},
 			realRng(),
 		);
-		const hair = fanHair(realRng(), female, kid);
+		const hair = fanHair(realRng(), female, kid, face?.skin ?? own);
 		const shoes = FAN_SHOES[Math.floor(realRng() * FAN_SHOES.length)]!;
 		// (A jersey's trim in the team's other color; anybody else's white.)
 		const trim = awayFan
