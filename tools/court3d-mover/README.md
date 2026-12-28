@@ -1,11 +1,14 @@
 # The mover (`public/img/moves/mover.bin`)
 
-A small network that has learned from real men's film how a man without the ball
+A small network that has learned from real men's film how a man
 moves: told where the game has him go, which way he means to face, where the
 ball and the hoop are, whether he is the one guarding the ball, and how he stood
 just before, it makes his whole body, his feet planted. He is told as well where
 a hand of his is to be and at what moment (a shot to contest): the run, the leap,
-the reach and the landing are his own. Nothing of it is a clip: every stride is
+the reach and the landing are his own. With the ball he is told that he has it, on
+his dribble or in both hands, how it goes, and - the same way - where his hand has
+it at the top of the bounce nearest each moment; the ball itself, and the hand
+while it is on it, stay the game's (`evaluate.ts` `handsHeld`). Nothing of it is a clip: every stride is
 made there and then.
 `court3d/mover/` runs it; who moves by himself and when is `men.ts`.
 
@@ -17,9 +20,10 @@ What is in here is what the game is built from:
 - `export.py`: a taught network (`.pt`) as `mover.bin`, ungzipped: a four-byte
   length, the head as JSON (its size, what its numbers are measured in, how long
   each part is), then the parts, a byte a number times the part's `one`, or four
-  bytes where that is 0. The head's `guards` and `reaches` say it has learned the
-  two things above (`export.py NET.pt OUT.bin guards reaches`): without them the
-  game keeps its own men there. Gzip it, and raise the `v` in `load.ts`.
+  bytes where that is 0. The head's `guards`, `reaches` and `handles` say it has
+  learned the man on the ball, the hand up at a shot and the man with the ball
+  (`export.py NET.pt OUT.bin guards reaches handles`): without them the game keeps
+  its own men there. Gzip it, and raise the `v` in `load.ts`.
 
 The film's joints, the teaching and the tests are in the project's files,
 `threads/learned-movement/` (README there). In order:

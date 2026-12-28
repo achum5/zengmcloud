@@ -1,4 +1,4 @@
-import { facingOf, feetHeld, N3, POINTS } from "./body.ts";
+import { facingOf, feetHeld, N3, pivotHeld, POINTS } from "./body.ts";
 import { FRAMES, NC, type Net, NX } from "./net.ts";
 
 // A MAN WHO MOVES BY HIMSELF. The game decides where he goes and when; his body
@@ -31,6 +31,8 @@ export type Reach = {
 	t: number;
 	at: readonly [number, number, number];
 	left: boolean;
+	// Both his hands there, not the one.
+	both?: true;
 };
 export type Says = {
 	spot: (t: number) => readonly [number, number];
@@ -47,6 +49,12 @@ export type Says = {
 	// Where a hand of his (his wrist) is to be, and when: the next of those from
 	// `t0` on, before `t1`.
 	reach?: (t0: number, t1: number) => Reach | undefined;
+	// With the ball: where a hand of his has it, the nearest of those moments to
+	// `t`, before it or after - told as a reach is, at every frame its own.
+	holds?: (t: number) => Reach | undefined;
+	// Whether he has it in both hands then, and may not walk with it: going no quicker
+	// than STOOD he turns on the one foot.
+	stands?: (t: number) => boolean;
 	// How much he has to keep to his very place then, somebody else being as near
 	// as that to him (0 to 1).
 	near?: (t: number) => number;
@@ -62,6 +70,8 @@ export type Stretch = {
 	n: number;
 	X: Float32Array;
 	down: Uint8Array;
+	// The foot he turns on as the frames made so far end, if he does (see pivotHeld).
+	pivot?: number;
 };
 // (The least of him there is to make between the two.)
 export const LEAST = 10;
@@ -306,8 +316,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 		C[c + 17 + (says.hands?.(ms(t)) ?? 0)] = 1;
 		C[c + 23] = says.guards?.(ms(t)) ? 1 : 0;
 	}
-	const reach = says.reach?.(ms(PAST - 1), ms(n + REACH_ON));
-	if (reach) {
+	const told = (reach: Reach, first: number, end: number) => {
 		// (Where it is off him there, as his way has him then.)
 		const [rx, ry, rz] = reach.at;
 		const w = Math.max(0, Math.min(n - 1, (reach.t - ms(0)) / FRAME_MS));
@@ -318,18 +327,29 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 		};
 		const dx = far(inX(rx, ry), 0);
 		const dy = far(inY(rx, ry), 1);
-		for (let t = 0; t < n; t++) {
+		for (let t = first; t < end; t++) {
 			const c = t * NC + 1 + NX + 24;
 			C[c] = 1;
 			C[c + 1] = dx;
 			C[c + 2] = dy;
 			C[c + 3] = rz - REACH_UP;
 			C[c + 4] = Math.max(-2, Math.min(2, (reach.t - ms(t)) / 1000));
-			C[c + 5] = reach.left ? -1 : 1;
+			C[c + 5] = reach.both ? 0 : reach.left ? -1 : 1;
 			C[c + 6] = Math.max(
 				0,
 				1 - Math.abs(reach.t - ms(t)) / FRAME_MS / REACH_WIDE,
 			);
+		}
+	};
+	const reach = says.reach?.(ms(PAST - 1), ms(n + REACH_ON));
+	if (reach) {
+		told(reach, 0, n);
+	} else if (says.holds) {
+		for (let t = 0; t < n; t++) {
+			const at = says.holds(ms(t));
+			if (at) {
+				told(at, t, t + 1);
+			}
 		}
 	}
 	for (const t of at) {
@@ -398,6 +418,8 @@ const looked = (net: Net, { at, n, last }: Doing) => {
 };
 // (How near anybody is, looked at every so many frames: on the way between two.)
 const NEAR_EACH = 3;
+// (Feet a second.)
+const STOOD = 2.5;
 const finish = (net: Net): void => {
 	const { st, n, last, r0, cos, sin, says } = doing!;
 	const { mu, sd } = net;
@@ -445,6 +467,23 @@ const finish = (net: Net): void => {
 						? 1
 						: 0;
 		}
+	}
+	if (says.stands) {
+		const pace = (t: number) => {
+			const [i, j] = [Math.max(0, t - 2), Math.min(n - 1, t + 2)];
+			const x = P[j * 2]! - P[i * 2]!;
+			const y = P[j * 2 + 1]! - P[i * 2 + 1]!;
+			return (Math.sqrt(x * x + y * y) / (j - i)) * HZ;
+		};
+		st.pivot = pivotHeld(
+			X,
+			DOWN,
+			n,
+			PAST,
+			last,
+			(t) => pace(t) < STOOD && says.stands!(ms(t)),
+			st.pivot ?? -1,
+		);
 	}
 	feetHeld(X, DOWN, n, PAST, last);
 	for (let t = PAST; t < last; t++) {

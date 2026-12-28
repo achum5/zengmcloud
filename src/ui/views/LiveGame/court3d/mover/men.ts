@@ -78,7 +78,7 @@ export type Game = {
 		tl: CourtTimeline,
 		pid: number,
 		t: number,
-	) => { x: number; y: number; z: number };
+	) => { x: number; y: number; z: number; hand: -1 | 0 | 1 };
 };
 
 let net: Net | undefined;
@@ -383,6 +383,7 @@ type Mark = {
 	x: number;
 	y: number;
 	z: number;
+	hand: -1 | 0 | 1;
 	floor?: true;
 };
 type Chain = {
@@ -392,7 +393,11 @@ type Chain = {
 	seed: number;
 	// How far on it is: frames of the game's own put in, then steps of a window.
 	put: number;
+	// (Which of the game's own frames he is told: see toldAt.)
+	told: readonly number[];
 	k: number;
+	// (Which of BEFORE he is begun by.)
+	sooner: 0 | 1;
 	// (His own feet to the network's, and the court's middle: see says.)
 	by: number;
 	says: Says;
@@ -464,14 +469,26 @@ const chainsOf = (tl: CourtTimeline, pid: number): Chain[] => {
 	}
 	return list;
 };
+// (Taught to go with the ball: over with once he is all the game's own again, so
+// that the next can begin.)
 const endOf = (c: Chain) =>
-	Math.min(c.st.t0 + (c.st.most - 1) * FRAME_MS, c.left + c.over);
+	Math.min(
+		c.st.t0 +
+			(c.sooner ? c.st.most - PAST + OVER_OUT[1] : c.st.most - 1) * FRAME_MS,
+		c.left + c.over,
+	);
 // (All of him the network's from here to there: the game's own frames either
 // side but for what it takes to go over.)
-const OVER_IN = [2, 6] as const;
+const OVER_IN = 4;
+// (Begun so many frames before he is free, and gone over to from so many into
+// them. Taught to go with the ball he takes up his own way sooner: what he is told
+// of himself to go on from is the throw, the catch, the landing, not what the
+// game's own man does standing there after it.)
+const BEFORE = [4, 7] as const;
+const OVER_FROM = [2, 4] as const;
 const OVER_OUT = [1, 5] as const;
 const shareAt = (c: Chain, f: number): number => {
-	const u = (f - OVER_IN[0]) / (OVER_IN[1] - OVER_IN[0]);
+	const u = (f - OVER_FROM[c.sooner]) / OVER_IN;
 	const last = c.st.most - PAST;
 	const v = (last + OVER_OUT[1] - f) / (OVER_OUT[1] - OVER_OUT[0]);
 	const w = Math.max(0, Math.min(1, u, v));
@@ -611,14 +628,25 @@ const put = (game: Game, c: Chain, i: number): boolean => {
 };
 
 // (Not every one of them asked for: those between two are on the way from the
-// one to the other.)
+// one to the other. Hardly going anywhere, fewer: no farther than so, from the
+// first of them to the last, ft.)
 const TOLD = [
-	[0, 2, 4, 6, 7],
-	[0, 1, 3, 5, 7],
+	[0, 3, 6, 7],
+	[0, 1, 4, 7],
 ] as const;
+const TOLD_SLOW = [
+	[0, 4, 7],
+	[0, 3, 7],
+] as const;
+const SLOW = 2.5;
 const TOLDS = TOLD[0].length;
-const between = (st: Stretch, end: 0 | 1): void => {
-	const at = TOLD[end];
+const toldAt = (game: Game, c: Chain, end: 0 | 1): readonly number[] => {
+	const t = c.st.t0 + (end ? c.st.most - PAST : 0) * FRAME_MS;
+	const { x, y } = game.spot(c.tr, t);
+	const s = game.spot(c.tr, t + (PAST - 1) * FRAME_MS);
+	return (Math.hypot(s.x - x, s.y - y) < SLOW ? TOLD_SLOW : TOLD)[end];
+};
+const between = (st: Stretch, end: 0 | 1, at: readonly number[]): void => {
 	const base = end ? st.most - PAST : 0;
 	const { X, down } = st;
 	for (let i = 1; i < at.length; i++) {
@@ -700,7 +728,29 @@ const markNext = (game: Game, c: Chain): void => {
 		m.x = p.x;
 		m.y = p.y;
 		m.z = p.z;
+		m.hand = p.hand;
 	}
+};
+// The nearest of them in time (none on the floor, or not worked out yet), as a reach
+// is told: his wrist over the ball, as far up as a palm on it has it; or both his
+// hands round it. (Not one from so long ago, or so far on: ms.)
+const WRIST_OVER = 0.42;
+const HOLDS_NEAR = 600;
+const nearestHeld = (
+	marks: readonly Mark[],
+	n: number,
+	t: number,
+): Mark | undefined => {
+	let is: Mark | undefined;
+	let off = HOLDS_NEAR;
+	for (let i = 0; i < n; i++) {
+		const m = marks[i]!;
+		if (!m.floor && Math.abs(m.t - t) < off) {
+			is = m;
+			off = Math.abs(m.t - t);
+		}
+	}
+	return is;
 };
 // (Those of the window that is next, not worked out yet.)
 const markedTill = (c: Chain, till: number): number => {
@@ -789,6 +839,19 @@ const begun = (
 			}
 			return is && { t: is.t, left: is.left, at: [X(is.x), Y(is.y), is.z] };
 		},
+		...(handles(game) ? { stands: (t: number) => says.hands!(t) === 2 } : {}),
+		holds: (t) => {
+			const m =
+				says.hands!(t) > 0 ? nearestHeld(c.marks, c.marked, t) : undefined;
+			return (
+				m && {
+					t: m.t,
+					left: m.hand < 0,
+					...(m.hand === 0 ? { both: true as const } : {}),
+					at: [X(m.x), Y(m.y), m.z * by + (m.hand === 0 ? 0 : WRIST_OVER)],
+				}
+			);
+		},
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);
@@ -803,13 +866,15 @@ const begun = (
 		st: newStretch(t0, frames),
 		seed: says.seed,
 		put: 0,
+		told: TOLD[0],
 		k: 0,
+		sooner: handles(game) ? 1 : 0,
 		by,
 		says,
 		marks: (handles(game)
 			? game.marks!(tl, tr.pid, t0, t0 + frames * FRAME_MS)
 			: []
-		).map((m) => ({ ...m, x: 0, y: 0, z: 0 })),
+		).map((m) => ({ ...m, x: 0, y: 0, z: 0, hand: 0 })),
 		marked: 0,
 		seen: -Infinity,
 		left: Infinity,
@@ -856,12 +921,16 @@ const bit = (game: Game, c: Chain): void => {
 	// last.)
 	if (c.put < TOLDS || (c.put < 2 * TOLDS && c.k === 0 && lastNext(st))) {
 		const end = c.put < TOLDS ? 0 : 1;
-		const i = TOLD[end][c.put - end * TOLDS]!;
+		if (c.put === end * TOLDS) {
+			c.told = toldAt(game, c, end);
+		}
+		const i = c.told[c.put - end * TOLDS]!;
 		c.put++;
 		if (!put(game, c, end ? st.most - PAST + i : i)) {
 			letGo(c);
 		} else if (i === PAST - 1) {
-			between(st, end);
+			c.put = (end + 1) * TOLDS;
+			between(st, end, c.told);
 		}
 		return;
 	}
@@ -1109,7 +1178,12 @@ const wanted = (
 			(m, c) => (endOf(c) <= q ? Math.max(m, endOf(c)) : m),
 			-Infinity,
 		);
-		const t0 = Math.max(on[0] - 4 * FRAME_MS, t + soon, was);
+		const t0 = Math.max(
+			on[0] - BEFORE[handles(game) ? 1 : 0] * FRAME_MS,
+			t + soon,
+			// (Nothing is seen of it yet over so many frames: see shareAt.)
+			was - (handles(game) ? OVER_FROM[1] * FRAME_MS : 0),
+		);
 		const next = list.reduce(
 			(m, c) => (c.st.t0 > q ? Math.min(m, c.st.t0) : m),
 			Infinity,
