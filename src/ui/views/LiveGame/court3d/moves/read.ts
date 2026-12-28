@@ -58,6 +58,9 @@ export type Moved = {
 	// How far he is drawn from where the court has him (feet, radians -
 	// see player.ts's HELD).
 	off: { x: number; y: number; yaw: number };
+	// With the ball: how much each hand of his, his right and his left, is on it
+	// (0 to 1) - where the game has it, not that man (see mover/men.ts).
+	hands?: readonly [number, number];
 };
 export const movedAt = (
 	moves: Moves | undefined,
