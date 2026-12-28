@@ -179,6 +179,8 @@ const ON_FRONT = new Set<Move>([
 	"hurtProne",
 	"tackled",
 	"dive",
+	"smother",
+	"smothered",
 	"pileDive",
 	"diveCatch",
 ]);

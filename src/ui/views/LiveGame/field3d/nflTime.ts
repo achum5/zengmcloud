@@ -56,6 +56,9 @@ const END = 0.45;
 const END_MS = 800;
 const OUT_END = 0.8;
 const AFTER_MS = 900;
+// (A ball loose on the turf: all of it, from over so long before it is out to
+// over so long after somebody has it.)
+const LOOSE_IN_MS = 250;
 // (Somebody this near him at the end of it, feet: brought down.)
 const DOWN_FT = 7;
 
@@ -231,6 +234,8 @@ const FELLED = new Set<Move>([
 	"tackled",
 	"tackledBack",
 	"dive",
+	"smother",
+	"smothered",
 	"diveCatch",
 	"prone",
 	"supine",
@@ -355,7 +360,13 @@ const asOne = (legs: Leg[]): Leg[] => {
 	return out;
 };
 // Flat on the turf, or getting up off it: not carried along by anything.
-const GROUNDED = new Set<Move>(["prone", "supine", "getUp", "getUpBack"]);
+const GROUNDED = new Set<Move>([
+	"prone",
+	"smothered",
+	"supine",
+	"getUp",
+	"getUpBack",
+]);
 const ON_FEET = (m: Move) => !GROUNDED.has(m) && moveKind(m) !== "act";
 // Having to do with somebody else.
 const LOCKED = new Set<Move>(["engage", "drive"]);
@@ -532,7 +543,21 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 				OFF +
 				(k - OFF) * eased(base[j]! / (kind === "run" ? RUN_OFF_MS : OFF_MS));
 		}
-		if (u < overAt) {
+		// (A loose ball bounces, and is gone after, as quick as it does.)
+		const loose = Math.max(
+			0,
+			...(acted.loose ?? []).map((q) =>
+				eased(
+					1 -
+						Math.max(since(q.t0) - u, u - Math.max(overAt, since(q.t1)), 0) /
+							LOOSE_IN_MS,
+				),
+			),
+		);
+		if (loose > 0) {
+			k += (1 - k) * loose;
+			kEnd = k;
+		} else if (u < overAt) {
 			if (overAt - u < END_MS && (!thrown || u >= arriveAt)) {
 				k = Math.min(k, slowest + (k - slowest) * eased((overAt - u) / END_MS));
 			}

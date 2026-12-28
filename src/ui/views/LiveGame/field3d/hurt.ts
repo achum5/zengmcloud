@@ -41,7 +41,13 @@ const SIT_MS = 800;
 const SAT_AT = 0.35;
 const KNEE_AT = 0.5;
 // Brought down on his face (or else on his back, or sat).
-const FACE_DOWN = new Set<Move>(["tackled", "dive", "prone"]);
+const FACE_DOWN = new Set<Move>([
+	"tackled",
+	"dive",
+	"smother",
+	"prone",
+	"smothered",
+]);
 // Going down still on the move, at this pace or more (ft/s): carried on
 // the way he goes as far as half his pace would take him over the fall (no
 // more than FALL_ON_MOST feet) - not dropped where he was.
@@ -113,7 +119,7 @@ const CLAP_MORE = 600;
 const STOOD_FIRST_MS = 700;
 // (Getting up, and lying there.)
 const RISING = new Set<Move>(["getUp", "getUpBack", "sitUp"]);
-const LYING = new Set<Move>(["prone", "supine", "slid"]);
+const LYING = new Set<Move>(["prone", "smothered", "supine", "slid"]);
 // (No nearer each other than this (feet), nor him and the trainers by
 // him than KNEEL_OFF_HIM: a step or two round him to a place of his own,
 // at this pace, ft/s.)
@@ -279,6 +285,7 @@ const cut = (
 				l.move === "tackled" ||
 				l.move === "tackledBack" ||
 				l.move === "dive" ||
+				l.move === "smother" ||
 				l.move === "qbSlide",
 		};
 	}
@@ -317,7 +324,7 @@ const cut = (
 			});
 		}
 	}
-	const down = l.move === "prone" || l.move === "supine" || l.move === "slid";
+	const down = LYING.has(l.move);
 	// (Hurt, and only just down off the fall: hurt from the end of it, not
 	// a blink of lying there first.)
 	const fell = legs[k - 1];

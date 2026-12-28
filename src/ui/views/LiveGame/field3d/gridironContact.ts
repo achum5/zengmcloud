@@ -32,6 +32,8 @@ const DOWN: ReadonlySet<Move> = new Set<Move>([
 	"prone",
 	"supine",
 	"dive",
+	"smother",
+	"smothered",
 	"diveCatch",
 	"tackled",
 	"tackledBack",
