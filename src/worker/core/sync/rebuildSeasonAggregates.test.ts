@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { assert, beforeEach, describe, test } from "vitest";
+import { assert, beforeEach, describe, test, vi } from "vitest";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
@@ -16,6 +16,7 @@ import {
 	type GameForStats,
 } from "./rebuildSeasonAggregates.ts";
 import { repairAggregatesFromGames } from "./changeset.ts";
+import { setSyncEngine } from "./engineHolder.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 
 // Straight from the field: a team went from 39-22 to 38-23 in a single game.
@@ -594,6 +595,45 @@ describe("repairAggregatesFromGames", () => {
 			changeTracker.drain().map((change) => change.store),
 			[],
 		);
+	});
+
+	// The phone plays its own game while a league mate's changes come in: the
+	// repair used to drop the game's rows from what the phone was about to send.
+	test("a result on its way out is left alone, and the repair comes after it", async () => {
+		vi.useFakeTimers();
+		setSyncEngine({ isResyncing: () => false } as any);
+		try {
+			await seed(3);
+			changeTracker.enable();
+			changeTracker.reset();
+			changeTracker.beginSim();
+			const row: any = await idb.cache.teamSeasons.indexGet(
+				"teamSeasonsBySeasonTid",
+				[SEASON, 0],
+			);
+			row.revenues = { merch: { amount: 7 } };
+			await idb.cache.teamSeasons.put(row);
+			await repairAggregatesFromGames("connect");
+			assert.strictEqual(await wonOf(), 3);
+
+			changeTracker.endSim();
+			await vi.advanceTimersByTimeAsync(3000);
+			assert.strictEqual(await wonOf(), 3);
+			assert.deepStrictEqual(
+				changeTracker.drain().map((change) => change.store),
+				["teamSeasons"],
+			);
+
+			// Sent.
+			await vi.advanceTimersByTimeAsync(3000);
+			assert.strictEqual(await wonOf(), 4);
+			assert.strictEqual(changeTracker.size(), 0);
+		} finally {
+			setSyncEngine(undefined);
+			changeTracker.disable();
+			changeTracker.reset();
+			vi.useRealTimers();
+		}
 	});
 
 	test("a day missing from this device stops it dead", async () => {

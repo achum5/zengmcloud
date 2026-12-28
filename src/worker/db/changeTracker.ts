@@ -135,6 +135,7 @@ const canaryCheck = (store: string, id: number | string, type: ChangeType) => {
 		`[sync] INVISIBLE WRITE: ${type} to "${store}" (id ${String(
 			id,
 		)}) happened outside any capture window in a synced league. This write will NEVER reach the other devices - the code path that made it must run as a cloud-tracked action instead of (e.g.) a view load. This device may now be diverged.`,
+		new Error("Written here").stack,
 	);
 };
 // How many captures are on their way from here to the room's queue: drained, and
@@ -169,13 +170,19 @@ let drained: PendingChange[] = [];
 // device applying it - or this device republishing it after a sim it waited
 // out - sets those fields and leaves the rest (a sim's stats and injuries) as
 // they are. Only for stores an edit shares with a sim, only inside an
-// ordinary capture window (never a sim's: it reads everything), and cloned
+// ordinary capture window (a sim's reads are noted apart, below), and copied
 // at the first read, before the edit mutates the cached object in place.
 const BASE_STORES = new Set(["players", "teams", "teamSeasons", "draftPicks"]);
-const MAX_BASES = 5000;
 // Written in place without being read in this window: what it was is unknown.
 const NO_BASE = Symbol("noBase");
-const bases = new Map<string, unknown>();
+// (As JSON, like simBases below. Kept as copies they were so heavy that a
+// window stopped at 5,000 of them, and with the college level on a trade had
+// read more players than that before it got to the two teams' seasons: those
+// went up whole, over the game a team had just played, and the trade said
+// nothing of what it moved from, so two at once for one player both stood.)
+const bases = new Map<string, string | typeof NO_BASE>();
+// More records than a league keeps in memory, counted per window.
+const MAX_NOTED = 40_000;
 const takingBases = (store: string) =>
 	enabled &&
 	captureDepth > 0 &&
@@ -214,7 +221,6 @@ const SIM_BASE_STORES = new Set([
 	"playoffSeries",
 	"headToHeads",
 ]);
-const MAX_SIM_BASES = 40_000;
 const simBases = new Map<string, string | typeof NO_BASE>();
 const takingSimBases = (store: string) =>
 	enabled && simDepth > 0 && applyDepth === 0 && SIM_BASE_STORES.has(store);
@@ -240,17 +246,17 @@ const noteBase = (
 ): void => {
 	if (takingBases(store)) {
 		const k = key(store, id);
-		if (!bases.has(k) && bases.size < MAX_BASES) {
-			bases.set(k, value === NO_BASE ? NO_BASE : structuredClone(value));
+		if (!bases.has(k) && bases.size < MAX_NOTED) {
+			bases.set(k, value === NO_BASE ? NO_BASE : serializeChangeset(value));
 		}
 	} else if (takingSimBases(store)) {
 		const k = key(store, id);
-		if (!simBases.has(k) && simBases.size < MAX_SIM_BASES) {
+		if (!simBases.has(k) && simBases.size < MAX_NOTED) {
 			simBases.set(k, value === NO_BASE ? NO_BASE : serializeChangeset(value));
 		}
 	} else if (takingSimWas(store) && value !== NO_BASE) {
 		const k = key(store, id);
-		if (!simWas.has(k) && simWas.size < MAX_SIM_BASES) {
+		if (!simWas.has(k) && simWas.size < MAX_NOTED) {
 			simWas.set(k, serializeChangeset(value));
 		}
 	}
@@ -302,7 +308,7 @@ const recordBases = (
 	}
 	if (takingBases(store)) {
 		const base = bases.get(k);
-		return base === undefined || base === NO_BASE ? {} : { base };
+		return typeof base === "string" ? { base: deserializeChangeset(base) } : {};
 	}
 	if (takingSimBases(store)) {
 		const simBase = simBases.get(k);
@@ -383,7 +389,7 @@ const recordWas = (
 	const read = bases.get(k);
 	if (read !== undefined) {
 		if (read !== NO_BASE) {
-			out.was = read;
+			out.was = deserializeChangeset(read);
 		}
 	} else if (type === "delete") {
 		// (Nothing there to delete: a signing ends a negotiation whether or not
@@ -673,8 +679,9 @@ export const changeTracker = {
 					? structuredClone(landed.value)
 					: inRoom(had);
 		const owned = OWNED_STORES.has(store);
-		const read = bases.get(k);
-		if (read !== undefined && read !== NO_BASE) {
+		const noted = bases.get(k);
+		if (typeof noted === "string") {
+			const read = deserializeChangeset(noted);
 			const under = landedUnderRead.get(k);
 			const row = nowInRoom(under ? under.row : read);
 			landedUnderRead.set(k, {
@@ -765,9 +772,9 @@ export const changeTracker = {
 		// (Full, a window notes nothing more - noteBase - so its reads aren't
 		// looked at row by row: a big action reads millions.)
 		return (
-			(takingBases(store) && bases.size < MAX_BASES) ||
-			(takingSimBases(store) && simBases.size < MAX_SIM_BASES) ||
-			(takingSimWas(store) && simWas.size < MAX_SIM_BASES)
+			(takingBases(store) && bases.size < MAX_NOTED) ||
+			(takingSimBases(store) && simBases.size < MAX_NOTED) ||
+			(takingSimWas(store) && simWas.size < MAX_NOTED)
 		);
 	},
 

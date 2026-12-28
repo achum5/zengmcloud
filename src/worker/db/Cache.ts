@@ -970,12 +970,14 @@ class Cache {
 	// Every school's row in the cache (see SCHOOL above).
 	async _getAllSchools(store: SchoolRowStore): Promise<any[]> {
 		await this._waitForStatus("full");
-		this._noteReads(store, this._schoolRows[store]);
-		return Object.values(this._schoolRows[store]);
+		const rows = Object.values(this._schoolRows[store]);
+		this._noteReads(store, rows);
+		return rows;
 	}
 
 	async _schoolsByKey(store: SchoolRowStore): Promise<Record<number, any>> {
 		await this._waitForStatus("full");
+		this._noteReads(store, Object.values(this._schoolRows[store]));
 		return this._schoolRows[store];
 	}
 
@@ -1777,29 +1779,30 @@ class Cache {
 
 	async _getAll(store: Store): Promise<any[]> {
 		await this._waitForStatus("full");
-		this._noteReads(store, this._data[store]);
+		let rows = Object.values(this._data[store]);
 		if (store === "players") {
-			return Object.values(this._data.players).filter(
-				(p: any) => !isSchoolTid(p.tid),
-			);
+			rows = rows.filter((p: any) => !isSchoolTid(p.tid));
 		}
-		return Object.values(this._data[store]);
+		this._noteReads(store, rows);
+		return rows;
 	}
 
 	// Players on schools' rosters (SCHOOL PLAYERS above), or everyone.
 	async _getPlayers(which: "schools" | "everyone"): Promise<any[]> {
 		await this._waitForStatus("full");
-		this._noteReads("players", this._data.players);
 		const players = Object.values<any>(this._data.players);
 		this._noteUsed("players", players);
-		return which === "everyone"
-			? players
-			: players.filter((p: any) => isSchoolTid(p.tid));
+		const rows =
+			which === "everyone"
+				? players
+				: players.filter((p: any) => isSchoolTid(p.tid));
+		this._noteReads("players", rows);
+		return rows;
 	}
 
 	async _getAllByKey(store: Store): Promise<Record<number | string, any>> {
 		await this._waitForStatus("full");
-		this._noteReads(store, this._data[store]);
+		this._noteReads(store, Object.values(this._data[store]));
 		return this._data[store];
 	}
 
@@ -1817,12 +1820,15 @@ class Cache {
 	}
 
 	// Sync: the records an edit reads, as it first saw them (changeTracker).
-	_noteReads(store: Store, rows: Record<number | string, any>) {
+	// Only the ones handed out: a read of the pros' players used to note every
+	// college player there is as well.
+	_noteReads(store: Store, rows: any[]) {
 		if (!changeTracker.takingBases(store)) {
 			return;
 		}
-		for (const id of Object.keys(rows)) {
-			changeTracker.noteRead(store, id, rows[id]);
+		const pk = storeInfos[store].pk;
+		for (const row of rows) {
+			changeTracker.noteRead(store, row[pk], row);
 		}
 	}
 

@@ -28,6 +28,7 @@ import { getGlobalSettings } from "../../util/getGlobalSettings.ts";
 import { checkApplyGuard } from "./applyGuard.ts";
 import { upgradeLegacyChanges } from "./normalizeRecords.ts";
 import { syncDebugLog } from "./debugLog.ts";
+import { writeIfFree } from "./editTurns.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import {
 	holdsPhasePaint,
@@ -1378,38 +1379,83 @@ export const refreshAfterApply = async ({
 const REPAIR_MIN_GAP_MS = 30_000;
 let lastRepairAt = 0;
 
-export const repairAggregatesFromGames = async (
-	reason: "apply" | "connect",
-): Promise<void> => {
-	if (getSyncEngine()?.isResyncing()) {
-		return;
-	}
-	const now = Date.now();
-	if (reason === "apply" && now - lastRepairAt < REPAIR_MIN_GAP_MS) {
-		return;
-	}
-	lastRepairAt = now;
-	try {
-		const stranded = await findStrandedScheduleRows();
-		if (stranded.gids.length > 0) {
+// And never while this device is writing something of its own, or has written
+// it and not queued it for the room yet. What the repair writes isn't ours to
+// send, so the row is dropped from what goes up - which took a result still on
+// its way out with it. It is put off then, and by the gap above: dropped, a
+// record that came in wrong stayed so till a league mate's next change.
+const REPAIR_AGAIN_MS = 3000;
+let repairTimer: ReturnType<typeof setTimeout> | undefined;
+const repairLater = (ms: number) => {
+	repairTimer ??= setTimeout(async () => {
+		repairTimer = undefined;
+		if (!getSyncEngine()) {
 			return;
 		}
-		const report = await rebuildSeasonAggregates();
-		const summary = describeRebuild(report);
-		if (summary !== undefined) {
-			console.log(summary);
-			syncDebugLog("sync:rebuild-aggregates", {
-				reason,
-				fixed: report.recordsFixed,
-				held: report.recordsHeld,
-				statsFixed: report.statsRowsFixed,
-				statsHeld: report.statsRowsHeld,
-				gameStampsFixed: report.gameStampsFixed,
-			});
+		// (Not under a game being watched: refreshAfterApply.)
+		if (isInLivePlayback()) {
+			repairLater(REPAIR_AGAIN_MS);
+			return;
 		}
-	} catch (error) {
-		console.error("Season aggregate rebuild failed", error);
+		const changed = await repairAggregatesFromGames("later");
+		if (changed && !isInLivePlayback() && !holdsPhasePaint()) {
+			await toUI("realtimeUpdate", [["gameSim"]]);
+		}
+	}, ms);
+};
+
+// Whether it changed anything.
+export const repairAggregatesFromGames = async (
+	reason: "apply" | "connect" | "later",
+): Promise<boolean> => {
+	if (getSyncEngine()?.isResyncing()) {
+		return false;
 	}
+	const sinceLast = Date.now() - lastRepairAt;
+	if (reason === "apply" && sinceLast < REPAIR_MIN_GAP_MS) {
+		repairLater(REPAIR_MIN_GAP_MS - sinceLast);
+		return false;
+	}
+	let changed = false;
+	const free =
+		!changeTracker.midway() &&
+		changeTracker.size() === 0 &&
+		(await writeIfFree(async () => {
+			lastRepairAt = Date.now();
+			changeTracker.beginApply();
+			try {
+				const stranded = await findStrandedScheduleRows();
+				if (stranded.gids.length > 0) {
+					return;
+				}
+				const report = await rebuildSeasonAggregates();
+				changed =
+					report.recordsFixed.length > 0 ||
+					report.playoffFlagsFixed.length > 0 ||
+					report.statsRowsFixed > 0 ||
+					report.gameStampsFixed > 0;
+				const summary = describeRebuild(report);
+				if (summary !== undefined) {
+					console.log(summary);
+					syncDebugLog("sync:rebuild-aggregates", {
+						reason,
+						fixed: report.recordsFixed,
+						held: report.recordsHeld,
+						statsFixed: report.statsRowsFixed,
+						statsHeld: report.statsRowsHeld,
+						gameStampsFixed: report.gameStampsFixed,
+					});
+				}
+			} catch (error) {
+				console.error("Season aggregate rebuild failed", error);
+			} finally {
+				changeTracker.endApply();
+			}
+		}));
+	if (!free) {
+		repairLater(REPAIR_AGAIN_MS);
+	}
+	return changed;
 };
 
 // A LEAGUE-MATE'S LIVE SIM, ARRIVING. Its result is meant to be watched, not

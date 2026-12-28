@@ -1,4 +1,5 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
+import { SCHOOL_TID_OFFSET } from "../../../../common/college.ts";
 import { makeSeededRandom } from "../../../../common/random.ts";
 import { createArenaLeague } from "../../../../test/arena/runLeague.ts";
 import {
@@ -203,10 +204,12 @@ const trades = async (
 	gives: number,
 	other: number,
 	gets: number,
+	readsFirst = async () => {},
 ) => {
 	asGm(tid);
 	const [pick] = await idb.cache.draftPicks.indexGetAll("draftPicksByTid", tid);
 	const { entry } = await make(id, async () => {
+		await readsFirst();
 		await api.main.createTrade([
 			{
 				tid,
@@ -286,6 +289,44 @@ test("a trade for a player who has just gone in another one, and what was done w
 		),
 		[],
 	);
+}, 60_000);
+
+// With the college level on, a trade reads thousands of players who aren't in
+// it before it gets to the two teams' seasons. What it moved from used to be
+// lost there: it said nothing of it (make checks that it does), so both trades
+// stood, and the teams' seasons went up whole, over a game played meanwhile.
+test("a trade in a league with thousands of college players", async () => {
+	await loadLeague(FIRST);
+	const wanted = (await roster(7))[1]!.pid;
+	const college = async () => {
+		for (let i = 0; i < 9000; i++) {
+			changeTracker.noteRead("players", 100_000 + i, {
+				pid: 100_000 + i,
+				tid: SCHOOL_TID_OFFSET + (i % 300),
+			});
+		}
+	};
+	const { takenBack, waiting, version, differ } = await race(
+		async () =>
+			trades("first", 5, (await roster(5))[4]!.pid, 7, wanted, college),
+		async () => [
+			await trades("second", 6, (await roster(6))[4]!.pid, 7, wanted, college),
+		],
+	);
+	assert.deepEqual(
+		takenBack.map((move) => move.entry.id),
+		["second"],
+	);
+	assert.lengthOf(waiting, 0);
+	assert.deepEqual(differ, []);
+	// (Only what the trade changed of a team's season.)
+	const seasons = version.changeset.changes.filter(
+		(change: any) => change.store === "teamSeasons",
+	);
+	assert.isAbove(seasons.length, 0);
+	for (const change of seasons) {
+		assert.isDefined(change.paths);
+	}
 }, 60_000);
 
 const waive = async (id: string, tid: number, pid: number) => {
