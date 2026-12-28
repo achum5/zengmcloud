@@ -422,6 +422,7 @@ import { type Aim, aimsOf } from "./aims.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
+import { meetsTheBall } from "./blocks.ts";
 import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
@@ -44983,7 +44984,7 @@ export const compilePlayed = (input: StageInput, { sealed }: SealedLaid) =>
 	keepingAll(() =>
 		bodiesOf(
 			staging(input.players, () =>
-				playedOut(input, takenUp(sealed, []) as Laid),
+				playedAfresh(input, takenUp(sealed, []) as Laid),
 			),
 			input.players,
 		),
@@ -45561,6 +45562,9 @@ const playedOut = (
 		// (Whoever ran him down from behind for a block goes and gets it in the
 		// air first: everybody else goes up round where he is then.)
 		runsHimDown(tl, level, from, laid.goesOn ? tl.end : undefined);
+		// (And everybody else who blocks one, his hand on it as it leaves the
+		// shooter's.)
+		meetsTheBall(tl, level, from, laid.goesOn ? tl.end : undefined);
 		noFarContests(tl, from);
 		upAtTheShot(tl, level, from);
 		// (And whoever went up into a dunk, and gets it.)
@@ -45583,6 +45587,14 @@ const playedOut = (
 		passHands(tl, from, level);
 		return laid;
 	});
+// (Played out, its men are a copy of their own, whichever builder it was and
+// whether the game goes on from it or not: what is kept of each run, act and
+// flight on the way there was worked out before they were where they are now,
+// and what comes after - nobody inside anybody - goes by the piece alone.)
+const playedAfresh = (input: CourtInput, laid: Laid): Laid => {
+	const played = playedOut(input, laid);
+	return { ...played, tl: copyOf(played.tl) };
+};
 const playsHere = (
 	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
 	part?: CourtPart,
@@ -45591,7 +45603,7 @@ const playsHere = (
 	laidHere(
 		input,
 		input.learned === true && netsNow() !== undefined,
-		(laid) => itself(playedOut(input, laid)),
+		(laid) => playedAfresh(input, laid),
 		part,
 		last,
 	);

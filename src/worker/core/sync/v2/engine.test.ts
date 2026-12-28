@@ -5240,4 +5240,39 @@ describe("SyncEngineV2", () => {
 			engine.stop();
 		}
 	});
+
+	test("a GM's phone waits for the game they're watching on their computer", async () => {
+		const room = new Room();
+		initRoom(room);
+		const transport = new V2Transport("sims", room);
+		const members = [
+			{ uid: "sims", tid: 1, phone: true },
+			{ uid: "phone", tid: 3, phone: true },
+			// (Takes no notifications, so its team is only known by this.)
+			{ uid: "computer", phone: false, holding: true, holdingTid: 3 },
+			// On the one phone they have, which its own hold sees to.
+			{ uid: "alone", tid: 4, phone: true, holding: true },
+		];
+		const sent: (number[] | null)[] = [];
+		(transport as any).readMembers = async () => members;
+		(transport as any).publishNotification = async ({ targetTids }: any) => {
+			sent.push(targetTids);
+			return true;
+		};
+		const engine = new SyncEngineV2(transport);
+		vi.useFakeTimers();
+		try {
+			const scores = { title: "Scores", body: "", targetTids: null };
+			await engine.publishNotification({ ...scores, gids: [7] });
+			assert.deepStrictEqual(sent, [[1, 4]]);
+			await engine.publishNotification(scores);
+			assert.deepStrictEqual(sent, [[1, 4], null]);
+			members[2]!.holding = false;
+			await vi.advanceTimersByTimeAsync(65_000);
+			assert.deepStrictEqual(sent, [[1, 4], null, [3]]);
+		} finally {
+			vi.useRealTimers();
+			engine.stop();
+		}
+	});
 });

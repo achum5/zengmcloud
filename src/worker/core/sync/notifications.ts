@@ -8,6 +8,7 @@ import { helpers } from "../../../common/helpers.ts";
 import { g } from "../../util/index.ts";
 import { clockGamesLiveTill } from "../../util/clockGames.ts";
 import { getPhaseShown } from "../../util/liveGameGate.ts";
+import { liveSpoilerGids } from "../../util/liveSpoilers.ts";
 import { idb } from "../../db/index.ts";
 import getOrder from "../draft/getOrder.ts";
 import type { Game, GameAttributesLeague } from "../../../common/types.ts";
@@ -99,9 +100,11 @@ export type SyncNotification = {
 	// under this id, which the rules let be created once and never rewritten,
 	// so the room sends one copy - the first device's.
 	onceId?: string;
-	// News of a game still being played out by the league's clock: when that
-	// is over, by the room's time (roomClock.ts). Till then it waits
-	// (lateNotices.ts).
+	// The games it's news of, or gives away: it waits for every one of them to
+	// be over, wherever it's being played live (lateNotices.ts).
+	gids?: number[];
+	// Where that's by the league's clock: when, by the room's time
+	// (roomClock.ts).
 	notBefore?: number;
 	// What the league's Discord channel gets for it. Without one, what goes to
 	// everybody goes there as it is, and what's for some GMs only doesn't (nor
@@ -360,17 +363,15 @@ const buildPhaseChangeNotifications = async (
 
 	// (Every device shows the phase before for as long as a game of it is
 	// live: see liveGameGate.ts.)
-	const liveTill = clockGamesLiveTill();
-	const notBefore =
-		liveTill !== undefined && (await getPhaseShown()) !== phase
-			? liveTill
-			: undefined;
+	const early = (await getPhaseShown()) !== phase;
+	const notBefore = early ? clockGamesLiveTill() : undefined;
 	return [
 		{
 			title,
 			body,
 			targetTids: null,
 			path,
+			...(early ? { gids: [...liveSpoilerGids()] } : {}),
 			...(notBefore === undefined ? {} : { notBefore }),
 		},
 	];
@@ -1011,9 +1012,9 @@ const teamNews = async (tid: number, teamGames: Game[]) => {
 	}
 };
 
-const weekNews = async (tids: number[], latest: Game, dayGames: Game[]) => {
+const weekNews = async (tids: number[], latest: Game) => {
 	try {
-		return await weekNotices(tids, latest, dayGames);
+		return await weekNotices(tids, latest);
 	} catch (error) {
 		console.error("Week notifications failed", error);
 		return [];
@@ -1475,7 +1476,7 @@ const buildSimNotifications = async (
 	if (slateTeams.over) {
 		const latest = games.find((game) => game.day === slateDay);
 		if (latest) {
-			notifications.push(...(await weekNews(newsTids, latest, games)));
+			notifications.push(...(await weekNews(newsTids, latest)));
 		}
 	}
 

@@ -735,6 +735,8 @@ export class FirebaseTransport implements SyncTransport {
 				uid: d.id,
 				tid: data.tid,
 				sid: data.sid,
+				phone: typeof data.fcmToken === "string",
+				holdingTid: data.gameHoldTid,
 				// In the middle of a live game: its pushes wait for the end of it
 				// (setLiveHold).
 				holding:
@@ -748,13 +750,16 @@ export class FirebaseTransport implements SyncTransport {
 	// The push hold (see liveHoldLease.ts and functions/hold.js). Stamped by
 	// the server's clock, which is the one the function reads it by; and not
 	// touching updatedAt, which says when the push registration was made.
-	async setLiveHold(held: boolean, fresh = false) {
+	// (And the team it's on: a device that takes no notifications says so
+	// nowhere else.)
+	async setLiveHold(held: boolean, fresh = false, tid?: number) {
 		await putDoc(
 			doc(this.db, "leagues", this.code, "members", this.clientId),
 			{
 				gameHold: held,
 				gameHoldAt: serverTimestamp(),
 				...(held && fresh ? { gameHoldSince: serverTimestamp() } : {}),
+				...(held && tid !== undefined ? { gameHoldTid: tid } : {}),
 			},
 			{ merge: true },
 		);

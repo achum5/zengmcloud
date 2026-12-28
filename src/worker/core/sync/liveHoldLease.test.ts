@@ -134,4 +134,16 @@ describe("the push hold, this device's half", () => {
 		assert.deepEqual(writes, [true, false]);
 		assert.isFalse(lease.held());
 	});
+
+	test("a game heard of still is counted from now each time", async () => {
+		const { lease, fresh, advance } = setup();
+		lease.sync(true, true);
+		await flush();
+		for (const on of [true, true, false]) {
+			advance(LIVE_HOLD_REFRESH_MS);
+			lease.sync(true, on);
+			await flush();
+		}
+		assert.deepEqual(fresh, [true, true, true, false]);
+	});
 });

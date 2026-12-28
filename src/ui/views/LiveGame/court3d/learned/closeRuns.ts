@@ -18,6 +18,7 @@
 // THE SHOT'S FRAME: where the shooter is as it leaves is 0, x to the rim, y
 // across, turned over so the shot is always from the one side.
 
+import { BLOCK_RUNS } from "./blockRunWays.ts";
 import { DIGITS, RUNS } from "./closeRunWays.ts";
 
 export type Pt = { x: number; y: number };
@@ -35,8 +36,15 @@ const N = DIGITS.length;
 const MID = (N - 1) / 2;
 const MID2 = (N * N - 1) / 2;
 
+// A MAN WHO GETS A HAND ON IT goes the way one who did went: a list of its own
+// (blockRunWays.ts), written after these. Most of them are between him and the
+// rim or beside him, a step or two off him half a second before; told only to be
+// near him by then, ours came in flat out from ten feet off, went by, and blocked
+// it from behind his back every other time in close (NBA men 1 in 8).
 type Runs = {
 	n: number;
+	// (How many of them, the first, are the closeouts.)
+	outs: number;
 	// (A run after a run, x and y by turns: his, and the shooter's.)
 	way: Float32Array;
 	his: Float32Array;
@@ -49,9 +57,11 @@ type Runs = {
 let read: Runs | undefined;
 const runs = (): Runs => {
 	if (!read) {
-		const n = RUNS.length / LONG;
+		const all = RUNS + BLOCK_RUNS;
+		const n = all.length / LONG;
 		read = {
 			n,
+			outs: RUNS.length / LONG,
 			way: new Float32Array(n * KNOTS * 2),
 			his: new Float32Array(n * (HIS + 1) * 2),
 			far: new Float32Array(n),
@@ -59,13 +69,13 @@ const runs = (): Runs => {
 			had: new Float32Array(n),
 			made: new Uint8Array(n),
 		};
-		const d = (i: number) => DIGITS.indexOf(RUNS[i]!);
+		const d = (i: number) => DIGITS.indexOf(all[i]!);
 		for (let i = 0; i < n; i++) {
 			const o = i * LONG;
 			read.far[i] = d(o) * 0.5;
 			read.round[i] = d(o + 1) * 2;
 			read.had[i] = d(o + 2) * 0.05;
-			read.made[i] = RUNS[o + 3] === "1" ? 1 : 0;
+			read.made[i] = all[o + 3] === "1" ? 1 : 0;
 			for (let k = 0; k < KNOTS * 2; k++) {
 				const c = o + HEAD + k * 2;
 				read.way[i * KNOTS * 2 + k] = (d(c) * N + d(c + 1) - MID2) * 0.01;
@@ -170,6 +180,33 @@ const NEAREST = 12;
 // (Theirs all had it at least this long, or no longer than it is told by, s.)
 const HAD_MOST = 2.5;
 
+// WHICH SIDE OF HIM a block comes from: 0 between him and the rim, 1 beside him, 2
+// behind him, as he gets to it (ms after it leaves his hand). As one of the men who
+// blocked a shot from about there got to it, any of them: left to where he happens to
+// be a second and a half before, he is on the far side of the lane from the man driving
+// it, and every other time the way that fits is to run by him.
+const GETS_TO_IT = 100;
+const SHOT_LIKE = 3;
+const OTHER_SIDE = 90;
+const sideOf = (i: number): 0 | 1 | 2 => {
+	const at = runAt(i, GETS_TO_IT, { x: 0, y: 0 });
+	const c = at.x / Math.max(0.1, Math.hypot(at.x, at.y));
+	return c > 0.5 ? 0 : c > -0.5 ? 1 : 2;
+};
+const sideFor = (F: ShotFrame, u: number): 0 | 1 | 2 => {
+	const R = runs();
+	const like: number[] = [];
+	for (let i = R.outs; i < R.n; i++) {
+		if (Math.abs(R.far[i]! - Math.min(F.far, FAR_MOST)) <= SHOT_LIKE) {
+			like.push(i);
+		}
+	}
+	return like.length === 0
+		? 0
+		: sideOf(like[Math.min(like.length - 1, Math.floor(u * like.length))]!);
+};
+const FAR_MOST = 25;
+
 // THE RUN of a man at P going V, t ms from the shot, by his draw u (0 to 1):
 // before it, by how long the shooter will have had it, where he is and where
 // he is to be EVERY ms on; after, by whether it is in. One that `ok` has for
@@ -182,8 +219,14 @@ export const pickRun = (
 	so: { had: number; his: Pt; then: Pt } | { made: boolean },
 	u: number,
 	ok?: (i: number) => boolean,
+	// (To get a hand on it: one of those, and by this draw the side of him he gets
+	// to it from.)
+	block?: number,
 ): number => {
 	const R = runs();
+	const from0 = block === undefined ? 0 : R.outs;
+	const upTo = block === undefined ? R.outs : R.n;
+	const side = block === undefined ? 0 : sideFor(F, block);
 	const p = turned(F, P.x - F.x, P.y - F.y);
 	const v = turned(F, V.x, V.y);
 	const his = "his" in so && turned(F, so.his.x - F.x, so.his.y - F.y);
@@ -191,7 +234,7 @@ export const pickRun = (
 	const ft = LIKE_FT + LIKE_FAR * Math.hypot(p.x, p.y);
 	const q = { x: 0, y: 0 };
 	const near: { i: number; off: number }[] = [];
-	for (let i = 0; i < R.n; i++) {
+	for (let i = from0; i < upTo; i++) {
 		runAt(i, t, q);
 		let off = ((q.x - p.x) ** 2 + (q.y - p.y) ** 2) / (ft * ft);
 		if (off > NOT_HIM) {
@@ -216,6 +259,9 @@ export const pickRun = (
 			off += ((q.x - his.x) ** 2 + (q.y - his.y) ** 2) / LIKE_HIS ** 2;
 			runHis(i, Math.min(0, t + EVERY), q);
 			off += ((q.x - then.x) ** 2 + (q.y - then.y) ** 2) / LIKE_HIS ** 2;
+		}
+		if (block !== undefined && sideOf(i) !== side) {
+			off += OTHER_SIDE;
 		}
 		if (near.length < NEAREST || off < near.at(-1)!.off) {
 			let j = near.length;
@@ -302,6 +348,7 @@ export const closeRunTo = (
 	had: number,
 	his: (f: number) => Pt,
 	rng: () => number,
+	block?: number,
 ): { on: CloseRun; to: Pt } | undefined => {
 	const next = Math.min(rel, t + EVERY / 100);
 	let on = was?.i === i && was.rel === rel ? was : undefined;
@@ -325,6 +372,8 @@ export const closeRunTo = (
 			(t - rel) * 100,
 			{ had, his: his(t), then: his(next) },
 			rng(),
+			undefined,
+			block,
 		);
 		if (run < 0) {
 			return;

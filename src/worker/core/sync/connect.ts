@@ -946,10 +946,7 @@ const repaintPhaseShown = async () => {
 let liveHoldLease: ReturnType<typeof createLiveHoldLease> | undefined;
 const inALiveGame = () =>
 	ownLiveSimUnderway() ||
-	// (Nothing about a game on the league's clock is pushed before it's over.)
-	(followedBroadcast !== undefined &&
-		!followedBroadcast.over &&
-		!followedBroadcast.clock) ||
+	(followedBroadcast !== undefined && !followedBroadcast.over) ||
 	liveResultWait.pending();
 // (Off for a day, 2026-11-17: the league's phones went a whole playoff day
 // without a push - a device closed mid game was never told to let its parked
@@ -958,21 +955,58 @@ const inALiveGame = () =>
 // the function sends what it held for a lapsed one on its own, every few
 // minutes - see releaseLapsedHolds in functions/index.js.)
 export const PUSH_HOLD_ON = true;
+const HEARD_MS = 60_000;
+// Whether there's been word of the game this device is in lately: from its own
+// page playing it, or from whoever's it is.
+const liveGameIsOn = () => {
+	const f = followedBroadcast;
+	return (
+		(activeBroadcast !== undefined &&
+			roomNow() - activeBroadcast.beatAt < HEARD_MS) ||
+		(f !== undefined &&
+			!f.over &&
+			(f.ended
+				? Date.now() - (f.aliveAt ?? 0) < HEARD_MS
+				: roomNow() < f.expiresAt))
+	);
+};
 const syncLiveHold = () => {
-	liveHoldLease?.sync(PUSH_HOLD_ON && inALiveGame());
+	liveHoldLease?.sync(PUSH_HOLD_ON && inALiveGame(), liveGameIsOn());
+};
+
+// Whether any of these games is being played live on a screen in the room, for
+// the notifications that would give it away (lateNotices.ts): what the pages
+// here go by. (One on the league's clock has a time of its own to wait for;
+// and before the room has said which games are live, any can be.)
+let liveGamesKnown = false;
+const isLiveInRoom = (gids: readonly number[]) => {
+	if (!liveGamesKnown) {
+		return true;
+	}
+	const live = liveSpoilerGids();
+	return gids.some((gid) => live.has(gid) && !liveClockGame(gid));
 };
 export const recheckLiveSpoilers = (force = false) => {
 	syncLiveHold();
 	// (A pop-up held for a game now over goes up - liveNotifications.ts.)
 	void releaseHeldNotifications().catch(() => {});
+	// (And a notification.)
+	getSyncEngine()?.lateNotices.recheck();
 	// (The header's live scores drop a game whose screen went quiet.)
 	pushLiveGames();
 	const key = [...liveSpoilerGids()].sort((a, b) => a - b).join(",");
 	if (key === lastLiveSpoilers && !force) {
 		return;
 	}
+	const gone = lastLiveSpoilers
+		.split(",")
+		.some((gid) => gid !== "" && !key.split(",").includes(gid));
 	lastLiveSpoilers = key;
 	syncDebugLog("live:spoilers", { gids: key });
+	if (gone) {
+		// (Somebody's notifications may be waiting for that one.)
+		getSyncEngine()?.lateNotices.look(true);
+	}
 	if (local.leagueLoaded) {
 		void initUILocalGames().catch(() => {});
 		// (And the header's date: a playoff game's night stays today till it
@@ -4001,6 +4035,8 @@ const doConnectSharedLeague = async ({
 			pushPendingUploads(count);
 		},
 		onNotification: beginDiscordPost,
+		isLiveInRoom,
+		isPlayingLive: inALiveGame,
 		onUploadingChange: (progress) => {
 			void toUI("updateLocal", [{ mpSyncUpload: progress }]);
 		},
@@ -4233,7 +4269,8 @@ const doConnectSharedLeague = async ({
 	engine.lateNotices.look();
 	liveHoldLease = createLiveHoldLease({
 		write: (held, fresh) =>
-			transport.setLiveHold?.(held, fresh) ?? Promise.resolve(undefined),
+			transport.setLiveHold?.(held, fresh, g.get("userTid")) ??
+			Promise.resolve(undefined),
 	});
 	autoPlayUnsub = transport.subscribeAutoPlay?.((autoPlay) => {
 		// Kept here as well as pushed to the UI: the own-game sim gate runs in the
@@ -4279,6 +4316,7 @@ const doConnectSharedLeague = async ({
 	}
 	roomBroadcastMeta = undefined;
 	roomLiveGames = new Map();
+	liveGamesKnown = false;
 	lastLiveGameMetas = [];
 	lastHandledFocus = undefined;
 	lastLiveGamesPushed = "";
@@ -4293,6 +4331,7 @@ const doConnectSharedLeague = async ({
 				console.error("Live games update failed", error);
 			})
 			.then(() => {
+				liveGamesKnown = true;
 				recheckLiveSpoilers();
 			});
 	});
@@ -4468,6 +4507,7 @@ const tearDownNow = ({ keepFollow, keepBroadcast }: Teardown) => {
 	}
 	roomBroadcastMeta = undefined;
 	roomLiveGames = new Map();
+	liveGamesKnown = false;
 	lastLiveGameMetas = [];
 	lastHandledFocus = undefined;
 	lastLiveGamesPushed = "";

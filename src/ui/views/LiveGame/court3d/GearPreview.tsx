@@ -1,6 +1,9 @@
 import type { FaceConfig } from "facesjs";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DEFAULT_TEAM_COLORS } from "../../../../common/constants.ts";
+import type { Hurt } from "../../../../common/hurtGear.ts";
 import type { PlayerGear } from "../../../../common/playerGear.ts";
+import { wholeGear } from "./ownGear.ts";
 import type { JerseySkinIds } from "../../../../common/types.ts";
 import { toWorker } from "../../../util/toWorker.ts";
 import { makeCamera, MAIN_RIG, project } from "./camera.ts";
@@ -51,7 +54,13 @@ export type GearView = "full" | "upper" | "lower" | "feet";
 
 // What he has on, his own and picked together - on his face too - and how long
 // his shorts are.
-export type Worn = { gear: Gear; hem: number; onFace?: OnFace };
+// (`whole`: all of it as it would be saved - see ownGear.ts.)
+export type Worn = {
+	gear: Gear;
+	hem: number;
+	onFace?: OnFace;
+	whole: PlayerGear;
+};
 
 // FRAMED ON HIS POSE. A view shows points of him (each with the room round
 // it, feet: a head, a hand, a shoe), and keeps them in the picture whichever
@@ -258,6 +267,7 @@ const GearPreview = ({
 	realShoe,
 	real,
 	age,
+	hurt,
 	dress,
 	skins,
 	kitUrl,
@@ -282,6 +292,9 @@ const GearPreview = ({
 	realShoe?: string;
 	real?: PlayerGear;
 	age?: number;
+	// What he has been hurt lately (common/hurtGear.ts): what he wears for it
+	// is on him here as it is in the game.
+	hurt?: Hurt[];
 	dress: TeamDress | undefined;
 	// Its uniforms drawn from pictures, home and road, if it has them - or
 	// this one's picture (a data URL), being made.
@@ -306,8 +319,9 @@ const GearPreview = ({
 	// (His face with what he plays in on it.)
 	const face = useMemo(
 		() =>
-			his && faceInGear(pid, his, { gear: picks, realGear: real, age, season }),
-		[pid, his, picks, real, age, season],
+			his &&
+			faceInGear(pid, his, { gear: picks, realGear: real, hurt, age, season }),
+		[pid, his, picks, real, hurt, age, season],
 	);
 	const onFace = face && onFaceOf(face);
 
@@ -416,26 +430,23 @@ const GearPreview = ({
 
 	// (A real shoe's picture, once it is in - see shoeArt.ts.)
 	const shoeArts = useShoeArts();
-	const look = useMemo((): Look => {
+	const { look, whole } = useMemo((): { look: Look; whole: PlayerGear } => {
 		// (Made again once his shoe's picture is in: gearFor puts it on.)
 		void shoeArts;
-		const kits = kitsFor(
-			side === "away" ? dress : undefined,
-			side === "home" ? dress : undefined,
-		);
-		const kit = dressKit(kits[side === "away" ? 0 : 1], kitArt);
+		const kits = kitsFor(dress, dress);
+		const shown = side === "away" ? 0 : 1;
+		const kit = dressKit(kits[shown], kitArt);
+		kits[shown] = kit;
 		const hc = headColors(face);
-		return {
+		const about = { picks, realShoe, season, real, age };
+		const look: Look = {
 			kit,
 			...(kitArt ? { kitArt } : {}),
 			gear: gearFor(pid, kit, {
+				...about,
 				colors,
-				picks,
-				realShoe,
-				season,
 				road: side === "away",
-				real,
-				age,
+				hurt,
 			}),
 			skin: hc.skin,
 			hair: hc.hair,
@@ -451,6 +462,13 @@ const GearPreview = ({
 			...(mesh === "ok" ? { real: true as const } : {}),
 			hem: hemFor(pid, { season, picks, real }),
 		};
+		return {
+			look,
+			whole: wholeGear(pid, kits, {
+				...about,
+				colors: colors ?? DEFAULT_TEAM_COLORS,
+			}),
+		};
 	}, [
 		dress,
 		side,
@@ -461,6 +479,7 @@ const GearPreview = ({
 		realShoe,
 		real,
 		age,
+		hurt,
 		jerseyNumber,
 		lastName,
 		wordmark,
@@ -474,9 +493,9 @@ const GearPreview = ({
 	const { gear, hem } = look;
 	useEffect(() => {
 		if (gear && hem !== undefined) {
-			onWorn?.({ gear, hem, ...(onFace ? { onFace } : {}) });
+			onWorn?.({ gear, hem, ...(onFace ? { onFace } : {}), whole });
 		}
-	}, [gear, hem, onFace, onWorn]);
+	}, [gear, hem, onFace, whole, onWorn]);
 
 	const body = useMemo(
 		() => bodyOf(hgt, weight, mesh === "ok" ? MESH_BUILD : undefined),

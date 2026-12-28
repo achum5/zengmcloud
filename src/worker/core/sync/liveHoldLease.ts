@@ -21,8 +21,9 @@ export const createLiveHoldLease = ({
 	now = Date.now,
 	refreshMs = LIVE_HOLD_REFRESH_MS,
 }: {
-	// (`fresh`: a hold just begun - the function counts its longest from
-	// then: see HOLD_MOST_MS in functions/hold.js.)
+	// (`fresh`: a hold just begun, or one whose game is known to be on still -
+	// the function counts its longest from then: see HOLD_MOST_MS in
+	// functions/hold.js. A whole game in 3D goes on for longer than that.)
 	write: (held: boolean, fresh: boolean) => Promise<void>;
 	now?: () => number;
 	refreshMs?: number;
@@ -34,9 +35,12 @@ export const createLiveHoldLease = ({
 	let writtenAt = 0;
 	let writing = false;
 	let wanted = false;
+	let isOn = false;
 
-	const sync = (held: boolean) => {
+	// `on`: there's word of the game from the screen it's played on.
+	const sync = (held: boolean, on = false) => {
 		wanted = held;
+		isOn = on;
 		if (writing) {
 			return;
 		}
@@ -45,14 +49,14 @@ export const createLiveHoldLease = ({
 		}
 		writing = true;
 		const at = now();
-		write(held, held && written !== true).then(
+		write(held, held && (written !== true || on)).then(
 			() => {
 				writing = false;
 				written = held;
 				writtenAt = at;
 				// (Changed while that was on its way.)
 				if (wanted !== held) {
-					sync(wanted);
+					sync(wanted, isOn);
 				}
 			},
 			() => {
