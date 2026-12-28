@@ -456,6 +456,10 @@ test("a schedule nobody could go by is no schedule", async () => {
 	await server(room).wake();
 	assert.isUndefined(room.why(fine));
 	assert.deepEqual(room.host.autoPlay!.rules, [rule]);
+	const quick = { ...rule, collegeAtOnce: true };
+	room.ask("autoPlay", { ...autoPlay, rules: [quick] });
+	await server(room).wake();
+	assert.deepEqual(room.host.autoPlay!.rules, [quick]);
 }, 60_000);
 
 test("a sim that can't go on says why", async () => {

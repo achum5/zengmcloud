@@ -1,5 +1,6 @@
 import {
 	clockBlock,
+	collegeAtOnce,
 	nextFireForRule,
 	type AutoPlayAmount,
 	type ScheduleRule,
@@ -36,6 +37,8 @@ export type AutoPlayPreviewData = {
 	// Whether this device's team's games are simmed at their tips (Team.simAtTip),
 	// if it has one.
 	simAtTip?: boolean;
+	// Whether its season can have dates only college plays on.
+	collegeOnlyDays?: boolean;
 };
 
 // One fire, resolved to the number of league days it will try to advance.
@@ -206,10 +209,25 @@ export const projectSchedule = ({
 	afterDeadline: boolean;
 }): ProjectedFire[] => {
 	const out: ProjectedFire[] = [];
+	const atOnce = collegeAtOnce(rules);
 	let cursor = from.getTime();
 	let days = upcomingDays;
 	let pastDeadline = afterDeadline;
 	while (out.length < max && days.length > 0) {
+		if (atOnce && days[0]!.collegeOnly) {
+			// Simmed as the day before it ends.
+			const at = out.at(-1)?.at ?? from.getTime();
+			out.push(
+				...projectFires(
+					[{ at, amount: "day", numDays: 1, ruleId: "" }],
+					days,
+					amountDays,
+					phaseEndNote,
+				),
+			);
+			days = days.slice(1);
+			continue;
+		}
 		const fire = nextFires(rules, new Date(cursor), 1, pastDeadline)[0];
 		if (!fire) {
 			break;

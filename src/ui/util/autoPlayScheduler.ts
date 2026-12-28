@@ -5,6 +5,7 @@ import { local } from "./local.ts";
 import { safeLocalStorage } from "./safeLocalStorage.ts";
 import { toWorker } from "./toWorker.ts";
 import {
+	collegeAtOnce,
 	newRule,
 	nextFireForRule,
 	pastDeadline,
@@ -23,6 +24,7 @@ import {
 } from "../../common/autoPlayPreview.ts";
 import {
 	clockBlockAt,
+	goesAtOnce,
 	planClock,
 	type ClockDay,
 	type ClockStep,
@@ -66,6 +68,9 @@ export type {
 // end. The league's day and the clock decide what is due (planClock), every
 // time it's looked at, so a tab that slept catches up on what it missed. The
 // playoffs are played on it too, each night waiting for every user's own game.
+//
+// With or without it, the dates only college plays on can be simmed as they
+// come, taking none of the schedule's time (ScheduleRule collegeAtOnce).
 
 // Every way auto play can be told to stop on its own. All are optional and all
 // are checked - whichever comes first wins.
@@ -166,6 +171,14 @@ export const withRealClock = (
 // How fast its games' 3D plays: the whole schedule's too.
 export const clockSpeed = (rules: readonly ScheduleRule[]) =>
 	parseCourt3DSpeed(rules.find((rule) => rule.mode === "clock")?.speed3d);
+
+export const withCollegeAtOnce = (
+	rules: ScheduleRule[],
+	on: boolean,
+): ScheduleRule[] =>
+	rules.map(({ collegeAtOnce: _, ...rule }) =>
+		on ? { ...rule, collegeAtOnce: true } : rule,
+	);
 
 const DEFAULT_SETTINGS = (): AutoPlaySettings => ({
 	enabled: false,
@@ -642,6 +655,10 @@ class AutoPlayScheduler {
 		this.setRules(this.settings.rules.map((rule) => ({ ...rule, speed3d })));
 	}
 
+	setCollegeAtOnce(on: boolean) {
+		this.setRules(withCollegeAtOnce(this.settings.rules, on));
+	}
+
 	// Off the real clock with a day's games all played: its end isn't coming
 	// from the clock any more.
 	private async endHeldDay() {
@@ -907,7 +924,12 @@ class AutoPlayScheduler {
 			}
 		}
 
-		if (isRealClock(this.settings.rules)) {
+		// (What a countdown does next hangs on the league's day too, if some of
+		// them are simmed as they come.)
+		if (
+			isRealClock(this.settings.rules) ||
+			collegeAtOnce(this.settings.rules)
+		) {
 			void this.armClock();
 			return;
 		}
@@ -971,8 +993,11 @@ class AutoPlayScheduler {
 			wait(roomNow() + DEFER_RETRY_MS);
 			return;
 		}
-		if (!day) {
-			// Free agency, the end of the season: days without games to tip.
+		const realClock = isRealClock(this.settings.rules);
+		const atOnce = !!day && goesAtOnce(day, this.settings.rules);
+		if (!day || (!realClock && !atOnce)) {
+			// Free agency, the end of the season: days without games to tip. Or no
+			// real clock.
 			this.armCountdown();
 			return;
 		}
@@ -982,6 +1007,7 @@ class AutoPlayScheduler {
 			now,
 			day,
 			turn: this.turn,
+			atOnce,
 			blockAt: (at) =>
 				clockBlockAt(this.settings.rules, at, this.afterDeadline()),
 		});
@@ -995,7 +1021,7 @@ class AutoPlayScheduler {
 		this.nextFire = { amount: "day", numDays: 1 };
 		this.state.nextAmount = "day";
 		this.state.nextNumDays = 1;
-		this.state.clock = clock;
+		this.state.clock = realClock ? clock : undefined;
 		this.state.nextRunAt = clock?.closesAt;
 		this.state.waitsFor = day.waits?.tids;
 
