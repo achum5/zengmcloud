@@ -2,8 +2,8 @@
 
 A small network that has learned from real men's film how a man without the ball
 moves: told where the game has him go, which way he means to face, where the
-ball and the hoop are and how he stood just before, it makes his whole body, his
-feet planted. Nothing of it is a clip: every stride is made there and then.
+ball and the hoop are, whether he is the one guarding the ball, and how he stood
+just before, it makes his whole body, his feet planted. Nothing of it is a clip: every stride is made there and then.
 `court3d/mover/` runs it; who moves by himself and when is `men.ts`.
 
 What is in here is what the game is built from:
@@ -29,5 +29,10 @@ The film's joints, the teaching and the tests are in the project's files,
    two looks, then once more with a judge beside it that knows real men.
 5. `judgew.py`, `trkw.py`, `rough.py`: can it be told from real men, on the
    game's own body; are its ways the NBA's; how its feet go.
+
+What film and the game tell it has to mean the same in both, or its men are not
+the men it was taught: the ball is told at the hips of whoever has it, always as
+high; guarding it is being within 11 ft of him and in front of him, less than 80
+degrees off his line to the basket (`men.ts` onBallIn).
 
 No man's name, and no film, is in any of it.

@@ -78,8 +78,9 @@ const PIECE_MS = 8000;
 const ON_BALL = 11;
 const CHECK_MS = 200;
 // (And in front of him: between him and the basket at his end, or no further off
-// that line than so. Behind him he is a man on the run after another.)
-const FRONT = Math.cos((80 * Math.PI) / 180);
+// that line than so - the cosine of it, 80 degrees. Behind him he is a man on the
+// run after another.)
+const FRONT = 0.17365;
 const fronts = (
 	game: Game,
 	me: { x: number; y: number },
