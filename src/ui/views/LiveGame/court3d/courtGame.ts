@@ -268,6 +268,13 @@ export type CourtGame = {
 	// (Its key plays, of the game that far: what comes after the one shown, if
 	// that is in it.)
 	nextPlan: KeySegment[] | undefined;
+	// (The one the court has begun to work out what comes next on: gone on into
+	// whatever comes in meanwhile, that after it. A phone building the rest of
+	// the game beside the picture has another part in every second, each a new
+	// picture of the game: all that was made ready on the one before was thrown
+	// away with it, and the picture gone on into the last of them with nobody on
+	// it worked out - a quarter of a second in one frame, Alex's iPhone, 12-28.)
+	nextHeld: Staged | undefined;
 	drawnTl: CourtTimeline | undefined;
 	gameOnScreen: boolean;
 	framesBegun: number;
@@ -480,6 +487,7 @@ export const makeCourtGame = ({
 		underShow: undefined,
 		nextTl: undefined,
 		nextPlan: undefined,
+		nextHeld: undefined,
 		drawnTl: undefined,
 		gameOnScreen: false,
 		framesBegun: 0,
@@ -556,6 +564,10 @@ export const makeCourtGame = ({
 		},
 		onTl: (tl) => {
 			onTl = tl;
+			// (And what came in after it - see nextHeld.)
+			if (stagedTl && stagedTl !== tl && goesOn(tl, stagedTl)) {
+				g.nextTl = stagedTl;
+			}
 			dirty = true;
 		},
 		sceneAt: (a, t) => {
@@ -784,12 +796,10 @@ export const makeCourtGame = ({
 		// (The next part of it in, to be gone on into: the plays of the game
 		// that far, the next of them worked out ahead on it - see courtFrames.ts
 		// cutSoon.)
+		const inNext = nextKept() ?? stagedTl;
 		const more =
-			timeline &&
-			stagedTl &&
-			stagedTl !== timeline &&
-			goesOn(timeline, stagedTl)
-				? stagedTl
+			timeline && inNext && inNext !== timeline && goesOn(timeline, inNext)
+				? inNext
 				: undefined;
 		g.nextPlan = more && planOf(more, reelOf(more));
 		const reel = reelOf(timeline);
@@ -859,6 +869,10 @@ export const makeCourtGame = ({
 		p.authored = authored;
 	};
 
+	// (See nextHeld.)
+	const nextKept = () =>
+		g.nextTl && g.nextTl === g.nextHeld ? g.nextTl : undefined;
+
 	// WHAT THE PAGE'S COMPONENT DID ONCE SOMETHING HAD CHANGED, in its order.
 	const effects = () => {
 		const c = heard.controls;
@@ -874,7 +888,7 @@ export const makeCourtGame = ({
 		// from there (see courtFrames.ts).
 		if (changed(onStaged, [stagedTl])) {
 			if (stagedTl && onTl && goesOn(onTl, stagedTl) && g.drawnTl === onTl) {
-				g.nextTl = stagedTl;
+				g.nextTl = nextKept() ?? stagedTl;
 			} else {
 				g.nextTl = undefined;
 				if (onTl !== stagedTl) {

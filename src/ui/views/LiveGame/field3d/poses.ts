@@ -173,6 +173,24 @@ const PRONE = pose({
 	wide: 0.5,
 });
 
+// Down on a loose ball that is his: curled up round it on his front, a knee
+// drawn up either side of him, both arms in under his chest round it, his
+// head down over it.
+const SMOTHERED = pose({
+	hipN: -42,
+	kneeN: 50,
+	hipF: -58,
+	kneeF: 34,
+	lean: 92,
+	shN: -20,
+	elN: 96,
+	abN: -6,
+	shF: -14,
+	elF: 100,
+	abF: -4,
+	wide: 0.85,
+});
+
 // Lying on his back on the turf: legs out in front of him, arms out by his
 // sides.
 const SUPINE = pose({
@@ -902,6 +920,16 @@ const DIVE_KEYS: [number, Pose][] = [
 	[1, { ...PRONE, shN: 94, elN: 40, abN: 26, shF: 94, elF: 40, abF: 26 }],
 ];
 
+// His arms in it, down for a ball on the turf (by DIVE_KEYS): out to it,
+// close together, as he goes - and in round it.
+const DOWN_FOR_IT: Partial<Pose>[] = [
+	{ shN: 40, elN: 40, abN: 10, shF: 40, elF: 40, abF: 10 },
+	{ shN: 64, elN: 14, abN: 6, shF: 60, elF: 18, abF: 6 },
+	{ shN: 72, elN: 8, abN: 2, shF: 68, elF: 12, abF: 2 },
+	{ shN: 78, elN: 8, abN: 0, shF: 76, elF: 10, abF: 0 },
+	{ shN: 80, elN: 16, abN: -4, shF: 74, elF: 26, abF: 2 },
+];
+
 // The griddy, a score's dance: a skip on one foot, the other heel kicked
 // up behind him, his arms swinging the other way - then the other foot -
 // four times through, in and out of standing easy.
@@ -1465,6 +1493,7 @@ const FIELD_ANIMS = {
 	},
 
 	prone: { kind: "still", pose: PRONE },
+	smothered: { kind: "still", pose: SMOTHERED },
 	supine: { kind: "still", pose: SUPINE },
 	qbSet: { kind: "still", pose: QB_SET },
 	// Set in the pocket, the ball up in both hands: up on the balls of his
@@ -2464,6 +2493,25 @@ const FIELD_ANIMS = {
 	},
 	// The tackle: off his feet into him, arms round him, taking him down.
 	dive: { kind: "act", keys: DIVE_KEYS },
+	// (Down on a loose ball: his hands out to it, and it pulled in under him
+	// as he lands on it.)
+	smother: {
+		kind: "act",
+		keys: [
+			...DIVE_KEYS.slice(0, 4).map(([at, q], k): [number, Pose] => [
+				at,
+				{ ...q, ...DOWN_FOR_IT[k] },
+			]),
+			[1, SMOTHERED],
+		],
+	},
+	// (And another man after it as it goes: his arms down round where it is,
+	// over the rest of him in his dive - and lying there.)
+	grabAt: {
+		kind: "act",
+		keys: DIVE_KEYS.map(([at, q], k) => [at, { ...q, ...DOWN_FOR_IT[k] }]),
+	},
+	grabbed: { kind: "still", pose: { ...PRONE, ...DOWN_FOR_IT[4] } },
 	// Laid out for a ball: off his feet, flat out over the turf with his
 	// arms out ahead of him to it, and down on it.
 	diveCatch: {

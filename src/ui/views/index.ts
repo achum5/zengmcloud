@@ -131,6 +131,7 @@ export { default as Schedule } from "./Schedule.tsx";
 export { default as ScheduleEditor } from "./ScheduleEditor/index.tsx";
 export { default as ScheduledEvents } from "./ScheduledEvents/index.tsx";
 export { default as SeasonPreview } from "./SeasonPreview.tsx";
+export { default as SeasonSoFar } from "./SeasonSoFar.tsx";
 export { default as Settings } from "./Settings/index.tsx";
 export { default as Sportsbook } from "./Sportsbook.tsx";
 export { default as SportsbookGame } from "./SportsbookGame.tsx";

@@ -141,6 +141,9 @@ export type Leg = {
 	armsSpan?: [number, number];
 	// His helmet off, in his hand.
 	bare?: true;
+	// He has hold of this man (his pid) - bringing him down: his arms round
+	// him (see gridironContact.ts).
+	on?: number;
 	// Talking as he does it (whatever it is): the referee giving a call over
 	// his microphone.
 	talk?: true;

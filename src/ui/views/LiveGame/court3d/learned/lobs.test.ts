@@ -143,8 +143,11 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 			possession: true,
 			learned: true,
 		});
-		// (Blocked or fouled as it goes up: never a lob, see floor/inGame.ts.)
-		const stopped = shotWindows(tl, events, 24_000, true).filter((w) => w.cut);
+		// (Blocked or fouled as it goes up: never a lob, see floor/inGame.ts -
+		// however short the trip, as the learned engine plays them.)
+		const stopped = shotWindows(tl, events, 24_000, true, 1000).filter(
+			(w) => w.cut,
+		);
 		const { ball } = tl;
 		for (let i = 1; i < ball.length; i++) {
 			// (A dunk let go of, not swatted.)

@@ -55,11 +55,11 @@ export const USE_TAU = 20;
 // (nextStep.ts) has the way he goes, to where he is to let it go. But it draws
 // how fast from how he has been going and knows nothing of the screen just
 // used: he slowed at the shoulder, where NBA men are quickest. So for this many
-// tenths after it is set he goes that way as fast as USE_OFF has him - after
-// that NBA men have slowed, and his own step tells it better. (2,102 NBA trips
-// played on, ft/s 0.4 s after the set: 8.7 without, 9.1 with, NBA 10.2; drives
-// kicked out as often.)
-export const USE_OFF_TAU = 8;
+// tenths after it is set he goes that way as fast as USE_OFF has him, as long as
+// he goes on as he is - turning, he slows for it. (2,102 NBA trips played on, ft/s
+// 0.4 s after the set: 8.7 without, 9.1 with, NBA 10.2. For .8 s of it only, he
+// went 2.9 ft in the 0.4 s from 1 s after it on, men at his place among NBA's 3.5.)
+export const USE_OFF_TAU = 14;
 // prettier-ignore
 const USE_OFF: number[][][][] = [
 	[
@@ -468,13 +468,15 @@ export const USE_TO_W = 400;
 export const USE_TO_BAND = 0.1;
 export const USE_TO_KEEP = 0.8;
 export const USE_TO_TAU = 12;
-// (Before it is set he goes at him more than his draw of it by `up` spreads, and
-// is kept to it `w` times as hard: with the ways of ten men to settle at once,
-// his own pull won and he drifted off as the screener came. Ours went .1 to .8 ft
-// toward him in 0.4 s in the ones that came to nothing, NBA men 1.7 to 2.4. Of
-// all of it this set the most: 63 -> 67.5 ball screens per 100 half courts; at 3 times
-// no more came of it, and he went about it more sharply.)
-export const USE_AT_HIM = { up: 2, w: 2 };
+// (Before it is set he is kept to that `USE_AT_HIM` times as hard: with the ways
+// of ten men to settle at once, his own pull won and he drifted off as the
+// screener came. He was sent at him by two spreads more than his draw as well:
+// it made 4 more ball screens per 100 half courts, and took him in at the rim
+// at 1.7 ft/s a second before one, NBA men at .6 - a screener comes up from in
+// there. So he was deep as it was set, with no room left to go. Now that he
+// goes as fast as his next step has him - nextStep.ts STEP_PUT - as many are
+// set without.)
+export const USE_AT_HIM = 2;
 const TO_TS = [1.5, 3.5, 6, 9, 12.5, 17.5];
 const TO_HK = [4.5, 7, 10, 14.5];
 const TO_FT = [0.8, 2.25, 4];

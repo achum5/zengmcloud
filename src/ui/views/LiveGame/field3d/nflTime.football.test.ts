@@ -3,6 +3,7 @@ import { compileField, type FieldTimeline, type Play } from "./director.ts";
 import { momentAt } from "./evaluate.ts";
 import { dist, type Pt } from "./geometry.ts";
 import { gridironBody, gridironState } from "./gridiron.ts";
+import { lockedUp } from "./gridironContact.ts";
 import { simGames } from "./testGames.ts";
 
 // The same game twice: as today's live field stages it, and on the NFL's own
@@ -211,5 +212,184 @@ describe("plays on the NFL's own time", () => {
 			}
 		}
 		assert.isAbove(down, 500);
+	});
+});
+
+describe("a loose ball in the new 3D", () => {
+	let games: {
+		was: FieldTimeline;
+		now: FieldTimeline;
+		picked: (play: Play) => Set<number>;
+	}[];
+
+	beforeAll(async () => {
+		// (Seven fumbles a game: a league's own have hardly one in four.)
+		games = (await simGames([301, 302], { fumbleFactor: 25 })).map((g) => {
+			const input = { events: g.events, players: g.roster, gid: 0 };
+			const now = compileField({ ...input, nfl: true });
+			return {
+				was: compileField(input),
+				now,
+				picked: (play: Play) => {
+					const next = now.plays[now.plays.indexOf(play) + 1];
+					return new Set(
+						g.events
+							.slice(play.i, next?.i)
+							.filter((e) => e.type === "stat" && e.s === "defFmbRec")
+							.map((e) => e.pid),
+					);
+				},
+			};
+		});
+	}, 60_000);
+
+	// When it comes out of a man's hands, and who has it next - who the sim
+	// says picked it up.
+	const spells = ({ now, picked }: (typeof games)[number]) =>
+		now.plays.flatMap((play) =>
+			play.kind === "run" || play.kind === "pass"
+				? play.ball.flatMap((b, k) => {
+						const has = play.ball.slice(k).find((x) => x.kind === "held");
+						return b.kind === "fly" &&
+							!b.spiral &&
+							!b.down &&
+							play.ball[k - 1]?.kind === "held" &&
+							has?.kind === "held" &&
+							picked(play).has(has.pid)
+							? [{ play, t0: b.t0, t1: has.t0, pid: has.pid }]
+							: [];
+					})
+				: [],
+		);
+
+	test("somebody has it as soon as an NFL man has", () => {
+		const all = games.flatMap(spells);
+		assert.isAbove(all.length, 5);
+		// (The NFL's: 1.4 s, half of them between 0.9 and 1.8.)
+		assert.closeTo(median(all.map((s) => (s.t1 - s.t0) / 1000)), 1.4, 0.5);
+	});
+
+	test("the same man has it as the sim says, and he is there", () => {
+		for (const game of games) {
+			const { was, now } = game;
+			now.plays.forEach((play, k) => {
+				assert.equal(holder(play), holder(was.plays[k]!), `on ${play.i}`);
+			});
+			for (const { play, t1, pid } of spells(game)) {
+				const m = momentAt(now, t1 + 1);
+				const man = m.players.find((q) => q.id === pid)!;
+				assert.isBelow(dist(man, m.focus!), 5, `on ${play.i}`);
+			}
+		}
+	});
+
+	test("men go down after it instead of standing round it", () => {
+		const all = games.flatMap(spells);
+		const DOWN = ["smother", "smothered", "lunge", "pile", "dive", "fallOn"];
+		const dove = all.filter(({ play, t0, t1 }) =>
+			play.parts.some((p) =>
+				p.legs.some(
+					(l) => DOWN.includes(l.move) && l.t1 > t0 && l.t0 < t1 + 600,
+				),
+			),
+		);
+		assert.isAbove(dove.length, all.length / 2);
+	});
+});
+
+describe("brought down by a man who has hold of him", () => {
+	const held = () =>
+		timed.plays.flatMap((play) =>
+			play.parts.flatMap((p) => {
+				const on = p.legs.filter((l) => l.on !== undefined);
+				return on.length > 0 ? [{ play, p, on }] : [];
+			}),
+		);
+
+	test("most tackles, for as long as the NFL's - none of it on the live field", () => {
+		const falls = timed.plays.filter((play) =>
+			play.parts.some((p) =>
+				p.legs.some(
+					(l) =>
+						(l.move === "tackled" || l.move === "tackledBack") &&
+						Math.abs(l.t0 - play.whistle) < 1200,
+				),
+			),
+		);
+		const all = held();
+		assert.isAbove(new Set(all.map((h) => h.play)).size, falls.length * 0.75);
+		// (On him before the two of them go down.)
+		const secs = all.map(({ on }) => {
+			const goes = on.find((l) => l.move === "dive")!;
+			return (goes.t0 - on[0]!.t0) / 1000;
+		});
+		assert.isAbove(secs.filter((x) => x > 0.1).length, all.length * 0.5);
+		assert.isTrue(
+			plain.plays.every((play) =>
+				play.parts.every((p) => p.legs.every((l) => l.on === undefined)),
+			),
+		);
+	});
+
+	test("against him all the way down, and down when he is", () => {
+		for (const { play, p, on } of held()) {
+			const him = play.parts.find((q) => q.pid === on[0]!.on)!;
+			const fall = him.legs.findLast(
+				(l) => l.move === "tackled" || l.move === "tackledBack",
+			)!;
+			const goes = on.find((l) => l.move === "dive")!;
+			// (In at him as he goes, his arms round him as he gets there.)
+			if (goes === on[0]) {
+				assert.isBelow(
+					dist(goes.to, posAt(play, him.pid, goes.t1)),
+					3.2,
+					`${play.i}`,
+				);
+				continue;
+			}
+			assert.equal(goes.t0, fall.t0, `${play.i}`);
+			assert.equal(goes.t1, fall.t1, `${play.i}`);
+			for (let t = on[0]!.t0; t <= fall.t1; t += 50) {
+				assert.isBelow(
+					dist(posAt(play, p.pid, t), posAt(play, him.pid, t)),
+					3.2,
+					`${p.role} on ${play.i}`,
+				);
+			}
+		}
+	});
+
+	test("two of them on him, not in each other", () => {
+		for (const { play, p, on } of held()) {
+			for (const o of held()) {
+				if (o.play !== play || o.p === p || o.on[0]!.on !== on[0]!.on) {
+					continue;
+				}
+				const t = on.find((l) => l.move === "dive")!.t1;
+				assert.isAbove(
+					dist(posAt(play, p.pid, t), posAt(play, o.p.pid, t)),
+					1.5,
+					`on ${play.i}`,
+				);
+			}
+		}
+	});
+
+	test("his arms round him", () => {
+		const body = gridironBody(74, 225);
+		let round = 0;
+		const all = held();
+		for (const { on } of all) {
+			const goes = on.find((l) => l.move === "dive")!;
+			const men = momentAt(timed, goes.t1 - 60).players.map((of) => {
+				const st = gridironState(of, body);
+				return { of, st: { ...st, posed: st.posed! }, body };
+			});
+			const me = lockedUp(men).find(
+				(m) => m.of.on?.id === on[0]!.on && m.st.posed.holdOn,
+			);
+			round += me?.st.posed.holdOn?.R?.w === 1 ? 1 : 0;
+		}
+		assert.isAbove(round, all.length * 0.9);
 	});
 });

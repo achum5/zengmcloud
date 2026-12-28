@@ -44,10 +44,10 @@ const SLIGHT = 0.02;
 const LIE_BACK = 0.6;
 const LIE_HEAD = 3;
 const LIE_APART = 1.3;
-const ON_FRONT = new Set<Move>(["prone", "hurtProne"]);
+const ON_FRONT = new Set<Move>(["prone", "smothered", "hurtProne"]);
 const ON_BACK = new Set<Move>(["supine", "hurt"]);
 // (Or on his way down, from this far through it.)
-const FALLING_FRONT = new Set<Move>(["tackled", "dive"]);
+const FALLING_FRONT = new Set<Move>(["tackled", "dive", "smother"]);
 const FALLING_BACK = new Set<Move>(["tackledBack"]);
 const DOWN_FROM = 0.6;
 // The ball after the whistle - held out in a man's hands, tossed down,
@@ -103,6 +103,8 @@ const TOUCH = new Set<Move>([
 	"tackled",
 	"tackledBack",
 	"dive",
+	"smother",
+	"smothered",
 	"prone",
 	"supine",
 	"getUp",
@@ -134,7 +136,9 @@ const TOUCH = new Set<Move>([
 ]);
 
 export const touching = (l: Leg) =>
-	TOUCH.has(l.move) || (l.arms !== undefined && TOUCH.has(l.arms));
+	l.on !== undefined ||
+	TOUCH.has(l.move) ||
+	(l.arms !== undefined && TOUCH.has(l.arms));
 
 export const keepApart = (play: Play): Map<number, Sep[]> => {
 	const men = [
@@ -309,6 +313,17 @@ export const keepApart = (play: Play): Map<number, Sep[]> => {
 		}
 		return out;
 	});
+	// (Nor a man somebody has hold of, bringing him down.)
+	for (const man of men) {
+		for (const l of man.legs) {
+			const i = l.on === undefined ? undefined : index.get(l.on);
+			if (i !== undefined) {
+				const lo = Math.max(0, Math.floor((l.t0 - HIT_MS - t0) / SEP_MS));
+				const hi = Math.min(n - 1, Math.ceil((l.t1 - t0) / SEP_MS));
+				struck[i]!.fill(1, lo, hi + 1);
+			}
+		}
+	}
 	let holder: number | undefined;
 	for (const s of play.ball) {
 		if (s.kind === "held") {

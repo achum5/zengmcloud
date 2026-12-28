@@ -7,7 +7,13 @@ import {
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
-import { type HandlerStep, likeliestStep, stepTo } from "./nextStep.ts";
+import {
+	asHeCan,
+	type HandlerStep,
+	likeliestStep,
+	stepTo,
+} from "./nextStep.ts";
+import { THROW_HAD, throwHadOf, throwHadRow } from "./throwFrom.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let N: Nets;
@@ -104,6 +110,32 @@ test("he heads for where he lets it go, the harder the less time he has", () => 
 		step({ left: 2.5, to }).into,
 		6,
 	);
+});
+
+test("no harder than a man can: a change of way over that, only so much of it", () => {
+	// (As hard as NBA men do most of the time: all of it.)
+	expect(asHeCan([0, 6], [2, 9])).toEqual([2, 9]);
+	// (10 ft/s in 0.2 s, that none of them do: less than two thirds, the same
+	// way.)
+	const [across, into] = asHeCan([0, 10], [6, 2]);
+	expect(Math.hypot(across, into - 10)).toBeGreaterThan(5);
+	expect(Math.hypot(across, into - 10)).toBeLessThan(6.5);
+	expect((into - 10) / across).toBeCloseTo(-8 / 6, 6);
+});
+
+test("keeping it out top with no screen for him, he throws it from up there", () => {
+	// (Got 27 ft out: 12 ft from the rim over 27, by how long he has had it.)
+	const deep = [0.5, 2, 4].map((held) => {
+		const row = throwHadRow(27, held, THROW_HAD[0]!);
+		return throwHadOf(row, 12) - throwHadOf(row, 27);
+	});
+	expect(deep[1]).toBeLessThan(deep[0]!);
+	expect(deep[2]).toBeLessThan(deep[0]!);
+	expect(deep.every(Number.isFinite)).toBe(true);
+	// (No jump from one row to the next.)
+	const near = (held: number) =>
+		throwHadOf(throwHadRow(26, held, THROW_HAD[1]!), 15);
+	expect(near(2.001)).toBeCloseTo(near(1.999), 1);
 });
 
 test("step after step he is there as he lets it go, and not before", () => {

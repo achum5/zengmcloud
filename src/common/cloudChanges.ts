@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2339,
+		date: "2026-12-28",
+		text: "Ball handlers in 3D games attack more like NBA players do. They change direction and go at the basket at full speed more often, turn the corner harder off a screen, and wait up top until it's time to go instead of creeping in toward the hoop.",
+	},
+	{
+		n: 2338,
+		date: "2026-12-28",
+		text: "New page, Season So Far (League menu, or under the Dashboard's headlines): everything that has happened this season, biggest first. A few sentences to catch you up, the top stories, breakouts, surprise teams and letdowns, award races, rookies, best games, trades and how each has turned out, then the year month by month. It updates as games are played, and once the season is over it's the review of the year. Past seasons work too.",
+	},
+	{
+		n: 2337,
+		date: "2026-12-28",
+		text: "Key Plays in 3D games stutter less on phones while the rest of the game is still being built. The next play is now kept ready as each new part of the game comes in, where before that work was thrown away and done again all at once.",
+	},
+	{
 		n: 2336,
 		date: "2026-12-27",
 		text: "Players without the ball in 3D games now move by themselves. They learned how from film of real players: no recordings are played, every step, turn and stop is made up as the game goes, so they stand, jog, cut and run back more like real players do. Dribbling, shooting and guarding the ball are as before. To turn it off: Global Settings, 3D Learned Movement.",

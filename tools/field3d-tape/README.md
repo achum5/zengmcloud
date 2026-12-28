@@ -70,5 +70,25 @@ repo root:
    Six games' tapes and a week of the NFL's: a minute and a half in all. The
    average at the top of it is the one number to bring down.
 
+6. **Loose balls beside the NFL's.** Every fumble of some games (made to
+   fumble 25 times as often) against the 31 of the NFL's week that somebody
+   picks up: how long it is loose, how many men are how near when he has it
+   and a second after, how quick they come. Six games: a minute.
+
+   ```
+   LOOSE_OUT=/tmp/loose.json LOOSE_SEEDS=301,302,303,304,305,306 \
+     npx vitest run --project football tools/field3d-tape/looseBalls.football.test.ts
+   python looseBalls.py NFL_DIR /tmp/loose.json
+   ```
+
+7. **Tackles beside the NFL's.** How long the men who bring him down are on
+   him before he goes, how he slows, which side of him they are:
+
+   ```
+   TACKLES_OUT=/tmp/tackles.json TACKLES_SEEDS=7,23 \
+     npx vitest run --project football tools/field3d-tape/tackles.football.test.ts
+   python tackles.py NFL_DIR /tmp/tackles.json
+   ```
+
 `PLAYS.md` takes the lines one at a time: their parts, how many ways each
 comes out today, and what is next.
