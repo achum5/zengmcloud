@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2346,
+		date: "2026-12-28",
+		text: "Players in 3D games keep their bodies apart like NBA players do. The man guarding the ball no longer stands belly to belly with the dribbler, and defenders going for a rebound spread out around the rim, where before they often ended up standing inside each other.",
+	},
+	{
 		n: 2345,
 		date: "2026-12-28",
 		text: "Ball handlers in 3D games carry their bodies like NBA players do. With a defender close, or going at the basket, they get down low with the chest out over the ball. Bringing it up alone they run up tall. Before, they were in the same half crouch all game.",
