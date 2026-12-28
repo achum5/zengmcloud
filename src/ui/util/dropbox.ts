@@ -38,13 +38,10 @@ const isPassing = (error: any) =>
 const correctOffset = (error: any): number | undefined =>
 	error?.error?.error?.correct_offset;
 
-// (tries: how often it was sent before.)
-const sendAgain = async <T>(
-	send: (tries: number) => Promise<T>,
-): Promise<T> => {
+const sendAgain = async <T>(send: () => Promise<T>): Promise<T> => {
 	for (let tries = 0; ; tries++) {
 		try {
-			return await send(tries);
+			return await send();
 		} catch (error) {
 			const delay = RETRY_DELAYS[tries];
 			if (delay === undefined || !isPassing(error)) {
@@ -99,7 +96,15 @@ class Buffer {
 	}
 
 	async flush() {
-		const contents = new Blob(this.buffer);
+		// (Not a Blob: Safari keeps the bytes of each one until its garbage
+		// collector comes by, in the end those of the whole file.)
+		const contents = new Uint8Array(this.bufferSize);
+		let position = 0;
+		for (const chunk of this.buffer) {
+			contents.set(chunk, position);
+			position += chunk.byteLength;
+		}
+		this.buffer = [];
 
 		if (this.sessionID === undefined) {
 			const response = await sendAgain(() =>
@@ -127,7 +132,6 @@ class Buffer {
 			});
 		}
 
-		this.buffer = [];
 		this.uploadedSize += this.bufferSize;
 		this.bufferSize = 0;
 	}
@@ -142,20 +146,22 @@ class Buffer {
 		}
 
 		const cursor = this.getCursor();
-		return sendAgain(async (tries) => {
+		return sendAgain(async () => {
 			try {
 				const { result } = await this.dropbox.filesUploadSessionFinish({
 					cursor,
 					commit: { path, autorename: true },
-					contents: new Blob(),
+					contents: new Uint8Array(),
 				});
 
 				// Path might change because of autorename setting
 				return result.path_display ?? path;
 			} catch (error) {
 				const reason = error?.error?.error?.lookup_failed?.[".tag"];
-				if (tries > 0 && (reason === "closed" || reason === "not_found")) {
-					// It was saved before, only the answer didn't make it
+				if (reason === "closed" || reason === "not_found") {
+					// It was saved before, only the answer didn't make it. (Not
+					// always after a second try here: browsers send a request again by
+					// themselves when the connection turns out to be gone.)
 					return this.isSavedAt(path);
 				}
 				throw error;

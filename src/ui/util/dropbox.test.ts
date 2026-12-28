@@ -10,8 +10,11 @@ class FakeDropbox {
 
 	// What goes wrong with which request (counted from 1): it never gets there,
 	// or it does and its answer never comes back.
-	constructor(private wrong: Record<number, "cut" | "lost" | 429 | 503> = {}) {}
+	wrong: Record<number, "cut" | "lost" | 429 | 503>;
 	requests = 0;
+	constructor(wrong: FakeDropbox["wrong"] = {}) {
+		this.wrong = wrong;
+	}
 
 	private error(tag: object, summary: string) {
 		return Response.json(
@@ -51,7 +54,7 @@ class FakeDropbox {
 
 		const arg = JSON.parse(headers["Dropbox-API-Arg"]);
 		const finish = url.endsWith("/finish");
-		const bytes = new Uint8Array(await body.arrayBuffer());
+		const bytes: Uint8Array = body;
 		this.biggestRequest = Math.max(this.biggestRequest, bytes.length);
 
 		if (arg.cursor) {
@@ -119,8 +122,9 @@ const save = async (dropbox: FakeDropbox) => {
 	return url;
 };
 
-const isWhole = (dropbox: FakeDropbox) =>
-	globalThis.Buffer.compare(dropbox.uploaded, file) === 0;
+const isWhole = ({ uploaded }: FakeDropbox) =>
+	uploaded.length === file.length &&
+	uploaded.every((byte, i) => byte === file[i]);
 
 describe("dropboxStream", () => {
 	beforeEach(() => {

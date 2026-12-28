@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2368,
+		date: "2026-12-28",
+		text: "Import Players opens league files of any size now, on phones too. A big one used to run the page out of memory. It also opens the real-player roster files people share, which used to crash it.",
+	},
+	{
 		n: 2367,
 		date: "2026-12-28",
 		text: "3D: defenders start out at a shooter before the pass to him is thrown, the way NBA defenders do. They used to wait until the ball was in the air. Help defenders on the far side also stand closer to the rim now.",
