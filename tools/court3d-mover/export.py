@@ -1,7 +1,8 @@
-"""A taught network written out for the game: python export.py NET.pt OUT.bin
+"""A taught network written out for the game: python export.py NET.pt OUT.bin [FLAG...]
 
 Needs the project's teaching files (small.py, f2.py) in the folder it is run
-from. What comes out is what mover/net.ts reads: see README.md.
+from. What comes out is what mover/net.ts reads: see README.md. The flags say
+what it has learned besides: guards, reaches.
 """
 
 import json
@@ -62,7 +63,7 @@ def parts(net):
     return out
 
 
-def write(path, to):
+def write(path, to, flags):
     net, k = load(path)
     head, body = [], b""
     for x, small in parts(net):
@@ -76,7 +77,7 @@ def write(path, to):
     h = json.dumps(
         dict(
             v=1,
-            guards=True,
+            **{q: True for q in flags},
             D=k["D"],
             N=k["N"],
             FF=k["FF"],
@@ -94,4 +95,4 @@ def write(path, to):
 
 
 if __name__ == "__main__":
-    write(*sys.argv[1:3])
+    write(sys.argv[1], sys.argv[2], sys.argv[3:])
