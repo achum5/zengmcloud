@@ -3,8 +3,8 @@ written out as field3d/nflFacing.data.ts for the new 3D (see nflFacing.ts).
 
     python facing/teach.py NFL_DIR [OUT.ts]
 
-NFL_DIR as for nflCompare.py. Needs pandas, pyarrow and torch; about four
-minutes. The last 300 plays are kept back: how far off the way real men faced it
+NFL_DIR as for nflCompare.py. Needs pandas, pyarrow and torch; about a
+minute. The last 300 plays are kept back: how far off the way real men faced it
 is there is printed, beside facing the way he goes.
 
 What it is told of him ten times a second (FEATURES numbers, in this order, all
@@ -98,7 +98,7 @@ def main():
     file = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
         here, "../../../src/ui/views/LiveGame/field3d/nflFacing.data.ts"
     )
-    plays = nfl_plays(folder)
+    plays = list(nfl_plays(folder))
     X, Y, S, back = [], [], [], []
     for n, p in enumerate(plays):
         x, v, fast = features(p)
