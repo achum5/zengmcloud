@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2362,
+		n: 2363,
 		date: "2026-12-28",
 		text: "A league with college takes a good deal less of a phone's memory, which leaves more room for 3D games.",
+	},
+	{
+		n: 2362,
+		date: "2026-12-28",
+		text: "Leagues with their own server: if your connection drops right as you press something like One day, the game checks whether the server got it before trying again, so it's no longer called failed when it went through, and no day is simmed twice because of it.",
 	},
 	{
 		n: 2361,
