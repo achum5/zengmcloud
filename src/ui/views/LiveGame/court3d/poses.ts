@@ -17643,7 +17643,7 @@ export type Posed = Pose & {
 	moved?: Moved &
 		OnFloor & {
 			arms?: boolean;
-			arm?: { hand: Hand; w: number; both?: boolean };
+			arm?: { hand: Hand; w: number; both?: boolean; other?: number };
 			// (Leant off a man he would be in: see PlayerState.apart.)
 			tip?: readonly [number, number];
 			// (The game's own of him, the ball in his hands: they stay where they
@@ -18653,7 +18653,7 @@ const movedSkeleton = (
 	m: Moved &
 		OnFloor & {
 			arms?: boolean;
-			arm?: { hand: Hand; w: number; both?: boolean };
+			arm?: { hand: Hand; w: number; both?: boolean; other?: number };
 			tip?: readonly [number, number];
 			was?: Pose;
 		},
@@ -18680,7 +18680,7 @@ const movedSkeleton = (
 	// (An arm saying something - on his man, pointing, calling for it - his
 	// own, as far into it as it is.)
 	if (m.arm && !m.arms) {
-		const { hand, w, both } = m.arm;
+		const { hand, w, both, other } = m.arm;
 		const on = armsOnto(own!, held);
 		// (A hand of it at his face: at the face he has here.)
 		const put = (arm: Limb, side: 1 | -1, face: number): Limb => {
@@ -18701,11 +18701,21 @@ const movedSkeleton = (
 			...sk,
 			armR:
 				both || hand === "R"
-					? mixLimb(sk.armR, put(on.armR, -1, q.faceN), w, -1)
+					? mixLimb(
+							sk.armR,
+							put(on.armR, -1, q.faceN),
+							hand === "R" ? w : (other ?? w),
+							-1,
+						)
 					: sk.armR,
 			armL:
 				both || hand === "L"
-					? mixLimb(sk.armL, put(on.armL, 1, q.faceF), w, 1)
+					? mixLimb(
+							sk.armL,
+							put(on.armL, 1, q.faceF),
+							hand === "L" ? w : (other ?? w),
+							1,
+						)
 					: sk.armL,
 		};
 	}

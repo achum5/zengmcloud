@@ -9,12 +9,13 @@ import { loadMover } from "../court3d/mover/load.ts";
 import { type Game, moverAhead, selfAt } from "../court3d/mover/men.ts";
 import { trunkOf } from "../court3d/moves/retarget.ts";
 import { type Body, type Limb, skeleton } from "../court3d/poses.ts";
-import type { Part, Play } from "./director.ts";
+import type { BallHold, Leg, Part, Play } from "./director.ts";
 import { facesIn, manAt, spotIn } from "./evaluate.ts";
 import type { Role } from "./formations.ts";
 import type { Pt } from "./geometry.ts";
 import { gridironState } from "./gridiron.ts";
-import { ballOnItsOwn, freeOf } from "./nflFacing.ts";
+import { ballOnItsOwn, OWN } from "./nflFacing.ts";
+import type { Move } from "./poses.ts";
 import type { FieldPlayerState } from "./sprite.ts";
 
 // FOOTBALL'S MEN MOVING BY THEMSELVES, as basketball's do (court3d/mover): a
@@ -26,11 +27,11 @@ import type { FieldPlayerState } from "./sprite.ts";
 // basketball's in every way but what it was taught on, real men's ways through
 // NFL plays.
 
-export const loadNflMover = () => loadMover("/img/moves/moverFootball.bin?v=1");
+export const loadNflMover = () => loadMover("/img/moves/moverFootball.bin?v=2");
 
-// Who does: the men out in the open. (Those on the line are up against one
-// another nearly all of a play.)
+// Who does: everybody who plays on it but the kickers.
 const ROLES = new Set<Role>([
+	"QB",
 	"X",
 	"Z",
 	"SL",
@@ -39,6 +40,14 @@ const ROLES = new Set<Role>([
 	"TE2",
 	"RB",
 	"FB",
+	"C",
+	"LG",
+	"RG",
+	"LT",
+	"RT",
+	"DE",
+	"DT",
+	"NT",
 	"SAM",
 	"MIKE",
 	"WILL",
@@ -58,21 +67,54 @@ type Told = CourtTimeline & {
 };
 export type Bodies = ReadonlyMap<number, Body>;
 
+// UP AGAINST A MAN, blocking him or being blocked: his feet, his legs and his
+// back are his own as ever, down low, wide and into him; his hands are on the man
+// (see gridironContact.ts).
+const BLOCKS: ReadonlySet<Move> = new Set<Move>(["engage", "passSet", "drive"]);
+// THE BALL IN HIS HANDS, the arm he has it in - or both - is the play's, on his
+// own shoulders: tucked away, or up at his chest to throw it.
+const HELD: Partial<Record<BallHold, readonly [R: boolean, L: boolean]>> = {
+	carry: [true, false],
+	carryL: [false, true],
+	cover: [true, true],
+	coverL: [true, true],
+	hands: [true, true],
+};
+// All a leg of his has him do is go, or that.
+const isHis = (l: Leg): boolean =>
+	(BLOCKS.has(l.move) ? !l.ball : OWN.has(l.move)) &&
+	!l.turn &&
+	!l.on &&
+	(l.ball ? HELD[l.ball] !== undefined : true) &&
+	(!l.arms || (l.arms === "qbSet" && l.ball === "hands"));
+// (Something else for less than this in the middle of it, on through it, ms.)
+const THROUGH_MS = 200;
+export const hisOwn = (play: Play, part: Part): [number, number][] => {
+	const out: [number, number][] = [];
+	for (const l of part.legs) {
+		const a = Math.max(l.t0, play.snap);
+		const b = Math.min(l.t1, play.whistle);
+		if (b <= a || !isHis(l)) {
+			continue;
+		}
+		const last = out.at(-1);
+		if (last && a - last[1] < THROUGH_MS) {
+			last[1] = b;
+		} else {
+			out.push([a, b]);
+		}
+	}
+	return out;
+};
 const manOf = (play: Play, part: Part): Man => {
-	// (All he does but go: from one time he only goes to the next. The ball in
-	// his hands, he is not only going.)
+	// (All he does else: from one time of his own to the next.)
 	const acts: { t0: number; t1: number }[] = [];
 	let from = -Infinity;
-	for (const [a, b] of freeOf(play, part)) {
+	for (const [a, b] of hisOwn(play, part)) {
 		acts.push({ t0: from, t1: a });
 		from = b;
 	}
 	acts.push({ t0: from, t1: Infinity });
-	for (const l of part.legs) {
-		if (l.ball) {
-			acts.push({ t0: l.t0, t1: l.t1 });
-		}
-	}
 	return {
 		pid: part.pid,
 		team: part.team,
@@ -82,6 +124,49 @@ const manOf = (play: Play, part: Part): Man => {
 		play,
 	} as unknown as Man;
 };
+// How much of the time round `t` a leg of his is one of those (0 to 1): from none
+// of it to all of it and back over so long (ms), a little at a time.
+const EASE_MS = 300;
+const muchOf = (
+	part: Part,
+	t: number,
+	is: (l: Leg) => boolean,
+	over = EASE_MS,
+): number => {
+	let on = 0;
+	const [a, b] = [t - over / 2, t + over / 2];
+	for (const l of part.legs) {
+		if (l.t0 >= b) {
+			break;
+		}
+		if (l.t1 > a && is(l)) {
+			on += Math.min(b, l.t1) - Math.max(a, l.t0);
+		}
+	}
+	const u = Math.min(1, on / over);
+	return u * u * (3 - 2 * u);
+};
+const blocks = (l: Leg): boolean => BLOCKS.has(l.move);
+// WHERE A MAN IS, in the league's tracking and so in the play, is where his
+// shoulder pads are. Leant into another man his hips are that far behind them
+// (feet): the two of them have room to lean there.
+const HIPS_BACK = 0.85;
+const BACK_MS = 500;
+const spotOf = (play: Play, part: Part, t: number): Pt => {
+	const at = spotIn(play, part, t);
+	const w = muchOf(part, t, blocks, BACK_MS);
+	if (w === 0) {
+		return at;
+	}
+	const yaw = facesIn(play, part, t);
+	return {
+		x: at.x - Math.cos(yaw) * HIPS_BACK * w,
+		y: at.y - Math.sin(yaw) * HIPS_BACK * w,
+	};
+};
+// (What he is told he is about, up against a man: see tools/court3d-mover.)
+const BLOCKING = 4;
+const BLOCKED = 5;
 const plays = new WeakMap<Play, Told>();
 const toldOf = (play: Play, bodies: Bodies): Told => {
 	let told = plays.get(play);
@@ -111,8 +196,11 @@ const toldOf = (play: Play, bodies: Bodies): Told => {
 const legOf = (b: Body) => b.thigh + b.shin;
 // (A foot no further than this off the turf is down on it, feet.)
 const DOWN = 0.12;
+// (Twenty-two of them on at the snap, all at once: begun while they line up.)
+const LEAD_MS = 4000;
 const GAME: Game = {
-	spot: (tr, t) => spotIn((tr as Man).play, (tr as Man).part, t),
+	lead: LEAD_MS,
+	spot: (tr, t) => spotOf((tr as Man).play, (tr as Man).part, t),
 	yaw: (_, tr, t) => facesIn((tr as Man).play, (tr as Man).part, t),
 	ball: (tl, t) => {
 		const { play } = tl as Told;
@@ -125,6 +213,14 @@ const GAME: Game = {
 	},
 	off: () => [],
 	guards: (tr) => (tr as Man).team !== (tr as Man).play.offense,
+	hands: (_, tr, t) => {
+		const { part, play } = tr as Man;
+		return part.legs.some((l) => l.t0 <= t && l.t1 > t && blocks(l))
+			? part.team === play.offense
+				? BLOCKING
+				: BLOCKED
+			: 0;
+	},
 	him: (tl, pid, t) => {
 		const { part, play } = tl.tracks.get(pid) as Man;
 		const of = manAt(play, part, t);
@@ -146,11 +242,11 @@ const GAME: Game = {
 	},
 	apart: (tl, tr, t) => {
 		const { part, play } = tr as Man;
-		const me = spotIn(play, part, t);
+		const me = spotOf(play, part, t);
 		let d = Infinity;
 		for (const o of play.parts) {
 			if (o !== part) {
-				const s = spotIn(play, o, t);
+				const s = spotOf(play, o, t);
 				d = Math.min(d, (s.x - me.x) ** 2 + (s.y - me.y) ** 2);
 			}
 		}
@@ -200,7 +296,8 @@ export const nflAsWas = (
 ): FieldPlayerState | undefined => {
 	const tl = plays.get(play);
 	const was = tl?.asWas.get(pid);
-	if (!was || t < was.from || t >= was.from + AS_WAS_MS) {
+	// (The arm he has the ball in is seen.)
+	if (!was || was.st.ball || t < was.from || t >= was.from + AS_WAS_MS) {
 		return undefined;
 	}
 	const me = selfOf(tl!, pid, t);
@@ -219,6 +316,22 @@ const selfOf = (tl: Told, pid: number, t: number) => {
 	const is = selfAt(tl, pid, t);
 	tl.selves.set(pid, { t, is });
 	return is;
+};
+
+// Which of his arms has the ball then, and how much each is the play's for it.
+const holds = (part: Part, t: number) => {
+	const [r, l] = ([0, 1] as const).map((side) =>
+		muchOf(
+			part,
+			t,
+			(x) => x.ball !== undefined && HELD[x.ball]?.[side] === true,
+		),
+	) as [number, number];
+	return r > 0 || l > 0
+		? r >= l
+			? { hand: "R" as const, w: r, both: l > 0, other: l }
+			: { hand: "L" as const, w: l, both: r > 0, other: r }
+		: undefined;
 };
 
 // (His head round from his chest, no further than this, degrees.)
@@ -255,12 +368,14 @@ export const nflSelf = (
 		: facesIn(play!, man!.part, t);
 	const look = turned(to - at.yaw) + trunkOf(part.j).twist;
 	const moved = movedSelf(part.j, part.w);
+	const posed = movedOnto({ ...own.posed!, feetAt: undefined }, moved, at);
+	const arm = holds(man!.part, t);
 	return {
 		...at,
 		look:
 			(own.look ?? 0) * (1 - part.w) +
 			Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look)) * part.w,
 		moved,
-		posed: movedOnto({ ...own.posed!, feetAt: undefined }, moved, at),
+		posed: arm ? { ...posed, moved: { ...posed.moved!, arm } } : posed,
 	};
 };
