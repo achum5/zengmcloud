@@ -198,6 +198,13 @@ const LOTTERY_REVEAL_DOC_ID = "lotteryReveal";
 const LIVE_BROADCAST_CHUNK_BYTES = 700_000;
 
 // Everyone's ready entries off the draft ready doc, if it has any.
+const parseFaBoards = (
+	data: Record<string, unknown> | undefined,
+): Record<string, FaBoardEntry | null> | undefined =>
+	data && typeof data.boards === "object" && data.boards !== null
+		? (data.boards as Record<string, FaBoardEntry | null>)
+		: undefined;
+
 const parseDraftReady = (
 	data: Record<string, unknown> | undefined,
 ): Record<string, DraftReadyEntry | null> | undefined =>
@@ -355,6 +362,8 @@ const PUBLISH_ACK_TIMEOUT_MS = 12_000;
 // A liveness probe that doesn't answer within this long counts as "not connected"
 // (a silently-dropped listener won't error, it just never responds).
 const CONNECTION_PROBE_TIMEOUT_MS = 6000;
+// A free agency day waits on it (faBoard.ts).
+const FA_BOARD_ANSWER_TIMEOUT_MS = 10_000;
 // disableNetwork is queued behind whatever is wedging the client, so it gets a
 // deadline of its own rather than being allowed to hold up re-enabling.
 const NETWORK_DISABLE_TIMEOUT_MS = 3000;
@@ -1091,18 +1100,25 @@ export class FirebaseTransport implements SyncTransport {
 						return;
 					}
 					this.markContact();
-					const data = snapshot.data();
-					onChange(
-						data && typeof data.boards === "object" && data.boards !== null
-							? (data.boards as Record<string, FaBoardEntry | null>)
-							: undefined,
-					);
+					onChange(parseFaBoards(snapshot.data()));
 				},
 				(error) => {
 					console.error("FA board subscription failed", error);
 				},
 			),
 		);
+	}
+
+	async fetchFaBoards() {
+		const snapshot = await withTimeout(
+			askCloud(
+				this.db,
+				doc(this.db, "leagues", this.code, "control", FA_BOARD_DOC_ID),
+			),
+			FA_BOARD_ANSWER_TIMEOUT_MS,
+		);
+		this.markContact();
+		return parseFaBoards(snapshot.data()) ?? {};
 	}
 
 	subscribeOwnBoards(

@@ -60,17 +60,21 @@ export const setupFaBoard = (transport: SyncTransport) => {
 		return;
 	}
 	unsubscribe = transport.subscribeFaBoard?.((boards) => {
-		const before = shownPids();
-		latestBoards = boards ?? {};
-		// A page from before they came shows no board, and one of the team's other
-		// devices may have changed it. (The other teams' are never shown.)
-		if (!isEqual(before, shownPids())) {
-			void toUI("realtimeUpdate", [[]]);
-		}
+		hear(boards ?? {});
 	});
 	// A page rendered before the room finished connecting (every fresh mobile
 	// load) computed its view as if there were no boards at all.
 	void toUI("realtimeUpdate", [[]]);
+};
+
+const hear = (boards: Record<string, FaBoardEntry | null>) => {
+	const before = shownPids();
+	latestBoards = boards;
+	// A page from before they came shows no board, and one of the team's other
+	// devices may have changed it. (The other teams' are never shown.)
+	if (!isEqual(before, shownPids())) {
+		void toUI("realtimeUpdate", [[]]);
+	}
 };
 
 export const teardownFaBoard = () => {
@@ -85,6 +89,35 @@ export const teardownFaBoard = () => {
 let askRoom: (() => Promise<Record<string, FaBoardEntry | null>>) | undefined;
 export const setFaBoardsAsker = (ask: typeof askRoom) => {
 	askRoom = ask;
+};
+
+// What the boards are is asked of the room as a day is played. What the
+// listener last said isn't enough: on a device that has only just loaded it has
+// said nothing yet, and on one whose updates have gone quiet it says what was so
+// then - and a team that had set its board since got nobody.
+const askForBoards = async (): Promise<boolean> => {
+	const transport = currentTransport;
+	if (askRoom) {
+		latestBoards = await askRoom();
+	} else if (transport?.fetchFaBoards) {
+		try {
+			const boards = await transport.fetchFaBoards();
+			if (currentTransport !== transport) {
+				return false;
+			}
+			// (This device's own may still be on its way up: the listener has it.)
+			const { clientId } = transport;
+			hear(
+				latestBoards && clientId in latestBoards
+					? { ...boards, [clientId]: latestBoards[clientId]! }
+					: boards,
+			);
+		} catch (error) {
+			syncDebugLog("faBoard:no-answer", { error: String(error) });
+			return false;
+		}
+	}
+	return true;
 };
 
 // Publish this device's team board (empty clears it). Boards are per TEAM: the
@@ -198,23 +231,25 @@ export const settleBeforeGames = async () => {
 // so exactly once per day that actually runs, published with the day's
 // changes. (It ran just before the day once, and a day that then didn't run
 // left its board signings behind for the retry to settle a second time.)
-export const resolveFaBoards = async (): Promise<void> => {
+//
+// False: the room didn't say what the boards are, and the day has to wait.
+export const resolveFaBoards = async (): Promise<boolean> => {
 	const served = isServed();
 	if (
 		served ? !askRoom || !settlesNow() : g.get("phase") !== PHASE.FREE_AGENCY
 	) {
-		return;
+		return true;
 	}
-	if (askRoom) {
-		latestBoards = await askRoom();
+	if (!(await askForBoards())) {
+		return false;
 	}
 	const boards = boardsPerTeam();
 	if (boards.size === 0) {
-		return;
+		return true;
 	}
 	if (served) {
 		await settleFaBoards([...boards.values()]);
-		return;
+		return true;
 	}
 
 	const season = g.get("season");
@@ -426,4 +461,5 @@ export const resolveFaBoards = async (): Promise<void> => {
 			});
 		}
 	}
+	return true;
 };

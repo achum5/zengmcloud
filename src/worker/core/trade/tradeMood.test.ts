@@ -150,6 +150,38 @@ describe("trade mood", () => {
 		assert.strictEqual(row.tradedAway!.length, 0);
 	});
 
+	test("undoing a trade leaves what the team was charged for since", async () => {
+		const players = await idb.cache.players.indexGetAll("playersByTid", 0);
+		const other = (await idb.cache.players.indexGetAll("playersByTid", 1))[0]!;
+		const pids = players.map((p) => p.pid);
+		const undo = await processTrade(
+			[
+				{
+					tid: 0,
+					pids: [pids[0]!],
+					pidsExcluded: [],
+					dpids: [],
+					dpidsExcluded: [],
+				},
+				{
+					tid: 1,
+					pids: [other.pid],
+					pidsExcluded: [],
+					dpids: [],
+					dpidsExcluded: [],
+				},
+			],
+			undefined,
+		);
+		await trade([pids[1]!], []);
+		const [, since] = (await seasonRow(0)).tradedAway!;
+
+		assert.strictEqual(await undo(), true);
+		const row = await seasonRow(0);
+		assert.deepEqual(row.tradedAway, [since!]);
+		assert.closeTo(row.numPlayersTradedAway, since!.value, 1e-12);
+	});
+
 	test("players from before itemizing get their share of the season's total", async () => {
 		const players = await idb.cache.players.indexGetAll("playersByTid", 0);
 		const last = await seasonRow(0, season() - 1);

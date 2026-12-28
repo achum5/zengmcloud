@@ -7,6 +7,7 @@ import {
 	applyRoomSnapshotPayload,
 	validateRoomSnapshotPayload,
 } from "../roomSnapshot.ts";
+import { noteLanded } from "./noteLanded.ts";
 import {
 	APPLIED_VERSION_KEY,
 	REPLAY_THROUGH_KEY,
@@ -834,6 +835,10 @@ export const commitRun = async (run: VersionRun): Promise<void> => {
 		);
 	} catch (error) {
 		syncDebugLog("v2:cache-patch-failed", { version: last, error });
+	}
+
+	for (const { vcs } of run.versions) {
+		noteLanded(vcs);
 	}
 
 	for (const move of run.takenBack) {

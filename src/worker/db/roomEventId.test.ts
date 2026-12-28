@@ -18,8 +18,8 @@ test("ids only go up on a device, and stay exact numbers", () => {
 
 test("devices that had the same last event don't pick the same next one", () => {
 	const ids = new Set<number>();
-	// Sixty at the same moment, three events each. (Two the same would be one
-	// time in a few hundred: ten tries, and never most of them.)
+	// Sixty at the same moment, three events each, ten times over: about 20
+	// clashes in 1,800, where picking the last one plus one makes 1,770.
 	let clashes = 0;
 	for (let round = 0; round < 10; round++) {
 		ids.clear();
@@ -32,7 +32,7 @@ test("devices that had the same last event don't pick the same next one", () => 
 		}
 		clashes += 180 - ids.size;
 	}
-	assert.isBelow(clashes, 20);
+	assert.isBelow(clashes, 60);
 });
 
 test("a last event from a clock ahead of this one is still passed", () => {

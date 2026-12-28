@@ -138,6 +138,24 @@ export const beginQueueing = async (): Promise<QueueTurn> => {
 	return turn;
 };
 
+// Write now if nothing is under way, or not at all: a repair of this device's
+// own copy, which can wait and nothing waits for.
+export const writeIfFree = async (
+	write: () => Promise<void>,
+): Promise<boolean> => {
+	if (landing || queueing !== undefined || edits.size > 0) {
+		return false;
+	}
+	landing = true;
+	try {
+		await write();
+	} finally {
+		landing = false;
+		lookAgain();
+	}
+	return true;
+};
+
 // Write a version (or a run of them), between edits and one at a time.
 export const landBetweenEdits = <T>(land: () => Promise<T>): Promise<T> => {
 	const turn = landings.then(() =>

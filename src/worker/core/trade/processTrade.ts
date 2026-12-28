@@ -1,5 +1,5 @@
 import { getContractSummaryOrThrow } from "../contract/index.ts";
-import { tradedAwayCharge } from "./tradeMood.ts";
+import { takeBackCharge, tradedAwayCharge } from "./tradeMood.ts";
 import type { TradedAwayEntry } from "../../../common/tradeMood.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { player } from "../index.ts";
@@ -75,8 +75,6 @@ const processTrade = async (
 	>();
 	type UndoInfoTeams = {
 		depth?: Team["depth"];
-		numPlayersTradedAway?: TeamSeason["numPlayersTradedAway"];
-		tradedAway?: TeamSeason["tradedAway"];
 	};
 	// The players charged in this trade, to put its eid on once it is logged.
 	const chargedEntries: [TradedAwayEntry[], TradedAwayEntry[]] = [[], []];
@@ -96,10 +94,6 @@ const processTrade = async (
 
 		undoInfoTeams[j].depth = (await idb.cache.teams.get(tids[j]))?.depth;
 		if (teamSeason) {
-			undoInfoTeams[j].numPlayersTradedAway = teamSeason.numPlayersTradedAway;
-			undoInfoTeams[j].tradedAway = teamSeason.tradedAway
-				? [...teamSeason.tradedAway]
-				: undefined;
 			chargedSeasons[j] = teamSeason;
 		}
 
@@ -207,13 +201,19 @@ const processTrade = async (
 	}
 
 	// Need to reset roserOrder for other players on roster on undo
-	const undoInfoOtherPlayers = new Map<number, { rosterOrder: number }>();
+	const undoInfoOtherPlayers = new Map<
+		number,
+		{ tid: number; rosterOrder: number }
+	>();
 	for (const j of [0, 1] as const) {
 		const otherPlayers = (
 			await idb.cache.players.indexGetAll("playersByTid", tids[j])
 		).filter((p) => !undoInfoPlayers.has(p.pid));
 		for (const p of otherPlayers) {
-			undoInfoOtherPlayers.set(p.pid, { rosterOrder: p.rosterOrder });
+			undoInfoOtherPlayers.set(p.pid, {
+				tid: p.tid,
+				rosterOrder: p.rosterOrder,
+			});
 		}
 	}
 
@@ -357,10 +357,10 @@ const processTrade = async (
 
 		// Restore other various state
 
-		for (const [pid, info] of undoInfoOtherPlayers) {
+		for (const [pid, { tid, rosterOrder }] of undoInfoOtherPlayers) {
 			const p = await idb.cache.players.get(pid);
-			if (p) {
-				Object.assign(p, info);
+			if (p?.tid === tid) {
+				p.rosterOrder = rosterOrder;
 				await idb.cache.players.put(p);
 			}
 		}
@@ -383,17 +383,17 @@ const processTrade = async (
 					await idb.cache.teams.put(t);
 				}
 			}
-			if (undoInfoTeam.numPlayersTradedAway !== undefined) {
+			// What this trade was charged with, and only that: the team can have
+			// made another since.
+			if (chargedEntries[i].length > 0) {
 				const teamSeason = await idb.cache.teamSeasons.indexGet(
 					"teamSeasonsBySeasonTid",
 					[g.get("season"), tids[i]],
 				);
 				if (teamSeason) {
-					teamSeason.numPlayersTradedAway = undoInfoTeam.numPlayersTradedAway;
-					if (undoInfoTeam.tradedAway) {
-						teamSeason.tradedAway = undoInfoTeam.tradedAway;
-					} else {
-						delete teamSeason.tradedAway;
+					for (const { pid } of chargedEntries[i]) {
+						const p = players[i].find((p) => p.pid === pid)!;
+						takeBackCharge(teamSeason, p, eid);
 					}
 					await idb.cache.teamSeasons.put(teamSeason);
 				}

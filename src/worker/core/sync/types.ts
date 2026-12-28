@@ -750,6 +750,8 @@ export interface SyncTransport {
 	subscribeFaBoard?(
 		onChange: (boards: Record<string, FaBoardEntry | null> | undefined) => void,
 	): () => void;
+	// What the room has now, whatever the listener last heard.
+	fetchFaBoards?(): Promise<Record<string, FaBoardEntry | null>>;
 
 	// A team's own boards, in a league with a server of its own, which writes
 	// them down where only that team's devices can read them (see ownBoards.ts).

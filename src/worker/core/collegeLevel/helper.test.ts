@@ -25,6 +25,7 @@ import { playedAhead, sendAhead, setCollegeSimStarter } from "./helper.ts";
 import { simCollegeGames, withCollegeRules } from "./sim.ts";
 import { serveCollegeSim } from "./simGame.ts";
 import { collegeReelPicks } from "./recapReels.ts";
+import { noteLanded } from "../sync/v2/noteLanded.ts";
 
 // College games sent to the second worker come back and are saved as if
 // played here, and a game whose school has played since it was sent is
@@ -172,6 +173,39 @@ test("a game sent before its school played again is played here", async () => {
 	ss0.won += 1;
 	await putSchoolSeason(ss0);
 
+	const ahead = await playedAhead(later, await schoolSeasons());
+	assert.deepEqual([...ahead.keys()], [4]);
+});
+
+test("a game sent before a league mate changed a school's lineup is played here", async () => {
+	await setUp();
+	startHere();
+	const later = [
+		[3, 0, 2],
+		[4, 1, 3],
+	].map(([gid, home, away]) => ({
+		gid: gid!,
+		day: 2,
+		homeTid: schoolTid(home!),
+		awayTid: schoolTid(away!),
+		kind: "reg" as const,
+	}));
+	await sendAhead(later, 0);
+	const lands = async (action: string, sid: number) => {
+		const [p] = await idb.cache.players.indexGetAll(
+			"playersByTid",
+			schoolTid(sid),
+		);
+		noteLanded({
+			action,
+			changeset: {
+				changes: [{ store: "players", id: p!.pid, type: "put", value: p }],
+			},
+		});
+	};
+	// (A day simmed elsewhere says it by the games played.)
+	await lands("playMenu.day", 1);
+	await lands("main.updatePlayingTime", 0);
 	const ahead = await playedAhead(later, await schoolSeasons());
 	assert.deepEqual([...ahead.keys()], [4]);
 });

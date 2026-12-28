@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2381,
+		date: "2026-12-28",
+		text: "Shared leagues with college basketball: a lineup set on your phone always counts for your school's next game. The device in charge of simming could already have that game worked out with the old lineup.",
+	},
+	{
+		n: 2380,
+		date: "2026-12-28",
+		text: "Shared leagues: a day of free agency always goes by the free agents everybody has on their list at that moment. A device that had only just opened the league, or had lost touch with it for a while, could play the day without somebody's list, or with an old one.",
+	},
+	{
+		n: 2379,
+		date: "2026-12-28",
+		text: "Shared leagues: Undo after a trade or a signing is over once the league has moved on, on whichever device that was. A trade could be taken back after a league mate's device had already played the games with it.",
+	},
+	{
+		n: 2378,
+		date: "2026-12-28",
+		text: "Shared leagues with college basketball: when two of you traded for the same player at the same moment, both trades could go through. Now the first one counts and the other is taken back. A trade made while one of the teams was playing can't undo that game in its record any more either.",
+	},
+	{
 		n: 2377,
 		date: "2026-12-28",
 		text: "3D: the player with the ball now moves by himself, the way everybody else on the floor already does, instead of playing set animations. He drives with longer strides and his back up, drops his arms after a pass, and keeps one foot down when he stands holding the ball.",

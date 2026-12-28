@@ -1,6 +1,6 @@
 import * as fakeIndexedDB from "fake-indexeddb";
 import { openDB } from "@dumbmatter/idb";
-import { afterAll, assert, beforeAll, beforeEach, test } from "vitest";
+import { afterAll, assert, beforeAll, beforeEach, test, vi } from "vitest";
 import { SCHOOL_TID_OFFSET, schoolTid } from "../../common/college.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { resetCache, resetG } from "../../test/helpers.ts";
@@ -11,6 +11,7 @@ import {
 import { upgradeLegacySnapshotStores } from "../core/sync/normalizeRecords.ts";
 import { g } from "../util/index.ts";
 import { STORES } from "./Cache.ts";
+import { changeTracker } from "./changeTracker.ts";
 import { connectLeague, idb } from "./index.ts";
 
 // College players on a school's roster are saved under its tid (league
@@ -239,4 +240,34 @@ test("signees join their school's roster when their freshman season starts", asy
 		await idb.cache.players.indexGetAll("playersByTid", PLAYER.COLLEGE),
 		0,
 	);
+});
+
+// Sync notes a record as an edit first reads it (changeTracker.ts): the ones
+// the edit is handed, not every college player there is as well.
+test("a read of the pros notes no college players", async () => {
+	for (const p of [
+		{ pid: 1, tid: 4 },
+		{ pid: 2, tid: schoolTid(3) },
+	]) {
+		await idb.cache.players.put(p as any);
+	}
+	const noted: unknown[] = [];
+	const spy = vi
+		.spyOn(changeTracker, "noteRead")
+		.mockImplementation((store, id) => {
+			noted.push([store, id]);
+		});
+	changeTracker.enable();
+	try {
+		await changeTracker.runCaptured(async () => {
+			await idb.cache.players.getAll();
+			assert.deepEqual(noted.splice(0), [["players", 1]]);
+			await idb.cache.players.getAllSchools();
+			assert.deepEqual(noted.splice(0), [["players", 2]]);
+		});
+	} finally {
+		spy.mockRestore();
+		changeTracker.disable();
+		changeTracker.reset();
+	}
 });
