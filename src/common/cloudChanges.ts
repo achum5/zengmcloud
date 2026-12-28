@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2374,
+		n: 2375,
 		date: "2026-12-28",
 		text: 'Shared leagues: a Ready you tapped while your connection was down could be lost for good, with the button grayed out until you reloaded and the league waiting for you. The same went for a chat message, a free agent offer or "Sim here". They now go out as soon as the connection is back.',
+	},
+	{
+		n: 2374,
+		date: "2026-12-28",
+		text: "3D: dunkers' arms, heads and shoulders don't go through the backboard any more.",
 	},
 	{
 		n: 2373,

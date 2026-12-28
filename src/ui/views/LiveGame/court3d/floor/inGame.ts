@@ -8073,7 +8073,7 @@ export const spliceFloor = (
 			// (Each sample where he is, then how fast he goes through it - from
 			// the samples either side.)
 			const samples: Sample[] = [];
-			for (let t = L; cutOff ? t < Rt : t <= Rt + 1e-6; t += STEP) {
+			const sampleAt = (t: number) => {
 				let x: number;
 				let y: number;
 				if (t < A) {
@@ -8106,13 +8106,21 @@ export const spliceFloor = (
 					y = spotNow.y;
 				}
 				samples.push({ t, x, y, vx: 0, vy: 0 });
+			};
+			for (let t = L; cutOff ? t < Rt : t <= Rt - 1; t += STEP) {
+				sampleAt(t);
+			}
+			// (Right up to where the director's next run of his begins, on the beat
+			// from L or not: ended on the last beat before it, he stood there that
+			// long and was at it in a frame - 2026-12-28.)
+			if (!cutOff) {
+				sampleAt(Rt);
 			}
 			const ns = samples.length;
 			for (let i = 0; i < ns; i++) {
 				const a = samples[Math.max(0, i - 1)]!;
 				const b = samples[Math.min(ns - 1, i + 1)]!;
-				const dt =
-					((Math.min(ns - 1, i + 1) - Math.max(0, i - 1)) * STEP) / 1000;
+				const dt = (b.t - a.t) / 1000;
 				const sm = samples[i]!;
 				sm.vx = dt > 0 ? (b.x - a.x) / dt : 0;
 				sm.vy = dt > 0 ? (b.y - a.y) / dt : 0;
@@ -9156,10 +9164,16 @@ const runsOn = (tr: Track, t: number, till: number, ball: boolean): void => {
 	}
 	const [a, b] = [old[i]!.t0, old[j]!.t1];
 	const samples: Sample[] = [];
-	for (let s = a; s <= b + 1e-6; s += STEP) {
+	const sample = (s: number) => {
 		const p = runSpotOf(tr, s);
 		samples.push({ t: s, x: p.x, y: p.y, vx: 0, vy: 0 });
+	};
+	for (let s = a; s < b - 1; s += STEP) {
+		sample(s);
 	}
+	// (Right up to where the next of his runs begins, on the beat or not: ended
+	// on his last step short of it, he stood that long and was there in a frame.)
+	sample(b);
 	const n = samples.length;
 	for (const [k, q] of samples.entries()) {
 		const [q0, q1] = [
