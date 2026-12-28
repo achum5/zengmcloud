@@ -2,6 +2,7 @@ import type { PicCanvas } from "../canvases.ts";
 import { meterHere } from "../gpu/setting.ts";
 import { workerDown, workerUp } from "../held.ts";
 import { workerScript } from "../here.ts";
+import { goesOut } from "../oneAtATime.ts";
 import { logLine, logLineAt } from "../runLog.ts";
 import { COURT_SHOWS, type Probed } from "../threadProbe.ts";
 import type { CourtSays } from "../wall.ts";
@@ -22,6 +23,8 @@ const PROBED_BY_MS = 5000;
 const HERE_BY_MS = 5000;
 const HERE_LOOKED_MS = 250;
 const LOG_EVERY_MS = 10_000;
+// (Told to stop: put down by then, whatever it says.)
+const OUT_MS = 1000;
 
 const spawn = () => {
 	const w = new Worker(workerScript("court"), {
@@ -197,6 +200,7 @@ const onThread = (
 				failed(m.why);
 				return;
 			case "probed":
+			case "stopped":
 				return;
 		}
 	};
@@ -255,10 +259,16 @@ const onThread = (
 			say({ t: "stop" });
 			w.onerror = null;
 			// (A moment for it to let go of the card.)
-			setTimeout(() => {
+			const out = goesOut(() => {
+				w.onmessage = null;
 				line.port1.close();
 				down(w);
-			}, 1000);
+			}, OUT_MS);
+			w.onmessage = (e: MessageEvent<FromShows>) => {
+				if (e.data.t === "stopped") {
+					out();
+				}
+			};
 		},
 	};
 };

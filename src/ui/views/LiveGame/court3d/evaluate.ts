@@ -409,7 +409,14 @@ import {
 	type PassTold,
 } from "./film/passes.ts";
 import { libraryNow } from "./moves/load.ts";
-import { type Game, moverAhead, selfAt, shareOf } from "./mover/men.ts";
+import {
+	type Game,
+	moverAhead,
+	oneOf,
+	passesHimself,
+	selfAt,
+	shareOf,
+} from "./mover/men.ts";
 import {
 	type Film,
 	BLOCK,
@@ -13858,7 +13865,9 @@ const plainNow = (
 	// (Moving by himself: see mover/men.ts.)
 	const self = bare ? 0 : selfShare(tl, pid, t);
 	const hands = self > 0 ? handsHeld(tl, pid, t) : undefined;
-	const alone = self >= 1 && !hands ? byHimself(tl, pid, t) : undefined;
+	const his = hands ? holdsHimself(tl, pid, t) : 0;
+	const alone =
+		self >= 1 && (!hands || his >= 1) ? byHimself(tl, pid, t) : undefined;
 	if (alone) {
 		const off = apartAt(tl, tl.tracks.get(pid)!, t);
 		return off ? leantOff(alone, off) : alone;
@@ -14071,7 +14080,7 @@ const plainNow = (
 	const mv = !st.shown
 		? undefined
 		: self > 0
-			? himselfOn(tl, st, t, hands)
+			? himselfOn(tl, st, t, hands, his)
 			: movedAt(
 					(tl as CourtTimeline & { moves?: Moves }).moves,
 					libraryNow(),
@@ -14116,9 +14125,76 @@ const himselfOn = (
 	st: PlayerState,
 	t: number,
 	hands?: readonly [number, number],
+	his = 0,
 ): Moved | undefined => {
 	const me = selfAt(tl, st.pid, t, st);
-	return me && { ...movedSelf(me.j, me.w), ...(hands ? { hands } : {}) };
+	return (
+		me && {
+			...movedSelf(me.j, me.w),
+			...(hands && his * me.w < 1 ? { hands } : {}),
+			...(his > 0 ? holdsSo(tl, st.pid, t, his * me.w) : {}),
+		}
+	);
+};
+const holdsSo = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	holds: number,
+): Pick<Moved, "holds" | "one"> => {
+	const one = oneOf(GAME, tl, pid, t);
+	return { holds, ...(one ? { one } : {}) };
+};
+// IN BOTH HANDS, he has it wherever his own two hands are (see mover/plays.ts): the
+// ball goes with them, not they to where the game's own man would have it - but as he
+// takes it up off his dribble, or puts it down on it: over from the one to the other.
+// (How much, 0 to 1.)
+const holdsHimself = (tl: CourtTimeline, pid: number, t: number): number => {
+	if (!passesHimself()) {
+		return 0;
+	}
+	const his = (s: BallSeg | undefined) =>
+		s?.kind === "hold" && s.pid === pid && s.style === "hold" && !s.dead;
+	let i = ballIndexAt(tl, t);
+	if (!his(tl.ball[i])) {
+		return 0;
+	}
+	let k = i;
+	while (his(tl.ball[i - 1])) {
+		i--;
+	}
+	while (his(tl.ball[k + 1])) {
+		k++;
+	}
+	const { t0 } = tl.ball[i]!;
+	const next = tl.ball[k + 1];
+	// (Not in them that long: all the way by the end of it, or from the start.)
+	const over = Math.min(HAND_BOTH, (next?.t0 ?? tl.end) - t0);
+	const up = isDribble(tl.ball[i - 1], pid) ? smooth01((t - t0) / over) : 1;
+	const down =
+		next && isDribble(next, pid) ? smooth01((next.t0 - t) / over) : 1;
+	return up * down;
+};
+// (Not in them yet, or gone from them: how much they are on it all the same, coming
+// round it as it gets there and off it as it goes. Undefined: neither.)
+const HANDS_ROUND = 130;
+const HANDS_LEAVE = 110;
+const roundIt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): number | undefined => {
+	const seg = passesHimself() ? tl.ball[ballIndexAt(tl, t)] : undefined;
+	if (seg?.kind !== "fly" || seg.dead) {
+		return undefined;
+	}
+	const on = Math.max(
+		"pid" in seg.to && seg.to.pid === pid ? 1 - (seg.t1 - t) / HANDS_ROUND : 0,
+		"pid" in seg.from && seg.from.pid === pid
+			? 1 - (t - seg.t0) / HANDS_LEAVE
+			: 0,
+	);
+	return on > 0 ? smooth01(on) : undefined;
 };
 // WITH THE BALL he is himself all the same, but for the hand it is in: the ball goes
 // where the game has it, and that hand is on it for as long as it is in it (see
@@ -14181,7 +14257,8 @@ const selfNow = (
 	pid: number,
 	t: number,
 ): PlayerState | undefined =>
-	selfShare(tl, pid, t) >= 1 && !handsHeld(tl, pid, t)
+	selfShare(tl, pid, t) >= 1 &&
+	(!handsHeld(tl, pid, t) || holdsHimself(tl, pid, t) >= 1)
 		? byHimself(tl, pid, t)
 		: undefined;
 // (The men on the floor with anything to keep their hands off: not one moving
@@ -14227,6 +14304,15 @@ const byHimself = (
 		look: Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look)),
 		moved: movedSelf(j, 1),
 	};
+	const round = roundIt(tl, pid, t);
+	if (round !== undefined) {
+		st.grip = round;
+	} else if (holdsHimself(tl, pid, t) > 0) {
+		st.holding = true;
+	}
+	if (st.holding || round !== undefined) {
+		Object.assign(st.moved!, holdsSo(tl, pid, t, 1));
+	}
 	// (What his move has him do, under what is his own: the same for him each time.)
 	const at = moving ? 1 : 0;
 	const had = selfPoses.get(tr) ?? [];
@@ -14347,6 +14433,7 @@ const GAME: Game = {
 		}
 		return out;
 	},
+	tracked: (tl, tr, t) => (wayAt(tl, tr, t)?.[2] ?? 0) > 0.9,
 	inHand: (tl, pid, t) => {
 		const st = plainNow(tl, pid, t, true);
 		const body = bodyFor(tl, pid);
@@ -28697,6 +28784,25 @@ const heldMoved = (
 	};
 };
 const holdAsMoved = (
+	st: PlayerState,
+	body: Body,
+	q: Posed,
+): { sk: Skeleton; ball: V3 } => {
+	// (In his own hands, wherever they are: see holdsHimself.)
+	const moved = q.moved;
+	const his = moved?.holds ?? 0;
+	if (moved && his > 0) {
+		const own = holdBetween(
+			body,
+			moved.hands ? { ...q, moved: { ...moved, hands: undefined } } : q,
+			moved.one?.hand,
+			moved.one?.w,
+		);
+		return his >= 1 ? own : holdOver(heldAsMoved(st, body, q), own, his);
+	}
+	return heldAsMoved(st, body, q);
+};
+const heldAsMoved = (
 	st: PlayerState,
 	body: Body,
 	q: Pose,

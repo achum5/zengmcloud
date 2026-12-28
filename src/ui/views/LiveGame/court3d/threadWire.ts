@@ -107,4 +107,6 @@ export type FromThread =
 	| { t: "worker"; n: number; name: string; port: MessagePort }
 	| { t: "workerEnd"; n: number }
 	// Something went wrong there that it could not get past.
-	| { t: "broke"; why: string };
+	| { t: "broke"; why: string }
+	// Told to stop, and all it can let go of itself let go of: to be put down.
+	| { t: "stopped" };
