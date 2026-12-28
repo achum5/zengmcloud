@@ -63,11 +63,11 @@ export const atARun = (v: number, more: number): number =>
 // by so much of what he turned over ARC_OVER tenths (STEADY_ARC: a defender goes
 // by his own next step instead - guardStep.ts, helpStep.ts).
 //
-// 48 pieces of 8 games it was not set on, beside 4 SportVU games: round a corner
-// .49 times a minute and 1.11 with it; turned sharply 2.33 (2.24 before, NBA 2.22)
-// and 4.16 (3.99, 4.19); how far mates turn in 0.4 s at a run within a degree of
-// theirs at the 75th and 90th percentile, from 3 short at the 75th; as many
-// screens and passes.
+// 48 pieces of 8 games it was not set on, without it and with it, beside 4
+// SportVU games: mates round a corner .34 and .46 times a minute (NBA .56), the
+// man with it .67 and .97 (1.27); turned sharply at a run 2.46 and 2.33 (2.22);
+// how far a mate turns in 0.4 s at a run at the 75th percentile 11 and 13 degrees
+// (14); as many screens, passes and shots.
 export const STEADY_ARC = [0, 0, 0.85, 0.9];
 export const ARC_OVER = 3;
 // (The faster he goes the more of it, all of it from here on, ft/s.)
