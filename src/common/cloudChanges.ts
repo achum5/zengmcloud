@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2428,
+		date: "2026-12-28",
+		text: "In 3D games you can now tell a slow big man from a quick guard by how he moves with the ball, all game long. Guards and wings get to the rim at full speed, big men keep to their own pace, and everybody in between goes by his height and speed ratings.",
+	},
+	{
 		n: 2427,
 		date: "2026-12-28",
 		text: "NBA shorts in 3D games match the real ones. The Celtics have one stripe on each side instead of two, and all 30 teams were redone from photos of the front, back and sides, along with every earlier season that wore the same shorts.",
