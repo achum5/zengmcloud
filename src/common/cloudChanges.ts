@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2331,
+		date: "2026-12-27",
+		text: "Layups in 3D games are let go from where the shot was really taken. About one in three now goes up from 4 feet out or more with the player still on the run, as in the NBA. Before, every layup was taken right up under the rim. The ball also comes up in his hands more smoothly as he picks up his dribble to shoot.",
+	},
+	{
 		n: 2330,
 		date: "2026-12-27",
 		text: "Players move more smoothly through floaters, hook shots and falls in 3D games: a man knocked down after a floater or layup no longer snaps around in an instant, the off hand no longer whips away from the ball on a hook, his foot no longer jumps as he turns and goes up, and his arm comes down after a shot as quickly as a real player's.",
@@ -97,7 +102,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	},
 	{
 		n: 2314,
-		date: "2026-12-27",
+		date: "2026-12-28",
 		text: "Layups in 3D games now look like real ones: each is one real NBA layup from start to finish, from the last steps through the finish to coming back down, picked to fit how the player is driving. There are 16 of them.",
 	},
 	{
