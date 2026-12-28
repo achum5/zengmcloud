@@ -17,6 +17,9 @@ const ON_ITS_OWN = new Set([
 export const madeOnItsOwn = (type: string, name: string) =>
 	type === "playMenu" || ON_ITS_OWN.has(`${type}.${name}`);
 
+export const NO_CONNECTION =
+	"No connection to the league, so this wasn't done. Try again in a moment.";
+
 // A refusal's message: not a saved event - logEvent throws for want of pids or
 // tids before anything shows, and the person who pressed the button sees
 // nothing at all.

@@ -24,7 +24,12 @@ import {
 	joinedMatesGame,
 	whyWaitsForLiveGame,
 } from "./core/sync/liveGameCalls.ts";
-import { madeOnItsOwn, showRefusal, turnDown } from "./core/sync/refusals.ts";
+import {
+	madeOnItsOwn,
+	NO_CONNECTION,
+	showRefusal,
+	turnDown,
+} from "./core/sync/refusals.ts";
 import { whoAsksFor } from "./core/sync/serverCalls.ts";
 import {
 	decideOwnGameSimCall,
@@ -41,6 +46,7 @@ import { getSyncEngine } from "./core/sync/engineHolder.ts";
 import { makeLine, type Place } from "./core/sync/inOrder.ts";
 import { waitForCatchUp, waitForConnection } from "./core/sync/catchUpWait.ts";
 import { stillSyncOwner } from "./core/sync/instanceOwner.ts";
+import { leagueServer, simmedByServer } from "./core/sync/leagueServer.ts";
 import { getLeaguePosition } from "./core/sync/leaguePosition.ts";
 import {
 	beginOwnLiveSimRequest,
@@ -162,23 +168,32 @@ const handleCallInTurn = async (
 	if (cloudTracked) {
 		await restoreSyncRequiredFromMeta();
 	}
+	// The league is meant to be connected and isn't yet (just opened, or its
+	// server not heard from): what somebody does then waits for it.
+	const { league } = db.idb;
+	const connected = () =>
+		simmedByServer() && leagueServer() === undefined
+			? undefined
+			: getSyncEngine();
+	if (
+		connected() === undefined &&
+		getSyncRequired() &&
+		isSomebodysMove(type, name, param)
+	) {
+		await waitForConnection(connected, {
+			current: () => getSyncRequired() && db.idb.league === league,
+		});
+		if (db.idb.league !== league) {
+			// (It was for the league that was open.)
+			return undefined;
+		}
+	}
 	if (await inServerLeague()) {
+		await place?.turn();
+		place?.leave();
 		return callInServerLeague([type, name, param], conditions, call);
 	}
-	// The league is meant to be connected and isn't yet (just opened): what
-	// somebody does then waits for it.
-	const { league } = db.idb;
-	const syncEngine =
-		getSyncEngine() ??
-		(isSomebodysMove(type, name, param) && getSyncRequired()
-			? await waitForConnection(getSyncEngine, {
-					current: () => getSyncRequired() && db.idb.league === league,
-				})
-			: undefined);
-	if (db.idb.league !== league) {
-		// (It was for the league that was open.)
-		return undefined;
-	}
+	const syncEngine = getSyncEngine();
 	const syncSessionIntended = syncEngine !== undefined || getSyncRequired();
 	const needsConnection = syncSessionIntended && cloudTracked;
 	const refuse = (text: string) => {
@@ -419,9 +434,7 @@ const handleCallInTurn = async (
 			// can't be made, says that it wasn't.
 			syncDebugLog("api:guard-refused", { type, name, step: "reconnecting" });
 			if (isSomebodysMove(type, name, param)) {
-				refuse(
-					"No connection to the league, so this wasn't done. Try again in a moment.",
-				);
+				refuse(NO_CONNECTION);
 			}
 			return undefined;
 		}

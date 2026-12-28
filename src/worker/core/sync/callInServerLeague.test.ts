@@ -207,7 +207,11 @@ test("with the server not up yet, or away from the room, nothing happens", async
 	assert.strictEqual(sent.length + ranHere, 0);
 	assert.match(value as string, /starting/);
 	setSyncEngine(undefined);
-	await call("main", "releasePlayer", { pids: [1] });
+	const away = await call("main", "releasePlayer", { pids: [1] });
+	assert.strictEqual(sent.length + ranHere, 0);
+	assert.match(away.value as string, /No connection/);
+	// (Not for what auto play tries.)
+	assert.deepEqual((await call("playMenu", "day")).said, []);
 	assert.strictEqual(sent.length + ranHere, 0);
 });
 

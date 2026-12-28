@@ -28,7 +28,7 @@ import {
 import { joinedMatesGame, whyWaitsForLiveGame } from "./liveGameCalls.ts";
 import { decideOwnGameSimCall, isOwnGameSimCall } from "./ownGameSimGate.ts";
 import { onlyWatches, partHere } from "./partHere.ts";
-import { turnDown } from "./refusals.ts";
+import { madeOnItsOwn, NO_CONNECTION, turnDown } from "./refusals.ts";
 import { whoAsksFor } from "./serverCalls.ts";
 
 // (While it isn't connected, its row says so.)
@@ -101,7 +101,11 @@ export const callInServerLeague = async (
 		return turnDown(type, name, why, conditions);
 	};
 	if (!getSyncEngine()) {
-		// (Without a word: it's on its way back, and the header says so.)
+		// (Without a word, but for what somebody did here: it's on its way back,
+		// and the header says so.)
+		if (!isHere && !madeOnItsOwn(type, name)) {
+			return refused("reconnecting", NO_CONNECTION);
+		}
 		syncDebugLog("api:guard-refused", { type, name, step: "reconnecting" });
 		return;
 	}
