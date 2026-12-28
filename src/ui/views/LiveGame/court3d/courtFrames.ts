@@ -58,7 +58,8 @@ import {
 	shotClockAt,
 } from "./clock.ts";
 import { champLook } from "./champs.ts";
-import { clipDipAt, type CourtTimeline } from "./director.ts";
+import type { CourtTimeline } from "./director.ts";
+import { clipDipAt } from "./timelineBits.ts";
 import { NO_BALL, shotOf } from "./draftStage.ts";
 import {
 	titleCam,
