@@ -2,6 +2,7 @@ import { bodyPoint, type PlayerState } from "../court3d/evaluate.ts";
 import {
 	type Body,
 	type HandOn,
+	holdingToo,
 	type Posed,
 	skeleton,
 	type V3,
@@ -54,11 +55,11 @@ const HEADS = 1.16;
 const UPRIGHT = 3;
 // Where his hands go: so far up the man's trunk from his hips to his
 // shoulders, off the middle of him to his front, and out to each side - and
-// from how far off, and how far round to the side of him (of the way), he
-// starts to reach for it, and has it. (A little at a time, all of it: a man
+// from how far off, chest to chest, and how far round to the side of him (of
+// the way), he starts to reach for it, and has it. (A little at a time, all of it: a man
 // let go of, gone past or put on the ground leaves his hands as they were.)
 const CHEST = { up: 0.74, out: 0.56, side: 0.33 };
-const REACH: readonly [number, number] = [4.2, 3];
+const REACH: readonly [number, number] = [3.5, 2.5];
 const AHEAD: readonly [number, number] = [-0.15, 0.9];
 
 const ease = (a: number, b: number, x: number) => {
@@ -184,22 +185,58 @@ const armsRound = (me: OnField, men: readonly OnField[]): Posed | undefined => {
 			w: held,
 		};
 	};
-	return {
-		...me.st.posed,
-		holdOn: { lean: 0, knee: 0, nod: 0, R: hand(-1), L: hand(1) },
-	};
+	return holdingToo(me.body, me.st.posed, {
+		lean: 0,
+		knee: 0,
+		nod: 0,
+		R: hand(-1),
+		L: hand(1),
+	});
+};
+
+// A man moving himself (see nflMover.ts), all of him from his hips up `deg` back
+// up off what he is leant into: his joints, each across him, up and ahead (see
+// court3d/mover/men.ts jointsOf): his hips and legs the first eight, his
+// shoulders the twelfth and the one after.
+const LEGS = 8;
+const bentBack = (j: Float32Array, deg: number): Float32Array => {
+	const out = Float32Array.from(j);
+	const c = Math.cos((deg * Math.PI) / 180);
+	const s = Math.sin((deg * Math.PI) / 180);
+	const up = (j[1]! + j[4]!) / 2;
+	const on = (j[2]! + j[5]!) / 2;
+	for (let k = LEGS * 3; k < j.length; k += 3) {
+		const u = j[k + 1]! - up;
+		const f = j[k + 2]! - on;
+		out[k + 1] = up + u * c + f * s;
+		out[k + 2] = on + f * c - u * s;
+	}
+	return out;
+};
+
+// (How far he leans, hips to shoulders, degrees.)
+const leanOf = (j: Float32Array): number => {
+	const u = j[34]! + j[37]! - j[1]! - j[4]!;
+	const f = j[35]! + j[38]! - j[2]! - j[5]!;
+	return (Math.atan2(f, u) * 180) / Math.PI;
 };
 
 export const lockedUp = (men: readonly OnField[]): OnField[] => {
-	const out = men.map((m) => ({ ...m }));
+	const out = [...men];
 	// (And how much each pair is on its feet, both of them.)
 	const pairs: [number, number, number][] = [];
 	for (let i = 0; i < out.length; i++) {
 		for (let j = i + 1; j < out.length; j++) {
 			const a = out[i]!;
 			const b = out[j]!;
+			// (Every two of them, every picture: most are nowhere near each other.)
+			const dx = a.st.x - b.st.x;
+			const dy = a.st.y - b.st.y;
+			if (dx * dx + dy * dy >= NEAR * NEAR) {
+				continue;
+			}
 			const up = 1 - Math.max(at(a.of, DOWN), at(b.of, DOWN));
-			if (up > 0 && Math.hypot(a.st.x - b.st.x, a.st.y - b.st.y) < NEAR) {
+			if (up > 0) {
 				pairs.push([i, j, up]);
 			}
 		}
@@ -216,10 +253,26 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 			Math.hypot(sk.head.f - sk.pelvis.f, sk.head.u - sk.pelvis.u),
 		);
 		const deg = Math.max(0, into) * (by / tall) * (180 / Math.PI);
-		const lean = Math.max(Math.min(posed.lean, UPRIGHT), posed.lean - deg);
-		return lean === posed.lean
-			? m
-			: { ...m, st: { ...m.st, posed: { ...posed, lean } } };
+		const back = (lean: number) => Math.max(0, Math.min(deg, lean - UPRIGHT));
+		const lean = posed.lean - back(posed.lean);
+		const { moved } = posed;
+		const own = moved ? back(leanOf(moved.j)) : 0;
+		if (lean === posed.lean && own === 0) {
+			return m;
+		}
+		return {
+			...m,
+			st: {
+				...m.st,
+				posed: {
+					...posed,
+					lean,
+					...(moved && {
+						moved: { ...moved, j: bentBack(moved.j, own) },
+					}),
+				},
+			},
+		};
 	};
 	for (let round = 0; round < 3; round++) {
 		for (const [i, j, up] of pairs) {
@@ -252,6 +305,7 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 		// from one to the other too.)
 		let w = 0;
 		let all = 0;
+		let my: Pt3 | undefined;
 		const R = { x: 0, y: 0, z: 0 };
 		const L = { x: 0, y: 0, z: 0 };
 		for (const [a, b, up] of pairs) {
@@ -261,11 +315,18 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 			}
 			const d = Math.hypot(him.st.x - me.st.x, him.st.y - me.st.y) || 1;
 			const ahead = own(me.st, { x: him.st.x, y: him.st.y, z: me.st.z }).f / d;
-			const held = up * ease(...REACH, d) * ease(...AHEAD, ahead);
-			if (held <= 0) {
+			const round = up * ease(...AHEAD, ahead);
+			if (round <= 0) {
 				continue;
 			}
 			const sk = skeleton(him.body, him.st.posed);
+			const his = bodyPoint(him.st, sk.chest);
+			my ??= bodyPoint(me.st, skeleton(me.body, me.st.posed).chest);
+			const held =
+				round * ease(...REACH, Math.hypot(his.x - my.x, his.y - my.y));
+			if (held <= 0) {
+				continue;
+			}
 			const mid = bodyPoint(him.st, mix(sk.pelvis, sk.chest, CHEST.up));
 			const flat = Math.hypot(me.st.x - mid.x, me.st.y - mid.y) || 1;
 			// (Heavier men, deeper through the chest.)
@@ -302,10 +363,13 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 			...me,
 			st: {
 				...me.st,
-				posed: {
-					...me.st.posed,
-					holdOn: { lean: 0, knee: 0, nod: 0, R: hand(R, -1), L: hand(L, 1) },
-				},
+				posed: holdingToo(me.body, me.st.posed, {
+					lean: 0,
+					knee: 0,
+					nod: 0,
+					R: hand(R, -1),
+					L: hand(L, 1),
+				}),
 			},
 		};
 	}

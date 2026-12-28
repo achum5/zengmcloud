@@ -1,3 +1,4 @@
+import { changeTracker } from "../../db/changeTracker.ts";
 import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
 
 // A dependency-free indirection so the game engine can trigger a cloud-sync
@@ -14,11 +15,17 @@ import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
 
 // options.goesOn: what is sent is a part of a run that isn't over (queueSoFar).
 // options.onQueued: called once it is in line for the room.
+// options.bySim: the sim or phase change itself is asking (this hook), rather
+// than a call that ended while one was under way.
+// options.failed: it broke off with an error. What it had done is dropped here,
+// and the room gets none of it.
 
 export type AfterActionOptions = {
 	silent?: boolean;
 	goesOn?: boolean;
 	onQueued?: () => void;
+	bySim?: boolean;
+	failed?: boolean;
 };
 
 type AfterActionFn = (
@@ -31,6 +38,7 @@ let hook: AfterActionFn | undefined;
 
 export const setAfterActionHook = (fn: AfterActionFn | undefined) => {
 	hook = fn;
+	changeTracker.setQueueSoFar(fn && queueSoFar);
 };
 
 export const runAfterActionHook = async (
@@ -56,7 +64,7 @@ export const runAfterActionHook = async (
 	}
 
 	try {
-		const synced = await hook(type, name, options);
+		const synced = await hook(type, name, { ...options, bySim: true });
 		if (trace) {
 			syncDebugLog("afterActionHook:complete", { label, synced });
 		}
@@ -67,6 +75,27 @@ export const runAfterActionHook = async (
 		}
 		throw error;
 	}
+};
+
+// A sim's window (changeTracker.beginSim) around `run`, whose changes go to the
+// room as one - or not at all, if it breaks off with an error.
+export const asOneSim = async (
+	advance: string | undefined,
+	[type, name]: [string, string],
+	run: () => Promise<unknown>,
+) => {
+	changeTracker.beginSim(advance);
+	let failed = true;
+	try {
+		await run();
+		failed = false;
+	} finally {
+		changeTracker.endSim(advance);
+		if (failed) {
+			await runAfterActionHook(type, name, { failed });
+		}
+	}
+	await runAfterActionHook(type, name);
 };
 
 // What a run has made so far, in line for the room - not waiting for it to get

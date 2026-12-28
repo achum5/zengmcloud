@@ -17,7 +17,7 @@ export type StepNet = {
 	does: number[][];
 };
 
-const seen = new Float64Array(37);
+const seen = new Float64Array(41);
 let many = 0;
 let ex = 0;
 let ey = 0;

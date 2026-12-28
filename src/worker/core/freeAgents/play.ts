@@ -46,6 +46,7 @@ async function playDays(run: SimRun, numDays: number, conditions: Conditions) {
 			// A day holds the room busy, renewed before each day: the smart CPU
 			// may hold the worker for minutes on one (advanceLease.ts).
 			await holdRoomForAdvance();
+			changeTracker.simReadsAfresh();
 			// A shared league's free agency boards settle first, inside the day:
 			// a team's board signing lands with the day it belongs to, ahead of
 			// the AI teams, and a day that doesn't run settles none (faBoard.ts).
@@ -93,8 +94,10 @@ async function playDays(run: SimRun, numDays: number, conditions: Conditions) {
  */
 const play = async (numDays: number, conditions: Conditions) => {
 	let started = false;
+	let failed = false;
 	await sim.run(async (run) => {
 		started = true;
+		failed = true;
 		await updatePlayMenu();
 		// Bracket the whole run (all days + any phase change it chains into) as
 		// a capture window, and publish at the end. This matters most for
@@ -109,9 +112,13 @@ const play = async (numDays: number, conditions: Conditions) => {
 		beginRoomAdvance();
 		try {
 			await playDays(run, numDays, conditions);
+			failed = false;
 		} finally {
 			changeTracker.endSim("playMenu.day");
 			endRoomAdvance();
+			if (failed) {
+				await runAfterActionHook("playMenu", "day", { failed });
+			}
 		}
 	});
 	if (started) {

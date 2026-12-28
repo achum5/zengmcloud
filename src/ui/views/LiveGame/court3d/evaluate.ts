@@ -167,7 +167,11 @@ import {
 	lipAhead,
 	lipOf,
 	lipWithin,
+	ARM_R,
+	HAND_R,
+	outOfGlass,
 	outOfRing,
+	pastGlass,
 	ringBy,
 	slamHand,
 	SLAM_MS,
@@ -408,7 +412,7 @@ import { type Game, moverAhead, selfAt, shareOf } from "./mover/men.ts";
 import {
 	type Film,
 	BLOCK,
-	DUNK,
+	dunkFor,
 	finishFor,
 	MADE,
 	madeFor,
@@ -3343,7 +3347,15 @@ const huddleSat = (tl: CourtTimeline, pid: number, act: Act, t: number) => {
 // it, so is the film's. A layup up off the floor as its jump has him; a
 // dunk, as its heights do (see Act.zKeys). Worked out once an act (again as
 // more come in).
-const filmed = new WeakMap<Act, { v: number; film: Film | undefined }>();
+type FilmedAct = {
+	v: number;
+	film: Film | undefined;
+	// (A dunk: from when till when he may be up by the glass, and how far he is
+	// kept back out of it when - see backOut.)
+	up?: readonly [number, number];
+	out?: (readonly [number, number])[];
+};
+const filmed = new WeakMap<Act, FilmedAct>();
 // (Laid over so many acts at once, the last asked for: more than are ever on
 // the go together. A game's worth of them would be megabytes; one let go is
 // laid out again, the same, if it is ever looked back at.)
@@ -3381,6 +3393,7 @@ const filmedKeys = (
 	const air = airOf(act);
 	const dunk = act.rim !== undefined;
 	let film: Film | undefined;
+	let upTo: FilmedAct["up"];
 	if (air) {
 		const off = (air[0] - act.t0) / ms;
 		const land = (air[1] - act.t0) / ms;
@@ -3431,19 +3444,31 @@ const filmedKeys = (
 			const pace =
 				Math.hypot(then.x - was.x, then.y - was.y) / (FINISH_PACE_MS / 1000);
 			const draw = hash01(tr.pid + 0.25, act.t0 / 1000);
-			film = MADE.has(act.anim)
-				? madeFor(anim, span, pace, hash01(tr.pid, 23.7), draw)
-				: finishFor(
+			const who = hash01(tr.pid, 23.7);
+			if (dunk) {
+				upTo = [act.t0 + release * ms - BACK_FROM, air[1]];
+			}
+			film = dunk
+				? dunkFor(
 						anim,
 						span,
 						pace,
+						who,
 						draw,
-						dunk ? DUNK : act.anim === "chaseDown" ? BLOCK : undefined,
-						dunk ? dunkKeysOf(anim, act.oneFoot, hungOn(act)) : undefined,
-					);
+						dunkKeysOf(anim, act.oneFoot, hungOn(act)),
+					)
+				: MADE.has(act.anim)
+					? madeFor(anim, span, pace, who, draw)
+					: finishFor(
+							anim,
+							span,
+							pace,
+							draw,
+							act.anim === "chaseDown" ? BLOCK : undefined,
+						);
 		}
 	}
-	filmed.set(act, { v, film });
+	filmed.set(act, { v, film, ...(upTo ? { up: upTo } : {}) });
 	if (film) {
 		filmedLast.push(act);
 		if (filmedLast.length > FILMS_KEPT) {
@@ -3455,6 +3480,71 @@ const filmedKeys = (
 // (How he comes in to it: his pace over this long before he leaves the
 // floor, ms.)
 const FINISH_PACE_MS = 250;
+// HIS BODY OUT OF THE GLASS. The way he flies keeps him in front of it as his
+// own move has him (see the director's glassRoom). A filmed man gets the ball
+// there another way: his elbows out in front of his face, a shoulder turned in
+// under the rim. So however far his head, his shoulders, or his arms while the
+// ball is in them would be through it, a step at a time from just before he
+// throws it down till he lands, he is that much further back out, into it and
+// off it over BACK_OVER either side. (His arms free of the ball stop at it by
+// themselves: see ironHands.ts outOfGlass.) Worked out once a dunk.
+const BACK_FROM = 150;
+const BACK_STEP = 1000 / 30;
+const BACK_OVER = 280;
+const BACK_MOST = 1.2;
+const HEAD_OUT = 0.4;
+const SHOULDER_OUT = 0.15;
+const backOut = (tl: CourtTimeline, tr: Track, act: Act, t: number): number => {
+	const f = filmed.get(act);
+	if (!f?.up) {
+		return 0;
+	}
+	if (!f.out) {
+		// (Him as he is without it.)
+		const out: [number, number][] = [];
+		f.out = out;
+		const body = ownBody(tl.gaits?.get(tr.pid)?.inches ?? 79);
+		for (let at = f.up[0]; at < f.up[1]; at += BACK_STEP) {
+			const st = evalPlain(tl, tr.pid, at, false);
+			if (st.z <= 0) {
+				continue;
+			}
+			const q = poseOf(st);
+			const on = st.holding ? 1 : (st.grip ?? 0);
+			const sk =
+				on > 0
+					? gripped(holdOf(st, body, q).sk, st, body, q)
+					: skeleton(body, q);
+			const { ring, glass } = goalOf(st);
+			const past = (p: V3, r: number) => pastGlass(p, ring, glass, r);
+			let far = Math.max(
+				past(sk.head, HEAD_OUT),
+				past(sk.armR.root, SHOULDER_OUT),
+				past(sk.armL.root, SHOULDER_OUT),
+			);
+			if (on > 0) {
+				for (const arm of [sk.armR, sk.armL]) {
+					far = Math.max(
+						far,
+						on * past(arm.mid, ARM_R),
+						on * past(arm.end, HAND_R),
+					);
+				}
+			}
+			if (far > 0) {
+				out.push([at, Math.min(BACK_MOST, far)]);
+			}
+		}
+	}
+	let by = 0;
+	for (const [at, far] of f.out) {
+		const u = (t - at) / BACK_OVER;
+		if (u > -1 && u < 1) {
+			by = Math.max(by, far * (1 - u * u) ** 2);
+		}
+	}
+	return by;
+};
 // DOWN OUT OF A FINISH. A man comes down on legs that give, his arms on their
 // way down after the ball, and is a step or two getting back to what he does
 // next. So as his act ends the filmed man's landing goes on (see Film tail),
@@ -10233,7 +10323,9 @@ const doingNow = (
 		// (From as far as they had closed on it: picked up and put straight
 		// back down, not all the way.)
 		// (Not off one hand - pulled round in a spin, laid up, say - as if
-		// he had had it in both.)
+		// he had had it in both. But a pass out of one hand is that hand's
+		// still, the same throw going on: it follows through from where it
+		// let the ball go, not from where his arm alone would have been.)
 		// (And from when it left his hold, past a dribble begun and lost
 		// before his hands were off it - knocked away as he puts it down: not
 		// both hands thrown off it in a frame as it goes.)
@@ -10263,7 +10355,7 @@ const doingNow = (
 			was?.kind === "hold" &&
 			was.pid === pid &&
 			was.style === "hold" &&
-			!(by && gripOf(by.anim) !== "two")
+			!(by && gripOf(by.anim) !== "two" && !(PASSES.has(by.anim) && by === act))
 		) {
 			grip = closedOn(tl, pid, k, off) * (1 - smooth01((t - off) / LET_GO_MS));
 		}
@@ -22069,6 +22161,7 @@ const playerAt = (
 			out.x += o.f * w * c + s * sn;
 			out.y += o.f * w * sn - s * c;
 			out.z = Math.max(0, out.z + o.u * w);
+			out.x -= (out.x > COURT_W / 2 ? 1 : -1) * backOut(tl, tr, leap, t);
 		}
 	}
 	if (
@@ -27223,22 +27316,23 @@ const poseMoved = (st: PlayerState): Posed => {
 	if (own) {
 		movePoses.set(his, own);
 	}
-	return movedOnto(ownPoseOf(his), m, st, was);
+	return movedOnto(ownPoseOf(his), m, st, undefined, was);
 };
 // (Either of his hands on the ball now, at all.)
 const hasHandOn = (m: Moved): boolean =>
 	m.hands !== undefined && (m.hands[0] > 0 || m.hands[1] > 0);
 // `q`, moved as `m` has him, as much as it does.
+// (`t`: how his trunk is, worked out already.)
 export const movedOnto = (
 	q: Posed,
 	m: Moved,
 	st: PlayerState,
+	t = trunkOf(m.j),
 	was?: Pose,
 ): Posed => {
 	// His trunk leant, tipped and turned as the captured man's - as the
 	// skeleton has it, so his body is drawn round it - and none of him
 	// tipped over his feet: the capture has that in it already.
-	const t = trunkOf(m.j);
 	const w = m.w;
 	const turn = (a: number, b: number) =>
 		a + (((((b - a + 180) % 360) + 360) % 360) - 180) * w;
@@ -28461,7 +28555,7 @@ const armLong = ({ root, mid, end }: Limb): number =>
 	0.999;
 
 // A world point in his own frame - forward, to his left, up from his feet.
-export const toBody = (st: PlayerState, p: Pt3): V3 => {
+export const toBody = (st: Placed, p: Pt3): V3 => {
 	const c = Math.cos(st.yaw);
 	const s = Math.sin(st.yaw);
 	const dx = p.x - st.x;
@@ -29382,25 +29476,43 @@ export const slammed = (
 };
 const SLAM_DOWN = 40;
 
-// NOBODY'S ARM UP THROUGH THE RING (see ironHands.ts): his arms as they are, out
-// of it - but for a hand going down into it with the ball.
+// NOBODY'S ARM UP THROUGH THE RING, or through the glass (see ironHands.ts): his
+// arms as they are, out of it - but for a hand going down into it with the ball.
 const RING_NEAR = 4;
+// (The ring he is at and the way from it to the glass, his own.)
+const goalOf = (st: Placed): { ring: V3; glass: V3 } => {
+	const at = ringBy(st.x);
+	const back = at.x > COURT_W / 2 ? 1 : -1;
+	return {
+		ring: toBody(st, at),
+		glass: { f: back * Math.cos(st.yaw), s: back * Math.sin(st.yaw), u: 0 },
+	};
+};
 const clearOfRing = (sk: Skeleton, st: PlayerState): Skeleton => {
 	const at = ringBy(st.x);
 	if (
 		(st.holding && !st.slam) ||
-		st.grip !== undefined ||
 		st.slam?.ball ||
 		Math.abs(st.x - at.x) > RING_NEAR ||
 		Math.abs(st.y - at.y) > RING_NEAR
 	) {
 		return sk;
 	}
-	const ring = toBody(st, at);
-	// (But for one on the iron, over the front of it.)
+	const { ring, glass } = goalOf(st);
+	// (But for one on the iron, over the front of it - and his hands still
+	// coming off the ball, as much as they are.)
+	const free = 1 - (st.grip ?? 0);
 	const clear = (arm: Limb, side: 1 | -1): Limb => {
 		const { hangs, lip } = ironOf(st, side);
-		return outOfRing(arm, ring, 1 - Math.max(smooth01(hangs / HUNG_ON), lip));
+		return outOfGlass(
+			st.grip !== undefined
+				? arm
+				: outOfRing(arm, ring, 1 - Math.max(smooth01(hangs / HUNG_ON), lip)),
+			ring,
+			glass,
+			st.dunk !== undefined,
+			free,
+		);
 	};
 	const armR = clear(sk.armR, -1);
 	const armL = clear(sk.armL, 1);

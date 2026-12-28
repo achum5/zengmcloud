@@ -79,6 +79,54 @@ const ownGrantsOf = (matchPath: string): string => {
 	return out;
 };
 
+// The body of one of the rules' own functions.
+const functionBody = (name: string): string | undefined => {
+	const start = source!.search(new RegExp(String.raw`\bfunction ${name}\(`));
+	if (start === -1) {
+		return undefined;
+	}
+	const open = source!.indexOf("{", start);
+	let depth = 0;
+	for (let i = open; i < source!.length; i++) {
+		if (source![i] === "{") {
+			depth += 1;
+		} else if (source![i] === "}") {
+			depth -= 1;
+			if (depth === 0) {
+				return source!.slice(open + 1, i);
+			}
+		}
+	}
+	return undefined;
+};
+
+// What one `allow` asks for, with the rules' own functions written out: a
+// condition moved into a function is still the same condition.
+const conditionOf = (matchPath: string, verb: string): string => {
+	const allow = ownGrantsOf(matchPath)
+		.split(";")
+		.find((line) =>
+			new RegExp(String.raw`\ballow [^:]*\b${verb}\b`).test(line),
+		);
+	assert.ok(allow, `no allow ${verb} for ${matchPath}`);
+	const writtenOut = (text: string): string =>
+		text.replaceAll(/\b(\w+)\(/g, (call, name: string) => {
+			const body = functionBody(name);
+			return body === undefined ? call : `(${writtenOut(body)}) && (`;
+		});
+	return writtenOut(allow!);
+};
+
+const STAMPED = "request.resource.data.holderId == request.auth.uid";
+
+// One of the rules' functions, run (what they're written in is JavaScript as
+// far as these go), so what it lets through is tested and not its wording.
+const runs = (name: string, given: Record<string, unknown>): boolean => {
+	const body = functionBody(name);
+	assert.ok(body, `no function ${name} in the rules`);
+	return new Function(...Object.keys(given), body!)(...Object.values(given));
+};
+
 describe("firestore.rules", () => {
 	test("the file is there and is a rules file", () => {
 		assert.ok(raw?.includes("rules_version = '2'"), "not a rules file");
@@ -114,30 +162,46 @@ describe("firestore.rules", () => {
 	// A control-doc write carries the uid that made it, so a change can never be
 	// attributed to another device.
 	test("control writes must be stamped by their author", () => {
-		const grants = ownGrantsOf("/control/{docId}");
-		for (const verb of ["allow create:", "allow update:"]) {
-			const line = grants.split("\n").find((l) => l.includes(verb));
-			assert.ok(line, `no ${verb} rule for control docs`);
+		for (const verb of ["create", "update"]) {
+			assert.ok(
+				conditionOf("/control/{docId}", verb).includes(STAMPED),
+				`control docs: ${verb} must require holderId == request.auth.uid`,
+			);
 		}
-		assert.ok(
-			grants.includes("stampedByMe()"),
-			"control writes must require holderId == request.auth.uid",
-		);
 	});
 
 	// The version pointer is the protocol. A write that lowers it rewinds the
-	// league for every device in the room.
-	test("the version pointer can never move backwards", () => {
-		assert.ok(
-			source!.includes(
-				"request.resource.data.version >= resource.data.version",
-			),
-			"the v2state pointer needs a monotonic-version guard",
-		);
-		assert.ok(
-			ownGrantsOf("/control/{docId}").includes("versionNeverGoesBackwards()"),
-			"the monotonic guard must actually be applied to the control docs",
-		);
+	// league for every device in the room; one that skips ahead, or steps on
+	// with no change saved behind it, locks the room for good.
+	test("the version pointer only moves one step on, with its change saved", () => {
+		const update = (current: number, next: number, saved = true) =>
+			runs("versionStepsByOne", {
+				code: "room",
+				request: { resource: { data: { version: next } } },
+				resource: { data: { version: current } },
+				versionIsSaved: () => saved,
+			});
+		assert.isTrue(update(5, 6));
+		assert.isTrue(update(5, 5, false), "a checkpoint leaves it where it is");
+		assert.isFalse(update(5, 6, false), "nothing saved behind it");
+		for (const next of [0, 4, 7, 5000]) {
+			assert.isFalse(update(5, next), `from 5 to ${next}`);
+		}
+
+		const create = (first: number, saved = true) =>
+			runs("versionStarts", {
+				code: "room",
+				request: { resource: { data: { version: first } } },
+				versionIsSaved: () => saved,
+			});
+		assert.isTrue(create(0, false));
+		assert.isTrue(create(1));
+		assert.isFalse(create(1, false));
+		assert.isFalse(create(2));
+
+		const grants = ownGrantsOf("/control/{docId}");
+		assert.include(grants, "(docId != 'v2state' || versionStarts(code))");
+		assert.include(grants, "(docId != 'v2state' || versionStepsByOne(code))");
 	});
 
 	// Append-only: a delivered notification or a recorded change cannot be
@@ -170,7 +234,9 @@ describe("firestore.rules", () => {
 			/allow[^;]*\bread\b/,
 			"`read` implies `list` - say `get` when you mean one document",
 		);
-		assert.ok(grants.includes("stampedByMe()"));
+		for (const verb of ["create", "update"]) {
+			assert.include(conditionOf("/glance/{id}", verb), STAMPED);
+		}
 	});
 
 	// What finds a project from its name alone. The setup writes it as the

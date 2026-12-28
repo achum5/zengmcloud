@@ -447,6 +447,9 @@ export type VersionRun = {
 	// Versions up to this one are a walk back over versions this device had
 	// (REPLAY_THROUGH_KEY), laid loosely.
 	replayThrough?: number;
+	// Versions up to this one are laid as far as they fit (the engine's
+	// mendMisfit).
+	whatFitsThrough?: number;
 };
 
 // A record as this device has it with the run's versions so far laid on it:
@@ -477,7 +480,10 @@ const runCachedRecord = async (
 };
 
 // A new run, starting at the version after this device's applied marker.
-export const openRun = async (rebase?: PendingRebase): Promise<VersionRun> => ({
+export const openRun = async (
+	rebase?: PendingRebase,
+	whatFitsThrough?: number,
+): Promise<VersionRun> => ({
 	next: (await readAppliedVersion()) + 1,
 	writes: new Map(),
 	versions: [],
@@ -488,6 +494,7 @@ export const openRun = async (rebase?: PendingRebase): Promise<VersionRun> => ({
 	takenBack: [],
 	restored: [],
 	replayThrough: await readReplayThrough(),
+	whatFitsThrough,
 });
 
 // One of this device's own changes, found in the room: it doesn't wait any more,
@@ -638,6 +645,8 @@ export const stageVersion = async (
 	await expandPatches(vcs.changeset.changes, local, {
 		loose: (change) =>
 			walkingBack || ours.has(recordKey(change.store, change.id)),
+		whatFits:
+			run.whatFitsThrough !== undefined && vcs.version <= run.whatFitsThrough,
 		onMisfit: (change) => {
 			misfits.add(recordKey(change.store, change.id));
 		},
@@ -646,6 +655,7 @@ export const stageVersion = async (
 		syncDebugLog("v2:replay-loose", {
 			version: vcs.version,
 			misfits: misfits.size,
+			which: [...misfits].slice(0, 5).join(" "),
 		});
 	}
 

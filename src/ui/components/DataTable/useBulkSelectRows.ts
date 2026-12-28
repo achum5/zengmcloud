@@ -15,6 +15,9 @@ export type SelectedRows<Type extends MetadataType = undefined> = {
 	map: Map<Key, DataTableRowMetadata<Type>>;
 	toggle(key: Key, metadata: DataTableRowMetadata<Type>): void;
 	setAll(records: { key: Key; metadata: DataTableRowMetadata<Type> }[]): void;
+
+	// For a row that is a copy of another one: selected if that one is
+	setLike(key: Key, likeKey: Key): void;
 };
 
 export const useSelectedRows = <
@@ -68,6 +71,13 @@ export const useSelectedRows = <
 		});
 	}, []);
 
+	const setLike = useCallback((key: Key, likeKey: Key) => {
+		setMap((prev) => {
+			const metadata = prev.get(likeKey);
+			return metadata ? new Map(prev).set(key, metadata) : prev;
+		});
+	}, []);
+
 	return {
 		clear,
 		delete: deleteEntry,
@@ -75,6 +85,7 @@ export const useSelectedRows = <
 		map,
 		toggle,
 		setAll,
+		setLike,
 	};
 };
 

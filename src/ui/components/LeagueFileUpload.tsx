@@ -13,8 +13,13 @@ import {
 	GAME_NAME,
 	WEBSITE_ROOT,
 } from "../../common/constants.ts";
-import type { BasicInfo } from "../../worker/api/leagueFileUpload.ts";
+import type {
+	BasicInfo,
+	IncludePlayers,
+} from "../../worker/api/leagueFileUpload.ts";
 import { toWorker } from "../util/toWorker.ts";
+import { downloadURL } from "../util/downloadURL.ts";
+import { keepAwake } from "../util/keepAwake.ts";
 import simpleGameAttributesUpgrade from "../../common/simpleGameAttributesUpgrade.ts";
 import { resetFileInput } from "../util/resetFileInput.ts";
 import { localActions, useLocal } from "../util/local.ts";
@@ -50,35 +55,33 @@ const styleStatus = {
 
 export type LeagueFileUploadOutput = {
 	basicInfo: BasicInfo;
-	file?: File;
+	file: Blob;
 	url?: string;
 };
 
 type State = {
 	error: Error | null;
-	schemaErrors: unknown[];
-	status: "initial" | "checking" | "error" | "done";
+	numSchemaErrors: number;
+	percentDownloaded: number | undefined;
+	status: "initial" | "downloading" | "checking" | "error" | "done";
 };
 
 const initialState: State = {
 	error: null,
-	schemaErrors: [],
+	numSchemaErrors: 0,
+	percentDownloaded: undefined,
 	status: "initial",
 };
 
 const reducer = (state: State, action: any): State => {
 	switch (action.type) {
 		case "init":
-			return {
-				error: null,
-				schemaErrors: [],
-				status: "initial",
-			};
+			return initialState;
 
 		case "schemaErrors":
 			console.log("JSON Schema validation errors:");
 			console.log(action.schemaErrors);
-			return { ...state, schemaErrors: action.schemaErrors };
+			return { ...state, numSchemaErrors: action.numSchemaErrors };
 
 		case "error": {
 			console.error(action.error);
@@ -88,10 +91,16 @@ const reducer = (state: State, action: any): State => {
 		case "done":
 			return { ...state, error: null, status: "done" };
 
+		case "downloading":
+			return {
+				...initialState,
+				percentDownloaded: action.percent,
+				status: "downloading",
+			};
+
 		case "checking":
 			return {
-				error: null,
-				schemaErrors: [],
+				...initialState,
 				status: "checking",
 			};
 
@@ -120,7 +129,7 @@ export const LeagueFileUpload = ({
 	onDone: (b: Error | LeagueFileUploadOutput) => void | Promise<void>;
 	disabled?: boolean;
 	enterURL?: boolean;
-	includePlayersInBasicInfo?: boolean;
+	includePlayersInBasicInfo?: IncludePlayers;
 	// With enterURL, prefill this URL and load it immediately
 	initialURL?: string;
 	// onLoading is called when it starts reading the file into memory
@@ -164,14 +173,17 @@ export const LeagueFileUpload = ({
 		basicInfo,
 		file,
 		schemaErrors,
+		numSchemaErrors,
 		url,
 	}: LeagueFileUploadOutput & {
 		schemaErrors: unknown[];
+		numSchemaErrors: number;
 	}) => {
-		if (schemaErrors.length > 0) {
+		if (numSchemaErrors > 0) {
 			dispatch({
 				type: "schemaErrors",
 				schemaErrors,
+				numSchemaErrors,
 			});
 		}
 
@@ -221,33 +233,33 @@ export const LeagueFileUpload = ({
 		}
 	};
 
-	const loadURL = async () => {
-		beforeFile();
-
-		dispatch({
-			type: "checking",
-		});
-
+	// url: where it came from, if not from the device
+	const checkFile = async (getFile: () => Promise<Blob>, url?: string) => {
 		try {
-			const { basicInfo, schemaErrors } = await toWorker(
-				"leagueFileUpload",
-				"initialCheck",
-				{
-					file: url,
-					includePlayersInBasicInfo,
-					leagueCreationID,
-				},
-			);
+			await keepAwake(async () => {
+				const file = await getFile();
 
-			await afterCheck({
-				basicInfo,
-				schemaErrors,
-				url,
-			});
+				dispatch({
+					type: "checking",
+				});
 
-			localActions.update({
-				leagueCreation: undefined,
-				leagueCreationPercent: undefined,
+				const { basicInfo, schemaErrors, numSchemaErrors } = await toWorker(
+					"leagueFileUpload",
+					"initialCheck",
+					{
+						file,
+						includePlayersInBasicInfo,
+						leagueCreationID,
+					},
+				);
+
+				await afterCheck({
+					basicInfo,
+					file,
+					schemaErrors,
+					numSchemaErrors,
+					url,
+				});
 			});
 		} catch (error) {
 			if (isMounted.current) {
@@ -257,9 +269,32 @@ export const LeagueFileUpload = ({
 				});
 				onDone(error);
 			}
-
-			return;
 		}
+
+		localActions.update({
+			leagueCreation: undefined,
+			leagueCreationPercent: undefined,
+		});
+	};
+
+	const loadURL = async () => {
+		beforeFile();
+
+		dispatch({
+			type: "downloading",
+			percent: undefined,
+		});
+
+		await checkFile(
+			() =>
+				downloadURL(url, (percent) => {
+					dispatch({
+						type: "downloading",
+						percent,
+					});
+				}),
+			url,
+		);
 	};
 
 	const handleFileURL = (event: SyntheticEvent) => {
@@ -289,38 +324,10 @@ export const LeagueFileUpload = ({
 			return;
 		}
 
-		dispatch({
-			type: "checking",
-		});
-
-		try {
-			const { basicInfo, schemaErrors } = await toWorker(
-				"leagueFileUpload",
-				"initialCheck",
-				{
-					file,
-					includePlayersInBasicInfo,
-					leagueCreationID,
-				},
-			);
-
-			await afterCheck({
-				basicInfo,
-				file,
-				schemaErrors,
-			});
-		} catch (error) {
-			if (isMounted.current) {
-				dispatch({
-					type: "error",
-					error,
-				});
-				onDone(error);
-			}
-
-			return;
-		}
+		await checkFile(async () => file);
 	};
+
+	const busy = state.status === "downloading" || state.status === "checking";
 
 	return (
 		<>
@@ -344,7 +351,7 @@ export const LeagueFileUpload = ({
 					<button
 						className="btn btn-secondary ml-2"
 						onClick={handleFileURL}
-						disabled={disabled || state.status === "checking"}
+						disabled={disabled || busy}
 					>
 						Load
 					</button>
@@ -355,7 +362,7 @@ export const LeagueFileUpload = ({
 					accept=".json,.gz,application/json,application/gzip"
 					onClick={resetFileInput}
 					onChange={handleFileUpload}
-					disabled={disabled || state.status === "checking"}
+					disabled={disabled || busy}
 				/>
 			)}
 			<div style={styleStatus}>
@@ -364,10 +371,10 @@ export const LeagueFileUpload = ({
 						Error: <ErrorMessage error={state.error} />
 					</p>
 				) : null}
-				{state.schemaErrors.length > 0 ? (
+				{state.numSchemaErrors > 0 ? (
 					<p className="alert alert-warning mt-3">
-						Warning: {state.schemaErrors.length} JSON schema validation errors.
-						More detail is available in the JavaScript console. Also, see{" "}
+						Warning: {state.numSchemaErrors} JSON schema validation errors. More
+						detail is available in the JavaScript console. Also, see{" "}
 						<a
 							href={`https://${WEBSITE_ROOT}/manual/customization/json-schema/`}
 						>
@@ -376,6 +383,14 @@ export const LeagueFileUpload = ({
 						for more information. You can still use this file, but these errors
 						may cause bugs.
 					</p>
+				) : null}
+				{state.status === "downloading" ? (
+					<div className="alert alert-info mt-3">
+						<ProgressBarText
+							text="Downloading..."
+							percent={state.percentDownloaded ?? 0}
+						/>
+					</div>
 				) : null}
 				{state.status === "checking" ? (
 					<>

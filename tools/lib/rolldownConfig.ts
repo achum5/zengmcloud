@@ -21,20 +21,22 @@ export const FOLDER = "gen";
 // the court staged in it (src/court); football's, the field's players
 // sculpted in it (src/field). And basketball's 3D heads built in one of
 // their own (src/heads). And the college games' second worker
-// (src/collegeSim).
+// (src/collegeSim). And in every sport, the one that writes a file too big
+// for memory to the device (src/saveFile).
 export type BundleName =
 	| "ui"
 	| "worker"
 	| "court"
 	| "field"
 	| "heads"
-	| "collegeSim";
+	| "collegeSim"
+	| "saveFile";
 export const bundleNames = (sport: Sport): BundleName[] =>
 	sport === "basketball"
-		? ["ui", "worker", "court", "heads", "collegeSim"]
+		? ["ui", "worker", "saveFile", "court", "heads", "collegeSim"]
 		: sport === "football"
-			? ["ui", "worker", "field"]
-			: ["ui", "worker"];
+			? ["ui", "worker", "saveFile", "field"]
+			: ["ui", "worker", "saveFile"];
 // Every one, whatever the sport.
 export const ALL_BUNDLES: BundleName[] = [
 	"ui",
@@ -43,6 +45,7 @@ export const ALL_BUNDLES: BundleName[] = [
 	"field",
 	"heads",
 	"collegeSim",
+	"saveFile",
 ];
 
 // The college games' second worker is basketball's game sim and g, nothing

@@ -1505,6 +1505,9 @@ const playDays = async (
 				},
 				conditions,
 			);
+		} else {
+			// (A claim is granted to a device that has all the room has.)
+			changeTracker.simReadsAfresh();
 		}
 		return granted;
 	};
@@ -2207,6 +2210,7 @@ const runPlay = async (
 			// (The Speed Log page's log, when on.)
 			const startPhase = g.get("phase");
 			beginPlay();
+			let failed = true;
 			try {
 				await sim.run(async (run) => {
 					try {
@@ -2226,11 +2230,18 @@ const runPlay = async (
 						releaseUnplayedSlices(run);
 					}
 				});
+				failed = false;
 			} finally {
 				endPlay(startPhase);
 				changeTracker.endSim(advance);
 				if (advance) {
 					endRoomAdvance();
+				}
+				if (failed) {
+					// (What it had played and sent before stands.)
+					await runAfterActionHook("playMenu", advance ? "sim" : "simGame", {
+						failed,
+					});
 				}
 			}
 		}

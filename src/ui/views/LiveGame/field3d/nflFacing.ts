@@ -293,7 +293,7 @@ const turnTo = (a: number, b: number): number =>
 	b - a - 2 * Math.PI * Math.round((b - a) / (2 * Math.PI));
 
 // (On his way somewhere, in nothing that has him face any one way.)
-const OWN = new Set<Move>([
+export const OWN: ReadonlySet<Move> = new Set<Move>([
 	"walk",
 	"jog",
 	"run",
@@ -303,14 +303,25 @@ const OWN = new Set<Move>([
 	"slide",
 	"settle",
 ]);
+// (Nor with his arms out for the ball, on the run or off a cut: those men of the
+// league's are in there too.)
+const REACHES: ReadonlySet<Move> = new Set<Move>([
+	"catch",
+	"reachUp",
+	"callFor",
+]);
 const isOwn = (l: Leg | undefined): boolean =>
-	l !== undefined && OWN.has(l.move) && !l.turn && !l.arms && !l.on;
+	l !== undefined &&
+	(OWN.has(l.move) || l.move === "juke") &&
+	!l.turn &&
+	(!l.arms || REACHES.has(l.arms)) &&
+	!l.on;
 // (Not for less than this; something else for less than this in the middle of
 // it, on through it, ms.)
 const LEAST_MS = 1000;
 const THROUGH_MS = 200;
 // (When he goes so, from the snap to the end of it.)
-export const freeOf = (play: Play, part: Part): [number, number][] => {
+const freeOf = (play: Play, part: Part): [number, number][] => {
 	const { snap, whistle } = play;
 	// (Dropping back, he has the field to look at: see poses.ts.)
 	const from =

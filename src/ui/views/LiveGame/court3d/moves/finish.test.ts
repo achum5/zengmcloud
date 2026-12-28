@@ -7,10 +7,19 @@ import {
 	poseOf,
 	withBody,
 } from "../evaluate.ts";
-import { ANIMS, bodyOf, keyedSmooth, LAYUPS, skeleton } from "../poses.ts";
+import {
+	ANIMS,
+	bodyOf,
+	dunkKeysOf,
+	keyedSmooth,
+	LAYUPS,
+	type Pose,
+	skeleton,
+} from "../poses.ts";
 import { compile } from "../testGame.ts";
 import type { CourtTimeline } from "../director.ts";
 import {
+	dunkFor,
 	filmTurnAt,
 	finishesNow,
 	finishFor,
@@ -130,6 +139,62 @@ describe("finishes at the rim from film", () => {
 		}
 	});
 
+	// Dunks: every kind the game throws down (off one foot or both, one hand or
+	// both on it, hung on or not) made out of filmed ones - no two men's alike,
+	// nor two of one man's, and his own two nearer one another than another
+	// man's is.
+	test("a dunk of his own, out of real ones", () => {
+		const bones = (q: Pose) => {
+			const { chest, legR, legL, armR, armL } = skeleton(body, q);
+			return [
+				chest,
+				...[legR, legL, armR, armL].flatMap((l) => [l.mid, l.end]),
+			];
+		};
+		const off = (a: Pose, b: Pose) => {
+			const y = bones(b);
+			const each = bones(a).map((p, i) =>
+				Math.hypot(p.f - y[i]!.f, p.s - y[i]!.s, p.u - y[i]!.u),
+			);
+			return each.reduce((s, d) => s + d, 0) / each.length;
+		};
+		let his = 0;
+		let others = 0;
+		for (const anim of ["dunk", "dunk1"] as const) {
+			for (const one of [true, false]) {
+				for (const hung of [true, false]) {
+					const span = { ...SPAN, ...(hung ? { free: 0.72 } : {}) };
+					const own = dunkKeysOf(anim, one, hung);
+					const made = (who: number, draw: number) =>
+						dunkFor(anim, span, 12, who, draw, own)!;
+					const men = [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((who) =>
+						[0.1, 0.4, 0.7].map((draw) => made(who, draw)),
+					);
+					expect(made(0.2, 0.4)).toEqual(men[1]![1]);
+					const at = (k: number, d: number) =>
+						keyedSmooth(men[k]![d]!.keys, 0.45);
+					for (let k = 0; k < men.length; k++) {
+						const next = (k + 3) % men.length;
+						his += off(at(k, 0), at(k, 1)) + off(at(k, 1), at(k, 2));
+						others += off(at(k, 0), at(next, 1)) + off(at(k, 1), at(next, 2));
+						for (const film of men[k]!) {
+							expect(film.keys[0]![0]).toBe(0);
+							expect(film.keys.at(-1)![0]).toBe(1);
+							// (His hand up at the rim, as far off it as he can be moved.)
+							const { f, s, u } = film.over!;
+							expect(Math.hypot(f, s)).toBeLessThan(3.5);
+							expect(Math.abs(u)).toBeLessThan(2);
+						}
+					}
+				}
+			}
+		}
+		const n = 2 * 2 * 2 * 7 * 2;
+		expect(his / n).toBeGreaterThan(0.1);
+		expect(others / n).toBeGreaterThan(0.4);
+		expect(others).toBeGreaterThan(his * 1.2);
+	});
+
 	// Laid over an act: the whole of it, start to end, turned from the way
 	// he went in to it and back round to square by the time he is down.
 	test("laid over the act, square at either end", () => {
@@ -231,7 +296,7 @@ describe("finishes at the rim from film", () => {
 		if (own.kind !== "act") {
 			throw new Error("a layup is an act");
 		}
-		const whole = finishesNow().filter((f) => f.whole);
+		const whole = finishesNow().filter((f) => f.whole && f.kind !== "dunk");
 		expect(whole.length).toBeGreaterThan(5);
 		for (let u = span.off; u <= span.land; u += 0.05) {
 			let sum = 0;

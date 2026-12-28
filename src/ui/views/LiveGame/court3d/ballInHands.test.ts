@@ -267,6 +267,7 @@ describe("the ball in his hands", () => {
 		const { tl } = compile("hands", 70);
 		let passes = 0;
 		const bad: string[] = [];
+		const thrown: string[] = [];
 		for (const s of tl.ball) {
 			// (A pass: to a man of his own. Picked off or stripped, it goes
 			// from wherever it was.)
@@ -279,19 +280,34 @@ describe("the ball in his hands", () => {
 				continue;
 			}
 			passes += 1;
+			const { pid } = s.from;
 			const t = s.t0 + 1;
 			const ball = evalBall(tl, t, () => body);
 			const off =
-				Math.min(
-					...palms(evalPlayer(tl, s.from.pid, t)).map((p) => gap(p, ball)),
-				) - BALL_R;
+				Math.min(...palms(evalPlayer(tl, pid, t)).map((p) => gap(p, ball))) -
+				BALL_R;
 			if (off > 0.3) {
-				bad.push(`${Math.round(s.t0)} ${s.from.pid} ${off.toFixed(2)}`);
+				bad.push(`${Math.round(s.t0)} ${pid} ${off.toFixed(2)}`);
+			}
+			// (And his hand goes on from where it let it go: one of his hands a
+			// third of a foot over the moment the ball was gone, on every pass out
+			// of one hand - one in ten.)
+			const [was, now, next] = [-1, 1, 3].map((ms) =>
+				palms(evalPlayer(tl, pid, s.t0 + ms)),
+			);
+			const jump = Math.max(
+				...[0, 1].map(
+					(k) => gap(was![k]!, now![k]!) - gap(now![k]!, next![k]!),
+				),
+			);
+			if (jump > 0.15) {
+				thrown.push(`${Math.round(s.t0)} ${pid} ${jump.toFixed(2)}`);
 			}
 		}
 		// (Not counting an official's: the ball in to the man who takes it
 		// out after a timeout.)
 		assert.isAbove(passes, 90);
 		assert.isAtMost(bad.length, 1, bad.join(", "));
+		assert.isAtMost(thrown.length, 1, thrown.join(", "));
 	}, 900_000);
 });

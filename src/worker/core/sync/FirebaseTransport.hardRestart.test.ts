@@ -26,18 +26,23 @@ vi.mock("firebase/firestore", () => ({
 		return new Promise<void>(() => {});
 	},
 	collection: (db: FakeDb, ...path: string[]) => ({ db, path }),
-	doc: (db: FakeDb, ...path: string[]) => {
+	doc: (at: FakeDb | { db: FakeDb; path: string[] }, ...rest: string[]) => {
+		const [db, path] =
+			"path" in at
+				? [at.db, [...at.path, ...(rest.length > 0 ? rest : ["new-id"])]]
+				: [at, rest];
 		if (db.terminated) {
 			throw new Error(
 				"FirebaseError: [code=failed-precondition]: The client has already been terminated.",
 			);
 		}
-		return { db, path };
+		return { db, firestore: db, path: path.join("/") };
 	},
 	onSnapshot: () => () => {},
 	// Everything else the module imports but this test never reaches
 	addDoc: vi.fn(),
-	setDoc: vi.fn(),
+	setDoc: (ref: { db: FakeDb; path: string }, data: any) =>
+		send(ref.db, ref.path, data),
 	getDoc: vi.fn(),
 	getDocFromServer: vi.fn(),
 	getCountFromServer: vi.fn(),
@@ -63,6 +68,32 @@ vi.mock("./debugLog.ts", () => ({
 	syncDebugLog: vi.fn(),
 }));
 
+// What the room has been told, and by which client. One whose line is down
+// answers nothing, and when it is terminated never will.
+let told: { by: number; path: string; data: any }[] = [];
+const lineDown = new Set<number>();
+let taken = new Set<string>();
+let there: any;
+const send = (db: FakeDb, path: string, data: any) => {
+	if (lineDown.has(db.id)) {
+		return new Promise<void>(() => {});
+	}
+	if (path.includes("/notifications/")) {
+		if (taken.has(path)) {
+			return Promise.reject(
+				Object.assign(new Error("denied"), { code: "permission-denied" }),
+			);
+		}
+		taken.add(path);
+	}
+	told.push({ by: db.id, path, data });
+	return Promise.resolve();
+};
+
+vi.mock("./askCloud.ts", () => ({
+	askCloud: async () => ({ data: () => there }),
+}));
+
 const { FirebaseTransport } = await import("./FirebaseTransport.ts");
 
 describe("hardRestart", () => {
@@ -70,6 +101,73 @@ describe("hardRestart", () => {
 		registered = undefined;
 		nextId = 1;
 		terminateCalls.length = 0;
+		told = [];
+		taken = new Set();
+		lineDown.clear();
+		there = undefined;
+	});
+
+	// 12-28, a test league: the button stayed gray and the draft waited for a GM
+	// who had tapped Ready.
+	test("what was said on the old client is said again on the new one, in order, and answered", async () => {
+		const transport = new FirebaseTransport("room", "client-A");
+		lineDown.add(1);
+		const answered: string[] = [];
+		const ready = transport
+			.publishDraftReady({ untilPick: 30 } as any)
+			.then(() => answered.push("ready"));
+		const chat = transport
+			.publishLiveChatMessage({ id: "m1" } as any)
+			.then(() => answered.push("chat"));
+		await Promise.resolve();
+		assert.deepStrictEqual(told, []);
+
+		// (The first new client's line is no better.)
+		lineDown.add(2);
+		await transport.hardRestart();
+		await transport.hardRestart();
+		await Promise.all([ready, chat]);
+		assert.deepStrictEqual(answered, ["ready", "chat"]);
+		assert.deepStrictEqual(
+			told.map(({ by, path }) => [by, path]),
+			[
+				[3, "leagues/room/control/draftReady"],
+				[3, "leagues/room/control/liveChat"],
+			],
+		);
+
+		await transport.hardRestart();
+		assert.lengthOf(told, 2, "once answered, never again");
+	});
+
+	test("news sent twice is told once, by whoever was first", async () => {
+		const transport = new FirebaseTransport("room", "client-A");
+		const news = { title: "t", body: "b", authorName: "A", onceId: "day-5" };
+		const place = "leagues/room/notifications/day-5";
+		const sent = async (first: string | undefined) => {
+			taken = new Set();
+			lineDown.add((transport as any).db.id);
+			const mine = transport.publishNotification({
+				...news,
+				authorId: "client-A",
+			} as any);
+			if (first !== undefined) {
+				taken.add(place);
+				there = { authorId: first };
+			}
+			await transport.hardRestart();
+			return mine;
+		};
+		assert.isTrue(await sent(undefined));
+		assert.isTrue(await sent("client-A"), "it had got there after all");
+		assert.isFalse(await sent("client-B"));
+		// Refused the only time it was sent: somebody else's.
+		assert.isFalse(
+			await transport.publishNotification({
+				...news,
+				authorId: "client-A",
+			} as any),
+		);
 	});
 
 	test("hands the transport a client that is not the one it terminated", async () => {

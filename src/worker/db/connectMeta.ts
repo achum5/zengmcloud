@@ -26,6 +26,7 @@ import type { Settings } from "../views/settings.ts";
 import connectIndexedDB from "./connectIndexedDB.ts";
 import type { KeyboardShortcutsLocal } from "../../ui/util/keyboardShortcuts.ts";
 import { env } from "../util/env.ts";
+import type { UnfinishedLeagues } from "../core/league/unfinishedLeagues.ts";
 
 // Value type for each key in the attributes store
 export type MetaAttributes = {
@@ -37,6 +38,7 @@ export type MetaAttributes = {
 	options: Partial<Options>;
 	realPlayerPhotos: RealPlayerPhotos;
 	realTeamInfo: RealTeamInfo;
+	unfinishedLeagues: UnfinishedLeagues;
 	// The link Team Info was loaded from, kept up to date with
 	// (core/league/realTeamInfoFile.ts); null: none (edited by hand).
 	realTeamInfoLink: { url: string; hash?: string; at?: number } | null;

@@ -9,12 +9,13 @@
 // the side of it, his forearm up through the ring.)
 //
 // And nobody's arm is up through the ring from under it, whatever he is doing:
-// it goes up outside the iron.
+// it goes up outside the iron. Nor through the glass: see outOfGlass.
 //
 // Only the picture. Plain arithmetic, in his own frame (feet).
 
 import { armMoved } from "./contact.ts";
 import { COURT_W, endX, LIP_DOWN, LIP_R, RIM_R, RIM_Z } from "./geometry.ts";
+import { BOARD_BACK, BOARD_HALF, BOARD_LOW } from "./physics.ts";
 import type { Limb, V3 } from "./poses.ts";
 
 // (His hand goes up and in over the iron from his wrist: see LIP_R.)
@@ -172,3 +173,111 @@ const withinArm = (a: Limb, by: V3): Limb => {
 	const to = u > 0 ? Math.min(u, up) : Math.max(u, -up);
 	return armMoved(a, { ...by, u: by.u + to - u });
 };
+
+// NO ARM THROUGH THE GLASS. The way he flies keeps him out of it as his move
+// has his arms (see the director's glassRoom); an arm swung further back than
+// that as he drops off the rim - a filmed man's own way of coming down, his
+// hand put on the ball or the iron - stops at it, the way a real one does:
+// each part of it from his shoulder out turned back as far as its face, its
+// own length. From whichever side of it his shoulder is on. (Under it and past
+// its ends there is room behind it, as much as he is off the edge: so his hand
+// slides off it, not through to the back of it in a frame.)
+export const ARM_R = 0.12;
+export const HAND_R = 0.07;
+// (His shoulder this far off it, feet, for all of this: none of it for a man in
+// under it with a shoulder on either side.)
+const GLASS_OFF = 0.35;
+// (How far through the face of it `p` is, the room there taken off.)
+// (`edge`: how much room a foot off the edge of it gives him.)
+const through = (
+	p: V3,
+	ring: V3,
+	n: V3,
+	by: number,
+	r: number,
+	edge = 1,
+): number => {
+	const f = p.f - ring.f;
+	const s = p.s - ring.s;
+	const deep = f * n.f + s * n.s - BOARD_BACK;
+	const wide = Math.abs(f * n.s - s * n.f) - BOARD_HALF;
+	const low = ring.u - (RIM_Z - BOARD_LOW) - p.u;
+	return deep * by + r - edge * Math.max(0, wide, low);
+};
+// (And of the front of it, for whatever else of him is up there: see backOut in
+// evaluate.ts. Only so far in under it, at that: his arm goes up from there, in
+// front of it.)
+const UNDER_EDGE = 0.4;
+export const pastGlass = (p: V3, ring: V3, n: V3, r: number): number =>
+	through(p, ring, n, 1, r, UNDER_EDGE);
+// (`q` turned round `p` till it is as far off the face as `past` says it is
+// through it, as long as it was.)
+const turnedBack = (p: V3, q: V3, n: V3, by: number, past: number): V3 => {
+	const f = q.f - p.f;
+	const s = q.s - p.s;
+	const u = q.u - p.u;
+	const l = Math.hypot(f, s, u);
+	const was = (f * n.f + s * n.s) * by;
+	const to = Math.max(-l, was - past);
+	// (What of it goes along the face - and a little of it down, for one
+	// pointing straight at it.)
+	const af = f - was * by * n.f;
+	const as = s - was * by * n.s;
+	const au = u - 0.02 * l;
+	const k = Math.sqrt(Math.max(0, l * l - to * to)) / Math.hypot(af, as, au);
+	return {
+		f: p.f + to * by * n.f + af * k,
+		s: p.s + to * by * n.s + as * k,
+		u: p.u + au * k,
+	};
+};
+// (`n`: the way to the glass from the ring, across the floor. `front`: a dunker,
+// on the rim's side of it wherever his shoulder has got to: swung on in under it,
+// his hand comes down the front of it and after him. `free`: how much of him is
+// not still on the ball.)
+export const outOfGlass = (
+	arm: Limb,
+	ring: V3,
+	n: V3,
+	front: boolean,
+	free = 1,
+): Limb => {
+	const { root } = arm;
+	const off = -((root.f - ring.f) * n.f + (root.s - ring.s) * n.s - BOARD_BACK);
+	const by = off < 0 && !front ? -1 : 1;
+	const share = free * (front ? 1 : smooth(Math.abs(off) / GLASS_OFF));
+	if (share <= 0) {
+		return arm;
+	}
+	const joints = [root, arm.mid, arm.end, arm.tip ?? arm.end];
+	let moved = false;
+	for (let i = 1; i < (arm.tip ? 4 : 3); i++) {
+		// (Turned back, it is somewhere else against the edges of it.)
+		for (let k = 0; k < GLASS_GOES; k++) {
+			const past = through(joints[i]!, ring, n, by, i === 1 ? ARM_R : HAND_R);
+			if (past <= 0.002) {
+				break;
+			}
+			const was = joints[i]!;
+			const at = turnedBack(joints[i - 1]!, was, n, by, past * share);
+			for (let j = i; j < 4; j++) {
+				const q = joints[j]!;
+				joints[j] = {
+					f: q.f + at.f - was.f,
+					s: q.s + at.s - was.s,
+					u: q.u + at.u - was.u,
+				};
+			}
+			moved = true;
+		}
+	}
+	return moved
+		? {
+				...arm,
+				mid: joints[1]!,
+				end: joints[2]!,
+				...(arm.tip ? { tip: joints[3]! } : {}),
+			}
+		: arm;
+};
+const GLASS_GOES = 3;

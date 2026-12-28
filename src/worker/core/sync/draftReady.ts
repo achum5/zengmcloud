@@ -42,7 +42,6 @@ import { PHASE } from "../../../common/constants.ts";
 import { helpers } from "../../../common/helpers.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { roomNow } from "../../../common/roomClock.ts";
-import { changeTracker } from "../../db/changeTracker.ts";
 import { idb } from "../../db/index.ts";
 import { g, local, lock, sim, toUI } from "../../util/index.ts";
 import { NotEnoughTeamsError } from "../draft/genOrder.ts";
@@ -52,7 +51,7 @@ import newPhase from "../phase/newPhase.ts";
 import freeAgentsPlay from "../freeAgents/play.ts";
 import playGames from "../game/play.ts";
 import { getSyncEngine } from "./engineHolder.ts";
-import { runAfterActionHook } from "./afterActionHook.ts";
+import { asOneSim } from "./afterActionHook.ts";
 import {
 	advanceLeaseMs,
 	beginRoomAdvance,
@@ -358,28 +357,13 @@ const afterLotteryPhase = (): Phase => {
 // Run a phase change as a ready-up advance: captured + published like any
 // other bulk change.
 const advancePhase = async (phase: Phase) => {
-	changeTracker.beginSim("playMenu.day");
-	try {
-		await newPhase(phase, {});
-	} finally {
-		changeTracker.endSim("playMenu.day");
-	}
-	await runAfterActionHook("playMenu", "day");
+	await asOneSim("playMenu.day", ["playMenu", "day"], () =>
+		newPhase(phase, {}),
+	);
 };
 
-const asSim = async (
-	type: string,
-	name: string,
-	run: () => Promise<unknown>,
-) => {
-	changeTracker.beginSim();
-	try {
-		await run();
-	} finally {
-		changeTracker.endSim();
-	}
-	await runAfterActionHook(type, name);
-};
+const asSim = (type: string, name: string, run: () => Promise<unknown>) =>
+	asOneSim(undefined, [type, name], run);
 
 const startFantasyDraft = () =>
 	asSim("main", "draftPause", () => setDraftNow("started"));
@@ -420,16 +404,12 @@ const pickStage = async () => {
 		onClockUser: isWaitedFor(next.tid),
 		onClockTid: next.tid,
 		advance: async (evenTheirs?: boolean) => {
-			changeTracker.beginSim();
-			try {
-				// The pick this step was claimed for, and only it: if "Sim one
-				// pick" on the device in charge made it a moment ago, the step
-				// is done, and the pick after it is the room's to agree to.
-				await runPicks({ type: "onePick", dpid: next.dpid, evenTheirs });
-			} finally {
-				changeTracker.endSim();
-			}
-			await runAfterActionHook("actions", "onePick");
+			// The pick this step was claimed for, and only it: if "Sim one
+			// pick" on the device in charge made it a moment ago, the step
+			// is done, and the pick after it is the room's to agree to.
+			await asSim("actions", "onePick", () =>
+				runPicks({ type: "onePick", dpid: next.dpid, evenTheirs }),
+			);
 		},
 	};
 };
@@ -513,15 +493,11 @@ const getStageInfo = async (): Promise<StageInfo | undefined> => {
 				}
 				// Same order as the sim path in play.ts: drop the sentinel, then
 				// change phase, then tell the UI.
-				changeTracker.beginSim("playMenu.day");
-				try {
+				await asOneSim("playMenu.day", ["playMenu", "day"], async () => {
 					await idb.cache.schedule.delete(gid);
 					await newPhase(PHASE.AFTER_TRADE_DEADLINE, {});
-				} finally {
-					changeTracker.endSim("playMenu.day");
-				}
-				await toUI("deleteGames", [[gid]]);
-				await runAfterActionHook("playMenu", "day");
+					await toUI("deleteGames", [[gid]]);
+				});
 			},
 		};
 	}

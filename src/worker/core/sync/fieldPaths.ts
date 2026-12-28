@@ -241,6 +241,8 @@ export const undoOf = (base: unknown, patch: PatchSet[]): PatchSet[] => {
 
 export class PatchMismatchError extends Error {}
 
+export type LayPatch = { loose?: boolean; whatFits?: boolean };
+
 // A copy of one level of a record: an array's items or an object's fields,
 // the values themselves shared.
 const copyLevel = (x: Record<string | number, any>) => {
@@ -271,10 +273,15 @@ const copyLevel = (x: Record<string | number, any>) => {
 // through the room's head (see REPLAY_THROUGH_KEY in v2/applyVersion.ts):
 // each later version sets its own fields in turn, so every field the walk
 // touches ends as the room has it, whatever shape this copy was in.
+//
+// `whatFits` leaves out what doesn't line up, and lays the rest: for a version
+// this copy will never line up with (the engine's mendMisfit). A field of
+// something this copy doesn't have says nothing on its own: a contract demand
+// with an expiration and no amount is worse than none.
 export const applyPatch = <T>(
 	target: T,
 	sets: readonly PatchSet[],
-	{ loose = false }: { loose?: boolean } = {},
+	{ loose = false, whatFits = false }: LayPatch = {},
 ): T => {
 	if (!isObject(target)) {
 		throw new PatchMismatchError("no record to patch");
@@ -283,7 +290,7 @@ export const applyPatch = <T>(
 	// The levels copied so far (each copied once, however many sets go
 	// through it).
 	const copied = new Set<object>([out]);
-	for (const set of sets) {
+	sets: for (const set of sets) {
 		const path = set[0];
 		if (path.length === 0) {
 			throw new PatchMismatchError("empty path");
@@ -295,6 +302,9 @@ export const applyPatch = <T>(
 				!isObject(next) ||
 				(Array.isArray(next) && typeof path[i + 1] !== "number");
 			if (misfit) {
+				if (whatFits) {
+					continue sets;
+				}
 				if (!loose) {
 					throw new PatchMismatchError(`no ${path.slice(0, i + 1).join(".")}`);
 				}
@@ -312,6 +322,9 @@ export const applyPatch = <T>(
 		const last = path.at(-1)!;
 		if (Array.isArray(t)) {
 			if (typeof last !== "number" || (last > t.length && !loose)) {
+				if (whatFits) {
+					continue;
+				}
 				throw new PatchMismatchError(`past the end at ${path.join(".")}`);
 			}
 		}

@@ -8,6 +8,7 @@ import * as random from "../common/random.ts";
 import { promiseWorker } from "./util/promiseWorker.ts";
 import { listenForHandover } from "./util/handover.ts";
 import { changeTracker } from "./db/changeTracker.ts";
+import { withPickedPlayers } from "./core/league/pickedPlayers.ts";
 import { afterAction } from "./core/sync/afterAction.ts";
 import { beginEdit } from "./core/sync/editTurns.ts";
 import {
@@ -125,6 +126,13 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 		throw new Error(
 			`API call to nonexistent worker function "${type}.${name}"`,
 		);
+	}
+
+	// Read from their file before anything else: that can take minutes, no part
+	// of it holds up anybody else's changes, and a league with a server of its
+	// own is sent the players, not the file.
+	if (type === "main" && name === "importPlayers") {
+		param = await withPickedPlayers(param, conditions);
 	}
 
 	// Stamp which action is running so deep side effects (a phase change
@@ -525,8 +533,9 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 	const turn =
 		syncEngineForBusy && !simAuthorityLocked ? await beginEdit() : undefined;
 
+	const act = () => Promise.resolve(call());
 	return changeTracker
-		.runCaptured(() => Promise.resolve(call()))
+		.runCaptured(simAuthorityLocked ? () => changeTracker.runAdvance(act) : act)
 		.then(
 			async (value) => {
 				if (turn && !turn.done()) {
@@ -562,9 +571,11 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 						// and every one of them would grind recovery against a gap
 						// that is not there to download. The outbox drain that finally
 						// lands the upload restamps (SyncEngine.doDrain).
-						const position = synced
-							? await getLeaguePosition().catch(() => undefined)
-							: undefined;
+						// Nor while the sim it started goes on: that sends its own.
+						const position =
+							synced && !changeTracker.midway()
+								? await getLeaguePosition().catch(() => undefined)
+								: undefined;
 						syncEngineForBusy!.endAdvance(position);
 						// (Reconnected meanwhile: the engine now connected clears it.)
 						const current = getSyncEngine();
@@ -604,6 +615,16 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 						void afterAction(type, name);
 					}
 					turn.end();
+				}
+				// What it had done of it (half a draft's picks) is dropped with it: it
+				// went up with the next edit. Not under a sim still going on here,
+				// whose day is waiting to be sent as well.
+				if (
+					simAuthorityLocked &&
+					changeTracker.size() > 0 &&
+					!changeTracker.midway()
+				) {
+					void afterAction(type, name, { failed: true });
 				}
 				// The advance threw, so nothing will publish - drop the lease now rather
 				// than making followers wait it out. No position: nothing moved.

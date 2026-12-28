@@ -8,13 +8,23 @@ import {
 import { loadMover } from "../court3d/mover/load.ts";
 import { type Game, moverAhead, selfAt } from "../court3d/mover/men.ts";
 import { trunkOf } from "../court3d/moves/retarget.ts";
-import { type Body, type Limb, skeleton } from "../court3d/poses.ts";
-import type { Part, Play } from "./director.ts";
-import { facesIn, manAt, spotIn } from "./evaluate.ts";
+import {
+	type Body,
+	type HandOn,
+	type Limb,
+	skeleton,
+	type V3,
+	v3,
+} from "../court3d/poses.ts";
+import { hash01 } from "../court3d/stepper.ts";
+import type { BallHold, BallSeg, Leg, Part, Play } from "./director.ts";
+import { facesIn, flightOf, type HandsOf, manAt, spotIn } from "./evaluate.ts";
 import type { Role } from "./formations.ts";
-import type { Pt } from "./geometry.ts";
-import { gridironState } from "./gridiron.ts";
-import { ballOnItsOwn, freeOf } from "./nflFacing.ts";
+import type { Pt, Pt3 } from "./geometry.ts";
+import { gridironBall, gridironState } from "./gridiron.ts";
+import { ballOnItsOwn, OWN } from "./nflFacing.ts";
+import { armsOf, type Move } from "./poses.ts";
+import { BALL_R } from "./sculpt.ts";
 import type { FieldPlayerState } from "./sprite.ts";
 
 // FOOTBALL'S MEN MOVING BY THEMSELVES, as basketball's do (court3d/mover): a
@@ -26,28 +36,11 @@ import type { FieldPlayerState } from "./sprite.ts";
 // basketball's in every way but what it was taught on, real men's ways through
 // NFL plays.
 
-export const loadNflMover = () => loadMover("/img/moves/moverFootball.bin?v=1");
+export const loadNflMover = () => loadMover("/img/moves/moverFootball.bin?v=3");
 
-// Who does: the men out in the open. (Those on the line are up against one
-// another nearly all of a play.)
-const ROLES = new Set<Role>([
-	"X",
-	"Z",
-	"SL",
-	"SL2",
-	"TE",
-	"TE2",
-	"RB",
-	"FB",
-	"SAM",
-	"MIKE",
-	"WILL",
-	"BUCK",
-	"CB",
-	"NB",
-	"FS",
-	"SS",
-]);
+// Who does: everybody who plays on it, a return man and those after him too, but
+// the men who kick it and the one who holds it for them.
+const KICKS = new Set<Role>(["K", "P", "H"]);
 type Man = Track & { part: Part; play: Play };
 type Told = CourtTimeline & {
 	play: Play;
@@ -58,21 +51,74 @@ type Told = CourtTimeline & {
 };
 export type Bodies = ReadonlyMap<number, Body>;
 
+// UP AGAINST A MAN, blocking him or being blocked: his feet, his legs and his
+// back are his own as ever, down low, wide and into him; his hands are on the man
+// (see gridironContact.ts).
+const BLOCKS: ReadonlySet<Move> = new Set<Move>(["engage", "passSet", "drive"]);
+// THE BALL IN HIS HANDS, the arm he has it in - or both - is the play's, on his
+// own shoulders: tucked away, or up at his chest to throw it.
+const HELD: Partial<Record<BallHold, readonly [R: boolean, L: boolean]>> = {
+	carry: [true, false],
+	carryL: [false, true],
+	cover: [true, true],
+	coverL: [true, true],
+	hands: [true, true],
+};
+// OUT FOR THE BALL: his whole body goes, told where his hands are to be and at
+// what moment (see reachesOf). Up off the ground for it too.
+const REACHES: ReadonlySet<Move> = new Set<Move>([
+	"catch",
+	"leapCatch",
+	"reachUp",
+	"leap",
+]);
+// What he does with his feet under him, and nothing else: cutting off his way,
+// going round, handing it off. (What his arms have to do in it is the play's, see
+// armsBy.)
+const ON_HIS_FEET: ReadonlySet<Move> = new Set<Move>([
+	...OWN,
+	"stand",
+	"juke",
+	"spin",
+	"catch",
+	"leapCatch",
+	"leap",
+	"handOff",
+]);
+// All a leg of his has him do is go, or that.
+const isHis = (play: Play, part: Part, l: Leg): boolean =>
+	(BLOCKS.has(l.move) ? !l.ball && !l.arms : ON_HIS_FEET.has(l.move)) &&
+	!l.on &&
+	(l.ball ? HELD[l.ball] !== undefined : true) &&
+	(l.move !== "leap" || reachIn(play, part, l) !== undefined);
+// (Something else for less than this in the middle of it, on through it, ms.)
+const THROUGH_MS = 200;
+export const hisOwn = (play: Play, part: Part): [number, number][] => {
+	const out: [number, number][] = [];
+	for (const l of part.legs) {
+		const a = Math.max(l.t0, play.snap);
+		const b = Math.min(l.t1, play.whistle);
+		if (b <= a || !isHis(play, part, l)) {
+			continue;
+		}
+		const last = out.at(-1);
+		if (last && a - last[1] < THROUGH_MS) {
+			last[1] = b;
+		} else {
+			out.push([a, b]);
+		}
+	}
+	return out;
+};
 const manOf = (play: Play, part: Part): Man => {
-	// (All he does but go: from one time he only goes to the next. The ball in
-	// his hands, he is not only going.)
+	// (All he does else: from one time of his own to the next.)
 	const acts: { t0: number; t1: number }[] = [];
 	let from = -Infinity;
-	for (const [a, b] of freeOf(play, part)) {
+	for (const [a, b] of hisOwn(play, part)) {
 		acts.push({ t0: from, t1: a });
 		from = b;
 	}
 	acts.push({ t0: from, t1: Infinity });
-	for (const l of part.legs) {
-		if (l.ball) {
-			acts.push({ t0: l.t0, t1: l.t1 });
-		}
-	}
 	return {
 		pid: part.pid,
 		team: part.team,
@@ -82,6 +128,229 @@ const manOf = (play: Play, part: Part): Man => {
 		play,
 	} as unknown as Man;
 };
+// How much of the time round `t` a leg of his is one of those (0 to 1): from none
+// of it to all of it and back over so long (ms), a little at a time.
+const EASE_MS = 300;
+const muchOf = (
+	part: Part,
+	t: number,
+	is: (l: Leg, k: number) => boolean,
+	over = EASE_MS,
+): number => {
+	let on = 0;
+	const a = t - over / 2;
+	const b = t + over / 2;
+	const { legs } = part;
+	for (let k = 0; k < legs.length; k++) {
+		const l = legs[k]!;
+		if (l.t0 >= b) {
+			break;
+		}
+		if (l.t1 > a && is(l, k)) {
+			on += Math.min(b, l.t1) - Math.max(a, l.t0);
+		}
+	}
+	const u = Math.min(1, on / over);
+	return u * u * (3 - 2 * u);
+};
+const blocks = (l: Leg): boolean => BLOCKS.has(l.move);
+// WHERE A MAN IS, in the league's tracking and so in the play, is where his
+// shoulder pads are. Leant into another man his hips are that far behind them
+// (feet): the two of them have room to lean there.
+const HIPS_BACK = 0.85;
+const BACK_MS = 500;
+const spotOf = (play: Play, part: Part, t: number): Pt => {
+	const at = spotIn(play, part, t);
+	const w = muchOf(part, t, blocks, BACK_MS);
+	if (w === 0) {
+		return at;
+	}
+	const yaw = facesIn(play, part, t);
+	return {
+		x: at.x - Math.cos(yaw) * HIPS_BACK * w,
+		y: at.y - Math.sin(yaw) * HIPS_BACK * w,
+	};
+};
+// WHERE HIS HANDS ARE TO BE, AND WHEN. A ball that comes to him: at it, both of
+// them, where it is as it gets there. One he doesn't get to - over his head, or
+// thrown to the man he is on - as near it as it comes.
+type Hands = {
+	t: number;
+	// (While he is at it, ms.)
+	from: number;
+	till: number;
+	// Where the middle of his wrists is to be: the ball's, if it is his, in front of
+	// that and over it.
+	wrists: Pt3;
+	ball?: Pt3;
+	both: boolean;
+	left: boolean;
+	// (See hopOf.)
+	hop?: number;
+};
+// A ball in both his hands is so far off the middle of his wrists, the way he
+// faces and up (see poses.ts heldBall).
+const IN_HANDS = { f: BALL_R * 0.5 + 0.227, u: BALL_R * 0.3 + 0.196 };
+// How far off his hips he takes it, and how high (feet, a man of 6 ft 1 - most of
+// them between his belt and his eyes, one in ten over his helmet, a few at his
+// knees), and how far off the line of it. (Up off the ground for it: as high as it
+// is thrown.)
+const TAKES_OUT = [1.15, 0.6] as const;
+const TAKES_UP = [2.6, 4.1, 4.7, 5.2, 6, 7.4] as const;
+const TAKES_ASIDE = 0.9;
+// On the run (ft/s, all of it) he takes it out ahead of him, the way he goes: as
+// much more so the less it comes from there.
+const TAKES_RUN = 16;
+// (A hand no further out than this, nor higher, for one he doesn't get.)
+const REACH_OUT = 2.1;
+const REACH_NEAR = 5;
+const REACH_TOP = 8.3;
+const REACH_LOW = 3;
+const HIGH_FROM = 7.6;
+const reachesBy = new WeakMap<Part, Hands[]>();
+const isReach = (l: Leg): boolean =>
+	REACHES.has(l.move) || (l.arms !== undefined && REACHES.has(l.arms));
+const spreadBy = (all: readonly number[], u: number): number => {
+	const x = Math.min(0.999, Math.max(0, u)) * (all.length - 1);
+	const k = Math.floor(x);
+	return all[k]! + (all[k + 1]! - all[k]!) * (x - k);
+};
+type Fly = Extract<BallSeg, { kind: "fly" }>;
+const takenAt = (play: Play, part: Part, fly: Fly, n: number): Pt3 => {
+	const t = fly.t1;
+	const me = spotIn(play, part, t);
+	const [a, b] = [spotIn(play, part, t - 80), spotIn(play, part, t + 80)];
+	const vx = (b.x - a.x) / 0.16;
+	const vy = (b.y - a.y) / 0.16;
+	const v = Math.hypot(vx, vy);
+	const his = (k: number) => hash01(part.pid * 17 + k, n);
+	const fx = fly.from.x - me.x;
+	const fy = fly.from.y - me.y;
+	const far = Math.max(1, Math.hypot(fx, fy));
+	const run = Math.min(1, v / TAKES_RUN) / Math.max(v, 1);
+	let x = fx / far + vx * run * 1.4;
+	let y = fy / far + vy * run * 1.4;
+	const l = Math.max(0.3, Math.hypot(x, y));
+	x /= l;
+	y /= l;
+	const up = fly.to.z >= HIGH_FROM;
+	const out = (TAKES_OUT[0] + TAKES_OUT[1] * his(1)) * (up ? 0.6 : 1);
+	const aside = TAKES_ASIDE * (his(2) - 0.5) * (up ? 0.4 : 1);
+	return {
+		x: me.x + x * out - y * aside,
+		y: me.y + y * out + x * aside,
+		z: up ? fly.to.z : spreadBy(TAKES_UP, his(3)),
+	};
+};
+const reachesOf = (play: Play, part: Part): Hands[] => {
+	const had = reachesBy.get(part);
+	if (had) {
+		return had;
+	}
+	const out: Hands[] = [];
+	reachesBy.set(part, out);
+	const { legs } = part;
+	for (let i = 0; i < legs.length; i++) {
+		if (!isReach(legs[i]!)) {
+			continue;
+		}
+		const from = legs[i]!.t0;
+		const leap = legs[i]!.move === "leap";
+		while (legs[i + 1] && isReach(legs[i + 1]!)) {
+			i++;
+		}
+		const till = legs[i]!.t1;
+		if (till <= play.snap || from >= play.whistle) {
+			continue;
+		}
+		let best: Hands | undefined;
+		let near = REACH_NEAR;
+		for (const [k, b] of play.ball.entries()) {
+			if (b.kind !== "fly" || b.t0 > till || b.t1 < from - 1) {
+				continue;
+			}
+			const next = play.ball[k + 1];
+			if (
+				next?.kind === "held" &&
+				next.pid === part.pid &&
+				Math.abs(next.t0 - b.t1) < 2 &&
+				b.t1 <= till + 1
+			) {
+				const ball = takenAt(play, part, b, Math.round(b.t0));
+				const yaw = facesIn(play, part, b.t1);
+				best = {
+					t: b.t1,
+					from,
+					till,
+					ball,
+					wrists: {
+						x: ball.x - Math.cos(yaw) * IN_HANDS.f,
+						y: ball.y - Math.sin(yaw) * IN_HANDS.f,
+						z: ball.z - IN_HANDS.u,
+					},
+					both: true,
+					left: false,
+				};
+				break;
+			}
+			const [a, z] = [Math.max(from + 150, b.t0), Math.min(till - 80, b.t1)];
+			for (let t = a; t <= z; t += 40) {
+				const at = flightOf(play, k, t).at;
+				const me = spotIn(play, part, t);
+				const [x, y] = [at.x - me.x, at.y - me.y];
+				const d = Math.hypot(x, y);
+				// (High over him it is far off, however near it goes by.)
+				const off = d + Math.max(0, at.z - REACH_TOP) * 0.5;
+				if (off < near && at.z > 1) {
+					near = off;
+					const w = Math.min(1, REACH_OUT / Math.max(d, 0.1));
+					const yaw = facesIn(play, part, t);
+					best = {
+						t,
+						from,
+						till,
+						wrists: {
+							x: me.x + x * w,
+							y: me.y + y * w,
+							z: Math.min(REACH_TOP, Math.max(REACH_LOW, at.z - 0.3)),
+						},
+						both: !leap,
+						// (Down the field y goes to his right.)
+						left: y * Math.cos(yaw) - x * Math.sin(yaw) < 0,
+					};
+				}
+			}
+		}
+		if (best) {
+			out.push(best);
+		}
+	}
+	return out;
+};
+const reachIn = (play: Play, part: Part, l: Leg): Hands | undefined =>
+	reachesOf(play, part).find((h) => h.from <= l.t0 + 1 && h.till >= l.t1 - 1);
+
+// ROUND, OR OFF ANOTHER WAY, so quick that he has to be told of it closer
+// together: a spin, a cut off a planted foot, turned well round in a block.
+// And as the ball gets to him: at a sprint he would else be a foot from where it
+// does.
+const CLOSE_TURN = 1.6;
+const CLOSE_MS = [250, 350] as const;
+const CLOSE_BALL = 70;
+const closeAt = (play: Play, part: Part, t: number): boolean =>
+	reachesOf(play, part).some((h) => Math.abs(h.t - t) < CLOSE_BALL) ||
+	part.legs.some(
+		(l) =>
+			l.t0 - CLOSE_MS[0] < t &&
+			l.t1 + CLOSE_MS[1] > t &&
+			(l.move === "juke" ||
+				l.move === "spin" ||
+				Math.abs(l.turn ?? 0) > CLOSE_TURN),
+	);
+
+// (What he is told he is about, up against a man: see tools/court3d-mover.)
+const BLOCKING = 4;
+const BLOCKED = 5;
 const plays = new WeakMap<Play, Told>();
 const toldOf = (play: Play, bodies: Bodies): Told => {
 	let told = plays.get(play);
@@ -98,7 +367,7 @@ const toldOf = (play: Play, bodies: Bodies): Told => {
 			})),
 			tracks: new Map(
 				play.parts
-					.filter((p) => ROLES.has(p.role))
+					.filter((p) => !KICKS.has(p.role))
 					.map((p) => [p.pid, manOf(play, p)]),
 			),
 		} as unknown as Told;
@@ -111,8 +380,14 @@ const toldOf = (play: Play, bodies: Bodies): Told => {
 const legOf = (b: Body) => b.thigh + b.shin;
 // (A foot no further than this off the turf is down on it, feet.)
 const DOWN = 0.12;
+// (Twenty-two of them on at the snap, all at once: begun while they line up. And so
+// far on that the last of a long play is begun as soon as there is time for it: all
+// their next windows are wanted at one moment too, and any less far, men were not
+// made in time 5 s into it.)
+const LEAD_MS = 6000;
 const GAME: Game = {
-	spot: (tr, t) => spotIn((tr as Man).play, (tr as Man).part, t),
+	lead: LEAD_MS,
+	spot: (tr, t) => spotOf((tr as Man).play, (tr as Man).part, t),
 	yaw: (_, tr, t) => facesIn((tr as Man).play, (tr as Man).part, t),
 	ball: (tl, t) => {
 		const { play } = tl as Told;
@@ -125,6 +400,22 @@ const GAME: Game = {
 	},
 	off: () => [],
 	guards: (tr) => (tr as Man).team !== (tr as Man).play.offense,
+	hands: (_, tr, t) => {
+		const { part, play } = tr as Man;
+		return part.legs.some((l) => l.t0 <= t && l.t1 > t && blocks(l))
+			? part.team === play.offense
+				? BLOCKING
+				: BLOCKED
+			: 0;
+	},
+	reach: (tr, t0, t1) => {
+		const { part, play } = tr as Man;
+		const h = reachesOf(play, part).find((q) => q.t >= t0 && q.t < t1);
+		return (
+			h && { t: h.t, left: h.left, ...(h.both && { both: true }), ...h.wrists }
+		);
+	},
+	close: (tr, t) => closeAt((tr as Man).play, (tr as Man).part, t),
 	him: (tl, pid, t) => {
 		const { part, play } = tl.tracks.get(pid) as Man;
 		const of = manAt(play, part, t);
@@ -146,11 +437,11 @@ const GAME: Game = {
 	},
 	apart: (tl, tr, t) => {
 		const { part, play } = tr as Man;
-		const me = spotIn(play, part, t);
+		const me = spotOf(play, part, t);
 		let d = Infinity;
 		for (const o of play.parts) {
 			if (o !== part) {
-				const s = spotIn(play, o, t);
+				const s = spotOf(play, o, t);
 				d = Math.min(d, (s.x - me.x) ** 2 + (s.y - me.y) ** 2);
 			}
 		}
@@ -200,7 +491,8 @@ export const nflAsWas = (
 ): FieldPlayerState | undefined => {
 	const tl = plays.get(play);
 	const was = tl?.asWas.get(pid);
-	if (!was || t < was.from || t >= was.from + AS_WAS_MS) {
+	// (The arm he has the ball in is seen.)
+	if (!was || was.st.ball || t < was.from || t >= was.from + AS_WAS_MS) {
 		return undefined;
 	}
 	const me = selfOf(tl!, pid, t);
@@ -219,6 +511,208 @@ const selfOf = (tl: Told, pid: number, t: number) => {
 	const is = selfAt(tl, pid, t);
 	tl.selves.set(pid, { t, is });
 	return is;
+};
+
+// WHAT HIS ARMS DO THAT IS THE PLAY'S, on his own shoulders, whatever the rest of
+// him is doing: the ball tucked away in one, or in both up at his chest; the
+// pocket made for a handoff, or made believe; one put out at a man, or up to call
+// for it. Not out for the ball: that is his whole body's (see reachesOf).
+const NO_ARMS = [false, false] as const;
+const armsBy = (
+	play: Play,
+	part: Part,
+	l: Leg,
+): readonly [R: boolean, L: boolean] => {
+	if (isReach(l) && reachIn(play, part, l)) {
+		return NO_ARMS;
+	}
+	const ball = l.ball ? HELD[l.ball] : undefined;
+	const does =
+		l.arms ?? (l.move === "handOff" || isReach(l) ? l.move : undefined);
+	const arms = does ? armsOf(does, l.mirrored) : NO_ARMS;
+	return ball ? [ball[0] || arms[0], ball[1] || arms[1]] : arms;
+};
+// Which of his arms that is then, and how much of it each is.
+// (Of each leg of his, whether each is: worked out once. None of them: nothing.)
+const armsIn = new WeakMap<Part, (readonly [boolean, boolean])[] | undefined>();
+const holds = (play: Play, part: Part, t: number) => {
+	if (!armsIn.has(part)) {
+		const all = part.legs.map((l) => armsBy(play, part, l));
+		armsIn.set(part, all.some((x) => x[0] || x[1]) ? all : undefined);
+	}
+	const arms = armsIn.get(part);
+	if (!arms) {
+		return undefined;
+	}
+	const r = muchOf(part, t, (_, k) => arms[k]![0]);
+	const l = muchOf(part, t, (_, k) => arms[k]![1]);
+	return r > 0 || l > 0
+		? r >= l
+			? { hand: "R" as const, w: r, both: l > 0, other: l }
+			: { hand: "L" as const, w: l, both: r > 0, other: r }
+		: undefined;
+};
+
+// HIS HANDS ON THE BALL AS IT GETS THERE: he has them there himself but for an
+// inch or a few, and those are made up over the last of it (ms), and let go of
+// again as he has it. His palms to it, his fingers up - or down, one he takes
+// low.
+const ON_BEFORE = 260;
+const ON_STAYS = 60;
+const ON_AFTER = 260;
+const WRISTS_APART = 0.3;
+const LOW = [3, 4] as const;
+const HANDS_OPEN = 160;
+const easeIn = (x: number) => {
+	const u = Math.min(1, Math.max(0, x));
+	return u * u * (3 - 2 * u);
+};
+const unitOf = (f: number, s: number, u: number): V3 => {
+	const l = Math.hypot(f, s, u) || 1;
+	return v3(f / l, s / l, u / l);
+};
+const caughtAt = (play: Play, part: Part, t: number): Hands | undefined =>
+	reachesOf(play, part).find(
+		(h) => h.ball && t > h.t - ON_BEFORE && t < h.t + ON_STAYS + ON_AFTER,
+	);
+const onIt = (
+	play: Play,
+	part: Part,
+	h: Hands,
+	t: number,
+	at: { x: number; y: number; z: number; yaw: number },
+): { R: HandOn; L: HandOn } | undefined => {
+	const w =
+		t < h.t
+			? easeIn((t - h.t + ON_BEFORE) / (ON_BEFORE - 20))
+			: easeIn(1 - (t - h.t - ON_STAYS) / ON_AFTER);
+	if (w <= 0) {
+		return undefined;
+	}
+	// (Along with him once he has it.)
+	const [from, to] = [
+		spotIn(play, part, h.t),
+		spotIn(play, part, Math.max(t, h.t)),
+	];
+	const c = Math.cos(at.yaw);
+	const s = Math.sin(at.yaw);
+	// (Off the ball the way he faces himself: where it is in them after, it is as
+	// it comes to them.)
+	const ball = h.ball!;
+	const dx = ball.x + to.x - from.x - at.x;
+	const dy = ball.y + to.y - from.y - at.y;
+	const mid = v3(
+		dx * c + dy * s - IN_HANDS.f,
+		dx * s - dy * c,
+		ball.z - IN_HANDS.u - at.z,
+	);
+	const low = 1 - easeIn((h.wrists.z - LOW[0]) / (LOW[1] - LOW[0]));
+	const hand = (side: 1 | -1): HandOn => ({
+		at: v3(mid.f, mid.s + side * WRISTS_APART, mid.u),
+		fingers: unitOf(0.55 + 0.3 * low, -side * 0.12, 0.8 - 1.3 * low),
+		palm: unitOf(0.55, -side * 0.75, -0.1 + 0.6 * low),
+		elbow: unitOf(-0.3, side * 0.55, -0.75),
+		w,
+		lay: Math.min(
+			1,
+			w + easeIn((t - h.t + ON_BEFORE + HANDS_OPEN) / 400) * 0.3,
+		),
+	});
+	return { R: hand(-1), L: hand(1) };
+};
+// UP FOR A HIGH ONE by what his hands are short of it, off the ground no longer
+// than a man is who goes up that far (ft, a second): from how he has himself as
+// it gets there.
+const HOP_FROM = 5.8;
+const HOP_MOST = 1.1;
+const hopOf = (
+	tl: Told,
+	st: FieldPlayerState,
+	{ play, part }: Man,
+	h: Hands,
+	body: Body,
+	own: PlayerState,
+): number => {
+	if (h.hop !== undefined || h.ball!.z < HOP_FROM) {
+		return h.hop ?? 0;
+	}
+	const me = selfOf(tl, st.id, h.t);
+	if (!me || me.w < 1) {
+		return 0;
+	}
+	const at = { ...own, x: me.x, y: me.y, z: 0, yaw: me.yaw };
+	const as = movedOnto(own.posed!, movedSelf(me.j, 1), at);
+	as.feetAt = undefined;
+	let hop = 0;
+	// (Twice: nearer to it his arms go up straighter.)
+	for (let k = 0; k < 2; k++) {
+		const on = onIt(play, part, h, h.t, { ...at, z: hop })!;
+		const sk = skeleton(body, {
+			...as,
+			holdOn: { lean: 0, knee: 0, nod: 0, ...on },
+		});
+		hop += on.R.at.u - (sk.armR.end.u + sk.armL.end.u) / 2;
+	}
+	h.hop = Math.min(HOP_MOST, Math.max(0, hop));
+	return h.hop;
+};
+// Where the ball is caught, and thrown from: his hands as he has them himself.
+// (See evaluate.ts HandsOf.)
+export const nflHandsOf =
+	(bodies: Bodies): HandsOf =>
+	(st, gets) => {
+		const body = bodies.get(st.id);
+		if (!body) {
+			return undefined;
+		}
+		const part = gets?.play.parts.find((p) => p.pid === st.id);
+		const h =
+			part &&
+			reachesOf(gets!.play, part).find(
+				(q) => q.ball && Math.abs(q.t - gets!.t) < 5,
+			);
+		if (h) {
+			const c = Math.cos(st.yaw);
+			const s = Math.sin(st.yaw);
+			return { ...h.ball!, axis: { x: 0.756 * c, y: 0.756 * s, z: 0.655 } };
+		}
+		const own = gridironState(st, body);
+		const ball = gridironBall(
+			{ t: 0, players: [st] } as unknown as Parameters<typeof gridironBall>[0],
+			new Map([[st.id, { st: own, body }]]),
+		);
+		return ball && { ...ball.at, axis: ball.axis };
+	};
+
+// HIS EYES ON IT, one coming to him, from so long before it gets there (ms) till
+// he has it.
+const EYES_FROM = 1100;
+const EYES_EASE = 250;
+const watching = (
+	play: Play,
+	part: Part,
+	t: number,
+): { at: Pt; w: number } | undefined => {
+	const h = reachesOf(play, part).find(
+		(q) => t > q.t - EYES_FROM && t < q.t + EYES_EASE,
+	);
+	if (!h) {
+		return undefined;
+	}
+	const k = play.ball.findLastIndex((b) => b.t0 <= Math.min(t, h.t - 1));
+	const b = play.ball[k];
+	if (b?.kind !== "fly") {
+		return undefined;
+	}
+	const at = t < h.t ? flightOf(play, k, t).at : (h.ball ?? h.wrists);
+	return {
+		at,
+		w: Math.min(
+			easeIn((t - h.t + EYES_FROM) / EYES_EASE),
+			easeIn((t - b.t0) / EYES_EASE),
+			easeIn((h.t + EYES_EASE - t) / EYES_EASE),
+		),
+	};
 };
 
 // (His head round from his chest, no further than this, degrees.)
@@ -245,22 +739,51 @@ export const nflSelf = (
 	const known = was?.st === st ? was.own : undefined;
 	const own = known ?? gridironState(st, body);
 	if (all && !known) {
-		tl!.asWas.set(st.id, { from: t, st, own });
+		// (Not all twenty-two of them in one picture, each time: a tenth of them.)
+		const on = was && t - was.from < 2 * AS_WAS_MS;
+		const from = on ? t : t - (st.id % 10) * (AS_WAS_MS / 10);
+		tl!.asWas.set(st.id, { from, st, own });
 	}
 	// (Only partly his own: from where the play has him.)
 	const part = all ? me : (selfAt(tl!, st.id, t, own) ?? me);
-	const at = all ? { ...own, x: me.x, y: me.y, yaw: me.yaw } : own;
-	const to = eyes
-		? Math.atan2(eyes.y - at.y, eyes.x - at.x)
-		: facesIn(play!, man!.part, t);
-	const look = turned(to - at.yaw) + trunkOf(part.j).twist;
+	// (One of him made, and what is his own put on that: a man of every picture.)
+	const at = { ...own };
+	if (all) {
+		at.x = me.x;
+		at.y = me.y;
+		at.yaw = me.yaw;
+	}
+	// (Up off the ground he is that much up himself: not by the play as well.)
+	at.z *= 1 - part.w;
+	const sees = eyes ? { at: eyes, w: 1 } : watching(play!, man!.part, t);
+	const far = turned(facesIn(play!, man!.part, t) - at.yaw);
+	const to = sees
+		? far +
+			(turned(Math.atan2(sees.at.y - at.y, sees.at.x - at.x) - at.yaw) - far) *
+				sees.w
+		: far;
+	const trunk = trunkOf(part.j);
+	const look = to + trunk.twist;
 	const moved = movedSelf(part.j, part.w);
-	return {
-		...at,
-		look:
-			(own.look ?? 0) * (1 - part.w) +
-			Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look)) * part.w,
-		moved,
-		posed: movedOnto({ ...own.posed!, feetAt: undefined }, moved, at),
-	};
+	const posed = movedOnto(own.posed!, moved, at, trunk);
+	posed.feetAt = undefined;
+	const arm = holds(play!, man!.part, t);
+	const caught = caughtAt(play!, man!.part, t);
+	if (caught) {
+		const s = (t - caught.t) / 1000;
+		at.z += Math.max(0, hopOf(tl!, st, man!, caught, body, own) - 16.1 * s * s);
+	}
+	const hands = caught && onIt(play!, man!.part, caught, t, at);
+	if (arm) {
+		posed.moved!.arm = arm;
+	}
+	if (hands) {
+		posed.holdOn = { lean: 0, knee: 0, nod: 0, ...hands };
+	}
+	at.look =
+		(own.look ?? 0) * (1 - part.w) +
+		Math.max(-LOOK_MOST, Math.min(LOOK_MOST, look)) * part.w;
+	at.moved = moved;
+	at.posed = posed;
+	return at;
 };

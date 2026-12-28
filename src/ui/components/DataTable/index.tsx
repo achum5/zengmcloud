@@ -34,7 +34,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import updateSortBys, { type SortEvent } from "./updateSortBys.ts";
 import { useStickyXX } from "./useStickyXX.ts";
 import { useDataTableState } from "./useDataTableState.ts";
-import { processRows } from "./processRows.ts";
+import { displayRows, filterAndSortRows, processRows } from "./processRows.ts";
 import { useBulkSelectRows, type SelectedRows } from "./useBulkSelectRows.ts";
 import { BulkActions, type BulkAction } from "./BulkActions.tsx";
 import {
@@ -538,27 +538,41 @@ export const DataTable = <Type extends MetadataType = undefined>({
 		state.settingsCache,
 	]);
 
-	const processedRows = processRows({
-		coarseRatings: hideRatingsOnesDigit,
-		cols,
-		rankCol,
-		rows,
-		state,
-		superCols,
-	});
-	const numRowsFiltered = processedRows.length;
+	const { enableFilters, filters, searchText, sortBys } = state;
+	const filteredRows = useMemo(
+		() =>
+			filterAndSortRows({
+				coarseRatings: hideRatingsOnesDigit,
+				cols,
+				rows,
+				state: { enableFilters, filters, searchText, sortBys },
+				superCols,
+			}),
+		[
+			cols,
+			enableFilters,
+			filters,
+			hideRatingsOnesDigit,
+			rows,
+			searchText,
+			sortBys,
+			superCols,
+		],
+	);
+	const numRowsFiltered = filteredRows.length;
 	const numPages = Math.max(1, Math.ceil(numRowsFiltered / state.perPage));
 	const currentPage = Math.min(state.currentPage, numPages);
 	const start = 1 + (currentPage - 1) * state.perPage;
 	let end = start + state.perPage - 1;
 
-	if (end > processedRows.length) {
-		end = processedRows.length;
+	if (end > filteredRows.length) {
+		end = filteredRows.length;
 	}
 
-	const processedRowsPage = pagination
-		? processedRows.slice(start - 1, end)
-		: processedRows;
+	const processedRowsPage = displayRows(
+		pagination ? filteredRows.slice(start - 1, end) : filteredRows,
+		{ cols, rankCol, start: pagination ? start - 1 : 0, state },
+	);
 
 	const colOrderFiltered = state.colOrder.filter(
 		({ hidden, colIndex }) => !hidden && cols[colIndex],
@@ -616,7 +630,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 			getColAlignClass(cols[colIndex]!),
 		),
 		disableBulkSelectKeys,
-		isFiltered: processedRows.length !== rows.length,
+		isFiltered: filteredRows.length !== rows.length,
 		highlightCols,
 		rowSelect,
 		selectedRows,
@@ -679,7 +693,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 					<Header
 						bulkSelectProps={{
 							disableBulkSelectKeys,
-							filteredRows: processedRows,
+							filteredRows,
 							filteredRowsPage: processedRowsPage,
 							selectedRows,
 						}}

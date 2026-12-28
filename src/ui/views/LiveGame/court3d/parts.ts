@@ -300,6 +300,8 @@ export const inSecondHalf = (
 // keeps) - see parts.test.ts, which says when one turns up.
 export const KEPT = new Set([
 	"T",
+	// (The line being staged, put down afresh at the start of every one.)
+	"onLine",
 	"rng",
 	"pos",
 	"face",

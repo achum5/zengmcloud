@@ -2,7 +2,6 @@ import {
 	getFirestore,
 	collection,
 	doc,
-	addDoc,
 	setDoc,
 	getDoc,
 	getDocFromServer,
@@ -53,6 +52,9 @@ import {
 	type SimDayClaimDoc,
 	type SimDayRequest,
 } from "./simDayClaimPolicy.ts";
+import { askCloud } from "./askCloud.ts";
+import { dropDoc, makeDoc, putDoc, sayAgain } from "./roomWrites.ts";
+import { withRescue } from "./connectRescue.ts";
 import { syncDebugLog } from "./debugLog.ts";
 
 // Page size / cap for the whole-log read. 200 keeps each request small enough
@@ -336,11 +338,11 @@ const v2CheckpointDocId = (
 
 // If we've had confirmed contact with Firestore within this window, treat the
 // connection as live without a round-trip; otherwise verifyConnection() probes.
-// Sized to comfortably cover the 15s background catch-up poll (which does a
-// real server read and refreshes contact), so a healthy connection answers
+// Sized to comfortably cover the head probe, which asks the cloud every 30s in
+// a quiet room (v2/engine.ts HEAD_ASK_MS), so a healthy connection answers
 // non-forced checks instantly - otherwise every interactive worker call in an
 // idle room would pay a blocking probe.
-const CONNECTION_FRESH_MS = 20_000;
+const CONNECTION_FRESH_MS = 40_000;
 // A publish attempt that the server hasn't acked within this long counts as
 // failed. Critical: while offline, Firestore's setDoc does NOT reject - it
 // buffers the write and resolves only on server ack - so an untimed publish
@@ -445,11 +447,10 @@ export class FirebaseTransport implements SyncTransport {
 			return true;
 		}
 		try {
-			// getDocFromServer, not getDoc: a plain getDoc can be answered from
-			// Firestore's offline cache and falsely report "connected". We want a
-			// real server round-trip.
+			// A plain getDoc can be answered from Firestore's offline cache and
+			// falsely report "connected". We want a real server round-trip.
 			await withTimeout(
-				getDocFromServer(doc(this.db, "leagues", this.code)),
+				askCloud(this.db, doc(this.db, "leagues", this.code)),
 				CONNECTION_PROBE_TIMEOUT_MS,
 			);
 			this.markContact();
@@ -474,7 +475,7 @@ export class FirebaseTransport implements SyncTransport {
 		// has optional keys (`label`, `season`), and one carried as
 		// undefined would take the whole write down with it - silently, leaving
 		// every follower on a stale schedule. Drop such keys rather than send them.
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", AUTHORITY_DOC_ID),
 			{
 				autoPlay: {
@@ -687,7 +688,7 @@ export class FirebaseTransport implements SyncTransport {
 	// can refuse to connect a different league to this room. Rooms are otherwise
 	// created implicitly by writing to subcollections, leaving no listable parent.
 	async touchRoom(leagueId?: string) {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code),
 			{
 				code: this.code,
@@ -703,7 +704,7 @@ export class FirebaseTransport implements SyncTransport {
 	// device has exactly one entry that updates in place; a partial member
 	// merges onto the stored one (e.g. refreshing just the tid).
 	async registerMember(uid: string, member: Partial<SyncMember>) {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "members", uid),
 			{ ...member, updatedAt: serverTimestamp() },
 			{ merge: true },
@@ -734,7 +735,7 @@ export class FirebaseTransport implements SyncTransport {
 	// the server's clock, which is the one the function reads it by; and not
 	// touching updatedAt, which says when the push registration was made.
 	async setLiveHold(held: boolean, fresh = false) {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "members", this.clientId),
 			{
 				gameHold: held,
@@ -810,19 +811,12 @@ export class FirebaseTransport implements SyncTransport {
 			this.code,
 			"notifications",
 		);
-		if (notification.onceId === undefined) {
-			await addDoc(notifications, data);
-			return true;
-		}
-		try {
-			await setDoc(doc(notifications, notification.onceId), data);
-			return true;
-		} catch (error) {
-			if ((error as { code?: unknown })?.code === "permission-denied") {
-				return false;
-			}
-			throw error;
-		}
+		return makeDoc(
+			notification.onceId === undefined
+				? doc(notifications)
+				: doc(notifications, notification.onceId),
+			data,
+		);
 	}
 
 	async parkNotice(notice: LateNotice) {
@@ -855,7 +849,7 @@ export class FirebaseTransport implements SyncTransport {
 	}
 
 	private async writeNotices(notices: Record<string, unknown>) {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", LATE_NOTICES_DOC_ID),
 			{ holderId: this.clientId, updatedAt: serverTimestamp(), notices },
 			{ merge: true },
@@ -867,7 +861,7 @@ export class FirebaseTransport implements SyncTransport {
 	// security rules only permit writing holderId === your own uid, so you can
 	// only ever sim here for yourself, never assign it to someone else.
 	async claimAuthority(holderId: string, holderName: string) {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", AUTHORITY_DOC_ID),
 			{ holderId, holderName, updatedAt: serverTimestamp() },
 		);
@@ -882,7 +876,7 @@ export class FirebaseTransport implements SyncTransport {
 		position?: LeaguePosition,
 		busyFor?: BusyStep,
 	) {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", AUTHORITY_DOC_ID),
 			// The position rides along on the lease write rather than costing its
 			// own doc write: the holder already stamps this doc at the start and end
@@ -913,7 +907,7 @@ export class FirebaseTransport implements SyncTransport {
 		for (const uid of clearUids ?? []) {
 			ready[uid] = null;
 		}
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", DRAFT_READY_DOC_ID),
 			{
 				holderId: this.clientId,
@@ -931,7 +925,7 @@ export class FirebaseTransport implements SyncTransport {
 	// to our own uid like every other control-doc write, so the deployed rule
 	// passes and no rules republish is needed for this feature.
 	async publishLiveChatMessage(message: LiveGameChatMessage): Promise<void> {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", LIVE_CHAT_DOC_ID),
 			{
 				holderId: this.clientId,
@@ -976,7 +970,7 @@ export class FirebaseTransport implements SyncTransport {
 	// A whole-document overwrite (no merge) so the previous game's messages are
 	// actually gone rather than merged into the new broadcast.
 	async clearLiveChat(): Promise<void> {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", LIVE_CHAT_DOC_ID),
 			{
 				holderId: this.clientId,
@@ -990,7 +984,7 @@ export class FirebaseTransport implements SyncTransport {
 	// ---- Who is watching a live game ----------------------------------------
 	// Same per-uid merge as the FA board: each device writes only its own key.
 	async publishLiveWatch(entry: LiveWatchEntry | null): Promise<void> {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", LIVE_WATCHERS_DOC_ID),
 			{
 				holderId: this.clientId,
@@ -1027,7 +1021,7 @@ export class FirebaseTransport implements SyncTransport {
 	// Merge THIS device's free-agency board entry onto the shared board doc
 	// (null clears it). Same per-uid merge semantics as publishDraftReady.
 	async publishFaBoard(entry: FaBoardEntry | null) {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", FA_BOARD_DOC_ID),
 			{
 				holderId: this.clientId,
@@ -1040,7 +1034,7 @@ export class FirebaseTransport implements SyncTransport {
 	}
 
 	async publishTriviaScores(entries: TriviaScoreEntry[]) {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", TRIVIA_SCORES_DOC_ID),
 			{
 				holderId: this.clientId,
@@ -1189,7 +1183,7 @@ export class FirebaseTransport implements SyncTransport {
 				clean[key] = value;
 			}
 		}
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", LOTTERY_REVEAL_DOC_ID),
 			{ ...clean, holderId: this.clientId, updatedAt: serverTimestamp() },
 			{ merge: true },
@@ -1571,7 +1565,7 @@ export class FirebaseTransport implements SyncTransport {
 				clean[key] = value;
 			}
 		}
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", LIVE_BROADCAST_DOC_ID),
 			{ ...clean, holderId: this.clientId, updatedAt: serverTimestamp() },
 			{ merge: true },
@@ -1592,7 +1586,7 @@ export class FirebaseTransport implements SyncTransport {
 			chunks.push("");
 		}
 		for (let i = 0; i < chunks.length; i++) {
-			await setDoc(
+			await putDoc(
 				doc(
 					this.db,
 					"leagues",
@@ -1659,14 +1653,14 @@ export class FirebaseTransport implements SyncTransport {
 	// delete the payload chunks. Best-effort on the deletes - the lease would
 	// expire them anyway if a delete fails.
 	async clearLiveBroadcast(chunkCount: number) {
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", LIVE_BROADCAST_DOC_ID),
 			{ holderId: this.clientId, active: false, updatedAt: serverTimestamp() },
 			{ merge: true },
 		);
 		for (let i = 0; i < chunkCount; i++) {
 			try {
-				await deleteDoc(
+				await dropDoc(
 					doc(
 						this.db,
 						"leagues",
@@ -1694,7 +1688,7 @@ export class FirebaseTransport implements SyncTransport {
 				clean[key] = value;
 			}
 		}
-		await setDoc(
+		await putDoc(
 			doc(this.db, "leagues", this.code, "control", liveGameDocId(gid)),
 			{
 				...clean,
@@ -1717,7 +1711,7 @@ export class FirebaseTransport implements SyncTransport {
 			chunks.push("");
 		}
 		for (let i = 0; i < chunks.length; i++) {
-			await setDoc(
+			await putDoc(
 				doc(
 					this.db,
 					"leagues",
@@ -1851,12 +1845,12 @@ export class FirebaseTransport implements SyncTransport {
 		if (!validLiveGameRef(gid, chunkCount)) {
 			throw new Error(`Not a live game to clear: ${gid} (${chunkCount})`);
 		}
-		await deleteDoc(
+		await dropDoc(
 			doc(this.db, "leagues", this.code, "control", liveGameDocId(gid)),
 		);
 		for (let i = 0; i < chunkCount; i++) {
 			try {
-				await deleteDoc(
+				await dropDoc(
 					doc(
 						this.db,
 						"leagues",
@@ -1882,7 +1876,7 @@ export class FirebaseTransport implements SyncTransport {
 			Math.ceil(serialized.length / LIVE_BROADCAST_CHUNK_BYTES),
 		);
 		for (let i = 0; i < chunkCount; i++) {
-			await setDoc(doc(control, clockGameDataDocId(gid, i)), {
+			await putDoc(doc(control, clockGameDataDocId(gid, i)), {
 				...stamp,
 				gid,
 				data: serialized.slice(
@@ -1892,7 +1886,7 @@ export class FirebaseTransport implements SyncTransport {
 			});
 		}
 		// (Last, so a game listed is there whole.)
-		await setDoc(
+		await putDoc(
 			doc(control, CLOCK_GAMES_DOC_ID),
 			{ ...stamp, games: { [gid]: { n: chunkCount, until } } },
 			{ merge: true },
@@ -1937,11 +1931,11 @@ export class FirebaseTransport implements SyncTransport {
 		}
 		for (const { gid, chunkCount } of old) {
 			for (let i = 0; i < chunkCount; i++) {
-				await deleteDoc(doc(control, clockGameDataDocId(gid, i)));
+				await dropDoc(doc(control, clockGameDataDocId(gid, i)));
 			}
 		}
 		// (After: one this device didn't get to is still listed.)
-		await setDoc(
+		await putDoc(
 			doc(control, CLOCK_GAMES_DOC_ID),
 			{
 				holderId: this.clientId,
@@ -2119,19 +2113,27 @@ export class FirebaseTransport implements SyncTransport {
 	// version in the doc id and are never rewritten: publishing is always
 	// content first, pointer last, onto ids nobody else will ever write.
 
-	// Server-only by default. The pointer is the protocol: a cached read here
-	// made a device target an already-committed version 0.3s after its OWN
-	// commit (getDoc served the listener's not-yet-updated view), producing
-	// CAS-loss storms - and with a dead listener the cache never advances at
-	// all, so a cached answer let the 5s head probe "confirm" a stale head and
-	// go back to sleep while the room moved on. A probe must fail loudly, not
-	// lie comfortably. allowCache exists for exactly one caller: connect-time
-	// protocol detection, where a stale answer and no answer are equally
-	// harmless.
+	// The cloud's own answer by default. The pointer is the protocol: the
+	// listener's view of it made a device target an already-committed version
+	// 0.3s after its OWN commit, producing CAS-loss storms - and with a dead
+	// listener that view never advances at all, so it let the head probe
+	// "confirm" a stale head and go back to sleep while the room moved on. A
+	// probe must fail loudly, not lie comfortably. (And getDocFromServer gives
+	// the listener's view: askCloud.ts.)
+	//
+	// `listened` is for a caller that view will do for: it costs no read, and
+	// fails when the client knows it is offline. No contact, though.
+	//
+	// allowCache exists for exactly one caller: connect-time protocol
+	// detection, where a stale answer and no answer are equally harmless.
 	async fetchRoomV2State(options?: {
 		allowCache?: boolean;
+		listened?: boolean;
 	}): Promise<V2StateDoc | undefined> {
 		const ref = doc(this.db, "leagues", this.code, "control", V2_STATE_DOC_ID);
+		if (options?.listened) {
+			return this.parseV2State((await getDocFromServer(ref)).data());
+		}
 		let snap;
 		if (options?.allowCache) {
 			try {
@@ -2140,7 +2142,14 @@ export class FirebaseTransport implements SyncTransport {
 				snap = await getDoc(ref);
 			}
 		} else {
-			snap = await getDocFromServer(ref);
+			return withRescue(
+				askCloud(this.db, ref).then((there) => {
+					this.markContact();
+					return this.parseV2State(there.data());
+				}),
+				(signal) => this.fetchRoomV2StateDirect(signal),
+				"head",
+			);
 		}
 		this.markContact();
 		return this.parseV2State(snap.data());
@@ -2254,6 +2263,13 @@ export class FirebaseTransport implements SyncTransport {
 			// happens, the log line is the difference between a diagnosable field
 			// capture and another silent string of "already terminated" reads.
 			syncDebugLog("v2:hard-restart-same-client", {});
+		}
+
+		// What was on its way went with the old client. (First: what the listeners
+		// then show has it in it.)
+		const again = sayAgain(this.db);
+		if (again > 0) {
+			syncDebugLog("v2:writes-sent-again", { writes: again });
 		}
 
 		// Every listener was bound to the dead client. Their unsubscribes are now
@@ -2453,6 +2469,7 @@ export class FirebaseTransport implements SyncTransport {
 		},
 		serialized: string,
 		expectedVersion: number,
+		lostTo?: (head: V2StateDoc | undefined) => void,
 	): Promise<boolean> {
 		const chunks: string[] = [];
 		for (let i = 0; i < serialized.length; i += LIVE_BROADCAST_CHUNK_BYTES) {
@@ -2469,6 +2486,8 @@ export class FirebaseTransport implements SyncTransport {
 				const currentVersion =
 					current && typeof current.version === "number" ? current.version : 0;
 				if (currentVersion !== expectedVersion) {
+					this.markContact();
+					lostTo?.(this.parseV2State(current));
 					throw new Error("cas-conflict");
 				}
 				for (const [i, data] of chunks.entries()) {
@@ -2529,6 +2548,16 @@ export class FirebaseTransport implements SyncTransport {
 		} catch (error) {
 			if ((error as Error)?.message === "cas-conflict") {
 				return false;
+			}
+			// Somebody else's version got in after this one was made ready: the
+			// rules are asked first, and to them a second version of the same
+			// number is one nobody may write (versionStepsByOne).
+			if ((error as { code?: unknown })?.code === "permission-denied") {
+				const head = this.parseV2State((await askCloud(this.db, ref)).data());
+				if (head !== undefined && head.version !== expectedVersion) {
+					lostTo?.(head);
+					return false;
+				}
 			}
 			throw error;
 		}
@@ -2690,7 +2719,7 @@ export class FirebaseTransport implements SyncTransport {
 			chunks.push("");
 		}
 		for (let i = 0; i < chunks.length; i++) {
-			await setDoc(
+			await putDoc(
 				doc(
 					this.db,
 					"leagues",
@@ -2786,7 +2815,7 @@ export class FirebaseTransport implements SyncTransport {
 					: 1;
 			for (let i = 0; i < chunkCount; i++) {
 				try {
-					await deleteDoc(
+					await dropDoc(
 						doc(this.db, "leagues", this.code, "control", v2DeltaDocId(v, i)),
 					);
 					deleted += 1;

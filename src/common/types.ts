@@ -111,7 +111,6 @@ export type Env = {
 
 declare global {
 	var bbgm: any; // Just for debugging, in worker and UI
-	var stream0: unknown; // Only in worker, see where it is assigned
 	interface Window {
 		bbgmVersion: string;
 		enableLogging: boolean;

@@ -145,6 +145,47 @@ test("the next man comes over harder for a man who has been beaten", () => {
 	expect(other[1]).toBeCloseTo(-beaten[1], 9);
 });
 
+test("his man about to get it, he goes out at him before it leaves", () => {
+	// (From 12 ft off, on his way at 3 ft/s, .4 s before it leaves; it is .7 s in
+	// the air.)
+	const run = (told: boolean): number[] => {
+		let x = -12;
+		let pace = [3, 3, 3];
+		const off: number[] = [];
+		for (let k = -2; k <= 7; k++) {
+			const t = k * 0.2;
+			off.push(-x);
+			const [into] = guardStep(
+				guarding({
+					at: [x, 1],
+					went: pace.map((v): Way => [v, 0]),
+					held: Math.max(0, t - 0.7),
+					air: Math.max(0, 0.7 - t),
+					...(told
+						? {
+								pass: {
+									soon: k < 0 ? 1 + t : 0,
+									just: k < 0 ? 0 : 1 - t / 1.4,
+									from: false,
+								},
+							}
+						: undefined),
+				}),
+				0,
+				0,
+			);
+			pace = [into, ...pace.slice(0, 2)];
+			x += into * 0.2;
+		}
+		return off;
+	};
+	const off = run(true);
+	expect(off[2]).toBeLessThan(11.5);
+	expect(off[2]).toBeLessThan(run(false)[2]! - 0.1);
+	expect(off[7]).toBeLessThan(9);
+	expect(off[9]).toBeGreaterThan(4);
+});
+
 test("two of them do not stand on one spot", () => {
 	const alone = helpStep(helping(), 0, 0);
 	// (One of the others a stride the far side of him, and one this side.)

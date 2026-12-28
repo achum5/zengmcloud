@@ -145,6 +145,129 @@ describe("changeTracker capture windows", () => {
 		}
 	});
 
+	// What a league mate's version lands under a call that had read it already.
+	describe("a version landing on what was read", () => {
+		const team = { pid: 1, tid: 3, gp: 10, demand: undefined as unknown };
+		const free = { pid: 1, tid: -1, gp: 10, demand: { amount: 5 } };
+		// The row in the cache, and a version that sets these fields of it.
+		let row: any;
+		const land = (value: any) => {
+			const fields = [["tid"], ["demand"], ["gp"]];
+			changeTracker.land("players", 1, { type: "put", value, fields }, row);
+			row = value;
+		};
+		const read = () => {
+			changeTracker.noteRead("players", 1, row);
+		};
+		const write = (changes: any) => {
+			Object.assign(row, changes);
+			changeTracker.notePut("players", 1, row, row);
+			changeTracker.record("players", 1, "put", undefined, {
+				prev: row,
+				next: row,
+			});
+		};
+		const drained = async () => {
+			const [change] = changeTracker.drain();
+			changeTracker.clearBases();
+			return {
+				was: (await changeTracker.wasOf(change!)) as any,
+				lost: change!.lost === true,
+			};
+		};
+
+		// 12-28: the computer in charge came back from a dropped line, a player
+		// released and signed again while it was gone. The call that started its
+		// sim had read him before.
+		test("released and signed again before the sim: the sim goes back to the last of it", async () => {
+			row = { ...team };
+			await changeTracker.runCaptured(async () => {
+				read();
+				changeTracker.beginSim("playMenu.sim");
+				try {
+					read();
+					land({ ...free });
+					land({ ...team, gp: 11 });
+					changeTracker.simReadsAfresh();
+					read();
+					write({ gp: 12 });
+				} finally {
+					changeTracker.endSim("playMenu.sim");
+				}
+			});
+			const { was, lost } = await drained();
+			assert.strictEqual(was.tid, 3);
+			assert.strictEqual(was.gp, 11);
+			assert.isFalse(lost);
+		});
+
+		test("released before the sim reads what it plays with: the sim can sign him", async () => {
+			row = { ...team };
+			await changeTracker.runCaptured(async () => {
+				read();
+				changeTracker.beginSim("playMenu.sim");
+				try {
+					read();
+					land({ ...free });
+					changeTracker.simReadsAfresh();
+					write({ tid: 8 });
+				} finally {
+					changeTracker.endSim("playMenu.sim");
+				}
+			});
+			assert.deepInclude(await drained(), { lost: false });
+		});
+
+		test("released under a sim that is playing: what it does to him can't stand", async () => {
+			row = { ...team };
+			changeTracker.beginSim("playMenu.sim");
+			try {
+				changeTracker.simReadsAfresh();
+				read();
+				land({ ...free });
+				land({ ...team, tid: 5 });
+				write({ tid: 8 });
+			} finally {
+				changeTracker.endSim("playMenu.sim");
+			}
+			const { was, lost } = await drained();
+			assert.isTrue(lost);
+			assert.strictEqual(was.tid, 5, "the last the room had of him");
+		});
+
+		test("an edit goes back to what landed under it, his team the same or not", async () => {
+			for (const [tid, lost] of [
+				[3, false],
+				[-1, true],
+			] as const) {
+				row = { ...team };
+				await changeTracker.runCaptured(async () => {
+					read();
+					land({ ...team, tid, gp: 11 });
+					write({ tid: 8 });
+				});
+				const after = await drained();
+				assert.strictEqual(after.was.gp, 11);
+				assert.strictEqual(after.was.tid, tid);
+				assert.strictEqual(after.lost, lost);
+			}
+		});
+
+		test("what landed whole is kept as it landed, whatever the call does to it", async () => {
+			row = { ...team };
+			await changeTracker.runCaptured(async () => {
+				read();
+				const value = { ...team, gp: 11 };
+				changeTracker.land("players", 1, { type: "put", value }, row);
+				row = value;
+				write({ tid: 8, gp: 0 });
+			});
+			const { was } = await drained();
+			assert.strictEqual(was.tid, 3);
+			assert.strictEqual(was.gp, 11);
+		});
+	});
+
 	test("a sim window records fire-and-forget writes after the action resolved", () => {
 		changeTracker.beginSim();
 		changeTracker.record("players", 1, "put");
