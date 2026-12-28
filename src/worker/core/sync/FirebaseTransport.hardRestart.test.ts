@@ -53,7 +53,8 @@ vi.mock("firebase/firestore", () => ({
 	limit: vi.fn(),
 	query: vi.fn(),
 	orderBy: vi.fn(),
-	runTransaction: vi.fn(),
+	// (One whose line is down never answers, terminated or not.)
+	runTransaction: () => new Promise(() => {}),
 	startAfter: vi.fn(),
 	where: vi.fn(),
 	Timestamp: { now: () => ({ toMillis: () => Date.now() }) },
@@ -138,6 +139,16 @@ describe("hardRestart", () => {
 
 		await transport.hardRestart();
 		assert.lengthOf(told, 2, "once answered, never again");
+	});
+
+	test("what was asked of the old client is answered: it didn't get through", async () => {
+		const transport = new FirebaseTransport("room", "client-A");
+		const asked = transport
+			.claimSimDay({ day: 5, gids: [1] } as any)
+			.then(() => "answered")
+			.catch((error) => error.code);
+		await transport.hardRestart();
+		assert.strictEqual(await asked, "cancelled");
 	});
 
 	test("news sent twice is told once, by whoever was first", async () => {

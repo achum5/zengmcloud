@@ -4,18 +4,14 @@ import {
 	doc,
 	setDoc,
 	getDoc,
-	getDocFromServer,
-	getCountFromServer,
 	disableNetwork,
 	enableNetwork,
-	getDocsFromServer,
 	deleteDoc,
 	deleteField,
 	limit,
 	onSnapshot,
 	query,
 	orderBy,
-	runTransaction,
 	startAfter,
 	terminate,
 	where,
@@ -26,6 +22,13 @@ import {
 	type Firestore,
 	type QueryDocumentSnapshot,
 } from "firebase/firestore";
+import {
+	getDocFromServer,
+	getCountFromServer,
+	getDocsFromServer,
+	runTransaction,
+	clientReplaced,
+} from "./untilReplaced.ts";
 import { getFirebaseApp } from "./firebaseApp.ts";
 import { ttlAtMsFor } from "../../../common/syncRetention.ts";
 import { range } from "../../../common/utils.ts";
@@ -2265,8 +2268,9 @@ export class FirebaseTransport implements SyncTransport {
 			syncDebugLog("v2:hard-restart-same-client", {});
 		}
 
-		// What was on its way went with the old client. (First: what the listeners
-		// then show has it in it.)
+		// What was asked of the old client, or on its way there, went with it.
+		// (First: what the listeners then show has it in it.)
+		clientReplaced();
 		const again = sayAgain(this.db);
 		if (again > 0) {
 			syncDebugLog("v2:writes-sent-again", { writes: again });
