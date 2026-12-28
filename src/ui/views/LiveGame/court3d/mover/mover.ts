@@ -39,6 +39,9 @@ export type Reach = {
 	left: boolean;
 	// Both hands to it, and there is how his wrists are, the middle of them.
 	both?: true;
+	// A ball up in the air, no higher or lower than it is: how high his wrists (or the
+	// one) have to be at it, whatever is told him above.
+	gets?: number;
 };
 // HOLD OF EACH OTHER, AND DOWN (a field's: see field3d/nflFalls.ts). Whether he
 // has hold of a man (1), is held by one (-1) or neither, and where that one is
@@ -497,6 +500,44 @@ const THICK = [
 const NEAR_EACH = 3;
 // (Feet a second.)
 const STOOD = 2.5;
+// UP TO IT. A ball higher than he gets to by himself he jumps that much higher for: all
+// of him as he is, off the floor and down again on gravity alone, his hand at it at the
+// top. (Nobody more than so, feet. Begun as a window is, no quicker into it than over so
+// many frames.)
+const FALL = 32.2;
+const LEAP_LEAST = 0.08;
+const LEAP_MOST = 2.2;
+const LEAP_IN = 3;
+const WRISTS = [4, 5] as const;
+const leapt = (reach: Reach, w: number, n: number, last: number): void => {
+	const i = Math.max(0, Math.min(n - 2, Math.floor(w)));
+	const high = (p: number) => {
+		const z = X[i * N3 + p * 3 + 2]!;
+		return z + (X[(i + 1) * N3 + p * 3 + 2]! - z) * (w - i);
+	};
+	const [l, r] = WRISTS;
+	const is = reach.both ? (high(l) + high(r)) / 2 : high(reach.left ? l : r);
+	const more = Math.min(LEAP_MOST, reach.gets! - is);
+	if (more < LEAP_LEAST) {
+		return;
+	}
+	const half = Math.sqrt((2 * more) / FALL) * HZ;
+	for (
+		let t = Math.max(PAST, Math.ceil(w - half));
+		t < last && t < w + half;
+		t++
+	) {
+		const u = (t - w) / half;
+		const up = more * (1 - u * u) * Math.min(1, (t - PAST + 1) / LEAP_IN);
+		for (let p = 0; p < POINTS; p++) {
+			X[t * N3 + p * 3 + 2] = X[t * N3 + p * 3 + 2]! + up;
+		}
+		if (up > LEAP_LEAST) {
+			DOWN[t * 2] = 0;
+			DOWN[t * 2 + 1] = 0;
+		}
+	}
+};
 const finish = (net: Net): void => {
 	const { st, n, last, r0, cos, sin, says } = doing!;
 	const { mu, sd } = net;
@@ -570,6 +611,13 @@ const finish = (net: Net): void => {
 			(t) => pace(t) < STOOD && says.stands!(ms(t)),
 			st.pivot ?? -1,
 		);
+	}
+	if (net.passes) {
+		for (const reach of says.plays?.(ms(PAST), ms(last)) ?? []) {
+			if (reach.gets !== undefined) {
+				leapt(reach, (reach.t - ms(0)) / FRAME_MS, n, last);
+			}
+		}
 	}
 	feetHeld(X, DOWN, n, PAST, last);
 	for (let t = PAST; t < last; t++) {

@@ -242,7 +242,9 @@ type Told = Omit<Reach, "at"> & { x: number; y: number; z: number };
 // hand on it, as high as it is.
 const BALL_OUT = 2;
 const UNDER_BALL = 0.45;
-const BALL_UP = 7.3;
+const BALL_UP = 7.7;
+// (Told that much higher, his hand is on it.)
+const TIP_OVER = 0.35;
 const ballReach = (
 	game: Game,
 	tr: Track,
@@ -267,7 +269,8 @@ const ballReach = (
 		left: a.oneHand === "L",
 		x: me.x + dx * k,
 		y: me.y + dy * k,
-		z: a.reach ? top : Math.min(top, own),
+		z: a.reach ? top + TIP_OVER : own,
+		...(a.reach ? { gets: top } : {}),
 	};
 };
 const reachOf = (
@@ -358,9 +361,44 @@ const places = new WeakMap<Play, Place>();
 // catch or was just before the throw - or puts it down on his dribble, or took it up
 // off it - than hands go in that time: feet a second.)
 const HANDS_GO = 8;
+// A BALL OFF THE RIM, OR LOOSE: both his hands where it is as he gets to it, there is
+// no other place for it. (Told a little over where it is, they are at it: his wrists a
+// hand's breadth over the middle of it, more with his arms all the way up - from so
+// high, over so many feet.)
+const BOTH_OVER = 0.7;
+const BOTH_ABOVE = [0.1, 0.7] as const;
+const ARMS_UP = [6.4, 1.2] as const;
+const boardAt = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	{ t, act }: Play,
+): Place => {
+	const by = LEG / game.leg(tl, tr.pid);
+	const at = game.inHand!(tl, tr.pid, t + 1);
+	const { x, y } = game.spot(tr, t);
+	const z = at.z * by;
+	const up = Math.max(0, Math.min(1, (z - ARMS_UP[0]) / ARMS_UP[1]));
+	return {
+		x,
+		y,
+		dx: (at.x - x) * by,
+		dy: (y - at.y) * by,
+		z: z + BOTH_OVER,
+		left: false,
+		both: true,
+		// (Only off his feet for it as the game has him go up.)
+		...(act?.jump ? { gets: z + BOTH_ABOVE[0] + BOTH_ABOVE[1] * up } : {}),
+	};
+};
 const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
 	let is = places.get(p);
 	if (is) {
+		return is;
+	}
+	if (p.kind === "board") {
+		is = boardAt(game, tl, tr, p);
+		places.set(p, is);
 		return is;
 	}
 	is = placeOf(game, tl, tr, p);
@@ -942,11 +980,16 @@ const begun = (
 				continue;
 			}
 			if (!reaches.has(a)) {
-				reaches.set(a, reachOf(game, c.tl, c.tr, a));
+				reaches.set(a, reachOf(game, c.tl, c.tr, a, by));
 			}
 			const at = reaches.get(a);
 			if (at) {
-				all.push({ t: at.t, left: at.left, at: [X(at.x), Y(at.y), at.z] });
+				all.push({
+					t: at.t,
+					left: at.left,
+					at: [X(at.x), Y(at.y), at.z],
+					...(at.gets === undefined ? {} : { gets: at.gets }),
+				});
 			}
 		}
 		for (const p of playsIn(game, c.tl)?.get(c.tr.pid) ?? []) {
@@ -958,6 +1001,7 @@ const begun = (
 					...(at.both ? { both: true as const } : {}),
 					// (Out from him in feet of a typical man's already: see plays.ts.)
 					at: [X(at.x) + at.dx, Y(at.y) + at.dy, at.z],
+					...(at.gets === undefined ? {} : { gets: at.gets }),
 				});
 			}
 		}

@@ -9,8 +9,10 @@ import { CAUGHT, THROWN } from "./handsFilm.ts";
 // thrown that way (over his head, on the bounce). What his arms do before and after it
 // is his own.
 
+// (Or he takes in a ball nobody threw him, off the rim or loose in the air: up for it,
+// both his hands where it is then.)
 export type Play = {
-	kind: "catch" | "throw";
+	kind: "catch" | "throw" | "board";
 	t: number;
 	// What the game's own man does there, if anything, and whom the ball goes to or
 	// comes from, and when it is there.
@@ -56,13 +58,29 @@ export const playsOf = (tl: CourtTimeline): Plays => {
 		}
 	};
 	for (const [k, s] of tl.ball.entries()) {
-		if (
-			s.kind !== "fly" ||
-			s.dead ||
-			s.by !== undefined ||
-			!("pid" in s.from) ||
-			!("pid" in s.to)
-		) {
+		if (s.kind !== "fly" || s.dead || s.by !== undefined || !("pid" in s.to)) {
+			continue;
+		}
+		if (!("pid" in s.from)) {
+			const next = tl.ball[k + 1];
+			const act = actAt(tl.tracks.get(s.to.pid), s.t1, /^(board|catch)/);
+			if (
+				act &&
+				next?.kind === "hold" &&
+				next.pid === s.to.pid &&
+				next.style === "hold" &&
+				!next.dead &&
+				next.t0 - s.t1 < 1
+			) {
+				add(s.to.pid, {
+					kind: "board",
+					t: s.t1,
+					act,
+					other: s.to.pid,
+					there: s.t0,
+					...dribbles(s.to.pid, k + 1, 1),
+				});
+			}
 			continue;
 		}
 		const from = s.from.pid;
@@ -115,7 +133,7 @@ export const playsOf = (tl: CourtTimeline): Plays => {
 const timesOf = (plays: readonly Play[] | undefined, kind: Play["kind"]) =>
 	new Set(plays?.filter((p) => p.kind === kind).map((p) => p.t));
 export const catchesOf = (plays: readonly Play[] | undefined) =>
-	timesOf(plays, "catch");
+	new Set([...timesOf(plays, "catch"), ...timesOf(plays, "board")]);
 export const throwsOf = (plays: readonly Play[] | undefined) =>
 	timesOf(plays, "throw");
 
@@ -130,6 +148,8 @@ export type Place = {
 	z: number;
 	left: boolean;
 	both: boolean;
+	// (How high he has to get to it, if it is up in the air: see mover.ts Reach.)
+	gets?: number;
 };
 export const oneHanded = (p: Place): boolean => !p.both;
 const ROW = 6;
