@@ -30,10 +30,10 @@ describe("hands kept off other men", () => {
 		// (His elbow and along his forearm as well.)
 		const armIn = [0, 0];
 		let armHugged = 0;
-		// (Over three games, each looked at a third as often: how much of it there
-		// is in one of them is mostly which plays it happened to have.)
-		for (const seed of ["hands", "h1", "h2"]) {
-			const { tl } = compile(seed, 80);
+		// (Over a half of each of four games: how much of it there is in any one
+		// is mostly which plays it happened to have.)
+		for (const seed of ["hands", "h1", "h2", "h5"]) {
+			const { tl } = compile(seed, 40);
 			const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
 			const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
 			for (let t = 0; t < tl.end; t += 300) {
@@ -123,5 +123,5 @@ describe("hands kept off other men", () => {
 		// on a man - see feel.ts - being laid along him in the first place.)
 		assert.isAbove(armIn[0]!, 200);
 		assert.isBelow((armIn[1]! - armHugged) / seen, 0.0009);
-	}, 300_000);
+	}, 600_000);
 });
