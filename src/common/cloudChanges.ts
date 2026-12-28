@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2425,
+		date: "2026-12-28",
+		text: "Notifications don't spoil the game you're watching live anymore. How your week went, the day's scores and other news of that game wait until it's over, on your phone too when you're watching on a computer.",
+	},
+	{
 		n: 2424,
 		date: "2026-12-28",
 		text: "Blocks in 3D games look like real blocks: the man who gets it comes in the way NBA shot blockers do, goes up in front of the shooter or beside him with one hand on the ball as it leaves his hand, and jumps only as high as it takes. Before, he often flew by and blocked it from behind the shooter's back.",
