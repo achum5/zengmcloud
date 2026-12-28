@@ -27,18 +27,23 @@ import {
 	applyPatch,
 	applyPaths,
 	deepEqual,
+	diffPaths,
 	type FieldPath,
 	PatchMismatchError,
+	patchOf,
 	type PatchSet,
 	undoOf,
 } from "../fieldPaths.ts";
+import { mergeRows } from "../mergeRows.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
 import type { ChangesetEntry } from "../types.ts";
 import {
 	inRoomAfter,
+	knowsBefore,
 	recordKey,
 	type RoomRows,
 	roomRowsOf,
+	rowBefore,
 	turnedDownMoves,
 	turnsOf,
 	type TurnedDown,
@@ -110,10 +115,12 @@ const hasOfferBoard = (...changes: Change[]) =>
 //   games a sim wrote to the same player. A timeline advance, or an edit with
 //   no fields, lands whole, as it always has.
 // - A record this device has its OWN change to, still waiting to publish,
-//   keeps that change on top, as it publishes after what arrived. An edit's
-//   fields, or a sim's patch, are laid over it (and the waiting copy becomes
-//   that); a whole record of ours takes the arriving fields into it and stays,
-//   or stays as it is when what arrived is whole too.
+//   keeps that change on top, as it publishes after what arrived. Where what it
+//   was made from is known (moves.ts knowsBefore), what both did is put together
+//   (mergeRows.ts). Else an edit's fields, or a sim's patch, are laid over it
+//   (and the waiting copy becomes that); a whole record of ours takes the
+//   arriving fields into it and stays, or stays as it is when what arrived is
+//   whole too.
 //   Either way this device shows what it is about to publish, and what it
 //   publishes carries both. (A sim's patch used to be dropped here and the
 //   record sent whole, as it was before what arrived: two league mates playing
@@ -137,6 +144,16 @@ const resolveWrites = async (
 		const ownChanges = ours.get(k) ?? [];
 		// What a move or a sim of ours has under it from here on (moves.ts).
 		const madeFrom = (entry: PendingEntry, own: Change, row: unknown) => {
+			if (entry.was && Object.hasOwn(entry.was, k)) {
+				const patch =
+					row && own.type === "put" ? patchOf(row, own.value) : undefined;
+				if (patch) {
+					entry.was[k] = undoOf(row, patch);
+				} else {
+					delete entry.was[k];
+				}
+				rewritten.add(entry);
+			}
 			if (entry.undo && Object.hasOwn(entry.undo, k)) {
 				if (row && own.type === "put" && own.patch) {
 					entry.undo[k] = undoOf(row, own.patch);
@@ -205,7 +222,27 @@ const resolveWrites = async (
 				goWhole(entry, own);
 			}
 			let merged: any;
-			if (own.paths) {
+			const base = knowsBefore(entry, k) ? rowBefore(entry, k, own) : undefined;
+			if (
+				base &&
+				under &&
+				!misfits.has(k) &&
+				!boardsApart &&
+				!hasOfferBoard(change, own)
+			) {
+				// What ours was made from is known: what we both did to it.
+				merged = mergeRows(String(change.store), base, own.value, under);
+				const kind = own.patch ? "patch" : own.paths ? "paths" : undefined;
+				if (kind) {
+					// (Made against what the room has now.)
+					const made =
+						kind === "patch"
+							? patchOf(under, merged)
+							: diffPaths(under, merged);
+					delete own[kind];
+					Object.assign(own, made && { [kind]: made });
+				}
+			} else if (own.paths) {
 				merged = applyPaths(next, own.value, own.paths);
 			} else if (own.patch) {
 				try {
@@ -233,13 +270,13 @@ const resolveWrites = async (
 				// everybody else's, for good.)
 				merged = structuredClone(own.value);
 			}
-			madeFrom(entry, own, under);
 			if (!deepEqual(merged, own.value)) {
 				// (Its own copy: what lands goes in the cache, where it can be
 				// edited in place before the waiting one is stored.)
 				own.value = structuredClone(merged);
 				rewritten.add(entry);
 			}
+			madeFrom(entry, own, under);
 			next = merged;
 		}
 

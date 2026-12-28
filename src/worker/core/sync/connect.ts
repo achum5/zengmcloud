@@ -648,7 +648,7 @@ const LIVE_BROADCAST_LEASE_MS = 12_000;
 
 // Time this device spent parked in the background is not time the
 // broadcaster was silent - see QUIET_WATCH_MS.
-const wakeClock = createWakeClock(HEALTH_TICK_MS);
+const wakeClock = createWakeClock(HEALTH_TICK_MS, roomNow);
 
 // The subscription every device keeps on the broadcast meta doc.
 let liveBroadcastUnsub: (() => void) | undefined;
@@ -731,7 +731,7 @@ let followedBroadcast:
 const followIsOver = (f: NonNullable<typeof followedBroadcast>) =>
 	f.clock === undefined &&
 	followGivenUp({
-		now: Date.now(),
+		now: roomNow(),
 		expiresAt: f.expiresAt,
 		heardAt: f.heardAt,
 		wokeAt: wakeClock.wokeAt(),
@@ -866,10 +866,10 @@ const liveResultWait = createLiveResultWait({
 	worthWaiting: (gid, liveAt) => {
 		const game = roomLiveGames.get(gid);
 		if (game) {
-			return !game.gameOver && game.expiresAt >= Date.now();
+			return !game.gameOver && game.expiresAt >= roomNow();
 		}
 		// (Its broadcast came and went: nothing left to wait for.)
-		return !endedLiveGids.has(gid) && Date.now() - liveAt < BROADCAST_LEAD_MS;
+		return !endedLiveGids.has(gid) && roomNow() - liveAt < BROADCAST_LEAD_MS;
 	},
 	log: syncDebugLog,
 });
@@ -900,7 +900,7 @@ setLiveSpoilerProvider(() => {
 		watching.add(gid);
 	}
 	const room = new Set<number>();
-	const now = Date.now();
+	const now = roomNow();
 	const wokeAt = wakeClock.wokeAt();
 	for (const game of roomLiveGames.values()) {
 		if (roomGameLive(game, now, wokeAt)) {
@@ -985,7 +985,7 @@ export const recheckLiveSpoilers = (force = false) => {
 // (Any game still on in the room: the regular season's last one too, whose
 // tip-off ended the regular season.)
 setPhasePaintHold(() => {
-	const now = Date.now();
+	const now = roomNow();
 	const wokeAt = wakeClock.wokeAt();
 	for (const game of roomLiveGames.values()) {
 		if (roomGameLive(game, now, wokeAt)) {
@@ -1134,9 +1134,9 @@ const endedLiveGids = new Set<number>();
 // createRoomLiveCheck).
 const HEARING_ROOM_MS = 30_000;
 const roomLiveCheck = createRoomLiveCheck(
-	(now) =>
+	() =>
 		currentTransport !== undefined &&
-		now - currentTransport.getLastContactAt() < HEARING_ROOM_MS,
+		Date.now() - currentTransport.getLastContactAt() < HEARING_ROOM_MS,
 	(game) => {
 		syncDebugLog("live:room-game-given-up", { gid: game.gid });
 	},
@@ -1264,7 +1264,7 @@ export const startLiveBroadcast = async (gid: number, playByPlay: any[]) => {
 		});
 		const chunkCount = await transport.publishLiveGameData(gid, serialized);
 
-		const startedAt = Date.now();
+		const startedAt = roomNow();
 		const byName = engine.localName;
 		const tids: [number, number] | undefined =
 			typeof boxScore.teams?.[0]?.tid === "number" &&
@@ -1294,7 +1294,7 @@ export const startLiveBroadcast = async (gid: number, playByPlay: any[]) => {
 		await beginLiveChat(gid, startedAt, true);
 
 		// Payload is written; now the meta doc says active so followers react.
-		const expiresAt = Date.now() + LIVE_BROADCAST_LEASE_MS;
+		const expiresAt = roomNow() + LIVE_BROADCAST_LEASE_MS;
 		await transport.publishLiveGame(gid, {
 			...liveGameIdentity(broadcast),
 			cursor: 0,
@@ -1357,16 +1357,16 @@ const resumeLiveBroadcast = async (transport: FirebaseTransport) => {
 	if (!broadcast || !transport.publishLiveGame) {
 		return;
 	}
-	if (!broadcastStillLiveAfterReconnect(broadcast.liveUntil, Date.now())) {
+	if (!broadcastStillLiveAfterReconnect(broadcast.liveUntil, roomNow())) {
 		syncDebugLog("live:broadcast-over-after-reconnect", {
 			gid: broadcast.gid,
-			quietMs: Date.now() - broadcast.liveUntil,
+			quietMs: roomNow() - broadcast.liveUntil,
 		});
 		await endLiveBroadcast();
 		return;
 	}
 	syncDebugLog("live:broadcast-kept-across-reconnect", { gid: broadcast.gid });
-	const expiresAt = Date.now() + LIVE_BROADCAST_LEASE_MS;
+	const expiresAt = roomNow() + LIVE_BROADCAST_LEASE_MS;
 	try {
 		await transport.publishLiveGame(broadcast.gid, {
 			...liveGameIdentity(broadcast),
@@ -1395,6 +1395,7 @@ const sweepLiveGames = createLiveGameSweep({
 		recheckLiveSpoilers();
 	},
 	log: syncDebugLog,
+	now: roomNow,
 });
 
 // Heartbeat the broadcaster's playback position to the room. Called from the
@@ -1417,7 +1418,7 @@ export const updateLiveBroadcast = async (update: LiveBeat) => {
 	const broadcast = activeBroadcast;
 	if (broadcast) {
 		// (The page is still playing it, connection or not.)
-		broadcast.beatAt = Date.now();
+		broadcast.beatAt = roomNow();
 	}
 	if (!transport || !broadcast || !transport.publishLiveGame) {
 		return;
@@ -1444,7 +1445,7 @@ export const updateLiveBroadcast = async (update: LiveBeat) => {
 		if (activeBroadcast !== broadcast || currentTransport !== transport) {
 			return;
 		}
-		const expiresAt = Date.now() + LIVE_BROADCAST_LEASE_MS;
+		const expiresAt = roomNow() + LIVE_BROADCAST_LEASE_MS;
 		try {
 			await transport.publishLiveGame(broadcast.gid, {
 				active: true,
@@ -1518,7 +1519,7 @@ const followBroadcast = async (
 		startedAt: meta.startedAt,
 		gid: meta.gid,
 		expiresAt: meta.expiresAt,
-		heardAt: Date.now(),
+		heardAt: roomNow(),
 	};
 	followedBroadcast = follow;
 	noteAnswered(meta.startedAt);
@@ -1634,7 +1635,7 @@ const offerBroadcast = (
 		startedAt: meta.startedAt,
 		gid: meta.gid,
 		expiresAt: meta.expiresAt,
-		heardAt: Date.now(),
+		heardAt: roomNow(),
 		offered: true,
 	};
 	noteAnswered(meta.startedAt);
@@ -1708,7 +1709,7 @@ const declineOffer = (offered: NonNullable<typeof followedBroadcast>) => {
 		meta.active &&
 		meta.startedAt === offered.startedAt &&
 		!meta.gameOver &&
-		meta.expiresAt > Date.now()
+		meta.expiresAt > roomNow()
 	) {
 		setWatchablePill(meta);
 	}
@@ -1737,7 +1738,7 @@ export const answerLiveOffer = async (watch: boolean) => {
 		meta !== undefined &&
 		meta.active &&
 		meta.startedAt === offered.startedAt &&
-		meta.expiresAt > Date.now();
+		meta.expiresAt > roomNow();
 	const payload =
 		followedBroadcastPayload?.startedAt === offered.startedAt
 			? followedBroadcastPayload
@@ -1823,7 +1824,7 @@ const handleLiveBroadcastMeta = async (
 	if (
 		meta &&
 		meta.active &&
-		meta.expiresAt < Date.now() &&
+		meta.expiresAt < roomNow() &&
 		followedBroadcast?.startedAt === meta.startedAt &&
 		!followIsOver(followedBroadcast)
 	) {
@@ -1834,7 +1835,7 @@ const handleLiveBroadcastMeta = async (
 	// follow we had, and unfreeze the header score ticker (liveGameInProgress) it
 	// was watching under. Clear the freeze even if followedBroadcast is already
 	// gone (a bailed follow attempt) so the banner can never get stranded on.
-	if (!meta || !meta.active || meta.expiresAt < Date.now()) {
+	if (!meta || !meta.active || meta.expiresAt < roomNow()) {
 		roomBroadcastMeta = undefined;
 		setWatchablePill(undefined);
 		// (Nothing live left to show a result held for it.)
@@ -1845,7 +1846,7 @@ const handleLiveBroadcastMeta = async (
 
 	roomBroadcastMeta = meta;
 	if (followedBroadcast?.startedAt === meta.startedAt) {
-		followedBroadcast.heardAt = Date.now();
+		followedBroadcast.heardAt = roomNow();
 	}
 	// (Moved on to another game: one held for the last has no broadcast now.)
 	liveResultWait.dropUnwatchable();
@@ -1950,7 +1951,7 @@ const handleLiveGames = async (
 				[...next.values()],
 				followedBroadcast,
 				answeredBroadcasts,
-				Date.now(),
+				roomNow(),
 			);
 	if (!inClockGame && (focus !== lastHandledFocus || focus === undefined)) {
 		const was = lastHandledFocus;
@@ -1990,7 +1991,7 @@ const withFacts = (game: MpLiveGame): MpLiveGame => {
 		: game;
 };
 const pushLiveGames = () => {
-	const now = Date.now();
+	const now = roomNow();
 	const wokeAt = wakeClock.wokeAt();
 	const f = followedBroadcast;
 	const watchingNow = f !== undefined && !f.offered && !f.over && !f.left;
@@ -2082,7 +2083,7 @@ const liveDayHold = (): (LiveHold & { label: string }) | undefined => {
 	// (Only ever a hold on what is shown: on any trouble here the league goes
 	// on rather than wait on nothing.)
 	try {
-		const now = Date.now();
+		const now = roomNow();
 		const wokeAt = wakeClock.wokeAt();
 		const inPlayoffs = g.get("phase") === PHASE.PLAYOFFS;
 		const inRoom = [...roomLiveGames.values()].filter((game) =>
@@ -2147,7 +2148,7 @@ export const leaveLiveBroadcast = (gid?: number) => {
 		roomBroadcastMeta &&
 		roomBroadcastMeta.active &&
 		!roomBroadcastMeta.gameOver &&
-		roomBroadcastMeta.expiresAt > Date.now()
+		roomBroadcastMeta.expiresAt > roomNow()
 	) {
 		setWatchablePill(roomBroadcastMeta);
 	}
@@ -2176,7 +2177,7 @@ const stepOutForOwnSim = () => {
 		roomBroadcastMeta &&
 		roomBroadcastMeta.active &&
 		!roomBroadcastMeta.gameOver &&
-		roomBroadcastMeta.expiresAt > Date.now()
+		roomBroadcastMeta.expiresAt > roomNow()
 	) {
 		setWatchablePill(roomBroadcastMeta);
 	}
@@ -2218,7 +2219,7 @@ export const mateLiveCallFor = (
 	gid: unknown,
 ): { action: "join" | "refuse"; byName: string } | undefined => {
 	const meta = typeof gid === "number" ? roomLiveGames.get(gid) : undefined;
-	const action = mateLiveCall(name, gid, meta, Date.now());
+	const action = mateLiveCall(name, gid, meta, roomNow());
 	if (action && meta) {
 		return { action, byName: meta.byName };
 	}
@@ -2403,7 +2404,7 @@ const watchClockGame = async (
 			startedAt,
 			gid,
 			expiresAt: game.endsAt,
-			heardAt: Date.now(),
+			heardAt: roomNow(),
 			clock: watch,
 		};
 		if (!(await openFollowedGame(payload))) {
@@ -2552,7 +2553,7 @@ export const watchLiveBroadcast = async (
 		return watchClockGame(onClock, quiet);
 	}
 	const meta = gid === undefined ? roomBroadcastMeta : roomLiveGames.get(gid);
-	if (!transport || !meta || !meta.active || meta.expiresAt < Date.now()) {
+	if (!transport || !meta || !meta.active || meta.expiresAt < roomNow()) {
 		return false;
 	}
 	// Playing a game live here: going to another one would walk out of it, and
@@ -2599,7 +2600,7 @@ export const watchLiveBroadcast = async (
 // Called from the health tick.
 const checkLiveBroadcastLease = () => {
 	// A crashed opt-in broadcaster leaves the pill up with nothing behind it.
-	if (roomBroadcastMeta && Date.now() > roomBroadcastMeta.expiresAt) {
+	if (roomBroadcastMeta && roomNow() > roomBroadcastMeta.expiresAt) {
 		roomBroadcastMeta = undefined;
 		setWatchablePill(undefined);
 	}
@@ -2611,7 +2612,7 @@ const checkLiveBroadcastLease = () => {
 	) {
 		syncDebugLog("live:follow-lease-over", {
 			gid: followedBroadcast.gid,
-			quietMs: Date.now() - followedBroadcast.heardAt,
+			quietMs: roomNow() - followedBroadcast.heardAt,
 		});
 		withdrawOffer();
 		followedBroadcast = undefined;
@@ -2732,7 +2733,7 @@ export const publishLotteryRevealState = async (update: {
 		await transport.publishLotteryReveal({
 			...update,
 			byName: engine.localName,
-			expiresAt: Date.now() + LOTTERY_REVEAL_LEASE_MS,
+			expiresAt: roomNow() + LOTTERY_REVEAL_LEASE_MS,
 		});
 	} catch (error) {
 		console.error("publishLotteryRevealState failed", error);
@@ -2753,7 +2754,7 @@ const handleLotteryRevealMeta = (
 		return;
 	}
 
-	const now = meta?.every ? roomNow() : Date.now();
+	const now = roomNow();
 	if (!meta || !meta.active || meta.expiresAt < now) {
 		if (followedLotteryReveal) {
 			followedLotteryReveal = undefined;
@@ -2761,8 +2762,6 @@ const handleLotteryRevealMeta = (
 		}
 		return;
 	}
-
-	const expiresAt = meta.expiresAt + Date.now() - now;
 
 	// A new reveal: navigate this device to the lottery page so everyone
 	// watches the picks flip together.
@@ -2772,11 +2771,11 @@ const handleLotteryRevealMeta = (
 	) {
 		followedLotteryReveal = {
 			startedAt: meta.startedAt,
-			expiresAt,
+			expiresAt: meta.expiresAt,
 		};
 		void toUI("realtimeUpdate", [[], helpers.leagueUrl(["draft_lottery"])]);
 	} else {
-		followedLotteryReveal.expiresAt = expiresAt;
+		followedLotteryReveal.expiresAt = meta.expiresAt;
 	}
 
 	void toUI("updateLocal", [
@@ -2803,7 +2802,7 @@ const handleLotteryRevealMeta = (
 // Time out a reveal whose broadcaster vanished, so viewers fall back to the
 // synced final result instead of staring at a frozen board. Health tick.
 const checkLotteryRevealLease = () => {
-	if (followedLotteryReveal && Date.now() > followedLotteryReveal.expiresAt) {
+	if (followedLotteryReveal && roomNow() > followedLotteryReveal.expiresAt) {
 		followedLotteryReveal = undefined;
 		void toUI("updateLocal", [{ mpLotteryReveal: undefined }]);
 	}
@@ -3839,6 +3838,8 @@ const doConnectSharedLeague = async ({
 			});
 			transaction.objectStore("gameAttributes").delete("syncV2ReplayThrough");
 			await transaction.done;
+			// (Nor was anything waiting to go up made in this copy of it.)
+			await outbox.clear(trimmed);
 			syncDebugLog("connect:v2-room-binding-reset", {
 				previous: boundRoom,
 				code: trimmed,

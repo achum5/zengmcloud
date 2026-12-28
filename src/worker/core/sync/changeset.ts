@@ -1,3 +1,4 @@
+import { roomNow } from "../../../common/roomClock.ts";
 import {
 	applyPatch,
 	diffPaths,
@@ -6,6 +7,7 @@ import {
 	type FieldPath,
 	type PatchSet,
 	undoOf,
+	valueAt,
 } from "./fieldPaths.ts";
 import type { LeagueUrlParts } from "../../../ui/router/types.ts";
 import { idb } from "../../db/index.ts";
@@ -139,6 +141,9 @@ export type CapturedChangeset = Changeset & {
 	before?: Record<string, unknown>;
 	undo?: Record<string, PatchSet[]>;
 	lost?: string;
+	// Of an edit that isn't either: the records in which it changed a list or
+	// something in one, and what takes those fields back (mergeRows.ts).
+	was?: Record<string, PatchSet[]>;
 };
 
 // Broad set of UI refresh signals - applying a remote changeset can touch
@@ -680,12 +685,22 @@ export const captureChangeset = async (): Promise<CapturedChangeset> => {
 	}
 };
 
+// Whether a field an edit changed is a list, or an item of one, or of what is
+// kept by somebody's number.
+const inAList = (base: unknown, value: unknown, path: FieldPath) =>
+	path.some((k) => typeof k === "number") ||
+	[base, value].some((row) => {
+		const field = valueAt(row, path);
+		return typeof field === "object" && field !== null;
+	});
+
 const captureTaken = async (
 	pending: ReturnType<typeof changeTracker.drain>,
 ): Promise<CapturedChangeset> => {
 	const changes: SyncChange[] = [];
 	// Of a sim's records that go up as a patch: the way back.
 	const undo: Record<string, PatchSet[]> = {};
+	const was: Record<string, PatchSet[]> = {};
 
 	for (const waiting of pending) {
 		const { store, id, type, value: deletedRow } = waiting;
@@ -761,7 +776,17 @@ const captureTaken = async (
 			// write (an ordinary edit's window only - see changeTracker's
 			// recordBases).
 			const base = waiting.base;
-			const paths = base === undefined ? undefined : diffPaths(base, value);
+			let paths = base === undefined ? undefined : diffPaths(base, value);
+			if (paths?.some((path) => inAList(base, value, path))) {
+				was[recordKey(typedStore, id)] = undoOf(
+					base,
+					patchOf(base, value) ?? [],
+				);
+			}
+			// (A setting is one thing.)
+			if (typedStore === "gameAttributes") {
+				paths = undefined;
+			}
 			// Or what a sim changed, against the record before the sim's first
 			// write, to go up as a patch.
 			const simBase =
@@ -812,7 +837,7 @@ const captureTaken = async (
 		}
 	}
 	if (!bySim && !isMove(changes, before)) {
-		return { changes };
+		return Object.keys(was).length > 0 ? { changes, was } : { changes };
 	}
 	if (unknown.length > 0) {
 		syncDebugLog("v2:captured-without-before", {
@@ -1496,7 +1521,7 @@ export const noticeLiveResults = async (changeset: Changeset) => {
 		if (typeof gid !== "number" || typeof liveAt !== "number") {
 			continue;
 		}
-		if (Date.now() - liveAt > LIVE_RESULT_FRESH_MS) {
+		if (roomNow() - liveAt > LIVE_RESULT_FRESH_MS) {
 			continue;
 		}
 		const carriesResult = changeset.changes.some(

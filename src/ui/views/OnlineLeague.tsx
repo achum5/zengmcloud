@@ -7,6 +7,11 @@ import { CopyableText } from "../components/CopyableText.tsx";
 import { DiscordWebhook } from "../components/DiscordWebhook.tsx";
 import { GmAlertsForm } from "../components/GmAlertsForm.tsx";
 import { HelpPopover } from "../components/HelpPopover.tsx";
+import {
+	CopyIsNewer,
+	LOOK_AGAIN_MS,
+	WaitingForCopy,
+} from "../components/LeagueCopy.tsx";
 import { LeaguePeople } from "../components/LeaguePeople.tsx";
 import { Rewind } from "../components/LeagueSaves.tsx";
 import { LeagueLinkHelp } from "../components/MultiplayerHelp.tsx";
@@ -314,42 +319,86 @@ const Simming = () => {
 // it takes the league's copy again, and goes on from there.
 const GetAgain = ({ lid }: { lid: number }) => {
 	const { mpDownloading } = useLocal(["mpDownloading"]);
-	const [failed, setFailed] = useState(false);
+	const [state, setState] = useState<{
+		step: "looking" | "waiting" | "newer" | "downloading" | "failed";
+	}>({ step: "looking" });
 
 	const get = async () => {
 		const stored = getStoredSync(lid);
 		if (!stored) {
 			return;
 		}
-		setFailed(false);
+		const link = { code: stored.code, config: stored.firebaseConfig };
+		const waiting = state.step === "waiting";
 		try {
-			const now = await toWorker("main", "getLeagueAgain", {
-				code: stored.code,
-				config: stored.firebaseConfig,
+			const door = await toWorker("main", "lookInLeague", {
+				...link,
+				ask: !waiting,
 			});
+			if (!door) {
+				throw new Error("League not found.");
+			}
+			if (door.download !== "yes") {
+				setState({ step: door.download === "newer" ? "newer" : "waiting" });
+				return;
+			}
+		} catch (error) {
+			if (waiting) {
+				setState({ step: "waiting" });
+			} else {
+				sayFailed(error);
+			}
+			return;
+		}
+		setState({ step: "downloading" });
+		try {
+			const now = await toWorker("main", "getLeagueAgain", link);
 			setStoredSync(now, { ...stored, pendingJoin: true });
 			clearStoredSync(lid);
 			await realtimeUpdate([], `/l/${now}`, { otherLeague: true });
 			await toWorker("main", "removeLeague", lid);
 		} catch (error) {
-			setFailed(true);
-			showNotification({
-				type: "error",
-				text: `Couldn't get the league: ${error.message}`,
-			});
+			sayFailed(error);
 		}
 	};
+	const sayFailed = (error: Error) => {
+		setState({ step: "failed" });
+		showNotification({
+			type: "error",
+			text: `Couldn't get the league: ${error.message}`,
+		});
+	};
 
-	const getAtOnce = useEffectEvent(get);
+	const getNow = useEffectEvent(get);
 	useEffect(() => {
-		void getAtOnce();
+		void getNow();
 	}, []);
+	useEffect(() => {
+		if (state.step !== "waiting") {
+			return;
+		}
+		const timer = setTimeout(() => {
+			void getNow();
+		}, LOOK_AGAIN_MS);
+		return () => {
+			clearTimeout(timer);
+		};
+	}, [state]);
 
-	return failed ? (
-		<button type="button" className="btn btn-primary" onClick={get}>
-			Try again
-		</button>
-	) : (
+	if (state.step === "failed") {
+		return (
+			<button type="button" className="btn btn-primary" onClick={get}>
+				Try again
+			</button>
+		);
+	}
+	if (state.step === "waiting") {
+		return <WaitingForCopy />;
+	}
+	if (state.step === "newer") {
+		return <CopyIsNewer />;
+	}
+	return (
 		<ProgressBarText
 			text="Downloading league..."
 			percent={Math.round(100 * (mpDownloading ?? 0))}

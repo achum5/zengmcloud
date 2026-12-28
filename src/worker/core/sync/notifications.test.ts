@@ -143,6 +143,62 @@ describe("buildNotifications", () => {
 		},
 	});
 
+	// (Told from the day the room has, not as this device played it: a day can
+	// lose to another device's, with other rolls.)
+	test("a free agency day tells what came of the boards", async () => {
+		const player = { pid: 7, name: "Al Best", round: 1, exp: 2028 };
+		const range = { mood: 0, abbrev: "ATL" };
+		const news = await buildNotifications(
+			"playMenu.day",
+			{
+				changes: [
+					{
+						store: "faDayResults",
+						id: "2026-12",
+						type: "put",
+						value: {
+							key: "2026-12",
+							season: 2026,
+							daysLeft: 12,
+							at: 1,
+							items: [
+								{
+									...player,
+									type: "contest",
+									teams: [
+										{ ...range, tid: 0, lo: 1, hi: 60, oddsPct: 60 },
+										{ ...range, tid: 1, lo: 61, hi: 100, oddsPct: 40 },
+									],
+									roll: 70,
+									winnerTid: 1,
+									amount: 5000,
+								},
+								{
+									...player,
+									type: "unopposed",
+									pid: 8,
+									name: "Bo Next",
+									tid: 0,
+									abbrev: "ATL",
+									amount: 1500,
+								},
+							],
+						},
+					},
+				],
+			} as Changeset,
+			opts,
+		);
+		assert.deepStrictEqual(
+			news.map(({ title, targetTids }) => [title, targetTids]),
+			[
+				["You lost Al Best", [0]],
+				["You won Al Best", [1]],
+				["You signed Bo Next", [0]],
+			],
+		);
+	});
+
 	test("host sim (multi-game) → per-team header + detailed blocks, targeted", async () => {
 		const notifs = await buildNotifications(
 			"playMenu.week",

@@ -277,14 +277,17 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 			if (
 				!syncEngine.isCaughtUp() &&
 				!(await waitForCatchUp(syncEngine, {
-					current: () => getSyncEngine() === syncEngine,
+					current: () =>
+						getSyncEngine() === syncEngine && !syncEngine.isTooFarBehind(),
 				}))
 			) {
 				syncDebugLog("api:guard-refused", { type, name, step: "caught-up" });
 				showRefusal(
 					{
 						type: "error",
-						text: `Still catching up to the cloud, so this wasn't done. Try again in a moment.`,
+						text: syncEngine.isTooFarBehind()
+							? "This device was away for too long to catch up, so this wasn't done. Go to Tools > Multiplayer to get the league again."
+							: "Still catching up to the cloud, so this wasn't done. Try again in a moment.",
 						persistent: true,
 					},
 					conditions,

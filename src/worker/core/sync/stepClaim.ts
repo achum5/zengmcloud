@@ -1,3 +1,4 @@
+import { getRoomClockOffset } from "../../../common/roomClock.ts";
 import type { AdvanceClaimDoc } from "./advanceClaimPolicy.ts";
 import { claimBeatWatch } from "./claimBeat.ts";
 
@@ -82,6 +83,7 @@ export const runningClaim = (
 		quiet = false,
 	}: {
 		clientId: string;
+		// By the room's clock, as the claim is.
 		now: number;
 		leaseMs: number;
 		position?: ReadyPosition;
@@ -147,7 +149,7 @@ export const foreignStepClaim = (
 ): AdvanceClaimDoc | undefined =>
 	runningClaim(claim, {
 		clientId,
-		now,
+		now: now + getRoomClockOffset(),
 		leaseMs,
 		position:
 			trustPosition &&

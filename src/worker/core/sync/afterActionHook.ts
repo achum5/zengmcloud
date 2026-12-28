@@ -1,5 +1,6 @@
 import { changeTracker } from "../../db/changeTracker.ts";
 import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
+import { beginEdit } from "./editTurns.ts";
 
 // A dependency-free indirection so the game engine can trigger a cloud-sync
 // publish WITHOUT statically importing the sync layer (which would create an
@@ -98,20 +99,37 @@ export const asOneSim = async (
 	await runAfterActionHook(type, name);
 };
 
-// What a run has made so far, in line for the room - not waiting for it to get
-// there - so that it can be saved (Cache.savesWait). Under the run's own label,
-// which afterAction knows.
-export const queueSoFar = () =>
+// What has to be put right before a sim, as a change of its own: in line for the
+// room ahead of the sim (not waiting for it to get there), and taken back alone
+// if somebody else was first. As a part of the sim it took all of it back.
+export const beforeSim = async (
+	[type, name]: [string, string],
+	change: () => Promise<unknown>,
+) => {
+	const turn = await beginEdit();
+	try {
+		await changeTracker.runCaptured(change);
+		if (turn.done()) {
+			await inLine(type, name, { silent: true });
+		}
+	} finally {
+		turn.end();
+	}
+};
+
+const inLine = (type: string, name: string, options: AfterActionOptions) =>
 	new Promise<void>((resolve) => {
-		void runAfterActionHook("main", "queueSoFar", {
-			goesOn: true,
-			onQueued: resolve,
-		})
+		void runAfterActionHook(type, name, { ...options, onQueued: resolve })
 			.catch(() => undefined)
 			.then(() => {
 				resolve();
 			});
 	});
+
+// What a run has made so far, in line for the room - not waiting for it to get
+// there - so that it can be saved (Cache.savesWait). Under the run's own label,
+// which afterAction knows.
+export const queueSoFar = () => inLine("main", "queueSoFar", { goesOn: true });
 
 // While a SINGLE-game sim (a live sim, or "Sim one game") is in flight, its game
 // result must never trigger a phone push - only a full day/week/month sim does.

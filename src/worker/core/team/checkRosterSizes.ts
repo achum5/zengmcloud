@@ -184,13 +184,15 @@ const fillTo = (userTeamAndActive: boolean) =>
 			)
 		: g.get("minRosterSize");
 
-// At the college level (collegeLevel), the same check runs on the schools
-// playing a college day's games (`schoolTids`), as BBGM runs it on the teams
-// before a pro day's: "user" for the schools someone coaches, "other" for the
-// rest. Only the league differs (collegeLevel/rosterLimits.ts).
+// `only`: just these teams, the ones in the games about to be played, rather
+// than all of the league's before a whole day. At the college level
+// (collegeLevel) those are schools: "user" for the ones someone coaches,
+// "other" for the rest. Only the limits differ (collegeLevel/rosterLimits.ts).
+//
+// `sort` false: only how many players there are, not their order.
 const checkRosterSizes = async (
 	userOrOther: "user" | "other",
-	schoolTids?: readonly number[],
+	{ only, sort = true }: { only?: readonly number[]; sort?: boolean } = {},
 ): Promise<string | undefined> => {
 	const minFreeAgents: Player[] = [];
 	let userTeamSizeError: string | undefined;
@@ -320,22 +322,26 @@ const checkRosterSizes = async (
 
 		// Auto sort rosters (except player's team)
 		// This will sort all AI rosters before every game. Excessive? It could change some times, but usually it won't
+		if (!sort) {
+			return;
+		}
 		const t = await idb.cache.teams.get(tid);
 		if (!userTeamAndActive || (t && t.keepRosterSorted)) {
 			await rosterAutoSort(tid);
 		}
 	};
 
-	if (schoolTids) {
-		for (const tid of schoolTids) {
-			const userTeamAndActive = coachesSchool(await idb.cache.teams.get(tid));
-			if (
-				(userTeamAndActive && userOrOther === "user") ||
-				(!userTeamAndActive && userOrOther === "other")
-			) {
-				await checkRosterSize(tid, userTeamAndActive);
-			}
+	const schools = only?.filter((tid) => isSchoolTid(tid)) ?? [];
+	for (const tid of schools) {
+		const userTeamAndActive = coachesSchool(await idb.cache.teams.get(tid));
+		if (
+			(userTeamAndActive && userOrOther === "user") ||
+			(!userTeamAndActive && userOrOther === "other")
+		) {
+			await checkRosterSize(tid, userTeamAndActive);
 		}
+	}
+	if (only && schools.length === only.length) {
 		return;
 	}
 
@@ -355,7 +361,7 @@ const checkRosterSizes = async (
 
 	const teams = await idb.cache.teams.getAll();
 	for (const t of teams) {
-		if (t.disabled) {
+		if (t.disabled || (only && !only.includes(t.tid))) {
 			continue;
 		}
 

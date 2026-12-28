@@ -4,6 +4,7 @@ import { resetCache, resetG } from "../../../../test/helpers.ts";
 import { g } from "../../../util/index.ts";
 import { idb } from "../../../db/index.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
+import { setRoomClockOffset } from "../../../../common/roomClock.ts";
 import {
 	decompressSerialized,
 	deserializeChangeset,
@@ -615,6 +616,7 @@ describe("SyncEngineV2", () => {
 			players.map((p: any) => p.pid),
 			[1],
 		);
+		engine.stop();
 	});
 
 	test("a device far behind restores the checkpoint, then walks the tail", async () => {
@@ -2703,6 +2705,61 @@ describe("SyncEngineV2", () => {
 	// THE BUILD GATE (serialize.ts SYNC_FORMAT). A version from a newer
 	// build is not applied, nothing after it is, and the engine stops trying
 	// until the page loads the new build.
+	test("a version the room no longer has: the device says it is too far behind, and stops asking", async () => {
+		const room = new Room();
+		await seedVersions(room, 3);
+		room.deltas.delete(1);
+		(idb as any).league = makeLeagueDb({ players: [] });
+		const transport = new V2Transport("B", room);
+		const fetched = vi.spyOn(transport, "fetchV2Delta");
+		(transport as any).isV2DeltaGone = async (version: number) =>
+			!room.deltas.has(version);
+		const progress: unknown[] = [];
+		const engine = new SyncEngineV2(transport, {
+			onCatchUpProgress: (now) => {
+				progress.push(now);
+			},
+		});
+		const tell = vi.fn();
+		engine.whenTooFarBehind(tell);
+		assert.isFalse(engine.isTooFarBehind());
+		assert.isFalse(await engine.catchUp());
+		assert.isTrue(engine.isTooFarBehind());
+		assert.strictEqual(tell.mock.calls.length, 1);
+		assert.isUndefined(progress.at(-1), "nothing is on its way");
+		// (Told to whoever asks later, too.)
+		engine.whenTooFarBehind(tell);
+		assert.strictEqual(tell.mock.calls.length, 2);
+
+		const times = fetched.mock.calls.length;
+		assert.isFalse(await engine.catchUp());
+		assert.strictEqual(fetched.mock.calls.length, times);
+		assert.strictEqual(await readAppliedVersion(), 0);
+		engine.stop();
+	});
+
+	test("a version that can't be read just now is asked for again", async () => {
+		const room = new Room();
+		await seedVersions(room, 2);
+		(idb as any).league = makeLeagueDb({ players: [] });
+		const transport = new V2Transport("B", room);
+		const realFetch = transport.fetchV2Delta.bind(transport);
+		let whole = false;
+		transport.fetchV2Delta = async (version: number) =>
+			whole || version !== 1 ? realFetch(version) : undefined;
+		(transport as any).isV2DeltaGone = async (version: number) =>
+			!room.deltas.has(version);
+		const engine = new SyncEngineV2(transport);
+		assert.isFalse(await engine.catchUp());
+		assert.isFalse(engine.isTooFarBehind());
+		assert.isDefined((engine as any).catchupRetryTimer, "a try is due");
+		whole = true;
+		(engine as any).lastCatchupFailureAt = 0;
+		assert.isTrue(await engine.catchUp());
+		assert.strictEqual(await readAppliedVersion(), 2);
+		engine.stop();
+	});
+
 	test("a version in a newer format stops the walk for good", async () => {
 		const room = new Room();
 		await seedVersions(room, 3);
@@ -3378,6 +3435,49 @@ describe("SyncEngineV2", () => {
 		assert.strictEqual(engine.getAuthority()?.holderName, "Alex");
 		engine.stop();
 	}, 15000);
+
+	// The mark says till when by the room's clock. Written and read by each
+	// device's own, a phone five minutes ahead saw no sim under way.
+	test("the busy mark holds on a device whose clock is out", async () => {
+		const room = new Room();
+		initRoom(room);
+		const holder = new V2Transport("A", room);
+		const marks: number[] = [];
+		holder.publishBusy = async (until: number) => {
+			marks.push(until);
+		};
+		const simming = new SyncEngineV2(holder);
+		const watching = new SyncEngineV2(new V2Transport("B", room));
+		const out = 5 * 60_000;
+		try {
+			simming.start();
+			watching.start();
+			room.setAuthority({ holderId: "A", holderName: "Alex" });
+
+			setRoomClockOffset(out);
+			simming.beginAdvance();
+			await simming.holdRoomBusy();
+			const [busyUntil] = marks;
+			assert.isAbove(busyUntil!, Date.now() + out);
+
+			setRoomClockOffset(-out);
+			for (const [until, busy] of [
+				[Date.now() - out + 1000, true],
+				[Date.now() - out - 1000, false],
+			] as const) {
+				room.setAuthority({
+					holderId: "A",
+					holderName: "Alex",
+					busyUntil: until,
+				});
+				assert.strictEqual(watching.isRoomBusy(), busy);
+			}
+		} finally {
+			setRoomClockOffset(0);
+			simming.stop();
+			watching.stop();
+		}
+	});
 
 	// The sync page's activity list and the debug capture both read
 	// fetchRecentLog, which returned [] on v2 - so the one screen a person

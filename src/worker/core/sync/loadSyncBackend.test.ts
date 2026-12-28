@@ -31,10 +31,13 @@ const globRaw = (
 // Modules allowed to touch the SDK. Every one of them is behind firebaseLazy.ts.
 const BEHIND_THE_BOUNDARY = new Set([
 	"firebaseApp.ts",
+	"askCloud.ts",
 	"auth.ts",
 	"FirebaseTransport.ts",
 	"deleteRoom.ts",
 	"roomDoor.ts",
+	"roomWrites.ts",
+	"untilReplaced.ts",
 	"orderDocs.ts",
 	"firebaseLazy.ts",
 ]);

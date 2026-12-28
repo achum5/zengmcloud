@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2389,
+		date: "2026-12-28",
+		text: "3D games: players catch, hold and pass the ball the way real ones do. They take it in and keep it low by the belt, and their arms come down right after a pass instead of staying stretched out. Defenders contesting a shot no longer leap too high.",
+	},
+	{
+		n: 2388,
+		date: "2026-12-28",
+		text: "Shared leagues: when two of you do something at the same moment, both count. Two coaches going after the same recruit, two of you picking a school, or a sportsbook bet placed just as another of yours was paid out could lose one of the two, and a won bet could go unpaid.",
+	},
+	{
+		n: 2387,
+		date: "2026-12-28",
+		text: "Shared leagues: two games played on two devices at the same moment both get their big games under Statistical Feats. One of the two could be missing.",
+	},
+	{
+		n: 2386,
+		date: "2026-12-28",
+		text: "Shared leagues: a game you watched or simmed isn't taken back any more because a computer team released or signed a player at that moment who had just gone somewhere else.",
+	},
+	{
+		n: 2385,
+		date: "2026-12-28",
+		text: "Shared leagues: a phone or computer that was away for so long that the changes it missed aren't kept online any more gets the whole league again by itself, from a league mate's device. It used to be stuck trying.",
+	},
+	{
+		n: 2384,
+		date: "2026-12-28",
+		text: "Shared leagues: deleting the league from your phone and joining it again no longer sends in an old change of yours that was still waiting to upload. It used to go up over the newer league.",
+	},
+	{
+		n: 2383,
+		date: "2026-12-28",
+		text: "Shared leagues: a phone or computer whose clock is a little off no longer takes a league mate's live game for over, or misses that somebody is simming. Every device goes by the league's clock.",
+	},
+	{
+		n: 2382,
+		date: "2026-12-28",
+		text: "Shared leagues: news of who signed off the free agency lists goes to phones once that day has counted for the league. It could go out for a day that was then played on another device instead, with other results.",
+	},
+	{
 		n: 2381,
 		date: "2026-12-28",
 		text: "Shared leagues with college basketball: a lineup set on your phone always counts for your school's next game. The device in charge of simming could already have that game worked out with the old lineup.",

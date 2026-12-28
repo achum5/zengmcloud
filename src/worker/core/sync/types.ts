@@ -111,6 +111,10 @@ export type ChangesetEntry = {
 	// them: what sets those fields back (fieldPaths.ts undoOf). Present, empty or
 	// not, on every sim that can be taken back. This device's queue only.
 	undo?: Record<string, PatchSet[]>;
+	// The same of an edit's records, which can't be taken back, where it changed
+	// a list: what sets those fields back. For laying it over what got in before
+	// it (mergeRows.ts). This device's queue only.
+	was?: Record<string, PatchSet[]>;
 	// Being taken back with this version, which it lost to: off the queue once
 	// that version is here. Written before it is applied, so an app closed
 	// between the two doesn't put the move back. This device's queue only.
@@ -124,7 +128,8 @@ export type ChangesetEntry = {
 // simmer sees (until they leave). Stored at leagues/{code}/control/
 // liveBroadcast (the cursor/meta) with the payload split across
 // control/liveBroadcastData{i} docs (see FirebaseTransport). `expiresAt` is a
-// lease so a simmer that crashes mid-broadcast can't lock followers forever.
+// lease so a simmer that crashes mid-broadcast can't lock followers forever, by
+// the room's clock (roomNow): devices' own can be minutes apart.
 export type LiveBroadcastMeta = {
 	holderId: string;
 	active: boolean;
@@ -234,7 +239,7 @@ export type LotteryRevealUpdate = {
 export type Authority = {
 	holderId: string;
 	holderName: string;
-	// Server-relative ms (the holder's clock) until which the sim authority is
+	// By the room's clock (roomNow), ms: until then the sim authority is
 	// actively advancing the league - a sim/phase/draft that's running or still
 	// uploading, and so not yet visible to followers via the change log. While
 	// this is in the future, followers refuse conflict-prone edits (trades,
@@ -310,7 +315,7 @@ export type FaBoardEntry = {
 	season: number;
 	tid: number;
 	pids: number[];
-	at: number; // client clock, newest-entry-per-team tiebreak
+	at: number; // the room's clock (roomNow), newest-entry-per-team tiebreak
 	name?: string;
 	// In a league with a server of its own: how far above his normal price it
 	// goes for some of them, in percent, by pid; how many of the ones ranked it
@@ -512,6 +517,9 @@ export interface SyncTransport {
 		  }
 		| undefined
 	>;
+	// Whether a version the room has been at is gone from it, by the cloud's own
+	// answer: they are kept for so long (common/syncRetention.ts).
+	isV2DeltaGone?(version: number): Promise<boolean>;
 	// The same read, around the SDK's channel rather than through it - for
 	// rescuing a read stuck on that channel (see v2/restDelta.ts).
 	fetchV2DeltaDirect?(

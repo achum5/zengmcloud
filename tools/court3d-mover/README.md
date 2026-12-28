@@ -81,8 +81,21 @@ hard cuts on film; what it does not do all the way - the hands to the very place
 up off the ground for a high one, all the way round in a spin - the lessons'
 answers are brought to (`threads/fbgm-3d/catches/`, README there). The arm with the
 ball in it, and one out at a man or up for the ball, are the play's own on his
-shoulders (armsBy). Still the play's own men: stances, throws, dives, tackles, and
-the kickers.
+shoulders (armsBy).
+
+Tackles - the man who makes it and the one brought down, till both are up and have
+walked it off - and a quarterback's throw off his own feet are the network's as
+well. What they are told stands where a man with a basket is told of it (`Floor` in
+`mover.ts`): who has hold of whom and where that man is, how far down he is, on his
+front or his back, and that he is getting up; on his feet, the last of those says
+he is throwing it, and a reach says where his hand is as it goes and when
+(`field3d/nflFalls.ts`, `field3d/nflThrows.ts`). Nobody films tackles joint by
+joint: the lessons are two men of the right weights run into each other, falling
+as weight and momentum have it, and real men getting up; the throw is one read
+off slow motion film (`threads/fbgm-3d/tackles-learned/`, README there). His body is
+not quite the one it was learned on, so down on the turf he is kept out of it
+(`nflMover.ts` offTurf). Still the play's own men: stances, dives for the ball or
+the line, throws on the run, being pulled up by the hand, and the kickers.
 
 Twenty-two men all begin at the snap: they are made while they line up
 (`Game.lead`, 6 s). A page that cuts to a play less than that before its snap has

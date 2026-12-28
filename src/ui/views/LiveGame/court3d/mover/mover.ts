@@ -28,6 +28,8 @@ const REACH_OFF = 1.5;
 // (With the ball in both hands, what is next is all he is told of it from so many
 // frames before it.)
 const SOON = 10;
+// (Another man he has hold of, off him, feet.)
+const HOLD_OFF = 3;
 
 // What the game says of him: feet of his own body's size from the middle of the
 // floor (see body.ts), at a moment (ms).
@@ -37,6 +39,18 @@ export type Reach = {
 	left: boolean;
 	// Both hands to it, and there is how his wrists are, the middle of them.
 	both?: true;
+};
+// HOLD OF EACH OTHER, AND DOWN (a field's: see field3d/nflFalls.ts). Whether he
+// has hold of a man (1), is held by one (-1) or neither, and where that one is
+// then; how far down he is, on his feet (0) to on the ground (1); on his front (1)
+// or on his back (-1) there; and whether he is on his way up again.
+export type Floor = {
+	hold: 1 | 0 | -1;
+	x: number;
+	y: number;
+	down: number;
+	front: 1 | -1;
+	rises: boolean;
 };
 export type Says = {
 	spot: (t: number) => readonly [number, number];
@@ -57,6 +71,8 @@ export type Says = {
 	// then (TOLD_CLOSE): he is round, or off another way, before the next time he
 	// would be told.
 	close?: (t: number) => boolean;
+	// (See Floor. A man with a basket is told of that there.)
+	floor?: (t: number) => Floor | undefined;
 	// With the ball: where a hand of his has it, the nearest of those moments to
 	// `t`, before it or after - told as a reach is, at every frame its own.
 	holds?: (t: number) => Reach | undefined;
@@ -333,6 +349,18 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 		// (What he has in his hands.)
 		C[c + 17 + (says.hands?.(ms(t)) ?? 0)] = 1;
 		C[c + 23] = says.guards?.(ms(t)) ? 1 : 0;
+		const floor = says.floor?.(ms(t));
+		if (floor) {
+			if (floor.hold !== 0) {
+				const off = (v: number) => Math.max(-3, Math.min(3, v / HOLD_OFF));
+				C[c + 14] = floor.hold;
+				C[c + 15] = off(inX(floor.x, floor.y) - P[t * 2]!);
+				C[c + 16] = off(inY(floor.x, floor.y) - P[t * 2 + 1]!);
+			}
+			C[c + 18] = floor.down;
+			C[c + 19] = floor.down > 0 ? floor.front : 0;
+			C[c + 20] = floor.rises ? 1 : 0;
+		}
 	}
 	const told = (reach: Reach, first: number, end: number) => {
 		// (Where it is off him there, as his way has him then.)
@@ -460,6 +488,11 @@ const looked = (net: Net, { at, n, last }: Doing) => {
 		}
 	}
 };
+// (How far in from the outside of him each of his points is, feet.)
+const THICK = [
+	0.33, 0.33, 0.16, 0.16, 0.12, 0.12, 0.36, 0.36, 0.21, 0.21, 0.14, 0.14, 0.07,
+	0.07, 0.07, 0.07, 0.36, 0.42, 0.07, 0.07, 0.36,
+] as const;
 // (How near anybody is, looked at every so many frames: on the way between two.)
 const NEAR_EACH = 3;
 // (Feet a second.)
@@ -510,6 +543,15 @@ const finish = (net: Net): void => {
 					: v(t, NX - 2 + s) > 0
 						? 1
 						: 0;
+		}
+	}
+	if (says.floor) {
+		// (Nobody in it: it is under a man lying on it.)
+		for (let t = PAST; t < last; t++) {
+			for (let p = 0; p < POINTS; p++) {
+				const z = t * N3 + p * 3 + 2;
+				X[z] = Math.max(X[z]!, THICK[p]!);
+			}
 		}
 	}
 	if (says.stands) {

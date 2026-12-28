@@ -1,11 +1,15 @@
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useState } from "react";
-import { GAME_NAME } from "../../common/constants.ts";
 import { readInvite, type LeagueInvite } from "../../common/leagueInvite.ts";
 import type { LeagueAtDoor } from "../../common/onlineLeague.ts";
 import { choice } from "../../common/random.ts";
 import { orderBy } from "../../common/utils.ts";
 import { ActionButton } from "../components/ActionButton.tsx";
+import {
+	CopyIsNewer,
+	LOOK_AGAIN_MS,
+	WaitingForCopy,
+} from "../components/LeagueCopy.tsx";
 import {
 	JoinLinkHelp,
 	JoinPasswordHelp,
@@ -22,9 +26,6 @@ import { useLocal } from "../util/local.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { showNotification } from "../util/showNotification.ts";
 import { toWorker } from "../util/toWorker.ts";
-
-// With nothing to download yet, how often it's looked for.
-const LOOK_AGAIN_MS = 5_000;
 
 // The league behind a link when it's on this device already: its link opens it.
 const findHere = async (code: string) => {
@@ -450,26 +451,9 @@ const JoinLeague = () => {
 			<p>Loading...</p>
 		);
 	} else if (door.download === "newer") {
-		content = (
-			<>
-				<p>This league is from a newer version of {GAME_NAME}.</p>
-				<button
-					type="button"
-					className="btn btn-primary"
-					onClick={() => {
-						location.reload();
-					}}
-				>
-					Update
-				</button>
-			</>
-		);
+		content = <CopyIsNewer />;
 	} else if (waiting || !about) {
-		content = (
-			<p>
-				Waiting for somebody in this league to open it. Keep this page open.
-			</p>
-		);
+		content = <WaitingForCopy />;
 	} else {
 		content = door.hasServer ? (
 			<JoinServerForm invite={invite} />

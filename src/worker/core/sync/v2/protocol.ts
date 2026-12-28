@@ -131,6 +131,10 @@ export const catchUpPlan = (
 	};
 };
 
+// The document in the room that has part `index` of a version.
+export const v2DeltaDocId = (version: number, index: number) =>
+	`v2delta_${version}_${index}`;
+
 // The gameAttributes key holding this device's applied version. It lives in
 // the LEAGUE database - not meta, not a side store - because the entire
 // soundness argument is that the marker and the data it describes commit in

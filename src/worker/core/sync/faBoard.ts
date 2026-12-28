@@ -21,11 +21,12 @@
 // In a league with a server of its own it goes otherwise, in the season too:
 // faSettle.ts.
 
+import { roomNow } from "../../../common/roomClock.ts";
 import isEqual from "fast-deep-equal";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { idb } from "../../db/index.ts";
-import { g, helpers, toUI } from "../../util/index.ts";
+import { g, toUI } from "../../util/index.ts";
 import { player, team } from "../index.ts";
 import { getContractDemand } from "../contract/index.ts";
 import { getSyncEngine } from "./engineHolder.ts";
@@ -35,7 +36,6 @@ import { moodSum, oddsBands } from "./faOdds.ts";
 import { isForNow, settleFaBoards, settlesNow } from "./faSettle.ts";
 import { ownBoards } from "./ownBoards.ts";
 import { onlyWatches, partHere } from "./partHere.ts";
-import { tellRoom } from "./tellRoom.ts";
 import type { FaBoardEntry, FaWants, SyncTransport } from "./types.ts";
 import type {
 	FaDayResultItem,
@@ -148,7 +148,7 @@ export const boardEntry = (
 		season: g.get("season"),
 		tid,
 		pids: clean,
-		at: Date.now(),
+		at: roomNow(),
 		name,
 		...(Object.keys(theirs).length > 0 ? { offers: theirs } : {}),
 		...(most === undefined ? {} : { most }),
@@ -422,44 +422,5 @@ export const resolveFaBoards = async (): Promise<boolean> => {
 		items: items.length,
 	});
 
-	// What came of it, to the teams involved.
-	for (const item of items) {
-		if (item.type === "unopposed") {
-			tellRoom({
-				title: `You signed ${item.name}`,
-				body: `${helpers.formatCurrency(item.amount / 1000, "M")}/year through ${item.exp}.`,
-				targetTids: [item.tid],
-				path: "roster",
-				post: false,
-			});
-		}
-		if (item.type !== "contest") {
-			continue;
-		}
-		const winner = item.teams.find((t) => t.tid === item.winnerTid);
-		for (const t of item.teams) {
-			const mine = t.tid === item.winnerTid;
-			tellRoom({
-				title: mine ? `You won ${item.name}` : `You lost ${item.name}`,
-				body: mine
-					? `Rolled ${item.roll}, your range was ${t.lo}–${t.hi} (${t.oddsPct}%).`
-					: `${winner?.abbrev ?? "Another team"} won: rolled ${item.roll}, your range was ${t.lo}–${t.hi} (${t.oddsPct}%).`,
-				targetTids: [t.tid],
-				path: "free_agents",
-				post: mine && {
-					title: `${t.abbrev} won ${item.name}`,
-					body: `Rolled ${item.roll}. ${item.teams
-						.map(
-							({ abbrev, lo, hi, oddsPct }) =>
-								`${abbrev} ${lo}–${hi} (${oddsPct}%)`,
-						)
-						.join(", ")}.`,
-					color: t.tid,
-					teams: item.teams.map(({ tid }) => tid),
-					players: [{ pid: item.pid, name: item.name }],
-				},
-			});
-		}
-	}
 	return true;
 };

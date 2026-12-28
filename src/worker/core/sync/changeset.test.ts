@@ -255,8 +255,8 @@ describe("sync changeset", () => {
 		assert.strictEqual(changeset.changes.length, 3);
 
 		// --- Target device: starts from the ORIGINAL state (pids 0 and 1) ---
-		await resetCache({ players: [genPlayer(), genPlayer()] });
 		changeTracker.disable(); // Receiver applies, doesn't record.
+		await resetCache({ players: [genPlayer(), genPlayer()] });
 
 		await applyChangeset(changeset, { refreshUI: false });
 
@@ -327,11 +327,11 @@ describe("sync changeset", () => {
 		assert.ok(changeset.changes.every((c: any) => c.value.watch === 1));
 
 		// --- Target device: never watched pid 0, watches pid 1 with color 3 ---
+		changeTracker.disable();
 		await resetCache({ players: [genPlayer(), genPlayer()] });
 		const mine = await idb.cache.players.get(1);
 		mine!.watch = 3;
 		await idb.cache.players.put(mine!);
-		changeTracker.disable();
 
 		await applyChangeset(changeset, { refreshUI: false });
 

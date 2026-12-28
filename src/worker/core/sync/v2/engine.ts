@@ -85,6 +85,7 @@ import { REWIND_ACTION } from "../../../../common/leagueServer.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
 import type { MpCatchUp, MpCatchUpBeat } from "../../../../common/types.ts";
 import {
+	isRosterSizesLabel,
 	isSingleGameSimLabel,
 	isTimelineAdvanceLabel,
 } from "../actionLabels.ts";
@@ -194,6 +195,8 @@ const teamName = (tid: number): string | undefined =>
 // arms the network cycle below - instead of sitting on one hung read while
 // the user watches nothing happen.
 const CATCHUP_READ_TIMEOUT_MS = 8_000;
+// How often the cloud is asked whether a version that can't be read is gone.
+const ASK_IF_GONE_EVERY_MS = 30_000;
 
 // Payloads at or under this many serialized characters ride inside the
 // pointer document itself (Firestore's doc limit is 1 MB; this leaves lots of
@@ -361,13 +364,14 @@ const pieceEntries = (
 				.filter((k) => Object.hasOwn(rows, k))
 				.map((k) => [k, rows[k]!]),
 		);
-	const { before, undo } = entry;
+	const { before, undo, was } = entry;
 	return pieces.map(({ changes }, i) => ({
 		...entry,
 		id: i === lastResults ? entry.id : pieceId(entry.id, i),
 		changeset: { changes },
 		...(before && pieces.length > 1 ? { before: own(before, changes) } : {}),
 		...(undo && pieces.length > 1 ? { undo: own(undo, changes) } : {}),
+		...(was && pieces.length > 1 ? { was: own(was, changes) } : {}),
 		cut: true,
 		...(entry.continues || i > 0 ? { continues: true } : {}),
 	}));
@@ -471,6 +475,13 @@ export class SyncEngineV2 {
 	// A version in a format this build can't read (serialize.ts SYNC_FORMAT):
 	// nothing more is read or applied until the page loads the new build.
 	private needsNewerApp: number | undefined;
+	// The version this device needs next is gone from the room: they are kept
+	// for so long (common/syncRetention.ts), and it was away for longer. Nothing
+	// brings it up to date any more but the league's copy (roomKeeper.ts), so
+	// it stops trying.
+	private versionGone: number | undefined;
+	private askedIfGoneAt = 0;
+	private onVersionGone: (() => void) | undefined;
 	// The step (delta@N / state) the last failure died on, and how many times in
 	// a row it has died there. The SAME read failing twice is ~16s of proof the
 	// channel is wedged rather than blipping, which is what earns the faster
@@ -867,7 +878,7 @@ export class SyncEngineV2 {
 			// listener has stopped delivering - rebuild it, and the connection
 			// under it if that wasn't enough.
 			const missed =
-				state.version > this.roomVersion && Date.now() - state.at > 10_000;
+				state.version > this.roomVersion && roomNow() - state.at > 10_000;
 			if (missed) {
 				this.listenerMisses += 1;
 				syncDebugLog("v2:listener-missed", {
@@ -1320,7 +1331,7 @@ export class SyncEngineV2 {
 		// (A clear still being retried from the last advance must not wipe this
 		// one's lease.)
 		this.busyClears += 1;
-		const until = Date.now() + advanceLeaseMs(BUSY_LEASE_MS);
+		const until = roomNow() + advanceLeaseMs(BUSY_LEASE_MS);
 		this.busyStampedUntil = until;
 		this.busyForWritten = "";
 		syncDebugLog("v2:busy-mark", { until: new Date(until).toISOString() });
@@ -1385,7 +1396,7 @@ export class SyncEngineV2 {
 			return;
 		}
 		const lease = advanceLeaseMs(BUSY_LEASE_MS);
-		const now = Date.now();
+		const now = roomNow();
 		// A ready-up step this device holds: the mark names it, and lasts
 		// only while its claim is this run's and beating (isRoomBusy).
 		const hold = currentStepHold(this.code ?? "");
@@ -1488,7 +1499,7 @@ export class SyncEngineV2 {
 			return true;
 		}
 		const busyUntil = this.authority?.busyUntil ?? 0;
-		if (busyUntil <= Date.now()) {
+		if (busyUntil <= roomNow()) {
 			return false;
 		}
 		// A mark for a ready-up step is that step's claim's: once its holder
@@ -2247,11 +2258,46 @@ export class SyncEngineV2 {
 		return wait > 0 && Date.now() - this.lastCatchupFailureAt < wait;
 	}
 
+	// A version that couldn't be read: one being written over, or gone for good.
+	private async askIfGone(version: number) {
+		if (
+			!this.transport.isV2DeltaGone ||
+			Date.now() - this.askedIfGoneAt < ASK_IF_GONE_EVERY_MS
+		) {
+			return;
+		}
+		this.askedIfGoneAt = Date.now();
+		if (
+			(await withTimeout(
+				this.transport.isV2DeltaGone(version),
+				CATCHUP_READ_TIMEOUT_MS,
+			)) &&
+			!this.stopped
+		) {
+			this.versionGone = version;
+			syncDebugLog("v2:version-gone", { version, room: this.roomVersion });
+			this.clearCatchUpProgress();
+			this.onVersionGone?.();
+		}
+	}
+
+	isTooFarBehind(): boolean {
+		return this.versionGone !== undefined;
+	}
+
+	whenTooFarBehind(tell: () => void) {
+		this.onVersionGone = tell;
+		if (this.isTooFarBehind()) {
+			tell();
+		}
+	}
+
 	private async doCatchUp(hintState?: V2StateDoc): Promise<boolean> {
 		if (
 			this.stopped ||
 			!this.transport.fetchRoomV2State ||
-			this.needsNewerApp !== undefined
+			this.needsNewerApp !== undefined ||
+			this.versionGone !== undefined
 		) {
 			return false;
 		}
@@ -2739,7 +2785,11 @@ export class SyncEngineV2 {
 						const delta = fetched;
 						if (!delta) {
 							syncDebugLog("v2:delta-missing", { version });
-							return false;
+							await this.askIfGone(version);
+							if (this.versionGone !== undefined) {
+								return false;
+							}
+							throw new Error(`Version ${version} couldn't be read`);
 						}
 						// One of this device's own, still queued here: its answer was
 						// lost (or the app closed before it came). It is in the room
@@ -3370,7 +3420,7 @@ export class SyncEngineV2 {
 		turn?: QueueTurnHere,
 	): Promise<"confirmed" | "queued" | { turnedDown: string }>;
 	async onLocalChangeset(
-		{ changes, before, undo, lost }: CapturedChangeset,
+		{ changes, before, undo, lost, was }: CapturedChangeset,
 		action: string,
 		notifications?: SyncNotification[],
 		turn?: QueueTurnHere,
@@ -3411,6 +3461,8 @@ export class SyncEngineV2 {
 				entry.undo = undo;
 			}
 			this.movesAwaited.add(entry.id);
+		} else if (was !== undefined && hold === undefined) {
+			entry.was = was;
 		} else if (turn?.asked && hold !== undefined) {
 			this.askedInHold.add(entry.id);
 			this.movesAwaited.add(entry.id);
@@ -3478,7 +3530,7 @@ export class SyncEngineV2 {
 		await this.removePending(entry.id);
 		await this.takeNotifications(entry.id);
 		this.simTakenBack(entry);
-		if (move.more) {
+		if (move.more || isRosterSizesLabel(entry.action)) {
 			return;
 		}
 		this.sayTurnedDown(changeIdOf(entry.id), text);
@@ -3687,6 +3739,7 @@ export class SyncEngineV2 {
 		// (Part of it is the room's: it can't be taken back any more.)
 		delete entry.before;
 		delete entry.undo;
+		delete entry.was;
 		delete entry.sent;
 		this.readAt.set(entry, rewrites);
 		if (this.code === undefined) {
@@ -3891,7 +3944,7 @@ export class SyncEngineV2 {
 					syncDebugLog("v2:publish-held-for-sim", {
 						pending: pendingCount,
 						holder,
-						busyForMs: Math.round(busyUntil - Date.now()),
+						busyForMs: Math.round(busyUntil - roomNow()),
 					});
 				}
 				this.heldForSim = true;
@@ -4166,7 +4219,8 @@ export class SyncEngineV2 {
 			const serialized = part.serialized;
 			// ONE stamp for the payload and the pointer, from this device: how
 			// this version is told to be this entry (sentEntryLanded).
-			const at = Date.now();
+			const at = roomNow();
+			const packMs = Date.now() - packStartedAt;
 			// (Only a try that carries all of it is on record: the room having
 			// the first part of one cut in parts isn't the room having the rest.)
 			if (part.rest.length === 0) {
@@ -4210,7 +4264,7 @@ export class SyncEngineV2 {
 			const took = {
 				kb: Math.round(serialized.length / 1000),
 				records: part.changes.length,
-				packMs: at - packStartedAt,
+				packMs,
 				sendMs: Date.now() - sendStartedAt,
 			};
 
