@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2419,
+		date: "2026-12-28",
+		text: "Blocks in 3D games look like real blocks: the man who gets it comes in the way NBA shot blockers do, goes up in front of the shooter or beside him with one hand on the ball as it leaves his hand, and jumps only as high as it takes. Before, he often flew by and blocked it from behind the shooter's back.",
+	},
+	{
 		n: 2418,
 		date: "2026-12-28",
 		text: "Real players shoot with their real hand in 3D games: lefties like James Harden, Jalen Brunson and De'Aaron Fox are lefties. New real players leagues have it from the start. For a league you already have, press Apply Real Shooting Hands at the top of League Settings.",

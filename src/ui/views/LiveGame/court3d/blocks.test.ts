@@ -77,7 +77,7 @@ describe("a hand on the ball", () => {
 		assert.isBelow(high, Math.max(0.5, at.z - reach + 1.2));
 		assert.strictEqual(act.jump![2], high);
 		// (The ball is there as his hand is.)
-		const b = evalBall(tl, AT)!;
+		const b = evalBall(tl, AT, () => bodyOf())!;
 		assert.isBelow(Math.hypot(b.x - at.x, b.y - at.y, b.z - at.z), 0.05);
 	});
 
