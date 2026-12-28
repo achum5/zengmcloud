@@ -73,8 +73,8 @@ test("fewer of them on one spot than with the first fit", () => {
 		...moves,
 		settings: { ...moves.settings, defRoom: N.settings.pairRoom!.dd },
 	};
-	const alone = near(moves);
-	expect(alone).toBeLessThan(0.7 * near(first));
-	// (And by those no more of them on one spot than by this.)
-	expect(near(N)).toBeLessThan(1.3 * alone);
+	expect(near(moves)).toBeLessThan(0.7 * near(first));
+	// (And with those no more of them than NBA men: 12 in 1,000 - defRoom.ts.
+	// 9.5 over these 48.)
+	expect(near(N)).toBeLessThan(0.012);
 }, 360_000);

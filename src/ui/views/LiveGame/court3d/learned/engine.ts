@@ -95,7 +95,7 @@ import {
 	normalCdf,
 } from "./closeouts.ts";
 import { withHim } from "./withHim.ts";
-import { DEF_ROOM } from "./defRoom.ts";
+import { DEF_ROOM, ON_ROOM } from "./defRoom.ts";
 import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
@@ -360,6 +360,10 @@ import {
 	type Read,
 	READ_FROM,
 	helpsOff,
+	LEFT_SHOT,
+	LEFT_THREE,
+	LEFT_TWO,
+	type LeftFor,
 	readsOf,
 	whereSeen,
 	witsOf,
@@ -616,6 +620,7 @@ import {
 	TO_THROW_W,
 	DRIFT_W,
 	SPOT_UP,
+	SPOT_SOONER,
 	SPOT_UP_HAS,
 	toCatch,
 	toSpotUp,
@@ -715,12 +720,17 @@ const BODY_SIG = 0.3;
 // the other - out of `room` ft by the end of his next move, the more the
 // nearer (`w`, in logits a foot squared). And the formation lays them
 // apart the same way, as NBA men were at the catch (FORM_OUT).
+// (Fitted again, 105 games: of two within 8 ft, 37 in 100 NBA pairs were so
+// still 1 s on, ours 55; from 8 to 14 ft apart 17 came inside it, ours 22. Out
+// of 6 ft and to 7 it did nothing beside what else they are held to. With this
+// 34 and 16, and both of them out there within 8 ft 5.8 -> 3.5% of the time,
+// NBA 2.5.)
 const LINGER_OUT = {
 	rout: 20,
-	near: 6,
-	after: 3,
-	room: 7,
-	w: 1,
+	near: 14,
+	after: 2,
+	room: 15,
+	w: 2.5,
 };
 // THE THREE-SECOND COUNT. A man on offense in the lane knows how long he has
 // been in there, as a real one does - three seconds and it is a whistle. The
@@ -4185,6 +4195,44 @@ export const playLearned = (
 			plan.ly - gen[(t * 10 + holder) * 2 + 1]!,
 		);
 		return Math.max(0, plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t);
+	};
+
+	// HOW LONG TILL IT IS THROWN TO EACH OF THEM, tenths, as far as it is known,
+	// and what comes of it: what his man is off him by (reads.ts: helpsOff). One
+	// who is to shoot a three gets it so long before he does, whoever has it now.
+	const helpW = cfg.helpsOff ?? 1;
+	const leftGoes = new Float64Array(10);
+	const leftWhat: LeftFor[] = Array.from({ length: 10 }, () => "in");
+	const leaveNow = (t: number): void => {
+		if (helpW <= 0) {
+			return;
+		}
+		if (flight) {
+			// (On its way: as it was thrown.)
+			for (let m = 0; m < 10; m++) {
+				leftGoes[m] = m === flight.to ? 0 : Infinity;
+			}
+			return;
+		}
+		leftGoes.fill(Infinity);
+		if (driftW > 0 && holder !== shooter && t < rel - LEFT_SHOT) {
+			leftGoes[shooter] = rel - LEFT_SHOT - t;
+			leftWhat[shooter] = "three";
+		}
+		if (plan && plan.j !== holder && !plan.hand) {
+			const { j } = plan;
+			const goes = throwTo(j, t);
+			const left = j === shooter ? rel - t - goes : Infinity;
+			leftGoes[j] = goes;
+			leftWhat[j] =
+				left <= (driftW > 0 ? LEFT_THREE : LEFT_TWO)
+					? driftW > 0
+						? "three"
+						: "two"
+					: Math.hypot(plan.lx - RIM_X, plan.ly - RIM_Y) >= SHOT_KEY_THREE
+						? "out"
+						: "in";
+		}
 	};
 
 	// (How long the man with it still has it, s: till he throws it, as the ball
@@ -9012,6 +9060,7 @@ export const playLearned = (
 	const OL0 = { ...OPEN_LANE, ...cfg.openLane };
 	const PR = cfg.pairRoom;
 	const defRoom = cfg.defRoom ?? DEF_ROOM;
+	const onRoom = defRoom.map((v) => v * ON_ROOM);
 	const LO = { ...LINGER_OUT, ...cfg.lingerOut };
 	const LW = LO.w;
 	// (Since what tenth each two mates off the ball, one out at the arc,
@@ -9504,6 +9553,7 @@ export const playLearned = (
 			}
 		}
 		waitFor(t);
+		leaveNow(t);
 		if (
 			scrNext &&
 			t > scrNext.at &&
@@ -10154,12 +10204,16 @@ export const playLearned = (
 			// decide.)
 			const roomFrom = (): void => {
 				pairs.fill(0);
+				const has = holder >= 0 ? holder : flight ? flight.to : -1;
+				const onBall = has >= 0 ? S.MU[t * 10 + has]! : -1;
 				for (let j = 0; PR && j < 10; j++) {
 					const tab =
 						j === i || off[i] !== off[j] || inPlay(i, j, t) || inPlay(j, i, t)
 							? undefined
 							: !off[i]
-								? defRoom
+								? i === onBall
+									? onRoom
+									: defRoom
 								: i === holder || j === holder
 									? PR.oh
 									: PR.oo;
@@ -13548,26 +13602,37 @@ export const playLearned = (
 				}
 				// (Where m is at tenth f, for all he has seen of it.)
 				const [late, lateRest] = lateFor(i, t, u);
+				let ownMan = -1;
 				for (let m = 0; m < 10; m++) {
-					lates[m] =
-						m === i || !off[m] ? 0 : S.MU[t * 10 + m] === i ? late : lateRest;
+					if (off[m] && S.MU[t * 10 + m] === i) {
+						ownMan = m;
+					}
+					lates[m] = m === i || !off[m] ? 0 : m === ownMan ? late : lateRest;
 				}
-				// (And off a man who is to shoot a three he helps: that much nearer
-				// him than he is, he takes himself to be - reads.ts helpsOff.)
+				// (And off the man it goes to next he helps: that much nearer him
+				// than he is, he takes himself to be - reads.ts helpsOff.)
 				let sagX = 0;
 				let sagY = 0;
 				if (
+					helpW > 0 &&
 					!onIt &&
-					driftW > 0 &&
-					u !== shooter &&
-					S.MU[t * 10 + shooter] === i
+					ownMan >= 0 &&
+					ownMan !== u &&
+					leftGoes[ownMan]! < 30
 				) {
 					const sag =
-						(cfg.helpsOff ?? 1) * helpsOff(wits[i]!, tpOf(shooter), rel - t);
+						helpW *
+						helpsOff(
+							wits[i]!,
+							tpOf(ownMan),
+							leftWhat[ownMan]!,
+							leftGoes[ownMan]!,
+							cfg.left,
+						);
 					const hx = (gen[(t * 10 + u) * 2]! + RIM_X) / 2;
 					const hy = (gen[(t * 10 + u) * 2 + 1]! + RIM_Y) / 2;
-					const dx = hx - gen[(t * 10 + shooter) * 2]!;
-					const dy = hy - gen[(t * 10 + shooter) * 2 + 1]!;
+					const dx = hx - gen[(t * 10 + ownMan) * 2]!;
+					const dy = hy - gen[(t * 10 + ownMan) * 2 + 1]!;
 					const d = Math.max(1, Math.hypot(dx, dy));
 					// (Not all the way there, and past it.)
 					const by = Math.min(sag, Math.max(0, d - 6));
@@ -13842,7 +13907,7 @@ export const playLearned = (
 					// (Off to where he will shoot his three from: DRIFT_W, oneWay.ts.)
 					kpN = Math.min(AHEAD, rel - SPOT_UP_HAS - t);
 					const [a, b, miss] = toSpotUp(
-						(rel - SPOT_UP_HAS - t) / 10,
+						Math.max(0.4, (rel - SPOT_UP_HAS - SPOT_SOONER - t) / 10),
 						Math.hypot(spot[0] - x0, spot[1] - y0),
 					);
 					kpX = x0 + (spot[0] - x0) * a + tx * AHEAD * b;
@@ -13902,7 +13967,7 @@ export const playLearned = (
 						cfg.spotUp !== 0;
 					const [a, b, miss] = up
 						? toSpotUp(
-								(plan.c - t) / 10,
+								Math.max(0.4, (plan.c - SPOT_SOONER - t) / 10),
 								Math.hypot(goal[0] - x0, goal[1] - y0),
 							)
 						: toCatch((plan.c - t) / 10);

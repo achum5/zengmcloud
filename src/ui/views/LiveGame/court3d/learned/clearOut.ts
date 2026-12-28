@@ -18,8 +18,10 @@
 // less than each tenth of it.
 
 // (How hard he is kept to it: three times mateRoom.ts MATE_W. As hard as that,
-// what else a mate was at won half the time, and he was still there.)
-export const CLEAR_W = 48;
+// what else a mate was at won half the time, and he was still there. And at 48,
+// once the five were held harder to the rest of what they do: a mate within 14
+// ft of a man thrown it for a three 47 times in 100, NBA 25; now 36.)
+export const CLEAR_W = 1000;
 // (How far from the rim it is to be caught, ft: from the first to the last.
 // Nearer in or farther out, nothing asked.)
 export const CLEAR_RIM = [6, 40];

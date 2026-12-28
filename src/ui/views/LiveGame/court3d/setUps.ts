@@ -163,35 +163,67 @@ export type Shoots = {
 const SHOOTS_OFF = [0, 4, 8, 13, 19, 26, 34, 44, 54];
 const SHOOTS_CLOCK = [4, 9, 13, 17];
 const SHOOTS = [
-	[1.57, 1.14, 0.69, 0.33, 0.04, -0.33, -0.66, -0.7, -0.7],
-	[1.88, 1.53, 0.89, 0.35, -0.07, -0.41, -0.8, -1.23, -1.51],
-	[2.74, 2.18, 1.28, 0.44, -0.24, -0.98, -1.63, -1.98, -2.03],
-	[3.22, 2.29, 1.39, 0.45, -0.54, -1.31, -1.86, -2.09, -2.13],
+	[-0.09, -0.06, 0.24, 0.34, 0.04, -0.14, -0.07, -0.43, -0.46],
+	[1.57, 1.21, 0.98, 0.45, 0.05, -0.23, -0.61, -1.06, -1.3],
+	[2.54, 2.08, 0.98, 1.04, 0.15, -0.24, -1.03, -2.18, -2.26],
+	[3.7, 3.22, 1.82, 1.4, 0.54, -1.03, -2.14, -2.53, -2.5],
 ];
 // (And the same as the ball is on its way up, 38 ft from the rim: 1,414 trips.
 // He was 20 ft off it by then, his mates 30.)
 const COMES_OFF = [0, 5, 10, 16, 23, 31, 40, 50];
 const COMES = [
-	[1.26, 1.01, 0.56, 0.04, -0.27, -0.36, -0.36, -0.36],
-	[1.07, 0.8, 0.51, 0.13, -0.03, -0.17, -0.45, -0.58],
-	[1.74, 1.14, 0.83, 0.3, -0.25, -0.54, -0.66, -0.85],
-	[1.17, 1.05, 0.87, 0.66, 0.29, -0.11, -0.71, -1.54],
+	[0.72, 0.62, 0.33, -0.18, 0.04, -0.18, -0.23, -0.07],
+	[0.75, 0.57, 0.37, 0.2, 0.17, -0.18, -0.69, -0.89],
+	[0.8, 1.04, 0.79, 0.2, 0.25, -0.31, -1.07, -1.46],
+	[1.67, 1.44, 1.28, 0.9, 0.31, -0.93, -1.74, -2.46],
 ];
-export const SHOOTS_MOST = 1.74;
+// AND OUT AT THE ARC. As far off his spot as another, he is the likelier the man
+// to shoot the three the farther out he stands: ours came up to stand in by the
+// lane as often as his mates did, 34 times in 100 - NBA ones 21, their mates 28.
+// (With how far off it he is, the two together: 1,223 set-ups and 1,232 trips
+// up of 105 SportVU games; how far from the rim, ft.)
+const SHOOTS_RIM_FT = [3, 8, 12, 16, 20, 24, 28, 34];
+const SHOOTS_RIM = [
+	[-0.89, -0.79, -0.1, -0.21, -0.07, 0.36, 0.38, 0.28],
+	[0.28, 0.01, -0.5, -0.34, -0.2, 0.25, 0.34, 0.21],
+	[0.34, -0.19, -0.72, -0.75, -0.4, 0.37, 0.78, 0.9],
+	[-1, -1, -1.17, -1.12, -0.61, 0.74, 1.14, 0.9],
+];
+const COMES_RIM_FT = [8, 14, 20, 26, 32, 40];
+const COMES_RIM = [
+	[0.04, -0.21, 0.22, 0.01, -0.23, -0.01],
+	[-0.18, -0.54, 0.04, 0.18, -0.01, 0.28],
+	[-0.28, -0.4, -0.14, 0.12, 0.11, 0.64],
+	[-0.46, -1.03, -0.41, 0.06, 0.26, 1.09],
+];
+export const SHOOTS_MOST = 2.76;
 const likelier =
 	(table: number[][], ft: number[]) =>
-	(clock: number, off: number): number => {
+	(clock: number, x: number): number => {
 		const [i, a] = between(SHOOTS_CLOCK, clock);
-		const [j, b] = between(ft, off);
+		const [j, b] = between(ft, x);
 		const at = (row: number[]) =>
 			b > 0 ? row[j]! + (row[j + 1]! - row[j]!) * b : row[j]!;
 		return a > 0
 			? at(table[i]!) + (at(table[i + 1]!) - at(table[i]!)) * a
 			: at(table[i]!);
 	};
-// How much likelier he is so many feet off it: set up, and as they come up.
-export const shootsAt = likelier(SHOOTS, SHOOTS_OFF);
-export const shootsComing = likelier(COMES, COMES_OFF);
+const setOff = likelier(SHOOTS, SHOOTS_OFF);
+const setRim = likelier(SHOOTS_RIM, SHOOTS_RIM_FT);
+const comesOff = likelier(COMES, COMES_OFF);
+const comesRim = likelier(COMES_RIM, COMES_RIM_FT);
+const RIM_X = 5.25;
+// How much likelier he is at a place, `depth` and `across` as his spot is: set up,
+// and as they come up.
+type At = Pick<Shoots, "depth" | "across">;
+const offIt = (shoots: At, at: At): number =>
+	Math.hypot(at.depth - shoots.depth, at.across - shoots.across);
+const offRim = (at: At): number => Math.hypot(at.depth - RIM_X, at.across - 25);
+export const shootsAt = (shoots: Shoots, at: At): number =>
+	setOff(shoots.clock, offIt(shoots, at)) + setRim(shoots.clock, offRim(at));
+export const shootsComing = (shoots: Shoots, at: At): number =>
+	comesOff(shoots.clock, offIt(shoots, at)) +
+	comesRim(shoots.clock, offRim(at));
 // How far from the rim the ball is as the five are at `coming` (ft).
 export const COMING = 36;
 
@@ -236,10 +268,7 @@ export const pickSetUp = (
 						sum -= Math.abs(up - mean + coming[q]![0] - last) / ALONG;
 					}
 					if (shoots && j === shoots.man) {
-						sum += shootsAt(
-							shoots.clock,
-							Math.hypot(depth - shoots.depth, across - shoots.across),
-						);
+						sum += shootsAt(shoots, { depth, across });
 					}
 					const his = out[j];
 					if (q > 0 && his !== undefined) {

@@ -11597,10 +11597,7 @@ class Director {
 	// Who shoots the three this trip of theirs ends in, and from where, if it
 	// does (see setUps.ts: SHOOTS) - not the man bringing it, who is told where
 	// to bring it, and not over a whistle: they set up again after that.
-	private shootsFrom(
-		team: Side,
-		men: number[],
-	): (Shoots & { at: Pt }) | undefined {
+	private shootsFrom(team: Side, men: number[]): Shoots | undefined {
 		for (let i = this.onLine; i < this.events.length; i++) {
 			const e = this.events[i]!;
 			// (A line a recap's game leaves out: see recapGame.ts.)
@@ -11615,7 +11612,6 @@ class Director {
 				return e.type === "fgaTp" && at && man > 0
 					? {
 							man,
-							at,
 							depth: attackDir(team) > 0 ? COURT_W - at.x : at.x,
 							across: at.y,
 							clock: e.shotClock ?? 12,
@@ -11716,7 +11712,12 @@ class Director {
 					// the men last off up it have the places of the last there.)
 					cost += dist(P, S) + Math.abs(P.y - S.y);
 					if (shoots?.man === j) {
-						cost -= SHOOTS_COST * shootsAt(shoots.clock, dist(shoots.at, S));
+						cost -=
+							SHOOTS_COST *
+							shootsAt(shoots, {
+								depth: s.depth,
+								across: flip ? COURT_H - s.across : s.across,
+							});
 					}
 					const c = j > 0 ? coming?.[order[j]!] : undefined;
 					if (c) {

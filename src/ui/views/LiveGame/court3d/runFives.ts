@@ -508,13 +508,10 @@ export const pickRun = (
 			const his =
 				shoots &&
 				run.to.map(([, to], q) =>
-					shootsComing(
-						shoots.clock,
-						Math.hypot(
-							deep(run, q, shoots.man) - shoots.depth,
-							(flip ? COURT_H - to : to) - shoots.across,
-						),
-					),
+					shootsComing(shoots, {
+						depth: deep(run, q, shoots.man),
+						across: flip ? COURT_H - to : to,
+					}),
 				);
 			for (const round of kind.round) {
 				let feet = 0;
