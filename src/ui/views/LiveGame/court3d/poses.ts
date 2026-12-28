@@ -17480,6 +17480,51 @@ export const flexOf = (q: Pose, b: Body = typicalBody()): number => {
 	}
 	return Math.max(-25, Math.min(25, flex)) * 0.8 * q.plant;
 };
+// UP OUT OF HIS STANCE, HIS FEET WHERE THEY ARE: his hips up `by` of the way (0
+// to 1) to where the nearer of his legs to it is all but straight, each leg bent
+// or straightened to its own foot - on the floor, or up off it.
+const RISES_TO = 0.985;
+export const risenOver = (
+	q: Pose,
+	by: number,
+	b: Body = typicalBody(),
+): Pose => {
+	const flex = flexOf(q, b);
+	const legs = [
+		[q.hipN + flex, q.kneeN, q.wide + q.wideN],
+		[q.hipF + flex, q.kneeF, q.wide + q.wideF],
+	] as const;
+	const downs = legs.map(([hip, knee, wide]) => legDown(hip, knee, wide, b));
+	let room = Infinity;
+	for (const [i, [hip, knee, wide]] of legs.entries()) {
+		const thigh = inPlane(b.thigh, wide);
+		const shin = inPlane(b.shin, wide);
+		const f =
+			thigh * Math.sin((hip * Math.PI) / 180) +
+			shin * Math.sin(((hip - knee) * Math.PI) / 180);
+		const most = (thigh + shin) * RISES_TO;
+		room = Math.min(
+			room,
+			Math.sqrt(Math.max(0, most * most - f * f)) - downs[i]!,
+		);
+	}
+	if (room <= 0) {
+		return q;
+	}
+	const [n, l] = legs.map(([hip, knee, wide], i) =>
+		legReachTo(hip, knee, wide, downs[i]! + room * by, b),
+	) as [[number, number], [number, number]];
+	const up = { ...q, hipN: n[0], kneeN: n[1], hipF: l[0], kneeF: l[1] };
+	// (Less what his balance bends him at the hips so - see flexOf -, and that by
+	// as much as this takes off them.)
+	const bends = Math.max(
+		-25,
+		Math.min(25, flexOf(up, b) / (1 - 0.8 * q.plant)),
+	);
+	up.hipN -= bends;
+	up.hipF -= bends;
+	return up;
+};
 
 // Pulled up mid-stride - or stood a moment between one run and the next -
 // the foot up off the floor comes down where it is, `w` of the way (0 to 1):

@@ -76,6 +76,14 @@ export const anklesOf = (b: Body, j: Float32Array) => {
 	return ankles;
 };
 
+// Whether his leg goes to a foot held at `at` (his frame, across the floor), as
+// high as the capture has it. (His hips gone on past that, the foot comes up off
+// the floor behind him: held on to, it was dragged along it after him.)
+const WHOLE = 0.999;
+const reaches = (l: Limb, at: { f: number; s: number }, long: number) =>
+	Math.hypot(at.f - l.root.f, at.s - l.root.s, l.end.u - l.root.u) <
+	long * WHOLE;
+
 // Each time a foot is down: which (0 right, 1 left), from and to (frames,
 // 30 a second from the first key), where he was as it came down (feet on
 // the floor, the way he faced) - where the foot is held is worked out from
@@ -155,6 +163,10 @@ export const plantsOf = (
 				close(n, k - 1);
 			} else if (o && Math.hypot(w.x - o.x, w.y - o.y) > SLIP) {
 				close(n, k - 1, true);
+			} else if (o && !reaches(n === 0 ? R0 : L0, toBody(spot, o.x, o.y), L)) {
+				close(n, k - 1);
+				shut[n] = undefined;
+				free[n] = k - 1 + EASE;
 			}
 			if (!open[n] && h < DOWN && v < STILL && k > free[n]!) {
 				const c = shut[n];
