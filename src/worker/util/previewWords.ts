@@ -104,6 +104,10 @@ export const lineText = (p: { pts: number; reb: number; ast: number }) =>
 		...(p.ast >= 9 ? [`${p.ast} assists`] : []),
 	]);
 
+// Whether the last game of both was against each other.
+export const playedLast = ({ home, away }: PreviewGame) =>
+	home.prev?.opp === away.name && away.prev?.opp === home.name;
+
 export const wordsOf = (game: PreviewGame) => {
 	const { home, away } = game;
 	const college = !!game.college;

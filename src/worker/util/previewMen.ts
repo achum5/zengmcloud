@@ -125,7 +125,7 @@ export const menStorylines = (
 				`${p(hi)} went No. ${hi.rookiePick} in the last draft and ${p(lo)} went No. ${lo.rookiePick}. ${first ? "This is the first time they have been on the same floor as pros." : "They get another look at each other here."}`,
 				...(started
 					? [
-							`Two of the first ${numWord(lo.rookiePick!)} picks in the last draft meet here. ${p(hi)}, who went No. ${hi.rookiePick}, averages ${avg(hi.pts)} points; ${p(lo)}, No. ${lo.rookiePick}, averages ${avg(lo.pts)}.`,
+							`${lo.rookiePick === 2 ? "The first two" : `Two of the first ${numWord(lo.rookiePick!)}`} picks in the last draft meet here. ${p(hi)}, who went No. ${hi.rookiePick}, averages ${avg(hi.pts)} points; ${p(lo)}, No. ${lo.rookiePick}, averages ${avg(lo.pts)}.`,
 						]
 					: []),
 			],
@@ -223,7 +223,7 @@ export const menStorylines = (
 							: []),
 						`{m} has missed ${numWord(games)} games. He is due back {tonight}, and {t} {t:get} ${avg(level)} points a night back with him.`,
 					],
-					says: [`{m} is due back after missing ${numWord(games)} games`],
+					says: [`{t} {t:get} {m} back after ${numWord(games)} games out`],
 				});
 			}
 			if (m.mark) {
