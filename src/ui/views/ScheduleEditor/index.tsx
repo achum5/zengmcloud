@@ -1219,7 +1219,8 @@ const ScheduleEditor = ({
 									type: "error",
 									text: `Error saving schedule: ${error.message}`,
 								});
-								throw error;
+								setSaving(false);
+								return;
 							}
 
 							showNotification({

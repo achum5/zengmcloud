@@ -178,16 +178,19 @@ const Draft = ({
 		}
 
 		setDrafting(true);
-		if (pickingFor) {
-			setPickFor(undefined);
-			await toWorker("main", "draftPickFor", {
-				dpid: pickingFor.draft.dpid,
-				pid,
-			});
-		} else {
-			await toWorker("main", "draftUser", pid);
+		try {
+			if (pickingFor) {
+				setPickFor(undefined);
+				await toWorker("main", "draftPickFor", {
+					dpid: pickingFor.draft.dpid,
+					pid,
+				});
+			} else {
+				await toWorker("main", "draftUser", pid);
+			}
+		} finally {
+			setDrafting(false);
 		}
-		setDrafting(false);
 
 		if (simToNextUserPick) {
 			await toWorker("playMenu", "untilYourNextPick", undefined);

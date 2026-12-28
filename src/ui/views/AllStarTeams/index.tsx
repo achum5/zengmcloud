@@ -216,28 +216,34 @@ const AllStars = ({
 	const startDraft = useCallback(async () => {
 		setStarted(true);
 
-		if (draftType === "auto") {
-			const pids = await toWorker("main", "allStarDraftAll", undefined);
-			for (const pid of pids) {
-				if (pid !== pids[0]) {
-					await wait(1000);
+		try {
+			if (draftType === "auto") {
+				const pids = await toWorker("main", "allStarDraftAll", undefined);
+				for (const pid of pids) {
+					if (pid !== pids[0]) {
+						await wait(1000);
+					}
+					reveal(pid);
 				}
-				reveal(pid);
+				setActuallyFinalized(true);
+				return;
 			}
-			setActuallyFinalized(true);
-			return;
-		}
 
-		if (!userPicksFirst) {
-			const { finalized: finalized2, pid } = await toWorker(
-				"main",
-				"allStarDraftOne",
-				undefined,
-			);
-			if (pid !== undefined) {
-				reveal(pid);
+			if (!userPicksFirst) {
+				const { finalized: finalized2, pid } = await toWorker(
+					"main",
+					"allStarDraftOne",
+					undefined,
+				);
+				if (pid !== undefined) {
+					reveal(pid);
+				}
+				setActuallyFinalized(finalized2);
 			}
-			setActuallyFinalized(finalized2);
+		} catch (error) {
+			// (Turned away: it can be started again.)
+			setStarted(false);
+			throw error;
 		}
 	}, [draftType, reveal, userPicksFirst]);
 

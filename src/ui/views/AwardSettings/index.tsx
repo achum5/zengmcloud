@@ -131,32 +131,35 @@ const AwardSettings = ({
 				onSubmit={async (event) => {
 					event.preventDefault();
 					setStatus("saving");
-					const awards = awardsStateToAwards(awardsState);
-					if (awards) {
-						const renamed = await toWorker("awardSettings", "save", awards);
-						if (renamed.seasons > 0) {
-							showNotification({
-								text: `Renamed in ${renamed.seasons} past season${renamed.seasons === 1 ? "" : "s"}.`,
-								type: "success",
-							});
-						}
+					try {
+						const awards = awardsStateToAwards(awardsState);
+						if (awards) {
+							const renamed = await toWorker("awardSettings", "save", awards);
+							if (renamed.seasons > 0) {
+								showNotification({
+									text: `Renamed in ${renamed.seasons} past season${renamed.seasons === 1 ? "" : "s"}.`,
+									type: "success",
+								});
+							}
 
-						// Do this rather than realtimeUpdate in case the number of awards has changed, like from changing the group setting
-						const newAwards = await toWorker(
-							"awardSettings",
-							"getAwardCandidates",
-							{
-								type: "season",
-								season,
-							},
-						);
-						if (newAwards.errorMessages) {
-							showErrorMessages(newAwards.errorMessages);
+							// Do this rather than realtimeUpdate in case the number of awards has changed, like from changing the group setting
+							const newAwards = await toWorker(
+								"awardSettings",
+								"getAwardCandidates",
+								{
+									type: "season",
+									season,
+								},
+							);
+							if (newAwards.errorMessages) {
+								showErrorMessages(newAwards.errorMessages);
+							}
+							setAwardsState(awardsToEditingState(newAwards.awardCandidates));
+							setDirty(false);
 						}
-						setAwardsState(awardsToEditingState(newAwards.awardCandidates));
-						setDirty(false);
+					} finally {
+						setStatus("idle");
 					}
-					setStatus("idle");
 				}}
 			>
 				{awardsState.map(({ awards, editing }, i) => {

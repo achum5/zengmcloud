@@ -1,5 +1,6 @@
 // How a call that wasn't done says so (worker/index.ts).
 
+import { NotDone } from "../../../common/notDone.ts";
 import type { Conditions } from "../../../common/types.ts";
 import { logEvent } from "../../util/index.ts";
 
@@ -19,6 +20,9 @@ export const madeOnItsOwn = (type: string, name: string) =>
 
 export const NO_CONNECTION =
 	"No connection to the league, so this wasn't done. Try again in a moment.";
+
+export const OPENED_AGAIN =
+	"This league is open somewhere else on this device, so this wasn't done.";
 
 // A refusal's message: not a saved event - logEvent throws for want of pids or
 // tids before anything shows, and the person who pressed the button sees
@@ -44,8 +48,7 @@ export const showRefusal = (
 	void logEvent({ ...event, saveToDb: false }, conditions);
 };
 
-// How each call that moves players says no: what its own screen shows then. Any
-// other one gets a message.
+// How each call that moves players says no: what its own screen shows then.
 const TURNED_DOWN: Record<string, (text: string) => unknown> = {
 	"main.acceptContractNegotiation": (text) => text,
 	"main.reSignAll": (text) => text,
@@ -55,7 +58,9 @@ const TURNED_DOWN: Record<string, (text: string) => unknown> = {
 	"main.proposeTrade": (text) => ({ accepted: false, message: text }),
 };
 
-// What the call gives back instead (and undefined, once it has been said).
+// What the call gives back instead. Any other one isn't done, and whoever asked
+// for it hears so (common/notDone.ts); what nobody pressed anything for is only
+// told of.
 export const turnDown = (
 	type: string,
 	name: string,
@@ -65,6 +70,9 @@ export const turnDown = (
 	const answer = TURNED_DOWN[`${type}.${name}`];
 	if (answer) {
 		return answer(text);
+	}
+	if (!madeOnItsOwn(type, name)) {
+		throw new NotDone(text);
 	}
 	showRefusal({ type: "error", text, persistent: true }, conditions, [
 		type,

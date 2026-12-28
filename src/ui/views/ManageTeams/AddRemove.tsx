@@ -26,18 +26,21 @@ const AddRemove = ({ dispatch, phase, saving }: Props) => {
 		dispatch({
 			type: "startSaving",
 		});
-		const t = await toWorker("main", "addTeam", undefined);
-		dispatch({
-			type: "addTeam",
-			team: { ...t, homeCity: "" },
-		});
-		showNotification({
-			type: "success",
-			text: "Added new team.",
-		});
-		dispatch({
-			type: "doneSaving",
-		});
+		try {
+			const t = await toWorker("main", "addTeam", undefined);
+			dispatch({
+				type: "addTeam",
+				team: { ...t, homeCity: "" },
+			});
+			showNotification({
+				type: "success",
+				text: "Added new team.",
+			});
+		} finally {
+			dispatch({
+				type: "doneSaving",
+			});
+		}
 	};
 
 	return (

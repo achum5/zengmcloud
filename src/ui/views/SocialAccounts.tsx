@@ -289,19 +289,22 @@ const AccountEditor = ({
 
 	const save = async () => {
 		setSaving(true);
-		await toWorker("main", "socialAccountSave", {
-			id: account.id,
-			kind: account.kind,
-			name,
-			handle,
-			bio,
-			archetypeId,
-			avatarUrl: avatarUrl === "" ? undefined : avatarUrl,
-			coverUrl: coverUrl === "" ? undefined : coverUrl,
-			pid: account.pid,
-			tid: account.tid,
-		} as any);
-		setSaving(false);
+		try {
+			await toWorker("main", "socialAccountSave", {
+				id: account.id,
+				kind: account.kind,
+				name,
+				handle,
+				bio,
+				archetypeId,
+				avatarUrl: avatarUrl === "" ? undefined : avatarUrl,
+				coverUrl: coverUrl === "" ? undefined : coverUrl,
+				pid: account.pid,
+				tid: account.tid,
+			} as any);
+		} finally {
+			setSaving(false);
+		}
 		onDone();
 	};
 

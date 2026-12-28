@@ -6,6 +6,7 @@ import {
 	parseRecapSeason,
 } from "../util/playerRecap.ts";
 import { RecapAIButton } from "./RecapAIButton.tsx";
+import { NotDone } from "../../common/notDone.ts";
 import type {
 	RecapFilter,
 	RecapPlayerBatch,
@@ -182,7 +183,11 @@ export const PlayerRecaps = ({
 			}
 		} catch (error) {
 			console.error("Failed to file player recaps", error);
-			setResult("Something went wrong filing the recaps.");
+			setResult(
+				error instanceof NotDone
+					? error.message
+					: "Something went wrong filing the recaps.",
+			);
 		} finally {
 			setBusy(false);
 		}
@@ -211,7 +216,11 @@ export const PlayerRecaps = ({
 			setReload((prev) => prev + 1);
 		} catch (error) {
 			console.error("Failed to remove player recaps", error);
-			setResult("Something went wrong removing the writeups.");
+			setResult(
+				error instanceof NotDone
+					? error.message
+					: "Something went wrong removing the writeups.",
+			);
 		} finally {
 			setBusy(false);
 		}

@@ -66,12 +66,10 @@ const PlayingTime = ({ p, userTid }: { p: Player; userTid: number }) => {
 		try {
 			await toWorker("main", "updatePlayingTime", { pid: p.pid, ptModifier });
 		} catch (error) {
-			// Reset if error
 			showNotification({
 				type: "error",
 				text: `Error updating playing time: ${error.message}`,
 			});
-			throw error;
 		}
 	});
 	const { ptModifier, style } =

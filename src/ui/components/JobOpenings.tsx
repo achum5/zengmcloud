@@ -66,8 +66,9 @@ export const JobOpenings = ({
 		const result = await toWorker("main", "collegeSchoolRecruitAction", {
 			type: "coach",
 			sid: job.sid,
+		}).finally(() => {
+			setSubmitting(false);
 		});
-		setSubmitting(false);
 		if (result.error) {
 			showNotification({ type: "error", text: result.error });
 			return;
@@ -80,8 +81,13 @@ export const JobOpenings = ({
 
 	const apply = async (job: Job) => {
 		setSubmitting(true);
-		const result = await toWorker("main", "collegeApplyForJob", job.sid);
-		setSubmitting(false);
+		const result = await toWorker(
+			"main",
+			"collegeApplyForJob",
+			job.sid,
+		).finally(() => {
+			setSubmitting(false);
+		});
 		if (result.error) {
 			showNotification({ type: "error", text: result.error });
 		}

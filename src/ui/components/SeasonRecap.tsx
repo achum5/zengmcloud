@@ -5,6 +5,7 @@ import {
 	parseSeasonRecaps,
 } from "../util/seasonRecap.ts";
 import { RecapAIButton } from "./RecapAIButton.tsx";
+import { NotDone } from "../../common/notDone.ts";
 import type { RecapSeasonData } from "../../worker/util/getSeasonRecapData.ts";
 
 // A league-wide "Team Recaps" workflow for a whole season, mirroring the Game
@@ -122,7 +123,11 @@ export const SeasonRecap = ({
 			setReload((prev) => prev + 1);
 		} catch (error) {
 			console.error("Failed to file season recaps", error);
-			setResult("Something went wrong filing the recaps.");
+			setResult(
+				error instanceof NotDone
+					? error.message
+					: "Something went wrong filing the recaps.",
+			);
 		} finally {
 			setBusy(false);
 		}

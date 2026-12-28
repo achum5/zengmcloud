@@ -45,11 +45,6 @@ const CollegeStarsFix = ({ disabled }: { disabled: boolean }) => {
 					setBusy(true);
 					try {
 						const fixed = await toWorker("main", "fixCollegeStars", undefined);
-						// (A shared league's guard can refuse it - not the device in
-						// charge of simming - and say so itself.)
-						if (fixed === undefined) {
-							return;
-						}
 						setNeeded(false);
 						showNotification({
 							type: "success",

@@ -3,6 +3,7 @@
 // did comes back as a version of the league like anybody else's. The rest runs
 // here, on this device's own copy, and is nobody else's business.
 
+import { NotDone } from "../../../common/notDone.ts";
 import type { Conditions } from "../../../common/types.ts";
 import { SERVER_UNDO_FROM } from "../../../common/leagueServer.ts";
 import { idb } from "../../db/index.ts";
@@ -28,7 +29,12 @@ import {
 import { joinedMatesGame, whyWaitsForLiveGame } from "./liveGameCalls.ts";
 import { decideOwnGameSimCall, isOwnGameSimCall } from "./ownGameSimGate.ts";
 import { onlyWatches, partHere } from "./partHere.ts";
-import { madeOnItsOwn, NO_CONNECTION, turnDown } from "./refusals.ts";
+import {
+	madeOnItsOwn,
+	NO_CONNECTION,
+	OPENED_AGAIN,
+	turnDown,
+} from "./refusals.ts";
 import { whoAsksFor } from "./serverCalls.ts";
 
 // (While it isn't connected, its row says so.)
@@ -112,8 +118,7 @@ export const callInServerLeague = async (
 		return;
 	}
 	if (!(await stillSyncOwner())) {
-		syncDebugLog("api:guard-refused", { type, name, step: "owner" });
-		return;
+		return refused("owner", OPENED_AGAIN);
 	}
 	if (await joinedMatesGame(type, name, param, conditions)) {
 		return;
@@ -133,10 +138,9 @@ export const callInServerLeague = async (
 	if (answer.why === undefined) {
 		return answer.value;
 	}
-	const said = refused("server", answer.why);
 	if (answer.threw) {
 		// (As it does where it runs: the page may have something for it.)
-		throw new Error(answer.why);
+		throw new NotDone(answer.why);
 	}
-	return said;
+	return refused("server", answer.why);
 };

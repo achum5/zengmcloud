@@ -409,9 +409,11 @@ const UserDunkForm = ({
 
 						setSubmitted(true);
 
-						await toWorker("main", "dunkUser", { dunkAttempt, index });
-
-						setSubmitted(false);
+						try {
+							await toWorker("main", "dunkUser", { dunkAttempt, index });
+						} finally {
+							setSubmitted(false);
+						}
 					}}
 					style={{
 						maxWidth: 390,

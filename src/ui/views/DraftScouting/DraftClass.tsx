@@ -140,9 +140,11 @@ const DraftClass = ({
 
 									setStatus("loading");
 
-									await toWorker("main", "regenerateDraftClass", season);
-
-									setStatus(undefined);
+									try {
+										await toWorker("main", "regenerateDraftClass", season);
+									} finally {
+										setStatus(undefined);
+									}
 								}}
 							>
 								Regenerate
@@ -190,13 +192,16 @@ const DraftClass = ({
 								return;
 							}
 
-							await toWorker("main", "handleUploadedDraftClass", {
-								uploadedFile: output.basicInfo,
-								draftYear: season,
-							});
+							try {
+								await toWorker("main", "handleUploadedDraftClass", {
+									uploadedFile: output.basicInfo,
+									draftYear: season,
+								});
 
-							setShowImportForm(false);
-							setStatus(undefined);
+								setShowImportForm(false);
+							} finally {
+								setStatus(undefined);
+							}
 						}}
 					/>
 					<p />

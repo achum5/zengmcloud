@@ -321,23 +321,25 @@ export const FinancesForm = ({
 			),
 		};
 
-		await toWorker("main", "updateBudget", {
-			budgetLevels: budgetAmounts,
-			adjustForInflation: state.adjustForInflation || state.autoTicketPrice,
-			autoTicketPrice: state.autoTicketPrice,
-			...(school ? { school: true as const } : {}),
-		});
+		try {
+			await toWorker("main", "updateBudget", {
+				budgetLevels: budgetAmounts,
+				adjustForInflation: state.adjustForInflation || state.autoTicketPrice,
+				autoTicketPrice: state.autoTicketPrice,
+				...(school ? { school: true as const } : {}),
+			});
 
-		showNotification({
-			type: "success",
-			text: "Saved team finance settings.",
-		});
-
-		setState((state2) => ({
-			...state2,
-			saving: false,
-		}));
-		setDirty(false);
+			showNotification({
+				type: "success",
+				text: "Saved team finance settings.",
+			});
+			setDirty(false);
+		} finally {
+			setState((state2) => ({
+				...state2,
+				saving: false,
+			}));
+		}
 	};
 
 	const canEdit = school ? school.editable : tid === userTid && !spectator;
@@ -1199,13 +1201,11 @@ const TeamFinances = ({
 					"Cap%": { title: "NIL%", desc: "Percentage of NIL Budget" },
 				})
 			: getCols(["Pos", "Name", "Cap%", "Contract Value"])),
-		...salariesSeasons.map(
-			(season): Col => ({
-				title: String(season),
-				sortSequence: ["desc", "asc"],
-				sortType: "number",
-			}),
-		),
+		...salariesSeasons.map((season): Col => ({
+			title: String(season),
+			sortSequence: ["desc", "asc"],
+			sortType: "number",
+		})),
 	]);
 
 	const playerRows = contracts.map((p, i) => {

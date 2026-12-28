@@ -27,6 +27,7 @@ import {
 import {
 	madeOnItsOwn,
 	NO_CONNECTION,
+	OPENED_AGAIN,
 	showRefusal,
 	turnDown,
 } from "./core/sync/refusals.ts";
@@ -35,6 +36,7 @@ import {
 	decideOwnGameSimCall,
 	isOwnGameSimCall,
 } from "./core/sync/ownGameSimGate.ts";
+import { answerOf } from "../common/notDone.ts";
 import { beginAction } from "./util/actionContext.ts";
 import { syncDebugLog } from "./core/sync/debugLog.ts";
 import { setAfterActionHook } from "./core/sync/afterActionHook.ts";
@@ -185,7 +187,7 @@ const handleCallInTurn = async (
 		});
 		if (db.idb.league !== league) {
 			// (It was for the league that was open.)
-			return undefined;
+			return turnDown(type, name, NO_CONNECTION, conditions);
 		}
 		// (Another league is about to be opened: this one is still in its room.)
 		await restoreSyncRequiredFromMeta();
@@ -198,12 +200,7 @@ const handleCallInTurn = async (
 	const syncEngine = getSyncEngine();
 	const syncSessionIntended = syncEngine !== undefined || getSyncRequired();
 	const needsConnection = syncSessionIntended && cloudTracked;
-	const refuse = (text: string) => {
-		showRefusal({ type: "error", text, persistent: true }, conditions, [
-			type,
-			name,
-		]);
-	};
+	const refuse = (text: string) => turnDown(type, name, text, conditions);
 
 	// Meant to be synced but not connected (reconnecting after a refresh, or
 	// offline). Pause so this device can't advance while offline and diverge
@@ -214,10 +211,9 @@ const handleCallInTurn = async (
 	// wasn't.
 	const notConnected = () => {
 		syncDebugLog("api:guard-refused", { type, name, step: "reconnecting" });
-		if (isSomebodysMove(type, name, param)) {
-			refuse(NO_CONNECTION);
-		}
-		return undefined;
+		return isSomebodysMove(type, name, param)
+			? refuse(NO_CONNECTION)
+			: undefined;
 	};
 
 	// Cheap lag tripwire (only logs when sync debug logging is opted in): any
@@ -238,7 +234,7 @@ const handleCallInTurn = async (
 		// core/sync/instanceOwner.ts): nothing from this one goes to the room.
 		if (syncEngine && !(await stillSyncOwner())) {
 			syncDebugLog("api:guard-refused", { type, name, step: "owner" });
-			return undefined;
+			return refuse(OPENED_AGAIN);
 		}
 		if (syncEngine) {
 			if (await joinedMatesGame(type, name, param, conditions)) {
@@ -264,8 +260,7 @@ const handleCallInTurn = async (
 						name,
 						step: "own-game",
 					});
-					refuse(decision.reason);
-					return undefined;
+					return refuse(decision.reason);
 				}
 			}
 
@@ -282,27 +277,24 @@ const handleCallInTurn = async (
 					holderName === undefined || holderName === "You"
 						? "Another device"
 						: holderName;
-				refuse(
+				return refuse(
 					`${holder} is in charge of simming. Go to Multiplayer to sim here.`,
 				);
-				return undefined;
 			}
 
 			const waits = whyWaitsForLiveGame(type, name);
 			if (waits !== undefined) {
 				syncDebugLog("api:guard-refused", { type, name, step: "live-game" });
-				refuse(waits);
-				return undefined;
+				return refuse(waits);
 			}
 
 			// A step a league mate's device claimed and is running (a pick, a
 			// phase change): not run here alongside it (stepClaim.ts).
 			if (syncEngine.stepClaimedElsewhere()) {
 				syncDebugLog("api:guard-refused", { type, name, step: "step-claimed" });
-				refuse(
+				return refuse(
 					"A league mate's device is running the next step. Try again when it's done.",
 				);
-				return undefined;
 			}
 
 			// Behind the room: a league mate's change is still arriving. It
@@ -316,12 +308,11 @@ const handleCallInTurn = async (
 				}))
 			) {
 				syncDebugLog("api:guard-refused", { type, name, step: "caught-up" });
-				refuse(
+				return refuse(
 					syncEngine.isTooFarBehind()
 						? "This device was away for too long to catch up, so this wasn't done. Go to Tools > Multiplayer to get the league again."
 						: "Still catching up to the cloud, so this wasn't done. Try again in a moment.",
 				);
-				return undefined;
 			}
 
 			// Timeline advances (sims, phase changes, draft advancers) fork the room
@@ -342,10 +333,9 @@ const handleCallInTurn = async (
 					step: "ensure-ready",
 					error: String(error),
 				});
-				refuse(
+				return refuse(
 					`Cloud sync is not ready right now, so this wasn't done. Check your connection and try again.`,
 				);
-				return undefined;
 			}
 
 			// NOT forced, even for a timeline advance.
@@ -366,10 +356,9 @@ const handleCallInTurn = async (
 			const live = await syncEngine.verifyConnection();
 			if (!live) {
 				syncDebugLog("api:guard-refused", { type, name, step: "verify" });
-				refuse(
+				return refuse(
 					`Not connected to the cloud right now, so this wasn't done — it wouldn't reach your league-mates. Check your connection and try again in a moment.`,
 				);
-				return undefined;
 			}
 
 			// A timeline advance must run on the room's LATEST state, not on the
@@ -404,10 +393,9 @@ const handleCallInTurn = async (
 						step: "advance-catchup",
 						drained,
 					});
-					refuse(
+					return refuse(
 						`Still catching up to the cloud, so this wasn't done. Try again in a moment.`,
 					);
-					return undefined;
 				}
 
 				// Everything above says the CONNECTION is healthy; none of it says
@@ -437,8 +425,7 @@ const handleCallInTurn = async (
 						step: "sim-safety",
 						reason: safety.reason,
 					});
-					refuse(`This wasn't done: ${safety.reason}`);
-					return undefined;
+					return refuse(`This wasn't done: ${safety.reason}`);
 				}
 			}
 		} else if (getSyncRequired()) {
@@ -480,10 +467,9 @@ const handleCallInTurn = async (
 				// A step a league mate's device is running (stepClaim.ts).
 				syncEngine.stepClaimedElsewhere())
 		) {
-			refuse(
+			return refuse(
 				`The league is simming right now, so this wasn't done — it would collide with the sim. Try again in a moment.`,
 			);
-			return undefined;
 		}
 	}
 
@@ -652,10 +638,16 @@ const handleCallInTurn = async (
 						name,
 						error: String(error),
 					});
-					refuse(
-						`That didn't finish: ${
-							error instanceof Error ? error.message : String(error)
-						}`,
+					showRefusal(
+						{
+							type: "error",
+							text: `That didn't finish: ${
+								error instanceof Error ? error.message : String(error)
+							}`,
+							persistent: true,
+						},
+						conditions,
+						[type, name],
 					);
 				}
 				throw error;
@@ -666,10 +658,10 @@ const handleCallInTurn = async (
 // What somebody does is done in the order they did it, whatever each had to wait
 // for first (inOrder.ts). Not what advances the league, which holds for minutes.
 const joinLine = makeLine();
-const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
+const handleCall = async (
 	message: any,
-	hostID,
-) => {
+	hostID: number | undefined,
+): Promise<unknown> => {
 	const [type, name] = message;
 	// Read from their file before anything else: that can take minutes, no part
 	// of it holds up anybody else's changes, and a league with a server of its
@@ -696,12 +688,12 @@ promiseWorker.register(async (message: any, hostID) => {
 	if (message?.[0] === "actions" && message?.[1] === "liveGame") {
 		const done = beginOwnLiveSimRequest();
 		try {
-			return await handleCall(message, hostID);
+			return await answerOf(() => handleCall(message, hostID));
 		} finally {
 			done();
 		}
 	}
-	return handleCall(message, hostID);
+	return answerOf(() => handleCall(message, hostID));
 });
 
 // (Under a page that is stuck, no other page can reach a shared worker.)

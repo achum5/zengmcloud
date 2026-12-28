@@ -1,5 +1,6 @@
 import Bugsnag from "@bugsnag/browser";
 import BugsnagPluginReact from "@bugsnag/plugin-react";
+import { NotDone } from "../../common/notDone.ts";
 
 Bugsnag.start({
 	apiKey: "b1ae6247b6a999159883b98af8e39fe6",
@@ -7,6 +8,11 @@ Bugsnag.start({
 	appVersion: window.bbgmVersion,
 	autoTrackSessions: false,
 	onError: (event) => {
+		// (An online league turned something away, and said so.)
+		if (event.originalError instanceof NotDone) {
+			return false;
+		}
+
 		// The InMobi consent manager's GPP message handler (src/ui/util/adScripts/consentManager.ts) calls event.source.postMessage without checking that event.source still exists, which fails when the sender has gone away. It's vendor code and harmless.
 		if (
 			event.errors.some(

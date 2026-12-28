@@ -181,8 +181,9 @@ const NewTeam = ({
 			"main",
 			"collegeFollowSchool",
 			t.tid - SCHOOL_TID_OFFSET,
-		);
-		setSubmitting(false);
+		).finally(() => {
+			setSubmitting(false);
+		});
 		if (result?.error) {
 			showNotification({ type: "error", text: result.error });
 			return;
@@ -200,8 +201,9 @@ const NewTeam = ({
 		const result = await toWorker("main", "collegeSchoolRecruitAction", {
 			type: "coach",
 			sid: t.tid - SCHOOL_TID_OFFSET,
+		}).finally(() => {
+			setSubmitting(false);
 		});
-		setSubmitting(false);
 		if (result.error) {
 			showNotification({ type: "error", text: result.error });
 			return;

@@ -92,11 +92,11 @@ export const ForceWin = ({
 										gid: game.gid,
 										tidOrTie: newForceWin,
 									});
-									setState("saved");
 								} catch (error) {
 									setState("error");
-									console.error(error);
+									throw error;
 								}
+								setState("saved");
 							}}
 							style={style}
 						>

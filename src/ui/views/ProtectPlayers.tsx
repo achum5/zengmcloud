@@ -236,7 +236,12 @@ const ProtectPlayers = ({
 			}
 		}
 
-		await toWorker("main", "startExpansionDraft", undefined);
+		try {
+			await toWorker("main", "startExpansionDraft", undefined);
+		} catch (error) {
+			setSaving(false);
+			throw error;
+		}
 		realtimeUpdate([], helpers.leagueUrl(["draft"]));
 	};
 

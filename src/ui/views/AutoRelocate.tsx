@@ -146,6 +146,10 @@ const AutoRelocate = ({
 			realign,
 			rebrandTeam,
 			userVote,
+		}).catch((error) => {
+			// (Turned away: it can be cast again.)
+			setStatus({ type: "init" });
+			throw error;
 		});
 
 		await wait(2000);

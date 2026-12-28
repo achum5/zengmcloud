@@ -34,6 +34,7 @@ import { toWorker } from "./util/toWorker.ts";
 import { refreshTeamInfoLink } from "./util/refreshTeamInfoLink.ts";
 import { trackVercelPageview } from "./util/vercelAnalytics.ts";
 import { watchForStaleChunks } from "./util/staleChunk.ts";
+import { watchNotDone } from "./util/watchNotDone.ts";
 import { installTranslationResilience } from "translation-resilience";
 
 // Browser translation (like Google Translate) modifies the DOM in ways that crash React or prevent text from updating, so this repairs the DOM when that happens. Breadcrumbs make it clear in Bugsnag when an error happened on a translated page. Only log each message once, since some can happen many times and would push other breadcrumbs out.
@@ -274,6 +275,7 @@ const setupRoutes = async () => {
 	handleVersion();
 	// (A part of an older version gone since this page opened.)
 	watchForStaleChunks();
+	watchNotDone();
 	// The loading screen's last step is the setup, not just the worker's hello:
 	// it reads this device's storage, which can fail or keep it waiting (a page
 	// just left may still be busy with it), and until it's done there is no game

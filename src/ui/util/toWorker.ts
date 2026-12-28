@@ -1,5 +1,6 @@
 import { promiseWorker } from "./promiseWorker.ts";
 import { askSent } from "./pendingAsks.ts";
+import { readAnswer } from "../../common/notDone.ts";
 import type { WorkerAPICategory } from "../../worker/api/index.ts";
 import type api from "../../worker/api/index.ts";
 import { registerGlobal } from "../../common/registerGlobal.ts";
@@ -26,7 +27,7 @@ export const toWorker = <
 	const answered = askSent(`${type}.${String(name)}`);
 	const asked = promiseWorker.postMessage([type, name, param]);
 	asked.then(answered, answered);
-	return asked as any;
+	return asked.then(readAnswer) as any;
 };
 
 registerGlobal({ toWorker });

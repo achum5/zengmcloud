@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2396,
+		date: "2026-12-28",
+		text: 'Shared leagues: when something you do can\'t be done right now, the page no longer acts as if it was. It could say "Signed" or "Saved" next to the message that it wasn\'t, show a bet as placed, or close and lose the note you had typed.',
+	},
+	{
 		n: 2395,
 		date: "2026-12-28",
 		text: "Joining an online league on a bad connection: the download waits for the connection to come back and goes on from there, instead of failing with a technical message.",

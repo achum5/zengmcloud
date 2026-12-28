@@ -37,6 +37,10 @@ const AutoExpand = ({ newTeams }: View<"autoExpand">) => {
 		const results = await toWorker("main", "expandVote", {
 			override,
 			userVote,
+		}).catch((error) => {
+			// (Turned away: it can be cast again.)
+			setStatus({ type: "init" });
+			throw error;
 		});
 
 		await wait(2000);

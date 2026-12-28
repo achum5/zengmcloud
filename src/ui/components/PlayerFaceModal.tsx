@@ -992,11 +992,6 @@ export const PlayerFaceModal = ({
 		{...props}
 		onSave={async (face) => {
 			const saved = await toWorker("main", "updatePlayerFace", { pid, face });
-			// (Turned away - a shared league still catching up, which says so
-			// itself: nothing saved, so the rows keep his face.)
-			if (saved === undefined) {
-				return false;
-			}
 			updatePlayerFaceData(pid, saved);
 			return true;
 		}}

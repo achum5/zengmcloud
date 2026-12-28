@@ -1,6 +1,7 @@
 import { afterEach, assert, beforeEach, test, vi } from "vitest";
 import type { PartHere } from "../../../common/leaguePeople.ts";
 import { SERVER_ID, SERVER_UNDO_FROM } from "../../../common/leagueServer.ts";
+import { NotDone } from "../../../common/notDone.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -72,6 +73,12 @@ const call = async (type: string, name: string, param?: unknown) => {
 			},
 		);
 		return { value, said };
+	} catch (error) {
+		// (Its page says so, or a message does.)
+		if (error instanceof NotDone) {
+			return { value: undefined, said: [...said, error.message] };
+		}
+		throw error;
 	} finally {
 		spy.mockRestore();
 	}
@@ -227,11 +234,9 @@ test("refused, it says why; gone wrong, it goes wrong here too", async () => {
 	const { said } = await call("main", "autoSortRoster");
 	assert.deepEqual(said, ["He isn't on your team."]);
 	answer = { ok: false, why: "Broken.", threw: true };
-	let error: any;
-	await call("main", "releasePlayer", { pids: [1] }).catch((error_) => {
-		error = error_;
-	});
-	assert.strictEqual(error.message, "Broken.");
+	assert.deepEqual((await call("main", "releasePlayer", { pids: [1] })).said, [
+		"Broken.",
+	]);
 });
 
 test("each undoes where it was done", async () => {
