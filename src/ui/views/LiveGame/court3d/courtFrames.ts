@@ -157,7 +157,13 @@ import {
 } from "./playback.ts";
 import type { BugNow } from "./bugWriter.ts";
 import { reviewSays } from "./reviews.ts";
-import { keyOutAt, type KeySegment, reelOver, segmentAt } from "./keyPlays.ts";
+import {
+	keyOutAt,
+	type KeySegment,
+	reelOver,
+	segmentAt,
+	shownFor,
+} from "./keyPlays.ts";
 import { goesBy, nextCut, type NextCut, runsOnTo, seenFrom } from "./show.ts";
 import type { CourtGame, HeadsPlan, Sitting } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
@@ -351,8 +357,7 @@ export const doingText = () =>
 // (The seat picked, in the building the game is in, and what he has to do to
 // see from it: looked for once.)
 let satIn:
-	| { bowl: Bowl; place: SeatPlace; seat: number; up: number }
-	| undefined;
+	{ bowl: Bowl; place: SeatPlace; seat: number; up: number } | undefined;
 const seatIn = (bowl: Bowl, place: SeatPlace) => {
 	if (satIn?.bowl !== bowl || satIn.place !== place) {
 		const seats = houseSeats(bowl);
@@ -495,6 +500,8 @@ const QUICK_ALONE = 14;
 // screen ms - see cutSoon - and, this one just cut to, not till this long
 // after that: the pictures in hand made good first, and what was made ready
 // for this one gone by (see keepRound.ts) - or that near the jump, whatever.
+// (How often the page is told that the court hardly keeps up.)
+const LOW_SAID_MS = 500;
 // The reel held on black for it, if it is not worked out by then: no longer
 // than this, ms - the frame cut to works out the rest.)
 const CUT_FAR_MS = 8000;
@@ -698,6 +705,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	authoredOver: false,
 	actors: makeActors(),
 	feelings: makeFeelings(),
+	// (When the page was last told it hardly keeps up.)
+	lowAt: -Infinity,
 	// Run through too fast for anybody to be made out: see lapse.ts.
 	lapse: false,
 	// (And from as it was gone on into: see runsOnTo.)
@@ -1039,8 +1048,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// first of them was asked for and done with, when the last was shown,
 	// how many in a row since on time.)
 	let warming:
-		| { from?: number; first?: number; at?: number; onTime: number }
-		| undefined = gpu ? { onTime: 0 } : undefined;
+		{ from?: number; first?: number; at?: number; onTime: number } | undefined =
+		gpu ? { onTime: 0 } : undefined;
 	// (The lead-in before the arena still moving over them - see tick.)
 	const frontMoving = () => heard.controls.cover === "moving";
 	// (Their heads' pictures first meanwhile: see faces.ts.)
@@ -1809,6 +1818,20 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (waits !== s.waits) {
 			s.waits = waits;
 			say({ k: "waits", on: waits });
+		}
+		// (Hardly keeping up, how long what there is of it lasts: the rest of it
+		// can be built the slower meanwhile - see stager.ts GIVES WAY. On the
+		// league's clock it is built only so far ahead as it is.)
+		const low = !staging && !reel && !!screen?.low.on;
+		if (low ? now - s.lowAt >= LOW_SAID_MS : s.lowAt > -Infinity) {
+			s.lowAt = low ? now : -Infinity;
+			const last = more ?? p.timeline!;
+			say({
+				k: "low",
+				left: low
+					? shownFor(more ? nextPlan : p.keyPlan, s.t, last.end) / pc.rate
+					: undefined,
+			});
 		}
 		// (The next of the key plays past there: gone on into before it is cut
 		// to.)

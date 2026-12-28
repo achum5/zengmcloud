@@ -706,6 +706,51 @@ describe("3D: a game staged a period at a time", () => {
 		assert.deepEqual(seen.at(-1)!.beats, whole.beats);
 	}, 60_000);
 
+	// (See Wants' `seen`: the parts a reel only runs through.)
+	test("parts nobody is to be seen in only laid out - and whole once somebody is", async () => {
+		const gid = 128;
+		const parts = partsOf(events);
+		const n = parts.length;
+		let rough = new Set([2, 3]);
+		const want = { at: 0, seen: (k: number) => !rough.has(k) };
+		const seen: Staged[] = [];
+		const first = await stageCourt(
+			{ ...input, gid },
+			{ more: (tl) => seen.push(tl), wants: () => want },
+		);
+		await until(() => seen.at(-1)?.upTo === undefined && seen.length > 0);
+		const asked = () => StagingWorker.asked.filter((a) => a.gid === gid);
+		assert.deepEqual(
+			asked().map((a) => a.rough === true),
+			parts.map((_, k) => rough.has(k)),
+		);
+		const whole = inParts({ ...input, gid });
+		const reel = seen.at(-1)!;
+		assert.deepEqual(reel.rough, [parts[2]!, parts[3]!]);
+		// (Every line at the same moment, whichever way it is staged.)
+		assert.deepEqual(reel.beats, whole.beats);
+		assert.strictEqual(reel.end, whole.end);
+		// (Another court of the same game, all of it staged: nothing to say of
+		// the parts only laid out, the same in the rest.)
+		const said = (tl: Staged) => stagedFully(tl, parts, "v");
+		assert.isTrue(sameStaging(said(reel), said(whole)).same);
+		assert.strictEqual(said(reel).split(",")[2], "");
+		// Watched on whole from the second part: the third and fourth again.
+		const before = seen.length;
+		want.at = 1;
+		rough = new Set();
+		stagingWantsMore();
+		await until(() => seen.length > before && seen.at(-1)!.upTo === undefined);
+		assert.isUndefined(seen.at(-1)!.rough);
+		assert.isFalse(goesOn(first, seen.at(-1)!));
+		assert.deepEqual(
+			asked()
+				.slice(n)
+				.map((a) => [a.part!.from, a.rough === true]),
+			parts.slice(1).map((p) => [p.from, false]),
+		);
+	}, 60_000);
+
 	test("jumped past the part staging: put down, the part jumped to staged instead", async () => {
 		const gid = 27;
 		const parts = partsOf(events);

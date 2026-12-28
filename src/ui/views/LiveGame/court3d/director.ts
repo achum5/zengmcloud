@@ -4934,8 +4934,7 @@ class Director {
 	// has it, drawn as it is thrown: it drops where those do (see caromFor,
 	// foughtOver).
 	private missFought:
-		| { r: number; release: number; fight: Fight | undefined }
-		| undefined;
+		{ r: number; release: number; fight: Fight | undefined } | undefined;
 	// The shooter's men set up top for the last free throw, and when it got
 	// to the rim (see getBack).
 	private upTop: { at: number; men: number[] } | undefined;
@@ -4994,8 +4993,7 @@ class Director {
 	// the picture's was (see clock.ts's lead), and from when it runs on, if
 	// the ball stayed live.
 	private shownClock:
-		| { last: number; lead: number; live: number | undefined }
-		| undefined;
+		{ last: number; lead: number; live: number | undefined } | undefined;
 	// A trip being staged again to come out on the sim's time: the time the
 	// sets are picked for instead of the sim's (less of it, less is run),
 	// how long the ball waits, up the floor, before anything is - or, the
@@ -9342,8 +9340,7 @@ class Director {
 		hand?: Hand,
 	): number {
 		let run:
-			| { move: DribbleMove; t0: number; hand: Hand; n: number }
-			| undefined;
+			{ move: DribbleMove; t0: number; hand: Hand; n: number } | undefined;
 		for (let i = 0; i < n; i++) {
 			const move = this.crossMove(legs, back);
 			if (run && move === run.move) {
@@ -16264,13 +16261,11 @@ class Director {
 							: (b.type === "pass" || b.type === "handoff") &&
 								(b.to === a.who || b.who === a.who),
 					);
-				if (
-					!(
-						run.play.cat === "break" &&
-						(a.style === "jog" || behind()) &&
-						!forBall
-					)
-				) {
+				if (!(
+					run.play.cat === "break" &&
+					(a.style === "jog" || behind()) &&
+					!forBall
+				)) {
 					end = Math.max(end, done);
 				}
 			} else if (a.type === "pass") {
@@ -22179,8 +22174,7 @@ class Director {
 			// in carries him on a foot or so in the air (see below).
 			let drift: Pt | undefined;
 			let landing:
-				| { v: number; at: number; stop: Pt; brakeMs: number }
-				| undefined;
+				{ v: number; at: number; stop: Pt; brakeMs: number } | undefined;
 			if (close || floater) {
 				// The last strides in: up from a couple of feet out, where it
 				// can go up and over the front of the rim or off the glass - not
@@ -44910,13 +44904,63 @@ export type StageInput = CourtInput & {
 	// Its men's strides not to be worked out where it is staged, after it: the
 	// page's to do (see starts.ts's startsBy).
 	unstrided?: boolean;
+	// Nobody to be seen any closer in it than run through (see ROUGH).
+	rough?: boolean;
 };
 // (Everything worked out for its men by the beat kept while it is: see
 // beatGrid.ts.)
-export const compileStaged = ({ part, last, ...input }: StageInput): Staged =>
+export const compileStaged = ({
+	part,
+	last,
+	rough,
+	...input
+}: StageInput): Staged =>
 	keepingAll(() =>
-		part ? compileCourtPart(input, part, last ?? true) : compileCourt(input),
+		part
+			? rough
+				? compileRough(input, part, last ?? true)
+				: compileCourtPart(input, part, last ?? true)
+			: compileCourt(input),
 	);
+// ROUGH: only laid out (see THE TWO HALVES OF A STAGING, below). What a reel of
+// the key plays leaves out is run through a hundred times as fast as it was
+// played, and all that is drawn of it is where everybody is and who has the
+// ball (see lapse.ts): laid out, a piece has that, every line of it at the
+// very moment it is at played out. The rest - each man's hands, everybody kept
+// off everybody else, his strides - is most of what a piece takes to stage, and
+// two pieces in three of a two-minute reel's game had nobody to see it: built
+// all the same beside the picture, on a phone with no time to spare for it.
+const compileRough = (
+	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
+	part: CourtPart,
+	last: boolean,
+): Staged => {
+	const { tl, from, upTo, goneOn, handOn } = staging(input.players, () =>
+		laidHere(input, input.learned === true, itself, part, last),
+	);
+	return withEndsOf(tl, () => {
+		tl.joins = undefined;
+		delete tl.posts;
+		const own: Staged = copyOf(tl);
+		for (const [pid, tr] of own.tracks) {
+			own.tracks.set(pid, trackOf(tr));
+		}
+		if (upTo !== undefined) {
+			own.upTo = upTo;
+			if (from === undefined) {
+				own.opening = own.end;
+			}
+		}
+		if (goneOn !== undefined) {
+			own.goneOn = goneOn;
+		}
+		if (handOn) {
+			own.handOn = handOn;
+		}
+		own.rough = [part];
+		return own;
+	});
+};
 // THE TWO HALVES OF A STAGING. A piece LAID OUT: its lines gone through, each
 // trip played out, every man stepped through it (the director, and his
 // finish). Then PLAYED OUT: the learned floor's plays laid in it, the ball in

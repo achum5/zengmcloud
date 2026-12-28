@@ -753,6 +753,9 @@ export type Staged = CourtTimeline & {
 	// own director came to it, for the log.
 	handOn?: HandOn;
 	goneOn?: "kept" | "handed" | "tip";
+	// The parts of it only laid out, for nobody to be seen in any closer than
+	// run through (see director.ts's ROUGH).
+	rough?: CourtPart[];
 };
 
 // The same game staged, further on - or as far (see stageCourt.ts).
@@ -1200,6 +1203,9 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		out.moves = moves;
 	} else {
 		delete out.moves;
+	}
+	if (a.rough || b.rough) {
+		out.rough = [...(a.rough ?? []), ...(b.rough ?? [])];
 	}
 	out.seams = [...(a.seams ?? []), { at, since }];
 	out.took = [...(a.took ?? []), at];

@@ -77,8 +77,7 @@ export type Controls = {
 // the league's links to uniform pictures (see kitArt.ts kitArtsFor), and to
 // its trophy (see bannerStyle.ts) - and what each is answered with.
 export type Ask =
-	| { what: "jerseySkins"; ids: string[] }
-	| { what: "leagueTrophy" };
+	{ what: "jerseySkins"; ids: string[] } | { what: "leagueTrophy" };
 export type Answered<A extends Ask> = A extends { what: "jerseySkins" }
 	? Record<string, string> | undefined
 	: string | undefined;
@@ -101,6 +100,10 @@ export type CourtSays =
 	// THE GAME STANDS STILL FOR MORE OF IT: played up to the end of what is
 	// staged of it, the next part not in yet - or on again.
 	| { k: "waits"; on: boolean }
+	// THE COURT HARDLY KEEPS UP (see far/aheadOfScreen.ts's makeLow), and what is
+	// staged of the game has so much more for it to show (ms of the picture's
+	// own time) - said every so often while it does; none: it keeps up.
+	| { k: "low"; left: number | undefined }
 	| { k: "tip"; on: boolean }
 	// The building's name up over it, before the opening tip (see scene.ts
 	// arenaNamedAt).
