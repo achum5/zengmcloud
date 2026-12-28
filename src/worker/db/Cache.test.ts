@@ -210,6 +210,34 @@ describe("flush", () => {
 		}
 	});
 
+	test("nothing is called saved while it is still being saved", async () => {
+		await idb.cache.messages.put({ mid: 1 } as any);
+		const slow = mockLeague({ failTransaction: true });
+		const first = getError(idb.cache.flush());
+		assert.lengthOf(slow.puts, 1);
+
+		const rest = mockLeague({});
+		let saved: boolean | undefined;
+		const second = idb.cache.flush().then((value) => {
+			saved = value;
+		});
+		await new Promise((resolve) => {
+			setTimeout(resolve, 20);
+		});
+		assert.isUndefined(saved);
+
+		// The first never got there: the second saves it.
+		slow.rejectDone(new Error("Transaction failed"));
+		assert.strictEqual((await first)?.message, "Transaction failed");
+		await second;
+		assert.isTrue(saved);
+		assert.deepStrictEqual(
+			rest.puts.map((record) => record.mid),
+			[1],
+		);
+		assert.isFalse(idb.cache.dirty);
+	});
+
 	test("keep writes that happen while a failing transaction is pending", async () => {
 		await idb.cache.messages.put({ mid: 1 } as any);
 

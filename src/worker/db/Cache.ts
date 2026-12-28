@@ -1596,12 +1596,35 @@ class Cache {
 		await this.fillHeldBack();
 	}
 
+	// The save under way, if there is one.
+	private _flushing: Promise<boolean> | undefined;
+
 	// Says whether all there was to save when it was called is saved.
+	//
+	// One at a time: a save under way has taken what it writes off the lists of
+	// what is owed, so a second one found nothing to do and said that all was
+	// saved, with the first still writing. An online league then noted that this
+	// device has its own upload (the marker in sync/v2/engine.ts), and an app
+	// closed right there never had it: a game it had played itself was still to
+	// be played there, for good, with its result everywhere else.
 	async flush(storesToCheck = STORES): Promise<boolean> {
+		while (this._flushing) {
+			// (One that fails puts what it took back: this one takes it.)
+			await this._flushing.catch(() => {});
+		}
 		if (!local.autoSave || this.savesWait) {
 			return false;
 		}
+		const flushing = this._flushNow(storesToCheck);
+		this._flushing = flushing;
+		try {
+			return await flushing;
+		} finally {
+			this._flushing = undefined;
+		}
+	}
 
+	private async _flushNow(storesToCheck: Store[]): Promise<boolean> {
 		this._validateStatus("full");
 
 		const db = this._db;

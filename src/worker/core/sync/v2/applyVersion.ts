@@ -530,6 +530,9 @@ export type VersionRun = {
 	// Versions up to this one are laid as far as they fit (the engine's
 	// mendMisfit).
 	whatFitsThrough?: number;
+	// Versions this device has the marker of, laid again for some of their
+	// records (openAside): nothing is noted of them.
+	aside?: boolean;
 };
 
 // A record as this device has it with the run's versions so far laid on it:
@@ -734,7 +737,7 @@ export const stageVersion = async (
 			misfits.add(recordKey(change.store, change.id));
 		},
 	});
-	if (misfits.size > 0) {
+	if (misfits.size > 0 && !run.aside) {
 		syncDebugLog("v2:replay-loose", {
 			version: vcs.version,
 			misfits: misfits.size,
@@ -782,6 +785,9 @@ export const stageVersion = async (
 	for (const change of incoming) {
 		if (change.store === "players" && change.type === "put" && change.value) {
 			await preserveLocalWatch(change.value, local);
+			if (run.aside) {
+				continue;
+			}
 			// Durable per-device record of any injury this remote row changes -
 			// see injuryForensics.ts for the field incidents behind it.
 			await noteInjuryApply(
@@ -841,10 +847,69 @@ export const stageVersion = async (
 	run.takenBack.push(...taken.out);
 	run.restored.push(...restored);
 	run.schoolTaken ??= schoolTaken;
-	run.versions.push({ vcs, timing, ms: Date.now() - startedAt });
+	if (!run.aside) {
+		run.versions.push({ vcs, timing, ms: Date.now() - startedAt });
+	}
 	run.records += vcs.changeset.changes.length;
 	run.next = vcs.version + 1;
 	return "apply";
+};
+
+// SOME RECORDS OF VERSIONS THIS DEVICE IS PAST, LAID AGAIN beside the league
+// (sync/missedGames.ts): from the version it never had to the one it is on,
+// each like any other, on its own copy of those records. Laid in order, every
+// field ends as the last version that set it has it, whichever of them were
+// here already. Nothing is written till the last of them is laid (commitAside).
+// Give stageVersion only the records it is for.
+export const openAside = (from: number): VersionRun => ({
+	next: from,
+	writes: new Map(),
+	versions: [],
+	records: 0,
+	fields: new Map(),
+	rewritten: new Set(),
+	takenBack: [],
+	restored: [],
+	// (This copy is newer than the ones they were made from.)
+	replayThrough: Infinity,
+	aside: true,
+});
+
+// Write what they come to, where that isn't what is here already. The marker
+// stays: call it between edits, with it at the last version laid. Gives what
+// was written.
+export const commitAside = async (run: VersionRun): Promise<Change[]> => {
+	const changes: Change[] = [];
+	for (const change of run.writes.values()) {
+		const store = String(change.store);
+		const here = await localRecord(store, change.id);
+		if (change.type === "delete") {
+			if (here !== undefined) {
+				changes.push(change);
+			}
+			continue;
+		}
+		if (store === "players") {
+			// (He may have been put on the watch list meanwhile.)
+			await preserveLocalWatch(change.value, localRecord);
+		}
+		if (!deepEqual(here, change.value)) {
+			changes.push(change);
+		}
+	}
+	if (changes.length === 0) {
+		return changes;
+	}
+	const stores = [...new Set(changes.map((change) => String(change.store)))];
+	const flushes = await writeChanges(stores, changes);
+	try {
+		await patchCache(changes, flushes);
+	} catch (error) {
+		syncDebugLog("v2:cache-patch-failed", { aside: true, error });
+	}
+	await followSettings(changes);
+	noteLanded({ action: "missedGames", changeset: { changes } });
+	return changes;
 };
 
 // Write the run: every record's last write and the marker, in one

@@ -974,7 +974,7 @@ let deferredRefresh:
 	  }
 	| undefined;
 
-const isInLivePlayback = () =>
+export const isInLivePlayback = () =>
 	local.liveSimGid !== undefined || isWatchingLiveBroadcast();
 
 // The second reason to hold a refresh back, sharing the bank above: a

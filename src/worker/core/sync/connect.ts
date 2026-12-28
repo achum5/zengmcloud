@@ -166,6 +166,12 @@ import gameAttributesToUI from "../league/gameAttributesToUI.ts";
 import { readRecoveryAttempt } from "./recoveryBreadcrumb.ts";
 import { createLiveHoldLease } from "./liveHoldLease.ts";
 import {
+	createMissedGames,
+	missedGamesSettled,
+	missedGamesTick,
+	setMissedGames,
+} from "./missedGames.ts";
+import {
 	inChargeHere,
 	isCommissioner,
 	leagueServer,
@@ -3201,6 +3207,16 @@ export const getSimSafety = async (): Promise<
 		syncDebugLog("connect:cleared-legacy-resync-flag", { lid });
 	}
 
+	// A game the league has played that is still to be played here: got from the
+	// room first, as this sim would play it a second time (missedGames.ts).
+	if (!(await missedGamesSettled())) {
+		return {
+			safe: false,
+			reason:
+				"This device is still getting a result it missed. Try again in a moment.",
+		};
+	}
+
 	// A device whose league fails the catastrophe check (stripped rosters, no
 	// teams) must not sim: results computed from a broken league are broken
 	// results, and once published they become everyone's.
@@ -4164,6 +4180,7 @@ const doConnectSharedLeague = async ({
 			}
 			void engineNow.maybePublishCheckpoint();
 			void engineNow.saveTaken().catch(() => {});
+			missedGamesTick();
 		}
 
 		checkLotteryRevealLease();
@@ -4313,6 +4330,7 @@ const doConnectSharedLeague = async ({
 	// chain walk. V1: the paginated backlog drain (which also starts the live
 	// changes subscription once caught up).
 	const initialCatchUp = engine.catchUp();
+	setMissedGames(createMissedGames(engine, () => getSyncEngine() === engine));
 
 	// Poll to keep draining / pick up anything the real-time subscription hasn't
 	// delivered yet (and to start that subscription once the initial drain lands).
@@ -4405,6 +4423,7 @@ const tearDownNow = ({ keepFollow, keepBroadcast }: Teardown) => {
 		clearInterval(healthTimer);
 		healthTimer = undefined;
 	}
+	setMissedGames(undefined);
 	if (watermarkTrailingTimer !== undefined) {
 		clearTimeout(watermarkTrailingTimer);
 		watermarkTrailingTimer = undefined;

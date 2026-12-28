@@ -68,6 +68,7 @@ import {
 	stepClaimQuiet,
 	type ReadyPosition,
 } from "./stepClaim.ts";
+import { missedGamesSettled } from "./missedGames.ts";
 import { onTheClockNews, teamPlace } from "./newsNotices.ts";
 import { hasDiscord } from "./discordRoom.ts";
 import { nudgeId, stageKeyNow } from "./nudgeId.ts";
@@ -1524,7 +1525,8 @@ const evaluate = async () => {
 		{
 			ensureReady: () => engine.ensureReady(),
 			verifyConnection: () => engine.verifyConnection(true),
-			catchUp: () => engine.catchUp(),
+			catchUp: async () =>
+				(await engine.catchUp()) && (await missedGamesSettled()),
 			stillDue: async () => {
 				// Re-derived after the catch-up: someone else may have advanced
 				// already.
