@@ -17688,7 +17688,14 @@ export type Posed = Pose & {
 	moved?: Moved &
 		OnFloor & {
 			arms?: boolean;
-			arm?: { hand: Hand; w: number; both?: boolean; other?: number };
+			// (`as`: his arms as they are in another pose of his, that much.)
+			arm?: {
+				hand: Hand;
+				w: number;
+				both?: boolean;
+				other?: number;
+				as?: { posed: Posed; w: number };
+			};
 			// (Leant off a man he would be in: see PlayerState.apart.)
 			tip?: readonly [number, number];
 			// (The game's own of him, the ball in his hands: they stay where they
@@ -18698,7 +18705,13 @@ const movedSkeleton = (
 	m: Moved &
 		OnFloor & {
 			arms?: boolean;
-			arm?: { hand: Hand; w: number; both?: boolean; other?: number };
+			arm?: {
+				hand: Hand;
+				w: number;
+				both?: boolean;
+				other?: number;
+				as?: { posed: Posed; w: number };
+			};
 			tip?: readonly [number, number];
 			was?: Pose;
 		},
@@ -18725,8 +18738,16 @@ const movedSkeleton = (
 	// (An arm saying something - on his man, pointing, calling for it - his
 	// own, as far into it as it is.)
 	if (m.arm && !m.arms) {
-		const { hand, w, both, other } = m.arm;
-		const on = armsOnto(own!, held);
+		const { hand, w, both, other, as } = m.arm;
+		let on = armsOnto(own!, held);
+		if (as && as.w > 0) {
+			const { armR, armL } = armsOnto(skeleton(b, as.posed), held);
+			on = {
+				...on,
+				armR: mixLimb(on.armR, armR, as.w, -1),
+				armL: mixLimb(on.armL, armL, as.w, 1),
+			};
+		}
 		// (A hand of it at his face: at the face he has here.)
 		const put = (arm: Limb, side: 1 | -1, face: number): Limb => {
 			if (face <= 0) {
