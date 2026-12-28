@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2432,
+		date: "2026-12-28",
+		text: "NBA shorts from 2010-11 to 2016-17 match the real ones in 3D games too, for every team: front, back and both sides. Pairs a team already wore earlier are fixed back to when it first wore them.",
+	},
+	{
 		n: 2431,
 		date: "2026-12-28",
 		text: "In 3D games you can now tell a slow big man from a quick guard by how he moves with the ball, all game long. Guards and wings get to the rim at full speed, big men keep to their own pace, and everybody in between goes by his height and speed ratings.",
