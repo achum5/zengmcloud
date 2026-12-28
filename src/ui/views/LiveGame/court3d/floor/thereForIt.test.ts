@@ -76,4 +76,29 @@ describe("3D: there for it", () => {
 		assert.isBelow(gap(runSpotOf(tr, 5000), at), 2);
 		assert.lengthOf(picks, 0);
 	});
+
+	test("knocked out of bounds far from him, it lies there till he can be at it", () => {
+		const bend: Act = { t0: 4700, t1: 5200, anim: "pickup" };
+		const tr = man({ x: 70, y: 25 }, [bend]);
+		const at = { x: 71.6, y: 25 };
+		const tl = game(tr, [
+			{ kind: "rest", t0: 4200, at: { ...at, z: 0.4 } },
+			{ kind: "hold", t0: 5000, pid: 1, style: "hold" },
+			{ kind: "rest", t0: 8500, at: { ...at, z: 0.4 } },
+		]);
+		const picks = pickUpsOf(tl);
+		tr.start = { x: 34, y: 25 };
+		tr.moves = [{ ...tr.moves[0]!, from: tr.start, to: tr.start }];
+		forgetTurns([tr]);
+		// (The floor's own till 3 s: from then on he is off for it.)
+		thereToPickUp(tl, picks, Infinity, 3000);
+		const { t0 } = tl.ball[1]!;
+		assert(t0 > 5300 && t0 <= 7800, `had at ${t0}`);
+		assert.isBelow(gap(runSpotOf(tr, t0), at), 2);
+		assert.strictEqual(tr.acts[0]!.t0 - bend.t0, t0 - 5000);
+		for (let t = 1000; t < 9500; t += 50) {
+			const v = gap(runSpotOf(tr, t), runSpotOf(tr, t + 50)) / 0.05;
+			assert.isBelow(v, 21, `${t}`);
+		}
+	});
 });
