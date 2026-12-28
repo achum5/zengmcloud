@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2358,
+		date: "2026-12-28",
+		text: "3D: players without the ball face the way NBA players do, learned from a whole championship game. A defender running back turns to watch the ball and backpedals about as often as a real one, and turns to sprint when he has to. Teammates open up to the ball as they move instead of staying half turned.",
+	},
+	{
 		n: 2357,
 		date: "2026-12-28",
 		text: "Jump shots in 3D games look like NBA jump shots now. Every player has learned to shoot from forty real shots on film: the ball is up at his forehead while his knees are still bent, his legs and arm go off together, and he holds his follow-through. Every man has his own way of it, on threes, pull-ups, fadeaways and free throws.",
