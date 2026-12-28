@@ -27,6 +27,7 @@ import {
 	clearRoomAutoPlay,
 	setRoomAutoPlay,
 } from "../sync/roomAutoPlayClock.ts";
+import { setLiveClockProvider } from "../../util/liveSpoilers.ts";
 import dailySchedule from "../../views/dailySchedule.ts";
 import { closeClockDay, getClockDay, simTips } from "./clockDay.ts";
 
@@ -38,6 +39,28 @@ import { closeClockDay, getClockDay, simTips } from "./clockDay.ts";
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;
 const conditions = {} as any;
+
+// The Daily Schedule as its buttons open it.
+const pageOf = (inputs: Record<string, unknown>) =>
+	(dailySchedule as any).load({
+		inputs: { season: g.get("season"), ...inputs },
+		updateEvents: new Set(["firstRun"]),
+		prevInputs: undefined,
+		prevOutput: {},
+		conditions,
+	});
+// Today's and yesterday's games, and the strip's today, are the league's.
+const checkDays = async (today: number, yesterday: number) => {
+	const now = await pageOf({ today: true });
+	assert.strictEqual(now.day, today);
+	assert.strictEqual(now.todayDay, today);
+	assert.isTrue(now.isToday);
+	assert.strictEqual(now.date, await season.getCalendarDate());
+	const before = await pageOf({ yesterday: true });
+	assert.strictEqual(before.day, yesterday);
+	assert.strictEqual(before.todayDay, today);
+	assert.isFalse(before.isToday);
+};
 
 const LEADER = 9951;
 const MATE = 9952;
@@ -68,6 +91,11 @@ test("tips, a league mate's own game last, midnight: the same league on both", a
 		today = await season.getSchedule(true);
 	}
 	const { day, date } = today[0]!;
+	const lastNight = Math.max(
+		...(await idb.cache.games.getAll()).map((row) => row.day!),
+	);
+	assert.isBelow(lastNight, day);
+	await checkDays(day, lastNight);
 	today.sort((a, b) => a.tip! - b.tip!);
 
 	// Two users: one leaves his games to the clock, the other plays his own.
@@ -123,6 +151,7 @@ test("tips, a league mate's own game last, midnight: the same league on both", a
 	}
 	assert.isUndefined(await idb.cache.games.get(own.gid));
 	assert.notEqual(counted(), day);
+	await checkDays(day, lastNight);
 
 	// The league mate's device: the same day and clock after each.
 	await loadLeague(MATE);
@@ -156,15 +185,8 @@ test("tips, a league mate's own game last, midnight: the same league on both", a
 	assert.strictEqual(held.key, start.key);
 	assert.strictEqual(held.fromEt, start.fromEt);
 	assert.isTrue((await getAutoPlayPreview()).upcomingDays[0]!.held);
-	const shown = await (dailySchedule as any).load({
-		inputs: { season: g.get("season"), today: true },
-		updateEvents: new Set(["firstRun"]),
-		prevInputs: undefined,
-		prevOutput: {},
-		conditions,
-	});
-	assert.strictEqual(shown.day, day);
-	assert.isTrue(shown.isToday);
+	// (Alex 12-28: yesterday's games opened today's, the day's all played.)
+	await checkDays(day, lastNight);
 
 	// The device in charge gets it, and ends the day.
 	await loadLeague(LEADER);
@@ -181,6 +203,19 @@ test("tips, a league mate's own game last, midnight: the same league on both", a
 		0,
 	);
 	const leader = await dump(idb.league);
+	const nextDay = (await season.getSchedule(true))[0]!.day;
+	await checkDays(nextDay, day);
+
+	// Past midnight with one of the night's games still on: it's yesterday's,
+	// and the live games' own link goes to it.
+	setLiveClockProvider(() => new Set([atTip.gid]));
+	await checkDays(nextDay, day);
+	assert.strictEqual((await pageOf({ today: true, watch: true })).day, day);
+	// (Played live by hand, it keeps its night today.)
+	setLiveClockProvider(() => new Set([own.gid]));
+	assert.strictEqual((await pageOf({ today: true })).day, day);
+	assert.strictEqual((await pageOf({ yesterday: true })).day, lastNight);
+	setLiveClockProvider(undefined);
 
 	await loadLeague(MATE);
 	await applyPayloads(down);

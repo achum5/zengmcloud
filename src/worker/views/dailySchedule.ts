@@ -472,6 +472,9 @@ export default defineView({
 				let isToday = false;
 				// The day the college side is on (a night with games or not).
 				let collegeToday: number | undefined;
+				// The day the league is on: today's games, for the page, the
+				// strip and what counts as yesterday alike.
+				let today: number | undefined;
 
 				let day: number;
 				if (inputs.today) {
@@ -558,8 +561,8 @@ export default defineView({
 						);
 					}
 
-					// Today is the day of a game still being played, while nothing
-					// past it has been.
+					// The day of a game still being played, while nothing past it
+					// has been.
 					let liveDay: number | undefined;
 					for (const game of liveRows) {
 						if (
@@ -568,15 +571,6 @@ export default defineView({
 						) {
 							liveDay = game.day;
 						}
-					}
-					// (Or a day with its games all played that hasn't ended yet -
-					// game/dayClose.ts.)
-					if (
-						liveDay === undefined &&
-						!college &&
-						inputs.season === g.get("season")
-					) {
-						liveDay = (await getDayDue())?.day;
 					}
 					if (
 						liveDay !== undefined &&
@@ -606,27 +600,44 @@ export default defineView({
 						}
 					}
 
-					// Today: the first day with games still to play. On the college
-					// side the one calendar says (the top bar's date, or the pros'
-					// day): that day if it has games, played or not, else the next
-					// with some. A game of a day already over that hasn't been played
-					// (it goes with the next day's end, playCollegeDay) doesn't hold
-					// today back on its day.
-					let today = schedule[0]?.day;
+					// TODAY, as the top bar's date has it: a day whose games are
+					// all played till it has ended (game/dayDue.ts), else the first
+					// with games still to play. On the college side the one calendar
+					// says (the pros' date or day): that day if it has games, played
+					// or not, else the next with some. A game of a day already over
+					// that hasn't been played (it goes with the next day's end,
+					// playCollegeDay) doesn't hold today back on its day.
+					today = schedule[0]?.day;
 					if (college) {
-						const onDay = await collegeShownToday(await collegeClock());
+						collegeToday = await collegeShownToday(await collegeClock());
+						const onDay = collegeToday;
 						if (onDay !== undefined) {
 							today = (await collegeShownDays()).has(onDay)
 								? onDay
 								: (schedule.find((game) => game.day! >= onDay)?.day ?? today);
 						}
-					}
-					if (day === -1) {
-						if (liveDay !== undefined) {
-							day = liveDay;
-						} else if (today !== undefined) {
-							day = today;
+					} else {
+						const due = (await getDayDue())?.day;
+						if (due !== undefined && (today === undefined || due < today)) {
+							today = due;
 						}
+					}
+					// A game being played live by hand keeps its day today till its
+					// final, and so does the last one left. By the real clock a day
+					// ends at midnight, its late games still on or not.
+					if (
+						liveDay !== undefined &&
+						(today === undefined ||
+							(liveDay < today &&
+								liveRows.some(
+									(game) => game.day === liveDay && !game.onClock,
+								)))
+					) {
+						today = liveDay;
+					}
+
+					if (day === -1) {
+						day = (inputs.watch ? liveDay : undefined) ?? today ?? -1;
 					}
 					if (day === -1) {
 						day = 1;
@@ -672,9 +683,10 @@ export default defineView({
 					}
 
 					const scheduleDay = schedule.filter((game) => game.day === day);
+					// (A page open on a night still on past midnight stays as it is.)
 					isToday =
-						(!!scheduleDay[0] && schedule[0]!.gid === scheduleDay[0].gid) ||
-						(liveDay !== undefined && day === liveDay);
+						day === today ||
+						(liveDay !== undefined && day === liveDay && !inputs.yesterday);
 					if (college) {
 						// Only tonight's (its nights go with the next pro day): the
 						// next college night with games is no more today than the
@@ -684,7 +696,6 @@ export default defineView({
 							scheduleDay.length > 0 &&
 							clock !== undefined &&
 							nightsOf(day).some((night) => isCollegeTonight(clock, night));
-						collegeToday = await collegeShownToday(clock);
 					}
 				} else {
 					if (day === -1) {
@@ -1331,9 +1342,9 @@ export default defineView({
 						? undefined
 						: college
 							? collegeToday
-							: deadline && schedule?.[0]?.day === deadline.day
+							: deadline && today === deadline.day
 								? deadline.gamesDay
-								: schedule?.[0]?.day;
+								: today;
 
 				return {
 					lastMeetings,
