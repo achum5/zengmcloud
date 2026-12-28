@@ -35,7 +35,8 @@ import {
 	rebScore,
 	roundOf,
 	scoreOf,
-	smoothWay,
+	type GlassStops,
+	wayThrough,
 } from "./glass.ts";
 import { atPace, PAIR_BY, PAIR_GOES, PAIR_OWN, paceOf } from "./glassPace.ts";
 import { normalCdf } from "./learned/closeouts.ts";
@@ -437,11 +438,11 @@ export const pairSpot = (M: Pt, H: Pt, dr: number, dl: number): Pt => {
 	};
 };
 
-// The way of a man of theirs to the glass on his man (where he has him
-// going: man(t)), from P, going V (ft/s), as the shot is let go at R, the
+// Where a man of theirs is to be on his way to the glass on his man (where he
+// has him going: man(t)), from P, going V (ft/s), as the shot is let go at R, the
 // ball at the rim at A - at his draws u (in) and w (round), his rebounding
 // 0-1.
-export const pairWay = (
+export const pairStops = (
 	man: (t: number) => Pt,
 	H: Pt,
 	P: Pt,
@@ -453,7 +454,7 @@ export const pairWay = (
 	reb: number | undefined,
 	// (How much of the way there most went he goes: ./legs.ts.)
 	goes = 1,
-): ((t: number) => Pt) => {
+): GlassStops => {
 	const M0 = man(R);
 	const r0 = Math.hypot(M0.x - H.x, M0.y - H.y);
 	const was = pairFrom(P, M0, H);
@@ -465,9 +466,9 @@ export const pairWay = (
 	const own = rebScore(u, reb, k0, mid);
 	const ownW = scoreOf(w);
 	const { ts, ks } = glassMoments(R, A);
-	return smoothWay(
+	return {
 		ts,
-		ks.map((k, j) => {
+		at: ks.map((k, j) => {
 			if (k < 0) {
 				return P;
 			}
@@ -503,8 +504,12 @@ export const pairWay = (
 			};
 		}),
 		V,
-	);
+	};
 };
+// (His way through those.)
+export const pairWay = (
+	...by: Parameters<typeof pairStops>
+): ((t: number) => Pt) => wayThrough(pairStops(...by));
 
 // Each of theirs matched to one of the shooter's as it goes up, as NBA men
 // were for the table: the five pairs nearest one another in all.

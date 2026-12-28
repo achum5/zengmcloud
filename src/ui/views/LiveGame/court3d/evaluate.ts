@@ -52,6 +52,7 @@ import type {
 	KeptSteps,
 	Move,
 	Sep,
+	Sits,
 	Track,
 } from "./director.ts";
 import {
@@ -1111,7 +1112,7 @@ const lastBallAt = (list: readonly BallSeg[], t: number): number => {
 };
 export const ballIndexAt = (tl: CourtTimeline, t: number): number =>
 	Math.max(0, lastBallAt(tl.ball, t));
-const ballSegAt = (tl: CourtTimeline, t: number): BallSeg | undefined =>
+export const ballSegAt = (tl: CourtTimeline, t: number): BallSeg | undefined =>
 	tl.ball[ballIndexAt(tl, t)];
 
 // The ball in play at the i'th of its segments: in a man's hands, or on
@@ -2017,6 +2018,11 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	}
 	const s = nudgedAt(tr, t, heading);
 	const out = tr.sep ? keptOff(tr.sep, s, t) : s;
+	// (His own, new for this: moved over, not copied.)
+	if (tr.sits && sitsOf(tr.sits, t)) {
+		out.x = out.x + offX;
+		out.y = out.y + offY;
+	}
 	if (frameFrom >= 0) {
 		kept ??= tableFor(tr);
 		kept.set(heading ? t : -1 - t, out);
@@ -2076,6 +2082,10 @@ const whereNow = (tr: Track, t: number): void => {
 		y = y + offY;
 	}
 	if (tr.sep && sepOf(tr.sep, t)) {
+		x = x + offX;
+		y = y + offY;
+	}
+	if (tr.sits && sitsOf(tr.sits, t)) {
 		x = x + offX;
 		y = y + offY;
 	}
@@ -2311,6 +2321,61 @@ const sepOf = (list: Sep[], t: number): boolean => {
 	catmullRom(dy, i, u);
 	offY = crAt;
 	return true;
+};
+// HIS HIPS BEHIND HIS WEIGHT, his weight on his spot (see sitsBack.ts): how far
+// behind it, every SITS_MS, eased round those (a cubic B-spline, nothing before
+// the first nor after the last of them) - so many to the foot.
+export const SITS_MS = 240;
+export const SITS_PER_FT = 100;
+const sitsOf = (list: Sits[], t: number): boolean => {
+	const k = lastT0(list, t);
+	if (k < 0) {
+		return false;
+	}
+	const { t0, by } = list[k]!;
+	const f = (t - t0) / SITS_MS;
+	const n = by.length / 2;
+	if (f >= n + 3) {
+		return false;
+	}
+	const i = Math.floor(f);
+	const u = f - i;
+	const v = 1 - u;
+	const uu = u * u;
+	const w3 = (uu * u) / 6;
+	const w2 = (1 + 3 * u + 3 * uu - 3 * uu * u) / 6;
+	const w1 = (4 - 6 * uu + 3 * uu * u) / 6;
+	const w0 = (v * v * v) / 6;
+	let x = 0;
+	let y = 0;
+	if (i < n) {
+		x += w3 * by[2 * i]!;
+		y += w3 * by[2 * i + 1]!;
+	}
+	if (i >= 1 && i - 1 < n) {
+		x += w2 * by[2 * i - 2]!;
+		y += w2 * by[2 * i - 1]!;
+	}
+	if (i >= 2 && i - 2 < n) {
+		x += w1 * by[2 * i - 4]!;
+		y += w1 * by[2 * i - 3]!;
+	}
+	if (i >= 3) {
+		x += w0 * by[2 * i - 6]!;
+		y += w0 * by[2 * i - 5]!;
+	}
+	offX = x / SITS_PER_FT;
+	offY = y / SITS_PER_FT;
+	return true;
+};
+// Where his weight is on the floor at t: where the play has him.
+export const weightSpotOf = (tr: Track, t: number): Pt | undefined => {
+	const p = floorSpotOf(tr, t);
+	if (p && tr.sits && sitsOf(tr.sits, t)) {
+		p.x -= offX;
+		p.y -= offY;
+	}
+	return p;
 };
 // How far over all of these have him at t, written into `out`.
 export const asideTo = (
@@ -7261,6 +7326,8 @@ export const deadSpansOf = (tl: CourtTimeline): Stoppage[] => {
 // The stoppage it is at t, if any, a moment into it.
 const stoppageAt = (tl: CourtTimeline, t: number): Stoppage | undefined =>
 	inStoppage(deadSpansOf(tl), t);
+export const deadAt = (tl: CourtTimeline, t: number): boolean =>
+	stoppageAt(tl, t) !== undefined;
 const inStoppage = (list: Stoppage[], t: number): Stoppage | undefined => {
 	const s = list[lastFirst(list, t)];
 	return s && t >= s[0] + DEAD_LAG && (t < s[1] - s[2] || s[2] === FOR_GOOD)
@@ -14315,6 +14382,10 @@ const ON_BALL_KEEP = 128 * PLAYS_KEPT;
 // each man's strides are worked out all through a part, one man after
 // another, and every one of the five guarding asks it of every beat.)
 let onBallStill: { tl: CourtTimeline; kept: Map<number, OnBall> } | undefined;
+// (Who guards the man with the ball at t, as they all are right then, and how
+// near him he is, 0 to 1.)
+export const onBallAt = (tl: CourtTimeline, t: number): OnBall =>
+	onBallWorked(tl, t);
 const onBallWorked = (tl: CourtTimeline, t: number): OnBall => {
 	const seg = ballSegAt(tl, t);
 	const man =
@@ -21054,6 +21125,10 @@ const upNoMore = (b: Blend, up: number): Blend => {
 // of evalPlayer, at a part of what it costs.)
 export const turnedTo = (tl: CourtTimeline, tr: Track, t: number): number =>
 	spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t);
+// (Which way he would face at t - on a beat, see TURN_STEP - before his turning
+// comes into it: at a tenth of what that costs.)
+export const wouldFace = (tl: CourtTimeline, tr: Track, t: number): number =>
+	targetOnBeat(tl, tr, t);
 // (A shot wants his hands from his dip on: this long before it goes, ms.)
 const SHOT_WANTS = 300;
 // How much more of a breath a man run ragged takes, stood getting it back.

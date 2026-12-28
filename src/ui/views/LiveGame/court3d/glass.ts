@@ -729,9 +729,20 @@ export const onFloor = (from: number, to: number, size: number): number =>
 		Math.min(Math.max(from, size - FROM_LINE), to),
 	);
 
-// A man's way to the glass by the table, from P, going V (ft/s), as the shot
-// is let go at R, the ball at the rim (its middle at H) at A.
-export const glassWay = (
+// Where a man on the glass is to be at each of the table's moments (`ts`, ms:
+// where he is as the shot is let go, first), going V (ft/s) at that.
+export type GlassStops = {
+	ts: number[];
+	at: { x: number; y: number }[];
+	V: { x: number; y: number };
+	goesOn?: boolean;
+};
+export const wayThrough = ({ ts, at, V, goesOn }: GlassStops) =>
+	smoothWay(ts, at, V, goesOn);
+
+// A man's to the glass by the table, from P, going V (ft/s), as the shot is let
+// go at R, the ball at the rim (its middle at H) at A.
+export const glassStops = (
 	row: number,
 	P: { x: number; y: number },
 	V: { x: number; y: number },
@@ -741,12 +752,12 @@ export const glassWay = (
 	A: number,
 	// (How much of the way there most went he goes: ./legs.ts.)
 	goes = 1,
-): ((t: number) => { x: number; y: number }) => {
+): GlassStops => {
 	const d0 = Math.hypot(P.x - H.x, P.y - H.y);
 	const { ts } = glassMoments(R, A, flightOf(row));
-	return smoothWay(
+	return {
 		ts,
-		ts.map((t, j) => {
+		at: ts.map((t, j) => {
 			if (j === 0) {
 				return P;
 			}
@@ -760,9 +771,13 @@ export const glassWay = (
 		}),
 		V,
 		// (The shooter's men still on their way back.)
-		row % 3 === 0,
-	);
+		goesOn: row % 3 === 0,
+	};
 };
+// (His way through those.)
+export const glassWay = (
+	...by: Parameters<typeof glassStops>
+): ((t: number) => { x: number; y: number }) => wayThrough(glassStops(...by));
 
 // The box-outs on the glass, read off where they are (see BOX_NEAR): each
 // of `ds` (theirs) against the man of `os` (the shooter's) he is on, from
