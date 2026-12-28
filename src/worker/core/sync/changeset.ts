@@ -25,6 +25,7 @@ import {
 	updateStatus,
 } from "../../util/index.ts";
 import { getGlobalSettings } from "../../util/getGlobalSettings.ts";
+import { initDefaults } from "../../util/loadNames.ts";
 import { checkApplyGuard } from "./applyGuard.ts";
 import { upgradeLegacyChanges } from "./normalizeRecords.ts";
 import { syncDebugLog } from "./debugLog.ts";
@@ -1142,7 +1143,16 @@ export const refreshAfterApply = async ({
 	// `g` object (and the UI's copy) is stale until we reload it from the cache.
 	if (touchedGameAttributes) {
 		try {
+			// (Not one every league has.)
+			const bioInfo = () =>
+				Object.hasOwn(g, "playerBioInfo") ? g.get("playerBioInfo") : undefined;
+			const had = bioInfo();
 			await loadGameAttributes();
+			// Read in as names and countries (setGameAttributes.ts does the same).
+			if (bioInfo() !== had) {
+				local.playerBioInfo = undefined;
+				await initDefaults({ force: true });
+			}
 		} catch (error) {
 			console.error("Failed to reload gameAttributes after sync", error);
 		}
@@ -1156,8 +1166,11 @@ export const refreshAfterApply = async ({
 		local.seasonLeaders = undefined;
 		local.minFractionDiffs = undefined;
 	}
-	if (touchedSeason) {
+	// (Daily progs end every player's year with the regular season.)
+	if (touchedSeason || touchedPhase) {
 		local.playerOvrMeanStdStale = true;
+	}
+	if (touchedSeason) {
 		local.seasonLeaders = undefined;
 		local.minFractionDiffs = undefined;
 	}

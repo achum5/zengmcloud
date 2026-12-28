@@ -1,6 +1,6 @@
 import { afterEach, assert, beforeEach, describe, test } from "vitest";
 import { resetCache, resetG } from "../../../../test/helpers.ts";
-import { g } from "../../../util/index.ts";
+import { g, local } from "../../../util/index.ts";
 import { idb } from "../../../db/index.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
 import { setApplyGuard } from "../applyGuard.ts";
@@ -219,6 +219,84 @@ describe("applyVersionedChangeset", () => {
 		assert.strictEqual(p.tid, 2);
 		assert.strictEqual(p.injury.gamesRemaining, 4);
 		assert.strictEqual(p.stats[0].gp, 13);
+	});
+
+	// Undoing goes back to how the league was. A league mate's day never went
+	// through this device's sim, so its trade could be undone after the games.
+	test("what this device could undo is over once a league mate moves the league on", async () => {
+		(idb as any).league = makeLeagueDb({
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+		});
+		const undone: string[] = [];
+		const undoable = () => {
+			const keys = new Map(
+				(["advanceDay", "newPhase", "transaction"] as const).map((type) => [
+					type,
+					local.undoLog.add(async () => {
+						undone.push(type);
+						return true;
+					}, [type]),
+				]),
+			);
+			return async () => {
+				undone.length = 0;
+				for (const key of keys.values()) {
+					await local.undoLog.undo(key);
+				}
+				return undone;
+			};
+		};
+		let version = 0;
+		const lands = async (action: string, store: string, value: any) => {
+			const left = undoable();
+			version += 1;
+			await applyVersionedChangeset({
+				version,
+				authorId: "author-2",
+				action,
+				changeset: {
+					changes: [
+						{
+							store: store as any,
+							id: value.key ?? value.pid ?? value.gid ?? value.eid,
+							type: "put",
+							value,
+						},
+					],
+				},
+				at: 1,
+			});
+			return left();
+		};
+		assert.deepEqual(
+			await lands("main.updatePlayingTime", "players", { pid: 1, tid: 2 }),
+			["advanceDay", "newPhase", "transaction"],
+		);
+		assert.deepEqual(
+			await lands("main.acceptContractNegotiation", "events", {
+				eid: 1,
+				type: "freeAgent",
+			}),
+			["advanceDay", "newPhase"],
+		);
+		assert.deepEqual(await lands("actions.simGame", "games", { gid: 1 }), [
+			"newPhase",
+			"transaction",
+		]);
+		assert.deepEqual(
+			await lands("playMenu.day", "gameAttributes", {
+				key: "daysLeft",
+				value: 1,
+			}),
+			["newPhase", "transaction"],
+		);
+		assert.deepEqual(
+			await lands("playMenu.untilDraft", "gameAttributes", {
+				key: "phase",
+				value: 5,
+			}),
+			["transaction"],
+		);
 	});
 
 	test("a sim lands whole, as always", async () => {

@@ -32,6 +32,7 @@ import {
 	undoOf,
 } from "../fieldPaths.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
+import { local } from "../../../util/index.ts";
 import type { ChangesetEntry } from "../types.ts";
 import {
 	inRoomAfter,
@@ -758,6 +759,31 @@ export const stageVersion = async (
 	return "apply";
 };
 
+// What this device could still undo, over once a league mate does what would
+// have ended it here (util/UndoLog.ts): a game played, a day or a phase gone by,
+// or somebody signed, traded or drafted. Their versions never went through the
+// sim, the phase change or the move that say so, and a trade could be undone
+// after the games had been played with it.
+const MOVES_ON = new Set(["draft", "freeAgent", "reSigned", "trade"]);
+const endUndos = ({ action, changeset }: VersionedChangeset) => {
+	const { undoLog } = local;
+	if (isTimelineAdvanceLabel(action)) {
+		undoLog.invalidate("advanceDay");
+	}
+	for (const { store, id, type, value } of changeset.changes) {
+		if (type !== "put") {
+			continue;
+		}
+		if (store === "games") {
+			undoLog.invalidate("advanceDay");
+		} else if (store === "gameAttributes" && id === "phase") {
+			undoLog.invalidate("newPhase");
+		} else if (store === "events" && MOVES_ON.has(value?.type)) {
+			undoLog.invalidate("transaction");
+		}
+	}
+};
+
 // Write the run: every record's last write and the marker, in one
 // transaction. A run with no versions writes nothing.
 export const commitRun = async (run: VersionRun): Promise<void> => {
@@ -834,6 +860,10 @@ export const commitRun = async (run: VersionRun): Promise<void> => {
 		);
 	} catch (error) {
 		syncDebugLog("v2:cache-patch-failed", { version: last, error });
+	}
+
+	for (const { vcs } of run.versions) {
+		endUndos(vcs);
 	}
 
 	for (const move of run.takenBack) {

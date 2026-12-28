@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2379,
+		date: "2026-12-28",
+		text: "Shared leagues: Undo after a trade or a signing is over once the league has moved on, on whichever device that was. A trade could be taken back after a league mate's device had already played the games with it.",
+	},
+	{
 		n: 2378,
 		date: "2026-12-28",
 		text: "Shared leagues with college basketball: when two of you traded for the same player at the same moment, both trades could go through. Now the first one counts and the other is taken back. A trade made while one of the teams was playing can't undo that game in its record any more either.",
