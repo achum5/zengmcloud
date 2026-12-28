@@ -1,5 +1,5 @@
 import type { Leg, Part } from "./director.ts";
-import { dist, type Pt } from "./geometry.ts";
+import { between, dist, type Pt } from "./geometry.ts";
 import type { Move } from "./poses.ts";
 
 // BROUGHT DOWN BY SOMEBODY WHO HAS HOLD OF HIM. action.ts sends the man who
@@ -115,18 +115,6 @@ const FREE_TO = new Set<Move>([
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const off = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const between = (
-	u: number,
-	at: readonly number[],
-	is: readonly number[],
-): number => {
-	const k = Math.max(
-		1,
-		at.findIndex((a) => a >= u),
-	);
-	const w = (u - at[k - 1]!) / (at[k]! - at[k - 1]!);
-	return is[k - 1]! + (is[k]! - is[k - 1]!) * w;
-};
 const placed = (legs: Leg[], t: number): Pt => {
 	const l = legs.findLast((x) => x.t0 <= t) ?? legs[0]!;
 	const u = l.t1 > l.t0 ? clamp((t - l.t0) / (l.t1 - l.t0), 0, 1) : 1;
