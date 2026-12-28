@@ -1,4 +1,4 @@
-import { fullBuilderLastWent } from "./held.ts";
+import { onWorkersUp } from "./held.ts";
 import { coarseHere } from "./here.ts";
 import { shortLately } from "./memory.ts";
 import { logLine } from "./runLog.ts";
@@ -27,8 +27,10 @@ const SHORT_LATELY_MS = 5000;
 // (WebKit at an iPhone's size on GitHub's machine, 2026-12-28) - the picture's
 // own start, its heaviest moment, on top of it. An iPhone was short of memory
 // from the first second of one, and its page gone 3 s in (log HEZYTXSM). (Only
-// builders well into their work: a fresh one holds little, see held.ts.)
+// builders well into their work: up this long, one holds 100 MB and more, a
+// fresh one little. One up since before this was here to see it: taken for one.)
 const BUILDER_SETTLES_MS = 1000;
+const FULL_BUILDER_MS = 10_000;
 // (Told only when it is a wait to be seen.)
 const TOLD_MS = 400;
 
@@ -36,6 +38,19 @@ let going = 0;
 // (Till when the browser is given to have the last one back.)
 let settledAt = 0;
 let waiting: (() => void)[] = [];
+
+const builderFrom = new WeakMap<object, number>();
+onWorkersUp((went) => {
+	if (went?.role !== "builder") {
+		return;
+	}
+	const now = performance.now();
+	if (went.up) {
+		builderFrom.set(went.w, now);
+	} else if (now - (builderFrom.get(went.w) ?? -Infinity) >= FULL_BUILDER_MS) {
+		settledAt = Math.max(settledAt, now + BUILDER_SETTLES_MS);
+	}
+});
 
 // A court's thread on its way out: `down` puts it down, once it says it has
 // let go of all it can (`gone`), or after `mostMs` without a word from it.
@@ -76,14 +91,12 @@ export const whenAlone = async (): Promise<void> => {
 		return;
 	}
 	const from = performance.now();
-	const till = () =>
-		Math.max(settledAt, fullBuilderLastWent() + BUILDER_SETTLES_MS);
-	while (going > 0 || performance.now() < till()) {
+	while (going > 0 || performance.now() < settledAt) {
 		await new Promise<void>((resolve) => {
 			if (going > 0) {
 				waiting.push(resolve);
 			} else {
-				setTimeout(resolve, till() - performance.now());
+				setTimeout(resolve, settledAt - performance.now());
 			}
 		});
 	}

@@ -30,7 +30,13 @@ import { PHONE_PAGE_MB, type PageHolder } from "./phoneBudget.ts";
 // from the count once it is collected.
 
 export type HeldKind =
-	"canvases" | "pictures" | "staged" | "heads" | "sound" | "data" | "buffers";
+	| "canvases"
+	| "pictures"
+	| "staged"
+	| "heads"
+	| "sound"
+	| "data"
+	| "buffers";
 
 type Entry = {
 	kind: HeldKind;
@@ -267,24 +273,26 @@ export const workerReport = (): WorkerHeld => {
 
 // THE WORKERS UP NOW, by what each is for, and each one's last word.
 export type WorkerRole = "builder" | "heads" | "court" | "shows";
-type Up = { role: WorkerRole; from: number; said?: WorkerHeld };
+type Up = { role: WorkerRole; said?: WorkerHeld };
 const workersUp = new Map<object, Up>();
-// (Told as one goes up or down.)
-const onWorkers = new Set<() => void>();
-export const onWorkersUp = (f: () => void): (() => void) => {
+// (Told as one goes up or down: which.)
+type Went = { w: object; role: WorkerRole; up: boolean };
+type OnWorkers = (went?: Went) => void;
+const onWorkers = new Set<OnWorkers>();
+export const onWorkersUp = (f: OnWorkers): (() => void) => {
 	onWorkers.add(f);
 	return () => {
 		onWorkers.delete(f);
 	};
 };
-const sayWorkers = () => {
+const sayWorkers = (went?: Went) => {
 	for (const f of onWorkers) {
-		f();
+		f(went);
 	}
 };
 export const workerUp = (w: object, role: WorkerRole) => {
-	workersUp.set(w, { role, from: performance.now() });
-	sayWorkers();
+	workersUp.set(w, { role });
+	sayWorkers({ w, role, up: true });
 };
 export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
 	const up = workersUp.get(w);
@@ -293,23 +301,11 @@ export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
 	}
 };
 export const workerDown = (w: object) => {
-	const up = workersUp.get(w);
-	if (!up) {
-		return;
+	const role = workersUp.get(w)?.role;
+	if (role && workersUp.delete(w)) {
+		sayWorkers({ w, role, up: false });
 	}
-	workersUp.delete(w);
-	const now = performance.now();
-	if (up.role === "builder" && now - up.from >= FULL_BUILDER_MS) {
-		fullBuilderWentAt = now;
-	}
-	sayWorkers();
 };
-// (When a builder well into its work was last put down: up that long, it holds
-// 100 MB and more, and that is not had back the moment it is - see
-// oneAtATime.ts.)
-const FULL_BUILDER_MS = 10_000;
-let fullBuilderWentAt = -Infinity;
-export const fullBuilderLastWent = () => fullBuilderWentAt;
 // THE OTHER SIDE OF THE WALL. A court on a thread of its own shares a tab
 // with its page: the builders are the page's, what they and the page hold is
 // room the court has not - and what goes by either (see detail.ts, faces.ts:
