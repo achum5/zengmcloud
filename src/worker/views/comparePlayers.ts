@@ -19,6 +19,7 @@ import { getPlayerProfileStats } from "./player.ts";
 import type { SeasonType } from "../util/processInputs.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
+import { knownFor } from "../util/knownFor.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import {
 	coarsenRating,
@@ -452,8 +453,12 @@ export const getPlayer = async (
 		// Peak ratings
 		const ratings = maxBy(allRatings, "ovr") ?? last(allRatings);
 
-		// (His team then, in its uniform then.)
-		const look = await lookIn(ratings.season);
+		// (His team then, in its uniform then; retired, the one he is known for.)
+		const known =
+			pRaw.tid === PLAYER.RETIRED
+				? knownFor(pRaw, college ? "college" : "pro")
+				: undefined;
+		const look = await lookIn(known?.season ?? ratings.season);
 
 		return {
 			...rest,
