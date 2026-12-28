@@ -71,7 +71,7 @@ offensive-line cluster. A grading check for formations and alignment.
 729 of our plays (six test games) and 1,860 of the NFL's, measured alike by
 `../field3d-tape/nflCompare.py`. `off`: 0 the same spread of numbers, 1 nothing in
 common. The average of 321 numbers: 0.41 off as the plays are laid out (today's
-live field), **0.22 off on the NFL's time** (`field3d/nflTime.ts`, the new 3D
+live field), **0.20 off on the NFL's time** (`field3d/nflTime.ts`, the new 3D
 only; line-ups from `nflSpots.ts`); one half of the NFL's plays against the other: 0.04. Medians:
 
 | What                                              |                NFL | As laid out | On its time |
@@ -91,4 +91,10 @@ only; line-ups from `nflSpots.ts`); one half of the NFL's plays against the othe
 What is left of it: the way a man faces as he runs (sideways on, back first) and
 how hard he stops - how a man moves, the learned mover's - and men a little too
 near each other: three seconds into a run the nearest man is 5.4 ft off (4.4
-before 2026-12-28; the NFL's 6.1), into a pass 6.8 (8.3).
+before 2026-12-28; the NFL's 6.1), into a pass 7.4 (6.8;
+8.3). On passes since 2026-12-28 (NFL / before /
+now): quarterback under center 17 / 48 / 26%, tackles back after 2.5 s 16.5 /
+10.7 / 14.7 ft, linebackers' depth after 2 s 16.7 / 21.9 / 16.8 ft, a back kept
+in to block 14 / 31 / 20%, rushers still on a blocker a second after the throw
+1 / 3 / 1, safeties back from where they lined up at the throw 11.9 / 6.6 /
+11.9 ft.

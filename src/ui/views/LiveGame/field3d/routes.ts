@@ -802,6 +802,19 @@ const BACK_ROUTES: Choice = [
 	["swing", 1],
 	["wheel", 1],
 ];
+// (As often as the NFL's run each, 2022 - half of them flats, out along the
+// line rather than up over it: this far past it, yards.)
+const BACK_ROUTES_NFL: Choice = [
+	["swing", 5],
+	["flat", 4],
+	["checkdown", 3],
+	["wheel", 0.4],
+];
+const BACK_DEPTH_NFL: Partial<Record<RouteName, [number, number]>> = {
+	swing: [-2, 0],
+	flat: [-1, 2],
+	checkdown: [0, 4],
+};
 // (A route as the kind of man running it runs it: a tight end's go is a
 // seam up the middle of his side.)
 const asRun = (name: RouteName, spot: Spot): RouteName =>
@@ -849,6 +862,7 @@ export const conceptRoutes = (
 	target: number,
 	targetName: RouteName | undefined,
 	r: () => number,
+	nfl = false,
 ): ({ name: RouteName; depth: number } | undefined)[] => {
 	const out: ({ name: RouteName; depth: number } | undefined)[] = runners.map(
 		() => undefined,
@@ -920,8 +934,9 @@ export const conceptRoutes = (
 	}
 	for (const [i, m] of runners.entries()) {
 		if (m.side === 0 && i !== target) {
-			const name = pick(BACK_ROUTES, r());
-			const [lo, hi] = DECOY_DEPTH[name];
+			const name = pick(nfl ? BACK_ROUTES_NFL : BACK_ROUTES, r());
+			const [lo, hi] =
+				(nfl ? BACK_DEPTH_NFL[name] : undefined) ?? DECOY_DEPTH[name];
 			out[i] = { name, depth: (lo + (hi - lo) * r()) * 3 };
 		}
 	}
