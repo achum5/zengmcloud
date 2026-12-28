@@ -59,6 +59,7 @@ import {
 	setupLiveWatchers,
 	teardownLiveWatchers,
 } from "./liveWatchers.ts";
+import { landBetweenEdits } from "./editTurns.ts";
 import { getSyncEngine, setSyncEngine } from "./engineHolder.ts";
 import {
 	clearRoomAutoPlay,
@@ -3430,6 +3431,19 @@ export const connectSharedLeague = async (options: {
 	return run;
 };
 
+// From the moment there is an engine, what changes here is noted, for it to
+// publish. (Noting began at the very end of a connect, a good second after the
+// engine was there to be found: what somebody did in between was let through,
+// done here, and never got to anybody else. Then the noting began afresh.)
+const nowConnected = (engine: SyncEngineV2) => {
+	changeTracker.reset();
+	changeTracker.enable();
+	// Arm the invisible-write canary: any write outside a capture/apply window
+	// while synced is a silent room fork in the making - report it loudly.
+	changeTracker.setCanary(true);
+	setSyncEngine(engine);
+};
+
 const doConnectSharedLeague = async ({
 	code,
 	isHost = false,
@@ -3481,7 +3495,8 @@ const doConnectSharedLeague = async ({
 		const existing = getSyncEngine();
 		const lidNow = g.get("lid");
 		if (
-			!explicit &&
+			// (Nor under a sim going on here, which writes for this one.)
+			(!explicit || changeTracker.midway()) &&
 			existing !== undefined &&
 			currentCode === trimmed &&
 			connectedLid !== undefined &&
@@ -3537,6 +3552,7 @@ const doConnectSharedLeague = async ({
 	// room intent while reconnecting/switching transports.
 	await teardownSharedLeague({
 		clearPersisted: false,
+		reconnecting: true,
 		keepFollow,
 		keepBroadcast,
 	});
@@ -4011,7 +4027,7 @@ const doConnectSharedLeague = async ({
 	});
 	setupLeagueServer(transport, keys, simmedElsewhere);
 	engine.start();
-	setSyncEngine(engine);
+	nowConnected(engine);
 	currentCode = trimmed;
 	currentHostName = undefined;
 	currentCloudReady = false;
@@ -4311,13 +4327,6 @@ const doConnectSharedLeague = async ({
 		void getSyncEngine()?.drainOutbox();
 	}, CATCH_UP_INTERVAL_MS);
 
-	// Turn on change capture so local actions get published to the room.
-	changeTracker.enable();
-	changeTracker.reset();
-	// Arm the invisible-write canary: any write outside a capture/apply window
-	// while synced is a silent room fork in the making - report it loudly.
-	changeTracker.setCanary(true);
-
 	// Once this device is level with the room, hold its records and team totals
 	// against the games and repair whatever disagrees.
 	//
@@ -4328,8 +4337,7 @@ const doConnectSharedLeague = async ({
 	// last week would wait for somebody else to play. Running it here means
 	// opening the app fixes it.
 	//
-	// Deliberately after the capture window is open above, so the correction is
-	// recorded and published rather than made silently on one device.
+	// (Noted and published like any change here: nowConnected.)
 	void initialCatchUp.then(async (ok) => {
 		if (ok) {
 			await repairAggregatesFromGames("connect");
@@ -4374,22 +4382,21 @@ const leavePart = async () => {
 	void toUI("updateLocal", [{ mpPart: undefined, mpOnlyWatches: false }]);
 };
 
-export const teardownSharedLeague = async ({
-	clearPersisted = false,
-	keepFollow = false,
-	keepBroadcast = false,
-}: {
+type Teardown = {
 	clearPersisted?: boolean;
+	// Connected again right away: the league stays one that is meant to be (what
+	// somebody does meanwhile waits for it).
+	reconnecting?: boolean;
 	// Reconnecting to the same room: leave a watch in progress as it is (see
 	// doConnectSharedLeague).
 	keepFollow?: boolean;
 	// Reconnecting to the same room: this device's own game being broadcast
 	// goes on (see resumeLiveBroadcast).
 	keepBroadcast?: boolean;
-} = {}) => {
-	const lid = g.get("lid");
-	const lidToClear =
-		connectedLid ?? (typeof lid === "number" ? lid : undefined);
+};
+
+// (All of it at once.)
+const tearDownNow = ({ keepFollow, keepBroadcast }: Teardown) => {
 	if (catchUpTimer !== undefined) {
 		clearInterval(catchUpTimer);
 		catchUpTimer = undefined;
@@ -4472,6 +4479,13 @@ export const teardownSharedLeague = async ({
 		setSyncEngine(undefined);
 		coarseConnectionChanged();
 	}
+	// Leave the tracker enabled in dev (the console logger uses it); otherwise
+	// turn it back off so single-player has zero overhead. The canary is always
+	// disarmed - uncaptured writes are normal outside a synced session.
+	changeTracker.setCanary(false);
+	if (__NODE_ENV !== "development") {
+		changeTracker.disable();
+	}
 	setApplyGuard(undefined);
 	currentCode = undefined;
 	connectedLid = undefined;
@@ -4479,6 +4493,42 @@ export const teardownSharedLeague = async ({
 	// session must not be healable.
 	currentHostName = undefined;
 	currentCloudReady = false;
+};
+
+// What is being changed here is in the queue before the engine that takes it
+// goes, and nothing starts meanwhile. (An edit takes a moment: one that takes
+// much longer isn't waited for.)
+const EDITS_END_MS = 3000;
+
+export const teardownSharedLeague = async ({
+	clearPersisted = false,
+	reconnecting = false,
+	keepFollow = false,
+	keepBroadcast = false,
+}: Teardown = {}) => {
+	const lid = g.get("lid");
+	const lidToClear =
+		connectedLid ?? (typeof lid === "number" ? lid : undefined);
+	const engine = getSyncEngine();
+	let done = false;
+	const now = () => {
+		// (Another that came at the same time may have been first.)
+		if (!done && getSyncEngine() === engine) {
+			tearDownNow({ keepFollow, keepBroadcast });
+		}
+		done = true;
+	};
+	if (engine) {
+		await Promise.race([
+			landBetweenEdits(async () => {
+				now();
+			}),
+			new Promise<void>((resolve) => {
+				setTimeout(resolve, EDITS_END_MS);
+			}),
+		]);
+	}
+	now();
 	if (clearPersisted) {
 		releaseHoldOnLeave();
 		await clearPersistedSyncSession(lidToClear);
@@ -4491,7 +4541,9 @@ export const teardownSharedLeague = async ({
 	}
 
 	// Explicit disconnect clears the intent, so single-player simming works again.
-	syncRequired = false;
+	if (!reconnecting) {
+		syncRequired = false;
+	}
 
 	void toUI("updateLocal", [
 		{
@@ -4502,14 +4554,6 @@ export const teardownSharedLeague = async ({
 	]);
 	currentHostName = undefined;
 	pushAuthorityToUI();
-
-	// Leave the tracker enabled in dev (the console logger uses it); otherwise
-	// turn it back off so single-player has zero overhead. The canary is always
-	// disarmed - uncaptured writes are normal outside a synced session.
-	changeTracker.setCanary(false);
-	if (__NODE_ENV !== "development") {
-		changeTracker.disable();
-	}
 
 	return { connected: false };
 };

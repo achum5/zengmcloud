@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2394,
+		date: "2026-12-28",
+		text: "Shared leagues: what you change in the very second your phone gets its connection back reaches everybody. It could stay on your phone only.",
+	},
+	{
 		n: 2393,
 		date: "2026-12-28",
 		text: "Shared leagues: what you do in the first seconds after opening the league now waits until it is connected, and then gets done. It used to be dropped without a word. And when something can't be done, you are told every time.",

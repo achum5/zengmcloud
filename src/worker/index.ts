@@ -187,6 +187,8 @@ const handleCallInTurn = async (
 			// (It was for the league that was open.)
 			return undefined;
 		}
+		// (Another league is about to be opened: this one is still in its room.)
+		await restoreSyncRequiredFromMeta();
 	}
 	if (await inServerLeague()) {
 		await place?.turn();
@@ -201,6 +203,21 @@ const handleCallInTurn = async (
 			type,
 			name,
 		]);
+	};
+
+	// Meant to be synced but not connected (reconnecting after a refresh, or
+	// offline). Pause so this device can't advance while offline and diverge
+	// from everyone else - without a word (the owner, 2026-11-24: "get rid of
+	// the disconnect from multiplayer message entirely"): it clears itself, and
+	// the header already says it's reconnecting. Only somebody's own move, which
+	// waited for the connection above and still can't be made, says that it
+	// wasn't.
+	const notConnected = () => {
+		syncDebugLog("api:guard-refused", { type, name, step: "reconnecting" });
+		if (isSomebodysMove(type, name, param)) {
+			refuse(NO_CONNECTION);
+		}
+		return undefined;
 	};
 
 	// Cheap lag tripwire (only logs when sync debug logging is opted in): any
@@ -425,18 +442,7 @@ const handleCallInTurn = async (
 				}
 			}
 		} else if (getSyncRequired()) {
-			// Meant to be synced but not connected (reconnecting after a refresh,
-			// or offline). Pause so this device can't advance while offline and
-			// diverge from everyone else - without a word (the owner, 2026-11-24:
-			// "get rid of the disconnect from multiplayer message entirely"): it
-			// clears itself, and the header already says it's reconnecting. Only
-			// somebody's own move, which waited for the connection above and still
-			// can't be made, says that it wasn't.
-			syncDebugLog("api:guard-refused", { type, name, step: "reconnecting" });
-			if (isSomebodysMove(type, name, param)) {
-				refuse(NO_CONNECTION);
-			}
-			return undefined;
+			return notConnected();
 		}
 	}
 
@@ -486,6 +492,11 @@ const handleCallInTurn = async (
 		syncDebugLog("api:guard-slow", { type, name, guardMs });
 	}
 
+	// (The connection was started again since it was looked at above.)
+	if (needsConnection && getSyncEngine() === undefined) {
+		return notConnected();
+	}
+
 	// When change tracking is off (normal single-player, non-dev), behave
 	// exactly as before - zero overhead. It's turned on in dev (for the console
 	// logger) and once a shared-league sync session is connected.
@@ -529,6 +540,10 @@ const handleCallInTurn = async (
 	const turn =
 		syncEngineForBusy && !simAuthorityLocked ? await beginEdit() : undefined;
 	place?.leave();
+	if (turn && getSyncEngine() !== syncEngineForBusy) {
+		turn.end();
+		return notConnected();
+	}
 
 	const act = () => Promise.resolve(call());
 	return changeTracker
