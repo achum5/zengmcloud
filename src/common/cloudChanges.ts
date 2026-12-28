@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2406,
+		n: 2408,
 		date: "2026-12-28",
 		text: 'Live games: a game no longer stays on "Loading..." when its plays are slow to arrive or a step goes missing on the way. It is asked for again within seconds, and Auto switch shows another game meanwhile.',
+	},
+	{
+		n: 2407,
+		date: "2026-12-28",
+		text: "3D: the assistant coaches in the row behind each bench wear their own team's colors again. In every arena where the home team sits on the left (Boston, Los Angeles and most others), the two teams' were swapped.",
+	},
+	{
+		n: 2406,
+		date: "2026-12-28",
+		text: "College: a device could show All-Star Sunday as today while the league was still on the Friday before it, with that night's college games to play. Every device is on the same day now. Auto Play Scheduler has a new switch, Sim college-only days right away: days without NBA games, like the All-Star break, no longer take a turn of their own.",
 	},
 	{
 		n: 2405,

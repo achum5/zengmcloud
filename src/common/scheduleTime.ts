@@ -32,6 +32,10 @@ export type ScheduleRule = {
 	season?: "before" | "after";
 	// mode "clock": how fast its games' 3D plays (see clockGame.ts). Absent: 1x.
 	speed3d?: Court3DSpeed;
+	// A date only college plays on (the All-Star break) takes none of the
+	// schedule's time: it's simmed as soon as the day before it has ended. The
+	// whole schedule's, as the real clock is (collegeAtOnce).
+	collegeAtOnce?: boolean;
 	amount: AutoPlayAmount;
 	// Only meaningful when amount is "days".
 	numDays: number;
@@ -79,6 +83,7 @@ export const readRule = (value: any): ScheduleRule | undefined => {
 		everyMinutes,
 		season,
 		speed3d,
+		collegeAtOnce,
 		amount,
 		numDays,
 	} = { ...newRule(), ...value };
@@ -108,10 +113,14 @@ export const readRule = (value: any): ScheduleRule | undefined => {
 		everyMinutes,
 		...(season === undefined ? {} : { season }),
 		...(speed3d === undefined ? {} : { speed3d: parseCourt3DSpeed(speed3d) }),
+		...(collegeAtOnce === true ? { collegeAtOnce } : {}),
 		amount,
 		numDays,
 	};
 };
+
+export const collegeAtOnce = (rules: readonly ScheduleRule[]) =>
+	rules.some((rule) => rule.collegeAtOnce === true);
 
 export const DAY_NAMES = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 

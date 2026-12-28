@@ -6,6 +6,7 @@ import {
 	clockReaches,
 	clockTime,
 	formatClock,
+	goesAtOnce,
 	msPerClockMinute,
 	planClock,
 	playoffClockTo,
@@ -139,7 +140,7 @@ describe("the schedule's stretches", () => {
 // A league of days with games, and a device looking at the clock every so
 // often: what gets done, and when the clock says it is.
 describe("planClock", () => {
-	type Day = { tips: number[]; stop?: boolean };
+	type Day = { tips: number[]; stop?: boolean; collegeOnly?: boolean };
 	const league = (days: Day[]) => {
 		const played: { key: string; tip: number; at: number }[] = [];
 		const ended: { key: string; at: number }[] = [];
@@ -148,6 +149,7 @@ describe("planClock", () => {
 			tips: [...day.tips],
 			all: day.tips,
 			stop: day.stop ?? false,
+			collegeOnly: day.collegeOnly ?? false,
 		}));
 		const day = (): ClockDay | undefined => {
 			const d = left[0];
@@ -157,6 +159,7 @@ describe("planClock", () => {
 					begun: d.tips.length < d.all.length,
 					due: d.all.length > 0 && d.tips.length === 0,
 					atStop: d.stop,
+					...(d.collegeOnly ? { collegeOnly: true } : {}),
 					fromEt: clockFrom(d.all),
 					tips: d.tips,
 				}
@@ -214,7 +217,13 @@ describe("planClock", () => {
 				if (!day) {
 					return turn;
 				}
-				const plan = planClock({ now, day, turn, blockAt: blocks(rules) });
+				const plan = planClock({
+					now,
+					day,
+					turn,
+					atOnce: goesAtOnce(day, rules),
+					blockAt: blocks(rules),
+				});
 				turn = plan.turn;
 				if (plan.step.type === "wait") {
 					assert.isTrue(
@@ -336,6 +345,75 @@ describe("planClock", () => {
 		run(l, { from: at(12, 3), to: at(12, 21), turn: undefined });
 		assert.lengthOf(l.played, 4);
 		assert.deepStrictEqual(l.ended, [{ key: "1:1", at: at(12, 20) }]);
+	});
+
+	test("days only college plays on, simmed as they come: the next day takes the stretch", () => {
+		const break_ = { tips: [], collegeOnly: true };
+		const days = [{ tips: NIGHT }, break_, break_, { tips: NIGHT }];
+		const rules = [rule({ collegeAtOnce: true })];
+		const l = league(days);
+		run(l, { from: at(12), to: at(12, 41), rules });
+		assert.deepStrictEqual(l.ended, [
+			{ key: "1:1", at: at(12, 20) },
+			{ key: "1:2", at: at(12, 20) },
+			{ key: "1:3", at: at(12, 20) },
+			{ key: "1:4", at: at(12, 40) },
+		]);
+		assert.lengthOf(
+			l.played.filter(({ key, at }) => key === "1:4" && at < l.ended[3]!.at),
+			NIGHT.length,
+		);
+
+		// Without it, each has a stretch of its own.
+		const slow = league(days);
+		run(slow, { from: at(12), to: at(13, 21) });
+		assert.deepStrictEqual(
+			slow.ended.map((day) => day.at),
+			[at(12, 20), at(12, 40), at(13), at(13, 20)],
+		);
+	});
+
+	test("simmed by hand to a day only college plays on: it goes, and the next day waits for its own stretch", () => {
+		const l = league([
+			{ tips: NIGHT },
+			{ tips: [], collegeOnly: true },
+			{ tips: NIGHT },
+		]);
+		const rules = [rule({ collegeAtOnce: true })];
+		const turn = run(l, { from: at(12), to: at(12, 5), rules });
+		l.close(at(12, 5));
+		run(l, { from: at(12, 5), to: at(12, 41), turn, rules });
+		assert.deepStrictEqual(l.ended, [
+			{ key: "1:1", at: at(12, 5) },
+			{ key: "1:2", at: at(12, 5) },
+			{ key: "1:3", at: at(12, 40) },
+		]);
+	});
+
+	test("switched on in the middle of a day only college plays on", () => {
+		const l = league([{ tips: [], collegeOnly: true }, { tips: NIGHT }]);
+		const turn = run(l, { from: at(12), to: at(12, 5) });
+		assert.lengthOf(l.ended, 0);
+		run(l, {
+			from: at(12, 5),
+			to: at(12, 21),
+			turn,
+			rules: [rule({ collegeAtOnce: true })],
+		});
+		assert.deepStrictEqual(l.ended, [
+			{ key: "1:1", at: at(12, 5) },
+			{ key: "1:2", at: at(12, 20) },
+		]);
+	});
+
+	test("a stop before a day only college plays on holds it too", () => {
+		const l = league([{ tips: [], collegeOnly: true, stop: true }]);
+		const rules = [rule({ collegeAtOnce: true })];
+		const turn = run(l, { from: at(12), to: at(12, 30), rules });
+		assert.lengthOf(l.ended, 0);
+		l.ready();
+		run(l, { from: at(12, 30), to: at(12, 31), turn, rules });
+		assert.deepStrictEqual(l.ended, [{ key: "1:1", at: at(12, 30) }]);
 	});
 
 	test("a day with nothing to tip (college's, the deadline) ends at midnight", () => {

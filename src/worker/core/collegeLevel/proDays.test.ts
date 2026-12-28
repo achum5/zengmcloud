@@ -165,6 +165,16 @@ test("real calendar: a date only college plays on is a day of its own", async ()
 		(await seasonCore.getSchedule()).length + dates.length,
 	);
 
+	// A game of a night already over, left behind on this device (its result
+	// never got here): no day of its own, and it holds none back (Alex 12-28:
+	// a league mate's device had All-Star Sunday as today on the Friday).
+	const stray = college.find((game) => game.day < night)!;
+	await idb.cache.schedule.add(stray as any);
+	assert.deepStrictEqual(await collegeClock(), clock);
+	assert.strictEqual(await calendarToday(), date);
+	assert.deepStrictEqual(await collegeOnlyDates(), dates);
+	await idb.cache.schedule.delete(stray.gid);
+
 	// Its night played: the pros' night is today.
 	for (const game of await idb.cache.collegeSchedule()) {
 		if (game.day === night) {
@@ -177,14 +187,23 @@ test("real calendar: a date only college plays on is a day of its own", async ()
 
 	// That pro night's games played, its college night not yet (the day's
 	// end, playCollegeDay, plays it): not a day of its own.
-	for (const game of await idb.cache.schedule.getAll()) {
-		if (game.date === proDate) {
-			await idb.cache.schedule.delete(game.gid);
-		}
-	}
+	const [pro] = await seasonCore.getSchedule();
+	g.setWithoutSavingToDB("lastDailyCountdownDay", {
+		season: SEASON,
+		phase: PHASE.REGULAR_SEASON,
+		day: pro!.day - 1,
+	});
+	await idb.cache.games.put({ ...pro!, season: SEASON } as any);
+	await idb.cache.schedule.delete(pro!.gid);
 	const dayEnd = (await collegeClock())!;
 	assert.isUndefined(dayEnd.collegeOnly);
-	assert.isAtLeast(dayEnd.playedThrough, night + 1);
+	assert.strictEqual(dayEnd.tonightThrough, night + 1);
+	assert.strictEqual(await calendarToday(), proDate);
+	assert.notInclude(await collegeOnlyDates(), proDate);
+	assert.strictEqual(
+		(await collegeClock({ dayOver: true }))!.playedThrough,
+		night + 1,
+	);
 
 	// Not in the pros' regular season: none.
 	g.setWithoutSavingToDB("phase", PHASE.PRESEASON);

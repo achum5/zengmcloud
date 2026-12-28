@@ -4,7 +4,7 @@ import {
 	parseCourt3DSpeed,
 } from "../../common/court3dSpeeds.ts";
 import { roomNow } from "../../common/roomClock.ts";
-import { pastDeadline } from "../../common/scheduleTime.ts";
+import { collegeAtOnce, pastDeadline } from "../../common/scheduleTime.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
 import {
@@ -27,6 +27,7 @@ import {
 	isRealClock,
 	newRule,
 	simpleRule,
+	withCollegeAtOnce,
 	withRealClock,
 	type AutoPlaySettings,
 	type AutoPlayState,
@@ -655,6 +656,23 @@ const AutoPlaySchedule = () => {
 				/>
 			) : null}
 
+			{preview?.collegeOnlyDays && (!readOnly || collegeAtOnce(rules)) ? (
+				<Switch
+					id="ap-college-at-once"
+					label="Sim college-only days right away"
+					title="Days without NBA games, like the All-Star break, don't take a turn"
+					checked={collegeAtOnce(rules)}
+					disabled={readOnly}
+					onChange={(on) => {
+						if (onServer) {
+							setRules(withCollegeAtOnce(rules, on));
+						} else {
+							autoPlayScheduler.setCollegeAtOnce(on);
+						}
+					}}
+				/>
+			) : null}
+
 			{realClock ? (
 				<div className="d-flex align-items-center gap-2 mb-3">
 					<label className="form-label mb-0" htmlFor="ap-3d-speed">
@@ -725,6 +743,7 @@ const AutoPlaySchedule = () => {
 								...newRule(),
 								mode: realClock ? "clock" : "every",
 								...(realClock ? { speed3d: clockSpeed(rules) } : {}),
+								...(collegeAtOnce(rules) ? { collegeAtOnce: true } : {}),
 							},
 						])
 					}

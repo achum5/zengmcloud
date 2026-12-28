@@ -1,4 +1,5 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
+import { COLLEGE_GID_MIN } from "../../common/college.ts";
 import { PHASE } from "../../common/constants.ts";
 import { makeSeededRandom } from "../../common/random.ts";
 import { conditions, createLeague } from "../../test/college/proCollegeRun.ts";
@@ -6,6 +7,7 @@ import {
 	calendarToday,
 	collegeOnlyDates,
 } from "../core/collegeLevel/proDays.ts";
+import { closeClockDay, getClockDay } from "../core/game/clockDay.ts";
 import { game, league, phase, season } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
@@ -100,6 +102,33 @@ test("today's and yesterday's games on both sides, nights only one side plays in
 	assert.strictEqual(days.date, collegeOnly);
 	assert.strictEqual(days.college, collegeOnly);
 	assert.isAbove(Date.parse(days.pro), Date.parse(days.date));
-	await game.play(1, conditions);
-	await checkDays();
+
+	// The same on a device that never got one of an earlier night's results:
+	// its row is still on the schedule (Alex 12-28: that device was on
+	// All-Star Sunday, the league on Friday).
+	const missed = (
+		await idb.league.getAll("games", IDBKeyRange.lowerBound(COLLEGE_GID_MIN))
+	).find((row: any) => row.season === g.get("season"))! as any;
+	await idb.league.delete("games", missed.gid);
+	delete (await idb.cache.collegeGamesByKey())[missed.gid];
+	await idb.cache.schedule.add({
+		gid: missed.gid,
+		day: missed.day,
+		homeTid: missed.teams[0].tid,
+		awayTid: missed.teams[1].tid,
+	} as any);
+	assert.deepStrictEqual(await checkDays(), days);
+
+	// The clock's day, only college's; its end plays it, and that game.
+	const clockDay = (await getClockDay())!;
+	assert.isTrue(clockDay.collegeOnly);
+	assert.include(clockDay.key, collegeOnly!);
+	await closeClockDay(clockDay.key, conditions);
+	assert.isDefined(
+		(await idb.cache.games.get(missed.gid)) ??
+			(await idb.league.get("games", missed.gid)),
+	);
+	const next = await checkDays();
+	assert.strictEqual(next.date, days.pro);
+	assert.isUndefined((await getClockDay())!.collegeOnly);
 }, 600_000);

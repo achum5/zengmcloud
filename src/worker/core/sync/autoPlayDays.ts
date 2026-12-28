@@ -8,6 +8,7 @@ import {
 import { isOffDay } from "../../../common/specialGames.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { collegeOnlyDates } from "../collegeLevel/proDays.ts";
+import { nbaCalendarLeague } from "../game/calendarTicks.ts";
 import { getDayDue } from "../game/dayDue.ts";
 import { season } from "../index.ts";
 import { idb } from "../../db/index.ts";
@@ -99,12 +100,7 @@ export const getAutoPlayPreview = async (): Promise<AutoPlayPreviewData> => {
 	// so every sim after one lands where the timer really gets to. A stop
 	// on that pro day is checked before them too (stopsAtSimStop).
 	const upcomingDays: typeof proDays = [];
-	// (A day played but not ended yet still has its own college night to come,
-	// with its end - not a date only college plays on.)
-	const due = await getDayDue();
-	const collegeOnly = (await collegeOnlyDates()).filter(
-		(date) => due?.date === undefined || date > due.date,
-	);
+	const collegeOnly = await collegeOnlyDates();
 	let next = 0;
 	for (const entry of proDays) {
 		while (
@@ -144,6 +140,7 @@ export const getAutoPlayPreview = async (): Promise<AutoPlayPreviewData> => {
 
 	// A day played but not ended yet (game/dayClose.ts) is still the next one:
 	// the next sim ends it.
+	const due = await getDayDue();
 	if (due) {
 		upcomingDays.unshift({
 			day: due.day,
@@ -184,5 +181,8 @@ export const getAutoPlayPreview = async (): Promise<AutoPlayPreviewData> => {
 		amountDays,
 		phaseEndNote,
 		...(userTeam ? { simAtTip: userTeam.simAtTip ?? false } : {}),
+		...(g.get("collegeLevel") && nbaCalendarLeague()
+			? { collegeOnlyDays: true }
+			: {}),
 	};
 };
