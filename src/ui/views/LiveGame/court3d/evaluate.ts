@@ -13779,6 +13779,17 @@ const GAME: Game = {
 			leg: b.thigh + b.shin,
 		};
 	},
+	apart: (tl, tr, t) => {
+		const me = spotAt(tr, t);
+		let d = Infinity;
+		for (const o of tl.tracks.values()) {
+			if (o.pid >= 0 && o.pid !== tr.pid && shownAt(tl, o.pid, t)) {
+				const s = spotAt(o, t);
+				d = Math.min(d, (s.x - me.x) ** 2 + (s.y - me.y) ** 2);
+			}
+		}
+		return Math.sqrt(d);
+	},
 	leg: (tl, pid) => {
 		const b = bodyFor(tl, pid);
 		return b.thigh + b.shin;

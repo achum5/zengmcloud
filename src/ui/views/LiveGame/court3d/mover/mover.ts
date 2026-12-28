@@ -27,6 +27,9 @@ export type Says = {
 	ball: (t: number) => readonly [number, number, number] | undefined;
 	// How far from the middle the basket on that side is (1 or -1).
 	hoop: (side: 1 | -1) => number;
+	// How much he has to keep to his very place then, somebody else being as near
+	// as that to him (0 to 1).
+	near?: (t: number) => number;
 	seed: number;
 };
 
@@ -167,6 +170,7 @@ type Doing = {
 	r0: readonly [number, number];
 	cos: number;
 	sin: number;
+	says: Says;
 };
 let doing: Doing | undefined;
 
@@ -292,7 +296,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 	for (let i = 0; i < Z.length; i++) {
 		Z[i] = any();
 	}
-	doing = { st, at, n, last, r0, cos, sin };
+	doing = { st, at, n, last, r0, cos, sin, says };
 };
 
 // (Two frames a token: his numbers so far, then what he is told, of each.)
@@ -340,14 +344,34 @@ const looked = (net: Net, { at, n, last }: Doing) => {
 		}
 	}
 };
+// (How near anybody is, looked at every so many frames: on the way between two.)
+const NEAR_EACH = 3;
 const finish = (net: Net): void => {
-	const { st, n, last, r0, cos, sin } = doing!;
+	const { st, n, last, r0, cos, sin, says } = doing!;
 	const { mu, sd } = net;
 	const a = st.n - PAST;
 	const v = (t: number, i: number) => O[t * NX + i]! * sd[i]! + mu[i]!;
+	const ms = (t: number) => st.t0 + (a + t) * FRAME_MS;
+	const nearAt = (t: number) => says.near?.(ms(t)) ?? 0;
+	let near = nearAt(PAST);
+	let next = near;
 	for (let t = PAST; t < last; t++) {
-		const rx = v(t, 0) * OFF + P[t * 2]!;
-		const ry = v(t, 1) * OFF + P[t * 2 + 1]!;
+		let rx = v(t, 0) * OFF + P[t * 2]!;
+		let ry = v(t, 1) * OFF + P[t * 2 + 1]!;
+		const k = (t - PAST) % NEAR_EACH;
+		if (k === 0) {
+			near = next;
+			next = nearAt(t + NEAR_EACH);
+		}
+		// (Nobody walks through anybody: with a man that near, he is where the game
+		// has him and no further off. His feet come to it after: see feetHeld.)
+		const kept = near + ((next - near) * k) / NEAR_EACH;
+		if (kept > 0) {
+			const [x, y] = says.spot(ms(t));
+			const u = Math.min(1, (t - PAST) / NEAR_EACH) * kept;
+			rx += ((x - r0[0]) * cos + (y - r0[1]) * sin - rx) * u;
+			ry += ((y - r0[1]) * cos - (x - r0[0]) * sin - ry) * u;
+		}
 		const y = Math.atan2(v(t, 4), v(t, 3));
 		const [cy, sy] = [Math.cos(y), Math.sin(y)];
 		for (let p = 0; p < POINTS; p++) {

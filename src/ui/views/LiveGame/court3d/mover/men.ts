@@ -51,6 +51,8 @@ export type Game = {
 				leg: number;
 		  }
 		| undefined;
+	// How far off him the nearest other man on the floor is (feet).
+	apart: (tl: CourtTimeline, tr: Track, t: number) => number;
 	// How long his legs are (feet).
 	leg: (tl: CourtTimeline, pid: number) => number;
 	hoopX: number;
@@ -445,6 +447,9 @@ const between = (st: Stretch, end: 0 | 1): void => {
 	}
 };
 
+// (Another man so near, hip to hip, he begins to keep to his place, and has to.)
+const NEAR_FROM = 4.5;
+const NEAR_ALL = 2.5;
 const HELD_Z = 3;
 const FLOWN_Z = 8;
 const begun = (
@@ -480,6 +485,12 @@ const begun = (
 			];
 		},
 		hoop: (side) => side * game.hoopX * by,
+		near: (t) => {
+			const u =
+				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);
+			const x = Math.max(0, Math.min(1, u));
+			return x * x * (3 - 2 * x);
+		},
 		seed: (tr.pid * 7919 + Math.round(t0)) | 0,
 	};
 	const c: Chain = {

@@ -25,7 +25,7 @@ The film's joints, the teaching and the tests are in the project's files,
    stretch of 3.2 s, told more or less of it: far too slow for a phone.
 3. `pairs6.py`, `pairs_g.py`: what the big one makes of film's ways and of our own
    games' (`dump.ts`).
-4. `dis2.py`, `fin.py`: the small one (`small.py`), taught to come to the same in
+4. `dis2.py`, `fin.py`, `fin2.py`: the small one (`small.py`), taught to come to the same in
    two looks, then once more with a judge beside it that knows real men.
 5. `judgew.py`, `trkw.py`, `rough.py`: can it be told from real men, on the
    game's own body; are its ways the NBA's; how its feet go.

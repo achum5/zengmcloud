@@ -125,6 +125,21 @@ describe("a man moving by himself", () => {
 			windowMade(net, again, says);
 		}
 		assert.deepEqual(again.X, st.X);
+		// (Somebody near him all the while: right where the game has him.)
+		const kept = newStretch(0, n);
+		kept.X.set(was);
+		kept.down.fill(1);
+		kept.n = PAST;
+		while (kept.n < kept.most) {
+			windowMade(net, kept, { ...says, near: () => 1 });
+		}
+		for (let i = 2 * PAST; i < n; i++) {
+			const o = i * N3;
+			const [x, y] = way((i * 1000) / 15);
+			const hx = (kept.X[o + 18]! + kept.X[o + 21]!) / 2;
+			const hy = (kept.X[o + 19]! + kept.X[o + 22]!) / 2;
+			assert.isBelow(Math.hypot(hx - x, hy - y), 0.05, `frame ${i}`);
+		}
 	});
 
 	test("a foot down stays where it came down", () => {
