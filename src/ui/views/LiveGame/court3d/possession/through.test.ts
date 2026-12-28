@@ -1699,9 +1699,12 @@ describe("on through the catch", () => {
 				{ kind: "hold", t0: pickup, pid: 1, style: "hold" },
 				{ kind: "fly", t0: 2100, t1: 2950, from: { pid: 1 }, to: { x: 5.25, y: 25, z: 10 } },
 			];
-			const fit = (moves: Move[], defender?: Track) => {
+			const fit = (moves: Move[], defender?: Track, prior?: Act) => {
 				const shooter = track([...moves, stand(pickup, 4000, 22)],
 					[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })]);
+				if (prior) {
+					shooter.acts.unshift(prior);
+				}
 				const tracks = new Map([[1, shooter]]);
 				if (defender) {
 					tracks.set(2, defender);
@@ -1741,6 +1744,10 @@ describe("on through the catch", () => {
 						split[0]!.t1 = cut;
 						split[1]!.t0 = cut;
 						const partial = fit(structuredClone(split));
+						if (cut === 1210) {
+							const afterCatch = fit(structuredClone(split), undefined, act(0, 500, "catch"));
+							assert.deepEqual(afterCatch, partial);
+						}
 						const marked = structuredClone(split);
 						marked[0]!.v1 = v0;
 						if (cut === 1100) {

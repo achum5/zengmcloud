@@ -3180,6 +3180,15 @@ export const throughJumpers = (
 				fitStride(trial);
 				return driveStrideClear(tracks, tr, trial);
 			};
+			// A catch can share the dribble clock but finish before the
+			// first moving stride. Only actions overlapping the drive pin it.
+			const uninterrupted = (cut: number) => {
+				const start = dribbleStart(ball, b);
+				const first = moves.find(m => m.anim === "dribble" &&
+					m.t1 > start && m.t0 < cut && len(m) >= STOOD);
+				const from = Math.max(start, first?.t0 ?? start);
+				return !tr.acts.some(act => act !== c && act.t0 < cut && actionFreeAt(act) > from);
+			};
 			const retrySpeeds: number[] = [];
 			let fallback: ReturnType<typeof landing>;
 			let fallbackSpeed = vd;
@@ -3203,7 +3212,7 @@ export const throughJumpers = (
 						// even when every exit is too fast at the original cut.
 						if (drib && A.v0 && !A.steady && (
 							!clearApproach(A, A.t0, speed) ||
-							!tr.acts.some(act => act !== c && act.t0 < A.t0 && actionFreeAt(act) > dribbleStart(ball, b))
+							uninterrupted(A.t0)
 						)) {
 							retrySpeeds.push(speed);
 						}
