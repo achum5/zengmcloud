@@ -498,6 +498,31 @@ the way of a basket at the rim off a catch 55 | 37 | 43 in 100 and of a miss 30 
 passer has beaten his man half as often as the NBA's as he finds the man at the
 rim; threes, passes and boards.
 
+**The man who is to shoot a three** (`TO_SPOT_UP`, `DRIFT_W` in `oneWay.ts`,
+`MATE_HAS` in `shotKey.ts`, `helpsOff` in `reads.ts`; `SHOOTS`, `COMES` in
+`../setUps.ts`). The game says who takes it and from where, and till a mate threw
+it to him he was only told to be able to get there still: he wandered off, 21 ft
+from it 5 s before the shot (NBA 14), and ran for it at the last with his own man
+beside him - no help, and so no closeout to see. NBA men drift to it for as long
+as it is coming, making up the same small share of what is left however far off
+they are (a man far off is at a run, and keeps a little more of it up, `RUN_FT`):
+so does he, a screen of his or an action apart (`settings.driftW`, 0
+off), and to the catch he takes it off he eases in as theirs did
+(`settings.spotUp`, 0 off). The five come up the floor and set up with him nearer
+to it (`../runFives.ts`, `../setUps.ts`), and his mates catch it meanwhile on the
+other side of the floor from it as often as theirs (`settings.mateHas`). His own
+man helps farther off him, by his ratings and the shooter's
+(`settings.helpsOff`, 0 off). A basket and a miss are told apart by none of it:
+nor are the NBA's, 7.0 and 6.7 ft to the nearest man. Eight whole games it was
+not fitted on, NBA | before | now: 2, 1.5, 1 and .5 s before a catch-and-shoot
+three and as it goes his man is 13.1, 14.5, 14.7, 12.7, 9.6 | 8.3, 10.6, 12.0,
+11.2, 8.5 | 10.2, 12.4, 13.1, 11.5, 8.4 ft off him, and comes at him 4.7 | 2.8 |
+4.2 ft/s; the nearest is 7.0 made, 6.7 missed | 6.7, 7.0 | 7.0, 7.3 ft off as it
+goes; the shooter is 10.7, 7.5, 2.9 | 18.8, 14.8, 6.0 | 13.6, 10.1, 4.3 ft from his
+spot 3, 2 and 1 s before. Where the ball and the men are the same as in the NBA
+his man is too: what is left is where the ball is (the pass goes 1.1 s before
+the shot, theirs 1.3).
+
 **Who he is says how long he keeps it** (`patience.ts`, `settings.patience`).
 NBA men who run a team keep the ball far longer than the men who play off them,
 whatever they do with it next. One number a man says how much: what he is rated

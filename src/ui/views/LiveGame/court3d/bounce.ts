@@ -48,6 +48,69 @@ export const topOf = (gap: number): number => {
 	return BEAT_TOPS.at(-1)!;
 };
 
+// THE BALL AT THE TOP OF HIS BOUNCE, on the learned floor (feet, the middle of
+// it): how high a real man has it there, going so - by how long the bounce
+// takes, floor to floor, his man up on him and nobody near him; how quick he
+// goes; and lower taking it across, or getting going. (NBA tracking, SportVU
+// 2015-16, 81 games, 90,000 bounces of the man with the ball in live play:
+// what he comes up to differs .67 ft from one bounce to the next, .47 of it
+// left once these are known. Somebody near him holds down a slow bounce, not
+// a quick one: at half a second 3.1 ft whoever is where, at a second 3.8 with
+// a man within 4 ft of him, 4.4 with nobody within 12.)
+const HIGH_GAPS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.95] as const;
+const HIGH_CLOSE = [2.53, 2.91, 3.21, 3.42, 3.55, 3.72] as const;
+const HIGH_FREE = [0, 0.13, 0.3, 0.37, 0.45, 0.62] as const;
+// (A man this near him, feet, or nearer; and nobody within so far.)
+const HIGH_NEAR = 4;
+const HIGH_FAR = 12;
+// (That much a foot a second, and no more from so quick.)
+const HIGH_PACE = 0.02;
+const HIGH_QUICK = 18;
+// (The first with it in the hand it has come over into, the last before it goes
+// over; and that much for each foot a second he puts on over the next half
+// second, up to so many - as he slows, up as much.)
+const HIGH_CAME = 0.07;
+const HIGH_GOES = 0.1;
+const HIGH_GAIN = 0.03;
+const HIGH_GAIN_MOST = 8;
+// (A real one, to the shoulder, on these men: a typical one stands 6-7, NBA
+// handlers 6-4, their shoulders 5.1 ft up and these men's, as tall, 4.8.)
+const HIGH_OURS = 0.96;
+export const highOf = (x: {
+	// Floor to floor (s).
+	gap: number;
+	// How far off the nearest of theirs is (feet), and his pace, and how much
+	// quicker he is about to go (feet a second).
+	near: number;
+	pace: number;
+	gain: number;
+	// It has just come over into this hand; it is about to go over.
+	came: boolean;
+	goes: boolean;
+}): number => {
+	const n = HIGH_GAPS.length - 1;
+	let i = 0;
+	while (i < n - 1 && x.gap >= HIGH_GAPS[i + 1]!) {
+		i++;
+	}
+	// (Quicker than the quickest, lower still; no higher from a second on.)
+	const u = Math.max(
+		-1,
+		Math.min(1, (x.gap - HIGH_GAPS[i]!) / (HIGH_GAPS[i + 1]! - HIGH_GAPS[i]!)),
+	);
+	const at = (of: readonly number[]) => of[i]! + (of[i + 1]! - of[i]!) * u;
+	const r = smooth((x.near - HIGH_NEAR) / (HIGH_FAR - HIGH_NEAR));
+	return (
+		HIGH_OURS *
+		(at(HIGH_CLOSE) +
+			Math.max(0, at(HIGH_FREE)) * r +
+			HIGH_PACE * Math.min(HIGH_QUICK, x.pace) -
+			(x.came ? HIGH_CAME : 0) -
+			(x.goes ? HIGH_GOES : 0) -
+			HIGH_GAIN * Math.max(-HIGH_GAIN_MOST, Math.min(HIGH_GAIN_MOST, x.gain)))
+	);
+};
+
 // How far through a bounce his hand lets the ball go, and how far through it
 // his hand has it again.
 export type InHand = readonly [off: number, on: number];
@@ -69,13 +132,21 @@ const pushFor = (long: number, fall: number, stroke: number): number => {
 	}
 	return Math.min(long * 0.9, Math.max(long * 0.2, long - x));
 };
-// By how long the bounce takes, down and up (s).
-export const inHandOf = (down: number, up: number): InHand => {
-	const fall = topOf(down + up) - BALL_RADIUS;
-	const stroke = fall * STROKE;
+// By how long the bounce takes, down and up (s) - and how high it is at the
+// top of it, and at the top it comes back up to (feet); on the floor `at` of
+// the way through it.
+export const inHandOf = (
+	down: number,
+	up: number,
+	high = topOf(down + up),
+	next = high,
+	at = DOWN,
+): InHand => {
+	const fall = high - BALL_RADIUS;
+	const rise = next - BALL_RADIUS;
 	return [
-		(DOWN * pushFor(down, fall, stroke)) / down,
-		1 - ((1 - DOWN) * pushFor(up, fall, stroke)) / up,
+		(at * pushFor(down, fall, fall * STROKE)) / down,
+		1 - ((1 - at) * pushFor(up, rise, rise * STROKE)) / up,
 	];
 };
 // (Nothing said of how long: a bounce at the usual pace.)
@@ -105,6 +176,20 @@ export const handDepth = (ph: number, [off, on]: InHand, give = 0): number => {
 	}
 	const w = (ph - off) / (on - off);
 	return 1 + 4 * give * w * (1 - w);
+};
+// The same, his hand going on after the ball as he lets it go and coming up to
+// meet it, slowing and gathering that way: ON_AFTER of how quick it was going
+// (its arm all but out), not stopped with it gone.
+const ON_AFTER = 0.5;
+export const handThrough = (ph: number, inHand: InHand): number => {
+	const [off, on] = inHand;
+	const span = on - off;
+	if (ph <= off || ph >= on || span <= 0) {
+		return handDepth(ph, inHand);
+	}
+	const w = (ph - off) / span;
+	const after = (w * (1 - w) * (1 - w)) / off + (w * w * (1 - w)) / (1 - on);
+	return 1 + 2 * ON_AFTER * span * after;
 };
 const smooth = (x: number) => {
 	const u = Math.min(1, Math.max(0, x));

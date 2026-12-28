@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2342,
+		date: "2026-12-28",
+		text: "Dribbling in 3D games looks more like the NBA's. The ball comes up as high as real players bring it: low with a defender close, up by the chest with nobody near, where before it was the same low bounce every time. Behind the back, the hand now wraps around the hip with the ball. On a hesitation he stands up tall as he slows, then drops down and goes, and players with better hands sell it more.",
+	},
+	{
+		n: 2341,
+		date: "2026-12-28",
+		text: "Defenders in 3D games now react to a pass one by one, each at his own moment, the good ones sooner. Before, all five of them jumped into motion the instant the ball left the passer's hands.",
+	},
+	{
+		n: 2340,
+		date: "2026-12-28",
+		text: "Open threes in 3D games come about the way they do in the NBA: the shooter gets to his spot early, his defender is off helping in the paint, and runs out at him as the pass comes. Better shooters are left alone less, and weaker defenders get caught farther away. Shots and results are the same as before.",
+	},
+	{
 		n: 2339,
 		date: "2026-12-28",
 		text: "Ball handlers in 3D games attack more like NBA players do. They change direction and go at the basket at full speed more often, turn the corner harder off a screen, and wait up top until it's time to go instead of creeping in toward the hoop.",
