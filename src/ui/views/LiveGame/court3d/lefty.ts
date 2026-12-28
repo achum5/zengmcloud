@@ -1,9 +1,14 @@
-// LEFT-HANDERS (see director.ts): about one man in ten, the same men every
-// game - every device staging it the same way. Unless his hand has been
-// picked for him (Customize Player - see common/playerGear.ts hand), or
-// Team Info has the real man's: then that one, for the game being staged
-// (see withHands).
-const LEFTIES = 0.1;
+// LEFT-HANDERS (see director.ts): a made-up player is one as often as an NBA
+// player is, the same men every game - every device staging it the same way.
+// Unless his hand is known: picked for him (Customize Player - see
+// common/playerGear.ts hand), or the real man's (Player.hand, Team Info's).
+// Then that one, for the game being staged (see withHands).
+//
+// How often: of the 2,790 players drafted 1990 to 2025 whose hand is known
+// (worker/data/realHands.ts), 248. (Whatever his position: point guards
+// come to 11% and everybody else to 8.5%, but in the 2000s and the 2020s they
+// were level - too few men to tell it from chance.)
+const LEFTIES = 0.089;
 export const isLefty = (pid: number): boolean => {
 	const picked = hands?.get(pid);
 	if (picked !== undefined) {
@@ -12,7 +17,7 @@ export const isLefty = (pid: number): boolean => {
 	return leftyByChance(pid);
 };
 
-// Whether he is one of the one in ten, his hand not picked.
+// Whether he is one of them by chance, his hand not known.
 export const leftyByChance = (pid: number): boolean => {
 	let h =
 		Math.imul(Math.round(pid) | 0, 0x9e3779b1) ^ Math.imul(7211, 0x85ebca77);
