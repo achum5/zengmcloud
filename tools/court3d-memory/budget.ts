@@ -15,7 +15,7 @@
 //   on an iPhone, where the card's memory is charged to the tab.
 // - WebKit's own part of it: its heaps, their arrays, its compiled code -
 //   what a phone's tab holds too, without the graphics software this machine
-//   draws with (see ownMb). Its heaps are let grow no more than a phone
+//   draws with (see ownNow). Its heaps are let grow no more than a phone
 //   lets them (see AS_A_PHONE).
 // - each JavaScript engine - the page's, the game builders', the heads
 //   worker's, the league's: its heap as the engine tells it at each
@@ -304,8 +304,10 @@ const tabMb = () => {
 // 155-245 from run to run (GitHub's machine, 2026-12-22, 22 runs) - on a phone
 // the card's, which the 3D counts itself (see PLAIN_LINES).
 const OWN = /^\[anon:(?:WK|JS)/;
-const ownMb = (): number | undefined => {
-	let most: number | undefined;
+// (`by`: how much under each name.)
+type Own = { mb: number; by: Record<string, number> };
+const ownNow = (): Own | undefined => {
+	let most: Own | undefined;
 	for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
 		try {
 			const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8");
@@ -313,17 +315,20 @@ const ownMb = (): number | undefined => {
 				continue;
 			}
 			let kb = 0;
-			let own = false;
+			const by: Record<string, number> = {};
+			let own = "";
 			for (const l of readFileSync(`/proc/${pid}/smaps`, "utf8").split("\n")) {
 				const map = /^[\da-f]+-[\da-f]+(?: \S+){4}\s*(.*)$/.exec(l);
 				if (map) {
-					own = OWN.test(map[1]!);
+					own = OWN.test(map[1]!) ? map[1]!.slice(6, -1) : "";
 				} else if (own && l.startsWith("Private_Dirty:")) {
-					kb += Number(/\d+/.exec(l)?.[0] ?? 0);
+					const here = Number(/\d+/.exec(l)?.[0] ?? 0);
+					kb += here;
+					by[own] = (by[own] ?? 0) + here / 1024;
 				}
 			}
-			if (kb > 0) {
-				most = Math.max(most ?? 0, kb / 1024);
+			if (kb / 1024 > (most?.mb ?? 0)) {
+				most = { mb: kb / 1024, by };
 			}
 		} catch {
 			// (Gone.)
@@ -522,7 +527,12 @@ const AS_A_PHONE = {
 };
 
 type Run3d = { at: number; head: string; lines: string[] };
-type Sample = { t: number; tab: number; own?: number };
+type Sample = {
+	t: number;
+	tab: number;
+	own?: number;
+	by?: Record<string, number>;
+};
 type Kept = {
 	t0: number;
 	gameAt: number;
@@ -646,7 +656,8 @@ const run = async (
 	let sampling = true;
 	const sampler = (async () => {
 		while (sampling) {
-			samples.push({ t: Date.now(), tab: tabMb(), own: ownMb() });
+			const own = ownNow();
+			samples.push({ t: Date.now(), tab: tabMb(), own: own?.mb, by: own?.by });
 			await sleep(2000);
 		}
 	})();
@@ -1033,7 +1044,7 @@ const report = (file: string): boolean => {
 // - the 3D's own count of what it holds on the page (MB, the "memory held"
 //   lines - card, 2D canvases, pictures, heads, the staged game, counted):
 //   the same on any machine;
-// - WebKit's own memory in the tab (MB, see ownMb) while the game is built,
+// - WebKit's own memory in the tab (MB, see ownNow) while the game is built,
 //   and while its 3D is up at the lean step: it moves with its clean-ups, so
 //   with more room.
 // (Measured 2026-12-20 after What's Changed 1564, on GitHub's machine -
@@ -1077,7 +1088,7 @@ export const PLAIN_LINES = {
 	"own building": 885,
 	"own plain 3D": 680,
 } as const;
-// (Where WebKit's own can't be told apart - see ownMb: the whole tab, this
+// (Where WebKit's own can't be told apart - see ownNow: the whole tab, this
 // machine's graphics and all, on the lines it had before.)
 const TAB_LINES = { building: 1740, "plain 3D": 1780 } as const;
 type PlainRow = { holder: string; most: number; line: number };

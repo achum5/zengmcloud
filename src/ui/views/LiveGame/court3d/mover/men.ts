@@ -79,6 +79,27 @@ const PIECE_MS = 8000;
 // When he is on the man with the ball, within so many feet of him.
 const ON_BALL = 11;
 const CHECK_MS = 200;
+// (And in front of him: between him and the basket at his end, or no further off
+// that line than so - the cosine of it, 80 degrees. Behind him he is a man on the
+// run after another.)
+const FRONT = 0.17365;
+const fronts = (
+	game: Game,
+	me: { x: number; y: number },
+	man: { x: number; y: number },
+): boolean => {
+	const [x, y] = [me.x - man.x, me.y - man.y];
+	const d = Math.hypot(x, y);
+	if (d >= ON_BALL) {
+		return false;
+	}
+	if (game.hoopX === undefined) {
+		return true;
+	}
+	const hx = MID.x + (me.x > MID.x ? 1 : -1) * game.hoopX - man.x;
+	const hy = MID.y - man.y;
+	return x * hx + y * hy >= FRONT * d * Math.hypot(hx, hy);
+};
 const onBall = new WeakMap<Track, Map<number, Span[]>>();
 const onBallIn = (
 	game: Game,
@@ -111,9 +132,7 @@ const onBallIn = (
 			const b = Math.min(tr.aims![i + 1]?.[0] ?? tl.end, end, t1);
 			let since: number | undefined;
 			for (let q = a; q < b; q += CHECK_MS) {
-				const x = game.spot(tr, q);
-				const y = game.spot(man, q);
-				if ((x.x - y.x) ** 2 + (x.y - y.y) ** 2 < ON_BALL * ON_BALL) {
+				if (fronts(game, game.spot(tr, q), game.spot(man, q))) {
 					since ??= q;
 				} else if (since !== undefined) {
 					out.push([since, q]);
@@ -566,6 +585,7 @@ const between = (st: Stretch, end: 0 | 1): void => {
 // (Another man so near, hip to hip, he begins to keep to his place, and has to.)
 const NEAR_FROM = 4.5;
 const NEAR_ALL = 2.5;
+// (Where the ball is over the floor: with whoever has it. How high says nothing.)
 const BALL_Z = 3;
 const begun = (
 	game: Game,
@@ -589,7 +609,7 @@ const begun = (
 			if (!b) {
 				return undefined;
 			}
-			return [X(b.x), Y(b.y), BALL_Z];
+			return [X(b.x), Y(b.y), BALL_Z * by];
 		},
 		...(hoopX === undefined
 			? {}
@@ -738,6 +758,12 @@ const JOINTS = [
 ] as const;
 const SPINE = [0.2, 0.75] as const;
 const NOW = new Float64Array(N3);
+const STAYS = 0.35;
+// (His right leg's knee, ankle, toes and heel, and his left's.)
+const LEGS = [
+	[9, 11, 13, 15],
+	[8, 10, 12, 14],
+] as const;
 // The points `X` of him as those joints, in the frame of a man at `x0`, `y0`
 // facing `yaw`, all of it film's way of the floor. (`X`'s feet written over.)
 export const jointsOf = (
@@ -810,6 +836,33 @@ export const selfAt = (
 			wb * st.X[b + q]! +
 			wd * st.X[d + q]! +
 			we * st.X[e + q]!;
+	}
+	// (A foot down is still: stood till STAYS of a frame past the last it is down
+	// in, and that long before the first, and eased between there and where it goes
+	// - not swung on past it by the stride either side of it. His knee with it.)
+	for (const [s, [knee, ...foot]] of LEGS.entries()) {
+		const from = st.down[i * 2 + s]!;
+		const to = st.down[(i + 1) * 2 + s]!;
+		if (!from && !to) {
+			continue;
+		}
+		const long = from && to ? 1 : 1 - STAYS;
+		const v = Math.max(0, Math.min(1, (u - (from ? 1 - long : 0)) / long));
+		const at = v * v * (3 - 2 * v);
+		const out = from ? 0 : v * (1 - v) * (1 - v) * 0.5 * long;
+		const into = to ? 0 : -v * v * (1 - v) * 0.5 * long;
+		const is = (q: number) =>
+			st.X[b + q]! * (1 - at) +
+			st.X[d + q]! * at +
+			(st.X[d + q]! - st.X[a + q]!) * out +
+			(st.X[e + q]! - st.X[b + q]!) * into;
+		for (let c = 0; c < 3; c++) {
+			const q = foot[0] * 3 + c;
+			X[knee * 3 + c] = X[knee * 3 + c]! + (is(q) - X[q]!) / 2;
+			for (const p of foot) {
+				X[p * 3 + c] = is(p * 3 + c);
+			}
+		}
 	}
 	const hx = (X[18]! + X[21]!) / 2;
 	const hy = (X[19]! + X[22]!) / 2;

@@ -33,6 +33,7 @@ import {
 	evalPlayer,
 	fastAt,
 	showWhole,
+	weightSpotOf,
 } from "../../src/ui/views/LiveGame/court3d/evaluate.ts";
 import {
 	COURT_H,
@@ -181,14 +182,17 @@ test.skipIf(!process.env.TAPE_GAMES)(
 					const holder = holderAt(t);
 					const ps = tracks.map((tr) => {
 						const q = evalPlayer(tl, tr.pid, t);
+						// (The middle of his weight, as the NBA's tracking follows a
+						// man: his hips are behind it.)
+						const at = weightSpotOf(tr, t) ?? q;
 						return {
 							pid: tr.pid,
 							v: undefined as number | undefined,
 							vx: undefined as number | undefined,
 							vy: undefined as number | undefined,
 							team: tr.team,
-							x: q.x,
-							y: q.y,
+							x: at.x,
+							y: at.y,
 							yaw: q.yaw,
 							anim: q.anim,
 							shown: q.shown,
