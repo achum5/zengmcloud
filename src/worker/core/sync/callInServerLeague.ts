@@ -62,7 +62,9 @@ const whyNotAsked = async (type: string, name: string, param: unknown) => {
 		return resting;
 	}
 	if (!leagueServer()) {
-		return "The league's server is starting. Try again in a moment.";
+		return getSyncEngine()?.getAuthority() === undefined
+			? NO_CONNECTION
+			: "The league's server is starting. Try again in a moment.";
 	}
 	if (isOwnGameSimCall(type, name)) {
 		const decision = await decideOwnGameSimCall(param);

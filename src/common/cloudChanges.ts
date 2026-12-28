@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2395,
+		date: "2026-12-28",
+		text: "Joining an online league on a bad connection: the download waits for the connection to come back and goes on from there, instead of failing with a technical message.",
+	},
+	{
 		n: 2394,
 		date: "2026-12-28",
 		text: "Shared leagues: what you change in the very second your phone gets its connection back reaches everybody. It could stay on your phone only.",

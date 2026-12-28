@@ -29,16 +29,30 @@ const there = {
 	pieces: [] as Uint8Array[],
 	asked: 0,
 };
-const room = {
-	uid: "me",
-	look: async () => ({
+// (What Firestore throws while it thinks the line is gone, so many times.)
+let noAnswers = 0;
+const overTheLine = () => {
+	if (noAnswers > 0) {
+		noAnswers -= 1;
+		throw Object.assign(new Error("Failed to get document from server."), {
+			code: "unavailable",
+		});
+	}
+};
+const lookedAt = async () => {
+	overTheLine();
+	return {
 		about: { name: "Friends", season: 2026, phase: 0, teams: [] },
 		gms: {},
 		copy: there.copy,
 		version: there.version,
 		uid: "me",
 		hasServer: false,
-	}),
+	};
+};
+const room = {
+	uid: "me",
+	look: lookedAt,
 	readAbout: async () => ({
 		name: "Friends",
 		season: 2026,
@@ -46,10 +60,16 @@ const room = {
 		teams: [],
 	}),
 	takeTeam: async () => {},
-	readCopy: async () => there.copy,
+	readCopy: async () => {
+		overTheLine();
+		return there.copy;
+	},
 	goesOnFrom: async (version: number) =>
 		version >= there.version || there.kept.has(version + 1),
-	readPiece: async (_generation: string, i: number) => there.pieces[i],
+	readPiece: async (_generation: string, i: number) => {
+		overTheLine();
+		return there.pieces[i];
+	},
 	askForCopy: async () => {
 		there.asked += 1;
 	},
@@ -174,4 +194,28 @@ test("nor from the league deleted here and joined again", async () => {
 		4,
 	);
 	assert.strictEqual(await outbox.count(CODE), 0);
+});
+
+test("a line that goes away for a moment doesn't stop a download", async () => {
+	noAnswers = 3;
+	const { lid } = (await joinLeague(
+		{ ...link, tid: 3, name: "Ann" } as any,
+		conditions,
+	)) as { lid: number };
+	assert.strictEqual(noAnswers, 0);
+	assert.strictEqual(await attribute(lid, "userTid"), 3);
+});
+
+test("with no answer at all, it says so in plain words", async () => {
+	noAnswers = 1;
+	let error: Error | undefined;
+	try {
+		await lookInLeague(link);
+	} catch (error_) {
+		error = error_ as Error;
+	}
+	assert.strictEqual(
+		error?.message,
+		"Couldn't reach the league. Check your connection and try again.",
+	);
 });

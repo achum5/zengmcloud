@@ -32,12 +32,15 @@ const transport = {
 
 const GM: PartHere = { id: "a", team: { tid: 7 } };
 
-const enter = async (part: PartHere, up = true) => {
+const enter = async (
+	part: PartHere,
+	authority: object | undefined = {
+		holderId: SERVER_ID,
+		server: { url: "https://league.example" },
+	},
+) => {
 	setSyncEngine({
-		getAuthority: () =>
-			up
-				? { holderId: SERVER_ID, server: { url: "https://league.example" } }
-				: undefined,
+		getAuthority: () => authority,
 		isAuthority: () => false,
 		isCaughtUp: () => true,
 		catchUp: async () => true,
@@ -202,7 +205,7 @@ test("a viewer's device keeps what it looks at to itself", async () => {
 });
 
 test("with the server not up yet, or away from the room, nothing happens", async () => {
-	await enter(GM, false);
+	await enter(GM, { holderId: "" });
 	const { value } = await call("main", "releasePlayer", { pids: [1] });
 	assert.strictEqual(sent.length + ranHere, 0);
 	assert.match(value as string, /starting/);
