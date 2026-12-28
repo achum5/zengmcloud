@@ -1,20 +1,20 @@
 import type { ValidateFunction } from "ajv";
 import Ajv from "ajv";
-import { JSONParseStream, type JSONPath } from "json-web-streams";
 import schema from "../../../build/files/league-schema.json";
 import { helpers, toUIWithoutWaiting } from "../util/index.ts";
 import type { Conditions } from "../../common/types.ts";
 import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
-import { fetchUserURL } from "../../common/fetchUserURL.ts";
-import {
-	DEFAULT_TEAM_COLORS,
-	LEAGUE_DATABASE_VERSION,
-} from "../../common/constants.ts";
+import { LEAGUE_DATABASE_VERSION, PLAYER } from "../../common/constants.ts";
 import type { LeagueDBStoreNames } from "../db/connectLeague.ts";
 import {
 	CUMULATIVE_OBJECTS,
 	type CumulativeObjects,
 } from "../core/league/leagueFileObjects.ts";
+import {
+	type LeagueFileRow,
+	leagueFileRows,
+} from "../core/league/leagueFileRows.ts";
+import { leagueFileStream } from "../core/league/leagueFileStream.ts";
 
 // releasedPlayers is only in old league files, from before p.contracts;
 // collegeGames, collegeStats, schoolSeasons, collegeSchedule,
@@ -35,63 +35,53 @@ type LeagueFileKey =
 	| "collegeFeats"
 	| "schools";
 
-export const parseJSON = () => {
-	// This is an object rather than an array so we can easily confirm that all LeagueDBStoreNames are present
-	const keysObject: Record<LeagueFileKey, undefined> = {
-		gameAttributes: undefined,
-		meta: undefined,
-		startingSeason: undefined,
-		version: undefined,
-		allStars: undefined,
-		awards: undefined,
-		socialAccounts: undefined,
-		draftLotteryResults: undefined,
-		draftPicks: undefined,
-		events: undefined,
-		faDayResults: undefined,
-		games: undefined,
-		headToHeads: undefined,
-		images: undefined,
-		jerseySkins: undefined,
-		liveGamePlayByPlay: undefined,
-		recapReels: undefined,
-		gameStories: undefined,
-		schools: undefined,
-		schoolSeasons: undefined,
-		collegeSchedule: undefined,
-		collegeGames: undefined,
-		collegeStats: undefined,
-		collegeAwards: undefined,
-		collegeFeats: undefined,
-		messages: undefined,
-		negotiations: undefined,
-		playerFeats: undefined,
-		players: undefined,
-		playoffSeries: undefined,
-		releasedPlayers: undefined,
-		savedTrades: undefined,
-		savedTradingBlock: undefined,
-		schedule: undefined,
-		scheduledEvents: undefined,
-		seasonLeaders: undefined,
-		teamSeasons: undefined,
-		teamStats: undefined,
-		tradingCards: undefined,
-		teams: undefined,
-		trade: undefined,
-	};
-	const keys = helpers.keys(keysObject);
-
-	const paths = keys.map((key) => {
-		const path: JSONPath = `$.${key}${CUMULATIVE_OBJECTS.has(key) ? "" : "[*]"}`;
-		return {
-			key,
-			path,
-		};
-	});
-
-	return new JSONParseStream(paths);
+// This is an object rather than an array so we can easily confirm that all LeagueDBStoreNames are present
+const LEAGUE_FILE_KEYS: Record<LeagueFileKey, undefined> = {
+	gameAttributes: undefined,
+	meta: undefined,
+	startingSeason: undefined,
+	version: undefined,
+	allStars: undefined,
+	awards: undefined,
+	socialAccounts: undefined,
+	draftLotteryResults: undefined,
+	draftPicks: undefined,
+	events: undefined,
+	faDayResults: undefined,
+	games: undefined,
+	headToHeads: undefined,
+	images: undefined,
+	jerseySkins: undefined,
+	liveGamePlayByPlay: undefined,
+	recapReels: undefined,
+	gameStories: undefined,
+	schools: undefined,
+	schoolSeasons: undefined,
+	collegeSchedule: undefined,
+	collegeGames: undefined,
+	collegeStats: undefined,
+	collegeAwards: undefined,
+	collegeFeats: undefined,
+	messages: undefined,
+	negotiations: undefined,
+	playerFeats: undefined,
+	players: undefined,
+	playoffSeries: undefined,
+	releasedPlayers: undefined,
+	savedTrades: undefined,
+	savedTradingBlock: undefined,
+	schedule: undefined,
+	scheduledEvents: undefined,
+	seasonLeaders: undefined,
+	teamSeasons: undefined,
+	teamStats: undefined,
+	tradingCards: undefined,
+	teams: undefined,
+	trade: undefined,
 };
+
+export const isLeagueFileKey = (key: string) =>
+	Object.hasOwn(LEAGUE_FILE_KEYS, key);
 
 // We have one big JSON Schema file for everything, but we need to run it on individual objects as they stream though. So break it up into parts.
 const makeValidators = () => {
@@ -145,6 +135,10 @@ const makeValidators = () => {
 
 let validators: ReturnType<typeof makeValidators> | undefined;
 
+// All of a file's players, or only its draft prospects. (All of a huge
+// league's are more than a phone can hold.)
+export type IncludePlayers = "all" | "prospects";
+
 export type BasicInfo = {
 	gameAttributes?: any;
 	// A synced league's export also carries its sync checkpoint here.
@@ -157,7 +151,26 @@ export type BasicInfo = {
 	maxGid: number;
 	hasRookieContracts: boolean;
 	name?: string;
+	// How much of the (unzipped) file each part takes up, in bytes, white space
+	// left out.
+	keyBytes: Record<string, number>;
+	// Every team season and team stats row in the file has a rid of its own
+	// (false: not looked at, the file isn't a synced league's).
+	teamRidsUnique: boolean;
 };
+
+// The newest seasons a team is known by before its league is imported (its
+// population now, its last three years of scouting...). The older ones, and
+// its stats, are read with the rest of the file: a league hundreds of seasons
+// old has more of them than a phone can hold.
+export const RECENT_TEAM_SEASONS = 3;
+
+// How many rows of each part are measured for how much of it is white space.
+const NUM_ROWS_MEASURED = 20;
+
+// Every error of a file with something wrong in each row is as big as the
+// file: the first ones are kept, the others counted.
+const MAX_SCHEMA_ERRORS_KEPT = 100;
 
 const getBasicInfo = async ({
 	stream,
@@ -165,8 +178,8 @@ const getBasicInfo = async ({
 	leagueCreationID,
 	conditions,
 }: {
-	stream: ReadableStream;
-	includePlayersInBasicInfo: boolean | undefined;
+	stream: ReadableStream<Uint8Array>;
+	includePlayersInBasicInfo: IncludePlayers | undefined;
 	leagueCreationID: string | undefined;
 	conditions: Conditions;
 }) => {
@@ -175,6 +188,8 @@ const getBasicInfo = async ({
 		keys: new Set(),
 		maxGid: -1,
 		hasRookieContracts: false,
+		keyBytes: {},
+		teamRidsUnique: false,
 	};
 
 	if (includePlayersInBasicInfo) {
@@ -185,9 +200,30 @@ const getBasicInfo = async ({
 		validators = makeValidators();
 	}
 
-	const schemaErrors = [];
+	const schemaErrors: unknown[] = [];
+	let numSchemaErrors = 0;
+	const addSchemaErrors = (errors: unknown[]) => {
+		numSchemaErrors += errors.length;
+		schemaErrors.push(
+			...errors.slice(0, MAX_SCHEMA_ERRORS_KEPT - schemaErrors.length),
+		);
+	};
 
-	const reader = stream.pipeThrough(parseJSON()).getReader();
+	const teamRids = {
+		seasons: new Set<unknown>(),
+		stats: new Set<unknown>(),
+	};
+	const checkTeamRids = (t: any) => {
+		for (const key of ["seasons", "stats"] as const) {
+			for (const row of Array.isArray(t[key]) ? t[key] : []) {
+				if (typeof row.rid !== "number" || teamRids[key].has(row.rid)) {
+					basicInfo.teamRidsUnique = false;
+					return;
+				}
+				teamRids[key].add(row.rid);
+			}
+		}
+	};
 
 	const requiredPartsNotYetSeen = new Set();
 	for (const [key, { required }] of Object.entries(validators)) {
@@ -196,38 +232,40 @@ const getBasicInfo = async ({
 		}
 	}
 
-	while (true) {
-		const { value: rawValue, done } = await reader.read();
-		if (done) {
-			break;
+	const measured: Record<
+		string,
+		{ rows: number; bytes: number; compact: number }
+	> = {};
+	const measureRow = ({ key, value, bytes }: LeagueFileRow) => {
+		measured[key] ??= { rows: 0, bytes: 0, compact: 0 };
+		const m = measured[key];
+		if (m.rows < NUM_ROWS_MEASURED) {
+			m.rows += 1;
+			m.bytes += bytes;
+			m.compact += JSON.stringify(value).length;
 		}
-		const key = rawValue.key;
-		const value = rawValue.value as any;
+	};
+	const leaveOutWhiteSpace = () => {
+		const all = { bytes: 1, compact: 1 };
+		for (const { bytes, compact } of Object.values(measured)) {
+			all.bytes += bytes;
+			all.compact += compact;
+		}
+		for (const key of Object.keys(basicInfo.keyBytes)) {
+			const { bytes, compact } = measured[key] ?? all;
+			basicInfo.keyBytes[key]! *= Math.min(1, compact / Math.max(1, bytes));
+		}
+	};
 
+	const checkRow = (key: string, value: any) => {
 		const cumulative = CUMULATIVE_OBJECTS.has(key);
 
-		if (leagueCreationID !== undefined && !basicInfo.keys.has(key)) {
-			basicInfo.keys.add(key);
-			toUIWithoutWaiting(
-				"updateLocal",
-				[
-					{
-						leagueCreation: {
-							id: leagueCreationID,
-							status: key,
-						},
-					},
-				],
-				conditions,
-			);
-		}
-
-		const currentValidator = validators[key];
+		const currentValidator = validators![key];
 		if (currentValidator) {
 			const { validate, required } = currentValidator;
 			validate(value);
 			if (validate.errors) {
-				schemaErrors.push(...validate.errors);
+				addSchemaErrors(validate.errors);
 			}
 
 			if (required) {
@@ -235,8 +273,13 @@ const getBasicInfo = async ({
 			}
 		}
 
-		if (key === "meta" && value.name) {
-			basicInfo.name = value.name;
+		if (key === "meta" && value) {
+			if (value.name) {
+				basicInfo.name = value.name;
+			}
+			// (Written before the teams in every export.)
+			basicInfo.teamRidsUnique =
+				!!value.syncCheckpoint && !basicInfo.keys.has("teams");
 		}
 
 		// Need to store max gid from games, so generated schedule does not overwrite it
@@ -261,49 +304,75 @@ const getBasicInfo = async ({
 		if (cumulative) {
 			(basicInfo as any)[key] = value;
 		} else if (key === "teams") {
+			if (basicInfo.teamRidsUnique && value) {
+				checkTeamRids(value);
+			}
+
 			// A school's row (the college level) isn't one of the league's
 			// teams: createStream adds the schools after them.
 			if (isSchoolTid(value?.tid)) {
-				continue;
+				return;
 			}
 
 			if (!basicInfo.teams) {
 				basicInfo.teams = [];
 			}
 
-			const t = {
-				...value,
-			};
-
-			if (!t.colors) {
-				t.colors = DEFAULT_TEAM_COLORS;
+			const t = { ...value };
+			delete t.stats;
+			if (Array.isArray(t.seasons)) {
+				t.seasons = t.seasons.slice(-RECENT_TEAM_SEASONS);
 			}
-
-			if (t.seasons?.length > 0) {
-				// If specified on season, copy to root
-				const maybeOnSeason = ["pop", "stadiumCapacity"] as const;
-				const ts = t.seasons.at(-1);
-				for (const prop of maybeOnSeason) {
-					if (ts[prop] !== undefined) {
-						t[prop] = ts[prop];
-					}
-				}
-			}
-
-			// stats and seasons take up a lot of space, so we don't need to keep them. But... heck, why not.
-
-			basicInfo.teams.push(value);
-		} else if (includePlayersInBasicInfo && key === "players") {
+			basicInfo.teams.push(t);
+		} else if (
+			key === "players" &&
+			(includePlayersInBasicInfo === "all" ||
+				(includePlayersInBasicInfo === "prospects" &&
+					value.tid === PLAYER.UNDRAFTED))
+		) {
 			basicInfo.players!.push(value);
 		}
+	};
+
+	for await (const rows of leagueFileRows(stream, {
+		// What's wanted of the others is only that they are there
+		keysToRead: (key) =>
+			isLeagueFileKey(key) && (key === "teams" || !!validators![key]),
+		keyBytes: basicInfo.keyBytes,
+		onKey: (key) => {
+			if (!isLeagueFileKey(key)) {
+				return;
+			}
+			basicInfo.keys.add(key);
+			if (leagueCreationID !== undefined) {
+				toUIWithoutWaiting(
+					"updateLocal",
+					[
+						{
+							leagueCreation: {
+								id: leagueCreationID,
+								status: key,
+							},
+						},
+					],
+					conditions,
+				);
+			}
+		},
+	})) {
+		for (const row of rows) {
+			measureRow(row);
+			checkRow(row.key, row.value);
+		}
 	}
+	leaveOutWhiteSpace();
 
 	for (const key of requiredPartsNotYetSeen) {
 		let message = `"${key}" is required in the root of a JSON file, but is missing.`;
 		if (key === "version") {
 			message += ` The latest version is ${LEAGUE_DATABASE_VERSION}, that's probably what you want if this is a new file you're making.`;
 		}
-		schemaErrors.push(message);
+		addSchemaErrors([message]);
 	}
 
 	toUIWithoutWaiting(
@@ -316,97 +385,7 @@ const getBasicInfo = async ({
 		conditions,
 	);
 
-	return { basicInfo, schemaErrors };
-};
-
-export const emitProgressStream = (
-	leagueCreationID: string | undefined,
-	sizeInBytes: number | undefined,
-	conditions: Conditions,
-) => {
-	const doIt =
-		leagueCreationID !== undefined &&
-		sizeInBytes !== undefined &&
-		!Number.isNaN(sizeInBytes);
-
-	let lastPercentEmitted = 0;
-	let sizeSoFar = 0;
-	return new TransformStream({
-		start() {
-			toUIWithoutWaiting(
-				"updateLocal",
-				[
-					{
-						leagueCreationPercent: doIt
-							? {
-									id: leagueCreationID,
-									percent: 0,
-								}
-							: undefined,
-					},
-				],
-				conditions,
-			);
-		},
-		transform(chunk, controller) {
-			controller.enqueue(chunk);
-			if (doIt) {
-				sizeSoFar += chunk.length;
-				const percent = Math.round((sizeSoFar / sizeInBytes) * 100);
-
-				if (percent > lastPercentEmitted) {
-					toUIWithoutWaiting(
-						"updateLocal",
-						[
-							{
-								leagueCreationPercent: {
-									id: leagueCreationID,
-									percent,
-								},
-							},
-						],
-						conditions,
-					);
-					lastPercentEmitted = percent;
-				}
-			}
-		},
-	});
-};
-
-// Check first 3 bytes of stream for gzip header
-const isStreamGzipped = async (stream: ReadableStream) => {
-	const reader = stream.getReader();
-	const { value } = await reader.read();
-	reader.cancel();
-
-	return (
-		value !== undefined &&
-		value.length >= 3 &&
-		value[0] === 0x1f &&
-		value[1] === 0x8b &&
-		value[2] === 0x08
-	);
-};
-
-// Stream could either be text, or gzipped text. This will unzip only if necessary, otherwise it just passes the stream through.
-// Would be nice if this was just a normal TransformStream rather than an async wrapper function, but I'm not sure how to do that!
-export const decompressStreamIfNecessary = async (
-	inputStream: ReadableStream<unknown>,
-): Promise<ReadableStream<unknown>> => {
-	const [checkGzipStream, outputStream] = inputStream.tee();
-
-	if (await isStreamGzipped(checkGzipStream)) {
-		if (typeof DecompressionStream === "undefined") {
-			throw new Error(
-				"Your browser does not support .gz league files. Either upgrade your browser or manually decompress the file to a plain .json file before importing.",
-			);
-		}
-
-		return outputStream.pipeThrough(new DecompressionStream("gzip"));
-	}
-
-	return outputStream;
+	return { basicInfo, schemaErrors, numSchemaErrors };
 };
 
 const initialCheck = async (
@@ -415,55 +394,18 @@ const initialCheck = async (
 		includePlayersInBasicInfo,
 		leagueCreationID,
 	}: {
-		file: File | string;
-		includePlayersInBasicInfo?: boolean;
+		file: Blob;
+		includePlayersInBasicInfo?: IncludePlayers;
 		leagueCreationID?: string;
 	},
 	conditions: Conditions,
 ) => {
-	let stream: ReadableStream;
-	let sizeInBytes: number | undefined;
-	if (typeof file === "string") {
-		const response = await fetchUserURL(file);
-
-		if (response.body === null) {
-			throw new Error("Response body is null");
-		}
-		stream = response.body;
-		const size = response.headers.get("content-length");
-		if (size) {
-			sizeInBytes = Number(size);
-		}
-	} else {
-		stream = file.stream();
-		sizeInBytes = file.size;
-	}
-
-	const stream0 = stream;
-
-	// I HAVE NO IDEA WHY THIS LINE IS NEEDED, but without this, Firefox seems to cut the stream off early
-	self.stream0 = stream0;
-
-	const stream2 = (
-		await decompressStreamIfNecessary(
-			stream0.pipeThrough(
-				emitProgressStream(leagueCreationID, sizeInBytes, conditions),
-			),
-		)
-	).pipeThrough(new TextDecoderStream());
-	const { basicInfo, schemaErrors } = await getBasicInfo({
-		stream: stream2,
+	return getBasicInfo({
+		stream: await leagueFileStream(file, leagueCreationID, conditions),
 		includePlayersInBasicInfo,
 		leagueCreationID,
 		conditions,
 	});
-
-	delete self.stream0;
-
-	return {
-		basicInfo,
-		schemaErrors,
-	};
 };
 
 export default {

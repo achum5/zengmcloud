@@ -400,7 +400,7 @@ export const ImportPlayersInner = ({ real }: { real: boolean }) => {
 
 					<LeagueFileUpload
 						disabled={disableButtons}
-						includePlayersInBasicInfo
+						includePlayersInBasicInfo="all"
 						onLoading={() => {
 							setStatus("loading");
 						}}

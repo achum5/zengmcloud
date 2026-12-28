@@ -13,6 +13,7 @@ const BLACKLIST = {
 	field: [...LODASH_BLACKLIST, /\/worker/, /^react/],
 	heads: [...LODASH_BLACKLIST, /\/worker/, /^react/],
 	collegeSim: [...LODASH_BLACKLIST, /\/ui/, /^react/],
+	saveFile: [...LODASH_BLACKLIST, /\/ui/, /\/worker/, /^react/],
 };
 
 const buildFile = async (

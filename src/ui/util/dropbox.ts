@@ -22,6 +22,38 @@ export const getAuthenticationUrl = async (lid: number) => {
 	return authUrl;
 };
 
+// A piece that didn't make it is sent again: an upload of GBs meets a dropped
+// connection, or Dropbox being busy (429, 5xx), sooner or later.
+const RETRY_DELAYS = [1000, 3000, 10000, 30000, 60000];
+
+const isPassing = (error: any) =>
+	typeof error?.status !== "number" ||
+	error.status === 429 ||
+	error.status >= 500;
+
+// Where Dropbox says the upload is, if it isn't where a piece was sent to
+const correctOffset = (error: any): number | undefined => {
+	const reason = error?.error?.error;
+	return (reason?.lookup_failed ?? reason)?.correct_offset;
+};
+
+const sendAgain = async <T>(send: () => Promise<T>): Promise<T> => {
+	for (let tries = 0; ; tries++) {
+		try {
+			return await send();
+		} catch (error) {
+			const delay = RETRY_DELAYS[tries];
+			if (delay === undefined || !isPassing(error)) {
+				throw error;
+			}
+			console.log("Dropbox upload cut off, trying again", error);
+			await new Promise<void>((resolve) => {
+				setTimeout(resolve, delay);
+			});
+		}
+	}
+};
+
 class Buffer {
 	MAX_BUFFER_SIZE: number;
 
@@ -66,17 +98,28 @@ class Buffer {
 		const contents = new Blob(this.buffer);
 
 		if (this.sessionID === undefined) {
-			const response = await this.dropbox.filesUploadSessionStart({
-				close: false,
-				contents,
-			});
+			const response = await sendAgain(() =>
+				this.dropbox.filesUploadSessionStart({
+					close: false,
+					contents,
+				}),
+			);
 			this.sessionID = response.result.session_id;
 		} else {
 			const cursor = this.getCursor();
-			await this.dropbox.filesUploadSessionAppendV2({
-				cursor,
-				close: false,
-				contents,
+			await sendAgain(async () => {
+				try {
+					await this.dropbox.filesUploadSessionAppendV2({
+						cursor,
+						close: false,
+						contents,
+					});
+				} catch (error) {
+					// It got there before, only the answer didn't
+					if (correctOffset(error) !== cursor.offset + this.bufferSize) {
+						throw error;
+					}
+				}
 			});
 		}
 
@@ -95,11 +138,13 @@ class Buffer {
 		const cursor = this.getCursor();
 		const commit = { path, autorename: true };
 
-		const response = await this.dropbox.filesUploadSessionFinish({
-			cursor,
-			commit,
-			contents,
-		});
+		const response = await sendAgain(() =>
+			this.dropbox.filesUploadSessionFinish({
+				cursor,
+				commit,
+				contents,
+			}),
+		);
 
 		return response;
 	}

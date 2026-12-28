@@ -1,5 +1,5 @@
 import { openDB } from "@dumbmatter/idb";
-import type { IDBPCursorWithValue, StoreNames } from "@dumbmatter/idb";
+import type { IDBPDatabase } from "@dumbmatter/idb";
 import { LEAGUE_DATABASE_VERSION } from "../../common/constants.ts";
 import {
 	gameAttributesCache,
@@ -13,35 +13,28 @@ import type {
 	LeagueDBStoreNames,
 } from "../../worker/db/connectLeague.ts";
 import { gameAttributesArrayToObject } from "../../common/gameAttributesArrayToObject.ts";
-import getAll from "../../common/getAll.ts";
 
-// Otherwise it often pulls just one record per transaction, as it's hitting up against the high water mark
-const TWENTY_MEGABYTES_IN_BYTES = 20 * 1024 * 1024;
+// Rows are read, and handed on as text, about this much at a time.
+const BATCH_LENGTH = 4 * 1024 * 1024;
 
-// If we just let the normal highWaterMark mechanism work, it might pull only one record at a time, which is not ideal given the cost of starting a transaction. Make it too high, and the progress bar becomes unrealistic (especially when uploading to Dropbox which is slower than writing to disk) because it is measured from reading the database, not the end of the stream.
-const highWaterMark = TWENTY_MEGABYTES_IN_BYTES;
-const minSizePerPull = TWENTY_MEGABYTES_IN_BYTES;
+// How many rows that is: a store's first batch, till their size is known (a
+// saved replay can be a MB), and at most.
+const FIRST_BATCH_ROWS = 8;
+const MAX_BATCH_ROWS = 5000;
 
-const stringSizeInBytes = (str: string | undefined) => {
-	if (!str) {
-		return 0;
-	}
+export const nextBatchRows = (rows: number, length: number) =>
+	Math.max(
+		1,
+		Math.min(
+			MAX_BATCH_ROWS,
+			rows * 4,
+			Math.floor((rows * BATCH_LENGTH) / Math.max(1, length)),
+		),
+	);
 
-	// https://stackoverflow.com/a/23329386/786644
-	let s = str.length;
-	for (let i = str.length - 1; i >= 0; i--) {
-		const code = str.charCodeAt(i);
-		if (code > 0x7f && code <= 0x7ff) {
-			s++;
-		} else if (code > 0x7ff && code <= 0xffff) {
-			s += 2;
-		}
-		if (code >= 0xdc00 && code <= 0xdfff) {
-			i--;
-		}
-	}
-	return s;
-};
+// A read cut off (an iPhone put away for a moment aborts it, and can drop the
+// connection to the database altogether) is made again.
+const RETRY_DELAYS = [50, 250, 1000, 3000, 8000];
 
 const NUM_SPACES_IN_TAB = 2;
 
@@ -79,15 +72,47 @@ const makeExportStream = async (
 	}
 
 	// Don't worry about upgrades or anything, because this function will only be called if the league database already exists
-	const leagueDB = await openDB<LeagueDB>(
-		`league${lid}`,
-		LEAGUE_DATABASE_VERSION,
-		{
-			blocking() {
-				leagueDB.close();
+	const connect = async () => {
+		const db = await openDB<LeagueDB>(`league${lid}`, LEAGUE_DATABASE_VERSION, {
+			upgrade(db, oldVersion, newVersion, transaction) {
+				// It doesn't exist anymore, so don't make it
+				transaction.abort();
 			},
-		},
-	);
+			blocking() {
+				db.close();
+			},
+		});
+		return db;
+	};
+	let leagueDB: IDBPDatabase<LeagueDB> | undefined = await connect();
+
+	let stopped = false;
+	const stop = () => {
+		stopped = true;
+		leagueDB?.close();
+	};
+
+	const read = async <T>(
+		readRows: (db: IDBPDatabase<LeagueDB>) => Promise<T>,
+	): Promise<T> => {
+		for (let tries = 0; ; tries++) {
+			try {
+				leagueDB ??= await connect();
+				return await readRows(leagueDB);
+			} catch (error) {
+				const delay = RETRY_DELAYS[tries];
+				if (delay === undefined || stopped) {
+					throw error;
+				}
+				console.log("Reading the league was cut off, trying again", error);
+				await new Promise<void>((resolve) => {
+					setTimeout(resolve, delay);
+				});
+				leagueDB?.close();
+				leagueDB = undefined;
+			}
+		}
+	};
 
 	// Always flush before export, so export is current!
 	await toWorker("main", "idbCacheFlush", undefined);
@@ -106,7 +131,9 @@ const makeExportStream = async (
 	// them would force anyone making a handoff file to choose between a sync
 	// checkpoint and a file small enough to import on a phone.
 	const CHECKPOINT_OPTIONAL_STORES = new Set(["liveGamePlayByPlay"]);
-	const missingStores = Array.from(leagueDB.objectStoreNames).filter(
+	const missingStores = Array.from(
+		await read(async (db) => db.objectStoreNames),
+	).filter(
 		(store) =>
 			!(storesInput as string[]).includes(store) &&
 			!CHECKPOINT_OPTIONAL_STORES.has(store),
@@ -148,21 +175,8 @@ const makeExportStream = async (
 	);
 	const includeTeamSeasonsAndStats = stores.length !== storesInput.length;
 
-	const writeRootObject = (
-		controller: ReadableStreamController<string>,
-		name: string,
-		object: unknown,
-	) =>
-		controller.enqueue(
-			// @ts-expect-error Typescript 4.9 bug I think
-			`,${newline}${tab}"${name}":${space}${jsonStringify(object, 1)}`,
-		);
-
-	let storeIndex = 0;
-	let prevKey: string | number | undefined;
-	let prevStore: string | undefined;
-	let cancelCallback: (() => void) | undefined;
-	const enqueuedFirstRecord = new Set();
+	const rootObject = (name: string, object: unknown) =>
+		`,${newline}${tab}"${name}":${space}${jsonStringify(object, 1)}`;
 
 	let numRecordsSeen = 0;
 	let numRecordsTotal = 0;
@@ -178,231 +192,192 @@ const makeExportStream = async (
 		}
 	};
 
-	return new ReadableStream<string>(
-		{
-			async start(controller) {
-				signal?.addEventListener("abort", () => {
-					controller.error(new DOMException("Aborted", "AbortError"));
-				});
+	const gameAttributesText = async (store: "gameAttributes") => {
+		// gameAttributes is special because we need to convert it into an object
+		let rows = (await read((db) => db.getAll(store))).filter(
+			(row) => !gameAttributesCache.includes(row.key),
+		);
 
-				const tx = leagueDB.transaction(storesInput);
-				for (const store of storesInput) {
-					if (store === "gameAttributes") {
-						numRecordsTotal += 1;
-					} else {
-						numRecordsTotal += await tx.objectStore(store).count();
-					}
-				}
+		if (filter[store]) {
+			rows = rows.filter(filter[store]);
+		}
 
-				controller.enqueue(
-					`{${newline}${tab}"version":${space}${LEAGUE_DATABASE_VERSION}`,
-				);
+		// No need to include settings that don't apply to this sport
+		rows = rows.filter((row) => !gameAttributesKeysOtherSports.has(row.key));
 
-				// The meta object is only read when importing: name sets the league
-				// name, syncCheckpoint fast-forwards the room catch-up (see above).
-				if (name || syncCheckpoint) {
-					writeRootObject(controller, "meta", {
-						...(name ? { name } : {}),
-						...(syncCheckpoint ? { syncCheckpoint } : {}),
-					});
-				}
-			},
+		if (forEach[store]) {
+			for (const row of rows) {
+				forEach[store](row);
+			}
+		}
 
-			async pull(controller) {
-				// console.log("PULL", controller.desiredSize / 1024 / 1024);
-				const done = () => {
-					if (cancelCallback) {
-						cancelCallback();
-					}
+		if (map[store]) {
+			rows = rows.map(map[store]);
+		}
 
-					controller.close();
+		return rootObject("gameAttributes", gameAttributesArrayToObject(rows));
+	};
 
-					leagueDB.close();
+	const addSeasonsAndStats = async (t: any) => {
+		const { tid } = t;
+		const { seasons, stats } = await read(async (db) => {
+			const tx = db.transaction(["teamSeasons", "teamStats"]);
+			const seasons = tx
+				.objectStore("teamSeasons")
+				.index("tid, season")
+				.getAll(IDBKeyRange.bound([tid], [tid, ""]));
+			const stats = tx
+				.objectStore("teamStats")
+				.index("tid")
+				.getAll(IDBKeyRange.only(tid));
+			return { seasons: await seasons, stats: await stats };
+		});
+		t.seasons = seasons;
+		t.stats = stats;
+		incrementNumRecordsSeen(seasons.length + stats.length);
+	};
+
+	// A store's rows, as text, some at a time
+	const storeText = async function* (store: LeagueDBStoreNames) {
+		let first = true;
+		let text = "";
+		let range: IDBKeyRange | undefined;
+		let numRows = FIRST_BATCH_ROWS;
+
+		while (true) {
+			const { keyPath, rows } = await read(async (db) => {
+				const objectStore = db.transaction(store).store;
+				return {
+					// (Every store's is one property.)
+					keyPath: objectStore.keyPath as unknown as string,
+					rows: (await objectStore.getAll(range, numRows)) as any[],
 				};
+			});
+			if (rows.length === 0) {
+				break;
+			}
+			range = IDBKeyRange.lowerBound(rows.at(-1)[keyPath], true);
 
-				if (cancelCallback || abortSignal?.aborted) {
-					done();
-					return;
-				}
+			// (Rows left out are as big as the ones written, as far as reading them
+			// goes.)
+			let length = filter[store]
+				? JSON.stringify(rows.at(-1)).length * rows.length
+				: 0;
+			for (let value of rows) {
+				if (!filter[store] || filter[store](value)) {
+					forEach[store]?.(value);
 
-				// let count = 0;
-				let size = 0;
-
-				const enqueue = (string: string) => {
-					size += stringSizeInBytes(string);
-					controller.enqueue(string);
-				};
-
-				const store = stores[storeIndex]!;
-				if (onProcessingStore && store !== prevStore) {
-					onProcessingStore(store);
-				}
-				prevStore = store;
-
-				// Define this up here so it is undefined for gameAttributes, triggering the "go to next store" logic at the bottom
-				let cursor:
-					| IDBPCursorWithValue<LeagueDB, any, any, unknown, "readonly">
-					| null
-					| undefined;
-
-				if (store === "gameAttributes") {
-					// gameAttributes is special because we need to convert it into an object
-					let rows = (await leagueDB.getAll(store)).filter(
-						(row) => !gameAttributesCache.includes(row.key),
-					);
-
-					if (filter[store]) {
-						rows = rows.filter(filter[store]);
-					}
-
-					// No need to include settings that don't apply to this sport
-
-					rows = rows.filter(
-						(row) => !gameAttributesKeysOtherSports.has(row.key),
-					);
-
-					if (forEach[store]) {
-						for (const row of rows) {
-							forEach[store](row);
-						}
+					if (store === "players" && value.imgURL) {
+						delete value.face;
 					}
 
 					if (map[store]) {
-						rows = rows.map(map[store]);
+						value = map[store](value);
 					}
 
-					const gameAttributesObject = gameAttributesArrayToObject(rows);
+					if (store === "teams" && includeTeamSeasonsAndStats) {
+						await addSeasonsAndStats(value);
+					}
 
-					writeRootObject(controller, "gameAttributes", gameAttributesObject);
+					const json = jsonStringify(value, 2);
+					text += `${first ? `,${newline}${tab}"${store}": [` : ","}${newline}${tab.repeat(2)}${json}`;
+					first = false;
+					length += json.length;
 
-					incrementNumRecordsSeen();
-				} else {
-					const txStores: StoreNames<LeagueDB>[] =
-						store === "teams" ? ["teams", "teamSeasons", "teamStats"] : [store];
-
-					const transaction = leagueDB.transaction(txStores);
-
-					const range =
-						prevKey !== undefined
-							? IDBKeyRange.lowerBound(prevKey, true)
-							: undefined;
-					cursor = await transaction.objectStore(store).openCursor(range);
-					while (cursor) {
-						let value = cursor.value;
-
-						if (!filter[store] || filter[store](value)) {
-							// count += 1;
-
-							const enqueuedFirst = enqueuedFirstRecord.has(store);
-							const comma = enqueuedFirst ? "," : "";
-
-							if (!enqueuedFirst) {
-								enqueue(`,${newline}${tab}"${store}": [`);
-								enqueuedFirstRecord.add(store);
-							}
-
-							if (forEach[store]) {
-								forEach[store](value);
-							}
-							if (store === "players") {
-								if (value.imgURL) {
-									delete value.face;
-								}
-							}
-
-							if (map[store]) {
-								value = map[store](value);
-							}
-
-							if (store === "teams" && includeTeamSeasonsAndStats) {
-								// This is a bit dangerous, since it will possibly read all teamStats/teamSeasons rows into memory, but that will very rarely exceed MIN_RECORDS_PER_PULL and we will just do one team per transaction, to be safe.
-
-								const tid = value.tid;
-
-								type Info<Store extends "teamSeasons" | "teamStats"> = {
-									key: string;
-									store: Store;
-									index: keyof LeagueDB[Store]["indexes"];
-									keyRange: IDBKeyRange;
-								};
-								const infos: (Info<"teamSeasons"> | Info<"teamStats">)[] = [
-									{
-										key: "seasons",
-										store: "teamSeasons",
-										index: "tid, season",
-										keyRange: IDBKeyRange.bound([tid], [tid, ""]),
-									},
-									{
-										key: "stats",
-										store: "teamStats",
-										index: "tid",
-										keyRange: IDBKeyRange.only(tid),
-									},
-								];
-
-								for (const info of infos) {
-									const index = transaction
-										.objectStore(info.store)
-										.index(info.index as any);
-									value[info.key] = await getAll(index, info.keyRange);
-									incrementNumRecordsSeen(value[info.key].length);
-								}
-							}
-
-							enqueue(
-								`${comma}${newline}${tab.repeat(2)}${jsonStringify(value, 2)}`,
-							);
-						}
-
-						incrementNumRecordsSeen();
-
-						prevKey = cursor.key as any;
-
-						const desiredSize = controller.desiredSize;
-						if (
-							desiredSize !== null &&
-							(desiredSize > 0 || size < minSizePerPull) &&
-							!cancelCallback &&
-							!abortSignal?.aborted
-						) {
-							// Keep going if desiredSize or minSizePerPull want us to
-							cursor = await cursor.continue();
-						} else {
-							break;
-						}
+					if (text.length >= BATCH_LENGTH) {
+						yield text;
+						text = "";
 					}
 				}
+			}
+			incrementNumRecordsSeen(rows.length);
 
-				// console.log("PULLED", count, size / 1024 / 1024);
-				if (!cursor) {
-					// Actually done with this store - we didn't just stop due to desiredSize
-					storeIndex += 1;
-					prevKey = undefined;
-					if (enqueuedFirstRecord.has(store)) {
-						enqueue(`${newline}${tab}]`);
-					} else {
-						// Ensure we don't ever enqueue nothing, in which case the stream can get stuck
-						enqueue("");
-					}
+			if (rows.length === numRows) {
+				numRows = nextBatchRows(numRows, length);
+			}
 
-					if (storeIndex >= stores.length) {
-						// Done whole export!
-						controller.enqueue(`${newline}}${newline}`);
+			if (text) {
+				yield text;
+				text = "";
+			}
+		}
 
-						done();
-					}
-				}
-			},
-			cancel() {
-				return new Promise((resolve) => {
-					cancelCallback = resolve;
+		if (!first) {
+			yield `${newline}${tab}]`;
+		}
+	};
+
+	const exportText = async function* () {
+		numRecordsTotal = await read(async (db) => {
+			const tx = db.transaction(storesInput);
+			let total = 0;
+			for (const store of storesInput) {
+				total +=
+					store === "gameAttributes" ? 1 : await tx.objectStore(store).count();
+			}
+			return total;
+		});
+
+		let start = `{${newline}${tab}"version":${space}${LEAGUE_DATABASE_VERSION}`;
+
+		// The meta object is only read when importing: name sets the league
+		// name, syncCheckpoint fast-forwards the room catch-up (see above).
+		if (name || syncCheckpoint) {
+			start += rootObject("meta", {
+				...(name ? { name } : {}),
+				...(syncCheckpoint ? { syncCheckpoint } : {}),
+			});
+		}
+		yield start;
+
+		for (const store of stores) {
+			onProcessingStore?.(store);
+			if (store === "gameAttributes") {
+				yield await gameAttributesText(store);
+				incrementNumRecordsSeen();
+			} else {
+				yield* storeText(store);
+			}
+		}
+
+		yield `${newline}}${newline}`;
+	};
+
+	const text = exportText();
+
+	return new ReadableStream<string>(
+		{
+			start(controller) {
+				signal?.addEventListener("abort", () => {
+					stop();
+					controller.error(new DOMException("Aborted", "AbortError"));
 				});
 			},
+
+			async pull(controller) {
+				try {
+					const next = abortSignal?.aborted ? undefined : await text.next();
+					if (stopped) {
+						return;
+					}
+					if (!next || next.done) {
+						stop();
+						controller.close();
+					} else {
+						controller.enqueue(next.value);
+					}
+				} catch (error) {
+					if (!stopped) {
+						stop();
+						throw error;
+					}
+				}
+			},
+
+			cancel: stop,
 		},
-		{
-			highWaterMark,
-			size: stringSizeInBytes,
-		},
+		// The next batch is read while one is saved
+		{ highWaterMark: 1 },
 	);
 };
 

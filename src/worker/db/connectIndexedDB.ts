@@ -55,10 +55,14 @@ const connectIndexedDB = async <DBTypes>({
 	create,
 	migrate,
 	lid,
+	quiet,
 }: {
 	name: string;
 	version: number;
 	lid: number;
+	// Whoever uses the connection deals with its errors, a lost connection
+	// included (core/league/importBuffer.ts): nothing is shown for them here
+	quiet?: boolean;
 	create: (db: IDBPDatabase<DBTypes>) => void;
 	migrate: (a: {
 		db: IDBPDatabase<DBTypes>;
@@ -109,6 +113,9 @@ const connectIndexedDB = async <DBTypes>({
 		},
 		terminated() {
 			loadLog(`${name}: connection terminated by the browser`);
+			if (quiet) {
+				return;
+			}
 			logEvent({
 				type: "error",
 				text: "Something bad happened. Please try restarting your browser.",
@@ -119,6 +126,10 @@ const connectIndexedDB = async <DBTypes>({
 	});
 
 	readAgainOnConnection(db);
+
+	if (quiet) {
+		return db;
+	}
 
 	const quotaErrorMessage = `browser isn't letting the game store any more data!<br><br>Try <a href="/">deleting some old leagues</a> or deleting old data (Tools > Delete Old Data within a league). Clearing space elsewhere on your hard drive might help too. <a href="https://${WEBSITE_ROOT}/manual/debugging/quota-errors/"><b>Read this for more info.</b></a>`;
 

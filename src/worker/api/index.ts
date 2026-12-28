@@ -80,11 +80,17 @@ import { canReleasePlayers } from "../../common/transactionPhases.ts";
 import { isGoldActive } from "../../common/isGoldActive.ts";
 import actions from "./actions.ts";
 import * as awardSettings from "./awardSettings.ts";
-import leagueFileUpload, {
-	decompressStreamIfNecessary,
-	emitProgressStream,
-	parseJSON,
-} from "./leagueFileUpload.ts";
+import leagueFileUpload from "./leagueFileUpload.ts";
+import { createStreamReadsKey } from "../core/league/createStream.ts";
+import {
+	type LeagueFileRow,
+	leagueFileRows,
+} from "../core/league/leagueFileRows.ts";
+import { leagueFileStream } from "../core/league/leagueFileStream.ts";
+import {
+	makeLeague,
+	removeUnfinishedLeagues,
+} from "../core/league/unfinishedLeagues.ts";
 import {
 	allStar,
 	contractNegotiation,
@@ -472,7 +478,6 @@ import { checkAccount } from "../util/checkAccount.ts";
 import { generateFace } from "../util/face.ts";
 import { getPlayoffsByConfFromSettings } from "../core/season/getPlayoffsByConf.ts";
 import { choice } from "../../common/random.ts";
-import { getNewLeagueLid } from "../util/getNewLeagueLid.ts";
 import { env } from "../util/env.ts";
 import { recomputeLocalUITeamOvrs } from "../util/recomputeLocalUITeamOvrs.ts";
 import { initUILocalGames } from "../util/initUILocalGames.ts";
@@ -1189,7 +1194,6 @@ const createLeague = async (
 		name,
 		tid,
 		file,
-		url,
 		shuffleRosters,
 		importLid,
 		getLeagueOptions,
@@ -1206,8 +1210,7 @@ const createLeague = async (
 	}: {
 		name: string;
 		tid: number;
-		file: File | undefined;
-		url: string | undefined;
+		file: Blob | undefined;
 		shuffleRosters: boolean;
 		importLid: number | undefined | null;
 		getLeagueOptions: GetLeagueOptions | undefined;
@@ -1225,6 +1228,7 @@ const createLeague = async (
 			// records by the same keys as the rest of the sync room (renumbering is
 			// what let synced writes land on - and overwrite - unrelated rows).
 			hasSyncCheckpoint?: boolean;
+			teamRidsUnique?: boolean;
 			maxGid: number | undefined;
 			startingSeason: number | undefined;
 			teams: any[] | undefined;
@@ -1276,6 +1280,9 @@ const createLeague = async (
 	// kept, so reopening it reconnects.
 	await teardownSharedLeague({ clearPersisted: false });
 
+	// What a crash left of a league takes up room this one may need
+	await removeUnfinishedLeagues();
+
 	// Close the currently open league (if any) BEFORE streaming the new one in.
 	// On a SharedWorker (desktop keeps ONE worker across every tab and league),
 	// leaving it open means its cache auto-flush, background view loads, and -
@@ -1293,34 +1300,42 @@ const createLeague = async (
 
 	// A file exported from a synced league carries a checkpoint in its meta
 	// object: the room fingerprint it belongs to plus the change-log position
-	// its data already includes. Sniff it (and which stores the file contains)
-	// while the stream parses, and apply it to the new league's meta row below -
+	// its data already includes. Note it (and which stores the file contains)
+	// while the file is read, and apply it to the new league's meta row below -
 	// so re-importing an up-to-date export joins its room and catches up from
 	// the checkpoint instead of replaying the entire room history from zero.
 	let syncCheckpoint: { leagueId: string; watermark: number } | undefined;
 	const fileStoreKeys = new Set<string>();
-	const sniffSyncCheckpoint = new TransformStream<any, any>({
-		transform(chunk, controller) {
-			const key = chunk?.key;
-			if (key === "meta") {
-				const cp = chunk.value?.syncCheckpoint;
-				if (
-					cp &&
-					typeof cp.leagueId === "string" &&
-					typeof cp.watermark === "number"
-				) {
-					syncCheckpoint = { leagueId: cp.leagueId, watermark: cp.watermark };
+	const readFile = async function* (
+		stream: ReadableStream<Uint8Array>,
+	): AsyncGenerator<LeagueFileRow[]> {
+		for await (const rows of leagueFileRows(stream, {
+			keysToRead: (key) => key === "meta" || createStreamReadsKey(key, keys),
+			onKey: (key) => {
+				if (key !== "meta") {
+					fileStoreKeys.add(key);
 				}
-			} else if (typeof key === "string") {
-				fileStoreKeys.add(key);
+			},
+		})) {
+			for (const { key, value } of rows) {
+				if (key === "meta") {
+					const cp = value?.syncCheckpoint;
+					if (
+						cp &&
+						typeof cp.leagueId === "string" &&
+						typeof cp.watermark === "number"
+					) {
+						syncCheckpoint = { leagueId: cp.leagueId, watermark: cp.watermark };
+					}
+				}
 			}
-			controller.enqueue(chunk);
-		},
-	});
+			yield rows;
+		}
+	};
 
 	try {
 		let actualTid = tid;
-		let leagueData: ReadableStream | Record<string, unknown>;
+		let leagueData: AsyncIterable<LeagueFileRow[]> | Record<string, unknown>;
 		if (getLeagueOptions) {
 			const realLeague = await realRosters.getLeague(getLeagueOptions);
 
@@ -1356,140 +1371,120 @@ const createLeague = async (
 			fromFile.teams = realLeague.teams;
 
 			leagueData = realLeague;
-		} else if (file || url) {
-			let baseStream: ReadableStream;
-			let sizeInBytes: number | undefined;
-			if (file) {
-				baseStream = file.stream();
-				sizeInBytes = file.size;
-			} else {
-				const response = await fetch(url!);
-				if (!response.ok) {
-					throw new Error(`HTTP error ${response.status}`);
-				}
-				baseStream = response.body as ReadableStream;
-				const size = response.headers.get("content-length");
-				if (size) {
-					sizeInBytes = Number(size);
-				}
-			}
-
-			const stream0 = baseStream;
-
-			// I HAVE NO IDEA WHY THIS LINE IS NEEDED, but without this, Firefox seems to cut the stream off early
-			self.stream0 = stream0;
-
-			leagueData = (
-				await decompressStreamIfNecessary(
-					stream0.pipeThrough(
-						emitProgressStream(leagueCreationID, sizeInBytes, conditions),
-					),
-				)
-			)
-				.pipeThrough(new TextDecoderStream())
-				.pipeThrough(parseJSON())
-				.pipeThrough(sniffSyncCheckpoint);
+		} else if (file) {
+			leagueData = readFile(
+				await leagueFileStream(file, leagueCreationID, conditions),
+			);
 		} else {
 			leagueData = {};
 		}
 
-		const lid = importLid ?? (await getNewLeagueLid());
+		const lid = await makeLeague(async (lid) => {
+			await league.createStream(leagueData, {
+				conditions,
+				confs,
+				divs,
+				fromFile,
+				getLeagueOptions,
+				lid,
+				keptKeys: keys,
+				name,
+				setLeagueCreationStatus,
+				settings,
+				shuffleRosters,
+				startingSeasonFromInput,
+				teamsFromInput,
+				tid: actualTid,
+			});
 
-		await league.createStream(leagueData, {
-			conditions,
-			confs,
-			divs,
-			fromFile,
-			getLeagueOptions,
-			lid,
-			keptKeys: keys,
-			name,
-			setLeagueCreationStatus,
-			settings,
-			shuffleRosters,
-			startingSeasonFromInput,
-			teamsFromInput,
-			tid: actualTid,
-		});
+			// A (re)created league is a NEW file: it must never inherit a previous file's
+			// room session, watermark, or room binding.
+			const metaLeague = await idb.meta.get("leagues", lid);
+			if (metaLeague) {
+				delete metaLeague.syncCode;
+				delete metaLeague.syncIsHost;
+				delete metaLeague.syncWatermark;
+				delete metaLeague.syncLeagueId;
 
-		// A (re)created league is a NEW file: it must never inherit a previous file's
-		// room session, watermark, or room binding. This lid can carry stale sync
-		// state two ways - importing over an existing league (importLid keeps its
-		// meta row), and lid reuse (new lid = newest lid + 1, so deleting the newest
-		// league recycles its lid).
-		const metaLeague = await idb.meta.get("leagues", lid);
-		if (metaLeague) {
-			delete metaLeague.syncCode;
-			delete metaLeague.syncIsHost;
-			delete metaLeague.syncWatermark;
-			delete metaLeague.syncLeagueId;
+				// If the file carried a sync checkpoint AND this import faithfully kept
+				// everything the file contains (no dropped stores, no roster shuffling),
+				// the new league IS the state that checkpoint describes - stamp the room
+				// fingerprint and watermark so joining the room catches up from there
+				// instead of replaying the whole history. Any deviation falls back to a
+				// full replay, which is slower but always converges (idempotent).
+				const missingStores = [...fileStoreKeys].filter(
+					(key) =>
+						key !== "gameAttributes" &&
+						key !== "startingSeason" &&
+						key !== "version" &&
+						!keys.has(key as any),
+				);
+				const keptEverything = missingStores.length === 0;
+				const applied =
+					!!syncCheckpoint &&
+					keptEverything &&
+					!shuffleRosters &&
+					!settings.giveMeWorstRoster;
+				if (applied) {
+					metaLeague.syncLeagueId = syncCheckpoint!.leagueId;
+					metaLeague.syncWatermark = syncCheckpoint!.watermark;
+				}
 
-			// If the file carried a sync checkpoint AND this import faithfully kept
-			// everything the file contains (no dropped stores, no roster shuffling),
-			// the new league IS the state that checkpoint describes - stamp the room
-			// fingerprint and watermark so joining the room catches up from there
-			// instead of replaying the whole history. Any deviation falls back to a
-			// full replay, which is slower but always converges (idempotent).
-			const missingStores = [...fileStoreKeys].filter(
-				(key) =>
-					key !== "gameAttributes" &&
-					key !== "startingSeason" &&
-					key !== "version" &&
-					!keys.has(key as any),
-			);
-			const keptEverything = missingStores.length === 0;
-			const applied =
-				!!syncCheckpoint &&
-				keptEverything &&
-				!shuffleRosters &&
-				!settings.giveMeWorstRoster;
-			if (applied) {
-				metaLeague.syncLeagueId = syncCheckpoint!.leagueId;
-				metaLeague.syncWatermark = syncCheckpoint!.watermark;
+				// One-time line so a re-import that still catches up from zero shows
+				// exactly why the checkpoint fast-forward was (not) applied.
+				syncDebugLog("import:checkpoint", {
+					applied,
+					hasCheckpoint: !!syncCheckpoint,
+					checkpointWatermark: syncCheckpoint?.watermark,
+					keptEverything,
+					missingStores,
+					fileStores: [...fileStoreKeys],
+					shuffleRosters,
+					worstRoster: !!settings.giveMeWorstRoster,
+				});
+
+				// In place of an old league (removed once this one is all here)
+				const oldLeague =
+					importLid === undefined || importLid === null
+						? undefined
+						: await idb.meta.get("leagues", importLid);
+				if (oldLeague) {
+					metaLeague.created = oldLeague.created;
+					metaLeague.starred = oldLeague.starred;
+				}
+
+				await idb.meta.put("leagues", metaLeague);
+			} else {
+				// No meta row at this point means the checkpoint can't be stamped - the
+				// re-import would replay from zero. Logged so this case is distinguishable.
+				syncDebugLog("import:checkpoint", {
+					applied: false,
+					outcome: "no-meta-row",
+					hasCheckpoint: !!syncCheckpoint,
+					lid,
+				});
 			}
 
-			// One-time line so a re-import that still catches up from zero shows
-			// exactly why the checkpoint fast-forward was (not) applied.
-			syncDebugLog("import:checkpoint", {
-				applied,
-				hasCheckpoint: !!syncCheckpoint,
-				checkpointWatermark: syncCheckpoint?.watermark,
-				keptEverything,
-				missingStores,
-				fileStores: [...fileStoreKeys],
-				shuffleRosters,
-				worstRoster: !!settings.giveMeWorstRoster,
-			});
+			if (settings.giveMeWorstRoster) {
+				await league.swapWorstRoster(false);
+			}
 
-			await idb.meta.put("leagues", metaLeague);
-		} else {
-			// No meta row at this point means the checkpoint can't be stamped - the
-			// re-import would replay from zero. Logged so this case is distinguishable.
-			syncDebugLog("import:checkpoint", {
-				applied: false,
-				outcome: "no-meta-row",
-				hasCheckpoint: !!syncCheckpoint,
-				lid,
-			});
-		}
+			if (collegeLevel || collegeSid !== undefined) {
+				setLeagueCreationStatus("Adding schools...");
+				const schoolsAt = performance.now();
+				await startCollegeLeague(collegeSid);
+				speedLogLine(
+					`New college league: ${((performance.now() - createdAt) / 1000).toFixed(1)} s (schools ${((performance.now() - schoolsAt) / 1000).toFixed(1)} s)`,
+				);
+			}
+		});
 
-		if (settings.giveMeWorstRoster) {
-			await league.swapWorstRoster(false);
-		}
-
-		if (collegeLevel || collegeSid !== undefined) {
-			setLeagueCreationStatus("Adding schools...");
-			const schoolsAt = performance.now();
-			await startCollegeLeague(collegeSid);
-			speedLogLine(
-				`New college league: ${((performance.now() - createdAt) / 1000).toFixed(1)} s (schools ${((performance.now() - schoolsAt) / 1000).toFixed(1)} s)`,
-			);
+		if (importLid !== undefined && importLid !== null) {
+			await league.remove(importLid);
 		}
 
 		return lid;
 	} finally {
-		delete self.stream0;
-
 		toUIWithoutWaiting(
 			"updateLocal",
 			[
@@ -4826,6 +4821,7 @@ const init = async (inputEnv: Env, conditions: Conditions) => {
 		idb.meta
 			.delete("attributes", "highSchoolList" as never)
 			.catch((error: unknown) => console.error(error));
+		removeUnfinishedLeagues().catch((error: unknown) => console.error(error));
 	}
 };
 
