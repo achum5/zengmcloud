@@ -78,6 +78,11 @@ let enabled = false;
 // recording - over-capturing a record is harmless (whole-record idempotent
 // writes), losing one forks the league.
 let captureDepth = 0;
+// SAVES THAT WERE STARTED AND ARE NOT WAITED FOR: the news of what a call did
+// (util/logEvent.ts), which most of them just send off. Its date is looked up
+// first, and a call that was over by then had closed its window: the news was
+// on the device that made it, and never on another (a retired number, 12-28).
+const unwaited = new Set<Promise<void>>();
 // While > 0, writes are coming from applyChangeset (a remote change being
 // applied locally). Those are expected to be uncaptured - the author already
 // published them - so the invisible-write canary must not fire for them.
@@ -782,6 +787,12 @@ export const changeTracker = {
 	// record wasn't read in this window, `prev` is what it was - unless it is
 	// the same object, edited in place from a reference held from before.
 	notePut(store: string, id: number | string, prev: unknown, next: unknown) {
+		if (prev === undefined && store === "gameAttributes") {
+			// (Never set in this league yet. They are all in memory, so that is
+			// known.)
+			noteBase(store, id, { key: id });
+			return;
+		}
 		noteBase(store, id, prev === undefined || prev === next ? NO_BASE : prev);
 	},
 
@@ -938,7 +949,31 @@ export const changeTracker = {
 		try {
 			return await fn();
 		} finally {
+			await changeTracker.savesStarted();
 			captureDepth = Math.max(0, captureDepth - 1);
+		}
+	},
+
+	// A save that whoever started it may not wait for (unwaited, above).
+	noteSave<T>(save: Promise<T>): Promise<T> {
+		if (enabled && (captureDepth > 0 || simDepth > 0)) {
+			const done: Promise<void> = save.then(
+				() => {
+					unwaited.delete(done);
+				},
+				() => {
+					unwaited.delete(done);
+				},
+			);
+			unwaited.add(done);
+		}
+		return save;
+	},
+
+	// Those there are, saved. Before a window closes.
+	async savesStarted() {
+		while (unwaited.size > 0) {
+			await Promise.all(unwaited);
 		}
 	},
 

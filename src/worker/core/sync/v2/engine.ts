@@ -77,6 +77,7 @@ import {
 	type TurnedDown,
 	turnedDownText,
 } from "./moves.ts";
+import { schoolTaken } from "../../collegeLevel/schoolTaken.ts";
 import { landBetweenEdits, type QueueTurn } from "../editTurns.ts";
 import { PatchMismatchError } from "../fieldPaths.ts";
 import { catchUpPlan, REPLAY_THROUGH_KEY } from "./protocol.ts";
@@ -2648,6 +2649,7 @@ export class SyncEngineV2 {
 							save: (entry) => this.updatePending(entry),
 							takeBack: (entry, version) => this.takeBackMove(entry, version),
 							takenBack: (move) => this.moveTakenBack(move),
+							schoolTaken,
 						},
 						this.whatFitsThrough,
 					);
@@ -3240,15 +3242,17 @@ export class SyncEngineV2 {
 	private async readBack(): Promise<void> {
 		changeTracker.reset();
 		idb.cache.releaseWrites();
-		await league.loadGameAttributes();
 		idb.cache.discardForRestore();
-		await idb.cache.fill();
+		// (Its own season: a phase change that broke off can have begun the next.)
+		const season = await idb.league.get("gameAttributes", "season");
+		await idb.cache.fill(season?.value);
 		// What is in line may not have been saved yet, and is put back. What the
 		// room took meanwhile comes back from there.
 		this.takenUnsaved = 0;
 		for (const entry of await this.pendingEntries()) {
 			await reapplyOwnChangesLocally(entry.changeset.changes);
 		}
+		await league.loadGameAttributes();
 		this.appliedMirror = await readAppliedVersion();
 	}
 

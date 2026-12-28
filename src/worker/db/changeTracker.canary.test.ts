@@ -37,6 +37,23 @@ describe("changeTracker invisible-write canary", () => {
 		assert.strictEqual(errorSpy.mock.calls.length, 0);
 	});
 
+	test("news a call sends off without waiting for it is part of the call", async () => {
+		await changeTracker.runCaptured(async () => {
+			void changeTracker.noteSave(
+				(async () => {
+					// (What day it is.)
+					await new Promise((resolve) => setTimeout(resolve, 5));
+					changeTracker.record("events", 1, "put");
+				})(),
+			);
+			void changeTracker
+				.noteSave(Promise.reject(new Error("not saved")))
+				.catch(() => {});
+		});
+		assert.strictEqual(changeTracker.size(), 1);
+		assert.strictEqual(errorSpy.mock.calls.length, 0);
+	});
+
 	test("silent for writes inside a sim window", () => {
 		changeTracker.beginSim();
 		changeTracker.record("teamSeasons", 5, "put");

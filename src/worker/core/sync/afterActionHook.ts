@@ -91,6 +91,7 @@ export const asOneSim = async (
 		await run();
 		failed = false;
 	} finally {
+		await changeTracker.savesStarted();
 		changeTracker.endSim(advance);
 		if (failed) {
 			await runAfterActionHook(type, name, { failed });

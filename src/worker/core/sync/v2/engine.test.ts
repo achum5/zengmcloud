@@ -743,6 +743,8 @@ describe("SyncEngineV2", () => {
 			0,
 			"a warm publish is write-only: no state doc read",
 		);
+		// (As above: nothing of this room's left to land in the next test.)
+		await engine.catchUp();
 		engine.stop();
 	});
 
@@ -4886,7 +4888,13 @@ describe("SyncEngineV2", () => {
 				),
 				"confirmed",
 			);
-			assert.deepStrictEqual(saves, [0]);
+			// (Unless its own version came back from the room before the answer
+			// did: then it was written with the marker, as anybody's is.)
+			if (saves[0] !== 0) {
+				const [p] = await (idb as any).league.getAll("players");
+				assert.strictEqual(p.tid, 5);
+			}
+			assert.lengthOf(saves, 1);
 			assert.strictEqual(await readAppliedVersion(), 1);
 			engine.stop();
 		});

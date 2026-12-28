@@ -187,6 +187,7 @@ const newPhase = async (phase: Phase, conditions: Conditions, extra?: any) => {
 				throw error;
 			}
 		} finally {
+			await changeTracker.savesStarted();
 			changeTracker.endSim(PHASE_WINDOW);
 			if (failed) {
 				// An online league doesn't get half of one.

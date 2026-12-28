@@ -2267,6 +2267,7 @@ const runPlay = async (
 				});
 				failed = false;
 			} finally {
+				await changeTracker.savesStarted();
 				endPlay(startPhase);
 				changeTracker.endSim(advance);
 				if (advance) {

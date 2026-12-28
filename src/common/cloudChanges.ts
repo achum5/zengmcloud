@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2389,
+		date: "2026-12-28",
+		text: "Shared leagues: when two of you pick the same school at the same moment, the first one has it and the other picks again. News of what a GM does, like a retired number, is on everybody's device, not only his. And a change made right as a league mate's comes in no longer takes his back out.",
+	},
+	{
 		n: 2388,
 		date: "2026-12-28",
 		text: "Shared leagues: when two of you do something at the same moment, both count. Two coaches going after the same recruit, two of you picking a school, or a sportsbook bet placed just as another of yours was paid out could lose one of the two, and a won bet could go unpaid.",

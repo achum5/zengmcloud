@@ -1,4 +1,6 @@
 import { idb } from "../../../db/index.ts";
+import { pickedByBoth } from "../../collegeLevel/schoolTaken.ts";
+import { settingToG } from "../../league/loadGameAttributes.ts";
 import type { FlushWatch } from "../../../db/Cache.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
 import { checkApplyGuard } from "../applyGuard.ts";
@@ -52,6 +54,34 @@ import {
 type Change = VersionedChangeset["changeset"]["changes"][number];
 type PendingEntry = Omit<ChangesetEntry, "seq">;
 
+// What landed of the settings, in g before anything else is done here: the
+// next edit goes by g (a school picked is the list there and one more), and g
+// used to be read again only when the screen was told, so an edit made just
+// then took back what had landed. The season and the phase wait for that
+// (refreshAfterApply): the cache is filled again for a new season first. And
+// what other things are made from says there that it changed.
+const WITH_THE_REST = new Set<unknown>([
+	"nextPhase",
+	"phase",
+	"playerBioInfo",
+	"schoolInfoCache",
+	"season",
+]);
+const followSettings = async (changes: Change[]) => {
+	for (const { store, id, type } of changes) {
+		if (
+			store === "gameAttributes" &&
+			type === "put" &&
+			!WITH_THE_REST.has(id)
+		) {
+			const row = await idb.cache.gameAttributes.get(id as string);
+			if (row) {
+				settingToG(row.key, row.value);
+			}
+		}
+	}
+};
+
 // This device's own changes still waiting to publish, and a way to store one
 // rewritten - so a version arriving underneath them can be layered under
 // them (see resolveWrites). `takeBack` notes a move that can't stand any more
@@ -62,6 +92,8 @@ export type PendingRebase = {
 	save: (entry: PendingEntry) => Promise<void>;
 	takeBack?: (entry: PendingEntry, version: number) => Promise<void>;
 	takenBack?: (move: TurnedDown) => Promise<void>;
+	// The school picked here was somebody else's first (schoolTaken.ts).
+	schoolTaken?: (sid: number) => Promise<void>;
 };
 
 // Those changes by the record they are to, in the order they publish.
@@ -136,8 +168,13 @@ const resolveWrites = async (
 	misfits: ReadonlySet<string>,
 	// This device's copy of a record (see runRecord).
 	local: (store: string, id: number | string) => Promise<unknown>,
-): Promise<{ writes: Change[]; rewritten: Set<PendingEntry> }> => {
+): Promise<{
+	writes: Change[];
+	rewritten: Set<PendingEntry>;
+	schoolTaken?: number;
+}> => {
 	const rewritten = new Set<PendingEntry>();
+	let schoolTaken: number | undefined;
 	const writes: Change[] = [];
 	for (const change of changes) {
 		const k = recordKey(change.store, change.id);
@@ -231,6 +268,9 @@ const resolveWrites = async (
 				!hasOfferBoard(change, own)
 			) {
 				// What ours was made from is known: what we both did to it.
+				if (change.id === "collegeUserSids") {
+					schoolTaken ??= pickedByBoth(base, own.value, under);
+				}
 				merged = mergeRows(String(change.store), base, own.value, under);
 				const kind = own.patch ? "patch" : own.paths ? "paths" : undefined;
 				if (kind) {
@@ -287,7 +327,7 @@ const resolveWrites = async (
 		const { paths: _paths, ...rest } = change as Change & { paths?: unknown };
 		writes.push({ ...rest, value: next } as Change);
 	}
-	return { writes, rewritten };
+	return { writes, rewritten, schoolTaken };
 };
 
 // ---------------------------------------------------------------------------
@@ -482,6 +522,7 @@ export type VersionRun = {
 	// records went back to.
 	takenBack: TurnedDown[];
 	restored: Change[];
+	schoolTaken?: number;
 	// Versions up to this one are a walk back over versions this device had
 	// (REPLAY_THROUGH_KEY), laid loosely.
 	replayThrough?: number;
@@ -754,9 +795,14 @@ export const stageVersion = async (
 	// own waiting changes (resolveWrites). Read before the transaction opens.
 	let changes = incoming;
 	let rewritten = new Set<PendingEntry>();
+	let schoolTaken: number | undefined;
 	changeTracker.beginApply();
 	try {
-		({ writes: changes, rewritten } = await resolveWrites(
+		({
+			writes: changes,
+			rewritten,
+			schoolTaken,
+		} = await resolveWrites(
 			[...incoming, ...restored],
 			advance,
 			ours,
@@ -790,6 +836,7 @@ export const stageVersion = async (
 	}
 	run.takenBack.push(...taken.out);
 	run.restored.push(...restored);
+	run.schoolTaken ??= schoolTaken;
 	run.versions.push({ vcs, timing, ms: Date.now() - startedAt });
 	run.records += vcs.changeset.changes.length;
 	run.next = vcs.version + 1;
@@ -874,12 +921,16 @@ export const commitRun = async (run: VersionRun): Promise<void> => {
 		syncDebugLog("v2:cache-patch-failed", { version: last, error });
 	}
 
+	await followSettings(changes);
 	for (const { vcs } of run.versions) {
 		noteLanded(vcs);
 	}
 
 	for (const move of run.takenBack) {
 		await run.rebase!.takenBack?.(move);
+	}
+	if (run.schoolTaken !== undefined) {
+		await run.rebase!.schoolTaken?.(run.schoolTaken);
 	}
 
 	const writeMs = Date.now() - startedAt;
