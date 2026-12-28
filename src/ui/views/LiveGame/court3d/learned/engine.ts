@@ -17,6 +17,7 @@ import {
 	placeOnWay,
 	OWN_WAY_FROM,
 	OWN_WAY_HOLD,
+	OWN_WAY_HURRY,
 	OWN_WAY_ON,
 	OWN_WAY_LAST,
 	OWN_WAY_MIND,
@@ -25,6 +26,7 @@ import {
 	OWN_WAY_SET,
 	OWN_WAY_SHOT,
 	wayAt as wayFt,
+	waySoonest,
 	type Limits,
 } from "./limits.ts";
 import { waitIn, WAIT_KEEP, WAIT_LAST } from "./awaitScreen.ts";
@@ -3351,6 +3353,7 @@ export const playLearned = (
 	let stepU = 0;
 	// (And his own way in, by what he can do: limits.ts.)
 	const wayW = cfg.wayW ?? OWN_WAY_HOLD;
+	const turnW = cfg.turnW ?? 1;
 	const quickU = cfg.quickU ?? OWN_QUICK;
 	const quickAt = cfg.quickAt ?? OWN_QUICK_AT;
 	const wayRng = rngOf((seed ^ 0x6c44198c) >>> 0);
@@ -3766,6 +3769,28 @@ export const playLearned = (
 	// held in there to keep his place.
 	const DQ = cfg.driveQ?.[kind];
 	const rSpot = Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y);
+	// (And no later than leaves him time for his own way in from where he is, as
+	// one in ten men rated as he is went so far in it: limits.ts waySoonest. A
+	// slow center waited on one 30 ft out till 1.6 s before his layup, and had
+	// 25 ft to run in the rest.)
+	const shotScreen = (t: number): number => {
+		const who = limits[shooter];
+		return wayW <= 0 || !who || rSpot > OWN_WAY_SHOT
+			? SHOT_SCREEN
+			: Math.max(
+					SHOT_SCREEN,
+					Math.ceil(
+						10 *
+							waySoonest(
+								who,
+								Math.hypot(
+									gen[(t * 10 + shooter) * 2]! - spot[0],
+									gen[(t * 10 + shooter) * 2 + 1]! - spot[1],
+								),
+							),
+					),
+				);
+	};
 	// (How hard a man to shoot a three is held to his drift to it: oneWay.ts.)
 	const driftW = jumper && rSpot > SHOT_KEY_THREE ? (cfg.driftW ?? DRIFT_W) : 0;
 	const spotOff = (x: number, y: number): number => {
@@ -6818,7 +6843,7 @@ export const playLearned = (
 			);
 		}
 		if (holder === shooter && !(plan && plan.j !== holder)) {
-			used = Math.min(used, rel - SHOT_SCREEN);
+			used = Math.min(used, rel - shotScreen(t));
 		}
 		const screenBy = Math.floor((used - t) / 2) + 1;
 		const lo = new Int32Array(logit.length);
@@ -7420,7 +7445,7 @@ export const playLearned = (
 		const shoots = !(plan && plan.j !== holder) && holder === shooter;
 		if (shoots || (plan && plan.j !== holder)) {
 			const last = shoots
-				? rel - SHOT_SCREEN
+				? rel - shotScreen(t)
 				: t + throwTo(plan!.j, t) - SCR_ON.run - 1;
 			if (due > last) {
 				due = Math.min(due, Math.max(t + 1, last, t + dueIn(coming.spot)));
@@ -13657,9 +13682,11 @@ export const playLearned = (
 						OWN_WAY_MIND * now +
 						Math.sqrt(1 - OWN_WAY_MIND * OWN_WAY_MIND) * chance;
 				}
+				// (Farther out than most his like already, he waits no farther out.)
+				const aim = now > 0 ? Math.min(hisWay.aim, now) : hisWay.aim;
 				const place =
 					left > OWN_WAY_SET
-						? now + ((hisWay.aim - now) * by) / (left - OWN_WAY_SET + by)
+						? now + ((aim - now) * by) / (left - OWN_WAY_SET + by)
 						: now;
 				// (So fast in at it from here to there, next to his step's.)
 				const d0 = Math.hypot(spot[0] - x0, spot[1] - y0);
@@ -13668,7 +13695,7 @@ export const playLearned = (
 				const ft = Math.max(0.1, Math.hypot(x, y));
 				const step = STEP_ON / 10;
 				const off = Math.max(
-					-OWN_WAY_MOST,
+					-OWN_WAY_HURRY,
 					Math.min(
 						OWN_WAY_MOST,
 						wayW *
@@ -13677,6 +13704,44 @@ export const playLearned = (
 				);
 				stX += (x / ft) * off;
 				stY += (y / ft) * off;
+				// (No harder a change than a man can make: nextStep.ts asHeCan.)
+				const was = (t - 2) * 10 + i;
+				const [vx, vy] = asHeCan(
+					[(x0 - gen[was * 2]!) * 5, (y0 - gen[was * 2 + 1]!) * 5],
+					[(stX - x0) / step, (stY - y0) / step],
+				);
+				stX = x0 + vx * step;
+				stY = y0 + vy * step;
+				stTurn =
+					STEP_TURN *
+					Math.hypot(stX - x0 - STEP_ON * tx, stY - y0 - STEP_ON * ty);
+			});
+			// HOW SHARPLY HE CHANGES IT (limits.ts turn): on as he was going, but for
+			// so much of what that step asks of him. (Not one that holds it, nor
+			// over a line.)
+			apart(() => {
+				const turn = 1 + turnW * ((limits[i]?.turn ?? 1) - 1);
+				if (
+					i !== holder ||
+					flight ||
+					inHand ||
+					stW <= 0 ||
+					turn === 1 ||
+					t < 2
+				) {
+					return;
+				}
+				const was = (t - 2) * 10 + i;
+				const step = STEP_ON / 10;
+				const wx = (x0 - gen[was * 2]!) * 5;
+				const wy = (y0 - gen[was * 2 + 1]!) * 5;
+				const vx = wx + turn * ((stX - x0) / step - wx);
+				const vy = wy + turn * ((stY - y0) / step - wy);
+				if (offFloor(x0, y0, vx / 10, 0) || offFloor(x0, y0, 0, vy / 10)) {
+					return;
+				}
+				stX = x0 + vx * step;
+				stY = y0 + vy * step;
 				stTurn =
 					STEP_TURN *
 					Math.hypot(stX - x0 - STEP_ON * tx, stY - y0 - STEP_ON * ty);

@@ -483,6 +483,7 @@ export type Settings = {
 	// (How much of his own way in, by what he can do, a man on his way to his
 	// shot is put to: limits.ts. 0 off.)
 	wayW?: number;
+	turnW?: number;
 	// (And how much quicker or slower than most he steps with it. 0 off.)
 	quickU?: number;
 	quickAt?: number;
