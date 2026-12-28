@@ -40,4 +40,12 @@ the men it was taught: the ball is told at the hips of whoever has it, always as
 high; guarding it is being within 11 ft of him and in front of him, less than 80
 degrees off his line to the basket (`men.ts` onBallIn).
 
+**Football's** (`public/img/moves/moverFootball.bin`, `field3d/nflMover.ts`) is
+the same small one, taught on from basketball's by the same big one, on ways out
+of the NFL's own tracking and our own plays'. Its lessons are in
+`threads/fbgm-3d/learned-movement/` (README there). One thing in them the big one
+does not know by itself: a defender playing the pass backs off, slides and waits
+bent low, as measured on NFL film. He is told apart by the last number of what a
+man is told (`Game.guards`).
+
 No man's name, and no film, is in any of it.

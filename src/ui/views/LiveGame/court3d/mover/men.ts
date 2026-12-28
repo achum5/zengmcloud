@@ -59,6 +59,8 @@ export type Game = {
 	leg: (tl: CourtTimeline, pid: number) => number;
 	// (No baskets, on a field.)
 	hoopX?: number;
+	// Whether he is there to stop the other side (a field's).
+	guards?: (tr: Track) => boolean;
 };
 
 let net: Net | undefined;
@@ -615,6 +617,7 @@ const begun = (
 			? {}
 			: { hoop: (side: 1 | -1) => side * hoopX * by }),
 		guards: (t) =>
+			game.guards?.(c.tr) ??
 			onBallIn(game, c.tl, c.tr, Math.floor(t / PIECE_MS)).some(
 				([a, b]) => t >= a && t < b,
 			),

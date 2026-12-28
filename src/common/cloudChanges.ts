@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2358,
+		n: 2359,
 		date: "2026-12-28",
 		text: "3D: on layups and floaters players now pick the ball up, take two real strides with it and go up off the second, like NBA players do. They used to jump off the very next step, still bent over their dribble.",
+	},
+	{
+		n: 2358,
+		date: "2026-12-28",
+		text: "3D: players without the ball face the way NBA players do, learned from a whole championship game. A defender running back turns to watch the ball and backpedals about as often as a real one, and turns to sprint when he has to. Teammates open up to the ball as they move instead of staying half turned.",
 	},
 	{
 		n: 2357,
