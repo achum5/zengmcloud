@@ -5,7 +5,8 @@ import {
 	filterPlayerHighlights,
 	isLine,
 } from "../../../util/filterPlayerHighlights.ts";
-import { clipDipAt, compileCourt, snapForCursor } from "./director.ts";
+import { compileCourt, snapForCursor } from "./director.ts";
+import { clipDipAt } from "./timelineBits.ts";
 import { clipStopAt } from "./playback.ts";
 import { buildFouls, foulsAt } from "./scoreBug.ts";
 import { evalBall, evalPlayer, fastAt, shownAt } from "./evaluate.ts";

@@ -3,7 +3,8 @@ import { makeCourtRng } from "../../courtRng.ts";
 import type { Authored } from "../authored.ts";
 import { filmed, seenOf, type Take, type Walls } from "../camerawork.ts";
 import { crewBody, dress, faceFor, type CrewMember } from "../crew.ts";
-import { type CourtTimeline, stillTimeline } from "../director.ts";
+import type { CourtTimeline } from "../director.ts";
+import { stillTimeline } from "../timelineBits.ts";
 import {
 	castState,
 	mix3,

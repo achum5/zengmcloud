@@ -1,12 +1,11 @@
 import { coarseHere, workerScript } from "./here.ts";
 import { PHONE_TAB_MB } from "./phoneBudget.ts";
 import { haveOf } from "./clockJoin.ts";
-import {
-	compileStaged,
-	type CourtInput,
-	type CourtTimeline,
-	type HandOn,
-	type StageInput,
+import type {
+	CourtInput,
+	CourtTimeline,
+	HandOn,
+	StageInput,
 } from "./director.ts";
 import {
 	type CourtPart,
@@ -168,9 +167,17 @@ const gaveWay = () => {
 const SHORT_IDLE_MS = 50;
 const staged = makeStagerPool<StageInput, Staged>(
 	{
-		compile: withNetsAsked(
-			withFilmAsked(withMovesAsked((input) => withSpots(compileStaged(input)))),
-		),
+		// (Loaded only where no worker is to be had: see timelineBits.ts.)
+		compile: async (input) => {
+			const { compileStaged } = await import("./director.ts");
+			return withNetsAsked(
+				withFilmAsked(
+					withMovesAsked((asked: StageInput) =>
+						withSpots(compileStaged(asked)),
+					),
+				),
+			)(input);
+		},
 		// (Each man's strides and the ball's print as each run and piece
 		// begins, once a part is in - see starts.ts.)
 		later: (tl, input) => (input.unstrided ? undefined : startsOf(tl)),

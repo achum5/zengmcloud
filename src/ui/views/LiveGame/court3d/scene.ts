@@ -145,16 +145,16 @@ import {
 	drawTableRow,
 	type ScorersTable,
 } from "./scorersTable.ts";
-import {
-	STRIP_MS,
-	type ArenaShot,
-	type Beat,
-	type Chase,
-	type CheckIn,
-	type CourtTimeline,
-	type CrewShot,
-	type Fx,
-	type FxKind,
+import { STRIP_MS } from "./timelineBits.ts";
+import type {
+	ArenaShot,
+	Beat,
+	Chase,
+	CheckIn,
+	CourtTimeline,
+	CrewShot,
+	Fx,
+	FxKind,
 } from "./director.ts";
 import {
 	arenaShotAt,

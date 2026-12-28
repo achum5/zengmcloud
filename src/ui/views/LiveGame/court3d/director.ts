@@ -1,3 +1,4 @@
+import { STRIP_MS } from "./timelineBits.ts";
 import { afterShotWay } from "./afterShot.ts";
 import { keepingAll } from "./beatGrid.ts";
 import { finishTravel } from "./finishTravel.ts";
@@ -1306,23 +1307,6 @@ export type CourtTimeline = {
 	end: number;
 };
 
-// A picture's timeline with nothing in it but how long it runs (ms): the
-// men in it and the cameras on them its own (a scene of the team's day -
-// see teamDay/stageKit.ts - men on their own: see studio.ts).
-export const stillTimeline = (end = 60_000): CourtTimeline => ({
-	tracks: new Map(),
-	ball: [],
-	fx: [],
-	beats: [],
-	poss: [[0, 1]],
-	cuts: [],
-	shots: [],
-	tension: [],
-	fast: [],
-	warmup: true,
-	end,
-});
-
 // A sub on his way in: up out of his chair at t0, along the path to the
 // table, down on a knee there from kneel, pulling his warm-up top off from
 // strip, and on at t1 - from the end of the path.
@@ -1335,8 +1319,6 @@ export type CheckIn = {
 	strip: number;
 	t1: number;
 };
-// How long pulling the warm-up off takes.
-export const STRIP_MS = 1000;
 export type SitDown = { pid: number; team: Side; t: number; yaw: number };
 
 // A team's huddle at a break: called at `called`; its chairs out on the
@@ -45672,18 +45654,4 @@ export const stagedTakingBack = (
 		});
 	});
 	return { tl: bodiesOf(laid, players), bad };
-};
-
-// How dark the picture is at t for a cut between clips of a highlight reel:
-// a quick dip to black and back across each.
-const CLIP_DIP = 170;
-export const clipDipAt = (tl: CourtTimeline, t: number): number => {
-	let dark = 0;
-	for (const c of tl.clips ?? []) {
-		const d = Math.abs(t - c);
-		if (d < CLIP_DIP) {
-			dark = Math.max(dark, 1 - d / CLIP_DIP);
-		}
-	}
-	return dark;
 };

@@ -11,7 +11,7 @@ import {
 	type StageInput,
 } from "../ui/views/LiveGame/court3d/director.ts";
 import type { Told } from "../ui/views/LiveGame/court3d/stageCourt.ts";
-import { farmHand } from "../ui/views/LiveGame/court3d/farm.ts";
+import type { ToHand } from "../ui/views/LiveGame/court3d/farm.ts";
 import { withSpots } from "../ui/views/LiveGame/court3d/shotSpots.ts";
 import { withMovesAsked } from "../ui/views/LiveGame/court3d/moves/stage.ts";
 import { serveStaging } from "../ui/views/LiveGame/court3d/stager.ts";
@@ -56,13 +56,33 @@ const whole = withNetsAsked(
 const compiled = (input: StageInput) =>
 	input.rough ? withSpots(compileStaged(input)) : whole(input);
 
+// (The players' pictures' way of being made - their bodies, their kits and
+// what draws them, 1 MB of script - loaded with the first of them asked of
+// it, never by what only stages a game.)
+let farming: ((job: ToHand) => void) | undefined;
+let farm: Promise<void> | undefined;
+const farmed = (job: ToHand) => {
+	if (farming) {
+		farming(job);
+		return;
+	}
+	farm ??= import("../ui/views/LiveGame/court3d/farm.ts").then(
+		({ farmHand }) => {
+			farming = farmHand((msg, transfer) => {
+				self.postMessage(msg, { transfer });
+			});
+		},
+	);
+	void farm.then(() => {
+		farming!(job);
+	});
+};
+
 // (Listening from here on: see index.ts.)
 export const serve = () => {
 	serveStaging(
 		compiled,
-		farmHand((msg, transfer) => {
-			self.postMessage(msg, { transfer });
-		}),
+		farmed,
 		// (Each man's strides and the ball's print as each run and piece begins:
 		// once the part is sent - see court3d/starts.ts.)
 		(tl, input) => (input.unstrided ? undefined : startsOf(tl)),
