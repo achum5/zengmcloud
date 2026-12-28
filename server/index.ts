@@ -70,6 +70,10 @@ const open = (code: string) => {
 };
 // Whose turns are next, once what is going on now is done.
 const queue: string[] = [];
+// (The league that is up may only be waiting for the time something is due.)
+const nudge = () => {
+	up?.host.nudge();
+};
 const inTurn = <T>(code: string, run: () => Promise<T>): Promise<T> => {
 	queue.push(code);
 	const done = last.then(async () => {
@@ -82,8 +86,7 @@ const inTurn = <T>(code: string, run: () => Promise<T>): Promise<T> => {
 		}
 	});
 	last = done.catch(() => {});
-	// (It may only be waiting for the time something is due.)
-	up?.host.nudge();
+	nudge();
 	return done;
 };
 
@@ -130,6 +133,10 @@ const wake = (code: string, alarm: number | undefined) => {
 		});
 		next = { report, alarms };
 		waiting.set(code, next);
+	} else {
+		// (Each GM's move, not only the first since it began to wait: the next
+		// one stood there till the game that was due, up to 13 seconds.)
+		nudge();
 	}
 	if (alarm !== undefined) {
 		next.alarms.push(alarm);

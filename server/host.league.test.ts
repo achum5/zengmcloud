@@ -190,6 +190,33 @@ test("a move sent before a tip counts for it, however late the server is", async
 	assert(actions.indexOf("server.sim") < actions.lastIndexOf("server.moves"));
 });
 
+test("a move that comes in as the server settles down for the next tip doesn't wait for it", async () => {
+	const room = new MemoryRoom();
+	await server(room).wake();
+	const tip = Math.min(...room.wakeUps);
+	vi.setSystemTime(tip - 8000);
+	let move: string | undefined;
+	const doneBeforeAWait: boolean[] = [];
+	const host = new LeagueHost(room, undefined, async (ms) => {
+		doneBeforeAWait.push(room.orders.get(move!)!.answer !== undefined);
+		vi.setSystemTime(Date.now() + ms);
+	});
+	const read = room.read.bind(room);
+	room.read = async () => {
+		const now = await read();
+		if (move === undefined) {
+			move = room.move(5, "main.releasePlayer", {
+				pids: [rosters.get(5)![0]],
+			});
+			host.nudge();
+		}
+		return now;
+	};
+	await host.wake();
+	assert.isTrue(doneBeforeAWait[0]);
+	assert(room.orders.get(move!)!.answer!.ok);
+});
+
 test("what a GM may not do is refused, and the rest is played", async () => {
 	const room = new MemoryRoom();
 	const theirs = rosters.get(1)![0]!;

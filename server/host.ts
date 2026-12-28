@@ -422,6 +422,8 @@ export class LeagueHost {
 	private noSaveTill = 0;
 	private autoPlayOn = false;
 	private stopWaiting: (() => void) | undefined;
+	// Something has come in since the room was last read.
+	private nudged = false;
 
 	// To be told, once it's asleep again or has been at it for long.
 	private news: Notice[] = [];
@@ -1019,10 +1021,14 @@ export class LeagueHost {
 	// Something new has come in: it's looked at now, not when the time waited
 	// for has come.
 	nudge() {
+		this.nudged = true;
 		this.stopWaiting?.();
 	}
 
 	private async waitTill(time: number) {
+		if (this.nudged) {
+			return;
+		}
 		const nudged = new Promise<void>((resolve) => {
 			this.stopWaiting = resolve;
 		});
@@ -1045,6 +1051,7 @@ export class LeagueHost {
 			if (this.mustStop()) {
 				return report;
 			}
+			this.nudged = false;
 			const room = await this.room.read();
 			const started = performance.now();
 			const cold = this.at === undefined;
