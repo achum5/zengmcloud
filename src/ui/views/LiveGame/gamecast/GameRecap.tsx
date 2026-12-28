@@ -1497,7 +1497,7 @@ export const GameRecap = ({
 									boxScore={boxScore}
 									colors={colors}
 									plays={replay?.rows}
-									say={feed.say}
+									onStart={feed.open}
 								/>
 								{/* (Its rotations, lineups and on/off: only where there is no
 								    replay to work out ours from - see the sections below.) */}
@@ -1677,7 +1677,7 @@ export const GameRecap = ({
 														boxScore={boxScore}
 														colors={colors}
 														plays={replay?.rows}
-														say={feed.say}
+														onStart={feed.open}
 													/>
 												</Section>
 											) : null}
@@ -1781,7 +1781,7 @@ export const GameRecap = ({
 												boxScore={boxScore}
 												colors={colors}
 												plays={replay?.rows}
-												say={feed.say}
+												onStart={feed.open}
 											/>
 										</Section>
 									) : null}

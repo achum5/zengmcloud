@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2418,
+		date: "2026-12-28",
+		text: "Real players shoot with their real hand in 3D games: lefties like James Harden, Jalen Brunson and De'Aaron Fox are lefties. New real players leagues have it from the start. For a league you already have, press Apply Real Shooting Hands at the top of League Settings.",
+	},
+	{
+		n: 2417,
+		date: "2026-12-28",
+		text: "3D players running with the ball, bringing it up the court above all, run with even steps now. Before, they took a long step and then a short one, over and over, like a limp, and their bodies bobbed up and down with it.",
+	},
+	{
+		n: 2416,
+		date: "2026-12-28",
+		text: "Plays opened in 3D from the play-by-play, the shot chart or a highlight now start before the shot instead of after it, and wait until you can see them. In Game Flow you can step to any play, watch it right there, or press Start here to open the 3D replay from that spot.",
+	},
+	{
+		n: 2415,
+		date: "2026-12-28",
+		text: 'Shared leagues: a device getting a result it missed is done with it much sooner, on a bad connection too, and never stays stuck on "still getting a result it missed". A sim tapped meanwhile waits for it and goes ahead.',
+	},
+	{
 		n: 2414,
 		date: "2026-12-28",
 		text: "3D ball handlers move like athletes too: on crossovers, drives, gathers and layups, and bringing the ball up or getting back on defense, players stand up out of their hunch, on straighter legs, with their arms swinging in time with their steps.",

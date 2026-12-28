@@ -4,6 +4,7 @@ import {
 	highlightOf,
 	periodLabel,
 	playAt,
+	timedPlays,
 	playTitle,
 	type FeedEntry,
 } from "./playFeed.ts";
@@ -137,22 +138,28 @@ describe("the play at a moment of the game", () => {
 	const periodEnds = [720, 1440, 2160, 2880];
 
 	test("the last play by then - not the timeout or the sub after it", () => {
-		assert.strictEqual(playAt(rows, 2871, periodEnds, true)?.type, "tp");
 		assert.strictEqual(
-			playAt(rows, 2876, periodEnds, true)?.type,
+			playAt(timedPlays(rows, periodEnds, true), 2871)?.type,
+			"tp",
+		);
+		assert.strictEqual(
+			playAt(timedPlays(rows, periodEnds, true), 2876)?.type,
 			"missMidRange",
 		);
 		assert.strictEqual(
-			playAt(rows, 2880, periodEnds, true)?.type,
+			playAt(timedPlays(rows, periodEnds, true), 2880)?.type,
 			"missMidRange",
 		);
 		// Before any of them: the play before (none here).
-		assert.isUndefined(playAt(rows, 2860, periodEnds, true));
+		assert.isUndefined(playAt(timedPlays(rows, periodEnds, true), 2860));
 	});
 
 	test("a finished game's plays are timed to the second, as its scores are", () => {
 		// (9.4 left: 2870.6 in, kept as 2871.)
-		assert.isUndefined(playAt(rows, 2870.8, periodEnds, true));
-		assert.strictEqual(playAt(rows, 2870.8, periodEnds, false)?.type, "tp");
+		assert.isUndefined(playAt(timedPlays(rows, periodEnds, true), 2870.8));
+		assert.strictEqual(
+			playAt(timedPlays(rows, periodEnds, false), 2870.8)?.type,
+			"tp",
+		);
 	});
 });

@@ -11,6 +11,7 @@ import {
 	realPlayerPhotoFor,
 	type PhotoPlayer,
 } from "./realPlayerPhoto.ts";
+import { putRealHand } from "./realHand.ts";
 import type { PreProcessParams } from "./createStream.ts";
 
 export const applyRealPlayerPhotos = (
@@ -49,6 +50,7 @@ const processPlayerNewLeague = async ({
 	| "version"
 >) => {
 	applyRealPlayerPhotos(realPlayerPhotos, p);
+	putRealHand(p);
 
 	const p2: PlayerWithoutKey = await player.augmentPartialPlayer(
 		{ ...p },

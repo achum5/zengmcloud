@@ -104,6 +104,7 @@ const isMods = (type: string, name: string) =>
 const COMMISSIONERS = new Set([
 	"awardSettings.save",
 	"main.applyRealGearNow",
+	"main.applyRealHandsNow",
 	"main.applyRealTeamInfoNow",
 	"main.changeProgs",
 	"main.changeProgsBulk",

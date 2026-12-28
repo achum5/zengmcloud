@@ -63,16 +63,19 @@ const leagueMarks = (): Record<string, string> =>
 export const leagueGearBrands = (): GearBrands =>
 	Object.hasOwn(g, "realGearBrands") ? g.get("realGearBrands") : {};
 
-// What the real man wore in a season of this league (see realGearFor), and the
+// What the real man wore in a season of this league (see realGearFor), the
+// hand he shoots with, and the
 // marks everybody's gear had then - on a school's players none: they are the
 // league's.
 export const leagueGearFor = (
-	p: Pick<Player, "realGear" | "tid">,
+	p: Pick<Player, "hand" | "realGear" | "tid">,
 	season: number,
 	// (The team he is seen with, if not the one he is on now.)
 	tid: number = p.tid,
 ): PlayerGear | undefined => {
-	const gear = realGearFor(p.realGear, season);
+	const listed = realGearFor(p.realGear, season);
+	// (His hand as the real players' list has it, before Team Info's.)
+	const gear = p.hand === undefined ? listed : { ...listed, hand: p.hand };
 	const marks = isSchoolTid(tid)
 		? undefined
 		: gearMarksFor(leagueMarks(), season);
