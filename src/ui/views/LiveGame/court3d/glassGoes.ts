@@ -41,6 +41,8 @@ export type GlassShot = {
 	// at the rim (A), ms; who has it off the rim, and when.
 	rim: Pt;
 	at: Pt;
+	// (He goes by it from then.)
+	from: number;
 	R: number;
 	A: number;
 	made: boolean;
@@ -55,7 +57,7 @@ export type GlassMan = {
 };
 
 // When his pushes are, s after it leaves the hand.
-const PUSHES = [0, 0.2, 0.4, 0.7, 1, 1.4, 1.9, 2.5, 3.2] as const;
+const PUSHES = [0, 0.2, 0.4, 0.7, 1, 1.4, 1.9, 2.5, 3.2, 4] as const;
 // (Beyond the last of what they learned from, s: on as he was going then, ever
 // less of it.)
 const GOES_TILL = 3;
@@ -116,7 +118,7 @@ export const scoreOf = (u: number): number => {
 	);
 };
 
-const seen = new Float64Array(29);
+const seen = new Float64Array(32);
 let many = 0;
 const sees = (x: number, y: number, by: number): void => {
 	seen[many++] = x / by;
@@ -169,7 +171,13 @@ export const glassPairs = (men: readonly GlassMan[]): Map<number, number> => {
 
 // (Where he is `t` s on, along one line of the floor, by his pushes from `at` of
 // them on: from p, going v.)
-const along = (p: number, v: number, push: Float64Array, at: number, t: number) => {
+const along = (
+	p: number,
+	v: number,
+	push: Float64Array,
+	at: number,
+	t: number,
+) => {
 	let x = p;
 	let w = v;
 	for (let k = 0; k < PUSHES.length - 1; k++) {
@@ -187,24 +195,26 @@ const along = (p: number, v: number, push: Float64Array, at: number, t: number) 
 	return [x, w] as const;
 };
 
-const onFloor = (from: number, to: number, size: number): number =>
-	Math.max(
-		Math.min(from, FROM_LINE),
-		Math.min(Math.max(from, size - FROM_LINE), to),
-	);
-
-export const glassSide = (shot: GlassShot, me: GlassMan): GlassSide =>
-	me.ours
-		? 0
-		: Math.hypot(me.p.x - shot.at.x, me.p.y - shot.at.y) < GLASS_ON
-			? 2
-			: 1;
+// (Pulled up over the last of it to a line, not at it: along it he is never nearer
+// than FROM_LINE, or than he was.)
+const EASES_OVER = 3;
+const onFloor = (from: number, to: number, size: number): number => {
+	const back = to < from;
+	const room = Math.max(0, (back ? from : size - from) - FROM_LINE);
+	const eases = Math.min(EASES_OVER, room);
+	const goes = Math.abs(to - from);
+	const over = goes - (room - eases);
+	const by =
+		over <= 0 ? goes : room - (eases > 0 ? eases * Math.exp(-over / eases) : 0);
+	return back ? from - by : from + by;
+};
 
 // A man's way after the shot, from as he stands and goes as it leaves the hand.
 export const glassGoes = (
 	shot: GlassShot,
 	men: readonly GlassMan[],
 	me: GlassMan,
+	side: GlassSide,
 	shooter: number,
 	// (His own man, and where that one is going.)
 	man: { at: GlassMan; goes: (t: number) => Pt } | undefined,
@@ -216,8 +226,7 @@ export const glassGoes = (
 	// (How much of the way there most went he goes: ./legs.ts.)
 	legs = 1,
 ): ((t: number) => Pt) => {
-	const { rim, at, R, A, made, had } = shot;
-	const side = glassSide(shot, me);
+	const { rim, at, from, R, A, made, had } = shot;
 	const net = GLASS_NETS[side];
 	// (All of it from the rim, out from the end line, his side of the floor the
 	// same one always.)
@@ -233,8 +242,10 @@ export const glassGoes = (
 	const inY = -py / r;
 	const qx = (at.x - rim.x) * sx;
 	const qy = (at.y - rim.y) * sy;
+	const soon = (R - from) / 1000;
 	const air = (A - R) / 1000;
-	const got = made || !had ? 2.5 : Math.max(0, Math.min(2.5, (had.t - A) / 1000));
+	const got =
+		made || !had ? 2.5 : Math.max(0, Math.min(2.5, (had.t - A) / 1000));
 	many = 0;
 	sees(px, py, 20);
 	seen[many++] = d / 20;
@@ -244,10 +255,13 @@ export const glassGoes = (
 	sees(qx, qy, 20);
 	seen[many++] = Math.hypot(qx - px, qy - py) / 20;
 	seen[many++] = Math.hypot(qx, qy) / 20;
+	seen[many++] = soon;
 	seen[many++] = air;
 	seen[many++] = made ? 1 : 0;
 	seen[many++] = got;
 	seen[many++] = !made && had?.ours ? 1 : 0;
+	const by = men.find((m) => m.pid === shooter);
+	sees(by ? (by.p.x - at.x) * sx : 0, by ? (by.p.y - at.y) * sy : 0, 10);
 	const mx = man ? (man.at.p.x - me.p.x) * sx : 0;
 	const my = man ? (man.at.p.y - me.p.y) * sy : 0;
 	sees(mx, my, 10);
@@ -301,7 +315,8 @@ export const glassGoes = (
 	const h1 = new Float64Array(n);
 	const h2 = new Float64Array(n);
 	const ways: { push: Float64Array; far: number }[] = [];
-	const look = air + 0.3;
+	const look = soon + air + 0.3;
+	const till = soon + GOES_TILL;
 	for (let j = 0; j < GLASS_TRIES; j++) {
 		const z = own.map((o, k) => {
 			const f = o + (j + 1) * EVENLY[k]!;
@@ -311,7 +326,10 @@ export const glassGoes = (
 			const w = a[i]!;
 			h1[i] = Math.max(
 				0,
-				base[i]! + z[0]! * w[many]! + z[1]! * w[many + 1]! + z[2]! * w[many + 2]!,
+				base[i]! +
+					z[0]! * w[many]! +
+					z[1]! * w[many + 1]! +
+					z[2]! * w[many + 2]!,
 			);
 		}
 		for (let i = 0; i < n; i++) {
@@ -350,14 +368,14 @@ export const glassGoes = (
 	const { push } =
 		ways[Math.min(GLASS_TRIES - 1, Math.floor(draw * GLASS_TRIES))]!;
 	return (t) => {
-		const s = (t - R) / 1000;
+		const s = (t - from) / 1000;
 		if (s <= 0) {
 			return { ...me.p };
 		}
-		let [x, wx] = along(px, vx, push, 0, Math.min(GOES_TILL, s));
-		let [y, wy] = along(py, vy, push, K, Math.min(GOES_TILL, s));
-		if (s > GOES_TILL) {
-			const on = COAST * (1 - Math.exp(-(s - GOES_TILL) / COAST));
+		let [x, wx] = along(px, vx, push, 0, Math.min(till, s));
+		let [y, wy] = along(py, vy, push, K, Math.min(till, s));
+		if (s > till) {
+			const on = COAST * (1 - Math.exp(-(s - till) / COAST));
 			x += wx * on;
 			y += wy * on;
 		}

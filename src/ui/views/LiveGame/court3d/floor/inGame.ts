@@ -1823,26 +1823,15 @@ const FOLLOW_ASKS = 20;
 // is: a man a few inches off his way eases back on to it, and by that he
 // lunged - men on the other side pushed off hard twice as often.)
 const FOLLOW_TURNS = 10;
-// (How long before it leaves the hand he reads it and is off, STEPs. Off only
-// as it did, all of them took up their way at once, harder than NBA men - who
-// push no more in that half second than in any other - and half a foot behind
-// it as the ball got there.)
-// (One going up with it by the rim they read as he gathers it: from 0 to 8 ft
-// NBA mates within 8 ft of the rim went from .43 as it was .3 s off to .61 as it
-// left the hand, 81 games, where these, reading it no sooner than a jumper, were
-// .41 and .46.)
-const READS_IT = 6;
-const READS_DRIVE = 12;
-const READS_FAR = [8, 14] as const;
-const readsAt = (far: number): number =>
-	Math.round(
-		READS_DRIVE +
-			(READS_IT - READS_DRIVE) *
-				Math.min(
-					1,
-					Math.max(0, (far - READS_FAR[0]) / (READS_FAR[1] - READS_FAR[0])),
-				),
-	);
+// (How long before it leaves the hand he goes by it, STEPs: the shooter's men, and
+// theirs. NBA men are off by then, as they see it coming: of ten of the shooter's
+// going 4 ft/s and more out of there or across as it goes up, six are on their way
+// back up the floor. By where each was as it left the hand only, ours were four -
+// the rest still running out to a spot by the sideline, and pulled up there.)
+const GLASS_SOON = [
+	(globalThis as any).__soon?.[0] ?? 20,
+	(globalThis as any).__soon?.[1] ?? 6,
+] as const;
 const FOLLOW_AHEAD: number[] = (() => {
 	const w = FOLLOW_W;
 	const out: number[] = [];
@@ -1885,35 +1874,29 @@ const follow = (path: Pt[], j: number, P: Pt, V: Pt, A: Pt, dt: number): Pt => {
 		? { x: (a.x * CHASE_ACC) / al, y: (a.y * CHASE_ACC) / al }
 		: a;
 };
-// (What reading it puts on top of how he goes over those steps: his way from
-// when it goes, `on` from there each STEP, less him going on as he was. Where
-// that has him each step, off that, and how he is going by the last.)
-const readIt = (
-	on: (i: number) => Pt,
+// (Along `way` from `from` for so many STEPs, as a body goes along it: where he is
+// each, and how he goes by the last.)
+const leadIn = (
+	way: (t: number) => Pt,
+	from: number,
+	steps: number,
 	p: Pt,
 	v: Pt,
-	reads: number,
-): { by: Pt[]; v: Pt; push: Pt } => {
+	a: Pt,
+): { at: Pt[]; v: Pt; push: Pt } => {
 	const dt = STEP / 1000;
-	const way: Pt[] = [];
-	for (let i = 0; i < reads; i++) {
-		way.push({ x: 0, y: 0 });
-	}
-	for (let i = 0; i < FOLLOW_AHEAD.length; i++) {
-		const q = on(i);
-		way.push({ x: q.x - p.x - v.x * i * dt, y: q.y - p.y - v.y * i * dt });
-	}
-	let at: Pt = { x: 0, y: 0 };
-	let going = at;
-	let push = at;
-	const by = [at];
-	for (let i = 0; i < reads; i++) {
-		push = follow(way, i, at, going, push, dt);
+	const path = Array.from({ length: steps + FOLLOW_AHEAD.length }, (_, i) =>
+		way(from + i * STEP),
+	);
+	const at = [p];
+	let going = v;
+	let push = a;
+	for (let i = 0; i < steps; i++) {
+		push = follow(path, i, at[i]!, going, push, dt);
 		going = { x: going.x + push.x * dt, y: going.y + push.y * dt };
-		at = { x: at.x + going.x * dt, y: at.y + going.y * dt };
-		by.push(at);
+		at.push({ x: at[i]!.x + going.x * dt, y: at[i]!.y + going.y * dt });
 	}
-	return { by, v: going, push };
+	return { at, v: going, push };
 };
 // (Laid down as runs no straighter than he went, feet: the floor's men
 // curve, the way real men do - see toMoves.)
@@ -5051,6 +5034,7 @@ export const spliceFloor = (
 		manAt: (t: number) => Pt;
 		// (His way on the glass alone, a STEP apart, on past when he leaves it.)
 		along?: Pt[];
+		goes?: (t: number) => Pt;
 		movedBy: (t: number) => number;
 		end: number;
 		// (And, if he can't be eased onto it by then, no later than this.)
@@ -5114,11 +5098,11 @@ export const spliceFloor = (
 	let shotA = shot?.kind === "fly" ? shot.t1 : undefined;
 	// (Where a man is as the shot goes up, and how fast he is going: run
 	// spot, not eased aside.)
-	const startOf = (k: number, tr: Track) => {
-		const o0 = offOf(tr, R);
-		const f0 = floorOf(k, R);
-		const f1 = floorOf(k, R - 100);
-		const o1 = offOf(tr, R - 100);
+	const startOf = (k: number, tr: Track, t = R) => {
+		const o0 = offOf(tr, t);
+		const f0 = floorOf(k, t);
+		const f1 = floorOf(k, t - 100);
+		const o1 = offOf(tr, t - 100);
 		return {
 			p: { x: f0.x - o0.x, y: f0.y - o0.y },
 			v: {
@@ -5130,9 +5114,7 @@ export const spliceFloor = (
 	// (Up at the rim: the nine to the glass, see below.)
 	const shotFar = Math.hypot(win.at.x - rim.x, win.at.y - rim.y);
 	const far = shotA !== undefined && shotFar >= JUMPER_FROM;
-	const reads = readsAt(shotFar);
-	const drawOf = (pid: number): number =>
-		hash01(pid * 53 + 29, Math.round(R));
+	const drawOf = (pid: number): number => hash01(pid * 53 + 29, Math.round(R));
 	// THE MAN ON THE SHOOTER, on the way he was coming and on past him: see
 	// flyBy.ts. (Who: the one on a run out at him already, and the nearest of
 	// theirs to where it went up; and the way of each, once he has one.)
@@ -5157,20 +5139,27 @@ export const spliceFloor = (
 		return who === undefined ? out : out.add(who);
 	})();
 	const flyWays = new Map<number, (t: number) => Pt>();
-	// (Whether he reads the shot before it goes, see READS_IT, and from which of
-	// the floor's frames: not with it in his hands by then, nor in a screen.)
-	const readsFrom = (pid: number, k: number): number | undefined => {
-		const t0 = R - reads * STEP;
-		if (t0 < times[0]!) {
-			return undefined;
+	// (From when he goes by the shot: so long before it, see GLASS_SOON - not with it
+	// in his hands by then, nor in a screen, nor before the floor has him.)
+	const goesFrom = (pid: number, k: number): number => {
+		const ours = tl.tracks.get(pid)?.team === win.team;
+		let steps = flyers.has(pid) ? 0 : GLASS_SOON[ours ? 0 : 1];
+		while (steps > 0 && R - steps * STEP - 200 < times[0]!) {
+			steps -= 1;
 		}
-		const from = frameAt(t0);
-		for (let j = from; j < inWin.length; j++) {
+		for (
+			let j = frameAt(R - steps * STEP);
+			steps > 0 && j < inWin.length;
+			j++
+		) {
 			if (inWin[j]!.b[3] === pid || inWin[j]!.p[k]![4] === "screen") {
-				return undefined;
+				steps = Math.max(
+					0,
+					Math.min(steps, Math.floor((R - (times[j + 1] ?? R)) / STEP)),
+				);
 			}
 		}
-		return from;
+		return R - steps * STEP;
 	};
 	// (Who has it after the shot, and when: see glassGoes.ts.)
 	const hadBy = ((): GlassShot["had"] => {
@@ -5179,15 +5168,24 @@ export const spliceFloor = (
 			? { t: had.t0, ours: tl.tracks.get(had.pid)?.team === win.team }
 			: undefined;
 	})();
-	// (All ten as it goes up, and each one's own man then.)
-	const glassMen: GlassMan[] = [];
-	for (const [k, pid] of shotA === undefined ? [] : pids.entries()) {
-		const tr = tl.tracks.get(pid);
-		if (tr) {
-			glassMen.push({ pid, ours: tr.team === win.team, ...startOf(k, tr) });
+	// (All ten at a time before it goes up, and each one's own man as it does.)
+	const tens = new Map<number, GlassMan[]>();
+	const tenAt = (t: number): GlassMan[] => {
+		let ten = tens.get(t);
+		if (!ten) {
+			ten = [];
+			for (const [k, pid] of pids.entries()) {
+				const tr = tl.tracks.get(pid);
+				if (tr) {
+					ten.push({ pid, ours: tr.team === win.team, ...startOf(k, tr, t) });
+				}
+			}
+			tens.set(t, ten);
 		}
-	}
-	const glassPair = glassPairs(glassMen);
+		return ten;
+	};
+	const glassPair =
+		shotA === undefined ? new Map<number, number>() : glassPairs(tenAt(R));
 	// (Where his own man is going: `man`.)
 	const glassOf = (
 		pid: number,
@@ -5218,45 +5216,37 @@ export const spliceFloor = (
 				return flyWay;
 			}
 		}
-		const his = glassMen.find((m) => m.pid === glassPair.get(pid));
-		const from = (p: Pt, v: Pt): ((t: number) => Pt) => {
-			const me: GlassMan = { pid, ours: tr.team === win.team, p, v };
-			return glassGoes(
-				{ rim, at: win.at, R, A: A2, made: win.made, had: hadBy },
-				glassMen.map((m) => (m.pid === pid ? me : m)),
-				me,
-				win.shooter,
-				his && {
-					at: his,
-					goes:
-						(his.pid === win.shooter ? afterIt?.at : man) ??
-						((t) => {
-							const s =
-								BOARD_COAST * (1 - Math.exp(-(t - R) / 1000 / BOARD_COAST));
-							return { x: his.p.x + his.v.x * s, y: his.p.y + his.v.y * s };
-						}),
-				},
-				u ?? drawOf(pid),
-				[
-					hash01(pid * 59 + 31, Math.round(R)),
-					hash01(pid * 67 + 37, Math.round(R)),
-					hash01(pid * 71 + 41, Math.round(R)),
-				],
-				u === undefined ? levels?.(pid, "reb") : undefined,
-				legs?.(pid, "loose"),
-			);
-		};
-		const way = from(p, v);
-		if (readsFrom(pid, k) === undefined) {
-			return way;
-		}
-		// (Going as he is by when it leaves the hand, having read it: NBA men
-		// went on from how they were going then.)
-		const read = readIt((i) => way(R + i * STEP), p, v, reads);
-		const by = read.by.at(-1)!;
-		return from(
-			{ x: p.x + by.x, y: p.y + by.y },
-			{ x: v.x + read.v.x, y: v.y + read.v.y },
+		const from = goesFrom(pid, k);
+		const ten = tenAt(from);
+		const his = ten.find((m) => m.pid === glassPair.get(pid));
+		return glassGoes(
+			{ rim, at: win.at, from, R, A: A2, made: win.made, had: hadBy },
+			ten,
+			ten.find((m) => m.pid === pid)!,
+			tr.team === win.team
+				? 0
+				: Math.hypot(p.x - win.at.x, p.y - win.at.y) < GLASS_ON
+					? 2
+					: 1,
+			win.shooter,
+			his && {
+				at: his,
+				goes:
+					(his.pid === win.shooter ? afterIt?.at : man) ??
+					((t) => {
+						const s =
+							BOARD_COAST * (1 - Math.exp(-(t - from) / 1000 / BOARD_COAST));
+						return { x: his.p.x + his.v.x * s, y: his.p.y + his.v.y * s };
+					}),
+			},
+			u ?? drawOf(pid),
+			[
+				hash01(pid * 59 + 31, Math.round(R)),
+				hash01(pid * 67 + 37, Math.round(R)),
+				hash01(pid * 71 + 41, Math.round(R)),
+			],
+			u === undefined ? levels?.(pid, "reb") : undefined,
+			legs?.(pid, "loose"),
 		);
 	};
 	// (The shooter's men first, so each of theirs has his to go on: his own
@@ -6855,6 +6845,7 @@ export const spliceFloor = (
 								(_, i) => glassWayOf(R + i * STEP),
 							)
 						: undefined,
+				goes: glassWayOf,
 				movedBy,
 				end,
 				latest,
@@ -7061,36 +7052,42 @@ export const spliceFloor = (
 			// (Where a man pulling up is, as pushOf reads him: written afresh
 			// each time, never kept.)
 			const pushing: Mover = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, yaw: 0 };
-			// (Off to the glass as he reads it, see READS_IT: on his way over the
-			// last of the floor's frames already.)
+			// (Off to the glass before it leaves the hand, see GLASS_SOON: on his way
+			// over the last of the floor's frames already.)
 			for (const [pid, c] of all) {
 				const k = pids.indexOf(pid);
-				const { along } = c;
 				const from =
-					!along || pid === win.shooter || flyWays.has(pid)
-						? undefined
-						: readsFrom(pid, k);
-				if (!along || from === undefined) {
+					!c.along || pid === win.shooter || flyWays.has(pid)
+						? R
+						: goesFrom(pid, k);
+				if (!c.along || from >= R) {
 					continue;
 				}
-				const { by, v, push } = readIt(
-					(i) => along[Math.min(i, along.length - 1)]!,
-					c.p,
-					c.v,
-					reads,
+				const steps = Math.round((R - from) / STEP);
+				const was = Array.from(
+					{ length: steps + 1 },
+					(_, i) => startOf(k, c.tr, from + i * STEP).p,
 				);
-				const t0 = R - reads * STEP;
-				const p = by.at(-1)!;
-				for (let j = from; j < inWin.length; j++) {
-					const u = Math.max(0, Math.min(reads, (times[j]! - t0) / STEP));
-					const i = Math.min(reads - 1, Math.floor(u));
+				const before = startOf(k, c.tr, from - 100).v;
+				const { p, v } = startOf(k, c.tr, from);
+				const { at, ...by } = leadIn(c.goes!, from, steps, p, v, {
+					x: (v.x - before.x) / 0.1,
+					y: (v.y - before.y) / 0.1,
+				});
+				const off = at.map((q, i) => ({
+					x: q.x - was[i]!.x,
+					y: q.y - was[i]!.y,
+				}));
+				for (let j = frameAt(from); j < inWin.length; j++) {
+					const u = Math.max(0, Math.min(steps, (times[j]! - from) / STEP));
+					const i = Math.min(steps - 1, Math.floor(u));
 					const row = inWin[j]!.p[k]!;
-					row[1] += by[i]!.x + (by[i + 1]!.x - by[i]!.x) * (u - i);
-					row[2] += by[i]!.y + (by[i + 1]!.y - by[i]!.y) * (u - i);
+					row[1] += off[i]!.x + (off[i + 1]!.x - off[i]!.x) * (u - i);
+					row[2] += off[i]!.y + (off[i + 1]!.y - off[i]!.y) * (u - i);
 				}
-				c.p = { x: c.p.x + p.x, y: c.p.y + p.y };
-				c.v = { x: c.v.x + v.x, y: c.v.y + v.y };
-				c.push = { x: c.push.x + push.x, y: c.push.y + push.y };
+				c.p = at.at(-1)!;
+				c.v = by.v;
+				c.push = by.push;
 				c.at[0] = c.p;
 			}
 			for (const [pid, c] of trip ? all : []) {

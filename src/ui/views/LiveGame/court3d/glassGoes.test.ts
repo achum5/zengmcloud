@@ -37,6 +37,7 @@ const five = (going: Pt = { x: 0, y: 0 }): GlassMan[] => [
 const shot = (had?: GlassShot["had"], made = false): GlassShot => ({
 	rim: H,
 	at: spots[0]!,
+	from: 0,
 	R: 0,
 	A: 1200,
 	made,
@@ -50,7 +51,17 @@ const ways = (men: GlassMan[], pid: number, s: GlassShot, reb?: number) => {
 	const me = men.find((m) => m.pid === pid)!;
 	const his = men.find((m) => m.pid === glassPairs(men).get(pid))!;
 	return draws.map(([u, own]) =>
-		glassGoes(s, men, me, 0, { at: his, goes: () => his.p }, u, own, reb),
+		glassGoes(
+			s,
+			men,
+			me,
+			me.ours ? 0 : 1,
+			0,
+			{ at: his, goes: () => his.p },
+			u,
+			own,
+			reb,
+		),
 	);
 };
 const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
@@ -142,6 +153,7 @@ describe("3D game: after a shot, as NBA men went", () => {
 							men,
 							me,
 							0,
+							0,
 							{ at: his, goes: () => his.p },
 							u,
 							own,
@@ -155,6 +167,19 @@ describe("3D game: after a shot, as NBA men went", () => {
 		const over = (reb: number) =>
 			mean(draws.map(([u]) => at(Math.min(0.99, u + 0.03), reb)));
 		assert.isBelow(over(1), over(0));
+	});
+
+	test("off before it leaves the hand: a man up top on his way back by then, more so the sooner he goes by it", () => {
+		// (How he is going as it does, up the floor: stood out top a second before it,
+		// NBA men are on their way.)
+		const back = (soon: number) =>
+			mean(
+				ways(five(), 1, { ...shot({ t: 1900, ours: false }), from: -soon }).map(
+					(w) => ((w(50).x - w(-50).x) / 0.1) * out,
+				),
+			);
+		assert.isAbove(back(1000), 1.5);
+		assert.isAbove(back(1000), back(200) + 0.5);
 	});
 
 	test("left and right, one end and the other, all the same", () => {
@@ -175,6 +200,7 @@ describe("3D game: after a shot, as NBA men went", () => {
 				there,
 				back,
 				back.find((m) => m.pid === pid)!,
+				pid < 10 ? 0 : 1,
 				0,
 				{ at: his, goes: () => his.p },
 				u,
