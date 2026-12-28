@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2420,
+		date: "2026-12-28",
+		text: "3D shooters go straight up and land over their feet now. Since this afternoon everybody leaned back as he shot and came down with his feet out in front of him.",
+	},
+	{
 		n: 2419,
 		date: "2026-12-28",
 		text: "3D games: big men score inside the way big men do. They post up and back their man down, catch it near the lane and go in, or run to the rim for it, and far less often dribble it all the way up the floor to dunk. How often each comes depends on a player's ratings.",
