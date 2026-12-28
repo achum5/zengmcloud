@@ -2212,11 +2212,16 @@ const useBuiltFirst = (
 					unwatch();
 					setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
 				};
-				void inLine.built().then(() => {
-					if (!ac.signal.aborted) {
-						setSt({ gid });
-					}
-				});
+				void inLine
+					.built()
+					// (Its builders gone, and what they held had back: see
+					// oneAtATime.ts.)
+					.then(whenAlone)
+					.then(() => {
+						if (!ac.signal.aborted) {
+							setSt({ gid });
+						}
+					});
 			});
 		};
 		fresh.current = true;

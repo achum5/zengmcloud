@@ -1,3 +1,4 @@
+import { fullBuilderLastWent } from "./held.ts";
 import { coarseHere } from "./here.ts";
 import { shortLately } from "./memory.ts";
 import { logLine } from "./runLog.ts";
@@ -19,6 +20,15 @@ import { logLine } from "./runLog.ts";
 const SETTLES_MS = 150;
 const SETTLES_SHORT_MS = 1200;
 const SHORT_LATELY_MS = 5000;
+// NOR ON TOP OF THE BUILDERS THAT BUILT IT. A worker put down is gone at once as
+// far as the page can tell, but not what it held: with a game built whole before
+// its 3D came up, its two builders put down and the picture begun 0.2 s later,
+// the 250-300 MB they held was all still there for 0.7 s, the last of it for 1 s
+// (WebKit at an iPhone's size on GitHub's machine, 2026-12-28) - the picture's
+// own start, its heaviest moment, on top of it. An iPhone was short of memory
+// from the first second of one, and its page gone 3 s in (log HEZYTXSM). (Only
+// builders well into their work: a fresh one holds little, see held.ts.)
+const BUILDER_SETTLES_MS = 1000;
 // (Told only when it is a wait to be seen.)
 const TOLD_MS = 400;
 
@@ -66,19 +76,21 @@ export const whenAlone = async (): Promise<void> => {
 		return;
 	}
 	const from = performance.now();
-	while (going > 0 || performance.now() < settledAt) {
+	const till = () =>
+		Math.max(settledAt, fullBuilderLastWent() + BUILDER_SETTLES_MS);
+	while (going > 0 || performance.now() < till()) {
 		await new Promise<void>((resolve) => {
 			if (going > 0) {
 				waiting.push(resolve);
 			} else {
-				setTimeout(resolve, settledAt - performance.now());
+				setTimeout(resolve, till() - performance.now());
 			}
 		});
 	}
 	const waited = performance.now() - from;
 	if (waited >= TOLD_MS) {
 		logLine(
-			`the court before let go of first: ${(waited / 1000).toFixed(1)} s`,
+			`what was up before it let go of first: ${(waited / 1000).toFixed(1)} s`,
 		);
 	}
 };

@@ -30,13 +30,7 @@ import { PHONE_PAGE_MB, type PageHolder } from "./phoneBudget.ts";
 // from the count once it is collected.
 
 export type HeldKind =
-	| "canvases"
-	| "pictures"
-	| "staged"
-	| "heads"
-	| "sound"
-	| "data"
-	| "buffers";
+	"canvases" | "pictures" | "staged" | "heads" | "sound" | "data" | "buffers";
 
 type Entry = {
 	kind: HeldKind;
@@ -273,7 +267,7 @@ export const workerReport = (): WorkerHeld => {
 
 // THE WORKERS UP NOW, by what each is for, and each one's last word.
 export type WorkerRole = "builder" | "heads" | "court" | "shows";
-type Up = { role: WorkerRole; said?: WorkerHeld };
+type Up = { role: WorkerRole; from: number; said?: WorkerHeld };
 const workersUp = new Map<object, Up>();
 // (Told as one goes up or down.)
 const onWorkers = new Set<() => void>();
@@ -289,7 +283,7 @@ const sayWorkers = () => {
 	}
 };
 export const workerUp = (w: object, role: WorkerRole) => {
-	workersUp.set(w, { role });
+	workersUp.set(w, { role, from: performance.now() });
 	sayWorkers();
 };
 export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
@@ -299,10 +293,23 @@ export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
 	}
 };
 export const workerDown = (w: object) => {
-	if (workersUp.delete(w)) {
-		sayWorkers();
+	const up = workersUp.get(w);
+	if (!up) {
+		return;
 	}
+	workersUp.delete(w);
+	const now = performance.now();
+	if (up.role === "builder" && now - up.from >= FULL_BUILDER_MS) {
+		fullBuilderWentAt = now;
+	}
+	sayWorkers();
 };
+// (When a builder well into its work was last put down: up that long, it holds
+// 100 MB and more, and that is not had back the moment it is - see
+// oneAtATime.ts.)
+const FULL_BUILDER_MS = 10_000;
+let fullBuilderWentAt = -Infinity;
+export const fullBuilderLastWent = () => fullBuilderWentAt;
 // THE OTHER SIDE OF THE WALL. A court on a thread of its own shares a tab
 // with its page: the builders are the page's, what they and the page hold is
 // room the court has not - and what goes by either (see detail.ts, faces.ts:
