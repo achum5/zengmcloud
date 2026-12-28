@@ -101,9 +101,7 @@ const isCloudTrackedCall = (type: string, name: string): boolean =>
 // Changed by a person: not one of the reads that go the same way, nor what a
 // page or auto play does by itself.
 const isSomebodysMove = (type: string, name: string, param: unknown) =>
-	isCloudTrackedCall(type, name) &&
-	!madeOnItsOwn(type, name) &&
-	whoAsksFor(type, name, param) !== "here";
+	!madeOnItsOwn(type, name) && whoAsksFor(type, name, param) !== "here";
 
 // Multiplayer "sim authority" classification lives in core/sync/actionLabels.ts,
 // shared with the sync engines (which use it to tell a timeline advance from an
@@ -167,7 +165,8 @@ const handleCallInTurn = async (
 	// locally and diverging when it only looks connected.
 	const simAuthorityLocked = isSimAuthorityLockedCall(type, name);
 	const cloudTracked = isCloudTrackedCall(type, name);
-	if (cloudTracked) {
+	const somebodys = isSomebodysMove(type, name, param);
+	if (cloudTracked || somebodys) {
 		await restoreSyncRequiredFromMeta();
 	}
 	// The league is meant to be connected and isn't yet (just opened, or its
@@ -177,11 +176,7 @@ const handleCallInTurn = async (
 		simmedByServer() && leagueServer() === undefined
 			? undefined
 			: getSyncEngine();
-	if (
-		connected() === undefined &&
-		getSyncRequired() &&
-		isSomebodysMove(type, name, param)
-	) {
+	if (connected() === undefined && getSyncRequired() && somebodys) {
 		await waitForConnection(connected, {
 			current: () => getSyncRequired() && db.idb.league === league,
 		});
@@ -211,9 +206,7 @@ const handleCallInTurn = async (
 	// wasn't.
 	const notConnected = () => {
 		syncDebugLog("api:guard-refused", { type, name, step: "reconnecting" });
-		return isSomebodysMove(type, name, param)
-			? refuse(NO_CONNECTION)
-			: undefined;
+		return somebodys ? refuse(NO_CONNECTION) : undefined;
 	};
 
 	// Cheap lag tripwire (only logs when sync debug logging is opted in): any
@@ -431,6 +424,9 @@ const handleCallInTurn = async (
 		} else if (getSyncRequired()) {
 			return notConnected();
 		}
+	} else if (somebodys && getSyncRequired() && !syncEngine) {
+		// (A ready-up, a team's list of free agents: straight to the room.)
+		return notConnected();
 	}
 
 	await place?.turn();
@@ -495,6 +491,7 @@ const handleCallInTurn = async (
 	// view fetches) never open a capture window, so on their own they record
 	// nothing.
 	if (isChangesetSuppressedCall(type, name)) {
+		place?.leave();
 		return changeTracker.runSuppressed(() => Promise.resolve(call()));
 	}
 

@@ -66,8 +66,6 @@ const PhaseReadyControl = () => {
 				untilStep,
 				unreadyOnTrade: onTrade,
 			});
-		} catch (error) {
-			console.error(error);
 		} finally {
 			setBusy(false);
 		}
