@@ -24,7 +24,8 @@ import {
 	joinedMatesGame,
 	whyWaitsForLiveGame,
 } from "./core/sync/liveGameCalls.ts";
-import { showRefusal, turnDown } from "./core/sync/refusals.ts";
+import { madeOnItsOwn, showRefusal, turnDown } from "./core/sync/refusals.ts";
+import { whoAsksFor } from "./core/sync/serverCalls.ts";
 import {
 	decideOwnGameSimCall,
 	isOwnGameSimCall,
@@ -37,7 +38,8 @@ import {
 	setLiveBroadcastStartHook,
 } from "./core/sync/liveBroadcastHook.ts";
 import { getSyncEngine } from "./core/sync/engineHolder.ts";
-import { waitForCatchUp } from "./core/sync/catchUpWait.ts";
+import { makeLine, type Place } from "./core/sync/inOrder.ts";
+import { waitForCatchUp, waitForConnection } from "./core/sync/catchUpWait.ts";
 import { stillSyncOwner } from "./core/sync/instanceOwner.ts";
 import { getLeaguePosition } from "./core/sync/leaguePosition.ts";
 import {
@@ -88,6 +90,13 @@ if (__NODE_ENV === "development") {
 const isCloudTrackedCall = (type: string, name: string): boolean =>
 	!isChangesetSuppressedCall(type, name);
 
+// Changed by a person: not one of the reads that go the same way, nor what a
+// page or auto play does by itself.
+const isSomebodysMove = (type: string, name: string, param: unknown) =>
+	isCloudTrackedCall(type, name) &&
+	!madeOnItsOwn(type, name) &&
+	whoAsksFor(type, name, param) !== "here";
+
 // Multiplayer "sim authority" classification lives in core/sync/actionLabels.ts,
 // shared with the sync engines (which use it to tell a timeline advance from an
 // ordinary edit on the publish path).
@@ -113,9 +122,10 @@ const SIM_CONFLICT_GATED = new Set([
 ]);
 
 // API functions should have at most 2 arguments. First argument is passed here from toWorker. If you need to pass multiple variables, use an object/array. Second argument is Conditions.
-const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
+const handleCallInTurn = async (
 	[type, name, param]: any,
-	hostID,
+	hostID: number | undefined,
+	place: Place | undefined,
 ) => {
 	const conditions = {
 		hostID,
@@ -126,13 +136,6 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 		throw new Error(
 			`API call to nonexistent worker function "${type}.${name}"`,
 		);
-	}
-
-	// Read from their file before anything else: that can take minutes, no part
-	// of it holds up anybody else's changes, and a league with a server of its
-	// own is sent the players, not the file.
-	if (type === "main" && name === "importPlayers") {
-		param = await withPickedPlayers(param, conditions);
 	}
 
 	// Stamp which action is running so deep side effects (a phase change
@@ -155,7 +158,6 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 	// Blocking here (before the action runs) is what stops a device from mutating
 	// locally and diverging when it only looks connected.
 	const simAuthorityLocked = isSimAuthorityLockedCall(type, name);
-	const syncEngine = getSyncEngine();
 	const cloudTracked = isCloudTrackedCall(type, name);
 	if (cloudTracked) {
 		await restoreSyncRequiredFromMeta();
@@ -163,8 +165,28 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 	if (await inServerLeague()) {
 		return callInServerLeague([type, name, param], conditions, call);
 	}
+	// The league is meant to be connected and isn't yet (just opened): what
+	// somebody does then waits for it.
+	const { league } = db.idb;
+	const syncEngine =
+		getSyncEngine() ??
+		(isSomebodysMove(type, name, param) && getSyncRequired()
+			? await waitForConnection(getSyncEngine, {
+					current: () => getSyncRequired() && db.idb.league === league,
+				})
+			: undefined);
+	if (db.idb.league !== league) {
+		// (It was for the league that was open.)
+		return undefined;
+	}
 	const syncSessionIntended = syncEngine !== undefined || getSyncRequired();
 	const needsConnection = syncSessionIntended && cloudTracked;
+	const refuse = (text: string) => {
+		showRefusal({ type: "error", text, persistent: true }, conditions, [
+			type,
+			name,
+		]);
+	};
 
 	// Cheap lag tripwire (only logs when sync debug logging is opted in): any
 	// call whose pre-action guard blocked noticeably gets named, so "the UI
@@ -210,14 +232,7 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 						name,
 						step: "own-game",
 					});
-					showRefusal(
-						{
-							type: "error",
-							text: decision.reason,
-							persistent: true,
-						},
-						conditions,
-					);
+					refuse(decision.reason);
 					return undefined;
 				}
 			}
@@ -235,13 +250,8 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 					holderName === undefined || holderName === "You"
 						? "Another device"
 						: holderName;
-				showRefusal(
-					{
-						type: "error",
-						text: `${holder} is in charge of simming. Go to Multiplayer to sim here.`,
-						persistent: true,
-					},
-					conditions,
+				refuse(
+					`${holder} is in charge of simming. Go to Multiplayer to sim here.`,
 				);
 				return undefined;
 			}
@@ -249,10 +259,7 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 			const waits = whyWaitsForLiveGame(type, name);
 			if (waits !== undefined) {
 				syncDebugLog("api:guard-refused", { type, name, step: "live-game" });
-				showRefusal(
-					{ type: "error", text: waits, persistent: true },
-					conditions,
-				);
+				refuse(waits);
 				return undefined;
 			}
 
@@ -260,13 +267,8 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 			// phase change): not run here alongside it (stepClaim.ts).
 			if (syncEngine.stepClaimedElsewhere()) {
 				syncDebugLog("api:guard-refused", { type, name, step: "step-claimed" });
-				showRefusal(
-					{
-						type: "error",
-						text: "A league mate's device is running the next step. Try again when it's done.",
-						persistent: true,
-					},
-					conditions,
+				refuse(
+					"A league mate's device is running the next step. Try again when it's done.",
 				);
 				return undefined;
 			}
@@ -282,15 +284,10 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				}))
 			) {
 				syncDebugLog("api:guard-refused", { type, name, step: "caught-up" });
-				showRefusal(
-					{
-						type: "error",
-						text: syncEngine.isTooFarBehind()
-							? "This device was away for too long to catch up, so this wasn't done. Go to Tools > Multiplayer to get the league again."
-							: "Still catching up to the cloud, so this wasn't done. Try again in a moment.",
-						persistent: true,
-					},
-					conditions,
+				refuse(
+					syncEngine.isTooFarBehind()
+						? "This device was away for too long to catch up, so this wasn't done. Go to Tools > Multiplayer to get the league again."
+						: "Still catching up to the cloud, so this wasn't done. Try again in a moment.",
 				);
 				return undefined;
 			}
@@ -313,13 +310,8 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 					step: "ensure-ready",
 					error: String(error),
 				});
-				showRefusal(
-					{
-						type: "error",
-						text: `Cloud sync is not ready right now, so this wasn't done. Check your connection and try again.`,
-						persistent: true,
-					},
-					conditions,
+				refuse(
+					`Cloud sync is not ready right now, so this wasn't done. Check your connection and try again.`,
 				);
 				return undefined;
 			}
@@ -342,13 +334,8 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 			const live = await syncEngine.verifyConnection();
 			if (!live) {
 				syncDebugLog("api:guard-refused", { type, name, step: "verify" });
-				showRefusal(
-					{
-						type: "error",
-						text: `Not connected to the cloud right now, so this wasn't done — it wouldn't reach your league-mates. Check your connection and try again in a moment.`,
-						persistent: true,
-					},
-					conditions,
+				refuse(
+					`Not connected to the cloud right now, so this wasn't done — it wouldn't reach your league-mates. Check your connection and try again in a moment.`,
 				);
 				return undefined;
 			}
@@ -385,13 +372,8 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 						step: "advance-catchup",
 						drained,
 					});
-					showRefusal(
-						{
-							type: "error",
-							text: `Still catching up to the cloud, so this wasn't done. Try again in a moment.`,
-							persistent: true,
-						},
-						conditions,
+					refuse(
+						`Still catching up to the cloud, so this wasn't done. Try again in a moment.`,
 					);
 					return undefined;
 				}
@@ -423,14 +405,7 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 						step: "sim-safety",
 						reason: safety.reason,
 					});
-					showRefusal(
-						{
-							type: "error",
-							text: `This wasn't done: ${safety.reason}`,
-							persistent: true,
-						},
-						conditions,
-					);
+					refuse(`This wasn't done: ${safety.reason}`);
 					return undefined;
 				}
 			}
@@ -439,11 +414,20 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 			// or offline). Pause so this device can't advance while offline and
 			// diverge from everyone else - without a word (the owner, 2026-11-24:
 			// "get rid of the disconnect from multiplayer message entirely"): it
-			// clears itself, and the header already says it's reconnecting.
+			// clears itself, and the header already says it's reconnecting. Only
+			// somebody's own move, which waited for the connection above and still
+			// can't be made, says that it wasn't.
 			syncDebugLog("api:guard-refused", { type, name, step: "reconnecting" });
+			if (isSomebodysMove(type, name, param)) {
+				refuse(
+					"No connection to the league, so this wasn't done. Try again in a moment.",
+				);
+			}
 			return undefined;
 		}
 	}
+
+	await place?.turn();
 
 	// Concurrency gate: refuse a conflict-prone edit while the sim authority is
 	// mid-advance (a sim/phase/draft running or still uploading), or while this
@@ -477,13 +461,8 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 				// A step a league mate's device is running (stepClaim.ts).
 				syncEngine.stepClaimedElsewhere())
 		) {
-			showRefusal(
-				{
-					type: "error",
-					text: `The league is simming right now, so this wasn't done — it would collide with the sim. Try again in a moment.`,
-					persistent: true,
-				},
-				conditions,
+			refuse(
+				`The league is simming right now, so this wasn't done — it would collide with the sim. Try again in a moment.`,
 			);
 			return undefined;
 		}
@@ -498,6 +477,7 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 	// exactly as before - zero overhead. It's turned on in dev (for the console
 	// logger) and once a shared-league sync session is connected.
 	if (!changeTracker.isEnabled()) {
+		place?.leave();
 		return call();
 	}
 
@@ -535,6 +515,7 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 	// version is written in the middle of it (editTurns.ts).
 	const turn =
 		syncEngineForBusy && !simAuthorityLocked ? await beginEdit() : undefined;
+	place?.leave();
 
 	const act = () => Promise.resolve(call());
 	return changeTracker
@@ -643,20 +624,41 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 						name,
 						error: String(error),
 					});
-					showRefusal(
-						{
-							type: "error",
-							text: `That didn't finish: ${
-								error instanceof Error ? error.message : String(error)
-							}`,
-							persistent: true,
-						},
-						conditions,
+					refuse(
+						`That didn't finish: ${
+							error instanceof Error ? error.message : String(error)
+						}`,
 					);
 				}
 				throw error;
 			},
 		);
+};
+
+// What somebody does is done in the order they did it, whatever each had to wait
+// for first (inOrder.ts). Not what advances the league, which holds for minutes.
+const joinLine = makeLine();
+const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
+	message: any,
+	hostID,
+) => {
+	const [type, name] = message;
+	// Read from their file before anything else: that can take minutes, no part
+	// of it holds up anybody else's changes, and a league with a server of its
+	// own is sent the players, not the file.
+	const param =
+		type === "main" && name === "importPlayers"
+			? await withPickedPlayers(message[2], { hostID })
+			: message[2];
+	const place =
+		isSomebodysMove(type, name, param) && !isSimAuthorityLockedCall(type, name)
+			? joinLine()
+			: undefined;
+	try {
+		return await handleCallInTurn([type, name, param], hostID, place);
+	} finally {
+		place?.leave();
+	}
 };
 
 promiseWorker.register(async (message: any, hostID) => {

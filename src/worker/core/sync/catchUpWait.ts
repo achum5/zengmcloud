@@ -113,3 +113,29 @@ export const waitForCatchUp = async (
 	}
 	return false;
 };
+
+// The league is a shared one and this device isn't connected to it yet: just
+// opened, or connecting again. What somebody taps then waits for that too. (It
+// was dropped, without a word: a lineup changed in the first seconds after
+// opening the game was as before a moment later.) Undefined if it hasn't
+// connected by the deadline, or `current` says there is nothing to wait for.
+export const waitForConnection = async <Engine>(
+	getEngine: () => Engine | undefined,
+	{
+		timeoutMs = CATCH_UP_WAIT_MS,
+		current = () => true,
+	}: { timeoutMs?: number; current?: () => boolean } = {},
+): Promise<Engine | undefined> => {
+	const deadline = Date.now() + timeoutMs;
+	while (current()) {
+		const engine = getEngine();
+		if (engine !== undefined) {
+			return engine;
+		}
+		if (Date.now() >= deadline) {
+			return undefined;
+		}
+		await sleep(LOOK_AGAIN_MS);
+	}
+	return undefined;
+};

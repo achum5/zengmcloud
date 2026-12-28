@@ -39,6 +39,7 @@ export const joinedMatesGame = async (
 				persistent: true,
 			},
 			conditions,
+			[type, name],
 		);
 	}
 	return true;

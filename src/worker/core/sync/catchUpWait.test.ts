@@ -1,5 +1,9 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
-import { waitForCatchUp, type CatchUpEngine } from "./catchUpWait.ts";
+import {
+	waitForCatchUp,
+	waitForConnection,
+	type CatchUpEngine,
+} from "./catchUpWait.ts";
 import { isChangesetSuppressedCall } from "./skipCapture.ts";
 
 // A device `behind` versions behind the room, whose catch-up lands one
@@ -144,6 +148,48 @@ describe("waitForCatchUp", () => {
 			await vi.advanceTimersByTimeAsync(5_100);
 			assert.isFalse(result);
 		});
+	});
+});
+
+describe("waitForConnection", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	test("a tap before the league is connected goes ahead once it is", async () => {
+		const engines: object[] = [];
+		const got: (object | undefined)[] = [];
+		void waitForConnection(() => engines[0]).then((engine) => {
+			got.push(engine);
+		});
+		await vi.advanceTimersByTimeAsync(3_000);
+		assert.deepEqual(got, []);
+		engines.push({});
+		await vi.advanceTimersByTimeAsync(200);
+		assert.strictEqual(got[0], engines[0]);
+	});
+
+	test("not for longer than the wait, nor once the league is left", async () => {
+		let open = true;
+		const done: string[] = [];
+		void waitForConnection(() => undefined, { timeoutMs: 5_000 }).then(() => {
+			done.push("time");
+		});
+		void waitForConnection(() => undefined, { current: () => open }).then(
+			() => {
+				done.push("left");
+			},
+		);
+		await vi.advanceTimersByTimeAsync(1_000);
+		assert.deepEqual(done, []);
+		open = false;
+		await vi.advanceTimersByTimeAsync(200);
+		assert.deepEqual(done, ["left"]);
+		await vi.advanceTimersByTimeAsync(5_000);
+		assert.deepEqual(done, ["left", "time"]);
 	});
 });
 

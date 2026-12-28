@@ -3,17 +3,38 @@
 import type { Conditions } from "../../../common/types.ts";
 import { logEvent } from "../../util/index.ts";
 
+// Calls that nobody has to have pressed anything for: a page's own, and what
+// auto play makes.
+const ON_ITS_OWN = new Set([
+	"actions.simTips",
+	"main.dunkSimNext",
+	"main.reportUnsyncedDays",
+	"main.saveReplayShots",
+	"main.sportsbookSettle",
+	"main.threeSimNext",
+]);
+
+export const madeOnItsOwn = (type: string, name: string) =>
+	type === "playMenu" || ON_ITS_OWN.has(`${type}.${name}`);
+
 // A refusal's message: not a saved event - logEvent throws for want of pids or
 // tids before anything shows, and the person who pressed the button sees
-// nothing at all - and the same one once in half a minute: a reconnect turns
-// away every call the screen makes on its own, several at once.
+// nothing at all.
+//
+// The same one once in half a minute for the calls above, which come again and
+// again, and for what isn't about one call. Somebody's own is told each time: a
+// second change turned away for the same reason as the first said nothing, and
+// looked done (12-28).
 const refusalShownAt = new Map<string, number>();
 export const showRefusal = (
 	event: { type: "error" | "info"; text: string; persistent: boolean },
 	conditions: Conditions,
+	// What was turned away, where something was.
+	call?: [type: string, name: string],
 ) => {
 	const now = Date.now();
-	if (now - (refusalShownAt.get(event.text) ?? -Infinity) < 30_000) {
+	const quietMs = call && !madeOnItsOwn(...call) ? 1_000 : 30_000;
+	if (now - (refusalShownAt.get(event.text) ?? -Infinity) < quietMs) {
 		return;
 	}
 	refusalShownAt.set(event.text, now);
@@ -42,5 +63,8 @@ export const turnDown = (
 	if (answer) {
 		return answer(text);
 	}
-	showRefusal({ type: "error", text, persistent: true }, conditions);
+	showRefusal({ type: "error", text, persistent: true }, conditions, [
+		type,
+		name,
+	]);
 };

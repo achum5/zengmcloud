@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2392,
+		date: "2026-12-28",
+		text: "Shared leagues: what you do in the first seconds after opening the league now waits until it is connected, and then gets done. It used to be dropped without a word. And when something can't be done, you are told every time.",
+	},
+	{
 		n: 2391,
 		date: "2026-12-28",
 		text: "Shared leagues: when two of you pick the same school at the same moment, the first one has it and the other picks again. News of what a GM does, like a retired number, is on everybody's device, not only his. And a change made right as a league mate's comes in no longer takes his back out.",
