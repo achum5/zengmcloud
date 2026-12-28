@@ -29,12 +29,21 @@ const data = (over: Partial<LeadInStoryData> = {}): LeadInStoryData => ({
 });
 
 describe("the lead-in's story cards", () => {
-	test("in their order, only those with something to show", () => {
+	test("those with the most to say first, only those with something to show", () => {
 		const cards = leadInCardsOf(data(), names);
 		assert.deepEqual(
 			cards.map((c) => c.id),
-			["injuries", "leaders", "form"],
+			["facts", "injuries", "leaders", "form"],
 		);
+		// (A leader of theirs out: before all else. A playoff game: its series.)
+		const out = data();
+		out.sides[1].out![0]!.pid = 9;
+		assert.strictEqual(leadInCardsOf(out, names)[0]!.id, "injuries");
+		out.playoffs = true;
+		out.playoffSeries = [2, 1];
+		const ids = leadInCardsOf(out, names).map((c) => c.id);
+		assert.strictEqual(ids[0], "series");
+		assert.notInclude(ids, "facts");
 		assert.deepEqual(leadInCardsOf(undefined, names), []);
 	});
 
@@ -84,6 +93,57 @@ describe("the lead-in's story cards", () => {
 			form.shape === "lists" && form.lists[1][0]!.main,
 			"vs MIA",
 		);
+	});
+
+	test("how they come in: a streak, a record far from even, else its last game", () => {
+		const facts = leadInCardsOf(data(), names)[0]!;
+		assert.deepEqual(facts.shape === "facts" && facts.facts, [
+			["Last game: lost to NYK 104-99"],
+			["Won 4 straight", "12-2 at home"],
+		]);
+	});
+
+	test("the table: the two of them in one conference, those round them", () => {
+		const standings = [
+			{
+				name: "Eastern Conference",
+				teams: Array.from({ length: 15 }, (_, k) => ({
+					tid: 20 + k,
+					rank: k + 1,
+					region: `City ${k + 1}`,
+					name: "Team",
+					won: 30 - k,
+					lost: 10 + k,
+					tied: 0,
+					gb: k,
+				})),
+			},
+		];
+		const table = (a: number, b: number) => {
+			standings[0]!.teams.forEach((t, k) => {
+				t.tid = k === a ? 1 : k === b ? 2 : 20 + k;
+			});
+			const card = leadInCardsOf(data(), names, standings).find(
+				(c) => c.id === "standings",
+			);
+			return card?.shape === "table" ? card.places : undefined;
+		};
+		assert.deepEqual(
+			table(0, 3)!.map((p) => [p.rank, p.side]),
+			[
+				[1, 0],
+				[2, undefined],
+				[3, undefined],
+				[4, 1],
+				[5, undefined],
+				[6, undefined],
+			],
+		);
+		const low = table(9, 7)!;
+		assert.strictEqual(low.length, 6);
+		assert.strictEqual(low.filter((p) => p.side !== undefined).length, 2);
+		assert.isDefined(table(14, 13));
+		assert.isUndefined(table(0, 12));
 	});
 
 	test("who leads, in words", () => {

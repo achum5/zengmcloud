@@ -1,3 +1,4 @@
+import type { Backdrop } from "../../../util/logoOnColor.ts";
 import type { LeadInBars, LeadInCardSkin } from "../../../../common/types.ts";
 import { lightness } from "./figure.ts";
 import type { LeadInTeam } from "./LeadIn.tsx";
@@ -119,3 +120,15 @@ const mainOf = (c: readonly string[] | undefined) => {
 	return (l < 0.1 || l > 0.85) && c?.[1] ? c[1] : first;
 };
 const inkOn = (c: string) => (lightness(c) > 0.62 ? "#111111" : "#ffffff");
+
+// What a side's logo sits on, for keeping it in sight there (see
+// logoOnColor.ts): its band's `team` paint, over the card's own.
+export const crestOn = (
+	team: string | undefined,
+	card: string | undefined,
+): Backdrop => ({
+	layers: [card, team].flatMap((background) =>
+		background ? [{ x: 0, y: 0, w: 1, h: 1, background }] : [],
+	),
+	at: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
+});

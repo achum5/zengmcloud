@@ -63,13 +63,6 @@ import {
 	type Body,
 } from "./poses.ts";
 import { arenaSpecFor, type ArenaSpec } from "./arenaSpec.ts";
-import {
-	ANALYST_PID,
-	HOST_PID,
-	micsAt,
-	onAirSpots,
-	THEIR_CAMERA_PID,
-} from "./broadcasters.ts";
 import { STAFF_ON, STAFF_OVER } from "./staffWear.ts";
 import { type BenchSeat, benchLife } from "./benchLife.ts";
 import { atChair, gettingUp } from "./benchStand.ts";
@@ -98,7 +91,6 @@ export type CrewRole =
 	| "assistant"
 	| "photo"
 	| "table"
-	| "media"
 	| "mop"
 	| "staff"
 	| "dance"
@@ -485,51 +477,6 @@ export const crewFor = (
 			),
 		});
 	});
-	// The two on the air out on the floor through the warm-ups, a microphone
-	// each, and their camera (see broadcasters.ts).
-	const mr = makeCourtRng(`media|${teamKey(home)}|${gid}`);
-	const spots = onAirSpots();
-	for (const [pid, at] of [
-		[HOST_PID, spots.host],
-		[ANALYST_PID, spots.analyst],
-	] as const) {
-		const seed = `media|${teamKey(home)}|${-51 - pid}`;
-		const r = makeCourtRng(seed);
-		const suit = SUITS[Math.floor(mr() * SUITS.length)]!;
-		const woman = mr() < 0.4;
-		out.push({
-			pid,
-			role: "media",
-			team: 0,
-			spot: at,
-			...somebody(seed, r, woman ? 1 : 0),
-			dress: inCloth(
-				dress(suit, suit, {
-					sleeves: "long",
-					shirt: r() < 0.7 ? "#f2f2ee" : "#cfdcef",
-					...(woman ? {} : { tie: TIES[Math.floor(r() * TIES.length)] }),
-					trousers: true,
-					mic: true,
-				}),
-			),
-		});
-	}
-	{
-		const seed = `media|${teamKey(home)}|2`;
-		const r = makeCourtRng(seed);
-		out.push({
-			pid: THEIR_CAMERA_PID,
-			role: "media",
-			team: 0,
-			spot: spots.cameraman,
-			...somebody(seed, r, 0.4),
-			dress: dress(
-				PHOTO_TOPS[Math.floor(r() * PHOTO_TOPS.length)]!,
-				PHOTO_PANTS[Math.floor(r() * PHOTO_PANTS.length)]!,
-				{ sleeves: "short", camera: true },
-			),
-		});
-	}
 	// The moppers, one at each end, in the home team's colors (see
 	// mopState).
 	([0, 1] as const).forEach((end) => {
@@ -1096,8 +1043,6 @@ const trainerState = (
 		moving: false,
 	};
 };
-
-const TIES = ["#7a1f2b", "#1f3f7a", "#2b2b2f", "#6b5a2a"];
 
 // ---- the coaches --------------------------------------------------------------
 
@@ -2092,54 +2037,6 @@ const photoState = (
 	};
 };
 
-// The two on the air before the game, and their camera on them: each turned
-// to it and a little to the other, taking turns at it (see broadcasters.ts) -
-// whoever is talking to the lens, the other one's eyes on him.
-const TO_EACH_OTHER = 0.24;
-const NECK = 50;
-const mediaState = (m: CrewMember, t: number): PlayerState => {
-	const spots = onAirSpots();
-	const at = m.spot!;
-	const state = {
-		pid: m.pid,
-		team: m.team,
-		shown: true,
-		x: at.x,
-		y: at.y,
-		z: 0,
-		moving: false,
-	};
-	if (m.pid === THEIR_CAMERA_PID) {
-		return {
-			...state,
-			yaw: yawTo(at, spots.mid),
-			anim: "shootStand",
-			phase: loopPhase("shootStand", t, m.pid * 0.37),
-		};
-	}
-	const who = m.pid === HOST_PID ? 0 : 1;
-	const them = who === 0 ? spots.analyst : spots.host;
-	const lens = yawTo(at, spots.lens);
-	const round = (to: number) => Math.atan2(Math.sin(to), Math.cos(to));
-	const over = round(yawTo(at, them) - lens);
-	const { anim, was, w } = micsAt(who, t);
-	const deg = (rad: number) =>
-		Math.max(-NECK, Math.min(NECK, (rad * 180) / Math.PI));
-	const turned = Math.sign(over) * TO_EACH_OTHER;
-	const eyes = [deg(-turned), deg(over - turned)] as const;
-	const mine = anim === "mic" ? 0 : 1;
-	return {
-		...state,
-		yaw: lens + turned,
-		look: eyes[mine] * (1 - w) + eyes[1 - mine]! * w,
-		anim,
-		phase: loopPhase(anim, t, m.pid * 0.37),
-		...(w > 0
-			? { from: { anim: was, phase: loopPhase(was, t, m.pid * 0.37), w } }
-			: {}),
-	};
-};
-
 // A camera going off at his end after a big play there: a few frames each,
 // at moments of their own.
 const flashOf = (
@@ -2336,10 +2233,6 @@ export const crewAt = (
 			states.push(assistantState(tl, t, m, crew, lm?.set));
 		} else if (m.role === "table") {
 			states.push(tableState(m, ball, t));
-		} else if (m.role === "media") {
-			if (tl.warmup) {
-				states.push(mediaState(m, t));
-			}
 		} else if (m.role === "mop") {
 			states.push(mopState(tl, t, m));
 		} else if (m.role === "staff") {

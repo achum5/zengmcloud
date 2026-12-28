@@ -100,6 +100,8 @@ const CARD_MS = 8500;
 const READ_MS = 5200;
 // (The doors on their own between two cards.)
 const BETWEEN_MS = 5000;
+// (As good as there, by its own word, and still not up: the cards go on.)
+const STUCK_MS = 9000;
 export const TITLE_MS = 2100;
 // The doors: across, and all that comes in with them landed.
 export const SHUT_ACROSS = 420;
@@ -171,8 +173,9 @@ const nextCard = (f: Front, k: number) => {
 // What comes after the turn that is over.
 const next = (f: Front, sees: FrontSees) => {
 	if (f.doors) {
-		// (Still a way to go: the cards over them.)
-		if (!sees.ready && f.cards < sees.cards) {
+		// (Still a way to go: the cards over them - a broadcast's own picture
+		// seen first.)
+		if (!sees.ready && f.cards < sees.cards && !(f.own && f.turn === "shut")) {
 			nextCard(f, f.cards++);
 		} else {
 			go(f, "hold");
@@ -245,9 +248,8 @@ export const frontOn = (f: Front, ms: number, sees: FrontSees) => {
 				go(f, "open");
 			} else if (
 				f.skipped === undefined &&
-				!sees.ready &&
 				sees.cards > 0 &&
-				f.at >= BETWEEN_MS
+				f.at >= (sees.ready ? STUCK_MS : BETWEEN_MS)
 			) {
 				// (Still a way to go: the next there is - every card up already,
 				// round again.)
