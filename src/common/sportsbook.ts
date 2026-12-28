@@ -20,8 +20,7 @@ import { sameSeries } from "./seriesBets.ts";
 // UI. This is a purely-for-fun side feature with its own virtual "$" currency,
 // completely separate from the real game economy.
 
-// Virtual $ granted to every team each preseason (rolls over year to year).
-export const SPORTSBOOK_PRESEASON_GRANT = 1_000_000;
+export { SPORTSBOOK_PRESEASON_GRANT } from "./sportsbookWallets.ts";
 
 // House edge baked into displayed odds, so a market's implied probabilities sum
 // to a bit over 100% like a real book (the "vig"/"juice"). Applied by inflating

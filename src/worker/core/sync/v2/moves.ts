@@ -55,16 +55,17 @@ const isOwned = (change: SyncChange) => OWNED_STORES.has(String(change.store));
 const ownerOf = (row: Row | undefined): number | undefined => row?.tid;
 
 // Whether this device knows what an entry's record was before it, and what.
-type KeptBefore = Pick<PendingEntry, "before" | "undo">;
-const knowsBefore = (entry: KeptBefore, k: string): boolean =>
+type KeptBefore = Pick<PendingEntry, "before" | "undo" | "was">;
+export const knowsBefore = (entry: KeptBefore, k: string): boolean =>
 	(entry.before !== undefined && Object.hasOwn(entry.before, k)) ||
-	(entry.undo !== undefined && Object.hasOwn(entry.undo, k));
+	(entry.undo !== undefined && Object.hasOwn(entry.undo, k)) ||
+	(entry.was !== undefined && Object.hasOwn(entry.was, k));
 export const rowBefore = (
 	entry: KeptBefore,
 	k: string,
 	change: SyncChange | undefined,
 ): Row | undefined => {
-	const undo = entry.undo?.[k];
+	const undo = entry.undo?.[k] ?? entry.was?.[k];
 	return undo !== undefined && change?.type === "put"
 		? applyPatch(change.value, undo, { loose: true })
 		: (entry.before?.[k] as Row | undefined);
@@ -129,7 +130,11 @@ export type RoomRows = {
 export const roomRowsOf = (entries: PendingEntry[]): RoomRows => {
 	const first = new Map<string, [PendingEntry, SyncChange | undefined]>();
 	for (const entry of entries) {
-		if (entry.before === undefined && entry.undo === undefined) {
+		if (
+			entry.before === undefined &&
+			entry.undo === undefined &&
+			entry.was === undefined
+		) {
 			continue;
 		}
 		for (const change of entry.changeset.changes) {

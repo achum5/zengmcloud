@@ -111,6 +111,10 @@ export type ChangesetEntry = {
 	// them: what sets those fields back (fieldPaths.ts undoOf). Present, empty or
 	// not, on every sim that can be taken back. This device's queue only.
 	undo?: Record<string, PatchSet[]>;
+	// The same of an edit's records, which can't be taken back, where it changed
+	// a list: what sets those fields back. For laying it over what got in before
+	// it (mergeRows.ts). This device's queue only.
+	was?: Record<string, PatchSet[]>;
 	// Being taken back with this version, which it lost to: off the queue once
 	// that version is here. Written before it is applied, so an app closed
 	// between the two doesn't put the move back. This device's queue only.
