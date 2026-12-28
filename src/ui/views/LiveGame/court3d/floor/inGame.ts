@@ -1803,7 +1803,7 @@ const FOLLOW_TURNS = 10;
 // going 4 ft/s and more out of there or across as it goes up, six are on their way
 // back up the floor. By where each was as it left the hand only, ours were four -
 // the rest still running out to a spot by the sideline, and pulled up there.)
-const GLASS_SOON = [12, 6] as const;
+const GLASS_SOON = [16, 6] as const;
 const FOLLOW_AHEAD: number[] = (() => {
 	const w = FOLLOW_W;
 	const out: number[] = [];
