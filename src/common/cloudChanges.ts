@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2347,
+		date: "2026-12-28",
+		text: "The crowd in 3D games is made of real-looking people now: faces, beards, long hair, caps, jerseys with numbers, suits, folded arms. It runs just as fast as before, and phones have less to download.",
+	},
+	{
 		n: 2346,
 		date: "2026-12-28",
 		text: "The lead-in before a 3D game is now that broadcast's own pregame show. With Real Team Info on, every local broadcast and national night puts up its own graphics about this game: who's hurt, who's hot, streaks, the standings, team leaders, and each star's name with what he's done lately. Dallas, Phoenix, Portland and Utah have their real titles now, and the announcers who stood there without talking are gone.",
