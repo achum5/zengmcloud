@@ -4934,7 +4934,8 @@ class Director {
 	// has it, drawn as it is thrown: it drops where those do (see caromFor,
 	// foughtOver).
 	private missFought:
-		{ r: number; release: number; fight: Fight | undefined } | undefined;
+		| { r: number; release: number; fight: Fight | undefined }
+		| undefined;
 	// The shooter's men set up top for the last free throw, and when it got
 	// to the rim (see getBack).
 	private upTop: { at: number; men: number[] } | undefined;
@@ -4993,7 +4994,8 @@ class Director {
 	// the picture's was (see clock.ts's lead), and from when it runs on, if
 	// the ball stayed live.
 	private shownClock:
-		{ last: number; lead: number; live: number | undefined } | undefined;
+		| { last: number; lead: number; live: number | undefined }
+		| undefined;
 	// A trip being staged again to come out on the sim's time: the time the
 	// sets are picked for instead of the sim's (less of it, less is run),
 	// how long the ball waits, up the floor, before anything is - or, the
@@ -9340,7 +9342,8 @@ class Director {
 		hand?: Hand,
 	): number {
 		let run:
-			{ move: DribbleMove; t0: number; hand: Hand; n: number } | undefined;
+			| { move: DribbleMove; t0: number; hand: Hand; n: number }
+			| undefined;
 		for (let i = 0; i < n; i++) {
 			const move = this.crossMove(legs, back);
 			if (run && move === run.move) {
@@ -16261,11 +16264,13 @@ class Director {
 							: (b.type === "pass" || b.type === "handoff") &&
 								(b.to === a.who || b.who === a.who),
 					);
-				if (!(
-					run.play.cat === "break" &&
-					(a.style === "jog" || behind()) &&
-					!forBall
-				)) {
+				if (
+					!(
+						run.play.cat === "break" &&
+						(a.style === "jog" || behind()) &&
+						!forBall
+					)
+				) {
 					end = Math.max(end, done);
 				}
 			} else if (a.type === "pass") {
@@ -22174,7 +22179,8 @@ class Director {
 			// in carries him on a foot or so in the air (see below).
 			let drift: Pt | undefined;
 			let landing:
-				{ v: number; at: number; stop: Pt; brakeMs: number } | undefined;
+				| { v: number; at: number; stop: Pt; brakeMs: number }
+				| undefined;
 			if (close || floater) {
 				// The last strides in: up from a couple of feet out, where it
 				// can go up and over the front of the rim or off the glass - not

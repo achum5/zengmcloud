@@ -206,6 +206,10 @@ const SHOOTS_SD = 12;
 // (Come to it by so long before the shot, tenths, and from when.)
 const HELPS_FROM = 60;
 const HELPS_BY = 35;
+// (And sees it coming to him: back to his man by the time it is thrown, from
+// when till when.)
+const BACK_FROM = 17;
+const BACK_BY = 10;
 // How much farther off him, ft, so many tenths before the shot.
 export const helpsOff = (
 	his: Wits,
@@ -219,7 +223,8 @@ export const helpsOff = (
 	const far = HELPS_OFF - HELPS_WORSE * his.off - HELPS_POOR * shoots;
 	return (
 		Math.max(-HELPS_MOST, Math.min(HELPS_MOST, far)) *
-		Math.max(0, Math.min(1, (HELPS_FROM - left) / (HELPS_FROM - HELPS_BY)))
+		Math.max(0, Math.min(1, (HELPS_FROM - left) / (HELPS_FROM - HELPS_BY))) *
+		Math.max(0, Math.min(1, (left - BACK_BY) / (BACK_FROM - BACK_BY)))
 	);
 };
 

@@ -498,6 +498,22 @@ the way of a basket at the rim off a catch 55 | 37 | 43 in 100 and of a miss 30 
 passer has beaten his man half as often as the NBA's as he finds the man at the
 rim; threes, passes and boards.
 
+**The man who is to shoot a three** (`TO_SPOT_UP`, `DRIFT_W` in `oneWay.ts`,
+`MATE_HAS` in `shotKey.ts`, `helpsOff` in `reads.ts`; `SHOOTS`, `COMES` in
+`../setUps.ts`). The game says who takes it and from where, and till a mate threw
+it to him he was only told to be able to get there still: he wandered off, 21 ft
+from it 5 s before the shot (NBA 14), and ran for it at the last with his own man
+beside him - no help, and so no closeout to see. NBA men drift to it for as long
+as it is coming, making up the same small share of what is left however far off
+they are: so does he, a screen of his or an action apart (`settings.driftW`, 0
+off), and to the catch he takes it off he eases in as theirs did
+(`settings.spotUp`, 0 off). The five come up the floor and set up with him nearer
+to it (`../runFives.ts`, `../setUps.ts`), and his mates catch it meanwhile on the
+other side of the floor from it as often as theirs (`settings.mateHas`). His own
+man helps farther off him, by his ratings and the shooter's
+(`settings.helpsOff`, 0 off). A basket and a miss are told apart by none of it:
+nor are the NBA's, 7.0 and 6.7 ft to the nearest man. NUMBERS
+
 **Who he is says how long he keeps it** (`patience.ts`, `settings.patience`).
 NBA men who run a team keep the ball far longer than the men who play off them,
 whatever they do with it next. One number a man says how much: what he is rated
