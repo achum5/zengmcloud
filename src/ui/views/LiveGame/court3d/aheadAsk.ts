@@ -2,37 +2,13 @@ import type { LocalStateUI } from "../../../../common/types.ts";
 import { local } from "../../../util/local.ts";
 import { toWorker } from "../../../util/toWorker.ts";
 import { onGamesPlayed } from "../../../util/leagueRefresh.ts";
+import { courtsUp, courtUp, onCourts } from "./courtsUp.ts";
+
+export { courtsUp, courtUp, onCourts };
 
 // WHEN TO STAGE AHEAD, and whether a 3D picture is up - kept apart from the
 // staging itself (see ahead.ts), which is only loaded once there is a game
 // to stage.
-
-// EVERY 3D PICTURE UP, by the game it is of (see Court3D): nothing is
-// staged ahead beside one - a page and a worker staging are each heavy, and
-// on a phone the two together came to more than the browser lets a page
-// have (Ben's iPhone 15, 12-16).
-const up = new Map<symbol, number | undefined>();
-const told = new Set<() => void>();
-export const courtUp = (gid: number | undefined): (() => void) => {
-	const me = Symbol("court");
-	up.set(me, gid);
-	for (const fn of told) {
-		fn();
-	}
-	return () => {
-		up.delete(me);
-		for (const fn of told) {
-			fn();
-		}
-	};
-};
-export const courtsUp = (): (number | undefined)[] => [...up.values()];
-export const onCourts = (fn: () => void): (() => void) => {
-	told.add(fn);
-	return () => {
-		told.delete(fn);
-	};
-};
 
 // NOTHING ELSE ON: no 3D picture up, the league not simming, the page in
 // front - what is done ahead is done then.

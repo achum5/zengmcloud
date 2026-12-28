@@ -88,7 +88,7 @@ import {
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
-import { courtUp, goesFromGameToGame } from "./aheadAsk.ts";
+import { courtsUp, courtUp, goesFromGameToGame } from "./aheadAsk.ts";
 import {
 	haveOf,
 	makeClockJoin,
@@ -122,7 +122,7 @@ import { DEFAULT_PAD, type LooksOf, sameLooks } from "./courtLooks.ts";
 import { type GameOf, sameGame } from "./courtGame.ts";
 import { makeCourt } from "./court.ts";
 import { courtThreadHere, openCourtThread, threadBroke } from "./courtHost.ts";
-import { buildHere } from "./here.ts";
+import { buildHere, coarseHere } from "./here.ts";
 import { glReport } from "./sculptGl.ts";
 import { registerCaptureExtra } from "../../../util/syncDebugStore.ts";
 import {
@@ -1000,7 +1000,11 @@ const CourtHere = ({
 	const partAt = gameParts.findIndex((part) => cursor <= part.to);
 	const partOn = partAt < 0 ? Math.max(0, gameParts.length - 1) : partAt;
 	const reach = useMemo(
-		() => join && makeReach(join.on, REACH_LEAST_MS, REACH_MOST_MS),
+		() =>
+			join &&
+			(coarseHere()
+				? makeReach(join.on, REACH_LEAST_MS, REACH_MOST_MS)
+				: makeReach(join.on, SEVERAL_LEAST_MS, SEVERAL_MOST_MS)),
 		[join],
 	);
 	// The parts of it anybody is to be seen in, only its key plays watched: the
@@ -1060,7 +1064,13 @@ const CourtHere = ({
 		waits: !!standsStill.current && standsStill.current.gid === gid,
 		hand: join && ((k) => join.hand(k, roomNow())),
 		// (Maybe on another game in a few seconds: see nextUp.ts.)
-		through: reach && goesFromGameToGame() ? reach(roomNow()) : undefined,
+		// (Or, on a computer, one of several up, the builders there is room for
+		// between them: see codeRoom.ts.)
+		through:
+			reach &&
+			(goesFromGameToGame() || (!coarseHere() && courtsUp().length > 1))
+				? reach(roomNow())
+				: undefined,
 	});
 	useEffect(() => {
 		stagingWantsMore();
@@ -2023,6 +2033,10 @@ const HAND_OVER_MS = 20_000;
 // on in hand, at least and at most - see clockJoin.ts makeReach.)
 const REACH_LEAST_MS = 20_000;
 const REACH_MOST_MS = 35_000;
+// (Several up on a computer: every one of them so far on before any of them is
+// built further.)
+const SEVERAL_LEAST_MS = 45_000;
+const SEVERAL_MOST_MS = 120_000;
 // (And `handOver`: told once the court is on the page - `goOn`, that it isn't
 // yet, though there is enough of the game for it.)
 const useBuiltFirst = (

@@ -58,3 +58,17 @@ test("held off by a man between him and the ball, not one beside him", () => {
 	assert(!heldOff(me, spot, [{ x: 7, y: 0 }]));
 	assert(!heldOff({ x: 9, y: 0 }, spot, [{ x: 3, y: 0 }]));
 });
+
+test("a leaper gets up higher than a man who can't jump, the same ball", () => {
+	const him = { pid: 5, d: 2, reb: 0.5, held: false };
+	let n = 0;
+	for (let i = 0; i < 200; i++) {
+		const [poor, good] = [0, 1].map((jmp) => goesUp({ ...him, jmp }, i * 977));
+		assert.strictEqual(poor === undefined, good === undefined);
+		if (poor && good) {
+			assert(good.peak > 1.5 * poor.peak);
+			n++;
+		}
+	}
+	assert(n > 50);
+});

@@ -771,9 +771,11 @@ describe("mesh bodies", () => {
 							P.f[c] * trunk.local[j * 3 + 1]! +
 							P.s[c] * trunk.local[j * 3 + 2]!;
 						if (c === "u") {
-							// (No more off straight down than his legs apart make it.)
+							// (No more off straight down than his legs apart make it - and,
+							// shorter than today's, than keeps the print by its hem as big:
+							// see shortsPrintUp.)
 							expect(Math.abs(carried - at[c] - made[i * 3 + k]!)).toBeLessThan(
-								0.025,
+								hem === undefined ? 0.025 : 0.035,
 							);
 							if (
 								j === m.start[i]! &&

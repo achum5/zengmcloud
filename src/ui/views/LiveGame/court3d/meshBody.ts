@@ -25,7 +25,7 @@ import {
 	skeleton,
 	type V3,
 } from "./poses.ts";
-import { HEM_TODAY } from "./shortsEra.ts";
+import { HEM_TODAY, shortsPrintUp } from "./shortsEra.ts";
 import {
 	outfitFaces,
 	STAFF_CLOTHS,
@@ -2946,6 +2946,30 @@ const downTheLeg = (points: V3[]) => {
 		p.u += (along - p.u) * t * t * (3 - 2 * t);
 	}
 };
+// (And what is printed there, on shorts as long as his: as big by their hem
+// and round his waist as on any - see shortsPrintUp. The picture goes on
+// them from the top of their waistband down to their hem - see sculpt.ts
+// wrapsFor - so each point is moved to where that has what it shows.)
+const printedOn = (points: V3[], hem: number) => {
+	if (hem === HEM_TODAY) {
+		return;
+	}
+	const { H, torso, thigh } = bodyOf(undefined, undefined, MESH_BUILD);
+	const top = (torso * 0.2) / H + 0.016;
+	const down = (thigh * hem) / H;
+	const today = top + (thigh * HEM_TODAY) / H;
+	// (As long above his hips' middle as his trunk makes them, and below it
+	// as his thighs do: the card does the same - see gpu/men.ts.)
+	const middle = REST_OF[PELVIS]!.h.u;
+	const above = torso / H / TORSO_REST;
+	const below = down / (middle - Math.min(...points.map((p) => p.u)));
+	for (const p of points) {
+		const u = p.u - middle;
+		const up = (u * (u > 0 ? above : below) + down) / today;
+		const at = shortsPrintUp(up, (top + down) / today) * (top + down) - down;
+		p.u = middle + at / (at > 0 ? above : below);
+	}
+};
 // HIS JERSEY AS HE STANDS IN IT: how far each point of it is, him stood with
 // his arms down, from where his trunk alone would have it (up his chest,
 // forward, to his left; as shares of its own size). He was made with his arms
@@ -3064,6 +3088,7 @@ export const meshTrunkOf = (LOCAL: Float32Array) => {
 		);
 	});
 	downTheLeg(ats);
+	printedOn(ats, hems.get(LOCAL) ?? HEM_TODAY);
 	for (const [k, i] of shorts.entries()) {
 		const d = sub(ats[k]!, P0.h);
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
@@ -3175,6 +3200,8 @@ const shortsPoints = (m: Mesh): Uint8Array => {
 	return had;
 };
 const locals = new Map<string, Float32Array>();
+// (How long his shorts are in each.)
+const hems = new WeakMap<Float32Array, number>();
 let localsOf: Mesh | undefined;
 const localFor = (
 	m: Mesh,
@@ -3494,6 +3521,7 @@ const localFor = (
 		}
 	}
 	locals.set(key, local);
+	hems.set(local, h);
 	if (paint) {
 		paints.set(local, paint);
 	}

@@ -19,6 +19,8 @@ export type Under = {
 	pid: number;
 	d: number;
 	reb?: number;
+	// (How he jumps, 0 to 1.)
+	jmp?: number;
 	held: boolean;
 };
 // Up off the floor when, and down (ms), so high (ft) - the left hand to it, or
@@ -39,6 +41,9 @@ const TOP = [-150, -50, 30, 110, 260] as const;
 const TOP_FOOT = 18;
 // How high (ft).
 const PEAK = [0.25, 0.45, 0.7, 1.05, 1.5] as const;
+// (By how he jumps, as everything else he gets up for: a leaper so many times
+// it, a poor one so many - see the director's leap.)
+const PEAK_JMP = [0.7, 0.6] as const;
 
 const drawn = (of: readonly number[], u: number): number => {
 	const x = u * (of.length - 1);
@@ -61,7 +66,9 @@ export const goesUp = (him: Under, key: number): Up | undefined => {
 	if (u(1) >= odds) {
 		return undefined;
 	}
-	const peak = drawn(PEAK, 0.75 * u(2) + 0.25 * reb);
+	const peak =
+		drawn(PEAK, 0.75 * u(2) + 0.25 * reb) *
+		(him.jmp === undefined ? 1 : PEAK_JMP[0] + PEAK_JMP[1] * him.jmp);
 	const half = Math.sqrt((2 * peak) / GRAVITY) * 1000;
 	const top =
 		key + drawn(TOP, u(3)) + TOP_FOOT * Math.max(0, him.d - GOES_NEAR);

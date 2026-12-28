@@ -5589,6 +5589,7 @@ export const spliceFloor = (
 								pid: m.pid,
 								d,
 								reb: levels?.(m.pid, "reb"),
+								jmp: levels?.(m.pid, "jmp"),
 								held: heldOff(
 									q,
 									spot,
