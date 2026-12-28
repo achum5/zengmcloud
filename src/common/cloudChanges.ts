@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2426,
+		date: "2026-12-28",
+		text: "A 3D game is the same on a phone as on a computer again. Now and then a player stood a little off from where he was on the other one.",
+	},
+	{
 		n: 2425,
 		date: "2026-12-28",
 		text: "Notifications don't spoil the game you're watching live anymore. How your week went, the day's scores and other news of that game wait until it's over, on your phone too when you're watching on a computer.",

@@ -44984,7 +44984,7 @@ export const compilePlayed = (input: StageInput, { sealed }: SealedLaid) =>
 	keepingAll(() =>
 		bodiesOf(
 			staging(input.players, () =>
-				playedOut(input, takenUp(sealed, []) as Laid),
+				playedAfresh(input, takenUp(sealed, []) as Laid),
 			),
 			input.players,
 		),
@@ -45587,6 +45587,14 @@ const playedOut = (
 		passHands(tl, from, level);
 		return laid;
 	});
+// (Played out, its men are a copy of their own, whichever builder it was and
+// whether the game goes on from it or not: what is kept of each run, act and
+// flight on the way there was worked out before they were where they are now,
+// and what comes after - nobody inside anybody - goes by the piece alone.)
+const playedAfresh = (input: CourtInput, laid: Laid): Laid => {
+	const played = playedOut(input, laid);
+	return { ...played, tl: copyOf(played.tl) };
+};
 const playsHere = (
 	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
 	part?: CourtPart,
@@ -45595,7 +45603,7 @@ const playsHere = (
 	laidHere(
 		input,
 		input.learned === true && netsNow() !== undefined,
-		(laid) => itself(playedOut(input, laid)),
+		(laid) => playedAfresh(input, laid),
 		part,
 		last,
 	);

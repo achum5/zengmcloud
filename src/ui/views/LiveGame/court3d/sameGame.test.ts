@@ -500,20 +500,24 @@ describe("3D: the same game staged on every device", () => {
 	// the very one a builder staging it alone makes. And its men's strides,
 	// worked out on the page a moment at a time as the game is shown (see
 	// starts.ts's startsBy), the very ones worked out where it is staged all
-	// at once. On a game the real sim played.
+	// at once. On a game the real sim played - and on another, where a man kept
+	// off the rest went by sums from before he was moved (see director.ts's
+	// playedAfresh).
 	test.each([
-		{ film: false, what: "as they moved before the film" },
-		{ film: true, what: "its men as on film" },
+		{ film: false, seed: 11, what: "as they moved before the film" },
+		{ film: true, seed: 11, what: "its men as on film" },
+		{ film: true, seed: 8, what: "another game" },
 	])(
 		"a piece shared out between two builders is the same piece ($what)",
-		async ({ film: byFilm }) => {
-			const real = await realGame();
+		async ({ film: byFilm, seed }) => {
+			const real = await (seed === 11 ? realGame() : simRealGame(seed));
 			const events = structuredClone(real.events);
-			pickShotSpots(events, 4343);
+			const gid = 4332 + seed;
+			pickShotSpots(events, gid);
 			const game = {
 				events: withShotsAt(events),
 				players: real.players,
-				gid: 4343,
+				gid,
 				step: true,
 				possession: true,
 				floor: false,
