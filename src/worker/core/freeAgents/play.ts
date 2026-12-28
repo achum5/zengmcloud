@@ -4,6 +4,7 @@ import autoSign from "./autoSign.ts";
 import decreaseDemands from "./decreaseDemands.ts";
 import {
 	g,
+	logEvent,
 	sim,
 	updatePlayMenu,
 	updateStatus,
@@ -17,6 +18,7 @@ import { recomputeLocalUITeamOvrs } from "../../util/recomputeLocalUITeamOvrs.ts
 import { changeTracker } from "../../db/changeTracker.ts";
 import { runAfterActionHook } from "../sync/afterActionHook.ts";
 import { resolveFaBoards } from "../sync/faBoard.ts";
+import { cleanupAutoPlay } from "../league/autoPlay.ts";
 import {
 	beginRoomAdvance,
 	endRoomAdvance,
@@ -50,7 +52,21 @@ async function playDays(run: SimRun, numDays: number, conditions: Conditions) {
 			// A shared league's free agency boards settle first, inside the day:
 			// a team's board signing lands with the day it belongs to, ahead of
 			// the AI teams, and a day that doesn't run settles none (faBoard.ts).
-			await resolveFaBoards();
+			if (!(await resolveFaBoards())) {
+				await run.finish();
+				await updatePlayMenu();
+				await updateStatus();
+				cleanupAutoPlay();
+				logEvent(
+					{
+						type: "error",
+						text: "The cloud didn't answer, so this day wasn't simmed. Try again in a moment.",
+						saveToDb: false,
+					},
+					conditions,
+				);
+				return;
+			}
 			if (g.get("college")) {
 				await collegeRecruitingDay();
 			} else {
