@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2372,
+		n: 2374,
 		date: "2026-12-28",
 		text: "3D: dunkers' arms, heads and shoulders don't go through the backboard any more.",
+	},
+	{
+		n: 2373,
+		date: "2026-12-28",
+		text: "Shared leagues: when moving on to the next phase (or a sim) breaks off halfway with an error, the league is put back as it was before it, on every device, and can be tried again. The half that was done used to go out to the whole league.",
+	},
+	{
+		n: 2372,
+		date: "2026-12-28",
+		text: "Shared leagues: a phone could get stuck for the rest of the draft, or of free agency, when its GM changed something in the same second it started the next step. That can't happen any more.",
 	},
 	{
 		n: 2371,

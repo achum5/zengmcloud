@@ -4448,6 +4448,175 @@ describe("SyncEngineV2", () => {
 			engine.stop();
 		});
 
+		// A phase change that breaks off with an error, on a device where it isn't
+		// a ready-up step: what it had done is read away, what was in line stays.
+		test("a phase change that failed halfway: the league is read back, what was in line is kept", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = makeLeagueDb({
+				players: [
+					{ pid: 1, tid: 0 },
+					{ pid: 2, tid: 0 },
+				],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const transport = new V2Transport("A", room);
+			const engine = new SyncEngineV2(transport);
+			engine.start();
+			await engine.claimAuthority();
+			const reads: string[] = [];
+			idb.cache.discardForRestore = () => {
+				reads.push("discard");
+			};
+			idb.cache.fill = (async () => {
+				reads.push("fill");
+			}) as any;
+			changeTracker.enable();
+			changeTracker.reset();
+			try {
+				const publish = transport.publishAndCommitV2Version.bind(transport);
+				transport.publishAndCommitV2Version = async () => {
+					throw new Error("offline");
+				};
+				await engine.onLocalChangeset(
+					changesetOf(tradePut(2, 7)),
+					"main.trade",
+				);
+				assert.strictEqual(await engine.pendingUploadCount(), 1);
+
+				await engine.dropUnsent("playMenu.day");
+				assert.deepStrictEqual(reads, [], "nothing half done, nothing read");
+
+				changeTracker.beginSim("playMenu.day");
+				changeTracker.record("players", 1, "put", { pid: 1, tid: 99 });
+				changeTracker.endSim("playMenu.day");
+				await engine.dropUnsent("playMenu.day");
+				assert.deepStrictEqual(reads.slice(0, 2), ["discard", "fill"]);
+				assert.strictEqual(changeTracker.size(), 0, "none of it is sent");
+				assert.strictEqual(await engine.pendingUploadCount(), 1);
+
+				transport.publishAndCommitV2Version = publish;
+				assert.ok(await engine.drainOutbox());
+				assert.strictEqual(room.state!.version, 1, "the trade, and no more");
+				assert.isTrue(await engine.catchUp());
+				assert.strictEqual(await readAppliedVersion(), 1);
+			} finally {
+				changeTracker.disable();
+				changeTracker.reset();
+				engine.stop();
+			}
+		});
+
+		// 12-28, a test draft: a phone changed a lineup in the second it started
+		// the next pick, and never got another version.
+		test("something of this device's ahead of the step, and the room moved on: the step is dropped, the rest goes up", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = makeLeagueDb({
+				players: [
+					{ pid: 1, tid: 0, ptModifier: 1 },
+					{ pid: 2, tid: 0 },
+				],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const transport = new V2Transport("A", room);
+			const publish = transport.publishAndCommitV2Version.bind(transport);
+			transport.publishAndCommitV2Version = async () => {
+				throw new Error("offline");
+			};
+			const engine = new SyncEngineV2(transport);
+			engine.start();
+			// (The league in memory, read back from the database: the lineup was
+			// never saved.)
+			idb.cache.discardForRestore = () => {};
+			idb.cache.fill = (async () => {}) as any;
+			const edit = (value: number) =>
+				changesetOf({
+					store: "players",
+					id: 1,
+					type: "put",
+					value: { pid: 1, tid: 0, ptModifier: value },
+					paths: [["ptModifier"]],
+				});
+			assert.strictEqual(
+				await engine.onLocalChangeset(edit(1.25), "main.updatePlayingTime"),
+				"queued",
+			);
+			const hold = engine.beginStepHold("2027-5", 2);
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(tradePut(2, 7)),
+					"actions.onePick",
+				),
+				"queued",
+			);
+			const asked = {
+				onQueued: () => {},
+				takeBack: landBetweenEdits,
+				asked: true,
+			};
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					edit(1.5),
+					"main.updatePlayingTime",
+					undefined,
+					asked,
+				),
+				"queued",
+			);
+			await new V2Transport("C", room).publishAndCommitV2Version(
+				{ version: 1, authorId: "C", byName: "C", at: 1, action: "main.x" },
+				serializeChangeset(
+					changesetOf({
+						store: "players",
+						id: 3,
+						type: "put",
+						value: { pid: 3, tid: 9 },
+					}),
+				),
+				0,
+			);
+			engine.stepHoldRan();
+			transport.publishAndCommitV2Version = publish;
+			const said = vi.spyOn(engine as any, "sayTurnedDown");
+			await engine.drainOutbox();
+			assert.strictEqual(await engine.awaitStepHold(hold, 5_000), "discarded");
+			assert.strictEqual(said.mock.calls.length, 1, "its GM is told");
+			assert.isTrue(await engine.catchUp());
+			assert.isTrue(await engine.drainOutbox());
+			assert.strictEqual(room.state!.version, 2);
+			assert.strictEqual(await readAppliedVersion(), 2);
+			assert.sameDeepMembers(await (idb as any).league.getAll("players"), [
+				{ pid: 1, tid: 0, ptModifier: 1.25 },
+				{ pid: 2, tid: 0 },
+				{ pid: 3, tid: 9 },
+			]);
+			engine.stop();
+		});
+
+		test("another device took the step over and the room moved on: dropped, whoever is at it now", async () => {
+			const room = new Room();
+			await seedVersions(room, 1);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 1, tid: 0 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const engine = new SyncEngineV2(new V2Transport("A", room));
+			engine.start();
+			idb.cache.discardForRestore = () => {};
+			idb.cache.fill = (async () => {}) as any;
+			engine.stepClaimedElsewhere = () => true;
+			const hold = engine.beginStepHold("2027-5", 2);
+			await engine.onLocalChangeset(
+				changesetOf(tradePut(2, 7)),
+				"actions.onePick",
+			);
+			engine.stepHoldRan();
+			assert.strictEqual(await engine.awaitStepHold(hold, 5_000), "discarded");
+			assert.isTrue(await engine.catchUp());
+			engine.stop();
+		});
+
 		test("nothing from the room is applied under a held step", async () => {
 			const room = new Room();
 			await seedVersions(room, 1);
