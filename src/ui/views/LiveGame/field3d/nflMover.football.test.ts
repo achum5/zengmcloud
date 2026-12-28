@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { inOnePicture } from "../court3d/evaluate.ts";
+import { bodyPoint, inOnePicture } from "../court3d/evaluate.ts";
 import { setNet } from "../court3d/mover/men.ts";
 import { readNet, sumsSoon } from "../court3d/mover/net.ts";
-import type { Body } from "../court3d/poses.ts";
+import { type Body, skeleton } from "../court3d/poses.ts";
 import { compileField, type FieldTimeline, type Play } from "./director.ts";
 import { manAt, spotIn } from "./evaluate.ts";
 import { gridironBody, gridironState } from "./gridiron.ts";
+import { lockedUp, type OnField } from "./gridironContact.ts";
 import { nflAsWas, nflSelf, nflSelvesAhead } from "./nflMover.ts";
 import { simGames } from "./testGames.ts";
 
@@ -27,6 +28,14 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => setNet(undefined));
 
+// (All of it made that is, as it is with the men lining up for it.)
+const lineUp = (play: Play) => {
+	for (let t = play.snap - 4000; t < play.snap - 1000; t += 80) {
+		for (const bit of nflSelvesAhead(play, bodies, t, t === play.snap - 4000)) {
+			bit();
+		}
+	}
+};
 // Everybody on a play, thirty times a second: `f` told each man as he stands
 // and as he is by himself.
 const watch = (
@@ -38,9 +47,10 @@ const watch = (
 		t: number,
 	) => void,
 ) => {
+	lineUp(play);
 	for (let i = 0, t = play.snap - 1000; t < play.whistle; i++, t += 1000 / 30) {
 		if (i % 3 === 0) {
-			for (const bit of nflSelvesAhead(play, bodies, t, i === 0)) {
+			for (const bit of nflSelvesAhead(play, bodies, t)) {
 				bit();
 			}
 		}
@@ -61,7 +71,7 @@ const fromScrimmage = (tl: FieldTimeline) =>
 	tl.plays.filter((p) => p.kind === "run" || p.kind === "pass");
 
 describe("football's men moving by themselves", () => {
-	test("the men in the open nearly all of the time, those on the line never, each of them where the play has him", () => {
+	test("everybody on it nearly all of the time, the line and the quarterback too, each of them where the play has him", () => {
 		const share: Record<string, [number, number]> = {};
 		for (const play of fromScrimmage(timed).slice(0, 2)) {
 			const last = new Map<number, number[]>();
@@ -90,21 +100,88 @@ describe("football's men moving by themselves", () => {
 		}
 		assert.isAbove(share.CB![0] / share.CB![1], 0.6);
 		assert.isAbove(share.FS![0] / share.FS![1], 0.6);
-		for (const role of ["LT", "C", "RT", "QB"]) {
-			assert.strictEqual(share[role]![0], 0, role);
+		for (const role of ["LT", "C", "RT", "DT", "QB"]) {
+			assert.isAbove(share[role]![0] / share[role]![1], 0.6, role);
 		}
 	});
 
-	test("the ball in his hands, he is the play's own", () => {
-		for (const play of fromScrimmage(timed).slice(0, 2)) {
+	test("the ball in his hands, the arm he has it in is the play's own", () => {
+		let runs = 0;
+		for (const play of timed.plays
+			.filter((p) => p.kind === "run")
+			.slice(0, 5)) {
 			watch(play, (_, me, was, t) => {
-				const b = play.ball.findLast((x) => x.t0 <= t);
-				if (b?.kind === "held" && b.pid === me.pid && t > b.t0 + 100) {
-					assert.isBelow(me.moved?.w ?? 0, 1);
-					assert.isBelow(Math.hypot(me.x - was.x, me.y - was.y), 1);
+				const part = play.parts.find((p) => p.pid === me.pid)!;
+				// (All the while round then: his legs are many a second.)
+				const [ball, ...more] = new Set(
+					part.legs
+						.filter((x) => x.t0 < t + 200 && x.t1 > t - 200)
+						.map((x) => x.ball),
+				);
+				if (
+					!me.moved ||
+					more.length > 0 ||
+					(ball !== "carry" && ball !== "carryL")
+				) {
+					return;
 				}
+				runs += 1;
+				const arm = me.posed!.moved!.arm!;
+				assert.strictEqual(arm.hand, ball === "carry" ? "R" : "L");
+				assert.closeTo(arm.w, 1, 1e-6);
+				assert.isBelow(Math.hypot(me.x - was.x, me.y - was.y), 2);
 			});
 		}
+		assert.isAbove(runs, 0);
+	});
+
+	test("up against each other on the line, no helmet through another, hands on the man", () => {
+		let near = 0;
+		let through = 0;
+		let on = 0;
+		for (const play of fromScrimmage(timed).slice(0, 2)) {
+			lineUp(play);
+			for (let t = play.snap - 1000; t < play.whistle; t += 80) {
+				for (const bit of nflSelvesAhead(play, bodies, t)) {
+					bit();
+				}
+				const men = play.parts.flatMap((part) => {
+					const of = manAt(play, part, t);
+					const body = bodies.get(part.pid)!;
+					return of ? [{ of, body, st: nflSelf(play, of, body, t) }] : [];
+				}) as OnField[];
+				if (t < play.snap + 600) {
+					continue;
+				}
+				const heads = lockedUp(men).flatMap((m) =>
+					m.of.move === "engage" || m.of.move === "passSet"
+						? [
+								{
+									m,
+									at: bodyPoint(m.st, skeleton(m.body, m.st.posed).head),
+								},
+							]
+						: [],
+				);
+				for (const a of heads) {
+					on += (a.m.st.posed.holdOn?.R?.w ?? 0) > 0.5 ? 1 : 0;
+					for (const b of heads) {
+						if (a.m.st.team < b.m.st.team) {
+							const d = Math.hypot(
+								a.at.x - b.at.x,
+								a.at.y - b.at.y,
+								a.at.z - b.at.z,
+							);
+							near += d < 2 ? 1 : 0;
+							through += d < 0.9 ? 1 : 0;
+						}
+					}
+				}
+			}
+		}
+		assert.isAbove(near, 20);
+		assert.isAbove(on, 20);
+		assert.isBelow(through / near, 0.1);
 	});
 
 	test("today's live field knows nothing of it", () => {

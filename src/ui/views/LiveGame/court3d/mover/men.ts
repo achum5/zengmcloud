@@ -62,6 +62,9 @@ export type Game = {
 	hoopX?: number;
 	// Whether he is there to stop the other side (a field's).
 	guards?: (tr: Track) => boolean;
+	// How far ahead of the picture men are begun (ms), all of them on at one moment
+	// and more of them than ten, say: 1500, if nothing.
+	lead?: number;
 	// What a man has in his hands then: nothing (0), the ball on his dribble (1), in
 	// both (2) - up to 5, as his network was taught it.
 	hands?: (tl: CourtTimeline, tr: Track, t: number) => number;
@@ -1065,10 +1068,11 @@ const alive = (
 	tl: CourtTimeline,
 	pids: readonly number[],
 	t: number,
+	lead: number,
 ): Chain[] =>
 	pids
 		.flatMap((pid) => menIn(tl).get(pid) ?? [])
-		.filter((c) => endOf(c) > t && doneAt(c) < t + LEAD)
+		.filter((c) => endOf(c) > t && doneAt(c) < t + lead)
 		.sort((a, b) => doneAt(a) - doneAt(b));
 // (`busy`: bits to do before his.)
 const wanted = (
@@ -1089,8 +1093,9 @@ const wanted = (
 				SOON,
 				((before + TOLDS + stepsOf(net!)) / BITS_MOST) * STEP_MS + 2 * STEP_MS,
 			);
+	const lead = game.lead ?? LEAD;
 	const list = chainsOf(tl, pid);
-	// (The next moment he has none, within LEAD of now.)
+	// (The next moment he has none, within `lead` of now.)
 	const none = (from: number): number => {
 		let q = from;
 		for (const c of list) {
@@ -1100,7 +1105,7 @@ const wanted = (
 		}
 		return q;
 	};
-	for (let q = none(t + soon); q < t + LEAD; q = none(q + CHECK_MS)) {
+	for (let q = none(t + soon); q < t + lead; q = none(q + CHECK_MS)) {
 		const on = freeAt(game, tl, tr, q);
 		if (!on) {
 			continue;
@@ -1144,16 +1149,17 @@ export const moverAhead = (
 	if (!net) {
 		return [];
 	}
+	const lead = game.lead ?? LEAD;
 	// (Not there in time: let go of, and begun again further on.)
 	if (!cut) {
-		for (const c of alive(tl, pids, t)) {
+		for (const c of alive(tl, pids, t, lead)) {
 			if (c.st.t0 <= t && doneAt(c) < t + needs(c)) {
 				letGo(c);
 			}
 		}
 	}
-	const list = alive(tl, pids, t);
-	const till = t + LEAD;
+	const list = alive(tl, pids, t, lead);
+	const till = t + lead;
 	let all = list.reduce((n, c) => n + bitsTill(c, till), 0);
 	for (const pid of pids) {
 		const c = wanted(game, tl, pid, t, all, cut);

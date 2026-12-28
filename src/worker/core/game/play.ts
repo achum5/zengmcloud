@@ -1505,6 +1505,9 @@ const playDays = async (
 				},
 				conditions,
 			);
+		} else {
+			// (A claim is granted to a device that has all the room has.)
+			changeTracker.simReadsAfresh();
 		}
 		return granted;
 	};

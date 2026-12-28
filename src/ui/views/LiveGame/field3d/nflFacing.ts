@@ -293,7 +293,7 @@ const turnTo = (a: number, b: number): number =>
 	b - a - 2 * Math.PI * Math.round((b - a) / (2 * Math.PI));
 
 // (On his way somewhere, in nothing that has him face any one way.)
-const OWN = new Set<Move>([
+export const OWN: ReadonlySet<Move> = new Set<Move>([
 	"walk",
 	"jog",
 	"run",
@@ -310,7 +310,7 @@ const isOwn = (l: Leg | undefined): boolean =>
 const LEAST_MS = 1000;
 const THROUGH_MS = 200;
 // (When he goes so, from the snap to the end of it.)
-export const freeOf = (play: Play, part: Part): [number, number][] => {
+const freeOf = (play: Play, part: Part): [number, number][] => {
 	const { snap, whistle } = play;
 	// (Dropping back, he has the field to look at: see poses.ts.)
 	const from =

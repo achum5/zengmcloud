@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { assert, describe, test } from "vitest";
 import { evalPlayer, inOnePicture, selvesAhead, shownAt } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
@@ -79,6 +81,18 @@ const at = (x: number, y: number): Float64Array =>
 	Float64Array.from(STOOD.flatMap(([a, b, z]) => [a! + x, b! + y, z!]));
 
 describe("a man moving by himself", () => {
+	test("every network there is, football's too, is told what men are told now", () => {
+		const dir = "public/img/moves/";
+		const files = readdirSync(dir).filter((f: string) =>
+			/^mover.*\.bin$/.test(f),
+		);
+		assert.includeMembers(files, ["mover.bin", "moverFootball.bin"]);
+		for (const f of files) {
+			const net = readNet(new Uint8Array(gunzipSync(readFileSync(dir + f))));
+			assert.isAbove(net.steps, 0, f);
+		}
+	});
+
 	test("goes where he is told, out of the game's own man and back into him", () => {
 		const net = stood();
 		const n = framesIn(5000);

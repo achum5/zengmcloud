@@ -96,6 +96,11 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		new TextDecoder().decode(file.subarray(4, 4 + long)),
 	) as Head;
 	const { D, N, FF, H } = head;
+	// (Taught to be told what men are told now, no more and no less: read any
+	// other way he would be moved all wrong, and nothing would say so.)
+	if (head.parts[0]![0] !== D * NIN) {
+		throw new Error(`mover: told ${head.parts[0]![0] / D}, not ${NIN}`);
+	}
 	const e = new WebAssembly.Instance(code).exports as unknown as Sums;
 	const NOUT = Math.ceil((2 * NX) / 16) * 16;
 	e.size(D, H, FF, NIN, NOUT);
