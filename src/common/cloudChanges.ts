@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2342,
+		date: "2026-12-28",
+		text: "Dribbling in 3D games looks more like the NBA's. The ball comes up as high as real players bring it: low with a defender close, up by the chest with nobody near, where before it was the same low bounce every time. Behind the back, the hand now wraps around the hip with the ball. On a hesitation he stands up tall as he slows, then drops down and goes, and players with better hands sell it more.",
+	},
+	{
 		n: 2341,
 		date: "2026-12-28",
 		text: "Defenders in 3D games now react to a pass one by one, each at his own moment, the good ones sooner. Before, all five of them jumped into motion the instant the ball left the passer's hands.",

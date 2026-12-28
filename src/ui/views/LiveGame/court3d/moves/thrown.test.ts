@@ -76,3 +76,29 @@ test("none of it past where the next part of the game takes over", () => {
 	throwsHisWeight(tl, () => 0.8);
 	assert.strictEqual(thrown(tl).length, 0);
 });
+
+test("behind his back he is over to the ball's side, but sells it less", () => {
+	const most = (move: "front" | "back") => {
+		const tl = game([
+			dribble(0, "R"),
+			{
+				kind: "hold",
+				t0: 4000,
+				pid: 1,
+				style: "cross",
+				hand: "R",
+				move,
+				rate: 1000 / 600,
+			} as BallSeg,
+			dribble(4600, "L"),
+		]);
+		assert.strictEqual(
+			takenAcross(tl).filter((a) => a.back === true).length,
+			move === "back" ? 1 : 0,
+		);
+		throwsHisWeight(tl, () => 0.8);
+		return Math.max(0, ...thrown(tl).map((n) => Math.hypot(n.dx, n.dy)));
+	};
+	assert.isAbove(most("back"), 0.1);
+	assert.isBelow(most("back"), most("front") * 0.7);
+});
