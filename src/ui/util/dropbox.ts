@@ -96,15 +96,7 @@ class Buffer {
 	}
 
 	async flush() {
-		// (Not a Blob: Safari keeps the bytes of each one until its garbage
-		// collector comes by, in the end those of the whole file.)
-		const contents = new Uint8Array(this.bufferSize);
-		let position = 0;
-		for (const chunk of this.buffer) {
-			contents.set(chunk, position);
-			position += chunk.byteLength;
-		}
-		this.buffer = [];
+		const contents = new Blob(this.buffer);
 
 		if (this.sessionID === undefined) {
 			const response = await sendAgain(() =>
@@ -132,6 +124,7 @@ class Buffer {
 			});
 		}
 
+		this.buffer = [];
 		this.uploadedSize += this.bufferSize;
 		this.bufferSize = 0;
 	}
@@ -151,7 +144,7 @@ class Buffer {
 				const { result } = await this.dropbox.filesUploadSessionFinish({
 					cursor,
 					commit: { path, autorename: true },
-					contents: new Uint8Array(),
+					contents: new Blob(),
 				});
 
 				// Path might change because of autorename setting

@@ -54,7 +54,7 @@ class FakeDropbox {
 
 		const arg = JSON.parse(headers["Dropbox-API-Arg"]);
 		const finish = url.endsWith("/finish");
-		const bytes: Uint8Array = body;
+		const bytes = new Uint8Array(await body.arrayBuffer());
 		this.biggestRequest = Math.max(this.biggestRequest, bytes.length);
 
 		if (arg.cursor) {
