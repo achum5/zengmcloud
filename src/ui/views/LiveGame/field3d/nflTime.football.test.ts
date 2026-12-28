@@ -3,6 +3,7 @@ import { compileField, type FieldTimeline, type Play } from "./director.ts";
 import { momentAt } from "./evaluate.ts";
 import { dist, type Pt } from "./geometry.ts";
 import { gridironBody, gridironState } from "./gridiron.ts";
+import { lockedUp } from "./gridironContact.ts";
 import { simGames } from "./testGames.ts";
 
 // The same game twice: as today's live field stages it, and on the NFL's own
@@ -293,5 +294,102 @@ describe("a loose ball in the new 3D", () => {
 			),
 		);
 		assert.isAbove(dove.length, all.length / 2);
+	});
+});
+
+describe("brought down by a man who has hold of him", () => {
+	const held = () =>
+		timed.plays.flatMap((play) =>
+			play.parts.flatMap((p) => {
+				const on = p.legs.filter((l) => l.on !== undefined);
+				return on.length > 0 ? [{ play, p, on }] : [];
+			}),
+		);
+
+	test("most tackles, for as long as the NFL's - none of it on the live field", () => {
+		const falls = timed.plays.filter((play) =>
+			play.parts.some((p) =>
+				p.legs.some(
+					(l) =>
+						(l.move === "tackled" || l.move === "tackledBack") &&
+						Math.abs(l.t0 - play.whistle) < 1200,
+				),
+			),
+		);
+		const all = held();
+		assert.isAbove(new Set(all.map((h) => h.play)).size, falls.length * 0.75);
+		// (On him before the two of them go down.)
+		const secs = all.map(({ on }) => {
+			const goes = on.find((l) => l.move === "dive")!;
+			return (goes.t0 - on[0]!.t0) / 1000;
+		});
+		assert.isAbove(secs.filter((x) => x > 0.1).length, all.length * 0.5);
+		assert.isTrue(
+			plain.plays.every((play) =>
+				play.parts.every((p) => p.legs.every((l) => l.on === undefined)),
+			),
+		);
+	});
+
+	test("against him all the way down, and down when he is", () => {
+		for (const { play, p, on } of held()) {
+			const him = play.parts.find((q) => q.pid === on[0]!.on)!;
+			const fall = him.legs.findLast(
+				(l) => l.move === "tackled" || l.move === "tackledBack",
+			)!;
+			const goes = on.find((l) => l.move === "dive")!;
+			// (In at him as he goes, his arms round him as he gets there.)
+			if (goes === on[0]) {
+				assert.isBelow(
+					dist(goes.to, posAt(play, him.pid, goes.t1)),
+					3.2,
+					`${play.i}`,
+				);
+				continue;
+			}
+			assert.equal(goes.t0, fall.t0, `${play.i}`);
+			assert.equal(goes.t1, fall.t1, `${play.i}`);
+			for (let t = on[0]!.t0; t <= fall.t1; t += 50) {
+				assert.isBelow(
+					dist(posAt(play, p.pid, t), posAt(play, him.pid, t)),
+					3.2,
+					`${p.role} on ${play.i}`,
+				);
+			}
+		}
+	});
+
+	test("two of them on him, not in each other", () => {
+		for (const { play, p, on } of held()) {
+			for (const o of held()) {
+				if (o.play !== play || o.p === p || o.on[0]!.on !== on[0]!.on) {
+					continue;
+				}
+				const t = on.find((l) => l.move === "dive")!.t1;
+				assert.isAbove(
+					dist(posAt(play, p.pid, t), posAt(play, o.p.pid, t)),
+					1.5,
+					`on ${play.i}`,
+				);
+			}
+		}
+	});
+
+	test("his arms round him", () => {
+		const body = gridironBody(74, 225);
+		let round = 0;
+		const all = held();
+		for (const { on } of all) {
+			const goes = on.find((l) => l.move === "dive")!;
+			const men = momentAt(timed, goes.t1 - 60).players.map((of) => {
+				const st = gridironState(of, body);
+				return { of, st: { ...st, posed: st.posed! }, body };
+			});
+			const me = lockedUp(men).find(
+				(m) => m.of.on?.id === on[0]!.on && m.st.posed.holdOn,
+			);
+			round += me?.st.posed.holdOn?.R?.w === 1 ? 1 : 0;
+		}
+		assert.isAbove(round, all.length * 0.9);
 	});
 });

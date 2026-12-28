@@ -81,5 +81,14 @@ repo root:
    python looseBalls.py NFL_DIR /tmp/loose.json
    ```
 
+7. **Tackles beside the NFL's.** How long the men who bring him down are on
+   him before he goes, how he slows, which side of him they are:
+
+   ```
+   TACKLES_OUT=/tmp/tackles.json TACKLES_SEEDS=7,23 \
+     npx vitest run --project football tools/field3d-tape/tackles.football.test.ts
+   python tackles.py NFL_DIR /tmp/tackles.json
+   ```
+
 `PLAYS.md` takes the lines one at a time: their parts, how many ways each
 comes out today, and what is next.

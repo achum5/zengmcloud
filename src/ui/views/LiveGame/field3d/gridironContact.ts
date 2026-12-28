@@ -86,6 +86,110 @@ const own = (st: PlayerState, p: Pt3): V3 => {
 	return v3(dx * c + dy * s, dx * s - dy * c, p.z - st.z);
 };
 
+// HOLD OF HIM, bringing him down (see wrapUp.ts): both arms round him at the
+// waist - round either side of him as he stands, and over him and under him
+// as the two of them go down - from wherever his shoulders are this instant to
+// wherever that man's waist is: a hand past the far side of him each way, his
+// forearms on him.
+const ROUND = {
+	// So far up from his hips to his chest; out to each side of the middle of
+	// him; and so far past the middle of him, his hands closing on each other
+	// behind him by so much.
+	up: 0.12,
+	out: 0.7,
+	past: 0.42,
+	close: 0.3,
+	// (From this far off, shoulders to waist, feet: all the way there by the
+	// second.)
+	reach: [3.4, 2.4] as readonly [number, number],
+	// (A hand no lower than this over the turf, feet.)
+	turf: 0.22,
+};
+const armsRound = (me: OnField, men: readonly OnField[]): Posed | undefined => {
+	const { id, w } = me.of.on!;
+	const him = men.find((o) => o.of.id === id);
+	if (!him) {
+		return undefined;
+	}
+	const mine = skeleton(me.body, me.st.posed);
+	const his = skeleton(him.body, him.st.posed);
+	const hips = bodyPoint(him.st, his.pelvis);
+	const chest = bodyPoint(him.st, his.chest);
+	const from = bodyPoint(me.st, mine.chest);
+	const at3 = (u: number): Pt3 => ({
+		x: hips.x + (chest.x - hips.x) * u,
+		y: hips.y + (chest.y - hips.y) * u,
+		z: hips.z + (chest.z - hips.z) * u,
+	});
+	const waist = at3(ROUND.up);
+	const dir = (x: number, y: number, z: number): Pt3 => {
+		const l = Math.hypot(x, y, z) || 1;
+		return { x: x / l, y: y / l, z: z / l };
+	};
+	// (Up him; in at him, square to that; and across, to my left.)
+	const up = dir(chest.x - hips.x, chest.y - hips.y, chest.z - hips.z);
+	const gone = {
+		x: waist.x - from.x,
+		y: waist.y - from.y,
+		z: waist.z - from.z,
+	};
+	const far = Math.hypot(gone.x, gone.y, gone.z);
+	const along = gone.x * up.x + gone.y * up.y + gone.z * up.z;
+	const into = dir(
+		gone.x - up.x * along,
+		gone.y - up.y * along,
+		gone.z - up.z * along,
+	);
+	const left = {
+		x: up.y * into.z - up.z * into.y,
+		y: up.z * into.x - up.x * into.z,
+		z: up.x * into.y - up.y * into.x,
+	};
+	const held = w * ease(...ROUND.reach, far);
+	if (held <= 0) {
+		return undefined;
+	}
+	const wide = ROUND.out * (him.body.depth / 0.62) ** 0.5;
+	const way = (x: number, y: number, z: number): V3 => {
+		const o = own(me.st, { x: me.st.x + x, y: me.st.y + y, z: me.st.z + z });
+		return unit(o.f, o.s, o.u);
+	};
+	const hand = (side: 1 | -1): HandOn => {
+		const at = own(me.st, {
+			x: waist.x + left.x * wide * side + into.x * ROUND.past,
+			y: waist.y + left.y * wide * side + into.y * ROUND.past,
+			z: Math.max(
+				ROUND.turf,
+				waist.z + left.z * wide * side + into.z * ROUND.past,
+			),
+		});
+		const close = -side * ROUND.close * 3;
+		return {
+			at,
+			fingers: way(
+				into.x + left.x * close,
+				into.y + left.y * close,
+				into.z + left.z * close,
+			),
+			palm: way(
+				-left.x * side - into.x * 0.3,
+				-left.y * side - into.y * 0.3,
+				-left.z * side - into.z * 0.3,
+			),
+			elbow: way(
+				left.x * side * 0.9 - up.x * 0.35,
+				left.y * side * 0.9 - up.y * 0.35,
+				left.z * side * 0.9 - up.z * 0.35,
+			),
+			w: held,
+		};
+	};
+	return {
+		...me.st.posed,
+		holdOn: { lean: 0, knee: 0, nod: 0, R: hand(-1), L: hand(1) },
+	};
+};
+
 export const lockedUp = (men: readonly OnField[]): OnField[] => {
 	const out = men.map((m) => ({ ...m }));
 	// (And how much each pair is on its feet, both of them.)
@@ -135,6 +239,11 @@ export const lockedUp = (men: readonly OnField[]): OnField[] => {
 	// Their hands, on each other as they are now.
 	const stood = [...out];
 	for (const [i, me] of stood.entries()) {
+		const round = me.of.on && armsRound(me, stood);
+		if (round) {
+			out[i] = { ...me, st: { ...me.st, posed: round } };
+			continue;
+		}
 		const hands = at(me.of, INTO);
 		if (hands <= 0) {
 			continue;

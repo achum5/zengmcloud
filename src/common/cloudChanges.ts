@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2339,
+		n: 2340,
 		date: "2026-12-28",
 		text: "Open threes in 3D games come about the way they do in the NBA: the shooter gets to his spot early, his defender is off helping in the paint, and runs out at him as the pass comes. Better shooters are left alone less, and weaker defenders get caught farther away. Shots and results are the same as before.",
+	},
+	{
+		n: 2339,
+		date: "2026-12-28",
+		text: "Ball handlers in 3D games attack more like NBA players do. They change direction and go at the basket at full speed more often, turn the corner harder off a screen, and wait up top until it's time to go instead of creeping in toward the hoop.",
 	},
 	{
 		n: 2338,

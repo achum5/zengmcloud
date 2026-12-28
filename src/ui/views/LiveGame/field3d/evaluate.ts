@@ -1627,6 +1627,55 @@ const blockSteps = (
 	return [foot(0.75), foot(0.25)];
 };
 
+// HOLD OF A MAN (see Leg.on): his arms on their way round him from so long
+// before he is on him, all of the way there so long after, and off him again
+// over so long once he lets him go (ms).
+const HOLD_FROM_MS = 160;
+const HOLD_BY_MS = 80;
+const HOLD_OFF_MS = 350;
+const holdOf = (
+	legs: Leg[],
+	k: number,
+	now: number,
+): { id: number; w: number } | undefined => {
+	let j = k;
+	while (j < legs.length && legs[j]!.on === undefined) {
+		if (legs[j]!.t1 > now + HOLD_FROM_MS) {
+			j = legs.length;
+			break;
+		}
+		j++;
+	}
+	if (j >= legs.length) {
+		// (Or just let go of.)
+		j = k;
+		while (j > 0 && legs[j]!.on === undefined) {
+			if (legs[j]!.t0 < now - HOLD_OFF_MS) {
+				return undefined;
+			}
+			j--;
+		}
+	}
+	const id = legs[j]!.on;
+	if (id === undefined) {
+		return undefined;
+	}
+	let a = j;
+	while (a > 0 && legs[a - 1]!.on === id) {
+		a--;
+	}
+	let b = j;
+	while (b + 1 < legs.length && legs[b + 1]!.on === id) {
+		b++;
+	}
+	const w = Math.min(
+		(now - legs[a]!.t0 + HOLD_FROM_MS) / (HOLD_FROM_MS + HOLD_BY_MS),
+		1 - (now - legs[b]!.t1) / HOLD_OFF_MS,
+		1,
+	);
+	return w > 0 ? { id, w: w * w * (3 - 2 * w) } : undefined;
+};
+
 // Where one man is at t and what he is doing.
 const stateOf = (
 	part: { pid: number; team: Side; legs: Leg[] },
@@ -1921,6 +1970,7 @@ const stateOf = (
 					w: blocks,
 				}
 			: undefined;
+	const on = play.nfl ? holdOf(legs, k, t) : undefined;
 	// (Short steps, if he is striding - or just was.)
 	const short =
 		Math.min(stride.len[0], stride.len[1]) < LEN_FULL &&
@@ -1941,6 +1991,7 @@ const stateOf = (
 		...(lock ? { lock } : {}),
 		...(under ? { legs: under } : {}),
 		...(steps ? { steps } : {}),
+		...(on ? { on } : {}),
 		...(from ? { from } : {}),
 		...(l.ball ? { ball: l.ball } : {}),
 		...(l.arms ? { arms: { move: l.arms, phase: armsPhaseOf(l, t) } } : {}),

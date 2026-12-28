@@ -41,7 +41,7 @@ export const GO_ON_W = 45;
 // His draw is from this share of NBA men up, by who he is (goOnWho): the
 // defense is told the most; a mate off the ball less, and he turned about as
 // often as NBA mates with less off him. The man with it has the whole of their
-// draw: held from 0.2 up (and by a screen as far as 0.9 of them, GO_ON_HARD),
+// draw: held from 0.2 up (and by a screen as far as GO_ON_HARD of them),
 // once he had had it a second he pushed over 12 ft/s/s 17.8% of the time, NBA
 // men 14.9; so, 16.0.
 const GO_ON_FROM = [0.2, 0.2, 0.7, 0];
@@ -68,10 +68,13 @@ export const GO_ON_BALL_DUE = 8;
 // where it has him go at each look, and at his hardest as at this draw of
 // theirs. Let round all the way at once, as hard as any of them ever did, he
 // was off going on by 2.05 ft at the 90th percentile by a screen and 3.1 at
-// the 99th; so, 1.90 and 2.8, NBA men 1.89 and 2.7, and as quick into it.)
+// the 99th, NBA men by 1.89 and 2.7. At .7 he came up short of what each look
+// asked - .5 ft of 4.2 with 0.3 s to go - and set off again from there, behind
+// NBA men all the way in: over 10 ft/s as it was set 40 times in 100, NBA men
+// 54; at .85, 46, and turning as hard as they do 9 times in 10.)
 export const GO_ON_MORE = 0.15;
 export const GO_ON_ROUND = 0.5;
-export const GO_ON_HARD = 0.7;
+export const GO_ON_HARD = 0.85;
 // And where he is due, at his shot or at a catch, he is kept where he can
 // still turn to it from the way he is going, at this at the hardest, ft/s/s,
 // and so hard. (Jumpers he was to stop for at 18, and the rest had no such

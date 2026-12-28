@@ -136,7 +136,9 @@ const TOUCH = new Set<Move>([
 ]);
 
 export const touching = (l: Leg) =>
-	TOUCH.has(l.move) || (l.arms !== undefined && TOUCH.has(l.arms));
+	l.on !== undefined ||
+	TOUCH.has(l.move) ||
+	(l.arms !== undefined && TOUCH.has(l.arms));
 
 export const keepApart = (play: Play): Map<number, Sep[]> => {
 	const men = [
@@ -311,6 +313,17 @@ export const keepApart = (play: Play): Map<number, Sep[]> => {
 		}
 		return out;
 	});
+	// (Nor a man somebody has hold of, bringing him down.)
+	for (const man of men) {
+		for (const l of man.legs) {
+			const i = l.on === undefined ? undefined : index.get(l.on);
+			if (i !== undefined) {
+				const lo = Math.max(0, Math.floor((l.t0 - HIT_MS - t0) / SEP_MS));
+				const hi = Math.min(n - 1, Math.ceil((l.t1 - t0) / SEP_MS));
+				struck[i]!.fill(1, lo, hi + 1);
+			}
+		}
+	}
 	let holder: number | undefined;
 	for (const s of play.ball) {
 		if (s.kind === "held") {
