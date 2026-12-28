@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2345,
+		date: "2026-12-28",
+		text: "Ball handlers in 3D games carry their bodies like NBA players do. With a defender close, or going at the basket, they get down low with the chest out over the ball. Bringing it up alone they run up tall. Before, they were in the same half crouch all game.",
+	},
+	{
 		n: 2344,
 		date: "2026-12-28",
 		text: "A number that is only pre-retired now looks like any other number on the player's page. The gold border is only for numbers that are really retired.",
