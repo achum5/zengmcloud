@@ -129,6 +129,7 @@ import {
 import { last } from "../../../common/utils.ts";
 import {
 	runAfterActionHook,
+	beforeSim,
 	beginSingleGameSim,
 	resetSingleGameSims,
 } from "../sync/afterActionHook.ts";
@@ -143,6 +144,7 @@ import {
 	slicePlayed,
 	type SimDayRejection,
 } from "../sync/simDayFence.ts";
+import { ROSTER_SIZES } from "../sync/actionLabels.ts";
 import { syncDebugLog } from "../sync/debugLog.ts";
 import { settleBeforeGames } from "../sync/faBoard.ts";
 import { getSyncEngine } from "../sync/engineHolder.ts";
@@ -2040,7 +2042,9 @@ const playDays = async (
 					await idb.cache.flushIfHeavy();
 
 					if (g.get("phase") !== PHASE.PLAYOFFS) {
-						await team.checkRosterSizes("other");
+						await team.checkRosterSizes("other", {
+							only: slice && (await teamsPlaying(slice)),
+						});
 					}
 
 					await cbPlayGames();
@@ -2133,6 +2137,33 @@ export const closeDay = async (conditions: Conditions) => {
 	}
 };
 
+// The pro teams in these games.
+const teamsPlaying = async (gids: readonly number[]) =>
+	(await season.getSchedule())
+		.filter(({ gid }) => gids.includes(gid))
+		.flatMap(({ homeTid, awayTid }) => [homeTid, awayTid]);
+
+// THE ROSTERS OF THE TEAMS IN A GAME, within the limits before it is played:
+// theirs only, as the rest of the day's teams may be playing on a league mate's
+// device at this moment. And as a change of its own (beforeSim). Every device
+// used to cut and fill every computer team's as a part of the game it played,
+// so two that let the same player go at the same moment were two moves of him,
+// and the game of whoever was second was taken back with it - one he had just
+// watched. A whole day's are the day's: only one of those can be played.
+const fixRosterSizes = async (slice: readonly number[]) => {
+	await beforeSim(["main", ROSTER_SIZES], async () => {
+		// (A GM's too, where the game no longer waits for him. If it does, the
+		// sim itself says so.)
+		await team.checkRosterSizes("user", { sort: false });
+		if (g.get("phase") !== PHASE.PLAYOFFS) {
+			await team.checkRosterSizes("other", {
+				only: await teamsPlaying(slice),
+				sort: false,
+			});
+		}
+	});
+};
+
 const runPlay = async (
 	numDays: number,
 	conditions: Conditions,
@@ -2141,6 +2172,10 @@ const runPlay = async (
 	dayStep: DayStep,
 ): Promise<boolean> => {
 	const slice = sliceOf(gidOneGame, dayStep);
+	if (slice !== undefined && !lock.get("newPhase") && !sim.isActive()) {
+		await fixRosterSizes(slice);
+	}
+
 	// A single-game sim (gidOneGame set: a live sim or "Sim one game") must
 	// never push a phone notification - only a full day/week/month sim does.
 	// Flag the whole window up front (before any game is written or the live

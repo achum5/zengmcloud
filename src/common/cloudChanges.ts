@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2387,
+		date: "2026-12-28",
+		text: "Shared leagues: two games played on two devices at the same moment both get their big games under Statistical Feats. One of the two could be missing.",
+	},
+	{
+		n: 2386,
+		date: "2026-12-28",
+		text: "Shared leagues: a game you watched or simmed isn't taken back any more because a computer team released or signed a player at that moment who had just gone somewhere else.",
+	},
+	{
 		n: 2385,
 		date: "2026-12-28",
 		text: "Shared leagues: a phone or computer that was away for so long that the changes it missed aren't kept online any more gets the whole league again by itself, from a league mate's device. It used to be stuck trying.",

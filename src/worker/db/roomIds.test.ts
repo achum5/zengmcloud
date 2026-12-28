@@ -1,6 +1,6 @@
 import { afterEach, assert, test } from "vitest";
 import { setRoomClockOffset } from "../../common/roomClock.ts";
-import { roomEventId } from "./roomEventId.ts";
+import { roomPid, roomTimeId } from "./roomIds.ts";
 
 afterEach(() => {
 	setRoomClockOffset(0);
@@ -9,7 +9,7 @@ afterEach(() => {
 test("ids only go up on a device, and stay exact numbers", () => {
 	let last = 12_345;
 	for (let i = 0; i < 2000; i++) {
-		const id = roomEventId(last);
+		const id = roomTimeId(last);
 		assert.isAbove(id, last);
 		assert.isTrue(Number.isSafeInteger(id));
 		last = id;
@@ -26,7 +26,7 @@ test("devices that had the same last event don't pick the same next one", () => 
 		for (let device = 0; device < 60; device++) {
 			let last = 500;
 			for (let i = 0; i < 3; i++) {
-				last = roomEventId(last);
+				last = roomTimeId(last);
 				ids.add(last);
 			}
 		}
@@ -36,8 +36,30 @@ test("devices that had the same last event don't pick the same next one", () => 
 });
 
 test("a last event from a clock ahead of this one is still passed", () => {
-	const last = roomEventId(0);
+	const last = roomTimeId(0);
 	setRoomClockOffset(-60_000);
-	const id = roomEventId(last);
+	const id = roomTimeId(last);
 	assert.isAbove(id, last);
+});
+
+test("players added on two devices at the same moment don't get the same number", () => {
+	let clashes = 0;
+	for (let i = 0; i < 300; i++) {
+		const last = 5000 + i * 20_000;
+		// (As two devices would: neither has given the last one.)
+		const mine = roomPid(last, false);
+		roomPid(1, false);
+		const theirs = roomPid(last, false);
+		clashes += mine === theirs ? 1 : 0;
+	}
+	assert.isBelow(clashes, 5);
+});
+
+test("players added in a row count on, and so do a day's", () => {
+	const first = roomPid(5000, false);
+	assert.isAbove(first, 7000);
+	assert.isBelow(first, 17_002);
+	assert.strictEqual(roomPid(first, false), first + 1);
+	assert.strictEqual(roomPid(first + 1, false), first + 2);
+	assert.strictEqual(roomPid(900, true), 901);
 });

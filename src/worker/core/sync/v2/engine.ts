@@ -85,6 +85,7 @@ import { REWIND_ACTION } from "../../../../common/leagueServer.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
 import type { MpCatchUp, MpCatchUpBeat } from "../../../../common/types.ts";
 import {
+	isRosterSizesLabel,
 	isSingleGameSimLabel,
 	isTimelineAdvanceLabel,
 } from "../actionLabels.ts";
@@ -3526,7 +3527,7 @@ export class SyncEngineV2 {
 		await this.removePending(entry.id);
 		await this.takeNotifications(entry.id);
 		this.simTakenBack(entry);
-		if (move.more) {
+		if (move.more || isRosterSizesLabel(entry.action)) {
 			return;
 		}
 		this.sayTurnedDown(changeIdOf(entry.id), text);

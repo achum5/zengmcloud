@@ -13,6 +13,7 @@ import {
 } from "./afterActionHook.ts";
 import { beginQueueing } from "./editTurns.ts";
 import {
+	isRosterSizesLabel,
 	isSingleGameSimLabel,
 	isTimelineAdvanceLabel,
 } from "./actionLabels.ts";
@@ -309,8 +310,11 @@ export const afterAction = async (
 			// rebase that day onto a world it no longer matches, instead of
 			// discarding it as the stale advance it is.
 			const advance = changeTracker.advanceLabel();
-			const publishLabel =
-				isSingleGameSimActive() && !isSingleGameSimLabel(label)
+			// (Not the rosters put right for the next game while the last one's
+			// window is still open: its own drain took all of that one.)
+			const publishLabel = isRosterSizesLabel(label)
+				? label
+				: isSingleGameSimActive() && !isSingleGameSimLabel(label)
 					? "playMenu.simGame"
 					: advance !== undefined && !isTimelineAdvanceLabel(label)
 						? advance
@@ -338,7 +342,7 @@ export const afterAction = async (
 				if (typeof result === "object") {
 					if (options?.onTurnedDown) {
 						options.onTurnedDown(result.turnedDown);
-					} else {
+					} else if (!isRosterSizesLabel(label)) {
 						// (A sim's: whoever asked for it isn't waiting for an answer.)
 						logEvent({
 							type: "error",

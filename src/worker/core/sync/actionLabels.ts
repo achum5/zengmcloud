@@ -170,6 +170,13 @@ export const SINGLE_GAME_SIM_LABELS: ReadonlySet<string> = new Set([
 export const isSingleGameSimLabel = (label: string): boolean =>
 	SINGLE_GAME_SIM_LABELS.has(label);
 
+// What the game puts right by itself before one is played: a computer team over
+// or under the roster limits (game/play.ts). A change of its own, never the
+// game's. Nobody asked for it, so nobody is told if it is taken back.
+export const ROSTER_SIZES = "rosterSizes";
+export const isRosterSizesLabel = (label: string): boolean =>
+	label === `main.${ROSTER_SIZES}`;
+
 // Same question asked of a changeset's action label ("playMenu.sim",
 // "main.proposeTrade", ...) - the form the sync engines see. A timeline
 // advance authored on state the room has since moved past must be DISCARDED,
