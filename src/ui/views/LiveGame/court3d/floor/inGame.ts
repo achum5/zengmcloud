@@ -176,7 +176,6 @@ import {
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
 import { stage } from "./coach.ts";
 import { pickRun } from "../runFives.ts";
-import { readAt } from "../runOut.ts";
 import { type Lane, laneOn, type LanePass } from "./ownLane.ts";
 import {
 	type Backer,
@@ -1621,30 +1620,6 @@ const offForOtherEnd = (
 	}
 	return Infinity;
 };
-// (But not before he turns back out from the rim, faster than a stroll, when NBA
-// men did - `way` his way on the glass, `last` its end: whoever has it by
-// then, he finishes his run and stands his ground for the board. Half of the
-// shooter's men coming in on a drive were turned round at full pace as the ball
-// got to the rim, and one in three of theirs 8 to 15 ft out was off up the floor
-// as it did, nobody's yet: 29 of 100 of those within 8 ft of it 0.6 s on, where
-// NBA men from there were 45.)
-const TURNED_OUT = 3;
-const inTill = (
-	way: (t: number) => Pt,
-	from: number,
-	last: number,
-	rim: Pt,
-): number => {
-	const out = (t: number) => {
-		const q = way(t);
-		return Math.hypot(q.x - rim.x, q.y - rim.y);
-	};
-	let t = from;
-	while (t < last && (out(t + STEP) - out(t)) / (STEP / 1000) < TURNED_OUT) {
-		t += STEP;
-	}
-	return t;
-};
 // A MAN AHEAD OF WHERE THE DIRECTOR HAS HIM as he sets off up the floor (the
 // floor had him farther up it as it was won) runs from there: his run as the
 // director has it, from as far on in it as he is (up to LEAD_MOST ms) - not
@@ -1828,10 +1803,7 @@ const FOLLOW_TURNS = 10;
 // going 4 ft/s and more out of there or across as it goes up, six are on their way
 // back up the floor. By where each was as it left the hand only, ours were four -
 // the rest still running out to a spot by the sideline, and pulled up there.)
-const GLASS_SOON = [
-	(globalThis as any).__soon?.[0] ?? 20,
-	(globalThis as any).__soon?.[1] ?? 6,
-] as const;
+const GLASS_SOON = [12, 6] as const;
 const FOLLOW_AHEAD: number[] = (() => {
 	const w = FOLLOW_W;
 	const out: number[] = [];
@@ -4444,36 +4416,13 @@ const COMES_RUN = 14.5;
 const GOING_OVER = 4;
 // (How long it is before he has seen the ball is theirs, ms.)
 const BACK_READ = 250;
-// (One not in it on the glass is off before it is had, having seen whose it
-// will be: this long before, ms, this far out from the rim, ft, and on -
-// eased in from the nearer.)
-const BACK_SOONER = 400;
-const SOONER_FROM = [15, 25] as const;
-// WHEN EACH OF THE OTHER SIDE IS OFF UP THE FLOOR as a shot of theirs comes
-// off: NBA men from the lane as it is had, or later; the farther out he is, the
-// sooner - from 20-25 ft half of them 0.7 s before, from 25-30 ft 1.8 s. Ours
-// all went as it was had, and the first of them were 8 ft behind NBA men all
-// the way. [how far from the rim he is: OFF_OUT][percentile: OFF_OF], ms before
-// it is had. (81 games, 18,632 men off a board, from the last time he is going
-// up it under 3 ft/s, less the 400 ms ours take to be.)
-const OFF_OUT = [7.5, 12.5, 17.5, 22.5, 27.5] as const;
-const OFF_OF = [0.1, 0.25, 0.5, 0.75] as const;
-const OFF_BEFORE = [
-	[1400, 1000, 600, 200],
-	[1600, 1100, 600, 200],
-	[2100, 1200, 500, 0],
-	[2400, 2100, 1100, 200],
-	[2400, 2400, 2100, 900],
-] as const;
-// OFF A BASKET each of the three with no part in taking it out goes from about
-// as it is through: this long after, ms, the first of them to the last - at an
-// NBA man's own easy start (see laneOn), not stood till somebody has it. The
+// OFF A BASKET each of the three with no part in taking it out goes on from the
+// way he is on by then (see glassGoes.ts), not stood till somebody has it. The
 // man who throws it in goes as he steps into the throw (MADE_THREW before it is
 // gone, at MADE_PUSH ft/s half a second later), the man it is to on his way up
 // again as it comes to him (MADE_HAS).
 // It is up there as late as this, ms, and he is out in his lane by this much
 // of the way up it.
-const MADE_OFF = [-200, -50, 100, 250, 500] as const;
 const MADE_THREW = 150;
 const MADE_HAS = 350;
 const MADE_PUSH = 7;
@@ -5165,7 +5114,11 @@ export const spliceFloor = (
 	const hadBy = ((): GlassShot["had"] => {
 		const had = tl.ball.find((b) => b.kind === "hold" && b.t0 > (shotA ?? R));
 		return had?.kind === "hold"
-			? { t: had.t0, ours: tl.tracks.get(had.pid)?.team === win.team }
+			? {
+					t: had.t0,
+					ours: tl.tracks.get(had.pid)?.team === win.team,
+					pid: had.pid,
+				}
 			: undefined;
 	})();
 	// (All ten at a time before it goes up, and each one's own man as it does.)
@@ -6163,17 +6116,15 @@ export const spliceFloor = (
 						: flying
 							? Math.max(glassTill, R + FLY_BY_TILL)
 							: glassTill;
-				// (The shooter's men on it till it is had: their way has them turn and
-				// go back when NBA men did, and as fast. Let go of as they did, the
-				// ones leaving soonest went on slower than that - the director's way
-				// back is for a ball that is theirs already.)
-				const goes = Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt));
-				const off =
-					tr.team === win.team
-						? Math.max(last, goes)
-						: inTill(there, goes, last, rim);
-				const till = Math.min(last, off);
-				const G = there(till);
+				// (On it till it is had: their way has them turn and go when NBA men
+				// did, and as fast. Let go of as they did, the ones leaving soonest
+				// went on slower than that - the director's way up the floor is for a
+				// ball that is theirs already.)
+				const off = Math.max(
+					last,
+					Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt)),
+				);
+				let till = Math.min(last, off);
 				// (The next thing the director has him doing - the ball his, or
 				// something about it: on the glass if there is time after it to be
 				// there for that, back there no slower than he has to be.)
@@ -6193,30 +6144,42 @@ export const spliceFloor = (
 						next = Math.min(next, a.t0);
 					}
 				}
-				dirTo(till);
-				let ms = Math.min(
-					SETTLE_MOST,
-					Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
-				);
+				// (Off it no sooner than he has to be, to be there for that at a run: one
+				// a pass was coming to a second after it was had was where the director had
+				// him from the shot on. Not THE BOARD's man, his way there is below.)
+				const farAt = (t: number, from: Pt): number => {
+					dirTo(t);
+					return Math.hypot(from.x - dirX, from.y - dirY);
+				};
+				const goes =
+					off <= till + SETTLE_MOST && next >= Math.max(off, till + 1);
 				let busy = false;
-				if (off <= till + SETTLE_MOST && next >= Math.max(off, till + 1)) {
-					ms = Math.min(Math.max(1, off - till), ms);
-				} else if (next - till < ms) {
-					ms = next - till;
-					dirTo(Math.max(next, till));
-					busy =
-						ms <
-						Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_RUN);
+				if (!goes && next < Infinity) {
+					const late = (t: number) =>
+						next - t <
+						Math.max(SETTLE, farAt(Math.max(next, t), there(t)) * SETTLE_RUN);
+					while (till > R && pid !== board?.r && late(till)) {
+						till = Math.max(R, till - STEP);
+					}
+					busy = late(till);
 				}
+				const G = there(till);
+				const ms = Math.max(
+					1,
+					Math.min(
+						SETTLE_MOST,
+						(goes ? off : next) - till,
+						Math.max(SETTLE, farAt(till, G) * SETTLE_FT),
+					),
+				);
 				// (For the man on him, off to where the director has him no quicker
 				// than he runs. spotAt is there as soon as he is let go, 20 ft up
 				// the floor, and he after it: his man, sent to a spot beside that,
 				// left him under the rim as the ball got to it: near the rim as it did,
-				// within 2.5 ft of him 28% of the time, not the 41% glassPair.ts has
+				// within 2.5 ft of him 28% of the time, not the 41% NBA men are
 				// from where they were.)
 				const offFrom = busy ? R : till;
-				const offOver =
-					Math.max(1, Math.hypot(G.x - dirX, G.y - dirY)) * SETTLE_RUN;
+				const offOver = Math.max(1, farAt(till, G)) * SETTLE_RUN;
 				manAt = (t: number): Pt => {
 					const q = there(t);
 					if (t <= offFrom) {
@@ -6541,13 +6504,8 @@ export const spliceFloor = (
 						: pid === basket.to
 							? basket.caught - MADE_HAS
 							: Math.max(
-									R,
-									shotA! +
-										readAt(
-											MADE_OFF,
-											(i) => i / (MADE_OFF.length - 1),
-											hash01(pid * 71 + 29, Math.round(R)),
-										),
+									shotA!,
+									glassEnd > -Infinity ? (holdTill ?? R) : R,
 									downOf(pid === win.shooter ? upOf(tr) : undefined),
 								)
 				: after?.turn.quick !== undefined &&
@@ -6569,54 +6527,17 @@ export const spliceFloor = (
 								: Math.min(inHandsTill(tl.ball, pid, has), has + WITH_LATEST),
 						)
 					: Infinity;
-			let first = basket === undefined;
 			for (const t of basket ? [] : throws) {
 				if (t > runs && t <= runs + OUTLET_MS) {
 					runs = t;
-					first = false;
 				}
-			}
-			// (Off before it is had: see OFF_BEFORE. Not the man it is thrown to
-			// first: he goes as it is had, or he is too far off for it.)
-			if (gets !== undefined && gets <= runs + OUTLET_MS) {
-				first = false;
-			}
-			if (first && runs < Infinity && !mine && pid !== board?.r) {
-				const u = hash01(pid * 71 + 29, Math.round(R));
-				const D = Math.hypot(p.x - rim.x, p.y - rim.y);
-				runs = Math.max(
-					R,
-					runs -
-						readAt(
-							OFF_BEFORE.map((row) => readAt(row, (i) => OFF_OF[i]!, u)),
-							(i) => OFF_OUT[i]!,
-							D,
-						),
-				);
 			}
 			// (Off back down the floor: from as he is, off the glass if he went to
 			// it - and no later than he has seen the ball is theirs.)
 			const back = backFor(
 				tr,
 				Math.max(
-					glassEnd > -Infinity
-						? Math.max(
-								R,
-								(holdTill ?? glassEnd) -
-									BACK_SOONER *
-										ease(
-											Math.min(
-												1,
-												Math.max(
-													0,
-													(Math.hypot(p.x - rim.x, p.y - rim.y) -
-														SOONER_FROM[0]) /
-														(SOONER_FROM[1] - SOONER_FROM[0]),
-												),
-											),
-										),
-							)
-						: -Infinity,
+					glassEnd > -Infinity ? Math.max(R, holdTill ?? glassEnd) : -Infinity,
 					Math.min(
 						glassEnd > -Infinity
 							? -Infinity
@@ -9305,7 +9226,7 @@ export const withFloor = (
 		const e = w.res === undefined ? undefined : events[w.res];
 		return e ? finishOf(e, gid, "male") : undefined;
 	};
-	// (How good a rebounder each is, for the glass - see glass.ts.)
+	// (How good a rebounder each is, for the glass - see glassGoes.ts.)
 	const rebOf = (pid: number, key: RatingKey) =>
 		key === "reb" ? levelOf(rated.get(pid), ["reb"]) : undefined;
 	// (Each next to the four of his own on the floor.)

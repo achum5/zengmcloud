@@ -78,7 +78,7 @@ describe("3D game: after a shot, as NBA men went", () => {
 		]) {
 			const men = five(v);
 			const kept: number[] = [];
-			for (const way of ways(men, 1, shot({ t: 2000, ours: false }))) {
+			for (const way of ways(men, 1, shot({ t: 2000, ours: false, pid: 13 }))) {
 				assert.deepEqual(way(0), men[1]!.p);
 				const q = way(10);
 				assert.closeTo((q.x - men[1]!.p.x) / 0.01, v.x, 0.5);
@@ -95,8 +95,8 @@ describe("3D game: after a shot, as NBA men went", () => {
 
 	test("at a man's pace the whole way, on the floor, in one go", () => {
 		for (const s of [
-			shot({ t: 1900, ours: true }),
-			shot({ t: 2600, ours: false }),
+			shot({ t: 1900, ours: true, pid: 3 }),
+			shot({ t: 2600, ours: false, pid: 13 }),
 			shot(undefined, true),
 		]) {
 			for (const m of five({ x: -out * 14, y: 6 })) {
@@ -121,7 +121,7 @@ describe("3D game: after a shot, as NBA men went", () => {
 
 	test("theirs collapse on the rim; the shooter's far men go back once it is theirs, and stay for one that is not", () => {
 		const men = five();
-		const s = shot({ t: 2000, ours: false });
+		const s = shot({ t: 2000, ours: false, pid: 13 });
 		// (On their men in the corners and by the rim, half a second after it gets
 		// there: nearer in than they stood.)
 		for (const pid of [12, 13, 14]) {
@@ -131,17 +131,31 @@ describe("3D game: after a shot, as NBA men went", () => {
 				far(me.p) - (pid === 14 ? 0 : 2),
 			);
 		}
+		// (NBA men up top, 2 s after it left the hand: 8.1 ft up the floor when it is
+		// theirs, 6.2 when it is their own - 1.1 of that for who has it, the rest for
+		// how they were going.)
 		const up = (had: GlassShot["had"]) =>
-			mean(ways(men, 1, shot(had)).map((w) => (w(2500).x - H.x) * out));
-		assert.isAbove(
-			up({ t: 1800, ours: false }),
-			up({ t: 1800, ours: true }) + 3,
-		);
+			mean(
+				[-12, -6, 0, 6].flatMap((y) =>
+					[0, 4, 8].flatMap((v) => {
+						const ten = five({ x: out * v, y: 0 }).map((m) =>
+							m.pid === 1 ? { ...m, p: { x: H.x + out * 25, y: H.y + y } } : m,
+						);
+						return ways(ten, 1, shot(had)).map(
+							(w) => (w(2000).x - H.x) * out - 25,
+						);
+					}),
+				),
+			);
+		const gap =
+			up({ t: 1800, ours: false, pid: 13 }) -
+			up({ t: 1800, ours: true, pid: 3 });
+		assert(gap > 0.5 && gap < 2.5, `${gap} ft farther back once it is theirs`);
 	});
 
 	test("the first of his draws the nearest in, and a better rebounder nearer in than a poor one", () => {
 		const men = five();
-		const s = shot({ t: 2200, ours: false });
+		const s = shot({ t: 2200, ours: false, pid: 13 });
 		const me = men[4]!;
 		const his = men[9]!;
 		const at = (u: number, reb?: number) =>
@@ -169,22 +183,26 @@ describe("3D game: after a shot, as NBA men went", () => {
 		assert.isBelow(over(1), over(0));
 	});
 
-	test("off before it leaves the hand: a man up top on his way back by then, more so the sooner he goes by it", () => {
-		// (How he is going as it does, up the floor: stood out top a second before it,
-		// NBA men are on their way.)
-		const back = (soon: number) =>
-			mean(
-				ways(five(), 1, { ...shot({ t: 1900, ours: false }), from: -soon }).map(
-					(w) => ((w(50).x - w(-50).x) / 0.1) * out,
-				),
-			);
-		assert.isAbove(back(1000), 1.5);
-		assert.isAbove(back(1000), back(200) + 0.5);
+	test("on his way before it leaves the hand: a man stood up top a second before, off back by then", () => {
+		// (NBA men stood out there then: .4 ft/s up the floor as it goes, 1.3 half a
+		// second after.)
+		const men = five();
+		const all = ways(men, 1, {
+			...shot({ t: 1900, ours: false, pid: 13 }),
+			from: -1000,
+		});
+		const back = (t: number) =>
+			mean(all.map((w) => ((w(t + 50).x - w(t - 50).x) / 0.1) * out));
+		assert.isAbove(back(0), 0.2);
+		assert.isAbove(back(500), 0.8);
+		for (const w of all) {
+			assert.deepEqual(w(-1000), men[1]!.p);
+		}
 	});
 
 	test("left and right, one end and the other, all the same", () => {
 		const men = five({ x: out * 6, y: 4 });
-		const s = shot({ t: 2100, ours: false });
+		const s = shot({ t: 2100, ours: false, pid: 13 });
 		const flip = (p: Pt): Pt => ({ x: COURT_W - p.x, y: COURT_H - p.y });
 		const back = men.map((m) => ({
 			...m,
@@ -231,5 +249,27 @@ describe("3D game: after a shot, as NBA men went", () => {
 		assert.strictEqual(pairs.get(1), 3);
 		assert.strictEqual(pairs.get(2), 4);
 		assert.strictEqual(pairs.get(4), 2);
+	});
+
+	test("the one who gets the rebound goes in for it, and two of a side don't go to one spot", () => {
+		const s = (pid: number) => shot({ t: 2100, ours: false, pid });
+		const at = (men: GlassMan[], pid: number, by: number) =>
+			mean(ways(men, pid, s(by)).map((way) => far(way(1500))));
+		for (const pid of [11, 12, 13]) {
+			assert.isBelow(at(five(), pid, pid), at(five(), pid, 14));
+		}
+		// (The same man with a mate right beside him, or nobody: farther from where
+		// that one stands with him there.)
+		const men = five();
+		const beside = { x: men[1]!.p.x, y: men[1]!.p.y + 4 };
+		const crowded = men.map((m) => (m.pid === 4 ? { ...m, p: beside } : m));
+		const off = (ten: GlassMan[]) =>
+			mean(
+				ways(ten, 1, s(13)).map((way) => {
+					const q = way(1500);
+					return Math.hypot(q.x - beside.x, q.y - beside.y);
+				}),
+			);
+		assert.isAbove(off(crowded), off(men));
 	});
 });

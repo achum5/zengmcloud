@@ -46,7 +46,7 @@ export type GlassShot = {
 	R: number;
 	A: number;
 	made: boolean;
-	had?: { t: number; ours: boolean };
+	had?: { t: number; ours: boolean; pid: number };
 };
 export type GlassMan = {
 	pid: number;
@@ -73,6 +73,7 @@ const REB: readonly (readonly [number, number])[] = [
 	[-0.2, 0.4],
 	[-0.07, 0.49],
 ];
+const NEXT_MOST = 15;
 // (No nearer a line than this, ft, or than he was.)
 const FROM_LINE = 1;
 // (Spread evenly over three numbers, however many are taken.)
@@ -118,7 +119,7 @@ export const scoreOf = (u: number): number => {
 	);
 };
 
-const seen = new Float64Array(32);
+const seen = new Float64Array(37);
 let many = 0;
 const sees = (x: number, y: number, by: number): void => {
 	seen[many++] = x / by;
@@ -260,6 +261,7 @@ export const glassGoes = (
 	seen[many++] = made ? 1 : 0;
 	seen[many++] = got;
 	seen[many++] = !made && had?.ours ? 1 : 0;
+	seen[many++] = !made && had?.pid === me.pid ? 1 : 0;
 	const by = men.find((m) => m.pid === shooter);
 	sees(by ? (by.p.x - at.x) * sx : 0, by ? (by.p.y - at.y) * sy : 0, 10);
 	const mx = man ? (man.at.p.x - me.p.x) * sx : 0;
@@ -280,6 +282,26 @@ export const glassGoes = (
 	}
 	seen[many++] = same / 4;
 	seen[many++] = others / 5;
+	// (Whoever of his own is nearest him, the shooter aside: so far off, NEXT_MOST ft
+	// at the most, and how that one goes.)
+	let next: GlassMan | undefined;
+	let nextBy = Infinity;
+	for (const o of men) {
+		if (o !== me && o.ours === me.ours && o.pid !== shooter) {
+			const by = Math.hypot(o.p.x - me.p.x, o.p.y - me.p.y);
+			if (by < nextBy) {
+				nextBy = by;
+				next = o;
+			}
+		}
+	}
+	const near = Math.min(1, NEXT_MOST / Math.max(0.1, nextBy));
+	sees(
+		next ? (next.p.x - me.p.x) * sx * near : 0,
+		next ? (next.p.y - me.p.y) * sy * near : 0,
+		10,
+	);
+	sees(next ? next.v.x * sx : 0, next ? next.v.y * sy : 0, 10);
 	if (side !== 0) {
 		for (const t of [0.5, air, air + 0.6]) {
 			const q = man?.goes(R + Math.min(GOES_TILL, t) * 1000);
@@ -372,13 +394,11 @@ export const glassGoes = (
 		if (s <= 0) {
 			return { ...me.p };
 		}
-		let [x, wx] = along(px, vx, push, 0, Math.min(till, s));
-		let [y, wy] = along(py, vy, push, K, Math.min(till, s));
-		if (s > till) {
-			const on = COAST * (1 - Math.exp(-(s - till) / COAST));
-			x += wx * on;
-			y += wy * on;
-		}
+		const [x1, wx] = along(px, vx, push, 0, Math.min(till, s));
+		const [y1, wy] = along(py, vy, push, K, Math.min(till, s));
+		const on = s > till ? COAST * (1 - Math.exp(-(s - till) / COAST)) : 0;
+		const x = x1 + wx * on;
+		const y = y1 + wy * on;
 		// (The quicker or slower for it, not at once.)
 		const k = 1 + (legs - 1) * Math.min(1, s);
 		return {
