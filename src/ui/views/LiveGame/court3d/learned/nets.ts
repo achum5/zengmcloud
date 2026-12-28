@@ -15,6 +15,7 @@
 // manifest naming each array and its shape, then the arrays.
 
 import { LIN_ROOM_WASM, LIN_WASM } from "./lin.wasm.ts";
+import type { Left } from "./reads.ts";
 import type { Systems } from "./systems.ts";
 
 // A layer: its weights and what is added to each sum. With the SIMD kernel
@@ -280,9 +281,10 @@ export type Settings = {
 	// (Whether each defender steps by what he has seen so far, by his ratings: 0,
 	// all of it as it happens - reads.ts.)
 	reads?: number;
-	// (How much of his helping off a man to shoot a three: helpsOff, all of it if
-	// unsaid, 0 off.)
+	// (How much of a man's being off the one it goes to next: reads.ts helpsOff,
+	// all of it if unsaid, 0 off; and by how much, LEFT if unsaid.)
 	helpsOff?: number;
+	left?: Left;
 	// (How hard the man on the man with it is kept to staying on him as NBA
 	// ones did - onBall.ts; ON_BALL_W if unsaid, 0 off - and his band.)
 	onBallW?: number;

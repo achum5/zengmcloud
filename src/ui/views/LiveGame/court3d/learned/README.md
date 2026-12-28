@@ -508,10 +508,10 @@ they are (a man far off is at a run, and keeps a little more of it up, `RUN_FT`)
 so does he, a screen of his or an action apart (`settings.driftW`, 0
 off), and to the catch he takes it off he eases in as theirs did
 (`settings.spotUp`, 0 off). The five come up the floor and set up with him nearer
-to it (`../runFives.ts`, `../setUps.ts`), and his mates catch it meanwhile on the
-other side of the floor from it as often as theirs (`settings.mateHas`). His own
-man helps farther off him, by his ratings and the shooter's
-(`settings.helpsOff`, 0 off). A basket and a miss are told apart by none of it:
+to it, and out at the arc (`../runFives.ts`, `../setUps.ts`), and his mates catch
+it meanwhile on the other side of the floor from it as often as theirs
+(`settings.mateHas`). His own man helps farther off him, by his ratings and the
+shooter's (`settings.helpsOff`, 0 off). A basket and a miss are told apart by none of it:
 nor are the NBA's, 7.0 and 6.7 ft to the nearest man. Eight whole games it was
 not fitted on, NBA | before | now: 2, 1.5, 1 and .5 s before a catch-and-shoot
 three and as it goes his man is 13.1, 14.5, 14.7, 12.7, 9.6 | 8.3, 10.6, 12.0,
@@ -521,6 +521,22 @@ goes; the shooter is 10.7, 7.5, 2.9 | 18.8, 14.8, 6.0 | 13.6, 10.1, 4.3 ft from 
 spot 3, 2 and 1 s before. Where the ball and the men are the same as in the NBA
 his man is too: what is left is where the ball is (the pass goes 1.1 s before
 the shot, theirs 1.3).
+
+**Passes go to open men** (`helpsOff` in `reads.ts`, `CLEAR_W`, `LINGER_OUT`,
+`DEF_ROOM`, `SPOT_SOONER`). As a pass left for a three the nearest defender was
+10.8 ft from the man it went to, NBA 13.9 - and it was hardly the choice of him:
+NBA passers would have found men half a foot more open among ours. In the NBA
+whoever gets it has been left for the ball over the last 1.5 s, whatever comes of
+the pass; ours had their own men by them, who came back to a shooter before it
+was thrown. A mate, and the mate's man, stood by him twice as often as by theirs,
+he was 3 ft farther from his spot, and further in. All that now goes by the NBA's:
+his man is off him till he takes the pass in, his mates clear the place, he is
+there sooner. Eight games' 1,494 possessions played again, NBA | before | now: the
+nearest 13.9 | 10.8 | 11.8 ft, his own man 14.9 | 12.8 | 14.2; two mates off the
+ball out at the arc within 8 ft of each other 2.5 | 5.8 | 3.5% of the time, two
+defenders within 3 ft 5.6 | 7.2 | 6.0. Left: the ball is farther out as it is
+thrown (20.9 ft from the rim, NBA 18.6), and one in seven of them is still inside
+20 ft then (NBA 6 in 100).
 
 **Who he is says how long he keeps it** (`patience.ts`, `settings.patience`).
 NBA men who run a team keep the ball far longer than the men who play off them,

@@ -348,13 +348,18 @@ const TO_SPOT_UP: [number, number, number, number][] = [
 // (How long before the shot he catches it, at the most, and as a rule: tenths.)
 export const SPOT_UP = 13;
 export const SPOT_UP_HAS = 8;
+// (And as if it came so much sooner, tenths: told the time there was, what else
+// pulls at him had him set off for it late, 13.4 ft from it 2 s before it was
+// thrown to him and 6.7 as it was, at a run - NBA men 11.2 and 3.2.)
+export const SPOT_SOONER = 4;
 // AND WHILE A MATE HAS IT. An NBA man drifts to where he will shoot his three
 // for as long as it is coming, whoever has it meanwhile: 11 s out, 8, 5, each
 // look made up the same small share of what was left, however far off he was. Ours
 // was only told to be able to get there still: 5 s before it he was 21 ft off,
 // NBA men 14, and ran for it at the last. How hard he is held to it (that is all
 // the give and take there was; the rest of what he sees has its say too).
-export const DRIFT_W = 8;
+// (With SPOT_SOONER: 12.0 and 3.9 ft off it.)
+export const DRIFT_W = 24;
 // (A man far off it is on a run, and keeps more of it up: a share so much more
 // for each foot past so many, at the most so much; less, the nearer.)
 const RUN_FT = 0.0025;

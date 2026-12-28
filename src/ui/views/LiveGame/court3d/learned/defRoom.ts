@@ -14,10 +14,20 @@
 // 8 ft, where the first stopped at 6 and left them stood in a ring there:
 // each round, what NBA pairs there were over ours put on top, on 860 plays
 // played again. Two in a screen together are not in it (engine.ts roomFrom).
+//
+// And 12.8 times that since: every pull put on a defender after it is so much
+// stronger that two were within 3 ft of each other 7.2% of the time again, NBA
+// 5.6; 5.9 with it (1,494 possessions of 8 games played again). All of what was
+// too much was the man on the ball and a helper, on a drive.
 // prettier-ignore
 export const DEF_ROOM: number[] = [
-	-20.16, -20.16, -20.16, -20.16, -20.16, -20.16, -20.16, -20.16, -20.16,
-	-18.32, -16.11, -14.31, -12.88, -11.5, -10.07, -8.75, -7.7, -6.85,
-	-6.13, -5.54, -5.05, -4.57, -4.04, -3.52, -3.06, -2.65, -2.26,
-	-1.89, -1.51, -1.17, -0.86, -0.52, 0,
+	-258, -258, -258, -258, -258, -258, -258, -258,
+	-258, -234.5, -206.2, -183.2, -164.9, -147.2, -128.9, -112,
+	-98.6, -87.7, -78.5, -70.9, -64.6, -58.5, -51.7, -45.1,
+	-39.2, -33.9, -28.9, -24.2, -19.3, -15, -11, -6.7,
+	0,
 ];
+
+// (The man on the ball, or on the one it is in the air to, gives them this
+// share of it: he goes with his man, and the helper is the one who makes room.)
+export const ON_ROOM = 0.08;
