@@ -85,6 +85,11 @@ const PICK = 0.1;
 const HABIT = 0.4;
 const ALIKE_ALL = 2.5;
 
+// How low a man rides and how far over he is, all through his stretch, is
+// not taken off him: that is the game's man's own, by what he is up against
+// (moves/rides.ts). Of these only what he did about it is.
+const RIDES = [HANDLER_AT.lean, HANDLER_AT.hips, HANDLER_AT.low] as const;
+
 type Men = {
 	told: Float32Array;
 	says: Int8Array;
@@ -94,6 +99,8 @@ type Men = {
 	// how many of those.
 	of: Int32Array;
 	hits: Float32Array;
+	// How each stretch's man rode, all through it, of RIDES (see playHandler).
+	rode: Float32Array;
 };
 let men: Men | undefined;
 const menNow = (): Men => {
@@ -130,9 +137,21 @@ const menNow = (): Men => {
 			told[o + k] = film[o + k]! / 25;
 		}
 	}
+	const says = film.slice(looks * HANDLER_TOLD);
+	const rode = new Float32Array(n * RIDES.length);
+	for (let s = 0; s < n; s++) {
+		RIDES.forEach((k, r) => {
+			let sum = 0;
+			for (let i = 0; i < lens[s]!; i++) {
+				sum += says[(of[s * 4]! + i) * HANDLER_SAYS + k]!;
+			}
+			rode[s * RIDES.length + r] = (sum / lens[s]!) * HANDLERS.scales[k]!;
+		});
+	}
 	men = {
 		told,
-		says: film.slice(looks * HANDLER_TOLD),
+		says,
+		rode,
 		scale: Float32Array.from(HANDLERS.scales),
 		mid: Float32Array.from(HANDLERS.mids),
 		of,
@@ -293,4 +312,7 @@ export const playHandler = (
 			says[o3 + k]! * w3;
 		out[k] = out[k]! + (mid[k]! + v * scale[k]!) * w;
 	}
+	RIDES.forEach((k, r) => {
+		out[k] = out[k]! - (mid[k]! + m.rode[piece.of * RIDES.length + r]!) * w;
+	});
 };
