@@ -9195,19 +9195,18 @@ export const playLearned = (
 					const ay = C4[o + 1]!;
 					const bx = ax - C4[o - 2]!;
 					const by = ay - C4[o - 1]!;
-					l[k] =
-						l[k]! -
-						breaks(
-							offLimits(
-								x0 + ax * c - ay * s,
-								y0 + ax * s + ay * c,
-								bx * c - by * s,
-								bx * s + by * c,
-								room,
-								stop,
-								back,
-							),
-						);
+					const off = offLimits(
+						x0 + ax * c - ay * s,
+						y0 + ax * s + ay * c,
+						bx * c - by * s,
+						bx * s + by * c,
+						room,
+						stop,
+						back,
+					);
+					if (off > 0) {
+						l[k] = l[k]! - breaks(off);
+					}
 				}
 			}
 		}
@@ -9226,7 +9225,9 @@ export const playLearned = (
 			return;
 		}
 		const left = since + mayStay[i]! - t - AHEAD;
-		if (mayBeIn(left) >= MOST_IN) {
+		// (The least of what he may be, whichever way he goes.)
+		const least = mayBeIn(left);
+		if (least >= MOST_IN) {
 			return;
 		}
 		// (Out of it away from a mate with it down there, or about to have it.)
@@ -9251,7 +9252,7 @@ export const playLearned = (
 			const x = x0 + ax * c - ay * s;
 			const y = y0 + ax * s + ay * c;
 			const deep = toLeaveLane(x, y, his);
-			if (deep === 0) {
+			if (deep <= least) {
 				continue;
 			}
 			// (As he goes at the end of it, out.)
@@ -9268,7 +9269,9 @@ export const playLearned = (
 				const dy = guardY[a]! - y;
 				to = Math.min(to, Math.sqrt(dx * dx + dy * dy) - WELL_WITHIN - may);
 			}
-			l[k] = l[k]! - breaks(to);
+			if (to > 0) {
+				l[k] = l[k]! - breaks(to);
+			}
 		}
 	};
 	const guardX = new Float64Array(5);
@@ -9944,7 +9947,8 @@ export const playLearned = (
 			let sHx = 0;
 			let sHy = 0;
 			apart(() => {
-				for (const sc of [scrNext, scrHeld, scrOff]) {
+				for (let q = 0; q < 3; q++) {
+					const sc = q === 0 ? scrNext : q === 1 ? scrHeld : scrOff;
 					if (
 						sc &&
 						sc.s === i &&

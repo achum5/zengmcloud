@@ -227,6 +227,19 @@ export const shootsComing = (shoots: Shoots, at: At): number =>
 // How far from the rim the ball is as the five are at `coming` (ft).
 export const COMING = 36;
 
+// (Of each man in each place: how far across the floor it is from him, and up it;
+// his own spot, and how it suits him.)
+const WORTHS = 4;
+const worth = new Float64Array(5 * 5 * WORTHS);
+// (The places each of them may be in, any of the orders.)
+const PLACES = [0, 1, 2, 3, 4].map((j) => [
+	...new Set(SPOT_ORDERS.map((order) => order[j]!)),
+]);
+// (How far up the floor the four are, each set-up, as they come.)
+const LASTS = FIVES.map(
+	({ coming }) => coming.slice(1).reduce((sum, [depth]) => sum + depth, 0) / 4,
+);
+
 // The set-up for five who are `across` the floor now (ft, from the same
 // sideline as the spots are measured), the man with it first: `draw(k)` 0 to 1,
 // the trip's own for each set-up. `lane`: where across the floor he brings it
@@ -248,38 +261,48 @@ export const pickSetUp = (
 	let most = -Infinity;
 	for (const [k, { five, coming }] of FIVES.entries()) {
 		const ball = coming[0]![1];
-		const last = coming.slice(1).reduce((sum, [depth]) => sum + depth, 0) / 4;
+		const last = LASTS[k]!;
 		let fits = -Infinity;
 		for (const flip of [false, true]) {
-			for (const order of SPOT_ORDERS) {
-				let sum = 0;
-				for (let j = 0; j < men.length; j++) {
-					const q = order[j]!;
+			// (What each man in each of the places is worth, once: the same few
+			// asked over in every order they might be in.)
+			for (let j = 0; j < men.length; j++) {
+				for (const q of PLACES[j]!) {
+					const at = (j * five.length + q) * WORTHS;
+					worth.fill(0, at, at + WORTHS);
 					const [depth, a] = five[q]!;
 					const across = flip ? 50 - a : a;
 					if (j === 0 && lane !== undefined) {
-						sum -= Math.abs(lane - (flip ? 50 - ball : ball)) / LANE;
+						worth[at] = Math.abs(lane - (flip ? 50 - ball : ball)) / LANE;
 						continue;
 					}
-					sum -= Math.abs(men[j]!.across - across) / CROSS;
+					worth[at] = Math.abs(men[j]!.across - across) / CROSS;
 					// (The men last off up the floor in the places of the last there.)
 					const up = men[j]!.up;
 					if (q > 0 && up !== undefined) {
-						sum -= Math.abs(up - mean + coming[q]![0] - last) / ALONG;
+						worth[at + 1] = Math.abs(up - mean + coming[q]![0] - last) / ALONG;
 					}
 					if (shoots && j === shoots.man) {
-						sum += shootsAt(shoots, { depth, across });
+						worth[at + 2] = shootsAt(shoots, { depth, across });
 					}
 					const his = out[j];
 					if (q > 0 && his !== undefined) {
 						const dy = Math.abs(a - 25);
 						if (isOut(depth, dy, Math.hypot(depth - 5.25, dy))) {
-							sum += Math.min(
+							worth[at + 3] = Math.min(
 								SUITS_MOST,
 								Math.max(-SUITS_MOST, his - MATE_OUT[q - 1]!),
 							);
 						}
 					}
+				}
+			}
+			for (const order of SPOT_ORDERS) {
+				let sum = 0;
+				for (let j = 0; j < men.length; j++) {
+					const at = (j * five.length + order[j]!) * WORTHS;
+					sum =
+						sum - worth[at]! - worth[at + 1]! + worth[at + 2]! + worth[at + 3]!;
 				}
 				fits = Math.max(fits, sum);
 			}

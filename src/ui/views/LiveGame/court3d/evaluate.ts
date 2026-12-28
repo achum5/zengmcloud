@@ -23,7 +23,7 @@ import {
 	type Look,
 } from "./atEase.ts";
 import { type Aim, aimAt } from "./aims.ts";
-import { facesLike } from "./facing.ts";
+import { faceTaken } from "./facing.ts";
 import type { Tended } from "./embrace.ts";
 import { signalArm } from "./signalArms.ts";
 import {
@@ -4586,7 +4586,9 @@ const goingYaw = (
 // turned to go is as likely to be at it still half as much after half a second, a
 // quarter after a second, and after two it says nothing any more.)
 const FACES_MIND = 1300;
-const FACES_GOING = 267;
+// (Whole numbers of TURN_STEP both: he is asked it on every one of those, and
+// where he is on them is known already.)
+const FACES_GOING = 280;
 const FACES_GOES = 800;
 // (How much of the spread NBA men have about those ways is his own - the rest is
 // what the reading of a broadcast's picture puts there.)
@@ -4674,35 +4676,53 @@ const facesLearned = (
 	if (man) {
 		whereAt(man, t);
 	}
-	const f = facesLike({
-		rim,
-		ball: seen(at.x - x, at.y - y),
-		man: man ? seen(wX - x, wY - y) : undefined,
-		going: seen(vx, vy),
-		goes: seen(ux, uy),
-		offense: side === tr.team,
-		whose: ball,
-		since,
-	});
 	// (How many are below a normal score, to one in a hundred.)
-	const watches = 1 / (1 + Math.exp(-1.7 * facesOwn(tr.pid, t, 211))) < f.watch;
+	const mind = 1.7 * facesOwn(tr.pid, t, 211);
+	const { yaw, k } = faceTaken(
+		{
+			rim,
+			ball: seen(at.x - x, at.y - y),
+			man: man ? seen(wX - x, wY - y) : undefined,
+			going: seen(vx, vy),
+			goes: seen(ux, uy),
+			offense: side === tr.team,
+			whose: ball,
+			since,
+		},
+		mind,
+	);
 	return (
 		Math.atan2(ry, rx) +
-		(watches ? f.to : f.way) +
-		(FACES_OWN * facesOwn(tr.pid, t, 217)) /
-			Math.sqrt(Math.max(1, watches ? f.toK : f.wayK))
+		yaw +
+		(FACES_OWN * facesOwn(tr.pid, t, 217)) / Math.sqrt(Math.max(1, k))
 	);
 };
 // (A normal score of his own that wanders, no moment of it likelier to be far out
 // than another.)
 const facesOwn = (pid: number, t: number, k: number): number => {
-	const at = t / FACES_MIND + styleUnit(pid, k);
+	// (Asked of the same man beat after beat, the two it is between the same for
+	// thirty of them: kept - worked out in the sums it is asked in, see runLen.)
+	const key = pid * 1024 + k;
+	let his = facesOwns.get(key);
+	if (!his || his.sin !== Math.sin) {
+		his = { sin: Math.sin, from: styleUnit(pid, k), i: Number.NaN, a: 0, b: 0 };
+		facesOwns.set(key, his);
+	}
+	const at = t / FACES_MIND + his.from;
 	const i = Math.floor(at);
+	if (i !== his.i) {
+		his.i = i;
+		his.a = bellOf(pid + 0.37 * i, k);
+		his.b = bellOf(pid + 0.37 * (i + 1), k);
+	}
 	const w = smooth01(at - i);
-	const a = bellOf(pid + 0.37 * i, k);
-	const b = bellOf(pid + 0.37 * (i + 1), k);
+	const { a, b } = his;
 	return (a + (b - a) * w) / Math.sqrt(1 - 2 * w * (1 - w));
 };
+const facesOwns = new Map<
+	number,
+	{ sin: typeof Math.sin; from: number; i: number; a: number; b: number }
+>();
 // (The last shot up and nobody has had it since: which of the ball's segments,
 // -1 none.)
 const SHOT_Z = 8.5;

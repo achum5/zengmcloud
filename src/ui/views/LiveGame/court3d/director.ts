@@ -1,4 +1,5 @@
 import { STRIP_MS } from "./timelineBits.ts";
+import { askedAgain } from "./askedAgain.ts";
 import { afterShotWay } from "./afterShot.ts";
 import { keepingAll } from "./beatGrid.ts";
 import { finishTravel } from "./finishTravel.ts";
@@ -4772,6 +4773,11 @@ const offTheLane = (B: Pt, c: { at: Pt; out: Pt; r: number; lane: Pt }): Pt => {
 		y: at.y + lane.y * a + lane.x * side * POSTER_LANE,
 	});
 };
+
+// (More than are ever asked of one trip.)
+const TRIPS_ASKED = 24;
+const runsUp = askedAgain<ReturnType<typeof pickRun>>(TRIPS_ASKED);
+const setUpsFor = askedAgain<ReturnType<typeof pickSetUp>>(TRIPS_ASKED);
 
 class Director {
 	T = 0;
@@ -11628,6 +11634,57 @@ class Director {
 		return undefined;
 	}
 
+	// (Which of the NBA's fives they come up as off a ball won at `won`, and which
+	// set-up they come into, from `from`: asked again each way the trip is laid
+	// out - askedAgain.ts.)
+	private runUp(men: number[], won: number, dir: number, shoots?: Shoots) {
+		const five = men.map((pid) => {
+			const P = this.posAt(pid, won);
+			const was = this.posAt(pid, won - 200);
+			return {
+				depth: dir > 0 ? COURT_W - P.x : P.x,
+				across: P.y,
+				up: ((P.x - was.x) * dir) / 0.2,
+				over: (P.y - was.y) / 0.2,
+			};
+		});
+		return runsUp(this.rated, JSON.stringify([men[0], won, five, shoots]), () =>
+			pickRun(
+				"live",
+				five,
+				(k) => hash01(k * 67 + men[0]!, Math.round(won)),
+				undefined,
+				undefined,
+				shoots,
+			),
+		);
+	}
+	private setUpFor(
+		men: number[],
+		from: Pt[],
+		drawn: number,
+		dir: number,
+		lane?: number,
+		shoots?: Shoots,
+	) {
+		return setUpsFor(
+			this.rated,
+			JSON.stringify([men, from, drawn, dir, lane, shoots]),
+			() =>
+				pickSetUp(
+					men.map((pid, j) => ({
+						across: from[j]!.y,
+						up: (from[j]!.x - COURT_W / 2) * dir,
+						ratings: this.rated.get(pid),
+					})),
+					(k) => hash01(k * 61 + men[0]!, Math.round(drawn)),
+					this.era,
+					lane,
+					shoots,
+				),
+		);
+	}
+
 	// WHERE THEY SET UP, AND THE SIDE HE IS ON. Coming up the floor the five
 	// come into a set-up of the trip's own (see setUps.ts) - and a man takes the
 	// spot on the side he is already on: the set is run to whichever side
@@ -11659,39 +11716,15 @@ class Director {
 			men.length === 5 &&
 			out &&
 			this.inBackcourt(team, this.posAt(men[0]!, out.won))
-				? pickRun(
-						"live",
-						men.map((pid) => {
-							const P = this.posAt(pid, out.won);
-							const was = this.posAt(pid, out.won - 200);
-							return {
-								depth: dir > 0 ? COURT_W - P.x : P.x,
-								across: P.y,
-								up: ((P.x - was.x) * dir) / 0.2,
-								over: (P.y - was.y) / 0.2,
-							};
-						}),
-						(k) => hash01(k * 67 + men[0]!, Math.round(out.won)),
-						undefined,
-						undefined,
-						shoots,
-					).map((s) => clampPt(spot(team, s.depth, s.across)))
+				? this.runUp(men, out.won, dir, shoots).map((s) =>
+						clampPt(spot(team, s.depth, s.across)),
+					)
 				: undefined;
 		const from = men.map((pid, j) => runs?.[j] ?? this.posOf(pid));
 		const { spots: phase, comes: coming } = same
 			? was
 			: men.length === 5
-				? pickSetUp(
-						men.map((pid, j) => ({
-							across: from[j]!.y,
-							up: (from[j]!.x - COURT_W / 2) * dir,
-							ratings: this.rated.get(pid),
-						})),
-						(k) => hash01(k * 61 + men[0]!, Math.round(drawn)),
-						this.era,
-						lane,
-						shoots,
-					)
+				? this.setUpFor(men, from, drawn, dir, lane, shoots)
 				: {
 						spots: MOTION_OFFENSE_SPOTS[0]!,
 						comes: undefined,

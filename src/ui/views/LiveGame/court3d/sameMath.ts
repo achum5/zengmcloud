@@ -738,9 +738,10 @@ export const sameExp = (x0: number): number => {
 		return 1 - ((x * c) / (c - 2) - x);
 	}
 	const y = 1 - (lo - (x * c) / (2 - c) - hi);
-	return y * twoTo(k);
+	return y * (k > -1023 && k < 1024 ? UNSCALE[UNSCALE_AT - k]! : twoTo(k));
 };
-// 2^-k, for every k a number held in full is brought down by (see sameLog).
+// 2^-k, for every k a number held in full is brought down by (see sameLog) -
+// and sameExp's up.
 const UNSCALE_AT = 1023;
 const UNSCALE = new Float64Array(2048);
 for (let k = -UNSCALE_AT; k <= 1024; k++) {
