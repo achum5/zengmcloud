@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2377,
+		date: "2026-12-28",
+		text: "3D: the player with the ball now moves by himself, the way everybody else on the floor already does, instead of playing set animations. He drives with longer strides and his back up, drops his arms after a pass, and keeps one foot down when he stands holding the ball.",
+	},
+	{
 		n: 2376,
 		date: "2026-12-28",
 		text: "3D: passes go to open men the way NBA passes do. Defenders help toward the ball and leave the man it goes to next, shooters are already set up out at the arc when it comes, and teammates and defenders bunch up less.",
