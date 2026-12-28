@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2429,
+		date: "2026-12-28",
+		text: "NBA shorts from past seasons match the real ones in 3D games too: every team from 2017-18 on, front, back and both sides, plus the older Warriors, Lakers, Grizzlies, Rockets, Raptors, Jazz and Hornets pairs. The rest of the older seasons follow.",
+	},
+	{
 		n: 2428,
 		date: "2026-12-28",
 		text: "Discord waits for live games too. While somebody is still watching a game, whatever gives it away is posted once it's over. The day's other scores go out right away.",
