@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2399,
+		date: "2026-12-28",
+		text: "Leagues with their own server and college: a school's game can be simmed or watched on its own again (the server took it back and said it couldn't be played), and Auto-recruit can be switched on, not only off. In every league with its own server, a former player's number can be pre-retired wherever he plays now.",
+	},
+	{
 		n: 2398,
 		date: "2026-12-28",
 		text: "Shared leagues: tapping Sim or Watch on a game the league has just played now tells you it has been played, not that it isn't yours. And where a league has its own server, you can sim and watch the game of the school you follow, also when you don't coach it.",
