@@ -28,6 +28,32 @@
 // except one, and that one refused forever with "games-already-simmed".
 // `completedGids` records only the gids whose slices actually reported their
 // results durably queued; everything else stays lease-recoverable.
+//
+// SO ARE LEASES. The day used to have one, stamped by its newest claim: every
+// other game simmed that night gave a claim left behind on a game nobody was
+// playing its whole lease again, and a league mate's own game held the lease
+// of a whole day of front offices (ten minutes). `slices` keeps each open
+// claim as it was made - whose, when, for how long - so it runs out by its own
+// time, and can be handed back (releaseSimDaySlice) the moment its sim is
+// known to have come to nothing.
+//
+// AND A DONE MARK HAS TO BE PROOF. `verifiedGids` are the games marked by a
+// device that simmed them and saw the room take the result: fenced for good. A
+// mark without that is an older build's, which could mark a game done after
+// being TURNED AWAY from it (it closed every claim it still had open, simmed
+// or not): one such mark, and the game, and the day it is on, were refused to
+// everybody for good. It holds for the same grace window a day-level mark does.
+
+// One open claim. Its id is its own, so a late word about an old claim (an
+// answer that timed out here and landed anyway) can only touch that one.
+export type SimDaySlice = {
+	id: string;
+	gids: number[];
+	holderId: string;
+	holderRun?: string;
+	at: number;
+	leaseMs: number;
+};
 
 export type SimDayClaimDoc = {
 	holderId: string;
@@ -58,19 +84,52 @@ export type SimDayClaimDoc = {
 	// by its own lease. Docs from older clients lack both.
 	holderRun?: string;
 	holderGids?: number[];
+	// The day's open claims, each with its own lease (slicesOf). The holder
+	// fields and `at` above say the newest claim's again, for older builds.
+	slices?: SimDaySlice[];
+	// The done games whose result was seen to be in the room.
+	verifiedGids?: number[];
 };
 
-// How long a LEGACY day-level completion keeps fencing a game, measured from
-// the day's newest claim. A legacy mark cannot tell a simmed game from one
-// whose claim died before queuing anything, so it gets a grace window instead
-// of forever: an asker only reaches this check after the rejection-triggered
-// catch-up (and the pre-sim guard) has pulled in everything the room ever
-// published, so a game still sitting in its schedule this long after the
-// day's last sim activity has no results coming. Generous next to the 90s
-// crash lease because the one risk left - a device that queued results
-// durably, vanished before flushing, and comes back later - deserves real
-// time to flush.
-export const SIM_DAY_LEGACY_COMPLETED_GRACE_MS = 10 * 60_000;
+// Who holds what of the day, whichever build wrote it down. An older one says
+// only whose claim was the newest, and when: any other game still open is
+// somebody's, for as long.
+const slicesOf = (doc: SimDayClaimDoc, leaseMs: number): SimDaySlice[] => {
+	if (doc.slices) {
+		return doc.slices;
+	}
+	const newest = doc.holderGids ?? doc.gids;
+	const others = doc.gids.filter((gid) => !newest.includes(gid));
+	const slice = { id: "", at: doc.at, leaseMs };
+	return [
+		{
+			...slice,
+			gids: newest,
+			holderId: doc.holderId,
+			...(doc.holderRun !== undefined ? { holderRun: doc.holderRun } : {}),
+		},
+		...(others.length > 0 ? [{ ...slice, gids: others, holderId: "" }] : []),
+	];
+};
+
+// When a claim runs out, if it hasn't. (One made further ahead than its whole
+// lease was stamped by a clock that is wrong, and would never run out.)
+const heldUntil = (
+	{ at, leaseMs }: Pick<SimDaySlice, "at" | "leaseMs">,
+	now: number,
+) => (at <= now + leaseMs && now < at + leaseMs ? at + leaseMs : undefined);
+
+// How long an UNPROVEN completion keeps fencing a game (a day-level one, or a
+// mark without verifiedGids), measured from the day's newest claim. Such a mark
+// cannot tell a simmed game from one whose claim died before queuing anything,
+// so it gets a grace window instead of forever: an asker only reaches this
+// check after the rejection-triggered catch-up (and the pre-sim guard) has
+// pulled in everything the room ever published, so a game still sitting in its
+// schedule this long after the day's last sim activity has no results coming.
+// Generous next to the crash lease because the one risk left - a device that
+// queued results durably, vanished before flushing, and comes back later -
+// deserves real time to flush.
+export const SIM_DAY_UNPROVEN_GRACE_MS = 10 * 60_000;
 
 // A LEAGUE'S SERVER asks for nothing: what it sims goes into the room whole or
 // not at all, over the league exactly as it was, with this document marked in
@@ -96,8 +155,11 @@ export const claimForServer = (
 	);
 	if (
 		same &&
-		ask.now - same.at < ask.leaseMs &&
-		ask.gids.some((gid) => same.gids.includes(gid) && !completed.has(gid))
+		slicesOf(same, ask.leaseMs).some(
+			(slice) =>
+				heldUntil(slice, ask.now) !== undefined &&
+				slice.gids.some((gid) => ask.gids.includes(gid) && !completed.has(gid)),
+		)
 	) {
 		return undefined;
 	}
@@ -113,7 +175,30 @@ export const claimForServer = (
 		gids: [...new Set([...(same?.gids ?? []), ...ask.gids])],
 		completed: true,
 		completedGids: [...completed, ...ask.gids.filter((g) => !completed.has(g))],
+		verifiedGids: [...new Set([...(same?.verifiedGids ?? []), ...ask.gids])],
 	};
+};
+
+export type SimDayAsk = {
+	stageKey: string;
+	day: number;
+	gids: number[];
+	now: number;
+	// How long this claim holds if nothing more is heard of it.
+	leaseMs: number;
+	// How long one made by an older build does, which didn't say
+	// (default: leaseMs).
+	oldLeaseMs?: number;
+	holderId?: string;
+	holderRun?: string;
+	// Earlier runs of the app on the asker's own device, seen to be gone
+	// (runAlive.ts) and to have left no result of these games waiting: what
+	// they held is free.
+	goneRuns?: string[];
+	// The asker has these games' result already, waiting to go up: a claim its
+	// device made is its own, whichever run made it, and a game anybody marked
+	// done is one the room has.
+	hasResult?: boolean;
 };
 
 export type SimDayClaimDecision =
@@ -125,22 +210,18 @@ export type SimDayClaimDecision =
 			// Carried through so a grant never erases completion state; undefined
 			// keeps the doc's legacy shape (or a fresh day's absence of it).
 			completedGids?: number[];
-			// The asker's own newest claim, asked for again by the same run.
-			resumed?: true;
 	  }
-	| { grant: false; reason: string };
+	| {
+			grant: false;
+			reason: "day-already-run" | "games-already-simmed" | "lease-held";
+			// Lease held: by whom, and when the last of them runs out.
+			until?: number;
+			heldBy?: Pick<SimDaySlice, "holderId" | "holderRun">[];
+	  };
 
 export const decideSimDayClaim = (
 	existing: SimDayClaimDoc | undefined,
-	ask: {
-		stageKey: string;
-		day: number;
-		gids: number[];
-		now: number;
-		leaseMs: number;
-		holderId?: string;
-		holderRun?: string;
-	},
+	ask: SimDayAsk,
 ): SimDayClaimDecision => {
 	// No claim yet, or a claim from a different season: the fence resets.
 	if (!existing || existing.stageKey !== ask.stageKey) {
@@ -168,17 +249,10 @@ export const decideSimDayClaim = (
 	// game followed by the rest of the day); overlapping ones are the exact
 	// double-sim this fence exists to stop.
 	const claimed = new Set(existing.gids);
-	const overlap = ask.gids.some((gid) => claimed.has(gid));
-
-	if (!overlap) {
-		return {
-			grant: true,
-			day: ask.day,
-			maxDay,
-			gids: [...existing.gids, ...ask.gids],
-			completedGids: existing.completedGids,
-		};
-	}
+	const merged = [
+		...existing.gids,
+		...ask.gids.filter((gid) => !claimed.has(gid)),
+	];
 
 	// Which of the doc's gids have durably-queued results. New docs say
 	// exactly (completedGids); legacy docs only have the day-level boolean,
@@ -187,72 +261,234 @@ export const decideSimDayClaim = (
 	const completedSet = new Set(
 		existing.completedGids ?? (existing.completed ? existing.gids : []),
 	);
+	let completedGids = existing.completedGids;
 
-	if (ask.gids.some((gid) => completedSet.has(gid))) {
-		if (sliceAccurate) {
-			// These exact games' results are durably queued somewhere. Re-simming
-			// them can only fork the room's aggregates.
+	const marked = ask.gids.filter((gid) => completedSet.has(gid));
+	if (marked.length > 0) {
+		// Proven: these exact games' results are in the room (or, to a device
+		// holding a result of its own, somebody's are). Re-simming them can only
+		// fork the room's aggregates.
+		const proven =
+			sliceAccurate &&
+			(ask.hasResult ||
+				marked.some((gid) => existing.verifiedGids?.includes(gid)));
+		// Otherwise it may be fencing a game that was never simmed at all - the
+		// wedges described up top - so it holds for a grace window rather than
+		// forever. Recovery takes the marks off (and a day-level one away
+		// altogether), and puts the recovered sim under a fresh lease.
+		if (
+			proven ||
+			heldUntil(
+				{ at: existing.at, leaseMs: SIM_DAY_UNPROVEN_GRACE_MS },
+				ask.now,
+			) !== undefined
+		) {
 			return { grant: false, reason: "games-already-simmed" };
 		}
-		// A legacy mark. It may be fencing a game whose claim died before
-		// queuing anything - the wedge described up top - so it holds for a
-		// grace window rather than forever. Recovery converts the doc to the
-		// slice-accurate shape (completedGids: []), which both ends the
-		// ambiguity and puts the recovered sim under a fresh lease.
-		if (ask.now - existing.at < SIM_DAY_LEGACY_COMPLETED_GRACE_MS) {
-			return { grant: false, reason: "games-already-simmed" };
-		}
-		const merged = [
-			...existing.gids,
-			...ask.gids.filter((gid) => !claimed.has(gid)),
-		];
+		completedGids = (existing.completedGids ?? []).filter(
+			(gid) => !marked.includes(gid),
+		);
+	}
+
+	// The claims still open on the games asked for: each somebody else's till
+	// its own lease runs out. One that has run out was a crash mid-sim, and its
+	// games are free, so that the room isn't wedged forever; earlier slices stay
+	// fenced, and completion state carries through untouched.
+	// The same run asking again for games it holds and hasn't finished (a
+	// retried transaction that reads its own write, a claim whose answer was
+	// lost): its own claim, not a rival's.
+	const own = ({ holderId, holderRun }: SimDaySlice) =>
+		ask.holderId !== undefined &&
+		holderId === ask.holderId &&
+		(ask.hasResult === true ||
+			(holderRun !== undefined && holderRun === ask.holderRun));
+	const gone = ({ holderId, holderRun }: SimDaySlice) =>
+		holderId === ask.holderId &&
+		holderRun !== undefined &&
+		ask.goneRuns?.includes(holderRun) === true;
+	const held = slicesOf(existing, ask.oldLeaseMs ?? ask.leaseMs).filter(
+		(slice) =>
+			slice.gids.some(
+				(gid) => ask.gids.includes(gid) && !completedSet.has(gid),
+			) &&
+			!own(slice) &&
+			!gone(slice) &&
+			heldUntil(slice, ask.now) !== undefined,
+	);
+	if (held.length > 0) {
 		return {
-			grant: true,
-			day: ask.day,
-			maxDay,
-			gids: merged,
-			completedGids: [],
+			grant: false,
+			reason: "lease-held",
+			until: Math.max(...held.map((slice) => heldUntil(slice, ask.now)!)),
+			heldBy: held.map(({ holderId, holderRun }) => ({ holderId, holderRun })),
 		};
 	}
 
-	// The same run asking again for games its newest claim holds and hasn't
-	// finished: its own claim, not a rival's (see holderRun above). Granted
-	// as it stands - the doc already fences these games.
-	if (
-		ask.holderRun !== undefined &&
-		existing.holderRun === ask.holderRun &&
-		existing.holderId === ask.holderId &&
-		existing.holderGids !== undefined &&
-		ask.gids.every((gid) => existing.holderGids!.includes(gid))
-	) {
-		return {
-			grant: true,
-			day: ask.day,
-			maxDay,
-			gids: existing.gids,
-			completedGids: existing.completedGids,
-			resumed: true,
-		};
-	}
-
-	if (ask.now - existing.at < ask.leaseMs) {
-		return { grant: false, reason: "lease-held" };
-	}
-
-	// Lease lapsed without those gids completing: their holder crashed mid-sim.
-	// Re-claimable so the room isn't wedged forever; the union keeps earlier
-	// slices fenced, and completion state carries through untouched - this is
-	// the branch that makes a dead slice recoverable no matter how many other
-	// slices of the day finished after it.
-	const merged = [
-		...existing.gids,
-		...ask.gids.filter((gid) => !claimed.has(gid)),
-	];
 	return {
 		grant: true,
 		day: ask.day,
 		maxDay,
 		gids: merged,
-		completedGids: existing.completedGids,
+		completedGids,
+	};
+};
+
+// The same, asked of the room (SyncTransport.claimSimDay), which knows who asks
+// and what time it is.
+export type SimDayRequest = Omit<
+	SimDayAsk,
+	"now" | "holderId" | "holderRun"
+> & {
+	id: string;
+	run?: string;
+};
+export type SimDayAnswer =
+	| { granted: true }
+	| ({ granted: false } & Omit<
+			Extract<SimDayClaimDecision, { grant: false }>,
+			"grant"
+	  >);
+
+// (Older builds look for a run's own open games in holderGids.)
+const newestHolder = (
+	slices: SimDaySlice[],
+	{ holderId, holderRun }: { holderId: string; holderRun?: string },
+) => ({
+	holderId,
+	...(holderRun !== undefined
+		? {
+				holderRun,
+				holderGids: slices
+					.filter(
+						(slice) =>
+							slice.holderId === holderId && slice.holderRun === holderRun,
+					)
+					.flatMap(({ gids }) => gids),
+			}
+		: {}),
+});
+
+const without = (slices: SimDaySlice[], gids: number[]) =>
+	slices.flatMap((slice) => {
+		const left = slice.gids.filter((gid) => !gids.includes(gid));
+		return left.length > 0 ? [{ ...slice, gids: left }] : [];
+	});
+
+// The document a claim leaves, or why it was refused. The Firestore
+// transactions (FirebaseTransport) write exactly what this, releaseSimDaySlice
+// and completeSimDayGames say.
+export const claimSimDaySlice = (
+	existing: SimDayClaimDoc | undefined,
+	ask: SimDayAsk & { id: string; holderId: string },
+):
+	| { doc: SimDayClaimDoc }
+	| { refused: Extract<SimDayClaimDecision, { grant: false }> } => {
+	const decision = decideSimDayClaim(existing, ask);
+	if (!decision.grant) {
+		return { refused: decision };
+	}
+	const same =
+		existing?.stageKey === ask.stageKey && existing.day === decision.day
+			? existing
+			: undefined;
+	const slices: SimDaySlice[] = [
+		...(same
+			? without(slicesOf(same, ask.oldLeaseMs ?? ask.leaseMs), [
+					...ask.gids,
+					...(decision.completedGids ?? []),
+				])
+			: []),
+		{
+			id: ask.id,
+			gids: ask.gids,
+			holderId: ask.holderId,
+			...(ask.holderRun !== undefined ? { holderRun: ask.holderRun } : {}),
+			at: ask.now,
+			leaseMs: ask.leaseMs,
+		},
+	];
+	const verifiedGids = same?.verifiedGids?.filter((gid) =>
+		decision.completedGids?.includes(gid),
+	);
+	return {
+		doc: {
+			...newestHolder(slices, ask),
+			stageKey: ask.stageKey,
+			day: decision.day,
+			gids: decision.gids,
+			at: ask.now,
+			maxDay: decision.maxDay,
+			completed: false,
+			slices,
+			// Present only when the policy carried it: a fresh day starts
+			// without the field, and a grant must never erase completions.
+			...(decision.completedGids !== undefined
+				? { completedGids: decision.completedGids }
+				: {}),
+			...(verifiedGids !== undefined ? { verifiedGids } : {}),
+		},
+	};
+};
+
+// Whose word it is that a claim is over.
+type SimDayWho = Pick<SimDayAsk, "stageKey" | "day" | "holderRun"> & {
+	holderId: string;
+};
+
+// A claim handed back: its sim is over and nothing of it was written, so its
+// games are anybody's again at once. Undefined: nothing to write (it ran out
+// and was taken over, or the day has moved on).
+export const releaseSimDaySlice = (
+	existing: SimDayClaimDoc | undefined,
+	who: SimDayWho & { id: string },
+): SimDayClaimDoc | undefined => {
+	const slice = existing?.slices?.find(({ id }) => id === who.id);
+	if (
+		!existing ||
+		!slice ||
+		slice.holderId !== who.holderId ||
+		existing.stageKey !== who.stageKey ||
+		existing.day !== who.day
+	) {
+		return undefined;
+	}
+	const slices = existing.slices!.filter((other) => other !== slice);
+	const free = slice.gids.filter(
+		(gid) => !existing.completedGids?.includes(gid),
+	);
+	return {
+		...existing,
+		...newestHolder(slices, who),
+		gids: existing.gids.filter((gid) => !free.includes(gid)),
+		slices,
+	};
+};
+
+// Games done: simmed by the marking device, and their result seen to be in the
+// room. PER GID, not per day - and by whoever simmed them, which needn't be
+// whose claim is the newest: another device claiming a later slice of the same
+// day takes the holder fields, and that must not stop this slice's completion
+// from landing. The day-level `completed` is for older builds.
+export const completeSimDayGames = (
+	existing: SimDayClaimDoc | undefined,
+	who: SimDayWho & { gids: number[]; oldLeaseMs: number },
+): SimDayClaimDoc | undefined => {
+	if (
+		!existing ||
+		existing.stageKey !== who.stageKey ||
+		existing.day !== who.day
+	) {
+		return undefined;
+	}
+	const slices = without(slicesOf(existing, who.oldLeaseMs), who.gids);
+	return {
+		...existing,
+		...newestHolder(slices, who),
+		slices,
+		completed: true,
+		completedGids: [
+			...new Set([...(existing.completedGids ?? []), ...who.gids]),
+		],
+		verifiedGids: [...new Set([...(existing.verifiedGids ?? []), ...who.gids])],
 	};
 };

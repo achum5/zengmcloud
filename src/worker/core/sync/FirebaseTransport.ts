@@ -45,7 +45,14 @@ import { roomNow } from "../../../common/roomClock.ts";
 import { LIVE_HOLD_LEASE_MS } from "./liveHoldLease.ts";
 import { claimBeatWatch } from "./claimBeat.ts";
 import type { ClaimBeatTarget } from "../../../common/stepBeat.ts";
-import { decideSimDayClaim, type SimDayClaimDoc } from "./simDayClaimPolicy.ts";
+import {
+	claimSimDaySlice,
+	completeSimDayGames,
+	releaseSimDaySlice,
+	type SimDayAnswer,
+	type SimDayClaimDoc,
+	type SimDayRequest,
+} from "./simDayClaimPolicy.ts";
 import { syncDebugLog } from "./debugLog.ts";
 
 // Page size / cap for the whole-log read. 200 keeps each request small enough
@@ -1416,109 +1423,80 @@ export class FirebaseTransport implements SyncTransport {
 	// what makes a concurrent double-sim of the same day - which doubles every
 	// read-modify-write aggregate while the game records collide by gid -
 	// impossible, no matter what the advisory authority doc says.
-	// Why the last claimSimDay returned false: a policy reason
-	// ("day-already-run", "games-already-simmed", "lease-held") or the error.
-	lastSimDayClaimRejection: string | undefined;
-
-	async claimSimDay(
-		stageKey: string,
-		day: number,
-		gids: number[],
-		leaseMs: number,
-		run?: string,
-	): Promise<boolean> {
+	// (Throws if there was no answer, as distinct from no.)
+	async claimSimDay({ run, ...ask }: SimDayRequest): Promise<SimDayAnswer> {
 		const ref = doc(this.db, "leagues", this.code, "control", SIM_DAY_DOC_ID);
-		let rejection: string | undefined;
-		try {
-			await runTransaction(this.db, async (tx) => {
+		const answer = await runTransaction(
+			this.db,
+			async (tx): Promise<SimDayAnswer> => {
 				const snap = await tx.get(ref);
-				const data = snap.data() as SimDayClaimDoc | undefined;
-				const decision = decideSimDayClaim(data, {
-					stageKey,
-					day,
-					gids,
-					now: Date.now(),
-					leaseMs,
-					holderId: this.clientId,
-					holderRun: run,
-				});
-				if (!decision.grant) {
-					rejection = decision.reason;
-					throw new Error(`Sim day claim rejected: ${decision.reason}`);
+				const result = claimSimDaySlice(
+					snap.data() as SimDayClaimDoc | undefined,
+					{
+						...ask,
+						now: roomNow(),
+						holderId: this.clientId,
+						holderRun: run,
+					},
+				);
+				if ("refused" in result) {
+					const { grant: _, ...why } = result.refused;
+					return { granted: false, ...why };
 				}
-				tx.set(ref, {
-					holderId: this.clientId,
-					...(run !== undefined
-						? {
-								holderRun: run,
-								// A resumed claim keeps the slice it was made for.
-								holderGids:
-									decision.resumed && data?.holderGids ? data.holderGids : gids,
-							}
-						: {}),
-					stageKey,
-					day: decision.day,
-					gids: decision.gids,
-					at: Date.now(),
-					maxDay: decision.maxDay,
-					completed: false,
-					// Present only when the policy carried it: a fresh day starts
-					// without the field, and a grant must never erase completions.
-					...(decision.completedGids !== undefined
-						? { completedGids: decision.completedGids }
-						: {}),
-				});
-			});
-			this.markContact();
-			this.lastSimDayClaimRejection = undefined;
-			return true;
-		} catch (error) {
-			this.lastSimDayClaimRejection = rejection ?? `error: ${String(error)}`;
-			return false;
-		}
-	}
-
-	// Mark this device's claimed day-slice as finished, closing its
-	// crash-recovery re-claim window. Best-effort: a failure just leaves the
-	// lease to expire.
-	//
-	// PER GID, not per day (see simDayClaimPolicy.ts): only the games whose
-	// results this device just durably queued are fenced permanently. No
-	// holder check - another device claiming a later slice of the same day
-	// takes the holder field, and that must not stop this slice's completion
-	// from landing (that silent no-op is half of how a day used to get
-	// stamped completed over games nobody ever simmed). The legacy `completed`
-	// boolean is still written for devices running older code; new code
-	// ignores it whenever completedGids is present.
-	async readSimDayClaim(): Promise<SimDayClaimDoc | undefined> {
-		const snap = await getDoc(
-			doc(this.db, "leagues", this.code, "control", SIM_DAY_DOC_ID),
+				tx.set(ref, result.doc);
+				return { granted: true };
+			},
 		);
 		this.markContact();
-		return snap.data() as SimDayClaimDoc | undefined;
+		return answer;
 	}
 
-	async completeSimDay(
-		stageKey: string,
-		day: number,
-		gids: number[],
+	private async settleSimDay(
+		settle: (data: SimDayClaimDoc | undefined) => SimDayClaimDoc | undefined,
 	): Promise<void> {
 		const ref = doc(this.db, "leagues", this.code, "control", SIM_DAY_DOC_ID);
 		try {
 			await runTransaction(this.db, async (tx) => {
 				const snap = await tx.get(ref);
-				const data = snap.data() as SimDayClaimDoc | undefined;
-				if (data && data.stageKey === stageKey && data.day === day) {
-					const completedGids = [
-						...new Set([...(data.completedGids ?? []), ...gids]),
-					];
-					tx.set(ref, { ...data, completed: true, completedGids });
+				const next = settle(snap.data() as SimDayClaimDoc | undefined);
+				if (next) {
+					tx.set(ref, next);
 				}
 			});
 			this.markContact();
 		} catch {
 			// Lease expiry covers it.
 		}
+	}
+
+	// These games are done: this device simmed them and the room has their
+	// result (completeSimDayGames). Best-effort.
+	async completeSimDay({
+		run,
+		...who
+	}: Parameters<NonNullable<SyncTransport["completeSimDay"]>>[0]) {
+		await this.settleSimDay((data) =>
+			completeSimDayGames(data, {
+				...who,
+				holderId: this.clientId,
+				holderRun: run,
+			}),
+		);
+	}
+
+	// A claim of this device's handed back, its games not simmed
+	// (releaseSimDaySlice). Best-effort.
+	async releaseSimDay({
+		run,
+		...who
+	}: Parameters<NonNullable<SyncTransport["releaseSimDay"]>>[0]) {
+		await this.settleSimDay((data) =>
+			releaseSimDaySlice(data, {
+				...who,
+				holderId: this.clientId,
+				holderRun: run,
+			}),
+		);
 	}
 
 	// Watch who currently is in charge of simming. Fires immediately with the current
