@@ -92,6 +92,27 @@ catch and release told by eye. Missing most: one dribble let go 1.2 to 1.5 s aft
 the catch, 8 to 13 feet to the side or going back, and a quick catch (.5 s) while
 still going back to the line.
 
+## The jump shot every man learned (`shotform.py`)
+
+Jumpers, fadeaways and free throws are no film played back: `shotform.py` learns one
+jump shot from forty NBA men's (the middle of them, and the six ways men most differ
+from it) and 48 men's own ways of it, spread as wide as real men are. It writes
+`court3d/shotForm.data.ts` (10 KB), `shotForm.ts` reads it and `jumpers.ts` lays it
+as an act's keys: how high he goes, where he goes and the ball stay the game's.
+
+`shots.npz` is the shots as numbers (project files, `threads/jump-shots/`, with what
+made it out of the joints read off film): every shot on one clock - the ball leaving
+his fingers, his dip, his legs straightening - a left-hander turned round, and the
+arms as the way each upper arm and forearm points, not as angles (those run through
+the back of him half way between two men). To add shots, add them there.
+
+- Film doesn't tell wrists, fingers, toes and the other hand coming off the ball:
+  those are by hand, in `jumpers.ts`.
+- The reader never has a knee straighter than 20 degrees, nor hands held up in front
+  of a man apart: both put right as they are read.
+- `LIMITS` keeps out a man no real one is like. Look at all 48 after a change, from
+  the side and from the front, in a real play.
+
 ## Before a new one goes in
 
 - The judge (project files, `judge/`): a small net shown a real man and one of

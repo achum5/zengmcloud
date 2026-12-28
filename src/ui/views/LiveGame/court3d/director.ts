@@ -200,11 +200,12 @@ import {
 import { dunkHeight } from "./dunkFlight.ts";
 import { dunkUp, goesOffOne, letGoBy, UP_G } from "./dunkUp.ts";
 import {
-	JUMPER_LIBRARY,
+	isRough,
 	jumperAnim,
 	jumperFor,
 	jumperTiming,
 	jumperTimingOf,
+	lineAnim,
 	type JumperTiming,
 	type JumperAnim,
 	type JumperStyle,
@@ -245,7 +246,6 @@ import {
 	bodyOf,
 	type Body,
 	JUMPER,
-	PUSH_JUMPER,
 	mirror as mirrorPose,
 	overheadHeights,
 	ownWay,
@@ -256,8 +256,6 @@ import {
 	dunkKeysOf,
 	LOB_MET,
 	keyedPose,
-	shotWith,
-	type ShotArms,
 	skeleton,
 	type Skeleton,
 	standingReach,
@@ -669,12 +667,8 @@ export type Act = {
 	// Done the other way round: his left hand doing what the move does with
 	// his right - a block or a contest with the hand on the ball's side.
 	mirror?: true;
-	// A jumper, a poor shooter's push of it (see PUSH_JUMPER) - or his own
-	// release, high or quick (see shotWith).
-	push?: true;
-	arms?: ShotArms;
-	// ... or his own jumper out of the library (see jumpers.ts): the picture
-	// of it, its timing the act's.
+	// A jumper, his own out of the library (see jumpers.ts): the picture of it, its
+	// timing the act's.
 	form?: JumperAnim;
 	// Or leaning off balance to his left or right, away from a hand right up
 	// at it.
@@ -2510,9 +2504,6 @@ const FT_BACK_PACE: [number, number] = [1, 2.5];
 // either way - radians.)
 const ABOUT_IN = 0.5;
 const ABOUT_ACROSS = 0.7;
-// A man this poor a shooter from where he shoots it (0 to 1, see level)
-// pushes it (see PUSH_JUMPER).
-const PUSH_BELOW = 0.3;
 // How far back a fadeaway carries him, off the floor to down on it (feet):
 // the league's go back at 4 to 5 feet a second through one (2015-16
 // tracking, 1,600 of them), up a little over half a second.
@@ -8555,47 +8546,25 @@ class Director {
 		return this.lagOf(pid, t, TURN_LAG, ...keys);
 	}
 
-	// His own release on a jumper, the same every time: a high one - more
-	// often the taller he is - a quick one, or just the usual. (Only for a
-	// man the game has ratings for.)
-	private armsOf(pid: number): ShotArms | undefined {
-		const tall = this.level(pid, "hgt");
-		if (tall === undefined) {
-			return undefined;
-		}
-		const k = hash01(pid, 7901);
-		return k < 0.15 + 0.3 * tall ? "high" : k > 0.7 ? "quick" : undefined;
-	}
-
 	// His own jumper out of the library, the same every time, by what he is
-	// (see jumpers.ts) - or nothing, the library not in use.
-	private jumperOf(pid: number): JumperStyle | undefined {
-		if (!JUMPER_LIBRARY) {
-			return undefined;
-		}
+	// (see jumpers.ts).
+	private jumperOf(pid: number): JumperStyle {
 		return jumperFor(
 			{
 				touch: this.level(pid, "fg", "tp", "ft"),
 				tall: this.level(pid, "hgt"),
-				spring: this.level(pid, "jmp"),
-				strong: this.level(pid, "stre"),
 			},
 			hash01(pid, 9301),
-			hash01(pid, 9302),
 		);
 	}
 
-	// His fadeaway: his own legs of it (off both feet, or up off the one -
-	// see fadeWith), his own release on it (a poor shooter's push a set
-	// shot here).
-	private fadeOf(pid: number): JumperStyle | undefined {
-		const own = this.jumperOf(pid);
-		return own
-			? {
-					base: fadeWith(pid) === "fadeOne" ? "fadeOne" : "fade",
-					release: own.release === "push" ? "set" : own.release,
-				}
-			: undefined;
+	// His fadeaway: his own jumper, going back as he goes up - off both feet,
+	// or up off the one (see fadeWith).
+	private fadeOf(pid: number): JumperStyle {
+		return {
+			...this.jumperOf(pid),
+			back: fadeWith(pid) === "fadeOne" ? "one" : "back",
+		};
 	}
 
 	// How sharp his hop is - a step-back, a side-step: the more athletic,
@@ -19271,7 +19240,6 @@ class Director {
 		letGo: number;
 		jump: [number, number, number];
 		clock?: [number, number][];
-		arms?: ShotArms;
 		form?: JumperAnim;
 	} {
 		if (heave) {
@@ -19289,27 +19257,15 @@ class Director {
 		const dur = 1000 * this.stroke(pid, "tp", "fg");
 		const three = dist(this.posOf(pid), rimPt(this.teamOf(pid))) >= 22;
 		const style = this.jumperOf(pid);
-		if (style) {
-			const J = jumperTiming(style);
-			const { jump, clock } = this.jumpShot(pid, t, three, dur, J);
-			return {
-				anim: "shoot",
-				dur,
-				letGo: J.release,
-				jump,
-				clock,
-				form: jumperAnim(style),
-			};
-		}
-		const arms = this.armsOf(pid);
-		const { jump, clock } = this.jumpShot(pid, t, three, dur, JUMPER);
+		const J = jumperTiming(style);
+		const { jump, clock } = this.jumpShot(pid, t, three, dur, J);
 		return {
 			anim: "shoot",
 			dur,
-			letGo: JUMPER.release,
+			letGo: J.release,
 			jump,
 			clock,
-			...(arms ? { arms } : {}),
+			form: jumperAnim(style),
 		};
 	}
 
@@ -19339,7 +19295,7 @@ class Director {
 		const P1 = this.posOf(shooter);
 		const toRim = unitVec(P1, rim);
 		const faceRim = (rim.x >= P1.x ? 1 : -1) as 1 | -1;
-		const { anim, dur, letGo, jump, clock, arms, form: own } = form;
+		const { anim, dur, letGo, jump, clock, form: own } = form;
 		if (anim === "heave") {
 			this.carry(
 				shooter,
@@ -19359,7 +19315,6 @@ class Director {
 			look: { x: rim.x, y: rim.y },
 			jump,
 			...(clock ? { clock } : {}),
-			...(arms ? { arms } : {}),
 			...(own ? { form: own } : {}),
 		});
 		// (Nowhere off to the bench till he is down.)
@@ -19370,10 +19325,7 @@ class Director {
 		// Out of his hand where it is as he lets it go - as high as his jump
 		// has him.
 		const release = gather + dur * letGo;
-		const hand = releaseAt(
-			own ?? (anim === "shoot" ? shotWith(shooter, arms) : anim),
-			letGo,
-		);
+		const hand = releaseAt(own ?? anim, letGo);
 		const v = (letGo - jump[0]) / (jump[1] - jump[0]);
 		hand.u += v > 0 && v < 1 ? 4 * jump[2] * v * (1 - v) : 0;
 		if (this.offHisLeft(shooter)) {
@@ -21480,7 +21432,7 @@ class Director {
 		let atRim: AtRim | undefined;
 		// When he lands off a jumper, if that is what it is.
 		let landed: number | undefined;
-		// (Pushed it: nothing held after - see PUSH_JUMPER.)
+		// (Nothing held after: a poor shooter's - see ROUGH in jumpers.ts.)
 		let pushed = false;
 		const faceRim = (rim.x >= P1.x ? 1 : -1) as 1 | -1;
 		const look = { x: rim.x, y: rim.y };
@@ -21987,26 +21939,16 @@ class Director {
 			// lift, or a slower one rising higher - up as long as gravity
 			// takes for the height.)
 			const form = jumper ? this.stroke(shooter, "tp", "fg") : 1;
-			// (His own out of the library - see jumpers.ts - its push a poor
-			// shooter's.)
+			// (His own out of the library - see jumpers.ts.)
 			const library =
 				anim === "shoot"
 					? this.jumperOf(shooter)
 					: anim === "fade"
 						? this.fadeOf(shooter)
 						: undefined;
-			// (A poor shooter pushes it: see PUSH_JUMPER.)
-			const push = library
-				? library.release === "push"
-				: anim === "shoot" &&
-					(this.level(shooter, zone === "three" ? "tp" : "fg") ?? 1) <
-						PUSH_BELOW;
-			const J = library ? jumperTiming(library) : push ? PUSH_JUMPER : JUMPER;
-			// (Anybody else the game has ratings for: his own release.)
-			const arms =
-				anim === "shoot" && !push && !library
-					? this.armsOf(shooter)
-					: undefined;
+			// (A poor shooter's: nothing of it held after.)
+			const rough = library !== undefined && isRough(library);
+			const J = library ? jumperTiming(library) : JUMPER;
 			// How high he gets up: off one foot in close, or on a hook, up and
 			// down as gravity has him, not popped up and dropped. (A jumper -
 			// or a fade - as high as the time he is up in his stroke takes him:
@@ -22041,7 +21983,7 @@ class Director {
 			// from. (Only for a man the game has ratings for.)
 			let lean: "L" | "R" | undefined;
 			const tight =
-				anim === "shoot" && !push && this.rated.has(shooter)
+				anim === "shoot" && !rough && this.rated.has(shooter)
 					? roomFor(
 							shooter,
 							gather + dur * J.release,
@@ -22062,7 +22004,7 @@ class Director {
 			}
 			if (jumper) {
 				landed = gather + dur;
-				pushed = push;
+				pushed = rough;
 			}
 			// (How high he goes up on one, and when: see jumpShot.ts.)
 			const up = this.jumpShot(shooter, gather, zone === "three", dur, J);
@@ -22148,8 +22090,6 @@ class Director {
 					: look,
 				jump,
 				...(reverse && offLeft ? { mirror: true as const } : {}),
-				...(push ? { push: true as const } : {}),
-				...(arms && !lean ? { arms } : {}),
 				...(lean ? { lean } : {}),
 				...(library ? { form: jumperAnim(library) } : {}),
 			});
@@ -22306,17 +22246,9 @@ class Director {
 			let fingers = releaseAt(
 				library
 					? lean
-						? (`${jumperAnim(library)}_${lean}` as const)
+						? (`${jumperAnim(library)}_${lean}` as AnimName)
 						: jumperAnim(library)
-					: push
-						? "shootPush"
-						: lean
-							? lean === "L"
-								? "shootLeanL"
-								: "shootLeanR"
-							: anim === "shoot"
-								? shotWith(shooter, arms)
-								: anim,
+					: anim,
 				gone,
 			);
 			fingers.u += v > 0 && v < 1 ? 4 * jump[2] * v * (1 - v) : 0;
@@ -28247,7 +28179,7 @@ class Director {
 				this.hold(pid, T, "hold");
 				// (His own jumper - see jumperOf.)
 				const style = this.jumperOf(pid);
-				const J = style ? jumperTiming(style) : JUMPER;
+				const J = jumperTiming(style);
 				const { jump, clock } = this.jumpShot(pid, T, true, 1000, J);
 				const [off, land, hop] = jump;
 				this.act(pid, "shoot", T + 100, T + 1100, {
@@ -28255,7 +28187,7 @@ class Director {
 					look: { x: rimX(1), y: 25 },
 					jump,
 					clock,
-					...(style ? { form: jumperAnim(style) } : {}),
+					form: jumperAnim(style),
 				});
 				const release = T + 100 + 1000 * J.release;
 				const made = e.made === true;
@@ -28271,7 +28203,7 @@ class Director {
 				// (Up off his fingers as high as his jump has them.)
 				const up = (J.release - off) / (land - off);
 				const flight = shotFlightMs(
-					releaseAt(style ? jumperAnim(style) : "shoot", J.release).u +
+					releaseAt(jumperAnim(style), J.release).u +
 						(up > 0 && up < 1 ? 4 * hop * up * (1 - up) : 0),
 					dist(P1, rimPt(1)),
 				);
@@ -28941,9 +28873,11 @@ class Director {
 		const shotAt = set + 260;
 		// (His own stroke, as on his jumper.)
 		const stroke = 1000 * this.stroke(shooter, "ft");
+		const own = this.jumperOf(shooter).form;
 		this.act(shooter, "setShot", shotAt, shotAt + stroke, {
 			face: dir,
 			look: rimSpot,
+			form: lineAnim(own),
 		});
 		const release = shotAt + stroke * JUMPER.release;
 		// When they are let go: on the last one, the men up top play it as it
@@ -28967,7 +28901,7 @@ class Director {
 		// front of the rim or the back, or rattled out - the last one off
 		// toward whoever gets the rebound.
 		const u = unitVec(S, rimSpot);
-		const hand = releaseAt("setShot", JUMPER.release);
+		const hand = releaseAt(lineAnim(own), JUMPER.release);
 		if (this.offHisLeft(shooter)) {
 			hand.s = -hand.s;
 		}
@@ -29023,6 +28957,7 @@ class Director {
 		this.act(shooter, "follow", shotAt + stroke, more ? at + 260 : at, {
 			face: dir,
 			look: rimSpot,
+			form: lineAnim(own),
 		});
 		// On the lane: with another to come, stood easy watching it - hands on
 		// his hips, on his knees, or just stood there, each as he feels like
@@ -42485,8 +42420,7 @@ class Director {
 				}
 				const release =
 					a.t0 +
-					(a.t1 - a.t0) *
-						(a.form ? jumperTimingOf(a.form).release : JUMPER.release);
+					(a.t1 - a.t0) * (a.form ? jumperTimingOf(a.form) : JUMPER).release;
 				const P = this.posAt(tr.pid, release);
 				// (Straight up and down: drifting on in the air, the way he
 				// comes down is his - see meetClear - and nobody is left stood

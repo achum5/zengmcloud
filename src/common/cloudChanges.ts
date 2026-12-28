@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2358,
+		date: "2026-12-28",
+		text: "3D: players without the ball face the way NBA players do, learned from a whole championship game. A defender running back turns to watch the ball and backpedals about as often as a real one, and turns to sprint when he has to. Teammates open up to the ball as they move instead of staying half turned.",
+	},
+	{
+		n: 2357,
+		date: "2026-12-28",
+		text: "Jump shots in 3D games look like NBA jump shots now. Every player has learned to shoot from forty real shots on film: the ball is up at his forehead while his knees are still bent, his legs and arm go off together, and he holds his follow-through. Every man has his own way of it, on threes, pull-ups, fadeaways and free throws.",
+	},
+	{
+		n: 2356,
+		date: "2026-12-28",
+		text: "3D: defenders run out at a shooter and contest the shot the way they learned from film of real players. They leap out of the run, stretch a hand at the ball, trail a leg, and land in stride, instead of a stiff little hop with one knee up.",
+	},
+	{
+		n: 2355,
+		date: "2026-12-28",
+		text: "3D games on phones: a phone that runs short of memory in the middle of a game no longer pushes on until the page closes. The game plays as far as it is ready, shows the loading screen while the rest gets ready, then comes back where it was. On the league's clock you see the 2D court meanwhile. For the next day that phone gets its games ready before they start.",
+	},
+	{
 		n: 2354,
 		date: "2026-12-28",
 		text: "3D: the man guarding the ball now moves by himself too, the way he learned from film of real NBA defenders: low, bent at the hips, feet wide, sliding and backing up with the dribbler. Players sprint and backpedal better for the same reason, and their feet slide less when they run.",

@@ -1134,6 +1134,51 @@ describe("3D staging: a piece shared out between two workers", () => {
 		assert.strictEqual(did.filter((d) => d.includes("laid")).length, 18);
 	});
 
+	test("in turn, short of memory: four to a builder, whichever the turn - one in the middle of a longer one put down for a fresh one, nothing done twice", async () => {
+		let short = true;
+		let downs = 0;
+		const pool = poolOf(() => false, {
+			short: () => short,
+			down: () => {
+				downs += 1;
+			},
+		});
+		const work = () =>
+			up
+				.map((_, n) => [by(n, "laid"), by(n, "played"), by(n, "all")])
+				.filter((w) => w.some((n) => n > 0));
+		const some = letters.slice(0, 10);
+		const all = inTurn(pool, some, undefined, undefined, () => 5);
+		await go(400);
+		assert.deepEqual(await Promise.all(all), some);
+		assert.deepEqual(work(), [
+			[4, 0, 0],
+			[0, 4, 0],
+			[4, 0, 0],
+			[0, 4, 0],
+			[2, 0, 0],
+			[0, 2, 0],
+		]);
+		assert.strictEqual(downs, 0);
+		// (Ten laid out already as it runs short.)
+		const from = up.length;
+		short = false;
+		const more = inTurn(pool, some, undefined, undefined, () => 5);
+		for (let i = 0; i < 100 && by(from + 1, "played") === 0; i++) {
+			await go(1);
+		}
+		assert.strictEqual(by(from, "laid"), 10);
+		short = true;
+		await go(400);
+		assert.deepEqual(await Promise.all(more), some);
+		assert.deepEqual(
+			up.slice(from).map((_, n) => by(from + n, "played")),
+			[0, 4, 4, 2],
+		);
+		assert.strictEqual(downs, 2);
+		assert.strictEqual(did.filter((d) => d.includes("played")).length, 20);
+	});
+
 	test("a rehearsal shared out too, two pieces on the way at most, dropped as the game is asked for", async () => {
 		const pool = poolOf();
 		coming = true;

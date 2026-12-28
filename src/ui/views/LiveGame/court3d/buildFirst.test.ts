@@ -57,6 +57,58 @@ describe("3D: room to build beside the picture", () => {
 		first.workerDown(builder);
 		assert.isTrue((await page()).buildsBesideHere());
 	});
+	test("gone with a builder and the frames' thread both up: the builder's doing - the thread's only where there was none", async () => {
+		const ahead = async () => (await import("./far/room.ts")).aheadRoom.now();
+		const first = await page();
+		first.watchPageGone("game 1");
+		first.workerUp({}, "court");
+		first.workerUp({}, "builder");
+		const next = await page();
+		assert.isFalse(next.buildsBesideHere());
+		assert.isTrue(await ahead());
+		// (Gone again with no builder: the thread's then.)
+		next.watchPageGone("game 2");
+		next.workerUp({}, "court");
+		assert.isFalse((await page()).buildsBesideHere());
+		assert.isFalse(await ahead());
+	});
+	// (See NO ROOM FOR THE TWO: told before the page is gone.)
+	test("short of memory for ten seconds with a builder beside the picture: told once, whole first from then on", async () => {
+		const p = await page();
+		const { tellMemoryShort } = await import("./memory.ts");
+		let told = 0;
+		p.whenNoRoomBeside(() => {
+			told += 1;
+		});
+		const left = p.watchPageGone("game 1");
+		const builder = {};
+		// (Short a moment at a time, or with no builder: not that.)
+		p.workerUp(builder, "builder");
+		for (let i = 0; i < 5; i++) {
+			tellMemoryShort(true);
+			vi.advanceTimersByTime(6000);
+			tellMemoryShort(false);
+			vi.advanceTimersByTime(2000);
+		}
+		p.workerDown(builder);
+		tellMemoryShort(true);
+		vi.advanceTimersByTime(60_000);
+		assert.strictEqual(told, 0);
+		assert.isTrue(p.buildsBesideHere());
+		// (One put down for a fresh one meanwhile: all the same.)
+		p.workerUp(builder, "builder");
+		vi.advanceTimersByTime(6000);
+		p.workerDown(builder);
+		vi.advanceTimersByTime(1500);
+		p.workerUp({}, "builder");
+		vi.advanceTimersByTime(6000);
+		assert.strictEqual(told, 1);
+		assert.isFalse(p.buildsBesideHere());
+		vi.advanceTimersByTime(60_000);
+		assert.strictEqual(told, 1);
+		left();
+		assert.isFalse((await page()).buildsBesideHere());
+	});
 	test("a game left, a builder still up: nothing kept", async () => {
 		const first = await page();
 		const left = first.watchPageGone("game 1");

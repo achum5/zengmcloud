@@ -3,7 +3,10 @@
 A small network that has learned from real men's film how a man without the ball
 moves: told where the game has him go, which way he means to face, where the
 ball and the hoop are, whether he is the one guarding the ball, and how he stood
-just before, it makes his whole body, his feet planted. Nothing of it is a clip: every stride is made there and then.
+just before, it makes his whole body, his feet planted. He is told as well where
+a hand of his is to be and at what moment (a shot to contest): the run, the leap,
+the reach and the landing are his own. Nothing of it is a clip: every stride is
+made there and then.
 `court3d/mover/` runs it; who moves by himself and when is `men.ts`.
 
 What is in here is what the game is built from:
@@ -14,7 +17,9 @@ What is in here is what the game is built from:
 - `export.py`: a taught network (`.pt`) as `mover.bin`, ungzipped: a four-byte
   length, the head as JSON (its size, what its numbers are measured in, how long
   each part is), then the parts, a byte a number times the part's `one`, or four
-  bytes where that is 0. Gzip it, and raise the `v` in `load.ts`.
+  bytes where that is 0. The head's `guards` and `reaches` say it has learned the
+  two things above (`export.py NET.pt OUT.bin guards reaches`): without them the
+  game keeps its own men there. Gzip it, and raise the `v` in `load.ts`.
 
 The film's joints, the teaching and the tests are in the project's files,
 `threads/learned-movement/` (README there). In order:
@@ -34,5 +39,13 @@ What film and the game tell it has to mean the same in both, or its men are not
 the men it was taught: the ball is told at the hips of whoever has it, always as
 high; guarding it is being within 11 ft of him and in front of him, less than 80
 degrees off his line to the basket (`men.ts` onBallIn).
+
+**Football's** (`public/img/moves/moverFootball.bin`, `field3d/nflMover.ts`) is
+the same small one, taught on from basketball's by the same big one, on ways out
+of the NFL's own tracking and our own plays'. Its lessons are in
+`threads/fbgm-3d/learned-movement/` (README there). One thing in them the big one
+does not know by itself: a defender playing the pass backs off, slides and waits
+bent low, as measured on NFL film. He is told apart by the last number of what a
+man is told (`Game.guards`).
 
 No man's name, and no film, is in any of it.
