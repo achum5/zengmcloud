@@ -181,7 +181,10 @@ export const dealNews = (deal: NewsDeal): HubNews | undefined => {
 		key: `trade${deal.eid}`,
 		kind: "trade",
 		headline: `${to.team} get ${best.p.name} from ${from.team}${forWhat}`,
-		detail: `${to.team} get ${got(to)}. ${from.team} get ${got(from)}.`,
+		// (A list that ends in "Jr." has its period.)
+		detail: [to, from]
+			.map((side) => `${side.team} get ${got(side)}.`.replace(/\.\.$/, "."))
+			.join(" "),
 		weight: 16 + best.p.fame + n,
 		tids: [to.tid, from.tid],
 		man: { pid: best.p.pid, name: best.p.name, tid: to.tid },
