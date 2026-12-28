@@ -1,7 +1,7 @@
 // Shared by the 3D director's tests (director*.test.ts), split across
 // files so they run side by side.
 import { type CourtTimeline } from "./director.ts";
-import { BASE_IDS, RELEASE_IDS } from "./jumpers.ts";
+import { BACKS, FORM_IDS, jumperAnim } from "./jumpers.ts";
 import { bodyOf } from "./poses.ts";
 
 export const body = bodyOf();
@@ -26,12 +26,11 @@ export const SHOOTING = new Set<string>([
 	"block",
 	// (His own jumper out of the library - see jumpers.ts - leaning away
 	// from a hand up at it or not.)
-	...BASE_IDS.flatMap((b) =>
-		RELEASE_IDS.flatMap((r) => [
-			`jumper_${b}_${r}`,
-			`jumper_${b}_${r}_L`,
-			`jumper_${b}_${r}_R`,
-		]),
+	...FORM_IDS.flatMap((form) =>
+		[undefined, ...BACKS].flatMap((back) => {
+			const own = jumperAnim({ form, back });
+			return [own, `${own}_L`, `${own}_R`];
+		}),
 	),
 ]);
 

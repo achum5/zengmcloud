@@ -18,9 +18,20 @@ const NEW = FRAMES - PAST;
 // Feet, hips over it, where nothing is said of it: see tools/court3d-mover.
 const OFF = 0.5;
 const HIPS = 2.95;
+// (And what a hand up is told from, feet; and so many frames past the end of a
+// window one is still told of; the moment itself, so many frames wide.)
+const REACH_UP = 7;
+const REACH_ON = 8;
+const REACH_WIDE = 2.5;
+const REACH_OFF = 1.5;
 
 // What the game says of him: feet of his own body's size from the middle of the
 // floor (see body.ts), at a moment (ms).
+export type Reach = {
+	t: number;
+	at: readonly [number, number, number];
+	left: boolean;
+};
 export type Says = {
 	spot: (t: number) => readonly [number, number];
 	facing: (t: number) => number;
@@ -30,6 +41,9 @@ export type Says = {
 	hoop?: (side: 1 | -1) => number;
 	// Whether he is on the man with the ball then.
 	guards?: (t: number) => boolean;
+	// Where a hand of his (his wrist) is to be, and when: the next of those from
+	// `t0` on, before `t1`.
+	reach?: (t0: number, t1: number) => Reach | undefined;
 	// How much he has to keep to his very place then, somebody else being as near
 	// as that to him (0 to 1).
 	near?: (t: number) => number;
@@ -285,6 +299,32 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 		// (Nothing in his hands.)
 		C[c + 17] = 1;
 		C[c + 23] = says.guards?.(ms(t)) ? 1 : 0;
+	}
+	const reach = says.reach?.(ms(PAST - 1), ms(n + REACH_ON));
+	if (reach) {
+		// (Where it is off him there, as his way has him then.)
+		const [rx, ry, rz] = reach.at;
+		const w = Math.max(0, Math.min(n - 1, (reach.t - ms(0)) / FRAME_MS));
+		const k = Math.min(Math.floor(w), n - 2);
+		const far = (v: number, q: number) => {
+			const p = P[k * 2 + q]! * (1 - w + k) + P[k * 2 + 2 + q]! * (w - k);
+			return Math.max(-3, Math.min(3, (v - p) / REACH_OFF));
+		};
+		const dx = far(inX(rx, ry), 0);
+		const dy = far(inY(rx, ry), 1);
+		for (let t = 0; t < n; t++) {
+			const c = t * NC + 1 + NX + 24;
+			C[c] = 1;
+			C[c + 1] = dx;
+			C[c + 2] = dy;
+			C[c + 3] = rz - REACH_UP;
+			C[c + 4] = Math.max(-2, Math.min(2, (reach.t - ms(t)) / 1000));
+			C[c + 5] = reach.left ? -1 : 1;
+			C[c + 6] = Math.max(
+				0,
+				1 - Math.abs(reach.t - ms(t)) / FRAME_MS / REACH_WIDE,
+			);
+		}
 	}
 	for (const t of at) {
 		const c = t * NC + 1 + NX;
