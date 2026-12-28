@@ -41,8 +41,8 @@ LETS_DOWN = 0.47
 # it goes, upper arm and forearm raised, knees at the dip and in the air, trunk, turn,
 # the arm held up after, hands apart (degrees; arm lengths).
 LIMITS = dict(
-    set=(86, 108), rel=(0, 39), raised=(51.5, 62), fore=(57, 80), knee=(64, 96),
-    apart=(0, 36), air=(0, 30), lean=(-10, 5), back=(-13, 0), turn=(20, 50),
+    set=(86, 108), rel=(0, 39), raised=(51.5, 62), fore=(57, 80), knee=(62, 94),
+    apart=(0, 36), air=(0, 28), lean=(-7, 11), back=(-10, 5), turn=(20, 50),
     held=(0.72, 1), tilt=(-6, 8), side=(8, 31), gset=(60, 92), hands=(0.5, 0.92),
     near=(0.5, 1.1), front=(0.68, 1.2),
 )  # fmt: skip
@@ -60,23 +60,28 @@ TRACKED = (0.535, 1.1, 0.88)
 OURS = (0.684, 1.05, 0.863)
 
 
-# The reader of film has a lean to it, the same for everybody: beside men whose free
-# throw many cameras tracked he has them 8 degrees too far forward, and nobody's legs
-# ever straight, in the air either. (Degrees: of the trunk; of a knee, less of it the
-# more it is bent, and of the thigh over it.)
-READ_OVER = 8
-READ_BENT = 8
+# AN UPRIGHT MAN IS UPRIGHT, whoever read him. Where a reader has a man's hips, his knees
+# and his shoulders inside him is its own affair, no two have them in the same place, and
+# ours are somewhere else again: men stood straight up after a free throw, their arms still
+# up, are bent 13 degrees at the knee to both of these, and lean one degree on to the one
+# and five and a half back to the other. So neither's angles are ours. How far a man is FROM
+# how that reader has him stood straight up is. (Told the angles themselves, everybody of
+# ours went up for his shot with his weight behind his feet, falling back.) Degrees, his
+# trunk's and a knee's - of that less of it the more it is bent, and the thigh over it.
+FILM_STOOD = (1.4, 13)
+TRACKED_STOOD = (-5.5, 13)
 
 
-def read_right(Y, names):
-    """What the reader makes of a man, back to how he is."""
+def from_upright(Y, names, stood):
+    """What a reader makes of a man, off how it has him stood straight up."""
+    lean, straight = stood
     Y = Y.copy()
-    Y[..., names.index("lean")] -= READ_OVER
+    Y[..., names.index("lean")] -= lean
     for leg in "NF":
         knee, hip = names.index("knee" + leg), names.index("hip" + leg)
         bent = Y[..., knee]
-        less = READ_BENT * np.clip(1.4 - bent / 100, 0.4, 1)
-        less = np.minimum(less, np.maximum(0, bent - 6))
+        less = straight * np.clip(1.2 - bent / 100, 0.3, 1)
+        less = np.minimum(less, np.maximum(0, bent - 2))
         Y[..., knee] -= less
         Y[..., hip] -= less / 2
     return Y
@@ -161,7 +166,7 @@ def learn(d):
     names = [str(n) for n in d["names"]]
     use = [i for i, n in enumerate(names) if n not in SKIP]
     at = d["at"]
-    Y = on_our_body(read_right(d["Y"], names), names, FILM)
+    Y = on_our_body(from_upright(d["Y"], names, FILM_STOOD), names, FILM)
     Y, dip = gone_rising(Y, names, at, d["dip"])
     seen = np.repeat(d["seen"][:, :, None], Y.shape[2], 2)
     arm = {a: [i for i, n in enumerate(names) if n[:2] in ("up", "fo") and n[2:3] == a]
@@ -210,7 +215,7 @@ def learn_line(d, names):
     """The free throws, the same: a man's legs and all, as he shoots them."""
     had = [str(n) for n in d["lineNames"]]
     use = [had.index(n) for n in names]
-    Y = on_our_body(d["line"], had, TRACKED)
+    Y = on_our_body(from_upright(d["line"], had, TRACKED_STOOD), had, TRACKED)
     Y, dip = gone_rising(Y, had, d["lineAt"], d["lineDip"])
     weight = d["weight"][[[str(n) for n in d["names"]].index(n) for n in names]]
     L = ways_of(Y[:, :, use], np.ones((*Y.shape[:2], len(use))), dip, weight, LINE_WAYS)

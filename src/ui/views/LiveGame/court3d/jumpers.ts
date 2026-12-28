@@ -22,6 +22,12 @@ import {
 	MEN_CLEAN,
 } from "./shotForm.ts";
 import type { ManId } from "./shotForm.data.ts";
+import {
+	broughtOver,
+	OVER_FEET,
+	type Stood,
+	weightAhead,
+} from "./moves/overFeet.ts";
 
 export type JumperTiming = { off: number; land: number; release: number };
 
@@ -226,15 +232,69 @@ const keyedForm = (
 	};
 	return [cut(0), ...all.filter(({ u }) => u > 0.01 && u < 0.99), cut(1)];
 };
+// HIS WEIGHT OVER HIS FEET, as long as they are on the floor: going up off them, and
+// down on them again (see moves/overFeet.ts). A camera a hundred feet off can't tell a
+// foot of his from half a foot further on, and so everybody came down with his feet out
+// in front of him, going over backward. What it takes, his chest's share of it: little
+// as he pushes off, more as he comes down and gives in his hips. (Only what it takes to
+// have it over them: further on he may well be, on his way somewhere.) In the air it
+// goes from the one to the other, his chest on over and his legs back at once: nothing
+// there turns the one without the other.
+const PUSHING = 0.25;
+const LANDING = 0.45;
+// (And no more of it than so far, degrees.)
+const CHEST_MOST = 7;
+type Over = { lean: number; hips: number };
+const overFeet = (at: FormAt, chest: number): Over => {
+	const v = (k: string) => at.v[formHas(k)]!;
+	const him: Stood = {
+		lean: v("lean"),
+		legs: [
+			[v("hipN"), v("kneeN")],
+			[v("hipF"), v("kneeF")],
+		],
+		arms: [
+			[v("upNf"), v("foNf")],
+			[v("upFf"), v("foFf")],
+		],
+	};
+	const on = Math.max(0, OVER_FEET - weightAhead(him));
+	const all = broughtOver(him, on, 1).lean;
+	return broughtOver(him, on, Math.min(chest, CHEST_MOST / Math.max(all, 1)));
+};
+const weighted = (all: readonly Keyed[], T: JumperTiming): Over[] => {
+	const own = all.map(({ u, at }) =>
+		overFeet(at, u < (T.off + T.land) / 2 ? PUSHING : LANDING),
+	);
+	const up = own[Math.max(0, all.findIndex(({ u }) => u > T.off) - 1)]!;
+	const down = own[all.findIndex(({ u }) => u >= T.land)]!;
+	return own.map((o, i) => {
+		const { u } = all[i]!;
+		if (u <= T.off || u >= T.land) {
+			return o;
+		}
+		const x = (u - T.off) / (T.land - T.off);
+		const w = x * x * (3 - 2 * x);
+		return {
+			lean: up.lean + (down.lean - up.lean) * w,
+			hips: up.hips + (down.hips - up.hips) * w,
+		};
+	});
+};
 export const jumperKeys = (
 	{ form, back }: JumperStyle,
 	arms: ArmsTold,
 	T = JUMP,
 ): [number, ShotKey][] => {
 	let was: ShotKey | undefined;
-	return keyedForm({ form, line: false }, T).map(({ u, at }) => {
+	const all = keyedForm({ form, line: false }, T);
+	const over = weighted(all, T);
+	return all.map(({ u, at }, i) => {
 		const k = keyOf(at.v, at.t, feetAt(u, T), arms, was);
-		was = k;
+		was = { ...k };
+		k.lean += over[i]!.lean;
+		k.hipN += over[i]!.hips;
+		k.hipF += over[i]!.hips;
 		if (!back) {
 			return [u, k];
 		}
