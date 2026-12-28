@@ -187,6 +187,47 @@ export const lateBy = ({ what, at, long }: Read, t: number): number => {
 	return into <= long ? into : Math.max(0, long - BACK[what] * (into - long));
 };
 
+// HELPING OFF THE SHOOTER. The man whose own takes a three off the catch had, as
+// a rule, left him for the ball: 2 s before it he was 13 ft off, and had 7 or 8
+// ft/s to make up from there as it came. With the five placed as NBA ones were,
+// ours was 1.4 ft nearer his man than theirs - as near as men were whose own did
+// not shoot. So he stands that much farther to the ball and the rim. By who he
+// is, as much farther as real men differ (1,446 threes of 59 SportVU games, each
+// man against himself in other games): defenders by a spread of 1 ft, and men
+// they leave by 1.4 - the poor shooters. (About half of what he is told comes
+// out: the rest of what holds him to his man still does.)
+const HELPS_OFF = 3;
+const HELPS_WORSE = 2.2;
+const HELPS_POOR = 2.8;
+const HELPS_MOST = 9;
+// (The three-point rating of the men who shoot them, and its spread.)
+const SHOOTS_TP = 58;
+const SHOOTS_SD = 12;
+// (Come to it by so long before the shot, tenths, and from when.)
+const HELPS_FROM = 60;
+const HELPS_BY = 35;
+// (And sees it coming to him: back to his man by the time it is thrown, from
+// when till when.)
+const BACK_FROM = 17;
+const BACK_BY = 10;
+// How much farther off him, ft, so many tenths before the shot.
+export const helpsOff = (
+	his: Wits,
+	tp: number | undefined,
+	left: number,
+): number => {
+	const shoots =
+		tp === undefined
+			? 0
+			: Math.max(-2, Math.min(2, (tp - SHOOTS_TP) / SHOOTS_SD));
+	const far = HELPS_OFF - HELPS_WORSE * his.off - HELPS_POOR * shoots;
+	return (
+		Math.max(-HELPS_MOST, Math.min(HELPS_MOST, far)) *
+		Math.max(0, Math.min(1, (HELPS_FROM - left) / (HELPS_FROM - HELPS_BY))) *
+		Math.max(0, Math.min(1, (left - BACK_BY) / (BACK_FROM - BACK_BY)))
+	);
+};
+
 // (Ahead of it, he goes by how they have gone over so long, tenths.)
 const WENT = 4;
 

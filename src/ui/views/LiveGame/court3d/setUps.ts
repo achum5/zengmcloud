@@ -1,4 +1,5 @@
 import type { CourtRatings } from "./ratings.ts";
+import { between } from "./learned/screenUse.ts";
 import { deeper, isOut, standsOut, stepBack } from "./learned/spacing.ts";
 
 // WHERE THEY SET UP. Every trip up the floor came into the same five spots -
@@ -139,6 +140,58 @@ export const SPOT_ORDERS = [
 ];
 
 export type SetUp = { depth: number; across: number }[];
+
+// THE MAN WHO IS TO SHOOT IT, WHERE HE WILL. The game says who takes the three
+// this trip ends in, and from where, and none of that was in who stood where:
+// as they set up he was as far off the place as any of his mates, 23 ft, and ran
+// all the way there as the ball came to him - 15 ft of it in the last 2 s, his
+// own man running with him, and so nobody to help and nobody to close out. NBA
+// shooters were 8 ft off it by then, half of them stood there.
+//
+// So a man takes a spot as much the likelier as an NBA man that far from where he
+// shot his three was to be the shooter, not one of the other mates off the ball
+// (the log of it: 2,852 set-ups, 59 SportVU games) - by what the shot clock has
+// as he does. With 15 s or more on it he is as good as there; with it nearly out
+// they have run something first.
+export type Shoots = {
+	// (Of the five, the man with it first.)
+	man: number;
+	depth: number;
+	across: number;
+	clock: number;
+};
+const SHOOTS_OFF = [0, 4, 8, 13, 19, 26, 34, 44, 54];
+const SHOOTS_CLOCK = [4, 9, 13, 17];
+const SHOOTS = [
+	[1.57, 1.14, 0.69, 0.33, 0.04, -0.33, -0.66, -0.7, -0.7],
+	[1.88, 1.53, 0.89, 0.35, -0.07, -0.41, -0.8, -1.23, -1.51],
+	[2.74, 2.18, 1.28, 0.44, -0.24, -0.98, -1.63, -1.98, -2.03],
+	[3.22, 2.29, 1.39, 0.45, -0.54, -1.31, -1.86, -2.09, -2.13],
+];
+// (And the same as the ball is on its way up, 38 ft from the rim: 1,414 trips.
+// He was 20 ft off it by then, his mates 30.)
+const COMES_OFF = [0, 5, 10, 16, 23, 31, 40, 50];
+const COMES = [
+	[1.26, 1.01, 0.56, 0.04, -0.27, -0.36, -0.36, -0.36],
+	[1.07, 0.8, 0.51, 0.13, -0.03, -0.17, -0.45, -0.58],
+	[1.74, 1.14, 0.83, 0.3, -0.25, -0.54, -0.66, -0.85],
+	[1.17, 1.05, 0.87, 0.66, 0.29, -0.11, -0.71, -1.54],
+];
+export const SHOOTS_MOST = 1.74;
+const likelier =
+	(table: number[][], ft: number[]) =>
+	(clock: number, off: number): number => {
+		const [i, a] = between(SHOOTS_CLOCK, clock);
+		const [j, b] = between(ft, off);
+		const at = (row: number[]) =>
+			b > 0 ? row[j]! + (row[j + 1]! - row[j]!) * b : row[j]!;
+		return a > 0
+			? at(table[i]!) + (at(table[i + 1]!) - at(table[i]!)) * a
+			: at(table[i]!);
+	};
+// How much likelier he is so many feet off it: set up, and as they come up.
+export const shootsAt = likelier(SHOOTS, SHOOTS_OFF);
+export const shootsComing = likelier(COMES, COMES_OFF);
 // How far from the rim the ball is as the five are at `coming` (ft).
 export const COMING = 36;
 
@@ -147,12 +200,14 @@ export const COMING = 36;
 // the trip's own for each set-up. `lane`: where across the floor he brings it
 // up, if he does - NBA men are where they came over half court still as they
 // get to COMING ft, 1.5 ft from it at the median, so that is where he is then,
-// whichever set-up it is. And `comes`: the five as the ball got there.
+// whichever set-up it is. `shoots`: who of them takes a three this trip, from
+// where. And `comes`: the five as the ball got there.
 export const pickSetUp = (
 	men: { across: number; up?: number; ratings: CourtRatings | undefined }[],
 	draw: (k: number) => number,
 	era = 1,
 	lane?: number,
+	shoots?: Shoots,
 ): { spots: SetUp; comes: SetUp } => {
 	const out = men.map((m) => standsOut(m.ratings, era));
 	const mates = men.slice(1);
@@ -179,6 +234,12 @@ export const pickSetUp = (
 					const up = men[j]!.up;
 					if (q > 0 && up !== undefined) {
 						sum -= Math.abs(up - mean + coming[q]![0] - last) / ALONG;
+					}
+					if (shoots && j === shoots.man) {
+						sum += shootsAt(
+							shoots.clock,
+							Math.hypot(depth - shoots.depth, across - shoots.across),
+						);
 					}
 					const his = out[j];
 					if (q > 0 && his !== undefined) {

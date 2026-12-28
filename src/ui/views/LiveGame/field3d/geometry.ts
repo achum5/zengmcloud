@@ -118,3 +118,17 @@ export const onField = (p: Pt, margin = 1): Pt => ({
 	x: Math.min(FIELD_L - margin, Math.max(margin, p.x)),
 	y: Math.min(FIELD_W - margin, Math.max(margin, p.y)),
 });
+
+// (So far through `at`, what `by` is there: straight from one to the next.)
+export const between = (
+	x: number,
+	at: readonly number[],
+	by: readonly number[],
+): number => {
+	const k = at.findIndex((q) => q >= x);
+	if (k <= 0) {
+		return k === 0 ? by[0]! : by.at(-1)!;
+	}
+	const u = (x - at[k - 1]!) / (at[k]! - at[k - 1]!);
+	return by[k - 1]! + (by[k]! - by[k - 1]!) * u;
+};

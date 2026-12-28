@@ -45,6 +45,13 @@ import {
 } from "./personnel.ts";
 import { moveKind, type Move } from "./poses.ts";
 import { actOut, HERO_CAM_FT, type Acted } from "./action.ts";
+import {
+	nflDefense,
+	nflOffense,
+	nflSet,
+	roomOf,
+	SPLIT_FT,
+} from "./nflSpots.ts";
 import { onNflTime } from "./nflTime.ts";
 import {
 	anyBall,
@@ -3476,10 +3483,28 @@ class Director {
 		// corner as often as the left, and the play his way.)
 		const u = this.rng(i0, "fill");
 		const offPids = this.fill(off, offense, named[offense], u);
+		const drawn = off.map((a) => ({
+			role: a.role,
+			pos: a.pos,
+			across: acrossOf(a, dir, ballY, flip),
+			depth: a.depth,
+		}));
+		// (In the new 3D, where the NFL's line up: see nflSpots.ts.)
+		const sunday =
+			this.nfl && formation && formation !== "victory"
+				? this.rng(i0, "nflSpots")
+				: undefined;
+		const ran = kind === "run" || event("handoff") !== undefined;
+		const spots: ReturnType<typeof nflOffense> = sunday
+			? nflOffense(drawn, ran, roomOf(ballY, dir), sunday)
+			: drawn;
 		for (const [k, a] of off.entries()) {
 			const pid = offPids[k];
-			const across = acrossOf(a, dir, ballY, flip);
-			offsets.push({ role: a.role, pos: a.pos, across, depth: a.depth });
+			const { across, depth, move = a.move } = spots[k]!;
+			// (A tight end split out is one more receiver, to the defense.)
+			const pos =
+				sunday && a.pos === "TE" && Math.abs(across) > SPLIT_FT ? "WR" : a.pos;
+			offsets.push({ role: a.role, pos, across, depth });
 			if (pid === undefined) {
 				continue;
 			}
@@ -3492,11 +3517,11 @@ class Director {
 				team: offense,
 				role: a.role,
 				at: {
-					x: clampX(losX - dir * a.depth),
+					x: clampX(losX - dir * depth),
 					y: clampY(ballY + across * dir),
 				},
 				yaw: facing(dir),
-				move: a.move,
+				move,
 				...(mirrored ? { mirrored: true } : {}),
 				...(snaps ? { ball: "snap" as const } : {}),
 			});
@@ -3508,6 +3533,9 @@ class Director {
 				(a, b) => a - b,
 			) as [number, number];
 			def = alignDefense(offsets, call, hashes);
+			if (sunday && call.front !== "goalLine") {
+				def = nflDefense(def, offsets, ran, sunday);
+			}
 		}
 		const defPids = this.fill(def, defense, named[defense], u);
 		// (The man the sim flags for interfering with a pass: in the place of
@@ -3596,6 +3624,11 @@ class Director {
 				(g) => slots.filter((s) => s.pos === g).length >= (need[g] ?? 0),
 			);
 		};
+		// (In the new 3D, as often as the NFL is in each: see nflSpots.ts.)
+		const sunday = this.nfl ? nflSet(situation, u, fits) : undefined;
+		if (sunday) {
+			return sunday;
+		}
 		if (fits(pick)) {
 			return pick;
 		}
