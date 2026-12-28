@@ -162,8 +162,24 @@ export const feetHeld = (
 				j++;
 			}
 			let a = i;
+			// (Down in one frame only, as at a sprint: in the one before it or after
+			// it too, whichever it has gone less from.)
+			if (j === i && i >= past && i < last) {
+				const gone = (t: number) =>
+					t < past || t >= last
+						? Infinity
+						: Math.sqrt(
+								(mid(t, 0) - mid(i, 0)) ** 2 + (mid(t, 1) - mid(i, 1)) ** 2,
+							);
+				const next = gone(i - 1) < gone(i + 1) ? i - 1 : i + 1;
+				if (gone(next) < TRAVELS && !held[next]) {
+					a = Math.min(i, next);
+					j = Math.max(i, next);
+					down[next * 2 + s] = 1;
+				}
+			}
 			let [x0, x1, y0, y1] = [mid(a, 0), mid(a, 0), mid(a, 1), mid(a, 1)];
-			for (let b = i + 1; b <= j; b++) {
+			for (let b = a + 1; b <= j; b++) {
 				const [x, y] = [mid(b, 0), mid(b, 1)];
 				x0 = Math.min(x0, x);
 				x1 = Math.max(x1, x);
