@@ -81,7 +81,7 @@ def from_upright(Y, names, stood):
         knee, hip = names.index("knee" + leg), names.index("hip" + leg)
         bent = Y[..., knee]
         less = straight * np.clip(1.2 - bent / 100, 0.3, 1)
-        less = np.minimum(less, np.maximum(0, bent - 2))
+        less = np.minimum(less, np.maximum(0, bent - 6))
         Y[..., knee] -= less
         Y[..., hip] -= less / 2
     return Y
