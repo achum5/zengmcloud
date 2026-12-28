@@ -34,7 +34,7 @@ const STOOD = [
 	[0.85, -0.6, 3.2],
 	[0.65, 0, 5.3],
 ];
-const stood = (): Net => {
+const stood = (flags = {}): Net => {
 	const mu = [0, 0, 0.75, 1, 0, ...STOOD.flat(), 1, 1];
 	const [D, FF, H, N] = [32, 32, 1, 1];
 	const wide = (n: number) => Math.ceil(n / 16) * 16;
@@ -55,6 +55,7 @@ const stood = (): Net => {
 	const head = new TextEncoder().encode(
 		JSON.stringify({
 			v: 1,
+			...flags,
 			D,
 			N,
 			FF,
@@ -195,6 +196,38 @@ describe("a man moving by himself", () => {
 		setNet(stood());
 		try {
 			assert.isAbove(watch(), 200);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	test("a hand up at a shot is his own once the network has learned to reach", () => {
+		const own = (flags = {}) => {
+			const { tl } = compile("mover", 24);
+			setNet(stood(flags));
+			let ups = 0;
+			let his = 0;
+			for (const [pid, tr] of tl.tracks) {
+				for (const { aim, jump } of tr.acts) {
+					if (aim === undefined || !jump) {
+						continue;
+					}
+					ups += 1;
+					for (let t = aim - 1500; t <= aim; t += 50) {
+						for (const bit of selvesAhead(tl, [pid], t, false)) {
+							bit();
+						}
+					}
+					inOnePicture(() => {
+						his += evalPlayer(tl, pid, aim).moved ? 1 : 0;
+					});
+				}
+			}
+			return his / ups;
+		};
+		try {
+			assert.strictEqual(own(), 0);
+			assert.isAbove(own({ reaches: true }), 0.6);
 		} finally {
 			setNet(undefined);
 		}
