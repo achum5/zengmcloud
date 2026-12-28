@@ -170,6 +170,8 @@ export const createClockGamePlays = ({
 	// being watched (court3d/ahead.ts), and again as it's opened. (Each till
 	// when its game is over: played again some other way, it's another.)
 	const fetched = new Map<number, { packed: string; endsAt: number }>();
+	// Being fetched: whoever else wants it waits for that.
+	const fetching = new Map<number, Promise<string | undefined>>();
 	let sharing = false;
 	let retryAt = -Infinity;
 	let clearing = false;
@@ -250,7 +252,16 @@ export const createClockGamePlays = ({
 			let packed =
 				own.get(gid) ?? (had?.endsAt === till ? had?.packed : undefined);
 			if (packed === undefined) {
-				packed = await transport()?.fetchClockGame?.(gid);
+				let coming = fetching.get(gid);
+				if (!coming) {
+					coming = Promise.resolve(transport()?.fetchClockGame?.(gid)).finally(
+						() => {
+							fetching.delete(gid);
+						},
+					);
+					fetching.set(gid, coming);
+				}
+				packed = await coming;
 				if (packed !== undefined && till !== undefined) {
 					fetched.set(gid, { packed, endsAt: till });
 				}

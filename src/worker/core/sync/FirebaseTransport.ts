@@ -18,6 +18,7 @@ import {
 	Timestamp,
 	serverTimestamp,
 	type CollectionReference,
+	type DocumentReference,
 	type DocumentSnapshot,
 	type Firestore,
 	type QueryDocumentSnapshot,
@@ -361,6 +362,8 @@ const PUBLISH_ACK_TIMEOUT_MS = 12_000;
 // A liveness probe that doesn't answer within this long counts as "not connected"
 // (a silently-dropped listener won't error, it just never responds).
 const CONNECTION_PROBE_TIMEOUT_MS = 6000;
+// A live game's plays, waited for on screen (see readForWatching).
+const WATCH_READ_TIMEOUT_MS = 2500;
 // A free agency day waits on it (faBoard.ts).
 const FA_BOARD_ANSWER_TIMEOUT_MS = 10_000;
 // disableNetwork is queued behind whatever is wedging the client, so it gets a
@@ -1914,27 +1917,35 @@ export class FirebaseTransport implements SyncTransport {
 
 	async fetchClockGame(gid: number) {
 		const control = collection(this.db, "leagues", this.code, "control");
-		const list = await withTimeout(
-			getDocFromServer(doc(control, CLOCK_GAMES_DOC_ID)),
-			CONNECTION_PROBE_TIMEOUT_MS,
-		);
+		const list = await this.readForWatching(doc(control, CLOCK_GAMES_DOC_ID));
 		const game = parseClockGames(list.data()).find((x) => x.gid === gid);
 		if (!game) {
 			return undefined;
 		}
-		let out = "";
-		for (let i = 0; i < game.chunkCount; i++) {
-			const snap = await getDocFromServer(
-				doc(control, clockGameDataDocId(gid, i)),
-			);
-			const data: unknown = snap.data()?.data;
-			if (typeof data !== "string") {
-				return undefined;
-			}
-			out += data;
+		const chunks = await Promise.all(
+			range(game.chunkCount).map(async (i) => {
+				const snap = await this.readForWatching(
+					doc(control, clockGameDataDocId(gid, i)),
+				);
+				return snap.data()?.data as unknown;
+			}),
+		);
+		if (!chunks.every((data) => typeof data === "string")) {
+			return undefined;
 		}
 		this.markContact();
-		return out;
+		return chunks.join("");
+	}
+
+	// Somebody is looking at "Loading..." meanwhile. A read waits in line on the
+	// connection the listeners share, for as long as that one has gone quiet: so
+	// not for long, and then it's asked beside it (askCloud.ts).
+	private async readForWatching(ref: DocumentReference) {
+		try {
+			return await withTimeout(getDocFromServer(ref), WATCH_READ_TIMEOUT_MS);
+		} catch {
+			return withTimeout(askCloud(this.db, ref), CONNECTION_PROBE_TIMEOUT_MS);
+		}
 	}
 
 	async clearOldClockGames(now: number) {

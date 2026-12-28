@@ -135,8 +135,10 @@ const CLEARLY_AHEAD = 6;
 const AHEAD_MS = 30_000;
 // Over: its last play, and the final, before going on.
 const FINAL_MS = 8000;
-// One that wouldn't load (its plays aren't in the room yet) is let be.
-const FAILED_MS = 10_000;
+// One that wouldn't load is let be: not for long at first (its plays get to the
+// room a moment after it tips), and for longer each time.
+const FAILED_MS = 2000;
+const FAILED_MOST_MS = 30_000;
 
 export const createLiveDirector = () => {
 	let on: { gid: number; since: number } | undefined;
@@ -146,7 +148,7 @@ export const createLiveDirector = () => {
 	// The one on is at a break; the one before it was left at one.
 	let atBreak = false;
 	let leftAtBreak: number | undefined;
-	const failedAt = new Map<number, number>();
+	const failed = new Map<number, { times: number; till: number }>();
 	return {
 		// On this one from now.
 		cut: (gid: number, now: number) => {
@@ -159,8 +161,14 @@ export const createLiveDirector = () => {
 			endedAt = undefined;
 			behindSince = undefined;
 		},
+		// Its picture is up.
+		loaded: (gid: number) => {
+			failed.delete(gid);
+		},
 		failed: (gid: number, now: number) => {
-			failedAt.set(gid, now);
+			const times = (failed.get(gid)?.times ?? 0) + 1;
+			const letBe = Math.min(FAILED_MOST_MS, FAILED_MS * 2 ** (times - 1));
+			failed.set(gid, { times, till: now + letBe });
 			if (on?.gid === gid) {
 				on = undefined;
 			}
@@ -177,8 +185,7 @@ export const createLiveDirector = () => {
 			const best = games
 				.filter(
 					({ gid }) =>
-						gid !== on?.gid &&
-						now - (failedAt.get(gid) ?? -Infinity) >= FAILED_MS,
+						gid !== on?.gid && now >= (failed.get(gid)?.till ?? -Infinity),
 				)
 				.sort((a, b) => b.heat - a.heat || a.gid - b.gid)[0];
 			if (!on) {

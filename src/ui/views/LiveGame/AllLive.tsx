@@ -58,8 +58,8 @@ export type AllLive = {
 	show: (gid: number) => void;
 	// To its own page, with its box score and its plays.
 	toPage: (gid: number) => void;
-	// The game followed isn't the one here: asked for again.
-	reload: () => Promise<void>;
+	// The game followed isn't the one here: asked for again. The one it got.
+	reload: () => Promise<number | undefined>;
 	// The picture full size: kept so from one game to the next.
 	big: { current: boolean };
 	// Those in 3D beside it.
@@ -71,6 +71,8 @@ const TICK_MS = 1000;
 const NEXT_UP = 3;
 // The last of the night's final stays up this long.
 const LAST_MS = 8000;
+// Followed, and still no picture of it: gone to anew.
+const NO_PICTURE_MS = 3000;
 
 export const useAllLive = ({
 	college,
@@ -144,6 +146,7 @@ export const useAllLive = ({
 				}
 				setGame(data.game as View<"liveGame">);
 			});
+			return data.gid;
 		}
 	}, []);
 
@@ -160,6 +163,7 @@ export const useAllLive = ({
 					to,
 				);
 				if (there) {
+					director.loaded(to);
 					cut(to);
 				} else {
 					director.failed(to, Date.now());
@@ -173,6 +177,19 @@ export const useAllLive = ({
 		},
 		[cut, director],
 	);
+	// (Out of it first: as followed, it's where this device already is.)
+	const again = useCallback(
+		async (to: number) => {
+			going.current = true;
+			try {
+				await toWorker("main", "leaveLiveBroadcast", to);
+			} finally {
+				going.current = false;
+			}
+			await go(to, true);
+		},
+		[go],
+	);
 
 	// The picture up: the worker plays what's joined in it.
 	useEffect(() => {
@@ -185,8 +202,7 @@ export const useAllLive = ({
 				watchHere(gid);
 				return false;
 			}
-			await reload();
-			return watchedHere.show === show;
+			return (await reload()) === gid && watchedHere.show === show;
 		};
 		watchedHere.show = show;
 		toWorker("main", "setAllLiveOpen", true);
@@ -209,6 +225,7 @@ export const useAllLive = ({
 		}
 		let built = "";
 		let noneSince: number | undefined;
+		let noPictureSince: number | undefined;
 		const buildAhead = (
 			games: { gid: number; heat: number }[],
 			on: number | undefined,
@@ -282,6 +299,16 @@ export const useAllLive = ({
 				return;
 			}
 			const inQuad = sidesRef.current.quadNow();
+			if (!inQuad && mpLiveBroadcast?.active && !gameRef.current) {
+				noPictureSince ??= now;
+				if (now - noPictureSince >= NO_PICTURE_MS) {
+					noPictureSince = undefined;
+					void again(mpLiveBroadcast.gid);
+					return;
+				}
+			} else {
+				noPictureSince = undefined;
+			}
 			// The one on, those beside it, then the likeliest to be gone to:
 			// built in 3D in that order, whenever there is no 3D picture up.
 			const on = inQuad ? shownRef.current : mpLiveBroadcast?.gid;
@@ -360,7 +387,7 @@ export const useAllLive = ({
 			clearInterval(interval);
 			setWatchedNext(undefined);
 		};
-	}, [college, cut, director, go, here, watching]);
+	}, [again, college, cut, director, go, here, watching]);
 
 	const pick = useCallback(
 		(to: number) => {

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2406,
+		date: "2026-12-28",
+		text: 'Live games: a game no longer stays on "Loading..." when its plays are slow to arrive or a step goes missing on the way. It is asked for again within seconds, and Auto switch shows another game meanwhile.',
+	},
+	{
 		n: 2405,
 		date: "2026-12-28",
 		text: "Game previews on the Daily Schedule read as one story now, pro and college: everything under the headline has to do with it, streaks are told plainly, and a fact that doesn't fit is left out.",
