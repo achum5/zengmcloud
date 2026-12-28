@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2410,
+		date: "2026-12-28",
+		text: "Shared leagues: a device that never got a game's result, college games included, notices it and gets it from the league by itself within a minute or so. Until it has it, that device doesn't sim, so no game is played twice. An app closed right after a game no longer loses that game's result.",
+	},
+	{
 		n: 2409,
 		date: "2026-12-28",
 		text: "With games on the real clock, the All-Star Game is shown like every other game: a card with its tip time, both sides in their own colors, a live score at the top of every page, and a final with its story. Who won and who's MVP stay hidden till it's over.",
