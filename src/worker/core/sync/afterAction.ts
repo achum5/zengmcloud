@@ -1,9 +1,16 @@
-import { captureChangeset } from "./changeset.ts";
+import {
+	captureChangeset,
+	type Changeset,
+	type SyncChange,
+} from "./changeset.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { logChangeset } from "./devChangesetLogger.ts";
 import { getSyncEngine } from "./engineHolder.ts";
 import { getConnectedLid } from "./connect.ts";
-import { isSingleGameSimActive } from "./afterActionHook.ts";
+import {
+	isSingleGameSimActive,
+	type AfterActionOptions,
+} from "./afterActionHook.ts";
 import { beginEdit } from "./editTurns.ts";
 import {
 	isSingleGameSimLabel,
@@ -19,8 +26,9 @@ import { hasDiscord } from "./discordRoom.ts";
 import { simmedByServer } from "./leagueServer.ts";
 import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
 import { idb } from "../../db/index.ts";
-import { g, local, lock, sim } from "../../util/index.ts";
+import { g, local, lock, logEvent, sim } from "../../util/index.ts";
 import { allStar } from "../index.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 
 // Actions that sim a SINGLE game within a day (Sim one game / live game), as
 // opposed to advancing whole days. Their results must still sync, but they must
@@ -39,6 +47,30 @@ const toldHere = () => {
 		told = { lid, keys: new Set() };
 	}
 	return told!.keys;
+};
+
+// The games of a run that went up in parts (queueSoFar), for its news at the
+// end: undefined while it goes on. (Not the college level's: hundreds a night,
+// which leave memory as they are saved.)
+let untoldGames: SyncChange[] = [];
+const withUntoldGames = (
+	changeset: Changeset,
+	goesOn: boolean,
+): Changeset | undefined => {
+	if (goesOn) {
+		untoldGames.push(
+			...changeset.changes.filter(
+				({ store, id }) => store === "games" && !isCollegeGid(Number(id)),
+			),
+		);
+		return;
+	}
+	if (untoldGames.length === 0) {
+		return changeset;
+	}
+	const changes = [...untoldGames, ...changeset.changes];
+	untoldGames = [];
+	return { ...changeset, changes };
 };
 
 let retryTimeoutID: ReturnType<typeof setTimeout> | undefined;
@@ -78,9 +110,7 @@ const scheduleRetry = (type: string, name: string) => {
 export const afterAction = async (
 	type: string,
 	name: string,
-	options?: {
-		silent?: boolean;
-		onQueued?: () => void;
+	options?: AfterActionOptions & {
 		onTurnedDown?: (text: string) => void;
 	},
 ) => {
@@ -90,7 +120,13 @@ export const afterAction = async (
 	// What is taken from the tracker here is nowhere until it is queued.
 	const turn = await beginEdit();
 	turn.done();
+	changeTracker.beginQueue();
+	let queued = false;
 	const onQueued = () => {
+		if (!queued) {
+			queued = true;
+			changeTracker.endQueue();
+		}
 		turn.end();
 		options?.onQueued?.();
 	};
@@ -209,9 +245,11 @@ export const afterAction = async (
 			const holdForLiveSim = silent && isLiveSimNotificationHoldActive();
 			// A single game that was the last of its day ends the day, and the
 			// day's news is told however it ended.
-			if (!silent || holdForLiveSim || endsDay(changeset)) {
+			// (A run's games are told together, when it is over.)
+			const games = withUntoldGames(changeset, options?.goesOn === true);
+			if (games && (!silent || holdForLiveSim || endsDay(changeset))) {
 				try {
-					const built = await buildNotifications(label, changeset, {
+					const built = await buildNotifications(label, games, {
 						isHost: engine.getIsHost(),
 						authorName: engine.localName,
 						memberSchools: () => engine.readMemberSchools(),
@@ -273,8 +311,19 @@ export const afterAction = async (
 					onQueued,
 				);
 				published = true;
+				onQueued();
 				if (typeof result === "object") {
-					options?.onTurnedDown?.(result.turnedDown);
+					if (options?.onTurnedDown) {
+						options.onTurnedDown(result.turnedDown);
+					} else {
+						// (A sim's: whoever asked for it isn't waiting for an answer.)
+						logEvent({
+							type: "error",
+							text: result.turnedDown,
+							saveToDb: false,
+							persistent: true,
+						});
+					}
 				} else {
 					outcome = result;
 				}
@@ -303,9 +352,11 @@ export const afterAction = async (
 			// the PWA moments after a trade - the change is lost locally even though
 			// it reached the cloud, because a device skips re-applying its OWN entries
 			// on catch-up (its clientId matches, so the cloud copy can't restore it).
-			// Flushing now closes that window. Skip while a local sim / phase change /
-			// autoplay is running: those batch their own flushes for speed and persist
-			// as they go, so an extra flush here would just fight that batching.
+			// Flushing now closes that window - and for a sim or a phase change it is
+			// THE save: nothing of it could be saved before it was queued
+			// (Cache.savesWait). Skip while a local sim / phase change / autoplay is
+			// running: those batch their own flushes for speed and persist as they go,
+			// so an extra flush here would just fight that batching.
 			if (published) {
 				try {
 					if (
@@ -314,6 +365,8 @@ export const afterAction = async (
 						!local.autoPlayUntil
 					) {
 						await idb.cache.flush();
+						await engine.saveTaken?.();
+						await idb.cache.fillHeldBack();
 					}
 				} catch {
 					// Best-effort durability; the periodic flush still catches up.

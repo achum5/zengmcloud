@@ -109,6 +109,57 @@ describe("3D: room to build beside the picture", () => {
 		left();
 		assert.isFalse((await page()).buildsBesideHere());
 	});
+	// (See A BREATHER.)
+	test("short of memory for half a minute with nothing built beside the picture: a breather, barer from then on, and none again soon", async () => {
+		const p = await page();
+		const { tellMemoryShort } = await import("./memory.ts");
+		const { detailNow, BARE_STEP, LEAN_STEP } = await import("./detail.ts");
+		let told = 0;
+		p.whenBreather(() => {
+			told += 1;
+		});
+		p.watchPageGone("game 1");
+		// (As long as any of the logs' games was, and eased: not that.)
+		tellMemoryShort(true);
+		vi.advanceTimersByTime(24_000);
+		tellMemoryShort(false);
+		vi.advanceTimersByTime(2000);
+		tellMemoryShort(true);
+		vi.advanceTimersByTime(24_000);
+		assert.strictEqual(told, 0);
+		assert.deepEqual(detailNow(), LEAN_STEP);
+		vi.advanceTimersByTime(8000);
+		assert.strictEqual(told, 1);
+		assert.deepEqual(detailNow(), BARE_STEP);
+		// (Over once it eases, and not before it has had a moment.)
+		let over = false;
+		void p.breathe(new AbortController().signal).then(() => {
+			over = true;
+		});
+		await vi.advanceTimersByTimeAsync(5000);
+		assert.isFalse(over);
+		tellMemoryShort(false);
+		await vi.advanceTimersByTimeAsync(10);
+		assert.isTrue(over);
+		tellMemoryShort(true);
+		vi.advanceTimersByTime(100_000);
+		assert.strictEqual(told, 1);
+		vi.advanceTimersByTime(30_000);
+		assert.strictEqual(told, 2);
+	});
+	test("a breather that never eases: over all the same", async () => {
+		const p = await page();
+		const { tellMemoryShort } = await import("./memory.ts");
+		tellMemoryShort(true);
+		let over = false;
+		void p.breathe(new AbortController().signal).then(() => {
+			over = true;
+		});
+		await vi.advanceTimersByTimeAsync(19_000);
+		assert.isFalse(over);
+		await vi.advanceTimersByTimeAsync(2000);
+		assert.isTrue(over);
+	});
 	test("a game left, a builder still up: nothing kept", async () => {
 		const first = await page();
 		const left = first.watchPageGone("game 1");

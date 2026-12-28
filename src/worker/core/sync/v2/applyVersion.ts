@@ -29,14 +29,17 @@ import {
 	type FieldPath,
 	PatchMismatchError,
 	type PatchSet,
+	undoOf,
 } from "../fieldPaths.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
 import type { ChangesetEntry } from "../types.ts";
 import {
 	inRoomAfter,
 	recordKey,
+	type RoomRows,
 	roomRowsOf,
 	turnedDownMoves,
+	turnsOf,
 	type TurnedDown,
 } from "./moves.ts";
 
@@ -131,9 +134,18 @@ const resolveWrites = async (
 	for (const change of changes) {
 		const k = recordKey(change.store, change.id);
 		const ownChanges = ours.get(k) ?? [];
-		// What a move of ours has under it from here on (moves.ts).
-		const madeFrom = (entry: PendingEntry, row: unknown) => {
-			if (entry.before && Object.hasOwn(entry.before, k)) {
+		// What a move or a sim of ours has under it from here on (moves.ts).
+		const madeFrom = (entry: PendingEntry, own: Change, row: unknown) => {
+			if (entry.undo && Object.hasOwn(entry.undo, k)) {
+				if (row && own.type === "put" && own.patch) {
+					entry.undo[k] = undoOf(row, own.patch);
+				} else {
+					delete entry.undo[k];
+					entry.before ??= {};
+					entry.before[k] = structuredClone(row ?? null);
+				}
+				rewritten.add(entry);
+			} else if (entry.before && Object.hasOwn(entry.before, k)) {
 				entry.before[k] = structuredClone(row ?? null);
 				rewritten.add(entry);
 			}
@@ -150,10 +162,10 @@ const resolveWrites = async (
 			// after it, whole); otherwise as ever.
 			let under: unknown;
 			for (const { entry, change: own } of ownChanges) {
-				madeFrom(entry, under);
 				if (own.type === "put" && own.patch) {
 					goWhole(entry, own);
 				}
+				madeFrom(entry, own, under);
 				under = own.type === "put" ? own.value : undefined;
 			}
 			if (
@@ -180,8 +192,9 @@ const resolveWrites = async (
 		// up, here and in the room.
 		let boardsApart = false;
 		for (const { entry, change: own } of ownChanges) {
-			madeFrom(entry, deleted ? undefined : next);
+			const under = deleted ? undefined : next;
 			if (own.type === "delete") {
+				madeFrom(entry, own, under);
 				deleted = true;
 				continue;
 			}
@@ -209,6 +222,7 @@ const resolveWrites = async (
 			} else if (merged === undefined && theirPatch) {
 				merged = applyPatch(own.value, theirPatch, { loose: true });
 			} else if (merged === undefined && hasOfferBoard(change, own)) {
+				madeFrom(entry, own, under);
 				boardsApart = true;
 				continue;
 			} else if (merged === undefined) {
@@ -218,6 +232,7 @@ const resolveWrites = async (
 				// everybody else's, for good.)
 				merged = structuredClone(own.value);
 			}
+			madeFrom(entry, own, under);
 			if (!deepEqual(merged, own.value)) {
 				// (Its own copy: what lands goes in the cache, where it can be
 				// edited in place before the waiting one is stored.)
@@ -328,6 +343,8 @@ const withoutPlayedSchedule = async (
 	version: number,
 	// (Games saved by the run's versions before this one count as here.)
 	run: VersionRun,
+	// Records of ours that are being taken back: a game among them is not played.
+	takenBack: ReadonlySet<string>,
 ): Promise<VersionedChangeset["changeset"]["changes"]> => {
 	const gidOf = (change: (typeof changes)[number]) =>
 		((change.value as { gid?: number } | undefined)?.gid ??
@@ -347,6 +364,7 @@ const withoutPlayedSchedule = async (
 				playedNow.has(gid) ||
 				staged?.type === "put" ||
 				(staged === undefined &&
+					!takenBack.has(recordKey("games", gid)) &&
 					(await (idb.league as any).get("games", gid)) !== undefined)
 			) {
 				refused.push(gid);
@@ -488,12 +506,12 @@ export const landedInRoom = (run: VersionRun, entryId: string) => {
 	}
 };
 
-// Our waiting moves that this version got ahead of (moves.ts), out of the
-// queue as the run has it. Given back: what they had written.
+// Our waiting moves and sims that this version got ahead of (moves.ts), out of
+// the queue as the run has it. Given back: what they had written.
 const takeBackMoves = (
 	run: VersionRun,
 	vcs: VersionedChangeset,
-	roomRows: Map<string, Record<string, any> | null>,
+	roomRows: RoomRows,
 	advance: boolean,
 ) => {
 	const taken = {
@@ -503,7 +521,7 @@ const takeBackMoves = (
 		keys: new Set<string>(),
 	};
 	const { rebase } = run;
-	if (!rebase || roomRows.size === 0) {
+	if (!rebase || rebase.entries.length === 0) {
 		return taken;
 	}
 	const room = new Map<string, Record<string, any> | null>();
@@ -520,7 +538,11 @@ const takeBackMoves = (
 			);
 		}
 	}
-	const { out, cut } = turnedDownMoves(rebase.entries, room);
+	const { out, cut } = turnedDownMoves(
+		rebase.entries,
+		room,
+		turnsOf(vcs.changeset.changes, vcs.action),
+	);
 	taken.out = out;
 	taken.cut = cut;
 	if (out.length === 0) {
@@ -640,7 +662,12 @@ export const stageVersion = async (
 	// that no longer exists, so the transaction below couldn't even open with
 	// one), in the shape this build stores. See normalizeRecords.ts.
 	const upgraded = await upgradeLegacyChanges(kept);
-	const incoming = await withoutPlayedSchedule(upgraded, vcs.version, run);
+	const incoming = await withoutPlayedSchedule(
+		upgraded,
+		vcs.version,
+		run,
+		taken.keys,
+	);
 	// The records of a move taken back that this version doesn't write.
 	const arriving = new Set(
 		incoming.map((change) => recordKey(change.store, change.id)),
@@ -648,7 +675,8 @@ export const stageVersion = async (
 	const restored: Change[] = [];
 	for (const { store, id } of taken.changes) {
 		const k = recordKey(store, id);
-		if (!arriving.has(k)) {
+		// (Unknown on one queued by an older build: as it is.)
+		if (!arriving.has(k) && roomRows.has(k)) {
 			arriving.add(k);
 			const row = roomRows.get(k);
 			restored.push(

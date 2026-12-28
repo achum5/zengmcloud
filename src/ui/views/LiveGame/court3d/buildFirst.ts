@@ -1,8 +1,8 @@
-import { detailAt, onDetailChange } from "./detail.ts";
+import { detailAt, detailBare, onDetailChange } from "./detail.ts";
 import { aheadRoom } from "./far/room.ts";
 import { onWorkersUp, workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
-import { memoryShort } from "./memory.ts";
+import { memoryShort, watchMemory, whenMemoryEases } from "./memory.ts";
 import { logLine } from "./runLog.ts";
 import { twoGames } from "./severalGames.ts";
 import { makeRoom } from "./trial.ts";
@@ -142,6 +142,70 @@ export const whenNoRoomBeside = (fn: () => void): (() => void) => {
 		onNoRoom.delete(fn);
 	};
 };
+// A BREATHER: SHORT OF IT WITH NOTHING BEING BUILT. Nothing to stop then, and
+// the picture as plain as a game's is drawn already (see detail.ts, back at the
+// lean step the moment the browser is short): what is left to let go of is the
+// picture itself, its thread and all it has compiled and made, and what is on
+// the card - a quarter of a gigabyte. So all of it goes, at once, till the
+// browser is no longer short, and it comes back where it was, its game kept on
+// this device: barer than before (detail.ts BARE_STEP), its thread a fresh one.
+// Only after so long short of it as no game of the logs was that went on: 24 s
+// the longest with nothing built beside it, eased as the step came down. And
+// not again till it has been back a while: with nothing more to let go of, a
+// game stopped every half minute is no game.
+const ALONE_MS = 30_000;
+const BREATH_APART_MS = 120_000;
+let aloneFor = 0;
+let breathAt = -Infinity;
+const onBreather = new Set<() => void>();
+export const whenBreather = (fn: () => void): (() => void) => {
+	onBreather.add(fn);
+	return () => {
+		onBreather.delete(fn);
+	};
+};
+const lookAlone = (now: number, since: number) => {
+	aloneFor += since;
+	if (
+		aloneFor < ALONE_MS ||
+		now - breathAt < BREATH_APART_MS ||
+		upNow !== 1 ||
+		onBreather.size === 0
+	) {
+		return;
+	}
+	logLine(
+		`short of memory for ${(aloneFor / 1000).toFixed(0)} s with nothing built beside the picture: all of it let go of till that eases`,
+	);
+	aloneFor = 0;
+	breathAt = now;
+	detailBare(true);
+	for (const fn of onBreather) {
+		fn();
+	}
+};
+// (How long it is gone at least, and at most, ms.)
+const BREATH_LEAST_MS = 3000;
+const BREATH_MOST_MS = 20_000;
+export const breathe = async (signal: AbortSignal) => {
+	const stop = watchMemory();
+	const wait = (ms: number) =>
+		new Promise<void>((resolve) => {
+			setTimeout(resolve, ms);
+		});
+	await wait(BREATH_LEAST_MS);
+	if (!signal.aborted) {
+		await Promise.race([
+			new Promise<void>((resolve) => {
+				whenMemoryEases(resolve);
+			}),
+			wait(BREATH_MOST_MS - BREATH_LEAST_MS),
+		]);
+	}
+	stop();
+	breathAt = Date.now();
+};
+
 const lookTight = () => {
 	const now = Date.now();
 	// (The page held a while itself: no more than a look's worth.)
@@ -149,12 +213,15 @@ const lookTight = () => {
 	tightAt = now;
 	if (!memoryShort()) {
 		tightFor = 0;
+		aloneFor = 0;
 		return;
 	}
 	// (Between two builders, one put down for a fresh one: as it was.)
 	if (workersUpAs("builder") === 0) {
+		lookAlone(now, since);
 		return;
 	}
+	aloneFor = 0;
 	tightFor += since;
 	if (tightFor >= TIGHT_MS && !tightSaid) {
 		tightSaid = true;
@@ -288,6 +355,7 @@ export const watchPageGone = (what: string): (() => void) => {
 	lineMoved();
 	if (upNow === 1) {
 		tightFor = 0;
+		aloneFor = 0;
 		tightSaid = false;
 		tightAt = Date.now();
 		const looks = setInterval(lookTight, TIGHT_LOOK_MS);

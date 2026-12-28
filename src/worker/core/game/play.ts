@@ -326,7 +326,14 @@ const playDays = async (
 			}
 		}
 
-		if (!local.autoPlayUntil && !newPhaseCalled && idb.cache.dirty) {
+		// (An online league's is saved once it is queued for the room, below:
+		// savesWait in db/Cache.ts.)
+		if (
+			!local.autoPlayUntil &&
+			!newPhaseCalled &&
+			idb.cache.dirty &&
+			!idb.cache.savesWait
+		) {
 			await updateStatus("Saving...");
 			await idb.cache.flush();
 		}
@@ -1740,16 +1747,35 @@ const playDays = async (
 		// them after its own): claimed with it, so a league mate's own
 		// college game can't be played here as well.
 		const claimDayOrBail = async (games: ScheduleGame[]) => {
+			const { day, date } = games[0]!;
 			const gids = games.map((game) => game.gid);
-			if (slice === undefined && !isTradeDeadlineGame(games[0])) {
-				gids.push(...(await collegeGidsTonight()));
+			const endsDay = dayOver && dayStep.holdDayClose !== true;
+			const college =
+				endsDay && !isTradeDeadlineGame(games[0])
+					? await collegeGidsTonight()
+					: [];
+			if (slice === undefined) {
+				gids.push(...college);
 			}
-			return claimSliceOrBail(
-				games[0]!.day,
-				gids,
-				games[0]!.date,
-				dayOver && dayStep.holdDayClose !== true,
-			);
+			if (!(await claimSliceOrBail(day, gids, date, endsDay))) {
+				return false;
+			}
+			// The day's last game, played on its own, ends the day, its college
+			// games with it. Unless a league mate is playing one of those right
+			// now: then the end waits, for a step of its own.
+			if (
+				slice !== undefined &&
+				college.length > 0 &&
+				!(await claimSimDayFence(day, college, {
+					singleGame: true,
+					endsDay,
+					owner: run,
+				}))
+			) {
+				syncDebugLog("sim:day-close-waits", { day });
+				dayStep = { ...dayStep, holdDayClose: true };
+			}
+			return true;
 		};
 
 		if (await stopsAtSimStop()) {

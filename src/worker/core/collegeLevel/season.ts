@@ -492,8 +492,8 @@ export const playCollegeGameNight = async (
 	if (through === undefined) {
 		return undefined;
 	}
-	const game = (await idb.cache.collegeSchedule()).find(
-		(game) => game.gid === gid,
+	const [game] = await sweepPlayed(
+		(await idb.cache.collegeSchedule()).filter((game) => game.gid === gid),
 	);
 	if (!game || game.day > through) {
 		return undefined;
@@ -531,27 +531,36 @@ export const playCollegeGameNight = async (
 // with (sync/simDayFence.ts). The rest of its night is played with the pro
 // day, and the brackets move on then (advancePostseason goes by what's been
 // played). Only a game of the first night still to play (an earlier night's
-// results could change it); otherwise, or not granted, nothing is played.
+// results could change it - not one that's over already, a game of it left
+// behind on this device); otherwise, or not granted, nothing is played.
 export const playOwnCollegeGame = async (
 	gid: number,
 	live: boolean,
 	fence: (proDay: number, gids: number[]) => Promise<boolean>,
 ) => {
 	const through = await collegeTonightThrough();
-	if (through === undefined) {
+	const clock = await collegeClock();
+	if (through === undefined || clock === undefined) {
 		return undefined;
 	}
 	const all = await idb.cache.collegeSchedule();
-	const game = all.find((row) => row.gid === gid);
-	if (!game || game.day > through || all.some((row) => row.day < game.day)) {
+	const [game] = await sweepPlayed(all.filter((row) => row.gid === gid));
+	if (
+		!game ||
+		game.day > through ||
+		all.some((row) => row.day < game.day && row.day > clock.playedThrough)
+	) {
 		return undefined;
 	}
-	const proDay = (await collegeClock())?.proToday;
-	if (proDay === undefined || !(await fence(proDay, [gid]))) {
+	if (!(await fence(clock.proToday, [gid]))) {
 		return undefined;
 	}
 	const t0 = performance.now();
-	const playByPlay = await playNight([game], live ? gid : undefined, proDay);
+	const playByPlay = await playNight(
+		[game],
+		live ? gid : undefined,
+		clock.proToday,
+	);
 	await refreshSchoolBar();
 	noteCollege(performance.now() - t0, 1, 0);
 	return { playByPlay };

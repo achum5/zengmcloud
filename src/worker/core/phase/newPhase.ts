@@ -31,7 +31,11 @@ import setGameAttributes from "../league/setGameAttributes.ts";
 import { endOffers } from "../trade/offers.ts";
 import { tradesBlocked } from "../../../common/tradesBlocked.ts";
 import { beginPhase, endPhase } from "../collegeLevel/speedLog.ts";
+import { changeTracker } from "../../db/changeTracker.ts";
 import { InvalidPlayoffSettingsError } from "../season/genPlayoffSeries.ts";
+
+// What anything sent in the middle of one goes up as (changeTracker.advanceLabel).
+const PHASE_WINDOW = "playMenu.day";
 
 /**
  * Set a new phase of the game.
@@ -87,6 +91,10 @@ const newPhase = async (phase: Phase, conditions: Conditions, extra?: any) => {
 			conditions,
 		);
 	} else {
+		// A phase change is captured for an online league as a sim's days are,
+		// whoever runs it: with the way back, for when another device's is in the
+		// room first (sync/v2/moves.ts).
+		changeTracker.beginSim(PHASE_WINDOW);
 		try {
 			// While this lock is held, don't await toUI("realtimeUpdate") from anywhere in the phase change code, or anywhere else that could block setting the newPhase lock to false. Views wait for the newPhase lock to be released before running and newPhase waits for the views to all finish, so that could deadlock.
 			await lock.set("newPhase", true);
@@ -175,6 +183,8 @@ const newPhase = async (phase: Phase, conditions: Conditions, extra?: any) => {
 				});
 				throw error;
 			}
+		} finally {
+			changeTracker.endSim(PHASE_WINDOW);
 		}
 	}
 };

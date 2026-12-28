@@ -32,6 +32,7 @@ import {
 import {
 	completeDeferredSimDayFence,
 	renewSimDaySlices,
+	giveBackSimDaySlices,
 	revalidateQueuedSingleGame,
 	setupSimDayFence,
 	teardownSimDayFence,
@@ -3975,6 +3976,7 @@ const doConnectSharedLeague = async ({
 		// queue for the copy that is.)
 		beforePublish: async (entry) =>
 			(await stillSyncOwner()) ? revalidateQueuedSingleGame(entry) : "wait",
+		onSimTakenBack: giveBackSimDaySlices,
 		// The header's catching-up indicator. V2 only reports when the
 		// device is visibly behind and working on it (a multi-version walk,
 		// or fetches failing and retrying) - exactly when a quiet screen
@@ -4137,6 +4139,7 @@ const doConnectSharedLeague = async ({
 				void engineNow.probeHead();
 			}
 			void engineNow.maybePublishCheckpoint();
+			void engineNow.saveTaken().catch(() => {});
 		}
 
 		checkLotteryRevealLease();

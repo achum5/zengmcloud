@@ -17,6 +17,13 @@ import { choice } from "../../../common/random.ts";
 const autoPlay = async (conditions: Conditions = {}) => {
 	let currentPhase = g.get("phase");
 
+	// A new season's cache is filled for it before anything of it is played (an
+	// online league's waits for the season before to be queued: savesWait in
+	// db/Cache.ts).
+	if (currentPhase === PHASE.PRESEASON) {
+		await idb.cache.flushSoFar();
+	}
+
 	// No newPhase call is triggered after expansion/fantasy draft, so this check comes first
 	if (currentPhase === PHASE.EXPANSION_DRAFT) {
 		if (g.get("expansionDraft").phase === "protection") {
