@@ -2829,9 +2829,16 @@ export const publishAutoPlayState = async (
 		scheduleGlance();
 		return true;
 	} catch (error) {
-		// The schedule ride-along on the authority doc requires being in charge of simming;
-		// a stale writer (just stopped being in charge of simming) is denied - harmless, since claiming
-		// sim authority already cleared the old schedule.
+		// The room takes the schedule from the device in charge of simming alone,
+		// and the claim that made it somebody else cleared ours: "off" is there
+		// already.
+		if (
+			!state.enabled &&
+			(error as { code?: unknown }).code === "permission-denied" &&
+			getSyncEngine()?.isAuthority() === false
+		) {
+			return true;
+		}
 		console.error("publishAutoPlayState failed", error);
 		return false;
 	}
