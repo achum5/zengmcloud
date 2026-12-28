@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2332,
+		n: 2333,
 		date: "2026-12-27",
 		text: "A retired player's card now shows him in the jersey of the team he's known for, not the last one he played for. The Pantheon, the Hall of Fame and his own page all use the same one.",
+	},
+	{
+		n: 2332,
+		date: "2026-12-27",
+		text: "The Pantheon now fits on the screen: on a computer all five levels show at once, where the faces were far too big before. On a phone it is much shorter too.",
 	},
 	{
 		n: 2331,
