@@ -309,6 +309,7 @@ export const serveCourt = (
 				headsLineBy(undefined);
 				make.line.close();
 				make.frames.close();
+				post({ t: "stopped" });
 				return;
 			case "probe":
 			case "make":

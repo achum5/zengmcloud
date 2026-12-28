@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2389,
+		date: "2026-12-28",
+		text: "3D on phones: opening one highlight right after another no longer keeps two 3D pictures in memory at once, which could close the page. The next one starts when the last one is gone.",
+	},
+	{
 		n: 2388,
 		date: "2026-12-28",
 		text: "Shared leagues: when two of you do something at the same moment, both count. Two coaches going after the same recruit, two of you picking a school, or a sportsbook bet placed just as another of yours was paid out could lose one of the two, and a won bet could go unpaid.",
