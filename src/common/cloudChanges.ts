@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2399,
+		date: "2026-12-28",
+		text: "The buttons for yesterday's and today's games open the right days. Once all of a day's games had started, yesterday's opened today's.",
+	},
+	{
 		n: 2398,
 		date: "2026-12-28",
 		text: "Shared leagues: tapping Sim or Watch on a game the league has just played now tells you it has been played, not that it isn't yours. And where a league has its own server, you can sim and watch the game of the school you follow, also when you don't coach it.",
