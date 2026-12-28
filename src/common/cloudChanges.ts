@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2354,
+		n: 2355,
 		date: "2026-12-28",
 		text: "Jump shots in 3D games look like NBA jump shots now. Every player has learned to shoot from forty real shots on film: the ball is up at his forehead while his knees are still bent, his legs and arm go off together, and he holds his follow-through. Every man has his own way of it, on threes, pull-ups, fadeaways and free throws.",
+	},
+	{
+		n: 2354,
+		date: "2026-12-28",
+		text: "3D: the man guarding the ball now moves by himself too, the way he learned from film of real NBA defenders: low, bent at the hips, feet wide, sliding and backing up with the dribbler. Players sprint and backpedal better for the same reason, and their feet slide less when they run.",
 	},
 	{
 		n: 2353,

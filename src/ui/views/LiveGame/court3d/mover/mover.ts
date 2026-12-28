@@ -28,6 +28,8 @@ export type Says = {
 	// How far from the middle the basket on that side is (1 or -1): none, on a
 	// field.
 	hoop?: (side: 1 | -1) => number;
+	// Whether he is on the man with the ball then.
+	guards?: (t: number) => boolean;
 	// How much he has to keep to his very place then, somebody else being as near
 	// as that to him (0 to 1).
 	near?: (t: number) => number;
@@ -282,6 +284,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 		}
 		// (Nothing in his hands.)
 		C[c + 17] = 1;
+		C[c + 23] = says.guards?.(ms(t)) ? 1 : 0;
 	}
 	for (const t of at) {
 		const c = t * NC + 1 + NX;
