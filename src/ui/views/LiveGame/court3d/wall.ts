@@ -77,7 +77,8 @@ export type Controls = {
 // the league's links to uniform pictures (see kitArt.ts kitArtsFor), and to
 // its trophy (see bannerStyle.ts) - and what each is answered with.
 export type Ask =
-	{ what: "jerseySkins"; ids: string[] } | { what: "leagueTrophy" };
+	| { what: "jerseySkins"; ids: string[] }
+	| { what: "leagueTrophy" };
 export type Answered<A extends Ask> = A extends { what: "jerseySkins" }
 	? Record<string, string> | undefined
 	: string | undefined;
