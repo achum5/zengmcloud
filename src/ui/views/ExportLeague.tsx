@@ -17,6 +17,7 @@ import type makeExportStream from "../util/makeExportStream.ts";
 import { ProgressBarText } from "../components/ProgressBarText.tsx";
 import { ActionButton } from "../components/ActionButton.tsx";
 import { safeLocalStorage } from "../util/safeLocalStorage.ts";
+import { keepAwake } from "../util/keepAwake.ts";
 import { getNewLeagueLinkForURL } from "./NewLeague/getHashOption.ts";
 import { CopyableText } from "../components/CopyableText.tsx";
 
@@ -38,7 +39,8 @@ type ExportLeagueKey =
 	| "gameState"
 	| "newsFeedTransactions"
 	| "newsFeedOther"
-	| "games";
+	| "games"
+	| "replays";
 
 type Category = {
 	name: ExportLeagueKey;
@@ -218,6 +220,7 @@ const getDefaultChecked = () => {
 		newsFeedTransactions: false,
 		newsFeedOther: false,
 		games: false,
+		replays: false,
 	};
 
 	for (const category of categories) {
@@ -535,9 +538,7 @@ const ExportLeague = ({ stats }: View<"exportLeague">) => {
 	const [checked, setChecked] = useState<Checked>(loadChecked);
 	const [processingStore, setProcessingStore] = useState<string | undefined>();
 	const [percentDone, setPercentDone] = useState(-1);
-	const [streamDownload, setStreamDownload] = useState(
-		HAS_FILE_SYSTEM_ACCESS_API,
-	);
+	const [streamDownload, setStreamDownload] = useState(true);
 	const abortController = useRef<AbortController | undefined>(undefined);
 
 	const { lid } = useLocal(["lid"]);
@@ -563,8 +564,9 @@ const ExportLeague = ({ stats }: View<"exportLeague">) => {
 		saveDefaults(checked, compressed, gzip);
 
 		try {
+			const useGzip = gzip && typeof CompressionStream !== "undefined";
 			let filename = await toWorker("main", "getExportFilename", "league");
-			if (gzip && typeof CompressionStream !== "undefined") {
+			if (useGzip) {
 				filename += ".gz";
 			}
 
@@ -594,7 +596,17 @@ const ExportLeague = ({ stats }: View<"exportLeague">) => {
 			let status: ReactNode;
 			if (type === "download") {
 				try {
-					fileStream = await downloadFileStream(streamDownload, filename, gzip);
+					fileStream = await downloadFileStream(filename, {
+						gzip: useGzip,
+						onDownload: (url) => {
+							status = (
+								<a href={url} download={filename}>
+									Save file
+								</a>
+							);
+						},
+						pick: streamDownload,
+					});
 				} catch (error) {
 					if (error.name === "AbortError") {
 						// User clicked "cancel" in the file picker
@@ -663,7 +675,7 @@ const ExportLeague = ({ stats }: View<"exportLeague">) => {
 
 			let tempStream = readableStream.pipeThrough(new TextEncoderStream());
 
-			if (gzip && typeof CompressionStream !== "undefined") {
+			if (useGzip) {
 				tempStream = tempStream.pipeThrough(new CompressionStream("gzip"));
 			}
 
@@ -754,11 +766,6 @@ const ExportLeague = ({ stats }: View<"exportLeague">) => {
 		</button>
 	));
 
-	const showFirefoxWarning =
-		!HAS_FILE_SYSTEM_ACCESS_API &&
-		streamDownload &&
-		navigator.userAgent.includes("Firefox");
-
 	return (
 		<>
 			<MoreLinks type="importExport" page="export_league" />
@@ -833,43 +840,19 @@ const ExportLeague = ({ stats }: View<"exportLeague">) => {
 						</label>
 					</div>
 				) : null}
-				<div className="form-check">
-					<label className="form-check-label">
-						<input
-							className="form-check-input"
-							type="checkbox"
-							checked={streamDownload}
-							onChange={() => {
-								setStreamDownload((streamDownload) => !streamDownload);
-							}}
-						/>
-						Streaming download
-						{HAS_FILE_SYSTEM_ACCESS_API ? (
-							<p className="text-body-secondary">
-								Keep this enabled unless you're having trouble getting your
-								browser to download an export. If that happens to you, please{" "}
-								<a
-									href="https://basketball-gm.com/manual/debugging/"
-									target="_blank"
-								>
-									help me figure out why it's not working
-								</a>
-								, because ideally it should always work with this enabled.
-							</p>
-						) : (
-							<p className="text-body-secondary">
-								This works better for large leagues, but is not supported well
-								in your browser so it might fail.
-							</p>
-						)}
-					</label>
-				</div>
-
-				{showFirefoxWarning ? (
-					<div className="alert alert-warning d-inline-block">
-						<b>Firefox sometimes fails at streaming data to disk.</b> If the
-						progress bar gets stuck and it never prompts you to save a file,
-						please reload and try again.
+				{HAS_FILE_SYSTEM_ACCESS_API ? (
+					<div className="form-check">
+						<label className="form-check-label">
+							<input
+								className="form-check-input"
+								type="checkbox"
+								checked={streamDownload}
+								onChange={() => {
+									setStreamDownload((streamDownload) => !streamDownload);
+								}}
+							/>
+							Pick where to save the file
+						</label>
 					</div>
 				) : null}
 			</div>
@@ -878,7 +861,7 @@ const ExportLeague = ({ stats }: View<"exportLeague">) => {
 				{state === "idle" || state === "download" ? (
 					<ActionButton
 						processing={state === "download"}
-						onClick={() => handleSubmit("download")}
+						onClick={() => keepAwake(() => handleSubmit("download"))}
 					>
 						<span className="glyphicon glyphicon-download-alt" /> Download file
 					</ActionButton>
@@ -890,7 +873,7 @@ const ExportLeague = ({ stats }: View<"exportLeague">) => {
 							<ActionButton
 								maintainWidth={false}
 								processing={state === "dropbox"}
-								onClick={() => handleSubmit("dropbox")}
+								onClick={() => keepAwake(() => handleSubmit("dropbox"))}
 							>
 								<span className="glyphicon glyphicon-cloud-upload" /> Save to
 								Dropbox

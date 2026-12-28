@@ -1,82 +1,90 @@
-import streamSaver from "streamsaver";
-import { downloadFile } from "./downloadFile.ts";
+import { downloadBlob } from "./downloadFile.ts";
+import { piecesToFile } from "./piecesToFile.ts";
 
-const HAS_FILE_SYSTEM_ACCESS_API = !!window.showSaveFilePicker;
+// Only one download is kept, for its link: the next one lets go of the one
+// before.
+let letGoOfLast: (() => Promise<void>) | undefined;
 
-// Why is this in UI? streamsaver does not work in worker. Otherwise it would be better there.
-// If this is ever moved to the worker, be careful about file system access API crashing Chrome 93/94 https://dumbmatter.com/file-system-access-worker-bug/
-const downloadFileStream = async (
-	stream: boolean,
+const pieceByPiece = (
 	filename: string,
-	gzip: boolean,
+	type: string,
+	onDownload: ((url: string) => void) | undefined,
 ) => {
-	// Fall back to streamSaver's own download mechanism (a service-worker-backed
-	// download to the default folder). Used when the File System Access API isn't
-	// available, or when it fails on a restricted filesystem (see below).
-	const streamSaverFallback = () => {
-		// This is needed because we asynchronously load the stream polyfill
-		streamSaver.WritableStream = window.WritableStream;
-		return streamSaver.createWriteStream(filename);
-	};
+	const pieces = piecesToFile();
 
-	if (stream) {
-		if (HAS_FILE_SYSTEM_ACCESS_API) {
-			try {
-				const fileHandle = await window.showSaveFilePicker({
-					suggestedName: filename,
-					types: [
-						gzip
-							? {
-									description: "Gzip Files",
-									accept: {
-										"application/gzip": [".gz"],
-									},
-								}
-							: {
-									description: "JSON Files",
-									accept: {
-										"application/json": [".json"],
-									},
+	return new WritableStream<Uint8Array<ArrayBuffer>>({
+		async start() {
+			await letGoOfLast?.();
+			letGoOfLast = undefined;
+		},
+		write: pieces.write,
+		async close() {
+			const { url, letGo } = downloadBlob(filename, await pieces.finish(type));
+			letGoOfLast = async () => {
+				letGo();
+				await pieces.remove();
+			};
+			onDownload?.(url);
+		},
+		abort: pieces.remove,
+	});
+};
+
+// Where a download goes as it's made: in Chrome a file the user picks, if
+// `pick`, otherwise wherever the browser puts its downloads.
+const downloadFileStream = async (
+	filename: string,
+	{
+		gzip,
+		onDownload,
+		pick,
+	}: {
+		gzip: boolean;
+		// The browser has been handed the file: its link, to ask again
+		onDownload?: (url: string) => void;
+		pick: boolean;
+	},
+): Promise<WritableStream<Uint8Array<ArrayBuffer>>> => {
+	const type = gzip ? "application/gzip" : "application/json";
+
+	if (pick && window.showSaveFilePicker) {
+		try {
+			const fileHandle = await window.showSaveFilePicker({
+				suggestedName: filename,
+				types: [
+					gzip
+						? {
+								description: "Gzip Files",
+								accept: {
+									[type]: [".gz"],
 								},
-					],
-				});
+							}
+						: {
+								description: "JSON Files",
+								accept: {
+									[type]: [".json"],
+								},
+							},
+				],
+			});
 
-				return await fileHandle.createWritable();
-			} catch (error) {
-				// The user cancelled the save dialog - respect that, don't download.
-				if ((error as Error)?.name === "AbortError") {
-					throw error;
-				}
-				// Some environments (sandboxed/flatpak Chrome, certain filesystems)
-				// throw NoModificationAllowedError from createWritable. Rather than
-				// fail the whole export, fall back to the default-folder download.
-				console.warn(
-					"File System Access API save failed, falling back to a normal download",
-					error,
-				);
-				return streamSaverFallback();
+			return await fileHandle.createWritable();
+		} catch (error) {
+			// The user cancelled the save dialog - respect that, don't download.
+			if ((error as Error)?.name === "AbortError") {
+				throw error;
 			}
+			// Some environments (sandboxed/flatpak Chrome, certain filesystems)
+			// throw NoModificationAllowedError from createWritable. Rather than
+			// fail the whole export, fall back to a normal download.
+			console.warn(
+				"File System Access API save failed, falling back to a normal download",
+				error,
+			);
 		}
-
-		return streamSaverFallback();
 	}
 
-	const contents: Uint8Array<ArrayBuffer>[] = [];
-
-	const fileStream = new WritableStream({
-		write(chunk) {
-			contents.push(chunk);
-		},
-		close() {
-			downloadFile(
-				filename,
-				contents,
-				gzip ? "application/gzip" : "application/json",
-			);
-		},
-	});
-
-	return fileStream;
+	return pieceByPiece(filename, type, onDownload);
 };
 
 export default downloadFileStream;

@@ -23,6 +23,9 @@ import {
 	resetClockGames,
 } from "../util/clockGames.ts";
 import { loadLog } from "../util/loadLog.ts";
+import { env } from "../util/env.ts";
+import { foldAway, foldLoaded, mayBeFolded } from "./foldAway.ts";
+import { noteUsed } from "./foldedRows.ts";
 import { readAgain } from "./interruptedRead.ts";
 import { g, local, lock, sim } from "../util/index.ts";
 import type {
@@ -164,6 +167,10 @@ const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
 
 // See flushIfHeavy: a busy college night's box scores and replays, about 100 MB (174 replays were 91 MB in the DBA, 2026-12-23).
 const MAX_HELD_TILL_SAVED = 200;
+
+// A phone reads what it folds up in pieces of this many (foldAway.ts).
+const GAMES_AT_A_TIME = 100;
+const SCHOOLS_AT_A_TIME = 25;
 
 // SCHOOLS' ROWS (the college level): a school is a row of the pro teams
 // store, and its season and its team stats rows of the pro teamSeasons and
@@ -409,11 +416,32 @@ export const storeInfos: Record<Store, StoreInfo> = {
 			if (!first || isCollegeGid(first.primaryKey)) {
 				return [];
 			}
-			const games = await getAll(
-				store,
-				IDBKeyRange.bound(first.primaryKey, COLLEGE_GID_MIN, false, true),
-			);
-			return games.filter((game) => game.season === season);
+			if (!env.mobile) {
+				const games = await getAll(
+					store,
+					IDBKeyRange.bound(first.primaryKey, COLLEGE_GID_MIN, false, true),
+				);
+				return games.filter((game) => game.season === season);
+			}
+			const read = (from: number) =>
+				store.getAll(
+					IDBKeyRange.bound(from, COLLEGE_GID_MIN, false, true),
+					GAMES_AT_A_TIME,
+				);
+			const games: Game[] = [];
+			let some = await read(first.primaryKey);
+			while (some.length > 0) {
+				// (Folded while the next are read.)
+				const next = read(some.at(-1)!.gid + 1);
+				games.push(
+					...foldLoaded(
+						"games",
+						some.filter((game) => game.season === season),
+					),
+				);
+				some = await next;
+			}
+			return games;
 		},
 		heldTillSaved: (id) => isCollegeGid(Number(id)),
 	},
@@ -511,16 +539,48 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		autoIncrement: true,
 		getData: async (tx) => {
 			const store = tx.objectStore("players");
+			const byTid = store.index("tid");
 
 			// Non-retired players, schools' rosters too (SCHOOL PLAYERS)
-			const players1 = await store
-				.index("tid")
-				.getAll(IDBKeyRange.lowerBound(PLAYER.UNDRAFTED));
+			let players1: Player[];
+			if (env.mobile) {
+				const read = async (from: number) => {
+					const next = await byTid.openKeyCursor(IDBKeyRange.lowerBound(from));
+					if (!next) {
+						return;
+					}
+					const to = (next.key as number) + SCHOOLS_AT_A_TIME;
+					return {
+						players: await byTid.getAll(
+							IDBKeyRange.bound(next.key, to, false, true),
+						),
+						to,
+					};
+				};
+				let some;
+				[players1, some] = await Promise.all([
+					byTid.getAll(
+						IDBKeyRange.bound(PLAYER.UNDRAFTED, SCHOOL_TID_OFFSET, false, true),
+					),
+					read(SCHOOL_TID_OFFSET),
+				]);
+				while (some) {
+					// (Folded while the next are read.)
+					const next = read(some.to);
+					players1.push(...foldLoaded("players", some.players));
+					some = await next;
+				}
+			} else {
+				players1 = await byTid.getAll(IDBKeyRange.lowerBound(PLAYER.UNDRAFTED));
+			}
 			const players2 = await store
 				.index("tid")
 				.getAll(PLAYER.UNDRAFTED_FANTASY_TEMP);
 			// The college level's players between schools (collegeLevel/).
-			const players3 = await store.index("tid").getAll(PLAYER.COLLEGE);
+			const players3 = foldLoaded(
+				"players",
+				await byTid.getAll(PLAYER.COLLEGE),
+			);
 			const players = players1.concat(players2, players3);
 
 			// Retired players who are still owed money by a team that released them. This index only has players who are still owed, see updateOwedByTids.
@@ -1687,6 +1747,8 @@ class Cache {
 			}
 		}
 
+		void foldAway(this);
+
 		setTimeout(() => {
 			void this._autoFlush();
 		}, AUTO_FLUSH_INTERVAL);
@@ -1707,6 +1769,9 @@ class Cache {
 		await this._waitForStatus("full");
 		const value = this._rowsOf(store, id)[id];
 		changeTracker.noteRead(store, id, value);
+		if (value) {
+			this._noteUsed(store, [value]);
+		}
 		return value;
 	}
 
@@ -1725,7 +1790,8 @@ class Cache {
 	async _getPlayers(which: "schools" | "everyone"): Promise<any[]> {
 		await this._waitForStatus("full");
 		this._noteReads("players", this._data.players);
-		const players = Object.values(this._data.players);
+		const players = Object.values<any>(this._data.players);
+		this._noteUsed("players", players);
 		return which === "everyone"
 			? players
 			: players.filter((p: any) => isSchoolTid(p.tid));
@@ -1735,6 +1801,19 @@ class Cache {
 		await this._waitForStatus("full");
 		this._noteReads(store, this._data[store]);
 		return this._data[store];
+	}
+
+	// Rows handed out, which are not folded up while they may be worked on
+	// (foldAway.ts).
+	_noteUsed(store: Store, rows: any[]) {
+		if (!env.mobile || (store !== "players" && store !== "games")) {
+			return;
+		}
+		for (const row of rows) {
+			if (mayBeFolded(store, row)) {
+				noteUsed(row);
+			}
+		}
 	}
 
 	// Sync: the records an edit reads, as it first saw them (changeTracker).
@@ -1800,6 +1879,7 @@ class Cache {
 		if (typeof key === "number" || typeof key === "string") {
 			if (Object.hasOwn(this._indexes[indexName], key)) {
 				const val = this._indexes[indexName][key];
+				this._noteUsed(index2store[index], Array.isArray(val) ? val : [val]);
 
 				if (!Array.isArray(val)) {
 					return [val];
@@ -1860,6 +1940,8 @@ class Cache {
 				output.push(val);
 			}
 		}
+
+		this._noteUsed(index2store[index], output);
 
 		// A row in a multiEntry index can be under several keys in the range
 		if (index2info[index].multiEntry) {

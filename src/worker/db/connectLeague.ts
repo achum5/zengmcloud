@@ -2624,22 +2624,26 @@ const migrate = async ({
 	// Also draftLotteryResult.draftType should be nba1994 if undefined, see views/draftLottery.ts, maybe add comment about hardcoded 14 there if that is also a similar issue
 };
 
-const openLeague = (lid: number) =>
+const openLeague = (lid: number, quiet: boolean) =>
 	connectIndexedDB<LeagueDB>({
 		name: `league${lid}`,
 		version: LEAGUE_DATABASE_VERSION,
 		lid,
 		create,
 		migrate,
+		quiet,
 	});
 
 // Safari's IndexedDB can fail an open with an UnknownError for a passing
 // reason (its storage process restarting, memory pressure: "Failed to store
 // new database version in database", a league mate's phone 12-05), so one
 // more try after a moment before calling the league broken.
-const connectLeague = async (lid: number) => {
+const connectLeague = async (
+	lid: number,
+	{ quiet = false }: { quiet?: boolean } = {},
+) => {
 	try {
-		return await openLeague(lid);
+		return await openLeague(lid, quiet);
 	} catch (error) {
 		if ((error as Error | undefined)?.name !== "UnknownError") {
 			throw error;
@@ -2650,7 +2654,7 @@ const connectLeague = async (lid: number) => {
 		await new Promise((resolve) => {
 			setTimeout(resolve, 1000);
 		});
-		return await openLeague(lid);
+		return await openLeague(lid, quiet);
 	}
 };
 

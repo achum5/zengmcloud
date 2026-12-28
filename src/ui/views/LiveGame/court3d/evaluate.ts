@@ -10233,7 +10233,9 @@ const doingNow = (
 		// (From as far as they had closed on it: picked up and put straight
 		// back down, not all the way.)
 		// (Not off one hand - pulled round in a spin, laid up, say - as if
-		// he had had it in both.)
+		// he had had it in both. But a pass out of one hand is that hand's
+		// still, the same throw going on: it follows through from where it
+		// let the ball go, not from where his arm alone would have been.)
 		// (And from when it left his hold, past a dribble begun and lost
 		// before his hands were off it - knocked away as he puts it down: not
 		// both hands thrown off it in a frame as it goes.)
@@ -10263,7 +10265,7 @@ const doingNow = (
 			was?.kind === "hold" &&
 			was.pid === pid &&
 			was.style === "hold" &&
-			!(by && gripOf(by.anim) !== "two")
+			!(by && gripOf(by.anim) !== "two" && !(PASSES.has(by.anim) && by === act))
 		) {
 			grip = closedOn(tl, pid, k, off) * (1 - smooth01((t - off) / LET_GO_MS));
 		}

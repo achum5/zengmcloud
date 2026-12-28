@@ -181,7 +181,7 @@ const DraftClass = ({
 					</p>
 					<LeagueFileUpload
 						disabled={status === "exporting"}
-						includePlayersInBasicInfo
+						includePlayersInBasicInfo="prospects"
 						onLoading={() => {
 							setStatus("loading");
 						}}

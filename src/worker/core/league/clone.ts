@@ -1,12 +1,15 @@
 import type { IDBPDatabase } from "@dumbmatter/idb";
 import { connectLeague, idb } from "../../db/index.ts";
-import { getNewLeagueLid } from "../../util/getNewLeagueLid.ts";
-import remove from "./remove.ts";
+import type { LeagueDBStoreNames } from "../../db/connectLeague.ts";
+import { importRowWeight } from "./importBuffer.ts";
+import { makeLeague } from "./unfinishedLeagues.ts";
 
-const BATCH_SIZE = 1000;
+// How many records are held at once: small ones, that is (a saved replay
+// counts for thousands).
+const BATCH_WEIGHT = 1000;
 
 // IDB doesn't play nice with streams, so not worth it to use real streams
-const makeDBStream = (db: IDBPDatabase<any>, store: string) => {
+const makeDBStream = (db: IDBPDatabase<any>, store: LeagueDBStoreNames) => {
 	let prevKey: IDBValidKey | undefined;
 
 	return {
@@ -16,7 +19,7 @@ const makeDBStream = (db: IDBPDatabase<any>, store: string) => {
 					? IDBKeyRange.lowerBound(prevKey, true)
 					: undefined;
 
-			let batchCount = 0;
+			let weight = 0;
 
 			const records = [];
 			let done = false;
@@ -25,16 +28,14 @@ const makeDBStream = (db: IDBPDatabase<any>, store: string) => {
 			while (cursor) {
 				records.push(cursor.value);
 				prevKey = cursor.key;
-				batchCount += 1;
+				weight += importRowWeight(store, cursor.value);
 
-				if (records.length < BATCH_SIZE) {
+				if (weight < BATCH_WEIGHT) {
 					cursor = await cursor.continue();
 				} else {
 					break;
 				}
 			}
-
-			console.log(`Done batch of ${batchCount} object`);
 
 			if (!cursor) {
 				done = true;
@@ -89,26 +90,46 @@ export const storesToClone = <T extends string>(
 	[...stores].filter((store) => boxScores || !BOX_SCORE_STORES.has(store));
 
 const clone = async (lidOld: number, { boxScores = true } = {}) => {
-	let dbOld;
-	let dbNew;
-	let name = "";
+	const leagueOld = await idb.meta.get("leagues", lidOld);
+	if (!leagueOld) {
+		throw new Error("League not found");
+	}
 
-	try {
-		dbOld = await connectLeague(lidOld);
-		const leagueOld = await idb.meta.get("leagues", lidOld);
-		if (!leagueOld) {
-			throw new Error("League not found");
+	const namesOld = (await idb.meta.getAll("leagues")).map(
+		(league) => league.name,
+	);
+	const name = getCloneName(leagueOld.name, namesOld);
+
+	await makeLeague(async (lid) => {
+		const dbOld = await connectLeague(lidOld);
+		let dbNew;
+		try {
+			dbNew = await connectLeague(lid);
+
+			for (const store of storesToClone(dbOld.objectStoreNames, boxScores)) {
+				const dbStream = makeDBStream(dbOld, store);
+
+				while (true) {
+					const { done, records } = await dbStream.pull();
+
+					const tx = dbNew.transaction(store, "readwrite");
+					for (const record of records) {
+						tx.store.put(record);
+					}
+
+					await tx.done;
+
+					if (done) {
+						break;
+					}
+				}
+			}
+		} finally {
+			dbOld.close();
+			dbNew?.close();
 		}
 
-		const namesOld = (await idb.meta.getAll("leagues")).map(
-			(league) => league.name,
-		);
-		name = getCloneName(leagueOld.name, namesOld);
-
-		const lid = await getNewLeagueLid();
-		await remove(lid);
-
-		const leagueNew = {
+		await idb.meta.add("leagues", {
 			lid,
 			name,
 			tid: leagueOld.tid,
@@ -124,39 +145,8 @@ const clone = async (lidOld: number, { boxScores = true } = {}) => {
 			schoolImgURL: leagueOld.schoolImgURL,
 			created: new Date(),
 			lastPlayed: new Date(),
-		};
-		const lidNew = await idb.meta.add("leagues", leagueNew);
-		dbNew = await connectLeague(lidNew);
-
-		for (const store of storesToClone(dbOld.objectStoreNames, boxScores)) {
-			console.log("Start", store);
-			const dbStream = makeDBStream(dbOld, store);
-
-			while (true) {
-				const { done, records } = await dbStream.pull();
-
-				const tx = dbNew.transaction(store, "readwrite");
-				for (const record of records) {
-					tx.store.put(record);
-				}
-
-				await tx.done;
-
-				if (done) {
-					break;
-				}
-			}
-
-			console.log("Done", store);
-		}
-	} finally {
-		if (dbOld) {
-			dbOld.close();
-		}
-		if (dbNew) {
-			dbNew.close();
-		}
-	}
+		});
+	});
 
 	return name;
 };

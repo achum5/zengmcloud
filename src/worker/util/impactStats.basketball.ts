@@ -29,6 +29,7 @@
 
 import type { SAVED_IMPACT_STATS } from "../../common/impactStats.ts";
 import type { Game } from "../../common/types.ts";
+import { glimpse } from "../db/foldedRows.ts";
 
 export type ImpactLine = Record<(typeof SAVED_IMPACT_STATS)[number], number>;
 
@@ -355,7 +356,7 @@ const boxPrior = (
 	const league = new Float64Array(NUM_BOX);
 	for (const game of games) {
 		for (const t of game.teams) {
-			for (const p of t.players as any[]) {
+			for (const p of glimpse(t, "players") as any[]) {
 				const i = index.get(p.pid);
 				if (i === undefined || !(p.min > 0)) {
 					continue;
@@ -503,7 +504,13 @@ export const computeImpactStats = ({
 	// Whether a stats row's team is in this league, not a college.
 	isPro?: (tid: number) => boolean;
 }): Map<number, ImpactLine> | undefined => {
-	const withShifts = [...games].filter((game) => game.shifts?.length);
+	// (Looked at only: the cache keeps a phone's box scores folded up.)
+	const withShifts = Array.from(games, (game) => ({
+		neutralSite: game.neutralSite,
+		numPlayersOnCourt: game.numPlayersOnCourt,
+		shifts: glimpse(game, "shifts"),
+		teams: game.teams,
+	})).filter((game) => game.shifts?.length);
 	const numPlayersOnCourt = withShifts.at(-1)?.numPlayersOnCourt;
 	if (!numPlayersOnCourt) {
 		return;

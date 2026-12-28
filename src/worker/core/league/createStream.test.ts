@@ -4,10 +4,10 @@ import { schoolTid } from "../../../common/college.ts";
 import {
 	applyTeamSeasonRidPolicy,
 	collegeLevelUnderWay,
-	importRowWeight,
 	isDeviceLocalStoreForSyncedImport,
 	shouldCatchUpFacesOnCreate,
 } from "./createStream.ts";
+import { importRowWeight } from "./importBuffer.ts";
 
 describe("isDeviceLocalStoreForSyncedImport", () => {
 	test("a synced-league file's per-device stores are skipped on import", () => {

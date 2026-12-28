@@ -29,6 +29,9 @@ import {
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { showNotification } from "../../util/showNotification.ts";
+import { keepAwake } from "../../util/keepAwake.ts";
+import { letGoOfDownload } from "../../util/downloadURL.ts";
+import { makeRoom } from "../../util/makeRoom.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { useLocal } from "../../util/local.ts";
 import type {
@@ -277,8 +280,11 @@ type State = {
 	difficulty: number;
 
 	// No "keys" in BasicInfo because we don't use it for anything, so why fake it for situations it doesn't exist, like real players leagues
-	basicInfo: Omit<BasicInfo, "keys"> | undefined;
-	file: File | undefined;
+	basicInfo:
+		| (Omit<BasicInfo, "keys" | "keyBytes" | "teamRidsUnique"> &
+				Partial<Pick<BasicInfo, "keyBytes" | "teamRidsUnique">>)
+		| undefined;
+	file: Blob | undefined;
 	url: string | undefined;
 	legend: LegendKey;
 	loadingLeagueFile: boolean;
@@ -380,7 +386,7 @@ type Action =
 			type: "newLeagueFile";
 			importing: boolean;
 			basicInfo: BasicInfo;
-			file: File | undefined;
+			file: Blob | undefined;
 			url: string | undefined;
 			teams: NewLeagueTeam[];
 			defaultSettings: State["settings"];
@@ -1131,37 +1137,52 @@ const NewLeague = (props: View<"newLeague">) => {
 			// If undefined, it's random players, so make this true to not trigger this logic downstream
 			const hasRookieContracts = state.basicInfo?.hasRookieContracts ?? true;
 
-			const lid = await toWorker("main", "createLeague", {
-				name: state.name,
-				tid: state.tid,
-				file: state.file,
-				url: state.url,
-				keptKeys: state.keptKeys,
-				shuffleRosters: actualShuffleRosters,
-				importLid: props.lid,
-				getLeagueOptions,
-				startingSeasonFromInput,
-				confs: state.confs,
-				divs: state.divs,
-				teamsFromInput: displayedTeams,
-				settings,
-				fromFile: {
-					gameAttributes: state.basicInfo?.gameAttributes,
-					maxGid: state.basicInfo?.maxGid,
-					hasRookieContracts,
-					hasSyncCheckpoint: !!state.basicInfo?.meta?.syncCheckpoint,
-					startingSeason: state.basicInfo?.startingSeason,
-					teams: state.basicInfo?.teams,
-					version: state.basicInfo?.version,
-				},
-				leagueCreationID,
-				collegeLevel: collegeLeague,
-				collegeSid: college
-					? sid
-					: collegeLeague && proPageSid >= 0
-						? proPageSid
-						: undefined,
-			});
+			if (state.file && state.basicInfo?.keyBytes) {
+				let bytes = 0;
+				for (const [key, keyBytes] of Object.entries(
+					state.basicInfo.keyBytes,
+				)) {
+					if (state.keptKeys.includes(key)) {
+						bytes += keyBytes;
+					}
+				}
+				await makeRoom(bytes);
+			}
+
+			const lid = await keepAwake(() =>
+				toWorker("main", "createLeague", {
+					name: state.name,
+					tid: state.tid,
+					file: state.file,
+					keptKeys: state.keptKeys,
+					shuffleRosters: actualShuffleRosters,
+					importLid: props.lid,
+					getLeagueOptions,
+					startingSeasonFromInput,
+					confs: state.confs,
+					divs: state.divs,
+					teamsFromInput: displayedTeams,
+					settings,
+					fromFile: {
+						gameAttributes: state.basicInfo?.gameAttributes,
+						maxGid: state.basicInfo?.maxGid,
+						hasRookieContracts,
+						hasSyncCheckpoint: !!state.basicInfo?.meta?.syncCheckpoint,
+						teamRidsUnique: state.basicInfo?.teamRidsUnique,
+						startingSeason: state.basicInfo?.startingSeason,
+						teams: state.basicInfo?.teams,
+						version: state.basicInfo?.version,
+					},
+					leagueCreationID,
+					collegeLevel: collegeLeague,
+					collegeSid: college
+						? sid
+						: collegeLeague && proPageSid >= 0
+							? proPageSid
+							: undefined,
+				}),
+			);
+			void letGoOfDownload();
 			if (college) {
 				safeLocalStorage.setItem("prevSchoolSid", String(sid));
 			}
@@ -1172,6 +1193,9 @@ const NewLeague = (props: View<"newLeague">) => {
 				setStoredSync(lid, newOnlineLeague(home));
 			} else {
 				clearStoredSync(lid);
+			}
+			if (props.lid !== undefined) {
+				clearStoredSync(props.lid);
 			}
 
 			let type: string = state.customize;

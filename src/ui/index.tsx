@@ -1,3 +1,4 @@
+import { removeOldDeviceFiles } from "./util/deviceFile.ts";
 import "./util/initBugsnag.ts";
 import "../common/polyfills.ts";
 import { watchGamesPlayed } from "./views/LiveGame/court3d/aheadAsk.ts";
@@ -76,6 +77,7 @@ const handleVersion = () => {
 	void toWorker("main", "ping", undefined).then(
 		() => {
 			window.bootLog?.("backend answered");
+			void removeOldDeviceFiles();
 		},
 		(error) => {
 			window.bootFailed?.("backend", error?.message ?? String(error));

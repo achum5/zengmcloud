@@ -1,3 +1,6 @@
+import { ImportBuffer } from "./importBuffer.ts";
+import { importError } from "./importError.ts";
+import type { LeagueFileRow } from "./leagueFileRows.ts";
 import { isCollegeTid } from "../../../common/college.ts";
 import { moveLegacySchoolHeadToHeads } from "../collegeLevel/headToHead.ts";
 import { moveLegacyCollegeTournaments } from "../collegeLevel/playoffSeries.ts";
@@ -26,6 +29,7 @@ import {
 	isCollegeGid,
 	isSchoolTid,
 	rowOfCollegeAwards,
+	schoolTid,
 	sidOfTid,
 	upgradeLegacyCollegeEvent,
 } from "../../../common/college.ts";
@@ -34,7 +38,7 @@ import {
 	schoolTeamRow,
 } from "../../../common/collegeSchoolRow.ts";
 import { applyFaceAgingToLeague } from "../player/applyFaceAgingToLeague.ts";
-import type { IDBPDatabase, IDBPTransaction } from "@dumbmatter/idb";
+import type { IDBPDatabase } from "@dumbmatter/idb";
 import {
 	draft,
 	finances,
@@ -59,7 +63,6 @@ import type {
 	GameAttributesLeague,
 	GameAttributesLeagueWithHistory,
 	GetLeagueOptions,
-	League,
 	Phase,
 	Player,
 	PlayerWithoutKey,
@@ -157,8 +160,23 @@ export type TeamInfo = TeamBasic & {
 	stats?: TeamStatsWithoutKey[];
 };
 
-// Doesn't seem to make a difference no matter what this is, but keeping at 1 makes the progress bar nicer
-const highWaterMark = 1;
+const closeLeagueConnection = () => {
+	// A PRIOR failed import can leave idb.league as a still-open handle to this
+	// same lid (the worker survives the failure on desktop's SharedWorker, and
+	// nothing else ever closes it). remove() only closes the handle when
+	// the league is properly OPEN (g.lid matches), so a leaked handle would
+	// block deleteDB forever ("Please close any other open tabs" with no other
+	// tab open) or die mid-close. Close any dangling handle explicitly first.
+	if (idb.league !== undefined && g.get("lid") === undefined) {
+		try {
+			idb.league.close();
+		} catch {
+			// Already closed/terminated - all we wanted.
+		}
+		// @ts-expect-error
+		idb.league = undefined;
+	}
+};
 
 const addLeagueMeta = async ({
 	lid,
@@ -173,7 +191,7 @@ const addLeagueMeta = async ({
 }) => {
 	const t = teams[tid]!;
 
-	const l: League = {
+	await idb.meta.add("leagues", {
 		lid,
 		name,
 		tid,
@@ -188,137 +206,8 @@ const addLeagueMeta = async ({
 		startingSeason: g.get("startingSeason"),
 		season: g.get("season"),
 		imgURL: t.imgURLSmall ?? t.imgURL,
-	};
-
-	// A PRIOR failed import can leave idb.league as a still-open handle to this
-	// same lid (the worker survives the failure on desktop's SharedWorker, and
-	// nothing else ever closes it). remove() below only closes the handle when
-	// the league is properly OPEN (g.lid matches), so a leaked handle would
-	// block deleteDB forever ("Please close any other open tabs" with no other
-	// tab open) or die mid-close. Close any dangling handle explicitly first.
-	if (idb.league !== undefined && g.get("lid") === undefined) {
-		try {
-			idb.league.close();
-		} catch {
-			// Already closed/terminated - all we wanted.
-		}
-		// @ts-expect-error
-		idb.league = undefined;
-	}
-
-	// In case we are importing over an old league
-	const oldLeague = await idb.meta.get("leagues", lid);
-	await remove(lid);
-	if (oldLeague) {
-		l.created = oldLeague.created;
-		l.starred = oldLeague.starred;
-	}
-
-	await idb.meta.add("leagues", l);
+	});
 };
-
-// Roughly how much memory one buffered row costs, in units of "a typical small
-// record" (a player, a game, an event).
-//
-// The buffer used to flush purely on ROW COUNT, which is fine while every row is
-// a few KB - and fatal for a store whose rows aren't. A saved replay is one
-// whole game's play-by-play, so 10,000 of them is gigabytes; a phone importing
-// a league with replays died on this store long before the buffer ever filled.
-// Weighting by content bounds the buffer in BYTES instead, which is what the
-// device actually cares about.
-export const importRowWeight = (
-	store: LeagueDBStoreNames,
-	value: any,
-): number => {
-	if (store === "liveGamePlayByPlay") {
-		// One weight unit per play-by-play event. A conservative default when the
-		// shape is unexpected: assume it's big, because for this store it is.
-		const events = value?.playByPlay;
-		return Array.isArray(events) && events.length > 0 ? events.length : 1000;
-	}
-	return 1;
-};
-
-class Buffer {
-	db: IDBPDatabase<LeagueDB>;
-	MAX_BUFFER_SIZE: number;
-	// Flush once the buffered rows are worth this much, whatever their count.
-	// Equal to MAX_BUFFER_SIZE so ordinary stores (weight 1 per row) behave
-	// exactly as before - this only ever bites on heavy rows.
-	MAX_BUFFER_WEIGHT: number;
-	weight: number;
-	keptKeys: Set<string>;
-	keys: Set<LeagueDBStoreNames>;
-	rows: [LeagueDBStoreNames, any][];
-	previousTransaction: IDBPTransaction<any, any, any> | undefined;
-
-	constructor(db: IDBPDatabase<LeagueDB>, keptKeys: Set<string>) {
-		this.db = db;
-		this.MAX_BUFFER_SIZE = 10000;
-		this.MAX_BUFFER_WEIGHT = 10000;
-		this.weight = 0;
-		this.keptKeys = keptKeys;
-
-		this.keys = new Set();
-		this.rows = [];
-	}
-
-	addRow(row: [LeagueDBStoreNames, any]) {
-		const key = row[0];
-
-		if (!this.keptKeys.has(key)) {
-			return;
-		}
-
-		this.keys.add(key);
-		this.rows.push(row);
-		this.weight += importRowWeight(key, row[1]);
-	}
-
-	private clear() {
-		this.keys = new Set();
-		this.rows = [];
-		this.weight = 0;
-	}
-
-	isFull() {
-		return (
-			this.rows.length >= this.MAX_BUFFER_SIZE ||
-			this.weight >= this.MAX_BUFFER_WEIGHT
-		);
-	}
-
-	// This is so flush does not have to wait for the writes to complete before we start filling the buffer again
-	async waitForPreviousTransaction() {
-		if (this.previousTransaction) {
-			await this.previousTransaction.done;
-		}
-	}
-
-	async flush() {
-		await this.waitForPreviousTransaction();
-
-		if (this.keys.size > 0) {
-			const transaction = this.db.transaction(
-				Array.from(this.keys),
-				"readwrite",
-			);
-
-			for (const row of this.rows) {
-				transaction.objectStore(row[0]).put(row[1]);
-			}
-
-			this.previousTransaction = transaction;
-
-			this.clear();
-		}
-	}
-
-	async finalize() {
-		await this.flush();
-		await this.waitForPreviousTransaction();
-	}
-}
 
 export type PreProcessParams = {
 	activeTids: number[];
@@ -559,6 +448,18 @@ const LEGACY_COLLEGE_FEATS = "collegeFeats" as LeagueDBStoreNames;
 // Not a store anymore, but can be in old league files
 const LEGACY_RELEASED_PLAYERS = "releasedPlayers" as LeagueDBStoreNames;
 
+// Old files' stores that go into others now, as they're kept or not
+const LEGACY_ALWAYS_READ = new Set<string>([
+	LEGACY_COLLEGE_STATS,
+	LEGACY_SCHOOL_SEASONS,
+]);
+
+// Whether createStream has any use for this part of a league file.
+export const createStreamReadsKey = (
+	key: string,
+	keptKeys: Set<LeagueDBStoreNames>,
+) => LEGACY_ALWAYS_READ.has(key) || keptKeys.has(key as LeagueDBStoreNames);
+
 // College games from before they were in the games store (a league file's
 // collegeGames): rows of games, kept with the box scores; its college
 // schedule from before it was in the schedule store (collegeSchedule): rows
@@ -602,20 +503,20 @@ export const legacyCollegeGameRow = (
 };
 
 const getSaveToDB = ({
-	db,
+	buffer,
 	keptKeys,
 	maxGid,
 	preProcessParams,
+	saveTeamHistory,
 	setLeagueCreationStatus,
 }: {
-	db: IDBPDatabase<LeagueDB>;
+	buffer: ImportBuffer;
 	keptKeys: Set<LeagueDBStoreNames>;
 	maxGid: number | undefined;
 	preProcessParams: PreProcessParams;
+	saveTeamHistory: ReturnType<typeof getSaveTeamHistory> | undefined;
 	setLeagueCreationStatus: CreateStreamProps["setLeagueCreationStatus"];
 }) => {
-	const buffer = new Buffer(db, keptKeys);
-
 	const extraFromStream: ExtraFromStream = {
 		activePlayers: [],
 		hasEvents: false,
@@ -635,9 +536,12 @@ const getSaveToDB = ({
 	const write = async ({
 		key: keyIn,
 		value: valueIn,
+		bytes,
 	}: {
 		key: LeagueDBStoreNames;
 		value: any;
+		// Its size in the file, if it's from one
+		bytes?: number;
 	}) => {
 		const row = legacyCollegeGameRow(keyIn, valueIn, keptKeys);
 		if (!row) {
@@ -652,13 +556,20 @@ const getSaveToDB = ({
 			typeof value?.tid === "number" &&
 			isSchoolTid(value.tid)
 		) {
+			await saveTeamHistory?.(value, bytes);
 			extraFromStream.schools.push(value);
 			return;
 		}
 		if (key === LEGACY_SCHOOLS) {
 			if (keptKeys.has(key) && isLegacySchool(value)) {
+				await saveTeamHistory?.(value, bytes);
 				extraFromStream.schools.push(value);
 			}
+			return;
+		}
+		if (key === "teams" && keptKeys.has("teams")) {
+			// The team itself we already have from basicInfo
+			await saveTeamHistory?.(value, bytes);
 			return;
 		}
 
@@ -758,10 +669,7 @@ const getSaveToDB = ({
 					extraFromStream.teamHasRosterOrder.add(value.tid);
 				}
 			} else {
-				buffer.addRow([key, processed]);
-				if (buffer.isFull()) {
-					await buffer.flush();
-				}
+				await buffer.add(key, processed, bytes);
 			}
 		}
 	};
@@ -1059,6 +967,332 @@ export const applyTeamSeasonRidPolicy = (
 	}
 };
 
+const applyRealTeamInfoToSeasons = (
+	teamSeasons: any[],
+	realTeamInfo: RealTeamInfo,
+	srID: string | undefined,
+) => {
+	for (const teamSeason of teamSeasons) {
+		applyRealTeamInfo(teamSeason, realTeamInfo, teamSeason.season, {
+			srIDOverride: teamSeason.srID ?? srID,
+		});
+	}
+};
+
+// A team's seasons and stats from a file, as they're saved now.
+const processTeamHistory = (
+	// Its row in the file, or as much of it as this needs
+	teamInfo: any,
+	t: Team,
+	version: number | undefined,
+) => {
+	let teamSeasonsLocal: TeamSeasonWithoutKey[];
+
+	if (teamInfo.seasons) {
+		teamSeasonsLocal = teamInfo.seasons;
+		const last = teamSeasonsLocal.at(-1);
+
+		// This used to check for `last.season !== g.get("season")` but that is a false positive when re-activating teams in the offseason such as with an expansion draft
+		if (
+			last &&
+			(last.season > g.get("season") || last.season === undefined) &&
+			!t.disabled
+		) {
+			last.season = g.get("season");
+
+			// Remove any past seasons that claim to be from this season or a future season
+			teamSeasonsLocal = [
+				...teamSeasonsLocal.filter((ts) => ts.season < last.season),
+				last,
+			];
+		}
+
+		for (const teamSeason of teamSeasonsLocal) {
+			// Version 55 upgrade
+			// Move the amount to root, no more storing rank
+			for (const type of ["revenues", "expenses"] as const) {
+				if (teamSeason[type]) {
+					for (const key of Object.keys(teamSeason[type])) {
+						const value = (teamSeason[type] as any)[key];
+						if (typeof value !== "number") {
+							(teamSeason[type] as any)[key] = value?.amount ?? 0;
+						}
+					}
+				}
+			}
+			if (!teamSeason.expenseLevels) {
+				// Compute historical expense levels, assuming budget was the same as it is now. In theory could come up with a better estimate from expenses, but historical salary cap data is not stored so it wouldn't be perfect, and also who cares
+				const expenseLevelsKeys = [
+					"coaching",
+					"facilities",
+					"health",
+					"scouting",
+				] as const;
+				teamSeason.expenseLevels = {} as any;
+				const gp = helpers.getTeamSeasonGp({
+					// This is needed in case teamSeason is still partial
+					won: teamSeason.won ?? 0,
+					lost: teamSeason.lost ?? 0,
+					tied: teamSeason.tied ?? 0,
+					otl: teamSeason.otl ?? 0,
+				});
+				for (const key of expenseLevelsKeys) {
+					// Careful, teamSeason.tid might not be defined for imported leagues yet!
+					teamSeason.expenseLevels[key] =
+						gp * (t.budget?.[key] ?? DEFAULT_LEVEL);
+				}
+			}
+
+			// Version 68 upgrade
+			if (version !== undefined && version < 68) {
+				const keys = ["imgURL", "imgURLSmall"] as const;
+				for (const key of keys) {
+					if (teamSeason[key] === "/img/logos-primary/CHI.svg") {
+						teamSeason[key] = "/img/logos-primary/CHW.svg";
+					} else if (teamSeason[key] === "/img/logos-secondary/CHI.svg") {
+						teamSeason[key] = "/img/logos-secondary/CHW.svg";
+					}
+				}
+			}
+
+			// See similar code in team.getFormattedAll
+			const copyFromTeamIfUndefined = [
+				// For upgrades, or manually edited league files
+				"cid",
+				"did",
+				"region",
+				"name",
+				"abbrev",
+				"imgURL",
+				"colors",
+				"jersey",
+
+				// These ones too, they might be on team object but for very old leagues they aren't. This is not for upgrades, since these being on the root is new, they were always on teamSeason
+				"pop",
+				"stadiumCapacity",
+			] as const;
+			for (const key of copyFromTeamIfUndefined) {
+				// @ts-expect-error
+				teamSeason[key] ??= t[key];
+			}
+
+			const defaultZero = [
+				"gpHome",
+				"att",
+				"won",
+				"lost",
+				"tied",
+				"otl",
+				"wonHome",
+				"lostHome",
+				"tiedHome",
+				"otlHome",
+				"wonAway",
+				"lostAway",
+				"tiedAway",
+				"otlAway",
+				"wonDiv",
+				"lostDiv",
+				"tiedDiv",
+				"otlDiv",
+				"wonConf",
+				"lostConf",
+				"tiedConf",
+				"otlConf",
+				"streak",
+				"payrollEndOfSeason",
+				"numPlayersTradedAway",
+			] as const;
+			for (const key of defaultZero) {
+				teamSeason[key] ??= 0;
+			}
+
+			// Keep these in sync with genSeasonRow
+			teamSeason.cash ??= 10000;
+			teamSeason.hype ??= Math.random();
+			teamSeason.pop ??= 1;
+			teamSeason.stadiumCapacity ??= DEFAULT_STADIUM_CAPACITY;
+			teamSeason.playoffRoundsWon ??= -1;
+			teamSeason.lastTen ??= [];
+			teamSeason.ownerMood ??= {
+				wins: 0,
+				playoffs: 0,
+				money: 0,
+			};
+			teamSeason.revenues ??= {
+				luxuryTaxShare: 0,
+				merch: 0,
+				sponsor: 0,
+				ticket: 0,
+				nationalTv: 0,
+				localTv: 0,
+			};
+			teamSeason.expenses ??= {
+				salary: 0,
+				luxuryTax: 0,
+				minTax: 0,
+				scouting: 0,
+				coaching: 0,
+				health: 0,
+				facilities: 0,
+			};
+			teamSeason.expenseLevels ??= {
+				scouting: 0,
+				coaching: 0,
+				health: 0,
+				facilities: 0,
+			};
+		}
+	} else if (!t.disabled) {
+		const row = team.genSeasonRow(t);
+		row.pop = teamInfo.pop;
+		row.stadiumCapacity = teamInfo.stadiumCapacity;
+		teamSeasonsLocal = [row];
+	} else {
+		teamSeasonsLocal = [];
+	}
+
+	for (const teamSeason of teamSeasonsLocal) {
+		teamSeason.tid = t.tid;
+
+		if (typeof teamSeason.stadiumCapacity !== "number") {
+			teamSeason.stadiumCapacity =
+				t.stadiumCapacity !== undefined
+					? t.stadiumCapacity
+					: g.get("defaultStadiumCapacity");
+		}
+	}
+
+	// Like teamSeasons above, ignore any stats rows that claim to be from a future season. Otherwise they would sit unused until the league reaches that season, and then there would be two rows for the same season.
+	const teamStatsLocal: TeamStatsWithoutKey[] = (teamInfo.stats ?? []).filter(
+		(ts: TeamStatsWithoutKey) => ts.season <= g.get("season"),
+	);
+
+	for (const ts of teamStatsLocal) {
+		ts.tid = t.tid;
+
+		if (__SPORT === "basketball") {
+			if (
+				(typeof ts.oppBlk !== "number" || Number.isNaN(ts.oppBlk)) &&
+				ts.ba !== undefined
+			) {
+				ts.oppBlk = ts.ba;
+				delete ts.ba;
+			}
+
+			if (typeof ts.oppBlk !== "number" || Number.isNaN(ts.oppBlk)) {
+				ts.oppBlk = 0;
+			}
+		}
+	}
+
+	return { teamSeasons: teamSeasonsLocal, teamStats: teamStatsLocal };
+};
+
+// (tid, season) has to be unique, otherwise it's an error when saving to IndexedDB
+const makeTeamSeasonsUniqueCheck = () => {
+	const seasonsByTid = new Map<number, Set<number>>();
+	return (teamSeasons: { tid: number; season: number }[]) => {
+		const errorCounts: Record<string, number> = {};
+		for (const { tid, season } of teamSeasons) {
+			let seasons = seasonsByTid.get(tid);
+			if (!seasons) {
+				seasons = new Set();
+				seasonsByTid.set(tid, seasons);
+			}
+			if (seasons.has(season)) {
+				const uniqueKey = `${tid}/${season}`;
+				errorCounts[uniqueKey] ??= 1;
+				errorCounts[uniqueKey] += 1;
+			}
+			seasons.add(season);
+		}
+
+		const errors = Object.entries(errorCounts);
+		if (errors.length > 0) {
+			throw new Error(
+				`Duplicate team season entries for the following tid/season combinations: ${errors.map(([key, count]) => `${key}${count > 2 ? ` (${count} times)` : ""}`).join(", ")}`,
+			);
+		}
+	};
+};
+
+// Saves what a league file's team rows say of their past, pro teams and
+// schools, as the rows come. A league hundreds of seasons old has more of it
+// than fits in a phone's memory.
+const getSaveTeamHistory = ({
+	averagePopulation,
+	buffer,
+	preserveAutoIncrementKeys,
+	realTeamInfo,
+	teamInfos,
+	teams,
+	version,
+}: {
+	averagePopulation: number | undefined;
+	buffer: ImportBuffer;
+	preserveAutoIncrementKeys: boolean;
+	realTeamInfo: RealTeamInfo | undefined;
+	teamInfos: any[];
+	teams: Team[];
+	version: number | undefined;
+}) => {
+	const checkUnique = makeTeamSeasonsUniqueCheck();
+
+	// The pro teams' rows come in the order that basicInfo has them in
+	let i = -1;
+
+	// Takes the history off the row
+	return async (row: any, bytes: number | undefined) => {
+		const { seasons, stats } = row;
+		delete row.seasons;
+		delete row.stats;
+
+		let teamSeasons: any[];
+		let teamStats: any[];
+		if (isSchoolTid(row.tid) || isLegacySchool(row)) {
+			const tid = schoolTid(row.sid ?? sidOfTid(row.tid));
+			teamSeasons = Array.isArray(seasons) ? seasons : [];
+			teamStats = Array.isArray(stats) ? stats : [];
+			for (const ts of [...teamSeasons, ...teamStats]) {
+				ts.tid = tid;
+			}
+		} else {
+			i += 1;
+			const last = seasons?.at(-1);
+			if (last && averagePopulation !== undefined) {
+				last.pop = averagePopulation;
+			}
+			const teamInfo = teamInfos[i];
+			if (seasons && realTeamInfo) {
+				applyRealTeamInfoToSeasons(seasons, realTeamInfo, teamInfo.srID);
+			}
+			({ teamSeasons, teamStats } = processTeamHistory(
+				{ ...teamInfo, seasons, stats },
+				teams[i]!,
+				version,
+			));
+		}
+
+		checkUnique(teamSeasons);
+
+		// Synced-league files keep their rids: the whole sync room addresses rows by them (renumbering here is what made a joining device's rids diverge and let synced writes overwrite unrelated seasons). Other files get them stripped, so IndexedDB renumbers.
+		const rows = teamSeasons.length + teamStats.length;
+		const rowBytes = bytes === undefined ? undefined : bytes / rows;
+		for (const [store, storeRows] of [
+			["teamSeasons", teamSeasons],
+			["teamStats", teamStats],
+		] as const) {
+			for (const ts of storeRows) {
+				if (!preserveAutoIncrementKeys) {
+					delete ts.rid;
+				}
+				await buffer.add(store, ts, rowBytes);
+			}
+		}
+	};
+};
+
 const processTeamInfos = async ({
 	gameAttributes,
 	preserveAutoIncrementKeys,
@@ -1083,13 +1317,9 @@ const processTeamInfos = async ({
 		for (const t of teamInfos) {
 			applyRealTeamInfo(t, realTeamInfo, season);
 
-			// This is especially needed for new real players leagues started after the regular season. Arguably makes sense to always do, for consistency, since applyRealTeamInfo will override the current logos anyway, might as well do the historical ones too. But let's be careful.
+			// This is especially needed for new real players leagues started after the regular season. Arguably makes sense to always do, for consistency, since applyRealTeamInfo will overwrite even existing data for a team.
 			if (t.seasons) {
-				for (const teamSeason of t.seasons) {
-					applyRealTeamInfo(teamSeason, realTeamInfo, teamSeason.season, {
-						srIDOverride: teamSeason.srID ?? t.srID,
-					});
-				}
+				applyRealTeamInfoToSeasons(t.seasons, realTeamInfo, t.srID);
 			}
 		}
 	}
@@ -1154,239 +1384,17 @@ const processTeamInfos = async ({
 
 	const teams = teamInfos.map((t) => team.generate(t));
 
-	// Version 55 upgrade
-	const budgetsByTid: Record<number, Team["budget"]> = {};
-	for (const t of teams) {
-		budgetsByTid[t.tid] = t.budget;
-	}
-
 	const teamSeasons: TeamSeasonWithoutKey[] = [];
 	const teamStats: TeamStatsWithoutKey[] = [];
-
-	const teamSeasonUniqueKeys = new Set<string>();
-	const teamSeasonUniqueKeyErrorCounts: Record<string, number> = {};
 
 	let scoutingLevel: number | undefined;
 
 	for (const [i, t] of teams.entries()) {
-		const teamInfo = teamInfos[i];
-		let teamSeasonsLocal: TeamSeasonWithoutKey[];
-
-		if (teamInfo.seasons) {
-			teamSeasonsLocal = teamInfo.seasons;
-			const last = teamSeasonsLocal.at(-1);
-
-			// This used to check for `last.season !== g.get("season")` but that is a false positive when re-activating teams in the offseason such as with an expansion draft
-			if (
-				last &&
-				(last.season > g.get("season") || last.season === undefined) &&
-				!t.disabled
-			) {
-				last.season = g.get("season");
-
-				// Remove any past seasons that claim to be from this season or a future season
-				teamSeasonsLocal = [
-					...teamSeasonsLocal.filter((ts) => ts.season < last.season),
-					last,
-				];
-			}
-
-			for (const teamSeason of teamSeasonsLocal) {
-				// Version 55 upgrade
-				// Move the amount to root, no more storing rank
-				for (const type of ["revenues", "expenses"] as const) {
-					if (teamSeason[type]) {
-						for (const key of Object.keys(teamSeason[type])) {
-							const value = (teamSeason[type] as any)[key];
-							if (typeof value !== "number") {
-								(teamSeason[type] as any)[key] = value?.amount ?? 0;
-							}
-						}
-					}
-				}
-				if (!teamSeason.expenseLevels) {
-					// Compute historical expense levels, assuming budget was the same as it is now. In theory could come up with a better estimate from expenses, but historical salary cap data is not stored so it wouldn't be perfect, and also who cares
-					const expenseLevelsKeys = [
-						"coaching",
-						"facilities",
-						"health",
-						"scouting",
-					] as const;
-					teamSeason.expenseLevels = {} as any;
-					const gp = helpers.getTeamSeasonGp({
-						// This is needed in case teamSeason is still partial
-						won: teamSeason.won ?? 0,
-						lost: teamSeason.lost ?? 0,
-						tied: teamSeason.tied ?? 0,
-						otl: teamSeason.otl ?? 0,
-					});
-					for (const key of expenseLevelsKeys) {
-						// Careful, teamSeason.tid might not be defined for imported leagues yet!
-						teamSeason.expenseLevels[key] =
-							gp * (budgetsByTid[t.tid]?.[key] ?? DEFAULT_LEVEL);
-					}
-				}
-
-				// Version 68 upgrade
-				if (version !== undefined && version < 68) {
-					const keys = ["imgURL", "imgURLSmall"] as const;
-					for (const key of keys) {
-						if (teamSeason[key] === "/img/logos-primary/CHI.svg") {
-							teamSeason[key] = "/img/logos-primary/CHW.svg";
-						} else if (teamSeason[key] === "/img/logos-secondary/CHI.svg") {
-							teamSeason[key] = "/img/logos-secondary/CHW.svg";
-						}
-					}
-				}
-
-				// See similar code in team.getFormattedAll
-				const copyFromTeamIfUndefined = [
-					// For upgrades, or manually edited league files
-					"cid",
-					"did",
-					"region",
-					"name",
-					"abbrev",
-					"imgURL",
-					"colors",
-					"jersey",
-
-					// These ones too, they might be on team object but for very old leagues they aren't. This is not for upgrades, since these being on the root is new, they were always on teamSeason
-					"pop",
-					"stadiumCapacity",
-				] as const;
-				for (const key of copyFromTeamIfUndefined) {
-					// @ts-expect-error
-					teamSeason[key] ??= t[key];
-				}
-
-				const defaultZero = [
-					"gpHome",
-					"att",
-					"won",
-					"lost",
-					"tied",
-					"otl",
-					"wonHome",
-					"lostHome",
-					"tiedHome",
-					"otlHome",
-					"wonAway",
-					"lostAway",
-					"tiedAway",
-					"otlAway",
-					"wonDiv",
-					"lostDiv",
-					"tiedDiv",
-					"otlDiv",
-					"wonConf",
-					"lostConf",
-					"tiedConf",
-					"otlConf",
-					"streak",
-					"payrollEndOfSeason",
-					"numPlayersTradedAway",
-				] as const;
-				for (const key of defaultZero) {
-					teamSeason[key] ??= 0;
-				}
-
-				// Keep these in sync with genSeasonRow
-				teamSeason.cash ??= 10000;
-				teamSeason.hype ??= Math.random();
-				teamSeason.pop ??= 1;
-				teamSeason.stadiumCapacity ??= DEFAULT_STADIUM_CAPACITY;
-				teamSeason.playoffRoundsWon ??= -1;
-				teamSeason.lastTen ??= [];
-				teamSeason.ownerMood ??= {
-					wins: 0,
-					playoffs: 0,
-					money: 0,
-				};
-				teamSeason.revenues ??= {
-					luxuryTaxShare: 0,
-					merch: 0,
-					sponsor: 0,
-					ticket: 0,
-					nationalTv: 0,
-					localTv: 0,
-				};
-				teamSeason.expenses ??= {
-					salary: 0,
-					luxuryTax: 0,
-					minTax: 0,
-					scouting: 0,
-					coaching: 0,
-					health: 0,
-					facilities: 0,
-				};
-				teamSeason.expenseLevels ??= {
-					scouting: 0,
-					coaching: 0,
-					health: 0,
-					facilities: 0,
-				};
-			}
-		} else if (!t.disabled) {
-			const row = team.genSeasonRow(t);
-			row.pop = teamInfo.pop;
-			row.stadiumCapacity = teamInfo.stadiumCapacity;
-			teamSeasonsLocal = [row];
-		} else {
-			teamSeasonsLocal = [];
+		const history = processTeamHistory(teamInfos[i], t, version);
+		for (const ts of history.teamSeasons) {
+			teamSeasons.push(ts);
 		}
-
-		for (const teamSeason of teamSeasonsLocal) {
-			teamSeason.tid = t.tid;
-
-			if (typeof teamSeason.stadiumCapacity !== "number") {
-				teamSeason.stadiumCapacity =
-					t.stadiumCapacity !== undefined
-						? t.stadiumCapacity
-						: g.get("defaultStadiumCapacity");
-			}
-
-			// rid handling happens in applyTeamSeasonRidPolicy after all rows are
-			// collected: synced-league files keep their rids (the whole sync room
-			// addresses rows by them - renumbering here is what made a joining
-			// device's rids diverge and let synced writes overwrite unrelated
-			// seasons), other files get them stripped so IndexedDB renumbers.
-
-			// teamSeasons = teamSeasons.filter(ts2 => ts2.season !== teamSeason.season);
-			teamSeasons.push(teamSeason);
-
-			// Check for uniqueness of (tid, season) otherwise it's an error when saving to IndexedDB
-			const uniqueKey = `${teamSeason.tid}/${teamSeason.season}`;
-			if (teamSeasonUniqueKeys.has(uniqueKey)) {
-				teamSeasonUniqueKeyErrorCounts[uniqueKey] ??= 1;
-				teamSeasonUniqueKeyErrorCounts[uniqueKey] += 1;
-			}
-			teamSeasonUniqueKeys.add(uniqueKey);
-		}
-
-		// Like teamSeasons above, ignore any stats rows that claim to be from a future season. Otherwise they would sit unused until the league reaches that season, and then there would be two rows for the same season.
-		const teamStatsLocal: TeamStatsWithoutKey[] = (teamInfo.stats ?? []).filter(
-			(ts: TeamStatsWithoutKey) => ts.season <= g.get("season"),
-		);
-
-		for (const ts of teamStatsLocal) {
-			ts.tid = t.tid;
-
-			if (__SPORT === "basketball") {
-				if (
-					(typeof ts.oppBlk !== "number" || Number.isNaN(ts.oppBlk)) &&
-					ts.ba !== undefined
-				) {
-					ts.oppBlk = ts.ba;
-					delete ts.ba;
-				}
-
-				if (typeof ts.oppBlk !== "number" || Number.isNaN(ts.oppBlk)) {
-					ts.oppBlk = 0;
-				}
-			}
-
-			// teamStats = teamStats.filter(ts2 => ts2.season !== ts.season);
+		for (const ts of history.teamStats) {
 			teamStats.push(ts);
 		}
 
@@ -1394,19 +1402,12 @@ const processTeamInfos = async ({
 		if (i === userTid) {
 			scoutingLevel = await finances.getLevelLastThree("scouting", {
 				t,
-				teamSeasons: teamSeasonsLocal,
+				teamSeasons: history.teamSeasons,
 			});
 		}
 	}
 
-	{
-		const errors = Object.entries(teamSeasonUniqueKeyErrorCounts);
-		if (errors.length > 0) {
-			throw new Error(
-				`Duplicate team season entries for the following tid/season combinations: ${errors.map(([key, count]) => `${key}${count > 2 ? ` (${count} times)` : ""}`).join(", ")}`,
-			);
-		}
-	}
+	makeTeamSeasonsUniqueCheck()(teamSeasons);
 
 	if (scoutingLevel === undefined) {
 		throw new Error("scoutingLevel should be defined");
@@ -1621,6 +1622,8 @@ type CreateStreamProps = {
 		// renumbered, so this device addresses records by the same keys as every
 		// other device in the room.
 		hasSyncCheckpoint?: boolean;
+		// And its teams' seasons and stats all have rids of their own
+		teamRidsUnique?: boolean;
 		maxGid: number | undefined;
 		startingSeason: number | undefined;
 		teams: any[] | undefined;
@@ -1652,7 +1655,6 @@ const beforeDBStream = async ({
 	getLeagueOptions,
 	keptKeys,
 	lid,
-	name,
 	settings,
 	startingSeasonFromInput,
 	teamsFromInput,
@@ -1666,7 +1668,6 @@ const beforeDBStream = async ({
 	| "getLeagueOptions"
 	| "keptKeys"
 	| "lid"
-	| "name"
 	| "settings"
 	| "startingSeasonFromInput"
 	| "teamsFromInput"
@@ -1803,20 +1804,9 @@ const beforeDBStream = async ({
 
 	const activeTids = teams.filter((t) => !t.disabled).map((t) => t.tid);
 
-	await addLeagueMeta({
-		lid,
-		name,
-		teams,
-		tid,
-	});
-
-	// Not assigned to idb.league yet, because another league might still be open. See the comment in afterDBStream where this league becomes the current league.
-	const db = await connectLeague(lid);
-
 	return {
 		activeTids,
 		averagePopulation,
-		db,
 		gameAttributes,
 		noStartingInjuries,
 		realPlayerPhotos,
@@ -1901,6 +1891,7 @@ const afterDBStream = async ({
 	hasRookieContracts,
 	gameAttributes,
 	getLeagueOptions,
+	historySaved,
 	lid,
 	migrationData,
 	noStartingInjuries,
@@ -1916,8 +1907,11 @@ const afterDBStream = async ({
 	teamStats,
 	teams,
 }: {
+	db: IDBPDatabase<LeagueDB>;
 	extraFromStream: ExtraFromStream;
 	hasRookieContracts: boolean;
+	// The teams' seasons and stats are in the database already
+	historySaved: boolean;
 	migrationData: PreProcessParams["migrationData"];
 	noStartingInjuries: boolean;
 	randomization: Settings["randomization"];
@@ -1929,7 +1923,6 @@ const afterDBStream = async ({
 	Pick<
 		Awaited<ReturnType<typeof beforeDBStream>>,
 		| "activeTids"
-		| "db"
 		| "gameAttributes"
 		| "realTeamInfo"
 		| "realLooksOnCreate"
@@ -2178,8 +2171,8 @@ const afterDBStream = async ({
 	// Write final versions of everything to the DB, except active players because some post-processing uses functions that read from the cache
 	await finalizeDBExceptPlayers({
 		db,
-		teamSeasons,
-		teamStats,
+		teamSeasons: historySaved ? [] : teamSeasons,
+		teamStats: historySaved ? [] : teamStats,
 		teams,
 	});
 
@@ -2298,13 +2291,19 @@ const afterDBStream = async ({
 		}
 	}
 
-	// Schools' head-to-head kept on their season rows (files before version
-	// 97): rows of headToHeads.
 	if (g.get("collegeLevel")) {
-		await moveLegacySchoolHeadToHeads();
-		// Tournaments kept on school rows and the live brackets (files before
-		// version 98): rows of playoffSeries.
-		await moveLegacyCollegeTournaments();
+		// (These two read every school season there is.)
+		const fileVersion = fromFile.version ?? 0;
+		if (fileVersion < 97) {
+			// Schools' head-to-head kept on their season rows (files before
+			// version 97): rows of headToHeads.
+			await moveLegacySchoolHeadToHeads();
+		}
+		if (fileVersion < 98) {
+			// Tournaments kept on school rows and the live brackets (files before
+			// version 98): rows of playoffSeries.
+			await moveLegacyCollegeTournaments();
+		}
 		// Committed high schoolers kept as draft prospects (files before
 		// version 108): college players.
 		await moveCommittedProspects();
@@ -2489,8 +2488,16 @@ export const collegeLevelUnderWay = (
 	players: { tid: number; school?: unknown }[],
 ) => players.some((p) => p.school !== undefined || isCollegeTid(p.tid));
 
+const isFile = (
+	leagueData: AsyncIterable<LeagueFileRow[]> | Record<string, unknown>,
+): leagueData is AsyncIterable<LeagueFileRow[]> =>
+	Symbol.asyncIterator in leagueData;
+
+// Makes the league lid out of leagueData: a file's rows as they're read
+// (leagueFileRows), or what's in memory already. A failure leaves its database
+// half filled, for the caller to remove (newLeague.ts).
 export const createStream = async (
-	leagueData: ReadableStream | Record<string, unknown>,
+	leagueData: AsyncIterable<LeagueFileRow[]> | Record<string, unknown>,
 	{
 		conditions,
 		confs,
@@ -2508,11 +2515,9 @@ export const createStream = async (
 		tid,
 	}: CreateStreamProps,
 ) => {
-	// console.time("createStream");
 	const {
 		activeTids,
 		averagePopulation,
-		db,
 		gameAttributes,
 		noStartingInjuries,
 		realPlayerPhotos,
@@ -2532,18 +2537,26 @@ export const createStream = async (
 		getLeagueOptions,
 		keptKeys,
 		lid,
-		name,
 		settings,
 		startingSeasonFromInput,
 		teamsFromInput,
 		tid,
 	});
-	// console.timeLog("createStream");
 
 	const migrationData: PreProcessParams["migrationData"] = {};
+	const preserveAutoIncrementKeys = !!fromFile.hasSyncCheckpoint;
 
-	const { close, extraFromStream, write } = getSaveToDB({
-		db,
+	closeLeagueConnection();
+
+	// Whatever is there from a league that had this lid before
+	await remove(lid);
+
+	const buffer = new ImportBuffer(() => connectLeague(lid, { quiet: true }));
+	const historyInFile =
+		isFile(leagueData) && !!fromFile.teams && keptKeys.has("teams");
+
+	const { extraFromStream, write } = getSaveToDB({
+		buffer,
 		keptKeys,
 		maxGid: fromFile.maxGid,
 		preProcessParams: {
@@ -2552,26 +2565,34 @@ export const createStream = async (
 			hasRookieContracts: fromFile.hasRookieContracts,
 			migrationData,
 			noStartingInjuries,
-			preserveAutoIncrementKeys: !!fromFile.hasSyncCheckpoint,
+			preserveAutoIncrementKeys,
 			realPlayerPhotos,
 			realTeamInfo,
 			scoutingLevel,
 			version: fromFile.version,
 		},
+		saveTeamHistory: historyInFile
+			? getSaveTeamHistory({
+					averagePopulation,
+					buffer,
+					preserveAutoIncrementKeys:
+						preserveAutoIncrementKeys && !!fromFile.teamRidsUnique,
+					realTeamInfo,
+					teamInfos,
+					teams,
+					version: fromFile.version,
+				})
+			: undefined,
 		setLeagueCreationStatus,
 	});
-	// console.timeLog("createStream");
 
 	try {
-		if (leagueData instanceof ReadableStream) {
-			await leagueData.pipeTo(
-				new WritableStream(
-					{ write, close },
-					new CountQueuingStrategy({
-						highWaterMark,
-					}),
-				),
-			);
+		if (isFile(leagueData)) {
+			for await (const rows of leagueData) {
+				for (const { key, value, bytes } of rows) {
+					await write({ key: key as LeagueDBStoreNames, value, bytes });
+				}
+			}
 		} else {
 			// Already in memory (real players leagues, random players leagues), so skip the overhead of streaming it one row at a time
 			for (const [key, rows] of Object.entries(leagueData)) {
@@ -2581,12 +2602,25 @@ export const createStream = async (
 					}
 				}
 			}
-			await close();
 		}
-		// console.timeLog("createStream");
+		await buffer.finalize();
+	} finally {
+		await buffer.close();
+	}
 
-		setLeagueCreationStatus("Finalizing...");
+	setLeagueCreationStatus("Finalizing...");
 
+	await addLeagueMeta({
+		lid,
+		name,
+		teams,
+		tid,
+	});
+
+	// Not assigned to idb.league yet, because another league might still be open. See the comment in afterDBStream where this league becomes the current league.
+	const db = await connectLeague(lid);
+
+	try {
 		await afterDBStream({
 			activeTids,
 			db,
@@ -2595,6 +2629,7 @@ export const createStream = async (
 			gameAttributes,
 			getLeagueOptions,
 			hasRookieContracts: fromFile.hasRookieContracts,
+			historySaved: historyInFile,
 			lid,
 			migrationData,
 			noStartingInjuries,
@@ -2610,16 +2645,9 @@ export const createStream = async (
 			teamStats,
 			teams,
 		});
-		// console.timeEnd("createStream");
 	} catch (error) {
-		// League was already added to the meta database in beforeDBStream, so delete it rather than leave a broken partial league in the list. Close this connection first, otherwise it would block deleting the database (if the error happened after this league became the current league, remove will close it too, which is harmless).
+		// Otherwise it would block deleting the league
 		db.close();
-		try {
-			await remove(lid);
-		} catch (error_) {
-			console.error(error_);
-		}
-
-		throw error;
+		throw await importError(error);
 	}
 };
