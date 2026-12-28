@@ -39,13 +39,15 @@ import {
 } from "./collegeLines.ts";
 import { resolveCollegeMarket } from "./collegeBets.ts";
 import { walletShown } from "./liveHold.ts";
+import {
+	paid,
+	SPORTSBOOK_HISTORY_LIMIT,
+} from "../../../common/sportsbookWallets.ts";
 import { sameSeries } from "../../../common/seriesBets.ts";
 import { gradeSeries, withDecidingGame } from "./seriesBets.ts";
 import { seriesBoardOdds } from "./seriesLines.ts";
 import { checkLiveBet } from "./liveBets.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
-
-const HISTORY_LIMIT = 60;
 
 // Every mutating sportsbook operation (place/cancel/settle) reads a team's
 // `sportsbook` object from idb.cache (a LIVE reference, not a copy - see
@@ -1126,31 +1128,27 @@ export const settleBets = async (
 		const userTids = new Set([...g.get("userTids"), ...collegeUserTids()]);
 		let anySettled = false;
 
-		for (const t of teams) {
-			const sb = t.sportsbook;
-			if (!sb?.bets || sb.bets.length === 0) {
+		for (const { tid, sportsbook } of teams) {
+			if (!sportsbook?.bets || sportsbook.bets.length === 0) {
 				continue;
 			}
-			if (localOnly && !userTids.has(t.tid)) {
+			if (localOnly && !userTids.has(tid)) {
 				continue;
 			}
 
-			const stillOpen: SportsbookBet[] = [];
-			const settled: SportsbookBet[] = [];
-			for (const bet of sb.bets) {
+			const graded: SportsbookBet[] = [];
+			for (const bet of sportsbook.bets) {
 				// One bet that cannot be graded must not freeze the whole wallet -
 				// it stays open, and the rest settle.
 				let resolution: BetResolution;
 				try {
-					resolution = await resolveBet(bet, localOnly, isSchoolTid(t.tid));
+					resolution = await resolveBet(bet, localOnly, isSchoolTid(tid));
 				} catch (error) {
 					console.error(`Sportsbook: could not grade bet ${bet.betID}`, error);
-					stillOpen.push(bet);
 					continue;
 				}
 				const { result, payoutDecimal, legs, market } = resolution;
 				if (result === undefined) {
-					stillOpen.push(bet);
 					continue;
 				}
 				// A reduced parlay pays a smaller multiplier than the ticket's
@@ -1165,32 +1163,37 @@ export const settleBets = async (
 					result,
 					settledAt: Date.now(),
 				};
-				if (result === "won") {
-					sb.balance += bet.stake * effectiveDecimal;
-				} else if (result === "push" || result === "void") {
-					sb.balance += bet.stake;
-				}
-				settled.push(done);
+				graded.push(done);
 			}
 
-			if (settled.length === 0) {
+			if (graded.length === 0) {
 				continue;
 			}
 
+			// The wallet as it is now: a bet of his can have come in from another
+			// device while these were graded, or one of them settled there.
+			const t = (await idb.cache.teams.get(tid))!;
+			const sb = ensureWallet(t);
+			const open = new Set(sb.bets.map(({ betID }: SportsbookBet) => betID));
+			const settled = graded.filter(({ betID }) => open.has(betID));
+			if (settled.length === 0) {
+				continue;
+			}
+			const over = new Set(settled.map(({ betID }) => betID));
 			anySettled = true;
 			t.sportsbook = {
-				balance: sb.balance,
-				bets: stillOpen,
-				history: [...settled.reverse(), ...(sb.history ?? [])].slice(
+				balance: settled.reduce((sum, bet) => sum + paid(bet), sb.balance),
+				bets: sb.bets.filter(({ betID }: SportsbookBet) => !over.has(betID)),
+				history: [...settled.reverse(), ...sb.history].slice(
 					0,
-					HISTORY_LIMIT,
+					SPORTSBOOK_HISTORY_LIMIT,
 				),
 			};
 			await idb.cache.teams.put(t);
 
 			// Let the managing user know how their slips landed - the ones on a
 			// game still being played live, once it's over on the screen.
-			if (userTids.has(t.tid)) {
+			if (userTids.has(tid)) {
 				const { hidden } = await getLiveGate();
 				for (const [live, bets] of Map.groupBy(settled, (bet) =>
 					gidsOf(bet)
@@ -1208,7 +1211,7 @@ export const settleBets = async (
 									: live.split(",").map(Number),
 							saveToDb: false,
 							// (A school's pops up on the College side only.)
-							...(isSchoolTid(t.tid) ? { level: "college" as const } : {}),
+							...(isSchoolTid(tid) ? { level: "college" as const } : {}),
 						},
 						conditions,
 					);

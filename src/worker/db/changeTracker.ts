@@ -1,21 +1,15 @@
 // Records exactly which cache records changed, for cloud sync. This is the
 // low-level primitive the sync layer drains to build changesets. It is
-// deliberately dependency-free (it imports only fieldPaths.ts and serialize.ts,
-// which import nothing) so it is safe to import from Cache.ts without any
-// circular-dependency risk.
+// deliberately dependency-free (it imports only fieldPaths.ts, mergeRows.ts and
+// serialize.ts, which import nothing of the worker's) so it is safe to import
+// from Cache.ts without any circular-dependency risk.
 //
 // It is DISABLED by default, so it has zero effect on normal play until the
 // sync layer explicitly turns it on (e.g. once a league is loaded and we're in
 // a synced session). While disabled, record() is a single boolean check.
 
-import {
-	applyPatch,
-	applyPaths,
-	diffPaths,
-	type FieldPath,
-	PatchMismatchError,
-	patchOf,
-} from "../core/sync/fieldPaths.ts";
+import { applyPaths, type FieldPath } from "../core/sync/fieldPaths.ts";
+import { mergeRows } from "../core/sync/mergeRows.ts";
 import {
 	deserializeChangeset,
 	serializeChangeset,
@@ -172,7 +166,14 @@ let drained: PendingChange[] = [];
 // they are. Only for stores an edit shares with a sim, only inside an
 // ordinary capture window (a sim's reads are noted apart, below), and copied
 // at the first read, before the edit mutates the cached object in place.
-const BASE_STORES = new Set(["players", "teams", "teamSeasons", "draftPicks"]);
+// (A setting goes up whole all the same: changeset.ts.)
+const BASE_STORES = new Set([
+	"players",
+	"teams",
+	"teamSeasons",
+	"draftPicks",
+	"gameAttributes",
+]);
 // Written in place without being read in this window: what it was is unknown.
 const NO_BASE = Symbol("noBase");
 // (As JSON, like simBases below. Kept as copies they were so heavy that a
@@ -737,30 +738,21 @@ export const changeTracker = {
 			return { type: "landed" };
 		}
 
+		// (Where what it was before ours is known, what both did to it.)
 		if (waiting.base !== undefined) {
-			const paths = diffPaths(waiting.base, mine);
-			if (paths !== undefined) {
-				const base = inRoom(waiting.base);
-				waiting.base = landed.fields ? base : structuredClone(base);
-				return { type: "ours", value: applyPaths(base, mine, paths) };
-			}
-			delete waiting.base;
-		} else if (waiting.simBase !== undefined) {
+			const had = waiting.base;
+			const base = inRoom(had);
+			waiting.base = landed.fields ? base : structuredClone(base);
+			return { type: "ours", value: mergeRows(store, had, mine, base) };
+		}
+		if (waiting.simBase !== undefined) {
 			const had = deserializeChangeset(waiting.simBase);
-			const patch = patchOf(had, mine);
-			if (patch !== undefined) {
-				const base = inRoom(had);
-				try {
-					const value = applyPatch(base, patch);
-					waiting.simBase = serializeChangeset(base);
-					return { type: "ours", value };
-				} catch (error) {
-					if (!(error instanceof PatchMismatchError)) {
-						throw error;
-					}
-				}
-			}
-			delete waiting.simBase;
+			const base = inRoom(had);
+			waiting.simBase = serializeChangeset(base);
+			return { type: "ours", value: mergeRows(store, had, mine, base) };
+		}
+		if (was && waiting.was) {
+			return { type: "ours", value: mergeRows(store, was, mine, waiting.was) };
 		}
 		return { type: "ours", value: landed.fields ? inRoom(mine) : mine };
 	},

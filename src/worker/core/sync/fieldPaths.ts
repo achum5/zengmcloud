@@ -193,7 +193,7 @@ export const applyPaths = <T>(
 // [path, value] sets the value there; [path] removes it.
 export type PatchSet = [FieldPath, unknown] | [FieldPath];
 
-const valueAt = (record: unknown, path: FieldPath): unknown => {
+export const valueAt = (record: unknown, path: FieldPath): unknown => {
 	let v: unknown = record;
 	for (const k of path) {
 		if (!isObject(v)) {

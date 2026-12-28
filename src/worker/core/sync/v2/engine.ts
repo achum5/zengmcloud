@@ -364,13 +364,14 @@ const pieceEntries = (
 				.filter((k) => Object.hasOwn(rows, k))
 				.map((k) => [k, rows[k]!]),
 		);
-	const { before, undo } = entry;
+	const { before, undo, was } = entry;
 	return pieces.map(({ changes }, i) => ({
 		...entry,
 		id: i === lastResults ? entry.id : pieceId(entry.id, i),
 		changeset: { changes },
 		...(before && pieces.length > 1 ? { before: own(before, changes) } : {}),
 		...(undo && pieces.length > 1 ? { undo: own(undo, changes) } : {}),
+		...(was && pieces.length > 1 ? { was: own(was, changes) } : {}),
 		cut: true,
 		...(entry.continues || i > 0 ? { continues: true } : {}),
 	}));
@@ -3419,7 +3420,7 @@ export class SyncEngineV2 {
 		turn?: QueueTurnHere,
 	): Promise<"confirmed" | "queued" | { turnedDown: string }>;
 	async onLocalChangeset(
-		{ changes, before, undo, lost }: CapturedChangeset,
+		{ changes, before, undo, lost, was }: CapturedChangeset,
 		action: string,
 		notifications?: SyncNotification[],
 		turn?: QueueTurnHere,
@@ -3460,6 +3461,8 @@ export class SyncEngineV2 {
 				entry.undo = undo;
 			}
 			this.movesAwaited.add(entry.id);
+		} else if (was !== undefined && hold === undefined) {
+			entry.was = was;
 		} else if (turn?.asked && hold !== undefined) {
 			this.askedInHold.add(entry.id);
 			this.movesAwaited.add(entry.id);
@@ -3736,6 +3739,7 @@ export class SyncEngineV2 {
 		// (Part of it is the room's: it can't be taken back any more.)
 		delete entry.before;
 		delete entry.undo;
+		delete entry.was;
 		delete entry.sent;
 		this.readAt.set(entry, rewrites);
 		if (this.code === undefined) {
