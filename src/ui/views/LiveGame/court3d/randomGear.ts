@@ -14,23 +14,24 @@ import {
 } from "./gearEra.ts";
 import {
 	type Gear,
+	gearColorOf,
 	gearFor,
 	hemFor,
 	kitsFor,
 	type TeamDress,
 } from "./figure.ts";
 import { leftyOf } from "./lefty.ts";
+import { pickOf, sameShoe, sleeveArm } from "./ownGear.ts";
 import { nearestLength } from "./shortsEra.ts";
 import type { Hurt, HurtPart } from "../../../../common/hurtGear.ts";
 import {
-	GEAR_BLACK,
 	GEAR_WHITE,
-	type GearColor,
 	type GearShoe,
 	type Hand,
 	type KneeStyle,
 	type PlayerGear,
 	type TightsLength,
+	UNIFORM,
 } from "../../../../common/playerGear.ts";
 import {
 	commonShoeFor,
@@ -85,25 +86,6 @@ const kneesOf = (season: number): readonly (readonly [KneeStyle, number])[] =>
 					["brace", 1],
 				];
 
-// A color as it is picked: his team's, where it is one of those - so that it
-// follows him - or itself.
-const pickOf = (
-	hex: string,
-	colors: readonly [string, string, string],
-): GearColor => {
-	const c = hex.toLowerCase();
-	if (c === GEAR_BLACK) {
-		return "black";
-	}
-	if (c === GEAR_WHITE || c === "#f4f4f4" || c === "#ffffff") {
-		return "white";
-	}
-	const team = colors.findIndex((x) => x.toLowerCase() === c);
-	return team >= 0
-		? (["team1", "team2", "team3"] as const)[team]!
-		: (c as GearColor);
-};
-
 export const randomGear = (
 	// (Which one: another number, other gear.)
 	roll: number,
@@ -125,7 +107,7 @@ export const randomGear = (
 		age?: number;
 		// The hand picked for him: kept.
 		hand?: Hand;
-		// What the real man wore, under what is picked.
+		// What the real man wore: his hand, the one thing of it that stays.
 		real?: PlayerGear;
 		// The real shoes there are, and whose he is known to wear (their brand).
 		shoes: Pick<RealShoes, "list" | "common">;
@@ -156,63 +138,56 @@ export const randomGear = (
 		});
 	const gear = wears(home);
 
-	const out: PlayerGear = hand ? { hand } : {};
+	// (What he doesn't wear is left out: put on for an injury alone.)
+	const out: PlayerGear = { whole: true, ...(hand ? { hand } : {}) };
 
 	// (Of no color of their own: his gear's, whatever his team wears.)
-	out.sleeve = gear.sleeve
-		? {
-				arm:
-					gear.sleeve.arms === "RL"
-						? "both"
-						: gear.sleeve.arms === shoot
-							? "shoot"
-							: "other",
-				length: gear.sleeve.elbow ? "forearm" : "full",
-			}
-		: null;
-	out.wrist = gear.wrist ? { arms: gear.wrist.arms } : null;
-	const length = oneOf(TIGHTS, gearTrait(roll, "random-tights"));
-	out.tights = gear.tights
-		? {
-				legs: gear.tights.legs,
-				...(length === "full" ? {} : { length }),
-			}
-		: null;
-	const style = oneOf(kneesOf(season), gearTrait(roll, "random-knee"));
-	out.knee = gear.knee
-		? {
-				legs: gear.knee.legs,
-				...(style === "sleeve" ? {} : { style }),
-			}
-		: null;
-	out.tee = gear.tee ? pickOf(gear.tee, colors) : null;
-	// (What he wears only for an injury: none of it is left as it is, for the
-	// day he has one - unless the real man wore it.)
+	if (gear.sleeve) {
+		out.sleeve = {
+			arm: sleeveArm(gear.sleeve.arms, shoot),
+			length: gear.sleeve.elbow ? "forearm" : "full",
+		};
+	}
+	if (gear.wrist) {
+		out.wrist = { arms: gear.wrist.arms };
+	}
+	if (gear.tights) {
+		const length = oneOf(TIGHTS, gearTrait(roll, "random-tights"));
+		out.tights = {
+			legs: gear.tights.legs,
+			...(length === "full" ? {} : { length }),
+		};
+	}
+	if (gear.knee) {
+		const style = oneOf(kneesOf(season), gearTrait(roll, "random-knee"));
+		out.knee = {
+			legs: gear.knee.legs,
+			...(style === "sleeve" ? {} : { style }),
+		};
+	}
+	if (gear.tee) {
+		out.tee =
+			gear.tee === gearColorOf(roll, home, season)
+				? UNIFORM
+				: pickOf(gear.tee, colors);
+	}
 	if (gear.calf && season >= CALF_SLEEVES_FROM) {
 		out.calf = { legs: gear.calf.legs };
-	} else if (real?.calf) {
-		out.calf = null;
 	}
 	if (gear.elbow) {
 		out.elbow = { arms: gear.elbow.arms };
-	} else if (real?.elbow) {
-		out.elbow = null;
 	}
 	if (gear.ankle) {
 		out.ankle = { legs: gear.ankle.legs };
-	} else if (real?.ankle) {
-		out.ankle = null;
 	}
 	if (gear.tape) {
 		out.tape = { hands: gear.tape.hands, fingers: gear.tape.fingers };
-	} else if (real?.tape) {
-		out.tape = null;
 	}
 
 	out.sockTop = nearestSock(gear.sockTop);
 	if (gear.sockStripes) {
 		out.sockStripes = { n: gear.sockStripes.length === 3 ? 3 : 2 };
-	} else if (sockStripeShare(season) > 0 || real?.sockStripes) {
+	} else if (sockStripeShare(season) > 0) {
 		out.sockStripes = null;
 	}
 	out.shorts = nearestLength(hemFor(roll, { season }));
@@ -229,11 +204,7 @@ export const randomGear = (
 	});
 	out.shoe = pair(gear);
 	const away = pair(wears(road));
-	if (
-		away.color !== out.shoe.color ||
-		away.sole !== out.shoe.sole ||
-		away.stripe !== out.shoe.stripe
-	) {
+	if (!sameShoe(away, out.shoe)) {
 		out.shoeRoad = away;
 	}
 	if (!made?.cut) {

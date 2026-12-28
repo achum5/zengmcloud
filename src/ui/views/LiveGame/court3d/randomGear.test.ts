@@ -55,8 +55,8 @@ describe("randomGear", () => {
 
 		for (const roll of ROLLS.slice(0, 300)) {
 			const old = randomGear(roll, { ...about, season: 1985 });
-			assert.isNull(old.sleeve);
-			assert.isNull(old.tights);
+			assert.isUndefined(old.sleeve);
+			assert.isUndefined(old.tights);
 			assert.isUndefined(old.calf);
 			assert.isUndefined(old.shoe!.art);
 		}

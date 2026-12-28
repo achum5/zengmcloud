@@ -51,7 +51,7 @@ export const faceInGear = (
 		season,
 	});
 	const none = (of: "mask" | "goggles") =>
-		(gear?.[of] ?? realGear?.[of]) === false;
+		(gear?.whole ? gear[of] : (gear?.[of] ?? realGear?.[of])) === false;
 	const own = face.glasses?.id ?? "none";
 	if (mask) {
 		return withOn(face, "facemask", mask);

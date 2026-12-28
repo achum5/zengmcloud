@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2423,
+		date: "2026-12-28",
+		text: "Customize Player has no Auto for gear anymore. It shows what the player really has on, and you change any of it or press Random. Once you change something, his whole look is saved and stays that way. Only a new injury can add something, like a knee sleeve, unless you set that piece to None.",
+	},
+	{
 		n: 2422,
 		date: "2026-12-28",
 		text: "3D players with the ball move more like what their ratings say. A slow big man takes a drive at his own pace instead of flying down the lane, and quick guards get to top speed more often. Now and then somebody still surprises you.",
