@@ -295,6 +295,7 @@ import {
 	atAStand,
 	roundWith,
 } from "./steady.ts";
+import { takenIn } from "./takesIn.ts";
 import { carried, carriesOf } from "./bodyCarries.ts";
 import { legsOf, spared } from "../legs.ts";
 import type { CourtRatings, RatingKey } from "../ratings.ts";
@@ -3283,6 +3284,16 @@ export const playLearned = (
 	const helpStepW = cfg.helpStepW ?? STEP_W;
 	const guardRng = rngOf((seed ^ 0x2e1b2138) >>> 0);
 	const guardU = new Float64Array(40);
+	// (Each one's own for the pass to come, or on its way - takesIn.ts - and the
+	// last one caught, while anybody is still on the man who threw it.)
+	const takes = (cfg.takesIn ?? 1) !== 0;
+	const takeRng = rngOf((seed ^ 0x3d1f4a77) >>> 0);
+	const takeDraws = (): number[] =>
+		Array.from({ length: 10 }, () => takeRng.normal());
+	let takeU = takeDraws();
+	let caught:
+		| { from: number; to: number; at: number; had: number; U: number[] }
+		| undefined;
 	const guardFor = new Int32Array(10).fill(-9);
 	const stepRng = rngOf((seed ^ 0x5bd1e995) >>> 0);
 	let stepU = 0;
@@ -9421,6 +9432,14 @@ export const playLearned = (
 		// The ball.
 		if (flight && t >= flight.c) {
 			holder = flight.to;
+			caught = {
+				from: flight.from,
+				to: flight.to,
+				at: flight.f0,
+				had: Math.max(caughtAt, 0),
+				U: takeU,
+			};
+			takeU = takeDraws();
 			caughtAt = t;
 			inHand = true;
 			gotAt = t;
@@ -13493,18 +13512,21 @@ export const playLearned = (
 			// THEIRS, EACH HIS OWN STEP among NBA men in his place: the man on the
 			// ball, or on the one it is in the air to (guardStep.ts), and the rest off
 			// it (helpStep.ts). (Not a man on a closeout: he runs one an NBA man ran.)
-			apart(() => {
-				const u = holder >= 0 ? holder : flight ? flight.to : -1;
-				if (off[i] || u < 0 || inOnIt || t < 6) {
-					return;
-				}
+			//
+			// (With the ball `u`'s: it has been his so long, or is in so long, s.
+			// `strays`: how far off the likeliest he is, see below.)
+			const stepOn = (
+				u: number,
+				held: number,
+				air: number,
+				strays: ArrayLike<number>,
+			): [number, number] | undefined => {
 				const g = S.MU[t * 10 + u]!;
 				const onIt = i === g;
 				const w = onIt ? guardW : helpStepW;
 				const r = rimFrom(t, u);
 				if (
 					w <= 0 ||
-					onRun ||
 					t + (onIt ? STEP_ON : HELP_TILL) > rel ||
 					(onIt && flOn) ||
 					r < 4 ||
@@ -13561,27 +13583,14 @@ export const playLearned = (
 						(whereSeen(gen, m, f, 1, by) - whereSeen(gen, m, f - 2, 1, by)) * 5,
 					];
 				};
-				// (Off the likeliest: from step to step, and his own way of it.)
-				const on = guardFor[i] === t - 2;
-				guardFor[i] = t;
-				const offBy = (k: 0 | 1): number => {
-					const at = i * 4 + k;
-					const keep = on ? GUARD_OWN_KEEP : 0;
-					const own = onIt ? GUARD_OWN[k]! : HELP_OWN;
-					guardU[at] =
-						(on ? GUARD_KEEP : 0) * guardU[at]! +
-						(onIt ? GUARD_OFF : HELP_STRAY) * guardRng.normal();
-					guardU[at + 2] =
-						keep * guardU[at + 2]! +
-						Math.sqrt(1 - keep * keep) * guardRng.normal();
-					return guardU[at]! + own * guardU[at + 2]!;
-				};
 				const ball = [went(u), went(u, t - 2)];
 				const loose = strayAt(Math.hypot(ball[0]![0], ball[0]![1]));
-				const offIn = loose * offBy(0);
-				const offAcross = loose * offBy(1);
-				const air = holder < 0 && flight ? Math.max(0, flight.c - t) / 10 : 0;
-				const held = holder < 0 ? 0 : (t - Math.max(caughtAt, 0)) / 10;
+				const offBy = (k: 0 | 1): number =>
+					loose *
+					((onIt ? GUARD_OFF : HELP_STRAY) * strays[k]! +
+						(onIt ? GUARD_OWN[k]! : HELP_OWN) * strays[k + 2]!);
+				const offIn = offBy(0);
+				const offAcross = offBy(1);
 				// (Who has it shoots it off this hold, so soon.)
 				const soon =
 					u === shooter && !(holder === u && plan && plan.j !== u)
@@ -13590,9 +13599,8 @@ export const playLearned = (
 				const far = rSpot >= SHOT_OUT;
 				const jumps = far ? soon : 0;
 				const inside = far ? 0 : soon;
-				let v: [number, number];
 				if (onIt) {
-					v = guardStep(
+					return guardStep(
 						{
 							toRim: toRim(),
 							at: from(i, u),
@@ -13607,68 +13615,147 @@ export const playLearned = (
 						offIn,
 						offAcross,
 					);
-				} else {
-					let mine = -1;
-					const others: [number, number][] = [];
-					const mates: Helping["mates"] = [];
-					for (let m = 0; m < 10; m++) {
-						if (off[m] && S.MU[t * 10 + m] === i) {
-							mine = m;
-						} else if (!off[m] && m !== i) {
-							mates.push({ at: from(m, i), went: went(m) });
-							if (m !== g) {
-								others.push(from(m, u));
-							}
+				}
+				let mine = -1;
+				const others: [number, number][] = [];
+				const mates: Helping["mates"] = [];
+				for (let m = 0; m < 10; m++) {
+					if (off[m] && S.MU[t * 10 + m] === i) {
+						mine = m;
+					} else if (!off[m] && m !== i) {
+						mates.push({ at: from(m, i), went: went(m) });
+						if (m !== g) {
+							others.push(from(m, u));
 						}
 					}
-					if (mine < 0) {
-						return;
-					}
-					// (His man is to catch it and shoot, so soon.)
-					const his =
-						mine === shooter ? Math.max(0, MINE_SOON - (rel - t) / 10) : 0;
-					// (Since when the man on it has been off the line, tenths.)
-					let since = 0;
-					while (
-						since < 16 &&
-						since < t &&
-						goneBy(toRim(t - since), from(g, u, t - since))
-					) {
-						since++;
-					}
-					v = helpStep(
-						{
-							toRim: toRim(),
-							on: from(g, u),
-							at: from(i, u),
-							others,
-							mates,
-							ball,
-							went: [went(i), went(i, t - 2)],
-							onWent: went(g),
-							man: from(mine, i),
-							manWent: went(mine),
-							since: since / 10,
-							held,
-							air,
-							jumps,
-							inside,
-							mineJumps: far ? his : 0,
-							mineInside: far ? 0 : his,
-							...(far && rel - t < MINE_SOON * 10
-								? {
-										shot: {
-											soon: MINE_SOON - (rel - t) / 10,
-											at: [spot[0] - x0, spot[1] - y0] as [number, number],
-										},
-									}
-								: undefined),
-						},
-						offIn,
-						offAcross,
-					);
 				}
-				const [onX, onY] = went(i);
+				if (mine < 0) {
+					return;
+				}
+				// (His man is to catch it and shoot, so soon.)
+				const his =
+					mine === shooter ? Math.max(0, MINE_SOON - (rel - t) / 10) : 0;
+				// (Since when the man on it has been off the line, tenths.)
+				let since = 0;
+				while (
+					since < 16 &&
+					since < t &&
+					goneBy(toRim(t - since), from(g, u, t - since))
+				) {
+					since++;
+				}
+				return helpStep(
+					{
+						toRim: toRim(),
+						on: from(g, u),
+						at: from(i, u),
+						others,
+						mates,
+						ball,
+						went: [went(i), went(i, t - 2)],
+						onWent: went(g),
+						man: from(mine, i),
+						manWent: went(mine),
+						since: since / 10,
+						held,
+						air,
+						jumps,
+						inside,
+						mineJumps: far ? his : 0,
+						mineInside: far ? 0 : his,
+						...(far && rel - t < MINE_SOON * 10
+							? {
+									shot: {
+										soon: MINE_SOON - (rel - t) / 10,
+										at: [spot[0] - x0, spot[1] - y0] as [number, number],
+									},
+								}
+							: undefined),
+					},
+					offIn,
+					offAcross,
+				);
+			};
+			apart(() => {
+				const u = holder >= 0 ? holder : flight ? flight.to : -1;
+				if (off[i] || u < 0 || inOnIt || t < 6 || onRun) {
+					return;
+				}
+				const w = i === S.MU[t * 10 + u] ? guardW : helpStepW;
+				const air = holder < 0 && flight ? Math.max(0, flight.c - t) / 10 : 0;
+				const held = holder < 0 ? 0 : (t - Math.max(caughtAt, 0)) / 10;
+				// (Off the likeliest: from step to step, and his own way of it.)
+				const on = guardFor[i] === t - 2;
+				const keep = on ? GUARD_OWN_KEEP : 0;
+				guardFor[i] = t;
+				for (let at = i * 4; at < i * 4 + 2; at++) {
+					guardU[at] = (on ? GUARD_KEEP : 0) * guardU[at]! + guardRng.normal();
+					guardU[at + 2] =
+						keep * guardU[at + 2]! +
+						Math.sqrt(1 - keep * keep) * guardRng.normal();
+				}
+				const strays = guardU.subarray(i * 4, i * 4 + 4);
+				let v = stepOn(u, held, air, strays);
+				// (He takes a pass in at a moment of his own: takesIn.ts. The one he
+				// is at: just caught, on its way, or to come.)
+				const late = seeing ? (ownLate(wits[i]!) - ownLate(ORDINARY)) / 10 : 0;
+				const share = (from: number, to: number, at: number, U: number[]) =>
+					takenIn(
+						(t - at) / 10,
+						i === S.MU[t * 10 + to]
+							? to === shooter && rSpot >= SHOT_OUT
+								? "rest"
+								: "his"
+							: i === S.MU[t * 10 + from]
+								? "passer"
+								: "rest",
+						U[i]!,
+						late,
+					);
+				// (The other man of it, how much he is on him, and his step so.)
+				let more = 0;
+				let other: [number, number] | undefined;
+				if (takes && flight) {
+					more = 1 - share(flight.from, flight.to, flight.f0, takeU);
+					if (more > 0) {
+						other = stepOn(
+							flight.from,
+							(t - Math.max(caughtAt, 0)) / 10,
+							0,
+							strays,
+						);
+					}
+				} else if (takes) {
+					if (caught) {
+						more = 1 - share(caught.from, caught.to, caught.at, caught.U);
+					}
+					if (caught && more > 0) {
+						other = stepOn(caught.from, (t - caught.had) / 10, 0, strays);
+					} else if (plan && plan.j !== u) {
+						const d = Math.hypot(
+							plan.lx - gen[(t * 10 + u) * 2]!,
+							plan.ly - gen[(t * 10 + u) * 2 + 1]!,
+						);
+						const goes = plan.c - Math.max(flightFrames(d), airLeast(d));
+						more = share(u, plan.j, Math.max(t, goes), takeU);
+						if (more > 0) {
+							other = stepOn(plan.j, 0, Math.max(0, plan.c - t) / 10, strays);
+						}
+					}
+				}
+				if (v && other) {
+					v = [
+						v[0] + (other[0] - v[0]) * more,
+						v[1] + (other[1] - v[1]) * more,
+					];
+				} else if (more >= 0.5) {
+					v = other;
+				}
+				if (!v) {
+					return;
+				}
+				const onX = (x0 - gen[((t - 2) * 10 + i) * 2]!) * 5;
+				const onY = (y0 - gen[((t - 2) * 10 + i) * 2 + 1]!) * 5;
 				v = [v[0] + (onX - v[0]) * LEGS_KEEP, v[1] + (onY - v[1]) * LEGS_KEEP];
 				stW = w;
 				[stX, stY] = offItsWay(

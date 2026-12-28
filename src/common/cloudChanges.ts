@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2341,
+		date: "2026-12-28",
+		text: "Defenders in 3D games now react to a pass one by one, each at his own moment, the good ones sooner. Before, all five of them jumped into motion the instant the ball left the passer's hands.",
+	},
+	{
 		n: 2340,
 		date: "2026-12-28",
 		text: "Open threes in 3D games come about the way they do in the NBA: the shooter gets to his spot early, his defender is off helping in the paint, and runs out at him as the pass comes. Better shooters are left alone less, and weaker defenders get caught farther away. Shots and results are the same as before.",
