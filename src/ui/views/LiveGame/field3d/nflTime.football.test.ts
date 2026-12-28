@@ -60,7 +60,7 @@ describe("plays on the NFL's own time", () => {
 	});
 
 	test("everybody on from where he was, at a man's speed", () => {
-		fromScrimmage((play) => {
+		timed.plays.forEach((play) => {
 			for (const part of play.parts) {
 				part.legs.forEach((l, k) => {
 					const prev = part.legs[k - 1];
@@ -421,23 +421,29 @@ describe("brought down by a man who has hold of him", () => {
 		);
 
 	test("most tackles, for as long as the NFL's - none of it on the live field", () => {
-		// (Not on kicks yet: nobody wraps up a returner.)
-		const scrimmage = (play: { kind: string }) =>
-			play.kind === "run" || play.kind === "pass";
-		const falls = timed.plays.filter(
-			(play) =>
-				scrimmage(play) &&
-				play.parts.some((p) =>
-					p.legs.some(
-						(l) =>
-							(l.move === "tackled" || l.move === "tackledBack") &&
-							Math.abs(l.t0 - play.whistle) < 1200,
-					),
-				),
-		);
 		const all = held();
-		const wrapped = new Set(all.map((h) => h.play).filter(scrimmage));
-		assert.isAbove(wrapped.size, falls.length * 0.8);
+		const wrapped = new Set(all.map((h) => h.play));
+		// (A man brought down with a kick back the same as any.)
+		const scrimmage = (play: Play) =>
+			play.kind === "run" || play.kind === "pass";
+		for (const of of [scrimmage, (play: Play) => !scrimmage(play)]) {
+			const falls = timed.plays.filter(
+				(play) =>
+					of(play) &&
+					play.parts.some((p) =>
+						p.legs.some(
+							(l) =>
+								(l.move === "tackled" || l.move === "tackledBack") &&
+								Math.abs(l.t0 - play.whistle) < 1200,
+						),
+					),
+			);
+			assert.isAbove(falls.length, 0);
+			assert.isAbove(
+				falls.filter((play) => wrapped.has(play)).length,
+				falls.length * 0.8,
+			);
+		}
 		// (On him before the two of them go down.)
 		const secs = all.map(({ on }) => {
 			const goes = on.find((l) => l.move === "dive")!;
