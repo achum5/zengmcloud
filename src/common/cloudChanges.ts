@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2429,
+		n: 2431,
 		date: "2026-12-28",
 		text: "In 3D games you can now tell a slow big man from a quick guard by how he moves with the ball, all game long. Guards and wings get to the rim at full speed, big men keep to their own pace, and everybody in between goes by his height and speed ratings.",
+	},
+	{
+		n: 2430,
+		date: "2026-12-28",
+		text: "Blocks and assists go to the right shots, like in the NBA. Most blocks now come at the rim, and few on threes (they were a third of all blocks). Big men get more of their baskets off a teammate's pass, and guards make more of their own. Team scoring, shooting, blocks and assists stay where they were; a few passers average up to about one assist more or less. College too.",
+	},
+	{
+		n: 2429,
+		date: "2026-12-28",
+		text: "NBA shorts from past seasons match the real ones in 3D games too: every team from 2017-18 on, front, back and both sides, plus the older Warriors, Lakers, Grizzlies, Rockets, Raptors, Jazz and Hornets pairs. The rest of the older seasons follow.",
 	},
 	{
 		n: 2428,

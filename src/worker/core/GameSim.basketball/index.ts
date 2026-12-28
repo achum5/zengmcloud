@@ -40,6 +40,7 @@ import {
 	type MissedFrom,
 	type SecondChance,
 } from "./secondChance.ts";
+import { assistedOdds, blockedOdds, pastTheBlock } from "./shotOdds.ts";
 import { getSituation, lateShot, type Situation } from "./situation.ts";
 import type { BallGot, GameSoFar } from "../../../common/liveFacts.ts";
 
@@ -99,6 +100,11 @@ const BACK_UP = {
 // 12.6; after an own board 1.7 s in (shots 4.8).
 const LOST_AT = [0.7, 1.1] as const;
 const FOULED_AT = { set: [0.3, 1.05], again: [0, 0.8] } as const;
+
+// How far the best passer on the floor stands above the rest of them in
+// assists. (Shots he makes for himself are nobody else's assist, so less than
+// the 10 it was when every shot was as likely to be passed.)
+const PASSER_POWER = 8.7;
 
 const TIP_IN_ONLY_LIMIT = 0.2; // [seconds] - only tip-ins from an inbound with less than this much time
 
@@ -2329,7 +2335,7 @@ class GameSim extends GameSimBase {
 		const shooter = this.pickShooter();
 		const passer =
 			this.numPlayersOnCourt > 1 && Math.random() < foundInTime(dt)
-				? this.pickPlayer("passing", this.o, 10, shooter)
+				? this.pickPlayer("passing", this.o, PASSER_POWER, shooter)
 				: undefined;
 		return { shooter, passer, type: this.pickShotType(shooter, threes), dt };
 	}
@@ -2572,6 +2578,7 @@ class GameSim extends GameSimBase {
 		tipInFromOutOfBounds,
 		up,
 		goingFor,
+		canBePassedIt,
 	}: {
 		currentFatigue: number;
 		p: PlayerGameSim;
@@ -2579,6 +2586,7 @@ class GameSim extends GameSimBase {
 		tipInFromOutOfBounds: boolean;
 		up: SecondChance["up"];
 		goingFor: ReturnType<GameSim["pickShotType"]> | undefined;
+		canBePassedIt: boolean;
 	}) {
 		const shootingThreePointerScaled = scaleHighThree(
 			p.compositeRating.shootingThreePointer,
@@ -2613,6 +2621,9 @@ class GameSim extends GameSimBase {
 		const picked = forceThreePointer
 			? "threePointer"
 			: (goingFor ?? this.pickShotType(p));
+		if (canBePassedIt && this.probAst(p, picked) > Math.random()) {
+			passer = this.pickPlayer("passing", this.o, PASSER_POWER, p);
+		}
 		let type: ShotType = picked;
 		let fgaLogType: FgaType | "fgaTpFake" | "fgaTp" | "fgaTipIn";
 		if (tipInFromOutOfBounds && passer !== undefined) {
@@ -2673,7 +2684,9 @@ class GameSim extends GameSimBase {
 		}
 
 		let blocked;
-		if (this.probBlk() * (up ? BACK_UP[up].blocked : 1) > Math.random()) {
+		const usualBlk = this.probBlk() * (up ? BACK_UP[up].blocked : 1);
+		const probBlk = blockedOdds(usualBlk, type);
+		if (probBlk > Math.random()) {
 			blocked = true;
 		} else {
 			blocked = false;
@@ -2710,12 +2723,21 @@ class GameSim extends GameSimBase {
 					probMake += 0.025;
 				}
 			}
+
+			if (probBlk !== usualBlk) {
+				({ probMake, probMissAndFoul } = pastTheBlock(
+					{ probMake, probMissAndFoul },
+					usualBlk,
+					probBlk,
+				));
+			}
 		}
 
 		return {
 			blocked,
 			desperation: forceThreePointer || rushed,
 			fgaLogType,
+			passer,
 			probAndOne,
 			probMake,
 			probMissAndFoul,
@@ -2737,17 +2759,17 @@ class GameSim extends GameSimBase {
 
 		const currentFatigue = this.fatigue(p.energy);
 
-		// Is this an "assisted" attempt (i.e. an assist will be recorded if it's made)
-		let passer = run?.passer;
-		if (
-			passer === undefined &&
-			(tipInFromOutOfBounds ||
-				(this.t > 1 && this.probAst() > Math.random())) &&
+		// Is this an "assisted" attempt (i.e. an assist will be recorded if it's made)? Known already, or it depends on the shot (getShotInfo)
+		const inbounder =
+			tipInFromOutOfBounds && !up && this.numPlayersOnCourt > 1
+				? this.pickPlayer("passing", this.o, PASSER_POWER, p)
+				: undefined;
+		const canBePassedIt =
+			!run?.passer &&
+			!tipInFromOutOfBounds &&
 			!up &&
-			this.numPlayersOnCourt > 1
-		) {
-			passer = this.pickPlayer("passing", this.o, 10, p);
-		}
+			this.t > 1 &&
+			this.numPlayersOnCourt > 1;
 
 		// Ball is already in frontcourt. How long until the shot goes up?
 		let lowerLimit = Math.min(this.t / 2, 2);
@@ -2792,7 +2814,7 @@ class GameSim extends GameSimBase {
 		// Turnovers for possessions that start in the frontcourt only (other turnovers are already handled above for the entire possession, although I guess it'd be better to do it here)
 		if (possessionStartsInFrontcourt && !up) {
 			if (Math.random() < this.probTov()) {
-				return this.doTov(tipInFromOutOfBounds ? passer : undefined);
+				return this.doTov(inbounder);
 			}
 
 			// Offense loses ball out of bounds, but retains possession
@@ -2805,6 +2827,7 @@ class GameSim extends GameSimBase {
 			blocked,
 			desperation,
 			fgaLogType,
+			passer,
 			probAndOne,
 			probMake,
 			probMissAndFoul,
@@ -2812,10 +2835,11 @@ class GameSim extends GameSimBase {
 		} = this.getShotInfo({
 			currentFatigue,
 			p,
-			passer,
+			passer: run?.passer ?? inbounder,
 			tipInFromOutOfBounds,
 			up,
 			goingFor: run?.type,
+			canBePassedIt,
 		});
 
 		const baseLogInformation = {
@@ -2946,7 +2970,7 @@ class GameSim extends GameSimBase {
 	}
 
 	/**
-	 * Probability that a shot taken this possession is blocked.
+	 * Probability that a shot taken this possession is blocked, before what kind of shot it is (shotOdds.ts).
 	 *
 	 * @return {number} Probability from 0 to 1.
 	 */
@@ -3127,15 +3151,18 @@ class GameSim extends GameSimBase {
 	}
 
 	/**
-	 * Probability that a shot taken this possession is assisted.
+	 * Probability that this shot is assisted.
 	 *
 	 * @return {number} Probability from 0 to 1.
 	 */
-	probAst() {
-		return (
+	probAst(p: PlayerGameSim, type: ReturnType<GameSim["pickShotType"]>) {
+		return assistedOdds(
 			((0.632 * (2 + this.team[this.o].compositeRating.passing)) /
 				(2 + this.team[this.d].compositeRating.defense)) *
-			g.get("assistFactor")
+				g.get("assistFactor"),
+			type,
+			p.compositeRating,
+			this.playersOnCourt[this.o].map((p2) => p2.compositeRating),
 		);
 	}
 
