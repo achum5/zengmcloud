@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2351,
+		date: "2026-12-28",
+		text: "College: the buttons for yesterday's and today's games open the right days again. When a game from the night before hadn't been played, both opened a day early.",
+	},
+	{
 		n: 2350,
 		date: "2026-12-28",
 		text: "Shared leagues: a game can't get stuck anymore. A game you sim while the league is simming others goes up right after, instead of being refused as somebody else's. If a sim fails or your app closes in the middle of it, the game is free again at once or within 2 minutes, not 10 or longer. And the message says what's really going on when a game can't be simmed yet.",
