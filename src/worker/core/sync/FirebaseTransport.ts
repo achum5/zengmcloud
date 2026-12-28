@@ -1288,7 +1288,7 @@ export class FirebaseTransport implements SyncTransport {
 				const result = claimAdvance(data, {
 					draftKey,
 					pick,
-					now,
+					now: roomNow(),
 					leaseMs,
 					holderId: this.clientId,
 					holderRun: run,

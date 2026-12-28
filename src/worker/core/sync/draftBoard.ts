@@ -4,6 +4,7 @@
 // still there (draft/runPicks.ts). A board is its team's alone, like the ones
 // for free agents (faBoard.ts), and never shown to anybody else.
 
+import { roomNow } from "../../../common/roomClock.ts";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import type { Player } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
@@ -28,7 +29,7 @@ export const draftBoardEntry = (
 	{ tid, name }: { tid: number; name: string },
 ): DraftBoardEntry | null => {
 	const clean = [...new Set(pids)].filter((pid) => Number.isInteger(pid));
-	return clean.length > 0 ? { tid, pids: clean, at: Date.now(), name } : null;
+	return clean.length > 0 ? { tid, pids: clean, at: roomNow(), name } : null;
 };
 
 const pidsOf = (boards: Boards | undefined, tid: number) => {

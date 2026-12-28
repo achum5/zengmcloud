@@ -867,7 +867,7 @@ export class SyncEngineV2 {
 			// listener has stopped delivering - rebuild it, and the connection
 			// under it if that wasn't enough.
 			const missed =
-				state.version > this.roomVersion && Date.now() - state.at > 10_000;
+				state.version > this.roomVersion && roomNow() - state.at > 10_000;
 			if (missed) {
 				this.listenerMisses += 1;
 				syncDebugLog("v2:listener-missed", {
@@ -1320,7 +1320,7 @@ export class SyncEngineV2 {
 		// (A clear still being retried from the last advance must not wipe this
 		// one's lease.)
 		this.busyClears += 1;
-		const until = Date.now() + advanceLeaseMs(BUSY_LEASE_MS);
+		const until = roomNow() + advanceLeaseMs(BUSY_LEASE_MS);
 		this.busyStampedUntil = until;
 		this.busyForWritten = "";
 		syncDebugLog("v2:busy-mark", { until: new Date(until).toISOString() });
@@ -1385,7 +1385,7 @@ export class SyncEngineV2 {
 			return;
 		}
 		const lease = advanceLeaseMs(BUSY_LEASE_MS);
-		const now = Date.now();
+		const now = roomNow();
 		// A ready-up step this device holds: the mark names it, and lasts
 		// only while its claim is this run's and beating (isRoomBusy).
 		const hold = currentStepHold(this.code ?? "");
@@ -1488,7 +1488,7 @@ export class SyncEngineV2 {
 			return true;
 		}
 		const busyUntil = this.authority?.busyUntil ?? 0;
-		if (busyUntil <= Date.now()) {
+		if (busyUntil <= roomNow()) {
 			return false;
 		}
 		// A mark for a ready-up step is that step's claim's: once its holder
@@ -3891,7 +3891,7 @@ export class SyncEngineV2 {
 					syncDebugLog("v2:publish-held-for-sim", {
 						pending: pendingCount,
 						holder,
-						busyForMs: Math.round(busyUntil - Date.now()),
+						busyForMs: Math.round(busyUntil - roomNow()),
 					});
 				}
 				this.heldForSim = true;
@@ -4166,7 +4166,8 @@ export class SyncEngineV2 {
 			const serialized = part.serialized;
 			// ONE stamp for the payload and the pointer, from this device: how
 			// this version is told to be this entry (sentEntryLanded).
-			const at = Date.now();
+			const at = roomNow();
+			const packMs = Date.now() - packStartedAt;
 			// (Only a try that carries all of it is on record: the room having
 			// the first part of one cut in parts isn't the room having the rest.)
 			if (part.rest.length === 0) {
@@ -4210,7 +4211,7 @@ export class SyncEngineV2 {
 			const took = {
 				kb: Math.round(serialized.length / 1000),
 				records: part.changes.length,
-				packMs: at - packStartedAt,
+				packMs,
 				sendMs: Date.now() - sendStartedAt,
 			};
 

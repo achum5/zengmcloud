@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2383,
+		date: "2026-12-28",
+		text: "Shared leagues: a phone or computer whose clock is a little off no longer takes a league mate's live game for over, or misses that somebody is simming. Every device goes by the league's clock.",
+	},
+	{
+		n: 2382,
+		date: "2026-12-28",
+		text: "Shared leagues: news of who signed off the free agency lists goes to phones once that day has counted for the league. It could go out for a day that was then played on another device instead, with other results.",
+	},
+	{
 		n: 2381,
 		date: "2026-12-28",
 		text: "Shared leagues with college basketball: a lineup set on your phone always counts for your school's next game. The device in charge of simming could already have that game worked out with the old lineup.",

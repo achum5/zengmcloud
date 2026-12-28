@@ -124,7 +124,8 @@ export type ChangesetEntry = {
 // simmer sees (until they leave). Stored at leagues/{code}/control/
 // liveBroadcast (the cursor/meta) with the payload split across
 // control/liveBroadcastData{i} docs (see FirebaseTransport). `expiresAt` is a
-// lease so a simmer that crashes mid-broadcast can't lock followers forever.
+// lease so a simmer that crashes mid-broadcast can't lock followers forever, by
+// the room's clock (roomNow): devices' own can be minutes apart.
 export type LiveBroadcastMeta = {
 	holderId: string;
 	active: boolean;
@@ -234,7 +235,7 @@ export type LotteryRevealUpdate = {
 export type Authority = {
 	holderId: string;
 	holderName: string;
-	// Server-relative ms (the holder's clock) until which the sim authority is
+	// By the room's clock (roomNow), ms: until then the sim authority is
 	// actively advancing the league - a sim/phase/draft that's running or still
 	// uploading, and so not yet visible to followers via the change log. While
 	// this is in the future, followers refuse conflict-prone edits (trades,
@@ -310,7 +311,7 @@ export type FaBoardEntry = {
 	season: number;
 	tid: number;
 	pids: number[];
-	at: number; // client clock, newest-entry-per-team tiebreak
+	at: number; // the room's clock (roomNow), newest-entry-per-team tiebreak
 	name?: string;
 	// In a league with a server of its own: how far above his normal price it
 	// goes for some of them, in percent, by pid; how many of the ones ranked it

@@ -1,3 +1,4 @@
+import { roomNow } from "../../../common/roomClock.ts";
 import {
 	applyPatch,
 	diffPaths,
@@ -1496,7 +1497,7 @@ export const noticeLiveResults = async (changeset: Changeset) => {
 		if (typeof gid !== "number" || typeof liveAt !== "number") {
 			continue;
 		}
-		if (Date.now() - liveAt > LIVE_RESULT_FRESH_MS) {
+		if (roomNow() - liveAt > LIVE_RESULT_FRESH_MS) {
 			continue;
 		}
 		const carriesResult = changeset.changes.some(

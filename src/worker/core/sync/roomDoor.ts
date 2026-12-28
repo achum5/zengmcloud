@@ -1,3 +1,4 @@
+import { roomNow } from "../../../common/roomClock.ts";
 import {
 	Bytes,
 	collection,
@@ -394,13 +395,13 @@ export const openRoom = async (
 				}
 				if (
 					there !== undefined &&
-					Number(there.slice(MAKING.length)) > Date.now()
+					Number(there.slice(MAKING.length)) > roomNow()
 				) {
 					return "busy" as const;
 				}
 				transaction.update(control(DISCORD), {
 					holderId: uid,
-					[`threads.${place}`]: `${MAKING}${Date.now() + MAKING_MS}`,
+					[`threads.${place}`]: `${MAKING}${roomNow() + MAKING_MS}`,
 				});
 				return "mine" as const;
 			});
@@ -534,13 +535,13 @@ export const openRoom = async (
 				if (
 					turn &&
 					turn.holderId !== uid &&
-					(number(turn.until) ?? 0) > Date.now()
+					(number(turn.until) ?? 0) > roomNow()
 				) {
 					return false;
 				}
 				transaction.set(control(COPY_TURN), {
 					holderId: uid,
-					until: Date.now() + forMs,
+					until: roomNow() + forMs,
 				});
 				return true;
 			});
