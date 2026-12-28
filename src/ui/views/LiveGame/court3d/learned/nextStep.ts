@@ -57,8 +57,12 @@ export const LEGS_KEEP = 0.2;
 // (The moves he knows are a fixed set of them, the nearest to a step of his
 // 0.05 ft off it and more: a quarter of a foot a second, and going on with it
 // a man at a stand never quite stood. So the one he makes is put right to his
-// step, by so much at most, ft.)
-export const STEP_PUT = 0.15;
+// step, by so much at most, ft. They lie thinner the faster he goes: put right by
+// .15 at most, at 10 ft/s and more he fell .3 to .8 ft/s short of every step he
+// took, and the next went on from there. He was over 10 ft/s 15 to 22 ft from
+// the rim 24 times in 100, NBA men 29, and turned 60 degrees 6 times a minute,
+// NBA men 8.)
+export const STEP_PUT = 0.45;
 
 // (How much of a draw of how far is left for the next: a man on his way
 // somewhere, or waiting for something, knows it, and this does not.)
@@ -205,6 +209,24 @@ const LEFT_FT = [10, 14, 18, 22, 26, 30, 34, 38, 42, 48];
 const STEP_RIM = [
 	-0.06, -0.04, -0.12, -0.15, -0.16, -0.14, -0.14, -0.18, -0.13, -0.13,
 ];
+// AND HE WAITS FOR IT. Even so he was a little too eager, and it added up: told
+// he is to let it go under the rim in 4 s he went in 0.25 ft/s more each 0.2 s
+// than NBA men who did, crept to 20 ft and went from there at 9 ft/s, where
+// they stood at 27 ft till 2 s before and went at 13. So in at the rim, ft/s,
+// so much more or less: letting it go TO_FT ft from the rim, in TO_LEFT s. And
+// a man throwing it goes on in as he does, more than one who shoots it:
+// THROWN_IN. (59,129 steps of the 2,102 trips; nothing over .04 left after.)
+const TO_FT = [4, 11, 16.5, 21.5, 26.5, 32];
+const TO_LEFT = [0.35, 1, 1.65, 2.5, 3.7, 6];
+const TO_IN = [
+	[-0.04, -0.15, -0.04, -0.03, 0.01, 0.02],
+	[0.08, 0.2, 0.06, -0.04, 0, -0.09],
+	[-0.11, 0.06, 0.01, 0, -0.02, -0.02],
+	[-0.28, 0.03, 0.04, -0.04, -0.01, 0.01],
+	[-0.36, 0.07, 0, 0.08, 0.11, -0.05],
+	[-0.21, -0.02, -0.05, -0.03, 0.01, -0.03],
+];
+const THROWN_IN = [0.34, 0.02, 0, 0, 0, 0];
 
 // STEP_FAR[k][a][q]: him likeliest to go STEP_LIKELY[k] ft/s, his going lately
 // changed by STEP_CHANGE[a] ft/s, how fast NBA men went, in 100 of that, at
@@ -412,6 +434,18 @@ const goTo = (p: HandlerStep): [number, number] => {
 	];
 };
 
+// (And how much sooner or later in than that: TO_IN.)
+const waits = (p: HandlerStep): number => {
+	if (!p.to) {
+		return 0;
+	}
+	const to = between(TO_FT, Math.hypot(p.to[0], p.r - p.to[1]));
+	const [l, lw] = between(TO_LEFT, p.left);
+	const by = (k: number): number =>
+		row(TO_IN[k]!, to) + (p.throws ? THROWN_IN[k]! : 0);
+	return by(l) * (1 - lw) + by(l + 1) * lw;
+};
+
 // The likeliest: across and in, ft/s, and how fast.
 export const likeliestStep = (
 	p: HandlerStep,
@@ -439,7 +473,8 @@ export const likeliestStep = (
 		turned(CHANGE_INTO, 1) +
 		CHANGE_INTO[4]! * tens +
 		row(STEP_RIM, between(LEFT_FT, p.r)) +
-		toI;
+		toI +
+		waits(p);
 	if (p.man) {
 		const [a, b] = roundHim(across, into, p.man[0], p.man[1]);
 		across += a;
@@ -485,6 +520,27 @@ const SURE_AT = [0.25, 0.65, 1, 1.5, 2.2, 3.2];
 const SURE = [0.7, 0.73, 0.88, 1.07, 1.21, 1.27];
 // (Throwing it, he knows it only so well: THROW_NEAR.)
 const SURE_THROWN = [1.16, 1.06, 0.94, 0.99, 1.08, 1.15];
+
+// AS HARD AS A MAN CAN. His pace off a screen is that of men off one, told him
+// over again each time he looks: with his own way it asked now and then for a
+// change no man makes, 10 ft/s in 0.2 s one time in 100. NBA men with it changed
+// how they went by 5.4 one time in 100, at whatever pace, 6.5 one in 500. So
+// from HARD on, ft/s, he makes only so much of what is asked over it.
+const HARD = 4.5;
+const HARD_ON = 0.35;
+export const asHeCan = (
+	was: [number, number],
+	next: [number, number],
+): [number, number] => {
+	const a = next[0] - was[0];
+	const b = next[1] - was[1];
+	const by = Math.hypot(a, b);
+	if (by <= HARD) {
+		return next;
+	}
+	const k = (HARD + (by - HARD) * HARD_ON) / by;
+	return [was[0] + a * k, was[1] + b * k];
+};
 
 // How he goes over his next 0.2 s, ft/s, across and in: his draws among them,
 // 0..1, of how far (u) and which way (v).

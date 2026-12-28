@@ -149,3 +149,28 @@ describe("off a basket", () => {
 		expect(wide.reduce((a, b) => a + b, 0) / wide.length).toBeGreaterThan(32);
 	});
 });
+
+test("who is to shoot a three comes up nearer to where he will", () => {
+	const at = { depth: 8, across: 46 };
+	const far = (man: number, told: boolean) => {
+		let feet = 0;
+		for (let n = 0; n < 300; n++) {
+			const all = pickRun(
+				"live",
+				men,
+				(k) => hash01(k * 67 + 3, n),
+				undefined,
+				undefined,
+				told ? { man, clock: 16, ...at } : undefined,
+			);
+			feet += Math.hypot(
+				all[man]!.depth - at.depth,
+				all[man]!.across - at.across,
+			);
+		}
+		return feet / 300;
+	};
+	for (const man of [1, 2, 3]) {
+		expect(far(man, true)).toBeLessThan(far(man, false) - 2);
+	}
+});

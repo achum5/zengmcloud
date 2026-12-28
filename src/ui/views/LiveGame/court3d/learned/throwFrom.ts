@@ -26,18 +26,18 @@ const PASS_FT = [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44];
 // prettier-ignore
 const PASS_LEN: number[][][] = [
 	[
-		[0.38, 0.38, 0.52, 1.21, 1.98, 1.99, 1.05, -0.68, -1.61, -1.92, -1.9, -1.39],
-		[0.73, 0.73, 0.87, 1.56, 1.99, 1.93, 0.73, -0.58, -1.48, -2.32, -2.45, -1.71],
-		[0.5, 0.5, 0.65, 1.34, 1.8, 1.71, 1, 0.06, -0.9, -1.98, -2.57, -2.09],
-		[0, 0, 0.14, 1.12, 1.52, 1.21, 0.91, 0.28, -0.48, -0.95, -2.04, -1.69],
-		[0.13, 0.13, 0.27, 1.17, 1.27, 0.88, 0.46, 0.09, -0.66, -0.86, -1.59, -1.28],
+		[1.26, 1.54, 0.34, 1.04, 2.07, 1.81, 0.82, -2.3, -2.96, -3.6, -2.14, -3.26],
+		[2.17, 1.64, 0.62, 1.62, 2.18, 2.01, 0.42, -1.8, -2.45, -4.03, -3.57, -2.48],
+		[1.46, 0.9, 0.44, 1.72, 1.98, 1.85, 0.42, -0.6, -1.42, -2.69, -4.47, -1.58],
+		[-0.12, -1.06, -0.44, 1.81, 2.05, 1.2, 0.66, -0.21, -0.9, -2.08, -4.04, -1.61],
+		[-0.52, -1.44, -0.62, 1.65, 2.12, 0.63, 0.55, 0.18, -1, -1.53, -2.15, -0.42],
 	],
 	[
-		[-2.17, -2.17, -1.96, -0.06, 1.97, 3.7, 3.44, 1.29, -0.01, -0.44, -1.22, -2.37],
-		[-1.35, -1.35, -1.16, 0.59, 1.71, 2.38, 2.05, 0.39, -0.14, -0.33, -1.05, -1.74],
-		[-0.77, -0.77, -0.58, 0.87, 1.38, 1.47, 1.18, 0.42, 0.21, -0.64, -1.52, -1.25],
-		[-0.93, -0.93, -0.73, 0.63, 1.28, 1.4, 1.16, 0.77, 0.27, -0.87, -1.37, -0.68],
-		[-0.8, -0.8, -0.6, 0.82, 1.48, 1.45, 1.39, 0.95, -0.15, -1.32, -1.08, -1.34],
+		[-1.94, -2.22, -3.96, -0.68, 2.36, 4.85, 4.74, 1.58, 0.35, -2.34, -1.98, -1.58],
+		[-1.24, -1.66, -2.31, 1, 2.22, 2.52, 2.28, 0.07, 0.15, -1.62, -2.97, -3.18],
+		[-1.76, -0.26, -1.06, 1.25, 1.12, 1.62, 1.38, 0.72, 0.04, -1.2, -3.46, -2.93],
+		[-1.65, -2.7, -1.56, 0.9, 1.36, 1.73, 1.14, 0.89, 0.46, -0.98, -2.7, -0.38],
+		[-1.02, -2.42, -2.41, 0.78, 1.42, 1.62, 2, 1.8, -0.44, -2.96, -0.45, -1.6],
 	],
 ];
 const THROW_FT = [2, 6, 10, 14, 18, 22, 26, 30, 34];
@@ -113,12 +113,14 @@ export const nearEnough = (further: number): number =>
 // AND OFF A SCREEN. The five are laid as he gets the ball, and the screen for
 // him planned after: so he was to let it go 5 ft from where he stood with one
 // on its way to him, NBA men 15. With nowhere to go he stood and held it, came
-// at it late and was off it at a walk. So once one is planned he is laid again,
-// alone, knowing of it: SCREEN_GONE[a][d], added to his odds of each place by
+// at it late and was off it at a walk. So once one is set for him he is laid
+// again, alone, knowing of it (the action plan itself has him go somewhere off
+// most of them): SCREEN_GONE[a][d], added to his odds of each place by
 // how far off that is (SCREEN_FT, ft) and how long he has it after the screen
 // is set (SCREEN_ON, s) - NBA men's share of each with one to come over all of
 // theirs with it as long (the men of 60 games with a screen on its way, 35,000
-// tenths).
+// tenths). (Not as one is planned: seven in ten of the men it sent in had none
+// set for them after all, and threw it from 5 ft deeper than NBA men.)
 // (How long a pass that makes it counts so many times over then: sent on past
 // the screen by this alone, he was further from the man it is for each time.)
 export const LONG_OFF = 1.6;
@@ -251,3 +253,129 @@ export const boardOutRow = (dt: number): number[] => {
 };
 export const boardOutOf = (row: number[], further: number): number =>
 	at(BOARD_FT, row, further);
+
+// AND BY HOW LONG HE HAS HAD IT. A man who brings it up and keeps it stays up
+// there with it: NBA men who got it 30 ft out and more, had it 3.5 to 6 s and
+// threw it with no screen set for them threw it from 29 ft, one in ten from
+// inside 15. Ours, told only how long it was till the catch, from 23 and 13:
+// laid a little deeper each time he looked again, he was in among them seconds
+// before he had to be, and had no room left to go at anybody. So by where he
+// got it (HAD_AT, ft from the rim), how long he will have had it by then
+// (HAD_FOR, s) and how far from the rim he throws it (HAD_TO, ft), in logits:
+// with no ball screen for him yet; one set for him since he got it; and into a
+// catch and shoot, where the drive and kick is. (Fitted with PASS_LEN again, a
+// round at a time on half of the 2,102 trips played on: how far ours were off
+// theirs, each start and time, a mean .24 of a logit before, .10 now. On the
+// other half, had 3.5 to 6 s: 10/25/50/75/90 in 100 from inside 13, 21, 25, 29 and
+// 31 ft, NBA men 13, 20, 27, 30 and 32.)
+const HAD_AT = [16, 21, 27, 33];
+const HAD_FOR = [0.7, 1.4, 2.6, 4.5, 7];
+const HAD_TO = [6, 11, 15, 19, 23, 27, 31, 36];
+// prettier-ignore
+export const THROW_HAD: number[][][][] = [
+	[
+		[
+			[4, 0.5, -4, -3.8, -3, -4, -4, -4],
+			[3.3, -0.1, -1, -1.5, -1, -2.1, -4, -4],
+			[-0.2, 0.3, -0.4, 0.2, 0, -0.7, -4, -4],
+			[-1, 0.9, -1.6, 0.6, -0.8, 1.8, -2.4, -3.7],
+			[-1.9, 2.5, -2.8, -0.9, -3.7, 2.2, -0.1, -3.7],
+		],
+		[
+			[4, 4, -0.1, -1, 0.4, -0.2, -3.8, -4],
+			[3.8, 1.5, -1.2, -1, -0.1, 0.6, -1.9, -4],
+			[1.2, -0.5, -2.6, -0.1, 0, 1, 0.5, -3.4],
+			[-2.8, -4, -4, 0.8, 0.1, 1.5, 1.9, -3.1],
+			[-1.3, -3.3, -4, 0.9, -1.3, 2.5, 2.7, 1.3],
+		],
+		[
+			[2.7, 4, 1, -2.8, 0.1, 0.4, -1.1, -2.2],
+			[3.8, 2.2, -1.5, -3.3, -0.7, 0.8, 0.2, -0.4],
+			[1.7, 0.8, -2.9, -4, -1.2, 1.1, 2, 1.2],
+			[-3.3, -3.9, -4, -4, -2.6, 2, 4, 2],
+			[0.1, -4, -4, -4, -3.7, 2.3, 3.2, 1.6],
+		],
+		[
+			[3.4, -1.4, -3, -4, -1.2, -1.3, 0.5, 0.1],
+			[1.8, -3.9, -4, -4, -2.2, -0.7, 0.7, 0.9],
+			[1.8, -3.1, -4, -4, -3.4, -0.1, 1.6, 0.7],
+			[-1, -4, -4, -4, -4, 0.2, 2.5, -0.2],
+			[0.4, -4, -4, -4, -4, 0.7, 2.7, -0.9],
+		],
+	],
+	[
+		[
+			[-4, -1.6, -1.9, -0.9, -0.5, -4, 4, -3.2],
+			[-4, -4, -0.7, 1.6, -4, -3.9, 1.4, -4],
+			[-4, -4, 2.3, 0, -1.2, -4, -2.2, -4],
+			[-1.9, -4, 0.5, 1.1, -0.5, 0.5, -1.4, -3.2],
+			[2.8, -4, 2.2, 0.4, -2.6, -3.1, -4, -1],
+		],
+		[
+			[1, 2.3, 1.9, 4, -1.8, -3.9, -3.9, -4],
+			[-0.2, -2, 3, 2.5, -3.9, -4, -4, -4],
+			[-1.7, -2.4, 3.4, 0.8, -1.8, -4, -4, 3.9],
+			[2, -4, 3.1, -0.4, -1.2, -1.5, -1.7, 1.4],
+			[1.9, -4, 1, -2.5, -1.7, 2.3, -4, -4],
+		],
+		[
+			[4, -1.5, 4, 4, -1.1, -2.8, -4, -4],
+			[3.7, 2.7, 4, 3.1, -2.7, -4, -4, -2.4],
+			[2.6, -1.7, 3.2, -0.2, -1.6, -2.1, -2.2, 4],
+			[1.3, -3.3, 2.1, -1, -1, -0.5, -0.6, 4],
+			[2.4, -4, -0.2, -2.7, -1.1, 3.8, 0.5, 0.3],
+		],
+		[
+			[-3.7, 3.1, 1, 4, -1.5, -0.9, -4, -4],
+			[4, 2.2, 1.2, 1.4, -1.6, 0.5, -2.2, -1.8],
+			[1.3, -0.1, 1, -0.9, -1.3, 0.7, -0.2, 3.7],
+			[1.7, -3.4, -0.2, -1.7, -1.1, 3.1, 2.1, 4],
+			[0, -4, -2.2, -2.8, -1.5, 4, 1.5, 1.2],
+		],
+	],
+	[
+		[
+			[0.5, 1.2, -0.6, -2.2, -4, -4, -4, -4],
+			[0.2, 0.8, 0.2, -2.1, -4, -4, -4, -4],
+			[-1, 0.3, 1.1, -0.6, -3.6, -4, -4, -4],
+			[-1.7, 0.1, 0.7, 0.2, -3, -2.4, -4, -4],
+			[-1.1, 0.7, 0.3, -3.3, -4, -4, -4, -4],
+		],
+		[
+			[3.1, 3.7, 0.4, 0.1, -0.5, -2.4, -4, -4],
+			[0.7, 2, 0.7, -0.4, -1.2, -2.1, -4, -4],
+			[-0.7, 1.2, 0.4, 0.5, -0.9, -2, -1.6, -4],
+			[-0.9, -0.3, -0.2, 0.4, -0.3, 1.3, -0.1, -4],
+			[0.2, -0.1, 0.4, -1, -2.5, 0.1, -1.5, -4],
+		],
+		[
+			[-0.1, 2.4, 1.7, 1.8, 0.6, -1.2, -4, -4],
+			[1.5, 1.6, 1, 1.1, -0.6, -1.8, -3.8, -3.2],
+			[0.6, 1.3, 1, 0.1, -1, -1.4, -2.7, -4],
+			[-0.4, -0.5, 0.1, 0.1, -1.2, 0.9, 0.8, -4],
+			[0.7, -2.2, 0, -0.7, -2.3, 0.7, 2.1, 0.3],
+		],
+		[
+			[-1.2, 0.1, 1.8, 2.6, 2.3, 0.8, -0.9, -2.3],
+			[-0.2, 0.7, 2.2, 0.9, 0.5, 0.2, -2.6, -1.5],
+			[-0.2, 1.1, 1.4, -0.6, -0.5, 0.5, -2.1, -1.7],
+			[-1, -0.5, 0.7, -0.8, -1.2, 1.6, -0.1, -2.3],
+			[0.1, -1.3, 0.8, -0.2, -2, 1.1, 1.4, -0.2],
+		],
+	],
+];
+// (`r` ft from the rim as he got it, `held` s of it by the catch.)
+export const throwHadRow = (
+	r: number,
+	held: number,
+	by: number[][][],
+): number[] => {
+	const [i, a] = between(HAD_AT, r);
+	const [j, b] = between(HAD_FOR, held);
+	const mix = (u: number[], v: number[] | undefined, w: number) =>
+		w > 0 && v ? u.map((x, k) => x + (v[k]! - x) * w) : u;
+	const row = (rows: number[][]) => mix(rows[j]!, rows[j + 1], b);
+	return mix(row(by[i]!), by[i + 1] && row(by[i + 1]!), a);
+};
+export const throwHadOf = (row: number[], ft: number): number =>
+	at(HAD_TO, row, ft);

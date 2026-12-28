@@ -7,6 +7,7 @@ import {
 import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
 import {
+	helpsOff,
 	lateBy,
 	ORDINARY,
 	ownLate,
@@ -106,6 +107,19 @@ describe("what a defender sees, and when", () => {
 			readsOf({ kind: "three", made: true }, true, 90, 6, 7, ten, draw),
 		).toEqual([]);
 		expect(readsOf({ kind: "rim" }, true, 90, 6, 7, ten, draw)).toEqual([]);
+	});
+
+	test("off a man who is to shoot a three he helps: the weaker, and off the poorer shooter, the farther", () => {
+		const weak = { on: 0, off: -1, goes: 0 };
+		const strong = { on: 0, off: 1, goes: 0 };
+		expect(helpsOff(ORDINARY, undefined, 20)).toBeGreaterThan(1);
+		expect(helpsOff(weak, 58, 20)).toBeGreaterThan(helpsOff(strong, 58, 20));
+		expect(helpsOff(ORDINARY, 40, 20)).toBeGreaterThan(
+			helpsOff(ORDINARY, 75, 20),
+		);
+		// (Come to by degrees, long before the shot.)
+		expect(helpsOff(weak, 58, 80)).toBe(0);
+		expect(helpsOff(weak, 58, 50)).toBeLessThan(helpsOff(weak, 58, 30));
 	});
 
 	test("played: on a layup that goes in his man is farther off him than on a miss", () => {
