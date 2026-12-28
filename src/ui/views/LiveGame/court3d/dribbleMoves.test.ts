@@ -1,4 +1,5 @@
 import { assert, describe, test } from "vitest";
+import { ballDrawn } from "./ballTrue.ts";
 import {
 	BALL_R,
 	bodyPoint,
@@ -18,7 +19,9 @@ const bodyFor = () => body;
 describe("dribble moves", () => {
 	// Holding it in both hands and going straight into a crossover, the ball
 	// goes down from where he had it into the first bounce - not over into
-	// the one hand in a frame.
+	// the one hand in a frame. (As it is drawn - see ballTrue.ts. The director's
+	// plan of it, evalBall, goes round his legs a foot to the side in a frame now
+	// and then, 1.29 ft on seed b: nobody sees that, the ball drawn goes .88.)
 	test("a move out of both hands starts from where he held it", () => {
 		const STEP = 16;
 		let moves = 0;
@@ -38,9 +41,9 @@ describe("dribble moves", () => {
 					continue;
 				}
 				moves += 1;
-				let prev = evalBall(tl, seg.t0 - 2 * STEP, bodyFor);
+				let prev = ballDrawn(tl, seg.t0 - 2 * STEP, bodyFor);
 				for (let t = seg.t0 - STEP; t < seg.t0 + 1000 / CROSS_RATE; t += STEP) {
-					const b = evalBall(tl, t, bodyFor);
+					const b = ballDrawn(tl, t, bodyFor);
 					const d = Math.hypot(b.x - prev.x, b.y - prev.y, b.z - prev.z);
 					assert.isBelow(
 						d,

@@ -210,6 +210,7 @@ import {
 	IN_BY,
 	isGait,
 	legDown,
+	risenOver,
 	type LegClock,
 	legPhases,
 	legReachTo,
@@ -29073,7 +29074,8 @@ const aiming = (st: PlayerState): number => {
 const AIM_LEAN = 9;
 const AIM_TURN = 26;
 const AIM_LIFT = 10;
-// (And up out of his stance for it, this much of the bend out of his legs.)
+// (And up out of his stance for it, this much of the way to straight legs: his
+// feet stay where they are.)
 const AIM_TALL = 0.5;
 const reachesUp = (p: Pose, st: PlayerState): Pose => {
 	const w = st.aim === undefined || plain ? 0 : aiming(st);
@@ -29083,13 +29085,8 @@ const reachesUp = (p: Pose, st: PlayerState): Pose => {
 	const side =
 		(st.mirror ? -w : w) *
 		(baseOf(st.anim) === "contest" && st.anim !== "contestTwo" ? 1 : 0.5);
-	const up = 1 - AIM_TALL * w;
 	return {
-		...p,
-		hipN: p.hipN * up,
-		hipF: p.hipF * up,
-		kneeN: p.kneeN * up,
-		kneeF: p.kneeF * up,
+		...risenOver(p, AIM_TALL * w),
 		lean: p.lean + AIM_LEAN * w,
 		twist: p.twist + AIM_TURN * side,
 		tilt: p.tilt + AIM_LIFT * side,

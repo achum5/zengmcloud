@@ -312,7 +312,12 @@ describe("3D director", () => {
 	// comes back, lifts out of the corner and sinks into it again, steps out
 	// of the lane - or trails up from the other end.
 	test("off the ball, nobody stands frozen in place for long", () => {
-		const { tl } = compile("a", 140);
+		// (Of the ball in play, the clock running: lined up for a free throw, or
+		// on his chair at a time-out, he stands and sits as men do.)
+		const { tl, events } = compile("a", 140);
+		const clocks = buildClocks(tl, events);
+		const runs = (t: number) =>
+			gameClockAt(clocks, t + STEP)! < gameClockAt(clocks, t)!;
 		const STEP = 100;
 		const live: boolean[] = [];
 		const holder: (number | undefined)[] = [];
@@ -323,16 +328,20 @@ describe("3D director", () => {
 			}
 			const s = tl.ball[k]!;
 			live.push(
-				s.kind === "hold" ||
-					(s.kind === "fly" && "pid" in s.from && "pid" in s.to),
+				runs(t) &&
+					(s.kind === "hold" ||
+						(s.kind === "fly" && "pid" in s.from && "pid" in s.to)),
 			);
 			holder.push(s.kind === "hold" ? s.pid : undefined);
 		}
 		const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
 		const frozen: number[] = [];
-		for (const tr of tl.tracks.values()) {
-			let run = 0;
-			for (let i = 0, t = 0; t < tl.end; i++, t += STEP) {
+		// (Everybody at a moment, then the next, as the picture asks: a man at a
+		// time through the whole game, all the men round him are worked out again
+		// for each - four times as long.)
+		const stood = new Map<number, number>();
+		for (let i = 0, t = 0; t < tl.end; i++, t += STEP) {
+			for (const tr of tl.tracks.values()) {
 				const st = evalPlayer(tl, tr.pid, t);
 				const off =
 					live[i] &&
@@ -340,16 +349,19 @@ describe("3D director", () => {
 					holder[i] !== tr.pid &&
 					offenseAt(tl, t) === tr.team &&
 					!fast(t);
+				const run = stood.get(tr.pid) ?? 0;
 				if (off && !st.moving) {
-					run += STEP;
+					stood.set(tr.pid, run + STEP);
 				} else {
 					if (run >= 2500) {
 						frozen.push(run);
 					}
-					run = 0;
+					stood.set(tr.pid, 0);
 				}
 			}
 		}
+		// (A good part of the game looked at.)
+		assert.isAbove(live.filter(Boolean).length * STEP, 600_000);
 		assert.isBelow(frozen.length, 60);
 		assert.isBelow(frozen.filter((x) => x >= 4000).length, 12);
 	}, 480_000);

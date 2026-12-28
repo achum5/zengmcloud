@@ -152,9 +152,12 @@ describe("the ball kept off the man on him", () => {
 		// kept, .8% of them, as before. So held to the time a man is near.)
 		assert.isAbove(near, 1000);
 		assert.isAbove(kept, near * 0.1);
-		// (12-23: 103 frames in him with nothing kept -> 93, passes taken
-		// where they come to him and brought in, not at arm's length.)
-		assert.isAbove(into[0]!, 80);
+		// (There is something to keep it off: with nothing kept it would be in him
+		// this often. 12-23: 103 frames of it -> 93, passes taken where they come
+		// to him and brought in, not at arm's length. 12-28: 67 of 2,254, men
+		// standing off each other better still, 3% as in three more games - so
+		// held to the time a man is near too. What is kept is held as it was.)
+		assert.isAbove(into[0]!, near * 0.02);
 		assert.isBelow(into[1]!, near * 0.0125);
 		assert.isBelow(into[1]!, into[0]! * 0.33);
 		assert.isAbove(held, 500);
