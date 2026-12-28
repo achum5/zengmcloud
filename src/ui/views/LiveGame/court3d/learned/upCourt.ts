@@ -25,8 +25,11 @@ import { between } from "./offRoom.ts";
 
 // (How hard he is kept to it; so much over his draw; how much of the draw he
 // keeps 0.2 s on; asked of him from this far out, ft from the baseline.)
-export const UP_W = 48;
-export const UP_BAND = 0.1;
+// (At 48 and 0.1, what else he was told outweighed it once men were held
+// steadier (steady.ts): one in 19 trips had a mate past 42 ft for 2 s or more
+// with the ball up 5 s, NBA teams one in 87. Now one in 88: eight whole games.)
+export const UP_W = 250;
+export const UP_BAND = -0.1;
 export const UP_KEEP = 0.92;
 export const UP_PAST = 30;
 // (Held to it as to a circle round a spot this far behind him, ft: as good as
