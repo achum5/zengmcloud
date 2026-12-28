@@ -4,6 +4,11 @@ import type { Pt3 } from "./geometry.ts";
 // WHAT STANDS ON THE FIELD, put together out of flat sides, blocks, drums and
 // poles into one mesh (see gridironGear.ts, gridironSticks.ts).
 
+// THE BALL, by the rule book: 11 to 11 1/4 inches long, 21 round the middle
+// (half its length, half its width) - and how high its tee stands it (feet).
+export const BALL = { half: 0.463, round: 0.279 } as const;
+export const TEE_H = 0.16;
+
 // A corner: where, which way it faces, its color, and how solid - 1; under it,
 // see-through so much (the dark on the turf); over it, the net.
 export const FLOATS = 10;
