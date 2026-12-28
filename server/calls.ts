@@ -387,7 +387,8 @@ const run = async (
 		);
 		if (
 			(label === "actions.simGame" || label === "actions.liveGame") &&
-			!(await idb.cache.games.get(param as number))
+			// (A college game isn't kept in memory with the pros'.)
+			!(await idb.merged.games.get(param as number))
 		) {
 			throw new Refused(
 				asked.said.at(-1)?.text ?? "That game can't be played right now.",

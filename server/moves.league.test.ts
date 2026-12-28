@@ -434,6 +434,33 @@ describe("a GM's own team", () => {
 		assert.equal(g.get("userTid"), (await userTidOf())!);
 	});
 
+	test("holds the number of somebody who has played for it, wherever he is now", async () => {
+		const [pid, other] = await roster(2);
+		const p = (await idb.cache.players.get(pid!))!;
+		p.stats.push({ ...p.stats.at(-1)!, tid: 1 });
+		await idb.cache.players.put(p);
+		const press = async (pid: number | undefined) =>
+			whyOf(
+				(
+					await gm(1, "main.preRetireJerseyNumber", {
+						tid: 1,
+						pid,
+						number: "4",
+					})
+				).answer,
+			);
+		assert.isUndefined(await press(pid));
+		assert.equal(await press(other), "He hasn't played for your team.");
+		const held = (await idb.cache.teams.get(1))!.preRetiredJerseyNumbers;
+		assert.isTrue(held?.some((row) => row.pid === pid));
+	});
+
+	test("auto-recruit goes on as well as off", async () => {
+		const check = CHECKS["main.collegeSetAutoRecruit"]!;
+		assert.deepEqual(await check({ auto: true }), { auto: true });
+		assert.deepEqual(await check({ auto: false }), { auto: false });
+	});
+
 	test("is theirs to undo a move of, and nobody else's", async () => {
 		const [pid] = await roster(1);
 		const undo = await valueOf(

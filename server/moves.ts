@@ -116,7 +116,7 @@ const isOwnNote = async (info: NoteInfo) => {
 };
 
 // A game of theirs that is still to be played.
-const ownGame = async (gid: unknown) => {
+const ownGame = async (gid: number) => {
 	const game = [
 		...(await season.getSchedule(true)),
 		...(await idb.cache.collegeSchedule()),
@@ -128,7 +128,7 @@ const ownGame = async (gid: unknown) => {
 	return gid;
 };
 
-const asIs = (param: unknown) => param;
+const asIs = (param: any) => param;
 const rankedPids = (pids: any) => {
 	need(Array.isArray(pids) && pids.length < 1000);
 	return pids;
@@ -136,6 +136,24 @@ const rankedPids = (pids: any) => {
 const withPid = (param: any) => {
 	need(param.pid === undefined || Number.isInteger(param.pid));
 	return param;
+};
+
+// (What each gives back is what its call takes: the types say so.)
+type Api = typeof api;
+type Label = {
+	[Type in keyof Api & string]: `${Type}.${keyof Api[Type] & string}`;
+}[keyof Api & string];
+type ParamOf<L extends Label> = L extends `${infer Type}.${infer Name}`
+	? Type extends keyof Api
+		? Name extends keyof Api[Type]
+			? Api[Type][Name] extends (...args: infer Args) => unknown
+				? Args[0]
+				: never
+			: never
+		: never
+	: never;
+type Checks = {
+	[L in Label]?: (param: any) => ParamOf<L> | Promise<ParamOf<L>>;
 };
 
 export const CHECKS: Record<string, (param: any) => unknown> = {
@@ -228,16 +246,23 @@ export const CHECKS: Record<string, (param: any) => unknown> = {
 
 	"main.updateBudget": ({ budgetLevels, school, ...param }) => {
 		need(budgetLevels && typeof budgetLevels === "object");
-		const levels: Record<string, number> = {};
-		for (const key of ["coaching", "facilities", "health", "scouting"]) {
+		const levelOf = (
+			key: "coaching" | "facilities" | "health" | "scouting",
+		) => {
 			const level = budgetLevels[key];
 			need(level === undefined || Number.isNaN(level) || level >= 1);
-			levels[key] = Math.min(Math.round(level ?? Number.NaN), MAX_LEVEL);
-		}
+			return Math.min(Math.round(level ?? Number.NaN), MAX_LEVEL);
+		};
 		const { ticketPrice } = budgetLevels;
 		need(Number.isNaN(ticketPrice) || ticketPrice >= 0);
 		return {
-			budgetLevels: { ...levels, ticketPrice },
+			budgetLevels: {
+				coaching: levelOf("coaching"),
+				facilities: levelOf("facilities"),
+				health: levelOf("health"),
+				scouting: levelOf("scouting"),
+				ticketPrice,
+			},
 			adjustForInflation: param.adjustForInflation === true,
 			autoTicketPrice: param.autoTicketPrice === true,
 			...(school ? { school: true } : {}),
@@ -267,7 +292,12 @@ export const CHECKS: Record<string, (param: any) => unknown> = {
 		mine(tid);
 		need(number === undefined || JERSEY_NUMBER.test(number));
 		if (number !== undefined) {
-			await own([pid]);
+			// (Whoever has played for them, wherever he plays now.)
+			const p = await idb.cache.players.get(pid);
+			need(
+				p?.tid === tid || p?.stats.some((row) => row.tid === tid),
+				"He hasn't played for your team.",
+			);
 		}
 		return { tid, pid, number };
 	},
@@ -331,7 +361,7 @@ export const CHECKS: Record<string, (param: any) => unknown> = {
 	"main.collegeRecruitAction": withPid,
 	"main.collegeRetentionAction": withPid,
 	"main.collegeSchoolRecruitAction": withPid,
-	"main.collegeSetAutoRecruit": (auto) => auto === true,
+	"main.collegeSetAutoRecruit": ({ auto }) => ({ auto: auto === true }),
 	"main.collegeSignWalkOn": (pid) => {
 		need(
 			g.get("college") && Number.isInteger(pid),
@@ -376,7 +406,7 @@ export const CHECKS: Record<string, (param: any) => unknown> = {
 		need(Number.isInteger(key));
 		return key;
 	},
-};
+} satisfies Checks;
 
 // The trade a GM has put together, with everybody in it where they say he is.
 export const checkTrade = async (teams: unknown): Promise<TradeTeams> => {
