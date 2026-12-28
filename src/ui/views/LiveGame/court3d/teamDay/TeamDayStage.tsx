@@ -762,29 +762,27 @@ const TeamDayStage = ({
 			const host = parts.hostOf?.({ made, day });
 			// (A college's gym on the road: a college floor. At home, the
 			// team's own court. See gymScene.ts practiceCourt.)
-			const floor = host
-				? {
-						collegeFloor: true,
-						court: practiceCourt(host.court, host.colors),
-					}
-				: {};
+			const floor = host && {
+				collegeFloor: true,
+				court: practiceCourt(host.court, host.colors),
+			};
 			// (In the visitors' room: the road team, in all it plays in on the
 			// road - the court dresses each side of a game so - the room's
 			// staff the same team's. A game of its own: its uniforms are looked
 			// up once a game.)
 			const road = !!parts.room.uniform && !atHome;
+			// (On somebody else's floor: the host its home side, nobody of its
+			// own there, the team its visitors - as on a floor, below. Never one
+			// team made of the two: its men would be in the host's name.)
 			return {
 				...box,
-				gid: -400_000 - tid - (road ? 50_000 : 0),
+				gid: -400_000 - tid - (road ? 50_000 : host ? 25_000 : 0),
 				arena: host ? undefined : made.arena,
 				teams: road
 					? [{ ...made.team, jerseySkins: undefined, players: [] }, mine]
-					: [
-							host
-								? { ...mine, ...host, imgURL: undefined, ...floor }
-								: { ...mine, ...floor },
-							undefined,
-						],
+					: host
+						? [{ ...host, players: [], ...floor }, mine]
+						: [mine, undefined],
 			};
 		}
 		// On a floor: the building of the team whose it is that day (on the
