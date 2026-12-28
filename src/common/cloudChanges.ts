@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2332,
+		date: "2026-12-27",
+		text: "The Pantheon now fits on the screen: on a computer all five levels show at once, where the faces were far too big before. On a phone it is much shorter too.",
+	},
+	{
 		n: 2331,
 		date: "2026-12-27",
 		text: "Defenders in 3D games now play to their ratings. A good one reacts sooner and stays in front of his man more often, and a weak one gets beaten more. When a layup or dunk goes in you can often see why: a defender watched the ball and lost his man, or the help came late, and weak defenders make those mistakes more often. Results don't change.",
