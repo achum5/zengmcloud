@@ -627,7 +627,7 @@ const run = async (
 	// (The base's own build loaded again for a newer one, if it is.)
 	await sleep(5000);
 	await page.evaluate(
-		({ spot, whole, thread }) => {
+		({ spot, whole, thread, keyPlays, speed }) => {
 			localStorage.setItem("court3dMeter", "1");
 			localStorage.removeItem("court3dLog");
 			localStorage.removeItem("court3dLogNow");
@@ -645,8 +645,24 @@ const run = async (
 			if (whole) {
 				localStorage.setItem("court3dNoRoomBeside", String(Date.now()));
 			}
+			// (Key Plays, as fast as asked: a phone's fullest, its frames 60 a
+			// second and the game wanted sooner than it is built.)
+			if (keyPlays > 0) {
+				localStorage.setItem(
+					"bbgmKeyPlays",
+					JSON.stringify({
+						on: true,
+						minutes: keyPlays,
+						closePoints: 8,
+						closeMinutes: 3,
+					}),
+				);
+				localStorage.setItem("live-game-speed-25d", speed);
+			}
 		},
 		{
+			keyPlays: Number(opt("keyplays", "0")),
+			speed: opt("speed", "2"),
 			spot: opt("camera", ""),
 			whole: args.includes("--whole"),
 			thread: opt("thread", ""),
@@ -677,8 +693,17 @@ const run = async (
 	const gameAt = Date.now();
 	say(`${stamp()} a game watched`);
 	let lastSay = 0;
+	const skips = Number(opt("keyplays", "0")) > 0;
 	while (Date.now() - gameAt < gameSecs * 1000) {
 		await sleep(2000);
+		// (On past what comes before the tip.)
+		if (skips) {
+			await page
+				.getByRole("button", { name: /^\s*skip/i })
+				.first()
+				.click({ timeout: 500 })
+				.catch(() => {});
+		}
 		const s = (Date.now() - gameAt) / 1000;
 		if (s - lastSay >= 20) {
 			lastSay = s;

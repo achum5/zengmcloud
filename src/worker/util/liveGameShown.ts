@@ -20,6 +20,7 @@
 // totals after each day (PER, win shares and the like), and money (revenue,
 // hype). Neither says who won.
 
+import { glimpse } from "../db/foldedRows.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import {
@@ -166,7 +167,8 @@ const lastTenAndStreak = (
 // playing through one). Undefined for a line without one (old box scores).
 export const tipOffInjury = (box: Box): PlayerInjury | undefined => {
 	const injury = box.injury as
-		(PlayerInjury & { newThisGame?: boolean }) | undefined;
+		| (PlayerInjury & { newThisGame?: boolean })
+		| undefined;
 	if (!injury || typeof injury.gamesRemaining !== "number") {
 		return;
 	}
@@ -462,28 +464,33 @@ export const buildLiveShown = ({
 
 	const lastTenByTid = new Map<number, ReturnType<typeof lastTenAndStreak>>();
 
-	// A player's box score lines in the season's games still shown.
+	// A player's box score lines in the season's games still shown. The season
+	// is gone through once for everybody in the hidden games, who are the ones
+	// asked about, and only their lines are kept: this is held for as long as
+	// a game is watched, on a phone with little room (see foldAway.ts).
 	type Appearance = { game: Game; tid: number; box: Box };
 	const appearancesByPid = new Map<boolean, Map<number, Appearance[]>>();
 	const appearances = (pid: number, college: boolean) => {
-		let byPid = appearancesByPid.get(college);
-		if (!byPid) {
-			byPid = new Map();
+		const byPid = appearancesByPid.getOrInsertComputed(
+			college,
+			() => new Map(),
+		);
+		if (!byPid.has(pid)) {
+			for (const wanted of [pid, ...playerSides.keys()]) {
+				byPid.set(wanted, []);
+			}
 			for (const game of getSeasonGames(college)) {
 				if (hides(game.gid)) {
 					continue;
 				}
 				for (const t of game.teams) {
-					for (const box of (t.players ?? []) as Box[]) {
-						const list = byPid.get(box.pid) ?? [];
-						list.push({ game, tid: t.tid, box });
-						byPid.set(box.pid, list);
+					for (const box of (glimpse(t, "players") ?? []) as Box[]) {
+						byPid.get(box.pid)?.push({ game, tid: t.tid, box });
 					}
 				}
 			}
-			appearancesByPid.set(college, byPid);
 		}
-		return byPid.get(pid) ?? [];
+		return byPid.get(pid)!;
 	};
 
 	// Whether he had dressed for this team, since he last played for another,
@@ -747,7 +754,8 @@ export const buildLiveShown = ({
 			// Minutes he was available for count for everybody healthy at tip-off
 			// and still healthy at the end, played or not (writePlayerStats).
 			const injury = box.injury as
-				(PlayerInjury & { newThisGame?: boolean }) | undefined;
+				| (PlayerInjury & { newThisGame?: boolean })
+				| undefined;
 			const ownTeam = game.teams[0].tid === tid ? game.teams[0] : game.teams[1];
 			const minAvailable =
 				!injury?.newThisGame &&
@@ -821,7 +829,8 @@ export const buildLiveShown = ({
 		// what he had at tip-off).
 		for (const { box } of sides) {
 			const injury = box.injury as
-				(PlayerInjury & { newThisGame?: boolean }) | undefined;
+				| (PlayerInjury & { newThisGame?: boolean })
+				| undefined;
 			if (!injury?.newThisGame) {
 				continue;
 			}
@@ -840,7 +849,8 @@ export const buildLiveShown = ({
 					: { type: "Healthy", gamesRemaining: 0 };
 			}
 			const injuries = out.injuries as
-				{ season: number; type: string }[] | undefined;
+				| { season: number; type: string }[]
+				| undefined;
 			const lastInjury = injuries?.at(-1);
 			if (
 				injuries &&

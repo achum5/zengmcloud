@@ -465,9 +465,11 @@ export const restartDailyYear = async (
 // This season's log still being written: till the end of the playoffs, past
 // the end of his year (an injury's loss, an edit).
 const openLog = (p: Player) => {
-	const { season } = last(p.ratings);
+	const season = g.get("season");
 	const log = p.ratingsLog?.[season];
-	return season === g.get("season") && log?.end === undefined ? log : undefined;
+	return log && log.end === undefined && last(p.ratings).season === season
+		? log
+		: undefined;
 };
 
 // Everyone whose year or log is going on: pros, free agents and the college
