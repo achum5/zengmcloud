@@ -1,0 +1,441 @@
+import { facingOf, feetHeld, N3, POINTS } from "./body.ts";
+import { FRAMES, NC, type Net, NX } from "./net.ts";
+
+// A MAN WHO MOVES BY HIMSELF. The game decides where he goes and when; his body
+// gets him there the way real men's do: a network taught on them (net.ts) makes
+// it, three seconds at a time, each out of the one before. It is told where the
+// game has him every so often, the way he faces there, the ball, the basket, and
+// the last half second of himself - never what to do with his feet. No clip is
+// played, and no two of them are the same.
+
+export const HZ = 15;
+export const FRAME_MS = 1000 / HZ;
+// How much of himself he goes on from (frames), how often he is told where he
+// is (frames).
+export const PAST = 8;
+const TOLD_EACH = 9;
+const NEW = FRAMES - PAST;
+// Feet, hips over it, where nothing is said of it: see tools/court3d-mover.
+const OFF = 0.5;
+const HIPS = 2.95;
+
+// What the game says of him: feet of his own body's size from the middle of the
+// floor (see body.ts), at a moment (ms).
+export type Says = {
+	spot: (t: number) => readonly [number, number];
+	facing: (t: number) => number;
+	ball: (t: number) => readonly [number, number, number] | undefined;
+	// How far from the middle the basket on that side is (1 or -1).
+	hoop: (side: 1 | -1) => number;
+	// How much he has to keep to his very place then, somebody else being as near
+	// as that to him (0 to 1).
+	near?: (t: number) => number;
+	seed: number;
+};
+
+// A stretch of his: from `t0` (the first of the PAST frames he begins with, as
+// the game has him), `n` frames made so far, of `most` - the last PAST of those
+// as the game has him again, so that he goes out of it as he came into it.
+export type Stretch = {
+	t0: number;
+	most: number;
+	n: number;
+	X: Float32Array;
+	down: Uint8Array;
+};
+// (The least of him there is to make between the two.)
+export const LEAST = 10;
+// (An even number of them: see net.ts.)
+export const framesIn = (ms: number): number =>
+	Math.floor((ms / FRAME_MS + 1) / 2) * 2;
+export const newStretch = (t0: number, most: number): Stretch => ({
+	t0,
+	most,
+	n: 0,
+	X: new Float32Array(most * N3),
+	down: new Uint8Array(most * 2),
+});
+// How the game has him at frame `t` - one of the first or the last so many: `x`
+// his points, and which feet are down (right, left).
+export const putFrame = (
+	st: Stretch,
+	t: number,
+	x: Float64Array,
+	r: boolean,
+	l: boolean,
+): void => {
+	st.X.set(x, t * N3);
+	st.down[t * 2] = r ? 1 : 0;
+	st.down[t * 2 + 1] = l ? 1 : 0;
+	if (t < PAST) {
+		st.n = Math.max(st.n, t + 1);
+	}
+};
+// How long the next window is: a whole one, or what is left - and never so that
+// what is left after it is next to nothing.
+const longOf = (st: Stretch): number => {
+	const left = st.most - (st.n - PAST);
+	return left <= FRAMES
+		? left
+		: left - NEW < PAST + LEAST + PAST
+			? Math.ceil((left + PAST) / 4) * 2
+			: FRAMES;
+};
+
+// (Numbers nobody could guess, the same every time.)
+const bell = (seed: number) => {
+	let a = seed | 0;
+	const next = () => {
+		a = (a + 0x6d2b79f5) | 0;
+		let t = Math.imul(a ^ (a >>> 15), 1 | a);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+	let kept: number | undefined;
+	return () => {
+		if (kept !== undefined) {
+			const k = kept;
+			kept = undefined;
+			return k;
+		}
+		const r = Math.sqrt(-2 * Math.log(1 - next()));
+		const w = 2 * Math.PI * next();
+		kept = r * Math.sin(w);
+		return r * Math.cos(w);
+	};
+};
+
+// A smooth way through the places he is told of (frames `at`), into `P`.
+const wayThrough = (at: number[], xy: Float64Array, P: Float64Array) => {
+	const n = at.length;
+	const h: number[] = [];
+	for (let i = 0; i + 1 < n; i++) {
+		h.push(at[i + 1]! - at[i]!);
+	}
+	for (let c = 0; c < 2; c++) {
+		const y = (i: number) => xy[i * 2 + c]!;
+		// (A cubic between each two, bending on from one into the next, straight
+		// at either end.)
+		const m = new Float64Array(n);
+		const b = new Float64Array(n);
+		const d = new Float64Array(n);
+		for (let i = 1; i + 1 < n; i++) {
+			const r = 6 * ((y(i + 1) - y(i)) / h[i]! - (y(i) - y(i - 1)) / h[i - 1]!);
+			const w = i > 1 ? h[i - 1]! / b[i - 1]! : 0;
+			b[i] = 2 * (h[i - 1]! + h[i]!) - w * (i > 1 ? h[i - 1]! : 0);
+			d[i] = r - w * (i > 1 ? d[i - 1]! : 0);
+		}
+		for (let i = n - 2; i > 0; i--) {
+			m[i] = (d[i]! - h[i]! * m[i + 1]!) / b[i]!;
+		}
+		let k = 0;
+		for (let t = at[0]!; t <= at[n - 1]!; t++) {
+			while (k + 2 < n && t > at[k + 1]!) {
+				k++;
+			}
+			const u = at[k + 1]! - t;
+			const v = t - at[k]!;
+			const l = h[k]!;
+			P[t * 2 + c] =
+				(m[k]! * u * u * u + m[k + 1]! * v * v * v) / (6 * l) +
+				(y(k) / l - (m[k]! * l) / 6) * u +
+				(y(k + 1) / l - (m[k + 1]! * l) / 6) * v;
+		}
+	}
+};
+
+const P = new Float64Array(FRAMES * 2);
+const C = new Float32Array(FRAMES * NC);
+const Z = new Float32Array(FRAMES * NX);
+const X = new Float64Array(FRAMES * N3);
+const DOWN = new Uint8Array(FRAMES * 2);
+const smooth = (u: number) => u * u * (3 - 2 * u);
+
+// Whether the next window is his last: the game's own frames at the end of him
+// are wanted by then. And how many are left.
+export const lastNext = (st: Stretch): boolean =>
+	st.n - PAST + longOf(st) >= st.most;
+export const windowsLeft = (st: Stretch): number =>
+	Math.max(0, Math.ceil((st.most - Math.max(st.n, PAST)) / NEW));
+
+// One window more of a stretch, a step at a time: how many steps, and each. One
+// at a time is being made: the network is one.
+export const stepsOf = (net: Net) => 2 * net.steps + 2;
+type Doing = {
+	st: Stretch;
+	at: number[];
+	// (Frames of it, and from which of them on he is the game's again.)
+	n: number;
+	last: number;
+	r0: readonly [number, number];
+	cos: number;
+	sin: number;
+	says: Says;
+};
+let doing: Doing | undefined;
+
+const begin = (net: Net, st: Stretch, says: Says): void => {
+	const a = st.n - PAST;
+	const n = longOf(st);
+	const last = a + n === st.most ? n - PAST : n;
+	const known = (t: number) => t < PAST || t >= last;
+	for (let t = 0; t < n; t++) {
+		if (known(t)) {
+			for (let i = 0; i < N3; i++) {
+				X[t * N3 + i] = st.X[(a + t) * N3 + i]!;
+			}
+		}
+	}
+	const y0 = facingOf(X, 0);
+	const cos = Math.cos(y0);
+	const sin = Math.sin(y0);
+	const r0 = [(X[18]! + X[21]!) / 2, (X[19]! + X[22]!) / 2] as const;
+	// (Into the window's own frame: from where he starts, the way he faces.)
+	const inX = (x: number, y: number) => (x - r0[0]) * cos + (y - r0[1]) * sin;
+	const inY = (x: number, y: number) => (y - r0[1]) * cos - (x - r0[0]) * sin;
+	const at = [0, PAST / 2, PAST - 1];
+	const end = Math.min(last, n - 1);
+	for (let t = PAST + 3; t < end - 3; t++) {
+		if ((a + t) % TOLD_EACH === 0) {
+			at.push(t);
+		}
+	}
+	at.push(...(last < n ? [last, n - 1 - PAST / 2, n - 1] : [n - 1]));
+	const xy = new Float64Array(at.length * 2);
+	const ms = (t: number) => st.t0 + (a + t) * FRAME_MS;
+	let side = 0;
+	for (const [i, t] of at.entries()) {
+		const [x, y] = known(t)
+			? [
+					(X[t * N3 + 18]! + X[t * N3 + 21]!) / 2,
+					(X[t * N3 + 19]! + X[t * N3 + 22]!) / 2,
+				]
+			: says.spot(ms(t));
+		xy[i * 2] = inX(x, y);
+		xy[i * 2 + 1] = inY(x, y);
+		side += x;
+	}
+	wayThrough(at, xy, P);
+	const { mu, sd } = net;
+	C.fill(0);
+	for (let t = 0; t < n; t++) {
+		if (!known(t)) {
+			continue;
+		}
+		const c = t * NC;
+		const o = t * N3;
+		const y = facingOf(X, o) - y0;
+		const [cy, sy] = [Math.cos(y), Math.sin(y)];
+		const hx = (X[o + 18]! + X[o + 21]!) / 2;
+		const hy = (X[o + 19]! + X[o + 22]!) / 2;
+		C[c] = 1;
+		C[c + 1] = (inX(hx, hy) - P[t * 2]!) / OFF;
+		C[c + 2] = (inY(hx, hy) - P[t * 2 + 1]!) / OFF;
+		C[c + 3] = ((X[o + 20]! + X[o + 23]!) / 2 - HIPS) * 3;
+		C[c + 4] = cy;
+		C[c + 5] = sy;
+		for (let p = 0; p < POINTS; p++) {
+			const dx = inX(X[o + p * 3]!, X[o + p * 3 + 1]!) - inX(hx, hy);
+			const dy = inY(X[o + p * 3]!, X[o + p * 3 + 1]!) - inY(hx, hy);
+			C[c + 6 + p * 3] = dx * cy + dy * sy;
+			C[c + 7 + p * 3] = dy * cy - dx * sy;
+			C[c + 8 + p * 3] = X[o + p * 3 + 2]!;
+		}
+		C[c + 1 + NX - 2] = st.down[(a + t) * 2]! * 2 - 1;
+		C[c + 1 + NX - 1] = st.down[(a + t) * 2 + 1]! * 2 - 1;
+		for (let i = 0; i < NX; i++) {
+			C[c + 1 + i] = (C[c + 1 + i]! - mu[i]!) / sd[i]!;
+		}
+	}
+	// (How fast the way goes, how that changes.)
+	const slope = (F: (t: number) => number, t: number) =>
+		(t === 0
+			? F(1) - F(0)
+			: t === n - 1
+				? F(t) - F(t - 1)
+				: (F(t + 1) - F(t - 1)) / 2) * HZ;
+	const hoop = side > 0 ? 1 : -1;
+	const hoopAt = says.hoop(hoop);
+	for (let t = 0; t < n; t++) {
+		const c = t * NC + 1 + NX;
+		for (let q = 0; q < 2; q++) {
+			const v = (k: number) => slope((i) => P[i * 2 + q]!, k);
+			C[c + q] = (P[t * 2 + q]! - P[q]!) / 20;
+			C[c + 2 + q] = v(t) / 10;
+			C[c + 4 + q] = Math.max(-3, Math.min(3, slope(v, t) / 20));
+		}
+		const b = says.ball(ms(t));
+		if (b) {
+			C[c + 10] = 1;
+			C[c + 11] = Math.max(-3, Math.min(3, (inX(b[0], b[1]) - P[t * 2]!) / 15));
+			C[c + 12] = Math.max(
+				-3,
+				Math.min(3, (inY(b[0], b[1]) - P[t * 2 + 1]!) / 15),
+			);
+			C[c + 13] = b[2] / 8;
+		}
+		C[c + 14] = 1;
+		C[c + 15] = (inX(hoopAt, 0) - P[t * 2]!) / 20;
+		C[c + 16] = (inY(hoopAt, 0) - P[t * 2 + 1]!) / 20;
+		// (Nothing in his hands.)
+		C[c + 17] = 1;
+	}
+	for (const t of at) {
+		const c = t * NC + 1 + NX;
+		C[c + 6] = 1;
+		if (!known(t)) {
+			const f = says.facing(ms(t));
+			if (Number.isFinite(f)) {
+				C[c + 7] = 1;
+				C[c + 8] = Math.cos(f - y0);
+				C[c + 9] = Math.sin(f - y0);
+			}
+		}
+	}
+	const any = bell(says.seed + a * 7919);
+	for (let i = 0; i < Z.length; i++) {
+		Z[i] = any();
+	}
+	doing = { st, at, n, last, r0, cos, sin, says };
+};
+
+// (Two frames a token: his numbers so far, then what he is told, of each.)
+const putIn = (net: Net, n: number) => {
+	const W = 2 * (NX + NC);
+	for (let t = 0; t < n; t++) {
+		const o = (t >> 1) * W + (t & 1) * (NX + NC);
+		for (let i = 0; i < NX; i++) {
+			net.into[o + i] = Z[t * NX + i]!;
+		}
+		for (let i = 0; i < NC; i++) {
+			net.into[o + NX + i] = C[t * NC + i]!;
+		}
+	}
+};
+// What a look has come to: on the spot where he was told he is, as he was up to
+// now - into `out`, frame by frame.
+const O = new Float32Array(FRAMES * NX);
+const looked = (net: Net, { at, n, last }: Doing) => {
+	const known = (t: number) => t < PAST || t >= last;
+	for (let t = 0; t < n; t++) {
+		const o = (t >> 1) * net.outWide + (t & 1) * NX;
+		for (let i = 0; i < NX; i++) {
+			O[t * NX + i] = net.out[o + i]!;
+		}
+	}
+	for (let c = 0; c < 2; c++) {
+		const left = at.map(
+			(t) => (known(t) ? C[t * NC + 1 + c]! : 0) - O[t * NX + c]!,
+		);
+		let k = 0;
+		for (let t = 0; t < n; t++) {
+			while (k + 2 < at.length && t > at[k + 1]!) {
+				k++;
+			}
+			const u = smooth((t - at[k]!) / (at[k + 1]! - at[k]!));
+			O[t * NX + c] = O[t * NX + c]! + left[k]! * (1 - u) + left[k + 1]! * u;
+		}
+	}
+	for (let t = 0; t < n; t++) {
+		if (known(t)) {
+			for (let i = 0; i < NX; i++) {
+				O[t * NX + i] = C[t * NC + 1 + i]!;
+			}
+		}
+	}
+};
+// (How near anybody is, looked at every so many frames: on the way between two.)
+const NEAR_EACH = 3;
+const finish = (net: Net): void => {
+	const { st, n, last, r0, cos, sin, says } = doing!;
+	const { mu, sd } = net;
+	const a = st.n - PAST;
+	const v = (t: number, i: number) => O[t * NX + i]! * sd[i]! + mu[i]!;
+	const ms = (t: number) => st.t0 + (a + t) * FRAME_MS;
+	const nearAt = (t: number) => says.near?.(ms(t)) ?? 0;
+	let near = nearAt(PAST);
+	let next = near;
+	for (let t = PAST; t < last; t++) {
+		let rx = v(t, 0) * OFF + P[t * 2]!;
+		let ry = v(t, 1) * OFF + P[t * 2 + 1]!;
+		const k = (t - PAST) % NEAR_EACH;
+		if (k === 0) {
+			near = next;
+			next = nearAt(t + NEAR_EACH);
+		}
+		// (Nobody walks through anybody: with a man that near, he is where the game
+		// has him and no further off. His feet come to it after: see feetHeld.)
+		const kept = near + ((next - near) * k) / NEAR_EACH;
+		if (kept > 0) {
+			const [x, y] = says.spot(ms(t));
+			const u = Math.min(1, (t - PAST) / NEAR_EACH) * kept;
+			rx += ((x - r0[0]) * cos + (y - r0[1]) * sin - rx) * u;
+			ry += ((y - r0[1]) * cos - (x - r0[0]) * sin - ry) * u;
+		}
+		const y = Math.atan2(v(t, 4), v(t, 3));
+		const [cy, sy] = [Math.cos(y), Math.sin(y)];
+		for (let p = 0; p < POINTS; p++) {
+			const jx = v(t, 5 + p * 3);
+			const jy = v(t, 6 + p * 3);
+			const x = jx * cy - jy * sy + rx;
+			const w = jx * sy + jy * cy + ry;
+			X[t * N3 + p * 3] = x * cos - w * sin + r0[0];
+			X[t * N3 + p * 3 + 1] = x * sin + w * cos + r0[1];
+			X[t * N3 + p * 3 + 2] = v(t, 7 + p * 3);
+		}
+	}
+	for (let t = 0; t < n; t++) {
+		for (const s of [0, 1]) {
+			DOWN[t * 2 + s] =
+				t < PAST || t >= last
+					? st.down[(a + t) * 2 + s]!
+					: v(t, NX - 2 + s) > 0
+						? 1
+						: 0;
+		}
+	}
+	feetHeld(X, DOWN, n, PAST, last);
+	for (let t = PAST; t < last; t++) {
+		for (let i = 0; i < N3; i++) {
+			st.X[(a + t) * N3 + i] = X[t * N3 + i]!;
+		}
+		st.down[(a + t) * 2] = DOWN[t * 2]!;
+		st.down[(a + t) * 2 + 1] = DOWN[t * 2 + 1]!;
+	}
+	st.n = a + n;
+	doing = undefined;
+};
+export const windowStep = (
+	net: Net,
+	st: Stretch,
+	says: Says,
+	k: number,
+): void => {
+	if (k === 0) {
+		begin(net, st, says);
+		putIn(net, doing!.n);
+		return;
+	}
+	const d = doing!;
+	const s = k - 1;
+	if (s < net.steps) {
+		net.step(0, s, d.n / 2);
+	} else if (s < 2 * net.steps) {
+		if (s === net.steps) {
+			looked(net, d);
+			for (let i = 0; i < Z.length; i++) {
+				Z[i] = net.TM * Z[i]! + (1 - net.TM) * O[i]!;
+			}
+			putIn(net, d.n);
+		}
+		net.step(1, s - net.steps, d.n / 2);
+	} else {
+		looked(net, d);
+		finish(net);
+	}
+};
+export const windowMade = (net: Net, st: Stretch, says: Says): void => {
+	for (let k = 0; k < stepsOf(net); k++) {
+		windowStep(net, st, says, k);
+	}
+};

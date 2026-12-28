@@ -18020,6 +18020,8 @@ export type Posed = Pose & {
 		OnFloor & {
 			arms?: boolean;
 			arm?: { hand: Hand; w: number; both?: boolean };
+			// (Leant off a man he would be in: see PlayerState.apart.)
+			tip?: readonly [number, number];
 		};
 	// (How far the floor is below him, up in the air, feet - or, less than
 	// none, how much higher it is than his feet would be, sat down in a chair
@@ -19011,9 +19013,10 @@ const movedSkeleton = (
 		OnFloor & {
 			arms?: boolean;
 			arm?: { hand: Hand; w: number; both?: boolean };
+			tip?: readonly [number, number];
 		},
 ): Skeleton => {
-	const held = heldFeet(
+	const stood = heldFeet(
 		m.lib,
 		m.seg.keys,
 		b,
@@ -19022,6 +19025,11 @@ const movedSkeleton = (
 		m.seg.plants,
 		m.k,
 	);
+	// (His weight is over his feet as a captured man's is; off a man he would
+	// be in, he is leant like anybody: see PlayerState.apart.)
+	const held = m.tip
+		? overFeet(b, { ...q, pitch: m.tip[0], roll: m.tip[1] }, stood)
+		: stood;
 	const own =
 		m.w < 1 || m.arms || m.arm
 			? skeleton(b, { ...q, moved: undefined })
@@ -19551,8 +19559,12 @@ const HEEL_STEPS = 8;
 const HEEL_OVER = 0.6;
 const HEEL_MORE = 10 * (Math.PI / 180);
 // (His knee nearly straight, which way its front is comes off his foot, this
-// much of it.)
+// much of it - and more the less his knee is bent, by the sine of that: a leg
+// straight out behind him has its knee a hair to one side or the other, and
+// his foot went round to that side and back in a frame.)
 const SHIN_FRONT = 0.1;
+const SHIN_STRAIGHT = 0.5;
+const KNEE_BENT = 0.45;
 const TOES_BY = 0.2;
 const ankleWithin = (
 	b: Body,
@@ -19582,10 +19594,14 @@ const ankleWithin = (
 	const tU = m.u - l.root.u;
 	const thigh = Math.hypot(tF, tS, tU);
 	const td = (tF * dF + tS * dS + tU * dU) / thigh;
-	const q = SHIN_FRONT / foot;
-	let nF = tF / thigh - dF * td + (hF - dF * hd) * q;
-	let nS = tS / thigh - dS * td + (hS - dS * hd) * q;
-	let nU = tU / thigh - dU * td + (hU - dU * hd) * q;
+	const kF = tF / thigh - dF * td;
+	const kS = tS / thigh - dS * td;
+	const kU = tU / thigh - dU * td;
+	const straight = 1 - smoothIn(Math.hypot(kF, kS, kU) / KNEE_BENT);
+	const q = (SHIN_FRONT + SHIN_STRAIGHT * straight) / foot;
+	let nF = kF + (hF - dF * hd) * q;
+	let nS = kS + (hS - dS * hd) * q;
+	let nU = kU + (hU - dU * hd) * q;
 	if (
 		hd >= Math.cos(folds + LIES.more) * foot &&
 		hd <= Math.sin(JOINT_MOST.ankleOpens * RAD) * foot &&
@@ -19602,11 +19618,12 @@ const ankleWithin = (
 	nU /= nl;
 	if (hd > 0) {
 		// Opened too far, his foot come down out in front of him: his toes up,
-		// down on his heel. (Clean in line with his shin, up by its front.)
+		// down on his heel. (Clean in line with his shin, or on past it, up by
+		// its front.)
 		const pF = hF / foot - (dF * hd) / foot;
 		const pS = hS / foot - (dS * hd) / foot;
 		const pU = hU / foot - (dU * hd) / foot;
-		const w = Math.max(0, TOES_BY - Math.hypot(pF, pS, pU));
+		const w = Math.max(0, TOES_BY - (pF * nF + pS * nS + pU * nU));
 		const pl = Math.hypot(pF + nF * w, pS + nS * w, pU + nU * w) || 1;
 		const out = (Math.cos(JOINT_MOST.ankleOpens * RAD) * foot) / pl;
 		const along = Math.sin(JOINT_MOST.ankleOpens * RAD) * foot;

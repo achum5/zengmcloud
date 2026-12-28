@@ -60,7 +60,7 @@ import {
 	type PlayerState,
 	poseOf,
 	ROOM_STEP,
-	standingAt,
+	standingNear,
 	stepMeans,
 	stepOf,
 	withBody,
@@ -1008,7 +1008,7 @@ const backsAtStep = (
 		return r;
 	}
 	r = new Map();
-	const spots = standingAt(tl, h);
+	const spots = standingNear(tl, h);
 	if (spots.length > 0) {
 		const players = spots
 			.map((p) => evalStep(tl, p.pid, h))
@@ -1295,7 +1295,7 @@ export const handsOffAhead = (
 	if (backSteps.get(tl)?.has(h)) {
 		return [];
 	}
-	const spots = standingAt(tl, h);
+	const spots = standingNear(tl, h);
 	return [
 		...Array.from(
 			{ length: Math.ceil(spots.length / MEN_EACH) },

@@ -22,6 +22,7 @@ import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
 import { SendLogButton } from "../../components/SendLogButton.tsx";
 import { hasLog, logText } from "../LiveGame/court3d/runLog.ts";
 import { filmTrial } from "../LiveGame/court3d/film/trial.ts";
+import { moverTrial } from "../LiveGame/court3d/mover/trial.ts";
 import { twoGames } from "../LiveGame/court3d/severalGames.ts";
 import { coarseHere } from "../LiveGame/court3d/here.ts";
 import {
@@ -62,6 +63,11 @@ const COURT_3D_TRIALS = [
 		id: "filmMovement",
 		label: "3D Movement from Film (Test)",
 		trial: filmTrial,
+	},
+	{
+		id: "learnedMovement",
+		label: "3D Learned Movement (Test)",
+		trial: moverTrial,
 	},
 	{
 		id: "twoGames",

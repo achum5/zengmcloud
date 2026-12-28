@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2336,
+		date: "2026-12-27",
+		text: "Players without the ball in 3D games now move by themselves. They learned how from film of real players: no recordings are played, every step, turn and stop is made up as the game goes, so they stand, jog, cut and run back more like real players do. Dribbling, shooting and guarding the ball are as before. To turn it off: Global Settings, 3D Learned Movement.",
+	},
+	{
 		n: 2335,
 		date: "2026-12-27",
 		text: "Players without the ball in 3D games now run around corners at speed the way NBA players do, curling and bending their runs. Before, they ran in straight lines and often stopped dead to go back the other way.",

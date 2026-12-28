@@ -132,6 +132,8 @@ import {
 	menMadeAhead,
 } from "./gpu/men.ts";
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
+import { loadMover } from "./mover/load.ts";
+import { moverHere } from "./mover/setting.ts";
 import { forNext, type Next, nextBegun } from "./keepRound.ts";
 import { askReady, makeReady, makeWorth, type Ready } from "./makeReady.ts";
 import { type Came, runAhead, type Screen } from "./far/aheadOfScreen.ts";
@@ -199,6 +201,7 @@ import {
 	frontAhead,
 	frontsFor,
 	nextStepAhead,
+	selvesAhead,
 	offenseAt,
 	ROOM_STEP,
 	shownAt,
@@ -1202,6 +1205,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let cardShownAt: number | undefined;
 	let wholeSeen = -Infinity;
 	// (When the last frame was shown, paused or not.)
+	// (Men who move by themselves: see mover/men.ts.)
+	if (moverHere()) {
+		loadMover().catch(() => undefined);
+	}
 	let lastShownAt: number | undefined;
 	const smoothly = (canvas: PicCanvas, on: boolean) => {
 		if ("style" in canvas) {
@@ -1314,6 +1321,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				...ballNext(tl, t, bodyOfPid),
 			],
 			Math.floor((g + ROOM_STEP - t) / perFrame),
+			() => stepFor === wanted,
+		);
+		// (Those who move by themselves, a second or two ahead: see mover/men.ts.)
+		ask(
+			selvesAhead(tl, men, t),
+			Math.ceil(ROOM_STEP / perFrame),
 			() => stepFor === wanted,
 		);
 		// (Well on past what those read: over as many frames as a step has.)
