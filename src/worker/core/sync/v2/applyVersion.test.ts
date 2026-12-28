@@ -118,7 +118,7 @@ const stubCacheLifecycle = () => {
 		fill: idb.cache.fill,
 		discardForRestore: idb.cache.discardForRestore,
 	};
-	idb.cache.flush = async () => {};
+	idb.cache.flush = async () => true;
 	idb.cache.fill = (async () => {}) as any;
 	idb.cache.discardForRestore = (() => {}) as any;
 	return () => {
