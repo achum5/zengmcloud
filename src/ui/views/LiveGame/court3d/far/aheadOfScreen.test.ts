@@ -3,6 +3,7 @@ import type { Seen } from "../broadcastFrames.ts";
 import { makePace } from "../pace.ts";
 import {
 	makeHand,
+	makeLow,
 	makeScreen,
 	makeTaken,
 	nextSeen,
@@ -20,6 +21,27 @@ const says = (seen: number, more: Partial<ScreenSays> = {}): ScreenSays => ({
 	beat: BEAT,
 	asked: undefined,
 	...more,
+});
+
+test("hardly keeping up: after a while with few in hand, not one stop - and over once there are plenty", () => {
+	const low = makeLow();
+	let now = 0;
+	const go = (left: number, ms: number) => {
+		for (const to = now + ms; now < to; now += BEAT) {
+			low.left(now, left);
+		}
+		return low.on;
+	};
+	expect(go(400, 3000)).toBe(false);
+	// (A stop, made good.)
+	expect(go(20, 250)).toBe(false);
+	expect(go(300, 1000)).toBe(false);
+	expect(go(20, 3000)).toBe(true);
+	expect(go(200, 3000)).toBe(true);
+	expect(go(400, 3000)).toBe(false);
+	go(20, 3000);
+	low.afresh();
+	expect(low.on).toBe(false);
 });
 
 test("each frame to be seen a frame's time after the last", () => {

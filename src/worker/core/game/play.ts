@@ -138,6 +138,10 @@ import {
 	completeClaimedSimDayFence,
 	outboxIsEmpty,
 	lastSimDayRejection,
+	releaseUnplayedSlices,
+	sliceBeingWritten,
+	slicePlayed,
+	type SimDayRejection,
 } from "../sync/simDayFence.ts";
 import { syncDebugLog } from "../sync/debugLog.ts";
 import { settleBeforeGames } from "../sync/faBoard.ts";
@@ -170,6 +174,46 @@ import { pickShotSpots } from "../../../common/shotSpots.ts";
 import { planPlayThrough } from "../smartCpu/playThrough.ts";
 import { clockReaches, msPerClockMinute } from "../../../common/leagueClock.ts";
 import { roomClockEndsDay } from "../sync/roomAutoPlayClock.ts";
+import { roomNow } from "../../../common/roomClock.ts";
+
+// Why the room's fence turned a sim away, and what there is to do about it.
+// Only a game that is really on its way is promised.
+const refusedText = ({
+	rejection,
+	wholeDay,
+	dayName,
+}: {
+	rejection: SimDayRejection | undefined;
+	wholeDay: boolean;
+	dayName: string;
+}) => {
+	const what = wholeDay ? "this day" : "this game";
+	switch (rejection?.reason) {
+		// This device still lists the day as unplayed, so nobody's result is
+		// about to arrive: the league played past it and this copy kept the old
+		// schedule. Promising "a moment" here left a field user clicking Sim game
+		// for good.
+		case "day-already-run":
+			return `The league has already played past ${dayName}, but this device still has it scheduled, so it can't sim here. Let someone whose schedule is current sim, and re-import a fresh export of the league on this device.`;
+		case "games-already-simmed":
+			return wholeDay
+				? "Another device already simmed this day, so this sim was skipped. Catching up to the cloud now."
+				: "Another device already simmed this game. Catching up to the cloud now.";
+		// Being simmed right now - or left behind by a device that was closed in
+		// the middle of it, which can't be told apart till its time is up.
+		case "lease-held": {
+			const minutes = Math.max(
+				1,
+				Math.ceil(((rejection.until ?? 0) - roomNow()) / 60_000),
+			);
+			return `Another device is simming ${wholeDay ? "a game of this day" : "this game"}. If it doesn't finish, you can sim it in ${minutes} ${helpers.plural("minute", minutes)}.`;
+		}
+		case "waiting-here":
+			return `This device already simmed ${what}, and it's still uploading to the cloud.`;
+		default:
+			return `The cloud didn't answer, so ${what} wasn't simmed. Try again in a moment.`;
+	}
+};
 
 const sliceOf = (gidOneGame: number | undefined, dayStep: DayStep) =>
 	gidOneGame !== undefined ? [gidOneGame] : dayStep.gids;
@@ -205,11 +249,6 @@ const playDays = async (
 	// sim, or the room's fence refuses the day. Every one of them used to leave
 	// that page loading forever. The caller needs a plain answer.
 	let liveSimDelivered = false;
-	// A single game's slice of the room's fence, where it isn't just the game
-	// itself: a school's game, with the college nights before it tonight
-	// (cbPlayCollegeGame). Empty: claimed, not played, left to its lease.
-	let claimedSlice: number[] | undefined;
-	let claimedGids: number[] | undefined;
 	// A SLICE of today rather than the day: the one game asked for, or (by the
 	// clock, dayStep.gids) the games that have tipped. Everything about a
 	// single game holds for a slice - it's no advance of the league, it's
@@ -365,12 +404,15 @@ const playDays = async (
 		// its result: a second "Sim game" clicked while this one was uploading
 		// can have its records swept into this call's drain, leaving its own
 		// drain nothing to send - which is not the same as having arrived.
+		// (And only what this sim played: one that was refused a game marks
+		// nothing.)
 		completeClaimedSimDayFence({
 			synced: synced && (slice === undefined || (await outboxIsEmpty())),
-			singleGame: slice !== undefined,
-			gids: slice !== undefined ? (claimedSlice ?? slice) : undefined,
+			owner: run,
 		});
-		if (!synced) {
+		// (A league mate's game waiting out a sim elsewhere goes up as soon as that
+		// is over: nothing is wrong, and the header says it's waiting.)
+		if (!synced && getSyncEngine()?.isHeldForSim() !== true) {
 			logEvent(
 				{
 					type: "error",
@@ -831,6 +873,8 @@ const playDays = async (
 			}
 		}
 
+		sliceBeingWritten(run);
+
 		// A game being watched: what comes before its result is written
 		// (beforeLiveResult.ts), its replay row among it.
 		if (gidOneGame !== undefined && playByPlay) {
@@ -867,6 +911,7 @@ const playDays = async (
 		for (const { gid } of results) {
 			await idb.cache.schedule.delete(gid);
 		}
+		slicePlayed(run);
 
 		// Invalidate leaders cache, if it exists
 		local.seasonLeaders = undefined;
@@ -1422,6 +1467,8 @@ const playDays = async (
 		day: number,
 		gids: number[],
 		date?: string,
+		// The day's end is run with it (always, of a day's sim).
+		endsDay = slice === undefined,
 	) => {
 		// A day (or more) holds the room busy, renewed before each day: its
 		// front offices may hold the worker past any lease stamped earlier
@@ -1431,29 +1478,21 @@ const playDays = async (
 		}
 		const granted = await claimSimDayFence(day, gids, {
 			singleGame: slice !== undefined,
+			endsDay,
+			owner: run,
 		});
 		if (!granted) {
-			// Name what was actually refused. Now that a user can sim their own
-			// single game while someone else runs the day, the common rejection is
-			// two people reaching for the SAME GAME - and telling them "this day"
-			// was already simmed describes something that did not happen.
-			// "day-already-run" while this device still lists the day as unplayed
-			// is not a race - nobody's result is about to arrive. The league
-			// played past this day and this copy kept the old schedule. Promising
-			// "a moment" here left a field user clicking Sim game for good.
-			const staleDay = lastSimDayRejection() === "day-already-run";
 			logEvent(
 				{
 					type: "error",
-					text: staleDay
-						? `The league has already played past ${
-								date !== undefined
-									? formatGameDate(date, "monthDay")
-									: `day ${day}`
-							}, but this device still has it scheduled, so it can't sim here. Let someone whose schedule is current sim, and re-import a fresh export of the league on this device.`
-						: slice === undefined
-							? `Another device already simmed this day, so this sim was skipped. Catching up to the cloud now.`
-							: `Someone else got to this game first, so it wasn't simmed here. Catching up to the cloud now — the result will appear in a moment.`,
+					text: refusedText({
+						rejection: lastSimDayRejection(),
+						wholeDay: slice === undefined,
+						dayName:
+							date !== undefined
+								? formatGameDate(date, "monthDay")
+								: `day ${day}`,
+					}),
 					persistent: true,
 					saveToDb: false,
 				},
@@ -1568,11 +1607,9 @@ const playDays = async (
 				due?.date ?? (await season.getSchedule())[0]?.date,
 			);
 			if (granted) {
-				// (Closed in cbNoGames once played. Claimed but not played, it's
-				// left to its lease, or its games would be fenced off unplayed
-				// for good.)
-				claimedSlice = [];
-				claimedGids = gids;
+				// (Its games are written as they are played, a night at a time.
+				// Closed in cbNoGames once they all are.)
+				sliceBeingWritten(run);
 			} else {
 				refused = true;
 			}
@@ -1606,7 +1643,7 @@ const playDays = async (
 			}
 			return cbNoGames();
 		}
-		claimedSlice = claimedGids;
+		slicePlayed(run);
 		await showResults(["gameSim"], played.playByPlay);
 		return cbNoGames();
 	};
@@ -1707,7 +1744,12 @@ const playDays = async (
 			if (slice === undefined && !isTradeDeadlineGame(games[0])) {
 				gids.push(...(await collegeGidsTonight()));
 			}
-			return claimSliceOrBail(games[0]!.day, gids, games[0]!.date);
+			return claimSliceOrBail(
+				games[0]!.day,
+				gids,
+				games[0]!.date,
+				dayOver && dayStep.holdDayClose !== true,
+			);
 		};
 
 		if (await stopsAtSimStop()) {
@@ -1730,7 +1772,9 @@ const playDays = async (
 			) {
 				return cbNoGames();
 			}
+			sliceBeingWritten(run);
 			await playCollegeOnlyDay(collegeOnly.night, conditions);
+			slicePlayed(run);
 			await showResults(["gameSim"], undefined);
 			if (numDays - 1 <= 0) {
 				return cbNoGames();
@@ -1752,8 +1796,10 @@ const playDays = async (
 			if (!(await claimDayOrBail(schedule))) {
 				return cbNoGames();
 			}
+			sliceBeingWritten(run);
 			await season.deleteScheduledTradeDeadline(schedule[0]!.gid);
 			await phase.newPhase(PHASE.AFTER_TRADE_DEADLINE, conditions);
+			slicePlayed(run);
 			await playDays(
 				run,
 				numDays - 1,
@@ -1857,6 +1903,7 @@ const playDays = async (
 			return { outcome: "refused" };
 		}
 
+		sliceBeingWritten(run);
 		const updateEvents: UpdateEvents = ["gameSim"];
 		await countDownDay({
 			simmedDay: due.day,
@@ -1865,6 +1912,7 @@ const playDays = async (
 			phaseOfDay: due.phase,
 		});
 		await setGameAttributes({ dayCloseDue: undefined });
+		slicePlayed(run);
 		syncDebugLog("sim:day-closed", { day: due.day });
 
 		// What the day's end changed, on the bars and the ticker, as after a
@@ -2135,16 +2183,22 @@ const runPlay = async (
 			beginPlay();
 			try {
 				await sim.run(async (run) => {
-					liveSimDelivered = await playDays(
-						run,
-						numDays,
-						conditions,
-						true,
-						gidOneGame,
-						playByPlay,
-						closeSingleGameSim,
-						dayStep,
-					);
+					try {
+						liveSimDelivered = await playDays(
+							run,
+							numDays,
+							conditions,
+							true,
+							gidOneGame,
+							playByPlay,
+							closeSingleGameSim,
+							dayStep,
+						);
+					} finally {
+						// Claimed and never simmed (an error on the way): nobody
+						// has to wait for it.
+						releaseUnplayedSlices(run);
+					}
 				});
 			} finally {
 				endPlay(startPhase);

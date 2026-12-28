@@ -341,19 +341,60 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 
 			// The schedule-day fence: two devices sim slices of one day (each
 			// live-sims its own game), and each marks its own slice done.
-			assert.isTrue(await tA.claimSimDay("2026-1", 5, [1], 90_000, "runA"));
-			assert.isTrue(await tB.claimSimDay("2026-1", 5, [2], 90_000, "runB"));
-			assert.isFalse(await tB.claimSimDay("2026-1", 5, [1], 90_000, "runB"));
-			assert.notInclude(String(tB.lastSimDayClaimRejection), "error");
-			await tB.completeSimDay("2026-1", 5, [2]);
-			await tA.completeSimDay("2026-1", 5, [1]);
-			const fence = await tA.readSimDayClaim();
+			const slice = (gids: number[], run: string) => ({
+				id: `${run}-${gids.join()}`,
+				stageKey: "2026-1",
+				day: 5,
+				gids,
+				leaseMs: 90_000,
+				run,
+			});
+			const played = (gids: number[], run: string) => ({
+				stageKey: "2026-1",
+				day: 5,
+				gids,
+				oldLeaseMs: 90_000,
+				run,
+			});
+			assert.deepEqual(await tA.claimSimDay(slice([1], "runA")), {
+				granted: true,
+			});
+			assert.deepEqual(await tB.claimSimDay(slice([2, 3], "runB")), {
+				granted: true,
+			});
+			assert.deepInclude(await tB.claimSimDay(slice([1], "runB")), {
+				granted: false,
+				reason: "lease-held",
+			});
+			// A sim that failed hands its game back, and it's anybody's.
+			await tB.releaseSimDay({
+				id: "runB-2,3",
+				stageKey: "2026-1",
+				day: 5,
+				run: "runB",
+			});
+			assert.deepEqual(await tA.claimSimDay(slice([3], "runA")), {
+				granted: true,
+			});
+			assert.deepEqual(await tB.claimSimDay(slice([2], "runB")), {
+				granted: true,
+			});
+			await tB.completeSimDay(played([2], "runB"));
+			await tA.completeSimDay(played([1], "runA"));
+			const fence = (
+				await getDocFromServer(doc(a.db, "leagues", code, "control", "simDay"))
+			).data();
 			assert.sameMembers(
 				fence?.completedGids ?? [],
 				[1, 2],
 				"each slice's completion lands, whoever holds the day",
 			);
-			assert.strictEqual(fence?.holderId, b.uid, "the claim stays B's");
+			assert.sameMembers(fence?.verifiedGids ?? [], [1, 2]);
+			assert.deepEqual(
+				fence?.slices.map(({ gids }: { gids: number[] }) => gids),
+				[[3]],
+				"and the game still being simmed stays its own",
+			);
 
 			// Live chat, watchers, the FA board, trivia, the lottery reveal.
 			const chat: number[] = [];
@@ -764,8 +805,24 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 			// else of the claim is, and a completion is never taken back.
 			const simDay = doc(s, "leagues", code, "control", "simDay");
 			const tA2 = transportOn(code, a.uid);
-			assert.isTrue(await tA2.claimSimDay("2026-1", 5, [1, 2], 90_000, "runA"));
-			await tA2.completeSimDay("2026-1", 5, [1]);
+			assert.deepEqual(
+				await tA2.claimSimDay({
+					id: "slice",
+					stageKey: "2026-1",
+					day: 5,
+					gids: [1, 2],
+					leaseMs: 90_000,
+					run: "runA",
+				}),
+				{ granted: true },
+			);
+			await tA2.completeSimDay({
+				stageKey: "2026-1",
+				day: 5,
+				gids: [1],
+				oldLeaseMs: 90_000,
+				run: "runA",
+			});
 			assert.isTrue(
 				await refused(setDoc(simDay, { maxDay: 0, day: 0 }, { merge: true })),
 				"rewinding the sim-day fence in the holder's name",

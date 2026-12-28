@@ -10,6 +10,7 @@ import { joinTakes, joinTook } from "./joinTime.ts";
 import {
 	clockPast,
 	clockReelAt,
+	clockReelLeft,
 	clockReelNext,
 	clockReelOn,
 	clockSegments,
@@ -445,7 +446,7 @@ describe("the picture's clock", () => {
 		return {
 			s,
 			page,
-			frame: (now: number, room: number) =>
+			frame: (now: number, room: number, making?: number) =>
 				stepClock(
 					s,
 					{
@@ -465,6 +466,7 @@ describe("the picture's clock", () => {
 					now,
 					room,
 					true,
+					making,
 				),
 		};
 	};
@@ -525,6 +527,46 @@ describe("the picture's clock", () => {
 		assert.strictEqual(d.s.keyHold, 5);
 		assert.strictEqual(d.s.t, first.t0);
 		assert.strictEqual(d.frame(21, first.startsAt + 1).seg, first);
+	});
+
+	test("made ready on a play that is over by then: on the next, and up as that begins", () => {
+		const k = list.findIndex(
+			(x, i) =>
+				i > 4 &&
+				!x.rest &&
+				!list[i + 1]!.rest &&
+				x.endsAt - x.startsAt > 2000 &&
+				x.endsAt - x.startsAt < 4900 &&
+				list[i + 1]!.startsAt - x.endsAt < 1000,
+		);
+		const seg = list[k]!;
+		const next = list[k + 1]!;
+		// (Three seconds to make its first picture ready, half a second in.)
+		const d = device(0);
+		const from = seg.startsAt + 500;
+		for (let ms = 0; from + ms < next.startsAt; ms += 50) {
+			const making = ms < 3000 ? 3000 - ms : undefined;
+			assert.isUndefined(d.frame(ms, from + ms, making).seg);
+			assert.strictEqual(d.s.t, next.t0);
+		}
+		assert.strictEqual(d.frame(1e4, next.startsAt + 1).seg, next);
+		// (Ready at once: come in on that very play - and it stays on to its end.)
+		const quick = device(0);
+		assert.strictEqual(quick.frame(0, from).seg, seg);
+		assert.strictEqual(quick.frame(3000, seg.endsAt - 100).seg, seg);
+		assert.isUndefined(device(0).frame(0, seg.endsAt - 100).seg);
+	});
+
+	test("how long there is of it", () => {
+		const some = clockSegments(
+			plan,
+			staged(g.events, 0, partsOf(g.events)[4]!.to + 1),
+			g.events.length,
+		);
+		const end = some.at(-1)!.endsAt;
+		assert.approximately(clockReelLeft(some, end - 2000), 2000, 0.01);
+		assert.strictEqual(clockReelLeft(some, end + 2000), 0);
+		assert.strictEqual(clockReelLeft(list, TIP), Infinity);
 	});
 });
 

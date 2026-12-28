@@ -110,6 +110,36 @@ export const makeTaken = () => {
 	return taken;
 };
 
+// WHETHER THERE ARE FEWER IN HAND THAN THE NEXT STOP USES UP, a while now and
+// not only just after one: this thread hardly keeps up, and whatever else the
+// device is at can wait if it is to be waited for (see the game being built
+// beside the picture, stager.ts GIVES WAY). By how many there have been,
+// evened out over LOW_OVER_MS: under LOW_MS of them, till there are LOW_NO_MS.
+const LOW_OVER_MS = 1000;
+const LOW_MS = 150;
+const LOW_NO_MS = 280;
+export const makeLow = () => {
+	let even = LOW_NO_MS;
+	let was: number | undefined;
+	const low = {
+		on: false,
+		// (`left`: how many there are as the next is begun, ms.)
+		left: (now: number, left: number) => {
+			const over = Math.min(LOW_OVER_MS, was === undefined ? 0 : now - was);
+			was = now;
+			even += (Math.max(0, left) - even) * (over / LOW_OVER_MS);
+			low.on = even < (low.on ? LOW_NO_MS : LOW_MS);
+		},
+		// (Stood still, or out of sight: nothing to go by.)
+		afresh: () => {
+			even = LOW_NO_MS;
+			was = undefined;
+			low.on = false;
+		},
+	};
+	return low;
+};
+
 // What the court makes of a frame once it was seen (this thread's clock): how
 // evenly they come, how fine a picture there is time for.
 export type Came = (at: number, how: Pick<ScreenSays, "work" | "late">) => void;
@@ -129,6 +159,8 @@ export type Screen = {
 	dark: boolean;
 	// (Frames enough in hand for more than the next one to be seen to.)
 	ready: boolean;
+	// (Hardly keeping up: see makeLow.)
+	low: ReturnType<typeof makeLow>;
 	hear: (m: ScreenSays, fromPage: number) => void;
 	beatIs: ((ms: number, now: number) => void) | undefined;
 };
@@ -142,6 +174,7 @@ export const makeScreen = (): Screen => {
 		taken,
 		dark: false,
 		ready: false,
+		low: makeLow(),
 		beatIs: undefined,
 		hear: (m, fromPage) => {
 			const { beat, sent } = screen;
@@ -303,6 +336,7 @@ export const runAhead = ({
 		if (held()) {
 			wasHeld = true;
 			inHand.afresh();
+			screen.low.afresh();
 			send();
 			turnGiven(now + HELD_EVERY_MS / 2);
 			again(HELD_EVERY_MS);
@@ -314,6 +348,7 @@ export const runAhead = ({
 		}
 		if (seen.hidden || !seen.onScreen || screen.sent.length >= SENT_MOST) {
 			inHand.afresh();
+			screen.low.afresh();
 			tick(now, slip, false, true);
 			send();
 			turnGiven(now + USUAL_BEAT_MS / 2);
@@ -335,8 +370,10 @@ export const runAhead = ({
 		}
 		if (paused || dark) {
 			inHand.afresh();
+			screen.low.afresh();
 		} else {
 			inHand.left(now, last - now);
+			screen.low.left(now, last - now);
 		}
 		screen.ready = last - now > IN_HAND_MS / 2;
 		slip = slipAfter(slip, t - last, gap, paused, dark);

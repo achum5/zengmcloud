@@ -187,6 +187,13 @@ export const thereForIt = (
 // (As the director has him, this near it at the most, ft - or it is not the
 // ball he had him go to: the floor moved it.)
 const PICKS_FROM = 4;
+// AND IT WAITS FOR HIM. Lying there, out of bounds, it was in his hands when the
+// director had him there with it, however far off he was: 41 ft in 1.4 s, one
+// time in some games. As late as he has to be to get there no faster than this at his
+// quickest, ft/s (half as much again as all the way, eased) - with this long left
+// after to do with it what he does next, ms.
+const FETCHES = 19;
+const FETCHED = 700;
 type PickUp = { pid: number; t: number; run: HisRun };
 // (Where it is loose, last before he has it: lying there, or off the floor or out
 // of the net to him - not off the rim, that is a rebound's: see board.ts.)
@@ -242,6 +249,48 @@ export const pickUpsOf = (tl: CourtTimeline & { from?: number }): PickUp[] => {
 	}
 	return picks;
 };
+// (How long the ball lying there before `i` waits for him, ms: his hold of it, and
+// him bending down for it, as much later.)
+const waitsFor = (
+	tl: CourtTimeline,
+	i: number,
+	run: HisRun,
+	since: number,
+): number => {
+	const s = tl.ball[i]!;
+	const tr = s.kind === "hold" ? tl.tracks.get(s.pid) : undefined;
+	if (s.kind !== "hold" || !tr || tl.ball[i - 1]?.kind !== "rest") {
+		return 0;
+	}
+	const from = Math.max(
+		since,
+		shotSince(tl.cuts, run.gather),
+		run.gather - MOST,
+	);
+	const p = runSpotOf(tr, from);
+	const q = run.at[Math.round((run.gather - run.t0) / STEP_MS)]!;
+	const takes = (Math.hypot(q.x - p.x, q.y - p.y) / FETCHES) * 1500;
+	const bends = tr.acts.find((a) => a.t0 < s.t0 && a.t1 > s.t0);
+	const next = tr.acts.find((a) => a !== bends && a.t0 >= s.t0);
+	const late = Math.min(
+		from + takes - run.gather,
+		(tl.ball[i + 1]?.t0 ?? Infinity) - FETCHED - s.t0,
+		(tl.cuts.find((c) => c > s.t0) ?? Infinity) - FETCHED - s.t0,
+		(next?.t0 ?? Infinity) - (bends?.t1 ?? s.t0),
+	);
+	if (!(late >= STEP_MS)) {
+		return 0;
+	}
+	const ball = tl.ball.slice();
+	ball[i] = { ...s, t0: s.t0 + late };
+	tl.ball = ball;
+	if (bends) {
+		tr.acts = tr.acts.map((a) =>
+			a === bends ? { ...a, t0: a.t0 + late, t1: a.t1 + late } : a,
+		);
+	}
+	return late;
+};
 // (Those of them before `till`, what the floor lays next; `since` as above.)
 export const thereToPickUp = (
 	tl: CourtTimeline,
@@ -260,7 +309,14 @@ export const thereToPickUp = (
 		}
 		const his = run.at[Math.round(FROM / STEP_MS)]!;
 		if (Math.hypot(his.x - at.x, his.y - at.y) < PICKS_FROM) {
-			thereForIt(tl, pid, t, run, since);
+			const late = waitsFor(tl, i, run, since);
+			thereForIt(
+				tl,
+				pid,
+				t + late,
+				{ ...run, t0: run.t0 + late, gather: run.gather + late },
+				since,
+			);
 		}
 	}
 };

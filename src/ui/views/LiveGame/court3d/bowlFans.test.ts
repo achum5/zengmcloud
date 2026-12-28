@@ -301,7 +301,7 @@ describe("the people rendered in Blender", () => {
 		"each way a fan is, a block of them in the pictures, none over another: %s",
 		(_, sheet) => {
 			const [W, H] = sheet.size;
-			const { gap, px } = sheet;
+			const { gap } = sheet;
 			const n = FAN_SHEET.models.length;
 			assert.deepEqual(
 				sheet.cells.map((c) => c.cell),
@@ -319,8 +319,7 @@ describe("the people rendered in Blender", () => {
 			);
 			const boxes = sheet.cells.map((c) => {
 				const rows = Math.ceil(n / c.cols);
-				assert.closeTo(c.w, c.wPx / px, 1e-3);
-				assert.closeTo(c.h, c.hPx / px, 1e-3);
+				assert.closeTo(c.wPx / c.w, c.hPx / c.h, 0.02);
 				// (Round his middle, from under his seat to over his head.)
 				assert.isBelow(c.left, 0);
 				assert.isAbove(c.left + c.w, 0);
@@ -351,17 +350,25 @@ describe("the people rendered in Blender", () => {
 		},
 	);
 
-	test("a phone's copy: the same ways, each from where it is, all of it there", () => {
+	test("a phone's copy: the same ways, all that is drawn of each in it", () => {
 		for (const [i, c] of FAN_SHEET.cells.entries()) {
 			const s = FAN_SHEET_SMALL.cells[i]!;
 			assert.strictEqual(s.cell, c.cell);
-			assert.strictEqual(s.left, c.left);
-			assert.strictEqual(s.under, c.under);
-			assert.isAtLeast(s.w, c.w - 1e-3);
-			assert.isAtLeast(s.h, c.h - 1e-3);
-			assert.isBelow(s.w - c.w, 1 / FAN_SHEET_SMALL.px);
-			assert.isBelow(s.h - c.h, 1 / FAN_SHEET_SMALL.px);
+			for (const [up, from, to] of FAN_EDGES[c.cell]) {
+				assert.isAtLeast(up, -c.under - 1e-3);
+				assert.isAtMost(up, s.h - s.under + 1e-3);
+				assert.isAtLeast(from, s.left - 1e-3);
+				assert.isAtMost(to, s.left + s.w + 1e-3);
+			}
 		}
+	});
+
+	test("no bigger to fetch, make ready and hold than they were as plain people (12-28)", () => {
+		assert.isAtMost(FAN_SHEET.size[0] * FAN_SHEET.size[1], 2048 * 751);
+		assert.isAtMost(
+			FAN_SHEET_SMALL.size[0] * FAN_SHEET_SMALL.size[1],
+			1024 * 536,
+		);
 	});
 
 	test("drawn no more of each picture than there is somebody in", () => {
@@ -380,7 +387,11 @@ describe("the people rendered in Blender", () => {
 			const drawn =
 				((across(foot) + across(middle)) / 2) * (middle[0] - foot[0]) +
 				((across(middle) + across(top)) / 2) * (top[0] - middle[0]);
-			assert.isBelow(drawn / (c.w * c.h), 0.9);
+			// (A square foot is a square foot: what a fan costs the card.)
+			assert.isBelow(
+				drawn,
+				c.cell.endsWith("Towel") || c.cell === "wave" ? 18.5 : 12.5,
+			);
 		}
 	});
 
@@ -404,7 +415,7 @@ describe("the people rendered in Blender", () => {
 		for (const r of [0, 0.3, 0.7, 0.999]) {
 			const m = FAN_SHEET.models[fanModelOf(who, r)]!;
 			if (jerseys) {
-				assert.include(["jersey", "jerseyTee"], m.outfit);
+				assert.strictEqual(m.outfit, "jersey");
 			}
 		}
 	});
@@ -412,8 +423,8 @@ describe("the people rendered in Blender", () => {
 	test.each([
 		// (As big as it comes out, in 1000 px: MB of the card, four times that
 		// and a third.)
-		[FAN_SHEET, 3100],
-		[FAN_SHEET_SMALL, 1020],
+		[FAN_SHEET, 3072],
+		[FAN_SHEET_SMALL, 1012],
 	] as const)(
 		"put together once a game: a block for each way he is, his every picture in it fitting his cell, none over another: %#",
 		(sheet, most) => {
@@ -441,8 +452,8 @@ describe("the people rendered in Blender", () => {
 				assert.isAtMost(b.cols * b.bw + (b.cols - 1) * lay.gap, lay.w);
 				below = b.y + rows * (b.bh + lay.gap);
 				for (const c of b.cells) {
-					assert.isAtMost(c.wPx * b.scale, b.bw);
-					assert.isAtMost(c.hPx * b.scale, b.bh);
+					assert.isAtMost(c.wPx, b.bw);
+					assert.isAtMost(c.hPx, b.bh);
 				}
 			}
 			assert.isAtMost(below, lay.h);

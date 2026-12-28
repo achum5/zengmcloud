@@ -1,6 +1,6 @@
 import type { ClaimBeatTarget } from "../../../common/stepBeat.ts";
 import type { AdvanceClaimDoc } from "./advanceClaimPolicy.ts";
-import type { SimDayClaimDoc } from "./simDayClaimPolicy.ts";
+import type { SimDayAnswer, SimDayRequest } from "./simDayClaimPolicy.ts";
 import type { Changeset } from "./changeset.ts";
 import type {
 	LiveScore,
@@ -709,27 +709,28 @@ export interface SyncTransport {
 
 	// Schedule-day sim fence (see simDayClaimPolicy.ts). claimSimDay atomically
 	// claims one slice of a schedule day (whole day or one live-simmed game) -
-	// it returns true for exactly one caller per (season, day, games), ever, so
+	// it is granted to exactly one caller per (season, day, games), ever, so
 	// two devices can never both sim the same games and double-apply their
-	// aggregates. completeSimDay closes the claim's crash-recovery window.
+	// aggregates. Throws if the room didn't answer, as distinct from no.
 	// Optional so the in-memory test transport can skip them.
-	claimSimDay?(
-		stageKey: string,
-		day: number,
-		gids: number[],
-		leaseMs: number,
-		run?: string,
-	): Promise<boolean>;
-	// Completion is scoped to the gids whose results the caller durably
-	// queued - see simDayClaimPolicy.ts for why a day-level mark wedged rooms.
-	completeSimDay?(stageKey: string, day: number, gids: number[]): Promise<void>;
-	// Why the last claimSimDay returned false, when the transport can say.
-	lastSimDayClaimRejection?: string;
-	// The fence document as it stands, for a device deciding whether a result
-	// it queued while offline is still the room's to receive (see
-	// revalidateQueuedSingleGame in simDayFence.ts). A plain read; the decision
-	// is made with the same pure policy the claim transaction applies.
-	readSimDayClaim?(): Promise<SimDayClaimDoc | undefined>;
+	claimSimDay?(ask: SimDayRequest): Promise<SimDayAnswer>;
+	// These games are simmed and their result is in the room: fenced for good.
+	// Only the gids whose results the caller saw arrive - see
+	// simDayClaimPolicy.ts for why a day-level mark wedged rooms. Best-effort.
+	completeSimDay?(done: {
+		stageKey: string;
+		day: number;
+		gids: number[];
+		oldLeaseMs: number;
+		run?: string;
+	}): Promise<void>;
+	// A claim handed back, its games not simmed after all. Best-effort.
+	releaseSimDay?(claim: {
+		stageKey: string;
+		day: number;
+		id: string;
+		run?: string;
+	}): Promise<void>;
 
 	// Free-agency board support (see faBoard.ts). Each device publishes its
 	// team's ranked free-agent list (null clears it); everyone subscribes but the

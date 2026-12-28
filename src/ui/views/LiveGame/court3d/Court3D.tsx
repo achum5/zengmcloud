@@ -79,6 +79,7 @@ import {
 	nothingUpYet,
 	pageStarting,
 	startFirstHere,
+	pictureLow,
 	stageCourt,
 	leftToBuild,
 	stageFirst,
@@ -109,7 +110,7 @@ import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
-import { type KeyPlaySettings } from "./keyPlays.ts";
+import { keyOptsOf, type KeyPlaySettings, partsSeen } from "./keyPlays.ts";
 import { cameraText, getCamera, onCamera } from "./cameraSetting.ts";
 import { DEFAULT_PAD, type LooksOf, sameLooks } from "./courtLooks.ts";
 import { type GameOf, sameGame } from "./courtGame.ts";
@@ -301,6 +302,9 @@ const pageHears = ({
 				return;
 			case "waits":
 				c.onWaits(m.on);
+				return;
+			case "low":
+				pictureLow(m.left);
 				return;
 			case "tip":
 				c.setTip(m.on);
@@ -993,7 +997,56 @@ const CourtHere = ({
 		() => join && makeReach(join.on, REACH_LEAST_MS, REACH_MOST_MS),
 		[join],
 	);
+	// The parts of it anybody is to be seen in, only its key plays watched: the
+	// rest are run through (see director.ts's ROUGH).
+	const started = !!latestTl;
+	const seenIn = useMemo(
+		() =>
+			keyPlays?.settings.on &&
+			events &&
+			!clock &&
+			!picks &&
+			!condensed &&
+			until === undefined
+				? partsSeen(
+						events,
+						gameParts,
+						keyPlays.settings,
+						keyOptsOf({
+							rate,
+							numPeriods: boxScore?.numPeriods,
+							gender,
+							gid,
+							mine: keyPlays.mine,
+							spread,
+							neutralSite,
+						}),
+						latestTl,
+					)
+				: undefined,
+		// (What comes before the tip, the same however much more is in.)
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[
+			events,
+			gameParts,
+			keyPlays,
+			clock,
+			picks,
+			condensed,
+			until,
+			rate,
+			gender,
+			gid,
+			spread,
+			neutralSite,
+			started,
+		],
+	);
+	useEffect(() => {
+		stagingWantsMore();
+	}, [seenIn]);
 	stagingWants.current = () => ({
+		seen: seenIn && ((k) => seenIn[k] !== false),
 		at: join
 			? join(roomNow(), haveOf(latestTl), joinTakes(joinUsual()))
 			: partOn,
