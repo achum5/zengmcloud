@@ -981,6 +981,7 @@ export const learnedFrames = (
 		...(on !== undefined ? { on } : {}),
 		...(onTo !== shooter ? { onTo } : {}),
 		...(win.cut?.foul ? { onFoul: true as const } : {}),
+		...(win.cut && !win.cut.foul ? { onBlock: true as const } : {}),
 		...(spot ? { onAt: spot } : {}),
 		ast: ast >= 0 && men[ast]!.off ? ast : -1,
 		...(win.lose ? {} : { made: win.made }),

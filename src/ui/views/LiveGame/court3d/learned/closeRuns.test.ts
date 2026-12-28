@@ -98,3 +98,24 @@ test("he takes up a run from where he is, and stays on it while he can", () => {
 	expect(drawn).toBeLessThanOrEqual(1);
 	expect(far(P, S)).toBeLessThan(far(first.to, S));
 });
+
+test("to block it, most are in front of him or beside him, as NBA men were", () => {
+	const S = { x: 9, y: 25 };
+	const F = shotFrame(S, RIM, MID);
+	const P = onFloor(F, { x: 1, y: -7 });
+	const V = { x: 0, y: 0 };
+	let behind = 0;
+	const N = 100;
+	for (let k = 0; k < N; k++) {
+		const so = { had: 1, his: { x: 18, y: 26 }, then: { x: 14, y: 25 } };
+		const u = (k + 0.5) / N;
+		const i = pickRun(F, P, V, -800, so, 0.4, undefined, u);
+		expect(i).toBeGreaterThanOrEqual(0);
+		const q = runAt(i, 100, { x: 0, y: 0 });
+		if (q.x < -0.5 * Math.hypot(q.x, q.y)) {
+			behind += 1;
+		}
+	}
+	expect(behind).toBeGreaterThan(3);
+	expect(behind).toBeLessThan(25);
+});

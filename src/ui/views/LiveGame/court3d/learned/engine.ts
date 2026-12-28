@@ -1340,6 +1340,8 @@ export type LearnedResult = {
 	// He fouls him on it: up on him, body to body - and at the rim, the man
 	// come over to help, or still in front of him, steps in his way (ON_FRONT).
 	onFoul?: true;
+	// He gets a hand on it: in on him the way NBA men who did came (closeRuns.ts).
+	onBlock?: true;
 	// Or where he has to be, not on a man: in the lane of the pass he jumps.
 	onAt?: [number, number];
 };
@@ -1364,6 +1366,9 @@ const onIn = (tau: number): number =>
 		? (ON_ACC * tau * tau) / 2
 		: ON_RUN * (tau - ON_RUN / ON_ACC / 2);
 const ON_GOAL = 2.5;
+// (To block it he is on his way there sooner, no farther off than one of them is as
+// his run begins: so many feet for each second there is.)
+const BLOCK_IN = 6;
 const ON_CLOSE = 1.5;
 // (In his way to foul him at the rim: this far on from where he lets it go,
 // the way he comes to it from this far off or more - nearer, from him to the
@@ -3184,6 +3189,9 @@ export const playLearned = (
 	// it is picked by: a stream of its own.)
 	const runRng = rngOf((seed ^ 0x2c1b3c6d) >>> 0);
 	let runOn: CloseRun | undefined;
+	// (The one to block it: his draw for the side of him he gets to it from.)
+	let blockDraw: number | undefined;
+	const blockSide = (): number => (blockDraw ??= runRng.next());
 	// (And the shooter's, to his shot: shotRuns.ts.)
 	const shotRng = rngOf((seed ^ 0x6a09e667) >>> 0);
 	let shotRun: ShotRun | undefined;
@@ -10456,8 +10464,10 @@ export const playLearned = (
 							: plan?.j === shooter && holder !== shooter
 								? plan.c
 								: caughtAt;
+					const blocks = i === onShooter && r.onBlock === true;
 					const run =
-						i !== onShooter && cls !== 1 && toRel <= RUN_ON
+						(blocks || (!r.onBlock && i !== onShooter && cls !== 1)) &&
+						toRel <= RUN_ON
 							? closeRunTo(
 									runOn,
 									i,
@@ -10474,6 +10484,7 @@ export const playLearned = (
 									(rel - land) / 10,
 									(f) => ({ x: wayAt(shooter, f, 0), y: wayAt(shooter, f, 1) }),
 									() => runRng.next(),
+									blocks ? blockSide() : undefined,
 								)
 							: undefined;
 					if (run) {
@@ -10520,7 +10531,9 @@ export const playLearned = (
 							Math.min(
 								d0 + 1,
 								(front ? ON_THERE : r.onFoul ? ON_FOULS : ON_GOAL) +
-									onIn((toRel - cH) / 10),
+									(blocks
+										? (BLOCK_IN * (toRel - cH)) / 10
+										: onIn((toRel - cH) / 10)),
 							),
 						);
 					} else if (

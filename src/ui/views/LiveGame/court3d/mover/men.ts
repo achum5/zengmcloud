@@ -245,6 +245,11 @@ const UNDER_BALL = 0.45;
 const BALL_UP = 7.7;
 // (Told that much higher, his hand is on it.)
 const TIP_OVER = 0.35;
+const offFloor = (a: Act, t: number): number => {
+	const [up, down, peak] = a.jump!;
+	const u = ((t - a.t0) / (a.t1 - a.t0) - up) / (down - up);
+	return 4 * peak * Math.max(0, u * (1 - u));
+};
 const ballReach = (
 	game: Game,
 	tr: Track,
@@ -264,13 +269,17 @@ const ballReach = (
 		BALL_UP +
 		WRIST_LEAP * (a.jump?.[2] ?? 0) +
 		0.6 * (hash01(tr.pid * 13 + 5, Math.round(t / 11)) - 0.5);
+	// (Up to block it - see blocks.ts - he is off the floor as far as that takes a man
+	// of his build: his own arm is put to the ball from there.)
+	const feet = a.tap && a.jump ? offFloor(a, t) * by : undefined;
+	const gets = feet === undefined ? top : BALL_UP + feet;
 	return {
 		t,
 		left: a.oneHand === "L",
 		x: me.x + dx * k,
 		y: me.y + dy * k,
-		z: a.reach ? top + TIP_OVER : own,
-		...(a.reach ? { gets: top } : {}),
+		z: a.reach ? gets + TIP_OVER : own,
+		...(a.reach ? { gets } : {}),
 	};
 };
 const reachOf = (

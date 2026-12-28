@@ -422,6 +422,7 @@ import { type Aim, aimsOf } from "./aims.ts";
 import { withFloor } from "./floor/inGame.ts";
 import { noCarry } from "./noCarry.ts";
 import { keepInBounds } from "./inBounds.ts";
+import { meetsTheBall } from "./blocks.ts";
 import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
@@ -45558,6 +45559,9 @@ const playedOut = (
 		// (Whoever ran him down from behind for a block goes and gets it in the
 		// air first: everybody else goes up round where he is then.)
 		runsHimDown(tl, level, from, laid.goesOn ? tl.end : undefined);
+		// (And everybody else who blocks one, his hand on it as it leaves the
+		// shooter's.)
+		meetsTheBall(tl, level, from, laid.goesOn ? tl.end : undefined);
 		noFarContests(tl, from);
 		upAtTheShot(tl, level, from);
 		// (And whoever went up into a dunk, and gets it.)
