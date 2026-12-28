@@ -85,7 +85,7 @@ const WAY_DRB = [
 
 // (Out of so much, he makes up his mind to go from this far off, s before.)
 export const OWN_WAY_FROM = 8;
-export const OWN_WAY_SET = 1.4;
+export const OWN_WAY_SET = 0.8;
 // (The last of it is his layup's, or the net's: no more said of it, s.)
 export const OWN_WAY_LAST = 0.3;
 // (How much of where he happens to be is in what he sets his mind on, the rest
@@ -93,9 +93,12 @@ export const OWN_WAY_LAST = 0.3;
 export const OWN_WAY_MIND = 0.2;
 // (He goes as fast as has him there so much later, s: so much of it each 0.2 s,
 // so far at most, ft.)
-export const OWN_WAY_ON = 1;
-export const OWN_WAY_HOLD = 0.5;
-export const OWN_WAY_MOST = 0.5;
+export const OWN_WAY_ON = 0.4;
+export const OWN_WAY_HOLD = 1;
+export const OWN_WAY_MOST = 2;
+// (Farther out than he meant, he hurries only so much more: a man who is late
+// for his own way in is late, he finds no other man's pace.)
+export const OWN_WAY_HURRY = 0.5;
 // (Inside this, ft from the rim, he shoots off his way in; and he was so far
 // out with it.)
 export const OWN_WAY_SHOT = 14;
@@ -109,6 +112,9 @@ export type Limits = {
 	// (How quick he is with it next to other NBA men, in their spread, his size
 	// and his speed together: 0, as quick as most.)
 	quick: number;
+	// (How sharply he changes his pace or his way next to the net's man: 1, all
+	// he is asked.)
+	turn: number;
 };
 
 // HOW QUICK HE IS WITH IT. NBA men went over 12 ft/s with it inside 22 ft 4% of
@@ -120,10 +126,25 @@ const QUICK_HGT = -1.95;
 const QUICK_SPD = 2.2;
 // (At a screen or off one, off a handoff: each look goes on from how he has been
 // going, so less of it.)
-export const OWN_QUICK_AT = 0.15;
-export const OWN_QUICK = 0.2;
+export const OWN_QUICK_AT = 0.24;
+export const OWN_QUICK = 0.32;
+
+// HOW SHARPLY HE CHANGES IT. At the same pace a big man with the ball changes
+// how fast or which way he goes about .7 as hard as a guard does (three times
+// in four under 10 ft/s/s where a guard's are under 14.5, 81 SportVU games).
+// Ours all did it as guards do, 13 and 14.5. Mostly his size.
+const TURN = { all: -0.1, hgt: -0.5, spd: 0.1, least: 0.6, most: 1.05 };
+const turnOf = (hgt: number, spd: number): number =>
+	Math.max(
+		TURN.least,
+		Math.min(
+			TURN.most,
+			Math.exp(TURN.all + (TURN.hgt * (hgt - 50) + TURN.spd * (spd - 50)) / 50),
+		),
+	);
 
 export const limitsOf = (hgt: number, spd: number, drb: number): Limits => ({
+	turn: turnOf(hgt, spd),
 	hgt: (hgt - 50) / 50,
 	spd: (spd - 50) / 50,
 	drb: (drb - 50) / 50,
@@ -180,4 +201,21 @@ export const wayAt = (who: Limits, left: number, z: number): number => {
 		at[q]! +
 			((z - WAY_Z[q]!) * (at[q + 1]! - at[q]!)) / (WAY_Z[q + 1]! - WAY_Z[q]!),
 	);
+};
+
+// How long before his shot he has to go from so far off, s, not to have more to
+// run than SOONEST_Z of them did: as long as the table goes at the most.
+const SOONEST_Z = 1.28;
+export const waySoonest = (who: Limits, ft: number): number => {
+	let was = 0;
+	let wasFt = 0;
+	for (const left of WAY_AT) {
+		const at = wayAt(who, left, SOONEST_Z);
+		if (at >= ft) {
+			return was + ((left - was) * (ft - wasFt)) / Math.max(0.1, at - wasFt);
+		}
+		was = left;
+		wasFt = Math.max(wasFt, at);
+	}
+	return was;
 };
