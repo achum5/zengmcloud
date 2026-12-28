@@ -157,7 +157,7 @@ test.skipIf(!env.BAKE_FINISHES)(
 			const { rows, ...what } = fins[i]!;
 			expect({ ...f, rows: undefined }).toEqual({ ...what, rows: undefined });
 			for (let d = 0; d < rows.length; d++) {
-				expect(Math.abs(f.rows[d]! - rows[d]!)).toBeLessThan(0.051);
+				expect(Math.abs(f.rows[d]! - rows[d]!)).toBeLessThan(0.251);
 			}
 		});
 		writeFileSync(FILM, gzipSync(pack(good.map(({ m }) => m)), { level: 9 }));

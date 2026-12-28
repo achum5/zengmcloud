@@ -670,6 +670,17 @@ export const orderChangesForApply = (changes: SyncChange[]): SyncChange[] => {
 // Whole-record values mean the receiver needs no prior state to apply this.
 export const captureChangeset = async (): Promise<CapturedChangeset> => {
 	const pending = changeTracker.drain();
+	try {
+		return await captureTaken(pending);
+	} catch (error) {
+		changeTracker.restore();
+		throw error;
+	}
+};
+
+const captureTaken = async (
+	pending: ReturnType<typeof changeTracker.drain>,
+): Promise<CapturedChangeset> => {
 	const changes: SyncChange[] = [];
 	// Of a sim's records that go up as a patch: the way back.
 	const undo: Record<string, PatchSet[]> = {};

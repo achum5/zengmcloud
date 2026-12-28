@@ -17,25 +17,26 @@ vi.mock("firebase/firestore", () => {
 		doc: (_db: unknown, ...path: string[]) => path.join("/"),
 		serverTimestamp: () => "now",
 		onSnapshot: () => () => {},
-		getDocFromServer: async (ref: string) => {
-			if (room.readsFail > 0) {
-				room.readsFail -= 1;
-				throw failed("unavailable");
-			}
-			// (As server/rules.ts has it.)
-			if (!room.docs.has(ref)) {
-				throw failed("permission-denied");
-			}
-			return { data: () => room.docs.get(ref) };
-		},
 		runTransaction: async (
 			_db: unknown,
 			update: (transaction: unknown) => Promise<void>,
 		) => {
-			const goes = room.tries.shift();
+			let goes: (typeof room.tries)[number] | undefined;
 			let write: [string, any] | undefined;
 			await update({
+				get: async (ref: string) => {
+					if (room.readsFail > 0) {
+						room.readsFail -= 1;
+						throw failed("unavailable");
+					}
+					// (As server/rules.ts has it.)
+					if (!room.docs.has(ref)) {
+						throw failed("permission-denied");
+					}
+					return { data: () => room.docs.get(ref) };
+				},
 				set: (ref: string, data: unknown) => {
+					goes = room.tries.shift();
 					write = [ref, data];
 				},
 			});

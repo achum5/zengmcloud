@@ -68,6 +68,17 @@ export type Game = {
 	// What a man has in his hands then: nothing (0), the ball on his dribble (1), in
 	// both (2) - up to 5, as his network was taught it.
 	hands?: (tl: CourtTimeline, tr: Track, t: number) => number;
+	// Where a hand of his is to be, or both, by a moment (on the floor as he is, so
+	// high over it): the next from `t0` on, before `t1`. (None: read off his acts,
+	// see reachOf.)
+	reach?: (
+		tr: Track,
+		t0: number,
+		t1: number,
+	) => (Omit<Reach, "at"> & { x: number; y: number; z: number }) | undefined;
+	// Whether he goes round, or off another way, so quick then that he is told of
+	// it closer together (see mover.ts Says).
+	close?: (tr: Track, t: number) => boolean;
 	// WITH THE BALL: when, from `a` to `b`, it is worth telling him where it is - on
 	// the floor (`floor`), at its highest in his hand, every so often held in both -
 	// and where it is at one of those but on the floor.
@@ -764,6 +775,10 @@ const begun = (
 			),
 		// (One at a time: the shot before a man who has just caught it.)
 		reach: (t0, t1) => {
+			if (game.reach) {
+				const r = net?.reaches ? game.reach(c.tr, t0, t1) : undefined;
+				return r && { ...r, at: [X(r.x), Y(r.y), r.z * by] };
+			}
 			let is: ReturnType<typeof reachOf>;
 			let shot = false;
 			for (const a of c.tr.acts) {
@@ -792,6 +807,7 @@ const begun = (
 			}
 			return is && { t: is.t, left: is.left, at: [X(is.x), Y(is.y), is.z] };
 		},
+		...(game.close && { close: (t: number) => game.close!(c.tr, t) }),
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);
@@ -927,16 +943,16 @@ export const jointsOf = (
 	yaw: number,
 ): Float32Array => {
 	// (His feet as the game's men have theirs: see put.)
-	for (const s of [0, 1]) {
-		toesTurned(X, s, TOES_SIN);
-	}
+	toesTurned(X, 0, TOES_SIN);
+	toesTurned(X, 1, TOES_SIN);
 	const hx = (X[18]! + X[21]!) / 2;
 	const hy = (X[19]! + X[22]!) / 2;
 	const hz = (X[20]! + X[23]!) / 2;
 	const cos = Math.cos(yaw);
 	const sin = Math.sin(yaw);
 	const j = new Float32Array(JOINTS.length * 3);
-	for (const [k, p] of JOINTS.entries()) {
+	for (let k = 0; k < JOINTS.length; k++) {
+		const p = JOINTS[k]!;
 		let x = X[p * 3]!;
 		let y = X[p * 3 + 1]!;
 		let z = X[p * 3 + 2]!;
@@ -977,7 +993,9 @@ export const selfAt = (
 	// (Eased through its frames.)
 	const i = Math.floor(f);
 	const u = f - i;
-	const [a, b, d] = [Math.max(0, i - 1) * N3, i * N3, (i + 1) * N3];
+	const a = Math.max(0, i - 1) * N3;
+	const b = i * N3;
+	const d = (i + 1) * N3;
 	const e = Math.min(st.n - 1, i + 2) * N3;
 	const wa = ((-u + 2) * u - 1) * u * 0.5;
 	const wb = ((3 * u - 5) * u * u + 2) * 0.5;
@@ -994,7 +1012,7 @@ export const selfAt = (
 	// (A foot down is still: stood till STAYS of a frame past the last it is down
 	// in, and that long before the first, and eased between there and where it goes
 	// - not swung on past it by the stride either side of it. His knee with it.)
-	for (const [s, [knee, ...foot]] of LEGS.entries()) {
+	for (let s = 0; s < 2; s++) {
 		const from = st.down[i * 2 + s]!;
 		const to = st.down[(i + 1) * 2 + s]!;
 		if (!from && !to) {
@@ -1005,16 +1023,20 @@ export const selfAt = (
 		const at = v * v * (3 - 2 * v);
 		const out = from ? 0 : v * (1 - v) * (1 - v) * 0.5 * long;
 		const into = to ? 0 : -v * v * (1 - v) * 0.5 * long;
-		const is = (q: number) =>
-			st.X[b + q]! * (1 - at) +
-			st.X[d + q]! * at +
-			(st.X[d + q]! - st.X[a + q]!) * out +
-			(st.X[e + q]! - st.X[b + q]!) * into;
-		for (let c = 0; c < 3; c++) {
-			const q = foot[0] * 3 + c;
-			X[knee * 3 + c] = X[knee * 3 + c]! + (is(q) - X[q]!) / 2;
-			for (const p of foot) {
-				X[p * 3 + c] = is(p * 3 + c);
+		const leg = LEGS[s]!;
+		const knee = leg[0] * 3;
+		// (His foot's points: his ankle's first, half of what it moves his knee's.)
+		for (let k = 1; k < leg.length; k++) {
+			for (let q = leg[k]! * 3, c = 0; c < 3; c++, q++) {
+				const is =
+					st.X[b + q]! * (1 - at) +
+					st.X[d + q]! * at +
+					(st.X[d + q]! - st.X[a + q]!) * out +
+					(st.X[e + q]! - st.X[b + q]!) * into;
+				if (k === 1) {
+					X[knee + c] = X[knee + c]! + (is - X[q]!) / 2;
+				}
+				X[q] = is;
 			}
 		}
 	}

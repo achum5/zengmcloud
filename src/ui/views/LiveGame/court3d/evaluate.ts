@@ -408,7 +408,7 @@ import { type Game, moverAhead, selfAt, shareOf } from "./mover/men.ts";
 import {
 	type Film,
 	BLOCK,
-	DUNK,
+	dunkFor,
 	finishFor,
 	MADE,
 	madeFor,
@@ -3431,16 +3431,25 @@ const filmedKeys = (
 			const pace =
 				Math.hypot(then.x - was.x, then.y - was.y) / (FINISH_PACE_MS / 1000);
 			const draw = hash01(tr.pid + 0.25, act.t0 / 1000);
-			film = MADE.has(act.anim)
-				? madeFor(anim, span, pace, hash01(tr.pid, 23.7), draw)
-				: finishFor(
+			const who = hash01(tr.pid, 23.7);
+			film = dunk
+				? dunkFor(
 						anim,
 						span,
 						pace,
+						who,
 						draw,
-						dunk ? DUNK : act.anim === "chaseDown" ? BLOCK : undefined,
-						dunk ? dunkKeysOf(anim, act.oneFoot, hungOn(act)) : undefined,
-					);
+						dunkKeysOf(anim, act.oneFoot, hungOn(act)),
+					)
+				: MADE.has(act.anim)
+					? madeFor(anim, span, pace, who, draw)
+					: finishFor(
+							anim,
+							span,
+							pace,
+							draw,
+							act.anim === "chaseDown" ? BLOCK : undefined,
+						);
 		}
 	}
 	filmed.set(act, { v, film });
@@ -27207,11 +27216,16 @@ const poseMoved = (st: PlayerState): Posed => {
 	);
 };
 // `q`, moved as `m` has him, as much as it does.
-export const movedOnto = (q: Posed, m: Moved, st: PlayerState): Posed => {
+// (`t`: how his trunk is, worked out already.)
+export const movedOnto = (
+	q: Posed,
+	m: Moved,
+	st: PlayerState,
+	t = trunkOf(m.j),
+): Posed => {
 	// His trunk leant, tipped and turned as the captured man's - as the
 	// skeleton has it, so his body is drawn round it - and none of him
 	// tipped over his feet: the capture has that in it already.
-	const t = trunkOf(m.j);
 	const w = m.w;
 	const turn = (a: number, b: number) =>
 		a + (((((b - a + 180) % 360) + 360) % 360) - 180) * w;

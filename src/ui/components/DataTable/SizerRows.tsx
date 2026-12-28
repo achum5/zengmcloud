@@ -33,17 +33,39 @@ const getWidthEstimate = (cell: DataTableCell) => {
 	return getSearchVal(cell).length;
 };
 
-const getCandidate = (cell: DataTableCell): Candidate => {
-	const estimate = getWidthEstimate(cell);
-	return {
-		cell,
-		estimate,
-		id: `${estimate}:${getSearchVal(cell)}`,
-	};
-};
+// The widest cells of a column seen so far, widest first, each only once. Of cells with the same estimate, the ones seen first.
+class WidestCells {
+	readonly candidates: Candidate[] = [];
+
+	add(cell: DataTableCell) {
+		const { candidates } = this;
+		const estimate = getWidthEstimate(cell);
+		if (
+			candidates.length >= NUM_CANDIDATES &&
+			estimate <= candidates.at(-1)!.estimate
+		) {
+			return;
+		}
+
+		const id = `${estimate}:${getSearchVal(cell)}`;
+		if (candidates.some((candidate) => candidate.id === id)) {
+			return;
+		}
+
+		const narrower = candidates.findIndex(
+			(candidate) => candidate.estimate < estimate,
+		);
+		candidates.splice(narrower === -1 ? candidates.length : narrower, 0, {
+			cell,
+			estimate,
+			id,
+		});
+		candidates.length = Math.min(candidates.length, NUM_CANDIDATES);
+	}
+}
 
 // colIndexes are the displayed columns, in display order
-const getCandidatesByCol = ({
+export const getCandidatesByCol = ({
 	colIndexes,
 	prevCandidatesByCol,
 	rankCol,
@@ -54,53 +76,43 @@ const getCandidatesByCol = ({
 	rankCol: number | undefined;
 	rows: DataTableRow<MetadataType>[];
 }) => {
+	const cols = colIndexes.map((colIndex) => ({
+		colIndex,
+		widest: new WidestCells(),
+	}));
+
+	for (const { data } of rows) {
+		for (const { colIndex, widest } of cols) {
+			const cell = data[colIndex];
+
+			// A message spanning the whole row isn't content of this column. And ranks are numbers up to the number of rows
+			if (
+				colIndex !== rankCol &&
+				!(cell !== null && typeof cell === "object" && cell.colSpanToEnd)
+			) {
+				widest.add(cell);
+			}
+		}
+	}
+
 	const candidatesByCol: CandidatesByCol = new Map();
 
 	// Whether any candidate is not from the current rows, so the sizer rows are needed even if all rows are rendered
 	let hasPrevCells = false;
 
-	for (const colIndex of colIndexes) {
-		const cells =
-			colIndex === rankCol
-				? // Ranks are numbers up to the number of rows
-					[rows.length]
-				: rows
-						.map((row) => row.data[colIndex])
-						// A message spanning the whole row isn't content of this column
-						.filter(
-							(cell) =>
-								!(
-									cell !== null &&
-									typeof cell === "object" &&
-									cell.colSpanToEnd
-								),
-						);
-
-		const currentCandidates = cells.map(getCandidate);
-		const currentIds = new Set(
-			currentCandidates.map((candidate) => candidate.id),
-		);
-
-		// Sort is stable, so for cells with the same id, the current one is used
-		const candidates = [
-			...currentCandidates,
-			...(prevCandidatesByCol?.get(colIndex) ?? []),
-		].sort((a, b) => b.estimate - a.estimate);
-
-		const ids = new Set<string>();
-		const uniqueCandidates = [];
-		for (const candidate of candidates) {
-			if (!ids.has(candidate.id)) {
-				ids.add(candidate.id);
-				uniqueCandidates.push(candidate);
-				if (uniqueCandidates.length >= NUM_CANDIDATES) {
-					break;
-				}
-			}
+	for (const { colIndex, widest } of cols) {
+		if (colIndex === rankCol) {
+			widest.add(rows.length);
 		}
 
-		candidatesByCol.set(colIndex, uniqueCandidates);
-		if (uniqueCandidates.some((candidate) => !currentIds.has(candidate.id))) {
+		// After the current ones, so for cells with the same id, the current one is used
+		const current = new Set(widest.candidates);
+		for (const { cell } of prevCandidatesByCol?.get(colIndex) ?? []) {
+			widest.add(cell);
+		}
+
+		candidatesByCol.set(colIndex, widest.candidates);
+		if (widest.candidates.some((candidate) => !current.has(candidate))) {
 			hasPrevCells = true;
 		}
 	}

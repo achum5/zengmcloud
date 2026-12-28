@@ -8,6 +8,7 @@ import * as random from "../common/random.ts";
 import { promiseWorker } from "./util/promiseWorker.ts";
 import { listenForHandover } from "./util/handover.ts";
 import { changeTracker } from "./db/changeTracker.ts";
+import { withPickedPlayers } from "./core/league/pickedPlayers.ts";
 import { afterAction } from "./core/sync/afterAction.ts";
 import { beginEdit } from "./core/sync/editTurns.ts";
 import {
@@ -125,6 +126,13 @@ const handleCall: Parameters<typeof promiseWorker.register>[0] = async (
 		throw new Error(
 			`API call to nonexistent worker function "${type}.${name}"`,
 		);
+	}
+
+	// Read from their file before anything else: that can take minutes, no part
+	// of it holds up anybody else's changes, and a league with a server of its
+	// own is sent the players, not the file.
+	if (type === "main" && name === "importPlayers") {
+		param = await withPickedPlayers(param, conditions);
 	}
 
 	// Stamp which action is running so deep side effects (a phase change
