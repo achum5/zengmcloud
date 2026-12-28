@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2353,
+		date: "2026-12-28",
+		text: "3D games take less of a phone's memory while they are being built, and get built a little sooner.",
+	},
+	{
+		n: 2352,
+		date: "2026-12-28",
+		text: "College: the buttons for yesterday's and today's games open the right days again. When a game from the night before hadn't been played, both opened a day early.",
+	},
+	{
 		n: 2351,
 		date: "2026-12-28",
 		text: "Players in 3D games keep their bodies apart like NBA players do. The man guarding the ball no longer stands belly to belly with the dribbler, and defenders going for a rebound spread out around the rim, where before they often ended up standing inside each other.",
