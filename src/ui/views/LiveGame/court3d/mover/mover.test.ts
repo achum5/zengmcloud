@@ -83,7 +83,9 @@ const at = (x: number, y: number): Float64Array =>
 describe("a man moving by himself", () => {
 	test("every network there is, football's too, is told what men are told now", () => {
 		const dir = "public/img/moves/";
-		const files = readdirSync(dir).filter((f) => /^mover.*\.bin$/.test(f));
+		const files = readdirSync(dir).filter((f: string) =>
+			/^mover.*\.bin$/.test(f),
+		);
 		assert.includeMembers(files, ["mover.bin", "moverFootball.bin"]);
 		for (const f of files) {
 			const net = readNet(new Uint8Array(gunzipSync(readFileSync(dir + f))));
