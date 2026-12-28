@@ -25733,9 +25733,12 @@ class Director {
 		} else {
 			this.letGo(rival, up);
 		}
+		// (As high as he jumps, and up as long as gravity keeps him there.)
+		const peak = this.leap(rival, hopFor(700, 0.81));
+		const half = (Math.sqrt((2 * peak) / GRAVITY) * 1000) / 700;
 		this.act(rival, "rebound", t, t + 700, {
 			look: { x: rim.x, y: rim.y },
-			jump: [0.12, 0.93, hopFor(700, 0.81)],
+			jump: [0.525 - half, 0.525 + half, peak],
 			...quiet,
 		});
 	}
