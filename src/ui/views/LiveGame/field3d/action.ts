@@ -10,6 +10,7 @@ import type {
 } from "./director.ts";
 import type { OffenseSet, Role } from "./formations.ts";
 import {
+	between,
 	CROSSBAR_Z,
 	dist,
 	END_ZONE,
@@ -4890,6 +4891,23 @@ const WIDE_IN_SHORT_FT = 18;
 const STALK_EASE_FT = 5;
 // (Nobody near to block: set for one this long at the most, ms.)
 const STALK_SET_MS = 1200;
+// OUT THERE AS THE NFL'S ARE (the new 3D: see ActInput.nfl). Its tracking
+// (707 runs) has a receiver within three feet of a defender on six runs in
+// ten, and on him for a third of a second of it as often as not - not locked
+// up with him till it is over. The rest of it they both run: the defender in
+// after the ball once he has read it, the receiver between him and it, or on
+// his hip, five feet off him, or ten. So long on him (STALK_HELD, ms), and so
+// far off him after (STALK_OFF_FT, feet), by the share of them (STALK_AT);
+// the defender off after it once he has read it (see READS_MS);
+// the receiver no nearer the end of it than STALK_KEEP_FT, at no more than
+// this much of his speed, looking so far ahead of the man he is on (ms).
+const STALK_AT = [0, 0.25, 0.5, 0.75, 0.9, 1] as const;
+const STALK_HELD = [0, 0, 0, 700, 1400, 2300] as const;
+const STALK_LEAST_HELD_MS = 150;
+const STALK_OFF_FT = [3.2, 5, 7.5, 12, 18, 26] as const;
+const STALK_KEEP_FT = 9;
+const STALK_PACE = 0.8;
+const STALK_LEAD_MS = 250;
 
 // After the ball: at this much of his speed at most - this much faster than
 // he needs to be, to get there in time - a leg this long at a time (ms), at
@@ -4914,6 +4932,39 @@ const PURSUIT_NEAREST = 5;
 // square to it, closing in - see pursue.)
 const PURSUIT_SIDE_FT = 3.5;
 const PURSUIT_LANE = 7;
+// AFTER IT AS THE NFL'S ARE (the new 3D: see ActInput.nfl). Its tracking has
+// a man off the ball reading a run first - a safety deep, two seconds of it -
+// giving ground, or coming up a step, or over with it, at a jog; then after
+// it at a pace of his own, at where the man with it will be (some of the way
+// on to it: he is not to know where it ends), and still on the run, a good
+// way off as often as not, as somebody brings him down. By the share of them
+// (READ_AT): off after it so long after the snap (ms); the ground he gives as
+// he reads it, and how far over with it he goes (ft/s); the pace he goes
+// after it at (ft/s); and how far ahead of him he aims, by the time it would
+// take to get to him. No nearer the men at it than PURSUIT_OFF_FT, and up to
+// so much more; up to his pace at PURSUIT_UP, off it at PURSUIT_DOWN after.
+const READ_AT = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1] as const;
+const READS_MS = {
+	deep: [350, 550, 1050, 1400, 1750, 2050, 2500],
+	corner: [350, 550, 1050, 1650, 2150, 2800, 3600],
+	near: [150, 250, 450, 850, 1700, 2500, 3200],
+} as const;
+const RUN_DEEP_FT = 25;
+const READ_GIVES_FPS = [-10, -8, -2.3, 1.9, 5.5, 8.5, 10] as const;
+const READ_OVER_FPS = [-5, -4, -1.4, 1.1, 3.5, 6, 8] as const;
+const READING_STEP_MS = 350;
+const READ_LEAST_MS = 250;
+const PURSUIT_FPS = [10, 13, 16, 19.5, 23, 26, 28] as const;
+const PURSUIT_AHEAD = [0, 0, 0.3, 0.65, 1, 1.4, 1.6] as const;
+const PURSUIT_AHEAD_MOST_S = 2.5;
+const PURSUIT_SEES_MS = 200;
+const PURSUIT_OFF_FT = [5, 6] as const;
+const PURSUIT_UP = 15;
+const PURSUIT_DOWN = 14;
+// (On at it so long after he is down, ms: a man sees it is over first. And a
+// man off his block the same - at so much more than FREED_FPS.)
+const PLAY_ON_MS = 250;
+const FREED_ON = 1.3;
 // (Stood off the play, the ball coming to within this of him: backed off
 // this far at the most, at this pace, over this long at the least - see
 // giveWay.)
@@ -6571,19 +6622,6 @@ const LOOSE_ROUND = 1.8;
 // it came down at.)
 const HOP_DRAG = 0.7;
 const LOOSE_AFTER_MS = [900, 700] as const;
-// (So far through `at`, what `by` is there: straight from one to the next.)
-const between = (
-	x: number,
-	at: readonly number[],
-	by: readonly number[],
-): number => {
-	const k = at.findIndex((q) => q >= x);
-	if (k <= 0) {
-		return k === 0 ? by[0]! : by.at(-1)!;
-	}
-	const u = (x - at[k - 1]!) / (at[k]! - at[k - 1]!);
-	return by[k - 1]! + (by[k]! - by[k - 1]!) * u;
-};
 // Up off the turf with the play still going (see upAgain): back in after it
 // a beat after he is up (ms, soonest and latest - see countOf), at this
 // much of his top speed, to round where it ends up this far off (feet, and
@@ -7162,6 +7200,9 @@ class Action {
 	// A pile on the carrier when he goes down (see pileUp): the most men in
 	// it.
 	heap = 0;
+	// (The new 3D: receivers out on defensive backs on a run, and from when
+	// each is off him - see stalkNfl.)
+	stalking: { m: Actor; db: Actor; from: number }[] = [];
 
 	constructor(input: ActInput) {
 		this.input = input;
@@ -14978,6 +15019,10 @@ class Action {
 			if (this.done.has(m.pid) || tacklers.includes(m) || m.t >= t) {
 				continue;
 			}
+			if (this.input.nfl && this.input.kind === "run" && carrier) {
+				this.pursueNfl(m, pt, t, carrier);
+				continue;
+			}
 			m.carryOn(Math.max(m.t, this.seen));
 			m.plantFor(carrier ? carrier.posAt(m.t + PURSUIT_LEAD) : pt);
 			const turn = (r() - 0.5) * 0.8;
@@ -15075,6 +15120,84 @@ class Action {
 			this.easeShort(m, went, EASE_OFF_FT);
 			m.easeOff(EASE_OFF_FT, pt);
 		}
+	}
+
+	// A man after the ball on a run as the NFL's are (see READS_MS).
+	private pursueNfl(m: Actor, pt: Pt, t: number, carrier: Actor) {
+		const { snap, key } = this.input;
+		const count = (i: number) => countOf(m, key, i);
+		const at = this.of(m.posAt(snap));
+		const reads =
+			snap +
+			between(
+				count(177),
+				READ_AT,
+				READS_MS[
+					m.role === "CB" || m.role === "NB"
+						? "corner"
+						: at.d > RUN_DEEP_FT
+							? "deep"
+							: "near"
+				],
+			);
+		// (Reading it, facing it all the while.)
+		if (DB.has(m.role) && Math.min(reads, t) - m.t >= READ_LEAST_MS) {
+			const goes = this.of(pt).a - at.a >= 0 ? 1 : -1;
+			const gives = between(count(178), READ_AT, READ_GIVES_FPS);
+			const over = goes * between(count(179), READ_AT, READ_OVER_FPS);
+			const fps = Math.hypot(gives, over);
+			const until = Math.min(reads, t);
+			const steps = Math.max(1, Math.round((until - m.t) / READING_STEP_MS));
+			for (let k = steps; k > 0; k--) {
+				const c = m.t + (until - m.t) / k;
+				const o = this.of(m.at);
+				// (Into it: slow off the first of it.)
+				const by = ((c - m.t) / 1000) * (k === steps ? 0.5 : 1);
+				m.chase(
+					this.w({ d: o.d + gives * by, a: o.a + over * by }),
+					c,
+					fps,
+					gives > 0 ? "back" : "slide",
+					this.toward(m.at, carrier.posAt(m.t)),
+				);
+			}
+		}
+		const ahead = between(count(180), READ_AT, PURSUIT_AHEAD);
+		const most = Math.min(
+			between(count(181), READ_AT, PURSUIT_FPS),
+			m.top * PURSUIT_PACE,
+		);
+		const off = PURSUIT_OFF_FT[0] + PURSUIT_OFF_FT[1] * count(182);
+		while (m.t < t + PLAY_ON_MS - PURSUIT_STEP / 2) {
+			const c = m.t + PURSUIT_STEP;
+			const him = carrier.posAt(m.t);
+			const was = carrier.posAt(m.t - PURSUIT_SEES_MS);
+			const far = dist(m.at, him);
+			const fps = Math.min(
+				most,
+				Math.max(legPace(m.last), 2) + (PURSUIT_UP * PURSUIT_STEP) / 1000,
+			);
+			const secs = Math.min(PURSUIT_AHEAD_MOST_S, (ahead * far) / most);
+			const k = (secs * 1000) / PURSUIT_SEES_MS;
+			let to = {
+				x: him.x + (him.x - was.x) * k,
+				y: him.y + (him.y - was.y) * k,
+			};
+			// (In by him: on along with him, so far off him.)
+			const then = carrier.posAt(c);
+			const d = dist(m.at, then);
+			if (d < off + (fps * PURSUIT_STEP) / 1000) {
+				to = {
+					x: then.x + ((m.at.x - then.x) * off) / Math.max(d, 0.1),
+					y: then.y + ((m.at.y - then.y) * off) / Math.max(d, 0.1),
+				};
+			}
+			m.chaseUp(this.wayClear(m, to, c, fps), c, fps);
+		}
+		// (It is over: up out of it over so far, clear of the men at it.)
+		const v = legPace(m.last);
+		this.easeShort(m, m.t - PURSUIT_STEP, EASE_OFF_FT);
+		m.easeOff(Math.max(EASE_OFF_FT, (v * v) / (2 * PURSUIT_DOWN)), pt);
 	}
 
 	// Through `pts` from where he is at `fps` - up to it first off v0, at A,
@@ -21002,6 +21125,7 @@ class Action {
 		if (ender) {
 			this.optionHit(ender, qb, optionGo, end.pt);
 		}
+		this.stalkOn(blocks.until, end.pt);
 		this.letUp(blocks.men, blocks.until);
 		this.heap = 0;
 	}
@@ -21950,6 +22074,14 @@ class Action {
 				continue;
 			}
 			dbs.splice(dbs.indexOf(db), 1);
+			if (this.input.nfl) {
+				release(
+					this.w({ d: s.d + 4, a: s.a + (this.of(db.at).a - s.a) * 0.3 }),
+					snap + 650,
+				);
+				this.stalkNfl(m, db, offAt, until, carrier, through);
+				continue;
+			}
 			// (He backs off at the snap, reading it, then up.)
 			const c = this.of(db.at);
 			this.offSnap(db, STALK_READ_MS, STALK_READ_SPREAD_MS);
@@ -21977,6 +22109,85 @@ class Action {
 			this.offBlock(b, until, 0);
 		}
 		return { men: [...blockers, ...stalks], until };
+	}
+
+	// A receiver out on the defensive back over him as the NFL's are (see
+	// STALK_HELD): on him a moment, or never quite; the back his own man after
+	// it - off after the ball with the rest of them (see pursue).
+	private stalkNfl(
+		m: Actor,
+		db: Actor,
+		offAt: (d: number, late?: number) => number,
+		until: number,
+		carrier: Actor,
+		through: boolean,
+	) {
+		const { snap, key } = this.input;
+		const c = this.of(db.at);
+		const held = between(countOf(m, key, 174), STALK_AT, STALK_HELD);
+		this.offSnap(db, STALK_READ_MS, STALK_READ_SPREAD_MS);
+		let from = m.t;
+		if (held >= STALK_LEAST_HELD_MS) {
+			// (Backs off, reading it; up to meet him; and off him again.)
+			db.go(this.w({ d: c.d + 4, a: c.a }), snap + 750, "back", this.behind);
+			const up = this.w({ d: c.d + 1, a: c.a });
+			db.chase(up, snap + 1600, db.top * 0.5, undefined, this.behind);
+			db.easeOff(STALK_EASE_FT);
+			this.blockOn(
+				m,
+				db,
+				true,
+				(d, late) => Math.min(offAt(d, late), db.t + held),
+				until,
+				carrier,
+				through,
+			);
+			from = m.legs.findLast((l) => l.move === "drive")?.t1 ?? from;
+		}
+		this.stalking.push({ m, db, from });
+	}
+
+	// The receivers on their men once they are off after the ball: between
+	// them and it, each so far off his (see STALK_OFF_FT), and pulled up short
+	// of where it ends.
+	private stalkOn(until: number, endPt: Pt) {
+		const { key } = this.input;
+		for (const { m, db, from } of this.stalking) {
+			if (this.done.has(m.pid) || from >= until) {
+				continue;
+			}
+			m.cut(from);
+			const off = between(countOf(m, key, 176), STALK_AT, STALK_OFF_FT);
+			const fps = m.top * STALK_PACE;
+			while (m.t < this.whistle + PLAY_ON_MS - PURSUIT_STEP / 2) {
+				const t = m.t + PURSUIT_STEP;
+				const him = db.posAt(t + STALK_LEAD_MS);
+				const ball = this.ballAt(t + STALK_LEAD_MS) ?? endPt;
+				const far = dist(him, ball);
+				const near = dist(m.at, ball);
+				if (near < STALK_KEEP_FT + 1 || DOWN.has(legAt(db, t).move)) {
+					break;
+				}
+				// (Between him and it - or, him nearly on it, off to the side of
+				// him he is on: not in on the tackle.)
+				const to =
+					far > off + STALK_KEEP_FT
+						? {
+								x: him.x + ((ball.x - him.x) * off) / far,
+								y: him.y + ((ball.y - him.y) * off) / far,
+							}
+						: {
+								x: ball.x + ((m.at.x - ball.x) * STALK_KEEP_FT) / near,
+								y: ball.y + ((m.at.y - ball.y) * STALK_KEEP_FT) / near,
+							};
+				m.chaseUp(this.wayClear(m, to, t, fps), t, fps);
+			}
+			const went = m.t;
+			this.easeShort(m, went - PURSUIT_STEP, EASE_OFF_FT);
+			m.easeOff(EASE_OFF_FT, endPt);
+			m.hold(Math.max(m.t, until), "stand", this.toward(m.at, endPt));
+		}
+		this.stalking = [];
 	}
 
 	// Men blocking on a run left pushing at nobody well before it is
@@ -23073,7 +23284,8 @@ class Action {
 	// down): a look, and after the ball at a jog, kept off it, on his own
 	// count - not stood where it left him.
 	offBlock(b: Actor, until: number, react = FREED_REACT) {
-		const by = until - 600;
+		const nfl = this.input.nfl && this.input.kind === "run";
+		const by = until - 600 + (nfl ? 600 - UNTIL_PAST_MS + PLAY_ON_MS : 0);
 		if (by - b.t - react < FREED_AFTER_LEAST_MS) {
 			return;
 		}
@@ -23081,8 +23293,9 @@ class Action {
 		const went = b.t;
 		this.alongWith(
 			b,
-			FREED_FPS[0] +
-				(FREED_FPS[1] - FREED_FPS[0]) * countOf(b, this.input.key, 34),
+			(FREED_FPS[0] +
+				(FREED_FPS[1] - FREED_FPS[0]) * countOf(b, this.input.key, 34)) *
+				(nfl ? FREED_ON : 1),
 			FREED_KEEP_FT[0] + FREED_KEEP_FT[1] * countOf(b, this.input.key, 35),
 			by,
 		);

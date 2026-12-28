@@ -56,6 +56,12 @@ const AWAY = 0.9;
 const END = 0.34;
 const END_MS = 800;
 const OUT_END = 0.8;
+// ONLY THE MEN AT IT are slowed with him: anybody this far (feet) from where
+// it ends, there and then, all the way to this far, goes on at his own pace -
+// on the run still as it is over, as most of the NFL's are - and is back on
+// the one clock so long (ms) after.
+const AT_IT_FT = [6, 12] as const;
+const AT_IT_OUT_MS = 2600;
 const AFTER_MS = 900;
 // (A ball loose on the turf: all of it, from over so long before it is out to
 // over so long after somebody has it.)
@@ -99,8 +105,8 @@ const HURRY_MOST = 2.2;
 // (See eases: over so long either side, one standard deviation; back to it
 // as laid out over so long either side of what he has to be on time for;
 // looked at this often, ms. As good as there, or off: this near, feet.)
-const EASE_MS = 270;
-const TIED_MS = 300;
+const EASE_MS = 320;
+const TIED_MS = 480;
 const EASE_STEP = 40;
 const MEET_MS = 500;
 const NEAR_FT = 0.05;
@@ -466,7 +472,7 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 			over = Math.max(last.t0, l.t0);
 		}
 	}
-	const n = Math.ceil((since(over) + AFTER_MS + 600) / STEP);
+	const n = Math.ceil((since(over) + AT_IT_OUT_MS) / STEP);
 	const endAt = carrier ? where(carrier, over) : undefined;
 	const down =
 		carrier !== undefined &&
@@ -537,6 +543,8 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 				: PASS;
 	const slowest = carrier === undefined ? 1 : down ? END : OUT_END;
 	const base = new Float64Array(n + 1);
+	// (How much sooner by it, there and then, nobody slowed at the end of it.)
+	const sooner = new Float64Array(n + 1);
 	let kEnd = 1;
 	for (let j = 0; j < n; j++) {
 		const u = (j + 0.5) * STEP;
@@ -557,11 +565,13 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 				),
 			),
 		);
+		let whole = 0;
 		if (loose > 0) {
 			k += (1 - k) * loose;
 			kEnd = k;
 		} else if (u < overAt) {
 			if (overAt - u < END_MS && (!thrown || u >= arriveAt)) {
+				whole = 1 / k;
 				k = Math.min(k, slowest + (k - slowest) * eased((overAt - u) / END_MS));
 			}
 			kEnd = k;
@@ -569,6 +579,8 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 			k = kEnd + (1 - kEnd) * eased((u - overAt) / AFTER_MS);
 		}
 		base[j + 1] = base[j]! + STEP / k;
+		sooner[j + 1] =
+			sooner[j]! + (whole > 0 ? STEP * Math.max(0, 1 / k - whole) : 0);
 	}
 	const clock = new Clock(base);
 
@@ -619,6 +631,35 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 					}
 				}
 			}
+		}
+	}
+	// (How far each is from the end of it, as one of the men at it, 0, to one
+	// off by himself, 1: a man in a block then as the man he is on.)
+	const apartFromIt = new Map<Part, number>();
+	if (endAt) {
+		const alone = (p: Part) =>
+			p === carrier
+				? 0
+				: eased(
+						(dist(where(p, over), endAt) - AT_IT_FT[0]) /
+							(AT_IT_FT[1] - AT_IT_FT[0]),
+					);
+		const from = Math.max(0, Math.floor((overAt - END_MS) / LOOK_MS));
+		const till = Math.min(LOOKS, Math.ceil((overAt + END_MS) / LOOK_MS));
+		for (const p of parts) {
+			let w = alone(p);
+			for (let i = from; i <= till && w > 0; i++) {
+				if (lockedUp.get(p)![i] !== 1) {
+					continue;
+				}
+				const t = snap + i * LOOK_MS;
+				for (const o of parts) {
+					if (o.team !== p.team && dist(where(o, t), where(p, t)) < LOCKED_FT) {
+						w = Math.min(w, alone(o));
+					}
+				}
+			}
+			apartFromIt.set(p, w);
 		}
 	}
 	const eases = (p: Part, at: Float64Array): Float64Array => {
@@ -951,6 +992,13 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 			for (let j = 0; j <= n; j++) {
 				const u = (j * STEP - goesAt) / (busyAt - goesAt);
 				own[j] = late * (1 - eased(u));
+			}
+		}
+		const alone = apartFromIt.get(p) ?? 0;
+		if (alone > 0 && sooner[n]! > 0) {
+			for (let j = 0; j <= n; j++) {
+				own[j]! -=
+					alone * sooner[j]! * (1 - eased((j * STEP - overAt) / AT_IT_OUT_MS));
 			}
 		}
 		// Done in the time it takes, on the clock where it has to be. (Not into
@@ -1379,6 +1427,10 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 	const owed = new Map<number, { t: number; by: Pt; to?: Pt }[]>();
 	const putOn = (p: Part): { before: Leg[]; out: Piece[] } => {
 		const { own: mine, free } = own.get(p)!;
+		const has =
+			owed.has(p.pid) ||
+			turns.some((q) => q.pid === p.pid) ||
+			musts.some((q) => q.pid === p.pid);
 		const track = [{ t: 0, by: { x: 0, y: 0 } }];
 		moved.set(p.pid, track);
 		// (Over so far - with his share of `offs`, and without.)
@@ -1478,11 +1530,20 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 						rest = { x: rest.x + dx * f, y: rest.y + dy * f };
 					}
 					const less = back(to, t1 - snap);
+					const had = by;
 					by = { x: rest.x - less.x, y: rest.y - less.y };
 					for (const q of owed.get(p.pid) ?? []) {
 						const w = eased(1 - Math.abs(t1 - snap - q.t) / HOME_MS);
 						by.x += q.by.x * w;
 						by.y += q.by.y * w;
+					}
+					// (Flat out as it is: not brought back over any quicker than
+					// that - but for the man it is about.)
+					if (way > 0 && !has) {
+						const x = by.x - had.x;
+						const y = by.y - had.y;
+						const f = upTo(x, y, Infinity);
+						by = { x: had.x + x * f, y: had.y + y * f };
 					}
 				} else if (way > 0) {
 					// (It is over: back to where he was to be as he goes on from there.)

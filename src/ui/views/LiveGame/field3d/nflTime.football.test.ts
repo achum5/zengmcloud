@@ -80,6 +80,52 @@ describe("plays on the NFL's own time", () => {
 		});
 	});
 
+	test("they line up where the NFL's do, not on the one spot", () => {
+		const spots = (tl: FieldTimeline, role: string) =>
+			tl.plays
+				.filter((p) => p.kind === "run" || p.kind === "pass")
+				.flatMap((p) =>
+					p.parts
+						.filter((q) => q.role === role)
+						.map((q) => Math.abs(posAt(p, q.pid, p.snap).x - p.losX)),
+				)
+				.toSorted((a, b) => a - b);
+		// (Its corners 4 to 25 ft off the line, half of them inside 15; its
+		// deep safety 24 to 51.)
+		const corners = spots(timed, "CB");
+		assert.isBelow(corners[Math.floor(corners.length * 0.1)]!, 7);
+		assert.isAbove(corners[Math.floor(corners.length * 0.9)]!, 21);
+		assert.closeTo(median(corners), 14.5, 4);
+		const deep = spots(timed, "FS");
+		assert.isAbove(deep[Math.floor(deep.length * 0.9)]!, 44);
+		assert.closeTo(median(deep), 41, 4);
+	});
+
+	test("a corner is not on the receiver blocking him till a run is over", () => {
+		// (The NFL's: a receiver 5.3 ft from the nearest defender three seconds
+		// into a run, half the time. Ours were 3.0.)
+		const near: number[] = [];
+		for (const p of timed.plays) {
+			const t = p.snap + 3000;
+			if (p.kind !== "run" || p.whistle < t) {
+				continue;
+			}
+			for (const q of p.parts) {
+				if (["X", "Z", "SL", "SL2"].includes(q.role)) {
+					const at = posAt(p, q.pid, t);
+					near.push(
+						Math.min(
+							...p.parts
+								.filter((o) => o.team !== q.team)
+								.map((o) => dist(posAt(p, o.pid, t), at)),
+						),
+					);
+				}
+			}
+		}
+		assert.isAbove(median(near), 3.4);
+	});
+
 	test("a run takes as long as a real one, a pass is thrown when a real one is", () => {
 		const secs = (tl: FieldTimeline, kind: string) =>
 			median(
@@ -223,9 +269,12 @@ describe("a loose ball in the new 3D", () => {
 	}[];
 
 	beforeAll(async () => {
-		// (Seven fumbles a game: a league's own have hardly one in four.)
-		games = (await simGames([301, 302], { fumbleFactor: 25 })).map((g) => {
-			const input = { events: g.events, players: g.roster, gid: 0 };
+		// (Seven fumbles a game: a league's own have hardly one in four. Each
+		// game staged twice over: ten of them are too few to go by.)
+		const sims = await simGames([301, 302], { fumbleFactor: 25 });
+		const staged = [0, 5].flatMap((gid) => sims.map((g) => ({ g, gid })));
+		games = staged.map(({ g, gid }) => {
+			const input = { events: g.events, players: g.roster, gid };
 			const now = compileField({ ...input, nfl: true });
 			return {
 				was: compileField(input),
