@@ -450,10 +450,13 @@ export interface SyncTransport {
 	// ---- Sync v2 (version chain) ------------------------------------------
 	// All optional: the in-memory test transport and older builds simply lack
 	// them, and a v2 room is only ever joined by code that checks.
-	// Server-only unless allowCache - the head probe must fail loudly rather
-	// than confirm a stale cached pointer (see FirebaseTransport).
+	// The cloud's own answer, a read each time (askCloud.ts) - the head probe
+	// must fail loudly rather than confirm a stale pointer. `listened`: what the
+	// live listener last heard will do; costs nothing, and fails when the
+	// client knows it is offline. `allowCache`: anything will.
 	fetchRoomV2State?(options?: {
 		allowCache?: boolean;
+		listened?: boolean;
 	}): Promise<V2StateDoc | undefined>;
 	// Tear down and rebuild the backend connection - the first remedy for a
 	// silently wedged channel (dead listeners + hanging reads).
@@ -486,6 +489,7 @@ export interface SyncTransport {
 	// (their ids embed the version), and chunk 0 carries the chunkCount, so a
 	// reader never needs out-of-band metadata. False means someone else won the
 	// slot and nothing was written; the caller must catch up, never overwrite.
+	// `lostTo` hears where the room was then, as the transaction read it.
 	publishAndCommitV2Version?(
 		next: {
 			version: number;
@@ -497,6 +501,7 @@ export interface SyncTransport {
 		},
 		serialized: string,
 		expectedVersion: number,
+		lostTo?: (head: V2StateDoc | undefined) => void,
 	): Promise<boolean>;
 	fetchV2Delta?(version: number): Promise<
 		| {

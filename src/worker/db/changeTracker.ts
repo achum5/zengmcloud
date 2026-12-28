@@ -156,6 +156,8 @@ let simDepth = 0;
 // published as it - see afterAction.
 const advances = new Map<string, number>();
 const pending = new Map<string, PendingChange>();
+// What was last taken from it (drain), in case it has to go back.
+let drained: PendingChange[] = [];
 
 // THE RECORD AS AN EDIT FIRST SAW IT (sync/fieldPaths.ts). An ordinary edit's
 // changeset says which fields it changed, worked out against these, so a
@@ -520,6 +522,7 @@ export const changeTracker = {
 
 	endQueue() {
 		queueing = Math.max(0, queueing - 1);
+		drained = [];
 	},
 
 	// Puts what waits here in line (queueSoFar in sync/afterActionHook.ts). It is
@@ -819,9 +822,9 @@ export const changeTracker = {
 
 	// Return all pending changes and clear the buffer.
 	drain(): PendingChange[] {
-		const out = [...pending.values()];
+		drained = [...pending.values()];
 		pending.clear();
-		return out;
+		return drained;
 	},
 
 	// Mark the start/end of a sim's capture window. While active, runSuppressed is
@@ -866,14 +869,36 @@ export const changeTracker = {
 		return last;
 	},
 
-	// Put changes back after a failed sync attempt, so they can be retried by a
-	// later capture rather than silently disappearing.
-	restore(changes: PendingChange[]) {
-		// (With no base: whole, as a league mate's version may have landed on
-		// it since it was taken.)
-		for (const change of changes) {
-			pending.set(key(change.store, change.id), change);
+	// Put back what was drained last, as it couldn't be queued: it is taken again
+	// later, with whatever was written to the same records since. (Nothing has
+	// landed on it meanwhile: sync/editTurns.ts.)
+	restore() {
+		for (const change of drained) {
+			const k = key(change.store, change.id);
+			const since = pending.get(k);
+			if (since === undefined) {
+				pending.set(k, change);
+				continue;
+			}
+			// What it was before is what it was before the first of the two.
+			const { base, simBase, was, simWas, wasOnDisk } = change;
+			const puts = change.type === "put" && since.type === "put";
+			pending.set(k, {
+				store: since.store,
+				id: since.id,
+				type: since.type,
+				value: since.value,
+				base: puts ? base : undefined,
+				simBase: puts ? simBase : undefined,
+				was,
+				simWas: simWas ?? simBase,
+				wasOnDisk,
+				lost: change.lost || since.lost,
+				bySim: change.bySim || since.bySim,
+				gone: change.gone || since.gone,
+			});
 		}
+		drained = [];
 	},
 
 	// Run fn as a cloud-tracked action: every write it makes (directly or through

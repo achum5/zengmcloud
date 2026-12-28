@@ -621,7 +621,7 @@ export const syncNudge = () => {
 	if (!engine) {
 		return;
 	}
-	void engine.probeHead();
+	void engine.probeHead(true);
 	void engine.drainOutbox();
 	nudgeDraftReady();
 	pushSyncStateFull();
@@ -4125,9 +4125,9 @@ const doConnectSharedLeague = async ({
 		void sweepLiveGames();
 		// Who is watching which live game.
 		syncLiveWatching();
-		// V2's whole health story: ask the server where the head is (the live
-		// listener is the fast path, but this probe is what bounds staleness
-		// when a listener dies silently - one tiny doc read per tick), and
+		// V2's whole health story: see where the head is (the live listener is
+		// the fast path, but this probe is what bounds staleness when a
+		// listener dies silently - it asks the cloud once in a while), and
 		// keep the room's checkpoint fresh (authority). Both self-throttled
 		// and single-flighted. Publishing needs no per-role work here - every
 		// device uploads its own changes as versions.
@@ -4303,8 +4303,8 @@ const doConnectSharedLeague = async ({
 		clearInterval(catchUpTimer);
 	}
 	// Backstop kick for the upload queue. Staleness itself needs no polling any
-	// more: the pointer listener delivers, and the 5s head probe is a
-	// server-fresh read that catches a listener which died without saying so.
+	// more: the pointer listener delivers, and the head probe asks the cloud when
+	// nothing was heard for a while, for a listener which died without saying so.
 	catchUpTimer = setInterval(() => {
 		renewSimDaySlices();
 		void getSyncEngine()?.drainOutbox();
