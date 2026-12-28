@@ -156,6 +156,8 @@ let simDepth = 0;
 // published as it - see afterAction.
 const advances = new Map<string, number>();
 const pending = new Map<string, PendingChange>();
+// What was last taken from it (drain), in case it has to go back.
+let drained: PendingChange[] = [];
 
 // THE RECORD AS AN EDIT FIRST SAW IT (sync/fieldPaths.ts). An ordinary edit's
 // changeset says which fields it changed, worked out against these, so a
@@ -331,9 +333,9 @@ const recordWas = (
 	if (simDepth > 0 || waiting?.bySim) {
 		out.bySim = true;
 	}
-	const landed = landedUnder.get(k);
-	if (landed !== undefined) {
-		return { ...out, was: landed, lost: true };
+	const landed = (simDepth > 0 ? landedUnderSim : landedUnderRead).get(k);
+	if (landed?.moved) {
+		out.lost = true;
 	}
 	if (store === "games" && type === "put" && landedGames.has(id)) {
 		out.lost = true;
@@ -348,6 +350,8 @@ const recordWas = (
 			out.simWas = waiting.simBase;
 		} else if (waiting.wasOnDisk !== undefined) {
 			out.wasOnDisk = waiting.wasOnDisk;
+		} else if (landed !== undefined) {
+			out.was = landed.row;
 		}
 		if (waiting.lost) {
 			out.lost = true;
@@ -355,6 +359,10 @@ const recordWas = (
 		if (waiting.gone) {
 			out.gone = true;
 		}
+		return out;
+	}
+	if (landed !== undefined) {
+		out.was = landed.row;
 		return out;
 	}
 	if (simDepth > 0) {
@@ -401,15 +409,28 @@ const OWNED_STORES = new Set(["players", "draftPicks"]);
 const ownerOf = (row: unknown) =>
 	(row as { tid?: number } | null | undefined)?.tid;
 
-// The room's copies of those that a version gave to somebody else while a call
-// that had read them was running (land below): whatever it goes on to write to
-// them is of a league that is no more.
-const landedUnder = new Map<string, unknown>();
+// WHAT LANDED UNDER A CALL THAT HAD READ IT ALREADY (land below): the record as
+// the room has it now, after the last version to touch it, which is what a
+// write of this call's is taken back to. `moved`: the room gave the player or
+// pick to somebody else meanwhile, so whatever the call goes on to write to him
+// is of a league that is no more.
+//
+// An edit's reads and a sim's apart. A sim is started by a call, which reads
+// the league on its way there, waits for what the room has that it lacks, and
+// only then reads what it plays with: what that call had read before says
+// nothing about the sim. And always the room's latest: a player released and
+// signed again while a computer was offline used to be kept here as he was
+// between the two, and the day it had simmed was taken back to that - a free
+// agent on that device, and on a team in everybody else's league (12-28).
+type LandedUnder = { row: unknown; moved: boolean };
+const landedUnderRead = new Map<string, LandedUnder>();
+const landedUnderSim = new Map<string, LandedUnder>();
 
 const clearSimWindow = () => {
 	simBases.clear();
 	simWas.clear();
 	landedGames.clear();
+	landedUnderSim.clear();
 };
 
 export const changeTracker = {
@@ -501,6 +522,7 @@ export const changeTracker = {
 
 	endQueue() {
 		queueing = Math.max(0, queueing - 1);
+		drained = [];
 	},
 
 	// Puts what waits here in line (queueSoFar in sync/afterActionHook.ts). It is
@@ -614,17 +636,38 @@ export const changeTracker = {
 		}
 		// A move in the making here starts from what the room has now - unless
 		// that is somebody else's.
+		// (Its own copy: the cache holds what landed, and a call edits that in
+		// place.)
+		const nowInRoom = (had: unknown) =>
+			landed.type === "delete"
+				? null
+				: had === null || !landed.fields
+					? structuredClone(landed.value)
+					: inRoom(had);
+		const owned = OWNED_STORES.has(store);
 		const read = bases.get(k);
+		if (read !== undefined && read !== NO_BASE) {
+			const under = landedUnderRead.get(k);
+			const row = nowInRoom(under ? under.row : read);
+			landedUnderRead.set(k, {
+				row,
+				moved: owned && ownerOf(read) !== ownerOf(row),
+			});
+		}
+		if (simRead !== undefined && owned) {
+			const row = nowInRoom(simRead);
+			const under = landedUnderSim.get(k);
+			if (under || ownerOf(simRead) !== ownerOf(row)) {
+				landedUnderSim.set(k, { row, moved: true });
+			}
+		}
 		const waitingJson = waiting?.simWas ?? waiting?.simBase;
-		const was = waiting
-			? waiting.was !== undefined
+		const was =
+			waiting?.was !== undefined
 				? waiting.was
 				: waitingJson === undefined
 					? undefined
-					: deserializeChangeset(waitingJson)
-			: read === NO_BASE || read === undefined
-				? simRead
-				: read;
+					: deserializeChangeset(waitingJson);
 		if (
 			was === undefined &&
 			waiting?.wasOnDisk !== undefined &&
@@ -633,21 +676,12 @@ export const changeTracker = {
 			waiting.was = landed.type === "delete" ? null : landed.value;
 			delete waiting.wasOnDisk;
 		}
-		if (was !== undefined) {
-			const now =
-				landed.type === "delete"
-					? null
-					: was === null
-						? landed.value
-						: inRoom(was);
-			if (OWNED_STORES.has(store) && ownerOf(was) !== ownerOf(now)) {
-				landedUnder.set(k, now);
-			}
-			if (waiting) {
-				waiting.was = now;
-				delete waiting.simWas;
-				delete waiting.wasOnDisk;
-				waiting.lost ||= landedUnder.has(k);
+		if (waiting && was !== undefined) {
+			waiting.was = nowInRoom(was);
+			delete waiting.simWas;
+			delete waiting.wasOnDisk;
+			if (owned && ownerOf(was) !== ownerOf(waiting.was)) {
+				waiting.lost = true;
 			}
 		}
 		if (waiting === undefined) {
@@ -776,14 +810,21 @@ export const changeTracker = {
 
 	clearBases() {
 		bases.clear();
-		landedUnder.clear();
+		landedUnderRead.clear();
+		landedUnderSim.clear();
+	},
+
+	// The sim that is open has what the room has, and reads what it plays with
+	// from here on: what landed before was not under it.
+	simReadsAfresh() {
+		landedUnderSim.clear();
 	},
 
 	// Return all pending changes and clear the buffer.
 	drain(): PendingChange[] {
-		const out = [...pending.values()];
+		drained = [...pending.values()];
 		pending.clear();
-		return out;
+		return drained;
 	},
 
 	// Mark the start/end of a sim's capture window. While active, runSuppressed is
@@ -828,14 +869,36 @@ export const changeTracker = {
 		return last;
 	},
 
-	// Put changes back after a failed sync attempt, so they can be retried by a
-	// later capture rather than silently disappearing.
-	restore(changes: PendingChange[]) {
-		// (With no base: whole, as a league mate's version may have landed on
-		// it since it was taken.)
-		for (const change of changes) {
-			pending.set(key(change.store, change.id), change);
+	// Put back what was drained last, as it couldn't be queued: it is taken again
+	// later, with whatever was written to the same records since. (Nothing has
+	// landed on it meanwhile: sync/editTurns.ts.)
+	restore() {
+		for (const change of drained) {
+			const k = key(change.store, change.id);
+			const since = pending.get(k);
+			if (since === undefined) {
+				pending.set(k, change);
+				continue;
+			}
+			// What it was before is what it was before the first of the two.
+			const { base, simBase, was, simWas, wasOnDisk } = change;
+			const puts = change.type === "put" && since.type === "put";
+			pending.set(k, {
+				store: since.store,
+				id: since.id,
+				type: since.type,
+				value: since.value,
+				base: puts ? base : undefined,
+				simBase: puts ? simBase : undefined,
+				was,
+				simWas: simWas ?? simBase,
+				wasOnDisk,
+				lost: change.lost || since.lost,
+				bySim: change.bySim || since.bySim,
+				gone: change.gone || since.gone,
+			});
 		}
+		drained = [];
 	},
 
 	// Run fn as a cloud-tracked action: every write it makes (directly or through

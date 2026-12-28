@@ -670,6 +670,17 @@ export const orderChangesForApply = (changes: SyncChange[]): SyncChange[] => {
 // Whole-record values mean the receiver needs no prior state to apply this.
 export const captureChangeset = async (): Promise<CapturedChangeset> => {
 	const pending = changeTracker.drain();
+	try {
+		return await captureTaken(pending);
+	} catch (error) {
+		changeTracker.restore();
+		throw error;
+	}
+};
+
+const captureTaken = async (
+	pending: ReturnType<typeof changeTracker.drain>,
+): Promise<CapturedChangeset> => {
 	const changes: SyncChange[] = [];
 	// Of a sim's records that go up as a patch: the way back.
 	const undo: Record<string, PatchSet[]> = {};
@@ -1508,14 +1519,18 @@ export const summarizeChangesetForRefresh = (
 // dropped - the record is one a later version in the walk removes, as the room
 // had it when the patch was made. Each change that didn't line up goes to
 // `onMisfit`.
+//
+// `whatFits`: the same, but only what lines up is laid (applyPatch's whatFits).
 export const expandPatches = async (
 	changes: SyncChange[],
 	lookup?: LocalLookup,
 	{
 		loose = () => false,
+		whatFits = false,
 		onMisfit,
 	}: {
 		loose?: (change: SyncChange) => boolean;
+		whatFits?: boolean;
 		onMisfit?: (change: SyncChange) => void;
 	} = {},
 ): Promise<void> => {
@@ -1538,24 +1553,29 @@ export const expandPatches = async (
 			}
 		}
 		if (local === undefined) {
-			if (loose(change)) {
+			if (whatFits || loose(change)) {
 				onMisfit?.(change);
 				changes.splice(i, 1);
 				i -= 1;
 				continue;
 			}
-			throw new Error(
+			throw new PatchMismatchError(
 				`A patch arrived for ${change.store} ${change.id}, which this device doesn't have`,
 			);
 		}
 		try {
 			change.value = applyPatch(local, change.patch);
 		} catch (error) {
-			if (!loose(change) || !(error instanceof PatchMismatchError)) {
+			const lay = loose(change)
+				? { loose: true }
+				: whatFits
+					? { whatFits: true }
+					: undefined;
+			if (!lay || !(error instanceof PatchMismatchError)) {
 				throw error;
 			}
 			onMisfit?.(change);
-			change.value = applyPatch(local, change.patch, { loose: true });
+			change.value = applyPatch(local, change.patch, lay);
 		}
 		delete change.patch;
 	}

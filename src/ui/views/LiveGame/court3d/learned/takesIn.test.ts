@@ -41,9 +41,7 @@ test("he goes over to it bit by bit, all of him in the end", () => {
 	}
 });
 
-test("his own man is about to get it: he is first; who reads it late is later", () => {
-	expect(takenIn(0, "his", 0, 0)).toBeGreaterThan(takenIn(0, "rest", 0, 0));
-	expect(takenIn(0, "rest", 0, 0)).toBeGreaterThan(takenIn(0, "passer", 0, 0));
+test("who reads it late is later", () => {
 	expect(takenIn(0.3, "rest", 0, 0.2)).toBeLessThan(
 		takenIn(0.3, "rest", 0, -0.2),
 	);

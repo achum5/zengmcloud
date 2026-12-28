@@ -3,9 +3,9 @@
 `public/img/moves/finishes.bin` is made of two files here (joint numbers only,
 no film):
 
-- `film.bin`: layups and dunks measured off film, fitted to our body by the
-  bake itself.
-- `whole.json.gz`: layups fitted whole, from the last steps to back on the
+- `film.bin`: a man running another down to block it, measured off film and
+  fitted to our body by the bake itself.
+- `whole.json.gz`: layups and dunks fitted whole, from the last steps to back on the
   floor, the man's own lean, hips and neck and all (`whole: true` in
   `moves/finish.ts`). Rows of 28 numbers a frame (`SAYS`) and how he is turned.
   One of the same name takes the place of the one in `film.bin`.
@@ -26,3 +26,13 @@ same one when it draws him.
 Putting one in: look at it beside its film at normal speed first, then on our
 man in ten plays. Ones read off a single camera from behind or below lean back
 further than the man did.
+
+The dunks (22) were read off broadcast replays: each man's joints off every
+frame, the camera's own turning and zoom taken out by what stands still behind
+him, a slowed replay put back to real time by how fast he falls. Where a replay
+stops before he is down, the rest of the way is another filmed man's. Each says
+what he went up off (`feet`), how many hands threw it down (`hands`), when they
+came off the rim (`marks.free`), the show in it if any (`show`: "pumped",
+"swung") and how often men do it if not as often as the rest (`odds`). A dunk in
+a game is made out of two of them (`dunkFor`): put a new one in and every dunk of
+its kind can take after it.

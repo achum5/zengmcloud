@@ -19,7 +19,7 @@ import type {
 import type { SyncNotification } from "../notifications.ts";
 import { SyncEngineV2 } from "./engine.ts";
 import { outbox } from "../outbox.ts";
-import { beginEdit } from "../editTurns.ts";
+import { beginEdit, beginQueueing, landBetweenEdits } from "../editTurns.ts";
 import { readAppliedVersion, readReplayThrough } from "./applyVersion.ts";
 import { APPLIED_VERSION_KEY, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { resetStepHoldForTests } from "./stepHold.ts";
@@ -151,7 +151,17 @@ class V2Transport implements SyncTransport {
 		return true;
 	}
 
-	async fetchRoomV2State() {
+	// The live listener gone quiet, without a word. A read that will do with its
+	// view (`listened`) gets what it heard last, as Firebase answers one.
+	quiet = false;
+	heard: V2StateDoc | undefined;
+	asked = 0;
+
+	async fetchRoomV2State(options?: { listened?: boolean }) {
+		if (options?.listened && this.heard) {
+			return this.heard;
+		}
+		this.asked += 1;
 		return this.room.state;
 	}
 
@@ -159,7 +169,12 @@ class V2Transport implements SyncTransport {
 		onChange: (s: V2StateDoc) => void,
 		_onError?: (error: unknown) => void,
 	) {
-		return this.room.onState(onChange);
+		return this.room.onState((state) => {
+			if (!this.quiet) {
+				this.heard = state;
+				onChange(state);
+			}
+		});
 	}
 
 	// Same slot rule as the real transport: a version the pointer has already
@@ -192,6 +207,7 @@ class V2Transport implements SyncTransport {
 		},
 		serialized: string,
 		expectedVersion: number,
+		lostTo?: (head: V2StateDoc | undefined) => void,
 	) {
 		if (this.forceCasLoss) {
 			this.forceCasLoss = false;
@@ -199,6 +215,7 @@ class V2Transport implements SyncTransport {
 		}
 		const current = this.room.state?.version ?? 0;
 		if (current !== expectedVersion) {
+			lostTo?.(this.room.state);
 			return false;
 		}
 		this.refuseOversized(serialized);
@@ -1915,6 +1932,141 @@ describe("SyncEngineV2", () => {
 		engine.stop();
 	});
 
+	// 12-28, a test league with nothing wrong with its connection: the listener
+	// went quiet for a while, and whatever asked where the room was got the
+	// listener's old view back, as Firebase gives it for a document that is
+	// listened to. The computer in charge of simming lost the race to upload a
+	// sim 17 times over, against the same old version each time.
+	describe("a listener gone quiet", () => {
+		const quietDevice = async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 9, tid: 1 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const transport = new V2Transport("A", room);
+			const engine = new SyncEngineV2(transport);
+			engine.start();
+			await engine.catchUp();
+			transport.quiet = true;
+			const lands = async (at: number) => {
+				const version = room.state!.version + 1;
+				const delta = serializeChangeset(
+					changesetOf(tradePut(version, version * 10)),
+				);
+				assert.isTrue(
+					await new V2Transport("B", room).publishAndCommitV2Version(
+						{
+							version,
+							authorId: "B",
+							byName: "B",
+							at,
+							action: "main.releasePlayer",
+							inlineDelta: delta,
+						},
+						delta,
+						version - 1,
+					),
+				);
+			};
+			return { room, transport, engine, lands };
+		};
+
+		test("a change that loses the race goes up on the second try", async () => {
+			const { room, transport, engine, lands } = await quietDevice();
+			await lands(Date.now());
+			await lands(Date.now());
+			let tries = 0;
+			const real = transport.publishAndCommitV2Version.bind(transport);
+			transport.publishAndCommitV2Version = async (...args) => {
+				tries += 1;
+				return real(...args);
+			};
+			const asked = transport.asked;
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(tradePut(9, 2)),
+					"main.releasePlayer",
+				),
+				"confirmed",
+			);
+			assert.strictEqual(tries, 2);
+			assert.strictEqual(room.state!.version, 3);
+			assert.strictEqual(await readAppliedVersion(), 3);
+			// (The lost race said where the room was.)
+			assert.strictEqual(transport.asked, asked);
+			engine.stop();
+		});
+
+		test("a sim is only let go ahead from where the room is", async () => {
+			const { engine, lands } = await quietDevice();
+			await lands(Date.now());
+			assert.isTrue(engine.isCaughtUp());
+			assert.isTrue(await engine.catchUp());
+			assert.strictEqual(await readAppliedVersion(), 1);
+			engine.stop();
+		});
+
+		test("the cloud is asked once nothing was heard for a while, or the app is back", async () => {
+			const { transport, engine, lands } = await quietDevice();
+			const { asked } = transport;
+			await lands(Date.now());
+			await engine.probeHead();
+			assert.strictEqual(transport.asked, asked);
+			assert.strictEqual(await readAppliedVersion(), 0);
+
+			(engine as any).headKnownAt -= 5_000;
+			await engine.probeHead();
+			assert.strictEqual(transport.asked, asked);
+			await engine.probeHead(true);
+			assert.strictEqual(transport.asked, asked + 1);
+			await engine.catchUp();
+			assert.strictEqual(await readAppliedVersion(), 1);
+
+			await lands(Date.now());
+			(engine as any).headKnownAt -= 30_000;
+			const before = transport.asked;
+			await engine.probeHead();
+			assert.strictEqual(transport.asked, before + 1);
+			await engine.catchUp();
+			assert.strictEqual(await readAppliedVersion(), 2);
+			engine.stop();
+		});
+
+		test("one that stays quiet gets its connection made again", async () => {
+			const { transport, engine, lands } = await quietDevice();
+			let cycles = 0;
+			(transport as any).cycleNetwork = async () => {
+				cycles += 1;
+				transport.quiet = false;
+			};
+			for (const times of [1, 2]) {
+				await lands(Date.now() - 20_000);
+				(engine as any).headKnownAt = 0;
+				await engine.probeHead();
+				assert.strictEqual(cycles, times - 1);
+				await engine.catchUp();
+			}
+			engine.stop();
+		});
+
+		test("a listener that is heard costs no reads", async () => {
+			const { transport, engine, lands } = await quietDevice();
+			transport.quiet = false;
+			const { asked } = transport;
+			for (let i = 0; i < 5; i++) {
+				(engine as any).headKnownAt -= 60_000;
+				await lands(Date.now());
+				await engine.waitUntilIdle(1000);
+				await engine.probeHead();
+			}
+			assert.strictEqual(await readAppliedVersion(), 5);
+			assert.strictEqual(transport.asked, asked);
+			engine.stop();
+		});
+	});
+
 	// Field capture (2026-11-27): a sim's upload hung on a connection that died
 	// a second after the tap, the probe cycled the network ten seconds later,
 	// and the cycle never finished - its second half waits in the SDK's queue
@@ -2947,7 +3099,10 @@ describe("SyncEngineV2", () => {
 				version - 1,
 			);
 		};
-		const setUp = async (gameAttributes: any[]) => {
+		const setUp = async (
+			gameAttributes: any[],
+			free: any = { pid: 101, tid: 7 },
+		) => {
 			const room = new Room();
 			await seedVersions(room, 30);
 			const a = new V2Transport("A", room);
@@ -2970,10 +3125,7 @@ describe("SyncEngineV2", () => {
 				"playMenu.day",
 			);
 			(idb as any).league = makeLeagueDb({
-				players: [
-					{ pid: 101, tid: 7 },
-					{ pid: 102, stats: [{ gp: 2 }] },
-				],
+				players: [free, { pid: 102, stats: [{ gp: 2 }] }],
 				gameAttributes,
 			});
 			return new SyncEngineV2(b);
@@ -3024,10 +3176,65 @@ describe("SyncEngineV2", () => {
 			engine.stop();
 		});
 
-		test("outside a walk the same version still waits (no loose laying)", async () => {
+		// 12-28, a test league: a version that didn't line up with a phone's copy
+		// held it there for good, whatever the league went on to play.
+		test("a version that doesn't line up holds nobody back: the last ones are laid again first", async () => {
 			const engine = await setUp([{ key: APPLIED_VERSION_KEY, value: 30 }]);
+			const asked: number[] = [];
+			const { transport } = engine as any;
+			const fetch = transport.fetchV2Delta.bind(transport);
+			transport.fetchV2Delta = (version: number) => {
+				asked.push(version);
+				return fetch(version);
+			};
 			await engine.resyncAll();
-			assert.strictEqual(await readAppliedVersion(), 30);
+			assert.include(asked, 1, "walked back over the room's last versions");
+			assert.strictEqual(await readAppliedVersion(), 33);
+			assert.strictEqual(await readReplayThrough(), undefined);
+			assert.deepStrictEqual(await player(101), { pid: 101, tid: 7 });
+			assert.deepStrictEqual(await player(102), {
+				pid: 102,
+				stats: [{ gp: 3 }],
+			});
+			assert.strictEqual(await player(109), undefined);
+			engine.stop();
+		});
+
+		test("... and what this database missed of them comes with it", async () => {
+			// The marker says 32, and this database never got what 32 did.
+			const engine = await setUp([{ key: APPLIED_VERSION_KEY, value: 32 }], {
+				pid: 101,
+				tid: -1,
+				fa: { 5: 1 },
+			});
+			await publish(new V2Transport("A", (engine as any).transport.room), 34, [
+				patchPut(101, [[["contract", "exp"], 2030]]),
+			]);
+			await engine.resyncAll();
+			assert.strictEqual(await readAppliedVersion(), 34);
+			// (He never had a contract to change: the one field is left out.)
+			assert.deepStrictEqual(await player(101), { pid: 101, tid: 7 });
+			engine.stop();
+		});
+
+		test("... with changes of this device's own waiting, only what fits is laid", async () => {
+			const engine = await setUp([{ key: APPLIED_VERSION_KEY, value: 30 }]);
+			(engine as any).pendingUploadCount = async () => 1;
+			const asked: number[] = [];
+			const { transport } = engine as any;
+			const fetch = transport.fetchV2Delta.bind(transport);
+			transport.fetchV2Delta = (version: number) => {
+				asked.push(version);
+				return fetch(version);
+			};
+			await engine.resyncAll();
+			assert.isTrue(asked.every((version) => version > 30));
+			assert.strictEqual(await readAppliedVersion(), 33);
+			assert.deepStrictEqual(await player(101), { pid: 101, tid: 7 });
+			assert.deepStrictEqual(await player(102), {
+				pid: 102,
+				stats: [{ gp: 3 }],
+			});
 			engine.stop();
 		});
 	});
@@ -4568,6 +4775,39 @@ describe("SyncEngineV2", () => {
 			engine.stop();
 		});
 
+		test("one lost while it was being made: taken back ahead of what waits, which the screen may", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = signedHere();
+			const engine = new SyncEngineV2(new V2Transport("A", room));
+			engine.start();
+			const log: string[] = [];
+			// What the screen loads takes a turn of its own, and is waited for.
+			(engine as any).afterRemoteApply = async () => {
+				(await beginQueueing()).end();
+				log.push("shown");
+			};
+			const { changes, before } = signing(2);
+			const turn = await beginQueueing();
+			const landing = landBetweenEdits(async () => {
+				log.push(`landed on ${(await playerHere()).tid}`);
+			});
+			const outcome = await engine.onLocalChangeset(
+				{
+					changes: changes as any,
+					before: { ...before, "players:1": signed(9).value },
+					lost: "players:1",
+				},
+				"main.acceptContractNegotiation",
+				undefined,
+				{ onQueued: turn.end, takeBack: turn.takeBack },
+			);
+			await landing;
+			assert.property(outcome, "turnedDown");
+			assert.sameMembers(log, ["landed on 9", "shown"]);
+			engine.stop();
+		});
+
 		test("the app closed as it was taken back: over if the version it lost to was written, still waiting if not", async () => {
 			for (const applied of [1, 0]) {
 				const code = `TAKEN_BACK_${applied}`;
@@ -4690,7 +4930,7 @@ describe("SyncEngineV2", () => {
 			}),
 			"main.reorderRosterDrag",
 			undefined,
-			edited.end,
+			{ onQueued: edited.end, takeBack: (write) => write() },
 		);
 		assert.isTrue(await caughtUp);
 		assert.strictEqual(await outcome, "confirmed");
@@ -4700,5 +4940,27 @@ describe("SyncEngineV2", () => {
 		});
 		assert.strictEqual(await readAppliedVersion(), 2);
 		engine.stop();
+	});
+
+	test("whose school is whose isn't waited for on a bad connection", async () => {
+		const room = new Room();
+		initRoom(room);
+		const transport = new V2Transport("A", room);
+		const mate = { uid: "B", tid: 3, sid: 9 };
+		let read = async () => [mate, { uid: "A", tid: 1, sid: 2 }];
+		(transport as any).readMembers = () => read();
+		const engine = new SyncEngineV2(transport);
+		const known = [{ tid: 3, sid: 9 }];
+		assert.deepStrictEqual(await engine.readMemberSchools(), known);
+		read = () => new Promise(() => {});
+		vi.useFakeTimers();
+		try {
+			const asked = engine.readMemberSchools();
+			await vi.advanceTimersByTimeAsync(2500);
+			assert.deepStrictEqual(await asked, known);
+		} finally {
+			vi.useRealTimers();
+			engine.stop();
+		}
 	});
 });

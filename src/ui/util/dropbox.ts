@@ -29,13 +29,14 @@ const RETRY_DELAYS = [1000, 3000, 10000, 30000, 60000];
 const isPassing = (error: any) =>
 	typeof error?.status !== "number" ||
 	error.status === 429 ||
-	error.status >= 500;
+	error.status >= 500 ||
+	/too_many_write_operations|content_hash_mismatch/.test(
+		error.error?.error_summary,
+	);
 
 // Where Dropbox says the upload is, if it isn't where a piece was sent to
-const correctOffset = (error: any): number | undefined => {
-	const reason = error?.error?.error;
-	return (reason?.lookup_failed ?? reason)?.correct_offset;
-};
+const correctOffset = (error: any): number | undefined =>
+	error?.error?.error?.correct_offset;
 
 const sendAgain = async <T>(send: () => Promise<T>): Promise<T> => {
 	for (let tries = 0; ; tries++) {
@@ -128,25 +129,48 @@ class Buffer {
 		this.bufferSize = 0;
 	}
 
+	// Where it was saved. undefined: Dropbox has it, but didn't say where.
 	async finalize(path: string) {
-		if (this.sessionID === undefined) {
+		// The end of the file first, on its own: were it sent along with the
+		// last request, that one couldn't just be sent again (what it carries may
+		// be there already).
+		if (this.bufferSize > 0 || this.sessionID === undefined) {
 			await this.flush();
 		}
 
-		const contents = new Blob(this.buffer);
-
 		const cursor = this.getCursor();
-		const commit = { path, autorename: true };
+		return sendAgain(async () => {
+			try {
+				const { result } = await this.dropbox.filesUploadSessionFinish({
+					cursor,
+					commit: { path, autorename: true },
+					contents: new Blob(),
+				});
 
-		const response = await sendAgain(() =>
-			this.dropbox.filesUploadSessionFinish({
-				cursor,
-				commit,
-				contents,
-			}),
-		);
+				// Path might change because of autorename setting
+				return result.path_display ?? path;
+			} catch (error) {
+				const reason = error?.error?.error?.lookup_failed?.[".tag"];
+				if (reason === "closed" || reason === "not_found") {
+					// It was saved before, only the answer didn't make it. (Not
+					// always after a second try here: browsers send a request again by
+					// themselves when the connection turns out to be gone.)
+					return this.isSavedAt(path);
+				}
+				throw error;
+			}
+		});
+	}
 
-		return response;
+	private async isSavedAt(path: string) {
+		try {
+			const { result } = await this.dropbox.filesGetMetadata({ path });
+			if (result[".tag"] === "file" && result.size === this.uploadedSize) {
+				return path;
+			}
+		} catch (error) {
+			console.log("No answer about the file saved to Dropbox", error);
+		}
 	}
 }
 
@@ -272,18 +296,17 @@ export const dropboxStream = ({
 			const path = `/${filename}`;
 
 			try {
-				const response = await buffer.finalize(path);
-
-				// Path might change because of autorename setting
-				const actualPath = response.result.path_display ?? path;
+				const actualPath = await buffer.finalize(path);
 
 				let fileURL: string | undefined;
 
 				try {
-					const response2 = await dropbox.sharingCreateSharedLinkWithSettings({
-						path: actualPath,
-					});
-					fileURL = response2.result.url;
+					if (actualPath !== undefined) {
+						const response = await dropbox.sharingCreateSharedLinkWithSettings({
+							path: actualPath,
+						});
+						fileURL = response.result.url;
+					}
 				} catch (error) {
 					if (error.status === 409) {
 						// "Response failed with a 409 code" - shared link already exists, and the URL is in this object!

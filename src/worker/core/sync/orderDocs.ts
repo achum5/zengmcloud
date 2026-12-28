@@ -1,6 +1,5 @@
 import {
 	doc,
-	getDocFromServer,
 	onSnapshot,
 	runTransaction,
 	serverTimestamp,
@@ -14,6 +13,7 @@ import type {
 	ServerOrder,
 } from "../../../common/leagueServer.ts";
 import type { getFirebaseApp } from "./firebaseApp.ts";
+import { askCloud } from "./askCloud.ts";
 import { NotSent } from "./serverOrders.ts";
 
 // Orders to a league's server (serverOrders.ts), as its room keeps them.
@@ -69,7 +69,7 @@ const isThere = async (
 ): Promise<boolean | undefined> => {
 	try {
 		const snapshot = await within(
-			getDocFromServer(orderRef(db, code, place)),
+			askCloud(db, orderRef(db, code, place)),
 			TRY_MS,
 		);
 		return snapshot.data()?.param === param;
@@ -149,10 +149,7 @@ export const readAnswer = async (
 	code: string,
 	sent: SentOrder,
 ): Promise<OrderAnswer | undefined> =>
-	answerIn(
-		(await getDocFromServer(orderRef(db, code, sent.place))).data(),
-		sent,
-	);
+	answerIn((await askCloud(db, orderRef(db, code, sent.place))).data(), sent);
 
 export const onAnswer = (
 	db: Firestore,

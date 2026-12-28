@@ -16,6 +16,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2371,
+		date: "2026-12-28",
+		text: "Shared leagues: a day with college games in it, simmed on a bad connection, is saved and lined up for the league right away. It used to wait for the cloud first, and a signing a league mate made in that time could leave the same free agent on two different teams on two devices.",
+	},
+	{
+		n: 2370,
+		date: "2026-12-28",
+		text: "Shared leagues: when a device's live updates went quiet, as phones' do, it kept asking its own old picture of the league instead of the cloud. That could end in \"Cloud sync did not finish uploading\", a change queued for minutes, or a phone a game or two behind. Now it really asks the cloud: before every sim, when somebody else's change got there first, when you open the app again, and whenever it has heard nothing for half a minute.",
+	},
+	{
+		n: 2369,
+		date: "2026-12-28",
+		text: "3D: dunks don't all look alike any more. Players learned 18 more dunks from NBA film (off one foot or two, one hand or both, reverses, pumps, big swings, long hangs on the rim), and every dunk except alley-oops and 360s is now a mix of two real ones, one of them the player's own way of dunking.",
+	},
+	{
+		n: 2368,
+		date: "2026-12-28",
+		text: "Import Players opens league files of any size now, on phones too. A big one used to run the page out of memory. It also opens the real-player roster files people share, which used to crash it.",
+	},
+	{
+		n: 2367,
+		date: "2026-12-28",
+		text: "3D: defenders start out at a shooter before the pass to him is thrown, the way NBA defenders do. They used to wait until the ball was in the air. Help defenders on the far side also stand closer to the rim now.",
+	},
+	{
+		n: 2366,
+		date: "2026-12-28",
+		text: "Shared leagues: a player released and signed again while the device in charge of simming was offline for a moment could stay a free agent on that device, and the others could stop getting updates because of it. That can't happen any more, and a device that got stuck like that now catches up by itself.",
+	},
+	{
 		n: 2365,
 		date: "2026-12-28",
 		text: "Exporting and importing work for leagues of any size now, 10 GB and up included, on phones too. The page no longer runs out of memory on a big file. If a device doesn't have room for a league it says so, and an import that gets cut off never harms the leagues already there. Keep the game open on your screen until a big one is done.",

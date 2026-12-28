@@ -1,4 +1,4 @@
-import { afterEach, assert, beforeEach, describe, test } from "vitest";
+import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 import { resetCache, resetG } from "../../../test/helpers.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { g } from "../../util/index.ts";
@@ -11,6 +11,7 @@ import {
 	resetSingleGameSims,
 	setAfterActionHook,
 } from "./afterActionHook.ts";
+import { landBetweenEdits } from "./editTurns.ts";
 import { setSyncEngine } from "./engineHolder.ts";
 import {
 	beginLiveSimNotificationHold,
@@ -115,10 +116,10 @@ describe("afterAction silent publishing", () => {
 				_changeset: any,
 				_label: string,
 				_notifications: any,
-				onQueued: () => void,
+				turn: { onQueued: () => void },
 			) => {
 				waits.push(idb.cache.savesWait);
-				onQueued();
+				turn.onQueued();
 				waits.push(idb.cache.savesWait);
 				return "queued" as const;
 			},
@@ -133,6 +134,81 @@ describe("afterAction silent publishing", () => {
 		} finally {
 			changeTracker.setCanary(false);
 		}
+	});
+
+	// A day simmed while the line was bad: what takes long before it is queued
+	// doesn't let a league mate's version in under it unseen.
+	test("no version lands on what is taken from the tracker and not queued yet", async () => {
+		const { engine } = makeEngine();
+		const log: string[] = [];
+		setSyncEngine({
+			...engine,
+			onLocalChangeset: async (
+				_changeset: any,
+				_label: string,
+				_notifications: any,
+				turn: { onQueued: () => void },
+			) => {
+				await new Promise((resolve) => setTimeout(resolve, 40_000));
+				log.push("queued");
+				turn.onQueued();
+				return "queued" as const;
+			},
+		} as any);
+		await seedOneGame();
+		vi.useFakeTimers();
+		try {
+			const sim = afterAction("playMenu", "sim");
+			await vi.advanceTimersByTimeAsync(1000);
+			const landing = landBetweenEdits(async () => {
+				log.push("landed");
+			});
+			await vi.advanceTimersByTimeAsync(50_000);
+			await Promise.all([sim, landing]);
+			assert.deepStrictEqual(log, ["queued", "landed"]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	test("what couldn't be queued goes up next time as it would have", async () => {
+		const { engine } = makeEngine();
+		const captured: any[] = [];
+		let full = true;
+		setSyncEngine({
+			...engine,
+			onLocalChangeset: async (changeset: any) => {
+				captured.push(structuredClone(changeset));
+				if (full) {
+					throw new Error("QuotaExceededError");
+				}
+				return "confirmed" as const;
+			},
+		} as any);
+		await seedOneGame();
+		const write = async (pop: number) => {
+			const t = (await idb.cache.teams.get(1))!;
+			t.pop = pop;
+			await idb.cache.teams.put(t);
+		};
+		changeTracker.beginSim();
+		await write(5);
+		changeTracker.endSim();
+		assert.isFalse(await afterAction("playMenu", "sim"));
+		full = false;
+		await changeTracker.runCaptured(() => write(6));
+		assert.isTrue(await afterAction("playMenu", "sim"));
+		const [failed, retried] = captured;
+		assert.isNull(retried.before["games:0"]);
+		assert.deepStrictEqual(retried.before, failed.before);
+		assert.sameMembers(
+			retried.changes.map(({ store, id }: any) => `${store}:${id}`),
+			failed.changes.map(({ store, id }: any) => `${store}:${id}`),
+		);
+		assert.strictEqual(
+			retried.changes.find(({ store }: any) => store === "teams").value.pop,
+			6,
+		);
 	});
 
 	test("a long sim that goes up in parts tells its news once, when it is over", async () => {

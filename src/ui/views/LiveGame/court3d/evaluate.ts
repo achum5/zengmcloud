@@ -408,7 +408,7 @@ import { type Game, moverAhead, selfAt, shareOf } from "./mover/men.ts";
 import {
 	type Film,
 	BLOCK,
-	DUNK,
+	dunkFor,
 	finishFor,
 	MADE,
 	madeFor,
@@ -3431,16 +3431,25 @@ const filmedKeys = (
 			const pace =
 				Math.hypot(then.x - was.x, then.y - was.y) / (FINISH_PACE_MS / 1000);
 			const draw = hash01(tr.pid + 0.25, act.t0 / 1000);
-			film = MADE.has(act.anim)
-				? madeFor(anim, span, pace, hash01(tr.pid, 23.7), draw)
-				: finishFor(
+			const who = hash01(tr.pid, 23.7);
+			film = dunk
+				? dunkFor(
 						anim,
 						span,
 						pace,
+						who,
 						draw,
-						dunk ? DUNK : act.anim === "chaseDown" ? BLOCK : undefined,
-						dunk ? dunkKeysOf(anim, act.oneFoot, hungOn(act)) : undefined,
-					);
+						dunkKeysOf(anim, act.oneFoot, hungOn(act)),
+					)
+				: MADE.has(act.anim)
+					? madeFor(anim, span, pace, who, draw)
+					: finishFor(
+							anim,
+							span,
+							pace,
+							draw,
+							act.anim === "chaseDown" ? BLOCK : undefined,
+						);
 		}
 	}
 	filmed.set(act, { v, film });

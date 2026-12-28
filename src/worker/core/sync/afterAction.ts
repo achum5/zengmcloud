@@ -11,7 +11,7 @@ import {
 	isSingleGameSimActive,
 	type AfterActionOptions,
 } from "./afterActionHook.ts";
-import { beginEdit } from "./editTurns.ts";
+import { beginQueueing } from "./editTurns.ts";
 import {
 	isSingleGameSimLabel,
 	isTimelineAdvanceLabel,
@@ -117,9 +117,9 @@ export const afterAction = async (
 	const label = `${type}.${name}`;
 	let changeset: Awaited<ReturnType<typeof captureChangeset>> | undefined;
 	let published = false;
-	// What is taken from the tracker here is nowhere until it is queued.
-	const turn = await beginEdit();
-	turn.done();
+	// What is taken from the tracker here is nowhere until it is queued: nothing
+	// in between waits for the connection.
+	const turn = await beginQueueing();
 	changeTracker.beginQueue();
 	let queued = false;
 	const onQueued = () => {
@@ -308,7 +308,7 @@ export const afterAction = async (
 					changeset,
 					publishLabel,
 					notifications,
-					onQueued,
+					{ onQueued, takeBack: turn.takeBack },
 				);
 				published = true;
 				onQueued();
@@ -392,17 +392,8 @@ export const afterAction = async (
 		// the caller may tell the user it will upload automatically.
 		return outcome === "confirmed";
 	} catch (error) {
-		if (changeset && !published) {
-			changeTracker.restore(
-				changeset.changes.map((change) => ({
-					store: change.store,
-					id: change.id,
-					type: change.type,
-					// Preserve the delete-time identity snapshot so a retried delete of
-					// a logically-keyed row still resolves by identity, not raw rid.
-					value: change.type === "delete" ? change.value : undefined,
-				})),
-			);
+		if (changeset && !published && !queued) {
+			changeTracker.restore();
 			syncDebugLog("afterAction:publish-failed-restored-for-retry", {
 				label,
 				records: changeset.changes.length,
@@ -417,11 +408,14 @@ export const afterAction = async (
 			return false;
 		}
 
-		try {
-			if (changeTracker.size() > 0) {
-				return false;
-			}
-		} catch {}
+		if (changeTracker.size() > 0) {
+			syncDebugLog("afterAction:capture-failed", {
+				label,
+				error: String(error),
+			});
+			scheduleRetry(type, name);
+			return false;
+		}
 
 		// Sync/logging must never affect gameplay.
 		return true;

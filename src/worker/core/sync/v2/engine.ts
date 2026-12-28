@@ -77,7 +77,8 @@ import {
 	type TurnedDown,
 	turnedDownText,
 } from "./moves.ts";
-import { landBetweenEdits } from "../editTurns.ts";
+import { landBetweenEdits, type QueueTurn } from "../editTurns.ts";
+import { PatchMismatchError } from "../fieldPaths.ts";
 import { catchUpPlan, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { CATCH_UP_BEATS_KEPT, versionBeat } from "./catchUpBeats.ts";
 import { REWIND_ACTION } from "../../../../common/leagueServer.ts";
@@ -202,6 +203,13 @@ const INLINE_DELTA_LIMIT = 150_000;
 // The head probe runs every 5s health tick; its read must resolve or fail
 // well within one tick so probes never pile up behind a hung one.
 const HEAD_PROBE_TIMEOUT_MS = 4_000;
+// How long nothing may be heard of where the room is before the cloud is
+// asked: a listener can go quiet without a word, and a quiet room looks just
+// the same. (A read each time, for as long as the league is open on a device:
+// 120 an hour at most.)
+const HEAD_ASK_MS = 30_000;
+// Asked for sooner (the app is back in front), it isn't asked again this soon.
+const HEAD_FRESH_MS = 2_000;
 
 // How long a successful readiness probe counts for. Long enough that a burst
 // of edits does not pay for a round trip each, short enough that a connection
@@ -258,6 +266,11 @@ const NETWORK_CYCLE_SETTLE_MS = 2_000;
 // stuck in the same line, and every caller awaiting it (the probe, a catch-up
 // pass) was stuck with it.
 const NETWORK_REMEDY_TIMEOUT_MS = 8_000;
+
+// See readMemberSchools.
+const MEMBERS_WAIT_MS = 2_000;
+
+type QueueTurnHere = Pick<QueueTurn, "takeBack"> & { onQueued: () => void };
 
 const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
 	new Promise((resolve, reject) => {
@@ -394,6 +407,7 @@ export class SyncEngineV2 {
 	// the room is mid-sim. Nothing is wrong; the caller uses it to say so rather
 	// than reporting a connection problem.
 	private heldForSim = false;
+	private saidHeld: string | undefined;
 	// This device stamped the room busy and has not cleared it yet; and a
 	// count of marks and clears, so a retried clear knows it is stale.
 	private busyMarked = false;
@@ -422,6 +436,10 @@ export class SyncEngineV2 {
 	// contains a mutation the chain will never carry, so the next catch-up must
 	// rebuild from the checkpoint instead of trusting the delta walk alone.
 	private mustRecoverFromCheckpoint = false;
+	// See mendMisfit: the version the room's last ones were last laid again
+	// for, and the one up to which they are laid as far as they fit.
+	private walkedBackFor = -Infinity;
+	private whatFitsThrough: number | undefined;
 	// Dropping a turned-down step and reading the league back (stepHold.ts).
 	private revertingStep = false;
 	// What earlier starts of the game left queued has been dealt with
@@ -540,6 +558,11 @@ export class SyncEngineV2 {
 	// dead listener produce the same stale `at`, and telling those two apart is
 	// the entire point of the field on the debug capture.
 	private lastStateDeliveryAt = 0;
+	// When where the room is was last known for sure: its listener heard, the
+	// cloud asked, or a version put there or turned down.
+	private headKnownAt = 0;
+	// Times in a row the cloud was past what the listener had said.
+	private listenerMisses = 0;
 
 	// The last few versions this device applied or published, for the sync
 	// page's activity list and the debug capture. v2 has no readable log to
@@ -748,6 +771,7 @@ export class SyncEngineV2 {
 			(state) => {
 				this.stateListenerHealthy = true;
 				this.lastStateDeliveryAt = Date.now();
+				this.headKnownAt = Date.now();
 				this.roomState = state;
 				if (state.version > this.roomVersion) {
 					this.roomVersion = state.version;
@@ -782,20 +806,30 @@ export class SyncEngineV2 {
 		this.stateListenerHealthy = true;
 	}
 
-	// Ask the SERVER where the room's head is, and catch up if it is past us.
-	// Runs from the 5s health tick. This is what bounds staleness when the live
+	// The cloud's own answer to where the room is.
+	private async askHead(timeoutMs: number): Promise<V2StateDoc | undefined> {
+		const state = await withTimeout(
+			this.transport.fetchRoomV2State!(),
+			timeoutMs,
+		);
+		this.headKnownAt = Date.now();
+		return state;
+	}
+
+	// Is the room past us? Runs from the 5s health tick, and when the app is
+	// back in front (`woke`). This is what bounds staleness when the live
 	// listener is dead without knowing it (iOS killing the stream in the
-	// background, a quietly-terminated onSnapshot): the pointer is one tiny
-	// document, so polling it is nearly free, and it turns "stale until the 30s
-	// timer" into "stale for at most one tick".
+	// background, a quietly-terminated onSnapshot).
 	//
-	// The probe is deliberately strict: server answer or failure, never the
-	// cache (a cached answer is the listener's own stale view - it would
-	// "confirm" exactly the staleness the probe exists to catch). Two failures
-	// in a row mean the SDK's backend channel is wedged - listeners quiet,
-	// server reads hanging, Safari's specialty - and the cure is cycling the
-	// connection and rebuilding the listener on the fresh channel.
-	async probeHead(): Promise<void> {
+	// With nothing heard for HEAD_ASK_MS, or just back, the cloud is asked. The
+	// other ticks go by the listener's view, which costs no read and still
+	// fails when the client knows it is offline - but it is the listener's own,
+	// and would "confirm" exactly the staleness the asking is there to catch.
+	// Two failures in a row mean the SDK's backend channel is wedged -
+	// listeners quiet, server reads hanging, Safari's specialty - and the cure
+	// is cycling the connection and rebuilding the listener on the fresh
+	// channel.
+	async probeHead(woke = false): Promise<void> {
 		// Skipping during a catch-up walk is free: the walk reads this same
 		// state doc every round (with its own timeout + failure streak), so a
 		// probe on top would be a second copy of the read it exists to bound.
@@ -809,30 +843,50 @@ export class SyncEngineV2 {
 			return;
 		}
 		this.probing = true;
+		const ask =
+			Date.now() - this.headKnownAt >= (woke ? HEAD_FRESH_MS : HEAD_ASK_MS);
 		try {
-			const state = await withTimeout(
-				this.transport.fetchRoomV2State(),
-				HEAD_PROBE_TIMEOUT_MS,
-			);
+			const state = ask
+				? await this.askHead(HEAD_PROBE_TIMEOUT_MS)
+				: await withTimeout(
+						this.transport.fetchRoomV2State({ listened: true }),
+						HEAD_PROBE_TIMEOUT_MS,
+					);
 			this.probeFailureStreak = 0;
-			this.wedgeRemedyCount = 0;
 			if (!state) {
 				return;
 			}
-			if (state.version > this.roomVersion) {
-				// The listener should have delivered this version. If it has existed
-				// for a while (age, not just a race with a fresh commit), the
-				// listener has stopped delivering - rebuild it.
-				if (Date.now() - state.at > 10_000) {
-					syncDebugLog("v2:listener-missed", {
-						listenerVersion: this.roomVersion,
-						serverVersion: state.version,
-					});
-					this.subscribeState();
-				}
-				this.roomVersion = state.version;
+			// The listener should have delivered this version. If it has existed
+			// for a while (age, not just a race with a fresh commit), the
+			// listener has stopped delivering - rebuild it, and the connection
+			// under it if that wasn't enough.
+			const missed =
+				state.version > this.roomVersion && Date.now() - state.at > 10_000;
+			if (missed) {
+				this.listenerMisses += 1;
+				syncDebugLog("v2:listener-missed", {
+					listenerVersion: this.roomVersion,
+					serverVersion: state.version,
+					times: this.listenerMisses,
+				});
+				this.subscribeState();
+			} else if (ask) {
+				this.listenerMisses = 0;
 			}
-			this.roomState = state;
+			if (this.listenerMisses < 2) {
+				this.wedgeRemedyCount = 0;
+			}
+			// (Not one from before what is known since.)
+			if (state.version >= this.roomVersion) {
+				this.roomVersion = state.version;
+				this.roomState = state;
+			}
+			if (missed && this.listenerMisses >= 2) {
+				this.probeFailureStreak = this.listenerMisses;
+				if (await this.maybeCycleNetwork("probe")) {
+					return;
+				}
+			}
 			if (state.version > this.appliedMirror) {
 				void this.catchUp(state);
 			}
@@ -1448,8 +1502,19 @@ export class SyncEngineV2 {
 
 	// The other members' schools (coached or followed), for their schools'
 	// game pushes. This device's own is left out: it never gets its own pushes.
+	//
+	// Asked for between a sim and its place in the queue (afterAction), so a bad
+	// connection is not waited for: then it's what they were when last read.
 	async readMemberSchools(): Promise<MemberSchool[]> {
-		const members = (await this.transport.readMembers?.()) ?? [];
+		const reading = this.transport.readMembers?.().then((members) => {
+			this.membersRead = members;
+		});
+		try {
+			await withTimeout(Promise.resolve(reading), MEMBERS_WAIT_MS);
+		} catch (error) {
+			syncDebugLog("v2:members-unread", { error: String(error) });
+		}
+		const members = this.membersRead;
 		const out: MemberSchool[] = [];
 		for (const { uid, tid, sid } of members) {
 			if (
@@ -1462,6 +1527,10 @@ export class SyncEngineV2 {
 		}
 		return out;
 	}
+
+	private membersRead: Awaited<
+		ReturnType<NonNullable<SyncTransport["readMembers"]>>
+	> = [];
 
 	// The teams with a device in the middle of a live game, whose pushes wait
 	// for the end of it.
@@ -1935,6 +2004,41 @@ export class SyncEngineV2 {
 		};
 	}
 
+	// THIS DEVICE'S COPY ISN'T THE ROOM'S, and a version says so: what it changed
+	// in a record doesn't line up with the record here. Waiting doesn't help, the
+	// version stays what it is. A device used to stop at it for good, whatever the
+	// league went on to play, until its GM pressed Force full resync (12-28, a
+	// test league: one player signed twice, and two phones never got another day).
+	//
+	// So first what that button does: the room's last versions laid again, which
+	// brings back whatever this database missed of them. If the version still
+	// doesn't line up, or this device has changes waiting that were made on its
+	// copy as it is, the version is laid as far as it fits: a few fields of one
+	// record may then not be the room's, and the league goes on.
+	private async mendMisfit(version: number, error: unknown): Promise<void> {
+		const applied = await readAppliedVersion();
+		const walkBack =
+			version - this.walkedBackFor >= RECENT_REPLAY_VERSIONS &&
+			this.takenUnsaved === 0 &&
+			!changeTracker.unqueued() &&
+			(await readReplayThrough()) === undefined &&
+			(await this.pendingUploadCount()) === 0;
+		syncDebugLog("v2:misfit", {
+			version,
+			applied,
+			walkBack,
+			error: String(error),
+		});
+		if (walkBack) {
+			this.walkedBackFor = version;
+			const from = Math.max(0, applied - RECENT_REPLAY_VERSIONS);
+			await this.writeMarker(from, applied);
+			this.appliedMirror = from;
+		} else {
+			this.whatFitsThrough = version;
+		}
+	}
+
 	// ---- Catch-up: the ONE recovery path ------------------------------------
 
 	catchUp(hintState?: V2StateDoc): Promise<boolean> {
@@ -2173,6 +2277,7 @@ export class SyncEngineV2 {
 		// logging an anonymous {} - "delta@61 timed out" is diagnosable from a
 		// field capture, "error: {}" is not.
 		let step = "state";
+		let laying: number | undefined;
 		// Set once two reads in a row never came down the channel and the
 		// network brought both quickly around it: the rest of this pass reads
 		// around the channel too, and the channel is cycled once the walk is
@@ -2192,15 +2297,19 @@ export class SyncEngineV2 {
 				}
 				step = "state";
 				// Round 0 can run on the state the live listener just delivered -
-				// fresher than any cache and immune to a wedged read path. Later
-				// rounds re-read (the room may have moved while we walked).
+				// fresher than any cache and immune to a wedged read path. With
+				// none, the cloud is asked: a sim goes ahead on the strength of
+				// this (catchUpWait.ts). Later rounds look at what the listener has
+				// heard since (the room may have moved while we walked).
 				const state =
 					round === 0 && hintState && hintState.version >= this.roomVersion
 						? hintState
-						: await withTimeout(
-								this.transport.fetchRoomV2State(),
-								CATCHUP_READ_TIMEOUT_MS,
-							);
+						: round === 0
+							? await this.askHead(CATCHUP_READ_TIMEOUT_MS)
+							: await withTimeout(
+									this.transport.fetchRoomV2State({ listened: true }),
+									CATCHUP_READ_TIMEOUT_MS,
+								);
 				if (!state) {
 					return false;
 				}
@@ -2259,10 +2368,7 @@ export class SyncEngineV2 {
 						const payload = deserializeChangeset(
 							await decompressSerialized(serialized),
 						);
-						await applyCheckpointV2(payload, state.checkpointVersion);
-						this.appliedMirror = state.checkpointVersion;
-						this.checkpointRestores += 1;
-						await this.reapplyPendingAfterRestore();
+						await this.restoreCheckpoint(payload, state.checkpointVersion);
 						this.mustRecoverFromCheckpoint = false;
 						syncDebugLog("v2:recovered-from-checkpoint", {
 							checkpointVersion: state.checkpointVersion,
@@ -2325,10 +2431,7 @@ export class SyncEngineV2 {
 					);
 					// Validated inside (and refused with the local league untouched
 					// if the payload is not a playable league).
-					await applyCheckpointV2(payload, plan.checkpointVersion);
-					this.appliedMirror = plan.checkpointVersion;
-					this.checkpointRestores += 1;
-					await this.reapplyPendingAfterRestore();
+					await this.restoreCheckpoint(payload, plan.checkpointVersion);
 					await this.afterRemoteApply("checkpoint");
 					continue;
 				}
@@ -2487,12 +2590,15 @@ export class SyncEngineV2 {
 				let runVersions: RunVersion[] = [];
 				const openRunHere = async () => {
 					runQueued = this.queued;
-					return openRun({
-						entries: await this.pendingEntries(),
-						save: (entry) => this.updatePending(entry),
-						takeBack: (entry, version) => this.takeBackMove(entry, version),
-						takenBack: (move) => this.moveTakenBack(move),
-					});
+					return openRun(
+						{
+							entries: await this.pendingEntries(),
+							save: (entry) => this.updatePending(entry),
+							takeBack: (entry, version) => this.takeBackMove(entry, version),
+							takenBack: (move) => this.moveTakenBack(move),
+						},
+						this.whatFitsThrough,
+					);
 				};
 				const commitStaged = async () => {
 					let open = run;
@@ -2584,6 +2690,7 @@ export class SyncEngineV2 {
 				try {
 					for (const [i, version] of plan.versions.entries()) {
 						step = `delta@${version}`;
+						laying = version;
 						// Not here yet: what the run holds is written before waiting.
 						if (!landed.has(version)) {
 							await commitStaged();
@@ -2795,6 +2902,14 @@ export class SyncEngineV2 {
 				this.clearCatchUpProgress();
 				void toUI("syncNeedsNewerApp", []).catch(() => {});
 				return false;
+			}
+			if (
+				error instanceof PatchMismatchError &&
+				laying !== undefined &&
+				laying > (this.whatFitsThrough ?? 0)
+			) {
+				await this.mendMisfit(laying, error);
+				return await this.doCatchUp();
 			}
 			syncDebugLog("v2:catchup-failed", { error: String(error), step });
 			// A TIMED-OUT read is the wedge signature (the pointer push worked, the
@@ -3166,7 +3281,8 @@ export class SyncEngineV2 {
 	// Same contract afterAction already speaks: durably queue, then drain.
 	// Notifications ride with the entry and fire only on a confirmed commit.
 	//
-	// `onQueued` once it is in the queue: what is left is its way to the room.
+	// `turn` is afterAction's (editTurns.ts), told once the changes are in the
+	// queue, or taken back: what is left is their way to the room.
 	// `turnedDown`: a move of players the room had gone to somebody else
 	// first. It is off this device again, and this is why (v2/moves.ts).
 	async onLocalChangeset(
@@ -3178,13 +3294,13 @@ export class SyncEngineV2 {
 		captured: CapturedChangeset,
 		action: string,
 		notifications?: SyncNotification[],
-		onQueued?: () => void,
+		turn?: QueueTurnHere,
 	): Promise<"confirmed" | "queued" | { turnedDown: string }>;
 	async onLocalChangeset(
 		{ changes, before, undo, lost }: CapturedChangeset,
 		action: string,
 		notifications?: SyncNotification[],
-		onQueued?: () => void,
+		turn?: QueueTurnHere,
 	): Promise<"confirmed" | "queued" | { turnedDown: string }> {
 		if (changes.length === 0 || (await this.leftToServer())) {
 			return "confirmed";
@@ -3197,6 +3313,7 @@ export class SyncEngineV2 {
 					{ before, undo },
 					lost,
 					action,
+					turn,
 				),
 			};
 		}
@@ -3244,7 +3361,7 @@ export class SyncEngineV2 {
 			}
 		}
 		this.queued += 1;
-		onQueued?.();
+		turn?.onQueued();
 		void this.reportPending();
 		try {
 			const drained = await this.drainOutbox();
@@ -3329,6 +3446,7 @@ export class SyncEngineV2 {
 		}: { before: Record<string, unknown> } & Pick<ChangesetEntry, "undo">,
 		lost: string,
 		action: string,
+		turn: QueueTurnHere | undefined,
 	): Promise<string> {
 		const rows = changes.map((change): SyncChange => {
 			const { store, id } = change;
@@ -3337,9 +3455,14 @@ export class SyncEngineV2 {
 				? { store, id, type: "put", value: row }
 				: { store, id, type: "delete" };
 		});
-		await landBetweenEdits(() => reapplyOwnChangesLocally(rows));
+		await (turn?.takeBack ?? landBetweenEdits)(async () => {
+			await reapplyOwnChangesLocally(rows);
+			this.simTakenBack({ undo, action, changeset: { changes } });
+		});
+		// (Before the screen is told: what it then loads may have its own turn to
+		// take.)
+		turn?.onQueued();
 		syncDebugLog("v2:move-taken-back", { lost, action, queued: false });
-		this.simTakenBack({ undo, action, changeset: { changes } });
 		await this.afterRemoteApply({ changes: rows });
 		const now = before[lost] as Record<string, any> | null;
 		return turnedDownText(
@@ -3678,15 +3801,21 @@ export class SyncEngineV2 {
 		) {
 			const pendingCount = await this.pendingUploadCount();
 			if (pendingCount > 0) {
-				this.heldForSim = true;
 				// Who holds it, and for how much longer if nobody clears it: an
 				// overlong hold reads as a lease that ran out rather than a
-				// clear.
-				syncDebugLog("v2:publish-held-for-sim", {
-					pending: pendingCount,
-					holder: this.authority?.holderName,
-					busyForMs: Math.round((this.authority?.busyUntil ?? 0) - Date.now()),
-				});
+				// clear. (Said once for a hold, not at every kick: the log keeps
+				// only so many lines.)
+				const { holderName: holder, busyUntil = 0 } = this.authority ?? {};
+				const hold = `${holder} ${busyUntil} ${pendingCount}`;
+				if (!this.heldForSim || this.saidHeld !== hold) {
+					this.saidHeld = hold;
+					syncDebugLog("v2:publish-held-for-sim", {
+						pending: pendingCount,
+						holder,
+						busyForMs: Math.round(busyUntil - Date.now()),
+					});
+				}
+				this.heldForSim = true;
 			}
 			return false;
 		}
@@ -3697,7 +3826,7 @@ export class SyncEngineV2 {
 			if (!this.earlierRunsSettled) {
 				this.earlierRunsSettled = true;
 				try {
-					await this.settleEarlierRuns();
+					await landBetweenEdits(() => this.settleEarlierRuns());
 				} catch (error) {
 					this.earlierRunsSettled = false;
 					throw error;
@@ -3868,15 +3997,12 @@ export class SyncEngineV2 {
 			// server read, which can lag this device's own just-committed
 			// version by a beat and made a burst of edits fight itself with
 			// CAS conflicts on every entry. The mirror being stale-low is
-			// harmless: the publishing transaction refuses a moved head, so the
-			// worst case is one retry - which DOES re-read the server, as does a
-			// device that has never seen the state doc at all.
+			// harmless: the publishing transaction refuses a moved head and says
+			// where it is, so the worst case is one retry. (A device that has
+			// never seen the state doc at all asks.)
 			if (reread) {
 				reread = false;
-				const state = await withTimeout(
-					this.transport.fetchRoomV2State(),
-					this.publishTimeoutMs,
-				);
+				const state = await this.askHead(this.publishTimeoutMs);
 				if (!state) {
 					return false;
 				}
@@ -3927,7 +4053,7 @@ export class SyncEngineV2 {
 				) {
 					return false;
 				}
-				const caught = await this.doCatchUpInline();
+				const caught = await this.doCatchUpInline(this.roomState);
 				if (!caught) {
 					return false;
 				}
@@ -3979,11 +4105,15 @@ export class SyncEngineV2 {
 			// trip whatever its size - and while it is on its way, the next entry
 			// is made ready to follow it.
 			const sendStartedAt = Date.now();
+			let head: V2StateDoc | undefined;
 			const sending = withTimeout(
 				this.transport.publishAndCommitV2Version(
 					commit,
 					serialized,
 					target - 1,
+					(lostTo) => {
+						head = lostTo;
+					},
 				),
 				this.publishTimeoutMs,
 			);
@@ -3991,6 +4121,7 @@ export class SyncEngineV2 {
 				this.prepareNext(nextId);
 			}
 			const won = await sending;
+			this.headKnownAt = Date.now();
 			// (For the log: how much of an upload is the making and how much the
 			// sending of it.)
 			const took = {
@@ -4007,7 +4138,13 @@ export class SyncEngineV2 {
 					action: entry.action,
 					target,
 					attempt,
+					head: head?.version,
 				});
+				const known = head !== undefined && head.version >= this.roomVersion;
+				if (known) {
+					this.roomState = head;
+					this.roomVersion = head!.version;
+				}
 				if (hold) {
 					await this.doomStepHold(hold, "lost-race");
 					return false;
@@ -4021,7 +4158,7 @@ export class SyncEngineV2 {
 				}
 				// Their version applies first, then this edit goes on top.
 				attempt += 1;
-				reread = true;
+				reread = !known;
 				continue;
 			}
 
@@ -4239,6 +4376,15 @@ export class SyncEngineV2 {
 		return false;
 	}
 
+	private restoreCheckpoint(payload: unknown, version: number): Promise<void> {
+		return landBetweenEdits(async () => {
+			await applyCheckpointV2(payload, version);
+			this.appliedMirror = version;
+			this.checkpointRestores += 1;
+			await this.reapplyPendingAfterRestore();
+		});
+	}
+
 	// A checkpoint restore just replaced the database with the room's truth,
 	// which by definition lacks everything still waiting in this device's
 	// outbox. Put it back, so the device shows what it is about to publish -
@@ -4286,10 +4432,10 @@ export class SyncEngineV2 {
 
 	// Not a single-flight re-entry (doDrain holds the drain lock; catchUp's
 	// chain would deadlock against callers awaiting the drain).
-	private async doCatchUpInline(): Promise<boolean> {
+	private async doCatchUpInline(hintState?: V2StateDoc): Promise<boolean> {
 		const wasCatchingUp = this.catchingUp;
 		try {
-			return await this.doCatchUp();
+			return await this.doCatchUp(hintState);
 		} finally {
 			this.catchingUp = wasCatchingUp;
 		}
