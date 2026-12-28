@@ -1,7 +1,7 @@
 import { arenaNone } from "./arenaNone.ts";
 import { makeCanvas, pen2d } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
-import { stillTimeline } from "./director.ts";
+import { stillTimeline } from "./timelineBits.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { Look } from "./figure.ts";
 import type { HeadDeep } from "./headGeo.ts";

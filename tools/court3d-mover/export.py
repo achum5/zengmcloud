@@ -76,6 +76,7 @@ def write(path, to):
     h = json.dumps(
         dict(
             v=1,
+            guards=True,
             D=k["D"],
             N=k["N"],
             FF=k["FF"],

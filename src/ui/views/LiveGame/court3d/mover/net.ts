@@ -28,6 +28,8 @@ type Head = {
 	// How many numbers each part of it is, and what one of each is: a byte a
 	// number, there too (mover.c) - or 0, as they are.
 	parts: [n: number, one: number][];
+	// Whether it was taught to guard the man with the ball.
+	guards?: true;
 };
 type Sums = {
 	memory: WebAssembly.Memory;
@@ -53,6 +55,7 @@ type Sums = {
 	end: (p: number, tokens: number, one: number) => void;
 };
 export type Net = {
+	guards: boolean;
 	mu: Float32Array;
 	sd: Float32Array;
 	TM: number;
@@ -119,6 +122,7 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		mu: Float32Array.from(head.mu),
 		sd: Float32Array.from(head.sd),
 		TM: head.TM,
+		guards: head.guards === true,
 		into: f32(into, TOKENS * NIN),
 		out: f32(e.outAt(), TOKENS * NOUT),
 		outWide: NOUT,

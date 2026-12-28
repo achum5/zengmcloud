@@ -65,21 +65,89 @@ let net: Net | undefined;
 export const setNet = (is: Net | undefined): void => {
 	net = is;
 	under = undefined;
+	busy = new WeakMap();
 };
 
 // WHEN HE IS FREE: from one thing of the game's to the next. (Before the ball
 // gets to him, his hands are up for it; and a moment after it is gone.)
 const CATCH_BEFORE = 550;
 const GONE_AFTER = 350;
-// (On the man with the ball - within so many feet of him - is a thing of its
-// own: not taught it yet.)
-const ON_BALL = 11;
-const CHECK_MS = 200;
 type Span = readonly [number, number];
 // All he is busy with over so much of the game at a time, in order: worked out
 // once.
 const PIECE_MS = 8000;
-const busy = new WeakMap<Track, Map<number, Span[]>>();
+// When he is on the man with the ball, within so many feet of him.
+const ON_BALL = 11;
+const CHECK_MS = 200;
+// (And in front of him: between him and the basket at his end, or no further off
+// that line than so - the cosine of it, 80 degrees. Behind him he is a man on the
+// run after another.)
+const FRONT = 0.17365;
+const fronts = (
+	game: Game,
+	me: { x: number; y: number },
+	man: { x: number; y: number },
+): boolean => {
+	const [x, y] = [me.x - man.x, me.y - man.y];
+	const d = Math.hypot(x, y);
+	if (d >= ON_BALL) {
+		return false;
+	}
+	if (game.hoopX === undefined) {
+		return true;
+	}
+	const hx = MID.x + (me.x > MID.x ? 1 : -1) * game.hoopX - man.x;
+	const hy = MID.y - man.y;
+	return x * hx + y * hy >= FRONT * d * Math.hypot(hx, hy);
+};
+const onBall = new WeakMap<Track, Map<number, Span[]>>();
+const onBallIn = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	piece: number,
+): Span[] => {
+	let kept = onBall.get(tr);
+	if (!kept) {
+		kept = new Map();
+		onBall.set(tr, kept);
+	}
+	let out = kept.get(piece);
+	if (out) {
+		return out;
+	}
+	out = [];
+	const [t0, t1] = [piece * PIECE_MS, (piece + 1) * PIECE_MS];
+	for (const [k, s] of tl.ball.entries()) {
+		const end = tl.ball[k + 1]?.t0 ?? tl.end;
+		if (s.kind !== "hold" || end < t0 || s.t0 > t1) {
+			continue;
+		}
+		const man = tl.tracks.get(s.pid);
+		for (const [i, [from, what, whom]] of (tr.aims ?? []).entries()) {
+			if (what !== "guard" || whom !== man?.pid) {
+				continue;
+			}
+			const a = Math.max(from, s.t0, t0);
+			const b = Math.min(tr.aims![i + 1]?.[0] ?? tl.end, end, t1);
+			let since: number | undefined;
+			for (let q = a; q < b; q += CHECK_MS) {
+				if (fronts(game, game.spot(tr, q), game.spot(man, q))) {
+					since ??= q;
+				} else if (since !== undefined) {
+					out.push([since, q]);
+					since = undefined;
+				}
+			}
+			if (since !== undefined) {
+				out.push([since, b]);
+			}
+		}
+	}
+	kept.set(piece, out);
+	return out;
+};
+let busy = new WeakMap<Track, Map<number, Span[]>>();
 const busyIn = (
 	game: Game,
 	tl: CourtTimeline,
@@ -131,28 +199,11 @@ const busyIn = (
 		) {
 			put(s.t0 - CATCH_BEFORE, end + GONE_AFTER);
 		}
-		// (On the ball, while he is up on him.)
-		const man = s.kind === "hold" ? tl.tracks.get(s.pid) : undefined;
-		for (const [i, [from, what, whom]] of (tr.aims ?? []).entries()) {
-			if (what !== "guard" || whom !== man?.pid) {
-				continue;
-			}
-			const a = Math.max(from, s.t0, t0);
-			const b = Math.min(tr.aims![i + 1]?.[0] ?? tl.end, end, t1);
-			let since: number | undefined;
-			for (let q = a; q < b; q += CHECK_MS) {
-				const x = game.spot(tr, q);
-				const y = game.spot(man, q);
-				if ((x.x - y.x) ** 2 + (x.y - y.y) ** 2 < ON_BALL * ON_BALL) {
-					since ??= q;
-				} else if (since !== undefined) {
-					put(since, q);
-					since = undefined;
-				}
-			}
-			if (since !== undefined) {
-				put(since, b);
-			}
+	}
+	// (On the man with the ball: a thing of its own, if the network was taught it.)
+	if (!net?.guards) {
+		for (const [a, b] of onBallIn(game, tl, tr, piece)) {
+			put(a, b);
 		}
 	}
 	kept.set(piece, out);
@@ -453,8 +504,8 @@ const between = (st: Stretch, end: 0 | 1): void => {
 // (Another man so near, hip to hip, he begins to keep to his place, and has to.)
 const NEAR_FROM = 4.5;
 const NEAR_ALL = 2.5;
-const HELD_Z = 3;
-const FLOWN_Z = 8;
+// (Where the ball is over the floor: with whoever has it. How high says nothing.)
+const BALL_Z = 3;
 const begun = (
 	game: Game,
 	tl: CourtTimeline,
@@ -477,21 +528,16 @@ const begun = (
 			if (!b) {
 				return undefined;
 			}
-			const { ball } = c.tl;
-			let k = 0;
-			while (k + 1 < ball.length && ball[k + 1]!.t0 <= t) {
-				k++;
-			}
-			return [
-				X(b.x),
-				Y(b.y),
-				(ball[k]?.kind === "hold" ? HELD_Z : FLOWN_Z) * by,
-			];
+			return [X(b.x), Y(b.y), BALL_Z * by];
 		},
 		...(hoopX === undefined
 			? {}
 			: { hoop: (side: 1 | -1) => side * hoopX * by }),
-		guards: () => game.guards?.(c.tr) ?? false,
+		guards: (t) =>
+			game.guards?.(c.tr) ??
+			onBallIn(game, c.tl, c.tr, Math.floor(t / PIECE_MS)).some(
+				([a, b]) => t >= a && t < b,
+			),
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);

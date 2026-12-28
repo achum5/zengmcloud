@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2354,
+		date: "2026-12-28",
+		text: "3D: the man guarding the ball now moves by himself too, the way he learned from film of real NBA defenders: low, bent at the hips, feet wide, sliding and backing up with the dribbler. Players sprint and backpedal better for the same reason, and their feet slide less when they run.",
+	},
+	{
+		n: 2353,
+		date: "2026-12-28",
+		text: "3D games take less of a phone's memory while they are being built, and get built a little sooner.",
+	},
+	{
 		n: 2352,
 		date: "2026-12-28",
 		text: "College: the buttons for yesterday's and today's games open the right days again. When a game from the night before hadn't been played, both opened a day early.",
