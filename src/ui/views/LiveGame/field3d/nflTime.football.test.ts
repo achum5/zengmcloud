@@ -42,6 +42,13 @@ const holder = (play: Play) => {
 	return s?.kind === "held" ? s.pid : undefined;
 };
 
+const thrownAt = (p: Play) =>
+	p.kind === "pass"
+		? p.ball.find(
+				(b) => b.kind === "fly" && b.spiral === true && b.t0 > p.snap + 700,
+			)?.t0
+		: undefined;
+
 describe("plays on the NFL's own time", () => {
 	test("only when asked for", () => {
 		assert.isTrue(plain.plays.every((p) => p.nfl === undefined));
@@ -53,7 +60,7 @@ describe("plays on the NFL's own time", () => {
 	});
 
 	test("everybody on from where he was, at a man's speed", () => {
-		fromScrimmage((play) => {
+		timed.plays.forEach((play) => {
 			for (const part of play.parts) {
 				part.legs.forEach((l, k) => {
 					const prev = part.legs[k - 1];
@@ -151,6 +158,45 @@ describe("plays on the NFL's own time", () => {
 		// (Two and a half in, their tackles 16.5 ft back - ours were 10.7.)
 		const tackles = passes.flatMap((p) => back(p, "LT", 2500));
 		assert.isAbove(median(tackles), 12);
+		// (Three in, half of their safeties 12 ft further back than they lined
+		// up - ours were 5.)
+		const deep = timed.plays
+			.filter((p) => p.kind === "pass" && p.whistle >= p.snap + 3000)
+			.flatMap((p) =>
+				p.parts
+					.filter((q) => ["FS", "SS"].includes(q.role))
+					.map((q) => [
+						Math.abs(posAt(p, q.pid, p.snap).x - p.losX),
+						Math.abs(posAt(p, q.pid, p.snap + 3000).x - p.losX),
+					]),
+			)
+			.filter(([from]) => from! > 24)
+			.map(([from, to]) => to! - from!);
+		assert.isAbove(median(deep), 7);
+	});
+
+	test("the line lets go of each other soon after the throw", () => {
+		// (Pairs within 3 ft: theirs down from 3 to 1 by 0.8 s after it. Ours
+		// still had 4.)
+		const locked = (ms: number) =>
+			timed.plays.flatMap((p) => {
+				const t = thrownAt(p);
+				if (t === undefined || p.whistle < t + 1000) {
+					return [];
+				}
+				const at = (roles: string[]) =>
+					p.parts
+						.filter((q) => roles.includes(q.role))
+						.map((q) => posAt(p, q.pid, t + ms));
+				const rush = at(["DE", "DT", "NT"]);
+				return [
+					at(["LT", "LG", "C", "RG", "RT"]).filter((b) =>
+						rush.some((q) => dist(b, q) < 3),
+					).length,
+				];
+			});
+		assert.isAtLeast(median(locked(0)), 2);
+		assert.isBelow(median(locked(1000)), median(locked(0)));
 	});
 
 	test("a run takes as long as a real one, a pass is thrown when a real one is", () => {
@@ -166,16 +212,8 @@ describe("plays on the NFL's own time", () => {
 		const thrown = (tl: FieldTimeline) =>
 			median(
 				tl.plays.flatMap((p) => {
-					const s =
-						p.kind === "pass"
-							? p.ball.find(
-									(b) =>
-										b.kind === "fly" &&
-										b.spiral === true &&
-										b.t0 > p.snap + 700,
-								)
-							: undefined;
-					return s ? [(s.t0 - p.snap) / 1000] : [];
+					const t = thrownAt(p);
+					return t === undefined ? [] : [(t - p.snap) / 1000];
 				}),
 			);
 		assert.closeTo(thrown(timed), 2.6, 0.35);
@@ -383,23 +421,29 @@ describe("brought down by a man who has hold of him", () => {
 		);
 
 	test("most tackles, for as long as the NFL's - none of it on the live field", () => {
-		// (Not on kicks yet: nobody wraps up a returner.)
-		const scrimmage = (play: { kind: string }) =>
-			play.kind === "run" || play.kind === "pass";
-		const falls = timed.plays.filter(
-			(play) =>
-				scrimmage(play) &&
-				play.parts.some((p) =>
-					p.legs.some(
-						(l) =>
-							(l.move === "tackled" || l.move === "tackledBack") &&
-							Math.abs(l.t0 - play.whistle) < 1200,
-					),
-				),
-		);
 		const all = held();
-		const wrapped = new Set(all.map((h) => h.play).filter(scrimmage));
-		assert.isAbove(wrapped.size, falls.length * 0.8);
+		const wrapped = new Set(all.map((h) => h.play));
+		// (A man brought down with a kick back the same as any.)
+		const scrimmage = (play: Play) =>
+			play.kind === "run" || play.kind === "pass";
+		for (const of of [scrimmage, (play: Play) => !scrimmage(play)]) {
+			const falls = timed.plays.filter(
+				(play) =>
+					of(play) &&
+					play.parts.some((p) =>
+						p.legs.some(
+							(l) =>
+								(l.move === "tackled" || l.move === "tackledBack") &&
+								Math.abs(l.t0 - play.whistle) < 1200,
+						),
+					),
+			);
+			assert.isAbove(falls.length, 0);
+			assert.isAbove(
+				falls.filter((play) => wrapped.has(play)).length,
+				falls.length * 0.8,
+			);
+		}
 		// (On him before the two of them go down.)
 		const secs = all.map(({ on }) => {
 			const goes = on.find((l) => l.move === "dive")!;
