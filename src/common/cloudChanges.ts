@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2436,
+		date: "2026-12-28",
+		text: "In 3D games players going up for a rebound jump as high as their jumping rating says, as they already did on shots and blocks. They all used to jump the same.",
+	},
+	{
 		n: 2435,
 		date: "2026-12-28",
 		text: "In 3D games big men with the ball take longer to stop, turn and change direction than guards do, by their height and speed ratings. Quick guards cut as sharply as before.",
