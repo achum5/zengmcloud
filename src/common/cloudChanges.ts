@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2376,
+		date: "2026-12-28",
+		text: "3D: passes go to open men the way NBA passes do. Defenders help toward the ball and leave the man it goes to next, shooters are already set up out at the arc when it comes, and teammates and defenders bunch up less.",
+	},
+	{
 		n: 2375,
 		date: "2026-12-28",
 		text: 'Shared leagues: a Ready you tapped while your connection was down could be lost for good, with the button grayed out until you reloaded and the league waiting for you. The same went for a chat message, a free agent offer or "Sim here". They now go out as soon as the connection is back.',

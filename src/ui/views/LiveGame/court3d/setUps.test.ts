@@ -84,6 +84,13 @@ test("who is to shoot a three sets up near where he will", () => {
 	};
 	expect(far(18)).toBeLessThan(far() - 1);
 	expect(far(18)).toBeLessThan(far(3));
-	expect(shootsAt(18, 2)).toBeGreaterThan(shootsAt(18, 20) + 2);
-	expect(shootsAt(18, 20)).toBeGreaterThan(shootsAt(18, 40));
+	// (From a spot on the left wing: there, 20 ft along the arc from it, by the
+	// rim.)
+	const wing = { man: 1, depth: 24, across: 8, clock: 18 };
+	const there = shootsAt(wing, { depth: 25, across: 9 });
+	const top = shootsAt(wing, { depth: 30, across: 26 });
+	const rim = shootsAt(wing, { depth: 10, across: 23 });
+	expect(there).toBeGreaterThan(top + 1);
+	// As far off it as the man at the top, he is the less the shooter in there.
+	expect(top).toBeGreaterThan(rim + 1);
 });

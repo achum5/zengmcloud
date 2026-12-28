@@ -8,6 +8,7 @@ import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
 import {
 	helpsOff,
+	type LeftFor,
 	lateBy,
 	ORDINARY,
 	ownLate,
@@ -109,17 +110,27 @@ describe("what a defender sees, and when", () => {
 		expect(readsOf({ kind: "rim" }, true, 90, 6, 7, ten, draw)).toEqual([]);
 	});
 
-	test("off a man who is to shoot a three he helps: the weaker, and off the poorer shooter, the farther", () => {
+	test("off the man it goes to next he helps, the most as it is thrown", () => {
+		const off = (what: LeftFor, goes: number) =>
+			helpsOff(ORDINARY, undefined, what, goes);
+		expect(off("three", 0)).toBeGreaterThan(off("out", 0));
+		expect(off("two", 0)).toBeGreaterThan(off("out", 0));
+		expect(off("out", 0)).toBeGreaterThan(off("in", 0));
+		for (const what of ["three", "two", "out", "in"] as const) {
+			expect(off(what, 5)).toBeGreaterThan(off(what, 20));
+			expect(off(what, 90)).toBe(off(what, 30));
+		}
+	});
+
+	test("off a man who is to shoot a three, the weaker, and off the poorer shooter, the farther", () => {
 		const weak = { on: 0, off: -1, goes: 0 };
 		const strong = { on: 0, off: 1, goes: 0 };
-		expect(helpsOff(ORDINARY, undefined, 20)).toBeGreaterThan(1);
-		expect(helpsOff(weak, 58, 20)).toBeGreaterThan(helpsOff(strong, 58, 20));
-		expect(helpsOff(ORDINARY, 40, 20)).toBeGreaterThan(
-			helpsOff(ORDINARY, 75, 20),
+		expect(helpsOff(weak, 58, "three", 5)).toBeGreaterThan(
+			helpsOff(strong, 58, "three", 5),
 		);
-		// (Come to by degrees, long before the shot.)
-		expect(helpsOff(weak, 58, 80)).toBe(0);
-		expect(helpsOff(weak, 58, 50)).toBeLessThan(helpsOff(weak, 58, 30));
+		expect(helpsOff(ORDINARY, 40, "three", 5)).toBeGreaterThan(
+			helpsOff(ORDINARY, 75, "three", 5),
+		);
 	});
 
 	test("played: on a layup that goes in his man is farther off him than on a miss", () => {
