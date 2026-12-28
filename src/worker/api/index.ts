@@ -6,6 +6,7 @@ import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
 import { clockGamesWritten, liveClockGame } from "../util/clockGames.ts";
 import { replayBuilding, replayTeamBugs } from "../util/replayRealLooks.ts";
 import { coarseRules, collegeLine } from "../util/proCollege.ts";
+import { knownFor } from "../util/knownFor.ts";
 import { lookBefore } from "../util/looksBefore.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import { playThroughCalendar } from "../core/game/classicDays.ts";
@@ -2738,7 +2739,7 @@ const getBornLoc = async (pid: number) => {
 // baking face data into its rows. Each item is (pid, season): season is used to
 // pick the team the player was actually on THAT year (teams change colors /
 // relocate over time, and a player changes teams), falling back to their current
-// team, then their last real team (for retirees). Keyed by "pid:season" so the
+// team, then the one a retired player is known for. Keyed by "pid:season" so the
 // same player can be cached differently per season; the UI caches per league.
 // Every trading card a player has, one per season he played (see
 // util/tradingCards.ts).
@@ -2883,7 +2884,7 @@ const getPlayerFaces = async (
 		const season = exhibition ? p.ratings.at(-1)?.season : seasonAsked;
 
 		// Which team's uniform to draw: the team the player was on that season, else
-		// their current team, else (retired) their last real team. The jersey
+		// their current team, else (retired) the one they are known for. The jersey
 		// NUMBER is season-accurate off the stats row where possible (a player can
 		// change numbers), falling back to his current number.
 		let jerseyTid: number | undefined;
@@ -2904,7 +2905,13 @@ const getPlayerFaces = async (
 				jerseyTid = p.tid;
 				jerseySeason = currentSeason;
 			} else {
-				const row = p.stats.filter((ps) => ps.tid >= 0).at(-1);
+				// (Retired: the team he is known for. Between teams: his last.)
+				const known = p.tid === PLAYER.RETIRED ? knownFor(p) : undefined;
+				const row = p.stats.findLast((ps) =>
+					known
+						? ps.tid === known.tid && ps.season === known.season
+						: ps.tid >= 0,
+				);
 				if (row) {
 					jerseyTid = row.tid;
 					jerseySeason = row.season;

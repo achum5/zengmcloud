@@ -1,6 +1,7 @@
 import type { RouteParams } from "../../ui/router/types.ts";
 import { defineView } from "../util/defineView.ts";
 import { g } from "../util/index.ts";
+import { knownForLine } from "../util/knownFor.ts";
 import {
 	firstPantheonSeason,
 	loadPantheon,
@@ -10,23 +11,9 @@ import {
 	type PantheonRow,
 } from "../util/pantheon.ts";
 
-// The season he is drawn in: his best for the team he did the most for (his
-// Hall of Fame team).
-const faceSeason = (row: PantheonRow) => {
-	const lines = row.career.regular;
-	const teams = new Map<number, number>();
-	for (const { tid, value } of lines) {
-		teams.set(tid, (teams.get(tid) ?? 0) + value);
-	}
-	let best: (typeof lines)[number] | undefined;
-	for (const line of lines) {
-		const more = best ? teams.get(line.tid)! - teams.get(best.tid)! : 1;
-		if (!best || more > 0 || (more === 0 && line.value > best.value)) {
-			best = line;
-		}
-	}
-	return (best ?? row.career.playoffs[0]!).season;
-};
+// The season he is drawn in, as everywhere he is (see knownFor.ts).
+const faceSeason = ({ career }: PantheonRow) =>
+	(knownForLine(career.regular) ?? career.playoffs[0]!).season;
 
 export default defineView({
 	id: "pantheon",

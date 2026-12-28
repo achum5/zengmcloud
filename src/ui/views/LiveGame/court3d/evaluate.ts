@@ -9326,6 +9326,12 @@ export const GRIP_MS = 110;
 // GRIP_MS his hands went a foot and more a tenth of a second, the arms'
 // sharpest jolt after a pass.)
 const GATHER_MS = 200;
+// (And picked up to go straight up with it, it has the farthest to come: off
+// the bounce at one hip, across him and up by his head. So it takes this long,
+// or this share of the time till it goes if that is less: in a fifth of a second
+// it shot across him in two or three frames, at up to 89 ft/s.)
+const UP_WITH_MS = 340;
+const UP_WITH_SHARE = 0.6;
 // (Never past when it goes, though: picked up and passed on in a tenth and
 // a half, his hands on it by then - over the time he has, no quicker than
 // GRIP_MS.)
@@ -9341,8 +9347,14 @@ const gatherMs = (tl: CourtTimeline, k: number): number => {
 			break;
 		}
 	}
-	const goes = tl.ball[j]?.t0 ?? Infinity;
-	return Math.min(GATHER_MS, Math.max(GRIP_MS, goes - first.t0));
+	const next = tl.ball[j];
+	const has = (next?.t0 ?? Infinity) - first.t0;
+	// (Straight on up with it to shoot: see UP_WITH_MS.)
+	const most =
+		next?.kind === "fly" && !("pid" in next.to)
+			? Math.min(UP_WITH_MS, Math.max(GATHER_MS, has * UP_WITH_SHARE))
+			: GATHER_MS;
+	return Math.min(most, Math.max(GRIP_MS, has));
 };
 const GRIP_FLOOR_MS = 50;
 // TAKEN INTO HIS HANDS - up off his dribble, off the floor, out of a move -

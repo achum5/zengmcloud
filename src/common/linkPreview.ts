@@ -160,7 +160,8 @@ export type LinkPreviewTeamCard = {
 export type LinkPreviewPlayerCard = {
 	kind: "player";
 	pid: number;
-	// The season his face and team are from (his latest).
+	// The season his face and team are from (his latest; retired,
+	// his best for the team he is known for).
 	season: number;
 	name: string;
 	jerseyNumber?: string;

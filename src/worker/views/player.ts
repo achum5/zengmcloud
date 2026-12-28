@@ -62,7 +62,6 @@ import { defineView, keepType } from "../util/defineView.ts";
 import { last, orderBy } from "../../common/utils.ts";
 import { formatEventText } from "../util/formatEventText.ts";
 import { upgradeFace } from "../util/face.ts";
-import { choice } from "../../common/random.ts";
 import { getTeamColors } from "../util/getTeamColors.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import { shownTradableOn, waitingToBeTraded } from "../core/game/tradableOn.ts";
@@ -78,6 +77,7 @@ import {
 import type { ContractValueBreakdown } from "../../common/contractValue.ts";
 import { getGroupPrefix } from "../core/awards/prefixes.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
+import { knownFor } from "../util/knownFor.ts";
 import { getPlayerPantheon } from "../util/pantheonPlayer.ts";
 import type { LeagueUrlParts } from "../../ui/router/types.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -632,21 +632,17 @@ export const getCommon = async (
 	let bestPos;
 	if (p.tid === PLAYER.RETIRED) {
 		const info = processPlayersHallOfFame([p])[0]!;
-		const legacyTid = info.legacyTid;
 		bestPos = info.bestPos;
 
-		// Randomly pick a season that he played on this team, and use that for colors
-		const teamJerseyNumberInfos = jerseyNumberInfos.filter(
-			(info) => info.t && info.t.tid === legacyTid,
-		);
-		if (teamJerseyNumberInfos.length > 0) {
-			const info = choice(teamJerseyNumberInfos);
-			const look = await getTeamInfoBySeason(legacyTid, info.end);
+		// In the team he is known for (his raw rows: these are per game).
+		const known = knownFor(pRaw, level);
+		if (known) {
+			const look = await getTeamInfoBySeason(known.tid, known.season);
 			if (look) {
 				teamColors = look.colors;
 				teamJersey = look.jersey;
-				teamLookSeason = info.end;
-				teamLookTid = legacyTid;
+				teamLookSeason = known.season;
+				teamLookTid = known.tid;
 			}
 		}
 	} else {
