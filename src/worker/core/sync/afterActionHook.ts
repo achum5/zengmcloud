@@ -1,3 +1,4 @@
+import { changeTracker } from "../../db/changeTracker.ts";
 import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
 
 // A dependency-free indirection so the game engine can trigger a cloud-sync
@@ -31,6 +32,7 @@ let hook: AfterActionFn | undefined;
 
 export const setAfterActionHook = (fn: AfterActionFn | undefined) => {
 	hook = fn;
+	changeTracker.setQueueSoFar(fn && queueSoFar);
 };
 
 export const runAfterActionHook = async (

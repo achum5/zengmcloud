@@ -1,6 +1,7 @@
 import { bySport } from "../../common/sportFunctions.ts";
 import getWinner from "../../common/getWinner.ts";
 import type { Game } from "../../common/types.ts";
+import { glimpse } from "../db/foldedRows.ts";
 import helpers from "./helpers.ts";
 import { confInProse, type HubNews } from "./leagueNews.ts";
 import { listOf, type Club } from "./newsStories.ts";
@@ -654,7 +655,8 @@ export const seasonTrends = ({
 			}
 			if (regular && basketball) {
 				for (const i of [0, 1] as const) {
-					const { tid, players } = game.teams[i];
+					const { tid } = game.teams[i];
+					const players = glimpse(game.teams[i], "players");
 					const result = `${winner === i ? "a win over" : "a loss to"} ${club(game.teams[1 - i]!.tid).name}`;
 					for (const p of players) {
 						if (p.min > 0) {

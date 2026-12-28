@@ -14,6 +14,7 @@ import type {
 	ServerOrder,
 } from "../../../common/leagueServer.ts";
 import type { getFirebaseApp } from "./firebaseApp.ts";
+import { NotSent } from "./serverOrders.ts";
 
 // Orders to a league's server (serverOrders.ts), as its room keeps them.
 
@@ -27,8 +28,57 @@ const DOOR = new Set(["hello", "password"]);
 const DOOR_TRIES = 3;
 const DOOR_PAUSE_MS = 2500;
 
+const pause = (ms: number) =>
+	new Promise<void>((resolve) => {
+		setTimeout(resolve, ms);
+	});
+
+const within = <T>(promise: Promise<T>, ms: number): Promise<T> => {
+	const { promise: late, reject } = Promise.withResolvers<never>();
+	const timeout = setTimeout(() => {
+		reject(new Error(`Timed out after ${ms}ms`));
+	}, ms);
+	return Promise.race([promise, late]).finally(() => {
+		clearTimeout(timeout);
+	});
+};
+
+const isDenied = (error: unknown) =>
+	(error as { code?: unknown }).code === "permission-denied";
+
+// ONE ORDER, ONCE, AND SAID TO BE SENT IF IT IS THERE.
+//
+// A line can drop with the order already in the room and only the word of it
+// lost. The room takes an order once, so sending it again is turned down - and
+// a GM told so pressed again, for a second day simmed. So whenever a try goes
+// wrong the room is asked whether it has it, and it's sent again only when it
+// surely hasn't.
+//
 // (In a transaction, which fails offline where a plain write would wait in the
-// queue and go out whenever: a sim asked for is wanted now or not.)
+// queue and go out whenever: a sim asked for is wanted now or not. Each try is
+// one: what the SDK would try again by itself, it would without looking.)
+const TRY_MS = 8000;
+const TRY_AGAIN_MS = 1000;
+const TRY_FOR_MS = 20_000;
+
+// Undefined: it can't be told.
+const isThere = async (
+	db: Firestore,
+	code: string,
+	{ place, param }: SentOrder,
+): Promise<boolean | undefined> => {
+	try {
+		const snapshot = await within(
+			getDocFromServer(orderRef(db, code, place)),
+			TRY_MS,
+		);
+		return snapshot.data()?.param === param;
+	} catch (error) {
+		// (One that isn't there is nobody's to read.)
+		return isDenied(error) ? false : undefined;
+	}
+};
+
 export const putOrder = async (
 	db: Firestore,
 	code: string,
@@ -42,31 +92,48 @@ export const putOrder = async (
 			atDoor ? { ...(param as object), id } : (param ?? null),
 		),
 	};
+	const till = Date.now() + TRY_FOR_MS;
 	for (let tries = 1; ; tries++) {
 		try {
-			await runTransaction(db, async (transaction) => {
-				transaction.set(orderRef(db, code, sent.place), {
-					tid,
-					name,
-					param: sent.param,
-					...(key === undefined ? {} : { key }),
-					...(uid === undefined ? {} : { uid }),
-					answer: null,
-					at: serverTimestamp(),
-				});
-			});
+			await within(
+				runTransaction(
+					db,
+					async (transaction) => {
+						transaction.set(orderRef(db, code, sent.place), {
+							tid,
+							name,
+							param: sent.param,
+							...(key === undefined ? {} : { key }),
+							...(uid === undefined ? {} : { uid }),
+							answer: null,
+							at: serverTimestamp(),
+						});
+					},
+					{ maxAttempts: 1 },
+				),
+				TRY_MS,
+			);
 			return sent;
 		} catch (error) {
+			let there = await isThere(db, code, sent);
+			while (there === undefined && Date.now() < till) {
+				await pause(TRY_AGAIN_MS);
+				there = await isThere(db, code, sent);
+			}
+			if (there) {
+				return sent;
+			}
+			if (there === undefined) {
+				throw new NotSent(
+					"Couldn't reach the league's server. Check your connection, and whether it was done, before you try again.",
+				);
+			}
 			if (
-				!atDoor ||
-				tries === DOOR_TRIES ||
-				(error as { code?: unknown }).code !== "permission-denied"
+				isDenied(error) ? !atDoor || tries >= DOOR_TRIES : Date.now() >= till
 			) {
 				throw error;
 			}
-			await new Promise((resolve) => {
-				setTimeout(resolve, DOOR_PAUSE_MS);
-			});
+			await pause(isDenied(error) ? DOOR_PAUSE_MS : TRY_AGAIN_MS);
 		}
 	}
 };

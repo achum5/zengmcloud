@@ -5,6 +5,7 @@ import type {
 	StarRow,
 } from "../../common/leadInCards.ts";
 import type { Game, Player } from "../../common/types.ts";
+import { glimpse } from "../db/foldedRows.ts";
 import { idb } from "../db/index.ts";
 import { helpers } from "../util/index.ts";
 import { before } from "./liveGameInfo.ts";
@@ -292,7 +293,7 @@ export const starsOf = (
 			if (isSchoolTid(t.tid) !== school) {
 				continue;
 			}
-			for (const p of t.players ?? []) {
+			for (const p of glimpse(t, "players") ?? []) {
 				if ((p.min ?? 0) > 0) {
 					let s = into.get(p.pid);
 					if (!s) {

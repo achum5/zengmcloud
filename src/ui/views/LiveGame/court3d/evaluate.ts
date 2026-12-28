@@ -13764,7 +13764,8 @@ const plainNow = (
 ): PlayerState => {
 	// (Moving by himself: see mover/men.ts.)
 	const self = bare ? 0 : selfShare(tl, pid, t);
-	const alone = self >= 1 ? byHimself(tl, pid, t) : undefined;
+	const hands = self > 0 ? handsHeld(tl, pid, t) : undefined;
+	const alone = self >= 1 && !hands ? byHimself(tl, pid, t) : undefined;
 	if (alone) {
 		const off = apartAt(tl, tl.tracks.get(pid)!, t);
 		return off ? leantOff(alone, off) : alone;
@@ -13977,7 +13978,7 @@ const plainNow = (
 	const mv = !st.shown
 		? undefined
 		: self > 0
-			? himselfOn(tl, st, t)
+			? himselfOn(tl, st, t, hands)
 			: movedAt(
 					(tl as CourtTimeline & { moves?: Moves }).moves,
 					libraryNow(),
@@ -14021,10 +14022,65 @@ const himselfOn = (
 	tl: CourtTimeline,
 	st: PlayerState,
 	t: number,
+	hands?: readonly [number, number],
 ): Moved | undefined => {
 	const me = selfAt(tl, st.pid, t, st);
-	return me && movedSelf(me.j, me.w);
+	return me && { ...movedSelf(me.j, me.w), ...(hands ? { hands } : {}) };
 };
+// WITH THE BALL he is himself all the same, but for the hand it is in: the ball goes
+// where the game has it, and that hand is on it for as long as it is in it (see
+// bounceTimes) - on his dribble only that long, his arm his own as the ball is down
+// and back - as much as each is, his right and his left. (Not his: none.)
+const HAND_OFF = 130;
+const HAND_ON = 170;
+const HAND_BOTH = 260;
+const handsHeld = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): readonly [number, number] | undefined => {
+	const i = ballIndexAt(tl, t);
+	const seg = tl.ball[i];
+	if (seg?.kind !== "hold" || seg.pid !== pid) {
+		return undefined;
+	}
+	if (seg.style === "hold") {
+		return BOTH_ON;
+	}
+	const b = bounceTimes(tl, i, t)!;
+	const { from, to } = handsOf(tl, i, seg, t);
+	const leaves = 1 - smooth01((t - b.off) / HAND_OFF);
+	const comes = smooth01(1 - (b.on - t) / HAND_ON);
+	// (Out of both: the other off it as his dribble begins, on it again before it
+	// is over.)
+	let k = i;
+	while (k > 0 && isDribble(tl.ball[k - 1], pid)) {
+		k--;
+	}
+	const held = tl.ball[k - 1];
+	const out =
+		held?.kind === "hold" && held.pid === pid
+			? 1 - smooth01((t - tl.ball[k]!.t0) / HAND_BOTH)
+			: 0;
+	const next = tl.ball.find((s, n) => n > i && !isDribble(s, pid));
+	const into =
+		next?.kind === "hold" && next.pid === pid
+			? smooth01(1 - (next.t0 - t) / HAND_BOTH)
+			: 0;
+	const on = (hand: Hand) =>
+		Math.max(out, into, from === hand ? leaves : 0, to === hand ? comes : 0);
+	return [on("R"), on("L")];
+};
+const BOTH_ON = [1, 1] as const;
+const isDribble = (s: BallSeg | undefined, pid: number): boolean =>
+	s?.kind === "hold" && s.pid === pid && s.style !== "hold";
+const handsOf = (
+	tl: CourtTimeline,
+	i: number,
+	seg: Extract<BallSeg, { kind: "hold" }>,
+	t: number,
+): { from: Hand; to: Hand } =>
+	seg.style === "cross" ? crossNow(tl, i, seg, t) : bounceNow(tl, i, t);
 const selfShare = (tl: CourtTimeline, pid: number, t: number): number =>
 	plain || staging || making ? 0 : shareOf(tl, pid, t);
 const selfNow = (
@@ -14032,7 +14088,9 @@ const selfNow = (
 	pid: number,
 	t: number,
 ): PlayerState | undefined =>
-	selfShare(tl, pid, t) >= 1 ? byHimself(tl, pid, t) : undefined;
+	selfShare(tl, pid, t) >= 1 && !handsHeld(tl, pid, t)
+		? byHimself(tl, pid, t)
+		: undefined;
 // (The men on the floor with anything to keep their hands off: not one moving
 // by himself - his arms are a real man's, never through his own body - with
 // nobody within ALONE feet of him.)
@@ -14141,7 +14199,58 @@ const GAME: Game = {
 		return b.thigh + b.shin;
 	},
 	hoopX: 41.75,
+	hands: (tl, tr, t) => {
+		const seg = tl.ball[ballIndexAt(tl, t)];
+		return seg?.kind !== "hold" || seg.pid !== tr.pid
+			? 0
+			: seg.style === "hold"
+				? 2
+				: 1;
+	},
+	marks: (tl, pid, a, b) => {
+		const out: { t: number; floor?: true }[] = [];
+		for (let i = ballIndexAt(tl, a); i < tl.ball.length; i++) {
+			const seg = tl.ball[i]!;
+			if (seg.t0 >= b) {
+				break;
+			}
+			if (seg.kind !== "hold" || seg.pid !== pid) {
+				continue;
+			}
+			const end = Math.min(tl.ball[i + 1]?.t0 ?? tl.end, b + HELD_EACH);
+			let t = Math.max(seg.t0, a);
+			while (t < end) {
+				if (seg.style === "hold") {
+					out.push({ t });
+					t += HELD_EACH;
+					continue;
+				}
+				const m = bounceTimes(tl, i, t)!;
+				const last = out.at(-1)?.t ?? -Infinity;
+				if (m.top >= seg.t0 && m.top > last) {
+					out.push({ t: m.top });
+				}
+				if (m.floor > last && m.floor < Math.min(end, m.over)) {
+					out.push({ t: m.floor, floor: true });
+				}
+				t = Math.max(t, m.next) + 0.01;
+			}
+		}
+		return out;
+	},
+	inHand: (tl, pid, t) => {
+		const st = plainNow(tl, pid, t, true);
+		const body = bodyFor(tl, pid);
+		const i = ballIndexAt(tl, t);
+		const seg = tl.ball[i]!;
+		if (seg.kind !== "hold" || seg.style === "hold") {
+			return heldBall(st, body);
+		}
+		return underHand(st, body, handsOf(tl, i, seg, t).from);
+	},
 };
+// (Held, how often it is worth it, ms.)
+const HELD_EACH = 220;
 // The men on the floor made ahead, a little at a time: over the next step of
 // the game's - or, just cut to, all there is of them then.
 export const selvesAhead = (
@@ -27068,7 +27177,20 @@ const leantPose = (q: Posed, off: readonly [number, number]): Posed => {
 	q.pitch += off[0];
 	q.roll += off[1];
 	if (q.moved) {
-		q.moved = { ...q.moved, tip: off };
+		const { was } = q.moved;
+		q.moved = {
+			...q.moved,
+			tip: off,
+			...(was
+				? {
+						was: {
+							...was,
+							pitch: was.pitch + off[0],
+							roll: was.roll + off[1],
+						},
+					}
+				: {}),
+		};
 	}
 	return q;
 };
@@ -27108,7 +27230,11 @@ export const movedOnto = (q: Posed, m: Moved, st: PlayerState): Posed => {
 			x: st.x,
 			y: st.y,
 			yaw: st.yaw,
-			arms: st.dribble !== undefined,
+			// (Himself, the ball in his hands: them on it as the game has them,
+			// all the rest of him his own.)
+			...(m.hands
+				? { was: ownPoseOf(st) }
+				: { arms: st.dribble !== undefined }),
 			...(st.arm && st.arm.w > 0
 				? {
 						arm: {
