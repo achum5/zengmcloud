@@ -102,6 +102,17 @@ const WHOLE_MOST = 2;
 // (The next on its way as the last is laid out - being looked for on this
 // device first, say: waited for this long before they are played out.)
 const TURN_WAIT_MS = 1000;
+// GIVES WAY. A phone that hardly keeps up with the picture has the builder of
+// the rest of the game to thank for much of it: a processor of its few, and its
+// memory cleared up over and over (Alex's iPhone, 2026-12-28: a game at 60
+// frames a second beside one, another at 30, the phone itself at a third of its
+// speed; over all his logs 14 pictures in a hundred lost while a game is built
+// beside them, 5 once it is). So while the picture is short of frames and there
+// is time to spare (`givesWay`), it stands still between two pieces as long as
+// the last took it, this long at the most: up, its code compiled, half as much
+// asked of the phone, and the game in twice as late at worst.
+const GIVE_MOST_MS = 3000;
+const GIVE_LOOK_MS = 100;
 type Turn = "laid" | "played";
 type Doing = Turn | "whole";
 let backAt = -Infinity;
@@ -205,6 +216,7 @@ export const makeStager = <I, T>({
 	shared,
 	moreInTurn,
 	turned,
+	givesWay,
 }: {
 	compile: (input: I) => T | Promise<T>;
 	later?: (out: T, input: I) => unknown;
@@ -236,6 +248,9 @@ export const makeStager = <I, T>({
 	// (Told as pieces laid out by one worker are given to a fresh one to play
 	// out: how many, after how long - see TURN_PER.)
 	turned?: (n: number, ms: number) => void;
+	// (Whether the next of those done in turn - to be laid out, or played out -
+	// can wait, for the picture beside it: see GIVES WAY.)
+	givesWay?: (which: Turn) => boolean;
 }): Stager<I, T> => {
 	let worker: Worker | undefined;
 	// The second of the two, if it is one: started for it, put down with it.
@@ -278,6 +293,15 @@ export const makeStager = <I, T>({
 	let turnFrom = 0;
 	// (Waiting for the next: see TURN_WAIT_MS - or waited for already.)
 	let turnWait: ReturnType<typeof setTimeout> | true | undefined;
+	// (When the last piece was begun, and till when there is to be nothing after
+	// it if there is to be a pause: see GIVES WAY.)
+	let pieceFrom = 0;
+	let giveTill = 0;
+	let giving: ReturnType<typeof setTimeout> | undefined;
+	const pieceOver = () => {
+		const now = Date.now();
+		giveTill = now + Math.min(GIVE_MOST_MS, now - pieceFrom);
+	};
 	let at: Doing | undefined;
 	let on: number | undefined;
 	let had: I | undefined;
@@ -285,6 +309,7 @@ export const makeStager = <I, T>({
 		if (on !== undefined || waiting.size === 0) {
 			return;
 		}
+		clearTimeout(giving);
 		const waited = turnWait === true;
 		clearTimeout(turnWait === true ? undefined : turnWait);
 		turnWait = undefined;
@@ -345,6 +370,19 @@ export const makeStager = <I, T>({
 			turn === "laid" && soonest <= 0 && at !== "laid" ? "whole" : turn;
 		if (
 			worker &&
+			at === doing &&
+			soonest > 0 &&
+			Date.now() < giveTill &&
+			givesWay?.(turn)
+		) {
+			giving = setTimeout(
+				nextInTurn,
+				Math.min(GIVE_LOOK_MS, giveTill - Date.now()),
+			);
+			return;
+		}
+		if (
+			worker &&
 			(at !== doing || (doing === "whole" && served >= WHOLE_MOST))
 		) {
 			hush();
@@ -368,6 +406,7 @@ export const makeStager = <I, T>({
 			turnFrom = Date.now();
 		}
 		on = next[turn].id;
+		pieceFrom = Date.now();
 		const { input, laid: piece } = waiting.get(on)!;
 		w.postMessage(
 			doing === "played"
@@ -804,6 +843,7 @@ export const makeStager = <I, T>({
 				w.laid = event.data.laid;
 				if (w.inTurn) {
 					on = undefined;
+					pieceOver();
 					served += 1;
 					nextInTurn();
 					return;
@@ -821,6 +861,7 @@ export const makeStager = <I, T>({
 			const wanted = waiting.has(id!);
 			if (cameIn(event.data) && on === id) {
 				on = undefined;
+				pieceOver();
 				nextInTurn();
 			}
 			// (On to the next, if any - or to what comes after this one.)

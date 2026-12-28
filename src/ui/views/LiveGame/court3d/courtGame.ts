@@ -24,7 +24,7 @@ import {
 	sameStaging,
 	stagedFully,
 } from "./follow.ts";
-import { type KeySegment, planKeyPlays } from "./keyPlays.ts";
+import { keyOptsOf, type KeySegment, planKeyPlays } from "./keyPlays.ts";
 import {
 	closeSoon,
 	cutTo,
@@ -780,17 +780,20 @@ export const makeCourtGame = ({
 							: tl && events && condensed
 								? planCondensed(tl, events)
 								: tl && events && keyPlays?.settings.on
-									? planKeyPlays(tl, events, keyPlays.settings, {
-											rate,
-											numPeriods,
-											gender,
-											...(gid === undefined ? {} : { gid }),
-											mine: keyPlays.mine,
-											// (Who was expected to win, by how much - see
-											// winProb.ts. No home team on a neutral floor.)
-											...(typeof spread === "number" ? { spread } : {}),
-											...(neutralSite ? { edge: 0 } : {}),
-										})
+									? planKeyPlays(
+											tl,
+											events,
+											keyPlays.settings,
+											keyOptsOf({
+												rate,
+												numPeriods,
+												gender,
+												gid,
+												mine: keyPlays.mine,
+												spread,
+												neutralSite,
+											}),
+										)
 									: undefined,
 			);
 		// (The next part of it in, to be gone on into: the plays of the game

@@ -49,14 +49,15 @@ export const syncDebugLog = (
 	// ones - who claimed each step, why a claim was refused, a step done,
 	// stalled or timed out, the free agency boards settled: a few lines a
 	// step, and a room that sat still with everyone ready was untraceable
-	// without them.
+	// without them. And the sim fence's - who was refused a game, and why.
 	if (
 		!loggingEnabled &&
 		!event.startsWith("v2:") &&
 		!event.startsWith("live:") &&
 		!event.startsWith("apply:refresh") &&
 		!event.startsWith("phaseReady:") &&
-		!event.startsWith("faBoard:")
+		!event.startsWith("faBoard:") &&
+		!event.startsWith("simDayFence:")
 	) {
 		return;
 	}
