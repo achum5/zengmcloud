@@ -150,6 +150,8 @@ export type Place = {
 	both: boolean;
 	// (How high he has to get to it, if it is up in the air: see mover.ts Reach.)
 	gets?: number;
+	// (Thrown: which way it goes, on the floor.)
+	way?: readonly [number, number];
 };
 export const oneHanded = (p: Place): boolean => !p.both;
 const ROW = 6;
@@ -162,6 +164,9 @@ const LIKE_HIGH = 0.1;
 const OVER = /^pass(Overhead|Outlet)/;
 const LOW = /^passBounce/;
 const HIGH_FROM = 0.66;
+// (It leaves his hands with his arms out after it. A reader of film has them still on
+// the way there, they are that quick: so far out over his feet that way at least.)
+const OUT_AT_LEAST = 1.7;
 export const placeOf = (
 	game: {
 		spot: (tr: Track, t: number) => { x: number; y: number };
@@ -212,12 +217,23 @@ export const placeOf = (
 	const hand = film[row]!;
 	const f = film[row + 1]! / 10;
 	const s = (film[row + 2]! / 10) * turned;
+	let dx = f * cos - s * sin;
+	let dy = f * sin + s * cos;
+	const far = Math.max(1e-6, Math.hypot(x, y));
+	const to = kind === "throw" ? ([x / far, y / far] as const) : undefined;
+	if (to) {
+		const more = Math.max(0, OUT_AT_LEAST - dx * to[0] - dy * to[1]);
+		dx += to[0] * more;
+		dy += to[1] * more;
+	}
 	return {
 		x: me.x,
 		y: me.y,
-		dx: f * cos - s * sin,
-		dy: f * sin + s * cos,
-		z: film[row + 3]! / 10,
+		dx,
+		dy,
+		...(to ? { way: to } : {}),
+		// (As high as any of them, whichever way it goes.)
+		z: film[Math.round(high * (n - 1)) * ROW + 3]! / 10,
 		left: hand === (turned > 0 ? 0 : 1),
 		both: hand === 2,
 	};

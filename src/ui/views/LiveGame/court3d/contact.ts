@@ -1,4 +1,4 @@
-import type { Limb, V3 } from "./poses.ts";
+import { ARM_MID, elbowFrame, type Limb, type V3 } from "./poses.ts";
 
 // HANDS THAT TOUCH THINGS, AS SOLID THINGS DO. A hand on the ball meets it
 // at its surface: never sunk into it, never held off it in the air. Where
@@ -176,6 +176,50 @@ const POLE = 0.03;
 // is: a hair to the one side of it or the other of a dribbler's straight arm
 // threw his elbow a foot across.)
 const POLE_NEAR = 0.3;
+// (His elbow as it was round the line from his shoulder to his wrist, told alike
+// wherever that line goes - see poses.ts elbowFrame - is there round the line it is on
+// now: a hand brought in a long way with the elbow only kept on the side it was, that
+// side was the line itself on the way and his elbow went over it in one frame. Straight
+// in behind his back, where that is told no way: the side it was.)
+const ROUND_FROM = 0.15;
+const ROUND_ALL = 0.5;
+const carriedRound = (
+	{ root, end }: Limb,
+	to: V3,
+	side: number,
+	f: number,
+	s: number,
+	u: number,
+): readonly [number, number, number] => {
+	const kf = end.f - root.f;
+	const ks = end.s - root.s;
+	const ku = end.u - root.u;
+	const d = Math.hypot(kf, ks, ku);
+	if (d < 1e-6) {
+		return [f, s, u];
+	}
+	const was = { f: kf / d, s: ks / d, u: ku / d };
+	const ahead = (k: V3) => 1 + ARM_MID.f * k.f + side * ARM_MID.s * k.s;
+	const w = Math.max(
+		0,
+		Math.min(
+			1,
+			(Math.min(ahead(was), ahead(to)) - ROUND_FROM) / (ROUND_ALL - ROUND_FROM),
+		),
+	);
+	if (w === 0) {
+		return [f, s, u];
+	}
+	const a = elbowFrame(was, side);
+	const b = elbowFrame(to, side);
+	const x = a.from.f * f + a.from.s * s + a.from.u * u;
+	const y = a.cross.f * f + a.cross.s * s + a.cross.u * u;
+	return [
+		f + (b.from.f * x + b.cross.f * y - f) * w,
+		s + (b.from.s * x + b.cross.s * y - s) * w,
+		u + (b.from.u * x + b.cross.u * y - u) * w,
+	];
+};
 export const armMoved = (l: Limb, by: V3): Limb => {
 	const end = { f: l.end.f + by.f, s: l.end.s + by.s, u: l.end.u + by.u };
 	const tip = l.tip
@@ -216,9 +260,17 @@ export const armMoved = (l: Limb, by: V3): Limb => {
 	// the way through, its elbow not thrown round the line from one frame
 	// to the next.)
 	const side = l.root.s < 0 ? -1 : 1;
-	let of = l.mid.f - l.root.f - POLE;
-	let os = l.mid.s - l.root.s + side * POLE * 0.6;
-	let ou = l.mid.u - l.root.u - POLE * 0.5;
+	const [mf, ms, mu] = carriedRound(
+		l,
+		{ f: uf, s: us, u: uu },
+		side,
+		l.mid.f - l.root.f,
+		l.mid.s - l.root.s,
+		l.mid.u - l.root.u,
+	);
+	let of = mf - POLE;
+	let os = ms + side * POLE * 0.6;
+	let ou = mu - POLE * 0.5;
 	const k = of * uf + os * us + ou * uu;
 	of -= uf * k;
 	os -= us * k;

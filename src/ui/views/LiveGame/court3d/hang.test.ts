@@ -44,7 +44,8 @@ describe("3D: legs hanging in the air", () => {
 			const anim = jumperAnim({ form });
 			const { off, land } = jumperTimingOf(anim);
 			const top = poseOf(man(anim, (off + land) / 2, 2));
-			assert.isAbove(Math.max(top.kneeN, top.kneeF), 8, anim);
+			// (The bend the reader of film puts in everybody's legs is off him.)
+			assert.isAbove(Math.max(top.kneeN, top.kneeF), 5, anim);
 			for (const phase of [0, off, (off + land) / 2, land, 1]) {
 				const q = poseOf(man(anim, phase, 2));
 				assert.strictEqual(q.curlN, 0, `${anim} ${phase}`);

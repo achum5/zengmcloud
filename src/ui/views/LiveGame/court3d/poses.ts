@@ -20845,7 +20845,7 @@ const hump = (x: number) => x * (2 - x);
 // with the arm to `k` by the shortest turn there (so it is told alike all
 // over but straight in behind his back, where no arm goes) - and the way a
 // quarter turn on from it.
-const ARM_MID = { f: 0.8, s: 0.6 };
+export const ARM_MID = { f: 0.8, s: 0.6 };
 const ELBOW_WAY = { f: -0.42, s: 0.56, u: -0.714 };
 export const elbowFrame = (k: V3, side: number) => {
 	const ms = side * ARM_MID.s;

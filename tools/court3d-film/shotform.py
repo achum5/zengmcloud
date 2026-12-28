@@ -41,8 +41,8 @@ LETS_DOWN = 0.47
 # it goes, upper arm and forearm raised, knees at the dip and in the air, trunk, turn,
 # the arm held up after, hands apart (degrees; arm lengths).
 LIMITS = dict(
-    set=(86, 108), rel=(0, 39), raised=(51.5, 62), fore=(57, 80), knee=(68, 100),
-    apart=(0, 36), air=(4, 40), lean=(-6, 12), back=(-9, 6), turn=(20, 50),
+    set=(86, 108), rel=(0, 39), raised=(51.5, 62), fore=(57, 80), knee=(64, 96),
+    apart=(0, 36), air=(0, 30), lean=(-10, 5), back=(-13, 0), turn=(20, 50),
     held=(0.72, 1), tilt=(-6, 8), side=(8, 31), gset=(60, 92), hands=(0.5, 0.92),
     near=(0.5, 1.1), front=(0.68, 1.2),
 )  # fmt: skip
@@ -58,6 +58,28 @@ def smooth(a, by):
 FILM = (0.6, 1.02, 0.92)
 TRACKED = (0.535, 1.1, 0.88)
 OURS = (0.684, 1.05, 0.863)
+
+
+# The reader of film has a lean to it, the same for everybody: beside men whose free
+# throw many cameras tracked he has them 8 degrees too far forward, and nobody's legs
+# ever straight, in the air either. (Degrees: of the trunk; of a knee, less of it the
+# more it is bent, and of the thigh over it.)
+READ_OVER = 8
+READ_BENT = 8
+
+
+def read_right(Y, names):
+    """What the reader makes of a man, back to how he is."""
+    Y = Y.copy()
+    Y[..., names.index("lean")] -= READ_OVER
+    for leg in "NF":
+        knee, hip = names.index("knee" + leg), names.index("hip" + leg)
+        bent = Y[..., knee]
+        less = READ_BENT * np.clip(1.4 - bent / 100, 0.4, 1)
+        less = np.minimum(less, np.maximum(0, bent - 6))
+        Y[..., knee] -= less
+        Y[..., hip] -= less / 2
+    return Y
 
 
 def on_our_body(Y, names, his):
@@ -139,7 +161,8 @@ def learn(d):
     names = [str(n) for n in d["names"]]
     use = [i for i, n in enumerate(names) if n not in SKIP]
     at = d["at"]
-    Y, dip = gone_rising(on_our_body(d["Y"], names, FILM), names, at, d["dip"])
+    Y = on_our_body(read_right(d["Y"], names), names, FILM)
+    Y, dip = gone_rising(Y, names, at, d["dip"])
     seen = np.repeat(d["seen"][:, :, None], Y.shape[2], 2)
     arm = {a: [i for i, n in enumerate(names) if n[:2] in ("up", "fo") and n[2:3] == a]
            for a in "NF"}  # fmt: skip

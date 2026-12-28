@@ -360,7 +360,7 @@ const places = new WeakMap<Play, Place>();
 // (No farther from where the game's own man has it, as he is him again just after the
 // catch or was just before the throw - or puts it down on his dribble, or took it up
 // off it - than hands go in that time: feet a second.)
-const HANDS_GO = 8;
+const HANDS_GO = { catch: 8, throw: 12 };
 // A BALL OFF THE RIM, OR LOOSE: both his hands where it is as he gets to it, there is
 // no other place for it. (Told a little over where it is, they are at it: his wrists a
 // hand's breadth over the middle of it, more with his arms all the way up - from so
@@ -408,7 +408,8 @@ const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
 		(p.kind === "catch"
 			? Math.min(free[1], (p.bounced ?? Infinity) - 1)
 			: Math.max(free[0], p.bounced ?? -Infinity));
-	const reach = own === undefined ? 0 : (HANDS_GO * Math.abs(own - p.t)) / 1000;
+	const reach =
+		own === undefined ? 0 : (HANDS_GO[p.kind] * Math.abs(own - p.t)) / 1000;
 	// (Farther than anybody's hands are from anywhere of his, there is nothing to it.)
 	if (own !== undefined && reach < 5 && game.hands!(tl, tr, own) === 2) {
 		const by = LEG / game.leg(tl, tr.pid);
@@ -1001,6 +1002,7 @@ const begun = (
 					...(at.both ? { both: true as const } : {}),
 					// (Out from him in feet of a typical man's already: see plays.ts.)
 					at: [X(at.x) + at.dx, Y(at.y) + at.dy, at.z],
+					...(at.way ? { way: at.way } : {}),
 					...(at.gets === undefined ? {} : { gets: at.gets }),
 				});
 			}
@@ -1110,7 +1112,7 @@ const begun = (
 	const c: Chain = {
 		tl,
 		tr,
-		st: newStretch(t0, frames),
+		st: newStretch(t0, frames, hoopX === undefined),
 		seed: says.seed,
 		put: 0,
 		told: TOLD[0],

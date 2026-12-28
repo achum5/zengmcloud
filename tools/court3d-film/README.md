@@ -110,6 +110,8 @@ then oxfmt.
 
 - The readers' men are narrower across the shoulders than ours: `on_our_body` puts our
   man's hands where the real one's were, his elbows bent just the same.
+- The reader has everybody 8 degrees too far forward and their legs never straight
+  (`read_right`): beside free throws tracked by many cameras, and men in the air.
 - The ball leaves a hand still going up (`gone_rising`): some releases are read a
   picture or two late.
 - His shoulder goes up with his arm (`Pose.girdle`), 4 inches, and his arm is only as long

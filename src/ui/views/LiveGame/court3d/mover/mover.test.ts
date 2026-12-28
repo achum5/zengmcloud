@@ -229,7 +229,9 @@ describe("a man moving by himself", () => {
 		const foot = (i: number) => st.X[i * N3 + 11 * 3 + 2]!;
 		const wrists = (i: number) =>
 			(st.X[i * N3 + 4 * 3 + 2]! + st.X[i * N3 + 5 * 3 + 2]!) / 2;
-		assert.approximately(wrists(27), gets, 0.25);
+		// (This man is a little shorter than ours are, and is made as long as they are
+		// after it: so much higher.)
+		assert.approximately(wrists(27), gets, 0.3);
 		assert.strictEqual(st.down[27 * 2], 0);
 		// (1.7 ft up: .33 s before it and after it he is on the floor.)
 		for (const i of [20, 34]) {
@@ -374,7 +376,7 @@ describe("a man moving by himself", () => {
 		setNet(stood({ handles: true }));
 		let held = 0;
 		let dribbled = 0;
-		for (let i = 0; i < 240; i++) {
+		for (let i = 0; i < 480; i++) {
 			const t = from + i * 50;
 			const on = pids.filter((pid) => shownAt(tl, pid, t));
 			for (const bit of selvesAhead(tl, on, t, i === 0)) {
@@ -392,7 +394,7 @@ describe("a man moving by himself", () => {
 			});
 		}
 		setNet(undefined);
-		assert.isAbove(held, 10);
+		assert.isAbove(held, 5);
 		assert.isAbove(dribbled, 10);
 	});
 

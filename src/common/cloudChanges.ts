@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2411,
+		date: "2026-12-28",
+		text: "3D players carry themselves like athletes: they stand and run upright instead of hunched, their arms swing in time with their legs, passes come off the chest with a follow-through, and jump shots go up straighter.",
+	},
+	{
 		n: 2410,
 		date: "2026-12-28",
 		text: "Shared leagues: a device that never got a game's result, college games included, notices it and gets it from the league by itself within a minute or so. Until it has it, that device doesn't sim, so no game is played twice. An app closed right after a game no longer loses that game's result.",

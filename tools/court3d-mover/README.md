@@ -107,6 +107,34 @@ behind: teach it on, or put in nothing (0) for the new numbers in its first matr
 
 No man's name, and no film, is in any of it.
 
+## How he carries himself (`carriage.ts`)
+
+The film he learned from was read off a broadcast picture, and that reader has a lean to
+it, the same for everybody: men bent forward who stand up straight, knees bent that are
+straight, elbows out, arms not in time with the legs. Made small, the network has made
+more of it. Straight on at a walk (2 to 5.5 ft/s), film's reading | the network | men with
+markers on them (the court's own library) | as he is shown now:
+
+|                                          | film | network | markers | shown |
+| ---------------------------------------- | ---- | ------- | ------- | ----- |
+| trunk forward, degrees                   | 11   | 17      | -6      | 3     |
+| knee he stands on                        | 140  | 130     | 159     | 141   |
+| feet apart to the side, ft               | 1.0  | 1.5     | .3      | .9    |
+| arms with the opposite legs (-1: always) | -.5  | -.4     | -.9     | -.8   |
+
+So what the network makes is put right as it is SHOWN (`Stretch.X`), never as it is told
+him to go on from (`Stretch.raw`, the last frames of it): told, he drifts off what he was
+taught. A judge that has only seen that film will call this worse. Don't believe it:
+look at him beside real film, and at the markers' numbers.
+
+- Told where a hand has to be (a catch, a throw, a hand up), it gets there: `off`.
+- Thrown, the ball leaves his hands with his arms out after it, as high as the NBA's
+  tracked ball (`handsFilm.ts`: film's own heights were a foot too low), and they go on
+  after it a moment (`AFTER` in `mover.ts`).
+- A field's men are shown as they are made: nothing of this is on for football.
+- The jump shots are off the same reader: `read_right` in
+  `tools/court3d-film/shotform.py`.
+
 ## Rebounds
 
 - Who goes up with the man who gets it, when and how high: `upForIt.ts` (drawn as

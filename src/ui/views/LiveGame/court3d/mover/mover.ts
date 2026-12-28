@@ -1,4 +1,5 @@
 import { facingOf, feetHeld, N3, pivotHeld, POINTS } from "./body.ts";
+import { carried, type Carriage, easedIn, newCarriage } from "./carriage.ts";
 import { FRAMES, NC, type Net, NX } from "./net.ts";
 
 // A MAN WHO MOVES BY HIMSELF. The game decides where he goes and when; his body
@@ -42,6 +43,8 @@ export type Reach = {
 	// A ball up in the air, no higher or lower than it is: how high his wrists (or the
 	// one) have to be at it, whatever is told him above.
 	gets?: number;
+	// The ball goes out of them there, and this way: they go on after it a little.
+	way?: readonly [number, number];
 };
 // HOLD OF EACH OTHER, AND DOWN (a field's: see field3d/nflFalls.ts). Whether he
 // has hold of a man (1), is held by one (-1) or neither, and where that one is
@@ -101,6 +104,10 @@ export type Stretch = {
 	most: number;
 	n: number;
 	X: Float32Array;
+	// How he carries himself put right in those (see carriage.ts), what he goes on from
+	// is the last PAST of them as they were. (Not a field's men.)
+	carriage?: Carriage;
+	raw?: Float32Array;
 	down: Uint8Array;
 	// The foot he turns on as the frames made so far end, if he does (see pivotHeld).
 	pivot?: number;
@@ -110,11 +117,18 @@ export const LEAST = 10;
 // (An even number of them: see net.ts.)
 export const framesIn = (ms: number): number =>
 	Math.floor((ms / FRAME_MS + 1) / 2) * 2;
-export const newStretch = (t0: number, most: number): Stretch => ({
+export const newStretch = (
+	t0: number,
+	most: number,
+	asIs = false,
+): Stretch => ({
 	t0,
 	most,
 	n: 0,
 	X: new Float32Array(most * N3),
+	...(asIs
+		? {}
+		: { carriage: newCarriage(), raw: new Float32Array(PAST * N3) }),
 	down: new Uint8Array(most * 2),
 });
 // How the game has him at frame `t` - one of the first or the last so many: `x`
@@ -211,6 +225,8 @@ const C = new Float32Array(FRAMES * NC);
 const Z = new Float32Array(FRAMES * NX);
 const X = new Float64Array(FRAMES * N3);
 const DOWN = new Uint8Array(FRAMES * 2);
+const SEEN = new Float64Array(FRAMES * N3);
+const SEEN_DOWN = new Uint8Array(FRAMES * 2);
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
 // Whether the next window is his last: the game's own frames at the end of him
@@ -247,7 +263,10 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 	for (let t = 0; t < n; t++) {
 		if (known(t)) {
 			for (let i = 0; i < N3; i++) {
-				X[t * N3 + i] = st.X[(a + t) * N3 + i]!;
+				X[t * N3 + i] =
+					st.raw && a > 0 && t < PAST
+						? st.raw[t * N3 + i]!
+						: st.X[(a + t) * N3 + i]!;
 			}
 		}
 	}
@@ -538,6 +557,154 @@ const leapt = (reach: Reach, w: number, n: number, last: number): void => {
 		}
 	}
 };
+// (His hands told where to be: so long before the moment of it and after, ms, all of it
+// for the nearer half. And how free the other hand is, one on his dribble.)
+const TOLD_IN = 650;
+const TOLD_OUT = 420;
+const OTHER = 0.6;
+// (The last of the way there his hands go too, if they are not farther off it than
+// that: out to it, and back to where he has them after, ms. Feet.)
+const GOES_OUT = 300;
+const GOES_BACK = 260;
+const GOES_MOST = 1.2;
+// (After a ball he throws: on out after it so far, feet, till then, and back to where
+// he has them by then, ms.)
+const AFTER = 0.3;
+const AFTER_TILL = 130;
+const AFTER_BACK = 430;
+const OFFS = new Float64Array(6);
+// (How far he has his hands off `r` at frame `w`, him gone on `x`, `y` since: all into
+// `off`.)
+const offIt = (
+	r: Reach,
+	w: number,
+	x: number,
+	y: number,
+	off: Float64Array,
+): void => {
+	const k = Math.min(FRAMES - 2, Math.floor(w));
+	const is = (i: number) =>
+		SEEN[k * N3 + i]! * (1 - w + k) + SEEN[(k + 1) * N3 + i]! * (w - k);
+	const hands = r.both ? [12, 15] : [r.left ? 12 : 15];
+	const mid = (c: number) =>
+		hands.reduce((sum, h) => sum + is(h + c), 0) / hands.length;
+	const dx = r.at[0] + x - mid(0);
+	const dy = r.at[1] + y - mid(1);
+	const dz = (r.gets ?? r.at[2]) - mid(2);
+	const k1 = Math.min(1, GOES_MOST / Math.max(1e-6, Math.hypot(dx, dy, dz)));
+	off.fill(0);
+	for (const h of hands) {
+		off[h - 12] = dx * k1;
+		off[h - 11] = dy * k1;
+		off[h - 10] = dz * k1;
+	}
+};
+// The window's frames as he is seen.
+const seen = (
+	st: Stretch,
+	carriage: Carriage,
+	a: number,
+	n: number,
+	last: number,
+	says: Says,
+): void => {
+	const ms = (t: number) => st.t0 + (a + t) * FRAME_MS;
+	for (let t = 0; t < n; t++) {
+		for (let i = 0; i < N3; i++) {
+			SEEN[t * N3 + i] =
+				t < PAST || t >= last ? st.X[(a + t) * N3 + i]! : X[t * N3 + i]!;
+		}
+	}
+	SEEN_DOWN.set(DOWN);
+	const plays =
+		says.plays?.(ms(PAST) - TOLD_OUT, ms(last) + TOLD_IN) ??
+		[says.reach?.(ms(PAST) - TOLD_OUT, ms(last) + TOLD_IN)].filter(
+			(r) => r !== undefined,
+		);
+	const offs = plays.map((r) => {
+		const w = (r.t - ms(0)) / FRAME_MS;
+		const off = new Float64Array(6);
+		if (w >= PAST && w < n - 1) {
+			offIt(r, w, 0, 0, off);
+		}
+		return off;
+	});
+	const { cos, sin } = doing!;
+	for (let t = PAST; t < last; t++) {
+		const [i, j] = [Math.max(0, t - 2), Math.min(n - 1, t + 2)];
+		const x = ((P[j * 2]! - P[i * 2]!) / (j - i)) * HZ;
+		const y = ((P[j * 2 + 1]! - P[i * 2 + 1]!) / (j - i)) * HZ;
+		const now = ms(t);
+		let kept = 0;
+		let most = 0;
+		OFFS.fill(0);
+		for (const [i, r] of plays.entries()) {
+			const off = r.t - now;
+			const goes = smooth(
+				Math.max(
+					0,
+					off > 0
+						? 1 - off / GOES_OUT
+						: r.way
+							? Math.min(1, (off + AFTER_BACK) / (AFTER_BACK - AFTER_TILL))
+							: 1 + off / GOES_BACK,
+				),
+			);
+			if (goes > most) {
+				most = goes;
+				if (r.way && off < 0) {
+					// (Out after it, he going on his own way.)
+					const w = PAST + Math.max(0, (r.t - ms(PAST)) / FRAME_MS);
+					const k = Math.min(n - 2, Math.floor(w));
+					const on = AFTER * Math.min(1, -off / AFTER_TILL);
+					const went = (c: number) =>
+						P[t * 2 + c]! -
+						P[k * 2 + c]! * (1 - w + k) -
+						P[k * 2 + 2 + c]! * (w - k);
+					const [px, py] = [went(0), went(1)];
+					offIt(
+						r,
+						t,
+						px * cos - py * sin + r.way[0] * on,
+						px * sin + py * cos + r.way[1] * on,
+						offs[i]!,
+					);
+				}
+				for (let c = 0; c < 6; c++) {
+					OFFS[c] = offs[i]![c]! * goes;
+				}
+			}
+			const u = off > 0 ? off / TOLD_IN : -off / TOLD_OUT;
+			kept = Math.max(kept, Math.min(1, 2 - 2 * u));
+		}
+		const has = says.hands?.(now) ?? 0;
+		const left = has === 1 && says.holds?.(now)?.left === true;
+		const swings = 1 - kept;
+		carried(
+			SEEN,
+			t * N3,
+			{
+				vx: x * cos - y * sin,
+				vy: x * sin + y * cos,
+				guards: says.guards?.(now) === true,
+				free:
+					has === 0
+						? [swings, swings]
+						: has === 1
+							? left
+								? [0, OTHER * swings]
+								: [OTHER * swings, 0]
+							: [0, 0],
+				kept: has === 2 ? 1 : kept,
+				off: OFFS,
+				all: easedIn(a + t - PAST + 1) * easedIn(st.most - PAST - (a + t)),
+			},
+			[SEEN_DOWN[t * 2 + 1] === 1, SEEN_DOWN[t * 2] === 1],
+			carriage,
+		);
+	}
+	feetHeld(SEEN, SEEN_DOWN, n, PAST, last);
+};
 const finish = (net: Net): void => {
 	const { st, n, last, r0, cos, sin, says } = doing!;
 	const { mu, sd } = net;
@@ -619,10 +786,18 @@ const finish = (net: Net): void => {
 			}
 		}
 	}
+	const { carriage, raw } = st;
+	if (carriage) {
+		seen(st, carriage, a, n, last, says);
+	}
 	feetHeld(X, DOWN, n, PAST, last);
+	const shown = carriage ? SEEN : X;
+	for (let i = 0; raw && i < PAST * N3; i++) {
+		raw[i] = X[(n - PAST) * N3 + i]!;
+	}
 	for (let t = PAST; t < last; t++) {
 		for (let i = 0; i < N3; i++) {
-			st.X[(a + t) * N3 + i] = X[t * N3 + i]!;
+			st.X[(a + t) * N3 + i] = shown[t * N3 + i]!;
 		}
 		st.down[(a + t) * 2] = DOWN[t * 2]!;
 		st.down[(a + t) * 2 + 1] = DOWN[t * 2 + 1]!;
