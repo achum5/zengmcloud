@@ -1,5 +1,4 @@
 import type { LeadInBars, LeadInBarStyle } from "../../../../common/types.ts";
-import { ON_AIR, onAirSpots, talkingAt } from "./broadcasters.ts";
 import type { Rig, Shot } from "./camera.ts";
 import { handheld } from "./camerawork.ts";
 import { evalPlayer, type PlayerState } from "./evaluate.ts";
@@ -17,19 +16,21 @@ import {
 import type { Moment } from "./scene.ts";
 
 // THE BROADCAST'S LEAD-IN IN THE ARENA, in place of the matchup board while
-// the game is staged (see pregameShow.ts), laid out off real networks'
-// lead-ins (Alex's clips, 2026-12-06 and 12-21): on from the teams' doors
-// opening on it (see leadInFront.ts, all that comes before) - from high in a
-// corner, the whole building, the matchup bar under it; down on the floor
-// among the warm-ups, panning along them up to the stands, nothing over them;
-// each side's star warming up, chest up on a long lens, off to a side of the
-// picture and three-quarters on, the building behind him out of
-// focus, his name under him; the two on the air, out on the floor with
-// their microphones (see broadcasters.ts); each star's own card, all over the
-// picture, wiped to and from in his team's colors (see LeadInFeature.tsx),
-// back to one of the two between them; then each side's starters. Then the
-// game - or, still staging, more looks round the building, the matchup bar
-// back up over the wide one and the story cards over the rest, till it is.
+// the game is staged (see pregameShow.ts), laid out off real ones (every
+// team's own broadcast and the national nights', watched from their first
+// second, 2026-12-28): on from the teams' doors opening on it (see
+// leadInFront.ts, all that comes before) - from high in a corner, the whole
+// building, the matchup bar under it; down on the floor among the warm-ups,
+// what there is most to say about the game up over them (see
+// common/leadInCards.ts); each side's star warming up, chest up on a long
+// lens, off to a side of the picture and three-quarters on, the building
+// behind him out of focus, his name under him and what he has done lately;
+// each star's own card, his season on it, all over the picture, wiped to and
+// from in his team's colors (see LeadInFeature.tsx), the next thing to say
+// over the warm-ups between them; then each side's starters. Nobody talking:
+// it has no sound of anybody. Then the game - or, still staging, more looks
+// round the building, the matchup bar back up over the wide one and the rest
+// of the cards over the others, till it is.
 // The graphics themselves: LeadIn.tsx. Its own clock: the show's.
 
 export type LeadInKind =
@@ -38,8 +39,6 @@ export type LeadInKind =
 	| "corner"
 	| "close0"
 	| "close1"
-	| "desk0"
-	| "desk1"
 	| "feat0"
 	| "feat1"
 	| "starters0"
@@ -125,7 +124,8 @@ const CALL_OUT = 300;
 const CALLS_MS = CALL_IN + 5 * CALL_MS + CALL_OUT;
 
 // (ms)
-const CLOSE_MS = 4800;
+// (Long enough on a star for his name and all that's under it to be read.)
+const CLOSE_MS = 5200;
 const coreOf = ({ calls, brief }: LeadInOrder): [LeadInKind, number][] => [
 	["wide", 5200],
 	...(brief ? [] : ([["floor", 6300]] as [LeadInKind, number][])),
@@ -134,9 +134,8 @@ const coreOf = ({ calls, brief }: LeadInOrder): [LeadInKind, number][] => [
 	...(brief
 		? []
 		: ([
-				["desk0", 5200],
 				["feat0", 5400],
-				["desk1", 3600],
+				["corner", 6000],
 				["feat1", 5400],
 			] as [LeadInKind, number][])),
 	["starters0", calls ? CALLS_MS : 5600],
@@ -178,11 +177,10 @@ export const closeSoon = (cast: LeadInCast, t: number): number[] => {
 	for (let at = t; at <= t + SOON_MS; at += SOON_MS / 4) {
 		near.add(segAt(at, order).kind);
 	}
-	const stars = cast.closeOn.filter(
+	return cast.closeOn.filter(
 		(pid, side) =>
 			pid !== undefined && near.has(side === 0 ? "close0" : "close1"),
 	) as number[];
-	return near.has("desk0") || near.has("desk1") ? [...stars, ...ON_AIR] : stars;
 };
 
 // The shot on at t (its own time).
@@ -272,21 +270,22 @@ export const graphicAt = (
 	if (seg.kind === "feat0" || seg.kind === "feat1") {
 		return seg.kind;
 	}
-	// The story cards, on from those up already: never over the lead-in's own
-	// looks, only the game still staging after them - one over each look down on
-	// the floor and from the corner, round and round.
+	// The story cards, the one with most to say first, on from those up
+	// already: one over each look down on the floor and from the corner, each
+	// of them once - and the game still staging after them all, round and round.
 	const cards = pace.cards ?? 0;
 	if (
 		cards > 0 &&
-		t >= core &&
 		(seg.kind === "corner" || seg.kind === "floor") &&
 		t >= seg.t0 + 700 &&
 		t < seg.t1 - 400
 	) {
-		const n = Math.floor((seg.t0 - core) / LOOP_MS);
-		return cardUp(
-			((pace.upYet ?? 0) + 2 * n + (seg.kind === "corner" ? 1 : 0)) % cards,
-		);
+		const here = (pace.upYet ?? 0) + (seg.kind === "corner" ? 1 : 0);
+		if (t < core) {
+			return here < cards ? cardUp(here) : undefined;
+		}
+		const n = Math.floor((seg.t0 - core) / LOOP_MS) + (pace.brief ? 0 : 1);
+		return cardUp((here + 2 * n) % cards);
 	}
 	return undefined;
 };
@@ -582,21 +581,6 @@ const startersWays = (side: Side): Way[] => {
 	return ways;
 };
 
-// The two on the air, on their own camera on its legs: both of them, easing
-// in - or, back to them, whichever of them is talking.
-const DESK_WIDTHS = [8.4, 7.6] as const;
-const ONE_WIDTHS = [5.1, 4.8] as const;
-const ASIDE = 0.45;
-const deskWays = (): Way[] => {
-	const { lens, mid } = onAirSpots();
-	return [
-		(u) => ({
-			at: lens,
-			look: mid,
-			width: lerp(DESK_WIDTHS[0], DESK_WIDTHS[1], u),
-		}),
-	];
-};
 // Under a star's card, from up over the near stands: the floor and the far
 // ones, all of it soft, drifting along.
 const underCard = (side: Side, u: number): View => {
@@ -608,7 +592,6 @@ const underCard = (side: Side, u: number): View => {
 	};
 };
 
-const DESK_WAYS = deskWays();
 const FLOOR_WAYS = floorWays();
 const CORNER_WAYS = cornerWays();
 const STARTERS_WAYS = [startersWays(0), startersWays(1)] as const;
@@ -663,9 +646,6 @@ const cutsTo = (cast: LeadInCast, shot: LeadInShot): number[] => {
 	const core = coreMs(cast.order);
 	const ms = shot.t1 - shot.t0;
 	const before: number[] = [];
-	if (shot.kind === "desk1") {
-		before.push(coreFor(cast.order).find(([k]) => k === "desk0")![1]);
-	}
 	if (on !== undefined) {
 		const keyed = cast.closeOn.indexOf(on);
 		const called = cast.order?.calls
@@ -713,12 +693,6 @@ const askAt = (
 		};
 	}
 	switch (kind) {
-		case "desk0":
-		case "desk1":
-			return {
-				key: "desk",
-				ask: { cuts: cutsTo(cast, shot), on: { side: 1 }, ways: DESK_WAYS },
-			};
 		case "floor":
 			return {
 				key: kind,
@@ -810,32 +784,6 @@ export const leadInAim = (
 	const { on: pid, side, kind } = shot;
 	if (kind === "feat0" || kind === "feat1") {
 		return from(underCard(side, v), 0.5, []);
-	}
-	if (take && (kind === "desk0" || kind === "desk1")) {
-		const view = take.way(v, MIDDLE);
-		const at = plus(view.at, handheld(t, 0.05, 9));
-		if (kind === "desk0") {
-			return from({ ...view, at }, 0.33, ON_AIR);
-		}
-		const { host, analyst } = onAirSpots();
-		const { who } = talkingAt(take.from + (shot.t1 - shot.t0) / 2);
-		const [him, other] = who === 0 ? [host, analyst] : [analyst, host];
-		// (On him, a little over to the far side of him from the other one:
-		// no more of him than a shoulder in it.)
-		const over = -ASIDE / Math.hypot(other.x - him.x, other.y - him.y);
-		return from(
-			{
-				at,
-				look: {
-					x: him.x + (other.x - him.x) * over,
-					y: him.y + (other.y - him.y) * over,
-					z: view.look.z,
-				},
-				width: lerp(ONE_WIDTHS[0], ONE_WIDTHS[1], v),
-			},
-			0.33,
-			ON_AIR,
-		);
 	}
 	if (take && pid !== undefined) {
 		// (Where he is on the show's own clock: the moment's.)

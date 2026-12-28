@@ -431,6 +431,7 @@ import {
 	tellFoot,
 	hoopCounts,
 	tellHoop,
+	TOLD_HOOP,
 	tellLow,
 	tellPath,
 	TOLD,
@@ -478,6 +479,7 @@ import {
 	weightOver,
 } from "./moves/poise.ts";
 import { levelOf, paceLean, setLean } from "./moves/level.ts";
+import { ridesLean, ridesLow } from "./moves/rides.ts";
 import {
 	backStopping,
 	brakeLow,
@@ -14866,6 +14868,8 @@ type Dribbled = {
 	out: number[];
 	// How high it comes up between each and the next (feet: see highBetween).
 	high: number[];
+	// How near the nearest of theirs is, every NEAR_EVERY of it (see howNear).
+	near: number[];
 	// Where he hesitates with it (see moves/hesitates.ts).
 	hesitates?: readonly Hesitation[];
 };
@@ -14939,7 +14943,16 @@ const dribbledIn = (
 	for (let k = 0; k < n; k++) {
 		hands.push(handOn(Math.min(t1 - 1, floors[k]! + 1)));
 	}
-	const it: Dribbled = { t0, t1, hits, hands, parts: [], out: [], high: [] };
+	const it: Dribbled = {
+		t0,
+		t1,
+		hits,
+		hands,
+		parts: [],
+		out: [],
+		high: [],
+		near: [],
+	};
 	keepIn(all, start, it, DRIBBLES_KEPT);
 	return it;
 };
@@ -14968,6 +14981,27 @@ const nearestTheirs = (tl: CourtTimeline, tr: Track, t: number): number => {
 		}
 	}
 	return near;
+};
+// (Worked out so often, ms, and in between those on the line from one to the
+// next: every frame there is, it was a twentieth of all it takes to pose ten
+// men.)
+const NEAR_EVERY = 100;
+const howNear = (
+	tl: CourtTimeline,
+	tr: Track,
+	his: Dribbled,
+	t: number,
+): number => {
+	const at = Math.max(0, Math.min(his.t1 - his.t0, t - his.t0)) / NEAR_EVERY;
+	const i = Math.floor(at);
+	const near = (k: number) =>
+		(his.near[k] ??= nearestTheirs(
+			tl,
+			tr,
+			Math.min(his.t1, his.t0 + k * NEAR_EVERY),
+		));
+	const a = near(i);
+	return a + (near(i + 1) - a) * (at - i);
 };
 const highBetween = (
 	tl: CourtTimeline,
@@ -15284,6 +15318,8 @@ const HANDLES_PACE = 250;
 const HANDLES = {
 	w: 0,
 	stood: 0,
+	// How near the nearest of theirs is (feet): see moves/rides.ts.
+	near: 0,
 	trunk: new Float32Array(TRUNK_AT.length),
 	arms: [new Float32Array(4), new Float32Array(4)] as const,
 	free: [0, 0] as [number, number],
@@ -15304,7 +15340,7 @@ const DOES_LEAN = PIECE_AT.indexOf(SAYS.indexOf("lean"));
 // best hands.)
 const HESITATES_UP = 9;
 const HESITATES_TALL = 0.25;
-const HESITATES_LOW = 0.75;
+const HESITATES_LOW = 0.5;
 const HESITATES_NEAR = [8, 14] as const;
 const HESITATES_FINE = [0.7, 0.3] as const;
 const HESITATES: [number, number] = [0, 0];
@@ -15429,6 +15465,7 @@ const handlesAt = (
 		smooth01((since + ease) / (2 * ease));
 	HANDLES.w = howHandled(his, t);
 	HANDLES.stood = stoodWithIt(tl, tr, size, t);
+	HANDLES.near = howNear(tl, tr, his, t);
 	HANDLES.trunk.fill(0);
 	HANDLES.arms[0].fill(0);
 	HANDLES.arms[1].fill(0);
@@ -15819,8 +15856,9 @@ const bearPace = (i: number, j: number): [number, number] => {
 // hips ride for it, how far on it has him (x, y) - feet, a man with legs LEG
 // long - how hard he is getting going (x, y - ft/s a second), at what pace,
 // how hard he is pulling up, and from what pace, how much of his pace he is
-// only now getting, and how tall and how far over that has him (degrees).
-const WEIGHS = new Float64Array(11);
+// only now getting, how tall and how far over that has him (degrees), his pace
+// all in all and how hard he is pushed across it.
+const WEIGHS = new Float64Array(13);
 const weighsOn = (
 	who: Goer,
 	feet: readonly [readonly FootStep[], readonly FootStep[]],
@@ -15867,14 +15905,10 @@ const weighsOn = (
 	WEIGHS[10] =
 		paceLean(pace, ahead) + setLean(on, go * Math.max(0, ahead), WEIGHS[8]!);
 	WEIGHS[0] = brakeLow(off, WEIGHS[6]!);
-	WEIGHS[9] = levelOf(
-		pace,
-		Math.max(on, off),
-		ahead,
-		go,
-		WEIGHS[6]!,
-		pace > 0 ? Math.abs(ax * uy - ay * ux) / pace : 0,
-	);
+	const across = pace > 0 ? Math.abs(ax * uy - ay * ux) / pace : 0;
+	WEIGHS[9] = levelOf(pace, Math.max(on, off), ahead, go, WEIGHS[6]!, across);
+	WEIGHS[11] = pace;
+	WEIGHS[12] = across;
 
 	const his = weighedOf(who);
 	for (const steps of feet) {
@@ -16451,7 +16485,23 @@ const goingSays = (
 		);
 		// (Taking it across he is down in his legs for all of it: over, stopped and
 		// pushed back, not up out of them between the one push and the next.)
-		const level = WEIGHS[9]! + thrown * Math.min(0, THROWN_LOW - WEIGHS[9]!);
+		// (On his dribble, as tall as men ride on theirs: see moves/rides.ts.)
+		const w = handles ? HANDLES.w : 0;
+		const hoop = told[TOLD_HOOP]!;
+		const rides =
+			w > 0
+				? WEIGHS[9]! * (1 - w) +
+					w *
+						ridesLow(
+							WEIGHS[11]!,
+							HANDLES.near,
+							hoop,
+							Math.hypot(WEIGHS[3]!, WEIGHS[4]!),
+							WEIGHS[6]!,
+							WEIGHS[12]!,
+						)
+				: WEIGHS[9]!;
+		const level = rides + thrown * Math.min(0, THROWN_LOW - rides);
 		tellLow(
 			told,
 			level +
@@ -16465,7 +16515,10 @@ const goingSays = (
 			DOES_MORE[SAYS_AT.lean]! *= 1 - WAIT_HELD * slow;
 			DOES_MORE[SAYS_AT.hips]! *= 1 - WAIT_HELD * slow;
 		}
-		DOES_MORE[SAYS_AT.lean]! += poiseLean(poise) * slow + WEIGHS[10]!;
+		DOES_MORE[SAYS_AT.lean]! +=
+			poiseLean(poise) * slow +
+			WEIGHS[10]! +
+			(w > 0 ? w * ridesLean(WEIGHS[11]!, HANDLES.near, hoop, WEIGHS[6]!) : 0);
 		bearing(told, ownBearing(pid), DOES_MORE, says);
 		if (handles) {
 			for (const foot of [0, 1] as const) {

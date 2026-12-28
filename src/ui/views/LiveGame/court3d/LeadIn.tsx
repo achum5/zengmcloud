@@ -37,7 +37,10 @@ import {
 	paintFor,
 } from "./leadInSkin.ts";
 import { addFonts, family } from "./CustomScoreBug.tsx";
-import type { LeadInCard as LeadInCardData } from "../../../../common/leadInCards.ts";
+import type {
+	LeadInCard as LeadInCardData,
+	StarLately,
+} from "../../../../common/leadInCards.ts";
 import { faceBox, headBox } from "./leadInHeads.ts";
 
 // THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts, and
@@ -99,6 +102,7 @@ export type LeadInStarter = {
 	sub?: string;
 	label?: string;
 	rows?: LeadInStar["rows"];
+	lately?: LeadInStar["lately"];
 };
 
 // A side's star, in close and on his own card (see LeadInFeature.tsx).
@@ -121,6 +125,9 @@ export type LeadInStar = Pick<
 	// with its place in the league, if it has one worth saying.
 	label?: string;
 	rows: { label: string; v: string; note?: string }[];
+	// Under his name as he warms up: what he has done lately (see
+	// common/leadInCards.ts StarLately).
+	lately?: Partial<StarLately> & Pick<StarLately, "figs">;
 	// Him, from the thigh up, off his 3D man, once taken (see leadInHeads.ts
 	// portraitFrame).
 	portrait?: string;

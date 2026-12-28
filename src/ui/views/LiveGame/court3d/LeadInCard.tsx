@@ -2,23 +2,34 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type {
 	LeadInCard as Card,
 	CardLine,
+	CardPlace,
 	CardRow,
 } from "../../../../common/leadInCards.ts";
 import type { LeadInBars, LeadInCardSkin } from "../../../../common/types.ts";
 import { addFonts, family } from "./CustomScoreBug.tsx";
 import type { LeadInTeam } from "./LeadIn.tsx";
 import type { BarState } from "./LeadInBar.tsx";
-import { BUILT_IN_SKIN, cardFontsOf, paintFor } from "./leadInSkin.ts";
+import { BUILT_IN_SKIN, cardFontsOf, crestOn, paintFor } from "./leadInSkin.ts";
+import { type Backdrop, useLogoOnColor } from "../../../util/logoOnColor.ts";
 
 // A STORY CARD of the lead-in (see common/leadInCards.ts) in its broadcast's
 // look (LeadInCardSkin): a title band, the two sides' names in their colors,
 // and under them either the two side by side a row at a time - each figure,
-// the one ahead lit, a bar sharing it out - or each side's own list. Words
+// the one ahead lit, a bar sharing it out - or each side's own list; or, low on the left, how
+// they come in, a line a side, or the table. Words
 // and boxes on the page only (no pictures but the two logos the lead-in has
 // already), moved on the compositor.
 
-const Logo = ({ t, size }: { t: LeadInTeam | undefined; size: string }) => {
-	const src = t?.imgURL ?? t?.imgURLSmall;
+const Logo = ({
+	t,
+	size,
+	on,
+}: {
+	t: LeadInTeam | undefined;
+	size: string;
+	on: Backdrop;
+}) => {
+	const src = useLogoOnColor(t?.imgURL ?? t?.imgURLSmall, on);
 	return src ? (
 		<img
 			src={src}
@@ -94,6 +105,8 @@ export const LeadInStoryCard = ({
 	}, [state]);
 
 	const paint = (c: string, side: 0 | 1) => paintFor(c, own, teams[side]);
+	const under = (side: 0 | 1) =>
+		crestOn(paint(skin.team, side), skin.background);
 
 	const heading = family(skin.font);
 	// (A heading's size, as its font needs it.)
@@ -126,7 +139,7 @@ export const LeadInStoryCard = ({
 					minWidth: 0,
 				}}
 			>
-				<Logo t={t} size="2em" />
+				<Logo t={t} size="2em" on={under(side)} />
 				<div style={{ minWidth: 0, textAlign: right ? "right" : "left" }}>
 					<div
 						style={{
@@ -394,20 +407,124 @@ export const LeadInStoryCard = ({
 		</div>
 	);
 
+	// A line a side, its logo on its color before it.
+	const factsOf = (facts: [string[], string[]]) =>
+		([0, 1] as const).map((side) =>
+			facts[side].length > 0 ? (
+				<div
+					key={side}
+					style={{
+						display: "flex",
+						alignItems: "stretch",
+						borderTop: `1px solid ${skin.rule}`,
+					}}
+				>
+					<div
+						style={{
+							flex: "none",
+							width: "3.4em",
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "center",
+							background: paint(skin.team, side),
+						}}
+					>
+						<Logo t={teams[side]} size="2.3em" on={under(side)} />
+					</div>
+					<div style={{ minWidth: 0, padding: "0.35em 0.8em 0.3em" }}>
+						<div
+							style={{
+								...oneLine,
+								...caps,
+								fontFamily: heading,
+								fontSize: hs(1.35),
+								lineHeight: 1.05,
+							}}
+						>
+							{facts[side][0]}
+						</div>
+						{facts[side].length > 1 ? (
+							<div
+								style={{
+									...oneLine,
+									fontFamily: body,
+									fontSize: "0.95em",
+									color: skin.dim,
+									marginTop: "0.1em",
+								}}
+							>
+								{facts[side].slice(1).join(" · ")}
+							</div>
+						) : null}
+					</div>
+				</div>
+			) : null,
+		);
+	// The table: the two of them lit in their colors.
+	const tableOf = (places: CardPlace[]) => (
+		<div>
+			{places.map((p, k) => (
+				<div
+					key={p.rank}
+					style={{
+						display: "grid",
+						gridTemplateColumns: "1.6em minmax(0, 1fr) 4em 3em",
+						alignItems: "center",
+						padding: "0.2em 0.8em 0.17em",
+						borderTop: k > 0 ? `1px solid ${skin.rule}` : undefined,
+						fontVariantNumeric: "tabular-nums",
+						...(p.side !== undefined
+							? {
+									background: paint(skin.team, p.side),
+									color: paint(skin.teamInk, p.side),
+								}
+							: {}),
+					}}
+				>
+					<span style={{ fontFamily: body, opacity: 0.8 }}>{p.rank}</span>
+					<span
+						style={{
+							...oneLine,
+							...caps,
+							fontFamily: heading,
+							fontSize: hs(1.2),
+						}}
+					>
+						{p.name}
+					</span>
+					<span
+						style={{
+							textAlign: "right",
+							fontFamily: heading,
+							fontSize: hs(1.1),
+						}}
+					>
+						{p.wl}
+					</span>
+					<span style={{ textAlign: "right", fontFamily: body, opacity: 0.8 }}>
+						{p.gb}
+					</span>
+				</div>
+			))}
+		</div>
+	);
+	// (Low on the left, the shot clear beside it.)
+	const small = card.shape === "facts" || card.shape === "table";
+
 	return (
 		<div
 			ref={ref}
 			style={{
 				position: "absolute",
-				left: "50%",
+				left: small ? "4cqw" : "50%",
 				// (Clear of the Skip button in the corner under it - see
 				// Court3D.tsx.)
 				bottom: "calc(3cqw + clamp(24px, 3.8cqw, 34px))",
-				width: "min(94cqw, 44em)",
+				width: small ? "min(88cqw, 25em)" : "min(94cqw, 44em)",
 				fontSize: "clamp(8px, 1.6cqw, 19px)",
 				lineHeight: 1.15,
 				visibility: state === "hidden" ? "hidden" : "visible",
-				translate: "-50% 0",
+				translate: small ? undefined : "-50% 0",
 			}}
 		>
 			<div
@@ -451,7 +568,7 @@ export const LeadInStoryCard = ({
 							color: skin.headInk,
 						}}
 					>
-						{own?.mark ? (
+						{own?.mark && !small ? (
 							<img
 								src={own.mark}
 								alt=""
@@ -489,18 +606,24 @@ export const LeadInStoryCard = ({
 							</span>
 						) : null}
 					</div>
-					<div
-						style={{
-							display: "grid",
-							gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-						}}
-					>
-						{team(0)}
-						{team(1)}
-					</div>
+					{small ? null : (
+						<div
+							style={{
+								display: "grid",
+								gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+							}}
+						>
+							{team(0)}
+							{team(1)}
+						</div>
+					)}
 					{card.shape === "compare"
 						? compare(card.rows)
-						: listsOf(card.lists, card.empty)}
+						: card.shape === "facts"
+							? factsOf(card.facts)
+							: card.shape === "table"
+								? tableOf(card.places)
+								: listsOf(card.lists, card.empty)}
 					{card.foot?.length ? (
 						<div
 							style={{
