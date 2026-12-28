@@ -21,12 +21,27 @@ const titleState = (turn: FrontTurn, parts: OpenParts): BarState =>
 			  (!parts.over || leadInBarOutMs(parts.title) > 0)
 			? "out"
 			: "hidden";
-const holdState = (turn: FrontTurn): BarState =>
-	turn === "shut" || turn === "hold" || turn === "card"
-		? "in"
-		: turn === "open"
-			? "out"
-			: "hidden";
+// (Its lettering makes way for a story card, what it stands on staying up: a
+// title held, or what goes over the city. A whole picture of the two teams
+// stays, dimmed under it.)
+const holdState = (turn: FrontTurn, parts: OpenParts): BarState =>
+	turn === "card" && (!parts.title || parts.over !== undefined)
+		? "out"
+		: turn === "shut" || turn === "hold" || turn === "card"
+			? "in"
+			: turn === "open"
+				? "out"
+				: "hidden";
+
+// What is behind it with no city: its own picture or color.
+const underOf = ({ image, hold, bar }: OpenParts) => {
+	const src = image ?? hold.image;
+	return src
+		? `center / cover no-repeat url("${src.replaceAll('"', "%22")}") #0a0c12`
+		: bar || typeof hold.background !== "string"
+			? "radial-gradient(75% 60% at 50% 78%, #4a4350, #161a26 60%, #0a0c12)"
+			: hold.background;
+};
 
 export const LeadInOpening = ({
 	parts,
@@ -59,7 +74,8 @@ export const LeadInOpening = ({
 		return clear && !parts.bar ? bare : parts.hold;
 	}, [parts, clear]);
 	const title = titleState(turn, parts);
-	const hold = holdState(turn);
+	const hold = holdState(turn, parts);
+	const going = turn === "open";
 	return (
 		<>
 			{parts.over ? (
@@ -73,20 +89,20 @@ export const LeadInOpening = ({
 						width: "100%",
 						height: "100%",
 						visibility: still && hold !== "hidden" ? "visible" : "hidden",
-						opacity: hold === "out" ? 0 : 1,
+						opacity: going ? 0 : 1,
 						transition: `opacity ${openMs}ms ease-in`,
 					}}
 				/>
 			) : null}
-			{parts.bar && !still && hold !== "hidden" ? (
+			{(parts.bar || (hold === "out" && !going)) &&
+			!clear &&
+			hold !== "hidden" ? (
 				<div
 					style={{
 						position: "absolute",
 						inset: 0,
-						background: parts.image
-							? `center / cover no-repeat url("${parts.image.replaceAll('"', "%22")}") #0a0c12`
-							: "radial-gradient(75% 60% at 50% 78%, #4a4350, #161a26 60%, #0a0c12)",
-						opacity: hold === "out" ? 0 : 1,
+						background: underOf(parts),
+						opacity: going ? 0 : 1,
 						transition: `opacity ${openMs}ms ease-in`,
 					}}
 				/>

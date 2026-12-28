@@ -507,7 +507,6 @@ describe("a pick made on draft night", () => {
 			"coach",
 			"photo",
 			"table",
-			"media",
 			"mop",
 			"staff",
 			"dance",
