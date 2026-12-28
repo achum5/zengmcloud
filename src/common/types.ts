@@ -5567,13 +5567,20 @@ export type LeadInBarPiece = {
 	// written out, "Ontario" for ON); a starter's {first} {last} {number}
 	// {class} {height}, {initial} ("L.") and {position} ("Forward"); a star's
 	// figures: {label} what they are of ("This season"), and each row's
-	// {stat0} {val0} {note0} to {stat4} {val4} {note4}. A team's word with its side named, {away.name}
+	// {stat0} {val0} {note0} to {stat4} {val4} {note4}; and what he has done
+	// lately, for under his name: {lately} what it is ("Last game vs MIA"), its
+	// figures - all on one line, {figs} ("31 PTS, 8 REB, 5 AST"), or each,
+	// {fig0} {of0} ("31" "PTS") to {fig3} {of3} - and one thing more, {more}
+	// ("Season high"). A team's word with its side named, {away.name}
 	// {home.rec} and so on, is that side's whoever the piece is for ("{away.region}
 	// {away.name} |vs| {home.region} {home.name}" on one line). Anything
 	// after a "|" is written in `subFont` (and `subColor`), at `sub` size if
 	// given - till the next "|", if there is one, after which the words are
 	// the piece's own again.
 	text?: string;
+	// There only when these words come to something ("{more}": a strip under
+	// a man's name only with something to say on it).
+	needs?: string;
 	color?: string;
 	background?: string;
 	size?: number;

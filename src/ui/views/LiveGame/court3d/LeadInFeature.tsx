@@ -1,11 +1,11 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { PlayerPicture } from "../../../components/PlayerPicture.tsx";
 import type { LeadInCardSkin } from "../../../../common/types.ts";
-import { useLogoOnColor } from "../../../util/logoOnColor.ts";
+import { type Backdrop, useLogoOnColor } from "../../../util/logoOnColor.ts";
 import { family } from "./CustomScoreBug.tsx";
 import type { LeadInStar, LeadInTeam } from "./LeadIn.tsx";
 import type { BarState } from "./LeadInBar.tsx";
-import { BUILT_IN_SKIN, paintFor } from "./leadInSkin.ts";
+import { BUILT_IN_SKIN, crestOn, paintFor } from "./leadInSkin.ts";
 import { WIPE_MS } from "./leadIn.ts";
 
 // A SIDE'S STAR IN THE LEAD-IN, in his broadcast's look (see
@@ -49,7 +49,7 @@ const Crest = ({
 }: {
 	t: LeadInTeam | undefined;
 	// The color under it (see logoOnColor.ts).
-	on?: string;
+	on?: string | Backdrop;
 	style: CSSProperties;
 }) => {
 	const src = useLogoOnColor(t?.imgURL ?? t?.imgURLSmall, on);
@@ -58,7 +58,8 @@ const Crest = ({
 	) : null;
 };
 
-// HIS NAME, small, low on the left: his team's logo, him.
+// HIS NAME, low on the left: his team's logo, him - and under him what he
+// has done lately, a figure each, and one thing more.
 export const LeadInName = ({
 	star,
 	t,
@@ -104,7 +105,7 @@ export const LeadInName = ({
 		);
 	}, [state]);
 	const [first, last] = splitName(star.name);
-	const main = paintFor("teamMain", own, t);
+	const { lately } = star;
 	return (
 		<div
 			style={{
@@ -134,7 +135,11 @@ export const LeadInName = ({
 					background: paintFor(skin.team, own, t),
 				}}
 			>
-				<Crest t={t} on={main} style={{ width: "2.9em", height: "2.9em" }} />
+				<Crest
+					t={t}
+					on={crestOn(paintFor(skin.team, own, t), skin.background)}
+					style={{ width: "2.9em", height: "2.9em" }}
+				/>
 			</div>
 			<div style={{ overflow: "hidden", minWidth: 0 }}>
 				<div
@@ -150,24 +155,68 @@ export const LeadInName = ({
 				>
 					<div
 						style={{
-							...ONE_LINE,
-							fontFamily: body,
-							fontSize: "0.92em",
-							color: skin.dim,
-						}}
-					>
-						{first || star.sub || "\u00a0"}
-					</div>
-					<div
-						style={{
-							...ONE_LINE,
+							display: "flex",
+							alignItems: "baseline",
+							gap: "0.35em",
 							fontFamily: heading,
 							fontSize: hs(1.65),
 							lineHeight: 1.02,
 						}}
 					>
-						{last}
+						{first ? (
+							<span style={{ flex: "none", opacity: 0.85 }}>{first}</span>
+						) : null}
+						<span style={ONE_LINE}>{last}</span>
+						{star.sub && !lately ? (
+							<span
+								style={{ fontFamily: body, fontSize: "0.6em", color: skin.dim }}
+							>
+								{star.sub}
+							</span>
+						) : null}
 					</div>
+					{lately && lately.figs.length > 0 ? (
+						<div
+							style={{
+								display: "flex",
+								alignItems: "baseline",
+								gap: "0.9em",
+								marginTop: "0.22em",
+								fontFamily: body,
+								whiteSpace: "nowrap",
+							}}
+						>
+							{lately.label ? (
+								<span style={{ color: skin.dim }}>{lately.label}</span>
+							) : null}
+							{lately.figs.map((g) => (
+								<span
+									key={g.label}
+									style={{ fontVariantNumeric: "tabular-nums" }}
+								>
+									<span style={{ fontFamily: heading, fontSize: hs(1.3) }}>
+										{g.v}
+									</span>{" "}
+									<span style={{ color: skin.dim }}>{g.label}</span>
+								</span>
+							))}
+						</div>
+					) : null}
+					{lately?.note ? (
+						<div
+							style={{
+								...ONE_LINE,
+								marginTop: "0.18em",
+								fontFamily: body,
+								color:
+									skin.edge && !/^(none|transparent)$/.test(skin.edge)
+										? skin.edge
+										: skin.dim,
+							}}
+						>
+							{lately.note}
+						</div>
+					) : null}
 				</div>
 			</div>
 		</div>
