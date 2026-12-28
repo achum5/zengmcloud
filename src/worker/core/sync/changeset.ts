@@ -5,6 +5,7 @@ import {
 	PatchMismatchError,
 	type FieldPath,
 	type PatchSet,
+	undoOf,
 } from "./fieldPaths.ts";
 import type { LeagueUrlParts } from "../../../ui/router/types.ts";
 import { idb } from "../../db/index.ts";
@@ -127,12 +128,14 @@ export type Changeset = {
 	changes: SyncChange[];
 };
 
-// What captureChangeset gives: with it, when players or picks changed hands,
-// every record as it was before (v2/moves.ts; absent when one isn't known), and
-// whether a league mate's version had already given one of them to somebody
-// else. This device's own, never sent.
+// What captureChangeset gives: with it, when players or picks changed hands or
+// a sim wrote it, every record as it was before (v2/moves.ts; absent when one
+// isn't known) - whole, or as what takes it back there - and which one, if any,
+// a league mate's version had already given to somebody else or already played.
+// This device's own, never sent.
 export type CapturedChangeset = Changeset & {
 	before?: Record<string, unknown>;
+	undo?: Record<string, PatchSet[]>;
 	lost?: string;
 };
 
@@ -668,6 +671,8 @@ export const orderChangesForApply = (changes: SyncChange[]): SyncChange[] => {
 export const captureChangeset = async (): Promise<CapturedChangeset> => {
 	const pending = changeTracker.drain();
 	const changes: SyncChange[] = [];
+	// Of a sim's records that go up as a patch: the way back.
+	const undo: Record<string, PatchSet[]> = {};
 
 	for (const waiting of pending) {
 		const { store, id, type, value: deletedRow } = waiting;
@@ -749,7 +754,10 @@ export const captureChangeset = async (): Promise<CapturedChangeset> => {
 			const simBase =
 				paths === undefined ? changeTracker.simBaseOf(waiting) : undefined;
 			const patch = simBase === undefined ? undefined : patchOf(simBase, value);
-			changeTracker.dropSimBase(typedStore, id);
+			if (patch !== undefined) {
+				undo[recordKey(typedStore, id)] = undoOf(simBase, patch);
+			}
+			changeTracker.dropSimBase(typedStore, id, value);
 			changes.push(
 				paths !== undefined
 					? { store: typedStore, id, type: "put", value, paths }
@@ -767,26 +775,45 @@ export const captureChangeset = async (): Promise<CapturedChangeset> => {
 	const waitingByKey = new Map(
 		pending.map((waiting) => [recordKey(waiting.store, waiting.id), waiting]),
 	);
+	const bySim = pending.some((waiting) => waiting.bySim);
 	for (const change of changes) {
 		const k = recordKey(change.store, change.id);
 		const waiting = waitingByKey.get(k)!;
-		if (waiting.was === undefined) {
-			unknown.push(k);
-		} else {
-			before[k] = waiting.was;
+		if (!Object.hasOwn(undo, k) || waiting.lost) {
+			const was = await changeTracker.wasOf(waiting);
+			if (was === undefined) {
+				unknown.push(k);
+			} else {
+				before[k] = was;
+				delete undo[k];
+			}
 		}
-		if (waiting.lost) {
+		// (A sim only writes most players' stats, and those are his wherever he
+		// plays: it can't stand on one it moved, or a game the room has.)
+		if (
+			waiting.gone ||
+			(waiting.lost &&
+				(!bySim || change.store === "games" || isMove([change], before)))
+		) {
 			lost ??= k;
 		}
 	}
-	if (!isMove(changes, before)) {
+	if (!bySim && !isMove(changes, before)) {
 		return { changes };
 	}
 	if (unknown.length > 0) {
-		syncDebugLog("capture:move-without-before", { unknown });
+		syncDebugLog("v2:captured-without-before", {
+			unknown: unknown.slice(0, 20),
+			count: unknown.length,
+		});
 		return { changes };
 	}
-	return { changes, before, ...(lost === undefined ? {} : { lost }) };
+	return {
+		changes,
+		before,
+		...(bySim ? { undo } : {}),
+		...(lost === undefined ? {} : { lost }),
+	};
 };
 
 // Apply a changeset received from another device. Writes go THROUGH the cache
@@ -2104,14 +2131,37 @@ export const regressionReason = async (
 // seen in the field as a whole day's games showing both played AND upcoming on
 // one device. Runs after game-touching applies and once per connect; deletes
 // through the cache so it's captured (a no-op on healthy devices) and flushed.
+// The college level's too: its rows are a list of their own, and its games leave
+// memory once they are saved, so those are looked up on disk.
 export const sweepPhantomScheduleRows = async (): Promise<number> => {
-	const [scheduleRows, gameRows] = await Promise.all([
-		idb.cache.schedule.getAll(),
-		idb.cache.games.getAll(),
-	]);
+	const [scheduleRows, gameRows, collegeRows, collegeGames] = await Promise.all(
+		[
+			idb.cache.schedule.getAll(),
+			idb.cache.games.getAll(),
+			idb.cache.collegeSchedule(),
+			idb.cache.collegeGamesByKey(),
+		],
+	);
 	const playedGids = new Set(gameRows.map((game) => game.gid));
+	if (collegeRows.length > 0) {
+		for (const gid of Object.keys(collegeGames)) {
+			playedGids.add(Number(gid));
+		}
+		let first = Infinity;
+		let last = -Infinity;
+		for (const { gid } of collegeRows) {
+			first = Math.min(first, gid);
+			last = Math.max(last, gid);
+		}
+		for (const gid of await idb.league.getAllKeys(
+			"games",
+			IDBKeyRange.bound(first, last),
+		)) {
+			playedGids.add(gid);
+		}
+	}
 	let removed = 0;
-	for (const row of scheduleRows) {
+	for (const row of [...scheduleRows, ...collegeRows]) {
 		if (playedGids.has(row.gid)) {
 			await idb.cache.schedule.delete(row.gid);
 			removed += 1;

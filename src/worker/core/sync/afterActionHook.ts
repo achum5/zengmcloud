@@ -12,7 +12,14 @@ import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
 // the phone push - used when simming a single game within a day, which
 // shouldn't ping anyone.
 
-export type AfterActionOptions = { silent?: boolean };
+// options.goesOn: what is sent is a part of a run that isn't over (queueSoFar).
+// options.onQueued: called once it is in line for the room.
+
+export type AfterActionOptions = {
+	silent?: boolean;
+	goesOn?: boolean;
+	onQueued?: () => void;
+};
 
 type AfterActionFn = (
 	type: string,
@@ -22,7 +29,7 @@ type AfterActionFn = (
 
 let hook: AfterActionFn | undefined;
 
-export const setAfterActionHook = (fn: AfterActionFn) => {
+export const setAfterActionHook = (fn: AfterActionFn | undefined) => {
 	hook = fn;
 };
 
@@ -61,6 +68,21 @@ export const runAfterActionHook = async (
 		throw error;
 	}
 };
+
+// What a run has made so far, in line for the room - not waiting for it to get
+// there - so that it can be saved (Cache.savesWait). Under the run's own label,
+// which afterAction knows.
+export const queueSoFar = () =>
+	new Promise<void>((resolve) => {
+		void runAfterActionHook("main", "queueSoFar", {
+			goesOn: true,
+			onQueued: resolve,
+		})
+			.catch(() => undefined)
+			.then(() => {
+				resolve();
+			});
+	});
 
 // While a SINGLE-game sim (a live sim, or "Sim one game") is in flight, its game
 // result must never trigger a phone push - only a full day/week/month sim does.
