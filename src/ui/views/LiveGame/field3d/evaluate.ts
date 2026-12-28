@@ -25,12 +25,14 @@ import {
 	type Stretch,
 } from "../court3d/stepping.ts";
 import { apartAt, apartOf, type Sep } from "./apart.ts";
+import { nflFaces } from "./nflFacing.ts";
 import { restingZ } from "./ball.ts";
 import type {
 	BallHold,
 	BallSeg,
 	FieldTimeline,
 	Leg,
+	Part,
 	Play,
 } from "./director.ts";
 import type { Pt3, Side } from "./geometry.ts";
@@ -1676,6 +1678,26 @@ const holdOf = (
 	return w > 0 ? { id, w: w * w * (3 - 2 * w) } : undefined;
 };
 
+// (Where one man is at t, and no more of him.)
+const spotOf = (
+	part: Part,
+	t: number,
+	apart: Map<number, Sep[]>,
+	play: Play,
+): { x: number; y: number } => {
+	const { legs } = part;
+	const track = trackOf(legs, play.t0, trackLength(play.t0, play.t1));
+	const p =
+		smoothAt(track, t) ??
+		placeAt(
+			legs,
+			lastStarted(legs, t, (x) => x.t0),
+			t,
+		);
+	const by = apartAt(apart.get(part.pid), t);
+	return by ? { x: p.x + by.x, y: p.y + by.y } : p;
+};
+
 // Where one man is at t and what he is doing.
 const stateOf = (
 	part: { pid: number; team: Side; legs: Leg[] },
@@ -1765,7 +1787,16 @@ const stateOf = (
 			...(deeper ? { under: deeper } : {}),
 		};
 	};
-	const yaw = yawAt(legs, t);
+	const spans = apart.get(part.pid);
+	const player = play.nfl && "role" in part ? (part as Part) : undefined;
+	// (Which way he faces at a moment: on his way somewhere, as the NFL's men
+	// do - see nflFacing.ts.)
+	const laidAt = (u: number) => yawAt(legs, u === now ? t : lagged(legs, u));
+	const facesAt = player
+		? (u: number) =>
+				nflFaces(play, player, u, laidAt, (p, at) => spotOf(p, at, apart, play))
+		: laidAt;
+	const yaw = facesAt(now);
 	// Stood turning, a foot at a time (or not yet - or no longer - turning,
 	// each foot where he faced as he stood, or as it stood on the turf).
 	const pivots = (u: Leg) => PIVOTS.has(u.move as Move);
@@ -1882,7 +1913,7 @@ const stateOf = (
 		const kindNow = feetKind(c);
 		if (kindWas !== kindNow) {
 			const at = legs[c]!.t0;
-			const faced = yawAt(legs, at);
+			const faced = facesAt(at);
 			const had = kindWas ? feetOf(c - 1, at, faced) : undefined;
 			const by = had && !kindNow ? yaw - faced : 0;
 			if (had || kindNow) {
@@ -1931,7 +1962,7 @@ const stateOf = (
 	// (Which way his feet point at a moment of his strides: the way he faces
 	// then, his legs turned under him.)
 	const footAt = (u: number) => {
-		const faced = yawAt(legs, lagged(legs, u));
+		const faced = facesAt(u);
 		return gait
 			? faced - (legsUnder(track, u, gait, faced) * Math.PI) / 180
 			: faced;
@@ -1945,7 +1976,6 @@ const stateOf = (
 	const blocks = from
 		? inBlock(l.move) * (1 - from.w) + inBlock(from.move) * from.w
 		: inBlock(l.move);
-	const spans = apart.get(part.pid);
 	const steps =
 		play.nfl && blocks > 0 && strides && z <= 0
 			? {
@@ -1965,7 +1995,7 @@ const stateOf = (
 							const by = apartAt(spans, u);
 							return by ? { x: p.x + by.x, y: p.y + by.y } : p;
 						},
-						(u) => yawAt(legs, lagged(legs, u)),
+						facesAt,
 					),
 					w: blocks,
 				}
