@@ -1,8 +1,16 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { assert, describe, test } from "vitest";
-import { evalPlayer, inOnePicture, selvesAhead, shownAt } from "../evaluate.ts";
+import {
+	evalPlayer,
+	holdOf,
+	inOnePicture,
+	poseOf,
+	selvesAhead,
+	shownAt,
+} from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
+import { bodyOf } from "../poses.ts";
 import { compile } from "../testGame.ts";
 import { feetHeld, N3, pivotHeld } from "./body.ts";
 import { setNet } from "./men.ts";
@@ -14,6 +22,7 @@ import {
 	type Says,
 	windowMade,
 } from "./mover.ts";
+import { playsOf } from "./plays.ts";
 import { FRAMES, NC, type Net, NX, readNet } from "./net.ts";
 
 // MEN MOVING BY THEMSELVES (see men.ts), with a network that has learned
@@ -274,6 +283,43 @@ describe("a man moving by himself", () => {
 		setNet(undefined);
 		assert.isAbove(held, 10);
 		assert.isAbove(dribbled, 10);
+	});
+
+	test("taught to catch and throw, he does both himself, and the ball is between his own hands", () => {
+		const { tl } = compile("mover", 24);
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf(78);
+		let his = 0;
+		let all = 0;
+		try {
+			for (const [pid, plays] of playsOf(tl)) {
+				for (const { kind, t } of plays) {
+					for (let q = t - 1500; q <= t; q += 50) {
+						for (const bit of selvesAhead(tl, [pid], q, false)) {
+							bit();
+						}
+					}
+					all += 1;
+					inOnePicture(() => {
+						const st = evalPlayer(tl, pid, kind === "catch" ? t + 1 : t - 1);
+						if ((st.moved?.holds ?? 0) < 0.99) {
+							return;
+						}
+						his += 1;
+						assert(st.holding || st.grip! > 0.9);
+						const { sk, ball } = holdOf(st, body, poseOf(st));
+						const off = [sk.armR.end, sk.armL.end].map((h) =>
+							Math.hypot(h.f - ball.f, h.s - ball.s, h.u - ball.u),
+						);
+						assert.isBelow(Math.min(...off), 0.75);
+					});
+				}
+			}
+		} finally {
+			setNet(undefined);
+		}
+		assert.isAbove(all, 10);
+		assert.isAbove(his / all, 0.6);
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {
