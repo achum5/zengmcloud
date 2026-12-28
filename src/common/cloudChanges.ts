@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2355,
+		date: "2026-12-28",
+		text: "3D: on layups and floaters players now pick the ball up, take two real strides with it and go up off the second, like NBA players do. They used to jump off the very next step, still bent over their dribble.",
+	},
+	{
 		n: 2354,
 		date: "2026-12-28",
 		text: "3D: the man guarding the ball now moves by himself too, the way he learned from film of real NBA defenders: low, bent at the hips, feet wide, sliding and backing up with the dribbler. Players sprint and backpedal better for the same reason, and their feet slide less when they run.",
