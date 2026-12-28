@@ -18,6 +18,7 @@
 // (tools/court3d-facing).
 
 import { FACING_NET } from "./facing.data.ts";
+import { FACING_WASM } from "./facing.wasm.ts";
 
 // What he sees, the rim straight ahead of him (x) and the floor to one side of
 // that (y): ft, ft/s.
@@ -93,43 +94,121 @@ const bend = (x0: number): number => {
 };
 // The same man, and the same in a mirror: what comes in of him is the same but for
 // the MIRRORED, so those are summed by themselves, once for both.
-const h1 = new Float64Array(WIDE);
-const m1 = new Float64Array(WIDE);
-const h2 = new Float64Array(WIDE);
+type Through = () => void;
 const said = new Float64Array(OUT);
 const mirrorSaid = new Float64Array(OUT);
-const on = (h: Float64Array, out: Float64Array): void => {
-	for (let i = 0, k = 0; i < WIDE; i++) {
-		let v = 0;
-		for (let j = 0; j < WIDE; j++, k++) {
-			v += B[k]! * h[j]!;
+const plainly = (): Through => {
+	const h1 = new Float64Array(WIDE);
+	const m1 = new Float64Array(WIDE);
+	const h2 = new Float64Array(WIDE);
+	const on = (h: Float64Array, out: Float64Array): void => {
+		for (let i = 0, k = 0; i < WIDE; i++) {
+			let v = 0;
+			for (let j = 0; j < WIDE; j++, k++) {
+				v += B[k]! * h[j]!;
+			}
+			h2[i] = bend(v + B[k++]!);
 		}
-		h2[i] = bend(v + B[k++]!);
+		for (let i = 0, k = 0; i < OUT; i++) {
+			let v = 0;
+			for (let j = 0; j < WIDE; j++, k++) {
+				v += C[k]! * h2[j]!;
+			}
+			out[i] = v + C[k++]!;
+		}
+	};
+	return () => {
+		for (let i = 0; i < WIDE; i++) {
+			const row = i * (FACE_INPUTS + 1);
+			let v = A[row + FACE_INPUTS]!;
+			for (let j = 0; j < FACE_INPUTS; j++) {
+				v += A[row + j]! * seen[j]!;
+			}
+			let turns = 0;
+			for (const j of MIRRORED) {
+				turns += A[row + j]! * seen[j]!;
+			}
+			h1[i] = bend(v);
+			m1[i] = bend(v - 2 * turns);
+		}
+		on(h1, said);
+		on(m1, mirrorSaid);
+	};
+};
+// ASKED OF EVERY MAN 25 TIMES A SECOND as a game is staged: him and the mirror at
+// once in WebAssembly where the browser has it (facing.wat), to the very same bits
+// (facing.test.ts checks the one by the other).
+const EIGHT = 8;
+// (Rows of `n` and the one by itself, eight of them side by side.)
+const eights = (w: Float64Array, rows: number, n: number): Float64Array => {
+	const out = new Float64Array(Math.ceil(rows / EIGHT) * EIGHT * n);
+	for (let i = 0; i < rows; i++) {
+		const eight = (i - (i % EIGHT)) * n;
+		for (let j = 0; j < n; j++) {
+			out[eight + j * EIGHT + (i % EIGHT)] = w[i * n + j]!;
+		}
 	}
-	for (let i = 0, k = 0; i < OUT; i++) {
-		let v = 0;
-		for (let j = 0; j < WIDE; j++, k++) {
-			v += C[k]! * h2[j]!;
-		}
-		out[i] = v + C[k++]!;
+	return out;
+};
+// (Where the weights are in its memory, and what comes out: see facing.wat.)
+const WEIGHTS = 2048;
+const SAID = 1536;
+const kernel = (): Through | undefined => {
+	if (WIDE % EIGHT !== 0 || WIDE * 16 > 512 || OUT > EIGHT) {
+		return undefined;
+	}
+	try {
+		const { mem, through } = new WebAssembly.Instance(
+			new WebAssembly.Module(
+				Uint8Array.from(atob(FACING_WASM), (x) => x.charCodeAt(0)),
+			),
+		).exports as {
+			mem: WebAssembly.Memory;
+			through: (ins: number, wide: number, b: number, c: number) => void;
+		};
+		const wa = eights(A, WIDE, FACE_INPUTS + 1);
+		const wb = eights(B, WIDE, WIDE + 1);
+		const wc = eights(C, OUT, WIDE + 1);
+		const atB = WEIGHTS + wa.byteLength;
+		const atC = atB + wb.byteLength;
+		new Float64Array(mem.buffer, WEIGHTS, wa.length).set(wa);
+		new Float64Array(mem.buffer, atB, wb.length).set(wb);
+		new Float64Array(mem.buffer, atC, wc.length).set(wc);
+		// (He and the mirror side by side.)
+		const x = new Float64Array(mem.buffer, 0, 2 * FACE_INPUTS);
+		const y = new Float64Array(mem.buffer, SAID, 2 * OUT);
+		return () => {
+			for (let j = 0; j < FACE_INPUTS; j++) {
+				x[2 * j] = seen[j]!;
+			}
+			for (const j of MIRRORED) {
+				x[2 * j + 1] = seen[j]!;
+			}
+			through(FACE_INPUTS, WIDE, atB, atC);
+			for (let i = 0; i < OUT; i++) {
+				said[i] = y[2 * i]!;
+				mirrorSaid[i] = y[2 * i + 1]!;
+			}
+		};
+	} catch {
+		return undefined;
 	}
 };
-const through = (): void => {
-	for (let i = 0; i < WIDE; i++) {
-		const row = i * (FACE_INPUTS + 1);
-		let v = A[row + FACE_INPUTS]!;
-		for (let j = 0; j < FACE_INPUTS; j++) {
-			v += A[row + j]! * seen[j]!;
-		}
-		let turns = 0;
-		for (const j of MIRRORED) {
-			turns += A[row + j]! * seen[j]!;
-		}
-		h1[i] = bend(v);
-		m1[i] = bend(v - 2 * turns);
+let ways: { quick: Through | undefined; plain: Through } | undefined;
+// (What comes out for a row of what he sees, each way: for the test.)
+export const facesOut = (row: ArrayLike<number>, quick: boolean) => {
+	ways ??= { quick: kernel(), plain: plainly() };
+	const f = quick ? ways.quick : ways.plain;
+	if (!f) {
+		return undefined;
 	}
-	on(h1, said);
-	on(m1, mirrorSaid);
+	seen.set(row);
+	f();
+	return [...said, ...mirrorSaid];
+};
+const through = (): void => {
+	ways ??= { quick: kernel(), plain: plainly() };
+	(ways.quick ?? ways.plain)();
 };
 
 export type Faces = {
@@ -143,23 +222,33 @@ export type Faces = {
 };
 const TOWARD = 3;
 const STOOD = 0.15;
-export const facesLike = (s: FaceSees): Faces => {
-	seesInto(s);
-	through();
-	// (Seen in a mirror it says the very same, the other way round.)
-	const mean = (i: number, by: 1 | -1) => (said[i]! + by * mirrorSaid[i]!) / 2;
+// (Seen in a mirror it says the very same, the other way round.)
+const mean = (i: number, by: 1 | -1) => (said[i]! + by * mirrorSaid[i]!) / 2;
+export type Way = { yaw: number; k: number };
+const toBall = (): Way => {
+	const x = mean(0, 1) + TOWARD * seen[1]!;
+	const y = mean(1, -1) + TOWARD * seen[2]!;
+	return { yaw: Math.atan2(y, x), k: Math.hypot(x, y) };
+};
+const toGo = (): Way => {
 	const vx = seen[8]!;
 	const vy = seen[9]!;
 	const v = Math.hypot(vx, vy) + STOOD;
-	const wx = mean(0, 1) + TOWARD * seen[1]!;
-	const wy = mean(1, -1) + TOWARD * seen[2]!;
-	const gx = mean(2, 1) + (TOWARD * vx) / v;
-	const gy = mean(3, -1) + (TOWARD * vy) / v;
-	return {
-		watch: 1 / (1 + Math.exp(-mean(4, 1))),
-		to: Math.atan2(wy, wx),
-		toK: Math.hypot(wx, wy),
-		way: Math.atan2(gy, gx),
-		wayK: Math.hypot(gx, gy),
-	};
+	const x = mean(2, 1) + (TOWARD * vx) / v;
+	const y = mean(3, -1) + (TOWARD * vy) / v;
+	return { yaw: Math.atan2(y, x), k: Math.hypot(x, y) };
+};
+export const facesLike = (s: FaceSees): Faces => {
+	seesInto(s);
+	through();
+	const { yaw: to, k: toK } = toBall();
+	const { yaw: way, k: wayK } = toGo();
+	return { watch: 1 / (1 + Math.exp(-mean(4, 1))), to, toK, way, wayK };
+};
+// The one of the two he takes, `mind` below how likely men are to be watching (both
+// in log odds).
+export const faceTaken = (s: FaceSees, mind: number): Way => {
+	seesInto(s);
+	through();
+	return mind < mean(4, 1) ? toBall() : toGo();
 };

@@ -1,7 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { compileCourt } from "./director.ts";
 import { evalPlayer, facingAt, fastAt } from "./evaluate.ts";
-import { type FaceSees, facesLike } from "./facing.ts";
+import { FACE_INPUTS, type FaceSees, facesLike, facesOut } from "./facing.ts";
 import { COURT_H, rimX } from "./geometry.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
@@ -23,6 +23,25 @@ const back = (pace: number, rim = 30): FaceSees => ({
 });
 
 describe("which way he faces", () => {
+	test("in WebAssembly and plainly, the same to the bit", () => {
+		const { seen } = [...Array(500).keys()].reduce(
+			({ seen, x }) => {
+				const row = Array.from({ length: FACE_INPUTS }, () => {
+					x = (x * 48271) % 2147483647;
+					return x % 7 === 0 ? 0 : (x / 2147483647 - 0.5) * 8;
+				});
+				seen.push(row);
+				return { seen, x };
+			},
+			{ seen: [] as number[][], x: 17 },
+		);
+		for (const row of seen) {
+			const quick = facesOut(row, true);
+			assert.isDefined(quick);
+			assert.deepStrictEqual(quick, facesOut(row, false));
+		}
+	});
+
 	test("the other way round in a mirror", () => {
 		const a = back(8);
 		const b: FaceSees = {

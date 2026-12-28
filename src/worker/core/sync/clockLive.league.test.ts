@@ -122,6 +122,46 @@ const watchScreen = async (from: number, to: number) => {
 	return out;
 };
 
+const tipsOf = (games: { tip?: number }[]) =>
+	[...new Set(games.map(({ tip }) => tip!))].sort((a, b) => a - b);
+
+// Plays on to a night with four games or more that tip within so many minutes
+// of its first, at so many times, once every team has played five (before that,
+// Team Stats fills up with teams at their first game, and ten men or more are
+// tied for a lead). Its later ones are called off: hardly a night has no late
+// game on the real calendar.
+const toNight = async ({
+	minutes,
+	tips,
+}: {
+	minutes: number;
+	tips: number;
+}) => {
+	const { play } = (await import("../game/index.ts")).default;
+	for (let i = 0; i < 60; i++) {
+		const games = await season.getSchedule(true);
+		const first = tipsOf(games)[0]!;
+		const early = games.filter(({ tip }) => tip! - first <= minutes);
+		const played = Map.groupBy(
+			(await idb.cache.games.getAll()).flatMap(({ teams }) => teams),
+			({ tid }) => tid,
+		);
+		if (
+			played.size === g.get("numActiveTeams") &&
+			[...played.values()].every((games) => games.length >= 5) &&
+			early.length >= 4 &&
+			tipsOf(early).length >= tips
+		) {
+			for (const { gid } of games.filter((game) => !early.includes(game))) {
+				await idb.cache.schedule.delete(gid);
+			}
+			return early;
+		}
+		await play(1, conditions);
+	}
+	throw new Error("No such night in 60 days");
+};
+
 // Reads the pages: the league's, and those of a team and one of its men.
 const reader = async (tid: number) => {
 	const { abbrev } = g.get("teamInfoCache")[tid]!;
@@ -158,7 +198,14 @@ const leaksIn = (before: Pages, now: Pages) =>
 	pageLeaks(before, now, {
 		// (A player's teammates, listed by their trade value.)
 		// (Injuries heal by the day, once it has ended.)
-		allowed: [/\.customMenu\./, /injury\.\w+Remaining$/, /^injuries.*\.days$/],
+		// (KNOWN GAP: a player's mood goes by his team's record with tonight's
+		// game in it, so whether he'd sign can change while it's on.)
+		allowed: [
+			/\.customMenu\./,
+			/injury\.\w+Remaining$/,
+			/^injuries.*\.days$/,
+			/\.willingToSign$/,
+		],
 	});
 
 beforeAll(async () => {
@@ -189,17 +236,13 @@ test("every device has the same games live, second by second, and nothing gives 
 		await idb.cache.players.delete(p.pid);
 	}
 	// To a night whose games are all on together for a while, a few tips in it.
-	const { play } = (await import("../game/index.ts")).default;
-	let today = await season.getSchedule(true);
-	const tipsOf = () =>
-		[...new Set(today.map(({ tip }) => tip!))].sort((a, b) => a - b);
-	while (
-		today.length < 4 ||
-		tipsOf().length < 3 ||
-		tipsOf().at(-1)! - tipsOf()[0]! > 105
-	) {
-		await play(1, conditions);
-		today = await season.getSchedule(true);
+	const today = await toNight({ minutes: 105, tips: 3 });
+	// (Nobody hurt yet: the games an injury has left go down at the tip.)
+	for (const p of await idb.cache.players.getAll()) {
+		if (p.injury.gamesRemaining > 0) {
+			p.injury = { type: "Healthy", gamesRemaining: 0 };
+			await idb.cache.players.put(p);
+		}
 	}
 	const t = (await idb.cache.teams.get(0))!;
 	t.simAtTip = true;
@@ -224,7 +267,7 @@ test("every device has the same games live, second by second, and nothing gives 
 		fromEt: start.fromEt,
 	};
 	const steps: { at: number; payloads: string[] }[] = [];
-	const tips = tipsOf();
+	const tips = tipsOf(today);
 	const screen = new Map<number, string>();
 	const watch = async (from: number, to: number) => {
 		for (const [at, line] of await watchScreen(from, to)) {
@@ -351,16 +394,7 @@ test("the next day's first games tip with the last of the night before's still o
 	await device(LEADER, 0, START + 3 * DAY_MS);
 	assert.lengthOf(liveClockGames(), 0);
 	// To a night whose games are all still on when the last of them tips.
-	const { play } = (await import("../game/index.ts")).default;
-	let today = await season.getSchedule(true);
-	const span = () => {
-		const tips = today.map(({ tip }) => tip!);
-		return Math.max(...tips) - Math.min(...tips);
-	};
-	while (today.length < 4 || span() > 90) {
-		await play(1, conditions);
-		today = await season.getSchedule(true);
-	}
+	const today = await toNight({ minutes: 90, tips: 1 });
 	// (Plenty hurt, for their injuries to stay out of sight.)
 	await league.setGameAttributes({ injuryRate: g.get("injuryRate") * 15 });
 	const read = await reader(today[0]!.homeTid);

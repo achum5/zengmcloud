@@ -12,22 +12,27 @@ import { distanceMatrix, type Coords } from "./calendarTravel.ts";
 // generator untouched; this only decides which night each one is played on,
 // so it changes nothing the sim decides. A night is a sim day.
 //
-// What it aims for, measured from the NBA's own seasons (2021-22 to 2023-24
-// mostly; the study is "How the NBA schedule works"):
+// What it aims for, measured from the NBA's own seasons (2023-24 to 2026-27,
+// every game's date):
 // - about 164 game nights for 82 games, opening on a Tuesday in late
-//   October and ending on the second Sunday in April;
-// - no games on Election Day, Thanksgiving, Christmas Eve or the night of the
-//   NCAA final, five games on Christmas, six dark nights around the All-Star
-//   Game (Friday to Wednesday), every team on the last night;
+//   October and ending on the second Sunday in April with everybody playing,
+//   and everybody off the day before;
+// - no games on Election Day, Thanksgiving or Christmas Eve, five games on
+//   Christmas, six dark nights around the All-Star Game (Friday to
+//   Wednesday), and the size the NBA gives each of its other special nights
+//   (knownNights);
 // - nights sized like the NBA's: Wednesday and Friday big, Tuesday and
 //   Thursday small, and no two Wednesdays alike;
-// - each team about 14 back-to-backs, never three games in three nights or
-//   four in five, no back-to-back two time zones apart, and a quarter of games
-//   with one team on a back-to-back and the other rested;
-// - road trips that loop through neighboring cities, at most six games except
-//   when a team's arena is booked (the NBA's rodeo and Grammys trips), and
-//   about one two-game series (same teams, same arena, a night between) for
-//   every team.
+// - more games inside the conference early and late, more between the
+//   conferences in midseason (SEASON_MIX);
+// - each team 13 to 17 back-to-backs, never three games in three nights, four
+//   in five or eight in twelve, no back-to-back two time zones apart, and a
+//   quarter of games with one team on a back-to-back and the other rested;
+// - everybody's first home game within six days;
+// - road trips that loop through neighboring cities, mostly of one to three
+//   games, at most six except when a team's arena is booked (the NBA's
+//   rodeo trip), homestands the same, and about one two-game series (same
+//   teams, same arena, back to back or a night between) for every team.
 //
 // It anneals: random moves (a game to another night, or two of a team's games
 // trading nights), kept when they help and sometimes when they don't, less
@@ -37,6 +42,9 @@ export type CalendarTeam = {
 	tid: number;
 	// Where it plays (teamLocation.ts), if it's on the map.
 	location?: Coords;
+	// Its conference and division, for when in the season rivals meet.
+	cid?: number;
+	did?: number;
 };
 
 export type CalendarInput = {
@@ -47,6 +55,9 @@ export type CalendarInput = {
 	// Where in the season the All-Star Game falls, 0 to 1, or undefined for
 	// no All-Star break.
 	allStarFraction: number | undefined;
+	// Games that are on a night already, by their place in `games`: opening
+	// night's, Christmas's, Rivals Week's (marqueeNights.ts).
+	marquee?: Map<number, string>;
 	random?: () => number;
 	// Stop improving after this long, whatever the iteration count.
 	timeBudgetMs?: number;
@@ -63,54 +74,73 @@ export type CalendarOutput = {
 };
 
 // Games on a night, by weekday from Sunday: the NBA's 10th, 25th, 50th, 75th
-// and 90th percentiles, 2021-22 to 2023-24.
+// and 90th percentiles, 2024-25 to 2026-27 (its special nights, below, left
+// out).
 const NIGHT_SIZES = [
+	[5, 6, 8, 9, 11],
 	[4, 6, 8, 9, 11],
-	[5, 6, 8, 10, 11],
-	[3, 4, 5, 7, 10],
-	[7, 8, 10, 12, 13],
-	[2, 3, 5, 6, 8],
-	[7, 8, 10, 11, 12],
-	[4, 6, 7, 8, 10],
+	[4, 5, 7, 8, 10],
+	[6, 7, 9, 11, 12],
+	[3, 4, 6, 8, 9],
+	[6, 7, 8, 10, 11],
+	[5, 6, 7, 8, 10],
 ];
 const QUANTILES = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
-const NIGHT_SPREAD = 2;
+const NIGHT_SPREAD = 1.7;
 
+// How many games opening night and Christmas have, in a league big enough.
+export const OPENING_GAMES = 2;
+export const CHRISTMAS_GAMES = 5;
 const NIGHTS_PER_GAME = 2;
 // All-Star break: dark from the Friday before the game to the Wednesday after.
 const BREAK_FROM = -2;
 const BREAK_TO = 3;
-const MAX_TRIP = 6;
-const MAX_BOOKED_TRIP = 9;
-const MAX_HOMESTAND = 7;
+const MAX_BOOKED_TRIP = 8;
 // About 15 degrees of longitude to a time zone; the NBA's back-to-backs stay
 // within 17.
 const FAR_ZONE_DEGREES = 18;
 
-const W_B2B = 300;
-const W_FAR_B2B = 900;
+const W_B2B = 120;
+const W_FAR_B2B = 500;
 const FAR_B2B_MILES = 1000;
 const W_ZONE_B2B = 20_000;
 const W_THREE_IN_THREE = 60_000;
 const W_FOUR_IN_FIVE = 4000;
-const W_FIVE_IN_SEVEN = 150;
+const W_FIVE_IN_SEVEN = 60;
+const W_EIGHT_IN_TWELVE = 1500;
+// As many games back as those look.
+const RECENT = 7;
+const LONG_AGO = -1_000_000_000;
 const W_STINT = 2500;
-const W_GAP = 500;
+const W_GAP = 200;
 const W_NIGHT = 120;
 const W_SPECIAL_NIGHT = 4000;
+// A night with a size of its own that isn't exact (the night before
+// Christmas Eve, the Super Bowl's).
+const W_KNOWN_NIGHT = 500;
+// Games between conferences, and in a division, against how many the NBA has
+// at that point in a season.
+const W_MIX = 100;
+// Every team opens at home, and on the road, within the season's first days.
+const HOME_OPENER_DAYS = 6;
+const ROAD_OPENER_DAYS = 8;
+const W_OPENER = 1500;
 const W_BOOKED = 6000;
 const W_SERIES = 1200;
 // Two in a row in the same arena that weren't planned as a series: the NBA
 // had none before 2020 and plans the ones it has now.
-const W_UNPLANNED_SERIES = 600;
-// Long road trips and homestands save miles, but the NBA's are mostly short:
-// more than half its trips are one or two games, about one in eight is five
-// or more.
-const W_LONG_STINT = 250;
-const LONG_STINT = 4;
+const W_UNPLANNED_SERIES = 900;
+// Two in a row between the same teams, one in each arena: some, not many.
+const W_HOME_AND_HOME = 120;
+// What a trip or a homestand of each length costs, from one game: long ones
+// save miles, but the NBA's are mostly short - two trips in five are a single
+// game and one in four is two, and homestands the same.
+const TRIP_COST = [0, 0, 60, 295, 510, 900, 1400, 2650, 4500];
+const STAND_COST = [0, 0, 195, 430, 690, 940, 1220, 1500, 1900];
+const MAX_KNOWN_STINT = TRIP_COST.length - 1;
 const W_REST_EDGE = 35;
 // And each team's rest edges, for less against, within 5 either way.
-const W_REST_BALANCE = 12;
+const W_REST_BALANCE = 6;
 
 const secondSundayOfApril = (year: number) => nthWeekday(year, 4, 0, 2);
 
@@ -143,7 +173,7 @@ const sampleNightSize = (weekday: number, random: () => number) => {
 			break;
 		}
 	}
-	// Spread twice as wide as the NBA's: travel pulls nights back toward
+	// Spread wider than the NBA's: travel pulls nights back toward
 	// the middle.
 	return Math.max(1, q[2]! + NIGHT_SPREAD * (size - q[2]!));
 };
@@ -152,7 +182,6 @@ export type CalendarNights = {
 	nights: string[];
 	allStarDate: string | undefined;
 	christmas: number | undefined;
-	mlk: number | undefined;
 };
 
 // The game nights of a season with this many games per team.
@@ -173,8 +202,6 @@ export const buildNights = (
 		// Thanksgiving.
 		nthWeekday(startYear, 11, 4, 4),
 		makeDate(startYear, 12, 24),
-		// The NCAA final, the Monday after the first Saturday in April.
-		addDays(nthWeekday(startYear + 1, 4, 6, 1), 2),
 	];
 
 	// Work back from the second Sunday in April; a longer season than fits
@@ -182,6 +209,7 @@ export const buildNights = (
 	const span =
 		numGameNights +
 		darkDays.length +
+		1 +
 		(hasBreak ? BREAK_TO - BREAK_FROM + 1 : 0);
 	let end = secondSundayOfApril(startYear + 1);
 	let start = previousWeekday(addDays(end, -(span - 1)), 2);
@@ -196,6 +224,8 @@ export const buildNights = (
 	}
 
 	const length = dayNumber(end) - dayNumber(start) + 1;
+	// Everybody rests the day before the last.
+	darkDays.push(addDays(end, -1));
 	let allStarDate: string | undefined;
 	const blackout = new Set(darkDays);
 	if (hasBreak) {
@@ -234,20 +264,75 @@ export const buildNights = (
 	}
 
 	const christmasIndex = nights.indexOf(makeDate(startYear, 12, 25));
-	const mlkIndex = nights.indexOf(nthWeekday(startYear + 1, 1, 1, 3));
 	return {
 		nights,
 		allStarDate,
 		christmas: christmasIndex >= 0 ? christmasIndex : undefined,
-		mlk: mlkIndex >= 0 ? mlkIndex : undefined,
 	};
 };
+
+// THE NIGHTS WHOSE SIZE THE NBA CHOOSES, in games of its thirty teams (the
+// average of 2023-24 to 2026-27): opening week's full nights and light ones
+// around them, everybody playing just before Christmas Eve and in the last
+// week, a few games on the nights that belong to something else (the Super
+// Bowl, the college Final Four), and few or many either side of the All-Star
+// break.
+const knownNights = (
+	season: number,
+	nights: string[],
+	allStarDate: string | undefined,
+) => {
+	const startYear = seasonStartYear(season);
+	const thanksgiving = nthWeekday(startYear, 11, 4, 4);
+	// Its Saturday falls from March 31 to April 6.
+	const finalFour = nextWeekday(makeDate(startYear + 1, 3, 31), 6);
+	const known = new Map<string, number>([
+		[nights[1]!, 11.5],
+		[nights[2]!, 2.5],
+		[nights[3]!, 11.5],
+		[addDays(thanksgiving, -1), 11],
+		[addDays(thanksgiving, 1), 10.5],
+		[makeDate(startYear, 12, 23), 14.5],
+		[makeDate(startYear, 12, 26), 8.5],
+		[makeDate(startYear, 12, 31), 8],
+		[makeDate(startYear + 1, 1, 1), 6.5],
+		[nthWeekday(startYear + 1, 1, 1, 3), 8.5],
+		[nthWeekday(startYear + 1, 2, 0, 2), 4.5],
+		[finalFour, 3.5],
+		[addDays(finalFour, 2), 3.5],
+		[addDays(nights.at(-1)!, -2), 15],
+	]);
+	if (allStarDate !== undefined) {
+		known.set(addDays(allStarDate, BREAK_FROM - 1), 4);
+		known.set(addDays(allStarDate, BREAK_TO + 1), 9);
+	}
+	return known;
+};
+
+// WHEN IN THE SEASON RIVALS MEET, against the season's average (2023-24 to
+// 2026-27, by how far into the season): games between the conferences are
+// few until December, many into February, and next to none in the last days,
+// when the standings are settled inside the conference; games in the division
+// the other way round. [up to, between conferences, in the division]
+const SEASON_MIX: [number, number, number][] = [
+	[0.04, 0.57, 1.7],
+	[0.27, 0.7, 1.1],
+	[0.41, 1.15, 0.95],
+	[0.58, 1.4, 0.85],
+	[0.75, 0.97, 1.1],
+	[0.94, 1.27, 0.8],
+	[0.995, 0.4, 1.4],
+	[1, 0.18, 1.8],
+];
+const mixAt = (into: number) =>
+	SEASON_MIX.find(([to]) => into <= to) ?? SEASON_MIX.at(-1)!;
 
 export const generateCalendar = ({
 	season,
 	teams,
 	games,
 	allStarFraction,
+	marquee = new Map(),
 	random = Math.random,
 	timeBudgetMs = 3000,
 	maxIterations,
@@ -281,7 +366,7 @@ export const generateCalendar = ({
 		maxGames = Math.max(maxGames, gamesPerTeam[t]!);
 	}
 
-	const { nights, allStarDate, christmas, mlk } = buildNights(
+	const { nights, allStarDate, christmas } = buildNights(
 		season,
 		maxGames,
 		allStarFraction,
@@ -338,12 +423,13 @@ export const generateCalendar = ({
 	// How many games each night should hold.
 	const target = new Float64Array(N);
 	const special = new Uint8Array(N);
+	const nightWeight = new Float64Array(N).fill(W_NIGHT);
 	const fixed = new Map<number, number>();
 	const fullSlate = Math.floor(T / 2);
 	if (T >= 10) {
-		fixed.set(0, Math.min(2, fullSlate));
+		fixed.set(0, Math.min(OPENING_GAMES, fullSlate));
 		if (christmas !== undefined && christmas !== N - 1) {
-			fixed.set(christmas, Math.min(5, fullSlate));
+			fixed.set(christmas, Math.min(CHRISTMAS_GAMES, fullSlate));
 		}
 	}
 	fixed.set(N - 1, fullSlate);
@@ -351,19 +437,20 @@ export const generateCalendar = ({
 	for (const [n, count] of fixed) {
 		target[n] = count;
 		special[n] = 1;
+		nightWeight[n] = W_SPECIAL_NIGHT;
 		fixedTotal += count;
 	}
 	let weightTotal = 0;
 	const weights = new Float64Array(N);
+	const known = knownNights(season, nights, allStarDate);
 	for (let n = 0; n < N; n++) {
 		if (special[n]) {
 			continue;
 		}
-		let w = sampleNightSize(weekdayOf(nights[n]!), random);
-		if (n === 1) {
-			w = 12;
-		} else if (n === mlk) {
-			w = 11;
+		const size = known.get(nights[n]!);
+		const w = size ?? sampleNightSize(weekdayOf(nights[n]!), random);
+		if (size !== undefined) {
+			nightWeight[n] = W_KNOWN_NIGHT;
 		}
 		weights[n] = w;
 		weightTotal += w;
@@ -383,16 +470,16 @@ export const generateCalendar = ({
 	for (let t = 0; t < T; t++) {
 		const p = gamesPerTeam[t]!;
 		const ratio = N / Math.max(1, p);
-		b2bTarget[t] = p * Math.min(0.95, Math.max(0.17, (2.2 - ratio) / 1.2));
+		b2bTarget[t] = p * Math.min(0.95, Math.max(0.16, (2.193 - ratio) / 1.2));
 	}
 
-	// Arena bookings: about a third of teams lose their arena for two to three
+	// Arena bookings: about one team in six loses its arena for two to three
 	// weeks in midseason, the same weeks every year.
 	const bookedFrom = new Int32Array(T).fill(-1);
 	const bookedTo = new Int32Array(T).fill(-1);
 	for (let t = 0; t < T; t++) {
 		const tid = teams[t]!.tid;
-		if (gamesPerTeam[t]! >= 50 && hash01(3 * tid + 1) < 1 / 3) {
+		if (gamesPerTeam[t]! >= 50 && hash01(3 * tid + 1) < 1 / 6) {
 			const days = 12 + Math.floor(hash01(3 * tid + 2) * 7);
 			const from =
 				firstDay + Math.round((0.3 + 0.4 * hash01(3 * tid + 3)) * numDays);
@@ -402,15 +489,21 @@ export const generateCalendar = ({
 	}
 
 	// Two-game series: the same two teams in the same arena with a night
-	// between, about four for every three teams, more often for a visitor from
+	// between (or, one in four, two nights running), nearly one for every team
+	// and more often for a visitor from
 	// far away. Each is two of a home team's games against one visitor.
 	const seriesA: number[] = [];
 	const seriesB: number[] = [];
+	// Days from a series' first game to its second.
+	const seriesDays: number[] = [];
 	const seriesOf: number[][] = teams.map(() => []);
 	const seriesOfGame = new Int32Array(G).fill(-1);
 	if (T >= 6) {
 		const byPair = new Map<number, number[]>();
 		for (let g = 0; g < G; g++) {
+			if (marquee.has(g)) {
+				continue;
+			}
 			const key = home[g]! * T + away[g]!;
 			const list = byPair.get(key);
 			if (list) {
@@ -433,7 +526,7 @@ export const generateCalendar = ({
 			}
 		}
 		candidates.sort((x, y) => y.key - x.key);
-		const want = Math.round((4 * T) / 3);
+		const want = Math.round(0.9 * T);
 		const inSeries = new Int32Array(T);
 		for (const { a, b } of candidates) {
 			if (seriesA.length >= want) {
@@ -452,8 +545,61 @@ export const generateCalendar = ({
 			seriesOfGame[b] = seriesA.length;
 			seriesA.push(a);
 			seriesB.push(b);
+			seriesDays.push(seriesDays.length % 4 === 0 ? 1 : 2);
 		}
 	}
+
+	// Games between conferences and in a division, a week of the season at a
+	// time (the last night on its own), against what the NBA has then.
+	const BINS = Math.ceil(numDays / 7) + 1;
+	const binOf = Int32Array.from(dayNum, (day, n) =>
+		n === N - 1 ? BINS - 1 : Math.floor((day - firstDay) / 7),
+	);
+	const isInter = new Uint8Array(G);
+	const isDiv = new Uint8Array(G);
+	let numInter = 0;
+	let numDiv = 0;
+	for (let g = 0; g < G; g++) {
+		const h = teams[home[g]!]!;
+		const a = teams[away[g]!]!;
+		if (h.cid !== a.cid) {
+			isInter[g] = 1;
+			numInter += 1;
+		} else if (h.did !== a.did) {
+			// Neither.
+		} else {
+			isDiv[g] = 1;
+			numDiv += 1;
+		}
+	}
+	const interIn = new Int32Array(BINS);
+	const divIn = new Int32Array(BINS);
+	const interTarget = new Float64Array(BINS);
+	const divTarget = new Float64Array(BINS);
+	{
+		let interSum = 0;
+		let divSum = 0;
+		for (let n = 0; n < N; n++) {
+			const [, inter, div] = mixAt(
+				n === N - 1 ? 1 : (0.99 * (dayNum[n]! - firstDay)) / numDays,
+			);
+			interTarget[binOf[n]!]! += target[n]! * inter;
+			divTarget[binOf[n]!]! += target[n]! * div;
+			interSum += target[n]! * inter;
+			divSum += target[n]! * div;
+		}
+		for (let b = 0; b < BINS; b++) {
+			interTarget[b]! *= numInter / interSum;
+			divTarget[b]! *= numDiv / divSum;
+		}
+	}
+	// (Nothing to weigh in a league all of one kind.)
+	const mixed = numInter > 0 || (numDiv > 0 && numDiv < G);
+	const mixCost = (b: number) => {
+		const inter = interIn[b]! - interTarget[b]!;
+		const div = divIn[b]! - divTarget[b]!;
+		return W_MIX * (inter * inter + div * div);
+	};
 
 	const occ = new Int32Array(T * N).fill(-1);
 	const nightOf = new Int32Array(G).fill(-1);
@@ -464,6 +610,8 @@ export const generateCalendar = ({
 		occ[away[g]! * N + n] = g;
 		nightOf[g] = n;
 		count[n]! += 1;
+		interIn[binOf[n]!]! += isInter[g]!;
+		divIn[binOf[n]!]! += isDiv[g]!;
 	};
 	const unplace = (g: number) => {
 		const n = nightOf[g]!;
@@ -471,6 +619,8 @@ export const generateCalendar = ({
 		occ[away[g]! * N + n] = -1;
 		nightOf[g] = -1;
 		count[n]! -= 1;
+		interIn[binOf[n]!]! -= isInter[g]!;
+		divIn[binOf[n]!]! -= isDiv[g]!;
 	};
 	const free = (t: number, n: number) => occ[t * N + n] === -1;
 	// Opening night and Christmas hold no more than their few games.
@@ -489,20 +639,44 @@ export const generateCalendar = ({
 		);
 	};
 
-	// Start: each game on a random open night, the last night first so every
-	// team can be on it.
+	// Start: each game on a random open night.
 	const order = Array.from({ length: G }, (_, i) => i);
 	for (let i = G - 1; i > 0; i--) {
 		const j = Math.floor(random() * (i + 1));
 		[order[i], order[j]] = [order[j]!, order[i]!];
 	}
+	// The marquee games are set first and stay on their nights, and so is the
+	// last night: everybody plays, inside the conference but for an odd team
+	// out.
+	const pinned = new Uint8Array(G);
+	for (const [g, date] of marquee) {
+		const n = nights.indexOf(date);
+		if (n >= 0 && free(home[g]!, n) && free(away[g]!, n)) {
+			place(g, n);
+			pinned[g] = 1;
+		}
+	}
+	for (const inter of [0, 1]) {
+		for (const g of order) {
+			if (
+				!pinned[g] &&
+				isInter[g] === inter &&
+				seriesOfGame[g]! < 0 &&
+				free(home[g]!, N - 1) &&
+				free(away[g]!, N - 1)
+			) {
+				place(g, N - 1);
+				pinned[g] = 1;
+			}
+		}
+	}
 	for (const g of order) {
+		if (pinned[g]) {
+			continue;
+		}
 		const h = home[g]!;
 		const a = away[g]!;
 		let chosen = -1;
-		if (count[N - 1]! < fullSlate && free(h, N - 1) && free(a, N - 1)) {
-			chosen = N - 1;
-		}
 		for (let tries = 0; chosen < 0 && tries < 60; tries++) {
 			const n = Math.floor(random() * N);
 			if (
@@ -539,11 +713,10 @@ export const generateCalendar = ({
 				? W_STINT * (length - MAX_BOOKED_TRIP) ** 2
 				: 0;
 		}
-		const cap = isHome ? MAX_HOMESTAND : MAX_TRIP;
-		return (
-			(length > cap ? W_STINT * (length - cap) ** 2 : 0) +
-			(length > LONG_STINT ? W_LONG_STINT * (length - LONG_STINT) ** 2 : 0)
-		);
+		const known = isHome ? STAND_COST : TRIP_COST;
+		return length > MAX_KNOWN_STINT
+			? known[MAX_KNOWN_STINT]! + W_STINT * (length - MAX_KNOWN_STINT) ** 2
+			: known[length]!;
 	};
 
 	// A team's cost is a sum of terms, each tied to one of its games (miles
@@ -551,6 +724,8 @@ export const generateCalendar = ({
 	// back-to-back count against the target and its series. A move changes
 	// only the terms near the nights it touches, so only those are recounted.
 	let windowB2b = 0;
+	// The days of a team's last few games, the latest first.
+	const recent = new Int32Array(RECENT).fill(LONG_AGO);
 	// The terms tied to team t's games on nights lo to hi; at hi = N - 1 also
 	// the flight home after the last game.
 	const termsBetween = (t: number, lo: number, hi: number) => {
@@ -561,9 +736,7 @@ export const generateCalendar = ({
 		let loc = t;
 		let prev = -1;
 		let prevGame = -1;
-		let prev2 = -1;
-		let prev3 = -1;
-		let prev4 = -1;
+		recent.fill(LONG_AGO);
 		let stintHome = false;
 		let stint = 0;
 		let stintBooked = false;
@@ -585,13 +758,6 @@ export const generateCalendar = ({
 				stint = 1;
 				stintBooked = booked;
 			} else {
-				if (found === 1) {
-					prev2 = m;
-				} else if (found === 2) {
-					prev3 = m;
-				} else if (found === 3) {
-					prev4 = m;
-				}
 				if (stintOpen) {
 					if (isHome === stintHome) {
 						stint += 1;
@@ -601,8 +767,11 @@ export const generateCalendar = ({
 					}
 				}
 			}
+			if (found < RECENT) {
+				recent[found] = day;
+			}
 			found += 1;
-			if (found >= 4 && !stintOpen) {
+			if (found >= RECENT && !stintOpen) {
 				break;
 			}
 		}
@@ -633,14 +802,17 @@ export const generateCalendar = ({
 				if (idleNights >= 4) {
 					cost += W_GAP * (idleNights - 3) * (idleNights - 3);
 				}
-				if (prev2 >= 0 && day - dayNum[prev2]! <= 2) {
+				if (day - recent[1]! <= 2) {
 					cost += W_THREE_IN_THREE;
 				}
-				if (prev3 >= 0 && day - dayNum[prev3]! <= 4) {
+				if (day - recent[2]! <= 4) {
 					cost += W_FOUR_IN_FIVE;
 				}
-				if (prev4 >= 0 && day - dayNum[prev4]! <= 6) {
+				if (day - recent[3]! <= 6) {
 					cost += W_FIVE_IN_SEVEN;
+				}
+				if (day - recent[6]! <= 11) {
+					cost += W_EIGHT_IN_TWELVE;
 				}
 			}
 			const isHome = venue === t;
@@ -652,6 +824,14 @@ export const generateCalendar = ({
 				(seriesOfGame[g]! < 0 || seriesOfGame[g] !== seriesOfGame[prevGame])
 			) {
 				cost += W_UNPLANNED_SERIES;
+			}
+			if (
+				prevGame >= 0 &&
+				isHome !== (home[prevGame] === t) &&
+				home[g]! + away[g]! === home[prevGame]! + away[prevGame]!
+			) {
+				// (One team's games, so the same two teams.)
+				cost += W_HOME_AND_HOME / 2;
 			}
 			const booked = day >= bookFrom && day <= bookTo;
 			if (isHome && booked) {
@@ -669,9 +849,10 @@ export const generateCalendar = ({
 				stintBooked = booked;
 			}
 			loc = venue;
-			prev4 = prev3;
-			prev3 = prev2;
-			prev2 = prev;
+			for (let i = RECENT - 1; i > 0; i--) {
+				recent[i] = recent[i - 1]!;
+			}
+			recent[0] = day;
 			prev = n;
 			prevGame = g;
 		}
@@ -683,7 +864,7 @@ export const generateCalendar = ({
 	};
 
 	// The last night whose terms for team t can change with a game added on or
-	// removed from night c: the next four games, any after them still in the
+	// removed from night c: the next few games, any after them still in the
 	// same stint, and the flight home if that runs to the end.
 	const windowEnd = (t: number, c: number) => {
 		const row = t * N;
@@ -703,7 +884,7 @@ export const generateCalendar = ({
 			} else if (isHome !== firstHome) {
 				sameStint = false;
 			}
-			if (k > 4 && !sameStint) {
+			if (k > RECENT && !sameStint) {
 				return hi;
 			}
 			hi = m;
@@ -711,7 +892,9 @@ export const generateCalendar = ({
 		return N - 1;
 	};
 
-	const seriesCost = (t: number) => {
+	// What a team's season costs as a whole: its broken series, and a first
+	// home or road game that comes late.
+	const seasonCost = (t: number) => {
 		// Each team carries half of a broken series; a team that plays on the
 		// night between breaks it on its own.
 		let cost = 0;
@@ -719,12 +902,39 @@ export const generateCalendar = ({
 		for (const s of seriesOf[t]!) {
 			const d1 = dayNum[nightOf[seriesA[s]!]!]!;
 			const d2 = dayNum[nightOf[seriesB[s]!]!]!;
-			if (Math.abs(d1 - d2) !== 2) {
+			if (Math.abs(d1 - d2) !== seriesDays[s]) {
 				cost += W_SERIES / 2;
-			} else {
+			} else if (seriesDays[s] === 2) {
 				const between = nightAt(Math.min(d1, d2) + 1);
 				if (between >= 0 && occ[row + between] !== -1) {
 					cost += W_SERIES / 2;
+				}
+			}
+		}
+		if (T >= 10) {
+			let atHome = false;
+			let onRoad = false;
+			for (let n = 0; n < N && !(atHome && onRoad); n++) {
+				const g = occ[row + n]!;
+				if (g < 0) {
+					continue;
+				}
+				const isHome = home[g] === t;
+				if (isHome ? atHome : onRoad) {
+					continue;
+				}
+				const late =
+					dayNum[n]! -
+					firstDay +
+					1 -
+					(isHome ? HOME_OPENER_DAYS : ROAD_OPENER_DAYS);
+				if (late > 0) {
+					cost += W_OPENER * late;
+				}
+				if (isHome) {
+					atHome = true;
+				} else {
+					onRoad = true;
 				}
 			}
 		}
@@ -736,7 +946,7 @@ export const generateCalendar = ({
 	};
 	const nightCost = (n: number, c: number) => {
 		const off = c - target[n]!;
-		return (special[n] ? W_SPECIAL_NIGHT : W_NIGHT) * off * off;
+		return nightWeight[n]! * off * off;
 	};
 
 	// Rest edge: one team on the second night of a back-to-back, the other
@@ -821,6 +1031,16 @@ export const generateCalendar = ({
 			if (!seen) {
 				sum += nightCost(n, count[n]!);
 			}
+			if (mixed) {
+				const b = binOf[n]!;
+				let seenBin = false;
+				for (let j = 0; j < i; j++) {
+					seenBin ||= binOf[touchedNights[j]!] === b;
+				}
+				if (!seenBin) {
+					sum += mixCost(b);
+				}
+			}
 		}
 		return sum;
 	};
@@ -832,7 +1052,7 @@ export const generateCalendar = ({
 	for (let t = 0; t < T; t++) {
 		terms[t] = termsBetween(t, 0, N - 1);
 		b2bs[t] = windowB2b;
-		series[t] = seriesCost(t);
+		series[t] = seasonCost(t);
 	}
 	const restNetOf = () => {
 		const net = new Int32Array(T);
@@ -934,6 +1154,11 @@ export const generateCalendar = ({
 	};
 
 	const tryMove = (k: number, temp: number) => {
+		for (let i = 0; i < k; i++) {
+			if (pinned[moveGames[i]!]) {
+				return;
+			}
+		}
 		numTouchedTeams = 0;
 		numTouchedNights = 0;
 		for (let i = 0; i < k; i++) {
@@ -994,7 +1219,7 @@ export const generateCalendar = ({
 			const t = touchedTeams[i]!;
 			const termsNow = terms[t]! - termsBefore[t]! + recount(t);
 			const b2bNow = b2bs[t]! - b2bBefore[t]! + windowB2b;
-			const seriesNow = seriesCost(t);
+			const seriesNow = seasonCost(t);
 			delta +=
 				termsNow -
 				terms[t]! +
@@ -1094,7 +1319,8 @@ export const generateCalendar = ({
 			const flip = random() < 0.5;
 			g = flip ? seriesA[s]! : seriesB[s]!;
 			const other = flip ? seriesB[s]! : seriesA[s]!;
-			to = nightAt(dayNum[nightOf[other]!]! + (random() < 0.5 ? -2 : 2));
+			const days = seriesDays[s]!;
+			to = nightAt(dayNum[nightOf[other]!]! + (random() < 0.5 ? -days : days));
 		} else {
 			g = Math.floor(random() * G);
 			const from = nightOf[g]!;

@@ -152,7 +152,7 @@ test.skipIf(!env.BAKE_FINISHES)(
 		const fins = [...good.map(({ fin }) => fin), ...whole];
 		const raw = packFinishes(fins);
 		// (Read back as the game will, just so.)
-		const back = unpackFinishes(raw);
+		const back = unpackFinishes(raw, true);
 		back.forEach((f, i) => {
 			const { rows, ...what } = fins[i]!;
 			expect({ ...f, rows: undefined }).toEqual({ ...what, rows: undefined });

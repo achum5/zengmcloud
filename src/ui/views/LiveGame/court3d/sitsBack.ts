@@ -28,6 +28,7 @@ import {
 	onBallAt,
 	SITS_MS,
 	SITS_PER_FT,
+	whileStill,
 } from "./evaluate.ts";
 import type { AnimName } from "./poses.ts";
 
@@ -231,51 +232,58 @@ export const sitBack = (tl: CourtTimeline, from = 0): void => {
 		}
 		m.none = 0;
 	};
-	for (let t = Math.ceil(from / SITS_MS) * SITS_MS; t < tl.end; t += SITS_MS) {
-		const seg = deadAt(tl, t) ? undefined : ballSegAt(tl, t);
-		const on = seg && onBallAt(tl, t);
-		inOneFrame(() => {
-			for (const m of men) {
-				const { tr } = m;
-				const within = ([t0, t1]: [number, number]) => t > t0 && t < t1;
-				if (!on || !m.spans.some(within) || m.there.some(within)) {
-					m.seen = -Infinity;
-					m.none += 1;
-					if (m.none > NONE_MOST) {
-						done(m);
+	// (Nobody goes anywhere till all of it is known.)
+	whileStill(() => {
+		for (
+			let t = Math.ceil(from / SITS_MS) * SITS_MS;
+			t < tl.end;
+			t += SITS_MS
+		) {
+			const seg = deadAt(tl, t) ? undefined : ballSegAt(tl, t);
+			const on = seg && onBallAt(tl, t);
+			inOneFrame(() => {
+				for (const m of men) {
+					const { tr } = m;
+					const within = ([t0, t1]: [number, number]) => t > t0 && t < t1;
+					if (!on || !m.spans.some(within) || m.there.some(within)) {
+						m.seen = -Infinity;
+						m.none += 1;
+						if (m.none > NONE_MOST) {
+							done(m);
+						}
+						continue;
 					}
-					continue;
-				}
-				const act = actAt(tr, t);
-				let ft = act && AT.get(act);
-				if (ft === undefined) {
-					ft = PLAYS;
-					if (seg.kind === "hold" && seg.pid === tr.pid) {
-						ft = seg.style === "hold" ? HOLDS : DRIBBLES;
-					} else if (on.guard === tr.pid) {
-						ft += (ON_BALL - PLAYS) * on.w;
+					const act = actAt(tr, t);
+					let ft = act && AT.get(act);
+					if (ft === undefined) {
+						ft = PLAYS;
+						if (seg.kind === "hold" && seg.pid === tr.pid) {
+							ft = seg.style === "hold" ? HOLDS : DRIBBLES;
+						} else if (on.guard === tr.pid) {
+							ft += (ON_BALL - PLAYS) * on.w;
+						}
 					}
-				}
-				if (t - m.seen >= FACES_MS) {
-					m.seen = t;
-					m.yaw = wouldFace(tl, tr, t);
-				}
-				const back = -ft * EASED * SITS_PER_FT;
-				if (m.by.length === 0) {
-					m.t0 = t - REACH;
-				} else {
-					for (; m.none > 0; m.none--) {
-						m.by.push(0, 0);
+					if (t - m.seen >= FACES_MS) {
+						m.seen = t;
+						m.yaw = wouldFace(tl, tr, t);
 					}
+					const back = -ft * EASED * SITS_PER_FT;
+					if (m.by.length === 0) {
+						m.t0 = t - REACH;
+					} else {
+						for (; m.none > 0; m.none--) {
+							m.by.push(0, 0);
+						}
+					}
+					m.none = 0;
+					m.by.push(
+						Math.round(back * Math.cos(m.yaw)),
+						Math.round(back * Math.sin(m.yaw)),
+					);
 				}
-				m.none = 0;
-				m.by.push(
-					Math.round(back * Math.cos(m.yaw)),
-					Math.round(back * Math.sin(m.yaw)),
-				);
-			}
-		});
-	}
+			});
+		}
+	});
 	for (const m of men) {
 		done(m);
 		if (m.sits.length > 0) {

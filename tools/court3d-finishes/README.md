@@ -36,3 +36,6 @@ came off the rim (`marks.free`), the show in it if any (`show`: "pumped",
 "swung") and how often men do it if not as often as the rest (`odds`). A dunk in
 a game is made out of two of them (`dunkFor`): put a new one in and every dunk of
 its kind can take after it.
+
+The file holds them as they were read. Those read whole lean on the floor as that reader
+has everybody lean: put right as the file is opened (`readRight`, `court3d/moves/reader.ts`).

@@ -134,6 +134,10 @@ look at him beside real film, and at the markers' numbers.
 - A field's men are shown as they are made: nothing of this is on for football.
 - The jump shots are off the same reader: `read_right` in
   `tools/court3d-film/shotform.py`.
+- What the reader has wrong is said once, in `court3d/moves/reader.ts`. The game's own men
+  (a crossover, a drive, a slide, anybody the network isn't on: near half of all time on
+  the floor) are put right by it too, in `putRight` (`evaluate.ts`), and the finishes read
+  whole in `readRight` (`moves/finish.ts`), on the floor only.
 
 ## Rebounds
 

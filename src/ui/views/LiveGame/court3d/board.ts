@@ -549,13 +549,18 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 	const mine = ask.others.filter((m) => m.team === ask.team);
 	// (Where each is as the ball gets to the rim, and as it is come down
 	// with, for the tries that get there then: read once each.)
-	const memo = new Map<string, Pt>();
+	const memo = new Map<BoardMan, Map<number, Pt>>();
 	const atOf = (m: BoardMan, t: number) => {
-		const k = `${m.pid}:${Math.round(t / 25)}`;
-		let q = memo.get(k);
+		const k = Math.round(t / 25);
+		let his = memo.get(m);
+		if (!his) {
+			his = new Map();
+			memo.set(m, his);
+		}
+		let q = his.get(k);
 		if (!q) {
-			q = m.at(Math.round(t / 25) * 25);
-			memo.set(k, q);
+			q = m.at(k * 25);
+			his.set(k, q);
 		}
 		return q;
 	};

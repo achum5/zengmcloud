@@ -16,6 +16,8 @@ import { slateOf } from "./nationalBroadcasts.ts";
 //   9:30 PM ET (or 7:30 and 10:00; NBC's Tuesday 8:00 and 11:00), the
 //   farther-west game late. Christmas all day from noon to 10:30 PM ET, MLK
 //   Day from 1 PM, playoff weekends from 1 PM.
+// - The season's last day, everybody at once by conference: the East at 6:00
+//   PM ET and the West at 8:30, so nobody plays knowing how the others did.
 // - Nothing before noon local or ET, or after 11 PM ET: a team far from the
 //   league's clock (Honolulu, London) plays inside its window all the same.
 
@@ -130,6 +132,7 @@ const NATIONAL_WINDOWS: [number[], number][][] = [
 ];
 const MLK_WINDOWS = [at(13), at(14, 30), at(17), at(20)];
 const OPENING_WINDOWS = [at(19, 30), at(22)];
+const CLOSING_WINDOWS = [at(18), at(20, 30)] as const;
 
 // Windows spread over the day from noon to 10:30 PM ET, on the half hour (5:
 // noon, 2:30, 5:00, 8:00, 10:30 - Christmas).
@@ -210,6 +213,7 @@ export type TipTeam = {
 	// Minutes the team's clock is ahead of ET on the night (-180 for the
 	// Pacific); 0 for a team off the map.
 	offset: number;
+	cid?: number;
 };
 
 export type TipNight = {
@@ -220,6 +224,8 @@ export type TipNight = {
 	day: number;
 	weekday: number;
 	openingDate?: string;
+	// The regular season's last date.
+	closingDate?: string;
 	playoffs: boolean;
 };
 
@@ -263,6 +269,22 @@ const assignWindows = (wants: number[], windows: number[]): number[] => {
 	return out;
 };
 
+// The last day's early games: those at home to the conferences farther east
+// (half of them; with one conference, the games farther east).
+const earlyOnLastDay = (
+	games: TipGame[],
+	teamOf: (tid: number) => TipTeam | undefined,
+) => {
+	const byConf = Map.groupBy(games, (game) => teamOf(game.homeTid)?.cid);
+	const offsetOf = (game: TipGame) => teamOf(game.homeTid)?.offset ?? 0;
+	const groups =
+		byConf.size > 1 ? [...byConf.values()] : games.map((game) => [game]);
+	const east = (group: TipGame[]) =>
+		group.reduce((sum, game) => sum + offsetOf(game), 0) / group.length;
+	groups.sort((a, b) => east(b) - east(a) || a[0]!.gid - b[0]!.gid);
+	return new Set(groups.slice(0, Math.ceil(groups.length / 2)).flat());
+};
+
 // A time inside the league's window: not before noon ET or local, not after
 // 11 PM ET.
 const inWindow = (et: number, offset: number) =>
@@ -297,9 +319,25 @@ export const nightTips = (
 			: undefined;
 	const allStar = (game: TipGame) => game.homeTid < 0 || game.awayTid < 0;
 
+	if (
+		!night.playoffs &&
+		night.date !== undefined &&
+		night.date === night.closingDate
+	) {
+		const last = games.filter((game) => !allStar(game));
+		const early = earlyOnLastDay(last, teamOf);
+		for (const game of last) {
+			out.set(
+				game.gid,
+				inWindow(CLOSING_WINDOWS[early.has(game) ? 0 : 1], offsetOf(game)),
+			);
+		}
+	}
+
 	// Windows: in the playoffs every game's; otherwise the national games'.
 	const windowed = games.filter(
-		(game) => !allStar(game) && (night.playoffs || game.national),
+		(game) =>
+			!out.has(game.gid) && !allStar(game) && (night.playoffs || game.national),
 	);
 	if (windowed.length > 0) {
 		const n = windowed.length;
