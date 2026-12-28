@@ -3007,17 +3007,31 @@ const leaning = (keys: [number, Pose][], side: 1 | -1): [number, Pose][] => {
 };
 // THE JUMPER LIBRARY: every man's there is, the same going back from his man, and
 // each leaning off balance to his left and to his right - as an act's keys.
-// (Each made as somebody first shoots it: a game has a dozen or two of these - each
-// man his own - of a hundred, and all of them would be a third of every pose there
-// is, held everywhere a game is staged or drawn.)
+// (Each made as somebody shoots it, and only the last few held on to: a game has
+// thirty or so of them - each man his own - and one is made again in a fraction of a
+// millisecond, where all of them would be more than every other jump there is, held
+// everywhere a game is staged or drawn.)
 type LibraryAct = { kind: "act"; n: number; keys: [number, Pose][] };
+const SHOTS_HELD = 8;
+const shotsHeld: { keys: [number, Pose][] | undefined }[] = [];
 const shotLater = (make: () => [number, Pose][]): LibraryAct => {
-	let keys: [number, Pose][] | undefined;
+	const own: (typeof shotsHeld)[number] = { keys: undefined };
 	return {
 		kind: "act",
 		n: 12,
 		get keys() {
-			return (keys ??= make());
+			if (shotsHeld[0] !== own) {
+				own.keys ??= make();
+				const at = shotsHeld.indexOf(own);
+				if (at > 0) {
+					shotsHeld.splice(at, 1);
+				}
+				shotsHeld.unshift(own);
+				if (shotsHeld.length > SHOTS_HELD) {
+					shotsHeld.pop()!.keys = undefined;
+				}
+			}
+			return own.keys!;
 		},
 	};
 };

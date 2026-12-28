@@ -22,7 +22,7 @@ const WAYS = SHOT_FORM.dip.length - 1;
 // two hundredths of a foot, which way an arm points in thousandths - and so much of
 // each way he differs in thirtieths.)
 const ONE = HAS.map((k) =>
-	/^(up|fo)[NF]/.test(k) ? 0.001 : k.startsWith("wide") ? 0.005 : 0.05,
+	/^(up|fo)[FN]/.test(k) ? 0.001 : k.startsWith("wide") ? 0.005 : 0.05,
 );
 const MAN = 30;
 
@@ -65,7 +65,7 @@ export const MEN = SHOT_FORM.many;
 export type FormAt = { t: number; v: Float64Array };
 // (Standing at the line his legs do little, and it is not where men differ.)
 const LINE_LEGS = 0.4;
-const LEGS = HAS.map((k) => /^(hip[NF]|knee|wide|spin)/.test(k));
+const LEGS = HAS.map((k) => /^(hip[FN]|knee|wide|spin)/.test(k));
 const between = (
 	at: readonly number[],
 	t: number,
