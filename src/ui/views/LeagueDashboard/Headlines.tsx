@@ -111,7 +111,7 @@ const Headlines = ({
 			<a className="me-3" href={href}>
 				» News Feed
 			</a>
-			{college ? null : (
+			{college || __SPORT !== "basketball" ? null : (
 				<a href={helpers.leagueUrl(["season_so_far"])}>» Season So Far</a>
 			)}
 		</HubTeamsContext.Provider>

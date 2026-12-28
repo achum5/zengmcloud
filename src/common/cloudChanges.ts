@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2338,
+		date: "2026-12-28",
+		text: "New page, Season So Far (League menu, or under the Dashboard's headlines): everything that has happened this season, biggest first. A few sentences to catch you up, the top stories, breakouts, surprise teams and letdowns, award races, rookies, best games, trades and how each has turned out, then the year month by month. It updates as games are played, and once the season is over it's the review of the year. Past seasons work too.",
+	},
+	{
 		n: 2337,
 		date: "2026-12-28",
 		text: "Key Plays in 3D games stutter less on phones while the rest of the game is still being built. The next play is now kept ready as each new part of the game comes in, where before that work was thrown away and done again all at once.",
