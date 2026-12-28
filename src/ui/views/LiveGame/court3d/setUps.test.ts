@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { pickSetUp } from "./setUps.ts";
+import { pickSetUp, shootsAt } from "./setUps.ts";
 import { hash01 } from "./stepper.ts";
 
 const five = (bigTp: number) =>
@@ -54,4 +54,36 @@ test("big men who shoot set up outside more", () => {
 	const out = (tp: number) =>
 		trips(five(tp), 1).reduce((n, s) => n + s.filter(isOut).length, 0) / 400;
 	expect(out(65)).toBeGreaterThan(out(20) + 0.4);
+});
+
+test("who is to shoot a three sets up near where he will", () => {
+	const at = { man: 2, depth: 6, across: 47 };
+	const far = (clock?: number) => {
+		let feet = 0;
+		for (let n = 0; n < 400; n++) {
+			const { spots } = pickSetUp(
+				five(45),
+				(k) => hash01(k * 61 + 7, n),
+				1,
+				undefined,
+				clock === undefined ? undefined : { ...at, clock },
+			);
+			// (The spots are the set-up's: one of the four of them is his.)
+			feet += Math.min(
+				...spots
+					.slice(1)
+					.map((s) =>
+						Math.min(
+							Math.hypot(s.depth - at.depth, s.across - at.across),
+							Math.hypot(s.depth - at.depth, 50 - s.across - at.across),
+						),
+					),
+			);
+		}
+		return feet / 400;
+	};
+	expect(far(18)).toBeLessThan(far() - 1);
+	expect(far(18)).toBeLessThan(far(3));
+	expect(shootsAt(18, 2)).toBeGreaterThan(shootsAt(18, 20) + 2);
+	expect(shootsAt(18, 20)).toBeGreaterThan(shootsAt(18, 40));
 });

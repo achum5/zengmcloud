@@ -51,3 +51,33 @@ export const shotKey = (
 		return e > 0 ? row[j]! + (row[j + 1]! - row[j]!) * e : row[j]!;
 	};
 };
+
+// AND THE BALL ON THE OTHER SIDE OF IT MEANWHILE. Whoever caught it on the way to
+// a three, ours had it by the man who was to shoot: 5 s before it 23 ft from
+// where he would, NBA mates 26, and only half as often behind the middle from
+// him. With the ball there his own man need not leave him to help, and never had
+// to come back out. So a mate catches it a place as much likelier as NBA mates
+// did that far from where the three was to come from, that long before (1,800
+// catches of 59 SportVU games over ours; the log of it).
+const MATE_LEFT = [1.8, 3, 4.75, 7.5, 11];
+const MATE_OFF = [4, 9, 14, 19, 24, 30, 37, 45];
+export const MATE_HAS: number[][] = [
+	[-1.51, -1.28, -0.07, 0.56, 0.47, 0.21, -0.25, -0.64],
+	[-0.72, -0.57, -0.15, 0.15, 0.24, 0.13, 0.22, -0.01],
+	[-0.71, -0.34, -0.24, -0.07, 0.05, 0.04, 0.34, 0.3],
+	[-0.86, -0.19, -0.02, 0.04, 0.1, 0.18, 0.23, -0.04],
+	[-0.6, 0.11, 0.43, 0.18, -0.17, -0.07, 0.1, -0.02],
+];
+export const mateHas = (
+	table: number[][],
+	left: number,
+	off: number,
+): number => {
+	const [i, a] = between(MATE_LEFT, left);
+	const [j, b] = between(MATE_OFF, off);
+	const at = (row: number[]) =>
+		b > 0 ? row[j]! + (row[j + 1]! - row[j]!) * b : row[j]!;
+	return a > 0
+		? at(table[i]!) + (at(table[i + 1]!) - at(table[i]!)) * a
+		: at(table[i]!);
+};

@@ -21,6 +21,7 @@ import {
 	leftOf,
 	smoothOn,
 	toCatch,
+	toSpotUp,
 } from "./oneWay.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
@@ -182,4 +183,34 @@ test("mates off the ball keep inside the lines", () => {
 	}
 	// (NBA men 0.3% of the time.)
 	expect(over / all).toBeLessThan(0.01);
+}, 600_000);
+
+test("a man who is to shoot a three is off to it long before, and eases in", () => {
+	// (A third less of his pace kept up at a run, 2 s from it, than to any catch.)
+	expect(toSpotUp(2)[1]).toBeLessThan(toCatch(2)[1]);
+	expect(toSpotUp(8)[0]).toBeGreaterThan(0);
+	const off = (driftW: number, before: number) => {
+		const M = { ...N, settings: { ...N.settings, driftW } };
+		let feet = 0;
+		let n = 0;
+		for (const [q, c] of cases.entries()) {
+			const { shooter, spot, kind, t } = c.result;
+			if (kind !== "three" || c.start.holder === shooter || t < before + 2) {
+				continue;
+			}
+			for (let seed = 1; seed <= 25; seed++) {
+				const { frames } = playLearned(M, c.start, c.result, q * 37 + seed);
+				const { xy } = frames.at(-1 - before * 10)!;
+				feet += Math.hypot(
+					xy[2 * shooter]! - spot[0]!,
+					xy[2 * shooter + 1]! - spot[1]!,
+				);
+				n++;
+			}
+		}
+		return feet / n;
+	};
+	// (NBA men 7.8 ft off it 2 s before, 12.7 at 4.)
+	expect(off(8, 4)).toBeLessThan(off(0, 4) - 1.5);
+	expect(off(8, 2)).toBeLessThan(off(0, 2) - 1);
 }, 600_000);

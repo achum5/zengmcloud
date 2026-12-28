@@ -353,6 +353,7 @@ import {
 	ownLate,
 	type Read,
 	READ_FROM,
+	helpsOff,
 	readsOf,
 	whereSeen,
 	witsOf,
@@ -522,7 +523,13 @@ import {
 	leadFar,
 	leadShot,
 } from "./leadHim.ts";
-import { SHOT_KEY, SHOT_KEY_THREE, shotKey } from "./shotKey.ts";
+import {
+	MATE_HAS,
+	mateHas,
+	SHOT_KEY,
+	SHOT_KEY_THREE,
+	shotKey,
+} from "./shotKey.ts";
 import {
 	ACT_TRIES,
 	actRoom,
@@ -598,7 +605,11 @@ import {
 	smoothOn,
 	TO_CATCH_W,
 	TO_THROW_W,
+	DRIFT_W,
+	SPOT_UP,
+	SPOT_UP_HAS,
 	toCatch,
+	toSpotUp,
 	toThrow,
 } from "./oneWay.ts";
 import {
@@ -3685,6 +3696,8 @@ export const playLearned = (
 	// held in there to keep his place.
 	const DQ = cfg.driveQ?.[kind];
 	const rSpot = Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y);
+	// (How hard a man to shoot a three is held to his drift to it: oneWay.ts.)
+	const driftW = jumper && rSpot > SHOT_KEY_THREE ? (cfg.driftW ?? DRIFT_W) : 0;
 	const spotOff = (x: number, y: number): number => {
 		const r = Math.sqrt((x - RIM_X) * (x - RIM_X) + (y - RIM_Y) * (y - RIM_Y));
 		if (jumper && r < rSpot && r > 1e-6) {
@@ -4477,23 +4490,32 @@ export const playLearned = (
 		// most.)
 		const caughtW = cfg.caughtRoom ?? 1;
 		const roomRow = new Float64Array(CAUGHT_ROW);
+		// (And a mate of the man who is to shoot a three, as far from where he will
+		// as theirs were: shotKey.ts MATE_HAS.)
 		const roomLog = (i: number, x: number, y: number, c: number): number => {
+			let sum =
+				driftW > 0 && i !== shooter
+					? mateHas(
+							cfg.mateHas ?? MATE_HAS,
+							(rem - c) / 10,
+							Math.hypot(x - spot[0], y - spot[1]),
+						)
+					: 0;
 			if (
 				caughtW <= 0 ||
 				!caughtRow(Math.hypot(x - RIM_X, y - RIM_Y), roomRow)
 			) {
-				return 0;
+				return sum;
 			}
 			const ahead = Math.min(c, 5) / 10;
-			let sum = 0;
 			for (const q of mates) {
 				if (q !== i) {
 					const dx = x - xy[2 * q]! - v[2 * q]! * ahead;
 					const dy = y - xy[2 * q + 1]! - v[2 * q + 1]! * ahead;
-					sum += caughtRoom(roomRow, Math.sqrt(dx * dx + dy * dy));
+					sum += caughtW * caughtRoom(roomRow, Math.sqrt(dx * dx + dy * dy));
 				}
 			}
-			return caughtW * sum;
+			return sum;
 		};
 		// (`plays`: the shooter, to play it on and have it back.)
 		const placed: (number[] | undefined)[] = [];
@@ -13519,8 +13541,31 @@ export const playLearned = (
 					lates[m] =
 						m === i || !off[m] ? 0 : S.MU[t * 10 + m] === i ? late : lateRest;
 				}
+				// (And off a man who is to shoot a three he helps: that much nearer
+				// him than he is, he takes himself to be - reads.ts helpsOff.)
+				let sagX = 0;
+				let sagY = 0;
+				if (
+					!onIt &&
+					driftW > 0 &&
+					u !== shooter &&
+					S.MU[t * 10 + shooter] === i
+				) {
+					const sag =
+						(cfg.helpsOff ?? 1) * helpsOff(wits[i]!, tpOf(shooter), rel - t);
+					const hx = (gen[(t * 10 + u) * 2]! + RIM_X) / 2;
+					const hy = (gen[(t * 10 + u) * 2 + 1]! + RIM_Y) / 2;
+					const dx = hx - gen[(t * 10 + shooter) * 2]!;
+					const dy = hy - gen[(t * 10 + shooter) * 2 + 1]!;
+					const d = Math.max(1, Math.hypot(dx, dy));
+					// (Not all the way there, and past it.)
+					const by = Math.min(sag, Math.max(0, d - 6));
+					sagX = (dx * by) / d;
+					sagY = (dy * by) / d;
+				}
 				const seen = (m: number, f: number, c: 0 | 1): number =>
-					whereSeen(gen, m, f, c, lates[m]!);
+					whereSeen(gen, m, f, c, lates[m]!) -
+					(m === i ? (c === 0 ? sagX : sagY) : 0);
 				const from = (m: number, k: number, f = t): [number, number] => [
 					seen(m, f, 0) - seen(k, f, 0),
 					seen(m, f, 1) - seen(k, f, 1),
@@ -13737,6 +13782,28 @@ export const playLearned = (
 			let kpW = 0;
 			apart(() => {
 				if (
+					driftW > 0 &&
+					i === shooter &&
+					i !== holder &&
+					goal === spot &&
+					rel - t > SPOT_UP_HAS &&
+					!scr &&
+					sdi === 0 &&
+					!ofOn &&
+					!cutting &&
+					!(WPA[i]! <= t && t < WPD[i]!) &&
+					!(holder < 0 && i === lastPasser)
+				) {
+					// (Off to where he will shoot his three from: DRIFT_W, oneWay.ts.)
+					kpN = Math.min(AHEAD, rel - SPOT_UP_HAS - t);
+					const [a, b, miss] = toSpotUp(
+						(rel - SPOT_UP_HAS - t) / 10,
+						Math.hypot(spot[0] - x0, spot[1] - y0),
+					);
+					kpX = x0 + (spot[0] - x0) * a + tx * AHEAD * b;
+					kpY = y0 + (spot[1] - y0) * a + ty * AHEAD * b;
+					kpW = driftW / (miss * miss);
+				} else if (
 					oneWay &&
 					keyW > 0 &&
 					off[i] &&
@@ -13781,7 +13848,19 @@ export const playLearned = (
 				} else if (toCatchW > 0 && plan && goal && i === plan.j && t < plan.c) {
 					// (To his catch as NBA men went to theirs: toCatch, oneWay.ts.)
 					kpN = Math.min(AHEAD, plan.c - t);
-					const [a, b, miss] = toCatch((plan.c - t) / 10);
+					// (To shoot a three off it, as they spotted up: toSpotUp.)
+					const up =
+						i === shooter &&
+						jumper &&
+						rSpot > SHOT_KEY_THREE &&
+						rel - plan.c <= SPOT_UP &&
+						cfg.spotUp !== 0;
+					const [a, b, miss] = up
+						? toSpotUp(
+								(plan.c - t) / 10,
+								Math.hypot(goal[0] - x0, goal[1] - y0),
+							)
+						: toCatch((plan.c - t) / 10);
 					kpX = x0 + (goal[0] - x0) * a + tx * AHEAD * b;
 					kpY = y0 + (goal[1] - y0) * a + ty * AHEAD * b;
 					kpW = toCatchW / (miss * miss);
