@@ -191,6 +191,40 @@ describe("a college tournament's game", () => {
 		);
 	const gids = Array.from({ length: 30 }, (_, i) => i);
 
+	test("a night ahead, its two teams known: the same stakes", () => {
+		for (const gid of gids) {
+			for (const [kind, name, left] of [
+				["ncaa", "NCAA Tournament", 0],
+				["ncaa", "NCAA Tournament", 2],
+				["confTourney", "Big Ten Tournament", 0],
+				["confTourney", "Big Ten Tournament", 2],
+			] as const) {
+				const p = previewOf(
+					game(
+						side(0, "Duke", { seed: 1, conf: undefined, man: undefined }),
+						side(1, "Vermont", { seed: 2, conf: undefined, man: undefined }),
+						{
+							gid,
+							college: true,
+							neutral: true,
+							ahead: true,
+							tourney: {
+								kind,
+								name,
+								round: left === 0 ? "Championship" : "Quarterfinals",
+								left,
+								...(left === 0 ? {} : { next: "Semifinals" }),
+							},
+						},
+					),
+				);
+				assert.isNotEmpty(p.headline);
+				assert.isNotEmpty(p.text);
+				assert.notMatch(p.text, /tonight|plenty of season/);
+			}
+		}
+	});
+
 	test("the national one: win or go home, by seed", () => {
 		for (const gid of gids) {
 			const { headline, text } = told(

@@ -330,10 +330,17 @@ const onNeutral = (game: PreviewGame, s: Storyline): Storyline => {
 
 const linesOf = (game: PreviewGame): Storyline[] => {
 	const series = game.ahead ? undefined : seriesStoryline(game);
-	const after = !!game.tourney && game.tourney.kind !== "event";
+	// (What's at stake in a tournament's game is so from the night its two
+	// teams are known.)
+	const stakes = tourneyStorylines(game).map((s) =>
+		game.ahead ? { ...s, keeps: true as const } : s,
+	);
+	// (Its own story in the place of the regular season's, if it has one.)
+	const after =
+		game.tourney?.kind !== "event" && stakes.some((s) => s.heads.length > 0);
 	const lines = [
 		...(series ? [series] : []),
-		...(game.ahead ? [] : tourneyStorylines(game)),
+		...stakes,
 		...storylinesOf(game).filter((s) => !after || !IN_SEASON.has(s.kind)),
 	].filter((s) => !game.ahead || s.keeps);
 	return lines
