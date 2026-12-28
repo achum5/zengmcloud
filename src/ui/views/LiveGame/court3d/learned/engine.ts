@@ -295,7 +295,13 @@ import {
 	atAStand,
 	roundWith,
 } from "./steady.ts";
-import { takenIn } from "./takesIn.ts";
+import {
+	takenIn,
+	TAKES_DONE,
+	TAKES_FROM,
+	TAKES_SHOT_OUT,
+	TAKES_SHOT_SOON,
+} from "./takesIn.ts";
 import { carried, carriesOf } from "./bodyCarries.ts";
 import { legsOf, spared } from "../legs.ts";
 import type { CourtRatings, RatingKey } from "../ratings.ts";
@@ -361,6 +367,9 @@ import {
 import {
 	GUARD_KEEP,
 	GUARD_NEAR,
+	PASS_FROM,
+	PASS_TILL,
+	type Passing,
 	GUARD_OFF,
 	GUARD_OUT,
 	GUARD_OWN,
@@ -13513,13 +13522,15 @@ export const playLearned = (
 			// ball, or on the one it is in the air to (guardStep.ts), and the rest off
 			// it (helpStep.ts). (Not a man on a closeout: he runs one an NBA man ran.)
 			//
-			// (With the ball `u`'s: it has been his so long, or is in so long, s.
+			// (With the ball `u`'s: it has been his so long, or is in so long, s;
+			// `pass`, what he knows of one about to go or just gone.
 			// `strays`: how far off the likeliest he is, see below.)
 			const stepOn = (
 				u: number,
 				held: number,
 				air: number,
 				strays: ArrayLike<number>,
+				pass: Passing & { mine: boolean },
 			): [number, number] | undefined => {
 				const g = S.MU[t * 10 + u]!;
 				const onIt = i === g;
@@ -13611,6 +13622,7 @@ export const playLearned = (
 							wide: gen[(t * 10 + u) * 2 + 1]! - RIM_Y,
 							jumps,
 							inside,
+							pass,
 						},
 						offIn,
 						offAcross,
@@ -13663,6 +13675,7 @@ export const playLearned = (
 						inside,
 						mineJumps: far ? his : 0,
 						mineInside: far ? 0 : his,
+						pass,
 						...(far && rel - t < MINE_SOON * 10
 							? {
 									shot: {
@@ -13695,61 +13708,91 @@ export const playLearned = (
 						Math.sqrt(1 - keep * keep) * guardRng.normal();
 				}
 				const strays = guardU.subarray(i * 4, i * 4 + 4);
-				let v = stepOn(u, held, air, strays);
-				// (He takes a pass in at a moment of his own: takesIn.ts. The one he
-				// is at: just caught, on its way, or to come.)
+				// (He takes a pass in at a moment of his own: takesIn.ts. The last
+				// one, on its way or caught; and the next, if one is about to go.)
 				const late = seeing ? (ownLate(wits[i]!) - ownLate(ORDINARY)) / 10 : 0;
-				const share = (from: number, to: number, at: number, U: number[]) =>
+				const last = takes ? (flight ?? caught) : undefined;
+				const from = last && last.from !== u ? last.from : -1;
+				const gone =
+					from < 0 ? Infinity : (t - (flight ? flight.f0 : caught!.at)) / 10;
+				const next =
+					takes && !flight && plan && plan.j !== u ? plan : undefined;
+				let goes = Infinity;
+				if (next) {
+					const d = Math.hypot(
+						next.lx - gen[(t * 10 + u) * 2]!,
+						next.ly - gen[(t * 10 + u) * 2 + 1]!,
+					);
+					goes =
+						Math.max(0, next.c - Math.max(flightFrames(d), airLeast(d)) - t) /
+						10;
+				}
+				const tell = {
+					soon: Math.max(0, 1 - goes / PASS_FROM),
+					just: Math.max(0, 1 - gone / PASS_TILL),
+					mine: next !== undefined && i === S.MU[t * 10 + next.j],
+				};
+				const share = (
+					to: number,
+					of: number,
+					since: number,
+					caughtBy: number,
+					U: number[],
+				) =>
 					takenIn(
-						(t - at) / 10,
+						since,
 						i === S.MU[t * 10 + to]
-							? to === shooter && rSpot >= SHOT_OUT
-								? "rest"
+							? to === shooter &&
+								rSpot >= TAKES_SHOT_OUT &&
+								rel - caughtBy < TAKES_SHOT_SOON
+								? "shoots"
 								: "his"
-							: i === S.MU[t * 10 + from]
+							: i === S.MU[t * 10 + of]
 								? "passer"
 								: "rest",
 						U[i]!,
 						late,
 					);
-				// (The other man of it, how much he is on him, and his step so.)
-				let more = 0;
-				let other: [number, number] | undefined;
-				if (takes && flight) {
-					more = 1 - share(flight.from, flight.to, flight.f0, takeU);
-					if (more > 0) {
-						other = stepOn(
-							flight.from,
-							(t - Math.max(caughtAt, 0)) / 10,
-							0,
-							strays,
+				const over = (
+					one: [number, number] | undefined,
+					two: [number, number] | undefined,
+					by: number,
+				): [number, number] | undefined =>
+					one && two
+						? [one[0] + (two[0] - one[0]) * by, one[1] + (two[1] - one[1]) * by]
+						: by >= 0.5
+							? two
+							: one;
+				let v = stepOn(u, held, air, strays, { ...tell, from: false });
+				if (gone < TAKES_DONE) {
+					const by = share(
+						u,
+						from,
+						gone,
+						flight ? flight.c : caughtAt,
+						flight ? takeU : caught!.U,
+					);
+					if (by < 1) {
+						const had = flight ? Math.max(caughtAt, 0) : caught!.had;
+						v = over(
+							stepOn(from, (t - had) / 10, 0, strays, { ...tell, from: true }),
+							v,
+							by,
 						);
-					}
-				} else if (takes) {
-					if (caught) {
-						more = 1 - share(caught.from, caught.to, caught.at, caught.U);
-					}
-					if (caught && more > 0) {
-						other = stepOn(caught.from, (t - caught.had) / 10, 0, strays);
-					} else if (plan && plan.j !== u) {
-						const d = Math.hypot(
-							plan.lx - gen[(t * 10 + u) * 2]!,
-							plan.ly - gen[(t * 10 + u) * 2 + 1]!,
-						);
-						const goes = plan.c - Math.max(flightFrames(d), airLeast(d));
-						more = share(u, plan.j, Math.max(t, goes), takeU);
-						if (more > 0) {
-							other = stepOn(plan.j, 0, Math.max(0, plan.c - t) / 10, strays);
-						}
 					}
 				}
-				if (v && other) {
-					v = [
-						v[0] + (other[0] - v[0]) * more,
-						v[1] + (other[1] - v[1]) * more,
-					];
-				} else if (more >= 0.5) {
-					v = other;
+				if (next && goes < TAKES_FROM) {
+					const by = share(next.j, u, -goes, next.c, takeU);
+					if (by > 0) {
+						v = over(
+							v,
+							stepOn(next.j, 0, Math.max(0, next.c - t) / 10, strays, {
+								...tell,
+								from: false,
+							}),
+							by,
+						);
+					}
 				}
 				if (!v) {
 					return;
