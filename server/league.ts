@@ -48,7 +48,7 @@ import {
 	setLiveHoldHook,
 	type ClockGameSimmed,
 } from "../src/worker/core/sync/liveBroadcastHook.ts";
-import { releaseLiveSimNotifications } from "../src/worker/core/sync/liveSimNotificationHold.ts";
+import { endLiveSimNotificationHold } from "../src/worker/core/sync/liveSimNotificationHold.ts";
 import {
 	buildNotifications,
 	endsDay,
@@ -516,7 +516,7 @@ export const play = async (
 		// (A game somebody watches is theirs to watch from here.)
 		local.liveSimGid = undefined;
 		local.liveSimRatingsStatsPopoverPlayers = undefined;
-		releaseLiveSimNotifications();
+		endLiveSimNotificationHold();
 	}
 	await gather("playMenu.day");
 	await idb.cache.flush();

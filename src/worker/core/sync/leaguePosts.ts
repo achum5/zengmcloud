@@ -9,6 +9,7 @@ import { idb } from "../../db/index.ts";
 import { clockGamesLiveTill } from "../../util/clockGames.ts";
 import { formatEventText } from "../../util/formatEventText.ts";
 import { g, helpers } from "../../util/index.ts";
+import { liveGamesTold } from "../../util/liveGameGate.ts";
 import { getLiveShown } from "../../util/liveGameShown.ts";
 import { stripHtml } from "../../util/recapText.ts";
 import { currentPlaces } from "../../util/standingsPlaces.ts";
@@ -86,6 +87,7 @@ export const eventPosts = async (
 		),
 	);
 	const out: SyncNotification[] = [];
+	const givesAway = await liveGamesTold();
 	// (Who won an award before who made a team.)
 	const awards = events.filter((event) => event?.type === "award");
 	const inOrder = [
@@ -122,6 +124,7 @@ export const eventPosts = async (
 					});
 				}
 			}
+			const gids = givesAway(event);
 			const teams = (event.tids ?? []).filter((tid) => tid >= 0);
 			told?.add(key);
 			out.push({
@@ -136,6 +139,7 @@ export const eventPosts = async (
 					players,
 					...(kind.feed(event) ? {} : { feed: false }),
 				},
+				...(gids.length > 0 ? { gids } : {}),
 				...(kind.fromGame && event.liveTill !== undefined
 					? { notBefore: event.liveTill }
 					: {}),
@@ -149,10 +153,10 @@ export const eventPosts = async (
 };
 
 // The title, once the last game of the last round is won.
-export const championPosts = (
+export const championPosts = async (
 	{ changes }: Changeset,
 	told: Set<string> | undefined,
-): SyncNotification[] => {
+): Promise<SyncNotification[]> => {
 	const season = g.get("season");
 	const key = `champions:${season}`;
 	const row = changes.findLast(
@@ -179,12 +183,20 @@ export const championPosts = (
 	const title = `The ${region} ${name} are the ${season} champions!`;
 	const body = `They beat the ${teamInfo[loser.tid]?.name} ${winner.won}-${loser.won} in the finals.`;
 	const liveTill = clockGamesLiveTill();
+	const last = (await idb.cache.games.getAll()).findLast(
+		(game) =>
+			game.season === season &&
+			game.playoffs &&
+			game.won.tid === winner.tid &&
+			game.lost.tid === loser.tid,
+	);
 	return [
 		{
 			title,
 			body,
 			targetTids: [],
 			post: { title, body, color: winner.tid, teams: [winner.tid, loser.tid] },
+			...(last ? { gids: [last.gid] } : {}),
 			...(liveTill === undefined ? {} : { notBefore: liveTill }),
 		},
 	];

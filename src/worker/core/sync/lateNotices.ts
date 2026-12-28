@@ -6,11 +6,12 @@
 // (`tell`), whatever they are.
 //
 // - Live by the league's clock: it carries when that's over (notBefore).
-// - Live on a league mate's screen, or this one's: till it's over there. What
-//   the league's Discord gets of it doesn't wait for that.
+// - Live on a league mate's screen, or this one's: till it's over there. The
+//   league's Discord gets what else there is in it meanwhile (gameRows.ts).
 // - And a GM with a device still in a live game, whose other ones would tell
 //   them how it ended: theirs waits for that, and nobody else's. (That device's
-//   own are held for it where they're sent from: liveHoldLease.ts.)
+//   own are held for it where they're sent from: liveHoldLease.ts.) Discord,
+//   which everybody reads, waits for whoever is still in that very game.
 //
 // One that waits does so in the room, so that it goes out whatever becomes of
 // the device that wrote it. That device sends it when the time comes; any other
@@ -20,6 +21,7 @@
 import { roomNow } from "../../../common/roomClock.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import { channelPost } from "./discord.ts";
+import { splitPost } from "./gameRows.ts";
 import type { SyncNotification } from "./notifications.ts";
 
 export type LateNotice = SyncNotification & {
@@ -55,7 +57,7 @@ const STILL_PLAYING_MS = 60_000;
 
 export const createLateNotices = ({
 	transport,
-	send,
+	send: sendIt,
 	isLive = () => false,
 	playing = async () => ({ busy: new Set(), all: [] }),
 	now = roomNow,
@@ -68,11 +70,17 @@ export const createLateNotices = ({
 	// far as is known here.
 	isLive?: (gids: readonly number[]) => boolean;
 	// The teams there are phones for, and those with a device in the middle of a
-	// live game that's not the one to be told.
-	playing?: () => Promise<{ busy: ReadonlySet<number>; all: number[] }>;
+	// live game that's not the one to be told. And the games any other device is
+	// still in.
+	playing?: () => Promise<{
+		busy: ReadonlySet<number>;
+		all: number[];
+		watched?: ReadonlySet<number>;
+	}>;
 	now?: () => number;
 	random?: () => number;
 }) => {
+	const send = ({ rows: _, ...notice }: SyncNotification) => sendIt(notice);
 	const waiting = new Map<string, LateNotice>();
 	const spread = OTHERS_AFTER_MS + random() * OTHERS_SPREAD_MS;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -140,22 +148,37 @@ export const createLateNotices = ({
 			authorId: transport().clientId,
 		});
 
-	// Sent, but to the GMs it would give the game they're in away to: theirs is
+	// Sent, but to those it would give the game they're in away to: theirs is
 	// kept. Undefined: that's all of them.
-	const deliver = async (notice: SyncNotification) => {
-		const { targetTids } = notice;
-		if (!notice.gids || targetTids?.length === 0) {
-			return { sent: await send(notice) };
+	const deliver = async (whole: SyncNotification) => {
+		if (!whole.gids) {
+			return { sent: await send(whole) };
 		}
-		const { busy, all } = await playing();
+		const { targetTids } = whole;
+		const { busy, all, watched } = await playing();
 		const waits = [...busy].filter((tid) => targetTids?.includes(tid) ?? true);
+		const onceId = whole.onceId ?? `late-${crypto.randomUUID()}`;
+		const { now: post, later } = splitPost(
+			{ ...whole, onceId },
+			(gid) => watched?.has(gid) === true,
+		);
+		if (
+			!post &&
+			later.length + waits.length > 0 &&
+			(targetTids ?? all).every((tid) => busy.has(tid))
+		) {
+			return undefined;
+		}
+		for (const part of later) {
+			await hold({ ...part, notBefore: now() + STILL_PLAYING_MS });
+		}
+		const notice =
+			later.length > 0
+				? { ...whole, post: post?.post ?? false, onceId }
+				: whole;
 		if (waits.length === 0) {
 			return { sent: await send(notice) };
 		}
-		if (targetTids?.length === 1 && channelPost(notice) === undefined) {
-			return undefined;
-		}
-		const onceId = notice.onceId ?? `late-${crypto.randomUUID()}`;
 		for (const tid of waits) {
 			await hold({
 				...notice,
@@ -193,7 +216,9 @@ export const createLateNotices = ({
 					continue;
 				}
 				const { id, authorId, notBefore, from, ...message } = notice;
-				if (now() - notBefore < STALE_MS) {
+				// (From when it was seen here to be over: a game can be left paused
+				// for a day.)
+				if (now() - Math.max(notBefore, freeAt.get(id) ?? 0) < STALE_MS) {
 					const out = await deliver({ ...message, onceId: id });
 					if (!out) {
 						await park({
@@ -232,26 +257,23 @@ export const createLateNotices = ({
 		// Out it goes, now or when it gives nothing away any more. False: it was
 		// sent already, by another device.
 		tell: async (notice: SyncNotification): Promise<boolean | undefined> => {
-			const { gids, notBefore = 0, ...message } = notice;
-			if (gids && isLive(gids)) {
-				const post = channelPost(notice);
-				if (post) {
-					const toDiscord = {
-						...message,
-						targetTids: [],
-						post,
-						...(notice.targetTids?.length !== 0 && notice.onceId !== undefined
-							? { onceId: `${notice.onceId}-discord` }
-							: {}),
-					};
-					if (notBefore > now()) {
-						await hold({ ...toDiscord, notBefore });
-					} else {
-						await send(toDiscord);
-					}
+			const { notBefore = 0, ...message } = notice;
+			if (notice.gids && isLive(notice.gids)) {
+				const { now: rest, later } = splitPost(message, (gid) => isLive([gid]));
+				if (!rest) {
+					await hold({ ...notice, notBefore });
+					return undefined;
 				}
 				if (notice.targetTids?.length !== 0) {
-					await hold({ ...message, gids, post: false, notBefore });
+					await hold({ ...message, rows: undefined, post: false, notBefore });
+				}
+				for (const part of later) {
+					await hold({ ...part, notBefore });
+				}
+				if (notBefore > now()) {
+					await hold({ ...rest, notBefore });
+				} else if (!(await deliver(rest))) {
+					await hold({ ...rest, notBefore: now() + STILL_PLAYING_MS });
 				}
 				return undefined;
 			}
@@ -259,7 +281,7 @@ export const createLateNotices = ({
 				await hold({ ...notice, notBefore });
 				return undefined;
 			}
-			const out = await deliver({ ...message, ...(gids ? { gids } : {}) });
+			const out = await deliver(message);
 			if (!out) {
 				await hold({ ...notice, notBefore: now() + STILL_PLAYING_MS });
 			}

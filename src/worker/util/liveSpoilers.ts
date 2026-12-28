@@ -148,6 +148,9 @@ const GAME_LINK = /game_log\/[^"/]+\/\d+\/(\d+)/g;
 export const linksAGame = (text: string | undefined): boolean =>
 	!!text && /game_log\/[^"/]+\/\d+\/\d+/.test(text);
 
+export const gamesLinked = (text: string | undefined): number[] =>
+	[...(text ?? "").matchAll(GAME_LINK)].map((m) => Number(m[1]));
+
 // The newest news story on this device from before a live game's result was
 // here: the result came with everything its tip-off worked out - a clinch, a
 // series, the season's end - and every story after this one may be one of

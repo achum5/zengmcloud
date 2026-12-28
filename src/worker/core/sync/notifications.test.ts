@@ -4,6 +4,11 @@ import { clockGame } from "../../../common/clockGame.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { g } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
+import { eventPosts } from "./leaguePosts.ts";
+import {
+	noteLiveEventMark,
+	setLiveSpoilerProvider,
+} from "../../util/liveSpoilers.ts";
 import {
 	beginLotteryReveal,
 	buildNotifications,
@@ -400,6 +405,59 @@ describe("buildNotifications", () => {
 		assert.strictEqual(notifs[0]!.title, "Lakers 110 vs. Celtics 86");
 	});
 
+	test("what a game being watched made happen says so to Discord", async () => {
+		const row = (gamePut(7, { tid: 0, pts: 9 }, { tid: 1, pts: 5 }) as any)
+			.value;
+		await idb.cache.games.put(row);
+		setLiveSpoilerProvider(() => ({
+			watching: new Set([7]),
+			room: new Set(),
+		}));
+		noteLiveEventMark(7, 100);
+		try {
+			const posts = await eventPosts(
+				[
+					{
+						eid: 99,
+						type: "playoffs",
+						text: "before",
+						tids: [4],
+						season: 2026,
+					},
+					{
+						eid: 101,
+						type: "playoffs",
+						text: "clinch",
+						tids: [5],
+						season: 2026,
+					},
+					{
+						eid: 102,
+						type: "hallOfFame",
+						text: "hof",
+						tids: [5],
+						season: 2026,
+					},
+					{
+						eid: 103,
+						type: "playerFeat",
+						text: '<a href="/l/1/game_log/LAL/2026/8">feat</a>',
+						tids: [5],
+						season: 2026,
+					},
+				] as any,
+				[],
+				undefined,
+			);
+			assert.deepEqual(
+				posts.map(({ gids }) => gids),
+				[undefined, [7], undefined, [8]],
+			);
+		} finally {
+			setLiveSpoilerProvider(undefined);
+		}
+	});
+
 	test("a road win reads @ instead of vs.", async () => {
 		// gamePut takes home first, so this is the user's team (tid 0) winning in
 		// Boston - the headline has to say so.
@@ -700,6 +758,46 @@ describe("buildNotifications", () => {
 		);
 	});
 
+	test("a series is news of its own game, and the next round of every one", async () => {
+		g.setWithoutSavingToDB("phase", PHASE.PLAYOFFS);
+		const team = (tid: number, won: number) => ({
+			tid,
+			won,
+			abbrev: `T${tid}`,
+		});
+		const rowsOf = async (series: any[]) => {
+			await idb.cache.playoffSeries.put({
+				season: 2026,
+				currentRound: 0,
+				series: [series],
+			} as any);
+			const out = await buildNotifications(
+				"playMenu.day",
+				{
+					changes: [
+						gamePut(1, { tid: 0, pts: 110 }, { tid: 1, pts: 105 }),
+						gamePut(2, { tid: 2, pts: 90 }, { tid: 3, pts: 98 }),
+					],
+				},
+				opts,
+			);
+			return out.find(({ title }) => title.includes("Playoff scores"))!.rows;
+		};
+		assert.deepEqual(
+			await rowsOf([
+				{ home: team(0, 2), away: team(1, 1) },
+				{ home: team(2, 0), away: team(3, 3) },
+				{ home: team(4, 0), away: team(5, 1) },
+			]),
+			[
+				{ gids: [1], text: "T0 2-1 T1" },
+				{ gids: [2], text: "T3 3-0 T2" },
+				{ gids: [], text: "T5 1-0 T4" },
+			],
+		);
+		assert.isUndefined(await rowsOf([{ home: team(0, 0), away: team(3, 0) }]));
+	});
+
 	test("in the playoffs, series scores go to the WHOLE room (eliminated teams too)", async () => {
 		g.setWithoutSavingToDB("phase", PHASE.PLAYOFFS);
 		await idb.cache.playoffSeries.put({
@@ -864,6 +962,17 @@ describe("buildNotifications", () => {
 				.filter(({ targetTids }) => targetTids?.length !== 0)
 				.map(phones),
 			(await build(false)).map(phones),
+		);
+
+		// (One still being watched can wait without the other.)
+		assert.deepEqual(
+			withDiscord
+				.find(({ title }) => title === "Day 7 scores")!
+				.rows!.map(({ gids, text }) => [gids, text]),
+			[
+				[[1], "Lakers 110 vs. Celtics 105"],
+				[[2], "Bulls 98 @ Heat 90"],
+			],
 		);
 
 		// The day that ends the season still has its scores, once for everybody

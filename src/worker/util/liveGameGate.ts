@@ -32,6 +32,8 @@ import {
 	linksAGame,
 	liveEventMark,
 	liveSpoilerSets,
+	gamesLinked,
+	liveSpoilerGids,
 	mentionsHiddenGame,
 	noteLiveEventMark,
 } from "./liveSpoilers.ts";
@@ -1068,6 +1070,51 @@ export const liveEventCutoffs = async (
 		console.error("Live game news cutoff failed", error);
 	}
 	return cutoffs;
+};
+
+// The games live on a screen or by the clock that a news story gives away, or
+// was made by, any one of them. For what is told of outside the app, which waits
+// for a game however far the league has gone on past it.
+export const liveGamesTold = async () => {
+	const games = new Map<number, Game>();
+	// (What a college game makes happen isn't told of there.)
+	const hidden = new Set(
+		[...liveSpoilerGids()].filter((gid) => !isCollegeGid(gid)),
+	);
+	for (const gid of hidden) {
+		const game = await idb.cache.games.get(gid);
+		if (game) {
+			games.set(gid, game);
+		}
+	}
+	const cutoffs = await liveEventCutoffs({ hidden, games });
+	const gates = [...hidden].map((gid) => {
+		const game = games.get(gid);
+		const cutoff = cutoffs.get(gid);
+		return {
+			gid,
+			gate: {
+				hidden: new Set([gid]),
+				games: new Map(game ? [[gid, game]] : []),
+				phase: phaseAtTipOff(
+					g.get("phase"),
+					game ? [game] : [],
+					g.get("tradeDeadline") < 1,
+				),
+			},
+			cutoffs: new Map(cutoff === undefined ? [] : [[gid, cutoff]]),
+		};
+	});
+	return (event: Parameters<typeof eventGivesAwayLiveGame>[0]): number[] => [
+		...new Set([
+			...gamesLinked(event.text),
+			...gates
+				.filter(({ gate, cutoffs }) =>
+					eventGivesAwayLiveGame(event, gate, cutoffs),
+				)
+				.map(({ gid }) => gid),
+		]),
+	];
 };
 
 // Note the newest news story here, as a live game's result arrives or this

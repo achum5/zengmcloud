@@ -20,7 +20,7 @@ import {
 import { buildNotifications, endsDay } from "./notifications.ts";
 import { GLANCE_STORES, scheduleGlance } from "./glance.ts";
 import {
-	holdLiveSimNotifications,
+	untoldInLiveSim,
 	isLiveSimNotificationHoldActive,
 } from "./liveSimNotificationHold.ts";
 import { hasDiscord } from "./discordRoom.ts";
@@ -257,10 +257,10 @@ export const afterAction = async (
 			//
 			// Silence during a LIVE sim is a delay, not a cancellation: the room
 			// still wants the score, just not while this device is watching the
-			// game it belongs to. Build them anyway and hold them; onLiveSimOver
-			// sends them. (Which is the difference between a watched game and
-			// "Sim one game" - the latter has no playback to wait for, so it is
-			// silent outright, as before.)
+			// game it belongs to. What tells of that game waits for it in the room
+			// (lateNotices.ts), whatever becomes of this device. (Which is the
+			// difference between a watched game and "Sim one game" - the latter has
+			// no playback to wait for, so it is silent outright, as before.)
 			let notifications: Awaited<ReturnType<typeof buildNotifications>> = [];
 			const holdForLiveSim = silent && isLiveSimNotificationHoldActive();
 			// A single game that was the last of its day ends the day, and the
@@ -276,17 +276,7 @@ export const afterAction = async (
 						told: toldHere(),
 						discord: hasDiscord(),
 					});
-					if (holdForLiveSim) {
-						holdLiveSimNotifications(built);
-						if (trace) {
-							syncDebugLog("afterAction:notifications-held-for-live-sim", {
-								label,
-								count: built.length,
-							});
-						}
-					} else {
-						notifications = built;
-					}
+					notifications = holdForLiveSim ? untoldInLiveSim(built) : built;
 				} catch (error) {
 					console.error("[sync] Failed to build notifications", error);
 				}

@@ -8,7 +8,11 @@ import type { Conditions } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { helpers, local, toUI } from "../../util/index.ts";
 import { beforeLiveResult } from "../game/beforeLiveResult.ts";
-import { clockGamePayload, startLiveBroadcast } from "./connect.ts";
+import {
+	clockGamePayload,
+	recheckLiveSpoilers,
+	startLiveBroadcast,
+} from "./connect.ts";
 import { askServerToCall } from "./leagueServer.ts";
 
 const ask = (gid: number, watch: boolean, conditions: Conditions) =>
@@ -43,6 +47,8 @@ export const playGameOnServer = async (
 	await toUI("realtimeUpdate", [[], page, { fromAction: true }], conditions);
 	// (From before its result can get here.)
 	await beforeLiveResult(gid, await lineups(gid));
+	// (And the server knows by then that it's being watched.)
+	recheckLiveSpoilers();
 
 	const { why, threw } = await ask(gid, true, conditions);
 	if (local.liveSimGid !== gid) {

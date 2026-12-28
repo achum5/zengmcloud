@@ -15,6 +15,8 @@
 // one for ten of these (LIVE_HOLD_LEASE_MS in functions/hold.js).
 export const LIVE_HOLD_REFRESH_MS = 2 * 60 * 1000;
 export const LIVE_HOLD_LEASE_MS = 5 * LIVE_HOLD_REFRESH_MS;
+// And no longer than this from the last word of its game (`fresh`, below).
+export const LIVE_HOLD_MOST_MS = 45 * 60 * 1000;
 
 export const createLiveHoldLease = ({
 	write,
@@ -24,7 +26,8 @@ export const createLiveHoldLease = ({
 	// (`fresh`: a hold just begun, or one whose game is known to be on still -
 	// the function counts its longest from then: see HOLD_MOST_MS in
 	// functions/hold.js. A whole game in 3D goes on for longer than that.)
-	write: (held: boolean, fresh: boolean) => Promise<void>;
+	// `gid`: the game it's in, once that's known.
+	write: (held: boolean, fresh: boolean, gid?: number) => Promise<void>;
 	now?: () => number;
 	refreshMs?: number;
 }) => {
@@ -33,30 +36,37 @@ export const createLiveHoldLease = ({
 	// put right by the first write).
 	let written: boolean | undefined;
 	let writtenAt = 0;
+	let writtenGid: number | undefined;
 	let writing = false;
 	let wanted = false;
 	let isOn = false;
+	let inGame: number | undefined;
 
 	// `on`: there's word of the game from the screen it's played on.
-	const sync = (held: boolean, on = false) => {
+	const sync = (held: boolean, on = false, gid?: number) => {
 		wanted = held;
 		isOn = on;
+		inGame = gid;
 		if (writing) {
 			return;
 		}
-		if (held === written && (!held || now() - writtenAt < refreshMs)) {
+		if (
+			held === written &&
+			(!held || (gid === writtenGid && now() - writtenAt < refreshMs))
+		) {
 			return;
 		}
 		writing = true;
 		const at = now();
-		write(held, held && (written !== true || on)).then(
+		write(held, held && (written !== true || on), gid).then(
 			() => {
 				writing = false;
 				written = held;
 				writtenAt = at;
+				writtenGid = gid;
 				// (Changed while that was on its way.)
-				if (wanted !== held) {
-					sync(wanted, isOn);
+				if (wanted !== held || (wanted && inGame !== gid)) {
+					sync(wanted, isOn, inGame);
 				}
 			},
 			() => {

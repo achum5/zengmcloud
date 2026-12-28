@@ -306,11 +306,16 @@ export class MemoryRoom implements Room {
 	// What only the server sees, and who is in the middle of a game.
 	pushes: Record<string, PhonePush | undefined> = {};
 	inGame = new Set<string>();
+	watching: Record<string, number> = {};
 	async phones(uids: string[]) {
 		return Object.fromEntries(
 			uids.map((uid) => [
 				uid,
-				{ push: this.pushes[uid], inGame: this.inGame.has(uid) },
+				{
+					push: this.pushes[uid],
+					inGame: this.inGame.has(uid),
+					gid: this.watching[uid],
+				},
 			]),
 		);
 	}

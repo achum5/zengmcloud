@@ -15,6 +15,7 @@ import { parseDraftTime } from "../src/common/draftTimes.ts";
 import { isSchoolTid } from "../src/common/college.ts";
 import { waitedForTids } from "../src/worker/core/sync/absentGms.ts";
 import {
+	channelPost,
 	createDiscordPoster,
 	DiscordError,
 	askDiscord,
@@ -30,6 +31,7 @@ import {
 	stepInFront,
 } from "../src/worker/core/sync/draftReady.ts";
 import { draftStartsBy } from "../src/worker/core/sync/draftNight.ts";
+import { splitPost } from "../src/worker/core/sync/gameRows.ts";
 import { alertsOf } from "../src/worker/core/sync/gmAlerts.ts";
 import { leagueBoards } from "../src/worker/core/sync/leaguePosts.ts";
 import { isTurnPast } from "../src/worker/core/sync/newsNotices.ts";
@@ -95,8 +97,8 @@ export const nextLate = (late: readonly Notice[] = []) =>
 // -------------------------------------------------------------------- PHONES
 
 // What is known of a device: what its notifications go by, and whether it's in
-// the middle of a game right now.
-export type Phone = { push?: PhonePush; inGame: boolean };
+// the middle of a game right now, and which.
+export type Phone = { push?: PhonePush; inGame: boolean; gid?: number };
 
 const MOST_TOGETHER = 8;
 const IN_FULL = 3;
@@ -264,6 +266,43 @@ export const sendToPhones = async (
 };
 
 // ------------------------------------------------------------------- DISCORD
+
+// Everybody reads it: what gives a game away that anybody is still watching
+// waits till they're done.
+export const splitForDiscord = async (
+	people: People,
+	news: readonly Notice[],
+	phones: (uids: string[]) => Promise<Record<string, Phone>>,
+) => {
+	const uids = people.list.flatMap(({ devices }) =>
+		devices.flatMap(({ uid }) => uid ?? []),
+	);
+	if (
+		uids.length === 0 ||
+		!news.some((notice) => notice.gids && channelPost(notice))
+	) {
+		return { posts: [...news], later: [] };
+	}
+	const watched = new Set(
+		Object.values(await phones(uids)).map(({ gid }) => gid),
+	);
+	const posts: SyncNotification[] = [];
+	const later: Notice[] = [];
+	for (const notice of news) {
+		if (!notice.gids?.some((gid) => watched.has(gid))) {
+			posts.push(notice);
+			continue;
+		}
+		const split = splitPost(notice, (gid) => watched.has(gid));
+		if (split.now) {
+			posts.push(split.now);
+		}
+		for (const part of split.later) {
+			later.push({ ...part, notBefore: Date.now() + IN_GAME_MS });
+		}
+	}
+	return { posts, later };
+};
 
 // The league's Discord, posted to beside whatever else goes on: what a post
 // needs of the league is taken from it as it's given.

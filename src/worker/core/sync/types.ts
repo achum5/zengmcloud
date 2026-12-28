@@ -628,11 +628,18 @@ export interface SyncTransport {
 			holding?: boolean;
 			// The team whose GM is on it, where it's holding.
 			holdingTid?: unknown;
+			// And the game it's in, while there's word of that.
+			holdingGid?: unknown;
 		}[]
 	>;
 	// This device is in the middle of a live game: hold its pushes till it
 	// isn't (see liveHoldLease.ts) - `fresh`, a game known to be on right now.
-	setLiveHold?(held: boolean, fresh?: boolean, tid?: number): Promise<void>;
+	setLiveHold?(
+		held: boolean,
+		fresh?: boolean,
+		tid?: number,
+		gid?: number,
+	): Promise<void>;
 	// False: a push with the same onceId was already sent (by any device).
 	publishNotification?(
 		notification: SyncNotification & { authorId: string; authorName: string },
