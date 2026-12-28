@@ -3,6 +3,7 @@ import { type PicCanvas, type PicPen } from "./canvases.ts";
 import type { Hurt, HurtPart } from "../../../../common/hurtGear.ts";
 import {
 	gearHex,
+	UNIFORM,
 	type GearShoe,
 	type PlayerGear,
 	type KneeStyle,
@@ -42,6 +43,7 @@ import {
 	socksDownShare,
 	socksUpShare,
 	teamTrait,
+	type GearPiece,
 	type ShoeCut,
 } from "./gearEra.ts";
 import { leftyOf } from "./lefty.ts";
@@ -1989,7 +1991,8 @@ export const casualClothes = (
 // gearEra.ts) - what was worn then, and how many wore it - in the colors of
 // whatever his team wears tonight; and over it, whatever someone picked for
 // him (see common/playerGear.ts), piece by piece, in his team's colors
-// (`colors`) where a pick asks for them.
+// (`colors`) where a pick asks for them - or, all he has on saved, that and
+// nothing else of his own.
 export const gearFor = (
 	pid: number,
 	kit: Kit,
@@ -2028,31 +2031,46 @@ export const gearFor = (
 	// he would have worn - unless that is picked for him too.)
 	const on = shoe ? shoe.art : realShoe;
 	const made = on === undefined ? undefined : readShoe(on);
+	const whole = picks?.whole === true;
 	const [auto, own] = autoGear(
 		pid,
 		kit,
 		season,
-		hurt,
+		whole ? undefined : hurt,
 		age,
 		lefty,
 		picks?.cut ? undefined : made?.cut,
+		whole,
 	);
-	const his = real
-		? pickedGear(
-				auto,
-				pid,
-				kit,
-				colors,
-				real,
-				shoePick(real, road),
-				own,
-				lefty,
-				season,
-			)
-		: auto;
+	const his =
+		real && !whole
+			? pickedGear(
+					auto,
+					pid,
+					kit,
+					colors,
+					real,
+					shoePick(real, road),
+					own,
+					lefty,
+					season,
+				)
+			: auto;
 	const gear = picks
 		? pickedGear(his, pid, kit, colors, picks, shoe, own, lefty, season)
 		: his;
+	// (All he has on saved: what he wears for an injury goes on with it, a
+	// piece that is saved left as it is.)
+	if (whole && hurt) {
+		const saved = { ...gear };
+		hurtGear(gear, pid, gearSeason(season), hurt, own);
+		for (const key of HURT_PIECES) {
+			if (picks[key] !== undefined) {
+				delete gear[key];
+				Object.assign(gear, saved[key] && { [key]: saved[key] });
+			}
+		}
+	}
 	if (made?.cut && !picks?.cut) {
 		gear.cut = made.cut;
 	}
@@ -2171,6 +2189,20 @@ export const tapeFingers = (pid: number): number => {
 	return TAPED.find(([upTo]) => r < upTo)![1];
 };
 
+// The season his gear is of: today's, for one still to come or not said.
+const gearSeason = (season: number | undefined): number =>
+	season === undefined || !Number.isFinite(season)
+		? GEAR_NOW
+		: Math.min(Math.round(season), GEAR_NOW);
+
+// The color of his gear with that uniform: what a piece with no color of its
+// own is in.
+export const gearColorOf = (
+	pid: number,
+	kit: Kit,
+	season: number | undefined,
+): string => autoGear(pid, kit, season, undefined, undefined, false)[1]();
+
 // His own gear - and the color of it (a piece picked with no color of its
 // own is in that).
 const autoGear = (
@@ -2183,11 +2215,12 @@ const autoGear = (
 	lefty: boolean,
 	// The cut his shoes are made in, if they are real ones.
 	made?: ShoeCut,
+	// Only what goes with his uniform: the pieces he wears are all saved.
+	bare?: boolean,
 ): [Gear, () => string] => {
-	const s =
-		season === undefined || !Number.isFinite(season)
-			? GEAR_NOW
-			: Math.min(Math.round(season), GEAR_NOW);
+	const s = gearSeason(season);
+	const wears = (piece: GearPiece, share: number) =>
+		!bare && gearHabit(pid, piece, s) < share;
 	const lum = luminance(kit.jersey);
 	const light = lum >= 0.6;
 	// The team's own color: the one its road uniform is made in.
@@ -2289,7 +2322,7 @@ const autoGear = (
 		gear.cut = cut;
 	}
 	// A T-shirt under his jersey: white, or the color of the team's gear.
-	if (gearHabit(pid, "tee", s) < gearShare("tee", s)) {
+	if (wears("tee", gearShare("tee", s))) {
 		gear.tee = s >= TEAM_GEAR_FROM ? teamGear() : WHITE;
 	}
 
@@ -2359,7 +2392,7 @@ const autoGear = (
 	// A sleeve: on his shooting arm, nearly always - a left-hander's left -
 	// and to the biceps.
 	const shoot = lefty ? "L" : "R";
-	if (gearHabit(pid, "sleeve", s) < gearShare("sleeve", s)) {
+	if (wears("sleeve", gearShare("sleeve", s))) {
 		const r = gearTrait(pid, "sleeve-arm");
 		gear.sleeve = {
 			arms: r < 0.85 ? shoot : r < 0.95 ? "RL" : other(shoot),
@@ -2368,7 +2401,7 @@ const autoGear = (
 		};
 	}
 	// Tights: down both legs, or - these last few years - down one.
-	if (gearHabit(pid, "tights", s) < gearShare("tights", s)) {
+	if (wears("tights", gearShare("tights", s))) {
 		gear.tights = {
 			legs:
 				gearTrait(pid, "tights-one") < oneLegShare(s)
@@ -2382,7 +2415,7 @@ const autoGear = (
 	// How high he wears his socks: the season's height - pushed down to
 	// mid-calf by some in the tube-sock years, pulled up to under the knee
 	// since by some of those with no tights on.
-	const pull = gearHabit(pid, "sock-top", s);
+	const pull = bare ? 1 : gearHabit(pid, "sock-top", s);
 	const sockTop =
 		pull < socksDownShare(s)
 			? SOCK_TOP.mid
@@ -2392,7 +2425,7 @@ const autoGear = (
 	if (Math.abs(sockTop - SOCK_TOP.crew) > 0.004) {
 		gear.sockTop = sockTop;
 	}
-	if (gearHabit(pid, "wrist", s) < gearShare("wrist", s)) {
+	if (wears("wrist", gearShare("wrist", s))) {
 		const r = gearTrait(pid, "wrist-arms");
 		gear.wrist = {
 			arms: r < 0.4 ? "RL" : r < 0.7 ? "R" : "L",
@@ -2404,7 +2437,7 @@ const autoGear = (
 	// knees the older they are (see kneeAge).
 	if (
 		gear.tights?.legs !== "RL" &&
-		gearHabit(pid, "knee", s) < gearShare("knee", s) * kneeAge(age)
+		wears("knee", gearShare("knee", s) * kneeAge(age))
 	) {
 		const r = gearTrait(pid, "knee-legs");
 		gear.knee = {
@@ -2424,11 +2457,47 @@ const autoGear = (
 		};
 	}
 
-	// WHAT HE WEARS FOR AN INJURY: playing through one, or back from one
-	// this season (see HURT_ODDS) - a sleeve on the knee, tights down the
-	// leg of a pulled muscle, tape round a wrist, a sleeve over an elbow, and
-	// so on, on the side of him it was to.
-	for (const h of hurt ?? []) {
+	if (hurt) {
+		hurtGear(gear, pid, s, hurt, color);
+	}
+
+	// The stripe down the side of his shoes: his uniform's color, or black
+	// or white, whichever shows on them.
+	const accents = [kit.trim, INK_DARK, WHITE].filter(
+		(c) => contrast(c, gear.shoe) > 0.25,
+	);
+	gear.accent =
+		kit.shoeStripe ??
+		accents[Math.floor(gearTrait(pid, "accent") * accents.length)] ??
+		WHITE;
+	return [gear, color];
+};
+
+// WHAT HE WEARS FOR AN INJURY, put on with the rest: playing through one, or
+// back from one this season (see HURT_ODDS) - a sleeve on the knee, tights
+// down the leg of a pulled muscle, tape round a wrist, a sleeve over an
+// elbow, and so on, on the side of him it was to.
+const HURT_PIECES = [
+	"sleeve",
+	"wrist",
+	"tights",
+	"knee",
+	"calf",
+	"tee",
+	"elbow",
+	"tape",
+	"ankle",
+	"mask",
+	"goggles",
+] as const;
+const hurtGear = (
+	gear: Gear,
+	pid: number,
+	s: number,
+	hurt: readonly Hurt[],
+	color: () => string,
+) => {
+	for (const h of hurt) {
 		const odds = HURT_ODDS[h.part];
 		const r = gearTrait(pid, `hurt|${h.n}`);
 		const wears =
@@ -2534,17 +2603,6 @@ const autoGear = (
 				break;
 		}
 	}
-
-	// The stripe down the side of his shoes: his uniform's color, or black
-	// or white, whichever shows on them.
-	const accents = [kit.trim, INK_DARK, WHITE].filter(
-		(c) => contrast(c, gear.shoe) > 0.25,
-	);
-	gear.accent =
-		kit.shoeStripe ??
-		accents[Math.floor(gearTrait(pid, "accent") * accents.length)] ??
-		WHITE;
-	return [gear, color];
 };
 
 const other = (side: "R" | "L"): "R" | "L" => (side === "R" ? "L" : "R");
@@ -2666,7 +2724,7 @@ const pickedGear = (
 	if (picks.tee === null) {
 		delete gear.tee;
 	} else if (picks.tee) {
-		gear.tee = hex(picks.tee);
+		gear.tee = picks.tee === UNIFORM ? own() : hex(picks.tee);
 	}
 	if (picks.cut) {
 		// Canvas picked over leather (his own shoes, not his team's): white

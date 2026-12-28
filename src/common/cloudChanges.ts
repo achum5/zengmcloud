@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2424,
+		date: "2026-12-28",
+		text: "Blocks in 3D games look like real blocks: the man who gets it comes in the way NBA shot blockers do, goes up in front of the shooter or beside him with one hand on the ball as it leaves his hand, and jumps only as high as it takes. Before, he often flew by and blocked it from behind the shooter's back.",
+	},
+	{
+		n: 2423,
+		date: "2026-12-28",
+		text: "Customize Player has no Auto for gear anymore. It shows what the player really has on, and you change any of it or press Random. Once you change something, his whole look is saved and stays that way. Only a new injury can add something, like a knee sleeve, unless you set that piece to None.",
+	},
+	{
+		n: 2422,
+		date: "2026-12-28",
+		text: "3D players with the ball move more like what their ratings say. A slow big man takes a drive at his own pace instead of flying down the lane, and quick guards get to top speed more often. Now and then somebody still surprises you.",
+	},
+	{
 		n: 2421,
 		date: "2026-12-28",
 		text: "3D shooters go straight up and land over their feet now. Since this afternoon everybody leaned back as he shot and came down with his feet out in front of him.",
