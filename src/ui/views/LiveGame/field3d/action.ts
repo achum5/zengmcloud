@@ -9379,7 +9379,9 @@ class Action {
 						this.roundDown(m, lands, b, last, nearDown, crowds);
 					}
 				}
-				const next = m.legs.findIndex((l) => l.t0 >= c1);
+				// (The first of his after it with any time in it: one of none, at
+				// c1 itself, is where this began again, for ever.)
+				const next = m.legs.findIndex((l) => l.t0 >= c1 && l.t1 > c1);
 				if (next < 0) {
 					break;
 				}
