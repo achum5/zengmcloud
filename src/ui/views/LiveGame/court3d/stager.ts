@@ -99,6 +99,14 @@ const TURN_PER = 4;
 // a game in the one turn, 37 of them, with the picture up: 2026-12-27.)
 const TURN_MOST = 12;
 const WHOLE_MOST = 2;
+// (SHORT OF MEMORY, this many and no more to one builder, whichever the turn:
+// all it has gone through is held on to till it is put down, and nothing else
+// ever puts one down in the middle of its turn. A whole game's rest went
+// through three of them, the phone short the whole time - Ben's iPhone 15,
+// 2026-12-28, the page gone a minute and a half in. Bun, short of memory all
+// along, one game's parts: 254 MB at its most for four laid out and 258 for
+// four played out, where twelve were 315 and 279.)
+const TURN_SHORT = 4;
 // (The next on its way as the last is laid out - being looked for on this
 // device first, say: waited for this long before they are played out.)
 const TURN_WAIT_MS = 1000;
@@ -217,6 +225,8 @@ export const makeStager = <I, T>({
 	moreInTurn,
 	turned,
 	givesWay,
+	short,
+	putDownShort,
 }: {
 	compile: (input: I) => T | Promise<T>;
 	later?: (out: T, input: I) => unknown;
@@ -251,6 +261,10 @@ export const makeStager = <I, T>({
 	// (Whether the next of those done in turn - to be laid out, or played out -
 	// can wait, for the picture beside it: see GIVES WAY.)
 	givesWay?: (which: Turn) => boolean;
+	// (Whether the device is short of memory: see TURN_SHORT - and told each
+	// time one is put down in the middle of its turn for it.)
+	short?: () => boolean;
+	putDownShort?: () => void;
 }): Stager<I, T> => {
 	let worker: Worker | undefined;
 	// The second of the two, if it is one: started for it, put down with it.
@@ -336,7 +350,11 @@ export const makeStager = <I, T>({
 			turn = "laid";
 			return;
 		}
-		const most = Math.max(1, Math.min(TURN_MOST, TURN_PER * soonest));
+		const tight = short?.() ?? false;
+		const most = Math.max(
+			1,
+			Math.min(tight ? TURN_SHORT : TURN_MOST, TURN_PER * soonest),
+		);
 		if (
 			turn === "laid" &&
 			next.laid.many === 0 &&
@@ -381,10 +399,14 @@ export const makeStager = <I, T>({
 			);
 			return;
 		}
+		const spent = tight && doing !== "whole" && served >= TURN_SHORT;
 		if (
 			worker &&
-			(at !== doing || (doing === "whole" && served >= WHOLE_MOST))
+			(at !== doing || spent || (doing === "whole" && served >= WHOLE_MOST))
 		) {
+			if (spent && at === doing) {
+				putDownShort?.();
+			}
 			hush();
 			clearTimeout(idle);
 			idle = undefined;
@@ -1607,6 +1629,8 @@ export const makeStagerPool = <I, T>(
 		makeStager({
 			...opts,
 			paired,
+			short: memory?.short,
+			putDownShort: memory?.down,
 			...(opts.shared
 				? {
 						shared: {
