@@ -14,6 +14,7 @@ import { waitIn, WAIT_KEEP, WAIT_LAST } from "./awaitScreen.ts";
 import { pow } from "../sameMath.ts";
 import { apart } from "../apart.ts";
 import {
+	LEGS_KEEP,
 	STEP_KEEP,
 	STEP_NEAR,
 	STEP_ON,
@@ -341,6 +342,16 @@ import {
 	helpStep,
 	type Helping,
 } from "./helpStep.ts";
+import {
+	lateBy,
+	ORDINARY,
+	ownLate,
+	type Read,
+	READ_FROM,
+	readsOf,
+	whereSeen,
+	witsOf,
+} from "./reads.ts";
 import {
 	GUARD_KEEP,
 	GUARD_NEAR,
@@ -3102,6 +3113,8 @@ export const playLearned = (
 	out?: { m: number; run: number };
 	// (The way to his shot the shooter is on as it leaves: shotRuns.ts.)
 	hisRun?: number;
+	// (Who did not see it coming, or saw it early, `at` from the start: reads.ts.)
+	reads: Read[];
 	// (It was played as a post-up: postUp.ts.)
 	post: boolean;
 	// (And he backed his man down in it.)
@@ -3390,6 +3403,56 @@ export const playLearned = (
 			S.RT.set(man.rt, m * S.NR);
 		}
 	}
+	// WHAT EACH DEFENDER HAS SEEN SO FAR (reads.ts): by his ratings, and who does
+	// not see the shot coming.
+	const seeing = (cfg.reads ?? 1) !== 0;
+	const wits = st.men.map((_, m) =>
+		seeing && cfg.rt ? witsOf(S.RT, m, cfg.rt) : ORDINARY,
+	);
+	const readRng = rngOf((seed ^ 0x62e2ac2b) >>> 0);
+	const lates = new Float64Array(10);
+	let reads: Read[] | undefined;
+	// (How late defender i sees his own man at t, and the rest of them, tenths,
+	// with u on the ball or it on its way to him.)
+	const lateFor = (i: number, t: number, u: number): [number, number] => {
+		if (!seeing) {
+			return [0, 0];
+		}
+		if (!reads && t >= rel - READ_FROM) {
+			const his = S.MU[t * 10 + r.shooter]!;
+			let help = -1;
+			let near = Infinity;
+			for (let d = 0; d < 10; d++) {
+				const far = Math.hypot(
+					gen[(t * 10 + d) * 2]! - r.spot[0],
+					gen[(t * 10 + d) * 2 + 1]! - r.spot[1],
+				);
+				if (!off[d] && d !== his && far < near) {
+					help = d;
+					near = far;
+				}
+			}
+			reads = readsOf(r, u !== r.shooter, rel, his, help, wits, () =>
+				readRng.next(),
+			);
+		}
+		const own = ownLate(
+			wits[i]!,
+			S.MU[t * 10 + u] === i ? wits[u]! : undefined,
+		);
+		let mine = own;
+		let rest = own;
+		for (const read of reads ?? []) {
+			if (read.who === i) {
+				if (read.what === "help") {
+					rest += lateBy(read, t);
+				} else {
+					mine += lateBy(read, t);
+				}
+			}
+		}
+		return [mine, rest];
+	};
 	// (How many of his mates on the floor are taller than him: by the height
 	// rating where all five have one, else by position.)
 	const hgtAt = cfg.rt ? cfg.rt.keys.indexOf("hgt") : -1;
@@ -13376,19 +13439,31 @@ export const playLearned = (
 				) {
 					return;
 				}
+				// (Where m is at tenth f, for all he has seen of it.)
+				const [late, lateRest] = lateFor(i, t, u);
+				for (let m = 0; m < 10; m++) {
+					lates[m] =
+						m === i || !off[m] ? 0 : S.MU[t * 10 + m] === i ? late : lateRest;
+				}
+				const seen = (m: number, f: number, c: 0 | 1): number =>
+					whereSeen(gen, m, f, c, lates[m]!);
 				const from = (m: number, k: number, f = t): [number, number] => [
-					gen[(f * 10 + m) * 2]! - gen[(f * 10 + k) * 2]!,
-					gen[(f * 10 + m) * 2 + 1]! - gen[(f * 10 + k) * 2 + 1]!,
+					seen(m, f, 0) - seen(k, f, 0),
+					seen(m, f, 1) - seen(k, f, 1),
 				];
 				const toRim = (f = t): [number, number] => [
-					RIM_X - gen[(f * 10 + u) * 2]!,
-					RIM_Y - gen[(f * 10 + u) * 2 + 1]!,
+					RIM_X - seen(u, f, 0),
+					RIM_Y - seen(u, f, 1),
 				];
-				// (How m has gone over the 0.2 s to tenth f.)
-				const went = (m: number, f = t): [number, number] => [
-					(gen[(f * 10 + m) * 2]! - gen[((f - 2) * 10 + m) * 2]!) * 5,
-					(gen[(f * 10 + m) * 2 + 1]! - gen[((f - 2) * 10 + m) * 2 + 1]!) * 5,
-				];
+				// (How m has gone over the 0.2 s to tenth f. Ahead of it, as he goes
+				// now: how he will go next, guessed too, shook the man who guessed.)
+				const went = (m: number, f = t): [number, number] => {
+					const by = Math.max(0, lates[m]!);
+					return [
+						(whereSeen(gen, m, f, 0, by) - whereSeen(gen, m, f - 2, 0, by)) * 5,
+						(whereSeen(gen, m, f, 1, by) - whereSeen(gen, m, f - 2, 1, by)) * 5,
+					];
+				};
 				// (Off the likeliest: from step to step, and his own way of it.)
 				const on = guardFor[i] === t - 2;
 				guardFor[i] = t;
@@ -13413,7 +13488,7 @@ export const playLearned = (
 				// (Who has it shoots it off this hold, so soon.)
 				const soon =
 					u === shooter && !(holder === u && plan && plan.j !== u)
-						? Math.max(0, SHOT_SOON - (rel - t) / 10)
+						? Math.max(0, SHOT_SOON - (rel - t + (onIt ? late : lateRest)) / 10)
 						: 0;
 				const far = rSpot >= SHOT_OUT;
 				const jumps = far ? soon : 0;
@@ -13496,6 +13571,8 @@ export const playLearned = (
 						offAcross,
 					);
 				}
+				const [onX, onY] = went(i);
+				v = [v[0] + (onX - v[0]) * LEGS_KEEP, v[1] + (onY - v[1]) * LEGS_KEEP];
 				stW = w;
 				[stX, stY] = offItsWay(
 					x0 + (v[0] * STEP_ON) / 10,
@@ -14137,6 +14214,7 @@ export const playLearned = (
 		sets,
 		...(out ? { out } : {}),
 		...(hisRun === undefined ? {} : { hisRun }),
+		reads: (reads ?? []).map((q) => ({ ...q, at: Math.max(0, q.at - t0) })),
 		post: postL > 0 && holder === shooter && rel - caughtAt >= POST_LEAST,
 		posted: postL > 0 && holder === shooter && backedIn(),
 	};

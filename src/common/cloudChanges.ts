@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2331,
+		n: 2333,
 		date: "2026-12-27",
 		text: "Layups in 3D games are let go from where the shot was really taken. About one in three now goes up from 4 feet out or more with the player still on the run, as in the NBA. Before, every layup was taken right up under the rim. The ball also comes up in his hands more smoothly as he picks up his dribble to shoot.",
+	},
+	{
+		n: 2332,
+		date: "2026-12-27",
+		text: "The Pantheon now fits on the screen: on a computer all five levels show at once, where the faces were far too big before. On a phone it is much shorter too.",
+	},
+	{
+		n: 2331,
+		date: "2026-12-27",
+		text: "Defenders in 3D games now play to their ratings. A good one reacts sooner and stays in front of his man more often, and a weak one gets beaten more. When a layup or dunk goes in you can often see why: a defender watched the ball and lost his man, or the help came late, and weak defenders make those mistakes more often. Results don't change.",
 	},
 	{
 		n: 2330,

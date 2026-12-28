@@ -1,0 +1,215 @@
+// WHAT A DEFENDER SEES, AND WHEN: by his ratings - and who breaks down on a
+// basket at the rim.
+//
+// The steps the five take (guardStep.ts, helpStep.ts) are an ordinary NBA man's
+// for what is in front of him. Whoever he was, he saw all of it as it happened:
+// the same men with a defensive IQ of 80 and of 35 guarded alike, and a layup
+// that went in looked like one that did not (nobody in the way 37 and 33 times
+// in 100; NBA 53 and 32). So each of them now steps by what he has seen so far.
+//
+// HIS OWN WAY. A man who reads the game sees it coming, one who does not sees
+// it late, and by it goes where he would have had to a moment ago: nothing else
+// is told apart, and what comes of it - beaten off the dribble, a step behind
+// his man, a late second man - comes of it by itself. How much, from how
+// much real men differ (81 SportVU games of 2015-16, each man against himself
+// in other games): a drive gets by one defender more than by another with a
+// spread of 10 in 100, and one driver gets by more than another with as much; a
+// tenth of a second is 12. How closely they go with a man off the ball differs
+// by .056 of his pace, a tenth of a second is .025.
+//
+// WHO BREAKS DOWN. The game says whether it goes in. In the NBA the two are not
+// alike before that either: the man who catches it at the rim and scores is 6.4
+// ft from his own, who had lost him, and past his man with nobody come over
+// when he makes his own way in. So on a basket there somebody has not seen it:
+// he watched the ball while his man went, he was a beat late as the drive came
+// at him, or he never came over. For so long he goes by how it was as he looked
+// away; then he sees it, and is late. The better he is the seldomer and the
+// shorter. And on a miss whoever could come over saw it early, the better the
+// sooner.
+
+import type { RatingKey } from "../ratings.ts";
+import type { Kind } from "./engine.ts";
+
+// How good he is next to an ordinary NBA man, in so many of their spreads: `on`
+// the man with the ball, helping `off` it, and getting by his man with it
+// (`goes`). The game's own: its perimeter and team defense, its ball handling.
+export type Wits = { on: number; off: number; goes: number };
+
+const WORTH: Record<keyof Wits, Partial<Record<RatingKey, number>>> = {
+	on: { hgt: 0.5, stre: 0.5, spd: 2, jmp: 0.5, diq: 1 },
+	off: { hgt: 1, stre: 1, spd: 1, jmp: 0.5, diq: 2 },
+	goes: { drb: 1, spd: 1 },
+};
+// (The mean and the spread of it, of the men who do it: between the NBA's of
+// 2015-16 and a league's of the game's own.)
+const MEN: Record<keyof Wits, [mean: number, sd: number]> = {
+	on: [54.7, 7.1],
+	off: [52, 5.7],
+	goes: [61, 9.7],
+};
+const MOST = 2.5;
+
+export const ORDINARY: Wits = { on: 0, off: 0, goes: 0 };
+
+// Man m's, from what the nets see of him (../rated/inputs.ts): so many a man,
+// a 1 after them for one who has his.
+export const witsOf = (
+	rated: ArrayLike<number>,
+	m: number,
+	{ keys, mu, sd }: { keys: string[]; mu: number[]; sd: number[] },
+): Wits => {
+	const n = keys.length + 1;
+	if (rated[(m + 1) * n - 1] !== 1) {
+		return ORDINARY;
+	}
+	const at = (what: keyof Wits): number => {
+		let sum = 0;
+		let all = 0;
+		for (const [k, key] of keys.entries()) {
+			const by = WORTH[what][key as RatingKey] ?? 0;
+			sum += by * (mu[k]! + sd[k]! * rated[m * n + k]!);
+			all += by;
+		}
+		const [mean, spread] = MEN[what];
+		return Math.max(-MOST, Math.min(MOST, (sum / all - mean) / spread));
+	};
+	return { on: at("on"), off: at("off"), goes: at("goes") };
+};
+
+// (Tenths late, for each spread worse he is; on the ball, and for each the man
+// with it is better.)
+const OWN_ON = 0.65;
+const OWN_GOES = 0.6;
+const OWN_OFF = 2;
+// (And an ordinary man a tenth ahead of it: he knows what is coming as often as
+// not. Going by it as it happens a drive got by him 66 times in 100, so 62; NBA
+// 57. And with nobody in the way at the end of it 31, so 21; NBA 15.)
+const EARLY = 1;
+
+// How late he sees them, tenths (less than 0: ahead of it): `ball`, the man with
+// it, if he is the one on him.
+export const ownLate = (his: Wits, ball?: Wits): number =>
+	(ball ? OWN_GOES * ball.goes - OWN_ON * his.on : -OWN_OFF * his.off) - EARLY;
+
+// One of them who does not see it - or, less than 0 `long`, sees it early.
+export type Read = {
+	// (Index into men.)
+	who: number;
+	// He has lost his man, off the ball; is beaten by him, on it; or it is all
+	// but his man he sees so: the help.
+	what: "lost" | "beaten" | "help";
+	// The tenth he looks away, and for how many he sees nothing new.
+	at: number;
+	long: number;
+};
+
+// (Settled this long before the shot, tenths.)
+export const READ_FROM = 26;
+// When each looks away, before the shot, and how much of a tenth he is less
+// late with each after he looks again.
+const FROM: Record<Read["what"], number> = { lost: 26, beaten: 20, help: 24 };
+const BACK: Record<Read["what"], number> = {
+	lost: 0.5,
+	beaten: 0.5,
+	help: 0.1,
+};
+// How often, and for how long, an ordinary man: on a basket he catches it for,
+// on one he makes his own way to, and on their misses. (Fitted on every layup of
+// 8 games played again twice over, told by the 8 whole: nobody in the way as it
+// goes up, baskets and misses, NBA | before | now. Off a catch 55 and 30 in 100
+// | 37 and 30 | 43 and 29, his own man 6.4 and 5.4 ft off | 3.9 and 3.7 | 6.2
+// and 4.0. On his own way 43 and 26 | 32 and 31 | 34 and 24, 5.8 and 5.6 ft |
+// 4.8 and 4.6 | 6.3 and 4.4.)
+type Odds = Partial<Record<Read["what"], [share: number, long: number]>>;
+const CAUGHT: { made: Odds; missed: Odds } = {
+	made: { lost: [1, 16], help: [0.8, 12] },
+	missed: { lost: [0.25, 9], help: [1, -6] },
+};
+const OWN_WAY: { made: Odds; missed: Odds } = {
+	made: { beaten: [0.6, 7], help: [0.9, 13] },
+	missed: { help: [1, -6] },
+};
+// (By his ratings: so much seldomer and shorter with each spread better, as a
+// power of e. On a basket at the rim his man is 1 to 1.35 ft farther off a defender
+// for each spread worse he is; real defenders differ there by a spread of 1.41,
+// each against himself in other games.)
+const BY = 0.3;
+const LONGEST = 20;
+const SOONEST = -8;
+
+// Who does on this shot: `his` has the man who shoots it, `help` is the nearest
+// of the rest to where it goes up from, -1 for none.
+export const readsOf = (
+	word: { kind: Kind; made?: boolean },
+	catches: boolean,
+	rel: number,
+	his: number,
+	help: number,
+	wits: readonly Wits[],
+	draw: () => number,
+): Read[] => {
+	if (word.kind !== "rim" || word.made === undefined) {
+		return [];
+	}
+	const odds = (catches ? CAUGHT : OWN_WAY)[word.made ? "made" : "missed"];
+	const out: Read[] = [];
+	for (const what of ["lost", "beaten", "help"] as const) {
+		const u = draw();
+		const v = draw();
+		const who = what === "help" ? help : his;
+		const [share, long] = odds[what] ?? [0, 0];
+		if (who < 0) {
+			continue;
+		}
+		const good = wits[who]![what === "beaten" ? "on" : "off"];
+		const more = Math.exp(long < 0 ? BY * good : -BY * good);
+		if (u < share * more) {
+			out.push({
+				who,
+				what,
+				at: rel - FROM[what],
+				long: Math.max(SOONEST, Math.min(LONGEST, long * more * (0.5 + v))),
+			});
+		}
+	}
+	return out;
+};
+
+// How late he is by it at tenth t.
+export const lateBy = ({ what, at, long }: Read, t: number): number => {
+	const into = t - at;
+	if (into <= 0) {
+		return 0;
+	}
+	if (long < 0) {
+		return Math.max(long, -into / 2);
+	}
+	return into <= long ? into : Math.max(0, long - BACK[what] * (into - long));
+};
+
+// (Ahead of it, he goes by how they have gone over so long, tenths.)
+const WENT = 4;
+
+// Where man m is at tenth f to one who sees him so late, along the floor (`c` 0)
+// or across it (1): `gen`, where the ten are at each.
+export const whereSeen = (
+	gen: ArrayLike<number>,
+	m: number,
+	f: number,
+	c: 0 | 1,
+	late: number,
+): number => {
+	const now = gen[(f * 10 + m) * 2 + c]!;
+	if (late === 0) {
+		return now;
+	}
+	if (late < 0) {
+		return now - ((now - gen[((f - WENT) * 10 + m) * 2 + c]!) * late) / WENT;
+	}
+	const k = Math.max(0, f - late);
+	const a = Math.floor(k);
+	const from = gen[(a * 10 + m) * 2 + c]!;
+	return k === a
+		? from
+		: from + (gen[((a + 1) * 10 + m) * 2 + c]! - from) * (k - a);
+};
