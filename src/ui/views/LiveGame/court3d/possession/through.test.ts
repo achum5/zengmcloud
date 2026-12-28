@@ -1744,7 +1744,8 @@ describe("on through the catch", () => {
 						if (cut === 1100) {
 							// Cross either stride at the measured quick closeout median.
 							for (const [crossing, at, lane] of [
-								[0.64, 1150, 34], [1.03, 1210, 34], [1.65, 1150, 26],
+								[0.64, 1150, 34], [1.03, 1210, 34],
+								[1.65, 1150, 26], [1.65, 1210, 26],
 							] as const) {
 								const defender: Track = {
 									...track([{
@@ -1760,6 +1761,10 @@ describe("on through the catch", () => {
 								const handler = track(fit(covered, defender));
 								assert.strictEqual(handler.moves[0]!.t1, handler.moves[1]!.t0);
 								assert.strictEqual(handler.moves[1]!.t1, 1830);
+								for (const leg of handler.moves.slice(0, 2)) {
+									const seconds = (leg.t1 - leg.t0) / 1000;
+									assert.isAtMost(runShape(8, seconds, leg.v0, leg.v1).vc, 18);
+								}
 								let gap = Infinity;
 								for (let t = 500; t <= 1830; t++) {
 									gap = Math.min(gap, Math.hypot(

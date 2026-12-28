@@ -3199,6 +3199,11 @@ export const throughJumpers = (
 						continue;
 					}
 					if (stride.vc > TOP_RUN) {
+						// A shorter incoming ramp can buy a legal final stride
+						// even when every exit is too fast at the original cut.
+						if (drib && A.v0 && !A.steady && !clearApproach(A, A.t0, speed)) {
+							covered.push(speed);
+						}
 						// If the original stride can land, improve its peak even
 						// when no measured drift can meet the limit. A slower
 						// exit need not have a lower peak during the drive.
