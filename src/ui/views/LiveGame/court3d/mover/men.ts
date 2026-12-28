@@ -1,5 +1,6 @@
-import type { CourtTimeline, Track } from "../director.ts";
-import type { Skeleton, V3 } from "../poses.ts";
+import type { Act, CourtTimeline, Track } from "../director.ts";
+import { baseOf, type Skeleton, type V3 } from "../poses.ts";
+import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, toLength } from "./body.ts";
 import {
 	FRAME_MS,
@@ -9,6 +10,7 @@ import {
 	newStretch,
 	PAST,
 	putFrame,
+	type Reach,
 	type Says,
 	stepsOf,
 	type Stretch,
@@ -148,6 +150,87 @@ const onBallIn = (
 	return out;
 };
 let busy = new WeakMap<Track, Map<number, Span[]>>();
+// UP AT A SHOT (see rimWall.ts), his whole body goes: the run at the shooter,
+// the last long step, up off the one foot, a hand out at the ball, down on the
+// other and on by him. So it is no move of its own laid over his run, but the
+// same man on the same run, told where a hand of his is to be, and when.
+// (And one with a hand up at a man who has just caught it, on the way out to
+// him: see closeHands.ts.)
+const reachesIn = (a: Act): boolean =>
+	net?.reaches === true &&
+	(a.aim !== undefined ||
+		(!a.jump && !!a.look && baseOf(a.anim) === "contest"));
+// How real men have it there (30 of them at jumpers, off film; feet, theirs a
+// typical man's body): his wrist so high for one who stays on his feet, and so
+// much more the higher he goes; so far out ahead of his hips at the ball, from
+// right by the shooter to well short of him, and across him.
+const WRIST_UP = 7.7;
+const WRIST_LEAP = 0.75;
+const WRIST_NEAR = [0.6, 5] as const;
+const WRIST_MOST = 8.5;
+const WRIST_OUT = [1.2, 0.2, 1.0] as const;
+const WRIST_OUT_MOST = 2.6;
+const WRIST_ACROSS = [0.7, 0.9] as const;
+// (He goes on at the ball the way he runs, not turned back at it as he passes:
+// at this pace, ft/s, that counts half.)
+const RUNS_ON = 14;
+// (His hand at its highest this long after it goes, ms, and so much more.)
+const WRIST_AFTER = [-20, 80] as const;
+// (At a man who has caught it: this long after it starts up, and so much
+// lower.)
+const WRIST_IN = 380;
+const WRIST_CATCH = 0.4;
+const reachOf = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	a: Act,
+): (Omit<Reach, "at"> & { x: number; y: number; z: number }) | undefined => {
+	const ball = a.aim === undefined ? a.look : game.ball(tl, a.aim);
+	if (!ball) {
+		return undefined;
+	}
+	const t =
+		a.aim === undefined
+			? Math.min(a.t0 + WRIST_IN, (a.t0 + a.t1) / 2)
+			: a.aim +
+				WRIST_AFTER[0] +
+				WRIST_AFTER[1] * hash01(tr.pid, Math.round(a.aim / 7));
+	const me = game.spot(tr, t);
+	const [b, c] = [game.spot(tr, t - 60), game.spot(tr, t + 60)];
+	let dx = ball.x - me.x;
+	let dy = ball.y - me.y;
+	const far = Math.sqrt(dx * dx + dy * dy);
+	const n = Math.max(far, 0.5);
+	dx = dx / n + (c.x - b.x) / 0.12 / (2 * RUNS_ON);
+	dy = dy / n + (c.y - b.y) / 0.12 / (2 * RUNS_ON);
+	const m = Math.max(1e-3, Math.sqrt(dx * dx + dy * dy));
+	const his = (k: number) =>
+		hash01(tr.pid * 13 + k, Math.round((a.aim ?? a.t0) / 11));
+	const out = Math.min(
+		WRIST_OUT_MOST,
+		WRIST_OUT[0] + WRIST_OUT[1] * far + WRIST_OUT[2] * (his(1) - 0.2),
+	);
+	const left = a.mirror === true;
+	// (Across him: a right hand to his left. On the floor y goes down, so his
+	// left is (dy, -dx).)
+	const across = (WRIST_ACROSS[0] - WRIST_ACROSS[1] * his(2)) * (left ? -1 : 1);
+	return {
+		t,
+		left,
+		x: me.x + (dx * out + dy * across) / m,
+		y: me.y + (dy * out - dx * across) / m,
+		z: Math.min(
+			WRIST_MOST,
+			WRIST_UP +
+				WRIST_LEAP * (a.jump?.[2] ?? 0) +
+				WRIST_NEAR[0] * Math.max(0, 1 - far / WRIST_NEAR[1]) +
+				0.3 * (his(3) - 0.5) -
+				(a.aim === undefined ? WRIST_CATCH : 0),
+		),
+	};
+};
+const reaches = new WeakMap<Act, ReturnType<typeof reachOf>>();
 const busyIn = (
 	game: Game,
 	tl: CourtTimeline,
@@ -171,7 +254,7 @@ const busyIn = (
 		}
 	};
 	for (const a of tr.acts) {
-		if (!a.flash && !a.quiet) {
+		if (!a.flash && !a.quiet && !reachesIn(a)) {
 			put(a.t0, a.t1);
 		}
 	}
@@ -538,6 +621,36 @@ const begun = (
 			onBallIn(game, c.tl, c.tr, Math.floor(t / PIECE_MS)).some(
 				([a, b]) => t >= a && t < b,
 			),
+		// (One at a time: the shot before a man who has just caught it.)
+		reach: (t0, t1) => {
+			let is: ReturnType<typeof reachOf>;
+			let shot = false;
+			for (const a of c.tr.acts) {
+				if (
+					!reachesIn(a) ||
+					a.t1 < t0 ||
+					a.t0 > t1 ||
+					(shot && a.aim === undefined)
+				) {
+					continue;
+				}
+				if (!reaches.has(a)) {
+					reaches.set(a, reachOf(game, c.tl, c.tr, a));
+				}
+				const at = reaches.get(a);
+				const now = a.aim !== undefined;
+				if (
+					at &&
+					at.t >= t0 &&
+					at.t < t1 &&
+					!(is && shot === now && is.t <= at.t)
+				) {
+					is = at;
+					shot = now;
+				}
+			}
+			return is && { t: is.t, left: is.left, at: [X(is.x), Y(is.y), is.z] };
+		},
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);

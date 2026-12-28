@@ -28,9 +28,13 @@ export type JumpShotIn = {
 	land: number;
 };
 
-// At the top of it, inches: a shade over what he is up as it goes.
-const ON_TWO = 15.2;
-const ON_THREE = 9.1;
+// At the top of it, inches - he is on his way up as he lets it go, so far through his
+// time in the air: sooner on a three, off his legs, than on a two, more of it hung on
+// to (forty shots on film: off the floor a tenth of a second or so before the ball,
+// down on it .3 after). That much more, then, than he is up as it goes.
+const ON_TWO = 16;
+const ON_THREE = 10.4;
+const GONE = { two: 0.34, three: 0.29 };
 const MAN = 18;
 const TIME = 9.6;
 const LEAST = 4;
@@ -61,7 +65,7 @@ export const jumpShotAir = (
 		LEAST,
 		(s.three ? ON_THREE : ON_TWO) + MAN * (man - 0.5) + TIME * (s.now - 0.5),
 	);
-	const gone = (s.release - s.off) / (s.land - s.off);
+	const gone = s.three ? GONE.three : GONE.two;
 	const air = Math.min(
 		(Math.sqrt((8 * inches) / 12 / GRAVITY) * 1000) / s.ms,
 		(s.release - DIPS) / gone,
