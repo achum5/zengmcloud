@@ -28,7 +28,8 @@ test.skipIf(!process.env.TACKLES_OUT)(
 				nfl: true,
 			});
 			for (const play of tl.plays) {
-				if (play.kind !== "run" && play.kind !== "pass") {
+				const fromScrimmage = play.kind === "run" || play.kind === "pass";
+				if (fromScrimmage === (process.env.TACKLES_KICKS === "1")) {
 					continue;
 				}
 				for (const him of play.parts) {
