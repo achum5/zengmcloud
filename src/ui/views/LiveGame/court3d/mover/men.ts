@@ -189,17 +189,63 @@ type Chain = {
 	// (His own feet to the network's, and the court's middle: see says.)
 	by: number;
 	says: Says;
+	// When he was last seen in it; and, let go of while he was, from when on and
+	// how long he takes to be the game's own man again.
+	seen: number;
+	left: number;
+	over: number;
 };
 const chains = new WeakMap<CourtTimeline, Map<number, Chain[]>>();
+// (Of each game staged, the furthest on there has been.)
+type Staging = { staging?: number; seams?: { since: number }[] };
+const furthest = new Map<number, WeakRef<CourtTimeline & Staging>>();
+const GAMES = 4;
 const KEPT_MS = 45_000;
 const KEPT = 10;
 const MID = { x: 47, y: 25 };
-const chainsOf = (tl: CourtTimeline, pid: number): Chain[] => {
+// (The next part of the game on the end of it, it is another timeline, the same
+// up to there - see parts.ts mergeCourt: every man goes on in what he was in, but
+// where the part has changed what comes.)
+const menIn = (tl: CourtTimeline & Staging): Map<number, Chain[]> => {
 	let byPid = chains.get(tl);
-	if (!byPid) {
-		byPid = new Map();
-		chains.set(tl, byPid);
+	if (byPid) {
+		return byPid;
 	}
+	byPid = new Map();
+	const { staging } = tl;
+	if (staging !== undefined) {
+		const was = furthest.get(staging)?.deref();
+		if (was) {
+			byPid = chains.get(was) ?? byPid;
+			const since = Math.min(
+				Infinity,
+				...(tl.seams ?? []).slice(was.seams?.length ?? 0).map((x) => x.since),
+			);
+			for (const [pid, list] of byPid) {
+				const tr = tl.tracks.get(pid);
+				for (let k = list.length - 1; k >= 0; k--) {
+					const c = list[k]!;
+					if (!tr || endOf(c) > since) {
+						letGo(c);
+					}
+					c.tl = tl;
+					c.tr = tr ?? c.tr;
+				}
+			}
+		}
+		furthest.delete(staging);
+		furthest.set(staging, new WeakRef(tl));
+		for (const id of furthest.keys()) {
+			if (furthest.size > GAMES) {
+				furthest.delete(id);
+			}
+		}
+	}
+	chains.set(tl, byPid);
+	return byPid;
+};
+const chainsOf = (tl: CourtTimeline, pid: number): Chain[] => {
+	const byPid = menIn(tl);
 	let list = byPid.get(pid);
 	if (!list) {
 		list = [];
@@ -207,7 +253,8 @@ const chainsOf = (tl: CourtTimeline, pid: number): Chain[] => {
 	}
 	return list;
 };
-const endOf = (c: Chain) => c.st.t0 + (c.st.most - 1) * FRAME_MS;
+const endOf = (c: Chain) =>
+	Math.min(c.st.t0 + (c.st.most - 1) * FRAME_MS, c.left + c.over);
 // (All of him the network's from here to there: the game's own frames either
 // side but for what it takes to go over.)
 const OVER_IN = [2, 6] as const;
@@ -217,16 +264,21 @@ const shareAt = (c: Chain, f: number): number => {
 	const last = c.st.most - PAST;
 	const v = (last + OVER_OUT[1] - f) / (OVER_OUT[1] - OVER_OUT[0]);
 	const w = Math.max(0, Math.min(1, u, v));
-	return w * w * (3 - 2 * w);
+	const on = w * w * (3 - 2 * w);
+	if (c.left === Infinity) {
+		return on;
+	}
+	const gone = (c.st.t0 + f * FRAME_MS - c.left) / c.over;
+	const x = Math.max(0, Math.min(1, 1 - gone));
+	return on * x * x * (3 - 2 * x);
 };
 const chainAt = (
 	tl: CourtTimeline,
 	pid: number,
 	t: number,
 ): Chain | undefined =>
-	chains
-		.get(tl)
-		?.get(pid)
+	menIn(tl)
+		.get(pid)
 		?.find((c) => t >= c.st.t0 && t < endOf(c));
 
 // The game's man at a frame of his, as the network knows men.
@@ -235,9 +287,9 @@ const FRAME = new Float64Array(N3);
 // feet are; and how much further down a film's foot looks from its ankle.)
 const HEEL = [-0.0514, -0.2025] as const;
 const FOOT = 0.6328;
-const DOWN_MORE = (16 * Math.PI) / 180;
-const TOES_COS = Math.cos(DOWN_MORE);
-const TOES_SIN = Math.sin(DOWN_MORE);
+// (The cosine and the sine of it: 16 degrees.)
+const TOES_COS = 0.96126;
+const TOES_SIN = 0.27564;
 const ANKLE = 0.325;
 // A foot's toes turned up by so much (its sine: down, less than none) - about
 // the line across it, as his hips have it: swung up behind him it goes on past
@@ -407,29 +459,30 @@ const begun = (
 	const Y = (y: number) => (MID.y - y) * by;
 	const says: Says = {
 		spot: (t) => {
-			const s = game.spot(tr, t);
+			const s = game.spot(c.tr, t);
 			return [X(s.x), Y(s.y)];
 		},
-		facing: (t) => -game.yaw(tl, tr, t),
+		facing: (t) => -game.yaw(c.tl, c.tr, t),
 		ball: (t) => {
-			const b = game.ball(tl, t);
+			const b = game.ball(c.tl, t);
 			if (!b) {
 				return undefined;
 			}
+			const { ball } = c.tl;
 			let k = 0;
-			while (k + 1 < tl.ball.length && tl.ball[k + 1]!.t0 <= t) {
+			while (k + 1 < ball.length && ball[k + 1]!.t0 <= t) {
 				k++;
 			}
 			return [
 				X(b.x),
 				Y(b.y),
-				(tl.ball[k]?.kind === "hold" ? HELD_Z : FLOWN_Z) * by,
+				(ball[k]?.kind === "hold" ? HELD_Z : FLOWN_Z) * by,
 			];
 		},
 		hoop: (side) => side * game.hoopX * by,
 		seed: (tr.pid * 7919 + Math.round(t0)) | 0,
 	};
-	return {
+	const c: Chain = {
 		tl,
 		tr,
 		st: newStretch(t0, frames),
@@ -438,18 +491,41 @@ const begun = (
 		k: 0,
 		by,
 		says,
+		seen: -Infinity,
+		left: Infinity,
+		over: 0,
 	};
+	return c;
 };
 
 // The next bit of him made: a third of a millisecond, about. (One window is
 // made at a time: `under`, whose.)
 let under: Chain | undefined;
-const letGo = (c: Chain) => {
+const drop = (c: Chain): void => {
 	const list = chainsOf(c.tl, c.tr.pid);
 	const i = list.indexOf(c);
 	if (i >= 0) {
 		list.splice(i, 1);
 	}
+	if (under === c) {
+		under = undefined;
+	}
+};
+// (Seen in it: over so long, as much of it as there is, not from one picture to
+// the next.)
+const LEAVE_MS = 240;
+const letGo = (c: Chain): void => {
+	if (c.left < Infinity) {
+		return;
+	}
+	const made = c.st.t0 + (c.st.n - 2) * FRAME_MS;
+	const over = Math.min(LEAVE_MS, made - c.seen);
+	if (over <= 0 || endOf(c) <= c.seen) {
+		drop(c);
+		return;
+	}
+	c.left = c.seen;
+	c.over = over;
 	if (under === c) {
 		under = undefined;
 	}
@@ -477,7 +553,9 @@ const bit = (game: Game, c: Chain): void => {
 	}
 };
 const doneAt = (c: Chain): number =>
-	c.st.n >= c.st.most ? Infinity : c.st.t0 + (c.st.n - 3) * FRAME_MS;
+	c.st.n >= c.st.most || c.left < Infinity
+		? Infinity
+		: c.st.t0 + (c.st.n - 3) * FRAME_MS;
 
 // HIM AT A MOMENT, if it is one of those: his joints as captured men's are read
 // (see moves/library.ts), in the frame of `x`, `y`, `yaw` - or in his own, none
@@ -555,6 +633,7 @@ export const selfAt = (
 	if (f + 2 >= st.n) {
 		return undefined;
 	}
+	c.seen = Math.max(c.seen, t);
 	const w = shareAt(c, f);
 	if (w <= 0) {
 		return undefined;
@@ -616,13 +695,18 @@ const bitsTill = (c: Chain, t: number): number => {
 		c.k
 	);
 };
+// (How much of him there has to be past the picture, the steps looked at ahead of
+// it and all: enough to go back into the game's own man on - or, him still that,
+// nothing made yet, no more than is looked at.)
+const needs = (c: Chain): number =>
+	2 * STEP_MS + (c.st.n > PAST ? LEAVE_MS : 0);
 const alive = (
 	tl: CourtTimeline,
 	pids: readonly number[],
 	t: number,
 ): Chain[] =>
 	pids
-		.flatMap((pid) => chains.get(tl)?.get(pid) ?? [])
+		.flatMap((pid) => menIn(tl).get(pid) ?? [])
 		.filter((c) => endOf(c) > t && doneAt(c) < t + LEAD)
 		.sort((a, b) => doneAt(a) - doneAt(b));
 // (`busy`: bits to do before his.)
@@ -671,7 +755,7 @@ const wanted = (
 			if (list.length >= KEPT || (list[0] && endOf(list[0]) < t - KEPT_MS)) {
 				const old = list.reduce((m, c) => (endOf(c) < endOf(m) ? c : m));
 				if (endOf(old) < t) {
-					letGo(old);
+					drop(old);
 				}
 			}
 			const c = begun(game, tl, tr, t0, frames);
@@ -699,7 +783,7 @@ export const moverAhead = (
 	// (Not there in time: let go of, and begun again further on.)
 	if (!cut) {
 		for (const c of alive(tl, pids, t)) {
-			if (c.st.t0 <= t && doneAt(c) < t) {
+			if (c.st.t0 <= t && doneAt(c) < t + needs(c)) {
 				letGo(c);
 			}
 		}
@@ -715,15 +799,21 @@ export const moverAhead = (
 		}
 	}
 	list.sort((a, b) => doneAt(a) - doneAt(b));
+	// (Half a window of somebody's in another game, or no longer wanted: these
+	// first, his over again.)
+	if (under && !list.includes(under)) {
+		under.k = 0;
+		under = undefined;
+	}
 	// (As many as have to be done in this step for all to be in time.)
 	let bits = 0;
 	if (cut) {
-		bits = list.reduce((n, c) => n + bitsTill(c, t + STEP_MS * 4), 0);
+		bits = list.reduce((n, c) => n + bitsTill(c, t + STEP_MS * 7), 0);
 	} else {
 		let n = 0;
 		for (const c of list) {
 			n += bitsTill(c, till);
-			const steps = Math.max(1, (doneAt(c) - t) / STEP_MS - 1);
+			const steps = Math.max(1, (doneAt(c) - needs(c) - t) / STEP_MS - 1);
 			bits = Math.max(bits, Math.ceil(n / steps));
 		}
 		bits = Math.min(BITS_MOST, bits);

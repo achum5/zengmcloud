@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { evalPlayer, inOnePicture, selvesAhead, shownAt } from "../evaluate.ts";
+import type { Staged } from "../parts.ts";
 import { compile } from "../testGame.ts";
 import { feetHeld, N3 } from "./body.ts";
 import { setNet } from "./men.ts";
@@ -50,7 +51,7 @@ const stood = (): Net => {
 		D * FF,
 		D + wide(nout),
 		wide(nout) * D,
-	].map((n) => [n, 1e-9]);
+	].map((n, i) => [n, [1, 2, 3, 8].includes(i) ? 0 : 1e-9]);
 	const head = new TextEncoder().encode(
 		JSON.stringify({
 			v: 1,
@@ -65,7 +66,9 @@ const stood = (): Net => {
 		}),
 	);
 	const file = new Uint8Array(
-		4 + head.length + parts.reduce((a, [n]) => a + n!, 0),
+		4 +
+			head.length +
+			parts.reduce((a, [n, one]) => a + (one === 0 ? 4 : 1) * n!, 0),
 	);
 	new DataView(file.buffer).setUint32(0, head.length, true);
 	file.set(head, 4);
@@ -177,6 +180,77 @@ describe("a man moving by himself", () => {
 		setNet(stood());
 		try {
 			assert.isAbove(watch(), 200);
+		} finally {
+			setNet(undefined);
+		}
+	});
+
+	// (The game so far, and the same with its next part on the end: another
+	// timeline - see parts.ts mergeCourt.)
+	test("the next part of the game in, each goes on as he was; what it changed, or not made in time, is gone back out of a little at a time", () => {
+		const first = compile("mover", 24).tl as Staged;
+		first.staging = 1;
+		const pids = [...first.tracks.keys()];
+		const from = first.end * 0.3;
+		const watch = (
+			staging: number,
+			swap: number,
+			since: number,
+			stop = Infinity,
+		) => {
+			let tl: Staged = { ...first, staging };
+			const shares: Map<number, number>[] = [];
+			for (let i = 0; i < 400; i++) {
+				const t = from + (i * 1000) / 60;
+				if (i === swap) {
+					tl = {
+						...tl,
+						tracks: new Map(
+							[...tl.tracks].map(([pid, tr]): [number, typeof tr] => [
+								pid,
+								{ ...tr },
+							]),
+						),
+						seams: [{ at: t + since, since: t + since }],
+					};
+				}
+				const on = pids.filter((pid) => shownAt(tl, pid, t));
+				if (i % 5 === 0) {
+					for (const bit of selvesAhead(tl, on, t, i === 0)) {
+						if (i < stop) {
+							bit();
+						}
+					}
+				}
+				shares.push(
+					inOnePicture(
+						() =>
+							new Map(
+								on.map((pid) => [pid, evalPlayer(tl, pid, t).moved?.w ?? 0]),
+							),
+					),
+				);
+			}
+			return shares;
+		};
+		const most = (shares: Map<number, number>[]) => {
+			let d = 0;
+			for (let i = 1; i < shares.length; i++) {
+				for (const [pid, w] of shares[i]!) {
+					d = Math.max(d, (shares[i - 1]!.get(pid) ?? w) - w);
+				}
+			}
+			return d;
+		};
+		setNet(stood());
+		try {
+			const was = watch(2, -1, 0);
+			assert(was[200]!.values().some((w) => w === 1));
+			assert.deepEqual(watch(3, 200, 1e9), was);
+			const changed = watch(4, 200, 0);
+			assert(changed[230]!.values().every((w) => w < 1));
+			assert.isBelow(most(changed), 0.2);
+			assert.isBelow(most(watch(5, -1, 0, 100)), 0.2);
 		} finally {
 			setNet(undefined);
 		}

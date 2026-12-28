@@ -22,11 +22,12 @@ export const makeRoom = (key: string) => ({
 // A TRIAL, ON A PHONE THAT ASKS FOR IT: something of the 3D's off on every
 // device but the ones it is turned on on (`key`, kept there), and there only
 // with room for it (`noRoomKey`, where it needs any) - till it is asked for
-// again.
-export const makeTrial = (key: string, noRoomKey?: string) => {
+// again. (`usual`: on, on every device but the ones it is turned off on.)
+export const makeTrial = (key: string, noRoomKey?: string, usual = false) => {
 	const room = noRoomKey === undefined ? undefined : makeRoom(noRoomKey);
 	const told = new Set<() => void>();
-	const here = (): boolean => safeLocalStorage.getItem(key) === "1";
+	const here = (): boolean =>
+		(safeLocalStorage.getItem(key) ?? (usual ? "1" : "0")) === "1";
 	// (On, and room for it as far as is known.)
 	const now = (): boolean => here() && (room?.now() ?? true);
 	const listen = (tell: () => void) => {
@@ -39,11 +40,13 @@ export const makeTrial = (key: string, noRoomKey?: string) => {
 		here,
 		// (From the next game opened.)
 		set: (on: boolean) => {
-			if (on) {
-				safeLocalStorage.setItem(key, "1");
-				room?.again();
-			} else {
+			if (on === usual) {
 				safeLocalStorage.removeItem(key);
+			} else {
+				safeLocalStorage.setItem(key, on ? "1" : "0");
+			}
+			if (on) {
+				room?.again();
 			}
 			for (const tell of told) {
 				tell();

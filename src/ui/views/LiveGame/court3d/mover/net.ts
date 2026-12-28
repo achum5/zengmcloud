@@ -25,7 +25,8 @@ type Head = {
 	TM: number;
 	mu: number[];
 	sd: number[];
-	// How many numbers each part of it is, and what one of each is.
+	// How many numbers each part of it is, and what one of each is: a byte a
+	// number, there too (mover.c) - or 0, as they are.
 	parts: [n: number, one: number][];
 };
 type Sums = {
@@ -35,9 +36,21 @@ type Sums = {
 	cosAt: () => number;
 	sinAt: () => number;
 	outAt: () => number;
-	begin: (at: number, tokens: number, w: number, b: number) => void;
-	block: (p: number, look: number, tokens: number) => void;
-	end: (p: number, tokens: number) => void;
+	// (Of every matrix, what one of it is: see `parts`.)
+	begin: (
+		at: number,
+		tokens: number,
+		w: number,
+		one: number,
+		b: number,
+	) => void;
+	block: (
+		p: number,
+		look: number,
+		tokens: number,
+		...ones: [number, number, number, number]
+	) => void;
+	end: (p: number, tokens: number, one: number) => void;
 };
 export type Net = {
 	mu: Float32Array;
@@ -78,27 +91,17 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 	const NOUT = Math.ceil((2 * NX) / 16) * 16;
 	e.size(D, H, FF, NIN, NOUT);
 	// (One after another: a block's all in a row.)
-	const at: number[] = head.parts.map(([n]) => e.room(n * 4));
+	const at = head.parts.map(([n, one]) => e.room(one === 0 ? n * 4 : n));
 	const into = e.room(TOKENS * NIN * 4);
 	const f32 = (p: number, n: number) => new Float32Array(e.memory.buffer, p, n);
-	const small = new Int8Array(file.buffer, file.byteOffset + 4 + long);
-	let k = 0;
+	const there = new Uint8Array(e.memory.buffer);
+	let k = 4 + long;
 	for (const [i, [n, one]] of head.parts.entries()) {
-		const to = f32(at[i]!, n);
-		if (one === 0) {
-			// (Few of them: as they are.)
-			const raw = new DataView(small.buffer, small.byteOffset + k, n * 4);
-			for (let q = 0; q < n; q++) {
-				to[q] = raw.getFloat32(q * 4, true);
-			}
-			k += n * 4;
-		} else {
-			for (let q = 0; q < n; q++) {
-				to[q] = small[k + q]! * one;
-			}
-			k += n;
-		}
+		const wide = one === 0 ? n * 4 : n;
+		there.set(file.subarray(k, k + wide), at[i]);
+		k += wide;
 	}
+	const ones = head.parts.map(([, one]) => one);
 	const wide = D / H;
 	const cos = f32(e.cosAt(), TOKENS * wide);
 	const sin = f32(e.sinAt(), TOKENS * wide);
@@ -122,11 +125,20 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		steps,
 		step: (look, s, tokens) => {
 			if (s === 0) {
-				e.begin(into, tokens, at[0]!, at[1 + look]!);
+				e.begin(into, tokens, at[0]!, ones[0]!, at[1 + look]!);
 			} else if (s <= N) {
-				e.block(at[3 + 5 * (s - 1)]!, look, tokens);
+				const p = 3 + 5 * (s - 1);
+				e.block(
+					at[p]!,
+					look,
+					tokens,
+					ones[p + 1]!,
+					ones[p + 2]!,
+					ones[p + 3]!,
+					ones[p + 4]!,
+				);
 			} else {
-				e.end(at[3 + 5 * N]!, tokens);
+				e.end(at[3 + 5 * N]!, tokens, ones[4 + 5 * N]!);
 			}
 		},
 		bytes: e.memory.buffer.byteLength,
