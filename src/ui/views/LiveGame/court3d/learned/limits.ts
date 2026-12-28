@@ -184,3 +184,20 @@ export const wayAt = (who: Limits, left: number, z: number): number => {
 			((z - WAY_Z[q]!) * (at[q + 1]! - at[q]!)) / (WAY_Z[q + 1]! - WAY_Z[q]!),
 	);
 };
+
+// How long before his shot he has to go from so far off, s, not to have more to
+// run than SOONEST_Z of them did: as long as the table goes at the most.
+const SOONEST_Z = 1.28;
+export const waySoonest = (who: Limits, ft: number): number => {
+	let was = 0;
+	let wasFt = 0;
+	for (const left of WAY_AT) {
+		const at = wayAt(who, left, SOONEST_Z);
+		if (at >= ft) {
+			return was + ((left - was) * (ft - wasFt)) / Math.max(0.1, at - wasFt);
+		}
+		was = left;
+		wasFt = Math.max(wasFt, at);
+	}
+	return was;
+};

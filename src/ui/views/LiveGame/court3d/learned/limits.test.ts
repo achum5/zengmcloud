@@ -1,5 +1,5 @@
 import { assert, test } from "vitest";
-import { limitsOf, placeOnWay, wayAt } from "./limits.ts";
+import { limitsOf, placeOnWay, wayAt, waySoonest } from "./limits.ts";
 
 const SLOW_BIG = limitsOf(70, 25, 15);
 const WING = limitsOf(50, 50, 50);
@@ -42,4 +42,18 @@ test("quick is his speed for his size", () => {
 	assert(QUICK_GUARD.quick > 1 && SLOW_BIG.quick < -1);
 	assert(limitsOf(70, 70, 50).quick > limitsOf(70, 30, 50).quick);
 	assert.deepEqual(limitsOf(61, 47, 33), limitsOf(61, 47, 33));
+});
+
+test("a slow big man far out has to go sooner than a quick guard", () => {
+	for (const ft of [10, 16, 22]) {
+		assert(waySoonest(SLOW_BIG, ft) > waySoonest(QUICK_GUARD, ft));
+	}
+	for (const who of [SLOW_BIG, WING, QUICK_GUARD]) {
+		let last = 0;
+		for (let ft = 0; ft < 45; ft++) {
+			const left = waySoonest(who, ft);
+			assert(left >= last && left <= 4);
+			last = left;
+		}
+	}
 });

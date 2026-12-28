@@ -26,6 +26,7 @@ import {
 	OWN_WAY_SET,
 	OWN_WAY_SHOT,
 	wayAt as wayFt,
+	waySoonest,
 	type Limits,
 } from "./limits.ts";
 import { waitIn, WAIT_KEEP, WAIT_LAST } from "./awaitScreen.ts";
@@ -3767,6 +3768,28 @@ export const playLearned = (
 	// held in there to keep his place.
 	const DQ = cfg.driveQ?.[kind];
 	const rSpot = Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y);
+	// (And no later than leaves him time for his own way in from where he is, as
+	// one in ten men rated as he is went so far in it: limits.ts waySoonest. A
+	// slow center waited on one 30 ft out till 1.6 s before his layup, and had
+	// 25 ft to run in the rest.)
+	const shotScreen = (t: number): number => {
+		const who = limits[shooter];
+		return wayW <= 0 || !who || rSpot > OWN_WAY_SHOT
+			? SHOT_SCREEN
+			: Math.max(
+					SHOT_SCREEN,
+					Math.ceil(
+						10 *
+							waySoonest(
+								who,
+								Math.hypot(
+									gen[(t * 10 + shooter) * 2]! - spot[0],
+									gen[(t * 10 + shooter) * 2 + 1]! - spot[1],
+								),
+							),
+					),
+				);
+	};
 	// (How hard a man to shoot a three is held to his drift to it: oneWay.ts.)
 	const driftW = jumper && rSpot > SHOT_KEY_THREE ? (cfg.driftW ?? DRIFT_W) : 0;
 	const spotOff = (x: number, y: number): number => {
@@ -6819,7 +6842,7 @@ export const playLearned = (
 			);
 		}
 		if (holder === shooter && !(plan && plan.j !== holder)) {
-			used = Math.min(used, rel - SHOT_SCREEN);
+			used = Math.min(used, rel - shotScreen(t));
 		}
 		const screenBy = Math.floor((used - t) / 2) + 1;
 		const lo = new Int32Array(logit.length);
@@ -7421,7 +7444,7 @@ export const playLearned = (
 		const shoots = !(plan && plan.j !== holder) && holder === shooter;
 		if (shoots || (plan && plan.j !== holder)) {
 			const last = shoots
-				? rel - SHOT_SCREEN
+				? rel - shotScreen(t)
 				: t + throwTo(plan!.j, t) - SCR_ON.run - 1;
 			if (due > last) {
 				due = Math.min(due, Math.max(t + 1, last, t + dueIn(coming.spot)));
