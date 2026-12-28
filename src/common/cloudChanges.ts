@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2349,
+		n: 2351,
 		date: "2026-12-28",
 		text: "Players in 3D games keep their bodies apart like NBA players do. The man guarding the ball no longer stands belly to belly with the dribbler, and defenders going for a rebound spread out around the rim, where before they often ended up standing inside each other.",
+	},
+	{
+		n: 2350,
+		date: "2026-12-28",
+		text: "Shared leagues: a game can't get stuck anymore. A game you sim while the league is simming others goes up right after, instead of being refused as somebody else's. If a sim fails or your app closes in the middle of it, the game is free again at once or within 2 minutes, not 10 or longer. And the message says what's really going on when a game can't be simmed yet.",
+	},
+	{
+		n: 2349,
+		date: "2026-12-28",
+		text: "3D games on phones should stay smoother while the rest of the game is still being built. In Key Plays, the stretches nobody will see are built a much lighter way, and when the picture starts to fall behind, the building waits for it. Live games come up ready for the play that is on, instead of stuttering through their first seconds.",
 	},
 	{
 		n: 2348,

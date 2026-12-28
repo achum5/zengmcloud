@@ -438,6 +438,33 @@ describe("3D: a game's parts saved on the device", () => {
 		assert.isAtMost(line, to);
 	}, 120_000);
 
+	test("its page's own start under way: the next part, soon on the clock, read back all the same - not those after it", async () => {
+		const live = { ...input, gid: 69 };
+		const parts = partsOf(events);
+		assert.isTrue(await stageAhead(live, 0));
+		StagingWorker.asked = [];
+		const its = new AbortController();
+		const want = {
+			at: 0,
+			held: true,
+			hand: (k: number) => (k <= 1 ? 0.5 : 2),
+		};
+		const seen: Staged[] = [];
+		await stageCourt(live, {
+			more: (tl) => seen.push(tl),
+			signal: its.signal,
+			wants: () => want,
+		});
+		await until(() => seen.length > 0);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.strictEqual(seen.at(-1)!.upTo, parts[1]!.to + 1);
+		want.held = false;
+		stagingWantsMore();
+		await until(() => seen.at(-1)!.upTo === undefined);
+		assert.strictEqual(asked(69), 0);
+		its.abort();
+	}, 120_000);
+
 	test.each([
 		["a phone", true, 6],
 		["a computer", false, 8],

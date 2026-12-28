@@ -31,6 +31,7 @@ import {
 } from "./draftReady.ts";
 import {
 	completeDeferredSimDayFence,
+	renewSimDaySlices,
 	revalidateQueuedSingleGame,
 	setupSimDayFence,
 	teardownSimDayFence,
@@ -4295,6 +4296,7 @@ const doConnectSharedLeague = async ({
 	// more: the pointer listener delivers, and the 5s head probe is a
 	// server-fresh read that catches a listener which died without saying so.
 	catchUpTimer = setInterval(() => {
+		renewSimDaySlices();
 		void getSyncEngine()?.drainOutbox();
 	}, CATCH_UP_INTERVAL_MS);
 

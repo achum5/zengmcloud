@@ -179,6 +179,7 @@ export const stagedFully = (
 		upTo?: number;
 		from?: number;
 		fresh?: number;
+		rough?: readonly CourtPart[];
 	},
 	parts: readonly CourtPart[],
 	version: string,
@@ -202,7 +203,12 @@ export const stagedFully = (
 		if (part.to >= (tl.upTo ?? Infinity)) {
 			break;
 		}
-		if (part.to < firstLine) {
+		// (Or only laid out: every line where it is, but not what the other
+		// court has of it - see director.ts's ROUGH.)
+		if (
+			part.to < firstLine ||
+			tl.rough?.some((other) => other.from === part.from)
+		) {
 			each.push("");
 			continue;
 		}

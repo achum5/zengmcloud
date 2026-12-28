@@ -3346,6 +3346,16 @@ export class SyncEngineV2 {
 		return outbox.count(this.code);
 	}
 
+	// Whether a result of any of these games is waiting here to go up.
+	async hasGameWaiting(gids: number[]): Promise<boolean> {
+		return (await this.pendingEntries()).some(({ changeset }) =>
+			changeset.changes.some(
+				({ store, type, id }) =>
+					store === "games" && type === "put" && gids.includes(id as number),
+			),
+		);
+	}
+
 	private async reportPending() {
 		try {
 			this.onPendingChange?.(await this.pendingUploadCount());

@@ -9,8 +9,10 @@ import {
 	keyOutAt,
 	reelOver,
 	parseKeyPlays,
+	partsSeen,
 	planKeyPlays,
 	segmentAt,
+	shownFor,
 } from "./keyPlays.ts";
 import { makeFollow } from "./follow.ts";
 import { askForHighlights } from "../../../util/highlightsAsk.ts";
@@ -38,6 +40,33 @@ const watchMs = (tl: any, segs: { t0: number; t1: number }[]) => {
 describe("3D key plays", () => {
 	const { tl, events } = compile("keys", 140);
 	const on = { ...KEY_PLAY_DEFAULTS, on: true };
+
+	test("the parts anybody is to be seen in: every stretch of the reel in one, with room round it", () => {
+		const opts = { rate: 1, numPeriods: 4 };
+		const settings = { ...on, minutes: 2 };
+		const parts = partsOf(events);
+		const seen = partsSeen(events, parts, settings, opts, tl)!;
+		assert.strictEqual(seen.length, parts.length);
+		assert.isTrue(seen[0]);
+		assert.isTrue(seen.at(-1));
+		assert.isTrue(seen.includes(false));
+		const partAt = (t: number) => {
+			const i = tl.beats.findLast((b) => b.preStart <= t)?.i ?? 0;
+			return parts.findIndex((part) => i <= part.to);
+		};
+		const plan = planKeyPlays(tl, events, settings, opts);
+		for (const { t0, t1 } of plan) {
+			for (let k = partAt(t0 - 2000); k <= partAt(t1 + 2000); k++) {
+				assert.isTrue(seen[k], `part ${k}`);
+			}
+		}
+		// (Nothing of the game in yet: not known.)
+		assert.isUndefined(partsSeen(events, parts, settings, opts, undefined));
+		const all = plan.reduce((ms, s) => ms + s.t1 - s.t0, 0);
+		assert.closeTo(shownFor(plan, -1, tl.end), all, 1e-6);
+		assert.strictEqual(shownFor(plan, tl.end, tl.end), 0);
+		assert.strictEqual(shownFor(undefined, tl.end - 500, tl.end), 500);
+	});
 
 	test("a reel in order: the tip, the plays, the finish, to about the length asked", () => {
 		for (const minutes of [2, 5]) {

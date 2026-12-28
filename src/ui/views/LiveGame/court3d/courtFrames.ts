@@ -157,7 +157,13 @@ import {
 } from "./playback.ts";
 import type { BugNow } from "./bugWriter.ts";
 import { reviewSays } from "./reviews.ts";
-import { keyOutAt, type KeySegment, reelOver, segmentAt } from "./keyPlays.ts";
+import {
+	keyOutAt,
+	type KeySegment,
+	reelOver,
+	segmentAt,
+	shownFor,
+} from "./keyPlays.ts";
 import { goesBy, nextCut, type NextCut, runsOnTo, seenFrom } from "./show.ts";
 import type { CourtGame, HeadsPlan, Sitting } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
@@ -165,6 +171,7 @@ import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
 import {
 	clockReelAt,
 	clockPast,
+	clockReelLeft,
 	clockReelOn,
 	stepClock,
 	wholeOn,
@@ -495,6 +502,8 @@ const QUICK_ALONE = 14;
 // screen ms - see cutSoon - and, this one just cut to, not till this long
 // after that: the pictures in hand made good first, and what was made ready
 // for this one gone by (see keepRound.ts) - or that near the jump, whatever.
+// (How often the page is told that the court hardly keeps up.)
+const LOW_SAID_MS = 500;
 // The reel held on black for it, if it is not worked out by then: no longer
 // than this, ms - the frame cut to works out the rest.)
 const CUT_FAR_MS = 8000;
@@ -557,6 +566,8 @@ const OTHER_LATE_MS = 3;
 const WARM_ON_TIME = 2;
 const WARM_GAP_MS = 100;
 const WARM_MOST_MS = 1500;
+// (How long all of it takes a phone, about: see clockReel.ts nearlyOver.)
+const WARM_TAKES_MS = 3000;
 // (Longer, if it is the crowd's faces - the building painted again with
 // them.)
 const WARM_FACES_MS = 3000;
@@ -698,6 +709,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	authoredOver: false,
 	actors: makeActors(),
 	feelings: makeFeelings(),
+	// (When the page was last told it hardly keeps up.)
+	lowAt: -Infinity,
 	// Run through too fast for anybody to be made out: see lapse.ts.
 	lapse: false,
 	// (And from as it was gone on into: see runsOnTo.)
@@ -1810,6 +1823,25 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			s.waits = waits;
 			say({ k: "waits", on: waits });
 		}
+		// (Hardly keeping up, how long what there is of it lasts: the rest of it
+		// can be built the slower meanwhile - see stager.ts GIVES WAY.)
+		const low = !staging && !!screen?.low.on;
+		if (low ? now - s.lowAt >= LOW_SAID_MS : s.lowAt > -Infinity) {
+			s.lowAt = low ? now : -Infinity;
+			const last = more ?? p.timeline!;
+			say({
+				k: "low",
+				left: !low
+					? undefined
+					: reel
+						? clockReelLeft(further ?? reel, room)
+						: shownFor(
+								(more ? nextPlan : p.keyPlan) as KeySegment[] | undefined,
+								s.t,
+								last.end,
+							) / pc.rate,
+			});
+		}
 		// (The next of the key plays past there: gone on into before it is cut
 		// to.)
 		const playPast = () =>
@@ -1961,6 +1993,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				now,
 				room,
 				heard.liveSaid,
+				// (How much longer its first picture takes: see warming.)
+				warming && gpu
+					? Math.max(0, WARM_TAKES_MS - (now - (warming.from ?? now)))
+					: undefined,
 			);
 			clockSeg = step.seg;
 			if (!staging) {

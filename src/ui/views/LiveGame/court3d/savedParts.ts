@@ -66,7 +66,9 @@ const hash = (s: string) => {
 };
 
 // A game as saved: its build, its gid and its key.
-export type SavedGame = { id: string; gid: number | undefined };
+// (`rough`: its parts only laid out, kept beside those staged whole - see
+// director.ts's ROUGH.)
+export type SavedGame = { id: string; gid: number | undefined; rough?: true };
 export const savedGameOf = (
 	key: string,
 	gid: number | undefined,
@@ -75,7 +77,7 @@ export const savedGameOf = (
 	gid,
 });
 const partId = (game: SavedGame, part: CourtPart) =>
-	`${game.id}|${part.from}-${part.to}`;
+	`${game.id}|${part.from}-${part.to}${game.rough ? "~" : ""}`;
 const rangeOf = (game: SavedGame) =>
 	IDBKeyRange.bound(`${game.id}|`, `${game.id}|￿`);
 
