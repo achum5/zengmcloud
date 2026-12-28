@@ -1742,13 +1742,15 @@ describe("on through the catch", () => {
 						const marked = structuredClone(split);
 						marked[0]!.v1 = v0;
 						if (cut === 1100) {
-							// Cross the first stride at the measured quick closeout median.
-							for (const [crossing, at] of [[0.64, 1150], [1.03, 1210]] as const) {
+							// Cross either stride at the measured quick closeout median.
+							for (const [crossing, at, lane] of [
+								[0.64, 1150, 34], [1.03, 1210, 34], [1.65, 1150, 26],
+							] as const) {
 								const defender: Track = {
 									...track([{
-										...run(0, 2000, 34, 34),
-										from: { x: 34, y: 20 - crossing * 7.9 },
-										to: { x: 34, y: 20 + (2 - crossing) * 7.9 },
+										...run(0, 2000, lane, lane),
+										from: { x: lane, y: 20 - crossing * 7.9 },
+										to: { x: lane, y: 20 + (2 - crossing) * 7.9 },
 										v0: 7.9, v1: 7.9,
 									}]),
 									pid: 2, team: 1,
@@ -1761,7 +1763,7 @@ describe("on through the catch", () => {
 								let gap = Infinity;
 								for (let t = 500; t <= 1830; t++) {
 									gap = Math.min(gap, Math.hypot(
-										spotAt(handler, t).x - 34, spotAt(defender, t).y - 20,
+										spotAt(handler, t).x - lane, spotAt(defender, t).y - 20,
 									));
 								}
 								assert.isAtLeast(gap, 1.5);

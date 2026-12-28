@@ -3116,6 +3116,11 @@ export const throughJumpers = (
 							...stride, t1: t, to: stride.from, v1: 0, anim: "stand",
 						}), shape);
 				}
+				// The full ramp can miss a shorter, speed-checked cut before help arrives.
+				if (launch === undefined && lead && stride.t0 <= pickup && lead.cutFloor < Math.min(first, stride.t0)) {
+					launch = findDriveLaunch(distance, stride.v0 ?? 0, exit, stride.t1,
+						lead.cutFloor, stride.t0, clear, shape);
+				}
 			}
 			return launch;
 		};
@@ -3385,7 +3390,7 @@ export const throughJumpers = (
 							off - 1000 * len(drive) / TOP_RUN);
 						// Beat late help before the crossing instead of waiting for it.
 						const earliest = !blocked
-							? drive.t0 : incoming.t0 + 1000 * len(incoming) / TOP_RUN;
+							? drive.t0 : lead.cutFloor;
 						if (latest > drive.t0 || earliest < drive.t0) {
 							// Two compressed ramps can fit between traffic probes.
 							// Retry at playback resolution only if coarse sampling fails.
@@ -4173,7 +4178,9 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 		const plan = fit(launch, 1);
 		return plan?.resolveTraffic(tracks) ? plan : undefined;
 	};
-	return { first, earliest, fit, fitClear, fromRest: !next.v0 };
+	const incoming = steps[0]!.move;
+	const cutFloor = incoming.t0 + 1000 * len(incoming) / TOP_RUN;
+	return { first, earliest, cutFloor, fit, fitClear, fromRest: !next.v0 };
 };
 
 // A short clock can force one leg over the cap even after borrowing
