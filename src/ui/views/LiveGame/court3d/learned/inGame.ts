@@ -5,7 +5,7 @@
 // the game has, off the same man's pass. Laid out as the floor lays its
 // frames (floor/floor.ts's TapeFrame), so the floor's splice puts it in.
 
-import { type Aim, aimsOnFloor, screensOnFloor } from "../aims.ts";
+import { type Aim, aimsOnFloor, lostOnFloor, screensOnFloor } from "../aims.ts";
 import { boardBall } from "../board.ts";
 import type { BallSeg, CourtPlayer, CourtTimeline } from "../director.ts";
 import { floorSpotOf } from "../evaluate.ts";
@@ -33,6 +33,7 @@ import { postOdds, postsOn } from "./postUp.ts";
 import { levelOf, type RatingKey } from "../ratings.ts";
 import { passAirMs } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
+import type { Read } from "./reads.ts";
 import { ARMS_LENGTH, COUNT, IN_ALREADY, toLeaveLane } from "../rules.ts";
 import { shotSince } from "../withinShot.ts";
 import { deeper, outMore } from "./spacing.ts";
@@ -996,6 +997,7 @@ export const learnedFrames = (
 	};
 	let got: LearnedFrame[] | undefined;
 	let gotOut: { m: number; run: number } | undefined;
+	let gotReads: Read[] = [];
 	let hisRun: number | undefined;
 	let post = false;
 	let posted = false;
@@ -1028,6 +1030,7 @@ export const learnedFrames = (
 			got = g.frames;
 			gotSets = g.sets;
 			gotOut = g.out;
+			gotReads = g.reads;
 			hisRun = g.hisRun;
 			post = g.post;
 		}
@@ -1118,8 +1121,13 @@ export const learnedFrames = (
 							ta,
 							FRAME,
 						)
-					: aimsOnFloor(
-							got.map((fr) => pids[fr.mu[m]!] ?? -1),
+					: lostOnFloor(
+							aimsOnFloor(
+								got.map((fr) => pids[fr.mu[m]!] ?? -1),
+								ta,
+								FRAME,
+							),
+							gotReads.filter((q) => q.who === m && q.what === "lost"),
 							ta,
 							FRAME,
 						),

@@ -4,6 +4,7 @@ import {
 	aimAt,
 	aimsOf,
 	aimsOnFloor,
+	lostOnFloor,
 	screensOnFloor,
 	withAims,
 } from "./aims.ts";
@@ -69,4 +70,23 @@ test("laid in over what he had, he goes on after it with what he would have been
 	assert.strictEqual(aimAt(now, 500), 1);
 	assert.strictEqual(aimAt(now, -1), -1);
 	assert.deepEqual(withAims(undefined, [], 0, 100), [[100, "none", -1]]);
+});
+
+test("his man lost to him for a while: his still, and his to guard again after", () => {
+	const his: Aim[] = [
+		[1000, "guard", 4],
+		[4000, "guard", 6],
+	];
+	assert.deepEqual(lostOnFloor(his, [{ at: 10, long: 9.6 }], 1000, 100), [
+		[1000, "guard", 4],
+		[2000, "lost", 4],
+		[3000, "guard", 4],
+		[4000, "guard", 6],
+	]);
+	// (A glance away is nothing, nor one of a man he does not have.)
+	assert.deepEqual(lostOnFloor(his, [{ at: 10, long: 2 }], 1000, 100), his);
+	assert.deepEqual(
+		lostOnFloor([[1000, "none", -1]], [{ at: 10, long: 9 }], 1000, 100),
+		[[1000, "none", -1]],
+	);
 });
