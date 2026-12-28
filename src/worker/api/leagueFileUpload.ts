@@ -1,10 +1,11 @@
 import type { ValidateFunction } from "ajv";
 import Ajv from "ajv";
 import schema from "../../../build/files/league-schema.json";
-import { helpers, toUIWithoutWaiting } from "../util/index.ts";
+import { g, helpers, toUIWithoutWaiting } from "../util/index.ts";
 import type { Conditions } from "../../common/types.ts";
 import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
 import { LEAGUE_DATABASE_VERSION, PLAYER } from "../../common/constants.ts";
+import { type PlayerList, PlayerListBuilder } from "../../common/playerList.ts";
 import type { LeagueDBStoreNames } from "../db/connectLeague.ts";
 import {
 	CUMULATIVE_OBJECTS,
@@ -15,6 +16,7 @@ import {
 	leagueFileRows,
 } from "../core/league/leagueFileRows.ts";
 import { leagueFileStream } from "../core/league/leagueFileStream.ts";
+import { fillInFilePlayer } from "../core/league/pickedPlayers.ts";
 
 // releasedPlayers is only in old league files, from before p.contracts;
 // collegeGames, collegeStats, schoolSeasons, collegeSchedule,
@@ -135,9 +137,9 @@ const makeValidators = () => {
 
 let validators: ReturnType<typeof makeValidators> | undefined;
 
-// All of a file's players, or only its draft prospects. (All of a huge
-// league's are more than a phone can hold.)
-export type IncludePlayers = "all" | "prospects";
+// A list of all of a file's players (all of a huge league's as they are would
+// be more than a phone can hold), or its draft prospects themselves.
+export type IncludePlayers = "list" | "prospects";
 
 export type BasicInfo = {
 	gameAttributes?: any;
@@ -146,7 +148,8 @@ export type BasicInfo = {
 	startingSeason?: number;
 	version?: number;
 	teams?: any[];
-	players?: unknown[]; // Only with includePlayersInBasicInfo
+	players?: unknown[]; // Only with includePlayersInBasicInfo: "prospects"
+	playerList?: PlayerList; // Only with includePlayersInBasicInfo: "list"
 	keys: Set<string>;
 	maxGid: number;
 	hasRookieContracts: boolean;
@@ -192,9 +195,11 @@ const getBasicInfo = async ({
 		teamRidsUnique: false,
 	};
 
-	if (includePlayersInBasicInfo) {
+	if (includePlayersInBasicInfo === "prospects") {
 		basicInfo.players = [];
 	}
+	const playerList =
+		includePlayersInBasicInfo === "list" ? new PlayerListBuilder() : undefined;
 
 	if (!validators) {
 		validators = makeValidators();
@@ -324,13 +329,13 @@ const getBasicInfo = async ({
 				t.seasons = t.seasons.slice(-RECENT_TEAM_SEASONS);
 			}
 			basicInfo.teams.push(t);
-		} else if (
-			key === "players" &&
-			(includePlayersInBasicInfo === "all" ||
-				(includePlayersInBasicInfo === "prospects" &&
-					value.tid === PLAYER.UNDRAFTED))
-		) {
-			basicInfo.players!.push(value);
+		} else if (key === "players") {
+			playerList?.add(
+				fillInFilePlayer(value, basicInfo.startingSeason ?? g.get("season")),
+			);
+			if (value.tid === PLAYER.UNDRAFTED) {
+				basicInfo.players?.push(value);
+			}
 		}
 	};
 
@@ -366,6 +371,7 @@ const getBasicInfo = async ({
 		}
 	}
 	leaveOutWhiteSpace();
+	basicInfo.playerList = playerList?.done();
 
 	for (const key of requiredPartsNotYetSeen) {
 		let message = `"${key}" is required in the root of a JSON file, but is missing.`;

@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { processRows } from "./processRows.ts";
+import { displayRows, filterAndSortRows, processRows } from "./processRows.ts";
 import type { Col, DataTableRow, SortBy } from "./index.tsx";
 import type { State } from "./loadStateFromCache.ts";
 
@@ -364,5 +364,50 @@ describe("blanksLast", () => {
 
 	test("descending", () => {
 		assert.deepEqual(sorted("desc"), ["Third", "Second", "First", "Blank"]);
+	});
+});
+
+describe("a page of a long table", () => {
+	const props = {
+		cols: [{ key: "#", title: "#" }, ...cols],
+		rankCol: 0,
+		rows: rows.map(({ key, data }) => ({ key, data: [null, ...data] })),
+		state: {
+			...state([[1, "asc"]]),
+			colOrder: [0, 1, 2, 3].map((colIndex) => ({ colIndex })),
+		},
+	};
+
+	test("is the same rows as that part of the whole table", () => {
+		const page = displayRows(filterAndSortRows(props).slice(2, 4), {
+			...props,
+			start: 2,
+		});
+		assert.deepEqual(page, processRows(props).slice(2, 4));
+		assert.deepEqual(
+			page.map(({ data }) => data[0]),
+			[3, 4],
+		);
+	});
+
+	test("rows that make their cells when asked aren't asked for each cell", () => {
+		let made = 0;
+		const lazyRows = props.rows.map(({ key, data }) => ({
+			key,
+			get data() {
+				made += 1;
+				return data;
+			},
+		}));
+		const ordered = filterAndSortRows({
+			...props,
+			rows: lazyRows,
+			state: { ...props.state, searchText: "e" },
+		});
+		assert.isAtMost(made, 2 * lazyRows.length);
+
+		made = 0;
+		displayRows(ordered.slice(0, 2), props);
+		assert.strictEqual(made, 2);
 	});
 });
