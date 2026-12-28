@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2427,
+		date: "2026-12-28",
+		text: "NBA shorts in 3D games match the real ones. The Celtics have one stripe on each side instead of two, and all 30 teams were redone from photos of the front, back and sides, along with every earlier season that wore the same shorts.",
+	},
+	{
 		n: 2426,
 		date: "2026-12-28",
 		text: "A 3D game is the same on a phone as on a computer again. Now and then a player stood a little off from where he was on the other one.",
