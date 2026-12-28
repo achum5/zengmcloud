@@ -287,6 +287,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"realTeamInfoListed",
 	"realPlayerPhotosListed",
 	"realGearListed",
+	"realHandsListed",
 	"schoolInfoListed",
 	// Cloud-only write of this team's free-agency board (no league data).
 	"draftBoardSet",

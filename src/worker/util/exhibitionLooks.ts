@@ -26,6 +26,7 @@ import type {
 import { venueName } from "../core/game/replayLooks.ts";
 import getRealTeamPlayerData from "../core/league/create/getRealTeamPlayerData.ts";
 import { applyRealPlayerPhotos } from "../core/league/processPlayerNewLeague.ts";
+import { putRealHand } from "../core/league/realHand.ts";
 import { connectLeague } from "../db/index.ts";
 import { getMetaAttribute } from "../db/metaAttributes.ts";
 import {
@@ -80,6 +81,7 @@ export const dressRealTeams = async (
 		}
 		for (const p of t.players) {
 			applyRealPlayerPhotos(realPlayerPhotos, p);
+			putRealHand(p);
 			p.face ??= generateFace({ age: season - p.born.year, pid: p.pid });
 			// (All he wears is on him: there is no league to keep what everybody
 			// wore that season.)
