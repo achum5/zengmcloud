@@ -10,6 +10,8 @@ const ROOM_PER_BYTE = FIREFOX
 		? 0.5
 		: 1.3;
 
+const ANSWER_MS = 30_000;
+
 const inGB = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 // Before a league of so many bytes in a file is imported: an error if the
@@ -20,10 +22,15 @@ export const makeRoom = async (bytes: number) => {
 	const needed = bytes * ROOM_PER_BYTE;
 	let left = await storageLeft();
 	if (left !== undefined && left < needed && FIREFOX) {
-		// It keeps far more for a site allowed persistent storage (it asks the
-		// user)
+		// It keeps far more for a site allowed persistent storage. It asks the
+		// user, and says nothing if they don't answer.
 		try {
-			await navigator.storage.persist();
+			await Promise.race([
+				navigator.storage.persist(),
+				new Promise((resolve) => {
+					setTimeout(resolve, ANSWER_MS);
+				}),
+			]);
 		} catch {}
 		left = await storageLeft();
 	}
