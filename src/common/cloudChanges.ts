@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2433,
+		date: "2026-12-28",
+		text: "Practice jerseys in the 3D picture on the Roster page always have the team's own name on them. At practice on the road they had the name of the city the team was visiting.",
+	},
+	{
 		n: 2432,
 		date: "2026-12-28",
 		text: "NBA shorts from 2010-11 to 2016-17 match the real ones in 3D games too, for every team: front, back and both sides. Pairs a team already wore earlier are fixed back to when it first wore them.",

@@ -292,7 +292,8 @@ export const stageShootaround = ({
 
 // WHAT THEY PRACTICE IN: the team's reversible practice jersey - its dark
 // side out on some of them, its white on the rest - over a T-shirt on most
-// of them, his number on it, no name on his back, and the team's practice
+// of them, the team's own name and his number on it (the same one wherever
+// they practice), no name on his back, and the team's practice
 // shorts: made as his uniform is, hanging on him (see meshBody.ts wearOf).
 // Or, some of them, the team's long-sleeved shooting shirt over it, or
 // tights under his shorts.
@@ -345,6 +346,7 @@ export const practiceDress = (
 				}
 			: {}),
 		lastName: "",
+		wordmark: team.name ?? team.region ?? team.abbrev ?? "",
 	};
 	delete next.kitArt;
 	delete next.crest;

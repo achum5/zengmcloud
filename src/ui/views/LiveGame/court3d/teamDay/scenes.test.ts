@@ -46,7 +46,7 @@ import {
 	roadGymLook,
 } from "./roadGymScene.ts";
 import { sceneOf } from "./scenes.ts";
-import { stageShootaround } from "./shootaroundScene.ts";
+import { practiceDress, stageShootaround } from "./shootaroundScene.ts";
 import { DAY_LOOP, type Staged } from "./stageKit.ts";
 import { teamUniform } from "../teamUniform.ts";
 import {
@@ -1631,6 +1631,24 @@ describe("practice on the road, in a college's gym", () => {
 		});
 		assert.strictEqual(look.colors.lower, hostOf("Denver").dark);
 		assert.strictEqual(look.colors.band, hostOf("Denver").bright);
+	});
+});
+
+describe("what they practice in", () => {
+	test("says the team's own name, whosever gym it is in", () => {
+		const look = {
+			kit: {},
+			jerseyNumber: "42",
+			lastName: "Man",
+			wordmark: "MEMPHIS",
+		} as unknown as Look;
+		const own = { ...team, name: "Celtics", region: "Boston" };
+		for (let pid = 1; pid <= 12; pid++) {
+			const worn = practiceDress(pid, "1|practice|7", own, look);
+			assert.strictEqual(worn.wordmark, "Celtics");
+			assert.strictEqual(worn.jerseyNumber, "42");
+			assert.strictEqual(worn.lastName, "");
+		}
 	});
 });
 
