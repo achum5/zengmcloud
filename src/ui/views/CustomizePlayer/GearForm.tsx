@@ -51,6 +51,7 @@ import {
 	type ShoesCommon,
 	wornShoe,
 } from "../../../common/realShoes.ts";
+import { kitsFor } from "../LiveGame/court3d/figure.ts";
 import {
 	CALF_SLEEVES_FROM,
 	gearWorn,
@@ -735,10 +736,7 @@ export const GearForm = ({
 	const copy = async (from: GearFrom) => {
 		let all = from.gear;
 		if (!all.whole) {
-			const [{ wholeGear }, { kitsFor }] = await Promise.all([
-				import("../LiveGame/court3d/ownGear.ts"),
-				import("../LiveGame/court3d/figure.ts"),
-			]);
+			const { wholeGear } = await import("../LiveGame/court3d/ownGear.ts");
 			all = wholeGear(from.pid, kitsFor(gearTeam, gearTeam), {
 				colors,
 				picks: from.gear,
