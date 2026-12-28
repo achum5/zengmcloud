@@ -631,6 +631,7 @@ const HIS_LISTS = [
 	"backs",
 	"takes",
 	"aims",
+	"sits",
 ] as const;
 
 // The fields met that neither list names (see parts.test.ts).
@@ -990,6 +991,7 @@ const joinTrack = (
 			...(t.backs ? { backs: [...t.backs] } : {}),
 			...(t.takes ? { takes: [...t.takes] } : {}),
 			...(t.aims ? { aims: [...t.aims] } : {}),
+			...(t.sits ? { sits: [...t.sits] } : {}),
 			faces: [...t.faces],
 			looks: [...t.looks],
 			shown: [...t.shown],
@@ -1036,6 +1038,9 @@ const joinTrack = (
 	if (a.aims || b.aims) {
 		// (What the part has him after as it takes over, from there on.)
 		tr.aims = withAims(b.aims, before(a.aims, at), -Infinity, at);
+	}
+	if (a.sits || b.sits) {
+		tr.sits = joined(a.sits, b.sits, at);
 	}
 	return tr;
 };

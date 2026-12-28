@@ -382,6 +382,7 @@ import {
 import { TITLE_AT, type TitleStage } from "./titleTimes.ts";
 import { stagedEarly, stagingBeat } from "./stagingTick.ts";
 import { passHands } from "./passHands.ts";
+import { sitBack } from "./sitsBack.ts";
 import { keepBodiesSolid } from "./solid.ts";
 import { ballMeetsHands, offTheFloor } from "./ballMeets.ts";
 import { knockedOff, type OffHim } from "./knockedOff.ts";
@@ -791,6 +792,9 @@ export type Track = {
 	takes?: Taken[];
 	// What he is after, and whom, each till the next (see aims.ts).
 	aims?: Aim[];
+	// How far behind his weight - his spot - his hips are (see sitsBack.ts), in
+	// order.
+	sits?: Sits[];
 };
 // (A man, laid out as every man is: all that reads him is compiled for it.)
 const trackOf = (t: Track): Track => ({
@@ -809,7 +813,11 @@ const trackOf = (t: Track): Track => ({
 	backs: t.backs,
 	takes: t.takes,
 	aims: t.aims,
+	sits: t.sits,
 });
+// From t0, how far off his spot his hips are, every SITS_MS: over and across, by
+// turns (hundredths of a foot: see evaluate.ts's sitsOf).
+export type Sits = { t0: number; by: Int8Array };
 // From t0, how far over he is kept (feet), every SEP_MS - and how far that
 // has taken him all told.
 export type Sep = { t0: number; dx: number[]; dy: number[]; dl: number[] };
@@ -45605,6 +45613,8 @@ const playedOut = (
 		// (And what they all say to each other through it: see signals.ts.)
 		talkThroughout(tl, level, from);
 		meetAtJoins(tl);
+		// (And each man's weight where he is, not his hips.)
+		sitBack(tl, from);
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
 		// (Nor anybody reaching for what is not there.)
