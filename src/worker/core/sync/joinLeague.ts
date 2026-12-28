@@ -6,12 +6,13 @@ import type { PartHere } from "../../../common/leaguePeople.ts";
 import { unwrapGameAttribute } from "../../../common/unwrapGameAttribute.ts";
 import { connectLeague, idb } from "../../db/index.ts";
 import { getNewLeagueLid } from "../../util/getNewLeagueLid.ts";
-import { g, toUI } from "../../util/index.ts";
+import { g, logEvent, toUI } from "../../util/index.ts";
 import { syncDebugLog } from "./debugLog.ts";
 import type { FirebaseConfig } from "./firebaseConfig.ts";
 import { deviceSaves } from "./deviceSaves.ts";
 import { COPY_FORMAT, layLeague, readOwn } from "./leagueCopy.ts";
 import { loadSyncBackend } from "./loadSyncBackend.ts";
+import { outbox } from "./outbox.ts";
 import type { Room } from "./roomDoor.ts";
 
 // GETTING AN ONLINE LEAGUE ONTO THIS DEVICE: from its link, or again, when it
@@ -39,6 +40,13 @@ const canTake = (copy: OnlineCopy | undefined) => {
 		: "yes";
 };
 
+const canStartFrom = async (room: Room, copy: OnlineCopy | undefined) => {
+	const can = canTake(copy);
+	return can === "yes" && !(await room.goesOnFrom(copy!.version))
+		? "none"
+		: can;
+};
+
 // The league behind a link. With nothing to download there yet, whoever is in
 // the league is asked for it.
 export const lookInLeague = async ({
@@ -52,7 +60,7 @@ export const lookInLeague = async ({
 	if (!league) {
 		return;
 	}
-	const download = canTake(league.copy);
+	const download = await canStartFrom(room, league.copy);
 	if (download === "none" && ask) {
 		await room.askForCopy();
 	}
@@ -147,7 +155,7 @@ const layDown = async (
 		// (A new copy can take the place of the one coming down: that one, then.)
 		for (let tries = 1; ; tries++) {
 			const copy = await room.readCopy();
-			if (!copy || canTake(copy) !== "yes") {
+			if (!copy || (await canStartFrom(room, copy)) !== "yes") {
 				throw new Error("There's nothing to download yet.");
 			}
 			try {
@@ -168,6 +176,24 @@ const layDown = async (
 					throw error;
 				}
 			}
+		}
+
+		// (What this device still had to send was made in another copy of it.)
+		const unsent = await outbox.clear(code);
+		if (unsent > 0) {
+			syncDebugLog("join:unsent-dropped", { unsent });
+			logEvent(
+				{
+					type: "error",
+					text:
+						unsent === 1
+							? "The last change you made on this device may not have reached the league."
+							: `The last ${unsent} changes you made on this device may not have reached the league.`,
+					saveToDb: false,
+					persistent: true,
+				},
+				conditions,
+			);
 		}
 
 		const about = await room.readAbout();

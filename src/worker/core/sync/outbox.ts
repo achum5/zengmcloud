@@ -240,6 +240,35 @@ export const outbox = {
 		});
 	},
 
+	// All of a room's queue, and what was to be announced with it. An entry is
+	// made on top of one copy of the league, the one that was here then, and
+	// only fits that one with the room's versions laid under it one by one
+	// (v2/moves.ts). On another copy of the league nothing would check it: it
+	// would go up as it is, over whatever the room has made of those records
+	// since. How many changes that was comes back.
+	async clear(code: string): Promise<number> {
+		const db = await getDB();
+		const tx = db.transaction([STORE, NOTIFICATIONS_STORE], "readwrite");
+		const entries = tx.objectStore(STORE);
+		const byCode = entries.index("code");
+		const ids = (await byCode.getAllKeys(code)) as string[];
+		for (const key of [
+			...ids,
+			...((await byCode.getAllKeys(sentCode(code))) as string[]),
+		]) {
+			void entries.delete(key);
+			orders.delete(key);
+		}
+		const notifications = tx.objectStore(NOTIFICATIONS_STORE);
+		for (const row of (await notifications.getAll()) as NotificationRow[]) {
+			if (row.code === code) {
+				void notifications.delete(row.key);
+			}
+		}
+		await tx.done;
+		return new Set(ids.map(changeIdOf)).size;
+	},
+
 	// Everything still pending for a room, in exact enqueue order (i.e. the order
 	// they MUST publish in).
 	async pending(code: string): Promise<Omit<ChangesetEntry, "seq">[]> {

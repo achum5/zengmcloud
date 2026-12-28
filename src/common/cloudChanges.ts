@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2385,
+		date: "2026-12-28",
+		text: "Shared leagues: a phone or computer that was away for so long that the changes it missed aren't kept online any more gets the whole league again by itself, from a league mate's device. It used to be stuck trying.",
+	},
+	{
+		n: 2384,
+		date: "2026-12-28",
+		text: "Shared leagues: deleting the league from your phone and joining it again no longer sends in an old change of yours that was still waiting to upload. It used to go up over the newer league.",
+	},
+	{
 		n: 2383,
 		date: "2026-12-28",
 		text: "Shared leagues: a phone or computer whose clock is a little off no longer takes a league mate's live game for over, or misses that somebody is simming. Every device goes by the league's clock.",

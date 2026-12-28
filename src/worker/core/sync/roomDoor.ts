@@ -43,6 +43,7 @@ import { getFirebaseApp } from "./firebaseApp.ts";
 import { firebaseConfig, type FirebaseConfig } from "./firebaseConfig.ts";
 import { callServer, onAnswer, putOrder, readAnswer } from "./orderDocs.ts";
 import { sendToServer } from "./serverOrders.ts";
+import { v2DeltaDocId } from "./v2/protocol.ts";
 
 // WHAT A ROOM KEEPS BESIDES THE LEAGUE'S CHANGES: what the league is (name,
 // season, teams), who runs which team, and a copy of it to start from
@@ -499,6 +500,21 @@ export const openRoom = async (
 		async readCopy() {
 			return copyOf(await read(COPY));
 		},
+		// Whether a league at that version can go on from there: the changes
+		// after it are kept for so long (common/syncRetention.ts), and one that
+		// is gone is the first of the ones it needs. (The newest is with the
+		// state itself as well, where it is small.)
+		async goesOnFrom(version: number) {
+			if ((await read(v2DeltaDocId(version + 1, 0))) !== undefined) {
+				return true;
+			}
+			const state = await read(V2_STATE);
+			const newest = number(state?.version) ?? 0;
+			return (
+				newest <= version ||
+				(newest === version + 1 && text(state?.delta) !== undefined)
+			);
+		},
 		async readPiece(generation: string, i: number) {
 			const data = (await read(pieceId(generation, i)))?.data;
 			return data instanceof Bytes ? data.toUint8Array() : undefined;
@@ -591,7 +607,7 @@ export const openRoom = async (
 			for (let version = from; version < to; version++) {
 				const count = all === to - from ? 1 : await parts(version, version + 1);
 				for (let i = 0; i < count; i++) {
-					ids.push(`v2delta_${version}_${i}`);
+					ids.push(v2DeltaDocId(version, i));
 				}
 			}
 			await deleteAll(ids);
