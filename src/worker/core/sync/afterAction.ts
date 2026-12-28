@@ -115,6 +115,25 @@ export const afterAction = async (
 	},
 ) => {
 	const label = `${type}.${name}`;
+	if (options?.failed) {
+		const engine = getSyncEngine();
+		if (engine && !simmedByServer()) {
+			await engine.dropUnsent(label);
+		}
+		return true;
+	}
+	// What a sim or a phase change under way here has written so far is half a
+	// day, or half a new season. It goes up as one, when it says so
+	// (afterActionHook.ts), and what this call wrote with it. A call that ended
+	// meanwhile - any page the GM opened - used to send what there was: with the
+	// app closed before the rest was, the league was left like that for everybody.
+	if (changeTracker.midway() && !options?.bySim) {
+		options?.onQueued?.();
+		if (changeTracker.size() > 0) {
+			scheduleRetry(type, name);
+		}
+		return true;
+	}
 	let changeset: Awaited<ReturnType<typeof captureChangeset>> | undefined;
 	let published = false;
 	// What is taken from the tracker here is nowhere until it is queued: nothing
@@ -308,7 +327,11 @@ export const afterAction = async (
 					changeset,
 					publishLabel,
 					notifications,
-					{ onQueued, takeBack: turn.takeBack },
+					{
+						onQueued,
+						takeBack: turn.takeBack,
+						asked: options?.onTurnedDown !== undefined,
+					},
 				);
 				published = true;
 				onQueued();

@@ -94,8 +94,10 @@ async function playDays(run: SimRun, numDays: number, conditions: Conditions) {
  */
 const play = async (numDays: number, conditions: Conditions) => {
 	let started = false;
+	let failed = false;
 	await sim.run(async (run) => {
 		started = true;
+		failed = true;
 		await updatePlayMenu();
 		// Bracket the whole run (all days + any phase change it chains into) as
 		// a capture window, and publish at the end. This matters most for
@@ -110,9 +112,13 @@ const play = async (numDays: number, conditions: Conditions) => {
 		beginRoomAdvance();
 		try {
 			await playDays(run, numDays, conditions);
+			failed = false;
 		} finally {
 			changeTracker.endSim("playMenu.day");
 			endRoomAdvance();
+			if (failed) {
+				await runAfterActionHook("playMenu", "day", { failed });
+			}
 		}
 	});
 	if (started) {

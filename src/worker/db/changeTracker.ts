@@ -150,6 +150,11 @@ let queueWaiting: (() => Promise<void>) | undefined;
 // While this is > 0, runSuppressed becomes a pass-through so nothing can swallow
 // the sim's writes. Bracketed by game/play.ts around the sim.
 let simDepth = 0;
+// Calls under way that move the league on without a sim's window around them
+// (the draft's picks), and when they or a sim last wrote something (midway).
+let advanceCalls = 0;
+let wroteAt = 0;
+const MIDWAY_QUIET_MS = 2 * 60 * 1000;
 // What each open sim window that advances the shared timeline publishes
 // under ("playMenu.sim", "playMenu.day", ...), counted: whatever drains the
 // tracker while one is open is draining (some of) that advance, and must be
@@ -471,6 +476,9 @@ export const changeTracker = {
 			canaryCheck(store, id, type);
 			return;
 		}
+		if (simDepth > 0 || advanceCalls > 0) {
+			wroteAt = Date.now();
+		}
 		const k = key(store, id);
 		const waiting = pending.get(k);
 		const against = recordBases(store, k, type, waiting);
@@ -501,6 +509,26 @@ export const changeTracker = {
 	// stay invisible to the rest of a synced room.
 	isCapturing() {
 		return captureDepth > 0 || simDepth > 0;
+	},
+
+	// Whether something that moves the league on is in the middle of it. (Not if
+	// it hasn't written for minutes: whatever it is stuck on, the GM's changes
+	// don't wait for it.)
+	midway() {
+		return (
+			(simDepth > 0 || advanceCalls > 0) &&
+			Date.now() - wroteAt < MIDWAY_QUIET_MS
+		);
+	},
+
+	async runAdvance<T>(fn: () => Promise<T>): Promise<T> {
+		advanceCalls += 1;
+		wroteAt = Date.now();
+		try {
+			return await fn();
+		} finally {
+			advanceCalls -= 1;
+		}
 	},
 
 	// Arm/disarm the invisible-write canary. Armed by the sync layer while a
@@ -837,6 +865,7 @@ export const changeTracker = {
 	beginSim(advance?: string) {
 		if (simDepth === 0) {
 			clearSimWindow();
+			wroteAt = Date.now();
 		}
 		simDepth += 1;
 		if (advance !== undefined) {

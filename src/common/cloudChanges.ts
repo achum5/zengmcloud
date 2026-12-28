@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2372,
+		n: 2376,
 		date: "2026-12-28",
 		text: "3D: passes go to open men the way NBA passes do. Defenders help toward the ball and leave the man it goes to next, shooters are already set up out at the arc when it comes, and teammates and defenders bunch up less.",
+	},
+	{
+		n: 2375,
+		date: "2026-12-28",
+		text: 'Shared leagues: a Ready you tapped while your connection was down could be lost for good, with the button grayed out until you reloaded and the league waiting for you. The same went for a chat message, a free agent offer or "Sim here". They now go out as soon as the connection is back.',
+	},
+	{
+		n: 2374,
+		date: "2026-12-28",
+		text: "3D: dunkers' arms, heads and shoulders don't go through the backboard any more.",
+	},
+	{
+		n: 2373,
+		date: "2026-12-28",
+		text: "Shared leagues: when moving on to the next phase (or a sim) breaks off halfway with an error, the league is put back as it was before it, on every device, and can be tried again. The half that was done used to go out to the whole league.",
+	},
+	{
+		n: 2372,
+		date: "2026-12-28",
+		text: "Shared leagues: a phone could get stuck for the rest of the draft, or of free agency, when its GM changed something in the same second it started the next step. That can't happen any more.",
 	},
 	{
 		n: 2371,
