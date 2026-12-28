@@ -43,7 +43,7 @@ import type { IsExact } from "conditional-type-checks";
 import type { FaceConfig } from "facesjs";
 import type { PlayerAppearance } from "./playerAppearance.ts";
 import type { Hurt } from "./hurtGear.ts";
-import type { PlayerGear, TeamGear } from "./playerGear.ts";
+import type { Hand, PlayerGear, TeamGear } from "./playerGear.ts";
 import type { GearBrands } from "./realGear.ts";
 import type { RealShoe, ShoesCommon } from "./realShoes.ts";
 import type { RealBalls } from "./realBall.ts";
@@ -3350,6 +3350,9 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// What the real man wore, from Real Team Info, by the season each starts
 	// (see common/realGear.ts). Under his gear's picks, over his own.
 	realGear?: Record<string, PlayerGear>;
+	// The hand the real man shoots with (worker/core/league/realHand.ts). Under
+	// a hand picked in his gear.
+	hand?: Hand;
 	firstName: string;
 	gamesUntilTradable: number;
 	// On the NBA calendar: the calendar days gamesUntilTradable comes to.

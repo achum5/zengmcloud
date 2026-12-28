@@ -17,11 +17,10 @@ import {
 	postHold,
 	postOdds,
 	postPlace,
-	postsOn,
+	postsHim,
 	postWay,
 	postWorked,
 } from "./postUp.ts";
-import type { RatingKey } from "../ratings.ts";
 import { toLeaveLane } from "../rules.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
@@ -44,25 +43,24 @@ const evenly = () => {
 };
 
 test("big men who play inside post up, on smaller men most; nobody off a floater, from deep, or with no time", () => {
-	const level =
-		(who: Record<number, number>) => (pid: number, _: RatingKey[]) =>
-			who[pid];
-	const big = postsOn(level({ 1: 0.8, 2: 0.6 }), 1, 2);
-	const guard = postsOn(level({ 1: 0.15, 2: 0.2 }), 1, 2);
-	expect(big).toBeGreaterThan(guard + 0.5);
-	expect(postsOn(level({ 1: 0.8, 2: 0.2 }), 1, 2)).toBeGreaterThan(big);
-	expect(postOdds("post", "hook", 8, 12, big)).toBeGreaterThan(0.8);
-	expect(postOdds("post", "hook", 8, 12, 0.5)).toBeGreaterThan(
-		postOdds("post", "layup", 8, 12, 0.5),
+	const man = { hgt: 65, stre: 55 };
+	const big = postsHim({ hgt: 72, stre: 65 }, man);
+	const guard = postsHim({ hgt: 35, stre: 40 }, { hgt: 35, stre: 40 });
+	const odds = (anim: string, r: number, trip: number, him: number) =>
+		postOdds(r < 4 ? "rim" : "post", anim, r, trip, false, him);
+	expect(big).toBeGreaterThan(guard + 2);
+	expect(postsHim({ hgt: 72, stre: 65 }, { hgt: 50 })).toBeGreaterThan(big);
+	expect(odds("hook", 8, 12, big)).toBeGreaterThan(0.5);
+	expect(odds("hook", 8, 12, big)).toBeGreaterThan(odds("layup", 8, 12, big));
+	expect(odds("floater", 8, 12, big)).toBe(0);
+	expect(odds("shoot", 18, 12, big)).toBe(0);
+	expect(odds("hook", 8, 4, big)).toBe(0);
+	// (NBA men that tall: 53 in 100 of their hooks, 16 of what they let go at
+	// the rim; a guard's hardly ever.)
+	expect(odds("hook", 8, 12, big)).toBeGreaterThan(
+		2 * odds("layup", 2, 12, big),
 	);
-	expect(postOdds("post", "floater", 8, 12, big)).toBe(0);
-	expect(postOdds("mid", "shoot", 18, 12, big)).toBe(0);
-	expect(postOdds("post", "hook", 8, 4, big)).toBe(0);
-	// (One in ten of them NBA ones, let go right at the rim.)
-	expect(postOdds("post", "hook", 8, 12, 0.5)).toBeGreaterThan(
-		5 * postOdds("rim", "layup", 3, 12, 0.5),
-	);
-	expect(postOdds("post", "hook", 8, 12, guard)).toBeLessThan(0.05);
+	expect(odds("layup", 6, 12, guard)).toBeLessThan(0.03);
 });
 
 test("he is thrown it out by the block, as long before his shot as there is time for", () => {

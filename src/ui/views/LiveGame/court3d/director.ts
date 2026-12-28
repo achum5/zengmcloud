@@ -10009,9 +10009,9 @@ class Director {
 		return this.lineup[team].map((pid) => ({
 			pid,
 			rank: this.rank.get(pid) ?? 4,
-			...(this.rated.get(pid)?.pss === undefined
-				? {}
-				: { pss: this.rated.get(pid)!.pss }),
+			pss: this.rated.get(pid)?.pss,
+			hgt: this.rated.get(pid)?.hgt,
+			drb: this.rated.get(pid)?.drb,
 			...(this.skills.has(pid) ? { skills: this.skills.get(pid)! } : {}),
 		}));
 	}
@@ -10027,6 +10027,7 @@ class Director {
 		made: boolean,
 		passer: number | undefined,
 		gap: number | undefined,
+		three: boolean,
 	): number | undefined {
 		const L = this.lineup[team];
 		if (L.length !== 5 || !L.includes(shooter)) {
@@ -10041,6 +10042,7 @@ class Director {
 		const word: TripWord = {
 			shooter,
 			made,
+			three,
 			...(passer !== undefined && L.includes(passer) ? { passer } : {}),
 			...(gap === undefined ? {} : { gap }),
 			...(typeof won === "number" && L.includes(won) ? { won } : {}),
@@ -13916,6 +13918,7 @@ class Director {
 					(c) => as(c).late,
 					by - won,
 					(rim.x - H.x) * dir,
+					this.rated.get(pid)?.hgt,
 				),
 			);
 		};
@@ -14156,7 +14159,7 @@ class Director {
 					: shot === undefined
 						? this.drawRace(team)
 						: shooter !== undefined && made !== undefined
-							? this.drawUp(team, shooter, made, feeder, gap)
+							? this.drawUp(team, shooter, made, feeder, gap, shot === "three")
 							: undefined;
 			this.upWith = pid === undefined ? undefined : { team, pid };
 		}

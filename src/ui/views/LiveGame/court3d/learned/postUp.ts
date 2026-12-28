@@ -377,35 +377,72 @@ export const postFloor = (tab: number[][], x: number, y: number): number => {
 };
 
 // WHETHER HIS SHOT IS ONE, nobody credited with a pass for it: by what it is
-// (a hook is gone into off a man's chest, a turnaround mostly; a drop step
-// ends at the rim; a floater is off the dribble), from how far out, whether
-// there is time to get it to him down there, and how much he is one to. Four
-// in five of NBA ones were let go 4 to 14 ft out.
-const POST_ODDS: Record<Kind, number> = {
-	rim: 0.1,
-	post: 3.3,
-	mid: 3.3,
-	three: 0,
+// (a hook is gone into off a man's chest, a turnaround mostly; a floater is off
+// the dribble), from how far out, in or not, how long the trip has had to get
+// it to him down there - and who he is. His height tells the most by far: of
+// the shots NBA men got themselves inside 14 ft, theirs were post-ups 2 times
+// in 100 under 6-6, 17 to 6-9, 27 to 6-11 and 34 over that, more the stronger
+// they were (2,707 of them in 81 SportVU games of 2015-16, each man with his
+// BBGM ratings that season; a rating point here is a logit's worth).
+const POST_IS = {
+	at: -2.89,
+	// (The time since the ball was theirs, next to 14 s, in its log: the trip's
+	// and what it takes to be over half court.)
+	time: 0.79,
+	over: 3,
+	// (From how far out, next to 6 ft; under 4 and past 10.)
+	r: 0.06,
+	low: -0.28,
+	far: -0.14,
+	made: 0.57,
+	hgt: 0.07,
+	stre: 0.034,
+	// (Taller than the man on him: he is looked for.)
+	taller: 0.02,
 };
 const POST_HOW: [RegExp, number][] = [
-	[/^hook/, 2],
-	[/^fade/, 1.6],
-	[/^(shoot|setShot)/, 0.8],
-	[/^(layup|powerLayup|dunk|finger|reverse)/, 1],
+	[/^hook/, 1.27],
+	[/^fade/, 1.63],
+	[/^(shoot|setShot)/, 0],
+	[/^(layup|powerLayup|dunk|finger|reverse)/, -0.17],
 ];
 const POST_OUT = 15.5;
+// (How much he is one to, logits - a rating unsaid, an ordinary man's.)
+type Rated = Partial<Record<RatingKey, number>> | undefined;
+export const postsHim = (him: Rated, man: Rated): number => {
+	const hgt = him?.hgt ?? 50;
+	return (
+		POST_IS.hgt * (hgt - 50) +
+		POST_IS.stre * ((him?.stre ?? 50) - 50) +
+		POST_IS.taller * (hgt - (man?.hgt ?? hgt))
+	);
+};
 export const postOdds = (
 	kind: Kind,
 	anim: string,
 	r: number,
 	// (The trip's time to it, s.)
 	trip: number,
-	one: number,
+	made: boolean,
+	him: number,
 ): number => {
-	if (r > POST_OUT || trip - POST_FIRST < POST_HOLD[1]!) {
+	const how = POST_HOW.find(([x]) => x.test(anim))?.[1];
+	if (
+		kind === "three" ||
+		how === undefined ||
+		r > POST_OUT ||
+		trip - POST_FIRST < POST_HOLD[1]!
+	) {
 		return 0;
 	}
-	const how = POST_HOW.find(([x]) => x.test(anim))?.[1] ?? 0;
-	const much = Math.min(1, Math.max(0, one));
-	return Math.min(0.9, POST_ODDS[kind] * how * much * much);
+	const s =
+		POST_IS.at +
+		POST_IS.time * Math.log((trip + POST_IS.over) / 14) +
+		POST_IS.r * (r - 6) +
+		POST_IS.low * Math.max(0, 4 - r) +
+		POST_IS.far * Math.max(0, r - 10) +
+		(made ? POST_IS.made : 0) +
+		how +
+		him;
+	return 1 / (1 + Math.exp(-s));
 };

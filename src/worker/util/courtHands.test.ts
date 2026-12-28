@@ -20,7 +20,18 @@ describe("putHands", () => {
 		both.realGear = { "2010": { hand: "L" } };
 		const none = player.generate(1, 25, 2014, true, DEFAULT_LEVEL);
 		none.pid = 4;
-		await resetCache({ players: [picked, real, both, none] });
+		// The real players' own list goes before Team Info's, under a pick.
+		const listed = player.generate(1, 25, 2014, true, DEFAULT_LEVEL);
+		listed.pid = 5;
+		listed.hand = "R";
+		listed.realGear = { "2010": { hand: "L" } };
+		const listedPicked = player.generate(1, 25, 2014, true, DEFAULT_LEVEL);
+		listedPicked.pid = 6;
+		listedPicked.hand = "R";
+		listedPicked.gear = { hand: "L" };
+		await resetCache({
+			players: [picked, real, both, none, listed, listedPicked],
+		});
 
 		const box = () => ({
 			teams: [
@@ -34,6 +45,15 @@ describe("putHands", () => {
 			now.teams.flatMap((t) => t.players.map((p) => p.hand)),
 			// (The real man's hand whatever the season; picked wins.)
 			["L", "L", "R", undefined],
+		);
+
+		const more = {
+			teams: [{ players: [{ pid: 5 }, { pid: 6 }] as any[] }],
+		};
+		await putHands(more, undefined, 2014);
+		assert.deepEqual(
+			more.teams[0]!.players.map((p) => p.hand),
+			["R", "L"],
 		);
 
 		// A replay that kept how everyone looked: as they were that night.

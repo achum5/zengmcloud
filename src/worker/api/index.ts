@@ -533,6 +533,11 @@ import {
 	realGearListed,
 } from "../core/league/realGearNow.ts";
 import {
+	applyRealHandsNow,
+	realHandsListed,
+} from "../core/league/realHandsNow.ts";
+import { realHandOf } from "../core/league/realHand.ts";
+import {
 	applySchoolInfo,
 	schoolInfoListed,
 } from "../core/collegeLevel/schoolInfo.ts";
@@ -4531,6 +4536,7 @@ const importPlayers = async ({
 			lastName: p.lastName,
 			ratings: p.ratings,
 			srID: p.srID,
+			hand: p.hand ?? realHandOf(p.srID),
 			stats,
 			tid,
 			transactions: [
@@ -9943,6 +9949,8 @@ const api = {
 		realPlayerPhotosListed,
 		applyRealGearNow: applyRealGearNowApi,
 		realGearListed,
+		applyRealHandsNow,
+		realHandsListed,
 		schoolInfoListed,
 		updateSchoolInfo,
 		updateCollegeConfs: updateCollegeConfsApi,

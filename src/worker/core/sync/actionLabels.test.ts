@@ -65,6 +65,8 @@ describe("League Settings' Apply Team Info", () => {
 		assert.isFalse(isTimelineAdvanceLabel("main.applyRealTeamInfoNow"));
 		assert.isFalse(isSimAuthorityLockedCall("main", "applyRealGearNow"));
 		assert.isFalse(isTimelineAdvanceLabel("main.applyRealGearNow"));
+		assert.isFalse(isSimAuthorityLockedCall("main", "applyRealHandsNow"));
+		assert.isFalse(isTimelineAdvanceLabel("main.applyRealHandsNow"));
 	});
 });
 
