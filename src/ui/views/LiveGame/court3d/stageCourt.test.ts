@@ -539,6 +539,7 @@ describe("3D: a game staged a period at a time", () => {
 		const tl = await stageCourt(
 			{ ...input, gid },
 			{
+				more: () => {},
 				wants: () => ({ at: 0, waits, seen: (k) => k !== 1 }),
 				signal: page.signal,
 			},
@@ -575,13 +576,38 @@ describe("3D: a game staged a period at a time", () => {
 		assert.strictEqual(how, "staged");
 		const whole = await stageCourt(
 			{ ...input, gid },
-			{ wants: () => ({ at: 0, seen: (k) => k !== 1 }) },
+			{ more: () => {}, wants: () => ({ at: 0, seen: (k) => k !== 1 }) },
 		);
 		assert.isUndefined(whole.upTo);
 		assert.sameMembers(
 			[...new Set(askedFor(gid))],
 			parts.map((part) => part.from),
 		);
+	}, 60_000);
+	test("no builder beside it any more, the league's clock on past what there is: told, with nothing stood still", async () => {
+		const gid = 35;
+		let at = 0;
+		const page = new AbortController();
+		const tl = await stageCourt(
+			{ ...input, gid },
+			{
+				more: () => {},
+				wants: () => ({ at, through: 0 }),
+				signal: page.signal,
+			},
+		);
+		assert.isDefined(tl.upTo);
+		let ranOut = false;
+		const letGo = besideNoMore(() => {
+			ranOut = true;
+		});
+		await new Promise((resolve) => setTimeout(resolve, 1500));
+		assert.isFalse(ranOut);
+		at = 2;
+		await until(() => ranOut);
+		page.abort();
+		letGo();
+		dropStagedCourt(gid);
 	}, 60_000);
 	test("built first, let go of part way: no answer, nothing more staged for it", async () => {
 		const gid = 32;

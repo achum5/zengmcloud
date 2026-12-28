@@ -375,10 +375,23 @@ export const pageStarting = (): (() => void) => {
 // NO BUILDER BESIDE THIS PICTURE ANY MORE (see buildFirst.ts NO ROOM FOR THE
 // TWO): the one there is put down, what it was on put back in the queue, and
 // nothing begun till this is let go of or the rest is built with no picture up
-// (`buildingFirst`). `ranOut`: told once, as the picture stands still at the end
-// of what there is of its game - and which of its parts it wanted seen (see
-// Wants). The call that comes back lets go of it.
+// (`buildingFirst`). `ranOut`: told once, as its game is out of what there is of
+// it - and which of its parts it wanted seen (see Wants). The call that comes
+// back lets go of it.
 const noneBeside = new Set<object>();
+// (Out of it: stood still at the end of it - or, on the league's clock, which
+// waits for nobody, gone on past it: see clockJoin.ts.)
+const outOf = (st: Staging): boolean => {
+	const { at, waits } = wantsOf(st);
+	const on = at === undefined ? undefined : st.saves?.[at];
+	return (
+		waits ||
+		!st.sofar ||
+		(!!on &&
+			(on.to >= (st.sofar.upTo ?? Infinity) ||
+				on.to < (st.saves?.[st.from]?.from ?? 0)))
+	);
+};
 export const besideNoMore = (
 	ranOut: (seen: readonly boolean[]) => void,
 ): (() => void) => {
@@ -387,7 +400,7 @@ export const besideNoMore = (
 	staged.again();
 	staged.putDown();
 	const stop = whenever(
-		() => kept !== undefined && !kept.done && wantsOf(kept).waits,
+		() => kept !== undefined && !kept.done && outOf(kept),
 		() => {
 			const st = kept!;
 			ranOut((st.saves ?? []).map((_, k) => toBeSeen(st, k)));

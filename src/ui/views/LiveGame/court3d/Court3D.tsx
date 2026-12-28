@@ -2348,6 +2348,14 @@ const Court3D = (props: Props) => {
 			goOn();
 		}
 	}, [courtOn, building, handOver, goOn, gid]);
+	// (On the league's clock, let go of partway through while the rest is built:
+	// the page's own court in its place, as before it first came up.)
+	const { onLive } = props;
+	useEffect(() => {
+		if (!courtOn) {
+			onLive?.(false);
+		}
+	}, [courtOn, onLive]);
 	const whole = front.kind === "whole";
 	const ready = front.alone ? building === undefined : front.ready;
 	const skip = () => {

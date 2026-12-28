@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2355,
+		date: "2026-12-28",
+		text: "3D games on phones: a phone that runs short of memory in the middle of a game no longer pushes on until the page closes. The game plays as far as it is ready, shows the loading screen while the rest gets ready, then comes back where it was. On the league's clock you see the 2D court meanwhile. For the next day that phone gets its games ready before they start.",
+	},
+	{
 		n: 2354,
 		date: "2026-12-28",
 		text: "3D: the man guarding the ball now moves by himself too, the way he learned from film of real NBA defenders: low, bent at the hips, feet wide, sliding and backing up with the dribbler. Players sprint and backpedal better for the same reason, and their feet slide less when they run.",
