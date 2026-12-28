@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2339,
+		date: "2026-12-28",
+		text: "Open threes in 3D games come about the way they do in the NBA: the shooter gets to his spot early, his defender is off helping in the paint, and runs out at him as the pass comes. Better shooters are left alone less, and weaker defenders get caught farther away. Shots and results are the same as before.",
+	},
+	{
 		n: 2338,
 		date: "2026-12-28",
 		text: "New page, Season So Far (League menu, or under the Dashboard's headlines): everything that has happened this season, biggest first. A few sentences to catch you up, the top stories, breakouts, surprise teams and letdowns, award races, rookies, best games, trades and how each has turned out, then the year month by month. It updates as games are played, and once the season is over it's the review of the year. Past seasons work too.",
