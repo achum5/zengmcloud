@@ -977,6 +977,21 @@ test("tonight after one of its games is watched: still today, yesterday is last 
 	});
 	assert.strictEqual((await load({ today: true })).day, 15);
 	assert.strictEqual((await load({ yesterday: true })).day, 14);
+
+	// A game of last night's never played: today is still the date the top
+	// bar is on, and yesterday the night before it (Alex 2026-12-28: they
+	// opened a day early).
+	await idb.cache.schedule.put({
+		gid: SEASON * 100000 + 5,
+		day: 14,
+		homeTid: schoolTid(8),
+		awayTid: schoolTid(9),
+		kind: "reg",
+	} as CollegeScheduleGame);
+	const next = await load({ today: true });
+	assert.strictEqual(next.day, 15);
+	assert.isTrue(next.isToday);
+	assert.strictEqual((await load({ yesterday: true })).day, 14);
 });
 
 // A college player at a school, flagged on this device's Watch List or not.

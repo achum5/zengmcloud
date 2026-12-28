@@ -10,8 +10,9 @@ them. Three steps, all from the repo root:
      tools/court3d-tape/realGames.test.ts
    ```
 
-2. **Tape.** Every player's spot, facing and animation and the ball, every
-   0.1 s, possession by possession, plus a list of what looks unnatural at
+2. **Tape.** Every player's spot (the middle of his weight, which is what the
+   NBA's tracking follows: `weightSpotOf`, not the hips he is drawn from),
+   facing and animation and the ball, every 0.1 s, possession by possession, plus a list of what looks unnatural at
    real speed (running backward, sliding without stepping, jumping from spot
    to spot, two men inside each other, standing with the ball, an open lane
    to the rim passed up):

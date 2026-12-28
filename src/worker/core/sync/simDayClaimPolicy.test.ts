@@ -1,8 +1,11 @@
 import { assert, describe, test } from "vitest";
 import {
 	claimForServer,
+	claimSimDaySlice,
+	completeSimDayGames,
 	decideSimDayClaim,
-	SIM_DAY_LEGACY_COMPLETED_GRACE_MS,
+	releaseSimDaySlice,
+	SIM_DAY_UNPROVEN_GRACE_MS,
 	type SimDayClaimDoc,
 } from "./simDayClaimPolicy.ts";
 
@@ -46,6 +49,7 @@ describe("claimForServer", () => {
 				at: NOW,
 				completed: true,
 				completedGids: [407, 408],
+				verifiedGids: [407, 408],
 			}),
 		);
 		// (And a device that is behind can't have it.)
@@ -69,6 +73,7 @@ describe("claimForServer", () => {
 			gids: [407, 408],
 			completed: true,
 			completedGids: [408],
+			verifiedGids: [408],
 		});
 		const done = { ...playing, completed: true, completedGids: [407] };
 		assert.deepEqual(claim(done, [408])!.completedGids, [407, 408]);
@@ -145,7 +150,12 @@ describe("decideSimDayClaim", () => {
 
 	test("same day, overlapping games, lease still held: rejected (concurrent sim)", () => {
 		const d = decideSimDayClaim(doc({ completed: false }), ask(32, [407]));
-		assert.deepStrictEqual(d, { grant: false, reason: "lease-held" });
+		assert.deepStrictEqual(d, {
+			grant: false,
+			reason: "lease-held",
+			until: NOW - 5_000 + LEASE,
+			heldBy: [{ holderId: "device-a", holderRun: undefined }],
+		});
 	});
 
 	test("same day, overlapping games, lease lapsed without completion: granted (crash recovery)", () => {
@@ -205,7 +215,7 @@ describe("decideSimDayClaim", () => {
 				}),
 				ask(32, [15443]),
 			);
-			assert.deepStrictEqual(d, { grant: false, reason: "lease-held" });
+			assert.deepInclude(d, { grant: false, reason: "lease-held" });
 		});
 
 		test("a gid whose results are durably queued is fenced forever", () => {
@@ -213,7 +223,8 @@ describe("decideSimDayClaim", () => {
 				doc({
 					gids: [15440, 15443],
 					completedGids: [15440, 15443],
-					at: NOW - SIM_DAY_LEGACY_COMPLETED_GRACE_MS - 1,
+					verifiedGids: [15440, 15443],
+					at: NOW - SIM_DAY_UNPROVEN_GRACE_MS - 1,
 				}),
 				ask(32, [15443]),
 			);
@@ -221,6 +232,35 @@ describe("decideSimDayClaim", () => {
 				grant: false,
 				reason: "games-already-simmed",
 			});
+		});
+
+		// THE WEDGE OF 2026-12-28: an older build, refused a game it had once
+		// claimed, marked it done on its way out. Two devices and the day itself
+		// were then turned away from a game nobody had played.
+		test("REGRESSION: a done mark nobody vouches for holds only for the grace window", () => {
+			const marked = (at: number) =>
+				doc({
+					gids: [15440, 15441, 15443],
+					completed: true,
+					completedGids: [15440, 15441, 15443],
+					verifiedGids: [15440],
+					at,
+				});
+			assert.deepStrictEqual(
+				decideSimDayClaim(marked(NOW - 60_000), ask(32, [15443])),
+				{ grant: false, reason: "games-already-simmed" },
+			);
+			// Free again, and the day with it; the other marks stand.
+			const lapsed = marked(NOW - SIM_DAY_UNPROVEN_GRACE_MS - 1);
+			assert.deepStrictEqual(decideSimDayClaim(lapsed, ask(32, [15443])), {
+				grant: true,
+				day: 32,
+				maxDay: 32,
+				gids: [15440, 15441, 15443],
+				completedGids: [15440, 15441],
+			});
+			// One of the games asked for being proven done is enough to refuse.
+			assert.isFalse(decideSimDayClaim(lapsed, ask(32, [15440, 15443])).grant);
 		});
 
 		test("completedGids outranks the legacy boolean when both are present", () => {
@@ -240,7 +280,7 @@ describe("decideSimDayClaim", () => {
 			const wedged = doc({
 				gids: [15440, 15441, 15442, 15443],
 				completed: true,
-				at: NOW - SIM_DAY_LEGACY_COMPLETED_GRACE_MS + 1_000,
+				at: NOW - SIM_DAY_UNPROVEN_GRACE_MS + 1_000,
 			});
 			assert.deepStrictEqual(decideSimDayClaim(wedged, ask(32, [15443])), {
 				grant: false,
@@ -250,7 +290,7 @@ describe("decideSimDayClaim", () => {
 			const stale = doc({
 				gids: [15440, 15441, 15442, 15443],
 				completed: true,
-				at: NOW - SIM_DAY_LEGACY_COMPLETED_GRACE_MS - 1,
+				at: NOW - SIM_DAY_UNPROVEN_GRACE_MS - 1,
 			});
 			// Recovery converts the doc to the slice-accurate shape, so the
 			// ambiguity that caused the wedge cannot recur on this day.
@@ -304,7 +344,6 @@ describe("the same run asking again for its own slice", () => {
 			maxDay: 32,
 			gids: [407, 408, 409, 410],
 			completedGids: [407, 408],
-			resumed: true,
 		});
 	});
 
@@ -318,7 +357,7 @@ describe("the same run asking again for its own slice", () => {
 			...ask(32, [407]),
 			...mine,
 		});
-		assert.deepStrictEqual(d, { grant: false, reason: "lease-held" });
+		assert.deepInclude(d, { grant: false, reason: "lease-held" });
 	});
 
 	test("finished games stay fenced, even for their own run", () => {
@@ -338,7 +377,7 @@ describe("the same run asking again for its own slice", () => {
 			holderId: "device-a",
 			holderRun: "run-2",
 		});
-		assert.deepStrictEqual(d, { grant: false, reason: "lease-held" });
+		assert.deepInclude(d, { grant: false, reason: "lease-held" });
 	});
 
 	test("another device is held off", () => {
@@ -347,6 +386,133 @@ describe("the same run asking again for its own slice", () => {
 			holderId: "device-b",
 			holderRun: "run-1",
 		});
-		assert.deepStrictEqual(d, { grant: false, reason: "lease-held" });
+		assert.deepInclude(d, { grant: false, reason: "lease-held" });
+	});
+});
+
+// Every claim has a lease of its own, and is over by its own word.
+describe("the day's open claims", () => {
+	const claim = (
+		existing: SimDayClaimDoc | undefined,
+		who: string,
+		gids: number[],
+		over: { now?: number; leaseMs?: number; day?: number; id?: string } = {},
+	) => {
+		const result = claimSimDaySlice(existing, {
+			...ask(over.day ?? 32, gids, over),
+			leaseMs: over.leaseMs ?? LEASE,
+			oldLeaseMs: 10 * LEASE,
+			id: over.id ?? `${who}:${gids.join()}`,
+			holderId: who,
+			holderRun: `${who}-run`,
+		});
+		return "doc" in result ? result.doc : result.refused;
+	};
+	const granted = (...args: Parameters<typeof claim>): SimDayClaimDoc => {
+		const result = claim(...args);
+		assert.notProperty(result, "grant");
+		return result as SimDayClaimDoc;
+	};
+	const who = (holderId: string, day = 32) => ({
+		stageKey: "sim:2000",
+		day,
+		holderId,
+		holderRun: `${holderId}-run`,
+	});
+
+	test("REGRESSION: another game being claimed doesn't make a dead claim last longer", () => {
+		let d = granted(undefined, "ben", [407]);
+		d = granted(d, "simmer", [408, 409], {
+			now: NOW + LEASE - 1,
+			leaseMs: 10 * LEASE,
+		});
+		assert.deepInclude(claim(d, "dom", [407], { now: NOW + LEASE - 1 }), {
+			reason: "lease-held",
+			until: NOW + LEASE,
+		});
+		d = granted(d, "dom", [407], { now: NOW + LEASE });
+		// The simmer's is its own still.
+		assert.deepInclude(claim(d, "dom", [408], { now: NOW + 5 * LEASE }), {
+			reason: "lease-held",
+		});
+	});
+
+	test("a claim handed back frees its games and nobody else's", () => {
+		let d = granted(undefined, "ben", [407]);
+		d = granted(d, "dom", [408]);
+		assert.isUndefined(
+			releaseSimDaySlice(d, { ...who("dom"), id: "ben:407" }),
+			"not another's to hand back",
+		);
+		d = releaseSimDaySlice(d, { ...who("ben"), id: "ben:407" })!;
+		assert.deepEqual(d.gids, [408]);
+		assert.isFalse("grant" in claim(d, "simmer", [407]));
+		assert.isTrue("grant" in claim(d, "simmer", [408]));
+		// The day is still the newest there has been.
+		assert.deepInclude(claim(d, "simmer", [300], { day: 31 }), {
+			reason: "day-already-run",
+		});
+	});
+
+	test("a late word on an old claim leaves the new one alone", () => {
+		let d = granted(undefined, "ben", [407], { id: "first" });
+		d = granted(d, "ben", [407], { id: "second" });
+		assert.isUndefined(releaseSimDaySlice(d, { ...who("ben"), id: "first" }));
+	});
+
+	test("done games are proven, whoever has claimed since; the rest stay open", () => {
+		let d = granted(undefined, "ben", [407]);
+		d = granted(d, "dom", [408]);
+		d = completeSimDayGames(d, {
+			...who("ben"),
+			gids: [407],
+			oldLeaseMs: LEASE,
+		})!;
+		assert.strictEqual(d.holderId, "ben", "stamped by its writer");
+		assert.deepEqual(d.verifiedGids, [407]);
+		assert.deepInclude(claim(d, "simmer", [407], { now: NOW + 1e9 }), {
+			reason: "games-already-simmed",
+		});
+		assert.deepInclude(claim(d, "simmer", [408]), { reason: "lease-held" });
+		assert.isUndefined(
+			completeSimDayGames(d, {
+				...who("ben", 31),
+				gids: [300],
+				oldLeaseMs: LEASE,
+			}),
+		);
+	});
+
+	test("an older build's document is read as it wrote it", () => {
+		// (It says who claimed last, and when; the other game is somebody's.)
+		const old = doc({
+			holderId: "ben",
+			holderRun: "ben-run",
+			holderGids: [407],
+			gids: [406, 407],
+		});
+		assert.isFalse("grant" in claim(old, "ben", [407]), "his own, back");
+		for (const gid of [406, 407]) {
+			assert.deepInclude(claim(old, "dom", [gid]), {
+				reason: "lease-held",
+				until: old.at + 10 * LEASE,
+			});
+		}
+		// And one written over a new build's leaves nothing of it behind.
+		assert.notProperty(old, "slices");
+		const d = granted(old, "dom", [408]);
+		assert.deepEqual(
+			d.slices!.map(({ gids, holderId }) => [holderId, gids]),
+			[
+				["ben", [407]],
+				["", [406]],
+				["dom", [408]],
+			],
+		);
+	});
+
+	test("a claim stamped by a clock hours ahead isn't held till then", () => {
+		const d = granted(undefined, "ben", [407], { now: NOW + 1e8 });
+		assert.isFalse("grant" in claim(d, "dom", [407]));
 	});
 });
