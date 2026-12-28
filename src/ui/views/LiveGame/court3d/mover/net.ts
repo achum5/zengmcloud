@@ -34,6 +34,8 @@ type Head = {
 	reaches?: true;
 	// Whether it was taught to dribble, and to hold the ball.
 	handles?: true;
+	// Whether it was taught to catch a pass, hold it his own way and throw one.
+	passes?: true;
 };
 type Sums = {
 	memory: WebAssembly.Memory;
@@ -62,6 +64,7 @@ export type Net = {
 	guards: boolean;
 	reaches: boolean;
 	handles: boolean;
+	passes: boolean;
 	mu: Float32Array;
 	sd: Float32Array;
 	TM: number;
@@ -136,6 +139,7 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		guards: head.guards === true,
 		reaches: head.reaches === true,
 		handles: head.handles === true,
+		passes: head.passes === true,
 		into: f32(into, TOKENS * NIN),
 		out: f32(e.outAt(), TOKENS * NOUT),
 		outWide: NOUT,

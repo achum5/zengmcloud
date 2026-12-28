@@ -25,6 +25,9 @@ const REACH_UP = 7;
 const REACH_ON = 8;
 const REACH_WIDE = 2.5;
 const REACH_OFF = 1.5;
+// (With the ball in both hands, what is next is all he is told of it from so many
+// frames before it.)
+const SOON = 10;
 // (Another man he has hold of, off him, feet.)
 const HOLD_OFF = 3;
 
@@ -73,6 +76,11 @@ export type Says = {
 	// With the ball: where a hand of his has it, the nearest of those moments to
 	// `t`, before it or after - told as a reach is, at every frame its own.
 	holds?: (t: number) => Reach | undefined;
+	// Taught to catch and to throw (Net passes): all of those from `t0` on, before
+	// `t1`, in order - a hand up at a shot, the ball into his hands, the ball out of
+	// them. Told, at every frame, what is next of them, or the last there was; where
+	// he has the ball (holds) only on his dribble, or with none of them soon.
+	plays?: (t0: number, t1: number) => readonly Reach[];
 	// Whether he has it in both hands then, and may not walk with it: going no quicker
 	// than STOOD he turns on the one foot.
 	stands?: (t: number) => boolean;
@@ -379,8 +387,34 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			);
 		}
 	};
-	const reach = says.reach?.(ms(PAST - 1), ms(n + REACH_ON));
-	if (reach) {
+	const plays = net.passes
+		? says.plays?.(ms(PAST - 1), ms(n + REACH_ON))
+		: undefined;
+	const reach = plays
+		? undefined
+		: says.reach?.(ms(PAST - 1), ms(n + REACH_ON));
+	if (plays) {
+		let k = 0;
+		for (let t = 0; t < n; t++) {
+			const now = ms(t);
+			while (k < plays.length && plays[k]!.t < now - FRAME_MS / 2) {
+				k++;
+			}
+			const next = plays[k];
+			const has = says.hands?.(now) ?? 0;
+			const at =
+				has === 1
+					? says.holds?.(now)
+					: ((has === 2 && !(next && next.t - now < SOON * FRAME_MS)
+							? says.holds?.(now)
+							: undefined) ??
+						next ??
+						plays.at(-1));
+			if (at) {
+				told(at, t, t + 1);
+			}
+		}
+	} else if (reach) {
 		told(reach, 0, n);
 	} else if (says.holds) {
 		for (let t = 0; t < n; t++) {

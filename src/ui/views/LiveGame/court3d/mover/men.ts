@@ -20,6 +20,16 @@ import {
 	windowStep,
 } from "./mover.ts";
 import { FRAMES, type Net } from "./net.ts";
+import {
+	catchesOf,
+	oneHanded,
+	type Place,
+	placeOf,
+	type Play,
+	type Plays,
+	playsOf,
+	throwsOf,
+} from "./plays.ts";
 
 // WHO MOVES BY HIMSELF, AND WHEN. A man without the ball, the ball live, with
 // nothing of the game's own to do - no catch coming, no screen to set, nobody to
@@ -97,6 +107,9 @@ export type Game = {
 		pid: number,
 		t: number,
 	) => { x: number; y: number; z: number; hand: -1 | 0 | 1 };
+	// Whether where he has it in both hands then is where a real man was tracked to
+	// have it (see ballWay.ts), and not only how the game's own man holds it.
+	tracked?: (tl: CourtTimeline, tr: Track, t: number) => boolean;
 };
 
 let net: Net | undefined;
@@ -294,6 +307,75 @@ const passGone = (tl: CourtTimeline, pid: number, a: Act): number => {
 	}
 	return a.t1;
 };
+// THE BALL INTO HIS HANDS AND OUT OF THEM. Taught that, he catches a pass, holds it
+// and throws it himself: told where film has it in real men's hands then (see
+// plays.ts), and when - not taken out of himself for it.
+export const passesHimself = (): boolean => net?.passes === true && net.handles;
+const playsIn = (game: Game, tl: CourtTimeline): Plays | undefined =>
+	passesHimself() && handles(game) ? playsOf(tl) : undefined;
+const places = new WeakMap<Play, Place>();
+// (No farther from where the game's own man has it, as he is him again just after the
+// catch or was just before the throw - or puts it down on his dribble, or took it up
+// off it - than hands go in that time: feet a second.)
+const HANDS_GO = 8;
+const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
+	let is = places.get(p);
+	if (is) {
+		return is;
+	}
+	is = placeOf(game, tl, tr, p);
+	const free = freeAt(game, tl, tr, p.t);
+	const own =
+		free &&
+		(p.kind === "catch"
+			? Math.min(free[1], (p.bounced ?? Infinity) - 1)
+			: Math.max(free[0], p.bounced ?? -Infinity));
+	const reach = own === undefined ? 0 : (HANDS_GO * Math.abs(own - p.t)) / 1000;
+	// (Farther than anybody's hands are from anywhere of his, there is nothing to it.)
+	if (own !== undefined && reach < 5 && game.hands!(tl, tr, own) === 2) {
+		const by = LEG / game.leg(tl, tr.pid);
+		const at = game.inHand!(tl, tr.pid, own);
+		const him = game.spot(tr, own);
+		const dx = (at.x - him.x) * by;
+		const dy = (him.y - at.y) * by;
+		const z = at.z * by;
+		const far = Math.hypot(is.dx - dx, is.dy - dy, is.z - z);
+		const k = far > reach ? reach / far : 1;
+		is = {
+			...is,
+			dx: dx + (is.dx - dx) * k,
+			dy: dy + (is.dy - dy) * k,
+			z: z + (is.z - z) * k,
+		};
+	}
+	places.set(p, is);
+	return is;
+};
+// Which hand of his alone the ball goes out of, or just went out of, and how much it
+// is that one's by then (0 to 1).
+const ONE_FROM = 260;
+export const oneOf = (
+	game: Game,
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): { hand: "L" | "R"; w: number } | undefined => {
+	const tr = tl.tracks.get(pid);
+	const all = tr && playsIn(game, tl)?.get(pid);
+	if (!all) {
+		return undefined;
+	}
+	for (const p of all) {
+		if (p.kind === "throw" && p.t > t - ONE_FROM && p.t < t + ONE_FROM) {
+			const is = playAs(game, tl, tr, p);
+			if (oneHanded(is)) {
+				const u = Math.max(0, Math.min(1, 1 - (p.t - t) / ONE_FROM));
+				return { hand: is.left ? "L" : "R", w: u * u * (3 - 2 * u) };
+			}
+		}
+	}
+	return undefined;
+};
 const busyIn = (
 	game: Game,
 	tl: CourtTimeline,
@@ -317,8 +399,16 @@ const busyIn = (
 		}
 	};
 	const withBall = handles(game);
+	const plays = playsIn(game, tl)?.get(tr.pid);
+	const caught = catchesOf(plays);
+	const thrown = throwsOf(plays);
 	for (const a of tr.acts) {
-		if (!a.flash && !a.quiet && !reachesIn(a)) {
+		if (
+			!a.flash &&
+			!a.quiet &&
+			!reachesIn(a) &&
+			!plays?.some((p) => p.act === a)
+		) {
 			put(
 				a.t0,
 				withBall && a.t1 > t0 && a.t0 < t1 && a.anim.startsWith("pass")
@@ -349,10 +439,10 @@ const busyIn = (
 			if (s.dead) {
 				put(s.t0, end);
 			}
-			if (!isHis(tl.ball[k - 1], tr.pid)) {
+			if (!isHis(tl.ball[k - 1], tr.pid) && !caught.has(s.t0)) {
 				put(s.t0 - CATCH_BEFORE, s.t0 + CAUGHT);
 			}
-			if (!isHis(tl.ball[k + 1], tr.pid)) {
+			if (!isHis(tl.ball[k + 1], tr.pid) && !thrown.has(end)) {
 				put(end, end + LET_GO);
 			}
 		} else if (
@@ -758,12 +848,18 @@ const nearestHeld = (
 	marks: readonly Mark[],
 	n: number,
 	t: number,
+	// (Only those in both hands, or only those that are not: either, not told.)
+	both?: boolean,
 ): Mark | undefined => {
 	let is: Mark | undefined;
 	let off = HOLDS_NEAR;
 	for (let i = 0; i < n; i++) {
 		const m = marks[i]!;
-		if (!m.floor && Math.abs(m.t - t) < off) {
+		if (
+			!m.floor &&
+			Math.abs(m.t - t) < off &&
+			(both === undefined || (m.hand === 0) === both)
+		) {
 			is = m;
 			off = Math.abs(m.t - t);
 		}
@@ -798,6 +894,35 @@ const begun = (
 	const { hoopX } = game;
 	const X = (x: number) => (x - MID.x) * by;
 	const Y = (y: number) => (MID.y - y) * by;
+	const passes = playsIn(game, tl) !== undefined;
+	const reachesTo = (t0: number, t1: number): Reach[] => {
+		const all: Reach[] = [];
+		for (const a of c.tr.acts) {
+			if (!reachesIn(a) || a.t1 < t0 || a.t0 > t1) {
+				continue;
+			}
+			if (!reaches.has(a)) {
+				reaches.set(a, reachOf(game, c.tl, c.tr, a));
+			}
+			const at = reaches.get(a);
+			if (at) {
+				all.push({ t: at.t, left: at.left, at: [X(at.x), Y(at.y), at.z] });
+			}
+		}
+		for (const p of playsIn(game, c.tl)?.get(c.tr.pid) ?? []) {
+			if (p.t >= t0 && p.t < t1) {
+				const at = playAs(game, c.tl, c.tr, p);
+				all.push({
+					t: p.t,
+					left: at.left,
+					...(at.both ? { both: true as const } : {}),
+					// (Out from him in feet of a typical man's already: see plays.ts.)
+					at: [X(at.x) + at.dx, Y(at.y) + at.dy, at.z],
+				});
+			}
+		}
+		return all.filter((r) => r.t >= t0 && r.t < t1).sort((a, b) => a.t - b.t);
+	};
 	const says: Says = {
 		spot: (t) => {
 			const s = game.spot(c.tr, t);
@@ -805,7 +930,12 @@ const begun = (
 		},
 		facing: (t) => -game.yaw(c.tl, c.tr, t),
 		ball: (t) => {
-			const own = c.marked > 0 && says.hands!(t) > 0;
+			const has = says.hands!(t);
+			// (In both his hands, and nothing told of where: that is his own.)
+			if (passes && has === 2 && !nearestHeld(c.marks, c.marked, t, true)) {
+				return undefined;
+			}
+			const own = c.marked > 0 && has > 0;
 			const at = own ? ballOf(c.marks, c.marked, t) : undefined;
 			if (at) {
 				return [X(at.x), Y(at.y), at.z * by];
@@ -861,10 +991,14 @@ const begun = (
 			}
 			return is && { t: is.t, left: is.left, at: [X(is.x), Y(is.y), is.z] };
 		},
+		...(passes ? { plays: reachesTo } : {}),
 		...(handles(game) ? { stands: (t: number) => says.hands!(t) === 2 } : {}),
 		holds: (t) => {
+			const has = says.hands!(t);
 			const m =
-				says.hands!(t) > 0 ? nearestHeld(c.marks, c.marked, t) : undefined;
+				has > 0
+					? nearestHeld(c.marks, c.marked, t, passes ? has === 2 : undefined)
+					: undefined;
 			return (
 				m && {
 					t: m.t,
@@ -903,7 +1037,15 @@ const begun = (
 		marks: (handles(game)
 			? game.marks!(tl, tr.pid, t0, t0 + frames * FRAME_MS)
 			: []
-		).map((m) => ({ ...m, x: 0, y: 0, z: 0, hand: 0 })),
+		)
+			.filter(
+				(m) =>
+					!passes ||
+					m.floor ||
+					game.hands!(tl, tr, m.t) !== 2 ||
+					game.tracked!(tl, tr, m.t),
+			)
+			.map((m) => ({ ...m, x: 0, y: 0, z: 0, hand: 0 })),
 		marked: 0,
 		seen: -Infinity,
 		left: Infinity,

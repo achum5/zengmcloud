@@ -1,0 +1,84 @@
+import { coarseHere } from "./here.ts";
+import { shortLately } from "./memory.ts";
+import { logLine } from "./runLog.ts";
+
+// ONE COURT AT A TIME ON A PHONE. A court on threads of its own (see
+// courtHost.ts, far/screenHost.ts) is not gone the moment its picture is: its
+// threads have the card to let go of first, and all they hold - their compiled
+// code, the men, the building - goes with them only when they are put down. The
+// next court begun meanwhile was a second whole one beside it: one play's
+// picture closed and another's opened at once (a highlight after a highlight, a
+// headline's play after a play), and an iPhone short of memory already let go
+// of the page within a second of it (Alex's log WYQ597GQ, 2026-12-28).
+//
+// So the next is begun once the one before is gone: some hundredths of a second
+// for its threads to say so, and a moment for the browser to have it all back -
+// a longer one on a phone that was short of memory just before. (Only courts on
+// their way out are waited for: several games up at once are nobody's to wait
+// for. A computer waits for none.)
+const SETTLES_MS = 150;
+const SETTLES_SHORT_MS = 1200;
+const SHORT_LATELY_MS = 5000;
+// (Told only when it is a wait to be seen.)
+const TOLD_MS = 400;
+
+let going = 0;
+// (Till when the browser is given to have the last one back.)
+let settledAt = 0;
+let waiting: (() => void)[] = [];
+
+// A court's thread on its way out: `down` puts it down, once it says it has
+// let go of all it can (`gone`), or after `mostMs` without a word from it.
+export const goesOut = (down: () => void, mostMs: number): (() => void) => {
+	going += 1;
+	const wasShort = shortLately(SHORT_LATELY_MS);
+	let done = false;
+	const gone = () => {
+		if (done) {
+			return;
+		}
+		done = true;
+		clearTimeout(late);
+		try {
+			down();
+		} finally {
+			going -= 1;
+			settledAt = Math.max(
+				settledAt,
+				performance.now() + (wasShort ? SETTLES_SHORT_MS : SETTLES_MS),
+			);
+			if (going === 0) {
+				const all = waiting;
+				waiting = [];
+				for (const fn of all) {
+					fn();
+				}
+			}
+		}
+	};
+	const late = setTimeout(gone, mostMs);
+	return gone;
+};
+
+// Once none is on its way out, and what they held had back.
+export const whenAlone = async (): Promise<void> => {
+	if (!coarseHere()) {
+		return;
+	}
+	const from = performance.now();
+	while (going > 0 || performance.now() < settledAt) {
+		await new Promise<void>((resolve) => {
+			if (going > 0) {
+				waiting.push(resolve);
+			} else {
+				setTimeout(resolve, settledAt - performance.now());
+			}
+		});
+	}
+	const waited = performance.now() - from;
+	if (waited >= TOLD_MS) {
+		logLine(
+			`the court before let go of first: ${(waited / 1000).toFixed(1)} s`,
+		);
+	}
+};

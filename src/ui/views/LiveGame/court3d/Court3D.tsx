@@ -111,6 +111,7 @@ import {
 	whenNoRoomBeside,
 } from "./buildFirst.ts";
 import { buildingAhead, courtInputOf } from "./prestage.ts";
+import { whenAlone } from "./oneAtATime.ts";
 import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
@@ -1697,7 +1698,9 @@ const CourtHere = ({
 		if (!ownThread) {
 			onPage();
 		} else {
-			void courtThreadHere(beside).then((ok) => {
+			// (On a phone, not beside the one before: see oneAtATime.ts.)
+			void courtThreadHere(beside).then(async (ok) => {
+				await whenAlone();
 				if (alive) {
 					if (ok) {
 						onThread();

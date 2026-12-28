@@ -61,6 +61,10 @@ export type Moved = {
 	// With the ball: how much each hand of his, his right and his left, is on it
 	// (0 to 1) - where the game has it, not that man (see mover/men.ts).
 	hands?: readonly [number, number];
+	// The ball in both his own hands, so much (0 to 1), not where `hands` have it:
+	// it goes between them - or, so much, in the one of them.
+	holds?: number;
+	one?: { hand: "L" | "R"; w: number };
 };
 export const movedAt = (
 	moves: Moves | undefined,

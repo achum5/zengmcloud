@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2389,
+		n: 2391,
 		date: "2026-12-28",
 		text: "Shared leagues: when two of you pick the same school at the same moment, the first one has it and the other picks again. News of what a GM does, like a retired number, is on everybody's device, not only his. And a change made right as a league mate's comes in no longer takes his back out.",
+	},
+	{
+		n: 2390,
+		date: "2026-12-28",
+		text: "3D games: players catch, hold and pass the ball the way real ones do. They take it in and keep it low by the belt, and their arms come down right after a pass instead of staying stretched out. Defenders contesting a shot no longer leap too high.",
+	},
+	{
+		n: 2389,
+		date: "2026-12-28",
+		text: "3D on phones: opening one highlight right after another no longer keeps two 3D pictures in memory at once, which could close the page. The next one starts when the last one is gone.",
 	},
 	{
 		n: 2388,

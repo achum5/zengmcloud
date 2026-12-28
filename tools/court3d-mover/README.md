@@ -7,9 +7,15 @@ just before, it makes his whole body, his feet planted. He is told as well where
 a hand of his is to be and at what moment (a shot to contest): the run, the leap,
 the reach and the landing are his own. With the ball he is told that he has it, on
 his dribble or in both hands, how it goes, and - the same way - where his hand has
-it at the top of the bounce nearest each moment; the ball itself, and the hand
-while it is on it, stay the game's (`evaluate.ts` `handsHeld`). Nothing of it is a clip: every stride is
-made there and then.
+it at the top of the bounce nearest each moment; on his dribble the ball itself, and
+the hand while it is on it, stay the game's (`evaluate.ts` `handsHeld`). In both
+hands it is his: he is told when a pass gets to him and when he throws one, and where
+real men's hands are then (`plays.ts`, `handsFilm.ts`: a hundred of each off NBA
+film, most like his: where it goes, how quick he runs, over his head or on the
+bounce); stood with it, where the NBA's tracking has the ball (`ballWay.ts`); of the
+rest of it nothing. The ball goes wherever his two hands are (`holdsHimself`, `poses.ts`
+`holdBetween`), and its flights start and end there. Nothing of it is a clip: every
+stride is made there and then.
 `court3d/mover/` runs it; who moves by himself and when is `men.ts`.
 
 What is in here is what the game is built from:
@@ -20,9 +26,10 @@ What is in here is what the game is built from:
 - `export.py`: a taught network (`.pt`) as `mover.bin`, ungzipped: a four-byte
   length, the head as JSON (its size, what its numbers are measured in, how long
   each part is), then the parts, a byte a number times the part's `one`, or four
-  bytes where that is 0. The head's `guards`, `reaches` and `handles` say it has
-  learned the man on the ball, the hand up at a shot and the man with the ball
-  (`export.py NET.pt OUT.bin guards reaches handles`): without them the game keeps
+  bytes where that is 0. The head's `guards`, `reaches`, `handles` and `passes` say it
+  has learned the man on the ball, the hand up at a shot, the man with the ball, and
+  catching, holding and throwing it
+  (`export.py NET.pt OUT.bin guards reaches handles passes`): without them the game keeps
   its own men there. Gzip it, and raise the `v` in `load.ts`.
 
 The film's joints, the teaching and the tests are in the project's files,
@@ -41,7 +48,9 @@ The film's joints, the teaching and the tests are in the project's files,
 
 What film and the game tell it has to mean the same in both, or its men are not
 the men it was taught: the ball is told at the hips of whoever has it, always as
-high; guarding it is being within 11 ft of him and in front of him, less than 80
+high; what comes next (a shot to get a hand up at, a catch, a throw), or the last there
+was, is told at every frame, but on his dribble (its tops) and in a hold with nothing
+due within 10 frames (`mover.ts` begin, `t6.py` tellc); guarding it is being within 11 ft of him and in front of him, less than 80
 degrees off his line to the basket (`men.ts` onBallIn).
 
 **Football's** (`public/img/moves/moverFootball.bin`, `field3d/nflMover.ts`) is
