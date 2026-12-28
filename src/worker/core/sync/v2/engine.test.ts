@@ -4,6 +4,7 @@ import { resetCache, resetG } from "../../../../test/helpers.ts";
 import { g } from "../../../util/index.ts";
 import { idb } from "../../../db/index.ts";
 import { changeTracker } from "../../../db/changeTracker.ts";
+import { setRoomClockOffset } from "../../../../common/roomClock.ts";
 import {
 	decompressSerialized,
 	deserializeChangeset,
@@ -3378,6 +3379,49 @@ describe("SyncEngineV2", () => {
 		assert.strictEqual(engine.getAuthority()?.holderName, "Alex");
 		engine.stop();
 	}, 15000);
+
+	// The mark says till when by the room's clock. Written and read by each
+	// device's own, a phone five minutes ahead saw no sim under way.
+	test("the busy mark holds on a device whose clock is out", async () => {
+		const room = new Room();
+		initRoom(room);
+		const holder = new V2Transport("A", room);
+		const marks: number[] = [];
+		holder.publishBusy = async (until: number) => {
+			marks.push(until);
+		};
+		const simming = new SyncEngineV2(holder);
+		const watching = new SyncEngineV2(new V2Transport("B", room));
+		const out = 5 * 60_000;
+		try {
+			simming.start();
+			watching.start();
+			room.setAuthority({ holderId: "A", holderName: "Alex" });
+
+			setRoomClockOffset(out);
+			simming.beginAdvance();
+			await simming.holdRoomBusy();
+			const [busyUntil] = marks;
+			assert.isAbove(busyUntil!, Date.now() + out);
+
+			setRoomClockOffset(-out);
+			for (const [until, busy] of [
+				[Date.now() - out + 1000, true],
+				[Date.now() - out - 1000, false],
+			] as const) {
+				room.setAuthority({
+					holderId: "A",
+					holderName: "Alex",
+					busyUntil: until,
+				});
+				assert.strictEqual(watching.isRoomBusy(), busy);
+			}
+		} finally {
+			setRoomClockOffset(0);
+			simming.stop();
+			watching.stop();
+		}
+	});
 
 	// The sync page's activity list and the debug capture both read
 	// fetchRecentLog, which returned [] on v2 - so the one screen a person

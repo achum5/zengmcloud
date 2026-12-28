@@ -13,7 +13,8 @@ import getOrder from "../draft/getOrder.ts";
 import type { Game, GameAttributesLeague } from "../../../common/types.ts";
 import type { Changeset } from "./changeset.ts";
 import { championPosts, eventPosts } from "./leaguePosts.ts";
-import { draftHeld } from "./draftNight.ts";
+import { draftHeld, isServed } from "./draftNight.ts";
+import { faBoardNews } from "./faBoardNews.ts";
 import {
 	injuryNotices,
 	milestoneNotices,
@@ -2151,6 +2152,10 @@ export const buildNotifications = async (
 	const extras = [
 		...(holdLottery ? [] : lotteryNotifs),
 		...(await describeTradesFromEvents(changeset, opts)),
+		// (A league's own server has its own: faSettle.ts.)
+		...(isServed()
+			? []
+			: changesToValues(changeset, "faDayResults").flatMap(faBoardNews)),
 	];
 	const clock: SyncNotification[] = [];
 

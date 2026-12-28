@@ -455,7 +455,7 @@ const playDays = async (
 	};
 
 	// When this call's live sim was simmed (see LiveGamePlayByPlay.liveAt).
-	const liveAt = Date.now();
+	const liveAt = roomNow();
 	// A rewatchable replay of a game - stamped live if it is being watched.
 	const saveReplay = async (
 		result: GameResults,

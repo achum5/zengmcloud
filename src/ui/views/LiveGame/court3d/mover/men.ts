@@ -3,6 +3,7 @@ import { baseOf, type Skeleton, type V3 } from "../poses.ts";
 import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, toLength } from "./body.ts";
 import {
+	type Floor,
 	FRAME_MS,
 	framesIn,
 	lastNext,
@@ -79,6 +80,9 @@ export type Game = {
 	// Whether he goes round, or off another way, so quick then that he is told of
 	// it closer together (see mover.ts Says).
 	close?: (tr: Track, t: number) => boolean;
+	// Hold of a man, or held, and down (see mover.ts Floor): that man where he is on
+	// the floor.
+	floor?: (tr: Track, t: number) => Floor | undefined;
 	// WITH THE BALL: when, from `a` to `b`, it is worth telling him where it is - on
 	// the floor (`floor`), at its highest in his hand, every so often held in both -
 	// and where it is at one of those but on the floor.
@@ -911,6 +915,12 @@ const begun = (
 			);
 		},
 		...(game.close && { close: (t: number) => game.close!(c.tr, t) }),
+		...(game.floor && {
+			floor: (t: number) => {
+				const f = game.floor!(c.tr, t);
+				return f && { ...f, x: X(f.x), y: Y(f.y) };
+			},
+		}),
 		near: (t) => {
 			const u =
 				(NEAR_FROM - game.apart(c.tl, c.tr, t)) / (NEAR_FROM - NEAR_ALL);

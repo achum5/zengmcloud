@@ -1,4 +1,5 @@
 import { afterEach, assert, describe, test } from "vitest";
+import { setRoomClockOffset } from "../../../common/roomClock.ts";
 import {
 	claimBehind,
 	clearReadyPosition,
@@ -15,6 +16,7 @@ import {
 describe("stepClaim", () => {
 	afterEach(() => {
 		clearStepClaim();
+		setRoomClockOffset(0);
 	});
 
 	const claim = (holderId: string, at: number, completed = false) => ({
@@ -41,6 +43,16 @@ describe("stepClaim", () => {
 
 	test("nothing known, nothing claimed", () => {
 		assert.isUndefined(foreignStepClaim("A"));
+	});
+
+	// (A claim says when by the room's clock: this device's own, 11 minutes
+	// ahead of it, had the step past its lease while it was being run.)
+	test("this device's clock being out changes nothing", () => {
+		const ahead = 11 * 60_000;
+		setRoomClockOffset(-ahead);
+		setStepClaim(claim("B", 1000), 600_000);
+		assert.isDefined(foreignStepClaim("A", 2000 + ahead));
+		assert.isUndefined(foreignStepClaim("A", 1000 + 600_001 + ahead));
 	});
 });
 

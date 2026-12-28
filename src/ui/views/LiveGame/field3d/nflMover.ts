@@ -5,13 +5,16 @@ import {
 	movedSelf,
 	type PlayerState,
 } from "../court3d/evaluate.ts";
+import { LEG } from "../court3d/mover/body.ts";
 import { loadMover } from "../court3d/mover/load.ts";
 import { type Game, moverAhead, selfAt } from "../court3d/mover/men.ts";
-import { trunkOf } from "../court3d/moves/retarget.ts";
+import type { Floor } from "../court3d/mover/mover.ts";
+import { carriedOn, trunkOf } from "../court3d/moves/retarget.ts";
 import {
 	type Body,
 	type HandOn,
 	type Limb,
+	type Posed,
 	skeleton,
 	type V3,
 	v3,
@@ -23,6 +26,23 @@ import type { Role } from "./formations.ts";
 import type { Pt, Pt3 } from "./geometry.ts";
 import { gridironBall, gridironState } from "./gridiron.ts";
 import { ballOnItsOwn, OWN } from "./nflFacing.ts";
+import {
+	downAt,
+	type Fall,
+	fallIn,
+	fallOff,
+	fallsOf,
+	floorAt,
+	WALKS_MS,
+} from "./nflFalls.ts";
+import {
+	lets,
+	stepUp,
+	throwAt,
+	throwIn,
+	throwsOf,
+	turnedIn,
+} from "./nflThrows.ts";
 import { armsOf, type Move } from "./poses.ts";
 import { BALL_R } from "./sculpt.ts";
 import type { FieldPlayerState } from "./sprite.ts";
@@ -36,7 +56,7 @@ import type { FieldPlayerState } from "./sprite.ts";
 // basketball's in every way but what it was taught on, real men's ways through
 // NFL plays.
 
-export const loadNflMover = () => loadMover("/img/moves/moverFootball.bin?v=3");
+export const loadNflMover = () => loadMover("/img/moves/moverFootball.bin?v=4");
 
 // Who does: everybody who plays on it, a return man and those after him too, but
 // the men who kick it and the one who holds it for them.
@@ -87,17 +107,30 @@ const ON_HIS_FEET: ReadonlySet<Move> = new Set<Move>([
 ]);
 // All a leg of his has him do is go, or that.
 const isHis = (play: Play, part: Part, l: Leg): boolean =>
-	(BLOCKS.has(l.move) ? !l.ball && !l.arms : ON_HIS_FEET.has(l.move)) &&
-	!l.on &&
-	(l.ball ? HELD[l.ball] !== undefined : true) &&
-	(l.move !== "leap" || reachIn(play, part, l) !== undefined);
+	fallIn(play, part, l) !== undefined ||
+	throwIn(play, part, l) ||
+	((BLOCKS.has(l.move) ? !l.ball && !l.arms : ON_HIS_FEET.has(l.move)) &&
+		!l.on &&
+		(l.ball ? HELD[l.ball] !== undefined : true) &&
+		(l.move !== "leap" || reachIn(play, part, l) !== undefined));
 // (Something else for less than this in the middle of it, on through it, ms.)
 const THROUGH_MS = 200;
+// (The last so much of what is his own he is where the play has him again, ms.)
+const ENDS_MS = 600;
 export const hisOwn = (play: Play, part: Part): [number, number][] => {
 	const out: [number, number][] = [];
+	// (Down with a man, or by one: on past the whistle, till he is up and has walked
+	// it off.)
+	const down = fallsOf(play, part).at(-1);
+	const end = down
+		? Math.max(
+				play.whistle,
+				down.up ? down.up[1] + WALKS_MS + ENDS_MS : part.legs[down.legs[1]]!.t1,
+			)
+		: play.whistle;
 	for (const l of part.legs) {
 		const a = Math.max(l.t0, play.snap);
-		const b = Math.min(l.t1, play.whistle);
+		const b = Math.min(l.t1, end);
 		if (b <= a || !isHis(play, part, l)) {
 			continue;
 		}
@@ -109,6 +142,19 @@ export const hisOwn = (play: Play, part: Part): [number, number][] => {
 		}
 	}
 	return out;
+};
+const backs = new WeakMap<Fall, number>();
+const backBy = (play: Play, part: Part, f: Fall): number => {
+	let at = backs.get(f);
+	if (at === undefined) {
+		const his = hisOwn(play, part).find(([a, b]) => a <= f.t0 && b > f.t0);
+		at = (his?.[1] ?? f.t1) - ENDS_MS;
+		if (f.up) {
+			at = Math.min(at, f.up[1] + WALKS_MS);
+		}
+		backs.set(f, at);
+	}
+	return at;
 };
 const manOf = (play: Play, part: Part): Man => {
 	// (All he does else: from one time of his own to the next.)
@@ -153,14 +199,31 @@ const muchOf = (
 	const u = Math.min(1, on / over);
 	return u * u * (3 - 2 * u);
 };
-const blocks = (l: Leg): boolean => BLOCKS.has(l.move);
+const blocks = (l: Leg): boolean => BLOCKS.has(l.move) && l.on === undefined;
 // WHERE A MAN IS, in the league's tracking and so in the play, is where his
 // shoulder pads are. Leant into another man his hips are that far behind them
 // (feet): the two of them have room to lean there.
 const HIPS_BACK = 0.85;
 const BACK_MS = 500;
+// (And which way he faces.)
+const yawOf = (play: Play, part: Part, t: number): number =>
+	turnedIn(play, part, t, facesIn(play, part, t));
 const spotOf = (play: Play, part: Part, t: number): Pt => {
-	const at = spotIn(play, part, t);
+	let at = spotIn(play, part, t);
+	const off = fallOff(
+		play,
+		part,
+		t,
+		(p, q) => facesIn(play, p, q),
+		(p, f) => backBy(play, p, f),
+	);
+	if (off) {
+		at = { x: at.x + off.x, y: at.y + off.y };
+	}
+	const step = stepUp(play, part, t, (q) => spotIn(play, part, q));
+	if (step) {
+		at = { x: at.x + step.x, y: at.y + step.y };
+	}
 	const w = muchOf(part, t, blocks, BACK_MS);
 	if (w === 0) {
 		return at;
@@ -337,7 +400,15 @@ const reachIn = (play: Play, part: Part, l: Leg): Hands | undefined =>
 const CLOSE_TURN = 1.6;
 const CLOSE_MS = [250, 350] as const;
 const CLOSE_BALL = 70;
+// (And in a tackle, till he is up from it.)
+const CLOSE_HOLD = 200;
+const CLOSE_THROW = [400, 230] as const;
+const inFall = (f: Fall, t: number): boolean =>
+	t > f.held[0] - CLOSE_HOLD &&
+	t < Math.max(f.held[1], f.up?.[1] ?? Infinity) + CLOSE_HOLD;
 const closeAt = (play: Play, part: Part, t: number): boolean =>
+	fallsOf(play, part).some((f) => inFall(f, t)) ||
+	throwAt(play, part, t, ...CLOSE_THROW) !== undefined ||
 	reachesOf(play, part).some((h) => Math.abs(h.t - t) < CLOSE_BALL) ||
 	part.legs.some(
 		(l) =>
@@ -358,7 +429,8 @@ const toldOf = (play: Play, bodies: Bodies): Told => {
 		told = {
 			play,
 			bodies,
-			end: play.t1,
+			// (Not back where the play has him before it is out of sight.)
+			end: play.t1 + ENDS_MS,
 			selves: new Map(),
 			asWas: new Map(),
 			ball: play.ball.map((b) => ({
@@ -385,10 +457,18 @@ const DOWN = 0.12;
 // their next windows are wanted at one moment too, and any less far, men were not
 // made in time 5 s into it.)
 const LEAD_MS = 6000;
+const THROWING: Floor = {
+	hold: 0,
+	x: 0,
+	y: 0,
+	down: 0,
+	front: 1,
+	rises: true,
+};
 const GAME: Game = {
 	lead: LEAD_MS,
 	spot: (tr, t) => spotOf((tr as Man).play, (tr as Man).part, t),
-	yaw: (_, tr, t) => facesIn((tr as Man).play, (tr as Man).part, t),
+	yaw: (_, tr, t) => yawOf((tr as Man).play, (tr as Man).part, t),
 	ball: (tl, t) => {
 		const { play } = tl as Told;
 		const b = play.ball.findLast((x) => x.t0 <= t) ?? play.ball[0];
@@ -411,11 +491,24 @@ const GAME: Game = {
 	reach: (tr, t0, t1) => {
 		const { part, play } = tr as Man;
 		const h = reachesOf(play, part).find((q) => q.t >= t0 && q.t < t1);
+		const x = throwsOf(play, part).find((q) => q.t >= t0 && q.t < t1);
+		if (x && !(h && h.t < x.t)) {
+			return { t: x.t, left: x.left, ...lets(x, spotOf(play, part, x.t)) };
+		}
 		return (
 			h && { t: h.t, left: h.left, ...(h.both && { both: true }), ...h.wrists }
 		);
 	},
 	close: (tr, t) => closeAt((tr as Man).play, (tr as Man).part, t),
+	floor: (tr, t) => {
+		const { play, part } = tr as Man;
+		return (
+			floorAt(play, part, t, (p) => spotOf(play, p, t)) ??
+			// (On his feet, at a throw: told him where, on the ground, he would be
+			// told that he gets up.)
+			(throwAt(play, part, t) && THROWING)
+		);
+	},
 	him: (tl, pid, t) => {
 		const { part, play } = tl.tracks.get(pid) as Man;
 		const of = manAt(play, part, t);
@@ -660,10 +753,23 @@ const hopOf = (
 // (See evaluate.ts HandsOf.)
 export const nflHandsOf =
 	(bodies: Bodies): HandsOf =>
-	(st, gets) => {
+	(st, gets, gives) => {
 		const body = bodies.get(st.id);
 		if (!body) {
 			return undefined;
+		}
+		const from = gives?.play.parts.find((p) => p.pid === st.id);
+		if (from && throwAt(gives!.play, from, gives!.t, 10, 10)) {
+			// (Out of his hand as he has it himself.)
+			const ball = gridironBall(
+				{ t: 0, players: [st] } as unknown as Parameters<
+					typeof gridironBall
+				>[0],
+				new Map([
+					[st.id, { st: nflSelf(gives!.play, st, body, gives!.t), body }],
+				]),
+			);
+			return ball && { ...ball.at, axis: ball.axis };
 		}
 		const part = gets?.play.parts.find((p) => p.pid === st.id);
 		const h =
@@ -697,7 +803,17 @@ const watching = (
 		(q) => t > q.t - EYES_FROM && t < q.t + EYES_EASE,
 	);
 	if (!h) {
-		return undefined;
+		// (Where he throws it.)
+		const x = throwAt(play, part, t, EYES_FROM, EYES_EASE * 3);
+		return (
+			x && {
+				at: x.to,
+				w: Math.min(
+					easeIn((t - x.t + EYES_FROM) / EYES_EASE),
+					easeIn((x.t + EYES_EASE * 3 - t) / EYES_EASE),
+				),
+			}
+		);
 	}
 	const k = play.ball.findLastIndex((b) => b.t0 <= Math.min(t, h.t - 1));
 	const b = play.ball[k];
@@ -715,6 +831,96 @@ const watching = (
 	};
 };
 
+// ON THE TURF, NOT IN IT: down on it, or getting up off it, his pads and his helmet
+// lie on it, his elbows, hands and knees too - as deep as each of them is on him
+// (feet) - however little his own body is built like the one he learned on. (His
+// joints `j` written over; how much further up he has to be is given back.)
+const PADS = [0.42, 0.45, 0.5, 0.3] as const;
+// (On the ball, if he has it.)
+const ON_BALL = 0.3;
+const LIMB = [0.2, 0.15, 0.15] as const;
+const LIMBS = [
+	["armL", [11, 13, 15, 17]],
+	["armR", [12, 14, 16, 18]],
+	["legL", [0, 2, 4, 6]],
+	["legR", [1, 3, 5, 7]],
+] as const;
+// (On his feet, how high the rest of him is comes from them. Going down it is his
+// hips the rest of him goes by, `down` of the way: a leg up behind him, or the other
+// one the lower, is not him dropped or lifted.)
+const BY_HIPS = [0.1, 0.5] as const;
+const offTurf = (
+	body: Body,
+	j: Float32Array,
+	z0: number,
+	down: number,
+	ball: number,
+): number => {
+	const hips = ((j[1]! + j[4]!) / 2) * (body.thigh + body.shin) + body.ankleH;
+	const by = easeIn((down - BY_HIPS[0]) / (BY_HIPS[1] - BY_HIPS[0]));
+	const { sk } = carriedOn(body, j);
+	let z = z0 + (hips - sk.pelvis.u) * by;
+	z += Math.max(
+		0,
+		PADS[0] - z - sk.pelvis.u,
+		PADS[1] + ON_BALL * ball - z - sk.chest.u,
+		PADS[2] - z - sk.head.u,
+		PADS[3] - z - Math.min(sk.armL.root.u, sk.armR.root.u),
+	);
+	// (Up on a knee, his thigh is under him: his hips are as high as it is long. It
+	// is only a leg lying more along the turf that goes out over it instead.)
+	let kneels = 0;
+	for (const { root, mid } of [sk.legL, sk.legR]) {
+		const steep = (root.u - mid.u) / body.thigh;
+		kneels = Math.max(
+			kneels,
+			(LIMB[0] - z - mid.u) * easeIn((steep - 0.5) / 0.3),
+		);
+	}
+	z += kneels;
+	for (const [limb, at] of LIMBS) {
+		const { root, mid, end, tip } = sk[limb];
+		const his = [root, mid, end, tip ?? end] as const;
+		let u = z + root.u;
+		for (const [k, least] of LIMB.entries()) {
+			const from = his[k]!;
+			const to = his[k + 1]!;
+			const f = to.f - from.f;
+			const s = to.s - from.s;
+			const h = to.u - from.u;
+			// (Each length of it the way it goes, but no further down than the turf
+			// lets it: that much more out over it - ahead of him, if straight down.)
+			const flat = Math.hypot(f, s);
+			const long = Math.max(1e-3, Math.hypot(flat, h));
+			const up = Math.max(h, Math.min(long * 0.98, least - u));
+			const out = Math.sqrt(long * long - up * up);
+			const go = flat > 0.05 ? out / flat : 0;
+			const p = at[k]! * 3;
+			const q = at[k + 1]! * 3;
+			j[q] = j[p]! + (s * go) / LEG;
+			j[q + 1] = j[p + 1]! + up / LEG;
+			j[q + 2] = j[p + 2]! + (flat > 0.05 ? f * go : out) / LEG;
+			u += up;
+		}
+	}
+	// (As high as that, whichever foot of his is the lower now.)
+	return z + sk.pelvis.u - carriedOn(body, j).sk.pelvis.u - z0;
+};
+// The ball where he has it on his feet, all the way down and up again: his arm is
+// held to his ribs, not hung from his shoulders - from so far down on.
+const TUCKED_BY = 0.3;
+const tucked = (st: FieldPlayerState, body: Body): Posed =>
+	gridironState(
+		{
+			...st,
+			move: "jog",
+			phase: 0,
+			z: 0,
+			steps: undefined,
+			from: st.from && { ...st.from, move: "jog", phase: 0, rate: undefined },
+		},
+		body,
+	).posed!;
 // (His head round from his chest, no further than this, degrees.)
 const LOOK_MOST = 70;
 const turned = (a: number) =>
@@ -756,18 +962,25 @@ export const nflSelf = (
 	// (Up off the ground he is that much up himself: not by the play as well.)
 	at.z *= 1 - part.w;
 	const sees = eyes ? { at: eyes, w: 1 } : watching(play!, man!.part, t);
-	const far = turned(facesIn(play!, man!.part, t) - at.yaw);
+	const far = turned(yawOf(play!, man!.part, t) - at.yaw);
 	const to = sees
 		? far +
 			(turned(Math.atan2(sees.at.y - at.y, sees.at.x - at.x) - at.yaw) - far) *
 				sees.w
 		: far;
+	const arm = holds(play!, man!.part, t);
+	let down = 0;
+	for (const f of fallsOf(play!, man!.part)) {
+		down = Math.max(down, downAt(f, t));
+	}
+	if (down > 0) {
+		at.z += offTurf(body, part.j, at.z, down, arm?.w ?? 0) * part.w;
+	}
 	const trunk = trunkOf(part.j);
 	const look = to + trunk.twist;
 	const moved = movedSelf(part.j, part.w);
 	const posed = movedOnto(own.posed!, moved, at, trunk);
 	posed.feetAt = undefined;
-	const arm = holds(play!, man!.part, t);
 	const caught = caughtAt(play!, man!.part, t);
 	if (caught) {
 		const s = (t - caught.t) / 1000;
@@ -775,7 +988,12 @@ export const nflSelf = (
 	}
 	const hands = caught && onIt(play!, man!.part, caught, t, at);
 	if (arm) {
-		posed.moved!.arm = arm;
+		posed.moved!.arm = {
+			...arm,
+			...(down > 0 && {
+				as: { posed: tucked(st, body), w: easeIn(down / TUCKED_BY) },
+			}),
+		};
 	}
 	if (hands) {
 		posed.holdOn = { lean: 0, knee: 0, nod: 0, ...hands };
