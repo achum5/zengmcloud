@@ -3,6 +3,7 @@ import type { BallSeg, Leg, Part, PlayKind } from "./director.ts";
 import type { Role } from "./formations.ts";
 import { type Dir, dist, FIELD_W, type Pt, type Side } from "./geometry.ts";
 import { moveKind, type Move } from "./poses.ts";
+import { wrapUp } from "./wrapUp.ts";
 
 // A PLAY ON THE NFL'S OWN TIME. action.ts says what everybody does on a run
 // or a pass, and where - every block, cut, throw and tackle of it clear of the
@@ -52,7 +53,7 @@ const RUN = 0.85;
 const PASS = 0.96;
 const AIR = 0.95;
 const AWAY = 0.9;
-const END = 0.45;
+const END = 0.34;
 const END_MS = 800;
 const OUT_END = 0.8;
 const AFTER_MS = 900;
@@ -178,6 +179,8 @@ const BLINK_MS = 25;
 // (What he does put in pieces this long, ms: his pace changes through it.)
 const PIECE_MS = 160;
 const FIRST_PIECE = 0.4;
+// (He sees who has it this long after, ms: see wrapUp.ts.)
+const SEES_MS = 250;
 // (Who is by whom, looked at this often, ms.)
 const LOOK_MS = 100;
 
@@ -1660,11 +1663,26 @@ export const onNflTime = (acted: Acted, input: NflTimeInput): Acted => {
 		const by = lands(p, then(t) - snap);
 		return { x: p.x + by.x, y: p.y + by.y };
 	};
+	const whistle = then(acted.whistle);
+	// (To him from when he has it - or it is on its way to him - and a moment
+	// to see it.)
+	wrapUp(
+		parts,
+		(acted.holds ?? []).map((h) => {
+			const k = ball.findLastIndex(
+				(s) => s.kind === "held" && s.pid === h.of && s.t0 < whistle,
+			);
+			const was = ball[k - 1];
+			const t0 = (was?.kind === "fly" ? was : ball[k])?.t0 ?? snap;
+			return { ...h, from: Math.max(snap, t0) + SEES_MS };
+		}),
+		r,
+	);
 	return {
 		...acted,
 		at: new Map([...acted.at].map(([i, t]) => [i, then(t)])),
 		ball,
-		whistle: then(acted.whistle),
+		whistle,
 		...(acted.follow !== undefined ? { follow: then(acted.follow) } : {}),
 		...(acted.until !== undefined ? { until: then(acted.until) } : {}),
 		...(acted.party

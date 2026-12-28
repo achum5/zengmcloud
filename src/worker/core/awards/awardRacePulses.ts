@@ -7,7 +7,11 @@ import getAwardRaceOdds, {
 } from "../season/getAwardRaceOdds.ts";
 import { settledAt } from "../../util/newsTrends.ts";
 import { getAwardCandidates } from "./getAwardCandidates.ts";
-import type { LiveShown, RaceFavorite } from "../../../common/types.ts";
+import type {
+	GameAttributesLeague,
+	LiveShown,
+	RaceFavorite,
+} from "../../../common/types.ts";
 
 // THE AWARD RACES OVER A SEASON. Award Races ranks each race as it stands;
 // how it got there is kept here: each race's leaders in order each time a
@@ -18,7 +22,9 @@ import type { LiveShown, RaceFavorite } from "../../../common/types.ts";
 
 // The races kept, by Award Races' short names.
 export const PULSE_RACES = ["mvp", "roy", "dpoy"] as const;
-// Places kept in each, and how many stops back.
+// Places kept in each, and how many stops back. (Further back only the stops
+// that made somebody a favorite, or all but gave him the award: news of the
+// year long after nobody asks who was ninth.)
 const PULSE_DEPTH = 15;
 const PULSES_KEPT = 16;
 
@@ -41,6 +47,20 @@ export const awardRacesNow = async (season: number, liveShown?: LiveShown) => {
 		out.push({ key, name: award.name, rows: award.players });
 	}
 	return out;
+};
+
+type Pulse = NonNullable<GameAttributesLeague["awardRacePulses"]>[number];
+// (In order.)
+export const pulsesToKeep = (pulses: Pulse[]): Pulse[] => {
+	const old = pulses.slice(0, -PULSES_KEPT).flatMap((pulse) => {
+		const changed = Object.entries(pulse.favorites ?? {}).filter(
+			([, now]) => now.since === pulse.day || now.away === pulse.day,
+		);
+		return changed.length === 0
+			? []
+			: [{ ...pulse, races: {}, favorites: Object.fromEntries(changed) }];
+	});
+	return [...old, ...pulses.slice(-PULSES_KEPT)];
 };
 
 // THE FAVORITE IN EACH, as the league would have it. Who leads a race changes
@@ -170,8 +190,10 @@ export const recordAwardRaces = async () => {
 		kept.findLast((p) => p.day < day)?.favorites,
 	);
 	await setGameAttributes({
-		awardRacePulses: [...kept, { season, day, races, favorites }]
-			.sort((a, b) => a.day - b.day)
-			.slice(-PULSES_KEPT),
+		awardRacePulses: pulsesToKeep(
+			[...kept, { season, day, races, favorites }].sort(
+				(a, b) => a.day - b.day,
+			),
+		),
 	});
 };

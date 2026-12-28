@@ -17,7 +17,7 @@ import {
 } from "./keyPlays.ts";
 import { lapseAt, lapseCrew } from "./lapse.ts";
 import { courtShow, onCursor, stepPlay } from "./playback.ts";
-import { makePlayClock, nextCut } from "./show.ts";
+import { makePlayClock, nextCut, runsOnTo } from "./show.ts";
 import { compile } from "./testGame.ts";
 
 // WHAT A REEL LEAVES OUT, RUN THROUGH (see between.ts, lapse.ts).
@@ -210,6 +210,44 @@ describe("run through", () => {
 				assert.strictEqual(x.black, !keyIn && x.t >= end - 1e-6, `${x.now}`);
 			}
 		}
+	});
+
+	// (None of it was: gone on into its next part, everybody on that was worked
+	// out in the one frame - Alex's iPhone, 12-28.)
+	test("the next of them in a part just in: known while the last there is still plays, and where it is run through to once it is gone on into", () => {
+		const { frames } = watch("reel", 60, { plays: 3, keyIn: true });
+		const here = plans.reel.slice(0, 3);
+		const last = here.at(-1)!;
+		const on = {
+			show: courtShow(tl, { keyPlan: plans.reel, through: "reel" }),
+			plan: plans.reel,
+			from: last.t1,
+		};
+		const lands = on.show.through!.endsAt(last.t1, 1)!;
+		assert.strictEqual(runsOnTo(on, last.t1, 1), lands);
+		assert.isUndefined(runsOnTo(on, last.t1 - 500, 1));
+		const showing = {
+			show: courtShow(tl, { keyPlan: here, through: "reel" }),
+			plan: here,
+		};
+		const over = frames.find((x) => x.t >= last.t1 - 1e-6)!.now;
+		let was = Infinity;
+		for (const x of frames.filter((x) => x.t > last.t0 && x.now < over)) {
+			const next = nextCut(
+				{ t: x.t, replay: undefined, replayDue: undefined, nextReplay: 0 },
+				showing,
+				1,
+				60_000,
+				on,
+			)!;
+			assert.strictEqual(next.t, lands);
+			assert.isTrue(next.onward);
+			// (All of the run through to it counted in: longer than to its end.)
+			assert.isAbove(next.ms!, over - x.now + 500);
+			assert.isBelow(next.ms!, was);
+			was = next.ms!;
+		}
+		assert.isBelow(was, Infinity);
 	});
 
 	test("the page asked for its lines a few times a second, not every frame", () => {

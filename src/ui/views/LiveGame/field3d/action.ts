@@ -50,6 +50,7 @@ import {
 } from "./poses.ts";
 import { carriedIn, carriedTo, SET } from "./pace.ts";
 import { sidelineOf } from "./sideline.ts";
+import type { Hold } from "./wrapUp.ts";
 import {
 	callCoverage,
 	deepInMan,
@@ -152,6 +153,8 @@ export type Acted = {
 	// The ball loose on the turf, each time: from when until somebody has it
 	// (told only on the NFL's time: see ActInput.nfl).
 	loose?: { t0: number; t1: number }[];
+	// Who brings a man down (the same: see wrapUp.ts).
+	holds?: Omit<Hold, "from">[];
 };
 
 // Where a carry ends: the spot, how far downfield, a score - or over a
@@ -7131,6 +7134,7 @@ class Action {
 	outAt?: Pt;
 	// (See Acted.loose.)
 	readonly looseFor: { t0: number; t1: number }[] = [];
+	readonly holds: Omit<Hold, "from">[] = [];
 	// The stats said of what is being acted out: those of its lines from
 	// just after `lo` through `hi` - the play up to the first time the ball
 	// is out, then each recovery in turn.
@@ -7616,6 +7620,7 @@ class Action {
 			...(this.qbRue ? { qbRue: this.qbRue } : {}),
 			...(this.outAt ? { out: this.outAt } : {}),
 			...(this.looseFor.length > 0 ? { loose: this.looseFor } : {}),
+			...(this.holds.length > 0 ? { holds: this.holds } : {}),
 		};
 	}
 
@@ -13852,6 +13857,9 @@ class Action {
 				) ?? along(landing(by), -LANDED_APART * 2, 0);
 			landed.push(lands);
 			const down = m.diveIn(lands, t + 450, face);
+			if (this.input.nfl && !keptUp && !lying) {
+				this.holds.push({ of: carrier.pid, by: m.pid });
+			}
 			m.hold(down + DOWN_MS + 150 * k, "prone");
 			m.act("getUp", down + DOWN_MS + GET_UP_MS + 150 * k);
 			this.done.add(m.pid);

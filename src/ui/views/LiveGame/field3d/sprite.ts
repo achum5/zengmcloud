@@ -90,6 +90,9 @@ export type FieldPlayerState = {
 	// Locked up in a block, for the new 3D: where each foot is, right then
 	// left (see evaluate.ts blockSteps), and how much his legs go there.
 	steps?: { feet: [BlockStep, BlockStep]; w: number };
+	// He has hold of this man, his arms round him (see wrapUp.ts), this much
+	// (0 to 1).
+	on?: { id: number; w: number };
 	// Just after a change - of move, of what his arms are doing, of how he
 	// has the ball: the last as it was when it changed, and how much of his
 	// pose is still that (1 all, 0 none).

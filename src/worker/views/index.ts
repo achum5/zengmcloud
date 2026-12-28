@@ -123,6 +123,7 @@ export { default as schedule } from "./schedule.ts";
 export { default as scheduleEditor } from "./scheduleEditor.ts";
 export { default as scheduledEvents } from "./scheduledEvents.ts";
 export { default as seasonPreview } from "./seasonPreview.ts";
+export { default as seasonSoFar } from "./seasonSoFar.ts";
 export { default as settings } from "./settings.ts";
 export { default as socialAccount } from "./socialAccount.ts";
 export { default as socialAccounts } from "./socialAccounts.ts";

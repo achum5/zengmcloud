@@ -158,7 +158,7 @@ import {
 import type { BugNow } from "./bugWriter.ts";
 import { reviewSays } from "./reviews.ts";
 import { keyOutAt, type KeySegment, reelOver, segmentAt } from "./keyPlays.ts";
-import { goesBy, nextCut, type NextCut, seenFrom } from "./show.ts";
+import { goesBy, nextCut, type NextCut, runsOnTo, seenFrom } from "./show.ts";
 import type { CourtGame, HeadsPlan, Sitting } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
 import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
@@ -700,6 +700,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	feelings: makeFeelings(),
 	// Run through too fast for anybody to be made out: see lapse.ts.
 	lapse: false,
+	// (And from as it was gone on into: see runsOnTo.)
+	ranOn: false,
 	// (How each on the floor feels: see mood.ts.)
 	floorMoods: makeFloorMoods(),
 	// No period on: the final horn gone, or between two (see isFinal,
@@ -1512,6 +1514,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if ((to.ms ?? Infinity) > CUT_STRIDES_MS && !stridesIn(tl, to.t)) {
 			return;
 		}
+		// (What comes in from here on, after it - see courtGame.ts nextHeld.)
+		if (tl === game.nextTl) {
+			game.nextHeld = tl;
+		}
 		const made = nextBegun(nextPlay);
 		nextPlay = made;
 		cutFor = {
@@ -1609,6 +1615,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			return;
 		}
 		seamFor = more;
+		game.nextHeld = more;
 		carryFaces(tl, more, since);
 		seamReady = {
 			tl: more,
@@ -1762,7 +1769,17 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// it is in. (Cut to where the page is, if that is further on: see
 		// onCursor.) The key plays: from the end of the last of them in
 		// the part before, black.
-		const more = game.nextTl;
+		// (A part with none of the key plays in it: waited on past, for one with
+		// the next of them - or the end of the game.)
+		const upTo = p.timeline?.upTo ?? Infinity;
+		const noneIn =
+			!!p.keyMore &&
+			!!p.keyPlan &&
+			!!game.nextPlan &&
+			game.nextTl?.upTo !== undefined &&
+			pc.cursor <= upTo &&
+			reelOver(game.nextPlan, p.keyPlan.at(-1)?.t1 ?? 0);
+		const more = noneIn ? undefined : game.nextTl;
 		const nextPlan =
 			more && p.timeline && goesOn(p.timeline, more)
 				? game.nextPlan
@@ -1821,6 +1838,21 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		) {
 			const swapFrom = performance.now();
 			game.nextTl = undefined;
+			// (Its reel over, on through what is next: nobody worked out from
+			// here on till that is - see runsOnTo.)
+			const over = p.keyPlan?.at(-1)?.t1;
+			s.ranOn =
+				reelDone &&
+				over !== undefined &&
+				!!p.through &&
+				runsOnTo(
+					{
+						show: courtShow(more, { keyPlan: nextPlan, through: p.through }),
+						plan: nextPlan,
+					},
+					Math.max(s.t, over),
+					pc.rate,
+				) !== undefined;
 			carryFaces(p.timeline, more, seam?.since ?? p.timeline.end);
 			s.prevCursor = Math.min(s.prevCursor, p.timeline.upTo ?? Infinity);
 			p.timeline = more;
@@ -2144,7 +2176,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const reelShow = staging ? undefined : courtShow(tl, p);
 		const between =
 			!!reelShow?.through && !replay && !segmentAt(p.keyPlan!, s.t).at;
-		const lapse = between && pc.rate * reelShow!.fastAt(s.t) >= LAPSE_FROM;
+		// (Gone on into its next part as it was over, from there on: just in,
+		// nothing about anybody is worked out on that yet, and all of it would be
+		// in the one frame - for the tenth of a second till it is that fast.)
+		const quick = between && pc.rate * reelShow!.fastAt(s.t) >= LAPSE_FROM;
+		s.ranOn &&= between && !quick;
+		const lapse = quick || s.ranOn;
 		const lapsed = s.lapse && !lapse;
 		s.lapse = lapse;
 		if (
@@ -2462,11 +2499,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						: undefined,
 				);
 				if (next?.onward) {
-					// (Straight on into it, nothing cut past: see seamSoon. And
-					// not sooner than that is: another part in meanwhile, it is
-					// another picture of the game, none of this worked out on it.)
+					// (Straight on into it, nothing cut past: see seamSoon.)
 					if (p.keyPlan || !seam || next.t > partAt + 1) {
-						const soon = (next.ms ?? 0) <= SEAM_AHEAD_MS;
+						// (Run on through it: as far ahead as any other - it is this
+						// part that is gone on into, whatever else comes in.)
+						const soon =
+							(next.ms ?? 0) <= SEAM_AHEAD_MS ||
+							(!!p.through && next.t > p.keyPlan!.at(-1)!.t1);
 						if (soon) {
 							facesOn();
 						}

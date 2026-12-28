@@ -1604,7 +1604,8 @@ export type GameAttributesLeague = {
 	collegeLevelPending?: boolean;
 	// The award races (MVP, Rookie, Defense) as they stood each time a sim
 	// stopped in this regular season, newest last: each race's leaders in
-	// order. See core/awards/awardRacePulses.ts.
+	// order. (Of older stops only the ones that changed a favorite, without
+	// `races`.) See core/awards/awardRacePulses.ts.
 	awardRacePulses?: {
 		season: number;
 		day: number;
