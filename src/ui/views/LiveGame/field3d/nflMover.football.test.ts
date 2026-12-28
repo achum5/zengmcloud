@@ -8,7 +8,7 @@ import type { Body } from "../court3d/poses.ts";
 import { compileField, type FieldTimeline, type Play } from "./director.ts";
 import { manAt, spotIn } from "./evaluate.ts";
 import { gridironBody, gridironState } from "./gridiron.ts";
-import { nflSelf, nflSelvesAhead } from "./nflMover.ts";
+import { nflAsWas, nflSelf, nflSelvesAhead } from "./nflMover.ts";
 import { simGames } from "./testGames.ts";
 
 // Football's men moving by themselves (see nflMover.ts), by the network that is
@@ -48,8 +48,10 @@ const watch = (
 			for (const part of play.parts) {
 				const st = manAt(play, part, t);
 				if (st) {
-					const was = gridironState(st, bodies.get(part.pid)!);
-					f(part.role, nflSelf(play, was, t), was, t);
+					const body = bodies.get(part.pid)!;
+					const was = gridironState(st, body);
+					const now = nflAsWas(play, part.pid, t) ?? st;
+					f(part.role, nflSelf(play, now, body, t), was, t);
 				}
 			}
 		});
@@ -109,11 +111,13 @@ describe("football's men moving by themselves", () => {
 		const [play] = fromScrimmage(plain);
 		assert.isEmpty(nflSelvesAhead(play, bodies, play!.snap));
 		const part = play!.parts.find((p) => p.role === "CB")!;
-		const st = gridironState(
-			manAt(play!, part, play!.snap)!,
-			bodies.get(part.pid)!,
+		const st = manAt(play!, part, play!.snap)!;
+		const body = bodies.get(part.pid)!;
+		assert.deepEqual(
+			nflSelf(play, st, body, play!.snap),
+			gridironState(st, body),
 		);
-		assert.strictEqual(nflSelf(play, st, play!.snap), st);
+		assert.isUndefined(nflAsWas(play!, part.pid, play!.snap));
 		assert.isDefined(spotIn(play!, part, play!.snap));
 	});
 });

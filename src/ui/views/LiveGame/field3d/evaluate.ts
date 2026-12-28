@@ -1698,6 +1698,23 @@ const spotOf = (
 	return by ? { x: p.x + by.x, y: p.y + by.y } : p;
 };
 
+// Which way he faces at a moment: on his way somewhere, as the NFL's men do (see
+// nflFacing.ts), or as the play is laid out.
+const facesOf = (
+	part: { pid: number; legs: Leg[] },
+	apart: Map<number, Sep[]>,
+	play: Play,
+): ((t: number) => number) => {
+	const { legs } = part;
+	const laidAt = (t: number) => yawAt(legs, lagged(legs, t));
+	return play.nfl && "role" in part
+		? (t) =>
+				nflFaces(play, part as Part, t, laidAt, (p, at) =>
+					spotOf(p, at, apart, play),
+				)
+		: laidAt;
+};
+
 // Where one man is at t and what he is doing.
 const stateOf = (
 	part: { pid: number; team: Side; legs: Leg[] },
@@ -1788,14 +1805,7 @@ const stateOf = (
 		};
 	};
 	const spans = apart.get(part.pid);
-	const player = play.nfl && "role" in part ? (part as Part) : undefined;
-	// (Which way he faces at a moment: on his way somewhere, as the NFL's men
-	// do - see nflFacing.ts.)
-	const laidAt = (u: number) => yawAt(legs, u === now ? t : lagged(legs, u));
-	const facesAt = player
-		? (u: number) =>
-				nflFaces(play, player, u, laidAt, (p, at) => spotOf(p, at, apart, play))
-		: laidAt;
+	const facesAt = facesOf(part, apart, play);
 	const yaw = facesAt(now);
 	// Stood turning, a foot at a time (or not yet - or no longer - turning,
 	// each foot where he faced as he stood, or as it stood on the turf).
@@ -2032,13 +2042,22 @@ const stateOf = (
 // One man of a play, by himself: where he is, and all of him.
 export const spotIn = (play: Play, part: Part, t: number) =>
 	spotOf(part, t, apartOf(play), play);
+export const facesIn = (play: Play, part: Part, t: number) =>
+	facesOf(part, apartOf(play), play)(t);
 export const manAt = (play: Play, part: Part, t: number) =>
 	stateOf(part, t, apartOf(play), play);
 
+// (`himself`: a man who is his own just then, as he was a moment ago - what the
+// play has his body do not worked out for it to go unseen. See nflMover.ts.)
 export const momentAt = (
 	tl: FieldTimeline,
 	t: number,
 	handsOf?: HandsOf,
+	himself?: (
+		play: Play,
+		pid: number,
+		t: number,
+	) => FieldPlayerState | undefined,
 ): FieldMoment => {
 	const play = playAt(tl, t);
 	if (!play) {
@@ -2058,7 +2077,7 @@ export const momentAt = (
 		// (The sideline reporter, once she is out for the interview.)
 		...(reporter && t >= reporter.legs[0]!.t0 ? [reporter] : []),
 	]) {
-		const st = stateOf(part, t, apart, play);
+		const st = himself?.(play, part.pid, t) ?? stateOf(part, t, apart, play);
 		if (st) {
 			players.push(st);
 		}
