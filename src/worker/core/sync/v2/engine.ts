@@ -78,6 +78,7 @@ import {
 	turnedDownText,
 } from "./moves.ts";
 import { landBetweenEdits } from "../editTurns.ts";
+import { PatchMismatchError } from "../fieldPaths.ts";
 import { catchUpPlan, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { CATCH_UP_BEATS_KEPT, versionBeat } from "./catchUpBeats.ts";
 import { REWIND_ACTION } from "../../../../common/leagueServer.ts";
@@ -422,6 +423,10 @@ export class SyncEngineV2 {
 	// contains a mutation the chain will never carry, so the next catch-up must
 	// rebuild from the checkpoint instead of trusting the delta walk alone.
 	private mustRecoverFromCheckpoint = false;
+	// See mendMisfit: the version the room's last ones were last laid again
+	// for, and the one up to which they are laid as far as they fit.
+	private walkedBackFor = -Infinity;
+	private whatFitsThrough: number | undefined;
 	// Dropping a turned-down step and reading the league back (stepHold.ts).
 	private revertingStep = false;
 	// What earlier starts of the game left queued has been dealt with
@@ -1935,6 +1940,41 @@ export class SyncEngineV2 {
 		};
 	}
 
+	// THIS DEVICE'S COPY ISN'T THE ROOM'S, and a version says so: what it changed
+	// in a record doesn't line up with the record here. Waiting doesn't help, the
+	// version stays what it is. A device used to stop at it for good, whatever the
+	// league went on to play, until its GM pressed Force full resync (12-28, a
+	// test league: one player signed twice, and two phones never got another day).
+	//
+	// So first what that button does: the room's last versions laid again, which
+	// brings back whatever this database missed of them. If the version still
+	// doesn't line up, or this device has changes waiting that were made on its
+	// copy as it is, the version is laid as far as it fits: a few fields of one
+	// record may then not be the room's, and the league goes on.
+	private async mendMisfit(version: number, error: unknown): Promise<void> {
+		const applied = await readAppliedVersion();
+		const walkBack =
+			version - this.walkedBackFor >= RECENT_REPLAY_VERSIONS &&
+			this.takenUnsaved === 0 &&
+			!changeTracker.unqueued() &&
+			(await readReplayThrough()) === undefined &&
+			(await this.pendingUploadCount()) === 0;
+		syncDebugLog("v2:misfit", {
+			version,
+			applied,
+			walkBack,
+			error: String(error),
+		});
+		if (walkBack) {
+			this.walkedBackFor = version;
+			const from = Math.max(0, applied - RECENT_REPLAY_VERSIONS);
+			await this.writeMarker(from, applied);
+			this.appliedMirror = from;
+		} else {
+			this.whatFitsThrough = version;
+		}
+	}
+
 	// ---- Catch-up: the ONE recovery path ------------------------------------
 
 	catchUp(hintState?: V2StateDoc): Promise<boolean> {
@@ -2173,6 +2213,7 @@ export class SyncEngineV2 {
 		// logging an anonymous {} - "delta@61 timed out" is diagnosable from a
 		// field capture, "error: {}" is not.
 		let step = "state";
+		let laying: number | undefined;
 		// Set once two reads in a row never came down the channel and the
 		// network brought both quickly around it: the rest of this pass reads
 		// around the channel too, and the channel is cycled once the walk is
@@ -2487,12 +2528,15 @@ export class SyncEngineV2 {
 				let runVersions: RunVersion[] = [];
 				const openRunHere = async () => {
 					runQueued = this.queued;
-					return openRun({
-						entries: await this.pendingEntries(),
-						save: (entry) => this.updatePending(entry),
-						takeBack: (entry, version) => this.takeBackMove(entry, version),
-						takenBack: (move) => this.moveTakenBack(move),
-					});
+					return openRun(
+						{
+							entries: await this.pendingEntries(),
+							save: (entry) => this.updatePending(entry),
+							takeBack: (entry, version) => this.takeBackMove(entry, version),
+							takenBack: (move) => this.moveTakenBack(move),
+						},
+						this.whatFitsThrough,
+					);
 				};
 				const commitStaged = async () => {
 					let open = run;
@@ -2584,6 +2628,7 @@ export class SyncEngineV2 {
 				try {
 					for (const [i, version] of plan.versions.entries()) {
 						step = `delta@${version}`;
+						laying = version;
 						// Not here yet: what the run holds is written before waiting.
 						if (!landed.has(version)) {
 							await commitStaged();
@@ -2795,6 +2840,14 @@ export class SyncEngineV2 {
 				this.clearCatchUpProgress();
 				void toUI("syncNeedsNewerApp", []).catch(() => {});
 				return false;
+			}
+			if (
+				error instanceof PatchMismatchError &&
+				laying !== undefined &&
+				laying > (this.whatFitsThrough ?? 0)
+			) {
+				await this.mendMisfit(laying, error);
+				return await this.doCatchUp();
 			}
 			syncDebugLog("v2:catchup-failed", { error: String(error), step });
 			// A TIMED-OUT read is the wedge signature (the pointer push worked, the

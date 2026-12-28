@@ -2947,7 +2947,10 @@ describe("SyncEngineV2", () => {
 				version - 1,
 			);
 		};
-		const setUp = async (gameAttributes: any[]) => {
+		const setUp = async (
+			gameAttributes: any[],
+			free: any = { pid: 101, tid: 7 },
+		) => {
 			const room = new Room();
 			await seedVersions(room, 30);
 			const a = new V2Transport("A", room);
@@ -2970,10 +2973,7 @@ describe("SyncEngineV2", () => {
 				"playMenu.day",
 			);
 			(idb as any).league = makeLeagueDb({
-				players: [
-					{ pid: 101, tid: 7 },
-					{ pid: 102, stats: [{ gp: 2 }] },
-				],
+				players: [free, { pid: 102, stats: [{ gp: 2 }] }],
 				gameAttributes,
 			});
 			return new SyncEngineV2(b);
@@ -3024,10 +3024,65 @@ describe("SyncEngineV2", () => {
 			engine.stop();
 		});
 
-		test("outside a walk the same version still waits (no loose laying)", async () => {
+		// 12-28, a test league: a version that didn't line up with a phone's copy
+		// held it there for good, whatever the league went on to play.
+		test("a version that doesn't line up holds nobody back: the last ones are laid again first", async () => {
 			const engine = await setUp([{ key: APPLIED_VERSION_KEY, value: 30 }]);
+			const asked: number[] = [];
+			const { transport } = engine as any;
+			const fetch = transport.fetchV2Delta.bind(transport);
+			transport.fetchV2Delta = (version: number) => {
+				asked.push(version);
+				return fetch(version);
+			};
 			await engine.resyncAll();
-			assert.strictEqual(await readAppliedVersion(), 30);
+			assert.include(asked, 1, "walked back over the room's last versions");
+			assert.strictEqual(await readAppliedVersion(), 33);
+			assert.strictEqual(await readReplayThrough(), undefined);
+			assert.deepStrictEqual(await player(101), { pid: 101, tid: 7 });
+			assert.deepStrictEqual(await player(102), {
+				pid: 102,
+				stats: [{ gp: 3 }],
+			});
+			assert.strictEqual(await player(109), undefined);
+			engine.stop();
+		});
+
+		test("... and what this database missed of them comes with it", async () => {
+			// The marker says 32, and this database never got what 32 did.
+			const engine = await setUp([{ key: APPLIED_VERSION_KEY, value: 32 }], {
+				pid: 101,
+				tid: -1,
+				fa: { 5: 1 },
+			});
+			await publish(new V2Transport("A", (engine as any).transport.room), 34, [
+				patchPut(101, [[["contract", "exp"], 2030]]),
+			]);
+			await engine.resyncAll();
+			assert.strictEqual(await readAppliedVersion(), 34);
+			// (He never had a contract to change: the one field is left out.)
+			assert.deepStrictEqual(await player(101), { pid: 101, tid: 7 });
+			engine.stop();
+		});
+
+		test("... with changes of this device's own waiting, only what fits is laid", async () => {
+			const engine = await setUp([{ key: APPLIED_VERSION_KEY, value: 30 }]);
+			(engine as any).pendingUploadCount = async () => 1;
+			const asked: number[] = [];
+			const { transport } = engine as any;
+			const fetch = transport.fetchV2Delta.bind(transport);
+			transport.fetchV2Delta = (version: number) => {
+				asked.push(version);
+				return fetch(version);
+			};
+			await engine.resyncAll();
+			assert.isTrue(asked.every((version) => version > 30));
+			assert.strictEqual(await readAppliedVersion(), 33);
+			assert.deepStrictEqual(await player(101), { pid: 101, tid: 7 });
+			assert.deepStrictEqual(await player(102), {
+				pid: 102,
+				stats: [{ gp: 3 }],
+			});
 			engine.stop();
 		});
 	});

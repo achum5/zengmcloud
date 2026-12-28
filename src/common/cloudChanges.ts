@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2366,
+		date: "2026-12-28",
+		text: "Shared leagues: a player released and signed again while the device in charge of simming was offline for a moment could stay a free agent on that device, and the others could stop getting updates because of it. That can't happen any more, and a device that got stuck like that now catches up by itself.",
+	},
+	{
 		n: 2365,
 		date: "2026-12-28",
 		text: "Exporting and importing work for leagues of any size now, 10 GB and up included, on phones too. The page no longer runs out of memory on a big file. If a device doesn't have room for a league it says so, and an import that gets cut off never harms the leagues already there. Keep the game open on your screen until a big one is done.",
