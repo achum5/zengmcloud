@@ -10,7 +10,7 @@ import goatFormula from "../../util/goatFormula.ts";
 import updateMeta from "./updateMeta.ts";
 import { initDefaults } from "../../util/loadNames.ts";
 import { gameAttributesKeysOtherSports } from "../../../common/defaultGameAttributes.ts";
-import { disableCola, initializeCola } from "../draft/cola.ts";
+import { setColaAside, initializeCola } from "../draft/cola.ts";
 import { defaultTragicDeaths } from "../../util/defaultTragicDeaths.ts";
 import { defaultInjuries } from "../../util/defaultInjuries.ts";
 import { initUILocalGames } from "../../util/initUILocalGames.ts";
@@ -169,6 +169,10 @@ const setGameAttributes = async (
 	}
 
 	if (toUpdate.has("draftType")) {
+		if (updatedGameAttributes.draftType !== "cola") {
+			await setColaAside();
+		}
+
 		if (updatedGameAttributes.draftType === "cola") {
 			await initializeCola();
 		} else if (updatedGameAttributes.draftType === "nba2027") {
@@ -176,7 +180,6 @@ const setGameAttributes = async (
 		} else if (updatedGameAttributes.draftType === "tiered") {
 			await initializeTiered();
 		} else {
-			await disableCola();
 			await disableNba2027();
 			await disableTiered();
 		}

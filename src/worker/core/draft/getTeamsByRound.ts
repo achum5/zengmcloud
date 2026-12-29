@@ -9,10 +9,12 @@ import {
 	type BaseTeam,
 } from "../../util/orderTeams.ts";
 import type {
+	ByConf,
 	LiveShown,
 	DraftPickWithoutKey,
 	DraftType,
 	PlayInTournament,
+	PlayoffSeries,
 } from "../../../common/types.ts";
 import {
 	genPlayoffSeriesFromTeams,
@@ -22,7 +24,8 @@ import { bySport } from "../../../common/sportFunctions.ts";
 import { groupByUnique } from "../../../common/utils.ts";
 import { actualPhase } from "../../util/actualPhase.ts";
 import { team } from "../index.ts";
-import { getNumTieredFinalFour } from "./tiered.ts";
+import { getNumTieredFinalFour, projectTieredFinalFour } from "./tiered.ts";
+import { getPlayoffsByConf } from "../season/getPlayoffsByConf.ts";
 
 /**
  * Differences across sports:
@@ -146,7 +149,13 @@ const moveCoinFlipTeamsToFront = <T extends Pick<BaseTeam, "seasonAttrs">>(
 	];
 };
 
-// Tiered lottery: everybody but the final four purely by record (worst first), then the final four by how far they got, worst record first in each round. Until the conference finals are set, the final four are projected: furthest along in the playoffs, then best record.
+// The playoffs as they stand, or as they'd be with today's standings
+type Bracket = {
+	byConf: ByConf;
+	series: PlayoffSeries["series"];
+};
+
+// Tiered lottery: everybody but the final four purely by record (worst first), then the final four by how far they got, worst record first in each round. Until the playoffs are over, bracket is needed to say who the final four would be.
 const getTieredFirstRoundTeams = async <
 	T extends BaseTeam & {
 		seasonAttrs: {
@@ -156,11 +165,13 @@ const getTieredFirstRoundTeams = async <
 >({
 	allTeams,
 	teams,
+	bracket,
 	orderTeamsSettings,
 	checkForTies,
 }: {
 	allTeams: T[];
 	teams: T[];
+	bracket: Bracket | undefined;
 	orderTeamsSettings: Parameters<typeof orderTeams>[2];
 	checkForTies?: (teamsToCheck: T[]) => void;
 }) => {
@@ -175,9 +186,20 @@ const getTieredFirstRoundTeams = async <
 
 	// Best record first
 	const byRecord = await orderTeams(teams, allTeams, byRecordSettings);
+	const projected = new Set(
+		bracket
+			? await projectTieredFinalFour({
+					...bracket,
+					reseed: g.get("playoffsReseed"),
+					tidsByRecord: byRecord.map((t) => t.tid),
+				})
+			: [],
+	);
 	const finalFour = [...byRecord]
 		.sort(
-			(a, b) => b.seasonAttrs.playoffRoundsWon - a.seasonAttrs.playoffRoundsWon,
+			(a, b) =>
+				Number(projected.has(b.tid)) - Number(projected.has(a.tid)) ||
+				b.seasonAttrs.playoffRoundsWon - a.seasonAttrs.playoffRoundsWon,
 		)
 		.slice(0, getNumTieredFinalFour(numPlayoffRounds));
 
@@ -215,6 +237,7 @@ export const getFirstRoundTeams = async <
 	draftType,
 	tidPlayoffs,
 	nba2027PlayIn,
+	bracket,
 	orderTeamsSettings,
 	checkForTies,
 }: {
@@ -225,6 +248,9 @@ export const getFirstRoundTeams = async <
 	draftType: DraftType;
 	tidPlayoffs: number[];
 	nba2027PlayIn: Nba2027PlayIn | undefined;
+
+	// Only for tiered, until the playoffs are over
+	bracket: Bracket | undefined;
 	orderTeamsSettings: Parameters<typeof orderTeams>[2];
 	checkForTies?: (teamsToCheck: T[]) => void;
 }) => {
@@ -235,6 +261,7 @@ export const getFirstRoundTeams = async <
 			firstRound: await getTieredFirstRoundTeams({
 				allTeams,
 				teams,
+				bracket,
 				orderTeamsSettings,
 				checkForTies,
 			}),
@@ -409,6 +436,7 @@ const getTeamsByRound = async (
 	// If the playoffs haven't started yet, need to project who would be in the playoffs
 	let tidPlayoffs: number[] = [];
 	let nba2027Stuff: Nba2027PlayIn | undefined;
+	let bracket: Bracket | undefined;
 	const phase = actualPhase();
 
 	const predictPlayoffs = async () => {
@@ -425,6 +453,8 @@ const getTeamsByRound = async (
 		tidPlayoffs = info.tidPlayoffs;
 		if (draftType === "nba2027") {
 			nba2027Stuff = getNba2027PlayIn(info.playIns);
+		} else if (draftType === "tiered") {
+			bracket = info;
 		}
 	};
 
@@ -436,6 +466,17 @@ const getTeamsByRound = async (
 			nba2027Stuff = getNba2027PlayIn(playoffSeries.playIns);
 		} else {
 			// This should never happen, but if somehow playoffSeries does not exist, might as well recompute it
+			await predictPlayoffs();
+		}
+	} else if (draftType === "tiered" && phase === PHASE.PLAYOFFS) {
+		const row = await idb.cache.playoffSeries.get(g.get("season"));
+		const playoffSeries = row && liveShown ? liveShown.playoffSeries(row) : row;
+		if (playoffSeries) {
+			bracket = {
+				byConf: await getPlayoffsByConf(g.get("season")),
+				series: playoffSeries.series,
+			};
+		} else {
 			await predictPlayoffs();
 		}
 	}
@@ -524,6 +565,7 @@ const getTeamsByRound = async (
 		draftType,
 		tidPlayoffs,
 		nba2027PlayIn: nba2027Stuff,
+		bracket,
 		orderTeamsSettings,
 		checkForTies: (teamsToCheck) => checkForTies(teamsToCheck, 1),
 	});

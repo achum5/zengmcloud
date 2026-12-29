@@ -685,8 +685,9 @@ export const generateJsonSchema = (sport: Sport | "test") => {
 									originalTid: {
 										type: "integer",
 									},
+									// Not an integer in the tiered lottery, because of bonus balls
 									chances: {
-										type: "integer",
+										type: "number",
 										minimum: 0,
 									},
 									pick: {
@@ -3055,7 +3056,45 @@ export const generateJsonSchema = (sport: Sport | "test") => {
 									},
 									required: ["type"],
 								},
+								{
+									type: "object",
+									properties: {
+										type: {
+											const: "tiered",
+										},
+										dryYears: {
+											type: "integer",
+											minimum: 0,
+										},
+										season: {
+											type: "integer",
+										},
+										dryYearsBefore: {
+											type: "integer",
+											minimum: 0,
+										},
+									},
+									required: ["type", "dryYears"],
+								},
 							],
+						},
+						colaAside: {
+							type: "object",
+							properties: {
+								chances: {
+									type: "number",
+								},
+								season: {
+									type: "integer",
+								},
+								afterPlayoffs: {
+									type: "boolean",
+								},
+								afterLottery: {
+									type: "boolean",
+								},
+							},
+							required: ["chances", "season", "afterPlayoffs", "afterLottery"],
 						},
 						colaOptOut: {
 							type: "boolean",

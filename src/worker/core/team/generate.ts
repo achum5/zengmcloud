@@ -108,6 +108,9 @@ const generate = (tm: any): Team => {
 	if (tm.draftLottery) {
 		t.draftLottery = tm.draftLottery;
 	}
+	if (tm.colaAside) {
+		t.colaAside = tm.colaAside;
+	}
 
 	// Fork-added optional team fields. Preserve them on import/export - otherwise
 	// this whitelist silently drops them, losing a team's court customization and

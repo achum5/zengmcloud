@@ -4619,6 +4619,16 @@ export type Team = {
 				dryYearsBefore?: number;
 		  };
 
+	// The team's COLA chances from when the league switched to another draft
+	// type, and which of that season's updates they already had, so switching
+	// back picks up from them (cola.ts).
+	colaAside?: {
+		chances: number;
+		season: number;
+		afterPlayoffs: boolean;
+		afterLottery: boolean;
+	};
+
 	// Per-team court styling for the basketball live-game graphic. Optional (no
 	// upgrade); when absent the court falls back to the team's colors + logo. All
 	// fields optional so a partial customization is fine. See common/court.ts.
