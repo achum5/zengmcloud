@@ -35,17 +35,21 @@ import type { Kind } from "./engine.ts";
 // (`goes`). The game's own: its perimeter and team defense, its ball handling.
 export type Wits = { on: number; off: number; goes: number };
 
+// Getting by is told by real drives (6,150 touches of 1.5 s and more from out
+// past 18 ft, 2015-16 ratings): the shorter, the quicker and the better he
+// handles it, in that order. Height counts against him: rated by his handle and
+// legs alone, a tall man who can dribble a little went by as a guard does.
 const WORTH: Record<keyof Wits, Partial<Record<RatingKey, number>>> = {
 	on: { hgt: 0.5, stre: 0.5, spd: 2, jmp: 0.5, diq: 1 },
 	off: { hgt: 1, stre: 1, spd: 1, jmp: 0.5, diq: 2 },
-	goes: { drb: 1, spd: 1 },
+	goes: { hgt: -0.6, drb: 0.35, spd: 0.3 },
 };
 // (The mean and the spread of it, of the men who do it: between the NBA's of
 // 2015-16 and a league's of the game's own.)
 const MEN: Record<keyof Wits, [mean: number, sd: number]> = {
 	on: [54.7, 7.1],
 	off: [52, 5.7],
-	goes: [61, 9.7],
+	goes: [10.4, 8.8],
 };
 const MOST = 2.5;
 
@@ -68,7 +72,7 @@ export const witsOf = (
 		for (const [k, key] of keys.entries()) {
 			const by = WORTH[what][key as RatingKey] ?? 0;
 			sum += by * (mu[k]! + sd[k]! * rated[m * n + k]!);
-			all += by;
+			all += Math.abs(by);
 		}
 		const [mean, spread] = MEN[what];
 		return Math.max(-MOST, Math.min(MOST, (sum / all - mean) / spread));
@@ -78,18 +82,32 @@ export const witsOf = (
 
 // (Tenths late, for each spread worse he is; on the ball, and for each the man
 // with it is better.)
+// (By that alone the good handler got by no oftener than the man who only shoots:
+// the way in was drawn for them both, and each man on him kept up as well. Of the
+// drives of 8 ft and more, by who has it, the slowest to the best, how often he
+// got by: NBA 41 / 52 / 60 / 67 / 71 in 100, ours 62 / 47 / 57 / 52 / 52, so
+// 42 / 43 / 55 / 66 / 72. 1,441 plays of the game played on from the same starts.)
 const OWN_ON = 0.65;
-const OWN_GOES = 0.6;
+const OWN_GOES = 2.6;
 const OWN_OFF = 2;
 // (And an ordinary man a tenth ahead of it: he knows what is coming as often as
 // not. Going by it as it happens a drive got by him 66 times in 100, so 62; NBA
 // 57. And with nobody in the way at the end of it 31, so 21; NBA 15.)
 const EARLY = 1;
+// (Nobody is later, or sooner, than this: tenths.)
+const LATEST = 5;
 
 // How late he sees them, tenths (less than 0: ahead of it): `ball`, the man with
 // it, if he is the one on him.
 export const ownLate = (his: Wits, ball?: Wits): number =>
-	(ball ? OWN_GOES * ball.goes - OWN_ON * his.on : -OWN_OFF * his.off) - EARLY;
+	Math.max(
+		-LATEST,
+		Math.min(
+			LATEST,
+			(ball ? OWN_GOES * ball.goes - OWN_ON * his.on : -OWN_OFF * his.off) -
+				EARLY,
+		),
+	);
 
 // One of them who does not see it - or, less than 0 `long`, sees it early.
 export type Read = {
@@ -132,7 +150,8 @@ const OWN_WAY: { made: Odds; missed: Odds } = {
 // (By his ratings: so much seldomer and shorter with each spread better, as a
 // power of e. On a basket at the rim his man is 1 to 1.35 ft farther off a defender
 // for each spread worse he is; real defenders differ there by a spread of 1.41,
-// each against himself in other games.)
+// each against himself in other games. And beaten by him, as much the oftener with
+// each the man who has it is better at getting by.)
 const BY = 0.3;
 const LONGEST = 20;
 const SOONEST = -8;
@@ -147,6 +166,8 @@ export const readsOf = (
 	help: number,
 	wits: readonly Wits[],
 	draw: () => number,
+	// (The man who makes his way there with it.)
+	goer?: number,
 ): Read[] => {
 	if (word.kind !== "rim" || word.made === undefined) {
 		return [];
@@ -161,7 +182,10 @@ export const readsOf = (
 		if (who < 0) {
 			continue;
 		}
-		const good = wits[who]![what === "beaten" ? "on" : "off"];
+		const good =
+			what === "beaten"
+				? wits[who]!.on - (goer === undefined ? 0 : wits[goer]!.goes)
+				: wits[who]!.off;
 		const more = Math.exp(long < 0 ? BY * good : -BY * good);
 		if (u < share * more) {
 			out.push({
