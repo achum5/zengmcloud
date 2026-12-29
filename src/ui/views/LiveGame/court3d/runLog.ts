@@ -1,3 +1,5 @@
+import { QUALITY_NAMES, qualityLevel, qualityPick } from "./quality.ts";
+
 // THE 3D GAME'S LOG ("Send log", under the frame rate meter - see
 // gpu/setting.ts): what each run of the 3D game did on this device, as text -
 // how long it took to come up (each part of the game staged, the
@@ -258,6 +260,7 @@ export const logText = (): string => {
 			nav.userAgent,
 			`screen ${scr ? `${scr.width}x${scr.height}` : "?"} @${window.devicePixelRatio}x · window ${window.innerWidth}x${window.innerHeight}`,
 			`cores ${nav.hardwareConcurrency ?? "?"}${nav.deviceMemory ? ` · ${nav.deviceMemory} GB` : ""}`,
+			`3D Quality ${QUALITY_NAMES[qualityLevel()]}${qualityPick() === "auto" ? " (Auto)" : ""}`,
 		].join("\n"),
 	];
 	if (pending.length > 0) {

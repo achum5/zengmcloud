@@ -49,6 +49,7 @@ import { ownTime } from "./ownTime.ts";
 import type { Confetti } from "./gpu/confetti.ts";
 import type { FarMan } from "./gpu/farMen.ts";
 import type { PropsLook, StoodOut } from "./gpu/props.ts";
+import type { Still, StillLook } from "./gpu/still.ts";
 import {
 	drawJumbotron,
 	type Jumbotron,
@@ -1051,6 +1052,9 @@ export type ArenaPaint = {
 	// stands' pictures (see bowlGl.ts) - and the crowd in its seats, the
 	// seats' color. (`bowlSoon`: there is one, its file still on its way.)
 	bowlSoon?: boolean;
+	// The building as one picture, with the court alone in it (see gpu/still.ts) -
+	// and how it is now.
+	still?: { of: Still; look: StillLook };
 	bowl?: {
 		data: Bowl;
 		// Its baskets hang from the ceiling (see bowlData.ts).
@@ -1134,6 +1138,9 @@ export type Frame = {
 	// The crowd a moment ago, and before that, in the live game (see
 	// crowdLagAt).
 	crowdLag?: Float32Array;
+	// (Every seat that is ever taken tonight taken: for a picture of the building
+	// kept all game - see stillTaker.ts.)
+	full?: true;
 	// The wall clock (ms), for what idles on its own time - the bench - rather
 	// than the game's, which races through a fast-forward and jumps at a cut.
 	now?: number;
@@ -1837,6 +1844,7 @@ const crowdLagOf = (c: Crowd, out: Float32Array): Float32Array => {
 	return out;
 };
 const sceneLag = newCrowdLag();
+export const stillLag = (c: Crowd) => crowdLagOf(c, newCrowdLag());
 
 // A look round the building over a break, some of them ("crowd"): the people
 // in it are up and waving at it, the way a building's crowd goes when
@@ -3103,7 +3111,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		...(arena.bowl.seatShell ? { seatShell: arena.bowl.seatShell } : {}),
 		...(arena.bowl.benchColor ? { benchColor: arena.bowl.benchColor } : {}),
 		trimColor: arena.bowl.trimColor,
-		full: seatsAt(tl, t),
+		full: f.full ? 1 : seatsAt(tl, t),
 		// (The crowd behind each basket: its own, if it is up to more than
 		// the building is.)
 		stands: [f.crowd, endStand(f.crowd, 0), endStand(f.crowd, 1)],

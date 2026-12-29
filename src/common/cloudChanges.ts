@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2452,
+		n: 2454,
 		date: "2026-12-29",
 		text: "3D players keep their body weight when they have the ball. Pulling up off the dribble, catching on the move and passing on the run, they now lean back against their stop and into where they push off, like they already did without the ball, instead of standing up straight the moment the ball was in their hands. Left-handed shooters no longer flip to the other side for a split second as they go into a shot.",
+	},
+	{
+		n: 2453,
+		date: "2026-12-29",
+		text: "With 3D Quality on Medium, 3D scenes no longer start by themselves on other pages, like the one at the top of your roster. They used up memory a phone needs for the next 3D game. And a phone that had 3D games crash twice no longer gets switched for a day to a way of drawing them that takes even more memory.",
+	},
+	{
+		n: 2452,
+		date: "2026-12-29",
+		text: "3D games on Low have the arena and the fans now. They're drawn once as the game opens and kept as a soft picture around the court, so they cost your phone very little. Ultra Low is still just the court and the players.",
 	},
 	{
 		n: 2451,

@@ -115,6 +115,7 @@ import {
 	targetDrop,
 	targetOf,
 } from "./leadInHeads.ts";
+import { makeStillTaker } from "./stillTaker.ts";
 import { benchOn, benchStep, benchTick } from "./gpu/bench.ts";
 import {
 	makeMeter,
@@ -1028,6 +1029,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		gpu.waits = false;
 	}
 	const gpuMade = gpu;
+	// (The building as one picture, on a device that only has it so.)
+	const stills = gpu && makeStillTaker(gpu, lk);
 	// (Off the page, handed back to the page's own court: said once, and
 	// nothing more drawn here.)
 	const cardOnly = !!f.cardOnly;
@@ -3006,6 +3009,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		const black =
 			o >= 0.999 || flash >= 0.999 || s.wipe.hold === now || unready;
+		const building = card && stills?.now(crowd, now);
 		const frame: Frame = {
 			ctx,
 			scratch,
@@ -3062,6 +3066,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				benchColors: pt.benchColors,
 				chairCrest: pt.chairCrest,
 				...(pt.bowl ? { bowl: pt.bowl } : {}),
+				...(building ? { still: building } : {}),
 			},
 			crowd,
 			crowdLag: s.crowdLag,
@@ -3252,6 +3257,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// before their graphic is up, never seen (see leadInHeads.ts).
 			if (card && drawnOn && !failed) {
 				shootHeads(card, frame, performance.now());
+				stills?.step(frame, performance.now());
 				if (game.fineAfterShow && !staging) {
 					game.fineAfterShow = false;
 					const [sheets, hair, close] = fineLetGo(card);
@@ -3284,8 +3290,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					// stillMaking, gpu/scene.ts Scene.coming.)
 					// (The arena, and the crowd's faces - the building painted
 					// again with them - waited for longer: see WARM_ARENA_MS.)
+					// (Or, on a device that only has the building as one picture,
+					// that: see stillTaker.ts.)
+					const round = gpu?.coming ?? stills?.coming();
 					const arena =
-						gpu?.coming ??
+						round ??
 						(!lk.faced && detailNow().crowd && crowdFacesComing()
 							? "crowd's faces"
 							: undefined);
@@ -3299,7 +3308,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 									? WARM_HEADS_TOUCH_MS
 									: WARM_HEADS_MS
 								: arena
-									? gpu?.coming
+									? round
 										? WARM_ARENA_MS
 										: WARM_FACES_MS
 									: WARM_MOST_MS)
@@ -3784,6 +3793,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				glCount ? glCount.held.pics + glCount.held.points : 0;
 			const had = held();
 			const { on } = gpuMade;
+			stills?.drop();
 			const n = dropGpu(gpuMade);
 			// (Other games still on it: only what was this one's own.)
 			const left = on.games.size > 0 ? held() : 0;

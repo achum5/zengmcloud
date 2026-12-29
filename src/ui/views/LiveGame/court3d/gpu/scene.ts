@@ -37,12 +37,14 @@ import {
 	bowlAhead,
 	bowlComing,
 	bowlOffCard,
+	nearIn,
 	nearRowsOn,
 	nearShown,
 	paintBowlOn,
 } from "../bowlGl.ts";
 import { nearRowsInView, rowsLight } from "../nearRows.ts";
 import { onFloor, WHOLE_QUAD } from "./onFloor.ts";
+import { stillDraw, stillFront } from "./still.ts";
 import { shareAt, takenAt } from "../bowlFans.ts";
 import {
 	deepNow,
@@ -681,6 +683,15 @@ export const gpuScene = (
 	if (!alone) {
 		shared = on;
 	}
+	const sc = sceneOn(on);
+	on.games.set(sc, { w: 0, h: 0 });
+	return sc;
+};
+// A SECOND ONE BESIDE A GAME'S, on the same card, never shown: for a picture
+// taken of the game's arena with things it has no more use for once it is taken
+// (see stillTaker.ts) - all of them off the card as this one goes (see dropGpu).
+export const gpuSceneBeside = (sc: GpuScene): GpuScene => sceneOn(sc.on);
+const sceneOn = (on: Works): GpuScene => {
 	const { gl, flat } = on;
 	const fanVao = gl.createVertexArray();
 	gl.bindVertexArray(fanVao);
@@ -725,7 +736,6 @@ export const gpuScene = (
 		boardSent: 0,
 		clocksSent: 0,
 	};
-	on.games.set(sc, { w: 0, h: 0 });
 	turnOn(gl, sc);
 	putOn(gl, () => ownOff(sc));
 	return sc;
@@ -1087,7 +1097,11 @@ export const prepGpu = (
 	// the picture up out of black with the baskets, the table, the seats
 	// still to come, each a freeze in sight. And the card waited for, to time
 	// it, in the middle of the headshots' first drawing.)
-	const side = !!sc.target;
+	// (Not the picture taken of the building: a scene of its own, all of it told of
+	// itself - see stillTaker.ts. The baskets not in it: they are drawn as they
+	// are over the court it goes round.)
+	const stilled = sc.targetFor === "still";
+	const side = !!sc.target && !stilled;
 	const tag = side ? `${sc.targetFor ?? "apart"} ` : "";
 	const ms: Record<string, number> = side ? sc.ms : {};
 	sc.ms = ms;
@@ -1184,6 +1198,7 @@ export const prepGpu = (
 			: undefined;
 	// (The court with nothing round it: see arenaNone.ts COURT_ALONE.)
 	const alone = !!f.venue?.court && !f.venue.room;
+	const still = alone && cut !== "bowl" ? f.arena.still : undefined;
 	// (A phone's game, drawn plainly: see detail.ts `plain`.)
 	const plain = (!f.venue || alone) && detailNow().plain;
 	// (No cameras in anybody's hands then - but those of the men taking
@@ -1299,7 +1314,11 @@ export const prepGpu = (
 			}
 			sc.menCount.seen += 1;
 			if (f.warm && !ready.has(one.st.pid)) {
-				if (fresh > 0 && performance.now() - menFrom > WARM_MEN_MS) {
+				if (
+					!stilled &&
+					fresh > 0 &&
+					performance.now() - menFrom > WARM_MEN_MS
+				) {
 					behind += 1;
 					continue;
 				}
@@ -1513,7 +1532,11 @@ export const prepGpu = (
 	// to the pen. (Not somewhere else on the floor, nor under test without
 	// them.)
 	const baskets =
-		shown && penned && (!f.venue || f.venue.court) && cut !== "props";
+		shown &&
+		penned &&
+		!stilled &&
+		(!f.venue || f.venue.court) &&
+		cut !== "props";
 	const built = baskets ? propsReady(gl) : undefined;
 	const propsView = { w: W, h: H, blurred: f.blurred };
 	// Their rims' nets, built in Blender too (see net.ts): the rims with the
@@ -1612,6 +1635,7 @@ export const prepGpu = (
 		penned &&
 		!f.venue &&
 		!f.arena.bowl?.hung &&
+		!stilled &&
 		cut !== "props" &&
 		cut !== "board";
 	const clocks = clocked ? boardReady(gl, "clocks") : undefined;
@@ -1662,13 +1686,14 @@ export const prepGpu = (
 		penPut(pen, cam, venue.back);
 	}
 	const penBack = pen.ops.length;
-	const under = shown
-		? // (The furthest first: what is see-through over what is behind it.)
-			[
-				...hoopsAndBalls(f, basket, !!built, !!nets),
-				...(venue?.among ?? []),
-			].toSorted((a, b) => b.depth - a.depth)
-		: [];
+	const under =
+		shown && !stilled
+			? // (The furthest first: what is see-through over what is behind it.)
+				[
+					...hoopsAndBalls(f, basket, !!built, !!nets),
+					...(venue?.among ?? []),
+				].toSorted((a, b) => b.depth - a.depth)
+			: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
 	const paper = shown && penned ? confettiOf(f) : [];
@@ -1685,7 +1710,8 @@ export const prepGpu = (
 	// A title won: what it is presented on, and the trophy, made ahead of it
 	// - and where it is now (see titleSet.ts).
 	const titled = titleOf(f, gl, men);
-	const above = shown ? overlays(f, main, !!board, paper.length > 0) : [];
+	const above =
+		shown && !stilled ? overlays(f, main, !!board, paper.length > 0) : [];
 	const over = itemsPut(sheet, cam, penned ? penPut(pen, cam, above) : above);
 	lap("pen");
 	// (A man whose head is a shape with depth - see heads3d.ts - has none
@@ -2155,6 +2181,11 @@ export const prepGpu = (
 			gl.viewport(0, 0, W, H);
 			gl.clearColor(0.027, 0.024, 0.039, 1);
 			gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+			// (The building round the court alone, as one picture: see still.ts.)
+			if (still) {
+				stillDraw(still.of, m, still.look, nearIn(cam, still.of.shape.y1));
+				lap("bowl");
+			}
 		}
 
 		gl.disable(gl.BLEND);
@@ -2216,7 +2247,8 @@ export const prepGpu = (
 			// floor running on in under them. And the lights over it in its
 			// polish, its boards (see floorLit.ts) - all in the one pass that
 			// lays it down.
-			const lit = !!bowl && !!built && !!table && !!seats && !!things;
+			const lit =
+				!!bowl && (!!built || stilled) && !!table && !!seats && !!things;
 			const lightIn = lit && floorLightOn(sc);
 			if (lit && !lightIn) {
 				wants("floor light");
@@ -2438,6 +2470,12 @@ export const prepGpu = (
 			}
 			propped = true;
 			let drew = false;
+			// (What stands on the floor in front of the building's picture: over the
+			// shadows on the floor, behind whoever is in front of it.)
+			if (still) {
+				stillFront(still.of, m, still.look, cam.pos);
+				drew = true;
+			}
 			// (All of a room but its floor - see Venue.court - first: the
 			// baskets stand in it.)
 			if (roomed && f.venue?.roomOver) {
