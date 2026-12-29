@@ -1,3 +1,4 @@
+import { atBenchHeight } from "../courtsideLayout.ts";
 import { detailNow, detailTop } from "../detail.ts";
 import { butFor } from "../nearRowPeople.ts";
 import { cardHow } from "../far/cardWire.ts";
@@ -60,7 +61,7 @@ import { floorQuadVertices } from "../floorQuad.ts";
 import { floorShade, type FloorRect } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
-import { atTable, isOfficial } from "../crew.ts";
+import { atTable, isOfficial, sideWith } from "../crew.ts";
 import { BENCH_SAT, BENCH_WATCHING } from "../benchLife.ts";
 import {
 	HOLDING,
@@ -1217,6 +1218,7 @@ export const prepGpu = (
 				!!f.warm,
 			);
 		}
+		const deckFit = f.venue ? undefined : f.arena.courtside?.deck;
 		const all = [
 			...players.map((st) => {
 				const look = f.lookFor(st.pid);
@@ -1235,7 +1237,7 @@ export const prepGpu = (
 			).map(({ st, warm }) => {
 				const look = f.lookFor(st.pid);
 				return {
-					st,
+					st: atBenchHeight(st, deckFit),
 					body: f.bodyFor(st.pid),
 					look: warm ? warmupLook(look, f.warmups[st.team]) : look,
 					table: false,
@@ -1245,6 +1247,7 @@ export const prepGpu = (
 			}),
 			...(f.crew ?? []).map((c) => ({
 				...c,
+				st: sideWith(c.st.pid) === undefined ? c.st : atBenchHeight(c.st, deckFit),
 				look: gearGl ? heldOff(c.look) : c.look,
 				table: atTable(c.st.pid),
 				slow: !isOfficial(c.st.pid),
@@ -1320,7 +1323,7 @@ export const prepGpu = (
 			// (On a stage, its floor under him - see scene.ts Venue.)
 			r.ground = f.title?.on
 				? stageGround(one.st.x, one.st.y)
-				: (f.venue?.ground?.(one.st.x, one.st.y) ?? 0);
+				: (f.venue?.ground?.(one.st.x, one.st.y) ?? (deckFit ? Math.min(0, one.st.z) : 0));
 			// (A player worked up by his game so far: see skin.ts.)
 			r.heat = one.plays ? heatNow(f.tl, one.st.pid, f.moment.t) : 0;
 			// (His face now, and his head tipped after his eyes: see
@@ -1402,7 +1405,7 @@ export const prepGpu = (
 			r.shift = [0, 0];
 			r.castA = 0;
 			r.heat = 0;
-			r.ground = f.venue?.ground?.(st.x, st.y) ?? 0;
+			r.ground = f.venue?.ground?.(st.x, st.y) ?? (deckFit ? Math.min(0, st.z) : 0);
 			placed(r, st);
 			sc.menCount.made += 1;
 			taken.push(r);

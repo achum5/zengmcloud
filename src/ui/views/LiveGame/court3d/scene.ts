@@ -1,3 +1,4 @@
+import { atBenchHeight } from "./courtsideLayout.ts";
 import type { CourtInk } from "../../../../common/courtInks.ts";
 import type { Among, Person } from "./courtsidePeople.ts";
 import type { TitleStage } from "./titleTimes.ts";
@@ -100,7 +101,7 @@ import { type AdPlan, adOn, type AdScreen } from "./arenaAds.ts";
 import { AD_SECONDS } from "./clock.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { type Tight, tightAt } from "./coverage.ts";
-import { asksAt, atTable } from "./crew.ts";
+import { asksAt, atTable, sideWith } from "./crew.ts";
 import { ballSpot } from "./crewSense.ts";
 import { slapsAlong } from "./slaps.ts";
 import {
@@ -3881,7 +3882,16 @@ export const drawFrame = (f: Frame) => {
 	ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
 	const onFloor = new Set(players.map((p) => p.pid));
-	const bench = f.bench ?? benchStates(f, onFloor);
+	const deckFit = f.venue ? undefined : arena.courtside?.deck;
+	const rawBench = f.bench ?? benchStates(f, onFloor);
+	const bench = deckFit
+		? rawBench.map(b => ({ ...b, st: atBenchHeight(b.st, deckFit) }))
+		: rawBench;
+	const staff = f.crew ?? [];
+	const crewAll = deckFit
+		? staff.map(c => sideWith(c.st.pid) === undefined
+			? c : { ...c, st: atBenchHeight(c.st, deckFit) })
+		: staff;
 	// Everybody drawn as a sprite, in what he wears - his new pictures made
 	// before anything is drawn, the men in the game first, nearest first
 	// (see prepareSprites).
@@ -3906,7 +3916,7 @@ export const drawFrame = (f: Frame) => {
 	prepareSprites(
 		f.scratch,
 		cam,
-		[...onCourt, ...benched, ...(f.crew ?? [])],
+		[...onCourt, ...benched, ...crewAll],
 		1,
 		f.sprites,
 	);
@@ -3928,7 +3938,6 @@ export const drawFrame = (f: Frame) => {
 		softenBehind(ctx, f.soft);
 	}
 	const venue = f.venue;
-	const crewAll = f.crew ?? [];
 	if (venue) {
 		venue.floor(ctx, cam, t);
 	} else {
@@ -4010,7 +4019,7 @@ export const drawFrame = (f: Frame) => {
 		...crew.map((c) => c.st),
 	]) {
 		// (On a stage, on its floor.)
-		const under = venue?.ground?.(st.x, st.y) ?? 0;
+		const under = venue?.ground?.(st.x, st.y) ?? (deckFit ? Math.min(0, st.z) : 0);
 		const lift = Math.min(1, Math.max(0, st.z - under) / 4);
 		drawShadow(
 			ctx,

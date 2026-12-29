@@ -5,6 +5,8 @@ import {
 	besideX0,
 	BENCH_LEN,
 	BENCH_Y,
+	CHAIR_STEP,
+	seatSpot,
 	benchStart,
 	COURT_H,
 	COURT_W,
@@ -68,6 +70,23 @@ export type CourtsideRows = {
 const reach = 1.2 + 0.24;
 const benchLine = (cs: CourtsideRows) => cs.deck ? -cs.deck.side - reach - 1 : BENCH_Y;
 const besideLine = (cs: CourtsideRows) => cs.deck ? benchLine(cs) + 0.6 : BESIDE_Y;
+
+// Apply only to bench personnel, before sprite preparation. Preserve
+// animation lift and the original walk once clear of the chair.
+export const atBenchHeight = <T extends { y: number; z: number }>(
+	st: T,
+	deck: CourtsideRows["deck"],
+): T => {
+	if (!deck) return st;
+	const seated = seatSpot(0, 0).y;
+	const u = Math.min(1, (st.y - seated) / CHAIR_STEP);
+	if (u === 1) return st;
+	const shift = -deck.side - reach - 1 - BENCH_Y;
+	const y = st.y + shift * (1 - Math.max(0, u));
+	// Reach wood height at its edge. This models clearance, not steps.
+	const lower = Math.min(1, Math.max(0, (-deck.side - y) / (-deck.side - seated - shift)));
+	return { ...st, y, z: st.z - deck.drop * lower };
+};
 
 // Same translation as the scorer's rail and chairs in props.py.
 export const tableSeat = (cs: CourtsideRows, x: number, flatY: number) =>

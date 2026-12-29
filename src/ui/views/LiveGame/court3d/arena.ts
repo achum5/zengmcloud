@@ -1,3 +1,4 @@
+import type { CourtsideRows } from "./courtsideLayout.ts";
 import {
 	canvasHere,
 	type PicCanvas,
@@ -1548,6 +1549,7 @@ type CourtsideAtlases = {
 };
 export type Courtside = {
 	furniture?: "barn";
+	deck?: CourtsideRows["deck"];
 	deckEdge?: { x0: number; x1: number; y0: number; y1: number };
 	cols: number;
 	// Who they are, where each sits - the floor under the middle of his
@@ -1847,6 +1849,7 @@ export const courtsideFor = (
 		...(cs.deck
 			? {
 					furniture: "barn" as const,
+					deck: cs.deck,
 					deckEdge: {
 						x0: -cs.deck.end,
 						x1: COURT_W + cs.deck.end,

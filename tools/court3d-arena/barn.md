@@ -417,3 +417,19 @@ check the actual reserved seat and table coordinates. The Blender panel
 rays and Chromium pack load still pass. Full game capture remains blocked
 by checkout TLS failure. Keep v5 active until player and coach transitions,
 table surfaces, shadows and full camera checks are resolved.
+
+### Bench transition check
+
+Canvas and WebGL now translate bench states and team staff at draw time
+when the matched deck is supplied. Keep the replay and flat venues unchanged.
+From props.py and geometry.ts the chair line shifts from -8.6 to -9.94 ft
+and the seated root from -7.7 to -9.04 ft. Retain the existing standing
+point at -6.4 ft. Recover the two feet of elevation by the estimated
+-7.5 ft lip. This interpolation is a clearance test, not measured footwork.
+The four layout tests passed under Node with Vitest assertions adapted,
+including 101 samples per team. The Chromium loader read all three
+furniture packs and the 13,028-seat bowl. Neither December clip could
+be checked for individual foot contacts. Both Git endpoints again
+failed certificate verification. Before enabling this variant check
+substitution handoffs, distant sprites, chair and shoe contact, table
+reflections and shadows in the actual game.

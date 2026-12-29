@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
-import { courtsideProps, courtsideSeats, reporterChair, tableSeat } from "./courtsideLayout.ts";
-import { COURT_H, COURT_W, STANCHION_BACK, STANCHION_HALF, withEnds } from "./geometry.ts";
+import { atBenchHeight, courtsideProps, courtsideSeats, reporterChair, tableSeat } from "./courtsideLayout.ts";
+import { seatSpot, standSpot, COURT_H, COURT_W, STANCHION_BACK, STANCHION_HALF, withEnds } from "./geometry.ts";
 
 const rows = { endRows: 2, cornerRows: 2, nearRows: 2 };
 
@@ -48,5 +48,25 @@ test("the reporter occupies the reserved chair and officials follow the table", 
 			assert.equal(at.z, -2);
 			assert.closeTo(at.y, -10.68, 1e-9);
 		});
+	}
+});
+
+test("bench roots clear the lip in either direction without changing the replay", () => {
+	const deck = { side: 7.5, end: 7.5, drop: 2 };
+	for (const team of [0, 1] as const) {
+		const seat = { ...seatSpot(team, 0), z: 0 };
+		const front = { ...standSpot(seat), z: 0 };
+		assert.equal(atBenchHeight(seat, undefined), seat);
+		assert.deepEqual(atBenchHeight(front, deck), front);
+		const down = atBenchHeight(seat, deck);
+		assert.closeTo(down.y, -9.04, 1e-9);
+		assert.equal(down.z, -2);
+		for (let i = 0; i <= 100; i++) {
+			const y = seat.y + (front.y - seat.y) * i / 100;
+			const at = atBenchHeight({ y, z: 0 }, deck);
+			assert.isTrue(at.y < -deck.side ? at.z < 0 : at.z === 0);
+			assert.closeTo(atBenchHeight({ y, z: 1 }, deck).z, at.z + 1, 1e-9);
+		}
+		assert.equal(seat.z, 0);
 	}
 });
