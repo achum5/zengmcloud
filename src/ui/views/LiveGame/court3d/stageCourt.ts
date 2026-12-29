@@ -1,6 +1,8 @@
 import { coarseHere, workerScript } from "./here.ts";
 import { PHONE_TAB_MB } from "./phoneBudget.ts";
 import { haveOf } from "./clockJoin.ts";
+import { buildersBeside } from "./codeRoom.ts";
+import { courtsUp } from "./courtsUp.ts";
 import type {
 	CourtInput,
 	CourtTimeline,
@@ -100,17 +102,26 @@ const stagersHere = (): number => {
 	}
 	return (nav.hardwareConcurrency ?? 2) >= 8 ? 4 : 2;
 };
-// (And beside courts drawing on threads of their own - see courtHost.ts -
-// only on the processors those leave, and the page and the browser: a game
-// built sooner is no use with the ones that are up held up by it.)
+// (And beside the courts up, on a computer: no more than the tab has room for
+// the compiled code of - see codeRoom.ts - and, with those on threads of their
+// own - see courtHost.ts -, only on the processors those leave, and the page
+// and the browser: a game built sooner is no use with the ones that are up held
+// up by it.)
 const buildersHere = (): number => {
 	const most = stagersHere();
-	const courts = workersUpAs("court");
-	if (courts === 0 || coarseHere()) {
+	if (coarseHere()) {
 		return most;
 	}
+	const courts = workersUpAs("court");
+	const room = Math.min(
+		most,
+		buildersBeside(Math.max(courts, courtsUp().length)),
+	);
+	if (courts === 0) {
+		return room;
+	}
 	const cores = navigator.hardwareConcurrency ?? 2;
-	return Math.max(1, Math.min(most, cores - 2 - courts));
+	return Math.max(1, Math.min(room, cores - 2 - courts));
 };
 // A PHONE'S TWO SHARE EACH PART OUT BETWEEN THEM (see stager.ts's HALVES):
 // each with half the code to compile and hold, the two of them well under

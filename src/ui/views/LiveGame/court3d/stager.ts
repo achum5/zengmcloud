@@ -1797,6 +1797,14 @@ export const makeStagerPool = <I, T>(
 		) {
 			putOff("now");
 		}
+		// (More of them up than there are places for now - another game's
+		// picture up since, say: each put down as it is done, not kept for the
+		// next.)
+		for (let k = places(); k < subs.length; k++) {
+			if (busy[k]?.length === 0) {
+				subs[k]!.putDown();
+			}
+		}
 		while (queue.length > 0) {
 			const nowOn = alone && busy.flat().some((b) => (b.rank?.() ?? 0) <= 0);
 			// (The first worker free, and the one wanted soonest of those it
