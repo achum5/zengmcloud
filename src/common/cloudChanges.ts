@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2458,
+		date: "2026-12-29",
+		text: "The page of a trade now has each computer team telling the media why it made the deal. It's the real reason, saved the moment the trade is made, so trades from before this update don't have one.",
+	},
+	{
 		n: 2457,
 		date: "2026-12-29",
 		text: "Computer teams trade more, each for its own good. A team with no real shot at the title now sells its best players while they're still worth a lot, for a pile of first-round picks or young talent, and contenders bid against each other for them. They no longer hold out for prices nobody would pay, or give up a star for role players.",
