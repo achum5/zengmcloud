@@ -3,7 +3,7 @@ import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
 import { NationalTag } from "../../components/NationalTag.tsx";
 import { bannerColors, matchupVars } from "../../components/TeamBanner.tsx";
 import { helpers } from "../../util/helpers.ts";
-import { isSchoolTid } from "../../../common/college.ts";
+import { schoolSideSid } from "../../../common/college.ts";
 import {
 	matchupBar,
 	type MatchupBoxScore,
@@ -58,7 +58,7 @@ const MatchupTeam = ({
 				) : null}
 				{/* (A school by its name, not its nickname.) */}
 				<span className="live-matchup-name-full">
-					{(isSchoolTid(t.tid) ? t.region : t.name) || t.abbrev}
+					{(schoolSideSid(t) !== undefined ? t.region : t.name) || t.abbrev}
 				</span>
 				<span className="live-matchup-name-short">{t.abbrev}</span>
 			</div>

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2446,
+		date: "2026-12-28",
+		text: "Exhibition games can now be pro against college, or college against college. On the Exhibition Game page, pick College next to a league that has it, then any season and school. You can also play by college rules, under Game Sim Settings.",
+	},
+	{
 		n: 2445,
 		date: "2026-12-28",
 		text: "3D games on phones no longer turn choppy for a day after the page once had to reload itself in the middle of one. Phones stuck that way go back to normal with this update, and each game gives its memory back when you leave it, which leaves more room for the next one.",

@@ -1,3 +1,4 @@
+import { schoolSideSid } from "../../../../common/college.ts";
 import { schoolConfWL } from "../../../../common/collegeTypes.ts";
 import {
 	leadInCardsOf,
@@ -269,11 +270,15 @@ export const leadInInfoOf = ({
 		teamOf(home, bt?.[0], college ? confs[0] : undefined),
 	];
 	// (The cards' names for the sides: a school's, a pro team's nickname.)
-	const nameOf = (t: LeadInTeam | undefined) =>
-		(college ? t?.region || t?.name : t?.name || t?.region) ?? t?.abbrev ?? "";
+	const nameOf = (t: LeadInTeam | undefined, b: any) =>
+		(schoolSideSid(b) !== undefined
+			? t?.region || t?.name
+			: t?.name || t?.region) ??
+		t?.abbrev ??
+		"";
 	const cards = leadInCardsOf(
 		info?.stories,
-		[nameOf(teams[0]), nameOf(teams[1])],
+		[nameOf(teams[0], bt?.[1]), nameOf(teams[1], bt?.[0])],
 		college ? undefined : info?.standings,
 	);
 	const bars = leadInBarsOf(boxScore, scoreBug);

@@ -9,7 +9,7 @@ import { helpers } from "../../../util/helpers.ts";
 import { intoView } from "./HighlightClip.tsx";
 import { periodLabel, type FeedEntry, type FeedRow } from "./playFeed.ts";
 import type { ShotSpot } from "./shots.ts";
-import { isSchoolTid } from "../../../../common/college.ts";
+import { schoolSideSid } from "../../../../common/college.ts";
 import {
 	type CourtMarks,
 	cornerLength,
@@ -80,9 +80,7 @@ export const ShotChart = ({
 	clip?: (row: FeedRow) => ReactNode;
 }) => {
 	// A college game on a college floor.
-	const marks = courtMarksFor(
-		typeof teams?.[0]?.tid === "number" && isSchoolTid(teams[0].tid),
-	);
+	const marks = courtMarksFor(schoolSideSid(teams?.[0]) !== undefined);
 	// Pointed at, and clicked on (its play shown in the popup, and kept).
 	const [at, setAt] = useState<number | undefined>();
 	const [pinned, setPinned] = useState<number | undefined>();

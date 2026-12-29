@@ -43,7 +43,7 @@ import {
 } from "../../../common/courtInks.ts";
 import { courtStrips } from "./courtStrips.ts";
 import { type BoardLaying, boardColor, boardsOf } from "./floorBoards.ts";
-import { isSchoolTid } from "../../../common/college.ts";
+import { schoolSideSid } from "../../../common/college.ts";
 import { nextSpinDeg, rimReaction } from "./courtAnimation.ts";
 import { bodyRenderOrder } from "./bodyOrder.ts";
 import { usePlayerFace } from "../../util/playerFaces.ts";
@@ -574,6 +574,8 @@ export type CourtTeam = {
 	// Laid out as a college floor though no school's (a practice gym's: see
 	// teamDay/gymScene.ts practiceCourt).
 	collegeFloor?: boolean;
+	// The school it is, in an exhibition game (see schoolSideSid).
+	sid?: number;
 };
 
 const FLIGHT_MS = 650;
@@ -1800,8 +1802,7 @@ const LiveCourt = ({
 	// Court), falling back to a neutral hardwood + the team's colors - a
 	// school's in its color in the lane and round the edges, with the college
 	// lines (see courtMarks.ts).
-	const college =
-		home !== undefined && (isSchoolTid(home.tid) || !!home.collegeFloor);
+	const college = schoolSideSid(home) !== undefined || !!home?.collegeFloor;
 	const marks = courtMarksFor(college);
 	const marksKey = college ? "college" : "pro";
 	// (A school's own floor picture is the whole floor: its lane is whatever

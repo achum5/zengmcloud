@@ -1,6 +1,9 @@
 import g from "../../util/g.ts";
 import type { GamesOut } from "../../../common/types.ts";
-import type { CollegeSimTuning } from "../GameSim.basketball/index.ts";
+import type {
+	CollegeSides,
+	CollegeSimTuning,
+} from "../GameSim.basketball/index.ts";
 
 // ONE COLLEGE GAME, PLAYED: the same code on the game's own worker and on
 // the college games' second worker (src/collegeSim), so a game comes out the
@@ -114,14 +117,17 @@ export const COLLEGE_TUNING: CollegeSimTuning = {
 	// Men who go and get rebounds finish worse at the rim than pros do (0.46
 	// against 0.58), so a miss put straight back up went in too seldom.
 	atRimShift: 0.12,
+	threeTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
 };
 
 // What a college game hands the game sim on top of the college rules in g
 // (sim.ts COLLEGE_RULES).
-export const COLLEGE_SIM_OPTIONS = {
-	threePointTendencyShift: COLLEGE_THREE_TENDENCY_SHIFT,
+export const COLLEGE_SIM_OPTIONS: {
+	shotClock: number;
+	college: CollegeSides;
+} = {
 	shotClock: COLLEGE_SHOT_CLOCK,
-	college: COLLEGE_TUNING,
+	college: [COLLEGE_TUNING, COLLEGE_TUNING],
 };
 
 type GameSimClass = new (options: any) => { run: () => any };
