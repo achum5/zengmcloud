@@ -160,7 +160,7 @@ export const autoLevel = (): QualityLevel =>
 			: phoneLevel();
 
 // The level here now. (Read many times a frame: worked out once, and again as
-// it is picked. A thread of its own is told the page's: see court3d/here.ts.)
+// it is picked.)
 let level: QualityLevel | undefined;
 export const qualityLevel = (): QualityLevel => {
 	if (level === undefined) {
@@ -192,6 +192,6 @@ export const setQuality = (pick: QualityPick) => {
 	}
 	changed();
 };
-export const tellQuality = (is: QualityLevel) => {
-	level = is;
-};
+// (For the court on a thread of its own: this page's level, as the one picked
+// there - none of the page to work Auto out by. See courtHost.ts settingsHere.)
+export const qualityTold = (): [string, QualityLevel] => [KEY, qualityLevel()];
