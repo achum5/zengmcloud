@@ -195,3 +195,13 @@ same nine camera rays as v4. Steel can still obscure a spectator's view.
 The December game videos above still did not yield frames. The local
 Chromium launcher lacked its browser executable, so actual game playback
 and the platform and signage checks above remain open.
+
+## Exhibition lookup
+
+With master 362198a6, exhibitionLooks.ts can supply undefined capacity
+from a missing season row. A Minnesota school with sid 3 and local tid 0
+then loaded kirby. ArenaName.test.ts exercises both local and encoded
+school IDs. A missing capacity now requires Minnesota region and MIN
+abbreviation together, with no School Info override. Explicit capacities
+retain the previous selection. The gallery and board remain the v5 bowl
+and separately baked board. No mesh change was needed.

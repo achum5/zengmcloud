@@ -1,5 +1,6 @@
 import { assert, test } from "vitest";
 import { schoolTid } from "../../../../common/college.ts";
+import { gameBowlKey, homeLeftOf } from "./neutralSite.ts";
 import { arenaNamed } from "./ArenaName.tsx";
 
 test("the building's name: Team Info's, its town's own, or a neutral floor's", () => {
@@ -49,4 +50,26 @@ test("the Barn's 2026–27 name follows Minnesota's college game only", () => {
 	);
 	const site = { city: "Chicago", seats: 19000, arena: "Finals" };
 	assert.strictEqual(arenaNamed({ ...arena, site }, home, 2027)?.name, site.arena);
+});
+
+test("Minnesota exhibitions without a season capacity retain the Barn", () => {
+	const arena = { titles: [], retired: [] };
+	const home = { region: "Minnesota", abbrev: "MIN", sid: 3, tid: 0 };
+	for (const side of [home, { ...home, sid: undefined, tid: schoolTid(3) }]) {
+		assert.strictEqual(gameBowlKey(side, 2027, arena), "barn");
+		assert.deepEqual(homeLeftOf(side, { season: 2027, arena }), { homeLeft: true });
+		assert.strictEqual(
+			arenaNamed(arena, side, 2027)?.name,
+			"The Barn by Blue Cross and Blue Shield of Minnesota",
+		);
+	}
+	for (const other of [
+		{ ...arena, capacity: 8000 },
+		{ ...arena, own: { building: "knight" } },
+		{ ...arena, site: { city: "Chicago", seats: 19000 } },
+	]) {
+		assert.notStrictEqual(gameBowlKey(home, 2027, other), "barn");
+	}
+	assert.notStrictEqual(gameBowlKey({ ...home, region: "Other" }, 2027, arena), "barn");
+	assert.notStrictEqual(gameBowlKey({ ...home, sid: undefined }, 2027, arena), "barn");
 });

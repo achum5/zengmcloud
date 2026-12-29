@@ -3374,7 +3374,13 @@ export const arenaBowlKey = (
 	if (school) {
 		return (
 			(school.own ? ownBowlKey(school.own) : undefined) ??
-			(home?.abbrev === "MIN" && school.seats === 14625
+			(home?.abbrev === "MIN" &&
+			(school.seats === 14625 ||
+				// A league exhibition may have no season row for capacity.
+				// Require both identifiers when the seat count is missing.
+				(school.seats === undefined &&
+					!school.own &&
+					home.region === "Minnesota"))
 				? "barn"
 				: collegeBowlKey(school.seats, school.sid))
 		);
