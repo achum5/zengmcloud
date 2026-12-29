@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import type { ArenaLooks } from "../../../../common/types.ts";
-import { siteOf } from "./neutralSite.ts";
+import { gameVenueName, siteOf } from "./neutralSite.ts";
 
 // THE BUILDING'S NAME, low on the left over the game's opening shot of it (see
 // scene.ts arenaNamedAt), and the town it is in - what Team Info calls it, or, with
@@ -19,11 +19,13 @@ export type ArenaNamed = {
 
 export const arenaNamed = (
 	arena: ArenaLooks | undefined,
-	home: (Omit<ArenaNamed, "name" | "town"> & { region?: string }) | undefined,
+	home: (Omit<ArenaNamed, "name" | "town"> & { region?: string; tid?: number }) | undefined,
+	season?: number,
 ): ArenaNamed | undefined => {
 	const site = siteOf(arena);
-	const at = site ?? arena?.named;
-	const name = site ? site.arena : arena?.named?.name;
+	const named = gameVenueName(home, season, arena);
+	const at = site ?? named;
+	const name = site ? site.arena : named?.name;
 	const region = site?.city ?? home?.region;
 	if (!name && !region) {
 		return undefined;

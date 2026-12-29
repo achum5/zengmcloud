@@ -135,3 +135,27 @@ export const homeLeftOf = (
 	homeBenchLeft(gameBowlKey(home, boxScore?.season, boxScore?.arena))
 		? { homeLeft: true }
 		: {};
+
+// The opening card and live board use the same name. Keep the season
+// on the game: an older replay must not inherit a later naming agreement.
+export const gameVenueName = (
+	home: Parameters<typeof gameBowlKey>[0],
+	season: number | undefined,
+	arena: ArenaLooks | undefined,
+): ArenaLooks["named"] => {
+	if (arena?.site || arena?.named || arena?.own) {
+		return arena?.named;
+	}
+	if (
+		season === 2027 &&
+		home?.abbrev === "MIN" &&
+		gameBowlKey(home, season, arena) === "barn"
+	) {
+		return {
+			name: "The Barn by Blue Cross and Blue Shield of Minnesota",
+			city: "Minneapolis",
+			state: "MN",
+		};
+	}
+	return undefined;
+};

@@ -135,3 +135,19 @@ supplies maroon and gold for Minnesota home games, not measured chair
 reflectance. School Info and neutral games retain their own palettes.
 Neither the cropped action shot nor the earlier empty-building images
 verify 2026–27 floor signage or the platform edge beside the scorer.
+
+## 2026–27 name and deck sightlines
+
+The [June 12 university announcement](https://gophersports.com/news/2026/6/12/athletics-blue-cross-and-blue-shield-of-minnesota-and-the-university-of-minnesota-announce-collaboration-to-advance-health-statewide)
+and [Dec 16 home game](https://gophersports.com/news/2026/12/17/mens-basketball-crocker-johnson-scores-21-to-lead-gophers-to-win)
+establish the venue name. Use it for the 2027 season's opening card and
+the existing live board name slot in otherwise unnamed built-in home games.
+This follows the game's sign convention. Physical sponsor art and the exact
+message rotation on the real board have not been established.
+
+Run barn_views.py as described in its header. On version 3 all 13,032
+tread-to-head segments cleared the panels. The gallery underside intercepted
+37 rays to the center spot, 152 to the left rim center and 108 to the right.
+Counts overlap. These are geometric checks using nearRows.ts head height,
+not obstructed-ticket counts or a substitute for the browser camera.
+Compare back-row photographs before changing the provisional overhang.

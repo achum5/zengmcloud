@@ -98,6 +98,7 @@ import {
 import {
 	type NeutralHost,
 	gameBowlKey,
+	gameVenueName,
 	neutralHost,
 	siteOf,
 } from "./neutralSite.ts";
@@ -1129,7 +1130,9 @@ export const makeCourtLooks = ({
 		// The board over center court, its screens painted as they come up -
 		// again once the logos are in. (Or, a building with its own boards,
 		// those - see bowlData.ts COLLEGE_BOWLS.)
+		const venueName = gameVenueName(home, season, of.arena)?.name;
 		const boardKey = [
+			venueName,
 			gid,
 			crests,
 			ads,
@@ -1150,7 +1153,7 @@ export const makeCourtLooks = ({
 				name: home?.name,
 				region: home?.region,
 				colors: home?.colors,
-				...(of.arena?.named ? { arena: of.arena.named.name } : {}),
+				...(venueName ? { arena: venueName } : {}),
 			};
 			const a = {
 				abbrev: away?.abbrev,

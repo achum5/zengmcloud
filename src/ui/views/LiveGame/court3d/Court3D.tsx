@@ -1366,7 +1366,7 @@ const CourtHere = ({
 	const hypeNight: number | undefined = boxScore?.arena?.hype;
 	const buildingNight = gym
 		? undefined
-		: arenaNamed(boxScore?.arena, home)?.name;
+		: arenaNamed(boxScore?.arena, home, season)?.name;
 	useEffect(() => {
 		if (!soundOn) {
 			return;
@@ -1733,7 +1733,7 @@ const CourtHere = ({
 	// as the game plays, so nothing ever tells the copies to refresh.
 	// The starting lineups: the card for the man being called, and the way
 	// past them.
-	const arenaCard = arenaNamed(boxScore?.arena, home);
+	const arenaCard = arenaNamed(boxScore?.arena, home, season);
 	const introCard = useMemo(() => {
 		const pid = intro.pid;
 		if (pid === undefined) {
