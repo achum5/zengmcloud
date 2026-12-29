@@ -1,6 +1,6 @@
 import {
-	sourceDecoded,
-	loadSource,
+	type Fetched,
+	fetchSource,
 	type PicSource,
 	type PicCanvas,
 	makeCanvas,
@@ -13,6 +13,7 @@ import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
 import { type CardPic, sendPicture } from "../gpu/cardSize.ts";
 import { detailNow, detailTop } from "../detail.ts";
+import { KEEP_MS, unusedFor } from "../letGo.ts";
 import { buffer, compileSoon, rgb, type Prog } from "../gpu/gl.ts";
 import type { VenueFloor } from "../scene.ts";
 import {
@@ -320,8 +321,43 @@ export const lotsIn = (
 
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
-export type RoomData = { room: Room; light: PicSource };
+export type RoomData = { room: Room; lightUrl: string };
 const ROOM_V = 13;
+// ITS LIGHT, FROM ITS PICTURE: the page's own picture of it let go of once the
+// card has it (see letGo.ts), and fetched again for the next card - from the
+// browser's own store, as a rule. Every room that was looked at kept its own
+// for as long as the page was open till 2026-12-29: 8 MB each, 24 MB of a
+// phone's page in every game watched after three of them (Alex's iPhone, log
+// VEZ48XQV).
+const lights = new Map<
+	string,
+	{ img: Fetched; used: () => void; failed?: number }
+>();
+const letGoOfLight = (url: string) => {
+	lights.get(url)?.img.drop();
+	lights.delete(url);
+};
+// (Not fetched again for so long after it couldn't be - offline, say.)
+const RETRY_MS = 30_000;
+const lightFrom = (url: string) => {
+	let l = lights.get(url);
+	if (l?.img.failed) {
+		l.failed ??= performance.now();
+		if (performance.now() - l.failed > RETRY_MS) {
+			letGoOfLight(url);
+			l = undefined;
+		}
+	}
+	if (!l) {
+		l = {
+			img: fetchSource(url, { raw: true }),
+			used: unusedFor(KEEP_MS, () => letGoOfLight(url)),
+		};
+		lights.set(url, l);
+	}
+	l.used();
+	return l.img;
+};
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
 		throw new Error(`room: ${r.status}`);
@@ -336,30 +372,42 @@ const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 		new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip")),
 	).arrayBuffer();
 };
-const loading = new Map<string, Promise<RoomData | undefined>>();
+// (Kept here a while after it was last asked for, for the next picture of it;
+// whoever shows it holds it meanwhile.)
+const loading = new Map<
+	string,
+	{ room: Promise<RoomData | undefined>; used: () => void }
+>();
 export const loadRoom = (name: string): Promise<RoomData | undefined> => {
-	let p = loading.get(name);
-	if (!p) {
-		p = (async () => {
+	let l = loading.get(name);
+	if (!l) {
+		const letGo = () => {
+			loading.delete(name);
+		};
+		const lightUrl = `/img/team-day/${name}-light.webp?v=${ROOM_V}`;
+		const room = (async () => {
 			try {
-				const [buf, light] = await Promise.all([
+				const light = lightFrom(lightUrl);
+				const [buf] = await Promise.all([
 					fetch(`/img/team-day/${name}.bin?v=${ROOM_V}`).then(gunzipped),
-					loadSource(`/img/team-day/${name}-light.webp?v=${ROOM_V}`, {
-						raw: true,
-					}),
+					// (Its pixels made ready off the page's thread, before it is
+					// sent to the card.)
+					light.decoded(),
 				]);
-				// (Its pixels made ready off the page's thread, before it is
-				// sent to the card.)
-				await sourceDecoded(light);
-				return { room: parseRoom(buf), light };
+				if (light.failed) {
+					throw new Error("room: no light");
+				}
+				return { room: parseRoom(buf), lightUrl };
 			} catch {
-				loading.delete(name);
+				letGo();
 				return undefined;
 			}
 		})();
-		loading.set(name, p);
+		l = { room, used: unusedFor(KEEP_MS, letGo) };
+		loading.set(name, l);
 	}
-	return p;
+	l.used();
+	return l.room;
 };
 
 // WHAT A ROOM IS MADE OF, by its materials' names (its scene's - see
@@ -1198,12 +1246,12 @@ const midOf = (c: Cut): [number, number, number] => [
 
 const start = (
 	gl: WebGL2RenderingContext,
-	data: RoomData,
+	room: Room,
+	picture: PicSource,
 	style: RoomStyle,
 	prog: Prog,
 	plain: boolean,
 ): Card | undefined => {
-	const { room } = data;
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
 	const bufs: WebGLBuffer[] = [];
@@ -1238,7 +1286,7 @@ const start = (
 	const light = tex2d(gl);
 	gl.bindTexture(gl.TEXTURE_2D, light);
 	gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, data.light);
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, picture);
 	gl.pixelStorei(
 		gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
 		gl.BROWSER_DEFAULT_WEBGL,
@@ -1487,7 +1535,9 @@ export const paintRoomOn = (
 			making.set(gl, soon);
 		}
 		const prog = soon.made();
-		if (prog === undefined) {
+		// (Its light too: gone from the page if another card has had it since.)
+		const light = lightFrom(data.lightUrl).pic;
+		if (prog === undefined || !light) {
 			return false;
 		}
 		making.delete(gl);
@@ -1495,11 +1545,14 @@ export const paintRoomOn = (
 			stop(gl, c);
 		}
 		try {
-			c = prog ? (start(gl, data, style, prog, soon.plain) ?? null) : null;
+			c = prog
+				? (start(gl, data.room, light, style, prog, soon.plain) ?? null)
+				: null;
 		} catch {
 			c = null;
 		}
 		cards.set(gl, c);
+		letGoOfLight(data.lightUrl);
 	}
 	if (!c || c.lost) {
 		return false;

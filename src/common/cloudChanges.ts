@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2455,
+		date: "2026-12-29",
+		text: "The 3D scenes on other pages, like the one at the top of your roster, give the pictures they use back to your phone when you leave. Each kind of scene used to keep its own until the page was closed, which left less memory for 3D games.",
+	},
+	{
 		n: 2454,
 		date: "2026-12-29",
 		text: "In the playoffs, the buttons for today's and yesterday's games open the right day again. If your device still had a game from an earlier night down as live, today's games opened opening night, yesterday's opened today, and the date at the top was stuck on that earlier night.",
