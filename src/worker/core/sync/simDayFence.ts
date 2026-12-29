@@ -8,9 +8,9 @@
 // the league (slicePlayed); and once the room has them the games are marked
 // done for good (completeClaimedSimDayFence). A sim that ends any other way -
 // an error, a stop, a roster that isn't legal - hands back what it claimed and
-// wrote nothing of (releaseUnplayedSlices). Only a device that dies holding a
-// claim leaves it to its lease, and the app opened again on that same device
-// takes it back at once.
+// wrote nothing of (releaseUnplayedSlices). A device that dies holding a claim
+// is no longer heard of (runBeat.ts), and about a minute later its games are
+// anybody's; the app opened again on that same device takes them back at once.
 
 import { g } from "../../util/index.ts";
 import { getSyncEngine } from "./engineHolder.ts";
@@ -20,6 +20,8 @@ import type { SimDayAnswer, SimDayRequest } from "./simDayClaimPolicy.ts";
 import { advanceLeaseMs } from "./advanceLease.ts";
 import { syncRunId } from "./instanceOwner.ts";
 import { runIsGone } from "./runAlive.ts";
+import { keepRunBeat, startRunBeat, stopRunBeat } from "./runBeat.ts";
+import { HOLDER_QUIET_MS } from "./advanceClaimPolicy.ts";
 import type { ChangesetEntry, SyncTransport } from "./types.ts";
 import { isCollegeGid } from "../../../common/college.ts";
 
@@ -37,10 +39,15 @@ const simDayLeaseMs = () => advanceLeaseMs(SIM_DAY_LEASE_MS);
 // be long to be safe.
 const GAMES_LEASE_MS = 2 * 60_000;
 
-// A claim is renewed once this much of its lease is gone.
-const RENEW_AFTER = 1 / 3;
-// A first upload this far into its lease is asked about before it goes.
-const FRESH_FOR = 1 / 2;
+// A claim is renewed once this much of its lease is gone, or of the time this
+// device may go unheard of (each renewal is heard, as the page's beats are).
+const renewAfter = (leaseMs: number) => Math.min(leaseMs, HOLDER_QUIET_MS) / 3;
+// And a first upload this far into it is asked about before it goes.
+const freshFor = (leaseMs: number) => Math.min(leaseMs, HOLDER_QUIET_MS) / 2;
+
+// How long a claim just granted waits for its page to be told to beat (now and
+// then that takes a new sign-in token).
+const BEAT_START_MS = 2000;
 
 // See claimSimDayFence: a hung claim must fail, not freeze the sim.
 const CLAIM_TIMEOUT_MS = 10_000;
@@ -86,6 +93,18 @@ type OwnSlice = {
 };
 let own: OwnSlice[] = [];
 
+// A whole day played here is waiting to go up: nothing here holds it any more
+// (completeClaimedSimDayFence), but the page beats for it to the end of its
+// lease, or until it is up.
+let dayWaiting = false;
+
+// Nothing is held here any more: the page need not say this run is here.
+const stopBeatIfDone = () => {
+	if (own.length === 0 && !dayWaiting) {
+		stopRunBeat();
+	}
+};
+
 // Gids whose slices THIS session closed. Their results are this device's own:
 // the room cannot hold a different copy, because nobody can claim a gid after
 // it is completed.
@@ -106,6 +125,7 @@ export const lastSimDayRejection = () => lastRejection;
 
 const resetState = () => {
 	own = [];
+	dayWaiting = false;
 	ownCompleted.clear();
 	lastRejection = undefined;
 };
@@ -117,6 +137,11 @@ export const setupSimDayFence = (transport: SyncTransport) => {
 
 export const teardownSimDayFence = () => {
 	currentTransport = undefined;
+	// (A sim under way goes on while the connection is made again: its page
+	// goes on saying so, to the end of its lease.)
+	if (own.every(({ state }) => state === "queued")) {
+		stopRunBeat();
+	}
 	resetState();
 };
 
@@ -149,6 +174,10 @@ let serverFence: ServerFence | undefined;
 export const setServerFence = (fence: ServerFence | undefined) => {
 	serverFence = fence;
 };
+
+// Whose claims, for the log: the device as the log's other lines name it.
+const said = (holders: { holderId: string }[] | undefined) =>
+	holders?.map(({ holderId }) => holderId.slice(0, 6));
 
 const newClaimId = () =>
 	`${syncRunId()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -308,9 +337,15 @@ export const claimSimDayFence = async (
 		return false;
 	}
 	if (!answer.granted) {
-		const { reason, until } = answer;
+		const { reason, until, heldBy } = answer;
 		lastRejection = { reason, until };
-		syncDebugLog("simDayFence:rejected", { day, gids, reason, until });
+		syncDebugLog("simDayFence:rejected", {
+			day,
+			gids,
+			reason,
+			until,
+			heldBy: said(heldBy),
+		});
 		// The natural cause of a rejection is that this device is behind the
 		// room's real history; pull it in rather than leaving stale state up.
 		void engine.catchUp().catch(() => undefined);
@@ -330,6 +365,20 @@ export const claimSimDayFence = async (
 	for (const gid of gids) {
 		ownCompleted.delete(gid);
 	}
+	if (answer.quiet) {
+		syncDebugLog("simDayFence:took-over", {
+			day,
+			gids,
+			from: said(answer.quiet),
+		});
+	}
+	// (The sim may hold the worker from its first step to its last.)
+	await Promise.race([
+		startRunBeat(transport, slice.leaseMs),
+		new Promise((resolve) => {
+			setTimeout(resolve, BEAT_START_MS);
+		}),
+	]);
 	return true;
 };
 
@@ -364,10 +413,12 @@ export const releaseUnplayedSlices = (owner: object) => {
 			void Promise.resolve(slice.renewing).then(() => release(slice));
 		}
 	}
+	stopBeatIfDone();
 };
 
 // While a claim is still needed - its sim running, or its result waiting to go
-// up - it doesn't run out. Called every half minute (connect.ts).
+// up - it doesn't run out, and this device is heard of. Called every half minute
+// (connect.ts).
 export const renewSimDaySlices = () => {
 	const transport = currentTransport;
 	if (!transport?.claimSimDay) {
@@ -375,9 +426,12 @@ export const renewSimDaySlices = () => {
 	}
 	const now = Date.now();
 	for (const slice of own) {
-		if (now - slice.claimedAt >= slice.leaseMs * RENEW_AFTER) {
+		if (now - slice.claimedAt >= renewAfter(slice.leaseMs)) {
 			void renew(slice, transport);
 		}
+	}
+	if (own.length > 0) {
+		keepRunBeat(transport, Math.max(...own.map(({ leaseMs }) => leaseMs)));
 	}
 };
 
@@ -402,6 +456,7 @@ const complete = (slices: OwnSlice[], how: string) => {
 			})
 			.catch(() => undefined);
 	}
+	stopBeatIfDone();
 };
 
 // Close what this sim claimed and played: nobody may ever sim those games
@@ -444,6 +499,8 @@ export const completeClaimedSimDayFence = ({
 				day: slice.day,
 				gids: slice.gids,
 			});
+		} else {
+			dayWaiting = true;
 		}
 	}
 	own = own.filter((slice) => slice.single || !played.includes(slice));
@@ -453,9 +510,12 @@ export const completeClaimedSimDayFence = ({
 // games included. Idempotent; a completion for a day the fence has moved past
 // is a no-op server-side.
 export const completeDeferredSimDayFence = () => {
+	dayWaiting = false;
 	const queued = own.filter(({ state }) => state === "queued");
 	if (queued.length > 0) {
 		complete(queued, "deferred-upload-landed");
+	} else {
+		stopBeatIfDone();
 	}
 };
 
@@ -516,6 +576,7 @@ export const giveBackSimDaySlices = ({
 	for (const slice of over) {
 		void Promise.resolve(slice.renewing).then(() => release(slice));
 	}
+	stopBeatIfDone();
 };
 
 export type QueuedResultVerdict = "publish" | "wait";
@@ -572,7 +633,7 @@ export const revalidateQueuedSingleGame = async (
 				mine.some(
 					(slice) =>
 						slice.gids.includes(gid) &&
-						now - slice.claimedAt < slice.leaseMs * FRESH_FOR,
+						now - slice.claimedAt < freshFor(slice.leaseMs),
 				),
 		)
 	) {
@@ -610,6 +671,7 @@ export const revalidateQueuedSingleGame = async (
 		);
 		if (left.length > 0) {
 			own.push({ ...slice, gids: left });
+			keepRunBeat(transport, slice.leaseMs);
 		}
 		return "publish";
 	}
@@ -618,5 +680,6 @@ export const revalidateQueuedSingleGame = async (
 	}
 	// day-already-run or games-already-simmed.
 	own = own.filter((other) => !mine.includes(other));
+	stopBeatIfDone();
 	return "publish";
 };

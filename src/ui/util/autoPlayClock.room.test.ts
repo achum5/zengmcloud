@@ -50,6 +50,8 @@ class Room {
 	// A game on its way from another device (its live game not landed yet).
 	onItsWay: number | undefined;
 	broken = false;
+	// What the worker says to "may this device sim now?".
+	safety: () => unknown = () => ({ safe: true });
 	// How fast the games of each tip go in 3D.
 	speeds: number[] = [];
 	// The games being played live: till when, and by whom, if by hand.
@@ -215,7 +217,7 @@ const connect = async (
 			return room.onItsWay === param;
 		}
 		if (type === "main" && call === "getAutoSimSafety") {
-			return { safe: true };
+			return room.safety();
 		}
 		if (type === "main" && call === "publishAutoPlayState") {
 			await latency(100);
@@ -646,6 +648,39 @@ describe("the real clock in a cloud league", () => {
 		await until(NOON + 10 * MIN);
 		assert.lengthOf(room.simmed, 3);
 	});
+
+	// A shared league answers that with a thrown "not done" when its line is
+	// bad for a moment. That was the end of it: no timer was set again, and the
+	// computer in charge sat there till its page was loaded anew.
+	test.each([
+		["turned away", () => ({ safe: false, reason: "No connection" })],
+		[
+			"an error",
+			() => {
+				throw new Error("No connection");
+			},
+		],
+	])(
+		"a bad moment on the line (%s) holds it up only for as long",
+		async (_, safety) => {
+			for (const realClock of [true, false]) {
+				vi.setSystemTime(NOON + 500);
+				const room = new Room([NIGHT(1), NIGHT(11), NIGHT(21)]);
+				const alex = await connect(room, "Alex", { inCharge: true });
+				everyTwenty(alex);
+				alex.scheduler.setRealClock(realClock);
+				alex.scheduler.start();
+				await until(NOON + 19 * MIN);
+				room.safety = safety;
+				await until(NOON + 21 * MIN);
+				assert.lengthOf(room.ended, 0);
+				room.safety = () => ({ safe: true });
+				await until(NOON + 62 * MIN);
+				assert.isAtLeast(room.ended.length, 2);
+				alex.scheduler.stop();
+			}
+		},
+	);
 
 	test("a stop: nothing till everyone's ready, then the day on now", async () => {
 		const room = new Room([NIGHT(1), NIGHT(11)]);

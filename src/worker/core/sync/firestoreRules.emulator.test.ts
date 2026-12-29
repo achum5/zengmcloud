@@ -3,6 +3,7 @@ import { afterAll, assert, beforeAll, describe, test } from "vitest";
 import { request } from "node:http";
 import type { FirebaseApp } from "firebase/app";
 import type { Firestore } from "firebase/firestore";
+import { runBeatRequest } from "../../../common/runBeat.ts";
 
 // THE SECURITY RULES AGAINST WHAT THE GAME REALLY DOES.
 //
@@ -395,6 +396,53 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 				[[3]],
 				"and the game still being simmed stays its own",
 			);
+
+			// Its holder is there while its page beats (common/runBeat.ts), and once
+			// nothing was heard of it for a while the game is anybody's.
+			const beats = doc(a.db, "leagues", code, "control", "runBeats");
+			const heardAt = async (run: string) =>
+				(await getDocFromServer(beats)).data()?.beats[run].at.toMillis();
+			const claimedAt = await heardAt("runA");
+			const beat = async (of: typeof tA, run: string) => {
+				const target = await of.runBeatTarget(60_000);
+				const { url, init } = runBeatRequest({
+					...target!,
+					run,
+					until: Infinity,
+				});
+				return (await fetch(url, init)).status;
+			};
+			assert.strictEqual(await beat(tA, "runA"), 200);
+			assert.isAbove(await heardAt("runA"), claimedAt);
+			assert.isNumber(await heardAt("runB"), "the other's line is left alone");
+			const heldA = await tB.claimSimDay(slice([3], "runB"));
+			assert.deepInclude(heldA, { granted: false, reason: "lease-held" });
+			await m.fs.setDoc(
+				beats,
+				{
+					holderId: a.uid,
+					beats: { runA: { at: m.fs.Timestamp.fromMillis(claimedAt - 1e5) } },
+				},
+				{ merge: true },
+			);
+			// (Never from before its claim, though.)
+			assert.deepInclude(await tB.claimSimDay(slice([3], "runB")), {
+				granted: false,
+				reason: "lease-held",
+			});
+			const simDay = doc(a.db, "leagues", code, "control", "simDay");
+			await m.fs.setDoc(simDay, {
+				...fence,
+				holderId: a.uid,
+				slices: fence!.slices.map((s: { at: number }) => ({
+					...s,
+					at: s.at - 80_000,
+				})),
+			});
+			assert.deepEqual(await tB.claimSimDay(slice([3], "runB")), {
+				granted: true,
+				quiet: [{ holderId: a.uid, holderRun: "runA" }],
+			});
 
 			// Live chat, watchers, the FA board, trivia, the lottery reveal.
 			const chat: number[] = [];

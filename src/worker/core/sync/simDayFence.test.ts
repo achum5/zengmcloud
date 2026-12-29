@@ -2,6 +2,7 @@ import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 import { resetG } from "../../../test/helpers.ts";
 import { SimDayRoom } from "../../../test/simDayRoom.ts";
 import { g } from "../../util/index.ts";
+import * as toUI from "../../util/toUI.ts";
 import { setSyncEngine } from "./engineHolder.ts";
 import { syncRunId } from "./instanceOwner.ts";
 import { holdRunLock } from "./runAlive.ts";
@@ -39,21 +40,23 @@ const settled = async () => {
 	}
 };
 
-const other = (
+type Ask = Parameters<SimDayRoom["claim"]>[1];
+const asked = (
 	who: string,
 	day: number,
 	gids: number[],
-	more: Partial<Parameters<SimDayRoom["claim"]>[1]> = {},
-) =>
-	room.claim(who, {
-		id: `${who}-${day}-${gids.join()}-${Date.now()}`,
-		stageKey: stage,
-		day,
-		gids,
-		leaseMs: 2 * MIN,
-		run: `${who}-run`,
-		...more,
-	});
+	more: Partial<Ask> = {},
+): Ask => ({
+	id: `${who}-${day}-${gids.join()}-${Date.now()}`,
+	stageKey: stage,
+	day,
+	gids,
+	leaseMs: 2 * MIN,
+	run: `${who}-run`,
+	...more,
+});
+const other = (...ask: Parameters<typeof asked>) =>
+	room.claim(ask[0], asked(...ask));
 
 // Another device that claimed and simmed games, and the room has them.
 const otherPlays = async (who: string, day: number, gids: number[]) => {
@@ -259,8 +262,9 @@ describe("the app closed in the middle of a sim", () => {
 		assert.deepEqual(lastSimDayRejection(), { reason: "waiting-here" });
 	});
 
-	test("another device waits for the game's own lease, and no longer", async () => {
-		assert.isTrue(other("ben", 12, [77]).granted);
+	test("another device waits for the game's own lease, and no longer (an older build's)", async () => {
+		const ask = { ...asked("ben", 12, [77]) };
+		assert.isTrue(room.claim("ben", ask, { heardOf: false }).granted);
 		vi.advanceTimersByTime(MIN);
 		// The device in charge plays the rest of the night meanwhile.
 		assert.isTrue(other("simmer", 12, [80, 81], { leaseMs: 10 * MIN }).granted);
@@ -271,6 +275,165 @@ describe("the app closed in the middle of a sim", () => {
 		});
 		vi.advanceTimersByTime(MIN);
 		assert.isTrue(await claimGame(77, sim()));
+	});
+});
+
+// THE FIELD FAILURE (2026-12-29, 10:13 PM, HOU at NOP): the night's last game,
+// tapped on a phone that was gone a moment later. Whoever plays the last one ends
+// the day with it, front offices and all, so its claim was good for ten minutes,
+// and for ten minutes nobody could sim it.
+describe("a claim lasts while its device is there", () => {
+	const TEN = { leaseMs: 10 * MIN };
+
+	test("REGRESSION: a phone gone right after its claim keeps the night's last game a minute, not ten", async () => {
+		assert.isTrue(other("ben", 172, [37765], TEN).granted);
+		await vi.advanceTimersByTimeAsync(30_000);
+		assert.isFalse(await claimGame(37765, sim(), 172));
+		assert.deepEqual(lastSimDayRejection(), {
+			reason: "lease-held",
+			until: START + 75_000,
+		});
+		// (Tapped again when Alex did.)
+		await vi.advanceTimersByTimeAsync(85_000);
+		assert.isTrue(await claimGame(37765, sim(), 172));
+		assert.deepEqual(
+			room.doc!.slices!.map(({ holderId, gids }) => [holderId, gids]),
+			[["me", [37765]]],
+		);
+	});
+
+	test("a page that goes on beating keeps it, however long its sim takes", async () => {
+		assert.isTrue(other("ben", 172, [37765], TEN).granted);
+		for (let at = 0; at < 9 * MIN; at += MIN) {
+			await vi.advanceTimersByTimeAsync(MIN);
+			assert.isFalse(await claimGame(37765, sim(), 172), `${at}`);
+			// (A desktop tab nobody looks at runs its timers once a minute.)
+			room.beat("ben-run");
+		}
+		await vi.advanceTimersByTimeAsync(MIN);
+		assert.isTrue(await claimGame(37765, sim(), 172), "to its lease's end");
+	});
+
+	test("an older build, never heard of, keeps its whole lease", async () => {
+		room.claim("ben", asked("ben", 172, [37765], TEN), { heardOf: false });
+		await vi.advanceTimersByTimeAsync(9 * MIN);
+		assert.isFalse(await claimGame(37765, sim(), 172));
+		await vi.advanceTimersByTimeAsync(MIN);
+		assert.isTrue(await claimGame(37765, sim(), 172));
+	});
+
+	// Its other claim's last beat was long ago; this one is new.
+	test("a new claim is never taken for a quiet one", async () => {
+		assert.isTrue(other("ben", 172, [1]).granted);
+		await vi.advanceTimersByTimeAsync(5 * MIN);
+		assert.isTrue(other("ben", 172, [2], TEN).granted);
+		assert.isFalse(await claimGame(2, sim(), 172));
+	});
+
+	// Back after somebody else took it over: it doesn't go up on top of theirs.
+	test("a device that comes back asks before its result goes up", async () => {
+		await playGame(37765, sim(), 172);
+		vi.advanceTimersByTime(2 * MIN);
+		assert.isTrue(other("alex", 172, [37765], TEN).granted);
+		assert.strictEqual(
+			await revalidateQueuedSingleGame(
+				gameEntry("playMenu.simGame", [{ gid: 37765, day: 172 }]),
+			),
+			"wait",
+		);
+	});
+
+	describe("this device's page", () => {
+		let said: ("start" | "stop")[];
+		let target: any;
+		beforeEach(() => {
+			said = [];
+			me.transport.runBeatTarget = async () => ({
+				projectId: "p",
+				path: ["leagues", "room", "control", "runBeats"],
+				token: "t",
+				uid: "me",
+			});
+			vi.spyOn(toUI, "toUIWithoutWaiting").mockImplementation(((
+				name: string,
+				[message]: any[],
+			) => {
+				if (name === "runBeat") {
+					said.push("start" in message ? "start" : "stop");
+					target = message.start ?? target;
+				}
+			}) as any);
+		});
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		test("beats from the claim to the result being in the room", async () => {
+			const owner = sim();
+			await playGame(77, owner);
+			assert.deepEqual(said, ["start"]);
+			assert.strictEqual(target.run, syncRunId());
+			assert.strictEqual(target.until, START + 2 * MIN);
+			completeClaimedSimDayFence({ synced: false, owner });
+			releaseUnplayedSlices(owner);
+			assert.deepEqual(said, ["start"], "still waiting to go up");
+			completeDeferredSimDayFence();
+			assert.deepEqual(said, ["start", "stop"]);
+		});
+
+		test("...on past the lease it began with, while it is needed", async () => {
+			await playGame(77, sim());
+			for (let i = 0; i < 6; i++) {
+				await vi.advanceTimersByTimeAsync(MIN / 2);
+				renewSimDaySlices();
+			}
+			await settled();
+			assert.isAbove(target.until, Date.now() + MIN);
+			assert.notInclude(said, "stop");
+		});
+
+		test("not for a claim refused; and it stops when its sim comes to nothing", async () => {
+			assert.isTrue(other("dom", 12, [78]).granted);
+			assert.isFalse(await claimGame(78, sim()));
+			assert.deepEqual(said, []);
+			const failing = sim();
+			assert.isTrue(await claimGame(77, failing));
+			assert.strictEqual(said.at(-1), "start");
+			releaseUnplayedSlices(failing);
+			assert.strictEqual(said.at(-1), "stop");
+		});
+
+		// "Sim game" on two games, one right after the other.
+		test("a game's upload landing while the next is claimed leaves it beating", async () => {
+			const [first, second] = [sim(), sim()];
+			await playGame(77, first);
+			const { claimSimDay } = me.transport;
+			me.transport.claimSimDay = async (ask) => {
+				completeClaimedSimDayFence({ synced: true, owner: first });
+				return claimSimDay!(ask);
+			};
+			assert.isTrue(await claimGame(78, second));
+			assert.deepEqual(said, ["start", "stop", "start"]);
+		});
+
+		test("a whole day waiting to go up is still beaten for", async () => {
+			const owner = sim();
+			assert.isTrue(await claimSimDayFence(12, [77, 78], { owner }));
+			sliceBeingWritten(owner);
+			slicePlayed(owner);
+			completeClaimedSimDayFence({ synced: false, owner });
+			releaseUnplayedSlices(owner);
+			assert.deepEqual(said, ["start"]);
+			completeDeferredSimDayFence();
+			assert.deepEqual(said, ["start", "stop"]);
+		});
+
+		test("a token that never comes doesn't keep the sim", async () => {
+			me.transport.runBeatTarget = () => new Promise(() => {});
+			const claiming = claimGame(77, sim());
+			await vi.advanceTimersByTimeAsync(2000);
+			assert.isTrue(await claiming);
+		});
 	});
 });
 
