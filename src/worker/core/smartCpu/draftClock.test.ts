@@ -108,7 +108,8 @@ test(
 		}
 		// A reach: the board's sixth man taken first moves the read of the
 		// next five picks.
-		const [first] = await orderNow();
+		const [first, second] = await orderNow();
+		const secondWas = view.pickFloorNow(second!);
 		const taken = outlook.classBoard!.prospects[5]!;
 		await draft.selectPlayer(first!, taken.pid);
 		await afterPick();
@@ -117,5 +118,10 @@ test(
 			taken.pid,
 		);
 		assert.deepStrictEqual(await staleness(view), []);
+		// The first pick left is now good for the best prospect left, who is
+		// the same as before: worth more than as the second pick.
+		const after = viewFor(await currentOutlook());
+		await after.prime();
+		assert.isAbove(after.pickFloorNow(second!), secondWas);
 	},
 );

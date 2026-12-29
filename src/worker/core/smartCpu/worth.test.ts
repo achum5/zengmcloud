@@ -9,7 +9,11 @@ import {
 	createArenaLeague,
 } from "../../../test/arena/runLeague.ts";
 import { contractOf } from "../realisticFrontOffice/contractOf.ts";
-import { buildOutlook } from "../realisticFrontOffice/outlook.ts";
+import {
+	buildOutlook,
+	franchiseValue,
+	teamStrengths,
+} from "../realisticFrontOffice/outlook.ts";
 import isUntradable from "../trade/isUntradable.ts";
 import { SmartView } from "./worth.ts";
 
@@ -349,6 +353,45 @@ test(
 		}
 		assert.deepStrictEqual(yes, []);
 		assert.isAtLeast(cases.twoForOne!.length, 15);
+	},
+);
+
+// Whom a team lets go when contracts run out is its own decision (settle). Left
+// a worse one than it could make, trading him for his like - decided on afresh
+// - looked like a gain.
+test(
+	"no team is better off letting somebody else go than it plans to",
+	{ timeout: 600_000 },
+	async () => {
+		const yes: string[] = [];
+		let n = 0;
+		for (const tid of tids) {
+			const h = await view.holdingsOf(tid);
+			const own = view.value(tid, h);
+			const { decisions } = view.letGoNow(tid)!;
+			for (const [key, was] of decisions) {
+				const path = teamStrengths(
+					view.outlook,
+					tid,
+					h.players,
+					h.picks,
+					undefined,
+					undefined,
+					{
+						decisions: new Map(decisions).set(key, { ...was, gone: !was.gone }),
+						record: false,
+						addFresh: true,
+					},
+				);
+				const gain = franchiseValue(view.outlook, path, tid) - own;
+				n += 1;
+				if (gain > 0.001) {
+					yes.push(`tid ${tid} ${key} ${was.gone ? "gone" : "kept"}: ${gain}`);
+				}
+			}
+		}
+		assert.deepStrictEqual(yes, []);
+		assert.isAtLeast(n, 100);
 	},
 );
 

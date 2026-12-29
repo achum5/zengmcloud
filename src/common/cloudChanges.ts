@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2460,
+		date: "2026-12-29",
+		text: "Orlando's court from 2021-22 on no longer has brown lines drawn round every square: its parquet is real-looking wood now, like the Magic's own floor. The parquet floors the game draws itself lose the dark lines between their squares too.",
+	},
+	{
+		n: 2459,
+		date: "2026-12-29",
+		text: "With Smart CPU on, simming the draft takes about half as long.",
+	},
+	{
+		n: 2458,
+		date: "2026-12-29",
+		text: "The page of a trade now has each computer team telling the media why it made the deal. It's the real reason, saved the moment the trade is made, so trades from before this update don't have one.",
+	},
+	{
+		n: 2457,
+		date: "2026-12-29",
+		text: "Computer teams trade more, each for its own good. A team with no real shot at the title now sells its best players while they're still worth a lot, for a pile of first-round picks or young talent, and contenders bid against each other for them. They no longer hold out for prices nobody would pay, or give up a star for role players.",
+	},
+	{
 		n: 2456,
 		date: "2026-12-29",
 		text: "3D players keep their body weight when they have the ball. Pulling up off the dribble, catching on the move and passing on the run, they now lean back against their stop and into where they push off, like they already did without the ball, instead of standing up straight the moment the ball was in their hands. Left-handed shooters no longer flip to the other side for a split second as they go into a shot.",

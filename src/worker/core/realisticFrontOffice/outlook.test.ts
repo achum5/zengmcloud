@@ -3,6 +3,7 @@ import { resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import {
+	addedFor,
 	colaPaths,
 	losingShifts,
 	outlookSettings,
@@ -11,6 +12,12 @@ import {
 	retireChance,
 	tieredPaths,
 } from "./outlook.ts";
+import {
+	expectedRosterPoints,
+	getReplacement,
+	playerLine,
+	typicalRatings,
+} from "./strength.ts";
 import { getTieredChances } from "../../../common/tieredLottery.ts";
 
 beforeAll(() => {
@@ -248,4 +255,25 @@ test("tiered: a team's bonus grows each dry season, and one likely to reach the 
 	assert.isBelow(at(2, 2027), at(1, 2027));
 	// The worst team wins top 7 picks often, so its edge shrinks.
 	assert.isBelow(at(0, 2028), at(0, 2026));
+});
+
+test("a team that will have added role players by then counts a star for more against two of them", () => {
+	const man = (overall: number) => ({
+		...playerLine(typicalRatings(overall)),
+		valueNoPot: overall,
+		availability: 1,
+	});
+	const holds = [58, 54, 50, 48].map(man);
+	const ladder = [70, 65, 61, 58, 55, 53, 51, 49, 47, 46];
+	const points = (more: readonly ReturnType<typeof man>[] = []) =>
+		expectedRosterPoints([...holds, ...more]);
+	const added = addedFor(ladder, 6, points);
+	assert.closeTo(points(added) - points(), 6, 0.5);
+	assert.isAbove(added[0]!.valueNoPot, added[9]!.valueNoPot);
+	assert.isAbove(added[0]!.valueNoPot, getReplacement().valueNoPot);
+	// What two role players do for it, as a share of what the star does.
+	const share = (with_: readonly ReturnType<typeof man>[]) =>
+		(points([...with_, man(60), man(55)]) - points(with_)) /
+		(points([...with_, man(77)]) - points(with_));
+	assert.isBelow(share(added), share([]) * 0.8);
 });

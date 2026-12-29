@@ -17,6 +17,28 @@ import { isSchoolTid } from "./college.ts";
 import { schoolRecord } from "./collegeTypes.ts";
 import type { LeagueUrlParts } from "../ui/router/types.ts";
 
+// One team's place in getPopRanks, without ranking them all: each player's
+// mood asks for it, and a league with colleges has nearly 400 teams.
+const getPopRank = (
+	teams: { disabled?: boolean; pop?: number; tid: number }[],
+	team: { disabled?: boolean; pop?: number },
+) => {
+	let above = 0;
+	let level = 0;
+	let active = 0;
+	for (const t of teams) {
+		if (!t.disabled) {
+			active += 1;
+			if (t.pop === team.pop) {
+				level += 1;
+			} else if (t.pop! > team.pop!) {
+				above += 1;
+			}
+		}
+	}
+	return level === 0 ? active + 1 : above + (level + 1) / 2;
+};
+
 const getPopRanks = (
 	teamSeasons: {
 		// If these are teamSeason objects, disabled teams won't even have one. If these are some other kind of team object, disabled teams might be there.
@@ -1622,6 +1644,7 @@ const playoffRoundName = (
 
 export const helpers = {
 	addPopRank,
+	getPopRank,
 	getPopRanks,
 	gameScore,
 	gameScoreBaseball,

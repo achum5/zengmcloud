@@ -11,9 +11,9 @@ import { hashSavedTrade } from "../../../common/hashSavedTrade.ts";
 import { draftTradesOn } from "../sync/draftNight.ts";
 import { getTradeBlockedReason } from "../../../common/transactionPhases.ts";
 import { ValueChangeCalculator } from "../team/ValueChangeCalculator.ts";
-import type { TradeTeams } from "../../../common/types.ts";
+import type { TradeReasons, TradeTeams } from "../../../common/types.ts";
 import { smartVanillaOn } from "../realisticFrontOffice/isOn.ts";
-import { smartGuardOffer } from "../smartCpu/humanTrades.ts";
+import { smartGuardOffer, whyTookOffer } from "../smartCpu/humanTrades.ts";
 import { env } from "../../util/env.ts";
 import { offerOrAccept } from "./offers.ts";
 
@@ -22,9 +22,16 @@ const accept = async (
 	tids: [number, number],
 	// Made by two GMs, on their league's server: not one's to take back.
 	byBoth = false,
+	// Why the CPU team took it, for the Trade Summary.
+	reasons?: TradeReasons,
 ) => {
 	const hash = hashSavedTrade(teams);
-	const undo = await processTrade(teams, hash);
+	const undo = await processTrade(
+		teams,
+		hash,
+		undefined,
+		reasons && [undefined, reasons],
+	);
 
 	await idb.cache.savedTrades.delete(hash);
 
@@ -140,25 +147,28 @@ const propose = async (
 	// The smart CPU on vanilla's rules: what vanilla takes, the team may still
 	// turn down - against its direction, or a rival contender's gain
 	// (smartCpu/humanTrades.ts).
+	let reasons: TradeReasons | undefined;
 	if (
 		dv > 0 &&
 		!forceTrade &&
 		smartVanillaOn() &&
 		!g.get("userTids").includes(teams[1].tid)
 	) {
-		const guard = await smartGuardOffer(
+		const offer = [
 			teams[1].tid,
 			teams[0].tid,
 			{ pids: teams[1].pids, dpids: teams[1].dpids },
 			{ pids: teams[0].pids, dpids: teams[0].dpids },
-		);
+		] as const;
+		const guard = await smartGuardOffer(...offer);
 		if (!guard.ok) {
 			return { accepted: false as const, message: guard.message };
 		}
+		reasons = await whyTookOffer(...offer);
 	}
 
 	if (dv > 0 || forceTrade) {
-		return accept(teams, tids);
+		return accept(teams, tids, false, reasons);
 	}
 
 	// Return a different rejection message based on how close we are to a deal. When dv < 0, the closer to 0, the better the trade for the AI.

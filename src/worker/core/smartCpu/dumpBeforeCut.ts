@@ -9,6 +9,7 @@ import { timed } from "./clock.ts";
 import { clearRoomSettings, takerGains } from "./clearRoom.ts";
 import { marketSettings, standing, teamsOf } from "./market.ts";
 import { smartTradable } from "./tradeRules.ts";
+import { tradeReasons } from "./tradeReasons.ts";
 import type { Holdings, SmartView } from "./worth.ts";
 
 // A TRADE BEFORE A CUT (owner, 2026-11-27: "Try a trade. If they have to
@@ -126,11 +127,18 @@ export const dumpNow = async (view: SmartView, tid: number, plan: DumpPlan) => {
 	if ((await summary(teams)).warning) {
 		return false;
 	}
-	await processTrade(teams, undefined, {
-		initiatorTid: tid,
-		tiers: [standing(view, tid), standing(view, plan.partner)],
-		dv: Math.round(Math.min(plan.gain, plan.partnerGain) * 10_000) / 10_000,
-		motivation: "making a roster place",
-	});
+	await processTrade(
+		teams,
+		undefined,
+		{
+			initiatorTid: tid,
+			tiers: [standing(view, tid), standing(view, plan.partner)],
+			dv: Math.round(Math.min(plan.gain, plan.partnerGain) * 10_000) / 10_000,
+			motivation: "making a roster place",
+		},
+		await tradeReasons(view, tid, plan.partner, plan.give, none, {
+			whyA: "place",
+		}),
+	);
 	return true;
 };

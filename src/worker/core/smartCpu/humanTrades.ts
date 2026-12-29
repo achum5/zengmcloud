@@ -14,6 +14,7 @@ import type { TradeValuer } from "../trade/makeItWork.ts";
 import { timed } from "./clock.ts";
 import { primedView, viewFor } from "./signing.ts";
 import type { SearchStep } from "../../util/searchProgress.ts";
+import { tradeReasons } from "./tradeReasons.ts";
 import type { Assets, Holdings } from "./worth.ts";
 
 // A HUMAN'S OFFER, BY THE GM'S WORTH (docs/smart-cpu.md, layer 2). A CPU
@@ -169,6 +170,28 @@ const guardNow = async (
 	await view.prime();
 	return guardWith(view, outlook, cpuTid, humanTid, out, inn);
 };
+
+// Why a CPU team took a person's offer, for its Trade Summary - read before
+// the trade is made. None where its own read had it behind (an easy trade
+// difficulty's discount): it has no reason of its own to give.
+export const whyTookOffer = (
+	cpuTid: number,
+	humanTid: number,
+	// What the CPU team gives and gets.
+	out: Assets,
+	inn: Assets,
+) =>
+	timed("human offers", async () => {
+		const view = await primedView();
+		const o = await view.assetsOf(out);
+		const i = await view.assetsOf(inn);
+		if (!((await view.dealWorth(cpuTid, humanTid, o, i)) >= 0)) {
+			return undefined;
+		}
+		return (
+			await tradeReasons(view, cpuTid, humanTid, o, i, { only: cpuTid })
+		)[0];
+	});
 
 // The same on a view and outlook of the caller's (the DBA replay's).
 export const guardWith = async (
