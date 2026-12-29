@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2461,
+		date: "2026-12-29",
+		text: "3D players learned to run with their weight. Off the ball they now lean into a sprint, push off a planted foot on the first step, sit back to stop, and slide and turn with their feet under them, learned from real men's movement and NBA film. Their feet stay where they plant them, and a man needs a moment to get up to speed or to stop, about as often as NBA players change pace hard.",
+	},
+	{
 		n: 2460,
 		date: "2026-12-29",
 		text: "Orlando's court from 2021-22 on no longer has brown lines drawn round every square: its parquet is real-looking wood now, like the Magic's own floor. The parquet floors the game draws itself lose the dark lines between their squares too.",
