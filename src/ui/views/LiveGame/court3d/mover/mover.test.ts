@@ -2,15 +2,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { assert, describe, test } from "vitest";
 import {
+	dribblesWith,
+	evalBall,
 	evalPlayer,
 	holdOf,
 	inOnePicture,
 	poseOf,
 	selvesAhead,
 	shownAt,
+	toBody,
 } from "../evaluate.ts";
 import type { Staged } from "../parts.ts";
-import { bodyOf } from "../poses.ts";
+import { bodyOf, skeleton } from "../poses.ts";
 import { compile } from "../testGame.ts";
 import { feetHeld, N3, pivotHeld } from "./body.ts";
 import { setNet } from "./men.ts";
@@ -452,49 +455,72 @@ describe("a man moving by himself", () => {
 		assert.strictEqual(x(X, 29, 11), x(own, 29, 11));
 	});
 
-	test("the man with the ball too, taught to be: his hands on it as the game has them", () => {
+	test("the man with the ball too, taught to be, at a run as well: his own hand on it, but behind his back", () => {
 		const { tl } = compile("mover", 24);
 		const pids = [...tl.tracks.keys()];
 		const from = inPlay(tl, pids);
-		setNet(stood({ handles: true }));
+		setNet(stood({ handles: true, passes: true }));
+		const body = bodyOf(78);
 		let held = 0;
 		let dribbled = 0;
 		let ran = 0;
-		// (Quick on his dribble all of this long either side: well into a run.)
-		const running = (pid: number, t: number) =>
-			[-400, -200, 0, 200].every((d) => {
-				const a = evalPlayer(tl, pid, t + d);
-				const b = evalPlayer(tl, pid, t + d + 200);
-				return (
-					a.dribble !== undefined && Math.hypot(b.x - a.x, b.y - a.y) > 9 * 0.2
-				);
-			});
-		for (let i = 0; i < 960; i++) {
-			const t = from + i * 50;
-			const on = pids.filter((pid) => shownAt(tl, pid, t));
-			for (const bit of selvesAhead(tl, on, t, i === 0)) {
-				bit();
-			}
-			inOnePicture(() => {
-				for (const pid of on) {
-					const st = evalPlayer(tl, pid, t);
-					// (On the run with it he is the game's own man: his steps even.)
-					if (st.dribble !== undefined && running(pid, t)) {
-						ran += 1;
-						assert.isUndefined(st.moved);
-					}
-					if (st.moved?.hands) {
-						held += st.holding ? 1 : 0;
-						dribbled += st.dribble === undefined ? 0 : 1;
-						assert(st.moved.j.every(Number.isFinite));
-					}
+		let had = 0;
+		try {
+			for (let i = 0; i < 960; i++) {
+				const t = from + i * 50;
+				const on = pids.filter((pid) => shownAt(tl, pid, t));
+				for (const bit of selvesAhead(tl, on, t, i === 0)) {
+					bit();
 				}
-			});
+				inOnePicture(() => {
+					for (const pid of on) {
+						const st = evalPlayer(tl, pid, t);
+						if (!st.moved || st.moved.w < 1) {
+							continue;
+						}
+						assert(st.moved.j.every(Number.isFinite));
+						held += st.holding ? 1 : 0;
+						if (st.dribble === undefined) {
+							continue;
+						}
+						dribbled += 1;
+						const b = evalPlayer(tl, pid, t + 200);
+						ran += Math.hypot(b.x - st.x, b.y - st.y) > 9 * 0.2 ? 1 : 0;
+						assert.strictEqual(
+							Math.max(...st.moved.hands!) > 0,
+							st.round !== undefined,
+						);
+						// (In his hand, the ball is where that is: going over to the other,
+						// round in front of him.)
+						const hand = dribblesWith(st)!;
+						const [off, back] = st.inHand!;
+						if (
+							!st.round &&
+							!st.dribbleFrom &&
+							(st.dribble < off || st.dribble > back)
+						) {
+							const sk = skeleton(body, poseOf(st));
+							const { end } = hand === "R" ? sk.armR : sk.armL;
+							const ball = toBody(
+								st,
+								evalBall(tl, t, () => body),
+							);
+							assert.isBelow(
+								Math.hypot(end.f - ball.f, end.s - ball.s, end.u - ball.u),
+								1.3,
+							);
+							had += 1;
+						}
+					}
+				});
+			}
+		} finally {
+			setNet(undefined);
 		}
-		setNet(undefined);
 		assert.isAbove(held, 5);
 		assert.isAbove(dribbled, 10);
 		assert.isAbove(ran, 10);
+		assert.isAbove(had, 10);
 	});
 
 	test("taught to catch and throw, he does both himself, and a board, and the ball is between his own hands", () => {
