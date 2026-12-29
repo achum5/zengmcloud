@@ -353,7 +353,12 @@ export const makeStager = <I, T>({
 		const tight = short?.() ?? false;
 		const most = Math.max(
 			1,
-			Math.min(tight ? TURN_SHORT : TURN_MOST, TURN_PER * soonest),
+			Math.min(
+				tight
+					? TURN_SHORT
+					: Number(localStorage.getItem("trialBuild")?.slice(4) || TURN_MOST),
+				TURN_PER * soonest,
+			),
 		);
 		if (
 			turn === "laid" &&

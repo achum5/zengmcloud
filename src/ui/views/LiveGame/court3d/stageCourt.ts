@@ -80,7 +80,22 @@ export const spawnCourtWorker = () =>
 // enough of a game for its picture is built first, nothing of its 3D up yet
 // (see SIDE BY SIDE) - and the page not short of memory meanwhile.
 const BUILDER_MOST_MB = 350;
+const trialAs = (): string => {
+	try {
+		return localStorage.getItem("trialBuild") ?? "";
+	} catch {
+		return "";
+	}
+};
 const stagersHere = (): number => {
+	if (
+		coarseHere() &&
+		(buildingFirst > 0 || gamesComing.size > 0) &&
+		trialAs() &&
+		trialAs() !== "two"
+	) {
+		return 1;
+	}
 	if (typeof navigator === "undefined") {
 		return 1;
 	}
@@ -1263,7 +1278,10 @@ const run = async (
 	// one plays them out (see stager.ts's TURN_PER) - so each is asked for as
 	// soon as the director is told, however many are.
 	const inTurn = () =>
-		paced && coarseHere() && buildingFirst === 0 && st.watching.size > 0;
+		paced &&
+		coarseHere() &&
+		(buildingFirst === 0 || trialAs().startsWith("turn")) &&
+		st.watching.size > 0;
 	// The game so far: parts `first` to `last` of it (none yet: `last` below
 	// `first`) - and whether its first part is told yet.
 	let first = 0;
@@ -1298,7 +1316,7 @@ const run = async (
 			k !== undefined &&
 			k > (wantsOf(st).at ?? Infinity) &&
 			wantsOf(st).whole &&
-			pairedHere();
+			(pairedHere() || !!trialAs());
 		// (Nobody to be seen in it: see Wants' `seen`.)
 		const rough = paced && k !== undefined && !toBeSeen(st, k);
 		const savedRough = saved && roughOf(saved);
@@ -1396,7 +1414,9 @@ const run = async (
 								sideBySide();
 							}
 						},
-				k === undefined ? undefined : () => (inTurn() ? inHand(k) : undefined),
+				k === undefined
+					? undefined
+					: () => (inTurn() ? (buildingFirst > 0 ? 99 : inHand(k)) : undefined),
 			);
 		};
 		let tl: Staged | undefined;

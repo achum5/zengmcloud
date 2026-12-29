@@ -627,7 +627,8 @@ const run = async (
 	// (The base's own build loaded again for a newer one, if it is.)
 	await sleep(5000);
 	await page.evaluate(
-		({ spot, whole, thread, keyPlays, speed }) => {
+		({ spot, whole, thread, keyPlays, speed, trial }) => {
+			localStorage.setItem("trialBuild", trial);
 			localStorage.setItem("court3dMeter", "1");
 			localStorage.removeItem("court3dLog");
 			localStorage.removeItem("court3dLogNow");
@@ -666,6 +667,7 @@ const run = async (
 			spot: opt("camera", ""),
 			whole: args.includes("--whole"),
 			thread: opt("thread", ""),
+			trial: process.env.TRIAL ?? "",
 		},
 	);
 	const samples: Sample[] = [];
