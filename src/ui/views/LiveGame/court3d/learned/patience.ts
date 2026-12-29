@@ -78,13 +78,19 @@ const PASSES = [0.6, 1.8];
 // His own touch before his shot, trips of the same length together: his miss,
 // his basket off no pass (+-.19), his basket off one. [rim, post, mid, three]
 const SHOTS = {
-	miss: [2.3, 1.4, 2.2, 1.4],
+	miss: [2.3, 1.4, 2.2, 2],
 	alone: [1, 1, 1, 1],
 	fed: [0.8, 1, 1.8, 0.6],
 };
+// (And a three he misses so much the sooner, whoever he is: with each man's own
+// way of it, on the same 185 threes shot by a man who only shoots them, 70 in 100
+// were let go within 1.2 s of the catch, from 52; NBA 79. By one who runs the team
+// 43, from 39; NBA 44.)
+const THREES = 1.3;
 // Whether the man who starts a trip with it keeps it all the way to his shot
-// (log odds; 1,844 trips, +-.4).
-const KEEPS = 1;
+// (log odds: NBA 2.5 on his baskets, 3.3 on his misses; the more here as the
+// spread of a five's is the less, .16 to .22).
+const KEEPS = { alone: 3.5, miss: 5 };
 
 // A trip mostly starts with the man who runs the team, so the plan's times from
 // the start are already such a man's: he is next to the usual one of them, not
@@ -111,9 +117,13 @@ export const shotRate = (
 	kind: number,
 	w = 1,
 ): number =>
+	(word === "miss" && kind === 3 ? THREES : 1) *
 	Math.exp(-w * SHOTS[word][Math.max(0, Math.min(3, kind))]! * patience);
-export const keepMore = (patience: number, w = 1): number =>
-	w * KEEPS * patience;
+export const keepMore = (
+	patience: number,
+	word: keyof typeof KEEPS,
+	w = 1,
+): number => w * KEEPS[word] * patience;
 
 // The share still to come after a time, for a man who lets it go at `rate`
 // times the rate `left` is of.

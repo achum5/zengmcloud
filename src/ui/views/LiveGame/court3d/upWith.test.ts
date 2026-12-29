@@ -47,6 +47,15 @@ describe("who has it as the half court starts", () => {
 		}
 	});
 
+	test("the man who only shoots them had seldom brought up a three he missed", () => {
+		const with3 = (hgt: number, drb: number) =>
+			upOdds(
+				FIVE.map((m) => (m.pid === 3 ? { ...m, hgt, drb } : m)),
+				{ shooter: 3, made: false, three: true, gap: 14, half: 8 },
+			)[2]!;
+		expect(with3(50, 30)).toBeLessThan(with3(40, 70));
+	});
+
 	test("a quick half court off a pass: its passer had it", () => {
 		const w = { shooter: 3, made: true, passer: 2, gap: 9 };
 		const quick = upOdds(FIVE, { ...w, half: 2 });

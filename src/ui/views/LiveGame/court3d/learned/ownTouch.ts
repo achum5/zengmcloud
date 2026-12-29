@@ -14,15 +14,15 @@
 // Two parts, both by how long the trip has had (from the half court had to
 // the shot, s) - the longer, the more of it he takes:
 // - KEEP: a man who has it as the trip starts keeps it all the way to his
-//   shot, the odds a logistic in log(its time): a basket off no pass 99.7%
-//   with 3 s, 97% with 4.5, 81% with 6.5, 28% with 10, 6% with 14; a miss
-//   94%, 81%, 55%, 22%, 8%. Fitted on the man who has it as the half court
-//   starts - the one the engine starts with (21 games: 187 baskets, 362
-//   misses, his and with no pass, from trips he started) - not on every
-//   chain of passes the tapes saw before a shot (the first fit: 80% / 64%
-//   with 4.5 s): the man who brought it up and scored it himself in a short
-//   trip kept it as NBA ones nearly always do, not passed it on and had it
-//   back, a third of the time.
+//   shot, the odds a logistic in log(its time) and in who he is (patience.ts
+//   keepMore), and that far more than the first fit had it (81 games, the man
+//   who has it as the half court starts: a basket off no pass 3.11 - 1.73 log s +
+//   2.5 for each of his patience, a miss 1.71 - 1.4 log s + 3.3; that one, by the
+//   time alone, had 97 in 100 baskets of a 4.5 s trip kept, 81 of a miss). A
+//   three he missed less often than the rest of them, and one from the corner
+//   hardly ever, 2 to 4 in 100 of them all. So a man who only shoots it has it
+//   thrown to him: of the threes such men missed 3 in 100 were theirs from the
+//   start, ours 21, so 4; of a man's who runs the team 20, 22 and 15.
 // - HOLD: otherwise his last catch is this long before he lets it go: each
 //   row the quantiles (0, 10%, .. 100%) of NBA shooters' with that long, by
 //   the trip's time; a miss's by the shot (rim, post, mid, three: a miss
@@ -40,6 +40,8 @@
 //   corner to shoot, a third of the time held over 1.5 s (NBA 10%), the
 //   shooter 12 ft and more off his spot two seconds out one time in six
 //   (NBA 1 in 100).
+//   (The rows for threes are of 81 games, 1,276 misses not his from the start,
+//   each a tenth less than the samples he has it in.)
 // Fitted on whole trips: the trip, the shooter and the credit as the
 // game's own tapes measure them (learned/README.md).
 
@@ -51,9 +53,13 @@ const MIDS = [3.6, 6.5, 9.6, 14.3];
 
 // [basket, miss]: the odds he keeps it, logit = a + b log(s).
 const KEEP: [number, number][] = [
-	[11.839, -5.558],
-	[6.488, -3.365],
+	[3.2, -1.73],
+	[2.34, -1.4],
 ];
+
+// (And on a three he missed, from above the break or from the corner.)
+const KEEP_THREE = -0.5;
+const KEEP_CORNER = -2.3;
 
 // HIS PASS FOR THE SHOT: a man who has it as the trip starts, the one the
 // box score credits with the pass for the basket, gives it straight to the
@@ -97,16 +103,16 @@ const MISS: number[][][] = [
 		[0.2, 0.7, 0.7, 0.82, 1.3, 1.8, 2.3, 3.08, 3.8, 5.16, 7.8],
 	],
 	[
-		[0.4, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1, 1, 1.4, 3.1],
-		[0.5, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1.1, 1.4, 2.18, 6.2],
-		[0.4, 0.6, 0.6, 0.7, 0.8, 0.85, 1.1, 1.75, 2.4, 4.4, 7.4],
-		[0.4, 0.61, 0.7, 0.8, 0.9, 0.9, 1.56, 2.34, 4.7, 5.69, 12],
+		[0.2, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1, 1.3, 1.7, 4.6],
+		[0.2, 0.6, 0.7, 0.7, 0.8, 0.9, 1, 1.2, 2, 3.1, 7],
+		[0.4, 0.6, 0.7, 0.8, 0.8, 1, 1.2, 2.1, 3, 4.7, 10.1],
+		[0.5, 0.6, 0.7, 0.9, 1, 1.5, 2.1, 3.1, 4.9, 7.3, 12.5],
 	],
 	[
-		[0.4, 0.5, 0.6, 0.6, 0.7, 0.7, 0.74, 0.8, 0.9, 1.02, 2.4],
-		[0.5, 0.6, 0.6, 0.7, 0.7, 0.7, 0.7, 0.7, 0.9, 1, 2.7],
-		[0.4, 0.59, 0.6, 0.6, 0.7, 0.75, 0.8, 0.83, 0.9, 1.23, 3.2],
-		[0.4, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1, 1.2, 1.7, 7.6],
+		[0.3, 0.6, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1.1, 1.5, 3.2],
+		[0.3, 0.6, 0.6, 0.7, 0.7, 0.7, 0.8, 0.9, 1, 1.6, 7.3],
+		[0.3, 0.5, 0.6, 0.6, 0.6, 0.7, 0.7, 0.8, 0.9, 1.7, 5.8],
+		[0.4, 0.6, 0.6, 0.7, 0.8, 0.8, 0.9, 1, 1.4, 3, 8.8],
 	],
 ];
 
@@ -146,8 +152,18 @@ export const cornerThree = (
 
 // The odds he keeps it from the start of the trip all the way to his shot,
 // `trip` s from it - `more` in log odds, for who he is (patience.ts).
-export const ownKeep = (made: boolean, trip: number, more = 0): number =>
-	logitOf(KEEP[made ? 0 : 1]!, trip, more);
+export const ownKeep = (
+	made: boolean,
+	trip: number,
+	more = 0,
+	three = false,
+	corner = false,
+): number =>
+	logitOf(
+		KEEP[made ? 0 : 1]!,
+		trip,
+		more + (corner ? KEEP_CORNER : three && !made ? KEEP_THREE : 0),
+	);
 
 // The odds the man credited with the pass for the basket, who has it as the
 // trip starts, gives it straight to the shooter, `trip` s from its start to

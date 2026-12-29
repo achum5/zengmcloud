@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { ownHoldLogs } from "./ownTouch.ts";
+import { ownHoldLogs, ownKeep } from "./ownTouch.ts";
 import {
 	atRate,
+	keepMore,
 	nextToStarters,
 	passRate,
 	patienceOf,
@@ -86,5 +87,14 @@ describe("how long he keeps it", () => {
 		};
 		expect(at(0.3)).toBeGreaterThan(at(0) * 1.2);
 		expect(at(-0.3)).toBeLessThan(at(0) / 1.1);
+	});
+	test("a man who only shoots it has it thrown to him, one who runs the team keeps it", () => {
+		const keeps = (p: number, corner = false) =>
+			ownKeep(false, 6, keepMore(nextToStarters(p), "miss"), true, corner);
+		expect(keeps(0.35)).toBeGreaterThan(0.3);
+		expect(keeps(-0.2)).toBeLessThan(0.1);
+		expect(keeps(0.35, true)).toBeLessThan(keeps(0.35) / 2);
+		// (A basket he made himself, at least as often.)
+		expect(ownKeep(true, 6)).toBeGreaterThan(ownKeep(false, 6));
 	});
 });
