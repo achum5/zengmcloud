@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2452,
+		date: "2026-12-29",
+		text: "3D players keep their body weight when they have the ball. Pulling up off the dribble, catching on the move and passing on the run, they now lean back against their stop and into where they push off, like they already did without the ball, instead of standing up straight the moment the ball was in their hands. Left-handed shooters no longer flip to the other side for a split second as they go into a shot.",
+	},
+	{
 		n: 2451,
 		date: "2026-12-29",
 		text: "3D jump shots carry their weight like real ones. A player drifting left, right, back or toward the hoop as he shoots leaves his legs behind him as he pushes off, then reaches his front foot out to land on, instead of coming straight down on the same two feet every time. On a fadeaway, how he leans now follows how fast he is really going back. Taught by a virtual player who learned to shoot with real weight and human joints.",
