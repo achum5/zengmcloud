@@ -1,5 +1,6 @@
 import { assert, test } from "vitest";
-import { jumboShape, makeJumbotron } from "./jumbotron.ts";
+import { makeCamera, project } from "./camera.ts";
+import { jumbotronShown, jumboShape, makeJumbotron } from "./jumbotron.ts";
 
 test("The Barn Canvas board follows the Blender centerhung profile", () => {
 	const teams = { home: undefined, away: undefined, logos: [] as [], ads: [] };
@@ -23,4 +24,19 @@ test("The Barn Canvas board follows the Blender centerhung profile", () => {
 		assert.equal(tier.sides.length, tier.foot.length);
 	}
 	assert.deepEqual(makeJumbotron("cube", teams).shape, jumboShape("cube"));
+});
+
+test("The Barn keeps the upright game view clear and shows the board from the corner", () => {
+	const board = makeJumbotron("cube", {
+		home: undefined, away: undefined, logos: [], ads: [],
+	}, "barn");
+	const shot = { x: 47, y: 25, z: 4, width: 113 };
+	const main = makeCamera(shot, 1100, 620);
+	const crown = board.shape.tiers.at(-1)!;
+	assert.isBelow(project(main, { ...crown.foot[0]!, z: crown.z1 }).y, 0);
+	assert.isFalse(jumbotronShown(main, board));
+	const corner = makeCamera({ ...shot, z: 20, width: 184 }, 1100, 620, {
+		at: { x: 0, y: 88, z: 16 }, back: 0, high: 0, slide: 0, upright: false,
+	});
+	assert.isTrue(jumbotronShown(corner, board));
 });

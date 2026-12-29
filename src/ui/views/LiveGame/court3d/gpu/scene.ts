@@ -1584,7 +1584,11 @@ export const prepGpu = (
 	const board =
 		boarded && jb?.board ? boardReady(gl, jb.board, jb.own) : undefined;
 	const boardSeen =
-		!!board && boardInSight(m, board) && !boardInTheWay(cam, board.data);
+		!!board &&
+		// Match the Canvas tracking view without changing perspective replays.
+		!(jb?.board === "barn" && cam.upright) &&
+		boardInSight(m, board) &&
+		!boardInTheWay(cam, board.data);
 	if (!side) {
 		sc.boardSent = 0;
 		sc.clocksSent = 0;

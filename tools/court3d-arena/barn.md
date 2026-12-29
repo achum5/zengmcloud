@@ -533,3 +533,21 @@ on the merged sources. Wide view shows two adjacent faces with the score
 below. Broadcast crops the crown and baseline retains basket occlusion.
 Fallback art, game ads, missing auxiliary assets and lack of full-app
 validation still apply. This is not a finished venue.
+
+### December 29 — tracking camera and home photography
+
+[December 20 home gallery against Alcorn State](https://gophersports.com/galleries/mens-basketball/mens-basketball-vs-alcorn-state/7529)
+shows the maroon paint, lit fascia, narrow vertical gold banners with
+maroon tails and the dark structure behind them in Tyson and
+Crocker-Johnson basket views. These views do not resolve banner text,
+spacing, center art or apron depth. Keep the SMU warmup photos out of
+the Barn reference set. No new dimensions or sponsor graphics inferred.
+
+At the 1100 × 620 broadcast framing above, the crown projected offscreen
+but the lower score strip still passed the visibility test. The upright
+tracking rig now omits the Barn centerhung throughout its pan. Perspective
+angles retain their existing visibility rules. Verified failure before
+and pass after in barnBoard.test.ts and checked three simulated views in
+Chromium. The wide view retains the board. 17 focused checks passed.
+The WebGL scene change transpiled but the full GPU game remains untested.
+No static geometry changed. Raised deck and artwork limitations still apply.

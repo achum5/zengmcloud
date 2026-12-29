@@ -2781,6 +2781,12 @@ export const jumbotronBox = (j: Jumbotron): Pt3[] => {
 // along the top edge of the game, or a screen cut off across the top of a
 // look up at the crowd.)
 export const jumbotronShown = (cam: Camera, j: Jumbotron): boolean => {
+	// The Barn's score strip hangs below its video, so seeing that strip
+	// doesn't establish that the board fits. On the upright tracking camera
+	// the cut-off housing hangs over the far sideline throughout the pan.
+	if (j.board === "barn" && cam.upright) {
+		return false;
+	}
 	const s = j.shape;
 	const bottom = project(cam, { x: CX, y: s.y1, z: s.z0 });
 	const ring = s.tiers.find((tr) =>
