@@ -10,6 +10,7 @@ import { timed } from "./clock.ts";
 import { smartTradable } from "./tradeRules.ts";
 import { fairToSeller, marketSettings, standing, teamsOf } from "./market.ts";
 import { signedOn, smartSigningPrice } from "./signing.ts";
+import { tradeReasons } from "./tradeReasons.ts";
 import { tradedAwayCount, type Holdings, type SmartView } from "./worth.ts";
 
 // CLEARING ROOM FOR A FREE AGENT, on vanilla's rules. A team under vanilla's
@@ -425,11 +426,18 @@ export const clearRoomNow = async (
 	for (const watch of clearRoomWatchers) {
 		watch(tid, plan, view);
 	}
-	await processTrade(teams, undefined, {
-		initiatorTid: tid,
-		tiers: [standing(view, tid), standing(view, plan.partner)],
-		dv: Math.round(Math.min(plan.gain, plan.partnerGain) * 10_000) / 10_000,
-		motivation: "clearing room",
-	});
+	await processTrade(
+		teams,
+		undefined,
+		{
+			initiatorTid: tid,
+			tiers: [standing(view, tid), standing(view, plan.partner)],
+			dv: Math.round(Math.min(plan.gain, plan.partnerGain) * 10_000) / 10_000,
+			motivation: "clearing room",
+		},
+		await tradeReasons(view, tid, plan.partner, plan.give, plan.back, {
+			whyA: "room",
+		}),
+	);
 	return true;
 };

@@ -199,6 +199,18 @@ describe("getPopRanks", () => {
 			[5.5, 5.5, 2, 2, 2, 7, 4],
 		);
 	});
+
+	test("one team's place is the same as in all of them", () => {
+		const teams = [
+			...makeObj([5, 5, 10, 10, 10, 1, 7]),
+			{ pop: 7, tid: 7, disabled: true },
+			{ pop: 3, tid: 8, disabled: true },
+		];
+		assert.deepStrictEqual(
+			teams.map((t) => helpers.getPopRank(teams, t)),
+			helpers.getPopRanks(teams),
+		);
+	});
 });
 
 describe("getRelativeType", () => {

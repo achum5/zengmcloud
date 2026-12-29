@@ -548,6 +548,11 @@ export type EventBBGMWithoutKey = (
 				dv: number;
 				motivation: string;
 			};
+
+			// Why each team made it, as a smart CPU team read the deal when it did
+			// (smartCpu/tradeReasons.ts), in event.tids order. None for a team a
+			// person runs, or one that didn't judge the deal so.
+			reasons?: [TradeReasons | undefined, TradeReasons | undefined];
 	  }
 	| {
 			type: "freeAgent" | "reSigned";
@@ -591,6 +596,49 @@ export type EventBBGMWithoutKey = (
 	// Written with games live by the league's clock (common/clockGame.ts):
 	// when the last of them is over (ms), as it may be news they made.
 	liveTill?: number;
+};
+
+// A player in a trade, as the team saying why it made it saw him then.
+export type TradeReasonsPlayer = {
+	pid: number;
+	age: number;
+	// What he does for its title chances over the seasons ahead, his salary
+	// counted, in titles: what it loses without him, or gains with him.
+	use: number;
+	// His place among its players (1 the best) and the league's.
+	rank: number;
+	leagueRank: number;
+	// How much better it expects him to be in three seasons (overall).
+	growth: number;
+	// His deal ends this season: his chance of re-signing with this team.
+	stay?: number;
+	// The seasons he played for it before it traded him.
+	seasons?: number;
+};
+
+export type TradeReasons = {
+	// Its chances of a title before and after the deal, from this season on
+	// (from the next, once this one is over).
+	from: number;
+	before: number[];
+	after: number[];
+	// What it got past what it gave, in what the market pays (titles).
+	price: number;
+	// Its season so far, or the last one if this one has hardly begun.
+	record?: {
+		season: number;
+		won: number;
+		lost: number;
+	};
+	gets: TradeReasonsPlayer[];
+	gives: TradeReasonsPlayer[];
+	// Where the picks traded are in their draft, once that is known, by dpid.
+	picks?: Record<number, number>;
+	// Its best player once the deal is done.
+	best?: { pid: number; name: string; age: number };
+	// Made to clear cap room, or a place on the roster, rather than for what
+	// came back.
+	why?: "room" | "place";
 };
 
 export type EventBBGM = EventBBGMWithoutKey & {

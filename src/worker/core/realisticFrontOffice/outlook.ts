@@ -66,6 +66,8 @@ import {
 	SLOT_MINUTES,
 	lineMeasures,
 	playerLine,
+	REPLACEMENT_OVR,
+	typicalRatings,
 	typicalSynergy,
 	TYPICAL_FORWARD,
 	TYPICAL_GUARD,
@@ -286,6 +288,14 @@ export type LeagueOutlook = {
 	// Roster points of the average team each season, so a hypothetical roster
 	// can be put on the same scale.
 	meanPoints: number[];
+	// WHO A TEAM ADDS ON ITS WAY. For each season a team builds toward
+	// (outlookSettings.buildToward) and is behind an even share of the title
+	// on its own roster: the players it will have added by then to get there
+	// (buildersOf). What it holds is played with them, so a player counts for
+	// what he adds to the team it means to be - a role player for little more
+	// than the role player it would have had anyway, a star for nearly all of
+	// him.
+	building?: Map<number, (readonly SeasonLine[] | undefined)[]>;
 	// For the arena's version-against-version leagues: how much higher the
 	// average team's points are each season at the other injuryRisk, for the
 	// teams set to it.
@@ -788,7 +798,7 @@ const withoutGone = (line: SeasonLine, gone: Gone) => {
 // valued, and the arrays those make were much of the garbage collector's
 // work.)
 //
-// These lines and then `extra`, as one roster. Laid out in arrays kept for
+// These lines, then `extra`, then `more`, as one roster. Laid out in arrays kept for
 // the purpose and reused, not made afresh: a roster is priced near a million
 // times in a market moment, so what it returns is only good until the next
 // call (expectedRosterPoints, straight away).
@@ -802,12 +812,13 @@ const asPlayed = (
 	tid: number,
 	lines: readonly SeasonLine[],
 	extra: readonly SeasonLine[] = NO_LINES,
+	more: readonly SeasonLine[] = NO_LINES,
 ): readonly SeasonLine[] => {
 	const split = playedSplit;
 	const upside = outlookSettingFor(tid, "upside");
 	let n = 0;
-	for (let part = 0; part < 2; part++) {
-		for (const line of part === 0 ? lines : extra) {
+	for (let part = 0; part < 3; part++) {
+		for (const line of part === 0 ? lines : part === 1 ? extra : more) {
 			if (upside && line.halves) {
 				for (const half of line.halves) {
 					split[n] = half;
@@ -836,13 +847,14 @@ const asPlayed = (
 	return split;
 };
 
-// A roster's points as played: these lines and then `extra`.
+// A roster's points as played: these lines, then `extra`, then `more`.
 const playedPoints = (
 	tid: number,
 	lines: readonly SeasonLine[],
 	extra?: readonly SeasonLine[],
+	more?: readonly SeasonLine[],
 ) => {
-	const played = asPlayed(tid, lines, extra);
+	const played = asPlayed(tid, lines, extra, more);
 	return expectedRosterPoints(played, injuryFactor(tid), playedCount);
 };
 
@@ -1297,6 +1309,9 @@ export const outlookSettings = {
 	// counts half of it: there is one summer to build in. With the smart CPU
 	// on vanilla's rules (smartVanillaOn), where it was measured.
 	buildToward: true,
+	// Those seasons played with the players the team will have added by then
+	// (LeagueOutlook.building), not with the holes it has now.
+	buildWithAdded: true,
 };
 
 // Measured in arena leagues: players on a team all season missed 6.5% of its
@@ -2935,7 +2950,13 @@ export const teamPoints = (
 	// What a change in the team's record does to the players whose contracts
 	// run out each season, and to the free agents its room buys (losingShifts).
 	losing?: LosingShifts,
+	// The points of the seasons the team builds toward, with the players it
+	// will have added (LeagueOutlook.building): worked out when asked for.
+	built?: (y: number, points: () => number) => void,
+	// Leave out the points of those seasons as the roster stands (NaN).
+	builtOnly?: boolean,
 ) => {
+	const building = known === false ? undefined : outlook.building?.get(tid);
 	// Each player's contract, read once: every season below asks for it.
 	const contracts = players.map(contractOf);
 	// On vanilla's rules a player's retention is his chance of being willing
@@ -3173,7 +3194,7 @@ export const teamPoints = (
 		letGo(
 			tid,
 			seasons,
-			(lines, extra) => playedPoints(tid, lines, extra),
+			(lines, extra, y) => playedPoints(tid, lines, extra, building?.[y]),
 			known,
 			worth,
 			spend,
@@ -3188,7 +3209,17 @@ export const teamPoints = (
 			refill?.(y, room / salaryCap!, signings);
 		}
 		roster?.(y, lines);
-		let points = seasons[y]!.points ?? playedPoints(tid, lines);
+		const added = building?.[y];
+		if (added) {
+			const known = seasons[y]!.points;
+			built?.(y, () => known ?? playedPoints(tid, lines, added));
+			if (builtOnly) {
+				out.push(Number.NaN);
+				continue;
+			}
+		}
+		let points =
+			(added ? undefined : seasons[y]!.points) ?? playedPoints(tid, lines);
 		// This season's playoffs count with everyone back who will be by then
 		// (playoffWeight): a star out for the rest of the regular season is
 		// still worth his playoffs. And with everyone as he'll be by then: a
@@ -3296,16 +3327,26 @@ const isVeteran = (o: LetGoOption) => o.pick.startsWith("vet:");
 const optionLine = (line: SeasonLine, o: LetGoOption) =>
 	o.half === undefined ? line : line.halves![o.half]!;
 
-// The line without the player, or without that half of him.
-const withoutOption = (line: SeasonLine, o: LetGoOption): SeasonLine =>
-	o.half === undefined
-		? { ...line, availability: 0, halves: undefined }
-		: {
-				...line,
-				halves: line.halves!.map((half, k) =>
-					k === o.half ? { ...half, availability: 0 } : half,
-				),
-			};
+// The line without the player, or without that half of him. Kept by the line:
+// the same few were made again for every roster priced, a seventh of all a
+// market moment threw away (2026-12-29).
+const linesWithout = new WeakMap<SeasonLine, SeasonLine[]>();
+const withoutOption = (line: SeasonLine, o: LetGoOption): SeasonLine => {
+	let kept = linesWithout.get(line);
+	if (!kept) {
+		kept = [];
+		linesWithout.set(line, kept);
+	}
+	return (kept[o.half === undefined ? 0 : o.half + 1] ??=
+		o.half === undefined
+			? { ...line, availability: 0, halves: undefined }
+			: {
+					...line,
+					halves: line.halves!.map((half, k) =>
+						k === o.half ? { ...half, availability: 0 } : half,
+					),
+				});
+};
 
 // Whom a team lets go after their rookie deals, by pick (and half): decided on
 // its roster as it stands (`record`), then the same in a deal's - unless the
@@ -3369,6 +3410,7 @@ const letGo = (
 	points: (
 		lines: readonly SeasonLine[],
 		extra: readonly SeasonLine[],
+		y: number,
 	) => number,
 	known?: LetGoDecisions,
 	worth: (y: number, points: number) => number = (_, x) => x,
@@ -3382,7 +3424,7 @@ const letGo = (
 	const tolerance =
 		outlookSettingFor(tid, "letGoRoomTolerance") * g.get("salaryCap");
 	const pointsOf = (s: SeasonState) =>
-		(s.points ??= points(s.lines, s.signingsAt!(s.room!)));
+		(s.points ??= points(s.lines, s.signingsAt!(s.room!), s.y));
 	// The same player in each season from y on - all of him, where a later
 	// season has him as two halves (his future less certain the further
 	// ahead it is): let go, he is gone for good. Without, a veteran let go
@@ -3475,7 +3517,7 @@ const letGo = (
 				const kept = pointsOf(s);
 				const line = s.lines[at.i]!;
 				s.lines[at.i] = withoutOption(line, at);
-				const after = points(s.lines, s.signingsAt!(s.room! + at.salary));
+				const after = points(s.lines, s.signingsAt!(s.room! + at.salary), s.y);
 				s.lines[at.i] = line;
 				freed.push(after);
 				if (
@@ -3907,6 +3949,9 @@ export const teamStrengths = (
 	decideOnly?: boolean,
 	// For explaining: everyone the team is expected to have each season.
 	roster?: Parameters<typeof teamPoints>[6],
+	// Only for franchiseValue, and not asItStands: the seasons a team builds
+	// toward may come back NaN, their strength as the roster stands left out.
+	builtOnly?: boolean,
 ) => {
 	const strengthOf = (y: number, points: number) =>
 		points -
@@ -3945,6 +3990,7 @@ export const teamStrengths = (
 		(outlookSettingFor(tid, "wantedOnly")
 			? { decisions: new Map(), record: true }
 			: undefined);
+	const built: (() => number)[] = [];
 	const pointsWith = (losing?: LosingShifts) =>
 		teamPoints(
 			outlook,
@@ -3964,6 +4010,10 @@ export const teamStrengths = (
 			(y, room, signings) =>
 				payrollCost(perCap, floorAt(y), y, room / salaryCap, signings),
 			losing,
+			(y, points) => {
+				built[y] = () => strengthOf(y, points());
+			},
+			losing !== undefined && builtOnly,
 		);
 	let points = pointsWith();
 	if (outlookSettingFor(tid, "costsOfLosing") && !decideOnly) {
@@ -4003,6 +4053,7 @@ export const teamStrengths = (
 		);
 	}
 	moneyOf.set(strengths, money);
+	builtOf.set(strengths, built);
 	return strengths;
 };
 
@@ -4989,7 +5040,7 @@ export const buildOutlook = async ({
 			? deadline.curve.playoff /
 				(deadline.curve.regular + deadline.curve.playoff)
 			: undefined;
-	return {
+	const outlook: LeagueOutlook = {
 		...base,
 		teams: outlooks,
 		titleCurves,
@@ -5002,10 +5053,20 @@ export const buildOutlook = async ({
 		...(ambition > 0 ? { ambition } : {}),
 		playoffGames: playoffGamesNow(),
 	};
+	if (outlookSettings.buildWithAdded && smartVanillaOn()) {
+		outlook.building = buildersOf(outlook, rosters, picks);
+	}
+	return outlook;
 };
 
 // What this season alone is worth at this strength, in the same units as
 // franchiseValue.
+// The seasons a team builds toward, with the players it will have added
+// (LeagueOutlook.building), for strengths worked out by teamStrengths.
+const builtOf = new WeakMap<
+	readonly number[],
+	readonly ((() => number) | undefined)[]
+>();
 export const seasonValue = (
 	outlook: LeagueOutlook,
 	y: number,
@@ -5088,6 +5149,125 @@ const worthAt = (
 	return worth + building * (race.worth - race.slope * (race.at - s) - worth);
 };
 
+// An ordinary player of this overall, to the nearest quarter point.
+const ordinaryLines = new Map<number, SeasonLine>();
+const ordinaryLine = (overall: number) => {
+	const target = Math.round(overall * 4) / 4;
+	let line = ordinaryLines.get(target);
+	if (!line) {
+		const lo = Math.floor(target);
+		const a = playerLine(typicalRatings(lo));
+		const b = playerLine(typicalRatings(lo + 1));
+		const t = target - lo;
+		const mix = (x: number, z: number) => x + t * (z - x);
+		line = {
+			roleFree: mix(a.roleFree, b.roleFree),
+			offense: mix(a.offense, b.offense),
+			usage: mix(a.usage, b.usage),
+			synergy: typicalSynergy(target),
+			guard: TYPICAL_GUARD,
+			forward: TYPICAL_FORWARD,
+			valueNoPot: target,
+			availability: 1,
+		};
+		ordinaryLines.set(target, line);
+	}
+	return line;
+};
+
+// A team of these overalls, each as much better or worse as it takes for
+// what a team holds to be this many points better with them (`points`).
+export const addedFor = (
+	ladder: readonly number[],
+	short: number,
+	points: (more?: readonly SeasonLine[]) => number,
+) => {
+	const own = points();
+	const withThem = (better: number) =>
+		ladder.map((overall) => ordinaryLine(overall + better));
+	let lo = -40;
+	let hi = 30;
+	while (hi - lo > 0.25) {
+		const mid = (lo + hi) / 2;
+		if (points(withThem(mid)) - own < short) {
+			lo = mid;
+		} else {
+			hi = mid;
+		}
+	}
+	return withThem(hi);
+};
+
+// Those who play: past ten men, a man is on the floor 6% of the game or less.
+const ADDED_MEN = 10;
+
+// The players each team will have added, each season it builds toward
+// (LeagueOutlook.building): an ordinary team's ten men by overall, each as
+// much better or worse as brings the team, with what it holds, level with an
+// even share of the title - half of the way next season, with one summer to
+// build in. The line it is priced on (worthAt) counted those seasons as in the
+// race already, but played its roster with the holes it has now: a 60 and a
+// 55 filled two of them for a decade, and did as much for Detroit as Luka
+// Doncic at 29 (77) - whom the team that gets there keeps one place for
+// (owner's league, 2026-12-29: 9 cents on the dollar by BBGM's trade value).
+const buildersOf = (
+	outlook: LeagueOutlook,
+	rosters: ReadonlyMap<number, readonly Player[]>,
+	picks: ReadonlyMap<number, readonly PickLike[]>,
+) => {
+	const ladder = Array.from({ length: ADDED_MEN }, () => 0);
+	for (const players of rosters.values()) {
+		const overalls = players
+			.map((p) => p.ratings.at(-1)!.ovr)
+			.sort((a, b) => b - a);
+		for (let k = 0; k < ADDED_MEN; k++) {
+			ladder[k]! += (overalls[k] ?? REPLACEMENT_OVR) / rosters.size;
+		}
+	}
+	const building: NonNullable<LeagueOutlook["building"]> = new Map();
+	for (const [tid, players] of rosters) {
+		if (!outlookSettingFor(tid, "buildToward")) {
+			continue;
+		}
+		const { title, playoff } = curvesFor(outlook, tid);
+		const rostersAhead: SeasonLine[][] = [];
+		const strengths = teamStrengths(
+			outlook,
+			tid,
+			players,
+			picks.get(tid)!,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			(y, lines) => {
+				rostersAhead[y] = [...lines] as SeasonLine[];
+			},
+		);
+		const added: (readonly SeasonLine[] | undefined)[] = [];
+		for (let y = 1; y <= OUTLOOK_YEARS; y++) {
+			if (!(title[y]!.b > 0)) {
+				continue;
+			}
+			const { at } = raceOf(
+				outlook,
+				title[y]!,
+				playoff[y]!,
+				playoffWeightOf(outlook),
+			);
+			const short = Math.min(1, y / BUILD_SEASONS) * (at - strengths[y]!);
+			if (!(short > 0)) {
+				continue;
+			}
+			added[y] = addedFor(ladder, short, (more) =>
+				playedPoints(tid, rostersAhead[y]!, more),
+			);
+		}
+		building.set(tid, added);
+	}
+	return building;
+};
+
 // The title and playoff curves a team prices by: its own measuredUncertainty's
 // in the arena's version-against-version leagues, otherwise its own
 // (ownCurves), or the league's.
@@ -5128,12 +5308,23 @@ export const franchiseValue = (
 	outlook: LeagueOutlook,
 	strengths: number[],
 	tid?: number,
+	// As its title chances stand, not building toward them (buildToward).
+	asItStands = false,
 ) => {
 	const { title, playoff } = curvesFor(outlook, tid);
+	const built = asItStands ? undefined : builtOf.get(strengths);
 	let value = 0;
 	for (const [y, s] of strengths.entries()) {
 		value +=
-			PATIENCE ** y * worthAt(outlook, title[y]!, playoff[y]!, y, s, tid);
+			PATIENCE ** y *
+			worthAt(
+				outlook,
+				title[y]!,
+				playoff[y]!,
+				y,
+				built?.[y]?.() ?? s,
+				asItStands ? undefined : tid,
+			);
 	}
 	for (const x of moneyOf.get(strengths) ?? []) {
 		if (x !== undefined) {

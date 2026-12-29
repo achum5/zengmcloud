@@ -870,6 +870,8 @@ const restForward = new Float64Array(ROSTER_PLACES);
 const restSkills = new Float64Array(SYNERGY_PLACES * NUM_SKILLS);
 const restHeld = new Int32Array(SYNERGY_PLACES);
 
+const NEVER = 1e-7;
+
 const fillRest = (from: number, n: number, mask: number) => {
 	// The chance that exactly j of the players ahead are there, nonzero only
 	// from lo to hi.
@@ -949,6 +951,15 @@ const fillRest = (from: number, n: number, mask: number) => {
 			lo += 1;
 		}
 		hi = Math.min(hi + 1, ROSTER_PLACES);
+		// So few of them there next to never happens: past a dozen men, most of
+		// the places had a chance too small to matter, worked through each time.
+		while (lo < hi && ahead[lo]! < NEVER) {
+			ahead[lo] = 0;
+			lo += 1;
+		}
+		if (lo >= ROSTER_PLACES) {
+			break;
+		}
 	}
 };
 

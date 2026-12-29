@@ -15,6 +15,7 @@ import {
 } from "../../util/index.ts";
 import {
 	type DraftPick,
+	type EventBBGM,
 	type Player,
 	type Team,
 	type TeamSeason,
@@ -47,6 +48,8 @@ const processTrade = async (
 		dv: number;
 		motivation: string;
 	},
+	// Why each side made it, for its Trade Summary (smartCpu/tradeReasons.ts).
+	reasons?: Extract<EventBBGM, { type: "trade" }>["reasons"],
 ) => {
 	local.undoLog.invalidate("transaction");
 
@@ -247,6 +250,7 @@ const processTrade = async (
 		teams,
 		phase: g.get("phase"),
 		aiTrade,
+		reasons,
 	});
 
 	// A trade a person's team is in: a ready-up that asked to be taken back by

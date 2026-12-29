@@ -3813,16 +3813,128 @@ teams 19/8 -> 12/10 over the three; preseason read vs point margin 0.87 ->
 trades; this season's read about 25 s). Probes and results:
 project files smart-cpu-daily-progs/.
 
-## Free agents on the minimum, and two picks read as one line (2026-12-28)
+## What a player would really fetch, and half the margin (2026-12-28)
 
+Owner, on his league's 2028: the smart CPU "seems to be largely inactive",
+and the rule he set: "if two teams can get better via a deal ... get better as
+a franchise overall ... then they should be willing to do the deal. And they
+also shouldn't do something that they could and will get a better deal
+elsewhere." Not trades for their own sake, and no mediocre team spending its
+future to go from 43 wins to 48.
+
+One market day of that league (the deadline's rosters, phase set back): 344
+players shopped, no deal made. Of 9,376 legal one-for-one swaps between CPU
+teams 68 were good for both by more than 0.002 of a title; 64 failed on the
+price, 4 on the margin.
+
+- **The price was no offer.** A player's market price was the second-highest
+  use for him of all teams: what a team would gain if it got him for nothing.
+  The keenest team's gain once it sent back his salary was a median 0.98 of
+  that, so paying it left nothing. Milwaukee set the price (first or second)
+  of 98 of the 184 players priced above their use to their own team, Toronto
+  77, and the humans' teams 91, though the CPU market never sells to them.
+  And it never came down when nobody paid.
+- **smartSettings.realPrices** (realPrices.ts): as a moment opens, all the
+  CPU teams' wants, net of the salary they send back, are settled at one
+  auction in which each team buys one player (a team makes one deal a
+  moment). A player's price is what the second keenest would bid for him, each
+  bid less what that team would gain from its best other buy; with one bidder,
+  the seller's third of what the sale makes; with none, his use to his team.
+  Picks are priced as before (pickFloorNow, firstsBuff). A human's offer is
+  still judged by the league's bids.
+- **LeagueOutlook.building** (outlook.ts, outlookSettings.buildWithAdded):
+  the first version of this went live for an hour and sold stars for role
+  players: Luka Doncic (29, 77) for a 60, a 55 and a late first, 4 to 26 cents
+  on the dollar by BBGM's own trade value. A season a team builds toward was
+  priced as if it were in the race by then (buildToward), but played with the
+  holes its roster has now, so a 60 filled one of them for a decade. Those
+  seasons are now played with an ordinary team's ten men beside the ones it
+  has, each as much better or worse as brings it level with an even share of
+  the title (half of the way next season): a role player adds little more than
+  the one it would have had anyway, a star nearly all of him.
+- **smartSettings.firstsBuff 1, firstsKept 1.5**: most firsts become role
+  players too, so what a first does for a team halved with that. It costs its
+  giver what it did before (firstsKept). To its getter it counts for about four
+  fifths of that. Owner: stars should move "for the right price", and a team
+  whose window is over should sell "as SOON as" it is, for the future. The
+  mark: the Lakers (0.3% to win the title) sell Killian Hayes (27, 70) for
+  Milwaukee's next five firsts. At 0.25 no star moved in two seasons, at 0.75
+  he stayed; at 1.1
+  Atlanta sold Cooper Flagg (22, 65) for four late firsts; at 1.5 a 72 and a 73
+  went for a pile of late firsts and role players.
+- **marketSettings.marginShare 0.5**: a deal clears half its margin of error.
+  In full none of the day's deals did. At a quarter Golden State sold Evan
+  Mobley (27, 77, signed to 2030) for a 60, two role players and a late first,
+  a gain a third of what its read of him could be off.
+- **smartSettings.builtRealized 0.25**: a deal that gives up title chances as
+  they stand for the seasons a team is building toward (buildToward) is sure
+  only as far as a quarter of what it builds makes them good. In the first
+  season played, Portland (6.7% to win the title, third in the league) gave
+  Franz Wagner (27, 78) for a 66, a 60 and a 55: +0.097 by its goal, its title
+  chances over the seasons ahead down from 20% to 14%.
 - **On the minimum, no margin and the last open place** (vanillaSigningSettings.
   minimumMargin, lastPlaces): a free agent at the minimum who helps at all is
-  signed; vanilla keeps two places free and the margin ruled him out. In the
-  owner's 2028, a 53 was unsigned while Golden State's eighth man was a 47.
+  signed; vanilla keeps two places free and the margin ruled him out.
+- For the time it takes: players are shopped by the most a deal could really
+  make (net of salary, past what the seller needs), none where that is under
+  twice minGain (850 of 2,800 offers asked, 4 of 102 players' best); an offer
+  not enough for the seller with everything in it is not cut back; a buyer's
+  players are ranked for the seller by the scan's rough read; offerBudget
+  400 -> 250.
 - **Two picks read as one line** (strength.ts expectedRosterPoints): the two
   players played out both ways were looked up by object, and two picks landing
   alike share one line, so their chances added up to more or less than 1 and a
-  roster read up to 30 points a game off. They're kept by their place in the
-  pecking order now.
-- The trade half of that work (real prices, half the margin: 14c4abc) was put
-  back the same day until the sellers of stars get a fair share.
+  roster read up to 30 points a game off. Dallas "gained" 1.9 titles for a
+  first worth 0.1. They're kept by their place in the pecking order now.
+- Played from opening night to the deadline at 0-0 on that league's rosters,
+  seeds 77 and 78: 10 and 12 CPU trades against 3 with the
+  code before it, with a top-30 player in 1 and 1 (0), a top-60 player in 5 and
+  6 (0), 15 and 21 firsts moved (1). Every seller of a 59 or better was under
+  1% to win the title. The buyers: Milwaukee (44%), Toronto (27%), New Orleans
+  (3.5%, 15% with the first of its two buys), Indiana (1%, 7% with one) and
+  Detroit (0.5%, 17% two seasons on with a 78 of 26 and Flagg and Sarr beside
+  him). Atlanta sells Flagg (22, 65) to Detroit for three firsts in one of the
+  two: he counts winning double, and it gives itself a third of a chance to
+  keep him in 2029 (teams under .400 kept 25 of 37 such players over the
+  league's 26 seasons).
+- The league at the deadline, new against old: the favorite's title chance 48
+  and 53% (46), teams at 5% or more 3 and 4 (4), teams' strengths a standard
+  deviation of 7.7 points apart (7.2). Two seasons on, 6 teams at 5% (5).
+- A market moment takes about 65% longer, 83 seconds to 50 for that league on a
+  slow machine (offers cut back to what clears for the buyer, and the auction).
+- **smartSettings.settleOwn**: whom a team lets go was decided one player at a
+  time, each before the ones after him, while a player a deal brings in was
+  decided on last, knowing the rest. So a team could gain by trading a player
+  for his exact copy, on opening night Atlanta by 0.018 of a title, as much as
+  a small trade's gain. Midseason it gave Theo Maledon (27, 62) for a 62 a year
+  older who fades faster: weaker in every season ahead, and yet a gain, on some
+  days and not on others. A team's own decisions are now each turned the other
+  way once made, and kept that way where it is better off, until none is (72
+  of them on opening night, no slower to play). Of 309 players none is worth
+  more than 0.01 as his copy; 4 are worth 0.01 to 0.025 less, as the copy is
+  decided on with both of them there.
+- **SmartView.settleDeal**: that left deals read a little worse than they are,
+  as the rosters they lead to are played on the decisions made for the roster a
+  team has: 0.003 of a title at the mean of 160 swaps of like players, up to
+  0.04. A deal that comes up short by no more than that has them looked at
+  again on the roster it leaves, for both teams. It is too slow for every offer
+  tried (75 rosters played each).
+- The same two seasons with settleOwn and settleDeal, to the 39th and 38th of 42
+  moments: 9 and 6 trades, a top-30 player in 2 each, a top-60 player in 6 and
+  5, 21 and 15 firsts. Atlanta gets a 2034 first, a 52 of 24 and a 46 of 23 for
+  Maledon in one, Zaccharie Risacher (23, 53) in the other. Detroit sells Luka
+  Doncic (29, 77) for Flagg, a 64 and a 55 to Toronto in one, for Bilal
+  Coulibaly (24, 71) and three seconds to New Orleans in the other.
+- What a player's future reads as is a sample of careers drawn by his pid, so
+  two alike read apart, by 0.01 of a title or more for one player in five. Every
+  team reads him the same, and the margin of error is there for it.
+- Tried and left out: counting this season in what a team builds toward
+  (outlook.ts buildToward). It made teams under 1% to win the title trade
+  firsts for players of 61 and 62 aged 27 to 35, which is what the owner
+  feared most.
+- Tried and left out: having a team count on being in the race in as many
+  seasons as teams that far behind have taken (over 27 seasons of the league,
+  one under 34 wins won 50 two seasons later 3-13% of the time, and as often as
+  any other team only after four or five), not in two whatever it is. Atlanta
+  then sold Cooper Flagg at 22 for five firsts: it counts on keeping him past
+  his rookie deal a third of the time. Worth another look with that.

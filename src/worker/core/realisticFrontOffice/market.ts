@@ -273,8 +273,7 @@ export const outlookWatchers: ((outlook: LeagueOutlook) => void)[] = [];
 // league downloaded again, a league imported over it) never reads one made
 // from the league it replaced.
 let cache:
-	| { key: string; db: typeof idb.league; outlook: LeagueOutlook }
-	| undefined;
+	{ key: string; db: typeof idb.league; outlook: LeagueOutlook } | undefined;
 // Taking over simming, a device decides from the league as it now stands, not
 // from a picture it built while following (injuries since, and the players
 // read into it then).
@@ -294,8 +293,11 @@ export const gamesPlayed = async () => {
 
 const getOutlook = async (games: number) => {
 	const week = Math.floor(games / Math.max(1, g.get("numActiveTeams") * 3));
-	// The league too: a worker can open another league at the same point.
-	const key = `${g.get("lid")}:${g.get("season")}:${g.get("phase")}:${week}`;
+	// The league too: a worker can open another league at the same point. And
+	// whether it is only watched: moods go by the league's difficulty where a
+	// person plays (tradePenalty.ts), and a team's worth read before was held
+	// against deals read after.
+	const key = `${g.get("lid")}:${g.get("season")}:${g.get("phase")}:${week}:${g.get("spectator")}`;
 	if (cache?.key !== key || cache.db !== idb.league) {
 		const started = performance.now();
 		const db = idb.league;
@@ -465,8 +467,7 @@ const ensureMarketTeams = async (outlook: LeagueOutlook) => {
 };
 
 export type Asset =
-	| { kind: "player"; p: Player }
-	| { kind: "pick"; dp: DraftPick };
+	{ kind: "player"; p: Player } | { kind: "pick"; dp: DraftPick };
 
 const salaryOf = (assets: readonly Asset[]) =>
 	assets.reduce(
