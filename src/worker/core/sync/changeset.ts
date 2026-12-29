@@ -494,6 +494,8 @@ export const DEVICE_LOCAL_GAME_ATTRIBUTES = new Set([
 	// How far a walk back over the room's versions goes (see
 	// REPLAY_THROUGH_KEY): this device's own repair, like the marker.
 	"syncV2ReplayThrough",
+	// How far that room was gone through for games nobody played (missedGames.ts).
+	"syncV2MissedLooked",
 	// Which room the marker above belongs to. A version number is meaningful
 	// only within ONE room's chain; without this, a copy of a league carried
 	// its old room's marker into a NEW room and was believed - which let two

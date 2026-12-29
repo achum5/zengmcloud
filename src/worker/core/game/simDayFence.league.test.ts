@@ -146,8 +146,9 @@ test("a night with everything that went wrong on 2026-12-28", async () => {
 	await settled();
 	assert.deepEqual(me.done[1], { day, gids: [own] });
 
-	// And the day ends, with what is left of it (the simmer's phone died).
-	ahead += 10 * MIN;
+	// And the day ends, with what is left of it: the simmer's phone died a
+	// minute and a half ago, on a claim good for ten.
+	ahead += MIN / 2;
 	await game.play(1, conditions);
 	await settled();
 	assert.sameMembers(

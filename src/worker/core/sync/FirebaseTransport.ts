@@ -49,10 +49,12 @@ import { roomNow } from "../../../common/roomClock.ts";
 import { LIVE_HOLD_LEASE_MS, LIVE_HOLD_MOST_MS } from "./liveHoldLease.ts";
 import { claimBeatWatch } from "./claimBeat.ts";
 import type { ClaimBeatTarget } from "../../../common/stepBeat.ts";
+import type { RunBeatTarget } from "../../../common/runBeat.ts";
 import {
 	claimSimDaySlice,
 	completeSimDayGames,
 	releaseSimDaySlice,
+	runsHeardOf,
 	type SimDayAnswer,
 	type SimDayClaimDoc,
 	type SimDayRequest,
@@ -189,6 +191,9 @@ const parseBusyStep = (value: unknown): BusyStep | undefined => {
 // games) has been claimed, ever. See simDayClaimPolicy.ts for why day sims
 // need a server-side fence in addition to the advisory authority doc.
 const SIM_DAY_DOC_ID = "simDay";
+// When each run of the app that holds some of the day was last heard of
+// (common/runBeat.ts): { beats: { [run]: { at } } }.
+const RUN_BEATS_DOC_ID = "runBeats";
 
 // The live lottery-reveal cursor doc: whoever runs the lottery heartbeats how
 // many picks they've revealed, and every other device replays the reveal in
@@ -1344,6 +1349,18 @@ export class FirebaseTransport implements SyncTransport {
 	// token good for at least `lastsMs` more (the page can't ask for another
 	// while the step holds the worker).
 	async claimBeatTarget(lastsMs = 0): Promise<ClaimBeatTarget | undefined> {
+		return this.beatTarget(DRAFT_ADVANCE_DOC_ID, lastsMs);
+	}
+
+	// And where it says this run is still here (common/runBeat.ts).
+	async runBeatTarget(lastsMs = 0): Promise<RunBeatTarget | undefined> {
+		return this.beatTarget(RUN_BEATS_DOC_ID, lastsMs);
+	}
+
+	private async beatTarget(
+		docId: string,
+		lastsMs: number,
+	): Promise<RunBeatTarget | undefined> {
 		const app = getFirebaseApp();
 		const projectId = app.options.projectId;
 		const user = getAuth(app).currentUser;
@@ -1359,8 +1376,9 @@ export class FirebaseTransport implements SyncTransport {
 		}
 		return {
 			projectId,
-			path: ["leagues", this.code, "control", DRAFT_ADVANCE_DOC_ID],
+			path: ["leagues", this.code, "control", docId],
 			token,
+			uid: user.uid,
 		};
 	}
 
@@ -1451,19 +1469,39 @@ export class FirebaseTransport implements SyncTransport {
 	// read-modify-write aggregate while the game records collide by gid -
 	// impossible, no matter what the advisory authority doc says.
 	// (Throws if there was no answer, as distinct from no.)
+	//
+	// Whether whoever holds them is still there is read with it, and the claim
+	// is its own run's first word that it is (common/runBeat.ts).
 	async claimSimDay({ run, ...ask }: SimDayRequest): Promise<SimDayAnswer> {
 		const ref = doc(this.db, "leagues", this.code, "control", SIM_DAY_DOC_ID);
+		const beatsRef = doc(
+			this.db,
+			"leagues",
+			this.code,
+			"control",
+			RUN_BEATS_DOC_ID,
+		);
 		const answer = await runTransaction(
 			this.db,
 			async (tx): Promise<SimDayAnswer> => {
-				const snap = await tx.get(ref);
+				const [snap, beats] = await Promise.all([
+					tx.get(ref),
+					tx.get(beatsRef),
+				]);
+				const now = roomNow();
+				const { heard, kept } = runsHeardOf<unknown>(
+					beats.data()?.beats,
+					now,
+					(at) => (at instanceof Timestamp ? at.toMillis() : undefined),
+				);
 				const result = claimSimDaySlice(
 					snap.data() as SimDayClaimDoc | undefined,
 					{
 						...ask,
-						now: roomNow(),
+						now,
 						holderId: this.clientId,
 						holderRun: run,
+						heard,
 					},
 				);
 				if ("refused" in result) {
@@ -1471,7 +1509,16 @@ export class FirebaseTransport implements SyncTransport {
 					return { granted: false, ...why };
 				}
 				tx.set(ref, result.doc);
-				return { granted: true };
+				if (run !== undefined) {
+					tx.set(beatsRef, {
+						holderId: this.clientId,
+						beats: { ...kept, [run]: { at: serverTimestamp() } },
+					});
+				}
+				return {
+					granted: true,
+					...(result.quiet ? { quiet: result.quiet } : {}),
+				};
 			},
 		);
 		this.markContact();

@@ -43,6 +43,16 @@ const rated = (v: number): number[] => {
 	return [...keys.map((_, k) => (v - mu[k]!) / sd[k]!), 1];
 };
 
+// (An ordinary man but for these.)
+const man = (his: Partial<Record<string, number>>): Wits => {
+	const { keys, mu, sd } = N.settings.rt!;
+	return witsOf(
+		[...keys.map((key, k) => ((his[key] ?? 50) - mu[k]!) / sd[k]!), 1],
+		0,
+		N.settings.rt!,
+	);
+};
+
 describe("what a defender sees, and when", () => {
 	test("the better he guards the sooner, an ordinary man a tenth ahead", () => {
 		const at = (v: number) => witsOf(rated(v), 0, N.settings.rt!);
@@ -54,8 +64,37 @@ describe("what a defender sees, and when", () => {
 		expect(witsOf(rated(80).fill(0), 0, N.settings.rt!)).toEqual(ORDINARY);
 		// On the ball it goes by who has it, too - and nobody is late by more
 		// than an eye can follow.
-		expect(ownLate(at(52), at(80))).toBeGreaterThan(ownLate(at(52), at(40)));
-		expect(Math.abs(ownLate(at(0), at(100)))).toBeLessThan(4);
+		const quick = man({ hgt: 35, spd: 75, drb: 80 });
+		expect(ownLate(at(52), quick)).toBeGreaterThan(ownLate(at(52), ORDINARY));
+		expect(ownLate(at(0), quick)).toBeLessThanOrEqual(5);
+	});
+
+	test("a small quick man who handles it gets by, a tall slow shooter does not", () => {
+		const best = man({ hgt: 35, spd: 75, drb: 80 }).goes;
+		const some = man({ hgt: 45, spd: 58, drb: 55 }).goes;
+		const shooter = man({ hgt: 55, spd: 40, drb: 35 }).goes;
+		expect(best).toBeGreaterThan(some + 0.8);
+		expect(some).toBeGreaterThan(shooter + 0.8);
+		// (And on a basket he makes his own way to, his man is beaten oftener.)
+		const often = (goes: number) => {
+			let k = 0;
+			let all = 0;
+			const wits = [{ ...ORDINARY, goes }, ORDINARY, ORDINARY];
+			for (let n = 0; n < 500; n++) {
+				all += readsOf(
+					{ kind: "rim", made: true },
+					false,
+					60,
+					1,
+					2,
+					wits,
+					() => ((k += 0.618034), k % 1),
+					0,
+				).filter((r) => r.what === "beaten").length;
+			}
+			return all / 500;
+		};
+		expect(often(1.5)).toBeGreaterThan(often(-1.5) + 0.2);
 	});
 
 	test("he goes by where they were, or by where they are on their way to", () => {

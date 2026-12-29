@@ -1,3 +1,5 @@
+import { HOLDER_QUIET_MS } from "./advanceClaimPolicy.ts";
+
 // The decision rule for claimSimDay, extracted pure so it's unit-testable
 // (the Firestore transaction in FirebaseTransport just applies it).
 //
@@ -36,6 +38,16 @@
 // claim as it was made - whose, when, for how long - so it runs out by its own
 // time, and can be handed back (releaseSimDaySlice) the moment its sim is
 // known to have come to nothing.
+//
+// AND A CLAIM LASTS ONLY WHILE ITS DEVICE IS THERE. A lease has to be as long as
+// the longest sim may take (ten minutes with the smart CPU, for whoever plays
+// the night's last game and its day's end), so a phone closed a moment after its
+// claim kept that game from everybody for as long. Its run is heard of with the
+// claim and every few seconds after, for as long as it holds anything
+// (common/runBeat.ts): not heard of for HOLDER_QUIET_MS, its claims are over,
+// whatever is left of their leases. A device that was only away finds the game
+// played when it is back, and its own is taken back whole, as after a lease that
+// ran out. (An older build is never heard of: its claims keep their leases.)
 //
 // AND A DONE MARK HAS TO BE PROOF. `verifiedGids` are the games marked by a
 // device that simmed them and saw the room take the result: fenced for good. A
@@ -112,12 +124,27 @@ const slicesOf = (doc: SimDayClaimDoc, leaseMs: number): SimDaySlice[] => {
 	];
 };
 
-// When a claim runs out, if it hasn't. (One made further ahead than its whole
-// lease was stamped by a clock that is wrong, and would never run out.)
+// When each run of the app was last heard of, by the server's clock.
+export type RunsHeard = Readonly<Record<string, number>>;
+
+// When a claim runs out, if it hasn't: with its lease, or once its run has gone
+// quiet. (One made further ahead than its whole lease was stamped by a clock
+// that is wrong, and would never run out.)
 const heldUntil = (
-	{ at, leaseMs }: Pick<SimDaySlice, "at" | "leaseMs">,
+	{ at, leaseMs, holderRun }: Pick<SimDaySlice, "at" | "leaseMs" | "holderRun">,
 	now: number,
-) => (at <= now + leaseMs && now < at + leaseMs ? at + leaseMs : undefined);
+	heard: RunsHeard = {},
+) => {
+	if (at > now + leaseMs) {
+		return undefined;
+	}
+	const lastHeard = holderRun === undefined ? undefined : heard[holderRun];
+	const until =
+		lastHeard === undefined
+			? at + leaseMs
+			: Math.min(at + leaseMs, Math.max(at, lastHeard) + HOLDER_QUIET_MS);
+	return now < until ? until : undefined;
+};
 
 // How long an UNPROVEN completion keeps fencing a game (a day-level one, or a
 // mark without verifiedGids), measured from the day's newest claim. Such a mark
@@ -195,11 +222,15 @@ export type SimDayAsk = {
 	// (runAlive.ts) and to have left no result of these games waiting: what
 	// they held is free.
 	goneRuns?: string[];
+	// When the room last heard of each run (one it never did isn't in here).
+	heard?: RunsHeard;
 	// The asker has these games' result already, waiting to go up: a claim its
 	// device made is its own, whichever run made it, and a game anybody marked
 	// done is one the room has.
 	hasResult?: boolean;
 };
+
+type SimDayHolder = Pick<SimDaySlice, "holderId" | "holderRun">;
 
 export type SimDayClaimDecision =
 	| {
@@ -210,13 +241,15 @@ export type SimDayClaimDecision =
 			// Carried through so a grant never erases completion state; undefined
 			// keeps the doc's legacy shape (or a fresh day's absence of it).
 			completedGids?: number[];
+			// Whose claims it takes over, their leases not up yet: gone quiet.
+			quiet?: SimDayHolder[];
 	  }
 	| {
 			grant: false;
 			reason: "day-already-run" | "games-already-simmed" | "lease-held";
 			// Lease held: by whom, and when the last of them runs out.
 			until?: number;
-			heldBy?: Pick<SimDaySlice, "holderId" | "holderRun">[];
+			heldBy?: SimDayHolder[];
 	  };
 
 export const decideSimDayClaim = (
@@ -306,7 +339,7 @@ export const decideSimDayClaim = (
 		holderId === ask.holderId &&
 		holderRun !== undefined &&
 		ask.goneRuns?.includes(holderRun) === true;
-	const held = slicesOf(existing, ask.oldLeaseMs ?? ask.leaseMs).filter(
+	const leased = slicesOf(existing, ask.oldLeaseMs ?? ask.leaseMs).filter(
 		(slice) =>
 			slice.gids.some(
 				(gid) => ask.gids.includes(gid) && !completedSet.has(gid),
@@ -315,12 +348,16 @@ export const decideSimDayClaim = (
 			!gone(slice) &&
 			heldUntil(slice, ask.now) !== undefined,
 	);
+	const until = (slice: SimDaySlice) => heldUntil(slice, ask.now, ask.heard);
+	const held = leased.filter((slice) => until(slice) !== undefined);
+	const holders = (slices: SimDaySlice[]): SimDayHolder[] =>
+		slices.map(({ holderId, holderRun }) => ({ holderId, holderRun }));
 	if (held.length > 0) {
 		return {
 			grant: false,
 			reason: "lease-held",
-			until: Math.max(...held.map((slice) => heldUntil(slice, ask.now)!)),
-			heldBy: held.map(({ holderId, holderRun }) => ({ holderId, holderRun })),
+			until: Math.max(...held.map((slice) => until(slice)!)),
+			heldBy: holders(held),
 		};
 	}
 
@@ -330,6 +367,7 @@ export const decideSimDayClaim = (
 		maxDay,
 		gids: merged,
 		completedGids,
+		...(leased.length > 0 ? { quiet: holders(leased) } : {}),
 	};
 };
 
@@ -337,13 +375,13 @@ export const decideSimDayClaim = (
 // and what time it is.
 export type SimDayRequest = Omit<
 	SimDayAsk,
-	"now" | "holderId" | "holderRun"
+	"now" | "holderId" | "holderRun" | "heard"
 > & {
 	id: string;
 	run?: string;
 };
 export type SimDayAnswer =
-	| { granted: true }
+	| { granted: true; quiet?: SimDayHolder[] }
 	| ({ granted: false } & Omit<
 			Extract<SimDayClaimDecision, { grant: false }>,
 			"grant"
@@ -381,7 +419,7 @@ export const claimSimDaySlice = (
 	existing: SimDayClaimDoc | undefined,
 	ask: SimDayAsk & { id: string; holderId: string },
 ):
-	| { doc: SimDayClaimDoc }
+	| { doc: SimDayClaimDoc; quiet?: SimDayHolder[] }
 	| { refused: Extract<SimDayClaimDecision, { grant: false }> } => {
 	const decision = decideSimDayClaim(existing, ask);
 	if (!decision.grant) {
@@ -427,7 +465,29 @@ export const claimSimDaySlice = (
 				: {}),
 			...(verifiedGids !== undefined ? { verifiedGids } : {}),
 		},
+		...(decision.quiet ? { quiet: decision.quiet } : {}),
 	};
+};
+
+// The document that says when each run was last heard of (`runBeats`), as `T`
+// tells the time: what is still worth knowing of it, for a claim to add itself
+// to. (Every lease is long over by then.)
+const FORGET_RUN_MS = 60 * 60_000;
+export const runsHeardOf = <T>(
+	beats: Record<string, { at: T }> | undefined,
+	now: number,
+	msOf: (at: T) => number | undefined,
+) => {
+	const heard: Record<string, number> = {};
+	const kept: Record<string, { at: T }> = {};
+	for (const [run, beat] of Object.entries(beats ?? {})) {
+		const ms = msOf(beat.at);
+		if (ms !== undefined && now - ms < FORGET_RUN_MS) {
+			heard[run] = ms;
+			kept[run] = beat;
+		}
+	}
+	return { heard, kept };
 };
 
 // Whose word it is that a claim is over.

@@ -1,3 +1,4 @@
+import { runBeat } from "../util/runBeat.ts";
 import { stepBeat } from "../util/stepBeat.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import type { GlancePictureAsk } from "../../common/glancePictures.ts";
@@ -252,6 +253,7 @@ const api = {
 	realtimeUpdate: realtimeUpdate2,
 	requestPersistentStorage,
 	resetLeague,
+	runBeat,
 	setGameAttributes,
 	showNotification: showNotification2,
 	showModal,

@@ -26,7 +26,7 @@ import {
 import { decompressSerialized, deserializeChangeset } from "./serialize.ts";
 import { applyVersionedChangeset } from "./v2/applyVersion.ts";
 import { recordKey } from "./v2/moves.ts";
-import { APPLIED_VERSION_KEY } from "./v2/protocol.ts";
+import { APPLIED_VERSION_KEY, LOOKED_KEY } from "./v2/protocol.ts";
 
 // A PHONE WHOSE MARKER IS PAST A VERSION IT NEVER HAD. It sent its GM's college
 // game and was closed before that was saved: the league has the result, and on
@@ -41,11 +41,14 @@ const PHONE = 9972;
 // The room: its versions, from 1.
 const room: { serialized: string; authorId: string; action: string }[] = [];
 let reads = 0;
+// The oldest version read of late.
+let oldestRead = Infinity;
 // Versions the room doesn't keep any more: the ones before this.
 let keptFrom = 1;
 const transport = {
 	fetchV2Delta: async (version: number) => {
 		reads += 1;
+		oldestRead = Math.min(oldestRead, version);
 		const found = version < keptFrom ? undefined : room[version - 1];
 		return found && { ...found, at: version };
 	},
@@ -242,19 +245,24 @@ test("on a league that has them all, nothing is asked", async () => {
 test("a game nobody has played stays, one the room keeps nothing of any more goes", async () => {
 	await loadLeague(PHONE);
 	const [other] = await idb.cache.collegeSchedule();
-	const gid = other!.gid + 90_000;
-	const row = { ...other!, gid, day: 1 };
-	const isThere = async () =>
-		(await idb.cache.collegeSchedule()).some((game) => game.gid === gid);
-
-	await idb.cache.schedule.put(row);
+	const add = async (gid: number) => {
+		await idb.cache.schedule.put({ ...other!, gid, day: 1 });
+		return async () =>
+			(await idb.cache.collegeSchedule()).some((game) => game.gid === gid);
+	};
+	const nobodys = await add(other!.gid + 90_000);
 	assert.isTrue(await missedGames().settle(60_000));
-	assert.isTrue(await isThere());
+	assert.isTrue(await nobodys());
 
 	keptFrom = room.length - 1;
+	const gone = await add(other!.gid + 91_000);
 	assert.isTrue(await missedGames().settle(60_000));
-	assert.isFalse(await isThere());
+	assert.isFalse(await gone());
 	keptFrom = 1;
+	// (Known to be nobody's from before they went.)
+	assert.isTrue(await missedGames().settle(60_000));
+	assert.isTrue(await nobodys());
+	await idb.cache.schedule.delete(other!.gid + 90_000);
 }, 60_000);
 
 test("a night nobody has played yet is asked about once, however many games", async () => {
@@ -276,6 +284,40 @@ test("a night nobody has played yet is asked about once, however many games", as
 	for (const gid of gids) {
 		await idb.cache.schedule.delete(gid);
 	}
+}, 60_000);
+
+test("...nor looked for from the beginning again when the app is next opened", async () => {
+	await loadLeague(PHONE);
+	const [other] = await idb.cache.collegeSchedule();
+	const row = { ...other!, gid: other!.gid + 92_000, day: 1 };
+	await idb.cache.schedule.put(row);
+	reads = 0;
+	assert.isTrue(await missedGames().settle(60_000));
+	assert.isAbove(reads, 0);
+	// (A new one each time: what it was told is all it has.)
+	reads = 0;
+	assert.isTrue(await missedGames().settle(60_000));
+	assert.strictEqual(reads, 0);
+
+	// Played since, while this device was away and its marker went past it: it
+	// is found all the same.
+	const before = room.length;
+	await publish("computer", "playMenu.day", () => idb.cache.schedule.put(row));
+	await publish("computer", "playMenu.day", () =>
+		idb.cache.schedule.delete(row.gid),
+	);
+	await idb.cache.schedule.put(row);
+	await setMarker(room.length);
+	oldestRead = Infinity;
+	assert.isTrue(await missedGames().settle(60_000));
+	assert.isFalse(
+		(await idb.cache.collegeSchedule()).some(({ gid }) => gid === row.gid),
+	);
+	// (A few before the one it was played in: whether they are parts of it.)
+	assert.isAtLeast(oldestRead, before - 4);
+	room.length = before;
+	await setMarker(before);
+	await idb.league.delete("gameAttributes", LOOKED_KEY as any);
 }, 60_000);
 
 test("a game the room has as played and as to be played is no reason to wait", async () => {

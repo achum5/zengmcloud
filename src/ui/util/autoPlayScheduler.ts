@@ -1063,10 +1063,7 @@ class AutoPlayScheduler {
 				]!,
 		};
 		this.emit();
-		await this.tick(this.nextFire, {
-			auto: true,
-			onClock: { key: day.key, step, clock },
-		});
+		await this.tickOnItsOwn({ key: day.key, step, clock });
 		if (look === this.clockLook && this.settings.enabled) {
 			this.armTimer();
 		}
@@ -1087,11 +1084,22 @@ class AutoPlayScheduler {
 			this.state.nextRunAt !== undefined &&
 			roomNow() >= this.state.nextRunAt - 250
 		) {
-			await this.tick(this.nextFire, { auto: true });
+			await this.tickOnItsOwn();
 		}
 		// Re-arm toward the next fire (unless a pause/stop turned us off).
 		if (this.settings.enabled) {
 			this.armTimer();
+		}
+	}
+
+	// A turn of the schedule. Whatever goes wrong in one, the schedule goes on:
+	// the timer for the next is only set once this is over.
+	private async tickOnItsOwn(onClock?: ClockRun) {
+		try {
+			await this.tick(this.nextFire, { auto: true, onClock });
+		} catch (error) {
+			console.error("Auto play's turn failed", error);
+			this.breadcrumb("autoPlay:turn-failed", { error: String(error) });
 		}
 	}
 

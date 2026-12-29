@@ -114,11 +114,17 @@ export type UpMan = {
 // Tools: /mnt/project-files/threads/big-men-inside/.
 const SELF_OWN = [-0.28, -1.34, -0.22, 0.48];
 const SELF_MISS = [-1.07, -1.03, 0.42, 0.54];
-const himself = (m: UpMan, made: boolean): number => {
+// (And of a three he missed, fitted the same way: the man who only shoots them
+// had seldom brought it up. On a basket off no pass it adds nothing.)
+const SELF_THREE_MISS = [-0.48, -0.13, 0.32, -0.16];
+const himself = (m: UpMan, made: boolean, three = false): number => {
 	if (m.hgt === undefined || m.drb === undefined || m.pss === undefined) {
 		return 0;
 	}
-	const [a, h, d, p] = made ? SELF_OWN : SELF_MISS;
+	if (three && made) {
+		return 0;
+	}
+	const [a, h, d, p] = made ? SELF_OWN : three ? SELF_THREE_MISS : SELF_MISS;
 	return a! + (h! * (m.hgt - 45) + d! * (m.drb - 45) + p! * (m.pss - 45)) / 20;
 };
 
@@ -127,7 +133,7 @@ export type TripWord = {
 	// A basket; a basket off a credited pass (its passer); else a miss.
 	made: boolean;
 	passer?: number;
-	// A three (his own way with it is another: not read above).
+	// A three (his own way with it is another).
 	three?: boolean;
 	// The clock since the line before the shot's, s.
 	gap?: number;
@@ -174,7 +180,7 @@ export const upOdds = (five: readonly UpMan[], w: TripWord): number[] => {
 			(m.skills?.includes("B") ? B.skillB : 0);
 		if (m.pid === w.shooter) {
 			s += part(!w.made ? B.shotMiss : ast ? B.shotAst : B.shotOwn);
-			s += ast || w.three ? 0 : himself(m, w.made);
+			s += ast ? 0 : himself(m, w.made, w.three);
 		}
 		if (ast && m.pid === w.passer) {
 			s += part(B.passer);
