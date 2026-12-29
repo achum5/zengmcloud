@@ -7,6 +7,7 @@ import { game, phase, season } from "../core/index.ts";
 import setGameAttributes from "../core/league/setGameAttributes.ts";
 import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
+import dailySchedule from "../views/dailySchedule.ts";
 import { getPhaseShown } from "./liveGameGate.ts";
 import {
 	setLiveClockProvider,
@@ -118,6 +119,48 @@ test("the season's last night, the playoffs drawn with its games on", async () =
 	assert.strictEqual(g.get("phase"), PHASE.PLAYOFFS);
 	assert.strictEqual(await getPhaseShown(), PHASE.AFTER_TRADE_DEADLINE);
 	assert.deepEqual(await leaks(), []);
+	setLiveClockProvider(undefined);
+}, 600_000);
+
+// (Alex 2026-12-29: today's button opened opening night, yesterday's today.)
+test("a game of an earlier night still on here: the league is on its own day", async () => {
+	const pageOf = (inputs: Record<string, unknown>) =>
+		(dailySchedule as any).load({
+			inputs: { season: g.get("season"), ...inputs },
+			updateEvents: new Set(["firstRun"]),
+			prevInputs: undefined,
+			prevOutput: {},
+			conditions,
+		});
+	const [left] = await season.getSchedule(true);
+	await game.play(1, conditions);
+	const [yesterday] = await season.getSchedule(true);
+	await game.play(1, conditions);
+	const tonight = await season.getSchedule(true);
+	const { day, date } = tonight[0]!;
+
+	const check = async (when: string) => {
+		const today = await pageOf({ today: true });
+		assert.strictEqual(today.day, day, `today, ${when}`);
+		assert.strictEqual(today.todayDay, day, when);
+		assert.strictEqual(today.calendar.today, date, when);
+		assert.isTrue(today.isToday, when);
+		assert.strictEqual(
+			(await pageOf({ yesterday: true })).day,
+			yesterday!.day,
+			`yesterday, ${when}`,
+		);
+	};
+	setLiveClockProvider(() => new Set([left!.gid]));
+	await check("before tonight's games");
+
+	// Tonight's played and on too, the night not over.
+	const gids = tonight.map(({ gid }) => gid);
+	setLiveClockProvider(() => new Set([left!.gid, ...gids]));
+	await game.play(1, conditions, undefined, undefined, { holdDayClose: true });
+	await check("tonight's on");
+	await game.closeDay(conditions);
+	await check("tonight's on, the next night drawn up");
 	setLiveClockProvider(undefined);
 }, 600_000);
 

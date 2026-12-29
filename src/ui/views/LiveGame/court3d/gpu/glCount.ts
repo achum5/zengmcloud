@@ -97,11 +97,12 @@ const bytesPer = (fmt: number, type: number): number => {
 		case 0x1909:
 		case 0x8229:
 			return 1;
-		// LUMINANCE_ALPHA, RG8, DEPTH_COMPONENT16, R16F
+		// LUMINANCE_ALPHA, RG8, DEPTH_COMPONENT16, R16F, RGB565
 		case 0x190a:
 		case 0x822b:
 		case 0x81a5:
 		case 0x822d:
+		case 0x8d62:
 			return 2;
 		// RGBA16F, RGB16F, RG32F
 		case 0x881a:

@@ -567,13 +567,13 @@ export default defineView({
 						);
 					}
 
-					// The day of a game still being played, while nothing past it
-					// has been.
+					// The day of a game still being played (the latest, if they're on
+					// several), while nothing past it has been.
 					let liveDay: number | undefined;
 					for (const game of liveRows) {
 						if (
 							game.day !== undefined &&
-							(liveDay === undefined || game.day < liveDay)
+							(liveDay === undefined || game.day > liveDay)
 						) {
 							liveDay = game.day;
 						}
@@ -591,9 +591,15 @@ export default defineView({
 							const night = await lastCollegeGameDay(inputs.season);
 							lastDay = night === undefined ? undefined : shown(night);
 						} else {
-							for (const { season, day } of await idb.cache.games.getAll()) {
+							// (A college game's day is on the college calendar.)
+							for (const {
+								gid,
+								season,
+								day,
+							} of await idb.cache.games.getAll()) {
 								if (
 									season === inputs.season &&
+									!isCollegeGid(gid) &&
 									day !== undefined &&
 									(lastDay === undefined || day > lastDay)
 								) {

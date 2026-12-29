@@ -138,11 +138,10 @@ const feetAt = (u: number, T: JumperTiming): number =>
 // (At the line he comes up on his toes, no more.)
 const LINE_TOES = 0.3;
 
-// GOING BACK FROM HIS MAN: his chest back over his hips as he goes up, his legs left
-// out in front of him, and under him again as he comes down (degrees - and on the
-// one-legged one the knee on his shooting side driven up).
-const BACK_CHEST = 10;
-const BACK_LEGS = 13;
+// GOING BACK FROM HIS MAN he shoots the shot he always does: going back is what is
+// different, and how his weight goes with it (see moves/goingWay.ts) - as going to a
+// side, or on toward the hoop, is. (Only up off the one leg is the knee on his shooting
+// side driven up, degrees.)
 const ONE_KNEE = [38, 48] as const;
 
 // WHAT HE LOOKS LIKE at each moment of it. (`arms`: which way his arms point, as the
@@ -295,7 +294,7 @@ export const jumperKeys = (
 		k.lean += over[i]!.lean;
 		k.hipN += over[i]!.hips;
 		k.hipF += over[i]!.hips;
-		if (!back) {
+		if (back !== "one") {
 			return [u, k];
 		}
 		const x = Math.max(
@@ -303,15 +302,12 @@ export const jumperKeys = (
 			Math.min(1, (u - T.off + 0.08) / 0.16, (T.land + 0.06 - u) / 0.2),
 		);
 		const w = x * x * (3 - 2 * x);
-		const knee = back === "one" ? w : 0;
 		return [
 			u,
 			{
 				...k,
-				lean: k.lean - BACK_CHEST * w,
-				hipN: k.hipN + BACK_LEGS * w + ONE_KNEE[0] * knee,
-				hipF: k.hipF + BACK_LEGS * w,
-				kneeN: k.kneeN + ONE_KNEE[1] * knee,
+				hipN: k.hipN + ONE_KNEE[0] * w,
+				kneeN: k.kneeN + ONE_KNEE[1] * w,
 			},
 		];
 	});

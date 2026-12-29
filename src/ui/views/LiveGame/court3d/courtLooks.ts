@@ -38,6 +38,7 @@ import {
 	isOldBuilding,
 	oldFronts,
 	type Bowl,
+	bowlLetGo,
 	bowlLoaded,
 	buildingBoard,
 	buildingFloor,
@@ -477,6 +478,14 @@ export type CourtLooks = {
 	// headsFirst): some of them still to come in.
 	readonly headsWait: boolean;
 	headsIn: number;
+	// The building only to be had as one picture of it (see stillTaker.ts): which
+	// one is wanted, while it is; the pictures still to come in that are on it;
+	// the picture gone with its card; and taken - nothing it was made from needed
+	// any more.
+	readonly stillWanted: number | undefined;
+	readonly stillDue: number;
+	stillAgain: () => void;
+	stillDone: () => void;
 	// Nothing drawn till the players' body is here (see meshBody.ts).
 	meshWait: boolean;
 	// How the game looks, for the game (see courtGame.ts CourtLook).
@@ -606,6 +615,13 @@ export const makeCourtLooks = ({
 	let bare = false;
 	// (Nothing round the court at all: see arenaNone.ts COURT_ALONE.)
 	let alone = false;
+	// (Nor anything of it painted: not while its one picture is being taken - see
+	// stillTaker.ts.)
+	let empty = false;
+	let stillGoing = false;
+	let stillOf: number | undefined;
+	let stillN = 0;
+	const stillDue = new Set<string>();
 	let awayLogo: string | undefined;
 	let homeLogo: string | undefined;
 	let adURLs = "";
@@ -741,6 +757,24 @@ export const makeCourtLooks = ({
 			return headsDue;
 		},
 		facesDue: 0,
+		get stillWanted() {
+			return stillGoing ? stillN : undefined;
+		},
+		get stillDue() {
+			return stillDue.size;
+		},
+		stillAgain: () => {
+			if (stillOf !== undefined) {
+				stillOf = undefined;
+				touch();
+			}
+		},
+		stillDone: () => {
+			stillGoing = false;
+			bowlData = undefined;
+			bowlLetGo();
+			touch();
+		},
 		get headsWait() {
 			return !!scene.current?.headsFirst && !menSet.shown;
 		},
@@ -931,8 +965,17 @@ export const makeCourtLooks = ({
 				: gymVenueOf(gym, gymData, gymPic),
 		);
 		gymOn = !!gymVenue;
-		alone = gpuHere() && !sc && !gymOn && !qualityHere().arena;
-		bare = alone || noArenaIn(sc?.venue);
+		alone = gpuHere() && !sc && !gymOn && qualityHere().arena !== "all";
+		// (A game new here, or its picture gone with the card it was on: taken
+		// again.)
+		const stillNow = alone && qualityHere().arena === "still" ? gid : undefined;
+		if (stillNow !== stillOf) {
+			stillOf = stillNow;
+			stillGoing = stillNow !== undefined;
+			stillN += 1;
+		}
+		empty = alone && !stillGoing;
+		bare = empty || noArenaIn(sc?.venue);
 		// The bowl built in Blender, by its key (see below):
 		// (The home team's own building, if it is one of the real ones built
 		// - see bowlData.ts ARENA_BOWLS - or a school's, by its seats that
@@ -942,7 +985,7 @@ export const makeCourtLooks = ({
 		// neutralSite.ts homeLeftOf. A scene's own stands as it was laid out.)
 		const left = !sc && !practiceGym && homeBenchLeft(bowlKey);
 		l.homeLeft = left;
-		indoors = alone || gymOn || !!sc?.venue?.room;
+		indoors = empty || gymOn || !!sc?.venue?.room;
 		const host = hostOf(
 			[
 				gid,
@@ -1029,9 +1072,9 @@ export const makeCourtLooks = ({
 					.concat(old ? OLD_FACES : [])
 					.join(" ");
 		const signs = signsOf(
-			[gid, ads, crests[1], facesIn, bare, alone, fronts],
+			[gid, ads, crests[1], facesIn, bare, empty, fronts],
 			(): SignsPaint => {
-				if (bare && !alone) {
+				if (bare && !empty) {
 					return {
 						boards: arenaNone().boards,
 						stanchion: undefined,
@@ -1058,7 +1101,7 @@ export const makeCourtLooks = ({
 					),
 					basketPads: pads,
 					adPlan: plan,
-					boards: alone
+					boards: empty
 						? arenaNone().boards
 						: boardsWhenSeen(() =>
 								paintBoards({
@@ -1077,8 +1120,11 @@ export const makeCourtLooks = ({
 		// The banners in the rafters - each title's in the team's colors and
 		// logo that season - painted again once the logos (and the league's
 		// trophy, if they show it) are in.
-		const rafters = raftersOf([gid, bannerLogos, indoors], () =>
-			indoors
+		// (None of what hangs over the court in one picture of the building seen
+		// from under it: see stillTaker.ts.)
+		const unhung = indoors || alone;
+		const rafters = raftersOf([gid, bannerLogos, unhung], () =>
+			unhung
 				? arenaNone().rafters
 				: raftersWhenDrawn(
 						{
@@ -1094,8 +1140,8 @@ export const makeCourtLooks = ({
 		// The same banners' faces, for the cloth ones built in Blender - in
 		// the team's own style, if Team Info gives it one (see
 		// bannerStyle.ts).
-		const banners = bannersOf([gid, bannerLogos, indoors], () => {
-			if (indoors) {
+		const banners = bannersOf([gid, bannerLogos, unhung], () => {
+			if (unhung) {
 				return undefined;
 			}
 			const team = {
@@ -1139,12 +1185,12 @@ export const makeCourtLooks = ({
 			ads,
 			facesIn,
 			bowlKey,
-			indoors,
+			unhung,
 			signPicture,
 			signEndPicture,
 		];
 		const jumbotron = jumbotronOf(boardKey, () => {
-			if (indoors) {
+			if (unhung) {
 				return undefined;
 			}
 			const h = {
@@ -1648,8 +1694,10 @@ export const makeCourtLooks = ({
 		const logos = [awayLogo, homeLogo] as const;
 		onCrests.run(logos, () => {
 			let alive = true;
+			stillDue.add("logos");
 			void Promise.all([logoPicture(logos[0]), logoPicture(logos[1])]).then(
 				(made) => {
+					stillDue.delete("logos");
 					if (alive) {
 						crests = [made[0], made[1]];
 						touch();
@@ -1667,7 +1715,9 @@ export const makeCourtLooks = ({
 				return;
 			}
 			let alive = true;
+			stillDue.add("ads");
 			void picturesOf(urls, AD_PICTURE_PX).then((got) => {
+				stillDue.delete("ads");
 				if (alive) {
 					adPictures = got;
 					touch();
@@ -1702,7 +1752,9 @@ export const makeCourtLooks = ({
 		const lettered = boardFaces;
 		onBoardFaces.run([lettered], () => {
 			let alive = true;
+			stillDue.add("lettering");
 			void boardFacesIn(lettered.split(" ") as BoardFace[]).then(() => {
+				stillDue.delete("lettering");
 				if (alive) {
 					facesIn = lettered;
 					touch();
@@ -1732,8 +1784,9 @@ export const makeCourtLooks = ({
 				alive = false;
 			};
 		});
-		onBannerLogos.run([gid, indoorsNow], () => {
-			if (indoorsNow) {
+		const unhungNow = indoors || alone;
+		onBannerLogos.run([gid, unhungNow], () => {
+			if (unhungNow) {
 				return;
 			}
 			const building = of.arena;
@@ -1783,7 +1836,7 @@ export const makeCourtLooks = ({
 		onBowl.run([bk, indoorsNow], () => {
 			say({
 				k: "building",
-				building: gpuHere() && !indoorsNow ? { key: bk } : undefined,
+				building: gpuHere() && !indoorsNow && !alone ? { key: bk } : undefined,
 			});
 			if (!gpuHere() || indoorsNow) {
 				return;

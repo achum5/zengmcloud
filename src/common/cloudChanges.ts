@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2455,
+		date: "2026-12-29",
+		text: "The 3D scenes on other pages, like the one at the top of your roster, give the pictures they use back to your phone when you leave. Each kind of scene used to keep its own until the page was closed, which left less memory for 3D games.",
+	},
+	{
+		n: 2454,
+		date: "2026-12-29",
+		text: "In the playoffs, the buttons for today's and yesterday's games open the right day again. If your device still had a game from an earlier night down as live, today's games opened opening night, yesterday's opened today, and the date at the top was stuck on that earlier night.",
+	},
+	{
+		n: 2453,
+		date: "2026-12-29",
+		text: "With 3D Quality on Medium, 3D scenes no longer start by themselves on other pages, like the one at the top of your roster. They used up memory a phone needs for the next 3D game. And a phone that had 3D games crash twice no longer gets switched for a day to a way of drawing them that takes even more memory.",
+	},
+	{
+		n: 2452,
+		date: "2026-12-29",
+		text: "3D games on Low have the arena and the fans now. They're drawn once as the game opens and kept as a soft picture around the court, so they cost your phone very little. Ultra Low is still just the court and the players.",
+	},
+	{
+		n: 2451,
+		date: "2026-12-29",
+		text: "3D jump shots carry their weight like real ones. A player drifting left, right, back or toward the hoop as he shoots leaves his legs behind him as he pushes off, then reaches his front foot out to land on, instead of coming straight down on the same two feet every time. On a fadeaway, how he leans now follows how fast he is really going back. Taught by a virtual player who learned to shoot with real weight and human joints.",
+	},
+	{
 		n: 2450,
 		date: "2026-12-29",
 		text: "Global Settings has a new 3D Quality setting, for the device you're on: High, Medium, Low, Ultra Low or Off. Low and Ultra Low show just the court and the players, and Off plays games on the 2D court. If your phone gets hot or 3D games crash on it, try Ultra Low. On Auto, older phones start on a lower one by themselves.",

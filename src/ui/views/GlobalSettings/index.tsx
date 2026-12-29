@@ -86,14 +86,13 @@ const QualityField = ({
 			</p>
 			<p>
 				<b>Medium</b>: a plainer picture. Games are built when you open them,
-				not ahead of time.
+				not ahead of time. No 3D that starts by itself on other pages.
 			</p>
 			<p>
-				<b>Low</b>: just the court and the players. No 3D that starts by itself
-				on other pages.
+				<b>Low</b>: the arena and the fans are one soft picture.
 			</p>
 			<p>
-				<b>Ultra Low</b>: the same, at its plainest and 30 frames a second.
+				<b>Ultra Low</b>: just the court and the players, at 30 frames a second.
 			</p>
 			<p className="mb-0">
 				<b>Off</b>: games on the 2D court. Highlights you tap still play in 3D.

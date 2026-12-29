@@ -186,10 +186,12 @@ const paintGrille = (g: PicPen, s: PicSlot) => {
 		}
 	}
 };
-let painted: { room: Room; pic: PicCanvas } | undefined;
+// (Gone with the room: see room.ts loadRoom.)
+const painted = new WeakMap<Room, PicCanvas>();
 const picturesOf = (room: Room): PicCanvas | undefined => {
-	if (painted?.room === room) {
-		return painted.pic;
+	const had = painted.get(room);
+	if (had) {
+		return had;
 	}
 	if (!canvasHere()) {
 		return undefined;
@@ -203,7 +205,7 @@ const picturesOf = (room: Room): PicCanvas | undefined => {
 	for (const s of room.slots) {
 		(s.index === 0 ? paintCloth : paintGrille)(g, s);
 	}
-	painted = { room, pic };
+	painted.set(room, pic);
 	return pic;
 };
 
