@@ -3812,3 +3812,17 @@ teams 19/8 -> 12/10 over the three; preseason read vs point margin 0.87 ->
 0.90, 0.91 -> 0.95, 0.92 -> 0.95; minutes a season +3 to 9% (the extra
 trades; this season's read about 25 s). Probes and results:
 project files smart-cpu-daily-progs/.
+
+## Free agents on the minimum, and two picks read as one line (2026-12-28)
+
+- **On the minimum, no margin and the last open place** (vanillaSigningSettings.
+  minimumMargin, lastPlaces): a free agent at the minimum who helps at all is
+  signed; vanilla keeps two places free and the margin ruled him out. In the
+  owner's 2028, a 53 was unsigned while Golden State's eighth man was a 47.
+- **Two picks read as one line** (strength.ts expectedRosterPoints): the two
+  players played out both ways were looked up by object, and two picks landing
+  alike share one line, so their chances added up to more or less than 1 and a
+  roster read up to 30 points a game off. They're kept by their place in the
+  pecking order now.
+- The trade half of that work (real prices, half the margin: 14c4abc) was put
+  back the same day until the sellers of stars get a fair share.

@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2443,
+		date: "2026-12-28",
+		text: "In 3D games how hard a shot looks now goes with whether it goes in, as in the NBA. Shots that miss more often have a defender right there with a hand up, and makes come more often from a man who got free, at the rim above all.",
+	},
+	{
+		n: 2442,
+		date: "2026-12-28",
+		text: "Smart CPU teams sign useful free agents on minimum deals that they used to leave unsigned, down to their last roster spot. They also no longer overrate themselves for holding two very similar draft picks.",
+	},
+	{
 		n: 2441,
 		date: "2026-12-28",
 		text: "NBA shorts from before 1970 match the real ones in 3D games too, wherever photos of them could be found: the Lakers' name down the side, the Knicks' NY, the Royals' crown, the Celtics' shamrock and more. That was the last batch, so every season has now been gone over.",

@@ -278,6 +278,8 @@ export type Settings = {
 	legsW?: number;
 	closeBand?: number;
 	closeKeep?: number;
+	// (How hard a man goes to where the shooter's look has him: shotLook.ts.)
+	lookMost?: number;
 	// (Whether each defender steps by what he has seen so far, by his ratings: 0,
 	// all of it as it happens - reads.ts.)
 	reads?: number;
