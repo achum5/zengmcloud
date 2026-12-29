@@ -6,6 +6,7 @@ import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import type { AnimName } from "./poses.ts";
 import type { RatingKey } from "./ratings.ts";
 import { hash01 } from "./stepper.ts";
+import { clipTill } from "./withinShot.ts";
 
 // DUNKED ON. A man going up for a dunk with one of theirs in his way goes up
 // into him: they meet in the air, chest to hip, and the one coming in at a run
@@ -188,7 +189,8 @@ const meetOf = (d: Dunk, tr: Track, most: number): Meet | undefined => {
 
 // HIS RUNS FROM a TO b, laid again as `at` has him. (`off`: left there off
 // his way at b, for what is laid next to bring him back onto it - from then on
-// his runs still have him where he was going to be.)
+// his runs still have him where he was going to be.) Laid no further than the
+// next of the picture's `cuts`: past it he is wherever the next clip has him.
 const LAID = 80;
 const DRIFT = 0.04;
 export const layRuns = (
@@ -197,8 +199,10 @@ export const layRuns = (
 	b: number,
 	at: (t: number) => Pt,
 	animOf: (pace: number, t: number) => Move["anim"],
+	cuts: readonly number[],
 	off = false,
 ): void => {
+	b = Math.min(b, clipTill(cuts, a));
 	const kept: Move[] = [];
 	const after: Move[] = [];
 	for (const m of tr.moves) {
@@ -504,7 +508,7 @@ const meets = (
 		return going(t);
 	};
 	const face = (n.x > 0 ? -1 : 1) as 1 | -1;
-	layRuns(tr, s0, land, way, gait, true);
+	layRuns(tr, s0, land, way, gait, tl.cuts, true);
 	for (const mv of tr.moves) {
 		if (mv.t0 >= hit - 300 && mv.t1 <= land + 1) {
 			mv.face = face;
@@ -560,7 +564,7 @@ const meets = (
 	});
 	if (free === undefined) {
 		const back = rejoin(tr, land, going(land));
-		layRuns(tr, land, back.till, (t) => along(back.at, land, t), gait);
+		layRuns(tr, land, back.till, (t) => along(back.at, land, t), gait, tl.cuts);
 		free = back.till;
 	}
 	const till = free;
@@ -613,6 +617,7 @@ const stare = (
 		600 + 900 * Math.min(1, much),
 		(next?.t0 ?? Infinity) - from - 150,
 		ballTo(tl, tr.pid, d.slam + 300) - from - 1500,
+		clipTill(tl.cuts, from) - from,
 	);
 	if (much < STARE_FROM || ms < 500) {
 		return d.fx.t;
@@ -635,6 +640,7 @@ const stare = (
 		back.till,
 		(t) => (t <= till ? spot(t) : along(back.at, till, t)),
 		gait,
+		tl.cuts,
 	);
 	tr.arms = tr.arms.filter((g) => g.t1 <= from || g.t0 >= till);
 	tr.acts.push({ t0: from + 60, t1: till, anim: "stareDown", look: at });

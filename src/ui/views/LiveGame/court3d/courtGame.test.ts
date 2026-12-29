@@ -35,6 +35,7 @@ const clock = (): PlayClock => ({
 	prevCursor: -1,
 	prevPaused: false,
 	prevSkips: 0,
+	life: 0,
 });
 
 const LOOK: CourtLook = {

@@ -156,6 +156,7 @@ describe("3D key plays", () => {
 			prevCursor: events.length,
 			prevPaused: false,
 			prevSkips: 0,
+			life: 0,
 		};
 		const f = makeFollow();
 		let cuts = 0;
@@ -434,6 +435,7 @@ describe("3D key plays", () => {
 			prevCursor: tl.upTo!,
 			prevPaused: false,
 			prevSkips: 0,
+			life: 0,
 		};
 		const f = makeFollow();
 		const end = plan.at(-1)!.t1;

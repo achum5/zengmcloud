@@ -1412,6 +1412,30 @@ export const isLineItem = (e: RawEvent | undefined): boolean =>
 	!NOT_A_LINE.has(e.type) &&
 	!(e.type === "sub" && e.silent);
 
+// THE END OF A REEL IS NOT THE END OF ITS GAME. A reel's last line is its game's
+// final one whatever play it ends on (see common/recapReel.ts's cutReel), marked
+// `clipGap` with some of the game left out before it. Staged as one, a basket in
+// the first half was the last of the game: FINAL on the score bug, the horn,
+// everybody up, the two teams shaking hands. So it is a line of its own - play on
+// as it is, and the reel over.
+export const CLIP_END = "clipEnd";
+const stagedAs = new WeakMap<readonly RawEvent[], RawEvent[]>();
+export const linesStaged = (events: RawEvent[]): RawEvent[] => {
+	const i = events.length - 1;
+	if (events[i]?.type !== "gameOver" || events[i]!.clipGap !== true) {
+		return events;
+	}
+	let out = stagedAs.get(events);
+	if (!out) {
+		out = events.with(i, { ...events[i]!, type: CLIP_END });
+		stagedAs.set(events, out);
+	}
+	return out;
+};
+// (How much of the floor after it there is, for a play shown again over it - see
+// playback.ts clipStopAt.)
+const CLIP_END_MS = 4000;
+
 type Zone = "atRim" | "lowPost" | "midRange" | "three" | "tipIn" | "putBack";
 
 const ATTEMPT_ZONE: Record<string, Zone> = {
@@ -5248,7 +5272,7 @@ class Director {
 		this.film = film;
 		this.step = step;
 		this.possession = possession;
-		this.events = events;
+		this.events = linesStaged(events);
 		this.shotClockFull = shotClockLength(
 			events,
 			gid !== undefined && isCollegeGid(gid),
@@ -26471,9 +26495,6 @@ class Director {
 			actionStart: a,
 			end: e,
 			secs: this.gameSecs,
-			...(type === "gameOver" && this.events[i]?.clipGap === true
-				? { cut: true as const }
-				: {}),
 		});
 		// (A line not to be shown again: what it marked, kept from a replay.)
 		if (this.events[i]?.replay === false) {
@@ -27724,7 +27745,7 @@ class Director {
 				if (e.clipGap === true) {
 					this.inboundAt = { ...PERIOD_IN };
 					this.phase = "inboundSide";
-					this.beat(i, type, T, T + 1);
+					this.beat(i, type, T, T + 1, 1);
 					break;
 				}
 				// (As far as this part goes, the break: the next one starts out of
@@ -27849,6 +27870,10 @@ class Director {
 					});
 				this.beat(i, type, T + 200, T + dur);
 				this.phase = "inboundSide";
+				break;
+			}
+			case CLIP_END: {
+				this.beat(i, type, T, T + CLIP_END_MS);
 				break;
 			}
 			case "gameOver": {
@@ -45322,7 +45347,7 @@ const goThrough = (
 	events: CourtInput["events"],
 	i: number,
 ): void => {
-	const e = events[i];
+	const e = linesStaged(events)[i];
 	if (!e || typeof e.type !== "string") {
 		return;
 	}
@@ -45678,7 +45703,7 @@ export const stagedTakingBack = (
 		);
 		let n = 0;
 		for (let i = 0; i < events.length; i++) {
-			const e = events[i];
+			const e = linesStaged(events)[i];
 			if (!e || typeof e.type !== "string") {
 				continue;
 			}

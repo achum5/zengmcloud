@@ -199,7 +199,7 @@ const REPLAYS = { replaySpeed: REPLAY_SPEED, stingMost: REPLAY_AFTER - 400 };
 const AT_THE_HORN = 3500;
 const hornOf = (tl: CourtTimeline): number | undefined => {
 	const over = tl.beats.at(-1);
-	return over?.type === "gameOver" && !over.cut ? over.actionStart : undefined;
+	return over?.type === "gameOver" ? over.actionStart : undefined;
 };
 // (What they are looking at at the monitor: once they are seen to be - see
 // reviews.ts.)
@@ -370,19 +370,18 @@ export const clipStopAt = (tl: CourtTimeline, cursor: number): number => {
 	if (!beat) {
 		return tl.end;
 	}
+	// (Never as far as the next line happening: held on that, the score bug had what
+	// it says - the next period on, its clock full, or the horn - for as long as
+	// the clip stood there done.)
+	const next = (tl.beats[k + 1]?.actionStart ?? Infinity) - 1;
 	const horn = hornOf(tl);
 	const toHorn = horn !== undefined && horn - beat.actionStart <= AT_THE_HORN;
-	let stop = toHorn
-		? horn + joyOver(tl)
-		: Math.min(
-				beat.end + CLIP_TAIL,
-				Math.max(beat.end, tl.beats[k + 1]?.actionStart ?? Infinity),
-			);
+	let stop = toHorn ? horn + joyOver(tl) : Math.min(beat.end + CLIP_TAIL, next);
 	// (Over before the picture is in tight on anybody over the dead ball after
 	// it.)
 	const on = tl.tights?.find((x) => x.t1 > beat.end && x.t0 < stop);
 	if (on && !toHorn) {
-		stop = Math.max(beat.end, on.t0);
+		stop = Math.min(stop, Math.max(beat.end, on.t0));
 	}
 	// (Its last play - or, through the horn, the one before that.)
 	for (const { t, cue } of afterTheLook(tl, replaysOf(tl))) {

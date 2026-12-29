@@ -76,6 +76,7 @@ const clock = (): PlayClock & { covers: []; t: number } => ({
 	prevCursor: -1,
 	prevPaused: false,
 	prevSkips: 0,
+	life: 0,
 	covers: [],
 });
 

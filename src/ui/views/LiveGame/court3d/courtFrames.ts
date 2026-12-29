@@ -167,7 +167,14 @@ import {
 	segmentAt,
 	shownFor,
 } from "./keyPlays.ts";
-import { goesBy, nextCut, type NextCut, runsOnTo, seenFrom } from "./show.ts";
+import {
+	goesBy,
+	livesOn,
+	nextCut,
+	type NextCut,
+	runsOnTo,
+	seenFrom,
+} from "./show.ts";
 import type { CourtGame, HeadsPlan, Sitting } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
 import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
@@ -670,6 +677,7 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	// The timeline last drawn (the warm-ups' or the game's).
 	shown: undefined as CourtTimeline | undefined,
 	prevCursor: -1,
+	life: 0,
 	prevPaused: paused,
 	prevSkips: skips,
 	// Following another device's sim: where its court is estimated to be
@@ -2026,6 +2034,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					Date.now(),
 					p.authored ? Infinity : undefined,
 				);
+		// (What moves of itself goes by this, not by `now`: see show.ts.)
+		const life = livesOn(s, said, dt, still);
 		if (dt > 0) {
 			everyMs += (Math.min(dt, 100) - everyMs) * 0.1;
 		}
@@ -2281,7 +2291,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				replay
 					? undefined
 					: // (On the show's own clock: stood still, so do they.)
-						{ rate, wall: lapse ? s.w + (wall - now) : wall, lapse },
+						{ rate, wall: lapse ? s.w + (wall - life) : wall, lapse },
 				cold,
 			);
 			// (For the frame rate meter: the moment worked out.)
@@ -2471,7 +2481,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					(t) =>
 						gameAt(
 							t,
-							t === at ? now : now + (how.apart ? 2 : 1) * frameMs(),
+							t === at ? life : life + (how.apart ? 2 : 1) * frameMs(),
 							fewer,
 						),
 				);
@@ -2900,8 +2910,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		});
 		// The crowd on its feet after a big play, arms going up and out -
 		// and the whole way through a tight finish.
-		const crowd = crowdAt(tl, moment.t, now);
-		crowdLagAt(tl, moment.t, now, s.crowdLag);
+		const crowd = crowdAt(tl, moment.t, life);
+		crowdLagAt(tl, moment.t, life, s.crowdLag);
 
 		let shotText = "";
 		// (The bug's: in its last seconds, tenths - see shotClockText.)
@@ -3070,7 +3080,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			},
 			crowd,
 			crowdLag: s.crowdLag,
-			now,
+			now: life,
 			textScale: tagScale(cam.viewW, dpr / art),
 			cssPx: dpr / art,
 			tagClear: s.covers,

@@ -198,6 +198,8 @@ export const buildClocks = (
 	const resets: Clocks["resets"] = [];
 	let period = 1;
 	let last: number | undefined;
+	// What it read as the last clip ended, a period or more gone since.
+	let gone: Mark | undefined;
 	// From when the clock may run on toward the next line: the last line's
 	// moment, if the ball stayed live.
 	let live: number | undefined;
@@ -231,6 +233,14 @@ export const buildClocks = (
 			last = undefined;
 			lead = 0;
 			fresh = typeof e.clock === "number" ? e.clock : undefined;
+			// (Between two clips of a reel - or after its last: nothing on the clock,
+			// which reads as it did till the next one is cut to.)
+			if ((e as { clipGap?: unknown }).clipGap === true) {
+				last = fresh;
+				live = undefined;
+				gone = marks.at(-1);
+				continue;
+			}
 		}
 		// (Off for an Elam Ending: no reading to run it by.)
 		if (typeof e.clock !== "number" || !Number.isFinite(e.clock)) {
@@ -284,7 +294,11 @@ export const buildClocks = (
 					live === undefined
 						? (inboundCaught(tl.ball, jump, b.actionStart) ?? jump)
 						: jump;
-				marks.push({ t: Math.max(from, jump - 1), clock: was, period });
+				marks.push({
+					t: Math.max(from, jump - 1),
+					clock: gone?.clock ?? was,
+					period: gone?.period ?? period,
+				});
 				was = Math.min(was, e.clock + Math.max(0, (at - goes) / 1000));
 				from = jump;
 			}
@@ -395,6 +409,7 @@ export const buildClocks = (
 			exact = true;
 		}
 		last = e.clock;
+		gone = undefined;
 		live = runsOn(e) ? at : undefined;
 		if (madeBasket(e)) {
 			// Reset by the make, and stopped until the inbound - it doesn't run

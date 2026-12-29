@@ -50,6 +50,7 @@ import { isJumperAnim } from "./jumpers.ts";
 import type { Pt3 } from "./geometry.ts";
 import { playAt, SAMPLE_MS } from "./physics.ts";
 import type { Body } from "./poses.ts";
+import { shotSince } from "./withinShot.ts";
 
 type BodyFor = (pid: number) => Body;
 // (No farther into anybody than this counts for nothing: cloth and skin give, feet.)
@@ -1294,8 +1295,20 @@ const spellAt = (
 	if (had?.goes) {
 		return had;
 	}
-	const came = cameLast(tl, i, pid, t, bodyFor);
-	const goes = goesNext(tl, i, pid, t, bodyFor);
+	// (In the shot of the picture t is in: cut to, he has had it all along. It comes
+	// to him from nothing the cut left behind, nor goes to anything after the next
+	// one - it flew in off the last clip's floor, across the building, at the start
+	// of every clip of a reel. See withinShot.ts.)
+	const cut = shotSince(tl.cuts, t);
+	const next = tl.cuts.find((c) => c > t) ?? Infinity;
+	let came = cameLast(tl, i, pid, t, bodyFor);
+	if (came.t <= cut) {
+		came = { t: cut };
+	}
+	let goes = goesNext(tl, i, pid, t, bodyFor);
+	if (goes.t >= next) {
+		goes = { t: next };
+	}
 	if (had && had.t0 === came.t && had.t1 === goes.t) {
 		return had;
 	}

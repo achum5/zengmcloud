@@ -472,6 +472,7 @@ const knockedOff = (
 		on1.till,
 		(t) => (t <= f.down ? offLine(t) : along(on1.at, f.down, t)),
 		gait,
+		tl.cuts,
 	);
 	const lands = holds(LANDS_ON_HIS_FEET, str, hash01(on.pid * 7 + 5, beat));
 	// (One they look at again puts him down, whoever he is.)
@@ -548,6 +549,7 @@ const comesInto = (
 		till,
 		(t) => (t <= hit ? toIt(t) : goes ? along(goes.at, hit, t) : offIt(t)),
 		gait,
+		tl.cuts,
 		!goes,
 	);
 	by.moves = by.moves.map((mv) =>
