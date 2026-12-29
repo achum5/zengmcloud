@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2458,
+		date: "2026-12-29",
+		text: "With Smart CPU on, simming the draft takes about half as long.",
+	},
+	{
 		n: 2457,
 		date: "2026-12-29",
 		text: "Computer teams trade more, each for its own good. A team with no real shot at the title now sells its best players while they're still worth a lot, for a pile of first-round picks or young talent, and contenders bid against each other for them. They no longer hold out for prices nobody would pay, or give up a star for role players.",

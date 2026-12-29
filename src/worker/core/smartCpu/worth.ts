@@ -385,6 +385,12 @@ const salaryOf = (players: readonly Player[]) =>
 	players.reduce((sum, p) => sum + contractOf(p).amount, 0);
 
 // A player as the GM keys him: who, and on what terms.
+// Where a pick is in the whole draft, from "round:pick" (ClassBoard.order).
+const slotOf = (at: string, numTeams: number) => {
+	const [round, pick] = at.split(":").map(Number);
+	return (round! - 1) * numTeams + pick! - 1;
+};
+
 const termsOf = (p: Player) => {
 	const c = contractOf(p);
 	return `${p.pid}:${c.amount}:${c.exp}`;
@@ -1115,6 +1121,9 @@ export class SmartView {
 		const n = this.outlook.numTeams;
 		const numPicks = n * g.get("numDraftRounds");
 		const salary = pickSalaries();
+		// Under way, the best prospect left goes to the first pick left, on that
+		// pick's rookie deal.
+		const board = this.outlook.classBoard;
 		const seasons = [...new Set(prospects.map((p) => p.draft.year))].filter(
 			(season) =>
 				!(
@@ -1127,8 +1136,10 @@ export class SmartView {
 			const rookies = prospects
 				.filter((p) => p.draft.year === season)
 				.sort((a, b) => b.value - a.value || a.pid - b.pid)
-				.slice(0, numPicks)
-				.map((p, slot) => {
+				.slice(0, board?.season === season ? board.order.length : numPicks)
+				.map((p, k) => {
+					const slot =
+						board?.season === season ? slotOf(board.order[k]!, n) : k;
 					const round = Math.floor(slot / n) + 1;
 					return {
 						...p,
@@ -1175,7 +1186,12 @@ export class SmartView {
 		const at = (k: number) => prices[(dp.round - 1) * n + k] ?? 0;
 		let price: number;
 		if (dp.pick > 0) {
-			price = at(dp.pick - 1);
+			const board = this.outlook.classBoard;
+			const left =
+				own && board?.season === dp.season
+					? board.places.get(`${dp.round}:${dp.pick}`)
+					: undefined;
+			price = left === undefined ? at(dp.pick - 1) : (prices[left] ?? 0);
 		} else {
 			price = 0;
 			for (const [k, w] of finishWeights(this.outlook, dp).entries()) {
