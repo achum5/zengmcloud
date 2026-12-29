@@ -20,6 +20,7 @@
 
 import { BLOCK_RUNS } from "./blockRunWays.ts";
 import { DIGITS, RUNS } from "./closeRunWays.ts";
+import { RUN_LIKE } from "./shotLook.ts";
 
 export type Pt = { x: number; y: number };
 
@@ -207,6 +208,12 @@ const sideFor = (F: ShotFrame, u: number): 0 | 1 | 2 => {
 };
 const FAR_MOST = 25;
 
+// (How far off him run i has him as the ball goes, ft.)
+const endOf = (i: number): number => {
+	const at = runAt(i, 0, { x: 0, y: 0 });
+	return Math.hypot(at.x, at.y);
+};
+
 // THE RUN of a man at P going V, t ms from the shot, by his draw u (0 to 1):
 // before it, by how long the shooter will have had it, where he is and where
 // he is to be EVERY ms on; after, by whether it is in. One that `ok` has for
@@ -222,6 +229,8 @@ export const pickRun = (
 	// (To get a hand on it: one of those, and by this draw the side of him he gets
 	// to it from.)
 	block?: number,
+	// (How far off him he is to be as it goes: shotLook.ts.)
+	away?: number,
 ): number => {
 	const R = runs();
 	const from0 = block === undefined ? 0 : R.outs;
@@ -259,6 +268,9 @@ export const pickRun = (
 			off += ((q.x - his.x) ** 2 + (q.y - his.y) ** 2) / LIKE_HIS ** 2;
 			runHis(i, Math.min(0, t + EVERY), q);
 			off += ((q.x - then.x) ** 2 + (q.y - then.y) ** 2) / LIKE_HIS ** 2;
+		}
+		if (away !== undefined) {
+			off += ((endOf(i) - away) / RUN_LIKE) ** 2;
 		}
 		if (block !== undefined && sideOf(i) !== side) {
 			off += OTHER_SIDE;
@@ -349,6 +361,7 @@ export const closeRunTo = (
 	his: (f: number) => Pt,
 	rng: () => number,
 	block?: number,
+	away?: number,
 ): { on: CloseRun; to: Pt } | undefined => {
 	const next = Math.min(rel, t + EVERY / 100);
 	let on = was?.i === i && was.rel === rel ? was : undefined;
@@ -374,6 +387,7 @@ export const closeRunTo = (
 			rng(),
 			undefined,
 			block,
+			away,
 		);
 		if (run < 0) {
 			return;

@@ -115,6 +115,14 @@ import {
 } from "./closeouts.ts";
 import { withHim } from "./withHim.ts";
 import { DEF_ROOM, ON_ROOM } from "./defRoom.ts";
+import {
+	groundGiven,
+	LOOK_INSIDE,
+	LOOK_FROM,
+	LOOK_MOST,
+	type ShotLook,
+	toTheLook,
+} from "./shotLook.ts";
 import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
@@ -1332,6 +1340,8 @@ export type LearnedResult = {
 	// The box score's word on it: a basket, or a miss (unsaid: not a shot).
 	made?: boolean;
 	kind: Kind;
+	// How good a look he gets at it (shotLook.ts).
+	look?: ShotLook;
 	// He steps back for it (the game says so: shotKinds.ts) - his own work, in or
 	// not, and one of theirs is his way to it (shotRuns.ts).
 	stepsBack?: true;
@@ -3846,6 +3856,9 @@ export const playLearned = (
 			? PULL_TAB[pullClass(Math.hypot(spot[0] - RIM_X, spot[1] - RIM_Y))]!
 			: undefined;
 	let pullR = -1;
+	// (He shoots it from inside: a man near him may give ground, shotLook.ts.)
+	const fromInside =
+		Math.hypot(RIM_X - S.spot[0], RIM_Y - S.spot[1]) < LOOK_INSIDE;
 	const inWay = (px: number, py: number, mx: number, my: number): number => {
 		const ux = RIM_X - px;
 		const uy = RIM_Y - py;
@@ -10557,6 +10570,12 @@ export const playLearned = (
 									(f) => ({ x: wayAt(shooter, f, 0), y: wayAt(shooter, f, 1) }),
 									() => runRng.next(),
 									blocks ? blockSide() : undefined,
+									blocks || !r.look
+										? undefined
+										: Math.min(
+												r.look.off,
+												Math.hypot(x0 - S.spot[0], y0 - S.spot[1]),
+											),
 								)
 							: undefined;
 					if (run) {
@@ -14070,6 +14089,31 @@ export const playLearned = (
 				const onX = (x0 - gen[((t - 2) * 10 + i) * 2]!) * 5;
 				const onY = (y0 - gen[((t - 2) * 10 + i) * 2 + 1]!) * 5;
 				v = [v[0] + (onX - v[0]) * LEGS_KEEP, v[1] + (onY - v[1]) * LEGS_KEEP];
+				// (And as near the man about to shoot it as the look he is to have of
+				// it: shotLook.ts.)
+				if (r.look && i !== onShooter && toRel <= LOOK_FROM) {
+					const by = toTheLook(
+						r.look.off,
+						x0 - spot[0],
+						y0 - spot[1],
+						v[0],
+						v[1],
+						toRel,
+						i === S.MU[t * 10 + shooter],
+						holder === shooter && fromInside
+							? groundGiven(
+									inWay(
+										gen[(t * 10 + shooter) * 2]!,
+										gen[(t * 10 + shooter) * 2 + 1]!,
+										x0,
+										y0,
+									),
+								)
+							: 0,
+						cfg.lookMost ?? LOOK_MOST,
+					);
+					v = [v[0] + by[0], v[1] + by[1]];
+				}
 				stW = w;
 				[stX, stY] = offItsWay(
 					x0 + (v[0] * STEP_ON) / 10,
