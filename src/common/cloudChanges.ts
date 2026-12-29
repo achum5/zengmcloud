@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 2442,
 		date: "2026-12-28",
-		text: "Smart CPU teams trade with each other whenever a deal makes both of them better for the long run. They used to turn down good offers because they thought somebody else would pay more, when nobody would. They hold out only for what another team would really pay, and a middling team still won't give up its future for a few more wins. They also sign useful free agents they used to leave unsigned.",
+		text: "Smart CPU teams sign useful free agents on minimum deals that they used to leave unsigned, down to their last roster spot. They also no longer overrate themselves for holding two very similar draft picks.",
 	},
 	{
 		n: 2441,

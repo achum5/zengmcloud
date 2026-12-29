@@ -6,7 +6,6 @@ import { contractOf, draftedAs } from "../realisticFrontOffice/contractOf.ts";
 import summary from "../trade/summary.ts";
 import { lap, mark, valueCount } from "./clock.ts";
 import type { SearchStep } from "../../util/searchProgress.ts";
-import type { RealPrices } from "./realPrices.ts";
 import { smartTradable, salaryRulesAllow } from "./tradeRules.ts";
 import { marginOf, tradedAwayOf } from "../realisticFrontOffice/market.ts";
 import { SMART_ON_COURT_ERROR } from "../realisticFrontOffice/margin.ts";
@@ -186,36 +185,12 @@ export const smartSettings = {
 	// passed on the draft's best prospect when he would likely not re-sign
 	// with it, as if it could not trade him.
 	premiumRealized: 0.25,
-	// TITLE CHANCES TRADED FOR BUILDING. The seasons a team is building
-	// toward (outlook.ts buildToward) count its strength years out as if it
-	// will be in the race by then, and a deal that gives up title chances as
-	// they stand for those is sure only as far as this share of what it
-	// builds makes them good. Taken at its word, Portland, third in the
-	// league's title odds (6.7% this season, 20% over the seasons ahead),
-	// gave Franz Wagner (27, 78, signed for two more) for a 66, a 60 and a
-	// 55, its odds 14% after it, as the better team for it (owner's league,
-	// 2026-12-28).
-	builtRealized: 0.25,
 	// A FIRST COUNTS FOR A LITTLE MORE than its price, to every team trading
 	// one - given or got (SmartView.dealPartsNow). Picks are priced by what
 	// they become and players by what they add to a team's title chances,
 	// and by that a contender's 57 went for two and a half late firsts (owner,
 	// 2026-11-22: "I think maybe we just need a slight buff to 1sts value").
 	firstsBuff: 0.25,
-	// WHAT A SELLER COULD GET ELSEWHERE, IN THE MARKET (owner, 2026-12-28: "if
-	// two teams can get better via a deal ... they should be willing to do the
-	// deal. And they also shouldn't do something that they could and will get a
-	// better deal elsewhere"). At a market moment a player's price is what
-	// another CPU team would really pay for him (realPrices.ts), not what the
-	// league's second keenest team would gain if it got him for nothing: that
-	// was about all the keenest could gain once it sent back his salary (a
-	// median 98%), so paying it left nothing; it counted the same two or three
-	// favorites' wants for a hundred players at once, and humans', whom this
-	// market never sells to; and it never came down when nobody paid. In the
-	// owner's league (2028, March) 68 one-for-one swaps between CPU teams were
-	// good for both and it made none, 64 of them for the price. A human's
-	// offer is still judged by the league's bids, as before.
-	realPrices: true,
 };
 
 // Seasons, with the phases between (a season's phases run 0 to 8).
@@ -515,11 +490,6 @@ const byTeam = <K, V>(kept: Map<number, Map<K, V>>, tid: number) => {
 	return own;
 };
 
-// A team's franchise value on some holdings, and what it would be by its title
-// chances as they stand, not counting the seasons it is building toward for
-// more (outlook.ts buildToward).
-type Valued = { value: number; asItStands: number };
-
 // What the league looks like to the GM, for as long as the outlook it was
 // made with: every team's holdings, read afresh from the league each time
 // (trades, signings, the draft and humans' moves are seen at once), and its
@@ -565,7 +535,7 @@ export class SmartView {
 	// Values by team, then by what the team holds (its own key), then by the
 	// holdings valued - a key in parts, not joined into one long string for
 	// each of the hundreds of thousands of values a market moment reads.
-	private values = new Map<number, Map<string, Map<string, Valued>>>();
+	private values = new Map<number, Map<string, Map<string, number>>>();
 	// Each team's strength path on its holdings, and deals' margins.
 	private paths = new Map<number, Map<string, number[]>>();
 	private margins = new Map<number, Map<string, number>>();
@@ -715,9 +685,6 @@ export class SmartView {
 	// players released, as worked out by the outlook; whom it lets go
 	// decided on its own roster.
 	private raw(tid: number, h: Holdings, dead: Dead, gone = 0) {
-		return this.valued(tid, h, dead, gone).value;
-	}
-	private valued(tid: number, h: Holdings, dead: Dead, gone = 0): Valued {
 		const own = this.holdings.get(tid);
 		const ownSig = own?.sig ?? "";
 		const trading = this.tradingFor(tid, gone);
@@ -760,19 +727,19 @@ export class SmartView {
 					}
 				: this.outlook;
 		valueCount.n += 1;
-		const path = teamStrengths(
+		v = franchiseValue(
 			outlook,
+			teamStrengths(
+				outlook,
+				tid,
+				h.players,
+				h.picks,
+				trading,
+				undefined,
+				decided.letGo ?? recording,
+			),
 			tid,
-			h.players,
-			h.picks,
-			trading,
-			undefined,
-			decided.letGo ?? recording,
 		);
-		v = {
-			value: franchiseValue(outlook, path, tid),
-			asItStands: franchiseValue(outlook, path, tid, true),
-		};
 		decided.after?.();
 		if (recording) {
 			recording.record = false;
@@ -1374,17 +1341,8 @@ export class SmartView {
 		return sum;
 	}
 
-	// At a market moment, what each player would really fetch
-	// (smartSettings.realPrices): set as it opens, gone when it is over.
-	realPrices: RealPrices | undefined;
-
 	// One piece's market price (priceNow).
 	piecePriceNow(one: Holdings, not: readonly number[]) {
-		const p = one.players[0];
-		const real = p && this.realPrices?.priceOf(p.pid, not);
-		if (real !== undefined) {
-			return real;
-		}
 		const bid = this.leagueBidNow(one, not);
 		const dp = one.picks[0];
 		if (dp) {
@@ -1557,8 +1515,7 @@ export class SmartView {
 		return goal + got - given - flip;
 	}
 
-	// The same, its parts: the team's goal, the title chances it trades for
-	// building toward others (`traded`), the premiums on what it gets and
+	// The same, its parts: the team's goal, the premiums on what it gets and
 	// gives, and the cost of flipping.
 	dealPartsNow(
 		tid: number,
@@ -1570,7 +1527,7 @@ export class SmartView {
 		const after = this.swappedFrom(h, out, inn);
 		const gone = tradedAwayCount(out.players);
 		const goal = this.value(tid, after, [], gone) - this.value(tid, h);
-		const [cut, owed] = this.afterCuts(tid, after, [], gone);
+		const [cut] = this.afterCuts(tid, after, [], gone);
 		const kept = new Set(cut.players);
 		const keptIn = {
 			players:
@@ -1590,12 +1547,6 @@ export class SmartView {
 			}
 			return sum;
 		};
-		// Title chances as they stand given up, as far as the seasons it is
-		// building toward make them good.
-		const stands =
-			this.valued(tid, cut, owed, gone).asItStands -
-			this.valued(tid, h, []).asItStands;
-		const traded = Math.max(0, Math.min(-stands, goal - stands));
 		const buffed =
 			smartSettings.firstsBuff > 0
 				? goal + smartSettings.firstsBuff * (firsts(inn) - firsts(out))
@@ -1626,7 +1577,6 @@ export class SmartView {
 		}
 		return {
 			goal: buffed,
-			traded,
 			got,
 			given,
 			flip: smartSettings.flipCost * flipsIn(tid, out.players, inn.players),
@@ -1636,9 +1586,7 @@ export class SmartView {
 	// What a deal gains a team counting on no more of the market's prices than
 	// it can be sure of getting (smartSettings.premiumRealized): what it gets
 	// past what it gives in price, past their use to it, at that share - and
-	// what it gives up in price, in full. The same of the seasons it is
-	// building toward, where they are to make good title chances it gives up
-	// (smartSettings.builtRealized).
+	// what it gives up in price, in full.
 	sureWorthNow(
 		tid: number,
 		partner: number,
@@ -1646,7 +1594,7 @@ export class SmartView {
 		inn: Holdings,
 		h = this.heldNow(tid),
 	) {
-		const { goal, traded, got, given, flip } = this.dealPartsNow(
+		const { goal, got, given, flip } = this.dealPartsNow(
 			tid,
 			partner,
 			out,
@@ -1654,12 +1602,7 @@ export class SmartView {
 			h,
 		);
 		const net = got - given;
-		return (
-			goal -
-			(1 / smartSettings.builtRealized - 1) * traded +
-			(net > 0 ? smartSettings.premiumRealized * net : net) -
-			flip
-		);
+		return goal + (net > 0 ? smartSettings.premiumRealized * net : net) - flip;
 	}
 
 	async sureWorth(tid: number, partner: number, out: Holdings, inn: Holdings) {
@@ -1900,16 +1843,6 @@ export class SmartView {
 			smartSettings.valueForValue && smartSettings.boughtAtUse
 				? this.premiumNow(seller, out, [seller, buyer], sellerHeld)
 				: 0;
-		// At a market moment, by the seller's rough read of each player, the
-		// scan's (a fifth of a moment's time went on reading each in full, to
-		// rank them only).
-		const real = this.realPrices;
-		const roughly = (p: Player) => {
-			const a = { players: [p], picks: [] };
-			const use = this.roughUseOfNow(seller, a, sellerHeld);
-			const price = this.piecePriceNow(a, [seller, buyer]);
-			return use + Math.min(Math.max(0, price - use), givenOut);
-		};
 		const toSeller = async (a: Holdings) => {
 			for (const tid of this.outlook.teams.keys()) {
 				if (tid !== buyer) {
@@ -1936,7 +1869,7 @@ export class SmartView {
 		for (const p of held.players.filter(allowed)) {
 			scored.push({
 				x: p,
-				v: real ? roughly(p) : await toSeller({ players: [p], picks: [] }),
+				v: await toSeller({ players: [p], picks: [] }),
 			});
 		}
 		scored.sort((a, b) => b.v - a.v);
@@ -2207,12 +2140,8 @@ export class SmartView {
 			}
 			return ok;
 		};
-		// The most it could give that clears: the fewest pieces cut. Nothing
-		// where all of it wouldn't be enough for the seller, as less won't be.
+		// The most it could give that clears: the fewest pieces cut.
 		const most = async (w: Holdings) => {
-			if (!((await this.dealWorth(seller, buyer, out, w)) > 0)) {
-				return undefined;
-			}
 			const chain = cutBack(w);
 			if (await clearsFor(chain[0]!)) {
 				return chain[0]!;

@@ -28,13 +28,11 @@ import { readTheClock } from "./draft.ts";
 import { noteVanillaPool } from "./vanilla.ts";
 import {
 	offerStats,
-	smartSettings,
 	type Holdings,
 	type OfferClears,
 	type SmartView,
 } from "./worth.ts";
 import { marginShare, mustMove, plansOf, type Plan } from "./plans.ts";
-import { RealPrices, type Listing } from "./realPrices.ts";
 import { beginTalks, endTalks, noteTalk, tellRumors } from "./rumors.ts";
 
 // THE GM'S MARKET (docs/smart-cpu.md, layer 2). At each market moment every
@@ -82,7 +80,7 @@ export const marketSettings = {
 	// The work a moment may take, in offers asked for - the time a phone has
 	// for it, not a rule of the market: what is left waits for the next
 	// moment, a few days on.
-	offerBudget: 250,
+	offerBudget: 400,
 	// In season, a moment about every this many games a team, and every day
 	// in the last few before the deadline - where three in four of the NBA's
 	// in-season trades are made (arena benchmarks).
@@ -167,13 +165,6 @@ export const marketSettings = {
 	// under 0.01 of a title (Oklahoma City three firsts for Cedric Coward,
 	// 0.002), where its read of a one-player swap is off by about 0.04.
 	margins: true,
-	// How much of that margin a deal must clear. Half (owner, 2026-12-28: a
-	// deal good for both should happen): in full, on one day of his league it
-	// left every one of the deals good for both unmade; at a quarter, a
-	// rebuilding team gave the league's sixth best player (27, 77, signed for
-	// two more seasons) for a 60 and a late first, on a gain a third of what
-	// its read of him could be off.
-	marginShare: 0.5,
 	// THE COOL-OFF (owner, 2026-11-24: "be smart enough to take into
 	// account what's about to be available"). A player signed can't be
 	// traded for 14 games, so through the preseason and the season's first
@@ -275,8 +266,6 @@ export type Candidate = {
 	buyer: number;
 	// Every other team's rough want for him, keenest first.
 	bids: { k: number; bid: number }[];
-	// Shopped last moment without a taker: behind the rest.
-	rested: boolean;
 };
 
 export const candidates = async (
@@ -306,11 +295,6 @@ export const candidates = async (
 				: Number.NEGATIVE_INFINITY,
 		);
 	}
-	const season = g.get("season");
-	const restsNow = (p: Player) =>
-		marketSettings.restExpiring ||
-		g.get("phase") !== PHASE.REGULAR_SEASON ||
-		contractOf(p).exp > season;
 	const found: Candidate[] = [];
 	for (const seller of cpu) {
 		if (dealt.has(seller)) {
@@ -352,52 +336,24 @@ export const candidates = async (
 					mustMove: mustMove(view, plans, p, seller),
 					buyer: top.k,
 					bids,
-					rested: !!rested.get(seller)?.has(p.pid) && restsNow(p),
 				});
 			}
 		}
 	}
+	const season = g.get("season");
+	const restsNow = (p: Player) =>
+		marketSettings.restExpiring ||
+		g.get("phase") !== PHASE.REGULAR_SEASON ||
+		contractOf(p).exp > season;
+	const wasRested = (c: Candidate) =>
+		rested.get(c.seller)?.has(c.p.pid) && restsNow(c.p) ? 1 : 0;
 	return found.sort(
-		(a, b) => inTurn(a, b) || b.surplus - a.surplus || a.p.pid - b.p.pid,
+		(a, b) =>
+			Number(b.mustMove) - Number(a.mustMove) ||
+			wasRested(a) - wasRested(b) ||
+			b.surplus - a.surplus ||
+			a.p.pid - b.p.pid,
 	);
-};
-
-// Those their teams must move first, those that rest last.
-const inTurn = (a: Candidate, b: Candidate) =>
-	Number(b.mustMove) - Number(a.mustMove) ||
-	Number(a.rested) - Number(b.rested);
-
-// What each player would really fetch from the other CPU teams as they stand
-// (realPrices.ts): what each that wants him more than his own team does would
-// gain from him, the salary it must send back counted.
-const realPricesNow = (
-	view: SmartView,
-	cpu: ReadonlySet<number>,
-	wanted: readonly Candidate[],
-) => {
-	const bidsFor = new Map(wanted.map((c) => [c.p.pid, c.bids]));
-	const listings: Listing[] = [];
-	for (const seller of cpu) {
-		const h = view.heldNow(seller);
-		const uses = view.usesOf(seller, h);
-		for (const p of h.players) {
-			// (One who can't be traded now has no bids: in the look past the
-			// cool-off he is priced by the league's, as before.)
-			if (!smartTradable(p)) {
-				continue;
-			}
-			const own = Math.max(0, uses.get(p.pid)!);
-			const nets = [];
-			for (const { k, bid } of bidsFor.get(p.pid) ?? []) {
-				if (bid <= own) {
-					break;
-				}
-				nets.push({ tid: k, net: view.matchedNow(k, one(p))?.net ?? 0 });
-			}
-			listings.push({ pid: p.pid, own, nets });
-		}
-	}
-	return new RealPrices(listings, marketSettings.sellerShare);
 };
 
 // The teams a candidate is put to: every one whose rough want for him is
@@ -405,10 +361,7 @@ const realPricesNow = (
 // as far as it can still get it), read again net of the salary it must send
 // back for him - a contender's want for a big contract is what is left past
 // the rotation players it sends (the Lakers', for Michael Porter Jr., 0.385
-// of a title to 0.11) - the keenest net first. More by enough for each side to
-// gain what a deal must (minGain): of 2,800 offers asked for on one day of the
-// owner's league, the 850 with less between them found 4 of its 102 players'
-// best.
+// of a title to 0.11) - the keenest net first.
 const biddersFor = async (view: SmartView, c: Candidate) => {
 	await view.price(one(c.p), [c.seller]);
 	const needs = -view.dealWorthNow(c.seller, -1, one(c.p), none);
@@ -418,15 +371,11 @@ const biddersFor = async (view: SmartView, c: Candidate) => {
 			break;
 		}
 		const m = view.matchedNow(k, one(c.p));
-		if (m && m.net > needs + 2 * marketSettings.minGain) {
+		if (m && m.net > needs) {
 			wants.push({ tid: k, want: m.net });
 		}
 	}
-	wants.sort((a, b) => b.want - a.want || a.tid - b.tid);
-	return {
-		bidders: wants,
-		makes: wants.length > 0 ? wants[0]!.want - needs : 0,
-	};
+	return wants.sort((a, b) => b.want - a.want || a.tid - b.tid);
 };
 
 // The plans read at this moment (dealsNow): a deal's margins by them.
@@ -439,9 +388,7 @@ const marginFor = (
 	give: Holdings,
 	get: Holdings,
 ) =>
-	marketSettings.marginShare *
-	view.marginNow(tid, give, get) *
-	marginShare(view, plansNow, tid, give, get);
+	view.marginNow(tid, give, get) * marginShare(view, plansNow, tid, give, get);
 
 // The market's test of a deal for its buyer, as each deal is made: its
 // gain, and its sure gain past its margin of error by its plan (smartSettings.
@@ -454,9 +401,7 @@ const buyerClearsFor =
 			sure >
 				Math.max(
 					marketSettings.minGain,
-					marketSettings.marginShare *
-						margin *
-						marginShare(view, plansNow, buyer, none, out),
+					margin * marginShare(view, plansNow, buyer, none, out),
 				));
 
 // The winning offer, trimmed to what it must be: the buyer takes back what it
@@ -568,25 +513,9 @@ export const dealsNow = async (
 	const all = await timed("market: candidates", () =>
 		candidates(view, cpu, new Set(), rested, plansNow, only),
 	);
-	// (The look past the cool-off is at the same teams, so the same prices.)
-	if (smartSettings.realPrices && !only) {
-		view.realPrices = timedSync("market: prices", () =>
-			realPricesNow(view, cpu, all),
-		);
-	}
-	// Each with the teams that would really gain from him, the most a deal
-	// could make first.
-	const queue: (Candidate & Awaited<ReturnType<typeof biddersFor>>)[] = [];
-	for (const c of all) {
-		queue.push({
-			...c,
-			...(await timed("market: bidders", () => biddersFor(view, c))),
-		});
-	}
-	queue.sort((a, b) => inTurn(a, b) || b.makes - a.makes || a.p.pid - b.p.pid);
 	const shopped: Candidate[] = [];
 	let asked = 0;
-	for (const c of queue) {
+	for (const c of all) {
 		// A moment can run for minutes on a phone: the room's busy mark
 		// renewed as it goes, not only as it starts (a no-op while the mark
 		// has more than half its time left).
@@ -597,7 +526,8 @@ export const dealsNow = async (
 		}
 		shopped.push(c);
 		marketStats.candidates += 1;
-		const buyers = c.bidders.map((b) => b.tid);
+		const bidders = await timed("market: bidders", () => biddersFor(view, c));
+		const buyers = bidders.map((b) => b.tid);
 		trace(
 			{
 				stage: "shopped",
@@ -615,7 +545,7 @@ export const dealsNow = async (
 				out,
 				-1,
 				new Set(),
-				c.bidders,
+				bidders,
 				buyerClearsFor(view, out),
 			),
 		);
@@ -894,14 +824,6 @@ const marketMomentDeals = async () => {
 	if (draft !== undefined) {
 		return draftNightDeals(view, cpu, draft);
 	}
-	try {
-		return await openMarketDeals(view, cpu);
-	} finally {
-		view.realPrices = undefined;
-	}
-};
-
-const openMarketDeals = async (view: SmartView, cpu: ReadonlySet<number>) => {
 	const dealt = new Set<number>();
 	const made: SmartDeal[] = [];
 	const shoppedNow = new Map<number, Set<number>>();
