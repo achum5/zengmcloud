@@ -67,12 +67,26 @@ export type CourtsideRows = {
 };
 const reach = 1.2 + 0.24;
 const benchLine = (cs: CourtsideRows) => cs.deck ? -cs.deck.side - reach - 1 : BENCH_Y;
+const besideLine = (cs: CourtsideRows) => cs.deck ? benchLine(cs) + 0.6 : BESIDE_Y;
+
+// Same translation as the scorer's rail and chairs in props.py.
+export const tableSeat = (cs: CourtsideRows, x: number, flatY: number) =>
+	cs.deck
+		? { x, y: flatY + 5 - cs.deck.side - 0.08, z: -cs.deck.drop }
+		: { x, y: flatY };
+
+export const reporterChair = (cs: CourtsideRows) => ({
+	x: reporterSeat().x,
+	y: besideLine(cs),
+	z: cs.deck ? -cs.deck.drop : 0,
+});
+
 export const courtsideSeats = (cs: CourtsideRows): { seats: CourtsideSeat[]; steps: CourtsideStep[] } => {
 	// Match barn_deck.py's seated shin and the chair center in props.py.
 	const back = cs.deck ? cs.deck.end + reach : END_ROW.back;
 	const near = cs.deck ? COURT_H + cs.deck.side + reach : NEAR_ROW.y;
 	const bench = benchLine(cs);
-	const beside = cs.deck ? bench + 0.6 : BESIDE_Y;
+	const beside = besideLine(cs);
 	const staffY = bench - 2;
 	const inset = cs.deck ? 1.5 - 0.74 : 0;
 	const seats: CourtsideSeat[] = [];

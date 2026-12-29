@@ -1,3 +1,4 @@
+import { reporterChair, tableSeat } from "./courtsideLayout.ts";
 import { generate, type FaceConfig } from "facesjs";
 import { clipFrom } from "./withinShot.ts";
 import type { Race } from "../../../../common/types.ts";
@@ -35,7 +36,6 @@ import {
 	CHECK_IN_FRONT,
 	CHECK_IN_Y,
 	pathAt as alongPath,
-	reporterSeat,
 	COURT_H,
 	COURT_W,
 	huddleCoach,
@@ -103,7 +103,7 @@ export type CrewMember = {
 	team: Side;
 	// A photographer's place on the baseline; a chair at the scorer's table;
 	// a dancer's in the routine.
-	spot?: Pt;
+	spot?: Pt & { z?: number };
 	// A dancer: of the timeouts, how many the dance team comes out for.
 	share?: number;
 	hgt: number;
@@ -466,7 +466,7 @@ export const crewFor = (
 			team: 0,
 			// (Shoulder to shoulder: no nearer the next man than his elbows are
 			// out on the table.)
-			spot: { x: x + (tr() - 0.5) * 0.1, y: TABLE_SEAT_Y },
+			spot: tableSeat(spec.courtside, x + (tr() - 0.5) * 0.1, TABLE_SEAT_Y),
 			...somebody(seed, r, 0.35),
 			dress: dress(
 				TABLE_TOPS[Math.floor(r() * TABLE_TOPS.length)]!,
@@ -547,7 +547,7 @@ export const crewFor = (
 			pid: REPORTER_PID,
 			role: "staff",
 			team: 0,
-			spot: reporterSeat(),
+			spot: reporterChair(spec.courtside),
 			...somebody(seed, r, 0.75),
 			dress: inCloth(
 				dress(suit, suit, {
@@ -905,6 +905,7 @@ const reporterState = (
 		...base,
 		x: seat.x,
 		y: seat.y,
+		z: seat.z ?? 0,
 		yaw: Math.PI / 2,
 		anim: REPORTER_SAT,
 		phase: sat,
@@ -941,6 +942,9 @@ const reporterState = (
 		return {
 			...seated,
 			y: seat.y + REPORTER_RISE * w,
+			// Blend to wood height by the first walking point in both
+			// directions. This is an animation envelope, not stair geometry.
+			z: seated.z * (1 - w),
 			yaw: t < off ? Math.PI / 2 : turnToward(Math.PI / 2, back, w),
 			look: seated.look! * (1 - w),
 			from: { anim: "walk", phase: step, w },
@@ -1933,7 +1937,7 @@ const tableState = (m: CrewMember, ball: Pt, t: number): PlayerState => {
 		shown: true,
 		x: at.x,
 		y: at.y,
-		z: 0,
+		z: at.z ?? 0,
 		yaw: Math.PI / 2 + clamp(toBall - Math.PI / 2, -0.7, 0.7),
 		anim: "sit",
 		phase: loopPhase("sit", t, m.pid * 0.29),

@@ -396,3 +396,24 @@ reporter in crew.ts still uses reporterSeat() at court height and walks
 past the table for interviews. Verify that route and bench traffic
 before switching from v5. A complete game checkout remains necessary
 for the broadcast, baseline and wide screenshots.
+
+### Sideline personnel check, 2026–27 diagnostic deck
+
+The reporter now follows the reserved first-row chair on either bench
+orientation. Table officials follow the same translation as props.py
+(rail front -5 to -7.58 ft, chair -8.1 to -10.68 ft, floor -2 ft).
+These are model coordinates using the estimated apron. The existing
+1.8 ft rise from the reporter chair ends at -7.54 ft. Blend the root
+to court height during that motion and reverse it on return. This does
+not model exact foot contacts. Minnesota's [Ryan Saunders account](https://gophersports.com/news/2004/12/29/best_friends_freshman_guard_ryan_saunders)
+confirms steps historically. Neither it nor the 2026–27 price map
+establishes current stair positions. Both December video links remained
+inaccessible. Do not infer a stair location from this route.
+
+Isolated reporterState check at 5 ms intervals over 42 seconds, both
+bench orientations and floor variants, reached court height and returned
+to seat height continuously (pose phase and facing stubbed). Layout tests
+check the actual reserved seat and table coordinates. The Blender panel
+rays and Chromium pack load still pass. Full game capture remains blocked
+by checkout TLS failure. Keep v5 active until player and coach transitions,
+table surfaces, shadows and full camera checks are resolved.
