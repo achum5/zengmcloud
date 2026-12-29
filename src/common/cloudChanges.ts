@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2444,
+		date: "2026-12-28",
+		text: "In a shared league, a change you make while your device is running the league's next step (a draft pick or the next phase) can no longer get lost without you knowing. If it didn't go through, you're told, so you can do it again.",
+	},
+	{
 		n: 2443,
 		date: "2026-12-28",
 		text: "In 3D games how hard a shot looks now goes with whether it goes in, as in the NBA. Shots that miss more often have a defender right there with a hand up, and makes come more often from a man who got free, at the rim above all.",

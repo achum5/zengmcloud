@@ -378,6 +378,9 @@ const pieceEntries = (
 	}));
 };
 
+const GONE_WITH_STEP =
+	"The league moved on before this got there, so it didn't go through. Try it again.";
+
 export class SyncEngineV2 {
 	readonly transport: SyncTransport;
 	localName = "You";
@@ -3166,6 +3169,16 @@ export class SyncEngineV2 {
 		return hold;
 	}
 
+	// A GM's own change, made here while the step was still running. It goes up
+	// with the step's (afterAction.ts), and its call has already said yes: if the
+	// room turns the step down, the GM is told.
+	askedMidStep(): void {
+		const hold = currentStepHold(this.code ?? "");
+		if (hold) {
+			hold.asked = true;
+		}
+	}
+
 	// The step has finished running here (whatever way): its last writes are
 	// in. The hold ends once the room has all of it, or has turned it down.
 	stepHoldRan(): void {
@@ -3210,10 +3223,7 @@ export class SyncEngineV2 {
 				// it, and goes with it.)
 				const changeId = changeIdOf(entry.id);
 				if (this.askedInHold.delete(changeId)) {
-					this.sayTurnedDown(
-						changeId,
-						"The league moved on before this got there, so it didn't go through. Try it again.",
-					);
+					this.sayTurnedDown(changeId, GONE_WITH_STEP);
 				}
 			}
 		}
@@ -3369,6 +3379,9 @@ export class SyncEngineV2 {
 		}
 		this.askedInHold.clear();
 		endHold(hold, "discarded");
+		if (hold.asked) {
+			this.sayTurnedDown(hold.id, GONE_WITH_STEP);
+		}
 		await this.afterRemoteApply("checkpoint");
 		void this.catchUp().then(() => this.drainOutbox());
 	}
