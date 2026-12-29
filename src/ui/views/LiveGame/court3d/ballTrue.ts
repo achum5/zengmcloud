@@ -29,6 +29,7 @@ import {
 	bodyPoint,
 	type BounceTimes,
 	bounceTimes,
+	dribblesHimself,
 	evalBall,
 	evalPlayer,
 	GRAVITY,
@@ -1393,7 +1394,10 @@ const ownAt = (
 	}
 	// (He catches it and throws it himself, arms and all, as those real men do: see
 	// mover/men.ts passesHimself.)
-	const himself = st.moved?.holds ?? 0;
+	const himself =
+		st.dribble === undefined
+			? (st.moved?.holds ?? 0)
+			: dribblesHimself(tl, s.pid, t);
 	if (k === 0) {
 		s.took = Math.max(st.goes?.pass?.w ?? 0, himself);
 	}

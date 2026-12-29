@@ -65,6 +65,9 @@ export type Moved = {
 	// it goes between them - or, so much, in the one of them.
 	holds?: number;
 	one?: { hand: "L" | "R"; w: number };
+	// Just up off his dribble, or about to go down on it: how much the hand he dribbles
+	// with has it alone still, under it as it was (0 to 1).
+	under?: { hand: "L" | "R"; w: number };
 	// A pass of his just gone: how much his hands (or the one he threw it with) still
 	// go on through it (0 to 1).
 	sent?: { hand?: "L" | "R"; w: number };

@@ -3,6 +3,7 @@ import { baseOf, type Skeleton, type V3 } from "../poses.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, toLength } from "./body.ts";
+import { type Bounced, topAt, WRIST_OVER } from "./bounces.ts";
 import {
 	type Floor,
 	FRAME_MS,
@@ -110,6 +111,9 @@ export type Game = {
 		pid: number,
 		t: number,
 	) => { x: number; y: number; z: number; hand: -1 | 0 | 1 };
+	// (On his dribble, the top of a bounce then: how it goes, and where his hand has it
+	// is as real men's - see bounces.ts. None: as inHand has it.)
+	bounce?: (tl: CourtTimeline, tr: Track, t: number) => Bounced | undefined;
 	// Whether where he has it in both hands then is where a real man was tracked to
 	// have it (see ballWay.ts), and not only how the game's own man holds it.
 	tracked?: (tl: CourtTimeline, tr: Track, t: number) => boolean;
@@ -205,76 +209,6 @@ const onBallIn = (
 	}
 	kept.set(piece, out);
 	return out;
-};
-// ON THE RUN WITH IT, he is the game's own man. What the network makes of a man running
-// with the ball is a limp: a long step and then a short one, his hips lowest on the long
-// one and up as his feet pass, a walk's rise and fall at a run's pace. The game's own
-// man has his steps planned for him (see footsteps.ts), as even as men with markers on
-// them take theirs, and is lowest over the foot he is on. So from the first of his run
-// to the last: as quick as this, ft/s, asked every so often, slower for no longer than
-// that between - and on till he is slower than a jog.
-const RUNS = 7;
-const RUNS_DOWN = 4.5;
-const RUNS_MS = 200;
-const RUNS_ON_MS = 2500;
-const RUNS_LEAST = 400;
-const runsWithIt = (
-	game: Game,
-	tl: CourtTimeline,
-	tr: Track,
-	t0: number,
-	t1: number,
-): Span[] => {
-	const out: Span[] = [];
-	const add = (a: number, b: number) => {
-		const was = out.at(-1);
-		if (was && a - was[1] < RUNS_ON_MS) {
-			out[out.length - 1] = [was[0], b];
-		} else {
-			out.push([a, b]);
-		}
-	};
-	// (Since when he has had it on his dribble.)
-	let down = Infinity;
-	for (const [k, s] of tl.ball.entries()) {
-		if (!isHis(s, tr.pid) || s.kind !== "hold" || s.style === "hold") {
-			down = Infinity;
-			continue;
-		}
-		down = Math.min(down, s.t0);
-		const end = tl.ball[k + 1]?.t0 ?? tl.end;
-		if (end < t0) {
-			continue;
-		}
-		if (s.t0 > t1) {
-			break;
-		}
-		// (The same moments whichever piece of the game asks.)
-		let since: number | undefined;
-		let was: { x: number; y: number } | undefined;
-		for (
-			let t = Math.floor(s.t0 / RUNS_MS) * RUNS_MS;
-			t < end + RUNS_MS;
-			t += RUNS_MS
-		) {
-			const at = game.spot(tr, t);
-			if (was) {
-				const pace = (Math.hypot(at.x - was.x, at.y - was.y) / RUNS_MS) * 1000;
-				if (pace >= (since === undefined ? RUNS : RUNS_DOWN)) {
-					// (Off on it as he puts it down: all of it, the first step too.)
-					since ??= t - down < RUNS_ON_MS ? down : Math.max(s.t0, t - RUNS_MS);
-				} else if (since !== undefined) {
-					add(since, Math.min(end, t));
-					since = undefined;
-				}
-			}
-			was = at;
-		}
-		if (since !== undefined) {
-			add(since, end);
-		}
-	}
-	return out.filter(([a, b]) => b - a >= RUNS_LEAST);
 };
 let busy = new WeakMap<Track, Map<number, Span[]>>();
 // UP AT A SHOT (see rimWall.ts), his whole body goes: the run at the shooter,
@@ -772,17 +706,6 @@ const busyIn = (
 		}
 	}
 	put(tl.end, Infinity);
-	if (withBall) {
-		for (const [a, b] of runsWithIt(
-			game,
-			tl,
-			tr,
-			t0 - RUNS_ON_MS,
-			t1 + RUNS_ON_MS,
-		)) {
-			put(a, b);
-		}
-	}
 	for (const s of tr.backs ?? []) {
 		put(s.t0, s.t1);
 	}
@@ -1184,11 +1107,41 @@ const ballOf = (
 	}
 	return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z };
 };
+// (The top of a bounce of his dribble: see bounces.ts.)
+const PACE_MS = 100;
+const toppedAt = (
+	game: Game,
+	{ tl, tr, by }: Chain,
+	t: number,
+): { x: number; y: number; z: number; hand: -1 | 1 } | undefined => {
+	const b = game.bounce?.(tl, tr, t);
+	if (!b) {
+		return undefined;
+	}
+	const { x, y } = game.spot(tr, t);
+	const from = game.spot(tr, t - PACE_MS);
+	const [fx, fy] = [from.x, from.y];
+	const to = game.spot(tr, t + PACE_MS);
+	const pace = (500 / PACE_MS) * by;
+	const { dx, dy } = topAt(
+		b,
+		-game.yaw(tl, tr, t),
+		(to.x - fx) * pace,
+		(fy - to.y) * pace,
+		tr.pid * 31 + Math.round(t / 7),
+	);
+	return {
+		x: x + dx / by,
+		y: y - dy / by,
+		z: b.high / by,
+		hand: b.left ? -1 : 1,
+	};
+};
 // (The next of them worked out: none, on the floor.)
 const markNext = (game: Game, c: Chain): void => {
 	const m = c.marks[c.marked++]!;
 	if (!m.floor) {
-		const p = game.inHand!(c.tl, c.tr.pid, m.t);
+		const p = toppedAt(game, c, m.t) ?? game.inHand!(c.tl, c.tr.pid, m.t);
 		m.x = p.x;
 		m.y = p.y;
 		m.z = p.z;
@@ -1198,7 +1151,6 @@ const markNext = (game: Game, c: Chain): void => {
 // The nearest of them in time (none on the floor, or not worked out yet), as a reach
 // is told: his wrist over the ball, as far up as a palm on it has it; or both his
 // hands round it. (Not one from so long ago, or so far on: ms.)
-const WRIST_OVER = 0.42;
 const HOLDS_NEAR = 600;
 const nearestHeld = (
 	marks: readonly Mark[],

@@ -111,6 +111,8 @@ const hadIn = (
 };
 const both = (a: V3 | undefined, b: V3 | undefined): V3 | undefined =>
 	a && b ? { f: a.f + b.f, s: a.s + b.s, u: a.u + b.u } : (a ?? b);
+// (Nearer than that, feet, it is in them.)
+const OFF_THEM = 0.01;
 const handsCarry = (
 	tl: CourtTimeline,
 	t: number,
@@ -133,6 +135,16 @@ const handsCarry = (
 		if (p.holding) {
 			p.withBall = ball.alone ? { by: all, hands: by } : { by };
 			const at = heldBall(p, body);
+			// (Just up off his dribble, and not all the way in his own two hands yet: it is
+			// where it is on its way there, and they are on it.)
+			const off = toBody(still, less(ball, at));
+			if (Math.hypot(off.f, off.s, off.u) > OFF_THEM) {
+				p.withBall = {
+					by: both(all, off)!,
+					...(ball.alone ? { hands: both(by, off)! } : {}),
+				};
+				return;
+			}
 			ball.x = at.x;
 			ball.y = at.y;
 			ball.z = at.z;
