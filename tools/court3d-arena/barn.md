@@ -174,3 +174,24 @@ rim and the center spot, 1920 × 1080, shot width 60 ft).
 Still pending actual browser playback, 2026–27 video frames for the
 court and signs, and a coordinated raised platform, bench and table
 placement check. The December 20 video again yielded no frames.
+
+## Version 5 — gallery posts
+
+[Section 211, row 7](https://www.rateyourseats.com/shared/Williams-Arena-MN-Section-211-Row-7-on-11-15-2017f.jpg)
+shows the upper seating, overhead steel and opposite end from the
+student end. The photo dates to November 15, 2017. It does not establish
+column coordinates or the current seating manifest. The existing four
+post locations and sizes remain estimates. The university ticket map
+above gives section numbering, not post clearances.
+
+The packed v4 asset fails the gallery clearance check in bowlData.test.ts.
+Four bench centers were only 1.02–1.09 ft from post axes in the source.
+Reserve the modeled radius (0.6 ft) plus half a bench pitch (1.55/2 ft).
+This removes one placement at each post and moves no other seat.
+13,028 simulated places remain. This is a collision fix, not a change
+to Minnesota's reported capacity. Rechecked 39,084 deck rays and the
+same nine camera rays as v4. Steel can still obscure a spectator's view.
+
+The December game videos above still did not yield frames. The local
+Chromium launcher lacked its browser executable, so actual game playback
+and the platform and signage checks above remain open.

@@ -187,6 +187,25 @@ describe("The Barn", () => {
 		assert.strictEqual(buildingFloor("barn")?.side, 7.5);
 	});
 
+	test("keeps Minnesota gallery spectators clear of the four steel posts", async () => {
+		const bowl = await load("bowl-barn.bin");
+		let closest = Infinity;
+		for (let i = 0; i < bowl.seats; i++) {
+			const z = bowl.seat[4 * i + 2]! * bowl.unit;
+			if (z <= bowl.anchors.upperFront) {
+				continue;
+			}
+			const x = bowl.seat[4 * i]! * bowl.unit;
+			const y = bowl.seat[4 * i + 1]! * bowl.unit;
+			const dx = Math.abs(x - 47) - 120;
+			const dy = Math.abs(y - 25) - 67;
+			closest = Math.min(closest, Math.hypot(dx, dy));
+		}
+		// Post radius plus half a bench pitch, allowing for packed coordinates.
+		assert.isAtLeast(closest, 0.6 + 1.55 / 2 - bowl.unit);
+		assert.isBelow(closest, Infinity);
+	});
+
 	test("loads both banks with room for the floor and gallery", async () => {
 		const bowl = await load("bowl-barn.bin");
 		const { x0, x1, y0, y1, corner, upperFront } = bowl.anchors;

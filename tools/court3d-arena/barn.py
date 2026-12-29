@@ -53,6 +53,11 @@ def building():
     def pipe(line, radius=0.06, mat="black"):
         cables.append(dict(line=line, mat=mat, r=radius, n=4))
 
+    # Reserve a half seat pitch around the gallery steel. Use the
+    # pipe's circumscribed radius regardless of its mesh rotation.
+    posts = [(x, 25+s*67) for x in (-73, 167) for s in (-1, 1)]
+    radius = .6
+
     def bank(i, sections, upper):
         end = i in (2, 6)
         corner = i % 2
@@ -170,13 +175,17 @@ def building():
                 else:
                     spans = [(lo, hi)]
                 for start, stop in spans:
-                    n = int((stop-start)*w / (1.55 if kind == "bench" else 1.75))
+                    pitch = 1.55 if kind == "bench" else 1.75
+                    n = int((stop-start)*w / pitch)
                     center = sideline and j == 1 and not mouth and kind == "lower"
                     if center:
                         n = 21
                     for k in range(n):
                         u = start+(stop-start)*(k+.5)/n
                         x, y, height = at(sit, u, z+1.45)
+                        if upper and any(hypot(x-px, y-py) < radius+pitch/2
+                                         for px, py in posts):
+                            continue
                         accent = (center and 1 <= r <= len(ACCENT) and
                                   any(l <= abs(k-10) <= h for l, h in ACCENT[r-1]))
                         seats.append((x, y, height, fx, fy, "dark" if accent else kind))
@@ -248,8 +257,8 @@ def building():
                 face(mat, [(x, y, z0), (x+17, y, z0), (x+17, y, z1),
                            (x, y, z1)], (0, -s, 0))
             pipe([(x, y, 52), (x, y, 59)], .13)
-        for x in (-73, 167):
-            pipe([(x, 25+s*67, 27), (x, 25+s*67, roof(67)-2)], .6, "steel")
+    for x, y in posts:
+        pipe([(x, y, 27), (x, y, roof(67)-2)], radius, "steel")
 
     return {
         "SIDE_BACK": 15, "END_BACK": 16, "OCTAGON": 14,
