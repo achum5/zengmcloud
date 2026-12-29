@@ -951,7 +951,7 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 					);
 				}}
 			>
-				<div className="mb-2" style={{ width: 200 }}>
+				<div className="mb-2" style={{ width: 280, maxWidth: "100%" }}>
 					<label htmlFor="gameAttributesSelect" className="form-label h2">
 						Game Sim Settings
 					</label>
