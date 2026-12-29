@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2445,
+		date: "2026-12-28",
+		text: "3D games on phones no longer turn choppy for a day after the page once had to reload itself in the middle of one. Phones stuck that way go back to normal with this update, and each game gives its memory back when you leave it, which leaves more room for the next one.",
+	},
+	{
 		n: 2444,
 		date: "2026-12-28",
 		text: "In a shared league, a change you make while your device is running the league's next step (a draft pick or the next phase) can no longer get lost without you knowing. If it didn't go through, you're told, so you can do it again.",

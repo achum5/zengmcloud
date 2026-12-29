@@ -134,7 +134,7 @@ export const LEAN_STEP: DetailStep = {
 };
 // AND THE BAREST, UNDER ALL OF THEM: a phone whose game had to be let go of
 // for want of memory with nothing built beside it, at the lean step already
-// (see buildFirst.ts A BREATHER). What is round the game a quarter of the lean
+// (see buildFirst.ts A BREATHER) - or whose page went so (THE PAGE GONE). What is round the game a quarter of the lean
 // step's pictures, the frame two thirds of its pixels; the court and the men
 // as they were. For as long as the page is open: what it was short of the room
 // for - the league it has open, mostly - is there till then.
