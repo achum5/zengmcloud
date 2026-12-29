@@ -1,12 +1,15 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf, type Skeleton, type V3 } from "../poses.ts";
+import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, toLength } from "./body.ts";
 import {
 	type Floor,
 	FRAME_MS,
 	framesIn,
+	halfUp,
 	lastNext,
+	type Leap,
 	LEAST,
 	newStretch,
 	PAST,
@@ -280,12 +283,35 @@ let busy = new WeakMap<Track, Map<number, Span[]>>();
 // same man on the same run, told where a hand of his is to be, and when.
 // (And one with a hand up at a man who has just caught it, on the way out to
 // him: see closeHands.ts. And one up at a ball off the rim, not to come down with
-// it: see upForIt.ts.)
+// it: see upForIt.ts.) Taught to leave the floor - down into it, up off it, his weight
+// on gravity alone till he is back on it and gives (Net leaps) - he goes up in the
+// shooter's way at the rim himself, and at a ball he does not get.
 const reachesIn = (a: Act): boolean =>
 	net?.reaches === true &&
 	(a.aim !== undefined ||
 		a.handTo !== undefined ||
-		(!a.jump && !!a.look && baseOf(a.anim) === "contest"));
+		(!!a.look &&
+			(!a.jump || net.leaps) &&
+			(baseOf(a.anim) === "contest" ||
+				(a.anim === "rebound" && !!a.jump && !a.quiet && !a.tap))));
+// HOW MUCH HIS HANDS ARE UP THERE, `t` (0 to 1): on their way to it, at it, and down
+// again, so long either side of it, ms. They are not for anything else meanwhile - a
+// hand on the man he goes up at, an arm tucked in off him (see evaluate.ts feelNow,
+// tuckAt).
+const REACH_EASE = 200;
+export const handsUp = (tr: Track, t: number): number => {
+	let up = 0;
+	for (const a of net ? tr.acts : []) {
+		if (a.t0 - REACH_EASE > t) {
+			break;
+		}
+		if (a.t1 + REACH_EASE > t && reachesIn(a)) {
+			const off = Math.max(a.t0 - t, t - a.t1, 0);
+			up = Math.max(up, 1 - off / REACH_EASE);
+		}
+	}
+	return up;
+};
 // How real men have it there (30 of them at jumpers, off film; feet, theirs a
 // typical man's body): his wrist so high for one who stays on his feet, and so
 // much more the higher he goes; so far out ahead of his hips at the ball, from
@@ -306,19 +332,103 @@ const WRIST_AFTER = [-20, 80] as const;
 // lower.)
 const WRIST_IN = 380;
 const WRIST_CATCH = 0.4;
-type Told = Omit<Reach, "at"> & { x: number; y: number; z: number };
+// OFF THE FLOOR, his weight on gravity alone (137 leaps of NBA men with a hand up, put
+// on a typical man's bones): his wrist is so high and what gravity has him up by then,
+// lower only as he reaches out from over himself (his shoulder there, his arm as long
+// as that); so far out ahead of his hips, and one of them alone so far to its own side.
+// (At the rim, or for a ball he does not get to: there as the shot goes, if it does as
+// he is up, no sooner than so long after he has left the floor or before he is back on
+// it; not that, at the top of it.)
+const AIR_SHOULDER = 5.45;
+const AIR_ARM = 1.93;
+const AIR_OVER = 0.5;
+const AIR_OUT = [0, 0.9] as const;
+const AIR_SIDE = [0.1, 1.2] as const;
+const WRIST_AIR = 90;
+const airWrist = (out: number): number => {
+	const r = Math.min(1.6, Math.max(0, out - AIR_OVER));
+	return AIR_SHOULDER + Math.sqrt(AIR_ARM * AIR_ARM - r * r);
+};
+type Told = Omit<Reach, "at"> & {
+	x: number;
+	y: number;
+	z: number;
+	// (How far out from over himself, one he gets.)
+	out?: number;
+};
 // UP AT A BALL OFF THE RIM: his wrist under it, as far from his hips as real men
 // have theirs there (the farthest, ft), as high as he gets on that jump - or, his
 // hand on it, as high as it is.
 const BALL_OUT = 2;
 const UNDER_BALL = 0.45;
 const BALL_UP = 7.7;
-// (Told that much higher, his hand is on it.)
+// (Told that much higher, his hand is on it: his arm as it is drawn is not as straight
+// up, nor as long, as the one that was worked out for him - see blocks.ts. Off the floor
+// by himself he goes up that much higher.)
 const TIP_OVER = 0.35;
 const offFloor = (a: Act, t: number): number => {
 	const [up, down, peak] = a.jump!;
 	const u = ((t - a.t0) / (a.t1 - a.t0) - up) / (down - up);
 	return 4 * peak * Math.max(0, u * (1 - u));
+};
+const topOf = (a: Act): number =>
+	a.t0 + ((a.jump![0] + a.jump![1]) / 2) * (a.t1 - a.t0);
+const upBy = ({ t: top, high }: Leap, t: number): number =>
+	high * Math.max(0, 1 - ((t - top) / halfUp(high)) ** 2);
+// THE LEAP ITSELF, in feet of a typical man's: up for a ball, as high as it takes his
+// hand to be on it then. At a shot he is staged higher than real men go (see
+// film/leaps.ts): off the floor when he is staged to be, up as high as they are, and
+// back down so much the sooner. (Hardly off his toes, none.)
+const LEAP_NONE = 0.12;
+const LEAP_MOST = 3;
+// (So his feet are as far off the floor at the rim as theirs: .6 ft for the middle one.)
+const LEAP_FEET = 1.15;
+const leapOf = (
+	a: Act,
+	by: number,
+	at?: { t: number; gets?: number; out?: number },
+): Leap | undefined => {
+	if (!net?.leaps || !a.jump) {
+		return undefined;
+	}
+	const top = topOf(a);
+	if (at?.gets !== undefined && !a.tap) {
+		const s = (at.t - top) / 1000;
+		const high = at.gets - airWrist(at.out ?? 0) + 16.1 * s * s;
+		return high > LEAP_NONE
+			? { t: top, high: Math.min(LEAP_MOST, high) }
+			: undefined;
+	}
+	// (Out on the floor, and after a ball off the rim, they are staged as high as
+	// real men go: see rimWall.ts, upForIt.ts.)
+	const real = a.tap || a.handTo || a.aim !== undefined;
+	const high =
+		(real ? a.jump[2] : realHigh(a) * LEAP_FEET) * by + (a.tap ? TIP_OVER : 0);
+	if (high <= LEAP_NONE) {
+		return undefined;
+	}
+	const off = a.t0 + a.jump[0] * (a.t1 - a.t0);
+	return {
+		t: real ? top : Math.min(top, off + halfUp(high)),
+		high: Math.min(LEAP_MOST, high),
+	};
+};
+// (A shot that goes as he is up at it.)
+const shotIn = (tl: CourtTimeline, tr: Track, a: Act): number | undefined => {
+	for (const s of tl.ball) {
+		if (s.t0 > a.t1) {
+			break;
+		}
+		if (
+			s.kind === "fly" &&
+			s.t0 > a.t0 &&
+			"pid" in s.from &&
+			tl.tracks.get(s.from.pid)?.team !== tr.team
+		) {
+			return s.t0;
+		}
+	}
+	return undefined;
 };
 const ballReach = (
 	game: Game,
@@ -335,21 +445,29 @@ const ballReach = (
 		BALL_OUT / Math.max(1e-3, Math.sqrt(dx * dx + dy * dy)),
 	);
 	const top = (at.z - UNDER_BALL) * by;
+	const leap = a.reach ? undefined : leapOf(a, by);
 	const own =
-		BALL_UP +
-		WRIST_LEAP * (a.jump?.[2] ?? 0) +
+		(leap
+			? airWrist(0) + upBy(leap, t)
+			: BALL_UP + WRIST_LEAP * (a.jump?.[2] ?? 0)) +
 		0.6 * (hash01(tr.pid * 13 + 5, Math.round(t / 11)) - 0.5);
+	const k1 = leap ? Math.min(k, (AIR_OUT[0] + AIR_OUT[1]) / BALL_OUT) : k;
 	// (Up to block it - see blocks.ts - he is off the floor as far as that takes a man
 	// of his build: his own arm is put to the ball from there.)
-	const feet = a.tap && a.jump ? offFloor(a, t) * by : undefined;
-	const gets = feet === undefined ? top : BALL_UP + feet;
+	const feet =
+		a.tap && a.jump
+			? offFloor(a, t) * by + (net?.leaps ? TIP_OVER : 0)
+			: undefined;
+	const out = Math.sqrt(dx * dx + dy * dy) * k1 * by;
+	const gets =
+		feet === undefined ? top : (net?.leaps ? airWrist(out) : BALL_UP) + feet;
 	return {
 		t,
 		left: a.oneHand === "L",
-		x: me.x + dx * k,
-		y: me.y + dy * k,
-		z: a.reach ? gets + TIP_OVER : own,
-		...(a.reach ? { gets } : {}),
+		x: me.x + dx * k1,
+		y: me.y + dy * k1,
+		z: a.reach ? gets + (net?.leaps ? 0 : TIP_OVER) : own,
+		...(a.reach ? { gets, out } : {}),
 	};
 };
 const reachOf = (
@@ -362,16 +480,29 @@ const reachOf = (
 	if (a.handTo) {
 		return ballReach(game, tr, a, a.handTo, by);
 	}
-	const ball = a.aim === undefined ? a.look : game.ball(tl, a.aim);
+	const leap = leapOf(a, by);
+	// (Off the floor at it, nobody said when it goes.)
+	const up = a.aim === undefined && !!a.jump;
+	const goes = up ? shotIn(tl, tr, a) : a.aim;
+	const ball = (goes !== undefined && game.ball(tl, goes)) || a.look;
 	if (!ball) {
 		return undefined;
 	}
-	const t =
-		a.aim === undefined
-			? Math.min(a.t0 + WRIST_IN, (a.t0 + a.t1) / 2)
-			: a.aim +
-				WRIST_AFTER[0] +
-				WRIST_AFTER[1] * hash01(tr.pid, Math.round(a.aim / 7));
+	const after =
+		goes === undefined
+			? 0
+			: WRIST_AFTER[0] + WRIST_AFTER[1] * hash01(tr.pid, Math.round(goes / 7));
+	let t: number;
+	if (up) {
+		const top = leap?.t ?? topOf(a);
+		const air = Math.max(0, (leap ? halfUp(leap.high) : 0) - WRIST_AIR);
+		t = Math.max(top - air, Math.min(top + air, (goes ?? top) + after));
+	} else {
+		t =
+			goes === undefined
+				? Math.min(a.t0 + WRIST_IN, (a.t0 + a.t1) / 2)
+				: goes + after;
+	}
 	const me = game.spot(tr, t);
 	const [b, c] = [game.spot(tr, t - 60), game.spot(tr, t + 60)];
 	let dx = ball.x - me.x;
@@ -388,6 +519,27 @@ const reachOf = (
 		WRIST_OUT[0] + WRIST_OUT[1] * far + WRIST_OUT[2] * (his(1) - 0.2),
 	);
 	const left = a.mirror === true;
+	if (leap || up) {
+		// (Straight up with both, in his way; or a ball he does not get to, with both or
+		// one of them.)
+		const both =
+			a.anim === "contestTwo" || (a.anim === "rebound" && his(4) < 0.5);
+		const ahead = Math.min(far, AIR_OUT[0] + AIR_OUT[1] * his(1));
+		const side = both
+			? 0
+			: (AIR_SIDE[0] + AIR_SIDE[1] * his(2)) * (left ? 1 : -1);
+		return {
+			t,
+			left,
+			...(both ? { both } : {}),
+			x: me.x + (dx * ahead + dy * side) / m,
+			y: me.y + (dy * ahead - dx * side) / m,
+			z:
+				airWrist(Math.sqrt(ahead * ahead + side * side)) +
+				(leap ? upBy(leap, t) : 0) +
+				0.4 * (his(3) - 0.5),
+		};
+	}
 	// (Across him: a right hand to his left. On the floor y goes down, so his
 	// left is (dy, -dx).)
 	const across = (WRIST_ACROSS[0] - WRIST_ACROSS[1] * his(2)) * (left ? -1 : 1);
@@ -402,7 +554,7 @@ const reachOf = (
 				WRIST_LEAP * (a.jump?.[2] ?? 0) +
 				WRIST_NEAR[0] * Math.max(0, 1 - far / WRIST_NEAR[1]) +
 				0.3 * (his(3) - 0.5) -
-				(a.aim === undefined ? WRIST_CATCH : 0),
+				(goes === undefined ? WRIST_CATCH : 0),
 		),
 	};
 };
@@ -458,16 +610,17 @@ const boardAt = (
 	const { x, y } = game.spot(tr, t);
 	const z = at.z * by;
 	const up = Math.max(0, Math.min(1, (z - ARMS_UP[0]) / ARMS_UP[1]));
+	// (Only off his feet for it as the game has him go up.)
+	const gets = act?.jump ? z + BOTH_ABOVE[0] + BOTH_ABOVE[1] * up : undefined;
 	return {
 		x,
 		y,
 		dx: (at.x - x) * by,
 		dy: (y - at.y) * by,
-		z: z + BOTH_OVER,
+		z: (net?.leaps ? gets : undefined) ?? z + BOTH_OVER,
 		left: false,
 		both: true,
-		// (Only off his feet for it as the game has him go up.)
-		...(act?.jump ? { gets: z + BOTH_ABOVE[0] + BOTH_ABOVE[1] * up } : {}),
+		...(gets === undefined ? {} : { gets }),
 	};
 };
 const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
@@ -530,6 +683,40 @@ export const oneOf = (
 				const u = Math.max(0, Math.min(1, 1 - (p.t - t) / ONE_FROM));
 				return { hand: is.left ? "L" : "R", w: u * u * (3 - 2 * u) };
 			}
+		}
+	}
+	return undefined;
+};
+// A PASS GONE, his hands go on through it: which of them (none: both) and how much
+// they still are (0 to 1). There as quick as a wrist turns over, held as long as real
+// men's arms stay out after one, then let go.
+const SENT_BY = 110;
+const SENT_TILL = 380;
+const SENT_OFF = 260;
+export const sentOf = (
+	game: Game,
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): { hand?: "L" | "R"; w: number } | undefined => {
+	const tr = tl.tracks.get(pid);
+	const all = tr && playsIn(game, tl)?.get(pid);
+	if (!all) {
+		return undefined;
+	}
+	for (const p of all) {
+		const since = t - p.t;
+		if (p.kind === "throw" && since > 0 && since < SENT_TILL + SENT_OFF) {
+			const is = playAs(game, tl, tr, p);
+			const u = Math.min(
+				1,
+				since / SENT_BY,
+				(SENT_TILL - since) / SENT_OFF + 1,
+			);
+			return {
+				...(oneHanded(is) ? { hand: is.left ? "L" : "R" } : {}),
+				w: u * u * (3 - 2 * u),
+			};
 		}
 	}
 	return undefined;
@@ -1078,6 +1265,7 @@ const begun = (
 				all.push({
 					t: at.t,
 					left: at.left,
+					...(at.both ? { both: true as const } : {}),
 					at: [X(at.x), Y(at.y), at.z],
 					...(at.gets === undefined ? {} : { gets: at.gets }),
 				});
@@ -1098,6 +1286,31 @@ const begun = (
 			}
 		}
 		return all.filter((r) => r.t >= t0 && r.t < t1).sort((a, b) => a.t - b.t);
+	};
+	const leapsTo = (t0: number, t1: number): Leap[] => {
+		const all: Leap[] = [];
+		const add = (leap: Leap | undefined) => {
+			if (leap && leap.t >= t0 && leap.t < t1) {
+				all.push(leap);
+			}
+		};
+		for (const a of c.tr.acts) {
+			if (a.jump && reachesIn(a) && a.t1 >= t0 && a.t0 <= t1) {
+				if (!reaches.has(a)) {
+					reaches.set(a, reachOf(game, c.tl, c.tr, a, by));
+				}
+				add(leapOf(a, by, reaches.get(a)));
+			}
+		}
+		for (const p of playsIn(game, c.tl)?.get(c.tr.pid) ?? []) {
+			if (p.kind === "board" && p.act?.jump) {
+				const at = playAs(game, c.tl, c.tr, p);
+				add(
+					leapOf(p.act, by, { ...at, t: p.t, out: Math.hypot(at.dx, at.dy) }),
+				);
+			}
+		}
+		return all.sort((a, b) => a.t - b.t);
 	};
 	const says: Says = {
 		spot: (t) => {
@@ -1168,6 +1381,7 @@ const begun = (
 			return is && { t: is.t, left: is.left, at: [X(is.x), Y(is.y), is.z] };
 		},
 		...(passes ? { plays: reachesTo } : {}),
+		...(passes && net?.leaps ? { leaps: leapsTo } : {}),
 		...(handles(game) ? { stands: (t: number) => says.hands!(t) === 2 } : {}),
 		holds: (t) => {
 			const has = says.hands!(t);

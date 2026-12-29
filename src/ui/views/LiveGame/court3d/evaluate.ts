@@ -420,10 +420,12 @@ import {
 import { libraryNow } from "./moves/load.ts";
 import {
 	type Game,
+	handsUp,
 	moverAhead,
 	oneOf,
 	passesHimself,
 	selfAt,
+	sentOf,
 	shareOf,
 } from "./mover/men.ts";
 import {
@@ -14294,8 +14296,18 @@ const himselfOn = (
 			...movedSelf(me.j, me.w),
 			...(hands && his * me.w < 1 ? { hands } : {}),
 			...(his > 0 ? holdsSo(tl, st.pid, t, his * me.w) : {}),
+			...sentSo(tl, st.pid, t, me.w),
 		}
 	);
+};
+const sentSo = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	w: number,
+): Pick<Moved, "sent"> => {
+	const sent = sentOf(GAME, tl, pid, t);
+	return sent ? { sent: { ...sent, w: sent.w * w } } : {};
 };
 const holdsSo = (
 	tl: CourtTimeline,
@@ -14479,6 +14491,7 @@ const byHimself = (
 	if (st.holding || round !== undefined) {
 		Object.assign(st.moved!, holdsSo(tl, pid, t, 1));
 	}
+	Object.assign(st.moved!, sentSo(tl, pid, t, 1));
 	const held = shotHeld(tl, tr, t);
 	if (held) {
 		st.follows = held;
@@ -23386,6 +23399,7 @@ const tuckNow = (
 		st.holding ||
 		st.grip !== undefined ||
 		st.z > TUCK_AIR ||
+		handsUp(tr, t) > 0 ||
 		(!TUCKS.has(st.anim) && !dribbling)
 	) {
 		return NO_TUCK;
@@ -26724,7 +26738,7 @@ const feelNow = (
 		) {
 			continue;
 		}
-		const free = go * ballFree(me.tr, h);
+		const free = go * ballFree(me.tr, h) * (1 - handsUp(me.tr, h));
 		if (free <= 0) {
 			continue;
 		}

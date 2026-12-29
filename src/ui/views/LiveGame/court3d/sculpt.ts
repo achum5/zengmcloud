@@ -2517,6 +2517,13 @@ const afterShot = (st: PlayerState, which: "L" | "R"): number => {
 	const [a, b] = LINE_DOWN;
 	return Math.max(0, Math.min(1, (b - st.phase) / (b - a)));
 };
+// The same of a pass: thrown with both, his palms go over and out from each other, his
+// thumbs down; with the one, over to the floor. (That much out, next to down.)
+const SENT_OUT = 0.8;
+const afterPass = (st: PlayerState, which: "L" | "R"): number => {
+	const sent = st.moved?.sent;
+	return sent && (sent.hand ?? which) === which ? sent.w : 0;
+};
 const PALM_TURN_BACK = 0.35;
 // (His skin no further than this from the middle of his palm for any of his
 // fingers to get to it, and from a finger for that one to: feet - see hisOwn.)
@@ -3807,6 +3814,7 @@ export const build = (
 				? 1
 				: afterShot(st, which);
 		const flick = through > 0.5;
+		const sent = held ? 0 : afterPass(st, which);
 		const wrist = limb.end;
 		const tip = limb.tip ?? limb.end;
 		let h = lenV(subV(tip, wrist)) > 1e-3 ? unit(subV(tip, wrist)) : foreDir;
@@ -3929,6 +3937,10 @@ export const build = (
 				palmN,
 			);
 			palmN = unit(square(lerpV(palmN, over, through), h), over);
+		} else if (sent > 0) {
+			const out = st.moved?.sent?.hand ? 0 : SENT_OUT;
+			const over = unit(square(v3(0, sgn * out, -1), h), palmN);
+			palmN = unit(square(lerpV(palmN, over, sent), h), over);
 		}
 		// Up at a shot: palm to it. In a clasp, thumb up, palm to the
 		// other man's.

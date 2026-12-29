@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2468,
+		date: "2026-12-29",
+		text: "3D players learned to pass and catch, taught by NBA film and a passing clinic. They draw the ball in, step into the pass and put their arms all the way through it, and their hands stay out there after it, palms turned over. On a catch their hands go out to meet the ball and bring it in, and they no longer jerk at it as it arrives or leaves.",
+	},
+	{
+		n: 2467,
+		date: "2026-12-29",
+		text: "3D players learned to jump. Going up to contest a shot, block one or grab a rebound, they now bend their knees first, reach with straight arms, come down as gravity has it and give at the knees as they land, learned from real men's jumps and NBA film. A shot blocker's hand is on the ball now instead of a foot away from it, and a rebounder goes up in time for the ball to land in his hands.",
+	},
+	{
 		n: 2466,
 		date: "2026-12-29",
 		text: "3D shooters now really snap their wrist. On every jump shot and free throw, left-handers too, the hand flicks over as the ball leaves and hangs there, palm down, and the shooting arm stays up to watch the ball to the rim instead of dropping as he lands. Before, the hand turned sideways and came down too soon to notice.",

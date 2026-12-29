@@ -39,6 +39,8 @@ type Head = {
 	// Whether it was taught by men as they are (markers on them, their weight over their
 	// feet), not as a reader of film has them (see carriage.ts).
 	asMen?: true;
+	// (Told when he leaves the floor and how high: his leaps are his own.)
+	leaps?: true;
 };
 type Sums = {
 	memory: WebAssembly.Memory;
@@ -69,6 +71,7 @@ export type Net = {
 	handles: boolean;
 	passes: boolean;
 	asMen: boolean;
+	leaps: boolean;
 	mu: Float32Array;
 	sd: Float32Array;
 	TM: number;
@@ -145,6 +148,7 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		handles: head.handles === true,
 		passes: head.passes === true,
 		asMen: head.asMen === true,
+		leaps: head.leaps === true,
 		into: f32(into, TOKENS * NIN),
 		out: f32(e.outAt(), TOKENS * NOUT),
 		outWide: NOUT,

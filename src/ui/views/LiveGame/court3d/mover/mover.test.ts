@@ -245,6 +245,55 @@ describe("a man moving by himself", () => {
 		}
 	});
 
+	test("told when he leaves the floor and how high, on gravity alone; a ball higher than that leap he goes that much higher in it for", () => {
+		const net = stood({ reaches: true, passes: true, leaps: true });
+		const [t, high, gets] = [1000, 1, 5];
+		const made = (leaps: Says["leaps"]) => {
+			const st = newStretch(0, framesIn(3000));
+			for (let i = 0; i < PAST; i++) {
+				putFrame(st, i, at(0, 0), true, true);
+				putFrame(st, st.most - PAST + i, at(0, 0), true, true);
+			}
+			const says: Says = {
+				spot: () => [0, 0],
+				facing: () => 0,
+				ball: () => undefined,
+				plays: (from, to) =>
+					t >= from && t < to
+						? [{ t, at: [0.6, 0, gets], left: false, both: true, gets }]
+						: [],
+				seed: 7,
+				leaps,
+			};
+			windowMade(net, st, says);
+			const told = Array.from({ length: FRAMES }, (_, i) => {
+				const o =
+					(i >> 1) * 2 * (NX + NC) + (i & 1) * (NX + NC) + NX + 1 + NX + 20;
+				return Array.from(net.into.subarray(o, o + 3));
+			});
+			return { st, told };
+		};
+		const none = made(undefined);
+		assert.isTrue(none.told.flat().every((x) => x === 0));
+		const { st, told } = made(() => [{ t, high }]);
+		// (The top of it at frame 15; .25 s up, .25 s down.)
+		assert.closeTo(told[15]![0]!, high, 1e-6);
+		assert.closeTo(told[15]![2]!, 0, 1e-6);
+		assert.closeTo(told[12]![0]!, high - 16.1 * 0.2 ** 2, 1e-5);
+		assert.deepEqual(
+			told[11]!.map((x) => +x.toFixed(3)),
+			[0, 1, 0.267],
+		);
+		assert.closeTo(told[0]![2]!, 1, 1e-6);
+		assert.deepEqual(told[26], [0, 0, 0]);
+		// (No longer up than he said, however much higher the ball is.)
+		const foot = (of: typeof st, i: number) => of.X[i * N3 + 11 * 3 + 2]!;
+		assert.isAbove(foot(st, 15), 1);
+		assert.isBelow(foot(st, 11), 0.5);
+		assert.isBelow(foot(st, 19), 0.5);
+		assert.isAbove(foot(none.st, 11), 0.6);
+	});
+
 	test("both his hands to one place, and told closer together where he is round so quick, only as a sport asks for it", () => {
 		const net = stood({ reaches: true });
 		const told = (more: Partial<Says>) => {
@@ -455,6 +504,7 @@ describe("a man moving by himself", () => {
 		const kinds = new Set<string>();
 		let his = 0;
 		let all = 0;
+		let went = 0;
 		try {
 			for (const [pid, plays] of playsOf(tl)) {
 				for (const { kind, t } of plays) {
@@ -478,6 +528,13 @@ describe("a man moving by himself", () => {
 						);
 						assert.isBelow(Math.min(...off), 0.75);
 					});
+					// (Thrown, his hands go on through it for a while.)
+					const sentAt = (q: number) =>
+						inOnePicture(() => evalPlayer(tl, pid, q).moved?.sent?.w ?? 0);
+					if (kind === "throw") {
+						went = Math.max(went, sentAt(t + 200));
+						assert.strictEqual(sentAt(t - 1), 0);
+					}
 				}
 			}
 		} finally {
@@ -486,6 +543,7 @@ describe("a man moving by himself", () => {
 		assert.isAbove(all, 10);
 		assert.isAbove(his / all, 0.6);
 		assert(kinds.has("board"), "no board of theirs");
+		assert.isAbove(went, 0.9);
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {

@@ -151,6 +151,40 @@ test("a pro team plays a school, and schools each other", async () => {
 	}
 }, 60_000);
 
+test("coarse ratings follow the players out of their league, at its level only", async () => {
+	const league = await connectLeague(LID);
+	for (const [key, value] of [
+		["hideRatingsOnesDigit", true],
+		["hideRatingsOnesDigitLevel", "pro"],
+	] as const) {
+		await league.put("gameAttributes", { key, value });
+	}
+	league.close();
+
+	const pro = (await info(0, "pro")).teams[0]!;
+	const list = await info(1, "college");
+	const school = (await info(1, "college", list.teams[0]!.tid)).teams[0]!;
+	for (const [t, coarse] of [
+		[pro, true],
+		[school, false],
+	] as const) {
+		assert.strictEqual(!!t.coarseRatings, coarse);
+		for (const p of t.players) {
+			const { hgt } = p.ratings.at(-1)! as any;
+			const popover = await ratingsStatsPopoverInfo({ pid: p.pid });
+			assert.strictEqual(popover.coarseRatings, coarse);
+			const shown = popover.ratings as any;
+			if (coarse) {
+				assert.strictEqual(shown.hgt, Math.floor(hgt / 10));
+				assert.isAtMost(shown.ovr, 10);
+				assert.isAtMost(shown.pot, 10);
+			} else {
+				assert.strictEqual(shown.hgt, hgt);
+			}
+		}
+	}
+}, 60_000);
+
 test("a finished season's schools say how it ended, in their league's words", async () => {
 	const league = await connectLeague(LID);
 	await league.put("gameAttributes", { key: "phase", value: PHASE.DRAFT });

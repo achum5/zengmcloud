@@ -16,6 +16,7 @@ import { player } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import {
 	exhibitionPlayer,
+	exhibitionRatingsCoarse,
 	isExhibitionPid,
 } from "../util/exhibitionPlayers.ts";
 import { g, local } from "../util/index.ts";
@@ -208,6 +209,9 @@ export const ratingsStatsPopoverInfo = async ({
 		...(includeAbbrev ? (["abbrev"] as const) : []),
 	] as const;
 
+	// (An exhibition's man goes by the league he is from.)
+	const exhibitionCoarse = exhibition && exhibitionRatingsCoarse(pid);
+
 	const formatOptions = {
 		attrs,
 		ratings,
@@ -216,6 +220,7 @@ export const ratingsStatsPopoverInfo = async ({
 		showRetired: true,
 		oldStats: true,
 		fuzz: true,
+		coarsenRatings: exhibition ? (exhibitionCoarse ? "always" : false) : true,
 		// (A game still being played live on somebody's screen isn't in his
 		// line yet - liveGameShown.ts. Not for the exhibition and 82-0 players,
 		// who aren't in the league's games.)
@@ -324,12 +329,14 @@ export const ratingsStatsPopoverInfo = async ({
 	// truth so the two can't drift again.
 	// (format's own rule for the row, seasonShownCoarse.)
 	const rules = coarseRules();
-	const coarseRatings = seasonShownCoarse(
-		!!g.get("hideRatingsOnesDigit"),
-		coarseRowFacts(p, rules),
-		ratingsRow?.season,
-		rules,
-	);
+	const coarseRatings = exhibition
+		? exhibitionCoarse
+		: seasonShownCoarse(
+				!!g.get("hideRatingsOnesDigit"),
+				coarseRowFacts(p, rules),
+				ratingsRow?.season,
+				rules,
+			);
 
 	return {
 		...rest,
