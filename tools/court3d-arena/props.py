@@ -71,7 +71,7 @@ CASTERS = [c for c in os.environ.get("CASTERS", "").split(",") if c]
 # Leave the standard props and court-level basket set alone.
 BARN_FIT = os.environ.get("BARN_DECK_CHECK") == "1" and SET in ("sideline", "courtside")
 if BARN_FIT:
-    from barn_deck import SIDE, END, LEG_REACH, TABLE_FRONT, BENCH_LINE, ROOM_BOUNDS
+    from barn_deck import SIDE, END, DROP, LEG_REACH, TABLE_FRONT, BENCH_LINE, ROOM_BOUNDS
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -1076,6 +1076,17 @@ def photo_boxes():
 def courtside():
     if not BARN_FIT:  # photographer tape stays on the raised wood
         photo_boxes()
+    if BARN_FIT:
+        # Continue the bearing surface under the shared basket's kick strip
+        # through the gap in each riser. Model constraint only, not a survey
+        # of the Barn's supports. Keep the basket and rim at court height.
+        back, _, half, _ = BASE_FOOT
+        assert -back == STANCHION_BACK and half == STANCHION_HALF
+        for line, sign in ((0, -1), (COURT_W, 1)):
+            inner = line + sign * END
+            outer = line - sign * back
+            box((min(inner, outer), 25 - half, 0),
+                (max(inner, outer), 25 + half, DROP), "black", 0, game)
     seats, steps = courtside_seats()
     for x0, x1, y0, y1, z in steps:
         # (Behind a basket, its base comes back through where the step is.)

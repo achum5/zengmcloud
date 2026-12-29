@@ -40,3 +40,22 @@ if __name__ == "__main__":
     for path in sys.argv[1:]:
         triangles, _ = read_props(path)
         check_mesh(path, triangles)
+
+
+def check_supports(triangles, foot):
+    """Both basket kick strips must bear on wood or the continuation at z=0."""
+    tops = triangles[np.all(triangles[:, :, 2] == DROP, axis=1), :, :2]
+    for line, direction in ((0, -1), (94, 1)):
+        # Work in positive distances behind this baseline.
+        local = tops.copy()
+        local[:, :, 0] = direction * (local[:, :, 0] - line)
+        end = local[np.all(local[:, :, 0] >= END - 1 / POS, axis=1)]
+        assert len(end) == 2, (line, "missing basket support")
+        lo, hi = end.min(axis=(0, 1)), end.max(axis=(0, 1))
+        assert abs(lo[0] - END) <= 1 / POS
+        assert hi[0] >= -foot[:, 0].min()
+        assert lo[1] <= foot[:, 1].min() and hi[1] >= foot[:, 1].max()
+        edges = end[:, 1:] - end[:, :1]
+        area = direction * np.linalg.det(edges).sum() / 2
+        assert np.isclose(area, np.prod(hi - lo)), (line, area)
+        print("basket", line, "bearing area beyond deck (sq ft)", area)

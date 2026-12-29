@@ -282,3 +282,28 @@ Mutual furniture clearance, moving bodies, access steps, table visibility
 and shadows across the drop still need live verification. Both renderers
 must move personnel, panels and props together and retain photo markings
 on the upper surface. No changes to live assets or camera behavior.
+
+### Basket contacts in the raised-floor variant
+
+The Blender basket's four floor contacts span 5.1–11.5 ft behind
+the line and 22.4–27.6 across the court. The 7.5 ft model apron left
+4 ft of the kick strip unsupported at each end. In the diagnostic
+courtside set only, continue the top through the existing riser cutout
+to the nominal BASE_FOOT limits. Each top is 4.1 × 5.4 ft. Neither
+the basket nor its rim moves. These are shared game mesh dimensions.
+The university's [facility page](https://gophersports.com/sports/2026/6/12/facilities-the-barn-blue-cross-blue-shield)
+and ticket chart do not establish actual anchoring. Both December
+video links above remained inaccessible. Verify from baseline imagery
+before enabling any platform in play.
+
+After the courtside bake above, also run
+
+```sh
+BARN_DECK_CHECK=1 BARN_COURTSIDE="$out/courtside.bin" blender -b --factory-startup -t 2 --python-exit-code 1 -P barn_mesh_check.py
+```
+
+The previous file fails on the missing left support. The new 128-sample
+export has 26,918 expanded triangles, touches the apron and provides
+22.142 sq ft per end after packing. No previous courtside triangle's
+bounding box intersected either open support footprint. This does not
+test live rendering, stepping off the court or personnel clearance.
