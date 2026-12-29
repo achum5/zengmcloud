@@ -17698,6 +17698,9 @@ export type Posed = Pose & {
 	// or the one arm saying something, as far into it as it is.)
 	moved?: Moved &
 		OnFloor & {
+			// (His pose the other way round, as a left-hander's hold of the ball is
+			// worked out: what moves him is not - see mirrorPosed.)
+			flip?: boolean;
 			arms?: boolean;
 			// (`as`: his arms as they are in another pose of his, that much.)
 			arm?: {
@@ -19828,7 +19831,9 @@ export const hipsRest = (q: Pose, ride?: readonly [number, number]): number => {
 };
 const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	if (q.moved) {
-		return movedSkeleton(b, q, q.moved);
+		return q.moved.flip
+			? mirrorSkeleton(skeletonOf(b, mirrorPosed(q)))
+			: movedSkeleton(b, q, q.moved);
 	}
 	const rad = Math.PI / 180;
 	const flex = flexOf(q, b);
@@ -22720,6 +22725,29 @@ const guideFingers = (b: Body, ball: V3, arm: Limb, w: number): Limb => {
 // Where the ball is while he holds it, and his skeleton with his hands put
 // on it the way the move holds it - so the ball is in his hands, not
 // floating somewhere between them.
+const flipFoot = (p: FootAt): FootAt => ({
+	...p,
+	s: -p.s,
+	yaw: -p.yaw,
+	...(p.knee === undefined ? {} : { knee: -p.knee }),
+	...(p.land ? { land: { ...p.land, s: -p.land.s } } : {}),
+	...(p.lifted ? { lifted: { ...p.lifted, s: -p.lifted.s } } : {}),
+	...(p.landed ? { landed: { ...p.landed, s: -p.landed.s } } : {}),
+});
+// ALL OF HIM THE OTHER WAY ROUND: his planned feet with him, his right foot's where
+// his left's would be - and moved by himself, that too (it was left as it is, and a
+// left-hander going into his shot out of a run was a man leant, turned and stepping
+// the other way from one frame to the next).
+const mirrorPosed = (q: Posed): Posed => {
+	const out: Posed = mirror(q);
+	if (q.feetAt) {
+		out.feetAt = [flipFoot(q.feetAt[1]), flipFoot(q.feetAt[0])];
+	}
+	if (q.moved) {
+		out.moved = { ...q.moved, flip: !q.moved.flip };
+	}
+	return out;
+};
 export const holdBall = (
 	b: Body,
 	q0: Pose,
@@ -22734,22 +22762,7 @@ export const holdBall = (
 	palmed = false,
 ): { sk: Skeleton; ball: V3 } => {
 	if (left) {
-		// (His planned feet the other way round with him: his right foot's
-		// where his left's would be.)
-		const feet = (q0 as Posed).feetAt;
-		const flip = (p: FootAt): FootAt => ({
-			...p,
-			s: -p.s,
-			yaw: -p.yaw,
-			...(p.knee === undefined ? {} : { knee: -p.knee }),
-			...(p.land ? { land: { ...p.land, s: -p.land.s } } : {}),
-			...(p.lifted ? { lifted: { ...p.lifted, s: -p.lifted.s } } : {}),
-			...(p.landed ? { landed: { ...p.landed, s: -p.landed.s } } : {}),
-		});
-		const q1: Posed = feet
-			? { ...mirror(q0), feetAt: [flip(feet[1]), flip(feet[0])] }
-			: mirror(q0);
-		const h = holdBall(b, q1, anim, carry, false, palmed);
+		const h = holdBall(b, mirrorPosed(q0), anim, carry, false, palmed);
 		return { sk: mirrorSkeleton(h.sk), ball: flipV(h.ball) };
 	}
 	const q = carry ? carried(q0, anim) : q0;
