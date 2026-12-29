@@ -79,6 +79,9 @@ export type Carries = {
 	kept: number;
 	off: Float64Array;
 	all: number;
+	// As much of the reader's lean as there is to put right: none, of one taught by men
+	// with markers on them (see net.ts Net.asMen).
+	read: number;
 };
 
 const step = (v: number): number => {
@@ -107,7 +110,7 @@ const HAND = 0.288;
 export const carried = (
 	X: Float64Array,
 	at: number,
-	{ vx, vy, guards, free, kept, off, all }: Carries,
+	{ vx, vy, guards, free, kept, off, all, read }: Carries,
 	down: readonly [boolean, boolean],
 	is: Carriage,
 ): void => {
@@ -125,7 +128,7 @@ export const carried = (
 	for (let c = 0; c < 6; c++) {
 		is.off[c] = to(is.off[c]!, off[c]! * all, REACHES);
 	}
-	const on = is.on * all;
+	const on = is.on * read;
 	const wrists = [4, 5].map((k, s) =>
 		[0, 1, 2].map((c) => p(k, c) + is.off[s * 3 + c]!),
 	);
@@ -137,7 +140,7 @@ export const carried = (
 		: (1 - is.on) *
 			(1 - step((pace - 1.5) / 3)) *
 			Math.min(free[0], free[1]) *
-			all;
+			read;
 	for (const [s, [hip, knee, ank]] of LEGS.entries()) {
 		if (!down[s]) {
 			continue;
@@ -162,7 +165,7 @@ export const carried = (
 	}
 	// (Off the floor, as he left it.)
 	if (up < Infinity) {
-		is.up = to(is.up, Math.max(0, up) * all, RISES);
+		is.up = to(is.up, Math.max(0, up) * read, RISES);
 	}
 
 	// His feet under him, and straight on.
@@ -201,7 +204,7 @@ export const carried = (
 	const uy = (p(0, 1) + p(1, 1)) / 2 - hy;
 	const uz = (p(0, 2) + p(1, 2)) / 2 - hz;
 	const lean = Math.atan2(ux * ax + uy * ay, uz) / RAD;
-	const back = readOver(lean, on * byPace(LEANS, pace)) * all * RAD;
+	const back = readOver(lean, on * byPace(LEANS, pace)) * read * RAD;
 	const [bc, bs] = [Math.cos(back), Math.sin(back)];
 	// (His feet apart along his way, his right ahead: his left arm goes ahead with it.)
 	const apart =
@@ -270,7 +273,7 @@ export const carried = (
 		// (His elbow in to him, wherever he goes.)
 		if (!guards) {
 			const out = Math.atan2(upper[1], upper[2]);
-			const less = -readOut(out / RAD) * RAD * hangs * all;
+			const less = -readOut(out / RAD) * RAD * hangs * read;
 			const [c, z] = [Math.cos(less), Math.sin(less)];
 			for (const v of [upper, fore]) {
 				const o = v[1];
@@ -304,7 +307,7 @@ export const carried = (
 			held(
 				HANGS *
 					(1 - is.on) *
-					all *
+					read *
 					is.free[s]! *
 					hangs *
 					step((fore[2] + 0.1) / 0.5),
