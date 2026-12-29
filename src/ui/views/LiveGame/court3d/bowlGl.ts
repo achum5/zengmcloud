@@ -2624,9 +2624,9 @@ const KEPT_UNITS = [6, 7] as const;
 // would be all round it and in its way. (Sat in one of them, they are what
 // he would see.)
 export const nearShown = (cam: Camera, bowl: Bowl) =>
-	cam.seat !== undefined ||
-	cam.pos.y < bowl.anchors.y1 + 0.5 ||
-	cam.fwd.y > -0.25;
+	nearIn(cam, bowl.anchors.y1);
+export const nearIn = (cam: Camera, y1: number) =>
+	cam.seat !== undefined || cam.pos.y < y1 + 0.5 || cam.fwd.y > -0.25;
 
 // What of the bowl to draw, in runs (where from, how many): of its opaque
 // indices, of the fans in its seats, of the seats (each run of them with the

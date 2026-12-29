@@ -43,8 +43,10 @@ export type Quality = {
 	// next ones.
 	ahead: boolean;
 	// The building round the court, its crowd, the benches and everybody
-	// sitting or working there (see arenaNone.ts COURT_ALONE).
-	arena: boolean;
+	// sitting or working there: all of it, drawn as the game goes; or drawn once,
+	// as one picture round the court from then on (see gpu/still.ts); or none of it
+	// (see arenaNone.ts COURT_ALONE).
+	arena: "all" | "still" | "none";
 	// The detail a game may climb to as it proves it has the room: all of it,
 	// or no more than it begins on, or the barest there is (see detail.ts).
 	detail: "climbs" | "lean" | "bare";
@@ -56,7 +58,7 @@ const ULTRA_LOW: Quality = {
 	games3d: true,
 	pages3d: false,
 	ahead: false,
-	arena: false,
+	arena: "none",
 	detail: "bare",
 	fps: 30,
 };
@@ -65,7 +67,7 @@ const LEVELS: Record<QualityLevel, Quality> = {
 		games3d: true,
 		pages3d: true,
 		ahead: true,
-		arena: true,
+		arena: "all",
 		detail: "climbs",
 		fps: 60,
 	},
@@ -73,7 +75,7 @@ const LEVELS: Record<QualityLevel, Quality> = {
 		games3d: true,
 		pages3d: true,
 		ahead: false,
-		arena: true,
+		arena: "all",
 		detail: "lean",
 		fps: 60,
 	},
@@ -81,7 +83,7 @@ const LEVELS: Record<QualityLevel, Quality> = {
 		games3d: true,
 		pages3d: false,
 		ahead: false,
-		arena: false,
+		arena: "still",
 		detail: "lean",
 		fps: 60,
 	},

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2452,
+		date: "2026-12-29",
+		text: "3D games on Low have the arena and the fans now. They're drawn once as the game opens and kept as a soft picture around the court, so they cost your phone very little. Ultra Low is still just the court and the players.",
+	},
+	{
 		n: 2450,
 		date: "2026-12-29",
 		text: "Global Settings has a new 3D Quality setting, for the device you're on: High, Medium, Low, Ultra Low or Off. Low and Ultra Low show just the court and the players, and Off plays games on the 2D court. If your phone gets hot or 3D games crash on it, try Ultra Low. On Auto, older phones start on a lower one by themselves.",

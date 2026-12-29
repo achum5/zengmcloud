@@ -178,7 +178,7 @@ export const LeadInFront = ({
 	const homeColor: string = boxScore?.teams?.[0]?.colors?.[0] ?? "#2a3a52";
 	// (Nor on a device drawing no building round its court: see quality.ts.)
 	const film: CityFilmOf | undefined =
-		plain || !qualityHere().arena ? undefined : boxScore?.cityFilm;
+		plain || qualityHere().arena !== "all" ? undefined : boxScore?.cityFilm;
 
 	const boxRef = useRef<HTMLDivElement | null>(null);
 	const cityRef = useRef<HTMLCanvasElement | null>(null);

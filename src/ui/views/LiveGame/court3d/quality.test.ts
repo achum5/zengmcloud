@@ -82,6 +82,7 @@ describe("3D Quality", () => {
 
 	test("each level asks no more of a device than the one above it", () => {
 		const cost = { climbs: 2, lean: 1, bare: 0 };
+		const round = { all: 2, still: 1, none: 0 };
 		let before: number[] | undefined;
 		for (const level of QUALITY_LEVELS) {
 			setQuality(level);
@@ -90,7 +91,7 @@ describe("3D Quality", () => {
 				+q.games3d,
 				+q.pages3d,
 				+q.ahead,
-				+q.arena,
+				round[q.arena],
 				cost[q.detail],
 				q.fps,
 			];

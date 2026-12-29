@@ -3512,6 +3512,12 @@ export const loadBowlSeats = async (
 		homeLeft: homeBenchLeft(key ?? DEFAULT_ARENA),
 	};
 };
+// (Done with, not to be shown again on this device: see stillTaker.ts.)
+export const bowlLetGo = () => {
+	loadingKey = undefined;
+	loading = undefined;
+	loaded = undefined;
+};
 export const bowlLoaded = (key?: string): Bowl | undefined =>
 	loaded && loaded.key === key ? loaded : undefined;
 
