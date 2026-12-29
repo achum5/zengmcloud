@@ -321,6 +321,7 @@ const goesIn = (tl: CourtTimeline, b: Block, from: number, upTo: number) => {
 					const his = was.find((m) => m.t0 <= t && m.t1 > t)?.anim;
 					return his && !GOING.has(his) ? his : x < 6 ? "walk" : "run";
 				},
+				tl.cuts,
 			);
 			return was;
 		}
@@ -583,7 +584,7 @@ const goesAfter = (
 	const block = tr.acts.find(
 		(a) => a.anim === "block" && a.t0 < at && a.t1 > at,
 	)!;
-	layRuns(tr, t0, on.till, way, (v) => (v < 6 ? "walk" : "run"));
+	layRuns(tr, t0, on.till, way, (v) => (v < 6 ? "walk" : "run"), tl.cuts);
 	const a0 = up - BEFORE;
 	const a1 = down + AFTER;
 	tr.acts = tr.acts.flatMap((x) =>

@@ -331,6 +331,7 @@ const meets = (
 							}
 						: along(after.at, down, t),
 			(v) => (v < 6 ? "walk" : "run"),
+			tl.cuts,
 		);
 	} else {
 		const off = len(ball.x - M.x, ball.y - M.y);

@@ -18,6 +18,7 @@ import {
 	evalPlayer,
 	heldBall,
 	holdOf,
+	pictured,
 	type PlayerState,
 	poseOf,
 	pushOnto,
@@ -95,7 +96,7 @@ const hadIn = (
 		had = null;
 		const at = up.t0 - 0.5;
 		const body = bodyFor(pid);
-		const st = withBody(evalPlayer(tl, pid, at), body);
+		const st = pictured(withBody(evalPlayer(tl, pid, at), body));
 		const ball = ballDrawn(tl, at, bodyFor);
 		const hand = dribblesWith(st);
 		if (ball.ride && hand) {

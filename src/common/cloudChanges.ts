@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2470,
+		date: "2026-12-29",
+		text: "The shot chart has a new look. Each team now has its own half court, seen from up behind it, with the basket and the lane in the team's color and its logo on the floor. Made shots are green dots and misses are red crosses, and pointing at a shot (or tapping it) also draws its path to the rim. The score that stays at the top of a game's page as you scroll is easy to read again in the light theme.",
+	},
+	{
+		n: 2469,
+		date: "2026-12-29",
+		text: "Pausing a 3D game or clip now holds everything still: the fans and benches stop too, and the player with the ball no longer flickers back and forth. In scouting report film and other 3D clips, the score bug keeps the play's own clock and team fouls when a clip ends instead of flashing FINAL, and the ball no longer flies in from somewhere else as a clip starts.",
+	},
+	{
 		n: 2468,
 		date: "2026-12-29",
 		text: "3D players learned to pass and catch, taught by NBA film and a passing clinic. They draw the ball in, step into the pass and put their arms all the way through it, and their hands stay out there after it, palms turned over. On a catch their hands go out to meet the ball and bring it in, and they no longer jerk at it as it arrives or leaves.",

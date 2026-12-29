@@ -1,50 +1,139 @@
 // THE SHOT CHART: every shot where the 3D court had it let go from (see
-// shots.ts) - the visitors' at the left basket, the home team's at the
-// right, made ones filled in, misses rings; and each, pointed at, the play
-// it was.
+// shots.ts), each team's on a half court of its own, seen from up behind
+// half court (see shotView.ts) - a green dot for one made, a red cross for
+// one missed; and each, pointed at, its flight to the rim and the play it
+// was.
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import {
+	type CSSProperties,
+	type MouseEvent,
+	type ReactNode,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { helpers } from "../../../util/helpers.ts";
 import { intoView } from "./HighlightClip.tsx";
 import { periodLabel, type FeedEntry, type FeedRow } from "./playFeed.ts";
 import type { ShotSpot } from "./shots.ts";
 import { schoolSideSid } from "../../../../common/college.ts";
+import { courtMarksFor } from "../../../../common/courtMarks.ts";
+import { ShotCourt } from "./ShotCourt.tsx";
 import {
-	type CourtMarks,
-	cornerLength,
-	courtMarksFor,
-} from "../../../../common/courtMarks.ts";
+	FLOOR_SQUASH,
+	flightOf,
+	pathOf,
+	type Point,
+	shotFeet,
+	shotPoint,
+	VIEW,
+} from "./shotView.ts";
 
-const W = 94;
-const H = 50;
-// The rims (feet in from each baseline); the lane, the arc and where the
-// corner three meets it are the floor's own - pro or college (see
-// courtMarks.ts).
-const RIM = 5.25;
+// The marks' size, in the chart's own feet, and how near one the pointer
+// has to be.
+const DOT = 0.85;
+const CROSS = 0.62;
+const NEAR = 2.2;
 
-const End = ({ right, marks }: { right?: boolean; marks: CourtMarks }) => {
-	const f = (x: number) => (right ? W - x : x);
-	const sweep = right ? 0 : 1;
-	const ARC = marks.arc;
-	const CORNER = marks.corner;
-	const CORNER_X = cornerLength(marks, RIM);
-	const lane = marks.laneHalf;
+const crossAt = ([x, y]: Point) => {
+	const dy = CROSS * FLOOR_SQUASH;
 	return (
-		<g className="shot-lines">
-			<rect
-				x={right ? W - 19 : 0}
-				y={H / 2 - lane}
-				width={19}
-				height={lane * 2}
-			/>
-			<circle cx={f(19)} cy={H / 2} r={6} />
-			<path
-				d={`M${f(0)},${H / 2 - CORNER} L${f(CORNER_X)},${H / 2 - CORNER} A${ARC},${ARC} 0 0 ${sweep} ${f(CORNER_X)},${H / 2 + CORNER} L${f(0)},${H / 2 + CORNER}`}
-			/>
-			<line x1={f(4)} x2={f(4)} y1={H / 2 - 3} y2={H / 2 + 3} />
-			<circle cx={f(RIM)} cy={H / 2} r={0.75} />
-		</g>
+		pathOf([
+			[x - CROSS, y - dy],
+			[x + CROSS, y + dy],
+		]) +
+		pathOf([
+			[x - CROSS, y + dy],
+			[x + CROSS, y - dy],
+		])
+	);
+};
+
+const Made = ({ at: [x, y] }: { at: Point }) => (
+	<ellipse
+		className="shot-made"
+		cx={x}
+		cy={y}
+		rx={DOT}
+		ry={DOT * FLOOR_SQUASH}
+	/>
+);
+// (Its dark edge, and the cross on it.)
+const Missed = ({ d }: { d: string }) => (
+	<>
+		<path className="shot-missed-edge" d={d} />
+		<path className="shot-missed" d={d} />
+	</>
+);
+
+type Placed = { i: number; spot: ShotSpot; at: Point };
+
+// One team's half of it.
+const HalfCourt = ({
+	placed,
+	shown,
+	onPoint,
+	onPick,
+	children,
+}: {
+	placed: Placed[];
+	// The one pointed at or picked.
+	shown: Placed | undefined;
+	onPoint: (i: number | undefined) => void;
+	onPick: (i: number | undefined) => void;
+	// The floor.
+	children: ReactNode;
+}) => {
+	const crosses = useMemo(
+		() =>
+			placed
+				.filter((p) => !p.spot.made)
+				.map((p) => crossAt(p.at))
+				.join(""),
+		[placed],
+	);
+	const nearest = (event: MouseEvent<SVGSVGElement>): number | undefined => {
+		const box = event.currentTarget.getBoundingClientRect();
+		const x = VIEW.x + ((event.clientX - box.left) / box.width) * VIEW.w;
+		const y = VIEW.y + ((event.clientY - box.top) / box.height) * VIEW.h;
+		let best: number | undefined;
+		let least = NEAR;
+		for (const { i, at } of placed) {
+			const far = Math.hypot(at[0] - x, at[1] - y);
+			if (far < least) {
+				least = far;
+				best = i;
+			}
+		}
+		return best;
+	};
+	return (
+		<svg
+			viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`}
+			className="shot-court"
+			style={shown ? { cursor: "pointer" } : undefined}
+			onMouseMove={(event) => onPoint(nearest(event))}
+			onMouseLeave={() => onPoint(undefined)}
+			onClick={(event) => onPick(nearest(event))}
+		>
+			{children}
+			{placed.map((p) => (p.spot.made ? <Made key={p.i} at={p.at} /> : null))}
+			{crosses ? <Missed d={crosses} /> : null}
+			{shown ? (
+				<g className="shot-shown">
+					<path
+						className={shown.spot.made ? "shot-flight" : "shot-flight-missed"}
+						d={pathOf(flightOf(shown.spot))}
+					/>
+					{shown.spot.made ? (
+						<Made at={shown.at} />
+					) : (
+						<Missed d={crossAt(shown.at)} />
+					)}
+				</g>
+			) : null}
+		</svg>
 	);
 };
 
@@ -84,7 +173,7 @@ export const ShotChart = ({
 	// Pointed at, and clicked on (its play shown in the popup, and kept).
 	const [at, setAt] = useState<number | undefined>();
 	const [pinned, setPinned] = useState<number | undefined>();
-	const wrapRef = useRef<HTMLDivElement>(null);
+	const chartsRef = useRef<HTMLDivElement>(null);
 	const { byCursor, byKey } = useMemo(() => {
 		const byCursor = new Map<number, FeedEntry>();
 		const byKey = new Map<number, FeedEntry>();
@@ -127,109 +216,103 @@ export const ShotChart = ({
 		}
 		return { key, cursor: play.cursor } as FeedRow;
 	};
+	const placed = useMemo(() => {
+		const all = spots.map((spot, i) => ({ i, spot, at: shotPoint(spot) }));
+		return ([0, 1] as const).map((side) =>
+			all.filter((p) => p.spot.side === side),
+		);
+	}, [spots]);
 	if (spots.length === 0) {
 		return null;
 	}
 	// (The court's side 0 is the visitors - box score team 1.)
 	const teamOf = (side: 0 | 1) => (side === 0 ? teams[1] : teams[0]);
 	const colorOf = (side: 0 | 1) => (side === 0 ? colors[1] : colors[0]);
-	const line = (side: 0 | 1) => {
-		const mine = spots.filter((s) => s.side === side);
-		const made = mine.filter((s) => s.made).length;
-		return `${made}-${mine.length}`;
-	};
 	const shown = pinned ?? at;
 	const tip = shown !== undefined ? spots[shown] : undefined;
 	const tipPlay = tip ? playOf(tip) : undefined;
 	const tipRow = pinned !== undefined && tipPlay ? rowOf(tipPlay) : undefined;
 	return (
 		<div className="shot-chart">
-			<div className="position-relative" ref={wrapRef}>
-				<svg viewBox={`-1 -1 ${W + 2} ${H + 2}`} className="shot-court">
-					<rect x={0} y={0} width={W} height={H} className="shot-floor" />
-					<g className="shot-lines">
-						<line x1={W / 2} x2={W / 2} y1={0} y2={H} />
-						<circle cx={W / 2} cy={H / 2} r={6} />
-					</g>
-					<End marks={marks} />
-					<End right marks={marks} />
-					{spots.map((s, i) => (
-						<g
-							key={i}
-							className="shot-dot"
-							onMouseEnter={() => setAt(i)}
-							onMouseLeave={() => setAt((a) => (a === i ? undefined : a))}
-							onClick={() => setPinned((p) => (p === i ? undefined : i))}
-						>
-							<circle
-								cx={s.x}
-								cy={s.y}
-								r={0.95}
-								fill={s.made ? colorOf(s.side) : "var(--bs-body-bg)"}
-								stroke={colorOf(s.side)}
-								strokeWidth={shown === i ? 0.7 : 0.4}
-							/>
-							{/* (Easier to point at than the dot.) */}
-							<circle cx={s.x} cy={s.y} r={1.8} fill="transparent" />
-						</g>
-					))}
-				</svg>
-				{tip ? (
-					<ShotTip
-						spot={tip}
-						play={tipPlay}
-						width={wrapRef.current?.clientWidth ?? 0}
-						onClose={
-							pinned !== undefined ? () => setPinned(undefined) : undefined
-						}
-						clip={tipRow && clip ? clip(tipRow) : undefined}
-						team={teamOf(tip.side)}
-						teams={teams}
-						names={names}
-						numPeriods={numPeriods}
-					/>
-				) : null}
+			<div className="shot-courts" ref={chartsRef}>
+				{([0, 1] as const).map((side) => {
+					const team = teamOf(side);
+					const mine = placed[side]!;
+					const shownHere = mine.find((p) => p.i === shown);
+					return (
+						<div key={side}>
+							<div className="d-flex align-items-center gap-2">
+								<TeamLogoInline
+									imgURL={team.imgURL}
+									imgURLSmall={team.imgURLSmall}
+									includePlaceholderIfNoLogo
+									size={22}
+								/>
+								<span className="fw-bold">{team.abbrev}</span>
+								<span className="text-body-secondary">
+									{mine.filter((p) => p.spot.made).length}-{mine.length}
+								</span>
+							</div>
+							<div
+								className="position-relative"
+								style={{ "--shot-team": colorOf(side) } as CSSProperties}
+							>
+								<HalfCourt
+									placed={mine}
+									shown={shownHere}
+									onPoint={setAt}
+									onPick={(i) => setPinned((p) => (p === i ? undefined : i))}
+								>
+									<ShotCourt
+										color={colorOf(side)}
+										logo={team.imgURL ?? team.imgURLSmall}
+										marks={marks}
+									/>
+								</HalfCourt>
+								{tip && shownHere ? (
+									<ShotTip
+										spot={tip}
+										at={shownHere.at}
+										play={tipPlay}
+										width={
+											chartsRef.current?.firstElementChild?.clientWidth ?? 0
+										}
+										onClose={
+											pinned !== undefined
+												? () => setPinned(undefined)
+												: undefined
+										}
+										clip={tipRow && clip ? clip(tipRow) : undefined}
+										team={team}
+										teams={teams}
+										names={names}
+										numPeriods={numPeriods}
+									/>
+								) : null}
+							</div>
+						</div>
+					);
+				})}
 			</div>
 			<div className="shot-legend">
-				{([0, 1] as const).map((side) => (
-					<div key={side} className="d-flex align-items-center gap-2">
-						<TeamLogoInline
-							imgURL={teamOf(side).imgURL}
-							imgURLSmall={teamOf(side).imgURLSmall}
-							includePlaceholderIfNoLogo
-							size={22}
-						/>
-						<span className="fw-bold">{teamOf(side).abbrev}</span>
-						<span className="text-body-secondary">{line(side)}</span>
-						<svg width={14} height={14} viewBox="0 0 14 14">
-							<circle cx={7} cy={7} r={5} fill={colorOf(side)} />
-						</svg>
-						<span className="text-body-secondary small">Made</span>
-						<svg width={14} height={14} viewBox="0 0 14 14">
-							<circle
-								cx={7}
-								cy={7}
-								r={4.5}
-								fill="none"
-								stroke={colorOf(side)}
-								strokeWidth={2}
-							/>
-						</svg>
-						<span className="text-body-secondary small">Missed</span>
-					</div>
-				))}
+				<svg width={12} height={12} viewBox="-1 -1 2 2">
+					<circle className="shot-made" r={DOT} />
+				</svg>
+				Made
+				<svg width={12} height={12} viewBox="-1 -1 2 2" className="ms-2">
+					<Missed d={crossAt([0, 0])} />
+				</svg>
+				Missed
 			</div>
 		</div>
 	);
 };
 
-const W_ALL = W + 2;
-const H_ALL = H + 2;
-
 // THE PLAY A SHOT WAS, over its dot: who, made or missed and from how far,
 // when, and the score after it.
 const ShotTip = ({
 	spot,
+	at,
 	play,
 	team,
 	teams,
@@ -240,6 +323,8 @@ const ShotTip = ({
 	onClose,
 }: {
 	spot: ShotSpot;
+	// Where it is on the chart.
+	at: Point;
 	play: FeedEntry | undefined;
 	team: any;
 	teams: [any, any];
@@ -250,8 +335,6 @@ const ShotTip = ({
 	width: number;
 	onClose?: () => void;
 }) => {
-	const rim = spot.side === 0 ? RIM : W - RIM;
-	const feet = Math.round(Math.hypot(spot.x - rim, spot.y - H / 2));
 	const e: any = play?.event;
 	const by =
 		typeof e?.pidAst === "number"
@@ -268,8 +351,8 @@ const ShotTip = ({
 		: undefined;
 	// (Clear of the edges: off to one side near them, and under the dot up
 	// at the top.)
-	const left = ((spot.x + 1) / W_ALL) * 100;
-	const top = ((spot.y + 1) / H_ALL) * 100;
+	const left = ((at[0] - VIEW.x) / VIEW.w) * 100;
+	const top = ((at[1] - VIEW.y) / VIEW.h) * 100;
 	const dx = left < 20 ? "0%" : left > 80 ? "-100%" : "-50%";
 	const below = top < 50;
 	// With the play in it: as wide as it can be up to a size to watch, kept
@@ -313,7 +396,8 @@ const ShotTip = ({
 				{names?.get(spot.pid) ?? ""}
 			</div>
 			<div>
-				{spot.made ? "Made" : "Missed"} {spot.three ? "3PT" : "2PT"}, {feet} ft
+				{spot.made ? "Made" : "Missed"} {spot.three ? "3PT" : "2PT"},{" "}
+				{shotFeet(spot)} ft
 			</div>
 			{by ? <div className="text-body-secondary">{by}</div> : null}
 			{when ? <div className="text-body-secondary">{when}</div> : null}

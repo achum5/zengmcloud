@@ -27698,6 +27698,25 @@ export const poseOf = (st: PlayerState): Posed => {
 	}
 	return q;
 };
+// A PICTURE'S OWN HIM. What he is at a moment is worked out once and kept, for
+// all who ask after him then - where the ball in his hands is, for one. What a
+// picture puts on him (his hands with the ball where it is drawn, his eyes, his
+// arms off the men round him) goes on its own of him, never on the one kept: the
+// next picture of the same moment - paused, or a frame come early - had the ball
+// where the last one had moved his hands to, and moved them again: there and back
+// each frame, a foot and more. (His pose is his, if it was worked out.)
+export const pictured = (st: PlayerState): PlayerState => {
+	const own = { ...st };
+	const q = poses.get(st);
+	if (q) {
+		poses.set(own, q);
+	}
+	const move = movePoses.get(st);
+	if (move) {
+		movePoses.set(own, move);
+	}
+	return own;
+};
 // (Him with his arms on another man - see feel.ts: his pose as it was worked
 // out without, if it was.)
 export const holdOnto = (st: PlayerState, hold: HoldOn): void => {

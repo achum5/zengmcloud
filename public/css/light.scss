@@ -2478,24 +2478,107 @@ tr.table-warning:hover > td {
 	flex-shrink: 0;
 }
 
-// The shot chart (gamecast/ShotChart): the floor top down, in feet.
+// The shot chart (gamecast/ShotChart): each team's half court, side by side
+// or, on a phone, one over the other. (--shot-team: the team's color.)
+.shot-courts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+	gap: 1rem 1.5rem;
+}
 .shot-court {
 	display: block;
 	width: 100%;
 	height: auto;
 }
-.shot-floor {
+.shot-inside {
 	fill: var(--bs-tertiary-bg);
-	stroke: var(--bs-border-color);
-	stroke-width: 0.3;
+}
+.shot-paint {
+	fill: var(--shot-team);
+	fill-opacity: 0.5;
 }
 .shot-lines {
 	fill: none;
-	stroke: var(--bs-border-color);
-	stroke-width: 0.3;
+	stroke: color-mix(in srgb, var(--bs-body-color) 38%, var(--bs-body-bg));
+	stroke-width: 0.13;
+	stroke-linejoin: round;
 }
-.shot-dot {
-	cursor: pointer;
+.shot-made {
+	fill: #62cf9c;
+	stroke: #1f5a43;
+	stroke-width: 0.11;
+}
+.shot-missed,
+.shot-missed-edge {
+	fill: none;
+	stroke: #dd5f66;
+	stroke-width: 0.15;
+	stroke-linecap: round;
+}
+.shot-missed-edge {
+	stroke: #6b2a30;
+	stroke-width: 0.27;
+}
+// The one pointed at, and its flight.
+.shot-shown {
+	.shot-made {
+		stroke-width: 0.32;
+	}
+	.shot-missed {
+		stroke-width: 0.34;
+	}
+	.shot-missed-edge {
+		stroke-width: 0.62;
+	}
+}
+.shot-flight,
+.shot-flight-missed {
+	fill: none;
+	stroke: #2fa873;
+	stroke-width: 0.24;
+	stroke-linecap: round;
+}
+.shot-flight-missed {
+	stroke: #d9656b;
+	stroke-dasharray: 0.7 0.6;
+}
+// The basket, in the team's color.
+.shot-basket-side {
+	fill: color-mix(in srgb, var(--shot-team) 45%, #0b0b14);
+}
+.shot-basket-top {
+	fill: color-mix(in srgb, var(--shot-team) 60%, #0b0b14);
+}
+.shot-basket-pad {
+	fill: color-mix(in srgb, var(--shot-team) 85%, #0b0b14);
+}
+.shot-basket-arm {
+	fill: color-mix(in srgb, var(--shot-team) 55%, #fff);
+}
+.shot-glass {
+	fill: rgba(255, 255, 255, 0.28);
+	stroke: #b9bcc2;
+	stroke-width: 0.3;
+	stroke-linejoin: round;
+}
+.shot-glass-square {
+	fill: none;
+	stroke: #d5d7db;
+	stroke-width: 0.2;
+}
+.shot-rim-plate {
+	fill: #d9622a;
+}
+.shot-rim {
+	fill: none;
+	stroke: #ee7434;
+	stroke-width: 0.26;
+	stroke-linecap: round;
+}
+.shot-net {
+	fill: none;
+	stroke: #e9eaee;
+	stroke-width: 0.07;
 }
 // The play a shot was, over its dot - and, clicked, the play itself in it.
 .shot-tip.shot-tip-clip {
@@ -2531,10 +2614,11 @@ tr.table-warning:hover > td {
 }
 .shot-legend {
 	display: flex;
-	flex-wrap: wrap;
-	justify-content: space-between;
-	gap: 0.5rem 1rem;
-	margin-top: 0.5rem;
+	align-items: center;
+	gap: 0.3rem;
+	margin-top: 0.25rem;
+	font-size: 0.875rem;
+	color: var(--bs-secondary-color);
 }
 
 // Win probability and game flow (gamecast/FlowCharts).
@@ -7294,11 +7378,11 @@ body:has(.league-ticker) .recap-dock-wrap {
 	font-weight: 800;
 	min-width: 0;
 }
-.rsb-0 {
+.rsb-half.rsb-0 {
 	background: var(--tb0-bg);
 	color: var(--tb0-fg);
 }
-.rsb-1 {
+.rsb-half.rsb-1 {
 	justify-content: flex-end;
 	background: var(--tb1-bg);
 	color: var(--tb1-fg);
@@ -7489,7 +7573,6 @@ body:has(.league-ticker) .recap-dock-wrap {
 
 // (The pinned score's sides, each to its team.)
 a.rsb-half {
-	color: inherit;
 	@include hover-out-inside;
 }
 
