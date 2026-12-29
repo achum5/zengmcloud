@@ -147,6 +147,9 @@ export type StepIn = {
 	// starts, under way or not (landing from a jump), rather than in stride.
 	feet?: [Pt, Pt];
 	set?: boolean;
+	// (And coming down on both, how far off under him each is, right, left: out ahead
+	// of the way he is drifting.)
+	lands?: readonly [Pt, Pt];
 	// Where what he is doing has his feet, stood (his right, his left), if it
 	// has a stance of its own: a screen wide, his triple threat with one foot
 	// back, a jab step out at his man and back. Stood, he steps to them - up
@@ -2225,12 +2228,13 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				x.feet?.[foot] ??
 				ownAt(from)?.[foot] ??
 				spotFor(foot, from, from, "stand");
+			const off = x.feet ? undefined : x.lands?.[foot];
 			put({
 				foot,
 				t0: from,
 				t1: Infinity,
-				x: at.x,
-				y: at.y,
+				x: at.x + (off?.x ?? 0),
+				y: at.y + (off?.y ?? 0),
 				yaw: toeAt(from, "stand", foot),
 			});
 		}
