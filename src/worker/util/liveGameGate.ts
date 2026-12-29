@@ -51,9 +51,9 @@ type GameTeam = Game["teams"][number];
 
 export type LiveGate = {
 	hidden: ReadonlySet<number>;
-	// The playoff day a hidden game is on. What the app works out at tip-off of
-	// a day's last game - the next day's games - is on a later day, so nothing
-	// past this one is shown yet.
+	// The playoff day a hidden game is on, while it's the last one played. What
+	// the app works out at tip-off of a day's last game - the next day's games -
+	// is on a later day, so nothing past this one is shown yet.
 	dayCutoff: number | undefined;
 	// This season's rows of the hidden games played here.
 	games: ReadonlyMap<number, Game>;
@@ -97,8 +97,19 @@ export const phaseAtTipOff = (
 	return shown;
 };
 
+// Whether a hidden game is on the last day the league has played: only then is
+// what its tip-off worked out - the next day, the next phase - still to come.
+// Once a later day has been played, the league is on that one, and a game this
+// screen is still in (or never got to the end of) hides itself and nothing
+// else (Alex 2026-12-29: one from Wednesday had the Daily Schedule open on
+// opening night on the Saturday).
+const onLastDay = (
+	row: Pick<Game, "day">,
+	maxPlayedDay: () => number | undefined,
+) => row.day !== undefined && row.day >= (maxPlayedDay() ?? -Infinity);
+
 // The rule above, given the games' rows (where this device has them) and the
-// latest day of the season played. Pure, for the tests.
+// latest (pro) day of the season played. Pure, for the tests.
 export const decideLiveGate = ({
 	watching,
 	room,
@@ -129,9 +140,8 @@ export const decideLiveGate = ({
 	let dayCutoff: number | undefined;
 	for (const gid of hidden) {
 		const row = rows.get(gid);
-		if (row?.playoffs && row.day !== undefined && !isCollegeGid(gid)) {
-			dayCutoff =
-				dayCutoff === undefined ? row.day : Math.min(dayCutoff, row.day);
+		if (row?.playoffs && !isCollegeGid(gid) && onLastDay(row, maxPlayedDay)) {
+			dayCutoff = row.day;
 		}
 	}
 	return { hidden, dayCutoff };
@@ -199,21 +209,12 @@ const readLiveGate = async (
 		}
 	}
 
-	// (The whole season's games only when a regular season game could be
-	// played past.)
+	// (The pros' days only: a college game's is on the college calendar.)
 	let maxDay: number | undefined;
 	let maxDayLoaded = false;
-	const needsMaxDay = [...room].some((gid) => {
-		const row = rows.get(gid);
-		return (
-			!watching.has(gid) &&
-			row &&
-			!row.playoffs &&
-			row.day !== undefined &&
-			!isCollegeGid(gid)
-		);
-	});
-	const seasonGames = needsMaxDay ? await idb.cache.games.getAll() : [];
+	const seasonGames = [...rows.keys()].some((gid) => !isCollegeGid(gid))
+		? await idb.cache.games.getAll()
+		: [];
 	const maxPlayedDay = () => {
 		if (!maxDayLoaded) {
 			maxDayLoaded = true;
@@ -221,7 +222,8 @@ const readLiveGate = async (
 				if (
 					game.season === season &&
 					game.day !== undefined &&
-					(maxDay === undefined || game.day > maxDay)
+					(maxDay === undefined || game.day > maxDay) &&
+					!isCollegeGid(game.gid)
 				) {
 					maxDay = game.day;
 				}
@@ -241,16 +243,19 @@ const readLiveGate = async (
 			rows.delete(gid);
 		}
 	}
+	const holding = [...rows].filter(
+		([gid, row]) => isCollegeGid(gid) || onLastDay(row, maxPlayedDay),
+	);
 	const phase = phaseAtTipOff(
 		g.get("phase"),
-		rows.values(),
+		holding.map(([, row]) => row),
 		g.get("tradeDeadline") < 1,
 	);
 	// (The regular season's last game, whose tip-off drew up the playoffs: the
 	// first night of them is a day the screen hasn't got to yet either.)
 	let cutoff = dayCutoff;
 	if (phase !== undefined && phase < PHASE.PLAYOFFS) {
-		for (const [gid, row] of rows) {
+		for (const [gid, row] of holding) {
 			if (!row.playoffs && row.day !== undefined && !isCollegeGid(gid)) {
 				cutoff = cutoff === undefined ? row.day : Math.min(cutoff, row.day);
 			}
