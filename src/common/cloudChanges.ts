@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2447,
+		n: 2448,
 		date: "2026-12-28",
 		text: "In a shared league, a game somebody starts to sim and then leaves (phone closed, app put away) is free for everybody about a minute later, not up to 10 minutes. Auto play no longer stops for good when the computer running it loses its connection for a moment. And the first sim after opening the league no longer waits on old games nobody ever played.",
+	},
+	{
+		n: 2447,
+		date: "2026-12-28",
+		text: "In 3D games you can now tell a player who creates his own shot from a spot-up shooter by watching. Good ball handlers keep the ball, work and get by their man more often, while slower shooters mostly catch it and let it go.",
 	},
 	{
 		n: 2446,
