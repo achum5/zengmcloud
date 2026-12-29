@@ -161,6 +161,13 @@ describe("3D Quality", () => {
 		}
 	});
 
+	test("3D by itself on an ordinary page at High only", () => {
+		for (const level of QUALITY_LEVELS) {
+			setQuality(level);
+			assert.strictEqual(qualityHere().pages3d, level === "high");
+		}
+	});
+
 	test("one game at a time, where none is built ahead", () => {
 		device({ finger: false });
 		tellHere({ coarse: false });

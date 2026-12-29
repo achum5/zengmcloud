@@ -1,6 +1,5 @@
 import { pen2d, svgForCourt } from "./canvases.ts";
 import { CARRIERS, carried, carryTest, type Carrier } from "./carry.ts";
-import { aheadRoom } from "./far/room.ts";
 import {
 	noScreenThread,
 	openScreen,
@@ -37,7 +36,7 @@ import { glForced } from "./sculptGl.ts";
 // nothing the page does (its own drawing, a part of a game read back) holds
 // any of them up.
 //
-// Any other court: on a phone (see far/room.ts), its frames
+// Any other court: on a phone, always where it can, its frames
 // worked out there AHEAD OF THE SCREEN, the card on another thread again, with
 // nothing to do but show them (see far/farCard.ts, far/screenHost.ts).
 //
@@ -115,7 +114,7 @@ export const courtThreadAsked = (): boolean => {
 		set === "on" ||
 		set === "own" ||
 		set === "force" ||
-		(set !== "off" && coarseHere() && aheadRoom.now())
+		(set !== "off" && coarseHere())
 	);
 };
 // (Its card there with it: several games up at once - or on this device's
@@ -144,9 +143,7 @@ export const courtThreadHere = (beside = false): Promise<boolean> => {
 		// severalGames.ts.)
 		(!set && !(beside ? besideThreads() : courtThreadAsked()))
 	) {
-		logLine(
-			`the court draws on the page${coarseHere() && !set && !beside ? ": the page went with it on a thread of its own" : ""}`,
-		);
+		logLine("the court draws on the page");
 		return Promise.resolve(false);
 	}
 	probed ??= new Promise<boolean>((resolve) => {

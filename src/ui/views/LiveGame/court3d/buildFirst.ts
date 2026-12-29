@@ -5,7 +5,6 @@ import {
 	onDetailChange,
 } from "./detail.ts";
 import { pageLost } from "./quality.ts";
-import { aheadRoom } from "./far/room.ts";
 import { besideRoom } from "./builderRoom.ts";
 import { workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
@@ -48,16 +47,15 @@ import { twoGames } from "./severalGames.ts";
 //
 // GONE WITH ONE PICTURE ALONE: as bare as it gets while this page is open
 // (detail.ts BARE_STEP) - and its frames still worked out on a thread of their
-// own. They went to the page's for a day once, and it was the worse of the
-// two: a thread put down gives back all its game made, and what a game makes on
-// the page stays there - its compiled code, its canvases. After one Key Plays
-// game left, a college league open, WebKit's own memory was some 760 MB so,
-// 500 to 580 with the thread. So the phone was over Safari's line from its second game on, the
-// whole page stopped three or four times a second for its memory cleared
-// through, and nothing worked out ahead to show meanwhile: 21-30 frames a
-// second (Alex's iPhone, log 6ZEEYZKP, 2026-12-29). Only a page gone again as
-// bare as that has them on the page's, for a day: the thread is all that is
-// left to put it down to (far/room.ts).
+// own, however often it goes. They went to the page's for a day once, and it was
+// the worse of the two: a thread put down gives back all its game made, and what
+// a game makes on the page stays there - its compiled code, its canvases. After
+// one Key Plays game left, a college league open, WebKit's own memory was some
+// 760 MB so, 500 to 580 with the thread. So the phone was over Safari's line from
+// its second game on, the whole page stopped three or four times a second for its
+// memory cleared through, and nothing worked out ahead to show meanwhile: 21-30
+// frames a second (Alex's iPhone, log 6ZEEYZKP, 2026-12-29). What a page gone
+// twice can still leave out is in quality.ts (AUTO).
 //
 // (GONE WITH NO PICTURE UP, a game still being built for one: builderRoom.ts.)
 const UP_KEY = "court3dUp";
@@ -69,6 +67,8 @@ const RAN_OUT_KEY = "court3dBuildFirst";
 // room beside a builder was of a page holding every game before: found out
 // again.)
 const ON_PAGE_KEY = "court3dNoRoomAhead";
+// (The same, kept later that day after a page gone twice: read no more.)
+const ON_PAGE_AGAIN_KEY = "court3dNoRoomThread";
 type UpNote = {
 	what: string;
 	step?: number;
@@ -103,6 +103,7 @@ const lookForGone = () => {
 	looked = true;
 	try {
 		localStorage.removeItem(RAN_OUT_KEY);
+		localStorage.removeItem(ON_PAGE_AGAIN_KEY);
 		if (localStorage.getItem(ON_PAGE_KEY) !== null) {
 			localStorage.removeItem(ON_PAGE_KEY);
 			besideRoom.again();
@@ -119,12 +120,9 @@ const lookForGone = () => {
 			} else {
 				pageLost();
 				detailBare(true);
-				if (note.ahead && note.bare) {
-					aheadRoom.none();
-				}
 			}
 			logLine(
-				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built whole first for a day" : `${note.bare ? ", as bare as it gets" : ""}${note.ahead ? ", its frames worked out ahead" : ""}: ${note.ahead && note.bare ? "on the page for a day" : "as bare as it gets"}`})`,
+				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built whole first for a day" : `${note.bare ? ", as bare as it gets" : ""}${note.ahead ? ", its frames worked out ahead" : ""}: ${note.bare ? "still so" : "as bare as it gets"}`})`,
 			);
 		}
 	} catch {

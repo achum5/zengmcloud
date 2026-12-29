@@ -37,7 +37,9 @@ export type Quality = {
 	games3d: boolean;
 	// 3D that comes on by itself on an ordinary page: the team's day, a
 	// headline's play or scene, draft night's room. (What is asked for, a
-	// highlight tapped, plays at every level.)
+	// highlight tapped, plays at every level.) A scene is drawn on the page
+	// itself, and what it made there stays after it: its code, its canvases -
+	// less room for the game opened next (Ben's iPhone, log EQ9TV6PP).
 	pages3d: boolean;
 	// Games built before anybody opens them, and the heads of the men in the
 	// next ones.
@@ -73,7 +75,7 @@ const LEVELS: Record<QualityLevel, Quality> = {
 	},
 	medium: {
 		games3d: true,
-		pages3d: true,
+		pages3d: false,
 		ahead: false,
 		arena: "all",
 		detail: "lean",

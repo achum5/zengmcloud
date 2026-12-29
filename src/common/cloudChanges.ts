@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2453,
+		date: "2026-12-29",
+		text: "With 3D Quality on Medium, 3D scenes no longer start by themselves on other pages, like the one at the top of your roster. They used up memory a phone needs for the next 3D game. And a phone that had 3D games crash twice no longer gets switched for a day to a way of drawing them that takes even more memory.",
+	},
+	{
 		n: 2452,
 		date: "2026-12-29",
 		text: "3D games on Low have the arena and the fans now. They're drawn once as the game opens and kept as a soft picture around the court, so they cost your phone very little. Ultra Low is still just the court and the players.",
