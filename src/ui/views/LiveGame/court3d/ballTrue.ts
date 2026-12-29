@@ -1391,11 +1391,15 @@ const ownAt = (
 	if (!st.holding && st.dribble === undefined) {
 		outOfHim(withBody(st, bodyFor(s.pid)), bodyFor(s.pid), p);
 	}
+	// (He catches it and throws it himself, arms and all, as those real men do: see
+	// mover/men.ts passesHimself.)
+	const himself = st.moved?.holds ?? 0;
 	if (k === 0) {
-		s.took = st.goes?.pass?.w ?? 0;
+		s.took = Math.max(st.goes?.pass?.w ?? 0, himself);
 	}
 	if (k === Math.round((s.t1 - s.t0) / s.step)) {
 		s.sent = Math.max(
+			himself,
 			st.goes?.pass?.w ?? 0,
 			st.goes?.shot?.w ?? 0,
 			isJumperAnim(st.anim) ? 1 : 0,

@@ -687,6 +687,40 @@ export const oneOf = (
 	}
 	return undefined;
 };
+// A PASS GONE, his hands go on through it: which of them (none: both) and how much
+// they still are (0 to 1). There as quick as a wrist turns over, held as long as real
+// men's arms stay out after one, then let go.
+const SENT_BY = 110;
+const SENT_TILL = 380;
+const SENT_OFF = 260;
+export const sentOf = (
+	game: Game,
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): { hand?: "L" | "R"; w: number } | undefined => {
+	const tr = tl.tracks.get(pid);
+	const all = tr && playsIn(game, tl)?.get(pid);
+	if (!all) {
+		return undefined;
+	}
+	for (const p of all) {
+		const since = t - p.t;
+		if (p.kind === "throw" && since > 0 && since < SENT_TILL + SENT_OFF) {
+			const is = playAs(game, tl, tr, p);
+			const u = Math.min(
+				1,
+				since / SENT_BY,
+				(SENT_TILL - since) / SENT_OFF + 1,
+			);
+			return {
+				...(oneHanded(is) ? { hand: is.left ? "L" : "R" } : {}),
+				w: u * u * (3 - 2 * u),
+			};
+		}
+	}
+	return undefined;
+};
 const busyIn = (
 	game: Game,
 	tl: CourtTimeline,

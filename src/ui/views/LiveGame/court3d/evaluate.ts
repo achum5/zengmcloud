@@ -425,6 +425,7 @@ import {
 	oneOf,
 	passesHimself,
 	selfAt,
+	sentOf,
 	shareOf,
 } from "./mover/men.ts";
 import {
@@ -14295,8 +14296,18 @@ const himselfOn = (
 			...movedSelf(me.j, me.w),
 			...(hands && his * me.w < 1 ? { hands } : {}),
 			...(his > 0 ? holdsSo(tl, st.pid, t, his * me.w) : {}),
+			...sentSo(tl, st.pid, t, me.w),
 		}
 	);
+};
+const sentSo = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+	w: number,
+): Pick<Moved, "sent"> => {
+	const sent = sentOf(GAME, tl, pid, t);
+	return sent ? { sent: { ...sent, w: sent.w * w } } : {};
 };
 const holdsSo = (
 	tl: CourtTimeline,
@@ -14480,6 +14491,7 @@ const byHimself = (
 	if (st.holding || round !== undefined) {
 		Object.assign(st.moved!, holdsSo(tl, pid, t, 1));
 	}
+	Object.assign(st.moved!, sentSo(tl, pid, t, 1));
 	const held = shotHeld(tl, tr, t);
 	if (held) {
 		st.follows = held;

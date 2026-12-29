@@ -5,7 +5,7 @@ import { readNet, sumsSoon } from "./net.ts";
 // THE NETWORK MEN MOVE BY (public/img/moves/mover.bin - see net.ts), fetched
 // once, where the picture is made. Not in yet, or not to be had: the game's own
 // men.
-const MOVER_URL = "/img/moves/mover.bin?v=7";
+const MOVER_URL = "/img/moves/mover.bin?v=8";
 let loading: Promise<void> | undefined;
 // (`url`: another sport's.)
 export const loadMover = (url = MOVER_URL): Promise<void> => {
