@@ -420,6 +420,7 @@ import {
 import { libraryNow } from "./moves/load.ts";
 import {
 	type Game,
+	handsUp,
 	moverAhead,
 	oneOf,
 	passesHimself,
@@ -23386,6 +23387,7 @@ const tuckNow = (
 		st.holding ||
 		st.grip !== undefined ||
 		st.z > TUCK_AIR ||
+		handsUp(tr, t) > 0 ||
 		(!TUCKS.has(st.anim) && !dribbling)
 	) {
 		return NO_TUCK;
@@ -26724,7 +26726,7 @@ const feelNow = (
 		) {
 			continue;
 		}
-		const free = go * ballFree(me.tr, h);
+		const free = go * ballFree(me.tr, h) * (1 - handsUp(me.tr, h));
 		if (free <= 0) {
 			continue;
 		}

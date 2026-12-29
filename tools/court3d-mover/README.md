@@ -26,11 +26,13 @@ What is in here is what the game is built from:
 - `export.py`: a taught network (`.pt`) as `mover.bin`, ungzipped: a four-byte
   length, the head as JSON (its size, what its numbers are measured in, how long
   each part is), then the parts, a byte a number times the part's `one`, or four
-  bytes where that is 0. The head's `guards`, `reaches`, `handles` and `passes` say it
-  has learned the man on the ball, the hand up at a shot, the man with the ball, and
-  catching, holding and throwing it
-  (`export.py NET.pt OUT.bin guards reaches handles passes asMen`): without them the game keeps
-  its own men there. `asMen` says that its lessons were men as they are, not as the reader
+  bytes where that is 0. The head's `guards`, `reaches`, `handles`, `passes` and `leaps` say
+  it has learned the man on the ball, the hand up at a shot, the man with the ball,
+  catching, holding and throwing it, and leaving the floor
+  (`export.py NET.pt OUT.bin guards reaches handles passes asMen leaps`): without them the
+  game keeps its own men there. `leaps`: he is told each leap (`Says.leaps`) in numbers
+  91-93 of what he is told, a field's hands' - how high gravity has him now, how high at
+  the top, how long till then. `asMen` says that its lessons were men as they are, not as the reader
   of film has them (see below): the game shows them as they come (`carriage.ts`). Gzip
   it, and raise the `v` in `load.ts`.
 

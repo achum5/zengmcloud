@@ -29,6 +29,17 @@ const REACH_OFF = 1.5;
 // (With the ball in both hands, what is next is all he is told of it from so many
 // frames before it.)
 const SOON = 10;
+// A LEAP: how high he is by gravity at each frame, how high at the top of it and how
+// long till then (s) - told him from so long before he leaves the floor till so long
+// after he is back on it, ms: he gets down into it, off it, and gives as he lands.
+// (Told where a man on a field is told who blocks him: nobody blocks him here.)
+const FALL = 32.2;
+const LEAP_SOON = 950;
+const LEAP_AFTER = 350;
+const LEAP_TIME = [-0.9, 1.3] as const;
+// (How long he is up, half of it, ms.)
+export const halfUp = (high: number): number =>
+	Math.sqrt((2 * high) / FALL) * 1000;
 // (Another man he has hold of, off him, feet.)
 const HOLD_OFF = 3;
 
@@ -46,6 +57,9 @@ export type Reach = {
 	// The ball goes out of them there, and this way: they go on after it a little.
 	way?: readonly [number, number];
 };
+// Up off both his feet and down again: at the top of it when, and how high he is
+// then, feet of a typical man's body. In between it is gravity alone.
+export type Leap = { t: number; high: number };
 // HOLD OF EACH OTHER, AND DOWN (a field's: see field3d/nflFalls.ts). Whether he
 // has hold of a man (1), is held by one (-1) or neither, and where that one is
 // then; how far down he is, on his feet (0) to on the ground (1); on his front (1)
@@ -87,6 +101,8 @@ export type Says = {
 	// them. Told, at every frame, what is next of them, or the last there was; where
 	// he has the ball (holds) only on his dribble, or with none of them soon.
 	plays?: (t0: number, t1: number) => readonly Reach[];
+	// OFF THE FLOOR: every leap of his from `t0` on, before `t1`, in order.
+	leaps?: (t0: number, t1: number) => readonly Leap[];
 	// Whether he has it in both hands then, and may not walk with it: going no quicker
 	// than STOOD he turns on the one foot.
 	stands?: (t: number) => boolean;
@@ -473,6 +489,28 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			}
 		}
 	}
+	for (const { t: top, high } of says.leaps?.(
+		ms(0) - LEAP_AFTER - halfUp(LEAP_MOST),
+		ms(n) + LEAP_SOON + halfUp(LEAP_MOST),
+	) ?? []) {
+		const half = halfUp(high);
+		for (let t = 0; t < n; t++) {
+			const c = t * NC + 1 + NX + 20;
+			const till = top - ms(t);
+			// (Two of them close together: the one he is nearer the top of.)
+			if (
+				till > half + LEAP_SOON ||
+				till < -half - LEAP_AFTER ||
+				(C[c + 1]! > 0 && Math.abs(C[c + 2]! * 1000) < Math.abs(till))
+			) {
+				continue;
+			}
+			const s = till / 1000;
+			C[c] = Math.max(0, high - (FALL / 2) * s * s);
+			C[c + 1] = high;
+			C[c + 2] = Math.max(LEAP_TIME[0], Math.min(LEAP_TIME[1], s));
+		}
+	}
 	for (const t of at) {
 		const c = t * NC + 1 + NX;
 		C[c + 6] = 1;
@@ -549,13 +587,21 @@ const STOOD = 2.5;
 // UP TO IT. A ball higher than he gets to by himself he jumps that much higher for: all
 // of him as he is, off the floor and down again on gravity alone, his hand at it at the
 // top. (Nobody more than so, feet. Begun as a window is, no quicker into it than over so
-// many frames.)
-const FALL = 32.2;
+// many frames.) In a leap of his own (Says.leaps) that much higher a leap: up and down as
+// he is, his hand at it when he is to be.
 const LEAP_LEAST = 0.08;
 const LEAP_MOST = 2.2;
 const LEAP_IN = 3;
+// (His hand is at it well inside the time he is up.)
+const LEAP_IT = 0.8;
 const WRISTS = [4, 5] as const;
-const leapt = (reach: Reach, w: number, n: number, last: number): void => {
+const leapt = (
+	reach: Reach,
+	w: number,
+	n: number,
+	last: number,
+	own?: { top: number; half: number },
+): void => {
 	const i = Math.max(0, Math.min(n - 2, Math.floor(w)));
 	const high = (p: number) => {
 		const z = X[i * N3 + p * 3 + 2]!;
@@ -563,17 +609,19 @@ const leapt = (reach: Reach, w: number, n: number, last: number): void => {
 	};
 	const [l, r] = WRISTS;
 	const is = reach.both ? (high(l) + high(r)) / 2 : high(reach.left ? l : r);
-	const more = Math.min(LEAP_MOST, reach.gets! - is);
+	const top = own?.top ?? w;
+	const by = own ? 1 - ((w - own.top) / own.half) ** 2 : 1;
+	const more = Math.min(LEAP_MOST, (reach.gets! - is) / by);
 	if (more < LEAP_LEAST) {
 		return;
 	}
-	const half = Math.sqrt((2 * more) / FALL) * HZ;
+	const half = own?.half ?? Math.sqrt((2 * more) / FALL) * HZ;
 	for (
-		let t = Math.max(PAST, Math.ceil(w - half));
-		t < last && t < w + half;
+		let t = Math.max(PAST, Math.ceil(top - half));
+		t < last && t < top + half;
 		t++
 	) {
-		const u = (t - w) / half;
+		const u = (t - top) / half;
 		const up = more * (1 - u * u) * Math.min(1, (t - PAST + 1) / LEAP_IN);
 		for (let p = 0; p < POINTS; p++) {
 			X[t * N3 + p * 3 + 2] = X[t * N3 + p * 3 + 2]! + up;
@@ -810,9 +858,23 @@ const finish = (net: Net): void => {
 		);
 	}
 	if (net.passes) {
+		const most = halfUp(LEAP_MOST);
+		const leaps = says.leaps?.(ms(PAST) - most, ms(last) + most) ?? [];
 		for (const reach of says.plays?.(ms(PAST), ms(last)) ?? []) {
 			if (reach.gets !== undefined) {
-				leapt(reach, (reach.t - ms(0)) / FRAME_MS, n, last);
+				const own = leaps.find(
+					(l) => Math.abs(l.t - reach.t) < halfUp(l.high) * LEAP_IT,
+				);
+				leapt(
+					reach,
+					(reach.t - ms(0)) / FRAME_MS,
+					n,
+					last,
+					own && {
+						top: (own.t - ms(0)) / FRAME_MS,
+						half: halfUp(own.high) / FRAME_MS,
+					},
+				);
 			}
 		}
 	}

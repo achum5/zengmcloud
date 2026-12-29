@@ -23,6 +23,12 @@ const AT_NOTHING = new Set<AnimName>([
 // rest.)
 const LOW = 0.15;
 const SHARE = 0.46;
+export const realHigh = (act: Act): number => {
+	const staged = act.jump![2];
+	return staged > LOW && AT_NOTHING.has(act.anim)
+		? LOW + SHARE * (staged - LOW)
+		: staged;
+};
 export const realLeap = (act: Act): Act => {
 	if (!act.jump || act.reach || act.tap || !AT_NOTHING.has(act.anim)) {
 		return act;
@@ -32,7 +38,7 @@ export const realLeap = (act: Act): Act => {
 	if (!(staged > LOW && u1 > u0 && D > 0)) {
 		return act;
 	}
-	const peak = LOW + SHARE * (staged - LOW);
+	const peak = realHigh(act);
 	// (At the top of it when he was.)
 	const top = (u0 + u1) / 2;
 	const half = Math.min(
