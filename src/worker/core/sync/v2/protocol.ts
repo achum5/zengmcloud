@@ -149,3 +149,7 @@ export const APPLIED_VERSION_KEY = "syncV2AppliedVersion";
 // In the league database for the same reason as the marker: a reload partway
 // through the walk goes on with it.
 export const REPLAY_THROUGH_KEY = "syncV2ReplayThrough";
+
+// How far the room's versions were gone through for games still on this device's
+// schedule that nobody has played (missedGames.ts), by gid.
+export const LOOKED_KEY = "syncV2MissedLooked";

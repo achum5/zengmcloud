@@ -3909,6 +3909,7 @@ const doConnectSharedLeague = async ({
 				value: trimmed,
 			});
 			transaction.objectStore("gameAttributes").delete("syncV2ReplayThrough");
+			transaction.objectStore("gameAttributes").delete("syncV2MissedLooked");
 			await transaction.done;
 			// (Nor was anything waiting to go up made in this copy of it.)
 			await outbox.clear(trimmed);

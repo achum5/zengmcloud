@@ -54,6 +54,10 @@ test("a call that was turned away never looks done to its page", () => {
 		accepted: false,
 		message: "No.",
 	});
+	assert.deepEqual(answer("main", "getAutoSimSafety"), {
+		safe: false,
+		reason: "No.",
+	});
 	assert.instanceOf(answer("main", "updateTeamGear"), NotDone);
 	assert.instanceOf(answer("actions", "simGame"), NotDone);
 	assert.strictEqual(said.length, 0);

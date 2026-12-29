@@ -3544,8 +3544,15 @@ export const playLearned = (
 					near = far;
 				}
 			}
-			reads = readsOf(r, u !== r.shooter, rel, his, help, wits, () =>
-				readRng.next(),
+			reads = readsOf(
+				r,
+				u !== r.shooter,
+				rel,
+				his,
+				help,
+				wits,
+				() => readRng.next(),
+				r.shooter,
 			);
 		}
 		const own = ownLate(
@@ -4046,7 +4053,14 @@ export const playLearned = (
 		const first = holder === shooter;
 		if (
 			first &&
-			ownRng.next() < ownKeep(alone, trip, keepMore(startPatience, PT[2]))
+			ownRng.next() <
+				ownKeep(
+					alone,
+					trip,
+					keepMore(startPatience, alone ? "alone" : "miss", PT[2]),
+					kind === 3,
+					kind === 3 && cornerThree(spot[0], spot[1], RIM_X, RIM_Y),
+				)
 		) {
 			ownL = Infinity;
 		} else {

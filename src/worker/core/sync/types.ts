@@ -1,4 +1,5 @@
 import type { ClaimBeatTarget } from "../../../common/stepBeat.ts";
+import type { RunBeatTarget } from "../../../common/runBeat.ts";
 import type { AdvanceClaimDoc } from "./advanceClaimPolicy.ts";
 import type { SimDayAnswer, SimDayRequest } from "./simDayClaimPolicy.ts";
 import type { Changeset } from "./changeset.ts";
@@ -748,6 +749,9 @@ export interface SyncTransport {
 	// aggregates. Throws if the room didn't answer, as distinct from no.
 	// Optional so the in-memory test transport can skip them.
 	claimSimDay?(ask: SimDayRequest): Promise<SimDayAnswer>;
+	// What the page needs to say this run is still here while it holds games of
+	// the day (runBeat.ts), good for at least `lastsMs` more.
+	runBeatTarget?(lastsMs?: number): Promise<RunBeatTarget | undefined>;
 	// These games are simmed and their result is in the room: fenced for good.
 	// Only the gids whose results the caller saw arrive - see
 	// simDayClaimPolicy.ts for why a day-level mark wedged rooms. Best-effort.

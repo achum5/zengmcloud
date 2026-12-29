@@ -8,6 +8,7 @@ import { logEvent } from "../../util/index.ts";
 // auto play makes.
 const ON_ITS_OWN = new Set([
 	"actions.simTips",
+	"main.notifyNightWaits",
 	"main.dunkSimNext",
 	"main.reportUnsyncedDays",
 	"main.saveReplayShots",
@@ -48,7 +49,7 @@ export const showRefusal = (
 	void logEvent({ ...event, saveToDb: false }, conditions);
 };
 
-// How each call that moves players says no: what its own screen shows then.
+// How a call with an answer of its own says no: what its own screen shows then.
 const TURNED_DOWN: Record<string, (text: string) => unknown> = {
 	"main.acceptContractNegotiation": (text) => text,
 	"main.reSignAll": (text) => text,
@@ -56,6 +57,9 @@ const TURNED_DOWN: Record<string, (text: string) => unknown> = {
 	"main.revertTrade": (text) => text,
 	"main.revertTransaction": (text) => text,
 	"main.proposeTrade": (text) => ({ accepted: false, message: text }),
+	// Auto play asking whether it may sim: no, and why. (Thrown at it, it ended
+	// its schedule for good: one bad moment on the line, 12-29.)
+	"main.getAutoSimSafety": (text) => ({ safe: false, reason: text }),
 };
 
 // What the call gives back instead. Any other one isn't done, and whoever asked
