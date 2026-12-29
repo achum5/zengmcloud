@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2449,
-		date: "2026-12-28",
+		n: 2450,
+		date: "2026-12-29",
 		text: "Global Settings has a new 3D Quality setting, for the device you're on: High, Medium, Low, Ultra Low or Off. Low and Ultra Low show just the court and the players, and Off plays games on the 2D court. If your phone gets hot or 3D games crash on it, try Ultra Low. On Auto, older phones start on a lower one by themselves.",
+	},
+	{
+		n: 2449,
+		date: "2026-12-29",
+		text: "A phone that runs short of memory while a 3D game loads now builds that game in smaller steps, with about half the memory the building took before, so the page is much less likely to crash. Loading takes a little longer on those phones, and nothing changes on the others.",
 	},
 	{
 		n: 2448,

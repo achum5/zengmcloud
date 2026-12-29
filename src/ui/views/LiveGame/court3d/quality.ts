@@ -101,8 +101,9 @@ export const qualityPick = (): QualityPick => {
 // AUTO, A WEAKER PHONE LOWER: Low, one with little memory - an iPhone by its
 // screen, none of that size ever made with more than 4 GB; another phone by what
 // its browser says (Medium, one it says has some: a phone of 4 or of 6 GB). And
-// Ultra Low, one that has shown it: its page lost with a 3D picture up on it (see
-// buildFirst.ts THE PAGE GONE) twice within a week, till a week goes by without.
+// Ultra Low, one that has shown it: its page lost with a 3D picture up on it, or
+// a game being built (see buildFirst.ts THE PAGE GONE, builderRoom.ts GONE SO),
+// twice within a week, till a week goes by without.
 // (Once can be bad luck: the game makes room for itself then, for a day.) Never
 // Off by itself: whether a game is watched in 3D at all is for whoever holds the
 // phone.

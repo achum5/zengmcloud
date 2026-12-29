@@ -222,6 +222,7 @@ export const makeStager = <I, T>({
 	rehearsed,
 	paired,
 	shared,
+	inTurns,
 	moreInTurn,
 	turned,
 	givesWay,
@@ -253,6 +254,9 @@ export const makeStager = <I, T>({
 	// HALVES. Read as each is sent.)
 	paired?: () => boolean;
 	shared?: Shared<I>;
+	// (Whether a game on its way is to be done by one of them, its two shares in
+	// turn: only the first of them rehearsed then - see TURN_PER.)
+	inTurns?: () => boolean;
 	// (Whether more are about to be asked for to do in turn.)
 	moreInTurn?: () => boolean;
 	// (Told as pieces laid out by one worker are given to a fresh one to play
@@ -413,6 +417,8 @@ export const makeStager = <I, T>({
 			practice = undefined;
 			down();
 		}
+		// (A second, from when there was room for two: rehearsed with it, say.)
+		mateDown();
 		const w = workerFor();
 		if (!w) {
 			for (const [id, entry] of waiting) {
@@ -423,10 +429,11 @@ export const makeStager = <I, T>({
 			}
 			return;
 		}
-		if (at === undefined) {
+		if (at === undefined || served === 0) {
 			at = doing;
 			turnFrom = Date.now();
 		}
+		practiceOver();
 		on = next[turn].id;
 		pieceFrom = Date.now();
 		const { input, laid: piece } = waiting.get(on)!;
@@ -841,7 +848,12 @@ export const makeStager = <I, T>({
 			}
 			if (event.data.practice !== undefined) {
 				const { practice: which, input, laid, handed = [] } = event.data;
-				mate?.w.postMessage({ practice: which, input, laid }, handed);
+				if (mate) {
+					mate.w.postMessage({ practice: which, input, laid }, handed);
+				} else {
+					// (Nobody's to play out: on to the next - see `inTurns`.)
+					up.postMessage({ practice: which });
+				}
 				return;
 			}
 			if (event.data.alive) {
@@ -892,6 +904,14 @@ export const makeStager = <I, T>({
 			}
 		};
 
+	// (The game it was started for here.)
+	const practiceOver = () => {
+		if (practice) {
+			rehearsed?.(practice.pieces, practice.ms);
+			practice = undefined;
+		}
+	};
+
 	// Which staging each promise is, to abandon it by.
 	const ids = new WeakMap<Promise<T>, number>();
 	const send = (entry: Waiting<I, T>) => {
@@ -910,10 +930,7 @@ export const makeStager = <I, T>({
 			return;
 		}
 		pairUp(entry.input);
-		if (practice) {
-			rehearsed?.(practice.pieces, practice.ms);
-			practice = undefined;
-		}
+		practiceOver();
 		const id = nextId++;
 		waiting.set(id, entry);
 		restIdle();
@@ -1045,7 +1062,15 @@ export const makeStager = <I, T>({
 		if (w) {
 			pairUp(as);
 			practice = { pieces: 0, ms: 0 };
-			w.postMessage({ rehearse: as, wait, ...(mate ? { share: true } : {}) });
+			// (One alone, to do its shares in turn: well into the first of them.)
+			if (!mate && inTurns?.()) {
+				at = "laid";
+			}
+			w.postMessage({
+				rehearse: as,
+				wait,
+				...(mate || at === "laid" ? { share: true } : {}),
+			});
 			restIdle();
 		}
 	};

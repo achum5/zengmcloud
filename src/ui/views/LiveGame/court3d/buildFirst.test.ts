@@ -11,6 +11,7 @@ describe("3D: room to build beside the picture", () => {
 		tellHere({ coarse: true, dpr: 3, build: "test" });
 		return {
 			...(await import("./buildFirst.ts")),
+			...(await import("./builderRoom.ts")),
 			...(await import("./held.ts")),
 		};
 	};
@@ -56,6 +57,77 @@ describe("3D: room to build beside the picture", () => {
 		first.workerUp(builder, "builder");
 		first.workerDown(builder);
 		assert.isTrue((await page()).buildsBesideHere());
+	});
+	// (See builderRoom.ts.)
+	test("gone while a game was built, no picture up: two builders at it, one at a time for a day", async () => {
+		const first = await page();
+		assert.isTrue(first.twoBuildHere());
+		first.watchFirstBuilt("game 1");
+		const two = [{}, {}];
+		for (const w of two) {
+			first.workerUp(w, "builder");
+		}
+		// (One of them put down for a fresh one as it went: all the same.)
+		first.workerDown(two[0]!);
+		const next = await page();
+		assert.isTrue(next.buildsBesideHere());
+		assert.isFalse(next.twoBuildHere());
+		// (Its game built, and the page opened again: as it was.)
+		const over = next.watchFirstBuilt("game 2");
+		next.workerUp({}, "builder");
+		over();
+		assert.isFalse((await page()).twoBuildHere());
+		vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+		assert.isTrue((await page()).twoBuildHere());
+	});
+	test("built, left or in the background as the page goes, or one builder alone at it: not the two of them", async () => {
+		const twoUp = async () => {
+			const p = await page();
+			const over = p.watchFirstBuilt("game 1");
+			p.workerUp({}, "builder");
+			p.workerUp({}, "builder");
+			return { ...p, over };
+		};
+		(await twoUp()).over();
+		assert.isTrue((await page()).twoBuildHere());
+		// (Its picture up by then, no builder beside it: the picture's.)
+		const up = await page();
+		const over = up.watchFirstBuilt("game 1");
+		const builders = [{}, {}];
+		for (const w of builders) {
+			up.workerUp(w, "builder");
+		}
+		for (const w of builders) {
+			up.workerDown(w);
+		}
+		up.watchPageGone("game 1");
+		over();
+		const next = await page();
+		assert.isTrue(next.twoBuildHere());
+		assert.isTrue(next.buildsBesideHere());
+		assert.isTrue(await bare());
+		next.watchFirstBuilt("game 2");
+		next.workerUp({}, "builder");
+		assert.isTrue((await page()).twoBuildHere());
+	});
+	test("no room for a builder beside its picture: none for two of them either", async () => {
+		noRoomBeside();
+		assert.isFalse((await page()).twoBuildHere());
+	});
+	test("short of memory with two builders up: one at a time from then on, eased or not", async () => {
+		const p = await page();
+		const { tellMemoryShort } = await import("./memory.ts");
+		p.workerUp({}, "builder");
+		tellMemoryShort(true);
+		tellMemoryShort(false);
+		assert.isTrue(p.twoBuildHere());
+		p.workerUp({}, "builder");
+		tellMemoryShort(true);
+		assert.isFalse(p.twoBuildHere());
+		tellMemoryShort(false);
+		assert.isFalse(p.twoBuildHere());
+		assert.isTrue(p.buildsBesideHere());
+		assert.isFalse((await page()).twoBuildHere());
 	});
 	const ahead = async () => (await import("./far/room.ts")).aheadRoom.now();
 	const bare = async () => (await import("./detail.ts")).detailBareNow();
