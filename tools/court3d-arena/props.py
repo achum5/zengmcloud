@@ -67,6 +67,12 @@ SAMPLES = int(os.environ.get("BAKE_SAMPLES", "128"))
 SET = os.environ.get("SET", "baskets")
 CASTERS = [c for c in os.environ.get("CASTERS", "").split(",") if c]
 
+# In the Barn fit bake, z=0 is the lower floor for both furniture sets.
+# Leave the standard props and court-level basket set alone.
+BARN_FIT = os.environ.get("BARN_DECK_CHECK") == "1" and SET in ("sideline", "courtside")
+if BARN_FIT:
+    from barn_deck import SIDE, END, LEG_REACH, TABLE_FRONT, BENCH_LINE, ROOM_BOUNDS
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 COURT_W = 94.0
@@ -711,11 +717,18 @@ def basket():
 TX0 = 32.5
 TX1 = COURT_W - TX0
 TY, TD, TH = -5.0, 2.2, 2.7
+if BARN_FIT:
+    TY = TABLE_FRONT
 KICK_H, RAIL_H = 0.3, 0.3
 TABLE_SEATS = [42.6, 44.8, 49.2, 51.4]
 FRONT_X = [x for x in ((TX0 + TX1) / 2 + (i - 6) * 2.2 for i in range(13)) if all(abs(s - x) > 0.5 for s in TABLE_SEATS)]
 COUNTER_Y0, COUNTER_Y1, COUNTER_Z = -9.25, -10.05, 4.0
 BACK_N, RISER_Y1, RISER_Z = 12, -11.5, 1.6
+if BARN_FIT:
+    shift = TY - (-5.0)
+    COUNTER_Y0 += shift
+    COUNTER_Y1 += shift
+    RISER_Y1 += shift
 
 
 def game(p):
@@ -760,6 +773,8 @@ def scorers_table():
 # each man (geometry.ts seatSpot): along the far sideline from a few seats
 # short of the table out past the baseline, facing the court.
 BENCH_SEATS, SEAT_GAP, BENCH_END, BENCH_Y = 15, 2.0, 26.4, -8.6
+if BARN_FIT:
+    BENCH_Y = BENCH_LINE
 BENCH_LEN = BENCH_SEATS * SEAT_GAP + 0.6
 SEAT_Z = 1.45
 
@@ -960,6 +975,8 @@ def benches():
 # them.
 COURT_H = 50.0
 CS_FRONT, CS_ROW, CS_STEP = 8.0, 2.6, 1.1
+if BARN_FIT:
+    CS_FRONT = END + LEG_REACH
 CS_Y0, CS_Y1 = -3.0, COURT_H + 3.0
 CS_AISLES = (8.5, COURT_H - 8.5)
 STANCHION_BACK, STANCHION_HALF = 11.6, 2.7
@@ -972,6 +989,8 @@ COOLER_AT = (7, 8)
 # All along the near sideline: the front row's middles this far off the
 # floor, from past one baseline to past the other, the aisles through them.
 CS_NEAR_Y = COURT_H + 6.0
+if BARN_FIT:
+    CS_NEAR_Y = COURT_H + SIDE + LEG_REACH
 CS_NEAR_X0, CS_NEAR_X1 = -2.0, COURT_W + 2.0
 CS_NEAR_AISLES = (19.0, COURT_W / 2, COURT_W - 19.0)
 
@@ -1007,7 +1026,9 @@ def courtside_seats():
                 x += CS_CHAIR
     for t in (0, 1):
         x0, x1 = bench_start(t) + 1.5, bench_start(t) + BENCH_LEN - 1.5
-        steps.append((bench_start(t), bench_start(t) + BENCH_LEN, STAFF_Y - 1.1, STAFF_Y + 1.1, STAFF_Z))
+        # Clip the unused ends of the staff platform to clear the mitres.
+        inset = 1.5 - CHAIR_HW if BARN_FIT else 0
+        steps.append((bench_start(t) + inset, bench_start(t) + BENCH_LEN - inset, STAFF_Y - 1.1, STAFF_Y + 1.1, STAFF_Z))
         for k in range(STAFF_N):
             if (k if t == 0 else STAFF_N - 1 - k) in COOLER_AT:
                 continue
@@ -1053,7 +1074,8 @@ def photo_boxes():
 
 
 def courtside():
-    photo_boxes()
+    if not BARN_FIT:  # photographer tape stays on the raised wood
+        photo_boxes()
     seats, steps = courtside_seats()
     for x0, x1, y0, y1, z in steps:
         # (Behind a basket, its base comes back through where the step is.)
@@ -1171,6 +1193,8 @@ if SET == "courtside":
     sitters()
 
 X0, X1, Y0, Y1 = -13.0, COURT_W + 13.0, -12.0, 62.0
+if BARN_FIT:
+    X0, X1, Y0, Y1 = ROOM_BOUNDS
 ROOM = []
 ROOM.append(slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], hexmat("floorMat", "#9a7452")))
 wall = hexmat("standsMat", "#16171b")

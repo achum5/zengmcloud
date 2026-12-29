@@ -24,6 +24,14 @@ SIDE = 7.5
 END = 7.5
 DROP = 2.0
 
+# Fit the existing props in the available space, in lower-floor coordinates.
+# The shin proxy in props.py sitters() reaches 1.2 + .24 feet forward.
+# The table's padded rail projects .08 feet beyond its nominal front.
+LEG_REACH = 1.2 + .24
+TABLE_FRONT = -SIDE - .08
+BENCH_LINE = -SIDE - LEG_REACH - 1.0
+ROOM_BOUNDS = (-16, 110, -15, 65)  # extents of barn.outline(0, False)
+
 GAME = [(0, 0, 134, 343), (94, 0, 629, 344), (0, 50, 251, 264),
         (94, 50, 505, 264), (19, 19, 270, 300), (75, 19, 486, 300),
         (19, 31, 284, 284), (75, 31, 474, 284)]

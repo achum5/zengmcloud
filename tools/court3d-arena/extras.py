@@ -398,6 +398,13 @@ FRONT_X = [x for x in ((TX0 + TX1) / 2 + (i - 6) * 2.2 for i in range(13)) if al
 COUNTER_Y0, COUNTER_Y1, COUNTER_Z = -9.25, -10.05, 4.0
 BACK_N = 12
 BENCH_SEATS, SEAT_GAP, BENCH_END, BENCH_Y = 15, 2.0, 26.4, -8.6
+BARN_FIT = os.environ.get("BARN_DECK_CHECK") == "1"
+if BARN_FIT:
+    from barn_deck import TABLE_FRONT, BENCH_LINE, ROOM_BOUNDS
+    COUNTER_Y0 += TABLE_FRONT - TY
+    COUNTER_Y1 += TABLE_FRONT - TY
+    TY = TABLE_FRONT
+    BENCH_Y = BENCH_LINE
 BENCH_LEN = BENCH_SEATS * SEAT_GAP + 0.6
 SEAT_Z = 1.45
 STAFF_N, STAFF_Y, STAFF_Z = 12, BENCH_Y - 2.0, 0.6
@@ -1117,8 +1124,8 @@ def counter_things(rng):
 
 def table_ends():
     """A stack of towels on the floor at each end of the table."""
-    towel_stack(TX0 - 0.8, -5.9, 0.0, 5, 0, seed=11, stripe=False)
-    towel_stack(TX1 + 0.8, -5.9, 0.0, 5, 0, seed=12, stripe=False)
+    towel_stack(TX0 - 0.8, TY - .9, 0.0, 5, 0, seed=11, stripe=False)
+    towel_stack(TX1 + 0.8, TY - .9, 0.0, 5, 0, seed=12, stripe=False)
 
 
 # ---- BUILT ----
@@ -1215,7 +1222,7 @@ def room_slab(name, pts_list, mat):
     return o
 
 
-X0, X1, Y0, Y1 = -13.0, COURT_W + 13.0, -12.0, 62.0
+X0, X1, Y0, Y1 = ROOM_BOUNDS if BARN_FIT else (-13.0, COURT_W + 13.0, -12.0, 62.0)
 room_slab("floor", [[(-60, -60, 0), (160, -60, 0), (160, 110, 0), (-60, 110, 0)]], hexmat("floorMat", "#9a7452"))
 wall = hexmat("standsMat", "#16171b")
 led = hexmat("ledMat", "#101014", "#c8d0ff", 0.9)

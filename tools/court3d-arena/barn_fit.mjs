@@ -41,3 +41,30 @@ console.log({
 });
 assert.equal(seats.filter(below).length, seats.length, "Seat center on wood");
 assert.ok(!below({x: 47, y: 25}), "Lower floor extends through midcourt");
+
+if (process.argv[3]) {
+	// propfile.py v2, first instance group is the two team benches.
+	const file = readFileSync(process.argv[3]);
+	assert.equal(file.toString("ascii", 0, 4), "PROP");
+	assert.equal(file.readUInt32LE(4), 2);
+	const unit = file.readFloatLE(20);
+	const table = 48 + 20 * file.readUInt32LE(8) +
+		4 * Math.ceil(file.readUInt32LE(44) * file.readUInt32LE(28) / 4);
+	assert.equal(file.readUInt32LE(table + 8), seats.length);
+	const start = table + 12 * file.readUInt32LE(40);
+	const chairs = seats.map((_, i) => {
+		const offset = start + 12 * i;
+		assert.equal(file.readInt16LE(offset + 4), 0);
+		return {x: file.readInt16LE(offset) * unit, y: file.readInt16LE(offset + 2) * unit};
+	});
+	const byX = (a, b) => a.x - b.x;
+	seats.sort(byX);
+	chairs.sort(byX);
+	for (const [i, chair] of chairs.entries()) {
+		assert.ok(Math.abs(chair.x - seats[i].x) <= unit / 2);
+		// Keep the existing hip offset (BENCH_Y + .9 vs chair at +1).
+		const hip = {x: seats[i].x, y: chair.y - 0.1};
+		assert.ok(below(hip) && below(standSpot(hip)), "Bench crosses deck");
+	}
+	console.log("Aligned seated and standing centers below deck", chairs.length);
+}

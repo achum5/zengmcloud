@@ -245,3 +245,40 @@ its face above the wood. These are conflicts in the engine, not measurements
 of the real furniture. Verify the table and transition geometry before
 moving props, players and staff together and clipping the live surround
 in both renderers. Retain the v5 public asset until then.
+
+### Lower-floor furniture fit, diagnostic only
+
+The standard sideline fails the mesh check by 2.58 ft. The padded rail
+projects .08 beyond the nominal table front. Move the table, rear
+counter and riser together. The study uses y = -7.58 for the front,
+-8.94 for team chair centers and -7.74 for standing centers. The 1.44 ft
+allowance comes from the existing seated shin proxy. Trim unused ends
+of staff platforms at the bank corners. Keep towels and coolers with
+the benches and omit court tape from lower-floor geometry.
+
+These are engine offsets against the estimated deck above. Neither the
+2026–27 ticket map nor the December game report establishes furniture
+dimensions. Do not ship these files as replacements for shared assets.
+Use a separate output directory with the diagnostic bowl already in it.
+From tools/court3d-arena run
+
+```sh
+out=/tmp/barn
+mkdir -p "$out"
+BARN_DECK_CHECK=1 blender -b --factory-startup -t 2 --python-exit-code 1 -P barn_mesh_check.py
+for s in sideline courtside; do
+  BARN_DECK_CHECK=1 SET=$s EXPORT="$out/$s.bin" LM=1024 BAKE_SAMPLES=128 blender -b --factory-startup --python-exit-code 1 -P props.py
+done
+python barn_props.py "$out/sideline.bin" "$out/courtside.bin"
+node barn_fit.mjs "$out/bowl-barn.bin" "$out/sideline.bin"
+```
+
+Blender 4.3.2 preflight includes variant meshes and 24,864 expanded
+extras triangles. Packed sideline and courtside contain 17,454 and
+26,898 expanded triangles with minimum horizontal deck clearances of
+0 and .602 ft respectively. All 30 paired seated and standing centers
+fit after alignment. This tests the deck and bank boundary only.
+Mutual furniture clearance, moving bodies, access steps, table visibility
+and shadows across the drop still need live verification. Both renderers
+must move personnel, panels and props together and retain photo markings
+on the upper surface. No changes to live assets or camera behavior.
