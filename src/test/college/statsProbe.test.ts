@@ -3,10 +3,7 @@ import { makeSeededRandom } from "../../common/random.ts";
 import { idb } from "../../worker/db/index.ts";
 import { createLeague, runSeasons } from "./proCollegeRun.ts";
 import { COLLEGE_RULES } from "../../worker/core/collegeLevel/sim.ts";
-import {
-	COLLEGE_SIM_OPTIONS,
-	COLLEGE_TUNING,
-} from "../../worker/core/collegeLevel/simGame.ts";
+import { COLLEGE_TUNING } from "../../worker/core/collegeLevel/simGame.ts";
 import { NON_PRO_TUNING } from "../../worker/core/collegeLevel/setup.ts";
 import { getCollegeSeasonLines } from "../../worker/core/collegeLevel/read.ts";
 
@@ -28,7 +25,7 @@ if (env.COLLEGE_STATS_TUNING) {
 	Object.assign(COLLEGE_TUNING, JSON.parse(env.COLLEGE_STATS_TUNING));
 }
 if (env.COLLEGE_STATS_SHIFT) {
-	COLLEGE_SIM_OPTIONS.threePointTendencyShift = Number(env.COLLEGE_STATS_SHIFT);
+	COLLEGE_TUNING.threeTendencyShift = Number(env.COLLEGE_STATS_SHIFT);
 }
 if (env.COLLEGE_STATS_NON_PRO) {
 	Object.assign(NON_PRO_TUNING, JSON.parse(env.COLLEGE_STATS_NON_PRO));
