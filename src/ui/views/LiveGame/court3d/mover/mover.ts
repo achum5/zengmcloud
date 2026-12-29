@@ -255,6 +255,33 @@ type Doing = {
 };
 let doing: Doing | undefined;
 
+// HIS WEIGHT ON HIS WAY. The game's way has a man speed up harder than 9 ft/s/s
+// 7% of the time where NBA men do 4% (tracking, all ten men), brake so 7% where
+// they do 3.5%: nobody's weight is told a new pace at once. Where he is told to
+// be is a mean of the game's places round it, about as long as a man takes:
+// a couple of inches off for most, and then as often as they do.
+const WEIGHT_MS = 280;
+const WEIGHT = [0.28, 0.44, 0.28] as const;
+export const weighed = (
+	says: Pick<Says, "spot">,
+	t: number,
+	// (All of it, or less: the game's own man, whom he comes out of and goes back
+	// into, has his place from the game.)
+	much = 1,
+): readonly [number, number] => {
+	let [x, y] = [0, 0];
+	for (const [i, w] of WEIGHT.entries()) {
+		const [ax, ay] = says.spot(t + (i - 1) * WEIGHT_MS);
+		const share = i === 1 ? 1 - (1 - w) * much : w * much;
+		x += share * ax;
+		y += share * ay;
+	}
+	return [x, y];
+};
+// (How far he is in between the game's own men at either end of his stretch.)
+const between = (st: Stretch, t: number): number =>
+	easedIn(t - PAST + 1) * easedIn(st.most - PAST - t);
+
 const begin = (net: Net, st: Stretch, says: Says): void => {
 	const a = st.n - PAST;
 	const n = longOf(st);
@@ -299,7 +326,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 					(X[t * N3 + 18]! + X[t * N3 + 21]!) / 2,
 					(X[t * N3 + 19]! + X[t * N3 + 22]!) / 2,
 				]
-			: says.spot(ms(t));
+			: weighed(says, ms(t), between(st, a + t));
 		xy[i * 2] = inX(x, y);
 		xy[i * 2 + 1] = inY(x, y);
 		side += x;
@@ -607,6 +634,7 @@ const seen = (
 	n: number,
 	last: number,
 	says: Says,
+	asMen: boolean,
 ): void => {
 	const ms = (t: number) => st.t0 + (a + t) * FRAME_MS;
 	for (let t = 0; t < n; t++) {
@@ -680,6 +708,7 @@ const seen = (
 		const has = says.hands?.(now) ?? 0;
 		const left = has === 1 && says.holds?.(now)?.left === true;
 		const swings = 1 - kept;
+		const all = between(st, a + t);
 		carried(
 			SEEN,
 			t * N3,
@@ -697,7 +726,8 @@ const seen = (
 							: [0, 0],
 				kept: has === 2 ? 1 : kept,
 				off: OFFS,
-				all: easedIn(a + t - PAST + 1) * easedIn(st.most - PAST - (a + t)),
+				all,
+				read: asMen ? 0 : all,
 			},
 			[SEEN_DOWN[t * 2 + 1] === 1, SEEN_DOWN[t * 2] === 1],
 			carriage,
@@ -726,7 +756,7 @@ const finish = (net: Net): void => {
 		// has him and no further off. His feet come to it after: see feetHeld.)
 		const kept = near + ((next - near) * k) / NEAR_EACH;
 		if (kept > 0) {
-			const [x, y] = says.spot(ms(t));
+			const [x, y] = weighed(says, ms(t), between(st, a + t));
 			const u = Math.min(1, (t - PAST) / NEAR_EACH) * kept;
 			rx += ((x - r0[0]) * cos + (y - r0[1]) * sin - rx) * u;
 			ry += ((y - r0[1]) * cos - (x - r0[0]) * sin - ry) * u;
@@ -788,7 +818,7 @@ const finish = (net: Net): void => {
 	}
 	const { carriage, raw } = st;
 	if (carriage) {
-		seen(st, carriage, a, n, last, says);
+		seen(st, carriage, a, n, last, says, net.asMen);
 	}
 	feetHeld(X, DOWN, n, PAST, last);
 	const shown = carriage ? SEEN : X;

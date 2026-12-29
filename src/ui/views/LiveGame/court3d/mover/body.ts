@@ -172,6 +172,41 @@ const middle = (v: number[]): number => {
 };
 const eased = (gap: number): number =>
 	gap >= EASE ? 0 : (1 - gap / EASE) ** 2 * (1 + (2 * gap) / EASE);
+// A FOOT ON ITS WAY IS OFF THE FLOOR, his heel up: at 3 ft/s real men's (film,
+// markers) goes about an inch over it with his heel at 2, at 12 an inch and a
+// half with his heel at 5. One flat on the floor and going is a man on skates.
+// `goes`, ft a frame. (Turned up about his toes; toes up instead, his heel may
+// be down.)
+const LOW = 0.05;
+export const clearOf = (Q: Float64Array, at: number, goes: number): void => {
+	const low = LOW + Math.min(0.15, 0.13 * goes);
+	const high = low + Math.min(0.3, 0.75 * goes);
+	const [toe, heel] = [Q[at + 5]!, Q[at + 8]!];
+	const x = Q[at + 3]! - Q[at + 6]!;
+	const y = Q[at + 4]! - Q[at + 7]!;
+	const flat = Math.sqrt(x * x + y * y);
+	const more = high - Math.max(toe, heel);
+	if (more > 0 && flat > 0.2) {
+		const sin = Math.min(0.5, more / flat);
+		const cos = Math.sqrt(1 - sin * sin);
+		for (const p of [0, 6]) {
+			const back =
+				((Q[at + 3]! - Q[at + p]!) * x + (Q[at + 4]! - Q[at + p + 1]!) * y) /
+				flat;
+			const up = Q[at + p + 2]! - toe;
+			const by = back - (back * cos - up * sin);
+			Q[at + p] = Q[at + p]! + (x / flat) * by;
+			Q[at + p + 1] = Q[at + p + 1]! + (y / flat) * by;
+			Q[at + p + 2] = toe + up * cos + back * sin;
+		}
+	}
+	const under = low - Math.min(toe, Q[at + 8]!);
+	if (under > 0) {
+		for (let p = 0; p < 3; p++) {
+			Q[at + p * 3 + 2] = Q[at + p * 3 + 2]! + under;
+		}
+	}
+};
 export const feetHeld = (
 	X: Float64Array,
 	down: Uint8Array,
@@ -266,12 +301,23 @@ export const feetHeld = (
 				y0 = Math.min(y0, y);
 				y1 = Math.max(y1, y);
 				if (Math.max(x1 - x0, y1 - y0) > TRAVELS) {
-					stand(a, b - 1);
+					// (Off the floor from the one to the other: a step.)
+					const step = b - 1 > a + 1 && b < last && b - 1 >= past;
+					stand(a, step ? b - 2 : b - 1);
+					if (step) {
+						down[(b - 1) * 2 + s] = 0;
+						down[b * 2 + s] = 0;
+						b++;
+					}
 					a = b;
-					[x0, x1, y0, y1] = [x, x, y, y];
+					const at = Math.min(b, j);
+					[x0, y0] = [mid(at, 0), mid(at, 1)];
+					[x1, y1] = [x0, y0];
 				}
 			}
-			stand(a, j);
+			if (a <= j) {
+				stand(a, j);
+			}
 			i = j;
 		}
 		for (let t = past; t < last; t++) {
@@ -299,12 +345,12 @@ export const feetHeld = (
 					}
 				}
 			}
-			const under = 0.05 - Math.min(Q[t * 9 + 5]!, Q[t * 9 + 8]!);
-			if (under > 0) {
-				for (let p = 0; p < 3; p++) {
-					Q[t * 9 + p * 3 + 2] = Q[t * 9 + p * 3 + 2]! + under;
-				}
-			}
+			const [i, j] = [Math.max(0, t - 1), Math.min(n - 1, t + 1)];
+			const goes = Math.sqrt(
+				((mid(j, 0) - mid(i, 0)) / (j - i)) ** 2 +
+					((mid(j, 1) - mid(i, 1)) / (j - i)) ** 2,
+			);
+			clearOf(Q, t * 9, goes);
 		}
 		return Q;
 	});

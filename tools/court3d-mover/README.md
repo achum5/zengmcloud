@@ -29,8 +29,10 @@ What is in here is what the game is built from:
   bytes where that is 0. The head's `guards`, `reaches`, `handles` and `passes` say it
   has learned the man on the ball, the hand up at a shot, the man with the ball, and
   catching, holding and throwing it
-  (`export.py NET.pt OUT.bin guards reaches handles passes`): without them the game keeps
-  its own men there. Gzip it, and raise the `v` in `load.ts`.
+  (`export.py NET.pt OUT.bin guards reaches handles passes asMen`): without them the game keeps
+  its own men there. `asMen` says that its lessons were men as they are, not as the reader
+  of film has them (see below): the game shows them as they come (`carriage.ts`). Gzip
+  it, and raise the `v` in `load.ts`.
 
 The film's joints, the teaching and the tests are in the project's files,
 `threads/learned-movement/` (README there). In order:

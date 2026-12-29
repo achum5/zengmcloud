@@ -45,6 +45,7 @@ const him = (says: Partial<Carries>) => {
 				kept: 0,
 				off: new Float64Array(6),
 				all: 1,
+				read: 1,
 				...says,
 			},
 			[true, true],
@@ -98,9 +99,21 @@ describe("how he carries himself", () => {
 	});
 
 	test("next to the game's own man there is none of it", () => {
-		const is = him({ vx: 4, all: 0 });
+		const is = him({ vx: 4, all: 0, read: 0 });
 		assert.closeTo(is.lean, Math.atan2(0.65, 1.6) * (180 / Math.PI), 1e-6);
 		assert.closeTo(is.feet, WAS.feet, 1e-6);
 		assert.closeTo(is.hips, WAS.hips, 1e-6);
+	});
+
+	test("one taught by men as they are goes as he was made, a hand told where to be there", () => {
+		const [x, y, z] = BENT[4]!;
+		const off = Float64Array.of(-0.2, 0, 0.3, 0, 0, 0);
+		const is = him({ vx: 4, read: 0, kept: 1, free: [0, 0], off });
+		assert.closeTo(is.lean, Math.atan2(0.65, 1.6) * (180 / Math.PI), 1e-6);
+		assert.closeTo(is.feet, WAS.feet, 1e-6);
+		assert.closeTo(is.hips, WAS.hips, 1e-6);
+		assert.closeTo(is.wrist[0], x! - 0.2, 0.01);
+		assert.closeTo(is.wrist[1], y!, 0.01);
+		assert.closeTo(is.wrist[2], z! + 0.3, 0.01);
 	});
 });

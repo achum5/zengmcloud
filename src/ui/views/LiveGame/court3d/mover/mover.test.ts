@@ -20,6 +20,7 @@ import {
 	PAST,
 	putFrame,
 	type Says,
+	weighed,
 	windowMade,
 } from "./mover.ts";
 import { playsOf } from "./plays.ts";
@@ -178,7 +179,8 @@ describe("a man moving by himself", () => {
 			windowMade(net, again, says);
 		}
 		assert.deepEqual(again.X, st.X);
-		// (Somebody near him all the while: right where the game has him.)
+		// (Somebody near him all the while: right where the game has him, his weight
+		// on his way.)
 		const kept = newStretch(0, n);
 		kept.X.set(was);
 		kept.down.fill(1);
@@ -188,10 +190,14 @@ describe("a man moving by himself", () => {
 		}
 		for (let i = 2 * PAST; i < n; i++) {
 			const o = i * N3;
-			const [x, y] = way((i * 1000) / 15);
+			const [x, y] = weighed(says, (i * 1000) / 15, i < n - 2 * PAST ? 1 : 0);
 			const hx = (kept.X[o + 18]! + kept.X[o + 21]!) / 2;
 			const hy = (kept.X[o + 19]! + kept.X[o + 22]!) / 2;
-			assert.isBelow(Math.hypot(hx - x, hy - y), 0.05, `frame ${i}`);
+			assert.isBelow(
+				Math.hypot(hx - x, hy - y),
+				i < n - 2 * PAST ? 0.05 : 0.15,
+				`frame ${i}`,
+			);
 		}
 	});
 
@@ -337,6 +343,34 @@ describe("a man moving by himself", () => {
 				assert.closeTo(ankle(i, 11)[c]!, ankle(10, 11)[c]!, 0.02, `right ${i}`);
 			}
 		}
+	});
+
+	test("a foot going is off the floor, his heel up; stood, it is down", () => {
+		const n = 30;
+		const X = new Float64Array(n * N3);
+		const down = new Uint8Array(n * 2);
+		for (let i = 0; i < n; i++) {
+			// (6 ft/s, both feet flat all the while, his left said to be down though
+			// it goes.)
+			X.set(at(i * 0.4, 0), i * N3);
+			down[i * 2 + 1] = 1;
+		}
+		feetHeld(X, down, n, 8, 22);
+		const z = (i: number, p: number) => X[i * N3 + p * 3 + 2]!;
+		for (let i = 9; i < 21; i++) {
+			assert.isAbove(z(i, 13), 0.07, `toes ${i}`);
+			assert.isAbove(z(i, 15), 0.3, `heel ${i}`);
+		}
+		// (Never dragged from one stand to the next: a step between.)
+		let steps = 0;
+		for (let i = 9; i < 21; i++) {
+			const goes = Math.abs(X[i * N3 + 36]! - X[(i - 1) * N3 + 36]!);
+			if (goes > 0.2) {
+				steps += 1;
+				assert.isAbove(Math.max(z(i, 14), z(i - 1, 14)), 0.12, `left ${i}`);
+			}
+		}
+		assert.isAbove(steps, 0);
 	});
 
 	test("stood with the ball in both hands he turns on the one foot, and on that one still in the next window", () => {
