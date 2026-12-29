@@ -16,6 +16,7 @@ import {
 	type LearnedFrame,
 	type LearnedResult,
 	type LearnedStart,
+	rngOf,
 	playLearned,
 } from "./engine.ts";
 import { hash01 } from "../stepper.ts";
@@ -29,12 +30,20 @@ import {
 	stepsAt,
 } from "./inHand.ts";
 import type { Nets } from "./nets.ts";
+import type { CourtRatings } from "../ratings.ts";
 import { postOdds, postsHim } from "./postUp.ts";
 import { passAirMs } from "./passAir.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 import type { Read } from "./reads.ts";
 import { ARMS_LENGTH, COUNT, IN_ALREADY, toLeaveLane } from "../rules.ts";
 import { shotSince } from "../withinShot.ts";
+import {
+	type ShotLook,
+	LOOK_RATED,
+	lookPlace,
+	ORDINARY_SHOT,
+	shotLook,
+} from "./shotLook.ts";
 import { deeper, outMore } from "./spacing.ts";
 import { systemsOf } from "./systems.ts";
 
@@ -705,6 +714,26 @@ const holdOf = (
 	return go < t ? { go } : undefined;
 };
 
+// How good a look he gets, by whether it goes in and how good he is from
+// there (shotLook.ts).
+const lookOfShot = (
+	win: ShotWindow,
+	his: CourtRatings | undefined,
+	seed: number,
+): ShotLook => {
+	const place = lookPlace(
+		win.kind === "three",
+		Math.hypot(win.at.x - rimX(win.team), win.at.y - COURT_H / 2),
+	);
+	const rated = his?.[LOOK_RATED[place]];
+	return shotLook(
+		place,
+		win.made,
+		typeof rated === "number" ? rated : ORDINARY_SHOT[place],
+		rngOf((seed ^ 0x6a09e667) >>> 0),
+	);
+};
+
 // THE TURNOVERS THE ENGINE PLAYS UP TO: the man who loses it with it there
 // as the game takes it, nobody else in on it - thrown away, a travel, the
 // shot clock - so the half court before it is the engine's, as a shot's is,
@@ -974,8 +1003,10 @@ export const learnedFrames = (
 			? undefined
 			: boardBall(tl.ball, win.team, win.release, win.shooter);
 	const board = miss && idx.get(miss.r);
+	const look = win.lose ? undefined : lookOfShot(win, his, seed);
 	const result: LearnedResult = {
 		shooter,
+		...(look ? { look } : {}),
 		...(typeof his?.hgt === "number" && typeof his.drb === "number"
 			? { rated: { hgt: his.hgt, drb: his.drb } }
 			: {}),
