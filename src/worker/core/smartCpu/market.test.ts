@@ -1,6 +1,7 @@
 import { assert, test } from "vitest";
 import {
 	fairToSeller,
+	sellerHasItsAsk,
 	marketSettings,
 	withAlternatives,
 	type SmartDeal,
@@ -39,6 +40,16 @@ const deal = (
 	bar,
 });
 
+test("a seller asks for half of what a deal makes for both", () => {
+	assert.isFalse(sellerHasItsAsk(0.05, 0.24));
+	assert.isTrue(sellerHasItsAsk(0.12, 0.12));
+	// Past what the buyer would keep of a deal elsewhere.
+	assert.isTrue(sellerHasItsAsk(0.05, 0.24, 0.2));
+	assert.isFalse(sellerHasItsAsk(0.05, 0.24, 0.1));
+	// A deal that makes its buyer next to nothing isn't haggled over.
+	assert.isTrue(sellerHasItsAsk(0.002, 0.01));
+});
+
 test("a buyer's next best is its best deal with another seller, that seller taking what it must", async () => {
 	const deals = [
 		deal(1, 9, 0.05),
@@ -53,6 +64,16 @@ test("a buyer's next best is its best deal with another seller, that seller taki
 			buyerGains[
 				deals.findIndex((d) => d.buyer === buyer && d.seller === seller)
 			]!,
+		// What each side is sure of, for what the buyer would keep.
+		sureWorth: async (tid: number, partner: number) => {
+			const buying = deals.findIndex(
+				(d) => d.buyer === tid && d.seller === partner,
+			);
+			return buying >= 0
+				? buyerGains[buying]!
+				: deals.find((d) => d.seller === tid && d.buyer === partner)!
+						.sellerGain;
+		},
 	} as unknown as SmartView;
 	const before = marketSettings.buyerAlternatives;
 	marketSettings.buyerAlternatives = true;
@@ -65,6 +86,10 @@ test("a buyer's next best is its best deal with another seller, that seller taki
 		assert.closeTo(open[0]!.buyerAlt!, Math.max(free[1]!, free[2]!), 1e-9);
 		assert.closeTo(open[1]!.buyerAlt!, Math.max(free[0]!, free[2]!), 1e-9);
 		assert.closeTo(open[2]!.buyerAlt!, Math.max(free[0]!, free[1]!), 1e-9);
+		// What it would keep of its best other one, that seller getting its ask.
+		const keeps = 1 - marketSettings.sellerAsks;
+		assert.closeTo(open[0]!.buyerElsewhere!, keeps * 0.1, 1e-9);
+		assert.closeTo(open[1]!.buyerElsewhere!, keeps * 0.15, 1e-9);
 		// A buyer with one deal has nothing else.
 		assert.strictEqual(open[3]!.buyerAlt, 0);
 	} finally {
@@ -79,6 +104,7 @@ test("a gain in price counts at the share a team can be sure of, a cost in full"
 	const { SmartView, smartSettings } = await import("./worth.ts");
 	const sure = (parts: {
 		goal: number;
+		traded: number;
 		got: number;
 		given: number;
 		flip: number;
@@ -95,20 +121,26 @@ test("a gain in price counts at the share a team can be sure of, a cost in full"
 	// Golden State's Osman for a 2022 first: -0.0137 by its goal, the pick
 	// 0.175 past its use, Osman 0.118.
 	assert.closeTo(
-		sure({ goal: -0.0137, got: 0.175, given: 0.1176, flip: 0 }),
+		sure({ goal: -0.0137, traded: 0, got: 0.175, given: 0.1176, flip: 0 }),
 		-0.0137 + k * (0.175 - 0.1176),
 		1e-12,
 	);
 	assert.isBelow(
-		sure({ goal: -0.0137, got: 0.175, given: 0.1176, flip: 0 }),
+		sure({ goal: -0.0137, traded: 0, got: 0.175, given: 0.1176, flip: 0 }),
 		0.001,
 	);
 	// A buyer paying in picks past their use: the cost in full.
 	assert.closeTo(
-		sure({ goal: 0.2, got: 0, given: 0.12, flip: 0.01 }),
+		sure({ goal: 0.2, traded: 0, got: 0, given: 0.12, flip: 0.01 }),
 		0.2 - 0.12 - 0.01,
 		1e-12,
 	);
+	// Title chances traded for building: 0.03 of them for 0.1 built are not
+	// made good by a quarter of it, 0.02 are.
+	const goal = (stands: number, built: number) =>
+		sure({ goal: built - stands, traded: stands, got: 0, given: 0, flip: 0 });
+	assert.isBelow(goal(0.03, 0.1), 0);
+	assert.isAbove(goal(0.02, 0.1), 0);
 });
 
 // A PACKAGE NOBODY COULD TAKE WHOLE (SmartView.packagePriceNow): priced piece

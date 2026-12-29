@@ -253,7 +253,7 @@ const moodComponents = async (
 		throw new Error(`tid ${tid} not found`);
 	}
 	const t = teams[ti]!;
-	const popRank = helpers.getPopRanks(teams)[ti]!;
+	const popRank = helpers.getPopRank(teams, t);
 
 	const components: MoodComponents = {
 		marketSize: 0,

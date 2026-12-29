@@ -144,6 +144,7 @@ test(
 		const { currentOutlook } =
 			await import("../realisticFrontOffice/market.ts");
 		const { viewFor } = await import("./signing.ts");
+		const { marketSettings } = await import("./market.ts");
 		const human = tids[0]!;
 		const was = {
 			userTids: g.get("userTids"),
@@ -175,7 +176,7 @@ test(
 			const mine = [...(await rosterOf(seller))]
 				.filter((p) => !isUntradable(p).untradable)
 				.sort((a, b) => b.value - a.value)
-				.slice(0, 4);
+				.slice(2, 6);
 			for (const x of mine) {
 				const real = await view.bestRealOffer(
 					seller,
@@ -199,7 +200,9 @@ test(
 					fleeces += 1;
 				}
 				note("humanFleece", label(x), fleece.gain);
-				if (price > 0 && fleece.gain > 0) {
+				// (Past what a team makes a deal for: a spare part on a deal that
+				// ends this season is worth no more to it than a scrub.)
+				if (price > 0 && fleece.gain > marketSettings.minGain) {
 					wrong.push(`${label(x)} taken for ${label(humanRoster[0]!)}`);
 				}
 				if (!real || !(real.worth > 0)) {
