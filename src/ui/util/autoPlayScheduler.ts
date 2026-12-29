@@ -9,6 +9,7 @@ import {
 	newRule,
 	nextFireForRule,
 	pastDeadline,
+	stopsAtPlayoffs,
 	summarizeRule,
 	type AutoPlayAmount,
 	type ScheduleRule,
@@ -180,6 +181,14 @@ export const withCollegeAtOnce = (
 		on ? { ...rule, collegeAtOnce: true } : rule,
 	);
 
+export const withStopAtPlayoffs = (
+	rules: ScheduleRule[],
+	on: boolean,
+): ScheduleRule[] =>
+	rules.map(({ stopAtPlayoffs: _, ...rule }) =>
+		on ? { ...rule, stopAtPlayoffs: true } : rule,
+	);
+
 const DEFAULT_SETTINGS = (): AutoPlaySettings => ({
 	enabled: false,
 	rules: [newRule()],
@@ -201,6 +210,7 @@ const DEFAULT_SETTINGS = (): AutoPlaySettings => ({
 // On the REAL CLOCK they are what it is for: every game is there to be watched
 // as it's played, and no night ends before each user has played their own game
 // (leagueClock.ts ClockWaits), so nobody's postseason goes by without them.
+// Unless the schedule is set to stop there (ScheduleRule stopAtPlayoffs).
 const PLAYABLE_PHASES = new Set<number>([
 	PHASE.REGULAR_SEASON,
 	PHASE.AFTER_TRADE_DEADLINE,
@@ -208,7 +218,8 @@ const PLAYABLE_PHASES = new Set<number>([
 ]);
 const canPlay = (phase: number, rules: readonly ScheduleRule[]) =>
 	PLAYABLE_PHASES.has(phase) ||
-	(phase === PHASE.PLAYOFFS && isRealClock(rules));
+	(phase === PHASE.PLAYOFFS && isRealClock(rules) && !stopsAtPlayoffs(rules));
+const SEASON_OVER = "Regular season over - auto play stopped.";
 
 const phaseName = (phase: number) => {
 	switch (phase) {
@@ -659,6 +670,10 @@ class AutoPlayScheduler {
 		this.setRules(withCollegeAtOnce(this.settings.rules, on));
 	}
 
+	setStopAtPlayoffs(on: boolean) {
+		this.setRules(withStopAtPlayoffs(this.settings.rules, on));
+	}
+
 	// Off the real clock with a day's games all played: its end isn't coming
 	// from the clock any more.
 	private async endHeldDay() {
@@ -890,6 +905,12 @@ class AutoPlayScheduler {
 				inChargeOfSimming: !!s.mpSyncIsHost,
 			});
 			this.timeoutID = setTimeout(() => this.onTimer(), RECHECK_MS);
+			return;
+		}
+		// (No clock is shown running to a sim that isn't coming.)
+		const { phase } = local.getState();
+		if (phase === PHASE.PLAYOFFS && !canPlay(phase, this.settings.rules)) {
+			this.stop(SEASON_OVER);
 			return;
 		}
 		if (!this.state.running) {
@@ -1219,7 +1240,7 @@ class AutoPlayScheduler {
 			if (phase === PHASE.PLAYOFFS) {
 				// Stops UNCONDITIONALLY, whatever pauseAtPhaseBoundaries says -
 				// see the note on PLAYABLE_PHASES.
-				this.stop("Regular season over - auto play stopped.");
+				this.stop(SEASON_OVER);
 			} else if (
 				this.settings.enabled &&
 				this.settings.pauseAtPhaseBoundaries
@@ -1433,7 +1454,7 @@ class AutoPlayScheduler {
 		// boundaries honour pauseAtPhaseBoundaries as the pre-fire gate does.
 		if (preview && !canPlay(preview.phase, this.settings.rules)) {
 			if (preview.phase === PHASE.PLAYOFFS) {
-				this.stop("Regular season over - auto play stopped.");
+				this.stop(SEASON_OVER);
 				return;
 			}
 			if (this.settings.pauseAtPhaseBoundaries) {

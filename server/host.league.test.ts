@@ -609,6 +609,29 @@ test("a commissioner sets auto play, and a day held by the clock ends with it", 
 	);
 }, 60_000);
 
+test("auto play set to stop at the season's end is off in the playoffs", async () => {
+	const room = await quietRoom(2);
+	const { rules, timeZone } = room.host.autoPlay ?? {
+		rules: [newRule()],
+		timeZone: "America/New_York",
+	};
+	const phases = { season: `${g.get("season")}`, phase: `${PHASE.PLAYOFFS}` };
+	room.call("toolsMenu", "autoPlaySeasons", phases);
+	await runUntilDone(room);
+	assert.equal(g.get("phase"), PHASE.PLAYOFFS);
+	const set = async (stopAtPlayoffs: boolean) => {
+		const asked = rules.map((rule) => ({ ...rule, stopAtPlayoffs }));
+		room.ask("autoPlay", { enabled: true, rules: asked, timeZone });
+		await server(room).wake();
+		return room.told.at(-1)!.autoPlay!;
+	};
+	const stopped = await set(true);
+	assert.equal(stopped.enabled, false);
+	assert.equal(stopped.paused, "Regular season over.");
+	assert.equal(stopped.scheduleRules![0]!.stopAtPlayoffs, true);
+	assert.equal((await set(false)).enabled, true);
+}, 60_000);
+
 test("auto play through the season goes a step at a time", async () => {
 	const room = await quietRoom(2);
 	const phases = { season: `${g.get("season")}`, phase: `${PHASE.PLAYOFFS}` };

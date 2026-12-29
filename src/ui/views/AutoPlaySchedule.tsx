@@ -3,8 +3,13 @@ import {
 	COURT3D_SPEEDS,
 	parseCourt3DSpeed,
 } from "../../common/court3dSpeeds.ts";
+import { PHASE } from "../../common/constants.ts";
 import { roomNow } from "../../common/roomClock.ts";
-import { collegeAtOnce, pastDeadline } from "../../common/scheduleTime.ts";
+import {
+	collegeAtOnce,
+	pastDeadline,
+	stopsAtPlayoffs,
+} from "../../common/scheduleTime.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
 import {
@@ -29,6 +34,7 @@ import {
 	simpleRule,
 	withCollegeAtOnce,
 	withRealClock,
+	withStopAtPlayoffs,
 	type AutoPlaySettings,
 	type AutoPlayState,
 	type ScheduleRule,
@@ -456,6 +462,8 @@ const AutoPlaySchedule = () => {
 	const nextRunAt = following ? mpAutoPlay?.nextRunAt : state.nextRunAt;
 	const limits = setting?.limits ?? mpAutoPlay?.limits ?? FIRST_LIMITS;
 	const realClock = isRealClock(rules);
+	// A device's countdown never plays the playoffs.
+	const alwaysStops = !mpSyncServer && !realClock;
 	const clock = following ? mpAutoPlay?.clock : state.clock;
 	// (A playoff night at its end, its users' own games still to play.)
 	const waitingFor = on
@@ -501,6 +509,12 @@ const AutoPlaySchedule = () => {
 		if (!preview || waiting) {
 			return undefined;
 		}
+		if (
+			preview.phase === PHASE.PLAYOFFS &&
+			(alwaysStops || stopsAtPlayoffs(rules))
+		) {
+			return undefined;
+		}
 		return projectScheduleRows({
 			rules,
 			from: new Date(nextDayFrom(clock, roomNow())),
@@ -510,7 +524,7 @@ const AutoPlaySchedule = () => {
 			afterDeadline: pastDeadline(preview.phase),
 		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [preview, rulesKey, clock?.opensAt, minute, waiting]);
+	}, [preview, rulesKey, clock?.opensAt, minute, waiting, alwaysStops]);
 
 	const setRules = (next: ScheduleRule[]) => {
 		if (onServer) {
@@ -673,6 +687,27 @@ const AutoPlaySchedule = () => {
 				/>
 			) : null}
 
+			{readOnly && rules.length === 0 ? null : (
+				<Switch
+					id="ap-stop-at-playoffs"
+					label="Stop when the regular season ends"
+					title={
+						alwaysStops
+							? "Only the real clock plays the playoffs"
+							: "Auto play turns off before the playoffs"
+					}
+					checked={alwaysStops || stopsAtPlayoffs(rules)}
+					disabled={readOnly || alwaysStops}
+					onChange={(on) => {
+						if (onServer) {
+							setRules(withStopAtPlayoffs(rules, on));
+						} else {
+							autoPlayScheduler.setStopAtPlayoffs(on);
+						}
+					}}
+				/>
+			)}
+
 			{realClock ? (
 				<div className="d-flex align-items-center gap-2 mb-3">
 					<label className="form-label mb-0" htmlFor="ap-3d-speed">
@@ -744,6 +779,7 @@ const AutoPlaySchedule = () => {
 								mode: realClock ? "clock" : "every",
 								...(realClock ? { speed3d: clockSpeed(rules) } : {}),
 								...(collegeAtOnce(rules) ? { collegeAtOnce: true } : {}),
+								...(stopsAtPlayoffs(rules) ? { stopAtPlayoffs: true } : {}),
 							},
 						])
 					}

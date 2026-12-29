@@ -18,6 +18,7 @@ import {
 	collegeAtOnce,
 	nextFireForRule,
 	pastDeadline,
+	stopsAtPlayoffs,
 	summarizeRule,
 	type AutoPlayAmount,
 	type ScheduleRule,
@@ -255,6 +256,9 @@ const lookAt = async (autoPlay: RoomAutoPlay, now: number): Promise<Look> => {
 
 	const limits = readLimits(autoPlay.limits);
 	const phase = g.get("phase");
+	if (phase === PHASE.PLAYOFFS && stopsAtPlayoffs(autoPlay.rules)) {
+		return off("Regular season over.");
+	}
 	const step = await stepInFront();
 	if (
 		OFFSEASON_STEPS.has(phase) &&

@@ -5,6 +5,7 @@ import {
 	type Shot,
 	thrownFor,
 	type Thrown,
+	wholly,
 } from "./follow.ts";
 
 const arms = {
@@ -74,6 +75,31 @@ describe("his arms after his shot", () => {
 		assert.isAbove(followFor(shot({ both: 0.1 })).guides[0], 800);
 		assert.isBelow(followFor(shot({ both: 0.9 })).guides[0], 560);
 	});
+
+	test("his shooting arm is the shot's own till it is down, and no part of it after", () => {
+		const f = followFor(shot());
+		const [starts, down] = f.shoots;
+		for (const t of [1, 40, 90, 330, 700, starts]) {
+			assert.closeTo(followAt(f, t)!.holds, 1, 1e-9, String(t));
+		}
+		let was = 1;
+		for (let t = starts; t < down; t += 16) {
+			const now = followAt(f, t)!.holds;
+			assert.isAtMost(now, was + 1e-9);
+			was = now;
+		}
+		assert.isBelow(was, 0.05);
+	});
+
+	test("moving by himself, it goes from where the shot had it: not let down twice", () => {
+		const f = followFor(shot());
+		const at = followAt(f, (f.shoots[0] + f.shoots[1]) / 2)!;
+		assert.isBelow(at.wN, 1);
+		assert.deepEqual(wholly(at, 0), at);
+		const w = wholly(at, 1);
+		assert.closeTo(w.wN, 1, 1e-9);
+		assert.closeTo(w.elN, at.elN - at.gives, 1e-9);
+	});
 });
 
 describe("his hands after a pass", () => {
@@ -86,5 +112,12 @@ describe("his hands after a pass", () => {
 			thrownFor(thrown({ far: 30, pace: 16 })).shoots[0],
 			far.shoots[0] - 80,
 		);
+	});
+
+	test("none of it kept off the rest of him, as a shot's is", () => {
+		const f = thrownFor(thrown());
+		for (let t = 0; t < 1200; t += 50) {
+			assert.equal(followAt(f, t)?.holds ?? 0, 0);
+		}
 	});
 });
