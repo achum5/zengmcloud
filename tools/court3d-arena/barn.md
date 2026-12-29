@@ -472,3 +472,24 @@ does not show step dimensions. The December videos remained unavailable.
 Both Git checkout endpoints failed TLS verification. No full-game
 render has been verified. Inspect the three cameras, substitutions,
 shadow contact and fallback paths before making this the default.
+
+### Court worker and camera check, 29 December 2026
+
+The page's query is absent from the module worker URL by default. Pass
+only barnDeck=1 to the court worker so the worker and page select the
+same bake. Chromium module worker checks loaded the deck lightmap and
+2 ft drop with this switch and v5 without it or with 0. Iowa remained
+flat. The heads worker URL was unchanged. Fourteen targeted Vitest tests
+passed across five suites using a local basketball test configuration.
+
+A partial checkout through the GitHub connector now runs makeCourtLooks
+and drawFrame in Chromium. Checked the 1100 x 620 Canvas path with the
+WebGL bowl and Barn board after loading the lightmaps. Camera positions
+in game feet were (47,120,62), (-15,18,12) and (0,88,16). The near
+backboard partially obscures the lane at the low end view. The corner
+view shows the scoreboard, trusses and student end. This empty-roster
+test uses fallback hardwood and line paint without LiveCourt's SVG.
+It does not validate the school art, gameplay, full GPU path or live
+substitutions. Do not present these diagnostics as completed game
+captures. Both Git endpoints still rejected the TLS chain and the
+December videos did not provide verifiable frames.
