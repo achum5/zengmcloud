@@ -40,7 +40,12 @@ export const buildFouls = (
 	let fouls: [number, number] = [0, 0];
 	let late: [number, number] = [0, 0];
 	let clock = Infinity;
+	// Between two clips of a reel, or after its last: what was called in the
+	// stretch cut out is for the next one's, cut to. Until then the bug says
+	// what it did as the last one ended.
+	let between = false;
 	const push = (t: number) => {
+		between = false;
 		const limit = period > numPeriods ? overtime : regular;
 		const over = (k: 0 | 1) =>
 			fouls[k] >= limit || (clock <= LAST_TWO && late[k] >= lastTwo);
@@ -61,7 +66,14 @@ export const buildFouls = (
 			fouls = [0, 0];
 			late = [0, 0];
 			clock = Infinity;
-			push(b.actionStart);
+			if (e.clipGap === true) {
+				between = true;
+			} else {
+				push(b.actionStart);
+			}
+			continue;
+		}
+		if (e.type === "gameOver" && e.clipGap === true) {
 			continue;
 		}
 		// A play shown on its own (see clipOfPlay): the period's fouls before
@@ -74,6 +86,8 @@ export const buildFouls = (
 				}
 				clock = f.clock;
 			}
+			push(b.preStart);
+		} else if (between) {
 			push(b.preStart);
 		}
 		if (typeof e.clock === "number") {

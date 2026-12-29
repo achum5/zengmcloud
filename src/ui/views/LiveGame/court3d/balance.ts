@@ -28,7 +28,7 @@ import {
 } from "./moves/falls.ts";
 import { bodyOf } from "./poses.ts";
 import { type Sample, STEP_MS, toMoves } from "./stepper.ts";
-import { PUT_MS, shotSince } from "./withinShot.ts";
+import { clipTill, PUT_MS, shotSince } from "./withinShot.ts";
 
 type Pt = { x: number; y: number };
 
@@ -1059,7 +1059,11 @@ export const goesOff = (
 	// (In the shot of the picture it is in: whatever has him aside past either
 	// end of that is the next one's to say.)
 	from = Math.max(from, shotSince(tl.cuts, at));
-	to = Math.min(to, (tl.cuts.find((c) => c >= lost.back) ?? Infinity) - PUT_MS);
+	// (Still on his way back as that ends, he is left on it there: where the
+	// next one has him is nothing he gets to.)
+	const ends = clipTill(tl.cuts, at) - PUT_MS;
+	to = Math.min(to, ends);
+	const back = Math.min(lost.back, ends);
 	const was = tr.moves;
 	const s: Sample[] = [];
 	const asWas = (t0: number, t1: number) => {
@@ -1079,11 +1083,11 @@ export const goesOff = (
 	asWas(from, at);
 	tr.moves = was;
 	forgetRuns([tr]);
-	s.push(...way);
-	asWas(lost.back + STEP_MS, to);
-	const end = floorSpotOf(tr, to);
+	s.push(...way.filter((q) => q.t <= ends));
+	asWas(back + STEP_MS, to);
+	const end = lost.back > ends ? s.at(-1) : floorSpotOf(tr, to);
 	if (end && to > s.at(-1)!.t) {
-		s.push({ t: to, ...end, vx: 0, vy: 0 });
+		s.push({ ...end, t: to, vx: 0, vy: 0 });
 	}
 	for (let i = 0; i < s.length; i++) {
 		const a = s[Math.max(0, i - 1)]!;
@@ -1092,7 +1096,7 @@ export const goesOff = (
 		s[i]!.vy = ((b.y - a.y) / (b.t - a.t)) * 1000;
 	}
 	const animAt = (t: number): Pick<Move, "anim" | "face"> | undefined => {
-		if (t >= at && t < lost.back) {
+		if (t >= at && t < back) {
 			const q = s.find((p) => p.t >= t) ?? s.at(-1)!;
 			if (act.anim === "reel" && t < lost.up) {
 				return { anim: "back", face: act.look!.x > way[0]!.x ? 1 : -1 };
@@ -1116,14 +1120,15 @@ export const goesOff = (
 	// Nothing else done till he is back in it, nor said with an arm.
 	tr.acts = [
 		...tr.acts
-			.filter((a) => a.t0 < at || a.t0 >= lost.back)
+			.filter((a) => a.t0 < at || a.t0 >= back)
 			.map((a) => (a.t0 < at && a.t1 > at ? { ...a, t1: at } : a)),
-		act,
-		...(lost.then ? [lost.then] : []),
+		...[act, ...(lost.then ? [lost.then] : [])]
+			.filter((a) => a.t0 < ends)
+			.map((a) => (a.t1 > ends ? { ...a, t1: ends } : a)),
 	].sort((a, b) => a.t0 - b.t0);
-	tr.arms = tr.arms.filter((a) => a.t1 <= at || a.t0 >= lost.back);
+	tr.arms = tr.arms.filter((a) => a.t1 <= at || a.t0 >= back);
 	forgetTurns([tr]);
-	return lost.back;
+	return back;
 };
 
 // What he can be up to around it and still lose his feet: a hand up at the

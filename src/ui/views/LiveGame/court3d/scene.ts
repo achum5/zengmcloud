@@ -171,6 +171,7 @@ import {
 	frontsOver,
 	nextStepAhead,
 	facingAt,
+	pictured,
 	poseOf,
 	ROOM_STEP,
 	stepOf,
@@ -765,9 +766,11 @@ const momentOf = (
 			evalPlayer(tl, p.pid, t);
 		if (st.shown) {
 			players.push(
-				withBody(
-					look && look.rate > FF_FROM ? fastLegs(st, look) : st,
-					bodyFor(p.pid),
+				pictured(
+					withBody(
+						look && look.rate > FF_FROM ? fastLegs(st, look) : st,
+						bodyFor(p.pid),
+					),
 				),
 			);
 		}
@@ -1141,8 +1144,9 @@ export type Frame = {
 	// (Every seat that is ever taken tonight taken: for a picture of the building
 	// kept all game - see stillTaker.ts.)
 	full?: true;
-	// The wall clock (ms), for what idles on its own time - the bench - rather
-	// than the game's, which races through a fast-forward and jumps at a cut.
+	// The picture's own time (ms - see show.ts livesOn), for what idles by itself -
+	// the bench - rather than the game's, which races through a fast-forward and
+	// jumps at a cut.
 	now?: number;
 	// How big a name tag is drawn, in picture pixels (see nameTag.ts tagScale).
 	textScale: number;
@@ -1644,7 +1648,7 @@ const openingTip = (tl: CourtTimeline, t: number): number => {
 
 // The crowd at t: on its feet for a big play, arms going - and in a tight
 // finish on its feet the whole way, arms going up now and then (`now` is
-// the wall clock, for the arms).
+// the picture's own time, for the arms).
 export const crowdAt = (tl: CourtTimeline, t: number, now: number): Crowd => {
 	const building = buildingAt(tl, t, now);
 	const ends = endsAt(tl, t, now);
@@ -1798,7 +1802,7 @@ export const roadAt = (tl: CourtTimeline, t: number, now: number): Stand => {
 // up and still); its hands (1 a hand for a basket, each at his own pace; 2
 // and 3 along with DEFENSE on its beat, hands together or apart). From the
 // game's time, so every device has the same fans up when; only how fast
-// each waves and claps goes by the wall clock, as the bench's idling does.
+// each waves and claps goes by the picture's own time, as the bench's idling does.
 export const standCode = (s: Stand, out: Float32Array, i: number) => {
 	out[i] = s.up;
 	out[i + 1] = s.arms ?? (s.still ? -1 : 0);

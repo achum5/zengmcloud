@@ -21,8 +21,7 @@
 // (And never more than 30 on a device its owner has told to take it easy: see
 // quality.ts.)
 //
-// Paused, the game holds still - only the crowd and the benches move - and 30
-// is plenty. Off the screen (scrolled away to the box score), nothing is
+// Paused, all of it holds still (see show.ts livesOn), and 30 is plenty. Off the screen (scrolled away to the box score), nothing is
 // drawn at all: the game goes on, as it does in a tab out of sight.
 
 export const FAST = 60;

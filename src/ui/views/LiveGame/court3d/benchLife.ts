@@ -120,7 +120,7 @@ const wayAt = (pid: number, t: number) => {
 	};
 };
 
-// Where he is in a loop: on the wall clock (see scene.ts benchPhase, and
+// Where he is in a loop: on the picture's own time (see scene.ts benchPhase, and
 // loopTime.ts for how), each man in his own time.
 export const loopPhase = (anim: AnimName, now: number, pid: number): number => {
 	const seed = (Math.abs(pid) * 0.37) % 1;
@@ -528,7 +528,7 @@ const deadSpan = (tl: CourtTimeline, t: number): boolean => {
 // ---- what he does ---------------------------------------------------------------
 
 // Something he does over a span: its anim, from when to when (game ms) -
-// a loop's phase on the wall clock - and his head turned (degrees: see
+// a loop's phase on the picture's own time - and his head turned (degrees: see
 // PlayerState.look) or the whole of it the other way round.
 export type BenchDoing = {
 	anim: AnimName;

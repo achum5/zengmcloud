@@ -793,8 +793,13 @@ const posted = (
 	}
 
 	// Laid.
-	layRuns(tr, t0, up, way, (v, t): Move["anim"] =>
-		t < turns ? "post" : v < 6 ? "walk" : "run",
+	layRuns(
+		tr,
+		t0,
+		up,
+		way,
+		(v, t): Move["anim"] => (t < turns ? "post" : v < 6 ? "walk" : "run"),
+		tl.cuts,
 	);
 	layRuns(
 		man,
@@ -808,6 +813,7 @@ const posted = (
 			return { x: a.x + (b.x - a.x) * (f - k), y: a.y + (b.y - a.y) * (f - k) };
 		},
 		(v) => (v < 9 ? "slide" : "run"),
+		tl.cuts,
 	);
 	const clear = (x: Track, a: number, b: number) => {
 		x.acts = x.acts.flatMap((c) =>

@@ -181,6 +181,29 @@ export type PlayClock<R extends Replay = Replay> = {
 	// there (see LOST_SLIPS).
 	slips?: number[];
 	lost?: boolean;
+	// THE PICTURE'S OWN TIME (ms), for all in it that moves whether anything of the
+	// game does or not - the crowd's arms, the benches: see livesOn.
+	life: number;
+};
+
+// A PICTURE HELD IS HELD, ALL OF IT. Paused, the men stood still in the middle of a
+// play and the building round them went on clapping: only the game went by the show's
+// clock, everybody else by the wall's. So they go by one of the picture's own, which
+// stops when it does - paused (`still`), or a clip played through, stood on
+// its last frame - and goes on from there with it. (`ms`: how long this frame
+// was. Stood with nothing paused - a dead ball, the page yet to say what is next, the
+// last look round the building once a game is over - it goes on.)
+export const livesOn = (
+	s: Pick<PlayClock, "life" | "t" | "replay">,
+	p: Pick<PlayInput, "stopAt">,
+	ms: number,
+	still: boolean,
+): number => {
+	const over = !s.replay && p.stopAt !== undefined && s.t >= p.stopAt;
+	if (!still && !over) {
+		s.life += ms;
+	}
+	return s.life;
 };
 
 export const makePlayClock = <R extends Replay>(
@@ -204,6 +227,7 @@ export const makePlayClock = <R extends Replay>(
 	prevCursor: -1,
 	prevPaused: paused,
 	prevSkips: skips,
+	life: 0,
 });
 
 // Before the cut: how far in it has come. Played at `base` times real
