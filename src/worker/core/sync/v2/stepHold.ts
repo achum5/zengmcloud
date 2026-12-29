@@ -42,6 +42,9 @@ export type StepHold = {
 	// is moved to it only when the hold ends with the step saved.
 	accepted?: number;
 	settling?: boolean;
+	// Somebody here changed something while the step was running: it is in the
+	// step's own version, and is gone with it.
+	asked?: boolean;
 	// How it ended, once it has.
 	result?: StepHoldResult;
 	readonly cache: unknown;
