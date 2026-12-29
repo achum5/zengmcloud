@@ -23,6 +23,7 @@ import type {
 	Team,
 	TeamSeason,
 } from "../../common/types.ts";
+import type { CollegeConf, School } from "../../common/collegeTypes.ts";
 import { venueName } from "../core/game/replayLooks.ts";
 import getRealTeamPlayerData from "../core/league/create/getRealTeamPlayerData.ts";
 import { applyRealPlayerPhotos } from "../core/league/processPlayerNewLeague.ts";
@@ -32,8 +33,10 @@ import { getMetaAttribute } from "../db/metaAttributes.ts";
 import {
 	resolveCourt,
 	resolveScoreBug,
+	withDecals,
 	type PictureReader,
 } from "./courtPictures.ts";
+import { confMarksOn } from "./confMarks.ts";
 import { generateFace } from "./face.ts";
 import { teamLookThen } from "./realLooksThen.ts";
 
@@ -128,7 +131,7 @@ const leagueLook = async (
 ): Promise<LookedUp> => {
 	const league = await connectLeague(lid);
 	try {
-		const attribute = async (key: "season" | "realBalls") =>
+		const attribute = async (key: "season" | "realBalls" | "collegeConfs") =>
 			(await league.get("gameAttributes", key))?.value as any;
 		const currentSeason: number = await attribute("season");
 		const team = await league.get("teams", tid);
@@ -164,8 +167,22 @@ const leagueLook = async (
 		const then = season < currentSeason ? row?.realLooks : undefined;
 		const scoreBug = then?.teamInfo ? then.scoreBug : team?.scoreBug;
 		const venue = then?.venue ?? team?.venue;
+		let floor = await resolveCourt(court, read);
+		if (floor?.confSlots?.length) {
+			// (A school's conference that season: see confMarks.ts.)
+			const confs: CollegeConf[] = (await attribute("collegeConfs")) ?? [];
+			const cid = row?.cid ?? team?.cid;
+			floor = withDecals(
+				floor,
+				await confMarksOn(
+					floor,
+					confs.find((c) => c.cid === cid && !c.retired),
+				),
+			);
+		}
+		const own = (team as School | undefined)?.arena;
 		return {
-			court: await resolveCourt(court, read),
+			court: floor,
 			jerseySkins: skins,
 			...(gear ? { gear } : {}),
 			...(scoreBug
@@ -178,6 +195,8 @@ const leagueLook = async (
 				titles: [],
 				retired: [],
 				...(venue ? { named: venueName(venue) } : {}),
+				// (A school's building.)
+				...(own ? { own } : {}),
 			},
 		};
 	} finally {

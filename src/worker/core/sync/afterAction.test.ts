@@ -411,6 +411,20 @@ describe("afterAction silent publishing", () => {
 		}
 	});
 
+	test("a GM's change made while a step runs here is noted, a page's own isn't", async () => {
+		const engine = { ...makeEngine().engine, askedMidStep: vi.fn() };
+		setSyncEngine(engine as any);
+		await changeTracker.runAdvance(async () => {
+			await seedOneGame();
+			await afterAction("main", "sportsbookSettle", {
+				onTurnedDown: () => {},
+			});
+			assert.strictEqual(engine.askedMidStep.mock.calls.length, 0);
+			await afterAction("main", "setNote", { onTurnedDown: () => {} });
+			assert.strictEqual(engine.askedMidStep.mock.calls.length, 1);
+		});
+	});
+
 	test("nor picks made one after another by a call still going on", async () => {
 		const { engine, published } = makeEngine();
 		setSyncEngine(engine as any);

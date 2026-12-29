@@ -4696,6 +4696,33 @@ describe("SyncEngineV2", () => {
 			engine.stop();
 		});
 
+		test("a change made here while the step ran goes with it, and its GM is told", async () => {
+			const room = new Room();
+			await seedVersions(room, 1);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 1, tid: 0 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const engine = new SyncEngineV2(new V2Transport("A", room));
+			engine.start();
+			idb.cache.discardForRestore = () => {};
+			idb.cache.fill = (async () => {}) as any;
+			engine.stepClaimedElsewhere = () => true;
+			const hold = engine.beginStepHold("2027-5", 2);
+			await engine.onLocalChangeset(
+				changesetOf(tradePut(2, 7)),
+				"actions.onePick",
+			);
+			// (In the step's own version: afterAction.ts.)
+			engine.askedMidStep();
+			const said = vi.spyOn(engine as any, "sayTurnedDown");
+			engine.stepHoldRan();
+			assert.strictEqual(await engine.awaitStepHold(hold, 5_000), "discarded");
+			assert.strictEqual(said.mock.calls.length, 1);
+			assert.isTrue(await engine.catchUp());
+			engine.stop();
+		});
+
 		test("another device took the step over and the room moved on: dropped, whoever is at it now", async () => {
 			const room = new Room();
 			await seedVersions(room, 1);

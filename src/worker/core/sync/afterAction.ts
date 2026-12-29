@@ -26,6 +26,7 @@ import {
 import { hasDiscord } from "./discordRoom.ts";
 import { simmedByServer } from "./leagueServer.ts";
 import { shouldTraceSyncLabel, syncDebugLog } from "./debugLog.ts";
+import { madeOnItsOwn } from "./refusals.ts";
 import { idb } from "../../db/index.ts";
 import { g, local, lock, logEvent, sim } from "../../util/index.ts";
 import { allStar } from "../index.ts";
@@ -131,6 +132,9 @@ export const afterAction = async (
 	if (changeTracker.midway() && !options?.bySim) {
 		options?.onQueued?.();
 		if (changeTracker.size() > 0) {
+			if (options?.onTurnedDown && !madeOnItsOwn(type, name)) {
+				getSyncEngine()?.askedMidStep();
+			}
 			scheduleRetry(type, name);
 		}
 		return true;

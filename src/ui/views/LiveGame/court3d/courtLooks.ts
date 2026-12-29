@@ -1,10 +1,6 @@
 import { OLD_FACES } from "./oldBoards.ts";
 import { detailNow, onDetailChange } from "./detail.ts";
-import {
-	isCollegeGid,
-	isSchoolTid,
-	sidOfTid,
-} from "../../../../common/college.ts";
+import { isCollegeGid, schoolSideSid } from "../../../../common/college.ts";
 import { type CourtInk, courtInkOf } from "../../../../common/courtInks.ts";
 import { schoolCourtColors } from "../../../../common/courtMarks.ts";
 import type { RealBall } from "../../../../common/realBall.ts";
@@ -341,10 +337,7 @@ const paintBuilding = (
 		colors: away?.colors,
 	};
 	const h = {
-		sid:
-			typeof home?.tid === "number" && isSchoolTid(home.tid)
-				? sidOfTid(home.tid)
-				: undefined,
+		sid: schoolSideSid(home),
 		own: night.arena?.own,
 		abbrev: home?.abbrev,
 		name: home?.name,
@@ -907,10 +900,7 @@ export const makeCourtLooks = ({
 		// Display order, same as the 2D court: [away (attacks left), home].
 		away = of.teams[1];
 		home = of.teams[0];
-		const schoolSid: number | undefined =
-			typeof home?.tid === "number" && isSchoolTid(home.tid)
-				? sidOfTid(home.tid)
-				: undefined;
+		const schoolSid = schoolSideSid(home);
 		// A neutral floor (a college tournament's, an event's - see
 		// neutralSite.ts): the building and its floor the event's, in its
 		// city, never the better seed's.
@@ -1524,9 +1514,7 @@ export const makeCourtLooks = ({
 		const lineInk = lineInkOf([floorHome?.court], () =>
 			courtInkOf(floorHome?.court),
 		);
-		const collegeLines =
-			!!home?.collegeFloor ||
-			(typeof home?.tid === "number" && isSchoolTid(home.tid));
+		const collegeLines = !!home?.collegeFloor || schoolSid !== undefined;
 		const apron: string =
 			floorHome?.court?.apron ||
 			(collegeLines

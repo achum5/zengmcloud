@@ -1,5 +1,13 @@
+import type { IDBPDatabase } from "@dumbmatter/idb";
 import { coarseAtLevel, shownCoarseLevel } from "../../common/coarsenRating.ts";
-import { SCHOOL_TID_OFFSET } from "../../common/college.ts";
+import {
+	isSchoolTid,
+	SCHOOL_TID_OFFSET,
+	sidOfTid,
+	type StatsLevel,
+	statsRowsAt,
+} from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
 	DEFAULT_PLAY_THROUGH_INJURIES,
 	DEFAULT_STADIUM_CAPACITY,
@@ -18,10 +26,19 @@ import type {
 } from "../../ui/views/Exhibition/index.tsx";
 import { GameSim, player, realRosters, team } from "../core/index.ts";
 import { processTeam } from "../core/game/loadTeams.ts";
+import type { CollegeSides } from "../core/GameSim.basketball/index.ts";
 import { gameSimToBoxScore } from "../core/game/writeGameStats.ts";
 import { getRosterOrderByPid } from "../core/team/rosterAutoSort.basketball.ts";
 import { connectLeague, idb } from "../db/index.ts";
+import { COLLEGE_RULES } from "../core/collegeLevel/rules.ts";
+import {
+	COLLEGE_SHOT_CLOCK,
+	COLLEGE_TUNING,
+} from "../core/collegeLevel/simGame.ts";
 import { getPlayersActiveSeason } from "../db/merged/players.ts";
+import type { LeagueDB } from "../db/connectLeague.ts";
+import { schoolRoundsWonText } from "../util/schoolRoundsWon.ts";
+import { gidOutsideSchedule } from "../util/gidOutsideSchedule.ts";
 import { g, helpers, local, toUI } from "../util/index.ts";
 import {
 	COURT_RATING_KEYS,
@@ -43,7 +60,6 @@ import {
 import { boxScoreToLiveSim } from "../views/liveGame.ts";
 import { getPlayoffsByConfFromSettings } from "../core/season/getPlayoffsByConf.ts";
 import { unwrapGameAttribute } from "../../common/unwrapGameAttribute.ts";
-import { randInt } from "../../common/random.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { hideTeamOvr } from "../../common/teamRatings.ts";
 import { exhibitionHasDh } from "../../common/exhibitionHasDh.ts";
@@ -63,37 +79,94 @@ export const getSeasons = async (lid: number) => {
 	const store = league.transaction("gameAttributes").store;
 	const season = await store.get("season");
 	const startingSeason = await store.get("startingSeason");
+	const collegeLevel = await store.get("collegeLevel");
 
-	league.close();
+	try {
+		// League database might be missing or corrupted, in which case it can't be used
+		if (
+			!season ||
+			typeof season.value !== "number" ||
+			!startingSeason ||
+			typeof startingSeason.value !== "number"
+		) {
+			return;
+		}
 
-	// League database might be missing or corrupted, in which case it can't be used
-	if (
-		!season ||
-		typeof season.value !== "number" ||
-		!startingSeason ||
-		typeof startingSeason.value !== "number"
-	) {
-		return;
+		return {
+			seasonStart: startingSeason.value,
+			seasonEnd: season.value,
+			// Its college level's, if it has one: the seasons its schools have
+			// rows for.
+			college: collegeLevel?.value
+				? await getCollegeSeasons(league, startingSeason.value, season.value)
+				: undefined,
+		};
+	} finally {
+		league.close();
 	}
+};
 
-	return {
-		seasonStart: startingSeason.value,
-		seasonEnd: season.value,
-	};
+const schoolsOfSeason = (season: number) =>
+	IDBKeyRange.bound([season, SCHOOL_TID_OFFSET], [season, Infinity]);
+
+const getCollegeSeasons = async (
+	league: IDBPDatabase<LeagueDB>,
+	first: number,
+	last: number,
+) => {
+	const index = league.transaction("teamSeasons").store.index("season, tid");
+	const seasons = [];
+	for (let season = first; season <= last; season++) {
+		if ((await index.getKey(schoolsOfSeason(season))) !== undefined) {
+			seasons.push(season);
+		}
+	}
+	return seasons.length > 0
+		? { seasonStart: seasons[0]!, seasonEnd: seasons.at(-1)! }
+		: undefined;
 };
 
 type ExhibitionTeamWithPop = ExhibitionTeam & {
 	pop: number;
 };
 
+// Everybody who could have been on one of the season's teams, or on the one
+// school asked for. (A list of all the schools does without: thousands of
+// players, for one roster.)
+const readPlayers = async (
+	league: IDBPDatabase<LeagueDB>,
+	season: number,
+	level: StatsLevel,
+	tid: number | undefined,
+) => {
+	if (level === "pro") {
+		return getPlayersActiveSeason(league, season);
+	}
+	if (tid === undefined) {
+		return [];
+	}
+	const store = league.transaction("players").store;
+	// (There now, and any who have played for it.)
+	const players = [
+		...(await store.index("tid").getAll(tid)),
+		...(await store.index("statsTids").getAll(tid)),
+	];
+	return [...new Map(players.map((p) => [p.pid, p])).values()];
+};
+
 const getSeasonInfoLeague = async ({
 	lid,
 	season,
 	pidOffset,
+	level,
+	tid: onlyTid,
 }: {
 	lid: number;
 	season: number;
 	pidOffset: number;
+	level: StatsLevel;
+	// Just this one.
+	tid?: number;
 }) => {
 	const league = await connectLeague(lid);
 
@@ -113,7 +186,10 @@ const getSeasonInfoLeague = async ({
 	const gameAttributes: Partial<GameAttributesLeague> = {};
 	const gameAttributesStore = league.transaction("gameAttributes").store;
 	for (const key of EXHIBITION_GAME_SETTINGS) {
-		const value = await getGameAttribute(key);
+		const value =
+			level === "college" && Object.hasOwn(COLLEGE_RULES, key)
+				? COLLEGE_RULES[key]
+				: await getGameAttribute(key);
 		gameAttributes[key] = value as any;
 	}
 
@@ -127,7 +203,7 @@ const getSeasonInfoLeague = async ({
 
 	// Same idea for Coarse Ratings: a league that shows ratings to the tens digit
 	// shouldn't have the exact numbers readable through Exhibition.
-	// (Pro teams, so not when that league's coarse ratings are college only.)
+	// (Not when that league's coarse ratings are the other level's only.)
 	const coarseRatings =
 		(await getGameAttribute("hideRatingsOnesDigit")) &&
 		coarseAtLevel(
@@ -135,7 +211,7 @@ const getSeasonInfoLeague = async ({
 				await getGameAttribute("collegeLevel"),
 				await getGameAttribute("hideRatingsOnesDigitLevel"),
 			),
-			"pro",
+			level,
 		);
 
 	const numGamesPlayoffSeries = await getGameAttribute("numGamesPlayoffSeries");
@@ -143,20 +219,44 @@ const getSeasonInfoLeague = async ({
 	const currentPhase = await getGameAttribute("phase");
 	const confs = await getGameAttribute("confs");
 	const playoffsByConf = await getGameAttribute("playoffsByConf");
+	if (level === "college") {
+		// This league's tournaments, for schoolRoundsWonText
+		for (const key of [
+			"collegeTourneyName",
+			"collegeTourneyNames",
+			"collegeSecondTourneyName",
+			"collegeSecondTourneyField",
+		] as const) {
+			g.setWithoutSavingToDB(key, await getGameAttribute(key));
+		}
+	}
 
 	const isCurrentOngoingSeason =
 		season === currentSeason && currentPhase < PHASE.DRAFT;
 
-	// (Pro teams: schools' rows come after them.)
+	// (Schools' rows come after the pro teams'.)
 	const teams = await league
 		.transaction("teams")
-		.store.getAll(IDBKeyRange.upperBound(SCHOOL_TID_OFFSET, true));
+		.store.getAll(
+			level === "college"
+				? IDBKeyRange.lowerBound(SCHOOL_TID_OFFSET)
+				: IDBKeyRange.upperBound(SCHOOL_TID_OFFSET, true),
+		);
+	const teamsByTid = new Map(teams.map((t) => [t.tid, t]));
 	const teamSeasons = await league
 		.transaction("teamSeasons")
 		.store.index("season, tid")
-		// (Pro teams: schools' rows come after them.)
 		.getAll(
-			IDBKeyRange.bound([season], [season, SCHOOL_TID_OFFSET], false, true),
+			onlyTid !== undefined
+				? IDBKeyRange.only([season, onlyTid])
+				: level === "college"
+					? schoolsOfSeason(season)
+					: IDBKeyRange.bound(
+							[season],
+							[season, SCHOOL_TID_OFFSET],
+							false,
+							true,
+						),
 		);
 
 	let pid = pidOffset;
@@ -164,30 +264,45 @@ const getSeasonInfoLeague = async ({
 	// g.season might not be set yet (fresh worker), but it's needed by addStatsRow and player.updateValues below
 	g.setWithoutSavingToDB("season", season);
 
-	const players = (await getPlayersActiveSeason(league, season)).filter((p) => {
-		// Keep players who ended the season on this team. Not perfect, will miss released players. Second check is for players added to the team in God Mode during the playoffs.
-		let seasonStats =
-			p.stats.findLast((row) => row.season === season && !row.playoffs) ??
-			p.stats.findLast((row) => row.season === season);
-		if (isCurrentOngoingSeason && (!seasonStats || seasonStats.tid !== p.tid)) {
-			// For current season, use p.tid as source of truth, to handle players who may not have a stats row yet
-			player.addStatsRow(p, season, false);
-			seasonStats = p.stats.at(-1);
-		}
-		if (!seasonStats) {
-			return false;
-		}
-		p.stats = [seasonStats];
+	const players = (await readPlayers(league, season, level, onlyTid)).filter(
+		(p) => {
+			// (A recruit, or somebody who has left school.)
+			if (
+				level === "college" &&
+				isCurrentOngoingSeason &&
+				!isSchoolTid(p.tid)
+			) {
+				return false;
+			}
 
-		// Also filter ratings here, why  not
-		const seasonRatings = p.ratings.findLast((row) => row.season === season);
-		if (!seasonRatings) {
-			return false;
-		}
-		p.ratings = [seasonRatings];
+			// Keep players who ended the season on this team. Not perfect, will miss released players. Second check is for players added to the team in God Mode during the playoffs.
+			const levelStats = statsRowsAt(p.stats, level);
+			let seasonStats =
+				levelStats.findLast((row) => row.season === season && !row.playoffs) ??
+				levelStats.findLast((row) => row.season === season);
+			if (
+				isCurrentOngoingSeason &&
+				(!seasonStats || seasonStats.tid !== p.tid)
+			) {
+				// For current season, use p.tid as source of truth, to handle players who may not have a stats row yet
+				player.addStatsRow(p, season, false);
+				seasonStats = p.stats.at(-1);
+			}
+			if (!seasonStats) {
+				return false;
+			}
+			p.stats = [seasonStats];
 
-		return true;
-	});
+			// Also filter ratings here, why  not
+			const seasonRatings = p.ratings.findLast((row) => row.season === season);
+			if (!seasonRatings) {
+				return false;
+			}
+			p.ratings = [seasonRatings];
+
+			return true;
+		},
+	);
 	// stats always has one row, from the filter above
 	const playersByTid = Map.groupBy(players, (p) => p.stats[0]!.tid);
 
@@ -198,11 +313,14 @@ const getSeasonInfoLeague = async ({
 	const exhibitionTeams: ExhibitionTeamWithPop[] = await Promise.all(
 		teamSeasons.map(async (teamSeason) => {
 			const tid = teamSeason.tid;
-			const t = teams[tid]!;
+			const t = teamsByTid.get(tid)!;
+			const sid = isSchoolTid(tid) ? sidOfTid(tid) : undefined;
 
 			let roundsWonText;
 			if (season === currentSeason && currentPhase < PHASE.PLAYOFFS) {
 				roundsWonText = "";
+			} else if (sid !== undefined) {
+				roundsWonText = schoolRoundsWonText(teamSeason as any);
 			} else {
 				roundsWonText = helpers.roundsWonText({
 					playoffRoundsWon: teamSeason.playoffRoundsWon,
@@ -308,9 +426,14 @@ const getSeasonInfoLeague = async ({
 				return depth;
 			};
 
+			const imgURL = teamSeason.imgURL ?? t.imgURL;
+
 			return {
 				abbrev: teamSeason.abbrev ?? t.abbrev,
-				imgURL: teamSeason.imgURL ?? t.imgURL,
+				imgURL:
+					sid === undefined
+						? imgURL
+						: schoolLogo({ sid, abbrev: t.abbrev, imgURL }),
 				imgURLSmall: teamSeason.imgURLSmall ?? t.imgURLSmall,
 				region: teamSeason.region ?? t.region,
 				name: teamSeason.name ?? t.name,
@@ -329,10 +452,13 @@ const getSeasonInfoLeague = async ({
 					roundsWonText,
 				},
 				ovr: 0,
-				hideOvr,
+				// (The team ratings' scale is the pros'. At a school's talent it
+				// reads -100, so nothing in the game shows it for one.)
+				hideOvr: hideOvr || sid !== undefined,
 				coarseRatings,
 				ovrHealthy: 0,
 				players: teamPlayers,
+				rosterLater: sid !== undefined && onlyTid === undefined,
 
 				// If current season, use current depth. Otherwise, auto generate later.
 				depth: isCurrentOngoingSeason ? translateDepthPids(t.depth) : undefined,
@@ -346,6 +472,14 @@ const getSeasonInfoLeague = async ({
 		gameAttributes,
 		teams: exhibitionTeams,
 	};
+};
+
+// Exhibition games are played outside any league, so by a new league's
+// settings, but for the ones chosen for the game.
+const setOutsideLeague = () => {
+	for (const key of helpers.keys(defaultGameAttributes)) {
+		g.setWithoutSavingToDB(key, defaultGameAttributes[key]);
+	}
 };
 
 export const getSeasonInfo = async (
@@ -362,8 +496,23 @@ export const getSeasonInfo = async (
 				lid: number;
 				season: number;
 				side?: number;
+				// Its pro teams, or its schools: all of them without their
+				// players (thousands), or the one asked for with them.
+				level?: StatsLevel;
+				tid?: number;
 		  },
 ) => {
+	if (!local.exhibitionGamePlayers) {
+		local.exhibitionGamePlayers = {};
+
+		// Its players are shown (ratingsStatsPopoverInfo) before any game is
+		// played.
+		setOutsideLeague();
+		g.setWithoutSavingToDB("season", 0);
+		g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+		g.setWithoutSavingToDB("numActiveTeams", 2);
+	}
+
 	let gameAttributes: Partial<GameAttributesLeague>;
 	let teams: ExhibitionTeamWithPop[];
 	const { side, ...from } = options;
@@ -386,21 +535,19 @@ export const getSeasonInfo = async (
 			await dressRealTeams(teams, from.season);
 		}
 	} else {
-		const info = await getSeasonInfoLeague({ ...from, pidOffset });
+		const info = await getSeasonInfoLeague({
+			...from,
+			level: from.level ?? "pro",
+			pidOffset,
+		});
 		gameAttributes = info.gameAttributes;
 		teams = info.teams;
 	}
 
-	if (!local.exhibitionGamePlayers) {
-		local.exhibitionGamePlayers = {};
-
-		// Some value here is needed for ratingsStatsPopoverInfo and game sim
-		g.setWithoutSavingToDB("season", 0);
-		g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
-		g.setWithoutSavingToDB("numActiveTeams", 2);
-	}
-
 	for (const t of teams) {
+		if (t.rosterLater) {
+			continue;
+		}
 		t.players = orderBy(t.players, (p) => last(p.ratings).ovr, "desc");
 		const ovrPlayers = t.players.map((p) => ({
 			pid: p.pid,
@@ -461,22 +608,21 @@ export const simExhibitionGame = async (
 		neutralSite,
 		healInjuries,
 		gameAttributes,
+		collegeRules,
 		phase,
 		teams,
 	}: {
 		neutralSite: boolean;
 		healInjuries: boolean;
 		gameAttributes: ExhibitionGameAttributes;
+		// The settings are a college game's.
+		collegeRules?: boolean;
 		phase: ExhibitionGamePhase;
 		teams: [ExhibitionTeam, ExhibitionTeam];
 	},
 	conditions: Conditions,
 ) => {
-	// Played outside any league, so by a new league's settings, but for the ones
-	// chosen here.
-	for (const key of helpers.keys(defaultGameAttributes)) {
-		g.setWithoutSavingToDB(key, defaultGameAttributes[key]);
-	}
+	setOutsideLeague();
 	g.setWithoutSavingToDB("season", Math.max(...teams.map((t) => t.season)));
 	g.setWithoutSavingToDB("phase", phase);
 	g.setWithoutSavingToDB("userTids", [0, 1]);
@@ -529,8 +675,12 @@ export const simExhibitionGame = async (
 		}
 	}
 
+	const sids = teams.map((t) =>
+		isSchoolTid(t.tid) ? sidOfTid(t.tid) : undefined,
+	);
+
 	// Box score components use gid as their React key, so each exhibition game needs a different one
-	const gid = randInt(0, 1000000000);
+	const gid = gidOutsideSchedule(sids[0] !== undefined);
 
 	const result = new GameSim({
 		gid,
@@ -542,6 +692,10 @@ export const simExhibitionGame = async (
 		allStarGame: false,
 		baseInjuryRate: g.get("injuryRate"),
 		dh,
+		...(collegeRules ? { shotClock: COLLEGE_SHOT_CLOCK } : {}),
+		college: sids.map((sid) =>
+			sid === undefined ? undefined : COLLEGE_TUNING,
+		) as CollegeSides,
 	}).run();
 
 	const ratingKeys =
@@ -581,6 +735,9 @@ export const simExhibitionGame = async (
 	});
 	for (const i of [0, 1] as const) {
 		liveSim.initialBoxScore.teams[i].season = teams[i].season;
+		if (sids[i] !== undefined) {
+			liveSim.initialBoxScore.teams[i].sid = sids[i];
+		}
 	}
 
 	liveSim.initialBoxScore.exhibition = true;

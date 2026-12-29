@@ -75,12 +75,19 @@ export const confDecals = async (
 	court: CourtStyle | undefined,
 	game: { season: number; teams: { tid: number }[] },
 ): Promise<CourtDecalPlaced[]> => {
-	const slots = court?.confSlots;
 	const tid = game.teams[0]?.tid;
-	if (!slots?.length || tid === undefined || !isSchoolTid(tid)) {
+	if (!court?.confSlots?.length || tid === undefined || !isSchoolTid(tid)) {
 		return [];
 	}
-	const conf = await schoolConf(tid, game.season);
+	return confMarksOn(court, await schoolConf(tid, game.season));
+};
+
+// The marks of a conference on a school's floor.
+export const confMarksOn = async (
+	court: CourtStyle,
+	conf: CollegeConf | undefined,
+): Promise<CourtDecalPlaced[]> => {
+	const slots = court.confSlots ?? [];
 	const info = conf ? { key: confKeyOf(conf), imgURL: conf.imgURL } : undefined;
 	const out: CourtDecalPlaced[] = [];
 	for (const slot of slots) {

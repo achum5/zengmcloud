@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2446,
+		date: "2026-12-28",
+		text: "Exhibition games can now be pro against college, or college against college. On the Exhibition Game page, pick College next to a league that has it, then any season and school. You can also play by college rules, under Game Sim Settings.",
+	},
+	{
+		n: 2445,
+		date: "2026-12-28",
+		text: "3D games on phones no longer turn choppy for a day after the page once had to reload itself in the middle of one. Phones stuck that way go back to normal with this update, and each game gives its memory back when you leave it, which leaves more room for the next one.",
+	},
+	{
+		n: 2444,
+		date: "2026-12-28",
+		text: "In a shared league, a change you make while your device is running the league's next step (a draft pick or the next phase) can no longer get lost without you knowing. If it didn't go through, you're told, so you can do it again.",
+	},
+	{
 		n: 2443,
 		date: "2026-12-28",
 		text: "In 3D games how hard a shot looks now goes with whether it goes in, as in the NBA. Shots that miss more often have a defender right there with a hand up, and makes come more often from a man who got free, at the rim above all.",

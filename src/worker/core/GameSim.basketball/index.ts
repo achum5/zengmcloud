@@ -167,7 +167,7 @@ type CompositeRating =
 
 // College games: their players' ratings sit well below pros' (most never go
 // pro), so a few pro formulas need help to give D1's numbers
-// (collegeLevel/simGame.ts COLLEGE_SIM_OPTIONS).
+// (collegeLevel/simGame.ts COLLEGE_TUNING).
 export type CollegeSimTuning = {
 	// A free throw goes in at least base + slope x his FT composite (the pro
 	// line, 0.45 + 0.6 x, takes over for good shooters).
@@ -186,7 +186,18 @@ export type CollegeSimTuning = {
 	// Added to how well a man finishes at the rim when settling whether he goes
 	// back up with an own board.
 	atRimShift: number;
+	// Added to a player's three-point composite when deciding whether he
+	// shoots a three (not whether it goes in), so a college shooter takes
+	// threes as often as a pro who stands where he does among his peers.
+	threeTendencyShift: number;
 };
+
+// Whose players they are: a college game's both sides, or, in an exhibition of
+// a pro team against a school, the school's alone.
+export type CollegeSides = [
+	CollegeSimTuning | undefined,
+	CollegeSimTuning | undefined,
+];
 
 type PlayerGameSim = {
 	id: number;
@@ -414,7 +425,8 @@ class GameSim extends GameSimBase {
 
 	elamTarget: number;
 
-	fatigueFactor: number;
+	// Each side's.
+	fatigueFactor: [number, number];
 
 	numPlayersOnCourt: number;
 
@@ -436,15 +448,10 @@ class GameSim extends GameSimBase {
 	// the team's shots (shotsOffTheGlass), for the lineup out there.
 	offTheGlass: [number[], number[]] = [[], []];
 
-	// Added to a player's three-point composite when deciding whether he
-	// shoots a three (not whether it goes in). College games
-	// (collegeLevel/simGame.ts) set it so a college shooter takes threes as
-	// often as a pro who stands where he does among his peers.
-	threePointTendencyShift: number;
 	// Seconds on a full shot clock: 24, or 30 in college games.
 	shotClock: number;
-	// College games only (collegeLevel/simGame.ts COLLEGE_SIM_OPTIONS).
-	college: CollegeSimTuning | undefined;
+	// Each side's, if it is a school (collegeLevel/simGame.ts COLLEGE_TUNING).
+	college: CollegeSides;
 
 	// What the score, the clock and the ball are worth, in a league whose teams
 	// play the end of a period by it (setting smartLateGame).
@@ -475,7 +482,6 @@ class GameSim extends GameSimBase {
 		allStarGame,
 		baseInjuryRate,
 		neutralSite,
-		threePointTendencyShift,
 		shotClock,
 		college,
 		playoffs,
@@ -489,9 +495,8 @@ class GameSim extends GameSimBase {
 		allStarGame: boolean;
 		baseInjuryRate: number;
 		neutralSite: boolean;
-		threePointTendencyShift?: number;
 		shotClock?: number;
-		college?: CollegeSimTuning;
+		college?: CollegeSides;
 		// Playoff rules whatever the phase (see GameSimBase).
 		playoffs?: boolean;
 		// A game already being played: where it stands, to play the rest of
@@ -512,8 +517,7 @@ class GameSim extends GameSimBase {
 			this.shotClock - this.possessionLength;
 
 		this.team = teams; // If a team plays twice in a day, this needs to be a deep copy
-		this.threePointTendencyShift = threePointTendencyShift ?? 0;
-		this.college = college;
+		this.college = college ?? [undefined, undefined];
 		if (g.get("smartLateGame")) {
 			this.situation = getSituation({
 				shotClock: this.shotClock,
@@ -607,10 +611,15 @@ class GameSim extends GameSimBase {
 		this.elamDone = false;
 		this.elamTarget = 0;
 
-		this.fatigueFactor = 0.055 * (college?.fatigueScale ?? 1);
+		this.fatigueFactor = [0, 0];
+		for (const t of teamNums) {
+			this.fatigueFactor[t] = 0.055 * (this.college[t]?.fatigueScale ?? 1);
+		}
 
 		if (this.playoffs) {
-			this.fatigueFactor /= 1.85;
+			for (const t of teamNums) {
+				this.fatigueFactor[t] /= 1.85;
+			}
 			this.synergyFactor *= 2.5;
 		}
 
@@ -690,7 +699,7 @@ class GameSim extends GameSimBase {
 					}
 					this.rest(p, (on - at) / 60);
 					const min = (Math.min(off, now) - on) / 60;
-					this.tire(p, min);
+					this.tire(p, min, t);
 					p.stat.min += min;
 					teamStat.min += min;
 					at = Math.min(off, now);
@@ -1803,7 +1812,8 @@ class GameSim extends GameSimBase {
 				this.ratingArray("rebounding", t, 5, []),
 				this.playersOnCourt[t].map(
 					(p) =>
-						p.compositeRating.shootingAtRim + (this.college?.atRimShift ?? 0),
+						p.compositeRating.shootingAtRim +
+						(this.college[t]?.atRimShift ?? 0),
 				),
 			);
 		}
@@ -1892,7 +1902,7 @@ class GameSim extends GameSimBase {
 					}
 
 					p.courtTime += min;
-					this.tire(p, min);
+					this.tire(p, min, t);
 				} else {
 					p.benchTime += min;
 					this.rest(p, min);
@@ -1902,9 +1912,10 @@ class GameSim extends GameSimBase {
 	}
 
 	// So many minutes on the floor, and on the bench.
-	tire(p: PlayerGameSim, min: number) {
+	tire(p: PlayerGameSim, min: number, t: TeamNum) {
 		// This used to be 0.04. Increase more to lower PT
-		p.energy += -min * this.fatigueFactor * (1 - p.compositeRating.endurance);
+		p.energy +=
+			-min * this.fatigueFactor[t] * (1 - p.compositeRating.endurance);
 
 		if (p.energy < 0) {
 			p.energy = 0;
@@ -2317,7 +2328,7 @@ class GameSim extends GameSimBase {
 		}
 		return secondChance(
 			this.lastOrbPlayer.compositeRating.shootingAtRim +
-				(this.college?.atRimShift ?? 0),
+				(this.college[this.o]?.atRimShift ?? 0),
 			this.t,
 			Math.min(this.shotClock, this.t - 0.1),
 			this.lastOrbFrom,
@@ -2523,12 +2534,12 @@ class GameSim extends GameSimBase {
 		);
 
 		// Too many players shooting 3s at the low end - scale 0.35-0.45 to 0.1-0.45, and 0-0.35 to 0-0.1
+		const threeTendencyShift = this.college[this.o]?.threeTendencyShift ?? 0;
 		let shootingThreePointerScaled2 =
-			this.threePointTendencyShift === 0
+			threeTendencyShift === 0
 				? shootingThreePointerScaled
 				: scaleHighThree(
-						p.compositeRating.shootingThreePointer +
-							this.threePointTendencyShift,
+						p.compositeRating.shootingThreePointer + threeTendencyShift,
 					);
 		if (shootingThreePointerScaled2 < 0.35) {
 			shootingThreePointerScaled2 =
@@ -2695,7 +2706,7 @@ class GameSim extends GameSimBase {
 				0.65 *
 				(p.compositeRating.drawingFouls / 0.5) ** 2 *
 				g.get("foulRateFactor") *
-				(this.college?.shootingFoulFactor ?? 1);
+				(this.college[this.o]?.shootingFoulFactor ?? 1);
 
 			if (this.allStarGame) {
 				foulFactor *= 0.4;
@@ -3401,8 +3412,9 @@ class GameSim extends GameSimBase {
 		// 95% max, a 75 FT rating gets you 90%, and a 25 FT rating gets you 60%
 		let ftp =
 			g.get("ftAccuracyFactor") * p.compositeRating.shootingFT * 0.6 + 0.45;
-		if (this.college) {
-			const [base, slope] = this.college.ftFloor;
+		const college = this.college[this.o];
+		if (college) {
+			const [base, slope] = college.ftFloor;
 			ftp = Math.max(ftp, base + slope * p.compositeRating.shootingFT);
 		}
 		ftp = helpers.bound(ftp, 0, 0.95);
@@ -3602,7 +3614,7 @@ class GameSim extends GameSimBase {
 		array: number[],
 	) {
 		const foulLimit = rating === "fouling" ? this.getFoulTroubleLimit() : 0;
-		const shift = this.college?.pickShift[rating] ?? 0;
+		const shift = this.college[t]?.pickShift[rating] ?? 0;
 		let total = 0;
 
 		// Scale composite ratings
