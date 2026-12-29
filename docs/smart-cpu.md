@@ -923,6 +923,13 @@ found flips reckoned bigger (median gain 0.018, against 0.007): the churn
 is the noise in contenders' values, which no flat cost removes. Still
 open.
 
+**The draft under way** (2026-12-29): the first pick left is priced as the best
+prospect left, on that pick's own rookie deal. Before, the prices went by a
+pick's place in the whole draft, so with ten picks made the eleventh was priced
+as the eleventh best prospect left, on the first pick's salary - and as every
+prospect moved up a salary with each pick made, the whole class was priced
+again. The owner's 2028 draft: the same 60 picks, 208 s to 107 s.
+
 **Picks priced as the rookies they become** (`picksAsRookies`, now on). By
 what a typical pick becomes, run C's 2025 save priced the next draft's
 expected top-three picks at 7% of a title and late firsts at 1-1.6%, while
