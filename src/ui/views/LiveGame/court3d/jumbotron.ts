@@ -73,6 +73,8 @@ type PicKind =
 	| "barLong"
 	| "barEnd"
 	| "cornerMain"
+	| "name"
+	| "doorWide"
 	| "cornerBar"
 	| "ribbon";
 // (`cut`: where one picture ends and the next begins, at its left and
@@ -87,6 +89,8 @@ type Skin =
 // reads left to right from in front of it - from z0 up to z1, and what each
 // side shows.
 type Tier = {
+	upper?: Pt2[];
+	video?: { width: number; height: number };
 	foot: Pt2[];
 	z0: number;
 	z1: number;
@@ -1643,13 +1647,55 @@ export type Jumbotron = {
 	own?: OwnBoard;
 };
 
+// Canvas counterpart of barn_board.py geometry(). Profile coordinates
+// are photo pixels. Only the active video size is a published measurement.
+// The provisional lift and bevels follow the Blender board.
+export const barnShape = (style: JumboStyle): JumboShape => {
+	const width = 13 + 8 / 12;
+	const height = 11 + 7 / 12;
+	const dx = width / 250;
+	const dz = height / 210;
+	const z = (row: number) => 25 + (370 - row) * dz;
+	const outline = (radius: number, flat: number) =>
+		boxFoot(2 * radius * dx, 2 * radius * dx, (radius - flat) * dx);
+	const profile = [
+		[370, 149, 130], [366, 152, 132], [331, 152, 132],
+		[320, 157, 150], [98, 206, 195], [88, 222, 198],
+		[56, 222, 198], [38, 229, 208], [0, 229, 208],
+	] as const;
+	const tiers = profile.slice(1).map(([row, radius, flat], i): Tier => {
+		const [start, r, f] = profile[i]!;
+		const foot = outline(r, f);
+		const upper = outline(radius, flat);
+		const feed = [undefined, "barLong", undefined, "mainLong", undefined,
+			"name", undefined, "doorWide"][i] as PicKind | undefined;
+		return {
+			foot, upper, z0: z(start), z1: z(row),
+			top: HOUSING_TOP, bottom: HOUSING,
+			sides: feed
+				? skinsFor(foot, feed, feed === "mainLong" ? "mainEnd" : feed,
+						feed === "mainLong" ? "#7a0019" : HOUSING)
+				: foot.map(() => ({ color: HOUSING })),
+			...(feed === "mainLong" ? { video: { width, height } } : {}),
+		};
+	});
+	const half = 229 * dx;
+	return {
+		style, tiers, speakers: [], cables: boxFoot(12, 12, 0),
+		longW: width, endW: width, mainH: height, cornerW: 0,
+		barLongW: 264 * dx, barEndW: 264 * dx, barH: 35 * dz,
+		x0: CX - half, x1: CX + half, y0: CY - half, y1: CY + half,
+		z0: z(370), z1: z(0),
+	};
+};
+
 export const makeJumbotron = (
 	style: JumboStyle,
 	teams: JumboTeams,
 	board?: BoardStyle | BuildingBoard,
 	own?: OwnBoard,
 ): Jumbotron => ({
-	shape: jumboShape(style),
+	shape: board === "barn" ? barnShape(style) : jumboShape(style),
 	teams,
 	made: new Map(),
 	...(board ? { board } : {}),
@@ -1741,6 +1787,15 @@ const picture = (
 	// (The building's colors: a neutral floor's its own.)
 	const home = colorsOf(j.teams.host ?? j.teams.home, "#8c1d40");
 	switch (kind) {
+		case "name":
+		case "doorWide": {
+			const face = boardPicture(j, kind, screen, alt, live);
+			return made(j, face.key, () => {
+				const c = canvasOf(512, kind === "name" ? 42 : 47);
+				face.paint(pen2d(c)!, c.width, c.height);
+				return c;
+			});
+		}
 		case "ribbon":
 			return ribbon;
 		case "mainLong":
@@ -2832,8 +2887,10 @@ const drawTier = (
 	for (let i = 0; i < n; i++) {
 		const a = foot[i]!;
 		const b = foot[(i + 1) % n]!;
-		const tl = project(cam, { x: a.x, y: a.y, z: z1 });
-		const tr = project(cam, { x: b.x, y: b.y, z: z1 });
+		const left = tier.upper?.[i] ?? a;
+		const right = tier.upper?.[(i + 1) % n] ?? b;
+		const tl = project(cam, { ...left, z: z1 });
+		const tr = project(cam, { ...right, z: z1 });
 		const bl = project(cam, { x: a.x, y: a.y, z: z0 });
 		// (Toward the camera: its top-left, top-right and bottom-left go
 		// round the right way in the picture.)
@@ -2870,6 +2927,25 @@ const drawTier = (
 			w: img.width,
 			h: img.height,
 		};
+		if (tier.video) {
+			fillPoly(ctx, [tl, tr, br, bl], "#7a0019", seam);
+			// Center the measured rectangle on the inclined shoulder.
+			const dx = (a.x + b.x - left.x - right.x) / 2;
+			const dy = (a.y + b.y - left.y - right.y) / 2;
+			const dz = z0 - z1;
+			const scale = tier.video.height / Math.hypot(dx, dy, dz);
+			const span = tier.video.width / Math.hypot(b.x - a.x, b.y - a.y);
+			const x = (b.x - a.x) * span;
+			const y = (b.y - a.y) * span;
+			plane.origin = {
+				x: (left.x + right.x + dx * (1 - scale) - x) / 2,
+				y: (left.y + right.y + dy * (1 - scale) - y) / 2,
+				z: z1 + dz * (1 - scale) / 2,
+			};
+			plane.alongX = { x: x / img.width, y: y / img.width, z: 0 };
+			const k = scale / img.height;
+			plane.alongY = { x: dx * k, y: dy * k, z: dz * k };
+		}
 		const across = Math.abs(tr.x - tl.x);
 		drawTexturedPlane(
 			ctx,
@@ -2899,7 +2975,7 @@ const drawTier = (
 	const down = !seenFromAbove(cam, z0);
 	if (up || down) {
 		const z = up ? z1 : z0;
-		const pts = foot.map((p) => project(cam, { x: p.x, y: p.y, z }));
+		const pts = (up && tier.upper ? tier.upper : foot).map(p => project(cam, { ...p, z }));
 		fillPoly(
 			ctx,
 			pts,

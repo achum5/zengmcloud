@@ -514,3 +514,22 @@ head and fan assets and fonts. No full app or GPU board signoff.
 confirms venue naming. Neither December video yielded accessible frames
 on retry. Keep the raised deck opt-in pending the measurements and
 art checks above.
+
+### December 29 — Canvas centerhung
+
+Canvas used the generic style even when the selected Blender board was
+barn. Mirror barn_board.py's eight profiles and four sloping video
+panels, four cable anchors, name band, upper strip and lower score feed.
+[University installation notice](https://gophersports.com/news/2012/5/24/Gophers_to_Improve_Sights_and_Sounds_at_Mariucci_Williams_Arena)
+specifies 164 by 139 inches per active face. The 25 ft lift, equal
+end faces and profile proportions remain model estimates. Canvas paints
+flush screens without the Blender bezel offsets. The 2012 measurements
+are historical. The 2026–27 ticket chart cannot confirm the mount and
+both video links still failed to yield frames. No baked asset changed.
+
+Ran Blender 4.3.2 barn_board.py dimension and normal assertions and
+16 focused Vitest checks. Repeated the seeded Chromium preview above
+on the merged sources. Wide view shows two adjacent faces with the score
+below. Broadcast crops the crown and baseline retains basket occlusion.
+Fallback art, game ads, missing auxiliary assets and lack of full-app
+validation still apply. This is not a finished venue.
