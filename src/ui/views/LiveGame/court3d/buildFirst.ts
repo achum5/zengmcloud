@@ -5,12 +5,13 @@ import {
 	onDetailChange,
 } from "./detail.ts";
 import { aheadRoom } from "./far/room.ts";
-import { onWorkersUp, workersUpAs } from "./held.ts";
+import { besideRoom } from "./builderRoom.ts";
+import { workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
 import { memoryShort, watchMemory, whenMemoryEases } from "./memory.ts";
+import { makePageNote } from "./pageNote.ts";
 import { logLine } from "./runLog.ts";
 import { twoGames } from "./severalGames.ts";
-import { makeRoom } from "./trial.ts";
 
 // A PHONE BUILDS ENOUGH OF A GAME TO START ON BEFORE ITS 3D COMES UP. The
 // two heaviest things a 3D game does are its picture made ready on the page
@@ -56,6 +57,8 @@ import { makeRoom } from "./trial.ts";
 // second (Alex's iPhone, log 6ZEEYZKP, 2026-12-29). Only a page gone again as
 // bare as that has them on the page's, for a day: the thread is all that is
 // left to put it down to (far/room.ts).
+//
+// (GONE WITH NO PICTURE UP, a game still being built for one: builderRoom.ts.)
 const UP_KEY = "court3dUp";
 // (What builds before 2026-12-20 kept of a phone found to have run out:
 // read no more, and taken off the device once.)
@@ -65,7 +68,6 @@ const RAN_OUT_KEY = "court3dBuildFirst";
 // room beside a builder was of a page holding every game before: found out
 // again.)
 const ON_PAGE_KEY = "court3dNoRoomAhead";
-const BESIDE_KEY = "court3dNoRoomBeside";
 type UpNote = {
 	what: string;
 	step?: number;
@@ -92,7 +94,6 @@ const upNoteOf = (kept: string): UpNote => {
 	}
 	return { what: kept };
 };
-const besideRoom = makeRoom(BESIDE_KEY);
 let looked = false;
 const lookForGone = () => {
 	if (looked) {
@@ -103,11 +104,10 @@ const lookForGone = () => {
 		localStorage.removeItem(RAN_OUT_KEY);
 		if (localStorage.getItem(ON_PAGE_KEY) !== null) {
 			localStorage.removeItem(ON_PAGE_KEY);
-			localStorage.removeItem(BESIDE_KEY);
+			besideRoom.again();
 		}
-		const up = localStorage.getItem(UP_KEY);
-		if (up !== null) {
-			localStorage.removeItem(UP_KEY);
+		const up = upNote.left();
+		if (up !== undefined) {
 			const note = upNoteOf(up);
 			const several = (note.games ?? 1) > 1;
 			if (several) {
@@ -347,32 +347,14 @@ export const joinBuildLine = (gid: number | undefined, signal: AbortSignal) => {
 let upNow = 0;
 let upWhat = "";
 let offs: (() => void)[] = [];
-const noteUp = () => {
-	try {
-		if (upNow > 0 && document.visibilityState === "visible") {
-			const note: UpNote = {
-				what: upWhat,
-				step: detailAt().at,
-				...(workersUpAs("builder") > 0 ? { building: true } : {}),
-				...(upNow > 1 ? { games: upNow } : {}),
-				...(workersUpAs("court") > 0 ? { ahead: true } : {}),
-				...(detailBareNow() ? { bare: true } : {}),
-			};
-			localStorage.setItem(UP_KEY, JSON.stringify(note));
-		} else {
-			localStorage.removeItem(UP_KEY);
-		}
-	} catch {
-		// (Nowhere to keep it.)
-	}
-};
-const leaving = () => {
-	try {
-		localStorage.removeItem(UP_KEY);
-	} catch {
-		// (Nowhere to keep it.)
-	}
-};
+const upNote = makePageNote(UP_KEY, (): UpNote => ({
+	what: upWhat,
+	step: detailAt().at,
+	...(workersUpAs("builder") > 0 ? { building: true } : {}),
+	...(upNow > 1 ? { games: upNow } : {}),
+	...(workersUpAs("court") > 0 ? { ahead: true } : {}),
+	...(detailBareNow() ? { bare: true } : {}),
+}));
 export const watchPageGone = (what: string): (() => void) => {
 	if (!coarseHere() || typeof document === "undefined") {
 		return () => {};
@@ -380,7 +362,7 @@ export const watchPageGone = (what: string): (() => void) => {
 	lookForGone();
 	upNow += 1;
 	upWhat = what;
-	noteUp();
+	const unkept = upNote.keep();
 	lineMoved();
 	if (upNow === 1) {
 		tightFor = 0;
@@ -389,15 +371,11 @@ export const watchPageGone = (what: string): (() => void) => {
 		tightAt = Date.now();
 		const looks = setInterval(lookTight, TIGHT_LOOK_MS);
 		offs = [
-			onDetailChange(noteUp),
-			onWorkersUp(noteUp),
+			onDetailChange(upNote.again),
 			() => {
 				clearInterval(looks);
 			},
 		];
-		document.addEventListener("visibilitychange", noteUp);
-		window.addEventListener("pagehide", leaving);
-		window.addEventListener("pageshow", noteUp);
 	}
 	let off = false;
 	return () => {
@@ -406,16 +384,13 @@ export const watchPageGone = (what: string): (() => void) => {
 		}
 		off = true;
 		upNow -= 1;
-		noteUp();
+		unkept();
 		lineMoved();
 		if (upNow === 0) {
 			for (const stop of offs) {
 				stop();
 			}
 			offs = [];
-			document.removeEventListener("visibilitychange", noteUp);
-			window.removeEventListener("pagehide", leaving);
-			window.removeEventListener("pageshow", noteUp);
 		}
 	};
 };

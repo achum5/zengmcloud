@@ -2,6 +2,7 @@ import { coarseHere, workerScript } from "./here.ts";
 import { PHONE_TAB_MB } from "./phoneBudget.ts";
 import { haveOf } from "./clockJoin.ts";
 import { buildersBeside } from "./codeRoom.ts";
+import { noRoomForTwo, twoBuildHere } from "./builderRoom.ts";
 import { courtsUp } from "./courtsUp.ts";
 import type {
 	CourtInput,
@@ -78,7 +79,8 @@ export const spawnCourtWorker = () =>
 // Ben's iPhone 15 past its line as his game came up (12-16 22:38Z: two of
 // a recap's games staged ahead as the 3D page started). But two while
 // enough of a game for its picture is built first, nothing of its 3D up yet
-// (see SIDE BY SIDE) - and the page not short of memory meanwhile.
+// (see SIDE BY SIDE) - and the page not short of memory meanwhile, nor known
+// to have no room for them (builderRoom.ts).
 const BUILDER_MOST_MB = 350;
 const stagersHere = (): number => {
 	if (typeof navigator === "undefined") {
@@ -90,7 +92,8 @@ const stagersHere = (): number => {
 			Math.floor(
 				((buildingFirst > 0 || gamesComing.size > 0) &&
 				sideBySideNow() &&
-				!memoryShort()
+				!memoryShort() &&
+				twoBuildHere()
 					? PHONE_TAB_MB.buildingFirst
 					: PHONE_TAB_MB.builders) / BUILDER_MOST_MB,
 			),
@@ -226,8 +229,12 @@ const staged = makeStagerPool<StageInput, Staged>(
 						? `staging: the second builder up and ready ${(ms / 1000).toFixed(1)} s after it was asked for`
 						: `staging: the second builder ${SECOND_WHY[what]}, ${(ms / 1000).toFixed(1)} s after it was asked for - its share done by the first, nothing staged again`,
 				);
+				if (what === "quiet" || what === "down") {
+					noRoomForTwo(`the second builder ${SECOND_WHY[what]}`);
+				}
 			},
 		},
+		inTurns: () => coarseHere() && !pairedHere(),
 		moreInTurn: () => partsToAsk(),
 		givesWay: (which) => {
 			const gives = pictureLeft() > GIVE_LEFT_MS[which];
@@ -255,6 +262,7 @@ const staged = makeStagerPool<StageInput, Staged>(
 		logLine(
 			`staging: a worker was put down with ${n} at work, one at a time from now`,
 		);
+		noRoomForTwo("a builder put down with more than one at work");
 	},
 	{
 		short: memoryShort,
@@ -300,8 +308,9 @@ export type StagingWatch = {
 	more: (tl: Staged) => void;
 	// (Each part as it is in, on the end of the game so far yet or not - two
 	// builders sharing them have the big ones in first, see stager.ts's
-	// HALVES: all that are, from the game's start on.)
-	along?: (parts: readonly CourtPart[]) => void;
+	// HALVES: all that are, from the game's start on. `through`: those gone
+	// through by its director, in yet or not.)
+	along?: (parts: readonly CourtPart[], through: readonly CourtPart[]) => void;
 	fail?: (error: unknown) => void;
 	signal?: AbortSignal;
 	wants?: () => Wants | undefined;
@@ -687,10 +696,13 @@ const tellMore = (st: Staging, sofar: Staged) => {
 		one.w?.more(sofar);
 	}
 };
-const tellAlong = (st: Staging, part: CourtPart) => {
-	st.partsIn.push(part);
+const tellAlong = (st: Staging, part: CourtPart, how: "in" | "through") => {
+	const parts = how === "in" ? st.partsIn : st.partsThrough;
+	if (!parts.includes(part)) {
+		parts.push(part);
+	}
 	for (const one of st.watching) {
-		one.w?.along?.(st.partsIn);
+		one.w?.along?.(st.partsIn, st.partsThrough);
 	}
 };
 const tellFail = (st: Staging, error: unknown) => {
@@ -708,6 +720,7 @@ type Staging = {
 	sofar: Staged | undefined;
 	// (The parts staged, as they came in: see StagingWatch's `along`.)
 	partsIn: CourtPart[];
+	partsThrough: CourtPart[];
 	// Which of the game's parts the game so far starts at: past the first, a
 	// game staged from where its page jumped to (see A GAME STAGED A PIECE
 	// AT A TIME).
@@ -1256,14 +1269,18 @@ const run = async (
 	// (A game's, staged from the part its page is in - see nextPart.)
 	const paced = !only && !onPage;
 	logLine(
-		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${pairedHere() ? ", each part shared by two builders" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
+		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${pairedHere() ? ", each part shared by two builders" : paced && coarseHere() ? ", by one builder in turn" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
 	);
-	// BESIDE A PICTURE, on a phone, there is room for one builder, and it does
-	// a kind of the work at a time: a good many parts laid out, then a fresh
-	// one plays them out (see stager.ts's TURN_PER) - so each is asked for as
-	// soon as the director is told, however many are.
+	// A PHONE'S ONE BUILDER, where there is no room for two of them - beside a
+	// picture, for a game likely to be next, or on a phone that never has (see
+	// builderRoom.ts) - does a kind of the work at a time: a good many parts laid out, then a fresh one plays them out (see stager.ts's
+	// TURN_PER) - so each is asked for as soon as the director is told, however
+	// many are. (One that does both, a part at a time, holds the code of both.
+	// Measured 2026-12-29 on GitHub's machine, a game built whole, WebKit's own
+	// memory over what the page held before: two of them 500 MB, one doing both
+	// 400, one in turn 240 - and the game in after 69, 91 and 101 s.)
 	const inTurn = () =>
-		paced && coarseHere() && buildingFirst === 0 && st.watching.size > 0;
+		paced && coarseHere() && (buildingFirst === 0 || !pairedHere());
 	// The game so far: parts `first` to `last` of it (none yet: `last` below
 	// `first`) - and whether its first part is told yet.
 	let first = 0;
@@ -1274,8 +1291,13 @@ const run = async (
 	// next, wherever it is itself: the key plays of a part over, and none in the
 	// few after it either, a phone's builder had four in hand by the page's
 	// count, and laid out sixteen more with the reel held on black.)
+	// (Built whole before its picture is up: needed once all of them are in, and
+	// none of them sooner.)
 	const inHand = (k: number): number => {
-		const { at = 0, waits } = wantsOf(st);
+		const { at = 0, waits, whole } = wantsOf(st);
+		if (whole && buildingFirst > 0) {
+			return Infinity;
+		}
 		const parts = Math.max(0, k - (waits ? Math.max(at, last + 1) : at));
 		return Math.min(
 			...wantedBy(st).map((w) => {
@@ -1298,7 +1320,7 @@ const run = async (
 			k !== undefined &&
 			k > (wantsOf(st).at ?? Infinity) &&
 			wantsOf(st).whole &&
-			pairedHere();
+			coarseHere();
 		// (Nobody to be seen in it: see Wants' `seen`.)
 		const rough = paced && k !== undefined && !toBeSeen(st, k);
 		const savedRough = saved && roughOf(saved);
@@ -1329,7 +1351,7 @@ const run = async (
 				if (had.goOn && !only) {
 					goneOnTo(had.goOn as HandOn);
 				}
-				tellAlong(st, part);
+				tellAlong(st, part, "in");
 				logLine(
 					`part ${n} (lines ${part.from}-${part.to}) read back from this device in ${((performance.now() - from) / 1000).toFixed(1)} s, ${((performance.now() - began) / 1000).toFixed(1)} s in all, ${(had.bytes / 2 ** 20).toFixed(1)} MB`,
 				);
@@ -1393,6 +1415,7 @@ const run = async (
 							if (h) {
 								handOn = h;
 								goneOnTo(h);
+								tellAlong(st, part, "through");
 								sideBySide();
 							}
 						},
@@ -1492,7 +1515,7 @@ const run = async (
 		logLine(
 			`${rough ? "laid out only" : "staged"} part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${how}${packed > 0 ? `, ${packed} runs packed` : ""}${sizeCarried(tl) > 0 ? `, ${(sizeCarried(tl) / 2 ** 20).toFixed(1)} MB as sent` : ""}`,
 		);
-		tellAlong(st, part);
+		tellAlong(st, part, "in");
 		// Its strides, once they are in - or not to be had from its builder,
 		// left to the page.
 		const got = tl;
@@ -1875,6 +1898,7 @@ const begin = (
 		gid: full.gid,
 		sofar: undefined,
 		partsIn: [],
+		partsThrough: [],
 		from: 0,
 		first,
 		watching: new Set(),
@@ -2290,6 +2314,10 @@ export const stageFirst = async (
 		buildingFirst -= 1;
 	}
 };
+// (Gone through by the director and laid out, a part is so much of the way:
+// by one builder in turn a good many are, one after another, before any of them
+// is in.)
+const THROUGH_SHARE = 0.4;
 // (How many games are building first now: see PHONE_TAB_MB's buildingFirst.)
 let buildingFirst = 0;
 // ... and on till the court itself is on the page, though enough of it is in:
@@ -2338,11 +2366,15 @@ const builtFirst = async (
 			stageCourt(input, {
 				// (Looked at right away, below: enough of it in.)
 				more: stagingWantsMore,
-				along: (parts) => {
-					inSoFar(
-						parts
+				along: (parts, through) => {
+					const linesOf = (some: readonly CourtPart[]) =>
+						some
 							.filter((part) => part.from >= from)
-							.reduce((n, part) => n + part.to + 1 - part.from, 0),
+							.reduce((n, part) => n + part.to + 1 - part.from, 0);
+					inSoFar(
+						linesOf(parts) +
+							THROUGH_SHARE *
+								linesOf(through.filter((part) => !parts.includes(part))),
 					);
 				},
 				signal,
