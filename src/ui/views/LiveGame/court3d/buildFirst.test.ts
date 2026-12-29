@@ -57,8 +57,9 @@ describe("3D: room to build beside the picture", () => {
 		first.workerDown(builder);
 		assert.isTrue((await page()).buildsBesideHere());
 	});
-	test("gone with a builder and the frames' thread both up: the builder's doing - the thread's only where there was none", async () => {
-		const ahead = async () => (await import("./far/room.ts")).aheadRoom.now();
+	const ahead = async () => (await import("./far/room.ts")).aheadRoom.now();
+	const bare = async () => (await import("./detail.ts")).detailBareNow();
+	test("gone with a builder and the frames' thread both up: the builder's doing", async () => {
 		const first = await page();
 		first.watchPageGone("game 1");
 		first.workerUp({}, "court");
@@ -66,11 +67,42 @@ describe("3D: room to build beside the picture", () => {
 		const next = await page();
 		assert.isFalse(next.buildsBesideHere());
 		assert.isTrue(await ahead());
-		// (Gone again with no builder: the thread's then.)
-		next.watchPageGone("game 2");
-		next.workerUp({}, "court");
-		assert.isFalse((await page()).buildsBesideHere());
+		assert.isFalse(await bare());
+	});
+	test("gone with its picture alone: bare while the next page is open, its thread kept - the thread's doing only gone again so", async () => {
+		const first = await page();
+		first.watchPageGone("game 1");
+		first.workerUp({}, "court");
+		const next = await page();
+		assert.isTrue(next.buildsBesideHere());
+		assert.isTrue(await ahead());
+		assert.isTrue(await bare());
+		// (Played through, and the page opened again: as it was.)
+		next.watchPageGone("game 2")();
+		const third = await page();
+		assert.isTrue(third.buildsBesideHere());
+		assert.isFalse(await bare());
+		// (Gone, and gone again as bare as it gets.)
+		third.watchPageGone("game 3");
+		third.workerUp({}, "court");
+		const fourth = await page();
+		fourth.watchPageGone("game 4");
+		fourth.workerUp({}, "court");
+		assert.isTrue(await ahead());
+		(await page()).buildsBesideHere();
 		assert.isFalse(await ahead());
+		vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+		assert.isTrue(await ahead());
+	});
+	test("a phone an earlier build had its frames on the page of: on their thread again, its room beside a builder found out anew", async () => {
+		kept.set("court3dNoRoomAhead", String(Date.now()));
+		noRoomBeside();
+		assert.isTrue((await page()).buildsBesideHere());
+		assert.isTrue(await ahead());
+		assert.isFalse(kept.has("court3dNoRoomAhead"));
+		// (Once only.)
+		noRoomBeside();
+		assert.isFalse((await page()).buildsBesideHere());
 	});
 	// (See NO ROOM FOR THE TWO: told before the page is gone.)
 	test("short of memory for ten seconds with a builder beside the picture: told once, whole first from then on", async () => {

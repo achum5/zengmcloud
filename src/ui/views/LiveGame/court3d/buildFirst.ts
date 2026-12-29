@@ -1,4 +1,9 @@
-import { detailAt, detailBare, onDetailChange } from "./detail.ts";
+import {
+	detailAt,
+	detailBare,
+	detailBareNow,
+	onDetailChange,
+} from "./detail.ts";
 import { aheadRoom } from "./far/room.ts";
 import { onWorkersUp, workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
@@ -33,26 +38,41 @@ import { makeRoom } from "./trial.ts";
 // the page not left, hidden or loaded again - iOS let go of it for its
 // memory. Told by a note kept on the device while a picture is up (UP_KEY),
 // found still there by the page that comes up after: said in the log, with
-// the step of detail it was drawn at then - nothing drawn differently for
-// it (see detail.ts: none of it kept) - and whether a builder was up beside
-// the picture: no room for the two at once (see above) - or several games'
-// pictures: one at a time then, for a day (see severalGames.ts) - or its frames
-// worked out on a thread of their own: on the page's, for a day (far/room.ts).
+// the step of detail it was drawn at then - and whether a builder was up
+// beside the picture: no room for the two at once (see above) - or several
+// games' pictures: one at a time then, for a day (see severalGames.ts).
 // ONE THING AT A TIME, THE BIGGEST FIRST: a builder is some 150-200 MB beside
-// the picture, the frames' thread next to nothing more than the page doing its
-// work (2026-12-27: 620-671 MB with it, 614-667 without) - so with both up it
-// was the builder. (Put down to the thread, it took nothing off a phone that
-// went as the rest of its game was built: Ben's iPhone 15, 2026-12-28.)
+// the picture, so with one up it was the builder.
+//
+// GONE WITH ONE PICTURE ALONE: as bare as it gets while this page is open
+// (detail.ts BARE_STEP) - and its frames still worked out on a thread of their
+// own. They went to the page's for a day once, and it was the worse of the
+// two: a thread put down gives back all its game made, and what a game makes on
+// the page stays there - its compiled code, its canvases. After one Key Plays
+// game left, a college league open, WebKit's own memory was some 760 MB so,
+// 500 to 580 with the thread. So the phone was over Safari's line from its second game on, the
+// whole page stopped three or four times a second for its memory cleared
+// through, and nothing worked out ahead to show meanwhile: 21-30 frames a
+// second (Alex's iPhone, log 6ZEEYZKP, 2026-12-29). Only a page gone again as
+// bare as that has them on the page's, for a day: the thread is all that is
+// left to put it down to (far/room.ts).
 const UP_KEY = "court3dUp";
 // (What builds before 2026-12-20 kept of a phone found to have run out:
 // read no more, and taken off the device once.)
 const RAN_OUT_KEY = "court3dBuildFirst";
+// (Frames on the page's thread for a day, as builds before 2026-12-29 kept it
+// after a page gone once: read no more. What a phone so found out about its
+// room beside a builder was of a page holding every game before: found out
+// again.)
+const ON_PAGE_KEY = "court3dNoRoomAhead";
+const BESIDE_KEY = "court3dNoRoomBeside";
 type UpNote = {
 	what: string;
 	step?: number;
 	building?: boolean;
 	games?: number;
 	ahead?: boolean;
+	bare?: boolean;
 };
 const upNoteOf = (kept: string): UpNote => {
 	try {
@@ -64,6 +84,7 @@ const upNoteOf = (kept: string): UpNote => {
 				building: v.building === true,
 				games: typeof v.games === "number" ? v.games : undefined,
 				ahead: v.ahead === true,
+				bare: v.bare === true,
 			};
 		}
 	} catch {
@@ -71,7 +92,7 @@ const upNoteOf = (kept: string): UpNote => {
 	}
 	return { what: kept };
 };
-const besideRoom = makeRoom("court3dNoRoomBeside");
+const besideRoom = makeRoom(BESIDE_KEY);
 let looked = false;
 const lookForGone = () => {
 	if (looked) {
@@ -80,6 +101,10 @@ const lookForGone = () => {
 	looked = true;
 	try {
 		localStorage.removeItem(RAN_OUT_KEY);
+		if (localStorage.getItem(ON_PAGE_KEY) !== null) {
+			localStorage.removeItem(ON_PAGE_KEY);
+			localStorage.removeItem(BESIDE_KEY);
+		}
 		const up = localStorage.getItem(UP_KEY);
 		if (up !== null) {
 			localStorage.removeItem(UP_KEY);
@@ -89,11 +114,14 @@ const lookForGone = () => {
 				twoGames.noRoom();
 			} else if (note.building) {
 				besideRoom.none();
-			} else if (note.ahead) {
-				aheadRoom.none();
+			} else {
+				detailBare(true);
+				if (note.ahead && note.bare) {
+					aheadRoom.none();
+				}
 			}
 			logLine(
-				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built whole first for a day" : note.ahead ? ", its frames worked out ahead: on the page for a day" : ""})`,
+				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built whole first for a day" : `${note.bare ? ", as bare as it gets" : ""}${note.ahead ? ", its frames worked out ahead" : ""}: ${note.ahead && note.bare ? "on the page for a day" : "as bare as it gets"}`})`,
 			);
 		}
 	} catch {
@@ -328,6 +356,7 @@ const noteUp = () => {
 				...(workersUpAs("builder") > 0 ? { building: true } : {}),
 				...(upNow > 1 ? { games: upNow } : {}),
 				...(workersUpAs("court") > 0 ? { ahead: true } : {}),
+				...(detailBareNow() ? { bare: true } : {}),
 			};
 			localStorage.setItem(UP_KEY, JSON.stringify(note));
 		} else {
