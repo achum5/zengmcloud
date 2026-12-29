@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2463,
+		date: "2026-12-29",
+		text: "Shared leagues now keep their updates in the cloud for 30 days instead of 6, so you can be away for up to a month and pick up where you left off. A change you made offline before going away still goes up when you're back.",
+	},
+	{
 		n: 2462,
 		date: "2026-12-29",
 		text: "A college player's scouting report no longer disappears once he's in the draft. It stays on his page and in Draft Scouting until he's picked, held up against the rest of his draft class.",

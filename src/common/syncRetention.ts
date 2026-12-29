@@ -29,14 +29,25 @@
 // weight the moment everyone has read it - which, for a league played daily, is
 // the same day it was written.
 //
-// THE COST, and it is a real one: a device that has not opened the app for
-// longer than this, while the others kept playing, needs entries that no longer
-// exist. It is refused at connect (see isTooFarBehind) and has to re-import a
-// fresh export. Six days covers a long weekend plus a couple of days either
-// side, so an ordinary week away is the first thing that costs a re-import
-// rather than a Friday-to-Monday gap. Raise it again if that still bites.
-export const RETENTION_DAYS = 6;
-export const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000;
+// A device that has been away for longer than this, while the others played, is
+// told so and takes the league's copy again (see roomKeeper.ts). A month (the
+// owner, 2026-12-29; six days before): somebody can be away for all of it and
+// still go on from where they were. What is kept is packed, so a month of it
+// costs cents. A league with its own project keeps its changes from one copy
+// of the league to the next instead, however old they are.
+export const RETENTION_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const RETENTION_MS = RETENTION_DAYS * DAY_MS;
+
+// A device's own change that never got to go up waits on it for LONGER than
+// the room keeps what came after. Dropped sooner, a device back in time would
+// catch up with everybody else and keep a change nobody has, for good. Past
+// that it takes the league anew, and what was waiting goes with the old one.
+export const UNSENT_KEPT_MS = RETENTION_MS + 7 * DAY_MS;
+
+// The answers a league's own server gives to moves: nobody asks for one after
+// a minute, so they don't need the month.
+export const ANSWER_KEPT_MS = 6 * DAY_MS;
 
 // Can this device still catch up from the log, or did the entries it needs get
 // deleted while it was away?

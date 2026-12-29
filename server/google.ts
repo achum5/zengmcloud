@@ -25,7 +25,7 @@ import type {
 	OnlineSaves,
 } from "../src/common/onlineLeague.ts";
 import { readersOf } from "./people.ts";
-import { ttlAtMsFor } from "../src/common/syncRetention.ts";
+import { ANSWER_KEPT_MS, ttlAtMsFor } from "../src/common/syncRetention.ts";
 import type { DiscordRoom } from "../src/worker/core/sync/discord.ts";
 import { glanceIdOf } from "../src/worker/core/sync/glance.ts";
 import {
@@ -612,7 +612,7 @@ export class GoogleRoom implements Room {
 			last.push({
 				update: {
 					name: `${this.league}/orders/${id}`,
-					fields: toFields({ answer, ttlAt: new Date(ttlAtMsFor(at)) }),
+					fields: toFields({ answer, ttlAt: new Date(at + ANSWER_KEPT_MS) }),
 				},
 				updateMask: { fieldPaths: ["answer", "ttlAt"] },
 				updateTransforms: [
