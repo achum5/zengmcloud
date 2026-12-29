@@ -1593,7 +1593,9 @@ export const prepGpu = (
 		sc.boardSent = 0;
 		sc.clocksSent = 0;
 	}
-	if (board && jb && boardSeen) {
+	// During the Barn's tracking view, prime the hidden board a couple of
+	// regions per frame so the first wide shot doesn't cut to black panels.
+	if (board && jb && (boardSeen || (jb.board === "barn" && cam.upright))) {
 		const live = {
 			...(f.score ? { score: f.score } : {}),
 			clock: f.clock ?? "",
@@ -1622,6 +1624,7 @@ export const prepGpu = (
 		sc.boardSent += boardPaint(gl, board, {
 			pic: (name) => boardPicture(jb, name, main, alt, live, screen),
 			owner: jb,
+			primeOnly: !boardSeen,
 		});
 	}
 	// And the clocks on the backs of the stanchions (with the baskets: not

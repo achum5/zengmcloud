@@ -86,6 +86,18 @@ const load = async (file = "bowl.bin") => {
 };
 
 describe("The Barn", () => {
+	test("the raised floor retains the flat bowl's seat locations, headings and tiers", async () => {
+		const flat = await load("bowl-barn.bin");
+		const raised = await load("bowl-barn-deck.bin");
+		assert.equal(raised.unit, flat.unit);
+		assert.equal(raised.anchors.upperFront, flat.anchors.upperFront);
+		assert.equal(raised.seats, flat.seats);
+		assert.isTrue(raised.seat.every((value, i) => value === flat.seat[i]));
+		for (let i = 3; i < raised.seatLight.length; i += 4) {
+			assert.equal(raised.seatLight[i], flat.seatLight[i]);
+		}
+	});
+
 	test("the Barnyard draws home supporters only in the lower student end", async () => {
 		const bowl = await load("bowl-barn.bin");
 		const looks = [false, true, true, false].map(homeFan => ({ homeFan }));

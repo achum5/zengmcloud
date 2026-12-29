@@ -700,6 +700,8 @@ export const boardFetch = (style: BoardFile, own?: OwnBoard) => {
 // HOW IT LOOKS NOW: what each region shows (see jumbotron.ts boardPicture),
 // asked for by name and its length in feet.
 export type BoardLook = {
+	// Fill blank regions while out of sight without refreshing live feeds.
+	primeOnly?: boolean;
 	pic: (name: string, ft: number) => BoardPic;
 	// Whose pictures (a new one - its logos or sponsors in - all of them
 	// painted again).
@@ -1160,6 +1162,9 @@ export const boardPaint = (
 	}
 	let boxes = 0;
 	for (const r of b.regions) {
+		if (look.primeOnly && r.key !== undefined) {
+			continue;
+		}
 		const pic = look.pic(r.name, r.ft[0]);
 		if (pic.key === r.key) {
 			continue;

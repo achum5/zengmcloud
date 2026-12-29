@@ -551,3 +551,29 @@ and pass after in barnBoard.test.ts and checked three simulated views in
 Chromium. The wide view retains the board. 17 focused checks passed.
 The WebGL scene change transpiled but the full GPU game remains untested.
 No static geometry changed. Raised deck and artwork limitations still apply.
+
+### December 29 — WebGL preview and first wide cut
+
+Reused the seeded possession above with gpuScene, gameSized, prepGpu and
+gameShown in Chromium. The same raised bowl, board and three furniture
+packs (ten files including lighting) matched the published blob IDs.
+barn_gpu.mjs decoded 204 courtside, 30 sideline and 137 extras instances.
+The raised and flat meshes share 13,028 identical seat positions, headings
+and tiers, in 1/16 ft units. This checks export consistency only. The
+[price map](https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/gophersports.com/images/2026/3/2/MBB-SeasonTicketPriceMap-2026.jpg)
+does not give a seat inventory.
+
+With the board out of sight for tracking, its first wide frame showed
+black screens. Prime blank regions while hidden, preserving the normal
+two full uploads per frame. After asset load, the observed counts were
+2, 2, 1 then zero until the cut. Seven tracking frames followed by wide,
+baseline and broadcast all returned true with zero WebGL errors. Both
+video faces in the wide view showed the game ad. An immediate cold start
+can still expose unpainted regions before enough frames have elapsed.
+
+This isolated production renderer check predates the concurrent dribble
+merge. It uses the default SVG, supplied score, fallback faces and fonts.
+No full app or device performance signoff. The board dimensions and
+deck assumptions above remain unchanged. Both December video URLs
+still failed to provide frames. The 19 focused checks passed. Broader
+local bowl checks require other buildings absent from this partial checkout.
