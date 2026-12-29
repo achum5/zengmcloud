@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2465,
+		date: "2026-12-29",
+		text: "3D shooters now really snap their wrist. On every jump shot and free throw, left-handers too, the hand flicks over as the ball leaves and hangs there, palm down, and the shooting arm stays up to watch the ball to the rim instead of dropping as he lands. Before, the hand turned sideways and came down too soon to notice.",
+	},
+	{
 		n: 2464,
 		date: "2026-12-29",
 		text: "A college player's page now says which draft his odds are for, such as \"2029 draft odds\". Once a draft starts, the odds are for the next year's.",

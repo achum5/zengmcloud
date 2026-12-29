@@ -900,7 +900,10 @@ const handsOnThem = (
 			}
 			const on = hold[k];
 			if (on) {
-				on.w = (smooth01(mind / FELT_ALL) * there) / mind;
+				// (Not the hand up after his shot, till it is down.)
+				const up =
+					p.follows && k === (p.follows.left ? "L" : "R") ? p.follows.holds : 0;
+				on.w = ((smooth01(mind / FELT_ALL) * there) / mind) * (1 - up);
 				on.lay = smooth01(on.w / LAID);
 				const off = LAND * (1 - on.w);
 				on.at = {

@@ -17709,6 +17709,8 @@ export type Posed = Pose & {
 				both?: boolean;
 				other?: number;
 				as?: { posed: Posed; w: number };
+				// (Up over him after his shot, and let down from there.)
+				up?: boolean;
 			};
 			// (Leant off a man he would be in: see PlayerState.apart.)
 			tip?: readonly [number, number];
@@ -18632,7 +18634,13 @@ const acrossLimb = (root: V3, end: V3, mid: V3): V3 | undefined => {
 // the other, which draws a bent leg up to a third short partway (a man's
 // own stride eased onto a captured one's). (A hand or a foot only one of
 // them has: off the end where it was.)
-const mixLimb = (a: Limb, b: Limb, w: number, side: 1 | -1): Limb => {
+const mixLimb = (
+	a: Limb,
+	b: Limb,
+	w: number,
+	side: 1 | -1,
+	infront = false,
+): Limb => {
 	const one = a.tip ? a : b.tip ? b : undefined;
 	const filled = (l: Limb): Limb =>
 		l.tip || !one
@@ -18645,7 +18653,7 @@ const mixLimb = (a: Limb, b: Limb, w: number, side: 1 | -1): Limb => {
 						l.end.u + one.tip!.u - one.end.u,
 					),
 				};
-	const c = mixArm(filled(a), filled(b), w, side);
+	const c = mixArm(filled(a), filled(b), w, side, infront);
 	// (A fresh limb, as ever: what comes of it may be moved on.)
 	return {
 		root: { ...c.root },
@@ -18739,6 +18747,7 @@ const movedSkeleton = (
 				both?: boolean;
 				other?: number;
 				as?: { posed: Posed; w: number };
+				up?: boolean;
 			};
 			tip?: readonly [number, number];
 			was?: Pose;
@@ -18766,7 +18775,7 @@ const movedSkeleton = (
 	// (An arm saying something - on his man, pointing, calling for it - his
 	// own, as far into it as it is.)
 	if (m.arm && !m.arms) {
-		const { hand, w, both, other, as } = m.arm;
+		const { hand, w, both, other, as, up } = m.arm;
 		let on = armsOnto(own!, held);
 		if (as && as.w > 0) {
 			const { armR, armL } = armsOnto(skeleton(b, as.posed), held);
@@ -18800,6 +18809,7 @@ const movedSkeleton = (
 							put(on.armR, -1, q.faceN),
 							hand === "R" ? w : (other ?? w),
 							-1,
+							up,
 						)
 					: sk.armR,
 			armL:
@@ -18809,6 +18819,7 @@ const movedSkeleton = (
 							put(on.armL, 1, q.faceF),
 							hand === "L" ? w : (other ?? w),
 							1,
+							up,
 						)
 					: sk.armL,
 		};
@@ -20887,6 +20898,9 @@ const elbowRound = (l: Limb, side: number) => {
 };
 // (As near each other as this, his elbow goes over by the shortest way.)
 const ELBOWS_NEAR = Math.PI / 2;
+// (An arm let down from over him: his hand goes by way of so far out in front of him,
+// a little out to its own side, of how long his arm is - twice as far as it gets.)
+const ROUND_FRONT = { f: 1.35, s: 0.35, u: 0.1 };
 // (`side`: which arm it is, 1 his left - told, wherever it can be: with his
 // shoulders turned right round on his hips, his right one is over to his left,
 // and an arm taken for the other had its elbow thrown to the other side.)
@@ -20895,6 +20909,8 @@ export const mixArm = (
 	b: Limb,
 	w: number,
 	side = a.root.s < 0 ? -1 : 1,
+	// (Let down from up over him, or put up there: out round in front of him.)
+	infront = false,
 ): Limb => {
 	if (w <= 0) {
 		return a;
@@ -20932,7 +20948,15 @@ export const mixArm = (
 					Math.min(1, -(pa.f * go.f + pa.s * go.s + pa.u * go.u) / gg),
 				);
 	const past = Math.hypot(pa.f + go.f * by, pa.s + go.s * by, pa.u + go.u * by);
-	if (past < near && by > 0 && by < 1) {
+	if (infront) {
+		const out = 2 * w * (1 - w);
+		const to = (L1 + L2) * out;
+		end = v3(
+			root.f + pa.f * (1 - w) ** 2 + pb.f * w * w + ROUND_FRONT.f * to,
+			root.s + pa.s * (1 - w) ** 2 + pb.s * w * w + ROUND_FRONT.s * to * side,
+			root.u + pa.u * (1 - w) ** 2 + pb.u * w * w + ROUND_FRONT.u * to,
+		);
+	} else if (past < near && by > 0 && by < 1) {
 		const bow =
 			(near - past) * (w < by ? hump(w / by) : hump((1 - w) / (1 - by)));
 		end = v3(end.f + bow * 0.85, end.s + bow * 0.53 * side, end.u);

@@ -62,6 +62,9 @@ export type Follow = {
 	most: number;
 	// How fast they sink while they are up there (degrees a second).
 	sinks: number;
+	// (A shot's: his shooting arm his own from as it is gone till it is down, however
+	// much of the rest of him has gone on by then. A pass's is not.)
+	own?: number;
 };
 
 // He has seen enough of where it goes this long after it is at the rim (ms -
@@ -120,6 +123,7 @@ export const followFor = (s: Shot): Follow => {
 		shoots: s.filmed && s.arms.shN < STILL_UP ? [0, 0] : [down, down + over],
 		most: 1,
 		sinks: SINKS,
+		own: s.release,
 		guides: s.filmed
 			? [0, 0]
 			: [Math.max(off, s.release + s.through), off + over * (both ? 1 : 1.15)],
@@ -173,9 +177,21 @@ export const thrownFor = (p: Thrown): Follow => {
 
 // His arms at t: where each is and how much of it is this (0 to 1) - his
 // shooting arm (N) and his other (F), as a right-hander's (see `left`).
-export type Following = Arms & { wN: number; wF: number; left?: true };
+// (`holds`: how much of his shooting arm is his shot's still, 0 to 1, and not the rest
+// of what he does - as he lands, his legs going on at once, it stays up there.)
+export type Following = Arms & {
+	wN: number;
+	wF: number;
+	holds: number;
+	// (His elbow given as it comes down, degrees: see wholly.)
+	gives: number;
+	left?: true;
+};
 export const followAt = (f: Follow, t: number): Following | undefined => {
-	if (t <= f.from || t >= Math.max(f.shoots[1], f.guides[1])) {
+	if (
+		t <= Math.min(f.from, f.own ?? Infinity) ||
+		t >= Math.max(f.shoots[1], f.guides[1])
+	) {
 		return undefined;
 	}
 	const up = f.most * smooth((t - f.from) / (f.full - f.from));
@@ -185,9 +201,10 @@ export const followAt = (f: Follow, t: number): Following | undefined => {
 	const wF = up * (1 - smooth(o));
 	const held = Math.max(0, t - f.full) / 1000;
 	const a = f.arms;
+	const gives = FOLDS * smooth(n * 2);
 	return {
 		shN: a.shN - f.sinks * held,
-		elN: a.elN + f.sinks * 0.6 * held + FOLDS * smooth(n * 2),
+		elN: a.elN + f.sinks * 0.6 * held + gives,
 		abN: a.abN,
 		wrN: a.wrN * (1 - WRIST_EASES * smooth(held)),
 		elbowN: a.elbowN,
@@ -199,6 +216,8 @@ export const followAt = (f: Follow, t: number): Following | undefined => {
 		tuck: a.tuck,
 		wN,
 		wF,
+		gives,
+		holds: f.own === undefined ? 0 : 1 - smooth(n),
 	};
 };
 
@@ -225,3 +244,11 @@ export const followed = (q: Pose, f: Following): Pose => {
 	out.tuck = mix(q.tuck, f.tuck, Math.max(f.wN, f.wF));
 	return out;
 };
+
+// Moving by himself again as it comes down (`moved` of him, 0 to 1), his arm goes over
+// from where his shot left it into where he has it then: not let down on its own as well,
+// folded up over his face on the way.
+export const wholly = (f: Following, moved: number): Following =>
+	f.holds > 0
+		? { ...f, wN: f.wN + (1 - f.wN) * moved, elN: f.elN - f.gives * moved }
+		: f;

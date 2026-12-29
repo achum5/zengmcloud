@@ -82,9 +82,10 @@ export const jumperTimingOf = (anim: JumperAnim): JumperTiming =>
 	moveIn(anim).line ? LINE : JUMP;
 
 // HIS HANDS AND HIS FEET, that no film here tells well enough. His wrists cocked back
-// under the ball as he brings it up, snapped through as he lets it go, and left
-// hanging - and his other hand off it just before (seconds from letting it go; bend
-// back over 0, degrees).
+// under the ball as he brings it up, snapped through as he lets it go - all the way, as
+// far as a wrist folds, in under a tenth of a second - and left hanging there, his
+// fingers at the floor, till his arm comes down (see moves/follow.ts). His other hand
+// is off it just before (seconds from letting it go; bend back over 0, degrees).
 type Hands = Pick<Pose, "wrN" | "wrF" | "free">;
 const HANDS: readonly (readonly [number, Hands])[] = [
 	[-0.42, { wrN: 18, wrF: 0, free: 0 }],
@@ -92,10 +93,10 @@ const HANDS: readonly (readonly [number, Hands])[] = [
 	[-0.08, { wrN: 62, wrF: 20, free: 0 }],
 	[-0.045, { wrN: 60, wrF: 20, free: 0.35 }],
 	[0, { wrN: 38, wrF: 15, free: 1 }],
-	[0.05, { wrN: -34, wrF: 5, free: 1 }],
-	[0.11, { wrN: -64, wrF: 0, free: 1 }],
-	[0.36, { wrN: -56, wrF: 0, free: 1 }],
-	[0.53, { wrN: -30, wrF: 0, free: 1 }],
+	[0.03, { wrN: -16, wrF: 8, free: 1 }],
+	[0.06, { wrN: -62, wrF: 4, free: 1 }],
+	[0.1, { wrN: -82, wrF: 0, free: 1 }],
+	[0.6, { wrN: -78, wrF: 0, free: 1 }],
 ];
 // His heels up off the floor as he goes up off his toes, his feet hanging, and flat
 // again once he is down on them (so far through the act: from leaving the floor, and

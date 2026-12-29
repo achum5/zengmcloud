@@ -2498,6 +2498,25 @@ const PALM_COS_MOST = 0.9;
 // (Gone further out along a shooter's hand than this - heights - it is
 // rolling off his fingers: his thumb is no more than out of its way.)
 const ROLLING = 0.048;
+// (A shooter's palm after it is gone: so much in to his middle, and so much of it the
+// way his wrist has folded, next to out in front of him.)
+const FLICK_IN = 0.15;
+const FLICK_FOLDS = 3;
+// How much this hand is still the one he shot it with, up there after it (0 to 1):
+// off the floor (see moves/follow.ts), and at the line (LINE_HELD in poses.ts), let go
+// of as that arm comes down.
+const LINE_DOWN = [0.72, 0.88] as const;
+const afterShot = (st: PlayerState, which: "L" | "R"): number => {
+	const f = st.follows;
+	if (f && f.holds > 0) {
+		return which === (f.left ? "L" : "R") ? f.holds : 0;
+	}
+	if (!st.anim.startsWith("follow") || which !== (st.mirror ? "L" : "R")) {
+		return 0;
+	}
+	const [a, b] = LINE_DOWN;
+	return Math.max(0, Math.min(1, (b - st.phase) / (b - a)));
+};
 const PALM_TURN_BACK = 0.35;
 // (His skin no further than this from the middle of his palm for any of his
 // fingers to get to it, and from a finger for that one to: feet - see hisOwn.)
@@ -3745,7 +3764,9 @@ export const build = (
 			? "L"
 			: "R"
 		: gripOf(st.anim) === "shot"
-			? "R"
+			? st.mirror
+				? "L"
+				: "R"
 			: undefined;
 	const letGo = filmed ? filmed.free : q.free > 0.5;
 	// The hand: a palm out of the wrist, four fingers and a thumb, held the
@@ -3780,7 +3801,12 @@ export const build = (
 		// (Between, his hand loose and spread over where it comes back up
 		// to - and a shooter's, the ball gone off it, loose off his snapped
 		// wrist.)
-		const flick = which === shootsWith && letGo && !held;
+		const through = held
+			? 0
+			: which === shootsWith && letGo
+				? 1
+				: afterShot(st, which);
+		const flick = through > 0.5;
 		const wrist = limb.end;
 		const tip = limb.tip ?? limb.end;
 		let h = lenV(subV(tip, wrist)) > 1e-3 ? unit(subV(tip, wrist)) : foreDir;
@@ -3888,6 +3914,21 @@ export const build = (
 			}
 		} else if (down > 0) {
 			palmN = unit(square(lerpV(palmN, v3(0, 0, -1), down), h), palmN);
+		} else if (through > 0) {
+			// His wrist through after his shot: it folds to his palm, a hinge, so
+			// his palm goes over with it - from out at the hoop, his hand up, to
+			// down at the floor. (It turned in to his side as his hand came over,
+			// on edge: a hand held out to be shaken, no snap of a wrist.)
+			const folds = (which === "R" ? q.wrN : q.wrF) < 0 ? -1 : 1;
+			const over = unit(
+				addV(
+					square(addV(v3(fwd.f, fwd.s, fwd.u), inward, FLICK_IN), h),
+					square(foreDir, h),
+					folds * FLICK_FOLDS,
+				),
+				palmN,
+			);
+			palmN = unit(square(lerpV(palmN, over, through), h), over);
 		}
 		// Up at a shot: palm to it. In a clasp, thumb up, palm to the
 		// other man's.

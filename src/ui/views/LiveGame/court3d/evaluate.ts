@@ -314,6 +314,7 @@ import {
 	followFor,
 	type Following,
 	thrownFor,
+	wholly,
 } from "./moves/follow.ts";
 import { type Loose, type Take, takeOf, takesAt } from "./moves/takes.ts";
 import {
@@ -13914,6 +13915,10 @@ const nearNow = (tl: CourtTimeline, tr: Track, h: number): PlayerState => {
 	if (w[0] > 0 || w[1] > 0) {
 		st.armsIn = [w[0], w[1]];
 	}
+	const held = shotHeld(tl, tr, h);
+	if (held) {
+		st.follows = held;
+	}
 	const on = pressMean(tl, pid, h);
 	if (on) {
 		pressed(tl, st, tr, on, h);
@@ -14436,7 +14441,8 @@ const byHimself = (
 ): PlayerState | undefined => {
 	const tr = tl.tracks.get(pid)!;
 	const g = tr.arms[lastT0(tr.arms, t)];
-	if (g && t < g.t1 + ARM_AFTER) {
+	// (His arm up after his shot is no such thing: see shotHeld.)
+	if (g && g.kind !== "follow" && t < g.t1 + ARM_AFTER) {
 		return undefined;
 	}
 	const me = selfAt(tl, pid, t);
@@ -14472,6 +14478,11 @@ const byHimself = (
 	}
 	if (st.holding || round !== undefined) {
 		Object.assign(st.moved!, holdsSo(tl, pid, t, 1));
+	}
+	const held = shotHeld(tl, tr, t);
+	if (held) {
+		st.follows = held;
+		return st;
 	}
 	// (What his move has him do, under what is his own: the same for him each time.)
 	const at = moving ? 1 : 0;
@@ -22092,6 +22103,29 @@ const followOf = (
 	}
 	return undefined;
 };
+const followingAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): Following | undefined => {
+	const after = followOf(tl, tr, t);
+	const f = after && followAt(after.f, t);
+	if (f && after.left) {
+		f.left = true;
+	}
+	return f;
+};
+// (After a shot, his arm not the rest of him's yet: him moving by himself, and as he
+// is looked at to keep his arms off the men round him - as he is drawn, or an arm up
+// over them all was taken for one hanging down in them, and thrown out of there.)
+const shotHeld = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): Following | undefined => {
+	const f = touchesIt(tl, tr.pid, t) ? followingAt(tl, tr, t) : undefined;
+	return f && f.holds > 0 ? f : undefined;
+};
 const FLICKED = new Set<AnimName>([
 	"passBehind",
 	"passNoLook",
@@ -22558,12 +22592,8 @@ const playerAt = (
 				lessUp = from && upNoMore(from, up);
 			}
 		}
-		const after = followOf(tl, tr, t);
-		const f = after && followAt(after.f, t);
+		const f = followingAt(tl, tr, t);
 		if (f) {
-			if (after.left) {
-				f.left = true;
-			}
 			out.follows = f;
 		}
 	}
@@ -23306,6 +23336,16 @@ const tuckedArms = (p: Pose, w: readonly [number, number]): Pose => {
 		abF: mix(p.abF, TUCK.ab, w[1]),
 	};
 };
+// (His shooting arm up after his shot, over anybody by him: not in to his side.)
+const tucksNow = (
+	w: readonly [number, number],
+	f: Following | undefined,
+): readonly [number, number] =>
+	f && f.holds > 0
+		? f.left
+			? [w[0], w[1] * (1 - f.holds)]
+			: [w[0] * (1 - f.holds), w[1]]
+		: w;
 const NO_TUCK: readonly [number, number] = [0, 0];
 // Up off the floor more than his stride lifts him (feet): in the air, his
 // arms his own.
@@ -27738,15 +27778,25 @@ export const movedOnto = (
 					? { was: was ?? ownPoseOf(st) }
 					: {}
 				: { arms: st.dribble !== undefined }),
-			...(st.arm && st.arm.w > 0
+			// (His shot just gone: his shooting arm up after it still, the rest of
+			// him on his way - see moves/follow.ts.)
+			...(st.follows && st.follows.holds > (st.arm?.w ?? 0)
 				? {
 						arm: {
-							hand: st.arm.hand,
-							w: st.arm.w,
-							...(st.arm.both ? { both: true } : {}),
+							hand: st.follows.left ? ("L" as const) : ("R" as const),
+							w: st.follows.holds,
+							up: true,
 						},
 					}
-				: {}),
+				: st.arm && st.arm.w > 0
+					? {
+							arm: {
+								hand: st.arm.hand,
+								w: st.arm.w,
+								...(st.arm.both ? { both: true } : {}),
+							},
+						}
+					: {}),
 		},
 	};
 };
@@ -27826,7 +27876,9 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	}
 	const p0 = heldTo(own, st.hold);
 	const p = borne(p0, st, turnedTwist(st), st.breath ?? 0);
-	const q1: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
+	const q1: Posed = humane(
+		st.armsIn ? tuckedArms(p, tucksNow(st.armsIn, st.follows)) : p,
+	);
 	const q2 = st.taking ? { ...q1, taken: st.taking.w } : q1;
 	const q3 = gone ? { ...q2, carried: carriedBy(q2, st, gone.by) } : q2;
 	const q5 = st.gives ? { ...q3, carried: givenDown(q3, st, st.gives) } : q3;
@@ -28205,7 +28257,9 @@ const poseFor = (st: PlayerState, gone?: { by: number }): Pose => {
 	const took = st.taking
 		? takenDown(takenIn(upped, st.taking), st.taking)
 		: upped;
-	const eased = st.follows ? followed(took, st.follows) : took;
+	const eased = st.follows
+		? followed(took, st.moved ? wholly(st.follows, st.moved.w) : st.follows)
+		: took;
 	const fw = f && f.w > 0 ? f.w : 0;
 	const ground = groundedAt(st.z);
 	// (Not on steps of his own out of a move whose legs were still going -
