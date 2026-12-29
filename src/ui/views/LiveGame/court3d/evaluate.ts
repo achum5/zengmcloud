@@ -22460,16 +22460,24 @@ const playerAt = (
 	// he goes up; nor with his hands on the ball, or at it - where it goes
 	// was worked out off him stood plain: see ballFree.)
 	const leap = actAt(tr, t);
-	const up =
-		(leap && upIn(tl, tr, leap, t) ? 1 - smooth01(now.z / 1.2) : 1) *
-		ballFree(tr, t);
+	const floor = leap && upIn(tl, tr, leap, t) ? 1 - smooth01(now.z / 1.2) : 1;
+	const up = floor * ballFree(tr, t);
 	const leans = shown && !plain && tr.pid >= 0 && up > 0;
 	const tip = leans ? tipAt(tl, tr, t, yaw) : undefined;
 	// (Bodies coming together only with the ball in play: not daps and hugs
 	// at a stoppage, a huddle, the end.)
 	const jolt = leans && !stoppageAt(tl, t) ? joltAt(tl, tr, t, yaw) : undefined;
+	// (With the ball in his hands his weight is his all the same: see heavyAt. Moving by
+	// himself, he has it as he goes: only as much as he is not.)
+	const heavy =
+		shown && !plain && tr.pid >= 0 && up < floor
+			? floor * heavyAt(tr, t) * (bare ? 1 : 1 - selfShare(tl, pid, t))
+			: 0;
+	const weighs = heavy > up ? (tip ?? tipAt(tl, tr, t, yaw)) : undefined;
 	const over = plus(
-		overOf(tip, jolt, up),
+		weighs
+			? plus(overOf(weighs, undefined, heavy), overOf(undefined, jolt, up))
+			: overOf(tip, jolt, up),
 		shown && !plain ? knockedAt(tr, t, yaw) : undefined,
 	);
 	const chest = leans
@@ -27371,6 +27379,25 @@ const ballFree = (tr: Track, t: number): number => {
 		if (w === 0) {
 			break;
 		}
+	}
+	return w;
+};
+// HIS WEIGHT WITH THE BALL IN HIS HANDS. Pulling up to shoot, catching it on the
+// move, throwing it on the run he is as heavy as he ever is, and the floor pushes at
+// him only where his feet are: he is over them for it as he always is - all but his
+// chest, that his shot has.
+const HEAVY =
+	/^(catch|pass|heave|shoot|layup|hook|floater|fade|scoop|finger|reverse|euro|power)/;
+const heavyAt = (tr: Track, t: number): number => {
+	const k = lastT0(tr.acts, t + BALL_EASE);
+	let w = 1;
+	for (let i = k; i >= 0 && i >= k - 4; i--) {
+		const a = tr.acts[i]!;
+		if (!BALL_ACTS.test(a.anim) || HEAVY.test(a.anim) || a.flash || a.quiet) {
+			continue;
+		}
+		const off = t < a.t0 ? a.t0 - t : t > a.t1 ? t - a.t1 : 0;
+		w = Math.min(w, smooth01(off / BALL_EASE));
 	}
 	return w;
 };
