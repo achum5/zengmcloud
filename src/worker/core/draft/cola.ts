@@ -4,7 +4,7 @@ import {
 	PHASE,
 } from "../../../common/constants.ts";
 import type { Team } from "../../../common/types.ts";
-import { range, assertDefined } from "../../../common/utils.ts";
+import { assertDefined, groupByUnique, range } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import g from "../../util/g.ts";
 import helpers from "../../util/helpers.ts";
@@ -176,15 +176,81 @@ export const chargeColaOptOuts = async () => {
 	}
 };
 
+// This season's updates that have happened by now
+const getColaProgress = async () => {
+	const phase = g.get("phase");
+	return {
+		afterPlayoffs: phase > PHASE.PLAYOFFS,
+		afterLottery:
+			phase > PHASE.DRAFT_LOTTERY ||
+			(await idb.merged.draftLotteryResults.get(g.get("season"))) !== undefined,
+	};
+};
+
+// Switching from COLA to another draft type. A team's chances are the result of its whole history, opt outs included, which can't be worked out again exactly. So put them aside, in case the league switches back.
+export const setColaAside = async () => {
+	const progress = await getColaProgress();
+	const teams = await idb.cache.teams.getAll();
+	for (const t of teams) {
+		if (t.draftLottery?.type === "cola") {
+			t.colaAside = {
+				chances: t.draftLottery.chances,
+				season: g.get("season"),
+				...progress,
+			};
+			delete t.draftLottery;
+			await idb.cache.teams.put(t);
+		}
+	}
+};
+
+// The teams that got the top 4 picks of a season's draft, by pick
+const getTop4Tids = async (season: number) => {
+	const players = await idb.merged.players.getAll({ draftYear: season });
+	const drafted = players.filter(
+		(p) => p.draft.round === 1 && p.draft.pick >= 1 && p.draft.pick <= 4,
+	);
+	if (drafted.length < 4) {
+		// The lottery might be over with some of them still to be drafted
+		const draftLotteryResult = await idb.merged.draftLotteryResults.get(season);
+		if (draftLotteryResult) {
+			return draftLotteryResult.result.filter((row) => row.pick <= 4);
+		}
+	}
+
+	return drafted.map((p) => ({ tid: p.draft.tid, pick: p.draft.pick }));
+};
+
 export const initializeCola = async () => {
 	const teams = await idb.cache.teams.getAll();
+	const teamsByTid = groupByUnique(teams, "tid");
 
 	// Look back to the past 20 completed seasons
 	const season = g.get("season");
-	const offset = g.get("phase") <= PHASE.PLAYOFFS ? -1 : 0;
+	const progress = await getColaProgress();
+	const offset = progress.afterPlayoffs ? 0 : -1;
 	const seasons = [season - 20 + offset, season + offset] as const;
 
 	const colaByTid: Record<number, number> = {};
+	for (const t of teams) {
+		if (t.colaAside) {
+			colaByTid[t.tid] = t.colaAside.chances;
+		}
+	}
+
+	// Chances put aside already include everything up to then
+	const isAlreadyIncluded = (
+		tid: number,
+		eventSeason: number,
+		event: "afterPlayoffs" | "afterLottery",
+	) => {
+		const aside = teamsByTid[tid]?.colaAside;
+		return (
+			aside !== undefined &&
+			(eventSeason < aside.season ||
+				(eventSeason === aside.season && aside[event]))
+		);
+	};
 
 	for (const season of range(seasons[0], seasons[1] + 1)) {
 		const teamSeasons = await idb.merged.teamSeasons.getAll({ season });
@@ -195,8 +261,8 @@ export const initializeCola = async () => {
 
 		// Increase/decrease based on playoff success
 		for (const row of teamSeasons) {
-			const t = teams[row.tid]!;
-			if (t.disabled) {
+			const t = teamsByTid[row.tid]!;
+			if (t.disabled || isAlreadyIncluded(t.tid, season, "afterPlayoffs")) {
 				continue;
 			}
 
@@ -224,39 +290,33 @@ export const initializeCola = async () => {
 		}
 
 		// Decrease based on lotery success
-		const players = await idb.merged.players.getAll({ draftYear: season });
-		for (const p of players) {
-			if (p.draft.round === 1 && p.draft.pick <= 4) {
-				const factor = DRAFT_LOTTERY_FACTORS[p.draft.pick - 1];
-				assertDefined(factor);
-				const tid = p.draft.tid;
-				colaByTid[tid] ??= 0;
-				colaByTid[tid] = Math.round(colaByTid[tid] * factor);
+		for (const { tid, pick } of await getTop4Tids(season)) {
+			if (isAlreadyIncluded(tid, season, "afterLottery")) {
+				continue;
 			}
+			const factor = DRAFT_LOTTERY_FACTORS[pick - 1];
+			assertDefined(factor);
+			colaByTid[tid] ??= 0;
+			colaByTid[tid] = Math.round(colaByTid[tid] * factor);
 		}
 	}
 
 	for (const t of teams) {
-		// type check is for importing leagues, cause this gets run but might already have a value
-		if (t.disabled || t.draftLottery?.type === "cola") {
+		if (t.disabled) {
 			continue;
 		}
 
-		t.draftLottery = {
-			type: "cola",
-			chances: colaByTid[t.tid] ?? 0,
-		};
-		await idb.cache.teams.put(t);
-	}
-};
-
-export const disableCola = async () => {
-	const teams = await idb.cache.teams.getAll();
-
-	for (const t of teams) {
-		if (t.draftLottery?.type === "cola") {
-			delete t.draftLottery;
-			await idb.cache.teams.put(t);
+		// type check is for importing leagues, cause this gets run but might already have a value
+		if (t.draftLottery?.type !== "cola") {
+			t.draftLottery = {
+				type: "cola",
+				chances: colaByTid[t.tid] ?? 0,
+			};
+		} else if (!t.colaAside) {
+			continue;
 		}
+
+		delete t.colaAside;
+		await idb.cache.teams.put(t);
 	}
 };

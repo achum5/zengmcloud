@@ -1,7 +1,13 @@
 import { PHASE } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
-import type { Team } from "../../../common/types.ts";
+import type {
+	ByConf,
+	PlayoffSeries,
+	PlayoffSeriesTeam,
+	Team,
+} from "../../../common/types.ts";
+import { getNextRoundMatchups } from "../season/playoffBracket.ts";
 import {
 	TIERED_BONUS_PER_DRY_YEAR,
 	TIERED_NUM_TO_PICK,
@@ -30,6 +36,54 @@ export const getNumTieredFinalFour = (numPlayoffRounds: number) => {
 
 export const getTieredFinalFourRoundsWon = (numPlayoffRounds: number) => {
 	return Math.max(0, numPlayoffRounds - 2);
+};
+
+// Until the conference finals are set, who'd be in them as things stand: in every series the team that's ahead goes through, or the better record if it's level or hasn't started. tidsByRecord has the best record first.
+export const projectTieredFinalFour = async ({
+	byConf,
+	reseed,
+	series,
+	tidsByRecord,
+}: {
+	byConf: ByConf;
+	reseed: boolean;
+	series: PlayoffSeries["series"];
+	tidsByRecord: number[];
+}) => {
+	const finalFourRound = getTieredFinalFourRoundsWon(series.length);
+
+	const ranks = new Map(tidsByRecord.map((tid, i) => [tid, i]));
+	const byRecord = (a: PlayoffSeriesTeam, b: PlayoffSeriesTeam) =>
+		(ranks.get(a.tid) ?? ranks.size) - (ranks.get(b.tid) ?? ranks.size);
+
+	let round = Math.min(
+		finalFourRound,
+		Math.max(
+			0,
+			series.findLastIndex((matchups) => matchups.length > 0),
+		),
+	);
+	let matchups = series[round] ?? [];
+	while (round < finalFourRound) {
+		const teamsWon = matchups.map(({ home, away }) => {
+			const homeAhead =
+				!away || (home.won - away.won || byRecord(away, home)) > 0;
+
+			// Nobody has won anything in the next round yet
+			return { ...(homeAhead ? home : away), won: 0 };
+		});
+		matchups = await getNextRoundMatchups({
+			orderAcrossConfs: (teams) => teams.toSorted(byRecord),
+			playoffsByConf: byConf,
+			reseed,
+			teamsWon,
+		});
+		round += 1;
+	}
+
+	return matchups.flatMap(({ home, away }) =>
+		away ? [home.tid, away.tid] : [home.tid],
+	);
 };
 
 const roundBalls = (balls: number) => Math.round(balls * 1000) / 1000;
