@@ -39,6 +39,11 @@ def outline(t, upper):
         (x-right, y), (-x+left, y), (-x, y-left), (-x, -y+left))]
 
 
+# Estimated rake constrained by views below the balcony (barn.md).
+def lower_height(t):
+    return 1.1 + 21*t + 2*t*t
+
+
 def building():
     seats, panels, cables = [], [], []
 
@@ -104,7 +109,7 @@ def building():
             t = (r + (extra if r > landing else 0))/(rows+extra)
             back = (r+1 + (extra if r >= landing else 0))/(rows+extra)
             frac = r/rows
-            z = 31.5+18*frac if upper else 1.1+21*frac+5*frac*frac
+            z = 31.5+18*frac if upper else lower_height(frac)
             w = dist(*ends(t))
             row = first+r
             sit = back - .5/(rows+extra)
@@ -130,7 +135,7 @@ def building():
                         continue
                     if mouth and mat == "concrete" and sections:
                         # Recess the access floor and close its sides.
-                        foot = z-(row-entry+1)*(18 if upper else 26)/rows
+                        foot = z-(row-entry+1)*(18 if upper else lower_height(1)-lower_height(0))/rows
                         face("tunnelFloor", [at(t, l, foot), at(t, h, foot),
                                              at(back, h, foot), at(back, l, foot)], up)
                         u = h if l == a else l
@@ -187,7 +192,7 @@ def building():
             (x, y0), (_, y1) = ends(1)
             width = y1-y0
             run = (x-ends(0)[0][0])/rows
-            rise = z-(1.1+21*(rows-2)/rows+5*((rows-2)/rows)**2)
+            rise = z-lower_height((rows-2)/rows)
             for side, edge in ((1, y0), (-1, y1)):
                 end_y = edge + side*width*div[1]/2
                 n = int((abs(end_y-edge)-1.9-1.8)/1.55)

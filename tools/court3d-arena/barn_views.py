@@ -45,6 +45,8 @@ def check():
                 raise ValueError((x, y, z, materials[index]))
             blocked[name, materials[index]] += 1
     print(len(deck["placedSeats"]), "seats, blocked rays:", dict(blocked))
+    if blocked:
+        raise ValueError(f"Deck intercepts court sightlines: {dict(blocked)}")
 
 
 if __name__ == "__main__":

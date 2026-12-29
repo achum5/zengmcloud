@@ -151,3 +151,26 @@ tread-to-head segments cleared the panels. The gallery underside intercepted
 Counts overlap. These are geometric checks using nearRows.ts head height,
 not obstructed-ticket counts or a substitute for the browser camera.
 Compare back-row photographs before changing the provisional overhang.
+
+## Version 4 — lower deck sightlines
+
+The [section 113 row 34 photograph](https://www.rateyourseats.com/shared/Williams-Arena-MN-Section-113-Row-34-on-11-15-2017f.jpg)
+shows the far hoop and center mark under the overhang. A column sits
+in front of the near basket. The filename dates this view to 2017.
+Use it only as a constraint on the relationship between decks.
+In v3 the gallery itself hid the far hoop from all eight modeled seats
+on that row of 113. Center obstructions were elsewhere in the bowl.
+
+Keep the first-order rise and reduce the quadratic contribution at
+normalized depth 1 from 5 to 2 feet. This is a model fit, not a survey.
+It keeps the row counts, first tread, student extensions and balcony
+fixed in plan. Version 4 clears all 39,096 seat-to-target rays against
+the deck panels. The test intentionally excludes columns, rails, fans
+and board geometry. It cannot establish that every ticket has a clear
+view. Nine additional panel rays cleared from camera.ts makeCamera
+positions (main, replay and baseline rigs aimed separately at either
+rim and the center spot, 1920 × 1080, shot width 60 ft).
+
+Still pending actual browser playback, 2026–27 video frames for the
+court and signs, and a coordinated raised platform, bench and table
+placement check. The December 20 video again yielded no frames.
