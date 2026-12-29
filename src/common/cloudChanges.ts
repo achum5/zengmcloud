@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2447,
+		date: "2026-12-28",
+		text: "In 3D games you can now tell a player who creates his own shot from a spot-up shooter by watching. Good ball handlers keep the ball, work and get by their man more often, while slower shooters mostly catch it and let it go.",
+	},
+	{
 		n: 2446,
 		date: "2026-12-28",
 		text: "Exhibition games can now be pro against college, or college against college. On the Exhibition Game page, pick College next to a league that has it, then any season and school. You can also play by college rules, under Game Sim Settings.",
