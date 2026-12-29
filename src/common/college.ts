@@ -407,6 +407,17 @@ export const isSchoolTid = (tid: number) => tid >= SCHOOL_TID_OFFSET;
 export const schoolTid = (sid: number) => SCHOOL_TID_OFFSET + sid;
 export const sidOfTid = (tid: number) => tid - SCHOOL_TID_OFFSET;
 
+// The school a side of a game is, if it is one: by its tid - or, in an
+// exhibition game, whose sides are numbered 0 and 1, as the game says (`sid`).
+export const schoolSideSid = (
+	t: { tid?: unknown; sid?: unknown } | undefined,
+): number | undefined =>
+	typeof t?.sid === "number"
+		? t.sid
+		: typeof t?.tid === "number" && isSchoolTid(t.tid)
+			? sidOfTid(t.tid)
+			: undefined;
+
 // WHERE A COLLEGE PLAYER IS SAVED (conversion step 8, Alex 12-05: "exactly
 // like BBGM"). A player on a school's roster has its tid, as a pro has his
 // team's: playersByTid of a school tid is its roster. Everyone else at the

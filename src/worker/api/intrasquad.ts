@@ -12,7 +12,8 @@ import { idb } from "../db/index.ts";
 import { g, helpers, toUI } from "../util/index.ts";
 import { boxScoreToLiveSim } from "../views/liveGame.ts";
 import type { TeamSeasonOverride } from "../views/gameLog.ts";
-import { randInt } from "../../common/random.ts";
+import { isSchoolTid } from "../../common/college.ts";
+import { gidOutsideSchedule } from "../util/gidOutsideSchedule.ts";
 import { courtOf } from "../../common/stockCourts.ts";
 import { titlesOf } from "../util/teamDay.ts";
 
@@ -124,7 +125,7 @@ export const simIntrasquadGame = async (
 
 		// A fresh random gid keeps processLiveGameEvents from reusing another
 		// game's player cache.
-		const gid = randInt(0, 1000000000);
+		const gid = gidOutsideSchedule(isSchoolTid(t.tid));
 
 		const result = new GameSim({
 			gid,

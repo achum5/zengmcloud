@@ -3,7 +3,7 @@ import type {
 	CourtStyle,
 	GameSite,
 } from "../../../../common/types.ts";
-import { isSchoolTid, sidOfTid } from "../../../../common/college.ts";
+import { schoolSideSid } from "../../../../common/college.ts";
 import {
 	ARENA_BOWLS,
 	arenaBowlKey,
@@ -103,20 +103,23 @@ export const neutralBowlKey = (site: GameSite): string => {
 // THE BUILDING A GAME IS PLAYED IN (its key: see bowlData.ts): a neutral
 // floor's, or the home team's own - a school's, by its seats that night.
 export const gameBowlKey = (
-	home: { tid?: number; abbrev?: string; region?: string } | undefined,
+	home:
+		| { tid?: number; sid?: number; abbrev?: string; region?: string }
+		| undefined,
 	season: number | undefined,
 	arena: ArenaLooks | undefined,
 ): string => {
 	const site = siteOf(arena);
+	const sid = schoolSideSid(home);
 	return site
 		? neutralBowlKey(site)
 		: arenaBowlKey(
 				home,
 				season,
-				typeof home?.tid === "number" && isSchoolTid(home.tid)
+				sid !== undefined
 					? {
 							seats: arena?.capacity,
-							sid: sidOfTid(home.tid),
+							sid,
 							own: arena?.own,
 						}
 					: undefined,

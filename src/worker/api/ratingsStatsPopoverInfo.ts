@@ -115,8 +115,14 @@ export const ratingsStatsPopoverInfo = async ({
 
 	const currentSeason = g.get("season");
 
-	const level =
-		exhibition || eightyTwoZeroDraftPlayer ? "pro" : popoverLevel(p, side);
+	// (An exhibition's man has that season's line alone.)
+	const level = exhibition
+		? isSchoolTid(p.stats.at(-1)?.tid ?? PLAYER.FREE_AGENT)
+			? "college"
+			: "pro"
+		: eightyTwoZeroDraftPlayer
+			? "pro"
+			: popoverLevel(p, side);
 
 	let actualSeason: number | undefined;
 	let draftProspect = false;

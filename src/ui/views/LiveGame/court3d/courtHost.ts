@@ -143,7 +143,9 @@ export const courtThreadHere = (beside = false): Promise<boolean> => {
 		// severalGames.ts.)
 		(!set && !(beside ? besideThreads() : courtThreadAsked()))
 	) {
-		logLine("the court draws on the page");
+		logLine(
+			`the court draws on the page${coarseHere() && !set && !beside ? ": the page went with it on a thread of its own" : ""}`,
+		);
 		return Promise.resolve(false);
 	}
 	probed ??= new Promise<boolean>((resolve) => {

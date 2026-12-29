@@ -22,6 +22,7 @@ import type {
 } from "../../../common/types.ts";
 import { PlayerNameLabels } from "../../components/PlayerNameLabels.tsx";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
+import type { StatsLevel } from "../../../common/college.ts";
 import { helpers } from "../../util/helpers.ts";
 import { useAction } from "../../util/useAction.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -59,6 +60,8 @@ export type ExhibitionTeam = {
 	// The league this team came from shows ratings to the tens digit only.
 	coarseRatings?: boolean;
 	ovrHealthy: number;
+	// One of a season's schools, whose players are read once it is picked.
+	rosterLater?: boolean;
 } & Pick<
 	Team,
 	| "abbrev"
@@ -119,6 +122,11 @@ export type ExhibitionLeagueWithSeasons =
 			lid: number;
 			seasonStart: number;
 			seasonEnd: number;
+			// The seasons of its college level, if it has one
+			college?: {
+				seasonStart: number;
+				seasonEnd: number;
+			};
 	  };
 
 export const corruptedLeagueMessage =
@@ -150,6 +158,17 @@ const PlayerStatsSummary = ({
 	return processed.keyStats;
 };
 
+// The seasons to pick from at a level.
+const seasonsAt = (league: ExhibitionLeagueWithSeasons, level: StatsLevel) =>
+	level === "college" && league.type === "league" && league.college
+		? league.college
+		: league;
+
+const levelIn = (
+	league: ExhibitionLeagueWithSeasons,
+	level: StatsLevel,
+): StatsLevel => (league.type === "league" && league.college ? level : "pro");
+
 const SelectTeam = ({
 	disabled,
 	dh,
@@ -168,6 +187,7 @@ const SelectTeam = ({
 	leagues: ExhibitionLeague[];
 	onChange: (
 		league: ExhibitionLeagueWithSeasons,
+		level: StatsLevel,
 		t: ExhibitionTeam | undefined,
 		gameAttributes: ExhibitionGameAttributes,
 	) => void;
@@ -176,6 +196,7 @@ const SelectTeam = ({
 	const [league, setLeague] = useState<
 		ExhibitionLeagueWithSeasons | undefined
 	>();
+	const [level, setLevel] = useState<StatsLevel>("pro");
 	const [season, setSeason] = useState(0);
 	const [loadingTeams, setLoadingTeams] = useState(true);
 	const [tid, setTid] = useState(0);
@@ -208,13 +229,45 @@ const SelectTeam = ({
 		return newLeague;
 	};
 
+	// Pick a team, once its players are here.
+	const pickTeam = async (
+		league: ExhibitionLeagueWithSeasons,
+		level: StatsLevel,
+		season: number,
+		teams: ExhibitionTeam[],
+		t: ExhibitionTeam,
+		gameAttributes: ExhibitionGameAttributes,
+	) => {
+		let newTeam = t;
+		if (t.rosterLater && league.type === "league") {
+			setLoadingTeams(true);
+			onChange(league, level, undefined, gameAttributes);
+			const info = await toWorker("exhibitionGame", "getSeasonInfo", {
+				type: "league",
+				lid: league.lid,
+				level,
+				season,
+				side: index,
+				tid: t.tid,
+			});
+			newTeam = info.teams[0] ?? t;
+		}
+
+		setTeams(teams.map((t2) => (t2 === t ? newTeam : t2)));
+		setTid(newTeam.tid);
+		setLoadingTeams(false);
+
+		onChange(league, level, newTeam, gameAttributes);
+	};
+
 	const loadTeams = async (
 		league: ExhibitionLeagueWithSeasons,
+		level: StatsLevel,
 		season: number,
 		tidInput?: number | "random",
 	) => {
 		setLoadingTeams(true);
-		onChange(league, undefined, getGameAttributes());
+		onChange(league, level, undefined, getGameAttributes());
 
 		const newInfo = await toWorker(
 			"exhibitionGame",
@@ -228,6 +281,7 @@ const SelectTeam = ({
 				: {
 						type: "league",
 						lid: league.lid,
+						level,
 						season,
 						side: index,
 					},
@@ -251,13 +305,9 @@ const SelectTeam = ({
 		}
 
 		const newGameAttributes = getGameAttributes(newInfo.gameAttributes);
-
-		setTeams(newTeams);
-		setTid(newTeam.tid);
 		setGameAttributes(newGameAttributes);
-		setLoadingTeams(false);
 
-		onChange(league, newTeam, newGameAttributes);
+		await pickTeam(league, level, season, newTeams, newTeam, newGameAttributes);
 	};
 
 	const awaitingInitialLoad = useRef(true);
@@ -277,8 +327,13 @@ const SelectTeam = ({
 					const lid = initialTeam.type === "real" ? "real" : initialTeam.lid;
 					const league = await loadLeague(lid);
 					if (league) {
+						const level =
+							initialTeam.type === "league" && league.type === "league"
+								? levelIn(league, initialTeam.level ?? "pro")
+								: "pro";
+						setLevel(level);
 						setSeason(initialTeam.season);
-						await loadTeams(league, initialTeam.season, initialTeam.tid);
+						await loadTeams(league, level, initialTeam.season, initialTeam.tid);
 						return;
 					}
 				}
@@ -295,7 +350,7 @@ const SelectTeam = ({
 				if (league) {
 					const randomSeason = randInt(league.seasonStart, league.seasonEnd);
 					setSeason(randomSeason);
-					await loadTeams(league, randomSeason, "random");
+					await loadTeams(league, "pro", randomSeason, "random");
 					return;
 				}
 			}
@@ -329,10 +384,12 @@ const SelectTeam = ({
 		}));
 	}
 
+	const seasons = league ? seasonsAt(league, level) : undefined;
+
 	return (
 		<>
 			<form>
-				<div className="mb-2">
+				<div className="input-group mb-2">
 					<select
 						className="form-select"
 						value={
@@ -350,8 +407,11 @@ const SelectTeam = ({
 								});
 								return;
 							}
-							setSeason(league.seasonEnd);
-							await loadTeams(league, league.seasonEnd);
+							const newLevel = levelIn(league, level);
+							const { seasonEnd } = seasonsAt(league, newLevel);
+							setLevel(newLevel);
+							setSeason(seasonEnd);
+							await loadTeams(league, newLevel, seasonEnd);
 						}}
 					>
 						{REAL_PLAYERS_INFO ? (
@@ -363,6 +423,28 @@ const SelectTeam = ({
 							</option>
 						))}
 					</select>
+					{league?.type === "league" && league.college ? (
+						<select
+							className="form-select"
+							aria-label="Level"
+							value={level}
+							disabled={disabled}
+							onChange={async (event) => {
+								const newLevel = event.target.value as StatsLevel;
+								const { seasonStart, seasonEnd } = seasonsAt(league, newLevel);
+								const newSeason = helpers.bound(season, seasonStart, seasonEnd);
+								setLevel(newLevel);
+								setSeason(newSeason);
+								await loadTeams(league, newLevel, newSeason);
+							}}
+							style={{
+								maxWidth: 110,
+							}}
+						>
+							<option value="pro">Pro</option>
+							<option value="college">College</option>
+						</select>
+					) : null}
 				</div>
 				<div className="input-group">
 					<select
@@ -371,15 +453,15 @@ const SelectTeam = ({
 						onChange={async (event) => {
 							const value = Number.parseInt(event.target.value);
 							setSeason(value);
-							await loadTeams(league!, value);
+							await loadTeams(league!, level, value);
 						}}
 						disabled={disabled || !league}
 						style={{
 							maxWidth: 75,
 						}}
 					>
-						{league
-							? range(league.seasonEnd, league.seasonStart - 1).map((i) => (
+						{seasons
+							? range(seasons.seasonEnd, seasons.seasonStart - 1).map((i) => (
 									<option key={i} value={i}>
 										{i}
 									</option>
@@ -389,11 +471,17 @@ const SelectTeam = ({
 					<select
 						className="form-select"
 						value={teams.length === 0 ? "loading" : tid}
-						onChange={(event) => {
+						onChange={async (event) => {
 							const newTid = Number.parseInt(event.target.value);
 							setTid(newTid);
-							const newTeam = teams.find((t) => t.tid === newTid);
-							onChange(league!, newTeam, gameAttributes);
+							await pickTeam(
+								league!,
+								level,
+								season,
+								teams,
+								teams.find((t) => t.tid === newTid)!,
+								gameAttributes,
+							);
 						}}
 						disabled={loadingTeams || disabled || !league}
 					>
@@ -415,11 +503,11 @@ const SelectTeam = ({
 						disabled={disabled || !league}
 						onClick={async () => {
 							const randomSeason = randInt(
-								league!.seasonStart,
-								league!.seasonEnd,
+								seasons!.seasonStart,
+								seasons!.seasonEnd,
 							);
 							setSeason(randomSeason);
-							await loadTeams(league!, randomSeason, "random");
+							await loadTeams(league!, level, randomSeason, "random");
 						}}
 					>
 						Random
@@ -464,7 +552,7 @@ const SelectTeam = ({
 								depth: setStartingPitcher(depth, pid),
 							};
 							setTeams(teams.map((t2) => (t2.tid === t.tid ? newTeam : t2)));
-							onChange(league!, newTeam, gameAttributes);
+							onChange(league!, level, newTeam, gameAttributes);
 						}}
 						players={t.players}
 					/>
@@ -525,6 +613,7 @@ const SelectTeam = ({
 type ExhibitionTeamAndSettings = {
 	gameAttributes: ExhibitionGameAttributes;
 	league: ExhibitionLeagueWithSeasons;
+	level: StatsLevel;
 	t: ExhibitionTeam;
 };
 
@@ -537,6 +626,8 @@ type GameAttributesInfo =
 	| {
 			type: "custom";
 			custom: ExhibitionGameAttributes;
+			// Made from a college game's settings
+			college?: boolean;
 	  };
 
 type CachedTeam =
@@ -548,6 +639,7 @@ type CachedTeam =
 	| {
 			type: "league";
 			lid: number;
+			level?: StatsLevel;
 			season: number;
 			tid: number;
 	  };
@@ -647,12 +739,14 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 	const setTeam = (
 		index: 0 | 1,
 		league: ExhibitionLeagueWithSeasons,
+		level: StatsLevel,
 		t: ExhibitionTeam | undefined,
 		gameAttributes: ExhibitionGameAttributes,
 	) => {
 		setTeams((teams) => {
 			let newTeams: typeof teams;
-			const entry = t === undefined ? undefined : { gameAttributes, league, t };
+			const entry =
+				t === undefined ? undefined : { gameAttributes, league, level, t };
 			if (index === 0) {
 				newTeams = [entry, teams[1]];
 			} else {
@@ -677,6 +771,16 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 		return gameAttributes;
 	};
 
+	// Whether those are a college game's
+	const collegeRules =
+		gameAttributesInfo.type === "custom"
+			? !!gameAttributesInfo.college
+			: gameAttributesInfo.type === "t0"
+				? teams[0]?.level === "college"
+				: gameAttributesInfo.type === "t1"
+					? teams[1]?.level === "college"
+					: false;
+
 	const dh = exhibitionHasDh(getGameAttributesByType().dh);
 
 	const onHideCustomizeModal = () => {
@@ -695,16 +799,23 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 			return entry.t.season;
 		}
 
-		return (
-			leagues?.find((league2) => league2.lid === league.lid)?.name ?? "???"
-		);
+		const name =
+			leagues?.find((league2) => league2.lid === league.lid)?.name ?? "???";
+		return entry.level === "college" ? `${name} (college)` : name;
 	};
+
+	const sameSettings =
+		teams[0]?.t.season === teams[1]?.t.season &&
+		teams[0]?.level === teams[1]?.level &&
+		(teams[0]?.league.type === "league" ? teams[0].league.lid : undefined) ===
+			(teams[1]?.league.type === "league" ? teams[1].league.lid : undefined);
 
 	let gameAttributesWarning;
 	if (gameAttributesInfo.type === "t0" || gameAttributesInfo.type === "t1") {
 		const entry = teams[gameAttributesInfo.type === "t0" ? 0 : 1];
 		const league = entry?.league;
-		if (league && league.type !== "real") {
+		// (A college game's are the same every season.)
+		if (league && league.type !== "real" && entry.level === "pro") {
 			const league2 = leagues?.find((league2) => league2.lid === league.lid);
 			if (league2 && entry.t.season !== league.seasonEnd) {
 				gameAttributesWarning = (
@@ -753,8 +864,8 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 						index={1}
 						initialTeam={defaultState.teams?.[1]}
 						leagues={leaguesDefined}
-						onChange={(league, t, gameAttributes) => {
-							setTeam(1, league, t, gameAttributes);
+						onChange={(league, level, t, gameAttributes) => {
+							setTeam(1, league, level, t, gameAttributes);
 						}}
 						onNoUsableLeagues={() => {
 							setNoUsableLeagues(true);
@@ -770,8 +881,8 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 						index={0}
 						initialTeam={defaultState.teams?.[0]}
 						leagues={leaguesDefined}
-						onChange={(league, t, gameAttributes) => {
-							setTeam(0, league, t, gameAttributes);
+						onChange={(league, level, t, gameAttributes) => {
+							setTeam(0, league, level, t, gameAttributes);
 						}}
 						onNoUsableLeagues={() => {
 							setNoUsableLeagues(true);
@@ -810,6 +921,7 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 									return {
 										type: "league",
 										lid: entry.league.lid,
+										level: entry.level,
 										season: entry.t.season,
 										tid: entry.t.tid,
 									};
@@ -830,6 +942,7 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 								neutralSite,
 								healInjuries,
 								gameAttributes,
+								collegeRules,
 								phase: playoffIntensity ? PHASE.PLAYOFFS : PHASE.REGULAR_SEASON,
 								teams: simTeams,
 							});
@@ -838,7 +951,7 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 					);
 				}}
 			>
-				<div className="mb-2" style={{ width: 200 }}>
+				<div className="mb-2" style={{ width: 280, maxWidth: "100%" }}>
 					<label htmlFor="gameAttributesSelect" className="form-label h2">
 						Game Sim Settings
 					</label>
@@ -861,7 +974,7 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 							disabled={simmingGame || loadingTeams}
 						>
 							<option value="t1">{gameSimSettingsText(teams[1])}</option>
-							{!teams[0] || teams[0].t.season !== teams[1]?.t.season ? (
+							{!sameSettings || gameAttributesInfo.type === "t0" ? (
 								<option value="t0">{gameSimSettingsText(teams[0])}</option>
 							) : null}
 							<option value="default">Default</option>
@@ -878,6 +991,7 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 								setGameAttributesInfo({
 									type: "custom",
 									custom,
+									college: collegeRules,
 								});
 								setShowCustomizeModal(true);
 							}}
@@ -981,6 +1095,7 @@ const Exhibition = ({ defaultSettings }: View<"exhibition">) => {
 						onSave={(settings) => {
 							setGameAttributesInfo({
 								type: "custom",
+								college: collegeRules,
 								// getGameAttributes call should not be necessary, but let's just be save
 								custom: getGameAttributes(settings as ExhibitionGameAttributes),
 							});
