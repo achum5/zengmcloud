@@ -1,6 +1,7 @@
 import { assert, describe, test, vi } from "vitest";
 import { COLLEGE_ARENA_TIERS } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
+import { barnStudents } from "./barnStudents.ts";
 import { FLOOR_EDGE, RIBBON_SCORE_FT } from "./arena.ts";
 import {
 	ARENA_BOWLS,
@@ -85,6 +86,28 @@ const load = async (file = "bowl.bin") => {
 };
 
 describe("The Barn", () => {
+	test("the Barnyard draws home supporters only in the lower student end", async () => {
+		const bowl = await load("bowl-barn.bin");
+		const looks = [false, true, true, false].map(homeFan => ({ homeFan }));
+		const pick = barnStudents(bowl, looks, false);
+		const playoff = barnStudents(bowl, looks, true);
+		let students = 0;
+		for (let i = 0; i < bowl.seat.length; i += 4) {
+			const x = bowl.seat[i]! * bowl.unit;
+			const z = bowl.seat[i + 2]! * bowl.unit;
+			const angle = bowl.seat[i + 3]!;
+			const facing = Math.cos((angle / 32767) * Math.PI);
+			const section = Math.abs(angle) === 32767 && z < bowl.anchors.upperFront;
+			if (section) {
+				students++;
+			}
+			assert.strictEqual(pick(0, x, z, facing), section ? 1 : 0);
+			assert.strictEqual(playoff(0, x, z, facing), section ? 1 : 0);
+			assert.strictEqual(playoff(3, x, z, facing), section ? 2 : 3);
+		}
+		assert.isAbove(students, 0);
+	});
+
 	test("both midcourt blocks span the center line between the aisles", async () => {
 		const bowl = await load("bowl-barn.bin");
 		const rows = [new Map<number, Set<number>>(), new Map<number, Set<number>>()];

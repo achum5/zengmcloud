@@ -205,3 +205,15 @@ school IDs. A missing capacity now requires Minnesota region and MIN
 abbreviation together, with no School Info override. Explicit capacities
 retain the previous selection. The gallery and board remain the v5 bowl
 and separately baked board. No mesh change was needed.
+
+## Student section placement
+
+The [2026 pricing chart](https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/gophersports.com/images/2026/3/2/MBB-SeasonTicketPriceMap-2026.jpg)
+labels 109 through 113 as students. The [student ticket page](https://gophersports.com/sports/2026/6/4/minnesota-golden-gopher-student-tickets)
+confirms the 2026–27 basketball program. Model those places as home
+supporters when occupied. This is a crowd choice, not a measurement of
+actual attendance, clothing or standing time. The straight lower end
+facing left contains 1,103 simulated places, including the two wedges.
+Keep the normal attendance logic and playoff color groups. If a group
+has no home look, retain its original draw. Neutral events and School
+Info overrides retain the normal crowd. No change to the v5 mesh.

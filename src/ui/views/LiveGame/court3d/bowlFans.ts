@@ -15,6 +15,7 @@ import {
 	SKINS,
 	teamColor,
 } from "./arena.ts";
+import { barnStudents } from "./barnStudents.ts";
 import type { Bowl } from "./bowlData.ts";
 import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
 import { FAN_SHOES, fanHair, fanModelOf } from "./fanPictures.ts";
@@ -473,6 +474,7 @@ export const seatCrowd = (
 	// right end and its half (its bench's), the visitors' at the left, the
 	// neutrals between and among them.
 	split?: [number, number],
+	barnHome = false,
 ): SeatedCrowd => {
 	const rng = makeCourtRng(`bowl-seats|${seed}`);
 	// (How loud the home team's hype has it, and who of those who clap
@@ -484,6 +486,7 @@ export const seatCrowd = (
 	const seat = new Uint16Array(n * 4);
 	const u = bowl.unit;
 	const half = Math.floor(pool.n / 2);
+	const students = barnHome && !split ? barnStudents(bowl, looks, playoffs) : undefined;
 	for (let j = 0; j < n; j++) {
 		const x = bowl.seat[j * 4]! * u;
 		const y = bowl.seat[j * 4 + 1]! * u;
@@ -494,11 +497,12 @@ export const seatCrowd = (
 		// it, the next section over in its other (see fanLooks).
 		const section =
 			stands === 0 ? Math.floor((x + 13) / 26) : Math.floor((y + 12) / 25);
-		const who = split
+		const drawn = split
 			? neutralWho(x, split, rng, pool.n)
 			: playoffs
 				? (((section % 2) + 2) % 2) * half + Math.floor(rng() * half)
 				: Math.floor(rng() * pool.n);
+		const who = students ? students(drawn, x, z, Math.cos(a)) : drawn;
 		const look = looks[who]!;
 		// The best seats taken first - low and near half court - and the
 		// rest scattered up the upper deck. (With the hype known, the empty

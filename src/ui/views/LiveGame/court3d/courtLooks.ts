@@ -1245,6 +1245,11 @@ export const makeCourtLooks = ({
 				playoffs,
 				houseNight,
 				host ? (split ?? [0.25, 0.2]) : undefined,
+				bowlKey === "barn" &&
+					h.sid !== undefined &&
+					h.abbrev === "MIN" &&
+					!h.own &&
+					!host,
 			);
 			return {
 				data: bowlData,
