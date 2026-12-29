@@ -328,3 +328,24 @@ for all 27 combinations of zero through two rows with either home bench.
 These are export checks, not surveyed seat coordinates. The December
 16 and 20 videos remained inaccessible. Verify the bench transition,
 reporter, shadows and camera cuts before switching the live variant.
+
+### Fallback risers and elevation
+
+The fallback renderer formerly drew a single box across each basket.
+It now uses the same two spans as props.py step_box, including the
+0.1 ft modeled allowance around STANCHION_HALF. This correction applies
+to the flat shared set too. The 54 standard row/bench combinations retain
+the same seats.
+
+The optional courtside deck input now includes a positive drop in feet.
+Seats, risers and fallback accessories are returned in world coordinates.
+The fit script converts heights back to local coordinates only when
+comparing packed chair instances. For the two-foot diagnostic drop,
+204 seat centers and six accessory centers land on the perimeter or
+a single riser. The two basket continuations end at court height.
+
+Do not set the deck on the live v5 bowl. The shared GPU furniture,
+bench transitions, reporter and ground shadows still need matching
+origins and the live floor must terminate at the fascia. No new
+dimensions were inferred from the 2026–27 chart or the December game
+report. Neither linked December video returned frames for verification.

@@ -1,4 +1,5 @@
 import { makeCourtRng } from "../courtRng.ts";
+import type { CourtsideRows } from "./courtsideLayout.ts";
 import type { ArenaTeam } from "./arena.ts";
 import { lightness, rgbOf, shade } from "./figure.ts";
 import { collegeBuilding, isHomeOf } from "./bowlData.ts";
@@ -15,10 +16,7 @@ export type ArenaSpec = {
 	// The seats on the floor (see paintCourtside): rows of padded chairs
 	// behind each baseline, the back row up a step, in the far corners
 	// past the benches, and all along the near sideline.
-	courtside: {
-		endRows: number;
-		cornerRows: number;
-		nearRows: number;
+	courtside: CourtsideRows & {
 		chair: string;
 		// Of the people in them, how many wear the home team's colors (the
 		// rest dressed for a night out), and how many of those a jersey.

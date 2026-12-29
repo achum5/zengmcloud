@@ -80,14 +80,14 @@ if (process.argv[4]) {
 	const table = 48 + 20 * file.readUInt32LE(8) +
 		4 * Math.ceil(file.readUInt32LE(44) * file.readUInt32LE(28) / 4);
 	const start = table + 12 * file.readUInt32LE(40);
-	const deck = COLLEGE_BOWLS.barn.floor;
+	const deck = { ...COLLEGE_BOWLS.barn.floor, drop: -floor[0][0][2] };
 	assert.equal(deck.side, -lip);
 	const rows = { endRows: 2, cornerRows: 2, nearRows: 2 };
-	const { seats: places } = withEnds(true, false, () => courtsideSeats({...rows, deck}));
+	const { seats: places, steps } = withEnds(true, false, () => courtsideSeats({...rows, deck}));
 	assert.equal(places.length, file.readUInt32LE(table + 8));
 	// Blender brings a representative chair to the front of the list.
 	const key = (at, face) => [Math.round(at.x/unit), Math.round(at.y/unit),
-		Math.round(at.z/unit), face.x*127, face.y*127].join(",");
+		Math.round((at.z + deck.drop)/unit), face.x*127, face.y*127].join(",");
 	const pending = new Set(places.map(({at, face}) => key(at, face)));
 	assert.equal(pending.size, places.length);
 	for (let i = 0; i < places.length; i++) {
@@ -96,7 +96,19 @@ if (process.argv[4]) {
 			file.readInt8(p+6), file.readInt8(p+7)].join(",");
 		assert.ok(pending.delete(id), "Unmatched courtside chair " + id);
 	}
-	assert.ok(places.every(({at}) => below(at)));
+	assert.equal(steps.filter(s => s.z === 0).length, 2);
+	for (const s of steps) {
+		assert.equal(s.base, -deck.drop);
+		assert.ok(s.z > s.base && s.z <= 0);
+	}
+	const under = (at, s) => at.x >= s.x0 && at.x <= s.x1 &&
+		at.y >= s.y0 && at.y <= s.y1;
+	for (const {at} of [...places, ...courtsideProps({...rows, deck})]) {
+		assert.ok(below(at));
+		const bearing = steps.filter(s => under(at, s));
+		assert.ok(bearing.length <= 1);
+		assert.equal(at.z, bearing[0]?.z ?? -deck.drop);
+	}
 	const props = courtsideProps({...rows, deck});
 	assert.equal(props.length, 6);
 	assert.ok(props.every(({at}) => below(at)));

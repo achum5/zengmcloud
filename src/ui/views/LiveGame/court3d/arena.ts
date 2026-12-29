@@ -2093,7 +2093,7 @@ export const drawCourtside = (
 	for (const s of c.steps) {
 		if (
 			[s.x0, s.x1].some((x) =>
-				[s.y0, s.y1].some((y) => depthOf(cam, { x, y, z: 0 }) < NEAREST),
+				[s.y0, s.y1].some((y) => depthOf(cam, { x, y, z: s.base ?? 0 }) < NEAREST),
 			)
 		) {
 			continue;
@@ -2109,8 +2109,8 @@ export const drawCourtside = (
 			const b = top[(i + 1) % 4]!;
 			pr.poly(
 				[
-					{ x: a[0], y: a[1], z: 0 },
-					{ x: b[0], y: b[1], z: 0 },
+					{ x: a[0], y: a[1], z: s.base ?? 0 },
+					{ x: b[0], y: b[1], z: s.base ?? 0 },
 					{ x: b[0], y: b[1], z: s.z },
 					{ x: a[0], y: a[1], z: s.z },
 				],

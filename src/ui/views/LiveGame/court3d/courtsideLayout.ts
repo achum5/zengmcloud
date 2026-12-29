@@ -15,6 +15,7 @@ import {
 	nearRowSeats,
 	reporterSeat,
 	STANCHION_BACK,
+	STANCHION_HALF,
 	TABLE_X0,
 	TABLE_X1,
 	type Pt,
@@ -34,6 +35,7 @@ const STAFF_N = 12;
 const STAFF_Z = 0.6;
 const COOLER_AT = [7, 8];
 export type CourtsideStep = {
+	base?: number;
 	x0: number;
 	x1: number;
 	y0: number;
@@ -55,17 +57,17 @@ export type CourtsideSeat = {
 // the near sideline (the last of them) - and the steps the back rows are up
 // on. (props.py's courtside_seats has them the same: its chairs are built
 // round these.)
-type Rows = {
+export type CourtsideRows = {
 	endRows: number;
 	cornerRows: number;
 	nearRows: number;
 	// Props and seats share a local floor origin. Supply only together
 	// with a matching furniture export, never for the flat shared set.
-	deck?: { side: number; end: number };
+	deck?: { side: number; end: number; drop: number };
 };
 const reach = 1.2 + 0.24;
-const benchLine = (cs: Rows) => cs.deck ? -cs.deck.side - reach - 1 : BENCH_Y;
-export const courtsideSeats = (cs: Rows): { seats: CourtsideSeat[]; steps: CourtsideStep[] } => {
+const benchLine = (cs: CourtsideRows) => cs.deck ? -cs.deck.side - reach - 1 : BENCH_Y;
+export const courtsideSeats = (cs: CourtsideRows): { seats: CourtsideSeat[]; steps: CourtsideStep[] } => {
 	// Match barn_deck.py's seated shin and the chair center in props.py.
 	const back = cs.deck ? cs.deck.end + reach : END_ROW.back;
 	const near = cs.deck ? COURT_H + cs.deck.side + reach : NEAR_ROW.y;
@@ -83,13 +85,18 @@ export const courtsideSeats = (cs: Rows): { seats: CourtsideSeat[]; steps: Court
 			if (r > 0) {
 				const a = line + s * (back + (r - 0.5) * CS_ROW);
 				const b = line + s * (back + (r + 0.5) * CS_ROW);
-				steps.push({
+				// Match props.py step_box. Leave the basket opening in
+				// the fallback mesh as well as the baked riser.
+				const span = {
 					x0: Math.min(a, b),
 					x1: Math.max(a, b),
-					y0: END_ROW.y0,
-					y1: END_ROW.y1,
 					z: r * CS_STEP,
-				});
+				};
+				const half = STANCHION_HALF + 0.1;
+				steps.push(
+					{ ...span, y0: END_ROW.y0, y1: COURT_H / 2 - half },
+					{ ...span, y0: COURT_H / 2 + half, y1: END_ROW.y1 },
+				);
 			}
 			for (const y of endRowSeats(r)) {
 				if (Math.abs(x - line) < STANCHION_BACK && byStanchion(y)) {
@@ -175,11 +182,35 @@ export const courtsideSeats = (cs: Rows): { seats: CourtsideSeat[]; steps: Court
 			});
 		}
 	}
+	// The Blender furniture origin is local to the sunken floor.
+	// Convert once, before projecting the crowd and depth sorting.
+	if (cs.deck) {
+		const { drop, end } = cs.deck;
+		for (const seat of seats) {
+			seat.at.z -= drop;
+		}
+		for (const step of steps) {
+			step.base = -drop;
+			step.z -= drop;
+		}
+		if (end < STANCHION_BACK) {
+			for (const left of [true, false]) {
+				steps.push({
+					x0: left ? -STANCHION_BACK : COURT_W + end,
+					x1: left ? -end : COURT_W + STANCHION_BACK,
+					y0: COURT_H / 2 - STANCHION_HALF,
+					y1: COURT_H / 2 + STANCHION_HALF,
+					base: -drop,
+					z: 0,
+				});
+			}
+		}
+	}
 	return { seats, steps };
 };
 
 export const COOLER_W = 1.25;
-export const courtsideProps = (cs: Rows) => {
+export const courtsideProps = (cs: CourtsideRows) => {
 	// Each bench's two coolers, side by side in its second row; the towels,
 	// a stack on the floor at each end of the table.
 	const offset = cs.deck ? 0.8 : 0.75;
@@ -200,6 +231,11 @@ export const courtsideProps = (cs: Rows) => {
 			at: { x: end === 0 ? TABLE_X0 - offset : TABLE_X1 + offset, y: cs.deck ? -cs.deck.side - 0.08 - 0.9 : -5.9, z: 0 },
 			kind: "towels",
 		});
+	}
+	if (cs.deck) {
+		for (const prop of props) {
+			prop.at.z -= cs.deck.drop;
+		}
 	}
 	return props;
 };
