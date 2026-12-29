@@ -674,7 +674,7 @@ const run = async (
 		while (sampling) {
 			const own = ownNow();
 			samples.push({ t: Date.now(), tab: tabMb(), own: own?.mb, by: own?.by });
-			await sleep(2000);
+			await sleep(Number(process.env.SAMPLE_MS ?? 2000));
 		}
 	})();
 	const stamp = () => `${Math.round((Date.now() - t0) / 1000)} s`;
