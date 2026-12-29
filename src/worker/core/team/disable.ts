@@ -22,6 +22,7 @@ const disable = async (tid: number) => {
 
 	t.disabled = true;
 	delete t.draftLottery;
+	delete t.colaAside;
 	await idb.cache.teams.put(t);
 
 	const prevUserTid = g.get("userTid");

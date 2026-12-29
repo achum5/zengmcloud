@@ -1,9 +1,22 @@
-import { assert, beforeEach, describe, test } from "vitest";
-import { resetCache, resetG } from "../../../test/helpers.ts";
+import {
+	afterAll,
+	assert,
+	beforeAll,
+	beforeEach,
+	describe,
+	test,
+} from "vitest";
+import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
 import { chargeColaOptOuts, updateColaAfterPlayoffs } from "./cola.ts";
-import { COLA_ALPHA, COLA_OPT_OUT_PENALTY } from "../../../common/constants.ts";
+import {
+	COLA_ALPHA,
+	COLA_OPT_OUT_PENALTY,
+	PHASE,
+} from "../../../common/constants.ts";
+import setGameAttributes from "../league/setGameAttributes.ts";
+import type { Team } from "../../../common/types.ts";
 
 // COLA chance changes compound (+= alpha, or *= playoff factor), so the
 // after-playoffs update must be a no-op if it ever executes twice for the same
@@ -91,5 +104,116 @@ describe("chargeColaOptOuts", () => {
 		);
 		const stayedIn = (await idb.cache.teams.get(1))!.draftLottery!;
 		assert.strictEqual((stayedIn as any).chances, 40_000);
+	});
+});
+
+describe("switching to another draft type and back", () => {
+	const CHANCES = [2250, 6040, 0, 10312, 1000, 700];
+	const champion = 5;
+
+	beforeAll(() => {
+		idb.league = mockIDBLeague();
+	});
+	afterAll(() => {
+		// @ts-expect-error
+		idb.league = undefined;
+	});
+
+	const setUp = async (phase: number) => {
+		resetG();
+		g.setWithoutSavingToDB("draftType", "cola");
+		g.setWithoutSavingToDB("phase", phase as any);
+		const season = g.get("season");
+		const rounds = g.get("numGamesPlayoffSeries", "current").length;
+		await resetCache({
+			teams: CHANCES.map((chances, tid) => ({
+				tid,
+				disabled: false,
+				draftLottery: { type: "cola", chances },
+			})) as any,
+			// The history says something else, like after opt outs
+			teamSeasons: [season - 1, season].flatMap((season, i) =>
+				CHANCES.map((_, tid) => ({
+					rid: i * 100 + tid,
+					tid,
+					season,
+					playoffRoundsWon:
+						i === 1 && phase <= PHASE.PLAYOFFS
+							? -1
+							: tid === champion
+								? rounds
+								: -1,
+				})),
+			) as any,
+		});
+		return season;
+	};
+
+	const drawLottery = async (season: number) => {
+		await idb.cache.draftLotteryResults.put({
+			season,
+			draftType: "tiered",
+			result: [0, 1, 2, 3, 4].map((tid) => ({
+				tid,
+				originalTid: tid,
+				chances: 10,
+				pick: tid + 1,
+				dpid: tid,
+			})),
+		} as any);
+	};
+
+	const getTeams = async () => (await idb.cache.teams.getAll()) as Team[];
+	const getChances = async () =>
+		(await getTeams()).map((t) => {
+			assert(t.draftLottery?.type === "cola");
+			assert.isUndefined(t.colaAside);
+			return t.draftLottery.chances;
+		});
+
+	for (const draftType of ["tiered", "nba2027", "nba2019"] as const) {
+		for (const phase of [
+			PHASE.REGULAR_SEASON,
+			PHASE.DRAFT_LOTTERY,
+			PHASE.DRAFT,
+		]) {
+			test(`nothing lost with ${draftType} in phase ${phase}`, async () => {
+				const season = await setUp(phase);
+				if (phase === PHASE.DRAFT) {
+					await drawLottery(season);
+				}
+				await setGameAttributes({ draftType });
+				for (const t of await getTeams()) {
+					assert.notStrictEqual(t.draftLottery?.type, "cola");
+				}
+				await setGameAttributes({ draftType: "cola" });
+				assert.deepStrictEqual(await getChances(), CHANCES);
+			});
+		}
+	}
+
+	test("what happened in between counts once", async () => {
+		const season = await setUp(PHASE.REGULAR_SEASON);
+		await setGameAttributes({ draftType: "tiered" });
+
+		// The season ends, and its lottery is held
+		g.setWithoutSavingToDB("phase", PHASE.DRAFT);
+		for (const ts of await idb.cache.teamSeasons.getAll()) {
+			if (ts.season === season && ts.tid === champion) {
+				ts.playoffRoundsWon = g.get("numGamesPlayoffSeries", "current").length;
+				await idb.cache.teamSeasons.put(ts);
+			}
+		}
+		await drawLottery(season);
+
+		await setGameAttributes({ draftType: "cola" });
+		assert.deepStrictEqual(await getChances(), [
+			0,
+			Math.round((CHANCES[1]! + COLA_ALPHA) * 0.25),
+			(CHANCES[2]! + COLA_ALPHA) * 0.5,
+			Math.round((CHANCES[3]! + COLA_ALPHA) * 0.75),
+			CHANCES[4]! + COLA_ALPHA,
+			0,
+		]);
 	});
 });

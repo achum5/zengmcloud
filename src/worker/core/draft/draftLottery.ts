@@ -1,4 +1,5 @@
 import { RESTRICTED_1_PICK, RESTRICTED_5_PICK } from "./nba2027.ts";
+import { getWeightedDrawProbs } from "./weightedDrawProbs.ts";
 import type {
 	DraftLotteryResult,
 	DraftLotteryResultArray,
@@ -349,6 +350,19 @@ export const getDraftLotteryProbs = (
 		return { tooSlow: false, probs };
 	}
 
+	const weightedDrawProbs = () => ({
+		tooSlow: false,
+		probs: getWeightedDrawProbs(
+			result.map((row) => row.chances),
+			numToPick,
+		),
+	});
+
+	if (draftType === "tiered") {
+		// Bonus balls give nearly every team its own number of balls, which is what the method below is slow at
+		return weightedDrawProbs();
+	}
+
 	// Clever dynamic programming and bitmask stuff below comes from wiigeneral https://discord.com/channels/@me/1511922269084188723/1514152028039811153
 
 	const numTeams = result.length;
@@ -385,23 +399,13 @@ export const getDraftLotteryProbs = (
 		const isRestricted1 = draftLotteryResult.nba2027?.restricted1.includes(i);
 		const isRestricted5 = draftLotteryResult.nba2027?.restricted5.includes(i);
 		const chances = result[i]!.chances;
-
-		// Tiered lottery balls can be fractions (bonus balls)
-		const chancesKey =
-			draftType === "tiered" ? Math.round(chances * 1000) : chances;
-
 		const key =
-			(chancesKey << 3) |
+			(chances << 3) |
 			((isBottom3 ? 1 : 0) << 2) |
 			((isRestricted1 ? 1 : 0) << 1) |
 			(isRestricted5 ? 1 : 0);
 
-		if (
-			(draftType === "cola" ||
-				draftType === "custom" ||
-				draftType === "tiered") &&
-			key !== lastKey
-		) {
+		if ((draftType === "cola" || draftType === "custom") && key !== lastKey) {
 			// This is needed for when teams are not sorted by chances
 			equivalenceClassIdx++;
 		}
@@ -428,6 +432,10 @@ export const getDraftLotteryProbs = (
 		equivalenceClasses.length,
 		numToPick,
 	);
+
+	if (tooSlow && draftType !== "nba2027") {
+		return weightedDrawProbs();
+	}
 
 	if (tooSlow) {
 		// Estimate probs

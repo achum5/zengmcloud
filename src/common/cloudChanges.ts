@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2471,
+		date: "2026-12-29",
+		text: "Tiered lottery: the odds on the Draft Lottery page are now always exact, and the page opens much faster. The four projected conference finalists now come from the bracket, two from each conference, instead of the four best records, and in the playoffs a team that's knocked out goes back into the lottery. Trying another draft type and going back to COLA keeps every team's COLA points. Traded picks outside the lottery show the record of the team they came from.",
+	},
+	{
 		n: 2470,
 		date: "2026-12-29",
 		text: "The shot chart has a new look. Each team now has its own half court, seen from up behind it, with the basket and the lane in the team's color and its logo on the floor. Made shots are green dots and misses are red crosses, and pointing at a shot (or tapping it) also draws its path to the rim. The score that stays at the top of a game's page as you scroll is easy to read again in the light theme.",
