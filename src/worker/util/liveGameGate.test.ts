@@ -52,7 +52,18 @@ describe("decideLiveGate", () => {
 			maxPlayedDay: () => 41,
 		});
 		assert.deepStrictEqual([...hidden].sort(), [10, 11]);
-		assert.strictEqual(dayCutoff, 40);
+		assert.strictEqual(dayCutoff, 41);
+	});
+
+	test("a playoff game the league has played past hides itself alone", () => {
+		const { hidden, dayCutoff } = decideLiveGate({
+			watching: new Set([10]),
+			room: new Set(),
+			rows: rows([[10, { day: 40, playoffs: true }]]),
+			maxPlayedDay: () => 41,
+		});
+		assert.deepStrictEqual([...hidden], [10]);
+		assert.isUndefined(dayCutoff);
 	});
 
 	test("a college game stays hidden, but its day (the college calendar's) cuts off no pro days", () => {

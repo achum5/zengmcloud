@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2454,
+		n: 2456,
 		date: "2026-12-29",
 		text: "3D players keep their body weight when they have the ball. Pulling up off the dribble, catching on the move and passing on the run, they now lean back against their stop and into where they push off, like they already did without the ball, instead of standing up straight the moment the ball was in their hands. Left-handed shooters no longer flip to the other side for a split second as they go into a shot.",
+	},
+	{
+		n: 2455,
+		date: "2026-12-29",
+		text: "The 3D scenes on other pages, like the one at the top of your roster, give the pictures they use back to your phone when you leave. Each kind of scene used to keep its own until the page was closed, which left less memory for 3D games.",
+	},
+	{
+		n: 2454,
+		date: "2026-12-29",
+		text: "In the playoffs, the buttons for today's and yesterday's games open the right day again. If your device still had a game from an earlier night down as live, today's games opened opening night, yesterday's opened today, and the date at the top was stuck on that earlier night.",
 	},
 	{
 		n: 2453,
