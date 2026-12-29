@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2460,
+		date: "2026-12-29",
+		text: "Orlando's court from 2021-22 on no longer has brown lines drawn round every square: its parquet is real-looking wood now, like the Magic's own floor. The parquet floors the game draws itself lose the dark lines between their squares too.",
+	},
+	{
 		n: 2459,
 		date: "2026-12-29",
 		text: "With Smart CPU on, simming the draft takes about half as long.",

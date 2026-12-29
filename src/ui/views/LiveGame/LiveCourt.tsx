@@ -1962,7 +1962,9 @@ const LiveCourt = ({
 						),
 					)}
 					{boards.seams ? (
-						<path d={boards.seams} fill="#3a1f08" opacity={0.45} />
+						// (No more than a join between two boards: on a real floor the
+						// panels are told apart by which way they run, not by a line.)
+						<path d={boards.seams} fill={boardColor(fill, -1)} opacity={0.6} />
 					) : null}
 				</pattern>
 				<rect x={x0} y={y0} width={w} height={h} fill={`url(#${id})`} />
