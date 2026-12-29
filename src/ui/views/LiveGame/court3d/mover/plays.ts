@@ -155,18 +155,18 @@ export type Place = {
 };
 export const oneHanded = (p: Place): boolean => !p.both;
 const ROW = 6;
+// (Tens of degrees, the short way round.)
+const round = (d: number) => d - 36 * Math.round(d / 36);
 // (How much one is like another: tens of degrees, feet a second, and how high of all
 // there are, each worth as much.)
 const LIKE_WAY = 2.5;
 const LIKE_PACE = 5;
 const LIKE_HIGH = 0.1;
-// (Over his head: the highest third of them. On the bounce: the lowest.)
+// (Over his head: the last third of them, those and no others. On the bounce: the
+// lowest.)
 const OVER = /^pass(Overhead|Outlet)/;
 const LOW = /^passBounce/;
-const HIGH_FROM = 0.66;
-// (It leaves his hands with his arms out after it. A reader of film has them still on
-// the way there, they are that quick: so far out over his feet that way at least.)
-const OUT_AT_LEAST = 1.7;
+const OVERS = 0.67;
 export const placeOf = (
 	game: {
 		spot: (tr: Track, t: number) => { x: number; y: number };
@@ -190,23 +190,22 @@ export const placeOf = (
 	const [a, b] = [game.spot(tr, t - 100), game.spot(tr, t + 100)];
 	const pace = Math.hypot(b.x - a.x, b.y - a.y) * 5;
 	const any = hash01(tr.pid * 17 + 5, Math.round(t / 7));
-	const high =
-		kind === "catch"
-			? any
-			: act && OVER.test(act.anim)
-				? HIGH_FROM + (1 - HIGH_FROM) * any
-				: HIGH_FROM * any * (act && LOW.test(act.anim) ? 0.5 : 1);
+	const over = kind === "throw" && act !== undefined && OVER.test(act.anim);
+	const low = kind === "throw" && act !== undefined && LOW.test(act.anim);
 	const n = film.length / ROW;
+	const first = over ? Math.round(n * OVERS) : 0;
+	const last = kind === "catch" || over ? n : Math.round(n * OVERS);
+	const high = first + (last - first) * any * (low ? 0.5 : 1);
 	let best = Infinity;
 	let row = 0;
 	let turned = 1;
-	for (let i = 0; i < n; i++) {
+	for (let i = first; i < last; i++) {
 		const o = i * ROW;
 		for (const side of [1, -1]) {
 			const off =
-				((way - film[o + 4]! * side) / LIKE_WAY) ** 2 +
+				(round(way - film[o + 4]! * side) / LIKE_WAY) ** 2 +
 				((pace - film[o + 5]!) / LIKE_PACE) ** 2 +
-				((high - (i + 0.5) / n) / LIKE_HIGH) ** 2;
+				((high - i - 0.5) / n / LIKE_HIGH) ** 2;
 			if (off < best) {
 				best = off;
 				row = o;
@@ -217,23 +216,17 @@ export const placeOf = (
 	const hand = film[row]!;
 	const f = film[row + 1]! / 10;
 	const s = (film[row + 2]! / 10) * turned;
-	let dx = f * cos - s * sin;
-	let dy = f * sin + s * cos;
+	const dx = f * cos - s * sin;
+	const dy = f * sin + s * cos;
 	const far = Math.max(1e-6, Math.hypot(x, y));
 	const to = kind === "throw" ? ([x / far, y / far] as const) : undefined;
-	if (to) {
-		const more = Math.max(0, OUT_AT_LEAST - dx * to[0] - dy * to[1]);
-		dx += to[0] * more;
-		dy += to[1] * more;
-	}
 	return {
 		x: me.x,
 		y: me.y,
 		dx,
 		dy,
 		...(to ? { way: to } : {}),
-		// (As high as any of them, whichever way it goes.)
-		z: film[Math.round(high * (n - 1)) * ROW + 3]! / 10,
+		z: film[row + 3]! / 10,
 		left: hand === (turned > 0 ? 0 : 1),
 		both: hand === 2,
 	};

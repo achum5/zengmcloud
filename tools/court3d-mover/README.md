@@ -153,3 +153,16 @@ look at him beside real film, and at the markers' numbers.
 - `Reach.gets`: how high his wrists have to be at a ball in the air. What the
   network leaves short of that he jumps higher by, on gravity (`leapt` in
   `mover.ts`). The network's own hands top out at about 8 ft.
+
+## Passes and catches
+
+- Learned from 179 real ones (NBA film's men, a clinic's arms: `mover/handsFilm.ts` says
+  where the hands are, tens of a foot off his hips, and which way it goes off him), written
+  on from where the network's own men are in our games and held to what the floor can hold.
+  A throw: ball in at the chest, foot stepped out, both arms (or the one) out in under
+  .2 s, held there. The last third of the throws in that table are the ones over his head.
+- `placeOf` (`plays.ts`) picks the row that goes his way at his pace. The table and the
+  lessons are made together: he is told in games the very places he was taught.
+- When it leaves and when it lands is the game's. Moved by the network, he takes it in and
+  sends it off in his own fingers (`ownAt` in `ballTrue.ts`): nobody's hands are pulled to
+  the ball and back over those tenths of a second.

@@ -504,6 +504,7 @@ describe("a man moving by himself", () => {
 		const kinds = new Set<string>();
 		let his = 0;
 		let all = 0;
+		let went = 0;
 		try {
 			for (const [pid, plays] of playsOf(tl)) {
 				for (const { kind, t } of plays) {
@@ -527,6 +528,13 @@ describe("a man moving by himself", () => {
 						);
 						assert.isBelow(Math.min(...off), 0.75);
 					});
+					// (Thrown, his hands go on through it for a while.)
+					const sentAt = (q: number) =>
+						inOnePicture(() => evalPlayer(tl, pid, q).moved?.sent?.w ?? 0);
+					if (kind === "throw") {
+						went = Math.max(went, sentAt(t + 200));
+						assert.strictEqual(sentAt(t - 1), 0);
+					}
 				}
 			}
 		} finally {
@@ -535,6 +543,7 @@ describe("a man moving by himself", () => {
 		assert.isAbove(all, 10);
 		assert.isAbove(his / all, 0.6);
 		assert(kinds.has("board"), "no board of theirs");
+		assert.isAbove(went, 0.9);
 	});
 
 	test("the game's men without the ball, and only they; none once it is let go of", () => {

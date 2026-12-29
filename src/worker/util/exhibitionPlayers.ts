@@ -30,6 +30,12 @@ export const exhibitionPlayer = (pid: number): Player | undefined =>
 // own league's, not one of the league's that is open.)
 export type ExhibitionUniform = Partial<Pick<Team, "colors" | "jersey">>;
 const uniforms = new Map<number, ExhibitionUniform>();
+
+// Those from a league that shows their ratings to the tens digit only. (The
+// open league's settings, or none, say nothing about it.)
+const coarse = new Set<number>();
+export const exhibitionRatingsCoarse = (pid: number) => coarse.has(pid);
+
 export const exhibitionUniform = (pid: number) => uniforms.get(pid);
 
 // Which players each side of the page has to pick from: the last season's
@@ -37,18 +43,25 @@ export const exhibitionUniform = (pid: number) => uniforms.get(pid);
 const bySide = new Map<number, number[]>();
 export const keepExhibitionTeams = (
 	side: number,
-	teams: (ExhibitionUniform & { players: Player[] })[],
+	teams: (ExhibitionUniform & {
+		players: Player[];
+		coarseRatings?: boolean;
+	})[],
 ) => {
 	const players = (local.exhibitionGamePlayers ??= {});
 	for (const pid of bySide.get(side) ?? []) {
 		delete players[pid];
 		uniforms.delete(pid);
+		coarse.delete(pid);
 	}
 	const pids: number[] = [];
-	for (const { colors, jersey, players: roster } of teams) {
+	for (const { coarseRatings, colors, jersey, players: roster } of teams) {
 		for (const p of roster) {
 			players[p.pid] = p;
 			uniforms.set(p.pid, { colors, jersey });
+			if (coarseRatings) {
+				coarse.add(p.pid);
+			}
 			pids.push(p.pid);
 		}
 	}
@@ -78,6 +91,7 @@ export const endExhibition = () => {
 	}
 	local.exhibitionGamePlayers = undefined;
 	uniforms.clear();
+	coarse.clear();
 	bySide.clear();
 	// (Set for its players - see api/exhibitionGame.ts.)
 	local.playerOvrMeanStdStale = true;
