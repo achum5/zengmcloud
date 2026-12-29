@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2442,
+		date: "2026-12-28",
+		text: "Smart CPU teams trade with each other whenever a deal makes both of them better for the long run. They used to turn down good offers because they thought somebody else would pay more, when nobody would. They hold out only for what another team would really pay, and a middling team still won't give up its future for a few more wins. They also sign useful free agents they used to leave unsigned.",
+	},
+	{
 		n: 2441,
 		date: "2026-12-28",
 		text: "NBA shorts from before 1970 match the real ones in 3D games too, wherever photos of them could be found: the Lakers' name down the side, the Knicks' NY, the Royals' crown, the Celtics' shamrock and more. That was the last batch, so every season has now been gone over.",

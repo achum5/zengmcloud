@@ -821,7 +821,7 @@ const sortedSynergyInput: (SynergyInput | undefined)[] = [];
 const layOut = (
 	sorted: readonly (StrengthPlayer & { availability: number })[],
 	n: number,
-	enumerated: readonly (StrengthPlayer | undefined)[],
+	enumerated: readonly number[],
 	factor: AvailabilityFactor,
 ) => {
 	if (n > capacity) {
@@ -846,7 +846,7 @@ const layOut = (
 		sortedSynergy[i] = p.synergy;
 		sortedSynergyInput[i] = undefined;
 		sortedEnumerated[i] =
-			p === enumerated[0] ? 0 : p === enumerated[1] ? 1 : -1;
+			i === enumerated[0] ? 0 : i === enumerated[1] ? 1 : -1;
 	}
 };
 
@@ -1076,9 +1076,7 @@ const ENUMERATED = 2;
 // order: one for everyone, one a place (past the last, none), or one by the
 // player.
 export type AvailabilityFactor =
-	| number
-	| readonly number[]
-	| ((p: StrengthPlayer) => number);
+	number | readonly number[] | ((p: StrengthPlayer) => number);
 const factorAt = (factor: AvailabilityFactor, i: number, p: StrengthPlayer) =>
 	typeof factor === "number"
 		? factor
@@ -1086,15 +1084,12 @@ const factorAt = (factor: AvailabilityFactor, i: number, p: StrengthPlayer) =>
 			? factor(p)
 			: (factor[i] ?? 1);
 
-// The players played out both ways (the first `uncertainCount`), where each
-// appears among the players, and his chance of being there: kept for the
-// purpose, not made afresh for each roster.
-const uncertainNow: (
-	| (StrengthPlayer & { availability: number })
-	| undefined
-)[] = [undefined, undefined];
-const whichNow = [0, 0];
-const oddsNow = [0, 0];
+// Where the players played out both ways stand in the pecking order (-1 for
+// none): kept for the purpose, not made afresh for each roster. By place, not
+// by who: two picks that land alike are the same line twice, and taken for one
+// player their chances no longer added up to 1 - a roster was worth 20 points
+// a game more, or 28 less, for holding both (2026-12-28).
+const uncertainNow = [-1, -1];
 
 // `factor` scales everyone's chance of being there - or each place's, by
 // where he stands in the pecking order: a share of games lost to injuries
@@ -1108,13 +1103,13 @@ export const expectedRosterPoints = (
 	const sorted = inPeckingOrder(players, count);
 	const n = orderSize;
 	const uncertain = uncertainNow;
-	uncertain[0] = undefined;
-	uncertain[1] = undefined;
+	uncertain[0] = -1;
+	uncertain[1] = -1;
 	let uncertainCount = 0;
 	for (let i = 0; i < n; i++) {
 		const p = sorted[i]!;
 		if (Math.min(1, p.availability) * factorAt(factor, i, p) < 1) {
-			uncertain[uncertainCount] = p;
+			uncertain[uncertainCount] = i;
 			uncertainCount += 1;
 			if (uncertainCount === ENUMERATED) {
 				break;
@@ -1143,40 +1138,12 @@ export const expectedRosterPoints = (
 	if (uncertainCount === 0) {
 		return byPlace(sure, 0);
 	}
-	// Each enumerated player wherever he appears, in turn.
-	const which = whichNow;
-	const odds = oddsNow;
-	let whichCount = 0;
-	for (let k = 0; k < count; k++) {
-		const p = players[k]!;
-		const i =
-			p === uncertain[0]
-				? 0
-				: uncertainCount > 1 && p === uncertain[1]
-					? 1
-					: -1;
-		if (i >= 0) {
-			// His place in the pecking order (his first, if he is there twice).
-			let at = 0;
-			while (sorted[at] !== p) {
-				at += 1;
-			}
-			const chance = Math.min(1, p.availability) * factorAt(factor, at, p);
-			if (whichCount < which.length) {
-				which[whichCount] = i;
-				odds[whichCount] = chance;
-			} else {
-				which.push(i);
-				odds.push(chance);
-			}
-			whichCount += 1;
-		}
-	}
 	let total = 0;
 	for (let mask = 0; mask < 1 << uncertainCount; mask++) {
 		let chance = 1;
-		for (let j = 0; j < whichCount; j++) {
-			chance *= (mask >> which[j]!) & 1 ? odds[j]! : 1 - odds[j]!;
+		for (let j = 0; j < uncertainCount; j++) {
+			const there = sortedAvailability[uncertain[j]!]!;
+			chance *= (mask >> j) & 1 ? there : 1 - there;
 		}
 		if (chance > 0) {
 			if (sure < 0) {

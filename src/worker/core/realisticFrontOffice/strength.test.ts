@@ -134,6 +134,17 @@ test("a player we have all season counts in full", () => {
 	assert.closeTo(expectedRosterPoints(lines), rosterPoints(roster), 1e-9);
 });
 
+test("two picks read as the same player are two players", () => {
+	// Two picks expected to land in the same place share one line.
+	const line = { ...roster[0]!, availability: 0.8 };
+	const rest = roster.slice(2).map((p) => ({ ...p, availability: 1 }));
+	assert.closeTo(
+		expectedRosterPoints([line, line, ...rest]),
+		expectedRosterPoints([line, { ...line }, ...rest]),
+		1e-9,
+	);
+});
+
 test("a starter out for half the season costs half of him", () => {
 	const full = rosterPoints(roster);
 	const without = rosterPoints(roster.slice(1));

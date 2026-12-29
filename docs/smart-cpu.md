@@ -3812,3 +3812,68 @@ teams 19/8 -> 12/10 over the three; preseason read vs point margin 0.87 ->
 0.90, 0.91 -> 0.95, 0.92 -> 0.95; minutes a season +3 to 9% (the extra
 trades; this season's read about 25 s). Probes and results:
 project files smart-cpu-daily-progs/.
+
+## What a player would really fetch, and half the margin (2026-12-28)
+
+Owner, on his league's 2028: the smart CPU "seems to be largely inactive",
+and the rule he set: "if two teams can get better via a deal ... get better as
+a franchise overall ... then they should be willing to do the deal. And they
+also shouldn't do something that they could and will get a better deal
+elsewhere." Not trades for their own sake, and no mediocre team spending its
+future to go from 43 wins to 48.
+
+One market day of that league (the deadline's rosters, phase set back): 344
+players shopped, no deal made. Of 9,376 legal one-for-one swaps between CPU
+teams 68 were good for both by more than 0.002 of a title; 64 failed on the
+price, 4 on the margin.
+
+- **The price was no offer.** A player's market price was the second-highest
+  use for him of all teams: what a team would gain if it got him for nothing.
+  The keenest team's gain once it sent back his salary was a median 0.98 of
+  that, so paying it left nothing. Milwaukee set the price (first or second)
+  of 98 of the 184 players priced above their use to their own team, Toronto
+  77, and the humans' teams 91, though the CPU market never sells to them.
+  And it never came down when nobody paid.
+- **smartSettings.realPrices** (realPrices.ts): as a moment opens, all the
+  CPU teams' wants, net of the salary they send back, are settled at one
+  auction in which each team buys one player (a team makes one deal a
+  moment). A player's price is what the second keenest would bid for him, each
+  bid less what that team would gain from its best other buy; with one bidder,
+  the seller's third of what the sale makes; with none, his use to his team.
+  Picks are priced as before (pickFloorNow, firstsBuff). A human's offer is
+  still judged by the league's bids.
+- **marketSettings.marginShare 0.5**: a deal clears half its margin of error.
+  In full none of the day's deals did. At a quarter Golden State sold Evan
+  Mobley (27, 77, signed to 2030) for a 60, two role players and a late first,
+  a gain a third of what its read of him could be off.
+- **smartSettings.builtRealized 0.25**: a deal that gives up title chances as
+  they stand for the seasons a team is building toward (buildToward) is sure
+  only as far as a quarter of what it builds makes them good. In the first
+  season played, Portland (6.7% to win the title, third in the league) gave
+  Franz Wagner (27, 78) for a 66, a 60 and a 55: +0.097 by its goal, its title
+  chances over the seasons ahead down from 20% to 14%.
+- **On the minimum, no margin and the last open place** (vanillaSigningSettings.
+  minimumMargin, lastPlaces): a free agent at the minimum who helps at all is
+  signed; vanilla keeps two places free and the margin ruled him out.
+- For the time it takes: players are shopped by the most a deal could really
+  make (net of salary, past what the seller needs), none where that is under
+  twice minGain (850 of 2,800 offers asked, 4 of 102 players' best); an offer
+  not enough for the seller with everything in it is not cut back; a buyer's
+  players are ranked for the seller by the scan's rough read; offerBudget
+  400 -> 250.
+- **Two picks read as one line** (strength.ts expectedRosterPoints): the two
+  players played out both ways were looked up by object, and two picks landing
+  alike share one line, so their chances added up to more or less than 1 and a
+  roster read up to 30 points a game off. Dallas "gained" 1.9 titles for a
+  first worth 0.1. They're kept by their place in the pecking order now.
+- Played from opening night to the deadline at 0-0 on that league's rosters
+  (seed 77, old and new): CPU trades 4 -> 8, with a top-60 player 0 -> 3, a
+  top-100 player 1 -> 7, firsts moved 0 -> 13, only bench players 2 -> 0; free
+  agents signed and kept 12 -> 46, the best left unsigned 53 -> 51. Firsts go
+  from the teams near a title to the ones far from one. A second season (seed
+  78): 8 trades, 4 with a top-60 player, 10 firsts. A market moment takes about a fifth
+  longer.
+- Tried and left out: counting this season in what a team builds toward
+  (outlook.ts buildToward). It made teams under 1% to win the title trade
+  firsts for players of 61 and 62 aged 27 to 35, which is what the owner
+  feared most.

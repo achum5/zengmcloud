@@ -66,9 +66,10 @@ export const noteVanillaPool = async () => {
 // the rest never come close.
 export const VANILLA_FA_CANDIDATES = 10;
 
-// Whether vanilla lets a CPU team sign him today (freeAgents/getBest.ts):
-// under the cap, or for the minimum with places to spare, and within a
-// secondary hard cap.
+// Whether a CPU team may sign him today: as vanilla lets it (freeAgents/
+// getBest.ts), under the cap, or for the minimum, and within a secondary hard
+// cap - but for the minimum down to its last open place, not its last two
+// (vanillaSigningSettings.lastPlaces).
 const vanillaMaySign = (
 	p: Player,
 	rosterSize: number,
@@ -84,7 +85,9 @@ const vanillaMaySign = (
 		amount + payroll <= hardCap ||
 		(amount <= minContract && rosterSize < maxRosterSize);
 	const normal = underCap && amount > minContract;
-	const atMinimum = amount <= minContract && rosterSize < maxRosterSize - 2;
+	const atMinimum =
+		amount <= minContract &&
+		rosterSize < maxRosterSize - (vanillaSigningSettings.lastPlaces ? 0 : 2);
 	return (normal || atMinimum) && hardCapOk;
 };
 
@@ -104,7 +107,19 @@ const vanillaMaySign = (
 // Measured in docs/smart-cpu.md. Re-signing (below) has no margin: he is no
 // pick of many, and the other side of it is losing him for nothing.
 // Settable for a run each way (test/smart/loadLeague.ts, VANILLA_SET).
-export const vanillaSigningSettings = { margin: true };
+//
+// Not on the minimum, though: he takes no room worth naming, and a place
+// nobody is in is worth nothing, so a team signs whoever helps it at all
+// (owner, 2026-12-28: "I don't want there to be a single time where a team
+// passes up an opportunity to get better"). In his league, in March, a 53 asking
+// for the minimum was unsigned while Golden State, whose eighth man was a 47,
+// had a place open: he cleared neither the margin nor vanilla's rule of two
+// places kept free.
+export const vanillaSigningSettings = {
+	margin: true,
+	minimumMargin: false,
+	lastPlaces: true,
+};
 
 export const smartVanillaSigning = (
 	tid: number,
@@ -162,6 +177,8 @@ export const smartVanillaSigning = (
 			if (
 				net > 0 &&
 				(!vanillaSigningSettings.margin ||
+					(!vanillaSigningSettings.minimumMargin &&
+						c.amount <= g.get("minContract")) ||
 					net >
 						view.marginNow(tid, none, {
 							players: [signedOn(p, tid, contract)],

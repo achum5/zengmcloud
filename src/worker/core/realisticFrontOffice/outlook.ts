@@ -5128,12 +5128,22 @@ export const franchiseValue = (
 	outlook: LeagueOutlook,
 	strengths: number[],
 	tid?: number,
+	// As its title chances stand, not building toward them (buildToward).
+	asItStands = false,
 ) => {
 	const { title, playoff } = curvesFor(outlook, tid);
 	let value = 0;
 	for (const [y, s] of strengths.entries()) {
 		value +=
-			PATIENCE ** y * worthAt(outlook, title[y]!, playoff[y]!, y, s, tid);
+			PATIENCE ** y *
+			worthAt(
+				outlook,
+				title[y]!,
+				playoff[y]!,
+				y,
+				s,
+				asItStands ? undefined : tid,
+			);
 	}
 	for (const x of moneyOf.get(strengths) ?? []) {
 		if (x !== undefined) {
