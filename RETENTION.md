@@ -12,20 +12,22 @@ fourth are console actions you have to take.**
 
 ## 1. Entries carry a `ttlAt` (shipped)
 
-Every change published from this build stamps `ttlAt = now + 6 days`
+Every change published from this build stamps `ttlAt = now + 30 days`
 (`RETENTION_DAYS` in `src/common/syncRetention.ts`). The field is inert on its
 own — readers ignore it completely — so it is safe to ship well ahead of the
 policy below.
 
 The log is a delivery buffer, not an archive: every device already holds the
-same league file and applies deltas as they arrive, so an entry is dead weight
-once everyone has read it. **The cost of a window this short is that a device
-away longer than it, while the others played, must re-import a fresh export.**
-Six days covers a long weekend with room either side, so an ordinary week away
-is the first thing that costs a re-import. Raise `RETENTION_DAYS` again if that
-starts happening to anyone.
+same league and applies deltas as they arrive. A device away for longer than
+the window, while the others played, takes the league's copy again. It was six
+days until 2026-12-29, when the owner made it a month.
 
-Changing the number only affects entries published *after* the change — older
+A change waiting to go up on a device is kept for longer than that
+(`UNSENT_KEPT_MS`), so one back in time never catches up without it. A league
+with its own project deletes its versions as new copies of it are made
+(`roomKeeper.ts`, `server/google.ts`), whatever this number says.
+
+Changing the number only affects entries published _after_ the change — older
 ones keep the `ttlAt` they were stamped with. To clear existing history now,
 use **Trim** in the Multiplayer Sync page's admin section.
 
@@ -35,7 +37,7 @@ v2 deltas live in `leagues/{code}/control` and carry the same `ttlAt`. They used
 to be pruned when a checkpoint superseded them; nothing builds checkpoints any
 more (see `AUTO_PUBLISH_CHECKPOINTS`), so the TTL is what bounds them. A policy
 on the `control` collection group is safe: Firestore TTL only deletes documents
-that *have* the field, so the state pointer, live broadcast and chat docs
+that _have_ the field, so the state pointer, live broadcast and chat docs
 sharing that collection are untouched.
 
 ## 2. A device that is too far behind is stopped, not silently broken (shipped)
@@ -45,7 +47,7 @@ This is the part that makes deleting history safe at all.
 Catch-up is a `ts >` range read against the device's watermark. Deleting
 entries a device has **already applied** is harmless — that's the whole point.
 But a device away longer than the retention window needs entries that no longer
-exist, and a range read finds *nothing missing*: it would quietly declare itself
+exist, and a range read finds _nothing missing_: it would quietly declare itself
 current while holding stale records. That is the same silent-divergence failure
 as the duplicated-games incident.
 
@@ -63,7 +65,7 @@ falls through rather than locking out, so a flaky read never becomes a lockout.
 
 The `ttlAt` field does nothing until Firestore is told to act on it.
 
-**Console:** Firestore Database → **Time-to-live** tab → *Create policy* →
+**Console:** Firestore Database → **Time-to-live** tab → _Create policy_ →
 collection group `changes`, timestamp field `ttlAt`. Repeat for the `control`
 collection group to cover v2 deltas.
 
@@ -94,7 +96,7 @@ document deletes, which is comfortably inside the free tier at this volume
 
 **This is the step that actually reclaims the storage you are paying for.**
 Every entry written before this build has no `ttlAt`, so the TTL policy will
-never touch it — and that backlog *is* the bill.
+never touch it — and that backlog _is_ the bill.
 
 There is no longer an in-app sweep for this. The hidden admin panel that used
 to do it was removed along with the rule that let any signed-in visitor list
@@ -122,7 +124,7 @@ check exists — the alternative is not "they're fine", it's "they diverge
 silently".
 
 To clear ONE room entirely - all of its history and the room itself - the
-Multiplayer Sync page has *Delete this league's cloud data* while connected to
+Multiplayer Sync page has _Delete this league's cloud data_ while connected to
 it. That is a delete, not a trim: the room stops existing and everyone keeps
 only their local copy.
 
@@ -135,7 +137,7 @@ There is no `firestore.indexes.json` in this repo, so Firestore auto-indexes
 to ~300 KB and are never queried by value. Index entries count toward billable
 storage.
 
-Exempt them: Firestore Database → **Indexes** → *Single field* → *Add exemption*
+Exempt them: Firestore Database → **Indexes** → _Single field_ → _Add exemption_
 → collection group `changes`, field `changeset` (then `payloadPart`) → disable
 ascending, descending, and array-contains.
 

@@ -186,7 +186,7 @@ import {
 import { endLotteryReveal } from "./notifications.ts";
 import { lookForOffers } from "./offersNews.ts";
 import { loadPartHere, onlyWatches, partHere } from "./partHere.ts";
-import {} from "../../../common/syncRetention.ts";
+import { UNSENT_KEPT_MS } from "../../../common/syncRetention.ts";
 import type { LiveBroadcastMeta } from "./types.ts";
 import type {
 	Conditions,
@@ -466,10 +466,6 @@ const CATCH_UP_INTERVAL_MS = 30000;
 // How many recent log entries the activity panel reads. Bounded so it renders a
 // list instead of pulling a whole season's worth of change docs.
 const SYNC_ACTIVITY_LIMIT = 200;
-
-// Drop outbox entries older than this (a room the user never returned to), so a
-// permanently-failed upload can't make the outbox grow without bound.
-const OUTBOX_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 // The header status dot goes red if we haven't confirmed live cloud contact in
 // this long. Must exceed the catch-up interval so a HEALTHY but idle connection
@@ -4136,7 +4132,7 @@ const doConnectSharedLeague = async ({
 	// initial queued count. Never blocks the connect.
 	void engine.drainOutbox();
 	void engine.pendingUploadCount().then(pushPendingUploads, () => {});
-	void outbox.prune(OUTBOX_MAX_AGE_MS);
+	void outbox.prune(UNSENT_KEPT_MS);
 
 	// Self-heal a device that silently skipped a bulk change in a prior session
 	// (a chunked batch abandoned with its chunks missing, banking the watermark

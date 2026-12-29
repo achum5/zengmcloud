@@ -1,5 +1,10 @@
 import { assert, describe, test } from "vitest";
-import { isTooFarBehind, RETENTION_MS, ttlAtMsFor } from "./syncRetention.ts";
+import {
+	isTooFarBehind,
+	RETENTION_MS,
+	ttlAtMsFor,
+	UNSENT_KEPT_MS,
+} from "./syncRetention.ts";
 
 describe("isTooFarBehind", () => {
 	test("a device that has never synced is never too far behind", () => {
@@ -43,18 +48,12 @@ describe("ttlAtMsFor", () => {
 		assert.strictEqual(ttlAtMsFor(1_000), 1_000 + RETENTION_MS);
 	});
 
-	test("the window still covers a weekend away", () => {
-		// This guard used to demand a fortnight, on the reasoning that anything
-		// shorter would start locking out players who take a break. The window was
-		// then cut deliberately: the log is a delivery buffer, not an archive, and
-		// every device already holds the league file. The lockout is the accepted
-		// price, so what is left to protect is the FLOOR - a window that does not
-		// survive a weekend would refuse people who did nothing unusual at all.
-		// This asserts that floor, not the current setting, so tuning the window up
-		// (three days, then six) does not need the test rewritten each time.
-		assert.ok(
-			RETENTION_MS >= 3 * 24 * 60 * 60 * 1000,
-			"a shorter window would lock out an ordinary weekend absence",
-		);
+	test("somebody can be away for a month", () => {
+		assert.isAtLeast(RETENTION_MS, 30 * 24 * 60 * 60 * 1000);
+	});
+
+	test("a change waiting on a device outlasts what the room keeps", () => {
+		// Else a device back in time catches up and keeps a change nobody has.
+		assert.isAbove(UNSENT_KEPT_MS, RETENTION_MS);
 	});
 });
