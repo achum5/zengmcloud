@@ -18,15 +18,17 @@ import {
 import { PLAYER } from "../../common/constants.ts";
 import type { Player } from "../../common/types.ts";
 import { last } from "../../common/utils.ts";
+import { boardSeason } from "../core/collegeLevel/declare.ts";
 import { lastPickNow } from "../core/collegeLevel/draftClass.ts";
 import {
 	isScoutable,
-	scoutBoard,
+	draftRanking,
 	scoutLineOf,
 	scoutRatedOf,
 	scoutedRatingsOf,
 	scoutViewOf,
 	shownRatingsOf,
+	trackedCount,
 	type ScoutLine,
 	type ScoutView,
 } from "../core/collegeLevel/scouting.ts";
@@ -555,11 +557,18 @@ export const prospectReport = async (
 	const listedYear = [...projected.classes].find(([, men]) =>
 		men.some((x) => x.pid === pid),
 	)?.[0];
+	// In a draft class: from overseas, or out of college for it.
+	const inClass =
+		stored.tid === PLAYER.UNDRAFTED &&
+		(!stored.school || stored.school.exit !== undefined);
 	const listed =
-		(stored.tid < 0 && !stored.school) ||
-		projected.shown.has(pid) ||
-		listedYear !== undefined;
-	const board = await scoutBoard();
+		inClass || projected.shown.has(pid) || listedYear !== undefined;
+	// Held up against his own draft's men: the coming one's, or his class's
+	// once it's in and the board is next season's.
+	const boardYear = boardSeason();
+	const classIn = inClass && stored.draft.year < boardYear;
+	const ranking = await draftRanking(classIn ? stored.draft.year : boardYear);
+	const board = ranking.slice(0, trackedCount());
 	if (!listed && !board.some((x) => x.pid === pid)) {
 		return undefined;
 	}
@@ -600,14 +609,19 @@ export const prospectReport = async (
 		year0 === undefined
 			? ""
 			: collegeClassLabel({ collegeYear0: year0 }, season);
-	const pick = projected.shown.get(pid)?.pick;
+	const pick = classIn
+		? 1 + ranking.findIndex((x) => x.pid === pid)
+		: projected.shown.get(pid)?.pick;
 	const draftYear =
 		stored.tid === PLAYER.UNDRAFTED
 			? stored.draft.year
 			: (listedYear ?? projected.draftSeason ?? season);
 	const pros = (
 		await idb.cache.players.indexGetAll("playersByTid", [0, Infinity])
-	).flatMap((pro) => (isSchoolTid(pro.tid) ? [] : [asShown(pro)]));
+	).flatMap((pro) =>
+		// (Not one picked before him in his own draft.)
+		isSchoolTid(pro.tid) || pro.draft.year >= draftYear ? [] : [asShown(pro)],
+	);
 	const lines = men.flatMap((x) => {
 		const his = x.pid === pid ? undefined : scoutLineOf(x);
 		return his && his.season === line?.season ? [his] : [];

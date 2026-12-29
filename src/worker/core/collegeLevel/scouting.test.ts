@@ -7,14 +7,15 @@ import {
 	schoolTid,
 } from "../../../common/college.ts";
 import type { CollegeScheduleGame } from "../../../common/collegeTypes.ts";
-import { PLAYER } from "../../../common/constants.ts";
+import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { READERS, TAPE_PLAYS } from "../../../common/scoutTape.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { nightlyRecap } from "../../util/nightlyRecap.ts";
 import { prospectReport } from "../../util/prospectReport.ts";
 import { player } from "../index.ts";
-import { placeCollegePlayer } from "./players.ts";
+import { enterDraft } from "./draftClass.ts";
+import { collegeLevelPlayers, placeCollegePlayer } from "./players.ts";
 import { clearScoutWants, scoutWants } from "./scouting.ts";
 import { simCollegeGames } from "./sim.ts";
 import { collegeLineOf } from "./stats.ts";
@@ -173,6 +174,37 @@ test("his report: strengths and weaknesses with their ratings, plays and numbers
 
 	// The same report every time it's opened.
 	assert.deepStrictEqual(await prospectReport(pid), report);
+
+	// Declared, his class in and the draft on (the board is next season's): the
+	// same report, held up against his own class, whoever's been picked.
+	const before = (await idb.cache.players.get(pid))!;
+	const kept = structuredClone(before);
+	const others = (await collegeLevelPlayers()).filter((x) => x.pid !== pid);
+	const mates = others.slice(0, 30);
+	const matesKept = structuredClone(mates);
+	for (const x of [before, ...mates]) {
+		enterDraft(x);
+		await idb.cache.players.put(x);
+	}
+	g.setWithoutSavingToDB("phase", PHASE.DRAFT);
+	const entered = (await prospectReport(pid))!;
+	assert.isDefined(entered);
+	assert.deepStrictEqual(
+		entered.seasons.map((x) => x.stats),
+		report.seasons.map((x) => x.stats),
+	);
+	assert.isAbove(entered.ranks!.of, 1);
+	assert.isAbove(entered.strengths.length, 0);
+	assert.isAtMost(entered.proj!.pick, 31);
+	for (const x of mates.slice(0, 10)) {
+		x.tid = 0;
+		await idb.cache.players.put(x);
+	}
+	assert.deepStrictEqual(await prospectReport(pid), entered);
+	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	for (const x of [kept, ...matesKept]) {
+		await idb.cache.players.put(x);
+	}
 
 	// No visible ratings: none in it.
 	g.setWithoutSavingToDB("challengeNoRatings", true);

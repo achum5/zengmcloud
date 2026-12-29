@@ -58,7 +58,7 @@ import type { PlayedCollegeGame } from "./simGame.ts";
 // How many of the board's best have a tape kept, and of the mock draft: every
 // pick of a draft, and the ones who could still play their way into it. And
 // whoever's flagged.
-const trackedCount = () =>
+export const trackedCount = () =>
 	Math.round(1.25 * g.get("numDraftRounds") * g.get("numActiveTeams"));
 
 // --- What he's rated -------------------------------------------------------------
@@ -170,15 +170,40 @@ export const scoutRatedOf = (p: Player, view: ScoutView): ScoutRated => {
 
 // --- The board --------------------------------------------------------------------
 
-// The coming draft's best prospects, as the scouts rank them.
-export const scoutBoard = async () => {
+// Everyone in a draft, best first as the scouts rank them. One whose class is
+// in (the board has moved on to next season's, declare.ts boardSeason) is
+// that class, the men already picked in it too, so it's the same board till
+// the draft is over.
+export const draftRanking = async (draftSeason = boardSeason()) => {
 	const valueOf = await boardValueOf("scouts");
-	return (await boardRows(boardSeason()))
-		.map(({ p, value }) => ({ p, value: value ?? valueOf(p) }))
+	const rows =
+		draftSeason < boardSeason()
+			? [
+					...(await idb.cache.players.indexGetAll(
+						"playersByTid",
+						PLAYER.UNDRAFTED,
+					)),
+					...(await idb.cache.players.indexGetAll("playersByTid", [
+						PLAYER.FREE_AGENT,
+						Infinity,
+					])),
+				].flatMap((p) =>
+					p.draft.year === draftSeason && !isSchoolTid(p.tid)
+						? [{ p, value: valueOf(p) }]
+						: [],
+				)
+			: (await boardRows(draftSeason)).map(({ p, value }) => ({
+					p,
+					value: value ?? valueOf(p),
+				}));
+	return rows
 		.sort((a, b) => b.value - a.value || a.p.pid - b.p.pid)
-		.slice(0, trackedCount())
 		.map(({ p }) => p);
 };
+
+// Its best prospects.
+export const scoutBoard = async () =>
+	(await draftRanking()).slice(0, trackedCount());
 
 export const scoutViewOf = (
 	p: Pick<Player, "tid">,
