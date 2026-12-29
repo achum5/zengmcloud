@@ -398,7 +398,7 @@ const TopStuff = ({
 							href={helpers.leagueUrl(["draft_scouting", draft.season])}
 							title={
 								draft.final
-									? `Out of eligibility after this season: in the ${draft.season} draft`
+									? `Out of eligibility after the ${draft.season} season`
 									: draft.declared
 										? `Chance he goes through with it`
 										: `Chance he leaves school for the ${draft.season} draft`
@@ -406,7 +406,7 @@ const TopStuff = ({
 						>
 							{draft.final ? (
 								<>
-									Draft odds: 100% (final season
+									{draft.season} draft odds: 100% (final season
 									{pickText ? `, ${pickText}` : ""})
 								</>
 							) : draft.declared ? (
@@ -415,7 +415,8 @@ const TopStuff = ({
 								</>
 							) : (
 								<>
-									Draft odds: {draftPct(draft.chance)}%{pickParen}
+									{draft.season} draft odds: {draftPct(draft.chance)}%
+									{pickParen}
 								</>
 							)}
 						</a>
