@@ -249,6 +249,10 @@ const FILES = {
 	courtside: { name: "courtside", v: 9 },
 	// What is on the table and round the benches (see extras.py).
 	extras: { name: "extras", v: 7 },
+	// Separate file and card caches. A shared set has its floor at zero.
+	"barn-sideline": { name: "barn-sideline", v: 1 },
+	"barn-courtside": { name: "barn-courtside", v: 1 },
+	"barn-extras": { name: "barn-extras", v: 1 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: PicSource; lightUrl: string };

@@ -349,3 +349,28 @@ bench transitions, reporter and ground shadows still need matching
 origins and the live floor must terminate at the fascia. No new
 dimensions were inferred from the 2026–27 chart or the December game
 report. Neither linked December video returned frames for verification.
+
+### GPU furniture for the raised variant
+
+Blender 4.3.2, 1024 square, 128 samples. Use the same raw directory
+as the sideline and courtside fit export above. From tools/court3d-arena
+run the following with meshoptimizer 1.3.0 installed in $lib.
+
+```sh
+BARN_DECK_CHECK=1 EXPORT="$out/extras.bin" LM=1024 BAKE_SAMPLES=128 blender -b --factory-startup --python-exit-code 1 -P extras.py
+python barn_pack.py "$out" ../../public/img/arena "$lib"
+node barn_gpu.mjs ../../public/img/arena
+```
+
+Fixed vertices and instance origins move down together before cutting.
+Moving the repeated meshes as well would apply the drop twice. The
+pre-cut expanded triangle checks covered 17,454 sideline, 26,918 courtside
+and 24,864 accessory triangles. After cutting, the GPU parser read 204
+courtside chairs, 30 bench chairs and 137 accessory instances. Chromium
+decoded all three lightmaps and the live v5 bowl map. This was an isolated
+loader check with WebGL2 available, not a game capture.
+
+A deck layout now requests separate barn- assets and leaves baskets alone.
+No live spec opts in. Keep v5 flat until the court surround, personnel,
+reporter, table screens and contact shadows agree with the drop. Capture
+the running game before approval. The December footage remains unverified.

@@ -1547,6 +1547,7 @@ type CourtsideAtlases = {
 	atlasClap: PicCanvas;
 };
 export type Courtside = {
+	furniture?: "barn";
 	cols: number;
 	// Who they are, where each sits - the floor under the middle of his
 	// chair's seat - and which picture is his.
@@ -1842,6 +1843,7 @@ export const courtsideFor = (
 	const props = courtsideProps(cs);
 	let back = at.length;
 	return {
+		...(cs.deck ? { furniture: "barn" as const } : {}),
 		cols,
 		fans: seats
 			.map((seat, cell) => ({

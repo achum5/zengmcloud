@@ -1561,7 +1561,12 @@ export const prepGpu = (
 		shown && penned && !f.venue && cut !== "props"
 			? tableLookOf(f, low)
 			: undefined;
-	const table = tableLook ? propsReady(gl, "sideline") : undefined;
+	// Select the same furniture as the seat layout, including during
+	// warmup. The baskets stay on the wood in either case.
+	const barn = f.arena.courtside?.furniture === "barn";
+	const table = tableLook
+		? propsReady(gl, barn ? "barn-sideline" : "sideline")
+		: undefined;
 	// And the seats on the floor: the chairs, the steps, the coolers.
 	const seatsLook =
 		shown && penned && !f.venue && cut !== "props"
@@ -1570,7 +1575,9 @@ export const prepGpu = (
 	// And the people in them, and at the table (see courtsidePeople.ts): the
 	// seats not till they are there to sit in them - or can't be had.
 	const people = seatsLook || tableLook ? peopleReady(gl, !!f.warm) : undefined;
-	const seatsIn = seatsLook ? propsReady(gl, "courtside") : undefined;
+	const seatsIn = seatsLook
+		? propsReady(gl, barn ? "barn-courtside" : "courtside")
+		: undefined;
 	const seats = people === undefined ? undefined : seatsIn;
 	// And what is on the table and round the benches: the monitors, the
 	// towels, the coolers, the bottles.
@@ -1578,7 +1585,9 @@ export const prepGpu = (
 		shown && penned && !f.venue && cut !== "props"
 			? extrasLookOf(f)
 			: undefined;
-	const things = thingsLook ? propsReady(gl, "extras") : undefined;
+	const things = thingsLook
+		? propsReady(gl, barn ? "barn-extras" : "extras")
+		: undefined;
 	// The board over center court built in Blender (see scoreboard.ts), its
 	// screens brought up to date. (Not under test without the stands.)
 	const jb = f.arena.jumbotron;
