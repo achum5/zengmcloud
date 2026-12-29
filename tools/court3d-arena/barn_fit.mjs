@@ -1,3 +1,6 @@
+import { courtsideSeats, courtsideProps } from "../../src/ui/views/LiveGame/court3d/courtsideLayout.ts";
+import { withEnds } from "../../src/ui/views/LiveGame/court3d/geometry.ts";
+import { COLLEGE_BOWLS } from "../../src/ui/views/LiveGame/court3d/bowlData.ts";
 // Run with Node 24 and the BARN_DECK_CHECK export, not the live file.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -67,4 +70,35 @@ if (process.argv[3]) {
 		assert.ok(below(hip) && below(standSpot(hip)), "Bench crosses deck");
 	}
 	console.log("Aligned seated and standing centers below deck", chairs.length);
+}
+
+if (process.argv[4]) {
+	const file = readFileSync(process.argv[4]);
+	assert.equal(file.toString("ascii", 0, 4), "PROP");
+	assert.equal(file.readUInt32LE(4), 2);
+	const unit = file.readFloatLE(20);
+	const table = 48 + 20 * file.readUInt32LE(8) +
+		4 * Math.ceil(file.readUInt32LE(44) * file.readUInt32LE(28) / 4);
+	const start = table + 12 * file.readUInt32LE(40);
+	const deck = COLLEGE_BOWLS.barn.floor;
+	assert.equal(deck.side, -lip);
+	const rows = { endRows: 2, cornerRows: 2, nearRows: 2 };
+	const { seats: places } = withEnds(true, false, () => courtsideSeats({...rows, deck}));
+	assert.equal(places.length, file.readUInt32LE(table + 8));
+	// Blender brings a representative chair to the front of the list.
+	const key = (at, face) => [Math.round(at.x/unit), Math.round(at.y/unit),
+		Math.round(at.z/unit), face.x*127, face.y*127].join(",");
+	const pending = new Set(places.map(({at, face}) => key(at, face)));
+	assert.equal(pending.size, places.length);
+	for (let i = 0; i < places.length; i++) {
+		const p = start + 12*i;
+		const id = [file.readInt16LE(p), file.readInt16LE(p+2), file.readInt16LE(p+4),
+			file.readInt8(p+6), file.readInt8(p+7)].join(",");
+		assert.ok(pending.delete(id), "Unmatched courtside chair " + id);
+	}
+	assert.ok(places.every(({at}) => below(at)));
+	const props = courtsideProps({...rows, deck});
+	assert.equal(props.length, 6);
+	assert.ok(props.every(({at}) => below(at)));
+	console.log("Matched courtside chairs and facings", places.length);
 }

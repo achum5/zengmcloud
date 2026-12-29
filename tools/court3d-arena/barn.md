@@ -307,3 +307,24 @@ export has 26,918 expanded triangles, touches the apron and provides
 22.142 sq ft per end after packing. No previous courtside triangle's
 bounding box intersected either open support footprint. This does not
 test live rendering, stepping off the court or personnel clearance.
+
+### Courtside layout parity
+
+The game now uses a DOM-independent courtsideLayout.ts for the seats,
+risers and fallback accessories. Pass the estimated deck only in the fit
+check until both renderers load matching furniture and apply the lower
+origin. Unchanged shared exports still require the default flat layout.
+
+From tools/court3d-arena after baking both furniture sets run
+
+```sh
+node barn_fit.mjs "$out/bowl-barn.bin" "$out/sideline.bin" "$out/courtside.bin"
+```
+
+All 204 chair centers, local elevations and directions matched the packed
+first instance group at file precision. Six fallback accessory centers
+land over the lower floor. The original seat and step arrays were unchanged
+for all 27 combinations of zero through two rows with either home bench.
+These are export checks, not surveyed seat coordinates. The December
+16 and 20 videos remained inaccessible. Verify the bench transition,
+reporter, shadows and camera cuts before switching the live variant.

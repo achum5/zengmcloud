@@ -73,10 +73,6 @@ import {
 	viewFrame,
 } from "./gameBall.ts";
 import {
-	BESIDE_W,
-	BESIDE_Y,
-	besideSeats,
-	besideX0,
 	BENCH_LEN,
 	BENCH_SEATS,
 	BENCH_Y,
@@ -86,24 +82,22 @@ import {
 	RIM_R,
 	RIM_Z,
 	SEAT_GAP,
-	byStanchion,
-	END_ROW,
-	endRowSeats,
-	NEAR_ROW,
-	nearRowSeats,
-	reporterSeat,
-	STANCHION_BACK,
 	TABLE_D,
 	TABLE_H,
 	TABLE_X0,
 	TABLE_X1,
 	TABLE_Y,
-	type Pt,
 	type Pt3,
 	type Side,
 	type HungClock,
-	benchEnd,
 } from "./geometry.ts";
+import {
+	COOLER_W,
+	courtsideProps,
+	courtsideSeats,
+	type CourtsideStep,
+} from "./courtsideLayout.ts";
+export { courtsideSeats, type CourtsideSeat } from "./courtsideLayout.ts";
 export { TABLE_D, TABLE_H, TABLE_X0, TABLE_X1, TABLE_Y };
 
 // THE BUILDING: the stands, the LED boards along their front, the scorer's
@@ -1523,16 +1517,6 @@ export const paintStands = (
 // card to draw them: each drawn once, sat in his chair, into one picture
 // (see courtsideFor), and stood up in the world where he sits each frame,
 // the size the camera has him there (see drawCourtside).
-const CS_ROW = 2.6;
-const CS_STEP = 1.1;
-// Behind each bench, up a step: its second row - the assistants, the
-// trainers, the video staff - so many places along it, this far back of the
-// bench (feet), the step this high; and the two of those places a third of
-// the way out from the table that its drinks coolers stand in.
-const STAFF_N = 12;
-const STAFF_Y = BENCH_Y - 2;
-const STAFF_Z = 0.6;
-const COOLER_AT = [7, 8];
 // Waving his arms, each way this long (ms); clapping, hands together and
 // apart.
 const WAVE_MS = 260;
@@ -1582,137 +1566,6 @@ export type Courtside = {
 	// time between frames once they are asked for (all at once, most of a
 	// second on a phone - see slices.ts), or there and then (`now`).
 	pics: (now: boolean) => CourtsideAtlases | undefined;
-};
-type CourtsideStep = {
-	x0: number;
-	x1: number;
-	y0: number;
-	y1: number;
-	z: number;
-};
-export type CourtsideSeat = {
-	at: Pt3;
-	face: Pt;
-	end?: Side;
-	staff?: Side;
-	near?: true;
-	// Kept for the sideline reporter: no fan's (see crew.ts).
-	reporter?: true;
-};
-// Each seat on the floor - the middle of its seat (the floor under it), the
-// way it faces (the court), the end it is at (behind a basket), the team
-// whose staff sit in it (the second row behind a bench), whether it is along
-// the near sideline (the last of them) - and the steps the back rows are up
-// on. (props.py's courtside_seats has them the same: its chairs are built
-// round these.)
-export const courtsideSeats = (cs: {
-	endRows: number;
-	cornerRows: number;
-	nearRows: number;
-}): { seats: CourtsideSeat[]; steps: CourtsideStep[] } => {
-	const seats: CourtsideSeat[] = [];
-	const steps: CourtsideStep[] = [];
-	for (const side of [0, 1] as const) {
-		const s = side === 0 ? -1 : 1;
-		const line = side === 0 ? 0 : COURT_W;
-		for (let r = 0; r < cs.endRows; r++) {
-			const x = line + s * (END_ROW.back + r * CS_ROW);
-			if (r > 0) {
-				const a = line + s * (END_ROW.back + (r - 0.5) * CS_ROW);
-				const b = line + s * (END_ROW.back + (r + 0.5) * CS_ROW);
-				steps.push({
-					x0: Math.min(a, b),
-					x1: Math.max(a, b),
-					y0: END_ROW.y0,
-					y1: END_ROW.y1,
-					z: r * CS_STEP,
-				});
-			}
-			for (const y of endRowSeats(r)) {
-				if (Math.abs(x - line) < STANCHION_BACK && byStanchion(y)) {
-					continue;
-				}
-				seats.push({
-					at: { x, y, z: r * CS_STEP },
-					face: { x: -s, y: 0 },
-					end: side,
-				});
-			}
-		}
-		// Beside the table, between it and the bench (see geometry.ts).
-		const x0 = besideX0(side);
-		for (let r = 0; r < cs.cornerRows; r++) {
-			const y = BESIDE_Y - r * CS_ROW;
-			if (r > 0) {
-				steps.push({
-					x0,
-					x1: x0 + BESIDE_W,
-					y0: y - CS_ROW / 2,
-					y1: y + CS_ROW / 2,
-					z: r * CS_STEP,
-				});
-			}
-			for (const { x } of besideSeats(side)) {
-				seats.push({
-					at: { x, y, z: r * CS_STEP },
-					face: { x: 0, y: 1 },
-					...(r === 0 && x === reporterSeat().x
-						? { reporter: true as const }
-						: {}),
-				});
-			}
-		}
-	}
-	// The assistants, the trainers, the video staff, behind their bench: laid
-	// out by the end (the chairs and coolers built there stand still), whose
-	// they are by whose bench is there.
-	for (const end of [0, 1] as const) {
-		const t = benchEnd(end);
-		const x0 = benchStart(t) + 1.5;
-		const x1 = benchStart(t) + BENCH_LEN - 1.5;
-		steps.push({
-			x0: benchStart(t),
-			x1: benchStart(t) + BENCH_LEN,
-			y0: STAFF_Y - 1.1,
-			y1: STAFF_Y + 1.1,
-			z: STAFF_Z,
-		});
-		for (let k = 0; k < STAFF_N; k++) {
-			if (COOLER_AT.includes(end === 0 ? k : STAFF_N - 1 - k)) {
-				continue;
-			}
-			seats.push({
-				at: {
-					x: x0 + ((x1 - x0) * k) / (STAFF_N - 1),
-					y: STAFF_Y,
-					z: STAFF_Z,
-				},
-				face: { x: 0, y: 1 },
-				staff: t,
-			});
-		}
-	}
-	// All along the near sideline, the back row up a step.
-	for (let r = 0; r < cs.nearRows; r++) {
-		const y = NEAR_ROW.y + r * CS_ROW;
-		if (r > 0) {
-			steps.push({
-				x0: NEAR_ROW.x0,
-				x1: NEAR_ROW.x1,
-				y0: y - CS_ROW / 2,
-				y1: y + CS_ROW / 2,
-				z: r * CS_STEP,
-			});
-		}
-		for (const x of nearRowSeats(r)) {
-			seats.push({
-				at: { x, y, z: r * CS_STEP },
-				face: { x: 0, y: -1 },
-				near: true,
-			});
-		}
-	}
-	return { seats, steps };
 };
 export const courtsideFor = (
 	home: ArenaTeam | undefined,
@@ -1986,26 +1839,7 @@ export const courtsideFor = (
 		);
 	});
 	const painted = sliced(paintSteps);
-	// Each bench's two coolers, side by side in its second row; the towels,
-	// a stack on the floor at each end of the table.
-	const props: Courtside["props"] = [];
-	for (const end of [0, 1] as const) {
-		const x0 = benchStart(benchEnd(end)) + 1.5;
-		const x1 = benchStart(benchEnd(end)) + BENCH_LEN - 1.5;
-		const slot = (k: number) =>
-			x0 + ((x1 - x0) * (end === 0 ? k : STAFF_N - 1 - k)) / (STAFF_N - 1);
-		const mid = (slot(COOLER_AT[0]!) + slot(COOLER_AT[1]!)) / 2;
-		for (const side of [-1, 1]) {
-			props.push({
-				at: { x: mid + side * (COOLER_W / 2 + 0.06), y: STAFF_Y, z: STAFF_Z },
-				kind: "cooler",
-			});
-		}
-		props.push({
-			at: { x: end === 0 ? TABLE_X0 - 0.75 : TABLE_X1 + 0.75, y: -5.9, z: 0 },
-			kind: "towels",
-		});
-	}
+	const props = courtsideProps(cs);
 	let back = at.length;
 	return {
 		cols,
@@ -2034,7 +1868,7 @@ export const courtsideFor = (
 };
 // A cooler on its stand (feet): a drum this wide and tall, its white lid,
 // a stack of cups on top; towels, a pile this wide and high.
-const COOLER_W = 1.25;
+
 const COOLER_H = 1.55;
 const STAND_H = 1.0;
 const TOWELS_W = 1.6;
