@@ -1548,6 +1548,7 @@ type CourtsideAtlases = {
 };
 export type Courtside = {
 	furniture?: "barn";
+	deckEdge?: { x0: number; x1: number; y0: number; y1: number };
 	cols: number;
 	// Who they are, where each sits - the floor under the middle of his
 	// chair's seat - and which picture is his.
@@ -1843,7 +1844,17 @@ export const courtsideFor = (
 	const props = courtsideProps(cs);
 	let back = at.length;
 	return {
-		...(cs.deck ? { furniture: "barn" as const } : {}),
+		...(cs.deck
+			? {
+					furniture: "barn" as const,
+					deckEdge: {
+						x0: -cs.deck.end,
+						x1: COURT_W + cs.deck.end,
+						y0: -cs.deck.side,
+						y1: COURT_H + cs.deck.side,
+					},
+				}
+			: {}),
 		cols,
 		fans: seats
 			.map((seat, cell) => ({

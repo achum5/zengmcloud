@@ -56,7 +56,8 @@ import {
 	type Look,
 } from "../figure.ts";
 import { boardAlt, type BoardMan, boardPicture } from "../jumbotron.ts";
-import { floorShade } from "../floorAround.ts";
+import { floorQuadVertices } from "../floorQuad.ts";
+import { floorShade, type FloorRect } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
 import { atTable, isOfficial } from "../crew.ts";
@@ -875,37 +876,16 @@ export const headsReady = (sc: GpuScene, deeps: readonly HeadDeep[]) => {
 
 const flatQuad = (
 	sc: Scene,
-	x0: number,
-	y0: number,
-	x1: number,
-	y1: number,
+	rect: FloorRect,
+	deck?: FloorRect,
 	color?: [number, number, number],
-	z = 0,
 ) => {
 	const { gl } = sc;
 	const { flat } = sc.on;
-	const d = new Float32Array([
-		x0,
-		y0,
-		z,
-		0,
-		0,
-		x1,
-		y0,
-		z,
-		1,
-		0,
-		x1,
-		y1,
-		z,
-		1,
-		1,
-		x0,
-		y1,
-		z,
-		0,
-		1,
-	]);
+	const d = floorQuadVertices(rect, deck);
+	if (!d) {
+		return;
+	}
 	gl.bindBuffer(gl.ARRAY_BUFFER, sc.on.flatBuf);
 	gl.bufferSubData(gl.ARRAY_BUFFER, 0, d);
 	gl.uniform1f(flat.u("uPicOn"), color ? 0 : 1);
@@ -2256,8 +2236,10 @@ export const prepGpu = (
 			// floor running on in under them. And the lights over it in its
 			// polish, its boards (see floorLit.ts) - all in the one pass that
 			// lays it down.
+			// The shared lightmap contains shadows from flat-floor furniture.
+			const deck = f.arena.courtside?.deckEdge;
 			const lit =
-				!!bowl && (!!built || stilled) && !!table && !!seats && !!things;
+				!deck && !!bowl && (!!built || stilled) && !!table && !!seats && !!things;
 			const lightIn = lit && floorLightOn(sc);
 			if (lit && !lightIn) {
 				wants("floor light");
@@ -2291,18 +2273,26 @@ export const prepGpu = (
 			};
 			if (around) {
 				floorPic(sc, "around", around.canvas);
-				floorFan(sc, corner, hole);
-			} else {
-				const [r, g, b] = css(f.apron ?? f.padColor);
-				floorFan(sc, corner, hole, [r, g, b]);
 			}
-			if (court) {
+			const apron = around ? undefined : css(f.apron ?? f.padColor);
+			if (deck) {
+				flatQuad(sc, FLOOR_EDGE, deck, apron && [apron[0], apron[1], apron[2]]);
+			} else {
+				floorFan(sc, corner, hole, apron && [apron[0], apron[1], apron[2]]);
+			}
+			const picture = court && {
+				x0: court.x,
+				y0: court.y,
+				x1: court.x + court.w,
+				y1: court.y + court.h,
+			};
+			if (court && picture) {
 				courtPic(sc, court.canvas);
 				gl.uniform1f(u("uBoards"), court.boards ?? 0);
-				flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
+				flatQuad(sc, picture, deck);
 			}
 			gl.uniform1f(u("uSheen"), 0);
-			const shade = lightIn ? undefined : floorShade(FLOOR_EDGE, corner);
+			const shade = lightIn || deck ? undefined : floorShade(FLOOR_EDGE, corner);
 			if (shade) {
 				gl.enable(gl.BLEND);
 				gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -2321,9 +2311,13 @@ export const prepGpu = (
 				gl.depthFunc(gl.ALWAYS);
 				gl.depthMask(true);
 				gl.depthRange(1, 1);
-				floorFan(sc, corner, hole, [0, 0, 0]);
-				if (court) {
-					flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
+				if (deck) {
+					flatQuad(sc, FLOOR_EDGE, deck, [0, 0, 0]);
+				} else {
+					floorFan(sc, corner, hole, [0, 0, 0]);
+					if (picture) {
+						flatQuad(sc, picture);
+					}
 				}
 				gl.depthRange(0, 1);
 				gl.colorMask(true, true, true, true);

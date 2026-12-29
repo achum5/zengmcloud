@@ -374,3 +374,25 @@ A deck layout now requests separate barn- assets and leaves baskets alone.
 No live spec opts in. Keep v5 flat until the court surround, personnel,
 reporter, table screens and contact shadows agree with the drop. Capture
 the running game before approval. The December footage remains unverified.
+
+### Court boundary in both renderers
+
+The opt-in courtside layout supplies the wood rectangle to both renderers.
+Canvas clips the apron and court together in camera space. WebGL clips
+each textured quad in feet and derives UVs from the original extent,
+including during the spectator stencil reset. Both bypass the old
+flat-floor edge shading. The shared furniture shadow map would darken
+empty wood at the old bench positions, so it stays off for this variant.
+Replacement contact shadows remain outstanding.
+
+In isolated Chromium tests at two pixels per foot, the 109 by 65 ft
+estimated rectangle covered exactly 28,340 pixels in both Canvas and
+WebGL2. The full 120 by 74 ft reference covered 35,520 before and after.
+The GPU test used the floor shaders and an overhead test projection.
+These checks establish agreement with the diagnostic mesh only.
+The 2026–27 seating chart does not resolve transition steps and the
+December video checks still did not establish their positions. The
+reporter in crew.ts still uses reporterSeat() at court height and walks
+past the table for interviews. Verify that route and bench traffic
+before switching from v5. A complete game checkout remains necessary
+for the broadcast, baseline and wide screenshots.

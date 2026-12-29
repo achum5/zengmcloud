@@ -3941,6 +3941,14 @@ export const drawFrame = (f: Frame) => {
 			bowl ? arena.bowl!.data : undefined,
 			FLOOR_EDGE.x0,
 		);
+		// Clip the apron, the court image and its strips together. The
+		// exposed lower floor belongs to the baked bowl.
+		const deck = arena.courtside?.deckEdge;
+		if (deck) {
+			ctx.save();
+			floorPath(ctx, cam, deck, 0);
+			ctx.clip();
+		}
 		floorQuad(
 			ctx,
 			cam,
@@ -3969,7 +3977,11 @@ export const drawFrame = (f: Frame) => {
 		}
 		// Darker toward the foot of the stands, the floor running on in under
 		// them.
-		floorStrips(ctx, cam, floorShade(FLOOR_EDGE, corner)?.strips ?? [], corner);
+		if (deck) {
+			ctx.restore();
+		} else {
+			floorStrips(ctx, cam, floorShade(FLOOR_EDGE, corner)?.strips ?? [], corner);
+		}
 		const painter = ctxPainter(ctx, cam);
 		dressFloor(f, painter, low, () => {
 			for (const c of crewAll) {
