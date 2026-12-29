@@ -493,3 +493,24 @@ It does not validate the school art, gameplay, full GPU path or live
 substitutions. Do not present these diagnostics as completed game
 captures. Both Git endpoints still rejected the TLS chain and the
 December videos did not provide verifiable frames.
+
+### December 29, 2026 — simulated game preview
+
+Chromium, barnDeck=1, 1100 × 620. In the isolated LiveGame renderer,
+compileCourt with fakeGame("barn", 6), gid 123, season 2027, step and
+homeLeft true, at beats[1].actionStart minus 700 ms produced ten shown
+players. Wait for makeCourtLooks.paint.bowl and warm drawFrame twice.
+The Barn deck binary and lightmap loaded. Camera positions in feet
+were (47,120,62), (-23,9,17) and (0,88,16). The low view still has
+near basket occlusion. The wide view exposed an InvalidStateError
+when the Canvas center board cut strips after WebGL released the
+ribbon canvas. The cache now borrows pixels on a miss and releases
+them again. All three views rendered after the fix.
+
+Preview limits: isolated SVG floor with default MIN lettering, supplied
+clock and score, fallback Canvas center board and ad rotation, missing
+head and fan assets and fonts. No full app or GPU board signoff.
+[2026–27 guide](https://gophersports.com/documents/download/2026/10/27/245146_MBB_Media_Guide.pdf#page=5)
+confirms venue naming. Neither December video yielded accessible frames
+on retry. Keep the raised deck opt-in pending the measurements and
+art checks above.

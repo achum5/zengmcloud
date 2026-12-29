@@ -1,4 +1,5 @@
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
+import { drawable, withPixels } from "./letGo.ts";
 import { cutPaint } from "./cut.ts";
 import { adOf, type AdPlan, type ArenaAd, paintAd } from "./arenaAds.ts";
 import {
@@ -1682,7 +1683,7 @@ const liveKey = (live: JumboLive | undefined) =>
 
 // A slice (u0 to u1, across) of a picture, cut out once.
 const slices = new WeakMap<PicCanvas, Map<string, PicCanvas>>();
-const sliceOf = (img: PicCanvas, u0: number, u1: number): PicCanvas => {
+export const jumboSlice = (img: PicCanvas, u0: number, u1: number): PicCanvas => {
 	if (u0 <= 0 && u1 >= 1) {
 		return img;
 	}
@@ -1694,31 +1695,38 @@ const sliceOf = (img: PicCanvas, u0: number, u1: number): PicCanvas => {
 	const key = `${u0.toFixed(4)}|${u1.toFixed(4)}`;
 	let c = m.get(key);
 	if (!c) {
-		// (Round the end of the picture and on from its start, if it runs
-		// past it.)
-		const x0 = u0 * img.width;
-		const w = Math.max(1, (u1 - u0) * img.width);
-		c = canvasOf(w, img.height);
-		const g = pen2d(c)!;
-		const from = ((x0 % img.width) + img.width) % img.width;
-		const first = Math.min(w, img.width - from);
-		g.drawImage(img, from, 0, first, img.height, 0, 0, first, img.height);
-		if (first < w) {
-			g.drawImage(
-				img,
-				0,
-				0,
-				w - first,
-				img.height,
-				first,
-				0,
-				w - first,
-				img.height,
-			);
-		}
-		m.set(key, c);
+		// The bowl may already have uploaded the ribbon and released its
+		// pixels. Borrow them only when cutting a previously unseen strip.
+		withPixels(img, () => {
+			if (!drawable(img)) {
+				return;
+			}
+			// (Round the end of the picture and on from its start, if it runs
+			// past it.)
+			const x0 = u0 * img.width;
+			const w = Math.max(1, (u1 - u0) * img.width);
+			c = canvasOf(w, img.height);
+			const g = pen2d(c)!;
+			const from = ((x0 % img.width) + img.width) % img.width;
+			const first = Math.min(w, img.width - from);
+			g.drawImage(img, from, 0, first, img.height, 0, 0, first, img.height);
+			if (first < w) {
+				g.drawImage(
+					img,
+					0,
+					0,
+					w - first,
+					img.height,
+					first,
+					0,
+					w - first,
+					img.height,
+				);
+			}
+			m!.set(key, c);
+		});
 	}
-	return c;
+	return c ?? img;
 };
 
 const picture = (
@@ -2847,11 +2855,14 @@ const drawTier = (
 			);
 			continue;
 		}
-		const img = sliceOf(
+		const img = jumboSlice(
 			picture(j, skin.pic, screen, alt, live, ribbon),
 			skin.u0,
 			skin.u1,
 		);
+		if (!drawable(img)) {
+			continue;
+		}
 		const plane: TexturedPlane = {
 			origin: { x: a.x, y: a.y, z: z1 },
 			alongX: { x: (b.x - a.x) / img.width, y: (b.y - a.y) / img.width, z: 0 },
