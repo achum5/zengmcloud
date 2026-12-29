@@ -1,3 +1,4 @@
+import { tableOffset, type CourtsideRows } from "./courtsideLayout.ts";
 import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { type Person, SEAT, type Who, whoOf } from "./courtsidePeople.ts";
@@ -67,6 +68,7 @@ type Item = {
 	color: string;
 };
 export type ScorersTable = {
+	offset?: ReturnType<typeof tableOffset>;
 	// The pictures of them painted (made the first time it is asked for).
 	atlas: () => PicCanvas;
 	cols: number;
@@ -101,6 +103,7 @@ const CAPS = ["#2d5fa8", "#2d5fa8", "#c8202a", "#1b1c20"];
 export const scorersTableFor = (
 	home: ArenaTeam | undefined,
 	faces?: CrowdFace[],
+	deck?: CourtsideRows["deck"],
 ): ScorersTable => {
 	const rng = makeCourtRng(`scorersTable|${home?.abbrev ?? home?.name ?? ""}`);
 	const pick = <T>(a: readonly T[]): T => a[Math.floor(rng() * a.length)]!;
@@ -282,6 +285,13 @@ export const scorersTableFor = (
 	}
 
 	// (Each as high as he sits: see FRONT_SEAT.)
+	const offset = tableOffset(deck);
+	if (deck) {
+		for (const { at } of [...people, ...items]) {
+			at.y += offset.y;
+			at.z += offset.z;
+		}
+	}
 	const solid = people.map((p, i): Person => ({
 		at: { ...p.at, z: p.at.z + (p.back ? BACK_SEAT : FRONT_SEAT) - SEAT },
 		face: { x: 0, y: 1 },
@@ -293,6 +303,7 @@ export const scorersTableFor = (
 	}));
 
 	return {
+		offset,
 		atlas: () => atlas ?? paint(),
 		cols,
 		people,
@@ -315,13 +326,14 @@ const box = (
 	front: string,
 	top: string,
 	ends: string,
+	base: number,
 ) => {
 	const { pos } = cam;
 	if (pos.x < x0) {
 		p.poly(
 			[
-				{ x: x0, y: y0, z: 0 },
-				{ x: x0, y: y1, z: 0 },
+				{ x: x0, y: y0, z: base },
+				{ x: x0, y: y1, z: base },
 				{ x: x0, y: y1, z },
 				{ x: x0, y: y0, z },
 			],
@@ -330,8 +342,8 @@ const box = (
 	} else if (pos.x > x1) {
 		p.poly(
 			[
-				{ x: x1, y: y0, z: 0 },
-				{ x: x1, y: y1, z: 0 },
+				{ x: x1, y: y0, z: base },
+				{ x: x1, y: y1, z: base },
 				{ x: x1, y: y1, z },
 				{ x: x1, y: y0, z },
 			],
@@ -341,8 +353,8 @@ const box = (
 	if (pos.y > y0) {
 		p.poly(
 			[
-				{ x: x0, y: y0, z: 0 },
-				{ x: x1, y: y0, z: 0 },
+				{ x: x0, y: y0, z: base },
+				{ x: x1, y: y0, z: base },
 				{ x: x1, y: y0, z },
 				{ x: x0, y: y0, z },
 			],
@@ -452,7 +464,8 @@ const drawItem = (p: Painter, it: Item) => {
 // their counter and what is on it. Before anything else at the table or
 // the benches (the furthest back of it all).
 export const drawTableBack = (p: Painter, cam: Camera, t: ScorersTable) => {
-	if (depthOf(cam, { x: (TABLE_X0 + TABLE_X1) / 2, y: RISER_Y1, z: 0 }) < 0) {
+	const { y, z } = t.offset ?? tableOffset(undefined);
+	if (depthOf(cam, { x: (TABLE_X0 + TABLE_X1) / 2, y: RISER_Y1 + y, z }) < 0) {
 		return;
 	}
 	box(
@@ -460,12 +473,13 @@ export const drawTableBack = (p: Painter, cam: Camera, t: ScorersTable) => {
 		cam,
 		TABLE_X0,
 		TABLE_X1,
-		COUNTER_Y1,
-		RISER_Y1,
-		RISER_Z,
+		COUNTER_Y1 + y,
+		RISER_Y1 + y,
+		RISER_Z + z,
 		"#0b0b0e",
 		"#111216",
 		"#0b0b0e",
+		z,
 	);
 	drawPeople(p, cam, t, true);
 	box(
@@ -473,15 +487,16 @@ export const drawTableBack = (p: Painter, cam: Camera, t: ScorersTable) => {
 		cam,
 		TABLE_X0,
 		TABLE_X1,
-		COUNTER_Y0,
-		COUNTER_Y1,
-		COUNTER_Z,
+		COUNTER_Y0 + y,
+		COUNTER_Y1 + y,
+		COUNTER_Z + z,
 		"#0d0e12",
 		COUNTER_TOP,
 		"#0a0a0d",
+		z,
 	);
 	for (const it of t.items) {
-		if (it.at.z === COUNTER_Z) {
+		if (it.at.z === COUNTER_Z + z) {
 			drawItem(p, it);
 		}
 	}
@@ -493,7 +508,7 @@ export const drawTableRow = (p: Painter, cam: Camera, t: ScorersTable) => {
 // What is on the table, after its top.
 export const drawTableItems = (p: Painter, cam: Camera, t: ScorersTable) => {
 	const on = t.items
-		.filter((it) => it.at.z === TABLE_H && depthOf(cam, it.at) >= NEAREST)
+		.filter((it) => it.at.z === TABLE_H + (t.offset?.z ?? 0) && depthOf(cam, it.at) >= NEAREST)
 		.map((it) => ({ it, d: depthOf(cam, it.at) }))
 		.sort((a, b) => b.d - a.d);
 	for (const { it } of on) {

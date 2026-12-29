@@ -3151,7 +3151,9 @@ export const floorScreens = (
 	send: (img: PicCanvas) => void,
 ) => {
 	const front = tableFrontOf(arena, screen);
-	send(shineOf(TABLE_FRONT, front).img);
+	if (!arena.courtside?.deck) {
+		send(shineOf(TABLE_FRONT, front).img);
+	}
 	if (!built) {
 		send(front);
 	}
@@ -3237,8 +3239,12 @@ export const dressFloor = (
 	// its light added to the floor's, so where the board is dark the floor is
 	// just the floor. (Not the wall's behind the benches: what the floor there
 	// shows is the benches and the seats in front of it.)
-	const table = shineOf(TABLE_FRONT, tableFrontOf(arena, screen));
-	p.plane(table.plane, table.img, 4, 1, BOARD_SHINE, true);
+	// A lowered board is partly hidden by the deck. The flat-floor
+	// reflection would paint the entire board inside the wood.
+	if (!arena.courtside?.deck) {
+		const table = shineOf(TABLE_FRONT, tableFrontOf(arena, screen));
+		p.plane(table.plane, table.img, 4, 1, BOARD_SHINE, true);
+	}
 	// Behind the scorer's table: its second row, where it has one.
 	if (arena.table && !built && secondRowOf(f)) {
 		drawTableBack(p, cam, arena.table);
@@ -3271,11 +3277,20 @@ export const dressFloor = (
 	atTable();
 	if (!built) {
 		p.solid(true);
-		p.plane(TABLE_TOP, arena.tableTop, 4, 1);
+		const offset = arena.table?.offset;
+		const placed = (plane: typeof TABLE_TOP) =>
+			offset && (offset.y || offset.z)
+				? { ...plane, origin: {
+						x: plane.origin.x,
+						y: plane.origin.y + offset.y,
+						z: plane.origin.z + offset.z,
+					} }
+				: plane;
+		p.plane(placed(TABLE_TOP), arena.tableTop, 4, 1);
 		if (arena.table) {
 			drawTableItems(p, cam, arena.table);
 		}
-		p.plane(TABLE_FRONT, tableFrontOf(arena, screen), 4, 1);
+		p.plane(placed(TABLE_FRONT), tableFrontOf(arena, screen), 4, 1);
 		p.solid(false);
 		// (The benches' chairs too: built with the table.)
 		p.plane(benchPlane(0), arena.bench[0], 6, 1);

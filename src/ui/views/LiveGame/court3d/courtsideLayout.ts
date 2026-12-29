@@ -18,6 +18,7 @@ import {
 	reporterSeat,
 	STANCHION_BACK,
 	STANCHION_HALF,
+	TABLE_Y,
 	TABLE_X0,
 	TABLE_X1,
 	type Pt,
@@ -89,9 +90,12 @@ export const atBenchHeight = <T extends { y: number; z: number }>(
 };
 
 // Same translation as the scorer's rail and chairs in props.py.
+export const tableOffset = (deck: CourtsideRows["deck"]) =>
+	deck ? { y: -TABLE_Y - deck.side - 0.08, z: -deck.drop } : { y: 0, z: 0 };
+
 export const tableSeat = (cs: CourtsideRows, x: number, flatY: number) =>
 	cs.deck
-		? { x, y: flatY + 5 - cs.deck.side - 0.08, z: -cs.deck.drop }
+		? { x, y: flatY + tableOffset(cs.deck).y, z: -cs.deck.drop }
 		: { x, y: flatY };
 
 export const reporterChair = (cs: CourtsideRows) => ({

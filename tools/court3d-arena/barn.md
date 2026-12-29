@@ -433,3 +433,20 @@ be checked for individual foot contacts. Both Git endpoints again
 failed certificate verification. Before enabling this variant check
 substitution handoffs, distant sprites, chair and shoe contact, table
 reflections and shadows in the actual game.
+
+### Scorer's table registration
+
+Apply the props.py rail translation to the two rows of media, their
+equipment, fallback counter and riser, top and sign. The lowered front
+would reflect from below the wood. Suppress the old full-height reflection
+until a clipped one can be verified. The 2.58 ft setback and 2 ft drop
+are model offsets from the existing estimate. The 2026–27 map does
+not measure the table and the two December video links failed again.
+
+An isolated Node check with appearance dependencies stubbed compared
+21 media positions, including 9 front row, and 32 equipment positions
+for the default seed. Four layout tests also passed. Chromium loaded
+v5 and the furniture packs, and Blender panel checks reported no blocked
+rays from 13,028 seats. These checks exclude actual gameplay. Both Git
+hosts failed TLS verification on retry, leaving game capture, substitution
+handoffs and final visual approval outstanding. Keep v5 active.
