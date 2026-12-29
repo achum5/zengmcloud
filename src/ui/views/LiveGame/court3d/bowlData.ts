@@ -3302,6 +3302,13 @@ export const oldFronts = (key: string): OldFronts | undefined =>
 	ARENA_BOWLS[key]?.fronts;
 // Whose files a building is drawn from: its own - or, the same one in other
 // years, that one's (and a school's own copy, the building's).
+// Read once per page. The mesh, lightmap and furniture must never
+// switch independently while a game or a cached bowl is loaded.
+const previewBarn = typeof location !== "undefined" &&
+	new URLSearchParams(location.search).get("barnDeck") === "1";
+export const barnDeckFor = (key: string | undefined) =>
+	previewBarn && key === "barn" ? { side: 7.5, end: 7.5, drop: 2 } : undefined;
+
 export const builtAs = (key: string): string => {
 	const building = key.split("|")[0]!;
 	return ARENA_BOWLS[building]?.file ?? building;
@@ -3391,6 +3398,12 @@ const urlsOf = (asked: string | undefined) => {
 	const own = asked ? OWN_FILES.get(asked)?.files : undefined;
 	if (own) {
 		return own;
+	}
+	if (barnDeckFor(asked)) {
+		return {
+			bin: "/img/arena/bowl-barn-deck.bin?v=1",
+			light: "/img/arena/bowl-barn-deck-light.webp?v=1",
+		};
 	}
 	const key = asked && builtAs(asked);
 	const college = key ? COLLEGE_BOWLS[key] : undefined;

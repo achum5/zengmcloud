@@ -44,6 +44,7 @@ import {
 	buildingFloor,
 	collegeBuilding,
 	loadBowl,
+	barnDeckFor,
 } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { nearRowPeople, roundSeat } from "./nearRowPeople.ts";
@@ -328,6 +329,7 @@ const buildingNone = (): BuildingPaint => {
 // first drawn, the boards - and keeps hold of whatever the closure it was
 // made in had.)
 const paintBuilding = (
+	bowlKey: string,
 	away: any,
 	home: any,
 	night: Night,
@@ -366,7 +368,7 @@ const paintBuilding = (
 	};
 	const nobody = night.att === 0;
 	const seed = String(gid ?? 0);
-	const spec = arenaSpecFor(b);
+	const spec = arenaSpecFor(b, barnDeckFor(bowlKey) ? bowlKey : undefined);
 	// A playoff game: the home crowd's color-out (see paintStands) - not on
 	// a neutral floor.
 	const playoffs = night.playoffs && !host;
@@ -1037,11 +1039,11 @@ export const makeCourtLooks = ({
 			att: of.att,
 			playoffs: of.playoffs,
 		};
-		const paint = paintOf([gid, fans, bare, left], () =>
+		const paint = paintOf([gid, fans, bare, left, bowlKey], () =>
 			bare
 				? buildingNone()
 				: withEnds(left, false, () =>
-						paintBuilding(away, home, night, gid, fans, host),
+						paintBuilding(bowlKey, away, home, night, gid, fans, host),
 					),
 		);
 		// The building's sponsors (see adsFor), and what is on its boards.
@@ -1504,7 +1506,7 @@ export const makeCourtLooks = ({
 		// scene's own people - see authored.ts.)
 		// (A title that can be won tonight: whoever hands the trophy over there
 		// too, his head ready - see titleStage.ts.)
-		const crew = crewOf([gid, season, gymOn, alone, of.title, left], () => [
+		const crew = crewOf([gid, season, gymOn, alone, of.title, left, bowlKey], () => [
 			...withEnds(left, false, () =>
 				crewFor(
 					gid ?? 0,
@@ -1512,7 +1514,9 @@ export const makeCourtLooks = ({
 					// (In its gym, the first squad's coach the team's own: him as he
 					// is at its games.)
 					gym ? { ...home, name: gym.name ?? home?.name } : home,
-					host ? arenaSpecFor(host) : undefined,
+					barnDeckFor(bowlKey)
+						? arenaSpecFor(host ?? home, bowlKey)
+						: host ? arenaSpecFor(host) : undefined,
 					season,
 					gid !== undefined && isCollegeGid(gid),
 				),

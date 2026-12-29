@@ -2,7 +2,7 @@ import { makeCourtRng } from "../courtRng.ts";
 import type { CourtsideRows } from "./courtsideLayout.ts";
 import type { ArenaTeam } from "./arena.ts";
 import { lightness, rgbOf, shade } from "./figure.ts";
-import { collegeBuilding, isHomeOf } from "./bowlData.ts";
+import { barnDeckFor, collegeBuilding, isHomeOf } from "./bowlData.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 import { JUMBO_STYLES, type JumboStyle } from "./jumbotron.ts";
 
@@ -947,8 +947,10 @@ export const arenaSpecFor = (
 	const r = makeCourtRng(`arena|${home?.abbrev ?? home?.name ?? ""}`);
 	const main = home?.colors?.[0] || DEFAULT_MAIN;
 	const seats = seatsOf(home?.colors);
+	const deck = barnDeckFor(building);
 	const spec: ArenaSpec = {
 		courtside: {
+			...(deck ? { deck } : {}),
 			endRows: 2,
 			cornerRows: 2,
 			nearRows: 2,

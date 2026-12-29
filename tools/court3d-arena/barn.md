@@ -450,3 +450,25 @@ v5 and the furniture packs, and Blender panel checks reported no blocked
 rays from 13,028 seats. These checks exclude actual gameplay. Both Git
 hosts failed TLS verification on retry, leaving game capture, substitution
 handoffs and final visual approval outstanding. Keep v5 active.
+
+### Integrated preview, 29 December 2026
+
+Load the game page with the query parameter `barnDeck=1` before
+opening a Minnesota home game. Reload without it to return to v5.
+The flag is sampled at module initialization to keep cached assets
+consistent. It only selects the exact barn key. The paired
+bowl-barn-deck.bin and bowl-barn-deck-light.webp are the existing
+30,592-vertex diagnostic bake above. The building paint and crew now
+receive the same selection as the asset loader. The 7.5 ft apron is
+still estimated. This is a review build.
+
+Chromium decoded both sets separately with the game loader. Each had
+13,028 seats, the home bench on the left and a 1536 square lightmap.
+With the flag, the Minnesota spec got the deck but Iowa and an
+unspecified building did not. Eight adapted bowl checks, four layout
+checks and the isolated media placement check passed. Blender panel
+tests cleared nine camera rays and the seat checks. The official map
+does not show step dimensions. The December videos remained unavailable.
+Both Git checkout endpoints failed TLS verification. No full-game
+render has been verified. Inspect the three cameras, substitutions,
+shadow contact and fallback paths before making this the default.
