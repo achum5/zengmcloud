@@ -4,6 +4,7 @@ import {
 	detailBareNow,
 	onDetailChange,
 } from "./detail.ts";
+import { pageLost } from "./quality.ts";
 import { aheadRoom } from "./far/room.ts";
 import { onWorkersUp, workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
@@ -113,8 +114,10 @@ const lookForGone = () => {
 			if (several) {
 				twoGames.noRoom();
 			} else if (note.building) {
+				pageLost();
 				besideRoom.none();
 			} else {
+				pageLost();
 				detailBare(true);
 				if (note.ahead && note.bare) {
 					aheadRoom.none();

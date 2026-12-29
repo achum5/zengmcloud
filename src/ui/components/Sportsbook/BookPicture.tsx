@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { useLiveGame } from "../../hooks/useLiveGames.ts";
 import { useLocal } from "../../util/local.ts";
 import { useOverPage } from "../../util/pictureOver.ts";
+import { useQuality } from "../../views/LiveGame/court3d/useQuality.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { watchHere } from "../../util/watchedHere.ts";
 import { setWatchedFirst } from "../../views/LiveGame/court3d/aheadAsk.ts";
@@ -43,7 +44,8 @@ export const useBookPicture = ({
 	const [stopped, setStopped] = useState(
 		() => safeLocalStorage.getItem(STOPPED_KEY) !== null,
 	);
-	const wanted = asked === gid || (!stopped && !coarseHere());
+	const { pages3d } = useQuality();
+	const wanted = asked === gid || (!stopped && pages3d && !coarseHere());
 	const starts = isLive && !mates && wanted && gone !== gid;
 	const [upGid, setUpGid] = useState<number | undefined>();
 	if (starts && upGid !== gid) {

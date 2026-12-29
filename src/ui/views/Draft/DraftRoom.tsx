@@ -1,6 +1,7 @@
 import { photoOf } from "../../../common/playerPhoto.ts";
 import { useEffect, useRef, useState } from "react";
 import { HeadlineScene } from "../LiveGame/court3d/HeadlineScene.tsx";
+import { useQuality } from "../LiveGame/court3d/useQuality.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 
 // THE DRAFT ROOM, LIVE (see court3d/ClockStage.tsx, HeadlineStage.tsx): the
@@ -32,6 +33,7 @@ export const DraftRoom = ({
 	myTids: number[];
 	userTids: number[];
 }) => {
+	const { pages3d } = useQuality();
 	const [hidden, setHidden] = useState(
 		() => safeLocalStorage.getItem(HIDE_KEY) === "hidden",
 	);
@@ -95,6 +97,7 @@ export const DraftRoom = ({
 	}, [drafted]);
 	if (
 		__SPORT !== "basketball" ||
+		!pages3d ||
 		(!showing && (upKey === undefined || noClock === upKey))
 	) {
 		return null;

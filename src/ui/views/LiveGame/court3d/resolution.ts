@@ -747,7 +747,9 @@ const percent = (b: { n: number; late: number }) =>
 // (`beat`: how often the screen asks for a frame - see screenBeat.ts. Late
 // is later than that, not than a sixtieth of a second: on a phone holding
 // its screen to 30, frames 33 ms apart are every one of them on time. And
-// frames all of them late, no size coarser before the screen was asked.)
+// frames all of them late, no size coarser before the screen was asked.
+// `paceMs`: how far apart its frames are meant to come, as in adjust above
+// - a game drawn 30 times a second is not one whose card is slow.)
 export const adjustCard = (
 	res: CardRes,
 	frameMs: number,
@@ -755,8 +757,9 @@ export const adjustCard = (
 	now: number,
 	reading?: { ms: number; px: number },
 	beat?: ScreenBeat,
+	paceMs = USUAL_BEAT_MS,
 ): boolean => {
-	const slower = (beat?.ms ?? USUAL_BEAT_MS) / USUAL_BEAT_MS;
+	const slower = Math.max(beat?.ms ?? USUAL_BEAT_MS, paceMs) / USUAL_BEAT_MS;
 	if (reading && reading.px > 0 && now >= res.wake) {
 		res.seen = true;
 		res.readings.push({ ms: reading.ms, px: reading.px, at: now });

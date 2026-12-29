@@ -225,3 +225,15 @@ describe("3D frame pacing", () => {
 		assert.strictEqual(pace.fps, FAST);
 	});
 });
+
+test("told to draw no more than 30 a second: 30, however much time to spare", () => {
+	const pace = makePace(0, true, SLOW);
+	assert.strictEqual(rateOf(pace), SLOW);
+	const { t, frames } = run(pace, 0, 60_000, 1000 / 60, 1);
+	assert.closeTo(frames / 60, 30, 0.5);
+	assert.strictEqual(pace.fps, SLOW);
+	// (One of several up the same.)
+	const even = makeEvenPace(t, SLOW);
+	run(even, t, 60_000, 1000 / 60, 1);
+	assert.strictEqual(even.fps, SLOW);
+});

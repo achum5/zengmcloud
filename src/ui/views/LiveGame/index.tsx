@@ -37,6 +37,7 @@ import {
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { useOnScreen } from "../../util/gamesOnScreen.ts";
+import { qualityHere } from "./court3d/quality.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { holdReloads } from "../../util/freshReload.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -465,10 +466,11 @@ export const LiveGame = (
 			? getLiveGameView()
 			: "classic",
 	);
-	const court3dRef = useRef(ownView === "3d");
-	// The 3D court could not play this game (see Court3D's onFail): the 2D
-	// court plays it instead.
-	const [court3dLost, setCourt3dLost] = useState(false);
+	// The 3D court could not play this game (see Court3D's onFail), or this
+	// device plays none of them in 3D (see court3d/quality.ts): the 2D court plays
+	// it instead.
+	const [court3dLost, setCourt3dLost] = useState(() => !qualityHere().games3d);
+	const court3dRef = useRef(ownView === "3d" && !court3dLost);
 	useLayoutEffect(() => {
 		if (timed.current) {
 			// (A long one told in the 3D court's log: the whole page's, the

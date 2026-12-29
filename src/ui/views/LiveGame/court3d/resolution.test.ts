@@ -319,6 +319,21 @@ describe("3D picture on the graphics card", () => {
 		assert.isBelow(1664 * 936 * CARD_SCALES[desk]! ** 2, slow);
 	});
 
+	test("a game drawn 30 times a second by choice: as fine as it began", () => {
+		const paced = (paceMs: number | undefined, ms: number) => {
+			const res = started(2);
+			for (let t = 0; t < 5000; t += ms) {
+				adjustCard(res, ms, 3, t, undefined, undefined, paceMs);
+			}
+			return res.level;
+		};
+		assert.isAtMost(paced(1000 / 30, 33.3), 2);
+		// (Meant to be 60: the card what keeps them apart. Nor held to 30, and
+		// not even that kept: the same.)
+		assert.isAbove(paced(undefined, 33.3), 2);
+		assert.isAbove(paced(1000 / 30, 50), 2);
+	});
+
 	test("the card keeping frames apart: a size coarser within a couple of seconds", () => {
 		// 50 frames a second (a frame in four 33 ms after the last), the
 		// page's own work on each only 3 ms.

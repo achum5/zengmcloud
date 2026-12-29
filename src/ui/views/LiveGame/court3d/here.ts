@@ -1,3 +1,5 @@
+import { qualityLevel, tellQuality, type QualityLevel } from "./quality.ts";
+
 // THE DEVICE AS THE COURT HAS IT: how many of the screen's pixels to each of
 // the page's (CSS px), whether it is pointed at by a finger, the build of
 // the app it is on. On the page, read off the page as they are wanted; on
@@ -10,6 +12,8 @@ export type Here = {
 	dpr: number;
 	coarse: boolean;
 	build: string;
+	// How much the device is given to do (see quality.ts).
+	quality: QualityLevel;
 	// One of several games up side by side, on a thread of its own: a small
 	// picture (see detail.ts BESIDE_STEPS, pace.ts).
 	beside?: boolean;
@@ -21,6 +25,9 @@ let told: Here | undefined;
 // again whenever they change - see courtEnd.ts, the controls).
 export const tellHere = (here: Partial<Here>) => {
 	told = { ...(told ?? hereNow()), ...here };
+	if (here.quality) {
+		tellQuality(here.quality);
+	}
 };
 
 // (Whether it is pointed at by a finger: asked of the page once, and told if
@@ -49,6 +56,7 @@ const hereNow = (): Here => ({
 	dpr: typeof devicePixelRatio === "number" ? devicePixelRatio : 1,
 	coarse: fingerNow(),
 	build: (globalThis as { bbgmVersion?: string }).bbgmVersion ?? "?",
+	quality: qualityLevel(),
 });
 
 // The page's own (for the court on its own thread to be told).

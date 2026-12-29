@@ -108,7 +108,13 @@ import { shoeArtsFrom } from "./shoeArtLoad.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { STAFF_ON } from "./staffWear.ts";
 import { STREET_ON, STREET_THIGH } from "./streetWear.ts";
-import { arenaNone, noArenaIn } from "./arenaNone.ts";
+import { qualityHere } from "./quality.ts";
+import {
+	arenaNone,
+	COURT_ALONE,
+	noArenaIn,
+	onCourtAlone,
+} from "./arenaNone.ts";
 import type { Authored } from "./authored.ts";
 import {
 	gymVenueOf,
@@ -597,6 +603,8 @@ export const makeCourtLooks = ({
 	// and, none of its floor either, nothing of it at all: see noArenaIn.)
 	let indoors = false;
 	let bare = false;
+	// (Nothing round the court at all: see arenaNone.ts COURT_ALONE.)
+	let alone = false;
 	let awayLogo: string | undefined;
 	let homeLogo: string | undefined;
 	let adURLs = "";
@@ -922,7 +930,8 @@ export const makeCourtLooks = ({
 				: gymVenueOf(gym, gymData, gymPic),
 		);
 		gymOn = !!gymVenue;
-		bare = noArenaIn(sc?.venue);
+		alone = gpuHere() && !sc && !gymOn && !qualityHere().arena;
+		bare = alone || noArenaIn(sc?.venue);
 		// The bowl built in Blender, by its key (see below):
 		// (The home team's own building, if it is one of the real ones built
 		// - see bowlData.ts ARENA_BOWLS - or a school's, by its seats that
@@ -932,7 +941,7 @@ export const makeCourtLooks = ({
 		// neutralSite.ts homeLeftOf. A scene's own stands as it was laid out.)
 		const left = !sc && !practiceGym && homeBenchLeft(bowlKey);
 		l.homeLeft = left;
-		indoors = gymOn || !!sc?.venue?.room;
+		indoors = alone || gymOn || !!sc?.venue?.room;
 		const host = hostOf(
 			[
 				gid,
@@ -1019,9 +1028,9 @@ export const makeCourtLooks = ({
 					.concat(old ? OLD_FACES : [])
 					.join(" ");
 		const signs = signsOf(
-			[gid, ads, crests[1], facesIn, bare, fronts],
+			[gid, ads, crests[1], facesIn, bare, alone, fronts],
 			(): SignsPaint => {
-				if (bare) {
+				if (bare && !alone) {
 					return {
 						boards: arenaNone().boards,
 						stanchion: undefined,
@@ -1048,17 +1057,19 @@ export const makeCourtLooks = ({
 					),
 					basketPads: pads,
 					adPlan: plan,
-					boards: boardsWhenSeen(() =>
-						paintBoards({
-							home: b,
-							ads,
-							plates: plan.plates,
-							old,
-							fronts,
-							...(plan.painted ? { signs: plan.painted } : {}),
-							...(crests[1] && !host ? { logo: crests[1] } : {}),
-						}),
-					),
+					boards: alone
+						? arenaNone().boards
+						: boardsWhenSeen(() =>
+								paintBoards({
+									home: b,
+									ads,
+									plates: plan.plates,
+									old,
+									fronts,
+									...(plan.painted ? { signs: plan.painted } : {}),
+									...(crests[1] && !host ? { logo: crests[1] } : {}),
+								}),
+							),
 				};
 			},
 		);
@@ -1439,7 +1450,7 @@ export const makeCourtLooks = ({
 		// scene's own people - see authored.ts.)
 		// (A title that can be won tonight: whoever hands the trophy over there
 		// too, his head ready - see titleStage.ts.)
-		const crew = crewOf([gid, season, gymOn, of.title, left], () => [
+		const crew = crewOf([gid, season, gymOn, alone, of.title, left], () => [
 			...withEnds(left, false, () =>
 				crewFor(
 					gid ?? 0,
@@ -1451,7 +1462,7 @@ export const makeCourtLooks = ({
 					season,
 					gid !== undefined && isCollegeGid(gid),
 				),
-			).filter((m) => !gymOn || inGym(m)),
+			).filter((m) => (alone ? onCourtAlone(m) : !gymOn || inGym(m))),
 			...(sc?.cast ?? []),
 			...(of.title ? [commissioner()] : []),
 		]);
@@ -1562,7 +1573,7 @@ export const makeCourtLooks = ({
 			apron,
 			warmups,
 			teamColors,
-			gym: gymVenue,
+			gym: gymVenue ?? (alone ? COURT_ALONE : undefined),
 		};
 		first = false;
 	};

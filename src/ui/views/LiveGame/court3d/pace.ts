@@ -18,6 +18,9 @@
 // frame at 30 takes so little that 60 would leave room to spare, and then
 // not again for a while.
 //
+// (And never more than 30 on a device its owner has told to take it easy: see
+// quality.ts.)
+//
 // Paused, the game holds still - only the crowd and the benches move - and 30
 // is plenty. Off the screen (scrolled away to the box score), nothing is
 // drawn at all: the game goes on, as it does in a tab out of sight.
@@ -60,6 +63,8 @@ export type Pace = {
 	work: number[];
 	said: number[];
 	droppedAt: number;
+	// The most it is ever drawn at (see quality.ts fps).
+	most: typeof FAST | typeof SLOW;
 	rises: number;
 	// A phone (see Court3D): kept from running flat out, not just from
 	// falling behind.
@@ -96,8 +101,8 @@ const EVEN_RETRY_MS = 15_000;
 const EVEN_RETRY_MOST_MS = 240_000;
 // (A rise that has held this long, held: the next fall waits as the first.)
 const EVEN_HELD_MS = 60_000;
-export const makeEvenPace = (now: number): Pace => ({
-	...makePace(now),
+export const makeEvenPace = (now: number, most?: Pace["most"]): Pace => ({
+	...makePace(now, false, most),
 	even: { retryMs: EVEN_RETRY_MS, roseAt: -Infinity, late: 0 },
 });
 const evenVerdict = (pace: Pace, even: Even, now: number, work: number) => {
@@ -112,8 +117,13 @@ const evenVerdict = (pace: Pace, even: Even, now: number, work: number) => {
 		: 0;
 };
 
-export const makePace = (now: number, phone = false): Pace => ({
-	fps: FAST,
+export const makePace = (
+	now: number,
+	phone = false,
+	most: Pace["most"] = FAST,
+): Pace => ({
+	fps: most,
+	most,
 	slot: -Infinity,
 	drawnAt: -Infinity,
 	since: now,
@@ -215,7 +225,7 @@ export const drawn = (
 	pace.from = now;
 	pace.gaps = [];
 	pace.work = [];
-	if (pace.fixed) {
+	if (pace.fixed || pace.most === SLOW) {
 		return false;
 	}
 	let verdict = 0;

@@ -1,4 +1,5 @@
 import { makeCanvas } from "./canvases.ts";
+import type { CrewMember } from "./crew.ts";
 import type { ArenaPaint, Venue } from "./scene.ts";
 
 // No building: a room of its own instead (see Venue.room), so none of the
@@ -20,6 +21,20 @@ export const arenaNone = (): ArenaPaint => {
 	}
 	return noArena;
 };
+
+// THE COURT ALONE: a game with nothing round it, on a device its owner has told
+// to take it easy (see quality.ts `arena`). Its floor, its baskets, the ten
+// men, the officials and the two coaches, in the dark: no stands, no crowd, no
+// benches, no table, no board over center court - none of their files fetched,
+// nothing of them painted, nobody there worked out. (The looks round the
+// building over a break: a gym's, across the floor - see scene.ts arenaAim.)
+export const COURT_ALONE: Venue = {
+	floor: () => {},
+	items: () => [],
+	court: true,
+};
+export const onCourtAlone = (m: CrewMember): boolean =>
+	m.role === "ref" || m.role === "coach";
 
 // A PLACE WITH NOTHING OF THE ARENA IN IT: a room of its own (see
 // Venue.room), and no court laid in it (the practice gym's: its floor and

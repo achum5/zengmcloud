@@ -1,3 +1,4 @@
+import { qualityHere } from "./quality.ts";
 import { coarseHere } from "./here.ts";
 import { makeTrial } from "./trial.ts";
 
@@ -14,5 +15,12 @@ const PHONE_MOST = 2;
 const COMPUTER_MOST = 4;
 
 // How many 3D courts a page may have up at once on this device.
+// (One, where none is built before it is asked for: see quality.ts.)
 export const gamesAtOnce = (): number =>
-	coarseHere() ? (twoGames.now() ? PHONE_MOST : 1) : COMPUTER_MOST;
+	!qualityHere().ahead
+		? 1
+		: coarseHere()
+			? twoGames.now()
+				? PHONE_MOST
+				: 1
+			: COMPUTER_MOST;

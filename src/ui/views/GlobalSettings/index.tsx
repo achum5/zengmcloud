@@ -16,6 +16,14 @@ import {
 import { MoreLinks } from "../../components/MoreLinks.tsx";
 import { useBlocker } from "../../hooks/useBlocker.ts";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
+import {
+	autoLevel,
+	QUALITY_LEVELS,
+	QUALITY_NAMES,
+	qualityPick,
+	setQuality,
+	type QualityPick,
+} from "../LiveGame/court3d/quality.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { local, localActions } from "../../util/local.ts";
 import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
@@ -54,6 +62,58 @@ const Court3DLog = () => {
 		</div>
 	);
 };
+
+// How much the 3D asks of this device (see court3d/quality.ts).
+const QualityField = ({
+	value,
+	onChange,
+}: {
+	value: QualityPick;
+	onChange: (event: ChangeEvent<HTMLSelectElement>) => void;
+}) => (
+	<div className="col-sm-3 col-6 mb-3">
+		<label
+			className="form-label"
+			htmlFor="options-quality"
+			title="On this device"
+		>
+			3D Quality
+		</label>{" "}
+		<HelpPopover title="3D Quality">
+			<p>
+				Lower is lighter on this device. Only the picture changes, never the
+				game.
+			</p>
+			<p>
+				<b>Medium</b>: a plainer picture. Games are built when you open them,
+				not ahead of time.
+			</p>
+			<p>
+				<b>Low</b>: just the court and the players. No 3D that starts by itself
+				on other pages.
+			</p>
+			<p>
+				<b>Ultra Low</b>: the same, at its plainest and 30 frames a second.
+			</p>
+			<p className="mb-0">
+				<b>Off</b>: games on the 2D court. Highlights you tap still play in 3D.
+			</p>
+		</HelpPopover>
+		<select
+			id="options-quality"
+			className="form-select"
+			onChange={onChange}
+			value={value}
+		>
+			<option value="auto">Auto ({QUALITY_NAMES[autoLevel()]})</option>
+			{QUALITY_LEVELS.map((level) => (
+				<option key={level} value={level}>
+					{QUALITY_NAMES[level]}
+				</option>
+			))}
+		</select>
+	</div>
+);
 
 // What of the 3D is on trial, on this device: men moving as men on film do
 // (see film/setting.ts) - and on a phone two games at once (see
@@ -141,6 +201,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 			depthChart: local.getState().showDepthChart ? "show" : ("hide" as const),
 			frameRate: meterHere() ? "show" : ("hide" as const),
 			gameSound: soundHere() ? "show" : ("hide" as const),
+			quality: qualityPick(),
 			gameVolume: String(Math.round(soundVolume() * 100)),
 			phaseChangeRedirects: props.phaseChangeRedirects,
 			cardTemplates: props.cardTemplates,
@@ -206,6 +267,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 		// game.)
 		localActions.setShowDepthChart(state.depthChart === "show");
 		setMeter(state.frameRate === "show");
+		setQuality(state.quality);
 		setSoundVolume(Number(state.gameVolume) / 100);
 		if (soundHere() !== (state.gameSound === "show")) {
 			setSound(state.gameSound === "show");
@@ -376,6 +438,12 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 
 				<h2>Games</h2>
 				<div className="row">
+					{__SPORT === "basketball" ? (
+						<QualityField
+							value={state.quality}
+							onChange={handleChange("quality")}
+						/>
+					) : null}
 					{numberField("ownGameSimCutoffSeconds", "Own Game Sim Cutoff (s)", {
 						min: 0,
 						title:

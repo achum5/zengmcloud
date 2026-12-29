@@ -22,6 +22,7 @@ import type {
 	RecapNight,
 	RecapNightGame,
 } from "../../../worker/util/nightlyRecap.ts";
+import { qualityHere } from "../../views/LiveGame/court3d/quality.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import {
 	ClipCourt,
@@ -589,7 +590,7 @@ const NightlyRecap = ({
 	const posterUp = useRef(true);
 	posterUp.current = at === undefined;
 	useEffect(() => {
-		if (!hasGames) {
+		if (!hasGames || !qualityHere().ahead) {
 			return;
 		}
 		const go = () => {
@@ -612,7 +613,7 @@ const NightlyRecap = ({
 	// see prestageClip. The first game's while the poster is up.)
 	const { gender } = useLocal(["gender"]);
 	useEffect(() => {
-		if (hold && at === undefined) {
+		if (at === undefined && (hold || !qualityHere().ahead)) {
 			return;
 		}
 		const ahead: RecapNightGame[] = [];

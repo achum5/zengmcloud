@@ -1,3 +1,4 @@
+import { qualityHere, qualityLevel, type QualityLevel } from "./quality.ts";
 import { besideHere, coarseHere } from "./here.ts";
 import { buildingNow, pageRoom, workersUpAs } from "./held.ts";
 import { memoryShort, onMemoryShort } from "./memory.ts";
@@ -176,6 +177,34 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		aslant: 4,
 	},
 ];
+// THE QUALITY ITS OWNER HAS PICKED FOR THE DEVICE (Global Settings - see
+// quality.ts). A level that climbs no steps: a phone's games at the lean step to
+// their end, or at the barest (`barest`) - and a computer's at a step of its own,
+// half its top's frame or a third of it.
+const COMPUTER_LEAN: DetailStep = {
+	...LEAN_STEP,
+	pictures: acrossFor(1.3e6),
+	frame: 1.3e6,
+	crowd: true,
+	aslant: 8,
+};
+const COMPUTER_BARE: DetailStep = {
+	...COMPUTER_LEAN,
+	pictures: acrossFor(0.9e6),
+	frame: 0.9e6,
+};
+const stepsHere = (phone: boolean): readonly DetailStep[] => {
+	const { detail } = qualityHere();
+	return phone
+		? PHONE_STEPS
+		: detail === "lean"
+			? [COMPUTER_LEAN]
+			: detail === "bare"
+				? [COMPUTER_BARE]
+				: besideHere()
+					? BESIDE_STEPS
+					: COMPUTER_STEPS;
+};
 // (The step a game begins on: a phone's lean step - see above - and a
 // computer's top, its lean step only ever a clip's.)
 const begunAt = (l: Ladder) => (l.needs ? 0 : l.steps.length - 1);
@@ -187,7 +216,9 @@ const aboveLean = (l: Ladder) => (l.steps[0]!.lean ? 1 : 0);
 // (Several games up at once on a phone: all of them at the step they begin
 // on, the plainest - see poseBeat.ts.)
 const topOf = (l: Ladder) =>
-	l.needs && (gamesUp > 1 || bare) ? begunAt(l) : Math.min(l.cardTop, l.memTop);
+	l.needs && (gamesUp > 1 || bare || qualityHere().detail !== "climbs")
+		? begunAt(l)
+		: Math.min(l.cardTop, l.memTop);
 // (A computer's: its lean step only ever a clip's - see CLIPS - and one
 // top step, as it always drew.)
 export const COMPUTER_STEPS: readonly DetailStep[] = [
@@ -229,6 +260,8 @@ export const BESIDE_STEPS: readonly DetailStep[] = COMPUTER_STEPS.map(
 export const CALM_MS = 20_000;
 
 type Ladder = {
+	// (The quality it is for: another picked, another ladder for the next game.)
+	quality: QualityLevel;
 	steps: readonly DetailStep[];
 	// A phone's: to the lean step when it needs the room (a game built
 	// beside the page) - a computer's only for a clip.
@@ -302,15 +335,13 @@ const ladderHere = (): Ladder => {
 		listening = true;
 		onMemoryShort(() => stepDown());
 	}
-	if (!ladder) {
+	const quality = qualityLevel();
+	if (!ladder || (ladder.quality !== quality && gamesUp === 0)) {
 		const phone = coarseHere();
-		const steps = phone
-			? PHONE_STEPS
-			: besideHere()
-				? BESIDE_STEPS
-				: COMPUTER_STEPS;
+		const steps = stepsHere(phone);
 		forgetKept();
 		ladder = {
+			quality,
 			steps,
 			needs: phone,
 			at: phone ? 0 : steps.length - 1,
@@ -374,11 +405,14 @@ export const detailBare = (on: boolean) => {
 };
 // (For a court on a thread of its own to be told: see far/besides.ts.)
 export const detailBareNow = () => bare;
+// (So for as long as its owner has it so: see THE QUALITY above.)
+const barest = (l: Ladder) =>
+	l.needs && (bare || qualityHere().detail === "bare");
 
 // The step now.
 export const detailNow = (): DetailStep => {
 	const l = ladderHere();
-	return bare && l.needs ? BARE_STEP : l.steps[l.at]!;
+	return barest(l) ? BARE_STEP : l.steps[l.at]!;
 };
 // The top step, here (what is made once and kept, whatever the step - see
 // gpu/cardSize.ts pictureMostTop).
@@ -480,7 +514,7 @@ function moveTo(l: Ladder, at: number, now: number, why: string) {
 	// nothing to judge it on.)
 	l.cardTrial = undefined;
 	logLine(
-		`detail step ${at + 1} of ${l.steps.length} (${describe(bare && l.needs ? BARE_STEP : l.steps[at]!)}): ${why}`,
+		`detail step ${at + 1} of ${l.steps.length} (${describe(barest(l) ? BARE_STEP : l.steps[at]!)}): ${why}`,
 	);
 	for (const fn of onChange.slice()) {
 		fn();

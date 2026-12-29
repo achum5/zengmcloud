@@ -1182,8 +1182,10 @@ export const prepGpu = (
 		sc.on.men && fl && cut !== "sheet" && cut !== "props"
 			? gearReady(gl)
 			: undefined;
+	// (The court with nothing round it: see arenaNone.ts COURT_ALONE.)
+	const alone = !!f.venue?.court && !f.venue.room;
 	// (A phone's game, drawn plainly: see detail.ts `plain`.)
-	const plain = !f.venue && detailNow().plain;
+	const plain = (!f.venue || alone) && detailNow().plain;
 	// (No cameras in anybody's hands then - but those of the men taking
 	// pictures of a trophy, right in front of it: the lighter ones.)
 	const bareHands = plain && !f.title?.on;
@@ -2162,7 +2164,7 @@ export const prepGpu = (
 
 		// Somewhere else on the floor (draft night): its stands and its own
 		// floor, as the page lays them down (see venueOn) - no court.
-		if (f.venue) {
+		if (f.venue && !alone) {
 			if (penBack > 0 && sc.on.penGl) {
 				penDraw(gl, sc.on.penGl, pen, cam, W, H, 0, penBack, true);
 			}
@@ -2380,8 +2382,9 @@ export const prepGpu = (
 					f.arena.court?.mid,
 				);
 			}
-		} else if (fl && roomed && f.venue?.court && f.lineInk.all) {
-			// (A room with the court in it - see Venue.court: its lines.)
+		} else if (fl && (roomed || alone) && f.venue?.court && f.lineInk.all) {
+			// (A room with the court in it, or the court alone - see Venue.court:
+			// its lines.)
 			linesDraw(
 				gl,
 				fl,
