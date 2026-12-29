@@ -357,6 +357,14 @@ import {
 import { filmBeside, filmLeg } from "./film/beside.ts";
 import { heldOf, isJumperAnim, jumperTimingOf, shotTurn } from "./jumpers.ts";
 import {
+	GOES_FROM,
+	GOES_TILL,
+	type Goes,
+	goesAt,
+	type Drift,
+	landsOff,
+} from "./moves/goingWay.ts";
+import {
 	AT as FILM_AT,
 	BALL,
 	HOLDS,
@@ -668,6 +676,9 @@ export type PlayerState = {
 	// those feet: thigh, knee, how much of that is so - see legsOff - and how
 	// much of a foot he is not pushing off is still his step's.)
 	leap?: readonly [Leg, Leg];
+	// (On a jump shot, what the way he is drifting on it changes in him, and how
+	// much his legs are up there with nothing under them - see drifting.)
+	drifts?: readonly [Goes, number];
 	// How he carries himself going the way he goes, as men on film do, and
 	// how much of him that is (see bearsAt).
 	goes?: Bears;
@@ -13085,6 +13096,107 @@ const leaping = (q: Posed, [r, l]: readonly [Leg, Leg]): Posed => {
 		kneeF: on(q.kneeF, l[1], l[2]),
 	};
 };
+// ON A JUMP SHOT, HIS WEIGHT GOES THE WAY HE IS GOING: over ahead of the feet he
+// goes up off, his front foot out ahead of him to come down on (see
+// moves/goingWay.ts, what a man learned to do). His way over the floor and his jump
+// are the play's, told already: this is how he is on them.
+const shotGoing = (
+	tl: CourtTimeline,
+	tr: Track,
+	[t0, t1]: readonly [number, number],
+): Drift => {
+	whereAt(tr, t0);
+	const x = wX;
+	const y = wY;
+	whereAt(tr, t1);
+	const vx = ((wX - x) * 1000) / (t1 - t0);
+	const vy = ((wY - y) * 1000) / (t1 - t0);
+	const yaw = yawAt(tl, tr, (t0 + t1) / 2);
+	const c = Math.cos(yaw);
+	const s = Math.sin(yaw);
+	// (His left is (sin, -cos) - see bodyPoint.)
+	return [vx * c + vy * s, vx * s - vy * c];
+};
+const isJumpShot = (a: Act): boolean =>
+	!!a.form && !!a.jump && !a.flash && !a.quiet && UP_BOTH(a.anim);
+// (Where each foot comes down out of one, off where it would with him going nowhere:
+// right, left, on the floor.)
+const shotLands = (
+	tl: CourtTimeline,
+	tr: Track,
+	down: number,
+): [Pt, Pt] | undefined => {
+	const last = lastT0(tr.acts, down);
+	for (let k = last; k >= Math.max(0, last - 3); k--) {
+		const a = tr.acts[k]!;
+		const up = isJumpShot(a) ? airOf(a) : undefined;
+		if (up?.[1] !== down) {
+			continue;
+		}
+		const yaw = yawAt(tl, tr, down);
+		const c = Math.cos(yaw);
+		const s = Math.sin(yaw);
+		return landsOff(shotGoing(tl, tr, up)).map(([on, left]) => ({
+			x: on * c + left * s,
+			y: on * s - left * c,
+		})) as [Pt, Pt];
+	}
+	return undefined;
+};
+// (His legs his own to swing once his feet have left the floor, and the floor's again
+// as they are down on it: over so many ms.)
+const DRIFT_LEGS = 70;
+const goingsOn = new WeakMap<Act, Drift>();
+const driftsAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): readonly [Goes, number] | undefined => {
+	const ai = lastT0(tr.acts, t);
+	const last = Math.min(tr.acts.length - 1, ai + 2);
+	for (let k = Math.max(0, ai - 3); k <= last; k++) {
+		const a = tr.acts[k]!;
+		const up = isJumpShot(a) ? airOf(a) : undefined;
+		if (!up || t < up[0] - GOES_FROM || t > up[1] + GOES_TILL) {
+			continue;
+		}
+		let going = goingsOn.get(a);
+		if (!going) {
+			going = shotGoing(tl, tr, up);
+			goingsOn.set(a, going);
+		}
+		const goes = goesAt(going, t - up[0], up[1] - up[0]);
+		return (
+			goes && [
+				goes,
+				smooth01((t - up[0]) / DRIFT_LEGS) *
+					(1 - smooth01((t - up[1]) / DRIFT_LEGS)),
+			]
+		);
+	}
+	return undefined;
+};
+const drifting = (
+	q: Posed,
+	st: PlayerState,
+	[{ lean, tilt, legs }, up]: readonly [Goes, number],
+): Posed => {
+	const on: Posed = { ...q, lean: q.lean + lean, tilt: q.tilt + tilt };
+	if (up <= 0) {
+		return on;
+	}
+	const [r, l] = legs;
+	on.hipN += r[0] * up;
+	on.kneeN = Math.max(0, on.kneeN + r[1] * up);
+	on.wideN += r[2] * up;
+	on.hipF += l[0] * up;
+	on.kneeF = Math.max(0, on.kneeF + l[1] * up);
+	on.wideF += l[2] * up;
+	// (His hips go on up and down as they were, nothing up there to push off: it is his
+	// feet that are somewhere else under them.)
+	on.carried = (q.carried ?? 0) + hipsRest(q, st.ride) - hipsRest(on, st.ride);
+	return on;
+};
 const pushOn = new WeakMap<PlayerState, PlayerState>();
 const pushing = (
 	tl: CourtTimeline,
@@ -13092,16 +13204,20 @@ const pushing = (
 	t: number,
 	st: PlayerState,
 ): PlayerState => {
-	if (plain || !st.shown || st.moved || st.gives || (!st.feet && st.z <= 0)) {
+	if (plain || !st.shown || st.gives || (!st.feet && st.z <= 0)) {
 		return st;
 	}
 	let on = pushOn.get(st);
 	if (!on) {
 		const tr = tl.tracks.get(pid)!;
-		const springs = pushesUp(tl, tr, t);
+		const springs = st.moved ? undefined : pushesUp(tl, tr, t);
 		const leap =
-			springs || st.z > 0 ? legsOff(tl, tr, t, !!st.keys) : undefined;
-		on = springs || leap ? { ...st, springs, leap } : st;
+			!st.moved && (springs || st.z > 0)
+				? legsOff(tl, tr, t, !!st.keys)
+				: undefined;
+		// (Coming down into moving by himself, still: out of it only as he is into that.)
+		const drifts = driftsAt(tl, tr, t);
+		on = springs || leap || drifts ? { ...st, springs, leap, drifts } : st;
 		if (leap && st.feet && (leap[0][3] < 1 || leap[1][3] < 1)) {
 			on.feet = st.feet.map((f, i) =>
 				leap[i]![3] < 1
@@ -19905,6 +20021,7 @@ const plannerOf = (
 		to,
 		// (Down out of a jump, on both feet - where it has them.)
 		set: from === t0 && into === "air",
+		...(from === t0 && into === "air" ? { lands: shotLands(tl, tr, t0) } : {}),
 		...(upBoth && to >= t1 ? { up: true, dip } : {}),
 		...(out === "air" ? { off: true } : {}),
 		own: (at) => ownFeetAt(tl, tr, own.inches, at),
@@ -27686,7 +27803,8 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const q2 = st.taking ? { ...q1, taken: st.taking.w } : q1;
 	const q3 = gone ? { ...q2, carried: carriedBy(q2, st, gone.by) } : q2;
 	const q5 = st.gives ? { ...q3, carried: givenDown(q3, st, st.gives) } : q3;
-	const q4 = st.leap ? leaping(q5, st.leap) : q5;
+	const q6 = st.drifts ? drifting(q5, st, st.drifts) : q5;
+	const q4 = st.leap ? leaping(q6, st.leap) : q6;
 	const q = st.springs ? { ...q4, carried: pushedTo(q4, st, st.springs) } : q4;
 	if (!st.feet) {
 		return headKept(
