@@ -35,6 +35,7 @@ import {
 } from "./worth.ts";
 import { marginShare, mustMove, plansOf, type Plan } from "./plans.ts";
 import { RealPrices, type Listing } from "./realPrices.ts";
+import { tradeReasons } from "./tradeReasons.ts";
 import { beginTalks, endTalks, noteTalk, tellRumors } from "./rumors.ts";
 
 // THE GM'S MARKET (docs/smart-cpu.md, layer 2). At each market moment every
@@ -1128,6 +1129,7 @@ const openMarketDeals = async (view: SmartView, cpu: ReadonlySet<number>) => {
 					10_000,
 				motivation: "smart market",
 			},
+			await tradeReasons(view, deal.seller, deal.buyer, deal.out, deal.offer),
 		);
 		dealt.add(deal.seller);
 		dealt.add(deal.buyer);
@@ -1462,12 +1464,17 @@ const closeDraftDeal = async (
 	for (const watch of smartDealWatchers) {
 		watch(deal, view);
 	}
-	await processTrade(teams, undefined, {
-		initiatorTid: buyer,
-		tiers: [standing(view, seller), standing(view, buyer)],
-		dv: Math.round(Math.min(sellerGain, buyerGain) * 10_000) / 10_000,
-		motivation,
-	});
+	await processTrade(
+		teams,
+		undefined,
+		{
+			initiatorTid: buyer,
+			tiers: [standing(view, seller), standing(view, buyer)],
+			dv: Math.round(Math.min(sellerGain, buyerGain) * 10_000) / 10_000,
+			motivation,
+		},
+		await tradeReasons(view, seller, buyer, out, offer),
+	);
 	return deal;
 };
 

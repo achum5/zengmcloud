@@ -29,6 +29,7 @@ import { findRatingsRow } from "../util/findRatingsRow.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import { mayRevertTrades, planTradeRevert } from "../core/trade/revertTrade.ts";
 import { pressTidsOf } from "../util/pressConference.ts";
+import { explainTrade } from "../util/tradeExplanation.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 
 const processInputs = (params: RouteParams<"tradeSummary">) => {
@@ -449,6 +450,32 @@ type CommonPick = {
 
 type TradeEvent = DiscriminateUnion<EventBBGM, "type", "trade">;
 
+// Why the team made the deal, in its own words - only one that judged it
+// (event.reasons).
+const explanationOf = (event: TradeEvent, i: 0 | 1) => {
+	const reasons = event.reasons?.[i];
+	if (!reasons || !event.teams || event.phase === undefined) {
+		return undefined;
+	}
+	const j = i === 0 ? 1 : 0;
+	const assetsOf = (side: 0 | 1) => {
+		const { assets } = event.teams![side];
+		return {
+			players: assets.filter((asset) => "pid" in asset),
+			picks: assets.filter((asset) => "dpid" in asset),
+		};
+	};
+	return explainTrade({
+		reasons,
+		got: assetsOf(i),
+		gave: assetsOf(j),
+		season: event.season,
+		phase: event.phase,
+		seed: event.eid * 2 + i,
+		gender: g.get("gender"),
+	});
+};
+
 export const processAssets = async (
 	event: TradeEvent,
 	i: 0 | 1,
@@ -622,6 +649,7 @@ export default defineView({
 					// (Whether it held a press conference for who it got - see
 					// pressConference.ts.)
 					press: (await pressTidsOf(event, { tid })) !== undefined,
+					explanation: explanationOf(event, i),
 					assets,
 					statSum,
 					statSumTeam,

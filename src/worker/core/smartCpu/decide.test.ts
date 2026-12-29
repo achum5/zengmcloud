@@ -241,7 +241,7 @@ test(
 	"human offers on vanilla's rules: a team in any spot turns down a deal it reads as a loss, but not on an easy trade difficulty",
 	{ timeout: 1_800_000 },
 	async () => {
-		const { smartGuardOffer } = await import("./humanTrades.ts");
+		const { smartGuardOffer, whyTookOffer } = await import("./humanTrades.ts");
 		const { currentOutlook } =
 			await import("../realisticFrontOffice/market.ts");
 		const { viewFor } = await import("./signing.ts");
@@ -297,6 +297,11 @@ test(
 				continue;
 			}
 			tried += 1;
+			if (tried === 1) {
+				// The Trade Summary's reasons: none for a deal it has behind.
+				assert.isUndefined(await whyTookOffer(seller, human, out, inn));
+				assert.isDefined(await whyTookOffer(human, seller, inn, out));
+			}
 			g.setWithoutSavingToDB("difficulty", 0);
 			const guard = await smartGuardOffer(seller, human, out, inn);
 			note("humanVanillaFleece", label(best), guard.worth ?? 0);
@@ -394,6 +399,26 @@ test(
 			for (const p of d.out.players) {
 				if ((await idb.cache.players.get(p.pid))!.tid !== d.buyer) {
 					bad.push(`${label(p)} not with ${d.buyer}`);
+				}
+			}
+		}
+		// Each side's reasons are kept with the trade, for its Trade Summary.
+		const events = (await idb.cache.events.getAll()).filter(
+			(event) => event.type === "trade",
+		);
+		for (const d of made) {
+			const event = events.findLast(
+				(e) => e.tids[0] === d.seller && e.tids[1] === d.buyer,
+			);
+			for (const [i, h] of [d.out, d.offer].entries()) {
+				const reasons = event?.reasons?.[i];
+				if (
+					reasons?.gives.length !== h.players.length ||
+					!(reasons.before.length > 0) ||
+					/NaN|undefined/.test(JSON.stringify(reasons)) ||
+					JSON.stringify(reasons).includes("null")
+				) {
+					bad.push(`no reasons for side ${i} of ${d.seller}-${d.buyer}`);
 				}
 			}
 		}

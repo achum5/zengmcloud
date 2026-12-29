@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2458,
+		n: 2459,
 		date: "2026-12-29",
 		text: "With Smart CPU on, simming the draft takes about half as long.",
+	},
+	{
+		n: 2458,
+		date: "2026-12-29",
+		text: "The page of a trade now has each computer team telling the media why it made the deal. It's the real reason, saved the moment the trade is made, so trades from before this update don't have one.",
 	},
 	{
 		n: 2457,
