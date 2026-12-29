@@ -347,7 +347,8 @@ const processAttrs = (
 					!!coarsenRatings && g.get("hideRatingsOnesDigit"),
 					coarseRowFacts(p, rules),
 					rules,
-				)
+				) ||
+				coarsenRatings === "always"
 			) {
 				output.draft.ovr = coarsenRating(output.draft.ovr);
 				output.draft.pot = coarsenRating(output.draft.pot);
@@ -667,7 +668,8 @@ const processRatings = (
 	const rules = sharedWithLeague ? leagueCoarseRules() : coarseRules();
 	const facts = hideOnesDigit ? coarseRowFacts(p, rules) : undefined;
 	const rowIsCoarse = (rowSeason: number | undefined) =>
-		facts !== undefined && seasonShownCoarse(true, facts, rowSeason, rules);
+		coarsenRatings === "always" ||
+		(facts !== undefined && seasonShownCoarse(true, facts, rowSeason, rules));
 
 	// (In a fantasy draft everybody but the prospects is undrafted.)
 	if (

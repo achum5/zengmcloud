@@ -3715,7 +3715,9 @@ export type PlayerFormatOptions = {
 	// a team ovr built from 0-10 inputs is meaningless, and ranking players by a
 	// number with a tenth of the resolution turns any ordering into a coin flip
 	// among everyone in the same decade. Coarsen at the point of display instead.
-	coarsenRatings?: boolean;
+	// "always": coarse whatever the open league's settings say, for a player from
+	// another league that is (an exhibition game's).
+	coarsenRatings?: boolean | "always";
 	// The output is written down for the whole league to read (the cloud
 	// glance), so it's coarsened by the league's rule alone - never spared for
 	// this device's own team under "Your team exempt".
