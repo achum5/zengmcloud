@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2465,
+		date: "2026-12-29",
+		text: 'The Auto Play Scheduler has a new setting, "Stop when the regular season ends". With it on, auto play turns itself off before the playoffs instead of going on into them.',
+	},
+	{
 		n: 2464,
 		date: "2026-12-29",
 		text: "A college player's page now says which draft his odds are for, such as \"2029 draft odds\". Once a draft starts, the odds are for the next year's.",

@@ -1,11 +1,13 @@
 // WHAT A COMMISSIONER SETS GOING: a sim of many days, and auto play.
 
+import { PHASE } from "../src/common/constants.ts";
 import type { CommissionerAutoPlay } from "../src/common/leagueServer.ts";
-import { readRule } from "../src/common/scheduleTime.ts";
+import { readRule, stopsAtPlayoffs } from "../src/common/scheduleTime.ts";
 import {
 	closeClockDay,
 	getClockDay,
 } from "../src/worker/core/game/clockDay.ts";
+import { g } from "../src/worker/util/index.ts";
 import type { RoomAutoPlay } from "./autoPlay.ts";
 import { readLimits } from "./steps.ts";
 import type { Asked } from "./calls.ts";
@@ -26,7 +28,9 @@ export const nextDayOf = ({ rest, ...user }: LongSim, asked: Asked) => {
 
 const onClock = (autoPlay: RoomAutoPlay | undefined) =>
 	autoPlay?.enabled === true &&
-	autoPlay.rules.some((rule) => rule.mode === "clock");
+	autoPlay.rules.some((rule) => rule.mode === "clock") &&
+	// (Which turns it off: autoPlay.ts.)
+	!(g.get("phase") === PHASE.PLAYOFFS && stopsAtPlayoffs(autoPlay.rules));
 
 // Auto play as a commissioner has set it. What it was in the middle of goes on
 // where it can (planClock).

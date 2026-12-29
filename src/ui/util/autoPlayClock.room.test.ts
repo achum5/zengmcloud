@@ -192,7 +192,9 @@ const connect = async (
 	const state: Record<string, any> = {
 		mpSyncActive: true,
 		mpSyncIsHost: inCharge,
-		phase: PHASE.REGULAR_SEASON,
+		get phase() {
+			return room.phase;
+		},
 	};
 	const device = { name, state, asleep: false } as Device;
 
@@ -766,6 +768,30 @@ describe("the real clock in a cloud league", () => {
 		assert.isFalse(alex.scheduler.settings.enabled);
 		assert.isUndefined(alex.header());
 		assert.isUndefined(dom.header());
+	});
+
+	test("set to stop at the season's end: the real clock does too", async () => {
+		const room = new Room([NIGHT(1)], [NIGHT(11)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const dom = await connect(room, "Dom");
+		everyTwenty(alex);
+		alex.scheduler.setStopAtPlayoffs(true);
+		alex.scheduler.start();
+		await until(NOON + 41 * MIN);
+		assert.lengthOf(room.ended, 1);
+		assert.strictEqual(room.phase, PHASE.PLAYOFFS);
+		assert.isFalse(alex.scheduler.settings.enabled);
+		assert.isUndefined(alex.header());
+		assert.isUndefined(dom.header());
+
+		// Started again as it is, it's off at once; set to go on, it does.
+		alex.scheduler.start();
+		assert.isFalse(alex.scheduler.settings.enabled);
+		alex.scheduler.setStopAtPlayoffs(false);
+		alex.scheduler.start();
+		await until(NOON + 42 * MIN);
+		assert.isTrue(alex.scheduler.settings.enabled);
+		assert.isDefined(alex.header());
 	});
 
 	test("two tabs of one device: one of them sims", async () => {
