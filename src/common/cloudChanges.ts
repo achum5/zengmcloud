@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2471,
+		date: "2026-12-29",
+		text: "3D players learned to dribble, taught by real men's dribbling and NBA film. The hand now goes down with the ball, lets it go about halfway to the floor and comes back up with it, elbow in and the body leaning into the run, instead of chasing the ball with a stiff arm held out wide. The ball is really under the hand that has it, going into and out of a dribble too.",
+	},
+	{
 		n: 2470,
 		date: "2026-12-29",
 		text: "The shot chart has a new look. Each team now has its own half court, seen from up behind it, with the basket and the lane in the team's color and its logo on the floor. Made shots are green dots and misses are red crosses, and pointing at a shot (or tapping it) also draws its path to the rim. The score that stays at the top of a game's page as you scroll is easy to read again in the light theme.",
