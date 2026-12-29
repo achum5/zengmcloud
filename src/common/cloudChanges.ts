@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2449,
+		date: "2026-12-29",
+		text: "A phone that runs short of memory while a 3D game loads now builds that game in smaller steps, with about half the memory the building took before, so the page is much less likely to crash. Loading takes a little longer on those phones, and nothing changes on the others.",
+	},
+	{
 		n: 2448,
 		date: "2026-12-28",
 		text: "In a shared league, a game somebody starts to sim and then leaves (phone closed, app put away) is free for everybody about a minute later, not up to 10 minutes. Auto play no longer stops for good when the computer running it loses its connection for a moment. And the first sim after opening the league no longer waits on old games nobody ever played.",
