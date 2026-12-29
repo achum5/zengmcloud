@@ -3,6 +3,7 @@ import { isCollegeGid } from "../../../../common/collegeGid.ts";
 import { photoOf } from "../../../../common/playerPhoto.ts";
 import type { PlayerFace } from "../../../util/playerFaces.ts";
 import { local } from "../../../util/local.ts";
+import { qualityHere } from "./quality.ts";
 import { toWorker } from "../../../util/toWorker.ts";
 import { whenFree } from "./aheadAsk.ts";
 import { courtFace } from "./courtFace.ts";
@@ -97,12 +98,14 @@ export const headsNext = (games: readonly object[]): void => {
 	nights += 1;
 	const night = nights;
 	const { lid } = local.getState();
+	const over = () =>
+		night !== nights || local.getState().lid !== lid || !qualityHere().ahead;
 	void (async () => {
 		const crews: Ahead[] = [];
 		const make = async (heads: readonly Ahead[]) => {
 			for (const one of heads) {
 				await whenFree();
-				if (night !== nights || local.getState().lid !== lid) {
+				if (over()) {
 					return;
 				}
 				const from = performance.now();
@@ -116,7 +119,7 @@ export const headsNext = (games: readonly object[]): void => {
 		};
 		for (const game of games) {
 			await whenFree();
-			if (night !== nights || local.getState().lid !== lid) {
+			if (over()) {
 				return;
 			}
 			const { men, crew } = await headsOf(game);

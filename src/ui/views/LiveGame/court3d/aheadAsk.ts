@@ -1,6 +1,7 @@
 import type { LocalStateUI } from "../../../../common/types.ts";
 import { local } from "../../../util/local.ts";
 import { toWorker } from "../../../util/toWorker.ts";
+import { qualityHere } from "./quality.ts";
 import { onGamesPlayed } from "../../../util/leagueRefresh.ts";
 import { courtsUp, courtUp, onCourts } from "./courtsUp.ts";
 
@@ -42,6 +43,8 @@ const liveOnClock = (state: Pick<LocalStateUI, "mpLiveGames">) =>
 	state.mpLiveGames
 		.filter((game) => game.byName === undefined && !game.gameOver)
 		.map((game) => game.gid);
+// (None of it on a device told to do nothing before it is asked to: see
+// quality.ts `ahead`.)
 // (The Live Games page's own order, while it is up: the game it is on, then
 // those it is likeliest to go to - see AllLive.tsx.)
 let watchedNext: readonly number[] | undefined;
@@ -53,6 +56,9 @@ const SETTLE_MS = 3000;
 // and watched at once is built beside its own picture, and on a phone no head
 // is made till that is done.
 const headsForNext = async () => {
+	if (!qualityHere().ahead) {
+		return;
+	}
 	const games = await toWorker("main", "courtGamesNext", undefined);
 	if (games.length > 0) {
 		const { headsNext } = await import("./headsAhead.ts");
@@ -67,7 +73,7 @@ const gamesPlayed = () => {
 	clearTimeout(soon);
 	soon = setTimeout(() => {
 		soon = undefined;
-		if (local.getState().lid === undefined) {
+		if (local.getState().lid === undefined || !qualityHere().ahead) {
 			return;
 		}
 		void (async () => {
@@ -114,7 +120,8 @@ export const setWatchedNext = (gids: readonly number[] | undefined) => {
 let gameToGame = false;
 export const goesFromGameToGame = () => gameToGame;
 let nextUpKey = "";
-export const setNextUp = (gids: readonly number[] | undefined, on?: number) => {
+export const setNextUp = (next: readonly number[] | undefined, on?: number) => {
+	const gids = qualityHere().ahead ? next : undefined;
 	const key = gids?.join(",") ?? "";
 	if (key === nextUpKey) {
 		return;

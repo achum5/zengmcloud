@@ -15,6 +15,7 @@ import { SafeHtml } from "../../components/SafeHtml.tsx";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
+import { useQuality } from "../LiveGame/court3d/useQuality.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { HeadlineScene } from "../LiveGame/court3d/HeadlineScene.tsx";
 import HeadlinePlay from "./HeadlinePlay.tsx";
@@ -236,6 +237,8 @@ const TopStories = ({
 	userTid: number;
 }) => {
 	const { gameSimInProgress } = useLocal(["gameSimInProgress"]);
+	// (Pictures alone on a device told so: see court3d/quality.ts.)
+	const { pages3d } = useQuality();
 	const [eid, setEid] = useState<number | undefined>();
 	const [auto, setAuto] = useState(true);
 	// The newest night's recap leads, unless it has nothing to show.
@@ -285,7 +288,7 @@ const TopStories = ({
 	const shownEid = event?.eid;
 	const [play, setPlay] = useState<{ eid: number; gid: number } | undefined>();
 	useEffect(() => {
-		if (gid === undefined || shownEid === undefined) {
+		if (gid === undefined || shownEid === undefined || !pages3d) {
 			return;
 		}
 		let live = true;
@@ -301,7 +304,7 @@ const TopStories = ({
 		return () => {
 			live = false;
 		};
-	}, [gid, shownEid]);
+	}, [gid, shownEid, pages3d]);
 	// (Not while games are being simmed: the court waits its turn.)
 	const playing =
 		play !== undefined && play.eid === shownEid && seen && !gameSimInProgress
@@ -324,6 +327,7 @@ const TopStories = ({
 	const [noScene, setNoScene] = useState<number[]>([]);
 	const scene: HeadlineSceneSpec | undefined =
 		__SPORT === "basketball" &&
+		pages3d &&
 		scenePid !== undefined &&
 		shownEid !== undefined &&
 		!noScene.includes(shownEid)

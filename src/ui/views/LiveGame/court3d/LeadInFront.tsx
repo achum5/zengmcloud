@@ -7,6 +7,7 @@ import { useLocal } from "../../../util/local.ts";
 import { type CityPlay, cityPlay } from "./city/cityPlay.ts";
 import { courtRosterOf, courtTeamsOf } from "./courtInput.ts";
 import { coarseHere } from "./here.ts";
+import { qualityHere } from "./quality.ts";
 import { LeadIn, type LeadInInfo, openOf } from "./LeadIn.tsx";
 import { LeadInDoors } from "./LeadInDoors.tsx";
 import { LeadInOpening } from "./LeadInOpening.tsx";
@@ -175,7 +176,9 @@ export const LeadInFront = ({
 	const times = useMemo(() => (parts ? openTimes(parts) : undefined), [parts]);
 	const stillRef = useRef<HTMLCanvasElement | null>(null);
 	const homeColor: string = boxScore?.teams?.[0]?.colors?.[0] ?? "#2a3a52";
-	const film: CityFilmOf | undefined = plain ? undefined : boxScore?.cityFilm;
+	// (Nor on a device drawing no building round its court: see quality.ts.)
+	const film: CityFilmOf | undefined =
+		plain || !qualityHere().arena ? undefined : boxScore?.cityFilm;
 
 	const boxRef = useRef<HTMLDivElement | null>(null);
 	const cityRef = useRef<HTMLCanvasElement | null>(null);

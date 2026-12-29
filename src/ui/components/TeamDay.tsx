@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { toWorker } from "../util/toWorker.ts";
 import { useLocal } from "../util/local.ts";
+import { useQuality } from "../views/LiveGame/court3d/useQuality.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
 import { teamDayMode } from "../views/LiveGame/court3d/teamDay/setting.ts";
 import type {
@@ -212,7 +213,9 @@ const useTeamDayShown = (tid: number) => {
 // WHAT THE TEAM IS DOING TODAY, in 3D, on its roster this season: in the
 // blank its top leaves (see blankIn) - its parent positioned, so it moves
 // nothing - and not at all if there is none big enough for it.
-export const TeamDayScene = ({ tid }: { tid: number }) => {
+export const TeamDayScene = ({ tid }: { tid: number }) =>
+	useQuality().pages3d ? <DayScene tid={tid} /> : null;
+const DayScene = ({ tid }: { tid: number }) => {
 	const day = useTeamDayShown(tid);
 	const ref = useRef<HTMLDivElement | null>(null);
 	const [box, setBox] = useState<Box>();

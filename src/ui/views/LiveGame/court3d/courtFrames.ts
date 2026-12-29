@@ -1,3 +1,4 @@
+import { qualityHere } from "./quality.ts";
 import { skippedIn } from "./coverage.ts";
 import { besideHere, coarseHere } from "./here.ts";
 import {
@@ -1245,8 +1246,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// How often it is drawn (see pace.ts) - and whether this frame says
 	// anything about how fast the device draws (not held back, paused).
 	const pacing = besideHere()
-		? makeEvenPace(performance.now() + 1500)
-		: makePace(performance.now() + 1500, touch);
+		? makeEvenPace(performance.now() + 1500, qualityHere().fps)
+		: makePace(performance.now() + 1500, touch, qualityHere().fps);
 	const frameMs = () => 1000 / pacing.fps;
 	let paceTold: number = pacing.fps;
 	const screen = f.ahead?.screen;
@@ -2366,10 +2367,13 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			if (!eased && !all && hands.length === 0) {
 				return { moment: staged, works, crew: works.states };
 			}
-			const sat = benchStates(
-				{ tl, roster: game.roster, now: wall, moment: staged },
-				new Set(staged.players.map((q) => q.pid)),
-			);
+			const sat =
+				p.gym && !p.gym.bench
+					? []
+					: benchStates(
+							{ tl, roster: game.roster, now: wall, moment: staged },
+							new Set(staged.players.map((q) => q.pid)),
+						);
 			const n = staged.players.length;
 			const m = n + works.states.length;
 			const everybody = [
@@ -3411,6 +3415,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 							shownAt,
 							whole,
 							beat,
+							frameMs(),
 						)
 					) {
 						logLine(

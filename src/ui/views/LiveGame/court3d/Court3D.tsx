@@ -110,6 +110,7 @@ import {
 	whenBreather,
 	whenNoRoomBeside,
 } from "./buildFirst.ts";
+import { watchFirstBuilt } from "./builderRoom.ts";
 import { buildingAhead, courtInputOf } from "./prestage.ts";
 import { whenAlone } from "./oneAtATime.ts";
 import { partsOf, type Staged } from "./parts.ts";
@@ -2183,7 +2184,12 @@ const useBuiltFirst = (
 			// (How near the page is to the end of its memory meanwhile: its
 			// builders as many as it has room for - see stageCourt.ts SIDE BY
 			// SIDE.)
-			unwatch = watchMemory();
+			const stopMemory = watchMemory();
+			const stopNote = watchFirstBuilt(`game ${gid}`);
+			unwatch = () => {
+				stopMemory();
+				stopNote();
+			};
 			let far = through;
 			void stageFirst(
 				input,

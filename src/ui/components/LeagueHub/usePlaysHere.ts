@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAnyOnClock } from "../../hooks/useLiveGames.ts";
 import { local, useLocal } from "../../util/local.ts";
 import { usePictureOver } from "../../util/pictureOver.ts";
+import { useQuality } from "../../views/LiveGame/court3d/useQuality.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -43,8 +44,13 @@ export const usePlaysHere = ({
 	const [byFinger] = useState(coarseHere);
 	// (One over the page, on a phone: room for that one alone.)
 	const over = usePictureOver() && byFinger;
+	const { pages3d } = useQuality();
 	const itself =
-		__SPORT === "basketball" && tonight && !byFinger && stopped !== today;
+		__SPORT === "basketball" &&
+		pages3d &&
+		tonight &&
+		!byFinger &&
+		stopped !== today;
 
 	// (Undefined: not known yet.)
 	const [free, setFree] = useState<boolean | undefined>();

@@ -1,4 +1,4 @@
-import { makeRoom } from "../trial.ts";
+import { makeRoom } from "../noRoom.ts";
 
 // FRAMES WORKED OUT AHEAD OF THE SCREEN, ON EVERY PHONE (see farCard.ts,
 // aheadOfScreen.ts) - where its worker finds it can (see threadProbe.ts). One

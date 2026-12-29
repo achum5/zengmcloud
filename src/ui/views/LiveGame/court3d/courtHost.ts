@@ -9,6 +9,7 @@ import {
 } from "./far/screenHost.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import { coarseHere, pageHere, workerScript } from "./here.ts";
+import { qualityTold } from "./quality.ts";
 import { pageFontsHere } from "./pictureFonts.ts";
 import { goesOut } from "./oneAtATime.ts";
 import { logFailed, logLine, logLineAt } from "./runLog.ts";
@@ -242,6 +243,8 @@ const settingsHere = (): Record<string, string> => {
 	} catch {
 		// (None to be had: the court there with none.)
 	}
+	const [key, level] = qualityTold();
+	had[key] = level;
 	return had;
 };
 

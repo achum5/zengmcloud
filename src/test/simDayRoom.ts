@@ -2,6 +2,7 @@ import {
 	claimSimDaySlice,
 	completeSimDayGames,
 	releaseSimDaySlice,
+	runsHeardOf,
 	type SimDayAnswer,
 	type SimDayClaimDoc,
 	type SimDayRequest,
@@ -13,6 +14,8 @@ import type { SyncTransport } from "../worker/core/sync/types.ts";
 // devices as a test wants. `now` is the room's clock.
 export class SimDayRoom {
 	doc: SimDayClaimDoc | undefined;
+	// When each run was last heard of (common/runBeat.ts).
+	beats: Record<string, { at: number }> = {};
 	now: () => number;
 
 	constructor(now: () => number = Date.now) {
@@ -38,19 +41,35 @@ export class SimDayRoom {
 	claim(
 		holderId: string,
 		{ run: holderRun, ...ask }: SimDayRequest,
+		// (An older build says nothing more of itself than its claim.)
+		{ heardOf = true }: { heardOf?: boolean } = {},
 	): SimDayAnswer {
+		const now = this.now();
+		const { heard, kept } = runsHeardOf(this.beats, now, (at) => at);
 		const result = claimSimDaySlice(this.doc, {
 			...ask,
 			holderId,
 			holderRun,
-			now: this.now(),
+			now,
+			heard,
 		});
 		if ("refused" in result) {
 			const { grant: _, ...why } = result.refused;
 			return { granted: false, ...why };
 		}
 		this.write(result.doc);
-		return { granted: true };
+		if (holderRun !== undefined && heardOf) {
+			this.beats = { ...kept, [holderRun]: { at: now } };
+		}
+		return {
+			granted: true,
+			...(result.quiet ? { quiet: result.quiet } : {}),
+		};
+	}
+
+	// A page's beat.
+	beat(run: string) {
+		this.beats[run] = { at: this.now() };
 	}
 
 	// A device's way in, noting what it asked and marked.

@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2450,
+		date: "2026-12-29",
+		text: "Global Settings has a new 3D Quality setting, for the device you're on: High, Medium, Low, Ultra Low or Off. Low and Ultra Low show just the court and the players, and Off plays games on the 2D court. If your phone gets hot or 3D games crash on it, try Ultra Low. On Auto, older phones start on a lower one by themselves.",
+	},
+	{
+		n: 2449,
+		date: "2026-12-29",
+		text: "A phone that runs short of memory while a 3D game loads now builds that game in smaller steps, with about half the memory the building took before, so the page is much less likely to crash. Loading takes a little longer on those phones, and nothing changes on the others.",
+	},
+	{
+		n: 2448,
+		date: "2026-12-28",
+		text: "In a shared league, a game somebody starts to sim and then leaves (phone closed, app put away) is free for everybody about a minute later, not up to 10 minutes. Auto play no longer stops for good when the computer running it loses its connection for a moment. And the first sim after opening the league no longer waits on old games nobody ever played.",
+	},
+	{
 		n: 2447,
 		date: "2026-12-28",
 		text: "In 3D games you can now tell a player who creates his own shot from a spot-up shooter by watching. Good ball handlers keep the ball, work and get by their man more often, while slower shooters mostly catch it and let it go.",

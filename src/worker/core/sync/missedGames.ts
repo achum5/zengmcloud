@@ -29,6 +29,7 @@ import {
 	stageVersion,
 } from "./v2/applyVersion.ts";
 import { recordKey } from "./v2/moves.ts";
+import { LOOKED_KEY } from "./v2/protocol.ts";
 
 // A GAME THE LEAGUE HAS PLAYED, STILL TO BE PLAYED HERE.
 //
@@ -49,6 +50,12 @@ import { recordKey } from "./v2/moves.ts";
 // versions can have come since, on a phone, on a bad line. What was read is
 // kept, whatever comes in between, and only what can't be had ends it.
 // (Ben, 2026-12-28: "still getting a result it missed", at every try.)
+//
+// A game can also be on the schedule because the league never played it. That
+// takes as much looking to find out, and it was found out again at every start
+// of the app, with the first sim waiting for it (Alex, 2026-12-29: 94 seconds,
+// over one college game of two months before). So it is kept with the league how
+// far the room has been gone through for a game: from there on next time.
 
 type MissedGame = {
 	gid: number;
@@ -335,7 +342,12 @@ const findVersionOf = async (
 	{ gids, day }: { gids: ReadonlySet<number>; day: number },
 	through: number,
 	noteOf: NoteOf,
+	// The room was gone through for them up to here before.
+	after = 0,
 ): Promise<number | "gone" | undefined> => {
+	if (after >= through) {
+		return undefined;
+	}
 	let sawGone = false;
 	// Whether the first games from version `from` on are of an earlier day.
 	const isEarlier = async (from: number, to: number) => {
@@ -352,10 +364,11 @@ const findVersionOf = async (
 		return false;
 	};
 
-	let from = 0;
+	const oldest = after + 1;
+	let from = after;
 	let to = through + 1;
-	for (let step = 16; to > 1; step *= 2) {
-		const at = Math.max(1, to - step);
+	for (let step = 16; to > oldest; step *= 2) {
+		const at = Math.max(oldest, to - step);
 		if (await isEarlier(at, to)) {
 			from = at;
 			break;
@@ -372,7 +385,7 @@ const findVersionOf = async (
 	}
 
 	let sawEarlier = false;
-	for (let version = Math.max(1, from); version <= through; version++) {
+	for (let version = Math.max(oldest, from); version <= through; version++) {
 		const note = await noteOf(version, through);
 		if (!note) {
 			continue;
@@ -527,6 +540,14 @@ const UNUSABLE_TIMES = 4;
 const MAX_SETTLE_MS = 60_000;
 const LOOK_AGAIN_MS = 500;
 
+// How far the room was gone through for a game it had no result of, by gid: this
+// league's own copy, and never sent (DEVICE_LOCAL_GAME_ATTRIBUTES).
+type Looked = Record<number, number>;
+const readLooked = async (): Promise<Looked> => {
+	const row = await (idb.league as any).get("gameAttributes", LOOKED_KEY);
+	return row?.value ?? {};
+};
+
 export const createMissedGames = (
 	engine: MissedGamesEngine,
 	// Whether this is still the league's connection.
@@ -547,6 +568,32 @@ export const createMissedGames = (
 	let walk: Walk | undefined;
 	const noteOf = noteTaker(read);
 	let unusable = 0;
+
+	// These are the league's to play, as far as the room goes: not looked for
+	// again while the app is open, and from `through` on when it next is.
+	const notPlayed = async (
+		gids: Iterable<number>,
+		through: number,
+		missed: MissedGame[],
+	) => {
+		const known = await readLooked();
+		const looked: Looked = {};
+		for (const { gid } of missed) {
+			if (known[gid] !== undefined) {
+				looked[gid] = known[gid];
+			}
+		}
+		for (const gid of gids) {
+			unplayed.add(gid);
+			looked[gid] = through;
+		}
+		if (canWrite()) {
+			await (idb.league as any).put("gameAttributes", {
+				key: LOOKED_KEY,
+				value: looked,
+			});
+		}
+	};
 
 	const find = async () =>
 		(await findMissedGames()).filter(({ gid }) => !unplayed.has(gid));
@@ -605,9 +652,18 @@ export const createMissedGames = (
 
 		if (!walk || !missed.some(({ gid }) => walk!.gids.has(gid))) {
 			walk = undefined;
-			const wanted = firstDayOf(missed);
 			const applied = await readAppliedVersion();
-			const found = await findVersionOf(wanted, applied, noteOf);
+			const looked = await readLooked();
+			// (A marker moved back since says nothing.)
+			const lookedTo = (gid: number) =>
+				looked[gid] !== undefined && looked[gid] <= applied ? looked[gid] : 0;
+			const first = firstDayOf(missed);
+			const after = Math.min(...[...first.gids].map(lookedTo));
+			const wanted = {
+				day: first.day,
+				gids: new Set([...first.gids].filter((gid) => lookedTo(gid) === after)),
+			};
+			const found = await findVersionOf(wanted, applied, noteOf, after);
 			if (!isCurrent()) {
 				return;
 			}
@@ -615,27 +671,25 @@ export const createMissedGames = (
 				gids: [...wanted.gids],
 				day: wanted.day,
 				found,
+				after,
 				through: applied,
 				missed: missed.length,
 			});
 			if (found === undefined) {
-				for (const gid of wanted.gids) {
-					unplayed.add(gid);
-				}
+				await notPlayed(wanted.gids, applied, await findMissedGames());
 				return;
 			}
 			if (found === "gone") {
 				await giveUp(wanted.gids);
 				return;
 			}
-			const { first, last } = await partsAround(found, applied, noteOf);
+			const parts = await partsAround(found, applied, noteOf);
 			walk = {
 				gids: new Set(missed.map(({ gid }) => gid)),
-				first,
-				last,
+				...parts,
 				records: new Set(),
 				versions: [],
-				next: first,
+				next: parts.first,
 				found: new Set(),
 			};
 		}
@@ -656,17 +710,15 @@ export const createMissedGames = (
 			}
 			// Played, says the room, and on its schedule all the same: so they are
 			// on everybody's.
-			const { found } = walk;
+			const { found, next } = walk;
 			walk = undefined;
 			unusable = 0;
-			const left = (await find()).filter(({ gid }) => found.has(gid));
-			for (const { gid } of left) {
-				unplayed.add(gid);
-			}
+			const left = (await find())
+				.map(({ gid }) => gid)
+				.filter((gid) => found.has(gid));
 			if (left.length > 0) {
-				syncDebugLog("v2:missed-games-stay", {
-					gids: left.map(({ gid }) => gid),
-				});
+				syncDebugLog("v2:missed-games-stay", { gids: left });
+				await notPlayed(left, next - 1, await findMissedGames());
 			}
 			return;
 		}

@@ -1,6 +1,7 @@
 import { clockGame, clockGameLive } from "../../../../common/clockGame.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
 import { local } from "../../../util/local.ts";
+import { qualityHere } from "./quality.ts";
 import { toWorker } from "../../../util/toWorker.ts";
 import {
 	builtAhead,
@@ -129,6 +130,11 @@ const goOn = async () => {
 	try {
 		while (wanted.length > 0) {
 			await whenFree();
+			// (Told meanwhile to do nothing ahead: see quality.ts.)
+			if (!qualityHere().ahead) {
+				wanted = [];
+				break;
+			}
 			const gid = wanted[0]!;
 			const how = await stageOne(gid);
 			if (how === "done") {
