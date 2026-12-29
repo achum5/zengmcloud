@@ -217,3 +217,31 @@ facing left contains 1,103 simulated places, including the two wedges.
 Keep the normal attendance logic and playoff color groups. If a group
 has no home look, retain its original draw. Neutral events and School
 Info overrides retain the normal crowd. No change to the v5 mesh.
+
+## Raised perimeter fit, December 29, 2026
+
+Run from the repository root with Blender 4.3.2 and Node 24.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/court3d-arena/barn_views.py
+BARN_DECK_CHECK=1 ARENA=barn EXPORT=/tmp/bowl-barn.bin LM=1536 BAKE_SAMPLES=32 LM_SAMPLES=16 blender -b --factory-startup --python-exit-code 1 -P tools/court3d-arena/bowl.py -- . /tmp/barn
+node tools/court3d-arena/barn_fit.mjs /tmp/bowl-barn.bin
+```
+
+Keep this export outside public. The option replaces the flat ring with
+2,603 square feet of model floor at z = -2, wraps the wood in four
+vertical faces and closes the eight bank fronts down to that floor.
+The live wood remains a separate surface. The area is calculated from
+the schematic front outline and the 7.5 ft apron estimate in barn_deck.py.
+Neither December video yielded frames to refine that estimate.
+
+The diagnostic bake has 30,592 vertices, 19,574 triangles and 13,028 seats.
+The loader reads a far lip at y = -7.5. All 30 bench seat centers are
+below the platform edge at y = -7.7, but all 30 standSpot centers are
+on the wood at y = -6.4. This checks centers only, not chair footprints.
+The flat table spans y = -5 to -7.2. Moving its front back 2.5 ft would
+just clear the edge. Lowering the existing table would leave 0.7 ft of
+its face above the wood. These are conflicts in the engine, not measurements
+of the real furniture. Verify the table and transition geometry before
+moving props, players and staff together and clipping the live surround
+in both renderers. Retain the v5 public asset until then.

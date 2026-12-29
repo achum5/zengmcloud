@@ -4,6 +4,7 @@ Use bowl.py's court frame. The ends of the gallery reach farther back
 than the sides, with a media corner on the home end. The student end
 has three deep banks and two short wedges at their backs.
 """
+import os
 from math import ceil, dist, hypot
 
 # Clockwise from the home end. Each straight bank and each corner owns
@@ -44,7 +45,12 @@ def lower_height(t):
     return 1.1 + 21*t + 2*t*t
 
 
-def building():
+def building(*, raised=None):
+    from barn_deck import DROP, surround
+    if raised is None:
+        # Offline fit check only. The live surround is still at court height.
+        raised = os.environ.get("BARN_DECK_CHECK") == "1"
+
     seats, panels, cables = [], [], []
 
     def face(mat, points, normal, **kwargs):
@@ -103,7 +109,7 @@ def building():
                 u = j/ceil(length/6)
                 pipe([at(0, u, 31.5), at(0, u, 32.7)])
         else:
-            wall("fascia", 0, 0, 1, 0, 1.1)
+            wall("fascia", 0, 0, 1, -DROP if raised else 0, 1.1)
 
         # Leave a landing before the first bench row without deleting
         # an entire numbered row. Keep both decks within their footprints.
@@ -225,6 +231,9 @@ def building():
         for i, sections in enumerate(banks):
             bank(i, sections, upper)
 
+    if raised:
+        surround(face, outline(0, False))
+
     # Barrel vault along the court, open steel trusses across it.
     def roof(y):
         return 94-32*(y/105)**2
@@ -267,7 +276,7 @@ def building():
         "CATWALK_Z": 60, "BANNERS_BACK": 30, "BANNERS_NEAR": True,
         "BANNERS_FAR": 148, "STEEL": "#646c77", "CEIL": "#515862",
         "TREAD": "#84817d", "CREAM": "#b9aa97",
-        "FLOOR_RING": {"mat": "tunnelFloor", "r": 105, "under": 6,
+        "FLOOR_RING": None if raised else {"mat": "tunnelFloor", "r": 105, "under": 6,
                        "steps": (0, .12, .3, .6, 1)},
         "CLOSED": {"across": [(y, roof(y)) for y in ys if y >= 0],
                    "to": (135, 105),

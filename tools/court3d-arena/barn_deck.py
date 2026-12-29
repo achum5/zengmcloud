@@ -59,6 +59,31 @@ def fascia(face, material):
              (v-y, x-u, 0))
 
 
+def surround(face, front):
+    """Join the raised wood to the eight lower banks without a flat floor ring."""
+    fascia(face, "fascia")
+    # Project each end of each bank onto the nearest edge of the wood.
+    # The corners of the wood fall inside the mitres. Split each concave
+    # return at the wood corner rather than fanning across the opening.
+    def edge(p):
+        return (min(94+END, max(-END, p[0])),
+                min(50+SIDE, max(-SIDE, p[1])), -DROP)
+
+    def ground(*pts):
+        face("tunnelFloor", list(pts), (0, 0, 1))
+
+    for i, (p, q) in enumerate(zip(front, front[1:]+front[:1])):
+        a, b = (*p, -DROP), (*q, -DROP)
+        u, v = edge(p), edge(q)
+        if i % 2 == 0:
+            ground(a, b, v, u)
+        else:
+            corner = (v[0], u[1], -DROP) if i in (1, 5) else (u[0], v[1], -DROP)
+            ground(a, b, corner)
+            ground(b, v, corner)
+            ground(a, corner, u)
+
+
 def preview():
     import bpy
     from mathutils import Vector
@@ -99,3 +124,4 @@ if __name__ == "__main__":
     for near, far, *_ in (game, shop):
         assert abs(-near[1]-SIDE) < 1 and abs(far[1]-50-SIDE) < 1
     preview()
+
