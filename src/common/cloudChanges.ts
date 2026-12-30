@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2482,
+		date: "2026-12-30",
+		text: "The ratings popup by a just drafted player's name shows his ratings and age as of the draft. For anyone who spent more than a year in college it showed his first college season's.",
+	},
+	{
 		n: 2481,
 		date: "2026-12-30",
 		text: "In 3D, players step like real NBA players: a small step is quick and a long one takes longer, where small steps used to glide slowly. Feet now stay planted between steps more, which shows most around screens, box-outs and when standing with the ball. Only how it looks changed, not results.",
