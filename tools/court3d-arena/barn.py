@@ -140,28 +140,47 @@ def building(*, raised=None):
                 lo, hi = a+gap, b-gap
                 if hi <= lo:
                     lo = hi = (a+b)/2
-                for l, h, mat in ((a, lo, "concrete"), (lo, hi, "tread"),
-                                  (hi, b, "concrete")):
+                # Share the exact jambs at adjacent treads as banks widen.
+                rear_a, rear_b = a, b
+                rear_lo, rear_hi = lo, hi
+                if mouth:
+                    rear_w = dist(*ends(back))
+                    if sideline:
+                        # The midcourt stairs stay a fixed distance from center.
+                        if a:
+                            rear_a = .5 + (a-.5)*w/rear_w
+                        if b < 1:
+                            rear_b = .5 + (b-.5)*w/rear_w
+                    rear_lo = rear_a + (lo-a)*w/rear_w
+                    rear_hi = rear_b - (b-hi)*w/rear_w
+                    # Meet the preceding tread, even on a nonlinear rake.
+                    start = (entry-first-1)/rows
+                    stop = (r+1)/rows
+                    foot = 31.5+18*start if upper else lower_height(start)
+                    top = (31.5+18*stop if upper else lower_height(stop))+.8
+                for l, h, rl, rh, mat in ((a, lo, rear_a, rear_lo, "concrete"),
+                                          (lo, hi, rear_lo, rear_hi, "tread"),
+                                          (hi, b, rear_hi, rear_b, "concrete")):
                     if h <= l:
                         continue
                     if mouth and mat == "concrete" and sections:
                         # Recess the access floor and close its sides.
-                        foot = z-(row-entry+1)*(18 if upper else lower_height(1)-lower_height(0))/rows
                         face("tunnelFloor", [at(t, l, foot), at(t, h, foot),
-                                             at(back, h, foot), at(back, l, foot)], up)
+                                             at(back, rh, foot), at(back, rl, foot)], up)
                         u = h if l == a else l
+                        rear_u = rh if l == a else rl
                         sign = 1 if l == a else -1
-                        face("tunnelWall", [at(t, u, foot), at(back, u, foot),
-                                            at(back, u, z+.8), at(t, u, z+.8)],
+                        face("tunnelWall", [at(t, u, foot), at(back, rear_u, foot),
+                                            at(back, rear_u, top), at(t, u, z+.8)],
                              (-fy*sign, fx*sign, 0))
-                        pipe([at(t, u, z+.8), at(back, u, z+.8)])
+                        pipe([at(t, u, z+.8), at(back, rear_u, top)])
                         if row == entry+3:
-                            wall("tunnelWall", back, l, h, foot, z+1.1)
+                            wall("tunnelWall", back, rl, rh, foot, top)
                         continue
                     if r:
                         wall("riser", t, l, h, last, z)
                     face(mat, [at(t, l, z), at(t, h, z),
-                               at(back, h, z), at(back, l, z)], up)
+                               at(back, rh, z), at(back, rl, z)], up)
                 if not section or (section == 120 and row < 2):
                     continue
                 if row == 30 and section in (102, 120):

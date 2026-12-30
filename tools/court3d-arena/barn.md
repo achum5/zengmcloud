@@ -758,3 +758,32 @@ cleared 13,028 anchors. Reused the unchanged raised v2 bake. Neither
 December video returned frames on retry. The chart's conference and
 sponsor art remains unverified for installation. The test roster and
 ads are simulated and some head assets were unavailable.
+
+## Passage continuity, December 30, 2026
+
+Rechecked the university ticket plan and the row 4 entries for
+[207](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/207)
+and [211](https://www.rateyourseats.com/williams-arena-minnesota/seating/sections/211).
+The [lower](https://www.rateyourseats.com/shared/Williams-Arena-MN-Section-116-Row-14-on-11-15-2017f.jpg)
+and [upper](https://www.rateyourseats.com/shared/Williams-Arena-MN-Section-207-Row-12-on-11-15-2017f.jpg)
+angles date to November 2017. They support the presence of recessed
+aisles and rails only. The December 16 highlights page returned an
+iframe without footage and the other December link was inaccessible.
+No new 2026–27 measurements. Portal locations, widths, run lengths
+and rail heights remain the earlier estimates.
+
+The previous model carried each row's fractional aisle width across
+a widening bank and subtracted a mean rise from the lower rake.
+This left zero complete matching floor edges at 174 internal joins
+(rounded to six decimal places in feet). Use the actual preceding
+tread elevation, recompute both sides at the rear edge, and connect
+the tops of the side walls and handrails. The 58 four-panel strips
+count modeled aisle halves, not real doors. No new seats.
+
+Blender 4.3.2, LM=1536, BAKE_SAMPLES=32, LM_SAMPLES=16. The new
+barn_views.py check fails on both earlier models and passes on flat v7
+and raised v3, including 174 floor joins and 174 wall-top rail joins.
+Both retain all 13,028 seat records unchanged. No blocked panel rays
+(rails and people excluded). 27 focused tests passed. Isolated WebGL
+loaded raised v3 and its lightmap for entry, wide, broadcast and
+baseline captures. The full league client remains untested.

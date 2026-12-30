@@ -20,9 +20,41 @@ HEAD = 2.85
 SEAT = 1.45
 
 
+def check_passages(deck):
+    # Each side of an aisle has four floor panels and a rail along
+    # the sloping top of the inner wall. Ignore the lowered surround.
+    def point(p):
+        return tuple(round(v, 6) for v in p)
+
+    floors, guards = [], []
+    rails = {tuple(map(point, c["line"])) for c in deck["cables"]}
+    for panel in deck["panels"]:
+        if panel["mat"] not in ("tunnelWall", "tunnelFloor") or panel["pts"][0][2] <= 0:
+            continue
+        a, b, c, d = map(point, panel["pts"])
+        if panel["mat"] == "tunnelFloor":
+            assert a[2] == b[2] == c[2] == d[2]
+            floors.append(((a, b), (d, c)))
+        if panel["mat"] == "tunnelWall" and d[2] != c[2]:
+            assert (d, c) in rails
+            guards.append((d, c))
+
+    for pieces in (floors, guards):
+        links = dict(pieces)
+        assert len(links) == len(pieces) == 232
+        starts = set(links) - set(links.values())
+        assert len(starts) == 58
+        for start in starts:
+            for _ in range(4):
+                start = links.pop(start)
+            assert start not in links
+        assert not links
+
+
 def check(raised=False):
     spec = building(raised=raised)
     deck = spec["DECKS"]
+    check_passages(deck)
     vertices, polygons, materials = [], [], []
     for panel in deck["panels"]:
         start = len(vertices)
