@@ -577,3 +577,28 @@ No full app or device performance signoff. The board dimensions and
 deck assumptions above remain unchanged. Both December video URLs
 still failed to provide frames. The 19 focused checks passed. Broader
 local bowl checks require other buildings absent from this partial checkout.
+
+## December 29 — 2026–27 retired jerseys
+
+The December 20 basket views above support the narrow gold field and
+maroon tail. Reuse the pipeline's existing swallow cloth (5.5 × 13.75 ft
+in game). The notch, size, typography and positions are approximations.
+No real dimensions or exact hanging order were recovered. Only style
+existing league retirements in the 2027 season at the default Minnesota
+school building. Keep custom sets, neutral sites and other eras intact.
+
+For a renderer test only, the [school list](https://gophersports.com/sports/2020/3/17/retired-jerseys-numbers)
+supplied Breuer 45, Brewer 52, Burton 34, Garmaker 53, Hudson 14,
+McHale 44 and Mencel 30. Minnesota distinguishes jersey and number
+retirements. These seven examples do not change league records.
+The far run is title-only, so check the near run from across the floor.
+The original wide camera is behind that run and culls its backs.
+
+The deck fit and three courtside pack checks ran again. 21 focused tests
+passed including schema, override and championship retention checks.
+Two ten-frame GPU runs returned true without GL errors. The reverse
+wide view from (18, -12, 6) toward (47, 25, 31), width 156, shows the
+gold run partly occluded by the center board. Still an isolated game
+with fallback faces and fonts, MIN floor text and preview deck.
+No fresh Blender bake needed for the existing cloth. Video frames and
+measured section layout remain outstanding.

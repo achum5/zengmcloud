@@ -895,3 +895,39 @@ export const styledBanners = (
 	}
 	return out;
 };
+
+// The Barn, 2026–27 (see barn.md). Use the league's retirements only.
+// The cloth and type layout approximate the photographs.
+export const barnBannerLooks = (
+	arena: ArenaLooks | undefined,
+	key: string | undefined,
+	sid: number | undefined,
+	season: number | undefined,
+): ArenaLooks | undefined => {
+	if (
+		key !== "barn" ||
+		sid === undefined ||
+		season !== 2027 ||
+		!arena?.retired?.length ||
+		arena.site ||
+		arena.own ||
+		arena.bannerStyle
+	) {
+		return arena;
+	}
+	const color = "#7a0019";
+	return {
+		...arena,
+		bannerStyle: {
+			retired: {
+				shape: "swallow",
+				field: "#ffcc33",
+				rows: [
+					{ t: "box", x: 0, y: 210, w: 100, h: 40, color },
+					{ t: "text", text: "{number}", y: 75, size: 76, w: 90, color },
+					{ t: "text", text: "{last}", y: 153, size: 18, w: 90, upper: true, color },
+				],
+			},
+		},
+	};
+};

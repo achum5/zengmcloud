@@ -31,6 +31,7 @@ import {
 	bannersWantTrophy,
 	LEAGUE_TROPHY,
 	loadBannerFonts,
+	barnBannerLooks,
 	styledBanners,
 } from "./bannerStyle.ts";
 import {
@@ -983,6 +984,7 @@ export const makeCourtLooks = ({
 		// - see bowlData.ts ARENA_BOWLS - or a school's, by its seats that
 		// night.)
 		bowlKey = gameBowlKey(home, season, of.arena);
+		const rafterLooks = barnBannerLooks(of.arena, bowlKey, schoolSid, season);
 		// (Which bench is the home team's there: as the game is staged - see
 		// neutralSite.ts homeLeftOf. A scene's own stands as it was laid out.)
 		const left = !sc && !practiceGym && homeBenchLeft(bowlKey);
@@ -1152,7 +1154,7 @@ export const makeCourtLooks = ({
 				region: home?.region,
 				colors: home?.colors,
 			};
-			const building = of.arena;
+			const building = rafterLooks;
 			return paintBanners(
 				bannersHung(
 					team,
@@ -1793,7 +1795,7 @@ export const makeCourtLooks = ({
 			if (unhungNow) {
 				return;
 			}
-			const building = of.arena;
+			const building = barnBannerLooks(of.arena, bowlKey, schoolSideSid(home), of.season);
 			const urls = [
 				...new Set(
 					[
