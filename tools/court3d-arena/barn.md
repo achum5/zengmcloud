@@ -666,3 +666,24 @@ The regression failed on the original rise value 3649. After the fix
 without GL errors including the three normal checks and a view from
 (6,14,18) toward (-57,-38,42), width 59. Existing geometry reused.
 The December highlight pages still supplied no usable video frames.
+
+## December 29 — substitution handoff
+
+The [2026–27 seating chart](https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/gophersports.com/images/2026/3/2/MBB-SeasonTicketPriceMap-2026.jpg)
+puts visitors to the right of the table viewed from across the floor.
+The December 16 and 20 highlight URLs still yielded no frames.
+
+Run barnTransitions.test.ts with the default deck. The stepped barn1
+five-possession simulation sends 17 on for 15. At 43287.88 ms the outgoing
+player transfers from evalPlayer to benchStates at y=-6.4 ft and z=0.
+Sampled every 20 ms, the root descends once past the modeled lip and
+settles at y=-9.04, z=-2 by 900 ms. The test checks a single visible
+representation and continuity across the handoff. These are simulation
+coordinates, not field measurements or a shoe contact test.
+
+25 focused tests passed. In the isolated GPU renderer at 44187.88 ms
+there were ten active players and 34 crew. Checked broadcast, baseline,
+wide and the visiting bench from (49,12,9) toward (76,-8,2), width 36.
+All 11 renders returned true without GL errors. Foreground players
+partly occlude the close view. This exercises one substitution, not
+every bench path or the full app. No changes to the bake.
