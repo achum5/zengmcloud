@@ -10,9 +10,9 @@ import { CAUGHT, THROWN } from "./handsFilm.ts";
 // is his own.
 
 // (Or he takes in a ball nobody threw him, off the rim or loose in the air: up for it,
-// both his hands where it is then.)
+// both his hands where it is then. Or he goes to the rim with it.)
 export type Play = {
-	kind: "catch" | "throw" | "board";
+	kind: "catch" | "throw" | "board" | "finish";
 	t: number;
 	// What the game's own man does there, if anything, and whom the ball goes to or
 	// comes from, and when it is there.
@@ -28,11 +28,28 @@ export type Plays = ReadonlyMap<number, readonly Play[]>;
 // (Thrown in front of him, whichever way. Behind his back or wrapped round a man: a
 // move of the game's own.)
 const HIS_OWN = /^pass(Behind|(Bounce)?Wrap)$/;
+const isHeld = (s: BallSeg | undefined, pid: number): boolean =>
+	s?.kind === "hold" && s.pid === pid && s.style === "hold" && !s.dead;
 const actAt = (tr: Track | undefined, t: number, is: RegExp) =>
 	tr?.acts.find((a) => a.t0 <= t && a.t1 >= t && is.test(baseOf(a.anim)));
-const made = new WeakMap<CourtTimeline, Plays>();
-export const playsOf = (tl: CourtTimeline): Plays => {
-	const had = made.get(tl);
+// UP TO THE RIM WITH IT: laid in, or thrown down - off the floor on his way there with
+// the ball in his hands, nobody through him, not one off a lob (there is nothing in
+// his hands as he goes up for that).
+const LAID = /^(layup|fingerRoll|powerLayup|scoop|reverseLayup|floater)$/;
+export const finishes = (a: Act): boolean =>
+	!a.flash &&
+	!a.quiet &&
+	!a.knock &&
+	((a.jump !== undefined && a.lobbed === undefined && LAID.test(a.anim)) ||
+		(a.rim !== undefined && a.zKeys !== undefined && !a.thrownUp));
+// (Those to the rim only as he is taught to go to it.)
+const made = [
+	new WeakMap<CourtTimeline, Plays>(),
+	new WeakMap<CourtTimeline, Plays>(),
+] as const;
+export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
+	const kept = made[rim ? 1 : 0];
+	const had = kept.get(tl);
 	if (had) {
 		return had;
 	}
@@ -58,7 +75,28 @@ export const playsOf = (tl: CourtTimeline): Plays => {
 		}
 	};
 	for (const [k, s] of tl.ball.entries()) {
-		if (s.kind !== "fly" || s.dead || s.by !== undefined || !("pid" in s.to)) {
+		if (s.kind !== "fly" || s.dead) {
+			continue;
+		}
+		const was = tl.ball[k - 1];
+		if (rim && "pid" in s.from && isHeld(was, s.from.pid)) {
+			const { pid } = s.from;
+			const act = tl.tracks
+				.get(pid)
+				?.acts.find((a) => a.t0 <= s.t0 && a.t1 >= s.t0 && finishes(a));
+			if (act) {
+				add(pid, {
+					kind: "finish",
+					t: s.t0,
+					act,
+					other: pid,
+					there: s.t1,
+					...dribbles(pid, k - 1, -1),
+				});
+				continue;
+			}
+		}
+		if (s.by !== undefined || !("pid" in s.to)) {
 			continue;
 		}
 		if (!("pid" in s.from)) {
@@ -85,20 +123,12 @@ export const playsOf = (tl: CourtTimeline): Plays => {
 		}
 		const from = s.from.pid;
 		const to = s.to.pid;
-		const was = tl.ball[k - 1];
 		const next = tl.ball[k + 1];
 		const act = actAt(tl.tracks.get(from), s.t0, /^pass/);
 		if (!act) {
 			continue;
 		}
-		if (
-			was?.kind === "hold" &&
-			was.pid === from &&
-			was.style === "hold" &&
-			!was.dead &&
-			!act.jump &&
-			!HIS_OWN.test(act.anim)
-		) {
+		if (isHeld(was, from) && !act.jump && !HIS_OWN.test(act.anim)) {
 			add(from, {
 				kind: "throw",
 				t: s.t0,
@@ -127,7 +157,7 @@ export const playsOf = (tl: CourtTimeline): Plays => {
 			});
 		}
 	}
-	made.set(tl, out);
+	kept.set(tl, out);
 	return out;
 };
 const timesOf = (plays: readonly Play[] | undefined, kind: Play["kind"]) =>
@@ -135,7 +165,7 @@ const timesOf = (plays: readonly Play[] | undefined, kind: Play["kind"]) =>
 export const catchesOf = (plays: readonly Play[] | undefined) =>
 	new Set([...timesOf(plays, "catch"), ...timesOf(plays, "board")]);
 export const throwsOf = (plays: readonly Play[] | undefined) =>
-	timesOf(plays, "throw");
+	new Set([...timesOf(plays, "throw"), ...timesOf(plays, "finish")]);
 
 // Where he has it then: from where he is on the floor (`x`, `y`), so far off that in
 // feet of a typical man's body, film's way of the floor (see men.ts), and how high.
