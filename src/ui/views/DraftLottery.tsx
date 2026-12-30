@@ -363,6 +363,7 @@ const RowNonLottery = ({
 	const season = dp.season as number;
 
 	const t = teams[dp.tid];
+	const originalT = teams[dp.originalTid];
 
 	return (
 		<tr
@@ -389,7 +390,7 @@ const RowNonLottery = ({
 				<DraftAbbrev
 					t={t?.seasonAttrs}
 					tid={dp.tid}
-					originalT={teams[dp.originalTid]?.seasonAttrs}
+					originalT={originalT?.seasonAttrs}
 					originalTid={dp.originalTid}
 					season={season}
 					showLogos
@@ -411,9 +412,9 @@ const RowNonLottery = ({
 				)}
 			</td>
 			<td className={alignClasses.right}>
-				{usePts ? `${t?.seasonAttrs.pts ?? 0} pts (` : null}
+				{usePts ? `${originalT?.seasonAttrs.pts ?? 0} pts (` : null}
 				{helpers.formatRecord(
-					t?.seasonAttrs ?? {
+					originalT?.seasonAttrs ?? {
 						won: 0,
 						lost: 0,
 					},

@@ -149,6 +149,18 @@ export const inHandOf = (
 		1 - ((1 - at) * pushFor(up, rise, rise * STROKE)) / up,
 	];
 };
+// OFF A HAND OF HIS OWN (see mover/bounces.ts) it is gone and met when a real man's is:
+// sooner off it than our own men's, who go down after it at three times the pace of
+// his, and met later, slowed by then to about what his hand comes up at. So much of the
+// way down to the floor and back up it is in the air. (250 bounces of real men, with
+// markers on and off film: the last of their hand going down with it is so long before
+// the floor.)
+const DOWN_FREE = 0.52;
+const UP_FREE = 0.55;
+export const byHandOf = ([off, on]: InHand, at: number): InHand => [
+	Math.min(off, at * (1 - DOWN_FREE)),
+	Math.max(on, at + (1 - at) * UP_FREE),
+];
 // (Nothing said of how long: a bounce at the usual pace.)
 export const IN_HAND: InHand = inHandOf(0.21, 0.29);
 

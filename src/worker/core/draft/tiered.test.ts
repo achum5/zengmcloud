@@ -1,5 +1,10 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { getDryYears, getTieredChances, initializeTiered } from "./tiered.ts";
+import {
+	getDryYears,
+	getTieredChances,
+	initializeTiered,
+	projectTieredFinalFour,
+} from "./tiered.ts";
 import { getDraftLotteryProbs } from "./draftLottery.ts";
 import { getSlotPickProbs } from "./getSlotPickProbs.ts";
 import { loadTeamSeasons } from "./testHelpers.ts";
@@ -8,7 +13,11 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { draft } from "../index.ts";
 import { PHASE } from "../../../common/constants.ts";
-import type { DraftLotteryResult, Phase } from "../../../common/types.ts";
+import type {
+	DraftLotteryResult,
+	Phase,
+	PlayoffSeriesTeam,
+} from "../../../common/types.ts";
 
 // Dominic's sheet (nba_lottery_odds_26_teams.xlsx): odds of the team in each
 // lottery slot (worst record first) landing each pick, 7 drawn, 26 teams
@@ -217,6 +226,109 @@ test("odds match Dominic's sheet", () => {
 	}
 });
 
+test("exact odds when nearly every team has its own bonus", () => {
+	const result = NBA_CHANCES.map((chances, i) => ({
+		tid: i,
+		originalTid: i,
+		chances: chances * (1 + 0.125 * i),
+		pick: undefined,
+		dpid: i,
+	}));
+	const { tooSlow, probs } = getDraftLotteryProbs(
+		{ season: 2026, draftType: "tiered", result },
+		"tiered",
+		7,
+	);
+	assert.isFalse(tooSlow);
+	const total = Math.sumPrecise(result.map((row) => row.chances));
+	for (const [i, row] of result.entries()) {
+		assert.closeTo(probs![i]![0]!, row.chances / total, 1e-12);
+		assert.closeTo(Math.sumPrecise(probs![i]!.map((x) => x ?? 0)), 1, 1e-12);
+	}
+});
+
+describe("projected conference finals", () => {
+	// Two conferences of 8: tids 0-7 in one, 8-15 in the other, best seed first
+	const t = (tid: number, won = 0): PlayoffSeriesTeam => ({
+		tid,
+		cid: tid < 8 ? 0 : 1,
+		seed: (tid % 8) + 1,
+		won,
+	});
+	const bracket = [
+		[0, 7],
+		[3, 4],
+		[1, 6],
+		[2, 5],
+		[8, 15],
+		[11, 12],
+		[9, 14],
+		[10, 13],
+	] as const;
+
+	// The first conference has all the best records
+	const tidsByRecord = Array.from({ length: 16 }, (_, i) => i);
+	const project = (
+		series: Parameters<typeof projectTieredFinalFour>[0]["series"],
+		reseed = false,
+	) =>
+		projectTieredFinalFour({ byConf: 2, reseed, series, tidsByRecord }).then(
+			(tids) => tids.toSorted((a, b) => a - b),
+		);
+
+	for (const reseed of [false, true]) {
+		test(`the best two of each conference before a game is played, reseed ${reseed}`, async () => {
+			assert.deepStrictEqual(
+				await project(
+					[bracket.map(([a, b]) => ({ home: t(a), away: t(b) })), [], [], []],
+					reseed,
+				),
+				[0, 1, 8, 9],
+			);
+		});
+	}
+
+	test("follows the series: the team ahead goes through", async () => {
+		const first = bracket.map(([a, b]) => ({ home: t(a, 2), away: t(b, 2) }));
+		// The 1 seed is behind and the 9 (2 seed) is out
+		first[0] = { home: t(0, 1), away: t(7, 3) };
+		first[6] = { home: t(9, 3), away: t(14, 4) };
+		assert.deepStrictEqual(await project([first, [], [], []]), [1, 3, 8, 10]);
+	});
+
+	test("second round, then the conference finals themselves", async () => {
+		const first = bracket.map(([a, b]) => ({ home: t(a, 4), away: t(b, 0) }));
+		const second = [
+			{ home: t(0, 3), away: t(3, 4) },
+			{ home: t(1), away: t(2) },
+			{ home: t(8), away: t(11) },
+			{ home: t(9, 1), away: t(10, 2) },
+		];
+		assert.deepStrictEqual(
+			await project([first, second, [], []]),
+			[1, 3, 8, 10],
+		);
+
+		const conferenceFinals = [
+			{ home: t(2), away: t(3) },
+			{ home: t(10), away: t(11) },
+		];
+		assert.deepStrictEqual(
+			await project([first, second, conferenceFinals, []]),
+			[2, 3, 10, 11],
+		);
+		assert.deepStrictEqual(
+			await project([
+				first,
+				second,
+				conferenceFinals,
+				[{ home: t(2), away: t(11) }],
+			]),
+			[2, 3, 10, 11],
+		);
+	});
+});
+
 describe("draft order", () => {
 	beforeAll(async () => {
 		resetG();
@@ -240,6 +352,48 @@ describe("draft order", () => {
 		}
 		for (let slot = 26; slot < 30; slot++) {
 			assert.strictEqual(probs[slot]![slot], 1);
+		}
+	});
+
+	test("during the season, the best two of each conference are out of it", async () => {
+		const season = g.get("season");
+		g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+		const teamSeasons = (await idb.cache.teamSeasons.getAll()).filter(
+			(ts) => ts.season === season,
+		);
+		const roundsWon = new Map(
+			teamSeasons.map((ts) => [ts.tid, ts.playoffRoundsWon]),
+		);
+		for (const ts of teamSeasons) {
+			ts.playoffRoundsWon = -1;
+			await idb.cache.teamSeasons.put(ts);
+		}
+
+		const { draftLotteryResult } = await draft.genOrder(
+			true,
+			undefined,
+			"tiered",
+		);
+		const lotteryTids = draftLotteryResult!.result.map(
+			(row) => row.originalTid,
+		);
+		assert.strictEqual(lotteryTids.length, 26);
+		for (const cid of [0, 1]) {
+			const winps = teamSeasons
+				.filter((ts) => ts.cid === cid)
+				.map((ts) => ({
+					out: !lotteryTids.includes(ts.tid),
+					winp: ts.won / (ts.won + ts.lost),
+				}));
+			const out = winps.filter((row) => row.out);
+			assert.strictEqual(out.length, 2);
+			const lowestOut = Math.min(...out.map((row) => row.winp));
+			assert(winps.every((row) => row.out || row.winp <= lowestOut));
+		}
+
+		for (const ts of teamSeasons) {
+			ts.playoffRoundsWon = roundsWon.get(ts.tid)!;
+			await idb.cache.teamSeasons.put(ts);
 		}
 	});
 

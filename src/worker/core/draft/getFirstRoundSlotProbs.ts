@@ -189,6 +189,7 @@ export const getFirstRoundSlotProbs = async ({
 				})
 			: undefined;
 
+		let bracket;
 		let playIns;
 		let tidPlayoffs: number[] = [];
 		if (validPlayoffSettings) {
@@ -198,6 +199,7 @@ export const getFirstRoundSlotProbs = async ({
 				season,
 				skipTiebreakers: true,
 			});
+			bracket = draftType === "tiered" ? playoffSeries : undefined;
 			playIns = playoffSeries.playIns;
 			tidPlayoffs = playoffSeries.tidPlayoffs;
 		}
@@ -221,6 +223,7 @@ export const getFirstRoundSlotProbs = async ({
 			tidPlayoffs,
 			nba2027PlayIn:
 				draftType === "nba2027" ? getNba2027PlayIn(playIns) : undefined,
+			bracket,
 			orderTeamsSettings: {
 				divisionRanks,
 				season,

@@ -1,0 +1,61 @@
+import { hash01 } from "../stepper.ts";
+import { TOPS } from "./dribbleFilm.ts";
+
+// WHERE HIS HAND HAS IT AT THE TOP OF A BOUNCE of his dribble, when he moves by himself:
+// where real men's do (see dribbleFilm.ts), of all of them one going much as he does -
+// as quick, that way off the way he faces, as long a bounce, as high, and over into the
+// other hand or not. What his arms do between is his own: down with it, after it as it
+// goes, back up to it as it comes.
+
+export type Bounced = {
+	// In his left at the top of it, and into the other hand next.
+	left: boolean;
+	over: boolean;
+	// Top to top (s), and how high the ball is there (feet, a typical man's).
+	gap: number;
+	high: number;
+};
+const ROW = 7;
+// (How much one is like another: feet a second ahead and to the side, tenths of a foot
+// up, twentieths of a second. And no two bounces of his are the same man's.)
+const LIKE = { ahead: 4, side: 3, high: 2.5, gap: 2.5 } as const;
+const OTHER = 2;
+const ANY = 1.5;
+// (His wrist over the middle of the ball, his palm on it.)
+export const WRIST_OVER = 0.42;
+// Out from him, film's way of the floor and the size of a typical man (see men.ts): he
+// faces `face`, going (vx, vy) feet a second.
+export const topAt = (
+	{ left, over, gap, high }: Bounced,
+	face: number,
+	vx: number,
+	vy: number,
+	seed: number,
+): { dx: number; dy: number } => {
+	const cos = Math.cos(face);
+	const sin = Math.sin(face);
+	const to = left ? 1 : -1;
+	const ahead = vx * cos + vy * sin;
+	const side = (vy * cos - vx * sin) * to;
+	const up = (high + WRIST_OVER) * 10;
+	const long = gap * 20;
+	const across = over ? 1 : 0;
+	let best = Infinity;
+	let row = 0;
+	for (let i = 0; i < TOPS.length; i += ROW) {
+		const off =
+			((ahead - TOPS[i + 3]!) / LIKE.ahead) ** 2 +
+			((side - TOPS[i + 4]!) / LIKE.side) ** 2 +
+			((up - TOPS[i + 2]!) / LIKE.high) ** 2 +
+			((long - TOPS[i + 5]!) / LIKE.gap) ** 2 +
+			(TOPS[i + 6] === across ? 0 : OTHER) +
+			ANY * hash01(seed, i);
+		if (off < best) {
+			best = off;
+			row = i;
+		}
+	}
+	const f = TOPS[row]! / 10;
+	const s = (TOPS[row + 1]! / 10) * to;
+	return { dx: f * cos - s * sin, dy: f * sin + s * cos };
+};
