@@ -15,7 +15,7 @@ import {
 import type { Staged } from "../parts.ts";
 import { bodyOf, skeleton } from "../poses.ts";
 import { compile } from "../testGame.ts";
-import { feetHeld, N3, pivotHeld } from "./body.ts";
+import { feetHeld, N3, pivotHeld, quickSteps } from "./body.ts";
 import { setNet } from "./men.ts";
 import {
 	framesIn,
@@ -501,6 +501,70 @@ describe("a man moving by himself", () => {
 			}
 		}
 		assert.isAbove(steps, 0);
+	});
+
+	describe("steps as quick as real men's", () => {
+		// (Stood at frame 10, his left foot is down again `far` ahead at frame `lands`.)
+		const n = 40;
+		const stepped = (far: number, lands: number, pace: number, up = false) => {
+			const X = new Float64Array(n * N3);
+			const down = new Uint8Array(n * 2).fill(1);
+			for (let i = 0; i < n; i++) {
+				X.set(at(0, 0), i * N3);
+				const u = Math.max(0, Math.min(1, (i - 10) / (lands - 10)));
+				down[i * 2 + 1] = u > 0 && u < 1 ? 0 : 1;
+				for (const p of [10, 12, 14]) {
+					X[i * N3 + p * 3] = X[i * N3 + p * 3]! + far * u;
+				}
+			}
+			const own = X.slice();
+			quickSteps(
+				X,
+				down,
+				n,
+				8,
+				n,
+				15,
+				() => pace,
+				() => up,
+			);
+			let off = 0;
+			for (let i = 0; i < n; i++) {
+				off += down[i * 2 + 1]! ? 0 : 1;
+			}
+			return { X, own, down, off };
+		};
+		const x = (Y: Float64Array, i: number) => Y[i * N3 + 36]!;
+
+		test("a foot too long on its way stands longer, and goes as far", () => {
+			const { X, own, off } = stepped(1.2, 17, 2);
+			assert.isBelow(off, 5);
+			assert.isAbove(off, 1);
+			assert.strictEqual(x(X, 10), x(own, 10));
+			for (let i = 17; i < n; i++) {
+				assert.strictEqual(x(X, i), x(own, i), `${i}`);
+			}
+			// (Never back on itself.)
+			for (let i = 11; i < 18; i++) {
+				assert.isAtLeast(x(X, i), x(X, i - 1) - 1e-9, `${i}`);
+			}
+		});
+
+		test("one quick enough, a runner's and one up in a leap are his own", () => {
+			for (const { X, own } of [
+				stepped(1.2, 14, 2),
+				stepped(1.2, 17, 14),
+				stepped(1.2, 17, 2, true),
+			]) {
+				assert.deepEqual(X, own);
+			}
+		});
+
+		test("a foot with nowhere to go stays where it is", () => {
+			const { X, own, off } = stepped(0.15, 13, 1);
+			assert.strictEqual(off, 0);
+			assert.strictEqual(x(X, 20), x(own, 10));
+		});
 	});
 
 	test("stood with the ball in both hands he turns on the one foot, and on that one still in the next window", () => {

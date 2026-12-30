@@ -32,6 +32,9 @@ const BONES = [
 	[17, 16, 0.5086],
 	[20, 17, 0.481],
 ] as const;
+// (So much of a frame past the last it is down in a foot is still, and that long before
+// the first: see men.ts selfAt.)
+export const STAYS = 0.35;
 const THIGH = 1.5709;
 const SHIN = 1.4794;
 
@@ -148,6 +151,188 @@ export const pivotHeld = (
 		t = end;
 	}
 	return last > past && on(last - 1) ? foot : -1;
+};
+
+// HIS STEPS ARE AS QUICK AS REAL MEN'S. NBA men off film take .13 s over a step of half
+// a foot, .2 over one of a foot and a quarter, .3 over two and a third, .43 over four -
+// quicker the faster they go - and stand on it the rest of the time. A network sure of
+// where his feet go and not of just when has them on their way half as long again: he
+// glides. So a foot longer on its way than that leaves the floor later, or is down
+// sooner - whichever his leg reaches better - and goes the same way, as high, in between.
+const STEP = 0.17;
+const STEP_FAR = 0.67;
+const STEP_PACE = 0.035;
+const STEP_LEAST = 0.68;
+const stepTime = (far: number, pace: number): number =>
+	STEP *
+	Math.exp(STEP_FAR * Math.log(Math.max(0.05, far))) *
+	Math.max(STEP_LEAST, 1 - STEP_PACE * Math.max(0, pace - 2));
+// (Some are quicker than others: so much of what one is longer than that stays - and all
+// of it at a run, from the one pace to the other, ft/s: his stride says when, there.)
+const STEP_OWN = 0.3;
+const STEP_RUNS = [7, 11] as const;
+// (A foot put down again within this of where it stood, feet, and turned no more than
+// that, had no step to take: it stays, till it has.)
+const NO_STEP = 0.3;
+const NO_TURN = 0.94;
+// (How far past what his leg reaches it may stand on, feet.)
+const STRETCH = 0.03;
+export const quickSteps = (
+	X: Float64Array,
+	down: Uint8Array,
+	n: number,
+	past: number,
+	last: number,
+	hz: number,
+	// (Feet his body's hips go a second, at a frame.)
+	pace: (t: number) => number,
+	// (Up in a leap of his then: down again when the floor is there.)
+	up: (t: number) => boolean,
+): void => {
+	const reach = (THIGH + SHIN) * 0.985;
+	for (const [s, [hip, , ank, toe, heel]] of SIDES.entries()) {
+		const pts = [ank, toe, heel];
+		const at = (t: number, i: number) =>
+			X[t * N3 + pts[(i / 3) | 0]! * 3 + (i % 3)]!;
+		const mid = (t: number, c: number) =>
+			(at(t, c) + at(t, 3 + c) + at(t, 6 + c)) / 3;
+		// (So far past his reach, stood at `from` as he is at `t`.)
+		const past3 = (t: number, from: number) => {
+			const h = t * N3 + hip * 3;
+			const x = X[h]! - at(from, 0);
+			const y = X[h + 1]! - at(from, 1);
+			const z = X[h + 2]! - at(from, 2);
+			return Math.sqrt(x * x + y * y + z * z) - reach;
+		};
+		let b = -1;
+		for (let t = 0; t < n; t++) {
+			if (!down[t * 2 + s]) {
+				continue;
+			}
+			if (b < 0 || t - b < 2 || t <= past) {
+				b = t;
+				continue;
+			}
+			// On its way from `b` to `c`.
+			const c = t;
+			const dx = mid(c, 0) - mid(b, 0);
+			const dy = mid(c, 1) - mid(b, 1);
+			const far = Math.sqrt(dx * dx + dy * dy);
+			const tx = at(b, 3) - at(b, 6);
+			const ty = at(b, 4) - at(b, 7);
+			const ux = at(c, 3) - at(c, 6);
+			const uy = at(c, 4) - at(c, 7);
+			const turned =
+				(tx * ux + ty * uy) /
+				Math.max(1e-6, Math.sqrt((tx * tx + ty * ty) * (ux * ux + uy * uy)));
+			let end = c;
+			while (end + 1 < n && down[(end + 1) * 2 + s]) {
+				end++;
+			}
+			if (
+				far < NO_STEP &&
+				turned > NO_TURN &&
+				b >= past - 1 &&
+				end < last &&
+				past3(end, b) < STRETCH
+			) {
+				// (On from there he goes to the next one, or to the end of the window.)
+				let next = end + 1;
+				while (next < last && !down[next * 2 + s]) {
+					next++;
+				}
+				const by = new Float64Array(9);
+				for (let i = 0; i < 9; i++) {
+					by[i] = at(b, i) - at(end, i);
+				}
+				for (let k = b + 1; k < next; k++) {
+					const u = k <= end ? 0 : (k - end) / (next - end);
+					const w = 1 - u * u * (3 - 2 * u);
+					for (let i = 0; i < 9; i++) {
+						const q = k * N3 + pts[(i / 3) | 0]! * 3 + (i % 3);
+						X[q] = k <= end ? at(b, i) : X[q]! + by[i]! * w;
+					}
+					if (k <= end) {
+						down[k * 2 + s] = 1;
+					}
+				}
+				b = end;
+				t = end;
+				continue;
+			}
+			const m = (b + c) >> 1;
+			if (up(m) || up(b + 1) || up(c - 1)) {
+				b = c;
+				continue;
+			}
+			const v = pace(m);
+			const [walks, runs] = STEP_RUNS;
+			const much =
+				(1 - STEP_OWN) * Math.max(0, Math.min(1, (runs - v) / (runs - walks)));
+			const is = c - b - 2 * STAYS;
+			let less = Math.round((is - stepTime(far, v) * hz) * much);
+			// (Two frames of it off the floor, at the least.)
+			less = Math.min(less, c - b - 3);
+			if (less > 0) {
+				let best = Infinity;
+				let off = 0;
+				let on = 0;
+				for (; less > 0 && best === Infinity; less--) {
+					for (let e = 0; e <= less; e++) {
+						const l = less - e;
+						// (What he has done already he has done.)
+						if ((e > 0 && b < past - 1) || c - l < past || c > last) {
+							continue;
+						}
+						let cost = 0.02 * Math.abs(e - l);
+						let far = -Infinity;
+						for (let k = 1; k <= e; k++) {
+							const o = past3(b + k, b);
+							far = Math.max(far, o);
+							cost += Math.max(0, o + 0.3) ** 2;
+						}
+						for (let k = 1; k <= l; k++) {
+							const o = past3(c - k, c);
+							far = Math.max(far, o);
+							cost += Math.max(0, o + 0.3) ** 2;
+						}
+						if (far < STRETCH && cost < best) {
+							best = cost;
+							off = e;
+							on = l;
+						}
+					}
+				}
+				if (best < Infinity) {
+					const from = Math.max(b, past - 1);
+					const b1 = Math.max(b + off, past - 1);
+					const c1 = c - on;
+					const was = new Float64Array((c - from + 1) * 9);
+					for (let k = from; k <= c; k++) {
+						for (let i = 0; i < 9; i++) {
+							was[(k - from) * 9 + i] = at(k, i);
+						}
+					}
+					for (let k = Math.max(past, b + 1); k < c; k++) {
+						const f =
+							k <= b1
+								? 0
+								: k >= c1
+									? c - from
+									: ((k - b1) / (c1 - b1)) * (c - from);
+						const j = Math.min(c - from - 1, Math.floor(f));
+						for (let i = 0; i < 9; i++) {
+							const v = was[j * 9 + i]!;
+							X[k * N3 + pts[(i / 3) | 0]! * 3 + (i % 3)] =
+								v + (was[(j + 1) * 9 + i]! - v) * (f - j);
+						}
+						down[k * 2 + s] = (k <= b1 && b >= past - 1) || k >= c1 ? 1 : 0;
+					}
+				}
+			}
+			b = c;
+		}
+	}
 };
 
 // HIS FEET STAY WHERE THEY COME DOWN. The network says when each is down, and

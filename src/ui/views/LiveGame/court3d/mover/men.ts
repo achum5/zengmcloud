@@ -2,7 +2,7 @@ import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
 import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../stepper.ts";
-import { facingOf, LEG, N3, toLength } from "./body.ts";
+import { facingOf, LEG, N3, STAYS, toLength } from "./body.ts";
 import { type Bounced, topAt, WRIST_OVER } from "./bounces.ts";
 import {
 	type Contact,
@@ -1666,7 +1666,6 @@ const JOINTS = [
 ] as const;
 const SPINE = [0.2, 0.75] as const;
 const NOW = new Float64Array(N3);
-const STAYS = 0.35;
 // (His right leg's knee, ankle, toes and heel, and his left's.)
 const LEGS = [
 	[9, 11, 13, 15],
