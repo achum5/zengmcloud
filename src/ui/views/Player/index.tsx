@@ -479,7 +479,11 @@ const Player2 = ({
 			) : null}
 
 			{player.draft.year >= currentSeason ? (
-				<ProspectReportSection pid={player.pid} mark={player} />
+				<ProspectReportSection
+					noInjuries={shownInjuries.length > 0}
+					pid={player.pid}
+					mark={player}
+				/>
 			) : null}
 
 			{statTables.map(({ key, name, onlyShowIf, stats, superCols }, i) => (

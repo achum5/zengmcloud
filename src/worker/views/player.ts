@@ -24,14 +24,11 @@ import { draft, player, season as seasonCore } from "../core/index.ts";
 import { seasonDays } from "../core/player/dailyProgsLeague.ts";
 import { idb } from "../db/index.ts";
 import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
-import coarsenInjuryDrops, {
-	type ShownInjuryDrop,
-} from "../core/player/coarsenInjuryDrops.ts";
+import { shownInjuries } from "../core/player/shownInjuries.ts";
 import { feedAbout } from "../util/socialFeed.ts";
 import {
 	coarsenRating,
 	coarseRowFacts,
-	exemptFromCoarseRatings,
 	proRatingsFrom,
 	revealedThrough,
 	seasonShownCoarse,
@@ -128,32 +125,6 @@ export const getPlayerProfileStats = () => {
 
 export type PlayerAwardBuiltInWithPrefix = PlayerAwardBuiltIn & {
 	groupPrefix?: string;
-};
-
-// An injury as the player page shows it. Where the ratings are coarse, the
-// ovr/pot drop is how far the tens digit fell rather than the exact loss.
-type ShownInjury = Omit<Player["injuries"][number], "ovrDrop" | "potDrop"> & {
-	ovrDrop?: ShownInjuryDrop;
-	potDrop?: ShownInjuryDrop;
-};
-
-const shownInjuries = (p: Player): ShownInjury[] => {
-	const rules = coarseRules();
-	const coarse =
-		g.get("hideRatingsOnesDigit") && !exemptFromCoarseRatings(p.tid, rules);
-	if (!coarse) {
-		return p.injuries;
-	}
-
-	// (Each season as his ratings table shows it.)
-	const facts = coarseRowFacts(p, rules);
-	return p.injuries.map((injury, i) => ({
-		...injury,
-		...coarsenInjuryDrops(p, i, {
-			fuzz: true,
-			isExactSeason: (season) => !seasonShownCoarse(true, facts, season, rules),
-		}),
-	}));
 };
 
 // A season's ratings day by day (player.format's "daily") placed on the

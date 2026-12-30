@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { DataTable } from "../../components/DataTable/index.tsx";
 import { getCols } from "../../../common/getCols.ts";
 import { injuryDropCell } from "../../util/injuryDropCell.ts";
@@ -25,6 +26,7 @@ const colsFor = (days: boolean) =>
 const Injuries = ({
 	injuries,
 	showRatings,
+	title,
 }: {
 	injuries: {
 		games: number;
@@ -38,6 +40,8 @@ const Injuries = ({
 		potDrop?: number | "-";
 	}[];
 	showRatings: boolean;
+	// Its own heading, where it isn't under one.
+	title?: ReactNode;
 }) => {
 	if (injuries === undefined || injuries.length === 0) {
 		return <p>None</p>;
@@ -74,11 +78,13 @@ const Injuries = ({
 
 	return (
 		<DataTable
-			className="datatable-negative-margin-top mb-3"
+			className={title ? undefined : "datatable-negative-margin-top mb-3"}
+			classNameWrapper={title ? "mb-3" : undefined}
 			cols={cols}
 			controls="menu"
 			defaultSort={[0, "asc"]}
 			name="Player:Injuries"
+			title={title}
 			rows={injuries.map((injury, i) => {
 				return {
 					key: i,
