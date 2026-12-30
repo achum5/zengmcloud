@@ -35,7 +35,7 @@ import { courtTexture } from "./courtTexture.ts";
 import { useCourtArt } from "../courtArt/useCourtArt.ts";
 import { useWideFloor } from "../useWideFloor.ts";
 import { glReady } from "./sprite.ts";
-import { homeLeftOf, neutralHost, siteOf } from "./neutralSite.ts";
+import { gameBowlKey, homeLeftOf, neutralHost, siteOf } from "./neutralSite.ts";
 import { crowdFaces } from "./crowdFaces.ts";
 import { houseFill } from "./houseNight.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
@@ -806,6 +806,10 @@ const CourtHere = ({
 	);
 	// (Whose floor it is.)
 	const floorHome = host ?? home;
+	const barnVenue =
+		!site && !practiceGym && !boxScore?.neutralSite &&
+		home?.abbrev === "MIN" &&
+		gameBowlKey(home, season, boxScore?.arena) === "barn";
 
 	// The roster is fixed for the game - read it once.
 	const roster = useMemo(
@@ -1304,6 +1308,8 @@ const CourtHere = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		gid,
+		barnVenue,
+		season,
 		floorHome?.court,
 		floorHome?.colors,
 		floorHome?.imgURL,
@@ -1836,6 +1842,7 @@ const CourtHere = ({
 					<LiveCourt
 						scene={undefined}
 						teams={[away, floorHome]}
+						barnVenue={barnVenue}
 						finals={!!boxScore?.finals}
 						season={season}
 						sceneMs={undefined}

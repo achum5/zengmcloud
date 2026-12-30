@@ -985,3 +985,18 @@ A league without retirements still gets the flag. There is no new bake.
 
 71 tests passed. Checked 12 WebGL draws including the end, broadcast,
 baseline and wide views. Portraits and seat inventory remain unresolved.
+
+### Built-in Minneapolis home floor, 2025–26
+
+MIN resolves to the Barn even when the region is Minneapolis. The old
+Minnesota region check suppressed the venue art for the default Loons.
+Use the selected home bowl for the 3D venue layer, retaining the school
+check for the block M. Keep the flat view's fallback and respect custom
+floors. Do not extend sponsor placement to 2026–27 without game evidence.
+
+[North Dakota State exhibition photo](https://www.si.com/college/minnesota/gophers-basketball/5-takeaways-from-minnesota-s-exhibition-win-over-north-dakota-state)
+shows the B1G lane, Cambria, Cub and near apron lettering. No dimensions
+changed. Reused the baked Barn assets. 72 tests passed across 14 files.
+Checked broadcast, baseline, wide and end views with the default MIN
+identity. Loons lettering, center logo, game advertising and league
+retirements are simulation content. The seat and portrait limits above remain.

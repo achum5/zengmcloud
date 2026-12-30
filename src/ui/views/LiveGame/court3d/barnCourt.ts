@@ -16,3 +16,11 @@ export const barnCourt = (
 	(season === 2026 || season === 2027) &&
 	home?.abbrev === "MIN" &&
 	home.region === "Minnesota";
+
+// The flat renderer has no building selection and retains its school fallback.
+export const barnFloorArt = (
+	venue: boolean | undefined,
+	school: boolean,
+	season: number | undefined,
+	custom: boolean,
+) => (venue ?? school) && season === 2026 && !custom;

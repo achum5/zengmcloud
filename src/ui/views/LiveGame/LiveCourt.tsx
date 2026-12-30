@@ -1,5 +1,5 @@
 import { BarnFloor } from "./court3d/BarnFloor.tsx";
-import { barnCourt, barnMark } from "./court3d/barnCourt.ts";
+import { barnCourt, barnFloorArt, barnMark } from "./court3d/barnCourt.ts";
 import {
 	useEffect,
 	useId,
@@ -997,12 +997,14 @@ const teamColor = (team: CourtTeam | undefined, i: number, fallback: string) =>
 	team?.colors?.[i] ?? fallback;
 
 const LiveCourt = ({
+	barnVenue,
 	scene,
 	teams,
 	finals,
 	season,
 	sceneMs,
 }: {
+	barnVenue?: boolean;
 	scene: CourtScene | undefined;
 	// Display order: [away (left rim), home (right rim)].
 	teams: [CourtTeam | undefined, CourtTeam | undefined];
@@ -1850,7 +1852,9 @@ const LiveCourt = ({
 	const floorTrophy = finals && !!trophyURL;
 	// (A floor picture has its own center court: outside the finals the team
 	// logo goes on it only if asked for.)
-	const barn = barnCourt(home, schoolSideSid(home), season);
+	const barn = barnVenue !== false && barnCourt(home, schoolSideSid(home), season);
+	// The built-in Minneapolis team keeps its own logo and team name.
+	const barnFloor = barnFloorArt(barnVenue, barn, season, !!home?.court);
 	// Both ticket plans show wordmarks about 30 px long (2026–27 scale)
 	// beside a 70 px baseline. Keep the editor's full range on custom art.
 	const barnLettering = barn && !home?.court;
@@ -2625,7 +2629,7 @@ const LiveCourt = ({
 				{/* Painted key (drawn under the lines) */}
 				{paintFor(false, "fill")}
 				{paintFor(true, "fill")}
-				{barnLettering && season === 2026 ? <BarnFloor apron={APRON} /> : null}
+				{barnFloor ? <BarnFloor apron={APRON} /> : null}
 				{centerCircle ? (
 					<circle cx={COURT_W / 2} cy={25} r={6} fill={centerCircle} />
 				) : null}
@@ -2880,6 +2884,7 @@ const LiveCourt = ({
 			centerTextColor,
 			benchText,
 			benchTextColor,
+			barnFloor,
 			barnLettering,
 			season,
 			home?.court,

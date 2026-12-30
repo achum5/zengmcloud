@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2487,
+		date: "2026-12-30",
+		text: "In 3D, defenders fight past screens more like real ones. They sink low and drive off their legs with the knees bent, where they used to slip by standing nearly upright. Men setting a screen, boxing out or being boxed out stand a little lower too. Only how it looks changed, not results.",
+	},
+	{
 		n: 2486,
 		date: "2026-12-30",
 		text: "In 3D, players use their bodies more like real ones on screens and box-outs. They get lower, lean further into each other, and hold a man off or fight past him with their arms out straighter, where everyone used to stand up against each other in nearly the same pose. The shooting arm on layups is a little straighter too. Only how it looks changed, not results.",
