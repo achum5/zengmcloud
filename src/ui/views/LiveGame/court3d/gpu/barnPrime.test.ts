@@ -1,16 +1,18 @@
-import { assert, test, vi } from "vitest";
+import { afterEach, assert, test, vi } from "vitest";
 import { type BoardGl, boardPaint } from "./scoreboard.ts";
 
-vi.mock("../canvases.ts", async importOriginal => ({
-	...(await importOriginal<typeof import("../canvases.ts")>()),
-	makeCanvas: () => ({}),
-	pen2d: () => ({
-		clearRect() {}, fillRect() {}, save() {}, translate() {}, scale() {}, restore() {},
-		getImageData: () => ({ data: new Uint8ClampedArray(4) }),
-	}),
-}));
+afterEach(() => { vi.unstubAllGlobals(); });
 
 test("The Barn primes blank panels within the frame budget before the first camera cut", () => {
+	vi.stubGlobal("OffscreenCanvas", class {
+		getContext() {
+			return {
+				clearRect() {}, fillRect() {}, save() {}, translate() {}, scale() {}, restore() {},
+				getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+			};
+		}
+	});
+
 	const gl = {
 		bindTexture() {}, generateMipmap() {}, texSubImage2D() {},
 	} as unknown as WebGL2RenderingContext;

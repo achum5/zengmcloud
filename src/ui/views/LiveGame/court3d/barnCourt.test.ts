@@ -11,10 +11,12 @@ test("Minnesota floor art requires the school and the documented season", () => 
 	expect(barnCourt(undefined, 3, 2027)).toBe(false);
 });
 
-test("Minnesota center art is a self-contained image for the floor texture", async () => {
-	const response = await fetch(barnMark);
-	expect(response.headers.get("content-type")).toContain("image/svg+xml");
-	const svg = await response.text();
+test("Minnesota center art is a self-contained image for the floor texture", () => {
+	const url = new URL(barnMark);
+	expect(url.protocol).toBe("data:");
+	const comma = url.pathname.indexOf(",");
+	expect(url.pathname.slice(0, comma)).toBe("image/svg+xml");
+	const svg = decodeURIComponent(url.pathname.slice(comma + 1));
 	expect(svg).toContain("<path");
 	expect(svg).not.toContain("href=");
 });

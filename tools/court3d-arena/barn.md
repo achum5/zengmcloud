@@ -838,3 +838,30 @@ The packed-seat regression previously selected child index 0 over adult
 index 2. It exercises both shirt groups across the lower student bank.
 The seat mesh, lighting, attendance draw and nonstudent assignments stay
 unchanged. No new Blender bake is needed for this runtime selection.
+
+## Full checkout checks, December 30, 2026
+
+The production basketball build at 4a1fcca opened the Exhibition Game
+screen in Chromium. Testing against the complete public directory resolved
+the 13 missing-asset failures. The basketball project also exposed three
+test environment issues hidden by the standalone runner. Its fetch shim
+reads local files, so parse the embedded floor SVG as a data URL. Stub
+OffscreenCanvas for the two drawing tests because the worker setup can
+load the canvas module before module mocks take effect.
+
+From the repository root after building, run
+`pnpm exec vitest run --project basketball --maxWorkers=2 barn bowlData arenaSpec courtsideLayout scorersTable jumboSlice`.
+All 50 checks passed across 11 files. No mesh or lighting changes.
+
+The separate 1600 by 900 simulation fixture uses LiveCourt and the game
+GPU scene, ten players, 2027 Minnesota vs Iowa and a supplied banner
+roster. It covers broadcast, baseline, wide and roof angles. This does
+not exercise league creation or launching a Minnesota game through the UI.
+The [school announcement](https://gophersports.com/news/2026/6/12/athletics-blue-cross-and-blue-shield-of-minnesota-and-the-university-of-minnesota-announce-collaboration-to-advance-health-statewide)
+confirms the name but does not establish painted sponsor placement.
+
+Two cold starts reported GL_INVALID_OPERATION on a draw during warm-up
+(texture and sampler mismatch). Both instrumented retries returned zero
+GL errors across 11 frames each, including one serving the versioned
+production workers with no missing requests. The failing draw remains
+unidentified. Do not treat the clean retries as a confirmed fix.

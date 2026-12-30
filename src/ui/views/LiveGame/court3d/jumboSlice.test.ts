@@ -1,16 +1,20 @@
-import { assert, test, vi } from "vitest";
+import { afterEach, assert, test, vi } from "vitest";
 import type { PicCanvas } from "./canvases.ts";
 import { jumboSlice } from "./jumbotron.ts";
 import { paintedAgain, sentToCard } from "./letGo.ts";
 
-const { drawImage } = vi.hoisted(() => ({ drawImage: vi.fn() }));
-vi.mock("./canvases.ts", async importOriginal => ({
-	...(await importOriginal<typeof import("./canvases.ts")>()),
-	makeCanvas: () => ({}),
-	pen2d: () => ({ drawImage }),
-}));
+afterEach(() => { vi.unstubAllGlobals(); });
 
 test("The Barn ribbon can be sliced after the bowl uploads it", () => {
+	const drawImage = vi.fn();
+	vi.stubGlobal("OffscreenCanvas", class {
+		getContext() {
+			return {
+				drawImage,
+			};
+		}
+	});
+
 	const ribbon = { width: 400, height: 20 } as PicCanvas;
 	const repaint = vi.fn(() => {
 		ribbon.width = 400;
