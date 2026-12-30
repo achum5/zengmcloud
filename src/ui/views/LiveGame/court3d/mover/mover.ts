@@ -1,4 +1,11 @@
-import { facingOf, feetHeld, N3, pivotHeld, POINTS } from "./body.ts";
+import {
+	facingOf,
+	feetHeld,
+	N3,
+	pivotHeld,
+	POINTS,
+	quickSteps,
+} from "./body.ts";
 import { carried, type Carriage, easedIn, newCarriage } from "./carriage.ts";
 import { FRAMES, NC, NC_MEETS, type Net, NX } from "./net.ts";
 
@@ -922,6 +929,19 @@ const finish = (net: Net): void => {
 						: 0;
 		}
 	}
+	const pace = (t: number) => {
+		const [i, j] = [Math.max(0, t - 2), Math.min(n - 1, t + 2)];
+		const x = P[j * 2]! - P[i * 2]!;
+		const y = P[j * 2 + 1]! - P[i * 2 + 1]!;
+		return (Math.sqrt(x * x + y * y) / (j - i)) * HZ;
+	};
+	if (!says.floor) {
+		const most = halfUp(LEAP_MOST);
+		const leaps = says.leaps?.(ms(0) - most, ms(n) + most) ?? [];
+		quickSteps(X, DOWN, n, PAST, last, HZ, pace, (t) =>
+			leaps.some((l) => Math.abs(l.t - ms(t)) < halfUp(l.high) + FRAME_MS),
+		);
+	}
 	if (says.floor) {
 		// (Nobody in it: it is under a man lying on it.)
 		for (let t = PAST; t < last; t++) {
@@ -932,12 +952,6 @@ const finish = (net: Net): void => {
 		}
 	}
 	if (says.stands) {
-		const pace = (t: number) => {
-			const [i, j] = [Math.max(0, t - 2), Math.min(n - 1, t + 2)];
-			const x = P[j * 2]! - P[i * 2]!;
-			const y = P[j * 2 + 1]! - P[i * 2 + 1]!;
-			return (Math.sqrt(x * x + y * y) / (j - i)) * HZ;
-		};
 		st.pivot = pivotHeld(
 			X,
 			DOWN,

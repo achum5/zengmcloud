@@ -4,7 +4,7 @@ import type { Bowl } from "./bowlData.ts";
 // the two rear wedges, are the flat lower bank facing the left basket.
 export const barnStudents = (
 	bowl: Bowl,
-	looks: readonly { homeFan: boolean }[],
+	looks: readonly { homeFan: boolean; kid: boolean }[],
 	playoffs: boolean,
 ) => {
 	// Reuse the existing draw so moving students doesn't reroll other
@@ -15,6 +15,11 @@ export const barnStudents = (
 		if (looks[i]!.homeFan) {
 			home[playoffs && i >= half ? 1 : 0].push(i);
 		}
+	}
+	// Prefer adult supporters within each shirt group for student tickets.
+	for (const group of home) {
+		const adults = group.filter(i => !looks[i]!.kid);
+		if (adults.length) group.splice(0, group.length, ...adults);
 	}
 	return (who: number, x: number, z: number, facing: number) => {
 		if (x <= 94 || z >= bowl.anchors.upperFront || facing >= -0.99) {

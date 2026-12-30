@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2481,
+		date: "2026-12-30",
+		text: "In 3D, players step like real NBA players: a small step is quick and a long one takes longer, where small steps used to glide slowly. Feet now stay planted between steps more, which shows most around screens, box-outs and when standing with the ball. Only how it looks changed, not results.",
+	},
+	{
 		n: 2480,
 		date: "2026-12-30",
 		text: "In 3D, players learned lobs and tip-ins from real ones. Going up for a lob, a player gets low, jumps with both arms up, catches it on the way and finishes, and a missed shot is tipped back in with one hand. The shooting arm is also straighter as a layup goes up, and players jump only as high as the ball needs. Only how it looks changed, not results.",

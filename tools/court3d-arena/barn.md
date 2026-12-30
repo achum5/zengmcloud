@@ -827,3 +827,14 @@ packing precision. Blender 4.3.2 scoreboard.py STYLE=barn LM=1024
 BAKE_SAMPLES=64, 480 points and 272 triangles. 29 focused tests passed.
 Verified in isolated WebGL including broadcast, baseline, wide and a close
 roof view. Full client and 2026–27 signage remain unverified.
+
+## Barnyard crowd selection, December 30, 2026
+
+For the 2026–27 student blocks 109–113 documented above, prefer adult
+home models in each shirt group. This represents student ticket holders
+with the available models. The map gives no ages or attendance mix.
+If a group has no adult supporter, keep the previous home pool fallback.
+The packed-seat regression previously selected child index 0 over adult
+index 2. It exercises both shirt groups across the lower student bank.
+The seat mesh, lighting, attendance draw and nonstudent assignments stay
+unchanged. No new Blender bake is needed for this runtime selection.

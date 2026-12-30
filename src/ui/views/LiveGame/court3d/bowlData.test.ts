@@ -174,7 +174,9 @@ describe("The Barn", () => {
 
 	test("the Barnyard draws home supporters only in the lower student end", async () => {
 		const bowl = await load("bowl-barn.bin");
-		const looks = [false, true, true, false].map(homeFan => ({ homeFan }));
+		const looks = [false, true, true, false].map(homeFan => ({ homeFan, kid: false }));
+		const child = { homeFan: true, kid: true };
+		const mixed = barnStudents(bowl, [child, ...looks, child], true);
 		const pick = barnStudents(bowl, looks, false);
 		const playoff = barnStudents(bowl, looks, true);
 		let students = 0;
@@ -186,6 +188,8 @@ describe("The Barn", () => {
 			const section = Math.abs(angle) === 32767 && z < bowl.anchors.upperFront;
 			if (section) {
 				students++;
+				assert.equal(mixed(0, x, z, facing), 2);
+				assert.equal(mixed(5, x, z, facing), 3);
 			}
 			assert.strictEqual(pick(0, x, z, facing), section ? 1 : 0);
 			assert.strictEqual(playoff(0, x, z, facing), section ? 1 : 0);
