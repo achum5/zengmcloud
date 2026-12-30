@@ -930,6 +930,45 @@ as the eleventh best prospect left, on the first pick's salary - and as every
 prospect moved up a salary with each pick made, the whole class was priced
 again. The owner's 2028 draft: the same 60 picks, 208 s to 107 s.
 
+**A better pick of the draft for a worse one** (2026-12-29). In the owner's 2028
+draft Miami turned down the 5th pick for its 6th and Denver for its 7th ("I can't
+afford to give up so much"): of the 339 swaps of that first round that give a CPU
+team a better pick for a worse one, 140 were turned down. Three causes, all in
+how a pick is read:
+
+- **A first for a first is no first given up.** What a first counts for on top
+  (`firstsBuff` 1 to its getter, `firstsKept` 1.5 to its giver) was counted on
+  each side alone, so a swap of two like firsts cost half of one. It is counted
+  now on what the deal leaves the team with: up in firsts, or down.
+- **A pick is a choice** (outlook.ts `classReadsOf`). Each pick was read as the
+  one prospect the class board has going there, so the 16th was worth more than
+  the 5th to a team it had a readier player for. It is read now as the one the
+  team wants most of all those left for it (`ClassBoard.wants`, worth.ts
+  `wantOf`: what he does for its goal, on what it holds besides this draft's
+  picks), its own picks one after another, nobody twice. Against the best of 25
+  prospects tried whole, for every team at three picks, the board's own fell
+  0.0157 of a title short and this one 0.0002.
+- **The direction checks** ("We're trying to win now", "We're building for
+  later") asked title chances whose decisions on whom to let go were made over
+  again for each roster, which moved them by up to a third. They are asked of
+  the team's own valuation now, a rebuilding team's later seasons as it counts
+  them (building toward some for more), and with its picks read as whoever does
+  the most for its direction: it can still choose him.
+
+Whom a team lets go later is decided on what it holds without its picks of this
+draft (worth.ts `letGo`, holdings' `base`), and on them as on pieces a deal
+brings in: whoever they are read as changes with every pick made, and its whole
+roster was planned over again each time. With the prospects' price tables, which
+a team choosing doesn't use, no longer worked out at each pick, the owner's 2028
+draft takes 114 s against 104 s before.
+
+The pick's own rookie salary still counts, as the cap room it takes this summer
+and after: the same player at a higher pick is worth less to a team with room to
+use (Oklahoma City 0.02 from the 12th pick to the 1st), and the same to one far
+over the cap. All 339 pass the team's own read now; 6, of prospects about even,
+are still turned down by vanilla's value for the salary. Trading the 5th pick back
+to each team from 6th to 17th fetches nothing on top of the pick.
+
 **Picks priced as the rookies they become** (`picksAsRookies`, now on). By
 what a typical pick becomes, run C's 2025 save priced the next draft's
 expected top-three picks at 7% of a title and late firsts at 1-1.6%, while

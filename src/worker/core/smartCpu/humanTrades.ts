@@ -3,19 +3,21 @@ import { idb } from "../../db/index.ts";
 import { tradeDifficulty } from "../../util/difficulty.ts";
 import { currentOutlook } from "../realisticFrontOffice/market.ts";
 import {
-	curveAt,
-	curvesFor,
 	ensureRetention,
 	type LeagueOutlook,
-	PATIENCE,
-	teamStrengths,
 } from "../realisticFrontOffice/outlook.ts";
 import type { TradeValuer } from "../trade/makeItWork.ts";
 import { timed } from "./clock.ts";
 import { primedView, viewFor } from "./signing.ts";
 import type { SearchStep } from "../../util/searchProgress.ts";
 import { tradeReasons } from "./tradeReasons.ts";
-import type { Assets, Holdings } from "./worth.ts";
+import {
+	laterOf,
+	nearOf,
+	tradedAwayCount,
+	type Assets,
+	type Holdings,
+} from "./worth.ts";
 
 // A HUMAN'S OFFER, BY THE GM'S WORTH (docs/smart-cpu.md, layer 2). A CPU
 // team takes it if it gains by layer 1's worth and no CPU team keen on what
@@ -125,32 +127,6 @@ export type SmartGuard = (
 
 const ownReadOn = () => humanTradeSettings.ownRead && tradeDifficulty() >= 0;
 
-// A team's title chances each season on these holdings, cut to the limit.
-const titleOdds = (
-	view: ReturnType<typeof viewFor>,
-	outlook: LeagueOutlook,
-	tid: number,
-	h: Holdings,
-) => {
-	const [cut] = view.afterCuts(tid, h);
-	const { title } = curvesFor(outlook, tid);
-	return teamStrengths(outlook, tid, cut.players, cut.picks).map((s, y) =>
-		curveAt(title[y]!, s),
-	);
-};
-
-// This season and next.
-const near = (odds: readonly number[]) => (odds[0] ?? 0) + (odds[1] ?? 0);
-
-// The seasons after, each worth less the further off.
-const later = (odds: readonly number[]) => {
-	let sum = 0;
-	for (let y = 2; y < odds.length; y++) {
-		sum += PATIENCE ** y * odds[y]!;
-	}
-	return sum;
-};
-
 export const smartGuardOffer = (
 	cpuTid: number,
 	humanTid: number,
@@ -209,49 +185,62 @@ export const guardWith = async (
 	}
 	const cpuHeld = await view.holdingsOf(cpuTid);
 	const humanHeld = await view.holdingsOf(humanTid);
-	const cpuBefore = titleOdds(view, outlook, cpuTid, cpuHeld);
-	const cpuAfter = titleOdds(
-		view,
-		outlook,
-		cpuTid,
-		view.swappedFrom(cpuHeld, o, i),
-	);
-	const cpuNear = near(cpuBefore);
-	const cpu: [number, number] = [cpuNear, near(cpuAfter)];
-	if (
-		cpuNear >= CONTENDER &&
-		near(cpuAfter) <
-			cpuNear - Math.max(DIRECTION_SLACK, DIRECTION_SHARE * cpuNear)
-	) {
-		return {
-			ok: false,
-			reason: "now",
-			message: 'Trade rejected! "We\'re trying to win now."',
-			cpu,
-		};
+	const cpuGets = view.swappedFrom(cpuHeld, o, i);
+	const gone = tradedAwayCount(o.players);
+	const cpuAfter = nearOf(view.seasonsNow(cpuTid, cpuGets, gone).odds);
+	const cpuNear = nearOf(view.seasonsNow(cpuTid, cpuHeld).odds);
+	const cpu: [number, number] = [cpuNear, cpuAfter];
+	// A pick of this draft is whoever does the most for its direction, before
+	// and after: it can still choose him (choosingFor).
+	if (cpuNear >= CONTENDER) {
+		const nowOn = (h: Holdings, n: number) =>
+			nearOf(
+				view.seasonsNow(cpuTid, view.choosingFor(cpuTid, h, "now"), n).odds,
+			);
+		const was = nowOn(cpuHeld, 0);
+		if (
+			nowOn(cpuGets, gone) <
+			was - Math.max(DIRECTION_SLACK, DIRECTION_SHARE * was)
+		) {
+			return {
+				ok: false,
+				reason: "now",
+				message: 'Trade rejected! "We\'re trying to win now."',
+				cpu,
+			};
+		}
 	}
-	if (
-		cpuNear <= REBUILDING &&
-		later(cpuAfter) < later(cpuBefore) - DIRECTION_SLACK
-	) {
-		return {
-			ok: false,
-			reason: "later",
-			message: 'Trade rejected! "We\'re building for later."',
-			cpu,
-		};
+	// The seasons after as the team counts them, building toward some for more:
+	// by title chances as they stand, a rebuilding team turned down a better
+	// pick for being nearer to that and no nearer to a title before it.
+	if (cpuNear <= REBUILDING) {
+		const laterOn = (h: Holdings, n: number) =>
+			laterOf(
+				view.seasonsNow(cpuTid, view.choosingFor(cpuTid, h, "later"), n).worths,
+			);
+		const was = laterOn(cpuHeld, 0);
+		if (
+			laterOn(cpuGets, gone) <
+			was - Math.max(DIRECTION_SLACK, DIRECTION_SHARE * was)
+		) {
+			return {
+				ok: false,
+				reason: "later",
+				message: 'Trade rejected! "We\'re building for later."',
+				cpu,
+			};
+		}
 	}
 	if (cpuNear >= CONTENDER) {
-		const humanBefore = titleOdds(view, outlook, humanTid, humanHeld);
-		if (near(humanBefore) >= CONTENDER) {
-			const humanAfter = titleOdds(
-				view,
-				outlook,
+		const humanBefore = view.seasonsNow(humanTid, humanHeld).odds;
+		if (nearOf(humanBefore) >= CONTENDER) {
+			const humanAfter = view.seasonsNow(
 				humanTid,
 				view.swappedFrom(humanHeld, i, o),
-			);
-			const humanGain = near(humanAfter) - near(humanBefore);
-			const cpuGain = near(cpuAfter) - cpuNear;
+				tradedAwayCount(i.players),
+			).odds;
+			const humanGain = nearOf(humanAfter) - nearOf(humanBefore);
+			const cpuGain = cpuAfter - cpuNear;
 			if (
 				humanGain > RIVAL_FLOOR &&
 				humanGain > RIVAL_RATIO * Math.max(0, cpuGain)
@@ -261,7 +250,7 @@ export const guardWith = async (
 					reason: "rival",
 					message: 'Trade rejected! "I\'m not helping a rival contender."',
 					cpu,
-					human: [near(humanBefore), near(humanAfter)],
+					human: [nearOf(humanBefore), nearOf(humanAfter)],
 				};
 			}
 		}
