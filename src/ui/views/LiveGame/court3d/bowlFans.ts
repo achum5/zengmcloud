@@ -487,6 +487,11 @@ export const seatCrowd = (
 	const u = bowl.unit;
 	const half = Math.floor(pool.n / 2);
 	const students = barnHome && !split ? barnStudents(bowl, looks, playoffs) : undefined;
+	const press = students
+		? looks.flatMap((look, i) =>
+				look.homeFan || look.roadFan || look.kid ? [] : [i],
+			)
+		: undefined;
 	for (let j = 0; j < n; j++) {
 		const x = bowl.seat[j * 4]! * u;
 		const y = bowl.seat[j * 4 + 1]! * u;
@@ -529,6 +534,17 @@ export const seatCrowd = (
 			(claps ? 4 : 0) |
 			(look.roadFan || look.neutralFan ? 8 : 0) |
 			(bowl.seatLight[j * 4 + 3] === STOOD ? 16 : 0);
+		// Apply after the normal draws so this doesn't reseed the rest of the house.
+		// Section 203 is the home-end half of the upper bench-side diagonal.
+		if (press && z >= bowl.anchors.upperFront && bowl.seat[j * 4 + 3] === 8192) {
+			// barn.py outline: corner midpoint runs from (-39,-33) to (-71,-59).
+			const depth = (-72 - x - y) / 58;
+			if (x - y < -6 - 6 * depth) {
+				seat[j * 4] = press.length ? press[drawn % press.length]! : drawn;
+				seat[j * 4 + 2] = KEEP;
+				seat[j * 4 + 3] = stands;
+			}
+		}
 	}
 	const wants = new Uint16Array(n);
 	for (let j = 0; j < n; j++) {

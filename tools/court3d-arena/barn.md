@@ -646,3 +646,23 @@ the worker test hit 5 s under concurrent rendering. All ten frames
 in the isolated production GPU simulation returned true with no GL
 errors. Reviewed baseline, broadcast and wide with the same test
 retirements and fallback faces. Full app verification still pending.
+
+## December 29 — press seating
+
+The [men's season map](https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/gophersports.com/images/2026/3/2/MBB-SeasonTicketPriceMap-2026.jpg)
+hatches 203 for media, leaving 204 in Zone 5. On both 13,028-seat
+exports the upper diagonal facing 45 degrees has 231 positions. The
+midpoint between the two blocks moves from (-39,-33) to (-71,-59) ft
+in barn.py. Its home-end half contains 115 places on 12 rows. This
+is model inventory, not a verified press capacity.
+
+Previously these places could jump and clap like ticket holders.
+On Minnesota home nights keep them seated and use unaffiliated adults
+from the existing pool when available. Preserve the attendance draw.
+This does not model desks or establish actual media turnout.
+
+The regression failed on the original rise value 3649. After the fix
+24 focused tests passed. The isolated game renderer returned 11 frames
+without GL errors including the three normal checks and a view from
+(6,14,18) toward (-57,-38,42), width 59. Existing geometry reused.
+The December highlight pages still supplied no usable video frames.

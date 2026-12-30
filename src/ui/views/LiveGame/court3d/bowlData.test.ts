@@ -1,6 +1,7 @@
 import { assert, describe, test, vi } from "vitest";
 import { COLLEGE_ARENA_TIERS } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
+import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
 import { barnStudents } from "./barnStudents.ts";
 import { FLOOR_EDGE, RIBBON_SCORE_FT } from "./arena.ts";
 import {
@@ -86,6 +87,34 @@ const load = async (file = "bowl.bin") => {
 };
 
 describe("The Barn", () => {
+	test("press seats stay seated without changing adjacent fans or attendance", async () => {
+		const bowl = await load("bowl-barn-deck.bin");
+		const seed = "press";
+		const looks = fanLooks(undefined, undefined, seed, undefined, false);
+		const pool = paintFanPool(looks);
+		const regular = seatCrowd(bowl, looks, pool, seed, false);
+		const home = seatCrowd(bowl, looks, pool, seed, false, undefined, undefined, true);
+		assert.deepEqual(home.wants, regular.wants);
+		let press = 0;
+		for (let i = 0; i < bowl.seat.length; i += 4) {
+			const x = bowl.seat[i]! * bowl.unit;
+			const y = bowl.seat[i + 1]! * bowl.unit;
+			const z = bowl.seat[i + 2]! * bowl.unit;
+			if (z < bowl.anchors.upperFront) continue;
+			// The baked aisle leaves x-y = -9 clear across these rows.
+			if (x < 0 && y < 0 && x - y < -9 && bowl.seat[i + 3] === 8192) {
+				press++;
+				assert.equal(home.seat[i + 2], 65535);
+				assert.equal(home.seat[i + 3]! & 12, 0);
+				const person = looks[home.seat[i]!]!;
+				assert.isFalse(person.homeFan || !!person.roadFan || person.kid);
+			} else {
+				assert.deepEqual(home.seat.slice(i, i + 4), regular.seat.slice(i, i + 4));
+			}
+		}
+		assert.equal(press, 115);
+	});
+
 	test("the raised floor retains the flat bowl's seat locations, headings and tiers", async () => {
 		const flat = await load("bowl-barn.bin");
 		const raised = await load("bowl-barn-deck.bin");
