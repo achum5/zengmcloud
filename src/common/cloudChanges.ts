@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2474,
+		date: "2026-12-29",
+		text: "3D shooters now take a bump like real ones and still get the shot off, on jumpers, floaters and layups, foul or not. Taught by NBA shooters getting hit on film: the chest gives, one leg swings out toward the man who hit him while the other folds up under him, the free arm goes out for balance and he lands with his feet wide, all while the shooting arm stays up and squared to the rim. Before, they stayed stiff as a board. Makes and misses are the same as ever.",
+	},
+	{
+		n: 2473,
+		date: "2026-12-29",
+		text: "With Smart CPU on, teams no longer turn down a better pick in the same draft for a worse one, like the 5th pick for the 6th. They now see a pick as a choice of whoever is left, not as one set player. A higher pick's bigger salary still counts against their cap space, so a team can still say no when it would only pay the same player more.",
+	},
+	{
 		n: 2472,
 		date: "2026-12-29",
 		text: "3D players learned to dribble, taught by real men's dribbling and NBA film. The hand now goes down with the ball, lets it go about halfway to the floor and comes back up with it, elbow in and the body leaning into the run, instead of chasing the ball with a stiff arm held out wide. The ball is really under the hand that has it, going into and out of a dribble too.",

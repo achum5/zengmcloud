@@ -164,8 +164,8 @@ const LANDS = [
 // the man who learned it did: further than that he goes as that one would.)
 export type Drift = readonly [on: number, left: number];
 const LEARNT = 4.5;
-type Way = readonly [number, number, number, number, number];
-const wayOf = ([on, left]: Drift): Way | undefined => {
+export type Way = readonly [number, number, number, number, number];
+export const wayOf = ([on, left]: Drift): Way | undefined => {
 	const v = Math.sqrt(on * on + left * left);
 	if (v < 0.05) {
 		return undefined;
@@ -179,12 +179,12 @@ const wayOf = ([on, left]: Drift): Way | undefined => {
 		((2 * on * left) / v) * k,
 	];
 };
-const other = (w: Way): Way => [w[0], w[1], -w[2], w[3], -w[4]];
-const by5 = (c: readonly number[], w: Way): number =>
+export const other = (w: Way): Way => [w[0], w[1], -w[2], w[3], -w[4]];
+export const by5 = (c: readonly number[], w: Way): number =>
 	c[0]! * w[0] + c[1]! * w[1] + c[2]! * w[2] + c[3]! * w[3] + c[4]! * w[4];
 
 // (Round one moment and into the next, never a corner.)
-const between = (
+export const between = (
 	at: readonly number[],
 	x: number,
 ): readonly [number, number] => {
@@ -194,8 +194,8 @@ const between = (
 	}
 	return [i, Math.max(0, Math.min(1, (x - at[i]!) / (at[i + 1]! - at[i]!)))];
 };
-const eased = (x: number) => x * x * (3 - 2 * x);
-const through = (
+export const eased = (x: number) => x * x * (3 - 2 * x);
+export const through = (
 	p0: number,
 	p1: number,
 	p2: number,

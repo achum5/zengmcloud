@@ -18,7 +18,8 @@ import getPayroll from "../team/getPayroll.ts";
 import getRookieContractLength from "../draft/getRookieContractLength.ts";
 import { pickSalaries } from "../realisticFrontOffice/payroll.ts";
 import {
-	classReadOf,
+	classReadsOf,
+	isClassPick,
 	curveAt,
 	curvesFor,
 	ensureRetention,
@@ -27,11 +28,17 @@ import {
 	franchiseValue,
 	PATIENCE,
 	retentionKey,
+	seasonWorths,
 	teamStrengths,
 	type ClassBoard,
 	type LeagueOutlook,
+	type PickLike,
 	type LetGoDecisions,
+	type WantedFor,
 } from "../realisticFrontOffice/outlook.ts";
+
+// What a team holds, and its key (keyOf).
+type Own = { sig: string; h: Holdings };
 
 // THE SMART CPU'S WORTH (docs/smart-cpu.md, "The goal, worked out").
 //
@@ -539,13 +546,21 @@ const byTeam = <K, V>(kept: Map<number, Map<K, V>>, tid: number) => {
 	return own;
 };
 
+// This season and next, and the seasons after.
+export const nearOf = (seasons: readonly number[]) =>
+	(seasons[0] ?? 0) + (seasons[1] ?? 0);
+export const laterOf = (seasons: readonly number[]) =>
+	Math.sumPrecise(seasons.slice(2));
+
 // A team's franchise value on some holdings, and what it would be by its title
 // chances as they stand, not counting the seasons it is building toward for
 // more (outlook.ts buildToward).
-// `asItStands` only where it was asked for (valued).
+// `asItStands` only where it was asked for (valued), and with it each season's
+// title chances as they stand and what each season is worth to it.
 type Valued = {
 	value: number;
 	asItStands?: number;
+	seasons?: { odds: number[]; worths: number[] };
 	// Whom it lets go of this roster, once looked at again (settleDeal).
 	settled?: LetGoDecisions;
 };
@@ -560,28 +575,22 @@ export class SmartView {
 	humans: Set<number>;
 	private holdings = new Map<
 		number,
-		{ sig: string; h: Holdings; terms: Terms; read: number }
+		{ sig: string; h: Holdings; terms: Terms; read: number; base: Own }
 	>();
-	// THE DRAFT'S PICKS AS READ (classReadOf), with draft trades on
-	// (smartCpuDraftTrades): a pick of the draft is keyed by the prospect it
-	// is read as, which changes with each pick made, and for the pick on the
-	// clock with the team holding it. Counted up each time the class board or
-	// the pick on the clock changes, when a team's own key is read again and
-	// the league's bids are forgotten. Off, a pick is keyed by where it is
-	// alone, as before: a team's values read off an earlier board are kept.
-	private reads = false;
+	// THE DRAFT'S PICKS AS READ (classReadsOf): a pick of the draft is keyed by
+	// the prospect it is read as by the team holding it, which changes with
+	// each pick made. Counted up each time the class board or the pick on the
+	// clock changes, when a team's own key is read again and the league's bids
+	// are forgotten.
 	private boardSeen?: ClassBoard;
 	private clockSeen?: ClassBoard["clock"];
 	private boardRead = 0;
 	private readNow() {
-		const reads = !!g.get("smartCpuDraftTrades");
-		const board = reads ? this.outlook.classBoard : undefined;
-		if (
-			reads !== this.reads ||
-			board !== this.boardSeen ||
-			board?.clock !== this.clockSeen
-		) {
-			this.reads = reads;
+		const board = this.outlook.classBoard;
+		if (board) {
+			board.wants ??= this.wantOf;
+		}
+		if (board !== this.boardSeen || board?.clock !== this.clockSeen) {
 			this.boardSeen = board;
 			this.clockSeen = board?.clock;
 			this.boardRead += 1;
@@ -652,15 +661,22 @@ export class SmartView {
 		if (had && had.read === read && sameTerms({ players, picks }, had.terms)) {
 			return had.h;
 		}
+		const base = this.wantsWith(tid, { players, picks });
 		const sig = this.keyOf({ players, picks }, [], tid);
 		if (had && had.sig === sig) {
 			had.read = read;
 			return had.h;
 		}
 		const h = { players, picks };
-		this.holdings.set(tid, { sig, h, terms: termsNow(h), read });
+		this.holdings.set(tid, {
+			sig,
+			h,
+			terms: termsNow(h),
+			read,
+			base: base ?? { sig, h },
+		});
 		if (had) {
-			this.forgetOwn(tid);
+			this.forgetOwn(tid, had.base.sig !== (base?.sig ?? sig));
 		}
 		this.version += 1;
 		this.leagueBids.clear();
@@ -673,10 +689,13 @@ export class SmartView {
 
 	// All worked out for what a team held until now, that nobody can ask for
 	// again: a view lives as long as its outlook (all of free agency), and
-	// its teams' holdings change many times in it.
-	private forgetOwn(tid: number) {
-		this.values.delete(tid);
-		this.incoming.delete(tid);
+	// its teams' holdings change many times in it. Its values only once it holds
+	// something else than picks of this draft read as somebody else.
+	private forgetOwn(tid: number, changed: boolean) {
+		if (changed) {
+			this.values.delete(tid);
+			this.incoming.delete(tid);
+		}
 		this.paths.delete(tid);
 		this.margins.delete(tid);
 		this.uses.delete(tid);
@@ -707,7 +726,10 @@ export class SmartView {
 	// Whom each team lets go when contracts run out, decided on what it holds
 	// and kept for every other roster of its (as try 1's market does), so a
 	// deal's roster decides afresh only on the players it brings in. Deciding
-	// afresh for every roster was 83% of a franchise value's time.
+	// afresh for every roster was 83% of a franchise value's time. Its picks of
+	// this draft are left out of it (holdings' `base`) and decided on as pieces
+	// a deal brings in are: whoever they are read as changes with every pick
+	// made, and a pick it has is judged as one it is offered.
 	private letGo = new Map<number, { sig: string; known: LetGoDecisions }>();
 	letGoNow(tid: number) {
 		return this.letGo.get(tid)?.known;
@@ -730,12 +752,13 @@ export class SmartView {
 	}
 
 	// Holdings' key: the players on their terms, the picks where each is - one
-	// of the draft's as the prospect it is read as by `tid` (classReadOf) -
+	// of the draft's as the prospect it is read as by `tid` (classReadsOf) -
 	// and money owed to players released.
 	private keyOf(h: Holdings, dead: Dead = [], tid?: number) {
+		const reads = classReadsOf(this.outlook, h.picks, tid, h.players);
 		return `${h.players.map(termsOf).sort().join(",")}|${h.picks
-			.map((dp) => {
-				const p = this.reads ? classReadOf(this.outlook, dp, tid) : undefined;
+			.map((dp, i) => {
+				const p = reads[i];
 				return p === undefined
 					? `${dp.dpid}:${dp.pick}`
 					: `${dp.dpid}:${dp.pick}@${p?.pid ?? "-"}`;
@@ -761,7 +784,7 @@ export class SmartView {
 		again = false,
 	): Valued {
 		const own = this.holdings.get(tid);
-		const ownSig = own?.sig ?? "";
+		const ownSig = own?.base.sig ?? "";
 		const trading = this.tradingFor(tid, gone);
 		const sig =
 			dead.length === 0 ? this.sigOf(tid, h) : this.keyOf(h, dead, tid);
@@ -784,16 +807,16 @@ export class SmartView {
 		if (known && known.sig !== ownSig) {
 			known = undefined;
 		}
-		if (!known && own && sig !== this.keyOf(own.h, [], tid)) {
+		if (!known && own && sig !== this.keyOf(own.base.h, [], tid)) {
 			// Its own roster first, to decide on.
-			this.raw(tid, own.h, []);
+			this.raw(tid, own.base.h, []);
 			known = this.letGo.get(tid);
 		}
 		const recording: LetGoDecisions | undefined =
 			!known && own ? { decisions: new Map(), record: true } : undefined;
 		const decided: { letGo?: LetGoDecisions; after?: () => void } =
 			known && own && smartSettings.decideOnce
-				? this.withIncoming(tid, own, known.known, h, dead)
+				? this.withIncoming(tid, own.base, known.known, h, dead)
 				: { letGo: known?.known };
 		const outlook =
 			dead.length > 0
@@ -847,6 +870,12 @@ export class SmartView {
 		v = {
 			value,
 			asItStands: stands ? franchiseValue(outlook, path, tid, true) : undefined,
+			seasons: stands
+				? {
+						odds: this.oddsOf(tid, path),
+						worths: seasonWorths(outlook, path, tid),
+					}
+				: undefined,
 			settled,
 		};
 		byOwn.set(key, v);
@@ -909,7 +938,7 @@ export class SmartView {
 	>();
 	private withIncoming(
 		tid: number,
-		own: { sig: string; h: Holdings },
+		own: Own,
 		known: LetGoDecisions,
 		h: Holdings,
 		dead: Dead,
@@ -1167,6 +1196,132 @@ export class SmartView {
 		lap("class prices", timer);
 	}
 
+	// WHOM EACH TEAM'S PICKS OF THIS DRAFT ARE FOR (ClassBoard.wants): what each
+	// prospect would do for it, all of them on the pay of one same pick, on what
+	// it holds besides its picks of this draft - on top of those, read as
+	// somebody already, a prospect like him did it little, and the read would
+	// have hung on the one before it. Each read once it is asked for, and kept
+	// while what the team holds is the same.
+	private wants = new Map<
+		number,
+		{
+			sig: string;
+			valueWith: (p: Player, by: WantedFor) => number;
+			read: Record<WantedFor, Map<number, number>>;
+		}
+	>();
+	private wantsWith(tid: number, h: Holdings): Own | undefined {
+		if (!this.outlook.classBoard) {
+			return undefined;
+		}
+		const base = {
+			players: h.players,
+			picks: h.picks.filter((dp) => !isClassPick(this.outlook, dp)),
+		};
+		const sig = this.keyOf(base, [], tid);
+		if (this.wants.get(tid)?.sig !== sig) {
+			this.wants.set(tid, {
+				sig,
+				valueWith: this.prospectValues(tid, base),
+				read: { goal: new Map(), now: new Map(), later: new Map() },
+			});
+		}
+		return { sig, h: base };
+	}
+	private wantOf = (tid: number, p: Player, by: WantedFor = "goal") => {
+		const own = this.wants.get(tid);
+		if (!own) {
+			return undefined;
+		}
+		const read = own.read[by];
+		let use = read.get(p.pid);
+		if (use === undefined) {
+			use = own.valueWith(p, by);
+			read.set(p.pid, use);
+		}
+		return use;
+	};
+
+	// What a prospect of the draft would add to what a team's seasons are worth
+	// to it on these holdings (all of them, or some: WantedFor): whom it lets go
+	// decided on the holdings once, and then on him.
+	private prospectValues(tid: number, base: Holdings) {
+		const pathOf = (
+			picks: readonly PickLike[],
+			letGo: LetGoDecisions,
+			builtOnly: boolean,
+		) => {
+			valueCount.n += 1;
+			return teamStrengths(
+				this.outlook,
+				tid,
+				base.players,
+				picks,
+				undefined,
+				undefined,
+				letGo,
+				undefined,
+				undefined,
+				builtOnly,
+			);
+		};
+		const worthOf = (path: number[], by: WantedFor) =>
+			by === "goal"
+				? franchiseValue(this.outlook, path, tid)
+				: by === "now"
+					? nearOf(this.oddsOf(tid, path))
+					: laterOf(seasonWorths(this.outlook, path, tid));
+		let own: LetGoDecisions | undefined;
+		const without = new Map<WantedFor, number>();
+		return (p: Player, by: WantedFor) => {
+			if (!own) {
+				own = { decisions: new Map(), record: true };
+				without.set("goal", worthOf(pathOf(base.picks, own, true), "goal"));
+				own.record = false;
+			}
+			let none = without.get(by);
+			if (none === undefined) {
+				none = worthOf(pathOf(base.picks, own, by !== "now"), by);
+				without.set(by, none);
+			}
+			const path = pathOf(
+				[
+					...base.picks,
+					{
+						originalTid: tid,
+						season: this.outlook.classBoard!.season,
+						round: 1,
+						pick: Math.ceil(this.outlook.numTeams / 2),
+						readAs: p,
+					},
+				],
+				{ decisions: new Map(own.decisions), record: false, addFresh: true },
+				by !== "now",
+			);
+			return worthOf(path, by) - none;
+		};
+	}
+
+	// These holdings with each pick of this draft as the prospect left who does
+	// the most for the team now, or later: what a deal leaves it able to have. A
+	// contender offered the 1st pick for its 3rd would take a younger player
+	// there than the ready one it reads its own as, and can still take the ready
+	// one.
+	choosingFor(tid: number, h: Holdings, by: WantedFor): Holdings {
+		const goal = classReadsOf(this.outlook, h.picks, tid, h.players);
+		const reads = classReadsOf(this.outlook, h.picks, tid, h.players, by);
+		if (reads.every((p, i) => p === goal[i])) {
+			return h;
+		}
+		return {
+			players: h.players,
+			picks: h.picks.map((dp, i) => {
+				const p = reads[i];
+				return p && p !== goal[i] ? { ...dp, readAs: p } : dp;
+			}),
+		};
+	}
+
 	// What a pick fetches as the player it is expected to land (picksAsRookies):
 	// its draft's class for the next draft (or the one under way), else the
 	// next draft's (laterPicksByNextClass, or a draft whose class isn't out),
@@ -1267,8 +1422,23 @@ export class SmartView {
 	// what it holds, a player hurt now back for the playoffs (the outlook's
 	// own odds count him out all season).
 	titleChancesNow(tid: number) {
+		return this.oddsOf(tid, this.pathNow(tid));
+	}
+	private oddsOf(tid: number, path: readonly number[]) {
 		const { title } = curvesFor(this.outlook, tid);
-		return this.pathNow(tid).map((s, y) => curveAt(title[y]!, s));
+		return path.map((s, y) => curveAt(title[y]!, s));
+	}
+
+	// A team's seasons ahead on these holdings, cut to the limit, as its value
+	// of them has them (valued) - with the same decisions on whom it lets go
+	// later, looked at again on any roster but its own (settleDeal): its title
+	// chances as they stand, and what each season is worth to it, counting what
+	// it builds toward. Decided over again for each roster, they moved by up to
+	// a third for a pick two places earlier.
+	seasonsNow(tid: number, h: Holdings, gone = 0) {
+		const [cut, owed] = this.afterCuts(tid, h, [], gone);
+		const settled = h !== this.heldNow(tid) && this.settlesDeals(tid);
+		return this.valued(tid, cut, owed, gone, true, settled).seasons!;
 	}
 
 	// A team's holdings as last read.
@@ -1681,8 +1851,18 @@ export class SmartView {
 	// again as on its own (settle): searched for on the decisions of the roster
 	// it has, a deal reads up to 0.04 of a title worse than it is, 0.003 at the
 	// mean of 160 swaps. Read so from then on; too slow for every offer tried
-	// (75 rosters played each), it is for the ones a day comes down to.
+	// (75 rosters played each), it is for the ones a day comes down to. Not for
+	// a team with picks of this draft: they are decided on as pieces it would
+	// get in what it holds too (letGo), so its own roster isn't looked at again
+	// with them either.
+	private settlesDeals(tid: number) {
+		const own = this.holdings.get(tid);
+		return !own || own.sig === own.base.sig;
+	}
 	settleDeal(tid: number, out: Holdings, inn: Holdings) {
+		if (!this.settlesDeals(tid)) {
+			return;
+		}
 		const after = this.swappedFrom(this.heldNow(tid), out, inn);
 		const gone = tradedAwayCount(out.players);
 		this.valued(
@@ -1736,10 +1916,15 @@ export class SmartView {
 				this.valued(tid, h, [], 0, true).asItStands!;
 			return Math.max(0, Math.min(-stands, goal - stands));
 		};
+		// A first given for a first is no first given up: what counts for more
+		// is what the deal leaves it with, up or down. Each side of a swap
+		// counted alone, at firstsKept against firstsBuff, a team turned down
+		// the 5th pick for its 6th (the owner's league, 2028 draft).
+		const firstsUp = firsts(inn) - firsts(out);
 		const buffed =
 			goal +
-			smartSettings.firstsBuff * firsts(inn) -
-			smartSettings.firstsKept * firsts(out);
+			firstsUp *
+				(firstsUp > 0 ? smartSettings.firstsBuff : smartSettings.firstsKept);
 		const given = this.premiumNow(tid, out, not, h);
 		// What it gets is priced past its use to the team as it will stand -
 		// in place of what it gives, not beside it (gotAsItWillStand).
@@ -1891,7 +2076,7 @@ export class SmartView {
 		if (
 			!own ||
 			!known ||
-			known.sig !== own.sig ||
+			known.sig !== own.base.sig ||
 			!own.h.players.some((x) => x.pid === p.pid)
 		) {
 			return stay;

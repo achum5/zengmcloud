@@ -134,8 +134,10 @@ const draftChoiceNow = async (
 		.sort((a, b) => boardValue(b) - boardValue(a) || a.pid - b.pid)
 		.slice(0, DRAFT_CANDIDATES);
 	const view = viewFor(outlook);
-	// A pick is priced as a trade is (dealWorthNow): the market's tables first.
-	await view.prime();
+	// Every team read as it stands. Not the market's price tables (view.prime):
+	// a prospect is priced by the teams' bids for him, and the tables - every
+	// prospect left as a pick fetches him, for pricing picks - were a third of
+	// the draft's time.
 	await prepareSignings(outlook, tried);
 	const slot = (dp.round - 1) * g.get("numActiveTeams") + dp.pick - 1;
 	const amount = pickSalaries()({ slot, round: dp.round, years: 1, ovr: 0 });
