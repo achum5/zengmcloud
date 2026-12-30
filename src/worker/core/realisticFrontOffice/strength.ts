@@ -1,8 +1,7 @@
 import {
 	synergyCompositeRating,
-	synergyFromSkillCounts,
 	synergySkillCounts,
-	synergyTotal,
+	synergyTotalOf,
 	type SynergyCompositeRating,
 } from "../GameSim.basketball/synergy.ts";
 import ovr from "../player/ovr.ts";
@@ -571,20 +570,6 @@ const placeSkills = new Float64Array(SYNERGY_PLACES * NUM_SKILLS);
 
 // Synergy of a lineup whose skills add up to unitSkills.
 const unitSkills = new Float64Array(NUM_SKILLS);
-const synergyOfUnitSkills = () =>
-	synergyTotal(
-		synergyFromSkillCounts({
-			"3": unitSkills[0]!,
-			A: unitSkills[1]!,
-			B: unitSkills[2]!,
-			Di: unitSkills[3]!,
-			Dp: unitSkills[4]!,
-			Po: unitSkills[5]!,
-			Ps: unitSkills[6]!,
-			R: unitSkills[7]!,
-		}),
-	);
-
 // A lineup with someone not sure of his place has its synergy remembered by
 // the skills it adds up to, for the lineups seen most recently: a roster is
 // priced again for every deal that leaves that season of it alone.
@@ -629,7 +614,7 @@ const unitSynergy = (from: number) => {
 		addSkills(s2.skills, 0);
 		addSkills(s3.skills, 0);
 		addSkills(s4.skills, 0);
-		const value = synergyOfUnitSkills();
+		const value = synergyTotalOf(unitSkills);
 		lineupInputs[at] = s0;
 		lineupInputs[at + 1] = s1;
 		lineupInputs[at + 2] = s2;
@@ -665,7 +650,7 @@ const unitSynergy = (from: number) => {
 	) {
 		return mixedSynergy[slot]!;
 	}
-	const value = synergyOfUnitSkills();
+	const value = synergyTotalOf(unitSkills);
 	mixedSkills.set(unitSkills, at);
 	mixedSynergy[slot] = value;
 	return value;
@@ -804,54 +789,100 @@ export const playerValue = (line: Pick<PlayerLine, "roleFree" | "offense">) =>
 // The most valuable players we may not have are played out both ways
 // exactly, so a single injured starter costs exactly his share.
 //
-// The players who may be there are laid out in pecking order in the arrays
-// below, each with his chance of being there. The enumerated ones (0 and 1)
-// are there for sure if their bit of `mask` is set, and not at all if not.
-let capacity = 0;
-let sortedAvailability = new Float64Array(0);
-let sortedRoleFree = new Float64Array(0);
-let sortedOffense = new Float64Array(0);
-let sortedUsage = new Float64Array(0);
-let sortedGuard = new Float64Array(0);
-let sortedForward = new Float64Array(0);
-let sortedEnumerated = new Int8Array(0);
-const sortedSynergy: SynergyCompositeRating[] = [];
-const sortedSynergyInput: (SynergyInput | undefined)[] = [];
-
-const layOut = (
-	sorted: readonly (StrengthPlayer & { availability: number })[],
-	n: number,
-	enumerated: readonly number[],
-	factor: AvailabilityFactor,
-) => {
-	if (n > capacity) {
-		capacity = Math.max(n, 2 * capacity);
-		sortedAvailability = new Float64Array(capacity);
-		sortedRoleFree = new Float64Array(capacity);
-		sortedOffense = new Float64Array(capacity);
-		sortedUsage = new Float64Array(capacity);
-		sortedGuard = new Float64Array(capacity);
-		sortedForward = new Float64Array(capacity);
-		sortedEnumerated = new Int8Array(capacity);
+// WHAT A LINE PLAYS LIKE: all its numbers in one list, in the order below, and
+// a hash of them (pointsOfPlayed). A market moment works through a hundred
+// million of these, and most of that time went on waiting for memory while
+// each number was fetched from a place of its own (2026-12-29).
+const ROLE_FREE = 0;
+const OFFENSE = 1;
+const USAGE = 2;
+const GUARD = 3;
+const FORWARD = 4;
+const FIRST_SKILL = 5;
+const hashNumbers = new Float64Array(FIRST_SKILL + 2);
+const hashBits = new Int32Array(hashNumbers.buffer);
+const chanceNumber = new Float64Array(1);
+const chanceBits = new Int32Array(chanceNumber.buffer);
+// (Whole numbers of 30 bits: a browser keeps those in the object itself.)
+const HASH_BITS = 0x3fffffff;
+export class PlaysLike {
+	readonly nums: readonly number[];
+	readonly valueNoPot: number;
+	readonly input: SynergyInput;
+	readonly age: number | undefined;
+	readonly a: number;
+	readonly b: number;
+	constructor(p: StrengthPlayer) {
+		const input = synergyInput(p.synergy);
+		const { skills } = input;
+		this.input = input;
+		this.valueNoPot = p.valueNoPot;
+		this.age = p.age;
+		this.nums = [
+			p.roleFree,
+			p.offense,
+			p.usage,
+			p.guard,
+			p.forward,
+			skills[0]!,
+			skills[1]!,
+			skills[2]!,
+			skills[3]!,
+			skills[4]!,
+			skills[5]!,
+			skills[6]!,
+			skills[7]!,
+		];
+		for (let i = 0; i < FIRST_SKILL; i++) {
+			hashNumbers[i] = this.nums[i]!;
+		}
+		hashNumbers[FIRST_SKILL] = p.valueNoPot;
+		hashNumbers[FIRST_SKILL + 1] = p.age ?? -1;
+		let a = input.id;
+		let b = ~a;
+		for (let i = 0; i < hashBits.length; i++) {
+			const word = hashBits[i]!;
+			a = Math.imul(a ^ word, 0x9e3779b1);
+			a ^= a >>> 15;
+			b = Math.imul(b ^ word, 0x85ebca77);
+			b ^= b >>> 13;
+		}
+		this.a = a & HASH_BITS;
+		this.b = b & HASH_BITS;
 	}
-	for (let i = 0; i < n; i++) {
-		const p = sorted[i]!;
-		sortedAvailability[i] =
-			Math.min(1, p.availability) * factorAt(factor, i, p);
-		sortedRoleFree[i] = p.roleFree;
-		sortedOffense[i] = p.offense;
-		sortedUsage[i] = p.usage;
-		sortedGuard[i] = p.guard;
-		sortedForward[i] = p.forward;
-		sortedSynergy[i] = p.synergy;
-		sortedSynergyInput[i] = undefined;
-		sortedEnumerated[i] =
-			i === enumerated[0] ? 0 : i === enumerated[1] ? 1 : -1;
-	}
-};
+}
 
-const sortedInput = (i: number) =>
-	(sortedSynergyInput[i] ??= synergyInput(sortedSynergy[i]!));
+// A LINE AS IT IS PLAYED: what it plays like, and the chance it is there.
+export class PlayedLine {
+	readonly like: PlaysLike;
+	readonly availability: number;
+	readonly valueNoPot: number;
+	readonly a: number;
+	readonly b: number;
+	constructor(like: PlaysLike, availability: number) {
+		this.like = like;
+		this.availability = availability;
+		this.valueNoPot = like.valueNoPot;
+		chanceNumber[0] = availability;
+		let { a, b } = like;
+		for (let i = 0; i < 2; i++) {
+			const word = chanceBits[i]!;
+			a = Math.imul(a ^ word, 0x9e3779b1);
+			a ^= a >>> 15;
+			b = Math.imul(b ^ word, 0x85ebca77);
+			b ^= b >>> 13;
+		}
+		this.a = a & HASH_BITS;
+		this.b = b & HASH_BITS;
+	}
+}
+
+// The players who may be there, in pecking order (inPeckingOrder), each with
+// his chance of being there. The enumerated ones (0 and 1) are there for sure
+// if their bit of `mask` is set, and not at all if not.
+let sorted: readonly PlayedLine[] = [];
+let sortedAvailability = new Float64Array(64);
+let sortedEnumerated = new Int8Array(64);
 
 // Everyone up to the last enumerated player is usually there for sure or not
 // at all, so each of them just takes the next place. Who fills the places
@@ -872,21 +903,32 @@ const restHeld = new Int32Array(SYNERGY_PLACES);
 
 const NEVER = 1e-7;
 
+// The players as they come, for fillRest: each one's chance of each place, place
+// by place, and what he plays like, one after another.
+const LIKE_NUMBERS = FIRST_SKILL + NUM_SKILLS;
+let fillSize = 64;
+let fillChances = new Float64Array(ROSTER_PLACES * fillSize);
+let fillLikes = new Float64Array(LIKE_NUMBERS * fillSize);
+// By place: past the last of them with a chance of it.
+const fillUntil = new Int32Array(ROSTER_PLACES);
+
 const fillRest = (from: number, n: number, mask: number) => {
+	if (n - from > fillSize) {
+		fillSize = 2 * (n - from);
+		fillChances = new Float64Array(ROSTER_PLACES * fillSize);
+		fillLikes = new Float64Array(LIKE_NUMBERS * fillSize);
+	}
+	const chances = fillChances;
+	const likes = fillLikes;
+	const size = fillSize;
 	// The chance that exactly j of the players ahead are there, nonzero only
 	// from lo to hi.
 	ahead.fill(0);
 	ahead[0] = 1;
 	let lo = 0;
 	let hi = 0;
-	restFilled.fill(0);
-	restRoleFree.fill(0);
-	restOffense.fill(0);
-	restUsage.fill(0);
-	restGuard.fill(0);
-	restForward.fill(0);
-	restSkills.fill(0);
 	restHeld.fill(-1);
+	let count = 0;
 	for (let i = from; i < n; i++) {
 		let a;
 		const e = sortedEnumerated[i]!;
@@ -898,48 +940,20 @@ const fillRest = (from: number, n: number, mask: number) => {
 		} else {
 			a = sortedAvailability[i]!;
 		}
-		const roleFree = sortedRoleFree[i]!;
-		const offense = sortedOffense[i]!;
-		const usage = sortedUsage[i]!;
-		const guard = sortedGuard[i]!;
-		const forward = sortedForward[i]!;
+		const { nums } = sorted[i]!.like;
+		const to = count * LIKE_NUMBERS;
+		for (let s = 0; s < LIKE_NUMBERS; s++) {
+			likes[to + s] = nums[s]!;
+		}
 		const top = Math.min(hi, ROSTER_PLACES - 1);
 		for (let k = lo; k <= top; k++) {
 			const chance = a * ahead[k]!;
-			restFilled[k]! += chance;
-			restRoleFree[k]! += chance * roleFree;
-			restOffense[k]! += chance * offense;
-			restUsage[k]! += chance * usage;
-			restGuard[k]! += chance * guard;
-			restForward[k]! += chance * forward;
-		}
-		if (lo < SYNERGY_PLACES) {
-			const skills = sortedInput(i).skills;
-			const s0 = skills[0]!;
-			const s1 = skills[1]!;
-			const s2 = skills[2]!;
-			const s3 = skills[3]!;
-			const s4 = skills[4]!;
-			const s5 = skills[5]!;
-			const s6 = skills[6]!;
-			const s7 = skills[7]!;
-			const last = Math.min(hi, SYNERGY_PLACES - 1);
-			for (let k = lo; k <= last; k++) {
-				const chance = a * ahead[k]!;
-				if (chance === 1) {
-					restHeld[k] = i;
-				}
-				const at = k * NUM_SKILLS;
-				restSkills[at]! += chance * s0;
-				restSkills[at + 1]! += chance * s1;
-				restSkills[at + 2]! += chance * s2;
-				restSkills[at + 3]! += chance * s3;
-				restSkills[at + 4]! += chance * s4;
-				restSkills[at + 5]! += chance * s5;
-				restSkills[at + 6]! += chance * s6;
-				restSkills[at + 7]! += chance * s7;
+			chances[k * size + count] = chance;
+			if (chance === 1 && k < SYNERGY_PLACES) {
+				restHeld[k] = i;
 			}
 		}
+		count += 1;
 		for (let j = hi; j >= lo; j--) {
 			const x = ahead[j]!;
 			if (j < ROSTER_PLACES) {
@@ -947,6 +961,7 @@ const fillRest = (from: number, n: number, mask: number) => {
 			}
 			ahead[j] = x * (1 - a);
 		}
+		const was = lo;
 		if (a === 1) {
 			lo += 1;
 		}
@@ -957,9 +972,79 @@ const fillRest = (from: number, n: number, mask: number) => {
 			ahead[lo] = 0;
 			lo += 1;
 		}
+		for (let k = was; k < lo && k < ROSTER_PLACES; k++) {
+			fillUntil[k] = count;
+		}
 		if (lo >= ROSTER_PLACES) {
 			break;
 		}
+	}
+	for (let k = lo; k < ROSTER_PLACES; k++) {
+		fillUntil[k] = count;
+	}
+	// Place by place, everyone who may play it, first to last: added up player by
+	// player instead, each number of each place was read and written back for
+	// every player (2026-12-30). (The first who may play place k is the one with
+	// k ahead of him.)
+	for (let k = 0; k < ROSTER_PLACES; k++) {
+		const until = fillUntil[k]!;
+		const row = k * size;
+		let filled = 0;
+		let roleFree = 0;
+		let offense = 0;
+		let usage = 0;
+		let guard = 0;
+		let forward = 0;
+		for (let i = k, at = k * LIKE_NUMBERS; i < until; i++, at += LIKE_NUMBERS) {
+			const chance = chances[row + i]!;
+			filled += chance;
+			roleFree += chance * likes[at + ROLE_FREE]!;
+			offense += chance * likes[at + OFFENSE]!;
+			usage += chance * likes[at + USAGE]!;
+			guard += chance * likes[at + GUARD]!;
+			forward += chance * likes[at + FORWARD]!;
+		}
+		restFilled[k] = filled;
+		restRoleFree[k] = roleFree;
+		restOffense[k] = offense;
+		restUsage[k] = usage;
+		restGuard[k] = guard;
+		restForward[k] = forward;
+		if (k >= SYNERGY_PLACES || restHeld[k]! >= 0) {
+			continue;
+		}
+		let s0 = 0;
+		let s1 = 0;
+		let s2 = 0;
+		let s3 = 0;
+		let s4 = 0;
+		let s5 = 0;
+		let s6 = 0;
+		let s7 = 0;
+		for (
+			let i = k, at = k * LIKE_NUMBERS + FIRST_SKILL;
+			i < until;
+			i++, at += LIKE_NUMBERS
+		) {
+			const chance = chances[row + i]!;
+			s0 += chance * likes[at]!;
+			s1 += chance * likes[at + 1]!;
+			s2 += chance * likes[at + 2]!;
+			s3 += chance * likes[at + 3]!;
+			s4 += chance * likes[at + 4]!;
+			s5 += chance * likes[at + 5]!;
+			s6 += chance * likes[at + 6]!;
+			s7 += chance * likes[at + 7]!;
+		}
+		const to = k * NUM_SKILLS;
+		restSkills[to] = s0;
+		restSkills[to + 1] = s1;
+		restSkills[to + 2] = s2;
+		restSkills[to + 3] = s3;
+		restSkills[to + 4] = s4;
+		restSkills[to + 5] = s5;
+		restSkills[to + 6] = s6;
+		restSkills[to + 7] = s7;
 	}
 };
 
@@ -984,13 +1069,14 @@ const byPlace = (sure: number, mask: number) => {
 		}
 		if (next < ROSTER_PLACES) {
 			placeFilled[next] = 1;
-			placeRoleFree[next] = sortedRoleFree[i]!;
-			placeOffense[next] = sortedOffense[i]!;
-			placeUsage[next] = sortedUsage[i]!;
-			placeGuard[next] = sortedGuard[i]!;
-			placeForward[next] = sortedForward[i]!;
+			const { nums, input } = sorted[i]!.like;
+			placeRoleFree[next] = nums[ROLE_FREE]!;
+			placeOffense[next] = nums[OFFENSE]!;
+			placeUsage[next] = nums[USAGE]!;
+			placeGuard[next] = nums[GUARD]!;
+			placeForward[next] = nums[FORWARD]!;
 			if (next < SYNERGY_PLACES) {
-				placeHeld[next] = sortedInput(i);
+				placeHeld[next] = input;
 			}
 		}
 		next += 1;
@@ -1019,7 +1105,7 @@ const byPlace = (sure: number, mask: number) => {
 		const held = restHeld[rest]!;
 		const filled = restFilled[rest]!;
 		if (held >= 0) {
-			placeHeld[k] = sortedInput(held);
+			placeHeld[k] = sorted[held]!.like.input;
 		} else if (filled === 0) {
 			placeHeld[k] = replacementInput;
 		} else {
@@ -1040,14 +1126,17 @@ const byPlace = (sure: number, mask: number) => {
 // valueNoPot keeps ties as they come, which an insertion sort does too. The
 // first `orderSize` of `order` (kept and reused, never cut back: cutting an
 // array back gives up its storage, and it was made again for each of the
-// near million rosters a market moment prices).
-const order: (StrengthPlayer & { availability: number })[] = [];
-const orderValue: number[] = [];
+// near million rosters a market moment prices) - sorted by their places in the
+// list they came in, as numbers are cheaper to move than what they stand for.
+const order: PlayedLine[] = [];
 let orderSize = 0;
-const inPeckingOrder = (
-	players: readonly (StrengthPlayer & { availability: number })[],
-	count: number,
-) => {
+let orderValue = new Float64Array(128);
+let orderFrom = new Int32Array(128);
+const inPeckingOrder = (players: readonly PlayedLine[], count: number) => {
+	if (count > orderValue.length) {
+		orderValue = new Float64Array(2 * count);
+		orderFrom = new Int32Array(2 * count);
+	}
 	let size = 0;
 	for (let k = 0; k < count; k++) {
 		const p = players[k]!;
@@ -1056,25 +1145,25 @@ const inPeckingOrder = (
 		}
 		const v = p.valueNoPot;
 		if (!Number.isFinite(v)) {
-			const sorted: (StrengthPlayer & { availability: number })[] = [];
-			for (let i = 0; i < count; i++) {
-				if (players[i]!.availability > 0) {
-					sorted.push(players[i]!);
-				}
-			}
-			sorted.sort(byValueNoPot);
-			orderSize = sorted.length;
-			return sorted;
+			const there = players
+				.slice(0, count)
+				.filter((x) => x.availability > 0)
+				.sort((a, b) => b.valueNoPot - a.valueNoPot);
+			orderSize = there.length;
+			return there;
 		}
 		let j = size;
 		while (j > 0 && v > orderValue[j - 1]!) {
-			order[j] = order[j - 1]!;
 			orderValue[j] = orderValue[j - 1]!;
+			orderFrom[j] = orderFrom[j - 1]!;
 			j -= 1;
 		}
-		order[j] = p;
 		orderValue[j] = v;
+		orderFrom[j] = k;
 		size += 1;
+	}
+	for (let i = 0; i < size; i++) {
+		order[i] = players[orderFrom[i]!]!;
 	}
 	orderSize = size;
 	return order;
@@ -1087,12 +1176,12 @@ const ENUMERATED = 2;
 // order: one for everyone, one a place (past the last, none), or one by the
 // player.
 export type AvailabilityFactor =
-	number | readonly number[] | ((p: StrengthPlayer) => number);
-const factorAt = (factor: AvailabilityFactor, i: number, p: StrengthPlayer) =>
+	number | readonly number[] | ((p: { age?: number }) => number);
+const factorAt = (factor: AvailabilityFactor, i: number, p: PlayedLine) =>
 	typeof factor === "number"
 		? factor
 		: typeof factor === "function"
-			? factor(p)
+			? factor(p.like)
 			: (factor[i] ?? 1);
 
 // Where the players played out both ways stand in the pecking order (-1 for
@@ -1111,23 +1200,40 @@ export const expectedRosterPoints = (
 	// Only the first this many of `players`.
 	count = players.length,
 ) => {
-	const sorted = inPeckingOrder(players, count);
-	const n = orderSize;
+	const lines: PlayedLine[] = [];
+	for (let i = 0; i < count; i++) {
+		const p = players[i]!;
+		lines.push(new PlayedLine(new PlaysLike(p), p.availability));
+	}
+	return pointsInOrder(inPeckingOrder(lines, count), orderSize, factor);
+};
+
+// The same for the first n of these, there and in pecking order already.
+const pointsInOrder = (
+	lines: readonly PlayedLine[],
+	n: number,
+	factor: AvailabilityFactor,
+) => {
+	sorted = lines;
+	if (n > sortedAvailability.length) {
+		sortedAvailability = new Float64Array(2 * n);
+		sortedEnumerated = new Int8Array(2 * n);
+	}
 	const uncertain = uncertainNow;
 	uncertain[0] = -1;
 	uncertain[1] = -1;
 	let uncertainCount = 0;
 	for (let i = 0; i < n; i++) {
-		const p = sorted[i]!;
-		if (Math.min(1, p.availability) * factorAt(factor, i, p) < 1) {
+		const p = lines[i]!;
+		const there = Math.min(1, p.availability) * factorAt(factor, i, p);
+		sortedAvailability[i] = there;
+		sortedEnumerated[i] = -1;
+		if (there < 1 && uncertainCount < ENUMERATED) {
 			uncertain[uncertainCount] = i;
+			sortedEnumerated[i] = uncertainCount;
 			uncertainCount += 1;
-			if (uncertainCount === ENUMERATED) {
-				break;
-			}
 		}
 	}
-	layOut(sorted, n, uncertain, factor);
 	let sure = n;
 	if (uncertainCount > 0) {
 		sure = 0;
@@ -1164,6 +1270,131 @@ export const expectedRosterPoints = (
 		}
 	}
 	return total;
+};
+
+// One line of a roster as it is played: as one player, or two halves of him, or
+// nobody, and a hash of them. (Two free agents a team is expected to sign are
+// one too.)
+export class PlayedAs {
+	readonly one: PlayedLine | undefined;
+	readonly two: PlayedLine | undefined;
+	readonly a: number;
+	readonly b: number;
+	constructor(one: PlayedLine | undefined, two: PlayedLine | undefined) {
+		this.one = one;
+		this.two = two;
+		let a = 0;
+		let b = -1;
+		if (one) {
+			a = Math.imul(a ^ one.a, 0x9e3779b1);
+			a ^= a >>> 15;
+			b = Math.imul(b ^ one.b, 0x85ebca77);
+			b ^= b >>> 13;
+		}
+		if (two) {
+			a = Math.imul(a ^ two.a, 0x9e3779b1);
+			a ^= a >>> 15;
+			b = Math.imul(b ^ two.b, 0x85ebca77);
+			b ^= b >>> 13;
+		}
+		// (0 for nobody.)
+		this.a = one || two ? a & HASH_BITS || 1 : 0;
+		this.b = b & HASH_BITS;
+	}
+}
+
+// A ROSTER PLAYED BEFORE has its points remembered, for the rosters seen most
+// recently: half of the million and a half a round of a summer's trades prices
+// are one priced before - a season a deal leaves alone, or one a decision on
+// whom to let go doesn't reach (2026-12-29). By two hashes, 60 bits in all, of
+// everything its points are worked out from: two different rosters taken for
+// each other is a one in 10^13 chance each.
+const PLAYED_SLOTS = 1 << 17;
+const playedHashes = new Int32Array(2 * PLAYED_SLOTS);
+const playedPoints = new Float64Array(PLAYED_SLOTS).fill(Number.NaN);
+let playedReplacement: StrengthPlayer | undefined;
+let playedGuardsCost = Number.NaN;
+let playedForwardsCost = Number.NaN;
+
+const rememberedAt = (a: number, b: number) => {
+	const slot = (a ^ (b >>> 7)) & (PLAYED_SLOTS - 1);
+	return playedHashes[2 * slot] === a && playedHashes[2 * slot + 1] === b
+		? playedPoints[slot]!
+		: Number.NaN;
+};
+const remember = (a: number, b: number, points: number) => {
+	const slot = (a ^ (b >>> 7)) & (PLAYED_SLOTS - 1);
+	playedHashes[2 * slot] = a;
+	playedHashes[2 * slot + 1] = b;
+	playedPoints[slot] = points;
+};
+
+// expectedRosterPoints of a roster in parts: the first `count` of these, then
+// `extra`, then `more`. (`factorId`: a number for the factor, no other's.)
+// Looked for as it comes: a roster's lines come in the order it got them, and
+// nearly always in the same one.
+const playing: PlayedLine[] = [];
+export const pointsOfPlayed = (
+	lines: readonly PlayedAs[],
+	count: number,
+	extra: readonly PlayedAs[],
+	more: readonly PlayedAs[],
+	factor: AvailabilityFactor,
+	factorId: number,
+) => {
+	const replacement = getReplacement();
+	const { positions, guardsCostScale, forwardsCostScale } = strengthSettings;
+	const guardsCost = positions ? guardsCostScale : 0;
+	const forwardsCost = positions ? forwardsCostScale : 0;
+	if (
+		replacement !== playedReplacement ||
+		guardsCost !== playedGuardsCost ||
+		forwardsCost !== playedForwardsCost
+	) {
+		playedReplacement = replacement;
+		playedGuardsCost = guardsCost;
+		playedForwardsCost = forwardsCost;
+		playedPoints.fill(Number.NaN);
+	}
+	let a = factorId;
+	let b = ~factorId;
+	for (let part = 0; part < 3; part++) {
+		const from = part === 0 ? lines : part === 1 ? extra : more;
+		const size = part === 0 ? count : from.length;
+		for (let i = 0; i < size; i++) {
+			const played = from[i]!;
+			if (played.a !== 0) {
+				a = Math.imul(a ^ played.a, 0x9e3779b1);
+				a ^= a >>> 15;
+				b = Math.imul(b ^ played.b, 0x85ebca77);
+				b ^= b >>> 13;
+			}
+		}
+	}
+	const had = rememberedAt(a, b);
+	if (!Number.isNaN(had)) {
+		return had;
+	}
+	let n = 0;
+	for (let part = 0; part < 3; part++) {
+		const from = part === 0 ? lines : part === 1 ? extra : more;
+		const size = part === 0 ? count : from.length;
+		for (let i = 0; i < size; i++) {
+			const { one, two } = from[i]!;
+			if (one) {
+				playing[n] = one;
+				n += 1;
+			}
+			if (two) {
+				playing[n] = two;
+				n += 1;
+			}
+		}
+	}
+	const ordered = inPeckingOrder(playing, n);
+	const points = pointsInOrder(ordered, orderSize, factor);
+	remember(a, b, points);
+	return points;
 };
 
 export const HOME_COURT_POINTS = MODEL.home;

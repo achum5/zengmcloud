@@ -1,8 +1,10 @@
 import { assert, test } from "vitest";
 import {
+	couldBeat,
 	fairToSeller,
 	sellerHasItsAsk,
 	marketSettings,
+	nextDeal,
 	withAlternatives,
 	type SmartDeal,
 } from "./market.ts";
@@ -48,6 +50,56 @@ test("a seller asks for half of what a deal makes for both", () => {
 	assert.isFalse(sellerHasItsAsk(0.05, 0.24, 0.1));
 	// A deal that makes its buyer next to nothing isn't haggled over.
 	assert.isTrue(sellerHasItsAsk(0.002, 0.01));
+});
+
+test("each team takes the best deal it has open, whoever its buyer", () => {
+	const open = (
+		seller: number,
+		buyer: number,
+		sellerSure: number,
+		buyerSure: number,
+	): SmartDeal => ({ ...deal(seller, buyer, 0.1), sellerSure, buyerSure });
+	// Team 1 would sell to team 2, which gains the most of anybody, but does
+	// better buying from team 3.
+	const sells = open(1, 2, 0.1, 0.3);
+	const buys = open(3, 1, 0.14, 0.14);
+	const others = open(4, 5, 0.02, 0.05);
+	assert.strictEqual(nextDeal([sells, buys, others]), buys);
+	// Team 3 likes selling to team 6 better, team 6 too: that first.
+	const instead = open(3, 6, 0.2, 0.1);
+	assert.strictEqual(nextDeal([sells, buys, instead, others]), instead);
+	// The best open to both its teams, the most for its buyer first.
+	assert.strictEqual(nextDeal([sells, others]), sells);
+	// Each would rather make another, round in a circle: the first.
+	const circle = [
+		open(1, 2, 0.1, 0.3),
+		open(2, 3, 0.4, 0.1),
+		open(3, 1, 0.2, 0.05),
+	];
+	assert.strictEqual(nextDeal(circle), circle[0]);
+	assert.isUndefined(nextDeal([]));
+});
+
+test("before a player goes, his team asks whoever could beat the deal, the one that could pay the most first", () => {
+	const bidder = (tid: number, most: number) => ({
+		tid,
+		most,
+		gain: 0,
+		want: 0,
+	});
+	const of = {
+		bidders: [bidder(1, 0.2), bidder(2, 0.5), bidder(3, 0.4), bidder(4, 0.3)],
+		asked: new Set([1]),
+		needs: 0.1,
+	};
+	const nobody = new Set<number>();
+	assert.strictEqual(couldBeat(of, 0.05, nobody), 2);
+	// One that has dealt already this time round isn't there to ask.
+	assert.strictEqual(couldBeat(of, 0.05, new Set([2])), 3);
+	of.asked.add(2).add(3);
+	assert.strictEqual(couldBeat(of, 0.15, nobody), 4);
+	// What it could pay past what his team needs for him is no better.
+	assert.isUndefined(couldBeat(of, 0.2, nobody));
 });
 
 test("a buyer's next best is its best deal with another seller, that seller taking what it must", async () => {

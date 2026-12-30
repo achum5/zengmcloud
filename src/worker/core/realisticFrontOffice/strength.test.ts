@@ -12,11 +12,16 @@ import {
 	forwardWeight,
 	getReplacement,
 	guardWeight,
+	PlayedAs,
+	PlayedLine,
 	playerLine,
+	PlaysLike,
+	pointsOfPlayed,
 	positionCost,
 	ROSTER_PLACES,
 	rosterPoints,
 	SLOT_MINUTES,
+	strengthSettings,
 	typicalSynergy,
 	type StrengthPlayer,
 	type ValueRatings,
@@ -331,7 +336,8 @@ test("injuries by minutes cost a star with little behind him more than the same 
 test("by age, injuries yet to come cost an old roster more than a young one as good", () => {
 	const lines = (players: StrengthPlayer[], age: number) =>
 		players.map((p) => ({ ...p, availability: 1, age }));
-	const byAge = (p: StrengthPlayer) => 1 - 0.08 * 1.038 ** ((p.age ?? 26) - 26);
+	const byAge = (p: { age?: number }) =>
+		1 - 0.08 * 1.038 ** ((p.age ?? 26) - 26);
 	const loss = (age: number) =>
 		expectedRosterPoints(lines(roster, age)) -
 		expectedRosterPoints(lines(roster, age), byAge);
@@ -343,4 +349,49 @@ test("by age, injuries yet to come cost an old roster more than a young one as g
 		expectedRosterPoints(lines(roster, 26), 0.92),
 		1e-9,
 	);
+});
+
+test("a roster in parts, and one played before, has the points of its players", () => {
+	const random = makeSeededRandom(5);
+	const line = () => {
+		const p = {
+			...at(35 + 40 * random()),
+			availability: random() < 0.5 ? 1 : random(),
+			age: 19 + Math.floor(18 * random()),
+		};
+		return { p, played: new PlayedLine(new PlaysLike(p), p.availability) };
+	};
+	const older = (p: { age?: number }) => 1 - 0.01 * ((p.age ?? 26) - 18);
+	for (let n = 0; n < 40; n++) {
+		// Players, some of them as two halves, and places with nobody.
+		const flat: ReturnType<typeof line>["p"][] = [];
+		const part = (size: number) =>
+			Array.from({ length: size }, () => {
+				const kind = random();
+				const one = kind < 0.9 ? line() : undefined;
+				const two = kind < 0.4 ? line() : undefined;
+				for (const x of [one, two]) {
+					if (x) {
+						flat.push(x.p);
+					}
+				}
+				return new PlayedAs(one?.played, two?.played);
+			});
+		const parts = [part(9), part(2), part(6)] as const;
+		const played = (factor: number | typeof older, id: number) =>
+			pointsOfPlayed(parts[0], 9, parts[1], parts[2], factor, id);
+		const points = expectedRosterPoints(flat);
+		assert.strictEqual(played(1, 1), points);
+		assert.strictEqual(played(1, 1), points);
+		assert.strictEqual(played(older, 2), expectedRosterPoints(flat, older));
+		// What was worked out under other settings isn't taken for it.
+		const { positions } = strengthSettings;
+		strengthSettings.positions = !positions;
+		try {
+			assert.strictEqual(played(1, 1), expectedRosterPoints(flat));
+		} finally {
+			strengthSettings.positions = positions;
+		}
+		assert.strictEqual(played(1, 1), points);
+	}
 });

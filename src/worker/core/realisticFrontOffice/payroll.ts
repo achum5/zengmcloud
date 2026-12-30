@@ -53,11 +53,13 @@ const HAUL: readonly (readonly number[])[] = [
 let memoKey = "";
 const salaryMemo = new Map<number, number>();
 let rookieSalaries: number[] = [];
+let salariesRead = 0;
 const memo = () => {
 	const key = `${g.get("minContract")}:${g.get("maxContract")}:${g.get("salaryCapType")}:${g.get("numActiveTeams")}:${g.get("numDraftRounds")}:${g.get("draftPickAutoContractPercent")}:${g.get("draftPickAutoContractRounds")}`;
 	if (key !== memoKey) {
 		memoKey = key;
 		salaryMemo.clear();
+		salariesRead += 1;
 		rookieSalaries = getRookieSalaries();
 	}
 };
@@ -88,6 +90,9 @@ export const marketSalaries = () => {
 	memo();
 	return salaryFor;
 };
+
+// Which settings those are read on: counted up when they change.
+export const marketSalariesRead = () => salariesRead;
 
 // The same by how good the team is, in the season the room is for: free
 // agents want to win, so a bad team's room buys less - with 30% of the cap, a
@@ -133,7 +138,13 @@ const HAUL_BY_RECORD: readonly {
 	},
 ];
 
-const rowAt = (table: readonly (readonly number[])[], share: number) => {
+// The row of a table at this share of the cap, between its rows (kept and
+// reused: every season of every roster priced reads four).
+const rowAt = (
+	table: readonly (readonly number[])[],
+	share: number,
+	row: Float64Array,
+) => {
 	const s = Math.min(table.at(-1)![0]!, Math.max(table[0]![0]!, share));
 	let i = 0;
 	while (i < table.length - 2 && table[i + 1]![0]! < s) {
@@ -142,12 +153,21 @@ const rowAt = (table: readonly (readonly number[])[], share: number) => {
 	const lo = table[i]!;
 	const hi = table[i + 1]!;
 	const t = (s - lo[0]!) / (hi[0]! - lo[0]!);
-	return lo.map((x, k) => x + t * (hi[k]! - x));
+	for (let k = 0; k < HAUL_COLUMNS; k++) {
+		row[k] = lo[k]! + t * (hi[k]! - lo[k]!);
+	}
 };
 
+// (The room, then two free agents: each his chance, and four numbers for who
+// he is.)
+const HAUL_COLUMNS = 11;
+const haulRow = new Float64Array(HAUL_COLUMNS);
+const haulRowNext = new Float64Array(HAUL_COLUMNS);
 const haulAt = (share: number, winp: number | undefined) => {
+	const row = haulRow;
 	if (winp === undefined) {
-		return rowAt(HAUL, share);
+		rowAt(HAUL, share, row);
+		return row;
 	}
 	const tables = HAUL_BY_RECORD;
 	const w = Math.min(tables.at(-1)!.winp, Math.max(tables[0]!.winp, winp));
@@ -155,11 +175,35 @@ const haulAt = (share: number, winp: number | undefined) => {
 	while (i < tables.length - 2 && tables[i + 1]!.winp < w) {
 		i += 1;
 	}
-	const lo = rowAt(tables[i]!.rows, share);
-	const hi = rowAt(tables[i + 1]!.rows, share);
+	const next = haulRowNext;
+	rowAt(tables[i]!.rows, share, row);
+	rowAt(tables[i + 1]!.rows, share, next);
 	const t = (w - tables[i]!.winp) / (tables[i + 1]!.winp - tables[i]!.winp);
-	return lo.map((x, k) => x + t * (hi[k]! - x));
+	for (let k = 0; k < HAUL_COLUMNS; k++) {
+		row[k] = row[k]! + t * (next[k]! - row[k]!);
+	}
+	return row;
 };
+
+// What a team's room and record count for in what the room buys (haulAt): the
+// room as a share of the cap, and the record - past the ends of the tables, as
+// at the ends. Most teams are over the cap most seasons ahead, all of them
+// with the same none.
+const LEAST_SHARE = Math.min(
+	HAUL[0]![0]!,
+	...HAUL_BY_RECORD.map(({ rows }) => rows[0]![0]!),
+);
+const MOST_SHARE = Math.max(
+	HAUL.at(-1)![0]!,
+	...HAUL_BY_RECORD.map(({ rows }) => rows.at(-1)![0]!),
+);
+export const shareThatBuys = (share: number) =>
+	Math.min(MOST_SHARE, Math.max(LEAST_SHARE, share));
+export const winpThatBuys = (winp: number) =>
+	Math.min(
+		HAUL_BY_RECORD.at(-1)!.winp,
+		Math.max(HAUL_BY_RECORD[0]!.winp, winp),
+	);
 
 // During free agency, how much of the market the coming season's room was
 // measured against is still out there: the quality of the free agents left
@@ -178,32 +222,52 @@ export const setFreeAgentPoolLeft = (share: number) => {
 export const freeAgentPoolShare = () =>
 	poolLeft?.key === poolKey() ? poolLeft.share : undefined;
 
-// The free agents a team with this much room is expected to sign, each with
-// the chance it does. `duringFreeAgency`: room in the free agency under way,
-// whose chances shrink as the best free agents sign.
-export const signingsWith = (
+// The free agents a team with this much room is expected to sign, two of them:
+// each his chance (BOUGHT_ONE, BOUGHT_TWO), and next to it four numbers for who
+// he is. `duringFreeAgency`: room in the free agency under way, whose chances
+// shrink as the best free agents sign. (The same list every time: read at once.)
+export const BOUGHT_ONE = 1;
+export const BOUGHT_TWO = 6;
+export const boughtWithRoom = (
 	room: number,
 	duringFreeAgency?: boolean,
 	// The share of its games the team is expected to win that season: room
 	// priced by it (HAUL_BY_RECORD), or the same for every team (HAUL).
 	winp?: number,
-): (StrengthPlayer & { availability: number })[] => {
+) => {
 	const h = haulAt(room / g.get("salaryCap"), winp);
 	const left =
 		duringFreeAgency && poolLeft?.key === poolKey() ? poolLeft.share : 1;
-	return [h.slice(1, 6), h.slice(6, 11)].map(
-		([chance, roleFree, offense, usage, ovr]) => ({
-			roleFree: roleFree!,
-			offense: offense!,
-			usage: usage!,
-			// Who he is is not known yet: a typical player of his overall.
-			synergy: typicalSynergy(ovr!),
-			guard: TYPICAL_GUARD,
-			forward: TYPICAL_FORWARD,
-			valueNoPot: ovr!,
-			availability: chance! * left,
-		}),
-	);
+	h[BOUGHT_ONE]! *= left;
+	h[BOUGHT_TWO]! *= left;
+	return h;
+};
+// The player at one of those places of the list.
+export const boughtAt = (
+	h: Float64Array,
+	at: number,
+): StrengthPlayer & { availability: number } => {
+	const ovr = h[at + 4]!;
+	return {
+		roleFree: h[at + 1]!,
+		offense: h[at + 2]!,
+		usage: h[at + 3]!,
+		// Who he is is not known yet: a typical player of his overall.
+		synergy: typicalSynergy(ovr),
+		guard: TYPICAL_GUARD,
+		forward: TYPICAL_FORWARD,
+		valueNoPot: ovr,
+		availability: h[at]!,
+	};
+};
+
+export const signingsWith = (
+	room: number,
+	duringFreeAgency?: boolean,
+	winp?: number,
+) => {
+	const h = boughtWithRoom(room, duringFreeAgency, winp);
+	return [boughtAt(h, BOUGHT_ONE), boughtAt(h, BOUGHT_TWO)];
 };
 
 // What a pick's player is paid in his n-th season after the draft (1 is his
