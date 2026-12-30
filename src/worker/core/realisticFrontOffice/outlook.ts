@@ -338,12 +338,18 @@ export type LeagueOutlook = {
 	playoffGames?: number;
 };
 
+// What a team wants a prospect for: all of its goal, or only what he does for
+// it this season and next ("now"), or after ("later").
+export type WantedFor = "goal" | "now" | "later";
 export type ClassBoard = {
 	// Bumped whenever it changes, for what is remembered from it.
 	version: number;
 	season: number;
 	// The prospects still there, best first by what each is generally worth.
 	prospects: Player[];
+	// What each of them would do for a team, in titles, where the smart CPU
+	// reads it (smartCpu/worth.ts wantOf): whom its picks are for.
+	wants?: (tid: number, p: Player, by?: WantedFor) => number | undefined;
 	// The draft's picks still to be made, in order, as "round:pick".
 	order: string[];
 	// Where each of them is in the order.
@@ -1544,7 +1550,11 @@ export const ensureRetention = async (
 export type PickLike = Pick<
 	DraftPick,
 	"originalTid" | "season" | "round" | "pick"
->;
+> & {
+	// One of this draft's, as this prospect whoever it would get (what he
+	// would do for a team: smartCpu/worth.ts wantOf).
+	readAs?: Player;
+};
 
 // A pick's player as a roster sees him, and what he is expected to be paid.
 type PickAt = {
@@ -1565,7 +1575,7 @@ type PickYears = {
 	round: number;
 	pick: number;
 	board: number;
-	// The prospect it is read as, for one of this draft's (classReadOf).
+	// The prospect it is read as, for one of this draft's (classReadsOf).
 	read: number | undefined;
 	// Whether the team holding it is the one it came from (COLA's draw).
 	own: boolean;
@@ -1582,9 +1592,10 @@ const pickYearsOf = (
 	outlook: Omit<LeagueOutlook, "teams" | "titleCurves" | "playoffCurves">,
 	dp: PickLike,
 	holder: number,
+	// The prospect it is read as with the holder's others (classReadsOf).
+	read: number | undefined,
 ) => {
 	let entry = outlook.pickYears.get(dp);
-	const read = classReadOf(outlook, dp, holder)?.pid;
 	const own = holder === dp.originalTid;
 	const known = knownClassFor(outlook, dp, holder) !== undefined;
 	const colaPath = colaPathFor(outlook, holder);
@@ -1858,6 +1869,9 @@ export const pickLineAt = (
 	// The team holding it, where that matters (COLA's draw); the team it
 	// came from if not given.
 	holder?: number,
+	// One of this draft's: the prospect it is read as, where the holder's
+	// others were read with it (classReadsOf).
+	read?: Player | null,
 ): PickAt | undefined => {
 	const season = outlookSeason(outlook, y);
 	if (typeof dp.season !== "number" || dp.season >= season) {
@@ -1867,7 +1881,7 @@ export const pickLineAt = (
 	const boom =
 		holder === undefined ? boomNow() : outlookSettingFor(holder, "boom");
 	const boomKey = boom ? ":B" : "";
-	const fromClass = classPickAt(outlook, dp, y, boom, holder);
+	const fromClass = classPickAt(outlook, dp, y, boom, holder, read);
 	if (fromClass !== undefined) {
 		return fromClass ?? undefined;
 	}
@@ -2267,39 +2281,110 @@ const asDrafted = (p: Player, round: number, slot: number, season: number) => {
 	} as Player;
 };
 
+// Where one of this draft's picks is among those still to be made, once the
+// class is known and the order set. Undefined for a pick the board does not
+// price.
+const classPlaceOf = (board: ClassBoard | undefined, dp: PickLike) =>
+	board && dp.season === board.season && dp.pick > 0
+		? board.places.get(`${dp.round}:${dp.pick}`)
+		: undefined;
+
+const isOnTheClock = (board: ClassBoard, dp: PickLike) =>
+	board.clock?.at === `${dp.round}:${dp.pick}`;
+
 // Whether a pick is priced as one of the class's players (classPickAt).
 export const isClassPick = (
 	outlook: Pick<LeagueOutlook, "classBoard">,
 	dp: PickLike,
-) => classReadOf(outlook, dp) !== undefined;
+) => classPlaceOf(outlook.classBoard, dp) !== undefined;
 
-// The prospect one of this draft's picks is read as, once the class is known
-// and the order set: the player who would go there off a board of the class
-// by what each prospect is generally worth - or for the pick on the clock,
-// the one the team holding it would take (ClassBoard.clock). Undefined for a
-// pick the board does not price, null for one with nobody left.
+// The prospect each of these picks of this draft is read as by the team
+// holding them. A PICK IS A CHOICE: of whoever the board leaves for it - all
+// but as many as pick before it, best first by what each is generally worth -
+// the one the team wants most (ClassBoard.wants), as it will choose when it is
+// up; its picks one after another, nobody twice, nor anybody on its roster
+// already (a prospect it is weighing). So whoever a pick can get,
+// every pick before it can: read as the one prospect the board has going
+// there, the 16th pick was worth more than the 5th to teams it had an older,
+// readier one for, and they turned the 5th down for it (the owner's league,
+// 2028 draft). For the pick on the clock, the one the team was found to want
+// most (ClassBoard.clock). Read with no team, the board's own at that place.
+// Undefined for a pick the board does not price, null for one with nobody
+// left - or nobody who would do the team any good.
+export const classReadsOf = (
+	outlook: Pick<LeagueOutlook, "classBoard">,
+	picks: readonly PickLike[],
+	holder?: number,
+	players: readonly Pick<Player, "pid">[] = [],
+	by: WantedFor = "goal",
+): (Player | null | undefined)[] => {
+	const reads = new Array<Player | null | undefined>(picks.length).fill(
+		undefined,
+	);
+	const board = outlook.classBoard;
+	if (!board) {
+		return reads;
+	}
+	const places: { i: number; k: number }[] = [];
+	for (const [i, dp] of picks.entries()) {
+		if (dp.readAs) {
+			reads[i] = dp.readAs;
+			continue;
+		}
+		const k = classPlaceOf(board, dp);
+		if (k !== undefined) {
+			places.push({ i, k });
+		}
+	}
+	if (places.length === 0) {
+		return reads;
+	}
+	if (holder === undefined) {
+		for (const { i, k } of places) {
+			reads[i] = board.prospects[k] ?? null;
+		}
+		return reads;
+	}
+	places.sort((a, b) => a.k - b.k);
+	// As many as there are picks left: nobody takes the rest.
+	const wanted = Math.min(board.prospects.length, board.order.length);
+	const taken = new Set<Player>();
+	for (const { i, k } of places) {
+		const dp = picks[i]!;
+		const clock =
+			by === "goal" && isOnTheClock(board, dp)
+				? board.clock!.choices.get(holder)
+				: undefined;
+		let best: Player | null = clock ?? null;
+		if (!clock) {
+			let most = board.wants ? 0 : Number.NEGATIVE_INFINITY;
+			for (let j = k; j < wanted; j++) {
+				const p = board.prospects[j]!;
+				const want = board.wants?.(holder, p, by) ?? -j;
+				if (
+					want > most &&
+					!taken.has(p) &&
+					!players.some((x) => x.pid === p.pid)
+				) {
+					best = p;
+					most = want;
+				}
+			}
+		}
+		if (best) {
+			taken.add(best);
+		}
+		reads[i] = best;
+	}
+	return reads;
+};
+
+// The prospect one of this draft's picks is read as, alone (classReadsOf).
 export const classReadOf = (
 	outlook: Pick<LeagueOutlook, "classBoard">,
 	dp: PickLike,
 	holder?: number,
-): Player | null | undefined => {
-	const board = outlook.classBoard;
-	if (!board || dp.season !== board.season || dp.pick <= 0) {
-		return undefined;
-	}
-	const at = `${dp.round}:${dp.pick}`;
-	const k = board.places.get(at);
-	if (k === undefined) {
-		return undefined;
-	}
-	if (holder !== undefined && board.clock?.at === at) {
-		const p = board.clock.choices.get(holder);
-		if (p) {
-			return p;
-		}
-	}
-	return board.prospects[k] ?? null;
-};
+) => classReadsOf(outlook, [dp], holder)[0];
 
 // One of this draft's picks, as the player it is read as (classReadOf) -
 // undefined for a pick the board does not price, null for one with nobody
@@ -2310,9 +2395,10 @@ const classPickAt = (
 	y: number,
 	boom = false,
 	holder?: number,
+	read?: Player | null,
 ): PickAt | null | undefined => {
 	const board = outlook.classBoard;
-	const p = classReadOf(outlook, dp, holder);
+	const p = read === undefined ? classReadOf(outlook, dp, holder) : read;
 	if (!board || p === undefined) {
 		return undefined;
 	}
@@ -2575,6 +2661,7 @@ export const buildClassBoard = async (
 		prospects: prospects.sort(
 			(a, b) => worth.get(b.pid)! - worth.get(a.pid)! || a.pid - b.pid,
 		),
+		wants: outlook.classBoard?.wants,
 		order: order.map((dp) => `${dp.round}:${dp.pick}`),
 		places: new Map(order.map((dp, k) => [`${dp.round}:${dp.pick}`, k])),
 	};
@@ -3002,7 +3089,10 @@ export const teamPoints = (
 	const byPlayer = players.map((p, i) =>
 		outlook.lines.of(p, outlook.season, gamesRemaining, retention[i]!, boom),
 	);
-	const byPick = picks.map((dp) => pickYearsOf(outlook, dp, tid));
+	const reads = classReadsOf(outlook, picks, tid, players);
+	const byPick = picks.map((dp, i) =>
+		pickYearsOf(outlook, dp, tid, reads[i]?.pid),
+	);
 	// Each pick's key, made once rather than every season.
 	const pickKeys: (string | undefined)[] = [];
 	// League settings, looked up once: nothing here can change them.
@@ -3092,7 +3182,7 @@ export const teamPoints = (
 			const byYear = byPick[i]!.byYear;
 			let at = byYear[y];
 			if (at === undefined) {
-				at = pickLineAt(outlook, picks[i]!, y, 0, tid) ?? null;
+				at = pickLineAt(outlook, picks[i]!, y, 0, tid, reads[i]) ?? null;
 				byYear[y] = at;
 			}
 			if (at) {
@@ -5302,6 +5392,30 @@ export const deadlineViewFor = (
 		: view;
 };
 
+// What each season at these strengths is worth to a franchise (franchiseValue),
+// less the further off it is.
+export const seasonWorths = (
+	outlook: LeagueOutlook,
+	strengths: readonly number[],
+	tid?: number,
+	asItStands = false,
+) => {
+	const { title, playoff } = curvesFor(outlook, tid);
+	const built = asItStands ? undefined : builtOf.get(strengths);
+	return strengths.map(
+		(s, y) =>
+			PATIENCE ** y *
+			worthAt(
+				outlook,
+				title[y]!,
+				playoff[y]!,
+				y,
+				built?.[y]?.() ?? s,
+				asItStands ? undefined : tid,
+			),
+	);
+};
+
 // What a run of seasons at these strengths is worth to a franchise, in titles:
 // discounted title chances, plus a sliver for making the playoffs.
 export const franchiseValue = (
@@ -5311,20 +5425,9 @@ export const franchiseValue = (
 	// As its title chances stand, not building toward them (buildToward).
 	asItStands = false,
 ) => {
-	const { title, playoff } = curvesFor(outlook, tid);
-	const built = asItStands ? undefined : builtOf.get(strengths);
 	let value = 0;
-	for (const [y, s] of strengths.entries()) {
-		value +=
-			PATIENCE ** y *
-			worthAt(
-				outlook,
-				title[y]!,
-				playoff[y]!,
-				y,
-				built?.[y]?.() ?? s,
-				asItStands ? undefined : tid,
-			);
+	for (const x of seasonWorths(outlook, strengths, tid, asItStands)) {
+		value += x;
 	}
 	for (const x of moneyOf.get(strengths) ?? []) {
 		if (x !== undefined) {
