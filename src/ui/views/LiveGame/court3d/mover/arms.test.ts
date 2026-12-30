@@ -1,0 +1,158 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { assert, describe, test } from "vitest";
+import { ARMS_TOLD, armsAt, newArms, poseIn } from "./arms.ts";
+import { N3 } from "./body.ts";
+import type { Says } from "./mover.ts";
+import { readNet } from "./net.ts";
+
+// WHOSE ARMS HE HAS (see arms.ts): the real men's the game is sent, asked for by men
+// who stand and run.
+const net = readNet(
+	new Uint8Array(gunzipSync(readFileSync("public/img/moves/mover.bin"))),
+);
+const book = net.arms!;
+
+// (Going straight ahead at so many feet a second, the ball ahead of him and to a side,
+// or the man with it right before him.)
+const going = (pace: number, guards = false): Says =>
+	({
+		spot: (t: number) => [(t / 1000) * pace, 0],
+		facing: () => 0,
+		ball: (t: number) =>
+			guards ? [(t / 1000) * pace + 4, 1, 3] : [(t / 1000) * pace + 12, 6, 4],
+		guards: () => guards,
+	}) as unknown as Says;
+// (Stood with them straight down.)
+const hang = new Float64Array(N3);
+for (const [k, x, y, z] of [
+	[0, 0, 0.55, 4.9],
+	[1, 0, -0.55, 4.9],
+	[2, 0, 0.55, 3.9],
+	[3, 0, -0.55, 3.9],
+	[4, 0, 0.55, 2.95],
+	[5, 0, -0.55, 2.95],
+	[6, 0, 0.28, 3.2],
+	[7, 0, -0.28, 3.2],
+] as const) {
+	hang.set([x, y, z], k * 3);
+}
+const seen = (pid: number, says: Says, secs = 8): number[][] => {
+	const arms = newArms(says, pid, 0, hang, 0);
+	const out: number[][] = [];
+	for (let t = 0; t < secs * 1000; t += 1000 / 15) {
+		out.push([...(armsAt(book, arms, t) as Float64Array)]);
+	}
+	return out;
+};
+// (Where a wrist is from its shoulder, as parts of an arm.)
+const wrist = (p: number[], arm: 0 | 1): number[] =>
+	[0, 1, 2].map((c) => (p[arm * 6 + c]! + p[arm * 6 + 3 + c]!) / 2);
+const apart = (a: number[], b: number[]) =>
+	Math.hypot(...a.map((v, c) => v - b[c]!));
+
+describe("whose arms a man has", () => {
+	test("every way in the book is a way an arm can point", () => {
+		const out = new Float64Array(12);
+		for (let k = 0; k < book.head.long.length; k++) {
+			for (let i = 0; i < book.head.long[k]!; i += 3) {
+				poseIn(book, k, i, false, out);
+				for (let q = 0; q < 12; q += 3) {
+					assert.closeTo(
+						Math.hypot(out[q]!, out[q + 1]!, out[q + 2]!),
+						1,
+						1e-6,
+					);
+				}
+			}
+		}
+	});
+
+	test("they never jump, and move as much as real men's do", () => {
+		for (const pace of [0, 4, 8, 13]) {
+			const moved: number[] = [];
+			for (let pid = 1; pid <= 12; pid++) {
+				const all = seen(pid, going(pace));
+				for (let i = 1; i < all.length; i++) {
+					for (const arm of [0, 1] as const) {
+						assert.isBelow(
+							apart(wrist(all[i]!, arm), wrist(all[i - 1]!, arm)),
+							0.34,
+							`${pace} ft/s, man ${pid}, frame ${i}`,
+						);
+					}
+					assert.strictEqual(all[i]!.length, ARMS_TOLD);
+				}
+				for (let i = 0; i + 15 < all.length; i++) {
+					moved.push(
+						Math.max(
+							...all
+								.slice(i, i + 15)
+								.map((p) => apart(wrist(p, 0), wrist(all[i]!, 0))),
+						),
+					);
+				}
+			}
+			moved.sort((a, b) => a - b);
+			assert.isAbove(
+				moved[moved.length >> 1]!,
+				pace === 0 ? 0.05 : 0.1,
+				`${pace} ft/s`,
+			);
+		}
+	});
+
+	test("no two men have them alike, and the same man has the same ones again", () => {
+		const men = [1, 2, 3, 4, 5, 6].map((pid) => seen(pid, going(4)));
+		assert.deepEqual(seen(3, going(4)), men[2]);
+		let off = 0;
+		let n = 0;
+		for (let a = 0; a < men.length; a++) {
+			for (let b = 0; b < a; b++) {
+				for (let i = 30; i < men[a]!.length; i += 15) {
+					off += apart(wrist(men[a]![i]!, 0), wrist(men[b]![i]!, 0));
+					n++;
+				}
+			}
+		}
+		assert.isAbove(off / n, 0.2);
+	});
+
+	test("he goes on from how he has them", () => {
+		// (Hung straight down: what he is told of first is not over his head.)
+		let high = 0;
+		for (let pid = 1; pid <= 40; pid++) {
+			const [p] = seen(pid, going(4), 0.1);
+			high += Math.max(wrist(p!, 0)[2]!, wrist(p!, 1)[2]!) > 0 ? 1 : 0;
+		}
+		assert.isAtMost(high, 2);
+	});
+
+	test("those arms are a man's who did what he does", () => {
+		for (const [pace, guards] of [
+			[0, false],
+			[4, false],
+			[8, false],
+			[13, false],
+			[1, true],
+			[5, true],
+		] as const) {
+			let like = 0;
+			let n = 0;
+			for (let pid = 1; pid <= 15; pid++) {
+				const arms = newArms(going(pace, guards), pid, 0, hang, 0);
+				for (let t = 0; t < 8000; t += 200) {
+					armsAt(book, arms, t);
+				}
+				for (const { k, at } of arms.pieces) {
+					// (What that man did as the stretch of him begins: see arms.ts.)
+					const o = book.at[k]! + book.head.long[k]! * 8 + (at / 2) * 5;
+					const off = Math.hypot(book.is[o]! / 4 - pace, book.is[o + 1]! / 4);
+					like += off < 2.5 + pace / 4 && book.is[o + 4] === +guards ? 1 : 0;
+					n++;
+				}
+			}
+			assert.isAbove(like / n, 0.85, `${pace} ft/s, ${guards}`);
+		}
+	});
+});

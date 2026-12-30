@@ -26,6 +26,15 @@ Contact). The game picks that man out of 199 (`meetsFilm.ts`) by the way he goes
 turns and where the other man is; not told which, a network learns the mean of them all.
 Only a network with `meets` in its head is told any of it.
 
+With nothing in his hands he is told whose ARMS he has (`mover/arms.ts`): one real man at a
+time, out of 395 stretches of NBA film, picked by the way he goes, where the ball is and
+whether he guards it, going on from how he has them. Told is how that man's arms point
+moment by moment, less what goes with the steps; the network has his own legs and swings
+them in time. Left out of what he is told, his arms wear down to the mean of all men's (a
+quarter of the movement) a little more with each thing the network is taught after. The
+stretches are in mover.bin, after the network's numbers, and only a network with `arms` in
+its head is told of them.
+
 What is in here is what the game is built from:
 
 - `mover.c`, `build.sh`: its sums, as WebAssembly, written into
@@ -38,7 +47,7 @@ What is in here is what the game is built from:
   `finishes` and `meets` say it has learned the man on the ball, the hand up at a shot,
   the man with the ball, catching, holding and throwing it, leaving the floor, laying
   it in and throwing it down, and being up against another man (screens, box-outs)
-  (`export.py NET.pt OUT.bin guards reaches handles passes asMen leaps finishes meets`):
+  (`export.py NET.pt OUT.bin guards reaches handles passes asMen leaps finishes meets arms=FILE`):
   without them the game keeps its own men there. `leaps`: he is told each leap (`Says.leaps`) in numbers
   91-93 of what he is told, a field's hands' - how high gravity has him now, how high at
   the top, how long till then. `asMen` says that its lessons were men as they are, not as the reader

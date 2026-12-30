@@ -1,3 +1,4 @@
+import { type ArmsHead, type Book, readBook } from "./arms.ts";
 import { MOVER_WASM } from "./mover.wasm.ts";
 
 // THE LITTLE NETWORK A MAN'S BODY COMES OUT OF (see mover.ts), taught on real
@@ -14,6 +15,8 @@ export const NX = 70;
 export const NC = 102;
 // (And so many more, taught to be up against another man: see mover.ts Contact.)
 export const NC_MEETS = 17;
+// (And whose arms he has, his hands free: see arms.ts.)
+export const NC_ARMS = 15;
 const TOKENS = FRAMES / 2;
 
 type Head = {
@@ -46,6 +49,8 @@ type Head = {
 	finishes?: true;
 	// (Told whom he is up against: he sets his own screens, gets by one, boxes out.)
 	meets?: true;
+	// (Told whose arms he has with nothing in his hands: those men's, after the parts.)
+	arms?: ArmsHead;
 };
 type Sums = {
 	memory: WebAssembly.Memory;
@@ -79,6 +84,7 @@ export type Net = {
 	leaps: boolean;
 	finishes: boolean;
 	meets: boolean;
+	arms?: Book;
 	// How many numbers a moment he is told.
 	told: number;
 	mu: Float32Array;
@@ -118,7 +124,10 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 	const { D, N, FF, H } = head;
 	// (Taught to be told what men are told now, no more and no less: read any
 	// other way he would be moved all wrong, and nothing would say so.)
-	const told = NC + (head.meets === true ? NC_MEETS : 0);
+	const told =
+		NC +
+		(head.meets === true ? NC_MEETS : 0) +
+		(head.arms === undefined ? 0 : NC_ARMS);
 	const NIN = 2 * (NX + told);
 	if (head.parts[0]![0] !== D * NIN) {
 		throw new Error(`mover: told ${head.parts[0]![0] / D}, not ${NIN}`);
@@ -137,6 +146,7 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		there.set(file.subarray(k, k + wide), at[i]);
 		k += wide;
 	}
+	const arms = head.arms && readBook(head.arms, file.slice(k));
 	const ones = head.parts.map(([, one]) => one);
 	const wide = D / H;
 	const cos = f32(e.cosAt(), TOKENS * wide);
@@ -163,6 +173,7 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 		leaps: head.leaps === true,
 		finishes: head.finishes === true,
 		meets: head.meets === true,
+		...(arms ? { arms } : {}),
 		told,
 		into: f32(into, TOKENS * NIN),
 		out: f32(e.outAt(), TOKENS * NOUT),
@@ -186,6 +197,6 @@ export const readNet = (file: Uint8Array, code = sums()): Net => {
 				e.end(at[3 + 5 * N]!, tokens, ones[4 + 5 * N]!);
 			}
 		},
-		bytes: e.memory.buffer.byteLength,
+		bytes: e.memory.buffer.byteLength + (arms?.is.byteLength ?? 0),
 	};
 };

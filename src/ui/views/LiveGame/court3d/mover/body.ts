@@ -39,7 +39,7 @@ const THIGH = 1.5709;
 const SHIN = 1.4794;
 
 // Which way he faces: square to his hips, and a bit to his shoulders.
-export const facingOf = (X: Float64Array, at: number): number => {
+export const facingOf = (X: ArrayLike<number>, at: number): number => {
 	const way = (a: number, b: number) => {
 		const x = X[at + a * 3]! - X[at + b * 3]!;
 		const y = X[at + a * 3 + 1]! - X[at + b * 3 + 1]!;
