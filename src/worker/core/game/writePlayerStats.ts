@@ -13,6 +13,7 @@ import type {
 } from "../../../common/types.ts";
 import { statsRowIsCurrent } from "../player/statsRowIsCurrent.ts";
 import { last, maxBy, assertDefined } from "../../../common/utils.ts";
+import { followRatingsTillDrafted } from "../../../common/college.ts";
 import getWinner from "../../../common/getWinner.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { randInt } from "../../../common/random.ts";
@@ -283,6 +284,7 @@ const doInjury = async (
 				}
 			}
 		}
+		followRatingsTillDrafted(p2);
 
 		p2.injuries.at(-1)!.ovrDrop = prevRatings.ovr - newRatings.ovr;
 		p2.injuries.at(-1)!.potDrop = prevRatings.pot - newRatings.pot;

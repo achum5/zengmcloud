@@ -17,6 +17,7 @@ import {
 } from "../contract/index.ts";
 import getRookieContractLength from "./getRookieContractLength.ts";
 import { last } from "../../../common/utils.ts";
+import { draftRatingsFrom } from "../../../common/college.ts";
 import { revertBefore } from "../player/revertSnapshot.ts";
 import { canBeDrafted } from "./canBeDrafted.ts";
 import { dropProspectReports } from "../../../common/seasonNote.ts";
@@ -89,17 +90,13 @@ export const selectPlayer = async (dp: DraftPick, pid: number) => {
 			prevAbbrev: g.get("teamInfoCache")[prevTid]?.abbrev,
 		};
 
-		const { ovr, pot, skills } = last(p.ratings);
-
 		fakeP.draft = {
 			round: dp.round,
 			pick: dp.pick,
 			tid: dp.tid,
 			year: g.get("season"),
 			originalTid: dp.originalTid,
-			pot,
-			ovr,
-			skills,
+			...draftRatingsFrom(last(p.ratings)),
 			dpid: dp.dpid,
 		};
 		local.fantasyDraftResults.push(fakeP);
@@ -110,9 +107,7 @@ export const selectPlayer = async (dp: DraftPick, pid: number) => {
 			tid: dp.tid,
 			year: g.get("season"),
 			originalTid: dp.originalTid,
-			pot: p.ratings[0].pot,
-			ovr: p.ratings[0].ovr,
-			skills: p.ratings[0].skills,
+			...draftRatingsFrom(last(p.ratings)),
 			dpid: dp.dpid,
 		};
 	}

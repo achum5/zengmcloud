@@ -602,6 +602,7 @@ import {
 	sidOfTid,
 	type StatsLevel,
 	statsRowsAt,
+	followRatingsTillDrafted,
 } from "../../common/college.ts";
 import { refreshSideBarGames } from "../core/collegeLevel/topBar.ts";
 import { collegeWatchOnly } from "../core/collegeLevel/watchScope.ts";
@@ -8147,6 +8148,7 @@ const upsertCustomizedPlayer = async (
 		// Make sure not to randomly change pot if it was not necessary (no ratings/age change, and in non-basketball sports no pos change).
 		// Why do this here, rather than just calling develop only if this stuff changed? Because develop handles PlayerRatings.pos being set to the right value too, and that can change in BBGM even if no ratings change.
 		last(p.ratings).pot = originalPot;
+		followRatingsTillDrafted(p);
 	}
 	await player.updateValues(p);
 

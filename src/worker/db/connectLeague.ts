@@ -2599,9 +2599,10 @@ const migrate = async ({
 
 	// A college player's draft numbers (Draft History's "At Draft") follow
 	// his ratings till a team takes him since version 109; before, they stayed
-	// as of when he was last a prospect, out of high school
+	// as of when he was last a prospect, out of high school. And since version
+	// 111 a pick keeps them; before, it set them back to his first season's
 	// (common/college.ts draftRatingsFromRows).
-	if (oldVersion < 109 && db.objectStoreNames.contains("players")) {
+	if (oldVersion < 111 && db.objectStoreNames.contains("players")) {
 		let fixed = 0;
 		let cursor = await transaction.objectStore("players").openCursor();
 		while (cursor) {
@@ -2612,7 +2613,7 @@ const migrate = async ({
 			}
 			cursor = await cursor.continue();
 		}
-		loadLog(`v109 college players' draft numbers from their ratings: ${fixed}`);
+		loadLog(`v111 college players' draft numbers from their ratings: ${fixed}`);
 	}
 
 	// Games' stories, kept past their nights (Auto-Save Stories).
