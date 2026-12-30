@@ -1850,7 +1850,7 @@ const LiveCourt = ({
 	// (A floor picture has its own center court: outside the finals the team
 	// logo goes on it only if asked for.)
 	const barn = barnCourt(home, schoolSideSid(home), season);
-	// The 2026–27 ticket plan shows both wordmarks about 30 px long
+	// Both ticket plans show wordmarks about 30 px long (2026–27 scale)
 	// beside a 70 px baseline. Keep the editor's full range on custom art.
 	const barnLettering = barn && !home?.court;
 	const centerLogoURL =
@@ -2621,6 +2621,20 @@ const LiveCourt = ({
 						))
 					: null}
 
+				{/* Diagonal venue marks on the pre-renaming ticket plan. */}
+				{barnLettering && season === 2026
+					? [[30, 7.5], [66, 43]].map(([x, y]) => (
+							<g key={x} transform={`translate(${x} ${y})`} fill="#7a0019" textAnchor="middle">
+								<text y={0.7} fontFamily="Georgia, serif" fontStyle="italic" fontWeight="bold" fontSize={5} textLength={11} lengthAdjust="spacingAndGlyphs">
+									The Barn
+								</text>
+								<text y={3.1} fontFamily="sans-serif" fontWeight="bold" fontSize={1.8} textLength={11} lengthAdjust="spacingAndGlyphs">
+									WILLIAMS ARENA
+								</text>
+							</g>
+						))
+					: null}
+
 				{/* Painted key (drawn under the lines) */}
 				{paintFor(false, "fill")}
 				{paintFor(true, "fill")}
@@ -2879,6 +2893,7 @@ const LiveCourt = ({
 			benchText,
 			benchTextColor,
 			barnLettering,
+			season,
 			home?.court,
 			centerLogoURL,
 			trophyURL,

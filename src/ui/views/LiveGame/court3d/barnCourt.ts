@@ -1,4 +1,4 @@
-// Approximate the block M in the 2026–27 men's ticket diagram (barn.md).
+// Approximate the block M in the 2025–26 and 2026–27 ticket diagrams (barn.md).
 // The default logo slot is 30 ft square. Leave the clear space inside
 // the SVG so both floor renderers use the same placement and line mask.
 export const barnMark = "data:image/svg+xml," + encodeURIComponent(
@@ -13,6 +13,6 @@ export const barnCourt = (
 	season: number | undefined,
 ) =>
 	sid !== undefined &&
-	season === 2027 &&
+	(season === 2026 || season === 2027) &&
 	home?.abbrev === "MIN" &&
 	home.region === "Minnesota";

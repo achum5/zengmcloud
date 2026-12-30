@@ -892,3 +892,21 @@ the deferred state cache and changes the ordering. Both the normal
 and forced runs returned zero errors in 11 frames each, including roof,
 wide, baseline and upright broadcast views. This changes runtime state
 only and reuses the existing Blender exports.
+
+## 2025–26 floor check
+
+In the [Golden Gopher Fund map](https://goldengopherfund.com/assets/media/pages/tickets-and-parking/ticket-info/2025-26-mbb-scholarship-seating-map.pdf)
+the playing area spans approximately (1239,466) to (1510,611) at
+2048 px page width. On a 94 by 50 ft court the 77 by 46 px M and
+61 px Minnesota lettering agree with the later diagram. The two
+Williams marks center near (1326,488) and (1429,590), about 11 ft
+wide. Use approximate type only for the default real school in season
+2026. Keep the fictional Minneapolis team distinct. Include season
+in the memo dependencies so switching seasons removes the old name.
+
+[Indiana highlights](https://www.youtube.com/watch?v=8yRpNdxHIFE)
+could not be inspected frame by frame. The ticket illustration cannot
+establish game-night ads or exact lettering. Conference and sponsor
+art remain unresolved. Reuse existing baked geometry. The Minnesota
+versus Iowa renderer fixture passed 11 WebGL draws at 1280 by 720
+with simulated rosters and the three camera captures. 56 focused tests passed.

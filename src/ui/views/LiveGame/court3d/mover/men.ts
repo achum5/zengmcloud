@@ -101,14 +101,15 @@ export type Game = {
 	// the floor.
 	floor?: (tr: Track, t: number) => Floor | undefined;
 	// WITH THE BALL: when, from `a` to `b`, it is worth telling him where it is - on
-	// the floor (`floor`), at its highest in his hand, every so often held in both -
-	// and where it is at one of those but on the floor.
+	// the floor (`floor`; taken behind his back there: `behind`), at its highest in his
+	// hand, every so often held in both - and where it is at one of those but on the
+	// floor.
 	marks?: (
 		tl: CourtTimeline,
 		pid: number,
 		a: number,
 		b: number,
-	) => { t: number; floor?: true }[];
+	) => { t: number; floor?: true; behind?: true }[];
 	inHand?: (
 		tl: CourtTimeline,
 		pid: number,
@@ -912,6 +913,7 @@ type Mark = {
 	z: number;
 	hand: -1 | 0 | 1;
 	floor?: true;
+	behind?: true;
 };
 type Chain = {
 	tl: CourtTimeline;
@@ -1217,8 +1219,8 @@ const between = (st: Stretch, end: 0 | 1, at: readonly number[]): void => {
 
 // THE BALL HE HAS, at a moment: on his dribble straight on across the floor from the
 // top of one bounce to the top of the next, down to the floor on the way and back up
-// by the one shape. (The way it is told of men on film too: how it goes to the inch
-// is nothing he need know.)
+// by the one shape - behind his back, by way of the floor behind him. (The way it is
+// told of men on film too: how it goes to the inch is nothing he need know.)
 const BALL_R = 0.39;
 const ballOf = (
 	marks: readonly Mark[],
@@ -1241,6 +1243,7 @@ const ballOf = (
 	if (!a || !b || n === 0) {
 		return undefined;
 	}
+	const via = down?.behind ? down : undefined;
 	const share = (from: number, to: number) =>
 		to > from ? Math.max(0, Math.min(1, (t - from) / (to - from))) : 0;
 	const u = share(a.t, b.t);
@@ -1249,8 +1252,16 @@ const ballOf = (
 		const v = t < down.t ? share(a.t, down.t) : 1 - share(down.t, b.t);
 		z = BALL_R + ((t < down.t ? a.z : b.z) - BALL_R) * (1 - v * v);
 	}
+	if (via) {
+		const [p, q] = t < via.t ? [a, via] : [via, b];
+		const w = share(p.t, q.t);
+		return { x: p.x + (q.x - p.x) * w, y: p.y + (q.y - p.y) * w, z };
+	}
 	return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z };
 };
+// (Taken behind his back, how far behind his hips real men bounce it, of how long
+// their legs are.)
+export const BEHIND = 0.8 / LEG;
 // (The top of a bounce of his dribble: see bounces.ts.)
 const PACE_MS = 100;
 const toppedAt = (
@@ -1281,7 +1292,7 @@ const toppedAt = (
 		hand: b.left ? -1 : 1,
 	};
 };
-// (The next of them worked out: none, on the floor.)
+// (The next of them worked out: on the floor, only behind him.)
 const markNext = (game: Game, c: Chain): void => {
 	const m = c.marks[c.marked++]!;
 	if (!m.floor) {
@@ -1290,6 +1301,12 @@ const markNext = (game: Game, c: Chain): void => {
 		m.y = p.y;
 		m.z = p.z;
 		m.hand = p.hand;
+	} else if (m.behind) {
+		const { x, y } = game.spot(c.tr, m.t);
+		const yaw = game.yaw(c.tl, c.tr, m.t);
+		const back = BEHIND * (LEG / c.by);
+		m.x = x - Math.cos(yaw) * back;
+		m.y = y - Math.sin(yaw) * back;
 	}
 };
 // The nearest of them in time (none on the floor, or not worked out yet), as a reach

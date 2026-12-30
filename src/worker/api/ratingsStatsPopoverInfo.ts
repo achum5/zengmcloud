@@ -251,7 +251,10 @@ export const ratingsStatsPopoverInfo = async ({
 		const peakSeason =
 			lastCollegeSeason ?? maxBy(p.ratings, (row) => row.ovr)?.season;
 		const ratingsRow = draftProspect
-			? allRatings[0]
+			? // (As the draft took him, like draftRatingsFromRows: his first row is
+				// his first season of college, if he played any.)
+				(allRatings.findLast((row) => row.season <= p.draft.year) ??
+				allRatings[0])
 			: (allRatings.find((row) => row.season === peakSeason) ??
 				last(allRatings));
 

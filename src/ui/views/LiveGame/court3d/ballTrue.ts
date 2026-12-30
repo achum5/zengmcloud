@@ -831,8 +831,11 @@ const onWay = (
 // spin on it to kick it so much, no more.
 const KICK = 3.5;
 // (With his legs in the way of it, as much more as it takes to be round them, up to so
-// much: the moments of it looked at, and the spots.)
+// much: the moments of it looked at, and the spots. Behind his back he throws it down
+// and in behind him, and it comes out to his other hand: more, all the floor can give a
+// ball that hard down.)
 const KICK_MOST = 8;
+const KICK_BEHIND = 12;
 const LEG_LOOKS = 10;
 const SPOTS: readonly (readonly [number, number])[] = [
 	0.25, 0.5, 0.8, 1.15,
@@ -1037,7 +1040,8 @@ const bounceBy = (
 	const dx = b.x - x;
 	const dy = b.y - y;
 	const far = Math.hypot(dx, dy);
-	const most = KICK / (1 / T1 + 1 / T2);
+	const behind = times.move === "back" && times.across;
+	const most = (behind ? KICK_BEHIND : KICK) / (1 / T1 + 1 / T2);
 	const k = far > most ? most / far : 1;
 	const over = (bx: number, by: number): [Leg, Leg] => {
 		const at = { x: bx, y: by, z: BALL_R };
@@ -1068,7 +1072,7 @@ const bounceBy = (
 		for (const [sx, sy] of SPOTS) {
 			const [bx, by] = [was.x + sx, was.y + sy];
 			const kick = Math.hypot(bx - x, by - y) * (1 / T1 + 1 / T2);
-			if (kick > KICK_MOST) {
+			if (kick > (behind ? KICK_BEHIND : KICK_MOST)) {
 				continue;
 			}
 			const way = over(bx, by);

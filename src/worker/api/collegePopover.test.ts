@@ -192,6 +192,11 @@ test("a declared prospect and a pro who went to college", async () => {
 	await idb.cache.players.put(p);
 	const pro = await popover(3, { level: "pro" });
 	assert.strictEqual(pro.stats.pts, 0);
+	// (As he was drafted, not his first college season.)
+	assert.strictEqual(pro.type, "draft");
+	assert.strictEqual(pro.ratings.season, SEASON);
+	assert.strictEqual(pro.ratings.ovr, 41);
+	assert.strictEqual(pro.age, SEASON - p.born.year);
 	const college = await popover(3, { level: "college" });
 	assert.closeTo(college.stats.pts, 18, 0.01);
 });
