@@ -8,7 +8,6 @@ import {
 import type {
 	DailyProgYear,
 	DraftPick,
-	FlatContractInfo,
 	MinimalPlayerRatings,
 	Player,
 	Team,
@@ -17,9 +16,21 @@ import { MOOD_SLOPE } from "../../../common/tradeMood.ts";
 import { last } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
+import { getPayrollSeason } from "../../util/getPayrollSeason.ts";
 import { smartVanillaOn } from "./isOn.ts";
 import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts";
-import { marketSalaries, pickSalaries, signingsWith } from "./payroll.ts";
+import {
+	marketSalaries,
+	marketSalariesRead,
+	pickSalaries,
+	shareThatBuys,
+	signingsWith,
+	winpThatBuys,
+	BOUGHT_ONE,
+	BOUGHT_TWO,
+	boughtAt,
+	boughtWithRoom,
+} from "./payroll.ts";
 import { pickPlayer } from "./pickValue.ts";
 import {
 	moodShiftFromTrading,
@@ -55,12 +66,15 @@ import {
 import { buildDeadlineView, type DeadlineView } from "./timing.ts";
 import {
 	moodNow,
-	willingAtExpiry,
+	willingnessOn,
 	type MoodNow,
 	type SeasonsAhead,
 } from "./resignForecast.ts";
 import {
-	expectedRosterPoints,
+	PlayedAs,
+	PlayedLine,
+	PlaysLike,
+	pointsOfPlayed,
 	HOME_COURT_POINTS,
 	lineSynergy,
 	SLOT_MINUTES,
@@ -90,7 +104,7 @@ import {
 	TIERED_NUM_TO_PICK,
 } from "../../../common/tieredLottery.ts";
 import { getDraftLotteryProbs } from "../draft/draftLottery.ts";
-import { contractOf } from "./contractOf.ts";
+import { amountOf, contractOf, lastSeasonOf } from "./contractOf.ts";
 import { contractToSummary, getOwedContracts } from "../contract/index.ts";
 
 // WHERE EVERY TEAM IS HEADED, season by season: each roster projected forward
@@ -313,6 +327,23 @@ export type LeagueOutlook = {
 	// Each team's own curves (outlookSettings.ownCurves): its chances as its
 	// own strength moves, everyone else as they are.
 	ownCurves?: Map<number, { title: Curve[]; playoff: Curve[] }>;
+	// To work the race out again as rosters change (raceAgain): each team's
+	// points each season, and the roster they are for.
+	race?: {
+		points: Map<number, number[]>;
+		rosters: Map<number, string>;
+		pointsOf: (
+			tid: number,
+			players: readonly Player[],
+			picks: readonly DraftPick[],
+		) => number[];
+		run: (
+			points: ReadonlyMap<number, number[]>,
+		) => Pick<
+			LeagueOutlook,
+			"teams" | "titleCurves" | "playoffCurves" | "otherCurves" | "ownCurves"
+		> & { finishes: Map<number, number[][]> };
+	};
 	// Share of this season's games played, 0 in the offseason.
 	progress: number;
 	// For weighing a deal now against waiting, until the trade deadline passes.
@@ -456,6 +487,27 @@ export const projectPlayer = (p: Player, season: number) => {
 	return projection;
 };
 
+// HOW MUCH OF A PLAYER IS STILL TO COME: of what he is expected to be over a
+// replacement at his best, the share he isn't yet. None of a man in his prime
+// or past it, all of a prospect nobody would play today.
+export const stillToCome = (p: Player) => {
+	const projection = projectPlayer(p, g.get("season"));
+	let share = comingOf.get(projection);
+	if (share === undefined) {
+		const [now, ...ahead] = projection.measures.map(([roleFree, offense]) =>
+			Math.max(
+				0,
+				valueOverReplacement({ roleFree: roleFree!, offense: offense! }),
+			),
+		);
+		const best = Math.max(...ahead);
+		share = best > now! ? 1 - now! / best : 0;
+		comingOf.set(projection, share);
+	}
+	return share;
+};
+const comingOf = new WeakMap<RatingsProjection, number>();
+
 // What a player plays like the rest of this season with his year of daily
 // progs going on (outlookSettings.dailySeason): the regular season left as he
 // is at its middle, the playoffs as he is by then (none apart once the
@@ -586,7 +638,7 @@ const computeSeasonLine = (
 			1 -
 			retireChance(age + c, p.value + ovr - projection.ovr[0]!, ovr, maxOvr);
 	}
-	if (contractOf(p).exp < season + index) {
+	if (lastSeasonOf(p) < season + index) {
 		availability *= retention;
 	}
 	const line = lineFromProjection(projection, index, availability, boom);
@@ -683,7 +735,8 @@ const UPSIDE_SPLIT = 4;
 // Whether a roster's points count injuries yet to come: by the team's own
 // setting when it prices its moves, by the league's (injuryView) where teams
 // are set against each other - where they finish, the league's average.
-type InjuryMode = "off" | "flat" | "minutes" | "age";
+const INJURY_MODES = ["off", "flat", "minutes", "age"] as const;
+type InjuryMode = (typeof INJURY_MODES)[number];
 const injuryModeOf = (settings: {
 	injuryRisk: boolean;
 	injuryByMinutes: boolean;
@@ -705,7 +758,7 @@ const teamInjuryMode = (tid: number) =>
 	});
 // Each player there for INJURY_SHARE fewer of his games at 26, more for
 // every year older and fewer for every year younger (injuryByAge).
-const byAge = (p: StrengthPlayer) =>
+const byAge = (p: { age?: number }) =>
 	1 - INJURY_SHARE * INJURY_AGE_RATE ** ((p.age ?? 26) - 26);
 // Each place in the pecking order there for its share of games fewer, by its
 // minutes (injuryByMinutes).
@@ -713,16 +766,14 @@ let byMinutes: number[] | undefined;
 const minutesFactors = () =>
 	(byMinutes ??= SLOT_MINUTES.map((m) => 1 - INJURY_PER_MINUTES * m));
 let injuryView: InjuryMode | undefined;
-const injuryFactor = (tid: number) => {
-	const mode = injuryView ?? teamInjuryMode(tid);
-	return mode === "off"
+const injuryFactor = (mode: InjuryMode) =>
+	mode === "off"
 		? 1
 		: mode === "flat"
 			? 1 - INJURY_SHARE
 			: mode === "age"
 				? byAge
 				: minutesFactors();
-};
 const withInjuryView = <T>(view: InjuryMode, work: () => T) => {
 	const was = injuryView;
 	injuryView = view;
@@ -797,71 +848,247 @@ const withoutGone = (line: SeasonLine, gone: Gone) => {
 	return kept;
 };
 
-// A roster's lines with each split player as his two halves - and, by
-// wantedOnly, without those (or the halves) worse than a minimum free
-// agent, whose places one takes.
-// (Loops, not flatMap and filter: it runs for every season of every roster
-// valued, and the arrays those make were much of the garbage collector's
-// work.)
-//
-// These lines, then `extra`, then `more`, as one roster. Laid out in arrays kept for
-// the purpose and reused, not made afresh: a roster is priced near a million
-// times in a market moment, so what it returns is only good until the next
-// call (expectedRosterPoints, straight away).
-const playedSplit: SeasonLine[] = [];
-const playedKept: SeasonLine[] = [];
-// How many of what asPlayed returned are the roster (its arrays are never
-// cut back: that gives up their storage, made again for the next roster).
-let playedCount = 0;
-const NO_LINES: readonly SeasonLine[] = [];
-const asPlayed = (
-	tid: number,
-	lines: readonly SeasonLine[],
-	extra: readonly SeasonLine[] = NO_LINES,
-	more: readonly SeasonLine[] = NO_LINES,
-): readonly SeasonLine[] => {
-	const split = playedSplit;
-	const upside = outlookSettingFor(tid, "upside");
-	let n = 0;
-	for (let part = 0; part < 3; part++) {
-		for (const line of part === 0 ? lines : part === 1 ? extra : more) {
-			if (upside && line.halves) {
-				for (const half of line.halves) {
-					split[n] = half;
-					n += 1;
-				}
-			} else {
-				split[n] = line;
-				n += 1;
-			}
-		}
-	}
-	if (outlookSettingFor(tid, "wantedOnly")) {
-		const kept = playedKept;
-		let k = 0;
-		for (let i = 0; i < n; i++) {
-			const line = split[i]!;
-			if (!belowReplacement(line)) {
-				kept[k] = line;
-				k += 1;
-			}
-		}
-		playedCount = k;
-		return kept;
-	}
-	playedCount = n;
-	return split;
-};
+// HOW A TEAM PLAYS A ROSTER'S LINES: each split player as his two halves
+// (`upside`) - and, by wantedOnly, without those (or the halves) worse than a
+// minimum free agent, whose places one takes.
+const howPlayed = (tid: number) =>
+	(outlookSettingFor(tid, "upside") ? 1 : 0) +
+	(outlookSettingFor(tid, "wantedOnly") ? 2 : 0);
 
-// A roster's points as played: these lines, then `extra`, then `more`.
+// A line so played, unless nobody is there or his place goes to a minimum free
+// agent (belowReplacement).
+const playedLine = (
+	x: StrengthPlayer & { availability: number },
+	how: number,
+	like?: PlaysLike,
+) =>
+	x.availability > 0 && !(how & 2 && belowReplacement(x))
+		? new PlayedLine(like ?? new PlaysLike(x), x.availability)
+		: undefined;
+
+// A roster's line so played, worked out once: the same few thousand are in
+// all of the hundreds of thousands of rosters a market moment prices.
+class RosterLine extends PlayedAs {
+	readonly how: number;
+	// Whether it is two halves, each its own.
+	readonly split: boolean;
+	// The line itself, worked out if asked for: what it was made from.
+	private made: SeasonLine | undefined;
+	private readonly from: RosterLine | PastContract | undefined;
+	private readonly at: number | undefined;
+	// Without him, or his first or second half (withoutOption), and as he'll be
+	// in this season's playoffs, once asked for.
+	private withoutWhole: RosterLine | undefined;
+	private withoutOne: RosterLine | undefined;
+	private withoutTwo: RosterLine | undefined;
+	private playoffs: { back: number; line: RosterLine } | undefined;
+
+	constructor(
+		one: PlayedLine | undefined,
+		two: PlayedLine | undefined,
+		how: number,
+		split: boolean,
+		made: SeasonLine | undefined,
+		from?: RosterLine | PastContract,
+		// Without which half of that roster's line, or at which chance that he is
+		// there.
+		at?: number,
+	) {
+		super(one, two);
+		this.how = how;
+		this.split = split;
+		this.made = made;
+		this.from = from;
+		this.at = at;
+	}
+
+	static of(line: SeasonLine, how: number) {
+		const halves = how & 1 ? line.halves : undefined;
+		return halves
+			? new RosterLine(
+					playedLine(halves[0]!, how),
+					playedLine(halves[1]!, how),
+					how,
+					true,
+					line,
+				)
+			: new RosterLine(playedLine(line, how), undefined, how, false, line);
+	}
+
+	get line(): SeasonLine {
+		if (!this.made) {
+			const { from, at } = this;
+			this.made =
+				from instanceof RosterLine
+					? withoutOption(from.line, at as 0 | 1 | undefined)
+					: pastContractLine(from!, at!);
+		}
+		return this.made;
+	}
+
+	withoutHim(half: 0 | 1 | undefined): RosterLine {
+		const { how, split } = this;
+		if (half === undefined) {
+			return (this.withoutWhole ??= new RosterLine(
+				undefined,
+				undefined,
+				how,
+				false,
+				undefined,
+				this,
+			));
+		}
+		// (Played as one, he is there with either half.)
+		if (half === 0) {
+			return (this.withoutOne ??= new RosterLine(
+				split ? undefined : this.one,
+				this.two,
+				how,
+				split,
+				undefined,
+				this,
+				0,
+			));
+		}
+		return (this.withoutTwo ??= new RosterLine(
+			this.one,
+			split ? undefined : this.two,
+			how,
+			split,
+			undefined,
+			this,
+			1,
+		));
+	}
+
+	inPlayoffs(back: number) {
+		if (this.playoffs?.back !== back) {
+			const { line } = this;
+			this.playoffs = {
+				back,
+				line: RosterLine.of(
+					line.playoffs
+						? { ...line, ...line.playoffs, availability: back }
+						: { ...line, availability: back },
+					this.how,
+				),
+			};
+		}
+		return this.playoffs.line;
+	}
+}
+
+// A SEASON PAST A PLAYER'S CONTRACT, as his team would have him if he were sure
+// to stay: what he is like, and the chance he is there. Every deal weighed moves
+// its teams' records, and so everybody's chance of re-signing: he is the same
+// player whatever that is, so all but that is worked out once.
+type PastContract = {
+	// As if sure to stay, and what of him the team lets go (withoutGone).
+	line: SeasonLine;
+	gone: Gone;
+	how: number;
+	// Himself, or each half, as played (playedLine) - nobody where the team
+	// lets him go or his place goes to a minimum player.
+	one: PlaysLike | undefined;
+	two: PlaysLike | undefined;
+	split: boolean;
+	// The halves' shares of his careers.
+	shares: readonly [number, number];
+	// What he would be paid, and each half.
+	asks: number;
+	halfAsks: readonly [number, number] | undefined;
+};
+const EVEN_SHARES = [0.5, 0.5] as const;
+const BOOM_SHARES = [1 - BOOM_SHARE, BOOM_SHARE] as const;
+const pastContractAt = (
+	line: SeasonLine,
+	gone: Gone,
+	how: number,
+	boom: boolean,
+	marketSalary: (value: number) => number,
+): PastContract => {
+	const { halves } = line;
+	const split = !!halves && (how & 1) !== 0;
+	if (!halves && gone !== "whole") {
+		// (Sure enough of his future by then to have him whole.)
+		gone = "none";
+	}
+	const left = withoutGone(line, gone);
+	const like = (x: StrengthPlayer) =>
+		how & 2 && belowReplacement(x as SeasonLine) ? undefined : new PlaysLike(x);
+	const whole = gone === "whole";
+	return {
+		line,
+		gone,
+		how,
+		one:
+			whole || (split && gone === "worse")
+				? undefined
+				: like(split ? halves[0]! : left),
+		two: !split || whole || gone === "better" ? undefined : like(halves[1]!),
+		split,
+		shares: boom ? BOOM_SHARES : EVEN_SHARES,
+		asks: marketSalary(left.valueNoPot),
+		halfAsks: halves && [
+			marketSalary(halves[0]!.valueNoPot),
+			marketSalary(halves[1]!.valueNoPot),
+		],
+	};
+};
+// His line then with this chance that he is there.
+const pastContractLine = (
+	{ line, gone, shares }: PastContract,
+	availability: number,
+) =>
+	withoutGone(
+		{
+			...line,
+			availability,
+			halves: line.halves?.map((half, k) => ({
+				...half,
+				availability: availability * shares[k]!,
+			})),
+		},
+		gone,
+	);
+
+const rosterLines = [0, 1, 2, 3].map(
+	() => new WeakMap<SeasonLine, RosterLine>(),
+);
+const rosterLine = (line: SeasonLine, how: number) => {
+	const kept = rosterLines[how]!;
+	let made = kept.get(line);
+	if (!made) {
+		made = RosterLine.of(line, how);
+		kept.set(line, made);
+	}
+	return made;
+};
+const NO_LINES: readonly RosterLine[] = [];
+const rosterLinesOf = (
+	lines: readonly SeasonLine[] | undefined,
+	how: number,
+): readonly RosterLine[] =>
+	lines ? lines.map((line) => rosterLine(line, how)) : NO_LINES;
+
+// A roster's points as played: the first `count` of these lines, then `extra`,
+// then `more`.
 const playedPoints = (
 	tid: number,
-	lines: readonly SeasonLine[],
-	extra?: readonly SeasonLine[],
-	more?: readonly SeasonLine[],
+	lines: readonly PlayedAs[],
+	count = lines.length,
+	extra: readonly PlayedAs[] = NO_LINES,
+	more: readonly PlayedAs[] = NO_LINES,
 ) => {
-	const played = asPlayed(tid, lines, extra, more);
-	return expectedRosterPoints(played, injuryFactor(tid), playedCount);
+	const mode = injuryView ?? teamInjuryMode(tid);
+	return pointsOfPlayed(
+		lines,
+		count,
+		extra,
+		more,
+		injuryFactor(mode),
+		INJURY_MODES.indexOf(mode),
+	);
 };
 
 const pickKeyOf = (dp: PickLike) =>
@@ -882,10 +1109,10 @@ const projectedSynergy = new WeakMap<
 	ReturnType<typeof lineSynergy>[]
 >();
 
-// A player's lines, by player and re-signing chance, then by what else they
-// depend on: his injury, his team's games left, his contract, his overall and
-// the value he is ranked by.
-type PlayerLines = {
+// A PLAYER'S SEASONS, by what they depend on besides his chance of re-signing:
+// his injury, his team's games left, his contract, his overall and the value he
+// is ranked by.
+type PlayerSeasons = {
 	season: number;
 	injury: number;
 	gamesRemaining: number;
@@ -895,9 +1122,44 @@ type PlayerLines = {
 	ovr: number;
 	valueNoPot: number;
 	boom: boolean;
-	byYear: (SeasonLine | undefined)[];
+	// By that chance, those asked for since the last turn (SeasonLines) and
+	// those from the turn before.
+	lately: Map<number, PlayerLines>;
+	before: Map<number, PlayerLines>;
+	// As teams' rosters have him, whatever that chance.
+	kept: KeptRows[];
 };
-type LinesByPlayer = Map<number, Map<number, PlayerLines[]>>;
+type PlayerLines = {
+	seasons: PlayerSeasons;
+	retention: number;
+	byYear: (SeasonLine | undefined)[];
+	// As a team's roster has them (playerRow).
+	rows?: { kept: KeptRows; byYear: (RosterRow | undefined)[] };
+};
+// What a player's seasons on a team's roster are read on besides: his salary,
+// how the team plays its lines (howPlayed), and what players ask for
+// (marketSalaries) - and what of them is the same whatever his chance of
+// re-signing: those under his contract, and what he would be past it.
+type KeptRows = {
+	amount: number;
+	how: number;
+	asks: number;
+	deciding: Deciding;
+	underContract: (RosterRow | undefined)[];
+	past: (PastContract | undefined)[];
+	// Whom the team lets go, worse than a minimum player, the first season it
+	// may (withoutGone).
+	gone?: Gone;
+};
+// A player or pick's player one season on a team's roster: his line, what he is
+// expected to be paid, and whether to keep him, where that is the team's to
+// decide (letGo).
+type RosterRow = {
+	now: RosterLine;
+	salary: number;
+	options: readonly LetGoOption[];
+};
+const NO_OPTIONS: readonly LetGoOption[] = [];
 
 // How many of a league's PlayerLines are asked for again and again in a market
 // moment, about: every player with his team, and the re-signing chances the
@@ -913,8 +1175,7 @@ const LINES_KEPT = 2000;
 // once that is full the old half is let go, with whatever nobody has asked for
 // since it was started. Never more than twice `max`, whatever the league.
 export class SeasonLines {
-	private lately: LinesByPlayer = new Map();
-	private before: LinesByPlayer = new Map();
+	private players = new Map<number, PlayerSeasons[]>();
 	private count = 0;
 	private max: number;
 
@@ -930,73 +1191,87 @@ export class SeasonLines {
 		boom: boolean,
 	): PlayerLines {
 		const injury = p.injury.gamesRemaining;
-		const exp = contractOf(p).exp;
+		const exp = lastSeasonOf(p);
 		const ovr = last(p.ratings).ovr;
 		const valueNoPot = p.valueNoPot;
 		const playoffs = g.get("phase") === PHASE.PLAYOFFS;
-		const find = (list: PlayerLines[] | undefined) => {
-			if (list) {
-				for (const entry of list) {
-					if (
-						entry.season === season &&
-						entry.injury === injury &&
-						entry.gamesRemaining === gamesRemaining &&
-						entry.playoffs === playoffs &&
-						entry.exp === exp &&
-						entry.ovr === ovr &&
-						entry.valueNoPot === valueNoPot &&
-						entry.boom === boom
-					) {
-						return entry;
-					}
-				}
+		let own = this.players.get(p.pid);
+		if (!own) {
+			own = [];
+			this.players.set(p.pid, own);
+		}
+		let seasons: PlayerSeasons | undefined;
+		for (const x of own) {
+			if (
+				x.season === season &&
+				x.injury === injury &&
+				x.gamesRemaining === gamesRemaining &&
+				x.playoffs === playoffs &&
+				x.exp === exp &&
+				x.ovr === ovr &&
+				x.valueNoPot === valueNoPot &&
+				x.boom === boom
+			) {
+				seasons = x;
+				break;
 			}
-		};
-
-		const had = find(this.lately.get(p.pid)?.get(retention));
+		}
+		if (!seasons) {
+			seasons = {
+				season,
+				injury,
+				gamesRemaining,
+				playoffs,
+				exp,
+				ovr,
+				valueNoPot,
+				boom,
+				lately: new Map(),
+				before: new Map(),
+				kept: [],
+			};
+			own.push(seasons);
+		}
+		const had = seasons.lately.get(retention);
 		if (had) {
 			return had;
 		}
-		const entry = find(this.before.get(p.pid)?.get(retention)) ?? {
-			season,
-			injury,
-			gamesRemaining,
-			playoffs,
-			exp,
-			ovr,
-			valueNoPot,
-			boom,
+		const lines = seasons.before.get(retention) ?? {
+			seasons,
+			retention,
 			byYear: [],
 		};
-
 		if (this.count >= this.max) {
-			this.before = this.lately;
-			this.lately = new Map();
-			this.count = 0;
+			this.turn();
 		}
-		let byRetention = this.lately.get(p.pid);
-		if (!byRetention) {
-			byRetention = new Map();
-			this.lately.set(p.pid, byRetention);
-		}
-		const list = byRetention.get(retention);
-		if (list) {
-			list.push(entry);
-		} else {
-			byRetention.set(retention, [entry]);
-		}
+		seasons.lately.set(retention, lines);
 		this.count += 1;
-		return entry;
+		return lines;
+	}
+
+	// Lets the old half go.
+	private turn() {
+		this.count = 0;
+		for (const [pid, own] of this.players) {
+			const asked = own.filter((x) => x.lately.size > 0);
+			for (const x of asked) {
+				x.before = x.lately;
+				x.lately = new Map();
+			}
+			if (asked.length === 0) {
+				this.players.delete(pid);
+			} else {
+				this.players.set(pid, asked);
+			}
+		}
 	}
 
 	// How many are held.
 	get size() {
 		let n = 0;
-		for (const half of [this.lately, this.before]) {
-			for (const byRetention of half.values()) {
-				for (const list of byRetention.values()) {
-					n += list.length;
-				}
+		for (const own of this.players.values()) {
+			for (const { lately, before } of own) {
+				n += lately.size + before.size;
 			}
 		}
 		return n;
@@ -1015,7 +1290,20 @@ export const seasonLine = (
 	(lines.of(p, season, gamesRemaining, retention, false).byYear[y] ??=
 		computeSeasonLine(p, season, offset, y, gamesRemaining, retention));
 
-export const retentionKey = (pid: number, tid: number) => `${pid}:${tid}`;
+// (Made once each: every roster priced asks for all its players'. Forgotten
+// past a few thousand players, as a long league's come and go.)
+const retentionKeys = new Map<number, string[]>();
+export const retentionKey = (pid: number, tid: number) => {
+	let byTid = retentionKeys.get(pid);
+	if (!byTid) {
+		if (retentionKeys.size >= 5000) {
+			retentionKeys.clear();
+		}
+		byTid = [];
+		retentionKeys.set(pid, byTid);
+	}
+	return tid >= 0 ? (byTid[tid] ??= `${pid}:${tid}`) : `${pid}:${tid}`;
+};
 
 export const retentionOf = (
 	outlook: Pick<LeagueOutlook, "retention">,
@@ -1483,9 +1771,22 @@ const keptFromStay = (stay: number, p: Player, tid: number) => {
 	return Math.round(kept * 1000) / 1000;
 };
 
-export const ensureRetention = async (
-	outlook: Pick<LeagueOutlook, "retention" | "stays"> &
-		Partial<Pick<LeagueOutlook, "moods" | "ahead" | "season" | "offset">>,
+export const ensureRetention = (
+	outlook: RetentionOutlook,
+	players: readonly Player[],
+	tid: number,
+): Promise<void> | undefined => {
+	// (Known already, nearly always: nothing to wait for.)
+	for (const p of players) {
+		if (!outlook.retention.has(retentionKey(p.pid, tid))) {
+			return findRetention(outlook, players, tid);
+		}
+	}
+};
+type RetentionOutlook = Pick<LeagueOutlook, "retention" | "stays"> &
+	Partial<Pick<LeagueOutlook, "moods" | "ahead" | "season" | "offset">>;
+const findRetention = async (
+	outlook: RetentionOutlook,
 	players: readonly Player[],
 	tid: number,
 ) => {
@@ -1562,6 +1863,9 @@ type PickAt = {
 	salary: number;
 	// What each of the line's halves is paid, when it has them.
 	halfSalaries?: readonly [number, number];
+	// As a roster has him (pickRow), for a team's own picks in drafts beyond the
+	// last that exists.
+	row?: RosterRow & { how: number };
 };
 
 // A team's own pick in a draft beyond the last that exists, by its draft.
@@ -1586,6 +1890,13 @@ type PickYears = {
 	// Whether it is priced with the boom split (outlookSettings.boom).
 	boom: boolean;
 	byYear: (PickAt | null | undefined)[];
+	// The same as a team's roster has them (pickRow), for how it plays its lines
+	// (pickHow).
+	rows?: {
+		how: number;
+		deciding: Deciding;
+		byYear: (RosterRow | undefined)[];
+	};
 };
 
 const pickYearsOf = (
@@ -2979,23 +3290,225 @@ const pickFromSums = (sums: Float64Array): PickAt | null => {
 	return { line, salary: sums[5]! };
 };
 
-// What a player is expected to be paid in a season of the outlook: his
-// contract while it runs, then what he would re-sign for - each only as far
-// as he is expected to be around.
-const salaryIn = (
-	c: FlatContractInfo,
-	season: number,
-	index: number,
-	line: { valueNoPot: number; availability: number },
-	marketSalary: (value: number) => number,
+// A player's rows on a team's roster (RosterRow), kept with his lines.
+const playerRowsOf = (
+	lines: PlayerLines,
+	amount: number,
+	how: number,
+	asks: number,
 ) => {
-	if (index === 0) {
-		return c.amount;
+	const had = lines.rows?.kept;
+	if (had && had.amount === amount && had.how === how && had.asks === asks) {
+		return lines.rows!;
 	}
-	return (
-		line.availability *
-		(c.exp >= season ? c.amount : marketSalary(line.valueNoPot))
+	const all = lines.seasons.kept;
+	let kept = all.find(
+		(x) => x.amount === amount && x.how === how && x.asks === asks,
 	);
+	if (!kept) {
+		// (What players asked for before is of no more use.)
+		lines.seasons.kept = all.filter((x) => x.asks === asks);
+		kept = {
+			amount,
+			how,
+			asks,
+			deciding: notDecided(),
+			underContract: [],
+			past: [],
+		};
+		lines.seasons.kept.push(kept);
+	}
+	return (lines.rows = { kept, byYear: [] });
+};
+
+// A player's season y on a team's roster: his line, his salary, and past his
+// contract, whether to let him go rather than re-sign him, as a pick's player
+// past his rookie deal: each half on its own, paid as he is - gone from then on
+// if the team lets him go, worse than a minimum player, the first season it may
+// (wantedOnly). One too unlikely to be there to decide on is still gone once
+// let go an earlier season (minor).
+const playerRow = (
+	p: Player,
+	{ seasons, retention }: PlayerLines,
+	kept: KeptRows,
+	offset: number,
+	y: number,
+	marketSalary: (value: number) => number,
+): RosterRow => {
+	const { amount, how } = kept;
+	const index = y + offset;
+	const lineIf = (stays: number) =>
+		computeSeasonLine(
+			p,
+			seasons.season,
+			offset,
+			y,
+			seasons.gamesRemaining,
+			stays,
+			seasons.boom,
+		);
+	if (seasons.exp >= seasons.season + index) {
+		let row = kept.underContract[y];
+		if (!row) {
+			const line = lineIf(1);
+			row = {
+				now: RosterLine.of(line, how),
+				salary: index === 0 ? amount : line.availability * amount,
+				options: NO_OPTIONS,
+			};
+			kept.underContract[y] = row;
+		}
+		return row;
+	}
+	const wanted = (how & 2) !== 0;
+	let past = kept.past[y];
+	if (!past) {
+		const line = lineIf(1);
+		if (wanted) {
+			kept.gone ??= goneOf(line);
+		}
+		past = pastContractAt(
+			line,
+			kept.gone ?? "none",
+			how,
+			seasons.boom,
+			marketSalary,
+		);
+		kept.past[y] = past;
+	}
+	// (This season he is on it, whatever his contract.)
+	const chance = past.line.availability * (index === 0 ? 1 : retention);
+	const there0 = past.halfAsks ? chance * past.shares[0] : 0;
+	const there1 = past.halfAsks ? chance * past.shares[1] : 0;
+	const { gone, split } = past;
+	const availability =
+		gone === "none" || !(chance > 0)
+			? chance
+			: gone === "whole"
+				? 0
+				: gone === "worse"
+					? there1
+					: there0;
+	const oneThere = split ? there0 : availability;
+	const now = new RosterLine(
+		past.one && oneThere > 0 ? new PlayedLine(past.one, oneThere) : undefined,
+		past.two && there1 > 0 ? new PlayedLine(past.two, there1) : undefined,
+		how,
+		split && gone !== "whole",
+		undefined,
+		past,
+		chance,
+	);
+	const salary = index === 0 ? amount : availability * past.asks;
+	if (!wanted || !(salary > 0)) {
+		return { now, salary, options: NO_OPTIONS };
+	}
+	const key = veteranKey(p.pid);
+	const minor = availability < VETERAN_OPTION_CHANCE;
+	const { deciding } = kept;
+	const of = { pick: key, deciding, minor, drafted: false, veteran: true };
+	if (!split) {
+		return {
+			now,
+			salary,
+			options: [{ ...of, half: undefined, key, on: 0, salary }],
+		};
+	}
+	const paid0 = there0 > 0 && gone !== "worse" ? past.halfAsks![0] : 0;
+	const paid1 = there1 > 0 && gone !== "better" ? past.halfAsks![1] : 0;
+	const total = paid0 + paid1;
+	const keys = optionKeys(key);
+	const options: LetGoOption[] = [];
+	if (paid0 > 0) {
+		options.push({
+			...of,
+			half: 0,
+			key: keys[0],
+			on: 1,
+			salary: (salary * paid0) / total,
+		});
+	}
+	if (paid1 > 0) {
+		options.push({
+			...of,
+			half: 1,
+			key: keys[1],
+			on: 2,
+			salary: (salary * paid1) / total,
+		});
+	}
+	return { now, salary, options };
+};
+
+// How a team has its picks' players: how it plays its lines (howPlayed), and
+// whether each is two halves (pickUpside).
+const pickHow = (tid: number) =>
+	howPlayed(tid) +
+	(outlookSettingFor(tid, "upside") && outlookSettingFor(tid, "pickUpside")
+		? 4
+		: 0);
+
+// The same for a pick's player, whom the team may cut for nothing straight
+// after the draft, if he is not worth his place - not yet knowing which half he
+// will turn out - and past his rookie deal may let go rather than pay that
+// season, each half on its own where a line has them: by then the team knows
+// which he turned out to be.
+const pickRow = (
+	at: PickAt,
+	draft: unknown,
+	round: number,
+	key: string,
+	season: number,
+	how: number,
+	deciding: Deciding,
+): RosterRow => {
+	const upside = (how & 4) !== 0;
+	const halfSalaries = at.line.halves && upside ? at.halfSalaries : undefined;
+	const salary = halfSalaries ? halfSalaries[0] + halfSalaries[1] : at.salary;
+	const options: LetGoOption[] = [];
+	if (typeof draft === "number") {
+		const of = { pick: key, deciding, minor: false, veteran: false };
+		const keys = optionKeys(key);
+		options.push({
+			...of,
+			half: undefined,
+			key: keys[2],
+			on: 3,
+			salary,
+			drafted: true,
+		});
+		if (season - draft > getRookieContractLength(round)) {
+			if (halfSalaries) {
+				for (const half of [0, 1] as const) {
+					options.push({
+						...of,
+						half,
+						key: keys[half],
+						on: half + 1,
+						salary: halfSalaries[half],
+						drafted: false,
+					});
+				}
+			} else {
+				options.push({
+					...of,
+					half: undefined,
+					key,
+					on: 0,
+					salary,
+					drafted: false,
+				});
+			}
+		}
+	}
+	return {
+		now: rosterLine(
+			at.line.halves && !upside ? { ...at.line, halves: undefined } : at.line,
+			how & 3,
+		),
+		salary,
+		options,
+	};
 };
 
 // Roster points of these players and picks, each season of the outlook, for a
@@ -3045,20 +3558,23 @@ export const teamPoints = (
 ) => {
 	const building = known === false ? undefined : outlook.building?.get(tid);
 	// Each player's contract, read once: every season below asks for it.
-	const contracts = players.map(contractOf);
+	const payrollSeason = getPayrollSeason();
+	const amounts = players.map((p) => amountOf(p, payrollSeason));
+	const exps = players.map(lastSeasonOf);
 	// On vanilla's rules a player's retention is his chance of being willing
 	// (ensureRetention), not the offer market's chance of his staying.
 	const vanillaStay = smartVanillaOn();
+	const forecasts =
+		losing && vanillaStay
+			? forecastsFor(outlook, tid, losing.change)
+			: undefined;
 	const retentionFor = (p: Player, i: number) => {
 		let r = retentionOf(outlook, p.pid, tid);
-		const forecast =
-			losing && vanillaStay
-				? forecastOf(outlook, retentionKey(p.pid, tid), tid, losing.change)
-				: undefined;
+		const forecast = forecasts?.(retentionKey(p.pid, tid));
 		if (forecast !== undefined) {
 			r = forecast;
 		} else if (losing) {
-			const e = contracts[i]!.exp - outlookSeason(outlook, 0);
+			const e = exps[i]! - outlookSeason(outlook, 0);
 			const mood = e >= 0 ? (losing.mood[e] ?? 0) : 0;
 			const stay = outlook.stays?.get(retentionKey(p.pid, tid));
 			if (mood !== 0 && stay !== undefined) {
@@ -3077,7 +3593,7 @@ export const teamPoints = (
 						moodShiftFromTrading(
 							trading.tradedAway,
 							trading.extra,
-							contracts[i]!.exp - outlook.season,
+							exps[i]! - outlook.season,
 						) * tradeMoodScale(p, tid),
 					) * 1000,
 				) / 1000
@@ -3089,202 +3605,133 @@ export const teamPoints = (
 	const byPlayer = players.map((p, i) =>
 		outlook.lines.of(p, outlook.season, gamesRemaining, retention[i]!, boom),
 	);
+	// Each season of his as the team's roster has him, kept with them.
+	const how = howPlayed(tid);
+	const marketSalary = marketSalaries();
+	const asks = marketSalariesRead();
+	const playerRows = byPlayer.map((of, i) =>
+		playerRowsOf(of, amounts[i]!, how, asks),
+	);
 	const reads = classReadsOf(outlook, picks, tid, players);
 	const byPick = picks.map((dp, i) =>
 		pickYearsOf(outlook, dp, tid, reads[i]?.pid),
 	);
-	// Each pick's key, made once rather than every season.
-	const pickKeys: (string | undefined)[] = [];
+	const howPicks = pickHow(tid);
+	const pickRows = byPick.map((of) =>
+		of.rows?.how === howPicks
+			? of.rows
+			: (of.rows = { how: howPicks, deciding: notDecided(), byYear: [] }),
+	);
 	// League settings, looked up once: nothing here can change them.
-	let salaryCap: number | undefined;
-	let marketSalary: ((value: number) => number) | undefined;
-	const wanted = outlookSettingFor(tid, "wantedOnly");
-	// Whom the team lets go, worse than a minimum player, the first season it
-	// may (withoutGone).
-	const gone: (Gone | undefined)[] = [];
+	const salaryCap = g.get("salaryCap");
+	const byRecord = outlookSettingFor(tid, "roomByRecord");
+	const buysAt = (s: SeasonState, room: number) =>
+		boughtWith(room, s.winp, salaryCap, how, s.duringFreeAgency);
+	const signingsAt = (s: SeasonState, room: number) =>
+		signingsWith(room, s.duringFreeAgency, s.winp);
 	// Every season's roster, before the team lets anyone go.
-	const seasons: SeasonState[] = [];
+	const seasons = seasonStates;
 	for (let y = 0; y <= OUTLOOK_YEARS; y++) {
 		const season = outlookSeason(outlook, y);
-		const lines = players.map((p, i) => {
-			const line = (byPlayer[i]!.byYear[y] ??= computeSeasonLine(
-				p,
-				outlook.season,
+		const state = seasons[y]!;
+		const { lines } = state;
+		for (let i = 0; i < players.length; i++) {
+			const { byYear } = playerRows[i]!;
+			const row = (byYear[y] ??= playerRow(
+				players[i]!,
+				byPlayer[i]!,
+				playerRows[i]!.kept,
 				outlook.offset,
 				y,
-				gamesRemaining,
-				retention[i]!,
-				boom,
+				marketSalary,
 			));
-			if (!wanted || contracts[i]!.exp >= season) {
-				return line;
-			}
-			gone[i] ??= goneOf(line);
-			return withoutGone(line, gone[i]);
-		});
-		// Its picks' players past their rookie deals, whom the team may let go
-		// rather than pay that season - each half on its own where a line has
-		// them: by then the team knows which he turned out to be.
-		const options: LetGoOption[] = [];
-		// The players its picks are expected to have become by then, and what
-		// they are paid.
-		let salaries = 0;
-		const pickUpside =
-			outlookSettingFor(tid, "upside") && outlookSettingFor(tid, "pickUpside");
-		const addPick = (
-			at: PickAt,
-			draft: unknown,
-			round: number,
-			key: string,
-		) => {
-			const halfSalaries =
-				at.line.halves && pickUpside ? at.halfSalaries : undefined;
-			const salary = halfSalaries
-				? halfSalaries[0] + halfSalaries[1]
-				: at.salary;
-			if (typeof draft === "number") {
-				// Cut for nothing straight after the draft, if he is not worth
-				// his place - not yet knowing which half he will turn out.
-				options.push({
-					i: lines.length,
-					key: optionKeys(key)[2],
-					pick: key,
-					salary,
-				});
-			}
-			if (
-				typeof draft === "number" &&
-				season - draft > getRookieContractLength(round)
-			) {
-				if (halfSalaries) {
-					const keys = optionKeys(key);
-					for (const half of [0, 1] as const) {
-						options.push({
-							i: lines.length,
-							half,
-							key: keys[half],
-							pick: key,
-							salary: halfSalaries[half],
-						});
-					}
-				} else {
-					options.push({ i: lines.length, key, pick: key, salary });
-				}
-			}
-			lines.push(
-				at.line.halves && !pickUpside
-					? { ...at.line, halves: undefined }
-					: at.line,
-			);
-			salaries += salary;
-		};
+			lines[i] = row.now;
+		}
+		state.size = players.length;
+		// Whom the team may let go that season, and what it has committed to pay:
+		// first the players its picks are expected to have become by then, then
+		// its own.
+		state.choices = 0;
+		state.committed = 0;
 		for (let i = 0; i < picks.length; i++) {
-			const byYear = byPick[i]!.byYear;
-			let at = byYear[y];
-			if (at === undefined) {
-				at = pickLineAt(outlook, picks[i]!, y, 0, tid, reads[i]) ?? null;
-				byYear[y] = at;
+			const { byYear } = byPick[i]!;
+			let pick = byYear[y];
+			if (pick === undefined) {
+				pick = pickLineAt(outlook, picks[i]!, y, 0, tid, reads[i]) ?? null;
+				byYear[y] = pick;
 			}
-			if (at) {
+			if (pick) {
 				const dp = picks[i]!;
-				addPick(at, dp.season, dp.round, (pickKeys[i] ??= pickKeyOf(dp)));
+				const row = (pickRows[i]!.byYear[y] ??= pickRow(
+					pick,
+					dp.season,
+					dp.round,
+					pickKeyOf(dp),
+					season,
+					howPicks,
+					pickRows[i]!.deciding,
+				));
+				commitTo(state, row, state.size);
+				lines[state.size] = row.now;
+				state.size += 1;
 			}
 		}
-		for (const at of futurePickLines(outlook, tid, y)) {
-			addPick(at, at.season, at.round, futureKey(at.season, at.round));
+		for (const pick of futurePickLines(outlook, tid, y)) {
+			if (pick.row?.how !== howPicks) {
+				const key = futureKey(pick.season, pick.round);
+				pick.row = {
+					...pickRow(
+						pick,
+						pick.season,
+						pick.round,
+						key,
+						season,
+						howPicks,
+						futureDecidingOf(key),
+					),
+					how: howPicks,
+				};
+			}
+			commitTo(state, pick.row, state.size);
+			lines[state.size] = pick.row.now;
+			state.size += 1;
 		}
-		const state: SeasonState = { y, lines, options };
-		seasons.push(state);
+		state.room = undefined;
+		state.points = undefined;
 		if (season >= outlook.firstRefillSeason) {
-			salaryCap ??= g.get("salaryCap");
-			marketSalary ??= marketSalaries();
-			let committed = salaries;
 			for (let i = 0; i < players.length; i++) {
-				const salary = salaryIn(
-					contracts[i]!,
-					season,
-					y + outlook.offset,
-					lines[i]!,
-					marketSalary,
-				);
-				committed += salary;
-				// A player past his contract, whom the team may let go rather
-				// than re-sign, as a pick's player past his rookie deal
-				// (wantedOnly) - each half on its own, paid as he is. One too
-				// unlikely to be there to decide on is still gone once let go
-				// an earlier season (minor).
-				if (wanted && contracts[i]!.exp < season && salary > 0) {
-					const line = lines[i]!;
-					const key = veteranKey(players[i]!.pid);
-					const minor = line.availability < VETERAN_OPTION_CHANCE;
-					if (line.halves && outlookSettingFor(tid, "upside")) {
-						const paid0 =
-							line.halves[0]!.availability > 0
-								? marketSalary!(line.halves[0]!.valueNoPot)
-								: 0;
-						const paid1 =
-							line.halves[1]!.availability > 0
-								? marketSalary!(line.halves[1]!.valueNoPot)
-								: 0;
-						const total = paid0 + paid1;
-						const keys = optionKeys(key);
-						if (paid0 > 0) {
-							options.push({
-								i,
-								half: 0,
-								key: keys[0],
-								pick: key,
-								salary: (salary * paid0) / total,
-								minor,
-							});
-						}
-						if (paid1 > 0) {
-							options.push({
-								i,
-								half: 1,
-								key: keys[1],
-								pick: key,
-								salary: (salary * paid1) / total,
-								minor,
-							});
-						}
-					} else {
-						options.push({ i, key, pick: key, salary, minor });
-					}
-				}
+				commitTo(state, playerRows[i]!.byYear[y]!, i);
 			}
 			for (const row of outlook.deadMoney.get(tid) ?? []) {
 				if (row.exp >= season) {
-					committed += row.amount;
+					state.committed += row.amount;
 				}
 			}
-			const duringFreeAgency =
+			state.duringFreeAgency =
 				y === 0 && outlook.offset === 1 && g.get("phase") === PHASE.FREE_AGENCY;
-			let winp = outlookSettingFor(tid, "roomByRecord")
-				? outlook.winShare?.get(tid)?.[y]
-				: undefined;
+			let winp = byRecord ? outlook.winShare?.get(tid)?.[y] : undefined;
 			if (winp !== undefined && losing) {
 				winp = Math.min(1, Math.max(0, winp + (losing.winp[y] ?? 0)));
 			}
-			state.room = salaryCap - committed;
-			// What each room buys that season, worked out once: deciding whom
-			// to let go asks for the same room many times.
-			const bought = new Map<number, readonly SeasonLine[]>();
-			state.signingsAt = (room) => {
-				let signings = bought.get(room);
-				if (!signings) {
-					signings = signingsWith(room, duringFreeAgency, winp);
-					bought.set(room, signings);
-				}
-				return signings;
-			};
+			state.winp = winp;
+			state.room = salaryCap - state.committed;
 		}
 	}
+	const builders = building?.map((added) => added && rosterLinesOf(added, how));
 	if (known !== false && outlookSettingFor(tid, "letGo")) {
 		letGo(
 			tid,
 			seasons,
-			(lines, extra, y) => playedPoints(tid, lines, extra, building?.[y]),
+			(s, room) =>
+				playedPoints(
+					tid,
+					s.lines,
+					s.size,
+					buysAt(s, room).lines,
+					builders?.[s.y],
+				),
+			buysAt,
+			signingsAt,
 			known,
 			worth,
 			spend,
@@ -3292,24 +3739,32 @@ export const teamPoints = (
 	}
 	const out: number[] = [];
 	for (let y = 0; y <= OUTLOOK_YEARS; y++) {
-		const { lines, room, signingsAt } = seasons[y]!;
+		const state = seasons[y]!;
+		const { lines, room, points: known } = state;
+		const buys = room === undefined ? NO_LINES : buysAt(state, room).lines;
+		const signed =
+			room !== undefined && (refill || roster) ? signingsAt(state, room) : [];
 		if (room !== undefined) {
-			const signings = signingsAt!(room);
-			lines.push(...signings);
-			refill?.(y, room / salaryCap!, signings);
+			refill?.(y, room / salaryCap, signed);
 		}
-		roster?.(y, lines);
-		const added = building?.[y];
+		const { size } = state;
+		roster?.(y, [...lines.slice(0, size).map((x) => x.line), ...signed]);
+		const added = builders?.[y];
 		if (added) {
-			const known = seasons[y]!.points;
-			built?.(y, () => known ?? playedPoints(tid, lines, added));
+			if (built) {
+				const asBuilt = known === undefined ? lines.slice(0, size) : NO_LINES;
+				built(
+					y,
+					() => known ?? playedPoints(tid, asBuilt, undefined, buys, added),
+				);
+			}
 			if (builtOnly) {
 				out.push(Number.NaN);
 				continue;
 			}
 		}
 		let points =
-			(added ? undefined : seasons[y]!.points) ?? playedPoints(tid, lines);
+			(added ? undefined : known) ?? playedPoints(tid, lines, size, buys);
 		// This season's playoffs count with everyone back who will be by then
 		// (playoffWeight): a star out for the rest of the regular season is
 		// still worth his playoffs. And with everyone as he'll be by then: a
@@ -3319,7 +3774,7 @@ export const teamPoints = (
 		if (y === 0 && weight > 0) {
 			let playoffLines: typeof lines | undefined;
 			for (let i = 0; i < players.length; i++) {
-				const line = lines[i]!;
+				const { line } = lines[i]!;
 				const out = players[i]!.injury.gamesRemaining;
 				if (out <= 0 && !line.playoffs) {
 					continue;
@@ -3334,14 +3789,13 @@ export const teamPoints = (
 									Math.max(1, outlook.playoffGames ?? 1),
 							);
 				if (back !== line.availability || line.playoffs) {
-					playoffLines ??= [...lines];
-					playoffLines[i] = line.playoffs
-						? { ...line, ...line.playoffs, availability: back }
-						: { ...line, availability: back };
+					playoffLines ??= lines.slice(0, size);
+					playoffLines[i] = lines[i]!.inPlayoffs(back);
 				}
 			}
 			if (playoffLines) {
-				points += weight * (playedPoints(tid, playoffLines) - points);
+				points +=
+					weight * (playedPoints(tid, playoffLines, undefined, buys) - points);
 			}
 		}
 		out.push(points);
@@ -3392,18 +3846,54 @@ const optionKeys = (key: string) => {
 };
 
 type LetGoOption = {
-	// His line's place in the roster's lines, and which half, if just one.
-	i: number;
-	half?: 0 | 1;
+	// Which half, if just one.
+	half: 0 | 1 | undefined;
 	key: string;
+	// The same as a place among his decisions: all of him, either half, and as
+	// just drafted.
+	on: number;
+	deciding: Deciding;
 	// The pick he was taken with: once he is cut, the later decisions on him
-	// are moot.
+	// are moot. A player's own key past his contract, not a pick's player
+	// (`veteran`, wantedOnly).
 	pick: string;
 	salary: number;
 	// Too unlikely to be there to decide on that season (a veteran under
 	// VETERAN_OPTION_CHANCE): only let go with an earlier season's decision.
-	minor?: boolean;
+	minor: boolean;
+	// Cut for nothing, straight after the draft.
+	drafted: boolean;
+	veteran: boolean;
 };
+
+// What is decided on one player as a roster is worked out (letGo), shared by all
+// his options in it: which of them are (`on`), and whether he is cut - on the
+// roster last worked out, by its number - and where they start in each season's
+// (SeasonState.options, theirs alone if they are his there).
+type Deciding = {
+	roster: number;
+	decided: number;
+	cut: boolean;
+	from: number[];
+};
+const notDecided = (): Deciding => ({
+	roster: 0,
+	decided: 0,
+	cut: false,
+	from: new Array<number>(OUTLOOK_YEARS + 1).fill(0),
+});
+// Those of the picks past the last that exists, by futureKey: a few for each
+// season, for good.
+const futureDeciding = new Map<string, Deciding>();
+const futureDecidingOf = (key: string) => {
+	let deciding = futureDeciding.get(key);
+	if (!deciding) {
+		deciding = notDecided();
+		futureDeciding.set(key, deciding);
+	}
+	return deciding;
+};
+let rostersDecided = 0;
 
 // A veteran less likely than this to be there past his contract is not
 // worth deciding on (wantedOnly): whichever way, he moves his team little,
@@ -3411,32 +3901,52 @@ type LetGoOption = {
 // roster's outlook.
 const VETERAN_OPTION_CHANCE = 0.2;
 
-// A player past his contract, not a pick's player (wantedOnly).
-const isVeteran = (o: LetGoOption) => o.pick.startsWith("vet:");
+// The line without the player, or without that half of him.
+const withoutOption = (
+	line: SeasonLine,
+	half: 0 | 1 | undefined,
+): SeasonLine =>
+	half === undefined
+		? { ...line, availability: 0, halves: undefined }
+		: {
+				...line,
+				halves: line.halves!.map((x, k) =>
+					k === half ? { ...x, availability: 0 } : x,
+				),
+			};
 
-const optionLine = (line: SeasonLine, o: LetGoOption) =>
-	o.half === undefined ? line : line.halves![o.half]!;
-
-// The line without the player, or without that half of him. Kept by the line:
-// the same few were made again for every roster priced, a seventh of all a
-// market moment threw away (2026-12-29).
-const linesWithout = new WeakMap<SeasonLine, SeasonLine[]>();
-const withoutOption = (line: SeasonLine, o: LetGoOption): SeasonLine => {
-	let kept = linesWithout.get(line);
-	if (!kept) {
-		kept = [];
-		linesWithout.set(line, kept);
-	}
-	return (kept[o.half === undefined ? 0 : o.half + 1] ??=
-		o.half === undefined
-			? { ...line, availability: 0, halves: undefined }
-			: {
-					...line,
-					halves: line.halves!.map((half, k) =>
-						k === o.half ? { ...half, availability: 0 } : half,
-					),
-				});
+type Decision = { gone: boolean; room: number };
+export type Decisions = Iterable<[string, Decision]> & {
+	get(key: string): Decision | undefined;
+	set(key: string, decision: Decision): unknown;
 };
+// Decisions laid over others: a deal's roster is decided on by all of its
+// team's and a few of its own, and the team's were copied for each.
+export class DecisionsOver {
+	private readonly under: Decisions;
+	readonly own: Map<string, Decision>;
+	constructor(
+		under: Decisions,
+		own: Iterable<readonly [string, Decision]> = [],
+	) {
+		this.under = under;
+		this.own = new Map(own);
+	}
+	get(key: string) {
+		return this.own.get(key) ?? this.under.get(key);
+	}
+	set(key: string, decision: Decision) {
+		this.own.set(key, decision);
+	}
+	// As they would be in one list: each in its place, those added last.
+	[Symbol.iterator]() {
+		const all = new Map(this.under);
+		for (const [key, decision] of this.own) {
+			all.set(key, decision);
+		}
+		return all.entries();
+	}
+}
 
 // Whom a team lets go after their rookie deals, by pick (and half): decided on
 // its roster as it stands (`record`), then the same in a deal's - unless the
@@ -3445,25 +3955,135 @@ const withoutOption = (line: SeasonLine, o: LetGoOption): SeasonLine => {
 // the deal.
 export type LetGoDecisions = {
 	// Whether he goes, and the team's room that season before it decided.
-	decisions: Map<string, { gone: boolean; room: number }>;
+	decisions: Decisions;
 	record: boolean;
 	// Decisions it has are kept, and those it makes afresh added (the smart
 	// CPU: a player a team would bring in, decided once on its roster with
 	// him).
 	addFresh?: boolean;
+	// Whose decisions, by key, were gone by.
+	looked?: Set<string>;
 };
 
 // One season of a team's outlook, as teamPoints works it out: its roster, and
 // from the first season it refills, its cap room and what that room buys.
 type SeasonState = {
 	y: number;
-	lines: SeasonLine[];
-	// Its picks' players it may let go that season.
+	// The first `size` of these.
+	lines: RosterLine[];
+	size: number;
+	// The players it may let go that season (the first `choices`), and where
+	// each one's line is in the roster's.
 	options: LetGoOption[];
-	room?: number;
-	signingsAt?: (room: number) => readonly SeasonLine[];
+	at: number[];
+	choices: number;
+	// What it has committed to pay.
+	committed: number;
+	room: number | undefined;
+	// What its room buys depends on (boughtWith).
+	winp: number | undefined;
+	duringFreeAgency: boolean;
 	// Its points once the room is filled, when worked out (letGo).
-	points?: number;
+	points: number | undefined;
+};
+// Kept for the purpose and reused, one roster after another: made afresh, the
+// lists were a third of all a market moment threw away. (Nothing teamPoints
+// asks for works out another roster.)
+const seasonStates = Array.from(
+	{ length: OUTLOOK_YEARS + 1 },
+	(_, y): SeasonState => ({
+		y,
+		lines: [],
+		size: 0,
+		options: [],
+		at: [],
+		choices: 0,
+		committed: 0,
+		room: undefined,
+		winp: undefined,
+		duringFreeAgency: false,
+		points: undefined,
+	}),
+);
+
+// A player it has, with his line there: his salary and whether to keep him.
+const commitTo = (state: SeasonState, row: RosterRow, line: number) => {
+	state.committed += row.salary;
+	const { options } = row;
+	if (options.length === 0) {
+		return;
+	}
+	options[0]!.deciding.from[state.y] = state.choices;
+	for (let k = 0; k < options.length; k++) {
+		state.options[state.choices] = options[k]!;
+		state.at[state.choices] = line;
+		state.choices += 1;
+	}
+};
+
+// What a season's room buys (signingsWith), kept for the rooms asked for most
+// recently: deciding whom to let go asks for the same room many times, and so
+// do a team's rosters. Not while free agency is under way, when it goes by who
+// is left.
+type Bought = {
+	// (shareThatBuys, and winpThatBuys or -1.)
+	share: number;
+	record: number;
+	how: number;
+	// The better one's value.
+	best: number;
+	// Both, as played.
+	lines: readonly PlayedAs[];
+};
+const BOUGHT_KEPT = 1 << 11;
+const boughtKept: (Bought | undefined)[] = new Array(BOUGHT_KEPT).fill(
+	undefined,
+);
+const boughtNumbers = new Float64Array(2);
+const boughtBits = new Int32Array(boughtNumbers.buffer);
+const boughtWith = (
+	room: number,
+	winp: number | undefined,
+	salaryCap: number,
+	how: number,
+	duringFreeAgency: boolean,
+) => {
+	const share = shareThatBuys(room / salaryCap);
+	const record = winp === undefined ? -1 : winpThatBuys(winp);
+	boughtNumbers[0] = share;
+	boughtNumbers[1] = record;
+	let hash = 0;
+	for (let i = 0; i < 4; i++) {
+		hash = Math.imul(hash ^ boughtBits[i]!, 0x9e3779b1);
+		hash ^= hash >>> 15;
+	}
+
+	const slot = hash & (BOUGHT_KEPT - 1);
+	const had = boughtKept[slot];
+	if (
+		had &&
+		had.share === share &&
+		had.record === record &&
+		had.how === how &&
+		!duringFreeAgency
+	) {
+		return had;
+	}
+
+	const h = boughtWithRoom(room, duringFreeAgency, winp);
+	const one = boughtAt(h, BOUGHT_ONE);
+	const two = boughtAt(h, BOUGHT_TWO);
+	const buys: Bought = {
+		share,
+		record,
+		how,
+		best: Math.max(one.valueNoPot, two.valueNoPot),
+		lines: [new PlayedAs(playedLine(one, how), playedLine(two, how))],
+	};
+	if (!duringFreeAgency) {
+		boughtKept[slot] = buys;
+	}
+	return buys;
 };
 
 // A roster's points alone, for ranking where teams finish: no picks, and
@@ -3497,11 +4117,14 @@ const rosterOnlyPoints = (
 const letGo = (
 	tid: number,
 	seasons: readonly SeasonState[],
-	points: (
-		lines: readonly SeasonLine[],
-		extra: readonly SeasonLine[],
-		y: number,
-	) => number,
+	// A season's points with this much room, as its lines are, and what the room
+	// buys.
+	points: (s: SeasonState, room: number) => number,
+	bought: (s: SeasonState, room: number) => Bought,
+	signings: (
+		s: SeasonState,
+		room: number,
+	) => readonly { valueNoPot: number; availability: number }[],
 	known?: LetGoDecisions,
 	worth: (y: number, points: number) => number = (_, x) => x,
 	spend?: (
@@ -3513,8 +4136,7 @@ const letGo = (
 	const minContract = g.get("minContract");
 	const tolerance =
 		outlookSettingFor(tid, "letGoRoomTolerance") * g.get("salaryCap");
-	const pointsOf = (s: SeasonState) =>
-		(s.points ??= points(s.lines, s.signingsAt!(s.room!), s.y));
+	const pointsOf = (s: SeasonState) => (s.points ??= points(s, s.room!));
 	// The same player in each season from y on - all of him, where a later
 	// season has him as two halves (his future less certain the further
 	// ahead it is): let go, he is gone for good. Without, a veteran let go
@@ -3523,79 +4145,96 @@ const letGo = (
 	// seasons on for trading away an old player it would never have re-signed
 	// (League 34: Denver gave DeRozan, 38, for a worse player, his 2029 at 40
 	// a point of strength it would never pay).
-	const aheadOf = (y: number, o: LetGoOption) => {
-		const ahead: [SeasonState, LetGoOption][] = [];
-		for (let k = y; k < seasons.length; k++) {
-			const s = seasons[k]!;
-			const at = s.options.find((x) => x.key === o.key);
-			if (at) {
-				ahead.push([s, at]);
-				continue;
-			}
-			if (o.half !== undefined) {
-				continue;
-			}
-			let halves: LetGoOption | undefined;
-			for (const x of s.options) {
-				if (x.pick === o.pick && x.half !== undefined) {
-					halves = halves
-						? { ...halves, salary: halves.salary + x.salary }
-						: { i: x.i, key: o.key, pick: o.pick, salary: x.salary };
-				}
-			}
-			if (halves) {
-				ahead.push([s, halves]);
+	const inSeason = (s: SeasonState, o: LetGoOption): Ahead | undefined => {
+		const { options, at, choices } = s;
+		const { deciding, on } = o;
+		const from = deciding.from[s.y]!;
+		for (let k = from; k < choices && options[k]!.deciding === deciding; k++) {
+			if (options[k]!.on === on) {
+				return { s, o: options[k]!, i: at[k]! };
 			}
 		}
-		return ahead;
+		if (o.half !== undefined) {
+			return;
+		}
+		let halves: Ahead | undefined;
+		for (let k = from; k < choices && options[k]!.deciding === deciding; k++) {
+			const x = options[k]!;
+			if (x.half !== undefined) {
+				halves = {
+					s,
+					o: { ...o, salary: halves ? halves.o.salary + x.salary : x.salary },
+					i: at[k]!,
+				};
+			}
+		}
+		return halves;
 	};
-	// Picks whose players were cut.
-	const cut = new Set<string>();
-	const goFrom = (
-		ahead: readonly [SeasonState, LetGoOption][],
-		freed: readonly number[] = [],
-	) => {
-		if (ahead[0]?.[1].half === undefined && ahead[0]) {
-			cut.add(ahead[0][1].pick);
+	type Ahead = { s: SeasonState; o: LetGoOption; i: number };
+	rostersDecided += 1;
+	const roster = rostersDecided;
+	const goFrom = (ahead: readonly Ahead[], freed: readonly number[] = []) => {
+		if (ahead[0] && ahead[0].o.half === undefined) {
+			ahead[0].o.deciding.cut = true;
 		}
-		for (const [k, [s, at]] of ahead.entries()) {
-			s.lines[at.i] = withoutOption(s.lines[at.i]!, at);
-			s.room! += at.salary;
+		for (let k = 0; k < ahead.length; k++) {
+			const { s, o, i } = ahead[k]!;
+			s.lines[i] = s.lines[i]!.withoutHim(o.half);
+			s.room! += o.salary;
 			s.points = freed[k];
 		}
 	};
-	const decided = new Set<string>();
-	for (const [y, now] of seasons.entries()) {
-		if (now.room === undefined || now.options.length === 0) {
+	for (let y = 0; y < seasons.length; y++) {
+		const now = seasons[y]!;
+		if (now.room === undefined || now.choices === 0) {
 			continue;
 		}
 		const room = now.room;
-		const fresh: LetGoOption[] = [];
-		for (const o of now.options) {
-			if (o.minor || decided.has(o.key) || cut.has(o.pick)) {
+		let fresh: Ahead[] | undefined;
+		for (let j = 0; j < now.choices; j++) {
+			const o = now.options[j]!;
+			const { deciding } = o;
+			if (deciding.roster !== roster) {
+				deciding.roster = roster;
+				deciding.decided = 0;
+				deciding.cut = false;
+			}
+			const bit = 1 << o.on;
+			if (o.minor || deciding.decided & bit || deciding.cut) {
 				continue;
 			}
-			decided.add(o.key);
+			deciding.decided |= bit;
 			const before = known?.record ? undefined : known?.decisions.get(o.key);
 			if (before && Math.abs(before.room - room) <= tolerance) {
+				known!.looked?.add(o.key);
 				if (before.gone) {
-					goFrom(aheadOf(y, o));
+					const ahead: Ahead[] = [];
+					for (let k = y; k < seasons.length; k++) {
+						const there = inSeason(seasons[k]!, o);
+						if (there) {
+							ahead.push(there);
+						}
+					}
+					goFrom(ahead);
 				}
 			} else {
-				fresh.push(o);
+				(fresh ??= []).push({ s: now, o, i: now.at[j]! });
 				if (known?.record || known?.addFresh) {
 					known.decisions.set(o.key, { gone: false, room });
 				}
 			}
 		}
-		const best = (room: number) =>
-			Math.max(...now.signingsAt!(room).map((x) => x.valueNoPot));
+		if (!fresh) {
+			continue;
+		}
+		const best = (room: number) => bought(now, room).best;
 		// What letting him go from this season on is worth, and the team's
 		// points each season without him.
 		// Over this many seasons from now (for ranking them): the seasons
 		// after, where he is gone too, are worked out again.
 		const goneGain = (o: LetGoOption, seasonsAhead = Infinity) => {
-			const ahead = aheadOf(y, o);
+			// (The seasons he is in, as far as they're looked at.)
+			const ahead: Ahead[] = [];
 			let gain = 0;
 			const freed: number[] = [];
 			// Every season ahead, by what it is worth to the franchise: on the
@@ -3603,26 +4242,28 @@ const letGo = (
 			// better. One worth more than his room the first season only gets
 			// better - but a drafted player is not decided by that: what he
 			// costs is room later on, nor a veteran, paid what he is worth.
-			for (const [s, at] of ahead.slice(0, seasonsAhead)) {
+			for (let k = y; k < seasons.length && ahead.length < seasonsAhead; k++) {
+				const s = seasons[k]!;
+				const there = inSeason(s, o);
+				if (!there) {
+					continue;
+				}
+				ahead.push(there);
 				const kept = pointsOf(s);
-				const line = s.lines[at.i]!;
-				s.lines[at.i] = withoutOption(line, at);
-				const after = points(s.lines, s.signingsAt!(s.room! + at.salary), s.y);
-				s.lines[at.i] = line;
+				const was = s.lines[there.i]!;
+				const freedRoom = s.room! + there.o.salary;
+				s.lines[there.i] = was.withoutHim(there.o.half);
+				const after = points(s, freedRoom);
+				s.lines[there.i] = was;
 				freed.push(after);
-				if (
-					freed.length === 1 &&
-					after <= kept &&
-					!o.key.endsWith(":drafted") &&
-					!isVeteran(o)
-				) {
+				if (freed.length === 1 && after <= kept && !o.drafted && !o.veteran) {
 					break;
 				}
 				gain += worth(s.y, after) - worth(s.y, kept);
 				if (spend) {
 					gain +=
-						spend(s.y, s.room!, s.signingsAt!(s.room!)) -
-						spend(s.y, s.room! + at.salary, s.signingsAt!(s.room! + at.salary));
+						spend(s.y, s.room!, signings(s, s.room!)) -
+						spend(s.y, freedRoom, signings(s, freedRoom));
 				}
 			}
 			return { ahead, gain, freed };
@@ -3632,7 +4273,7 @@ const letGo = (
 		const tryInTurn = (options: readonly LetGoOption[]) => {
 			let keptInARow = 0;
 			for (const o of options) {
-				if (cut.has(o.pick)) {
+				if (o.deciding.cut) {
 					continue;
 				}
 				const { ahead, gain, freed } = goneGain(o);
@@ -3655,19 +4296,18 @@ const letGo = (
 		// go.
 		tryInTurn(
 			fresh
-				.filter(
-					(o) =>
-						!isVeteran(o) &&
-						(o.salary >= minContract || o.key.endsWith(":drafted")),
-				)
-				.map((o) => ({
-					o,
-					surplus:
-						optionLine(now.lines[o.i]!, o).valueNoPot -
-						best(now.room! + o.salary),
-				}))
+				.filter(({ o }) => !o.veteran && (o.salary >= minContract || o.drafted))
+				.map(({ o, i }) => {
+					const { line } = now.lines[i]!;
+					const his = o.half === undefined ? line : line.halves![o.half]!;
+					return {
+						o,
+						i,
+						surplus: his.valueNoPot - best(now.room! + o.salary),
+					};
+				})
 				.filter((x) => x.surplus < 0)
-				.sort((a, b) => a.surplus - b.surplus || a.o.i - b.o.i)
+				.sort((a, b) => a.surplus - b.surplus || a.i - b.i)
 				.map((x) => x.o),
 		);
 		// Veterans (wantedOnly): by what letting him go is worth the first
@@ -3676,9 +4316,9 @@ const letGo = (
 		// alone, a team was better off without players it kept.
 		tryInTurn(
 			fresh
-				.filter((o) => isVeteran(o) && !cut.has(o.pick))
-				.map((o) => ({ o, first: goneGain(o, 1).gain }))
-				.sort((a, b) => b.first - a.first || a.o.i - b.o.i)
+				.filter(({ o }) => o.veteran && !o.deciding.cut)
+				.map(({ o, i }) => ({ o, i, first: goneGain(o, 1).gain }))
+				.sort((a, b) => b.first - a.first || a.i - b.i)
 				.map((x) => x.o),
 		);
 	}
@@ -3913,44 +4553,47 @@ const meansOf = (
 
 // His chance of re-signing with team tid, forecast from his mood then
 // (ensureRetention, retentionAtExpiry) - the team's seasons ahead moved by
-// `change` in its share of games won (losingShifts), for a move. Once his
+// `change` in its share of games won (losingShifts), for a move. For any of
+// its players, by retentionKey. Once his
 // contract has run out, or before the teams' seasons ahead are priced, his
 // mood now - never the rule that a pick just drafted can't refuse his rookie
 // deal: that is not the deal he re-signs after.
+const forecastsFor = (
+	outlook: Pick<LeagueOutlook, "moods" | "ahead">,
+	tid: number,
+	change?: readonly number[],
+) => {
+	const asItStands = outlook.ahead?.get(tid);
+	const ahead =
+		asItStands && change
+			? {
+					...asItStands,
+					winp: asItStands.winp.map((w, y) =>
+						Math.min(1, Math.max(0, w + (change[y] ?? 0))),
+					),
+				}
+			: asItStands;
+	const willing = ahead ? willingnessOn(ahead, tid) : undefined;
+	return (key: string) => {
+		const entry = outlook.moods?.get(key);
+		if (!entry) {
+			return;
+		}
+		const { mood, e, added } = entry;
+		const r =
+			e < 0 || !ahead || !willing
+				? mood.sure
+					? 1
+					: 1 / (1 + Math.exp(-MOOD_SLOPE * mood.sum))
+				: willing(mood, Math.min(e, ahead.winp.length - 1), added);
+		return Math.round(r * 1000) / 1000;
+	};
+};
 const forecastOf = (
 	outlook: Pick<LeagueOutlook, "moods" | "ahead">,
 	key: string,
 	tid: number,
-	change?: readonly number[],
-) => {
-	const entry = outlook.moods?.get(key);
-	if (!entry) {
-		return;
-	}
-	const { mood, e, added } = entry;
-	const ahead = outlook.ahead?.get(tid);
-	let r: number;
-	if (e < 0 || !ahead) {
-		r = mood.sure ? 1 : 1 / (1 + Math.exp(-MOOD_SLOPE * mood.sum));
-	} else {
-		const seasons = change
-			? {
-					...ahead,
-					winp: ahead.winp.map((w, y) =>
-						Math.min(1, Math.max(0, w + (change[y] ?? 0))),
-					),
-				}
-			: ahead;
-		r = willingAtExpiry(
-			mood,
-			tid,
-			Math.min(e, seasons.winp.length - 1),
-			seasons,
-			added,
-		);
-	}
-	return Math.round(r * 1000) / 1000;
-};
+) => forecastsFor(outlook, tid)(key);
 
 export const losingShifts = (
 	outlook: Pick<
@@ -4088,17 +4731,21 @@ export const teamStrengths = (
 			players,
 			picks,
 			trading,
-			(y, room, signings) => {
-				money[y] = payrollCost(perCap, floorAt(y), y, room, signings);
-				refill?.(y, room, signings);
-			},
+			perCap === 0
+				? refill
+				: (y, room, signings) => {
+						money[y] = payrollCost(perCap, floorAt(y), y, room, signings);
+						refill?.(y, room, signings);
+					},
 			roster,
 			decisions,
 			outlook.titleCurves.length > 0
 				? (y, points) => seasonValue(outlook, y, strengthOf(y, points), tid)
 				: undefined,
-			(y, room, signings) =>
-				payrollCost(perCap, floorAt(y), y, room / salaryCap, signings),
+			perCap === 0
+				? undefined
+				: (y, room, signings) =>
+						payrollCost(perCap, floorAt(y), y, room / salaryCap, signings),
 			losing,
 			(y, points) => {
 				built[y] = () => strengthOf(y, points());
@@ -4128,7 +4775,7 @@ export const teamStrengths = (
 	if (outlook.offset === 0 && perCap > 0 && g.get("phase") < PHASE.PLAYOFFS) {
 		let payroll = 0;
 		for (const p of players) {
-			payroll += contractOf(p).amount;
+			payroll += amountOf(p);
 		}
 		for (const row of outlook.deadMoney.get(tid) ?? []) {
 			if (row.exp >= outlook.season) {
@@ -4179,9 +4826,6 @@ const payrollCost = (
 	room: number,
 	signings: readonly { valueNoPot: number; availability: number }[],
 ) => {
-	if (perCap === 0) {
-		return 0;
-	}
 	let payroll = 1 - room;
 	if (room > 0 && floor < 1) {
 		const salary = marketSalaries();
@@ -4494,6 +5138,55 @@ export const resultsEdges = async (
 		edges.set(tid, resultsWeight(gp) * (margin - expected));
 	}
 	return edges;
+};
+
+// Who is on a roster, on what deals, and the picks with him: what a team's
+// points are worked out from.
+const rosterKey = (players: readonly Player[], picks: readonly DraftPick[]) =>
+	`${players
+		.map((p) => {
+			const { amount, exp } = contractOf(p);
+			return `${p.pid}:${amount}:${exp}`;
+		})
+		.sort()
+		.join(",")}|${picks
+		.map((dp) => dp.dpid)
+		.sort()
+		.join(",")}`;
+
+// THE RACE AS IT STANDS NOW: with rosters changed since the outlook was made
+// (it stands for a week of games, or all of free agency), every team's title
+// odds and how they move with its strength, worked out again. Without it a
+// team that dealt was the only one that knew: at one summer moment five teams
+// each traded their firsts for the title, and by their own reads they had
+// 268% of it between them (the owner's league, 2026-12-29). True if anything
+// had changed.
+export const raceAgain = async (outlook: LeagueOutlook) => {
+	const { race } = outlook;
+	if (!race) {
+		return false;
+	}
+	let changed = false;
+	for (const tid of outlook.teams.keys()) {
+		const players = await idb.cache.players.indexGetAll("playersByTid", tid);
+		const picks = await idb.cache.draftPicks.indexGetAll(
+			"draftPicksByTid",
+			tid,
+		);
+		const key = rosterKey(players, picks);
+		if (race.rosters.get(tid) === key) {
+			continue;
+		}
+		await ensureRetention(outlook, players, tid);
+		race.rosters.set(tid, key);
+		race.points.set(tid, race.pointsOf(tid, players, picks));
+		changed = true;
+	}
+	if (changed) {
+		const { finishes, ...now } = race.run(race.points);
+		Object.assign(outlook, now);
+	}
+	return changed;
 };
 
 export const buildOutlook = async ({
@@ -4830,12 +5523,6 @@ export const buildOutlook = async ({
 		);
 	}
 
-	const outlooks = new Map<number, TeamOutlook>();
-	for (const t of teams) {
-		outlooks.set(t.tid, { tid: t.tid, strength: [], title: [], playoffs: [] });
-	}
-	const titleCurves: Curve[] = [];
-	const playoffCurves: Curve[] = [];
 	// With ambition, how far a team goes: the series it wins (and, without
 	// seriesOnly, making the playoffs), as a share of a champion's run;
 	// otherwise just making them. rounds has one place for missing them and
@@ -4861,179 +5548,211 @@ export const buildOutlook = async ({
 			: outlookSettings.seriesOnly
 				? runByDepth(r.rounds)
 				: (r.playoffs + r.roundsWon) / Math.max(1, r.rounds.length - 1);
-	// Only in the arena's version-against-version leagues.
-	const otherCurves = [...teamOutlookSettings.values()].some(
-		(x) =>
-			x.measuredUncertainty !== undefined &&
-			x.measuredUncertainty !== outlookSettings.measuredUncertainty,
-	)
-		? { title: [] as Curve[], playoff: [] as Curve[] }
-		: undefined;
-	// Each team's own curves, unless the arena's teams read the league at
-	// two settings.
-	const ownCurves =
-		outlookSettings.ownCurves && !otherCurves
-			? new Map(
-					teams.map((t) => [
-						t.tid,
-						{ title: [] as Curve[], playoff: [] as Curve[] },
-					]),
-				)
-			: undefined;
-	const runsFor = (y: number) =>
-		iterationsFor(y, iterations) *
-		(ownCurves && y <= 1 ? Math.max(1, outlookSettings.ownNearRuns) : 1);
-	// Each team's chance of each finish, season by season (colaPaths).
-	const finishes = new Map<number, number[][]>(teams.map((t) => [t.tid, []]));
-
-	for (let y = 0; y <= OUTLOOK_YEARS; y++) {
-		const mean =
-			teams.reduce((a, t) => a + points.get(t.tid)![y]!, 0) /
-			Math.max(1, teams.length);
-		base.meanPoints.push(mean);
-
-		const strengthOf = (tid: number) =>
-			points.get(tid)![y]! -
-			mean +
-			(y === 0 ? (base.resultsEdge.get(tid) ?? 0) : 0);
-		const doubt = strengthUncertainty(
-			y,
-			y === 0 && inSeason ? progress : 0,
-			outlookSettings.measuredUncertainty,
-		);
-		const shifts = ownCurves
-			? OWN_SHIFTS.map((f) => f * Math.min(doubt, OWN_SHIFT_MOST))
-			: undefined;
-		const simWith = (measured: boolean) =>
-			simulateSeason({
-				teams: teams.map((t) => ({
-					tid: t.tid,
-					cid: t.cid,
-					strength: strengthOf(t.tid),
-					won: y === 0 && inSeason ? records.get(t.tid)!.won : 0,
-					lost: y === 0 && inSeason ? records.get(t.tid)!.lost : 0,
-					gamesRemaining: y === 0 ? remaining.get(t.tid)! : numGames,
-				})),
-				numGamesPlayoffSeries: g.get("numGamesPlayoffSeries", "current"),
-				playIn: g.get("playIn"),
-				byConference: g.get("playoffsByConf", "current") ?? true,
-				uncertainty: strengthUncertainty(
-					y,
-					y === 0 && inSeason ? progress : 0,
-					measured,
-				),
-				iterations: runsFor(y),
-				seed: season * 1009 + y * 101 + Math.round(progress * 1000),
-				shifts:
-					measured === outlookSettings.measuredUncertainty ? shifts : undefined,
-				playoffScale: outlookSettings.playoffScale,
+	// THE RACE: each season's title odds with every team this strong, and how a
+	// team's own move with its strength. Run again as rosters change
+	// (raceAgain), by what the outlook already knows.
+	const raceOn = (points: ReadonlyMap<number, number[]>, again: boolean) => {
+		const outlooks = new Map<number, TeamOutlook>();
+		for (const t of teams) {
+			outlooks.set(t.tid, {
+				tid: t.tid,
+				strength: [],
+				title: [],
+				playoffs: [],
 			});
-		const sim = simWith(outlookSettings.measuredUncertainty);
-		for (const t of teams) {
-			finishes.get(t.tid)!.push(sim.get(t.tid)!.rounds);
 		}
+		const titleCurves: Curve[] = [];
+		const playoffCurves: Curve[] = [];
+		// Only in the arena's version-against-version leagues.
+		const otherCurves = [...teamOutlookSettings.values()].some(
+			(x) =>
+				x.measuredUncertainty !== undefined &&
+				x.measuredUncertainty !== outlookSettings.measuredUncertainty,
+		)
+			? { title: [] as Curve[], playoff: [] as Curve[] }
+			: undefined;
+		// Each team's own curves, unless the arena's teams read the league at
+		// two settings.
+		const ownCurves =
+			outlookSettings.ownCurves && !otherCurves
+				? new Map(
+						teams.map((t) => [
+							t.tid,
+							{ title: [] as Curve[], playoff: [] as Curve[] },
+						]),
+					)
+				: undefined;
+		const runsFor = (y: number) =>
+			iterationsFor(y, iterations) *
+			(ownCurves && y <= 1 ? Math.max(1, outlookSettings.ownNearRuns) : 1);
+		// Each team's chance of each finish, season by season (colaPaths).
+		const finishes = new Map<number, number[][]>(teams.map((t) => [t.tid, []]));
 
-		for (const t of teams) {
-			const o = outlooks.get(t.tid)!;
-			const r = sim.get(t.tid)!;
-			o.strength.push(strengthOf(t.tid));
-			o.title.push(r.title);
-			o.playoffs.push(r.playoffs);
-		}
-		// Wins banked beyond what the team as it stands would have won in the
-		// games played: luck, or a roster that has changed. Worth something in
-		// the standings; fit on every team's odds, then put in points.
-		if (y === 0 && inSeason && outlookSettings.recordOdds) {
-			const luck = (tid: number) => {
-				const r = records.get(tid)!;
-				return r.won - (r.won + r.lost) * winProbability(strengthOf(tid));
-			};
-			const [, b, c] = fitLogistic(
-				teams.map((t) => ({
-					x: [strengthOf(t.tid), luck(t.tid)],
-					p: sim.get(t.tid)!.title,
-				})),
-				[0, 0.3, 0],
-			);
-			if (b! > 0 && c! > 0) {
-				for (const t of teams) {
-					base.recordEdge.set(t.tid, (c! / b!) * luck(t.tid));
-				}
-			}
-		}
-		const x = (tid: number) =>
-			strengthOf(tid) + (y === 0 ? (base.recordEdge.get(tid) ?? 0) : 0);
-		titleCurves.push(
-			fitCurve(teams.map((t) => ({ x: x(t.tid), p: sim.get(t.tid)!.title }))),
-		);
-		playoffCurves.push(
-			fitCurve(
-				teams.map((t) => ({
-					x: x(t.tid),
-					p: playoffMeasure(sim.get(t.tid)!),
-				})),
-			),
-		);
-		if (ownCurves && shifts) {
-			const runs = runsFor(y);
-			// A finish's chances as playoffMeasure reads them.
-			const measureOf = (rounds: readonly number[]) =>
-				playoffMeasure({
-					playoffs: 1 - rounds[0]!,
-					roundsWon: rounds.reduce(
-						(a, p, i) => a + (i > 0 ? (i - 1) * p : 0),
-						0,
-					),
-					rounds: [...rounds],
-				});
-			const all = [0, ...shifts];
-			for (const t of teams) {
-				const r = sim.get(t.tid)!;
-				const finishes = [r.rounds, ...(r.shifted ?? [])];
-				const own = ownCurves.get(t.tid)!;
-				if (finishes.length !== all.length) {
-					own.title.push(titleCurves[y]!);
-					own.playoff.push(playoffCurves[y]!);
-					continue;
-				}
-				own.title.push(
-					ownCurve(
-						titleCurves[y]!,
-						x(t.tid),
-						all,
-						finishes.map((f) => f.at(-1)!),
-						r.title * runs,
-					),
+		for (let y = 0; y <= OUTLOOK_YEARS; y++) {
+			// On the scale the league's rosters were first priced on.
+			if (!again) {
+				base.meanPoints.push(
+					teams.reduce((a, t) => a + points.get(t.tid)![y]!, 0) /
+						Math.max(1, teams.length),
 				);
-				const measured = finishes.map(measureOf);
-				own.playoff.push(
-					ownCurve(
-						playoffCurves[y]!,
-						x(t.tid),
-						all,
+			}
+			const mean = base.meanPoints[y]!;
+
+			const strengthOf = (tid: number) =>
+				points.get(tid)![y]! -
+				mean +
+				(y === 0 ? (base.resultsEdge.get(tid) ?? 0) : 0);
+			const doubt = strengthUncertainty(
+				y,
+				y === 0 && inSeason ? progress : 0,
+				outlookSettings.measuredUncertainty,
+			);
+			const shifts = ownCurves
+				? OWN_SHIFTS.map((f) => f * Math.min(doubt, OWN_SHIFT_MOST))
+				: undefined;
+			const simWith = (measured: boolean) =>
+				simulateSeason({
+					teams: teams.map((t) => ({
+						tid: t.tid,
+						cid: t.cid,
+						strength: strengthOf(t.tid),
+						won: y === 0 && inSeason ? records.get(t.tid)!.won : 0,
+						lost: y === 0 && inSeason ? records.get(t.tid)!.lost : 0,
+						gamesRemaining: y === 0 ? remaining.get(t.tid)! : numGames,
+					})),
+					numGamesPlayoffSeries: g.get("numGamesPlayoffSeries", "current"),
+					playIn: g.get("playIn"),
+					byConference: g.get("playoffsByConf", "current") ?? true,
+					uncertainty: strengthUncertainty(
+						y,
+						y === 0 && inSeason ? progress : 0,
 						measured,
-						measured[0]! * runs,
 					),
-				);
+					iterations: runsFor(y),
+					seed: season * 1009 + y * 101 + Math.round(progress * 1000),
+					shifts:
+						measured === outlookSettings.measuredUncertainty
+							? shifts
+							: undefined,
+					playoffScale: outlookSettings.playoffScale,
+				});
+			const sim = simWith(outlookSettings.measuredUncertainty);
+			for (const t of teams) {
+				finishes.get(t.tid)!.push(sim.get(t.tid)!.rounds);
 			}
-		}
-		if (otherCurves) {
-			const other = simWith(!outlookSettings.measuredUncertainty);
-			otherCurves.title.push(
-				fitCurve(
-					teams.map((t) => ({ x: x(t.tid), p: other.get(t.tid)!.title })),
-				),
+
+			for (const t of teams) {
+				const o = outlooks.get(t.tid)!;
+				const r = sim.get(t.tid)!;
+				o.strength.push(strengthOf(t.tid));
+				o.title.push(r.title);
+				o.playoffs.push(r.playoffs);
+			}
+			// Wins banked beyond what the team as it stands would have won in the
+			// games played: luck, or a roster that has changed. Worth something in
+			// the standings; fit on every team's odds, then put in points.
+			if (!again && y === 0 && inSeason && outlookSettings.recordOdds) {
+				const luck = (tid: number) => {
+					const r = records.get(tid)!;
+					return r.won - (r.won + r.lost) * winProbability(strengthOf(tid));
+				};
+				const [, b, c] = fitLogistic(
+					teams.map((t) => ({
+						x: [strengthOf(t.tid), luck(t.tid)],
+						p: sim.get(t.tid)!.title,
+					})),
+					[0, 0.3, 0],
+				);
+				if (b! > 0 && c! > 0) {
+					for (const t of teams) {
+						base.recordEdge.set(t.tid, (c! / b!) * luck(t.tid));
+					}
+				}
+			}
+			const x = (tid: number) =>
+				strengthOf(tid) + (y === 0 ? (base.recordEdge.get(tid) ?? 0) : 0);
+			titleCurves.push(
+				fitCurve(teams.map((t) => ({ x: x(t.tid), p: sim.get(t.tid)!.title }))),
 			);
-			otherCurves.playoff.push(
+			playoffCurves.push(
 				fitCurve(
 					teams.map((t) => ({
 						x: x(t.tid),
-						p: playoffMeasure(other.get(t.tid)!),
+						p: playoffMeasure(sim.get(t.tid)!),
 					})),
 				),
 			);
+			if (ownCurves && shifts) {
+				const runs = runsFor(y);
+				// A finish's chances as playoffMeasure reads them.
+				const measureOf = (rounds: readonly number[]) =>
+					playoffMeasure({
+						playoffs: 1 - rounds[0]!,
+						roundsWon: rounds.reduce(
+							(a, p, i) => a + (i > 0 ? (i - 1) * p : 0),
+							0,
+						),
+						rounds: [...rounds],
+					});
+				const all = [0, ...shifts];
+				for (const t of teams) {
+					const r = sim.get(t.tid)!;
+					const finishes = [r.rounds, ...(r.shifted ?? [])];
+					const own = ownCurves.get(t.tid)!;
+					if (finishes.length !== all.length) {
+						own.title.push(titleCurves[y]!);
+						own.playoff.push(playoffCurves[y]!);
+						continue;
+					}
+					own.title.push(
+						ownCurve(
+							titleCurves[y]!,
+							x(t.tid),
+							all,
+							finishes.map((f) => f.at(-1)!),
+							r.title * runs,
+						),
+					);
+					const measured = finishes.map(measureOf);
+					own.playoff.push(
+						ownCurve(
+							playoffCurves[y]!,
+							x(t.tid),
+							all,
+							measured,
+							measured[0]! * runs,
+						),
+					);
+				}
+			}
+			if (otherCurves) {
+				const other = simWith(!outlookSettings.measuredUncertainty);
+				otherCurves.title.push(
+					fitCurve(
+						teams.map((t) => ({ x: x(t.tid), p: other.get(t.tid)!.title })),
+					),
+				);
+				otherCurves.playoff.push(
+					fitCurve(
+						teams.map((t) => ({
+							x: x(t.tid),
+							p: playoffMeasure(other.get(t.tid)!),
+						})),
+					),
+				);
+			}
 		}
-	}
+
+		return {
+			teams: outlooks,
+			titleCurves,
+			playoffCurves,
+			otherCurves,
+			ownCurves,
+			finishes,
+		};
+	};
+	const { finishes, ...race } = raceOn(points, false);
 
 	if (
 		base.cola &&
@@ -5102,7 +5821,7 @@ export const buildOutlook = async ({
 				teams: teams.map((t) => ({
 					tid: t.tid,
 					cid: t.cid,
-					strength: outlooks.get(t.tid)!.strength[0]!,
+					strength: race.teams.get(t.tid)!.strength[0]!,
 					won: records.get(t.tid)!.won,
 					lost: records.get(t.tid)!.lost,
 					gamesRemaining: remaining.get(t.tid)!,
@@ -5132,11 +5851,21 @@ export const buildOutlook = async ({
 			: undefined;
 	const outlook: LeagueOutlook = {
 		...base,
-		teams: outlooks,
-		titleCurves,
-		playoffCurves,
-		otherCurves,
-		ownCurves,
+		...race,
+		race: {
+			points: new Map(points),
+			rosters: new Map(
+				teams.map((t) => [
+					t.tid,
+					rosterKey(rosters.get(t.tid)!, picks.get(t.tid)!),
+				]),
+			),
+			pointsOf: (tid, players, picks) =>
+				withInjuryView(leagueInjuryMode(), () =>
+					teamPoints(base, tid, players, picks),
+				),
+			run: (points) => raceOn(points, true),
+		},
 		deadline,
 		classBoard: await buildClassBoard(base),
 		playoffWeight,
@@ -5349,8 +6078,10 @@ const buildersOf = (
 			if (!(short > 0)) {
 				continue;
 			}
+			const how = howPlayed(tid);
+			const ahead = rosterLinesOf(rostersAhead[y], how);
 			added[y] = addedFor(ladder, short, (more) =>
-				playedPoints(tid, rostersAhead[y]!, more),
+				playedPoints(tid, ahead, undefined, rosterLinesOf(more, how)),
 			);
 		}
 		building.set(tid, added);
@@ -5392,17 +6123,36 @@ export const deadlineViewFor = (
 		: view;
 };
 
-// What each season at these strengths is worth to a franchise (franchiseValue),
-// less the further off it is.
+// A run of seasons at these strengths as franchiseValue reads them: how strong
+// the team is in each (with the players it will have added in the ones it is
+// building toward, unless as its title chances stand), and what they cost in
+// money. Kept with a value, it can be read again once the race for the title
+// has changed (raceAgain) without working the strengths out again.
+export type Seasons = { at: number[]; money: number };
+export const seasonsOf = (
+	strengths: readonly number[],
+	asItStands = false,
+): Seasons => {
+	const built = asItStands ? undefined : builtOf.get(strengths);
+	let money = 0;
+	for (const x of moneyOf.get(strengths) ?? []) {
+		if (x !== undefined) {
+			money += x;
+		}
+	}
+	return { at: strengths.map((s, y) => built?.[y]?.() ?? s), money };
+};
+
+// What each season is worth to a franchise (seasonsValue), less the further off
+// it is.
 export const seasonWorths = (
 	outlook: LeagueOutlook,
-	strengths: readonly number[],
+	{ at }: Seasons,
 	tid?: number,
 	asItStands = false,
 ) => {
 	const { title, playoff } = curvesFor(outlook, tid);
-	const built = asItStands ? undefined : builtOf.get(strengths);
-	return strengths.map(
+	return at.map(
 		(s, y) =>
 			PATIENCE ** y *
 			worthAt(
@@ -5410,29 +6160,40 @@ export const seasonWorths = (
 				title[y]!,
 				playoff[y]!,
 				y,
-				built?.[y]?.() ?? s,
+				s,
 				asItStands ? undefined : tid,
 			),
 	);
 };
 
-// What a run of seasons at these strengths is worth to a franchise, in titles:
-// discounted title chances, plus a sliver for making the playoffs.
-export const franchiseValue = (
+// What a run of seasons is worth to a franchise, in titles: discounted title
+// chances, plus a sliver for making the playoffs.
+export const seasonsValue = (
 	outlook: LeagueOutlook,
-	strengths: number[],
+	{ at, money }: Seasons,
 	tid?: number,
 	// As its title chances stand, not building toward them (buildToward).
 	asItStands = false,
 ) => {
-	let value = 0;
-	for (const x of seasonWorths(outlook, strengths, tid, asItStands)) {
-		value += x;
-	}
-	for (const x of moneyOf.get(strengths) ?? []) {
-		if (x !== undefined) {
-			value -= x;
-		}
+	const { title, playoff } = curvesFor(outlook, tid);
+	let value = -money;
+	for (const [y, s] of at.entries()) {
+		value +=
+			PATIENCE ** y *
+			worthAt(
+				outlook,
+				title[y]!,
+				playoff[y]!,
+				y,
+				s,
+				asItStands ? undefined : tid,
+			);
 	}
 	return value;
 };
+export const franchiseValue = (
+	outlook: LeagueOutlook,
+	strengths: readonly number[],
+	tid?: number,
+	asItStands = false,
+) => seasonsValue(outlook, seasonsOf(strengths, asItStands), tid, asItStands);

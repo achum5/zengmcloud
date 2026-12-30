@@ -133,29 +133,17 @@ export const hypeAfter = (
 // team-seasons, by most likelihood, 0.012).
 const PLAYOFF_LINE_WIDTH = 0.012;
 
-// His chance of being willing to re-sign with team tid when his contract
-// runs out at the end of season e of `ahead` (0 for the outlook's first),
-// `added` seasons with it from now.
-export const willingAtExpiry = (
-	mood: MoodNow,
-	tid: number,
-	e: number,
-	ahead: SeasonsAhead,
-	added: number,
-) => {
-	if (mood.sure) {
-		return 1;
-	}
-	const p = { moodTraits: mood.moodTraits };
-	// Everything but the parts that move with the team's seasons.
-	const rest = mood.sum - mood.teamPerformance - mood.hype - mood.loyalty;
-	const loyalty = finishedComponent(
-		"loyalty",
-		loyaltyRaw(mood.seasons + Math.max(0, added), mood.own),
-		p,
-		tid,
-	);
-	// Hype going into his last season: built up season by season.
+// A season of the team's as moods read it, at each of its likely finishes
+// (NODES): the share of games won and the hype after it, as raw components -
+// and as they count for players with these mood traits, once asked for.
+type FinishesAt = {
+	teamPerformance: readonly number[];
+	hype: readonly number[];
+	byTraits: ({ teamPerformance: number[]; hype: number[] } | undefined)[];
+};
+
+const finishesAt = (ahead: SeasonsAhead, e: number): FinishesAt => {
+	// Hype going into the season: built up season by season.
 	let hype = ahead.hypeNow;
 	let older = ahead.past[0];
 	let old = ahead.past[1];
@@ -173,22 +161,82 @@ export const willingAtExpiry = (
 	}
 	const mean = ahead.winp[e]!;
 	const spread = ahead.spread[e]!;
-	let willing = 0;
-	for (let k = 0; k < NODES.length; k++) {
-		const w = clamp01(mean + NODES[k]! * spread);
-		const h = hypeAfter(
-			hype,
-			w,
-			(older + old) / 2,
-			ahead.games[e]!,
-			ahead.playoffLine,
-		);
-		const sum =
-			rest +
-			loyalty +
-			finishedComponent("teamPerformance", teamPerformanceRaw(w), p, tid) +
-			finishedComponent("hype", hypeRaw(h), p, tid);
-		willing += WEIGHTS[k]! / (1 + Math.exp(-MOOD_SLOPE * sum));
-	}
-	return willing;
+	const winps = NODES.map((node) => clamp01(mean + node * spread));
+	return {
+		teamPerformance: winps.map(teamPerformanceRaw),
+		hype: winps.map((w) =>
+			hypeRaw(
+				hypeAfter(
+					hype,
+					w,
+					(older + old) / 2,
+					ahead.games[e]!,
+					ahead.playoffLine,
+				),
+			),
+		),
+		byTraits: [],
+	};
 };
+
+// Which mood traits he has, as a number.
+const traitsOf = ({ moodTraits }: Pick<Player, "moodTraits">) => {
+	let traits = 0;
+	for (const trait of moodTraits) {
+		traits |=
+			trait === "F"
+				? 1
+				: trait === "L"
+					? 2
+					: trait === "$"
+						? 4
+						: trait === "W"
+							? 8
+							: 0;
+	}
+	return traits;
+};
+
+// A player's chance of being willing to re-sign with team tid when his
+// contract runs out at the end of season e of `ahead` (0 for the outlook's
+// first), `added` seasons with it from now. What the team's seasons make of
+// anybody's mood is worked out once: a trade is weighed by asking this of
+// everyone on the roster it leaves, a million times a market moment.
+export const willingnessOn = (ahead: SeasonsAhead, tid: number) => {
+	const finishes: (FinishesAt | undefined)[] = [];
+	return (mood: MoodNow, e: number, added: number) => {
+		if (mood.sure) {
+			return 1;
+		}
+		// Everything but the parts that move with the team's seasons.
+		const rest = mood.sum - mood.teamPerformance - mood.hype - mood.loyalty;
+		const loyalty = finishedComponent(
+			"loyalty",
+			loyaltyRaw(mood.seasons + Math.max(0, added), mood.own),
+			mood,
+			tid,
+		);
+		const at = (finishes[e] ??= finishesAt(ahead, e));
+		const counted = (at.byTraits[traitsOf(mood)] ??= {
+			teamPerformance: at.teamPerformance.map((raw) =>
+				finishedComponent("teamPerformance", raw, mood, tid),
+			),
+			hype: at.hype.map((raw) => finishedComponent("hype", raw, mood, tid)),
+		});
+		let willing = 0;
+		for (let k = 0; k < NODES.length; k++) {
+			const sum =
+				rest + loyalty + counted.teamPerformance[k]! + counted.hype[k]!;
+			willing += WEIGHTS[k]! / (1 + Math.exp(-MOOD_SLOPE * sum));
+		}
+		return willing;
+	};
+};
+
+export const willingAtExpiry = (
+	mood: MoodNow,
+	tid: number,
+	e: number,
+	ahead: SeasonsAhead,
+	added: number,
+) => willingnessOn(ahead, tid)(mood, e, added);

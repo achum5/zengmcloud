@@ -359,9 +359,13 @@ test(
 	"market: every deal a moment makes helps both sides, the market rule on; nobody deals twice; within the budget",
 	{ timeout: 1_800_000 },
 	async () => {
-		const { marketMoment } = await import("./market.ts");
+		const { marketMoment, marketSettings } = await import("./market.ts");
+		// One round of it: in each a team deals once.
+		const { offseasonRounds } = marketSettings;
+		marketSettings.offseasonRounds = 1;
 		const t0 = performance.now();
 		const made = await marketMoment();
+		marketSettings.offseasonRounds = offseasonRounds;
 		const seconds = (performance.now() - t0) / 1000;
 		note("marketSeconds", `a moment, ${made.length} deals`, seconds);
 		const { marketStats } = await import("./market.ts");

@@ -1,5 +1,5 @@
 import type { Act, BallSeg, CourtTimeline, Track } from "../director.ts";
-import { baseOf, type Skeleton, type V3 } from "../poses.ts";
+import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, toLength } from "./body.ts";
@@ -111,6 +111,8 @@ export type Game = {
 		pid: number,
 		t: number,
 	) => { x: number; y: number; z: number; hand: -1 | 0 | 1 };
+	// From when to when an act has him off the floor.
+	air?: (a: Act) => readonly [number, number] | undefined;
 	// (On his dribble, the top of a bounce then: how it goes, and where his hand has it
 	// is as real men's - see bounces.ts. None: as inHand has it.)
 	bounce?: (tl: CourtTimeline, tr: Track, t: number) => Bounced | undefined;
@@ -304,6 +306,32 @@ const offFloor = (a: Act, t: number): number => {
 	const [up, down, peak] = a.jump!;
 	const u = ((t - a.t0) / (a.t1 - a.t0) - up) / (down - up);
 	return 4 * peak * Math.max(0, u * (1 - u));
+};
+// (Off the floor for the rim with it: up as high as he is staged to be - or, thrown
+// down, as high as it takes his hand to be there by then, off the floor when he is
+// staged to be, on gravity from there.)
+const SLAM_MOST = 3.2;
+const finishLeap = (
+	game: Game,
+	a: Act,
+	by: number,
+	at: Place & { t: number },
+): Leap | undefined => {
+	const air = game.air?.(a);
+	if (!air) {
+		return undefined;
+	}
+	const [off, on] = air;
+	if (!a.rim) {
+		return { t: (off + on) / 2, high: Math.min(LEAP_MOST, a.jump![2] * by) };
+	}
+	const s = Math.max(0.15, (at.t - off) / 1000);
+	const up = at.z - airWrist(Math.hypot(at.dx, at.dy));
+	const v = Math.min(
+		Math.sqrt(64.4 * SLAM_MOST),
+		Math.max(2, up / s + 16.1 * s),
+	);
+	return { t: off + (v / 32.2) * 1000, high: (v * v) / 64.4 };
 };
 const topOf = (a: Act): number =>
 	a.t0 + ((a.jump![0] + a.jump![1]) / 2) * (a.t1 - a.t0);
@@ -520,7 +548,9 @@ const passGone = (tl: CourtTimeline, pid: number, a: Act): number => {
 // plays.ts), and when - not taken out of himself for it.
 export const passesHimself = (): boolean => net?.passes === true && net.handles;
 const playsIn = (game: Game, tl: CourtTimeline): Plays | undefined =>
-	passesHimself() && handles(game) ? playsOf(tl) : undefined;
+	passesHimself() && handles(game)
+		? playsOf(tl, net!.finishes && net!.leaps)
+		: undefined;
 const places = new WeakMap<Play, Place>();
 // (No farther from where the game's own man has it, as he is him again just after the
 // catch or was just before the throw - or puts it down on his dribble, or took it up
@@ -557,9 +587,62 @@ const boardAt = (
 		...(gets === undefined ? {} : { gets }),
 	};
 };
+// AT THE RIM: his wrist where the game has it as the ball goes from it (or both of them,
+// if both are on it then), for he has to be right there. Laid in, he is up as high as he
+// is staged to be, and it is his arm that gets it there; thrown down, he gets up to it.
+const ON_IT = 1.1;
+// (How high real men's hips are as they leave the floor for it, up on their toes.)
+const HIPS_OFF = 3.37;
+const finishAt = (
+	game: Game,
+	tl: CourtTimeline,
+	tr: Track,
+	{ t, act }: Play,
+): Place => {
+	const { x, y } = game.spot(tr, t);
+	const him = game.him(tl, tr.pid, t - 1);
+	if (!him) {
+		return { x, y, dx: 0, dy: 0, z: BALL_UP, left: false, both: true };
+	}
+	const by = LEG / him.leg;
+	const ball = game.inHand!(tl, tr.pid, t - 1);
+	const off = ({ end }: Limb) => {
+		const w = him.on(end);
+		return Math.hypot(w.x - ball.x, w.y - ball.y, w.z - ball.z);
+	};
+	const [r, l] = [off(him.sk.armR), off(him.sk.armL)];
+	const both = r < ON_IT && l < ON_IT;
+	const left = l < r;
+	// (On the body he is known on, his arms as far up as they are on his own: that one's
+	// are longer, and so is its trunk.)
+	asKnown(him, by);
+	const at = (c: number) =>
+		both ? (FRAME[12 + c]! + FRAME[15 + c]!) / 2 : FRAME[(left ? 12 : 15) + c]!;
+	const on = {
+		x,
+		y,
+		dx: at(0) - (x - MID.x) * by,
+		dy: at(1) - (MID.y - y) * by,
+		left: left && !both,
+		both,
+	};
+	if (act!.rim) {
+		return { ...on, z: at(2), gets: at(2) };
+	}
+	// (Laid in, as far up over his hips as there: they are as high as his own legs
+	// have got them by then.)
+	const leap = finishLeap(game, act!, by, { ...on, z: 0, t });
+	const hips = (FRAME[20]! + FRAME[23]!) / 2;
+	return { ...on, z: at(2) + (leap ? HIPS_OFF + upBy(leap, t) - hips : 0) };
+};
 const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
 	let is = places.get(p);
 	if (is) {
+		return is;
+	}
+	if (p.kind === "finish") {
+		is = finishAt(game, tl, tr, p);
+		places.set(p, is);
 		return is;
 	}
 	if (p.kind === "board") {
@@ -599,6 +682,9 @@ const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
 // Which hand of his alone the ball goes out of, or just went out of, and how much it
 // is that one's by then (0 to 1).
 const ONE_FROM = 260;
+// (Up to the rim with it he has it in that one as soon as his other is off it, not only
+// as he lets go.)
+const RIM_ONE = [380, 260] as const;
 export const oneOf = (
 	game: Game,
 	tl: CourtTimeline,
@@ -611,10 +697,22 @@ export const oneOf = (
 		return undefined;
 	}
 	for (const p of all) {
-		if (p.kind === "throw" && p.t > t - ONE_FROM && p.t < t + ONE_FROM) {
+		if (
+			(p.kind === "throw" || p.kind === "finish") &&
+			p.t > t - ONE_FROM &&
+			p.t < t + (p.kind === "finish" ? RIM_ONE[0] + RIM_ONE[1] : ONE_FROM)
+		) {
 			const is = playAs(game, tl, tr, p);
 			if (oneHanded(is)) {
-				const u = Math.max(0, Math.min(1, 1 - (p.t - t) / ONE_FROM));
+				const u = Math.max(
+					0,
+					Math.min(
+						1,
+						p.kind === "finish"
+							? 1 - (p.t - t - RIM_ONE[0]) / RIM_ONE[1]
+							: 1 - (p.t - t) / ONE_FROM,
+					),
+				);
 				return { hand: is.left ? "L" : "R", w: u * u * (3 - 2 * u) };
 			}
 		}
@@ -655,6 +753,7 @@ export const sentOf = (
 	}
 	return undefined;
 };
+const HANGS_FROM = 40;
 const busyIn = (
 	game: Game,
 	tl: CourtTimeline,
@@ -681,6 +780,12 @@ const busyIn = (
 	const plays = playsIn(game, tl)?.get(tr.pid);
 	const caught = catchesOf(plays);
 	const thrown = throwsOf(plays);
+	for (const { kind, act, t } of plays ?? []) {
+		// (Hung on the rim, he is the game's own man from there till he is down.)
+		if (kind === "finish" && act!.rim && act!.rim.grip.length > 0) {
+			put(t + HANGS_FROM, act!.t1);
+		}
+	}
 	for (const a of tr.acts) {
 		if (
 			!a.flash &&
@@ -960,12 +1065,9 @@ const toesTurned = (
 	}
 };
 const TOES_LOW = 0.3;
-const put = (game: Game, c: Chain, i: number): boolean => {
-	const him = game.him(c.tl, c.tr.pid, c.st.t0 + i * FRAME_MS);
-	if (!him) {
-		return false;
-	}
-	const { sk, on, down, ankle, leg } = him;
+type Him = NonNullable<ReturnType<Game["him"]>>;
+// (Written in FRAME. `by`: how his place on the floor is told.)
+const asKnown = ({ sk, on, ankle, leg }: Him, by: number): void => {
 	const k = LEG / leg;
 	const hip = on({
 		f: (sk.legL.root.f + sk.legR.root.f) / 2,
@@ -975,8 +1077,8 @@ const put = (game: Game, c: Chain, i: number): boolean => {
 	const X = FRAME;
 	const at = (p: number, v: V3) => {
 		const w = on(v);
-		X[p * 3] = (hip.x - MID.x) * c.by + (w.x - hip.x) * k;
-		X[p * 3 + 1] = (MID.y - hip.y) * c.by - (w.y - hip.y) * k;
+		X[p * 3] = (hip.x - MID.x) * by + (w.x - hip.x) * k;
+		X[p * 3 + 1] = (MID.y - hip.y) * by - (w.y - hip.y) * k;
 		X[p * 3 + 2] = (w.z - ankle) * k + ANKLE;
 	};
 	for (const [s, arm, l] of [
@@ -1010,7 +1112,14 @@ const put = (game: Game, c: Chain, i: number): boolean => {
 	for (let p = 0; p < N3; p += 3) {
 		X[p + 2] = X[p + 2]! + up;
 	}
-	putFrame(c.st, i, X, down[0], down[1]);
+};
+const put = (game: Game, c: Chain, i: number): boolean => {
+	const him = game.him(c.tl, c.tr.pid, c.st.t0 + i * FRAME_MS);
+	if (!him) {
+		return false;
+	}
+	asKnown(him, c.by);
+	putFrame(c.st, i, FRAME, him.down[0], him.down[1]);
 	return true;
 };
 
@@ -1255,7 +1364,14 @@ const begun = (
 			}
 		}
 		for (const p of playsIn(game, c.tl)?.get(c.tr.pid) ?? []) {
-			if (p.kind === "board" && p.act?.jump) {
+			if (p.kind === "finish") {
+				add(
+					finishLeap(game, p.act!, by, {
+						...playAs(game, c.tl, c.tr, p),
+						t: p.t,
+					}),
+				);
+			} else if (p.kind === "board" && p.act?.jump) {
 				const at = playAs(game, c.tl, c.tr, p);
 				add(
 					leapOf(p.act, by, { ...at, t: p.t, out: Math.hypot(at.dx, at.dy) }),

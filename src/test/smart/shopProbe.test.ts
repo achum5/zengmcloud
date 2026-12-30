@@ -116,9 +116,12 @@ test.skipIf(!env.SP_LEAGUE)("shop probe", { timeout: 3_600_000 }, async () => {
 				sure: number,
 				margin: number,
 			) =>
-				worth > marketSettings.minGain &&
-				(!marketSettings.margins ||
-					sure > Math.max(marketSettings.minGain, margin));
+				Math.min(
+					worth - marketSettings.minGain,
+					marketSettings.margins
+						? sure - Math.max(marketSettings.minGain, margin)
+						: Number.POSITIVE_INFINITY,
+				);
 			const made = await view.offerFrom(k, seller, one, undefined, clears);
 			const why = Object.entries(offerStats)
 				.filter(([key, v]) => v !== before[key] && key !== "tried")

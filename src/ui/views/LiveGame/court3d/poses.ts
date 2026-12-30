@@ -22643,6 +22643,40 @@ const putHand = (arm: Limb, to: V3): Limb => {
 // the further apart they are: the ball on that one, inside it - his arms as they
 // come.
 const ONE_HAND = [1.3, 0.6] as const;
+// (In the one of them alone it lies on his palm whichever way that hand points: on the
+// side of it the ball is, not out past his wrist with his fingers off it.)
+const PALM_SIDE = 0.2;
+const onPalm = (
+	{ end, tip }: Limb,
+	ball: V3,
+	palm: number,
+	skin: number,
+	share: number,
+): V3 => {
+	if (!tip) {
+		return ball;
+	}
+	const af = tip.f - end.f;
+	const as = tip.s - end.s;
+	const au = tip.u - end.u;
+	const long = Math.max(1e-3, Math.sqrt(af * af + as * as + au * au));
+	const f = ball.f - end.f;
+	const s = ball.s - end.s;
+	const u = ball.u - end.u;
+	const on = (f * af + s * as + u * au) / long;
+	const pf = f - (af / long) * on;
+	const ps = s - (as / long) * on;
+	const pu = u - (au / long) * on;
+	const off = Math.max(1e-3, Math.sqrt(pf * pf + ps * ps + pu * pu));
+	const w = share * Math.min(1, off / PALM_SIDE);
+	const at = palm / long;
+	const by = skin / off;
+	return v3(
+		ball.f + (af * at + pf * by - f) * w,
+		ball.s + (as * at + ps * by - s) * w,
+		ball.u + (au * at + pu * by - u) * w,
+	);
+};
 // (As far to either side of it as they come round it, of that reach, eased in so
 // near it; and no nearer each other than this, feet from the middle.)
 const SIDE_MOST = 0.93;
@@ -22698,11 +22732,14 @@ export const holdBetween = (
 	// (From his right hand to his left: half the way, or that far in off the one.)
 	const in1 = h / apart;
 	const k = 0.5 + ((one === "L" ? 1 - in1 : in1) - 0.5) * on;
-	const ball = v3(
+	let ball = v3(
 		r.f + df * k + nf * out,
 		r.s + ds * k + ns * out,
 		r.u + du * k + nu * out,
 	);
+	if (on > 0) {
+		ball = onPalm(one === "L" ? sk.armL : sk.armR, ball, palm, skin, on);
+	}
 	const hand = (arm: Limb, sgn: 1 | -1) => {
 		const { end } = arm;
 		const f = ball.f - nf * out + sgn * h * xf;

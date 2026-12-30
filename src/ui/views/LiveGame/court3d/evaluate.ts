@@ -432,6 +432,7 @@ import {
 	sentOf,
 	shareOf,
 } from "./mover/men.ts";
+import { hitSelf } from "./mover/hitSelf.ts";
 import {
 	type Film,
 	BLOCK,
@@ -13384,6 +13385,11 @@ const givesToHit = (
 	on.carried = (q.carried ?? 0) + hipsRest(q, st.ride) - hipsRest(on, st.ride);
 	return on;
 };
+// (As much as he moves by himself, it is his own joints that give with it.)
+const selfHit = (st: PlayerState, hit: PlayerState["bumped"]): PlayerState =>
+	hit && st.moved
+		? { ...st, moved: { ...st.moved, j: hitSelf(st.moved.j, ...hit) } }
+		: st;
 const pushOn = new WeakMap<PlayerState, PlayerState>();
 const pushing = (
 	tl: CourtTimeline,
@@ -13391,12 +13397,17 @@ const pushing = (
 	t: number,
 	st: PlayerState,
 ): PlayerState => {
-	if (plain || !st.shown || st.gives || (!st.feet && st.z <= 0)) {
+	if (plain || !st.shown || st.gives || (!st.feet && st.z <= 0 && !st.moved)) {
 		return st;
 	}
 	let on = pushOn.get(st);
 	if (!on) {
 		const tr = tl.tracks.get(pid)!;
+		if (st.moved && !st.feet && st.z <= 0) {
+			on = selfHit(st, bumpsHim(tl, tr, t));
+			pushOn.set(st, on);
+			return on;
+		}
 		const springs = st.moved ? undefined : pushesUp(tl, tr, t);
 		const leap =
 			!st.moved && (springs || st.z > 0)
@@ -13407,7 +13418,7 @@ const pushing = (
 		const bumped = bumpsHim(tl, tr, t);
 		on =
 			springs || leap || drifts || bumped
-				? { ...st, springs, leap, drifts, bumped }
+				? { ...selfHit(st, bumped), springs, leap, drifts, bumped }
 				: st;
 		if (leap && st.feet && (leap[0][3] < 1 || leap[1][3] < 1)) {
 			on.feet = st.feet.map((f, i) =>
@@ -14807,6 +14818,7 @@ const GAME: Game = {
 		return b.thigh + b.shin;
 	},
 	hoopX: 41.75,
+	air: (a) => airOf(a),
 	hands: (tl, tr, t) => {
 		const seg = tl.ball[ballIndexAt(tl, t)];
 		return seg?.kind !== "hold" || seg.pid !== tr.pid

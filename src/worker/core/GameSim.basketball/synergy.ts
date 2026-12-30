@@ -1,4 +1,4 @@
-import { simHelpers as helpers } from "../../util/simHelpers.ts";
+import { sigmoid, simHelpers as helpers } from "../../util/simHelpers.ts";
 import {
 	injuryAtGame,
 	type PlayThroughDays,
@@ -171,61 +171,66 @@ export const synergySkillCounts = (
 	return counts;
 };
 
-// The three synergy numbers for a lineup. Each lands in 0..1 and is multiplied
-// by the sim's synergyFactor before being added to the team's composites.
-export const synergyFromSkillCounts = (skillsCount: SynergySkills): Synergy => {
+// The three synergy numbers for a lineup, by its skill counts. Each lands in
+// 0..1 and is multiplied by the sim's synergyFactor before being added to the
+// team's composites. (Numbers in, a number out: the front office asks for
+// millions a day, and an object for each was a tenth of what it threw away.)
+const offSynergy = (
+	threes: number,
+	a: number,
+	b: number,
+	po: number,
+	ps: number,
+) => {
 	// Base offensive synergy
 	let off = 0;
-	off += 5 * helpers.sigmoid(skillsCount["3"], 3, 2); // 5 / (1 + e^-(3 * (x - 2))) from 0 to 5
+	off += 5 * sigmoid(threes, 3, 2); // 5 / (1 + e^-(3 * (x - 2))) from 0 to 5
+
+	off += 3 * sigmoid(b, 15, 0.75) + sigmoid(b, 5, 1.75); // 3 / (1 + e^-(15 * (x - 0.75))) + 1 / (1 + e^-(5 * (x - 1.75))) from 0 to 5
 
 	off +=
-		3 * helpers.sigmoid(skillsCount.B, 15, 0.75) +
-		helpers.sigmoid(skillsCount.B, 5, 1.75); // 3 / (1 + e^-(15 * (x - 0.75))) + 1 / (1 + e^-(5 * (x - 1.75))) from 0 to 5
+		3 * sigmoid(ps, 15, 0.75) + sigmoid(ps, 5, 1.75) + sigmoid(ps, 5, 2.75); // 3 / (1 + e^-(15 * (x - 0.75))) + 1 / (1 + e^-(5 * (x - 1.75))) + 1 / (1 + e^-(5 * (x - 2.75))) from 0 to 5
 
-	off +=
-		3 * helpers.sigmoid(skillsCount.Ps, 15, 0.75) +
-		helpers.sigmoid(skillsCount.Ps, 5, 1.75) +
-		helpers.sigmoid(skillsCount.Ps, 5, 2.75); // 3 / (1 + e^-(15 * (x - 0.75))) + 1 / (1 + e^-(5 * (x - 1.75))) + 1 / (1 + e^-(5 * (x - 2.75))) from 0 to 5
+	off += sigmoid(po, 15, 0.75); // 1 / (1 + e^-(15 * (x - 0.75))) from 0 to 5
 
-	off += helpers.sigmoid(skillsCount.Po, 15, 0.75); // 1 / (1 + e^-(15 * (x - 0.75))) from 0 to 5
-
-	off +=
-		helpers.sigmoid(skillsCount.A, 15, 1.75) +
-		helpers.sigmoid(skillsCount.A, 5, 2.75); // 1 / (1 + e^-(15 * (x - 1.75))) + 1 / (1 + e^-(5 * (x - 2.75))) from 0 to 5
+	off += sigmoid(a, 15, 1.75) + sigmoid(a, 5, 2.75); // 1 / (1 + e^-(15 * (x - 1.75))) + 1 / (1 + e^-(5 * (x - 2.75))) from 0 to 5
 
 	off /= 17; // Punish teams for not having multiple perimeter skills
 
 	const perimFactor =
-		helpers.bound(
-			Math.sqrt(1 + skillsCount.B + skillsCount.Ps + skillsCount["3"]) - 1,
-			0,
-			2,
-		) / 2; // Between 0 and 1, representing the perimeter skills
+		helpers.bound(Math.sqrt(1 + b + ps + threes) - 1, 0, 2) / 2; // Between 0 and 1, representing the perimeter skills
 
 	off *= 0.5 + 0.5 * perimFactor;
+	return off;
+};
 
+const defSynergy = (a: number, di: number, dp: number) => {
 	// Defensive synergy
 	let def = 0;
-	def += helpers.sigmoid(skillsCount.Dp, 15, 0.75); // 1 / (1 + e^-(15 * (x - 0.75))) from 0 to 5
+	def += sigmoid(dp, 15, 0.75); // 1 / (1 + e^-(15 * (x - 0.75))) from 0 to 5
 
-	def += 2 * helpers.sigmoid(skillsCount.Di, 15, 0.75); // 2 / (1 + e^-(15 * (x - 0.75))) from 0 to 5
+	def += 2 * sigmoid(di, 15, 0.75); // 2 / (1 + e^-(15 * (x - 0.75))) from 0 to 5
 
-	def +=
-		helpers.sigmoid(skillsCount.A, 5, 2) +
-		helpers.sigmoid(skillsCount.A, 5, 3.25); // 1 / (1 + e^-(5 * (x - 2))) + 1 / (1 + e^-(5 * (x - 3.25))) from 0 to 5
+	def += sigmoid(a, 5, 2) + sigmoid(a, 5, 3.25); // 1 / (1 + e^-(5 * (x - 2))) + 1 / (1 + e^-(5 * (x - 3.25))) from 0 to 5
 
 	def /= 6;
+	return def;
+};
 
+const rebSynergy = (r: number) => {
 	// Rebounding synergy
 	let reb = 0;
-	reb +=
-		helpers.sigmoid(skillsCount.R, 15, 0.75) +
-		helpers.sigmoid(skillsCount.R, 5, 1.75); // 1 / (1 + e^-(15 * (x - 0.75))) + 1 / (1 + e^-(5 * (x - 1.75))) from 0 to 5
+	reb += sigmoid(r, 15, 0.75) + sigmoid(r, 5, 1.75); // 1 / (1 + e^-(15 * (x - 0.75))) + 1 / (1 + e^-(5 * (x - 1.75))) from 0 to 5
 
 	reb /= 4;
-
-	return { off, def, reb };
+	return reb;
 };
+
+export const synergyFromSkillCounts = (counts: SynergySkills): Synergy => ({
+	off: offSynergy(counts["3"], counts.A, counts.B, counts.Po, counts.Ps),
+	def: defSynergy(counts.A, counts.Di, counts.Dp),
+	reb: rebSynergy(counts.R),
+});
 
 export const synergyForLineup = (
 	players: readonly { compositeRating: SynergyCompositeRating }[],
@@ -285,6 +290,12 @@ export const synergyCompositeRating = (
 // it looked like.
 export const synergyTotal = (s: Synergy): number =>
 	2 * s.off + 3 * s.def + s.reb;
+
+// The same for skill counts in a row: 3, A, B, Di, Dp, Po, Ps, R.
+export const synergyTotalOf = (c: Float64Array): number =>
+	2 * offSynergy(c[0]!, c[1]!, c[2]!, c[5]!, c[6]!) +
+	3 * defSynergy(c[1]!, c[3]!, c[4]!) +
+	rebSynergy(c[7]!);
 
 // --- Pregame synergy, for the point spread --------------------------------
 //
