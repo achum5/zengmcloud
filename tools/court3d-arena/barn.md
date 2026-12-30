@@ -810,3 +810,20 @@ each chair set on the wood decoded at z=0. Blender furniture preflight
 passed and 28 focused tests passed after integrating master 9eaa87a.
 Checked a simulated 2027 Minnesota timeout in isolated WebGL. The full
 client and exact real-world chair routes remain unverified.
+
+## Centerhung suspension, December 30, 2026
+
+The [official loft view](https://www.goldengopherfund.com/tickets-and-parking/premium-seating/williams-arena/)
+shows the housing and rafters under older branding. Neither the current ticket
+chart nor the December game report supplies attachment details and the two
+video links returned no usable frames. Retain the four existing lines without
+inventing hoist hardware. These are model dimensions only.
+
+The earlier WebGL cables stopped at 86 ft in open space. Canvas extended
+them through the ceiling. At y=19 and 31 the model vault interpolates to
+93.739 ft between the ridge and the next 15 ft sample. The packed check
+failed on v1. All four v2 tips now meet the raised bowl ceiling within
+packing precision. Blender 4.3.2 scoreboard.py STYLE=barn LM=1024
+BAKE_SAMPLES=64, 480 points and 272 triangles. 29 focused tests passed.
+Verified in isolated WebGL including broadcast, baseline, wide and a close
+roof view. Full client and 2026–27 signage remain unverified.

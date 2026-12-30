@@ -103,6 +103,7 @@ def geometry(bottom, mesh):
 
 def live(face, region, sides, rod):
     """The same profiles with the game's four live video and fascia feeds."""
+    from barn import vault_height
     from math import dist
     from mathutils import Vector
 
@@ -133,7 +134,7 @@ def live(face, region, sides, rod):
     geometry(bottom, mesh)
     for x in (41, 53):
         for y in (19, 31):
-            rod((x, y, bottom+370*DZ), (x, y, 86), .055, "cable", 4)
+            rod((x, y, bottom+370*DZ), (x, y, vault_height(y)), .055, "cable", 4)
 
 
 if __name__ == "__main__":

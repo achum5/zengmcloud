@@ -107,6 +107,7 @@ export type JumboShape = {
 	// Where the speakers hang, and the cables go up from.
 	speakers: Pt2[];
 	cables: Pt2[];
+	cableTop?: number;
 	// The sizes of its screens (feet across): the long sides and the ends,
 	// the corners', the ring's long sides and ends; and how tall the screens
 	// and the ring.
@@ -1682,6 +1683,8 @@ export const barnShape = (style: JumboStyle): JumboShape => {
 	const half = 229 * dx;
 	return {
 		style, tiers, speakers: [], cables: boxFoot(12, 12, 0),
+		// Six feet from center on the first 15 ft vault facet (barn.py).
+		cableTop: 94 - 32 * (15 / 105) ** 2 * (6 / 15),
 		longW: width, endW: width, mainH: height, cornerW: 0,
 		barLongW: 264 * dx, barEndW: 264 * dx, barH: 35 * dz,
 		x0: CX - half, x1: CX + half, y0: CY - half, y1: CY + half,
@@ -2826,7 +2829,11 @@ export const drawJumbotron = (
 	ctx.beginPath();
 	for (const p of s.cables) {
 		const a = project(cam, { x: p.x, y: p.y, z: s.z1 });
-		const b = project(cam, { x: p.x * 1.02 - CX * 0.02, y: p.y, z: s.z1 + 70 });
+		const b = project(cam, {
+			x: s.cableTop === undefined ? p.x * 1.02 - CX * 0.02 : p.x,
+			y: p.y,
+			z: s.cableTop ?? s.z1 + 70,
+		});
 		ctx.moveTo(a.x, a.y);
 		ctx.lineTo(b.x, b.y);
 	}

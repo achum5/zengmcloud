@@ -45,6 +45,17 @@ def lower_height(t):
     return 1.1 + 21*t + 2*t*t
 
 
+def roof(y):
+    return 94-32*(y/105)**2
+
+
+def vault_height(y):
+    """Underside at a court y, interpolating the baked 15 ft facets."""
+    offset = abs(y-25)
+    start = 15*(offset//15)
+    return roof(start)+(roof(start+15)-roof(start))*(offset-start)/15
+
+
 def building(*, raised=None):
     from barn_deck import DROP, surround
     if raised is None:
@@ -254,9 +265,6 @@ def building(*, raised=None):
         surround(face, outline(0, False))
 
     # Barrel vault along the court, open steel trusses across it.
-    def roof(y):
-        return 94-32*(y/105)**2
-
     ys = list(range(-105, 106, 15))
     for x in range(-120, 121, 30):
         def node(y, drop):
