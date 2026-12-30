@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { realBannersSchema } from "../../../../common/realBanners.ts";
 import type { ArenaLooks } from "../../../../common/types.ts";
 import { bannersHung } from "./arena.ts";
-import { barnBannerLooks, barnWall, styledBanners } from "./bannerStyle.ts";
+import { bannerLogoURLs, barnBannerLooks, barnWall, styledBanners } from "./bannerStyle.ts";
 
 const night = {
 	titles: [2025],
@@ -35,7 +35,7 @@ test("2025–26 Minnesota separates player panels from gold tournament banners",
 	const looks = barnBannerLooks(night, "barn", 24, 2026)!;
 	expect(realBannersSchema.safeParse(looks.bannerStyle).success).toBe(true);
 	expect(looks.bannerStyle?.retired?.shape).toBe("tall");
-	expect(looks.retired).toBe(night.retired);
+	expect(looks.retired).toEqual(night.retired);
 	expect(looks.titles).toBe(night.titles);
 });
 
@@ -46,4 +46,15 @@ test("the Barn flag hangs between player panels even without titles", () => {
 	expect(faces.map(f => f.rise ?? 0)).toEqual([0, 9, 0]);
 	expect(faces[1]!.scale * 12 - faces[1]!.rise!).toBe(12);
 	expect(barnWall([])).toHaveLength(1);
+});
+
+test("Barn panels load only the retired player's own photo", () => {
+	const retired = [
+		{ number: "34", imgURL: "team", portraitURL: "player" },
+		{ number: "12", imgURL: "team" },
+	];
+	const looks = barnBannerLooks({ ...night, retired }, "barn", 24, 2026)!;
+	expect(bannerLogoURLs(looks, undefined)).toEqual(["player"]);
+	expect(looks.retired[1]?.imgURL).toBeUndefined();
+	expect(retired[0]?.imgURL).toBe("team");
 });

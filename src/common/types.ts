@@ -1075,6 +1075,8 @@ export type ArenaLooks = {
 	// its banner.
 	titleLooks?: { colors: [string, string, string]; imgURL?: string }[];
 	retired: {
+		// Optional player photo, separate from the historical team logo.
+		portraitURL?: string;
 		number: string;
 		name?: string;
 		// The colors of the jersey it is shown in.

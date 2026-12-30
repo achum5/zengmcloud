@@ -918,15 +918,19 @@ export const barnBannerLooks = (
 	}
 	const color = "#7a0019";
 	if (season === 2026) {
-		// End-wall portraits. Leave the image area clear without a player photo.
+		// End-wall portraits. The logo row reads imgURL. Never substitute a team crest.
 		return {
 			...arena,
+			retired: arena.retired.map(({ imgURL, ...row }) =>
+				row.portraitURL ? { ...row, imgURL: row.portraitURL } : row,
+			),
 			bannerStyle: {
 				retired: {
 					shape: "tall",
 					field: "#15141a",
 					rows: [
 						{ t: "text", text: "{last}", y: 20, size: 15, w: 90, upper: true, color: "#ffffff" },
+						{ t: "logo", y: 33, h: 98, w: 94 },
 						{ t: "text", text: "{number}", y: 164, size: 52, w: 86, color, stroke: "#ffffff", strokeW: 1 },
 					],
 				},

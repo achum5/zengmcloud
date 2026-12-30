@@ -238,6 +238,7 @@ export const takeArenaLooks = async (
 		const t = await idb.cache.teams.get(tid);
 		// A school's own building, from School Info - and what a building is
 		// called.
+		let barnPhotos = false;
 		let named: VenueName | undefined = t?.venue;
 		if (isSchoolTid(tid)) {
 			const school = await idb.cache.schools.get(sidOfTid(tid));
@@ -245,6 +246,7 @@ export const takeArenaLooks = async (
 				looks.own = school.arena;
 			}
 			named = school?.venue;
+			barnPhotos = season === 2026 && school?.abbrev === "MIN" && !school.arena;
 		}
 		if (venue !== undefined) {
 			named = venue ?? undefined;
@@ -294,10 +296,16 @@ export const takeArenaLooks = async (
 				continue;
 			}
 			let name: string | undefined;
+			let portraitURL: string | undefined;
 			let more: Partial<ArenaLooks["retired"][number]> = {};
 			if (row.pid !== undefined) {
 				const p = await idb.merged.players.get(row.pid);
 				name = p?.lastName || undefined;
+				// Avoid copying embedded pictures into each saved game.
+				if (barnPhotos && !styled &&
+					p?.imgURL && !/^data:|^blob:/i.test(p.imgURL)) {
+					portraitURL = p.imgURL;
+				}
 				if (p && styled) {
 					const here = p.stats
 						.filter((st) => st.tid === tid)
@@ -326,6 +334,7 @@ export const takeArenaLooks = async (
 				name,
 				...(colors ? { colors } : {}),
 				...more,
+				...(portraitURL ? { portraitURL } : {}),
 				...(styled
 					? {
 							season: row.seasonRetired,

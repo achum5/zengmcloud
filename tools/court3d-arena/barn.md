@@ -1000,3 +1000,22 @@ changed. Reused the baked Barn assets. 72 tests passed across 14 files.
 Checked broadcast, baseline, wide and end views with the default MIN
 identity. Loons lettering, center logo, game advertising and league
 retirements are simulation content. The seat and portrait limits above remain.
+
+### 2025–26 player images
+
+The October 16 men's exhibition view above shows a portrait between
+the white surname and the number. Fit a league player's own readable
+picture within y=33..131 of the 200-unit tall face, between the
+existing text rows. This is an estimated safe area on the same baked
+cloth. A team crest is never evidence for a player's appearance.
+
+New default MIN school game snapshots can carry the retired player's
+photo URL separately from the season logo. No embedded or temporary
+blob images are copied into replays. Missing images, older snapshots
+and games without retirements cannot reconstruct the actual roster.
+No historical portraits are distributed. Camera test only — passed
+the same MIN image as a portrait on the left and as a team logo on
+the right. Only the left image appeared beside the flag. Checked 90
+tests and the WebGL end, roof, wide, baseline and broadcast views.
+The seating chart still lacks per-row counts. Do not fill the gap
+to announced capacity with unverified positions.
