@@ -3,7 +3,8 @@
 Needs the project's teaching files (small.py, f2.py) in the folder it is run
 from. What comes out is what mover/net.ts reads: see README.md. The flags say
 what it has learned besides: guards, reaches, handles, passes, asMen, leaps,
-finishes, meets.
+finishes, meets. arms=FILE: told whose arms a man has, and those (what
+threads/body-physics/arms/armbook.py writes: see mover/arms.ts).
 """
 
 import json
@@ -77,10 +78,19 @@ def write(path, to, flags):
         else:
             head.append([len(x), 0])
             body += x.astype("<f4").tobytes()
+    told = {}
+    for q in flags:
+        if q.startswith("arms="):
+            with open(q[5:], "rb") as f:
+                n = struct.unpack("<I", f.read(4))[0]
+                told["arms"] = json.loads(f.read(n))
+                arms = f.read()
+        else:
+            told[q] = True
     h = json.dumps(
         dict(
             v=1,
-            **{q: True for q in flags},
+            **told,
             D=k["D"],
             N=k["N"],
             FF=k["FF"],
@@ -92,6 +102,8 @@ def write(path, to, flags):
         )
     ).encode()
     h += b" " * (-len(h) % 4)
+    if "arms" in told:
+        body += arms
     with open(to, "wb") as f:
         f.write(struct.pack("<I", len(h)) + h + body)
     print("bytes", 4 + len(h) + len(body))

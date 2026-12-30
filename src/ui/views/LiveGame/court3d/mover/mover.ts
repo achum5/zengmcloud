@@ -7,7 +7,8 @@ import {
 	quickSteps,
 } from "./body.ts";
 import { carried, type Carriage, easedIn, newCarriage } from "./carriage.ts";
-import { FRAMES, NC, NC_MEETS, type Net, NX } from "./net.ts";
+import { ARMS_TOLD } from "./arms.ts";
+import { FRAMES, NC, NC_ARMS, NC_MEETS, type Net, NX } from "./net.ts";
 
 // A MAN WHO MOVES BY HIMSELF. The game decides where he goes and when; his body
 // gets him there the way real men's do: a network taught on them (net.ts) makes
@@ -49,6 +50,12 @@ export const halfUp = (high: number): number =>
 	Math.sqrt((2 * high) / FALL) * 1000;
 // (Another man he has hold of, off him, feet.)
 const HOLD_OFF = 3;
+// (His hands told where to be: so long before the moment of it and after, ms, all of it
+// for the nearer half.)
+const TOLD_IN = 650;
+const TOLD_OUT = 420;
+// (And free again, so many frames either side of a ball in them.)
+const ARMS_EASE = 5;
 
 // What the game says of him: feet of his own body's size from the middle of the
 // floor (see body.ts), at a moment (ms).
@@ -136,6 +143,8 @@ export type Says = {
 	leaps?: (t0: number, t1: number) => readonly Leap[];
 	// UP AGAINST ANOTHER MAN: each time he is from `t0` on, before `t1`.
 	meets?: (t0: number, t1: number) => readonly Contact[];
+	// NOTHING IN HIS HANDS: whose arms he has then, and how they are (see arms.ts).
+	arms?: (t: number) => ArrayLike<number>;
 	// Whether he has it in both hands then, and may not walk with it: going no quicker
 	// than STOOD he turns on the one foot.
 	stands?: (t: number) => boolean;
@@ -271,7 +280,8 @@ const wayThrough = (at: number[], xy: Float64Array, P: Float64Array) => {
 
 const P = new Float64Array(FRAMES * 2);
 // (All there is to be told, whatever a network is told of it.)
-const WIDE = NC + NC_MEETS;
+const WIDE = NC + NC_MEETS + NC_ARMS;
+const ARMS_AT = NC + NC_MEETS;
 const C = new Float32Array(FRAMES * WIDE);
 const Z = new Float32Array(FRAMES * NX);
 const X = new Float64Array(FRAMES * N3);
@@ -358,6 +368,11 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 	const at = [0, PAST / 2, PAST - 1];
 	const end = Math.min(last, n - 1);
 	const ms = (t: number) => st.t0 + (a + t) * FRAME_MS;
+	// (What he has in his hands, each frame and a few either side.)
+	const held: number[] = [];
+	for (let t = -ARMS_EASE; t < n + ARMS_EASE; t++) {
+		held.push(says.hands?.(ms(t)) ?? 0);
+	}
 	for (let t = PAST + 1; t < end - 1; t++) {
 		if (
 			((a + t) % TOLD_EACH === 0 && t >= PAST + 3 && t < end - 3) ||
@@ -447,7 +462,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 			C[c + 16] = (inY(hoopAt, 0) - P[t * 2 + 1]!) / 20;
 		}
 		// (What he has in his hands.)
-		C[c + 17 + (says.hands?.(ms(t)) ?? 0)] = 1;
+		C[c + 17 + held[t + ARMS_EASE]!] = 1;
 		C[c + 23] = says.guards?.(ms(t)) ? 1 : 0;
 		const floor = says.floor?.(ms(t));
 		if (floor) {
@@ -501,7 +516,7 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 				k++;
 			}
 			const next = plays[k];
-			const has = says.hands?.(now) ?? 0;
+			const has = held[t + ARMS_EASE]!;
 			const at =
 				has === 1
 					? says.holds?.(now)
@@ -584,6 +599,49 @@ const begin = (net: Net, st: Stretch, says: Says): void => {
 				way(6, 12, MET_FEET);
 				C[c + 14] = (b[8]! - MET_HIPS[0]) / MET_HIPS[1];
 				way(9, 15, 1);
+			}
+		}
+	}
+	if (net.arms && says.arms) {
+		// (His hands free: nothing in them, none of them told where to be soon or just
+		// now, nobody up against him, on his feet - eased into and out of.)
+		const next =
+			plays ??
+			[says.reach?.(ms(0) - TOLD_OUT, ms(n) + TOLD_IN)].filter(
+				(r) => r !== undefined,
+			);
+		const past = net.passes
+			? (says.plays?.(ms(0) - TOLD_OUT, ms(n) + TOLD_IN) ?? next)
+			: next;
+		for (let t = 0; t < n; t++) {
+			const now = ms(t);
+			let free = 1;
+			for (let k = -ARMS_EASE; k <= ARMS_EASE; k++) {
+				if (held[t + k + ARMS_EASE] !== 0) {
+					free = Math.min(free, Math.abs(k) / (ARMS_EASE + 1));
+				}
+			}
+			for (const r of past) {
+				const off = r.t - now;
+				free = Math.min(
+					free,
+					Math.max(0, 2 * (off > 0 ? off / TOLD_IN : -off / TOLD_OUT) - 1),
+				);
+			}
+			const c = t * WIDE;
+			const top = C[c + 1 + NX + 21]!;
+			if (top > 0) {
+				const till = Math.abs(C[c + 1 + NX + 22]! * 1000) - halfUp(top);
+				free = Math.min(free, Math.max(0, till / LEAP_AFTER - 1));
+			}
+			const on = smooth(Math.max(0, free)) * (1 - C[c + NC]!);
+			if (on <= 0.01) {
+				continue;
+			}
+			C[c + ARMS_AT] = on;
+			const arms = says.arms(now);
+			for (let k = 0; k < ARMS_TOLD; k++) {
+				C[c + ARMS_AT + 1 + k] = arms[k]!;
 			}
 		}
 	}
@@ -721,10 +779,7 @@ const leapt = (
 		}
 	}
 };
-// (His hands told where to be: so long before the moment of it and after, ms, all of it
-// for the nearer half. And how free the other hand is, one on his dribble.)
-const TOLD_IN = 650;
-const TOLD_OUT = 420;
+// (How free the other hand is, one on his dribble.)
 const OTHER = 0.6;
 // (The last of the way there his hands go too, if they are not farther off it than
 // that: out to it, and back to where he has them after, ms. Feet.)

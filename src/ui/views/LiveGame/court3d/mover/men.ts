@@ -3,6 +3,7 @@ import { baseOf, type Limb, type Skeleton, type V3 } from "../poses.ts";
 import { realHigh } from "../film/leaps.ts";
 import { hash01 } from "../stepper.ts";
 import { facingOf, LEG, N3, STAYS, toLength } from "./body.ts";
+import { type Arms, armsAt, newArms } from "./arms.ts";
 import { type Bounced, topAt, WRIST_OVER } from "./bounces.ts";
 import {
 	type Contact,
@@ -1555,12 +1556,15 @@ const begun = (
 			const x = Math.max(0, Math.min(1, u));
 			return x * x * (3 - 2 * x);
 		},
+		...(net?.arms ? { arms: (t: number) => armsAt(net!.arms!, arms, t) } : {}),
 		seed: (tr.pid * 7919 + Math.round(t0)) | 0,
 	};
+	const st = newStretch(t0, frames, hoopX === undefined);
+	const arms: Arms = newArms(says, tr.pid, t0, st.X, (PAST - 1) * N3);
 	const c: Chain = {
 		tl,
 		tr,
-		st: newStretch(t0, frames, hoopX === undefined),
+		st,
 		seed: says.seed,
 		put: 0,
 		told: TOLD[0],

@@ -1,3 +1,4 @@
+import { barnChecksum, barnRuns } from "./barnSections.ts";
 import { courtsideSeats, type CourtsideSeat } from "./arena.ts";
 import type { Bowl } from "./bowlData.ts";
 import type { SeatPlace } from "./cameraSetting.ts";
@@ -789,14 +790,76 @@ export const seatSections = (
 		.toSorted((a, b) => SORT.compare(a.name, b.name));
 };
 
+// The Barn splits sections both within uninterrupted rows and across
+// aisles. Use the baker's labels only for the matching packed geometry.
+const barnSections = (bowl: Seats): SeatSection[] | undefined => {
+	let hash = 0;
+	// Full loads can reorder near seats while the picker can also load
+	// the seat array alone. Match the same order as barn_sections.py.
+	const packed = bowl.seat;
+	const order = Array.from({ length: bowl.seats }, (_, i) => i).sort(
+		(a, b) =>
+			packed[a * 4 + 2]! - packed[b * 4 + 2]! ||
+			packed[a * 4 + 3]! - packed[b * 4 + 3]! ||
+			packed[a * 4]! - packed[b * 4]! ||
+			packed[a * 4 + 1]! - packed[b * 4 + 1]!,
+	);
+	for (const index of order) {
+		const i = index * 4;
+		for (let j = i; j < i + 3; j++) {
+			hash = (31 * hash + bowl.seat[j]!) >>> 0;
+		}
+	}
+	if (hash !== barnChecksum || bowl.unit !== 1 / 16) {
+		return;
+	}
+	const at = seatsAt(bowl);
+	const banks = new Map<number, Map<number, number[]>>();
+	let seat = 0;
+	for (let i = 0; i < barnRuns.length; i += 2) {
+		const code = barnRuns[i]!;
+		const section = Math.floor(code / 100);
+		const row = code % 100;
+		const rows = banks.get(section) ?? new Map<number, number[]>();
+		banks.set(section, rows);
+		const seats = rows.get(row) ?? [];
+		rows.set(row, seats);
+		for (let n = barnRuns[i + 1]!; n > 0; n--) {
+			seats.push(order[seat++]!);
+		}
+	}
+	if (seat !== bowl.seats) {
+		return;
+	}
+	return [...banks]
+		.sort(([a], [b]) => a - b)
+		.map(([section, rows]) => ({
+			name: String(section),
+			...middleOf(at, [...rows.values()].flat()),
+			rows: [...rows]
+				.sort(([a], [b]) => a - b)
+				.map(([row, seats]) => {
+					const { fx, fy } = at[seats[0]!]!;
+					const along = (i: number) => at[i]!.x * fy - at[i]!.y * fx;
+					return rowOf(
+						String(row),
+						seats.sort((a, b) => along(a) - along(b)),
+					);
+				}),
+			spare: [],
+		}));
+};
+
 // All of it, the chairs on the floor first.
 export const houseSections = (
 	bowl: Seats,
 	places?: SectionPlace[],
 	real?: RealRows,
+	building?: string,
 ): SeatSection[] => [
 	...chairSections(bowl),
-	...seatSections(bowl, places, real),
+	...((building === "barn" ? barnSections(bowl) : undefined) ??
+		seatSections(bowl, places, real)),
 ];
 
 // (101 before 1000, and the numbers before the names.)

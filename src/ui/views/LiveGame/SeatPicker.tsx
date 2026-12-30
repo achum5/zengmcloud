@@ -50,6 +50,7 @@ const houseOf = (key: string | undefined): Promise<House> => {
 				bowl,
 				building ? sectionPlaces(building) : undefined,
 				building ? realRows(building) : undefined,
+				building,
 			),
 		}));
 		last = { key, house };

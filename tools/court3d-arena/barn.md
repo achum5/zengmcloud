@@ -1019,3 +1019,23 @@ the right. Only the left image appeared beside the flag. Checked 90
 tests and the WebGL end, roof, wide, baseline and broadcast views.
 The seating chart still lacks per-row counts. Do not fill the gap
 to announced capacity with unverified positions.
+
+### Seat picker, December 30
+
+Use the 2025–26 men's ticket plan linked above and the row ranges in
+the table. Rechecked the split student banks at
+[109](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/109)
+and [113](https://www.rateyourseats.com/the-barn-blue-cross-mn/seating/sections/113).
+The listings are undated. They support rows 24–34 and 23–34 respectively.
+The exact section boundary within a continuous sideline block is an
+estimate at midcourt. Seat numbers within rows are game ordinals only.
+
+Run python tools/court3d-arena/barn_sections.py after a geometry change.
+The optional labels follow the same loops that place the Blender seats.
+Sort by height, facing and coordinates because packed and loaded orders
+can differ. A coordinate checksum guards against unrelated geometry.
+The picker falls back to its automatic layout on a mismatch. No mesh,
+lightmap or attendance change. Both exports cover sections 101–120 and
+201–224, with 839 section/row combinations and 13,028 unique positions
+excluding courtside. This cannot establish the venue's ticket inventory.
+The Indiana video still could not be inspected frame by frame.

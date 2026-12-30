@@ -56,7 +56,7 @@ def vault_height(y):
     return roof(start)+(roof(start+15)-roof(start))*(offset-start)/15
 
 
-def building(*, raised=None):
+def building(*, raised=None, labels=None):
     from barn_deck import DROP, surround
     if raised is None:
         # Offline fit check only. The live surround is still at court height.
@@ -224,6 +224,16 @@ def building(*, raised=None):
                             continue
                         accent = (center and 1 <= r <= len(ACCENT) and
                                   any(l <= abs(k-10) <= h for l, h in ACCENT[r-1]))
+                        if labels is not None:
+                            number = section
+                            if sideline:
+                                number = sections[0 if j == 0 else 3 if j == 2 else 1 if u < .5 else 2]
+                            elif len(spans) == 2 and not upper and i == 2:
+                                if j == 0 and start == lo:
+                                    number = 109
+                                elif j == 2 and stop == hi:
+                                    number = 113
+                            labels.append((number, row))
                         seats.append((x, y, height, fx, fy, "dark" if accent else kind))
                 if upper and row >= 5 and not mouth and j and row < rows:
                     pipe([at(t, a, z), at(t, a, z+2.7),
@@ -253,6 +263,8 @@ def building(*, raised=None):
                                       (a, y, h)], (0, normal, 0))
                     for j in range(n):
                         y = edge+side*(1.9+(j+.5)*(abs(end_y-edge)-3.7)/n)
+                        if labels is not None:
+                            labels.append((109 if side == 1 else 113, rows+k))
                         seats.append(((a+b)/2, y, h+1.45, fx, fy, "bench"))
                 face("slab", [(b, edge, 0), (b, end_y, 0),
                               (b, end_y, h), (b, edge, h)], (1, 0, 0))
