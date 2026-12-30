@@ -92,7 +92,10 @@ const OTHER = 333;
 // far out count one; how much of each; and how much is his own way of it.
 const OFF_WAY = 1.1;
 const OFF_TURN = 0.5;
-const COUNTS = [0.8, 0.3, 0.4] as const;
+const COUNTS = [1.2, 0.3, 0.4] as const;
+// (His way is told apart further out than the rest: a man at a walk is not to be like one
+// at a run only because both are more than so far off.)
+const WAY_MOST = 3.5;
 const OWN = 0.3;
 // (Set for a screen and going nowhere, a man stands with his feet this far apart, feet.)
 const SET_WIDE = 2.9;
@@ -145,7 +148,7 @@ export const likeWhom = (
 			for (let k = 0; k < 2; k++) {
 				const w = way[k]!;
 				const d = Math.hypot(w[0] - v(2 + 2 * k), w[1] - m * v(3 + 2 * k));
-				cost += COUNTS[0] * least(d / OFF_WAY, 2.2);
+				cost += COUNTS[0] * least(d / OFF_WAY, WAY_MOST);
 				const u = Math.abs(turn[k]! - (m * v(6 + k)) / 10);
 				cost += COUNTS[1] * least(u / OFF_TURN, 1.8);
 			}
