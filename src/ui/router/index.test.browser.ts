@@ -352,3 +352,60 @@ describe("scrollToTop", () => {
 		assert.strictEqual(window.location.pathname, "/2");
 	});
 });
+
+describe("clicking a link again before its page is there", () => {
+	const click = (path: string) => {
+		const a = document.createElement("a");
+		a.href = path;
+		document.body.append(a);
+		a.click();
+		a.remove();
+	};
+
+	test("same link: one navigation, one history entry", async () => {
+		await router.navigate("/");
+		const countBefore = counts["/1"] ?? 0;
+		const { length } = window.history;
+
+		click("/1");
+		click("/1");
+		await new Promise((resolve) => setTimeout(resolve, 50));
+
+		assert.strictEqual(window.location.pathname, "/1");
+		assert.strictEqual(counts["/1"], countBefore + 1);
+		assert.isAtMost(window.history.length, length + 1);
+
+		// Its page is there now, so this is a new click
+		click("/1");
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.strictEqual(counts["/1"], countBefore + 2);
+	});
+
+	test("another link goes there instead", async () => {
+		await router.navigate("/");
+		click("/1");
+		click("/2");
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.strictEqual(window.location.pathname, "/2");
+	});
+});
+
+test("says when a page is come back to", async () => {
+	await router.navigate("/1");
+	await router.navigate("/2");
+	const contexts: Context[] = [];
+	callbacks.routeMatched = ({ context }) => {
+		contexts.push(context);
+	};
+	const entry = router.entry;
+
+	const promise = waitForPopstate();
+	window.history.back();
+	await promise;
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	callbacks.routeMatched = undefined;
+
+	assert.strictEqual(contexts.length, 1);
+	assert.strictEqual(contexts[0]!.fromHistory, true);
+	assert.strictEqual(router.entry, entry - 1);
+});

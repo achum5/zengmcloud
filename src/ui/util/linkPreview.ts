@@ -388,6 +388,12 @@ export const installLinkPreviews = () => {
 		"touchend",
 		(event) => {
 			cancel();
+			if (held && !document.querySelector(".link-preview-touch")) {
+				// (Lifted before the card was there: nothing was looked at, so it
+				// was a slow tap, and opens the link.)
+				held = false;
+				hideLinkPreview();
+			}
 			if (held) {
 				held = false;
 				// (No click from this touch: it was a look, not a tap.)

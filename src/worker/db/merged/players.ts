@@ -7,6 +7,7 @@ import { idb } from "../index.ts";
 import {
 	indexRowsCacheFirst,
 	MergedStore,
+	rowsCacheFirst,
 	type Exclusive,
 	type Query,
 } from "./engine.ts";
@@ -14,6 +15,7 @@ import { isSchoolTid } from "../../../common/college.ts";
 import { collegeYear0Range } from "../../core/collegeLevel/stats.ts";
 import { collegeLevelPlayers } from "../../core/collegeLevel/players.ts";
 import { onProSide } from "../../util/proCollege.ts";
+import { range } from "../../../common/utils.ts";
 
 export type PlayersSelector = Exclusive<
 	| { pids: readonly number[] }
@@ -32,6 +34,9 @@ export type PlayersSelector = Exclusive<
 	| { nonRetired: true }
 	// With statsTid, which of activeSeason and statsTid is actually applied depends on which is faster. So it will only return players who played for that team, but some of them might not have been active that season.
 	| { activeSeason: number; statsTid?: number }
+	// Active in any season from the first through the last: each player read
+	// once, for a caller that needs several seasons of the league.
+	| { activeSeasons: readonly [number, number] }
 	| { statsTid: number }
 	| { draftYear: number }
 	| { hof: true }
@@ -91,6 +96,55 @@ async function* activeSeasonFromDb(
 			yield cursor;
 		}
 	}
+}
+
+// This many draft classes are asked for at once below, each by its own key
+// range. Older ones have few players still active or none, and are stepped
+// through instead.
+const CLASSES_AT_ONCE = 25;
+
+// The pids alone (nothing deserialized) of everyone active in any season from
+// `first` through `last`. Most of a recent season's players are in the cache,
+// and rowsCacheFirst takes those from there.
+const activeSeasonPids = async (first: number, last: number) => {
+	const index = idb.league
+		.transaction("players")
+		.store.index("draft.year, retiredYear");
+
+	// Players drafted in a season don't play until the next one
+	const lastClass = last - 1;
+	const firstClassAtOnce = lastClass - CLASSES_AT_ONCE + 1;
+	const recent = Promise.all(
+		range(firstClassAtOnce, lastClass + 1).map((year) =>
+			index.getAllKeys(IDBKeyRange.bound([year, first], [year, Infinity])),
+		),
+	);
+
+	const pids: number[] = [];
+	let cursor = await index.openKeyCursor(
+		IDBKeyRange.bound(
+			[-Infinity, first],
+			[firstClassAtOnce, -Infinity],
+			false,
+			true,
+		),
+	);
+	while (cursor) {
+		const [draftYear, retiredYear] = cursor.key;
+		if (retiredYear < first) {
+			// https://gist.github.com/inexorabletash/704e9688f99ac12dd336
+			cursor = await cursor.continue([draftYear, first]);
+		} else {
+			pids.push(cursor.primaryKey);
+			cursor = await cursor.continue();
+		}
+	}
+
+	return [...pids, ...(await recent).flat()];
+};
+
+async function* activeSeasonsFromDb(first: number, last: number) {
+	yield* rowsCacheFirst("players", await activeSeasonPids(first, last));
 }
 
 // This reads from IndexedDB only, ignoring the cache. It's exported for exhibition games, which read from some other league.
@@ -302,13 +356,21 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 
 			if (shouldUseActiveSeasonIndex(statsTid)) {
 				return {
-					fromDb: () => activeSeasonFromDb(idb.league, activeSeason),
+					fromDb: () => activeSeasonsFromDb(activeSeason, activeSeason),
 					matches: (p) =>
 						p.draft.year < activeSeason &&
 						p.retiredYear >= activeSeason &&
 						(statsTid === undefined || p.statsTids.includes(statsTid)),
 				};
 			}
+		}
+
+		if (selector.activeSeasons !== undefined) {
+			const [first, last] = selector.activeSeasons;
+			return {
+				fromDb: () => activeSeasonsFromDb(first, last),
+				matches: (p) => p.draft.year < last && p.retiredYear >= first,
+			};
 		}
 
 		if (selector.collegeSeason !== undefined) {
@@ -345,11 +407,7 @@ class PlayersStore extends MergedStore<"players", PlayersSelector> {
 		if (selector.statsTid !== undefined) {
 			const statsTid = selector.statsTid;
 			return {
-				fromDb: () =>
-					idb.league
-						.transaction("players")
-						.store.index("statsTids")
-						.iterate(statsTid),
+				fromDb: () => indexRowsCacheFirst("players", "statsTids", statsTid),
 				fromCache: isSchoolTid(statsTid) ? everyoneInCache : undefined,
 				matches: (p) => p.statsTids.includes(statsTid),
 			};

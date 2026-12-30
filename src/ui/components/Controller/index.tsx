@@ -20,6 +20,7 @@ import { BookPopup } from "../Sportsbook/BookPopup.tsx";
 import { Skyscraper } from "./Skyscraper.tsx";
 import { TitleBar } from "./TitleBar.tsx";
 import { useViewData } from "../../util/viewManager.tsx";
+import { installTaps } from "../../util/taps.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { tellCourtSwitches } from "../../util/tellCourtSwitches.ts";
 import api from "../../api/index.ts";
@@ -132,6 +133,10 @@ export const Controller = () => {
 			clearInterval(intervalID);
 		};
 	}, [mpSyncActive, mpSyncReconnecting]);
+
+	useEffect(() => {
+		installTaps();
+	}, []);
 
 	const closeNagModal = useCallback(() => {
 		localActions.update({

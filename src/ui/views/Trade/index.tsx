@@ -23,6 +23,11 @@ export type HandleToggle = (
 	id: number,
 ) => Promise<void>;
 
+type TradeIds = Record<
+	`${"user" | "other"}-${"pids" | "dpids"}${"" | "-excluded"}`,
+	number[]
+>;
+
 const TradeSideText = ({
 	boldNothing,
 	numPicks,
@@ -59,6 +64,75 @@ const Trade = (props: View<"trade">) => {
 		prevTeams: undefined as TradeTeams | undefined,
 	});
 
+	// What's been checked and unchecked, shown right away: the worker works out what it does to the trade, and till it has, this is ahead of props.
+	const [asked, setAsked] = useState<TradeIds | undefined>();
+	const lastAsk = useRef(0);
+	const ids: TradeIds = asked ?? {
+		"user-pids": props.userPids,
+		"user-pids-excluded": props.userPidsExcluded,
+		"user-dpids": props.userDpids,
+		"user-dpids-excluded": props.userDpidsExcluded,
+		"other-pids": props.otherPids,
+		"other-pids-excluded": props.otherPidsExcluded,
+		"other-dpids": props.otherDpids,
+		"other-dpids-excluded": props.otherDpidsExcluded,
+	};
+
+	const rosterShown = <T extends { pid: number }>(
+		roster: T[],
+		side: "other" | "user",
+	) =>
+		asked
+			? roster.map((p) => ({
+					...p,
+					included: asked[`${side}-pids`].includes(p.pid),
+					excluded: asked[`${side}-pids-excluded`].includes(p.pid),
+				}))
+			: roster;
+	const picksShown = <T extends { dpid: number }>(
+		picks: T[],
+		side: "other" | "user",
+	) =>
+		asked
+			? picks.map((dp) => ({
+					...dp,
+					included: asked[`${side}-dpids`].includes(dp.dpid),
+					excluded: asked[`${side}-dpids-excluded`].includes(dp.dpid),
+				}))
+			: picks;
+
+	const askTrade = async (change: Partial<TradeIds>) => {
+		const newIds = { ...ids, ...change };
+		const ask = lastAsk.current + 1;
+		lastAsk.current = ask;
+		setAsked(newIds);
+
+		const teams: TradeTeams = [
+			{
+				tid: userTid,
+				pids: newIds["user-pids"],
+				pidsExcluded: newIds["user-pids-excluded"],
+				dpids: newIds["user-dpids"],
+				dpidsExcluded: newIds["user-dpids-excluded"],
+			},
+			{
+				tid: props.otherTid,
+				pids: newIds["other-pids"],
+				pidsExcluded: newIds["other-pids-excluded"],
+				dpids: newIds["other-dpids"],
+				dpidsExcluded: newIds["other-dpids-excluded"],
+			},
+		];
+		try {
+			await toWorker("main", "updateTrade", teams);
+		} finally {
+			// (Props have it now.)
+			if (lastAsk.current === ask) {
+				setAsked(undefined);
+			}
+		}
+	};
+
 	const handleChangeAsset: HandleToggle = async (
 		userOrOther: "other" | "user",
 		playerOrPick: "pick" | "player",
@@ -71,43 +145,15 @@ const Trade = (props: View<"trade">) => {
 			message: null,
 			prevTeams: undefined,
 		}));
-		const ids = {
-			"user-pids": props.userPids,
-			"user-pids-excluded": props.userPidsExcluded,
-			"user-dpids": props.userDpids,
-			"user-dpids-excluded": props.userDpidsExcluded,
-			"other-pids": props.otherPids,
-			"other-pids-excluded": props.otherPidsExcluded,
-			"other-dpids": props.otherDpids,
-			"other-dpids-excluded": props.otherDpidsExcluded,
-		};
 		const idType = playerOrPick === "player" ? "pids" : "dpids";
 		const excluded = includeOrExclude === "exclude" ? "-excluded" : "";
-		const key = `${userOrOther}-${idType}${excluded}` as keyof typeof ids;
+		const key = `${userOrOther}-${idType}${excluded}` as keyof TradeIds;
 
-		if (ids[key].includes(id)) {
-			ids[key] = ids[key].filter((currId) => currId !== id);
-		} else {
-			ids[key].push(id);
-		}
-
-		const teams = [
-			{
-				tid: userTid,
-				pids: ids["user-pids"],
-				pidsExcluded: ids["user-pids-excluded"],
-				dpids: ids["user-dpids"],
-				dpidsExcluded: ids["user-dpids-excluded"],
-			},
-			{
-				tid: props.otherTid,
-				pids: ids["other-pids"],
-				pidsExcluded: ids["other-pids-excluded"],
-				dpids: ids["other-dpids"],
-				dpidsExcluded: ids["other-dpids-excluded"],
-			},
-		] as TradeTeams;
-		await toWorker("main", "updateTrade", teams);
+		await askTrade({
+			[key]: ids[key].includes(id)
+				? ids[key].filter((currId) => currId !== id)
+				: [...ids[key], id],
+		});
 	};
 
 	const handleBulk = async (
@@ -116,57 +162,30 @@ const Trade = (props: View<"trade">) => {
 		playerOrPick: "pick" | "player",
 		draftRoundOnly?: number,
 	) => {
-		const ids = {
-			"user-pids": props.userPids,
-			"user-pids-excluded": props.userPidsExcluded,
-			"user-dpids": props.userDpids,
-			"user-dpids-excluded": props.userDpidsExcluded,
-			"other-pids": props.otherPids,
-			"other-pids-excluded": props.otherPidsExcluded,
-			"other-dpids": props.otherDpids,
-			"other-dpids-excluded": props.otherDpidsExcluded,
-		};
 		const idType = playerOrPick === "player" ? "pids" : "dpids";
-		const key = `${userOrOther}-${idType}-excluded` as keyof typeof ids;
+		const key = `${userOrOther}-${idType}-excluded` as keyof TradeIds;
 
+		let newIds: number[];
 		if (type === "clear") {
-			ids[key] = [];
+			newIds = [];
 		} else if (type === "checkUntouchable") {
 			// Add the user's untouchable players to the excluded set (union - keep
 			// any players already excluded).
-			ids[key] = Array.from(
-				new Set([...ids[key], ...props.userUntouchablePids]),
-			);
+			newIds = Array.from(new Set([...ids[key], ...props.userUntouchablePids]));
 		} else if (playerOrPick === "player") {
 			const players = userOrOther === "other" ? otherRoster : userRoster;
-			ids[key] = players.map((p) => p.pid);
+			newIds = players.map((p) => p.pid);
 		} else {
 			let picks = userOrOther === "other" ? otherPicks : userPicks;
 			if (draftRoundOnly !== undefined) {
 				picks = picks.filter((dp) => dp.round === draftRoundOnly);
 			}
-			ids[key] = Array.from(
+			newIds = Array.from(
 				new Set([...ids[key], ...picks.map((dp) => dp.dpid)]),
 			);
 		}
 
-		const teams: TradeTeams = [
-			{
-				tid: userTid,
-				pids: ids["user-pids"],
-				pidsExcluded: ids["user-pids-excluded"],
-				dpids: ids["user-dpids"],
-				dpidsExcluded: ids["user-dpids-excluded"],
-			},
-			{
-				tid: props.otherTid,
-				pids: ids["other-pids"],
-				pidsExcluded: ids["other-pids-excluded"],
-				dpids: ids["other-dpids"],
-				dpidsExcluded: ids["other-dpids-excluded"],
-			},
-		];
-		await toWorker("main", "updateTrade", teams);
+		await askTrade({ [key]: newIds });
 	};
 
 	const handleChangeTeam = async (tid: number) => {
@@ -509,8 +528,8 @@ const Trade = (props: View<"trade">) => {
 						handleBulk={handleBulk}
 						handleToggle={handleChangeAsset}
 						numDraftRounds={numDraftRounds}
-						picks={otherPicks}
-						roster={otherRoster}
+						picks={picksShown(otherPicks, "other")}
+						roster={rosterShown(otherRoster, "other")}
 						stats={stats}
 						userOrOther="other"
 					/>
@@ -522,8 +541,8 @@ const Trade = (props: View<"trade">) => {
 						handleToggle={handleChangeAsset}
 						hasUntouchables={props.userUntouchablePids.length > 0}
 						numDraftRounds={numDraftRounds}
-						picks={userPicks}
-						roster={userRoster}
+						picks={picksShown(userPicks, "user")}
+						roster={rosterShown(userRoster, "user")}
 						stats={stats}
 						userOrOther="user"
 					/>

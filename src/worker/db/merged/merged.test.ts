@@ -478,6 +478,19 @@ describe("players selectors", () => {
 			);
 		}
 
+		for (const [first, last] of [
+			[SEASON - 12, SEASON - 5],
+			[SEASON - 5, SEASON],
+			// More draft classes than are asked for at once
+			[SEASON - 40, SEASON - 38],
+		] as const) {
+			assert.deepStrictEqual(
+				pids(await idb.merged.players.getAll({ activeSeasons: [first, last] })),
+				expected((p) => p.draft.year < last && p.retiredYear >= first),
+				`activeSeasons ${first}-${last}`,
+			);
+		}
+
 		for (const draftYear of [SEASON - 12, SEASON - 5, SEASON - 1]) {
 			assert.deepStrictEqual(
 				pids(await idb.merged.players.getAll({ draftYear })),

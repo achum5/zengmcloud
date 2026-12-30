@@ -15,6 +15,7 @@ import {
 import { idb } from "../db/index.ts";
 import { g } from "./index.ts";
 import { player } from "../core/index.ts";
+import type { Player } from "../../common/types.ts";
 
 export type ContractValueContext = {
 	dollarsPerWin: number;
@@ -72,16 +73,27 @@ export const contractValueContextFrom = (
 // have to go and read the rest of it.
 // Everyone in the league that season, priced: salary, and the regular
 // season's production.
-const loadSeasonPlayers = async (season: number): Promise<PricedPlayer[]> => {
-	const playersAll =
-		season === g.get("season") && g.get("phase") <= PHASE.PLAYOFFS
-			? await idb.cache.players.indexGetAll("playersByTid", [
-					PLAYER.FREE_AGENT,
-					Infinity,
-				])
-			: await idb.merged.players.getAll({ activeSeason: season });
+const loadSeasonPlayers = async (season: number): Promise<PricedPlayer[]> =>
+	priceSeason(
+		season,
+		onlyFromCache(season)
+			? await playersInCache()
+			: await idb.merged.players.getAll({ activeSeason: season }),
+	);
 
-	return await player.formatAll(playersAll, {
+// This season, until the playoffs are over: everyone who has played in it is
+// in the cache.
+const onlyFromCache = (season: number) =>
+	season === g.get("season") && g.get("phase") <= PHASE.PLAYOFFS;
+
+const playersInCache = () =>
+	idb.cache.players.indexGetAll("playersByTid", [PLAYER.FREE_AGENT, Infinity]);
+
+const priceSeason = async (
+	season: number,
+	playersAll: Player[],
+): Promise<PricedPlayer[]> =>
+	player.formatAll(playersAll, {
 		attrs: ["pid", "salary"],
 		stats: ["vorp", "gp"],
 		season,
@@ -92,7 +104,6 @@ const loadSeasonPlayers = async (season: number): Promise<PricedPlayer[]> => {
 		// (Pages only: a game still being played live isn't in it yet.)
 		liveShown: season === g.get("season") ? await getLiveShown() : undefined,
 	});
-};
 
 export const loadContractValueContext = async (
 	season: number,
@@ -149,9 +160,28 @@ export const loadContractValueContexts = async (
 		}
 	}
 
+	// Off disk once for all of the seasons, not once for each: most players
+	// in one of them are in the next one too.
+	const toRead = missing.filter((season) => !onlyFromCache(season));
+	const playersRead =
+		toRead.length > 0
+			? await idb.merged.players.getAll({
+					activeSeasons: [Math.min(...toRead), Math.max(...toRead)],
+				})
+			: [];
+
 	await Promise.all(
 		missing.map(async (season) => {
-			const context = await loadContractValueContext(season);
+			const context = contractValueContextFrom(
+				await priceSeason(
+					season,
+					onlyFromCache(season)
+						? await playersInCache()
+						: playersRead.filter(
+								(p) => p.draft.year < season && p.retiredYear >= season,
+							),
+				),
+			);
 			out.set(season, context);
 			if (cacheable(season)) {
 				contextCache.set(key(season), context);
