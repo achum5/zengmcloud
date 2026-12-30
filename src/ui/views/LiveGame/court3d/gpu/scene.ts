@@ -2257,13 +2257,12 @@ export const prepGpu = (
 			const { u } = sc.on.flat;
 			const court = f.arena.court;
 			gl.uniform1i(u("uLight"), FLOOR_LIGHT_UNIT);
-			if (lightIn) {
-				gl.activeTexture(gl.TEXTURE0 + FLOOR_LIGHT_UNIT);
-				gl.bindTexture(gl.TEXTURE_2D, sc.on.light);
-				// (The men's own picture on that unit no more: see menUnknown.)
-				if (menAt) {
-					menUnknown(menAt.g, true);
-				}
+			// WebGL validates both floating-point samplers even for a solid
+			// apron or an unlit deck. Earlier passes can leave integer maps.
+			gl.activeTexture(gl.TEXTURE0 + FLOOR_LIGHT_UNIT);
+			gl.bindTexture(gl.TEXTURE_2D, lightIn ? sc.on.light : null);
+			if (menAt) {
+				menUnknown(menAt.g, true);
 			}
 			gl.uniform1f(
 				u("uLit"),
@@ -2283,6 +2282,9 @@ export const prepGpu = (
 			};
 			if (around) {
 				floorPic(sc, "around", around.canvas);
+			} else {
+				gl.activeTexture(gl.TEXTURE0);
+				gl.bindTexture(gl.TEXTURE_2D, null);
 			}
 			const apron = around ? undefined : css(f.apron ?? f.padColor);
 			if (deck) {

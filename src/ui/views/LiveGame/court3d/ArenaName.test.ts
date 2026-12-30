@@ -34,7 +34,7 @@ test("the Barn's 2026–27 name follows Minnesota's college game only", () => {
 		"The Barn by Blue Cross and Blue Shield of Minnesota",
 	);
 	assert.strictEqual(card.town, "Minneapolis, MN");
-	assert.strictEqual(arenaNamed(arena, home, 2026)?.name, "Minnesota Arena");
+	assert.strictEqual(arenaNamed(arena, home, 2026)?.name, "Williams Arena");
 	assert.strictEqual(
 		arenaNamed(arena, { ...home, tid: 3 }, 2027)?.name,
 		"Minnesota Arena",

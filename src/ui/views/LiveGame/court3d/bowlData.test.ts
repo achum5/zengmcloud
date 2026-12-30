@@ -100,7 +100,12 @@ describe("The Barn", () => {
 		assert.equal(gameBowlKey({ ...school, sid }, 2027, undefined), "barn");
 		assert.deepEqual(homeLeftOf(home, { season: 2027 }), { homeLeft: true });
 		assert.equal(gameVenueName(home, 2027, undefined)?.city, "Minneapolis");
-		assert.isUndefined(gameVenueName(home, 2026, undefined));
+		assert.equal(gameVenueName(home, 2026, undefined)?.name, "Williams Arena");
+		assert.equal(
+			gameVenueName(home, 2027, undefined)?.name,
+			"The Barn by Blue Cross and Blue Shield of Minnesota",
+		);
+		assert.isUndefined(gameVenueName(home, 2025, undefined));
 		assert.notEqual(gameBowlKey({ ...school, sid: sid + 1 }, 2027, undefined), "barn");
 		assert.notEqual(gameBowlKey(school, 2027, undefined), "barn");
 		assert.notEqual(arenaBowlKey(home, 2027, { sid, seats: 7201 }), "barn");

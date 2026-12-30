@@ -150,12 +150,15 @@ export const gameVenueName = (
 		return arena?.named;
 	}
 	if (
-		season === 2027 &&
+		(season === 2026 || season === 2027) &&
 		home?.abbrev === "MIN" &&
 		gameBowlKey(home, season, arena) === "barn"
 	) {
 		return {
-			name: "The Barn by Blue Cross and Blue Shield of Minnesota",
+			name:
+				season === 2026
+					? "Williams Arena"
+					: "The Barn by Blue Cross and Blue Shield of Minnesota",
 			city: "Minneapolis",
 			state: "MN",
 		};

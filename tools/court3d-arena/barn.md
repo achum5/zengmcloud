@@ -865,3 +865,30 @@ Two cold starts reported GL_INVALID_OPERATION on a draw during warm-up
 GL errors across 11 frames each, including one serving the versioned
 production workers with no missing requests. The failing draw remains
 unidentified. Do not treat the clean retries as a confirmed fix.
+
+## Exhibition and floor sampler checks, December 30, 2026
+
+Created a college league in the production client and selected Philadelphia
+at Minneapolis (school 24), College on both sides, neutral court off.
+The 2026 exhibition requested board-barn v2, bowl-barn-deck v3 and the
+Barn sideline, courtside and extras bundles. The opening camera showed
+the raised court, but the board and title used “Minneapolis Arena”.
+The [March 7, 2026 box score](https://gophersports.com/sports/mens-basketball/stats/2025/northwestern/boxscore/22588)
+identifies Williams Arena. Use that name for season 2026 only. Retain
+the June announcement's new name for season 2027 and respect custom
+names and neutral sites. This does not date the installation of signage.
+
+The separate 2027 renderer fixture reproduced error 1282 at the first
+flatQuad of the raised apron. Unit 0 still held RGBA16I (36232) for
+uPic, a floating-point sampler, while the apron had no image. WebGL
+checks sampler formats even when uPicOn or uLit is zero. Explicitly
+unbind unused maps and invalidate the player texture cache.
+
+To stress the fix, omit arena.around and bind a complete 1 by 1 RGBA16I
+texture with nearest filtering on units 0 and 1 immediately after
+selecting the flat program through the scene's wrapped context, before
+the floor sets its uniforms. Patching the raw prototype instead bypasses
+the deferred state cache and changes the ordering. Both the normal
+and forced runs returned zero errors in 11 frames each, including roof,
+wide, baseline and upright broadcast views. This changes runtime state
+only and reuses the existing Blender exports.
