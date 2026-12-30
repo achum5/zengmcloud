@@ -325,7 +325,8 @@ const finishLeap = (
 		return undefined;
 	}
 	const [off, on] = air;
-	if (!a.rim) {
+	// (Up for a lob, as high as it takes his hand too.)
+	if (!a.rim && a.lobbed === undefined) {
 		return { t: (off + on) / 2, high: Math.min(LEAP_MOST, a.jump![2] * by) };
 	}
 	const s = Math.max(0.15, (at.t - off) / 1000);
@@ -597,29 +598,54 @@ const boardAt = (
 const ON_IT = 1.1;
 // (How high real men's hips are as they leave the floor for it, up on their toes.)
 const HIPS_OFF = 3.37;
+// (Laid in, his arm is as straight as real men's by then: his wrist so far from its
+// shoulder, 150 degrees of elbow.)
+const LAID_ARM = 1.867;
+// (`at`: when his hands are looked at, a moment before he lets it go, or - a lob - as
+// he has it.)
 const finishAt = (
 	game: Game,
 	tl: CourtTimeline,
 	tr: Track,
-	{ t, act }: Play,
+	{ t, act, kind, up }: Play,
 ): Place => {
 	const { x, y } = game.spot(tr, t);
-	const him = game.him(tl, tr.pid, t - 1);
+	const seen = kind === "board" ? t + 1 : t - 1;
+	const him = game.him(tl, tr.pid, seen);
 	if (!him) {
 		return { x, y, dx: 0, dy: 0, z: BALL_UP, left: false, both: true };
 	}
 	const by = LEG / him.leg;
-	const ball = game.inHand!(tl, tr.pid, t - 1);
+	const ball = game.inHand!(tl, tr.pid, seen);
 	const off = ({ end }: Limb) => {
 		const w = him.on(end);
 		return Math.hypot(w.x - ball.x, w.y - ball.y, w.z - ball.z);
 	};
 	const [r, l] = [off(him.sk.armR), off(him.sk.armL)];
-	const both = r < ON_IT && l < ON_IT;
+	const both = r < ON_IT && l < ON_IT && up !== "tip";
 	const left = l < r;
 	// (On the body he is known on, his arms as far up as they are on his own: that one's
 	// are longer, and so is its trunk.)
 	asKnown(him, by);
+	if (up === "tip") {
+		// (His hand at it, where it rides in it: as much higher as that one's is than his
+		// own.)
+		const { z: his } = him.on((left ? him.sk.armL : him.sk.armR).end);
+		const z = FRAME[left ? 14 : 17]! + (ball.z - his) * by;
+		const [dx, dy] = [(ball.x - x) * by, (y - ball.y) * by];
+		const k = Math.min(1, AIR_OUT[1] / Math.max(1e-3, Math.hypot(dx, dy)));
+		return { x, y, dx: dx * k, dy: dy * k, z, left, both: false, gets: z };
+	}
+	const high = !!act!.rim || up === "lob";
+	if (!high) {
+		for (const s of [0, 3]) {
+			const v = [0, 1, 2].map((c) => FRAME[12 + s + c]! - FRAME[s + c]!);
+			const k = LAID_ARM / Math.max(1e-3, Math.hypot(...v));
+			for (let c = 0; k > 1 && c < 3; c++) {
+				FRAME[12 + s + c] = FRAME[s + c]! + v[c]! * k;
+			}
+		}
+	}
 	const at = (c: number) =>
 		both ? (FRAME[12 + c]! + FRAME[15 + c]!) / 2 : FRAME[(left ? 12 : 15) + c]!;
 	const on = {
@@ -630,21 +656,25 @@ const finishAt = (
 		left: left && !both,
 		both,
 	};
-	if (act!.rim) {
+	if (high) {
 		return { ...on, z: at(2), gets: at(2) };
 	}
 	// (Laid in, as far up over his hips as there: they are as high as his own legs
 	// have got them by then.)
 	const leap = finishLeap(game, act!, by, { ...on, z: 0, t });
 	const hips = (FRAME[20]! + FRAME[23]!) / 2;
-	return { ...on, z: at(2) + (leap ? HIPS_OFF + upBy(leap, t) - hips : 0) };
+	return {
+		...on,
+		z: at(2) + (leap ? HIPS_OFF + upBy(leap, t) - hips : 0),
+		laid: true,
+	};
 };
 const playAs = (game: Game, tl: CourtTimeline, tr: Track, p: Play): Place => {
 	let is = places.get(p);
 	if (is) {
 		return is;
 	}
-	if (p.kind === "finish") {
+	if (p.kind === "finish" || p.up) {
 		is = finishAt(game, tl, tr, p);
 		places.set(p, is);
 		return is;
@@ -1338,7 +1368,8 @@ const begun = (
 			}
 		}
 		for (const p of playsIn(game, c.tl)?.get(c.tr.pid) ?? []) {
-			if (p.t >= t0 && p.t < t1) {
+			// (Tipped, it is all the one touch: told of as it goes.)
+			if (p.t >= t0 && p.t < t1 && !(p.up === "tip" && p.kind === "board")) {
 				const at = playAs(game, c.tl, c.tr, p);
 				all.push({
 					t: p.t,
@@ -1347,6 +1378,7 @@ const begun = (
 					// (Out from him in feet of a typical man's already: see plays.ts.)
 					at: [X(at.x) + at.dx, Y(at.y) + at.dy, at.z],
 					...(at.way ? { way: at.way } : {}),
+					...(at.laid ? { laid: true as const } : {}),
 					...(at.gets === undefined ? {} : { gets: at.gets }),
 				});
 			}
@@ -1369,14 +1401,17 @@ const begun = (
 			}
 		}
 		for (const p of playsIn(game, c.tl)?.get(c.tr.pid) ?? []) {
-			if (p.kind === "finish") {
+			if (p.kind === "finish" && p.up !== "tip") {
 				add(
 					finishLeap(game, p.act!, by, {
 						...playAs(game, c.tl, c.tr, p),
 						t: p.t,
 					}),
 				);
-			} else if (p.kind === "board" && p.act?.jump) {
+			} else if (
+				p.act?.jump &&
+				(p.kind === "board" ? !p.up : p.kind === "finish")
+			) {
 				const at = playAs(game, c.tl, c.tr, p);
 				add(
 					leapOf(p.act, by, { ...at, t: p.t, out: Math.hypot(at.dx, at.dy) }),

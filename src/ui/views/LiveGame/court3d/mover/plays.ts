@@ -22,6 +22,9 @@ export type Play = {
 	// When it is on his dribble next - or, thrown, was last: just the other side of so
 	// long in both his hands.
 	bounced?: number;
+	// Up in the air for it: a lob, in his hands on his way up to the rim with it (his
+	// leap is that one's) - or tipped back up, off the one hand he has to it.
+	up?: "lob" | "tip";
 };
 export type Plays = ReadonlyMap<number, readonly Play[]>;
 
@@ -32,16 +35,26 @@ const isHeld = (s: BallSeg | undefined, pid: number): boolean =>
 	s?.kind === "hold" && s.pid === pid && s.style === "hold" && !s.dead;
 const actAt = (tr: Track | undefined, t: number, is: RegExp) =>
 	tr?.acts.find((a) => a.t0 <= t && a.t1 >= t && is.test(baseOf(a.anim)));
-// UP TO THE RIM WITH IT: laid in, or thrown down - off the floor on his way there with
-// the ball in his hands, nobody through him, not one off a lob (there is nothing in
-// his hands as he goes up for that).
+// UP TO THE RIM WITH IT: laid in, or thrown down - off the floor on his way there,
+// nobody through him, with the ball in his hands or up for it off a lob.
 const LAID = /^(layup|fingerRoll|powerLayup|scoop|reverseLayup|floater)$/;
 export const finishes = (a: Act): boolean =>
 	!a.flash &&
 	!a.quiet &&
 	!a.knock &&
-	((a.jump !== undefined && a.lobbed === undefined && LAID.test(a.anim)) ||
-		(a.rim !== undefined && a.zKeys !== undefined && !a.thrownUp));
+	((a.jump !== undefined && LAID.test(a.anim)) ||
+		(a.rim !== undefined && a.zKeys !== undefined));
+const offLob = (a: Act): boolean =>
+	a.lobbed !== undefined || a.thrownUp === true;
+// TIPPED BACK UP: up for a ball off the rim, and it is gone off his hand again within
+// so long, ms.
+const TIPPED = 120;
+const tips = (a: Act, s: BallSeg | undefined, gone: number): boolean =>
+	a.anim === "rebound" &&
+	a.jump !== undefined &&
+	!a.quiet &&
+	s !== undefined &&
+	gone - s.t0 < TIPPED;
 // (Those to the rim only as he is taught to go to it.)
 const made = [
 	new WeakMap<CourtTimeline, Plays>(),
@@ -74,16 +87,29 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 			out.set(pid, [p]);
 		}
 	};
+	// (What he goes up with it for as the piece `k` ends, if he does.)
+	const goesUp = (pid: number, k: number): Act | undefined => {
+		const s = tl.ball[k + 1];
+		const was = tl.ball[k];
+		return rim && isHeld(was, pid) && s?.kind === "fly" && !s.dead
+			? tl.tracks
+					.get(pid)
+					?.acts.find(
+						(a) =>
+							a.t0 <= s.t0 &&
+							a.t1 >= s.t0 &&
+							(finishes(a) || tips(a, was, s.t0)),
+					)
+			: undefined;
+	};
 	for (const [k, s] of tl.ball.entries()) {
 		if (s.kind !== "fly" || s.dead) {
 			continue;
 		}
 		const was = tl.ball[k - 1];
-		if (rim && "pid" in s.from && isHeld(was, s.from.pid)) {
+		if (rim && "pid" in s.from) {
 			const { pid } = s.from;
-			const act = tl.tracks
-				.get(pid)
-				?.acts.find((a) => a.t0 <= s.t0 && a.t1 >= s.t0 && finishes(a));
+			const act = goesUp(pid, k - 1);
 			if (act) {
 				add(pid, {
 					kind: "finish",
@@ -91,6 +117,11 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 					act,
 					other: pid,
 					there: s.t1,
+					...(finishes(act)
+						? offLob(act)
+							? { up: "lob" as const }
+							: {}
+						: { up: "tip" as const }),
 					...dribbles(pid, k - 1, -1),
 				});
 				continue;
@@ -98,6 +129,28 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 		}
 		if (s.by !== undefined || !("pid" in s.to)) {
 			continue;
+		}
+		const met = goesUp(s.to.pid, k + 1);
+		const up =
+			met === undefined
+				? undefined
+				: !finishes(met)
+					? ("tip" as const)
+					: offLob(met)
+						? ("lob" as const)
+						: undefined;
+		if (met && up) {
+			add(s.to.pid, {
+				kind: "board",
+				t: s.t1,
+				act: met,
+				other: s.to.pid,
+				there: s.t0,
+				up,
+			});
+			if (up === "tip") {
+				continue;
+			}
 		}
 		if (!("pid" in s.from)) {
 			const next = tl.ball[k + 1];
@@ -145,6 +198,7 @@ export const playsOf = (tl: CourtTimeline, rim = false): Plays => {
 			next.style === "hold" &&
 			!next.dead &&
 			next.t0 - s.t1 < 1 &&
+			!up &&
 			!got?.jump
 		) {
 			add(to, {
@@ -182,6 +236,8 @@ export type Place = {
 	gets?: number;
 	// (Thrown: which way it goes, on the floor.)
 	way?: readonly [number, number];
+	// (Laid in from there: see mover.ts Reach.)
+	laid?: true;
 };
 export const oneHanded = (p: Place): boolean => !p.both;
 const ROW = 6;

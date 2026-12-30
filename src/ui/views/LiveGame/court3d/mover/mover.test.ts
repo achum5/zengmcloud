@@ -22,6 +22,7 @@ import {
 	newStretch,
 	PAST,
 	putFrame,
+	type Reach,
 	type Says,
 	weighed,
 	windowMade,
@@ -299,6 +300,44 @@ describe("a man moving by himself", () => {
 		assert.isAbove(foot(none.st, 11), 0.6);
 	});
 
+	test("a ball lower than his hands get to in his leap he goes that much lower in it for, his feet no lower than the floor", () => {
+		const [t, high] = [1000, 1];
+		const made = (gets: number, off: number) => {
+			const net = stood({ reaches: true, passes: true, leaps: true });
+			// (Up in the air by himself, so far.)
+			for (let p = 0; p < STOOD.length; p++) {
+				net.mu[5 + p * 3 + 2]! += off;
+			}
+			const st = newStretch(0, framesIn(3000));
+			for (let i = 0; i < PAST; i++) {
+				putFrame(st, i, at(0, 0), true, true);
+				putFrame(st, st.most - PAST + i, at(0, 0), true, true);
+			}
+			windowMade(net, st, {
+				spot: () => [0, 0],
+				facing: () => 0,
+				ball: () => undefined,
+				plays: (from, to) =>
+					t >= from && t < to
+						? [{ t, at: [0.6, 0, gets], left: false, both: true, gets }]
+						: [],
+				seed: 7,
+				leaps: () => [{ t, high }],
+			});
+			const wrists =
+				(st.X[15 * N3 + 4 * 3 + 2]! + st.X[15 * N3 + 5 * 3 + 2]!) / 2;
+			const sole = Math.min(
+				...[12, 13, 14, 15].map((p) => st.X[15 * N3 + p * 3 + 2]!),
+			);
+			return { wrists, sole };
+		};
+		const free = made(20, 0.6).wrists - 2.2;
+		const less = made(free - 0.4, 0.6);
+		// (Made as long as ours are after it: so much higher.)
+		assert.approximately(less.wrists, free - 0.4, 0.15);
+		assert.approximately(made(1, 0.6).sole, 0.05, 0.06);
+	});
+
 	test("both his hands to one place, and told closer together where he is round so quick, only as a sport asks for it", () => {
 		const net = stood({ reaches: true });
 		const told = (more: Partial<Says>) => {
@@ -376,6 +415,43 @@ describe("a man moving by himself", () => {
 			}),
 		});
 		assert.deepEqual(up, [0, 0, 0, 0.25, -1, 1]);
+	});
+
+	test("laid in, his hand goes where it is told with his arm no more bent for it", () => {
+		const net = stood({ passes: true, asMen: true });
+		// (His right arm from its shoulder to its wrist as the ball goes, him told of a
+		// place half that far out from it.)
+		const arm = (more?: Partial<Reach>) => {
+			const st = newStretch(0, framesIn(3000));
+			for (let i = 0; i < PAST; i++) {
+				putFrame(st, i, at(0, 0), true, true);
+				putFrame(st, st.most - PAST + i, at(0, 0), true, true);
+			}
+			const [from, to] = [STOOD[1]!, STOOD[5]!];
+			const half = from.map((v, c) => (v! + to[c]!) / 2);
+			windowMade(net, st, {
+				spot: () => [0, 0],
+				facing: () => 0,
+				ball: () => undefined,
+				seed: 7,
+				plays: (t0, t1) =>
+					more && t0 <= 1600 && t1 > 1600
+						? [
+								{
+									t: 1600,
+									at: half as [number, number, number],
+									left: false,
+									...more,
+								},
+							]
+						: [],
+			});
+			const q = (point: number, c: number) => st.X[24 * N3 + point * 3 + c]!;
+			return Math.hypot(...[0, 1, 2].map((c) => q(5, c) - q(1, c)));
+		};
+		const own = arm();
+		assert.isBelow(arm({}), own * 0.7);
+		assert.isAbove(arm({ laid: true }), own * 0.9);
 	});
 
 	test("a foot down stays where it came down", () => {
@@ -616,6 +692,81 @@ describe("a man moving by himself", () => {
 		}
 		assert.isAbove(all, 4);
 		assert.isAbove(his / all, 0.6);
+	});
+
+	test("up in the air for it: a lob in his hands on his way to the rim is his own, and a ball tipped back up", () => {
+		const hold = (pid: number, t0: number) => ({
+			kind: "hold",
+			t0,
+			pid,
+			style: "hold",
+		});
+		const spot = { x: 88, y: 25, z: 9 };
+		const act = (anim: string, t0: number, more = {}) => ({
+			anim,
+			t0,
+			t1: t0 + 1100,
+			jump: [0.24, 0.93, 2],
+			...more,
+		});
+		const plays = (ball: unknown[], acts: unknown[]) =>
+			playsOf(
+				{
+					end: 9000,
+					ball,
+					tracks: new Map([
+						[
+							1,
+							{ pid: 1, acts: [act("passOverhead", 400, { jump: undefined })] },
+						],
+						[2, { pid: 2, acts }],
+					]),
+				} as unknown as Parameters<typeof playsOf>[0],
+				true,
+			);
+		const lob = plays(
+			[
+				hold(1, 0),
+				{ kind: "fly", t0: 1000, t1: 1800, from: { pid: 1 }, to: { pid: 2 } },
+				hold(2, 1800),
+				{ kind: "fly", t0: 2000, t1: 2100, from: { pid: 2 }, to: spot },
+			],
+			[act("layup", 1300, { lobbed: 1800 })],
+		);
+		assert.deepEqual(
+			lob.get(2)!.map(({ kind, t, up }) => [kind, t, up]),
+			[
+				["board", 1800, "lob"],
+				["finish", 2000, "lob"],
+			],
+		);
+		assert.deepEqual(
+			lob.get(1)!.map(({ kind }) => kind),
+			["throw"],
+		);
+		// (Off the rim and gone again off his hand; held on to, it is only a board.)
+		const off = (gone: number) =>
+			(
+				plays(
+					[
+						{ kind: "fly", t0: 1000, t1: 1800, from: spot, to: { pid: 2 } },
+						hold(2, 1800),
+						{
+							kind: "fly",
+							t0: gone,
+							t1: gone + 200,
+							from: { pid: 2 },
+							to: spot,
+						},
+					],
+					[act("rebound", 1300)],
+				).get(2) ?? []
+			).map(({ kind, up }) => [kind, up]);
+		assert.deepEqual(off(1870), [
+			["board", "tip"],
+			["finish", "tip"],
+		]);
+		assert.deepEqual(off(2300), []);
 	});
 
 	test("told of the man he is up against: where he is, who is set and whose back is into whom, how long till they are nearest", () => {

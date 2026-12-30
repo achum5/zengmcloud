@@ -56,6 +56,9 @@ export type Reach = {
 	gets?: number;
 	// The ball goes out of them there, and this way: they go on after it a little.
 	way?: readonly [number, number];
+	// The ball goes up out of it from wherever it is, laid in: there with his arm no more
+	// bent than he has it himself.
+	laid?: true;
 };
 // Up off both his feet and down again: at the top of it when, and how high he is
 // then, feet of a typical man's body. In between it is gravity alone.
@@ -654,14 +657,16 @@ const STOOD = 2.5;
 // UP TO IT. A ball higher than he gets to by himself he jumps that much higher for: all
 // of him as he is, off the floor and down again on gravity alone, his hand at it at the
 // top. (Nobody more than so, feet. Begun as a window is, no quicker into it than over so
-// many frames.) In a leap of his own (Says.leaps) that much higher a leap: up and down as
-// he is, his hand at it when he is to be.
+// many frames.) In a leap of his own (Says.leaps) that much higher a leap, or lower, his
+// feet no lower than the floor: up and down as he is, his hand at it when he is to be.
 const LEAP_LEAST = 0.08;
 const LEAP_MOST = 2.2;
 const LEAP_IN = 3;
 // (His hand is at it well inside the time he is up.)
 const LEAP_IT = 0.8;
 const WRISTS = [4, 5] as const;
+const SOLES = [12, 13, 14, 15] as const;
+const ON_FLOOR = 0.05;
 const leapt = (
 	reach: Reach,
 	w: number,
@@ -678,8 +683,11 @@ const leapt = (
 	const is = reach.both ? (high(l) + high(r)) / 2 : high(reach.left ? l : r);
 	const top = own?.top ?? w;
 	const by = own ? 1 - ((w - own.top) / own.half) ** 2 : 1;
-	const more = Math.min(LEAP_MOST, (reach.gets! - is) / by);
-	if (more < LEAP_LEAST) {
+	const more = Math.max(
+		own ? -LEAP_MOST : 0,
+		Math.min(LEAP_MOST, (reach.gets! - is) / by),
+	);
+	if (Math.abs(more) < LEAP_LEAST) {
 		return;
 	}
 	const half = own?.half ?? Math.sqrt((2 * more) / FALL) * HZ;
@@ -689,7 +697,14 @@ const leapt = (
 		t++
 	) {
 		const u = (t - top) / half;
-		const up = more * (1 - u * u) * Math.min(1, (t - PAST + 1) / LEAP_IN);
+		let foot = Infinity;
+		for (const p of SOLES) {
+			foot = Math.min(foot, X[t * N3 + p * 3 + 2]!);
+		}
+		const up = Math.max(
+			more * (1 - u * u) * Math.min(1, (t - PAST + 1) / LEAP_IN),
+			Math.min(0, ON_FLOOR - foot),
+		);
 		for (let p = 0; p < POINTS; p++) {
 			X[t * N3 + p * 3 + 2] = X[t * N3 + p * 3 + 2]! + up;
 		}
@@ -730,9 +745,18 @@ const offIt = (
 	const hands = r.both ? [12, 15] : [r.left ? 12 : 15];
 	const mid = (c: number) =>
 		hands.reduce((sum, h) => sum + is(h + c), 0) / hands.length;
-	const dx = r.at[0] + x - mid(0);
-	const dy = r.at[1] + y - mid(1);
-	const dz = (r.gets ?? r.at[2]) - mid(2);
+	const to = [r.at[0] + x, r.at[1] + y, r.gets ?? r.at[2]] as const;
+	let [dx, dy, dz] = [to[0] - mid(0), to[1] - mid(1), to[2] - mid(2)];
+	if (r.laid && !r.both) {
+		const from = hands[0]! - 12;
+		const [sx, sy, sz] = [is(from), is(from + 1), is(from + 2)];
+		const long = Math.hypot(mid(0) - sx, mid(1) - sy, mid(2) - sz);
+		const far = Math.hypot(to[0] - sx, to[1] - sy, to[2] - sz);
+		const more = Math.max(0, long / Math.max(1e-6, far) - 1);
+		dx += (to[0] - sx) * more;
+		dy += (to[1] - sy) * more;
+		dz += (to[2] - sz) * more;
+	}
 	const k1 = Math.min(1, GOES_MOST / Math.max(1e-6, Math.hypot(dx, dy, dz)));
 	off.fill(0);
 	for (const h of hands) {
