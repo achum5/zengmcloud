@@ -1,3 +1,4 @@
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
 import { raisedBarn } from "./here.ts";
 import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
@@ -3386,7 +3387,10 @@ export const arenaBowlKey = (
 				// Require both identifiers when the seat count is missing.
 				(school.seats === undefined &&
 					!school.own &&
-					home.region === "Minnesota"))
+					(home.region === "Minnesota" ||
+						(home.region === "Minneapolis" &&
+							school.sid !== undefined &&
+							BUILT_IN_ABBREVS[school.sid] === home.abbrev))))
 				? "barn"
 				: collegeBowlKey(school.seats, school.sid))
 		);

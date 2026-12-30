@@ -687,3 +687,24 @@ wide and the visiting bench from (49,12,9) toward (76,-8,2), width 36.
 All 11 renders returned true without GL errors. Foreground players
 partly occlude the close view. This exercises one substitution, not
 every bench path or the full app. No changes to the bake.
+
+## December 30 — built-in exhibition routing
+
+The default school in collegeSchools.ts is Minneapolis Loons (MIN).
+Without an arena capacity, gameBowlKey returned hammel instead of barn.
+Use the roster's built-in abbreviation at the supplied sid to recognize
+Minneapolis in this case. Keep the Minnesota alias for School Info.
+An explicit capacity or custom building retains its previous behavior.
+
+Verified the school tid and explicit sid paths, venue name, home bench,
+different school, pro and alternate capacity in 26 focused tests.
+In the isolated GPU game, sid 24 with no capacity loaded both raised
+assets. The built-in /img/college/MIN.svg and LOONS remain intentional
+for this fictional roster. Serve the SVG as image/svg+xml. The first
+local run lacked that header and showed an empty center. The retry
+showed the letter mark in baseline and broadcast, and the board and
+rafters in wide. Ten frames returned true without WebGL errors.
+
+The [school facility page](https://gophersports.com/sports/2026/6/12/facilities-the-barn-blue-cross-blue-shield)
+and 2026–27 chart above remain the venue references. Neither December
+video supplied frames. No new physical dimensions or Blender changes.

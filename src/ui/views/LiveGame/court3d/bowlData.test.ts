@@ -1,3 +1,7 @@
+import { schoolTid } from "../../../../common/college.ts";
+import { BUILT_IN_ABBREVS } from "../../../../common/collegeLogo.ts";
+import { COLLEGE_CONFERENCES } from "../../../../common/collegeSchools.ts";
+import { gameBowlKey, gameVenueName, homeLeftOf } from "./neutralSite.ts";
 import { assert, describe, test, vi } from "vitest";
 import { COLLEGE_ARENA_TIERS } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
@@ -87,6 +91,21 @@ const load = async (file = "bowl.bin") => {
 };
 
 describe("The Barn", () => {
+	test("Minneapolis exhibitions without a gate record keep the school venue", () => {
+		const sid = BUILT_IN_ABBREVS.indexOf("MIN");
+		assert.isAtLeast(sid, 0);
+		const school = COLLEGE_CONFERENCES.flatMap(c => c.schools)[sid]!;
+		const home = { ...school, tid: schoolTid(sid) };
+		assert.equal(gameBowlKey(home, 2027, undefined), "barn");
+		assert.equal(gameBowlKey({ ...school, sid }, 2027, undefined), "barn");
+		assert.deepEqual(homeLeftOf(home, { season: 2027 }), { homeLeft: true });
+		assert.equal(gameVenueName(home, 2027, undefined)?.city, "Minneapolis");
+		assert.isUndefined(gameVenueName(home, 2026, undefined));
+		assert.notEqual(gameBowlKey({ ...school, sid: sid + 1 }, 2027, undefined), "barn");
+		assert.notEqual(gameBowlKey(school, 2027, undefined), "barn");
+		assert.notEqual(arenaBowlKey(home, 2027, { sid, seats: 7201 }), "barn");
+	});
+
 	test("press seats stay seated without changing adjacent fans or attendance", async () => {
 		const bowl = await load("bowl-barn-deck.bin");
 		const seed = "press";
