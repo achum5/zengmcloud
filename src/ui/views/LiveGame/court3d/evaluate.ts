@@ -423,6 +423,7 @@ import {
 } from "./film/passes.ts";
 import { libraryNow } from "./moves/load.ts";
 import {
+	BEHIND,
 	type Game,
 	handsUp,
 	moverAhead,
@@ -14602,12 +14603,9 @@ const roundIt = (
 	);
 	return on > 0 ? smooth01(on) : undefined;
 };
-// WITH THE BALL he is himself all the same, and so are his hands - but taking it behind
-// his back: round there with it they are the game's (see roundNow), the one it is in for
-// as long as it is in it (see bounceTimes), as much as each is, his right and his left.
-// (Held dead, both of them. Not his: none.)
-const HAND_OFF = 130;
-const HAND_ON = 170;
+// WITH THE BALL he is himself all the same, and so are his hands: on his dribble, behind
+// his back too, they go to it as real men's do. Held dead, both of them are on it, so
+// much his right and his left are the game's. (Not his: none.)
 const handsHeld = (
 	tl: CourtTimeline,
 	pid: number,
@@ -14618,21 +14616,7 @@ const handsHeld = (
 	if (seg?.kind !== "hold" || seg.pid !== pid) {
 		return undefined;
 	}
-	if (seg.style === "hold") {
-		return BOTH_ON;
-	}
-	const round = roundNow(tl, i, t);
-	if (!round) {
-		return NONE_ON;
-	}
-	const w = smooth01(2 * Math.max(...round));
-	const b = bounceTimes(tl, i, t)!;
-	const { from, to } = handsOf(tl, i, seg, t);
-	const leaves = 1 - smooth01((t - b.off) / HAND_OFF);
-	const comes = smooth01(1 - (b.on - t) / HAND_ON);
-	const on = (hand: Hand) =>
-		w * Math.max(from === hand ? leaves : 0, to === hand ? comes : 0);
-	return [on("R"), on("L")];
+	return seg.style === "hold" ? BOTH_ON : NONE_ON;
 };
 const BOTH_ON = [1, 1] as const;
 const NONE_ON = [0, 0] as const;
@@ -14829,7 +14813,7 @@ const GAME: Game = {
 				: 1;
 	},
 	marks: (tl, pid, a, b) => {
-		const out: { t: number; floor?: true }[] = [];
+		const out: { t: number; floor?: true; behind?: true }[] = [];
 		for (let i = ballIndexAt(tl, a); i < tl.ball.length; i++) {
 			const seg = tl.ball[i]!;
 			if (seg.t0 >= b) {
@@ -14852,7 +14836,11 @@ const GAME: Game = {
 					out.push({ t: m.top });
 				}
 				if (m.floor > last && m.floor < Math.min(end, m.over)) {
-					out.push({ t: m.floor, floor: true });
+					out.push({
+						t: m.floor,
+						floor: true,
+						...(m.move === "back" && m.across ? { behind: true as const } : {}),
+					});
 				}
 				t = Math.max(t, m.next) + 0.01;
 			}
@@ -14863,15 +14851,16 @@ const GAME: Game = {
 	bounce: (tl, tr, t) => {
 		const i = ballIndexAt(tl, t);
 		const seg = tl.ball[i];
-		if (seg?.kind !== "hold" || !isDribble(seg, tr.pid) || roundNow(tl, i, t)) {
+		if (seg?.kind !== "hold" || !isDribble(seg, tr.pid)) {
 			return undefined;
 		}
-		const { from, to, top, next, high } =
-			seg.style === "cross" ? crossNow(tl, i, seg, t) : bounceNow(tl, i, t);
+		const cross = seg.style === "cross" ? crossNow(tl, i, seg, t) : undefined;
+		const { from, to, top, next, high } = cross ?? bounceNow(tl, i, t);
 		const gap = (next - top) / 1000;
 		return {
 			left: from === "L",
 			over: from !== to,
+			behind: cross?.move === "back" && from !== to,
 			gap,
 			high: high ?? topOf(gap),
 		};
@@ -16186,7 +16175,7 @@ const crossNow = (
 	}
 	const { down } = MOVE_BALL[b.move];
 	const now = highNow(tl, i, b, down, b.top, b.impact, b.next);
-	return b.move === "back" ? now : handNow(now, down);
+	return handNow(now, down);
 };
 // BEHIND HIS BACK, HIS HAND TAKES IT THERE: round the outside of his hip as it
 // comes up, behind him by the time he lets it go, and out in front of him again
@@ -30615,25 +30604,29 @@ const offHisLegs = (
 	ph: number,
 	down: number,
 	move?: DribbleMove,
-): Pt3 =>
-	move === "legs"
-		? betweenLegs(p, st, body, from, to, ph, down)
-		: offLegs(
-				p,
-				st,
-				body,
-				inOwnHand(st)
-					? outRound(toBody(st, p), from, to, ph, down)
-					: roundWay(from, to, ph, down, move === "back" ? -1 : 1),
-			);
+): Pt3 => {
+	if (move === "legs") {
+		return betweenLegs(p, st, body, from, to, ph, down);
+	}
+	const turn = move === "back" ? -1 : 1;
+	return offLegs(
+		p,
+		st,
+		body,
+		inOwnHand(st)
+			? outRound(toBody(st, p), from, to, ph, down, turn)
+			: roundWay(from, to, ph, down, turn),
+	);
+};
 // (In his own hand, straight out from him where that is: right in front of him, ahead.
-// Going over into the other, round in front of him between the two.)
+// Going over into the other, round in front of him between the two - or behind him.)
 const outRound = (
 	p: V3,
 	from: Hand,
 	to: Hand,
 	ph: number,
 	down: number,
+	turn: number,
 ): readonly [f: number, s: number] => {
 	const out = outWay(p);
 	if (from === to) {
@@ -30641,7 +30634,7 @@ const outRound = (
 	}
 	const u = ph < down ? 1 - ph / down : (ph - down) / (1 - down);
 	const w = smooth01(2 * u - 1);
-	const round = roundWay(from, to, ph, down);
+	const round = roundWay(from, to, ph, down, turn);
 	const f = round[0] + (out[0] - round[0]) * w;
 	const s = round[1] + (out[1] - round[1]) * w;
 	const far = Math.hypot(f, s);
@@ -32064,14 +32057,16 @@ const onDribble = (
 					keptFloor(
 						move
 							? {
-									...moveFloor(
-										body,
-										move,
-										to,
-										cross!.still,
-										cross!.gap &&
-											offHeld(tl, seg.pid, floor, at.yaw, cross!.gap),
-									),
+									...(move === "back" && inOwnHand(at)
+										? { f: -BEHIND * GAME.leg(tl, seg.pid), s: 0 }
+										: moveFloor(
+												body,
+												move,
+												to,
+												cross!.still,
+												cross!.gap &&
+													offHeld(tl, seg.pid, floor, at.yaw, cross!.gap),
+											)),
 									u: BALL_R,
 								}
 							: bounceFloor(at, from, from !== to),

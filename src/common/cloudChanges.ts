@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2482,
+		date: "2026-12-30",
+		text: "In 3D, players learned the behind-the-back dribble from real ones. The hand takes the ball back past the hip and sweeps it around with a wide base, and the other hand is there to meet it, where the arm used to whip around quickly on its own. Only how it looks changed, not results.",
+	},
+	{
 		n: 2481,
 		date: "2026-12-30",
 		text: "In 3D, players step like real NBA players: a small step is quick and a long one takes longer, where small steps used to glide slowly. Feet now stay planted between steps more, which shows most around screens, box-outs and when standing with the ball. Only how it looks changed, not results.",

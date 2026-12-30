@@ -3,8 +3,9 @@
 // out ahead of his hips and to that side of them and how high his wrist is (tenths of a
 // foot, a typical man's), how quick he goes the way he faces and to that side (feet a
 // second), how long the bounce takes, top to top (twentieths of a second), and whether it
-// goes over into his other hand (1). The very men the network was taught by. Only numbers,
-// never film. (Made by tabd.py: the project files, threads/body-physics/dribbles.)
+// goes over into his other hand (1), or behind his back into it (2: those last). The very
+// men the network was taught by. Only numbers, never film. (Made by tabd.py and tabb.py:
+// the project files, threads/body-physics/dribbles and behind-back.)
 export const TOPS: readonly number[] = [
 	27, 2, 26, 5, -2, 9, 0, 21, 8, 26, -4, 1, 12, 0, 26, 9, 27, 9, 7, 9, 1, 16, 8,
 	28, 2, -1, 11, 1, 16, 15, 29, -1, -1, 7, 0, 10, 11, 30, -1, 1, 10, 1, 16, 9,
@@ -81,5 +82,9 @@ export const TOPS: readonly number[] = [
 	14, 2, 18, 0, 7, 10, 48, 9, 0, 22, 0, 7, 10, 48, 5, -3, 17, 0, -3, 15, 48, 4,
 	-1, 15, 0, 3, 10, 48, 7, -1, 19, 0, 6, 16, 49, 0, -1, 16, 0, 11, 13, 49, 13,
 	-2, 10, 0, 13, -5, 49, 9, 3, 14, 1, 21, 6, 49, 17, 1, 16, 0, 11, 16, 52, 11,
-	-3, 15, 0, 2, 16, 53, -4, 0, 17, 0, 22, 15, 55, 20, -5, 15, 0,
+	-3, 15, 0, 2, 16, 53, -4, 0, 17, 0, 22, 15, 55, 20, -5, 15, 0, 3, 17, 39, 0,
+	0, 11, 2, 3, 17, 36, 0, 0, 11, 2, 5, 18, 37, 0, 0, 11, 2, 5, 18, 36, 0, 0, 11,
+	2, 5, 18, 36, 0, 0, 11, 2, 5, 19, 37, 0, 0, 14, 2, 9, 19, 39, 0, 0, 15, 2, 7,
+	20, 36, 0, 0, 13, 2, 6, 21, 34, 9, 0, 14, 2, -11, 15, 38, 12, 0, 11, 2, -10,
+	17, 35, 6, -3, 12, 2,
 ];

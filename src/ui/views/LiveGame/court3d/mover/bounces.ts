@@ -11,6 +11,8 @@ export type Bounced = {
 	// In his left at the top of it, and into the other hand next.
 	left: boolean;
 	over: boolean;
+	// Behind his back.
+	behind?: boolean;
 	// Top to top (s), and how high the ball is there (feet, a typical man's).
 	gap: number;
 	high: number;
@@ -20,13 +22,15 @@ const ROW = 7;
 // up, twentieths of a second. And no two bounces of his are the same man's.)
 const LIKE = { ahead: 4, side: 3, high: 2.5, gap: 2.5 } as const;
 const OTHER = 2;
+// (Behind his back is like nothing but another behind the back.)
+const BEHIND = 100;
 const ANY = 1.5;
 // (His wrist over the middle of the ball, his palm on it.)
 export const WRIST_OVER = 0.42;
 // Out from him, film's way of the floor and the size of a typical man (see men.ts): he
 // faces `face`, going (vx, vy) feet a second.
 export const topAt = (
-	{ left, over, gap, high }: Bounced,
+	{ left, over, behind, gap, high }: Bounced,
 	face: number,
 	vx: number,
 	vy: number,
@@ -39,7 +43,7 @@ export const topAt = (
 	const side = (vy * cos - vx * sin) * to;
 	const up = (high + WRIST_OVER) * 10;
 	const long = gap * 20;
-	const across = over ? 1 : 0;
+	const across = behind ? 2 : over ? 1 : 0;
 	let best = Infinity;
 	let row = 0;
 	for (let i = 0; i < TOPS.length; i += ROW) {
@@ -48,7 +52,11 @@ export const topAt = (
 			((side - TOPS[i + 4]!) / LIKE.side) ** 2 +
 			((up - TOPS[i + 2]!) / LIKE.high) ** 2 +
 			((long - TOPS[i + 5]!) / LIKE.gap) ** 2 +
-			(TOPS[i + 6] === across ? 0 : OTHER) +
+			(TOPS[i + 6] === across
+				? 0
+				: behind || TOPS[i + 6] === 2
+					? BEHIND
+					: OTHER) +
 			ANY * hash01(seed, i);
 		if (off < best) {
 			best = off;
