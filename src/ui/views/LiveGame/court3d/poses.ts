@@ -20575,8 +20575,12 @@ const armSaid = (q: FilmedArms, side: 1 | -1): ArmSaid =>
 	side === -1
 		? { sh: q.shN, el: q.elN, ab: q.abN, elbow: q.elbowN }
 		: { sh: q.shF, el: q.elF, ab: q.abF, elbow: q.elbowF };
-const armMade = (b: Body, q: ArmSaid, side: 1 | -1): Limb =>
-	flared(armLimb(b, WAYS_CHEST, q.sh, q.el, q.ab, 0, side), q.elbow, side);
+const armMade = (b: Body, q: ArmSaid, side: 1 | -1, tuck = 0): Limb =>
+	flared(
+		armLimb(b, WAYS_CHEST, q.sh, q.el, q.ab, 0, side, tuck),
+		q.elbow,
+		side,
+	);
 export const armWay = (q: FilmedArms, side: 1 | -1): ArmWay => {
 	const { root, mid, end } = armMade(bodyOf(78), armSaid(q, side), side);
 	return { up: wayOf(root, mid), fore: wayOf(mid, end) };
@@ -20585,6 +20589,7 @@ const armTold = (
 	{ up, fore }: ArmWay,
 	side: 1 | -1,
 	was: ArmSaid | undefined,
+	tuck = 0,
 ): ArmSaid => {
 	const b = bodyOf(78);
 	const root = shoulderOf(b, WAYS_CHEST, side);
@@ -20602,7 +20607,7 @@ const armTold = (
 	const el = aim.el / RAD;
 	// (Raised, it is a little out from him already: see armLimb.)
 	const out = aim.ab / RAD;
-	const k = Math.min(0.9, reachOf(sh));
+	const k = Math.min(0.9, reachOf(sh) * (1 - tuck));
 	const ab = out >= 22 ? out : (out - 22 * k) / (1 - k);
 	// (And his elbow round the line from his shoulder to his hand.)
 	const plain = buildArm(b, WAYS_CHEST, sh, el, aim.ab, 1, 0, side);
@@ -20642,6 +20647,43 @@ export const armsTold = (
 		abF: F.ab,
 		elbowF: F.elbow,
 	};
+};
+
+// HIS ARM HELD WHERE IT POINTS while his chest goes over under it: `on` is his pose
+// with his chest gone, `q` before it; that arm in `on` turned back by what his chest has
+// turned since, `w` of it, and his hand still over the way it was.
+export const armHeld = <T extends Pose>(
+	q: T,
+	on: T,
+	side: 1 | -1,
+	w: number,
+): T => {
+	const was = armSaid(q, side);
+	const { root, mid, end } = armMade(bodyOf(78), was, side, q.tuck);
+	const zero = v3(0, 0, 0);
+	const out = turnUpper(q, zero, 1);
+	const back = turnUpper(on, zero, 1, 1, true);
+	const from = out(zero);
+	const to = back(zero);
+	const held = (a: V3, b: V3): V3 => {
+		const p = out(v3(b.f - a.f, b.s - a.s, b.u - a.u));
+		const c = back(v3(p.f - from.f, p.s - from.s, p.u - from.u));
+		return v3(c.f - to.f, c.s - to.s, c.u - to.u);
+	};
+	const at = armTold(
+		{ up: held(root, mid), fore: held(mid, end) },
+		side,
+		was,
+		q.tuck,
+	);
+	const sh = was.sh + (at.sh - was.sh) * w;
+	const el = was.el + (at.el - was.el) * w;
+	const ab = was.ab + (at.ab - was.ab) * w;
+	const elbow = was.elbow + (at.elbow - was.elbow) * w;
+	const turns = was.sh + was.el - sh - el;
+	return side === -1
+		? { ...on, shN: sh, elN: el, abN: ab, elbowN: elbow, wrN: q.wrN + turns }
+		: { ...on, shF: sh, elF: el, abF: ab, elbowF: elbow, wrF: q.wrF + turns };
 };
 
 // The arm with its elbow swung `deg` degrees out about the line from his

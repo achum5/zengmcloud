@@ -6,7 +6,7 @@ import {
 	bodyPoint,
 	handWorld,
 	withBody,
-	finishImpactAt,
+	joltAt,
 	onRim,
 	poseOf,
 	type PlayerState,
@@ -166,7 +166,7 @@ test("dunk flight keeps every contact height and falls through intermediate keys
 	}
 });
 
-test("only an opponent closing hard during the gather produces an impact", () => {
+test("only an opponent closing hard on him rocks him", () => {
 	const track = (pid: number, team: 0 | 1, x: number): Track => ({
 		pid,
 		team,
@@ -203,75 +203,16 @@ test("only an opponent closing hard during the gather produces an impact", () =>
 		anim: "run",
 		steady: true,
 	});
-	assert.equal(finishImpactAt(game(slow), shooter, 800, 0, 0), undefined);
+	assert.equal(joltAt(game(slow), shooter, 800, 0), undefined);
 	const tl = game(track(2, 1, 5));
-	const hit = finishImpactAt(tl, shooter, 440, 0, 0)!;
-	assert.isBelow(hit[0], -0.8);
+	const hit = joltAt(tl, shooter, 440, 0)!;
+	assert.isBelow(hit[0], -8);
 	assert.closeTo(hit[1], 0, 1e-8);
-	const side = finishImpactAt(tl, shooter, 440, Math.PI / 2, 0)!;
+	const side = joltAt(tl, shooter, 440, Math.PI / 2)!;
 	assert.closeTo(side[1], hit[0], 1e-8);
-	assert.equal(finishImpactAt(tl, shooter, 440, 0, 400), undefined);
-	assert.equal(finishImpactAt(tl, shooter, 900, 0, 0), undefined);
-	assert.equal(
-		finishImpactAt(game(track(2, 0, 5)), shooter, 440, 0, 0),
-		undefined,
-	);
-	assert.equal(
-		finishImpactAt(game(track(2, 1, 8)), shooter, 440, 0, 0),
-		undefined,
-	);
-});
-
-test("the free elbow braces without changing the shot, then the torso yields and recovers", () => {
-	for (const anim of [
-		"layup",
-		"powerLayup",
-		"layupHop",
-		"layupClutch",
-		"reverseLayup",
-		"fingerRoll",
-		"scoop",
-		"floater",
-		"floaterKick",
-	] as const) {
-		const release = anim.startsWith("floater") ? 0.5 : 0.6;
-		for (const left of [true, false]) {
-			const state: PlayerState = {
-				pid: 7,
-				team: 0,
-				shown: true,
-				moving: true,
-				x: 0,
-				y: 0,
-				z: 1,
-				yaw: 0,
-				anim,
-				phase: release,
-				mirror: left,
-			};
-			const hit: [number, number] = [-0.6, left ? 0.8 : -0.8];
-			for (let i = 0; i <= 12; i++) {
-				const st = { ...state, phase: release - i / 100, holding: true };
-				const open = poseOf(st);
-				const braced = poseOf({ ...st, finishHit: hit });
-				const a = holdBall(body, open, anim, false, left).ball;
-				const b = holdBall(body, braced, anim, false, left).ball;
-				assert.closeTo(a.f, b.f, 1e-8);
-				assert.closeTo(a.s, b.s, 1e-8);
-				assert.closeTo(a.u, b.u, 1e-8);
-				if (i === 0) {
-					const free = left ? "elN" : "elF";
-					assert.isAbove(braced[free], open[free] + 10);
-				}
-			}
-			const air = { ...state, phase: release + 0.12 };
-			const bent = poseOf({ ...air, finishHit: hit });
-			assert.isBelow(bent.lean, poseOf(air).lean - 4);
-			assert.closeTo(bent.tilt - poseOf(air).tilt, 11 * hit[1], 1e-8);
-			const land = { ...state, phase: 0.93, z: 0 };
-			assert.deepEqual(poseOf({ ...land, finishHit: hit }), poseOf(land));
-		}
-	}
+	assert.equal(joltAt(tl, shooter, 900, 0), undefined);
+	assert.equal(joltAt(game(track(2, 0, 5)), shooter, 440, 0), undefined);
+	assert.equal(joltAt(game(track(2, 1, 8)), shooter, 440, 0), undefined);
 });
 
 test("blocks meet the ball on the palm, for either hand and every reach", () => {

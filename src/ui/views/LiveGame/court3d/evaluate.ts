@@ -189,6 +189,7 @@ import {
 	baseOf,
 	armReaching,
 	mixArm,
+	armHeld,
 	armOff,
 	BALL_AT,
 	bodyOf,
@@ -359,6 +360,7 @@ import {
 } from "./film/chain.ts";
 import { filmBeside, filmLeg } from "./film/beside.ts";
 import { heldOf, isJumperAnim, jumperTimingOf, shotTurn } from "./jumpers.ts";
+import { type Bumped, bumpedAt, bumpLands } from "./moves/bumped.ts";
 import {
 	GOES_FROM,
 	GOES_TILL,
@@ -684,6 +686,9 @@ export type PlayerState = {
 	// (On a jump shot, what the way he is drifting on it changes in him, and how
 	// much his legs are up there with nothing under them - see drifting.)
 	drifts?: readonly [Goes, number];
+	// (Hit as he shoots, what it changes in him; how much of that his free arm has
+	// yet, and which that is - see bumpsHim.)
+	bumped?: readonly [Bumped, free: number, right: boolean];
 	// How he carries himself going the way he goes, as men on film do, and
 	// how much of him that is (see bearsAt).
 	goes?: Bears;
@@ -734,8 +739,6 @@ export type PlayerState = {
 	// weight over the foot he stands on (0 to 1), not `drive` and `bank`'s
 	// own (see poseFor).
 	chest?: [number, number, number];
-	// Impulse in body coordinates during a contested finish (forward, left).
-	finishHit?: [number, number];
 	// Down out of a finish at the rim from film: how the filmed man has him,
 	// and how much (see downOf).
 	comesDown?: { q: Pose; w: number };
@@ -13124,6 +13127,7 @@ const shotGoing = (
 };
 const isJumpShot = (a: Act): boolean =>
 	!!a.form && !!a.jump && !a.flash && !a.quiet && UP_BOTH(a.anim);
+const LANDS_OUT = 1;
 // (Where each foot comes down out of one, off where it would with him going nowhere:
 // right, left, on the floor.)
 const shotLands = (
@@ -13141,10 +13145,15 @@ const shotLands = (
 		const yaw = yawAt(tl, tr, down);
 		const c = Math.cos(yaw);
 		const s = Math.sin(yaw);
-		return landsOff(shotGoing(tl, tr, up)).map(([on, left]) => ({
-			x: on * c + left * s,
-			y: on * s - left * c,
-		})) as [Pt, Pt];
+		const hit = hitAs(tl, tr, a);
+		const wide = hit && !hit.over ? bumpLands(hit.going) : undefined;
+		return landsOff(shotGoing(tl, tr, up)).map(([on, left], i) => {
+			const f = on + (wide ? wide[i]![0] : 0);
+			const l = left + (wide ? wide[i]![1] : 0);
+			// (Both at once, no further out than a man gets a foot to come down on.)
+			const k = wide ? Math.min(1, LANDS_OUT / (Math.hypot(f, l) || 1)) : 1;
+			return { x: (f * c + l * s) * k, y: (f * s - l * c) * k };
+		}) as [Pt, Pt];
 	}
 	return undefined;
 };
@@ -13202,6 +13211,179 @@ const drifting = (
 	on.carried = (q.carried ?? 0) + hipsRest(q, st.ride) - hipsRest(on, st.ride);
 	return on;
 };
+// HIT AS HE SHOOTS (see moves/bumped.ts, what a man learned to do): by whoever of
+// theirs comes together with him that hard on his way up or as he hangs there (see
+// joltsIn), a foul or not, whichever way he shoots it - and with a hand right up at him,
+// away from it. What it leaves him with, his way over the floor, is the play's.
+const shootsIt = (a: Act): boolean =>
+	isJumpShot(a) ||
+	(!!(a.jump ?? a.zKeys) &&
+		!a.rim &&
+		!a.flash &&
+		!a.quiet &&
+		(LAYUPS.has(a.anim) || TOUCH_SHOTS.has(a.anim)));
+type ShotHit = {
+	t: number;
+	going: Drift;
+	// (Gone from his hand; the arm that comes off it his right.)
+	gone: number;
+	right: boolean;
+	// (His chest is over already, as he shoots it: see poses.ts leaning.)
+	over: boolean;
+};
+// Hit no sooner than this before he is off the floor, nor later than this before he is
+// down on it (ms).
+const HIT_FROM = 260;
+const HIT_TILL = 70;
+// How much of what they come together at goes through him, the two as heavy as each
+// other; and no harder than the man who learned it was (feet a second).
+const HIT_SENDS = 0.4;
+const HIT_MOST = 3.6;
+// (Away from a hand up at him, as if he was sent at this; from so far into his shot.)
+const LEANS_AT = 2.4;
+const LEANS_FROM = 0.24;
+const hitsOn = new WeakMap<Act, ShotHit | null>();
+const hitAs = (tl: CourtTimeline, tr: Track, a: Act): ShotHit | undefined => {
+	let hit = hitsOn.get(a);
+	if (hit === undefined) {
+		hit = hitIn(tl, tr, a) ?? null;
+		hitsOn.set(a, hit);
+	}
+	return hit ?? undefined;
+};
+const hitIn = (tl: CourtTimeline, tr: Track, a: Act): ShotHit | undefined => {
+	const up = shootsIt(a) ? airOf(a) : undefined;
+	if (!up) {
+		return undefined;
+	}
+	const from = up[0] - HIT_FROM;
+	const till = up[1] - HIT_TILL;
+	let best: Jolt | undefined;
+	for (
+		let c = Math.floor(from / JOLT_CHUNK);
+		c <= Math.floor(till / JOLT_CHUNK);
+		c++
+	) {
+		for (const j of joltsIn(tl, c)) {
+			if (
+				(j.a === tr.pid || j.b === tr.pid) &&
+				j.t >= from &&
+				j.t <= till &&
+				j.close > (best?.close ?? 0)
+			) {
+				best = j;
+			}
+		}
+	}
+	const right = a.mirror === true || a.oneHand === "L";
+	const shot = tl.ball.find(
+		(s) =>
+			s.kind === "fly" &&
+			"pid" in s.from &&
+			s.from.pid === tr.pid &&
+			s.t0 > a.t0 &&
+			s.t0 < a.t1,
+	);
+	const rest = { gone: shot?.t0 ?? (up[0] + up[1]) / 2, right };
+	if (best) {
+		const v =
+			Math.min(HIT_MOST, best.close * HIT_SENDS) * (best.a === tr.pid ? 1 : -1);
+		const yaw = yawAt(tl, tr, best.t);
+		const c = Math.cos(yaw);
+		const s = Math.sin(yaw);
+		return {
+			t: best.t,
+			going: [(best.ux * c + best.uy * s) * v, (best.ux * s - best.uy * c) * v],
+			...rest,
+			over: false,
+		};
+	}
+	return a.lean
+		? {
+				t: a.t0 + LEANS_FROM * (a.t1 - a.t0),
+				going: [0, a.lean === "L" ? LEANS_AT : -LEANS_AT],
+				...rest,
+				over: true,
+			}
+		: undefined;
+};
+const ARM_FREE_IN = 120;
+const bumpsHim = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): PlayerState["bumped"] => {
+	const ai = lastT0(tr.acts, t);
+	for (let k = ai; k >= Math.max(0, ai - 3); k--) {
+		const a = tr.acts[k]!;
+		const hit = hitAs(tl, tr, a);
+		if (!hit || t <= hit.t) {
+			continue;
+		}
+		const up = airOf(a)!;
+		const b = bumpedAt(hit.going, t - hit.t, t - up[0], up[1] - up[0]);
+		return (
+			b && [
+				hit.over ? { ...b, lean: 0, tilt: 0 } : b,
+				hit.over ? 0 : smooth01((t - hit.gone) / ARM_FREE_IN),
+				hit.right,
+			]
+		);
+	}
+	return undefined;
+};
+// (The man who learned it had his legs under him as he was hit. Up off one foot, a
+// knee already up or a leg out behind, there is only so much further for each to go:
+// degrees, feet.)
+const furtherBy = (
+	own: number,
+	by: number,
+	least: number,
+	most: number,
+): number =>
+	own +
+	by *
+		clamp01(by > 0 ? (most - own) / most : (own - least) / Math.max(1, -least));
+const THIGH_GOES = [-55, 100] as const;
+const KNEE_GOES = [0, 125] as const;
+const OUT_GOES = [-0.8, 1.7] as const;
+// (As his arm is up: from so far, over so many degrees more.)
+const AIM_FROM = 50;
+const AIM_IN = 50;
+const givesToHit = (
+	q: Posed,
+	st: PlayerState,
+	[{ lean, tilt, legs, arm }, free, right]: NonNullable<PlayerState["bumped"]>,
+): Posed => {
+	// (The arm he shoots with, up, stays pointed as it was, not over with his chest.)
+	const aims = smooth01(((right ? q.shF : q.shN) - AIM_FROM) / AIM_IN);
+	const over: Posed = { ...q, lean: q.lean + lean, tilt: q.tilt + tilt };
+	const on = aims > 0 ? armHeld(q, over, right ? 1 : -1, aims) : over;
+	if (free > 0) {
+		const [sh, ab, el] = arm;
+		if (right) {
+			on.shN += sh * free;
+			on.abN += ab * free;
+			on.elN = Math.max(0, on.elN + el * free);
+		} else {
+			on.shF += sh * free;
+			on.abF += ab * free;
+			on.elF = Math.max(0, on.elF + el * free);
+		}
+	}
+	const [r, l] = legs;
+	if (st.z <= 0) {
+		return on;
+	}
+	on.hipN = furtherBy(q.hipN, r[0], ...THIGH_GOES);
+	on.kneeN = Math.max(0, furtherBy(q.kneeN, r[1], ...KNEE_GOES));
+	on.wideN = furtherBy(q.wideN, r[2], ...OUT_GOES);
+	on.hipF = furtherBy(q.hipF, l[0], ...THIGH_GOES);
+	on.kneeF = Math.max(0, furtherBy(q.kneeF, l[1], ...KNEE_GOES));
+	on.wideF = furtherBy(q.wideF, l[2], ...OUT_GOES);
+	on.carried = (q.carried ?? 0) + hipsRest(q, st.ride) - hipsRest(on, st.ride);
+	return on;
+};
 const pushOn = new WeakMap<PlayerState, PlayerState>();
 const pushing = (
 	tl: CourtTimeline,
@@ -13222,7 +13404,11 @@ const pushing = (
 				: undefined;
 		// (Coming down into moving by himself, still: out of it only as he is into that.)
 		const drifts = driftsAt(tl, tr, t);
-		on = springs || leap || drifts ? { ...st, springs, leap, drifts } : st;
+		const bumped = bumpsHim(tl, tr, t);
+		on =
+			springs || leap || drifts || bumped
+				? { ...st, springs, leap, drifts, bumped }
+				: st;
 		if (leap && st.feet && (leap[0][3] < 1 || leap[1][3] < 1)) {
 			on.feet = st.feet.map((f, i) =>
 				leap[i]![3] < 1
@@ -22628,21 +22814,6 @@ const playerAt = (
 			out.x -= (out.x > COURT_W / 2 ? 1 : -1) * backOut(tl, tr, leap, t);
 		}
 	}
-	if (
-		shown &&
-		!plain &&
-		leap?.jump &&
-		now.z > 0 &&
-		(LAYUPS.has(leap.anim) ||
-			leap.anim === "floater" ||
-			leap.anim === "floaterKick") &&
-		!stoppageAt(tl, t)
-	) {
-		const hit = finishImpactAt(tl, tr, t, yaw, leap.t0);
-		if (hit) {
-			out.finishHit = hit;
-		}
-	}
 	let lessUp: Blend | undefined;
 	if (shown && !plain && touchesIt(tl, pid, t)) {
 		const took = takingAt(tl, tr, t);
@@ -26275,6 +26446,7 @@ type Jolt = {
 	ux: number;
 	uy: number;
 	k: number;
+	close: number;
 };
 const contacts = new WeakMap<CourtTimeline, Map<number, Jolt[]>>();
 const joltsIn = (tl: CourtTimeline, c: number): Jolt[] => {
@@ -26344,6 +26516,7 @@ const joltsIn = (tl: CourtTimeline, c: number): Jolt[] => {
 					ux: (p.x - r.x) / (d || 1),
 					uy: (p.y - r.y) / (d || 1),
 					k: Math.min(close, JOLT_FULL) / JOLT_FULL,
+					close,
 				});
 			}
 		}
@@ -26351,30 +26524,11 @@ const joltsIn = (tl: CourtTimeline, c: number): Jolt[] => {
 	keepIn(byC, c, jolts, JOLT_KEEP);
 	return jolts;
 };
-// Normalized collision impulse only. A slow post lean or an earlier
-// possession must not register as a hit while the shooter is in the air.
-export const finishImpactAt = (
-	tl: CourtTimeline,
-	tr: Track,
-	t: number,
-	yaw: number,
-	gather: number,
-): [number, number] | undefined => {
-	const [x, y] = impactVector(tl, tr, t, gather);
-	if (x === 0 && y === 0) {
-		return undefined;
-	}
-	const c = Math.cos(yaw);
-	const s = Math.sin(yaw);
-	return [x * c + y * s, x * s - y * c];
-};
-
 const NO_IMPACT = [0, 0] as const;
 const impactVector = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
-	impactSince = -Infinity,
 ): readonly [number, number] => {
 	let jx = 0;
 	let jy = 0;
@@ -26385,7 +26539,6 @@ const impactVector = (
 			const since = t - j.t;
 			if (
 				(j.a !== tr.pid && j.b !== tr.pid) ||
-				j.t < impactSince ||
 				since < 0 ||
 				since >= JOLT_IN + JOLT_OUT
 			) {
@@ -27513,7 +27666,7 @@ const heavyAt = (tr: Track, t: number): number => {
 	return w;
 };
 // Knocked over backwards by a man coming through him in the air (see
-// Act.knock): further over the longer he is up, and back over his feet once
+// Act.knock - not a shooter, who has his own way of it: see bumpsHim): further over the longer he is up, and back over his feet once
 // they are down - or on down to the floor, what he does then.
 const knockedAt = (
 	tr: Track,
@@ -27523,7 +27676,7 @@ const knockedAt = (
 	const ai = lastT0(tr.acts, t);
 	for (let k = ai; k >= 0 && k >= ai - 2; k--) {
 		const a = tr.acts[k]!;
-		if (!a.knock || a.flash || t >= a.t1 + a.knock.ms) {
+		if (!a.knock || a.flash || t >= a.t1 + a.knock.ms || shootsIt(a)) {
 			continue;
 		}
 		const { x, y, w } = a.knock;
@@ -27890,40 +28043,6 @@ export const movedOnto = (
 		},
 	};
 };
-// Brace with the free arm once the guide hand has separated. Let the
-// torso yield only after the ball leaves, then recover before landing.
-// Filmed gathers have their own guide-hand timing, so leave them intact.
-const absorbFinish = (p: Pose, st: PlayerState): Pose => {
-	const hit = st.finishHit;
-	if (!hit || plain || st.z <= 0) {
-		return p;
-	}
-	const release =
-		st.anim === "floater" || st.anim === "floaterKick" ? 0.5 : 0.6;
-	const after = st.phase - release;
-	const air = smooth01(st.z / 0.5) * smooth01((0.93 - st.phase) / 0.15);
-	const yieldToHit =
-		st.holding || st.grip !== undefined ? 0 : air * smooth01(after / 0.12);
-	const brace = st.keys ? yieldToHit : air * smooth01((after + 0.12) / 0.12);
-	if (brace <= 0) {
-		return p;
-	}
-	const [forward, left] = hit;
-	const strength = Math.hypot(forward, left);
-	// A defender on the free-arm side folds that elbow toward the
-	// ribs. Contact on the shooting side opens the other arm for balance.
-	const across = st.mirror ? -left : left;
-	const fold = brace * (14 * strength - 8 * across);
-	const spread = brace * (6 * strength + 14 * across);
-	return {
-		...p,
-		lean: p.lean + 9 * forward * yieldToHit,
-		tilt: p.tilt + 11 * left * yieldToHit,
-		...(st.mirror
-			? { elN: p.elN + fold, abN: p.abN + spread }
-			: { elF: p.elF + fold, abF: p.abF + spread }),
-	};
-};
 // How far his chest comes up and back with a breath in (degrees).
 const BREATH_LEAN = 0.6;
 // (Bent to the man he has hold of: see embrace.ts.)
@@ -27953,10 +28072,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const gone = st.carry ? { by: 0 } : undefined;
 	let own = gone || plain ? undefined : movePoses.get(st);
 	if (!own) {
-		own = absorbFinish(
-			reachesUp(hanging(poseFor(st, gone), st.aloft ?? aloftAt(st.z)), st),
-			st,
-		);
+		own = reachesUp(hanging(poseFor(st, gone), st.aloft ?? aloftAt(st.z)), st);
 		if (st.comesDown) {
 			own = downInto(own, st.comesDown.q, st.comesDown.w);
 		}
@@ -27973,7 +28089,8 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const q3 = gone ? { ...q2, carried: carriedBy(q2, st, gone.by) } : q2;
 	const q5 = st.gives ? { ...q3, carried: givenDown(q3, st, st.gives) } : q3;
 	const q6 = st.drifts ? drifting(q5, st, st.drifts) : q5;
-	const q4 = st.leap ? leaping(q6, st.leap) : q6;
+	const q7 = st.bumped ? givesToHit(q6, st, st.bumped) : q6;
+	const q4 = st.leap ? leaping(q7, st.leap) : q7;
 	const q = st.springs ? { ...q4, carried: pushedTo(q4, st, st.springs) } : q4;
 	if (!st.feet) {
 		return headKept(
