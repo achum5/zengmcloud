@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2477,
+		date: "2026-12-30",
+		text: "In 3D, players learned layups, floaters and dunks from real ones. On the move they go up off one foot with the other knee up, the ball in the hand that finishes, and their feet no longer slide under them.",
+	},
+	{
 		n: 2476,
 		date: "2026-12-29",
 		text: "Draft pick notifications show a player's ratings as of the draft again. For anyone who spent more than a year in college they gave his first college season's. Draft History's At Draft column had the same mistake, and players already drafted are corrected too.",

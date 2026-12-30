@@ -572,6 +572,50 @@ describe("a man moving by himself", () => {
 		assert.isAbove(went, 0.9);
 	});
 
+	test("taught to go to the rim, he lays it in and throws it down himself, the ball in his hands till it goes", () => {
+		const { tl } = compile("rim", 24);
+		const body = bodyOf(78);
+		let all = 0;
+		let his = 0;
+		setNet(stood({ handles: true, passes: true, leaps: true, finishes: true }));
+		try {
+			assert(
+				![...playsOf(tl).values()].flat().some((p) => p.kind === "finish"),
+				"his, and he was never taught it",
+			);
+			for (const [pid, plays] of playsOf(tl, true)) {
+				for (const { kind, t, act } of plays) {
+					if (kind !== "finish") {
+						continue;
+					}
+					for (let q = t - 2500; q <= t; q += 50) {
+						for (const bit of selvesAhead(tl, [pid], q, false)) {
+							bit();
+						}
+					}
+					all += 1;
+					inOnePicture(() => {
+						const st = evalPlayer(tl, pid, t - 1);
+						assert(act && act.t0 < t && act.t1 > t);
+						if ((st.moved?.w ?? 0) < 0.99) {
+							return;
+						}
+						his += 1;
+						const { sk, ball } = holdOf(st, body, poseOf(st));
+						const off = [sk.armR.end, sk.armL.end].map((h) =>
+							Math.hypot(h.f - ball.f, h.s - ball.s, h.u - ball.u),
+						);
+						assert.isBelow(Math.min(...off), 0.75);
+					});
+				}
+			}
+		} finally {
+			setNet(undefined);
+		}
+		assert.isAbove(all, 4);
+		assert.isAbove(his / all, 0.6);
+	});
+
 	test("the game's men without the ball, and only they; none once it is let go of", () => {
 		const { tl } = compile("mover", 24);
 		const pids = [...tl.tracks.keys()];
