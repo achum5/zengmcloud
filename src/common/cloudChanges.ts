@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2484,
+		date: "2026-12-30",
+		text: "The Players traded away popup on the trade screens has a season dropdown. Pick next season or the one after to see how many points, and how much of a mood penalty, your team will still have then, with the trade you're working on counted in.",
+	},
+	{
 		n: 2483,
 		date: "2026-12-30",
 		text: "In 3D, players learned the behind-the-back dribble from real ones. The hand takes the ball back past the hip and sweeps it around with a wide base, and the other hand is there to meet it, where the arm used to whip around quickly on its own. Only how it looks changed, not results.",

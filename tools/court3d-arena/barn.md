@@ -910,3 +910,21 @@ establish game-night ads or exact lettering. Conference and sponsor
 art remain unresolved. Reuse existing baked geometry. The Minnesota
 versus Iowa renderer fixture passed 11 WebGL draws at 1280 by 720
 with simulated rosters and the three camera captures. 56 focused tests passed.
+
+## Correction to 2025–26 floor check
+
+The [school's March 13, 2026 image](https://images.sidearmdev.com/crop?height=579&type=webp&url=https%3A%2F%2Fdlyv80df02r89.cloudfront.net%2Fimages%2F2026%2F3%2F13%2Foverall_048_UIner.jpg&width=386)
+supersedes the sales diagram for painted details. In the 386 by 579
+baseline view the benches are on the right. Cambria panels center near
+(234,264) and (86,310). The Barn and Williams Arena run along the
+opposite apron. The near lane reads from right to left in the image,
+with an outlined B. The [older Iowa sideline view](https://www.mprnews.org/story/2025/04/03/university-minnesota-naming-rights-williams-arena)
+clarifies the lettering and confirms orientation. With the near lane
+about 80 pixels across at the logo, the roughly 62 pixel mark spans
+about 9–10 ft. Panel sizes and offsets are perspective estimates.
+
+The same-season image is women's basketball. Applying this shared
+floor to men is an assumption pending accessible men's video.
+Use simplified type without the sponsor crest. No changes to 2027,
+the fictional team, custom courts or the Blender exports. No measured
+seat inventory was available to resolve the capacity discrepancy.

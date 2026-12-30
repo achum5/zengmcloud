@@ -133,6 +133,31 @@ describe("trade mood", () => {
 		assert.strictEqual(lastSeason!.earlierValue, 12);
 	});
 
+	test("a later season's numbers are what the mood says once it is here", async () => {
+		const last = await seasonRow(0, season() - 1);
+		last.numPlayersTradedAway = 24;
+		await idb.cache.teamSeasons.put(last);
+
+		const players = await idb.cache.players.indexGetAll("playersByTid", 0);
+		const pids = players.map((p) => p.pid);
+		const { years } = await getTradeMood({ pidsAway: pids, tid: 0 });
+		assert.deepEqual(
+			years.map((year) => year.season),
+			[season(), season() + 1, season() + 2],
+		);
+		assert.strictEqual(years[1]!.before, 24 * 0.25);
+		assert.strictEqual(years[2]!.before, 0);
+
+		const other = (await idb.cache.players.indexGetAll("playersByTid", 1))[0]!;
+		await trade(pids, [other.pid]);
+		for (const year of years) {
+			g.setWithoutSavingToDB("season", year.season);
+			const then = await getTradeMood({ pidsAway: [], tid: 0 });
+			assert.closeTo(then.before, year.after, 1e-12);
+			assert.closeTo(then.hitBefore, year.hitAfter, 1e-12);
+		}
+	});
+
 	test("undo and God Mode revert take each player's own amount back", async () => {
 		const players = await idb.cache.players.indexGetAll("playersByTid", 0);
 		const other = (await idb.cache.players.indexGetAll("playersByTid", 1))[0]!;

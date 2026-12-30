@@ -162,8 +162,14 @@ const SeasonRows = ({
 
 // How full the total is, up to where the penalty starts: what is there now,
 // what the trade on screen adds, and in red whatever is over.
-const PointsBar = ({ info }: { info: TradeMoodInfo }) => {
-	const { after, before, threshold } = info;
+const PointsBar = ({
+	mood,
+	threshold,
+}: {
+	mood: TradeMoodNumbers;
+	threshold: number;
+}) => {
+	const { after, before } = mood;
 	const scale = Math.max(threshold, after);
 	const now = Math.min(before, threshold);
 	const added = Math.min(after, threshold) - now;
@@ -188,31 +194,53 @@ const PointsBar = ({ info }: { info: TradeMoodInfo }) => {
 };
 
 const Breakdown = ({ info }: { info: TradeMoodInfo }) => {
-	const weightNow = info.charged ? TRADE_MOOD_WEIGHTS[0] : 0;
-	const penalty = info.hitBefore < 0 || info.hitAfter < 0;
+	// How many seasons from now to look at
+	const [ahead, setAhead] = useState(0);
+	const mood = info.years[ahead]!;
+	const weightNow = info.charged ? TRADE_MOOD_WEIGHTS[ahead]! : 0;
+	const penalty = mood.hitBefore < 0 || mood.hitAfter < 0;
 
 	return (
 		<>
-			<div className="fs-5">
-				{penalty ? (
-					<>
-						Mood penalty:{" "}
-						{info.hitAfter !== info.hitBefore ? (
-							<>
-								{fmtHit(info.hitBefore)} <Arrow />{" "}
-							</>
-						) : null}
-						<b className="text-danger">{fmtHit(info.hitAfter)}</b>
-					</>
-				) : (
-					<b className="text-success">No mood penalty</b>
-				)}
+			<div className="d-flex align-items-center justify-content-between gap-2">
+				<div className="fs-5">
+					{penalty ? (
+						<>
+							Mood penalty:{" "}
+							{mood.hitAfter !== mood.hitBefore ? (
+								<>
+									{fmtHit(mood.hitBefore)} <Arrow />{" "}
+								</>
+							) : null}
+							<b className={mood.hitAfter < 0 ? "text-danger" : undefined}>
+								{fmtHit(mood.hitAfter)}
+							</b>
+						</>
+					) : (
+						<b className="text-success">No mood penalty</b>
+					)}
+				</div>
+				<select
+					className="form-select form-select-sm w-auto flex-shrink-0"
+					aria-label="Season"
+					title="Later seasons are if no other players are traded away"
+					value={ahead}
+					onChange={(event) => {
+						setAhead(Number(event.target.value));
+					}}
+				>
+					{info.years.map((year, i) => (
+						<option key={year.season} value={i}>
+							{year.season}
+						</option>
+					))}
+				</select>
 			</div>
-			<PointsBar info={info} />
+			<PointsBar mood={mood} threshold={info.threshold} />
 			<div className="d-flex justify-content-between mb-3">
 				<div>
 					<b>
-						<TradeMoodValue mood={info} />
+						<TradeMoodValue mood={mood} />
 					</b>{" "}
 					points
 				</div>
@@ -239,15 +267,26 @@ const Breakdown = ({ info }: { info: TradeMoodInfo }) => {
 							weight={weightNow}
 						/>
 					) : null}
-					{info.seasons?.map((row, i) => (
-						<SeasonRows
-							key={row.season}
-							label={SEASON_LABELS[i] ?? String(row.season)}
-							players={row.players}
-							points={row.total * row.weight}
-							weight={row.weight}
-						/>
-					))}
+					{info.seasons?.map((row, i) => {
+						const weight = TRADE_MOOD_WEIGHTS[mood.season - row.season];
+						if (weight === undefined) {
+							// Forgotten by then
+							return null;
+						}
+						return (
+							<SeasonRows
+								key={row.season}
+								label={
+									ahead === 0 && SEASON_LABELS[i]
+										? SEASON_LABELS[i]
+										: `${row.season} season`
+								}
+								players={row.players}
+								points={row.total * weight}
+								weight={weight}
+							/>
+						);
+					})}
 				</tbody>
 			</table>
 		</>

@@ -1,3 +1,4 @@
+import { BarnFloor } from "./court3d/BarnFloor.tsx";
 import { barnCourt, barnMark } from "./court3d/barnCourt.ts";
 import {
 	useEffect,
@@ -2621,23 +2622,10 @@ const LiveCourt = ({
 						))
 					: null}
 
-				{/* Diagonal venue marks on the pre-renaming ticket plan. */}
-				{barnLettering && season === 2026
-					? [[30, 7.5], [66, 43]].map(([x, y]) => (
-							<g key={x} transform={`translate(${x} ${y})`} fill="#7a0019" textAnchor="middle">
-								<text y={0.7} fontFamily="Georgia, serif" fontStyle="italic" fontWeight="bold" fontSize={5} textLength={11} lengthAdjust="spacingAndGlyphs">
-									The Barn
-								</text>
-								<text y={3.1} fontFamily="sans-serif" fontWeight="bold" fontSize={1.8} textLength={11} lengthAdjust="spacingAndGlyphs">
-									WILLIAMS ARENA
-								</text>
-							</g>
-						))
-					: null}
-
 				{/* Painted key (drawn under the lines) */}
 				{paintFor(false, "fill")}
 				{paintFor(true, "fill")}
+				{barnLettering && season === 2026 ? <BarnFloor apron={APRON} /> : null}
 				{centerCircle ? (
 					<circle cx={COURT_W / 2} cy={25} r={6} fill={centerCircle} />
 				) : null}
