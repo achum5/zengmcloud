@@ -40,6 +40,10 @@ export type TradeMoodNumbers = {
 	hitAfter: number;
 };
 
+// The same numbers as one season's players will feel them, if nobody else is
+// traded away until then.
+export type TradeMoodYear = TradeMoodNumbers & { season: number };
+
 // A player traded away, as the breakdown shows him: his position and ovr
 // when he was traded (now, for the trade on screen), where he went, and what
 // he added - undefined for trades from before players were itemized.
@@ -57,7 +61,6 @@ export type TradeMoodPlayer = {
 
 export type TradeMoodSeason = {
 	season: number;
-	weight: number;
 	total: number;
 	players: TradeMoodPlayer[];
 	// What the players without a value of their own added, all together.
@@ -79,6 +82,8 @@ export type TradeMoodInfo = TradeMoodNumbers & {
 	// False when the team has no row for this season yet, so a trade adds
 	// nothing (processTrade charges only an existing row).
 	charged: boolean;
+	// This season and every later one that still remembers a trade made now.
+	years: TradeMoodYear[];
 	// With breakdown: the trade on screen's players, and each season's.
 	addingPlayers?: TradeMoodPlayer[];
 	seasons?: TradeMoodSeason[];

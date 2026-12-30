@@ -135,40 +135,47 @@ export const getTradeMood = async ({
 		}
 	}
 
-	const before = getNumPlayersTradedAwayNormalized(teamSeasons, season);
-	let after = before;
-	if (current) {
-		const added = adding.reduce((sum, entry) => sum + entry.value, 0);
-		after = getNumPlayersTradedAwayNormalized(
-			teamSeasons.map((ts) =>
-				ts === current
-					? {
-							...ts,
-							numPlayersTradedAway: ts.numPlayersTradedAway + added,
-						}
-					: ts,
-			),
-			season,
-		);
-	}
+	const added = adding.reduce((sum, entry) => sum + entry.value, 0);
+	const teamSeasonsAfter = teamSeasons.map((ts) =>
+		ts === current
+			? {
+					...ts,
+					numPlayersTradedAway: ts.numPlayersTradedAway + added,
+				}
+			: ts,
+	);
 
 	const factor = moodFactor(tid, []);
 	const factorLoyal = g.get("playerMoodTraits")
 		? moodFactor(tid, ["L"])
 		: undefined;
 
+	// Trades count less each season, so what is there now is already enough to
+	// know what the coming seasons' players will feel.
+	const numbersIn = (inSeason: number) => {
+		const before = getNumPlayersTradedAwayNormalized(teamSeasons, inSeason);
+		const after = getNumPlayersTradedAwayNormalized(teamSeasonsAfter, inSeason);
+		return {
+			before,
+			after,
+			hitBefore: factor * tradeMoodRaw(before),
+			hitAfter: factor * tradeMoodRaw(after),
+		};
+	};
+
 	const info: TradeMoodInfo = {
 		tid,
-		before,
-		after,
-		hitBefore: factor * tradeMoodRaw(before),
-		hitAfter: factor * tradeMoodRaw(after),
+		...numbersIn(season),
 		factor,
 		factorLoyal,
 		canRefuse: g.get("playersRefuseToNegotiate"),
 		threshold: TRADE_MOOD_THRESHOLD,
 		adding,
 		charged: current !== undefined,
+		years: TRADE_MOOD_WEIGHTS.map((_, ahead) => ({
+			season: season + ahead,
+			...numbersIn(season + ahead),
+		})),
 	};
 
 	if (breakdown) {
@@ -188,7 +195,7 @@ export const getTradeMood = async ({
 		}
 
 		info.seasons = [];
-		for (const [i, weight] of TRADE_MOOD_WEIGHTS.entries()) {
+		for (const i of TRADE_MOOD_WEIGHTS.keys()) {
 			const s = season - i;
 			const ts = teamSeasons.find((row) => row.season === s);
 			const entries = ts?.tradedAway ?? [];
@@ -281,7 +288,6 @@ export const getTradeMood = async ({
 
 			info.seasons.push({
 				season: s,
-				weight,
 				total,
 				players,
 				earlierValue: Math.max(0, earlierValue),
