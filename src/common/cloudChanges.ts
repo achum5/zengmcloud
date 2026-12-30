@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2480,
+		date: "2026-12-30",
+		text: "In 3D, players learned lobs and tip-ins from real ones. Going up for a lob, a player gets low, jumps with both arms up, catches it on the way and finishes, and a missed shot is tipped back in with one hand. The shooting arm is also straighter as a layup goes up, and players jump only as high as the ball needs. Only how it looks changed, not results.",
+	},
+	{
 		n: 2479,
 		date: "2026-12-30",
 		text: "In 3D, players learned contact away from the ball from real ones: setting a screen, getting past one, boxing out and being boxed out. Each does it like one real player who fits that moment, low and leaning into it, instead of throwing his arms up. Only how it looks changed, not results.",
