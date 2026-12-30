@@ -134,6 +134,32 @@ describe("The Barn", () => {
 		assert.equal(press, 115);
 	});
 
+	test("both Barn lofts have low guards and stepped seating above the gallery", async () => {
+		for (const file of ["bowl-barn.bin", "bowl-barn-deck.bin"]) {
+			const bowl = await load(file);
+			for (const side of [-1, 1]) {
+				const backs = new Set<number>();
+				let guard = false;
+				for (let i = 0; i < bowl.points; i++) {
+					const depth = side * (bowl.pos[3 * i + 1]! * bowl.unit - 25);
+					const z = bowl.pos[3 * i + 2]! * bowl.unit;
+					if (depth < 99.9 || z < 50) continue;
+					const mat = BOWL_MATERIALS[bowl.lightMat[4 * i + 3]!];
+					if (mat === "rail" && Math.abs(depth - 100) < 0.1) {
+						assert.isAtMost(z, 54 + bowl.unit);
+						guard = true;
+					}
+					if (mat === "trim" && depth > 102 && depth < 104.9) {
+						backs.add(Math.round(2 * z) / 2);
+					}
+					assert.notEqual(mat, "glass");
+				}
+				assert.isTrue(guard);
+				assert.isTrue(backs.has(54) && backs.has(55.5));
+			}
+		}
+	});
+
 	test("the raised floor retains the flat bowl's seat locations, headings and tiers", async () => {
 		const flat = await load("bowl-barn.bin");
 		const raised = await load("bowl-barn-deck.bin");
@@ -208,11 +234,11 @@ describe("The Barn", () => {
 		try {
 			const picker = await loadBowlSeats(key);
 			const game = await loadBowl(key);
-			const bin = "/img/arena/bowl-barn-deck.bin?v=1";
+			const bin = "/img/arena/bowl-barn-deck.bin?v=2";
 			assert.deepEqual(asked, [bin, bin]);
 			assert.strictEqual(
 				game?.light,
-				"/img/arena/bowl-barn-deck-light.webp?v=1",
+				"/img/arena/bowl-barn-deck-light.webp?v=2",
 			);
 			assert.strictEqual(game?.seats, picker.seats);
 			// The game groups seats into draw chunks. Compare locations

@@ -10,6 +10,7 @@ describe("arenaSpecFor", () => {
 		const key = arenaBowlKey(home, 2026, { sid: home.sid, seats: 14625 });
 		const { stands } = arenaSpecFor(home, key);
 		assert.strictEqual(stands.seat, "#7a0019");
+		assert.strictEqual(stands.trim, "#7a0019");
 		assert.strictEqual(stands.seatDark, "#ffcc33");
 		for (const other of [
 			arenaSpecFor({ ...home, neutral: true }, key),

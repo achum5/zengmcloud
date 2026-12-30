@@ -3234,7 +3234,7 @@ export const COLLEGE_BOWLS: Record<
 	// Minnesota, The Barn. Keep the raised-floor building out of the
 	// rotating pool so existing schools keep their assigned venues.
 	barn: {
-		v: 5,
+		v: 6,
 		tier: 3,
 		homeBench: "left",
 		board: "barn",
@@ -3404,8 +3404,8 @@ const urlsOf = (asked: string | undefined) => {
 	}
 	if (barnDeckFor(asked)) {
 		return {
-			bin: "/img/arena/bowl-barn-deck.bin?v=1",
-			light: "/img/arena/bowl-barn-deck-light.webp?v=1",
+			bin: "/img/arena/bowl-barn-deck.bin?v=2",
+			light: "/img/arena/bowl-barn-deck-light.webp?v=2",
 		};
 	}
 	const key = asked && builtAs(asked);

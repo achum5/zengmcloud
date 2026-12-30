@@ -257,15 +257,39 @@ def building(*, raised=None):
         for a in range(-135, 135, 15):
             face("cream", [(47+a, y, 0), (62+a, y, 0),
                            (62+a, y, 62), (47+a, y, 62)], (0, -s, 0))
-        # Suite glazing and the solid fascia above the sideline gallery.
-        for j in range(-5, 5):
-            x = 47+17*j
-            for mat, z0, z1 in (("boxFront", 48, 52), ("glass", 52, 59),
-                                ("trim", 59, 60)):
-                y = 25+s*100
-                face(mat, [(x, y, z0), (x+17, y, z0), (x+17, y, z1),
-                           (x, y, z1)], (0, -s, 0))
-            pipe([(x, y, 52), (x, y, 59)], .13)
+        # Open Barn Lofts. These modules describe the framing, not leases.
+        def loft(u, depth, height):
+            return (47+u, 25+s*depth, height)
+
+        def front(mat, a, b, d, bottom, top):
+            face(mat, [loft(a, d, bottom), loft(b, d, bottom),
+                       loft(b, d, top), loft(a, d, top)], (0, -s, 0))
+
+        for a in range(-85, 85, 17):
+            b = a+17
+            front("cream", a, b, 100, 48, 51)
+            front("rail", a, b, 100, 51, 54)
+            for z in (51, 54):
+                pipe([loft(a, 100, z), loft(b, 100, z)], .09, "trim")
+            for u in (a, a+8.5, b):
+                if u != b or b == 85:
+                    pipe([loft(u, 100, 51), loft(u, 100, 54)], .08, "trim")
+            front("riser", a, b, 102.5, 51, 52.5)
+            for d, z in ((100, 51), (102.5, 52.5)):
+                face("tread", [loft(a, d, z), loft(b, d, z),
+                               loft(b, d+2.5, z), loft(a, d+2.5, z)], (0, 0, 1))
+                # Static upholstery only. Keep unverified suite inventory
+                # out of ticketed crowd placement and row numbering.
+                for j in range(7):
+                    u = a+1+j*2
+                    front("black", u, u+1.9, d+1, z, z+1.4)
+                    front("trim", u, u+1.9, d+2.2, z+1.4, z+3)
+                    face("trim", [loft(u, d+1, z+1.4), loft(u+1.9, d+1, z+1.4),
+                                  loft(u+1.9, d+2.2, z+1.4), loft(u, d+2.2, z+1.4)],
+                         (0, 0, 1))
+            for u in (a+15, b):
+                pipe([loft(u, 100, 54), loft(u, 102.5, 55.5),
+                      loft(u, 105, 55.5), loft(u, 105, 52.5)], .08, "trim")
     for x, y in posts:
         pipe([(x, y, 27), (x, y, roof(67)-2)], radius, "steel")
 
@@ -275,7 +299,7 @@ def building(*, raised=None):
         "WALL": "plain", "ROOF": "closed", "ROOF_Z": 94,
         "CATWALK_Z": 60, "BANNERS_BACK": 30, "BANNERS_NEAR": True,
         "BANNERS_FAR": 148, "STEEL": "#646c77", "CEIL": "#515862",
-        "TREAD": "#84817d", "CREAM": "#b9aa97",
+        "TRIM": "#7a0019", "TREAD": "#84817d", "CREAM": "#b9aa97",
         "FLOOR_RING": None if raised else {"mat": "tunnelFloor", "r": 105, "under": 6,
                        "steps": (0, .12, .3, .6, 1)},
         "CLOSED": {"across": [(y, roof(y)) for y in ys if y >= 0],

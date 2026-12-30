@@ -1019,7 +1019,7 @@ export const arenaSpecFor = (
 			...(own?.seatThird ? { seatThird: own.seatThird } : {}),
 			...(own?.bench ? { bench: own.bench } : {}),
 			// (Its own building's: the file's, or the school's color.)
-			trim: own ? own.trim : SCHOOL_NEUTRAL.trim,
+			trim: own ? own.trim : barn ? "#7a0019" : SCHOOL_NEUTRAL.trim,
 			...shell,
 		};
 	}

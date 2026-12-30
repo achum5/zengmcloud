@@ -708,3 +708,34 @@ rafters in wide. Ten frames returned true without WebGL errors.
 The [school facility page](https://gophersports.com/sports/2026/6/12/facilities-the-barn-blue-cross-blue-shield)
 and 2026–27 chart above remain the venue references. Neither December
 video supplied frames. No new physical dimensions or Blender changes.
+
+## Open Barn Lofts above the second deck
+
+The [Golden Gopher Fund](https://www.goldengopherfund.com/tickets-and-parking/premium-seating/williams-arena/)
+lists **19** spaces with 14, 18 and 24 person options under the new venue
+name. The photos are undated and show older branding. Use them for the
+structure only. [End view](https://www.goldengopherfund.com/assets/media/pages/tickets-and-parking/premium-seating/williams-arena/barn-lofts/barn-lofts-1.webp),
+[along the bank](https://www.goldengopherfund.com/assets/media/pages/tickets-and-parking/premium-seating/williams-arena/barn-lofts/barn-lofts-2.webp)
+and [from behind the seats](https://www.goldengopherfund.com/assets/media/pages/tickets-and-parking/premium-seating/williams-arena/barn-lofts/barn-lofts-3.webp)
+show an open view over a low transparent guard, maroon handrails,
+dark chair bases and a second row up concrete steps. Remove the tall
+glazing in both bakes. The rear hospitality rooms, screens and small
+chair marks remain unresolved.
+
+No surveyed dimensions or suite-by-suite seating manifest. The existing
+170 ft runs are divided into repeating 17 ft modeling units on both sides.
+These do not assign leases or locate the 19 partitions. The 5 ft depth
+remaining inside the existing wall gives two 2.5 ft treads. The 1.5 ft
+step, 3 ft guard and seven chair silhouettes per row per module are
+visual approximations for that envelope. No change to attendance, the
+13,028 crowd anchors or the school's 14,625 capacity mapping.
+
+Baked flat v6 and raised v2 in Blender 4.3.2 with LM=1536,
+BAKE_SAMPLES=32 and LM_SAMPLES=16. Both pass the low guard and
+stepped chair checks. All 27 focused tests passed. barn_views.py found
+zero blocked panel rays (excludes railings, props and people). The
+first elevated WebGL view exposed neutral gray trim. Corrected the MIN
+home override and recaptured maroon seats, broadcast, baseline and wide
+in the isolated game renderer. Missing head detail assets and full
+application checkout remain limitations. The December videos still did
+not yield frames for checking the season's installation and signage.
